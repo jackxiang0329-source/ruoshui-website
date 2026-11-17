@@ -7,7 +7,7 @@
   box-sizing: border-box;
   width: 100%;
   flex-shrink: 0;
-  max-height: min(58dvh, calc(var(--app-viewport-height, 100dvh) - 90px));
+  max-height: min(58dvh, calc(100dvh - 90px));
   cursor: text;
   font-size: 16px;
   line-height: var(--line-height);
@@ -236,35 +236,32 @@
   padding: 8px 12px 10px;
 }
 
-:global([data-compact-viewport]) .wrapper {
-  --input-padding-top: 8px;
-  max-height: max(
-    76px,
-    min(calc(var(--app-viewport-height) * 0.58), calc(var(--app-viewport-height) - 52px))
-  );
+/* Keep the editable field in normal flow while the phone opens its keyboard. */
+:global([data-mobile-viewport]) .wrapper {
+  max-height: none;
+  overflow: visible;
 }
 
-:global([data-keyboard-fallback='chat']) .wrapper {
-  max-height: 104px;
-}
-
-:global([data-compact-viewport]) .textareaWrapper,
-:global([data-compact-viewport]) .textarea,
-:global([data-compact-viewport]) .mirror {
-  min-height: calc(var(--line-height) + var(--input-padding-top));
-}
-
-:global([data-compact-viewport]) .attachments {
-  flex-shrink: 1;
+:global([data-mobile-viewport]) .textarea {
+  position: static;
+  height: 60px;
   min-height: 0;
-  padding-top: 0;
+  padding-block: 8px 0;
 }
 
-:global([data-compact-viewport]) .attachment {
+:global([data-mobile-viewport]) .mirror {
+  display: none;
+}
+
+:global([data-mobile-viewport]) .attachments {
+  padding-block: 0 7px;
+}
+
+:global([data-mobile-viewport]) .attachment {
   height: 42px;
 }
 
-:global([data-compact-viewport]) .functionRow {
+:global([data-mobile-viewport]) .functionRow {
   margin-top: 0;
   padding-block: 3px 5px;
 }

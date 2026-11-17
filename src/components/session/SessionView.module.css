@@ -14,7 +14,7 @@
   box-sizing: border-box;
   inline-size: var(--chat-column);
   margin-inline: auto;
-  padding-bottom: var(--chat-bottom-inset, env(safe-area-inset-bottom));
+  padding-bottom: env(safe-area-inset-bottom);
   background: var(--dsw-alias-bg-base);
 }
 
@@ -28,14 +28,11 @@
   user-select: none;
 }
 
-:global([data-compact-viewport]) .caveat {
-  display: none;
+:global([data-mobile-viewport]) .view {
+  position: static;
+  flex: 1;
 }
 
-:global([data-keyboard-fallback='chat']) .view > header {
-  order: -2;
-}
-
-:global([data-keyboard-fallback='chat']) .inputContainer {
-  order: -1;
+:global([data-mobile-viewport]) .inputContainer {
+  padding-bottom: 0;
 }

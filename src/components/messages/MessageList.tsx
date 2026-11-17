@@ -32,15 +32,7 @@ import styles from './MessageList.module.css'
 const STICKY_THRESHOLD = 40
 const EMPTY_VERSIONS: MessageVersions = { ids: [], index: -1 }
 
-export const MessageList = ({
-  session,
-  streaming,
-  footer,
-}: {
-  session: Session
-  streaming: boolean
-  footer: React.ReactNode
-}) => {
+export const MessageList = ({ session, streaming }: { session: Session; streaming: boolean }) => {
   const scrollRef = useRef<HTMLDivElement>(null)
   const contentRef = useRef<HTMLDivElement>(null)
   const stickyRef = useRef(true)
@@ -171,7 +163,6 @@ export const MessageList = ({
           )}
         </div>
       </div>
-      {footer}
     </ScrollToBottomContext.Provider>
   )
 }

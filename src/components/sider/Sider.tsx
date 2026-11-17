@@ -96,7 +96,6 @@ export const Sider = ({ mobile = false }: { mobile?: boolean }) => {
       </span>
       <input
         type="search"
-        data-keyboard-editor="history"
         aria-label={t('historySearch')}
         placeholder={t('historySearch')}
         value={query}

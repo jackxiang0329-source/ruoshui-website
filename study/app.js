@@ -85,9 +85,16 @@ function resetFilters() {
   $('#search').value = ''
   renderBooks()
 }
-$('#search').addEventListener('input', (e) => {
+const searchBox = $('#search')
+const touchSearch = matchMedia('(max-width: 800px), (pointer: coarse)')
+searchBox.addEventListener('input', (e) => {
   query = e.target.value
   renderBooks()
+})
+searchBox.addEventListener('focus', () => {
+  if (touchSearch.matches) {
+    searchBox.scrollIntoView({ behavior: 'instant', block: 'start' })
+  }
 })
 document
   .querySelectorAll('[data-category]')
@@ -102,16 +109,12 @@ document.querySelectorAll('[data-jump-category]').forEach((b) =>
 $('#clear-filters').addEventListener('click', resetFilters)
 $('#empty-reset').addEventListener('click', resetFilters)
 function focusSearch() {
-  const search = $('#search')
-  if (matchMedia('(max-width: 800px), (pointer: coarse)').matches) {
-    search.scrollIntoView({ behavior: 'instant', block: 'start' })
-    search.focus({ preventScroll: true })
-    return
+  if (!touchSearch.matches) {
+    $('#shelf').scrollIntoView({
+      behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+    })
   }
-  $('#shelf').scrollIntoView({
-    behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
-  })
-  search.focus({ preventScroll: true })
+  searchBox.focus({ preventScroll: true })
 }
 $('#search-shortcut').addEventListener('click', focusSearch)
 document.addEventListener('keydown', (e) => {

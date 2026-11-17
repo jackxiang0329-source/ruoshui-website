@@ -194,10 +194,11 @@
 }
 
 .drawer {
-  position: absolute;
-  top: var(--chat-top-inset, 0px);
-  bottom: 0;
-  left: var(--chat-left-inset, 0px);
+  position: relative;
+  grid-area: 1 / 1;
+  justify-self: start;
+  box-sizing: border-box;
+  min-block-size: calc(100svh - var(--chat-top-inset, 0px) - env(safe-area-inset-bottom, 0px));
   z-index: 800;
 }
 
@@ -210,6 +211,12 @@
 .mobile {
   width: 300px;
   max-width: calc(100vw - 48px);
+
+  .top {
+    height: 38px;
+    margin-bottom: 4px;
+    padding-block: 0;
+  }
 
   .listWrap {
     margin-top: 16px;
@@ -286,23 +293,6 @@
 
 .mobile .historySearch {
   margin: 0 0 12px;
-}
-
-:global([data-compact-viewport]) .mobile:has(.historySearch input:focus) {
-  .top {
-    height: 38px;
-    margin-bottom: 4px;
-    padding-block: 0;
-  }
-
-  .newChat,
-  .bottom {
-    display: none;
-  }
-
-  .listWrap {
-    margin-top: 0;
-  }
 }
 
 .historySearchState {

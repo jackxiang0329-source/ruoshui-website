@@ -138,11 +138,10 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
         }
       }}
     >
-      <DraftAttachments items={attachments} onRemove={removeFile} />
+      {isMobile ? null : <DraftAttachments items={attachments} onRemove={removeFile} />}
       <div className={styles.textareaWrapper}>
         <textarea
           ref={textareaRef}
-          data-keyboard-editor="chat"
           className={clsx(styles.textarea, recording && isMobile && styles.textareaHidden)}
           placeholder={t('chatInputPlaceholderChat')}
           rows={2}
@@ -278,6 +277,7 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
           )}
         </div>
       </div>
+      {isMobile ? <DraftAttachments items={attachments} onRemove={removeFile} /> : null}
       {dragging ? <DragMask /> : null}
     </div>
   )
