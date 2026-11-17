@@ -43,12 +43,15 @@ function markBookSections(article: HTMLElement) {
   }
 }
 
-async function loadPrintDocument(preview: Window, url: string): Promise<Document | undefined> {
+async function loadPrintDocument(preview: Window): Promise<Document | undefined> {
   for (let attempt = 0; attempt < 80; attempt++) {
     if (preview.closed) {
       return undefined
     }
-    if (preview.location.href === url && preview.document.readyState !== 'loading') {
+    if (
+      preview.document.readyState !== 'loading' &&
+      preview.document.body?.hasAttribute('data-print-preview')
+    ) {
       return preview.document
     }
     await new Promise<void>((resolve) => window.setTimeout(resolve, 100))
@@ -79,7 +82,7 @@ export async function printReply(template: LatexTemplate, prepare: () => Promise
   if (!preview) {
     throw new Error('浏览器拦截了打印窗口。允许弹出窗口后可重试。')
   }
-  const doc = await loadPrintDocument(preview, url)
+  const doc = await loadPrintDocument(preview)
   if (!doc) {
     return
   }
