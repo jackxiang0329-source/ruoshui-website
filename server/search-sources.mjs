@@ -91,7 +91,8 @@ export function sourceType(host, plan) {
   return 'other'
 }
 
-export function respectsScope(host, plan) {
+export function respectsScope(host, plan, domains) {
+  if (domains.length && !domains.some((domain) => domainMatch(host, domain))) return false
   if (plan.requested.length) return plan.requested.some((domain) => domainMatch(host, domain))
   if (plan.explicitOfficial && plan.official.length) {
     return plan.official.some((domain) => domainMatch(host, domain))

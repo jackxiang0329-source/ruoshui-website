@@ -8,10 +8,7 @@ export class WebSearchError extends Error {
   }
 }
 
-export async function searchWeb(key, prompt, requestSignal) {
-  const plan = searchPlan(prompt)
-  const { query, domains, requested, explicitOfficial, recent } = plan
-  if (!query) throw new WebSearchError(400, '请先输入要联网检索的文字。')
+async function loadResults(key, { query, recent }, domains, requestSignal) {
   let response
   try {
     response = await fetchUpstream('https://api.tavily.com/search', {
@@ -29,12 +26,7 @@ export async function searchWeb(key, prompt, requestSignal) {
         include_raw_content: false,
         include_published_date: true,
         ...(recent ? { max_age_hours: 24 } : {}),
-        ...(domains.length
-          ? {
-              include_domains: domains,
-              include_domains_mode: requested.length || explicitOfficial ? 'restrict' : 'prefer',
-            }
-          : {}),
+        ...(domains.length ? { include_domains: domains, include_domains_mode: 'restrict' } : {}),
       }),
       signal: AbortSignal.any([requestSignal, AbortSignal.timeout(18_000)]),
     })
@@ -58,8 +50,12 @@ export async function searchWeb(key, prompt, requestSignal) {
   if (!Array.isArray(body?.results)) {
     throw new WebSearchError(502, '网页搜索服务返回了无法读取的结果。')
   }
+  return body.results
+}
+
+function selectSources(results, plan, domains) {
   const sources = new Map()
-  for (const result of body.results) {
+  for (const result of results) {
     if (!result || typeof result.url !== 'string' || result.url.length > 512) continue
     let url
     try {
@@ -68,7 +64,7 @@ export async function searchWeb(key, prompt, requestSignal) {
       continue
     }
     if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password) continue
-    if (!respectsScope(url.hostname, plan)) continue
+    if (!respectsScope(url.hostname, plan, domains)) continue
     const canonical = `${url.origin}${url.pathname}${url.search}`
     const content = typeof result.content === 'string' ? result.content.trim().slice(0, 1400) : ''
     if (!content || sources.has(canonical)) continue
@@ -85,14 +81,7 @@ export async function searchWeb(key, prompt, requestSignal) {
       score: typeof result.score === 'number' && Number.isFinite(result.score) ? result.score : 0.6,
     })
   }
-  if (!sources.size) {
-    throw new WebSearchError(
-      404,
-      explicitOfficial
-        ? '未找到符合条件的官方资料，可以补充机构名称或官网域名。'
-        : '没有找到相关网页，请换一个更具体的关键词。'
-    )
-  }
+  if (!sources.size) return []
   const candidates = [...sources.values()]
   const threshold = Math.max(0.28, Math.max(...candidates.map(({ score }) => score)) * 0.55)
   const relevance = ({ kind, score, documentation }) =>
@@ -101,6 +90,27 @@ export async function searchWeb(key, prompt, requestSignal) {
     .sort((a, b) => relevance(b) - relevance(a))
     .slice(0, 5)
     .map(({ score: _, documentation: _documentation, ...source }) => source)
+}
+
+export async function searchWeb(key, prompt, requestSignal) {
+  const plan = searchPlan(prompt)
+  const { query, domains, requested, explicitOfficial } = plan
+  if (!query) throw new WebSearchError(400, '请先输入要联网检索的文字。')
+  const find = async (scope) =>
+    selectSources(await loadResults(key, plan, scope, requestSignal), plan, scope)
+  let sources = await find(domains)
+  if (!sources.length && domains.length && !explicitOfficial && !requested.length) {
+    sources = await find([])
+  }
+  if (!sources.length) {
+    throw new WebSearchError(
+      404,
+      explicitOfficial
+        ? '未找到符合条件的官方资料，可以补充机构名称或官网域名。'
+        : '没有找到相关网页，请换一个更具体的关键词。'
+    )
+  }
+  return sources
 }
 
 export function addSearchContext(body, sources) {

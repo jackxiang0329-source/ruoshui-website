@@ -69,7 +69,7 @@ NVIDIA 读取 `https://integrate.api.nvidia.com/v1/models`。聊天下拉框使�
 
 在 Cloudflare Pages 的 Production 环境添加名为 `TAVILY_API_KEY` 的加密变量，使用 [Tavily 控制台](https://app.tavily.com/)发放的 Key，然后重新部署。登录聊天并刷新模型列表。配置 Tavily 后，对话统一使用官网优先的搜索。未配置 Tavily 时，支持原生搜索的模型使用其原生工具。输入框的「联网搜索」开关控制这项功能。
 
-Tavily 每次只接收当前一条消息的检索文字。网站用基础模式查询一次，从候选中优先选取相关的官网、官方文档和公告，最多提供 5 条带链接的参考资料。没有官方依据时，回复会提示无法从官方资料确认。可在问句中写 `site:developers.cloudflare.com` 限定域名。免费方案的额度见 [Tavily 官方说明](https://docs.tavily.com/documentation/api-credits)。
+Tavily 每次只接收当前一条消息的检索文字。能识别发布方时，先在官网和官方文档中搜索，找不到结果再查询全网，最多提供 5 条带链接的参考资料。没有官方依据时，回复会提示无法从官方资料确认。可在问句中写 `site:developers.cloudflare.com` 限定域名。免费方案的额度见 [Tavily 官方说明](https://docs.tavily.com/documentation/api-credits)。
 
 ## 对话附件
 
