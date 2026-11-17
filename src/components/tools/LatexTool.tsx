@@ -146,6 +146,9 @@ export const LatexTool = ({
     if (run.current || !activeText.trim()) {
       return
     }
+    const reportError = (message: string) => {
+      setError(fromReply ? message + ' 可用「预览排版并另存为 PDF」打开浏览器排版。' : message)
+    }
     const job = new AbortController()
     run.current = job
     setBusy(true)
@@ -158,7 +161,7 @@ export const LatexTool = ({
       compiler.current = null
       run.current = null
       setBusy(false)
-      setError('编译超时。请检查文档、宏包或网络连接后重试。')
+      reportError('编译超时。请检查文档、宏包或网络连接后重试。')
     }, 180000))
     try {
       const input = await preparePdf(job.signal)
@@ -203,7 +206,7 @@ export const LatexTool = ({
       }
       setLog(result.log ?? '')
       if (!result.success || (result.exitCode ?? 0) !== 0) {
-        setError(result.success ? 'TeX 报告了编译错误，请查看日志。' : result.error)
+        reportError(result.success ? 'TeX 报告了编译错误，请查看日志。' : result.error)
         return
       }
       setPdf(
@@ -211,7 +214,7 @@ export const LatexTool = ({
       )
     } catch (error) {
       if (!job.signal.aborted) {
-        setError(errorMessage(error))
+        reportError(errorMessage(error))
         compiler.current?.unload()
         compiler.current = null
       }
@@ -467,7 +470,7 @@ export const LatexTool = ({
       </div>
       {error ? <p role="alert">{error}</p> : null}
       {log ? (
-        <details>
+        <details open={Boolean(error)}>
           <summary>编译日志</summary>
           <pre className={styles.preview}>{log}</pre>
         </details>

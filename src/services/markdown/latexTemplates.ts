@@ -1,7 +1,7 @@
 export const latexTemplates = {
   book: {
-    label: '典雅书稿',
-    accent: '263C55',
+    label: '典雅书稿（ElegantBook 风格）',
+    accent: '264F89',
     ink: '1F2933',
     margin: 24,
     spread: '1.17',

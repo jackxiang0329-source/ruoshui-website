@@ -1,7 +1,8 @@
 import { appUrl } from '../../app/basePath.js'
-import { createElement } from 'react'
+import { createElement, Fragment } from 'react'
 import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
+import { bookHeadingKind, bookLeadKind, bookTitle } from '../../services/markdown/bookLayout.js'
 import { toMdAst } from '../../services/markdown/parse.js'
 import { latexTemplates, type LatexTemplate } from '../../services/markdown/latexTemplates.js'
 import { ensureKatex } from '../../services/markdown/katex.js'
@@ -26,6 +27,18 @@ function fitEquations(article: HTMLElement) {
       if (width > block.clientWidth && block.clientWidth > 0) {
         formula.style.zoom = String(block.clientWidth / width)
       }
+    }
+  }
+}
+
+function markBookSections(article: HTMLElement) {
+  for (const mark of article.querySelectorAll<HTMLElement>(
+    '.print-book-body :is(h1, h2, h3, h4, h5, h6), .print-book-body p > strong:first-child'
+  )) {
+    const label = (mark.textContent ?? '').trim()
+    const kind = mark.tagName === 'STRONG' ? bookLeadKind(label) : bookHeadingKind(label)
+    if (kind) {
+      mark.dataset.bookSection = kind
     }
   }
 }
@@ -64,7 +77,11 @@ export async function printReply(template: LatexTemplate, prepare: () => Promise
   article.style.setProperty('--text', '#' + theme.ink)
   article.style.setProperty('--margin', theme.margin + 'mm')
   const pageStyle = doc.createElement('style')
-  pageStyle.textContent = `@page { size: A4; margin: ${theme.margin}mm; }`
+  const pageNumber =
+    template === 'book'
+      ? '@bottom-center { content: counter(page); color: #264f89; font: 10pt Georgia; }'
+      : ''
+  pageStyle.textContent = `@page { size: A4; margin: ${theme.margin}mm; ${pageNumber} }`
   doc.body.append(tools, article)
 
   let timer = 0
@@ -86,7 +103,28 @@ export async function printReply(template: LatexTemplate, prepare: () => Promise
       const ast = toMdAst(markdown, { disableLink: false, sources: [] })
       const root = createRoot(article)
       preview.addEventListener('pagehide', () => root.unmount(), { once: true })
-      flushSync(() => root.render(createElement(MarkdownAstRenderer, { ast, onUpdate: () => {} })))
+      const render = (tree = ast, className?: string) =>
+        createElement(MarkdownAstRenderer, { ast: tree, onUpdate: () => {}, className })
+      if (template === 'book') {
+        const title = bookTitle(ast.children)
+        const isChinese = /\p{Script=Han}/u.test(markdown)
+        const heading = title
+          ? render({ ...ast, children: [title] })
+          : createElement('h1', null, isChinese ? '对话题解' : 'Solution')
+        const cover = createElement(
+          'header',
+          { className: 'print-book-title' },
+          createElement('p', null, isChinese ? '三千弱水' : 'San Qian Ruo Shui'),
+          heading
+        )
+        const content = title ? { ...ast, children: ast.children.slice(1) } : ast
+        flushSync(() =>
+          root.render(createElement(Fragment, null, cover, render(content, 'print-book-body')))
+        )
+        markBookSections(article)
+      } else {
+        flushSync(() => root.render(render()))
+      }
       await doc.fonts.ready
     })()
     const deadline = new Promise<never>((_, reject) => {

@@ -21,7 +21,7 @@
 
 登录后点顶栏「工具」。GitHub 可按仓库和分支浏览目录，预览 UTF-8 文本文件，将文件附加到草稿，或打开 `.tex` 源文件。公开仓库可直接读取。如果 Contents API 触发公开访问限流，工具会读取 GitHub 的公开源码归档，浏览器读取此备用归档的上限为 12 MB。私有仓库需要在 Pages 生产环境加 `GITHUB_READ_TOKEN` Secret，使用只允许目标仓库 `Contents: Read-only` 的细粒度令牌。
 
-LaTeX 使用 Siglum/BusyTeX 的 TeX Live 2026 浏览器编译器，支持主文件、附带依赖、编译日志、引擎选择和 PDF 下载。对话里的 `latex` / `tex` 代码块可打开编译器，公式片段会自动补齐文档结构和常见数学宏包。回复下方的「导出回复（PDF / 纯文本）」把 Markdown、表格和公式转换成 LaTeX，中文回复使用随编译加载的 CJK 字体。该入口提供 UTF-8 纯文本下载，以及典雅书稿、学术论文、清雅讲义、竞赛题解、留白简刊五种版式，支持编译 PDF 和浏览器打印。PDF 默认先用当前聊天模型润色适合编辑的说明段落，公式、题干、结论及表格留在原处。润色失败时使用原稿。首次编译从 Siglum 下载引擎、宏包和字体，编译在浏览器中进行。主文件上限 1 MB，附带依赖合计上限 20 MB。自定义模板需要提供其 `.cls`、`.sty`、字体及其他项目依赖。引擎项目源码见 https://github.com/SiglumProject/siglum 和 https://github.com/SiglumProject/busytex 。
+LaTeX 使用 Siglum/BusyTeX 的 TeX Live 2026 浏览器编译器，支持主文件、附带依赖、编译日志、引擎选择和 PDF 下载。对话里的 `latex` / `tex` 代码块可打开编译器，公式片段会自动补齐文档结构和常见数学宏包。回复下方的「导出回复（PDF / 纯文本）」把 Markdown、表格和公式转换成 LaTeX，中文回复使用随编译加载的 CJK 字体。该入口提供 UTF-8 纯文本下载，以及典雅书稿、学术论文、清雅讲义、竞赛题解、留白简刊五种版式，支持编译 PDF 和浏览器打印。典雅书稿采用 ElegantBook 风格的书名页眉和分色题解标题，使用标准 LaTeX 宏包即可编译。自动生成的 LaTeX 会把常见 Unicode 数学符号、上下标转换为等价命令。PDF 默认先用当前聊天模型润色适合编辑的说明段落，公式、题干、结论及表格留在原处。润色失败时使用原稿。首次编译从 Siglum 下载引擎、宏包和字体，编译在浏览器中进行。主文件上限 1 MB，附带依赖合计上限 20 MB。自定义模板需要提供其 `.cls`、`.sty`、字体及其他项目依赖。引擎项目源码见 https://github.com/SiglumProject/siglum 和 https://github.com/SiglumProject/busytex 。
 
 从一条回复导出时，先在「导出正文（Markdown）」查看和编辑整理后的稿件。自动整理去除可识别的开场白、明确标注的草稿段落和结尾邀约。「恢复原文」可以取回完整回复。编辑后的同一份稿件可编译或打开独立的 A4 预览。该预览借鉴 [mdnice](https://github.com/mdnice/markdown-nice) 将 Markdown 内容、公式渲染和排版主题分开的做法。
 

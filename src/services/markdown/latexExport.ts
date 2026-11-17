@@ -1,4 +1,7 @@
 import type { Nodes } from 'mdast'
+import { bookHeadingKind, bookLeadKind, bookTitle, headingLabel } from './bookLayout.js'
+import { bookPreamble } from './bookLatex.js'
+import { latexUnicode } from './latexUnicode.js'
 import { isDisplayEnvironment, normalizeMathSource } from './mathSource.js'
 import { toMdAst } from './parse.js'
 import { latexTemplates, type LatexTemplate } from './latexTemplates.js'
@@ -27,6 +30,7 @@ export function latexEngine(source: string): LatexEngine {
 const wrap = (body: string, template?: LatexTemplate) => {
   const cjk = chinese.test(body)
   const style = template ? latexTemplates[template] : undefined
+  const book = template === 'book'
   const headings = style
     ? String.raw`\usepackage{xcolor}
 \definecolor{SolutionAccent}{HTML}{${style.accent}}
@@ -43,6 +47,7 @@ const wrap = (body: string, template?: LatexTemplate) => {
 \usepackage{array,tabularx,booktabs}
 ${cjk ? String.raw`\usepackage{CJKutf8}` : ''}
 ${headings}
+${book ? bookPreamble : ''}
 \setlength{\parindent}{0pt}
 \setlength{\parskip}{${style?.paragraph ?? 5}pt plus 2pt}
 \linespread{${style?.spread ?? '1.1'}}
@@ -50,13 +55,14 @@ ${headings}
 \allowdisplaybreaks[2]
 \begin{document}
 ${style ? String.raw`\color{SolutionInk}` : ''}
+${book ? String.raw`\pagestyle{solutionbook}` : ''}
 ${cjk ? [cjkStart, body, cjkEnd].join('\n') : body}
 \end{document}
 `
 }
 
 const display = (source: string) => {
-  const value = normalizeMathSource(source.trim())
+  const value = latexUnicode(normalizeMathSource(source.trim()), true)
   return isDisplayEnvironment(value) ? value : `\\[\n${value}\n\\]`
 }
 
@@ -110,14 +116,14 @@ const escapes: Record<string, string> = {
   '^': String.raw`\textasciicircum{}`,
 }
 const protect = (text: string) =>
-  text.replace(/[\\{}$&#_%~^]/g, (char) => escapes[char] ?? `\\${char}`)
+  latexUnicode(text.replace(/[\\{}$&#_%~^]/g, (char) => escapes[char] ?? `\\${char}`))
 
 const phrase = (node: Nodes): string => {
   switch (node.type) {
     case 'text':
       return protect(node.value)
     case 'inlineMath':
-      return `\\(${node.value}\\)`
+      return `\\(${latexUnicode(node.value, true)}\\)`
     case 'inlineCode':
       return `\\texttt{${protect(node.value)}}`
     case 'strong':
@@ -137,24 +143,51 @@ const phrase = (node: Nodes): string => {
   }
 }
 
-function block(node: Nodes): string {
+function block(node: Nodes, book: boolean): string {
   switch (node.type) {
     case 'math':
       return display(node.value)
     case 'heading': {
       const title = node.children.map(phrase).join('')
       const size = node.depth <= 2 ? '\\large' : '\\normalsize'
+      if (book) {
+        const kind = bookHeadingKind(headingLabel(node).trim())
+        return kind
+          ? `\\SolutionBookLabel{${kind}}{${title}}`
+          : `\\SolutionBookHeading{${size}}{${title}}`
+      }
       return `\\SolutionHeading{${size}}{${title}}`
     }
-    case 'paragraph':
+    case 'paragraph': {
+      const lead = node.children[0]
+      if (book && lead?.type === 'strong') {
+        const label = headingLabel(lead).trim()
+        const kind = bookLeadKind(label)
+        if (kind) {
+          const remainder = node.children
+            .slice(1)
+            .map(phrase)
+            .join('')
+            .replace(/^\s*[：:]?\s*/, '')
+          return [
+            `\\SolutionBookLabel{${kind}}{${protect(label.replace(/[:：]$/, ''))}}`,
+            remainder,
+          ]
+            .filter(Boolean)
+            .join('\n')
+        }
+      }
       return node.children.map(phrase).join('')
+    }
     case 'list': {
       const env = node.ordered ? 'enumerate' : 'itemize'
-      const items = node.children.map((item) => `\\item ${item.children.map(block).join('\n\n')}`)
+      const items = node.children.map(
+        (item) => `\\item ${item.children.map((part) => block(part, book)).join('\n\n')}`
+      )
       return [`\\begin{${env}}`, ...items, `\\end{${env}}`].join('\n')
     }
     case 'blockquote':
-      return `\\begin{quote}\n${node.children.map(block).join('\n\n')}\n\\end{quote}`
+      return `\\begin{quote}\n${node.children.map((part) => block(part, book)).join('\n\n')}\n\\end{quote}`
     case 'thematicBreak':
       return '\\medskip\\hrule\\medskip'
     case 'code':
@@ -192,15 +225,21 @@ export function latexFromReply(markdown: string, template: LatexTemplate = 'book
   ) {
     return prepareLatexSource(children[0].value, template)
   }
-  return wrap(
-    children
-      .map((node, index) =>
-        index === 0 && node.type === 'heading' && node.depth === 1
-          ? `\\SolutionTitle{${node.children.map(phrase).join('')}}`
-          : block(node)
-      )
-      .filter(Boolean)
-      .join('\n\n'),
-    template
-  )
+  const book = template === 'book'
+  const title = book ? bookTitle(children) : undefined
+  const layout = children.flatMap((node, index) => {
+    if (node === title) {
+      return []
+    }
+    if (!book && index === 0 && node.type === 'heading' && node.depth === 1) {
+      return `\\SolutionTitle{${node.children.map(phrase).join('')}}`
+    }
+    return block(node, book)
+  })
+  if (book) {
+    const isChinese = chinese.test(markdown)
+    const name = title?.children.map(phrase).join('') || (isChinese ? '对话题解' : 'Solution')
+    layout.unshift(`\\SolutionBookTitle{${isChinese ? '三千弱水' : 'San Qian Ruo Shui'}}{${name}}`)
+  }
+  return wrap(layout.filter(Boolean).join('\n\n'), template)
 }
