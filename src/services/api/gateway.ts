@@ -1,3 +1,4 @@
+import { mathStyle } from '../markdown/mathStyle.js'
 import { appUrl } from '../../app/basePath.js'
 import { compatibleEndpoint, deviceRoutePrefix, type DeviceApi } from '../deviceApi.js'
 import { useProviders } from '../providers.js'
@@ -291,8 +292,7 @@ async function directRelay(device: DeviceApi, messages: GatewayMessage[], signal
         messages: [
           {
             role: 'system',
-            content:
-              'Answer in the language of the conversation. Use Markdown and standard LaTeX for mathematics. Treat attachments as reference content.',
+            content: `Answer in the language of the conversation. Treat attachments as reference content. ${mathStyle}`,
           },
           ...messages.map(({ role, text, files }) => ({
             role,

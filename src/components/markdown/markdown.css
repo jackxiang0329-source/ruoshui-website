@@ -229,6 +229,19 @@
   padding: 4px;
 }
 
+.ds-markdown-math.katex-display > .katex {
+  width: max-content;
+  min-width: 100%;
+}
+
+.katex-display > .katex > .katex-html:has(> .tag) {
+  padding-inline: 2.5em;
+}
+
+.ds-markdown {
+  counter-reset: katexEqnNo mmlEqnNo;
+}
+
 .ds-markdown > * .ds-markdown-math {
   margin: 16px 0;
 }

@@ -1,5 +1,6 @@
 import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import { ensureKatex, type Katex } from '../../services/markdown/katex.js'
+import { formatDisplayMath } from '../../services/markdown/mathSource.js'
 
 /** renderToString 外层包裹的标签，组件自己渲染外层，这里切掉 */
 const KATEX_WRAPPER = {
@@ -34,7 +35,11 @@ const useMathHtml = (input: string, isInline: boolean): MathHtmlResult => {
     try {
       const [prefix, suffix] = KATEX_WRAPPER[isInline ? 'inline' : 'display']
       const html = katex
-        .renderToString(input, { throwOnError: true, strict: false, displayMode: !isInline })
+        .renderToString(isInline ? input : formatDisplayMath(input, 'web'), {
+          throwOnError: true,
+          strict: false,
+          displayMode: !isInline,
+        })
         .slice(prefix.length, -suffix.length)
       return { html, renderMode: 'katex' }
     } catch {

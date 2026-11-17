@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { build } from 'esbuild'
 import { fileURLToPath } from 'node:url'
+import katex from 'katex'
 import { readLatexRuntime } from '../server/latex-runtime.mjs'
 import { latexRuntimeOrigin, latexRuntimeRoute } from '../src/services/latexRuntime.ts'
 
@@ -10,6 +11,8 @@ const { outputFiles } = await build({
     contents: `
       export { latexFromReply, latexEngine, prepareLatexSource } from './src/services/markdown/latexExport.ts'
       export { latexTemplates } from './src/services/markdown/latexTemplates.ts'
+      export { formatDisplayMath } from './src/services/markdown/mathSource.ts'
+      export { toMdAst } from './src/services/markdown/parse.ts'
       export * from './src/services/markdown/latexPreflight.ts'
     `,
     resolveDir: fileURLToPath(new URL('..', import.meta.url)),
@@ -22,12 +25,14 @@ const { outputFiles } = await build({
 const {
   checkProjectPaths,
   checkReplyFormulas,
+  formatDisplayMath,
   isTemporaryLatexFailure,
   latexEngine,
   latexFromReply,
   latexProblem,
   latexTemplates,
   prepareLatexSource,
+  toMdAst,
 } = await import(
   'data:text/javascript;base64,' + Buffer.from(outputFiles[0].contents).toString('base64')
 )
@@ -59,6 +64,32 @@ $$
 | 化学 | $\ce{H2O}$ |
 `
 assert.deepEqual(checkReplyFormulas(good), [])
+const extensive =
+  'a_n = ' + Array.from({ length: 18 }, (_, n) => String.raw`x_{${n}}^2`).join(' + ')
+const numbered = extensive + String.raw` \tag{7}`
+const aligned = formatDisplayMath(numbered, 'web')
+assert.match(aligned, /\\begin\{aligned\}[\s\S]*&=[\s\S]*\\\\[\s\S]*\\end\{aligned\}\s*\\tag\{7\}$/)
+assert.deepEqual(aligned.match(/x_\{\d+\}\^2/g), extensive.match(/x_\{\d+\}\^2/g))
+assert.match(katex.renderToString(aligned, { displayMode: true }), /class="tag"/)
+assert.equal(formatDisplayMath(String.raw`a=b=c`, 'web'), 'a=b=c')
+const matrix = String.raw`\begin{pmatrix}a&b\\c&d\end{pmatrix}`
+assert.equal(formatDisplayMath(matrix, 'web'), matrix)
+assert.match(formatDisplayMath(String.raw`a=b\\c=d`, 'latex'), /a&=b\s*\\\\\s*c&=d/)
+const multline = String.raw`\begin{multline} a+b+c+d \\ +e+f+g+h \tag{8}\end{multline}`
+assert.match(
+  katex.renderToString(formatDisplayMath(multline, 'web'), { displayMode: true }),
+  /class="tag"/
+)
+assert.equal(formatDisplayMath(multline, 'latex'), multline)
+assert.match(latexFromReply('$$\n' + numbered + '\n$$', 'book'), /\\end\{aligned\}\s*\\tag\{7\}/)
+const formulaMarkdown =
+  '令 $x=1$，则\n\n$' + extensive + '$\n\n' + matrix + '\n\n~~~latex\n' + matrix + '\n~~~'
+const nodes = toMdAst(formulaMarkdown, { disableLink: false, sources: [] }).children
+assert.deepEqual(
+  nodes.map(({ type }) => type),
+  ['paragraph', 'math', 'math', 'code']
+)
+assert.equal(nodes[0].children[1].type, 'inlineMath')
 for (const template of Object.keys(latexTemplates)) {
   const document = latexFromReply(good, template)
   assert.equal(latexEngine(document), 'pdflatex')

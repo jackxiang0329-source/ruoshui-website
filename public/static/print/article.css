@@ -135,6 +135,12 @@ body {
 .print-article .katex-display > .katex {
   display: inline-block;
 }
+.print-article .katex-display > .katex > .katex-html:has(> .tag) {
+  padding-inline: 2.5em;
+}
+.print-article {
+  counter-reset: katexEqnNo mmlEqnNo;
+}
 .print-article img {
   max-width: 100%;
 }

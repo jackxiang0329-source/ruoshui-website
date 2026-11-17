@@ -2,7 +2,7 @@ import type { Nodes } from 'mdast'
 import { bookHeadingKind, bookLeadKind, bookTitle, headingLabel } from './bookLayout.js'
 import { bookPreamble } from './bookLatex.js'
 import { latexUnicode } from './latexUnicode.js'
-import { isDisplayEnvironment, normalizeMathSource } from './mathSource.js'
+import { formatDisplayMath, isDisplayEnvironment } from './mathSource.js'
 import { toMdAst } from './parse.js'
 import { latexTemplates, type LatexTemplate } from './latexTemplates.js'
 
@@ -72,11 +72,7 @@ ${cjk ? [cjkStart, body, cjkEnd].join('\n') : body}
 }
 
 const display = (source: string) => {
-  let value = normalizeMathSource(source.trim())
-  if (value.startsWith('\\[') && value.endsWith('\\]')) {
-    value = value.slice(2, -2).trim()
-  }
-  value = latexUnicode(value, true)
+  const value = latexUnicode(formatDisplayMath(source, 'latex'), true)
   if (isDisplayEnvironment(value)) {
     return value
   }

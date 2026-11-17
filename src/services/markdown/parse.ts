@@ -6,7 +6,7 @@ import { mathFromMarkdown } from 'mdast-util-math'
 import { gfm } from 'micromark-extension-gfm'
 import { math } from 'micromark-extension-llm-math'
 import type { Source } from '../chat/view.js'
-import { normalizeMathSource } from './mathSource.js'
+import { needsDisplayMath, normalizeMathSource } from './mathSource.js'
 
 /** 正文里的 [citation:N]，已换成对应来源 */
 export interface CitationNode extends MdAstNode {
@@ -30,7 +30,7 @@ const noIndentedCode = { null: ['codeIndented'] }
 
 function normalizeMathDelimiters(input: string): string {
   const pattern =
-    /\\\\\(([^\n]*?)\\\\\)|\\\\\[([\s\S]*?)\\\\\]|^([\t ]*)(\\{1,2}begin\{(align\*?|alignat\*?|flalign\*?|gather\*?|multline\*?|equation\*?)\}[\s\S]*?\\{1,2}end\{\5\})[\t ]*$/gm
+    /\\\\\(([^\n]*?)\\\\\)|\\\\\[([\s\S]*?)\\\\\]|^([\t ]*)(\\{1,2}begin\{((?:align|alignat|flalign|gather|multline|equation)\*?|aligned|alignedat|gathered|split|cases|[pbBvV]?matrix)\}[\s\S]*?\\{1,2}end\{\5\})[\t ]*$/gm
   if (!pattern.test(input)) {
     return input
   }
@@ -160,7 +160,9 @@ function displayMath(input: string, paragraph: Paragraph): Nodes[] {
       node.type === 'inlineMath' &&
       start !== undefined &&
       end !== undefined &&
-      (input.startsWith('$$', start) || input.startsWith('\\[', start))
+      (input.startsWith('$$', start) ||
+        input.startsWith('\\[', start) ||
+        needsDisplayMath(node.value))
     ) {
       const lineStart =
         Math.max(input.lastIndexOf('\n', start - 1), input.lastIndexOf('\r', start - 1)) + 1
