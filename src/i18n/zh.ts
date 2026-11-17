@@ -100,7 +100,7 @@ export const zh = {
   replyRateLimited: '请求过于频繁，请稍后再试',
   completionServerBusyToast: '服务器繁忙，请稍后再试',
   unknownError: '未知错误',
-  replyRefused: '你好，这个问题我暂时无法回答，让我们换个话题再聊聊吧。',
+  replyRefused: '当前模型服务未提供回答。你可以继续追问你关心的背景、证据或不同观点。',
   messageThinkDuration: '已思考（用时 {count} 秒）',
   messageThinkDurationPlural: '已思考（用时 {count} 秒）',
   messageThinkStopped: '已停止',

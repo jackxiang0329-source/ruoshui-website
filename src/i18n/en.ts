@@ -107,7 +107,8 @@ export const en = {
   replyRateLimited: 'Too many requests. Please try again later.',
   completionServerBusyToast: 'Server busy, please try again later.',
   unknownError: 'Unknown error',
-  replyRefused: "Sorry, that's beyond my current scope. Let's talk about something else.",
+  replyRefused:
+    'The current model provider did not provide an answer. You can ask about the background, evidence, or different perspectives.',
   messageThinkDuration: 'Thought for {count} second',
   messageThinkDurationPlural: 'Thought for {count} seconds',
   messageThinkStopped: 'Stopped',

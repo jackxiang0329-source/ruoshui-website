@@ -257,7 +257,11 @@ function supports(route, body) {
 }
 
 function modelRequest(route, body) {
-  const system = 'You are a helpful assistant. Answer in the language of the conversation.'
+  const system = [
+    'You are a helpful assistant. Answer in the language of the conversation.',
+    'Discuss sensitive or controversial topics directly and neutrally when the user asks for analysis, education, or creative work.',
+    'State uncertainty when relevant. If you cannot answer part of a request, explain briefly and address the parts you can.',
+  ].join(' ')
   if (['responses', 'gemini'].includes(route.protocol)) return nativeRequest(route, body, system)
   const hasPdf = body.messages.some((item) =>
     item.files?.some(({ mime }) => mime === 'application/pdf')
