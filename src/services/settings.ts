@@ -14,6 +14,7 @@ type Settings = {
   locale: Locale
   themePreference: ThemePreference
   chatFontSize: ChatFontSize
+  autoCollapseThinking: boolean
   location: UserLocation | null
   ttsVoice: TtsVoice
   thinking: boolean
@@ -27,6 +28,7 @@ const KEYS = {
   location: 'chat-demo:location',
   themePreference: 'chat-demo:theme-preference',
   chatFontSize: 'chat-demo:chat-font-size',
+  autoCollapseThinking: 'chat-demo:auto-collapse-thinking',
   ttsVoice: 'chat-demo:tts-voice',
   thinking: 'chat-demo:thinking',
   search: 'chat-demo:search',
@@ -101,6 +103,7 @@ export const useSettings = create<Settings>(() => ({
   location: initialLocation(),
   themePreference: initialThemePreference(),
   chatFontSize: initialChatFontSize(),
+  autoCollapseThinking: read(KEYS.autoCollapseThinking) !== 'false',
   ttsVoice: initialTtsVoice(),
   thinking: read(KEYS.thinking) === 'true',
   search: read(KEYS.search) === 'true',
@@ -126,6 +129,11 @@ export const setThemePreference = (themePreference: ThemePreference) => {
 export const setChatFontSize = (chatFontSize: ChatFontSize) => {
   write(KEYS.chatFontSize, chatFontSize)
   useSettings.setState({ chatFontSize })
+}
+
+export const setAutoCollapseThinking = (autoCollapseThinking: boolean) => {
+  write(KEYS.autoCollapseThinking, String(autoCollapseThinking))
+  useSettings.setState({ autoCollapseThinking })
 }
 
 export const setTtsVoice = (ttsVoice: TtsVoice) => {

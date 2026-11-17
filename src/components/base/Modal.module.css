@@ -38,10 +38,13 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  gap: 8px;
   margin-bottom: var(--modal-header-gap, 12px);
 }
 
 .title {
+  flex: 1;
+  min-width: 0;
   font-size: 16px;
   line-height: 24px;
   font-weight: 500;

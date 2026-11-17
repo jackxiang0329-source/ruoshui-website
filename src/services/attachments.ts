@@ -3,6 +3,7 @@ import type { LinkedMessage, TranslationMessage } from '../i18n/index.js'
 import { uploadFile } from './api/client.js'
 import { classifyApiError, getUploadErrorInfo, isRetryableApiError } from './api/errors.js'
 import type { FilePurpose } from './api/types.js'
+import type { ModelRoute } from './providers.js'
 import { ACCEPT_FILE_EXTS } from './uploadExts.js'
 
 /** 允许上传的扩展名，按扩展名白名单过滤，清单见 uploadExts.ts */
@@ -225,6 +226,19 @@ const MIME_BY_EXT: Record<string, string> = {
 export const resolveMimeType = (file: File) => file.type || MIME_BY_EXT[getFileExt(file.name)] || ''
 
 export const isImage = (mimeType: string) => mimeType.startsWith('image/')
+
+export const isGatewayTextFile = (name: string, mime: string) =>
+  /^(text\/|application\/(json|xml)$)/i.test(mime) ||
+  /\.(tex|sty|cls|md|txt|csv|tsv|json|xml|html?|css|py|js|ts|bib|svg)$/i.test(name)
+
+export const gatewayFileMime = (name: string, mime: string) =>
+  /\.pdf$/i.test(name) ? 'application/pdf' : mime
+
+export const canReadGatewayFile = (name: string, mime: string, route?: ModelRoute) =>
+  isGatewayTextFile(name, mime) ||
+  mime === 'application/pdf' ||
+  (Boolean(route?.video) && /^video\/(mp4|webm)$/.test(mime)) ||
+  (Boolean(route?.images || route?.assistedImages) && /^image\/(png|jpeg|gif|webp)$/.test(mime))
 
 /** 文件扩展名（大写），用于卡片元信息 */
 export const getExtension = (name: string) => {

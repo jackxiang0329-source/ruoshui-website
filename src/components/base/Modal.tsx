@@ -17,6 +17,7 @@ export const Modal = ({
   closable = false,
   className,
   mainClassName,
+  headerLeading,
   onClose,
 }: {
   title: ReactNode
@@ -27,6 +28,7 @@ export const Modal = ({
   className?: string
   /** 内容区的 class */
   mainClassName?: string
+  headerLeading?: ReactNode
   onClose: () => void
 }) => {
   const t = useTranslate()
@@ -60,6 +62,7 @@ export const Modal = ({
         aria-labelledby={titleId}
       >
         <div className={styles.header}>
+          {headerLeading}
           <div id={titleId} className={styles.title}>
             {title}
           </div>

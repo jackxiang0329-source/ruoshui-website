@@ -316,11 +316,6 @@ export const PrivateModelSettings = () => {
             {t('installPrivateChat')}
           </Button>
         ) : null}
-        <form method="post" action="/chat/logout">
-          <Button size="m" variant="outlined" type="submit">
-            {t('chatSignOut')}
-          </Button>
-        </form>
       </div>
     </div>
   )

@@ -5,7 +5,15 @@ import { streamGateway, type GatewayFile, type GatewayMessage } from '../api/gat
 import { useProviders } from '../providers.js'
 import type { ChatModel, CreateMessageRequest } from '../api/types.js'
 import { extractFileIds, getFileErrorCode, isRetryableApiError } from '../api/errors.js'
-import { cancelUpload, describeUploadError, uploadAttachment, useUploads } from '../attachments.js'
+import {
+  cancelUpload,
+  canReadGatewayFile,
+  describeUploadError,
+  gatewayFileMime,
+  isGatewayTextFile,
+  uploadAttachment,
+  useUploads,
+} from '../attachments.js'
 import { useSettings } from '../settings.js'
 import { appendBranch, getVisibleMessages, normalizeSession, selectVersion } from './branches.js'
 import * as db from './db.js'
@@ -948,11 +956,8 @@ async function prepareGatewayMessages(
         }
         continue
       }
-      const mime = /\.pdf$/i.test(file.name) ? 'application/pdf' : file.mimeType || blob.type
-      if (
-        /^(text\/|application\/(json|xml)$)/i.test(mime) ||
-        /\.(tex|sty|cls|md|txt|csv|tsv|json|xml|html?|css|py|js|ts|bib|svg)$/i.test(file.name)
-      ) {
+      const mime = gatewayFileMime(file.name, file.mimeType || blob.type)
+      if (isGatewayTextFile(file.name, mime)) {
         bytes += blob.size
         if (blob.size > 512 * 1024 || bytes > 8 * 1024 * 1024) {
           throw localizedError(
@@ -1015,13 +1020,7 @@ async function prepareGatewayMessages(
         }
         continue
       }
-      const supported =
-        mime === 'application/pdf'
-          ? route?.pdf
-          : /^video\/(mp4|webm)$/.test(mime)
-            ? route?.video
-            : canSendImages && /^image\/(png|jpeg|gif|webp)$/.test(mime)
-      if (!supported) {
+      if (!canReadGatewayFile(file.name, mime, route)) {
         throw localizedError(
           `所选模型无法读取附件：${file.name}。请切换模型或新开对话。`,
           `This model cannot read ${file.name}. Switch models or start a new chat.`

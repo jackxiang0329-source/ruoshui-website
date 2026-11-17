@@ -374,6 +374,16 @@
   margin-left: auto;
 }
 
+.filePicker {
+  width: 34px;
+  height: 36px;
+  border-radius: 50%;
+
+  &:active {
+    background: var(--dsw-alias-interactive-bg-hover);
+  }
+}
+
 .sendButton {
   display: flex;
   align-items: center;

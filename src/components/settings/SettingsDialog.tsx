@@ -4,6 +4,7 @@ import {
   IconDarkOutline16,
   IconDataOutline16,
   IconDownloadOutline16,
+  IconChevronRightOutline14,
   IconFollowsystemOutline16,
   IconLightOutline16,
   IconSettingsOutline16,
@@ -25,6 +26,7 @@ import { useChatStore } from '../../services/chat/store.js'
 import { regionCodes, getRegionName, provinces } from '../../services/location.js'
 import {
   isChineseBrowser,
+  setAutoCollapseThinking,
   setChatFontSize,
   setLocale,
   setLocation,
@@ -35,6 +37,7 @@ import {
 } from '../../services/settings.js'
 import { useTranslate, type TranslationKey, type TranslationMessage } from '../../i18n/index.js'
 import { Button } from '../base/Button.js'
+import { FilePicker } from '../base/FilePicker.js'
 import { Modal } from '../base/Modal.js'
 import { Select } from '../base/Select.js'
 import { showToast } from '../base/toastState.js'
@@ -43,30 +46,34 @@ import { ApiKeyConfirm, ApiKeyField, useApiKeyEditor } from './ApiKeyField.js'
 import { closeSettings, useSettingsDialog, type SettingsSection } from './settingsDialogState.js'
 import styles from './Settings.module.css'
 
-/**
- * 设置弹窗：分「通用设置」（主题、语言、朗读音色、位置）与「数据管理」（API Key、导入、导出、删除）。
- * 桌面端为居中弹窗、左侧导航；移动端为底部弹层、导航横排在内容上方
- */
 export const SettingsDialog = () => {
   const open = useSettingsDialog((state) => state.open)
   return open ? <SettingsContent /> : null
 }
 
-const sections: { value: SettingsSection; label: TranslationKey; icon: ReactNode }[] = [
+const sections: {
+  value: Exclude<SettingsSection, 'overview'>
+  label: TranslationKey
+  icon: ReactNode
+}[] = [
   {
     value: 'general',
     label: 'settingDialogAsideGeneralOptionLabel',
     icon: <IconSettingsOutline16 />,
   },
-  { value: 'models', label: 'providerSettings', icon: <IconSettingsOutline16 /> },
   { value: 'data', label: 'settingDialogAsideDataOptionLabel', icon: <IconDataOutline16 /> },
+  { value: 'account', label: 'settingsAccount', icon: <IconSettingsOutline16 /> },
+  { value: 'models', label: 'providerSettings', icon: <IconSettingsOutline16 /> },
+  { value: 'about', label: 'settingsAbout', icon: <IconSettingsOutline16 /> },
 ]
 
 const SettingsContent = () => {
   const t = useTranslate()
   const isMobile = useIsMobile()
   // 打开时按调用方指定的分组选中，之后在弹窗内切换
-  const [section, setSection] = useState(() => useSettingsDialog.getState().section)
+  const [requestedSection, setSection] = useState(() => useSettingsDialog.getState().section)
+  const section = !isMobile && requestedSection === 'overview' ? 'general' : requestedSection
+  const sectionLabel = sections.find((item) => item.value === section)?.label ?? 'settings'
   // 切换分组不丢失正在输入的 API Key 与导入状态
   const apiKeyEditor = useApiKeyEditor()
   const historyImport = useHistoryImport()
@@ -76,40 +83,74 @@ const SettingsContent = () => {
   return (
     <>
       <Modal
-        title={t('settings')}
+        title={t(isMobile ? sectionLabel : 'settings')}
         closable
-        className={styles.dialog}
+        className={clsx(styles.dialog, isMobile && styles.mobileDialog)}
         mainClassName={styles.dialogMain}
+        headerLeading={
+          isMobile && section !== 'overview' ? (
+            <button
+              type="button"
+              className={styles.settingsBack}
+              aria-label={t('settingsBack')}
+              disabled={historyBusy}
+              onClick={() => setSection('overview')}
+            >
+              <IconChevronRightOutline14 />
+            </button>
+          ) : null
+        }
         onClose={() => {
           if (!historyDelete.busy) {
             closeSettings()
           }
         }}
       >
-        <div role="tablist" className={styles.navigation}>
-          {sections.map((item) => (
-            <button
-              key={item.value}
-              type="button"
-              role="tab"
-              aria-selected={section === item.value}
-              className={clsx(styles.navItem, section === item.value && styles.navItemActive)}
-              onClick={() => setSection(item.value)}
-            >
-              {item.icon}
-              {t(item.label)}
-            </button>
-          ))}
-        </div>
-        <div role="tabpanel" className={styles.content}>
-          {section === 'general' ? (
+        {isMobile ? null : (
+          <div role="tablist" className={styles.navigation}>
+            {sections.map((item) => (
+              <button
+                key={item.value}
+                type="button"
+                role="tab"
+                aria-selected={section === item.value}
+                className={clsx(styles.navItem, section === item.value && styles.navItemActive)}
+                onClick={() => setSection(item.value)}
+              >
+                {item.icon}
+                {t(item.label)}
+              </button>
+            ))}
+          </div>
+        )}
+        <div
+          key={section}
+          role={isMobile ? undefined : 'tabpanel'}
+          className={clsx(styles.content, isMobile && styles.mobileContent)}
+        >
+          {section === 'overview' ? (
+            <nav className={styles.settingsList} aria-label={t('settings')}>
+              {sections.map((item) => (
+                <button key={item.value} type="button" onClick={() => setSection(item.value)}>
+                  <span className={styles.settingsListIcon}>{item.icon}</span>
+                  <span>{t(item.label)}</span>
+                  <IconChevronRightOutline14 />
+                </button>
+              ))}
+            </nav>
+          ) : section === 'general' ? (
             <>
               <ThemeSetting />
               <LocaleSetting />
               <ChatFontSizeSetting />
+              <AutoCollapseThinkingSetting />
               {!__PRIVATE_CHAT__ ? <TtsVoiceSetting /> : null}
               <LocationSetting />
             </>
+          ) : section === 'account' ? (
+            <AccountSettings />
+          ) : section === 'about' ? (
+            <AboutSettings />
           ) : section === 'models' ? (
             __PRIVATE_CHAT__ ? (
               <PrivateModelSettings />
@@ -126,6 +167,7 @@ const SettingsContent = () => {
           ) : (
             <>
               {__PRIVATE_CHAT__ ? <CloudHistorySetting disabled={historyBusy} /> : null}
+              {__PRIVATE_CHAT__ ? <p className={styles.dataNote}>{t('settingsDataUse')}</p> : null}
               <ImportHistory historyImport={historyImport} disabled={historyBusy} />
               <ExportHistory disabled={historyBusy} />
               <SettingCell
@@ -149,6 +191,73 @@ const SettingsContent = () => {
       </Modal>
       {historyImport.file ? <ImportConfirm historyImport={historyImport} /> : null}
       {historyDelete.opened ? <DeleteAllConfirm historyDelete={historyDelete} /> : null}
+    </>
+  )
+}
+
+const AutoCollapseThinkingSetting = () => {
+  const t = useTranslate()
+  const enabled = useSettings((state) => state.autoCollapseThinking)
+  const label = t('settingsAutoCollapseThinking')
+  return (
+    <SettingCell
+      label={label}
+      description={t('settingsAutoCollapseThinkingHint')}
+      status={null}
+      action={
+        <input
+          type="checkbox"
+          role="switch"
+          aria-label={label}
+          className={styles.toggle}
+          checked={enabled}
+          onChange={(event) => setAutoCollapseThinking(event.currentTarget.checked)}
+        />
+      }
+    />
+  )
+}
+
+const AccountSettings = () => {
+  const t = useTranslate()
+  return __PRIVATE_CHAT__ ? (
+    <SettingCell
+      label={t('settingsPrivateSession')}
+      description={t('settingsLogoutHint')}
+      status={null}
+      action={
+        <form method="post" action="/chat/logout">
+          <Button size="m" variant="dangerOutlined" type="submit">
+            {t('chatSignOut')}
+          </Button>
+        </form>
+      }
+    />
+  ) : (
+    <p className={styles.dataNote}>{t('settingsAccountApiHint')}</p>
+  )
+}
+
+const AboutSettings = () => {
+  const t = useTranslate()
+  const version = document.querySelector<HTMLMetaElement>(
+    'meta[name="application-version"]'
+  )?.content
+  return (
+    <>
+      <SettingCell
+        label={t('appName')}
+        status={null}
+        action={version ? <span>{version}</span> : null}
+      />
+      <a
+        className={styles.settingsLink}
+        href="https://github.com/jackxiang0329-source/ruoshui-website"
+        target="_blank"
+        rel="noreferrer"
+      >
+        {t('settingsProjectLink')} <IconChevronRightOutline14 />
+      </a>
     </>
   )
 }
@@ -571,8 +680,6 @@ const ImportHistory = ({
   disabled: boolean
 }) => {
   const t = useTranslate()
-  const inputRef = useRef<HTMLInputElement>(null)
-
   return (
     <SettingCell
       label={t('historyImport')}
@@ -580,29 +687,20 @@ const ImportHistory = ({
       status={historyImport.status}
       action={
         <>
-          <Button
-            variant="outlined"
-            size="m"
-            className={clsx(styles.cellButton, styles.uploadButton)}
+          <FilePicker
+            label={t('upload')}
+            className={clsx(styles.cellButton, styles.uploadButton, styles.historyPicker)}
             disabled={disabled}
-            onClick={() => inputRef.current?.click()}
-          >
-            <IconUploadOutline14 />
-            {t('upload')}
-          </Button>
-          <input
-            ref={inputRef}
-            type="file"
             accept=".zip,application/zip,application/x-zip-compressed"
-            hidden
-            onChange={(event) => {
-              const file = event.target.files?.[0]
-              event.target.value = ''
+            onFiles={([file]) => {
               if (file) {
                 historyImport.select(file)
               }
             }}
-          />
+          >
+            <IconUploadOutline14 />
+            {t('upload')}
+          </FilePicker>
         </>
       }
     />

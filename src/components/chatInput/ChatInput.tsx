@@ -20,13 +20,18 @@ import {
   useDrafts,
 } from '../../services/chat/drafts.js'
 import { stopReadAloud } from '../../services/speech/readAloud.js'
-import { IconButton } from '../base/IconButton.js'
+import { FilePicker } from '../base/FilePicker.js'
 import { Tooltip } from '../base/Tooltip.js'
 import { useProviders } from '../../services/providers.js'
 import { ensureApiKey } from '../settings/settingsDialogState.js'
 import { DragMask, useFileDrop } from './DragMask.js'
 import { showToast } from '../base/toastState.js'
-import { ACCEPT } from '../../services/attachments.js'
+import {
+  ACCEPT,
+  canReadGatewayFile,
+  gatewayFileMime,
+  resolveMimeType,
+} from '../../services/attachments.js'
 import { DraftAttachments } from './DraftAttachments.js'
 import { useVoiceInput } from './useVoiceInput.js'
 import { VoiceButton } from './VoiceButton.js'
@@ -58,16 +63,30 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
   const isMobile = useIsMobile()
   const mobileKeyboard = usePrimaryTouch() && isMobile
   const search = useSettings((state) => state.search)
-  const fileInputRef = useRef<HTMLInputElement>(null)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const acceptFiles = (files: File[]) => {
     if (files.length === 0 || useChatStore.getState().importingHistory) {
-      return
+      return false
+    }
+    const unsupported = route
+      ? files.find(
+          (file) =>
+            !canReadGatewayFile(file.name, gatewayFileMime(file.name, resolveMimeType(file)), route)
+        )
+      : undefined
+    if (unsupported) {
+      showToast({
+        key: 'attachmentUnsupportedByModel',
+        params: { name: unsupported.name },
+        type: 'error',
+      })
+      return false
     }
     const error = addDraftFiles(sessionId, files)
     if (error) {
-      showToast(error)
+      showToast({ ...error, type: 'error' })
     }
+    return !error
   }
   const removeFile = useCallback(
     (id: string) => {
@@ -221,38 +240,35 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
               }
             }}
           />
-          <IconButton
-            size="m"
-            tone="primary"
-            icon={<IconPaperclipOutline16 />}
-            tooltip={t('uploadFile')}
+          <FilePicker
+            label={t('uploadFile')}
+            className={styles.filePicker}
             disabled={importingHistory}
-            onClick={() => fileInputRef.current?.click()}
-          />
-          <input
-            ref={fileInputRef}
-            type="file"
             multiple
-            hidden
             accept={
-              routeId
+              route
                 ? [
                     route?.images || route?.assistedImages
-                      ? 'image/png,image/jpeg,image/gif,image/webp'
+                      ? 'image/png,image/jpeg,image/gif,image/webp,.png,.jpg,.jpeg,.gif,.webp'
                       : '',
-                    'application/pdf',
+                    '.pdf,application/pdf',
                     route?.video ? 'video/mp4,video/webm' : '',
-                    '.txt,.md,.tex,.sty,.cls,.csv,.tsv,.json,.xml,.html,.css,.py,.js,.ts,.bib,.svg',
+                    'text/plain,.txt,.md,.tex,.sty,.cls,.csv,.tsv,.json,.xml,.html,.css,.py,.js,.ts,.bib,.svg',
                   ]
                     .filter(Boolean)
                     .join(',')
-                : ACCEPT
+                : isMobile
+                  ? undefined
+                  : ACCEPT
             }
-            onChange={(event) => {
-              acceptFiles(Array.from(event.target.files ?? []))
-              event.target.value = ''
+            onFiles={(files) => {
+              if (acceptFiles(files)) {
+                showToast({ key: 'attachmentsAdded', params: { count: files.length } })
+              }
             }}
-          />
+          >
+            <IconPaperclipOutline16 />
+          </FilePicker>
           {streaming && sessionId ? (
             <button
               type="button"

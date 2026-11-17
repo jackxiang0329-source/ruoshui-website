@@ -169,7 +169,11 @@ export const Sider = ({ mobile = false }: { mobile?: boolean }) => {
             {t('backToStudy')}
           </a>
         ) : null}
-        <button type="button" className={styles.settings} onClick={() => openSettings('general')}>
+        <button
+          type="button"
+          className={styles.settings}
+          onClick={() => openSettings(mobile ? 'overview' : 'general')}
+        >
           <span className={styles.settingsIcon}>
             <IconSettingsOutline16 />
           </span>
