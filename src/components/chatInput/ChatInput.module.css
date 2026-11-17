@@ -236,6 +236,35 @@
   padding: 8px 12px 10px;
 }
 
+:global([data-compact-viewport]) .wrapper {
+  --input-padding-top: 8px;
+  max-height: max(
+    76px,
+    min(calc(var(--app-viewport-height) * 0.58), calc(var(--app-viewport-height) - 52px))
+  );
+}
+
+:global([data-compact-viewport]) .textareaWrapper,
+:global([data-compact-viewport]) .textarea,
+:global([data-compact-viewport]) .mirror {
+  min-height: calc(var(--line-height) + var(--input-padding-top));
+}
+
+:global([data-compact-viewport]) .attachments {
+  flex-shrink: 1;
+  min-height: 0;
+  padding-top: 0;
+}
+
+:global([data-compact-viewport]) .attachment {
+  height: 42px;
+}
+
+:global([data-compact-viewport]) .functionRow {
+  margin-top: 0;
+  padding-block: 3px 5px;
+}
+
 .toggles {
   container: chat-tools / inline-size;
   display: flex;

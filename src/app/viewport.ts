@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useSyncExternalStore } from 'react'
 
-/** 窄于 768px 按移动端布局 */
-const query = window.matchMedia('not all and (min-width: 768px)')
+const query = window.matchMedia(
+  '(max-width: 767px), (hover: none) and (pointer: coarse) and (max-height: 530px) and (max-width: 1000px)'
+)
 
 const touchQuery = window.matchMedia('(hover: none) and (pointer: coarse)')
 
@@ -59,59 +60,49 @@ export const useMobileViewport = (enabled: boolean) => {
       return
     }
     const viewport = window.visualViewport
-    const inputSelector = 'textarea, input:not([type="file"])'
     let animationFrame = 0
-    const reset = () => {
-      frame.style.removeProperty('--app-viewport-height')
-      frame.style.removeProperty('--app-viewport-top')
-    }
+    let settleTimer = 0
     const update = () => {
-      // 双指缩放由浏览器处理，保持当前布局尺寸。
-      if (viewport && viewport.scale !== 1) {
-        reset()
+      // 双指缩放由浏览器处理。输入法收起前保留可见高度，即使输入框已经失焦。
+      if (viewport && Math.abs(viewport.scale - 1) > 0.01) {
         return
       }
-      // 失焦后直接恢复 CSS 的全高布局，不等 Safari 收键盘后的 resize。
-      if (!document.activeElement?.matches(inputSelector)) {
-        reset()
+      const height = Math.floor(viewport?.height ?? window.innerHeight)
+      if (height <= 0) {
         return
       }
-      frame.style.setProperty(
-        '--app-viewport-height',
-        `${viewport?.height ?? window.innerHeight}px`
-      )
-      frame.style.setProperty('--app-viewport-top', `${viewport?.offsetTop ?? 0}px`)
+      frame.style.setProperty('--app-viewport-height', `${height}px`)
+      frame.style.setProperty('--app-viewport-top', `${Math.max(0, viewport?.offsetTop ?? 0)}px`)
+      frame.toggleAttribute('data-compact-viewport', height <= 460)
     }
-    const scheduleFrame = () => {
+    const schedule = () => {
       cancelAnimationFrame(animationFrame)
       animationFrame = requestAnimationFrame(update)
     }
-    const schedule = () => {
-      // 先同步跟上键盘动画，下一帧再校准 Safari 延迟更新的视口读数。
-      update()
-      scheduleFrame()
-    }
-    const onFocusIn = () => {
-      if (document.activeElement?.matches(inputSelector)) {
-        schedule()
-      }
+    const onFocusChange = () => {
+      schedule()
+      // 某些移动浏览器在键盘动画结束后才更新视口读数。
+      clearTimeout(settleTimer)
+      settleTimer = window.setTimeout(schedule, 550)
     }
 
     update()
     viewport?.addEventListener('resize', schedule)
     viewport?.addEventListener('scroll', schedule)
     window.addEventListener('resize', schedule)
-    document.addEventListener('focusin', onFocusIn)
-    // 等点击和焦点切换完成，避免按钮移动、或切换输入框时短暂恢复全高。
-    document.addEventListener('focusout', scheduleFrame)
+    document.addEventListener('focusin', onFocusChange)
+    document.addEventListener('focusout', onFocusChange)
     return () => {
       cancelAnimationFrame(animationFrame)
+      clearTimeout(settleTimer)
       viewport?.removeEventListener('resize', schedule)
       viewport?.removeEventListener('scroll', schedule)
       window.removeEventListener('resize', schedule)
-      document.removeEventListener('focusin', onFocusIn)
-      document.removeEventListener('focusout', scheduleFrame)
-      reset()
+      document.removeEventListener('focusin', onFocusChange)
+      document.removeEventListener('focusout', onFocusChange)
+      frame.style.removeProperty('--app-viewport-height')
+      frame.style.removeProperty('--app-viewport-top')
+      frame.removeAttribute('data-compact-viewport')
     }
   }, [enabled])
 

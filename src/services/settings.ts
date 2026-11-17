@@ -6,12 +6,14 @@ export type Locale = 'zh-CN' | 'en-US'
 
 /** 主题偏好；默认跟随系统 */
 export type ThemePreference = 'light' | 'dark' | 'system'
+export type ChatFontSize = 'small' | 'standard' | 'large'
 
 /** 本机设置，存 localStorage：API Key、语言、主题、位置、朗读音色、深度思考与智能搜索开关、侧边栏收起状态 */
 type Settings = {
   apiKey: string | null
   locale: Locale
   themePreference: ThemePreference
+  chatFontSize: ChatFontSize
   location: UserLocation | null
   ttsVoice: TtsVoice
   thinking: boolean
@@ -24,6 +26,7 @@ const KEYS = {
   locale: 'chat-demo:locale',
   location: 'chat-demo:location',
   themePreference: 'chat-demo:theme-preference',
+  chatFontSize: 'chat-demo:chat-font-size',
   ttsVoice: 'chat-demo:tts-voice',
   thinking: 'chat-demo:thinking',
   search: 'chat-demo:search',
@@ -84,6 +87,11 @@ const initialThemePreference = (): ThemePreference => {
   return saved === 'light' || saved === 'dark' ? saved : 'system'
 }
 
+const initialChatFontSize = (): ChatFontSize => {
+  const saved = read(KEYS.chatFontSize)
+  return saved === 'small' || saved === 'large' ? saved : 'standard'
+}
+
 /** 未保存过时使用服务端默认音色 stella（海星） */
 const initialTtsVoice = (): TtsVoice => (read(KEYS.ttsVoice) === 'tide' ? 'tide' : 'stella')
 
@@ -92,6 +100,7 @@ export const useSettings = create<Settings>(() => ({
   locale: initialLocale(),
   location: initialLocation(),
   themePreference: initialThemePreference(),
+  chatFontSize: initialChatFontSize(),
   ttsVoice: initialTtsVoice(),
   thinking: read(KEYS.thinking) === 'true',
   search: read(KEYS.search) === 'true',
@@ -112,6 +121,11 @@ export const setLocation = (value: UserLocation | null) => {
 export const setThemePreference = (themePreference: ThemePreference) => {
   write(KEYS.themePreference, themePreference)
   useSettings.setState({ themePreference })
+}
+
+export const setChatFontSize = (chatFontSize: ChatFontSize) => {
+  write(KEYS.chatFontSize, chatFontSize)
+  useSettings.setState({ chatFontSize })
 }
 
 export const setTtsVoice = (ttsVoice: TtsVoice) => {

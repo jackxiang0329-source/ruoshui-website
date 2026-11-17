@@ -110,7 +110,7 @@
   margin-top: 6px;
 }
 .ds-markdown li::marker {
-  line-height: 28px;
+  line-height: inherit;
   color: var(--dsw-alias-label-secondary);
 }
 

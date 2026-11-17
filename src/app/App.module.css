@@ -53,11 +53,16 @@
   text-align: center;
 }
 
-@media not all and (min-width: 768px) {
-  .frame {
-    position: fixed;
-    top: var(--app-viewport-top, 0px);
-    bottom: auto;
-    height: var(--app-viewport-height, 100dvh);
-  }
+.frame[data-mobile-viewport] {
+  --chat-bottom-inset: env(safe-area-inset-bottom);
+  position: fixed;
+  top: var(--app-viewport-top, 0px);
+  bottom: auto;
+  height: var(--app-viewport-height, 100vh);
+  height: var(--app-viewport-height, 100dvh);
+}
+
+.frame[data-compact-viewport] {
+  --chat-bottom-inset: 0px;
+  --chat-header-height: 44px;
 }

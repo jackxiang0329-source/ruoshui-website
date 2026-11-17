@@ -25,6 +25,7 @@ import { useChatStore } from '../../services/chat/store.js'
 import { regionCodes, getRegionName, provinces } from '../../services/location.js'
 import {
   isChineseBrowser,
+  setChatFontSize,
   setLocale,
   setLocation,
   setThemePreference,
@@ -105,6 +106,7 @@ const SettingsContent = () => {
             <>
               <ThemeSetting />
               <LocaleSetting />
+              <ChatFontSizeSetting />
               {!__PRIVATE_CHAT__ ? <TtsVoiceSetting /> : null}
               <LocationSetting />
             </>
@@ -356,6 +358,30 @@ const LocaleSetting = () => {
             { value: 'en-US', label: t('settingsLocaleEnUS'), lang: 'en' },
           ]}
           onChange={setLocale}
+        />
+      }
+    />
+  )
+}
+
+const ChatFontSizeSetting = () => {
+  const t = useTranslate()
+  const chatFontSize = useSettings((state) => state.chatFontSize)
+  const label = t('settingsChatFontSize')
+  return (
+    <SettingCell
+      label={label}
+      status={null}
+      action={
+        <Select
+          ariaLabel={label}
+          value={chatFontSize}
+          options={[
+            { value: 'small', label: t('settingsChatFontSmall') },
+            { value: 'standard', label: t('settingsChatFontStandard') },
+            { value: 'large', label: t('settingsChatFontLarge') },
+          ]}
+          onChange={setChatFontSize}
         />
       }
     />

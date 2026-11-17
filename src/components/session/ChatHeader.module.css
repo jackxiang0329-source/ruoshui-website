@@ -3,7 +3,7 @@
   align-items: center;
   flex: none;
   box-sizing: border-box;
-  height: 60px;
+  height: var(--chat-header-height, 60px);
   gap: 12px;
   padding: 0 20px;
   background: var(--dsw-alias-bg-base);

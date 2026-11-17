@@ -14,7 +14,7 @@
   box-sizing: border-box;
   inline-size: var(--chat-column);
   margin-inline: auto;
-  padding-bottom: env(safe-area-inset-bottom);
+  padding-bottom: var(--chat-bottom-inset, env(safe-area-inset-bottom));
   background: var(--dsw-alias-bg-base);
 }
 
@@ -26,4 +26,8 @@
   text-align: center;
   color: var(--dsw-alias-label-tertiary);
   user-select: none;
+}
+
+:global([data-compact-viewport]) .caveat {
+  display: none;
 }
