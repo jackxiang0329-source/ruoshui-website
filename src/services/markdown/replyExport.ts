@@ -14,7 +14,7 @@ const closer =
 const finalHeading =
   /^(?:题目|解答|证明|结论|最终(?:解答|答案|证明|结论)|正式(?:解答|证明)|修正后的(?:解答|证明)|final (?:solution|proof|answer))\s*[：:]?$/i
 
-function label(node: RootContent): { value: string; depth: number } | undefined {
+export function replySectionLabel(node: RootContent): { value: string; depth: number } | undefined {
   if (node.type === 'heading' && node.children.every((child) => child.type === 'text')) {
     return {
       value: node.children
@@ -45,8 +45,8 @@ function label(node: RootContent): { value: string; depth: number } | undefined 
   return undefined
 }
 
-export function cleanReplyForExport(source: string): string {
-  const { children } = fromMarkdown(source, {
+export function parseReplyForExport(source: string) {
+  return fromMarkdown(source, {
     extensions: [
       { disable: { null: ['codeIndented'] } },
       gfm(),
@@ -54,10 +54,14 @@ export function cleanReplyForExport(source: string): string {
     ],
     mdastExtensions: [gfmFromMarkdown(), mathFromMarkdown()],
   })
+}
+
+export function cleanReplyForExport(source: string): string {
+  const { children } = parseReplyForExport(source)
   const removed = new Set<number>()
   let draftDepth: number | undefined
   for (const [index, node] of children.entries()) {
-    const heading = label(node)
+    const heading = replySectionLabel(node)
     if (heading && draftHeading.test(heading.value)) {
       draftDepth = heading.depth
       removed.add(index)

@@ -1,6 +1,7 @@
 import type { Nodes } from 'mdast'
 import { isDisplayEnvironment, normalizeMathSource } from './mathSource.js'
 import { toMdAst } from './parse.js'
+import { latexTemplates, type LatexTemplate } from './latexTemplates.js'
 
 export type LatexEngine = 'pdflatex' | 'xelatex'
 
@@ -23,19 +24,32 @@ export function latexEngine(source: string): LatexEngine {
   return chinese.test(source) || unicodePreamble.test(source) ? 'xelatex' : 'pdflatex'
 }
 
-const wrap = (body: string) => {
+const wrap = (body: string, template?: LatexTemplate) => {
   const cjk = chinese.test(body)
+  const style = template ? latexTemplates[template] : undefined
+  const headings = style
+    ? String.raw`\usepackage{xcolor}
+\definecolor{SolutionAccent}{HTML}{${style.accent}}
+\definecolor{SolutionInk}{HTML}{${style.ink}}
+\setlength{\emergencystretch}{2em}
+\renewcommand{\arraystretch}{${style.rows}}
+\newcommand{\SolutionTitle}[1]{\par\begingroup${'\\' + style.align}\color{SolutionAccent}${'\\' + style.title}\bfseries #1\par\endgroup
+  \vspace{0.36em}${style.rule !== '0pt' ? String.raw`{\color{SolutionAccent}\hrule height ${style.rule}}` : ''}\vspace{0.80em}}
+\newcommand{\SolutionHeading}[2]{\par\addvspace{0.95em}\noindent{\color{SolutionAccent}#1\bfseries #2}\par\nobreak\vspace{0.12em}}`
+    : ''
   return String.raw`\documentclass[11pt,a4paper]{article}
-\usepackage[margin=25mm]{geometry}
+\usepackage[margin=${style?.margin ?? 25}mm]{geometry}
 \usepackage{amsmath,amssymb,amsthm,mathtools,bm}
 \usepackage{array,tabularx,booktabs}
 ${cjk ? String.raw`\usepackage{CJKutf8}` : ''}
+${headings}
 \setlength{\parindent}{0pt}
-\setlength{\parskip}{5pt plus 2pt}
-\linespread{1.1}
+\setlength{\parskip}{${style?.paragraph ?? 5}pt plus 2pt}
+\linespread{${style?.spread ?? '1.1'}}
 \raggedbottom
 \allowdisplaybreaks[2]
 \begin{document}
+${style ? String.raw`\color{SolutionInk}` : ''}
 ${cjk ? [cjkStart, body, cjkEnd].join('\n') : body}
 \end{document}
 `
@@ -46,7 +60,7 @@ const display = (source: string) => {
   return isDisplayEnvironment(value) ? value : `\\[\n${value}\n\\]`
 }
 
-export function prepareLatexSource(source: string): string {
+export function prepareLatexSource(source: string, template?: LatexTemplate): string {
   const value = source.trim()
   if (fullDocument.test(value)) {
     if (
@@ -70,14 +84,14 @@ export function prepareLatexSource(source: string): string {
     return source
   }
   if (value.startsWith('$$') && value.endsWith('$$')) {
-    return wrap(display(value.slice(2, -2)))
+    return wrap(display(value.slice(2, -2)), template)
   }
   if (
     value.startsWith('\\[') &&
     value.endsWith('\\]') &&
     isDisplayEnvironment(value.slice(2, -2))
   ) {
-    return wrap(display(value.slice(2, -2)))
+    return wrap(display(value.slice(2, -2)), template)
   }
   if (
     value.startsWith('\\[') ||
@@ -85,9 +99,9 @@ export function prepareLatexSource(source: string): string {
     value.startsWith('$') ||
     /\\(?:section|subsection|begin\{(?:proof|enumerate|itemize|table|figure|theorem)\})/.test(value)
   ) {
-    return wrap(value)
+    return wrap(value, template)
   }
-  return wrap(display(value))
+  return wrap(display(value), template)
 }
 
 const escapes: Record<string, string> = {
@@ -128,8 +142,9 @@ function block(node: Nodes): string {
     case 'math':
       return display(node.value)
     case 'heading': {
-      const section = node.depth < 3 ? ['section', 'subsection'][node.depth - 1] : 'subsubsection'
-      return `\\${section}*{${node.children.map(phrase).join('')}}`
+      const title = node.children.map(phrase).join('')
+      const size = node.depth <= 2 ? '\\large' : '\\normalsize'
+      return `\\SolutionHeading{${size}}{${title}}`
     }
     case 'paragraph':
       return node.children.map(phrase).join('')
@@ -168,14 +183,24 @@ function block(node: Nodes): string {
   }
 }
 
-export function latexFromReply(markdown: string): string {
+export function latexFromReply(markdown: string, template: LatexTemplate = 'book'): string {
   const { children } = toMdAst(markdown, { disableLink: false, sources: [] })
   if (
     children.length === 1 &&
     children[0].type === 'code' &&
     /^(?:latex|tex)$/i.test(children[0].lang ?? '')
   ) {
-    return prepareLatexSource(children[0].value)
+    return prepareLatexSource(children[0].value, template)
   }
-  return wrap(children.map(block).filter(Boolean).join('\n\n'))
+  return wrap(
+    children
+      .map((node, index) =>
+        index === 0 && node.type === 'heading' && node.depth === 1
+          ? `\\SolutionTitle{${node.children.map(phrase).join('')}}`
+          : block(node)
+      )
+      .filter(Boolean)
+      .join('\n\n'),
+    template
+  )
 }

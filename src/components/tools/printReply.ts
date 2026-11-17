@@ -3,6 +3,7 @@ import { createElement } from 'react'
 import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
 import { toMdAst } from '../../services/markdown/parse.js'
+import { latexTemplates, type LatexTemplate } from '../../services/markdown/latexTemplates.js'
 import { ensureKatex } from '../../services/markdown/katex.js'
 import { MarkdownAstRenderer } from '../markdown/MarkdownAstRenderer.js'
 
@@ -29,7 +30,7 @@ function fitEquations(article: HTMLElement) {
   }
 }
 
-export async function printReply(markdown: string) {
+export async function printReply(template: LatexTemplate, prepare: () => Promise<string>) {
   const preview = window.open('about:blank', '_blank')
   if (!preview) {
     throw new Error('浏览器拦截了打印窗口。允许弹出窗口后可重试。')
@@ -52,26 +53,42 @@ export async function printReply(markdown: string) {
   button.textContent = chinese ? '打印 / 另存为 PDF' : 'Print / Save as PDF'
   const status = doc.createElement('span')
   status.setAttribute('role', 'status')
-  status.textContent = chinese ? '正在加载排版…' : 'Loading layout…'
+  status.textContent = chinese ? '正在准备正文与排版…' : 'Preparing the manuscript…'
   tools.append(button, status)
 
   const article = doc.createElement('main')
   article.className = 'print-article'
+  const theme = latexTemplates[template]
+  article.dataset.template = template
+  article.style.setProperty('--accent', '#' + theme.accent)
+  article.style.setProperty('--text', '#' + theme.ink)
+  article.style.setProperty('--margin', theme.margin + 'mm')
+  const pageStyle = doc.createElement('style')
+  pageStyle.textContent = `@page { size: A4; margin: ${theme.margin}mm; }`
   doc.body.append(tools, article)
 
   let timer = 0
   try {
-    const styles = Promise.all([addStyle(doc, 'article.css'), addStyle(doc, 'katex.min.css')])
-    const ready = Promise.all([styles, ensureKatex()]).then(async () => {
+    const markdown = await prepare()
+    if (preview.closed) {
+      return
+    }
+    const ready = (async () => {
+      await Promise.all([
+        addStyle(doc, 'article.css'),
+        addStyle(doc, 'katex.min.css'),
+        ensureKatex(),
+      ])
       if (preview.closed) {
         return
       }
+      doc.head.append(pageStyle)
       const ast = toMdAst(markdown, { disableLink: false, sources: [] })
       const root = createRoot(article)
       preview.addEventListener('pagehide', () => root.unmount(), { once: true })
       flushSync(() => root.render(createElement(MarkdownAstRenderer, { ast, onUpdate: () => {} })))
       await doc.fonts.ready
-    })
+    })()
     const deadline = new Promise<never>((_, reject) => {
       timer = window.setTimeout(
         () =>
@@ -90,7 +107,7 @@ export async function printReply(markdown: string) {
     if (!preview.closed) {
       status.textContent = error instanceof Error ? error.message : String(error)
     }
-    return
+    throw error
   } finally {
     window.clearTimeout(timer)
   }

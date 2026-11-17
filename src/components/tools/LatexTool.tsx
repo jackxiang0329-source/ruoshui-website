@@ -6,6 +6,8 @@ import {
   prepareLatexSource,
   type LatexEngine,
 } from '../../services/markdown/latexExport.js'
+import { latexTemplates, type LatexTemplate } from '../../services/markdown/latexTemplates.js'
+import { plainReplyText } from '../../services/markdown/plainReplyText.js'
 import { cleanReplyForExport } from '../../services/markdown/replyExport.js'
 import { printReply } from './printReply.js'
 import { addToolFile, errorMessage, useFileUrl } from './toolActions.js'
@@ -32,6 +34,10 @@ export const LatexTool = ({
   const [draft, setDraft] = useState(() => (reply === undefined ? '' : cleanReplyForExport(reply)))
   const fromReply = reply !== undefined
   const activeText = fromReply ? draft : source
+  const [template, setTemplate] = useState<LatexTemplate>('book')
+  const [autoPolish, setAutoPolish] = useState(true)
+  const [editorial, setEditorial] = useState('')
+  const polished = useRef<{ original: string; revised: string } | null>(null)
   const [main, setMain] = useState(filename ?? 'main.tex')
   const [engine, setEngine] = useState<'auto' | LatexEngine>('auto')
   const [extras, setExtras] = useState<File[]>([])
@@ -39,6 +45,77 @@ export const LatexTool = ({
   const [error, setError] = useState('')
   const [log, setLog] = useState('')
   const [busy, setBusy] = useState(false)
+  const preparePdf = async (signal: AbortSignal) => {
+    if (!fromReply || !autoPolish) {
+      return activeText
+    }
+    if (polished.current?.original === draft) {
+      return polished.current.revised
+    }
+    setEditorial('正在使用当前模型润色正文…')
+    const deadline = new AbortController()
+    const timer = window.setTimeout(() => deadline.abort(), 55000)
+    const cancel = () => deadline.abort()
+    signal.addEventListener('abort', cancel, { once: true })
+    try {
+      const { polishReply } = await import('../../services/markdown/polishReply.js')
+      deadline.signal.throwIfAborted()
+      const result = await polishReply(draft, deadline.signal)
+      signal.throwIfAborted()
+      if (result.available) {
+        polished.current = { original: draft, revised: result.markdown }
+        setEditorial(
+          result.revised ? `AI 已润色 ${result.revised} 段正文。` : '已检查正文，保留原稿。'
+        )
+        return result.markdown
+      }
+    } catch {
+      signal.throwIfAborted()
+    } finally {
+      window.clearTimeout(timer)
+      signal.removeEventListener('abort', cancel)
+    }
+    setEditorial('AI 润色暂不可用，本次使用原稿。')
+    return draft
+  }
+
+  const previewPdf = async () => {
+    if (run.current || !draft.trim()) {
+      return
+    }
+    const job = new AbortController()
+    run.current = job
+    setBusy(true)
+    setError('')
+    try {
+      await printReply(template, () => preparePdf(job.signal))
+    } catch (cause) {
+      if (!job.signal.aborted) {
+        setError(errorMessage(cause))
+      }
+    } finally {
+      if (!job.signal.aborted) {
+        run.current = null
+        setBusy(false)
+      }
+    }
+  }
+
+  const downloadText = () => {
+    const output = plainReplyText(draft)
+    if (!output) {
+      return
+    }
+    const url = URL.createObjectURL(
+      new Blob(['\uFEFF', output, '\n'], { type: 'text/plain;charset=utf-8' })
+    )
+    const link = window.document.createElement('a')
+    link.href = url
+    link.download = main.replace(/\.tex$/i, '') + '.txt'
+    link.click()
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+  }
+
   const compiler = useRef<SiglumCompiler | null>(null)
   const run = useRef<AbortController | null>(null)
   const timeout = useRef<number | null>(null)
@@ -73,6 +150,8 @@ export const LatexTool = ({
       setError('编译超时。请检查文档、宏包或网络连接后重试。')
     }, 180000))
     try {
+      const input = await preparePdf(job.signal)
+      job.signal.throwIfAborted()
       const { createCompiler } = await import('./latexCompiler.js')
       const additionalFiles = Object.fromEntries(
         await Promise.all(
@@ -88,7 +167,7 @@ export const LatexTool = ({
         instance.unload()
         return
       }
-      const document = fromReply ? latexFromReply(draft) : prepareLatexSource(source)
+      const document = fromReply ? latexFromReply(input, template) : prepareLatexSource(input)
       const selectedEngine = engine === 'auto' ? latexEngine(document) : engine
       if (
         selectedEngine === 'pdflatex' &&
@@ -139,6 +218,8 @@ export const LatexTool = ({
 
   const editDraft = (value: string) => {
     setDraft(value)
+    setEditorial('')
+    polished.current = null
     setPdf(null)
     setLog('')
     setError('')
@@ -175,7 +256,46 @@ export const LatexTool = ({
             >
               重新整理
             </button>
+            <button type="button" disabled={busy || !draft.trim()} onClick={downloadText}>
+              下载纯文本（.txt）
+            </button>
           </div>
+          <label>
+            LaTeX / PDF 版式
+            <select
+              value={template}
+              disabled={busy}
+              onChange={(event) => {
+                setTemplate(event.currentTarget.value as LatexTemplate)
+                setPdf(null)
+                setLog('')
+                setError('')
+              }}
+            >
+              {Object.entries(latexTemplates).map(([id, { label }]) => (
+                <option key={id} value={id}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <div className={styles.row}>
+            <label className={styles.checkbox}>
+              <input
+                type="checkbox"
+                checked={autoPolish}
+                disabled={busy}
+                onChange={(event) => {
+                  setAutoPolish(event.currentTarget.checked)
+                  setEditorial('')
+                  polished.current = null
+                  setPdf(null)
+                }}
+              />
+              生成 PDF 前用当前模型润色正文
+            </label>
+          </div>
+          {editorial ? <p role="status">{editorial}</p> : null}
         </>
       ) : (
         <>
@@ -243,19 +363,18 @@ export const LatexTool = ({
           </label>
         </>
       )}
-      <p>首次编译会下载引擎、宏包和所需字体。源码和附件留在浏览器里。</p>
+      <p>
+        首次编译会下载引擎、宏包和所需字体。
+        {fromReply
+          ? '启用润色时，仅将筛选出的说明段落发送给当前模型。'
+          : '源码和附件留在浏览器里。'}
+      </p>
       <div className={styles.row}>
         <button type="button" disabled={busy || !activeText.trim()} onClick={() => void compile()}>
-          {busy ? '编译中…' : '编译 PDF'}
+          {busy ? '处理中…' : '编译 PDF'}
         </button>
         {fromReply ? (
-          <button
-            type="button"
-            disabled={!draft.trim()}
-            onClick={() =>
-              void printReply(draft).catch((cause: unknown) => setError(errorMessage(cause)))
-            }
-          >
+          <button type="button" disabled={busy || !draft.trim()} onClick={() => void previewPdf()}>
             预览排版并另存为 PDF
           </button>
         ) : null}

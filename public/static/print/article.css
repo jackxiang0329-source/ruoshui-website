@@ -162,3 +162,65 @@ body {
     overflow: visible;
   }
 }
+
+.print-article {
+  --accent: #263c55;
+  --rule: color-mix(in srgb, var(--accent) 24%, white);
+  color: var(--text);
+}
+
+.print-article :is(h1, h2, h3, h4, h5, h6),
+.print-article a {
+  color: var(--accent);
+}
+
+.print-article h1 {
+  border-block-end-color: var(--accent);
+}
+
+.print-article[data-template='paper'] {
+  font-size: 10.9pt;
+  line-height: 1.63;
+}
+.print-article[data-template='paper'] h1 {
+  text-align: center;
+  border-block-end: 0;
+  margin-block-end: 1.25em;
+}
+.print-article[data-template='paper'] h2 {
+  font-size: 1.24em;
+}
+
+.print-article[data-template='notes'] {
+  line-height: 1.79;
+}
+.print-article[data-template='notes'] h1 {
+  border-block-end-width: 2px;
+}
+.print-article[data-template='notes'] h2 {
+  border-inline-start: 3px solid var(--accent);
+  padding-inline-start: 0.5em;
+}
+
+.print-article[data-template='exercises'] {
+  line-height: 1.66;
+}
+.print-article[data-template='exercises'] h2 {
+  border-block-end: 1px solid var(--rule);
+  padding-block-end: 0.22em;
+}
+.print-article[data-template='exercises'] .katex-display {
+  margin-block: 0.78em;
+}
+
+.print-article[data-template='minimal'] {
+  font-size: 11pt;
+  line-height: 1.83;
+}
+.print-article[data-template='minimal'] h1 {
+  border-block-end: 0;
+  margin-block-end: 1.1em;
+}
+.print-article[data-template='minimal'] h2 {
+  font-size: 1.24em;
+}
