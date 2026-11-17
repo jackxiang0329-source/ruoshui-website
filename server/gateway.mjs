@@ -27,6 +27,7 @@ const MAX_BODY = 12 * 1024 * 1024
 const ROUTE_ID = /^[a-z0-9][a-z0-9_-]{0,47}$/
 const RETRY_WITH_FALLBACK = new Set([429, 503])
 const IMAGE = /^image\/(png|jpeg|gif|webp)$/
+const REJECTED_IMAGE_STATUS = new Set([400, 415, 422])
 const DEVICE_ROUTE = 'device-api'
 function relayEndpoint(endpoint, allowed, site) {
   if (typeof endpoint !== 'string' || endpoint.length > 2048) return null
@@ -447,12 +448,40 @@ async function chatResponse(response, route, searchResults) {
   })
 }
 
+const hasImageAttachments = (body) =>
+  body.messages.some(({ files }) => files?.some(({ mime }) => IMAGE.test(mime)))
+
+async function readImagesForModel(body, target, routes, env, signal) {
+  if (target.images || !hasImageAttachments(body)) {
+    return body
+  }
+  addCompatibleRoutes(routes, await compatibleConnections(env))
+  return addImageDescriptions(body, target, imageReaders(routes), signal)
+}
+
+async function answerWithAttachments(target, payload, routes, env, signal) {
+  const prepared = await readImagesForModel(payload, target, routes, env, signal)
+  const response = await upstream(target, prepared, signal)
+  if (target.images && REJECTED_IMAGE_STATUS.has(response.status) && hasImageAttachments(payload)) {
+    await response.body?.cancel().catch(() => {})
+    const textOnly = await readImagesForModel(
+      payload,
+      { ...target, images: false },
+      routes,
+      env,
+      signal
+    )
+    return upstream(target, textOnly, signal)
+  }
+  return response
+}
+
 export async function handleApi(request, env, basePath = '/', { sessionAuthorized = false } = {}) {
   const path = new URL(request.url).pathname.slice(basePath.length - 1)
   if (path === '/api/health' && request.method === 'GET') {
     return Response.json({ ok: true }, { headers: { 'Cache-Control': 'no-store' } })
   }
-  if (!['/api/catalog', '/api/chat', '/api/web-search'].includes(path))
+  if (!['/api/catalog', '/api/chat', '/api/web-search', '/api/attachment-images'].includes(path))
     return error(404, 'Unknown API route')
   if (!sessionAuthorized) {
     if (!env.APP_ACCESS_TOKEN || env.APP_ACCESS_TOKEN.length < 16) {
@@ -483,6 +512,47 @@ export async function handleApi(request, env, basePath = '/', { sessionAuthorize
       )
     }
     const routes = loadRoutes(env)
+    if (path === '/api/attachment-images') {
+      if (!sessionAuthorized) return error(403, 'Private chat login is required')
+      if (request.method !== 'POST') return error(405, 'Method not allowed')
+      const { batches } = (await readJson(request)) ?? {}
+      if (
+        !Array.isArray(batches) ||
+        !batches.length ||
+        batches.length > MAX_COUNT ||
+        batches.some(
+          (files) =>
+            !Array.isArray(files) ||
+            !files.length ||
+            files.length > MAX_COUNT ||
+            files.some(
+              (file) =>
+                !file ||
+                typeof file.name !== 'string' ||
+                typeof file.mime !== 'string' ||
+                !IMAGE.test(file.mime)
+            )
+        ) ||
+        batches.reduce((count, files) => count + files.length, 0) > MAX_COUNT
+      ) {
+        return error(400, 'Invalid image attachments')
+      }
+      const body = checkBody({
+        route: 'attachment-images',
+        messages: batches.map((files) => ({ role: 'user', text: '', files })),
+      })
+      const recognized = await readImagesForModel(
+        body,
+        { images: false },
+        routes,
+        env,
+        request.signal
+      )
+      return Response.json(
+        { descriptions: recognized.messages.map(({ text }) => text.trim()) },
+        { headers: { 'Cache-Control': 'private, no-store' } }
+      )
+    }
     if (path === '/api/catalog' && request.method === 'GET') {
       const refresh = new URL(request.url).searchParams.get('refresh') === '1'
       const connections = await compatibleConnections(env, { refresh })
@@ -505,7 +575,7 @@ export async function handleApi(request, env, basePath = '/', { sessionAuthorize
       )
     }
     if (path !== '/api/chat' || request.method !== 'POST') return error(405, 'Method not allowed')
-    let body = checkBody(await readJson(request))
+    const body = checkBody(await readJson(request))
     if (body.probe && (!sessionAuthorized || body.route !== DEVICE_ROUTE)) {
       return error(400, 'Invalid connection test')
     }
@@ -594,12 +664,16 @@ export async function handleApi(request, env, basePath = '/', { sessionAuthorize
         }
         return Response.json({ ok: true }, { headers: { 'Cache-Control': 'no-store' } })
       }
-      if (!supports(device, body, sharedSearch)) {
+      if (!supports(device, body, sharedSearch, true)) {
         return error(422, 'The device model does not support the requested tools or attachments')
       }
       const sources = body.search ? await searchWeb(env, prompt, request.signal) : undefined
       const payload = sources ? addSearchContext(body, sources) : body
-      return await chatResponse(await upstream(device, payload, request.signal), device, sources)
+      return chatResponse(
+        await answerWithAttachments(device, payload, routes, env, request.signal),
+        device,
+        sources
+      )
     }
     if (!routes.has(body.route)) {
       addCompatibleRoutes(routes, await compatibleConnections(env, { routeId: body.route }))
@@ -612,13 +686,6 @@ export async function handleApi(request, env, basePath = '/', { sessionAuthorize
       }
       return error(422, 'This model does not support the requested tools or attachments')
     }
-    if (
-      !route.images &&
-      body.messages.some(({ files }) => files?.some(({ mime }) => IMAGE.test(mime)))
-    ) {
-      addCompatibleRoutes(routes, await compatibleConnections(env))
-      body = await addImageDescriptions(body, route, imageReaders(routes), request.signal)
-    }
     let searchResults
     const send = async (target) => {
       let payload = { ...body, fetchLinks: target.search === 'openrouter' && containsUrl(prompt) }
@@ -626,7 +693,7 @@ export async function handleApi(request, env, basePath = '/', { sessionAuthorize
         searchResults ??= await searchWeb(env, prompt, request.signal)
         payload = addSearchContext(payload, searchResults)
       }
-      return upstream(target, payload, request.signal)
+      return answerWithAttachments(target, payload, routes, env, request.signal)
     }
     let response = await send(route)
     const fallback = routes.get(route.fallbackId)
@@ -635,7 +702,7 @@ export async function handleApi(request, env, basePath = '/', { sessionAuthorize
       RETRY_WITH_FALLBACK.has(response.status) &&
       fallback &&
       fallback.id !== route.id &&
-      supports(fallback, body, sharedSearch)
+      supports(fallback, body, sharedSearch, true)
     ) {
       await response.body?.cancel()
       route = fallback

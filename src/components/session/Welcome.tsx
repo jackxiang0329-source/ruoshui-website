@@ -22,8 +22,8 @@ export const Welcome = ({ siderCollapsed }: { siderCollapsed: boolean }) => {
                 height={76}
                 alt=""
               />
-              <h1 className={styles.brandTitle}>{t('appName')}</h1>
-              <p className={styles.brandSlogan}>{t('brandSlogan')}</p>
+
+              <h1 className={styles.brandSlogan}>{t('brandSlogan')}</h1>
             </>
           ) : (
             t('welcomeMessageChat250808')

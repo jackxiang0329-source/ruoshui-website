@@ -224,33 +224,6 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
               {t(draft.allowReading ? 'attachmentSentWhenAsked' : 'attachmentOnlyLocal')}
             </p>
           )}
-          <details>
-            <summary>{t('attachmentCompatibility')}</summary>
-            <ul>
-              {attachments.map(({ id, file }) => {
-                const compatible = routes.filter((model) => readableBy(file, model))
-                const unavailable = routes.filter((model) => !readableBy(file, model))
-                return (
-                  <li key={id}>
-                    <strong>{file.name}</strong>
-                    <div>
-                      {t('attachmentCanRead', {
-                        models:
-                          compatible.map(({ label }) => label).join('、') || t('noAttachmentModel'),
-                      })}
-                    </div>
-                    {unavailable.length ? (
-                      <div>
-                        {t('attachmentCannotRead', {
-                          models: unavailable.map(({ label }) => label).join('、'),
-                        })}
-                      </div>
-                    ) : null}
-                  </li>
-                )
-              })}
-            </ul>
-          </details>
         </div>
       ) : null}
       {attachments.length ? (
@@ -339,7 +312,7 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
               })}
         </p>
       ) : null}
-      {__PRIVATE_CHAT__ ? (
+      {__PRIVATE_CHAT__ && sessionId !== null ? (
         <details className={styles.quickPrompts}>
           <summary>{t('mathQuickPrompts')}</summary>
           <div>

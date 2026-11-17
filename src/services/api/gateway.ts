@@ -271,6 +271,8 @@ async function* anthropicEvents(
   throw new ApiError('interrupted', '')
 }
 
+const rejectedImageStatus = new Set([400, 415, 422])
+
 async function directRelay(
   device: DeviceApi,
   messages: GatewayMessage[],
@@ -328,6 +330,58 @@ async function directRelay(
   }
 }
 
+/** Supply image observations to a text-only direct API without sending prompts or credentials to OCR. */
+async function recognizeDirectImages(messages: GatewayMessage[], signal: AbortSignal) {
+  const images = messages.flatMap((message, index) => {
+    const files = message.files?.filter(({ mime }) => mime.startsWith('image/'))
+    return files?.length ? [{ index, files }] : []
+  })
+  if (!images.length) {
+    return messages
+  }
+  const response = await request(appUrl('api/attachment-images'), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ batches: images.map(({ files }) => files) }),
+    signal,
+  })
+  const { descriptions } = await response.json()
+  if (
+    !Array.isArray(descriptions) ||
+    descriptions.length !== images.length ||
+    descriptions.some((desc) => typeof desc !== 'string' || !desc.trim())
+  ) {
+    throw new ApiError('protocol', { key: 'attachmentRecognitionInvalid' })
+  }
+  const byIndex = new Map(images.map(({ index }, order) => [index, descriptions[order] as string]))
+  return messages.map((message, index) => {
+    const description = byIndex.get(index)
+    return description
+      ? {
+          ...message,
+          text: [message.text, description].filter(Boolean).join('\n\n'),
+          files: message.files?.filter(({ mime }) => !mime.startsWith('image/')),
+        }
+      : message
+  })
+}
+
+async function directAnswer(device: DeviceApi, messages: GatewayMessage[], signal: AbortSignal) {
+  try {
+    return await directRelay(device, messages, signal)
+  } catch (error) {
+    if (
+      device.images &&
+      error instanceof ApiError &&
+      rejectedImageStatus.has(error.status ?? 0) &&
+      messages.some(({ files }) => files?.some(({ mime }) => mime.startsWith('image/')))
+    ) {
+      return directRelay(device, await recognizeDirectImages(messages, signal), signal)
+    }
+    throw error
+  }
+}
+
 export async function* streamGateway(
   token: string,
   body: {
@@ -353,7 +407,8 @@ export async function* streamGateway(
     throw new ApiError('protocol', '请先在模型服务中设置本机 API。')
   }
   const direct = !!device && device.provider === 'custom' && !device.viaSite
-  let messages = body.messages
+  let messages =
+    direct && !device.images ? await recognizeDirectImages(body.messages, signal) : body.messages
   let searchLinks: string | null = null
   if (direct && body.search) {
     const current = messages.at(-1)
@@ -374,7 +429,7 @@ export async function* streamGateway(
     searchLinks = result.headers.get('X-Chat-Search-Sources')
   }
   let response = direct
-    ? await directRelay(device, messages, signal)
+    ? await directAnswer(device, messages, signal)
     : await request(appUrl('api/chat'), {
         method: 'POST',
         headers: {

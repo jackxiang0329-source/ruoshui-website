@@ -241,7 +241,7 @@ export const canReadGatewayFile = (name: string, mime: string, route?: ModelRout
   isGatewayTextFile(name, mime) ||
   mime === 'application/pdf' ||
   (Boolean(route?.video) && /^video\/(mp4|webm)$/.test(mime)) ||
-  (Boolean(route?.images || route?.assistedImages) &&
+  ((__PRIVATE_CHAT__ || Boolean(route?.images || route?.assistedImages)) &&
     /^image\/(png|jpeg|gif|webp|avif|bmp|heic|heif|tiff)$/.test(mime))
 
 export async function gatewayImage(blob: Blob, mime: string) {

@@ -1027,7 +1027,7 @@ async function prepareGatewayMessages(
   const appendUser = async (user: UserMessage, latest = false) => {
     const files: GatewayFile[] = []
     let text = user.content
-    const canSendImages = route?.images || route?.assistedImages
+    const canSendImages = __PRIVATE_CHAT__ || route?.images || route?.assistedImages
     let pdfScans = 0
     const appendText = (name: string, content: string) => {
       text += `\n\n[File: ${name.replace(/[\r\n[\]]/g, ' ')}]\n${content}\n[/File]`
@@ -1131,10 +1131,10 @@ async function prepareGatewayMessages(
           throw localizedError(
             '「' +
               file.name +
-              '」没有可提交的文本或扫描页。请切换支持 PDF 的模型，或拆分并转换为可搜索的 PDF。',
+              '」没有可识别的文字或扫描页。请尝试拆分 PDF，或单独上传要解答的页面。',
             'No text or scanned pages from ' +
               file.name +
-              ' could be sent. Try a PDF-capable model, split the file, or convert it to searchable PDF.'
+              ' could be read. Split the PDF or attach the relevant pages separately.'
           )
         }
         if (latest) {
