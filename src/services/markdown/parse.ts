@@ -1,4 +1,4 @@
-import type { Node as MdAstNode, Nodes, Parent, RootContent, Root, Text } from 'mdast'
+import type { Node as MdAstNode, Nodes, Paragraph, Parent, RootContent, Root, Text } from 'mdast'
 import { findAndReplace } from 'mdast-util-find-and-replace'
 import { fromMarkdown } from 'mdast-util-from-markdown'
 import { gfmFromMarkdown } from 'mdast-util-gfm'
@@ -24,6 +24,120 @@ declare module 'mdast' {
 }
 
 const text = (value: string): Text => ({ type: 'text', value })
+const mathSyntax = math({ singleDollarTextMath: true })
+const noIndentedCode = { null: ['codeIndented'] }
+
+function protectTableMath(input: string): { source: string; pipe?: string } {
+  if (!input.includes('|') || (!input.includes('$') && !input.includes('\\('))) {
+    return { source: input }
+  }
+  const lines = input.split(/\r\n|\r|\n/).map((line) => line.replace(/^[\t >]*/, '').trim())
+  const rows = new Set<number>()
+  for (let index = 1; index < lines.length; index++) {
+    const line = lines[index]
+    if (!lines[index - 1].includes('|') || !line.includes('|')) {
+      continue
+    }
+    const cells = line.replace(/^\||\|$/g, '').split('|')
+    if (!cells.every((cell) => /^:?-+:?$/.test(cell.trim()))) {
+      continue
+    }
+    rows.add(index)
+    for (let body = index + 1; lines[body]?.includes('|'); body++) {
+      rows.add(body + 1)
+    }
+  }
+  if (!rows.size) {
+    return { source: input }
+  }
+
+  // A single private-use character preserves the original source positions during parsing.
+  let pipe = '\uE000'
+  while (input.includes(pipe)) {
+    if (pipe === '\uF8FF') {
+      return { source: input }
+    }
+    pipe = String.fromCharCode(pipe.charCodeAt(0) + 1)
+  }
+  const ast = fromMarkdown(input, {
+    extensions: [{ disable: noIndentedCode }, mathSyntax],
+    mdastExtensions: [mathFromMarkdown()],
+  })
+  let source: string[] | undefined
+  const protect = (node: Nodes) => {
+    const p = node.position
+    if (node.type === 'inlineMath' && p && p.start.line === p.end.line && rows.has(p.start.line)) {
+      const start = p.start.offset ?? 0
+      const end = p.end.offset ?? start
+      let backslashes = 0
+      for (let offset = start; offset < end; offset++) {
+        const char = input[offset]
+        if (char === '|' && backslashes % 2 === 0) {
+          source ??= input.split('')
+          source[offset] = pipe
+        }
+        backslashes = char === '\\' ? backslashes + 1 : 0
+      }
+    }
+    if ('children' in node) {
+      node.children.forEach(protect)
+    }
+  }
+  protect(ast)
+  return source ? { source: source.join(''), pipe } : { source: input }
+}
+
+function displayMath(input: string, paragraph: Paragraph): Nodes[] {
+  const nodes: Nodes[] = []
+  let children: Paragraph['children'] = []
+  const flush = () => {
+    if (children.length) {
+      nodes.push({ ...paragraph, children })
+    }
+    children = []
+  }
+  for (const node of paragraph.children) {
+    const start = node.position?.start.offset
+    const end = node.position?.end.offset
+    if (
+      node.type === 'inlineMath' &&
+      start !== undefined &&
+      end !== undefined &&
+      input.startsWith('$$', start)
+    ) {
+      const lineStart =
+        Math.max(input.lastIndexOf('\n', start - 1), input.lastIndexOf('\r', start - 1)) + 1
+      const prefix = input.slice(Math.max(lineStart, paragraph.position?.start.offset ?? 0), start)
+      if (/^[\t >]*$/.test(prefix) && /^[\t ]*(?:\r|\n|$)/.test(input.slice(end))) {
+        const prev = children.at(-1)
+        if (prev?.type === 'text') {
+          const value = prev.value.trimEnd()
+          if (value) {
+            children[children.length - 1] = { ...prev, value }
+          } else {
+            children.pop()
+          }
+        }
+        flush()
+        nodes.push({ type: 'math', value: node.value, position: node.position })
+        continue
+      }
+    }
+    if (!children.length && nodes.length && node.type === 'text') {
+      const value = node.value.replace(/^[\t ]*(?:\r\n|\r|\n)?/, '')
+      if (value) {
+        children.push({ ...node, value })
+      }
+    } else {
+      children.push(node)
+    }
+  }
+  if (!nodes.length) {
+    return [paragraph]
+  }
+  flush()
+  return nodes
+}
 
 /**
  * 解析正文，并把渲染器不单独处理的节点提前换掉，渲染时无需再读原文：
@@ -35,11 +149,12 @@ export function toMdAst(
   input: string,
   { sources, disableLink }: { sources: Source[] | undefined; disableLink: boolean }
 ): Root {
-  const ast = fromMarkdown(input, {
+  const { source, pipe } = protectTableMath(input)
+  const ast = fromMarkdown(source, {
     extensions: [
       // codeIndented 语法导致有前导空格的列表无法正常渲染
-      { ...gfm(), disable: { null: ['codeIndented'] } },
-      math({ singleDollarTextMath: true }),
+      { ...gfm(), disable: noIndentedCode },
+      mathSyntax,
     ],
     mdastExtensions: [gfmFromMarkdown(), mathFromMarkdown()],
   })
@@ -64,6 +179,11 @@ export function toMdAst(
       ;(node as Parent).children = node.children.flatMap(simplify) as RootContent[]
     }
     switch (node.type) {
+      case 'inlineMath':
+      case 'text':
+        return [pipe ? { ...node, value: node.value.replaceAll(pipe, '|') } : node]
+      case 'paragraph':
+        return displayMath(input, node)
       case 'link':
         return disableLink ? node.children : [node]
       case 'delete': {
