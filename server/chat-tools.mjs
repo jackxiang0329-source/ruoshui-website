@@ -1,4 +1,5 @@
 import { runAmdTool } from './amd-tools.mjs'
+import { runMineruTool } from './mineru.mjs'
 import { runNvidiaTool } from './nvidia-tools.mjs'
 import { imageProviders, providerImage, seedanceTask, videoEnabled } from './native-media.mjs'
 import {
@@ -184,6 +185,7 @@ export function handleChatTool(request, env, url, path) {
     return request.method === 'GET' ? githubContent(url, env) : problem('Method not allowed', 405)
   }
   if (path === 'api/tools/amd') return runAmdTool(request, env)
+  if (path === 'api/tools/mineru') return runMineruTool(request, env, url)
   if (path === 'api/tools/nvidia') return runNvidiaTool(request, env)
   if (path === 'api/tools/video') return videoTask(request, env, url)
   if (path === 'api/tools/image') {

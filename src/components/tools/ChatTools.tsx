@@ -4,6 +4,7 @@ import { NvidiaTool } from './NvidiaTool.js'
 import { ArtifactTool } from './ArtifactTool.js'
 import { GitHubTool } from './GitHubTool.js'
 import { ImageTool } from './ImageTool.js'
+import { MineruTool } from './MineruTool.js'
 import { VideoTool } from './VideoTool.js'
 import { LatexTool } from './LatexTool.js'
 import { closeTool, openTool, useToolView } from './toolState.js'
@@ -17,6 +18,7 @@ const panels = [
   ['video', '视频生成'],
   ['amd', 'AMD 工具'],
   ['nvidia', 'NVIDIA 工具'],
+  ['mineru', 'MinerU PDF 识别'],
 ] as const
 
 export const ChatTools = () => {
@@ -55,6 +57,7 @@ export const ChatTools = () => {
       {view.tool === 'image' ? <ImageTool /> : null}
       {view.tool === 'amd' ? <AmdTool /> : null}
       {view.tool === 'nvidia' ? <NvidiaTool /> : null}
+      {view.tool === 'mineru' ? <MineruTool /> : null}
       {view.tool === 'video' ? <VideoTool /> : null}
       {view.tool === 'artifact' ? (
         <ArtifactTool key={view.filename} source={view.source} filename={view.filename} />
