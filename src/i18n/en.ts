@@ -56,11 +56,11 @@ export const en = {
   modelReadLinks: 'Read links in the conversation',
   modelCodeExecution: 'Allow code execution',
   modelToolsProvider: 'Tools run at the selected provider and may use additional credits.',
-  sharedWebSearchLabel: 'Web search (Tavily)',
+  sharedWebSearchLabel: 'Web search (public sources)',
   sharedWebSearchReady:
-    'Web search prioritizes official and primary sources. Only the current input is used as the Tavily query.',
+    'Recent news and time-sensitive questions automatically check public sources using only the current question.',
   sharedWebSearchSetup:
-    'Add TAVILY_API_KEY in Cloudflare to enable shared web search for AMD, NVIDIA, and other models.',
+    'Shared public lookup is unavailable. Models with native search can still use their own search.',
   modelProvidersGuide: 'Provider setup',
   modelCompatibleGuide: 'AMD, NVIDIA and API relays',
   modelCloudflareSecrets:

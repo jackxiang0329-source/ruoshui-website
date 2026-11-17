@@ -75,7 +75,9 @@ NVIDIA 读取 `https://integrate.api.nvidia.com/v1/models`。聊天下拉框使�
 
 ## 通用联网搜索
 
-在 Cloudflare Pages 的 Production 环境添加名为 `TAVILY_API_KEY` 的加密变量，使用 [Tavily 控制台](https://app.tavily.com/)发放的 Key，然后重新部署。登录聊天并刷新模型列表。配置 Tavily 后，对话统一使用官网优先的搜索。未配置 Tavily 时，支持原生搜索的模型使用其原生工具。输入框的「联网搜索」开关控制这项功能。
+私人对话默认使用公开来源。时效性问题自动检索，其他问题可手动开启「智能搜索」。后端按主题查询已接入的官方 RSS、公开 GitHub 仓库发行记录、新闻索引和论文数据库，并把可核对的来源交给模型。检索只使用当前问题，官方订阅源在同一 Worker 实例内缓存三分钟。没有足够资料时，会显示提示。
+
+如需扩大网页检索覆盖范围，可在 Pages 的 Production 环境添加 `SEARCH_SEARXNG_URL`，指向启用了 JSON 格式的自有或受信 SearXNG 实例。公开来源找不到资料时，仅在同时配置 `SEARCH_ALLOW_TAVILY_FALLBACK=true` 和 `TAVILY_API_KEY` 的情况下才使用 Tavily 补查。
 
 Tavily 每次只接收当前一条消息的检索文字。能识别发布方时，先在官网和官方文档中搜索，找不到结果再查询全网，最多提供 5 条带链接的参考资料。没有官方依据时，回复会提示无法从官方资料确认。可在问句中写 `site:developers.cloudflare.com` 限定域名。免费方案的额度见 [Tavily 官方说明](https://docs.tavily.com/documentation/api-credits)。
 

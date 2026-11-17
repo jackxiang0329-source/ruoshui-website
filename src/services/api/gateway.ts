@@ -1,6 +1,7 @@
 import { appUrl } from '../../app/basePath.js'
 import { compatibleEndpoint, deviceRoutePrefix, type DeviceApi } from '../deviceApi.js'
 import { useProviders } from '../providers.js'
+import { needsCurrentSources } from '../searchIntent.js'
 import { ApiError, request } from './client.js'
 import { claudeExecutionResult, normalizeNativeStream } from './nativeGateway.js'
 import { readMessageEvent } from './parseEvent.js'
@@ -331,6 +332,9 @@ export async function* streamGateway(
   },
   signal: AbortSignal
 ): AsyncGenerator<MessageStreamEvent> {
+  if (__PRIVATE_CHAT__ && body.searchQuery && needsCurrentSources(body.searchQuery)) {
+    body = { ...body, search: true }
+  }
   const deviceRoute = __PRIVATE_CHAT__ && body.route.startsWith(deviceRoutePrefix)
   const device = deviceRoute
     ? useProviders.getState().deviceProfiles.find(({ id }) => id === body.route)

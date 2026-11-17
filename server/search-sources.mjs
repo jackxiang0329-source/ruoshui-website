@@ -84,16 +84,21 @@ export function searchPlan(prompt) {
     requested,
     explicitOfficial,
     documentation,
+    repository: /https:\/\/github\.com\/([a-z0-9-]{1,39}\/[-a-z0-9_.]{1,100})(?=[/\s?#]|$)/i.exec(
+      text
+    )?.[1],
     news,
     timeRange: news
       ? newsWindow
       : today
         ? 'day'
-        : /最新|近期|最近|现行|截至(?:目前|现在)|\b(?:latest|recent|current|this month)\b/i.test(
-              text
-            )
-          ? 'month'
-          : null,
+        : week
+          ? 'week'
+          : /最新|近期|最近|现行|目前|现任|本月|截至|\b(?:latest|recent|current|this month)\b/i.test(
+                text
+              )
+            ? 'month'
+            : null,
   }
 }
 

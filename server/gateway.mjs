@@ -457,15 +457,15 @@ export async function handleApi(request, env, basePath = '/', { sessionAuthorize
     }
   }
   try {
-    const sharedKey = env.TAVILY_API_KEY?.trim()
+    const sharedSearch =
+      sessionAuthorized || env.SEARCH_ALLOW_TAVILY_FALLBACK === 'true' || !!env.SEARCH_SEARXNG_URL
     if (path === '/api/web-search') {
       if (!sessionAuthorized) return error(403, 'Private chat login is required')
       if (request.method !== 'POST') return error(405, 'Method not allowed')
-      if (!sharedKey) return error(503, '站点尚未配置联网搜索。')
       const { query } = (await readJson(request)) ?? {}
       if (typeof query !== 'string' || !query.trim() || query.length > 760)
         return error(400, '请输入要联网检索的文字，最多 760 字。')
-      const sources = await searchWeb(sharedKey, query, request.signal)
+      const sources = await searchWeb(env, query, request.signal)
       return Response.json(
         { context: webSearchContext(sources) },
         {
@@ -483,8 +483,8 @@ export async function handleApi(request, env, basePath = '/', { sessionAuthorize
       addCompatibleRoutes(routes, connections)
       return Response.json(
         {
-          routes: publicRoutes(routes, !!sharedKey, imageReaders(routes).length > 0),
-          sharedSearch: Boolean(sharedKey),
+          routes: publicRoutes(routes, sharedSearch, imageReaders(routes).length > 0),
+          sharedSearch: sharedSearch,
           services: publicConnections(connections),
           presets: modelPresets.map(({ id, label, keyEnv, modelEnv, model }) => ({
             id,
@@ -545,13 +545,10 @@ export async function handleApi(request, env, basePath = '/', { sessionAuthorize
         fallbackId: null,
         stream: protocol === 'openai' ? true : undefined,
       }
-      if (body.search && !sharedKey) {
-        return error(503, '站点尚未配置联网搜索。')
-      }
-      if (!supports(device, body, sharedKey)) {
+      if (!supports(device, body, sharedSearch)) {
         return error(422, 'The device model does not support the requested tools or attachments')
       }
-      const sources = body.search ? await searchWeb(sharedKey, prompt, request.signal) : undefined
+      const sources = body.search ? await searchWeb(env, prompt, request.signal) : undefined
       const payload = sources ? addSearchContext(body, sources) : body
       return await chatResponse(await upstream(device, payload, request.signal), device, sources)
     }
@@ -560,9 +557,9 @@ export async function handleApi(request, env, basePath = '/', { sessionAuthorize
     }
     let route = routes.get(body.route)
     if (!route) return error(404, 'The selected model is not configured')
-    if (!supports(route, body, sharedKey, true)) {
-      if (body.search && !route.search && !sharedKey) {
-        return error(503, '请在 Cloudflare 配置 TAVILY_API_KEY，以启用通用联网搜索。')
+    if (!supports(route, body, sharedSearch, true)) {
+      if (body.search && !route.search && !sharedSearch) {
+        return error(503, '这个入口未启用通用联网搜索。')
       }
       return error(422, 'This model does not support the requested tools or attachments')
     }
@@ -576,8 +573,8 @@ export async function handleApi(request, env, basePath = '/', { sessionAuthorize
     let searchResults
     const send = async (target) => {
       let payload = { ...body, fetchLinks: target.search === 'openrouter' && containsUrl(prompt) }
-      if (body.search && sharedKey) {
-        searchResults ??= await searchWeb(sharedKey, prompt, request.signal)
+      if (body.search && sharedSearch) {
+        searchResults ??= await searchWeb(env, prompt, request.signal)
         payload = addSearchContext(payload, searchResults)
       }
       return upstream(target, payload, request.signal)
@@ -589,7 +586,7 @@ export async function handleApi(request, env, basePath = '/', { sessionAuthorize
       RETRY_WITH_FALLBACK.has(response.status) &&
       fallback &&
       fallback.id !== route.id &&
-      supports(fallback, body, sharedKey)
+      supports(fallback, body, sharedSearch)
     ) {
       await response.body?.cancel()
       route = fallback

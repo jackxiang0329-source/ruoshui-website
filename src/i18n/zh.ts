@@ -52,10 +52,9 @@ export const zh = {
   modelReadLinks: '读取对话里的链接',
   modelCodeExecution: '允许执行代码',
   modelToolsProvider: '工具由当前模型服务商运行，可能使用额外额度。',
-  sharedWebSearchLabel: '联网搜索（Tavily）',
-  sharedWebSearchReady: '联网搜索优先检索官网和一手资料。Tavily 仅接收当前输入作为检索词。',
-  sharedWebSearchSetup:
-    '在 Cloudflare 添加 TAVILY_API_KEY 后，AMD、NVIDIA 等模型即可使用通用联网搜索。',
+  sharedWebSearchLabel: '联网搜索（公开来源）',
+  sharedWebSearchReady: '近期新闻与时效性问题会自动查询公开来源。检索只使用当前问题。',
+  sharedWebSearchSetup: '站点未启用通用联网搜索，支持原生联网的模型仍可使用其搜索。',
   modelProvidersGuide: '服务商接入状态',
   modelCompatibleGuide: 'AMD、NVIDIA 与 API 中转站',
   modelCloudflareSecrets:
