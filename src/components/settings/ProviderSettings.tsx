@@ -175,6 +175,7 @@ export const PrivateModelSettings = () => {
   const enabled = useProviders((state) => state.nativeTools[routeId] ?? emptyNativeTools)
   const presets = useProviders((state) => state.presets)
   const services = useProviders((state) => state.services)
+  const sharedSearch = useProviders((state) => state.sharedSearch)
   const route = routes.find(({ id }) => id === routeId)
   const modelStatus = useProviders((state) => state.modelStatus)
   const fallback = useProviders((state) => state.fallback)
@@ -185,13 +186,16 @@ export const PrivateModelSettings = () => {
       {modelStatus === 'loading' ? <p role="status">{t('loadingModels')}</p> : null}
       {modelStatus === 'error' ? <p role="status">{t('privateModelsLoadFailed')}</p> : null}
       {modelStatus === 'ready' && !routes.length ? <p>{t('privateModelsUnconfigured')}</p> : null}
+      {modelStatus === 'ready' ? (
+        <p>{t(sharedSearch ? 'sharedWebSearchReady' : 'sharedWebSearchSetup')}</p>
+      ) : null}
       {route ? (
         <div>
           <strong>{route.label}</strong>
           <p>
             {[
               route.thinking && t('thinkingSwitch'),
-              route.search && t('search'),
+              route.search && t(route.searchMode === 'shared' ? 'sharedWebSearchLabel' : 'search'),
               route.images && t('modelImages'),
               route.pdf && 'PDF',
               route.video && t('modelVideo'),

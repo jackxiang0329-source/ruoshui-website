@@ -1,3 +1,4 @@
+import { addSearchContext, searchSourcesHeader, searchWeb, WebSearchError } from './web-search.mjs'
 import { fetchUpstream } from './upstream-fetch.mjs'
 import {
   addCompatibleRoutes,
@@ -122,7 +123,7 @@ function loadRoutes(env) {
   return routes
 }
 
-export function publicRoutes(routes) {
+export function publicRoutes(routes, sharedSearch) {
   return [...routes.values()].map(
     ({
       id,
@@ -143,7 +144,8 @@ export function publicRoutes(routes) {
       model,
       thinking: Boolean(thinking),
       provider,
-      search: Boolean(search),
+      search: Boolean(search || sharedSearch),
+      searchMode: search ? 'native' : sharedSearch ? 'shared' : null,
       readLinks,
       codeExecution,
       video,
@@ -237,10 +239,9 @@ function checkBody(body) {
 
 const containsUrl = (text) => /https?:\/\/[^\s<>]+/i.test(text)
 
-function supports(route, body) {
+function supports(route, body, sharedSearch) {
   return (
-    (!body.search || route.search) &&
-    (!body.fetchLinks || route.search === 'openrouter') &&
+    (!body.search || route.search || sharedSearch) &&
     (!body.readLinks || route.readLinks) &&
     (!body.codeExecution || route.codeExecution) &&
     body.messages.every(
@@ -378,13 +379,15 @@ export async function handleApi(request, env, basePath = '/', { sessionAuthorize
   }
   try {
     const routes = loadRoutes(env)
+    const sharedKey = env.TAVILY_API_KEY?.trim()
     if (path === '/api/catalog' && request.method === 'GET') {
       const refresh = new URL(request.url).searchParams.get('refresh') === '1'
       const connections = await compatibleConnections(env, { refresh })
       addCompatibleRoutes(routes, connections)
       return Response.json(
         {
-          routes: publicRoutes(routes),
+          routes: publicRoutes(routes, !!sharedKey),
+          sharedSearch: Boolean(sharedKey),
           services: publicConnections(connections),
           presets: modelPresets.map(({ id, label, keyEnv, modelEnv, model }) => ({
             id,
@@ -405,21 +408,34 @@ export async function handleApi(request, env, basePath = '/', { sessionAuthorize
     }
     let route = routes.get(body.route)
     if (!route) return error(404, 'The selected model is not configured')
-    body.fetchLinks = route.search === 'openrouter' && containsUrl(body.messages.at(-1).text)
-    if (!supports(route, body))
+    if (!supports(route, body, sharedKey)) {
+      if (body.search && !route.search && !sharedKey) {
+        return error(503, '请在 Cloudflare 配置 TAVILY_API_KEY，以启用通用联网搜索。')
+      }
       return error(422, 'This model does not support the requested tools or attachments')
-    let response = await upstream(route, body, request.signal)
+    }
+    const prompt = body.messages.at(-1).text
+    let searchResults
+    const send = async (target) => {
+      let payload = { ...body, fetchLinks: target.search === 'openrouter' && containsUrl(prompt) }
+      if (body.search && (searchResults || !target.search)) {
+        searchResults ??= await searchWeb(sharedKey, prompt, request.signal)
+        payload = addSearchContext(payload, searchResults)
+      }
+      return upstream(target, payload, request.signal)
+    }
+    let response = await send(route)
     const fallback = routes.get(route.fallbackId)
     if (
       body.fallback === true &&
       RETRY_WITH_FALLBACK.has(response.status) &&
       fallback &&
       fallback.id !== route.id &&
-      supports(fallback, body)
+      supports(fallback, body, sharedKey)
     ) {
       await response.body?.cancel()
       route = fallback
-      response = await upstream(route, body, request.signal)
+      response = await send(route)
     }
     if (!response.ok) {
       if (
@@ -454,10 +470,13 @@ export async function handleApi(request, env, basePath = '/', { sessionAuthorize
         'Cache-Control': 'no-store',
         'X-Chat-Protocol': route.protocol,
         'X-Chat-Model': encodeURIComponent(route.model),
+        ...(searchResults ? { 'X-Chat-Search-Sources': searchSourcesHeader(searchResults) } : {}),
       },
     })
   } catch (cause) {
-    if (cause instanceof RequestError) return error(cause.status, cause.message)
+    if (cause instanceof RequestError || cause instanceof WebSearchError) {
+      return error(cause.status, cause.message)
+    }
     return error(500, 'Check the server-side model configuration')
   }
 }

@@ -8,6 +8,7 @@ export type ModelRoute = {
   model: string
   thinking: boolean
   search: boolean
+  searchMode?: 'native' | 'shared' | null
   images: boolean
   pdf: boolean
   fallback: boolean
@@ -69,6 +70,7 @@ export const useProviders = create(() => ({
   routes: [] as ModelRoute[],
   presets: [] as ProviderPreset[],
   services: [] as CompatibleService[],
+  sharedSearch: false,
   nativeTools: {} as Record<string, NativeTools>,
 }))
 
@@ -104,12 +106,17 @@ export async function loadRoutes(
     routes: ModelRoute[]
     presets?: ProviderPreset[]
     services?: CompatibleService[]
+    sharedSearch?: boolean
   }
   if (!Array.isArray(data.routes)) {
     throw new Error('Invalid model catalog')
   }
   if (__PRIVATE_CHAT__) {
-    useProviders.setState({ presets: data.presets ?? [], services: data.services ?? [] })
+    useProviders.setState({
+      presets: data.presets ?? [],
+      services: data.services ?? [],
+      sharedSearch: data.sharedSearch === true,
+    })
   }
   return data.routes
 }

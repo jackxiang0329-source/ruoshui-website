@@ -30,6 +30,28 @@ const citation = (source: CitationData, text = ''): TextCitation | undefined => 
   }
 }
 
+function sharedCitations(header: string | null): TextCitation[] {
+  if (!header) {
+    return []
+  }
+  try {
+    const bytes = Uint8Array.from(atob(header), (char) => char.charCodeAt(0))
+    const items: unknown = JSON.parse(new TextDecoder().decode(bytes))
+    if (Array.isArray(items)) {
+      return items.flatMap((entry) => {
+        if (!entry || typeof entry.url !== 'string' || typeof entry.title !== 'string') {
+          return []
+        }
+        const item = citation(entry)
+        return item ? [item] : []
+      })
+    }
+  } catch {
+    // A malformed auxiliary header does not invalidate an otherwise readable reply.
+  }
+  return []
+}
+
 type OpenAiChunk = {
   model?: string
   search_results?: (CitationData & { link?: string })[]
@@ -272,13 +294,31 @@ export async function* streamGateway(
     throw new ApiError('protocol', 'Invalid gateway response')
   }
   const protocol = response.headers.get('X-Chat-Protocol')
+  let events: AsyncGenerator<MessageStreamEvent>
   if (protocol === 'anthropic') {
-    yield* anthropicEvents(response.body, model, signal)
+    events = anthropicEvents(response.body, model, signal)
   } else {
     const chunks =
       protocol === 'responses' || protocol === 'gemini'
         ? normalizeNativeStream(response.body, protocol, signal)
         : openAiChunks(response.body, signal)
-    yield* openAiEvents(chunks, model, body.thinking, signal)
+    events = openAiEvents(chunks, model, body.thinking, signal)
+  }
+  let links = sharedCitations(response.headers.get('X-Chat-Search-Sources'))
+  for await (const event of events) {
+    if (
+      links.length &&
+      event.type === 'content_block_start' &&
+      event.content_block.type === 'text'
+    ) {
+      const block = event.content_block
+      yield {
+        ...event,
+        content_block: { ...block, citations: [...(block.citations ?? []), ...links] },
+      }
+      links = []
+    } else {
+      yield event
+    }
   }
 }

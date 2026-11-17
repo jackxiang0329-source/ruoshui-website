@@ -65,6 +65,12 @@ NVIDIA 读取 `https://integrate.api.nvidia.com/v1/models`。聊天下拉框使�
 
 中转站会处理发给它的会话内容和附件。页面与模型 API 均需站点登录，浏览器接收服务商名称、状态和模型 ID。服务商的 API Key 仅保存在生产环境的 Secrets 中。
 
+## 通用联网搜索
+
+在 Cloudflare Pages 的 Production 环境添加名为 `TAVILY_API_KEY` 的加密变量，使用 [Tavily 控制台](https://app.tavily.com/)发放的 Key，然后重新部署。登录聊天并刷新模型列表。已有原生搜索的路由使用原生搜索，其余对话路由使用 Tavily。输入框的「联网搜索」开关控制这项功能。
+
+Tavily 每次只接收当前一条消息的检索文字。网站用基础模式查询一次，将结果摘要发送给所选模型，并在回复里列出实际找到的来源。免费方案的额度见 [Tavily 官方说明](https://docs.tavily.com/documentation/api-credits)。
+
 ## 在 Cloudflare 发布
 
 1. 在原有 `sqrs` Pages 项目所在账户创建 D1 数据库（例如 `sqrs-study`），执行 `source/study/migrations/0001_study.sql` 和 `source/study/migrations/0002_chat_sessions.sql`。可在 D1 控制台运行 SQL，或用 CLI 执行：
