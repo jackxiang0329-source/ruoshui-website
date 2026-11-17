@@ -9,6 +9,15 @@ import {
 import { latexTemplates, type LatexTemplate } from '../../services/markdown/latexTemplates.js'
 import { plainReplyText } from '../../services/markdown/plainReplyText.js'
 import { cleanReplyForExport } from '../../services/markdown/replyExport.js'
+import {
+  IconExportDocument16,
+  IconOrganizeDocument16,
+  IconPreviewDocument16,
+  IconRestoreDocument16,
+  IconTextDocument16,
+  IconTypesetDocument16,
+} from '../base/documentIcons.js'
+import { IconPaperclipOutline16 } from '../base/icons.js'
 import { printReply } from './printReply.js'
 import { addToolFile, errorMessage, useFileUrl } from './toolActions.js'
 import styles from './Tools.module.css'
@@ -37,6 +46,8 @@ export const LatexTool = ({
   const [template, setTemplate] = useState<LatexTemplate>('book')
   const [autoPolish, setAutoPolish] = useState(true)
   const [editorial, setEditorial] = useState('')
+  const [organizeStatus, setOrganizeStatus] = useState('')
+  const [beforeOrganize, setBeforeOrganize] = useState<string | null>(null)
   const polished = useRef<{ original: string; revised: string } | null>(null)
   const [main, setMain] = useState(filename ?? 'main.tex')
   const [engine, setEngine] = useState<'auto' | LatexEngine>('auto')
@@ -218,11 +229,26 @@ export const LatexTool = ({
 
   const editDraft = (value: string) => {
     setDraft(value)
+    setOrganizeStatus('')
+    setBeforeOrganize(null)
     setEditorial('')
     polished.current = null
     setPdf(null)
     setLog('')
     setError('')
+  }
+
+  const organizeDraft = () => {
+    const cleaned = cleanReplyForExport(draft)
+    if (cleaned === draft) {
+      setOrganizeStatus('已检查当前正文，没有需要清理的内容。')
+      return
+    }
+    editDraft(cleaned)
+    setBeforeOrganize(draft)
+    setOrganizeStatus(
+      cleaned ? '已整理当前正文，请核对后导出。' : '整理后没有剩余正文，可撤销本次整理。'
+    )
   }
 
   return (
@@ -244,21 +270,49 @@ export const LatexTool = ({
           <div className={styles.row}>
             <button
               type="button"
-              disabled={busy || draft === reply}
-              onClick={() => editDraft(reply)}
+              className={styles.organizeAction}
+              disabled={busy || !draft.trim()}
+              onClick={organizeDraft}
             >
+              <IconOrganizeDocument16 />
+              重新整理
+            </button>
+            <button
+              type="button"
+              className={styles.documentAction}
+              disabled={busy || draft === reply}
+              onClick={() => {
+                editDraft(reply)
+                setOrganizeStatus('已恢复回复原文。')
+              }}
+            >
+              <IconRestoreDocument16 />
               恢复原文
             </button>
             <button
               type="button"
-              disabled={busy}
-              onClick={() => editDraft(cleanReplyForExport(reply))}
+              className={styles.documentAction}
+              disabled={busy || !draft.trim()}
+              onClick={downloadText}
             >
-              重新整理
-            </button>
-            <button type="button" disabled={busy || !draft.trim()} onClick={downloadText}>
+              <IconTextDocument16 />
               下载纯文本（.txt）
             </button>
+          </div>
+          <div className={styles.organizeFeedback}>
+            <p role="status">{organizeStatus}</p>
+            {beforeOrganize !== null ? (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => {
+                  editDraft(beforeOrganize)
+                  setOrganizeStatus('已撤销本次整理。')
+                }}
+              >
+                撤销整理
+              </button>
+            ) : null}
           </div>
           <label>
             LaTeX / PDF 版式
@@ -370,23 +424,42 @@ export const LatexTool = ({
           : '源码和附件留在浏览器里。'}
       </p>
       <div className={styles.row}>
-        <button type="button" disabled={busy || !activeText.trim()} onClick={() => void compile()}>
+        <button
+          type="button"
+          className={styles.compileAction}
+          disabled={busy || !activeText.trim()}
+          onClick={() => void compile()}
+        >
+          <IconTypesetDocument16 />
           {busy ? '处理中…' : '编译 PDF'}
         </button>
         {fromReply ? (
-          <button type="button" disabled={busy || !draft.trim()} onClick={() => void previewPdf()}>
+          <button
+            type="button"
+            className={styles.documentAction}
+            disabled={busy || !draft.trim()}
+            onClick={() => void previewPdf()}
+          >
+            <IconPreviewDocument16 />
             预览排版并另存为 PDF
           </button>
         ) : null}
         {pdfUrl && pdf ? (
           <>
-            <a href={pdfUrl} target="_blank" rel="noreferrer">
+            <a href={pdfUrl} className={styles.documentAction} target="_blank" rel="noreferrer">
+              <IconPreviewDocument16 />
               预览 PDF
             </a>
-            <a href={pdfUrl} download={pdf.name}>
+            <a href={pdfUrl} className={styles.documentAction} download={pdf.name}>
+              <IconExportDocument16 />
               下载 PDF
             </a>
-            <button type="button" onClick={() => addToolFile(pdf)}>
+            <button
+              type="button"
+              className={styles.documentAction}
+              onClick={() => addToolFile(pdf)}
+            >
+              <IconPaperclipOutline16 />
               添加到聊天草稿
             </button>
           </>

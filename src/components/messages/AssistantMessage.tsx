@@ -1,7 +1,8 @@
 import { useTranslate } from '../../i18n/index.js'
 import clsx from 'clsx'
 import { memo } from 'react'
-import { IconDownloadOutline16, IconRefreshOutline16, IconWarningOutline16 } from '../base/icons.js'
+import { IconExportDocument16 } from '../base/documentIcons.js'
+import { IconRefreshOutline16, IconWarningOutline16 } from '../base/icons.js'
 import { describeReply } from '../../services/chat/describe.js'
 import { canContinueReply } from '../../services/chat/reply.js'
 import { continueReply, regenerateReply } from '../../services/chat/store.js'
@@ -147,7 +148,8 @@ export const AssistantMessage = memo(function AssistantMessage({
             {copyText ? <CopyButton text={copyText} /> : null}
             {__PRIVATE_CHAT__ && answer ? (
               <IconButton
-                icon={<IconDownloadOutline16 />}
+                icon={<IconExportDocument16 />}
+                className={styles.exportReply}
                 tooltip={t('exportReplyPdf')}
                 tooltipPlacement="bottom"
                 onClick={() =>

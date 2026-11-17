@@ -137,3 +137,7 @@
     --search-row-site-logo-color: var(--dsw-alias-interactive-bg-hover);
   }
 }
+
+.actions .exportReply {
+  color: var(--dsw-alias-brand-text);
+}

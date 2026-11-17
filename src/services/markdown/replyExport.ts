@@ -1,4 +1,4 @@
-import type { RootContent } from 'mdast'
+import type { PhrasingContent, RootContent } from 'mdast'
 import { fromMarkdown } from 'mdast-util-from-markdown'
 import { gfm } from 'micromark-extension-gfm'
 import { gfmFromMarkdown } from 'mdast-util-gfm'
@@ -14,24 +14,34 @@ const closer =
 const finalHeading =
   /^(?:题目|解答|证明|结论|最终(?:解答|答案|证明|结论)|正式(?:解答|证明)|修正后的(?:解答|证明)|final (?:solution|proof|answer))\s*[：:]?$/i
 
-export function replySectionLabel(node: RootContent): { value: string; depth: number } | undefined {
-  if (node.type === 'heading' && node.children.every((child) => child.type === 'text')) {
-    return {
-      value: node.children
-        .map(({ value }) => value)
-        .join('')
-        .trim(),
-      depth: node.depth,
+function headingText(children: PhrasingContent[]): string | undefined {
+  let result = ''
+  for (const item of children) {
+    if (item.type === 'text') {
+      result += item.value
+    } else if (item.type === 'strong' || item.type === 'emphasis') {
+      const nested = headingText(item.children)
+      if (nested === undefined) {
+        return
+      }
+      result += nested
+    } else {
+      return
     }
+  }
+  return result
+}
+
+export function replySectionLabel(node: RootContent): { value: string; depth: number } | undefined {
+  if (node.type === 'heading') {
+    const value = headingText(node.children)?.trim()
+    return value ? { value, depth: node.depth } : undefined
   }
   if (node.type === 'paragraph') {
     const child = node.children[0]
-    if (child?.type === 'strong' && child.children.every((item) => item.type === 'text')) {
-      const value = child.children
-        .map((item) => item.value)
-        .join('')
-        .trim()
-      if (node.children.length === 1 || finalHeading.test(value)) {
+    if (child?.type === 'strong') {
+      const value = headingText(child.children)?.trim()
+      if (value && (node.children.length === 1 || finalHeading.test(value))) {
         return { value, depth: 6 }
       }
     }
@@ -122,14 +132,27 @@ export function cleanReplyForExport(source: string): string {
   stripBoundary(false)
   stripBoundary(true)
 
-  let cleaned = source
-  for (const index of [...removed].sort((a, b) => b - a)) {
-    const { position } = children[index]
-    const start = position?.start.offset
-    const end = position?.end.offset
-    if (start !== undefined && end !== undefined) {
-      cleaned = cleaned.slice(0, start) + cleaned.slice(end)
+  const chunks: string[] = []
+  let previousEnd = 0
+  let skip = false
+  for (const [index, node] of children.entries()) {
+    const start = node.position?.start.offset
+    const end = node.position?.end.offset
+    if (start === undefined || end === undefined) {
+      return source.trim()
     }
+    if (removed.has(index)) {
+      skip = true
+      continue
+    }
+    const gap = skip
+      ? '\n\n'
+      : source
+          .slice(previousEnd, start)
+          .replace(/(\r\n|\n|\r)(?:[\t ]*(?:\r\n|\n|\r)){2,}/g, '$1$1')
+    chunks.push(gap, source.slice(start, end))
+    previousEnd = end
+    skip = false
   }
-  return cleaned.trim()
+  return chunks.join('').trim()
 }
