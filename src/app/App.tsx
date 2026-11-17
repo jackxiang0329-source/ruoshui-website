@@ -24,6 +24,7 @@ import { Button } from '../components/base/Button.js'
 import { stopReadAloud } from '../services/speech/readAloud.js'
 import { CollapsedSider } from '../components/sider/CollapsedSider.js'
 import { closeMobileSider } from '../components/sider/mobileSiderState.js'
+import { useMobileHistorySwipe } from '../components/sider/useMobileHistorySwipe.js'
 import { MobileSider, Sider } from '../components/sider/Sider.js'
 import styles from './App.module.css'
 
@@ -32,6 +33,7 @@ export const App = () => {
   const isMobile = useIsMobile()
   const touch = usePrimaryTouch()
   const frame = useChatViewport(isMobile, touch)
+  useMobileHistorySwipe(frame, isMobile)
   const locale = useSettings((state) => state.locale)
   const chatFontSize = useSettings((state) => state.chatFontSize)
   // 移动端侧边栏以独立抽屉管理开合状态
@@ -81,7 +83,7 @@ export const App = () => {
     <>
       <div ref={frame} className={styles.frame} data-mobile-viewport={isMobile ? '' : undefined}>
         {isMobile ? <MobileSider /> : siderCollapsed ? null : <Sider />}
-        <main className={styles.main}>
+        <main className={styles.main} data-history-swipe={isMobile ? 'chat' : undefined}>
           {saveError ? (
             <div className={styles.saveError} role="alert">
               <span>{t('sessionSaveFailed')}</span>
