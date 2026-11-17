@@ -247,8 +247,10 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
             accept={
               routeId
                 ? [
-                    route?.images ? 'image/png,image/jpeg,image/gif,image/webp' : '',
-                    route?.pdf ? 'application/pdf' : '',
+                    route?.images || route?.assistedImages
+                      ? 'image/png,image/jpeg,image/gif,image/webp'
+                      : '',
+                    'application/pdf',
                     route?.video ? 'video/mp4,video/webm' : '',
                     '.txt,.md,.tex,.sty,.cls,.csv,.tsv,.json,.xml,.html,.css,.py,.js,.ts,.bib,.svg',
                   ]

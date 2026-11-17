@@ -8,6 +8,7 @@ const dev = process.env.NODE_ENV !== 'production'
 const appBasePath = process.env.RUOSHUI_CHAT_BASE_PATH ?? '/'
 const targets = ['chrome >= 105', 'edge >= 105', 'safari >= 16', 'firefox >= 110']
 const root = path.dirname(fileURLToPath(import.meta.url))
+const pdfAssets = path.resolve(root, 'node_modules/pdfjs-dist')
 const { version } = JSON.parse(
   readFileSync(new URL('./package.json', import.meta.url), 'utf8')
 ) as { version: string }
@@ -91,6 +92,16 @@ export const createConfig = ({
       patterns: [
         { from: path.resolve(root, 'LICENSE'), to: 'LICENSE', toType: 'file' },
         { from: path.resolve(root, 'public'), to: '.', toType: 'dir' },
+        {
+          from: path.join(pdfAssets, 'legacy/build/pdf.worker.min.mjs'),
+          to: 'static/pdf/pdf.worker.mjs',
+        },
+        ...['cmaps', 'iccs', 'standard_fonts', 'wasm'].map((directory) => ({
+          from: path.join(pdfAssets, directory),
+          to: `static/pdf/${directory}`,
+          toType: 'dir' as const,
+        })),
+        { from: path.join(pdfAssets, 'LICENSE'), to: 'static/pdf/LICENSE', toType: 'file' },
       ],
     }),
   ],

@@ -273,6 +273,7 @@ export async function* streamGateway(
     route: string
     messages: GatewayMessage[]
     search: boolean
+    searchQuery?: string
     thinking: boolean
     fallback: boolean
     readLinks?: boolean

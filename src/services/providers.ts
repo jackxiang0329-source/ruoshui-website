@@ -10,6 +10,7 @@ export type ModelRoute = {
   search: boolean
   searchMode?: 'native' | 'shared' | null
   images: boolean
+  assistedImages?: boolean
   pdf: boolean
   fallback: boolean
   provider?: string | null

@@ -71,6 +71,10 @@ NVIDIA 读取 `https://integrate.api.nvidia.com/v1/models`。聊天下拉框使�
 
 Tavily 每次只接收当前一条消息的检索文字。网站用基础模式查询一次，将结果摘要发送给所选模型，并在回复里列出实际找到的来源。免费方案的额度见 [Tavily 官方说明](https://docs.tavily.com/documentation/api-credits)。
 
+## 对话附件
+
+选择常用的回答模型后，可直接附加图片、PDF 或受支持的文本文件。没有原生 PDF 能力时，浏览器先读取 PDF 的文字和页码。没有文字层的页面转为图片。所选模型没有识图能力时，站点只把相应图片发给已配置的 AMD 或 NVIDIA 识图模型，再把识图结果交给所选模型回答。浏览器解析 PDF 每个最多 8 MB、100 页和 6 万字符，每条消息合计最多 10 张图片或扫描页。
+
 ## 在 Cloudflare 发布
 
 1. 在原有 `sqrs` Pages 项目所在账户创建 D1 数据库（例如 `sqrs-study`），执行 `source/study/migrations/0001_study.sql` 和 `source/study/migrations/0002_chat_sessions.sql`。可在 D1 控制台运行 SQL，或用 CLI 执行：

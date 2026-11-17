@@ -921,6 +921,20 @@ async function prepareGatewayMessages(
   const appendUser = async (user: UserMessage, latest = false) => {
     const files: GatewayFile[] = []
     let text = user.content
+    const canSendImages = route?.images || route?.assistedImages
+    const appendText = (name: string, content: string) => {
+      text += `\n\n[File: ${name.replace(/[\r\n[\]]/g, ' ')}]\n${content}\n[/File]`
+    }
+    const appendFile = async (name: string, mime: string, blob: Blob) => {
+      bytes += blob.size
+      if (files.length >= 10 || bytes > 8 * 1024 * 1024) {
+        throw localizedError(
+          '每条消息最多 10 个图片或文件附件，单次请求附件总计不超过 8 MB。',
+          'At most 10 binary or image attachments per message and 8 MB per request.'
+        )
+      }
+      files.push({ name, mime, data: await encodeAttachment(blob, signal) })
+    }
     for (const file of user.files) {
       signal.throwIfAborted()
       const blob = await loadAttachment(sessionId, file)
@@ -942,8 +956,59 @@ async function prepareGatewayMessages(
             'At most 512 KB per text file and 8 MB per request.'
           )
         }
-        const content = await blob.text()
-        text += `\n\n[File: ${file.name.replace(/[\r\n[\]]/g, ' ')}]\n${content}\n[/File]`
+        appendText(file.name, await blob.text())
+        continue
+      }
+      if (mime === 'application/pdf' && !route?.pdf) {
+        if (blob.size > 8 * 1024 * 1024) {
+          throw localizedError('单个 PDF 不能超过 8 MB。', 'One PDF can be at most 8 MB.')
+        }
+        const pdf = await import('./pdfAttachment.js')
+          .then(({ readPdfAttachment }) =>
+            readPdfAttachment(blob, canSendImages ? 10 - files.length : 0, signal)
+          )
+          .catch((cause: unknown) => {
+            signal.throwIfAborted()
+            if (cause instanceof Error && cause.name === 'PasswordException') {
+              throw localizedError(
+                '请先解除 PDF 的密码保护。',
+                'Unlock the PDF before uploading it.'
+              )
+            }
+            throw localizedError(
+              `无法读取 PDF「${file.name}」。`,
+              `Could not read PDF ${file.name}.`
+            )
+          })
+        if (pdf.limit) {
+          throw localizedError(
+            '浏览器解析 PDF 最多支持 100 页和 6 万个字符，请拆分后上传。',
+            'Browser PDF reading supports up to 100 pages and 60,000 characters. Split the document.'
+          )
+        }
+        if (pdf.imageLimit) {
+          throw localizedError(
+            canSendImages
+              ? '每条消息最多处理 10 张图片或 PDF 扫描页，请拆分后上传。'
+              : '该 PDF 含扫描页，当前没有可用的识图模型。',
+            canSendImages
+              ? 'Send at most 10 images or scanned PDF pages per message.'
+              : 'This PDF has scans and no image reader is available.'
+          )
+        }
+        if (pdf.text) {
+          bytes += new TextEncoder().encode(pdf.text).byteLength
+          if (bytes > 8 * 1024 * 1024) {
+            throw localizedError(
+              '单次请求附件总计不超过 8 MB。',
+              'At most 8 MB of attachments per request.'
+            )
+          }
+          appendText(file.name, pdf.text)
+        }
+        for (const { page, blob: scan } of pdf.images) {
+          await appendFile(`${file.name} [page ${page}]`, 'image/jpeg', scan)
+        }
         continue
       }
       const supported =
@@ -951,22 +1016,14 @@ async function prepareGatewayMessages(
           ? route?.pdf
           : /^video\/(mp4|webm)$/.test(mime)
             ? route?.video
-            : route?.images && /^image\/(png|jpeg|gif|webp)$/.test(mime)
+            : canSendImages && /^image\/(png|jpeg|gif|webp)$/.test(mime)
       if (!supported) {
         throw localizedError(
           `所选模型无法读取附件：${file.name}。请切换模型或新开对话。`,
           `This model cannot read ${file.name}. Switch models or start a new chat.`
         )
       }
-      bytes += blob.size
-      if (files.length >= 10 || bytes > 8 * 1024 * 1024) {
-        throw localizedError(
-          '第三方模型每条消息最多 10 个附件，每次请求的附件合计不超过 8 MB。',
-          'At most 10 files per message and 8 MB per request.'
-        )
-      }
-      const data = await encodeAttachment(blob, signal)
-      files.push({ name: file.name, mime, data })
+      await appendFile(file.name, mime, blob)
     }
     if (text || files.length) {
       messages.push({ role: 'user', text, files })
@@ -1123,6 +1180,7 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
               route: routeId,
               messages,
               search: !!initial.search,
+              searchQuery: request.question.content.trim().slice(0, 760),
               thinking: !!initial.thinking,
               readLinks: !!initial.readLinks,
               codeExecution: !!initial.codeExecution,
