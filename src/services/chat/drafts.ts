@@ -1,7 +1,14 @@
 import { create } from 'zustand'
 import type { TranslationMessage } from '../../i18n/index.js'
 import { createId } from '../../utils/id.js'
-import { cancelUpload, isImage, resolveMimeType, validateFiles } from '../attachments.js'
+import {
+  cancelUpload,
+  gatewayFileMime,
+  isImage,
+  resolveMimeType,
+  validateFiles,
+} from '../attachments.js'
+import { MAX_PDF_PAGES } from '../attachmentLimits.js'
 import type { FileAttachment } from './types.js'
 
 export type DraftAttachment = {
@@ -15,6 +22,7 @@ export type DraftAttachment = {
 type Draft = { text: string; attachments: DraftAttachment[]; allowReading: boolean }
 
 export const EMPTY_DRAFT: Draft = { text: '', attachments: [], allowReading: false }
+let draftEpoch = 0
 
 /** 草稿只保存在本次页面的内存中，独立于会话详情缓存；null 是新对话的草稿。 */
 export const useDrafts = create<{ drafts: Map<string | null, Draft> }>(() => ({
@@ -43,16 +51,43 @@ export const setDraftReading = (sessionId: string | null, allowReading: boolean)
   updateDraft(sessionId, (draft) => ({ ...draft, allowReading }))
 
 /** Keep attachments local until the selected model receives the message. */
-export const addDraftFiles = (
+export const addDraftFiles = async (
   sessionId: string | null,
-  files: File[]
-): TranslationMessage | null => {
+  files: File[],
+  signal?: AbortSignal
+): Promise<TranslationMessage | null> => {
   if (files.length === 0) {
     return null
   }
   const error = validateFiles(files, getDraft(sessionId).attachments.length)
   if (error) {
     return error
+  }
+  const epoch = draftEpoch
+  const cancelled = () => signal?.aborted || epoch !== draftEpoch
+  for (const file of files) {
+    if (gatewayFileMime(file.name, resolveMimeType(file)) !== 'application/pdf') {
+      continue
+    }
+    const pages = await import('./pdfAttachment.js')
+      .then(({ readPdfPageCount }) => readPdfPageCount(file, signal))
+      .catch(() => null)
+    if (cancelled()) {
+      return { key: 'attachmentCheckCanceled' }
+    }
+    if (pages === null) {
+      return { key: 'uploadPdfPageCheckFailed', params: { name: file.name } }
+    }
+    if (pages > MAX_PDF_PAGES) {
+      return { key: 'uploadMaxPdfPages', params: { name: file.name, pages, limit: MAX_PDF_PAGES } }
+    }
+  }
+  if (cancelled()) {
+    return { key: 'attachmentCheckCanceled' }
+  }
+  const countError = validateFiles(files, getDraft(sessionId).attachments.length)
+  if (countError) {
+    return countError
   }
   const added = files.map((file): DraftAttachment => {
     const image = isImage(resolveMimeType(file))
@@ -118,11 +153,13 @@ export const clearSentDraft = (sessionId: string | null) => {
 
 /** 删除会话或替换历史成功后，释放尚未发送的草稿及上传任务。 */
 export const clearDraft = (sessionId: string | null) => {
+  draftEpoch++
   getDraft(sessionId).attachments.forEach((attachment) => releaseAttachment(attachment, true))
   updateDraft(sessionId, () => EMPTY_DRAFT)
 }
 
 export const clearAllDrafts = () => {
+  draftEpoch++
   for (const draft of useDrafts.getState().drafts.values()) {
     draft.attachments.forEach((attachment) => releaseAttachment(attachment, true))
   }

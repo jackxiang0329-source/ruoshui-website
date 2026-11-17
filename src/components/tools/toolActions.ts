@@ -4,7 +4,7 @@ import { request } from '../../services/api/client.js'
 import { addDraftFiles } from '../../services/chat/drafts.js'
 import { useChatStore } from '../../services/chat/store.js'
 import { showToast } from '../base/toastState.js'
-import { closeTool } from './toolState.js'
+import { closeTool, useToolView } from './toolState.js'
 
 export const requestTool = (url: string, options: RequestInit = {}) =>
   request(appUrl(`api/tools/${url}`), { cache: 'no-store', ...options })
@@ -14,12 +14,14 @@ export function addToolFile(file: File) {
   if (importingHistory) {
     return
   }
-  const error = addDraftFiles(activeId, [file])
-  if (error) {
-    showToast(error)
-  } else {
-    closeTool()
-  }
+  const view = useToolView.getState().view
+  void addDraftFiles(activeId, [file]).then((error) => {
+    if (error) {
+      showToast({ ...error, type: 'error' })
+    } else if (useToolView.getState().view === view) {
+      closeTool()
+    }
+  })
 }
 
 export function useFileUrl(file: Blob | null) {

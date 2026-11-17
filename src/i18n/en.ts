@@ -227,6 +227,13 @@ export const en = {
   chatInputStopButtonTooltip: 'Stop',
   uploadMaxMBSize: 'File exceeds the size limit ({size} MB). Please adjust and try again.',
   uploadMaxFiles: 'You can upload up to {count} files',
+  uploadMaxPdfPages: '{name} has {pages} pages. One PDF can have up to {limit} pages.',
+  uploadPdfPageCheckFailed:
+    'Could not check the page count of {name}. Make sure the PDF opens and is unlocked.',
+  attachmentCheckCanceled: 'Attachment check canceled.',
+  attachmentChecking: 'Checking file sizes and PDF page counts…',
+  attachmentReadNotice:
+    'The model may read only part of an attachment or misread equations, tables, or scans. Verify important details against the original.',
   uploadFileStatusUploading: 'Uploading...',
   uploadServerBusy: 'Server busy',
   uploadParseFailed: 'Parsing failed',
@@ -234,7 +241,7 @@ export const en = {
   uploadStorageLimit: 'Uploaded file storage limit reached ({limit} GB). ',
   uploadDeleteFiles: 'Delete files',
   dragFileToUpload: 'Drop files here to upload',
-  dragFileDesc: 'Up to {count} files, {size} MB each',
+  dragFileDesc: 'Up to {count} files per message, {size} MB per file, and {pages} pages per PDF.',
   voiceInput: 'Voice input',
   voiceInputTimer: 'Recording {seconds}s',
   voiceInputStop: 'Stop recording and transcribe',

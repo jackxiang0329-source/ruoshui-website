@@ -15,6 +15,14 @@ import {
   uploadAttachment,
   useUploads,
 } from '../attachments.js'
+import {
+  MAX_COUNT,
+  MAX_PDF_PAGES,
+  MAX_SIZE_MB,
+  MODEL_ATTACHMENT_BYTES,
+  MODEL_PDF_SCAN_LIMIT,
+  MODEL_TEXT_FILE_BYTES,
+} from '../attachmentLimits.js'
 import { useSettings } from '../settings.js'
 import { mathStyle } from '../markdown/mathStyle.js'
 import { appendBranch, getVisibleMessages, normalizeSession, selectVersion } from './branches.js'
@@ -964,15 +972,16 @@ async function prepareGatewayMessages(
     const files: GatewayFile[] = []
     let text = user.content
     const canSendImages = route?.images || route?.assistedImages
+    let pdfScans = 0
     const appendText = (name: string, content: string) => {
       text += `\n\n[File: ${name.replace(/[\r\n[\]]/g, ' ')}]\n${content}\n[/File]`
     }
     const appendFile = async (name: string, mime: string, blob: Blob) => {
       bytes += blob.size
-      if (files.length >= 10 || bytes > 8 * 1024 * 1024) {
+      if (files.length >= MAX_COUNT || bytes > MODEL_ATTACHMENT_BYTES) {
         throw localizedError(
-          '每条消息最多 10 个图片或文件附件，单次请求附件总计不超过 8 MB。',
-          'At most 10 binary or image attachments per message and 8 MB per request.'
+          '每条消息最多提交 50 个文件，提交给模型的附件合计最多 8 MB。',
+          'A model request can contain up to 50 files and 8 MB of attachment data.'
         )
       }
       files.push({ name, mime, data: await encodeAttachment(blob, signal) })
@@ -990,9 +999,12 @@ async function prepareGatewayMessages(
         continue
       }
       const mime = gatewayFileMime(file.name, file.mimeType || blob.type)
-      if (isGatewayTextFile(file.name, mime)) {
+      if (blob.size > MAX_SIZE_MB * 1024 * 1024) {
+        throw new ApiError('protocol', { key: 'uploadMaxMBSize', params: { size: MAX_SIZE_MB } })
+      }
+      if (mime !== 'application/pdf' && isGatewayTextFile(file.name, mime)) {
         bytes += blob.size
-        if (blob.size > 512 * 1024 || bytes > 8 * 1024 * 1024) {
+        if (blob.size > MODEL_TEXT_FILE_BYTES || bytes > MODEL_ATTACHMENT_BYTES) {
           throw localizedError(
             '文本附件单个不超过 512 KB，单次请求合计不超过 8 MB。',
             'At most 512 KB per text file and 8 MB per request.'
@@ -1001,13 +1013,14 @@ async function prepareGatewayMessages(
         appendText(file.name, await blob.text())
         continue
       }
-      if (mime === 'application/pdf' && !route?.pdf) {
-        if (blob.size > 8 * 1024 * 1024) {
-          throw localizedError('单个 PDF 不能超过 8 MB。', 'One PDF can be at most 8 MB.')
-        }
+      if (mime === 'application/pdf') {
+        const direct = route?.pdf && bytes + blob.size <= MODEL_ATTACHMENT_BYTES
+        const scanLimit = canSendImages
+          ? Math.min(MAX_COUNT - files.length, MODEL_PDF_SCAN_LIMIT - pdfScans)
+          : 0
         const pdf = await import('./pdfAttachment.js')
-          .then(({ readPdfAttachment }) =>
-            readPdfAttachment(blob, canSendImages ? 10 - files.length : 0, signal)
+          .then(async ({ readPdfAttachment, readPdfPageCount }) =>
+            direct ? readPdfPageCount(blob, signal) : readPdfAttachment(blob, scanLimit, signal)
           )
           .catch((cause: unknown) => {
             signal.throwIfAborted()
@@ -1018,38 +1031,63 @@ async function prepareGatewayMessages(
               )
             }
             throw localizedError(
-              `无法读取 PDF「${file.name}」。`,
-              `Could not read PDF ${file.name}.`
+              '无法读取 PDF「' + file.name + '」。',
+              'Could not read PDF ' + file.name + '.'
             )
           })
-        if (pdf.limit) {
-          throw localizedError(
-            '浏览器解析 PDF 最多支持 100 页和 6 万个字符，请拆分后上传。',
-            'Browser PDF reading supports up to 100 pages and 60,000 characters. Split the document.'
-          )
+        const pages = typeof pdf === 'number' ? pdf : pdf.pageLimit
+        if (pages && pages > MAX_PDF_PAGES) {
+          throw new ApiError('protocol', {
+            key: 'uploadMaxPdfPages',
+            params: { name: file.name, pages, limit: MAX_PDF_PAGES },
+          })
         }
-        if (pdf.imageLimit) {
-          throw localizedError(
-            canSendImages
-              ? '每条消息最多处理 10 张图片或 PDF 扫描页，请拆分后上传。'
-              : '该 PDF 含扫描页，当前没有可用的识图模型。',
-            canSendImages
-              ? 'Send at most 10 images or scanned PDF pages per message.'
-              : 'This PDF has scans and no image reader is available.'
-          )
+        if (typeof pdf === 'number') {
+          await appendFile(file.name, mime, blob)
+          continue
+        }
+        if ('pageLimit' in pdf) {
+          continue
         }
         if (pdf.text) {
           bytes += new TextEncoder().encode(pdf.text).byteLength
-          if (bytes > 8 * 1024 * 1024) {
+          if (bytes > MODEL_ATTACHMENT_BYTES) {
             throw localizedError(
-              '单次请求附件总计不超过 8 MB。',
-              'At most 8 MB of attachments per request.'
+              '单次请求提交给模型的附件合计不超过 8 MB。',
+              'At most 8 MB of attachments per model request.'
             )
           }
           appendText(file.name, pdf.text)
         }
+        let sentScans = 0
         for (const { page, blob: scan } of pdf.images) {
-          await appendFile(`${file.name} [page ${page}]`, 'image/jpeg', scan)
+          if (bytes + scan.size <= MODEL_ATTACHMENT_BYTES) {
+            await appendFile(file.name + ' [page ' + page + ']', 'image/jpeg', scan)
+            sentScans++
+          }
+        }
+        pdfScans += sentScans
+        const sentPages = pdf.textPageCount + sentScans
+        if (!sentPages) {
+          throw localizedError(
+            '「' +
+              file.name +
+              '」没有可提交的文本或扫描页。请切换支持 PDF 的模型，或拆分并转换为可搜索的 PDF。',
+            'No text or scanned pages from ' +
+              file.name +
+              ' could be sent. Try a PDF-capable model, split the file, or convert it to searchable PDF.'
+          )
+        }
+        if (sentPages < pdf.totalPages || pdf.truncatedText) {
+          const name = file.name.replace(/[\r\n[\]]/g, ' ')
+          text +=
+            '\n\n[Partial PDF: ' +
+            name +
+            '. This request includes excerpts or images from ' +
+            sentPages +
+            ' of ' +
+            pdf.totalPages +
+            ' pages. Some content was omitted or truncated. Do not claim that the full PDF was read.]'
         }
         continue
       }

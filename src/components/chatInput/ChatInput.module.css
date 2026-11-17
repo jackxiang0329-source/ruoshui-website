@@ -414,6 +414,19 @@
   overflow-wrap: anywhere;
 }
 
+.attachmentNotice,
+.attachmentLimits {
+  margin: 0;
+  padding: 2px 10px 6px;
+  color: var(--dsw-alias-label-secondary);
+  font: 12px/18px var(--dsw-font-family);
+}
+
+.attachmentLimits {
+  grid-column: 1 / -1;
+  padding: 0;
+}
+
 .sendButton {
   display: flex;
   align-items: center;

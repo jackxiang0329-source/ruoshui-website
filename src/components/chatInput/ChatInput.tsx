@@ -30,6 +30,7 @@ import { useProviders } from '../../services/providers.js'
 import { ensureApiKey } from '../settings/settingsDialogState.js'
 import { DragMask, useFileDrop } from './DragMask.js'
 import { showToast } from '../base/toastState.js'
+import { attachmentLimits } from '../../services/attachmentLimits.js'
 import {
   ACCEPT,
   canReadGatewayFile,
@@ -81,21 +82,39 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const attachmentMenuId = useId()
   const [attachmentMenu, setAttachmentMenu] = useState(false)
-  const acceptFiles = (files: File[]) => {
-    if (files.length === 0 || useChatStore.getState().importingHistory) {
+  const pendingCheck = useRef<AbortController | null>(null)
+  const [checkingFiles, setCheckingFiles] = useState(false)
+  useEffect(() => () => pendingCheck.current?.abort(), [])
+  useEffect(() => {
+    if (importingHistory) {
+      pendingCheck.current?.abort()
+    }
+  }, [importingHistory])
+  const acceptFiles = async (files: File[]) => {
+    if (!files.length || pendingCheck.current || useChatStore.getState().importingHistory) {
       return false
     }
-    const error = addDraftFiles(sessionId, files)
-    if (error) {
-      showToast({ ...error, type: 'error' })
+    const controller = new AbortController()
+    pendingCheck.current = controller
+    setCheckingFiles(true)
+    try {
+      const error = await addDraftFiles(sessionId, files, controller.signal)
+      if (!controller.signal.aborted && error) {
+        showToast({ ...error, type: 'error' })
+      }
+      return !error && !controller.signal.aborted
+    } finally {
+      pendingCheck.current = null
+      setCheckingFiles(false)
     }
-    return !error
   }
   const addPickedFiles = (files: File[]) => {
-    if (acceptFiles(files)) {
-      setAttachmentMenu(false)
-      showToast({ key: 'attachmentsAdded', params: { count: files.length } })
-    }
+    void acceptFiles(files).then((accepted) => {
+      if (accepted) {
+        setAttachmentMenu(false)
+        showToast({ key: 'attachmentsAdded', params: { count: files.length } })
+      }
+    })
   }
   const attachmentPanel =
     mobileKeyboard && attachmentMenu ? (
@@ -112,13 +131,15 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
             className={styles.attachmentSource}
             accept={accept}
             capture={capture}
-            disabled={importingHistory}
+            multiple={!capture}
+            disabled={importingHistory || checkingFiles}
             onFiles={addPickedFiles}
           >
             <Icon />
             <span>{t(key)}</span>
           </FilePicker>
         ))}
+        <p className={styles.attachmentLimits}>{t('dragFileDesc', attachmentLimits)}</p>
         {__PRIVATE_CHAT__ && appBasePath !== browserChatPath ? (
           <a href={browserChatPath} target="_blank" rel="noopener noreferrer">
             {t('openAttachmentInBrowser')}
@@ -134,7 +155,7 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
     },
     [sessionId]
   )
-  const dragging = useFileDrop(acceptFiles)
+  const dragging = useFileDrop((files) => void acceptFiles(files))
 
   /** 转写结果插入到光标处，并把光标移到插入内容之后 */
   const voice = useVoiceInput((transcript) => {
@@ -176,6 +197,11 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
   const fileControls = (
     <>
       <DraftAttachments items={attachments} onRemove={removeFile} />
+      {checkingFiles ? (
+        <p className={styles.attachmentNotice} role="status">
+          {t('attachmentChecking')}
+        </p>
+      ) : null}
       {__PRIVATE_CHAT__ && attachments.length ? (
         <div className={styles.attachmentPolicy}>
           <label>
@@ -216,13 +242,20 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
           </details>
         </div>
       ) : null}
+      {attachments.length ? (
+        <p className={styles.attachmentNotice}>
+          {t('dragFileDesc', attachmentLimits)} {t('attachmentReadNotice')}
+        </p>
+      ) : null}
     </>
   )
-  const canSend = !importingHistory && !streaming && voice.status === 'idle' && draftReady
+  const canSend =
+    !importingHistory && !checkingFiles && !streaming && voice.status === 'idle' && draftReady
 
   const send = () => {
     if (
       useChatStore.getState().importingHistory ||
+      pendingCheck.current ||
       voice.status !== 'idle' ||
       !prepareDraftMessage(getDraft(sessionId))
     ) {
@@ -273,7 +306,7 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
             const files = Array.from(event.clipboardData.files)
             if (files.length > 0) {
               event.preventDefault()
-              acceptFiles(files)
+              void acceptFiles(files)
             }
           }}
         />
@@ -341,7 +374,7 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
               aria-label={t('uploadFile')}
               aria-expanded={attachmentMenu}
               aria-controls={attachmentMenu ? attachmentMenuId : undefined}
-              disabled={importingHistory}
+              disabled={importingHistory || checkingFiles}
               onClick={() => {
                 textareaRef.current?.blur()
                 setAttachmentMenu((open) => !open)
@@ -353,7 +386,7 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
             <FilePicker
               label={t('uploadFile')}
               className={styles.filePicker}
-              disabled={importingHistory}
+              disabled={importingHistory || checkingFiles}
               multiple
               accept={__PRIVATE_CHAT__ ? undefined : ACCEPT}
               onFiles={addPickedFiles}
