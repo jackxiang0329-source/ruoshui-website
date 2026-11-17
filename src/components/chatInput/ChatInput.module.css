@@ -439,3 +439,42 @@
     cursor: not-allowed;
   }
 }
+
+.attachmentButton {
+  position: relative;
+}
+
+.fileTrigger {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  color: var(--dsw-alias-label-primary);
+  background: transparent;
+}
+
+.attachmentMenu {
+  position: absolute;
+  z-index: 30;
+  inset: auto 0 calc(100% + 8px) auto;
+  display: grid;
+  min-width: 142px;
+  padding: 4px;
+  border-radius: 14px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  background: var(--dsw-alias-bg-base);
+  box-shadow: 0 6px 22px rgb(0 0 0 / 16%);
+}
+
+.attachmentChoice {
+  min-height: 44px;
+  justify-content: start;
+  padding: 0 12px;
+  font-size: 15px;
+
+  &:focus-within,
+  &:active {
+    background: var(--dsw-alias-interactive-bg-hover);
+  }
+}

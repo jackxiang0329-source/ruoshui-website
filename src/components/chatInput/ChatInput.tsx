@@ -1,5 +1,5 @@
 import clsx from 'clsx'
-import { memo, useCallback, useEffect, useRef } from 'react'
+import { memo, useCallback, useEffect, useRef, useState } from 'react'
 import {
   IconGlobeLanguageOutline14,
   IconDownloadOutline16,
@@ -66,6 +66,20 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
   const mobileKeyboard = usePrimaryTouch() && isMobile
   const search = useSettings((state) => state.search)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
+  const [attachmentMenu, setAttachmentMenu] = useState(false)
+  const fileButton = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!attachmentMenu) {
+      return
+    }
+    const close = (event: PointerEvent) => {
+      if (event.target instanceof Node && !fileButton.current?.contains(event.target)) {
+        setAttachmentMenu(false)
+      }
+    }
+    document.addEventListener('pointerdown', close)
+    return () => document.removeEventListener('pointerdown', close)
+  }, [attachmentMenu])
   const acceptFiles = (files: File[]) => {
     if (files.length === 0 || useChatStore.getState().importingHistory) {
       return false
@@ -282,20 +296,68 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
               }
             }}
           />
-          <FilePicker
-            label={t('uploadFile')}
-            className={styles.filePicker}
-            disabled={importingHistory}
-            multiple
-            accept={__PRIVATE_CHAT__ ? undefined : ACCEPT}
-            onFiles={(files) => {
-              if (acceptFiles(files)) {
-                showToast({ key: 'attachmentsAdded', params: { count: files.length } })
-              }
-            }}
-          >
-            <IconPaperclipOutline16 />
-          </FilePicker>
+          {mobileKeyboard ? (
+            <div ref={fileButton} className={styles.attachmentButton}>
+              <button
+                type="button"
+                className={clsx(styles.filePicker, styles.fileTrigger)}
+                aria-label={t('uploadFile')}
+                aria-expanded={attachmentMenu}
+                disabled={importingHistory}
+                onPointerDown={(event) => {
+                  if (document.activeElement === textareaRef.current) {
+                    event.preventDefault()
+                  }
+                }}
+                onClick={() => setAttachmentMenu(!attachmentMenu)}
+              >
+                <IconPaperclipOutline16 />
+              </button>
+              {attachmentMenu ? (
+                <div className={styles.attachmentMenu} role="group" aria-label={t('uploadFile')}>
+                  {(['selectAttachmentFile', 'selectAttachmentPhoto'] as const).map((key) => (
+                    <FilePicker
+                      key={key}
+                      label={t(key)}
+                      className={styles.attachmentChoice}
+                      multiple
+                      accept={
+                        key === 'selectAttachmentPhoto'
+                          ? 'image/*'
+                          : __PRIVATE_CHAT__
+                            ? undefined
+                            : ACCEPT
+                      }
+                      disabled={importingHistory}
+                      onFiles={(files) => {
+                        if (acceptFiles(files)) {
+                          showToast({ key: 'attachmentsAdded', params: { count: files.length } })
+                          setAttachmentMenu(false)
+                        }
+                      }}
+                    >
+                      {t(key)}
+                    </FilePicker>
+                  ))}
+                </div>
+              ) : null}
+            </div>
+          ) : (
+            <FilePicker
+              label={t('uploadFile')}
+              className={styles.filePicker}
+              disabled={importingHistory}
+              multiple
+              accept={__PRIVATE_CHAT__ ? undefined : ACCEPT}
+              onFiles={(files) => {
+                if (acceptFiles(files)) {
+                  showToast({ key: 'attachmentsAdded', params: { count: files.length } })
+                }
+              }}
+            >
+              <IconPaperclipOutline16 />
+            </FilePicker>
+          )}
           {streaming && sessionId ? (
             <button
               type="button"

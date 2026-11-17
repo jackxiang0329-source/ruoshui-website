@@ -33,6 +33,8 @@ export const zh = {
     '发送后，消息和相关附件由所选模型服务按其政策处理。开启跨设备同步后，文字对话还会保存在本站。',
   settingsAutoCollapseThinking: '自动折叠思考过程',
   settingsAutoCollapseThinkingHint: '正文出现后折叠思考过程，点标题可重新展开。',
+  selectAttachmentFile: '从文件选择',
+  selectAttachmentPhoto: '从相册选择',
   attachmentsAdded: '已添加 {count} 个附件，默认仅本机保存',
   allowCurrentModelToRead: '允许模型读取这条消息的附件',
   attachmentCompatibility: '模型兼容性',

@@ -39,3 +39,16 @@
   font-size: 16px;
   cursor: pointer;
 }
+
+/* The native button itself fills the visible target, including on WebKit. */
+.input::-webkit-file-upload-button {
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
+}
+
+.input::file-selector-button {
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
+}

@@ -8,6 +8,10 @@
   scrollbar-color: var(--scroll-color) transparent;
 }
 
+:global([data-mobile-viewport]) .scroll {
+  touch-action: pan-y pinch-zoom;
+}
+
 .column {
   box-sizing: border-box;
   inline-size: var(--chat-column);

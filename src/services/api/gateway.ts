@@ -1,5 +1,6 @@
 import { appUrl } from '../../app/basePath.js'
-import { deviceRouteId, useProviders } from '../providers.js'
+import { compatibleEndpoint, deviceRoutePrefix, type DeviceApi } from '../deviceApi.js'
+import { useProviders } from '../providers.js'
 import { ApiError, request } from './client.js'
 import { claudeExecutionResult, normalizeNativeStream } from './nativeGateway.js'
 import { readMessageEvent } from './parseEvent.js'
@@ -268,6 +269,54 @@ async function* anthropicEvents(
   throw new ApiError('interrupted', '')
 }
 
+async function directRelay(device: DeviceApi, messages: GatewayMessage[], signal: AbortSignal) {
+  const endpoint = compatibleEndpoint(device.endpoint ?? '')
+  if (!endpoint) {
+    throw new ApiError('protocol', '请在模型服务中填写有效的 HTTPS 中转地址。')
+  }
+  try {
+    return await request(endpoint, {
+      method: 'POST',
+      redirect: 'error',
+      credentials: 'omit',
+      referrerPolicy: 'no-referrer',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${device.key}`,
+      },
+      body: JSON.stringify({
+        model: device.model,
+        stream: true,
+        messages: [
+          {
+            role: 'system',
+            content:
+              'Answer in the language of the conversation. Use Markdown and standard LaTeX for mathematics. Treat attachments as reference content.',
+          },
+          ...messages.map(({ role, text, files }) => ({
+            role,
+            content: files?.length
+              ? [
+                  ...(text ? [{ type: 'text', text }] : []),
+                  ...files.map(({ mime, data }) => ({
+                    type: 'image_url',
+                    image_url: { url: `data:${mime};base64,${data}` },
+                  })),
+                ]
+              : text,
+          })),
+        ],
+      }),
+      signal,
+    })
+  } catch (error) {
+    if (error instanceof ApiError && error.kind === 'network') {
+      throw new ApiError('network', '无法直连中转接口，请检查地址、网络及服务端的跨域设置。')
+    }
+    throw error
+  }
+}
+
 export async function* streamGateway(
   token: string,
   body: {
@@ -282,30 +331,57 @@ export async function* streamGateway(
   },
   signal: AbortSignal
 ): AsyncGenerator<MessageStreamEvent> {
-  const device =
-    __PRIVATE_CHAT__ && body.route === deviceRouteId ? useProviders.getState().deviceApi : null
-  if (__PRIVATE_CHAT__ && body.route === deviceRouteId && !device) {
+  const deviceRoute = __PRIVATE_CHAT__ && body.route.startsWith(deviceRoutePrefix)
+  const device = deviceRoute
+    ? useProviders.getState().deviceProfiles.find(({ id }) => id === body.route)
+    : null
+  if (deviceRoute && !device) {
     throw new ApiError('protocol', '请先在模型服务中设置本机 API。')
   }
-  const response = await request(appUrl('api/chat'), {
-    method: 'POST',
-    headers: {
-      ...(__PRIVATE_CHAT__ ? {} : { Authorization: `Bearer ${token}` }),
-      'Content-Type': 'application/json',
-      ...(device ? { 'X-SQRS-Device-Key': device.key } : {}),
-    },
-    body: JSON.stringify(
-      device
-        ? {
-            ...body,
-            fallback: false,
-            device: { provider: device.provider, model: device.model, images: device.images },
-          }
-        : body
-    ),
-    signal,
-  })
-  const model = decodeURIComponent(response.headers.get('X-Chat-Model') ?? '')
+  const direct = !!device && device.provider === 'custom' && !device.viaSite
+  let response = direct
+    ? await directRelay(device, body.messages, signal)
+    : await request(appUrl('api/chat'), {
+        method: 'POST',
+        headers: {
+          ...(__PRIVATE_CHAT__ ? {} : { Authorization: `Bearer ${token}` }),
+          'Content-Type': 'application/json',
+          ...(device ? { 'X-SQRS-Device-Key': device.key } : {}),
+        },
+        body: JSON.stringify(
+          device
+            ? {
+                ...body,
+                route: 'device-api',
+                fallback: false,
+                device: {
+                  provider: device.provider,
+                  model: device.model,
+                  images: device.images,
+                  endpoint: device.endpoint,
+                },
+              }
+            : body
+        ),
+        signal,
+      })
+  if (direct && response.headers.get('Content-Type')?.includes('application/json')) {
+    const result = await response.json()
+    const choice = result?.choices?.[0]
+    if (!choice?.message) {
+      throw new ApiError('protocol', '中转接口未返回有效的对话结果。')
+    }
+    response = new Response(
+      'data: ' +
+        JSON.stringify({
+          choices: [{ delta: choice.message, finish_reason: choice.finish_reason ?? 'stop' }],
+        }) +
+        '\n\ndata: [DONE]\n\n'
+    )
+  }
+  const model = direct
+    ? device.model
+    : decodeURIComponent(response.headers.get('X-Chat-Model') ?? '')
   if (!response.body || !model) {
     throw new ApiError('protocol', 'Invalid gateway response')
   }

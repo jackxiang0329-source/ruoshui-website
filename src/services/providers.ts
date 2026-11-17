@@ -1,6 +1,7 @@
 import { appUrl } from '../app/basePath.js'
 import { create } from 'zustand'
 import { request } from './api/client.js'
+import { deviceApiPresets, deviceRoutePrefix, type DeviceApi } from './deviceApi.js'
 
 export type ModelRoute = {
   id: string
@@ -47,19 +48,7 @@ const TOKEN_KEY = 'ruoshui-chat:gateway-token'
 const ROUTE_KEY = 'ruoshui-chat:route'
 const FALLBACK_KEY = 'ruoshui-chat:fallback'
 const DEVICE_KEY = 'ruoshui-chat:device-api'
-export const deviceRouteId = 'device-api'
-export const deviceProviderDefaults = {
-  deepseek: 'deepseek-chat',
-  openai: 'gpt-5.4',
-  openrouter: '',
-} as const
-export type DeviceApi = {
-  provider: keyof typeof deviceProviderDefaults
-  model: string
-  key: string
-  images: boolean
-}
-
+const DEVICE_PROFILES_KEY = 'ruoshui-chat:device-profiles'
 const load = (key: string) => {
   try {
     return localStorage.getItem(key)
@@ -76,24 +65,41 @@ const save = (key: string, value: string) => {
   }
 }
 
-const getSavedDeviceApi = (): DeviceApi | null => {
+const readProfiles = (): DeviceApi[] => {
   try {
-    const value = JSON.parse(load(DEVICE_KEY) ?? 'null') as DeviceApi | null
-    return value &&
-      Object.hasOwn(deviceProviderDefaults, value.provider) &&
-      typeof value.key === 'string' &&
-      typeof value.model === 'string'
-      ? value
-      : null
+    const profiles: unknown = JSON.parse(load(DEVICE_PROFILES_KEY) ?? 'null')
+    if (Array.isArray(profiles)) {
+      return profiles.filter(
+        (api): api is DeviceApi =>
+          api &&
+          typeof api.id === 'string' &&
+          api.id.startsWith(deviceRoutePrefix) &&
+          (api.provider === 'custom' || Object.hasOwn(deviceApiPresets, api.provider)) &&
+          typeof api.label === 'string' &&
+          typeof api.model === 'string' &&
+          typeof api.key === 'string'
+      )
+    }
+    const legacy = JSON.parse(load(DEVICE_KEY) ?? 'null') as DeviceApi | null
+    if (
+      legacy &&
+      Object.hasOwn(deviceApiPresets, legacy.provider) &&
+      typeof legacy.model === 'string' &&
+      typeof legacy.key === 'string'
+    ) {
+      const id = deviceRoutePrefix + 'legacy'
+      return [{ ...legacy, id, label: legacy.model }]
+    }
   } catch {
-    return null
+    // An unreadable settings record is ignored.
   }
+  return []
 }
 
 const deviceRoute = (api: DeviceApi): ModelRoute => ({
-  id: deviceRouteId,
+  id: api.id,
   model: api.model,
-  label: `本机 API · ${api.model}`,
+  label: `本机 · ${api.label}`,
   thinking: api.provider === 'deepseek',
   search: false,
   images: api.provider !== 'deepseek' && api.images,
@@ -102,15 +108,16 @@ const deviceRoute = (api: DeviceApi): ModelRoute => ({
   provider: api.provider,
 })
 
-const savedDevice = __PRIVATE_CHAT__ ? getSavedDeviceApi() : null
+const savedDevices = __PRIVATE_CHAT__ ? readProfiles() : []
+const savedRoute = load(ROUTE_KEY) ?? ''
 
 export const useProviders = create(() => ({
   token: __PRIVATE_CHAT__ ? '' : (load(TOKEN_KEY) ?? ''),
   modelStatus: 'loading' as 'loading' | 'ready' | 'error',
-  routeId: load(ROUTE_KEY) ?? '',
+  routeId: savedRoute === 'device-api' ? (savedDevices[0]?.id ?? '') : savedRoute,
   fallback: load(FALLBACK_KEY) === 'true',
-  routes: savedDevice ? [deviceRoute(savedDevice)] : ([] as ModelRoute[]),
-  deviceApi: savedDevice,
+  routes: savedDevices.map(deviceRoute),
+  deviceProfiles: savedDevices,
   presets: [] as ProviderPreset[],
   services: [] as CompatibleService[],
   sharedSearch: false,
@@ -122,19 +129,25 @@ export const selectRoute = (routeId: string) => {
   useProviders.setState({ routeId })
 }
 
-export const saveDeviceApi = (deviceApi: DeviceApi | null) => {
-  save(DEVICE_KEY, deviceApi ? JSON.stringify(deviceApi) : '')
+export const saveDeviceProfiles = (profiles: DeviceApi[], selected: string) => {
+  try {
+    localStorage.setItem(DEVICE_PROFILES_KEY, JSON.stringify(profiles))
+  } catch {
+    return false
+  }
+  save(DEVICE_KEY, '')
   useProviders.setState((state) => ({
-    deviceApi,
+    deviceProfiles: profiles,
     routes: [
-      ...state.routes.filter(({ id }) => id !== deviceRouteId),
-      ...(deviceApi ? [deviceRoute(deviceApi)] : []),
+      ...state.routes.filter(({ id }) => !id.startsWith(deviceRoutePrefix)),
+      ...profiles.map(deviceRoute),
     ],
   }))
   const state = useProviders.getState()
-  if (deviceApi || state.routeId === deviceRouteId) {
-    selectRoute(deviceApi ? deviceRouteId : (state.routes[0]?.id ?? ''))
-  }
+  selectRoute(
+    state.routes.some(({ id }) => id === selected) ? selected : (state.routes[0]?.id ?? '')
+  )
+  return true
 }
 
 export const setFallback = (fallback: boolean) => {
@@ -193,12 +206,9 @@ export const refreshGateway = async (refresh = false) => {
     useProviders.setState({ modelStatus: 'loading' })
     try {
       const routes = (await loadRoutes('', AbortSignal.timeout(35000), refresh)).filter(
-        ({ id }) => id !== deviceRouteId
+        ({ id }) => id !== 'device-api' && !id.startsWith(deviceRoutePrefix)
       )
-      const api = useProviders.getState().deviceApi
-      if (api) {
-        routes.push(deviceRoute(api))
-      }
+      routes.push(...useProviders.getState().deviceProfiles.map(deviceRoute))
       const current = useProviders.getState().routeId
       selectRoute(routes.find(({ id }) => id === current)?.id ?? routes[0]?.id ?? '')
       useProviders.setState({ routes, modelStatus: 'ready' })

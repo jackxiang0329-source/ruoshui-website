@@ -1,5 +1,5 @@
 import clsx from 'clsx'
-import { useEffect, useMemo, useState } from 'react'
+import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import { appBasePath } from '../../app/basePath.js'
 import { useTranslate } from '../../i18n/index.js'
 import {
@@ -23,7 +23,7 @@ import { SessionItem } from './SessionItem.js'
 import styles from './Sider.module.css'
 
 /** 展开的侧边栏：名称与收起按钮、开启新对话、按时间分组的会话列表、底部设置；移动端放在抽屉里，收起按钮关闭抽屉 */
-export const Sider = ({ mobile = false }: { mobile?: boolean }) => {
+export const Sider = memo(function Sider({ mobile = false }: { mobile?: boolean }) {
   const t = useTranslate()
   const sessions = useChatStore((state) => state.sessions)
   const activeId = useChatStore((state) => state.activeId)
@@ -31,6 +31,8 @@ export const Sider = ({ mobile = false }: { mobile?: boolean }) => {
   const [query, setQuery] = useState('')
   const [matches, setMatches] = useState<Set<string> | null>(null)
   const [searchFailed, setSearchFailed] = useState(false)
+  const closeTimer = useRef(0)
+  useEffect(() => () => window.clearTimeout(closeTimer.current), [])
   const searching = Boolean(query.trim())
   const displayed = useMemo(
     () => (searching ? sessions.filter(({ id }) => matches?.has(id)) : sessions),
@@ -117,7 +119,29 @@ export const Sider = ({ mobile = false }: { mobile?: boolean }) => {
           icon={<IconPanelLeftOutline16 />}
           tooltip={t('collapseSiderbarButton')}
           tooltipPlacement="bottom"
-          onClick={() => (mobile ? closeMobileSider() : setSiderCollapsed(true))}
+          onPointerUp={(event) => {
+            if (mobile && event.pointerType === 'touch') {
+              const bounds = event.currentTarget.getBoundingClientRect()
+              if (
+                event.clientX >= bounds.left &&
+                event.clientX <= bounds.right &&
+                event.clientY >= bounds.top &&
+                event.clientY <= bounds.bottom
+              ) {
+                // Let the browser's click run before closing. Some touch browsers skip it after a swipe.
+                window.clearTimeout(closeTimer.current)
+                closeTimer.current = window.setTimeout(closeMobileSider, 80)
+              }
+            }
+          }}
+          onClick={() => {
+            window.clearTimeout(closeTimer.current)
+            if (mobile) {
+              closeMobileSider()
+            } else {
+              setSiderCollapsed(true)
+            }
+          }}
         />
       </div>
       {mobile ? searchField : null}
@@ -219,18 +243,31 @@ export const Sider = ({ mobile = false }: { mobile?: boolean }) => {
       ) : null}
     </div>
   )
-}
+})
 
-/** 移动端抽屉：浮在页面上方，点空白区域关闭。 */
+/** Keep the drawer mounted so starting a drag requires only a transform. */
 export const MobileSider = () => {
   const open = useMobileSider((state) => state.open)
-  if (!open) {
-    return null
-  }
   return (
     <>
-      <div className={styles.drawerMask} data-history-swipe="history" onClick={closeMobileSider} />
-      <div className={styles.drawer} data-history-swipe="history">
+      <div
+        className={styles.drawerMask}
+        data-open={open || undefined}
+        data-history-swipe="history"
+        onClick={closeMobileSider}
+      />
+      <div
+        className={styles.drawer}
+        data-open={open || undefined}
+        data-history-drawer=""
+        data-history-swipe="history"
+        aria-hidden={!open}
+        ref={(node) => {
+          if (node) {
+            node.inert = !open
+          }
+        }}
+      >
         <Sider mobile />
       </div>
     </>

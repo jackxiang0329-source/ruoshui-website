@@ -195,21 +195,58 @@
 
 .drawer {
   position: absolute;
-  inset: var(--chat-top-inset, 0px) auto var(--chat-bottom-inset, 0px) var(--chat-left-inset, 0px);
+  inset: var(--chat-top-inset, 0px) var(--chat-right-inset, 0px) var(--chat-bottom-inset, 0px) auto;
   box-sizing: border-box;
   min-block-size: 0;
   z-index: 800;
+  touch-action: pan-y pinch-zoom;
+  visibility: hidden;
+  transform: translate3d(100%, 0, 0);
+  will-change: transform;
+
+  &[data-open] {
+    visibility: visible;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :global([data-history-settling]) .drawer {
+    transition:
+      transform 135ms ease-out,
+      visibility 0s 135ms;
+
+    &[data-open] {
+      transition-delay: 0s;
+    }
+  }
+}
+
+:global([data-history-dragging]) .drawer {
+  visibility: visible;
+  transform: translate3d(var(--history-drag-x), 0, 0);
+  transition: none;
 }
 
 .drawerMask {
   position: absolute;
   inset: 0;
   z-index: 799;
+  display: none;
+  touch-action: pan-y pinch-zoom;
+
+  &[data-open] {
+    display: block;
+  }
 }
 
 .mobile {
   width: 300px;
   max-width: calc(100vw - 48px);
+
+  .list {
+    touch-action: pan-y pinch-zoom;
+  }
 
   .top {
     height: 38px;

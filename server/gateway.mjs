@@ -1,3 +1,4 @@
+import devicePresets from '../src/services/deviceApiPresets.json' with { type: 'json' }
 import { addSearchContext, searchSourcesHeader, searchWeb, WebSearchError } from './web-search.mjs'
 import { addImageDescriptions, imageReaders, ImageAssistanceError } from './image-assistance.mjs'
 import { fetchUpstream } from './upstream-fetch.mjs'
@@ -19,11 +20,23 @@ const ROUTE_ID = /^[a-z0-9][a-z0-9_-]{0,47}$/
 const RETRY_WITH_FALLBACK = new Set([429, 503])
 const IMAGE = /^image\/(png|jpeg|gif|webp)$/
 const DEVICE_ROUTE = 'device-api'
-const DEVICE_ENDPOINTS = {
-  deepseek: 'https://api.deepseek.com/chat/completions',
-  openai: 'https://api.openai.com/v1/chat/completions',
-  openrouter: 'https://openrouter.ai/api/v1/chat/completions',
+function relayEndpoint(endpoint, allowed, site) {
+  if (typeof endpoint !== 'string' || endpoint.length > 2048) return null
+  try {
+    const url = new URL(endpoint)
+    const origins = (allowed || '').split(/[\s,]+/)
+    return url.protocol === 'https:' &&
+      url.origin !== site &&
+      !url.username && !url.password && !url.hash &&
+      url.pathname.endsWith('/chat/completions') &&
+      origins.includes(url.origin)
+      ? url.href
+      : null
+  } catch {
+    return null
+  }
 }
+
 const error = (status, message) =>
   Response.json({ error: { message } }, { status, headers: { 'Cache-Control': 'no-store' } })
 
@@ -462,25 +475,36 @@ export async function handleApi(request, env, basePath = '/', { sessionAuthorize
     let body = checkBody(await readJson(request))
     if (body.route === DEVICE_ROUTE && sessionAuthorized) {
       const key = request.headers.get('X-SQRS-Device-Key')
-      const { provider, model, images } = body.device ?? {}
+      const { provider, model, images, endpoint } = body.device ?? {}
+      const custom = provider === 'custom'
+      const preset = typeof provider === 'string' && Object.hasOwn(devicePresets, provider)
+        ? devicePresets[provider]
+        : null
       if (
-        typeof provider !== 'string' ||
-        !Object.hasOwn(DEVICE_ENDPOINTS, provider) ||
+        (!custom && !preset) ||
         typeof model !== 'string' ||
         !/^[A-Za-z0-9][A-Za-z0-9._:/-]{0,189}$/.test(model) ||
+        (provider === 'gemini' && !/^[A-Za-z0-9._-]+$/.test(model)) ||
         !key ||
         !/^[!-~]{1,512}$/.test(key)
       ) {
         return error(400, 'Invalid device API configuration')
       }
+      const url = custom
+        ? relayEndpoint(endpoint, env.DEVICE_API_ALLOWED_ORIGINS, new URL(request.url).origin)
+        : preset.endpoint
+      if (!url) {
+        return error(403, '此中转域名尚未加入站点转发白名单，可使用浏览器直连。')
+      }
+      const protocol = preset?.protocol ?? 'openai'
       const device = {
         id: DEVICE_ROUTE,
         label: model,
         model,
         key,
-        protocol: 'openai',
-        endpoint: DEVICE_ENDPOINTS[provider],
-        provider: null,
+        protocol,
+        endpoint: protocol === 'gemini' ? `${url}${model}:streamGenerateContent?alt=sse` : url,
+        provider: provider === 'doubao' ? 'doubao' : null,
         maxTokens: 8192,
         images: images === true && provider !== 'deepseek',
         pdf: null,
@@ -490,6 +514,7 @@ export async function handleApi(request, env, basePath = '/', { sessionAuthorize
         readLinks: false,
         codeExecution: false,
         fallbackId: null,
+        stream: protocol === 'openai' ? true : undefined,
       }
       if (!supports(device, body, false)) {
         return error(422, 'The device model does not support the requested tools or attachments')

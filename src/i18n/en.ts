@@ -37,6 +37,8 @@ export const en = {
   settingsAutoCollapseThinking: 'Automatically collapse thinking',
   settingsAutoCollapseThinkingHint:
     'Collapse thinking when the answer starts. Tap the heading to reopen it.',
+  selectAttachmentFile: 'Choose files',
+  selectAttachmentPhoto: 'Choose photos',
   attachmentsAdded: 'Added {count} attachments. They stay on this device by default.',
   allowCurrentModelToRead: 'Let the model read this message’s attachments',
   attachmentCompatibility: 'Model compatibility',

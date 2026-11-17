@@ -43,9 +43,12 @@ function markBookSections(article: HTMLElement) {
   }
 }
 
-async function loadPrintDocument(preview: Window): Promise<Document | undefined> {
+async function loadPrintDocument(
+  preview: Window,
+  signal?: AbortSignal
+): Promise<Document | undefined> {
   for (let attempt = 0; attempt < 80; attempt++) {
-    if (preview.closed) {
+    if (preview.closed || signal?.aborted) {
       return undefined
     }
     if (
@@ -76,17 +79,23 @@ async function readyWithin(task: Promise<unknown>, milliseconds: number): Promis
   }
 }
 
-export async function printReply(template: LatexTemplate, prepare: () => Promise<string>) {
+export async function printReply(
+  template: LatexTemplate,
+  prepare: () => Promise<string>,
+  embedded?: { window: Window; initial: string; signal: AbortSignal }
+) {
   const url = new URL(appUrl('static/print/preview.html'), location.href).href
-  const preview = window.open(url, '_blank')
+  const preview = embedded?.window ?? window.open(url, '_blank')
   if (!preview) {
     throw new Error('浏览器拦截了打印窗口。允许弹出窗口后可重试。')
   }
-  const doc = await loadPrintDocument(preview)
+  const doc = await loadPrintDocument(preview, embedded?.signal)
   if (!doc) {
     return
   }
-  preview.opener = null
+  if (!embedded) {
+    preview.opener = null
+  }
   const chinese = document.documentElement.lang.startsWith('zh')
   doc.title = chinese ? '题解' : 'Solution'
   doc.documentElement.lang = document.documentElement.lang
@@ -120,31 +129,26 @@ export async function printReply(template: LatexTemplate, prepare: () => Promise
 `
   doc.body.append(tools, article)
 
-  let resourcesReady: boolean
-  let fontsReady: boolean
-  try {
-    const [markdown, styled] = await Promise.all([
-      prepare(),
-      readyWithin(
-        Promise.all([addStyle(doc, 'article.css'), addStyle(doc, 'katex.min.css'), ensureKatex()]),
-        8000
-      ),
-    ])
-    if (preview.closed) {
-      return
+  const ready = () => !preview.closed && !embedded?.signal.aborted
+  const root = createRoot(article)
+  let disposed = false
+  const dispose = () => {
+    if (!disposed) {
+      disposed = true
+      queueMicrotask(() => root.unmount())
     }
-    resourcesReady = styled
-    doc.head.append(pageStyle)
+  }
+  preview.addEventListener('pagehide', dispose, { once: true })
+  embedded?.signal.addEventListener('abort', dispose, { once: true })
+  const render = (markdown: string) => {
     const ast = toMdAst(markdown, { disableLink: false, sources: [] })
-    const root = createRoot(article)
-    preview.addEventListener('pagehide', () => root.unmount(), { once: true })
-    const render = (tree = ast, className?: string) =>
+    const renderTree = (tree = ast, className?: string) =>
       createElement(MarkdownAstRenderer, { ast: tree, onUpdate: () => {}, className })
     if (template === 'book') {
       const title = bookTitle(ast.children)
       const isChinese = /\p{Script=Han}/u.test(markdown)
       const heading = title
-        ? render({ ...ast, children: [title] })
+        ? renderTree({ ...ast, children: [title] })
         : createElement('h1', null, isChinese ? '对话题解' : 'Solution')
       const cover = createElement(
         'header',
@@ -154,27 +158,54 @@ export async function printReply(template: LatexTemplate, prepare: () => Promise
       )
       const content = title ? { ...ast, children: ast.children.slice(1) } : ast
       flushSync(() =>
-        root.render(createElement(Fragment, null, cover, render(content, 'print-book-body')))
+        root.render(createElement(Fragment, null, cover, renderTree(content, 'print-book-body')))
       )
       markBookSections(article)
     } else {
-      flushSync(() => root.render(render()))
+      flushSync(() => root.render(renderTree()))
     }
+    fitEquations(article)
+  }
+  const replacement = prepare().then(
+    (markdown) => ({ markdown }),
+    (error: unknown) => ({ error })
+  )
+  const style = readyWithin(
+    Promise.all([addStyle(doc, 'article.css'), addStyle(doc, 'katex.min.css'), ensureKatex()]),
+    8000
+  )
+  doc.head.append(pageStyle)
+  button.addEventListener('click', () => preview.print())
+  let resourcesReady: boolean
+  let fontsReady: boolean
+  try {
+    if (embedded && ready()) {
+      render(embedded.initial)
+      button.disabled = false
+    }
+    const [result, styled] = await Promise.all([replacement, style])
+    if (!ready()) {
+      return
+    }
+    if ('error' in result) {
+      throw result.error
+    }
+    resourcesReady = styled
+    render(result.markdown)
     fontsReady = await readyWithin(doc.fonts.ready, 4000)
   } catch (error) {
-    if (!preview.closed) {
+    if (ready()) {
       status.textContent = error instanceof Error ? error.message : String(error)
     }
     throw error
   }
-  if (preview.closed) {
+  if (!ready()) {
     return
   }
   const fit = () => fitEquations(article)
   fit()
   preview.addEventListener('resize', fit)
   preview.addEventListener('beforeprint', fit)
-  button.addEventListener('click', () => preview.print())
   button.disabled = false
   const fallbackCount = article.querySelectorAll('.ds-markdown-math-source').length
   const notes = []
@@ -197,5 +228,7 @@ export async function printReply(template: LatexTemplate, prepare: () => Promise
   } else {
     status.remove()
   }
-  button.focus()
+  if (!embedded) {
+    button.focus()
+  }
 }

@@ -25,6 +25,8 @@ import {
   IconTextDocument16,
   IconTypesetDocument16,
 } from '../base/documentIcons.js'
+import { Button } from '../base/Button.js'
+import { Modal } from '../base/Modal.js'
 import { IconPaperclipOutline16 } from '../base/icons.js'
 import { LocalPdfPreview } from './LocalPdfPreview.js'
 import { keepPdfOnDevice } from './localPdfDownload.js'
@@ -75,6 +77,15 @@ export const LatexTool = ({
   const [extras, setExtras] = useState<File[]>([])
   const [pdf, setPdf] = useState<File | null>(null)
   const [showPdfPreview, setShowPdfPreview] = useState(false)
+  const [layoutPreview, setLayoutPreview] = useState(false)
+  const [layoutError, setLayoutError] = useState('')
+  const embeddedPreview = useRef<AbortController | null>(null)
+  const closeLayoutPreview = () => {
+    embeddedPreview.current?.abort()
+    embeddedPreview.current = null
+    setLayoutPreview(false)
+  }
+  useEffect(() => () => embeddedPreview.current?.abort(), [])
   const [localPdf, setLocalPdf] = useState<{ file: File; download: string; open: string } | null>(
     null
   )
@@ -145,6 +156,11 @@ export const LatexTool = ({
 
   const previewPdf = async () => {
     if (run.current || !draft.trim()) {
+      return
+    }
+    if (mobile) {
+      setLayoutError('')
+      setLayoutPreview(true)
       return
     }
     const job = new AbortController()
@@ -708,6 +724,50 @@ export const LatexTool = ({
             </div>
           ) : null}
         </div>
+      ) : null}
+      {layoutPreview ? (
+        <Modal
+          title="排版预览"
+          closable
+          className={styles.layoutPreviewDialog}
+          mainClassName={styles.layoutPreviewMain}
+          onClose={closeLayoutPreview}
+          footer={
+            <Button
+              variant="outlined"
+              onClick={() => {
+                closeLayoutPreview()
+                void compile()
+              }}
+            >
+              编译可下载的 PDF
+            </Button>
+          }
+        >
+          {layoutError ? <p role="alert">{layoutError}</p> : null}
+          <iframe
+            title="题解排版"
+            className={styles.layoutPreviewFrame}
+            srcDoc='<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><body data-print-preview></body></html>'
+            onLoad={(event) => {
+              const view = event.currentTarget.contentWindow
+              if (!view || embeddedPreview.current) {
+                return
+              }
+              const job = new AbortController()
+              embeddedPreview.current = job
+              void printReply(template, () => preparePdf(job.signal), {
+                window: view,
+                initial: draft,
+                signal: job.signal,
+              }).catch((cause) => {
+                if (!job.signal.aborted) {
+                  setLayoutError(errorMessage(cause))
+                }
+              })
+            }}
+          />
+        </Modal>
       ) : null}
       {compileStatus && (busy || !error) ? <p role="status">{compileStatus}</p> : null}
       {error ? <p role="alert">{error}</p> : null}

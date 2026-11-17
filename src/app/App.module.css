@@ -78,3 +78,11 @@
   inset: var(--chat-top-inset) var(--chat-right-inset) var(--chat-bottom-inset)
     var(--chat-left-inset);
 }
+
+.frame[data-mobile-viewport] {
+  overflow-x: clip;
+}
+
+.main[data-history-swipe] {
+  touch-action: pan-y pinch-zoom;
+}
