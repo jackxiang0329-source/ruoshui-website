@@ -339,8 +339,28 @@ export async function* streamGateway(
     throw new ApiError('protocol', '请先在模型服务中设置本机 API。')
   }
   const direct = !!device && device.provider === 'custom' && !device.viaSite
+  let messages = body.messages
+  let searchLinks: string | null = null
+  if (direct && body.search) {
+    const current = messages.at(-1)
+    if (!current) {
+      throw new ApiError('protocol', '请先输入要联网检索的文字。')
+    }
+    const result = await request(appUrl('api/web-search'), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ query: body.searchQuery ?? current.text.trim().slice(0, 760) }),
+      signal,
+    })
+    const { context } = await result.json()
+    if (typeof context !== 'string' || !context) {
+      throw new ApiError('protocol', '没有收到可用于总结的网页资料。')
+    }
+    messages = [...messages.slice(0, -1), { ...current, text: current.text + '\n' + context }]
+    searchLinks = result.headers.get('X-Chat-Search-Sources')
+  }
   let response = direct
-    ? await directRelay(device, body.messages, signal)
+    ? await directRelay(device, messages, signal)
     : await request(appUrl('api/chat'), {
         method: 'POST',
         headers: {
@@ -396,7 +416,7 @@ export async function* streamGateway(
         : openAiChunks(response.body, signal)
     events = openAiEvents(chunks, model, body.thinking, signal)
   }
-  let links = sharedCitations(response.headers.get('X-Chat-Search-Sources'))
+  let links = sharedCitations(searchLinks ?? response.headers.get('X-Chat-Search-Sources'))
   for await (const event of events) {
     if (
       links.length &&

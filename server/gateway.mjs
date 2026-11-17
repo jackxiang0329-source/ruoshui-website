@@ -1,5 +1,11 @@
 import devicePresets from '../src/services/deviceApiPresets.json' with { type: 'json' }
-import { addSearchContext, searchSourcesHeader, searchWeb, WebSearchError } from './web-search.mjs'
+import {
+  addSearchContext,
+  searchSourcesHeader,
+  searchWeb,
+  webSearchContext,
+  WebSearchError,
+} from './web-search.mjs'
 import { addImageDescriptions, imageReaders, ImageAssistanceError } from './image-assistance.mjs'
 import { fetchUpstream } from './upstream-fetch.mjs'
 import {
@@ -27,7 +33,9 @@ function relayEndpoint(endpoint, allowed, site) {
     const origins = (allowed || '').split(/[\s,]+/)
     return url.protocol === 'https:' &&
       url.origin !== site &&
-      !url.username && !url.password && !url.hash &&
+      !url.username &&
+      !url.password &&
+      !url.hash &&
       url.pathname.endsWith('/chat/completions') &&
       origins.includes(url.origin)
       ? url.href
@@ -438,7 +446,8 @@ export async function handleApi(request, env, basePath = '/', { sessionAuthorize
   if (path === '/api/health' && request.method === 'GET') {
     return Response.json({ ok: true }, { headers: { 'Cache-Control': 'no-store' } })
   }
-  if (!['/api/catalog', '/api/chat'].includes(path)) return error(404, 'Unknown API route')
+  if (!['/api/catalog', '/api/chat', '/api/web-search'].includes(path))
+    return error(404, 'Unknown API route')
   if (!sessionAuthorized) {
     if (!env.APP_ACCESS_TOKEN || env.APP_ACCESS_TOKEN.length < 16) {
       return error(503, 'Add APP_ACCESS_TOKEN to Cloudflare Variables and Secrets')
@@ -448,8 +457,26 @@ export async function handleApi(request, env, basePath = '/', { sessionAuthorize
     }
   }
   try {
-    const routes = loadRoutes(env)
     const sharedKey = env.TAVILY_API_KEY?.trim()
+    if (path === '/api/web-search') {
+      if (!sessionAuthorized) return error(403, 'Private chat login is required')
+      if (request.method !== 'POST') return error(405, 'Method not allowed')
+      if (!sharedKey) return error(503, '站点尚未配置联网搜索。')
+      const { query } = (await readJson(request)) ?? {}
+      if (typeof query !== 'string' || !query.trim() || query.length > 760)
+        return error(400, '请输入要联网检索的文字，最多 760 字。')
+      const sources = await searchWeb(sharedKey, query, request.signal)
+      return Response.json(
+        { context: webSearchContext(sources) },
+        {
+          headers: {
+            'Cache-Control': 'private, no-store',
+            'X-Chat-Search-Sources': searchSourcesHeader(sources),
+          },
+        }
+      )
+    }
+    const routes = loadRoutes(env)
     if (path === '/api/catalog' && request.method === 'GET') {
       const refresh = new URL(request.url).searchParams.get('refresh') === '1'
       const connections = await compatibleConnections(env, { refresh })
@@ -473,13 +500,15 @@ export async function handleApi(request, env, basePath = '/', { sessionAuthorize
     }
     if (path !== '/api/chat' || request.method !== 'POST') return error(405, 'Method not allowed')
     let body = checkBody(await readJson(request))
+    const prompt = body.searchQuery ?? body.messages.at(-1).text.split('\n\n[File: ', 1)[0]
     if (body.route === DEVICE_ROUTE && sessionAuthorized) {
       const key = request.headers.get('X-SQRS-Device-Key')
       const { provider, model, images, endpoint } = body.device ?? {}
       const custom = provider === 'custom'
-      const preset = typeof provider === 'string' && Object.hasOwn(devicePresets, provider)
-        ? devicePresets[provider]
-        : null
+      const preset =
+        typeof provider === 'string' && Object.hasOwn(devicePresets, provider)
+          ? devicePresets[provider]
+          : null
       if (
         (!custom && !preset) ||
         typeof model !== 'string' ||
@@ -516,17 +545,21 @@ export async function handleApi(request, env, basePath = '/', { sessionAuthorize
         fallbackId: null,
         stream: protocol === 'openai' ? true : undefined,
       }
-      if (!supports(device, body, false)) {
+      if (body.search && !sharedKey) {
+        return error(503, '站点尚未配置联网搜索。')
+      }
+      if (!supports(device, body, sharedKey)) {
         return error(422, 'The device model does not support the requested tools or attachments')
       }
-      return await chatResponse(await upstream(device, body, request.signal), device)
+      const sources = body.search ? await searchWeb(sharedKey, prompt, request.signal) : undefined
+      const payload = sources ? addSearchContext(body, sources) : body
+      return await chatResponse(await upstream(device, payload, request.signal), device, sources)
     }
     if (!routes.has(body.route)) {
       addCompatibleRoutes(routes, await compatibleConnections(env, { routeId: body.route }))
     }
     let route = routes.get(body.route)
     if (!route) return error(404, 'The selected model is not configured')
-    const prompt = body.searchQuery ?? body.messages.at(-1).text.split('\n\n[File: ', 1)[0]
     if (!supports(route, body, sharedKey, true)) {
       if (body.search && !route.search && !sharedKey) {
         return error(503, '请在 Cloudflare 配置 TAVILY_API_KEY，以启用通用联网搜索。')

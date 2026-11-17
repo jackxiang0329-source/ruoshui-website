@@ -70,9 +70,13 @@ export function searchPlan(prompt) {
     requested,
     explicitOfficial,
     documentation,
-    recent: /最新|今天|实时|截至(?:目前|今日|现在)|\b(?:latest|today|current|right now)\b/i.test(
-      text
-    ),
+    timeRange: /今天|今日|实时|过去\s*24\s*小时|\b(?:today|right now|last 24 hours)\b/i.test(text)
+      ? 'day'
+      : /最新|近期|最近|现行|截至(?:目前|现在)|\b(?:latest|recent|current|this month)\b/i.test(
+            text
+          )
+        ? 'month'
+        : null,
   }
 }
 

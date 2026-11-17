@@ -96,12 +96,13 @@ const readProfiles = (): DeviceApi[] => {
   return []
 }
 
-const deviceRoute = (api: DeviceApi): ModelRoute => ({
+const deviceRoute = (api: DeviceApi, sharedSearch: boolean): ModelRoute => ({
   id: api.id,
   model: api.model,
   label: `本机 · ${api.label}`,
   thinking: api.provider === 'deepseek',
-  search: false,
+  search: sharedSearch,
+  searchMode: sharedSearch ? 'shared' : null,
   images: api.provider !== 'deepseek' && api.images,
   pdf: false,
   fallback: false,
@@ -116,7 +117,7 @@ export const useProviders = create(() => ({
   modelStatus: 'loading' as 'loading' | 'ready' | 'error',
   routeId: savedRoute === 'device-api' ? (savedDevices[0]?.id ?? '') : savedRoute,
   fallback: load(FALLBACK_KEY) === 'true',
-  routes: savedDevices.map(deviceRoute),
+  routes: savedDevices.map((api) => deviceRoute(api, false)),
   deviceProfiles: savedDevices,
   presets: [] as ProviderPreset[],
   services: [] as CompatibleService[],
@@ -140,7 +141,7 @@ export const saveDeviceProfiles = (profiles: DeviceApi[], selected: string) => {
     deviceProfiles: profiles,
     routes: [
       ...state.routes.filter(({ id }) => !id.startsWith(deviceRoutePrefix)),
-      ...profiles.map(deviceRoute),
+      ...profiles.map((api) => deviceRoute(api, state.sharedSearch)),
     ],
   }))
   const state = useProviders.getState()
@@ -208,7 +209,8 @@ export const refreshGateway = async (refresh = false) => {
       const routes = (await loadRoutes('', AbortSignal.timeout(35000), refresh)).filter(
         ({ id }) => id !== 'device-api' && !id.startsWith(deviceRoutePrefix)
       )
-      routes.push(...useProviders.getState().deviceProfiles.map(deviceRoute))
+      const { deviceProfiles, sharedSearch } = useProviders.getState()
+      routes.push(...deviceProfiles.map((api) => deviceRoute(api, sharedSearch)))
       const current = useProviders.getState().routeId
       selectRoute(routes.find(({ id }) => id === current)?.id ?? routes[0]?.id ?? '')
       useProviders.setState({ routes, modelStatus: 'ready' })
