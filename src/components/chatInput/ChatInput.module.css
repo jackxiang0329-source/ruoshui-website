@@ -242,15 +242,31 @@
   overflow: visible;
 }
 
-:global([data-mobile-viewport]) .textarea {
-  position: static;
-  height: 60px;
-  min-height: 0;
+:global([data-mobile-viewport]) .textareaWrapper {
+  --chat-editor-min: 52px;
+  --chat-editor-max: 144px;
+  display: grid;
+}
+
+:global([data-mobile-viewport]) .textarea,
+:global([data-mobile-viewport]) .mirror {
+  grid-area: 1 / 1;
+  min-height: var(--chat-editor-min);
+  max-height: var(--chat-editor-max);
   padding-block: 8px 0;
 }
 
+:global([data-mobile-viewport]) .textarea {
+  position: static;
+}
+
 :global([data-mobile-viewport]) .mirror {
-  display: none;
+  overflow: hidden;
+}
+
+:global([data-chat-keyboard]) .textareaWrapper {
+  --chat-editor-min: clamp(36px, calc(var(--chat-available-height, 100dvh) * 0.19), 52px);
+  --chat-editor-max: clamp(38px, calc(var(--chat-available-height, 100dvh) * 0.28), 144px);
 }
 
 :global([data-mobile-viewport]) .attachments {
@@ -259,6 +275,10 @@
 
 :global([data-mobile-viewport]) .attachment {
   height: 42px;
+}
+
+:global([data-chat-keyboard]) .attachment {
+  height: clamp(24px, calc(var(--chat-available-height, 100dvh) * 0.16), 42px);
 }
 
 :global([data-mobile-viewport]) .functionRow {

@@ -14,9 +14,3 @@
   margin-inline: auto;
   padding-bottom: 24px;
 }
-
-:global([data-mobile-viewport]) .scroll {
-  flex: 1 0 220px;
-  block-size: max(220px, calc(100svh - 210px));
-  max-block-size: max(220px, calc(100svh - 210px));
-}

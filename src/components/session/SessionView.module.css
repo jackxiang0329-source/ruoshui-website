@@ -28,11 +28,10 @@
   user-select: none;
 }
 
-:global([data-mobile-viewport]) .view {
-  position: static;
-  flex: 1;
-}
-
 :global([data-mobile-viewport]) .inputContainer {
   padding-bottom: 0;
+}
+
+:global([data-chat-keyboard]) .caveat {
+  display: none;
 }

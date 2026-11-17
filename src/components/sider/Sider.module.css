@@ -194,11 +194,10 @@
 }
 
 .drawer {
-  position: relative;
-  grid-area: 1 / 1;
-  justify-self: start;
+  position: absolute;
+  inset: var(--chat-top-inset, 0px) auto var(--chat-bottom-inset, 0px) var(--chat-left-inset, 0px);
   box-sizing: border-box;
-  min-block-size: calc(100svh - var(--chat-top-inset, 0px) - env(safe-area-inset-bottom, 0px));
+  min-block-size: 0;
   z-index: 800;
 }
 

@@ -142,9 +142,10 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
       <div className={styles.textareaWrapper}>
         <textarea
           ref={textareaRef}
+          data-chat-editor=""
           className={clsx(styles.textarea, recording && isMobile && styles.textareaHidden)}
           placeholder={t('chatInputPlaceholderChat')}
-          rows={2}
+          rows={isMobile ? 1 : 2}
           // 移动端不自动聚焦，避免一打开就弹出键盘
           autoFocus={!mobileKeyboard}
           disabled={importingHistory}

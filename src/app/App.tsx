@@ -2,7 +2,7 @@ import { useEffect } from 'react'
 import { useTranslate } from '../i18n/index.js'
 import { bindCloudHistory } from '../services/chat/cloudHistory.js'
 import { useSettings } from '../services/settings.js'
-import { useIsMobile } from './viewport.js'
+import { useChatViewport, useIsMobile, usePrimaryTouch } from './viewport.js'
 import {
   bindChatPersistence,
   initChat,
@@ -30,6 +30,8 @@ import styles from './App.module.css'
 export const App = () => {
   const t = useTranslate()
   const isMobile = useIsMobile()
+  const touch = usePrimaryTouch()
+  const frame = useChatViewport(isMobile, touch)
   const locale = useSettings((state) => state.locale)
   const chatFontSize = useSettings((state) => state.chatFontSize)
   // 移动端侧边栏以独立抽屉管理开合状态
@@ -77,7 +79,7 @@ export const App = () => {
 
   return (
     <>
-      <div className={styles.frame} data-mobile-viewport={isMobile ? '' : undefined}>
+      <div ref={frame} className={styles.frame} data-mobile-viewport={isMobile ? '' : undefined}>
         {isMobile ? <MobileSider /> : siderCollapsed ? null : <Sider />}
         <main className={styles.main}>
           {saveError ? (
@@ -126,10 +128,9 @@ export const App = () => {
                 session={session}
                 streaming={streaming}
                 siderCollapsed={siderCollapsed}
-                nativeInputLayout={isMobile}
               />
             ) : (
-              <Welcome siderCollapsed={siderCollapsed} nativeInputLayout={isMobile} />
+              <Welcome siderCollapsed={siderCollapsed} />
             )}
           </div>
         </main>

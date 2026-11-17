@@ -3,23 +3,15 @@ import { ChatInput } from '../chatInput/ChatInput.js'
 import { ChatHeader } from './ChatHeader.js'
 import styles from './Welcome.module.css'
 
-export const Welcome = ({
-  siderCollapsed,
-  nativeInputLayout,
-}: {
-  siderCollapsed: boolean
-  nativeInputLayout: boolean
-}) => {
+export const Welcome = ({ siderCollapsed }: { siderCollapsed: boolean }) => {
   const t = useTranslate()
-  const greeting = <div className={styles.greeting}>{t('welcomeMessageChat250808')}</div>
   return (
     <div className={styles.container}>
       <ChatHeader siderCollapsed={siderCollapsed} />
       <div className={styles.welcome}>
-        {nativeInputLayout ? null : greeting}
+        <div className={styles.greeting}>{t('welcomeMessageChat250808')}</div>
         <ChatInput sessionId={null} />
         <div className={styles.caveat}>{t('contentCaveat')}</div>
-        {nativeInputLayout ? greeting : null}
       </div>
     </div>
   )

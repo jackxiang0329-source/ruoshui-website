@@ -56,31 +56,25 @@
 .frame[data-mobile-viewport] {
   --chat-top-inset: env(safe-area-inset-top, 0px);
   --chat-left-inset: env(safe-area-inset-left, 0px);
+  --chat-right-inset: env(safe-area-inset-right, 0px);
+  --chat-bottom-inset: env(safe-area-inset-bottom, 0px);
   --chat-header-height: 46px;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
+  display: block;
   position: relative;
   inset: auto;
-  height: auto;
-  min-height: 100vh;
-  min-height: 100svh;
+  height: 100vh;
+  height: var(--chat-visible-bottom, 100dvh);
   overflow: visible;
   box-sizing: border-box;
-  padding-top: var(--chat-top-inset);
-  padding-inline: var(--chat-left-inset) env(safe-area-inset-right, 0px);
-  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+.frame[data-chat-keyboard] {
+  --chat-bottom-inset: 0px;
+  --chat-header-height: clamp(35px, calc(var(--chat-available-height, 100dvh) * 0.2), 42px);
 }
 
 .frame[data-mobile-viewport] .main {
-  grid-area: 1 / 1;
-}
-
-.frame[data-mobile-viewport] .content {
-  display: flex;
-  flex-direction: column;
-}
-
-.frame[data-mobile-viewport] .loadingView {
-  position: static;
-  flex: 1;
+  position: absolute;
+  inset: var(--chat-top-inset) var(--chat-right-inset) var(--chat-bottom-inset)
+    var(--chat-left-inset);
 }

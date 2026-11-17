@@ -9,12 +9,10 @@ export const SessionView = ({
   session,
   streaming,
   siderCollapsed,
-  nativeInputLayout,
 }: {
   session: Session
   streaming: boolean
   siderCollapsed: boolean
-  nativeInputLayout: boolean
 }) => {
   const t = useTranslate()
   const title = session.title || t('untitledChat')
@@ -27,9 +25,8 @@ export const SessionView = ({
   return (
     <div className={styles.view}>
       <ChatHeader title={title} siderCollapsed={siderCollapsed} streaming={streaming} />
-      {nativeInputLayout ? composer : null}
       <MessageList session={session} streaming={streaming} />
-      {nativeInputLayout ? null : composer}
+      {composer}
     </div>
   )
 }
