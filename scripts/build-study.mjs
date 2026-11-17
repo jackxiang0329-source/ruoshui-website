@@ -2,6 +2,7 @@ import { spawnSync } from 'node:child_process'
 import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { build } from 'esbuild'
 import { stageLatex } from './stage-latex.mjs'
+import './check-latex.mjs'
 
 const result = spawnSync(process.execPath, ['scripts/build.mjs', '--sqrs', '--private-chat'], {
   stdio: 'inherit',

@@ -6,6 +6,13 @@ import {
   prepareLatexSource,
   type LatexEngine,
 } from '../../services/markdown/latexExport.js'
+import {
+  checkProjectPaths,
+  checkReplyFormulas,
+  isTemporaryLatexFailure,
+  latexProblem,
+  normalizeProjectFilename,
+} from '../../services/markdown/latexPreflight.js'
 import { latexTemplates, type LatexTemplate } from '../../services/markdown/latexTemplates.js'
 import { plainReplyText } from '../../services/markdown/plainReplyText.js'
 import { cleanReplyForExport } from '../../services/markdown/replyExport.js'
@@ -56,6 +63,28 @@ export const LatexTool = ({
   const [error, setError] = useState('')
   const [log, setLog] = useState('')
   const [busy, setBusy] = useState(false)
+  const [compileStatus, setCompileStatus] = useState('')
+  const [compiledSource, setCompiledSource] = useState<File | null>(null)
+  const sourceUrl = useFileUrl(compiledSource)
+  const projectPath = (file: File) =>
+    file.webkitRelativePath.split('/').slice(1).join('/') || file.name
+
+  const clearCompileResult = () => {
+    setLog('')
+    setPdf(null)
+    setError('')
+    setCompileStatus('')
+    setCompiledSource(null)
+  }
+
+  const selectExtras = (files: File[]) => {
+    clearCompileResult()
+    if (files.reduce((total, file) => total + file.size, 0) > 20 * 1024 * 1024) {
+      setError('依赖文件合计不能超过 20 MB。')
+      return
+    }
+    setExtras(files)
+  }
   const preparePdf = async (signal: AbortSignal) => {
     if (!fromReply || !autoPolish) {
       return activeText
@@ -142,88 +171,141 @@ export const LatexTool = ({
     []
   )
 
+  const stopCompile = (message: string) => {
+    if (timeout.current !== null) {
+      window.clearTimeout(timeout.current)
+      timeout.current = null
+    }
+    run.current?.abort()
+    run.current = null
+    compiler.current?.unload()
+    compiler.current = null
+    setBusy(false)
+    setCompileStatus('')
+    setError(message)
+  }
+
   const compile = async () => {
     if (run.current || !activeText.trim()) {
       return
     }
-    const reportError = (message: string) => {
-      setError(fromReply ? message + ' 可用「预览排版并另存为 PDF」打开浏览器排版。' : message)
-    }
+    clearCompileResult()
     const job = new AbortController()
     run.current = job
     setBusy(true)
-    setError('')
-    setLog('')
-    setPdf(null)
+    setCompileStatus('正在检查稿件和项目文件…')
+
+    const reportError = (message: string) => {
+      setError(fromReply ? message + ' 可用「预览排版并另存为 PDF」打开浏览器排版。' : message)
+    }
     const timer = (timeout.current = window.setTimeout(() => {
-      job.abort()
-      compiler.current?.unload()
-      compiler.current = null
-      run.current = null
-      setBusy(false)
-      reportError('编译超时。请检查文档、宏包或网络连接后重试。')
-    }, 180000))
+      if (run.current === job) {
+        stopCompile(
+          fromReply
+            ? '编译超时。可以使用「预览排版并另存为 PDF」。'
+            : '编译超时。请检查网络或查看编译日志。'
+        )
+      }
+    }, 240000))
     try {
-      const input = await preparePdf(job.signal)
+      const mainFile = normalizeProjectFilename(main)
+      const paths = checkProjectPaths(mainFile, extras.map(projectPath))
+      const createDocument = (input: string) =>
+        fromReply ? latexFromReply(input, template) : prepareLatexSource(input)
+      const rememberSource = (document: string) =>
+        setCompiledSource(
+          new File([document], mainFile.split('/').at(-1) || 'document.tex', {
+            type: 'application/x-tex',
+          })
+        )
+
+      const problems = fromReply ? checkReplyFormulas(draft) : []
+      if (problems.length) {
+        rememberSource(createDocument(draft))
+        setLog(problems.join('\n'))
+        reportError(problems[0])
+        return
+      }
+      let input = await preparePdf(job.signal)
       job.signal.throwIfAborted()
-      const { createCompiler } = await import('./latexCompiler.js')
+      const { createCompiler, compileLatex } = await import('./latexCompiler.js')
       const additionalFiles = Object.fromEntries(
         await Promise.all(
-          extras.map(async (file) => [file.name, new Uint8Array(await file.arrayBuffer())] as const)
+          extras.map(
+            async (file, index) => [paths[index], new Uint8Array(await file.arrayBuffer())] as const
+          )
         )
       )
-      if (job.signal.aborted) {
-        return
-      }
-      const instance = (compiler.current ??= createCompiler())
-      await instance.init()
-      if (job.signal.aborted) {
-        instance.unload()
-        return
-      }
-      const document = fromReply ? latexFromReply(input, template) : prepareLatexSource(input)
-      const selectedEngine = engine === 'auto' ? latexEngine(document) : engine
-      if (
-        selectedEngine === 'pdflatex' &&
-        /\\begin\{CJK\*?\}\{UTF8\}\{(?:gbsn|gkai|bsmi|bkai)\}/.test(document)
-      ) {
-        const fonts = await instance.ctanFetcher.fetchTexLivePackage('arphic')
-        if (!fonts) {
-          throw new Error('中文字体未能下载，请检查网络后重试。')
+      job.signal.throwIfAborted()
+
+      const attempt = async (document: string) => {
+        rememberSource(document)
+        if (engine === 'auto' && /^%\s*!\s*tex\s+program\s*=\s*lualatex\b/im.test(document)) {
+          return {
+            success: false as const,
+            error: '此源码声明使用 LuaLaTeX。可下载源码使用相应引擎编译。',
+            log: undefined,
+          }
+        }
+        try {
+          const instance = (compiler.current ??= createCompiler())
+          return await compileLatex(
+            instance,
+            document,
+            engine === 'auto' ? latexEngine(document) : engine,
+            mainFile,
+            additionalFiles,
+            job.signal
+          )
+        } catch (cause) {
+          job.signal.throwIfAborted()
+          compiler.current?.unload()
+          compiler.current = null
+          return { success: false as const, error: errorMessage(cause), log: undefined }
         }
       }
-      if (job.signal.aborted) {
-        return
+
+      setCompileStatus('正在编译 PDF…')
+      let result = await attempt(createDocument(input))
+      job.signal.throwIfAborted()
+      if (!result.success && isTemporaryLatexFailure(result.error)) {
+        setCompileStatus('编译资源暂时不可用，正在重新加载一次…')
+        compiler.current?.unload()
+        compiler.current = null
+        result = await attempt(createDocument(input))
+        job.signal.throwIfAborted()
       }
-      const result = await instance.compile(document, {
-        engine: selectedEngine,
-        mainFile: main,
-        additionalFiles,
-        useCache: false,
-      })
-      if (job.signal.aborted) {
-        return
+      if (!result.success && !isTemporaryLatexFailure(result.error) && input !== activeText) {
+        setEditorial('润色稿编译失败，正在用原稿重新编译…')
+        input = activeText
+        result = await attempt(createDocument(input))
+        job.signal.throwIfAborted()
+        polished.current = null
+        setEditorial(result.success ? 'PDF 已使用润色前的原稿。' : '原稿也未能通过编译。')
       }
       setLog(result.log ?? '')
-      if (!result.success || (result.exitCode ?? 0) !== 0) {
-        reportError(result.success ? 'TeX 报告了编译错误，请查看日志。' : result.error)
+      if (!result.success) {
+        reportError(latexProblem(result.error, result.log ?? ''))
         return
       }
       setPdf(
         new File([result.pdf], main.replace(/\.tex$/i, '') + '.pdf', { type: 'application/pdf' })
       )
+      setCompileStatus(
+        /Missing character:/i.test(result.log ?? '')
+          ? 'PDF 已生成，TeX 报告部分字体缺字。可展开日志检查，或使用浏览器排版。'
+          : 'PDF 已生成。'
+      )
     } catch (error) {
       if (!job.signal.aborted) {
         reportError(errorMessage(error))
-        compiler.current?.unload()
-        compiler.current = null
       }
     } finally {
       window.clearTimeout(timer)
       if (timeout.current === timer) {
         timeout.current = null
       }
-      if (!job.signal.aborted) {
+      if (run.current === job) {
         run.current = null
         setBusy(false)
       }
@@ -236,9 +318,7 @@ export const LatexTool = ({
     setBeforeOrganize(null)
     setEditorial('')
     polished.current = null
-    setPdf(null)
-    setLog('')
-    setError('')
+    clearCompileResult()
   }
 
   const organizeDraft = () => {
@@ -324,9 +404,7 @@ export const LatexTool = ({
               disabled={busy}
               onChange={(event) => {
                 setTemplate(event.currentTarget.value as LatexTemplate)
-                setPdf(null)
-                setLog('')
-                setError('')
+                clearCompileResult()
               }}
             >
               {Object.entries(latexTemplates).map(([id, { label }]) => (
@@ -346,7 +424,7 @@ export const LatexTool = ({
                   setAutoPolish(event.currentTarget.checked)
                   setEditorial('')
                   polished.current = null
-                  setPdf(null)
+                  clearCompileResult()
                 }}
               />
               生成 PDF 前用当前模型润色正文
@@ -368,7 +446,7 @@ export const LatexTool = ({
                   if (file && file.size <= 1024 * 1024) {
                     setSource(await file.text())
                     setMain(file.name)
-                    setError('')
+                    clearCompileResult()
                   } else if (file) {
                     setError('主文件不能超过 1 MB。')
                   }
@@ -381,7 +459,10 @@ export const LatexTool = ({
             <select
               value={engine}
               disabled={busy}
-              onChange={(event) => setEngine(event.target.value as 'auto' | LatexEngine)}
+              onChange={(event) => {
+                setEngine(event.target.value as 'auto' | LatexEngine)
+                clearCompileResult()
+              }}
             >
               <option value="auto">自动</option>
               <option value="xelatex">XeLaTeX</option>
@@ -397,27 +478,39 @@ export const LatexTool = ({
               spellCheck={false}
               disabled={busy}
               maxLength={1024 * 1024}
-              onChange={(event) => setSource(event.currentTarget.value)}
-            />
-          </label>
-          <label>
-            添加项目依赖
-            <input
-              type="file"
-              multiple
-              disabled={busy}
               onChange={(event) => {
-                const files = Array.from(event.currentTarget.files ?? [])
-                if (files.reduce((total, file) => total + file.size, 0) > 20 * 1024 * 1024) {
-                  setExtras([])
-                  setError('依赖文件合计不能超过 20 MB。')
-                } else {
-                  setExtras(files)
-                  setError('')
-                }
+                setSource(event.currentTarget.value)
+                clearCompileResult()
               }}
             />
           </label>
+          <div className={styles.row}>
+            <label>
+              添加项目依赖
+              <input
+                type="file"
+                multiple
+                disabled={busy}
+                onChange={(event) => selectExtras(Array.from(event.currentTarget.files ?? []))}
+              />
+            </label>
+            <label>
+              添加依赖目录
+              <input
+                type="file"
+                ref={(input) => input?.setAttribute('webkitdirectory', '')}
+                disabled={busy}
+                onChange={(event) =>
+                  selectExtras(
+                    Array.from(event.currentTarget.files ?? []).filter(
+                      (file) => projectPath(file) !== main
+                    )
+                  )
+                }
+              />
+            </label>
+          </div>
+          {extras.length ? <p>已添加 {extras.length} 个项目依赖。</p> : null}
         </>
       )}
       <p>
@@ -436,6 +529,17 @@ export const LatexTool = ({
           <IconTypesetDocument16 />
           {busy ? '处理中…' : '编译 PDF'}
         </button>
+        {busy && timeout.current !== null ? (
+          <button type="button" onClick={() => stopCompile('已取消本次编译。')}>
+            取消编译
+          </button>
+        ) : null}
+        {sourceUrl && compiledSource && !busy ? (
+          <a href={sourceUrl} className={styles.documentAction} download={compiledSource.name}>
+            <IconTextDocument16 />
+            下载 LaTeX 源码
+          </a>
+        ) : null}
         {fromReply ? (
           <button
             type="button"
@@ -468,6 +572,7 @@ export const LatexTool = ({
           </>
         ) : null}
       </div>
+      {compileStatus && (busy || !error) ? <p role="status">{compileStatus}</p> : null}
       {error ? <p role="alert">{error}</p> : null}
       {log ? (
         <details open={Boolean(error)}>

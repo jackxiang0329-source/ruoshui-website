@@ -29,6 +29,15 @@ export function latexEngine(source: string): LatexEngine {
 
 const wrap = (body: string, template?: LatexTemplate) => {
   const cjk = chinese.test(body)
+  const optionalPackages = [
+    [/\\(?:cancel|bcancel|xcancel|cancelto)\b/, 'cancel'],
+    [/\\mathscr\b/, 'mathrsfs'],
+    [/\\(?:ce|pu)\s*\{/, 'mhchem'],
+  ] as const
+  const needed = optionalPackages
+    .filter(([command]) => command.test(body))
+    .map(([, name]) => `\\usepackage{${name}}`)
+    .join('\n')
   const style = template ? latexTemplates[template] : undefined
   const book = template === 'book'
   const headings = style
@@ -45,6 +54,7 @@ const wrap = (body: string, template?: LatexTemplate) => {
 \usepackage[margin=${style?.margin ?? 25}mm]{geometry}
 \usepackage{amsmath,amssymb,amsthm,mathtools,bm}
 \usepackage{array,tabularx,booktabs}
+${needed}
 ${cjk ? String.raw`\usepackage{CJKutf8}` : ''}
 ${headings}
 ${book ? bookPreamble : ''}
@@ -62,8 +72,18 @@ ${cjk ? [cjkStart, body, cjkEnd].join('\n') : body}
 }
 
 const display = (source: string) => {
-  const value = latexUnicode(normalizeMathSource(source.trim()), true)
-  return isDisplayEnvironment(value) ? value : `\\[\n${value}\n\\]`
+  let value = normalizeMathSource(source.trim())
+  if (value.startsWith('\\[') && value.endsWith('\\]')) {
+    value = value.slice(2, -2).trim()
+  }
+  value = latexUnicode(value, true)
+  if (isDisplayEnvironment(value)) {
+    return value
+  }
+  if (/^\\begin\{split\}/.test(value)) {
+    return `\\begin{equation*}\n${value}\n\\end{equation*}`
+  }
+  return `\\[\n${value}\n\\]`
 }
 
 export function prepareLatexSource(source: string, template?: LatexTemplate): string {
@@ -92,11 +112,7 @@ export function prepareLatexSource(source: string, template?: LatexTemplate): st
   if (value.startsWith('$$') && value.endsWith('$$')) {
     return wrap(display(value.slice(2, -2)), template)
   }
-  if (
-    value.startsWith('\\[') &&
-    value.endsWith('\\]') &&
-    isDisplayEnvironment(value.slice(2, -2))
-  ) {
+  if (value.startsWith('\\[') && value.endsWith('\\]')) {
     return wrap(display(value.slice(2, -2)), template)
   }
   if (
