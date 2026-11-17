@@ -205,7 +205,7 @@ export const LatexTool = ({
             type="button"
             onClick={() => void print().catch((cause: unknown) => setError(errorMessage(cause)))}
           >
-            打印回复或另存为 PDF
+            预览排版并另存为 PDF
           </button>
         ) : null}
         {pdfUrl && pdf ? (

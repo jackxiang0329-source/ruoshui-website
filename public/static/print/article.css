@@ -1,0 +1,158 @@
+:root {
+  color-scheme: light;
+  --paper: 210mm;
+  --margin: 18mm;
+  --text: #17212b;
+  --rule: #d5dde5;
+  font-family: 'STIX Two Text', 'Noto Serif CJK SC', 'Songti SC', SimSun, Georgia, serif;
+}
+
+body {
+  margin: 0;
+  background: #edf1f4;
+  color: var(--text);
+}
+
+.print-controls {
+  box-sizing: border-box;
+  max-inline-size: var(--paper);
+  margin: 12px auto;
+  padding-inline: 18px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  font:
+    14px/1.5 system-ui,
+    sans-serif;
+}
+
+.print-controls button {
+  padding: 7px 14px;
+  border: 1px solid #315372;
+  border-radius: 5px;
+  background: #214563;
+  color: white;
+  font: inherit;
+  cursor: pointer;
+}
+
+.print-controls button:disabled {
+  opacity: 0.55;
+  cursor: wait;
+}
+
+.print-article {
+  box-sizing: border-box;
+  width: min(calc(100% - 20px), var(--paper));
+  margin: 0 auto 18px;
+  min-height: 240mm;
+  padding: var(--margin) clamp(12px, 6vw, var(--margin));
+  background: white;
+  box-shadow: 0 1px 7px #1827371c;
+  font-size: 11pt;
+  line-height: 1.68;
+  overflow-wrap: anywhere;
+}
+
+.print-article :is(h1, h2, h3, h4, h5, h6) {
+  margin: 1.28em 0 0.52em;
+  line-height: 1.3;
+  break-after: avoid;
+}
+
+.print-article h1 {
+  font-size: 1.8em;
+}
+.print-article h2 {
+  font-size: 1.38em;
+}
+.print-article h3 {
+  font-size: 1.16em;
+}
+.print-article > :first-child {
+  margin-top: 0;
+}
+.print-article :is(p, ul, ol, blockquote, pre, table) {
+  margin-block: 0.65em;
+}
+.print-article :is(ol, ul) {
+  padding-inline-start: 1.7em;
+}
+.print-article :is(p, li) {
+  orphans: 2;
+  widows: 2;
+}
+.print-article a {
+  color: #214563;
+}
+.print-article hr {
+  border: 0;
+  border-top: 1px solid var(--rule);
+}
+
+.print-article blockquote {
+  margin-inline: 0;
+  padding-inline-start: 0.9em;
+  border-inline-start: 2px solid var(--rule);
+}
+
+.print-article :is(code, pre) {
+  font-family: ui-monospace, Consolas, monospace;
+}
+.print-article pre {
+  white-space: pre-wrap;
+}
+
+.print-article table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.94em;
+}
+
+.print-article :is(td, th) {
+  padding: 0.3em 0.54em;
+  border-bottom: 1px solid var(--rule);
+  text-align: start;
+  vertical-align: top;
+}
+
+.print-article th {
+  border-top: 1px solid #647788;
+}
+.print-article :is(tr, .katex-display) {
+  break-inside: avoid;
+}
+.print-article .katex-display {
+  overflow: auto;
+}
+.print-article .katex-display > .katex {
+  display: inline-block;
+}
+.print-article img {
+  max-width: 100%;
+}
+
+@page {
+  size: A4;
+  margin: 18mm;
+}
+
+@media print {
+  body {
+    background: white;
+  }
+  .print-controls {
+    display: none;
+  }
+  .print-article {
+    width: auto;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+    box-shadow: none;
+  }
+  .print-article .katex-display {
+    overflow: visible;
+  }
+}

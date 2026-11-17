@@ -23,6 +23,8 @@
 
 LaTeX 使用 Siglum/BusyTeX 的 TeX Live 2026 浏览器编译器，支持主文件、附带依赖、编译日志、引擎选择和 PDF 下载。对话里的 `latex` / `tex` 代码块可打开编译器，公式片段会自动补齐文档结构和常见数学宏包。回复下方的「将回复导出为 PDF」把 Markdown、表格和公式转换成 LaTeX，中文回复使用随编译加载的 CJK 字体。该入口也可从浏览器打印并另存 PDF。首次编译从 Siglum 下载引擎、宏包和字体，文档和附件留在浏览器里。主文件上限 1 MB，附带依赖合计上限 20 MB。自定义模板需要提供其 `.cls`、`.sty`、字体及其他项目依赖。引擎项目源码见 https://github.com/SiglumProject/siglum 和 https://github.com/SiglumProject/busytex 。
 
+「预览排版并另存为 PDF」会打开一份独立的 A4 预览，可确认公式、表格和段落后再打印。该预览借鉴 [mdnice](https://github.com/mdnice/markdown-nice) 将 Markdown 内容、公式渲染和排版主题分开的做法。
+
 生图使用 Cloudflare Workers AI 的 FLUX.1 schnell。需要在 Pages 生产环境配置名为 `CHAT_AI` 的 Workers AI 绑定和重新部署。使用 Cloudflare 账号共享的 Workers AI 额度。生成图片可下载或附加到草稿。
 
 ## 六家模型接入

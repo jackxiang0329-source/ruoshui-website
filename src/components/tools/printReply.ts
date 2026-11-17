@@ -1,3 +1,28 @@
+import { appUrl } from '../../app/basePath.js'
+
+const addStyle = (doc: Document, path: string) =>
+  new Promise<void>((resolve, reject) => {
+    const link = doc.createElement('link')
+    link.rel = 'stylesheet'
+    link.href = new URL(appUrl(`static/print/${path}`), location.href).href
+    link.onload = () => resolve()
+    link.onerror = () => reject(new Error('预览样式未能加载，请关闭预览后重试。'))
+    doc.head.append(link)
+  })
+
+function fitEquations(article: HTMLElement) {
+  for (const block of article.querySelectorAll<HTMLElement>('.katex-display')) {
+    const formula = block.querySelector<HTMLElement>(':scope > .katex')
+    if (formula) {
+      formula.style.zoom = '1'
+      const width = formula.getBoundingClientRect().width
+      if (width > block.clientWidth && block.clientWidth > 0) {
+        formula.style.zoom = String(block.clientWidth / width)
+      }
+    }
+  }
+}
+
 export async function printReply(source: HTMLElement) {
   const preview = window.open('about:blank', '_blank')
   if (!preview) {
@@ -5,43 +30,66 @@ export async function printReply(source: HTMLElement) {
   }
   preview.opener = null
   const doc = preview.document
-  doc.title = '数学解答'
+  const chinese = document.documentElement.lang.startsWith('zh')
+  doc.title = chinese ? '对话导出' : 'Reply export'
   doc.documentElement.lang = document.documentElement.lang
-  const styles = [...document.head.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]')].map(
-    (link) => {
-      const copy = doc.createElement('link')
-      copy.rel = 'stylesheet'
-      copy.href = link.href
-      return new Promise<void>((resolve) => {
-        copy.onload = copy.onerror = () => resolve()
-        doc.head.append(copy)
-      })
+  const viewport = doc.createElement('meta')
+  viewport.name = 'viewport'
+  viewport.content = 'width=device-width, initial-scale=1'
+  doc.head.append(viewport)
+
+  const tools = doc.createElement('header')
+  tools.className = 'print-controls'
+  const button = doc.createElement('button')
+  button.type = 'button'
+  button.disabled = true
+  button.textContent = chinese ? '打印 / 另存为 PDF' : 'Print / Save as PDF'
+  const status = doc.createElement('span')
+  status.setAttribute('role', 'status')
+  status.textContent = chinese ? '正在加载排版…' : 'Loading layout…'
+  tools.append(button, status)
+
+  const article = doc.createElement('main')
+  article.className = 'print-article'
+  article.append(...[...source.childNodes].map((node) => doc.importNode(node, true)))
+  article.querySelectorAll('button').forEach((item) => item.remove())
+  doc.body.append(tools, article)
+
+  let timer = 0
+  try {
+    const styles = Promise.all([addStyle(doc, 'article.css'), addStyle(doc, 'katex.min.css')])
+    const ready = styles.then(() => doc.fonts.ready)
+    const deadline = new Promise<never>((_, reject) => {
+      timer = window.setTimeout(
+        () =>
+          reject(
+            new Error(
+              chinese
+                ? '排版加载超时，请关闭预览后重试。'
+                : 'Layout loading timed out. Close the preview and try again.'
+            )
+          ),
+        12000
+      )
+    })
+    await Promise.race([ready, deadline])
+  } catch (error) {
+    if (!preview.closed) {
+      status.textContent = error instanceof Error ? error.message : String(error)
     }
-  )
-  const rules = doc.createElement('style')
-  rules.textContent = `
-    @page { size: A4; margin: 18mm; }
-    html { color-scheme: light; }
-    body { margin: 0 auto; max-width: 174mm; background: white; color: #111; }
-    main.ds-markdown { color: #111; font-size: 11pt; }
-    main h1, main h2, main h3 { break-after: avoid; }
-    main .katex-display, main tr { break-inside: avoid; }
-    main .ds-markdown-math.katex-display, main .markdown-table-wrapper { overflow: visible; }
-    main table { max-width: 100%; overflow-wrap: anywhere; }
-    main pre { white-space: pre-wrap; overflow-wrap: anywhere; }
-  `
-  doc.head.append(rules)
-  const answer = doc.createElement('main')
-  answer.className = 'ds-markdown'
-  answer.append(...[...source.childNodes].map((node) => doc.importNode(node, true)))
-  answer.querySelectorAll('button').forEach((button) => button.remove())
-  doc.body.append(answer)
-  await Promise.race([
-    Promise.all(styles).then(() => doc.fonts.ready),
-    new Promise((resolve) => window.setTimeout(resolve, 5000)),
-  ])
-  if (!preview.closed) {
-    preview.focus()
-    preview.print()
+    return
+  } finally {
+    window.clearTimeout(timer)
   }
+  if (preview.closed) {
+    return
+  }
+  const fit = () => fitEquations(article)
+  fit()
+  preview.addEventListener('resize', fit)
+  preview.addEventListener('beforeprint', fit)
+  button.addEventListener('click', () => preview.print())
+  button.disabled = false
+  status.remove()
+  button.focus()
 }

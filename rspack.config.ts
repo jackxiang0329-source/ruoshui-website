@@ -9,6 +9,7 @@ const appBasePath = process.env.RUOSHUI_CHAT_BASE_PATH ?? '/'
 const targets = ['chrome >= 105', 'edge >= 105', 'safari >= 16', 'firefox >= 110']
 const root = path.dirname(fileURLToPath(import.meta.url))
 const pdfAssets = path.resolve(root, 'node_modules/pdfjs-dist')
+const katexAssets = path.resolve(root, 'node_modules/katex/dist')
 const { version } = JSON.parse(
   readFileSync(new URL('./package.json', import.meta.url), 'utf8')
 ) as { version: string }
@@ -102,6 +103,9 @@ export const createConfig = ({
           toType: 'dir' as const,
         })),
         { from: path.join(pdfAssets, 'LICENSE'), to: 'static/pdf/LICENSE', toType: 'file' },
+        { from: path.join(katexAssets, 'katex.min.css'), to: 'static/print/katex.min.css' },
+        { from: path.join(katexAssets, 'fonts'), to: 'static/print/fonts', toType: 'dir' },
+        { from: path.resolve(root, 'node_modules/katex/LICENSE'), to: 'static/print/LICENSE' },
       ],
     }),
   ],
