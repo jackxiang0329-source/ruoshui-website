@@ -291,3 +291,29 @@
   border: 0;
   background: #fff;
 }
+
+.pdfMobileSave {
+  width: min(100%, 430px);
+  display: grid;
+  gap: 8px;
+}
+
+.pdfMobileSave summary {
+  cursor: pointer;
+}
+
+.pdfSaveAlternatives {
+  display: grid;
+  gap: 8px;
+  padding-block-start: 8px;
+}
+
+.pdfSaveAlternatives small {
+  color: var(--dsw-alias-label-secondary);
+  line-height: 1.4;
+}
+
+.layoutPreviewDialog .pdfMobileSave details {
+  max-height: 160px;
+  overflow-y: auto;
+}

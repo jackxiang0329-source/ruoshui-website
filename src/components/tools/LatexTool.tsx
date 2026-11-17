@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { maxPdfDownloadBytes } from '../../services/pdfDownload.js'
 import { useIsMobile, usePrimaryTouch } from '../../app/viewport.js'
 import type { SiglumCompiler } from '@siglum/engine/compiler'
 import {
@@ -30,6 +31,7 @@ import { Modal } from '../base/Modal.js'
 import { IconPaperclipOutline16 } from '../base/icons.js'
 import { LocalPdfPreview } from './LocalPdfPreview.js'
 import { keepPdfOnDevice } from './localPdfDownload.js'
+import { submitPdfDownload } from './submitPdfDownload.js'
 import { printReply } from './printReply.js'
 import { addToolFile, errorMessage, useFileUrl } from './toolActions.js'
 import styles from './Tools.module.css'
@@ -86,7 +88,9 @@ export const LatexTool = ({
     setLayoutPreview(false)
   }
   useEffect(() => () => embeddedPreview.current?.abort(), [])
-  const [localPdf, setLocalPdf] = useState<{ file: File; open: string } | null>(null)
+  const [localPdf, setLocalPdf] = useState<{ file: File; open: string; download: string } | null>(
+    null
+  )
   const [shareError, setShareError] = useState('')
   const [sharing, setSharing] = useState(false)
   const pdfActions = useRef<HTMLDivElement>(null)
@@ -237,7 +241,7 @@ export const LatexTool = ({
       await navigator.share({ files: [file] })
     } catch (cause) {
       if (!(cause instanceof DOMException && cause.name === 'AbortError')) {
-        setShareError('系统未能接收 PDF，可以点「下载副本」再试一次。')
+        setShareError('系统未能接收 PDF，请在「其他保存方式」中选择下载方式。')
       }
     } finally {
       setSharing(false)
@@ -246,23 +250,79 @@ export const LatexTool = ({
 
   const pdfSaveControls =
     pdf && pdfUrl ? (
-      <>
-        {mobile && canSharePdf(pdf) ? (
-          <button
-            type="button"
-            className={styles.compileAction}
-            disabled={sharing}
-            onClick={() => void sharePdf(pdf)}
-          >
-            <IconExportDocument16 />
-            保存 PDF
-          </button>
-        ) : null}
+      mobile ? (
+        <div className={styles.pdfMobileSave}>
+          {canSharePdf(pdf) ? (
+            <button
+              type="button"
+              className={styles.compileAction}
+              disabled={sharing}
+              onClick={() => void sharePdf(pdf)}
+            >
+              <IconExportDocument16 />
+              保存到文件
+            </button>
+          ) : (
+            <a
+              href={localLinks?.download ?? pdfUrl}
+              className={styles.documentAction}
+              download={localLinks ? undefined : pdf.name}
+              onClick={() =>
+                setShareError('已发起下载。如果手机没有响应，请展开「其他保存方式」。')
+              }
+            >
+              <IconExportDocument16 />
+              下载 PDF
+            </a>
+          )}
+          <details>
+            <summary>其他保存方式</summary>
+            <div className={styles.pdfSaveAlternatives}>
+              {canSharePdf(pdf) ? (
+                <a
+                  href={localLinks?.download ?? pdfUrl}
+                  download={localLinks ? undefined : pdf.name}
+                  onClick={() =>
+                    setShareError('已发起下载。如果手机没有响应，可使用本站转发下载。')
+                  }
+                >
+                  本机下载 PDF
+                </a>
+              ) : null}
+              {localLinks ? (
+                <a href={localLinks.open} target="_blank" rel="noreferrer">
+                  打开 PDF 原件
+                </a>
+              ) : null}
+              {__PRIVATE_CHAT__ && pdf.size <= maxPdfDownloadBytes ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      try {
+                        submitPdfDownload(pdf)
+                        setShareError('已向本站发起下载，请查看系统下载提示。')
+                      } catch {
+                        setShareError('浏览器未能提交 PDF，可用系统分享保存。')
+                      }
+                    }}
+                  >
+                    通过本站下载 PDF
+                  </button>
+                  <small>
+                    仅在点击后发送本次生成的 PDF，本站即时返回文件，请求完成后释放数据。
+                  </small>
+                </>
+              ) : null}
+            </div>
+          </details>
+        </div>
+      ) : (
         <a href={pdfUrl} className={styles.documentAction} download={pdf.name}>
           <IconExportDocument16 />
-          {mobile && canSharePdf(pdf) ? '下载副本' : '下载 PDF'}
+          下载 PDF
         </a>
-      </>
+      )
     ) : null
 
   useEffect(
@@ -682,17 +742,6 @@ export const LatexTool = ({
         <div ref={pdfActions} className={styles.pdfResult}>
           <div className={styles.row} aria-label="PDF 文件操作">
             {pdfSaveControls}
-            {mobile && localLinks ? (
-              <a
-                href={localLinks.open}
-                className={styles.documentAction}
-                target="_blank"
-                rel="noreferrer"
-              >
-                <IconPreviewDocument16 />
-                在新窗口打开 PDF
-              </a>
-            ) : null}
             {mobile ? (
               <button
                 type="button"

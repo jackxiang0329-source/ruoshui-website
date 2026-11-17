@@ -1,4 +1,5 @@
 import { latexRuntimeRoute } from '../src/services/latexRuntime.ts'
+import { downloadPdf } from './pdf-download.mjs'
 import { readLatexRuntime } from './latex-runtime.mjs'
 import { runAmdTool } from './amd-tools.mjs'
 import { runMineruTool } from './mineru.mjs'
@@ -186,6 +187,7 @@ export function handleChatTool(request, env, url, path) {
   if (path.startsWith(latexRuntimeRoute + '/')) {
     return readLatexRuntime(request, url, path)
   }
+  if (path === 'api/tools/pdf-download') return downloadPdf(request)
   if (path === 'api/tools/github') {
     return request.method === 'GET' ? githubContent(url, env) : problem('Method not allowed', 405)
   }

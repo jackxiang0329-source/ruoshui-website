@@ -34,6 +34,7 @@ export const zh = {
   settingsAutoCollapseThinking: '自动折叠思考过程',
   settingsAutoCollapseThinkingHint: '正文出现后折叠思考过程，点标题可重新展开。',
   selectAttachmentFile: '从文件选择',
+  openAttachmentInBrowser: '在浏览器中打开',
   selectAttachmentPhoto: '从相册选择',
   attachmentsAdded: '已添加 {count} 个附件，默认仅本机保存',
   allowCurrentModelToRead: '允许模型读取这条消息的附件',

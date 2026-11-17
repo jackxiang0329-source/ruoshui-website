@@ -43,5 +43,5 @@ export async function keepPdfOnDevice(file: File) {
   if (!response.ok || response.headers.get('Content-Type') !== 'application/pdf') {
     return null
   }
-  return { open: root + 'open' }
+  return { open: root + 'open', download: root + 'download' }
 }
