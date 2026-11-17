@@ -25,7 +25,7 @@ export const en = {
   modelToolsProvider: 'Tools run at the selected provider and may use additional credits.',
   sharedWebSearchLabel: 'Web search (Tavily)',
   sharedWebSearchReady:
-    'Shared web search is available. Only the current input is used as the Tavily query.',
+    'Web search prioritizes official and primary sources. Only the current input is used as the Tavily query.',
   sharedWebSearchSetup:
     'Add TAVILY_API_KEY in Cloudflare to enable shared web search for AMD, NVIDIA, and other models.',
   modelProvidersGuide: 'Provider setup',

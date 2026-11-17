@@ -21,7 +21,7 @@ export const zh = {
   modelCodeExecution: '允许执行代码',
   modelToolsProvider: '工具由当前模型服务商运行，可能使用额外额度。',
   sharedWebSearchLabel: '联网搜索（Tavily）',
-  sharedWebSearchReady: '通用联网搜索已开启。使用 Tavily 时，只将当前输入作为检索词。',
+  sharedWebSearchReady: '联网搜索优先检索官网和一手资料。Tavily 仅接收当前输入作为检索词。',
   sharedWebSearchSetup:
     '在 Cloudflare 添加 TAVILY_API_KEY 后，AMD、NVIDIA 等模型即可使用通用联网搜索。',
   modelProvidersGuide: '服务商接入状态',
