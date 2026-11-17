@@ -1,5 +1,5 @@
 import { fetchUpstream } from './upstream-fetch.mjs'
-import { respectsScope, searchPlan, sourceType } from './search-sources.mjs'
+import { isDocumentation, respectsScope, searchPlan, sourceType } from './search-sources.mjs'
 
 export class WebSearchError extends Error {
   constructor(status, message) {
@@ -80,6 +80,7 @@ export async function searchWeb(key, prompt, requestSignal) {
       title: title || url.hostname,
       content,
       kind: sourceType(url.hostname, plan),
+      documentation: plan.documentation && isDocumentation(url),
       ...(/^\d{4}-\d{2}-\d{2}$/.test(published) ? { published } : {}),
       score: typeof result.score === 'number' && Number.isFinite(result.score) ? result.score : 0.6,
     })
@@ -94,12 +95,12 @@ export async function searchWeb(key, prompt, requestSignal) {
   }
   const candidates = [...sources.values()]
   const threshold = Math.max(0.28, Math.max(...candidates.map(({ score }) => score)) * 0.55)
-  const relevance = ({ kind, score }) =>
-    score + (kind === 'official' && score >= threshold ? 0.55 : 0)
+  const relevance = ({ kind, score, documentation }) =>
+    score + (kind === 'official' && score >= threshold ? (documentation ? 0.95 : 0.55) : 0)
   return candidates
     .sort((a, b) => relevance(b) - relevance(a))
     .slice(0, 5)
-    .map(({ score: _, ...source }) => source)
+    .map(({ score: _, documentation: _documentation, ...source }) => source)
 }
 
 export function addSearchContext(body, sources) {

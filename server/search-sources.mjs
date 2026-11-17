@@ -1,7 +1,10 @@
 const publishers = [
-  [/\bcloudflare\b/i, ['cloudflare.com', 'cloudflarestatus.com']],
-  [/\b(?:openai|chatgpt|codex)\b/i, ['openai.com']],
-  [/\b(?:anthropic|claude)\b/i, ['anthropic.com', 'claude.com']],
+  [/\bcloudflare\b/i, ['developers.cloudflare.com', 'cloudflare.com', 'cloudflarestatus.com']],
+  [/\b(?:openai|chatgpt|codex)\b/i, ['developers.openai.com', 'help.openai.com', 'openai.com']],
+  [
+    /\b(?:anthropic|claude)\b/i,
+    ['docs.anthropic.com', 'platform.claude.com', 'anthropic.com', 'claude.com'],
+  ],
   [
     /\b(?:gemini|google ai studio|gemma)\b/i,
     [
@@ -33,6 +36,9 @@ const publishers = [
 
 const governmentHost = /(?:^|\.)(?:gov(?:\.[a-z]{2})?|gouv\.fr|europa\.eu)$/i
 const domainMatch = (host, domain) => host === domain || host.endsWith(`.${domain}`)
+const docsHost = (host) =>
+  /^(?:docs?|developers?|help|support)\./i.test(host) ||
+  ['ai.google.dev', 'platform.claude.com'].includes(host)
 
 export function searchPlan(prompt) {
   const text = prompt.replace(/\s+/g, ' ').trim()
@@ -45,7 +51,12 @@ export function searchPlan(prompt) {
     /(?:只(?:看|查|用|参考|检索)|仅(?:看|查|用|参考|检索|限)?)[^，。？；?!]{0,24}(?:官方|官网)|official (?:sources?|sites?) only|only (?:cite |use )?official/i.test(
       text
     )
-  const domains = requested.length ? requested : official
+  const documentation =
+    /文档|接口|规格|参数|上限|限额|限制|\b(?:docs|documentation|api|limits?|specifications?)\b/i.test(
+      text
+    )
+  const docsDomains = documentation && !explicitOfficial ? official.filter(docsHost) : []
+  const domains = requested.length ? requested : docsDomains.length ? docsDomains : official
   const queryText = text
     .replace(/\bsite:(?:[a-z0-9][a-z0-9-]*\.)+[a-z]{2,}(?![a-z0-9.-])/gi, '')
     .trim()
@@ -58,10 +69,15 @@ export function searchPlan(prompt) {
     official,
     requested,
     explicitOfficial,
+    documentation,
     recent: /最新|今天|实时|截至(?:目前|今日|现在)|\b(?:latest|today|current|right now)\b/i.test(
       text
     ),
   }
+}
+
+export function isDocumentation(url) {
+  return docsHost(url.hostname) || /\/(?:docs|documentation|references?)\//i.test(url.pathname)
 }
 
 export function sourceType(host, plan) {
