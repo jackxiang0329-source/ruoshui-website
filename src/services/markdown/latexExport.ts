@@ -31,7 +31,10 @@ const wrap = (body: string) => {
 \usepackage{array,tabularx,booktabs}
 ${cjk ? String.raw`\usepackage{CJKutf8}` : ''}
 \setlength{\parindent}{0pt}
-\setlength{\parskip}{6pt}
+\setlength{\parskip}{5pt plus 2pt}
+\linespread{1.1}
+\raggedbottom
+\allowdisplaybreaks[2]
 \begin{document}
 ${cjk ? [cjkStart, body, cjkEnd].join('\n') : body}
 \end{document}

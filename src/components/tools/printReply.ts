@@ -1,4 +1,10 @@
 import { appUrl } from '../../app/basePath.js'
+import { createElement } from 'react'
+import { flushSync } from 'react-dom'
+import { createRoot } from 'react-dom/client'
+import { toMdAst } from '../../services/markdown/parse.js'
+import { ensureKatex } from '../../services/markdown/katex.js'
+import { MarkdownAstRenderer } from '../markdown/MarkdownAstRenderer.js'
 
 const addStyle = (doc: Document, path: string) =>
   new Promise<void>((resolve, reject) => {
@@ -23,7 +29,7 @@ function fitEquations(article: HTMLElement) {
   }
 }
 
-export async function printReply(source: HTMLElement) {
+export async function printReply(markdown: string) {
   const preview = window.open('about:blank', '_blank')
   if (!preview) {
     throw new Error('浏览器拦截了打印窗口。允许弹出窗口后可重试。')
@@ -31,7 +37,7 @@ export async function printReply(source: HTMLElement) {
   preview.opener = null
   const doc = preview.document
   const chinese = document.documentElement.lang.startsWith('zh')
-  doc.title = chinese ? '对话导出' : 'Reply export'
+  doc.title = chinese ? '题解' : 'Solution'
   doc.documentElement.lang = document.documentElement.lang
   const viewport = doc.createElement('meta')
   viewport.name = 'viewport'
@@ -51,14 +57,21 @@ export async function printReply(source: HTMLElement) {
 
   const article = doc.createElement('main')
   article.className = 'print-article'
-  article.append(...[...source.childNodes].map((node) => doc.importNode(node, true)))
-  article.querySelectorAll('button').forEach((item) => item.remove())
   doc.body.append(tools, article)
 
   let timer = 0
   try {
     const styles = Promise.all([addStyle(doc, 'article.css'), addStyle(doc, 'katex.min.css')])
-    const ready = styles.then(() => doc.fonts.ready)
+    const ready = Promise.all([styles, ensureKatex()]).then(async () => {
+      if (preview.closed) {
+        return
+      }
+      const ast = toMdAst(markdown, { disableLink: false, sources: [] })
+      const root = createRoot(article)
+      preview.addEventListener('pagehide', () => root.unmount(), { once: true })
+      flushSync(() => root.render(createElement(MarkdownAstRenderer, { ast, onUpdate: () => {} })))
+      await doc.fonts.ready
+    })
     const deadline = new Promise<never>((_, reject) => {
       timer = window.setTimeout(
         () =>

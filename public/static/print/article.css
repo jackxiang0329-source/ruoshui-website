@@ -1,7 +1,7 @@
 :root {
   color-scheme: light;
   --paper: 210mm;
-  --margin: 18mm;
+  --margin: 22mm;
   --text: #17212b;
   --rule: #d5dde5;
   font-family: 'STIX Two Text', 'Noto Serif CJK SC', 'Songti SC', SimSun, Georgia, serif;
@@ -50,8 +50,8 @@ body {
   padding: var(--margin) clamp(12px, 6vw, var(--margin));
   background: white;
   box-shadow: 0 1px 7px #1827371c;
-  font-size: 11pt;
-  line-height: 1.68;
+  font-size: 11.25pt;
+  line-height: 1.72;
   overflow-wrap: anywhere;
 }
 
@@ -62,7 +62,9 @@ body {
 }
 
 .print-article h1 {
-  font-size: 1.8em;
+  font-size: 1.72em;
+  padding-block-end: 0.38em;
+  border-block-end: 1px solid var(--rule);
 }
 .print-article h2 {
   font-size: 1.38em;
@@ -70,8 +72,12 @@ body {
 .print-article h3 {
   font-size: 1.16em;
 }
-.print-article > :first-child {
+.print-article .ds-markdown > :first-child {
   margin-top: 0;
+}
+
+.print-article button {
+  display: none;
 }
 .print-article :is(p, ul, ol, blockquote, pre, table) {
   margin-block: 0.65em;
@@ -135,7 +141,7 @@ body {
 
 @page {
   size: A4;
-  margin: 18mm;
+  margin: 20mm 22mm;
 }
 
 @media print {

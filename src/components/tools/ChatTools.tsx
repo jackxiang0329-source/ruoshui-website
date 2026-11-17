@@ -56,7 +56,7 @@ export const ChatTools = () => {
           key={view.filename}
           filename={view.filename}
           source={view.source}
-          print={view.print}
+          reply={view.reply}
         />
       ) : null}
       {view.tool === 'image' ? <ImageTool /> : null}

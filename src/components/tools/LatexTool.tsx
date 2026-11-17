@@ -1,10 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import type { SiglumCompiler } from '@siglum/engine/compiler'
 import {
+  latexFromReply,
   latexEngine,
   prepareLatexSource,
   type LatexEngine,
 } from '../../services/markdown/latexExport.js'
+import { cleanReplyForExport } from '../../services/markdown/replyExport.js'
+import { printReply } from './printReply.js'
 import { addToolFile, errorMessage, useFileUrl } from './toolActions.js'
 import styles from './Tools.module.css'
 
@@ -19,13 +22,16 @@ const example = String.raw`\documentclass{article}
 export const LatexTool = ({
   source: initialSource,
   filename,
-  print,
+  reply,
 }: {
   source?: string
   filename?: string
-  print?: () => Promise<void>
+  reply?: string
 }) => {
   const [source, setSource] = useState(initialSource ?? example)
+  const [draft, setDraft] = useState(() => (reply === undefined ? '' : cleanReplyForExport(reply)))
+  const fromReply = reply !== undefined
+  const activeText = fromReply ? draft : source
   const [main, setMain] = useState(filename ?? 'main.tex')
   const [engine, setEngine] = useState<'auto' | LatexEngine>('auto')
   const [extras, setExtras] = useState<File[]>([])
@@ -49,7 +55,7 @@ export const LatexTool = ({
   )
 
   const compile = async () => {
-    if (run.current || !source.trim()) {
+    if (run.current || !activeText.trim()) {
       return
     }
     const job = new AbortController()
@@ -82,7 +88,7 @@ export const LatexTool = ({
         instance.unload()
         return
       }
-      const document = prepareLatexSource(source)
+      const document = fromReply ? latexFromReply(draft) : prepareLatexSource(source)
       const selectedEngine = engine === 'auto' ? latexEngine(document) : engine
       if (
         selectedEngine === 'pdflatex' &&
@@ -131,79 +137,124 @@ export const LatexTool = ({
     }
   }
 
+  const editDraft = (value: string) => {
+    setDraft(value)
+    setPdf(null)
+    setLog('')
+    setError('')
+  }
+
   return (
     <section className={styles.pane} aria-label="LaTeX 编译">
-      <div className={styles.row}>
-        <label>
-          打开主文件
-          <input
-            type="file"
-            accept=".tex"
-            disabled={busy}
-            onChange={async (event) => {
-              const file = event.currentTarget.files?.[0]
-              if (file && file.size <= 1024 * 1024) {
-                setSource(await file.text())
-                setMain(file.name)
-                setError('')
-              } else if (file) {
-                setError('主文件不能超过 1 MB。')
-              }
-            }}
-          />
-        </label>
-      </div>
-      <label>
-        编译引擎
-        <select
-          value={engine}
-          disabled={busy}
-          onChange={(event) => setEngine(event.target.value as 'auto' | LatexEngine)}
-        >
-          <option value="auto">自动</option>
-          <option value="xelatex">XeLaTeX</option>
-          <option value="pdflatex">pdfLaTeX</option>
-        </select>
-      </label>
-      <label>
-        LaTeX 源码
-        <textarea
-          value={source}
-          className={styles.source}
-          rows={10}
-          spellCheck={false}
-          disabled={busy}
-          maxLength={1024 * 1024}
-          onChange={(event) => setSource(event.currentTarget.value)}
-        />
-      </label>
-      <label>
-        添加项目依赖
-        <input
-          type="file"
-          multiple
-          disabled={busy}
-          onChange={(event) => {
-            const files = Array.from(event.currentTarget.files ?? [])
-            if (files.reduce((total, file) => total + file.size, 0) > 20 * 1024 * 1024) {
-              setExtras([])
-              setError('依赖文件合计不能超过 20 MB。')
-            } else {
-              setExtras(files)
-              setError('')
-            }
-          }}
-        />
-      </label>
+      {fromReply ? (
+        <>
+          <label>
+            导出正文（Markdown）
+            <textarea
+              value={draft}
+              className={styles.source}
+              rows={12}
+              spellCheck={false}
+              disabled={busy}
+              maxLength={1024 * 1024}
+              onChange={(event) => editDraft(event.currentTarget.value)}
+            />
+          </label>
+          <div className={styles.row}>
+            <button
+              type="button"
+              disabled={busy || draft === reply}
+              onClick={() => editDraft(reply)}
+            >
+              恢复原文
+            </button>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => editDraft(cleanReplyForExport(reply))}
+            >
+              重新整理
+            </button>
+          </div>
+        </>
+      ) : (
+        <>
+          <div className={styles.row}>
+            <label>
+              打开主文件
+              <input
+                type="file"
+                accept=".tex"
+                disabled={busy}
+                onChange={async (event) => {
+                  const file = event.currentTarget.files?.[0]
+                  if (file && file.size <= 1024 * 1024) {
+                    setSource(await file.text())
+                    setMain(file.name)
+                    setError('')
+                  } else if (file) {
+                    setError('主文件不能超过 1 MB。')
+                  }
+                }}
+              />
+            </label>
+          </div>
+          <label>
+            编译引擎
+            <select
+              value={engine}
+              disabled={busy}
+              onChange={(event) => setEngine(event.target.value as 'auto' | LatexEngine)}
+            >
+              <option value="auto">自动</option>
+              <option value="xelatex">XeLaTeX</option>
+              <option value="pdflatex">pdfLaTeX</option>
+            </select>
+          </label>
+          <label>
+            LaTeX 源码
+            <textarea
+              value={source}
+              className={styles.source}
+              rows={10}
+              spellCheck={false}
+              disabled={busy}
+              maxLength={1024 * 1024}
+              onChange={(event) => setSource(event.currentTarget.value)}
+            />
+          </label>
+          <label>
+            添加项目依赖
+            <input
+              type="file"
+              multiple
+              disabled={busy}
+              onChange={(event) => {
+                const files = Array.from(event.currentTarget.files ?? [])
+                if (files.reduce((total, file) => total + file.size, 0) > 20 * 1024 * 1024) {
+                  setExtras([])
+                  setError('依赖文件合计不能超过 20 MB。')
+                } else {
+                  setExtras(files)
+                  setError('')
+                }
+              }}
+            />
+          </label>
+        </>
+      )}
       <p>首次编译会下载引擎、宏包和所需字体。源码和附件留在浏览器里。</p>
       <div className={styles.row}>
-        <button type="button" disabled={busy || !source.trim()} onClick={() => void compile()}>
+        <button type="button" disabled={busy || !activeText.trim()} onClick={() => void compile()}>
           {busy ? '编译中…' : '编译 PDF'}
         </button>
-        {print ? (
+        {fromReply ? (
           <button
             type="button"
-            onClick={() => void print().catch((cause: unknown) => setError(errorMessage(cause)))}
+            disabled={!draft.trim()}
+            onClick={() =>
+              void printReply(draft).catch((cause: unknown) => setError(errorMessage(cause)))
+            }
           >
             预览排版并另存为 PDF
           </button>
