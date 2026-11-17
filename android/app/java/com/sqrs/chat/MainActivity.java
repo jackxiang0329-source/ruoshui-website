@@ -82,7 +82,7 @@ public final class MainActivity extends Activity {
         WebView view = new WebView(this);
         WebSettings settings = view.getSettings();
         settings.setJavaScriptEnabled(true);
-        settings.setUserAgentString(settings.getUserAgentString() + " SQRSAndroid/1.0.1");
+        settings.setUserAgentString(settings.getUserAgentString() + " SQRSAndroid/1.0.2");
         settings.setDomStorageEnabled(true);
         settings.setSupportMultipleWindows(true);
         settings.setAllowFileAccess(false);
@@ -319,6 +319,9 @@ public final class MainActivity extends Activity {
                         collectDocument(verified, items.getItemAt(index).getUri());
                     }
                 }
+            }
+            if (result == RESULT_OK && verified.isEmpty()) {
+                notice("无法读取所选文件。请在系统文件中重新选择本机原件。");
             }
             finishFileChoice(verified.isEmpty() ? null : verified.toArray(new Uri[0]));
         }

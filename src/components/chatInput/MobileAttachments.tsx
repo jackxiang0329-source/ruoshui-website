@@ -14,10 +14,11 @@ export const MobileAttachments = ({
   onClose,
 }: {
   disabled: boolean
-  onFiles: (files: File[]) => void
+  onFiles: (files: File[], modelReading?: boolean) => void
   onClose: () => void
 }) => {
   const t = useTranslate()
+  const [modelReading, setModelReading] = useState(true)
   const fileInput = useRef<HTMLInputElement>(null)
   const photoInput = useRef<HTMLInputElement>(null)
   const fallback = useRef<HTMLDetailsElement>(null)
@@ -38,7 +39,7 @@ export const MobileAttachments = ({
     const files = Array.from(currentTarget.files ?? [])
     currentTarget.value = ''
     if (files.length) {
-      onFiles(files)
+      onFiles(files, __PRIVATE_CHAT__ ? modelReading : undefined)
     }
   }
 
@@ -104,7 +105,10 @@ export const MobileAttachments = ({
     canvas.toBlob(
       (blob) => {
         if (blob && active.current) {
-          onFiles([new File([blob], 'photo-' + Date.now() + '.jpg', { type: 'image/jpeg' })])
+          onFiles(
+            [new File([blob], 'photo-' + Date.now() + '.jpg', { type: 'image/jpeg' })],
+            __PRIVATE_CHAT__ ? modelReading : undefined
+          )
         }
       },
       'image/jpeg',
@@ -115,14 +119,28 @@ export const MobileAttachments = ({
   const streaming = camera === 'ready' || camera === 'opening'
   return (
     <Modal title={t('uploadFile')} onClose={onClose} closable>
+      {__PRIVATE_CHAT__ ? (
+        <div className={styles.attachmentPolicy}>
+          <label>
+            <input
+              type="checkbox"
+              checked={modelReading}
+              disabled={disabled}
+              onChange={(event) => setModelReading(event.currentTarget.checked)}
+            />
+            {t('allowCurrentModelToRead')}
+          </label>
+          <p>{t(modelReading ? 'attachmentSentWhenAsked' : 'attachmentOnlyLocal')}</p>
+        </div>
+      ) : null}
       <section aria-label={t('uploadFile')} className={styles.nativeFileChoices}>
         <button type="button" disabled={disabled} onClick={() => openPicker(fileInput.current)}>
           <IconTextDocument16 />
-          {t('selectAttachmentFile')}
+          {t(__PRIVATE_CHAT__ && modelReading ? 'selectFileForModel' : 'selectAttachmentFile')}
         </button>
         <button type="button" disabled={disabled} onClick={() => openPicker(photoInput.current)}>
           <IconPhotoLibrary16 />
-          {t('selectAttachmentPhoto')}
+          {t(__PRIVATE_CHAT__ && modelReading ? 'selectPhotoForModel' : 'selectAttachmentPhoto')}
         </button>
         <button type="button" disabled={disabled || streaming} onClick={() => void startCamera()}>
           <IconCamera16 />

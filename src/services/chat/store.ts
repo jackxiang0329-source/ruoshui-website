@@ -639,6 +639,16 @@ export const sendMessage = (targetSessionId: string | null) => {
   const { text, files } = prepared
   const { routeId, routes } = useProviders.getState()
   const route = routes.find(({ id }) => id === routeId)
+  if (
+    __PRIVATE_CHAT__ &&
+    draft.allowReading &&
+    files.some(
+      (file) =>
+        !route || !canReadGatewayFile(file.name, gatewayFileMime(file.name, file.mimeType), route)
+    )
+  ) {
+    return false
+  }
   const messageFiles = files.map<FileAttachment>(
     ({ id, serverId, name, size, isImage, mimeType }) => {
       const file = { id, serverId, name, size, isImage, mimeType }
@@ -647,9 +657,7 @@ export const sendMessage = (targetSessionId: string | null) => {
       }
       return {
         ...file,
-        localOnly:
-          !draft.allowReading ||
-          !canReadGatewayFile(file.name, gatewayFileMime(file.name, file.mimeType), route),
+        localOnly: !draft.allowReading,
       }
     }
   )

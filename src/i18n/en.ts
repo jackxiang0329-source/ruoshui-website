@@ -77,6 +77,14 @@ export const en = {
     '{name} · Content from {sent} of {total} pages included, with some text truncated',
   pdfPreparedOriginal:
     '{name} · The original {total}-page file is sent for the model service to parse',
+  brandSlogan: 'Think hard problems through. Explain them clearly.',
+  selectFileForModel: 'Choose files for the model',
+  selectPhotoForModel: 'Choose photos for the model',
+  attachmentSentWhenAsked: 'When you send, this message’s attachments go to the current model.',
+  attachmentOnlyLocal: 'Attachments stay on this device. Turn on model reading to include them.',
+  attachmentsReadyForModel: 'Added {count} attachments to send to the model',
+  selectedModelCannotRead:
+    'The current model cannot read: {names}. Switch models, remove those files, or turn off model reading.',
   attachmentsAdded: 'Added {count} attachments. They stay on this device by default.',
   allowCurrentModelToRead: 'Let the model read this message’s attachments',
   attachmentCompatibility: 'Model compatibility',

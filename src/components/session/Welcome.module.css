@@ -63,3 +63,21 @@
 :global([data-chat-keyboard]) .caveat {
   display: none;
 }
+
+.brandImage {
+  display: block;
+  margin: 0 auto 12px;
+  border-radius: 20px;
+}
+
+.brandTitle {
+  margin: 0;
+  font: inherit;
+}
+
+.brandSlogan {
+  margin: 6px 0 0;
+  font-size: clamp(13px, 2.3cqi, 15px);
+  font-weight: 400;
+  color: var(--dsw-alias-label-secondary);
+}

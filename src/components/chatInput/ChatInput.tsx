@@ -120,11 +120,17 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
       setCheckingFiles(false)
     }
   }
-  const addPickedFiles = (files: File[]) => {
+  const addPickedFiles = (files: File[], modelReading?: boolean) => {
     setAttachmentMenu(false)
     void acceptFiles(files).then((added) => {
       if (added) {
-        showToast({ key: 'attachmentsAdded', params: { count: added } })
+        if (modelReading !== undefined) {
+          setDraftReading(sessionId, modelReading)
+        }
+        showToast({
+          key: modelReading ? 'attachmentsReadyForModel' : 'attachmentsAdded',
+          params: { count: added },
+        })
       }
     })
   }
@@ -168,13 +174,13 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
 
   const readableBy = (file: File, model: typeof route) =>
     canReadGatewayFile(file.name, gatewayFileMime(file.name, resolveMimeType(file)), model)
-  const readsFiles =
-    __PRIVATE_CHAT__ && !!route && attachments.some(({ file }) => readableBy(file, route))
+  const incompatible =
+    __PRIVATE_CHAT__ && route ? attachments.filter(({ file }) => !readableBy(file, route)) : []
+  const readsFiles = __PRIVATE_CHAT__ && !!route && attachments.length > 0 && !incompatible.length
+  const blockedAttachments =
+    __PRIVATE_CHAT__ && draft.allowReading && !!route && incompatible.length > 0
   const localSave =
-    __PRIVATE_CHAT__ &&
-    !text.trim() &&
-    attachments.length > 0 &&
-    !(draft.allowReading && readsFiles)
+    __PRIVATE_CHAT__ && !text.trim() && attachments.length > 0 && !draft.allowReading
   const fileControls = (
     <>
       <DraftAttachments items={attachments} onRemove={removeFile} />
@@ -202,12 +208,22 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
           <label>
             <input
               type="checkbox"
-              checked={draft.allowReading && readsFiles}
-              disabled={!readsFiles}
+              checked={draft.allowReading}
               onChange={(event) => setDraftReading(sessionId, event.currentTarget.checked)}
             />
             {t('allowCurrentModelToRead')}
           </label>
+          {blockedAttachments ? (
+            <p className={styles.attachmentNotice} role="alert">
+              {t('selectedModelCannotRead', {
+                names: incompatible.map(({ file }) => file.name).join('、'),
+              })}
+            </p>
+          ) : (
+            <p className={styles.attachmentNotice} role="status">
+              {t(draft.allowReading ? 'attachmentSentWhenAsked' : 'attachmentOnlyLocal')}
+            </p>
+          )}
           <details>
             <summary>{t('attachmentCompatibility')}</summary>
             <ul>
@@ -248,12 +264,14 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
     (online || localSave) &&
     !importingHistory &&
     !checkingFiles &&
+    !blockedAttachments &&
     !streaming &&
     voice.status === 'idle' &&
     draftReady
 
   const send = () => {
     if (
+      blockedAttachments ||
       (!navigator.onLine && !localSave) ||
       useChatStore.getState().importingHistory ||
       pendingCheck.current ||
@@ -317,7 +335,7 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
                     ? 'requestDirect'
                     : 'requestGateway'
                 ),
-                count: attachments.length,
+                count: draft.allowReading && readsFiles ? attachments.length : 0,
               })}
         </p>
       ) : null}
