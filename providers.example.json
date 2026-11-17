@@ -1,0 +1,47 @@
+[
+  {
+    "id": "openrouter-chat",
+    "label": "OpenRouter · Gemini",
+    "protocol": "openai",
+    "endpoint": "https://openrouter.ai/api/v1/chat/completions",
+    "keyEnv": "UPSTREAM_OPENROUTER",
+    "model": "google/gemini-3-flash-preview",
+    "thinking": "openrouter",
+    "search": "openrouter",
+    "images": true,
+    "pdf": "openrouter",
+    "fallbackId": "openrouter-gpt"
+  },
+  {
+    "id": "openrouter-gpt",
+    "label": "OpenRouter · GPT",
+    "protocol": "openai",
+    "endpoint": "https://openrouter.ai/api/v1/chat/completions",
+    "keyEnv": "UPSTREAM_OPENROUTER",
+    "model": "openai/gpt-5.2",
+    "thinking": "openrouter",
+    "search": "openrouter",
+    "images": true,
+    "pdf": "openrouter"
+  },
+  {
+    "id": "custom",
+    "label": "我的 API",
+    "protocol": "openai",
+    "endpoint": "https://api.example.com/v1/chat/completions",
+    "keyEnv": "UPSTREAM_CUSTOM",
+    "model": "replace-with-your-model-id"
+  },
+  {
+    "id": "claude",
+    "label": "Claude",
+    "protocol": "anthropic",
+    "endpoint": "https://api.anthropic.com/v1/messages",
+    "keyEnv": "UPSTREAM_ANTHROPIC",
+    "model": "replace-with-your-claude-model-id",
+    "thinking": "adaptive",
+    "images": true,
+    "pdf": "anthropic",
+    "maxTokens": 8192
+  }
+]

@@ -1,0 +1,129 @@
+.dialog {
+  width: 760px;
+  max-height: calc(100dvh - 32px);
+  overflow: hidden;
+}
+.main {
+  min-height: 0;
+  overflow-y: auto;
+}
+.tabs,
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: end;
+}
+.tabs {
+  margin-bottom: 16px;
+}
+.pane {
+  display: grid;
+  gap: 10px;
+}
+.pane p {
+  margin: 0;
+}
+.pane [role='alert'] {
+  color: var(--dsw-alias-text-error, #c24141);
+}
+.pane form {
+  display: grid;
+  gap: 8px;
+}
+.pane label {
+  display: grid;
+  min-width: 0;
+  gap: 4px;
+}
+.pane input,
+.pane textarea,
+.pane select {
+  box-sizing: border-box;
+  max-width: 100%;
+  min-width: 0;
+  padding: 6px 8px;
+  border: 1px solid var(--dsw-alias-border-inverted);
+  border-radius: 7px;
+  background: var(--dsw-alias-bg-base);
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+}
+.pane textarea {
+  resize: vertical;
+  width: 100%;
+}
+.pane .source {
+  font-family: monospace;
+}
+.pane button,
+.tabs button,
+.row a {
+  padding: 6px 10px;
+  border: 1px solid var(--dsw-alias-border-inverted);
+  border-radius: 8px;
+  color: var(--dsw-alias-label-primary);
+  background: var(--dsw-alias-bg-base);
+  font: inherit;
+  text-decoration: none;
+  cursor: pointer;
+}
+.pane button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.tabs button[aria-pressed='true'] {
+  border-color: #4d6bfe;
+  color: var(--dsw-alias-label-primary);
+}
+.pane .repoForm {
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) auto;
+  align-items: end;
+}
+.entries {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 290px;
+  overflow: auto;
+}
+.entries button {
+  width: 100%;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+.entries li {
+  margin-bottom: 2px;
+}
+.preview {
+  max-height: 280px;
+  overflow: auto;
+  padding: 10px;
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: var(--dsw-alias-bg-base);
+}
+.path {
+  overflow-wrap: anywhere;
+}
+.image {
+  max-width: 100%;
+  max-height: 48dvh;
+  object-fit: contain;
+  margin-inline: auto;
+}
+@media (max-width: 640px) {
+  .pane .repoForm {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.artifactPreview {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 240px;
+  border: 1px solid var(--dsw-alias-border-inverted);
+  border-radius: 8px;
+  background: #fff;
+}

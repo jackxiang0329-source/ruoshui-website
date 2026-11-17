@@ -1,0 +1,96 @@
+# 三千弱水书房 · 后台与 AI 对话
+
+此版本以 `sqrs.pages.dev` 线上公开网页及其引用的静态资源为底稿。公开首页保留书目筛选、搜索、查看详情和阅读札记，删除公开页面上的编辑、导入、删除和资料链接写入控件。首页导航新增「AI 对话」，页脚新增「站长后台」。
+
+- `/` 是公开只读书房。浏览器只读取 `GET /api/study`。旧站访客的编辑原先只保存在各自浏览器，本版本也没有清除旧浏览器数据。
+- `/admin/` 验证站长密钥并签发限时 HttpOnly Cookie。可维护书目、札记与资料链接，保存待发布改动后，点击「发布到书房」写入 D1。发布冲突会提示重新载入。原站导出的 JSON 可在后台导入，先检查其中的私人内容，再决定是否发布。
+- `/chat/` 是可安装的私人多模型聊天 App。页面和模型 API 使用同一套登录会话。第三方模型密钥在 Cloudflare Secrets 配置，详见 `source/providers.example.json`。
+- 首页的固定文案、项目卡片版式、HTML、CSS 和代码继续在源码中维护。后台管理的是阅读档案、札记和资料链接。
+
+## 对话页面布局
+
+对话消息和输入框共用居中宽度。窗口变窄时桌面侧栏切换为抽屉，当前草稿和对话保持打开。模型选择及模型服务设置在顶栏。
+
+## 私人对话登录
+
+打开 `/chat/`，使用私人对话口令登录。登录有效期为 8 小时。在「设置 → 模型服务」可以退出，服务器会撤销当前会话。更换 `CHAT_LOGIN_TOKEN` 后重新发布，旧会话随之失效。
+
+对话记录和附件原件仍由各自的浏览器保存，打开新版对话或登录页会移除旧版保存在浏览器中的 DeepSeek API Key 和网关口令。私人对话的页面需要联网，安装版应用也需要登录。对话时所用的上下文和附件会发给选择的模型服务；启用备用模型时，符合切换条件的请求也会发给备用模型。
+
+## 对话工具
+
+登录后点顶栏「工具」。GitHub 可按仓库和分支浏览目录，预览 UTF-8 文本文件，将文件附加到草稿，或打开 `.tex` 源文件。公开仓库可直接读取。如果 Contents API 触发公开访问限流，工具会读取 GitHub 的公开源码归档，浏览器读取此备用归档的上限为 12 MB。私有仓库需要在 Pages 生产环境加 `GITHUB_READ_TOKEN` Secret，使用只允许目标仓库 `Contents: Read-only` 的细粒度令牌。
+
+LaTeX 使用 Siglum/BusyTeX 的 TeX Live 2026 浏览器编译器。使用 pdfLaTeX，支持主文件与附带依赖、编译日志和 PDF 下载。对话里的 `latex` / `tex` 代码块也可打开编译器。首次编译从 Siglum 下载引擎与需要的宏包，文档和附件在浏览器里编译。主文件上限 1 MB，附带依赖合计上限 20 MB。自定义模板需要提供其 `.cls`、`.sty`、字体及其他项目依赖。引擎项目源码见 https://github.com/SiglumProject/siglum 和 https://github.com/SiglumProject/busytex 。
+
+生图使用 Cloudflare Workers AI 的 FLUX.1 schnell。需要在 Pages 生产环境配置名为 `CHAT_AI` 的 Workers AI 绑定和重新部署。使用 Cloudflare 账号共享的 Workers AI 额度。生成图片可下载或附加到草稿。
+
+## 六家模型接入
+
+在 Cloudflare 打开 **Workers & Pages → sqrs → Settings → Variables and Secrets → Production**。给需要使用的服务添加 Secret，再重新部署。登录后在「模型服务 → 服务商接入状态」查看并刷新模型。该状态表示服务器已发现 Key，实际可调用模型以各家账户权限为准。
+
+| 服务商 | Secret | 默认文字模型 | 可选模型变量 |
+| --- | --- | --- | --- |
+| OpenAI | `UPSTREAM_OPENAI` | `gpt-5.4` | `MODEL_GPT` |
+| Anthropic | `UPSTREAM_ANTHROPIC` | `claude-sonnet-4-6` | `MODEL_CLAUDE` |
+| Google | `UPSTREAM_GEMINI` | `gemini-3.5-flash` | `MODEL_GEMINI` |
+| 火山方舟 | `UPSTREAM_DOUBAO` | `doubao-seed-2-1-pro-260915` | `MODEL_DOUBAO` |
+| 阿里云百炼 | `UPSTREAM_QWEN` | `qwen3.6-plus`、`qwen-vl-ocr` | `MODEL_QWEN`、`MODEL_QWEN_OCR` |
+| 月之暗面 | `UPSTREAM_KIMI` | `kimi-k2.5` | `MODEL_KIMI` |
+
+豆包、千问、Kimi 预设使用中国区 API。涉及区域或专属接入点时，可以在现有 `PROVIDERS_JSON` 中按同 ID 覆盖预设，指定相符的服务商、协议和功能。继续支持原有的自定义模型和 OpenRouter。配置项只保存在 Cloudflare，站点登录口令与 API Key 分开管理。
+
+GPT 提供原生联网搜索和代码解释器，Claude 提供搜索、网页阅读和托管代码执行，Gemini 提供 Google 搜索、链接理解、代码执行及短视频输入。豆包提供联网搜索与识图。千问提供原生联网搜索、识图和独立 OCR 路由。Kimi 提供思考开关、识图和带文字层的 PDF 文件抽取。Kimi PDF 先传到月之暗面抽取正文随后请求删除其临时文件。网页阅读和代码工具由服务商运行，需在「模型服务」手动开启。作品台支持编辑、下载代码和预览静态 HTML/SVG。
+
+生图模型按需启用。对已设置 Key 的服务商，另加普通变量 `MODEL_IMAGE_GPT`（例如 `gpt-image-2.5-flare`）、`MODEL_IMAGE_GEMINI`（例如 `gemini-3.1-flash-image`）或 `MODEL_IMAGE_DOUBAO`（填写火山方舟 Seedream 模型 ID）。`MODEL_VIDEO_DOUBAO` 填已开通的 Seedance 模型 ID 后可提交视频任务和刷新状态。新增模型与媒体服务按对应供应商的可用额度计费，原 Cloudflare FLUX 生图仍在菜单里。
+
+## AMD、NVIDIA 与 API 中转站
+
+在原 Pages 项目 **Workers & Pages → sqrs → Settings → Variables and Secrets → Production** 添加以下配置。设置保存并应用到生产部署后，登录对话，打开「模型服务」并点击「刷新模型」。
+
+| 服务 | 配置项 | 值 |
+| --- | --- | --- |
+| AMD 国际版 | `UPSTREAM_AMD_TOKEN_LAB`（Secret） | [Token Lab](https://notebooks.amd.com/tokenlab) 的 API Key |
+| AMD 中国区 | `UPSTREAM_AMD_TOKEN_FACTORY`（Secret） | [Token Factory](https://developer.amd.com.cn/radeon/tokenfactory) 的 API Key |
+| NVIDIA NIM | `UPSTREAM_NVIDIA`（Secret） | [NVIDIA API Catalog](https://build.nvidia.com/models) 的开发试用 Key |
+| 中转站 | `RELAY_BASE_URL` | 服务商的 OpenAI 兼容地址，例如 `https://relay.example/v1` |
+| 中转站 | `UPSTREAM_RELAY`（Secret） | 同一个中转站发给你的 API Key |
+| 中转站（可选） | `RELAY_MODEL_IDS` | 上游模型 ID，以逗号或换行分隔，例如 `model-a,model-b` |
+
+有目录的中转站通常只需配置 Base URL 和 Secret。服务端读取其 `GET /models`，对话请求发送至 `POST /chat/completions`。没有目录接口，或者只想启用部分模型时，填写 `RELAY_MODEL_IDS`。更多中转站可以各用一个 Secret，并通过 `PROVIDERS_JSON` 添加完整聊天地址、模型 ID 和兼容协议。以中转站实际开放的端点和能力为准。
+
+AMD 模型 ID 自动取自官方目录。国际版跳过明确标记为非免费的模型，入门点数有有效期。中国区模型走免费试用的每日点数额度，目录中的 `free` 表示调用是否消耗零点。聊天模型出现在对话模型下拉框。AMD 的 MinerU 文档识别、OmniVoice 语音合成、Clef、d3 和 d3-flash 的是非判断由「工具 → AMD 工具」按目录展示。中国区服务用于个人开发与测试，服务条款说明会记录请求与输出，请勿提交隐私或保密材料。
+
+NVIDIA 读取 `https://integrate.api.nvidia.com/v1/models`。聊天下拉框使用该目录的模型 ID。「工具 → NVIDIA 工具」提供内容分类和嵌入向量 JSON 下载。部分多模态模型支持上传图片。上游试用端点返回 404 的目录条目和需单独申请的视频检测入口在 NVIDIA 工具内显示单独的状态。开发试用可能限流，公开目录也可能比该 API 的目录更广。
+
+中转站会处理发给它的会话内容和附件。页面与模型 API 均需站点登录，浏览器接收服务商名称、状态和模型 ID。服务商的 API Key 仅保存在生产环境的 Secrets 中。
+
+## 在 Cloudflare 发布
+
+1. 在原有 `sqrs` Pages 项目所在账户创建 D1 数据库（例如 `sqrs-study`），执行 `source/study/migrations/0001_study.sql` 和 `source/study/migrations/0002_chat_sessions.sql`。可在 D1 控制台运行 SQL，或用 CLI 执行：
+
+   ```bash
+   npx wrangler@4.163.0 d1 execute sqrs-study --remote --file=study/migrations/0001_study.sql
+   npx wrangler@4.163.0 d1 execute sqrs-study --remote --file=study/migrations/0002_chat_sessions.sql
+   ```
+
+2. 在现有 Pages 项目的 **Settings → Bindings**，把上述数据库绑定为 `STUDY_DB`。在 **Variables and Secrets** 分别新增 `STUDY_ADMIN_TOKEN` 和 `CHAT_LOGIN_TOKEN`，各用一个独立的随机密钥。示例生成命令：
+
+   ```bash
+   node -p "require('node:crypto').randomBytes(32).toString('base64url')"
+   ```
+
+3. 原项目若使用 Cloudflare 直接上传，准备好账号、数据库绑定和密钥后，可在 Windows 的 `source` 目录双击 `deploy-sqrs.cmd`。也可解压外层交付包，再把内层的 `sqrs-pages.zip` 上传到原 `sqrs` 项目的新部署。使用 Git 集成时，先将源码合入该项目生产仓库，构建命令设为 `pnpm build:study`，输出目录设为 `dist-study`。本发布包来自线上公开文件。若原项目另有未出现在首页的路由、文件或 Worker 逻辑，请先把那些资源合进构建产物。
+4. 发布后检查公开书房与后台。用新浏览器打开 `/chat/`，确认需要登录，再验证模型列表和退出。配置六家原生模型时只需添加对应的 `UPSTREAM_…` Secret。需要自定义模型时再填写 `PROVIDERS_JSON`。
+5. 旧版个别浏览器中的札记不会自动发布。已有旧版 JSON 导出可从后台导入。若未导出，可在原浏览器打开后台，点击「读取旧版浏览器数据」，检查内容后再发布。点击读取和导入时，内容仅在当前后台草稿里。
+
+## 重新构建
+
+在 `source` 目录用 Node.js 22.12+ 与 pnpm 执行：
+
+```bash
+pnpm install --frozen-lockfile
+pnpm type
+pnpm lint
+pnpm build:study
+```

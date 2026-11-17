@@ -1,0 +1,284 @@
+import { appUrl } from '../../app/basePath.js'
+import { ApiError, request } from './client.js'
+import { claudeExecutionResult, normalizeNativeStream } from './nativeGateway.js'
+import { readMessageEvent } from './parseEvent.js'
+import { readServerSentEvents } from './sse.js'
+import type { MessageStreamEvent, MessageUsage, StopReason, TextCitation } from './types.js'
+
+export type GatewayFile = { name: string; mime: string; data: string }
+export type GatewayMessage = { role: 'user' | 'assistant'; text: string; files?: GatewayFile[] }
+
+type CitationData = {
+  type?: string
+  title?: string | null
+  url?: string
+  cited_text?: string
+  url_citation?: CitationData
+}
+
+const citation = (source: CitationData, text = ''): TextCitation | undefined => {
+  const value = source.url_citation ?? source
+  if (!value.url || !/^https?:\/\//i.test(value.url)) {
+    return
+  }
+  return {
+    type: 'web_search_result_location',
+    url: value.url,
+    title: value.title ?? null,
+    cited_text: value.cited_text ?? text,
+    encrypted_index: '',
+  }
+}
+
+type OpenAiChunk = {
+  model?: string
+  search_results?: (CitationData & { link?: string })[]
+  error?: { message?: string }
+  usage?: {
+    prompt_tokens?: number
+    completion_tokens?: number
+    prompt_tokens_details?: { cached_tokens?: number }
+  }
+  choices?: {
+    delta?: {
+      content?: string | null
+      reasoning?: string | null
+      reasoning_content?: string | null
+      annotations?: CitationData[]
+    }
+    message?: { annotations?: CitationData[] }
+    finish_reason?: string | null
+  }[]
+}
+
+const stopReason = (value?: string | null): StopReason =>
+  value === 'length' || value === 'max_tokens'
+    ? 'max_tokens'
+    : value === 'content_filter' || value === 'refusal'
+      ? 'refusal'
+      : value === 'tool_calls' || value === 'tool_use'
+        ? 'tool_use'
+        : 'end_turn'
+
+async function* openAiChunks(
+  stream: ReadableStream<Uint8Array>,
+  signal: AbortSignal
+): AsyncGenerator<OpenAiChunk | null> {
+  for await (const { data } of readServerSentEvents(stream, signal)) {
+    if (data === '[DONE]') {
+      yield null
+      return
+    }
+    try {
+      yield JSON.parse(data) as OpenAiChunk
+    } catch {
+      /* ignore invalid SSE frames */
+    }
+  }
+}
+
+async function* openAiEvents(
+  chunks: AsyncIterable<OpenAiChunk | null>,
+  model: string,
+  showThinking: boolean,
+  signal: AbortSignal
+): AsyncGenerator<MessageStreamEvent> {
+  let thinking = false
+  let textStarted = false
+  let text = ''
+  let started = false
+  let end: StopReason | undefined
+  let usage: MessageUsage | undefined
+  const citations = new Map<string, TextCitation>()
+
+  for await (const value of chunks) {
+    if (!value) {
+      if (started) {
+        end ??= 'end_turn'
+      }
+      break
+    }
+    if (value.error) {
+      throw new ApiError('stream', value.error.message ?? 'Upstream stream error')
+    }
+    if (!started) {
+      started = true
+      yield { type: 'message_start', message: { id: crypto.randomUUID(), model } }
+    }
+    if (value.usage) {
+      const cached = value.usage.prompt_tokens_details?.cached_tokens ?? 0
+      usage = {
+        input_tokens: Math.max(0, (value.usage.prompt_tokens ?? 0) - cached),
+        cache_read_input_tokens: cached,
+        cache_creation_input_tokens: 0,
+        output_tokens: value.usage.completion_tokens ?? 0,
+      }
+    }
+    for (const source of value.search_results ?? []) {
+      const item = citation({ ...source, url: source.url ?? source.link })
+      if (item) {
+        citations.set(item.url, item)
+      }
+    }
+    const choice = value.choices?.[0]
+    if (!choice) {
+      continue
+    }
+    if (choice.finish_reason) {
+      end = stopReason(choice.finish_reason)
+    }
+    const delta = choice.delta
+    const reasoning = delta?.reasoning ?? delta?.reasoning_content
+    if (showThinking && typeof reasoning === 'string' && reasoning && !textStarted) {
+      if (!thinking) {
+        thinking = true
+        yield {
+          type: 'content_block_start',
+          index: 0,
+          content_block: { type: 'thinking', thinking: '', signature: '' },
+        }
+      }
+      yield {
+        type: 'content_block_delta',
+        index: 0,
+        delta: { type: 'thinking_delta', thinking: reasoning },
+      }
+    }
+    if (typeof delta?.content === 'string' && delta.content) {
+      if (!textStarted) {
+        textStarted = true
+        if (thinking) {
+          yield { type: 'content_block_stop', index: 0 }
+        }
+        yield { type: 'content_block_start', index: 1, content_block: { type: 'text', text: '' } }
+      }
+      text += delta.content
+      yield {
+        type: 'content_block_delta',
+        index: 1,
+        delta: { type: 'text_delta', text: delta.content },
+      }
+    }
+    for (const source of delta?.annotations ?? choice.message?.annotations ?? []) {
+      const item = citation(source.url_citation ?? source)
+      if (item) {
+        citations.set(item.url, item)
+      }
+    }
+  }
+
+  signal.throwIfAborted()
+  if (!started || !end) {
+    throw new ApiError('interrupted', '')
+  }
+  if (textStarted) {
+    for (const item of citations.values()) {
+      yield {
+        type: 'content_block_delta',
+        index: 1,
+        delta: { type: 'citations_delta', citation: { ...item, cited_text: text.trim() } },
+      }
+    }
+    yield { type: 'content_block_stop', index: 1 }
+  } else if (thinking) {
+    yield { type: 'content_block_stop', index: 0 }
+  }
+  yield { type: 'message_delta', delta: { stop_reason: end, stop_sequence: null }, usage }
+  yield { type: 'message_stop' }
+}
+
+async function* anthropicEvents(
+  stream: ReadableStream<Uint8Array>,
+  model: string,
+  signal: AbortSignal
+): AsyncGenerator<MessageStreamEvent> {
+  const textBlocks = new Map<number, string>()
+  for await (const { data } of readServerSentEvents(stream, signal)) {
+    let raw
+    try {
+      raw = JSON.parse(data)
+    } catch {
+      continue
+    }
+    if (!raw || typeof raw !== 'object') {
+      continue
+    }
+    if (raw.type === 'error') {
+      throw new ApiError('stream', raw.error?.message ?? 'Upstream stream error')
+    }
+    if (raw.type === 'message_start' && raw.message) {
+      raw.message.model = model
+    }
+    if (raw.type === 'message_delta' && raw.delta) {
+      raw.delta.stop_reason = stopReason(raw.delta.stop_reason)
+    }
+    if (
+      raw.type === 'content_block_start' &&
+      /code_execution_tool_result$/.test(raw.content_block?.type ?? '')
+    ) {
+      const output = claudeExecutionResult(raw.content_block)
+      if (output) {
+        raw.content_block = { type: 'text', text: output }
+      }
+    }
+    if (raw.type === 'content_block_start' && raw.content_block?.type === 'text') {
+      textBlocks.set(raw.index, raw.content_block.text)
+    }
+    if (raw.type === 'content_block_delta' && raw.delta?.type === 'text_delta') {
+      textBlocks.set(raw.index, (textBlocks.get(raw.index) ?? '') + raw.delta.text)
+    }
+    if (raw.type === 'content_block_delta' && raw.delta?.type === 'citations_delta') {
+      const item = citation(raw.delta.citation ?? {}, (textBlocks.get(raw.index) ?? '').trim())
+      if (item) {
+        raw.delta.citation = { ...item, cited_text: (textBlocks.get(raw.index) ?? '').trim() }
+      }
+    }
+    const event = readMessageEvent(raw)
+    if (event) {
+      yield event
+    }
+    if (event?.type === 'message_stop') {
+      return
+    }
+  }
+  signal.throwIfAborted()
+  throw new ApiError('interrupted', '')
+}
+
+export async function* streamGateway(
+  token: string,
+  body: {
+    route: string
+    messages: GatewayMessage[]
+    search: boolean
+    thinking: boolean
+    fallback: boolean
+    readLinks?: boolean
+    codeExecution?: boolean
+  },
+  signal: AbortSignal
+): AsyncGenerator<MessageStreamEvent> {
+  const response = await request(appUrl('api/chat'), {
+    method: 'POST',
+    headers: {
+      ...(__PRIVATE_CHAT__ ? {} : { Authorization: `Bearer ${token}` }),
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(body),
+    signal,
+  })
+  const model = decodeURIComponent(response.headers.get('X-Chat-Model') ?? '')
+  if (!response.body || !model) {
+    throw new ApiError('protocol', 'Invalid gateway response')
+  }
+  const protocol = response.headers.get('X-Chat-Protocol')
+  if (protocol === 'anthropic') {
+    yield* anthropicEvents(response.body, model, signal)
+  } else {
+    const chunks =
+      protocol === 'responses' || protocol === 'gemini'
+        ? normalizeNativeStream(response.body, protocol, signal)
+        : openAiChunks(response.body, signal)
+    yield* openAiEvents(chunks, model, body.thinking, signal)
+  }
+}

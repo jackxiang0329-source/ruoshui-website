@@ -1,0 +1,192 @@
+import { useEffect, useRef, useState } from 'react'
+import type { SiglumCompiler } from '@siglum/engine/compiler'
+import { addToolFile, errorMessage, useFileUrl } from './toolActions.js'
+import styles from './Tools.module.css'
+
+const example = String.raw`\documentclass{article}
+\usepackage{amsmath}
+\begin{document}
+\[
+\sum_{k=1}^n k = \frac{n(n+1)}{2}.
+\]
+\end{document}`
+
+export const LatexTool = ({
+  source: initialSource,
+  filename,
+}: {
+  source?: string
+  filename?: string
+}) => {
+  const [source, setSource] = useState(initialSource ?? example)
+  const [main, setMain] = useState(filename ?? 'main.tex')
+  const [extras, setExtras] = useState<File[]>([])
+  const [pdf, setPdf] = useState<File | null>(null)
+  const [error, setError] = useState('')
+  const [log, setLog] = useState('')
+  const [busy, setBusy] = useState(false)
+  const compiler = useRef<SiglumCompiler | null>(null)
+  const run = useRef<AbortController | null>(null)
+  const timeout = useRef<number | null>(null)
+  const pdfUrl = useFileUrl(pdf)
+  useEffect(
+    () => () => {
+      run.current?.abort()
+      if (timeout.current !== null) {
+        window.clearTimeout(timeout.current)
+      }
+      compiler.current?.unload()
+    },
+    []
+  )
+
+  const compile = async () => {
+    if (run.current || !source.trim()) {
+      return
+    }
+    const job = new AbortController()
+    run.current = job
+    setBusy(true)
+    setError('')
+    setLog('')
+    setPdf(null)
+    const timer = (timeout.current = window.setTimeout(() => {
+      job.abort()
+      compiler.current?.unload()
+      compiler.current = null
+      run.current = null
+      setBusy(false)
+      setError('编译超时。请检查文档、宏包或网络连接后重试。')
+    }, 120000))
+    try {
+      const { createCompiler } = await import('./latexCompiler.js')
+      const additionalFiles = Object.fromEntries(
+        await Promise.all(
+          extras.map(async (file) => [file.name, new Uint8Array(await file.arrayBuffer())] as const)
+        )
+      )
+      if (job.signal.aborted) {
+        return
+      }
+      const instance = (compiler.current ??= createCompiler())
+      await instance.init()
+      if (job.signal.aborted) {
+        instance.unload()
+        return
+      }
+      const result = await instance.compile(source, {
+        engine: 'pdflatex',
+        mainFile: main,
+        additionalFiles,
+        useCache: false,
+      })
+      if (job.signal.aborted) {
+        return
+      }
+      setLog(result.log ?? '')
+      if (!result.success || (result.exitCode ?? 0) !== 0) {
+        setError(result.success ? 'TeX 报告了编译错误，请查看日志。' : result.error)
+        return
+      }
+      setPdf(
+        new File([result.pdf], main.replace(/\.tex$/i, '') + '.pdf', { type: 'application/pdf' })
+      )
+    } catch (error) {
+      if (!job.signal.aborted) {
+        setError(errorMessage(error))
+        compiler.current?.unload()
+        compiler.current = null
+      }
+    } finally {
+      window.clearTimeout(timer)
+      if (timeout.current === timer) {
+        timeout.current = null
+      }
+      if (!job.signal.aborted) {
+        run.current = null
+        setBusy(false)
+      }
+    }
+  }
+
+  return (
+    <section className={styles.pane} aria-label="LaTeX 编译">
+      <div className={styles.row}>
+        <label>
+          打开主文件
+          <input
+            type="file"
+            accept=".tex"
+            disabled={busy}
+            onChange={async (event) => {
+              const file = event.currentTarget.files?.[0]
+              if (file && file.size <= 1024 * 1024) {
+                setSource(await file.text())
+                setMain(file.name)
+                setError('')
+              } else if (file) {
+                setError('主文件不能超过 1 MB。')
+              }
+            }}
+          />
+        </label>
+      </div>
+      <label>
+        LaTeX 源码
+        <textarea
+          value={source}
+          className={styles.source}
+          rows={10}
+          spellCheck={false}
+          disabled={busy}
+          maxLength={1024 * 1024}
+          onChange={(event) => setSource(event.currentTarget.value)}
+        />
+      </label>
+      <label>
+        添加项目依赖
+        <input
+          type="file"
+          multiple
+          disabled={busy}
+          onChange={(event) => {
+            const files = Array.from(event.currentTarget.files ?? [])
+            if (files.reduce((total, file) => total + file.size, 0) > 20 * 1024 * 1024) {
+              setExtras([])
+              setError('依赖文件合计不能超过 20 MB。')
+            } else {
+              setExtras(files)
+              setError('')
+            }
+          }}
+        />
+      </label>
+      <p>使用 pdfLaTeX 在浏览器中编译。首次使用会下载 TeX 引擎和宏包，源码和附件留在浏览器中。</p>
+      <div className={styles.row}>
+        <button type="button" disabled={busy || !source.trim()} onClick={() => void compile()}>
+          {busy ? '编译中…' : '编译 PDF'}
+        </button>
+        {pdfUrl && pdf ? (
+          <>
+            <a href={pdfUrl} target="_blank" rel="noreferrer">
+              预览 PDF
+            </a>
+            <a href={pdfUrl} download={pdf.name}>
+              下载 PDF
+            </a>
+            <button type="button" onClick={() => addToolFile(pdf)}>
+              添加到聊天草稿
+            </button>
+          </>
+        ) : null}
+      </div>
+      {error ? <p role="alert">{error}</p> : null}
+      {log ? (
+        <details>
+          <summary>编译日志</summary>
+          <pre className={styles.preview}>{log}</pre>
+        </details>
+      ) : null}
+    </section>
+  )
+}
