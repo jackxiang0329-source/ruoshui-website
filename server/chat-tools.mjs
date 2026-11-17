@@ -1,4 +1,5 @@
 import { latexRuntimeRoute } from '../src/services/latexRuntime.ts'
+import { createPdfHandoff } from './pdf-handoff.mjs'
 import { downloadPdf } from './pdf-download.mjs'
 import { readLatexRuntime } from './latex-runtime.mjs'
 import { runAmdTool } from './amd-tools.mjs'
@@ -187,6 +188,7 @@ export function handleChatTool(request, env, url, path) {
   if (path.startsWith(latexRuntimeRoute + '/')) {
     return readLatexRuntime(request, url, path)
   }
+  if (path === 'api/tools/pdf-handoff') return createPdfHandoff(request, url)
   if (path === 'api/tools/pdf-download') return downloadPdf(request)
   if (path === 'api/tools/github') {
     return request.method === 'GET' ? githubContent(url, env) : problem('Method not allowed', 405)

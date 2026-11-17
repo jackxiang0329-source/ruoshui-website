@@ -18,12 +18,29 @@ await cp('study/chat-access.css', stage + '/chat/access.css')
 await cp('study/chat-access.js', stage + '/chat/access.js')
 await cp('study/chat-sw.js', stage + '/chat/sw.js')
 await stageLatex(stage + '/chat/static/latex')
-for (const file of ['index.html', 'app.js', 'model.mjs', 'style.css', 'favicon.svg', 'admin']) {
+for (const file of [
+  'index.html',
+  'app.js',
+  'model.mjs',
+  'style.css',
+  'favicon.svg',
+  'admin',
+  'file-transfer',
+]) {
   await cp('study/' + file, stage + '/' + file, { recursive: true })
 }
 const routes = {
   version: 1,
-  include: ['/chat', '/chat/*', '/admin', '/api/study', '/api/study-admin/*'],
+  include: [
+    '/chat',
+    '/chat/*',
+    '/chat-browser',
+    '/chat-browser/*',
+    '/file-transfer/*',
+    '/admin',
+    '/api/study',
+    '/api/study-admin/*',
+  ],
   exclude: ['/chat/static/*'],
 }
 await writeFile(stage + '/_routes.json', JSON.stringify(routes, null, 2) + '\n')

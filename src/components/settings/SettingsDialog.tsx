@@ -1,3 +1,4 @@
+import { appUrl } from '../../app/basePath.js'
 import clsx from 'clsx'
 import { useRef, useState, type ReactNode } from 'react'
 import {
@@ -226,7 +227,7 @@ const AccountSettings = () => {
       description={t('settingsLogoutHint')}
       status={null}
       action={
-        <form method="post" action="/chat/logout">
+        <form method="post" action={appUrl('logout')}>
           <Button size="m" variant="dangerOutlined" type="submit">
             {t('chatSignOut')}
           </Button>

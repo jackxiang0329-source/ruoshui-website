@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import { appBasePath, appUrl } from './basePath.js'
+import { appBasePath, appUrl, browserChatPath } from './basePath.js'
 
 type InstallPrompt = Event & { prompt(): Promise<{ outcome: 'accepted' | 'dismissed' }> }
 
@@ -13,6 +13,9 @@ export const isStandaloneApp = () =>
   (navigator as Navigator & { standalone?: boolean }).standalone === true
 
 export const bindInstallApp = () => {
+  if (appBasePath === browserChatPath) {
+    return
+  }
   useInstallApp.setState({ installed: isStandaloneApp() })
   window.addEventListener('beforeinstallprompt', (raw) => {
     raw.preventDefault()

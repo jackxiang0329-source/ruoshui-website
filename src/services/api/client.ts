@@ -1,3 +1,4 @@
+import { appUrl } from '../../app/basePath.js'
 import { translate, type TranslationMessage } from '../../i18n/index.js'
 import { readMessageEvent } from './parseEvent.js'
 import { readServerSentEvents } from './sse.js'
@@ -81,7 +82,7 @@ export const request = async (url: string, init: RequestInit): Promise<Response>
     response.status === 401 &&
     response.headers.has('X-Chat-Session-Required')
   ) {
-    location.replace('/chat/login')
+    location.replace(appUrl('login'))
   }
   if (!response.ok) {
     throw await readErrorResponse(response)

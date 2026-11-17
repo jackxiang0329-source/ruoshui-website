@@ -39,8 +39,8 @@ function redirect(location, setCookie) {
   })
 }
 
-const cookie = (key, maxAge) =>
-  `${cookieName}=${key}; Path=/chat; Max-Age=${maxAge}; Secure; HttpOnly; SameSite=Lax`
+const cookie = (key, maxAge, basePath) =>
+  `${cookieName}=${key}; Path=${basePath.slice(0, -1)}; Max-Age=${maxAge}; Secure; HttpOnly; SameSite=Lax`
 
 function localSession(request) {
   const value = request.headers
@@ -62,7 +62,7 @@ async function hasSession(request, env) {
   return session?.active === 1
 }
 
-function loginPage(status = 200) {
+function loginPage(status = 200, basePath = '/chat/') {
   const notice =
     status === 401
       ? '登录口令有误，请重试。'
@@ -74,7 +74,7 @@ function loginPage(status = 200) {
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#fff"><title>对话登录 · 三千弱水</title><link rel="icon" href="/chat/icon-192.png"><link rel="stylesheet" href="/chat/access.css"><script defer src="/chat/access.js"></script></head>
 <body><main><h1>三千弱水 · AI 对话</h1><p>请登录后打开私人对话。</p>
 ${notice ? `<p class="notice" role="alert">${notice}</p>` : ''}
-${status === 503 ? '' : '<form method="post" action="/chat/login"><label for="token">登录口令</label><input id="token" name="token" type="password" autocomplete="current-password" required maxlength="256"><button type="submit">登录</button></form>'}
+${status === 503 ? '' : `<form method="post" action="${basePath}login"><label for="token">登录口令</label><input id="token" name="token" type="password" autocomplete="current-password" required maxlength="256"><button type="submit">登录</button></form>`}
 <a href="/">返回书房</a></main></body></html>`,
     {
       status,
@@ -111,14 +111,14 @@ async function readToken(request) {
   return new URLSearchParams(body + decoder.decode()).get('token') ?? ''
 }
 
-async function signIn(request, env) {
-  if (!settingsReady(env)) return loginPage(503)
+async function signIn(request, env, basePath) {
+  if (!settingsReady(env)) return loginPage(503, basePath)
   const token = await readToken(request)
-  if (!token || token.length > 256) return loginPage(401)
+  if (!token || token.length > 256) return loginPage(401, basePath)
   const [actual, expected] = await Promise.all([hash(token), hash(env.CHAT_LOGIN_TOKEN)])
   let mismatch = 0
   for (let i = 0; i < expected.length; i++) mismatch |= actual[i] ^ expected[i]
-  if (mismatch) return loginPage(401)
+  if (mismatch) return loginPage(401, basePath)
   const key = hex(crypto.getRandomValues(new Uint8Array(32)))
   const now = Math.floor(Date.now() / 1000)
   await env.STUDY_DB.batch([
@@ -127,35 +127,39 @@ async function signIn(request, env) {
       'INSERT INTO sqrs_chat_sessions (session_hash, expires_at) VALUES (?, ?)'
     ).bind(await sessionHash(env, key), now + sessionAge),
   ])
-  return redirect('/chat/', cookie(key, sessionAge))
+  return redirect(basePath, cookie(key, sessionAge, basePath))
 }
 
-export async function handlePrivateChat(request, env, url) {
-  const path = url.pathname.slice('/chat/'.length)
+export async function handlePrivateChat(request, env, url, basePath = '/chat/') {
+  const path = url.pathname.slice(basePath.length)
+  const asset = new URL(url)
+  asset.pathname = '/chat/' + path
   const get = request.method === 'GET' || request.method === 'HEAD'
-  if (get && (publicFiles.has(path) || path.startsWith('static/'))) return env.ASSETS.fetch(request)
+  const assetRequest = get && basePath !== '/chat/' ? new Request(asset, request) : request
+  if (get && (publicFiles.has(path) || path.startsWith('static/')))
+    return env.ASSETS.fetch(assetRequest)
   const api = path.startsWith('api/')
   try {
     if (path === 'login' || path === 'logout') {
       if (get && path === 'login') {
-        if (await hasSession(request, env)) return redirect('/chat/')
-        return loginPage(settingsReady(env) ? 200 : 503)
+        if (await hasSession(request, env)) return redirect(basePath)
+        return loginPage(settingsReady(env) ? 200 : 503, basePath)
       }
       if (request.method !== 'POST') return json('Method not allowed', 405)
       if (request.headers.get('Origin') !== url.origin) return json('Invalid request origin', 403)
-      if (path === 'login') return await signIn(request, env)
+      if (path === 'login') return await signIn(request, env, basePath)
       const value = localSession(request)
       if (value && settingsReady(env)) {
         await env.STUDY_DB.prepare('DELETE FROM sqrs_chat_sessions WHERE session_hash = ?')
           .bind(await sessionHash(env, value))
           .run()
       }
-      return redirect('/chat/login', cookie('', 0))
+      return redirect(basePath + 'login', cookie('', 0, basePath))
     }
     if (!(await hasSession(request, env))) {
       return api
         ? json('请先登录私人对话', 401, { 'X-Chat-Session-Required': '1' })
-        : redirect('/chat/login')
+        : redirect(basePath + 'login')
     }
     if (api) {
       if (request.method !== 'GET' && request.headers.get('Origin') !== url.origin) {
@@ -168,19 +172,28 @@ export async function handlePrivateChat(request, env, url) {
         return await handleChatHistory(request, url, path, env.STUDY_DB)
       }
       if (path.startsWith('api/tools/')) return await handleChatTool(request, env, url, path)
-      return await handleApi(request, env, '/chat/', { sessionAuthorized: true })
+      return await handleApi(request, env, basePath, { sessionAuthorized: true })
     }
     if (!get) return json('Method not allowed', 405)
-    if (path) return redirect('/chat/')
-    const response = await env.ASSETS.fetch(request)
+    if (path) return redirect(basePath)
+    const response = await env.ASSETS.fetch(assetRequest)
     const result = new Response(response.body, response)
     for (const [key, value] of Object.entries(headers)) result.headers.set(key, value)
     result.headers.set(
       'Content-Security-Policy',
       "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self' data: blob: https:; frame-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; media-src 'self' blob:; worker-src 'self' blob:; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; object-src 'none'"
     )
+    if (basePath !== '/chat/' && request.method === 'GET' && result.ok) {
+      return new HTMLRewriter()
+        .on('link[rel="manifest"],meta[name="apple-mobile-web-app-capable"]', {
+          element(element) {
+            element.remove()
+          },
+        })
+        .transform(result)
+    }
     return result
   } catch {
-    return api ? json('Private chat is temporarily unavailable', 503) : loginPage(503)
+    return api ? json('Private chat is temporarily unavailable', 503) : loginPage(503, basePath)
   }
 }

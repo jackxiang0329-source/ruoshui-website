@@ -23,7 +23,7 @@ import {
 } from '../../services/chat/drafts.js'
 import { stopReadAloud } from '../../services/speech/readAloud.js'
 import { FilePicker } from '../base/FilePicker.js'
-import { isStandaloneApp } from '../../app/install.js'
+import { appBasePath, browserChatPath } from '../../app/basePath.js'
 import { Tooltip } from '../base/Tooltip.js'
 import { useProviders } from '../../services/providers.js'
 import { ensureApiKey } from '../settings/settingsDialogState.js'
@@ -109,8 +109,8 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
             />
           </label>
         ))}
-        {isStandaloneApp() ? (
-          <a href={window.location.href} target="_blank" rel="noopener noreferrer">
+        {__PRIVATE_CHAT__ && appBasePath !== browserChatPath ? (
+          <a href={browserChatPath} target="_blank" rel="noopener noreferrer">
             {t('openAttachmentInBrowser')}
           </a>
         ) : null}

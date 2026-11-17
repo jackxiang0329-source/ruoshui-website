@@ -31,6 +31,7 @@ import { Modal } from '../base/Modal.js'
 import { IconPaperclipOutline16 } from '../base/icons.js'
 import { LocalPdfPreview } from './LocalPdfPreview.js'
 import { keepPdfOnDevice } from './localPdfDownload.js'
+import { preparePdfHandoff } from './pdfHandoff.js'
 import { submitPdfDownload } from './submitPdfDownload.js'
 import { printReply } from './printReply.js'
 import { addToolFile, errorMessage, useFileUrl } from './toolActions.js'
@@ -93,6 +94,9 @@ export const LatexTool = ({
   )
   const [shareError, setShareError] = useState('')
   const [sharing, setSharing] = useState(false)
+  const [handoff, setHandoff] = useState<{ file: File; url?: string } | null>(null)
+  const browserHandoff = handoff?.file === pdf ? handoff : null
+  const browserDownloadUrl = browserHandoff?.url
   const pdfActions = useRef<HTMLDivElement>(null)
   const previewSection = useRef<HTMLDivElement>(null)
   const [error, setError] = useState('')
@@ -109,6 +113,7 @@ export const LatexTool = ({
     setPdf(null)
     setShowPdfPreview(false)
     setShareError('')
+    setHandoff(null)
     setError('')
     setCompileStatus('')
     setCompiledSource(null)
@@ -248,10 +253,58 @@ export const LatexTool = ({
     }
   }
 
+  const createBrowserLink = async (file: File) => {
+    setShareError('')
+    setHandoff({ file })
+    try {
+      const url = await preparePdfHandoff(file)
+      setHandoff((current) => (current?.file === file ? { file, url } : current))
+    } catch (cause) {
+      setHandoff((current) => (current?.file === file ? null : current))
+      setShareError(errorMessage(cause))
+    }
+  }
+
+  const copyBrowserLink = async (url: string) => {
+    try {
+      await navigator.clipboard.writeText(url)
+      setShareError('已复制，请在 Safari 或 Chrome 中打开。')
+    } catch {
+      setShareError('复制失败，请长按上面的链接并拷贝链接。')
+    }
+  }
+
   const pdfSaveControls =
     pdf && pdfUrl ? (
       mobile ? (
         <div className={styles.pdfMobileSave}>
+          {__PRIVATE_CHAT__ && pdf.size <= maxPdfDownloadBytes ? (
+            <div className={styles.pdfSaveAlternatives}>
+              {browserDownloadUrl ? (
+                <>
+                  <a href={browserDownloadUrl} target="_blank" rel="noopener noreferrer">
+                    打开浏览器下载页
+                  </a>
+                  <button type="button" onClick={() => void copyBrowserLink(browserDownloadUrl)}>
+                    复制下载链接
+                  </button>
+                  <small>请在 10 分钟内使用此链接。</small>
+                </>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    className={styles.compileAction}
+                    disabled={browserHandoff !== null}
+                    onClick={() => void createBrowserLink(pdf)}
+                  >
+                    {browserHandoff ? '正在生成下载链接…' : '生成浏览器下载链接'}
+                  </button>
+                  <small>开启后，本站临时接收并缓存加密后的 PDF。</small>
+                </>
+              )}
+            </div>
+          ) : null}
           {canSharePdf(pdf) ? (
             <button
               type="button"

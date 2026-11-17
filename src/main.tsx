@@ -1,3 +1,4 @@
+import { appUrl } from './app/basePath.js'
 import { request } from './services/api/client.js'
 import { bindInstallApp } from './app/install.js'
 import { refreshGateway } from './services/providers.js'
@@ -22,7 +23,7 @@ if (__PRIVATE_CHAT__) {
   })
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') {
-      void request('/chat/api/session', { cache: 'no-store' }).catch(() => {})
+      void request(appUrl('api/session'), { cache: 'no-store' }).catch(() => {})
     }
   })
 }

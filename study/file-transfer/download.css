@@ -1,0 +1,49 @@
+html {
+  color-scheme: light dark;
+  font:
+    16px/1.55 system-ui,
+    sans-serif;
+}
+body {
+  margin: 0;
+}
+main {
+  box-sizing: border-box;
+  max-width: 540px;
+  margin: 12vh auto 0;
+  padding: 24px;
+}
+h1 {
+  font-size: 26px;
+}
+a,
+button {
+  color: inherit;
+}
+#actions:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 20px 0;
+}
+#actions a,
+button {
+  display: inline-flex;
+  box-sizing: border-box;
+  align-items: center;
+  min-height: 44px;
+  padding: 8px 14px;
+  border: 1px solid currentColor;
+  border-radius: 8px;
+  text-decoration: none;
+  font: inherit;
+  background: transparent;
+}
+button[hidden] {
+  display: none;
+}
+.back {
+  display: inline-block;
+  margin-top: 20px;
+  font-size: 14px;
+}
