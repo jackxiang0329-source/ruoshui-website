@@ -1,13 +1,16 @@
 import { useTranslate } from '../../i18n/index.js'
 import clsx from 'clsx'
-import { memo } from 'react'
-import { IconRefreshOutline16, IconWarningOutline16 } from '../base/icons.js'
+import { memo, useRef } from 'react'
+import { IconDownloadOutline16, IconRefreshOutline16, IconWarningOutline16 } from '../base/icons.js'
 import { describeReply } from '../../services/chat/describe.js'
 import { canContinueReply } from '../../services/chat/reply.js'
 import { continueReply, regenerateReply } from '../../services/chat/store.js'
 import { stopReadAloud } from '../../services/speech/readAloud.js'
 import type { AssistantMessage as AssistantMessageType } from '../../services/chat/types.js'
 import { openSettings } from '../settings/settingsDialogState.js'
+import { openTool } from '../tools/toolState.js'
+import { printReply } from '../tools/printReply.js'
+import { latexFromReply } from '../../services/markdown/latexExport.js'
 import { IconButton } from '../base/IconButton.js'
 import { Button } from '../base/Button.js'
 import { Markdown } from '../markdown/Markdown.js'
@@ -44,6 +47,7 @@ export const AssistantMessage = memo(function AssistantMessage({
   onSelectVersion: SelectMessageVersion
 }) {
   const t = useTranslate()
+  const replyRoot = useRef<HTMLDivElement>(null)
   const view = useReplyView(message, streaming)
   const panelEntry = useSearchPanel((state) => state.entry)
   const notice = streaming ? null : describeReply(message)
@@ -57,7 +61,7 @@ export const AssistantMessage = memo(function AssistantMessage({
   const waiting = streaming && view.steps.length === 0 && !view.answer && !message.thinking
   const summaryEntry = `${message.id}-summary`
   return (
-    <div className={styles.message}>
+    <div className={styles.message} ref={replyRoot}>
       {message.model ? <div className="reply-model">{message.model}</div> : null}
       {refused ? null : (
         <ReplyArea
@@ -144,6 +148,27 @@ export const AssistantMessage = memo(function AssistantMessage({
           <BranchSwitcher versions={versions} disabled={busy} onSelect={onSelectVersion} />
           <div className={clsx(styles.actions, isLast && styles.alwaysShow)}>
             {copyText ? <CopyButton text={copyText} /> : null}
+            {__PRIVATE_CHAT__ && answer ? (
+              <IconButton
+                icon={<IconDownloadOutline16 />}
+                tooltip={t('exportReplyPdf')}
+                tooltipPlacement="bottom"
+                onClick={() =>
+                  openTool('latex', {
+                    source: latexFromReply(answer.text),
+                    filename: 'math-answer.tex',
+                    print: async () => {
+                      const rendered = replyRoot.current?.querySelector<HTMLElement>(
+                        '.ds-assistant-message-main-content'
+                      )
+                      if (rendered) {
+                        await printReply(rendered)
+                      }
+                    },
+                  })
+                }
+              />
+            ) : null}
             {responseText && !refused ? (
               <ReadAloudButton messageId={message.id} text={responseText} />
             ) : null}

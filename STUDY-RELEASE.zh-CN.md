@@ -21,7 +21,7 @@
 
 登录后点顶栏「工具」。GitHub 可按仓库和分支浏览目录，预览 UTF-8 文本文件，将文件附加到草稿，或打开 `.tex` 源文件。公开仓库可直接读取。如果 Contents API 触发公开访问限流，工具会读取 GitHub 的公开源码归档，浏览器读取此备用归档的上限为 12 MB。私有仓库需要在 Pages 生产环境加 `GITHUB_READ_TOKEN` Secret，使用只允许目标仓库 `Contents: Read-only` 的细粒度令牌。
 
-LaTeX 使用 Siglum/BusyTeX 的 TeX Live 2026 浏览器编译器。使用 pdfLaTeX，支持主文件与附带依赖、编译日志和 PDF 下载。对话里的 `latex` / `tex` 代码块也可打开编译器。首次编译从 Siglum 下载引擎与需要的宏包，文档和附件在浏览器里编译。主文件上限 1 MB，附带依赖合计上限 20 MB。自定义模板需要提供其 `.cls`、`.sty`、字体及其他项目依赖。引擎项目源码见 https://github.com/SiglumProject/siglum 和 https://github.com/SiglumProject/busytex 。
+LaTeX 使用 Siglum/BusyTeX 的 TeX Live 2026 浏览器编译器，支持主文件、附带依赖、编译日志、引擎选择和 PDF 下载。对话里的 `latex` / `tex` 代码块可打开编译器，公式片段会自动补齐文档结构和常见数学宏包。回复下方的「将回复导出为 PDF」把 Markdown、表格和公式转换成 LaTeX，中文回复使用随编译加载的 CJK 字体。该入口也可从浏览器打印并另存 PDF。首次编译从 Siglum 下载引擎、宏包和字体，文档和附件留在浏览器里。主文件上限 1 MB，附带依赖合计上限 20 MB。自定义模板需要提供其 `.cls`、`.sty`、字体及其他项目依赖。引擎项目源码见 https://github.com/SiglumProject/siglum 和 https://github.com/SiglumProject/busytex 。
 
 生图使用 Cloudflare Workers AI 的 FLUX.1 schnell。需要在 Pages 生产环境配置名为 `CHAT_AI` 的 Workers AI 绑定和重新部署。使用 Cloudflare 账号共享的 Workers AI 额度。生成图片可下载或附加到草稿。
 

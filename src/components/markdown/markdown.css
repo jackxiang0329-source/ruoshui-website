@@ -233,6 +233,11 @@
   margin: 16px 0;
 }
 
+.ds-markdown .ds-markdown-math-source {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 .ds-markdown > * .ds-markdown-math:first-child {
   margin-top: 0;
 }

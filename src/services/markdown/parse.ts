@@ -6,6 +6,7 @@ import { mathFromMarkdown } from 'mdast-util-math'
 import { gfm } from 'micromark-extension-gfm'
 import { math } from 'micromark-extension-llm-math'
 import type { Source } from '../chat/view.js'
+import { normalizeMathSource } from './mathSource.js'
 
 /** 正文里的 [citation:N]，已换成对应来源 */
 export interface CitationNode extends MdAstNode {
@@ -27,8 +28,64 @@ const text = (value: string): Text => ({ type: 'text', value })
 const mathSyntax = math({ singleDollarTextMath: true })
 const noIndentedCode = { null: ['codeIndented'] }
 
+function normalizeMathDelimiters(input: string): string {
+  const pattern =
+    /\\\\\(([^\n]*?)\\\\\)|\\\\\[([\s\S]*?)\\\\\]|^([\t ]*)(\\{1,2}begin\{(align\*?|alignat\*?|flalign\*?|gather\*?|multline\*?|equation\*?)\}[\s\S]*?\\{1,2}end\{\5\})[\t ]*$/gm
+  if (!pattern.test(input)) {
+    return input
+  }
+  const protectedRanges: { start: number; end: number }[] = []
+  const protect = (node: Nodes) => {
+    if (
+      node.type === 'code' ||
+      node.type === 'inlineCode' ||
+      node.type === 'math' ||
+      node.type === 'inlineMath'
+    ) {
+      const start = node.position?.start.offset
+      const end = node.position?.end.offset
+      if (start !== undefined && end !== undefined) {
+        protectedRanges.push({ start, end })
+      }
+    } else if ('children' in node) {
+      node.children.forEach(protect)
+    }
+  }
+  protect(
+    fromMarkdown(input, {
+      extensions: [{ disable: noIndentedCode }, mathSyntax],
+      mdastExtensions: [mathFromMarkdown()],
+    })
+  )
+  return input.replace(
+    pattern,
+    (
+      match: string,
+      inline: string | undefined,
+      block: string | undefined,
+      indent: string | undefined,
+      environment: string | undefined,
+      _name: string,
+      start: number
+    ) => {
+      if (
+        protectedRanges.some((range) => range.start < start + match.length && range.end > start)
+      ) {
+        return match
+      }
+      if (environment !== undefined) {
+        return `${indent}$$\n${indent}${environment}\n${indent}$$`
+      }
+      return inline !== undefined ? `\\(${inline}\\)` : `\\[${block}\\]`
+    }
+  )
+}
+
 function protectTableMath(input: string): { source: string; pipe?: string } {
-  if (!input.includes('|') || (!input.includes('$') && !input.includes('\\('))) {
+  if (
+    !input.includes('|') ||
+    (!input.includes('$') && !input.includes('\\(') && !input.includes('\\['))
+  ) {
     return { source: input }
   }
   const lines = input.split(/\r\n|\r|\n/).map((line) => line.replace(/^[\t >]*/, '').trim())
@@ -103,12 +160,15 @@ function displayMath(input: string, paragraph: Paragraph): Nodes[] {
       node.type === 'inlineMath' &&
       start !== undefined &&
       end !== undefined &&
-      input.startsWith('$$', start)
+      (input.startsWith('$$', start) || input.startsWith('\\[', start))
     ) {
       const lineStart =
         Math.max(input.lastIndexOf('\n', start - 1), input.lastIndexOf('\r', start - 1)) + 1
       const prefix = input.slice(Math.max(lineStart, paragraph.position?.start.offset ?? 0), start)
-      if (/^[\t >]*$/.test(prefix) && /^[\t ]*(?:\r|\n|$)/.test(input.slice(end))) {
+      if (
+        input.startsWith('\\[', start) ||
+        (/^[\t >]*$/.test(prefix) && /^[\t ]*(?:\r|\n|$)/.test(input.slice(end)))
+      ) {
         const prev = children.at(-1)
         if (prev?.type === 'text') {
           const value = prev.value.trimEnd()
@@ -149,6 +209,7 @@ export function toMdAst(
   input: string,
   { sources, disableLink }: { sources: Source[] | undefined; disableLink: boolean }
 ): Root {
+  input = normalizeMathDelimiters(input)
   const { source, pipe } = protectTableMath(input)
   const ast = fromMarkdown(source, {
     extensions: [
@@ -180,6 +241,13 @@ export function toMdAst(
     }
     switch (node.type) {
       case 'inlineMath':
+      case 'math':
+        return [
+          {
+            ...node,
+            value: normalizeMathSource(pipe ? node.value.replaceAll(pipe, '|') : node.value),
+          },
+        ]
       case 'text':
         return [pipe ? { ...node, value: node.value.replaceAll(pipe, '|') } : node]
       case 'paragraph':

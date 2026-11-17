@@ -52,7 +52,12 @@ export const ChatTools = () => {
       </nav>
       {view.tool === 'github' ? <GitHubTool /> : null}
       {view.tool === 'latex' ? (
-        <LatexTool key={view.filename} filename={view.filename} source={view.source} />
+        <LatexTool
+          key={view.filename}
+          filename={view.filename}
+          source={view.source}
+          print={view.print}
+        />
       ) : null}
       {view.tool === 'image' ? <ImageTool /> : null}
       {view.tool === 'amd' ? <AmdTool /> : null}

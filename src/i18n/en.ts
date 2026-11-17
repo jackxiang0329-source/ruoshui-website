@@ -1,6 +1,7 @@
 import type { zh } from './zh.js'
 
 export const en = {
+  exportReplyPdf: 'Export reply as PDF',
   welcomeMessageChat250808: 'How can I help you?',
   contentCaveat: 'AI-generated, for reference only',
   expandSiderbarButton: 'Open sidebar',

@@ -1,5 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import type { SiglumCompiler } from '@siglum/engine/compiler'
+import {
+  latexEngine,
+  prepareLatexSource,
+  type LatexEngine,
+} from '../../services/markdown/latexExport.js'
 import { addToolFile, errorMessage, useFileUrl } from './toolActions.js'
 import styles from './Tools.module.css'
 
@@ -14,12 +19,15 @@ const example = String.raw`\documentclass{article}
 export const LatexTool = ({
   source: initialSource,
   filename,
+  print,
 }: {
   source?: string
   filename?: string
+  print?: () => Promise<void>
 }) => {
   const [source, setSource] = useState(initialSource ?? example)
   const [main, setMain] = useState(filename ?? 'main.tex')
+  const [engine, setEngine] = useState<'auto' | LatexEngine>('auto')
   const [extras, setExtras] = useState<File[]>([])
   const [pdf, setPdf] = useState<File | null>(null)
   const [error, setError] = useState('')
@@ -57,7 +65,7 @@ export const LatexTool = ({
       run.current = null
       setBusy(false)
       setError('编译超时。请检查文档、宏包或网络连接后重试。')
-    }, 120000))
+    }, 180000))
     try {
       const { createCompiler } = await import('./latexCompiler.js')
       const additionalFiles = Object.fromEntries(
@@ -74,8 +82,22 @@ export const LatexTool = ({
         instance.unload()
         return
       }
-      const result = await instance.compile(source, {
-        engine: 'pdflatex',
+      const document = prepareLatexSource(source)
+      const selectedEngine = engine === 'auto' ? latexEngine(document) : engine
+      if (
+        selectedEngine === 'pdflatex' &&
+        /\\begin\{CJK\*?\}\{UTF8\}\{(?:gbsn|gkai|bsmi|bkai)\}/.test(document)
+      ) {
+        const fonts = await instance.ctanFetcher.fetchTexLivePackage('arphic')
+        if (!fonts) {
+          throw new Error('中文字体未能下载，请检查网络后重试。')
+        }
+      }
+      if (job.signal.aborted) {
+        return
+      }
+      const result = await instance.compile(document, {
+        engine: selectedEngine,
         mainFile: main,
         additionalFiles,
         useCache: false,
@@ -132,6 +154,18 @@ export const LatexTool = ({
         </label>
       </div>
       <label>
+        编译引擎
+        <select
+          value={engine}
+          disabled={busy}
+          onChange={(event) => setEngine(event.target.value as 'auto' | LatexEngine)}
+        >
+          <option value="auto">自动</option>
+          <option value="xelatex">XeLaTeX</option>
+          <option value="pdflatex">pdfLaTeX</option>
+        </select>
+      </label>
+      <label>
         LaTeX 源码
         <textarea
           value={source}
@@ -161,11 +195,19 @@ export const LatexTool = ({
           }}
         />
       </label>
-      <p>使用 pdfLaTeX 在浏览器中编译。首次使用会下载 TeX 引擎和宏包，源码和附件留在浏览器中。</p>
+      <p>首次编译会下载引擎、宏包和所需字体。源码和附件留在浏览器里。</p>
       <div className={styles.row}>
         <button type="button" disabled={busy || !source.trim()} onClick={() => void compile()}>
           {busy ? '编译中…' : '编译 PDF'}
         </button>
+        {print ? (
+          <button
+            type="button"
+            onClick={() => void print().catch((cause: unknown) => setError(errorMessage(cause)))}
+          >
+            打印回复或另存为 PDF
+          </button>
+        ) : null}
         {pdfUrl && pdf ? (
           <>
             <a href={pdfUrl} target="_blank" rel="noreferrer">
