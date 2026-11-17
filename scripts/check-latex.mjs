@@ -90,6 +90,65 @@ assert.deepEqual(
   ['paragraph', 'math', 'math', 'code']
 )
 assert.equal(nodes[0].children[1].type, 'inlineMath')
+const references = [
+  String.raw`由式 \eqref{eq:sum}，再参看 $ \eqref{eq:sum} $。`,
+  String.raw`$$
+\begin{aligned}
+a&=b\\
+&=c
+\end{aligned}
+\tag{2.3}\label{eq:sum}
+$$。`,
+  String.raw`结论已证。未知引用 \eqref{eq:missing}。`,
+].join('\n\n')
+const journal = toMdAst(references, { disableLink: false, sources: [] }).children
+assert.deepEqual(
+  journal.map(({ type }) => type),
+  ['paragraph', 'math', 'paragraph']
+)
+assert.deepEqual(
+  journal[0].children.map(({ type }) => type),
+  ['text', 'equationReference', 'text', 'inlineMath', 'text']
+)
+assert.equal(journal[0].children[1].value, '(2.3)')
+assert.equal(journal[0].children[3].value, '(2.3)')
+assert.match(journal[1].value, /&=c\.\s*\\end\{aligned\}\s*\\tag\{2\.3\}/)
+assert.match(journal[2].children[0].value, /\\eqref\{eq:missing\}/)
+const journalHtml = katex.renderToString(formatDisplayMath(journal[1].value, 'web'), {
+  displayMode: true,
+  leqno: true,
+})
+assert.match(journalHtml, /^<span class="katex-display leqno">/)
+assert.match(journalHtml, /class="tag"/)
+const journalTex = latexFromReply(references.split('\n\n').slice(0, 2).join('\n\n'), 'book')
+assert.match(journalTex, /\\documentclass\[11pt,a4paper,leqno\]/)
+assert.match(journalTex, /由式 \\eqref\{eq:sum\}/)
+assert.match(journalTex, /&=c\.\s*\\end\{aligned\}\s*\\tag\{2\.3\}/)
+assert.match(journalTex, /\\tag\{2\.3\}\\label\{eq:sum\}/)
+const inlinePunctuation = toMdAst(
+  String.raw`$$ x=1 $$。
+
+\[\begin{pmatrix}a&b\\c&d\end{pmatrix}\]，
+
+~~~latex
+$$
+a=b
+$$。
+~~~`,
+  { disableLink: false, sources: [] }
+).children
+assert.deepEqual(
+  inlinePunctuation.map(({ type }) => type),
+  ['math', 'math', 'code']
+)
+assert.equal(inlinePunctuation[0].value, 'x=1.')
+assert.match(inlinePunctuation[1].value, /\\end\{pmatrix\},$/)
+assert.match(inlinePunctuation[2].value, /\$\$。$/)
+const repaired = toMdAst(references + '\n\n' + multline + '\n\n$$\na=b\n$$', {
+  disableLink: false,
+  sources: [],
+}).children
+assert.equal(repaired.filter(({ type }) => type === 'math').length, 3)
 for (const template of Object.keys(latexTemplates)) {
   const document = latexFromReply(good, template)
   assert.equal(latexEngine(document), 'pdflatex')

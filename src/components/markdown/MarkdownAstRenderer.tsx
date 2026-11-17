@@ -194,6 +194,8 @@ const MarkdownPhrasingContentItem = memo(function MarkdownPhrasingContentItem({
       )
     case 'text':
       return <TextContent>{node.value}</TextContent>
+    case 'equationReference':
+      return node.value
     case 'citation':
       return <CitationLink source={node.source} />
     default:

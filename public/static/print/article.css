@@ -134,6 +134,7 @@ body {
 }
 .print-article .katex-display > .katex {
   display: inline-block;
+  min-width: 100%;
 }
 .print-article .katex-display > .katex > .katex-html:has(> .tag) {
   padding-inline: 2.5em;

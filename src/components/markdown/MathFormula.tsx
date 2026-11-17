@@ -5,7 +5,7 @@ import { formatDisplayMath } from '../../services/markdown/mathSource.js'
 /** renderToString 外层包裹的标签，组件自己渲染外层，这里切掉 */
 const KATEX_WRAPPER = {
   inline: ['<span class="katex">', '</span>'],
-  display: ['<span class="katex-display"><span class="katex">', '</span></span>'],
+  display: ['<span class="katex-display leqno"><span class="katex">', '</span></span>'],
 } as const
 
 type MathHtmlResult = {
@@ -39,6 +39,7 @@ const useMathHtml = (input: string, isInline: boolean): MathHtmlResult => {
           throwOnError: true,
           strict: false,
           displayMode: !isInline,
+          leqno: !isInline,
         })
         .slice(prefix.length, -suffix.length)
       return { html, renderMode: 'katex' }
@@ -54,7 +55,7 @@ export const MathBlock = memo(function MathBlock({ value }: { value: string }) {
     return <pre className="ds-markdown-math ds-markdown-math-source">{html}</pre>
   }
   return (
-    <span className="katex-display ds-markdown-math">
+    <span className="katex-display leqno ds-markdown-math">
       <span className="katex" dangerouslySetInnerHTML={{ __html: html }}></span>
     </span>
   )

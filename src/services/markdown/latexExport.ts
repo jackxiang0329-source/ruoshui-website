@@ -50,7 +50,7 @@ const wrap = (body: string, template?: LatexTemplate) => {
   \vspace{0.36em}${style.rule !== '0pt' ? String.raw`{\color{SolutionAccent}\hrule height ${style.rule}}` : ''}\vspace{0.80em}}
 \newcommand{\SolutionHeading}[2]{\par\addvspace{0.95em}\noindent{\color{SolutionAccent}#1\bfseries #2}\par\nobreak\vspace{0.12em}}`
     : ''
-  return String.raw`\documentclass[11pt,a4paper]{article}
+  return String.raw`\documentclass[11pt,a4paper,leqno]{article}
 \usepackage[margin=${style?.margin ?? 25}mm]{geometry}
 \usepackage{amsmath,amssymb,amsthm,mathtools,bm}
 \usepackage{array,tabularx,booktabs}
@@ -135,7 +135,9 @@ const phrase = (node: Nodes): string => {
     case 'text':
       return protect(node.value)
     case 'inlineMath':
-      return `\\(${latexUnicode(node.value, true)}\\)`
+      return `\\(${latexUnicode(node.data?.texSource ?? node.value, true)}\\)`
+    case 'equationReference':
+      return `\\eqref{${node.label}}`
     case 'inlineCode':
       return `\\texttt{${protect(node.value)}}`
     case 'strong':
@@ -158,7 +160,7 @@ const phrase = (node: Nodes): string => {
 function block(node: Nodes, book: boolean): string {
   switch (node.type) {
     case 'math':
-      return display(node.value)
+      return display(node.data?.texSource ?? node.value)
     case 'heading': {
       const title = node.children.map(phrase).join('')
       const size = node.depth <= 2 ? '\\large' : '\\normalsize'

@@ -6,7 +6,8 @@ import { mathFromMarkdown } from 'mdast-util-math'
 import { gfm } from 'micromark-extension-gfm'
 import { math } from 'micromark-extension-llm-math'
 import type { Source } from '../chat/view.js'
-import { needsDisplayMath, normalizeMathSource } from './mathSource.js'
+import { needsDisplayMath, normalizeMathSource, punctuateDisplayMath } from './mathSource.js'
+import { resolveEquationReferences } from './equationReferences.js'
 
 /** 正文里的 [citation:N]，已换成对应来源 */
 export interface CitationNode extends MdAstNode {
@@ -27,6 +28,55 @@ declare module 'mdast' {
 const text = (value: string): Text => ({ type: 'text', value })
 const mathSyntax = math({ singleDollarTextMath: true })
 const noIndentedCode = { null: ['codeIndented'] }
+
+function repairPunctuatedDisplays(input: string): string {
+  if (!/(?:\$\$|\\\])[\t ]*[.,;，。；][\t ]*$/m.test(input)) {
+    return input
+  }
+  const edits: { start: number; end: number; text: string }[] = []
+  const collect = (node: Nodes) => {
+    if ('children' in node) {
+      node.children.forEach(collect)
+    }
+    if (node.type !== 'math') {
+      return
+    }
+    const start = node.position?.start.offset
+    const end = node.position?.end.offset
+    if (start === undefined || end === undefined) {
+      return
+    }
+    const raw = input.slice(start, end)
+    const dollar = /^\$\$[\t ]*(\r\n|\r|\n)/.exec(raw)
+    const opener = dollar?.[0] ?? (raw.startsWith('\\[') ? '\\[' : '')
+    if (!opener) {
+      return
+    }
+    const content = raw.slice(opener.length)
+    const closer = dollar
+      ? /^([\t ]*\$\$)[\t ]*([.,;，。；])[\t ]*$/m.exec(content)
+      : /(\\\])[\t ]*([.,;，。；])[\t ]*$/m.exec(content)
+    if (!closer) {
+      return
+    }
+    const body = punctuateDisplayMath(content.slice(0, closer.index), closer[2])
+    edits.push({
+      start: start + opener.length,
+      end: start + opener.length + closer.index + closer[0].length,
+      text: body + (dollar?.[1] ?? '') + closer[1],
+    })
+  }
+  collect(
+    fromMarkdown(input, {
+      extensions: [{ disable: noIndentedCode }, mathSyntax],
+      mdastExtensions: [mathFromMarkdown()],
+    })
+  )
+  for (const { start, end, text } of edits.reverse()) {
+    input = input.slice(0, start) + text + input.slice(end)
+  }
+  return input
+}
 
 function normalizeMathDelimiters(input: string): string {
   const pattern =
@@ -147,13 +197,14 @@ function protectTableMath(input: string): { source: string; pipe?: string } {
 function displayMath(input: string, paragraph: Paragraph): Nodes[] {
   const nodes: Nodes[] = []
   let children: Paragraph['children'] = []
+  let removedPunctuation = 0
   const flush = () => {
     if (children.length) {
       nodes.push({ ...paragraph, children })
     }
     children = []
   }
-  for (const node of paragraph.children) {
+  for (const [index, node] of paragraph.children.entries()) {
     const start = node.position?.start.offset
     const end = node.position?.end.offset
     if (
@@ -167,9 +218,13 @@ function displayMath(input: string, paragraph: Paragraph): Nodes[] {
       const lineStart =
         Math.max(input.lastIndexOf('\n', start - 1), input.lastIndexOf('\r', start - 1)) + 1
       const prefix = input.slice(Math.max(lineStart, paragraph.position?.start.offset ?? 0), start)
+      const trailing = /^[\t ]*([.,;，。；])(?=[\t ]*(?:\r|\n|$))/.exec(input.slice(end))
+      const next = paragraph.children[index + 1]
+      const punctuation =
+        trailing && next?.type === 'text' && next.value.startsWith(trailing[0]) ? trailing : null
       if (
         input.startsWith('\\[', start) ||
-        (/^[\t >]*$/.test(prefix) && /^[\t ]*(?:\r|\n|$)/.test(input.slice(end)))
+        (/^[\t >]*$/.test(prefix) && (punctuation || /^[\t ]*(?:\r|\n|$)/.test(input.slice(end))))
       ) {
         const prev = children.at(-1)
         if (prev?.type === 'text') {
@@ -181,12 +236,18 @@ function displayMath(input: string, paragraph: Paragraph): Nodes[] {
           }
         }
         flush()
-        nodes.push({ type: 'math', value: node.value, position: node.position })
+        removedPunctuation = punctuation?.[0].length ?? 0
+        nodes.push({
+          type: 'math',
+          value: punctuation ? punctuateDisplayMath(node.value, punctuation[1]) : node.value,
+          position: node.position,
+        })
         continue
       }
     }
     if (!children.length && nodes.length && node.type === 'text') {
-      const value = node.value.replace(/^[\t ]*(?:\r\n|\r|\n)?/, '')
+      const value = node.value.slice(removedPunctuation).replace(/^[\t ]*(?:\r\n|\r|\n)?/, '')
+      removedPunctuation = 0
       if (value) {
         children.push({ ...node, value })
       }
@@ -211,7 +272,7 @@ export function toMdAst(
   input: string,
   { sources, disableLink }: { sources: Source[] | undefined; disableLink: boolean }
 ): Root {
-  input = normalizeMathDelimiters(input)
+  input = normalizeMathDelimiters(repairPunctuatedDisplays(input))
   const { source, pipe } = protectTableMath(input)
   const ast = fromMarkdown(source, {
     extensions: [
@@ -273,5 +334,6 @@ export function toMdAst(
     }
   }
   simplify(ast)
+  resolveEquationReferences(ast)
   return ast
 }

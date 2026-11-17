@@ -4,6 +4,7 @@ import { toMdAst } from './parse.js'
 export function plainText(node: Nodes): string {
   switch (node.type) {
     case 'text':
+    case 'equationReference':
     case 'code':
     case 'inlineCode':
       return node.value

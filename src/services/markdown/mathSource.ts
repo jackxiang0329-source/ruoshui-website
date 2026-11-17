@@ -3,6 +3,17 @@ const displayEnvironment =
 
 export const isDisplayEnvironment = (value: string) => displayEnvironment.test(value)
 
+const displayEnding =
+  /(?:\s*(?:\\(?:tag\*?|label)\{[^{}]+\}|\\(?:notag|nonumber)\b|\\end\{(?:(?:align(?:at)?|flalign|gather|multline|equation)\*?|aligned(?:at)?|gathered|split)\}))+\s*$/
+const widePunctuation: Record<string, string> = { '。': '.', '，': ',', '；': ';' }
+
+export function punctuateDisplayMath(value: string, punctuation: string): string {
+  const mark = widePunctuation[punctuation] ?? punctuation
+  const ending = displayEnding.exec(value)
+  const body = value.slice(0, ending?.index).trimEnd()
+  return body.endsWith(mark) ? value : body + mark + (ending?.[0] ?? '')
+}
+
 // Repair the common case of an extra string-escaping layer without changing TeX row breaks.
 const escapedCommand =
   /(?<!\\)\\\\(?=(?:[dt]?frac|sqrt|begin|end|left|right|sum|prod|i{0,2}int|lim|text|operatorname|math[a-z]+|boldsymbol|alpha|beta|gamma|pi|theta|infty|cdot|times)\b)/g
@@ -12,7 +23,7 @@ export function normalizeMathSource(value: string): string {
   return restored === value ? value : restored.replace(/(?<!\\)\\{4}(?!\\)/g, '\\\\')
 }
 
-const trailingTag = /(\\tag\*?\{[^{}]+\})\s*$/
+const trailingTag = /(\\tag\*?\{[^{}]+\}(?:\s*\\label\{[\w:.-]+\})?)\s*$/
 const relation =
   /^(?:=|<|>|≤|≥|≈|\\(?:leq?|geq?|ne(?:q)?|approx|equiv|sim|to|Rightarrow|Leftrightarrow))$/
 const displayBlock = /^\\begin\{(equation|multline|flalign)(\*?)\}([\s\S]*?)\\end\{\1\2\}$/
