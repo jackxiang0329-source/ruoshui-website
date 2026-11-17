@@ -102,10 +102,16 @@ document.querySelectorAll('[data-jump-category]').forEach((b) =>
 $('#clear-filters').addEventListener('click', resetFilters)
 $('#empty-reset').addEventListener('click', resetFilters)
 function focusSearch() {
+  const search = $('#search')
+  if (matchMedia('(max-width: 800px), (pointer: coarse)').matches) {
+    search.scrollIntoView({ behavior: 'instant', block: 'start' })
+    search.focus({ preventScroll: true })
+    return
+  }
   $('#shelf').scrollIntoView({
     behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
   })
-  $('#search').focus({ preventScroll: true })
+  search.focus({ preventScroll: true })
 }
 $('#search-shortcut').addEventListener('click', focusSearch)
 document.addEventListener('keydown', (e) => {

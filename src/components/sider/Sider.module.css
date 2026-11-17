@@ -195,9 +195,9 @@
 
 .drawer {
   position: absolute;
-  top: 0;
+  top: var(--chat-top-inset, 0px);
   bottom: 0;
-  left: 0;
+  left: var(--chat-left-inset, 0px);
   z-index: 800;
 }
 
@@ -251,6 +251,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
+  flex-shrink: 0;
   margin: 8px 12px 4px;
   padding: 0 10px;
   min-height: 40px;
@@ -281,6 +282,27 @@
 
 .mobile .historySearch input {
   font-size: 16px;
+}
+
+.mobile .historySearch {
+  margin: 0 0 12px;
+}
+
+:global([data-compact-viewport]) .mobile:has(.historySearch input:focus) {
+  .top {
+    height: 38px;
+    margin-bottom: 4px;
+    padding-block: 0;
+  }
+
+  .newChat,
+  .bottom {
+    display: none;
+  }
+
+  .listWrap {
+    margin-top: 0;
+  }
 }
 
 .historySearchState {

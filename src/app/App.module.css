@@ -62,6 +62,16 @@
   height: var(--app-viewport-height, 100dvh);
 }
 
+.frame[data-standalone-viewport] {
+  --chat-top-inset: env(safe-area-inset-top, 0px);
+  --chat-left-inset: env(safe-area-inset-left, 0px);
+  position: relative;
+  overflow: clip;
+  box-sizing: border-box;
+  padding-top: var(--chat-top-inset);
+  padding-inline: var(--chat-left-inset) env(safe-area-inset-right, 0px);
+}
+
 .frame[data-compact-viewport] {
   --chat-bottom-inset: 0px;
   --chat-header-height: 44px;

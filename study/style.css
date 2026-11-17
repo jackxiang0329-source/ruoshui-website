@@ -8,3 +8,4 @@
 /* Keep reading copy comfortable while preserving the small editorial labels. */
 .project-copy p{font-size:12px}.note-row .note-body{font-size:13px;line-height:1.95}.book-desc{font-size:11px}.book-card h3{font-size:14px}.detail-block p,.detail-block li{font-size:13px}
 @media(max-width:560px){.project-copy p{font-size:11px}.book-card h3{font-size:13px}.book-desc{font-size:10px}.note-row .note-body{font-size:12px}}
+@media(max-width:800px),(pointer:coarse){.search input{font-size:16px}}

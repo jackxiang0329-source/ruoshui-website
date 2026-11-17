@@ -59,3 +59,7 @@
 :global([data-compact-viewport]) .caveat {
   display: none;
 }
+
+:global([data-keyboard-fallback='chat']) .welcome {
+  justify-content: flex-start;
+}

@@ -31,3 +31,11 @@
 :global([data-compact-viewport]) .caveat {
   display: none;
 }
+
+:global([data-keyboard-fallback='chat']) .view > header {
+  order: -2;
+}
+
+:global([data-keyboard-fallback='chat']) .inputContainer {
+  order: -1;
+}

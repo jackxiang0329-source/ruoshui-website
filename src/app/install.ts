@@ -8,11 +8,12 @@ export const useInstallApp = create<{
   install: (() => Promise<void>) | null
 }>(() => ({ installed: false, install: null }))
 
+export const isStandaloneApp = () =>
+  window.matchMedia('(display-mode: standalone)').matches ||
+  (navigator as Navigator & { standalone?: boolean }).standalone === true
+
 export const bindInstallApp = () => {
-  const standalone =
-    window.matchMedia('(display-mode: standalone)').matches ||
-    (navigator as Navigator & { standalone?: boolean }).standalone === true
-  useInstallApp.setState({ installed: standalone })
+  useInstallApp.setState({ installed: isStandaloneApp() })
   window.addEventListener('beforeinstallprompt', (raw) => {
     raw.preventDefault()
     const event = raw as InstallPrompt

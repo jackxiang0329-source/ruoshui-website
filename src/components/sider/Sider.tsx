@@ -89,6 +89,26 @@ export const Sider = ({ mobile = false }: { mobile?: boolean }) => {
     }
   }, [])
 
+  const searchField = (
+    <label className={styles.historySearch}>
+      <span aria-hidden="true">
+        <IconSearchOutline16 />
+      </span>
+      <input
+        type="search"
+        data-keyboard-editor="history"
+        aria-label={t('historySearch')}
+        placeholder={t('historySearch')}
+        value={query}
+        onChange={(event) => {
+          setQuery(event.currentTarget.value)
+          setMatches(null)
+          setSearchFailed(false)
+        }}
+      />
+    </label>
+  )
+
   return (
     <div className={clsx(styles.sider, mobile && styles.mobile)}>
       <div className={styles.top}>
@@ -101,6 +121,7 @@ export const Sider = ({ mobile = false }: { mobile?: boolean }) => {
           onClick={() => (mobile ? closeMobileSider() : setSiderCollapsed(true))}
         />
       </div>
+      {mobile ? searchField : null}
       <button
         type="button"
         className={styles.newChat}
@@ -114,22 +135,7 @@ export const Sider = ({ mobile = false }: { mobile?: boolean }) => {
         </span>
         {t('newChat')}
       </button>
-      <label className={styles.historySearch}>
-        <span aria-hidden="true">
-          <IconSearchOutline16 />
-        </span>
-        <input
-          type="search"
-          aria-label={t('historySearch')}
-          placeholder={t('historySearch')}
-          value={query}
-          onChange={(event) => {
-            setQuery(event.currentTarget.value)
-            setMatches(null)
-            setSearchFailed(false)
-          }}
-        />
-      </label>
+      {mobile ? null : searchField}
       <div className={styles.listWrap}>
         <div className={styles.list}>
           {searching && (searchFailed || !matches || matches.size === 0) ? (
