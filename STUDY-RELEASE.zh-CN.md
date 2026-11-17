@@ -15,7 +15,9 @@
 
 打开 `/chat/`，使用私人对话口令登录。登录有效期为 8 小时。在「设置 → 模型服务」可以退出，服务器会撤销当前会话。更换 `CHAT_LOGIN_TOKEN` 后重新发布，旧会话随之失效。
 
-对话记录和附件原件仍由各自的浏览器保存，打开新版对话或登录页会移除旧版保存在浏览器中的 DeepSeek API Key 和网关口令。私人对话的页面需要联网，安装版应用也需要登录。对话时所用的上下文和附件会发给选择的模型服务；启用备用模型时，符合切换条件的请求也会发给备用模型。
+对话默认保存在浏览器。登录后在手机和电脑分别打开「设置 → 数据管理 → 开启同步」，便可同步文字对话、改名、分支和单条删除。两个设备同时修改时会保留本机副本。附件原件留在添加附件的设备，超出单条数据库大小的对话可通过 ZIP 导出。导入 ZIP 或删除全部本地记录后会暂停同步，云端记录可在重新开启时取回。打开新版对话或登录页会移除旧版保存在浏览器中的 DeepSeek API Key 和网关口令。
+
+侧栏「搜索对话历史」可搜索标题、问题、回复和附件文件名。回复中的 Markdown 表格支持复制、下载 CSV 和全屏查看。私人对话的页面需要联网，安装版应用也需要登录。对话时所用的上下文和附件会发给选择的模型服务；启用备用模型时，符合切换条件的请求也会发给备用模型。
 
 ## 对话工具
 
@@ -85,11 +87,12 @@ Tavily 每次只接收当前一条消息的检索文字。能识别发布方时�
 
 ## 在 Cloudflare 发布
 
-1. 在原有 `sqrs` Pages 项目所在账户创建 D1 数据库（例如 `sqrs-study`），执行 `source/study/migrations/0001_study.sql` 和 `source/study/migrations/0002_chat_sessions.sql`。可在 D1 控制台运行 SQL，或用 CLI 执行：
+1. 在原有 `sqrs` Pages 项目所在账户创建 D1 数据库（例如 `sqrs-study`），执行 `source/study/migrations/0001_study.sql`、`source/study/migrations/0002_chat_sessions.sql` 和 `source/study/migrations/0003_cloud_chat_history.sql`。可在 D1 控制台运行 SQL，或用 CLI 执行：
 
    ```bash
    npx wrangler@4.163.0 d1 execute sqrs-study --remote --file=study/migrations/0001_study.sql
    npx wrangler@4.163.0 d1 execute sqrs-study --remote --file=study/migrations/0002_chat_sessions.sql
+   npx wrangler@4.163.0 d1 execute sqrs-study --remote --file=study/migrations/0003_cloud_chat_history.sql
    ```
 
 2. 在现有 Pages 项目的 **Settings → Bindings**，把上述数据库绑定为 `STUDY_DB`。在 **Variables and Secrets** 分别新增 `STUDY_ADMIN_TOKEN` 和 `CHAT_LOGIN_TOKEN`，各用一个独立的随机密钥。示例生成命令：

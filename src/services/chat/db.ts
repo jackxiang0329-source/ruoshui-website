@@ -1,8 +1,9 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb'
+import { createId } from '../../utils/id.js'
 import { toSessionSummary, type Session, type SessionSummary } from './types.js'
 
 /** IndexedDB 存储结构版本；新增或调整存储、索引时递增。 */
-const DB_VERSION = 11
+const DB_VERSION = 12
 
 /** 文件原件按附件的本地 id 存储，所有引用同一 id 的消息共用一份；用于缩略图、打开查看，以及没有 serverId 时补传。 */
 export type StoredFile = {
@@ -12,6 +13,12 @@ export type StoredFile = {
 
 /** 文件引用留在摘要中，删除会话时通过索引判断原件是否仍被引用。 */
 type StoredSessionSummary = SessionSummary & { fileIds: string[] }
+
+export type CloudHistoryMark = {
+  id: string
+  revision: string | null
+  change: string | null
+}
 
 interface ChatDB extends DBSchema {
   /** 当前使用的会话，界面读写都在这里 */
@@ -23,6 +30,7 @@ interface ChatDB extends DBSchema {
   }
   /** 当前使用的文件原件 */
   files: { key: string; value: StoredFile }
+  cloudHistory: { key: string; value: CloudHistoryMark }
   /**
    * 历史导入的暂存：导入过程中会话与原件只写入这两个存储，`sessions` / `files` 保持不变；
    * 全部校验通过后在一个事务中替换正式数据并清空暂存，失败时只清空暂存。
@@ -55,9 +63,21 @@ const abortTransaction = (tx: { abort(): void }) => {
 // 每个操作拿到连接后立即创建事务；IndexedDB 按创建顺序执行范围重叠的事务，读取总能看到之前发起的写入。
 const getDB = () =>
   (dbPromise ??= openDB<ChatDB>('chat-demo', DB_VERSION, {
+    blocking(_currentVersion, _nextVersion, event) {
+      if (event.target instanceof IDBDatabase) {
+        event.target.close()
+      }
+      dbPromise = null
+    },
     upgrade(db, _oldVersion, _newVersion, tx) {
       // 初始化当前格式需要的存储与索引，不迁移旧消息。
-      for (const name of ['sessions', 'files', 'sessionsStaging', 'filesStaging'] as const) {
+      for (const name of [
+        'sessions',
+        'files',
+        'sessionsStaging',
+        'filesStaging',
+        'cloudHistory',
+      ] as const) {
         if (!db.objectStoreNames.contains(name)) {
           db.createObjectStore(name, { keyPath: 'id' })
         }
@@ -81,9 +101,23 @@ export const loadSessionSummaries = async (): Promise<SessionSummary[]> =>
 export const loadSession = async (id: string): Promise<Session | undefined> =>
   (await getDB()).get('sessions', id)
 
+const markCloudChange = async (
+  store: {
+    get(id: string): Promise<CloudHistoryMark | undefined>
+    put(value: CloudHistoryMark): Promise<string>
+  },
+  id: string
+) => {
+  const previous = await store.get(id)
+  await store.put({ id, revision: previous?.revision ?? null, change: createId() })
+}
+
 export const saveSession = async (session: Session, files: StoredFile[] = []): Promise<void> => {
   const summary = storedSummary(session)
-  const tx = (await getDB()).transaction(['sessions', 'sessionSummaries', 'files'], 'readwrite')
+  const tx = (await getDB()).transaction(
+    ['sessions', 'sessionSummaries', 'files', 'cloudHistory'],
+    'readwrite'
+  )
   await Promise.all([
     (async () => {
       try {
@@ -92,6 +126,7 @@ export const saveSession = async (session: Session, files: StoredFile[] = []): P
         }
         await tx.objectStore('sessions').put(session)
         await tx.objectStore('sessionSummaries').put(summary)
+        await markCloudChange(tx.objectStore('cloudHistory'), session.id)
       } catch (error) {
         abortTransaction(tx)
         throw error
@@ -103,7 +138,10 @@ export const saveSession = async (session: Session, files: StoredFile[] = []): P
 
 /** 未打开的会话也可重命名，只读取该会话，原子更新详情和列表。 */
 export const renameSession = async (id: string, title: string): Promise<void> => {
-  const tx = (await getDB()).transaction(['sessions', 'sessionSummaries'], 'readwrite')
+  const tx = (await getDB()).transaction(
+    ['sessions', 'sessionSummaries', 'cloudHistory'],
+    'readwrite'
+  )
   await Promise.all([
     (async () => {
       try {
@@ -113,6 +151,7 @@ export const renameSession = async (id: string, title: string): Promise<void> =>
           session.title = title
           await sessions.put(session)
           await tx.objectStore('sessionSummaries').put(storedSummary(session))
+          await markCloudChange(tx.objectStore('cloudHistory'), id)
         }
       } catch (error) {
         abortTransaction(tx)
@@ -125,7 +164,10 @@ export const renameSession = async (id: string, title: string): Promise<void> =>
 
 /** 删除会话，仅清理已无会话引用的本地原件；远端文件不删。 */
 export const deleteSession = async (sessionId: string): Promise<void> => {
-  const tx = (await getDB()).transaction(['sessions', 'sessionSummaries', 'files'], 'readwrite')
+  const tx = (await getDB()).transaction(
+    ['sessions', 'sessionSummaries', 'files', 'cloudHistory'],
+    'readwrite'
+  )
   await Promise.all([
     (async () => {
       try {
@@ -133,6 +175,7 @@ export const deleteSession = async (sessionId: string): Promise<void> => {
         const summary = await summaries.get(sessionId)
         await tx.objectStore('sessions').delete(sessionId)
         await summaries.delete(sessionId)
+        await markCloudChange(tx.objectStore('cloudHistory'), sessionId)
         for (const id of summary?.fileIds ?? []) {
           if ((await summaries.index('fileIds').count(id)) === 0) {
             await tx.objectStore('files').delete(id)
@@ -210,7 +253,7 @@ export const updateStagingFileTypes = async (types: ReadonlyMap<string, string>)
 export const commitStaging = async (): Promise<SessionSummary[]> => {
   const summaries: SessionSummary[] = []
   const tx = (await getDB()).transaction(
-    ['sessions', 'sessionSummaries', 'files', 'sessionsStaging', 'filesStaging'],
+    ['sessions', 'sessionSummaries', 'files', 'sessionsStaging', 'filesStaging', 'cloudHistory'],
     'readwrite'
   )
   const move = async (from: 'sessionsStaging' | 'filesStaging', to: 'sessions' | 'files') => {
@@ -219,6 +262,7 @@ export const commitStaging = async (): Promise<SessionSummary[]> => {
       await target.clear()
       if (to === 'sessions') {
         await tx.objectStore('sessionSummaries').clear()
+        await tx.objectStore('cloudHistory').clear()
       }
       for (
         let cursor = await tx.objectStore(from).openCursor();
@@ -242,6 +286,90 @@ export const commitStaging = async (): Promise<SessionSummary[]> => {
   await Promise.all([move('sessionsStaging', 'sessions'), move('filesStaging', 'files'), tx.done])
   // 直接返回本次提交的列表，调用方无需在替换成功后再发起可能失败的读取。
   return summaries
+}
+
+export const listCloudMarks = async () => (await getDB()).getAll('cloudHistory')
+
+export async function readCloudLocal(id: string) {
+  const tx = (await getDB()).transaction(['sessions', 'cloudHistory'], 'readonly')
+  const [session, mark] = await Promise.all([
+    tx.objectStore('sessions').get(id),
+    tx.objectStore('cloudHistory').get(id),
+    tx.done,
+  ])
+  return { session, mark }
+}
+
+const sameCloudMark = (a?: CloudHistoryMark, b?: CloudHistoryMark) =>
+  a?.revision === b?.revision && a?.change === b?.change
+
+export async function acknowledgeCloudWrite(
+  id: string,
+  previous: CloudHistoryMark | undefined,
+  revision: string
+) {
+  const tx = (await getDB()).transaction('cloudHistory', 'readwrite')
+  const current = await tx.store.get(id)
+  if ((current?.revision ?? null) === (previous?.revision ?? null)) {
+    await tx.store.put({
+      id,
+      revision,
+      change: sameCloudMark(previous, current) ? null : (current?.change ?? null),
+    })
+  }
+  await tx.done
+}
+
+export async function applyCloudSession(
+  id: string,
+  previous: CloudHistoryMark | undefined,
+  revision: string,
+  remote: Session | null,
+  preserveLocal: boolean
+) {
+  const tx = (await getDB()).transaction(
+    ['sessions', 'sessionSummaries', 'files', 'cloudHistory'],
+    'readwrite'
+  )
+  const marks = tx.objectStore('cloudHistory')
+  const sessions = tx.objectStore('sessions')
+  const summaries = tx.objectStore('sessionSummaries')
+  try {
+    const current = await marks.get(id)
+    if (!sameCloudMark(current, previous)) {
+      await tx.done
+      return undefined
+    }
+    const local = preserveLocal ? await sessions.get(id) : undefined
+    const copy = local
+      ? { ...local, id: createId(), title: (local.title || '对话') + '（本机版本）' }
+      : undefined
+    if (copy) {
+      await sessions.put(copy)
+      await summaries.put(storedSummary(copy))
+      await markCloudChange(marks, copy.id)
+    }
+    if (remote) {
+      await sessions.put(remote)
+      await summaries.put(storedSummary(remote))
+    } else {
+      const summary = await summaries.get(id)
+      await sessions.delete(id)
+      await summaries.delete(id)
+      for (const fileId of summary?.fileIds ?? []) {
+        if ((await summaries.index('fileIds').count(fileId)) === 0) {
+          await tx.objectStore('files').delete(fileId)
+        }
+      }
+    }
+    await marks.put({ id, revision, change: null })
+    await tx.done
+    return { copy }
+  } catch (error) {
+    abortTransaction(tx)
+    await tx.done.catch(() => {})
+    throw error
+  }
 }
 
 /** 本地存储失败不打断对话，只在控制台留痕 */

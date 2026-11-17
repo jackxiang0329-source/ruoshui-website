@@ -383,3 +383,37 @@
   color: var(--dsw-alias-label-secondary);
   font-size: 14px;
 }
+
+.markdown-table-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  margin: 4px 0;
+}
+
+.markdown-table-actions button {
+  border: 0;
+  border-radius: 6px;
+  padding: 5px 8px;
+  font: inherit;
+  font-size: 13px;
+  background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-primary);
+  cursor: pointer;
+}
+
+.markdown-table-dialog {
+  width: calc(100vw - 24px);
+  max-height: calc(100dvh - 24px);
+}
+
+.markdown-table-dialog-content {
+  min-height: 0;
+  overflow: auto;
+}
+
+@media (max-width: 767px), (hover: none) and (pointer: coarse) {
+  .markdown-table-actions button {
+    min-height: 40px;
+  }
+}

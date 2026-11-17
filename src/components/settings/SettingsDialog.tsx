@@ -15,6 +15,11 @@ import {
   exportHistory,
   importHistory,
 } from '../../services/chat/backup.js'
+import { syncCloudHistory } from '../../services/chat/cloudHistory.js'
+import {
+  setCloudHistoryEnabled,
+  useCloudHistory,
+} from '../../services/chat/cloudHistorySettings.js'
 import { useIsMobile } from '../../app/viewport.js'
 import { useChatStore } from '../../services/chat/store.js'
 import { regionCodes, getRegionName, provinces } from '../../services/location.js'
@@ -118,10 +123,11 @@ const SettingsContent = () => {
             )
           ) : (
             <>
+              {__PRIVATE_CHAT__ ? <CloudHistorySetting disabled={historyBusy} /> : null}
               <ImportHistory historyImport={historyImport} disabled={historyBusy} />
               <ExportHistory disabled={historyBusy} />
               <SettingCell
-                label={t('deleteAllSessions')}
+                label={t(__PRIVATE_CHAT__ ? 'deleteLocalSessions' : 'deleteAllSessions')}
                 status={null}
                 action={
                   <Button
@@ -145,6 +151,52 @@ const SettingsContent = () => {
   )
 }
 
+function CloudHistorySetting({ disabled }: { disabled: boolean }) {
+  const { enabled, syncing, syncedAt, error, conflicts } = useCloudHistory()
+  return (
+    <div className={styles.cloudHistory}>
+      <SettingCell
+        label="跨设备同步对话"
+        status={null}
+        action={
+          <Button
+            variant="outlined"
+            size="m"
+            disabled={disabled}
+            onClick={() => setCloudHistoryEnabled(!enabled)}
+          >
+            {enabled ? '暂停同步' : '开启同步'}
+          </Button>
+        }
+      />
+      <p>
+        开启后，文字记录和分支会保存到本站。请在手机和电脑上分别开启。附件原件保存在添加附件的设备。
+      </p>
+      {enabled ? (
+        <div className={styles.cloudHistoryStatus}>
+          <p role="status">
+            {syncing
+              ? '正在同步…'
+              : syncedAt
+                ? `上次同步 ${new Date(syncedAt).toLocaleTimeString()}`
+                : '等待首次同步'}
+            {error ? ` ${error}` : ''}
+            {conflicts ? ` 已分别保留 ${conflicts} 组同时编辑的版本。` : ''}
+          </p>
+          <Button
+            size="s"
+            variant="outlined"
+            disabled={disabled || syncing}
+            onClick={() => void syncCloudHistory()}
+          >
+            立即同步
+          </Button>
+        </div>
+      ) : null}
+    </div>
+  )
+}
+
 /** 删除确认保留在设置之上；失败可重试，成功只关闭确认弹窗。 */
 const DeleteAllConfirm = ({
   historyDelete,
@@ -154,7 +206,7 @@ const DeleteAllConfirm = ({
   const t = useTranslate()
   return (
     <Modal
-      title={t('deleteAllSessionsModalTitle')}
+      title={t(__PRIVATE_CHAT__ ? 'deleteLocalSessions' : 'deleteAllSessionsModalTitle')}
       className={styles.deleteConfirm}
       onClose={historyDelete.cancel}
       footer={
@@ -172,12 +224,18 @@ const DeleteAllConfirm = ({
             disabled={historyDelete.busy}
             onClick={() => void historyDelete.confirm()}
           >
-            {t(historyDelete.busy ? 'historyDeleting' : 'deleteAllSessions')}
+            {t(
+              historyDelete.busy
+                ? 'historyDeleting'
+                : __PRIVATE_CHAT__
+                  ? 'deleteLocalSessions'
+                  : 'deleteAllSessions'
+            )}
           </Button>
         </div>
       }
     >
-      {t('deleteAllSessionsModalDescription')}
+      {t(__PRIVATE_CHAT__ ? 'localHistoryClearedNote' : 'deleteAllSessionsModalDescription')}
     </Modal>
   )
 }

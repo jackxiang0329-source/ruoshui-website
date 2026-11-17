@@ -283,3 +283,7 @@ body {
 .print-book-title {
   print-color-adjust: exact;
 }
+
+.print-article .markdown-table-actions {
+  display: none;
+}

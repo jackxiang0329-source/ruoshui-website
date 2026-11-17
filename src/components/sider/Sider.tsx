@@ -2,8 +2,14 @@ import clsx from 'clsx'
 import { useEffect, useMemo, useState } from 'react'
 import { appBasePath } from '../../app/basePath.js'
 import { useTranslate } from '../../i18n/index.js'
-import { IconPanelLeftOutline16, IconSettingsOutline16, NewChatIcon } from '../base/icons.js'
+import {
+  IconPanelLeftOutline16,
+  IconSearchOutline16,
+  IconSettingsOutline16,
+  NewChatIcon,
+} from '../base/icons.js'
 import { setSiderCollapsed } from '../../services/settings.js'
+import { searchHistory } from '../../services/chat/searchHistory.js'
 import { groupSessions } from '../../services/chat/sessionGroups.js'
 import { newChat, removeSession, useChatStore } from '../../services/chat/store.js'
 import type { SessionSummary } from '../../services/chat/types.js'
@@ -22,7 +28,40 @@ export const Sider = ({ mobile = false }: { mobile?: boolean }) => {
   const sessions = useChatStore((state) => state.sessions)
   const activeId = useChatStore((state) => state.activeId)
   const [now, setNow] = useState(Date.now)
-  const groups = useMemo(() => groupSessions(sessions, now, t), [sessions, now, t])
+  const [query, setQuery] = useState('')
+  const [matches, setMatches] = useState<Set<string> | null>(null)
+  const [searchFailed, setSearchFailed] = useState(false)
+  const searching = Boolean(query.trim())
+  const displayed = useMemo(
+    () => (searching ? sessions.filter(({ id }) => matches?.has(id)) : sessions),
+    [searching, sessions, matches]
+  )
+  const groups = useMemo(() => groupSessions(displayed, now, t), [displayed, now, t])
+
+  useEffect(() => {
+    if (!query.trim()) {
+      return
+    }
+    const abort = new AbortController()
+    const timer = window.setTimeout(() => {
+      void searchHistory(sessions, query, abort.signal)
+        .then((results) => {
+          if (!abort.signal.aborted) {
+            setMatches(results)
+            setSearchFailed(false)
+          }
+        })
+        .catch(() => {
+          if (!abort.signal.aborted) {
+            setSearchFailed(true)
+          }
+        })
+    }, 160)
+    return () => {
+      window.clearTimeout(timer)
+      abort.abort()
+    }
+  }, [query, sessions])
   const [deleting, setDeleting] = useState<SessionSummary | null>(null)
   const [deletePending, setDeletePending] = useState(false)
 
@@ -75,8 +114,35 @@ export const Sider = ({ mobile = false }: { mobile?: boolean }) => {
         </span>
         {t('newChat')}
       </button>
+      <label className={styles.historySearch}>
+        <span aria-hidden="true">
+          <IconSearchOutline16 />
+        </span>
+        <input
+          type="search"
+          aria-label={t('historySearch')}
+          placeholder={t('historySearch')}
+          value={query}
+          onChange={(event) => {
+            setQuery(event.currentTarget.value)
+            setMatches(null)
+            setSearchFailed(false)
+          }}
+        />
+      </label>
       <div className={styles.listWrap}>
         <div className={styles.list}>
+          {searching && (searchFailed || !matches || matches.size === 0) ? (
+            <p className={styles.historySearchState} role="status">
+              {t(
+                searchFailed
+                  ? 'historySearchFailed'
+                  : matches
+                    ? 'historyNoMatches'
+                    : 'historySearching'
+              )}
+            </p>
+          ) : null}
           {groups.map((group) => (
             <div key={group.key} className={styles.section}>
               <div className={styles.sectionHeader}>{group.label}</div>

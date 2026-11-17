@@ -3,6 +3,15 @@ import type { zh } from './zh.js'
 export const en = {
   exportReplyPdf: 'Export reply (PDF or plain text)',
   exportReplyShort: 'Export',
+  historySearch: 'Search chat history',
+  historySearching: 'Searching…',
+  historyNoMatches: 'No matching chats',
+  historySearchFailed: 'Could not search chat history',
+  copyTable: 'Copy table',
+  downloadTable: 'Download CSV',
+  expandTable: 'View full screen',
+  tablePreview: 'Table preview',
+  tableCopied: 'Table copied',
   welcomeMessageChat250808: 'How can I help you?',
   contentCaveat: 'AI-generated, for reference only',
   expandSiderbarButton: 'Open sidebar',
@@ -167,6 +176,9 @@ export const en = {
     'Includes all chat history and locally stored images. Other attachments retain file details only. Your API Key is not included.',
   exportAllDownload: 'Download',
   deleteAllSessions: 'Delete all chats',
+  deleteLocalSessions: 'Delete all chats on this device',
+  localHistoryClearedNote:
+    'Local attachments and drafts will be deleted, and sync will be paused. Turn sync on again to retrieve the cloud chats.',
   deleteAllSessionsModalTitle: 'Once deleted, all chats will be cleared and cannot be recovered.',
   deleteAllSessionsModalDescription:
     'Locally saved attachments and unsent drafts will also be deleted.',

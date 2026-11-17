@@ -246,3 +246,45 @@
     line-height: 22px;
   }
 }
+
+.historySearch {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 12px 4px;
+  padding: 0 10px;
+  min-height: 40px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 10px;
+  color: var(--dsw-alias-label-secondary);
+  background: var(--dsw-alias-bg-base);
+
+  > span {
+    display: flex;
+  }
+
+  input {
+    width: 100%;
+    min-width: 0;
+    padding: 6px 0;
+    border: 0;
+    outline: 0;
+    font: inherit;
+    background: transparent;
+    color: var(--dsw-alias-label-primary);
+  }
+
+  &:focus-within {
+    outline: 1px solid var(--dsw-alias-brand-text);
+  }
+}
+
+.mobile .historySearch input {
+  font-size: 16px;
+}
+
+.historySearchState {
+  padding: 0 12px;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 13px;
+}

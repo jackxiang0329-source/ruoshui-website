@@ -1,4 +1,5 @@
 import { handleChatTool } from './chat-tools.mjs'
+import { handleChatHistory } from './chat-history.mjs'
 import { handleApi } from './gateway.mjs'
 
 const cookieName = '__Secure-sqrs-chat'
@@ -162,6 +163,9 @@ export async function handlePrivateChat(request, env, url) {
       }
       if (path === 'api/session' && request.method === 'GET') {
         return Response.json({ ok: true }, { headers })
+      }
+      if (path === 'api/history' || path.startsWith('api/history/')) {
+        return await handleChatHistory(request, url, path, env.STUDY_DB)
       }
       if (path.startsWith('api/tools/')) return await handleChatTool(request, env, url, path)
       return await handleApi(request, env, '/chat/', { sessionAuthorized: true })

@@ -9,6 +9,7 @@ import { cancelUpload, describeUploadError, uploadAttachment, useUploads } from 
 import { useSettings } from '../settings.js'
 import { appendBranch, getVisibleMessages, normalizeSession, selectVersion } from './branches.js'
 import * as db from './db.js'
+import { setCloudHistoryEnabled, useCloudHistory } from './cloudHistorySettings.js'
 import {
   clearAllDrafts,
   clearDraft,
@@ -419,6 +420,9 @@ export const replaceHistory = async (write: () => Promise<void>): Promise<number
     } catch (error) {
       await db.clearStaging().catch(db.reportStorageError('clear unfinished history replacement'))
       throw error
+    }
+    if (useCloudHistory.getState().enabled) {
+      setCloudHistoryEnabled(false)
     }
     sessionAccess.clear()
     unsavedSessions.clear()
@@ -1301,4 +1305,54 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
     }))
     persist(sessionId)
   }
+}
+
+export function canSyncSession(id: string): boolean {
+  const state = get()
+  return (
+    state.ready &&
+    !state.importingHistory &&
+    !getStreamController(id) &&
+    !unsavedSessions.has(id) &&
+    !deletingSessions.has(id)
+  )
+}
+
+export async function receiveCloudSession(
+  id: string,
+  mark: db.CloudHistoryMark | undefined,
+  revision: string,
+  remote: Session | null,
+  preserveLocal: boolean
+): Promise<boolean> {
+  if (!canSyncSession(id)) {
+    return false
+  }
+  const epoch = historyEpoch
+  const cached = getSession(id)
+  const session = remote ? settleInterrupted(normalizeSession(remote)) : null
+  const applied = await db.applyCloudSession(id, mark, revision, session, preserveLocal)
+  if (!applied || historyEpoch !== epoch) {
+    return false
+  }
+  sessionLoads.delete(id)
+  const additions = [session, applied.copy].filter((value): value is Session => Boolean(value))
+  set((state) => {
+    // A newer local edit may have arrived while the IndexedDB transaction was queued.
+    const canReplace = state.sessionCache[id] === cached && !unsavedSessions.has(id)
+    const sessionCache = !canReplace
+      ? state.sessionCache
+      : session && (cached || state.activeId === id)
+        ? { ...state.sessionCache, [id]: session }
+        : Object.fromEntries(Object.entries(state.sessionCache).filter(([key]) => key !== id))
+    return {
+      sessions: sortSessions([
+        ...state.sessions.filter((summary) => summary.id !== id || !canReplace),
+        ...additions.filter((item) => item.id !== id || canReplace).map(toSessionSummary),
+      ]),
+      sessionCache,
+      activeId: canReplace && !session && state.activeId === id ? null : state.activeId,
+    }
+  })
+  return Boolean(applied.copy)
 }

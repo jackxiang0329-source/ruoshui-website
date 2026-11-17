@@ -1,7 +1,7 @@
 import type { Nodes } from 'mdast'
 import { toMdAst } from './parse.js'
 
-function plainText(node: Nodes): string {
+export function plainText(node: Nodes): string {
   switch (node.type) {
     case 'text':
     case 'code':

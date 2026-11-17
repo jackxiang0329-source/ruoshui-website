@@ -1,4 +1,12 @@
-import { createElement, memo, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react'
+import {
+  createElement,
+  memo,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react'
 import clsx from 'clsx'
 import type {
   BlockContent,
@@ -8,6 +16,10 @@ import type {
   Root,
   Table as TableNode,
 } from 'mdast'
+import { useTranslate } from '../../i18n/index.js'
+import { tableCsv, tableFields, tableTsv } from '../../services/markdown/tableExport.js'
+import { copyText } from '../../utils/clipboard.js'
+import { Modal } from '../base/Modal.js'
 import { CitationLink } from '../search/CitationLink.js'
 import { CodeBlock } from './CodeBlock.js'
 import { ImageAsLink, Link } from './Link.js'
@@ -42,48 +54,93 @@ const List = memo(function List({ node, loading }: { node: ListNode; loading: bo
   )
 })
 
-const Table = memo(function Table({ node }: { node: TableNode }) {
+const Table = memo(function Table({ node, loading }: { node: TableNode; loading: boolean }) {
+  const t = useTranslate()
+  const [expanded, setExpanded] = useState(false)
+  const [copied, setCopied] = useState(false)
   const columnCount = node.children[0]?.children.length
-  return (
-    <div className="markdown-table-wrapper">
-      <table>
-        {node.children[0] ? (
-          <thead>
-            <tr>
-              {node.children[0].children.map((cell, cellIndex) => {
-                return (
-                  <th key={cellIndex}>
-                    <MarkdownPhrasingContent nodes={cell.children} />
-                  </th>
-                )
-              })}
-            </tr>
-          </thead>
-        ) : null}
-        {node.children[1] ? (
-          <tbody>
-            {node.children.slice(1).map((row, rowIndex) => {
-              const curColumnCount = row.children.length || 0
+  const table = (
+    <table>
+      {node.children[0] ? (
+        <thead>
+          <tr>
+            {node.children[0].children.map((cell, cellIndex) => {
               return (
-                <tr key={rowIndex}>
-                  {row.children.map((cell, cellIndex) => {
-                    return (
-                      <td key={cellIndex}>
-                        <MarkdownPhrasingContent nodes={cell.children} />
-                      </td>
-                    )
-                  })}
-                  {/* 补齐到列数 */}
-                  {Array.from({ length: columnCount - curColumnCount }).map((_, idx) => (
-                    <td key={`ptd_${idx}`} />
-                  ))}
-                </tr>
+                <th key={cellIndex}>
+                  <MarkdownPhrasingContent nodes={cell.children} />
+                </th>
               )
             })}
-          </tbody>
-        ) : null}
-      </table>
-    </div>
+          </tr>
+        </thead>
+      ) : null}
+      {node.children[1] ? (
+        <tbody>
+          {node.children.slice(1).map((row, rowIndex) => {
+            const curColumnCount = row.children.length || 0
+            return (
+              <tr key={rowIndex}>
+                {row.children.map((cell, cellIndex) => {
+                  return (
+                    <td key={cellIndex}>
+                      <MarkdownPhrasingContent nodes={cell.children} />
+                    </td>
+                  )
+                })}
+                {/* 补齐到列数 */}
+                {Array.from({ length: columnCount - curColumnCount }).map((_, idx) => (
+                  <td key={`ptd_${idx}`} />
+                ))}
+              </tr>
+            )
+          })}
+        </tbody>
+      ) : null}
+    </table>
+  )
+  const save = () => {
+    const url = URL.createObjectURL(
+      new Blob([tableCsv(tableFields(node))], { type: 'text/csv;charset=utf-8' })
+    )
+    const link = document.createElement('a')
+    link.href = url
+    link.download = 'table.csv'
+    link.click()
+    window.setTimeout(() => URL.revokeObjectURL(url), 10000)
+  }
+  return (
+    <>
+      {!loading ? (
+        <div className="markdown-table-actions">
+          <button
+            type="button"
+            onClick={async () => setCopied(await copyText(tableTsv(tableFields(node))))}
+          >
+            {t(copied ? 'tableCopied' : 'copyTable')}
+          </button>
+          <button type="button" onClick={save}>
+            {t('downloadTable')}
+          </button>
+          <button type="button" onClick={() => setExpanded(true)}>
+            {t('expandTable')}
+          </button>
+        </div>
+      ) : null}
+      <div className="markdown-table-wrapper">{table}</div>
+      {expanded ? (
+        <Modal
+          title={t('tablePreview')}
+          closable
+          className="markdown-table-dialog"
+          mainClassName="markdown-table-dialog-content"
+          onClose={() => setExpanded(false)}
+        >
+          <div className="ds-markdown">
+            <div className="markdown-table-wrapper">{table}</div>
+          </div>
+        </Modal>
+      ) : null}
+    </>
   )
 })
 
@@ -201,7 +258,7 @@ const MarkdownBlockContentOrDefinitionContent = memo(
             />
           )
         case 'table':
-          return <Table node={node} key={index} />
+          return <Table node={node} loading={loading} key={index} />
         case 'list':
           return <List key={index} node={node} loading={loading} />
         default:
