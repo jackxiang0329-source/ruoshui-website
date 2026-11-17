@@ -56,3 +56,18 @@ export const IconPreviewDocument16 = () => (
     <circle cx="12" cy="12" r="2.5" />
   </DocumentIcon>
 )
+
+export const IconPhotoLibrary16 = () => (
+  <DocumentIcon>
+    <rect x="3" y="4" width="18" height="16" rx="3" />
+    <circle cx="15.5" cy="9" r="1.2" />
+    <path d="m4 16 4.5-4.5 4 4 2-2 5.5 5.5" />
+  </DocumentIcon>
+)
+
+export const IconCamera16 = () => (
+  <DocumentIcon>
+    <path d="M5 7h3l1.5-2.5h5L16 7h3a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2Z" />
+    <circle cx="12" cy="13.5" r="3.5" />
+  </DocumentIcon>
+)

@@ -7,6 +7,7 @@ export const FilePicker = ({
   children,
   className,
   accept,
+  capture,
   multiple,
   disabled,
   onFiles,
@@ -15,6 +16,7 @@ export const FilePicker = ({
   children: ReactNode
   className?: string
   accept?: string
+  capture?: 'user' | 'environment'
   multiple?: boolean
   disabled?: boolean
   onFiles: (files: File[]) => void
@@ -28,6 +30,7 @@ export const FilePicker = ({
       aria-label={label}
       type="file"
       accept={accept}
+      capture={capture}
       multiple={multiple}
       disabled={disabled}
       onChange={({ currentTarget }) => {

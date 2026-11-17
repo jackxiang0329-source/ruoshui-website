@@ -1,5 +1,5 @@
 import clsx from 'clsx'
-import { memo, useCallback, useEffect, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useId, useRef, useState } from 'react'
 import {
   IconGlobeLanguageOutline14,
   IconDownloadOutline16,
@@ -23,6 +23,7 @@ import {
 } from '../../services/chat/drafts.js'
 import { stopReadAloud } from '../../services/speech/readAloud.js'
 import { FilePicker } from '../base/FilePicker.js'
+import { IconCamera16, IconPhotoLibrary16, IconTextDocument16 } from '../base/documentIcons.js'
 import { appBasePath, browserChatPath } from '../../app/basePath.js'
 import { Tooltip } from '../base/Tooltip.js'
 import { useProviders } from '../../services/providers.js'
@@ -41,6 +42,17 @@ import { VoiceButton } from './VoiceButton.js'
 import { Spectrum } from './Spectrum.js'
 import { useTranslate } from '../../i18n/index.js'
 import styles from './ChatInput.module.css'
+
+const attachmentSources = [
+  {
+    key: 'selectAttachmentFile',
+    Icon: IconTextDocument16,
+    accept: __PRIVATE_CHAT__ ? undefined : ACCEPT,
+    capture: undefined,
+  },
+  { key: 'selectAttachmentPhoto', Icon: IconPhotoLibrary16, accept: 'image/*', capture: undefined },
+  { key: 'takeAttachmentPhoto', Icon: IconCamera16, accept: 'image/*', capture: 'environment' },
+] as const
 
 /** 输入框：自适应高度的文本框 + 文件 + 深度思考与智能搜索开关 + 语音输入 + 发送 / 停止 */
 export const ChatInput = memo(function ChatInput({ sessionId }: { sessionId: string | null }) {
@@ -67,6 +79,7 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
   const mobileKeyboard = usePrimaryTouch() && isMobile
   const search = useSettings((state) => state.search)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
+  const attachmentMenuId = useId()
   const [attachmentMenu, setAttachmentMenu] = useState(false)
   const acceptFiles = (files: File[]) => {
     if (files.length === 0 || useChatStore.getState().importingHistory) {
@@ -86,28 +99,25 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
   }
   const attachmentPanel =
     mobileKeyboard && attachmentMenu ? (
-      <section className={styles.nativeFileChoices} aria-label={t('uploadFile')}>
-        <button type="button" onClick={() => setAttachmentMenu(false)} aria-label={t('close')}>
-          {t('close')}
-        </button>
-        {(['selectAttachmentFile', 'selectAttachmentPhoto'] as const).map((key) => (
-          <label key={key}>
-            {t(key)}
-            <input
-              type="file"
-              accept={
-                key === 'selectAttachmentPhoto' ? 'image/*' : __PRIVATE_CHAT__ ? undefined : ACCEPT
-              }
-              disabled={importingHistory}
-              onChange={(event) => {
-                const files = Array.from(event.currentTarget.files ?? [])
-                event.currentTarget.value = ''
-                if (files.length) {
-                  addPickedFiles(files)
-                }
-              }}
-            />
-          </label>
+      <section
+        id={attachmentMenuId}
+        className={styles.nativeFileChoices}
+        aria-label={t('uploadFile')}
+        data-file-picker=""
+      >
+        {attachmentSources.map(({ key, Icon, accept, capture }) => (
+          <FilePicker
+            key={key}
+            label={t(key)}
+            className={styles.attachmentSource}
+            accept={accept}
+            capture={capture}
+            disabled={importingHistory}
+            onFiles={addPickedFiles}
+          >
+            <Icon />
+            <span>{t(key)}</span>
+          </FilePicker>
         ))}
         {__PRIVATE_CHAT__ && appBasePath !== browserChatPath ? (
           <a href={browserChatPath} target="_blank" rel="noopener noreferrer">
@@ -330,6 +340,7 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
               className={clsx(styles.filePicker, styles.fileTrigger)}
               aria-label={t('uploadFile')}
               aria-expanded={attachmentMenu}
+              aria-controls={attachmentMenu ? attachmentMenuId : undefined}
               disabled={importingHistory}
               onClick={() => {
                 textareaRef.current?.blur()
