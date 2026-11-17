@@ -238,6 +238,16 @@
   padding-inline: 2.5em;
 }
 
+@media (max-width: 375px) {
+  .ds-markdown-math.katex-display > .katex {
+    font-size: 1.12em;
+  }
+
+  .ds-markdown-math.katex-display > .katex > .katex-html:has(> .tag) {
+    padding-inline: 1.2em;
+  }
+}
+
 .ds-markdown {
   counter-reset: katexEqnNo mmlEqnNo;
 }

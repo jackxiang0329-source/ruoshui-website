@@ -170,6 +170,6 @@ export function formatDisplayMath(source: string, target: 'web' | 'latex'): stri
   }
   const tag = trailingTag.exec(value)
   const body = tag ? value.slice(0, tag.index).trimEnd() : value
-  const result = alignRows(body, tag ? 34 : columnBudget)
+  const result = alignRows(body, tag ? 30 : columnBudget)
   return tag ? result + '\n' + tag[0] : result
 }
