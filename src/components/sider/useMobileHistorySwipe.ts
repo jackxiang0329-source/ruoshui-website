@@ -2,8 +2,8 @@ import { useEffect, type RefObject } from 'react'
 import { closeMobileSider, openMobileSider, useMobileSider } from './mobileSiderState.js'
 
 const edgeGutter = 24
-const directionThreshold = 14
-const swipeThreshold = 64
+const directionThreshold = 10
+const swipeThreshold = 36
 const interactiveTarget = 'input, textarea, select, button, a, [contenteditable], [role="slider"]'
 
 export const useMobileHistorySwipe = (frame: RefObject<HTMLDivElement>, enabled: boolean) => {
@@ -65,6 +65,9 @@ export const useMobileHistorySwipe = (frame: RefObject<HTMLDivElement>, enabled:
         clear()
       } else if (forward > directionThreshold && forward > vertical * 1.65 && event.cancelable) {
         event.preventDefault()
+        if (forward >= swipeThreshold) {
+          commit()
+        }
       }
     }
 
@@ -88,6 +91,14 @@ export const useMobileHistorySwipe = (frame: RefObject<HTMLDivElement>, enabled:
       }
       if (event.cancelable) {
         event.preventDefault()
+      }
+      commit(gesture)
+    }
+
+    const commit = (gesture = start) => {
+      clear()
+      if (!gesture || gesture.open !== useMobileSider.getState().open) {
+        return
       }
       const active = document.activeElement
       if (

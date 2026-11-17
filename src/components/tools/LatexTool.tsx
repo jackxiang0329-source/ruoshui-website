@@ -27,6 +27,7 @@ import {
 } from '../base/documentIcons.js'
 import { IconPaperclipOutline16 } from '../base/icons.js'
 import { LocalPdfPreview } from './LocalPdfPreview.js'
+import { keepPdfOnDevice } from './localPdfDownload.js'
 import { printReply } from './printReply.js'
 import { addToolFile, errorMessage, useFileUrl } from './toolActions.js'
 import styles from './Tools.module.css'
@@ -61,6 +62,9 @@ export const LatexTool = ({
   const fromReply = reply !== undefined
   const activeText = fromReply ? draft : source
   const [template, setTemplate] = useState<LatexTemplate>('book')
+  const mobileLayout = useIsMobile()
+  const touch = usePrimaryTouch()
+  const mobile = mobileLayout || touch
   const [autoPolish, setAutoPolish] = useState(true)
   const [editorial, setEditorial] = useState('')
   const [organizeStatus, setOrganizeStatus] = useState('')
@@ -69,11 +73,11 @@ export const LatexTool = ({
   const [main, setMain] = useState(filename ?? 'main.tex')
   const [engine, setEngine] = useState<'auto' | LatexEngine>('auto')
   const [extras, setExtras] = useState<File[]>([])
-  const mobileLayout = useIsMobile()
-  const touch = usePrimaryTouch()
-  const mobile = mobileLayout || touch
   const [pdf, setPdf] = useState<File | null>(null)
   const [showPdfPreview, setShowPdfPreview] = useState(false)
+  const [localPdf, setLocalPdf] = useState<{ file: File; download: string; open: string } | null>(
+    null
+  )
   const [shareError, setShareError] = useState('')
   const [sharing, setSharing] = useState(false)
   const pdfActions = useRef<HTMLDivElement>(null)
@@ -114,7 +118,7 @@ export const LatexTool = ({
     }
     setEditorial('正在使用当前模型润色正文…')
     const deadline = new AbortController()
-    const timer = window.setTimeout(() => deadline.abort(), 55000)
+    const timer = window.setTimeout(() => deadline.abort(), mobile ? 15000 : 55000)
     const cancel = () => deadline.abort()
     signal.addEventListener('abort', cancel, { once: true })
     try {
@@ -181,6 +185,24 @@ export const LatexTool = ({
   const run = useRef<AbortController | null>(null)
   const timeout = useRef<number | null>(null)
   const pdfUrl = useFileUrl(pdf)
+  const localLinks = localPdf?.file === pdf ? localPdf : null
+
+  useEffect(() => {
+    if (!pdf || !mobile) {
+      return
+    }
+    let active = true
+    void keepPdfOnDevice(pdf)
+      .then((links) => {
+        if (active && links) {
+          setLocalPdf({ file: pdf, ...links })
+        }
+      })
+      .catch(() => {})
+    return () => {
+      active = false
+    }
+  }, [pdf, mobile])
 
   useEffect(() => {
     if (mobile && pdfUrl) {
@@ -301,14 +323,26 @@ export const LatexTool = ({
             compilerUsesSite.current = viaSite
             compiler.current = createCompiler(viaSite)
           }
-          return await compileLatex(
-            compiler.current,
-            document,
-            engine === 'auto' ? latexEngine(document) : engine,
-            mainFile,
-            additionalFiles,
-            job.signal
+          const deadline = AbortSignal.timeout(mobile ? 72000 : 100000)
+          const signal = AbortSignal.any([job.signal, deadline])
+          const interrupted = new Promise<never>((_, reject) =>
+            signal.addEventListener(
+              'abort',
+              () => reject(new Error('编译资源连接超时（timeout）')),
+              { once: true }
+            )
           )
+          return await Promise.race([
+            compileLatex(
+              compiler.current,
+              document,
+              engine === 'auto' ? latexEngine(document) : engine,
+              mainFile,
+              additionalFiles,
+              signal
+            ),
+            interrupted,
+          ])
         } catch (cause) {
           job.signal.throwIfAborted()
           compiler.current?.unload()
@@ -623,10 +657,25 @@ export const LatexTool = ({
                 保存或分享 PDF
               </button>
             ) : null}
-            <a href={pdfUrl} className={styles.documentAction} download={pdf.name}>
+            <a
+              href={localLinks?.download ?? pdfUrl}
+              className={styles.documentAction}
+              download={localLinks ? undefined : pdf.name}
+            >
               <IconExportDocument16 />
               下载 PDF
             </a>
+            {mobile && localLinks ? (
+              <a
+                href={localLinks.open}
+                className={styles.documentAction}
+                target="_blank"
+                rel="noreferrer"
+              >
+                <IconPreviewDocument16 />
+                在新窗口打开 PDF
+              </a>
+            ) : null}
             {mobile ? (
               <button
                 type="button"

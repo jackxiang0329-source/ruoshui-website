@@ -139,7 +139,8 @@ export const MessageFile = ({
       <a
         className={clsx(styles.image, styles.imageThumb)}
         href={url}
-        target="_blank"
+        target={__PRIVATE_CHAT__ ? undefined : '_blank'}
+        download={__PRIVATE_CHAT__ ? file.name : undefined}
         rel="noreferrer"
         title={file.name}
       >
@@ -158,7 +159,20 @@ export const MessageFile = ({
       status={uploading ? 'uploading' : failed ? 'error' : 'done'}
       error={errorText}
       onRetry={retry ?? undefined}
-      onOpen={url && !upload ? () => window.open(url, '_blank', 'noreferrer') : undefined}
+      onOpen={
+        url && !upload
+          ? () => {
+              if (__PRIVATE_CHAT__) {
+                const link = document.createElement('a')
+                link.href = url
+                link.download = file.name
+                link.click()
+              } else {
+                window.open(url, '_blank', 'noreferrer')
+              }
+            }
+          : undefined
+      }
     />
   )
 }

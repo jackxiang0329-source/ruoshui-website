@@ -384,6 +384,36 @@
   }
 }
 
+.attachmentPolicy {
+  display: flex;
+  justify-content: space-between;
+  align-items: start;
+  gap: 8px;
+  padding: 2px 10px 6px;
+  color: var(--dsw-alias-label-secondary);
+  font: 12px/18px var(--dsw-font-family);
+}
+
+.attachmentPolicy label {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.attachmentPolicy details {
+  min-width: 0;
+  text-align: end;
+}
+
+.attachmentPolicy ul {
+  max-height: 80px;
+  margin: 2px 0;
+  padding-inline-start: 10px;
+  overflow: auto;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+
 .sendButton {
   display: flex;
   align-items: center;

@@ -10,6 +10,7 @@ export type StoredFile = {
   id: string
   blob: Blob
 }
+type FileRecord = StoredFile | { id: string; bytes: ArrayBuffer; type: string }
 
 /** 文件引用留在摘要中，删除会话时通过索引判断原件是否仍被引用。 */
 type StoredSessionSummary = SessionSummary & { fileIds: string[] }
@@ -29,14 +30,14 @@ interface ChatDB extends DBSchema {
     indexes: { fileIds: string }
   }
   /** 当前使用的文件原件 */
-  files: { key: string; value: StoredFile }
+  files: { key: string; value: FileRecord }
   cloudHistory: { key: string; value: CloudHistoryMark }
   /**
    * 历史导入的暂存：导入过程中会话与原件只写入这两个存储，`sessions` / `files` 保持不变；
    * 全部校验通过后在一个事务中替换正式数据并清空暂存，失败时只清空暂存。
    */
   sessionsStaging: { key: string; value: Session }
-  filesStaging: { key: string; value: StoredFile }
+  filesStaging: { key: string; value: FileRecord }
 }
 
 let dbPromise: Promise<IDBPDatabase<ChatDB>> | null = null
@@ -112,28 +113,51 @@ const markCloudChange = async (
   await store.put({ id, revision: previous?.revision ?? null, change: createId() })
 }
 
-export const saveSession = async (session: Session, files: StoredFile[] = []): Promise<void> => {
+export const saveSession = async (
+  session: Session,
+  files: StoredFile[] = [],
+  canRetry = () => true
+) => {
   const summary = storedSummary(session)
-  const tx = (await getDB()).transaction(
-    ['sessions', 'sessionSummaries', 'files', 'cloudHistory'],
-    'readwrite'
-  )
-  await Promise.all([
-    (async () => {
-      try {
-        for (const file of files) {
-          await tx.objectStore('files').put(file)
+  const db = await getDB()
+  const write = async (originals: FileRecord[]) => {
+    const tx = db.transaction(
+      ['sessions', 'sessionSummaries', 'files', 'cloudHistory'],
+      'readwrite'
+    )
+    await Promise.all([
+      (async () => {
+        try {
+          for (const file of originals) {
+            await tx.objectStore('files').put(file)
+          }
+          await tx.objectStore('sessions').put(session)
+          await tx.objectStore('sessionSummaries').put(summary)
+          await markCloudChange(tx.objectStore('cloudHistory'), session.id)
+        } catch (error) {
+          abortTransaction(tx)
+          throw error
         }
-        await tx.objectStore('sessions').put(session)
-        await tx.objectStore('sessionSummaries').put(summary)
-        await markCloudChange(tx.objectStore('cloudHistory'), session.id)
-      } catch (error) {
-        abortTransaction(tx)
-        throw error
-      }
-    })(),
-    tx.done,
-  ])
+      })(),
+      tx.done,
+    ])
+  }
+  try {
+    await write(files)
+  } catch (error) {
+    if (!(error instanceof DOMException && error.name === 'UnknownError' && files.length)) {
+      throw error
+    }
+    // WebKit may reject Blob/File records. Retry the same atomic write using their original bytes.
+    const originals = await Promise.all(
+      files.map(async ({ id, blob }) => ({ id, bytes: await blob.arrayBuffer(), type: blob.type }))
+    )
+    if (!canRetry()) {
+      return false
+    }
+    await write(originals)
+  }
+  return true
 }
 
 /** 未打开的会话也可重命名，只读取该会话，原子更新详情和列表。 */
@@ -197,8 +221,10 @@ const putFiles = async (store: 'files' | 'filesStaging', files: StoredFile[]) =>
 
 export const saveFiles = (files: StoredFile[]): Promise<void> => putFiles('files', files)
 
-export const loadFile = async (id: string): Promise<Blob | undefined> =>
-  (await (await getDB()).get('files', id))?.blob
+export const loadFile = async (id: string): Promise<Blob | undefined> => {
+  const file = await (await getDB()).get('files', id)
+  return file && ('blob' in file ? file.blob : new Blob([file.bytes], { type: file.type }))
+}
 
 /** 清空导入暂存：开始导入前清除上次中断（如关闭页面）遗留的数据，导入失败后清除本次写入。 */
 export const clearStaging = async (): Promise<void> => {
@@ -340,18 +366,34 @@ export async function applyCloudSession(
       await tx.done
       return undefined
     }
-    const local = preserveLocal ? await sessions.get(id) : undefined
-    const copy = local
-      ? { ...local, id: createId(), title: (local.title || '对话') + '（本机版本）' }
-      : undefined
+    const local = await sessions.get(id)
+    const copy =
+      local && preserveLocal
+        ? { ...local, id: createId(), title: (local.title || '对话') + '（本机版本）' }
+        : undefined
     if (copy) {
       await sessions.put(copy)
       await summaries.put(storedSummary(copy))
       await markCloudChange(marks, copy.id)
     }
-    if (remote) {
-      await sessions.put(remote)
-      await summaries.put(storedSummary(remote))
+    const filesByMessage = new Map(
+      local?.messages.flatMap((message) =>
+        message.role === 'user' ? [[message.id, message.files] as const] : []
+      )
+    )
+    const session = remote
+      ? {
+          ...remote,
+          messages: remote.messages.map((message) =>
+            message.role === 'user'
+              ? { ...message, files: filesByMessage.get(message.id) ?? [] }
+              : message
+          ),
+        }
+      : null
+    if (session) {
+      await sessions.put(session)
+      await summaries.put(storedSummary(session))
     } else {
       const summary = await summaries.get(id)
       await sessions.delete(id)
@@ -364,7 +406,7 @@ export async function applyCloudSession(
     }
     await marks.put({ id, revision, change: null })
     await tx.done
-    return { copy }
+    return { copy, session }
   } catch (error) {
     abortTransaction(tx)
     await tx.done.catch(() => {})

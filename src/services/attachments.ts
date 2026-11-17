@@ -45,7 +45,7 @@ const getMaxSizeMB = (file: File) =>
 
 /** 添加前校验：格式 → 大小 → 数量，任一不满足即整批不添加 */
 export const validateFiles = (files: File[], currentCount: number): TranslationMessage | null => {
-  if (files.some((file) => !isAcceptedExt(file.name))) {
+  if (!__PRIVATE_CHAT__ && files.some((file) => !isAcceptedExt(file.name))) {
     return { key: 'uploadUnsupportedFormat' }
   }
   const oversized = files.find((file) => file.size > getMaxSizeMB(file) * 1024 * 1024)
@@ -218,12 +218,19 @@ const MIME_BY_EXT: Record<string, string> = {
   jpeg: 'image/jpeg',
   gif: 'image/gif',
   webp: 'image/webp',
+  avif: 'image/avif',
+  heic: 'image/heic',
+  heif: 'image/heif',
+  bmp: 'image/bmp',
+  tif: 'image/tiff',
+  tiff: 'image/tiff',
+  jfif: 'image/jpeg',
   mp4: 'video/mp4',
   webm: 'video/webm',
 }
 
 /** 取文件的 MIME：优先用浏览器给出的类型，缺失时按扩展名推断 */
-export const resolveMimeType = (file: File) => file.type || MIME_BY_EXT[getFileExt(file.name)] || ''
+export const resolveMimeType = (file: File) => MIME_BY_EXT[getFileExt(file.name)] || file.type || ''
 
 export const isImage = (mimeType: string) => mimeType.startsWith('image/')
 
@@ -238,7 +245,42 @@ export const canReadGatewayFile = (name: string, mime: string, route?: ModelRout
   isGatewayTextFile(name, mime) ||
   mime === 'application/pdf' ||
   (Boolean(route?.video) && /^video\/(mp4|webm)$/.test(mime)) ||
-  (Boolean(route?.images || route?.assistedImages) && /^image\/(png|jpeg|gif|webp)$/.test(mime))
+  (Boolean(route?.images || route?.assistedImages) &&
+    /^image\/(png|jpeg|gif|webp|avif|bmp|heic|heif|tiff)$/.test(mime))
+
+export async function gatewayImage(blob: Blob, mime: string) {
+  if (/^image\/(png|jpeg|gif|webp)$/.test(mime)) {
+    return { blob, mime }
+  }
+  const url = URL.createObjectURL(blob)
+  try {
+    const image = new Image()
+    image.src = url
+    await image.decode()
+    const scale = Math.min(1, 2000 / Math.max(image.naturalWidth, image.naturalHeight))
+    const canvas = document.createElement('canvas')
+    canvas.width = Math.max(1, Math.round(image.naturalWidth * scale))
+    canvas.height = Math.max(1, Math.round(image.naturalHeight * scale))
+    const context = canvas.getContext('2d')
+    if (!context) {
+      throw new Error('Image canvas unavailable')
+    }
+    context.fillStyle = '#fff'
+    context.fillRect(0, 0, canvas.width, canvas.height)
+    context.drawImage(image, 0, 0, canvas.width, canvas.height)
+    const jpg = await new Promise<Blob>((resolve, reject) =>
+      canvas.toBlob(
+        (value) => (value ? resolve(value) : reject(new Error('Image conversion failed'))),
+        'image/jpeg',
+        0.88
+      )
+    )
+    canvas.width = canvas.height = 0
+    return { blob: jpg, mime: 'image/jpeg' }
+  } finally {
+    URL.revokeObjectURL(url)
+  }
+}
 
 /** 文件扩展名（大写），用于卡片元信息 */
 export const getExtension = (name: string) => {

@@ -18,6 +18,12 @@ const MAX_BODY = 12 * 1024 * 1024
 const ROUTE_ID = /^[a-z0-9][a-z0-9_-]{0,47}$/
 const RETRY_WITH_FALLBACK = new Set([429, 503])
 const IMAGE = /^image\/(png|jpeg|gif|webp)$/
+const DEVICE_ROUTE = 'device-api'
+const DEVICE_ENDPOINTS = {
+  deepseek: 'https://api.deepseek.com/chat/completions',
+  openai: 'https://api.openai.com/v1/chat/completions',
+  openrouter: 'https://openrouter.ai/api/v1/chat/completions',
+}
 const error = (status, message) =>
   Response.json({ error: { message } }, { status, headers: { 'Cache-Control': 'no-store' } })
 
@@ -375,6 +381,45 @@ async function upstream(route, body, signal) {
   }
 }
 
+async function chatResponse(response, route, searchResults) {
+  if (!response.ok) {
+    if (
+      route.pdf === 'kimi' &&
+      response.status === 422 &&
+      response.headers.get('content-type')?.startsWith('text/plain')
+    )
+      return error(422, await response.text())
+    await response.body?.cancel()
+    return error(response.status, `Model ${route.label} returned HTTP ${response.status}`)
+  }
+  const contentType = response.headers.get('Content-Type')
+  if (route.stream !== undefined && contentType?.includes('application/json')) {
+    const result = await response.json().catch(() => null)
+    const choice = result?.choices?.[0]
+    if (!choice?.message) return error(502, 'The model endpoint did not return a chat completion')
+    const chunk = {
+      choices: [{ delta: choice.message, finish_reason: choice.finish_reason }],
+      usage: result.usage,
+    }
+    response = new Response(`data: ${JSON.stringify(chunk)}\n\ndata: [DONE]\n\n`, {
+      headers: { 'Content-Type': 'text/event-stream' },
+    })
+  }
+  if (!response.body || !response.headers.get('Content-Type')?.includes('text/event-stream')) {
+    await response.body?.cancel()
+    return error(502, 'The model endpoint did not return an SSE stream')
+  }
+  return new Response(response.body, {
+    headers: {
+      'Content-Type': 'text/event-stream; charset=utf-8',
+      'Cache-Control': 'no-store',
+      'X-Chat-Protocol': route.protocol,
+      'X-Chat-Model': encodeURIComponent(route.model),
+      ...(searchResults ? { 'X-Chat-Search-Sources': searchSourcesHeader(searchResults) } : {}),
+    },
+  })
+}
+
 export async function handleApi(request, env, basePath = '/', { sessionAuthorized = false } = {}) {
   const path = new URL(request.url).pathname.slice(basePath.length - 1)
   if (path === '/api/health' && request.method === 'GET') {
@@ -415,6 +460,42 @@ export async function handleApi(request, env, basePath = '/', { sessionAuthorize
     }
     if (path !== '/api/chat' || request.method !== 'POST') return error(405, 'Method not allowed')
     let body = checkBody(await readJson(request))
+    if (body.route === DEVICE_ROUTE && sessionAuthorized) {
+      const key = request.headers.get('X-SQRS-Device-Key')
+      const { provider, model, images } = body.device ?? {}
+      if (
+        typeof provider !== 'string' ||
+        !Object.hasOwn(DEVICE_ENDPOINTS, provider) ||
+        typeof model !== 'string' ||
+        !/^[A-Za-z0-9][A-Za-z0-9._:/-]{0,189}$/.test(model) ||
+        !key ||
+        !/^[!-~]{1,512}$/.test(key)
+      ) {
+        return error(400, 'Invalid device API configuration')
+      }
+      const device = {
+        id: DEVICE_ROUTE,
+        label: model,
+        model,
+        key,
+        protocol: 'openai',
+        endpoint: DEVICE_ENDPOINTS[provider],
+        provider: null,
+        maxTokens: 8192,
+        images: images === true && provider !== 'deepseek',
+        pdf: null,
+        video: false,
+        thinking: provider === 'deepseek' ? 'deepseek' : null,
+        search: null,
+        readLinks: false,
+        codeExecution: false,
+        fallbackId: null,
+      }
+      if (!supports(device, body, false)) {
+        return error(422, 'The device model does not support the requested tools or attachments')
+      }
+      return await chatResponse(await upstream(device, body, request.signal), device)
+    }
     if (!routes.has(body.route)) {
       addCompatibleRoutes(routes, await compatibleConnections(env, { routeId: body.route }))
     }
@@ -456,42 +537,7 @@ export async function handleApi(request, env, basePath = '/', { sessionAuthorize
       route = fallback
       response = await send(route)
     }
-    if (!response.ok) {
-      if (
-        route.pdf === 'kimi' &&
-        response.status === 422 &&
-        response.headers.get('content-type')?.startsWith('text/plain')
-      )
-        return error(422, await response.text())
-      await response.body?.cancel()
-      return error(response.status, `Model ${route.label} returned HTTP ${response.status}`)
-    }
-    const contentType = response.headers.get('Content-Type')
-    if (route.stream !== undefined && contentType?.includes('application/json')) {
-      const result = await response.json().catch(() => null)
-      const choice = result?.choices?.[0]
-      if (!choice?.message) return error(502, 'The model endpoint did not return a chat completion')
-      const chunk = {
-        choices: [{ delta: choice.message, finish_reason: choice.finish_reason }],
-        usage: result.usage,
-      }
-      response = new Response(`data: ${JSON.stringify(chunk)}\n\ndata: [DONE]\n\n`, {
-        headers: { 'Content-Type': 'text/event-stream' },
-      })
-    }
-    if (!response.body || !response.headers.get('Content-Type')?.includes('text/event-stream')) {
-      await response.body?.cancel()
-      return error(502, 'The model endpoint did not return an SSE stream')
-    }
-    return new Response(response.body, {
-      headers: {
-        'Content-Type': 'text/event-stream; charset=utf-8',
-        'Cache-Control': 'no-store',
-        'X-Chat-Protocol': route.protocol,
-        'X-Chat-Model': encodeURIComponent(route.model),
-        ...(searchResults ? { 'X-Chat-Search-Sources': searchSourcesHeader(searchResults) } : {}),
-      },
-    })
+    return await chatResponse(response, route, searchResults)
   } catch (cause) {
     if (
       cause instanceof RequestError ||

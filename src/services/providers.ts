@@ -46,6 +46,19 @@ export const emptyNativeTools: NativeTools = { readLinks: false, codeExecution: 
 const TOKEN_KEY = 'ruoshui-chat:gateway-token'
 const ROUTE_KEY = 'ruoshui-chat:route'
 const FALLBACK_KEY = 'ruoshui-chat:fallback'
+const DEVICE_KEY = 'ruoshui-chat:device-api'
+export const deviceRouteId = 'device-api'
+export const deviceProviderDefaults = {
+  deepseek: 'deepseek-chat',
+  openai: 'gpt-5.4',
+  openrouter: '',
+} as const
+export type DeviceApi = {
+  provider: keyof typeof deviceProviderDefaults
+  model: string
+  key: string
+  images: boolean
+}
 
 const load = (key: string) => {
   try {
@@ -63,12 +76,41 @@ const save = (key: string, value: string) => {
   }
 }
 
+const getSavedDeviceApi = (): DeviceApi | null => {
+  try {
+    const value = JSON.parse(load(DEVICE_KEY) ?? 'null') as DeviceApi | null
+    return value &&
+      Object.hasOwn(deviceProviderDefaults, value.provider) &&
+      typeof value.key === 'string' &&
+      typeof value.model === 'string'
+      ? value
+      : null
+  } catch {
+    return null
+  }
+}
+
+const deviceRoute = (api: DeviceApi): ModelRoute => ({
+  id: deviceRouteId,
+  model: api.model,
+  label: `本机 API · ${api.model}`,
+  thinking: api.provider === 'deepseek',
+  search: false,
+  images: api.provider !== 'deepseek' && api.images,
+  pdf: false,
+  fallback: false,
+  provider: api.provider,
+})
+
+const savedDevice = __PRIVATE_CHAT__ ? getSavedDeviceApi() : null
+
 export const useProviders = create(() => ({
   token: __PRIVATE_CHAT__ ? '' : (load(TOKEN_KEY) ?? ''),
   modelStatus: 'loading' as 'loading' | 'ready' | 'error',
   routeId: load(ROUTE_KEY) ?? '',
   fallback: load(FALLBACK_KEY) === 'true',
-  routes: [] as ModelRoute[],
+  routes: savedDevice ? [deviceRoute(savedDevice)] : ([] as ModelRoute[]),
+  deviceApi: savedDevice,
   presets: [] as ProviderPreset[],
   services: [] as CompatibleService[],
   sharedSearch: false,
@@ -78,6 +120,21 @@ export const useProviders = create(() => ({
 export const selectRoute = (routeId: string) => {
   save(ROUTE_KEY, routeId)
   useProviders.setState({ routeId })
+}
+
+export const saveDeviceApi = (deviceApi: DeviceApi | null) => {
+  save(DEVICE_KEY, deviceApi ? JSON.stringify(deviceApi) : '')
+  useProviders.setState((state) => ({
+    deviceApi,
+    routes: [
+      ...state.routes.filter(({ id }) => id !== deviceRouteId),
+      ...(deviceApi ? [deviceRoute(deviceApi)] : []),
+    ],
+  }))
+  const state = useProviders.getState()
+  if (deviceApi || state.routeId === deviceRouteId) {
+    selectRoute(deviceApi ? deviceRouteId : (state.routes[0]?.id ?? ''))
+  }
 }
 
 export const setFallback = (fallback: boolean) => {
@@ -135,7 +192,13 @@ export const refreshGateway = async (refresh = false) => {
   if (__PRIVATE_CHAT__) {
     useProviders.setState({ modelStatus: 'loading' })
     try {
-      const routes = await loadRoutes('', AbortSignal.timeout(35000), refresh)
+      const routes = (await loadRoutes('', AbortSignal.timeout(35000), refresh)).filter(
+        ({ id }) => id !== deviceRouteId
+      )
+      const api = useProviders.getState().deviceApi
+      if (api) {
+        routes.push(deviceRoute(api))
+      }
       const current = useProviders.getState().routeId
       selectRoute(routes.find(({ id }) => id === current)?.id ?? routes[0]?.id ?? '')
       useProviders.setState({ routes, modelStatus: 'ready' })

@@ -1,0 +1,44 @@
+import { appUrl } from '../../app/basePath.js'
+
+const cacheName = 'sqrs-local-pdf-v1'
+const maxAge = 24 * 60 * 60 * 1000
+
+export async function keepPdfOnDevice(file: File) {
+  if (!window.isSecureContext || !navigator.serviceWorker?.controller || !window.caches) {
+    return null
+  }
+  const id = crypto.randomUUID()
+  const root = new URL(appUrl(`local-export/${id}/`), location.href).href
+  const cache = await caches.open(cacheName)
+  const entries = await cache.keys()
+  await Promise.all(
+    entries.map(async (entry, index) => {
+      const entryResponse = await cache.match(entry)
+      if (
+        index < entries.length - 11 ||
+        Date.now() - Number(entryResponse?.headers.get('X-Local-Created')) > maxAge
+      ) {
+        await cache.delete(entry)
+      }
+    })
+  )
+  await cache.put(
+    root + 'open',
+    new Response(file, {
+      headers: {
+        'Content-Type': 'application/pdf',
+        'X-Local-Created': String(Date.now()),
+        'X-Local-Filename': encodeURIComponent(file.name).replace(
+          /[!'()*]/g,
+          (char) => '%' + char.charCodeAt(0).toString(16)
+        ),
+      },
+    })
+  )
+  const response = await fetch(root + 'open', { signal: AbortSignal.timeout(2500) })
+  await response.body?.cancel()
+  if (!response.ok || response.headers.get('Content-Type') !== 'application/pdf') {
+    return null
+  }
+  return { download: root + 'download', open: root + 'open' }
+}

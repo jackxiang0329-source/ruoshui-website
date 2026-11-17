@@ -1,13 +1,16 @@
 import { useRef, useState } from 'react'
 import {
   emptyNativeTools,
+  deviceProviderDefaults,
   loadRoutes,
   refreshGateway,
   selectRoute,
+  saveDeviceApi,
   setFallback,
   setGateway,
   setNativeTool,
   useProviders,
+  type DeviceApi,
 } from '../../services/providers.js'
 import { useSettings } from '../../services/settings.js'
 import { ApiError } from '../../services/api/client.js'
@@ -183,6 +186,7 @@ export const PrivateModelSettings = () => {
 
   return (
     <div className="provider-settings">
+      <DeviceApiForm />
       {modelStatus === 'loading' ? <p role="status">{t('loadingModels')}</p> : null}
       {modelStatus === 'error' ? <p role="status">{t('privateModelsLoadFailed')}</p> : null}
       {modelStatus === 'ready' && !routes.length ? <p>{t('privateModelsUnconfigured')}</p> : null}
@@ -318,5 +322,114 @@ export const PrivateModelSettings = () => {
         ) : null}
       </div>
     </div>
+  )
+}
+
+function DeviceApiForm() {
+  const chinese = useSettings((state) => state.locale === 'zh-CN')
+  const saved = useProviders((state) => state.deviceApi)
+  const t = (zh: string, en: string) => (chinese ? zh : en)
+  const [provider, setProvider] = useState<DeviceApi['provider']>(saved?.provider ?? 'deepseek')
+  const [model, setModel] = useState(saved?.model ?? deviceProviderDefaults.deepseek)
+  const [key, setKey] = useState('')
+  const [images, setImages] = useState(saved?.images ?? false)
+  const [notice, setNotice] = useState('')
+  return (
+    <form
+      onSubmit={(event) => {
+        event.preventDefault()
+        const apiKey = key.trim() || (saved?.provider === provider ? saved.key : '')
+        const id = model.trim()
+        if (!/^[A-Za-z0-9][A-Za-z0-9._:/-]{0,189}$/.test(id) || !/^[!-~]{1,512}$/.test(apiKey)) {
+          setNotice(t('请输入有效的模型 ID 和 API Key。', 'Enter a valid model ID and API key.'))
+          return
+        }
+        saveDeviceApi({ provider, model: id, key: apiKey, images })
+        setKey('')
+        setNotice(
+          t('已保存到这个浏览器，并切换到本机 API。', 'Saved in this browser and selected.')
+        )
+      }}
+    >
+      <strong>{t('本机 API 配置', 'Device API configuration')}</strong>
+      <p>
+        {t(
+          '密钥保存在本机。发送时本站仅用该密钥向所选服务商发起请求。',
+          'The key is stored on this device and used to forward requests to the chosen provider.'
+        )}
+      </p>
+      <label>
+        {t('API 服务商', 'API provider')}
+        <select
+          value={provider}
+          onChange={(event) => {
+            const next = event.currentTarget.value as DeviceApi['provider']
+            setProvider(next)
+            setModel(deviceProviderDefaults[next])
+            setKey('')
+            setImages(false)
+            setNotice('')
+          }}
+        >
+          <option value="deepseek">DeepSeek</option>
+          <option value="openai">OpenAI</option>
+          <option value="openrouter">OpenRouter</option>
+        </select>
+      </label>
+      <label>
+        {t('模型 ID', 'Model ID')}
+        <input
+          value={model}
+          autoCapitalize="none"
+          spellCheck={false}
+          onChange={(event) => setModel(event.currentTarget.value)}
+        />
+      </label>
+      <label>
+        API Key
+        <input
+          type="password"
+          value={key}
+          autoComplete="off"
+          autoCapitalize="none"
+          spellCheck={false}
+          placeholder={
+            saved?.provider === provider
+              ? t('已保存，留空保留原密钥', 'Saved. Leave blank to keep.')
+              : ''
+          }
+          onChange={(event) => setKey(event.currentTarget.value)}
+        />
+      </label>
+      {provider !== 'deepseek' ? (
+        <label className="provider-check">
+          <input
+            type="checkbox"
+            checked={images}
+            onChange={(event) => setImages(event.currentTarget.checked)}
+          />
+          {t('所选模型支持识图', 'The selected model accepts images')}
+        </label>
+      ) : null}
+      <div className="provider-settings-row">
+        <Button size="m" type="submit">
+          {t('保存并使用', 'Save and use')}
+        </Button>
+        {saved ? (
+          <Button
+            size="m"
+            variant="outlined"
+            onClick={() => {
+              saveDeviceApi(null)
+              setKey('')
+              setNotice(t('已移除本机保存的 API Key。', 'Removed the device API key.'))
+            }}
+          >
+            {t('移除本机配置', 'Remove device configuration')}
+          </Button>
+        ) : null}
+      </div>
+      {notice ? <p role="status">{notice}</p> : null}
+    </form>
   )
 }

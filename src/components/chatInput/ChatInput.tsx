@@ -2,6 +2,7 @@ import clsx from 'clsx'
 import { memo, useCallback, useEffect, useRef } from 'react'
 import {
   IconGlobeLanguageOutline14,
+  IconDownloadOutline16,
   IconPaperclipOutline16,
   IconSendOutline16,
   IconStopFill16,
@@ -17,6 +18,7 @@ import {
   prepareDraftMessage,
   removeDraftAttachment,
   setDraftText,
+  setDraftReading,
   useDrafts,
 } from '../../services/chat/drafts.js'
 import { stopReadAloud } from '../../services/speech/readAloud.js'
@@ -68,20 +70,6 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
     if (files.length === 0 || useChatStore.getState().importingHistory) {
       return false
     }
-    const unsupported = route
-      ? files.find(
-          (file) =>
-            !canReadGatewayFile(file.name, gatewayFileMime(file.name, resolveMimeType(file)), route)
-        )
-      : undefined
-    if (unsupported) {
-      showToast({
-        key: 'attachmentUnsupportedByModel',
-        params: { name: unsupported.name },
-        type: 'error',
-      })
-      return false
-    }
     const error = addDraftFiles(sessionId, files)
     if (error) {
       showToast({ ...error, type: 'error' })
@@ -126,6 +114,60 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
   // 移动端录音时用频谱替代输入框内容
   const recording = voice.status === 'recording'
 
+  const readableBy = (file: File, model: typeof route) =>
+    canReadGatewayFile(file.name, gatewayFileMime(file.name, resolveMimeType(file)), model)
+  const readsFiles =
+    __PRIVATE_CHAT__ && !!route && attachments.some(({ file }) => readableBy(file, route))
+  const localSave =
+    __PRIVATE_CHAT__ &&
+    !text.trim() &&
+    attachments.length > 0 &&
+    !(draft.allowReading && readsFiles)
+  const fileControls = (
+    <>
+      <DraftAttachments items={attachments} onRemove={removeFile} />
+      {__PRIVATE_CHAT__ && attachments.length ? (
+        <div className={styles.attachmentPolicy}>
+          <label>
+            <input
+              type="checkbox"
+              checked={draft.allowReading && readsFiles}
+              disabled={!readsFiles}
+              onChange={(event) => setDraftReading(sessionId, event.currentTarget.checked)}
+            />
+            {t('allowCurrentModelToRead')}
+          </label>
+          <details>
+            <summary>{t('attachmentCompatibility')}</summary>
+            <ul>
+              {attachments.map(({ id, file }) => {
+                const compatible = routes.filter((model) => readableBy(file, model))
+                const unavailable = routes.filter((model) => !readableBy(file, model))
+                return (
+                  <li key={id}>
+                    <strong>{file.name}</strong>
+                    <div>
+                      {t('attachmentCanRead', {
+                        models:
+                          compatible.map(({ label }) => label).join('、') || t('noAttachmentModel'),
+                      })}
+                    </div>
+                    {unavailable.length ? (
+                      <div>
+                        {t('attachmentCannotRead', {
+                          models: unavailable.map(({ label }) => label).join('、'),
+                        })}
+                      </div>
+                    ) : null}
+                  </li>
+                )
+              })}
+            </ul>
+          </details>
+        </div>
+      ) : null}
+    </>
+  )
   const canSend = !importingHistory && !streaming && voice.status === 'idle' && draftReady
 
   const send = () => {
@@ -137,7 +179,7 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
       return
     }
     // 文本与上传完成态由提交动作读取最新快照，不使用上一次渲染的草稿。
-    if (!ensureApiKey() || !sendMessage(sessionId)) {
+    if ((!localSave && !ensureApiKey()) || !sendMessage(sessionId)) {
       return
     }
     stopReadAloud()
@@ -157,7 +199,7 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
         }
       }}
     >
-      {isMobile ? null : <DraftAttachments items={attachments} onRemove={removeFile} />}
+      {isMobile ? null : fileControls}
       <div className={styles.textareaWrapper}>
         <textarea
           ref={textareaRef}
@@ -245,22 +287,7 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
             className={styles.filePicker}
             disabled={importingHistory}
             multiple
-            accept={
-              route
-                ? [
-                    route?.images || route?.assistedImages
-                      ? 'image/png,image/jpeg,image/gif,image/webp,.png,.jpg,.jpeg,.gif,.webp'
-                      : '',
-                    '.pdf,application/pdf',
-                    route?.video ? 'video/mp4,video/webm' : '',
-                    'text/plain,.txt,.md,.tex,.sty,.cls,.csv,.tsv,.json,.xml,.html,.css,.py,.js,.ts,.bib,.svg',
-                  ]
-                    .filter(Boolean)
-                    .join(',')
-                : isMobile
-                  ? undefined
-                  : ACCEPT
-            }
+            accept={__PRIVATE_CHAT__ ? undefined : ACCEPT}
             onFiles={(files) => {
               if (acceptFiles(files)) {
                 showToast({ key: 'attachmentsAdded', params: { count: files.length } })
@@ -285,16 +312,17 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
             <button
               type="button"
               className={clsx(styles.sendButton, !canSend && styles.disabled)}
-              aria-label={t('send')}
+              aria-label={t(localSave ? 'saveAttachmentsLocally' : 'send')}
+              title={localSave ? t('saveAttachmentsLocally') : undefined}
               aria-disabled={!canSend}
               onClick={send}
             >
-              <IconSendOutline16 />
+              {localSave ? <IconDownloadOutline16 /> : <IconSendOutline16 />}
             </button>
           )}
         </div>
       </div>
-      {isMobile ? <DraftAttachments items={attachments} onRemove={removeFile} /> : null}
+      {isMobile ? fileControls : null}
       {dragging ? <DragMask /> : null}
     </div>
   )

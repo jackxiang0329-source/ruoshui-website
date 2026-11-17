@@ -10,6 +10,7 @@ import {
   canReadGatewayFile,
   describeUploadError,
   gatewayFileMime,
+  gatewayImage,
   isGatewayTextFile,
   uploadAttachment,
   useUploads,
@@ -200,9 +201,16 @@ const persist = (sessionId: string) => {
     const epoch = historyEpoch
     const files = pendingFiles.get(sessionId)
     void db
-      .saveSession(session, files)
-      .then(() => {
-        if (epoch !== historyEpoch || !getSession(sessionId)) {
+      .saveSession(
+        session,
+        files,
+        () =>
+          epoch === historyEpoch &&
+          !deletingSessions.has(sessionId) &&
+          getSession(sessionId) === session
+      )
+      .then((saved) => {
+        if (!saved || epoch !== historyEpoch || !getSession(sessionId)) {
           return
         }
         if (pendingFiles.get(sessionId) === files) {
@@ -568,11 +576,29 @@ export const sendMessage = (targetSessionId: string | null) => {
   if (get().importingHistory || !get().ready) {
     return false
   }
-  const prepared = prepareDraftMessage(getDraft(targetSessionId))
+  const draft = getDraft(targetSessionId)
+  const prepared = prepareDraftMessage(draft)
   if (!prepared) {
     return false
   }
   const { text, files } = prepared
+  const { routeId, routes } = useProviders.getState()
+  const route = routes.find(({ id }) => id === routeId)
+  const messageFiles = files.map<FileAttachment>(
+    ({ id, serverId, name, size, isImage, mimeType }) => {
+      const file = { id, serverId, name, size, isImage, mimeType }
+      if (!__PRIVATE_CHAT__) {
+        return file
+      }
+      return {
+        ...file,
+        localOnly:
+          !draft.allowReading ||
+          !canReadGatewayFile(file.name, gatewayFileMime(file.name, file.mimeType), route),
+      }
+    }
+  )
+  const localSave = __PRIVATE_CHAT__ && !text && messageFiles.every((file) => file.localOnly)
   const now = Date.now()
   let sessionId = targetSessionId
   if (
@@ -582,11 +608,15 @@ export const sendMessage = (targetSessionId: string | null) => {
     return false
   }
   if (sessionId === null) {
+    const title =
+      __PRIVATE_CHAT__ && !text
+        ? '附件对话'
+        : routeId
+          ? [...(text || files[0]?.name || '')].slice(0, 28).join('')
+          : ''
     const session: Session = {
       id: createId(),
-      title: useProviders.getState().routeId
-        ? [...(text || files[0]?.name || '')].slice(0, 28).join('')
-        : '',
+      title,
       createdAt: now,
       updatedAt: now,
       messages: [],
@@ -609,19 +639,16 @@ export const sendMessage = (targetSessionId: string | null) => {
     id: createId(),
     role: 'user',
     content: text,
-    files: files.map(({ id, serverId, name, size, isImage, mimeType }) => ({
-      id,
-      serverId,
-      name,
-      size,
-      isImage,
-      mimeType,
-    })),
+    files: messageFiles,
     createdAt: now,
   }
   const reply = createReply()
   updateSession(sessionId, (session) => ({
-    ...appendBranch(session, history.at(-1)?.id ?? null, [question, reply]),
+    ...appendBranch(
+      session,
+      history.at(-1)?.id ?? null,
+      localSave ? [question] : [question, reply]
+    ),
     updatedAt: now,
   }))
   if (files.length > 0) {
@@ -632,7 +659,9 @@ export const sendMessage = (targetSessionId: string | null) => {
   }
   persist(sessionId)
   clearSentDraft(targetSessionId)
-  void streamReply(sessionId, reply, { history, question })
+  if (!localSave) {
+    void streamReply(sessionId, reply, { history, question })
+  }
   return true
 }
 
@@ -948,6 +977,9 @@ async function prepareGatewayMessages(
       files.push({ name, mime, data: await encodeAttachment(blob, signal) })
     }
     for (const file of user.files) {
+      if (file.localOnly || (__PRIVATE_CHAT__ && (!latest || file.localOnly !== false))) {
+        continue
+      }
       signal.throwIfAborted()
       const blob = await loadAttachment(sessionId, file)
       if (!blob) {
@@ -1026,7 +1058,18 @@ async function prepareGatewayMessages(
           `This model cannot read ${file.name}. Switch models or start a new chat.`
         )
       }
-      await appendFile(file.name, mime, blob)
+      if (mime.startsWith('image/')) {
+        const image = await gatewayImage(blob, mime).catch(() => {
+          throw localizedError(
+            `本机无法解码「${file.name}」，原件已保存在本机。请转为 PNG 或 JPG 后再让模型读取。`,
+            `This device cannot decode ${file.name}. The original is stored locally. Convert it to PNG or JPG before sending it to a model.`
+          )
+        })
+        signal.throwIfAborted()
+        await appendFile(file.name, image.mime, image.blob)
+      } else {
+        await appendFile(file.name, mime, blob)
+      }
     }
     if (text || files.length) {
       messages.push({ role: 'user', text, files })
@@ -1329,11 +1372,12 @@ export async function receiveCloudSession(
   }
   const epoch = historyEpoch
   const cached = getSession(id)
-  const session = remote ? settleInterrupted(normalizeSession(remote)) : null
-  const applied = await db.applyCloudSession(id, mark, revision, session, preserveLocal)
+  const normalized = remote ? settleInterrupted(normalizeSession(remote)) : null
+  const applied = await db.applyCloudSession(id, mark, revision, normalized, preserveLocal)
   if (!applied || historyEpoch !== epoch) {
     return false
   }
+  const session = applied.session
   sessionLoads.delete(id)
   const additions = [session, applied.copy].filter((value): value is Session => Boolean(value))
   set((state) => {

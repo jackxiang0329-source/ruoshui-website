@@ -12,9 +12,9 @@ export type DraftAttachment = {
   previewUrl: string | null
 }
 
-type Draft = { text: string; attachments: DraftAttachment[] }
+type Draft = { text: string; attachments: DraftAttachment[]; allowReading: boolean }
 
-export const EMPTY_DRAFT: Draft = { text: '', attachments: [] }
+export const EMPTY_DRAFT: Draft = { text: '', attachments: [], allowReading: false }
 
 /** 草稿只保存在本次页面的内存中，独立于会话详情缓存；null 是新对话的草稿。 */
 export const useDrafts = create<{ drafts: Map<string | null, Draft> }>(() => ({
@@ -39,6 +39,9 @@ const updateDraft = (sessionId: string | null, update: (draft: Draft) => Draft) 
 export const setDraftText = (sessionId: string | null, text: string) =>
   updateDraft(sessionId, (draft) => ({ ...draft, text }))
 
+export const setDraftReading = (sessionId: string | null, allowReading: boolean) =>
+  updateDraft(sessionId, (draft) => ({ ...draft, allowReading }))
+
 /** Keep attachments local until the selected model receives the message. */
 export const addDraftFiles = (
   sessionId: string | null,
@@ -60,7 +63,11 @@ export const addDraftFiles = (
       previewUrl: image ? URL.createObjectURL(file) : null,
     }
   })
-  updateDraft(sessionId, (draft) => ({ ...draft, attachments: [...draft.attachments, ...added] }))
+  updateDraft(sessionId, (draft) => ({
+    ...draft,
+    allowReading: false,
+    attachments: [...draft.attachments, ...added],
+  }))
   return null
 }
 

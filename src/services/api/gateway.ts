@@ -1,4 +1,5 @@
 import { appUrl } from '../../app/basePath.js'
+import { deviceRouteId, useProviders } from '../providers.js'
 import { ApiError, request } from './client.js'
 import { claudeExecutionResult, normalizeNativeStream } from './nativeGateway.js'
 import { readMessageEvent } from './parseEvent.js'
@@ -281,13 +282,27 @@ export async function* streamGateway(
   },
   signal: AbortSignal
 ): AsyncGenerator<MessageStreamEvent> {
+  const device =
+    __PRIVATE_CHAT__ && body.route === deviceRouteId ? useProviders.getState().deviceApi : null
+  if (__PRIVATE_CHAT__ && body.route === deviceRouteId && !device) {
+    throw new ApiError('protocol', '请先在模型服务中设置本机 API。')
+  }
   const response = await request(appUrl('api/chat'), {
     method: 'POST',
     headers: {
       ...(__PRIVATE_CHAT__ ? {} : { Authorization: `Bearer ${token}` }),
       'Content-Type': 'application/json',
+      ...(device ? { 'X-SQRS-Device-Key': device.key } : {}),
     },
-    body: JSON.stringify(body),
+    body: JSON.stringify(
+      device
+        ? {
+            ...body,
+            fallback: false,
+            device: { provider: device.provider, model: device.model, images: device.images },
+          }
+        : body
+    ),
     signal,
   })
   const model = decodeURIComponent(response.headers.get('X-Chat-Model') ?? '')

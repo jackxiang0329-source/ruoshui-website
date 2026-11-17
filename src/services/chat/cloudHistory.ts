@@ -22,9 +22,7 @@ function portable(session: Session): Session {
   return {
     ...session,
     messages: session.messages.map((message) =>
-      message.role === 'user'
-        ? { ...message, files: message.files.map((file) => ({ ...file, serverId: null })) }
-        : message
+      message.role === 'user' ? { ...message, files: [] } : message
     ),
   }
 }
@@ -93,12 +91,14 @@ async function runSync(signal: AbortSignal) {
         continue
       }
       const differs =
-        session && JSON.stringify(portable(session)) !== JSON.stringify(record.session)
+        session &&
+        JSON.stringify(portable(session)) !==
+          JSON.stringify(record.session ? portable(record.session) : null)
       const copied = await receiveCloudSession(
         id,
         mark,
         record.revision,
-        record.session,
+        record.session ? portable(record.session) : null,
         Boolean(dirty && differs)
       )
       if (copied) {
