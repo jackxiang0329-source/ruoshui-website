@@ -440,3 +440,30 @@
     min-height: 40px;
   }
 }
+
+.ds-formula {
+  min-width: 0;
+  max-width: 100%;
+  margin-block: 10px;
+}
+
+.ds-formula-inspect {
+  display: block;
+  width: fit-content;
+  margin-inline-start: auto;
+  color: var(--dsw-alias-brand-text);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.ds-formula-zoom {
+  max-width: 100%;
+  overflow-x: auto;
+  font-size: 1.35em;
+}
+
+.ds-formula-source {
+  max-width: 100%;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

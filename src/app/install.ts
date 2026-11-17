@@ -8,7 +8,10 @@ export const useInstallApp = create<{
   install: (() => Promise<void>) | null
 }>(() => ({ installed: false, install: null }))
 
+export const isAndroidShell = () => /\bSQRSAndroid\//.test(navigator.userAgent)
+
 export const isStandaloneApp = () =>
+  isAndroidShell() ||
   window.matchMedia('(display-mode: standalone)').matches ||
   (navigator as Navigator & { standalone?: boolean }).standalone === true
 

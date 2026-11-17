@@ -465,27 +465,28 @@
 
 .nativeFileChoices {
   display: grid;
-  flex-shrink: 0;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
-  padding: 10px;
-  border-bottom: 1px solid var(--dsw-alias-border-l2);
-  touch-action: manipulation;
 }
 
-.nativeFileChoices .attachmentSource {
+.nativeFileChoices button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
   min-width: 0;
-  min-height: 62px;
+  min-height: 70px;
+  padding: 6px 2px;
+  border: 1px solid var(--dsw-alias-border-l2);
   border-radius: 14px;
+  color: var(--dsw-alias-label-primary);
   background-color: var(--dsw-alias-bg-skeleton);
+  font: inherit;
   font-size: 13px;
-  font-weight: 500;
   line-height: 18px;
-  text-align: center;
-
-  > span {
-    flex-direction: column;
-  }
+  touch-action: manipulation;
+  cursor: pointer;
 
   svg {
     width: 21px;
@@ -496,11 +497,68 @@
   &:active {
     background-color: var(--dsw-alias-interactive-bg-hover);
   }
+
+  &:disabled {
+    opacity: 0.5;
+  }
 }
 
-.nativeFileChoices a {
-  grid-column: 1 / -1;
-  justify-self: end;
+.cameraPreview video {
+  width: 100%;
+  height: auto;
+  max-height: 40vh;
+  object-fit: contain;
+  border-radius: 12px;
+}
+
+.cameraPreview button {
+  min-height: 44px;
+}
+
+.nativeFileFallback {
+  margin-top: 14px;
   font-size: 13px;
-  color: var(--dsw-alias-interactive-primary);
+}
+
+.nativeFileFallback label {
+  display: grid;
+  gap: 3px;
+  margin-block: 8px;
+}
+
+.nativeFileFallback input {
+  width: 100%;
+  min-height: 44px;
+  font-size: 16px;
+}
+
+.requestDetails,
+.quickPrompts {
+  color: var(--dsw-alias-label-2);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.requestDetails {
+  margin: 0 0 4px;
+}
+
+.quickPrompts summary {
+  cursor: pointer;
+  width: fit-content;
+}
+
+.quickPrompts div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-block: 5px;
+}
+
+.quickPrompts button {
+  padding: 5px 8px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 8px;
+  color: inherit;
+  cursor: pointer;
 }

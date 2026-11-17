@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   emptyNativeTools,
   loadRoutes,
@@ -20,6 +20,7 @@ import {
 import { createId } from '../../utils/id.js'
 import { useSettings } from '../../services/settings.js'
 import { ApiError } from '../../services/api/client.js'
+import { testDeviceConnection } from '../../services/api/gateway.js'
 import { Button } from '../base/Button.js'
 import { useInstallApp } from '../../app/install.js'
 import { useTranslate } from '../../i18n/index.js'
@@ -357,42 +358,131 @@ function DeviceApiForm() {
     setKey('')
     setNotice('')
   }
+  const [testing, setTesting] = useState(false)
+  const testController = useRef<AbortController | null>(null)
+  useEffect(() => () => testController.current?.abort(), [])
+  const readForm = () => {
+    const url = provider === 'custom' ? compatibleEndpoint(endpoint) : undefined
+    if (provider === 'custom' && !url) {
+      setNotice(t('请输入有效的 HTTPS 中转地址。', 'Enter a valid HTTPS relay endpoint.'))
+      return undefined
+    }
+    const apiKey =
+      key.trim() || (saved?.provider === provider && saved?.endpoint === url ? saved.key : '')
+    const modelId = model.trim()
+    if (
+      !deviceModelPattern.test(modelId) ||
+      (provider === 'gemini' && !/^[A-Za-z0-9._-]+$/.test(modelId)) ||
+      !/^[!-~]{1,512}$/.test(apiKey)
+    ) {
+      setNotice(
+        t(
+          '请检查模型 ID 和 API Key。更换服务商或地址后需要重新填写密钥。',
+          'Check the model ID and API key. A new provider or endpoint requires a key.'
+        )
+      )
+      return undefined
+    }
+    return {
+      id: saved?.id ?? deviceRoutePrefix + createId(),
+      label: label.trim() || modelId,
+      provider,
+      model: modelId,
+      key: apiKey,
+      images,
+      endpoint: url,
+      viaSite: provider === 'custom' && viaSite,
+    }
+  }
+  const testConnection = async () => {
+    const profile = readForm()
+    if (!profile || testController.current) {
+      return
+    }
+    const controller = new AbortController()
+    testController.current = controller
+    const timer = setTimeout(
+      () => controller.abort(new DOMException('Timed out', 'TimeoutError')),
+      15000
+    )
+    setTesting(true)
+    setNotice(t('正在测试连接…', 'Testing connection…'))
+    try {
+      await testDeviceConnection(profile, controller.signal)
+      setNotice(t('API 已响应，当前模型可用。', 'The API responded. This model is available.'))
+    } catch (error) {
+      const status = error instanceof ApiError ? error.status : undefined
+      const message = error instanceof ApiError ? error.message : ''
+      if (controller.signal.reason?.name === 'TimeoutError') {
+        setNotice(
+          t(
+            '连接超时，请检查网络或 API 地址。',
+            'Connection timed out. Check the network or API URL.'
+          )
+        )
+      } else if (controller.signal.aborted) {
+        return
+      } else if (
+        status === 402 ||
+        /insufficient[_ ](?:balance|quota)|billing[_ ]hard[_ ]limit/i.test(message)
+      ) {
+        setNotice(t('API 余额或配额不足。', 'The API balance or quota is insufficient.'))
+      } else if (status === 401) {
+        setNotice(t('API 密钥无效或过期。', 'The API key is invalid or expired.'))
+      } else if (status === 403) {
+        setNotice(
+          t(
+            '访问被拒绝，请检查模型权限或站点转发白名单。',
+            'Access denied. Check model permissions or the site relay allowlist.'
+          )
+        )
+      } else if (
+        status === 404 ||
+        /model[_ ]not[_ ]found|unknown model|invalid model/i.test(message)
+      ) {
+        setNotice(
+          t(
+            '模型或 API 路径不存在，请检查模型 ID 和地址。',
+            'Model or API path not found. Check the model ID and URL.'
+          )
+        )
+      } else if (status === 429) {
+        setNotice(
+          t('服务商限流，请稍后手动重试。', 'The provider is rate limiting. Retry when ready.')
+        )
+      } else if (error instanceof ApiError && error.kind === 'network') {
+        setNotice(
+          t(
+            '无法连接，请检查网络、地址和跨域配置。',
+            'Could not connect. Check the network, URL and cross-origin settings.'
+          )
+        )
+      } else {
+        setNotice(
+          t(
+            'API 测试失败，请检查服务商的配置和状态。',
+            'The API test failed. Check the provider configuration and status.'
+          )
+        )
+      }
+    } finally {
+      clearTimeout(timer)
+      testController.current = null
+      setTesting(false)
+    }
+  }
   return (
     <form
       onSubmit={(event) => {
         event.preventDefault()
-        const url = provider === 'custom' ? compatibleEndpoint(endpoint) : undefined
-        if (provider === 'custom' && !url) {
-          setNotice(t('请输入有效的 HTTPS 中转地址。', 'Enter a valid HTTPS relay endpoint.'))
+        if (testing) {
           return
         }
-        const apiKey =
-          key.trim() || (saved?.provider === provider && saved?.endpoint === url ? saved.key : '')
-        const modelId = model.trim()
-        if (
-          !deviceModelPattern.test(modelId) ||
-          (provider === 'gemini' && !/^[A-Za-z0-9._-]+$/.test(modelId)) ||
-          !/^[!-~]{1,512}$/.test(apiKey)
-        ) {
-          setNotice(
-            t(
-              '请检查模型 ID 和 API Key。更换服务商或地址后需要重新填写密钥。',
-              'Check the model ID and API key. A new provider or endpoint requires a key.'
-            )
-          )
+        const profile = readForm()
+        if (!profile) {
           return
         }
-        const id = saved?.id ?? deviceRoutePrefix + createId()
-        const profile = {
-          id,
-          label: label.trim() || modelId,
-          provider,
-          model: modelId,
-          key: apiKey,
-          images,
-          endpoint: url,
-          viaSite: provider === 'custom' && viaSite,
-        }
+        const { id } = profile
         const next = saved
           ? profiles.map((entry) => (entry.id === id ? profile : entry))
           : [...profiles, profile]
@@ -411,8 +501,8 @@ function DeviceApiForm() {
       <strong>{t('本机 API 配置', 'Device API configuration')}</strong>
       <p>
         {t(
-          '可保存多套官方接口和中转配置，保存后在对话顶部切换。密钥保存在此设备。',
-          'Save multiple official or relay connections, then switch models in the chat header. Keys are stored on this device.'
+          '可保存多套官方接口和中转配置，保存后在对话顶部切换。密钥保存在此设备。经站点转发时，问题和已授权的附件会发给所选服务商。',
+          'Save multiple official or relay connections, then switch models in the chat header. Keys are stored on this device. When relaying through the site, prompts and authorized attachments are sent to the chosen provider.'
         )}
       </p>
       <label>
@@ -526,9 +616,23 @@ function DeviceApiForm() {
         </label>
       ) : null}
       <div className="provider-settings-row">
-        <Button size="m" type="submit">
+        <Button size="m" type="submit" disabled={testing}>
           {t('保存并使用', 'Save and use')}
         </Button>
+        <Button
+          size="m"
+          variant="outlined"
+          disabled={testing}
+          onClick={() => void testConnection()}
+        >
+          {t('测试连接', 'Test connection')}
+        </Button>
+        <p>
+          {t(
+            '测试只发送一条短消息，可能消耗少量 API 额度。测试时不会发送草稿或附件。',
+            'This sends one short message and may use a small API allowance. Drafts and attachments are excluded.'
+          )}
+        </p>
         {saved ? (
           <Button
             size="m"

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { maxPdfDownloadBytes } from '../../services/pdfDownload.js'
+import { isAndroidShell } from '../../app/install.js'
 import { useIsMobile, usePrimaryTouch } from '../../app/viewport.js'
 import type { SiglumCompiler } from '@siglum/engine/compiler'
 import {
@@ -39,7 +40,11 @@ import styles from './Tools.module.css'
 
 function canSharePdf(file: File): boolean {
   try {
-    return typeof navigator.share === 'function' && navigator.canShare?.({ files: [file] }) === true
+    return (
+      !isAndroidShell() &&
+      typeof navigator.share === 'function' &&
+      navigator.canShare?.({ files: [file] }) === true
+    )
   } catch {
     return false
   }
@@ -278,33 +283,6 @@ export const LatexTool = ({
     pdf && pdfUrl ? (
       mobile ? (
         <div className={styles.pdfMobileSave}>
-          {__PRIVATE_CHAT__ && pdf.size <= maxPdfDownloadBytes ? (
-            <div className={styles.pdfSaveAlternatives}>
-              {browserDownloadUrl ? (
-                <>
-                  <a href={browserDownloadUrl} target="_blank" rel="noopener noreferrer">
-                    打开浏览器下载页
-                  </a>
-                  <button type="button" onClick={() => void copyBrowserLink(browserDownloadUrl)}>
-                    复制下载链接
-                  </button>
-                  <small>请在 10 分钟内使用此链接。</small>
-                </>
-              ) : (
-                <>
-                  <button
-                    type="button"
-                    className={styles.compileAction}
-                    disabled={browserHandoff !== null}
-                    onClick={() => void createBrowserLink(pdf)}
-                  >
-                    {browserHandoff ? '正在生成下载链接…' : '生成浏览器下载链接'}
-                  </button>
-                  <small>开启后，本站临时接收并缓存加密后的 PDF。</small>
-                </>
-              )}
-            </div>
-          ) : null}
           {canSharePdf(pdf) ? (
             <button
               type="button"
@@ -313,7 +291,7 @@ export const LatexTool = ({
               onClick={() => void sharePdf(pdf)}
             >
               <IconExportDocument16 />
-              保存到文件
+              保存到手机
             </button>
           ) : (
             <a
@@ -321,11 +299,11 @@ export const LatexTool = ({
               className={styles.documentAction}
               download={localLinks ? undefined : pdf.name}
               onClick={() =>
-                setShareError('已发起下载。如果手机没有响应，请展开「其他保存方式」。')
+                setShareError('已发起本机保存。若未显示系统保存界面，请展开「其他保存方式」。')
               }
             >
               <IconExportDocument16 />
-              下载 PDF
+              保存到手机
             </a>
           )}
           <details>
@@ -346,6 +324,36 @@ export const LatexTool = ({
                 <a href={localLinks.open} target="_blank" rel="noreferrer">
                   打开 PDF 原件
                 </a>
+              ) : null}
+              {__PRIVATE_CHAT__ && pdf.size <= maxPdfDownloadBytes ? (
+                <div className={styles.pdfSaveAlternatives}>
+                  {browserDownloadUrl ? (
+                    <>
+                      <a href={browserDownloadUrl} target="_blank" rel="noopener noreferrer">
+                        打开浏览器下载页
+                      </a>
+                      <button
+                        type="button"
+                        onClick={() => void copyBrowserLink(browserDownloadUrl)}
+                      >
+                        复制下载链接
+                      </button>
+                      <small>请在 10 分钟内使用此链接。</small>
+                    </>
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        className={styles.compileAction}
+                        disabled={browserHandoff !== null}
+                        onClick={() => void createBrowserLink(pdf)}
+                      >
+                        {browserHandoff ? '正在生成下载链接…' : '生成浏览器下载链接'}
+                      </button>
+                      <small>开启后，本站临时接收并缓存加密后的 PDF。</small>
+                    </>
+                  )}
+                </div>
               ) : null}
               {__PRIVATE_CHAT__ && pdf.size <= maxPdfDownloadBytes ? (
                 <>

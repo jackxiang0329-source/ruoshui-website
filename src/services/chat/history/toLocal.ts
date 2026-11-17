@@ -18,8 +18,8 @@ import { sessionFilesDir } from './paths.js'
 
 export type LocalSession = {
   session: Session
-  /** 本会话目录下应存在的图片：ZIP 条目名 → 文件 ID */
-  images: Map<string, string>
+  /** 本会话目录下应存在的附件：ZIP 条目名 → 文件 ID */
+  attachments: Map<string, string>
 }
 
 const time = (value: string) => Date.parse(value)
@@ -39,6 +39,7 @@ const toFile = (file: FileEntry): FileAttachment => ({
   name: file.file_name,
   size: file.file_size,
   isImage: file.is_image,
+  ...(__PRIVATE_CHAT__ ? { localOnly: true } : {}),
   // 图片身份来自归档；原件随后从 ZIP 读取后补充具体 MIME。
   mimeType: '',
 })
@@ -278,7 +279,7 @@ const buildTree = (file: SessionFile): Pick<Session, 'messages' | 'rootMessageId
   return { messages, rootMessageId: current.id }
 }
 
-/** 转换单个会话，并列出本会话目录下需要从 ZIP 读取的图片。 */
+/** 转换单个会话，并列出本会话目录下需要从 ZIP 读取的附件。 */
 export const toLocalSession = (file: SessionFile): LocalSession => {
   const session: Session = {
     id: file.id,
@@ -288,31 +289,28 @@ export const toLocalSession = (file: SessionFile): LocalSession => {
     updatedAt: time(file.updated_at),
     ...buildTree(file),
   }
-  const images = new Map<string, string>()
+  const attachments = new Map<string, string>()
   for (const message of file.messages) {
     for (const item of message.fragments) {
       if (item.type !== 'FILE') {
         continue
       }
       for (const entry of item.files) {
-        if (!entry.is_image) {
-          continue
-        }
         // 读取端把条目名规范为 NFC，引用也按同样规则比较。
         const path = entry.export_path?.normalize('NFC')
         if (path === undefined) {
           continue
         }
-        // 图片只能在本会话目录下，同一条目不能对应不同文件。
+        // 附件只能在本会话目录下，同一条目不能对应不同文件。
         if (
           !path.startsWith(sessionFilesDir(file.id)) ||
-          (images.get(path) ?? entry.id) !== entry.id
+          (attachments.get(path) ?? entry.id) !== entry.id
         ) {
           fail('backupInvalidFiles')
         }
-        images.set(path, entry.id)
+        attachments.set(path, entry.id)
       }
     }
   }
-  return { session, images }
+  return { session, attachments }
 }

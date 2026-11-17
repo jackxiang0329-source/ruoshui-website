@@ -25,7 +25,7 @@ export const SessionView = ({
   return (
     <div className={styles.view}>
       <ChatHeader title={title} siderCollapsed={siderCollapsed} streaming={streaming} />
-      <MessageList session={session} streaming={streaming} />
+      <MessageList key={session.id} session={session} streaming={streaming} />
       {composer}
     </div>
   )

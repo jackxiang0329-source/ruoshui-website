@@ -1,6 +1,6 @@
 import { appUrl } from '../../app/basePath.js'
 import clsx from 'clsx'
-import { useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import {
   IconDarkOutline16,
   IconDataOutline16,
@@ -538,13 +538,25 @@ const ImportConfirm = ({
           <Button variant="outlined" size="m" autoFocus onClick={historyImport.cancel}>
             {t('cancel')}
           </Button>
-          <Button variant="dangerOutlined" size="m" onClick={() => void historyImport.confirm()}>
+          <Button
+            variant="dangerOutlined"
+            size="m"
+            disabled={historyImport.count === null}
+            onClick={() => void historyImport.confirm()}
+          >
             {t('historyImportConfirm')}
           </Button>
         </>
       }
     >
       <div className={styles.importConfirmText}>{t('historyImportConfirmDescription')}</div>
+      <p role="status">
+        {historyImport.previewFailed
+          ? t('historyImportFailed')
+          : historyImport.count === null
+            ? t('archiveInspect')
+            : t('archiveCount', { count: historyImport.count })}
+      </p>
     </Modal>
   )
 }
@@ -649,9 +661,35 @@ const useHistoryImport = () => {
   const [busy, setBusy] = useState(false)
   const [status, setStatus] = useState<Status>(null)
   const importing = useRef(false)
+  const [preview, setPreview] = useState<{ file: File; count: number | null }>()
+  useEffect(() => {
+    if (!file) {
+      return
+    }
+    let current = true
+    void import('../../services/chat/history/importArchive.js')
+      .then(({ inspectArchiveCount }) => inspectArchiveCount(file))
+      .then(
+        (count) => {
+          if (current) {
+            setPreview({ file, count })
+          }
+        },
+        () => {
+          if (current) {
+            setPreview({ file, count: null })
+          }
+        }
+      )
+    return () => {
+      current = false
+    }
+  }, [file])
+  const count = preview?.file === file ? (preview?.count ?? null) : null
+  const previewFailed = !!file && preview?.file === file && preview.count === null
 
   const confirm = async () => {
-    if (!file || importing.current) {
+    if (!file || count === null || importing.current) {
       return
     }
     importing.current = true
@@ -669,7 +707,16 @@ const useHistoryImport = () => {
     }
   }
 
-  return { file, busy, status, select: setFile, cancel: () => setFile(null), confirm }
+  return {
+    file,
+    busy,
+    status,
+    count,
+    previewFailed,
+    select: setFile,
+    cancel: () => setFile(null),
+    confirm,
+  }
 }
 
 /** 导入 = 覆盖：用选中文件替换本地全部会话与附件。 */
@@ -736,7 +783,7 @@ const ExportHistory = ({ disabled }: { disabled: boolean }) => {
   return (
     <SettingCell
       label={t('exportAllLabel')}
-      description={t('historyExportDescription')}
+      description={t('historyExportDescription') + ' ' + t('archiveNoCredentials')}
       status={status}
       action={
         <Button

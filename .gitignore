@@ -16,3 +16,8 @@ tmp/
 dist-sqrs/
 dist-study/
 *-Private-Login.txt
+
+/android/out/
+*.apk
+*.jks
+*.p12

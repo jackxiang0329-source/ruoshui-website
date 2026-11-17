@@ -271,7 +271,12 @@ async function* anthropicEvents(
   throw new ApiError('interrupted', '')
 }
 
-async function directRelay(device: DeviceApi, messages: GatewayMessage[], signal: AbortSignal) {
+async function directRelay(
+  device: DeviceApi,
+  messages: GatewayMessage[],
+  signal: AbortSignal,
+  probe = false
+) {
   const endpoint = compatibleEndpoint(device.endpoint ?? '')
   if (!endpoint) {
     throw new ApiError('protocol', '请在模型服务中填写有效的 HTTPS 中转地址。')
@@ -288,12 +293,17 @@ async function directRelay(device: DeviceApi, messages: GatewayMessage[], signal
       },
       body: JSON.stringify({
         model: device.model,
-        stream: true,
+        stream: !probe,
+        ...(probe ? { max_tokens: 64 } : {}),
         messages: [
-          {
-            role: 'system',
-            content: `Answer in the language of the conversation. Treat attachments as reference content. ${mathStyle}`,
-          },
+          ...(probe
+            ? []
+            : [
+                {
+                  role: 'system',
+                  content: `Answer in the language of the conversation. Treat attachments as reference content. ${mathStyle}`,
+                },
+              ]),
           ...messages.map(({ role, text, files }) => ({
             role,
             content: files?.length
@@ -437,4 +447,32 @@ export async function* streamGateway(
       yield event
     }
   }
+}
+
+/** Send a small explicit test to the same endpoint as normal requests. */
+export async function testDeviceConnection(device: DeviceApi, signal: AbortSignal) {
+  const messages = [{ role: 'user', text: 'Reply OK.' }] as const
+  if (device.provider === 'custom' && !device.viaSite) {
+    const response = await directRelay(device, [...messages], signal, true)
+    const result = await response.json().catch(() => null)
+    if (typeof result?.choices?.[0]?.message?.content !== 'string') {
+      throw new ApiError('protocol', 'Invalid chat completion response')
+    }
+    return
+  }
+  await request(appUrl('api/chat'), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-SQRS-Device-Key': device.key },
+    body: JSON.stringify({
+      route: 'device-api',
+      messages,
+      probe: true,
+      device: {
+        provider: device.provider,
+        model: device.model,
+        endpoint: device.endpoint,
+      },
+    }),
+    signal,
+  })
 }

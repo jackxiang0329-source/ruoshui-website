@@ -3,7 +3,7 @@ import { createId } from '../../utils/id.js'
 import { toSessionSummary, type Session, type SessionSummary } from './types.js'
 
 /** IndexedDB 存储结构版本；新增或调整存储、索引时递增。 */
-const DB_VERSION = 12
+const DB_VERSION = 13
 
 /** 文件原件按附件的本地 id 存储，所有引用同一 id 的消息共用一份；用于缩略图、打开查看，以及没有 serverId 时补传。 */
 export type StoredFile = {
@@ -21,7 +21,16 @@ export type CloudHistoryMark = {
   change: string | null
 }
 
+export type StoredDraft = {
+  id: string
+  revision: string
+  text: string
+  allowReading: boolean
+  attachments: { id: string; file: File }[]
+}
+
 interface ChatDB extends DBSchema {
+  drafts: { key: string; value: StoredDraft }
   /** 当前使用的会话，界面读写都在这里 */
   sessions: { key: string; value: Session }
   sessionSummaries: {
@@ -78,6 +87,7 @@ const getDB = () =>
         'sessionsStaging',
         'filesStaging',
         'cloudHistory',
+        'drafts',
       ] as const) {
         if (!db.objectStoreNames.contains(name)) {
           db.createObjectStore(name, { keyPath: 'id' })
@@ -102,6 +112,17 @@ export const loadSessionSummaries = async (): Promise<SessionSummary[]> =>
 export const loadSession = async (id: string): Promise<Session | undefined> =>
   (await getDB()).get('sessions', id)
 
+export const loadDrafts = async () => (await getDB()).getAll('drafts')
+
+export const writeDraft = async (id: string, draft?: StoredDraft) => {
+  const db = await getDB()
+  if (draft) {
+    await db.put('drafts', draft)
+  } else {
+    await db.delete('drafts', id)
+  }
+}
+
 const markCloudChange = async (
   store: {
     get(id: string): Promise<CloudHistoryMark | undefined>
@@ -116,13 +137,14 @@ const markCloudChange = async (
 export const saveSession = async (
   session: Session,
   files: StoredFile[] = [],
-  canRetry = () => true
+  canRetry = () => true,
+  submittedDraft?: Pick<StoredDraft, 'id' | 'revision'>
 ) => {
   const summary = storedSummary(session)
   const db = await getDB()
   const write = async (originals: FileRecord[]) => {
     const tx = db.transaction(
-      ['sessions', 'sessionSummaries', 'files', 'cloudHistory'],
+      ['sessions', 'sessionSummaries', 'files', 'cloudHistory', 'drafts'],
       'readwrite'
     )
     await Promise.all([
@@ -134,6 +156,12 @@ export const saveSession = async (
           await tx.objectStore('sessions').put(session)
           await tx.objectStore('sessionSummaries').put(summary)
           await markCloudChange(tx.objectStore('cloudHistory'), session.id)
+          if (submittedDraft) {
+            const drafts = tx.objectStore('drafts')
+            if ((await drafts.get(submittedDraft.id))?.revision === submittedDraft.revision) {
+              await drafts.delete(submittedDraft.id)
+            }
+          }
         } catch (error) {
           abortTransaction(tx)
           throw error
@@ -189,7 +217,7 @@ export const renameSession = async (id: string, title: string): Promise<void> =>
 /** 删除会话，仅清理已无会话引用的本地原件；远端文件不删。 */
 export const deleteSession = async (sessionId: string): Promise<void> => {
   const tx = (await getDB()).transaction(
-    ['sessions', 'sessionSummaries', 'files', 'cloudHistory'],
+    ['sessions', 'sessionSummaries', 'files', 'cloudHistory', 'drafts'],
     'readwrite'
   )
   await Promise.all([
@@ -199,6 +227,7 @@ export const deleteSession = async (sessionId: string): Promise<void> => {
         const summary = await summaries.get(sessionId)
         await tx.objectStore('sessions').delete(sessionId)
         await summaries.delete(sessionId)
+        await tx.objectStore('drafts').delete('session:' + sessionId)
         await markCloudChange(tx.objectStore('cloudHistory'), sessionId)
         for (const id of summary?.fileIds ?? []) {
           if ((await summaries.index('fileIds').count(id)) === 0) {
@@ -279,7 +308,15 @@ export const updateStagingFileTypes = async (types: ReadonlyMap<string, string>)
 export const commitStaging = async (): Promise<SessionSummary[]> => {
   const summaries: SessionSummary[] = []
   const tx = (await getDB()).transaction(
-    ['sessions', 'sessionSummaries', 'files', 'sessionsStaging', 'filesStaging', 'cloudHistory'],
+    [
+      'sessions',
+      'sessionSummaries',
+      'files',
+      'sessionsStaging',
+      'filesStaging',
+      'cloudHistory',
+      'drafts',
+    ],
     'readwrite'
   )
   const move = async (from: 'sessionsStaging' | 'filesStaging', to: 'sessions' | 'files') => {
@@ -289,6 +326,7 @@ export const commitStaging = async (): Promise<SessionSummary[]> => {
       if (to === 'sessions') {
         await tx.objectStore('sessionSummaries').clear()
         await tx.objectStore('cloudHistory').clear()
+        await tx.objectStore('drafts').clear()
       }
       for (
         let cursor = await tx.objectStore(from).openCursor();

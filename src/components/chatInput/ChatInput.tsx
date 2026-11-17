@@ -1,5 +1,5 @@
 import clsx from 'clsx'
-import { memo, useCallback, useEffect, useId, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useRef, useState } from 'react'
 import {
   IconGlobeLanguageOutline14,
   IconDownloadOutline16,
@@ -12,7 +12,8 @@ import { setSearch, setThinking, useSettings } from '../../services/settings.js'
 import { useIsMobile, usePrimaryTouch } from '../../app/viewport.js'
 import { sendMessage, stopReply, useChatStore } from '../../services/chat/store.js'
 import {
-  addDraftFiles,
+  addDraftFilesBatch,
+  type RejectedAttachment,
   EMPTY_DRAFT,
   getDraft,
   prepareDraftMessage,
@@ -23,9 +24,8 @@ import {
 } from '../../services/chat/drafts.js'
 import { stopReadAloud } from '../../services/speech/readAloud.js'
 import { FilePicker } from '../base/FilePicker.js'
-import { IconCamera16, IconPhotoLibrary16, IconTextDocument16 } from '../base/documentIcons.js'
-import { appBasePath, browserChatPath } from '../../app/basePath.js'
 import { Tooltip } from '../base/Tooltip.js'
+import { compatibleEndpoint, deviceApiPresets } from '../../services/deviceApi.js'
 import { useProviders } from '../../services/providers.js'
 import { ensureApiKey } from '../settings/settingsDialogState.js'
 import { DragMask, useFileDrop } from './DragMask.js'
@@ -38,22 +38,12 @@ import {
   resolveMimeType,
 } from '../../services/attachments.js'
 import { DraftAttachments } from './DraftAttachments.js'
+import { MobileAttachments } from './MobileAttachments.js'
 import { useVoiceInput } from './useVoiceInput.js'
 import { VoiceButton } from './VoiceButton.js'
 import { Spectrum } from './Spectrum.js'
 import { useTranslate } from '../../i18n/index.js'
 import styles from './ChatInput.module.css'
-
-const attachmentSources = [
-  {
-    key: 'selectAttachmentFile',
-    Icon: IconTextDocument16,
-    accept: __PRIVATE_CHAT__ ? undefined : ACCEPT,
-    capture: undefined,
-  },
-  { key: 'selectAttachmentPhoto', Icon: IconPhotoLibrary16, accept: 'image/*', capture: undefined },
-  { key: 'takeAttachmentPhoto', Icon: IconCamera16, accept: 'image/*', capture: 'environment' },
-] as const
 
 /** 输入框：自适应高度的文本框 + 文件 + 深度思考与智能搜索开关 + 语音输入 + 发送 / 停止 */
 export const ChatInput = memo(function ChatInput({ sessionId }: { sessionId: string | null }) {
@@ -61,15 +51,25 @@ export const ChatInput = memo(function ChatInput({ sessionId }: { sessionId: str
   return <Input key={sessionId === null ? 'new' : `session:${sessionId}`} sessionId={sessionId} />
 })
 
+const quickPrompts = [
+  ['promptStrictProof', 'promptStrictProofText'],
+  ['promptCheckConditions', 'promptCheckConditionsText'],
+  ['promptHint', 'promptHintText'],
+  ['promptReview', 'promptReviewText'],
+] as const
+
 const Input = ({ sessionId }: { sessionId: string | null }) => {
   const t = useTranslate()
   const draft = useDrafts((state) => state.drafts.get(sessionId) ?? EMPTY_DRAFT)
+  const draftSaveFailed = useDrafts((state) => state.saveFailed)
   const { text, attachments } = draft
   const setText = (value: string) => setDraftText(sessionId, value)
   const draftReady = text.trim().length > 0 || attachments.length > 0
   const routes = useProviders((state) => state.routes)
   const routeId = useProviders((state) => state.routeId)
   const route = routes.find((item) => item.id === routeId)
+  const profiles = useProviders((state) => state.deviceProfiles)
+  const profile = profiles.find(({ id }) => id === routeId)
   const deepseekKey = useSettings((state) => state.apiKey)
   const streaming = useChatStore(
     (state) => sessionId !== null && Object.hasOwn(state.streaming, sessionId)
@@ -80,10 +80,20 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
   const mobileKeyboard = usePrimaryTouch() && isMobile
   const search = useSettings((state) => state.search)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
-  const attachmentMenuId = useId()
   const [attachmentMenu, setAttachmentMenu] = useState(false)
   const pendingCheck = useRef<AbortController | null>(null)
   const [checkingFiles, setCheckingFiles] = useState(false)
+  const [rejectedFiles, setRejectedFiles] = useState<RejectedAttachment[]>([])
+  const [online, setOnline] = useState(() => navigator.onLine)
+  useEffect(() => {
+    const update = () => setOnline(navigator.onLine)
+    window.addEventListener('online', update)
+    window.addEventListener('offline', update)
+    return () => {
+      window.removeEventListener('online', update)
+      window.removeEventListener('offline', update)
+    }
+  }, [])
   useEffect(() => () => pendingCheck.current?.abort(), [])
   useEffect(() => {
     if (importingHistory) {
@@ -92,61 +102,32 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
   }, [importingHistory])
   const acceptFiles = async (files: File[]) => {
     if (!files.length || pendingCheck.current || useChatStore.getState().importingHistory) {
-      return false
+      return 0
     }
     const controller = new AbortController()
     pendingCheck.current = controller
     setCheckingFiles(true)
+    setRejectedFiles([])
     try {
-      const error = await addDraftFiles(sessionId, files, controller.signal)
-      if (!controller.signal.aborted && error) {
-        showToast({ ...error, type: 'error' })
+      const result = await addDraftFilesBatch(sessionId, files, controller.signal)
+      if (controller.signal.aborted) {
+        return 0
       }
-      return !error && !controller.signal.aborted
+      setRejectedFiles(result.rejected)
+      return result.added
     } finally {
       pendingCheck.current = null
       setCheckingFiles(false)
     }
   }
   const addPickedFiles = (files: File[]) => {
-    void acceptFiles(files).then((accepted) => {
-      if (accepted) {
-        setAttachmentMenu(false)
-        showToast({ key: 'attachmentsAdded', params: { count: files.length } })
+    setAttachmentMenu(false)
+    void acceptFiles(files).then((added) => {
+      if (added) {
+        showToast({ key: 'attachmentsAdded', params: { count: added } })
       }
     })
   }
-  const attachmentPanel =
-    mobileKeyboard && attachmentMenu ? (
-      <section
-        id={attachmentMenuId}
-        className={styles.nativeFileChoices}
-        aria-label={t('uploadFile')}
-        data-file-picker=""
-      >
-        {attachmentSources.map(({ key, Icon, accept, capture }) => (
-          <FilePicker
-            key={key}
-            label={t(key)}
-            className={styles.attachmentSource}
-            accept={accept}
-            capture={capture}
-            multiple={!capture}
-            disabled={importingHistory || checkingFiles}
-            onFiles={addPickedFiles}
-          >
-            <Icon />
-            <span>{t(key)}</span>
-          </FilePicker>
-        ))}
-        <p className={styles.attachmentLimits}>{t('dragFileDesc', attachmentLimits)}</p>
-        {__PRIVATE_CHAT__ && appBasePath !== browserChatPath ? (
-          <a href={browserChatPath} target="_blank" rel="noopener noreferrer">
-            {t('openAttachmentInBrowser')}
-          </a>
-        ) : null}
-      </section>
-    ) : null
   const removeFile = useCallback(
     (id: string) => {
       if (!useChatStore.getState().importingHistory) {
@@ -197,6 +178,20 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
   const fileControls = (
     <>
       <DraftAttachments items={attachments} onRemove={removeFile} />
+      {rejectedFiles.length ? (
+        <div className={styles.attachmentNotice} role="alert">
+          <ul>
+            {rejectedFiles.map(({ name, error }, index) => (
+              <li key={index}>
+                {name} · {t(error.key, error.params)}
+              </li>
+            ))}
+          </ul>
+          <button type="button" onClick={() => setRejectedFiles([])}>
+            {t('close')}
+          </button>
+        </div>
+      ) : null}
       {checkingFiles ? (
         <p className={styles.attachmentNotice} role="status">
           {t('attachmentChecking')}
@@ -250,10 +245,16 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
     </>
   )
   const canSend =
-    !importingHistory && !checkingFiles && !streaming && voice.status === 'idle' && draftReady
+    (online || localSave) &&
+    !importingHistory &&
+    !checkingFiles &&
+    !streaming &&
+    voice.status === 'idle' &&
+    draftReady
 
   const send = () => {
     if (
+      (!navigator.onLine && !localSave) ||
       useChatStore.getState().importingHistory ||
       pendingCheck.current ||
       voice.status !== 'idle' ||
@@ -282,7 +283,67 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
         }
       }}
     >
-      {attachmentPanel}
+      {mobileKeyboard && attachmentMenu ? (
+        <MobileAttachments
+          disabled={importingHistory || checkingFiles}
+          onFiles={addPickedFiles}
+          onClose={() => setAttachmentMenu(false)}
+        />
+      ) : null}
+      {draftSaveFailed ? (
+        <p className={styles.attachmentNotice} role="alert">
+          {t('draftSaveFailed')}
+        </p>
+      ) : null}
+      {!online ? (
+        <p className={styles.attachmentNotice} role="status">
+          {t('offlineDraftNotice')}
+        </p>
+      ) : null}
+      {__PRIVATE_CHAT__ && route && draftReady ? (
+        <p className={styles.requestDetails}>
+          {localSave
+            ? t('requestOnDevice')
+            : t('requestDestination', {
+                provider:
+                  profile?.provider === 'custom'
+                    ? new URL(compatibleEndpoint(profile.endpoint ?? '') ?? location.href).hostname
+                    : profile
+                      ? deviceApiPresets[profile.provider].label
+                      : route.label,
+                model: route.model,
+                channel: t(
+                  profile?.provider === 'custom' && !profile.viaSite
+                    ? 'requestDirect'
+                    : 'requestGateway'
+                ),
+                count: attachments.length,
+              })}
+        </p>
+      ) : null}
+      {__PRIVATE_CHAT__ ? (
+        <details className={styles.quickPrompts}>
+          <summary>{t('mathQuickPrompts')}</summary>
+          <div>
+            {quickPrompts.map(([label, prompt]) => (
+              <button
+                type="button"
+                key={label}
+                disabled={importingHistory}
+                onClick={(event) => {
+                  setText(
+                    [getDraft(sessionId).text.trimEnd(), t(prompt)].filter(Boolean).join('\n\n')
+                  )
+                  event.currentTarget.closest('details')?.removeAttribute('open')
+                  textareaRef.current?.focus()
+                }}
+              >
+                {t(label)}
+              </button>
+            ))}
+          </div>
+        </details>
+      ) : null}
       {isMobile ? null : fileControls}
       <div className={styles.textareaWrapper}>
         <textarea
@@ -373,7 +434,7 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
               className={clsx(styles.filePicker, styles.fileTrigger)}
               aria-label={t('uploadFile')}
               aria-expanded={attachmentMenu}
-              aria-controls={attachmentMenu ? attachmentMenuId : undefined}
+              aria-haspopup="dialog"
               disabled={importingHistory || checkingFiles}
               onClick={() => {
                 textareaRef.current?.blur()

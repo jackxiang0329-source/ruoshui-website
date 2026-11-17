@@ -1,5 +1,8 @@
 import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import { ensureKatex, type Katex } from '../../services/markdown/katex.js'
+import { useTranslate } from '../../i18n/index.js'
+import { copyText } from '../../utils/clipboard.js'
+import { Modal } from '../base/Modal.js'
 import { formatDisplayMath } from '../../services/markdown/mathSource.js'
 
 /** renderToString 外层包裹的标签，组件自己渲染外层，这里切掉 */
@@ -49,15 +52,67 @@ const useMathHtml = (input: string, isInline: boolean): MathHtmlResult => {
   }, [input, isInline, katex])
 }
 
-export const MathBlock = memo(function MathBlock({ value }: { value: string }) {
-  const { html, renderMode } = useMathHtml(value, false)
-  if (renderMode === 'fallback') {
-    return <pre className="ds-markdown-math ds-markdown-math-source">{html}</pre>
+export const MathBlock = memo(function MathBlock({
+  value,
+  source,
+  anchor,
+  interactive,
+}: {
+  value: string
+  source?: string
+  anchor?: string
+  interactive?: boolean
+}) {
+  const formula = useMathHtml(value, false)
+  const t = useTranslate()
+  const [open, setOpen] = useState(false)
+  const [copied, setCopied] = useState<boolean>()
+  const latex = source ?? value
+  const render = (id?: string) =>
+    formula.renderMode === 'fallback' ? (
+      <pre
+        id={id}
+        tabIndex={id ? -1 : undefined}
+        className="ds-markdown-math ds-markdown-math-source"
+      >
+        {formula.html}
+      </pre>
+    ) : (
+      <span id={id} tabIndex={id ? -1 : undefined} className="katex-display leqno ds-markdown-math">
+        <span className="katex" dangerouslySetInnerHTML={{ __html: formula.html }} />
+      </span>
+    )
+  if (!interactive) {
+    return render(anchor)
   }
   return (
-    <span className="katex-display leqno ds-markdown-math">
-      <span className="katex" dangerouslySetInnerHTML={{ __html: html }}></span>
-    </span>
+    <div className="ds-formula">
+      {render(anchor)}
+      <button
+        className="ds-formula-inspect"
+        type="button"
+        onClick={() => {
+          setCopied(undefined)
+          setOpen(true)
+        }}
+      >
+        {t('formulaInspect')}
+      </button>
+      {open ? (
+        <Modal title={t('formulaInspect')} closable onClose={() => setOpen(false)}>
+          <div className="ds-formula-zoom">{render()}</div>
+          <pre className="ds-formula-source">
+            <code>{latex}</code>
+          </pre>
+          <button type="button" onClick={() => void copyText(latex).then(setCopied)}>
+            {t('copyLatexSource')}
+          </button>
+          {copied !== undefined ? (
+            <p role="status">{copied ? t('copied') : t('formulaCopyFailed')}</p>
+          ) : null}
+        </Modal>
+      ) : null}
+    </div>
   )
 })
 

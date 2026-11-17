@@ -18,3 +18,31 @@
   margin-inline: auto;
   padding-bottom: 24px;
 }
+
+.viewport {
+  position: relative;
+  flex: 1;
+  display: flex;
+  min-height: 0;
+}
+
+.earlier,
+.jumpLatest {
+  display: block;
+  width: max-content;
+  max-width: 90%;
+  margin: 6px auto;
+  padding: 6px 12px;
+  border-radius: 12px;
+  background: var(--dsw-alias-bg-layer-1, Canvas);
+  border: 1px solid var(--dsw-alias-border-l2);
+  color: inherit;
+  cursor: pointer;
+}
+
+.jumpLatest {
+  position: absolute;
+  bottom: 4px;
+  inset-inline: 0;
+  z-index: 2;
+}

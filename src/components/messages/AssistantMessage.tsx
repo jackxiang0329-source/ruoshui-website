@@ -61,6 +61,22 @@ export const AssistantMessage = memo(function AssistantMessage({
   return (
     <div className={styles.message}>
       {message.model ? <div className="reply-model">{message.model}</div> : null}
+      {message.pdfReadScopes?.length ? (
+        <ul className={styles.pdfReadScopes}>
+          {message.pdfReadScopes.map(({ name, sent, total, mode }, index) => (
+            <li key={index}>
+              {t(
+                mode === 'original'
+                  ? 'pdfPreparedOriginal'
+                  : mode === 'truncated'
+                    ? 'pdfPreparedPartial'
+                    : 'pdfPreparedPages',
+                { name, sent, total }
+              )}
+            </li>
+          ))}
+        </ul>
+      ) : null}
       {refused ? null : (
         <ReplyArea
           message={message}

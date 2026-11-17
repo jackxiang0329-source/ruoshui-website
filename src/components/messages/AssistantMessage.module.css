@@ -165,3 +165,10 @@
     font-size: 13px;
   }
 }
+
+.pdfReadScopes {
+  margin-block: 4px 8px;
+  padding-inline-start: 16px;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}

@@ -10,6 +10,7 @@ import { closeSearchPanel } from '../search/searchPanelState.js'
 import { AssistantMessage } from './AssistantMessage.js'
 import { ScrollToBottomContext } from './scrollContext.js'
 import { UserMessage } from './UserMessage.js'
+import { useTranslate } from '../../i18n/index.js'
 import type { Message } from '../../services/chat/types.js'
 
 /**
@@ -30,15 +31,21 @@ import styles from './MessageList.module.css'
 
 /** 距底部小于该值时视为在底部，流式内容增长时跟随 */
 const STICKY_THRESHOLD = 40
+const MESSAGE_BATCH = 40
 const EMPTY_VERSIONS: MessageVersions = { ids: [], index: -1 }
 
 export const MessageList = ({ session, streaming }: { session: Session; streaming: boolean }) => {
+  const t = useTranslate()
   const scrollRef = useRef<HTMLDivElement>(null)
   const contentRef = useRef<HTMLDivElement>(null)
   const stickyRef = useRef(true)
   const scrollTopRef = useRef(0)
   const restoreScrollRef = useRef<{ messageId: string; top: number } | null>(null)
-  const messages = getVisibleMessages(session)
+  const messages = useMemo(() => getVisibleMessages(session), [session])
+  const [visibleLimit, setVisibleLimit] = useState(MESSAGE_BATCH)
+  const [awayFromLatest, setAwayFromLatest] = useState(false)
+  const prependScroll = useRef<{ top: number; height: number } | null>(null)
+  const start = Math.max(0, messages.length - visibleLimit)
   const [previousVersions, setPreviousVersions] = useState(() =>
     buildMessageVersions(session, new Map())
   )
@@ -85,9 +92,18 @@ export const MessageList = ({ session, streaming }: { session: Session; streamin
       restoreScrollRef.current = null
       return
     }
-    stickyRef.current = true
     scrollToBottom()
   }, [session.id, lastMessageId, scrollToBottom])
+
+  useLayoutEffect(() => {
+    const scroll = scrollRef.current
+    if (scroll && prependScroll.current !== null) {
+      scroll.scrollTop =
+        prependScroll.current.top + scroll.scrollHeight - prependScroll.current.height
+      scrollTopRef.current = scroll.scrollTop
+      prependScroll.current = null
+    }
+  }, [visibleLimit])
 
   useEffect(closeSearchPanel, [session.id, lastMessageId])
 
@@ -124,6 +140,7 @@ export const MessageList = ({ session, streaming }: { session: Session; streamin
         stickyRef.current = false
       }
       scrollTopRef.current = el.scrollTop
+      setAwayFromLatest(!nearBottom)
     }
     el.addEventListener('scroll', onScroll, { passive: true })
     return () => el.removeEventListener('scroll', onScroll)
@@ -133,35 +150,68 @@ export const MessageList = ({ session, streaming }: { session: Session; streamin
   const uploadRetryId = getUploadRetryId(messages, streaming)
   return (
     <ScrollToBottomContext.Provider value={scrollToBottom}>
-      <div ref={scrollRef} className={styles.scroll}>
-        <div ref={contentRef} className={styles.column}>
-          {messages.map((message, index) =>
-            message.role === 'user' ? (
-              <UserMessage
-                key={message.id}
-                sessionId={session.id}
-                message={message}
-                retryUploadId={uploadRetryId}
-                isFirst={index === 0}
-                isLast={index === lastIndex || index === lastIndex - 1}
-                busy={streaming}
-                versions={versions.get(message.id) ?? EMPTY_VERSIONS}
-                onSelectVersion={selectVersion}
-              />
-            ) : (
-              <AssistantMessage
-                key={message.id}
-                sessionId={session.id}
-                message={message}
-                isLast={index === lastIndex}
-                streaming={streaming && index === lastIndex}
-                busy={streaming}
-                versions={versions.get(message.id) ?? EMPTY_VERSIONS}
-                onSelectVersion={selectVersion}
-              />
-            )
-          )}
+      <div className={styles.viewport}>
+        <div ref={scrollRef} className={styles.scroll}>
+          <div ref={contentRef} className={styles.column}>
+            {start > 0 ? (
+              <button
+                className={styles.earlier}
+                type="button"
+                onClick={() => {
+                  const scroll = scrollRef.current
+                  if (!scroll) {
+                    return
+                  }
+                  prependScroll.current = { top: scroll.scrollTop, height: scroll.scrollHeight }
+                  stickyRef.current = false
+                  setVisibleLimit((limit) => limit + MESSAGE_BATCH)
+                }}
+              >
+                {t('showOlderMessages', { count: start })}
+              </button>
+            ) : null}
+            {messages.slice(start).map((message, offset) => {
+              const index = start + offset
+              return message.role === 'user' ? (
+                <UserMessage
+                  key={message.id}
+                  sessionId={session.id}
+                  message={message}
+                  retryUploadId={uploadRetryId}
+                  isFirst={index === 0}
+                  isLast={index === lastIndex || index === lastIndex - 1}
+                  busy={streaming}
+                  versions={versions.get(message.id) ?? EMPTY_VERSIONS}
+                  onSelectVersion={selectVersion}
+                />
+              ) : (
+                <AssistantMessage
+                  key={message.id}
+                  sessionId={session.id}
+                  message={message}
+                  isLast={index === lastIndex}
+                  streaming={streaming && index === lastIndex}
+                  busy={streaming}
+                  versions={versions.get(message.id) ?? EMPTY_VERSIONS}
+                  onSelectVersion={selectVersion}
+                />
+              )
+            })}
+          </div>
         </div>
+        {awayFromLatest ? (
+          <button
+            className={styles.jumpLatest}
+            type="button"
+            onClick={() => {
+              stickyRef.current = true
+              setAwayFromLatest(false)
+              scrollToBottom()
+            }}
+          >
+            {t('jumpToLatest')}
+          </button>
+        ) : null}
       </div>
     </ScrollToBottomContext.Provider>
   )

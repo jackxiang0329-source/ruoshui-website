@@ -38,6 +38,7 @@ export const Markdown = memo(function Markdown({
       className={className}
       ast={ast}
       loading={loading}
+      interactive
       onUpdate={scrollToBottom}
     />
   ) : null

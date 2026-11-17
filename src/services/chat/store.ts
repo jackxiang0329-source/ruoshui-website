@@ -1,3 +1,4 @@
+import type { PdfReadScope } from './types.js'
 import { create } from 'zustand'
 import { createId } from '../../utils/id.js'
 import { ApiError, streamMessage } from '../api/client.js'
@@ -34,11 +35,15 @@ import {
   clearSentDraft,
   getDraft,
   prepareDraftMessage,
+  flushDrafts,
+  restoreDrafts,
+  submittedDraft,
 } from './drafts.js'
 import { createLatestReminder } from './latestReminder.js'
 import {
   applyEvent,
   canContinueReply,
+  getReplyText,
   getContextRounds,
   settleReply,
   toRequestMessages,
@@ -130,6 +135,8 @@ const sessionAccess = new Map<string, number>()
 const unsavedSessions = new Set<string>()
 /** 保存失败时保留原件，重试成功后才释放。 */
 const pendingFiles = new Map<string, db.StoredFile[]>()
+const sentDrafts = new Map<string, ReturnType<typeof submittedDraft>>()
+const activeSessionKey = 'sqrs-chat:active-session'
 const deletingSessions = new Set<string>()
 const deletionTasks = new Set<Promise<boolean>>()
 const streamFlushes = new Map<string, () => void>()
@@ -209,6 +216,7 @@ const persist = (sessionId: string) => {
     }
     const epoch = historyEpoch
     const files = pendingFiles.get(sessionId)
+    const draft = sentDrafts.get(sessionId)
     void db
       .saveSession(
         session,
@@ -216,11 +224,15 @@ const persist = (sessionId: string) => {
         () =>
           epoch === historyEpoch &&
           !deletingSessions.has(sessionId) &&
-          getSession(sessionId) === session
+          getSession(sessionId) === session,
+        draft
       )
       .then((saved) => {
         if (!saved || epoch !== historyEpoch || !getSession(sessionId)) {
           return
+        }
+        if (sentDrafts.get(sessionId) === draft) {
+          sentDrafts.delete(sessionId)
         }
         if (pendingFiles.get(sessionId) === files) {
           pendingFiles.delete(sessionId)
@@ -254,7 +266,22 @@ export const retrySaveSessions = () => {
 
 /** 离开前先合并尚未绘制的增量；隐藏期间浏览器可能暂停动画帧。 */
 export const bindChatPersistence = () => {
+  const unsubscribe = useChatStore.subscribe((state, previous) => {
+    if (state.activeId === previous.activeId) {
+      return
+    }
+    try {
+      if (state.activeId) {
+        localStorage.setItem(activeSessionKey, state.activeId)
+      } else {
+        localStorage.removeItem(activeSessionKey)
+      }
+    } catch {
+      // The current session still works without browser preferences.
+    }
+  })
   const save = () => {
+    flushDrafts()
     if (get().importingHistory) {
       return
     }
@@ -278,6 +305,7 @@ export const bindChatPersistence = () => {
   return () => {
     document.removeEventListener('visibilitychange', onVisibilityChange)
     window.removeEventListener('pagehide', save)
+    unsubscribe()
   }
 }
 
@@ -333,8 +361,24 @@ export const initChat = (): Promise<void> => {
   initTask = (async () => {
     try {
       const summaries = await db.loadSessionSummaries()
-      if (epoch === historyEpoch) {
-        set({ ready: true, sessions: sortSessions(summaries) })
+      if (epoch !== historyEpoch) {
+        return
+      }
+      await restoreDrafts(
+        new Set(summaries.map(({ id }) => id)),
+        () => epoch === historyEpoch
+      ).catch(db.reportStorageError('restore drafts'))
+      if (epoch !== historyEpoch) {
+        return
+      }
+      set({ ready: true, sessions: sortSessions(summaries) })
+      try {
+        const previous = localStorage.getItem(activeSessionKey)
+        if (previous) {
+          selectSession(previous)
+        }
+      } catch {
+        // Opening a new chat is still available.
       }
     } catch (error) {
       if (epoch === historyEpoch) {
@@ -452,6 +496,7 @@ export const replaceHistory = async (write: () => Promise<void>): Promise<number
     sessionAccess.clear()
     unsavedSessions.clear()
     pendingFiles.clear()
+    sentDrafts.clear()
     clearAllDrafts()
     set({
       ready: true,
@@ -544,6 +589,7 @@ const removeSessionData = async (id: string): Promise<boolean> => {
     sessionAccess.delete(id)
     unsavedSessions.delete(id)
     pendingFiles.delete(id)
+    sentDrafts.delete(id)
     clearDraft(id)
     set((state) => ({
       sessions: state.sessions.filter((session) => session.id !== id),
@@ -666,6 +712,7 @@ export const sendMessage = (targetSessionId: string | null) => {
       ...files.map(({ id, blob }) => ({ id, blob })),
     ])
   }
+  sentDrafts.set(sessionId, submittedDraft(targetSessionId))
   persist(sessionId)
   clearSentDraft(targetSessionId)
   if (!localSave) {
@@ -960,7 +1007,8 @@ async function prepareGatewayMessages(
   sessionId: string,
   request: Request,
   requestRoute: string,
-  signal: AbortSignal
+  signal: AbortSignal,
+  onPdfScope: (scope: PdfReadScope) => void
 ): Promise<GatewayMessage[]> {
   const route = useProviders.getState().routes.find(({ id }) => id === requestRoute)
   let bytes = 0
@@ -1044,6 +1092,9 @@ async function prepareGatewayMessages(
         }
         if (typeof pdf === 'number') {
           await appendFile(file.name, mime, blob)
+          if (latest) {
+            onPdfScope({ name: file.name, sent: pdf, total: pdf, mode: 'original' })
+          }
           continue
         }
         if ('pageLimit' in pdf) {
@@ -1077,6 +1128,14 @@ async function prepareGatewayMessages(
               file.name +
               ' could be sent. Try a PDF-capable model, split the file, or convert it to searchable PDF.'
           )
+        }
+        if (latest) {
+          onPdfScope({
+            name: file.name,
+            sent: sentPages,
+            total: pdf.totalPages,
+            mode: pdf.truncatedText ? 'truncated' : 'excerpt',
+          })
         }
         if (sentPages < pdf.totalPages || pdf.truncatedText) {
           const name = file.name.replace(/[\r\n[\]]/g, ' ')
@@ -1128,6 +1187,18 @@ async function prepareGatewayMessages(
   }
   if (!(await appendUser(request.question, true))) {
     throw localizedError('请输入问题或添加附件。', 'Enter a message or attach a file.')
+  }
+  if (request.prefix && getReplyText(request.prefix)) {
+    messages.push(
+      { role: 'assistant', text: getReplyText(request.prefix) },
+      {
+        role: 'user',
+        text:
+          language === 'zh-CN'
+            ? '请从上一段中断的位置继续回答，直接续写后续内容，避免重复已经给出的部分。'
+            : 'Continue from where the preceding answer stopped. Start with new content and avoid repetition.',
+      }
+    )
   }
   return messages
 }
@@ -1224,10 +1295,15 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
   set((state) => ({ streaming: { ...state.streaming, [sessionId]: controller } }))
   let reply = initial
   let frame = 0
+  let checkpoint = Date.now()
   const flush = () => {
     cancelAnimationFrame(frame)
     frame = 0
     updateReply(sessionId, reply)
+    if (Date.now() - checkpoint >= 2000) {
+      checkpoint = Date.now()
+      persist(sessionId)
+    }
   }
   streamFlushes.set(sessionId, flush)
 
@@ -1253,12 +1329,16 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
                 : 'Refresh the model catalog in Settings. This model may have been removed.'
             )
           }
+          const pdfReadScopes: PdfReadScope[] = []
           const messages = await prepareGatewayMessages(
             sessionId,
             request,
             routeId,
-            controller.signal
+            controller.signal,
+            (scope) => pdfReadScopes.push(scope)
           )
+          reply = { ...reply, pdfReadScopes }
+          flush()
           events = streamGateway(
             token,
             {

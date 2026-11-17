@@ -175,7 +175,7 @@ export const getReplyText = (reply: AssistantMessage) =>
  */
 export const canContinueReply = (reply: AssistantMessage): boolean => {
   if (
-    !reply.prefix ||
+    (!reply.prefix && !reply.routeId) ||
     reply.stopReason === 'refusal' ||
     reply.stopReason === 'tool_use' ||
     reply.blocks.some(
@@ -189,7 +189,12 @@ export const canContinueReply = (reply: AssistantMessage): boolean => {
     return false
   }
   return (
-    reply.status === 'stopped' || (reply.status === 'done' && reply.stopReason === 'max_tokens')
+    reply.status === 'stopped' ||
+    (reply.status === 'done' && reply.stopReason === 'max_tokens') ||
+    (reply.status === 'error' &&
+      !!reply.routeId &&
+      !!getReplyText(reply) &&
+      (reply.error?.kind === 'network' || reply.error?.kind === 'interrupted'))
   )
 }
 

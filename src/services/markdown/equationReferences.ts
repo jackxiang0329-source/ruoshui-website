@@ -9,6 +9,9 @@ interface EquationReference extends Node {
 }
 
 declare module 'mdast' {
+  interface HeadingData {
+    referenceLabel?: string
+  }
   interface RootContentMap {
     equationReference: EquationReference
   }
@@ -21,6 +24,7 @@ declare module 'mdast' {
 declare module 'mdast-util-math' {
   interface MathData {
     texSource?: string
+    equationLabel?: string
   }
   interface InlineMathData {
     texSource?: string
@@ -30,6 +34,7 @@ declare module 'mdast-util-math' {
 const label = /(?<!\\)\\label\{([\w:.-]+)\}/g
 const tag = /(?<!\\)\\tag\{([\w.-]+)\}/g
 const reference = /(?<!\\)\\eqref\{([\w:.-]+)\}/g
+const headingReference = /(?<!\\)\\ref\{([\w:.-]+)\}/g
 
 function visit(node: Nodes, action: (node: Nodes) => void) {
   action(node)
@@ -42,7 +47,31 @@ function visit(node: Nodes, action: (node: Nodes) => void) {
 export function resolveEquationReferences(root: Root) {
   const numbers = new Map<string, string | undefined>()
   const labeled: { node: Math; key: string; marker: string }[] = []
+  const headings = new Map<string, string>()
+  const duplicateHeadings = new Set<string>()
   visit(root, (node) => {
+    if (node.type === 'heading') {
+      const children = node.children.filter((child) => child.type === 'text')
+      const heading = children.map(({ value }) => value).join('')
+      const labels = [...heading.matchAll(label)]
+      if (labels.length !== 1) {
+        return
+      }
+      const [marker, key] = labels[0]
+      const title = heading.replace(marker, '').trim()
+      if (!title) {
+        return
+      }
+      if (headings.has(key)) {
+        duplicateHeadings.add(key)
+      }
+      headings.set(key, title)
+      node.data = { ...node.data, referenceLabel: key }
+      for (const child of children) {
+        child.value = child.value.replace(marker, '').trimEnd()
+      }
+      return
+    }
     if (node.type !== 'math') {
       return
     }
@@ -55,12 +84,12 @@ export function resolveEquationReferences(root: Root) {
     numbers.set(key, numbers.has(key) ? undefined : tags[0][1])
     labeled.push({ node, key, marker: whole })
   })
-  if (!numbers.size) {
+  if (!numbers.size && !headings.size) {
     return
   }
   for (const { node, key, marker } of labeled) {
     if (numbers.get(key) !== undefined) {
-      node.data = { ...node.data, texSource: node.value }
+      node.data = { ...node.data, texSource: node.value, equationLabel: key }
     }
     node.value = node.value.replace(marker, '')
   }
@@ -77,6 +106,15 @@ export function resolveEquationReferences(root: Root) {
     }
   })
   findAndReplace(root, [
+    [
+      headingReference,
+      (_whole, key: string) => {
+        const title = headings.get(key)
+        return title && !duplicateHeadings.has(key)
+          ? { type: 'equationReference', label: 'heading-' + key, value: title }
+          : false
+      },
+    ],
     [
       reference,
       (_whole, key: string) => {

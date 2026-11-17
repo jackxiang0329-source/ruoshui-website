@@ -1,5 +1,8 @@
 import {
+  createContext,
   createElement,
+  useContext,
+  useId,
   memo,
   useLayoutEffect,
   useMemo,
@@ -24,6 +27,8 @@ import { CitationLink } from '../search/CitationLink.js'
 import { CodeBlock } from './CodeBlock.js'
 import { ImageAsLink, Link } from './Link.js'
 import { InlineMath, MathBlock } from './MathFormula.js'
+
+const FormulaScope = createContext<string | null>(null)
 
 const Html = memo(function Html({ value }: { value: string }) {
   if (/^<br\s*\/?>$/i.test(value)) {
@@ -163,6 +168,7 @@ const MarkdownPhrasingContentItem = memo(function MarkdownPhrasingContentItem({
 }: {
   node: PhrasingContent
 }) {
+  const scope = useContext(FormulaScope)
   switch (node.type) {
     case 'inlineMath':
       return <InlineMath value={node.value} />
@@ -194,8 +200,24 @@ const MarkdownPhrasingContentItem = memo(function MarkdownPhrasingContentItem({
       )
     case 'text':
       return <TextContent>{node.value}</TextContent>
-    case 'equationReference':
-      return node.value
+    case 'equationReference': {
+      const id = scope ? scope + node.label : null
+      return id ? (
+        <a
+          href={'#' + id}
+          onClick={(event) => {
+            event.preventDefault()
+            const target = event.currentTarget.ownerDocument.getElementById(id)
+            target?.scrollIntoView({ block: 'center' })
+            target?.focus({ preventScroll: true })
+          }}
+        >
+          {node.value}
+        </a>
+      ) : (
+        node.value
+      )
+    }
     case 'citation':
       return <CitationLink source={node.source} />
     default:
@@ -222,10 +244,21 @@ const MarkdownBlockContentOrDefinitionContent = memo(
     nodes: Array<BlockContent | DefinitionContent>
     loading: boolean
   }) {
+    const scope = useContext(FormulaScope)
     return nodes.map((node, index) => {
       switch (node.type) {
         case 'math':
-          return <MathBlock key={index} value={node.value} />
+          return (
+            <MathBlock
+              key={index}
+              value={node.value}
+              interactive={!!scope && !loading}
+              source={node.data?.texSource}
+              anchor={
+                scope && node.data?.equationLabel ? scope + node.data.equationLabel : undefined
+              }
+            />
+          )
         case 'thematicBreak':
           return <hr key={index} />
         case 'blockquote':
@@ -241,7 +274,12 @@ const MarkdownBlockContentOrDefinitionContent = memo(
             ? null
             : createElement(
                 `h${node.depth}`,
-                { key: index },
+                {
+                  key: index,
+                  ...(scope && node.data?.referenceLabel
+                    ? { id: scope + 'heading-' + node.data.referenceLabel, tabIndex: -1 }
+                    : {}),
+                },
                 <MarkdownPhrasingContent nodes={node.children} />
               )
         case 'paragraph':
@@ -276,15 +314,18 @@ export const MarkdownAstRenderer = memo(function MarkdownAstRenderer({
   onUpdate,
   className,
   loading = false,
+  interactive = false,
 }: {
   ast: Root
   className?: string
   loading?: boolean
+  interactive?: boolean
   /**
    * layoutEffect 之后触发 -> 进行页面滚动
    */
   onUpdate: () => void
 }) {
+  const scope = useId() + '-formula-'
   const onUpdateRef = useRef<() => void>(() => 0)
   onUpdateRef.current = onUpdate
   useLayoutEffect(() => {
@@ -293,14 +334,16 @@ export const MarkdownAstRenderer = memo(function MarkdownAstRenderer({
 
   return useMemo(
     () => (
-      <div className={clsx('ds-markdown', className)}>
-        {/* 解析器在根节点下产出块级内容。 */}
-        <MarkdownBlockContentOrDefinitionContent
-          nodes={ast.children as Array<BlockContent | DefinitionContent>}
-          loading={loading}
-        />
-      </div>
+      <FormulaScope.Provider value={interactive ? scope : null}>
+        <div className={clsx('ds-markdown', className)}>
+          {/* 解析器在根节点下产出块级内容。 */}
+          <MarkdownBlockContentOrDefinitionContent
+            nodes={ast.children as Array<BlockContent | DefinitionContent>}
+            loading={loading}
+          />
+        </div>
+      </FormulaScope.Provider>
     ),
-    [className, ast.children, loading]
+    [className, ast.children, loading, interactive, scope]
   )
 })
