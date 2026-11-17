@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { useIsMobile, usePrimaryTouch } from '../../app/viewport.js'
 import type { SiglumCompiler } from '@siglum/engine/compiler'
 import {
   latexFromReply,
@@ -25,9 +26,18 @@ import {
   IconTypesetDocument16,
 } from '../base/documentIcons.js'
 import { IconPaperclipOutline16 } from '../base/icons.js'
+import { LocalPdfPreview } from './LocalPdfPreview.js'
 import { printReply } from './printReply.js'
 import { addToolFile, errorMessage, useFileUrl } from './toolActions.js'
 import styles from './Tools.module.css'
+
+function canSharePdf(file: File): boolean {
+  try {
+    return typeof navigator.share === 'function' && navigator.canShare?.({ files: [file] }) === true
+  } catch {
+    return false
+  }
+}
 
 const example = String.raw`\documentclass{article}
 \usepackage{amsmath}
@@ -59,7 +69,15 @@ export const LatexTool = ({
   const [main, setMain] = useState(filename ?? 'main.tex')
   const [engine, setEngine] = useState<'auto' | LatexEngine>('auto')
   const [extras, setExtras] = useState<File[]>([])
+  const mobileLayout = useIsMobile()
+  const touch = usePrimaryTouch()
+  const mobile = mobileLayout || touch
   const [pdf, setPdf] = useState<File | null>(null)
+  const [showPdfPreview, setShowPdfPreview] = useState(false)
+  const [shareError, setShareError] = useState('')
+  const [sharing, setSharing] = useState(false)
+  const pdfActions = useRef<HTMLDivElement>(null)
+  const previewSection = useRef<HTMLDivElement>(null)
   const [error, setError] = useState('')
   const [log, setLog] = useState('')
   const [busy, setBusy] = useState(false)
@@ -72,6 +90,8 @@ export const LatexTool = ({
   const clearCompileResult = () => {
     setLog('')
     setPdf(null)
+    setShowPdfPreview(false)
+    setShareError('')
     setError('')
     setCompileStatus('')
     setCompiledSource(null)
@@ -157,9 +177,37 @@ export const LatexTool = ({
   }
 
   const compiler = useRef<SiglumCompiler | null>(null)
+  const compilerUsesSite = useRef(false)
   const run = useRef<AbortController | null>(null)
   const timeout = useRef<number | null>(null)
   const pdfUrl = useFileUrl(pdf)
+
+  useEffect(() => {
+    if (mobile && pdfUrl) {
+      pdfActions.current?.scrollIntoView({ block: 'nearest' })
+    }
+  }, [mobile, pdfUrl])
+
+  useEffect(() => {
+    if (showPdfPreview) {
+      previewSection.current?.scrollIntoView({ block: 'nearest' })
+    }
+  }, [showPdfPreview])
+
+  const sharePdf = async (file: File) => {
+    setSharing(true)
+    setShareError('')
+    try {
+      await navigator.share({ files: [file] })
+    } catch (cause) {
+      if (!(cause instanceof DOMException && cause.name === 'AbortError')) {
+        setShareError('系统分享暂时不可用，请用「下载 PDF」保存文件。')
+      }
+    } finally {
+      setSharing(false)
+    }
+  }
+
   useEffect(
     () => () => {
       run.current?.abort()
@@ -238,6 +286,7 @@ export const LatexTool = ({
       )
       job.signal.throwIfAborted()
 
+      let viaSite = compiler.current ? compilerUsesSite.current : mobile
       const attempt = async (document: string) => {
         rememberSource(document)
         if (engine === 'auto' && /^%\s*!\s*tex\s+program\s*=\s*lualatex\b/im.test(document)) {
@@ -248,9 +297,12 @@ export const LatexTool = ({
           }
         }
         try {
-          const instance = (compiler.current ??= createCompiler())
+          if (!compiler.current) {
+            compilerUsesSite.current = viaSite
+            compiler.current = createCompiler(viaSite)
+          }
           return await compileLatex(
-            instance,
+            compiler.current,
             document,
             engine === 'auto' ? latexEngine(document) : engine,
             mainFile,
@@ -269,7 +321,8 @@ export const LatexTool = ({
       let result = await attempt(createDocument(input))
       job.signal.throwIfAborted()
       if (!result.success && isTemporaryLatexFailure(result.error)) {
-        setCompileStatus('编译资源暂时不可用，正在重新加载一次…')
+        setCompileStatus('编译资源暂时不可用，正在切换备用连接…')
+        viaSite = !viaSite
         compiler.current?.unload()
         compiler.current = null
         result = await attempt(createDocument(input))
@@ -306,6 +359,10 @@ export const LatexTool = ({
         timeout.current = null
       }
       if (run.current === job) {
+        if (mobile) {
+          compiler.current?.unload()
+          compiler.current = null
+        }
         run.current = null
         setBusy(false)
       }
@@ -551,16 +608,41 @@ export const LatexTool = ({
             预览排版并另存为 PDF
           </button>
         ) : null}
-        {pdfUrl && pdf ? (
-          <>
-            <a href={pdfUrl} className={styles.documentAction} target="_blank" rel="noreferrer">
-              <IconPreviewDocument16 />
-              预览 PDF
-            </a>
+      </div>
+      {pdfUrl && pdf ? (
+        <div ref={pdfActions} className={styles.pdfResult}>
+          <div className={styles.row} aria-label="PDF 文件操作">
+            {mobile && canSharePdf(pdf) ? (
+              <button
+                type="button"
+                className={styles.compileAction}
+                disabled={sharing}
+                onClick={() => void sharePdf(pdf)}
+              >
+                <IconExportDocument16 />
+                保存或分享 PDF
+              </button>
+            ) : null}
             <a href={pdfUrl} className={styles.documentAction} download={pdf.name}>
               <IconExportDocument16 />
               下载 PDF
             </a>
+            {mobile ? (
+              <button
+                type="button"
+                className={styles.documentAction}
+                aria-expanded={showPdfPreview}
+                onClick={() => setShowPdfPreview(!showPdfPreview)}
+              >
+                <IconPreviewDocument16 />
+                {showPdfPreview ? '收起预览' : '预览 PDF'}
+              </button>
+            ) : (
+              <a href={pdfUrl} className={styles.documentAction} target="_blank" rel="noreferrer">
+                <IconPreviewDocument16 />
+                预览 PDF
+              </a>
+            )}
             <button
               type="button"
               className={styles.documentAction}
@@ -569,9 +651,15 @@ export const LatexTool = ({
               <IconPaperclipOutline16 />
               添加到聊天草稿
             </button>
-          </>
-        ) : null}
-      </div>
+          </div>
+          {shareError ? <p role="status">{shareError}</p> : null}
+          {showPdfPreview ? (
+            <div ref={previewSection}>
+              <LocalPdfPreview file={pdf} />
+            </div>
+          ) : null}
+        </div>
+      ) : null}
       {compileStatus && (busy || !error) ? <p role="status">{compileStatus}</p> : null}
       {error ? <p role="alert">{error}</p> : null}
       {log ? (

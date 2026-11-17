@@ -2,9 +2,13 @@ import { SiglumCompiler } from '@siglum/engine/compiler'
 import type { LatexEngine } from '../../services/markdown/latexExport.js'
 import { appUrl } from '../../app/basePath.js'
 
-const runtime = 'https://packages.siglum.org/releases/tl2026-0cc2592f50103429'
+import { latexRuntimeOrigin, latexRuntimeRoute } from '../../services/latexRuntime.js'
 
-export function createCompiler() {
+export function createCompiler(viaSite: boolean) {
+  const runtime =
+    __PRIVATE_CHAT__ && viaSite
+      ? new URL(appUrl(latexRuntimeRoute), location.href).href
+      : latexRuntimeOrigin
   return new SiglumCompiler({
     wasmUrl: `${runtime}/wasm/busytex.wasm`,
     bundlesUrl: `${runtime}/bundles`,

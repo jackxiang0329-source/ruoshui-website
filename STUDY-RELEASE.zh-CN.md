@@ -25,6 +25,8 @@ LaTeX 使用 Siglum/BusyTeX 的 TeX Live 2026 浏览器编译器，支持主文�
 
 从一条回复导出时，先在「导出正文（Markdown）」查看和编辑整理后的稿件。自动整理去除可识别的开场白、明确标注的草稿段落和结尾邀约。「恢复原文」可以取回完整回复。编辑后的同一份稿件可编译或打开独立的 A4 预览。该预览借鉴 [mdnice](https://github.com/mdnice/markdown-nice) 将 Markdown 内容、公式渲染和排版主题分开的做法。
 
+触屏设备上的回复操作直接显示「导出」。手机编译完成后可以在当前页面翻页预览，也可以下载 PDF。支持文件分享的浏览器会提供「保存或分享 PDF」，通过系统菜单保存到手机。私人对话中的手机编译优先经本站加载 TeX 资源，加载失败时可重试原始资源地址。
+
 生图使用 Cloudflare Workers AI 的 FLUX.1 schnell。需要在 Pages 生产环境配置名为 `CHAT_AI` 的 Workers AI 绑定和重新部署。使用 Cloudflare 账号共享的 Workers AI 额度。生成图片可下载或附加到草稿。
 
 ## 六家模型接入

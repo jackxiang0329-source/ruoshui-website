@@ -102,3 +102,9 @@
   gap: 8px;
   margin: 6px 10px 10px;
 }
+
+@media (max-width: 767px), (hover: none) and (pointer: coarse) {
+  .actions {
+    opacity: 1;
+  }
+}

@@ -1,5 +1,6 @@
 export const zh = {
   exportReplyPdf: '导出回复（PDF / 纯文本）',
+  exportReplyShort: '导出',
   welcomeMessageChat250808: '今天有什么可以帮到你？',
   contentCaveat: '内容由 AI 生成，请仔细甄别',
   expandSiderbarButton: '打开边栏',

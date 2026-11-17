@@ -148,7 +148,12 @@ export const AssistantMessage = memo(function AssistantMessage({
             {copyText ? <CopyButton text={copyText} /> : null}
             {__PRIVATE_CHAT__ && answer ? (
               <IconButton
-                icon={<IconExportDocument16 />}
+                icon={
+                  <>
+                    <IconExportDocument16 />
+                    <span className={styles.exportLabel}>{t('exportReplyShort')}</span>
+                  </>
+                }
                 className={styles.exportReply}
                 tooltip={t('exportReplyPdf')}
                 tooltipPlacement="bottom"

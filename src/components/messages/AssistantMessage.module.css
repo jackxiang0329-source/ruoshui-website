@@ -141,3 +141,27 @@
 .actions .exportReply {
   color: var(--dsw-alias-brand-text);
 }
+
+.exportLabel {
+  display: none;
+}
+
+@media (max-width: 767px), (hover: none) and (pointer: coarse) {
+  .actions {
+    flex-wrap: wrap;
+    opacity: 1;
+  }
+
+  .actions .exportReply {
+    width: auto;
+    min-height: 40px;
+    gap: 5px;
+    padding-inline: 9px;
+    border-radius: 8px;
+  }
+
+  .exportLabel {
+    display: inline;
+    font-size: 13px;
+  }
+}

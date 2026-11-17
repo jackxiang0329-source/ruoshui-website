@@ -201,3 +201,72 @@
   text-decoration: underline;
   text-underline-offset: 3px;
 }
+
+.pdfResult {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.localPdf {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  scroll-margin-block-start: 8px;
+  min-width: 0;
+}
+
+.localPdf canvas {
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--dsw-alias-border-l2);
+  background: white;
+}
+
+.pdfPagination {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+
+@media (max-width: 767px), (hover: none) and (pointer: coarse) {
+  .pane .documentAction,
+  .pane .compileAction,
+  .pane .organizeAction,
+  .pdfPagination button {
+    min-height: 42px;
+    box-sizing: border-box;
+  }
+}
+
+@media (max-width: 767px) {
+  .dialog {
+    max-width: calc(100vw - 16px);
+    max-height: calc(100dvh - 16px);
+    padding: 12px 14px;
+    border-radius: 16px;
+  }
+
+  .main {
+    overscroll-behavior: contain;
+    overflow-x: hidden;
+  }
+
+  .pane {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .pane select,
+  .pane textarea {
+    font-size: 16px;
+  }
+
+  .pane .source {
+    max-height: 32dvh;
+  }
+
+  .pdfResult {
+    scroll-margin-block: 8px;
+  }
+}

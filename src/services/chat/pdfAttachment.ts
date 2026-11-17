@@ -4,10 +4,8 @@ import { appUrl } from '../../app/basePath.js'
 const pdfAssets = new URL(appUrl('static/pdf/'), location.href)
 GlobalWorkerOptions.workerSrc = new URL('pdf.worker.mjs', pdfAssets).href
 
-export async function readPdfAttachment(blob: Blob, imageLimit: number, signal: AbortSignal) {
-  const bytes = await blob.arrayBuffer()
-  signal.throwIfAborted()
-  const loading = getDocument({
+export function openLocalPdf(bytes: ArrayBuffer) {
+  return getDocument({
     data: bytes,
     cMapUrl: new URL('cmaps/', pdfAssets).href,
     iccUrl: new URL('iccs/', pdfAssets).href,
@@ -16,6 +14,12 @@ export async function readPdfAttachment(blob: Blob, imageLimit: number, signal: 
     enableXfa: false,
     maxImageSize: 24_000_000,
   })
+}
+
+export async function readPdfAttachment(blob: Blob, imageLimit: number, signal: AbortSignal) {
+  const bytes = await blob.arrayBuffer()
+  signal.throwIfAborted()
+  const loading = openLocalPdf(bytes)
   let disposal: Promise<void> | undefined
   const dispose = () => (disposal ??= loading.destroy().catch(() => {}))
   const abort = () => void dispose()
