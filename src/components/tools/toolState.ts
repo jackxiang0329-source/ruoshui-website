@@ -1,6 +1,15 @@
 import { create } from 'zustand'
 
-type Tool = 'github' | 'latex' | 'image' | 'artifact' | 'video' | 'amd' | 'nvidia' | 'mineru'
+type Tool =
+  | 'github'
+  | 'latex'
+  | 'image'
+  | 'artifact'
+  | 'video'
+  | 'amd'
+  | 'nvidia'
+  | 'mineru'
+  | 'news'
 type ToolView = { tool: Tool; source?: string; filename?: string; reply?: string }
 
 export const useToolView = create<{ view: ToolView | null }>(() => ({ view: null }))

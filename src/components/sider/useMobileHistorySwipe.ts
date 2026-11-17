@@ -2,6 +2,7 @@ import { useEffect, type RefObject } from 'react'
 import { closeMobileSider, openMobileSider, useMobileSider } from './mobileSiderState.js'
 
 const editable = 'input, textarea, select, [contenteditable], [role="slider"]'
+const excluded = editable + ', button, a, [data-file-picker]'
 
 export const useMobileHistorySwipe = (frame: RefObject<HTMLDivElement>, enabled: boolean) => {
   useEffect(() => {
@@ -9,13 +10,21 @@ export const useMobileHistorySwipe = (frame: RefObject<HTMLDivElement>, enabled:
     if (!enabled || !root) {
       return
     }
+    const drawer = root.querySelector<HTMLElement>('[data-history-drawer]')
+    if (!drawer) {
+      return
+    }
+    let drawerWidth = drawer.offsetWidth
+    const size = new ResizeObserver(() => {
+      drawerWidth = drawer.offsetWidth
+    })
+    size.observe(drawer)
     let gesture: {
       id: number
       x: number
       y: number
       open: boolean
       width: number
-      time: number
       dragging: boolean
       offset: number
     } | null = null
@@ -28,7 +37,7 @@ export const useMobileHistorySwipe = (frame: RefObject<HTMLDivElement>, enabled:
       cancelAnimationFrame(frameId)
       frameId = 0
       root.removeAttribute('data-history-dragging')
-      root.style.removeProperty('--history-drag-x')
+      drawer.style.removeProperty('transform')
     }
     const start = (event: PointerEvent) => {
       const { target, clientX, clientY } = event
@@ -39,7 +48,7 @@ export const useMobileHistorySwipe = (frame: RefObject<HTMLDivElement>, enabled:
       if (
         event.pointerType !== 'touch' ||
         !(target instanceof Element) ||
-        target.closest(editable) ||
+        target.closest(excluded) ||
         clientX < 10 ||
         clientX > window.innerWidth - 10 ||
         (window.visualViewport?.scale ?? 1) > 1.03 ||
@@ -55,7 +64,7 @@ export const useMobileHistorySwipe = (frame: RefObject<HTMLDivElement>, enabled:
       if (target.closest('.markdown-table-wrapper, pre, .katex-display')) {
         return
       }
-      const width = root.querySelector<HTMLElement>('[data-history-drawer]')?.offsetWidth
+      const width = drawerWidth
       if (width) {
         gesture = {
           id: event.pointerId,
@@ -63,7 +72,6 @@ export const useMobileHistorySwipe = (frame: RefObject<HTMLDivElement>, enabled:
           y: clientY,
           open,
           width,
-          time: event.timeStamp,
           dragging: false,
           offset: open ? 0 : width,
         }
@@ -89,6 +97,7 @@ export const useMobileHistorySwipe = (frame: RefObject<HTMLDivElement>, enabled:
           return
         }
         gesture.dragging = true
+        root.setAttribute('data-history-dragging', '')
         root.setPointerCapture(event.pointerId)
       }
       gesture.offset = Math.max(0, Math.min(gesture.width, (gesture.open ? 0 : gesture.width) + dx))
@@ -96,8 +105,7 @@ export const useMobileHistorySwipe = (frame: RefObject<HTMLDivElement>, enabled:
         frameId = requestAnimationFrame(() => {
           frameId = 0
           if (gesture) {
-            root.style.setProperty('--history-drag-x', `${gesture.offset}px`)
-            root.setAttribute('data-history-dragging', '')
+            drawer.style.transform = `translate3d(${gesture.offset}px, 0, 0)`
           }
         })
       }
@@ -115,10 +123,9 @@ export const useMobileHistorySwipe = (frame: RefObject<HTMLDivElement>, enabled:
         suppressClickUntil = performance.now() + 280
         root.setAttribute('data-history-settling', '')
         window.clearTimeout(settleTimer)
-        settleTimer = window.setTimeout(() => root.removeAttribute('data-history-settling'), 150)
+        settleTimer = window.setTimeout(() => root.removeAttribute('data-history-settling'), 100)
         const distance = (event.clientX - current.x) * (current.open ? 1 : -1)
-        const fast = event.timeStamp - current.time < 240
-        if (event.type === 'pointerup' && distance >= (fast ? 24 : current.width * 0.26)) {
+        if (event.type === 'pointerup' && distance >= 34) {
           const active = document.activeElement
           if (active instanceof HTMLElement && root.contains(active) && active.matches(editable)) {
             active.blur()
@@ -146,6 +153,7 @@ export const useMobileHistorySwipe = (frame: RefObject<HTMLDivElement>, enabled:
     root.addEventListener('click', preventDragClick, true)
     return () => {
       clear()
+      size.disconnect()
       window.clearTimeout(settleTimer)
       root.removeAttribute('data-history-settling')
       root.removeEventListener('pointerdown', start)

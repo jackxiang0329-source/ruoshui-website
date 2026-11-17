@@ -86,9 +86,7 @@ export const LatexTool = ({
     setLayoutPreview(false)
   }
   useEffect(() => () => embeddedPreview.current?.abort(), [])
-  const [localPdf, setLocalPdf] = useState<{ file: File; download: string; open: string } | null>(
-    null
-  )
+  const [localPdf, setLocalPdf] = useState<{ file: File; open: string } | null>(null)
   const [shareError, setShareError] = useState('')
   const [sharing, setSharing] = useState(false)
   const pdfActions = useRef<HTMLDivElement>(null)
@@ -239,12 +237,33 @@ export const LatexTool = ({
       await navigator.share({ files: [file] })
     } catch (cause) {
       if (!(cause instanceof DOMException && cause.name === 'AbortError')) {
-        setShareError('系统分享暂时不可用，请用「下载 PDF」保存文件。')
+        setShareError('系统未能接收 PDF，可以点「下载副本」再试一次。')
       }
     } finally {
       setSharing(false)
     }
   }
+
+  const pdfSaveControls =
+    pdf && pdfUrl ? (
+      <>
+        {mobile && canSharePdf(pdf) ? (
+          <button
+            type="button"
+            className={styles.compileAction}
+            disabled={sharing}
+            onClick={() => void sharePdf(pdf)}
+          >
+            <IconExportDocument16 />
+            保存 PDF
+          </button>
+        ) : null}
+        <a href={pdfUrl} className={styles.documentAction} download={pdf.name}>
+          <IconExportDocument16 />
+          {mobile && canSharePdf(pdf) ? '下载副本' : '下载 PDF'}
+        </a>
+      </>
+    ) : null
 
   useEffect(
     () => () => {
@@ -662,25 +681,7 @@ export const LatexTool = ({
       {pdfUrl && pdf ? (
         <div ref={pdfActions} className={styles.pdfResult}>
           <div className={styles.row} aria-label="PDF 文件操作">
-            {mobile && canSharePdf(pdf) ? (
-              <button
-                type="button"
-                className={styles.compileAction}
-                disabled={sharing}
-                onClick={() => void sharePdf(pdf)}
-              >
-                <IconExportDocument16 />
-                保存或分享 PDF
-              </button>
-            ) : null}
-            <a
-              href={localLinks?.download ?? pdfUrl}
-              className={styles.documentAction}
-              download={localLinks ? undefined : pdf.name}
-            >
-              <IconExportDocument16 />
-              下载 PDF
-            </a>
+            {pdfSaveControls}
             {mobile && localLinks ? (
               <a
                 href={localLinks.open}
@@ -733,18 +734,16 @@ export const LatexTool = ({
           mainClassName={styles.layoutPreviewMain}
           onClose={closeLayoutPreview}
           footer={
-            <Button
-              variant="outlined"
-              onClick={() => {
-                closeLayoutPreview()
-                void compile()
-              }}
-            >
-              编译可下载的 PDF
-            </Button>
+            pdfSaveControls ?? (
+              <Button variant="outlined" disabled={busy} onClick={() => void compile()}>
+                {busy ? '正在生成 PDF…' : '生成可保存的 PDF'}
+              </Button>
+            )
           }
         >
-          {layoutError ? <p role="alert">{layoutError}</p> : null}
+          {layoutError || error ? <p role="alert">{layoutError || error}</p> : null}
+          {busy && compileStatus ? <p role="status">{compileStatus}</p> : null}
+          {shareError ? <p role="status">{shareError}</p> : null}
           <iframe
             title="题解排版"
             className={styles.layoutPreviewFrame}

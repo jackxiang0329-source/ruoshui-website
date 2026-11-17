@@ -41,7 +41,15 @@ const docsHost = (host) =>
   ['ai.google.dev', 'platform.claude.com'].includes(host)
 
 export function searchPlan(prompt) {
-  const text = prompt.replace(/\s+/g, ' ').trim()
+  const preset = /^新闻分析[：:]\s*过去\s*(24\s*小时|7\s*天)[，,]\s*([^\n]+)/u.exec(prompt.trim())
+  const text = (preset?.[2] ?? prompt).replace(/\s+/g, ' ').trim()
+  const today = /今天|今日|实时|过去\s*24\s*小时|\b(?:today|right now|last 24 hours)\b/i.test(text)
+  const week = /过去\s*7\s*天|本周|近一周|\b(?:this week|last 7 days|past week)\b/i.test(text)
+  const news =
+    !!preset ||
+    (/新闻|头条|快讯|时事|\b(?:news|headlines)\b/i.test(text) &&
+      (today || week || /最新|近期|最近|\b(?:latest|recent|breaking)\b/i.test(text)))
+  const newsWindow = /^7/u.test(preset?.[1] ?? '') || (!preset && week) ? 'week' : 'day'
   const matches = [...text.matchAll(/\bsite:((?:[a-z0-9][a-z0-9-]*\.)+[a-z]{2,})(?![a-z0-9.-])/gi)]
   const requested = [...new Set(matches.map((match) => match[1].toLowerCase()))].slice(0, 8)
   const official = [
@@ -56,7 +64,13 @@ export function searchPlan(prompt) {
       text
     )
   const docsDomains = documentation && !explicitOfficial ? official.filter(docsHost) : []
-  const domains = requested.length ? requested : docsDomains.length ? docsDomains : official
+  const domains = requested.length
+    ? requested
+    : news && !explicitOfficial
+      ? []
+      : docsDomains.length
+        ? docsDomains
+        : official
   const queryText = text
     .replace(/\bsite:(?:[a-z0-9][a-z0-9-]*\.)+[a-z]{2,}(?![a-z0-9.-])/gi, '')
     .trim()
@@ -70,13 +84,16 @@ export function searchPlan(prompt) {
     requested,
     explicitOfficial,
     documentation,
-    timeRange: /今天|今日|实时|过去\s*24\s*小时|\b(?:today|right now|last 24 hours)\b/i.test(text)
-      ? 'day'
-      : /最新|近期|最近|现行|截至(?:目前|现在)|\b(?:latest|recent|current|this month)\b/i.test(
-            text
-          )
-        ? 'month'
-        : null,
+    news,
+    timeRange: news
+      ? newsWindow
+      : today
+        ? 'day'
+        : /最新|近期|最近|现行|截至(?:目前|现在)|\b(?:latest|recent|current|this month)\b/i.test(
+              text
+            )
+          ? 'month'
+          : null,
   }
 }
 

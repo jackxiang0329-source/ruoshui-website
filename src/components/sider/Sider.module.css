@@ -213,8 +213,8 @@
 @media (prefers-reduced-motion: no-preference) {
   :global([data-history-settling]) .drawer {
     transition:
-      transform 135ms ease-out,
-      visibility 0s 135ms;
+      transform 85ms ease-out,
+      visibility 0s 85ms;
 
     &[data-open] {
       transition-delay: 0s;
@@ -224,7 +224,6 @@
 
 :global([data-history-dragging]) .drawer {
   visibility: visible;
-  transform: translate3d(var(--history-drag-x), 0, 0);
   transition: none;
 }
 
@@ -241,6 +240,7 @@
 }
 
 .mobile {
+  contain: layout paint;
   width: 300px;
   max-width: calc(100vw - 48px);
 

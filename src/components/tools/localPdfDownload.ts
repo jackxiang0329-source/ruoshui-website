@@ -28,6 +28,7 @@ export async function keepPdfOnDevice(file: File) {
       headers: {
         'Content-Type': 'application/pdf',
         'X-Local-Created': String(Date.now()),
+        'X-Local-Size': String(file.size),
         'X-Local-Filename': encodeURIComponent(file.name).replace(
           /[!'()*]/g,
           (char) => '%' + char.charCodeAt(0).toString(16)
@@ -35,10 +36,12 @@ export async function keepPdfOnDevice(file: File) {
       },
     })
   )
-  const response = await fetch(root + 'open', { signal: AbortSignal.timeout(2500) })
-  await response.body?.cancel()
+  const response = await fetch(root + 'open', {
+    method: 'HEAD',
+    signal: AbortSignal.timeout(2500),
+  })
   if (!response.ok || response.headers.get('Content-Type') !== 'application/pdf') {
     return null
   }
-  return { download: root + 'download', open: root + 'open' }
+  return { open: root + 'open' }
 }

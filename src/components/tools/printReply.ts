@@ -109,7 +109,10 @@ export async function printReply(
   const status = doc.createElement('span')
   status.setAttribute('role', 'status')
   status.textContent = chinese ? '正在准备正文与排版…' : 'Preparing the manuscript…'
-  tools.append(button, status)
+  if (!embedded) {
+    tools.append(button)
+  }
+  tools.append(status)
 
   const article = doc.createElement('main')
   article.className = 'print-article'

@@ -1,5 +1,6 @@
 import { Modal } from '../base/Modal.js'
 import { AmdTool } from './AmdTool.js'
+import { NewsTool } from './NewsTool.js'
 import { NvidiaTool } from './NvidiaTool.js'
 import { ArtifactTool } from './ArtifactTool.js'
 import { GitHubTool } from './GitHubTool.js'
@@ -13,6 +14,7 @@ import styles from './Tools.module.css'
 const panels = [
   ['github', 'GitHub'],
   ['latex', 'LaTeX'],
+  ['news', '最新新闻'],
   ['image', 'AI 生图'],
   ['artifact', '作品台'],
   ['video', '视频生成'],
@@ -59,6 +61,7 @@ export const ChatTools = () => {
           reply={view.reply}
         />
       ) : null}
+      {view.tool === 'news' ? <NewsTool /> : null}
       {view.tool === 'image' ? <ImageTool /> : null}
       {view.tool === 'amd' ? <AmdTool /> : null}
       {view.tool === 'nvidia' ? <NvidiaTool /> : null}

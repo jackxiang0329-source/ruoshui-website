@@ -23,6 +23,7 @@ import {
 } from '../../services/chat/drafts.js'
 import { stopReadAloud } from '../../services/speech/readAloud.js'
 import { FilePicker } from '../base/FilePicker.js'
+import { Modal } from '../base/Modal.js'
 import { Tooltip } from '../base/Tooltip.js'
 import { useProviders } from '../../services/providers.js'
 import { ensureApiKey } from '../settings/settingsDialogState.js'
@@ -67,19 +68,7 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
   const search = useSettings((state) => state.search)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const [attachmentMenu, setAttachmentMenu] = useState(false)
-  const fileButton = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    if (!attachmentMenu) {
-      return
-    }
-    const close = (event: PointerEvent) => {
-      if (event.target instanceof Node && !fileButton.current?.contains(event.target)) {
-        setAttachmentMenu(false)
-      }
-    }
-    document.addEventListener('pointerdown', close)
-    return () => document.removeEventListener('pointerdown', close)
-  }, [attachmentMenu])
+  const mobileFileInput = useRef<HTMLInputElement>(null)
   const acceptFiles = (files: File[]) => {
     if (files.length === 0 || useChatStore.getState().importingHistory) {
       return false
@@ -297,51 +286,78 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
             }}
           />
           {mobileKeyboard ? (
-            <div ref={fileButton} className={styles.attachmentButton}>
+            <>
+              <input
+                ref={mobileFileInput}
+                className={styles.pickerBackingInput}
+                tabIndex={-1}
+                aria-hidden="true"
+                type="file"
+                multiple
+                accept={__PRIVATE_CHAT__ ? undefined : ACCEPT}
+                disabled={importingHistory}
+                onChange={(event) => {
+                  const files = Array.from(event.currentTarget.files ?? [])
+                  event.currentTarget.value = ''
+                  if (acceptFiles(files)) {
+                    setAttachmentMenu(false)
+                    showToast({ key: 'attachmentsAdded', params: { count: files.length } })
+                  }
+                }}
+              />
               <button
                 type="button"
+                data-file-picker=""
                 className={clsx(styles.filePicker, styles.fileTrigger)}
                 aria-label={t('uploadFile')}
                 aria-expanded={attachmentMenu}
                 disabled={importingHistory}
-                onPointerDown={(event) => {
-                  if (document.activeElement === textareaRef.current) {
-                    event.preventDefault()
+                onClick={() => {
+                  setAttachmentMenu(true)
+                  const picker = mobileFileInput.current
+                  if (!picker) {
+                    return
                   }
+                  picker.click()
                 }}
-                onClick={() => setAttachmentMenu(!attachmentMenu)}
               >
                 <IconPaperclipOutline16 />
               </button>
               {attachmentMenu ? (
-                <div className={styles.attachmentMenu} role="group" aria-label={t('uploadFile')}>
+                <Modal
+                  title={t('uploadFile')}
+                  closable
+                  onClose={() => setAttachmentMenu(false)}
+                  mainClassName={styles.nativeFileChoices}
+                >
                   {(['selectAttachmentFile', 'selectAttachmentPhoto'] as const).map((key) => (
-                    <FilePicker
-                      key={key}
-                      label={t(key)}
-                      className={styles.attachmentChoice}
-                      multiple
-                      accept={
-                        key === 'selectAttachmentPhoto'
-                          ? 'image/*'
-                          : __PRIVATE_CHAT__
-                            ? undefined
-                            : ACCEPT
-                      }
-                      disabled={importingHistory}
-                      onFiles={(files) => {
-                        if (acceptFiles(files)) {
-                          showToast({ key: 'attachmentsAdded', params: { count: files.length } })
-                          setAttachmentMenu(false)
-                        }
-                      }}
-                    >
+                    <label key={key}>
                       {t(key)}
-                    </FilePicker>
+                      <input
+                        type="file"
+                        multiple
+                        accept={
+                          key === 'selectAttachmentPhoto'
+                            ? 'image/*'
+                            : __PRIVATE_CHAT__
+                              ? undefined
+                              : ACCEPT
+                        }
+                        disabled={importingHistory}
+                        onChange={(event) => {
+                          const files = Array.from(event.currentTarget.files ?? [])
+                          event.currentTarget.value = ''
+                          if (acceptFiles(files)) {
+                            showToast({ key: 'attachmentsAdded', params: { count: files.length } })
+                            setAttachmentMenu(false)
+                          }
+                        }}
+                      />
+                    </label>
                   ))}
-                </div>
+                </Modal>
               ) : null}
-            </div>
+            </>
           ) : (
             <FilePicker
               label={t('uploadFile')}
