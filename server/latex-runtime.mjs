@@ -16,10 +16,14 @@ export async function readLatexRuntime(request, url, path) {
   try {
     const upstream = await fetch(`${latexRuntimeOrigin}/${relative}${url.search}`, {
       headers: { 'Accept-Encoding': 'identity', ...(range ? { Range: range } : {}) },
-      redirect: 'error',
+      redirect: 'manual',
       signal: AbortSignal.timeout(40000),
     })
-    if (!upstream.ok) return new Response(null, { status: upstream.status })
+    if (!upstream.ok) {
+      return new Response(null, {
+        status: upstream.status >= 300 && upstream.status < 400 ? 502 : upstream.status,
+      })
+    }
     const headers = new Headers({ 'Cache-Control': 'private, max-age=86400' })
     for (const name of [
       'content-type',

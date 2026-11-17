@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import { build } from 'esbuild'
 import { fileURLToPath } from 'node:url'
+import { readLatexRuntime } from '../server/latex-runtime.mjs'
+import { latexRuntimeOrigin, latexRuntimeRoute } from '../src/services/latexRuntime.ts'
 
 const { outputFiles } = await build({
   absWorkingDir: fileURLToPath(new URL('..', import.meta.url)),
@@ -91,5 +93,30 @@ assert.equal(isTemporaryLatexFailure('Undefined control sequence'), false)
 assert.match(latexProblem("File `plot.pdf' not found", ''), /缺少文件「plot.pdf」/)
 const custom = String.raw`\documentclass{myclass}\begin{document}A\end{document}`
 assert.equal(prepareLatexSource(custom), custom)
+
+const originalFetch = globalThis.fetch
+const range = 'bytes=0-2'
+const path = `${latexRuntimeRoute}/bundles/core.raw`
+const assetUrl = new URL(`https://example.test/chat/${path}`)
+const assetRequest = new Request(assetUrl, { headers: { Range: range } })
+try {
+  let redirected = false
+  globalThis.fetch = async (url, options) => {
+    assert.equal(url, latexRuntimeOrigin + '/bundles/core.raw')
+    assert.equal(options.redirect, 'manual')
+    assert.equal(options.headers.Range, range)
+    return redirected
+      ? new Response(null, { status: 302, headers: { Location: 'https://example.net/' } })
+      : new Response('abc', { status: 206, headers: { 'Content-Range': 'bytes 0-2/9' } })
+  }
+  const result = await readLatexRuntime(assetRequest, assetUrl, path)
+  assert.equal(result.status, 206)
+  assert.equal(result.headers.get('Content-Range'), 'bytes 0-2/9')
+  assert.equal(await result.text(), 'abc')
+  redirected = true
+  assert.equal((await readLatexRuntime(assetRequest, assetUrl, path)).status, 502)
+} finally {
+  globalThis.fetch = originalFetch
+}
 
 console.log('LaTeX export checks passed for all five templates.')
