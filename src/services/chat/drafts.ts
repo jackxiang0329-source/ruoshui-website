@@ -5,6 +5,7 @@ import {
   cancelUpload,
   gatewayFileMime,
   isImage,
+  inspectSelectedFile,
   resolveMimeType,
   validateFiles,
 } from '../attachments.js'
@@ -145,11 +146,18 @@ export const addDraftFilesBatch = async (
   const epoch = draftEpoch
   const cancelled = () => signal?.aborted || epoch !== draftEpoch
   const currentCount = getDraft(sessionId).attachments.length
-  for (const file of files) {
+  for (let file of files) {
     if (cancelled()) {
       return { added: 0, rejected: [] }
     }
     let error = validateFiles([file], currentCount + accepted.length)
+    if (!error && __PRIVATE_CHAT__) {
+      try {
+        file = await inspectSelectedFile(file)
+      } catch {
+        error = { key: 'attachmentBytesUnavailable' }
+      }
+    }
     if (!error && gatewayFileMime(file.name, resolveMimeType(file)) === 'application/pdf') {
       const pages = await import('./pdfAttachment.js')
         .then(({ readPdfPageCount }) => readPdfPageCount(file, signal))

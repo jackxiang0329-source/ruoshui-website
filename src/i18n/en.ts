@@ -278,6 +278,8 @@ export const en = {
   uploadPdfPageCheckFailed:
     'Could not check the page count of {name}. Make sure the PDF opens and is unlocked.',
   attachmentCheckCanceled: 'Attachment check canceled.',
+  attachmentBytesUnavailable:
+    'The file is empty or this device could not read it. Download the original and select it again.',
   attachmentChecking: 'Checking file sizes and PDF page counts…',
   attachmentReadNotice:
     'The model may read only part of an attachment or misread equations, tables, or scans. Verify important details against the original.',

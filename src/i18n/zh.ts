@@ -255,6 +255,7 @@ export const zh = {
   uploadMaxPdfPages: '「{name}」有 {pages} 页，单份 PDF 最多 {limit} 页。',
   uploadPdfPageCheckFailed: '无法核验「{name}」的页数，请确认 PDF 可打开且已解除密码保护。',
   attachmentCheckCanceled: '已取消附件检查。',
+  attachmentBytesUnavailable: '文件为空或手机未能读取原件。请先下载到本机，再重新选择。',
   attachmentChecking: '正在检查附件大小和 PDF 页数…',
   attachmentReadNotice:
     '模型可能只读到部分内容，也可能误读公式、表格或扫描页。重要内容请按原文核对。',

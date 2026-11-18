@@ -359,7 +359,9 @@ async function recognizeDirectImages(messages: GatewayMessage[], signal: AbortSi
     return description
       ? {
           ...message,
-          text: [message.text, description].filter(Boolean).join('\n\n'),
+          text: message.text.trim()
+            ? description + '\n\nUser request:\n' + message.text
+            : description,
           files: message.files?.filter(({ mime }) => !mime.startsWith('image/')),
         }
       : message

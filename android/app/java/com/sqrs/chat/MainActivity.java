@@ -5,6 +5,7 @@ import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.ClipData;
 import android.content.Intent;
+import android.content.UriPermission;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.net.Uri;
@@ -29,8 +30,11 @@ import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
+import java.io.ByteArrayInputStream;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 public final class MainActivity extends Activity {
     static final Uri ORIGIN = Uri.parse("https://sqrs.pages.dev");
@@ -38,6 +42,7 @@ public final class MainActivity extends Activity {
     private static final int PICK_FILE = 1;
     private static final int MEDIA_PERMISSION = 2;
     static final int SAVE_FILE = 3;
+    private final Set<Uri> attachmentUris = ConcurrentHashMap.newKeySet();
 
     private FrameLayout root;
     private WebView web;
@@ -63,6 +68,9 @@ public final class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        for (UriPermission permission : getContentResolver().getPersistedUriPermissions()) {
+            if (permission.isReadPermission()) attachmentUris.add(permission.getUri());
+        }
         root = new FrameLayout(this);
         root.setBackgroundColor(Color.WHITE);
         setContentView(root);
@@ -82,15 +90,25 @@ public final class MainActivity extends Activity {
         WebView view = new WebView(this);
         WebSettings settings = view.getSettings();
         settings.setJavaScriptEnabled(true);
-        settings.setUserAgentString(settings.getUserAgentString() + " SQRSAndroid/1.0.3");
+        settings.setUserAgentString(settings.getUserAgentString() + " SQRSAndroid/1.0.4");
         settings.setDomStorageEnabled(true);
         settings.setSupportMultipleWindows(true);
         settings.setAllowFileAccess(false);
-        settings.setAllowContentAccess(false);
+        settings.setAllowContentAccess(true);
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         CookieManager.getInstance().setAcceptCookie(true);
         CookieManager.getInstance().setAcceptThirdPartyCookies(view, false);
         view.setWebViewClient(new WebViewClient() {
+            @Override
+            public WebResourceResponse shouldInterceptRequest(WebView from, WebResourceRequest request) {
+                Uri uri = request.getUrl();
+                if ("content".equals(uri.getScheme())
+                    && (request.isForMainFrame() || !attachmentUris.contains(uri))) {
+                    return new WebResourceResponse("text/plain", "UTF-8", new ByteArrayInputStream(new byte[0]));
+                }
+                return super.shouldInterceptRequest(from, request);
+            }
+
             @Override
             public boolean shouldOverrideUrlLoading(WebView from, WebResourceRequest request) {
                 if (!request.isForMainFrame()) return false;
@@ -289,11 +307,19 @@ public final class MainActivity extends Activity {
         grantMedia(request);
     }
 
-    private void collectDocument(List<Uri> documents, Uri uri) {
+    private void collectDocument(List<Uri> documents, Uri uri, int flags) {
         if (uri != null && "content".equals(uri.getScheme())
             && checkUriPermission(uri, Process.myPid(), Process.myUid(),
                 Intent.FLAG_GRANT_READ_URI_PERMISSION) == PackageManager.PERMISSION_GRANTED
             && !documents.contains(uri)) {
+            attachmentUris.add(uri);
+            if ((flags & Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION) != 0) {
+                try {
+                    getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                } catch (SecurityException unavailable) {
+                    // Temporary user-selected read access still works for this draft.
+                }
+            }
             documents.add(uri);
         }
     }
@@ -312,11 +338,12 @@ public final class MainActivity extends Activity {
         } else if (code == PICK_FILE) {
             List<Uri> verified = new ArrayList<>();
             if (result == RESULT_OK && data != null) {
-                collectDocument(verified, data.getData());
+                final int flags = data.getFlags();
+                collectDocument(verified, data.getData(), flags);
                 ClipData items = data.getClipData();
                 if (items != null) {
                     for (int index = 0; index < items.getItemCount(); index++) {
-                        collectDocument(verified, items.getItemAt(index).getUri());
+                        collectDocument(verified, items.getItemAt(index).getUri(), flags);
                     }
                 }
             }

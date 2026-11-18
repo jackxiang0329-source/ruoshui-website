@@ -228,6 +228,32 @@ const MIME_BY_EXT: Record<string, string> = {
 /** 取文件的 MIME：优先用浏览器给出的类型，缺失时按扩展名推断 */
 export const resolveMimeType = (file: File) => MIME_BY_EXT[getFileExt(file.name)] || file.type || ''
 
+/** Confirm access while the picker grant is active, and identify images with generic MIME types. */
+export async function inspectSelectedFile(file: File): Promise<File> {
+  const bytes = new Uint8Array(await file.slice(0, 16).arrayBuffer())
+  if (!bytes.length) {
+    throw new Error('Selected file is empty')
+  }
+  if (resolveMimeType(file) && resolveMimeType(file) !== 'application/octet-stream') {
+    return file
+  }
+  const isPrefix = (...signature: number[]) =>
+    signature.every((value, index) => bytes[index] === value)
+  const signature = new TextDecoder('ascii').decode(bytes)
+  const mime = isPrefix(0xff, 0xd8, 0xff)
+    ? 'image/jpeg'
+    : isPrefix(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a)
+      ? 'image/png'
+      : /^GIF8[79]a/.test(signature)
+        ? 'image/gif'
+        : signature.startsWith('RIFF') && signature.slice(8, 12) === 'WEBP'
+          ? 'image/webp'
+          : signature.startsWith('%PDF-')
+            ? 'application/pdf'
+            : null
+  return mime ? new File([file], file.name, { type: mime, lastModified: file.lastModified }) : file
+}
+
 export const isImage = (mimeType: string) => mimeType.startsWith('image/')
 
 export const isGatewayTextFile = (name: string, mime: string) =>
