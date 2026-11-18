@@ -11,7 +11,7 @@ import {
   setNativeTool,
   useProviders,
 } from '../../services/providers.js'
-import { deviceApiPresets } from '../../services/deviceApi.js'
+import { deviceApiPresets, isRelayProvider } from '../../services/deviceApi.js'
 import { Modal } from '../base/Modal.js'
 import { DeviceApiForm } from './DeviceApiForm.js'
 import { ModelSetupDialog } from './ModelSetup.js'
@@ -212,6 +212,16 @@ export const PrivateModelSettings = () => {
                     ? t('modelCustomRelay')
                     : deviceApiPresets[profile.provider].label}
                 </span>
+                {isRelayProvider(profile.provider) ? (
+                  <span>
+                    {t('deviceRequestedModel', { model: profile.model })}
+                    {profile.lastProbe?.model
+                      ? ' · ' + t('deviceReportedModel', { model: profile.lastProbe.model })
+                      : profile.lastProbe
+                        ? ' · ' + t('deviceNoReportedModel')
+                        : ''}
+                  </span>
+                ) : null}
               </div>
               <div className={styles.modelActions}>
                 {routeId === profile.id ? (

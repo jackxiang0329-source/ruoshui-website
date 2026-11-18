@@ -126,6 +126,13 @@ body:has([data-mobile-viewport]) {
   margin-block-start: 10px;
 }
 
+.device-probe {
+  display: grid;
+  gap: 4px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
 .device-model-mode {
   justify-self: start;
   padding: 4px 0;

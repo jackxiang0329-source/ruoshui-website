@@ -5,6 +5,7 @@ import {
   deviceEndpoint,
   deviceModelList,
   openCodeModelCatalog,
+  readProbeMetadata,
   deviceRoutePrefix,
   type DeviceApi,
   type DeviceConnection,
@@ -550,9 +551,9 @@ export async function testDeviceConnection(device: DeviceApi, signal: AbortSigna
     if (typeof text !== 'string') {
       throw new ApiError('protocol', 'Invalid model response')
     }
-    return
+    return readProbeMetadata(result)
   }
-  await request(appUrl('api/chat'), {
+  const response = await request(appUrl('api/chat'), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'X-SQRS-Device-Key': device.key },
     body: JSON.stringify({
@@ -568,6 +569,7 @@ export async function testDeviceConnection(device: DeviceApi, signal: AbortSigna
     }),
     signal,
   })
+  return readProbeMetadata(await response.json().catch(() => null), true)
 }
 
 export async function loadDeviceModels(connection: DeviceConnection, signal: AbortSignal) {

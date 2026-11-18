@@ -48,8 +48,43 @@ export type DeviceApi = DeviceConnection & {
   label: string
   model: string
   images: boolean
+  lastProbe?: DeviceProbe
 }
 export type DeviceModel = { id: string; label: string }
+
+export type DeviceProbe = { model?: string; inputTokens?: number; outputTokens?: number }
+
+export const isRelayProvider = (provider: DeviceProvider) =>
+  provider === 'custom' || relayDeviceProviders.some((id) => id === provider)
+
+/** Only accept model identifiers and token counters from upstream metadata. */
+export function readProbeMetadata(value: unknown, suppliedByGateway = false): DeviceProbe {
+  if (!value || typeof value !== 'object') {
+    return {}
+  }
+  const result = value as {
+    model?: unknown
+    usage?: unknown
+    inputTokens?: unknown
+    outputTokens?: unknown
+  }
+  const usage = result.usage as Record<string, unknown> | null | undefined
+  const count = (value: unknown) =>
+    typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : undefined
+  return {
+    model:
+      typeof result.model === 'string' &&
+      /^[A-Za-z0-9][A-Za-z0-9._:/+@-]{0,189}$/.test(result.model)
+        ? result.model
+        : undefined,
+    inputTokens: count(
+      suppliedByGateway ? result.inputTokens : (usage?.input_tokens ?? usage?.prompt_tokens)
+    ),
+    outputTokens: count(
+      suppliedByGateway ? result.outputTokens : (usage?.output_tokens ?? usage?.completion_tokens)
+    ),
+  }
+}
 
 export const deviceRoutePrefix = 'device-api-'
 export const openCodeModelCatalog = 'https://opencode.ai/inference/v1/models'

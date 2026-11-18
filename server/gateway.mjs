@@ -5,6 +5,7 @@ import {
   deviceEndpoint,
   deviceModelList,
   openCodeModelCatalog,
+  readProbeMetadata,
   deviceApiPresets as devicePresets,
 } from '../src/services/deviceApi.ts'
 import { responseOutputText } from '../src/services/api/responsesRequest.ts'
@@ -782,22 +783,25 @@ export async function handleApi(
           request.signal
         )
         if (!response.ok) return deviceUpstreamError(response, false)
-        if (test.protocol === 'openai') {
+        let metadata = {}
+        const jsonResponse = response.headers.get('Content-Type')?.includes('application/json')
+        if (test.protocol === 'openai' || (test.protocol === 'responses' && jsonResponse)) {
           const result = await response.json().catch(() => null)
-          if (!result?.choices?.[0]?.message)
-            return error(502, 'Invalid chat completion response', 'deviceInvalidReply')
-        } else if (
-          test.protocol === 'responses' &&
-          response.headers.get('Content-Type')?.includes('application/json')
-        ) {
-          if (responseOutputText(await response.json().catch(() => null)) === undefined)
-            return error(502, 'Invalid Responses API result', 'deviceInvalidReply')
+          const valid =
+            test.protocol === 'openai'
+              ? result?.choices?.[0]?.message
+              : responseOutputText(result) !== undefined
+          if (!valid) return error(502, 'Invalid model response', 'deviceInvalidReply')
+          metadata = readProbeMetadata(result)
         } else {
           const valid = response.headers.get('Content-Type')?.includes('text/event-stream')
           await response.body?.cancel()
           if (!valid) return error(502, 'Invalid model response', 'deviceInvalidReply')
         }
-        return Response.json({ ok: true }, { headers: { 'Cache-Control': 'no-store' } })
+        return Response.json(
+          { ok: true, ...metadata },
+          { headers: { 'Cache-Control': 'no-store' } }
+        )
       }
       if (!supports(device, body, sharedSearch, !deviceOnly)) {
         return error(422, 'The device model does not support the requested tools or attachments')

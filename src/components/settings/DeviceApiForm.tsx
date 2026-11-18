@@ -7,9 +7,11 @@ import {
   deviceEndpoint,
   deviceModelPattern,
   deviceRoutePrefix,
+  isRelayProvider,
   type DeviceConnection,
   type DeviceMode,
   type DeviceModel,
+  type DeviceProbe,
   type DeviceProvider,
 } from '../../services/deviceApi.js'
 import { diagnoseDeviceFailure } from '../../services/deviceDiagnostics.js'
@@ -40,10 +42,13 @@ export function DeviceApiForm({
   const t = (zh: string, en: string) => (chinese ? zh : en)
   const saved = profiles.find((profile) => profile.id === profileId)
   const provider = initialProvider
+  const relay = isRelayProvider(provider)
   const preset = provider === 'custom' ? undefined : deviceApiPresets[provider]
   const [mode, setMode] = useState<DeviceMode>(sharedProfile?.mode ?? saved?.mode ?? 'openai')
   const [label, setLabel] = useState(sharedProfile?.label ?? saved?.label ?? '')
-  const [model, setModel] = useState(sharedProfile?.model ?? saved?.model ?? preset?.model ?? '')
+  const [model, setModel] = useState(
+    sharedProfile?.model ?? saved?.model ?? (relay ? '' : preset?.model) ?? ''
+  )
   const [endpoint, setEndpoint] = useState(sharedProfile?.endpoint ?? saved?.endpoint ?? '')
   const [viaSite, setViaSite] = useState(saved?.viaSite ?? false)
   const [key, setKey] = useState('')
@@ -58,6 +63,7 @@ export function DeviceApiForm({
   const visibleModels = models.filter(
     ({ id, label }) => id === model || (id + ' ' + label).toLowerCase().includes(modelSearch)
   )
+  const [verified, setVerified] = useState<{ model: string; result: DeviceProbe }>()
   const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState(false)
   const controllerRef = useRef<AbortController | null>(null)
@@ -66,6 +72,7 @@ export function DeviceApiForm({
   const clearCatalog = () => {
     setModels([])
     setModelQuery('')
+    setVerified(undefined)
     setNotice('')
   }
   const readConnection = (): DeviceConnection | undefined => {
@@ -111,6 +118,7 @@ export function DeviceApiForm({
     setBusy(true)
     const modelId = model.trim()
     const reading = action === 'discover' || !modelId
+    const prior = relay && verified?.model === modelId ? verified.result : undefined
     try {
       if (reading) {
         setNotice(t('正在读取模型列表…', 'Reading the model catalog…'))
@@ -124,7 +132,11 @@ export function DeviceApiForm({
           return
         }
         setManualModel(false)
-        setModel(catalog.find(({ id }) => id === modelId)?.id ?? catalog[0].id)
+        const match = catalog.some(({ id }) => id === modelId)
+        setModel(match ? modelId : relay ? '' : catalog[0].id)
+        if (!match) {
+          setVerified(undefined)
+        }
         setNotice(tr('modelCatalogLoaded', { count: catalog.length }))
         return
       }
@@ -143,17 +155,33 @@ export function DeviceApiForm({
         model: modelId,
         images,
       }
-      setNotice(t('正在测试连接…', 'Testing connection…'))
-      await testDeviceConnection(profile, controller.signal)
-      controller.signal.throwIfAborted()
+      let result = action === 'save' ? prior : undefined
+      if (!result) {
+        setVerified(undefined)
+        setNotice(t('正在测试连接…', 'Testing connection…'))
+        result = await testDeviceConnection(profile, controller.signal)
+        controller.signal.throwIfAborted()
+        if (relay) {
+          setVerified({ model: modelId, result })
+        }
+      }
       if (action === 'test') {
-        setNotice(t('API 已响应，当前模型可用。', 'The API responded. This model is available.'))
+        setNotice(
+          relay
+            ? ''
+            : t('API 已响应，当前模型可用。', 'The API responded. This model is available.')
+        )
         return
       }
+      if (relay && result.model !== modelId && !prior) {
+        setNotice('')
+        return
+      }
+      const nextProfile = relay ? { ...profile, lastProbe: result } : profile
       const latest = useProviders.getState()
       const next = saved
-        ? latest.deviceProfiles.map((entry) => (entry.id === saved.id ? profile : entry))
-        : [...latest.deviceProfiles, profile]
+        ? latest.deviceProfiles.map((entry) => (entry.id === saved.id ? nextProfile : entry))
+        : [...latest.deviceProfiles, nextProfile]
       if (!saveDeviceProfiles(next, guided ? profile.id : latest.routeId)) {
         setNotice(
           t('此设备无法保存 API 配置。', 'This device could not save the API configuration.')
@@ -197,6 +225,14 @@ export function DeviceApiForm({
     }
   }
 
+  const probe = verified?.model === model.trim() ? verified.result : undefined
+  const needsConfirmation = !!probe && probe.model !== model.trim()
+  const chooseModel = (id: string) => {
+    setModel(id)
+    setVerified(undefined)
+    setNotice('')
+  }
+
   return (
     <form
       onSubmit={(event) => {
@@ -230,6 +266,7 @@ export function DeviceApiForm({
                     setModel('')
                     clearCatalog()
                   }
+                  setVerified(undefined)
                   setEndpoint(value)
                 }}
               />
@@ -281,7 +318,7 @@ export function DeviceApiForm({
               value={model}
               autoCapitalize="none"
               spellCheck={false}
-              onChange={(event) => setModel(event.currentTarget.value)}
+              onChange={(event) => chooseModel(event.currentTarget.value)}
             />
           </label>
         ) : models.length ? (
@@ -300,7 +337,7 @@ export function DeviceApiForm({
               {t('模型', 'Model')}
               <select
                 value={models.some(({ id }) => id === model) ? model : ''}
-                onChange={(event) => setModel(event.currentTarget.value)}
+                onChange={(event) => chooseModel(event.currentTarget.value)}
               >
                 <option value="" disabled>
                   {t('选择模型', 'Choose a model')}
@@ -328,7 +365,7 @@ export function DeviceApiForm({
             type="button"
             onClick={() => {
               if (manualModel && !models.some(({ id }) => id === model)) {
-                setModel(models[0]?.id ?? '')
+                chooseModel(relay ? '' : (models[0]?.id ?? ''))
               }
               setManualModel(!manualModel)
             }}
@@ -336,14 +373,47 @@ export function DeviceApiForm({
             {tr(manualModel ? 'deviceModelFromList' : 'deviceModelManual')}
           </button>
         ) : null}
+        {relay && model.trim() ? (
+          <div className="device-probe" role="status">
+            <div>{tr('deviceRequestedModel', { model: model.trim() })}</div>
+            {probe ? (
+              <>
+                <div>
+                  {probe.model
+                    ? tr('deviceReportedModel', { model: probe.model })
+                    : tr('deviceNoReportedModel')}
+                </div>
+                {probe.model && needsConfirmation ? <div>{tr('deviceModelMismatch')}</div> : null}
+                <div>{tr(needsConfirmation ? 'deviceCheckRelayLog' : 'deviceModelMatched')}</div>
+                {probe.inputTokens !== undefined || probe.outputTokens !== undefined ? (
+                  <div>
+                    {tr('deviceProbeTokens', {
+                      input: probe.inputTokens ?? '—',
+                      output: probe.outputTokens ?? '—',
+                    })}
+                  </div>
+                ) : null}
+              </>
+            ) : null}
+          </div>
+        ) : null}
         <div className="provider-settings-row">
           <Button size="m" type="submit">
             {!model.trim()
               ? t('读取模型列表', 'Load models')
-              : guided
-                ? t('测试并开始聊天', 'Test and start chatting')
-                : tr('modelSaveChanges')}
+              : needsConfirmation
+                ? tr('deviceSaveAfterCheck')
+                : guided
+                  ? probe
+                    ? tr('deviceStartAfterTest')
+                    : t('测试并开始聊天', 'Test and start chatting')
+                  : tr('modelSaveChanges')}
           </Button>
+          {relay && model.trim() ? (
+            <Button size="m" variant="outlined" type="button" onClick={() => void connect('test')}>
+              {tr('deviceVerifyModel')}
+            </Button>
+          ) : null}
           {saved && !guided ? (
             <Button
               size="m"
@@ -425,7 +495,7 @@ export function DeviceApiForm({
             </label>
           ) : null}
           <div className="provider-settings-row">
-            {saved ? (
+            {saved && !relay ? (
               <Button
                 size="m"
                 type="button"
