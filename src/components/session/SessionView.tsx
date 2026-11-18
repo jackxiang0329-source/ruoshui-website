@@ -1,3 +1,4 @@
+import { isAndroidShell } from '../../app/install.js'
 import { useTranslate } from '../../i18n/index.js'
 import type { Session } from '../../services/chat/types.js'
 import { ChatInput } from '../chatInput/ChatInput.js'
@@ -19,7 +20,9 @@ export const SessionView = ({
   const composer = (
     <div className={styles.inputContainer}>
       <ChatInput sessionId={session.id} />
-      <div className={styles.caveat}>{t('contentCaveat')}</div>
+      {__PRIVATE_CHAT__ && isAndroidShell() ? null : (
+        <div className={styles.caveat}>{t('contentCaveat')}</div>
+      )}
     </div>
   )
   return (

@@ -86,3 +86,68 @@ a {
   gap: 16px;
   margin-block-start: 18px;
 }
+
+.app-access main {
+  width: min(100% - 48px, 340px);
+  padding-block: 36px;
+  text-align: center;
+}
+
+.app-access-icon {
+  margin-block-end: 16px;
+  border-radius: 20px;
+}
+
+.app-access h1 {
+  margin: 0 0 6px;
+  font-size: 25px;
+}
+
+.app-access-slogan {
+  margin-block-end: 32px;
+  font-size: 15px;
+}
+
+.app-access-primary {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 48px;
+  border-radius: 24px;
+  background: #3152cc;
+  color: #fff;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.app-access-note {
+  margin: 12px 0 20px;
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.app-access details {
+  text-align: start;
+}
+
+.app-access summary {
+  padding-block: 10px;
+  color: #3152cc;
+  text-align: center;
+  cursor: pointer;
+}
+
+.app-access form {
+  margin-block: 10px 0;
+}
+
+.app-access .notice {
+  margin: 10px 0 0;
+  font-size: 14px;
+}
+
+@media (prefers-color-scheme: dark) {
+  .app-access summary {
+    color: #a9bdff;
+  }
+}

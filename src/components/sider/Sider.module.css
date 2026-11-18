@@ -336,3 +336,10 @@
   color: var(--dsw-alias-label-secondary);
   font-size: 13px;
 }
+
+.settings.tools {
+  flex: none;
+  padding: 9px 12px;
+  margin-block: 8px 0;
+  color: var(--dsw-alias-label-secondary);
+}

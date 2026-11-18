@@ -1,6 +1,8 @@
 import clsx from 'clsx'
 import { memo, useEffect, useMemo, useRef, useState } from 'react'
-import { appBasePath } from '../../app/basePath.js'
+import { isAndroidShell } from '../../app/install.js'
+import { openTool } from '../tools/toolState.js'
+import { appBasePath, isLocalChat } from '../../app/basePath.js'
 import { useTranslate } from '../../i18n/index.js'
 import {
   IconPanelLeftOutline16,
@@ -187,6 +189,20 @@ export const Sider = memo(function Sider({ mobile = false }: { mobile?: boolean 
           ))}
         </div>
       </div>
+      {__PRIVATE_CHAT__ && isAndroidShell() ? (
+        <button
+          type="button"
+          className={clsx(styles.settings, styles.tools)}
+          onClick={() => {
+            if (mobile) {
+              closeMobileSider()
+            }
+            openTool(isLocalChat ? 'latex' : 'github')
+          }}
+        >
+          {t('chatTools')}
+        </button>
+      ) : null}
       <div className={styles.bottom}>
         {appBasePath !== '/' ? (
           <a className="study-return-link" href="/">

@@ -9,10 +9,17 @@ import { DeviceApiForm } from './ProviderSettings.js'
 
 const pasteEvent = 'sqrs:paste-model-link'
 
-export function SharedModelLinkButton() {
+export function SharedModelLinkButton({ onOpen }: { onOpen?: () => void } = {}) {
   const t = useTranslate()
   return (
-    <Button variant="outlined" size="m" onClick={() => window.dispatchEvent(new Event(pasteEvent))}>
+    <Button
+      variant="outlined"
+      size="m"
+      onClick={() => {
+        onOpen?.()
+        window.dispatchEvent(new Event(pasteEvent))
+      }}
+    >
       {t('sharedModelPaste')}
     </Button>
   )

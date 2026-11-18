@@ -72,21 +72,36 @@ function chatPage(response) {
   return result
 }
 
-function loginPage(status = 200, basePath = '/chat/') {
+const isAndroidShell = (request) => /\bSQRSAndroid\//.test(request.headers.get('User-Agent') ?? '')
+
+function loginPage(status = 200, basePath = '/chat/', android = false) {
   const notice =
     status === 401
       ? '登录口令有误，请重试。'
       : status === 503
         ? '私人对话暂不可用，请稍后重试。'
         : ''
+  const feedback = notice ? `<p class="notice" role="alert">${notice}</p>` : ''
+  const form =
+    status === 503
+      ? ''
+      : `<form method="post" action="${basePath}login"><label for="token">登录口令</label><input id="token" name="token" type="password" autocomplete="current-password" required maxlength="256"><button type="submit">登录</button></form>`
+  const content = android
+    ? `<body class="app-access"><main>
+<img class="app-access-icon" src="/chat/icon-192.png" width="72" height="72" alt="">
+<h1>三千弱水</h1><p class="app-access-slogan">有问题，一起想清楚。</p>
+<a class="app-access-primary" href="/chat/local/">使用自己的 API</a>
+<p class="app-access-note">对话与附件保存在此设备。清除 App 数据后无法恢复。</p>
+${status === 503 ? feedback : `<details${status === 401 ? ' open' : ''}><summary>使用站点口令登录</summary>${feedback}${form}</details>`}
+</main></body>`
+    : `<body><main><h1>三千弱水 · AI 对话</h1><p>持有本站口令的用户可以登录私人对话。</p>
+${feedback}${form}
+<section class="local-mode"><a href="/chat/local/">没有站点令牌？使用自己的 API</a><p>选择熟悉的服务商，填入该服务商发给你的密钥即可开始。对话和附件仅保存在你使用的浏览器或 App 内，无法云同步，删除后无法从服务器恢复。</p></section>
+<nav class="access-links" aria-label="三千弱水"><a href="/android/">下载 Android APK</a><a href="/">返回书房</a></nav></main></body>`
   return new Response(
     `<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#fff"><title>对话登录 · 三千弱水</title><link rel="icon" href="/chat/icon-192.png"><link rel="stylesheet" href="/chat/access.css"><script defer src="/chat/access.js"></script></head>
-<body><main><h1>三千弱水 · AI 对话</h1><p>持有本站口令的用户可以登录私人对话。</p>
-${notice ? `<p class="notice" role="alert">${notice}</p>` : ''}
-${status === 503 ? '' : `<form method="post" action="${basePath}login"><label for="token">登录口令</label><input id="token" name="token" type="password" autocomplete="current-password" required maxlength="256"><button type="submit">登录</button></form>`}
-<section class="local-mode"><a href="/chat/local/">没有站点令牌？使用自己的 API</a><p>选择熟悉的服务商，填入该服务商发给你的密钥即可开始。对话和附件仅保存在你使用的浏览器或 App 内，无法云同步，删除后无法从服务器恢复。</p></section>
-<nav class="access-links" aria-label="三千弱水"><a href="/android/">下载 Android APK</a><a href="/">返回书房</a></nav></main></body></html>`,
+${content}</html>`,
     {
       status,
       headers: {
@@ -123,13 +138,14 @@ async function readToken(request) {
 }
 
 async function signIn(request, env, basePath) {
-  if (!settingsReady(env)) return loginPage(503, basePath)
+  const android = isAndroidShell(request)
+  if (!settingsReady(env)) return loginPage(503, basePath, android)
   const token = await readToken(request)
-  if (!token || token.length > 256) return loginPage(401, basePath)
+  if (!token || token.length > 256) return loginPage(401, basePath, android)
   const [actual, expected] = await Promise.all([hash(token), hash(env.CHAT_LOGIN_TOKEN)])
   let mismatch = 0
   for (let i = 0; i < expected.length; i++) mismatch |= actual[i] ^ expected[i]
-  if (mismatch) return loginPage(401, basePath)
+  if (mismatch) return loginPage(401, basePath, android)
   const key = hex(crypto.getRandomValues(new Uint8Array(32)))
   const now = Math.floor(Date.now() / 1000)
   await env.STUDY_DB.batch([
@@ -180,7 +196,7 @@ export async function handlePrivateChat(request, env, url, basePath = '/chat/') 
     if (path === 'login' || path === 'logout') {
       if (get && path === 'login') {
         if (await hasSession(request, env)) return redirect(basePath)
-        return loginPage(settingsReady(env) ? 200 : 503, basePath)
+        return loginPage(settingsReady(env) ? 200 : 503, basePath, isAndroidShell(request))
       }
       if (request.method !== 'POST') return json('Method not allowed', 405)
       if (request.headers.get('Origin') !== url.origin) return json('Invalid request origin', 403)
@@ -225,6 +241,8 @@ export async function handlePrivateChat(request, env, url, basePath = '/chat/') 
     }
     return result
   } catch {
-    return api ? json('Private chat is temporarily unavailable', 503) : loginPage(503, basePath)
+    return api
+      ? json('Private chat is temporarily unavailable', 503)
+      : loginPage(503, basePath, isAndroidShell(request))
   }
 }

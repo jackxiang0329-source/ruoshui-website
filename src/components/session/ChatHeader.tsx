@@ -1,4 +1,5 @@
 import clsx from 'clsx'
+import { isAndroidShell } from '../../app/install.js'
 import { useIsMobile } from '../../app/viewport.js'
 import { useTranslate } from '../../i18n/index.js'
 import { newChat, useChatStore } from '../../services/chat/store.js'
@@ -66,13 +67,27 @@ export const ChatHeader = ({
 }) => {
   const t = useTranslate()
   const compact = useIsMobile()
+  const android = __PRIVATE_CHAT__ && isAndroidShell()
+  const androidPhone = android && compact
+  const hasRoutes = useProviders((state) => state.routes.length > 0)
   const importingHistory = useChatStore((state) => state.importingHistory)
+  const newChatButton =
+    compact && title ? (
+      <IconButton
+        size="xl"
+        tone="primary"
+        icon={<IconNewChatOutline20 />}
+        aria-label={t('newChat')}
+        onClick={newChat}
+      />
+    ) : null
 
   return (
     <header
       className={clsx(
         styles.header,
         compact && styles.compact,
+        androidPhone && styles.androidHeader,
         siderCollapsed && styles.withCollapsedSider
       )}
     >
@@ -85,32 +100,48 @@ export const ChatHeader = ({
           onClick={openMobileSider}
         />
       ) : null}
-      {title ? (
-        <div className={styles.title} title={title}>
-          {title}
+      {androidPhone ? (
+        <div className={styles.androidCenter}>
+          {title ? (
+            <div className={styles.title} title={title}>
+              {title}
+            </div>
+          ) : null}
+          {hasRoutes ? (
+            <ModelPicker disabled={streaming || importingHistory} />
+          ) : title ? (
+            <button type="button" className={styles.tools} onClick={() => openSettings('models')}>
+              {t('androidConnectModel')}
+            </button>
+          ) : (
+            <span className={styles.androidName}>{t('appName')}</span>
+          )}
         </div>
-      ) : null}
-      <div className={styles.actions}>
-        {__PRIVATE_CHAT__ ? (
-          <button
-            type="button"
-            className={styles.tools}
-            onClick={() => openTool(isLocalChat ? 'latex' : 'github')}
-          >
-            {t('chatTools')}
-          </button>
-        ) : null}
-        <ModelPicker disabled={streaming || importingHistory} />
-        {compact && title ? (
-          <IconButton
-            size="xl"
-            tone="primary"
-            icon={<IconNewChatOutline20 />}
-            aria-label={t('newChat')}
-            onClick={newChat}
-          />
-        ) : null}
-      </div>
+      ) : (
+        <>
+          {title ? (
+            <div className={styles.title} title={title}>
+              {title}
+            </div>
+          ) : null}
+          <div className={styles.actions}>
+            {__PRIVATE_CHAT__ && !android ? (
+              <button
+                type="button"
+                className={styles.tools}
+                onClick={() => openTool(isLocalChat ? 'latex' : 'github')}
+              >
+                {t('chatTools')}
+              </button>
+            ) : null}
+            <ModelPicker disabled={streaming || importingHistory} />
+            {newChatButton}
+          </div>
+        </>
+      )}
+      {androidPhone
+        ? (newChatButton ?? <span className={styles.headerSpacer} aria-hidden="true" />)
+        : null}
     </header>
   )
 }

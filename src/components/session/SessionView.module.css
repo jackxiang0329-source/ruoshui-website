@@ -35,3 +35,11 @@
 :global([data-chat-keyboard]) .caveat {
   display: none;
 }
+
+:global([data-android-shell][data-mobile-viewport]) .inputContainer {
+  padding-block-end: 8px;
+}
+
+:global([data-android-shell][data-chat-keyboard]) .inputContainer {
+  padding-block-end: 4px;
+}

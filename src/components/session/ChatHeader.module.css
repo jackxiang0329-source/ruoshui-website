@@ -112,3 +112,56 @@
 .tools:hover {
   background: var(--dsw-alias-interactive-bg-hover);
 }
+
+.androidHeader {
+  --chat-header-height: 54px;
+  gap: 4px;
+  padding-inline: 8px;
+}
+
+.androidCenter {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  min-width: 0;
+  justify-content: center;
+}
+
+.androidCenter .title {
+  flex: none;
+  max-width: 100%;
+  text-align: center;
+}
+
+.androidName {
+  color: var(--dsw-alias-label-primary);
+  font-size: 15px;
+  font-weight: 650;
+}
+
+.androidCenter .model select {
+  min-height: 24px;
+  padding-inline: 14px 27px;
+  text-align: center;
+}
+
+.androidCenter > .model:only-child select {
+  min-height: 38px;
+  color: var(--dsw-alias-label-primary);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.headerSpacer {
+  width: 40px;
+  flex: none;
+}
+
+:global([data-chat-keyboard]) .androidHeader {
+  --chat-header-height: 42px;
+}
+
+:global([data-chat-keyboard]) .androidCenter .title {
+  display: none;
+}

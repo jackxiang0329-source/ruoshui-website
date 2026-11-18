@@ -41,6 +41,10 @@ export const zh = {
   welcomeSetupGetKey: '到服务商获取 Key',
   welcomeSetupKeyHint:
     '把服务商发给你的密钥粘贴在下面。应用会发送一条简短测试消息，成功后进入对话。',
+  androidConnectModel: '连接模型',
+  androidChangeProvider: '切换服务商',
+  androidComposerOptions: '发送详情与指令',
+  androidLocalHistory: '本机保存对话和附件，清除 App 数据后无法恢复。',
   androidInstalledVersion: '已安装 Android 版 {version}',
   androidCheckUpdate: '检查更新',
   androidChecking: '正在检查…',

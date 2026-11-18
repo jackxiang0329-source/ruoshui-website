@@ -46,6 +46,10 @@ export const en = {
   welcomeSetupGetKey: 'Get a key from the provider',
   welcomeSetupKeyHint:
     'Paste the key issued by your provider below. The app sends one short test message before opening the chat.',
+  androidConnectModel: 'Connect a model',
+  androidChangeProvider: 'Change provider',
+  androidComposerOptions: 'Send details and prompts',
+  androidLocalHistory: 'Chats and attachments stay on this device. Clearing app data deletes them.',
   androidInstalledVersion: 'Installed Android version {version}',
   androidCheckUpdate: 'Check for updates',
   androidChecking: 'Checking…',

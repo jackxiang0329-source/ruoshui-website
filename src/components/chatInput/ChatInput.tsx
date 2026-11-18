@@ -2,6 +2,7 @@ import clsx from 'clsx'
 import { memo, useCallback, useEffect, useRef, useState } from 'react'
 import {
   IconGlobeLanguageOutline14,
+  IconEllipsisOutline16,
   IconDownloadOutline16,
   IconPaperclipOutline16,
   IconSendOutline16,
@@ -9,6 +10,7 @@ import {
   IconThinkOutline14,
 } from '../base/icons.js'
 import { setSearch, setThinking, useSettings } from '../../services/settings.js'
+import { isAndroidShell } from '../../app/install.js'
 import { useIsMobile, usePrimaryTouch } from '../../app/viewport.js'
 import { sendMessage, stopReply, useChatStore } from '../../services/chat/store.js'
 import {
@@ -37,6 +39,7 @@ import {
   gatewayFileMime,
   resolveMimeType,
 } from '../../services/attachments.js'
+import { Modal } from '../base/Modal.js'
 import { Button } from '../base/Button.js'
 import { AttachmentPreview } from './AttachmentPreview.js'
 import { DraftAttachments } from './DraftAttachments.js'
@@ -62,6 +65,7 @@ const quickPrompts = [
 
 const Input = ({ sessionId }: { sessionId: string | null }) => {
   const t = useTranslate()
+  const android = __PRIVATE_CHAT__ && isAndroidShell()
   const draft = useDrafts((state) => state.drafts.get(sessionId) ?? EMPTY_DRAFT)
   const draftSaveFailed = useDrafts((state) => state.saveFailed)
   const { text, attachments } = draft
@@ -82,8 +86,10 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
   const mobileKeyboard = usePrimaryTouch() && isMobile
   const search = useSettings((state) => state.search)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
+  const composerOptionsRef = useRef<HTMLButtonElement>(null)
   const [attachmentMenu, setAttachmentMenu] = useState(false)
   const [previewOpen, setPreviewOpen] = useState(false)
+  const [composerOptions, setComposerOptions] = useState(false)
   const pendingCheck = useRef<AbortController | null>(null)
   const [checkingFiles, setCheckingFiles] = useState(false)
   const [rejectedFiles, setRejectedFiles] = useState<RejectedAttachment[]>([])
@@ -246,7 +252,7 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
           )}
         </div>
       ) : null}
-      {attachments.length ? (
+      {!android && attachments.length ? (
         <p className={styles.attachmentNotice}>
           {t('dragFileDesc', attachmentLimits)} {t('attachmentReadNotice')}
         </p>
@@ -285,6 +291,48 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
     }
   }
 
+  const requestInfo =
+    __PRIVATE_CHAT__ && route && draftReady
+      ? localSave
+        ? t('requestOnDevice')
+        : t('requestDestination', {
+            provider:
+              profile?.provider === 'custom'
+                ? new URL(compatibleEndpoint(profile.endpoint ?? '', profile.mode) ?? location.href)
+                    .hostname
+                : profile
+                  ? deviceApiPresets[profile.provider].label
+                  : route.label,
+            model: route.model,
+            channel: t(
+              profile?.provider === 'custom' && !profile.viaSite
+                ? 'requestDirect'
+                : 'requestGateway'
+            ),
+            count: draft.allowReading && readsFiles ? attachments.length : 0,
+          })
+      : null
+  const promptButtons =
+    __PRIVATE_CHAT__ && sessionId !== null ? (
+      <div>
+        {quickPrompts.map(([label, prompt]) => (
+          <button
+            type="button"
+            key={label}
+            disabled={importingHistory}
+            onClick={(event) => {
+              setText([getDraft(sessionId).text.trimEnd(), t(prompt)].filter(Boolean).join('\n\n'))
+              setComposerOptions(false)
+              event.currentTarget.closest('details')?.removeAttribute('open')
+              textareaRef.current?.focus()
+            }}
+          >
+            {t(label)}
+          </button>
+        ))}
+      </div>
+    ) : null
+
   return (
     <div
       className={clsx(styles.wrapper, sessionId === null ? styles.home : styles.session)}
@@ -311,51 +359,38 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
           {t('offlineDraftNotice')}
         </p>
       ) : null}
-      {__PRIVATE_CHAT__ && route && draftReady ? (
-        <p className={styles.requestDetails}>
-          {localSave
-            ? t('requestOnDevice')
-            : t('requestDestination', {
-                provider:
-                  profile?.provider === 'custom'
-                    ? new URL(
-                        compatibleEndpoint(profile.endpoint ?? '', profile.mode) ?? location.href
-                      ).hostname
-                    : profile
-                      ? deviceApiPresets[profile.provider].label
-                      : route.label,
-                model: route.model,
-                channel: t(
-                  profile?.provider === 'custom' && !profile.viaSite
-                    ? 'requestDirect'
-                    : 'requestGateway'
-                ),
-                count: draft.allowReading && readsFiles ? attachments.length : 0,
-              })}
-        </p>
-      ) : null}
-      {__PRIVATE_CHAT__ && sessionId !== null ? (
+      {requestInfo && !android ? <p className={styles.requestDetails}>{requestInfo}</p> : null}
+      {promptButtons && !android ? (
         <details className={styles.quickPrompts}>
           <summary>{t('mathQuickPrompts')}</summary>
-          <div>
-            {quickPrompts.map(([label, prompt]) => (
-              <button
-                type="button"
-                key={label}
-                disabled={importingHistory}
-                onClick={(event) => {
-                  setText(
-                    [getDraft(sessionId).text.trimEnd(), t(prompt)].filter(Boolean).join('\n\n')
-                  )
-                  event.currentTarget.closest('details')?.removeAttribute('open')
-                  textareaRef.current?.focus()
-                }}
-              >
-                {t(label)}
-              </button>
-            ))}
-          </div>
+          {promptButtons}
         </details>
+      ) : null}
+      {android && composerOptions ? (
+        <Modal
+          title={t('androidComposerOptions')}
+          closable
+          onClose={() => {
+            setComposerOptions(false)
+            composerOptionsRef.current?.focus()
+          }}
+        >
+          <div className={styles.composerDetails}>
+            {requestInfo ? <p className={styles.requestDetails}>{requestInfo}</p> : null}
+            {promptButtons ? (
+              <section className={styles.quickPrompts} aria-label={t('mathQuickPrompts')}>
+                <strong>{t('mathQuickPrompts')}</strong>
+                {promptButtons}
+              </section>
+            ) : null}
+            {attachments.length ? (
+              <p>
+                {t('dragFileDesc', attachmentLimits)} {t('attachmentReadNotice')}
+              </p>
+            ) : null}
+            <p>{t('contentCaveat')}</p>
+          </div>
+        </Modal>
       ) : null}
       {isMobile ? null : fileControls}
       <div className={styles.textareaWrapper}>
@@ -392,54 +427,76 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
       <div className={styles.functionRow}>
         {/* 深度思考 / 智能搜索开关，tooltip 在按钮上方 */}
         <div className={styles.toggles}>
-          <Tooltip content={t('deactivatedThinkTooltip')}>
+          {!android || !routeId || route?.thinking ? (
+            <Tooltip content={t('deactivatedThinkTooltip')}>
+              <button
+                type="button"
+                className={clsx(
+                  styles.toggle,
+                  thinking && (!routeId || route?.thinking) && styles.selected
+                )}
+                aria-label={t('thinkingSwitch')}
+                aria-pressed={thinking && (!routeId || !!route?.thinking)}
+                disabled={!!routeId && !route?.thinking}
+                onClick={() => setThinking(!thinking)}
+              >
+                <IconThinkOutline14 />
+                <span className={styles.toggleLabel}>{t('thinkingSwitch')}</span>
+              </button>
+            </Tooltip>
+          ) : null}
+          {!android || !routeId || route?.search ? (
+            <Tooltip content={t('deactivatedSearchTooltip')}>
+              <button
+                type="button"
+                className={clsx(
+                  styles.toggle,
+                  search && (!routeId || route?.search) && styles.selected
+                )}
+                aria-label={t('search')}
+                aria-pressed={search && (!routeId || !!route?.search)}
+                disabled={!!routeId && !route?.search}
+                onClick={() => setSearch(!search)}
+              >
+                <IconGlobeLanguageOutline14 />
+                <span className={styles.toggleLabel}>{t('search')}</span>
+              </button>
+            </Tooltip>
+          ) : null}
+          {android && (requestInfo || promptButtons) ? (
             <button
               type="button"
-              className={clsx(
-                styles.toggle,
-                thinking && (!routeId || route?.thinking) && styles.selected
-              )}
-              aria-label={t('thinkingSwitch')}
-              aria-pressed={thinking && (!routeId || !!route?.thinking)}
-              disabled={!!routeId && !route?.thinking}
-              onClick={() => setThinking(!thinking)}
+              ref={composerOptionsRef}
+              className={styles.moreButton}
+              aria-label={t('androidComposerOptions')}
+              aria-haspopup="dialog"
+              aria-expanded={composerOptions}
+              onClick={() => {
+                textareaRef.current?.blur()
+                setComposerOptions(true)
+              }}
             >
-              <IconThinkOutline14 />
-              <span className={styles.toggleLabel}>{t('thinkingSwitch')}</span>
+              <IconEllipsisOutline16 />
             </button>
-          </Tooltip>
-          <Tooltip content={t('deactivatedSearchTooltip')}>
-            <button
-              type="button"
-              className={clsx(
-                styles.toggle,
-                search && (!routeId || route?.search) && styles.selected
-              )}
-              aria-label={t('search')}
-              aria-pressed={search && (!routeId || !!route?.search)}
-              disabled={!!routeId && !route?.search}
-              onClick={() => setSearch(!search)}
-            >
-              <IconGlobeLanguageOutline14 />
-              <span className={styles.toggleLabel}>{t('search')}</span>
-            </button>
-          </Tooltip>
+          ) : null}
         </div>
         <div className={styles.right}>
-          <VoiceButton
-            status={voice.status}
-            disabled={!voice.available || !deepseekKey}
-            requiresDeepSeekKey={voice.available && !deepseekKey}
-            seconds={voice.seconds}
-            onClick={() => {
-              if (
-                voice.status !== 'idle' ||
-                (!useChatStore.getState().importingHistory && !!deepseekKey)
-              ) {
-                void voice.toggle()
-              }
-            }}
-          />
+          {!android || (voice.available && deepseekKey) || voice.status !== 'idle' ? (
+            <VoiceButton
+              status={voice.status}
+              disabled={!voice.available || !deepseekKey}
+              requiresDeepSeekKey={voice.available && !deepseekKey}
+              seconds={voice.seconds}
+              onClick={() => {
+                if (
+                  voice.status !== 'idle' ||
+                  (!useChatStore.getState().importingHistory && !!deepseekKey)
+                ) {
+                  void voice.toggle()
+                }
+              }}
+            />
+          ) : null}
           {mobileKeyboard ? (
             <button
               type="button"

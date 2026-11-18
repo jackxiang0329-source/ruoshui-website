@@ -1,4 +1,5 @@
 import { isLocalChat } from './basePath.js'
+import { isAndroidShell } from './install.js'
 import { useEffect } from 'react'
 import { useTranslate } from '../i18n/index.js'
 import { bindCloudHistory } from '../services/chat/cloudHistory.js'
@@ -34,6 +35,7 @@ import styles from './App.module.css'
 
 export const App = () => {
   const t = useTranslate()
+  const android = __PRIVATE_CHAT__ && isAndroidShell()
   const isMobile = useIsMobile()
   const touch = usePrimaryTouch()
   const frame = useChatViewport(isMobile, touch)
@@ -85,10 +87,15 @@ export const App = () => {
 
   return (
     <>
-      <div ref={frame} className={styles.frame} data-mobile-viewport={isMobile ? '' : undefined}>
+      <div
+        ref={frame}
+        className={styles.frame}
+        data-mobile-viewport={isMobile ? '' : undefined}
+        data-android-shell={android ? '' : undefined}
+      >
         {isMobile ? <MobileSider /> : siderCollapsed ? null : <Sider />}
         <main className={styles.main} data-history-swipe={isMobile ? 'chat' : undefined}>
-          {isLocalChat ? <LocalModeNotice showApiShortcut={activeId !== null} /> : null}
+          {isLocalChat && !android ? <LocalModeNotice showApiShortcut={activeId !== null} /> : null}
           {saveError ? (
             <div className={styles.saveError} role="alert">
               <span>{t('sessionSaveFailed')}</span>

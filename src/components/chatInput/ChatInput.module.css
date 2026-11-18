@@ -591,3 +591,50 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+.moreButton {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 34px;
+  height: 36px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--dsw-alias-label-secondary);
+  cursor: pointer;
+
+  &:hover {
+    background: var(--dsw-alias-interactive-bg-hover);
+  }
+}
+
+.composerDetails p {
+  margin: 0 0 10px;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
+
+:global([data-android-shell]) .wrapper {
+  box-shadow: none;
+}
+
+:global([data-android-shell]) .attachmentPolicy {
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+:global([data-android-shell]) .attachmentPolicy .attachmentNotice {
+  flex-basis: 100%;
+  padding-inline: 0;
+}
+
+@container chat-tools (max-width: 230px) {
+  :global([data-android-shell]) .toggleLabel {
+    display: none;
+  }
+
+  :global([data-android-shell]) .toggles .toggle {
+    padding-inline: 9px;
+  }
+}

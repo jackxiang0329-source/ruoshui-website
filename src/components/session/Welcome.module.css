@@ -129,3 +129,38 @@
 :global([data-mobile-viewport]) .apiSetup {
   margin-block-end: max(8px, env(safe-area-inset-bottom));
 }
+
+.setupCenter {
+  margin: auto 0;
+  padding: 16px 0;
+  text-align: center;
+}
+
+.setupCenter .greeting {
+  padding: 0;
+  margin: 0 0 22px;
+}
+
+.compactSetup button {
+  min-height: 44px;
+  padding-inline: 24px;
+}
+
+.compactSetup p {
+  margin: 14px 0 0;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+:global([data-android-shell][data-mobile-viewport]) .welcome {
+  padding-block-end: 8px;
+}
+
+:global([data-android-shell]) .brandImage {
+  margin-block-end: 16px;
+}
+
+:global([data-android-shell][data-chat-keyboard]) .welcome {
+  padding-block-end: 4px;
+}
