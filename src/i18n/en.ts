@@ -128,6 +128,34 @@ export const en = {
   modelAdvanced: 'Advanced settings',
   modelSaveChanges: 'Save changes',
   modelConfigSaved: 'Model configuration saved.',
+  deviceKeyRejected: 'The provider rejected the API key. Check the provider, account, and key.',
+  deviceModelForbidden:
+    'The model could not be accessed. Verify its ID or enable access in the provider console.',
+  deviceBalance:
+    'API credits or quota are exhausted. Check the provider console for balance, budget, and quota.',
+  deviceRateLimited:
+    'The provider is rate limiting requests. Retry later or check your account rate limits.',
+  deviceCatalogUnavailable:
+    'Could not read the model list. Enter a model ID below and test the connection.',
+  deviceEndpointMismatch: 'API endpoint not found. Check the URL, protocol, and model ID.',
+  deviceRelayDenied:
+    'This domain is not approved for site forwarding. Turn off forwarding in Advanced options and try a direct connection.',
+  deviceUnreachable:
+    'Could not reach the API. Check your network and endpoint. For a custom direct connection, also check the provider’s cross-origin settings.',
+  deviceServiceBusy: 'The provider could not handle the request. Try again later.',
+  deviceInvalidReply: 'The API responded in an unexpected format. Check the endpoint and protocol.',
+  deviceConnectionFailed: 'The test failed. Check the model ID and API configuration.',
+  deviceModelManual: 'Enter model ID manually',
+  deviceModelFromList: 'Choose from model list',
+  deviceModelSearch: 'Search models',
+  deviceProviderSearch: 'Search providers',
+  deviceNoMatches: 'No matches.',
+  modelFavoriteAction: 'Favorite model · {model}',
+  modelFavorites: 'Favorite models',
+  modelOthers: 'Other models',
+  attachmentPreviewMissingPages: 'Pages not included: {pages}',
+  attachmentPreviewPageBreakdown:
+    '{total} pages total · {text} text pages, {images} images prepared · {missing} pages excluded',
   modelCatalogLoaded: 'Loaded {count} models. Choose a model, then test the connection.',
   modelToolsProvider: 'Tools run at the selected provider and may use additional credits.',
   sharedWebSearchLabel: 'Web search (public sources)',
@@ -269,7 +297,6 @@ export const en = {
   attachmentPreviewFailed: 'Could not prepare the attachment. Select the original and try again.',
   attachmentPreviewOriginal:
     'The original PDF ({total} pages) will be submitted. Any locally extracted text is shown below.',
-  attachmentPreviewPages: 'Prepared {sent} of {total} pages.',
   attachmentPreviewPdfTruncated: 'Some text exceeded the reading limit.',
   attachmentPreviewTextPages: 'Pages with extracted text: {pages}',
   attachmentPreviewScanPages: 'Pages prepared as images: {pages}',

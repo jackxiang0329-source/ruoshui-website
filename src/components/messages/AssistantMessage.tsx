@@ -63,18 +63,30 @@ export const AssistantMessage = memo(function AssistantMessage({
       {message.model ? <div className="reply-model">{message.model}</div> : null}
       {message.pdfReadScopes?.length ? (
         <ul className={styles.pdfReadScopes}>
-          {message.pdfReadScopes.map(({ name, sent, total, mode }, index) => (
-            <li key={index}>
-              {t(
-                mode === 'original'
-                  ? 'pdfPreparedOriginal'
-                  : mode === 'truncated'
-                    ? 'pdfPreparedPartial'
-                    : 'pdfPreparedPages',
-                { name, sent, total }
-              )}
-            </li>
-          ))}
+          {message.pdfReadScopes.map(
+            ({ name, sent, total, mode, textPageCount, scanPageCount }, index) => (
+              <li key={index}>
+                {mode !== 'original' && textPageCount !== undefined && scanPageCount !== undefined
+                  ? name +
+                    ' · ' +
+                    t('attachmentPreviewPageBreakdown', {
+                      total,
+                      text: textPageCount,
+                      images: scanPageCount,
+                      missing: total - sent,
+                    }) +
+                    (mode === 'truncated' ? ' ' + t('attachmentPreviewPdfTruncated') : '')
+                  : t(
+                      mode === 'original'
+                        ? 'pdfPreparedOriginal'
+                        : mode === 'truncated'
+                          ? 'pdfPreparedPartial'
+                          : 'pdfPreparedPages',
+                      { name, sent, total }
+                    )}
+              </li>
+            )
+          )}
         </ul>
       ) : null}
       {refused ? null : (

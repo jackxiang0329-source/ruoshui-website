@@ -47,6 +47,7 @@ export const emptyNativeTools: NativeTools = { readLinks: false, codeExecution: 
 const TOKEN_KEY = 'ruoshui-chat:gateway-token'
 const settingsPrefix = isLocalChat ? 'sqrs-chat-local:' : 'ruoshui-chat:'
 const ROUTE_KEY = settingsPrefix + 'route'
+const FAVORITES_KEY = settingsPrefix + 'favorite-models'
 const FALLBACK_KEY = settingsPrefix + 'fallback'
 const DEVICE_KEY = settingsPrefix + 'device-api'
 const DEVICE_PROFILES_KEY = settingsPrefix + 'device-profiles'
@@ -97,6 +98,17 @@ const readProfiles = (): DeviceApi[] => {
   return []
 }
 
+const readFavorites = (): string[] => {
+  try {
+    const ids: unknown = JSON.parse(load(FAVORITES_KEY) ?? '[]')
+    return Array.isArray(ids)
+      ? [...new Set(ids.filter((id): id is string => typeof id === 'string' && !!id))]
+      : []
+  } catch {
+    return []
+  }
+}
+
 const deviceRoute = (api: DeviceApi, sharedSearch: boolean): ModelRoute => ({
   id: api.id,
   model: api.model,
@@ -118,6 +130,7 @@ export const useProviders = create(() => ({
   modelStatus: 'loading' as 'loading' | 'ready' | 'error',
   routeId: savedRoute === 'device-api' ? (savedDevices[0]?.id ?? '') : savedRoute,
   fallback: load(FALLBACK_KEY) === 'true',
+  favoriteRoutes: readFavorites(),
   routes: savedDevices.map((api) => deviceRoute(api, false)),
   deviceProfiles: savedDevices,
   presets: [] as ProviderPreset[],
@@ -134,6 +147,18 @@ export const selectRoute = (routeId: string) => {
   useProviders.setState({ routeId })
 }
 
+export const toggleFavoriteRoute = (id: string) => {
+  const { favoriteRoutes, routes } = useProviders.getState()
+  if (!routes.some((route) => route.id === id)) {
+    return
+  }
+  const next = favoriteRoutes.includes(id)
+    ? favoriteRoutes.filter((favorite) => favorite !== id)
+    : [...favoriteRoutes, id]
+  save(FAVORITES_KEY, JSON.stringify(next))
+  useProviders.setState({ favoriteRoutes: next })
+}
+
 export const saveDeviceProfiles = (profiles: DeviceApi[], selected: string) => {
   try {
     localStorage.setItem(DEVICE_PROFILES_KEY, JSON.stringify(profiles))
@@ -141,7 +166,14 @@ export const saveDeviceProfiles = (profiles: DeviceApi[], selected: string) => {
     return false
   }
   save(DEVICE_KEY, '')
+  const favoriteRoutes = useProviders
+    .getState()
+    .favoriteRoutes.filter(
+      (id) => !id.startsWith(deviceRoutePrefix) || profiles.some((profile) => profile.id === id)
+    )
+  save(FAVORITES_KEY, JSON.stringify(favoriteRoutes))
   useProviders.setState((state) => ({
+    favoriteRoutes,
     deviceProfiles: profiles,
     routes: [
       ...state.routes.filter(({ id }) => !id.startsWith(deviceRoutePrefix)),

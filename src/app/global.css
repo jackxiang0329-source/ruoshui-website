@@ -125,3 +125,14 @@ body:has([data-mobile-viewport]) {
 .device-api-advanced[open] > * + * {
   margin-block-start: 10px;
 }
+
+.device-model-mode {
+  justify-self: start;
+  padding: 4px 0;
+  border: 0;
+  background: transparent;
+  color: var(--dsw-alias-brand-text);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}

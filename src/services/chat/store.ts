@@ -1254,6 +1254,25 @@ async function prepareGatewayMessages(
         }
         pdfScans += sentScans
         const sentPages = pdf.textPageCount + sentScans
+        if (latest) {
+          const scope: PdfReadScope = {
+            name: file.name,
+            sent: sentPages,
+            total: pdf.totalPages,
+            mode: pdf.truncatedText ? 'truncated' : 'excerpt',
+            textPageCount: pdf.textPageCount,
+            scanPageCount: sentScans,
+          }
+          if (sentPages) {
+            onPdfScope(scope)
+          }
+          if (record) {
+            record.pdf = scope
+            record.text = pdf.text
+            record.textPages = pdf.textPageNumbers
+            preview?.onFile(record)
+          }
+        }
         if (!sentPages) {
           throw localizedError(
             '「' +
@@ -1263,21 +1282,6 @@ async function prepareGatewayMessages(
               file.name +
               ' could be read. Split the PDF or attach the relevant pages separately.'
           )
-        }
-        if (latest) {
-          const scope: PdfReadScope = {
-            name: file.name,
-            sent: sentPages,
-            total: pdf.totalPages,
-            mode: pdf.truncatedText ? 'truncated' : 'excerpt',
-          }
-          onPdfScope(scope)
-          if (record) {
-            record.pdf = scope
-            record.text = pdf.text
-            record.textPages = pdf.textPageNumbers
-            preview?.onFile(record)
-          }
         }
         if (sentPages < pdf.totalPages || pdf.truncatedText) {
           const name = file.name.replace(/[\r\n[\]]/g, ' ')

@@ -43,8 +43,13 @@ export function ModelSetupDialog({
 }) {
   const t = useTranslate()
   const [step, setStep] = useState(initial)
+  const [query, setQuery] = useState('')
   const provider = step?.provider
   const group = step?.group
+  const needle = query.trim().toLowerCase()
+  const shown = (group === 'official' ? officialDeviceProviders : relayDeviceProviders).filter(
+    (id) => (id + ' ' + deviceApiPresets[id].label).toLowerCase().includes(needle)
+  )
   const groupTitle = group === 'official' ? t('modelOfficialApis') : t('modelRelayApis')
   const providerName =
     provider === 'custom' ? t('modelCustomRelay') : provider ? deviceApiPresets[provider].label : ''
@@ -76,30 +81,46 @@ export function ModelSetupDialog({
           <DeviceApiForm key={provider} initialProvider={provider} onConnected={onClose} />
         </div>
       ) : group ? (
-        <div className={styles.catalog}>
-          {(group === 'official' ? officialDeviceProviders : relayDeviceProviders).map((id) => (
-            <Button
-              key={id}
-              size="m"
-              variant="outlined"
-              onClick={() => setStep({ group, provider: id })}
-            >
-              {deviceApiPresets[id].label}
-            </Button>
-          ))}
-          {group === 'relay' ? (
-            <Button
-              size="m"
-              variant="outlined"
-              onClick={() => setStep({ group, provider: 'custom' })}
-            >
-              {t('modelCustomRelay')}
-            </Button>
-          ) : null}
+        <div className={styles.catalogView}>
+          <label>
+            {t('deviceProviderSearch')}
+            <input
+              type="search"
+              value={query}
+              onChange={(event) => setQuery(event.currentTarget.value)}
+            />
+          </label>
+          {!shown.length ? <p role="status">{t('deviceNoMatches')}</p> : null}
+          <div className={styles.catalog}>
+            {shown.map((id) => (
+              <Button
+                key={id}
+                size="m"
+                variant="outlined"
+                onClick={() => setStep({ group, provider: id })}
+              >
+                {deviceApiPresets[id].label}
+              </Button>
+            ))}
+            {group === 'relay' ? (
+              <Button
+                size="m"
+                variant="outlined"
+                onClick={() => setStep({ group, provider: 'custom' })}
+              >
+                {t('modelCustomRelay')}
+              </Button>
+            ) : null}
+          </div>
         </div>
       ) : (
         <>
-          <ModelSetupChoices onChoose={setStep} />
+          <ModelSetupChoices
+            onChoose={(next) => {
+              setQuery('')
+              setStep(next)
+            }}
+          />
           <div className={styles.secondary}>
             <SharedModelLinkButton onOpen={onClose} />
           </div>

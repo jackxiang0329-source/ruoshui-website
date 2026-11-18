@@ -1,3 +1,4 @@
+import { diagnoseDeviceFailure } from '../src/services/deviceDiagnostics.ts'
 import { answerGuidance } from '../src/services/chat/answerGuidance.ts'
 import { MAX_COUNT } from '../src/services/attachmentLimits.ts'
 import {
@@ -54,8 +55,49 @@ function relayEndpoint(endpoint, allowed, site, path = 'chat/completions') {
   }
 }
 
-const error = (status, message) =>
-  Response.json({ error: { message } }, { status, headers: { 'Cache-Control': 'no-store' } })
+const error = (status, message, code) =>
+  Response.json(
+    { error: { message, ...(code ? { code } : {}) } },
+    { status, headers: { 'Cache-Control': 'no-store' } }
+  )
+
+async function deviceUpstreamError(response, catalog) {
+  const reader = response.body?.getReader()
+  const decoder = new TextDecoder()
+  let hint = ''
+  if (reader) {
+    try {
+      while (hint.length < 8192) {
+        const chunk = await reader.read()
+        if (chunk.done) break
+        hint += decoder.decode(chunk.value.subarray(0, 8192), { stream: true })
+      }
+      hint += decoder.decode()
+    } catch {
+      // HTTP status is sufficient when the provider's error body is unreadable.
+    } finally {
+      await reader.cancel().catch(() => {})
+      reader.releaseLock()
+    }
+  }
+  let structured
+  try {
+    structured = JSON.parse(hint)?.error?.code
+  } catch {
+    // Some providers return a text error.
+  }
+  const code = diagnoseDeviceFailure(
+    response.status,
+    hint.slice(0, 8192),
+    catalog,
+    typeof structured === 'string' ? structured : undefined
+  )
+  return error(
+    code === 'deviceBalance' ? 402 : response.status,
+    catalog ? 'The provider did not return a model catalog' : 'API connection test failed',
+    code
+  )
+}
 
 class RequestError extends Error {
   constructor(status, message) {
@@ -408,7 +450,7 @@ async function upstream(route, body, signal) {
       signal,
     })
   } catch {
-    return error(502, 'The configured model endpoint could not be reached')
+    return error(502, 'The configured model endpoint could not be reached', 'deviceUnreachable')
   }
 }
 
@@ -521,12 +563,14 @@ async function listDeviceModels(request, env, deviceOnly) {
       : relayEndpoint(endpoint, env.DEVICE_API_ALLOWED_ORIGINS, origin, 'models')
     headers.Authorization = `Bearer ${key}`
   }
-  if (!url) return error(403, '此中转域名尚未加入站点转发白名单')
-  const upstream = await fetchUpstream(url, { method: 'GET', headers, signal: request.signal })
-  if (!upstream.ok) {
-    await upstream.body?.cancel()
-    return error(upstream.status, 'The provider did not return a model catalog')
+  if (!url) return error(403, '此中转域名尚未加入站点转发白名单', 'deviceRelayDenied')
+  let upstream
+  try {
+    upstream = await fetchUpstream(url, { method: 'GET', headers, signal: request.signal })
+  } catch {
+    return error(502, 'The model catalog endpoint could not be reached', 'deviceUnreachable')
   }
+  if (!upstream.ok) return deviceUpstreamError(upstream, true)
   const models = deviceModelList(
     await readJson(upstream),
     preset?.protocol === 'gemini',
@@ -696,7 +740,11 @@ export async function handleApi(
           )
         : preset.endpoint
       if (!url) {
-        return error(403, '此中转域名尚未加入站点转发白名单，可使用浏览器直连。')
+        return error(
+          403,
+          '此中转域名尚未加入站点转发白名单，可使用浏览器直连。',
+          'deviceRelayDenied'
+        )
       }
       const device = {
         id: DEVICE_ROUTE,
@@ -733,36 +781,21 @@ export async function handleApi(
           },
           request.signal
         )
-        if (!response.ok) {
-          const details = await response.text().catch(() => '')
-          if (
-            /insufficient[_ ](?:balance|quota)|billing[_ ]hard[_ ]limit|credit balance/i.test(
-              details
-            )
-          ) {
-            return error(402, 'Insufficient API balance or quota')
-          }
-          if (
-            response.status === 404 ||
-            /model[_ ]not[_ ]found|unknown model|invalid model/i.test(details)
-          ) {
-            return error(404, 'Model not found')
-          }
-          return error(response.status, 'API connection test failed')
-        }
+        if (!response.ok) return deviceUpstreamError(response, false)
         if (test.protocol === 'openai') {
           const result = await response.json().catch(() => null)
-          if (!result?.choices?.[0]?.message) return error(502, 'Invalid chat completion response')
+          if (!result?.choices?.[0]?.message)
+            return error(502, 'Invalid chat completion response', 'deviceInvalidReply')
         } else if (
           test.protocol === 'responses' &&
           response.headers.get('Content-Type')?.includes('application/json')
         ) {
           if (responseOutputText(await response.json().catch(() => null)) === undefined)
-            return error(502, 'Invalid Responses API result')
+            return error(502, 'Invalid Responses API result', 'deviceInvalidReply')
         } else {
           const valid = response.headers.get('Content-Type')?.includes('text/event-stream')
           await response.body?.cancel()
-          if (!valid) return error(502, 'Invalid model response')
+          if (!valid) return error(502, 'Invalid model response', 'deviceInvalidReply')
         }
         return Response.json({ ok: true }, { headers: { 'Cache-Control': 'no-store' } })
       }

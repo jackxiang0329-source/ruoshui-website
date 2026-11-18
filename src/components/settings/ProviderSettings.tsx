@@ -5,6 +5,7 @@ import {
   loadRoutes,
   refreshGateway,
   selectRoute,
+  toggleFavoriteRoute,
   setFallback,
   setGateway,
   setNativeTool,
@@ -176,6 +177,7 @@ export const ProviderSettings = () => {
 
 export const PrivateModelSettings = () => {
   const t = useTranslate()
+  const favorites = useProviders((state) => state.favoriteRoutes)
   const profiles = useProviders((state) => state.deviceProfiles)
   const [adding, setAdding] = useState(false)
   const [editId, setEditId] = useState<string>()
@@ -219,6 +221,15 @@ export const PrivateModelSettings = () => {
                     {t('modelUse')}
                   </Button>
                 )}
+                <button
+                  type="button"
+                  className={styles.favorite}
+                  aria-label={t('modelFavoriteAction', { model: profile.label })}
+                  aria-pressed={favorites.includes(profile.id)}
+                  onClick={() => toggleFavoriteRoute(profile.id)}
+                >
+                  <span aria-hidden="true">{favorites.includes(profile.id) ? '★' : '☆'}</span>
+                </button>
                 <Button size="s" variant="outlined" onClick={() => setEditId(profile.id)}>
                   {t('modelEdit')}
                 </Button>

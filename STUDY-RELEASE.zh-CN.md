@@ -135,3 +135,11 @@ pnpm type
 pnpm lint
 pnpm build:study
 ```
+
+## 查看请求量和发布次数
+
+用现有发布环境的 `CLOUDFLARE_ACCOUNT_ID` 和 `CLOUDFLARE_API_TOKEN` 运行 `node scripts/sqrs-usage.mjs`。如果发布令牌无法读取 Analytics，为同一账户配置有 **Account Analytics → Read** 权限的 `CLOUDFLARE_ANALYTICS_TOKEN`。令牌由环境变量传入。
+
+报告从当天 UTC 00:00（北京时间 08:00）开始，分别显示生产部署次数、`sqrs` 生产 Functions 请求数及账户 Workers 请求数。错误率按 Cloudflare 的调用错误计算。业务接口返回的 HTTP 4xx 或 5xx 需要按接口检查。Analytics 没有提供数据时显示 `null`。也可在 Cloudflare 的 **Workers & Pages → sqrs → Functions Metrics** 查看趋势。
+
+界面小改动可合在一次发布中。影响登录、发送和数据的修复按实际影响及时发布。

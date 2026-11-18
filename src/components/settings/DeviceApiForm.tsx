@@ -12,6 +12,7 @@ import {
   type DeviceModel,
   type DeviceProvider,
 } from '../../services/deviceApi.js'
+import { diagnoseDeviceFailure } from '../../services/deviceDiagnostics.js'
 import { createDeviceApiLink, type SharedDeviceApi } from '../../services/deviceApiShare.js'
 import { copyText } from '../../utils/clipboard.js'
 import { createId } from '../../utils/id.js'
@@ -51,14 +52,20 @@ export function DeviceApiForm({
   )
   const [shareLink, setShareLink] = useState<{ id: string; url: string }>()
   const [models, setModels] = useState<DeviceModel[]>([])
+  const [manualModel, setManualModel] = useState(false)
+  const [modelQuery, setModelQuery] = useState('')
+  const modelSearch = modelQuery.trim().toLowerCase()
+  const visibleModels = models.filter(
+    ({ id, label }) => id === model || (id + ' ' + label).toLowerCase().includes(modelSearch)
+  )
   const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState(false)
   const controllerRef = useRef<AbortController | null>(null)
-  const advanced = useRef<HTMLDetailsElement>(null)
   useEffect(() => () => controllerRef.current?.abort(), [])
 
   const clearCatalog = () => {
     setModels([])
+    setModelQuery('')
     setNotice('')
   }
   const readConnection = (): DeviceConnection | undefined => {
@@ -86,50 +93,6 @@ export function DeviceApiForm({
     }
   }
 
-  const connectionError = (cause: unknown, reading: boolean) => {
-    if (cause instanceof ApiError) {
-      if (cause.status === 401) {
-        return t('API Key 无效或已过期。', 'The API key is invalid or expired.')
-      }
-      if (cause.status === 403) {
-        return t(
-          '访问被拒绝，请检查服务商权限或站点转发白名单。',
-          'Access denied. Check the provider permissions or site relay allowlist.'
-        )
-      }
-      if (
-        cause.status === 402 ||
-        /insufficient[_ ](?:balance|quota)|billing[_ ]hard[_ ]limit/i.test(cause.message)
-      ) {
-        return t('API 余额或配额不足。', 'The API balance or quota is insufficient.')
-      }
-      if (cause.status === 429) {
-        return t('服务商限流，请稍后重试。', 'The provider is rate limiting. Try again later.')
-      }
-      if (cause.kind === 'network') {
-        return t(
-          '无法连接，请检查地址、网络或中转站的跨域设置。',
-          'Check the API address, network and the relay’s cross-origin settings.'
-        )
-      }
-      if (cause.status === 404 && !reading) {
-        return t(
-          '模型或接口不存在，请核对接口模式、地址和模型 ID。',
-          'Check the API format, URL and model ID.'
-        )
-      }
-    }
-    return reading
-      ? t(
-          '未能读取模型目录。请检查地址，或在高级选项中手动填写模型 ID。',
-          'Could not load models. Check the URL or enter a model ID in Advanced options.'
-        )
-      : t(
-          '测试未通过，请检查接口模式和服务商配置。',
-          'The test failed. Check the API format and provider settings.'
-        )
-  }
-
   const connect = async (action: 'save' | 'discover' | 'test') => {
     if (controllerRef.current) {
       return
@@ -154,18 +117,13 @@ export function DeviceApiForm({
         const catalog = await loadDeviceModels(connection, controller.signal)
         controller.signal.throwIfAborted()
         setModels(catalog)
+        setModelQuery('')
         if (!catalog.length) {
-          if (advanced.current) {
-            advanced.current.open = true
-          }
-          setNotice(
-            t(
-              '接口没有返回模型。可在高级选项中输入服务商提供的模型 ID。',
-              'The API returned no models. Enter a model ID in Advanced options.'
-            )
-          )
+          setManualModel(true)
+          setNotice(tr('deviceCatalogUnavailable'))
           return
         }
+        setManualModel(false)
         setModel(catalog.find(({ id }) => id === modelId)?.id ?? catalog[0].id)
         setNotice(tr('modelCatalogLoaded', { count: catalog.length }))
         return
@@ -174,9 +132,7 @@ export function DeviceApiForm({
         !deviceModelPattern.test(modelId) ||
         (provider === 'gemini' && !/^[A-Za-z0-9._-]+$/.test(modelId))
       ) {
-        if (advanced.current) {
-          advanced.current.open = true
-        }
+        setManualModel(true)
         setNotice(t('请核对服务商提供的模型 ID。', 'Check the model ID supplied by your provider.'))
         return
       }
@@ -209,6 +165,9 @@ export function DeviceApiForm({
       onConnected?.()
     } catch (cause) {
       if (controller.signal.reason?.name === 'TimeoutError') {
+        if (reading) {
+          setManualModel(true)
+        }
         setNotice(
           t(
             '连接超时，请检查网络或 API 地址。',
@@ -216,10 +175,18 @@ export function DeviceApiForm({
           )
         )
       } else if (!controller.signal.aborted) {
-        if (reading && advanced.current) {
-          advanced.current.open = true
+        if (reading) {
+          setManualModel(true)
         }
-        setNotice(connectionError(cause, reading))
+        const issue =
+          cause instanceof ApiError
+            ? cause.kind === 'network'
+              ? 'deviceUnreachable'
+              : cause.kind === 'protocol' && !cause.status
+                ? 'deviceInvalidReply'
+                : diagnoseDeviceFailure(cause.status, cause.message, reading, cause.code)
+            : 'deviceConnectionFailed'
+        setNotice(tr(issue))
       }
     } finally {
       clearTimeout(timeout)
@@ -307,25 +274,67 @@ export function DeviceApiForm({
             }}
           />
         </label>
-        {models.length ? (
+        {manualModel ? (
           <label>
-            {t('模型', 'Model')}
-            <select
-              value={models.some(({ id }) => id === model) ? model : ''}
+            {tr('deviceModelManual')}
+            <input
+              value={model}
+              autoCapitalize="none"
+              spellCheck={false}
               onChange={(event) => setModel(event.currentTarget.value)}
-            >
-              <option value="" disabled>
-                {t('选择模型', 'Choose a model')}
-              </option>
-              {models.map(({ id, label: name }) => (
-                <option key={id} value={id}>
-                  {name === id ? id : `${name} · ${id}`}
-                </option>
-              ))}
-            </select>
+            />
           </label>
+        ) : models.length ? (
+          <>
+            {models.length >= 10 ? (
+              <label>
+                {tr('deviceModelSearch')}
+                <input
+                  type="search"
+                  value={modelQuery}
+                  onChange={(event) => setModelQuery(event.currentTarget.value)}
+                />
+              </label>
+            ) : null}
+            <label>
+              {t('模型', 'Model')}
+              <select
+                value={models.some(({ id }) => id === model) ? model : ''}
+                onChange={(event) => setModel(event.currentTarget.value)}
+              >
+                <option value="" disabled>
+                  {t('选择模型', 'Choose a model')}
+                </option>
+                {visibleModels.map(({ id, label: name }) => (
+                  <option key={id} value={id}>
+                    {name === id ? id : `${name} · ${id}`}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {modelSearch &&
+            !visibleModels.some(({ id, label }) =>
+              (id + ' ' + label).toLowerCase().includes(modelSearch)
+            ) ? (
+              <p role="status">{tr('deviceNoMatches')}</p>
+            ) : null}
+          </>
         ) : model ? (
           <p>{t(`当前模型 · ${model}`, `Selected model · ${model}`)}</p>
+        ) : null}
+        {!manualModel || models.length ? (
+          <button
+            className="device-model-mode"
+            type="button"
+            onClick={() => {
+              if (manualModel && !models.some(({ id }) => id === model)) {
+                setModel(models[0]?.id ?? '')
+              }
+              setManualModel(!manualModel)
+            }}
+          >
+            {tr(manualModel ? 'deviceModelFromList' : 'deviceModelManual')}
+          </button>
         ) : null}
         <div className="provider-settings-row">
           <Button size="m" type="submit">
@@ -379,17 +388,8 @@ export function DeviceApiForm({
             />
           </label>
         ) : null}
-        <details className="device-api-advanced" ref={advanced}>
+        <details className="device-api-advanced">
           <summary>{t('高级选项', 'Advanced options')}</summary>
-          <label>
-            {t('手动填写模型 ID', 'Enter a model ID')}
-            <input
-              value={model}
-              autoCapitalize="none"
-              spellCheck={false}
-              onChange={(event) => setModel(event.currentTarget.value)}
-            />
-          </label>
           <label>
             {t('配置名称', 'Display name')}
             <input

@@ -79,6 +79,22 @@ export function AttachmentPreview({
     }
   }
 
+  const missingPages = (file: AttachmentReadPreview) => {
+    const present = new Set([...file.textPages, ...file.scanPages])
+    const ranges: string[] = []
+    let start = 0
+    const total = file.pdf?.total ?? 0
+    for (let page = 1; page <= total + 1; page++) {
+      if (page <= total && !present.has(page)) {
+        start ||= page
+      } else if (start) {
+        ranges.push(start === page - 1 ? String(start) : start + '–' + (page - 1))
+        start = 0
+      }
+    }
+    return ranges.join(', ')
+  }
+
   return (
     <Modal
       title={t('attachmentPreviewTitle')}
@@ -95,7 +111,14 @@ export function AttachmentPreview({
           <h3>{file.name}</h3>
           {file.pdf ? (
             <p>
-              {t(file.native ? 'attachmentPreviewOriginal' : 'attachmentPreviewPages', file.pdf)}
+              {file.native
+                ? t('attachmentPreviewOriginal', file.pdf)
+                : t('attachmentPreviewPageBreakdown', {
+                    total: file.pdf.total,
+                    text: file.textPages.length,
+                    images: file.scanPages.length,
+                    missing: file.pdf.total - file.pdf.sent,
+                  })}
               {file.pdf.mode === 'truncated' ? ' ' + t('attachmentPreviewPdfTruncated') : null}
             </p>
           ) : null}
@@ -104,6 +127,9 @@ export function AttachmentPreview({
           ) : null}
           {file.scanPages.length ? (
             <p>{t('attachmentPreviewScanPages', { pages: file.scanPages.join(', ') })}</p>
+          ) : null}
+          {file.pdf && !file.native && file.pdf.sent < file.pdf.total ? (
+            <p>{t('attachmentPreviewMissingPages', { pages: missingPages(file) })}</p>
           ) : null}
           {file.text ? (
             <details open={files.length === 1 || undefined}>

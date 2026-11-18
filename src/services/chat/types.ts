@@ -77,6 +77,8 @@ export type PdfReadScope = {
   sent: number
   total: number
   mode: 'original' | 'excerpt' | 'truncated'
+  textPageCount?: number
+  scanPageCount?: number
 }
 
 export type AssistantMessage = MessageBranch & {

@@ -93,3 +93,45 @@
 .modelAdvanced[open] > :not(summary) {
   margin-block-start: 10px;
 }
+
+.catalogView {
+  display: grid;
+  gap: 10px;
+}
+
+.catalogView label {
+  display: grid;
+  gap: 5px;
+}
+
+.catalogView input {
+  min-width: 0;
+  padding: 7px 9px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 9px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+
+.favorite {
+  display: grid;
+  place-items: center;
+  min-width: 34px;
+  min-height: 34px;
+  border: none;
+  border-radius: 8px;
+  padding: 0;
+  background: transparent;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 20px;
+  cursor: pointer;
+}
+
+.favorite[aria-pressed='true'] {
+  color: var(--dsw-alias-brand-text);
+}
+
+.favorite:hover {
+  background: var(--dsw-alias-interactive-bg-hover);
+}

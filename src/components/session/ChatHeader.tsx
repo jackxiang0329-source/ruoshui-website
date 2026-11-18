@@ -16,6 +16,15 @@ const ModelPicker = ({ disabled }: { disabled: boolean }) => {
   const t = useTranslate()
   const routeId = useProviders((state) => state.routeId)
   const routes = useProviders((state) => state.routes)
+  const favorites = useProviders((state) => state.favoriteRoutes)
+  const favoriteRoutes = routes.filter(({ id }) => favorites.includes(id))
+  const options = routes
+    .filter(({ id }) => !favorites.includes(id))
+    .map(({ id, label }) => (
+      <option key={id} value={id}>
+        {label}
+      </option>
+    ))
   const modelStatus = useProviders((state) => state.modelStatus)
   const placeholder = modelStatus === 'loading' ? t('loadingModels') : t('privateModels')
   return (
@@ -42,11 +51,20 @@ const ModelPicker = ({ disabled }: { disabled: boolean }) => {
         {routeId && !routes.some(({ id }) => id === routeId) ? (
           <option value={routeId}>{t('loadingModels')}</option>
         ) : null}
-        {routes.map(({ id, label }) => (
-          <option key={id} value={id}>
-            {label}
-          </option>
-        ))}
+        {favoriteRoutes.length ? (
+          <>
+            <optgroup label={t('modelFavorites')}>
+              {favoriteRoutes.map(({ id, label }) => (
+                <option key={id} value={id}>
+                  {label}
+                </option>
+              ))}
+            </optgroup>
+            {options.length ? <optgroup label={t('modelOthers')}>{options}</optgroup> : null}
+          </>
+        ) : (
+          options
+        )}
         <option value=":settings">{t('providerSettings')}</option>
       </select>
       <span aria-hidden="true">
