@@ -1,0 +1,62 @@
+name: Deploy sqrs to Cloudflare Pages
+
+on:
+  push:
+    branches:
+      - automatic-attachment-reading
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sqrs-cloudflare-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: ${{ !github.event.deleted }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check publishing secret
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          if [[ -z "$CLOUDFLARE_API_TOKEN" ]]; then
+            echo '::error::Add the CLOUDFLARE_API_TOKEN repository secret in Settings → Secrets and variables → Actions.'
+            exit 1
+          fi
+
+      - name: Check out release branch
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: 11.25.0
+
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Build production site
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm type
+          pnpm lint
+          pnpm build:study
+
+      - name: Install Wrangler
+        run: |
+          npm install --prefix "$RUNNER_TEMP/sqrs-wrangler" --no-save --no-package-lock --no-audit --no-fund wrangler@4.163.0
+
+      - name: Publish and verify sqrs
+        env:
+          CLOUDFLARE_ACCOUNT_ID: '8c62cf1d29c28e8dab672f4fdf84a0f9'
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          WRANGLER_SEND_METRICS: 'false'
+        run: node scripts/deploy-sqrs.mjs "$RUNNER_TEMP/sqrs-wrangler/node_modules/wrangler/bin/wrangler.js"

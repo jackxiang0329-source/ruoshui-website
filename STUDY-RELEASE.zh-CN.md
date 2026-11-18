@@ -109,6 +109,13 @@ Tavily 每次只接收当前一条消息的检索文字。能识别发布方时�
 4. 发布后检查公开书房与后台。用新浏览器打开 `/chat/`，确认需要登录，再验证模型列表和退出。配置六家原生模型时只需添加对应的 `UPSTREAM_…` Secret。需要自定义模型时再填写 `PROVIDERS_JSON`。
 5. 旧版个别浏览器中的札记不会自动发布。已有旧版 JSON 导出可从后台导入。若未导出，可在原浏览器打开后台，点击「读取旧版浏览器数据」，检查内容后再发布。点击读取和导入时，内容仅在当前后台草稿里。
 
+
+## GitHub 推送后自动发布
+
+在仓库的 **Settings → Secrets and variables → Actions** 中添加 `CLOUDFLARE_API_TOKEN`，值为具有 **Cloudflare Pages → Edit** 权限的发布令牌。工作流已配置 `sqrs` 所在的 Cloudflare 账号。
+
+每次推送到 `automatic-attachment-reading`，GitHub Actions 会检查类型、运行 lint、构建站点并通过 Wrangler 上传到原项目的生产分支。可在 Actions 的 **Deploy sqrs to Cloudflare Pages** 查看发布和正式站验证结果。首次添加令牌后，推送一次到该分支即可触发。
+
 ## 重新构建
 
 在 `source` 目录用 Node.js 22.12+ 与 pnpm 执行：
