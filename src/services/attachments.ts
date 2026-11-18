@@ -245,8 +245,9 @@ export const canReadGatewayFile = (name: string, mime: string, route?: ModelRout
     /^image\/(png|jpeg|gif|webp|avif|bmp|heic|heif|tiff)$/.test(mime))
 
 export async function gatewayImage(blob: Blob, mime: string) {
-  const phonePhoto = /^image\/(jpeg|png|webp)$/.test(mime) && blob.size > 3 * 1024 * 1024
-  if (!phonePhoto && /^image\/(png|jpeg|gif|webp)$/.test(mime)) {
+  // Normalize screenshots and grayscale/high-bit-depth PNGs to RGB JPEG for vision providers.
+  const phonePhoto = /^image\/(jpeg|webp)$/.test(mime) && blob.size > 3 * 1024 * 1024
+  if (!phonePhoto && /^image\/(jpeg|gif|webp)$/.test(mime)) {
     return { blob, mime }
   }
   const url = URL.createObjectURL(blob)

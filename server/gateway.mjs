@@ -669,7 +669,7 @@ export async function handleApi(request, env, basePath = '/', { sessionAuthorize
       }
       const sources = body.search ? await searchWeb(env, prompt, request.signal) : undefined
       const payload = sources ? addSearchContext(body, sources) : body
-      return chatResponse(
+      return await chatResponse(
         await answerWithAttachments(device, payload, routes, env, request.signal),
         device,
         sources
