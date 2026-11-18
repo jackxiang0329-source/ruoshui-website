@@ -82,7 +82,7 @@ public final class MainActivity extends Activity {
         WebView view = new WebView(this);
         WebSettings settings = view.getSettings();
         settings.setJavaScriptEnabled(true);
-        settings.setUserAgentString(settings.getUserAgentString() + " SQRSAndroid/1.0.2");
+        settings.setUserAgentString(settings.getUserAgentString() + " SQRSAndroid/1.0.3");
         settings.setDomStorageEnabled(true);
         settings.setSupportMultipleWindows(true);
         settings.setAllowFileAccess(false);
