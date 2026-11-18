@@ -48,6 +48,7 @@ import { Modal } from '../base/Modal.js'
 import { Select } from '../base/Select.js'
 import { showToast } from '../base/toastState.js'
 import { PrivateModelSettings, ProviderSettings } from './ProviderSettings.js'
+import { SharedModelLinkButton } from './SharedModelSetup.js'
 import { ApiKeyConfirm, ApiKeyField, useApiKeyEditor } from './ApiKeyField.js'
 import { closeSettings, useSettingsDialog, type SettingsSection } from './settingsDialogState.js'
 import styles from './Settings.module.css'
@@ -159,7 +160,10 @@ const SettingsContent = () => {
             <AboutSettings />
           ) : section === 'models' ? (
             __PRIVATE_CHAT__ ? (
-              <PrivateModelSettings />
+              <>
+                <PrivateModelSettings />
+                <SharedModelLinkButton />
+              </>
             ) : (
               <>
                 <ProviderSettings />
@@ -617,6 +621,7 @@ const ImportConfirm = ({
   historyImport: ReturnType<typeof useHistoryImport>
 }) => {
   const t = useTranslate()
+  const [mode, setMode] = useState<'merge' | 'replace'>('merge')
   return (
     <Modal
       title={t('historyImportConfirmTitle')}
@@ -628,17 +633,43 @@ const ImportConfirm = ({
             {t('cancel')}
           </Button>
           <Button
-            variant="dangerOutlined"
+            variant={mode === 'replace' ? 'dangerOutlined' : 'primary'}
             size="m"
-            disabled={historyImport.count === null}
-            onClick={() => void historyImport.confirm()}
+            disabled={
+              historyImport.count === null || (mode === 'merge' && historyImport.count === 0)
+            }
+            onClick={() => void historyImport.confirm(mode)}
           >
             {t('historyImportConfirm')}
           </Button>
         </>
       }
     >
-      <div className={styles.importConfirmText}>{t('historyImportConfirmDescription')}</div>
+      <fieldset>
+        <legend>{t('historyRestoreMode')}</legend>
+        <label>
+          <input
+            type="radio"
+            name="restore-mode"
+            checked={mode === 'merge'}
+            onChange={() => setMode('merge')}
+          />
+          {t('historyRestoreMerge')}
+        </label>
+        <br />
+        <label>
+          <input
+            type="radio"
+            name="restore-mode"
+            checked={mode === 'replace'}
+            onChange={() => setMode('replace')}
+          />
+          {t('historyRestoreReplace')}
+        </label>
+      </fieldset>
+      <div className={styles.importConfirmText}>
+        {t(mode === 'merge' ? 'historyRestoreMergeDescription' : 'historyImportConfirmDescription')}
+      </div>
       <p role="status">
         {historyImport.previewFailed
           ? t('historyImportFailed')
@@ -777,7 +808,7 @@ const useHistoryImport = () => {
   const count = preview?.file === file ? (preview?.count ?? null) : null
   const previewFailed = !!file && preview?.file === file && preview.count === null
 
-  const confirm = async () => {
+  const confirm = async (mode: 'merge' | 'replace') => {
     if (!file || count === null || importing.current) {
       return
     }
@@ -786,7 +817,7 @@ const useHistoryImport = () => {
     setBusy(true)
     setStatus(null)
     try {
-      const count = await importHistory(file)
+      const count = await importHistory(file, mode)
       setStatus({ key: count === 1 ? 'historyImportedOne' : 'historyImported', params: { count } })
     } catch {
       setStatus({ key: 'historyImportFailed', error: true })
@@ -808,7 +839,7 @@ const useHistoryImport = () => {
   }
 }
 
-/** 导入 = 覆盖：用选中文件替换本地全部会话与附件。 */
+/** 导入前检查归档，并由用户选择保留或替换本地历史。 */
 const ImportHistory = ({
   historyImport,
   disabled,

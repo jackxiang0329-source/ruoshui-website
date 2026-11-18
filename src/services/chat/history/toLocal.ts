@@ -41,7 +41,7 @@ const toFile = (file: FileEntry): FileAttachment => ({
   isImage: file.is_image,
   ...(__PRIVATE_CHAT__ ? { localOnly: true } : {}),
   // 图片身份来自归档；原件随后从 ZIP 读取后补充具体 MIME。
-  mimeType: '',
+  mimeType: file.mime_type ?? '',
 })
 
 const toUser = (message: ChatMessage): UserMessage => ({

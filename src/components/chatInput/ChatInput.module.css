@@ -562,3 +562,32 @@
   color: inherit;
   cursor: pointer;
 }
+
+.previewDialog {
+  min-width: min(680px, calc(100vw - 32px));
+}
+
+.previewBody {
+  max-height: 68dvh;
+  overflow: auto;
+}
+
+.previewSection {
+  padding: 8px 0;
+  overflow-wrap: anywhere;
+}
+
+.previewSection h3 {
+  font-size: 1em;
+  margin: 8px 0;
+}
+
+.previewSection pre {
+  max-height: 260px;
+  overflow: auto;
+  padding: 8px;
+  border: 1px solid currentColor;
+  border-radius: 6px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

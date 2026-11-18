@@ -1,6 +1,7 @@
+import { isLocalChat } from '../../app/basePath.js'
 import { formatDate } from '../../utils/format.js'
 import * as db from './db.js'
-import { replaceHistory, useChatStore } from './store.js'
+import { loadAttachment, restoreHistory, useChatStore } from './store.js'
 import type { Session } from './types.js'
 
 export { BackupError } from './history/errors.js'
@@ -9,7 +10,12 @@ export { BackupError } from './history/errors.js'
 let backupQueue: Promise<unknown> = Promise.resolve()
 
 const enqueueBackup = <T>(run: () => Promise<T>): Promise<T> => {
-  const task = backupQueue.then(run)
+  const task = backupQueue.then(() => {
+    const locks = globalThis.navigator?.locks
+    return locks
+      ? locks.request(isLocalChat ? 'sqrs-local-backup' : 'sqrs-history-backup', run)
+      : run()
+  })
   backupQueue = task.catch(() => {})
   return task
 }
@@ -35,23 +41,22 @@ export const exportHistory = (): Promise<{ name: string; blob: Blob }> =>
     }
     const { exportArchive } = await import('./history/exportArchive.js')
     const now = new Date()
-    const blob = await exportArchive(readSessions())
+    const blob = await exportArchive(readSessions(), loadAttachment)
     return { name: backupFileName(now), blob }
   })
 
 /**
- * 确认覆盖后调用：先检查 ZIP 格式与版本，校验失败时保留正在生成的回答；
- * 通过后从 ZIP 流式写入暂存，成功才替换原有会话与图片原件。返回导入的会话数。
+ * 先校验 ZIP 格式和版本，再流式写入暂存。全部校验通过后合并或替换历史，返回导入的会话数。
  */
-export const importHistory = (file: File): Promise<number> =>
+export const importHistory = (file: File, mode: db.HistoryImportMode = 'merge'): Promise<number> =>
   enqueueBackup(async () => {
     const { checkArchiveFormat, importArchive } = await import('./history/importArchive.js')
     await checkArchiveFormat(file)
-    return replaceHistory(() => importArchive(file))
+    return restoreHistory(() => importArchive(file, mode === 'merge'), mode)
   })
 
 /** 确认删除后调用：以空历史原子替换全部本地会话与附件，保留 API Key 和其他设置。 */
 export const clearHistory = (): Promise<void> =>
   enqueueBackup(async () => {
-    await replaceHistory(async () => {})
+    await restoreHistory(async () => {}, 'replace')
   })

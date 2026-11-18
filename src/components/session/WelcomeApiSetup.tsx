@@ -4,6 +4,7 @@ import { useTranslate } from '../../i18n/index.js'
 import { deviceApiPresets, type DeviceProvider } from '../../services/deviceApi.js'
 import { Button } from '../base/Button.js'
 import { Modal } from '../base/Modal.js'
+import { SharedModelLinkButton } from '../settings/SharedModelSetup.js'
 import { DeviceApiForm } from '../settings/ProviderSettings.js'
 import styles from './Welcome.module.css'
 
@@ -54,6 +55,7 @@ export function WelcomeApiSetup() {
         >
           {t('welcomeSetupOther')}
         </Button>
+        <SharedModelLinkButton />
       </div>
       <details className={styles.apiSetupHelp}>
         <summary>{t('welcomeSetupNoKey')}</summary>

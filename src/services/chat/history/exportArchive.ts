@@ -1,5 +1,5 @@
 import * as db from '../db.js'
-import type { Session } from '../types.js'
+import type { FileAttachment, Session } from '../types.js'
 import { EXPORT_FORMAT_VERSION, type Manifest, type SessionIndexEntry } from './format.js'
 import { INDEX_PATH, MANIFEST_PATH, attachmentPath, sessionPath } from './paths.js'
 import { toIndexEntry, toSessionFile } from './toArchive.js'
@@ -12,7 +12,11 @@ const json = (value: unknown) => new Blob([JSON.stringify(value)], { type: 'appl
  * 只写出本地有原件的附件，每个会话目录各写一份。
  */
 export const exportArchive = async (
-  sessions: Iterable<Session> | AsyncIterable<Session>
+  sessions: Iterable<Session> | AsyncIterable<Session>,
+  loadOriginal: (sessionId: string, file: FileAttachment) => Blob | Promise<Blob | undefined> = (
+    _sessionId,
+    file
+  ) => db.loadFile(file.id)
 ): Promise<Blob> => {
   const manifest: Manifest = { export_format_version: EXPORT_FORMAT_VERSION }
   const entries = [{ name: MANIFEST_PATH, blob: json(manifest) }]
@@ -24,7 +28,7 @@ export const exportArchive = async (
       if (message.role === 'user') {
         for (const file of message.files) {
           if (!originals.has(file.id)) {
-            originals.set(file.id, await db.loadFile(file.id))
+            originals.set(file.id, await loadOriginal(session.id, file))
           }
         }
       }

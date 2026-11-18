@@ -38,6 +38,7 @@ const userFragments = (message: UserMessage, exportAttachment: ExportAttachment)
       inserted_at: iso(message.createdAt),
       export_path: exportAttachment({ id: file.id, name: file.name, isImage }),
       is_image: isImage,
+      ...(file.mimeType ? { mime_type: file.mimeType } : {}),
       width: null,
       height: null,
     }

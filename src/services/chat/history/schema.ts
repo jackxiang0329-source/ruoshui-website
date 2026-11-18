@@ -94,6 +94,9 @@ const fileEntry: Read<FileEntry> = (value) => {
     inserted_at: time(item.inserted_at),
     export_path: nullable(string)(item.export_path),
     is_image: boolean(item.is_image),
+    ...(typeof item.mime_type === 'string' && /^[a-z0-9.+-]+\/[a-z0-9.+-]+$/i.test(item.mime_type)
+      ? { mime_type: item.mime_type }
+      : {}),
     width: nullable(count)(item.width),
     height: nullable(count)(item.height),
   }

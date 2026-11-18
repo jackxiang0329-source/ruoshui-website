@@ -37,6 +37,8 @@ import {
   gatewayFileMime,
   resolveMimeType,
 } from '../../services/attachments.js'
+import { Button } from '../base/Button.js'
+import { AttachmentPreview } from './AttachmentPreview.js'
 import { DraftAttachments } from './DraftAttachments.js'
 import { MobileAttachments } from './MobileAttachments.js'
 import { useVoiceInput } from './useVoiceInput.js'
@@ -81,6 +83,7 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
   const search = useSettings((state) => state.search)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const [attachmentMenu, setAttachmentMenu] = useState(false)
+  const [previewOpen, setPreviewOpen] = useState(false)
   const pendingCheck = useRef<AbortController | null>(null)
   const [checkingFiles, setCheckingFiles] = useState(false)
   const [rejectedFiles, setRejectedFiles] = useState<RejectedAttachment[]>([])
@@ -213,6 +216,23 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
             />
             {t('allowCurrentModelToRead')}
           </label>
+          <Button
+            size="s"
+            variant="outlined"
+            disabled={importingHistory || checkingFiles}
+            onClick={() => setPreviewOpen(true)}
+          >
+            {t('attachmentPreviewTitle')}
+          </Button>
+          {previewOpen && !importingHistory ? (
+            <AttachmentPreview
+              key={routeId ?? ''}
+              sessionId={sessionId}
+              route={routeId ?? ''}
+              allowReading={draft.allowReading}
+              onClose={() => setPreviewOpen(false)}
+            />
+          ) : null}
           {blockedAttachments ? (
             <p className={styles.attachmentNotice} role="alert">
               {t('selectedModelCannotRead', {

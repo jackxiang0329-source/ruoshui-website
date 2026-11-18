@@ -48,6 +48,7 @@ export function readPdfPageCount(blob: Blob, signal?: AbortSignal) {
 export async function readPdfAttachment(blob: Blob, imageLimit: number, signal: AbortSignal) {
   return withLocalPdf(blob, signal, async (pdf) => {
     const textPages: string[] = []
+    const textPageNumbers: number[] = []
     const imagePages: { page: number; blob: Blob }[] = []
     let textRemaining = MODEL_PDF_TEXT_CHARACTERS
     let truncatedText = false
@@ -67,6 +68,7 @@ export async function readPdfAttachment(blob: Blob, imageLimit: number, signal: 
           const pageText = text.slice(0, textRemaining)
           if (pageText) {
             textPages.push('[Page ' + number + ']\n' + pageText)
+            textPageNumbers.push(number)
           }
           textRemaining -= pageText.length
           if (pageText.length < text.length) {
@@ -101,6 +103,7 @@ export async function readPdfAttachment(blob: Blob, imageLimit: number, signal: 
     return {
       text: textPages.join('\n\n'),
       textPageCount: textPages.length,
+      textPageNumbers,
       totalPages: pdf.numPages,
       truncatedText,
       images: imagePages,

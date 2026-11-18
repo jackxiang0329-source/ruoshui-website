@@ -1,3 +1,4 @@
+import { createId } from '../../../utils/id.js'
 import * as db from '../db.js'
 import { BackupError, fail } from './errors.js'
 import type { SessionIndexEntry } from './format.js'
@@ -41,7 +42,7 @@ const attachmentType = (bytes: Uint8Array): string => {
   if (header.slice(4, 8) === 'ftyp' && ['avif', 'avis'].includes(header.slice(8, 12))) {
     return 'image/avif'
   }
-  return 'application/octet-stream'
+  return ''
 }
 
 const readJson = async (entry: ArchiveEntry): Promise<unknown> => {
@@ -92,25 +93,32 @@ export async function inspectArchiveCount(file: File): Promise<number> {
   return fail('backupIncomplete')
 }
 
-export const importArchive = async (file: File): Promise<void> => {
+export const importArchive = async (file: File, merging = false): Promise<void> => {
   if (!(await isZipFile(file))) {
     fail('backupUnrecognized')
   }
   const imported = new Set<string>()
-  const attachments = new Map<string, string>()
+  const attachments = new Map<string, { id: string; mime: string }>()
+  const namespace = merging ? createId() + ':' : ''
   /** 已保存的原件：文件 ID → MIME。同一图片出现在多个会话目录时只保存一次。 */
   const stored = new Map<string, string>()
   let manifest = false
   let index: SessionIndexEntry[] | undefined
   let currentSessionId: string | undefined
 
-  const saveAttachment = async (entry: ArchiveEntry, id: string) => {
+  const saveAttachment = async (
+    entry: ArchiveEntry,
+    { id, mime }: { id: string; mime: string }
+  ) => {
     if (stored.has(id)) {
       await skipEntry(entry)
       return
     }
     const data = await readEntry(entry)
-    const type = attachmentType(new Uint8Array(await data.slice(0, 16).arrayBuffer()))
+    const type =
+      attachmentType(new Uint8Array(await data.slice(0, 16).arrayBuffer())) ||
+      (mime === 'text/html' || mime === 'application/xhtml+xml' ? '' : mime) ||
+      'application/octet-stream'
     await db.saveStagingFiles([{ id, blob: new Blob([data], { type }) }])
     stored.set(id, type)
   }
@@ -135,8 +143,19 @@ export const importArchive = async (file: File): Promise<void> => {
         }
         imported.add(sessionId)
         currentSessionId = sessionId
-        for (const [imagePath, id] of local.attachments) {
-          attachments.set(imagePath, id)
+        const types = new Map<string, string>()
+        for (const message of local.session.messages) {
+          if (message.role === 'user') {
+            for (const file of message.files) {
+              types.set(file.id, file.mimeType)
+              if (merging) {
+                file.id = namespace + file.id
+              }
+            }
+          }
+        }
+        for (const [filePath, id] of local.attachments) {
+          attachments.set(filePath, { id: namespace + id, mime: types.get(id) ?? '' })
         }
         await db.addStagingSession(local.session)
       } else if (path === INDEX_PATH && !index) {
@@ -147,8 +166,8 @@ export const importArchive = async (file: File): Promise<void> => {
           : currentSessionId && path.startsWith(sessionFilesDir(currentSessionId))
       ) {
         // 没有被引用的条目不保存，引用了但缺失的图片只展示文件名。
-        const id = attachments.get(path)
-        await (id === undefined ? skipEntry(entry) : saveAttachment(entry, id))
+        const attachment = attachments.get(path)
+        await (attachment ? saveAttachment(entry, attachment) : skipEntry(entry))
       } else {
         fail('backupIncomplete')
       }

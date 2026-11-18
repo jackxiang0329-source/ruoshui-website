@@ -261,11 +261,49 @@ export const en = {
   apiKeyVerificationFailed: 'Verification failed: {message}',
   historyImport: 'Import chat history',
   historyImportConfirm: 'Import',
+  attachmentPreviewTitle: 'Attachment preview',
+  attachmentPreviewLocal: 'Review the attachment content prepared on this device.',
+  attachmentPreviewReadingOff:
+    'The attachments stay on this device. This preview shows what can be processed if you enable model reading.',
+  attachmentPreviewPreparing: 'Reading attachments on this device…',
+  attachmentPreviewFailed: 'Could not prepare the attachment. Select the original and try again.',
+  attachmentPreviewOriginal:
+    'The original PDF ({total} pages) will be submitted. Any locally extracted text is shown below.',
+  attachmentPreviewPages: 'Prepared {sent} of {total} pages.',
+  attachmentPreviewPdfTruncated: 'Some text exceeded the reading limit.',
+  attachmentPreviewTextPages: 'Pages with extracted text: {pages}',
+  attachmentPreviewScanPages: 'Pages prepared as images: {pages}',
+  attachmentPreviewText: 'View extracted text',
+  attachmentPreviewTextClipped: 'The preview shows the first 20,000 characters.',
+  attachmentPreviewOriginalFile: 'The model will receive the original file.',
+  attachmentPreviewNoText: 'No text was extracted on this device.',
+  attachmentPreviewOcrHint:
+    'You can send these images to the current model for a separate transcription, which may use API quota. Check formulas and unclear text.',
+  attachmentPreviewOcr: 'Transcribe images with the model',
+  attachmentPreviewOcrReading: 'Transcribing images…',
+  attachmentPreviewOcrFailed:
+    'Image transcription failed. Check the model connection or try again.',
+  sharedModelTitle: 'Use a shared model configuration',
+  sharedModelInvalid: 'This model configuration link is invalid. Ask the sender for a fresh link.',
+  sharedModelDestination:
+    'The key will be used to connect to {service}. Verify the provider before entering your key.',
+  sharedModelPaste: 'Paste configuration link',
+  sharedModelRead: 'Read configuration',
+  sharedModelCopy: 'Copy configuration link',
+  sharedModelCopied: 'Configuration link copied. Recipients enter their own API key.',
+  sharedModelCopyManually: 'Copy the link below.',
+  sharedModelCannotShare:
+    'This configuration cannot be shared. Check the URL for query parameters or credentials.',
+  historyRestoreMode: 'Restore method',
+  historyRestoreMerge: 'Merge with existing history',
+  historyRestoreReplace: 'Replace existing history',
+  historyRestoreMergeDescription:
+    'Keep your current chats, attachments and drafts. Imported chats with matching IDs are restored as separate copies.',
   historyImportConfirmTitle: 'Import chat history?',
   historyImportConfirmDescription:
-    'The uploaded chat history will replace all your current chats. Import anyway?',
+    'This backup will replace chats, attachments and drafts on this device.',
   historyImportDescription:
-    'Importing chat history replaces all local chats and attachments. Supports ZIP files exported from DeepSeek.',
+    'Restore chats and attachments from a ZIP file by merging or replacing your history. DeepSeek exports are supported.',
   historyImportedOne: 'Imported 1 chat',
   historyImported: 'Imported {count} chats',
   historyImportFailed:
@@ -273,7 +311,7 @@ export const en = {
   historyExportFailed: 'Export failed: {message}',
   exportAllLabel: 'Export all chats',
   historyExportDescription:
-    'Includes all chat history and locally stored images. Other attachments retain file details only. Your API Key is not included.',
+    'Includes all chats and locally available originals, including images, PDFs and Word documents. API keys are excluded.',
   exportAllDownload: 'Download',
   deleteAllSessions: 'Delete all chats',
   deleteLocalSessions: 'Delete all chats on this device',

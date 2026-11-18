@@ -286,7 +286,7 @@ export const updateStagingFileTypes = async (types: ReadonlyMap<string, string>)
             continue
           }
           for (const file of message.files) {
-            const type = types.get(file.id) ?? ''
+            const type = types.get(file.id) || file.mimeType
             if (file.mimeType !== type) {
               file.mimeType = type
               changed = true
@@ -306,7 +306,9 @@ export const updateStagingFileTypes = async (types: ReadonlyMap<string, string>)
  * 导入完成后用暂存替换正式数据：同一事务中替换会话、摘要和原件，并清空暂存。
  * 逐条游标复制，同一时间只读取一条记录；事务失败时整体回滚，正式数据不变。
  */
-export const commitStaging = async (): Promise<SessionSummary[]> => {
+export type HistoryImportMode = 'merge' | 'replace'
+
+export const commitStaging = async (mode: HistoryImportMode): Promise<SessionSummary[]> => {
   const summaries: SessionSummary[] = []
   const tx = (await getDB()).transaction(
     [
@@ -323,20 +325,36 @@ export const commitStaging = async (): Promise<SessionSummary[]> => {
   const move = async (from: 'sessionsStaging' | 'filesStaging', to: 'sessions' | 'files') => {
     try {
       const target = tx.objectStore(to)
-      await target.clear()
-      if (to === 'sessions') {
-        await tx.objectStore('sessionSummaries').clear()
-        await tx.objectStore('cloudHistory').clear()
-        await tx.objectStore('drafts').clear()
+      if (mode === 'replace') {
+        await target.clear()
+        if (to === 'sessions') {
+          await tx.objectStore('sessionSummaries').clear()
+          await tx.objectStore('cloudHistory').clear()
+          await tx.objectStore('drafts').clear()
+        }
       }
       for (
         let cursor = await tx.objectStore(from).openCursor();
         cursor;
         cursor = await cursor.continue()
       ) {
-        await target.put(cursor.value)
+        const value = cursor.value
+        if (
+          mode === 'merge' &&
+          to === 'sessions' &&
+          ((await target.getKey(value.id)) !== undefined ||
+            (await tx.objectStore('cloudHistory').getKey(value.id)) !== undefined ||
+            (await tx.objectStore('drafts').getKey('session:' + value.id)) !== undefined)
+        ) {
+          value.id = createId()
+        }
+        if (mode === 'merge') {
+          await target.add(value)
+        } else {
+          await target.put(value)
+        }
         if (to === 'sessions') {
-          const summary = storedSummary(cursor.value as Session)
+          const summary = storedSummary(value as Session)
           await tx.objectStore('sessionSummaries').put(summary)
           summaries.push(toSessionSummary(summary))
         }

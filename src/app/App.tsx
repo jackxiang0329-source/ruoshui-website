@@ -18,6 +18,7 @@ import { ChatHeader } from '../components/session/ChatHeader.js'
 import { Welcome } from '../components/session/Welcome.js'
 import { hasDeviceApi, useProviders } from '../services/providers.js'
 import { openSettings } from '../components/settings/settingsDialogState.js'
+import { SharedModelSetup } from '../components/settings/SharedModelSetup.js'
 import { SettingsDialog } from '../components/settings/SettingsDialog.js'
 import { ChatTools } from '../components/tools/ChatTools.js'
 import { Toast } from '../components/base/Toast.js'
@@ -143,6 +144,7 @@ export const App = () => {
         <SearchPanel />
       </div>
       <SettingsDialog />
+      {__PRIVATE_CHAT__ ? <SharedModelSetup /> : null}
       {__PRIVATE_CHAT__ ? <ChatTools /> : null}
       <Toast />
     </>

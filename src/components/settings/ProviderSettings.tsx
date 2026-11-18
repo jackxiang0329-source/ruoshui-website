@@ -22,6 +22,8 @@ import {
   type DeviceModel,
   type DeviceProvider,
 } from '../../services/deviceApi.js'
+import { createDeviceApiLink, type SharedDeviceApi } from '../../services/deviceApiShare.js'
+import { copyText } from '../../utils/clipboard.js'
 import { createId } from '../../utils/id.js'
 import { useSettings } from '../../services/settings.js'
 import { ApiError } from '../../services/api/client.js'
@@ -345,8 +347,14 @@ export const PrivateModelSettings = () => {
 export function DeviceApiForm({
   initialProvider,
   onConnected,
-}: { initialProvider?: DeviceProvider; onConnected?: () => void } = {}) {
+  sharedProfile,
+}: {
+  initialProvider?: DeviceProvider
+  onConnected?: () => void
+  sharedProfile?: SharedDeviceApi
+} = {}) {
   const guided = initialProvider !== undefined
+  const tr = useTranslate()
   const chinese = useSettings((state) => state.locale === 'zh-CN')
   const profiles = useProviders((state) => state.deviceProfiles)
   const t = (zh: string, en: string) => (chinese ? zh : en)
@@ -356,15 +364,16 @@ export function DeviceApiForm({
     initialProvider ?? saved?.provider ?? 'deepseek'
   )
   const preset = provider === 'custom' ? undefined : deviceApiPresets[provider]
-  const [mode, setMode] = useState<DeviceMode>(saved?.mode ?? 'openai')
-  const [label, setLabel] = useState(saved?.label ?? '')
-  const [model, setModel] = useState(saved?.model ?? preset?.model ?? '')
-  const [endpoint, setEndpoint] = useState(saved?.endpoint ?? '')
+  const [mode, setMode] = useState<DeviceMode>(sharedProfile?.mode ?? saved?.mode ?? 'openai')
+  const [label, setLabel] = useState(sharedProfile?.label ?? saved?.label ?? '')
+  const [model, setModel] = useState(sharedProfile?.model ?? saved?.model ?? preset?.model ?? '')
+  const [endpoint, setEndpoint] = useState(sharedProfile?.endpoint ?? saved?.endpoint ?? '')
   const [viaSite, setViaSite] = useState(saved?.viaSite ?? false)
   const [key, setKey] = useState('')
   const [images, setImages] = useState(
-    saved?.images ?? (guided ? (preset?.images ?? false) : false)
+    sharedProfile?.images ?? saved?.images ?? (guided ? (preset?.images ?? false) : false)
   )
+  const [shareLink, setShareLink] = useState<{ id: string; url: string }>()
   const [models, setModels] = useState<DeviceModel[]>([])
   const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState(false)
@@ -379,6 +388,7 @@ export function DeviceApiForm({
   const selectProfile = (id: string) => {
     const profile = profiles.find((entry) => entry.id === id)
     setSelected(id)
+    setShareLink(undefined)
     setProvider(profile?.provider ?? 'deepseek')
     setMode(profile?.mode ?? 'openai')
     setLabel(profile?.label ?? '')
@@ -463,6 +473,7 @@ export function DeviceApiForm({
     if (controllerRef.current) {
       return
     }
+    setShareLink(undefined)
     const connection = readConnection()
     if (!connection) {
       return
@@ -591,7 +602,7 @@ export function DeviceApiForm({
             </select>
           </label>
         ) : null}
-        {!guided || initialProvider === 'custom' ? (
+        {!guided || (initialProvider === 'custom' && !sharedProfile) ? (
           <label>
             {t('API 服务商', 'API provider')}
             <select
@@ -620,7 +631,8 @@ export function DeviceApiForm({
               {t('API 地址', 'API URL')}
               <input
                 type="url"
-                autoFocus={guided}
+                readOnly={!!sharedProfile}
+                autoFocus={guided && !sharedProfile}
                 value={endpoint}
                 autoCapitalize="none"
                 spellCheck={false}
@@ -639,6 +651,7 @@ export function DeviceApiForm({
               {t('接口模式', 'API format')}
               <select
                 value={mode}
+                disabled={!!sharedProfile}
                 onChange={(event) => {
                   setMode(event.currentTarget.value as DeviceMode)
                   setModel('')
@@ -655,7 +668,7 @@ export function DeviceApiForm({
           {guided ? t('服务商给你的密钥（API Key）', 'API key from your provider') : 'API Key'}
           <input
             type="password"
-            autoFocus={guided && provider !== 'custom'}
+            autoFocus={guided && (provider !== 'custom' || !!sharedProfile)}
             value={key}
             autoComplete="off"
             autoCapitalize="none"
@@ -707,6 +720,29 @@ export function DeviceApiForm({
               ? t('测试并开始聊天', 'Test and start chatting')
               : t('连接并使用', 'Connect and use')}
           </Button>
+          {saved && !guided ? (
+            <Button
+              size="m"
+              variant="outlined"
+              onClick={async () => {
+                const url = createDeviceApiLink(saved)
+                if (!url) {
+                  setShareLink(undefined)
+                  setNotice(tr('sharedModelCannotShare'))
+                  return
+                }
+                if (await copyText(url)) {
+                  setShareLink(undefined)
+                  setNotice(tr('sharedModelCopied'))
+                } else {
+                  setShareLink({ id: saved.id, url })
+                  setNotice(tr('sharedModelCopyManually'))
+                }
+              }}
+            >
+              {tr('sharedModelCopy')}
+            </Button>
+          ) : null}
           {!guided || provider === 'custom' ? (
             <Button
               size="m"
@@ -718,6 +754,16 @@ export function DeviceApiForm({
             </Button>
           ) : null}
         </div>
+        {shareLink && shareLink.id === saved?.id ? (
+          <label>
+            {tr('sharedModelCopy')}
+            <input
+              readOnly
+              value={shareLink.url}
+              onFocus={(event) => event.currentTarget.select()}
+            />
+          </label>
+        ) : null}
         <details className="device-api-advanced" ref={advanced}>
           <summary>{t('高级选项', 'Advanced options')}</summary>
           <label>
