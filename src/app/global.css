@@ -122,6 +122,20 @@ body:has([data-mobile-viewport]) {
   border: 0;
 }
 
+.device-key-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.device-key-field input {
+  flex: 1;
+}
+
+.device-key-field button {
+  flex-shrink: 0;
+}
+
 .device-api-advanced[open] > * + * {
   margin-block-start: 10px;
 }

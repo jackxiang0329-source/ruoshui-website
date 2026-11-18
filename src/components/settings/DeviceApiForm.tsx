@@ -1,5 +1,5 @@
 import { isLocalChat } from '../../app/basePath.js'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { saveDeviceProfiles, useProviders } from '../../services/providers.js'
 import {
   compatibleEndpoint,
@@ -52,6 +52,8 @@ export function DeviceApiForm({
   const [endpoint, setEndpoint] = useState(sharedProfile?.endpoint ?? saved?.endpoint ?? '')
   const [viaSite, setViaSite] = useState(saved?.viaSite ?? false)
   const [key, setKey] = useState('')
+  const [showKey, setShowKey] = useState(false)
+  const keyId = useId()
   const [images, setImages] = useState(
     sharedProfile?.images ?? saved?.images ?? (guided ? (preset?.images ?? false) : false)
   )
@@ -189,6 +191,7 @@ export function DeviceApiForm({
         return
       }
       setKey('')
+      setShowKey(false)
       setNotice(tr('modelConfigSaved'))
       onConnected?.()
     } catch (cause) {
@@ -288,14 +291,18 @@ export function DeviceApiForm({
             </label>
           </>
         ) : null}
-        <label>
+        <label htmlFor={keyId}>
           {guided ? t('服务商给你的密钥（API Key）', 'API key from your provider') : 'API Key'}
+        </label>
+        <div className="device-key-field">
           <input
-            type="password"
+            id={keyId}
+            type={showKey ? 'text' : 'password'}
             autoFocus={guided && (provider !== 'custom' || !!sharedProfile)}
             value={key}
             autoComplete="off"
             autoCapitalize="none"
+            autoCorrect="off"
             spellCheck={false}
             placeholder={
               saved?.provider === provider
@@ -310,7 +317,16 @@ export function DeviceApiForm({
               clearCatalog()
             }}
           />
-        </label>
+          <Button
+            variant="outlined"
+            size="m"
+            aria-controls={keyId}
+            aria-label={tr(showKey ? 'apiKeyHide' : 'apiKeyShow')}
+            onClick={() => setShowKey((shown) => !shown)}
+          >
+            {tr(showKey ? 'secretHide' : 'secretShow')}
+          </Button>
+        </div>
         {manualModel ? (
           <label>
             {tr('deviceModelManual')}
@@ -494,41 +510,11 @@ export function DeviceApiForm({
               )}
             </label>
           ) : null}
-          <div className="provider-settings-row">
-            {saved && !relay ? (
-              <Button
-                size="m"
-                type="button"
-                variant="outlined"
-                onClick={() => void connect('test')}
-              >
-                {t('测试对话', 'Test chat')}
-              </Button>
-            ) : null}
-            {saved ? (
-              <Button
-                size="m"
-                type="button"
-                variant="outlined"
-                onClick={() => {
-                  if (
-                    !saveDeviceProfiles(
-                      useProviders.getState().deviceProfiles.filter(({ id }) => id !== saved.id),
-                      useProviders.getState().routeId
-                    )
-                  ) {
-                    setNotice(
-                      t('此设备无法移除此配置。', 'This device could not remove the configuration.')
-                    )
-                    return
-                  }
-                  onConnected?.()
-                }}
-              >
-                {t('移除此配置', 'Remove configuration')}
-              </Button>
-            ) : null}
-          </div>
+          {saved && !relay ? (
+            <Button size="m" type="button" variant="outlined" onClick={() => void connect('test')}>
+              {t('测试对话', 'Test chat')}
+            </Button>
+          ) : null}
           <p>
             {t(
               '密钥保存在此设备。测试对话会发送一条短消息。',

@@ -4,6 +4,7 @@ import {
   emptyNativeTools,
   loadRoutes,
   refreshGateway,
+  saveDeviceProfiles,
   selectRoute,
   toggleFavoriteRoute,
   setFallback,
@@ -181,7 +182,10 @@ export const PrivateModelSettings = () => {
   const profiles = useProviders((state) => state.deviceProfiles)
   const [adding, setAdding] = useState(false)
   const [editId, setEditId] = useState<string>()
+  const [deleteId, setDeleteId] = useState<string>()
+  const [deleteFailed, setDeleteFailed] = useState(false)
   const edited = profiles.find(({ id }) => id === editId)
+  const deleting = profiles.find(({ id }) => id === deleteId)
   const routes = useProviders((state) => state.routes)
   const routeId = useProviders((state) => state.routeId)
   const enabled = useProviders((state) => state.nativeTools[routeId] ?? emptyNativeTools)
@@ -192,6 +196,23 @@ export const PrivateModelSettings = () => {
   const modelStatus = useProviders((state) => state.modelStatus)
   const fallback = useProviders((state) => state.fallback)
   const install = useInstallApp((state) => state.install)
+
+  const replacement =
+    deleting && routeId === deleting.id ? routes.find(({ id }) => id !== deleting.id) : undefined
+
+  const deleteModel = () => {
+    const current = useProviders.getState()
+    if (
+      !saveDeviceProfiles(
+        current.deviceProfiles.filter(({ id }) => id !== deleteId),
+        current.routeId
+      )
+    ) {
+      setDeleteFailed(true)
+      return
+    }
+    setDeleteId(undefined)
+  }
 
   return (
     <div className="provider-settings">
@@ -243,6 +264,16 @@ export const PrivateModelSettings = () => {
                 <Button size="s" variant="outlined" onClick={() => setEditId(profile.id)}>
                   {t('modelEdit')}
                 </Button>
+                <Button
+                  size="s"
+                  variant="dangerOutlined"
+                  onClick={() => {
+                    setDeleteFailed(false)
+                    setDeleteId(profile.id)
+                  }}
+                >
+                  {t('delete')}
+                </Button>
               </div>
             </li>
           ))}
@@ -266,6 +297,32 @@ export const PrivateModelSettings = () => {
               profileId={edited.id}
               onConnected={() => setEditId(undefined)}
             />
+          </div>
+        </Modal>
+      ) : null}
+      {deleting ? (
+        <Modal
+          title={t('modelDeleteTitle', { model: deleting.label })}
+          closable
+          onClose={() => setDeleteId(undefined)}
+          className={styles.dialog}
+          footer={
+            <div className={styles.modelActions}>
+              <Button size="m" variant="outlined" autoFocus onClick={() => setDeleteId(undefined)}>
+                {t('cancel')}
+              </Button>
+              <Button size="m" variant="danger" onClick={deleteModel}>
+                {t('delete')}
+              </Button>
+            </div>
+          }
+        >
+          <div className="provider-settings">
+            <p>{t('modelDeleteDescription')}</p>
+            {replacement ? (
+              <p>{t('modelDeleteReplacement', { model: replacement.label })}</p>
+            ) : null}
+            {deleteFailed ? <p role="alert">{t('modelDeleteFailed')}</p> : null}
           </div>
         </Modal>
       ) : null}
