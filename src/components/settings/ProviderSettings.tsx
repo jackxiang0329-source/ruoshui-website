@@ -342,20 +342,29 @@ export const PrivateModelSettings = () => {
   )
 }
 
-function DeviceApiForm() {
+export function DeviceApiForm({
+  initialProvider,
+  onConnected,
+}: { initialProvider?: DeviceProvider; onConnected?: () => void } = {}) {
+  const guided = initialProvider !== undefined
   const chinese = useSettings((state) => state.locale === 'zh-CN')
   const profiles = useProviders((state) => state.deviceProfiles)
   const t = (zh: string, en: string) => (chinese ? zh : en)
-  const [selected, setSelected] = useState(profiles[0]?.id ?? '')
+  const [selected, setSelected] = useState(guided ? '' : (profiles[0]?.id ?? ''))
   const saved = profiles.find((profile) => profile.id === selected)
-  const [provider, setProvider] = useState<DeviceProvider>(saved?.provider ?? 'deepseek')
+  const [provider, setProvider] = useState<DeviceProvider>(
+    initialProvider ?? saved?.provider ?? 'deepseek'
+  )
+  const preset = provider === 'custom' ? undefined : deviceApiPresets[provider]
   const [mode, setMode] = useState<DeviceMode>(saved?.mode ?? 'openai')
   const [label, setLabel] = useState(saved?.label ?? '')
-  const [model, setModel] = useState(saved?.model ?? deviceApiPresets.deepseek.model)
+  const [model, setModel] = useState(saved?.model ?? preset?.model ?? '')
   const [endpoint, setEndpoint] = useState(saved?.endpoint ?? '')
   const [viaSite, setViaSite] = useState(saved?.viaSite ?? false)
   const [key, setKey] = useState('')
-  const [images, setImages] = useState(saved?.images ?? false)
+  const [images, setImages] = useState(
+    saved?.images ?? (guided ? (preset?.images ?? false) : false)
+  )
   const [models, setModels] = useState<DeviceModel[]>([])
   const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState(false)
@@ -462,11 +471,11 @@ function DeviceApiForm() {
     controllerRef.current = controller
     const timeout = setTimeout(
       () => controller.abort(new DOMException('Timed out', 'TimeoutError')),
-      15000
+      guided ? 30000 : 15000
     )
     setBusy(true)
     let modelId = model.trim()
-    const reading = action === 'discover' || !modelId
+    let reading = action === 'discover' || !modelId
     try {
       if (reading) {
         setNotice(t('正在读取模型列表…', 'Reading the model catalog…'))
@@ -514,11 +523,15 @@ function DeviceApiForm() {
         model: modelId,
         images,
       }
-      if (action === 'test') {
+      if (action === 'test' || guided) {
+        reading = false
         setNotice(t('正在测试连接…', 'Testing connection…'))
         await testDeviceConnection(profile, controller.signal)
-        setNotice(t('API 已响应，当前模型可用。', 'The API responded. This model is available.'))
-        return
+        controller.signal.throwIfAborted()
+        if (action === 'test') {
+          setNotice(t('API 已响应，当前模型可用。', 'The API responded. This model is available.'))
+          return
+        }
       }
       const next = saved
         ? profiles.map((entry) => (entry.id === saved.id ? profile : entry))
@@ -532,6 +545,7 @@ function DeviceApiForm() {
       setSelected(profile.id)
       setKey('')
       setNotice(t(`已保存并切换到 ${profile.label}。`, `Saved and switched to ${profile.label}.`))
+      onConnected?.()
     } catch (cause) {
       if (controller.signal.reason?.name === 'TimeoutError') {
         setNotice(
@@ -562,9 +576,9 @@ function DeviceApiForm() {
         void connect('save')
       }}
     >
-      <strong>{t('本机 API 配置', 'Device API configuration')}</strong>
+      {guided ? null : <strong>{t('本机 API 配置', 'Device API configuration')}</strong>}
       <fieldset className="device-api-fields" disabled={busy}>
-        {profiles.length ? (
+        {!guided && profiles.length ? (
           <label>
             {t('已保存的配置', 'Saved configurations')}
             <select value={selected} onChange={(event) => selectProfile(event.currentTarget.value)}>
@@ -577,33 +591,36 @@ function DeviceApiForm() {
             </select>
           </label>
         ) : null}
-        <label>
-          {t('API 服务商', 'API provider')}
-          <select
-            value={provider}
-            onChange={(event) => {
-              const next = event.currentTarget.value as DeviceProvider
-              setProvider(next)
-              setModel(next === 'custom' ? '' : deviceApiPresets[next].model)
-              setImages(next !== 'custom' && deviceApiPresets[next].images)
-              setKey('')
-              clearCatalog()
-            }}
-          >
-            <option value="custom">{t('自定义中转', 'Custom relay')}</option>
-            {Object.entries(deviceApiPresets).map(([id, preset]) => (
-              <option key={id} value={id}>
-                {preset.label}
-              </option>
-            ))}
-          </select>
-        </label>
+        {!guided || initialProvider === 'custom' ? (
+          <label>
+            {t('API 服务商', 'API provider')}
+            <select
+              value={provider}
+              onChange={(event) => {
+                const next = event.currentTarget.value as DeviceProvider
+                setProvider(next)
+                setModel(next === 'custom' ? '' : deviceApiPresets[next].model)
+                setImages(next !== 'custom' && deviceApiPresets[next].images)
+                setKey('')
+                clearCatalog()
+              }}
+            >
+              <option value="custom">{t('自定义中转', 'Custom relay')}</option>
+              {Object.entries(deviceApiPresets).map(([id, preset]) => (
+                <option key={id} value={id}>
+                  {preset.label}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : null}
         {provider === 'custom' ? (
           <>
             <label>
               {t('API 地址', 'API URL')}
               <input
                 type="url"
+                autoFocus={guided}
                 value={endpoint}
                 autoCapitalize="none"
                 spellCheck={false}
@@ -635,9 +652,10 @@ function DeviceApiForm() {
           </>
         ) : null}
         <label>
-          API Key
+          {guided ? t('服务商给你的密钥（API Key）', 'API key from your provider') : 'API Key'}
           <input
             type="password"
+            autoFocus={guided && provider !== 'custom'}
             value={key}
             autoComplete="off"
             autoCapitalize="none"
@@ -685,16 +703,20 @@ function DeviceApiForm() {
         )}
         <div className="provider-settings-row">
           <Button size="m" type="submit">
-            {t('连接并使用', 'Connect and use')}
+            {guided
+              ? t('测试并开始聊天', 'Test and start chatting')
+              : t('连接并使用', 'Connect and use')}
           </Button>
-          <Button
-            size="m"
-            variant="outlined"
-            type="button"
-            onClick={() => void connect('discover')}
-          >
-            {t('读取模型列表', 'Load models')}
-          </Button>
+          {!guided || provider === 'custom' ? (
+            <Button
+              size="m"
+              variant="outlined"
+              type="button"
+              onClick={() => void connect('discover')}
+            >
+              {t('读取模型列表', 'Load models')}
+            </Button>
+          ) : null}
         </div>
         <details className="device-api-advanced" ref={advanced}>
           <summary>{t('高级选项', 'Advanced options')}</summary>
@@ -742,9 +764,25 @@ function DeviceApiForm() {
             </label>
           ) : null}
           <div className="provider-settings-row">
-            <Button size="m" type="button" variant="outlined" onClick={() => void connect('test')}>
-              {t('测试对话', 'Test chat')}
-            </Button>
+            {guided && provider !== 'custom' ? (
+              <Button
+                size="m"
+                type="button"
+                variant="outlined"
+                onClick={() => void connect('discover')}
+              >
+                {t('读取模型列表', 'Load models')}
+              </Button>
+            ) : !guided ? (
+              <Button
+                size="m"
+                type="button"
+                variant="outlined"
+                onClick={() => void connect('test')}
+              >
+                {t('测试对话', 'Test chat')}
+              </Button>
+            ) : null}
             {saved ? (
               <Button
                 size="m"

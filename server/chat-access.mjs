@@ -82,10 +82,10 @@ function loginPage(status = 200, basePath = '/chat/') {
   return new Response(
     `<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#fff"><title>对话登录 · 三千弱水</title><link rel="icon" href="/chat/icon-192.png"><link rel="stylesheet" href="/chat/access.css"><script defer src="/chat/access.js"></script></head>
-<body><main><h1>三千弱水 · AI 对话</h1><p>请登录后打开私人对话。</p>
+<body><main><h1>三千弱水 · AI 对话</h1><p>持有本站口令的用户可以登录私人对话。</p>
 ${notice ? `<p class="notice" role="alert">${notice}</p>` : ''}
 ${status === 503 ? '' : `<form method="post" action="${basePath}login"><label for="token">登录口令</label><input id="token" name="token" type="password" autocomplete="current-password" required maxlength="256"><button type="submit">登录</button></form>`}
-<section class="local-mode"><a href="/chat/local/">没有站点令牌？使用自己的 API</a><p>配置自己的 API 后即可聊天。对话和附件仅保存在你使用的浏览器或 App 内，无法云同步，删除后无法从服务器恢复。</p></section>
+<section class="local-mode"><a href="/chat/local/">没有站点令牌？使用自己的 API</a><p>选择熟悉的服务商，填入该服务商发给你的密钥即可开始。对话和附件仅保存在你使用的浏览器或 App 内，无法云同步，删除后无法从服务器恢复。</p></section>
 <a href="/">返回书房</a></main></body></html>`,
     {
       status,

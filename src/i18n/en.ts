@@ -35,6 +35,17 @@ export const en = {
   localModeApiNotice:
     'Set up your own API to chat. The provider you choose processes the content you send.',
   localModeConfigureApi: 'Configure your own API',
+  welcomeSetupHeading: 'Choose a service to start chatting',
+  welcomeSetupPrompt:
+    'Choose a provider you already have a key for. Common providers come with their API details filled in.',
+  welcomeSetupOther: 'Other providers',
+  welcomeSetupNoKey: 'I don’t have an API key yet',
+  welcomeSetupHowToGetKey:
+    'Open an API account with a provider, create a key, and paste it here. Use the links below to get started.',
+  welcomeSetupConnect: 'Connect {provider}',
+  welcomeSetupGetKey: 'Get a key from the provider',
+  welcomeSetupKeyHint:
+    'Paste the key issued by your provider below. The app sends one short test message before opening the chat.',
   localModeTokenLogin: 'Sign in with a site token',
   settingsAccountApiHint: 'Chats use the service configured under Model providers.',
   settingsProjectLink: 'Project and feedback',

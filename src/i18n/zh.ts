@@ -31,6 +31,16 @@ export const zh = {
     '对话和附件仅保存在当前浏览器或 App 内，无法云同步。删除记录或清除应用数据后，无法从服务器恢复。',
   localModeApiNotice: '聊天前请配置自己的 API。你发送的内容会交给所选服务商处理。',
   localModeConfigureApi: '配置自己的 API',
+  welcomeSetupHeading: '选一个服务，开始聊天',
+  welcomeSetupPrompt: '选择你已有密钥的服务商。常用服务已填好地址和接口。',
+  welcomeSetupOther: '其他服务商',
+  welcomeSetupNoKey: '我还没有 API Key',
+  welcomeSetupHowToGetKey:
+    '在服务商开通 API 后，它会发给你一串密钥。你可以从下方入口获取，再回到这里粘贴。',
+  welcomeSetupConnect: '连接 {provider}',
+  welcomeSetupGetKey: '到服务商获取 Key',
+  welcomeSetupKeyHint:
+    '把服务商发给你的密钥粘贴在下面。应用会发送一条简短测试消息，成功后进入对话。',
   localModeTokenLogin: '使用站点令牌登录',
   settingsAccountApiHint: '对话通过「模型服务」中配置的服务进行。',
   settingsProjectLink: '项目与问题反馈',

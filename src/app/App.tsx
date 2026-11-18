@@ -87,7 +87,7 @@ export const App = () => {
       <div ref={frame} className={styles.frame} data-mobile-viewport={isMobile ? '' : undefined}>
         {isMobile ? <MobileSider /> : siderCollapsed ? null : <Sider />}
         <main className={styles.main} data-history-swipe={isMobile ? 'chat' : undefined}>
-          {isLocalChat ? <LocalModeNotice /> : null}
+          {isLocalChat ? <LocalModeNotice showApiShortcut={activeId !== null} /> : null}
           {saveError ? (
             <div className={styles.saveError} role="alert">
               <span>{t('sessionSaveFailed')}</span>
@@ -149,13 +149,13 @@ export const App = () => {
   )
 }
 
-const LocalModeNotice = () => {
+const LocalModeNotice = ({ showApiShortcut }: { showApiShortcut: boolean }) => {
   const t = useTranslate()
   const configured = useProviders((state) => hasDeviceApi(state.routeId))
   return (
     <aside className={styles.localModeNotice}>
       <span>{t('localModeNotice')}</span>
-      {configured ? null : (
+      {!showApiShortcut || configured ? null : (
         <Button variant="outlined" size="s" onClick={() => openSettings('models')}>
           {t('localModeConfigureApi')}
         </Button>

@@ -1,7 +1,7 @@
 {
   "deepseek": {
     "label": "DeepSeek",
-    "model": "deepseek-chat",
+    "model": "deepseek-flash",
     "endpoint": "https://api.deepseek.com/chat/completions",
     "protocol": "openai",
     "images": false

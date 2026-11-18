@@ -1,11 +1,19 @@
-import { appBasePath, appUrl, browserChatPath } from '../../app/basePath.js'
+import { appBasePath, appUrl, browserChatPath, isLocalChat } from '../../app/basePath.js'
 import { useTranslate } from '../../i18n/index.js'
 import { ChatInput } from '../chatInput/ChatInput.js'
+import { hasDeviceApi, useProviders } from '../../services/providers.js'
+import { WelcomeApiSetup } from './WelcomeApiSetup.js'
 import { ChatHeader } from './ChatHeader.js'
 import styles from './Welcome.module.css'
 
 export const Welcome = ({ siderCollapsed }: { siderCollapsed: boolean }) => {
   const t = useTranslate()
+  const showSetup = useProviders(
+    (state) =>
+      __PRIVATE_CHAT__ &&
+      state.modelStatus !== 'loading' &&
+      (isLocalChat ? !hasDeviceApi(state.routeId) : state.routes.length === 0)
+  )
   return (
     <div className={styles.container}>
       <ChatHeader siderCollapsed={siderCollapsed} />
@@ -29,7 +37,7 @@ export const Welcome = ({ siderCollapsed }: { siderCollapsed: boolean }) => {
             t('welcomeMessageChat250808')
           )}
         </div>
-        <ChatInput sessionId={null} />
+        {showSetup ? <WelcomeApiSetup /> : <ChatInput sessionId={null} />}
         <div className={styles.caveat}>{t('contentCaveat')}</div>
       </div>
     </div>
