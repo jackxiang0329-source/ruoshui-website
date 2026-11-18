@@ -86,7 +86,7 @@ function loginPage(status = 200, basePath = '/chat/') {
 ${notice ? `<p class="notice" role="alert">${notice}</p>` : ''}
 ${status === 503 ? '' : `<form method="post" action="${basePath}login"><label for="token">登录口令</label><input id="token" name="token" type="password" autocomplete="current-password" required maxlength="256"><button type="submit">登录</button></form>`}
 <section class="local-mode"><a href="/chat/local/">没有站点令牌？使用自己的 API</a><p>选择熟悉的服务商，填入该服务商发给你的密钥即可开始。对话和附件仅保存在你使用的浏览器或 App 内，无法云同步，删除后无法从服务器恢复。</p></section>
-<a href="/">返回书房</a></main></body></html>`,
+<nav class="access-links" aria-label="三千弱水"><a href="/android/">下载 Android APK</a><a href="/">返回书房</a></nav></main></body></html>`,
     {
       status,
       headers: {

@@ -110,6 +110,15 @@ Tavily 每次只接收当前一条消息的检索文字。能识别发布方时�
 5. 旧版个别浏览器中的札记不会自动发布。已有旧版 JSON 导出可从后台导入。若未导出，可在原浏览器打开后台，点击「读取旧版浏览器数据」，检查内容后再发布。点击读取和导入时，内容仅在当前后台草稿里。
 
 
+
+## 发布 Android 安装包
+
+公开下载页为 `https://sqrs.pages.dev/android/`。现有 APK 联网打开「设置 → 关于」可检查最新安装包版本。用户在浏览器下载，再通过 Android 系统确认安装。
+
+1. 使用 `android/build.sh` 和原发布签名生成 APK。包名保持 `com.sqrs.chat`，同时提高 `versionCode`、`versionName`，并同步 Android WebView 的 `SQRSAndroid/` 版本标记。
+2. 用 `apksigner verify --print-certs` 检查签名。当前 APK 的签名证书 SHA-256 为 `f9aee5e7d6fb337bd00d052067f4cd05e8f24354aa07b93621b3c70dfba506e1`。将新包命名为 `SQRS-Chat-Android-<versionName>.apk` 放入 `android/releases/`，更新 `current.json` 的版本和 APK 的 SHA-256。已发布版本对应的安装包使用长期缓存，更新时请用新的版本路径。
+3. 重新构建并发布 `dist-study/`。构建会校验 APK 哈希并更新下载页和 `/android/latest.json`。发布后核对下载文件的 SHA-256，再在旧版 APK 里验证「检查更新」和覆盖安装。
+
 ## GitHub 推送后自动发布
 
 在仓库的 **Settings → Secrets and variables → Actions** 中添加 `CLOUDFLARE_API_TOKEN`，值为具有 **Cloudflare Pages → Edit** 权限的发布令牌。工作流已配置 `sqrs` 所在的 Cloudflare 账号。

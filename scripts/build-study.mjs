@@ -1,6 +1,7 @@
 import { spawnSync } from 'node:child_process'
 import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { build } from 'esbuild'
+import { stageAndroidRelease } from './stage-android-release.mjs'
 import { stageLatex } from './stage-latex.mjs'
 import './check-latex.mjs'
 
@@ -17,7 +18,10 @@ await cp('dist-sqrs/chat', stage + '/chat', { recursive: true })
 await cp('study/chat-access.css', stage + '/chat/access.css')
 await cp('study/chat-access.js', stage + '/chat/access.js')
 await cp('study/chat-sw.js', stage + '/chat/sw.js')
-await stageLatex(stage + '/chat/static/latex')
+await Promise.all([
+  stageLatex(stage + '/chat/static/latex'),
+  stageAndroidRelease(stage + '/android'),
+])
 for (const file of [
   'index.html',
   'app.js',
@@ -51,6 +55,19 @@ await writeFile(
     `
 /chat/static/latex/worker.js
   Content-Security-Policy: default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval'; connect-src 'self' data: https://packages.siglum.org
+
+/android/
+  Cache-Control: no-cache
+
+/android/latest.json
+  Cache-Control: no-store
+  X-Content-Type-Options: nosniff
+
+/android/releases/*
+  Cache-Control: public, max-age=31536000, immutable
+  Content-Type: application/vnd.android.package-archive
+  Content-Disposition: attachment
+  X-Content-Type-Options: nosniff
 
 /admin/*
   Cache-Control: no-store

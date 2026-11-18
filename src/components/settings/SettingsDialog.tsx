@@ -22,6 +22,11 @@ import {
   setCloudHistoryEnabled,
   useCloudHistory,
 } from '../../services/chat/cloudHistorySettings.js'
+import {
+  androidReleaseIsNewer,
+  installedAndroidVersion,
+  latestAndroidVersion,
+} from '../../services/androidRelease.js'
 import { useIsMobile } from '../../app/viewport.js'
 import { useChatStore } from '../../services/chat/store.js'
 import { regionCodes, getRegionName, provinces } from '../../services/location.js'
@@ -264,6 +269,7 @@ const AboutSettings = () => {
         status={null}
         action={version ? <span>{version}</span> : null}
       />
+      {__PRIVATE_CHAT__ ? <AndroidReleaseSetting /> : null}
       <a
         className={styles.settingsLink}
         href="https://github.com/jackxiang0329-source/ruoshui-website"
@@ -271,6 +277,70 @@ const AboutSettings = () => {
         rel="noreferrer"
       >
         {t('settingsProjectLink')} <IconChevronRightOutline14 />
+      </a>
+    </>
+  )
+}
+
+function AndroidReleaseSetting() {
+  const t = useTranslate()
+  const installed = installedAndroidVersion(navigator.userAgent)
+  const [check, setCheck] = useState<{
+    status: 'idle' | 'checking' | 'latest' | 'available' | 'error'
+    version?: string
+  }>({ status: 'idle' })
+  const checkUpdate = async () => {
+    if (!installed || check.status === 'checking') {
+      return
+    }
+    setCheck({ status: 'checking' })
+    try {
+      const version = await latestAndroidVersion(AbortSignal.timeout(10000))
+      setCheck({
+        status: androidReleaseIsNewer(version, installed) ? 'available' : 'latest',
+        version,
+      })
+    } catch {
+      setCheck({ status: 'error' })
+    }
+  }
+  const status =
+    check.status === 'available'
+      ? t('androidUpdateAvailable', { version: check.version ?? '' })
+      : check.status === 'latest'
+        ? t('androidUpToDate')
+        : check.status === 'error'
+          ? t('androidCheckFailed')
+          : ''
+  return (
+    <>
+      {installed ? (
+        <>
+          <SettingCell
+            label={t('androidInstalledVersion', { version: installed })}
+            status={null}
+            action={
+              <Button
+                type="button"
+                size="m"
+                variant="outlined"
+                disabled={check.status === 'checking'}
+                onClick={() => void checkUpdate()}
+              >
+                {t(check.status === 'checking' ? 'androidChecking' : 'androidCheckUpdate')}
+              </Button>
+            }
+          />
+          {status ? (
+            <p className={styles.dataNote} role="status">
+              {status}
+            </p>
+          ) : null}
+        </>
+      ) : null}
+      <a className={styles.settingsLink} href="/android/">
+        {t(check.status === 'available' ? 'androidDownloadUpdate' : 'androidDownload')}
+        <IconChevronRightOutline14 />
       </a>
     </>
   )
