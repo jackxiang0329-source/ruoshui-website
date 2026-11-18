@@ -80,27 +80,9 @@ a {
   }
 }
 
-.access-primary {
-  display: block;
-  margin-block-end: 16px;
-  padding: 12px;
-  border-radius: 10px;
-  background: #3757da;
-  color: #fff;
-  font-weight: 600;
-  text-align: center;
-  text-decoration: none;
-}
-
 .access-links {
   display: flex;
   flex-wrap: wrap;
   gap: 16px;
   margin-block-start: 18px;
-}
-
-.access-checksum {
-  overflow-wrap: anywhere;
-  font-size: 13px;
-  line-height: 1.5;
 }

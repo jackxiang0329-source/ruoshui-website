@@ -3,25 +3,83 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      name="description"
+      content="下载三千弱水 Android 客户端，在手机上对话、阅读文件和整理思路。"
+    />
     <meta name="theme-color" content="#ffffff" />
-    <title>Android 下载 · 三千弱水</title>
+    <title>下载三千弱水 · Android 版</title>
     <link rel="icon" href="/chat/icon-192.png" />
-    <link rel="stylesheet" href="/chat/access.css" />
+    <link rel="stylesheet" href="/android/download.css" />
   </head>
   <body>
-    <main>
-      <h1>三千弱水 · Android</h1>
-      <p>当前版本 {{VERSION}}</p>
-      <a class="access-primary" href="{{DOWNLOAD_URL}}" download>下载 Android 安装包</a>
-      <p>下载完成后，打开安装包并在 Android 系统界面确认安装。已有版本时可直接覆盖安装。</p>
-      <details>
-        <summary>查看安装包校验值</summary>
-        <p class="access-checksum">SHA-256 <code>{{SHA256}}</code></p>
-      </details>
-      <nav class="access-links" aria-label="对话入口">
-        <a href="/chat/login">打开网页版</a>
-        <a href="/">返回书房</a>
-      </nav>
+    <header class="site-header">
+      <div class="shell site-bar">
+        <a class="wordmark" href="/" aria-label="返回三千弱水书房">
+          <img src="/chat/icon-192.png" width="36" height="36" alt="" />
+          <span>三千弱水</span>
+        </a>
+        <a class="web-link" href="/chat/login">打开网页版 <span aria-hidden="true">↗</span></a>
+      </div>
+    </header>
+
+    <main class="shell">
+      <section class="hero" aria-labelledby="download-heading">
+        <div class="hero-copy">
+          <img class="app-icon" src="/chat/icon-192.png" width="64" height="64" alt="" />
+          <h1 id="download-heading">三千弱水 <span>Android 版</span></h1>
+          <p class="description">随时对话、阅读文件、整理思路。</p>
+          <a class="download-button" href="{{DOWNLOAD_URL}}" download>
+            <span class="download-icon" aria-hidden="true"></span>
+            下载 Android 版
+          </a>
+          <p class="release">版本 {{VERSION}} <span>APK {{FILE_SIZE}}</span> Android 8.0 及以上</p>
+        </div>
+
+        <div class="hero-preview" aria-label="Android 客户端对话界面示意图" role="img">
+          <div class="phone" aria-hidden="true">
+            <div class="phone-screen">
+              <div class="phone-status"><span>9:41</span><span class="battery"></span></div>
+              <div class="phone-bar"><i></i><strong>三千弱水</strong><span>＋</span></div>
+              <div class="phone-content">
+                <div class="message-question">帮我列一份周末阅读计划。</div>
+                <div class="message-answer">
+                  <img src="/chat/icon-192.png" width="24" height="24" alt="" />
+                  <strong>周末阅读计划</strong>
+                </div>
+                <p>
+                  <b>周六 · 专注阅读</b><br />挑一本想读的书，留 45
+                  分钟读一章。随手记下最有启发的一句话。
+                </p>
+                <p>
+                  <b>周日 · 回顾与整理</b><br />用三句话概括读到的内容，写下一个想继续探索的问题。
+                </p>
+              </div>
+              <div class="phone-compose">发送消息<span>↑</span></div>
+              <div class="phone-home"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="help" aria-label="安装与校验">
+        <details>
+          <summary>如何安装</summary>
+          <p>
+            下载完成后，打开 APK 并按 Android
+            系统提示安装。如果系统提示允许浏览器安装应用，可按提示授权后继续。已有旧版时，直接覆盖安装即可。
+          </p>
+        </details>
+        <details>
+          <summary>校验安装包</summary>
+          <p>SHA-256 <code>{{SHA256}}</code></p>
+        </details>
+      </section>
     </main>
+
+    <footer class="shell site-footer">
+      <span>三千弱水</span>
+      <a href="/">返回书房</a>
+    </footer>
   </body>
 </html>

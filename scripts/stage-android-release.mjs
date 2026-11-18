@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto'
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises'
 
 const releases = new URL('../android/releases/', import.meta.url)
+const style = new URL('../study/android/download.css', import.meta.url)
 const template = new URL('../study/android/index.html', import.meta.url)
 
 export async function stageAndroidRelease(destination) {
@@ -36,13 +37,19 @@ export async function stageAndroidRelease(destination) {
     sha256,
     size: bytes.length,
   }
+  const fileSize =
+    bytes.length < 1024 * 1024
+      ? `${(bytes.length / 1024).toFixed(1)} KB`
+      : `${(bytes.length / (1024 * 1024)).toFixed(1)} MB`
   const page = (await readFile(template, 'utf8'))
     .replaceAll('{{VERSION}}', versionName)
     .replaceAll('{{DOWNLOAD_URL}}', downloadUrl)
     .replaceAll('{{SHA256}}', sha256)
+    .replaceAll('{{FILE_SIZE}}', fileSize)
   await mkdir(destination + '/releases', { recursive: true })
   await Promise.all([
     writeFile(destination + '/index.html', page),
+    copyFile(style, destination + '/download.css'),
     writeFile(destination + '/latest.json', JSON.stringify(webRelease, null, 2) + '\n'),
     writeFile(destination + '/releases/' + fileName, bytes),
   ])
