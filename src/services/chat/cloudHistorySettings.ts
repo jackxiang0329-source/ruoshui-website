@@ -1,9 +1,10 @@
+import { isLocalChat } from '../../app/basePath.js'
 import { create } from 'zustand'
 
 const key = 'ruoshui-chat:cloud-history'
 const enabledAtStartup = () => {
   try {
-    return __PRIVATE_CHAT__ && localStorage.getItem(key) === 'on'
+    return __PRIVATE_CHAT__ && !isLocalChat && localStorage.getItem(key) === 'on'
   } catch {
     return false
   }
@@ -18,6 +19,9 @@ export const useCloudHistory = create(() => ({
 }))
 
 export function setCloudHistoryEnabled(enabled: boolean) {
+  if (isLocalChat) {
+    return
+  }
   try {
     if (enabled) {
       localStorage.setItem(key, 'on')

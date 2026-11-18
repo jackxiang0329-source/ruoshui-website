@@ -471,14 +471,21 @@ async function answerWithAttachments(target, payload, routes, env, signal) {
   return response
 }
 
-export async function handleApi(request, env, basePath = '/', { sessionAuthorized = false } = {}) {
+export async function handleApi(
+  request,
+  env,
+  basePath = '/',
+  { sessionAuthorized = false, deviceOnly = false } = {}
+) {
   const path = new URL(request.url).pathname.slice(basePath.length - 1)
+  if (deviceOnly && (path !== '/api/chat' || request.method !== 'POST'))
+    return error(403, 'This service requires private chat login')
   if (path === '/api/health' && request.method === 'GET') {
     return Response.json({ ok: true }, { headers: { 'Cache-Control': 'no-store' } })
   }
   if (!['/api/catalog', '/api/chat', '/api/web-search', '/api/attachment-images'].includes(path))
     return error(404, 'Unknown API route')
-  if (!sessionAuthorized) {
+  if (!sessionAuthorized && !deviceOnly) {
     if (!env.APP_ACCESS_TOKEN || env.APP_ACCESS_TOKEN.length < 16) {
       return error(503, 'Add APP_ACCESS_TOKEN to Cloudflare Variables and Secrets')
     }
@@ -488,7 +495,8 @@ export async function handleApi(request, env, basePath = '/', { sessionAuthorize
   }
   try {
     const sharedSearch =
-      sessionAuthorized || env.SEARCH_ALLOW_TAVILY_FALLBACK === 'true' || !!env.SEARCH_SEARXNG_URL
+      !deviceOnly &&
+      (sessionAuthorized || env.SEARCH_ALLOW_TAVILY_FALLBACK === 'true' || !!env.SEARCH_SEARXNG_URL)
     if (path === '/api/web-search') {
       if (!sessionAuthorized) return error(403, 'Private chat login is required')
       if (request.method !== 'POST') return error(405, 'Method not allowed')
@@ -506,7 +514,7 @@ export async function handleApi(request, env, basePath = '/', { sessionAuthorize
         }
       )
     }
-    const routes = loadRoutes(env)
+    const routes = deviceOnly ? new Map() : loadRoutes(env)
     if (path === '/api/attachment-images') {
       if (!sessionAuthorized) return error(403, 'Private chat login is required')
       if (request.method !== 'POST') return error(405, 'Method not allowed')
@@ -571,14 +579,16 @@ export async function handleApi(request, env, basePath = '/', { sessionAuthorize
     }
     if (path !== '/api/chat' || request.method !== 'POST') return error(405, 'Method not allowed')
     const body = checkBody(await readJson(request))
-    if (body.probe && (!sessionAuthorized || body.route !== DEVICE_ROUTE)) {
+    if (deviceOnly && body.route !== DEVICE_ROUTE) return error(403, '请先配置自己的 API 密钥')
+    if (body.probe && ((!sessionAuthorized && !deviceOnly) || body.route !== DEVICE_ROUTE)) {
       return error(400, 'Invalid connection test')
     }
     const prompt = body.searchQuery ?? body.messages.at(-1).text.split('\n\n[File: ', 1)[0]
-    if (body.route === DEVICE_ROUTE && sessionAuthorized) {
+    if (body.route === DEVICE_ROUTE && (sessionAuthorized || deviceOnly)) {
       const key = request.headers.get('X-SQRS-Device-Key')
       const { provider, model, images, endpoint } = body.device ?? {}
       const custom = provider === 'custom'
+      if (deviceOnly && custom) return error(403, '本地模式的自定义 API 须由浏览器直连')
       const preset =
         typeof provider === 'string' && Object.hasOwn(devicePresets, provider)
           ? devicePresets[provider]
@@ -659,9 +669,10 @@ export async function handleApi(request, env, basePath = '/', { sessionAuthorize
         }
         return Response.json({ ok: true }, { headers: { 'Cache-Control': 'no-store' } })
       }
-      if (!supports(device, body, sharedSearch, true)) {
+      if (!supports(device, body, sharedSearch, !deviceOnly)) {
         return error(422, 'The device model does not support the requested tools or attachments')
       }
+      if (deviceOnly) return chatResponse(await upstream(device, body, request.signal), device)
       const sources = body.search ? await searchWeb(env, prompt, request.signal) : undefined
       const payload = sources ? addSearchContext(body, sources) : body
       return await chatResponse(

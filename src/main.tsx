@@ -1,4 +1,4 @@
-import { appUrl } from './app/basePath.js'
+import { appUrl, isLocalChat } from './app/basePath.js'
 import { request } from './services/api/client.js'
 import { bindInstallApp } from './app/install.js'
 import { refreshGateway } from './services/providers.js'
@@ -9,7 +9,7 @@ import { ensureKatex } from './services/markdown/katex.js'
 import './app/theme.css'
 import './app/global.css'
 
-if (__PRIVATE_CHAT__) {
+if (__PRIVATE_CHAT__ && !isLocalChat) {
   try {
     localStorage.removeItem('chat-demo:api-key')
     localStorage.removeItem('ruoshui-chat:gateway-token')

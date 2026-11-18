@@ -1,4 +1,4 @@
-import { appUrl } from '../app/basePath.js'
+import { appUrl, isLocalChat } from '../app/basePath.js'
 import { create } from 'zustand'
 import { request } from './api/client.js'
 import { deviceApiPresets, deviceRoutePrefix, type DeviceApi } from './deviceApi.js'
@@ -45,10 +45,11 @@ export type CompatibleService = {
 export const emptyNativeTools: NativeTools = { readLinks: false, codeExecution: false }
 
 const TOKEN_KEY = 'ruoshui-chat:gateway-token'
-const ROUTE_KEY = 'ruoshui-chat:route'
-const FALLBACK_KEY = 'ruoshui-chat:fallback'
-const DEVICE_KEY = 'ruoshui-chat:device-api'
-const DEVICE_PROFILES_KEY = 'ruoshui-chat:device-profiles'
+const settingsPrefix = isLocalChat ? 'sqrs-chat-local:' : 'ruoshui-chat:'
+const ROUTE_KEY = settingsPrefix + 'route'
+const FALLBACK_KEY = settingsPrefix + 'fallback'
+const DEVICE_KEY = settingsPrefix + 'device-api'
+const DEVICE_PROFILES_KEY = settingsPrefix + 'device-profiles'
 const load = (key: string) => {
   try {
     return localStorage.getItem(key)
@@ -124,6 +125,9 @@ export const useProviders = create(() => ({
   sharedSearch: false,
   nativeTools: {} as Record<string, NativeTools>,
 }))
+
+export const hasDeviceApi = (routeId = useProviders.getState().routeId) =>
+  useProviders.getState().deviceProfiles.some(({ id, key }) => id === routeId && key.trim())
 
 export const selectRoute = (routeId: string) => {
   save(ROUTE_KEY, routeId)
@@ -203,6 +207,12 @@ export const setGateway = (token: string, routes: ModelRoute[]) => {
 }
 
 export const refreshGateway = async (refresh = false) => {
+  if (isLocalChat) {
+    const { routeId, routes } = useProviders.getState()
+    selectRoute(routes.some(({ id }) => id === routeId) ? routeId : (routes[0]?.id ?? ''))
+    useProviders.setState({ modelStatus: 'ready' })
+    return
+  }
   if (__PRIVATE_CHAT__) {
     useProviders.setState({ modelStatus: 'loading' })
     try {

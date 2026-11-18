@@ -1,6 +1,6 @@
-import { appUrl } from '../../app/basePath.js'
+import { appUrl, isLocalChat } from '../../app/basePath.js'
 
-const cacheName = 'sqrs-local-pdf-v1'
+const cacheName = isLocalChat ? 'sqrs-guest-pdf-v1' : 'sqrs-local-pdf-v1'
 const maxAge = 24 * 60 * 60 * 1000
 
 export async function keepPdfOnDevice(file: File) {

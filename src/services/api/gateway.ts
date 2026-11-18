@@ -1,5 +1,5 @@
 import { answerGuidance } from '../chat/answerGuidance.js'
-import { appUrl } from '../../app/basePath.js'
+import { appUrl, isLocalChat } from '../../app/basePath.js'
 import { compatibleEndpoint, deviceRoutePrefix, type DeviceApi } from '../deviceApi.js'
 import { useProviders } from '../providers.js'
 import { needsCurrentSources } from '../searchIntent.js'
@@ -373,6 +373,7 @@ async function directAnswer(device: DeviceApi, messages: GatewayMessage[], signa
     return await directRelay(device, messages, signal)
   } catch (error) {
     if (
+      !isLocalChat &&
       device.images &&
       error instanceof ApiError &&
       rejectedImageStatus.has(error.status ?? 0) &&
@@ -398,21 +399,28 @@ export async function* streamGateway(
   },
   signal: AbortSignal
 ): AsyncGenerator<MessageStreamEvent> {
-  if (__PRIVATE_CHAT__ && body.searchQuery && needsCurrentSources(body.searchQuery)) {
+  if (
+    __PRIVATE_CHAT__ &&
+    !isLocalChat &&
+    body.searchQuery &&
+    needsCurrentSources(body.searchQuery)
+  ) {
     body = { ...body, search: true }
   }
   const deviceRoute = __PRIVATE_CHAT__ && body.route.startsWith(deviceRoutePrefix)
   const device = deviceRoute
     ? useProviders.getState().deviceProfiles.find(({ id }) => id === body.route)
     : null
-  if (deviceRoute && !device) {
+  if ((deviceRoute && !device) || (isLocalChat && !device?.key.trim())) {
     throw new ApiError('protocol', '请先在模型服务中设置本机 API。')
   }
-  const direct = !!device && device.provider === 'custom' && !device.viaSite
+  const direct = !!device && device.provider === 'custom' && (isLocalChat || !device.viaSite)
   let messages =
-    direct && !device.images ? await recognizeDirectImages(body.messages, signal) : body.messages
+    direct && !isLocalChat && !device.images
+      ? await recognizeDirectImages(body.messages, signal)
+      : body.messages
   let searchLinks: string | null = null
-  if (direct && body.search) {
+  if (direct && !isLocalChat && body.search) {
     const current = messages.at(-1)
     if (!current) {
       throw new ApiError('protocol', '请先输入要联网检索的文字。')
@@ -509,7 +517,7 @@ export async function* streamGateway(
 /** Send a small explicit test to the same endpoint as normal requests. */
 export async function testDeviceConnection(device: DeviceApi, signal: AbortSignal) {
   const messages = [{ role: 'user', text: 'Reply OK.' }] as const
-  if (device.provider === 'custom' && !device.viaSite) {
+  if (device.provider === 'custom' && (isLocalChat || !device.viaSite)) {
     const response = await directRelay(device, [...messages], signal, true)
     const result = await response.json().catch(() => null)
     if (typeof result?.choices?.[0]?.message?.content !== 'string') {

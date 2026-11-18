@@ -1,12 +1,12 @@
 import { SiglumCompiler } from '@siglum/engine/compiler'
 import type { LatexEngine } from '../../services/markdown/latexExport.js'
-import { appUrl } from '../../app/basePath.js'
+import { appUrl, isLocalChat } from '../../app/basePath.js'
 
 import { latexRuntimeOrigin, latexRuntimeRoute } from '../../services/latexRuntime.js'
 
 export function createCompiler(viaSite: boolean) {
   const runtime =
-    __PRIVATE_CHAT__ && viaSite
+    __PRIVATE_CHAT__ && !isLocalChat && viaSite
       ? new URL(appUrl(latexRuntimeRoute), location.href).href
       : latexRuntimeOrigin
   return new SiglumCompiler({

@@ -1,6 +1,7 @@
+import { isLocalChat } from '../../app/basePath.js'
 import { create } from 'zustand'
 import { useSettings } from '../../services/settings.js'
-import { useProviders } from '../../services/providers.js'
+import { hasDeviceApi, useProviders } from '../../services/providers.js'
 
 /** 设置弹窗的分组：通用设置 / 数据管理 */
 export type SettingsSection = 'overview' | 'general' | 'models' | 'data' | 'account' | 'about'
@@ -18,11 +19,13 @@ export const closeSettings = () => useSettingsDialog.setState({ open: false })
 
 export const ensureApiKey = () => {
   const { token, routeId, routes } = useProviders.getState()
-  const ready = __PRIVATE_CHAT__
-    ? routes.some(({ id }) => id === routeId)
-    : routeId
-      ? token
-      : useSettings.getState().apiKey
+  const ready = isLocalChat
+    ? hasDeviceApi(routeId)
+    : __PRIVATE_CHAT__
+      ? routes.some(({ id }) => id === routeId)
+      : routeId
+        ? token
+        : useSettings.getState().apiKey
   if (ready) {
     return true
   }

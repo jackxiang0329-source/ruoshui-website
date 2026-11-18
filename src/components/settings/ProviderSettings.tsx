@@ -1,3 +1,4 @@
+import { isLocalChat } from '../../app/basePath.js'
 import { useEffect, useRef, useState } from 'react'
 import {
   emptyNativeTools,
@@ -193,11 +194,14 @@ export const PrivateModelSettings = () => {
 
   return (
     <div className="provider-settings">
+      {isLocalChat ? <p>{t('localModeApiNotice')}</p> : null}
       <DeviceApiForm />
       {modelStatus === 'loading' ? <p role="status">{t('loadingModels')}</p> : null}
       {modelStatus === 'error' ? <p role="status">{t('privateModelsLoadFailed')}</p> : null}
-      {modelStatus === 'ready' && !routes.length ? <p>{t('privateModelsUnconfigured')}</p> : null}
-      {modelStatus === 'ready' ? (
+      {!isLocalChat && modelStatus === 'ready' && !routes.length ? (
+        <p>{t('privateModelsUnconfigured')}</p>
+      ) : null}
+      {!isLocalChat && modelStatus === 'ready' ? (
         <p>{t(sharedSearch ? 'sharedWebSearchReady' : 'sharedWebSearchSetup')}</p>
       ) : null}
       {route ? (
@@ -314,14 +318,16 @@ export const PrivateModelSettings = () => {
         </label>
       ) : null}
       <div className="provider-settings-row">
-        <Button
-          size="m"
-          variant="outlined"
-          disabled={modelStatus === 'loading'}
-          onClick={() => void refreshGateway(true)}
-        >
-          {t('reloadPrivateModels')}
-        </Button>
+        {!isLocalChat ? (
+          <Button
+            size="m"
+            variant="outlined"
+            disabled={modelStatus === 'loading'}
+            onClick={() => void refreshGateway(true)}
+          >
+            {t('reloadPrivateModels')}
+          </Button>
+        ) : null}
         {install ? (
           <Button size="m" variant="outlined" onClick={() => void install()}>
             {t('installPrivateChat')}
@@ -391,7 +397,7 @@ function DeviceApiForm() {
       key: apiKey,
       images,
       endpoint: url,
-      viaSite: provider === 'custom' && viaSite,
+      viaSite: !isLocalChat && provider === 'custom' && viaSite,
     }
   }
   const testConnection = async () => {
@@ -561,17 +567,19 @@ function DeviceApiForm() {
               onChange={(event) => setEndpoint(event.currentTarget.value)}
             />
           </label>
-          <label className="provider-check">
-            <input
-              type="checkbox"
-              checked={viaSite}
-              onChange={(event) => setViaSite(event.currentTarget.checked)}
-            />
-            {t(
-              '经站点转发（域名需加入站点白名单）',
-              'Forward through this site (domain must be allowlisted)'
-            )}
-          </label>
+          {!isLocalChat ? (
+            <label className="provider-check">
+              <input
+                type="checkbox"
+                checked={viaSite}
+                onChange={(event) => setViaSite(event.currentTarget.checked)}
+              />
+              {t(
+                '经站点转发（域名需加入站点白名单）',
+                'Forward through this site (domain must be allowlisted)'
+              )}
+            </label>
+          ) : null}
           <p>
             {t(
               '可填写 API 基础地址或完整 chat/completions 地址。浏览器直连需要中转服务允许跨域。',

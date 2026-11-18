@@ -1,3 +1,4 @@
+import { isLocalChat } from '../../app/basePath.js'
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb'
 import { createId } from '../../utils/id.js'
 import { toSessionSummary, type Session, type SessionSummary } from './types.js'
@@ -72,7 +73,7 @@ const abortTransaction = (tx: { abort(): void }) => {
 
 // 每个操作拿到连接后立即创建事务；IndexedDB 按创建顺序执行范围重叠的事务，读取总能看到之前发起的写入。
 const getDB = () =>
-  (dbPromise ??= openDB<ChatDB>('chat-demo', DB_VERSION, {
+  (dbPromise ??= openDB<ChatDB>(isLocalChat ? 'sqrs-chat-local' : 'chat-demo', DB_VERSION, {
     blocking(_currentVersion, _nextVersion, event) {
       if (event.target instanceof IDBDatabase) {
         event.target.close()

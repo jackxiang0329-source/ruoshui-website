@@ -1,9 +1,10 @@
+import { isLocalChat } from '../../app/basePath.js'
 import type { PdfReadScope } from './types.js'
 import { create } from 'zustand'
 import { createId } from '../../utils/id.js'
 import { ApiError, streamMessage } from '../api/client.js'
 import { streamGateway, type GatewayFile, type GatewayMessage } from '../api/gateway.js'
-import { useProviders } from '../providers.js'
+import { hasDeviceApi, useProviders } from '../providers.js'
 import type { ChatModel, CreateMessageRequest } from '../api/types.js'
 import { extractFileIds, getFileErrorCode, isRetryableApiError } from '../api/errors.js'
 import {
@@ -136,7 +137,7 @@ const unsavedSessions = new Set<string>()
 /** 保存失败时保留原件，重试成功后才释放。 */
 const pendingFiles = new Map<string, db.StoredFile[]>()
 const sentDrafts = new Map<string, ReturnType<typeof submittedDraft>>()
-const activeSessionKey = 'sqrs-chat:active-session'
+const activeSessionKey = isLocalChat ? 'sqrs-chat-local:active-session' : 'sqrs-chat:active-session'
 const deletingSessions = new Set<string>()
 const deletionTasks = new Set<Promise<boolean>>()
 const streamFlushes = new Map<string, () => void>()
@@ -662,6 +663,9 @@ export const sendMessage = (targetSessionId: string | null) => {
     }
   )
   const localSave = __PRIVATE_CHAT__ && !text && messageFiles.every((file) => file.localOnly)
+  if (isLocalChat && !localSave && !hasDeviceApi(routeId)) {
+    return false
+  }
   const now = Date.now()
   let sessionId = targetSessionId
   if (
@@ -1027,7 +1031,8 @@ async function prepareGatewayMessages(
   const appendUser = async (user: UserMessage, latest = false) => {
     const files: GatewayFile[] = []
     let text = user.content
-    const canSendImages = __PRIVATE_CHAT__ || route?.images || route?.assistedImages
+    const canSendImages =
+      (__PRIVATE_CHAT__ && !isLocalChat) || route?.images || route?.assistedImages
     let pdfScans = 0
     const appendText = (name: string, content: string) => {
       text += `\n\n[File: ${name.replace(/[\r\n[\]]/g, ' ')}]\n${content}\n[/File]`

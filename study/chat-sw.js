@@ -15,7 +15,10 @@ async function localPdf(request, url) {
   const mode = url.pathname.split('/').at(-1)
   url.pathname = url.pathname.replace(/\/(open|download)$/, '/open')
   url.search = ''
-  const cache = await caches.open('sqrs-local-pdf-v1')
+  const cacheName = url.pathname.startsWith('/chat/local/')
+    ? 'sqrs-guest-pdf-v1'
+    : 'sqrs-local-pdf-v1'
+  const cache = await caches.open(cacheName)
   const file = await cache.match(url.href)
   if (!file || Date.now() - Number(file.headers.get('X-Local-Created')) > 86400000) {
     return new Response('PDF is no longer available on this device', { status: 404 })
@@ -55,7 +58,7 @@ self.addEventListener('fetch', (event) => {
   if (
     !['GET', 'HEAD'].includes(event.request.method) ||
     url.origin !== self.location.origin ||
-    !/^\/chat\/local-export\/[0-9a-f-]{36}\/(open|download)$/.test(url.pathname)
+    !/^\/chat\/(?:local\/)?local-export\/[0-9a-f-]{36}\/(open|download)$/.test(url.pathname)
   )
     return
   event.respondWith(localPdf(event.request, url))

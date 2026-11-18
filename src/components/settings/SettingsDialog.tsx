@@ -1,4 +1,4 @@
-import { appUrl } from '../../app/basePath.js'
+import { appUrl, isLocalChat } from '../../app/basePath.js'
 import clsx from 'clsx'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import {
@@ -167,8 +167,14 @@ const SettingsContent = () => {
             )
           ) : (
             <>
-              {__PRIVATE_CHAT__ ? <CloudHistorySetting disabled={historyBusy} /> : null}
-              {__PRIVATE_CHAT__ ? <p className={styles.dataNote}>{t('settingsDataUse')}</p> : null}
+              {__PRIVATE_CHAT__ && !isLocalChat ? (
+                <CloudHistorySetting disabled={historyBusy} />
+              ) : null}
+              {__PRIVATE_CHAT__ ? (
+                <p className={styles.dataNote}>
+                  {t(isLocalChat ? 'localModeNotice' : 'settingsDataUse')}
+                </p>
+              ) : null}
               <ImportHistory historyImport={historyImport} disabled={historyBusy} />
               <ExportHistory disabled={historyBusy} />
               <SettingCell
@@ -221,6 +227,13 @@ const AutoCollapseThinkingSetting = () => {
 
 const AccountSettings = () => {
   const t = useTranslate()
+  if (isLocalChat) {
+    return (
+      <p className={styles.dataNote}>
+        <a href="/chat/login">{t('localModeTokenLogin')}</a>
+      </p>
+    )
+  }
   return __PRIVATE_CHAT__ ? (
     <SettingCell
       label={t('settingsPrivateSession')}
@@ -347,7 +360,13 @@ const DeleteAllConfirm = ({
         </div>
       }
     >
-      {t(__PRIVATE_CHAT__ ? 'localHistoryClearedNote' : 'deleteAllSessionsModalDescription')}
+      {t(
+        isLocalChat
+          ? 'localModeNotice'
+          : __PRIVATE_CHAT__
+            ? 'localHistoryClearedNote'
+            : 'deleteAllSessionsModalDescription'
+      )}
     </Modal>
   )
 }

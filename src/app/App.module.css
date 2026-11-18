@@ -33,6 +33,19 @@
   font-size: 14px;
 }
 
+.localModeNotice {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  padding: 8px 16px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--dsw-alias-label-secondary);
+  border-block-end: 1px solid var(--dsw-alias-border-l2);
+}
+
 .loadingView {
   position: absolute;
   inset: 0;

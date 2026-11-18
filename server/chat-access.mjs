@@ -62,6 +62,16 @@ async function hasSession(request, env) {
   return session?.active === 1
 }
 
+const chatCsp =
+  "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self' data: blob: https:; frame-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; media-src 'self' blob:; worker-src 'self' blob:; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; object-src 'none'"
+
+function chatPage(response) {
+  const result = new Response(response.body, response)
+  for (const [key, value] of Object.entries(headers)) result.headers.set(key, value)
+  result.headers.set('Content-Security-Policy', chatCsp)
+  return result
+}
+
 function loginPage(status = 200, basePath = '/chat/') {
   const notice =
     status === 401
@@ -75,6 +85,7 @@ function loginPage(status = 200, basePath = '/chat/') {
 <body><main><h1>三千弱水 · AI 对话</h1><p>请登录后打开私人对话。</p>
 ${notice ? `<p class="notice" role="alert">${notice}</p>` : ''}
 ${status === 503 ? '' : `<form method="post" action="${basePath}login"><label for="token">登录口令</label><input id="token" name="token" type="password" autocomplete="current-password" required maxlength="256"><button type="submit">登录</button></form>`}
+<section class="local-mode"><a href="/chat/local/">没有站点令牌？使用自己的 API</a><p>配置自己的 API 后即可聊天。对话和附件仅保存在你使用的浏览器或 App 内，无法云同步，删除后无法从服务器恢复。</p></section>
 <a href="/">返回书房</a></main></body></html>`,
     {
       status,
@@ -130,6 +141,32 @@ async function signIn(request, env, basePath) {
   return redirect(basePath, cookie(key, sessionAge, basePath))
 }
 
+const localBasePath = '/chat/local/'
+
+export async function handleLocalChat(request, env, url) {
+  const path = url.pathname.slice(localBasePath.length)
+  if (path === 'api/chat') {
+    if (request.method !== 'POST') return json('Method not allowed', 405)
+    if (request.headers.get('Origin') !== url.origin) return json('Invalid request origin', 403)
+    return handleApi(request, env, localBasePath, { deviceOnly: true })
+  }
+  if (path.startsWith('api/')) return json('本地模式无法使用此站点服务', 403)
+  if (request.method !== 'GET' && request.method !== 'HEAD') return json('Method not allowed', 405)
+  if (path && !publicFiles.has(path) && !path.startsWith('static/')) return json('Not found', 404)
+  const asset = new URL(url)
+  asset.pathname = '/chat/' + path
+  const response = await env.ASSETS.fetch(new Request(asset, request))
+  if (!path) return chatPage(response)
+  if (path === 'manifest.webmanifest' && response.ok && request.method === 'GET') {
+    const manifest = await response.json()
+    return Response.json(
+      { ...manifest, id: localBasePath, start_url: localBasePath, scope: localBasePath },
+      { headers: { 'Content-Type': 'application/manifest+json', 'Cache-Control': 'no-store' } }
+    )
+  }
+  return response
+}
+
 export async function handlePrivateChat(request, env, url, basePath = '/chat/') {
   const path = url.pathname.slice(basePath.length)
   const asset = new URL(url)
@@ -176,13 +213,7 @@ export async function handlePrivateChat(request, env, url, basePath = '/chat/') 
     }
     if (!get) return json('Method not allowed', 405)
     if (path) return redirect(basePath)
-    const response = await env.ASSETS.fetch(assetRequest)
-    const result = new Response(response.body, response)
-    for (const [key, value] of Object.entries(headers)) result.headers.set(key, value)
-    result.headers.set(
-      'Content-Security-Policy',
-      "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self' data: blob: https:; frame-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; media-src 'self' blob:; worker-src 'self' blob:; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; object-src 'none'"
-    )
+    const result = chatPage(await env.ASSETS.fetch(assetRequest))
     if (basePath !== '/chat/' && request.method === 'GET' && result.ok) {
       return new HTMLRewriter()
         .on('link[rel="manifest"],meta[name="apple-mobile-web-app-capable"]', {

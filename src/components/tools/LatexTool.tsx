@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { maxPdfDownloadBytes } from '../../services/pdfDownload.js'
+import { isLocalChat } from '../../app/basePath.js'
 import { isAndroidShell } from '../../app/install.js'
 import { useIsMobile, usePrimaryTouch } from '../../app/viewport.js'
 import type { SiglumCompiler } from '@siglum/engine/compiler'
@@ -314,7 +315,11 @@ export const LatexTool = ({
                   href={localLinks?.download ?? pdfUrl}
                   download={localLinks ? undefined : pdf.name}
                   onClick={() =>
-                    setShareError('已发起下载。如果手机没有响应，可使用本站转发下载。')
+                    setShareError(
+                      isLocalChat
+                        ? '已发起本机下载。'
+                        : '已发起下载。如果手机没有响应，可使用本站转发下载。'
+                    )
                   }
                 >
                   本机下载 PDF
@@ -325,7 +330,7 @@ export const LatexTool = ({
                   打开 PDF 原件
                 </a>
               ) : null}
-              {__PRIVATE_CHAT__ && pdf.size <= maxPdfDownloadBytes ? (
+              {__PRIVATE_CHAT__ && !isLocalChat && pdf.size <= maxPdfDownloadBytes ? (
                 <div className={styles.pdfSaveAlternatives}>
                   {browserDownloadUrl ? (
                     <>
@@ -355,7 +360,7 @@ export const LatexTool = ({
                   )}
                 </div>
               ) : null}
-              {__PRIVATE_CHAT__ && pdf.size <= maxPdfDownloadBytes ? (
+              {__PRIVATE_CHAT__ && !isLocalChat && pdf.size <= maxPdfDownloadBytes ? (
                 <>
                   <button
                     type="button"
@@ -464,7 +469,7 @@ export const LatexTool = ({
       )
       job.signal.throwIfAborted()
 
-      let viaSite = compiler.current ? compilerUsesSite.current : mobile
+      let viaSite = compiler.current ? compilerUsesSite.current : mobile && !isLocalChat
       const attempt = async (document: string) => {
         rememberSource(document)
         if (engine === 'auto' && /^%\s*!\s*tex\s+program\s*=\s*lualatex\b/im.test(document)) {

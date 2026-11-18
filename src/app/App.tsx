@@ -1,3 +1,4 @@
+import { isLocalChat } from './basePath.js'
 import { useEffect } from 'react'
 import { useTranslate } from '../i18n/index.js'
 import { bindCloudHistory } from '../services/chat/cloudHistory.js'
@@ -15,6 +16,8 @@ import { closeSearchPanel } from '../components/search/searchPanelState.js'
 import { SessionView } from '../components/session/SessionView.js'
 import { ChatHeader } from '../components/session/ChatHeader.js'
 import { Welcome } from '../components/session/Welcome.js'
+import { hasDeviceApi, useProviders } from '../services/providers.js'
+import { openSettings } from '../components/settings/settingsDialogState.js'
 import { SettingsDialog } from '../components/settings/SettingsDialog.js'
 import { ChatTools } from '../components/tools/ChatTools.js'
 import { Toast } from '../components/base/Toast.js'
@@ -84,6 +87,7 @@ export const App = () => {
       <div ref={frame} className={styles.frame} data-mobile-viewport={isMobile ? '' : undefined}>
         {isMobile ? <MobileSider /> : siderCollapsed ? null : <Sider />}
         <main className={styles.main} data-history-swipe={isMobile ? 'chat' : undefined}>
+          {isLocalChat ? <LocalModeNotice /> : null}
           {saveError ? (
             <div className={styles.saveError} role="alert">
               <span>{t('sessionSaveFailed')}</span>
@@ -142,5 +146,20 @@ export const App = () => {
       {__PRIVATE_CHAT__ ? <ChatTools /> : null}
       <Toast />
     </>
+  )
+}
+
+const LocalModeNotice = () => {
+  const t = useTranslate()
+  const configured = useProviders((state) => hasDeviceApi(state.routeId))
+  return (
+    <aside className={styles.localModeNotice}>
+      <span>{t('localModeNotice')}</span>
+      {configured ? null : (
+        <Button variant="outlined" size="s" onClick={() => openSettings('models')}>
+          {t('localModeConfigureApi')}
+        </Button>
+      )}
+    </aside>
   )
 }

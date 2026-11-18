@@ -54,6 +54,16 @@ button {
 a {
   color: #3152cc;
 }
+.local-mode {
+  border-block-start: 1px solid #898e9866;
+  padding-block-start: 16px;
+  margin-block-start: 16px;
+}
+.local-mode p {
+  margin-block-start: 8px;
+  font-size: 14px;
+  line-height: 1.55;
+}
 .notice {
   color: #b42318;
 }

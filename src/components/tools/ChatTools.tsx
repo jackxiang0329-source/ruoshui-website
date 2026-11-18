@@ -1,3 +1,4 @@
+import { isLocalChat } from '../../app/basePath.js'
 import { Modal } from '../base/Modal.js'
 import { AmdTool } from './AmdTool.js'
 import { NewsTool } from './NewsTool.js'
@@ -22,6 +23,9 @@ const panels = [
   ['nvidia', 'NVIDIA 工具'],
   ['mineru', 'MinerU PDF 识别'],
 ] as const
+const availablePanels = isLocalChat
+  ? panels.filter(([tool]) => tool === 'latex' || tool === 'artifact')
+  : panels
 
 export const ChatTools = () => {
   const view = useToolView((state) => state.view)
@@ -37,7 +41,7 @@ export const ChatTools = () => {
       mainClassName={styles.main}
     >
       <nav className={styles.tabs} aria-label="对话工具">
-        {panels.map(([tool, label]) => (
+        {availablePanels.map(([tool, label]) => (
           <button
             type="button"
             key={tool}

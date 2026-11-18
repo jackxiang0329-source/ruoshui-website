@@ -27,6 +27,11 @@ export const zh = {
   settingsAbout: '关于',
   settingsPrivateSession: '本站私人对话',
   settingsLogoutHint: '退出当前设备的登录会话。',
+  localModeNotice:
+    '对话和附件仅保存在当前浏览器或 App 内，无法云同步。删除记录或清除应用数据后，无法从服务器恢复。',
+  localModeApiNotice: '聊天前请配置自己的 API。你发送的内容会交给所选服务商处理。',
+  localModeConfigureApi: '配置自己的 API',
+  localModeTokenLogin: '使用站点令牌登录',
   settingsAccountApiHint: '对话通过「模型服务」中配置的服务进行。',
   settingsProjectLink: '项目与问题反馈',
   settingsDataUse:

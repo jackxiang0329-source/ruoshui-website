@@ -5,6 +5,7 @@ import { newChat, useChatStore } from '../../services/chat/store.js'
 import { selectRoute, useProviders } from '../../services/providers.js'
 import { IconButton } from '../base/IconButton.js'
 import { IconChevronDownOutline14, IconMenuOutline20, IconNewChatOutline20 } from '../base/icons.js'
+import { isLocalChat } from '../../app/basePath.js'
 import { openTool } from '../tools/toolState.js'
 import { openSettings } from '../settings/settingsDialogState.js'
 import { openMobileSider } from '../sider/mobileSiderState.js'
@@ -91,7 +92,11 @@ export const ChatHeader = ({
       ) : null}
       <div className={styles.actions}>
         {__PRIVATE_CHAT__ ? (
-          <button type="button" className={styles.tools} onClick={() => openTool('github')}>
+          <button
+            type="button"
+            className={styles.tools}
+            onClick={() => openTool(isLocalChat ? 'latex' : 'github')}
+          >
             {t('chatTools')}
           </button>
         ) : null}

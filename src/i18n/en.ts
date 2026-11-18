@@ -30,6 +30,12 @@ export const en = {
   settingsAbout: 'About',
   settingsPrivateSession: 'Private chat session',
   settingsLogoutHint: 'Sign out of this device’s current session.',
+  localModeNotice:
+    'Chats and attachments stay in this browser or app, with no cloud sync. If you delete chats or clear app data, there is no server copy to recover.',
+  localModeApiNotice:
+    'Set up your own API to chat. The provider you choose processes the content you send.',
+  localModeConfigureApi: 'Configure your own API',
+  localModeTokenLogin: 'Sign in with a site token',
   settingsAccountApiHint: 'Chats use the service configured under Model providers.',
   settingsProjectLink: 'Project and feedback',
   settingsDataUse:

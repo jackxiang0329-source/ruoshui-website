@@ -1,4 +1,4 @@
-import { appUrl } from '../../app/basePath.js'
+import { appUrl, isLocalChat } from '../../app/basePath.js'
 import { ApiError, request } from '../api/client.js'
 import { refreshCloudHistorySetting, useCloudHistory } from './cloudHistorySettings.js'
 import {
@@ -137,7 +137,7 @@ async function runSync(signal: AbortSignal) {
 export function syncCloudHistory(): Promise<void> {
   const settings = useCloudHistory.getState()
   const chat = useChatStore.getState()
-  if (!settings.enabled || !chat.ready || chat.importingHistory) {
+  if (isLocalChat || !settings.enabled || !chat.ready || chat.importingHistory) {
     return Promise.resolve()
   }
   if (pending) {
@@ -176,7 +176,7 @@ export function syncCloudHistory(): Promise<void> {
 }
 
 export function bindCloudHistory() {
-  if (!__PRIVATE_CHAT__) {
+  if (!__PRIVATE_CHAT__ || isLocalChat) {
     return undefined
   }
   let timer = 0
