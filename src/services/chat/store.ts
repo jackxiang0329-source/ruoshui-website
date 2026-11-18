@@ -25,7 +25,7 @@ import {
   MODEL_TEXT_FILE_BYTES,
 } from '../attachmentLimits.js'
 import { useSettings } from '../settings.js'
-import { mathStyle } from '../markdown/mathStyle.js'
+import { answerGuidance } from './answerGuidance.js'
 import { appendBranch, getVisibleMessages, normalizeSession, selectVersion } from './branches.js'
 import * as db from './db.js'
 import { setCloudHistoryEnabled, useCloudHistory } from './cloudHistorySettings.js'
@@ -61,7 +61,7 @@ import {
 /** deepseek-flash 同时支持深度思考与图片输入 */
 const MODEL: ChatModel = 'deepseek-flash'
 /** 所有生成请求统一携带的助手身份说明 */
-const SYSTEM_PROMPT = `你是由 DeepSeek 模型提供支持的 AI 助手。请使用用户的语言回答。 ${mathStyle}`
+const SYSTEM_PROMPT = '你是由 DeepSeek 模型提供支持的 AI 助手。 ' + answerGuidance
 /** 保留最近打开的详情；当前会话、生成中及尚未成功保存的会话不淘汰。 */
 const SESSION_CACHE_LIMIT = 5
 /** 安全审核固定开启，所有请求都走扩展模式 */
