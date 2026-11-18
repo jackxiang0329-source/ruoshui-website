@@ -34,6 +34,13 @@
     "protocol": "gemini",
     "images": true
   },
+  "opencode-console": {
+    "label": "OpenCode Console",
+    "model": "kimi-k3",
+    "endpoint": "https://opencode.ai/inference/openai/v1/chat/completions",
+    "protocol": "openai",
+    "images": true
+  },
   "openrouter": {
     "label": "OpenRouter",
     "model": "",

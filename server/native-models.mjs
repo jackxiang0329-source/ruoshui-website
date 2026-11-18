@@ -1,3 +1,4 @@
+import { responsesInput } from '../src/services/api/responsesRequest.ts'
 import { fetchUpstream } from './upstream-fetch.mjs'
 // The same definitions drive routing and the private model settings page.
 export const modelPresets = [
@@ -162,25 +163,12 @@ export function nativeRequest(route, body, system) {
       route.provider === 'doubao' ? { type: 'web_search', limit: 5 } : { type: 'web_search' }
     )
   if (body.codeExecution) tools.push({ type: 'code_interpreter', container: { type: 'auto' } })
-  const input = body.messages.map(({ role, text, files }) => ({
-    role,
-    content:
-      role === 'assistant'
-        ? [{ type: 'output_text', text }]
-        : [
-            ...(text ? [{ type: 'input_text', text }] : []),
-            ...(files ?? []).map(({ mime, name, data }) =>
-              mime === 'application/pdf'
-                ? { type: 'input_file', filename: name, file_data: `data:${mime};base64,${data}` }
-                : { type: 'input_image', image_url: `data:${mime};base64,${data}`, detail: 'auto' }
-            ),
-          ],
-  }))
+  const input = responsesInput(body.messages)
   if (route.provider === 'doubao')
     input.unshift({ role: 'system', content: [{ type: 'input_text', text: system }] })
   return {
     model: route.model,
-    stream: true,
+    stream: route.stream !== false,
     store: false,
     input,
     max_output_tokens: route.maxTokens,

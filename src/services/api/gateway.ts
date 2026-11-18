@@ -1,6 +1,15 @@
 import { answerGuidance } from '../chat/answerGuidance.js'
 import { appUrl, isLocalChat } from '../../app/basePath.js'
-import { compatibleEndpoint, deviceRoutePrefix, type DeviceApi } from '../deviceApi.js'
+import {
+  compatibleEndpoint,
+  deviceEndpoint,
+  deviceModelList,
+  openCodeModelCatalog,
+  deviceRoutePrefix,
+  type DeviceApi,
+  type DeviceConnection,
+} from '../deviceApi.js'
+import { responseOutputText, responsesInput } from './responsesRequest.js'
 import { useProviders } from '../providers.js'
 import { needsCurrentSources } from '../searchIntent.js'
 import { ApiError, request } from './client.js'
@@ -279,7 +288,7 @@ async function directRelay(
   signal: AbortSignal,
   probe = false
 ) {
-  const endpoint = compatibleEndpoint(device.endpoint ?? '')
+  const endpoint = compatibleEndpoint(device.endpoint ?? '', device.mode)
   if (!endpoint) {
     throw new ApiError('protocol', '请在模型服务中填写有效的 HTTPS 中转地址。')
   }
@@ -293,33 +302,43 @@ async function directRelay(
         'Content-Type': 'application/json',
         Authorization: `Bearer ${device.key}`,
       },
-      body: JSON.stringify({
-        model: device.model,
-        stream: !probe,
-        ...(probe ? { max_tokens: 64 } : {}),
-        messages: [
-          ...(probe
-            ? []
-            : [
-                {
-                  role: 'system',
-                  content: answerGuidance,
-                },
-              ]),
-          ...messages.map(({ role, text, files }) => ({
-            role,
-            content: files?.length
-              ? [
-                  ...(text ? [{ type: 'text', text }] : []),
-                  ...files.map(({ mime, data }) => ({
-                    type: 'image_url',
-                    image_url: { url: `data:${mime};base64,${data}` },
-                  })),
-                ]
-              : text,
-          })),
-        ],
-      }),
+      body: JSON.stringify(
+        device.mode === 'responses'
+          ? {
+              model: device.model,
+              stream: !probe,
+              store: false,
+              ...(probe ? { max_output_tokens: 64 } : { instructions: answerGuidance }),
+              input: responsesInput(messages),
+            }
+          : {
+              model: device.model,
+              stream: !probe,
+              ...(probe ? { max_tokens: 64 } : {}),
+              messages: [
+                ...(probe
+                  ? []
+                  : [
+                      {
+                        role: 'system',
+                        content: answerGuidance,
+                      },
+                    ]),
+                ...messages.map(({ role, text, files }) => ({
+                  role,
+                  content: files?.length
+                    ? [
+                        ...(text ? [{ type: 'text', text }] : []),
+                        ...files.map(({ mime, data }) => ({
+                          type: 'image_url',
+                          image_url: { url: `data:${mime};base64,${data}` },
+                        })),
+                      ]
+                    : text,
+                })),
+              ],
+            }
+      ),
       signal,
     })
   } catch (error) {
@@ -458,25 +477,30 @@ export async function* streamGateway(
                   model: device.model,
                   images: device.images,
                   endpoint: device.endpoint,
+                  mode: device.mode,
                 },
               }
             : body
         ),
         signal,
       })
+  let protocol = direct ? (device.mode ?? 'openai') : response.headers.get('X-Chat-Protocol')
   if (direct && response.headers.get('Content-Type')?.includes('application/json')) {
-    const result = await response.json()
+    const result = await response.json().catch(() => null)
     const choice = result?.choices?.[0]
-    if (!choice?.message) {
+    const text = protocol === 'responses' ? responseOutputText(result) : undefined
+    const message = text === undefined ? choice?.message : { content: text }
+    if (!message) {
       throw new ApiError('protocol', '中转接口未返回有效的对话结果。')
     }
     response = new Response(
       'data: ' +
         JSON.stringify({
-          choices: [{ delta: choice.message, finish_reason: choice.finish_reason ?? 'stop' }],
+          choices: [{ delta: message, finish_reason: choice?.finish_reason ?? 'stop' }],
         }) +
         '\n\ndata: [DONE]\n\n'
     )
+    protocol = 'openai'
   }
   const model = direct
     ? device.model
@@ -484,7 +508,6 @@ export async function* streamGateway(
   if (!response.body || !model) {
     throw new ApiError('protocol', 'Invalid gateway response')
   }
-  const protocol = response.headers.get('X-Chat-Protocol')
   let events: AsyncGenerator<MessageStreamEvent>
   if (protocol === 'anthropic') {
     events = anthropicEvents(response.body, model, signal)
@@ -520,8 +543,12 @@ export async function testDeviceConnection(device: DeviceApi, signal: AbortSigna
   if (device.provider === 'custom' && (isLocalChat || !device.viaSite)) {
     const response = await directRelay(device, [...messages], signal, true)
     const result = await response.json().catch(() => null)
-    if (typeof result?.choices?.[0]?.message?.content !== 'string') {
-      throw new ApiError('protocol', 'Invalid chat completion response')
+    const text =
+      device.mode === 'responses'
+        ? responseOutputText(result)
+        : result?.choices?.[0]?.message?.content
+    if (typeof text !== 'string') {
+      throw new ApiError('protocol', 'Invalid model response')
     }
     return
   }
@@ -536,8 +563,42 @@ export async function testDeviceConnection(device: DeviceApi, signal: AbortSigna
         provider: device.provider,
         model: device.model,
         endpoint: device.endpoint,
+        mode: device.mode,
       },
     }),
     signal,
   })
+}
+
+export async function loadDeviceModels(connection: DeviceConnection, signal: AbortSignal) {
+  const endpoint =
+    connection.provider === 'custom'
+      ? deviceEndpoint(connection.endpoint ?? '', 'models')
+      : undefined
+  const direct = connection.provider === 'custom' && (isLocalChat || !connection.viaSite)
+  if (direct && !endpoint) {
+    throw new ApiError('protocol', '请填写有效的 HTTPS API 地址。')
+  }
+  const response =
+    direct && endpoint
+      ? await request(endpoint, {
+          method: 'GET',
+          headers: { Authorization: `Bearer ${connection.key}`, Accept: 'application/json' },
+          redirect: 'error',
+          credentials: 'omit',
+          referrerPolicy: 'no-referrer',
+          cache: 'no-store',
+          signal,
+        })
+      : await request(appUrl('api/device-models'), {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-SQRS-Device-Key': connection.key },
+          body: JSON.stringify({ provider: connection.provider, endpoint }),
+          signal,
+        })
+  return deviceModelList(
+    await response.json(),
+    false,
+    direct && endpoint?.split('?')[0] === openCodeModelCatalog
+  )
 }

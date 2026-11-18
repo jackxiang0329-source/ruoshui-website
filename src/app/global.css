@@ -112,3 +112,16 @@ body:has([data-mobile-viewport]) {
 .study-return-link:focus-visible {
   text-decoration: underline;
 }
+
+.device-api-fields {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.device-api-advanced[open] > * + * {
+  margin-block-start: 10px;
+}

@@ -65,7 +65,7 @@ GPT 提供原生联网搜索和代码解释器，Claude 提供搜索、网页阅
 
 有目录的中转站通常只需配置 Base URL 和 Secret。服务端读取其 `GET /models`，对话请求发送至 `POST /chat/completions`。没有目录接口，或者只想启用部分模型时，填写 `RELAY_MODEL_IDS`。更多中转站可以各用一个 Secret，并通过 `PROVIDERS_JSON` 添加完整聊天地址、模型 ID 和兼容协议。以中转站实际开放的端点和能力为准。
 
-在「设置 → 模型服务 → 本机 API 配置」可添加多个带独立名称、模型 ID 与密钥的配置。支持跨域的 OpenAI 兼容中转可使用浏览器直连。中转需要经站点转发时，在 Pages 的 Production 环境将可信中转的 HTTPS 来源填入 `DEVICE_API_ALLOWED_ORIGINS`，以逗号隔开，例如 `https://relay-one.example,https://relay-two.example`。设置生效后，在对应的本机配置勾选「经站点转发」。配置里的 API Key 保存在使用它的设备上。
+在「设置 → 模型服务 → 本机 API 配置」中，官方预设已有接口地址。自定义中转需要填写 HTTPS API 地址与密钥，再选择 Chat Completions 或 Responses。点击「连接并使用」会在未选模型时读取模型目录并选中一个聊天模型。也可点「读取模型列表」后从下拉框切换。接口未提供目录时，在「高级选项」手动填入模型 ID。支持跨域的 OpenAI 兼容中转可使用浏览器直连。中转需要经站点转发时，在 Pages 的 Production 环境将可信中转的 HTTPS 来源填入 `DEVICE_API_ALLOWED_ORIGINS`，以逗号隔开，例如 `https://relay-one.example,https://relay-two.example`。设置生效后，在对应的本机配置勾选「经站点转发」。配置里的 API Key 保存在使用它的设备上。
 
 AMD 模型 ID 自动取自官方目录。国际版跳过明确标记为非免费的模型，入门点数有有效期。中国区模型走免费试用的每日点数额度，目录中的 `free` 表示调用是否消耗零点。聊天模型出现在对话模型下拉框。AMD 的 MinerU 文档识别、OmniVoice 语音合成、Clef、d3 和 d3-flash 的是非判断由「工具 → AMD 工具」按目录展示。中国区服务用于个人开发与测试，服务条款说明会记录请求与输出，请勿提交隐私或保密材料。
 

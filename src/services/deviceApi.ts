@@ -2,21 +2,31 @@ import presets from './deviceApiPresets.json' with { type: 'json' }
 
 export const deviceApiPresets = presets
 export type DeviceProvider = keyof typeof presets | 'custom'
-export type DeviceApi = {
-  id: string
-  label: string
+export type DeviceMode = 'openai' | 'responses'
+export type DeviceConnection = {
   provider: DeviceProvider
-  model: string
   key: string
-  images: boolean
   endpoint?: string
   viaSite?: boolean
+  mode?: DeviceMode
 }
+export type DeviceApi = DeviceConnection & {
+  id: string
+  label: string
+  model: string
+  images: boolean
+}
+export type DeviceModel = { id: string; label: string }
 
 export const deviceRoutePrefix = 'device-api-'
+export const openCodeModelCatalog = 'https://opencode.ai/inference/v1/models'
 export const deviceModelPattern = /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,189}$/
 
-export function compatibleEndpoint(value: string) {
+export function deviceEndpoint(
+  value: string,
+  path: 'chat/completions' | 'responses' | 'models',
+  siteOrigin = typeof location === 'undefined' ? '' : location.origin
+) {
   try {
     const url = new URL(value.trim())
     if (
@@ -24,14 +34,75 @@ export function compatibleEndpoint(value: string) {
       url.username ||
       url.password ||
       url.hash ||
-      url.origin === location.origin
+      url.origin === siteOrigin
     ) {
       return undefined
     }
-    const path = url.pathname.replace(/\/+$/, '')
-    url.pathname = path.endsWith('/chat/completions') ? path : path + '/chat/completions'
+    const base = url.pathname
+      .replace(/\/+$/, '')
+      .replace(/\/(chat\/completions|responses|models)$/, '')
+    url.pathname =
+      path === 'models' && url.origin === 'https://opencode.ai' && base === '/inference/openai/v1'
+        ? new URL(openCodeModelCatalog).pathname
+        : `${base}/${path}`
     return url.href
   } catch {
     return undefined
   }
+}
+
+export function compatibleEndpoint(value: string, mode: DeviceMode = 'openai') {
+  return deviceEndpoint(value, mode === 'responses' ? 'responses' : 'chat/completions')
+}
+
+export function deviceModelList(
+  payload: unknown,
+  gemini = false,
+  externalOpenCode = false
+): DeviceModel[] {
+  if (typeof payload !== 'object' || !payload) {
+    return []
+  }
+  const catalog = payload as { data?: unknown; models?: unknown; default_model?: unknown }
+  const entries = gemini ? catalog.models : (catalog.data ?? catalog.models)
+  if (!Array.isArray(entries)) {
+    return []
+  }
+  const models = new Map<string, DeviceModel>()
+  for (const entry of entries) {
+    const id =
+      gemini && typeof entry?.name === 'string' ? entry.name.replace(/^models\//, '') : entry?.id
+    if (
+      typeof id !== 'string' ||
+      !deviceModelPattern.test(id) ||
+      models.has(id) ||
+      (externalOpenCode &&
+        (id.endsWith('-free') ||
+          (entry.cost?.text?.input?.price === 0 && entry.cost?.text?.output?.price === 0))) ||
+      /(?:^|[/:_.-])(?:embeddings?|rerank(?:er)?|moderation|whisper|tts|transcribe|realtime|diffusion|dall-e|gpt-image)(?:$|[/:_.-])/i.test(
+        id
+      ) ||
+      (gemini &&
+        !(
+          Array.isArray(entry.supportedGenerationMethods) &&
+          entry.supportedGenerationMethods.includes('generateContent')
+        ))
+    ) {
+      continue
+    }
+    const name = entry.display_name ?? entry.displayName ?? entry.label ?? entry.name
+    models.set(id, {
+      id,
+      label: typeof name === 'string' && name.trim() ? name.trim().slice(0, 120) : id,
+    })
+    if (models.size >= 500) {
+      break
+    }
+  }
+  const preferred =
+    typeof catalog.default_model === 'string' ? models.get(catalog.default_model) : undefined
+  if (preferred) {
+    models.delete(preferred.id)
+  }
+  return preferred ? [preferred, ...models.values()] : [...models.values()]
 }

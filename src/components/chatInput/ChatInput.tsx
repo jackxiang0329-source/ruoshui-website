@@ -298,7 +298,9 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
             : t('requestDestination', {
                 provider:
                   profile?.provider === 'custom'
-                    ? new URL(compatibleEndpoint(profile.endpoint ?? '') ?? location.href).hostname
+                    ? new URL(
+                        compatibleEndpoint(profile.endpoint ?? '', profile.mode) ?? location.href
+                      ).hostname
                     : profile
                       ? deviceApiPresets[profile.provider].label
                       : route.label,

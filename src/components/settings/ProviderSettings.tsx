@@ -14,14 +14,18 @@ import {
 import {
   compatibleEndpoint,
   deviceApiPresets,
+  deviceEndpoint,
   deviceModelPattern,
   deviceRoutePrefix,
+  type DeviceConnection,
+  type DeviceMode,
+  type DeviceModel,
   type DeviceProvider,
 } from '../../services/deviceApi.js'
 import { createId } from '../../utils/id.js'
 import { useSettings } from '../../services/settings.js'
 import { ApiError } from '../../services/api/client.js'
-import { testDeviceConnection } from '../../services/api/gateway.js'
+import { loadDeviceModels, testDeviceConnection } from '../../services/api/gateway.js'
 import { Button } from '../base/Button.js'
 import { useInstallApp } from '../../app/install.js'
 import { useTranslate } from '../../i18n/index.js'
@@ -345,80 +349,190 @@ function DeviceApiForm() {
   const [selected, setSelected] = useState(profiles[0]?.id ?? '')
   const saved = profiles.find((profile) => profile.id === selected)
   const [provider, setProvider] = useState<DeviceProvider>(saved?.provider ?? 'deepseek')
+  const [mode, setMode] = useState<DeviceMode>(saved?.mode ?? 'openai')
   const [label, setLabel] = useState(saved?.label ?? '')
   const [model, setModel] = useState(saved?.model ?? deviceApiPresets.deepseek.model)
   const [endpoint, setEndpoint] = useState(saved?.endpoint ?? '')
   const [viaSite, setViaSite] = useState(saved?.viaSite ?? false)
   const [key, setKey] = useState('')
   const [images, setImages] = useState(saved?.images ?? false)
+  const [models, setModels] = useState<DeviceModel[]>([])
   const [notice, setNotice] = useState('')
+  const [busy, setBusy] = useState(false)
+  const controllerRef = useRef<AbortController | null>(null)
+  const advanced = useRef<HTMLDetailsElement>(null)
+  useEffect(() => () => controllerRef.current?.abort(), [])
+
+  const clearCatalog = () => {
+    setModels([])
+    setNotice('')
+  }
   const selectProfile = (id: string) => {
     const profile = profiles.find((entry) => entry.id === id)
     setSelected(id)
     setProvider(profile?.provider ?? 'deepseek')
+    setMode(profile?.mode ?? 'openai')
     setLabel(profile?.label ?? '')
     setModel(profile?.model ?? deviceApiPresets.deepseek.model)
     setEndpoint(profile?.endpoint ?? '')
     setViaSite(profile?.viaSite ?? false)
     setImages(profile?.images ?? false)
     setKey('')
-    setNotice('')
+    clearCatalog()
   }
-  const [testing, setTesting] = useState(false)
-  const testController = useRef<AbortController | null>(null)
-  useEffect(() => () => testController.current?.abort(), [])
-  const readForm = () => {
-    const url = provider === 'custom' ? compatibleEndpoint(endpoint) : undefined
-    if (provider === 'custom' && !url) {
-      setNotice(t('请输入有效的 HTTPS 中转地址。', 'Enter a valid HTTPS relay endpoint.'))
-      return undefined
+
+  const readConnection = (): DeviceConnection | undefined => {
+    const address = provider === 'custom' ? compatibleEndpoint(endpoint, mode) : undefined
+    if (provider === 'custom' && !address) {
+      setNotice(t('请输入有效的 HTTPS API 地址。', 'Enter a valid HTTPS API URL.'))
+      return
     }
+    const sameBase =
+      provider !== 'custom' ||
+      deviceEndpoint(saved?.endpoint ?? '', 'models') === deviceEndpoint(address ?? '', 'models')
     const apiKey =
-      key.trim() || (saved?.provider === provider && saved?.endpoint === url ? saved.key : '')
-    const modelId = model.trim()
-    if (
-      !deviceModelPattern.test(modelId) ||
-      (provider === 'gemini' && !/^[A-Za-z0-9._-]+$/.test(modelId)) ||
-      !/^[!-~]{1,512}$/.test(apiKey)
-    ) {
-      setNotice(
-        t(
-          '请检查模型 ID 和 API Key。更换服务商或地址后需要重新填写密钥。',
-          'Check the model ID and API key. A new provider or endpoint requires a key.'
-        )
-      )
-      return undefined
+      key.trim().replace(/^Bearer\s+/i, '') ||
+      (saved?.provider === provider && sameBase ? saved.key : '')
+    if (!/^[!-~]{1,512}$/.test(apiKey)) {
+      setNotice(t('请填写服务商发给你的 API Key。', 'Enter the API key issued by your provider.'))
+      return
     }
     return {
-      id: saved?.id ?? deviceRoutePrefix + createId(),
-      label: label.trim() || modelId,
       provider,
-      model: modelId,
       key: apiKey,
-      images,
-      endpoint: url,
+      endpoint: address,
       viaSite: !isLocalChat && provider === 'custom' && viaSite,
+      mode: provider === 'custom' ? mode : undefined,
     }
   }
-  const testConnection = async () => {
-    const profile = readForm()
-    if (!profile || testController.current) {
+
+  const connectionError = (cause: unknown, reading: boolean) => {
+    if (cause instanceof ApiError) {
+      if (cause.status === 401) {
+        return t('API Key 无效或已过期。', 'The API key is invalid or expired.')
+      }
+      if (cause.status === 403) {
+        return t(
+          '访问被拒绝，请检查服务商权限或站点转发白名单。',
+          'Access denied. Check the provider permissions or site relay allowlist.'
+        )
+      }
+      if (
+        cause.status === 402 ||
+        /insufficient[_ ](?:balance|quota)|billing[_ ]hard[_ ]limit/i.test(cause.message)
+      ) {
+        return t('API 余额或配额不足。', 'The API balance or quota is insufficient.')
+      }
+      if (cause.status === 429) {
+        return t('服务商限流，请稍后重试。', 'The provider is rate limiting. Try again later.')
+      }
+      if (cause.kind === 'network') {
+        return t(
+          '无法连接，请检查地址、网络或中转站的跨域设置。',
+          'Check the API address, network and the relay’s cross-origin settings.'
+        )
+      }
+      if (cause.status === 404 && !reading) {
+        return t(
+          '模型或接口不存在，请核对接口模式、地址和模型 ID。',
+          'Check the API format, URL and model ID.'
+        )
+      }
+    }
+    return reading
+      ? t(
+          '未能读取模型目录。请检查地址，或在高级选项中手动填写模型 ID。',
+          'Could not load models. Check the URL or enter a model ID in Advanced options.'
+        )
+      : t(
+          '测试未通过，请检查接口模式和服务商配置。',
+          'The test failed. Check the API format and provider settings.'
+        )
+  }
+
+  const connect = async (action: 'save' | 'discover' | 'test') => {
+    if (controllerRef.current) {
+      return
+    }
+    const connection = readConnection()
+    if (!connection) {
       return
     }
     const controller = new AbortController()
-    testController.current = controller
-    const timer = setTimeout(
+    controllerRef.current = controller
+    const timeout = setTimeout(
       () => controller.abort(new DOMException('Timed out', 'TimeoutError')),
       15000
     )
-    setTesting(true)
-    setNotice(t('正在测试连接…', 'Testing connection…'))
+    setBusy(true)
+    let modelId = model.trim()
+    const reading = action === 'discover' || !modelId
     try {
-      await testDeviceConnection(profile, controller.signal)
-      setNotice(t('API 已响应，当前模型可用。', 'The API responded. This model is available.'))
-    } catch (error) {
-      const status = error instanceof ApiError ? error.status : undefined
-      const message = error instanceof ApiError ? error.message : ''
+      if (reading) {
+        setNotice(t('正在读取模型列表…', 'Reading the model catalog…'))
+        const catalog = await loadDeviceModels(connection, controller.signal)
+        controller.signal.throwIfAborted()
+        setModels(catalog)
+        if (!catalog.length) {
+          if (advanced.current) {
+            advanced.current.open = true
+          }
+          setNotice(
+            t(
+              '接口没有返回模型。可在高级选项中输入服务商提供的模型 ID。',
+              'The API returned no models. Enter a model ID in Advanced options.'
+            )
+          )
+          return
+        }
+        modelId = catalog.find(({ id }) => id === modelId)?.id ?? catalog[0].id
+        setModel(modelId)
+        if (action === 'discover') {
+          setNotice(
+            t(
+              `已读取 ${catalog.length} 个模型，已选中 ${modelId}。`,
+              `Found ${catalog.length} models and selected ${modelId}.`
+            )
+          )
+          return
+        }
+      }
+      if (
+        !deviceModelPattern.test(modelId) ||
+        (provider === 'gemini' && !/^[A-Za-z0-9._-]+$/.test(modelId))
+      ) {
+        if (advanced.current) {
+          advanced.current.open = true
+        }
+        setNotice(t('请核对服务商提供的模型 ID。', 'Check the model ID supplied by your provider.'))
+        return
+      }
+      const profile = {
+        ...connection,
+        id: saved?.id ?? deviceRoutePrefix + createId(),
+        label: label.trim() || modelId,
+        model: modelId,
+        images,
+      }
+      if (action === 'test') {
+        setNotice(t('正在测试连接…', 'Testing connection…'))
+        await testDeviceConnection(profile, controller.signal)
+        setNotice(t('API 已响应，当前模型可用。', 'The API responded. This model is available.'))
+        return
+      }
+      const next = saved
+        ? profiles.map((entry) => (entry.id === saved.id ? profile : entry))
+        : [...profiles, profile]
+      if (!saveDeviceProfiles(next, profile.id)) {
+        setNotice(
+          t('此设备无法保存 API 配置。', 'This device could not save the API configuration.')
+        )
+        return
+      }
+      setSelected(profile.id)
+      setKey('')
+      setNotice(t(`已保存并切换到 ${profile.label}。`, `Saved and switched to ${profile.label}.`))
+    } catch (cause) {
       if (controller.signal.reason?.name === 'TimeoutError') {
         setNotice(
           t(
@@ -426,245 +540,244 @@ function DeviceApiForm() {
             'Connection timed out. Check the network or API URL.'
           )
         )
-      } else if (controller.signal.aborted) {
-        return
-      } else if (
-        status === 402 ||
-        /insufficient[_ ](?:balance|quota)|billing[_ ]hard[_ ]limit/i.test(message)
-      ) {
-        setNotice(t('API 余额或配额不足。', 'The API balance or quota is insufficient.'))
-      } else if (status === 401) {
-        setNotice(t('API 密钥无效或过期。', 'The API key is invalid or expired.'))
-      } else if (status === 403) {
-        setNotice(
-          t(
-            '访问被拒绝，请检查模型权限或站点转发白名单。',
-            'Access denied. Check model permissions or the site relay allowlist.'
-          )
-        )
-      } else if (
-        status === 404 ||
-        /model[_ ]not[_ ]found|unknown model|invalid model/i.test(message)
-      ) {
-        setNotice(
-          t(
-            '模型或 API 路径不存在，请检查模型 ID 和地址。',
-            'Model or API path not found. Check the model ID and URL.'
-          )
-        )
-      } else if (status === 429) {
-        setNotice(
-          t('服务商限流，请稍后手动重试。', 'The provider is rate limiting. Retry when ready.')
-        )
-      } else if (error instanceof ApiError && error.kind === 'network') {
-        setNotice(
-          t(
-            '无法连接，请检查网络、地址和跨域配置。',
-            'Could not connect. Check the network, URL and cross-origin settings.'
-          )
-        )
-      } else {
-        setNotice(
-          t(
-            'API 测试失败，请检查服务商的配置和状态。',
-            'The API test failed. Check the provider configuration and status.'
-          )
-        )
+      } else if (!controller.signal.aborted) {
+        if (reading && advanced.current) {
+          advanced.current.open = true
+        }
+        setNotice(connectionError(cause, reading))
       }
     } finally {
-      clearTimeout(timer)
-      testController.current = null
-      setTesting(false)
+      clearTimeout(timeout)
+      controllerRef.current = null
+      if (!controller.signal.aborted || controller.signal.reason?.name === 'TimeoutError') {
+        setBusy(false)
+      }
     }
   }
+
   return (
     <form
       onSubmit={(event) => {
         event.preventDefault()
-        if (testing) {
-          return
-        }
-        const profile = readForm()
-        if (!profile) {
-          return
-        }
-        const { id } = profile
-        const next = saved
-          ? profiles.map((entry) => (entry.id === id ? profile : entry))
-          : [...profiles, profile]
-        if (!saveDeviceProfiles(next, id)) {
-          setNotice(
-            t('浏览器无法保存本机配置。', 'This browser could not save the device configuration.')
-          )
-          return
-        }
-        setSelected(id)
-        setLabel(profile.label)
-        setKey('')
-        setNotice(t('已保存并切换到此模型。', 'Saved and switched to this model.'))
+        void connect('save')
       }}
     >
       <strong>{t('本机 API 配置', 'Device API configuration')}</strong>
-      <p>
-        {t(
-          '可保存多套官方接口和中转配置，保存后在对话顶部切换。密钥保存在此设备。经站点转发时，问题和已授权的附件会发给所选服务商。',
-          'Save multiple official or relay connections, then switch models in the chat header. Keys are stored on this device. When relaying through the site, prompts and authorized attachments are sent to the chosen provider.'
-        )}
-      </p>
-      <label>
-        {t('已保存的配置', 'Saved configurations')}
-        <select value={selected} onChange={(event) => selectProfile(event.currentTarget.value)}>
-          <option value="">{t('添加新配置', 'Add a configuration')}</option>
-          {profiles.map((profile) => (
-            <option key={profile.id} value={profile.id}>
-              {profile.label}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label>
-        {t('配置名称', 'Display name')}
-        <input
-          value={label}
-          maxLength={60}
-          placeholder={t('可选，默认显示模型 ID', 'Optional, defaults to model ID')}
-          onChange={(event) => setLabel(event.currentTarget.value)}
-        />
-      </label>
-      <label>
-        {t('API 服务商', 'API provider')}
-        <select
-          value={provider}
-          onChange={(event) => {
-            const next = event.currentTarget.value as DeviceProvider
-            setProvider(next)
-            setModel(next === 'custom' ? '' : deviceApiPresets[next].model)
-            setImages(next !== 'custom' && deviceApiPresets[next].images)
-            setKey('')
-            setNotice('')
-          }}
-        >
-          <option value="custom">
-            {t('自定义中转 · OpenAI 兼容', 'Custom relay · OpenAI compatible')}
-          </option>
-          {Object.entries(deviceApiPresets).map(([id, preset]) => (
-            <option key={id} value={id}>
-              {preset.label}
-            </option>
-          ))}
-        </select>
-      </label>
-      {provider === 'custom' ? (
-        <>
+      <fieldset className="device-api-fields" disabled={busy}>
+        {profiles.length ? (
           <label>
-            {t('API 地址', 'API URL')}
+            {t('已保存的配置', 'Saved configurations')}
+            <select value={selected} onChange={(event) => selectProfile(event.currentTarget.value)}>
+              <option value="">{t('添加新配置', 'Add a configuration')}</option>
+              {profiles.map((profile) => (
+                <option key={profile.id} value={profile.id}>
+                  {profile.label}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : null}
+        <label>
+          {t('API 服务商', 'API provider')}
+          <select
+            value={provider}
+            onChange={(event) => {
+              const next = event.currentTarget.value as DeviceProvider
+              setProvider(next)
+              setModel(next === 'custom' ? '' : deviceApiPresets[next].model)
+              setImages(next !== 'custom' && deviceApiPresets[next].images)
+              setKey('')
+              clearCatalog()
+            }}
+          >
+            <option value="custom">{t('自定义中转', 'Custom relay')}</option>
+            {Object.entries(deviceApiPresets).map(([id, preset]) => (
+              <option key={id} value={id}>
+                {preset.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        {provider === 'custom' ? (
+          <>
+            <label>
+              {t('API 地址', 'API URL')}
+              <input
+                type="url"
+                value={endpoint}
+                autoCapitalize="none"
+                spellCheck={false}
+                placeholder="https://example.com/v1"
+                onChange={(event) => {
+                  const value = event.currentTarget.value
+                  if (deviceEndpoint(endpoint, 'models') !== deviceEndpoint(value, 'models')) {
+                    setModel('')
+                    clearCatalog()
+                  }
+                  setEndpoint(value)
+                }}
+              />
+            </label>
+            <label>
+              {t('接口模式', 'API format')}
+              <select
+                value={mode}
+                onChange={(event) => {
+                  setMode(event.currentTarget.value as DeviceMode)
+                  setModel('')
+                  clearCatalog()
+                }}
+              >
+                <option value="openai">OpenAI · Chat Completions</option>
+                <option value="responses">OpenAI · Responses</option>
+              </select>
+            </label>
+          </>
+        ) : null}
+        <label>
+          API Key
+          <input
+            type="password"
+            value={key}
+            autoComplete="off"
+            autoCapitalize="none"
+            spellCheck={false}
+            placeholder={
+              saved?.provider === provider
+                ? t('留空保留原密钥', 'Leave blank to keep the saved key')
+                : ''
+            }
+            onChange={(event) => {
+              if (models.length) {
+                setModel('')
+              }
+              setKey(event.currentTarget.value)
+              clearCatalog()
+            }}
+          />
+        </label>
+        {models.length ? (
+          <label>
+            {t('模型', 'Model')}
+            <select
+              value={models.some(({ id }) => id === model) ? model : ''}
+              onChange={(event) => setModel(event.currentTarget.value)}
+            >
+              <option value="" disabled>
+                {t('选择模型', 'Choose a model')}
+              </option>
+              {models.map(({ id, label: name }) => (
+                <option key={id} value={id}>
+                  {name === id ? id : `${name} · ${id}`}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : (
+          <p>
+            {model
+              ? t(`当前模型 · ${model}`, `Selected model · ${model}`)
+              : t(
+                  '连接时会读取模型目录并自动选择。',
+                  'Connecting will load models and choose one for you.'
+                )}
+          </p>
+        )}
+        <div className="provider-settings-row">
+          <Button size="m" type="submit">
+            {t('连接并使用', 'Connect and use')}
+          </Button>
+          <Button
+            size="m"
+            variant="outlined"
+            type="button"
+            onClick={() => void connect('discover')}
+          >
+            {t('读取模型列表', 'Load models')}
+          </Button>
+        </div>
+        <details className="device-api-advanced" ref={advanced}>
+          <summary>{t('高级选项', 'Advanced options')}</summary>
+          <label>
+            {t('手动填写模型 ID', 'Enter a model ID')}
             <input
-              type="url"
-              value={endpoint}
+              value={model}
               autoCapitalize="none"
               spellCheck={false}
-              placeholder="https://example.com/v1"
-              onChange={(event) => setEndpoint(event.currentTarget.value)}
+              onChange={(event) => setModel(event.currentTarget.value)}
             />
           </label>
-          {!isLocalChat ? (
+          <label>
+            {t('配置名称', 'Display name')}
+            <input
+              value={label}
+              maxLength={60}
+              onChange={(event) => setLabel(event.currentTarget.value)}
+            />
+          </label>
+          {provider !== 'deepseek' ? (
+            <label className="provider-check">
+              <input
+                type="checkbox"
+                checked={images}
+                onChange={(event) => setImages(event.currentTarget.checked)}
+              />
+              {t('所选模型支持识图', 'The selected model accepts images')}
+            </label>
+          ) : null}
+          {provider === 'custom' && !isLocalChat ? (
             <label className="provider-check">
               <input
                 type="checkbox"
                 checked={viaSite}
-                onChange={(event) => setViaSite(event.currentTarget.checked)}
+                onChange={(event) => {
+                  setViaSite(event.currentTarget.checked)
+                  clearCatalog()
+                }}
               />
               {t(
-                '经站点转发（域名需加入站点白名单）',
+                '经站点转发（需域名白名单）',
                 'Forward through this site (domain must be allowlisted)'
               )}
             </label>
           ) : null}
+          <div className="provider-settings-row">
+            <Button size="m" type="button" variant="outlined" onClick={() => void connect('test')}>
+              {t('测试对话', 'Test chat')}
+            </Button>
+            {saved ? (
+              <Button
+                size="m"
+                type="button"
+                variant="outlined"
+                onClick={() => {
+                  if (
+                    !saveDeviceProfiles(
+                      profiles.filter(({ id }) => id !== saved.id),
+                      useProviders.getState().routeId
+                    )
+                  ) {
+                    setNotice(
+                      t('此设备无法移除此配置。', 'This device could not remove the configuration.')
+                    )
+                    return
+                  }
+                  selectProfile('')
+                  setNotice(t('已移除此配置。', 'Configuration removed.'))
+                }}
+              >
+                {t('移除此配置', 'Remove configuration')}
+              </Button>
+            ) : null}
+          </div>
           <p>
             {t(
-              '可填写 API 基础地址或完整 chat/completions 地址。浏览器直连需要中转服务允许跨域。',
-              'Enter the API base URL or full chat/completions URL. Direct use requires the relay to allow cross-origin requests.'
+              '密钥保存在此设备。测试对话会发送一条短消息。',
+              'The key is saved on this device. A chat test sends a short message.'
             )}
           </p>
-        </>
-      ) : null}
-      <label>
-        {t('模型 ID', 'Model ID')}
-        <input
-          value={model}
-          autoCapitalize="none"
-          spellCheck={false}
-          onChange={(event) => setModel(event.currentTarget.value)}
-        />
-      </label>
-      <label>
-        API Key
-        <input
-          type="password"
-          value={key}
-          autoComplete="off"
-          autoCapitalize="none"
-          spellCheck={false}
-          placeholder={
-            saved?.provider === provider
-              ? t('已保存，留空保留原密钥', 'Saved. Leave blank to keep.')
-              : ''
-          }
-          onChange={(event) => setKey(event.currentTarget.value)}
-        />
-      </label>
-      {provider !== 'deepseek' ? (
-        <label className="provider-check">
-          <input
-            type="checkbox"
-            checked={images}
-            onChange={(event) => setImages(event.currentTarget.checked)}
-          />
-          {t('所选模型支持识图', 'The selected model accepts images')}
-        </label>
-      ) : null}
-      <div className="provider-settings-row">
-        <Button size="m" type="submit" disabled={testing}>
-          {t('保存并使用', 'Save and use')}
-        </Button>
-        <Button
-          size="m"
-          variant="outlined"
-          disabled={testing}
-          onClick={() => void testConnection()}
-        >
-          {t('测试连接', 'Test connection')}
-        </Button>
-        <p>
-          {t(
-            '测试只发送一条短消息，可能消耗少量 API 额度。测试时不会发送草稿或附件。',
-            'This sends one short message and may use a small API allowance. Drafts and attachments are excluded.'
-          )}
-        </p>
-        {saved ? (
-          <Button
-            size="m"
-            variant="outlined"
-            onClick={() => {
-              if (
-                !saveDeviceProfiles(
-                  profiles.filter(({ id }) => id !== saved.id),
-                  useProviders.getState().routeId
-                )
-              ) {
-                setNotice(
-                  t('浏览器无法移除此配置。', 'This browser could not remove the configuration.')
-                )
-                return
-              }
-              selectProfile('')
-              setNotice(t('已移除此配置。', 'Configuration removed.'))
-            }}
-          >
-            {t('移除此配置', 'Remove configuration')}
-          </Button>
-        ) : null}
-      </div>
+        </details>
+      </fieldset>
       {notice ? <p role="status">{notice}</p> : null}
     </form>
   )

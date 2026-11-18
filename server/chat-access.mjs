@@ -145,7 +145,7 @@ const localBasePath = '/chat/local/'
 
 export async function handleLocalChat(request, env, url) {
   const path = url.pathname.slice(localBasePath.length)
-  if (path === 'api/chat') {
+  if (path === 'api/chat' || path === 'api/device-models') {
     if (request.method !== 'POST') return json('Method not allowed', 405)
     if (request.headers.get('Origin') !== url.origin) return json('Invalid request origin', 403)
     return handleApi(request, env, localBasePath, { deviceOnly: true })

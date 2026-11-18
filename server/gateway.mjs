@@ -1,6 +1,12 @@
 import { answerGuidance } from '../src/services/chat/answerGuidance.ts'
 import { MAX_COUNT } from '../src/services/attachmentLimits.ts'
-import devicePresets from '../src/services/deviceApiPresets.json' with { type: 'json' }
+import {
+  deviceEndpoint,
+  deviceModelList,
+  openCodeModelCatalog,
+  deviceApiPresets as devicePresets,
+} from '../src/services/deviceApi.ts'
+import { responseOutputText } from '../src/services/api/responsesRequest.ts'
 import {
   addSearchContext,
   searchSourcesHeader,
@@ -29,7 +35,7 @@ const RETRY_WITH_FALLBACK = new Set([429, 503])
 const IMAGE = /^image\/(png|jpeg|gif|webp)$/
 const REJECTED_IMAGE_STATUS = new Set([400, 415, 422])
 const DEVICE_ROUTE = 'device-api'
-function relayEndpoint(endpoint, allowed, site) {
+function relayEndpoint(endpoint, allowed, site, path = 'chat/completions') {
   if (typeof endpoint !== 'string' || endpoint.length > 2048) return null
   try {
     const url = new URL(endpoint)
@@ -39,7 +45,7 @@ function relayEndpoint(endpoint, allowed, site) {
       !url.username &&
       !url.password &&
       !url.hash &&
-      url.pathname.endsWith('/chat/completions') &&
+      url.pathname.endsWith('/' + path) &&
       origins.includes(url.origin)
       ? url.href
       : null
@@ -428,6 +434,19 @@ async function chatResponse(response, route, searchResults) {
       headers: { 'Content-Type': 'text/event-stream' },
     })
   }
+  if (route.protocol === 'responses' && contentType?.includes('application/json')) {
+    const output = await response.json().catch(() => null)
+    const text = responseOutputText(output)
+    if (text === undefined) return error(502, 'The model endpoint did not return a response')
+    const delta = { type: 'response.output_text.delta', delta: text }
+    const complete = { type: 'response.completed', response: { usage: output.usage } }
+    response = new Response(
+      `data: ${JSON.stringify(delta)}\n\ndata: ${JSON.stringify(complete)}\n\n`,
+      {
+        headers: { 'Content-Type': 'text/event-stream' },
+      }
+    )
+  }
   if (!response.body || !response.headers.get('Content-Type')?.includes('text/event-stream')) {
     await response.body?.cancel()
     return error(502, 'The model endpoint did not return an SSE stream')
@@ -471,6 +490,50 @@ async function answerWithAttachments(target, payload, routes, env, signal) {
   return response
 }
 
+async function listDeviceModels(request, env, deviceOnly) {
+  if (request.method !== 'POST') return error(405, 'Method not allowed')
+  const key = request.headers.get('X-SQRS-Device-Key')
+  const { provider, endpoint } = (await readJson(request)) ?? {}
+  if (!key || !/^[!-~]{1,512}$/.test(key)) return error(400, 'Invalid device API key')
+
+  const preset =
+    typeof provider === 'string' && Object.hasOwn(devicePresets, provider)
+      ? devicePresets[provider]
+      : null
+  if (!preset && (provider !== 'custom' || deviceOnly))
+    return error(403, '此入口无法通过站点读取该模型目录')
+
+  const origin = new URL(request.url).origin
+  const headers = { Accept: 'application/json' }
+  let url
+  if (preset?.protocol === 'gemini') {
+    url = preset.endpoint.replace(/\/$/, '')
+    headers['x-goog-api-key'] = key
+  } else if (preset?.protocol === 'anthropic') {
+    url = preset.endpoint.replace(/\/messages$/, '/models')
+    headers['x-api-key'] = key
+    headers['anthropic-version'] = '2023-06-01'
+  } else {
+    url = preset
+      ? deviceEndpoint(preset.endpoint, 'models', origin)
+      : relayEndpoint(endpoint, env.DEVICE_API_ALLOWED_ORIGINS, origin, 'models')
+    headers.Authorization = `Bearer ${key}`
+  }
+  if (!url) return error(403, '此中转域名尚未加入站点转发白名单')
+  const upstream = await fetchUpstream(url, { method: 'GET', headers, signal: request.signal })
+  if (!upstream.ok) {
+    await upstream.body?.cancel()
+    return error(upstream.status, 'The provider did not return a model catalog')
+  }
+  const models = deviceModelList(
+    await readJson(upstream),
+    preset?.protocol === 'gemini',
+    new URL(url).pathname === new URL(openCodeModelCatalog).pathname &&
+      new URL(url).origin === new URL(openCodeModelCatalog).origin
+  )
+  return Response.json({ data: models }, { headers: { 'Cache-Control': 'private, no-store' } })
+}
+
 export async function handleApi(
   request,
   env,
@@ -478,12 +541,23 @@ export async function handleApi(
   { sessionAuthorized = false, deviceOnly = false } = {}
 ) {
   const path = new URL(request.url).pathname.slice(basePath.length - 1)
-  if (deviceOnly && (path !== '/api/chat' || request.method !== 'POST'))
+  if (
+    deviceOnly &&
+    (!['/api/chat', '/api/device-models'].includes(path) || request.method !== 'POST')
+  )
     return error(403, 'This service requires private chat login')
   if (path === '/api/health' && request.method === 'GET') {
     return Response.json({ ok: true }, { headers: { 'Cache-Control': 'no-store' } })
   }
-  if (!['/api/catalog', '/api/chat', '/api/web-search', '/api/attachment-images'].includes(path))
+  if (
+    ![
+      '/api/catalog',
+      '/api/chat',
+      '/api/web-search',
+      '/api/attachment-images',
+      '/api/device-models',
+    ].includes(path)
+  )
     return error(404, 'Unknown API route')
   if (!sessionAuthorized && !deviceOnly) {
     if (!env.APP_ACCESS_TOKEN || env.APP_ACCESS_TOKEN.length < 16) {
@@ -494,6 +568,10 @@ export async function handleApi(
     }
   }
   try {
+    if (path === '/api/device-models') {
+      if (!sessionAuthorized && !deviceOnly) return error(403, 'Private chat login is required')
+      return await listDeviceModels(request, env, deviceOnly)
+    }
     const sharedSearch =
       !deviceOnly &&
       (sessionAuthorized || env.SEARCH_ALLOW_TAVILY_FALLBACK === 'true' || !!env.SEARCH_SEARXNG_URL)
@@ -586,7 +664,7 @@ export async function handleApi(
     const prompt = body.searchQuery ?? body.messages.at(-1).text.split('\n\n[File: ', 1)[0]
     if (body.route === DEVICE_ROUTE && (sessionAuthorized || deviceOnly)) {
       const key = request.headers.get('X-SQRS-Device-Key')
-      const { provider, model, images, endpoint } = body.device ?? {}
+      const { provider, model, images, endpoint, mode } = body.device ?? {}
       const custom = provider === 'custom'
       if (deviceOnly && custom) return error(403, '本地模式的自定义 API 须由浏览器直连')
       const preset =
@@ -595,6 +673,7 @@ export async function handleApi(
           : null
       if (
         (!custom && !preset) ||
+        (custom && mode !== undefined && !['openai', 'responses'].includes(mode)) ||
         typeof model !== 'string' ||
         !/^[A-Za-z0-9][A-Za-z0-9._:/-]{0,189}$/.test(model) ||
         (provider === 'gemini' && !/^[A-Za-z0-9._-]+$/.test(model)) ||
@@ -603,13 +682,18 @@ export async function handleApi(
       ) {
         return error(400, 'Invalid device API configuration')
       }
+      const protocol = preset?.protocol ?? mode ?? 'openai'
       const url = custom
-        ? relayEndpoint(endpoint, env.DEVICE_API_ALLOWED_ORIGINS, new URL(request.url).origin)
+        ? relayEndpoint(
+            endpoint,
+            env.DEVICE_API_ALLOWED_ORIGINS,
+            new URL(request.url).origin,
+            protocol === 'responses' ? 'responses' : 'chat/completions'
+          )
         : preset.endpoint
       if (!url) {
         return error(403, '此中转域名尚未加入站点转发白名单，可使用浏览器直连。')
       }
-      const protocol = preset?.protocol ?? 'openai'
       const device = {
         id: DEVICE_ROUTE,
         label: model,
@@ -632,7 +716,10 @@ export async function handleApi(
       if (body.probe === true) {
         const test = {
           ...device,
-          stream: device.protocol === 'openai' ? false : device.stream,
+          stream:
+            device.protocol === 'openai' || (custom && protocol === 'responses')
+              ? false
+              : device.stream,
         }
         const response = await upstream(
           test,
@@ -662,6 +749,12 @@ export async function handleApi(
         if (test.protocol === 'openai') {
           const result = await response.json().catch(() => null)
           if (!result?.choices?.[0]?.message) return error(502, 'Invalid chat completion response')
+        } else if (
+          test.protocol === 'responses' &&
+          response.headers.get('Content-Type')?.includes('application/json')
+        ) {
+          if (responseOutputText(await response.json().catch(() => null)) === undefined)
+            return error(502, 'Invalid Responses API result')
         } else {
           const valid = response.headers.get('Content-Type')?.includes('text/event-stream')
           await response.body?.cancel()
