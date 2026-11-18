@@ -532,35 +532,11 @@
   font-size: 16px;
 }
 
-.requestDetails,
-.quickPrompts {
+.requestDetails {
+  margin: 0 0 4px;
   color: var(--dsw-alias-label-2);
   font-size: 12px;
   overflow-wrap: anywhere;
-}
-
-.requestDetails {
-  margin: 0 0 4px;
-}
-
-.quickPrompts summary {
-  cursor: pointer;
-  width: fit-content;
-}
-
-.quickPrompts div {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-block: 5px;
-}
-
-.quickPrompts button {
-  padding: 5px 8px;
-  border: 1px solid var(--dsw-alias-border-l2);
-  border-radius: 8px;
-  color: inherit;
-  cursor: pointer;
 }
 
 .previewDialog {

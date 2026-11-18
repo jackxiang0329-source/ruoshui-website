@@ -48,7 +48,7 @@ export const en = {
     'Paste the key issued by your provider below. The app sends one short test message before opening the chat.',
   androidConnectModel: 'Connect a model',
   androidChangeProvider: 'Change provider',
-  androidComposerOptions: 'Send details and prompts',
+  androidComposerOptions: 'Send details',
   androidLocalHistory: 'Chats and attachments stay on this device. Clearing app data deletes them.',
   androidInstalledVersion: 'Installed Android version {version}',
   androidCheckUpdate: 'Check for updates',
@@ -74,18 +74,6 @@ export const en = {
   captureAttachmentPhoto: 'Capture and attach',
   attachmentCameraUnavailable: 'The web camera is unavailable. Try the system camera below.',
   attachmentPickerFallback: 'Picker did not open? Use the system controls',
-  mathQuickPrompts: 'Math prompts',
-  promptStrictProof: 'Rigorous proof',
-  promptStrictProofText:
-    'Give a rigorous proof. State the assumptions, theorems and deductions used at each step.',
-  promptCheckConditions: 'Check assumptions',
-  promptCheckConditionsText:
-    'Check whether the assumptions are sufficient. If an assumption is missing, give a counterexample and explain what could be added.',
-  promptHint: 'Hints only',
-  promptHintText: 'Give step-by-step hints first. Hold back the full solution.',
-  promptReview: 'Review my solution',
-  promptReviewText:
-    'Review my solution step by step. Identify the first error or gap and show how to fix it.',
   draftSaveFailed: 'The draft could not be saved. Keep this page open and copy any unsent text.',
   offlineDraftNotice:
     'You are offline. This draft stays on your device and can be sent when you reconnect.',

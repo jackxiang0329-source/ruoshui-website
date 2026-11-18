@@ -56,13 +56,6 @@ export const ChatInput = memo(function ChatInput({ sessionId }: { sessionId: str
   return <Input key={sessionId === null ? 'new' : `session:${sessionId}`} sessionId={sessionId} />
 })
 
-const quickPrompts = [
-  ['promptStrictProof', 'promptStrictProofText'],
-  ['promptCheckConditions', 'promptCheckConditionsText'],
-  ['promptHint', 'promptHintText'],
-  ['promptReview', 'promptReviewText'],
-] as const
-
 const Input = ({ sessionId }: { sessionId: string | null }) => {
   const t = useTranslate()
   const android = __PRIVATE_CHAT__ && isAndroidShell()
@@ -312,27 +305,6 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
             count: draft.allowReading && readsFiles ? attachments.length : 0,
           })
       : null
-  const promptButtons =
-    __PRIVATE_CHAT__ && sessionId !== null ? (
-      <div>
-        {quickPrompts.map(([label, prompt]) => (
-          <button
-            type="button"
-            key={label}
-            disabled={importingHistory}
-            onClick={(event) => {
-              setText([getDraft(sessionId).text.trimEnd(), t(prompt)].filter(Boolean).join('\n\n'))
-              setComposerOptions(false)
-              event.currentTarget.closest('details')?.removeAttribute('open')
-              textareaRef.current?.focus()
-            }}
-          >
-            {t(label)}
-          </button>
-        ))}
-      </div>
-    ) : null
-
   return (
     <div
       className={clsx(styles.wrapper, sessionId === null ? styles.home : styles.session)}
@@ -360,12 +332,6 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
         </p>
       ) : null}
       {requestInfo && !android ? <p className={styles.requestDetails}>{requestInfo}</p> : null}
-      {promptButtons && !android ? (
-        <details className={styles.quickPrompts}>
-          <summary>{t('mathQuickPrompts')}</summary>
-          {promptButtons}
-        </details>
-      ) : null}
       {android && composerOptions ? (
         <Modal
           title={t('androidComposerOptions')}
@@ -377,12 +343,6 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
         >
           <div className={styles.composerDetails}>
             {requestInfo ? <p className={styles.requestDetails}>{requestInfo}</p> : null}
-            {promptButtons ? (
-              <section className={styles.quickPrompts} aria-label={t('mathQuickPrompts')}>
-                <strong>{t('mathQuickPrompts')}</strong>
-                {promptButtons}
-              </section>
-            ) : null}
             {attachments.length ? (
               <p>
                 {t('dragFileDesc', attachmentLimits)} {t('attachmentReadNotice')}
@@ -463,7 +423,7 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
               </button>
             </Tooltip>
           ) : null}
-          {android && (requestInfo || promptButtons) ? (
+          {android && (requestInfo || attachments.length > 0) ? (
             <button
               type="button"
               ref={composerOptionsRef}
