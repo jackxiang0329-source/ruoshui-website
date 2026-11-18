@@ -357,7 +357,9 @@ function modelRequest(route, body) {
   const result = {
     model: route.model,
     stream: route.stream !== false,
-    ...(body.probe ? { max_tokens: route.maxTokens } : {}),
+    ...(body.probe
+      ? { [route.provider === 'openai' ? 'max_completion_tokens' : 'max_tokens']: route.maxTokens }
+      : {}),
     messages: [{ role: 'system', content: system }, ...messages],
   }
   if (route.thinking === 'effort' && body.thinking) result.reasoning_effort = route.effort ?? 'high'
@@ -528,8 +530,10 @@ async function listDeviceModels(request, env, deviceOnly) {
   const models = deviceModelList(
     await readJson(upstream),
     preset?.protocol === 'gemini',
-    new URL(url).pathname === new URL(openCodeModelCatalog).pathname &&
-      new URL(url).origin === new URL(openCodeModelCatalog).origin
+    url === openCodeModelCatalog &&
+      (!preset && typeof endpoint === 'string' && endpoint.endsWith('/responses')
+        ? 'responses'
+        : 'openai')
   )
   return Response.json({ data: models }, { headers: { 'Cache-Control': 'private, no-store' } })
 }
@@ -701,7 +705,7 @@ export async function handleApi(
         key,
         protocol,
         endpoint: protocol === 'gemini' ? `${url}${model}:streamGenerateContent?alt=sse` : url,
-        provider: provider === 'doubao' ? 'doubao' : null,
+        provider: provider === 'doubao' || provider === 'openai' ? provider : null,
         maxTokens: body.probe ? 64 : 8192,
         images: images === true && provider !== 'deepseek',
         pdf: null,

@@ -195,13 +195,13 @@
 
 .drawer {
   position: absolute;
-  inset: var(--chat-top-inset, 0px) var(--chat-right-inset, 0px) var(--chat-bottom-inset, 0px) auto;
+  inset: var(--chat-top-inset, 0px) auto var(--chat-bottom-inset, 0px) var(--chat-left-inset, 0px);
   box-sizing: border-box;
   min-block-size: 0;
   z-index: 800;
   touch-action: pan-y pinch-zoom;
   visibility: hidden;
-  transform: translate3d(100%, 0, 0);
+  transform: translate3d(-100%, 0, 0);
   will-change: transform;
 
   &[data-open] {

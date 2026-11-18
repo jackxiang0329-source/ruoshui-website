@@ -73,7 +73,7 @@ export const useMobileHistorySwipe = (frame: RefObject<HTMLDivElement>, enabled:
           open,
           width,
           dragging: false,
-          offset: open ? 0 : width,
+          offset: open ? 0 : -width,
         }
       }
     }
@@ -88,7 +88,7 @@ export const useMobileHistorySwipe = (frame: RefObject<HTMLDivElement>, enabled:
           clear()
           return
         }
-        const distance = dx * (gesture.open ? 1 : -1)
+        const distance = dx * (gesture.open ? -1 : 1)
         if (distance < -8) {
           clear()
           return
@@ -100,7 +100,10 @@ export const useMobileHistorySwipe = (frame: RefObject<HTMLDivElement>, enabled:
         root.setAttribute('data-history-dragging', '')
         root.setPointerCapture(event.pointerId)
       }
-      gesture.offset = Math.max(0, Math.min(gesture.width, (gesture.open ? 0 : gesture.width) + dx))
+      gesture.offset = Math.max(
+        -gesture.width,
+        Math.min(0, (gesture.open ? 0 : -gesture.width) + dx)
+      )
       if (!frameId) {
         frameId = requestAnimationFrame(() => {
           frameId = 0
@@ -124,7 +127,7 @@ export const useMobileHistorySwipe = (frame: RefObject<HTMLDivElement>, enabled:
         root.setAttribute('data-history-settling', '')
         window.clearTimeout(settleTimer)
         settleTimer = window.setTimeout(() => root.removeAttribute('data-history-settling'), 100)
-        const distance = (event.clientX - current.x) * (current.open ? 1 : -1)
+        const distance = (event.clientX - current.x) * (current.open ? -1 : 1)
         if (event.type === 'pointerup' && distance >= 34) {
           const active = document.activeElement
           if (active instanceof HTMLElement && root.contains(active) && active.matches(editable)) {

@@ -599,6 +599,6 @@ export async function loadDeviceModels(connection: DeviceConnection, signal: Abo
   return deviceModelList(
     await response.json(),
     false,
-    direct && endpoint?.split('?')[0] === openCodeModelCatalog
+    direct && endpoint?.split('?')[0] === openCodeModelCatalog && (connection.mode ?? 'openai')
   )
 }

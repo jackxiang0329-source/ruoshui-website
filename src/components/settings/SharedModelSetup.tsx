@@ -5,7 +5,7 @@ import { deviceApiPresets } from '../../services/deviceApi.js'
 import { readSharedDeviceApi } from '../../services/deviceApiShare.js'
 import { Button } from '../base/Button.js'
 import { Modal } from '../base/Modal.js'
-import { DeviceApiForm } from './ProviderSettings.js'
+import { DeviceApiForm } from './DeviceApiForm.js'
 
 const pasteEvent = 'sqrs:paste-model-link'
 

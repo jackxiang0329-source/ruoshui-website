@@ -1,0 +1,95 @@
+.dialog {
+  inline-size: 460px;
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+
+.choices button,
+.catalog button {
+  min-height: 42px;
+  height: auto;
+  padding-block: 7px;
+  white-space: normal;
+  text-align: center;
+}
+
+.catalog {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.catalog button {
+  min-width: 0;
+  padding-inline: 8px;
+}
+
+.secondary {
+  display: flex;
+  justify-content: center;
+  margin-top: 14px;
+}
+
+.listHeading,
+.savedModels li,
+.modelActions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.listHeading,
+.savedModels li {
+  justify-content: space-between;
+}
+
+.savedModels {
+  padding: 0;
+  margin: 0;
+  border-top: 1px solid var(--dsw-alias-border-l2);
+  list-style: none;
+}
+
+.savedModels li {
+  padding: 10px 0;
+  border-bottom: 1px solid var(--dsw-alias-border-l2);
+}
+
+.savedModelName {
+  display: grid;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.savedModelName span {
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+}
+
+.modelActions {
+  flex-wrap: wrap;
+  justify-content: end;
+}
+
+.current {
+  color: var(--dsw-alias-brand-text);
+  white-space: nowrap;
+  font-size: 12px;
+}
+
+.modelAdvanced summary {
+  width: fit-content;
+  cursor: pointer;
+}
+
+.modelAdvanced[open] > :not(summary) {
+  margin-block-start: 10px;
+}

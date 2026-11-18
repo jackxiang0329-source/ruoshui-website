@@ -2,6 +2,39 @@ import presets from './deviceApiPresets.json' with { type: 'json' }
 
 export const deviceApiPresets = presets
 export type DeviceProvider = keyof typeof presets | 'custom'
+export const officialDeviceProviders = [
+  'openai',
+  'claude',
+  'gemini',
+  'xai',
+  'mistral',
+  'cohere',
+  'qwen',
+  'doubao',
+  'kimi',
+  'zhipu',
+  'minimax',
+  'hunyuan',
+  'baidu',
+  'stepfun',
+  'mimo',
+  'spark',
+  'openai-responses',
+] as const satisfies readonly DeviceProvider[]
+
+export const relayDeviceProviders = [
+  'openrouter',
+  'siliconflow',
+  'opencode-console',
+  'nvidia',
+  'groq',
+  'together',
+  'fireworks',
+  'deepinfra',
+  'huggingface',
+  'vercel-ai-gateway',
+] as const satisfies readonly DeviceProvider[]
+
 export type DeviceMode = 'openai' | 'responses'
 export type DeviceConnection = {
   provider: DeviceProvider
@@ -58,7 +91,7 @@ export function compatibleEndpoint(value: string, mode: DeviceMode = 'openai') {
 export function deviceModelList(
   payload: unknown,
   gemini = false,
-  externalOpenCode = false
+  openCodeMode: DeviceMode | false = false
 ): DeviceModel[] {
   if (typeof payload !== 'object' || !payload) {
     return []
@@ -76,9 +109,14 @@ export function deviceModelList(
       typeof id !== 'string' ||
       !deviceModelPattern.test(id) ||
       models.has(id) ||
-      (externalOpenCode &&
+      (openCodeMode &&
         (id.endsWith('-free') ||
-          (entry.cost?.text?.input?.price === 0 && entry.cost?.text?.output?.price === 0))) ||
+          (entry.cost?.text?.input?.price === 0 && entry.cost?.text?.output?.price === 0) ||
+          (entry.api &&
+            !Object.hasOwn(
+              entry.api,
+              openCodeMode === 'responses' ? 'responses' : 'chat-completions'
+            )))) ||
       /(?:^|[/:_.-])(?:embeddings?|rerank(?:er)?|moderation|whisper|tts|transcribe|realtime|diffusion|dall-e|gpt-image)(?:$|[/:_.-])/i.test(
         id
       ) ||

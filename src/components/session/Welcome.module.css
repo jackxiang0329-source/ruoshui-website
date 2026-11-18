@@ -86,7 +86,8 @@
 }
 
 .apiSetup h2 {
-  margin: 0 0 4px;
+  margin: 0 0 12px;
+  text-align: center;
   font-size: 16px;
   font-weight: 600;
 }
@@ -98,32 +99,20 @@
   line-height: 1.5;
 }
 
-.apiSetupOptions,
-.apiSetupLinks {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-block-start: 12px;
+.setupImport {
+  margin-top: 12px;
+  font-size: 12px;
+  color: var(--dsw-alias-label-secondary);
 }
 
-.apiSetupHelp {
-  margin-block-start: 14px;
-  font-size: 13px;
-}
-
-.apiSetupHelp summary {
+.setupImport summary {
   cursor: pointer;
+  width: fit-content;
+  margin-inline: auto;
 }
 
-.apiSetupHelp p {
-  margin-block-start: 8px;
-}
-
-.setupDialog {
-  inline-size: 420px;
-  max-height: calc(100dvh - 32px);
-  overflow-y: auto;
-  overscroll-behavior: contain;
+.setupImport[open] > :not(summary) {
+  margin: 8px 4px 0;
 }
 
 :global([data-mobile-viewport]) .apiSetup {
@@ -139,11 +128,6 @@
 .setupCenter .greeting {
   padding: 0;
   margin: 0 0 22px;
-}
-
-.compactSetup button {
-  min-height: 44px;
-  padding-inline: 24px;
 }
 
 .compactSetup p {

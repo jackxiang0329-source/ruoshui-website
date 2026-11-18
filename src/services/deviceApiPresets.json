@@ -4,97 +4,223 @@
     "model": "deepseek-flash",
     "endpoint": "https://api.deepseek.com/chat/completions",
     "protocol": "openai",
-    "images": false
+    "images": false,
+    "keyUrl": "https://platform.deepseek.com/api_keys"
   },
   "openai": {
     "label": "OpenAI",
     "model": "gpt-5.4",
     "endpoint": "https://api.openai.com/v1/chat/completions",
     "protocol": "openai",
-    "images": true
+    "images": true,
+    "keyUrl": "https://platform.openai.com/api-keys"
   },
   "openai-responses": {
     "label": "OpenAI Responses",
     "model": "",
     "endpoint": "https://api.openai.com/v1/responses",
     "protocol": "responses",
-    "images": true
+    "images": true,
+    "keyUrl": "https://platform.openai.com/api-keys"
   },
   "claude": {
     "label": "Anthropic Claude",
     "model": "",
     "endpoint": "https://api.anthropic.com/v1/messages",
     "protocol": "anthropic",
-    "images": true
+    "images": true,
+    "keyUrl": "https://console.anthropic.com/settings/keys"
   },
   "gemini": {
     "label": "Google Gemini",
     "model": "",
     "endpoint": "https://generativelanguage.googleapis.com/v1beta/models/",
     "protocol": "gemini",
-    "images": true
+    "images": true,
+    "keyUrl": "https://aistudio.google.com/apikey"
   },
   "opencode-console": {
     "label": "OpenCode Console",
-    "model": "kimi-k3",
+    "model": "",
     "endpoint": "https://opencode.ai/inference/openai/v1/chat/completions",
     "protocol": "openai",
-    "images": true
+    "images": true,
+    "keyUrl": "https://opencode.ai/docs/console/"
   },
   "openrouter": {
     "label": "OpenRouter",
     "model": "",
     "endpoint": "https://openrouter.ai/api/v1/chat/completions",
     "protocol": "openai",
-    "images": false
+    "images": false,
+    "keyUrl": "https://openrouter.ai/settings/keys"
   },
   "qwen": {
     "label": "通义千问",
     "model": "",
     "endpoint": "https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions",
     "protocol": "openai",
-    "images": false
+    "images": false,
+    "keyUrl": "https://bailian.console.aliyun.com/"
   },
   "doubao": {
     "label": "火山方舟",
     "model": "",
     "endpoint": "https://ark.cn-beijing.volces.com/api/v3/responses",
     "protocol": "responses",
-    "images": false
+    "images": false,
+    "keyUrl": "https://console.volcengine.com/ark/"
   },
   "kimi": {
     "label": "月之暗面 Kimi",
     "model": "",
     "endpoint": "https://api.moonshot.cn/v1/chat/completions",
     "protocol": "openai",
-    "images": false
+    "images": false,
+    "keyUrl": "https://platform.moonshot.cn/console/api-keys"
   },
   "siliconflow": {
     "label": "硅基流动",
     "model": "",
     "endpoint": "https://api.siliconflow.cn/v1/chat/completions",
     "protocol": "openai",
-    "images": false
+    "images": false,
+    "keyUrl": "https://cloud.siliconflow.cn/account/ak"
   },
   "groq": {
     "label": "Groq",
     "model": "",
     "endpoint": "https://api.groq.com/openai/v1/chat/completions",
     "protocol": "openai",
-    "images": false
+    "images": false,
+    "keyUrl": "https://console.groq.com/keys"
   },
   "mistral": {
     "label": "Mistral",
     "model": "",
-    "endpoint": "https://api.mistral.ai/openai/v1/chat/completions",
+    "endpoint": "https://api.mistral.ai/v1/chat/completions",
     "protocol": "openai",
-    "images": false
+    "images": false,
+    "keyUrl": "https://console.mistral.ai/"
   },
   "nvidia": {
-    "label": "NVIDIA",
+    "label": "NVIDIA NIM",
     "model": "",
     "endpoint": "https://integrate.api.nvidia.com/v1/chat/completions",
     "protocol": "openai",
-    "images": false
+    "images": false,
+    "keyUrl": "https://build.nvidia.com/"
+  },
+  "xai": {
+    "label": "xAI Grok",
+    "model": "",
+    "endpoint": "https://api.x.ai/v1/chat/completions",
+    "protocol": "openai",
+    "images": false,
+    "keyUrl": "https://console.x.ai/"
+  },
+  "cohere": {
+    "label": "Cohere",
+    "model": "",
+    "endpoint": "https://api.cohere.ai/compatibility/v1/chat/completions",
+    "protocol": "openai",
+    "images": false,
+    "keyUrl": "https://dashboard.cohere.com/api-keys"
+  },
+  "zhipu": {
+    "label": "智谱 GLM",
+    "model": "",
+    "endpoint": "https://open.bigmodel.cn/api/paas/v4/chat/completions",
+    "protocol": "openai",
+    "images": false,
+    "keyUrl": "https://open.bigmodel.cn/usercenter/apikeys"
+  },
+  "minimax": {
+    "label": "MiniMax",
+    "model": "",
+    "endpoint": "https://api.minimax.io/v1/chat/completions",
+    "protocol": "openai",
+    "images": false,
+    "keyUrl": "https://platform.minimax.io/"
+  },
+  "hunyuan": {
+    "label": "腾讯混元",
+    "model": "",
+    "endpoint": "https://api.hunyuan.cloud.tencent.com/v1/chat/completions",
+    "protocol": "openai",
+    "images": false,
+    "keyUrl": "https://console.cloud.tencent.com/hunyuan"
+  },
+  "baidu": {
+    "label": "百度千帆",
+    "model": "",
+    "endpoint": "https://qianfan.baidubce.com/v2/chat/completions",
+    "protocol": "openai",
+    "images": false,
+    "keyUrl": "https://console.bce.baidu.com/qianfan/"
+  },
+  "stepfun": {
+    "label": "阶跃星辰",
+    "model": "",
+    "endpoint": "https://api.stepfun.com/v1/chat/completions",
+    "protocol": "openai",
+    "images": false,
+    "keyUrl": "https://platform.stepfun.com/"
+  },
+  "mimo": {
+    "label": "小米 MiMo",
+    "model": "",
+    "endpoint": "https://api.xiaomimimo.com/v1/chat/completions",
+    "protocol": "openai",
+    "images": false,
+    "keyUrl": "https://platform.xiaomimimo.com/"
+  },
+  "spark": {
+    "label": "讯飞星火",
+    "model": "4.0Ultra",
+    "endpoint": "https://spark-api-open.xf-yun.com/v1/chat/completions",
+    "protocol": "openai",
+    "images": false,
+    "keyUrl": "https://www.xfyun.cn/doc/spark/HTTP%E8%B0%83%E7%94%A8%E6%96%87%E6%A1%A3.html"
+  },
+  "together": {
+    "label": "Together AI",
+    "model": "",
+    "endpoint": "https://api.together.ai/v1/chat/completions",
+    "protocol": "openai",
+    "images": false,
+    "keyUrl": "https://api.together.ai/settings/api-keys"
+  },
+  "fireworks": {
+    "label": "Fireworks AI",
+    "model": "",
+    "endpoint": "https://api.fireworks.ai/inference/v1/chat/completions",
+    "protocol": "openai",
+    "images": false,
+    "keyUrl": "https://app.fireworks.ai/"
+  },
+  "deepinfra": {
+    "label": "DeepInfra",
+    "model": "",
+    "endpoint": "https://api.deepinfra.com/v1/openai/chat/completions",
+    "protocol": "openai",
+    "images": false,
+    "keyUrl": "https://deepinfra.com/dash/api_keys"
+  },
+  "huggingface": {
+    "label": "Hugging Face",
+    "model": "",
+    "endpoint": "https://router.huggingface.co/v1/chat/completions",
+    "protocol": "openai",
+    "images": false,
+    "keyUrl": "https://huggingface.co/settings/tokens"
+  },
+  "vercel-ai-gateway": {
+    "label": "Vercel AI Gateway",
+    "model": "",
+    "endpoint": "https://ai-gateway.vercel.sh/v1/chat/completions",
+    "protocol": "openai",
+    "images": false,
+    "keyUrl": "https://vercel.com/ai-gateway"
   }
 }
