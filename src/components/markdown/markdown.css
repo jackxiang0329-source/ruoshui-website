@@ -467,3 +467,27 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+/* Phone screenshots should contain the complete formula without sideways scrolling.
+   The React math renderer measures KaTeX and reduces its font size only if needed. */
+@media (max-width: 767px), (hover: none) and (pointer: coarse) {
+  .ds-markdown-math.katex-display {
+    box-sizing: border-box;
+    width: 100%;
+    overflow: visible;
+    padding: 4px 0;
+  }
+
+  .ds-markdown-math.katex-display > .katex {
+    display: inline-block;
+    width: max-content;
+    min-width: 0;
+    white-space: nowrap;
+  }
+
+  .ds-markdown .ds-inline-math {
+    display: inline-block;
+    vertical-align: middle;
+    white-space: nowrap;
+  }
+}
