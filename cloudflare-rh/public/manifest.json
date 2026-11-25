@@ -1,6 +1,6 @@
 {
-  "release": "2.1.1",
-  "sourceCommit": "e2b51b39e329412a4126199863520e74fd6d0e34",
+  "release": "2.2.0",
+  "sourceCommit": "b10f0d95a4ae7fc852a085bdd33d923d45ca477d",
   "history": 186,
   "source": "https://rh-shrink.github.io/",
   "refreshSeconds": 60,
