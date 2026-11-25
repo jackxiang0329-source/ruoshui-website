@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "asOf": "2026-11-25",
   "title": "数学难题研究观测站",
   "groups": [
@@ -52,7 +52,42 @@
       "adapters": [
         "rh-shrink",
         "proof-explorer"
-      ]
+      ],
+      "progress": [
+        {
+          "date": "2026-11-25",
+          "type": "Lean 源码",
+          "title": "Lean 社区形式化工程",
+          "url": "https://github.com/leanprover-community/riemann-hypothesis",
+          "note": "持续优化的公开源码；提交不自动等同独立验证。",
+          "checked": "2026-11-25"
+        },
+        {
+          "date": "2026-11-25",
+          "type": "动态网站",
+          "title": "RH Shrink",
+          "url": "https://rh-shrink.github.io/",
+          "note": "代码规模与依赖统计，非证明认证。",
+          "checked": "2026-11-25"
+        },
+        {
+          "date": "2026-11-25",
+          "type": "动态网站",
+          "title": "VerifyTask",
+          "url": "https://riemann.verifytask.cn/",
+          "note": "竞赛子集压缩与模型研究。",
+          "checked": "2026-11-25"
+        },
+        {
+          "date": "2026-11-25",
+          "type": "核验网站",
+          "title": "MIT 独立验证记录",
+          "url": "https://math.mit.edu/~drew/grh/",
+          "note": "逐项核验状态以原站为准。",
+          "checked": "2026-11-25"
+        }
+      ],
+      "progressNote": "资料收录截至 2026-11-25；日期为发表或收录日期，未标明精确发表日期的项目按收录日记录，不声称逐条实时更新。"
     },
     {
       "id": "p-vs-np",
@@ -63,7 +98,7 @@
       "field": "计算复杂性",
       "status": "open",
       "label": "未解决",
-      "integration": "reserved",
+      "integration": "resource-index",
       "summary": "多项式时间可验证的判定问题是否都能在多项式时间内求解？",
       "statement": "P = NP？",
       "sources": [
@@ -79,14 +114,51 @@
       ],
       "modules": {
         "overview": "available",
-        "formalization": "reserved",
+        "formalization": "indexed",
         "compression": "not-applicable-until-source",
         "verification": "reserved",
-        "literature": "reserved",
-        "timeline": "reserved"
+        "literature": "available",
+        "timeline": "available"
       },
       "metrics": null,
-      "adapters": []
+      "adapters": [
+        "curated-literature"
+      ],
+      "progress": [
+        {
+          "date": "2026-09-21",
+          "type": "形式化预印本",
+          "title": "Formalizing PARITY Circuit Lower Bounds in Lean",
+          "url": "https://arxiv.org/abs/2609.24188",
+          "note": "特定电路下界形式化，不是 P≠NP 的证明。",
+          "checked": "2026-11-25"
+        },
+        {
+          "date": "2026-09-21",
+          "type": "Lean 源码",
+          "title": "Circuit complexity",
+          "url": "https://github.com/formalcs/circuit-complexity",
+          "note": "上述论文所列代码；本站未重新编译。",
+          "checked": "2026-11-25"
+        },
+        {
+          "date": "2025-12-03",
+          "type": "官方讲座",
+          "title": "Madhu Sudan：P vs NP",
+          "url": "https://www.claymath.org/events/millennium-prize-problems-lecture-series/",
+          "note": "CMI 专题讲座，提供问题背景。",
+          "checked": "2026-11-25"
+        },
+        {
+          "date": "2026-11-25",
+          "type": "研究网站",
+          "title": "PNP Labs",
+          "url": "https://pnplabs.com.au/",
+          "note": "形式化研究项目，尚未解决 P 与 NP。",
+          "checked": "2026-11-25"
+        }
+      ],
+      "progressNote": "资料收录截至 2026-11-25；日期为发表或收录日期，未标明精确发表日期的项目按收录日记录，不声称逐条实时更新。"
     },
     {
       "id": "hodge",
@@ -97,7 +169,7 @@
       "field": "代数几何",
       "status": "open",
       "label": "未解决",
-      "integration": "reserved",
+      "integration": "resource-index",
       "summary": "光滑复射影代数簇上的有理霍奇类是否由代数循环的上同调类生成？",
       "statement": "每个有理 (p,p) 型霍奇类应为代数循环类的有理线性组合。",
       "sources": [
@@ -113,14 +185,51 @@
       ],
       "modules": {
         "overview": "available",
-        "formalization": "reserved",
+        "formalization": "indexed",
         "compression": "not-applicable-until-source",
         "verification": "reserved",
-        "literature": "reserved",
-        "timeline": "reserved"
+        "literature": "available",
+        "timeline": "available"
       },
       "metrics": null,
-      "adapters": []
+      "adapters": [
+        "curated-literature"
+      ],
+      "progress": [
+        {
+          "date": "2025-09-27",
+          "type": "研究预印本",
+          "title": "Markman：Secant sheaves and Weil classes on abelian varieties",
+          "url": "https://arxiv.org/abs/2509.23403",
+          "note": "综述 Weil 型阿贝尔簇代数循环相关进展；不能推出一般霍奇猜想。",
+          "checked": "2026-11-25"
+        },
+        {
+          "date": "2025-06-08",
+          "type": "特殊情形预印本",
+          "title": "Markman：Cycles on abelian 2n-folds of Weil type",
+          "url": "https://arxiv.org/abs/2502.03415",
+          "note": "作者给出特定 Weil 型六维阿贝尔簇的代数性，并推得阿贝尔四维簇的结果。",
+          "checked": "2026-11-25"
+        },
+        {
+          "date": "2026-11-25",
+          "type": "条件性 Lean 项目",
+          "title": "Markman 四维阿贝尔簇条件性形式化",
+          "url": "https://github.com/vltanh/lean4-markman25-hodge-abelian-fourfolds",
+          "note": "项目保留部分几何假设；非无条件完整证明。",
+          "checked": "2026-11-25"
+        },
+        {
+          "date": "2026-11-25",
+          "type": "研究网站",
+          "title": "OpenMath：Hodge conjecture",
+          "url": "https://openmath.dev/problems/hodge-conjecture",
+          "note": "特殊情形及文献证据索引。",
+          "checked": "2026-11-25"
+        }
+      ],
+      "progressNote": "资料收录截至 2026-11-25；日期为发表或收录日期，未标明精确发表日期的项目按收录日记录，不声称逐条实时更新。"
     },
     {
       "id": "bsd",
@@ -131,7 +240,7 @@
       "field": "算术几何",
       "status": "open",
       "label": "未解决",
-      "integration": "reserved",
+      "integration": "resource-index",
       "summary": "椭圆曲线的有理点群秩与其 L 函数在 s=1 处的零点阶数相等。",
       "statement": "rank E(ℚ) = ordₛ₌₁ L(E,s)，并有首项公式的精细版本。",
       "sources": [
@@ -147,14 +256,59 @@
       ],
       "modules": {
         "overview": "available",
-        "formalization": "reserved",
+        "formalization": "indexed",
         "compression": "not-applicable-until-source",
         "verification": "reserved",
-        "literature": "reserved",
-        "timeline": "reserved"
+        "literature": "available",
+        "timeline": "available"
       },
       "metrics": null,
-      "adapters": []
+      "adapters": [
+        "curated-literature"
+      ],
+      "progress": [
+        {
+          "date": "2026-08-26",
+          "type": "综述预印本",
+          "title": "Introduction to the Birch and Swinnerton-Dyer Conjecture",
+          "url": "https://arxiv.org/abs/2608.25975",
+          "note": "介绍代数秩及解析秩。",
+          "checked": "2026-11-25"
+        },
+        {
+          "date": "2026-08-12",
+          "type": "条件性预印本",
+          "title": "A p-part Birch and Swinnerton-Dyer Formula",
+          "url": "https://arxiv.org/abs/2608.11969",
+          "note": "在 Iwasawa 主猜想及其他条件下研究解析秩一的 p 部分公式。",
+          "checked": "2026-11-25"
+        },
+        {
+          "date": "2026-11-25",
+          "type": "数据库",
+          "title": "LMFDB 椭圆曲线数据库",
+          "url": "https://www.lmfdb.org/EllipticCurve/",
+          "note": "可查椭圆曲线、秩及 L 函数数据；计算不等于一般猜想证明。",
+          "checked": "2026-11-25"
+        },
+        {
+          "date": "2026-11-25",
+          "type": "研究代码与 Lean 证书",
+          "title": "BSD conjecture research repository",
+          "url": "https://github.com/creelie/The-Birch-and-Swinnerton-Dyer-BSD-conjecture",
+          "note": "研究资料、代码与证书索引；项目中未经同行评议的声明不视为定论。",
+          "checked": "2026-11-25"
+        },
+        {
+          "date": "2026-11-25",
+          "type": "官方研究活动",
+          "title": "CMI：BSD and Related Problems — Recent Results",
+          "url": "https://www.claymath.org/events/the-birch-and-swinnerton-dyer-conjecture-and-related-problems-recent-results/",
+          "note": "近期结果与专题活动。",
+          "checked": "2026-11-25"
+        }
+      ],
+      "progressNote": "资料收录截至 2026-11-25；日期为发表或收录日期，未标明精确发表日期的项目按收录日记录，不声称逐条实时更新。"
     },
     {
       "id": "navier-stokes",
@@ -164,8 +318,8 @@
       "symbol": "∇",
       "field": "偏微分方程",
       "status": "active-review",
-      "label": "CMI：Active",
-      "integration": "reserved",
+      "label": "证明声明待审查",
+      "integration": "resource-index",
       "summary": "三维不可压缩流体方程在规定初值条件下的全局光滑解存在性，或有限时奇性构造。",
       "statement": "研究三维不可压缩 Navier–Stokes 方程的全局正则性与奇性。具体条件以 CMI 正式问题为准。",
       "sources": [
@@ -181,14 +335,59 @@
       ],
       "modules": {
         "overview": "available",
-        "formalization": "reserved",
+        "formalization": "indexed",
         "compression": "not-applicable-until-source",
         "verification": "reserved",
-        "literature": "reserved",
-        "timeline": "reserved"
+        "literature": "available",
+        "timeline": "available"
       },
       "metrics": null,
-      "adapters": []
+      "adapters": [
+        "curated-literature"
+      ],
+      "progress": [
+        {
+          "date": "2026-09-11",
+          "type": "官方声明",
+          "title": "CMI：Navier–Stokes Announcement",
+          "url": "https://www.claymath.org/news/navier-stokes-announcement/",
+          "note": "官方对近期证明声明的说明；奖项状态以 CMI 为准。",
+          "checked": "2026-11-25"
+        },
+        {
+          "date": "2026-09-08",
+          "type": "证明声明",
+          "title": "OpenAI：On the Navier–Stokes Millennium Prize Problem",
+          "url": "https://openai.com/index/navier-stokes-solution/",
+          "note": "发布有限时间奇性构造及 Lean 形式化，记录为待学界审查的证明声明。",
+          "checked": "2026-11-25"
+        },
+        {
+          "date": "2026-09-08",
+          "type": "Lean 源码",
+          "title": "NavierStokesAndEuler",
+          "url": "https://github.com/openai/NavierStokesAndEuler",
+          "note": "公开 Lean 证书、命题映射及论文入口；本站未独立重编译。",
+          "checked": "2026-11-25"
+        },
+        {
+          "date": "2026-10-06",
+          "type": "审查预印本",
+          "title": "Navier-Stokes lost in translation",
+          "url": "https://arxiv.org/abs/2610.08144",
+          "note": "讨论自然语言与形式化命题的一致性问题，作为审查材料，不将质疑直接等同反证。",
+          "checked": "2026-11-25"
+        },
+        {
+          "date": "2026-11-25",
+          "type": "Lean 命题库",
+          "title": "FormalConjectures",
+          "url": "https://github.com/google-deepmind/formal-conjectures",
+          "note": "对照正式命题及相关证明链接。",
+          "checked": "2026-11-25"
+        }
+      ],
+      "progressNote": "资料收录截至 2026-11-25；日期为发表或收录日期，未标明精确发表日期的项目按收录日记录，不声称逐条实时更新。"
     },
     {
       "id": "yang-mills",
@@ -199,7 +398,7 @@
       "field": "数学物理",
       "status": "open",
       "label": "未解决",
-      "integration": "reserved",
+      "integration": "resource-index",
       "summary": "严格构造四维量子杨–米尔斯理论，并证明正的质量间隙。",
       "statement": "对任意紧致单李群构造满足所需公理的非平凡四维量子杨–米尔斯理论，并证明质量间隙为正。",
       "sources": [
@@ -215,14 +414,51 @@
       ],
       "modules": {
         "overview": "available",
-        "formalization": "reserved",
+        "formalization": "indexed",
         "compression": "not-applicable-until-source",
         "verification": "reserved",
-        "literature": "reserved",
-        "timeline": "reserved"
+        "literature": "available",
+        "timeline": "available"
       },
       "metrics": null,
-      "adapters": []
+      "adapters": [
+        "curated-literature"
+      ],
+      "progress": [
+        {
+          "date": "2026-01",
+          "type": "综述论文",
+          "title": "The Yang–Mills Millennium problem",
+          "url": "https://www.nature.com/articles/s42254-025-00909-2",
+          "note": "Nature Reviews Physics 8, 86–97；综述四维理论与质量间隙的研究现状。",
+          "checked": "2026-11-25"
+        },
+        {
+          "date": "2026-11-25",
+          "type": "研究网站",
+          "title": "Yang–Mills research atlas",
+          "url": "https://yangmills.qft.org/research/",
+          "note": "区分格点、低维、条件性与连续四维结果。",
+          "checked": "2026-11-25"
+        },
+        {
+          "date": "2026-11-21",
+          "type": "未同行评议预印本",
+          "title": "Towards the Yang-Mills Mass Gap via Gauge-Orbit Curvature",
+          "url": "https://www.cambridge.org/engage/coe/article-details/6afe4106dde969e144c1da6e",
+          "note": "强耦合界与格点数据分析；不视为解决连续四维质量间隙。",
+          "checked": "2026-11-25"
+        },
+        {
+          "date": "2026-11-25",
+          "type": "Lean 基础库",
+          "title": "Mathlib",
+          "url": "https://github.com/leanprover-community/mathlib4",
+          "note": "相关数学基础资源；未确认完整 Yang–Mills 证明工程。",
+          "checked": "2026-11-25"
+        }
+      ],
+      "progressNote": "资料收录截至 2026-11-25；日期为发表或收录日期，未标明精确发表日期的项目按收录日记录，不声称逐条实时更新。"
     },
     {
       "id": "poincare",
@@ -249,14 +485,51 @@
       ],
       "modules": {
         "overview": "available",
-        "formalization": "reserved",
+        "formalization": "indexed",
         "compression": "not-applicable-until-source",
         "verification": "reserved",
-        "literature": "reserved",
-        "timeline": "reserved"
+        "literature": "available",
+        "timeline": "available"
       },
       "metrics": null,
-      "adapters": []
+      "adapters": [
+        "curated-literature"
+      ],
+      "progress": [
+        {
+          "date": "2026-09-27",
+          "type": "形式化预印本",
+          "title": "A Lean Formalization of the Hamilton–Perelman Proof",
+          "url": "https://arxiv.org/abs/2609.33842",
+          "note": "作者报告三维庞加莱猜想的 Hamilton–Perelman 路线形式化。",
+          "checked": "2026-11-25"
+        },
+        {
+          "date": "2026-10-06",
+          "type": "形式化预印本",
+          "title": "An AI-Assisted Formalization of the Poincaré Conjecture",
+          "url": "https://arxiv.org/abs/2610.08329",
+          "note": "AI 辅助 Lean 形式化报告；本站未重新核验。",
+          "checked": "2026-11-25"
+        },
+        {
+          "date": "2026-11-11",
+          "type": "研究网站与形式化解读",
+          "title": "MathDB：Poincaré conjecture",
+          "url": "https://mathdb.com/p/316224/poincare-conjecture",
+          "note": "包含 Ricci 流手术与 Lean 形式化解读、代码入口。",
+          "checked": "2026-11-25"
+        },
+        {
+          "date": "2026-11-25",
+          "type": "经典证明资料",
+          "title": "CMI：Ricci Flow and the Poincaré Conjecture",
+          "url": "https://www.claymath.org/resource/ricci-flow-and-the-poincare-conjecture/",
+          "note": "经典证明详解。",
+          "checked": "2026-11-25"
+        }
+      ],
+      "progressNote": "资料收录截至 2026-11-25；日期为发表或收录日期，未标明精确发表日期的项目按收录日记录，不声称逐条实时更新。"
     },
     {
       "id": "goldbach",
@@ -267,7 +540,7 @@
       "field": "解析数论",
       "status": "open",
       "label": "未解决",
-      "integration": "reserved",
+      "integration": "resource-index",
       "summary": "每个不小于 4 的偶数能否写成两个素数之和？弱哥德巴赫猜想已由 Helfgott 证明，不等于强猜想。",
       "statement": "∀ 偶数 n≥4，存在素数 p,q，使 n=p+q。",
       "sources": [
@@ -288,21 +561,82 @@
       ],
       "modules": {
         "overview": "available",
-        "formalization": "reserved",
+        "formalization": "indexed",
         "compression": "not-applicable-until-source",
         "verification": "reserved",
-        "literature": "reserved",
-        "timeline": "reserved"
+        "literature": "available",
+        "timeline": "available"
       },
       "metrics": null,
-      "adapters": []
+      "adapters": [
+        "curated-literature"
+      ],
+      "progress": [
+        {
+          "date": "2026-11-25",
+          "type": "Lean 源码",
+          "title": "Goldbach Lean：陈氏定理与 Li–Liu 项目",
+          "url": "https://github.com/subfish-zhou/goldbach-lean",
+          "note": "项目报告 1+2 与 1+1.9 形式化；并非强哥德巴赫猜想。",
+          "checked": "2026-11-25"
+        },
+        {
+          "date": "2026-11-25",
+          "type": "研究网站",
+          "title": "Goldbach Lean",
+          "url": "https://subfish-zhou.github.io/goldbach-lean/",
+          "note": "论文到 Lean 的对应关系及项目进展。",
+          "checked": "2026-11-25"
+        },
+        {
+          "date": "2026-08-29",
+          "type": "Lean 源码",
+          "title": "Ternary Goldbach Lean",
+          "url": "https://github.com/gersh/ternary-goldbach-lean",
+          "note": "弱猜想的形式化及其有限计算信任边界；不是二元猜想。",
+          "checked": "2026-11-25"
+        },
+        {
+          "date": "2026-11-25",
+          "type": "Lean 命题等价项目",
+          "title": "DeepMind：Cryptids",
+          "url": "https://github.com/google-deepmind/cryptids",
+          "note": "与猜想否定等价的图灵机语义形式化，不是猜想证明。",
+          "checked": "2026-11-25"
+        },
+        {
+          "date": "2014",
+          "type": "同行评议论文",
+          "title": "Oliveira e Silva 等：偶数哥德巴赫有限计算验证",
+          "url": "https://doi.org/10.1090/S0025-5718-2013-02787-1",
+          "note": "验证至 4×10¹⁸；有限范围不是一般证明。",
+          "checked": "2026-11-25"
+        },
+        {
+          "date": "2013",
+          "type": "已知定理",
+          "title": "Helfgott：The ternary Goldbach conjecture is true",
+          "url": "https://arxiv.org/abs/1312.7748",
+          "note": "弱哥德巴赫猜想，区分强猜想。",
+          "checked": "2026-11-25"
+        },
+        {
+          "date": "2026-11",
+          "type": "待审查证明声明",
+          "title": "An Elementary Proof of the Binary Goldbach Conjecture",
+          "url": "https://arxiv.org/abs/2611.09007",
+          "note": "近期预印本标题声称证明；未获独立验证或广泛认可，强猜想仍不标记为已解决。",
+          "checked": "2026-11-25"
+        }
+      ],
+      "progressNote": "资料收录截至 2026-11-25；日期为发表或收录日期，未标明精确发表日期的项目按收录日记录，不声称逐条实时更新。"
     }
   ],
   "community": {
     "platform": "QQ",
     "group": "1098718508",
-    "title": "数学难题研究交流群",
-    "description": "交流数学难题、Lean 形式化、证明重构与文献研读。",
+    "title": "数学爱好者交流群",
+    "description": "欢迎数学爱好者交流数学问题、学习心得、竞赛、文献与形式化证明。",
     "verifiedBy": "user-provided",
     "joinUrl": null
   }

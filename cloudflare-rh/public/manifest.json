@@ -1,5 +1,5 @@
 {
-  "release": "3.0.0",
+  "release": "3.1.0",
   "sourceCommit": "607ab020464951eef5b2fa21a1173e3b47925b82",
   "history": 186,
   "source": "https://rh-shrink.github.io/",
@@ -7,6 +7,9 @@
   "problemCount": 8,
   "community": {
     "platform": "QQ",
-    "group": "1098718508"
-  }
+    "group": "1098718508",
+    "title": "数学爱好者交流群"
+  },
+  "resourceCount": 37,
+  "resourceCheckedAt": "2026-11-25"
 }
