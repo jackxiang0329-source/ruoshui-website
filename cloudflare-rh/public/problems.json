@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 2,
+  "schemaVersion": 3,
   "asOf": "2026-11-25",
   "title": "数学难题研究观测站",
   "groups": [
@@ -318,9 +318,9 @@
       "symbol": "∇",
       "field": "偏微分方程",
       "status": "active-review",
-      "label": "证明声明待审查",
+      "label": "C/D 证明公布 · A/B 反例待核验",
       "integration": "resource-index",
-      "summary": "三维不可压缩流体方程在规定初值条件下的全局光滑解存在性，或有限时奇性构造。",
+      "summary": "OpenAI 于9月8日公布有外力 C/D 证明；Alpöge、Buckmaster 于11月20日公布 Claude 辅助的无外力反例主张，数值证书及其检查尚未公开。",
       "statement": "研究三维不可压缩 Navier–Stokes 方程的全局正则性与奇性。具体条件以 CMI 正式问题为准。",
       "sources": [
         {
@@ -337,7 +337,7 @@
         "overview": "available",
         "formalization": "indexed",
         "compression": "not-applicable-until-source",
-        "verification": "reserved",
+        "verification": "indexed",
         "literature": "available",
         "timeline": "available"
       },
@@ -346,6 +346,38 @@
         "curated-literature"
       ],
       "progress": [
+        {
+          "date": "2000",
+          "type": "正式问题",
+          "title": "Fefferman：Existence and smoothness of Navier–Stokes",
+          "url": "https://www.claymath.org/wp-content/uploads/2022/06/navierstokes.pdf",
+          "note": "A/B 为无外力全局正则性，C/D 为允许外力的破裂。",
+          "checked": "2026-11-25"
+        },
+        {
+          "date": "2026-11-20",
+          "type": "证明声明及论文",
+          "title": "Alpöge–Buckmaster：Finite-time blow-up",
+          "url": "https://github.com/tristanbuckmaster/navier-stokes/blob/main/paper/finite-time-blow-up-navier-stokes.pdf",
+          "note": "79页论文，声称无外力反例；关键数值证书未公开。",
+          "checked": "2026-11-25"
+        },
+        {
+          "date": "2026-11-20",
+          "type": "Lean 源码",
+          "title": "无外力 Navier–Stokes Lean 工程",
+          "url": "https://github.com/tristanbuckmaster/navier-stokes",
+          "note": "Lean v4.33.1；约2270文件、60万行。证书及区间计算检查不在仓库。",
+          "checked": "2026-11-25"
+        },
+        {
+          "date": "2026-11-20",
+          "type": "专家解读",
+          "title": "Terence Tao：无外力 Euler、Navier–Stokes 与 GRH",
+          "url": "https://terrytao.wordpress.com/2026/11/20/unforced-euler-singularity-unforced-navier-stokes-singularity-and-the-generalized-riemann-hypothesis/",
+          "note": "介绍两位作者的研究主张，并指出仍需专业书写及消化。",
+          "checked": "2026-11-25"
+        },
         {
           "date": "2026-09-11",
           "type": "官方声明",
@@ -359,7 +391,7 @@
           "type": "证明声明",
           "title": "OpenAI：On the Navier–Stokes Millennium Prize Problem",
           "url": "https://openai.com/index/navier-stokes-solution/",
-          "note": "发布有限时间奇性构造及 Lean 形式化，记录为待学界审查的证明声明。",
+          "note": "OpenAI内部模型公布 C、D 形式证明，GPT-6 Astra 参与 Lean 形式化与验证；不推出无外力 A/B 的否定。",
           "checked": "2026-11-25"
         },
         {
@@ -387,7 +419,45 @@
           "checked": "2026-11-25"
         }
       ],
-      "progressNote": "资料收录截至 2026-11-25；日期为发表或收录日期，未标明精确发表日期的项目按收录日记录，不声称逐条实时更新。"
+      "progressNote": "资料收录截至 2026-11-25；日期为发表或收录日期，未标明精确发表日期的项目按收录日记录，不声称逐条实时更新。",
+      "claims": [
+        {
+          "title": "A · ℝ³ 无外力全局光滑性",
+          "status": "无外力反例主张 · 待核验",
+          "date": "2026-11-20",
+          "team": "Alpöge / Buckmaster（Claude 辅助）",
+          "scope": "声称否定 A，而非证明 A 成立。",
+          "limit": "数值证书及区间算术检查未公开。",
+          "url": "https://github.com/tristanbuckmaster/navier-stokes"
+        },
+        {
+          "title": "B · T³ 无外力全局光滑性",
+          "status": "无外力反例主张 · 待核验",
+          "date": "2026-11-20",
+          "team": "Alpöge / Buckmaster（Claude 辅助）",
+          "scope": "声称否定 B，而非证明 B 成立。",
+          "limit": "若成立亦推出 D；关键数值证书未公开。",
+          "url": "https://github.com/tristanbuckmaster/navier-stokes"
+        },
+        {
+          "title": "C · ℝ³ 允许光滑外力的解破裂",
+          "status": "OpenAI 已公布证明 · 学界审查",
+          "date": "2026-09-08",
+          "team": "OpenAI 内部研究模型；GPT-6 Astra 形式化",
+          "scope": "允许光滑外力、有限能量、有限时间奇性。",
+          "limit": "CMI 奖项评估不等于发布证明。",
+          "url": "https://openai.com/index/navier-stokes-solution/"
+        },
+        {
+          "title": "D · T³ 允许光滑外力的解破裂",
+          "status": "OpenAI 已公布证明 · 学界审查",
+          "date": "2026-09-08",
+          "team": "OpenAI 内部研究模型；GPT-6 Astra 形式化",
+          "scope": "周期空间允许光滑外力；无外力反例也可推出 D。",
+          "limit": "CMI 官方评估见9月11日公告。",
+          "url": "https://openai.com/index/navier-stokes-solution/"
+        }
+      ]
     },
     {
       "id": "yang-mills",
@@ -396,10 +466,10 @@
       "en": "Yang–Mills Existence and Mass Gap",
       "symbol": "Δ",
       "field": "数学物理",
-      "status": "open",
-      "label": "未解决",
+      "status": "partial-breakthrough",
+      "label": "存在性重大突破 · 质量间隙未解",
       "integration": "resource-index",
-      "summary": "严格构造四维量子杨–米尔斯理论，并证明正的质量间隙。",
+      "summary": "2026-11-10 专家组认可 OpenAI 的四维量子场论构造结果；质量间隙和无限体积极限唯一性不在已认可结果内。",
       "statement": "对任意紧致单李群构造满足所需公理的非平凡四维量子杨–米尔斯理论，并证明质量间隙为正。",
       "sources": [
         {
@@ -416,7 +486,7 @@
         "overview": "available",
         "formalization": "indexed",
         "compression": "not-applicable-until-source",
-        "verification": "reserved",
+        "verification": "indexed",
         "literature": "available",
         "timeline": "available"
       },
@@ -425,6 +495,54 @@
         "curated-literature"
       ],
       "progress": [
+        {
+          "date": "2026-11-10",
+          "type": "专家组独立评估",
+          "title": "YM：纯杨–米尔斯结果与验证",
+          "url": "https://github.com/yang-mills-group/YM",
+          "note": "工作组认可10月28日提交的构造；11月4日 OpenAI、11月15日 Alpöge/Sussman 提交仍在审查。",
+          "checked": "2026-11-25"
+        },
+        {
+          "date": "2026-11-09",
+          "type": "工作组公告",
+          "title": "KITP：Yang–Mills Working Group",
+          "url": "https://www.kitp.ucsb.edu/statement-by-the-yangmills-working-group",
+          "note": "David Gross 主持的研究协作与验证发布。",
+          "checked": "2026-11-25"
+        },
+        {
+          "date": "2026-10-26",
+          "type": "研究公告",
+          "title": "OpenAI：Working with academic communities",
+          "url": "https://openai.com/index/building-scientific-understanding-with-academic-communities/",
+          "note": "9月9日自然语言存在性证明，10月16日 Lean 形式化完成；不等于质量间隙。",
+          "checked": "2026-11-25"
+        },
+        {
+          "date": "2026-11-11",
+          "type": "Lean 原始提交",
+          "title": "OpenAI-YM-20261028",
+          "url": "https://github.com/yang-mills-group/OpenAI-YM-20261028",
+          "note": "原始发布版本，可追溯至固定提交。",
+          "checked": "2026-11-25"
+        },
+        {
+          "date": "2026-11-17",
+          "type": "自然语言重构",
+          "title": "Yang–Mills informalization",
+          "url": "https://mgubi.org/yang-mills-informalization/",
+          "note": "含八部分、32单元及声明依赖索引；人工核查与修订仍进行。",
+          "checked": "2026-11-25"
+        },
+        {
+          "date": "2026-11-25",
+          "type": "自然语言重构",
+          "title": "Humanise Yang–Mills",
+          "url": "https://github.com/hairer/humanise-yang-mills",
+          "note": "协作重构项目；不作为完整千禧年难题的认证。",
+          "checked": "2026-11-25"
+        },
         {
           "date": "2026-01",
           "type": "综述论文",
@@ -458,7 +576,27 @@
           "checked": "2026-11-25"
         }
       ],
-      "progressNote": "资料收录截至 2026-11-25；日期为发表或收录日期，未标明精确发表日期的项目按收录日记录，不声称逐条实时更新。"
+      "progressNote": "资料收录截至 2026-11-25；日期为发表或收录日期，未标明精确发表日期的项目按收录日记录，不声称逐条实时更新。",
+      "claims": [
+        {
+          "title": "四维量子场论存在性",
+          "status": "专家工作组认可构造结果",
+          "date": "2026-11-10",
+          "team": "OpenAI；Yang–Mills 工作组",
+          "scope": "任意紧致单规范群，Wilson 格点理论缩放极限；满足 Wightman 公理的构造结果。",
+          "limit": "不证明质量间隙或无限体积极限唯一性。",
+          "url": "https://github.com/yang-mills-group/YM"
+        },
+        {
+          "title": "严格正质量间隙",
+          "status": "未解决",
+          "date": "2026-11-25",
+          "team": "研究界",
+          "scope": "证明 Δ>0。",
+          "limit": "不得用存在性构造替代质量间隙证明。",
+          "url": "https://www.claymath.org/millennium-problems/"
+        }
+      ]
     },
     {
       "id": "poincare",
