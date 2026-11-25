@@ -1,12 +1,12 @@
 {
   "name": "ruoshui-rh",
-  "version": "2.2.0",
+  "version": "3.0.0",
   "private": true,
   "type": "module",
   "scripts": {
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
-    "check": "node --check src/worker.js && node --check public/app.js && node --check public/workspace.js && node --check public/sw.js && node --check public/problems.js",
+    "check": "node --check src/worker.js && node --check public/app.js && node --check public/workspace.js && node --check public/sw.js && node --check public/problems.js && node --check public/atlas.js",
     "setup:d1": "node scripts/setup-d1.mjs"
   },
   "devDependencies": {
