@@ -1,1 +1,9 @@
-{"release":"1.1.0","sourceCommit":"220417c9576051b634db1332faf9b636ae153b16","commits":186,"source":"https://github.com/rh-shrink/rh-shrink.github.io/blob/main/site/data.json"}
+{
+  "release": "1.2.0",
+  "sourceCommit": "0bc2502feb5c514eda2d7911231f631a12aa39d2",
+  "commits": 186,
+  "latestCommit": "fcb6eac7534875d32d68030967e2deae6d686151",
+  "refreshSeconds": 60,
+  "source": "https://github.com/rh-shrink/rh-shrink.github.io/blob/main/site/data.json",
+  "notes": "Snapshot fallback; live refresh checks public sources only"
+}
