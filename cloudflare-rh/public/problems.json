@@ -1,0 +1,301 @@
+{
+  "schemaVersion": 1,
+  "asOf": "2026-11-25",
+  "title": "数学难题研究观测站",
+  "groups": [
+    {
+      "id": "millennium",
+      "name": "千禧年数学难题"
+    },
+    {
+      "id": "number-theory",
+      "name": "其他经典数学难题"
+    }
+  ],
+  "problems": [
+    {
+      "id": "riemann",
+      "group": "millennium",
+      "name": "黎曼猜想",
+      "en": "Riemann Hypothesis",
+      "symbol": "ζ",
+      "field": "解析数论",
+      "status": "active-review",
+      "label": "CMI：Active",
+      "integration": "live",
+      "summary": "黎曼 ζ 函数的每个非平凡零点实部均为 1/2。本站保留原有 Lean 压缩与验证工作区。",
+      "statement": "所有非平凡零点 ρ 满足 Re(ρ)=1/2。",
+      "sources": [
+        {
+          "title": "Clay 数学研究所：千禧年问题",
+          "url": "https://www.claymath.org/millennium-problems/"
+        },
+        {
+          "title": "RH Shrink",
+          "url": "https://rh-shrink.github.io/"
+        }
+      ],
+      "research": [
+        "形式化证明与独立核验",
+        "Lean 代码压缩",
+        "自然语言证明重构"
+      ],
+      "modules": {
+        "overview": "available",
+        "formalization": "available",
+        "compression": "available",
+        "verification": "available",
+        "literature": "available",
+        "timeline": "available"
+      },
+      "metrics": null,
+      "adapters": [
+        "rh-shrink",
+        "proof-explorer"
+      ]
+    },
+    {
+      "id": "p-vs-np",
+      "group": "millennium",
+      "name": "P 与 NP 问题",
+      "en": "P versus NP",
+      "symbol": "P?",
+      "field": "计算复杂性",
+      "status": "open",
+      "label": "未解决",
+      "integration": "reserved",
+      "summary": "多项式时间可验证的判定问题是否都能在多项式时间内求解？",
+      "statement": "P = NP？",
+      "sources": [
+        {
+          "title": "Clay 数学研究所：千禧年问题",
+          "url": "https://www.claymath.org/millennium-problems/"
+        }
+      ],
+      "research": [
+        "计算模型与复杂性类",
+        "归约与 NP 完全性",
+        "证明障碍"
+      ],
+      "modules": {
+        "overview": "available",
+        "formalization": "reserved",
+        "compression": "not-applicable-until-source",
+        "verification": "reserved",
+        "literature": "reserved",
+        "timeline": "reserved"
+      },
+      "metrics": null,
+      "adapters": []
+    },
+    {
+      "id": "hodge",
+      "group": "millennium",
+      "name": "霍奇猜想",
+      "en": "Hodge Conjecture",
+      "symbol": "H",
+      "field": "代数几何",
+      "status": "open",
+      "label": "未解决",
+      "integration": "reserved",
+      "summary": "光滑复射影代数簇上的有理霍奇类是否由代数循环的上同调类生成？",
+      "statement": "每个有理 (p,p) 型霍奇类应为代数循环类的有理线性组合。",
+      "sources": [
+        {
+          "title": "Clay 数学研究所：千禧年问题",
+          "url": "https://www.claymath.org/millennium-problems/"
+        }
+      ],
+      "research": [
+        "霍奇分解",
+        "代数循环",
+        "已知特殊情形"
+      ],
+      "modules": {
+        "overview": "available",
+        "formalization": "reserved",
+        "compression": "not-applicable-until-source",
+        "verification": "reserved",
+        "literature": "reserved",
+        "timeline": "reserved"
+      },
+      "metrics": null,
+      "adapters": []
+    },
+    {
+      "id": "bsd",
+      "group": "millennium",
+      "name": "BSD 猜想",
+      "en": "Birch and Swinnerton-Dyer",
+      "symbol": "E",
+      "field": "算术几何",
+      "status": "open",
+      "label": "未解决",
+      "integration": "reserved",
+      "summary": "椭圆曲线的有理点群秩与其 L 函数在 s=1 处的零点阶数相等。",
+      "statement": "rank E(ℚ) = ordₛ₌₁ L(E,s)，并有首项公式的精细版本。",
+      "sources": [
+        {
+          "title": "Clay 数学研究所：千禧年问题",
+          "url": "https://www.claymath.org/millennium-problems/"
+        }
+      ],
+      "research": [
+        "椭圆曲线",
+        "L 函数与解析秩",
+        "Selmer 群及已知秩情形"
+      ],
+      "modules": {
+        "overview": "available",
+        "formalization": "reserved",
+        "compression": "not-applicable-until-source",
+        "verification": "reserved",
+        "literature": "reserved",
+        "timeline": "reserved"
+      },
+      "metrics": null,
+      "adapters": []
+    },
+    {
+      "id": "navier-stokes",
+      "group": "millennium",
+      "name": "纳维–斯托克斯方程",
+      "en": "Navier–Stokes Existence and Smoothness",
+      "symbol": "∇",
+      "field": "偏微分方程",
+      "status": "active-review",
+      "label": "CMI：Active",
+      "integration": "reserved",
+      "summary": "三维不可压缩流体方程在规定初值条件下的全局光滑解存在性，或有限时奇性构造。",
+      "statement": "研究三维不可压缩 Navier–Stokes 方程的全局正则性与奇性。具体条件以 CMI 正式问题为准。",
+      "sources": [
+        {
+          "title": "Clay 数学研究所：千禧年问题",
+          "url": "https://www.claymath.org/millennium-problems/"
+        }
+      ],
+      "research": [
+        "弱解与能量估计",
+        "局部正则性",
+        "全局正则性与奇性"
+      ],
+      "modules": {
+        "overview": "available",
+        "formalization": "reserved",
+        "compression": "not-applicable-until-source",
+        "verification": "reserved",
+        "literature": "reserved",
+        "timeline": "reserved"
+      },
+      "metrics": null,
+      "adapters": []
+    },
+    {
+      "id": "yang-mills",
+      "group": "millennium",
+      "name": "杨–米尔斯存在性与质量间隙",
+      "en": "Yang–Mills Existence and Mass Gap",
+      "symbol": "Δ",
+      "field": "数学物理",
+      "status": "open",
+      "label": "未解决",
+      "integration": "reserved",
+      "summary": "严格构造四维量子杨–米尔斯理论，并证明正的质量间隙。",
+      "statement": "对任意紧致单李群构造满足所需公理的非平凡四维量子杨–米尔斯理论，并证明质量间隙为正。",
+      "sources": [
+        {
+          "title": "Clay 数学研究所：千禧年问题",
+          "url": "https://www.claymath.org/millennium-problems/"
+        }
+      ],
+      "research": [
+        "规范场论",
+        "量子场论公理",
+        "质量间隙"
+      ],
+      "modules": {
+        "overview": "available",
+        "formalization": "reserved",
+        "compression": "not-applicable-until-source",
+        "verification": "reserved",
+        "literature": "reserved",
+        "timeline": "reserved"
+      },
+      "metrics": null,
+      "adapters": []
+    },
+    {
+      "id": "poincare",
+      "group": "millennium",
+      "name": "庞加莱猜想",
+      "en": "Poincaré Conjecture",
+      "symbol": "S³",
+      "field": "几何拓扑",
+      "status": "solved",
+      "label": "已解决",
+      "integration": "archive",
+      "summary": "已解决；保留历史证明、Ricci 流、几何化与形式化档案入口。",
+      "statement": "每个闭的单连通三维流形同胚于三维球面 S³。",
+      "sources": [
+        {
+          "title": "Clay 数学研究所：千禧年问题",
+          "url": "https://www.claymath.org/millennium-problems/"
+        }
+      ],
+      "research": [
+        "Ricci 流",
+        "手术与几何化",
+        "历史证明与形式化"
+      ],
+      "modules": {
+        "overview": "available",
+        "formalization": "reserved",
+        "compression": "not-applicable-until-source",
+        "verification": "reserved",
+        "literature": "reserved",
+        "timeline": "reserved"
+      },
+      "metrics": null,
+      "adapters": []
+    },
+    {
+      "id": "goldbach",
+      "group": "number-theory",
+      "name": "哥德巴赫猜想（强）",
+      "en": "Strong Goldbach Conjecture",
+      "symbol": "p+q",
+      "field": "解析数论",
+      "status": "open",
+      "label": "未解决",
+      "integration": "reserved",
+      "summary": "每个不小于 4 的偶数能否写成两个素数之和？弱哥德巴赫猜想已由 Helfgott 证明，不等于强猜想。",
+      "statement": "∀ 偶数 n≥4，存在素数 p,q，使 n=p+q。",
+      "sources": [
+        {
+          "title": "MathWorld：Goldbach Conjecture",
+          "url": "https://mathworld.wolfram.com/GoldbachConjecture.html"
+        },
+        {
+          "title": "Helfgott：The ternary Goldbach conjecture is true",
+          "url": "https://arxiv.org/abs/1312.7748"
+        }
+      ],
+      "research": [
+        "筛法与陈氏定理",
+        "圆法与素数分布",
+        "有限范围计算验证",
+        "弱猜想证明与强猜想的区别"
+      ],
+      "modules": {
+        "overview": "available",
+        "formalization": "reserved",
+        "compression": "not-applicable-until-source",
+        "verification": "reserved",
+        "literature": "reserved",
+        "timeline": "reserved"
+      },
+      "metrics": null,
+      "adapters": []
+    }
+  ]
+}
