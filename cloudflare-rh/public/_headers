@@ -4,9 +4,11 @@
   X-Frame-Options: DENY
 /index.html
   Cache-Control: no-cache
+/sw.js
+  Cache-Control: no-cache
 /app.js
+  Cache-Control: no-cache
+/workspace.js
   Cache-Control: no-cache
 /style.css
   Cache-Control: no-cache
-/data-snapshot.json
-  Cache-Control: public, max-age=300

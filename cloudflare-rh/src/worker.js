@@ -4,23 +4,23 @@ const SOURCES=Object.freeze({
 "mathlib.json":["https://rh-shrink.github.io/mathlib.json","https://raw.githubusercontent.com/rh-shrink/rh-shrink.github.io/main/site/mathlib.json"],
 "clusters.json":["https://riemannhypothesissolved.com/api/clusters.json"],
 "themes.json":["https://riemannhypothesissolved.com/api/themes.json"],
-"proof-index.json":["https://aavishkar331.github.io/riemann-hypothesis-explorer/data.json","https://raw.githubusercontent.com/aavishkar331/riemann-hypothesis-explorer/main/docs/data.json"]
-});
+"proof-index.json":["https://aavishkar331.github.io/riemann-hypothesis-explorer/data.json","https://raw.githubusercontent.com/aavishkar331/riemann-hypothesis-explorer/main/docs/data.json"]});
+const MONITORS=[["RH Shrink","data.json"],["工程依赖矩阵","graph.json"],["Mathlib","mathlib.json"],["主题聚类","clusters.json"],["主题索引","themes.json"],["Lean 证明索引","proof-index.json"],["VerifyTask","https://riemann.verifytask.cn/"],["MIT 独立验证","https://math.mit.edu/~drew/grh/"],["自然语言重构","https://riemann.tamnd.com/"],["Lean Community","https://api.github.com/repos/leanprover-community/riemann-hypothesis/commits?per_page=1"]];
+const BASE="40e56bab026552e089d7afcfeff08d2defb9c005";
 function json(v,status=200){return new Response(JSON.stringify(v),{status,headers:{"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store","X-Content-Type-Options":"nosniff"}})}
-export default {async fetch(request,env){
-const u=new URL(request.url);
-if(u.pathname==="/api/health")return json({ok:true,service:"ruoshui-rh",release:"1.2.0",refreshSeconds:60});
-if(u.pathname.startsWith("/api/upstream/")){
-if(!["GET","HEAD"].includes(request.method))return json({error:"Method not allowed"},405);
-const name=u.pathname.slice("/api/upstream/".length);if(!Object.hasOwn(SOURCES,name))return json({error:"Unknown source"},404);
-const errors=[];for(const source of SOURCES[name]){try{
-const r=await fetch(source,{redirect:"error",headers:{Accept:"application/json"},signal:AbortSignal.timeout(7500),cf:{cacheEverything:true,cacheTtlByStatus:{"200-299":60,"400-499":0,"500-599":0}}});
-if(!r.ok)throw Error("HTTP "+r.status);
-const type=r.headers.get("content-type")||"";if(!/json|octet-stream|text\/plain/i.test(type))throw Error("Unexpected type "+type);
-if(Number(r.headers.get("content-length")||0)>24*1024*1024)throw Error("Too large");
-return new Response(request.method==="HEAD"?null:r.body,{headers:{"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store","X-Content-Type-Options":"nosniff","X-RH-Source":new URL(source).hostname}});
-}catch(e){errors.push(String(e.message||e))}}
-return json({error:"Upstream unavailable",details:errors},502)}
-if(!env.ASSETS)return json({error:"Static assets binding missing"},503);
-return env.ASSETS.fetch(request)
-}};
+function valid(d){return Array.isArray(d?.commits)&&d.commits.length>1&&d.commits[0].sha===BASE&&new Set(d.commits.map(c=>c.sha)).size===d.commits.length&&d.commits.every(c=>/^[a-f0-9]{40}$/.test(c.sha)&&Number.isFinite(Date.parse(c.date))&&["code","files","lines"].every(k=>Number.isFinite(c[k])&&c[k]>=0)&&c.code<=c.lines)}
+async function fetchSource(name,method="GET"){const errors=[];for(const u of SOURCES[name]||[]){try{const r=await fetch(u,{method,redirect:"error",headers:{Accept:"application/json"},signal:AbortSignal.timeout(7500),cf:{cacheEverything:true,cacheTtlByStatus:{"200-299":60,"400-499":0,"500-599":0}}});if(!r.ok)throw Error("HTTP "+r.status);const t=r.headers.get("content-type")||"";if(method==="GET"&&!/json|octet-stream|text\/plain/i.test(t))throw Error("Unexpected type");if(Number(r.headers.get("content-length")||0)>24*1024*1024)throw Error("Too large");return {r,u}}catch(e){errors.push(String(e.message||e))}}throw Error(errors.join("; "))}
+async function readStored(env,key){if(!env.DB)return null;try{return await env.DB.prepare("SELECT body, updated_at FROM state WHERE key=?").bind(key).first()}catch{return null}}
+async function put(env,key,value,at){await env.DB.prepare("INSERT INTO state(key,body,updated_at) VALUES(?,?,?) ON CONFLICT(key) DO UPDATE SET body=excluded.body,updated_at=excluded.updated_at WHERE state.updated_at<=excluded.updated_at").bind(key,JSON.stringify(value),at).run()}
+async function probe(name,key){const t=Date.now(),at=new Date(t).toISOString(),u=SOURCES[key]?.[0]||key;try{const r=await fetch(u,{method:"HEAD",redirect:"follow",headers:{"User-Agent":"ruoshui-rh-observatory/2.0"},signal:AbortSignal.timeout(7000)});return{name,state:r.ok?"网络可达":"未确认",http:r.status,ms:Date.now()-t,at}}catch{return{name,state:"请求失败",http:null,ms:Date.now()-t,at}}}
+async function collect(env){if(!env.DB)throw Error("D1 binding DB is required");const at=new Date().toISOString(),t=Date.now();let historyStatus;try{const {r,u}=await fetchSource("data.json"),d=await r.json();if(!valid(d))throw Error("History validation failed");const old=await readStored(env,"history"),oldData=old?JSON.parse(old.body):null;if(oldData&&Date.parse(d.commits.at(-1).date)<Date.parse(oldData.commits.at(-1).date))throw Error("Upstream regression");const payload={...d,_collection:{collectedAt:at,source:u}};if(JSON.stringify(payload).length>1400000)throw Error("History exceeds D1 safety size");await put(env,"history",payload,at);await env.DB.prepare("INSERT OR IGNORE INTO revisions(sha,commit_at,code,files,lines,first_seen) VALUES(?,?,?,?,?,?)").bind(d.commits.at(-1).sha,d.commits.at(-1).date,d.commits.at(-1).code,d.commits.at(-1).files,d.commits.at(-1).lines,at).run();historyStatus={name:"RH Shrink",state:"格式校验通过",http:r.status,ms:Date.now()-t,at}}catch(e){historyStatus={name:"RH Shrink",state:"采集失败："+String(e.message||e).slice(0,160),http:null,ms:Date.now()-t,at}}const results=await Promise.all(MONITORS.slice(1).map(([n,k])=>probe(n,k)));const status={storage:true,mode:"定时采集",collectedAt:at,sources:[historyStatus,...results]};await put(env,"status",status,at);return status}
+function auth(request,env){const a=request.headers.get("Authorization")||"",b="Bearer "+(env.ADMIN_TOKEN||"");if(!env.ADMIN_TOKEN||a.length!==b.length)return false;let d=0;for(let i=0;i<a.length;i++)d|=a.charCodeAt(i)^b.charCodeAt(i);return d===0}
+export default {async scheduled(controller,env,ctx){if(env.DB)ctx.waitUntil(collect(env));else console.log("D1 not bound; scheduled collection disabled")},async fetch(request,env){
+const u=new URL(request.url),p=u.pathname;
+if(p==="/api/health")return json({ok:true,service:"ruoshui-rh",release:"2.0.0",storage:!!env.DB});
+if(p==="/api/status"){const d=await readStored(env,"status");if(d)return json(JSON.parse(d.body));return json({storage:!!env.DB,mode:env.DB?"等待首次采集或迁移":"按访问实时转发；未启用持久化采集",sources:MONITORS.map(([name])=>({name,state:"尚未检测"}))})}
+if(p==="/api/admin/collect"){if(request.method!=="POST")return json({error:"Method not allowed"},405);if(!auth(request,env))return json({error:"Unauthorized or ADMIN_TOKEN not configured"},401);if(!env.DB)return json({error:"D1 not bound"},503);try{return json(await collect(env))}catch(e){return json({error:String(e.message||e)},502)}}
+if(p.startsWith("/api/upstream/")){if(!["GET","HEAD"].includes(request.method))return json({error:"Method not allowed"},405);const name=p.slice("/api/upstream/".length);if(!Object.hasOwn(SOURCES,name))return json({error:"Unknown source"},404);
+if(name==="data.json"){const saved=await readStored(env,"history");if(saved&&Date.now()-Date.parse(saved.updated_at)<20*60000){return new Response(request.method==="HEAD"?null:saved.body,{headers:{"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store","X-RH-Source":"D1"}})}}
+try{const {r,u}=await fetchSource(name,request.method);return new Response(request.method==="HEAD"?null:r.body,{headers:{"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store","X-RH-Source":new URL(u).hostname,"X-Content-Type-Options":"nosniff"}})}catch(e){return json({error:"Upstream unavailable",details:String(e.message||e)},502)}}
+if(!env.ASSETS)return json({error:"Static assets binding missing"},503);return env.ASSETS.fetch(request)}};

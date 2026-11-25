@@ -1,0 +1,17 @@
+{
+  "name": "三千弱水 · 黎曼观测站",
+  "short_name": "黎曼观测站",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f3f5f1",
+  "theme_color": "#12343d",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
