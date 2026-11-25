@@ -1,7 +1,25 @@
-# rhmath.pages.dev 正式生产部署
+# 三千弱水 · 数学难题观测站：部署入口
 
-本次目标仅为 Pages 项目 rhmath，不修改原 sqrs、ruoshui-rh 或 claymath 项目。生产分支 main。GitHub Actions 已配置为精确验证 rhmath.pages.dev 的项目及生产分支，并在发布后检查首页及 /api/health。
+当前发布：**v3.3.0**（2026-11-25）。正式站点：https://rhmath.pages.dev/ 。生产分支 `main`。数学爱好者交流群：1098718508。
 
-若 Actions 无法运行，登录 Cloudflare 控制台选择已存在的 rhmath Pages 项目，创建 Production deployment，上传 releases/ruoshui-rh-pages-v2.1.1.zip（文件内容无旧域名依赖）。不要部署至 main 预览分支。若使用本地仓库，在根目录双击 deploy-rh.cmd；或进入 cloudflare-rh 双击 DEPLOY-PAGES.cmd。首次需本人在浏览器完成 Cloudflare 登录。若 rhmath 已被他人占用、项目并非本人账号或生产分支不是 main，先确认项目归属和设置，不应擅自覆盖其他站点。
+## 下载与部署
 
-Pages 不启用 Cron；原 D1 专用 Worker 的名称和绑定保持不变。若需后台定时采集，请在 rhmath Pages 中按需求绑定同一专用 D1，保留原采集 Worker。实际域名分配、生产上线与账户权限必须以 Cloudflare 返回结果为准。
+- [Windows 完整部署包](releases/rhmath-local-v3.3.0.zip)：解压后安装 Node.js 22 LTS，双击 `START-LOCAL.cmd` 本地预览，双击 `DEPLOY-RHMATH.cmd` 更新现有 rhmath Pages 项目；`COLLECT-INDEPENDENT.cmd` 用于已有 Lean Git 仓库的本地统计。
+- [Cloudflare Pages 直接上传包](releases/rhmath-pages-v3.3.0.zip)：登录 Cloudflare 控制台，选择本人账户下已存在的 rhmath，创建生产部署后上传 ZIP。无需重新创建域名或项目。
+- 从源码部署：根目录运行 `node scripts/build-rh.mjs`，再执行 `npx --yes wrangler@4 pages deploy dist-rh --project-name rhmath --branch main`；也可双击 `deploy-rh.cmd`。独立工程位于 `cloudflare-rh/`。
+
+GitHub Actions 工作流 `.github/workflows/deploy-rh-observatory.yml` 需有效的 Cloudflare 账户 ID、Pages Edit API Token（GitHub Secrets）及可用 runner。最终上线状态以 Cloudflare 和 https://rhmath.pages.dev/api/health 的实际响应为准。不要覆盖 sqrs 或其他项目。
+
+## 版本与历史
+
+- [v3.3.0 发布说明](RHMATH-v3.3.zh-CN.md)：哥德巴赫条件性证明、谱假设 S/R、50 项研究资料。
+- v3.2.0：杨–米尔斯存在性与质量间隙分开记录、Navier–Stokes A/B/C/D、独立扫描报告与 GitHub PR Diff。
+- v3.1.0：数学爱好者交流群名称与八大难题资料索引，独立源码样本。
+- v3.0.0：双源前沿、工程分析、Mathlib 基准、导入竞赛数据。
+- v2.2.0 及此前：视觉重构、数学难题专题、自动刷新、研究工作台及初期部署工程。
+
+为减少主分支重复文件，旧 ZIP、旧单页发布副本和过时的发布说明已从当前目录移除。完整历史仍在 Git 中，[清理前的固定提交](https://github.com/jackxiang0329-source/ruoshui-website/tree/7c2aa79805f3f120c9d2c488da216250be824dc9) 可用于下载旧包或查阅旧说明。此后发布包仅保留当前完整包和 Pages 直传包，不重复积累历史版本。
+
+## 定时采集说明
+
+Pages 本身不执行 Cron。专用 Worker 与 D1 方案保留于 `cloudflare-rh/`（`DEPLOY-D1.cmd`、`schema.sql`、`scripts/setup-d1.mjs`）。已有 D1 配置应继续沿用，勿以基础 Worker 覆盖原绑定；管理员令牌通过 Wrangler secret 配置。当前发布尚未完成真实浏览器及生产环境验收，独立词法统计也不等于 Lean 内核核验或官方竞赛评分。

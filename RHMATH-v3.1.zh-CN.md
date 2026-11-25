@@ -1,4 +1,0 @@
-# 三千弱水 · 数学难题观测站 3.1.0
-数学爱好者交流群：1098718508。八个专题共37项研究资料（论文、形式化源码、研究网站、数据库、官方声明），截至2026-11-25的选择性索引；未完成持续自动文献检索，不把预印本和证明声明当作公认结论。主页点击最新资料与专题详情可筛选类型。保留 v3.0 双源工作台。
-独立采集：已通过GitHub直接取得30 PR、30提交和固定提交的3个源码文件词法样本。scripts/collect-independent.mjs 可在本地真实 Git 仓库复算 src 下 Lean 文件的有效行、近似Token、模块依赖、关键链及历史。使用 node scripts/collect-independent.mjs --self-test 检查样例；实际扫描 node scripts/collect-independent.mjs --repo=本地仓库路径 --ref=HEAD --history=1 --out=public/independent-report.json 。仓库庞大，建议先扫描1个版本；该报告的完整可视化尚未接入，本次页面仅显示实测3文件样本及PR链接。未完成全仓库扫描或浏览器、生产环境测试。近似词法指标不等于VerifyTask规范化Token、数学证明验证。
-Windows 解压，安装 Node.js 22 LTS；双击 START-LOCAL.cmd 本地查看；双击 DEPLOY-RHMATH.cmd 更新现有 rhmath 项目。部署需已登录Cloudflare。保持 main 生产分支，不创建新域名。源提交 aadabea2376b472425000f1d1ae9d299fe281fe1。

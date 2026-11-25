@@ -1,7 +1,7 @@
-# 三千弱水 · 数学难题观测站 v2.1.1
+# 三千弱水 · 数学难题观测站 v3.3.0
 
-新增七项千禧年数学难题及哥德巴赫猜想（共8个专题），QQ 研究交流群 1098718508。黎曼专区功能保持，其他专题为资料及功能预留，不显示虚构压缩率或证明完成率。群号可复制，未设置未验证的加群链接。
+正式站点：https://rhmath.pages.dev/ 。完整部署说明见 [统一部署入口](../RHMATH-DEPLOY.zh-CN.md)，本版本说明见 [v3.3.0](../RHMATH-v3.3.zh-CN.md)。
 
-Pages：将独立 Pages ZIP 上传至现有独立项目的生产部署，或双击 DEPLOY-PAGES.cmd。Workers：解压整个工程，安装 Node.js 22 LTS，双击 DEPLOY-WORKERS.cmd。需要后台定时采集时使用 DEPLOY-D1.cmd 创建或复用专用数据库 ruoshui-rh-data 并设置 UUID，完成迁移和发布后才会启用15分钟 Cron。已有 D1 配置请继续沿用 wrangler.d1.jsonc，避免基础版覆盖绑定；管理员令牌通过 Wrangler secret 配置。
+本目录是当前生产源码。 `public/` 为网页与数据，`src/worker.js` 为后端接口，`scripts/build-pages.mjs` 从当前源码构建部署目录。Windows 可双击 `DEPLOY-PAGES.cmd` 发布既有 rhmath 项目的 main 生产分支；`COLLECT-INDEPENDENT.cmd` 运行本地独立源码分析。
 
-保留此前所有已实现的黎曼工作区、浏览器自动检查、数据健康、笔记、图谱等功能。未完成 Cloudflare 生产环境和真机浏览器实测。源提交 4aa8e3e5ad5c86a20b40cbb27672be60e9e4af1b。
+Workers 与 D1 独立方案保留：`DEPLOY-WORKERS.cmd`、`DEPLOY-D1.cmd`、`schema.sql`、`scripts/setup-d1.mjs`。已有 D1/Cron 绑定请使用原配置，不要用基础版覆盖；Pages 本身不执行 Cron。当前源码无需依赖任何旧发布 ZIP。
