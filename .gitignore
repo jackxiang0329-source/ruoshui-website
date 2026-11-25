@@ -16,3 +16,6 @@ tmp/
 dist-sqrs/
 dist-study/
 *-Private-Login.txt
+
+# Generated RH math observatory builds
+/dist-rh/

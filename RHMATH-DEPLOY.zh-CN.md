@@ -12,7 +12,7 @@ GitHub Actions 工作流 `.github/workflows/deploy-rh-observatory.yml` 需有效
 
 ## 版本与历史
 
-- [v3.3.0 发布说明](RHMATH-v3.3.zh-CN.md)：哥德巴赫条件性证明、谱假设 S/R、50 项研究资料。
+- v3.3.0：山东大学李嘉旻、刘建亚 2026-11-13 条件性哥德巴赫证明专题；新增论文入口、GRH(N) 与谱假设 S/R 证据卡、定理 1.1/1.2、五步证明路线、1+1.9 历史研究和待解任务。50 项研究资料；不将条件性结论视为已解决。原文：https://mrc.sdu.edu.cn/info/1018/2193.htm 。源码提交 498900647ec75faf345e32c28cc26da469a291be。
 - v3.2.0：杨–米尔斯存在性与质量间隙分开记录、Navier–Stokes A/B/C/D、独立扫描报告与 GitHub PR Diff。
 - v3.1.0：数学爱好者交流群名称与八大难题资料索引，独立源码样本。
 - v3.0.0：双源前沿、工程分析、Mathlib 基准、导入竞赛数据。
@@ -23,3 +23,7 @@ GitHub Actions 工作流 `.github/workflows/deploy-rh-observatory.yml` 需有效
 ## 定时采集说明
 
 Pages 本身不执行 Cron。专用 Worker 与 D1 方案保留于 `cloudflare-rh/`（`DEPLOY-D1.cmd`、`schema.sql`、`scripts/setup-d1.mjs`）。已有 D1 配置应继续沿用，勿以基础 Worker 覆盖原绑定；管理员令牌通过 Wrangler secret 配置。当前发布尚未完成真实浏览器及生产环境验收，独立词法统计也不等于 Lean 内核核验或官方竞赛评分。
+
+## 源码目录规范
+
+唯一现行观测站源码：`cloudflare-rh/public/`（网页与数据）、`cloudflare-rh/src/worker.js`（API）、`cloudflare-rh/scripts/`（构建及采集）。旧 `rh-observatory/`、旧 `cloudflare-rh/pages/` 不再参与构建，已删除；如需查看可访问[第二次精简前的固定提交](https://github.com/jackxiang0329-source/ruoshui-website/tree/84f355a9f02454a25a28c119c28be669cdbb7295)。构建产物 `dist-rh/` 和 `dist-pages/` 不提交 Git。两种部署入口与现行压缩包保持兼容。其他 SQRS、AI 聊天和学习模块保持独立，不纳入此处清理。
