@@ -54,10 +54,335 @@
     "runs": 1105,
     "breakthroughs": 355
   },
-  "notes": "来源网页公开检索快照；与动态页面不同步，不是逐运行记录。核心 1–13 使用独立 GitHub README 快照；其余编号仅目录预留。",
+  "notes": "来源网页公开检索快照；与动态页面不同步，不是逐运行记录。核心 1–13 使用独立 GitHub README 快照；其余编号仅目录预留。 Core 1–25 的字符与文件数是原页核心盒子所列约数，板块可能重叠，禁止求和作为全局覆盖。Core 26–28、35–37 补充可见条目；100.0% 为原页四舍五入显示，非零代码。",
   "runRecords": [],
-  "coreCoverage": [],
+  "coreCoverage": [
+    {
+      "core": 1,
+      "label": "ζ(s) 零点排除区域",
+      "characters": 74000,
+      "files": 21,
+      "compression": 95.4,
+      "source": "VerifyTask 公开页面索引快照（约数）",
+      "status": "原页报告精简"
+    },
+    {
+      "core": 2,
+      "label": "Chebotarev 密度定理",
+      "characters": 211300,
+      "files": 47,
+      "compression": 88.5,
+      "source": "VerifyTask 公开页面索引快照（约数）",
+      "status": "原页报告精简"
+    },
+    {
+      "core": 3,
+      "label": "截断显式公式",
+      "characters": 423900,
+      "files": 89,
+      "compression": 89.1,
+      "source": "VerifyTask 公开页面索引快照（约数）",
+      "status": "原页报告精简"
+    },
+    {
+      "core": 4,
+      "label": "Siegel–Walfisz 界",
+      "characters": 569800,
+      "files": 114,
+      "compression": 90.8,
+      "source": "VerifyTask 公开页面索引快照（约数）",
+      "status": "原页报告精简"
+    },
+    {
+      "core": 5,
+      "label": "Hironaka 消解奇点",
+      "characters": 8140000,
+      "files": 500,
+      "compression": 59.4,
+      "source": "VerifyTask 公开页面索引快照（约数）",
+      "status": "原页报告精简"
+    },
+    {
+      "core": 6,
+      "label": "CM j 不变量整性",
+      "characters": 3320000,
+      "files": 452,
+      "compression": 92.4,
+      "source": "VerifyTask 公开页面索引快照（约数）",
+      "status": "原页报告精简"
+    },
+    {
+      "core": 7,
+      "label": "不可约复开集连通性",
+      "characters": 2880000,
+      "files": 584,
+      "compression": 99.1,
+      "source": "VerifyTask 公开页面索引快照（约数）",
+      "status": "原页报告精简"
+    },
+    {
+      "core": 8,
+      "label": "Siegel–Weil 局部密度",
+      "characters": 199400,
+      "files": 53,
+      "compression": 82.4,
+      "source": "VerifyTask 公开页面索引快照（约数）",
+      "status": "原页报告精简"
+    },
+    {
+      "core": 9,
+      "label": "Gelfand–Graev 重数一",
+      "characters": 373300,
+      "files": 45,
+      "compression": 97.3,
+      "source": "VerifyTask 公开页面索引快照（约数）",
+      "status": "原页报告精简"
+    },
+    {
+      "core": 10,
+      "label": "Jacquet–Langlands 迹公式",
+      "characters": 474500,
+      "files": 60,
+      "compression": 75.1,
+      "source": "VerifyTask 公开页面索引快照（约数）",
+      "status": "原页报告精简"
+    },
+    {
+      "core": 11,
+      "label": "Bochner–Martin Jacobian 非零",
+      "characters": 96400,
+      "files": 26,
+      "compression": 82.4,
+      "source": "VerifyTask 公开页面索引快照（约数）",
+      "status": "原页报告精简"
+    },
+    {
+      "core": 12,
+      "label": "分圆幂级数刚性",
+      "characters": 41200,
+      "files": 10,
+      "compression": 87.9,
+      "source": "VerifyTask 公开页面索引快照（约数）",
+      "status": "原页报告精简"
+    },
+    {
+      "core": 13,
+      "label": "Hermitian 曲率盒界",
+      "characters": 44200,
+      "files": 6,
+      "compression": 88.7,
+      "source": "VerifyTask 公开页面索引快照（约数）",
+      "status": "原页报告精简"
+    },
+    {
+      "core": 14,
+      "label": "最终零点排除组装",
+      "characters": 11530000,
+      "files": 1944,
+      "compression": 38,
+      "source": "VerifyTask 公开页面索引快照（约数）",
+      "status": "原页报告精简"
+    },
+    {
+      "core": 15,
+      "label": "算术余体积界",
+      "characters": 211300000,
+      "files": 34684,
+      "compression": null,
+      "source": "VerifyTask 公开页面索引快照（约数）",
+      "status": "原页标记 OPEN"
+    },
+    {
+      "core": 16,
+      "label": "Theta 提升的 Galois 表示",
+      "characters": 387400000,
+      "files": 62857,
+      "compression": null,
+      "source": "VerifyTask 公开页面索引快照（约数）",
+      "status": "原页标记 OPEN"
+    },
+    {
+      "core": 17,
+      "label": "自守提升窗口",
+      "characters": 169300000,
+      "files": 30501,
+      "compression": null,
+      "source": "VerifyTask 公开页面索引快照（约数）",
+      "status": "原页标记 OPEN"
+    },
+    {
+      "core": 18,
+      "label": "定号酉群基变换",
+      "characters": 251200000,
+      "files": 34428,
+      "compression": 1.3,
+      "source": "VerifyTask 公开页面索引快照（约数）",
+      "status": "原页报告精简"
+    },
+    {
+      "core": 19,
+      "label": "Theta 提升求值网格",
+      "characters": 49450000,
+      "files": 8525,
+      "compression": 34.6,
+      "source": "VerifyTask 公开页面索引快照（约数）",
+      "status": "原页报告精简"
+    },
+    {
+      "core": 20,
+      "label": "Theta Fourier 系数拟合",
+      "characters": 86470000,
+      "files": 14813,
+      "compression": null,
+      "source": "VerifyTask 公开页面索引快照（约数）",
+      "status": "原页标记 OPEN"
+    },
+    {
+      "core": 21,
+      "label": "定号侧主框架",
+      "characters": 332200000,
+      "files": 61171,
+      "compression": null,
+      "source": "VerifyTask 公开页面索引快照（约数）",
+      "status": "原页标记 OPEN"
+    },
+    {
+      "core": 22,
+      "label": "Siegel 环面紧化",
+      "characters": 131200000,
+      "files": 20230,
+      "compression": null,
+      "source": "VerifyTask 公开页面索引快照（约数）",
+      "status": "原页标记 OPEN"
+    },
+    {
+      "core": 23,
+      "label": "算术 Hilbert–Samuel",
+      "characters": 156900000,
+      "files": 20009,
+      "compression": 94.9,
+      "source": "VerifyTask 公开页面索引快照（约数）",
+      "status": "原页报告精简"
+    },
+    {
+      "core": 24,
+      "label": "Arakelov 循环高度",
+      "characters": 105200000,
+      "files": 15276,
+      "compression": 94.6,
+      "source": "VerifyTask 公开页面索引快照（约数）",
+      "status": "原页报告精简"
+    },
+    {
+      "core": 25,
+      "label": "全局 Siegel–Weil 公式",
+      "characters": 97310000,
+      "files": 12398,
+      "compression": 45.4,
+      "source": "VerifyTask 公开页面索引快照（约数）",
+      "status": "原页报告精简"
+    },
+    {
+      "core": 26,
+      "label": "酉群有限阿代尔余体积",
+      "characters": null,
+      "files": 330,
+      "compression": 60.3,
+      "source": "VerifyTask 公开页面索引快照（约数）",
+      "status": "原页报告精简"
+    },
+    {
+      "core": 27,
+      "label": "étale 上同调切除",
+      "characters": null,
+      "files": 363,
+      "compression": 79,
+      "source": "VerifyTask 公开页面索引快照（约数）",
+      "status": "原页报告精简"
+    },
+    {
+      "core": 28,
+      "label": "酉群商空间基本域点界",
+      "characters": null,
+      "files": 408,
+      "compression": 70.7,
+      "source": "VerifyTask 公开页面索引快照（约数）",
+      "status": "原页报告精简"
+    },
+    {
+      "core": 35,
+      "label": "有限处 Hermitian 振幅展开",
+      "characters": null,
+      "files": 405,
+      "compression": 52,
+      "source": "VerifyTask 公开页面索引快照（约数）",
+      "status": "原页报告精简"
+    },
+    {
+      "core": 36,
+      "label": "Pure family decomposition",
+      "characters": null,
+      "files": 394,
+      "compression": 100,
+      "source": "VerifyTask 公开页面索引快照（约数）",
+      "status": "原页报告精简"
+    },
+    {
+      "core": 37,
+      "label": "Jacquet 模有限长度与抛物诱导",
+      "characters": null,
+      "files": 500,
+      "compression": 89.8,
+      "source": "VerifyTask 公开页面索引快照（约数）",
+      "status": "原页报告精简"
+    }
+  ],
   "dependencyEdges": [],
-  "techniques": [],
+  "techniques": [
+    {
+      "core": 1,
+      "theorem": "Formalism.ZF.zeroFreeRegion",
+      "summary": "将自定义复分析步骤替换为 Mathlib 的 Borel–Carathéodory 与差商因子分解，并使用 grind。",
+      "compression": 95.4
+    },
+    {
+      "core": 14,
+      "theorem": "AlpogeRHCore14.everyCharacterOfGreenVWin",
+      "summary": "组装 Green 函数界、提升窗口与定号侧输入，处理 Dirichlet L 函数半平面零点排除。",
+      "compression": 38,
+      "baselineTokens": 3467872,
+      "tokens": 2150107
+    },
+    {
+      "core": 24,
+      "theorem": "AlpogeRHCore24.cycleHeightsDirect",
+      "summary": "算术循环的高度公式，服务交数估计与 theta 提升。",
+      "compression": 94.6,
+      "baselineTokens": 30828159,
+      "tokens": 1674670
+    },
+    {
+      "core": 25,
+      "theorem": "AlpogeRHCore25.siegelWeilStd",
+      "summary": "全局酉群 Siegel–Weil 恒等式及相关 theta 积分。",
+      "compression": 45.4,
+      "baselineTokens": 29435752,
+      "tokens": 16071368
+    },
+    {
+      "core": 27,
+      "theorem": "AlpogeRHCore27.etaleCohomologyExcisionAxiom",
+      "summary": "使用 Mathlib 的限制映射相关引理，并通过 simp、linarith、omega 简化。",
+      "compression": 79,
+      "baselineTokens": 380133
+    },
+    {
+      "core": 35,
+      "theorem": "AlpogeRHCore35.amplitudeExpansionOverFinitePlaces",
+      "summary": "局部至全局振幅分解，使用 Mathlib 引理与 grind。",
+      "compression": 52,
+      "baselineTokens": 773767
+    }
+  ],
   "timeline": []
 }
