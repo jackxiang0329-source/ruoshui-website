@@ -1,15 +1,37 @@
 # 三千弱水
 
-[三千弱水书房](https://sqrs.pages.dev/)提供公开书房、站长后台和私人 AI 对话。这个仓库包含站点页面、聊天应用、Cloudflare 后端、D1 数据库迁移和部署脚本。
+个人学习、AI 对话与数学难题研究的独立网站工程。
+
+| 站点 | 功能 | 地址 |
+| --- | --- | --- |
+| 三千弱水书房 | 公开书目、资料链接、阅读札记、站长后台 | [sqrs.pages.dev](https://sqrs.pages.dev/) |
+| 私人 AI 对话 | 多模型、历史同步、附件、联网、LaTeX 与 PDF 导出 | [sqrs.pages.dev/chat/](https://sqrs.pages.dev/chat/) |
+| 数学难题观测站 | 八大数学难题、Lean 工程统计、证明资料、独立研究工作台 | [rhmath.pages.dev](https://rhmath.pages.dev/) |
+
+数学爱好者交流群：**1098718508**。
+
+## 快速入口
+
+- [统一部署与技术手册](DEPLOY.zh-CN.md)：三站部署、Cloudflare 配置、模型接入、D1、工具、历史归档格式与版本说明。
+- [数学难题观测站 v3.3.0 完整部署包](releases/rhmath-local-v3.3.0.zip)（Windows 解压后运行 DEPLOY-RHMATH.cmd）。
+- [数学难题观测站 v3.3.0 Pages 直传包](releases/rhmath-pages-v3.3.0.zip)（上传至既有 rhmath 生产项目）。
+
+## 项目目录
 
 | 路径 | 内容 |
 | --- | --- |
-| `study/` | 书房、站长后台、对话登录页资源和 D1 迁移 |
-| `src/` | 对话页面、聊天记录、附件和对话工具 |
-| `server/` | Cloudflare 路由、登录验证、模型接入和工具接口 |
-| `scripts/` | 构建和部署资源准备 |
+| `study/` | 书房、后台、登录资源与 D1 迁移 |
+| `src/` | AI 对话、附件、聊天记录与界面 |
+| `server/` | Cloudflare 后端、登录和模型接口 |
+| `public/` | 对话静态资源 |
+| `cloudflare-rh/` | 数学难题观测站独立源码、后端与采集脚本 |
+| `scripts/` | 构建与部署入口 |
+| `releases/` | 只保留当前两个研究站部署包 |
+| `.github/` | CI 与部署工作流 |
 
-使用 Node.js 22.12+ 与 pnpm 安装并构建完整站点。
+## 开发与构建
+
+Node.js 22.12+、pnpm。三个站点按各自部署目标独立构建，不互相覆盖。
 
 ```sh
 pnpm install --frozen-lockfile
@@ -18,80 +40,10 @@ pnpm lint
 pnpm build:study
 ```
 
-站点产物位于 `dist-study/`。Cloudflare 绑定、模型服务配置和部署步骤见[站点部署说明](STUDY-RELEASE.zh-CN.md)。生产密钥在 Cloudflare 配置，聊天记录与附件原件保存在浏览器。
+书房与私人对话产物为 `dist-study/`；独立对话可运行 `pnpm dev`（http://localhost:8090）或 `pnpm build`（产物 `dist/`）。数学研究站运行 `node scripts/build-rh.mjs`（产物 `dist-rh/`）。生产口令及服务商密钥仅配置于 Cloudflare Secrets，不提交仓库。更多命令与限制见[统一手册](DEPLOY.zh-CN.md)。
 
-## 上游项目 chat-demo
+## 上游与许可
 
-English | [简体中文](README.zh-CN.md)
+AI 对话基于 [DeepSeek chat-demo](https://github.com/deepseek-ai/chat-demo) v0.1.1（MIT）改造；[上游演示](https://deepseek-ai.github.io/chat-demo/)。本仓库保留 [MIT 许可证](LICENSE)；第三方依赖遵循各自许可。
 
-A static chat demo powered by the DeepSeek API. No application backend is required: the browser connects directly to the configured API service.
-
-You can [try the app online](https://deepseek-ai.github.io/chat-demo/) or download the archive from [Releases](https://github.com/deepseek-ai/deepseek-chat-demo/releases), extract it, and double-click `index.html` to use it locally without installation or a build. Enter your API key in Settings before your first chat.
-
-## Getting started
-
-Install Node.js 22.12+ and pnpm, then run:
-
-```sh
-git clone https://github.com/deepseek-ai/chat-demo.git
-cd chat-demo
-pnpm install
-pnpm dev
-```
-
-Open http://localhost:8090.
-
-To build the static site:
-
-```sh
-pnpm build
-```
-
-The output is written to `dist/`. Deploy it to a static web server or open `dist/index.html` directly. Opening the file directly requires browser support for storage on `file://` pages and an API service that permits their cross-origin requests.
-
-## Features
-
-- Multiple conversations with automatic titles, renaming, and deletion; edit prompts, regenerate replies, and switch between message branches.
-- Streaming replies, deep thinking, smart search, link reading, and source citations; stop generation or continue eligible replies.
-- Upload, paste, or drag and drop attachments; use voice input and read replies aloud. A live audio spectrum appears in the first row of the input area while recording on mobile.
-- Markdown, syntax highlighting, KaTeX math, and Mermaid diagrams.
-- Simplified Chinese and English, light and dark themes, mobile layouts, location settings, and chat history import and export.
-
-## Data and storage
-
-Your API key and settings are stored in the browser's localStorage. Conversations and original attachments are stored in IndexedDB. Local data is isolated by browser profile and site origin. Sending messages, uploading attachments, and using speech features sends the relevant content to the configured API service.
-
-History import and export in Settings use ZIP archives. After confirmation and successful validation, importing replaces all local conversations and attachments. Exports include conversations and locally available original images, but exclude API keys, settings, and original non-image attachments. See the [history import/export documentation (Chinese)](src/services/chat/history/README.md) for the archive format and preservation details.
-
-Settings → Data → Delete all chats clears all local conversations, original attachments, and unsent drafts after confirmation. It stops ongoing replies and returns to a new chat. Your API key and settings are preserved; files already uploaded to the API service are not deleted.
-
-## Development
-
-| Command       | Description                  |
-| ------------- | ---------------------------- |
-| `pnpm dev`    | Start the development server |
-| `pnpm build`  | Build into `dist/`           |
-| `pnpm type`   | Run TypeScript type checks   |
-| `pnpm lint`   | Lint with oxlint             |
-| `pnpm format` | Format with oxfmt            |
-
-[rspack.config.ts](rspack.config.ts) uses `https://api.deepseek.com` by default. Use `createConfig({ apiOrigin, devServer })` to customize the API origin and development server proxy.
-
-Chat uses `deepseek-flash` by default through Anthropic-compatible Messages / Files APIs. Speech features use ASR / TTS endpoints. Requests include extensions for search, link reading, titles, and `latest_reminder`, so the configured service must support the corresponding capabilities. Supported attachment formats are determined by server-side validation.
-
-```text
-src/
-  app/                 Application layout, themes, and global styles
-  components/          Chat, settings, Markdown, and other UI components
-  i18n/                English and Chinese translations
-  services/
-    api/               API requests, SSE, and protocol types
-    chat/              Conversations, message branches, storage, and history import/export
-    markdown/          Markdown parsing, syntax highlighting, and diagrams
-    speech/            Audio recording and read-aloud playback
-  utils/               Shared utilities
-```
-
-## License
-
-[MIT](LICENSE). The build copies the license to `dist/LICENSE`; include it when distributing the app. Third-party dependencies are subject to their own licenses.
+The repository contains an online study room, a private multi-model chat application, and a mathematical research observatory. See the [unified deployment and technical guide](DEPLOY.zh-CN.md) for setup, configuration, and technical details. Historical files remain available in Git.

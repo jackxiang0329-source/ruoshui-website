@@ -1,17 +1,192 @@
-# 三千弱水 · 对话
+# 三千弱水 · 统一部署与技术手册
+
+[返回项目总览](README.md)
+
+本手册统一维护数学难题观测站、书房与私人 AI 对话、独立对话部署及聊天记录格式。当前仓库根目录即源码目录；历史外层发布包中的 source/ 指同一源码根目录。历史部署方案仅用于旧站迁移，不覆盖正在运行的站点。
+
+## 目录
+
+- [数学难题观测站 rhmath](#数学难题观测站-rhmath)
+- [书房与私人 AI 对话 sqrs](#书房与私人-ai-对话-sqrs)
+- [独立 AI 对话部署（非 sqrs 私人对话）](#独立-ai-对话部署非-sqrs-私人对话)
+- [旧版书房合并方式（仅迁移时参考）](#旧版书房合并方式仅迁移时参考)
+- [聊天记录 ZIP 导入导出技术规范](#聊天记录-zip-导入导出技术规范)
+- [上游 chat-demo 使用及开发参考](#上游-chat-demo-使用及开发参考)
+
+## 数学难题观测站 rhmath
+
+当前发布：**v3.3.0**（2026-11-25）。正式站点：https://rhmath.pages.dev/ 。生产分支 `main`。数学爱好者交流群：1098718508。
+
+### 下载与部署
+
+- [Windows 完整部署包](releases/rhmath-local-v3.3.0.zip)：解压后安装 Node.js 22 LTS，双击 `START-LOCAL.cmd` 本地预览，双击 `DEPLOY-RHMATH.cmd` 更新现有 rhmath Pages 项目；`COLLECT-INDEPENDENT.cmd` 用于已有 Lean Git 仓库的本地统计。
+- [Cloudflare Pages 直接上传包](releases/rhmath-pages-v3.3.0.zip)：登录 Cloudflare 控制台，选择本人账户下已存在的 rhmath，创建生产部署后上传 ZIP。无需重新创建域名或项目。
+- 从源码部署：根目录运行 `node scripts/build-rh.mjs`，再执行 `npx --yes wrangler@4 pages deploy dist-rh --project-name rhmath --branch main`；也可双击 `deploy-rh.cmd`。独立工程位于 `cloudflare-rh/`。
+
+GitHub Actions 工作流 `.github/workflows/deploy-rh-observatory.yml` 需有效的 Cloudflare 账户 ID、Pages Edit API Token（GitHub Secrets）及可用 runner。最终上线状态以 Cloudflare 和 https://rhmath.pages.dev/api/health 的实际响应为准。不要覆盖 sqrs 或其他项目。
+
+### 版本与历史
+
+- v3.3.0：山东大学李嘉旻、刘建亚 2026-11-13 条件性哥德巴赫证明专题；新增论文入口、GRH(N) 与谱假设 S/R 证据卡、定理 1.1/1.2、五步证明路线、1+1.9 历史研究和待解任务。50 项研究资料；不将条件性结论视为已解决。原文：https://mrc.sdu.edu.cn/info/1018/2193.htm 。源码提交 498900647ec75faf345e32c28cc26da469a291be。
+- v3.2.0：杨–米尔斯存在性与质量间隙分开记录、Navier–Stokes A/B/C/D、独立扫描报告与 GitHub PR Diff。
+- v3.1.0：数学爱好者交流群名称与八大难题资料索引，独立源码样本。
+- v3.0.0：双源前沿、工程分析、Mathlib 基准、导入竞赛数据。
+- v2.2.0 及此前：视觉重构、数学难题专题、自动刷新、研究工作台及初期部署工程。
+
+为减少主分支重复文件，旧 ZIP、旧单页发布副本和过时的发布说明已从当前目录移除。完整历史仍在 Git 中，[清理前的固定提交](https://github.com/jackxiang0329-source/ruoshui-website/tree/7c2aa79805f3f120c9d2c488da216250be824dc9) 可用于下载旧包或查阅旧说明。此后发布包仅保留当前完整包和 Pages 直传包，不重复积累历史版本。
+
+### 定时采集说明
+
+Pages 本身不执行 Cron。专用 Worker 与 D1 方案保留于 `cloudflare-rh/`（`DEPLOY-D1.cmd`、`schema.sql`、`scripts/setup-d1.mjs`）。已有 D1 配置应继续沿用，勿以基础 Worker 覆盖原绑定；管理员令牌通过 Wrangler secret 配置。当前发布尚未完成真实浏览器及生产环境验收，独立词法统计也不等于 Lean 内核核验或官方竞赛评分。
+
+### 源码目录规范
+
+唯一现行观测站源码：`cloudflare-rh/public/`（网页与数据）、`cloudflare-rh/src/worker.js`（API）、`cloudflare-rh/scripts/`（构建及采集）。旧 `rh-observatory/`、旧 `cloudflare-rh/pages/` 不再参与构建，已删除；如需查看可访问[第二次精简前的固定提交](https://github.com/jackxiang0329-source/ruoshui-website/tree/84f355a9f02454a25a28c119c28be669cdbb7295)。构建产物 `dist-rh/` 和 `dist-pages/` 不提交 Git。两种部署入口与现行压缩包保持兼容。其他 SQRS、AI 聊天和学习模块保持独立，不纳入此处清理。
+
+从研究站源码目录独立部署：进入 `cloudflare-rh/` 后双击 `DEPLOY-PAGES.cmd`；`COLLECT-INDEPENDENT.cmd` 用于本地自主统计。Workers 独立方案继续使用 `DEPLOY-WORKERS.cmd`，勿覆盖已配置的 D1/Cron。
+
+---
+
+## 书房与私人 AI 对话 sqrs
+
+此版本以 `sqrs.pages.dev` 线上公开网页及其引用的静态资源为底稿。公开首页保留书目筛选、搜索、查看详情和阅读札记，删除公开页面上的编辑、导入、删除和资料链接写入控件。首页导航新增「AI 对话」，页脚新增「站长后台」。
+
+- `/` 是公开只读书房。浏览器只读取 `GET /api/study`。旧站访客的编辑原先只保存在各自浏览器，本版本也没有清除旧浏览器数据。
+- `/admin/` 验证站长密钥并签发限时 HttpOnly Cookie。可维护书目、札记与资料链接，保存待发布改动后，点击「发布到书房」写入 D1。发布冲突会提示重新载入。原站导出的 JSON 可在后台导入，先检查其中的私人内容，再决定是否发布。
+- `/chat/` 是可安装的私人多模型聊天 App。页面和模型 API 使用同一套登录会话。第三方模型密钥在 Cloudflare Secrets 配置，详见 `providers.example.json`。
+- 首页的固定文案、项目卡片版式、HTML、CSS 和代码继续在源码中维护。后台管理的是阅读档案、札记和资料链接。
+
+### 对话页面布局
+
+对话消息和输入框共用居中宽度。窗口变窄时桌面侧栏切换为抽屉，当前草稿和对话保持打开。模型选择及模型服务设置在顶栏。
+
+### 私人对话登录
+
+打开 `/chat/`，使用私人对话口令登录。登录有效期为 8 小时。在「设置 → 模型服务」可以退出，服务器会撤销当前会话。更换 `CHAT_LOGIN_TOKEN` 后重新发布，旧会话随之失效。
+
+对话默认保存在浏览器。登录后在手机和电脑分别打开「设置 → 数据管理 → 开启同步」，便可同步文字对话、改名、分支和单条删除。两个设备同时修改时会保留本机副本。附件原件留在添加附件的设备，超出单条数据库大小的对话可通过 ZIP 导出。导入 ZIP 或删除全部本地记录后会暂停同步，云端记录可在重新开启时取回。打开新版对话或登录页会移除旧版保存在浏览器中的 DeepSeek API Key 和网关口令。
+
+侧栏「搜索对话历史」可搜索标题、问题、回复和附件文件名。回复中的 Markdown 表格支持复制、下载 CSV 和全屏查看。私人对话的页面需要联网，安装版应用也需要登录。对话时所用的上下文和附件会发给选择的模型服务；启用备用模型时，符合切换条件的请求也会发给备用模型。
+
+### 对话工具
+
+登录后点顶栏「工具」。GitHub 可按仓库和分支浏览目录，预览 UTF-8 文本文件，将文件附加到草稿，或打开 `.tex` 源文件。公开仓库可直接读取。如果 Contents API 触发公开访问限流，工具会读取 GitHub 的公开源码归档，浏览器读取此备用归档的上限为 12 MB。私有仓库需要在 Pages 生产环境加 `GITHUB_READ_TOKEN` Secret，使用只允许目标仓库 `Contents: Read-only` 的细粒度令牌。
+
+LaTeX 使用 Siglum/BusyTeX 的 TeX Live 2026 浏览器编译器，支持主文件、附带依赖、编译日志、引擎选择和 PDF 下载。对话里的 `latex` / `tex` 代码块可打开编译器，公式片段会自动补齐文档结构和常见数学宏包。回复下方的「导出回复（PDF / 纯文本）」把 Markdown、表格和公式转换成 LaTeX，中文回复使用随编译加载的 CJK 字体。该入口提供 UTF-8 纯文本下载，以及典雅书稿、学术论文、清雅讲义、竞赛题解、留白简刊五种版式，支持编译 PDF 和浏览器打印。典雅书稿采用 ElegantBook 风格的书名页眉和分色题解标题，使用标准 LaTeX 宏包即可编译。自动生成的 LaTeX 会把常见 Unicode 数学符号、上下标转换为等价命令。PDF 默认先用当前聊天模型润色适合编辑的说明段落，公式、题干、结论及表格留在原处。润色失败时使用原稿。首次编译从 Siglum 下载引擎、宏包和字体，编译在浏览器中进行。主文件上限 1 MB，附带依赖合计上限 20 MB。自定义模板需要提供其 `.cls`、`.sty`、字体及其他项目依赖。添加依赖目录时，目录里的相对路径会保留。编译前会检查 Markdown 公式中未闭合的花括号和环境，以及重名项目文件。资源临时加载失败时会重建编译器并重试一次。完整 TeX 由引擎报告源码错误和缺失依赖，编译面板提供生成的源码下载。引擎项目源码见 https://github.com/SiglumProject/siglum 和 https://github.com/SiglumProject/busytex 。
+
+从一条回复导出时，先在「导出正文（Markdown）」查看和编辑整理后的稿件。自动整理去除可识别的开场白、明确标注的草稿段落和结尾邀约。「恢复原文」可以取回完整回复。编辑后的同一份稿件可编译或打开独立的 A4 预览。该预览借鉴 [mdnice](https://github.com/mdnice/markdown-nice) 将 Markdown 内容、公式渲染和排版主题分开的做法。
+
+触屏设备上的回复操作直接显示「导出」。手机编译完成后可以在当前页面翻页预览，也可以下载 PDF。支持文件分享的浏览器会提供「保存或分享 PDF」，通过系统菜单保存到手机。私人对话中的手机编译优先经本站加载 TeX 资源，加载失败时可重试原始资源地址。
+
+生图使用 Cloudflare Workers AI 的 FLUX.1 schnell。需要在 Pages 生产环境配置名为 `CHAT_AI` 的 Workers AI 绑定和重新部署。使用 Cloudflare 账号共享的 Workers AI 额度。生成图片可下载或附加到草稿。
+
+### 六家模型接入
+
+在 Cloudflare 打开 **Workers & Pages → sqrs → Settings → Variables and Secrets → Production**。给需要使用的服务添加 Secret，再重新部署。登录后在「模型服务 → 服务商接入状态」查看并刷新模型。该状态表示服务器已发现 Key，实际可调用模型以各家账户权限为准。
+
+| 服务商 | Secret | 默认文字模型 | 可选模型变量 |
+| --- | --- | --- | --- |
+| OpenAI | `UPSTREAM_OPENAI` | `gpt-5.4` | `MODEL_GPT` |
+| Anthropic | `UPSTREAM_ANTHROPIC` | `claude-sonnet-4-6` | `MODEL_CLAUDE` |
+| Google | `UPSTREAM_GEMINI` | `gemini-3.5-flash` | `MODEL_GEMINI` |
+| 火山方舟 | `UPSTREAM_DOUBAO` | `doubao-seed-2-1-pro-260915` | `MODEL_DOUBAO` |
+| 阿里云百炼 | `UPSTREAM_QWEN` | `qwen3.6-plus`、`qwen-vl-ocr` | `MODEL_QWEN`、`MODEL_QWEN_OCR` |
+| 月之暗面 | `UPSTREAM_KIMI` | `kimi-k2.5` | `MODEL_KIMI` |
+
+豆包、千问、Kimi 预设使用中国区 API。涉及区域或专属接入点时，可以在现有 `PROVIDERS_JSON` 中按同 ID 覆盖预设，指定相符的服务商、协议和功能。继续支持原有的自定义模型和 OpenRouter。配置项只保存在 Cloudflare，站点登录口令与 API Key 分开管理。
+
+GPT 提供原生联网搜索和代码解释器，Claude 提供搜索、网页阅读和托管代码执行，Gemini 提供 Google 搜索、链接理解、代码执行及短视频输入。豆包提供联网搜索与识图。千问提供原生联网搜索、识图和独立 OCR 路由。Kimi 提供思考开关、识图和带文字层的 PDF 文件抽取。Kimi PDF 先传到月之暗面抽取正文随后请求删除其临时文件。网页阅读和代码工具由服务商运行，需在「模型服务」手动开启。作品台支持编辑、下载代码和预览静态 HTML/SVG。
+
+生图模型按需启用。对已设置 Key 的服务商，另加普通变量 `MODEL_IMAGE_GPT`（例如 `gpt-image-2.5-flare`）、`MODEL_IMAGE_GEMINI`（例如 `gemini-3.1-flash-image`）或 `MODEL_IMAGE_DOUBAO`（填写火山方舟 Seedream 模型 ID）。`MODEL_VIDEO_DOUBAO` 填已开通的 Seedance 模型 ID 后可提交视频任务和刷新状态。新增模型与媒体服务按对应供应商的可用额度计费，原 Cloudflare FLUX 生图仍在菜单里。
+
+### AMD、NVIDIA 与 API 中转站
+
+在原 Pages 项目 **Workers & Pages → sqrs → Settings → Variables and Secrets → Production** 添加以下配置。设置保存并应用到生产部署后，登录对话，打开「模型服务」并点击「刷新模型」。
+
+| 服务 | 配置项 | 值 |
+| --- | --- | --- |
+| AMD 国际版 | `UPSTREAM_AMD_TOKEN_LAB`（Secret） | [Token Lab](https://notebooks.amd.com/tokenlab) 的 API Key |
+| AMD 中国区 | `UPSTREAM_AMD_TOKEN_FACTORY`（Secret） | [Token Factory](https://developer.amd.com.cn/radeon/tokenfactory) 的 API Key |
+| NVIDIA NIM | `UPSTREAM_NVIDIA`（Secret） | [NVIDIA API Catalog](https://build.nvidia.com/models) 的开发试用 Key |
+| 中转站 | `RELAY_BASE_URL` | 服务商的 OpenAI 兼容地址，例如 `https://relay.example/v1` |
+| 中转站 | `UPSTREAM_RELAY`（Secret） | 同一个中转站发给你的 API Key |
+| 中转站（可选） | `RELAY_MODEL_IDS` | 上游模型 ID，以逗号或换行分隔，例如 `model-a,model-b` |
+
+有目录的中转站通常只需配置 Base URL 和 Secret。服务端读取其 `GET /models`，对话请求发送至 `POST /chat/completions`。没有目录接口，或者只想启用部分模型时，填写 `RELAY_MODEL_IDS`。更多中转站可以各用一个 Secret，并通过 `PROVIDERS_JSON` 添加完整聊天地址、模型 ID 和兼容协议。以中转站实际开放的端点和能力为准。
+
+在「设置 → 模型服务 → 本机 API 配置」可添加多个带独立名称、模型 ID 与密钥的配置。支持跨域的 OpenAI 兼容中转可使用浏览器直连。中转需要经站点转发时，在 Pages 的 Production 环境将可信中转的 HTTPS 来源填入 `DEVICE_API_ALLOWED_ORIGINS`，以逗号隔开，例如 `https://relay-one.example,https://relay-two.example`。设置生效后，在对应的本机配置勾选「经站点转发」。配置里的 API Key 保存在使用它的设备上。
+
+AMD 模型 ID 自动取自官方目录。国际版跳过明确标记为非免费的模型，入门点数有有效期。中国区模型走免费试用的每日点数额度，目录中的 `free` 表示调用是否消耗零点。聊天模型出现在对话模型下拉框。AMD 的 MinerU 文档识别、OmniVoice 语音合成、Clef、d3 和 d3-flash 的是非判断由「工具 → AMD 工具」按目录展示。中国区服务用于个人开发与测试，服务条款说明会记录请求与输出，请勿提交隐私或保密材料。
+
+NVIDIA 读取 `https://integrate.api.nvidia.com/v1/models`。聊天下拉框使用该目录的模型 ID。「工具 → NVIDIA 工具」提供内容分类和嵌入向量 JSON 下载。部分多模态模型支持上传图片。上游试用端点返回 404 的目录条目和需单独申请的视频检测入口在 NVIDIA 工具内显示单独的状态。开发试用可能限流，公开目录也可能比该 API 的目录更广。
+
+中转站会处理发给它的会话内容和附件。页面与模型 API 均需站点登录，浏览器接收服务商名称、状态和模型 ID。服务商的 API Key 仅保存在生产环境的 Secrets 中。
+
+### 通用联网搜索
+
+私人对话默认使用公开来源。时效性问题自动检索，其他问题可手动开启「智能搜索」。后端按主题查询已接入的官方 RSS、公开 GitHub 仓库发行记录、新闻索引和论文数据库，并把可核对的来源交给模型。检索只使用当前问题，官方订阅源在同一 Worker 实例内缓存三分钟。没有足够资料时，会显示提示。
+
+如需扩大网页检索覆盖范围，可在 Pages 的 Production 环境添加 `SEARCH_SEARXNG_URL`，指向启用了 JSON 格式的自有或受信 SearXNG 实例。公开来源找不到资料时，仅在同时配置 `SEARCH_ALLOW_TAVILY_FALLBACK=true` 和 `TAVILY_API_KEY` 的情况下才使用 Tavily 补查。
+
+Tavily 每次只接收当前一条消息的检索文字。能识别发布方时，先在官网和官方文档中搜索，找不到结果再查询全网，最多提供 5 条带链接的参考资料。没有官方依据时，回复会提示无法从官方资料确认。可在问句中写 `site:developers.cloudflare.com` 限定域名。免费方案的额度见 [Tavily 官方说明](https://docs.tavily.com/documentation/api-credits)。
+
+### 对话附件
+
+选择常用的回答模型后，可直接附加图片、PDF 或受支持的文本文件。没有原生 PDF 能力时，浏览器先读取 PDF 的文字和页码。没有文字层的页面转为图片。所选模型没有识图能力时，站点只把相应图片发给已配置的 AMD 或 NVIDIA 识图模型，再把识图结果交给所选模型回答。浏览器解析 PDF 每个最多 8 MB、100 页和 6 万字符，每条消息合计最多 10 张图片或扫描页。
+
+### MinerU PDF 识别
+
+在 Cloudflare Pages 的 Production 环境添加 Secret `MINERU_API_KEY` 后重新部署。在聊天页的「工具 → MinerU PDF 识别」上传 PDF。网站单文件上限为 32 MB，MinerU 会识别文字、公式和表格，并生成 Markdown、TeX、结构化 JSON 及包含原始资源的完整 ZIP。含插图的文档可下载 ZIP 后保留资源目录。
+
+### 在 Cloudflare 发布
+
+1. 在原有 `sqrs` Pages 项目所在账户创建 D1 数据库（例如 `sqrs-study`），执行 `study/migrations/0001_study.sql`、`study/migrations/0002_chat_sessions.sql` 和 `study/migrations/0003_cloud_chat_history.sql`。可在 D1 控制台运行 SQL，或用 CLI 执行：
+
+   ```bash
+   npx wrangler@4.163.0 d1 execute sqrs-study --remote --file=study/migrations/0001_study.sql
+   npx wrangler@4.163.0 d1 execute sqrs-study --remote --file=study/migrations/0002_chat_sessions.sql
+   npx wrangler@4.163.0 d1 execute sqrs-study --remote --file=study/migrations/0003_cloud_chat_history.sql
+   ```
+
+2. 在现有 Pages 项目的 **Settings → Bindings**，把上述数据库绑定为 `STUDY_DB`。在 **Variables and Secrets** 分别新增 `STUDY_ADMIN_TOKEN` 和 `CHAT_LOGIN_TOKEN`，各用一个独立的随机密钥。示例生成命令：
+
+   ```bash
+   node -p "require('node:crypto').randomBytes(32).toString('base64url')"
+   ```
+
+3. 原项目若使用 Cloudflare 直接上传，准备好账号、数据库绑定和密钥后，可在仓库根目录双击 `deploy-sqrs.cmd`。也可解压外层交付包，再把内层的 `sqrs-pages.zip` 上传到原 `sqrs` 项目的新部署。使用 Git 集成时，先将源码合入该项目生产仓库，构建命令设为 `pnpm build:study`，输出目录设为 `dist-study`。本发布包来自线上公开文件。若原项目另有未出现在首页的路由、文件或 Worker 逻辑，请先把那些资源合进构建产物。
+4. 发布后检查公开书房与后台。用新浏览器打开 `/chat/`，确认需要登录，再验证模型列表和退出。配置六家原生模型时只需添加对应的 `UPSTREAM_…` Secret。需要自定义模型时再填写 `PROVIDERS_JSON`。
+5. 旧版个别浏览器中的札记不会自动发布。已有旧版 JSON 导出可从后台导入。若未导出，可在原浏览器打开后台，点击「读取旧版浏览器数据」，检查内容后再发布。点击读取和导入时，内容仅在当前后台草稿里。
+
+### 重新构建
+
+在仓库根目录用 Node.js 22.12+ 与 pnpm 执行：
+
+```bash
+pnpm install --frozen-lockfile
+pnpm type
+pnpm lint
+pnpm build:study
+```
+
+---
+
+## 独立 AI 对话部署（非 sqrs 私人对话）
 
 基于 DeepSeek 官方 `chat-demo v0.1.1`（MIT）改造。前端保留历史导入、会话分支、Markdown、KaTeX 和 Mermaid。Cloudflare 网关支持管理员配置的 OpenAI Chat Completions 与 Anthropic Messages 接口，供同一界面切换模型。
 
-## Cloudflare Pages
+### Cloudflare Pages
 
-1. 解压外层发布包。在 Cloudflare「Workers & Pages」中创建独立的 Pages 项目，选「Direct Upload / Drag and drop」，将里面的 `cloudflare-pages.zip` 直接上传。该 ZIP 已包含 `_worker.js` 和 PWA 文件。项目名可取 `ruoshui-chat`。成功后用控制台显示的地址。
+以下为独立对话早期发布包的操作说明；仓库当前不保留该旧 ZIP。现行源码直接使用本节末尾的构建命令生成 dist/，不影响 sqrs 或 rhmath。
+
+1. 如仍使用历史外层发布包，先解压。在 Cloudflare「Workers & Pages」中创建独立的 Pages 项目，选「Direct Upload / Drag and drop」，将里面的 `cloudflare-pages.zip` 直接上传。该 ZIP 已包含 `_worker.js` 和 PWA 文件。项目名可取 `ruoshui-chat`。成功后用控制台显示的地址。
 2. 到项目「Settings → Variables and Secrets」，选择 Production 环境，添加以下值。API Key 和应用口令都使用 Secret 类型。
 3. 配置环境变量后创建一次新部署，再访问自己的网址。在「设置 → 模型服务」输入应用口令并连接。出现模型后，在输入框上方切换。
 
 | 名称 | 填入内容 |
 | --- | --- |
 | `APP_ACCESS_TOKEN` | 自己生成的随机口令，至少 16 字符。用于打开网页中的模型网关。 |
-| `PROVIDERS_JSON` | `source/providers.example.json` 中的 JSON 数组。保留要用的模型，替换示例中的端点和模型 ID。 |
+| `PROVIDERS_JSON` | `providers.example.json` 中的 JSON 数组。保留要用的模型，替换示例中的端点和模型 ID。 |
 | `UPSTREAM_OPENROUTER` | OpenRouter API Key。使用示例中的 OpenRouter 路线时设置。 |
 | `UPSTREAM_CUSTOM` | 自己的 Chat Completions API Key。使用示例中的自定义路线时设置。 |
 | `UPSTREAM_ANTHROPIC` | Anthropic API Key。使用示例中的 Claude 路线时设置。 |
@@ -24,7 +199,7 @@
 node -p "require('node:crypto').randomBytes(32).toString('base64url')"
 ```
 
-### 配置模型
+#### 配置模型
 
 - `id` 是应用自己的固定标识，`label` 是选择菜单里的名字，`model` 是上游要求的模型 ID。
 - `endpoint` 填完整 HTTPS 接口。OpenAI 兼容服务通常以 `/chat/completions` 结尾，Anthropic 兼容服务以 `/messages` 结尾。`keyEnv` 指向存放该密钥的 `UPSTREAM_…` Secret。
@@ -32,15 +207,15 @@ node -p "require('node:crypto').randomBytes(32).toString('base64url')"
 - 给主模型设置 `fallbackId` 并在 App 设置中启用备用模型。收到 HTTP 429 或 503 且备用模型支持当前请求的附件和联网功能时，网关会在回复开始前尝试一次备用模型。
 - 第三方路线的附件支持 PDF、PNG、JPEG、GIF 和 WebP，由模型配置决定。每条消息最多 10 个文件，请求附件合计最多 8 MB。OpenRouter 路线支持联网搜索和读网页，引用是否显示取决于上游是否返回引用数据。独立的录音转写入口沿用 DeepSeek 语音 API，第三方路线也可用系统键盘听写。回复朗读可使用设备语音。
 
-## 安装到手机
+### 安装到手机
 
 - iPhone 用 Safari 打开部署地址，从分享菜单点「添加到主屏幕」。
 - Android 用 Chrome 打开部署地址，从菜单点「安装应用」或「添加到主屏幕」。App 的「设置 → 模型服务」也提供安装入口。
 - 安装后可以从主屏幕独立打开。首次加载成功后，离线可以打开缓存的应用界面和浏览本地历史。聊天请求需要联网。聊天记录按设备、浏览器和网址保存，需要迁移时用设置里的 ZIP 导出和导入。
 
-## 从源码重新部署
+### 从源码重新部署
 
-需要 Node.js 22.12+ 和 pnpm。Windows 用户也可在 `source` 里双击 `deploy-cloudflare.cmd`，脚本会构建并停在 Wrangler 的项目选择和部署流程。
+需要 Node.js 22.12+ 和 pnpm。Windows 用户也可在仓库根目录双击 `deploy-cloudflare.cmd`，脚本会构建并停在 Wrangler 的项目选择和部署流程。
 
 ```bash
 pnpm install --frozen-lockfile
@@ -53,6 +228,181 @@ npx wrangler@4.163.0 pages deploy dist
 
 手动上传时用 `dist` 中的内容。先访问 `/api/health`，应返回 `{"ok":true}`。配置口令和模型后，在 App 中连接并发送消息。免费托管与各家模型 API 的账单分别计算。
 
-## 上游
+### 上游
 
 DeepSeek chat-demo v0.1.1，https://github.com/deepseek-ai/chat-demo 。MIT 原始许可证见 `LICENSE`。
+
+---
+
+## 旧版书房合并方式（仅迁移时参考）
+
+此节保留原旧站合并部署说明；当前默认使用上文的 pnpm build:study 完整站点构建，而非旧 sqrs-pages.zip。
+
+目标地址为 https://sqrs.pages.dev/chat/ 。书房首页的「AI 对话」可打开聊天，聊天侧栏的「返回书房」可回到首页。手机安装时先打开 `/chat/`。iPhone 在 Safari 分享菜单选择「添加到主屏幕」，Android 在 Chrome 菜单选择「安装应用」。
+
+### 发布到现有 sqrs 项目
+
+`sqrs-pages.zip` 包含从线上核对的书房首页和它引用的公开资源，以及聊天 App。原书房脚本、数据模块、样式和图标按原文件保留，首页只增加导航链接。若实际项目还有未出现在首页引用中的页面、资源或服务端路由，请用原项目的完整构建目录合并后发布。
+
+1. 如有原始构建目录，或有其他页面、服务端路由，请按下节合并。Cloudflare Pages 每次发布使用完整构建产物。
+2. 在 Cloudflare 的 **Workers & Pages → sqrs** 打开现有项目。若是直接上传项目，在 **Create a new deployment** 选择 **Production** 并上传内层 `sqrs-pages.zip`。如果项目采用 Git 自动部署，请将同样的改动合入该项目绑定的仓库和生产分支。
+3. 上线后打开 https://sqrs.pages.dev/ ，点击「AI 对话」。访问 https://sqrs.pages.dev/chat/api/health 应返回 `{"ok":true}`。
+4. 到 `sqrs` 项目 **Settings → Variables and Secrets** 配置 `APP_ACCESS_TOKEN`、`PROVIDERS_JSON` 及使用的 `UPSTREAM_…` 密钥。打开聊天设置的「模型服务」，使用网关口令连接。可参考 `providers.example.json`。DeepSeek 官方 API 可在 App 中单独配置。
+
+### 使用原站构建目录
+
+```bash
+pnpm install --frozen-lockfile
+pnpm build --sqrs
+node scripts/merge-study.mjs "/path/to/original-pages-output" "../sqrs-production"
+```
+
+脚本把原站构建目录复制到 `sqrs-production`，写入聊天资源，再向首页主导航追加链接。已有 Workers 或 Functions 时，应在原入口挂载 Chat 的 `handleApi(request, env, '/chat/')`，仅对 `/chat/api/*` 转发，避免替换原 Worker。把该项目生产分支对应的完整构建目录发布到原项目。
+
+书房本地数据和聊天数据各有自己的存储键。这个部署使用原书房网址，收藏、资料链接和札记可继续在原浏览器打开。旧临时 Workers 网址上的聊天记录可通过 App 中的历史导出和导入搬到新地址。
+
+---
+
+## 聊天记录 ZIP 导入导出技术规范
+
+chat-demo 使用 `export_format_version: 3` 的历史会话 ZIP，导出文件名为 `deepseek_data-日期.zip`。字段定义见 [format.ts](src/services/chat/history/format.ts)，实际校验规则见 [schema.ts](src/services/chat/history/schema.ts)。
+
+### 归档结构
+
+导出按以下顺序写入：
+
+```text
+manifest.json                                      格式版本，必须是首个条目
+chat_sessions/{session_id}.json                    全部会话 JSON（含消息树）
+chat_session_index.json                            会话索引
+chat_sessions/{session_id}_files/{file_id}_{file_name}  全部图片原件
+```
+
+导入也支持“会话 JSON → 该会话图片”交错排列、索引在末尾的顺序。`user.json` 可位于 manifest 与会话之间，导入时跳过；本项目不导出账号信息。图片按 `FILE.export_path` 匹配。
+
+可选字段允许缺省；时间接受以 `Z` 结尾、带可选小数秒的 UTC 时间。校验后只保留已定义字段，未知类型或无法解析的内容片段直接丢弃；容器和元数据字段不合法仍会导致导入失败。
+
+### 导入与替换
+
+1. 用户确认覆盖后，先读取首个条目检查格式与版本；不符合时直接失败，不中止正在生成的回答。
+2. 检查通过后停止生成，导入期间禁止修改会话。逐条解析会话并写入 IndexedDB 暂存区，按 `FILE.is_image` 保留图片身份，再读取图片原件并回填 MIME。图片按文件 ID 去重；字节识别仅补充具体 MIME，无法识别时仍按图片处理。
+3. 校验索引与会话一一对应、消息树和 ZIP 完整性后，在同一个事务中用暂存内容替换全部本地会话与附件。校验或提交失败时保留原有记录；中断遗留的暂存在下次导入前清理。
+
+消息树以 `id` / `parent_id` 还原，父消息 ID 必须小于子消息 ID、角色交替、根为提问。`current_message_id` 决定当前分支；其他节点默认选中 ID 最大的子消息。缺失原件的附件保留文件名和大小，不进入后续请求；有原件的导入图片在首次用于请求时上传。
+
+导入时一次性转换为正式消息，正文、思考用时、模板标识、工具结果与阅读链接签名都保存在本地消息字段中，不保留原始消息副本。展示、请求与导出统一读取这份消息。只支持当前数据格式，不提供旧数据库迁移。
+
+### 展示与上下文
+
+- 展示提问、正文、思考、附件，以及搜索、打开网页、页内查找步骤。搜索状态和查找词存在时用于展示；`READ_LINK` 有合法 URL 时展示链接与标题，仅含签名的记录用于请求上下文。展示链接仅接受 HTTP / HTTPS。
+- `TIP`、`CONTENT_RISK`、`PARTIAL_FILE_READ`、`TOOL_IMAGE_SEARCH` 等没有对应展示的内容直接丢弃，不显示占位或提示；工具分组等未映射到本地消息的元数据也不保留。完整转换规则见 [toLocal.ts](src/services/chat/history/toLocal.ts)。
+- `FINISHED` 转成已完成，`INCOMPLETE` / `WIP` 转成已停止，`FAILED` / `CONTEXT_LENGTH_EXCEEDED` / `TIMEOUT` 转成错误，`CONTENT_FILTER` 转成拒绝。思考与搜索开关保存在回复中。
+- 错误回复的模板文案显示为红字和感叹号提示，正文和思考独立展示。拒绝及其他非错误模板使用正文样式，拒绝回复丢弃普通正文和思考，可复制模板，不能重新生成。模板统一单独展示，不混入工具步骤前的说明文字。
+- 错误与模板回复保留在消息树中，其所在轮次不进入后续请求上下文。
+- 已完成或已停止、有正文、非拒绝且不含服务端模板的回复可以进入上下文。
+- 续写统一由本地消息的 `prefix` 与回复状态、内容决定：新生成的回复设置 `prefix: true`，导入的回复统一设置 `prefix: false`，不能继续生成。模板回复与含工具块的回复也不能续写。`prefix` 不发送到 API；只有允许续写的回复才会作为末尾 assistant 发送。
+- 请求从当前消息回传正文及 `READ_LINK` 工具块中的签名、URL 和标题，供服务端恢复网页上下文。历史思考和其他工具块不回传，见 [../reply.ts](src/services/chat/reply.ts)。
+
+### 导出范围
+
+导出完整消息树与当前分支，只附带本地存在的图片原件；非图片附件仅有元数据。所有消息都从当前正式消息转换为归档片段，包含搜索状态、页内查找词、模板正文、思考用时，以及成功阅读链接结果的签名、URL 和标题。导入后修改的内容、状态和附件以当前值为准，不回写原始归档。具体映射见 [toArchive.ts](src/services/chat/history/toArchive.ts)。
+
+本地错误和拒绝提示以导出时的界面语言写入 `TEMPLATE_RESPONSE`，导入后保留文案且不参与上下文；正常空回复和达到长度上限的回复不补造提示。已有模板原样保留，重复导出不会重复追加这些提示。
+
+导出开始时保留列表和已加载会话的内存快照，未打开的会话再逐条从 IndexedDB 读取，不写入界面详情缓存。读取期间会话被删除而无法取得内容时，整次导出失败；导出标题采用开始时的列表快照。
+
+归档不保存 API Key 或应用设置，也不能完整恢复本地运行状态：正文引用角标、非图片附件原件、模型、思考签名、原工具调用 ID、结构化错误信息（类型、状态码及重试操作等）、用量明细、非当前分支的选择，以及 `latestReminder` 快照不会保留。新提问的快照按当前设置生成。
+
+### 模块与 ZIP 支持
+
+| 文件                                                                           | 职责                           |
+| ------------------------------------------------------------------------------ | ------------------------------ |
+| [format.ts](src/services/chat/history/format.ts)、[schema.ts](src/services/chat/history/schema.ts)                             | 归档类型与字段校验             |
+| [toLocal.ts](src/services/chat/history/toLocal.ts)、[toArchive.ts](src/services/chat/history/toArchive.ts)                     | 归档与本地消息转换             |
+| [importArchive.ts](src/services/chat/history/importArchive.ts)、[exportArchive.ts](src/services/chat/history/exportArchive.ts) | 条目读取、暂存与归档组装       |
+| [zipReader.ts](src/services/chat/history/zipReader.ts)、[zipWriter.ts](src/services/chat/history/zipWriter.ts)                 | ZIP 读写及路径、大小、CRC 校验 |
+| [../backup.ts](src/services/chat/backup.ts)                                                   | 导入导出入口与串行队列         |
+
+支持单卷 ZIP32 的 STORE / DEFLATE，导出使用 STORE。ZIP64、加密、分卷及非 UTF-8 的非 ASCII 文件名不支持；条目名统一按 NFC 比较。不另设业务大小上限，但受 ZIP32 容量和浏览器资源限制，导出会生成完整下载 Blob。
+
+---
+
+## 上游 chat-demo 使用及开发参考
+
+以下为上游静态聊天示例的中文说明，不代表私人 sqrs 的全部运行规则。
+
+基于 DeepSeek API 的静态聊天示例。无需应用后端，浏览器直接请求配置的 API 服务。
+
+点击 [在线体验](https://deepseek-ai.github.io/chat-demo/) 即可使用，也可以前往 [Releases](https://github.com/deepseek-ai/deepseek-chat-demo/releases) 下载压缩包，解压后双击 `index.html` 在本地使用，无需安装或构建。首次使用时，请在设置中填写 API Key。
+
+### 运行
+
+准备 Node.js 22.12+ 和 pnpm：
+
+```sh
+git clone https://github.com/deepseek-ai/chat-demo.git
+cd chat-demo
+pnpm install
+pnpm dev
+```
+
+打开 http://localhost:8090 。
+
+生成静态产物：
+
+```sh
+pnpm build
+```
+
+产物位于 `dist/`，可部署到静态服务器，也可直接打开 `dist/index.html`。直接打开时，浏览器和 API 服务需允许 `file://` 页面的存储与跨域请求。
+
+### 功能
+
+- 多会话、自动标题、重命名与删除；编辑提问、重新生成和切换消息分支。
+- 流式回答、深度思考、智能搜索、链接阅读与来源引用；支持停止和符合条件的继续生成。
+- 附件上传、粘贴与拖拽，语音输入和回复朗读；移动端录音时输入框首行显示实时频谱。
+- Markdown、代码高亮、KaTeX 公式和 Mermaid 图表。
+- 简体中文与英文、浅色与深色主题、移动端布局、位置设置、历史导入导出。
+
+### 数据
+
+API Key 和设置保存在浏览器 localStorage，会话及附件原件保存在 IndexedDB，本地数据按浏览器用户配置和站点源（origin）隔离。发送对话、上传附件和使用语音功能时，相应内容会提交给配置的 API 服务。
+
+设置中的历史导入导出使用 ZIP 格式。导入会在确认并校验成功后替换全部本地会话和附件；导出包含会话与本地可用的图片原件，不包含 API Key、设置或非图片附件原件。格式与保留范围见本手册的「聊天记录 ZIP 导入导出技术规范」。
+
+设置 → 数据管理 → 删除所有对话，会在确认后清空全部本地会话、附件原件和未发送的草稿，停止正在生成的回复并回到新对话。API Key 和其他设置保留，已上传到 API 服务的文件不受影响。
+
+### 开发
+
+| 命令          | 用途                |
+| ------------- | ------------------- |
+| `pnpm dev`    | 启动开发服务器      |
+| `pnpm build`  | 构建到 `dist/`      |
+| `pnpm type`   | TypeScript 类型检查 |
+| `pnpm lint`   | oxlint 检查         |
+| `pnpm format` | oxfmt 格式化        |
+
+[rspack.config.ts](rspack.config.ts) 默认连接 `https://api.deepseek.com`。`createConfig({ apiOrigin, devServer })` 支持自定义 API 地址和开发服务器代理。
+
+聊天默认使用 `deepseek-flash`，通过 Anthropic 兼容的 Messages / Files API 通信；语音使用 ASR / TTS 接口。请求使用搜索、链接阅读、标题和 `latest_reminder` 等扩展，接入服务需支持相应能力。附件实际支持的格式以服务端校验为准。
+
+```text
+src/
+  app/                 应用布局、主题与全局样式
+  components/          聊天、设置、Markdown 等界面组件
+  i18n/                中英文文案
+  services/
+    api/               API 请求、SSE 与协议类型
+    chat/              会话、消息分支、本地存储与历史导入导出
+    markdown/          Markdown 解析、代码高亮与图表
+    speech/            录音与朗读
+  utils/               通用工具
+```
+
+### 许可证
+
+[MIT](LICENSE)。构建会将许可证复制到 `dist/LICENSE`，分发时请一并保留；第三方依赖遵循各自的许可证。
+
+---
+
+原八份 Markdown 文件及英语上游说明仍可在[合并前的固定提交](https://github.com/jackxiang0329-source/ruoshui-website/tree/dcf86970bd956ab7fb4f364344b783607028488c)中查阅。后续仅维护根目录 README.md 与本手册，避免重复增加说明文件。
