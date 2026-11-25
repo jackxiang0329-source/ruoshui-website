@@ -1,1 +1,12 @@
-{"release":"2.0.0","sourceCommit":"e2b51b39e329412a4126199863520e74fd6d0e34","history":186,"source":"https://rh-shrink.github.io/","refreshSeconds":60}
+{
+  "release": "2.1.1",
+  "sourceCommit": "e2b51b39e329412a4126199863520e74fd6d0e34",
+  "history": 186,
+  "source": "https://rh-shrink.github.io/",
+  "refreshSeconds": 60,
+  "problemCount": 8,
+  "community": {
+    "platform": "QQ",
+    "group": "1098718508"
+  }
+}

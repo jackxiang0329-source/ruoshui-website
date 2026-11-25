@@ -297,5 +297,13 @@
       "metrics": null,
       "adapters": []
     }
-  ]
+  ],
+  "community": {
+    "platform": "QQ",
+    "group": "1098718508",
+    "title": "数学难题研究交流群",
+    "description": "交流数学难题、Lean 形式化、证明重构与文献研读。",
+    "verifiedBy": "user-provided",
+    "joinUrl": null
+  }
 }
