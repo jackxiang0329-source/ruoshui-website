@@ -6,7 +6,7 @@ on:
     paths:
       - 'cloudflare-rh/**'
       - 'scripts/build-rh.mjs'
-      - 'deploy-rh.cmd'
+      - 'scripts/deploy/deploy-rh.cmd'
       - '.github/workflows/deploy-rh-observatory.yml'
 permissions:
   contents: read

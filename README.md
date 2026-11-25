@@ -12,7 +12,7 @@
 
 ## 快速入口
 
-- [统一部署与技术手册](DEPLOY.zh-CN.md)：三站部署、Cloudflare 配置、模型接入、D1、工具、历史归档格式与版本说明。
+- [统一部署与技术手册](docs/DEPLOY.zh-CN.md)：三站部署、Cloudflare 配置、模型接入、D1、工具、历史归档格式与版本说明。
 - [数学难题观测站 v3.3.0 完整部署包](releases/rhmath-local-v3.3.0.zip)（Windows 解压后运行 DEPLOY-RHMATH.cmd）。
 - [数学难题观测站 v3.3.0 Pages 直传包](releases/rhmath-pages-v3.3.0.zip)（上传至既有 rhmath 生产项目）。
 
@@ -25,7 +25,8 @@
 | `server/` | Cloudflare 后端、登录和模型接口 |
 | `public/` | 对话静态资源 |
 | `cloudflare-rh/` | 数学难题观测站独立源码、后端与采集脚本 |
-| `scripts/` | 构建与部署入口 |
+| `scripts/` | 构建、部署入口及开发工具配置 |
+| `docs/` | 统一技术手册 |
 | `releases/` | 只保留当前两个研究站部署包 |
 | `.github/` | CI 与部署工作流 |
 
@@ -40,10 +41,10 @@ pnpm lint
 pnpm build:study
 ```
 
-书房与私人对话产物为 `dist-study/`；独立对话可运行 `pnpm dev`（http://localhost:8090）或 `pnpm build`（产物 `dist/`）。数学研究站运行 `node scripts/build-rh.mjs`（产物 `dist-rh/`）。生产口令及服务商密钥仅配置于 Cloudflare Secrets，不提交仓库。更多命令与限制见[统一手册](DEPLOY.zh-CN.md)。
+书房与私人对话产物为 `dist-study/`；独立对话可运行 `pnpm dev`（http://localhost:8090）或 `pnpm build`（产物 `dist/`）。数学研究站运行 `node scripts/build-rh.mjs`（产物 `dist-rh/`）。Windows 源码部署脚本集中在 `scripts/deploy/`：[书房](scripts/deploy/deploy-sqrs.cmd)、[独立对话](scripts/deploy/deploy-cloudflare.cmd)、[数学观测站](scripts/deploy/deploy-rh.cmd)。开发工具配置和模型示例位于 `scripts/config/`；根目录保留包管理、TypeScript 和 Cloudflare 必要配置。生产口令及服务商密钥仅配置于 Cloudflare Secrets，不提交仓库。更多命令与限制见[统一手册](docs/DEPLOY.zh-CN.md)。
 
 ## 上游与许可
 
 AI 对话基于 [DeepSeek chat-demo](https://github.com/deepseek-ai/chat-demo) v0.1.1（MIT）改造；[上游演示](https://deepseek-ai.github.io/chat-demo/)。本仓库保留 [MIT 许可证](LICENSE)；第三方依赖遵循各自许可。
 
-The repository contains an online study room, a private multi-model chat application, and a mathematical research observatory. See the [unified deployment and technical guide](DEPLOY.zh-CN.md) for setup, configuration, and technical details. Historical files remain available in Git.
+The repository contains an online study room, a private multi-model chat application, and a mathematical research observatory. See the [unified deployment and technical guide](docs/DEPLOY.zh-CN.md) for setup, configuration, and technical details. Historical files remain available in Git.

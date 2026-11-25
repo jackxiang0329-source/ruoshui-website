@@ -1,6 +1,6 @@
 @echo off
 setlocal
-cd /d "%~dp0"
+cd /d "%~dp0..\.."
 where pnpm >nul 2>nul
 if errorlevel 1 goto failed
 call pnpm install --frozen-lockfile

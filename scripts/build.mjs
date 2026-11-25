@@ -10,7 +10,7 @@ const root = inStudy ? 'dist-sqrs' : 'dist'
 const output = inStudy ? root + '/chat' : root
 const result = spawnSync(
   process.execPath,
-  [resolve('node_modules/@rspack/cli/bin/rspack.js'), 'build', '-c', 'rspack.config.ts'],
+  [resolve('node_modules/@rspack/cli/bin/rspack.js'), 'build', '-c', 'scripts/config/rspack.config.ts'],
   {
     env: {
       ...process.env,

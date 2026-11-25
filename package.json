@@ -6,11 +6,11 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "rspack serve -c rspack.config.ts",
+    "dev": "rspack serve -c scripts/config/rspack.config.ts",
     "build": "node scripts/build.mjs",
     "type": "tsc -p tsconfig.json",
-    "lint": "oxlint src rspack.config.ts",
-    "format": "oxfmt --write .",
+    "lint": "oxlint -c scripts/config/oxlint.json src scripts/config/rspack.config.ts",
+    "format": "oxfmt -c scripts/config/oxfmt.json --write . \"!dist/**\" \"!pnpm-lock.yaml\"",
     "build:study": "node scripts/build-study.mjs"
   },
   "dependencies": {

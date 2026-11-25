@@ -7,11 +7,11 @@ import { rspack, type Configuration } from '@rspack/core'
 const dev = process.env.NODE_ENV !== 'production'
 const appBasePath = process.env.RUOSHUI_CHAT_BASE_PATH ?? '/'
 const targets = ['chrome >= 105', 'edge >= 105', 'safari >= 16', 'firefox >= 110']
-const root = path.dirname(fileURLToPath(import.meta.url))
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const pdfAssets = path.resolve(root, 'node_modules/pdfjs-dist')
 const katexAssets = path.resolve(root, 'node_modules/katex/dist')
 const { version } = JSON.parse(
-  readFileSync(new URL('./package.json', import.meta.url), 'utf8')
+  readFileSync(new URL('../../package.json', import.meta.url), 'utf8')
 ) as { version: string }
 
 const cssLoader = {

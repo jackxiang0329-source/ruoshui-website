@@ -1,6 +1,6 @@
 # 三千弱水 · 统一部署与技术手册
 
-[返回项目总览](README.md)
+[返回项目总览](../README.md)
 
 本手册统一维护数学难题观测站、书房与私人 AI 对话、独立对话部署及聊天记录格式。当前仓库根目录即源码目录；历史外层发布包中的 source/ 指同一源码根目录。历史部署方案仅用于旧站迁移，不覆盖正在运行的站点。
 
@@ -19,9 +19,9 @@
 
 ### 下载与部署
 
-- [Windows 完整部署包](releases/rhmath-local-v3.3.0.zip)：解压后安装 Node.js 22 LTS，双击 `START-LOCAL.cmd` 本地预览，双击 `DEPLOY-RHMATH.cmd` 更新现有 rhmath Pages 项目；`COLLECT-INDEPENDENT.cmd` 用于已有 Lean Git 仓库的本地统计。
-- [Cloudflare Pages 直接上传包](releases/rhmath-pages-v3.3.0.zip)：登录 Cloudflare 控制台，选择本人账户下已存在的 rhmath，创建生产部署后上传 ZIP。无需重新创建域名或项目。
-- 从源码部署：根目录运行 `node scripts/build-rh.mjs`，再执行 `npx --yes wrangler@4 pages deploy dist-rh --project-name rhmath --branch main`；也可双击 `deploy-rh.cmd`。独立工程位于 `cloudflare-rh/`。
+- [Windows 完整部署包](../releases/rhmath-local-v3.3.0.zip)：解压后安装 Node.js 22 LTS，双击 `START-LOCAL.cmd` 本地预览，双击 `DEPLOY-RHMATH.cmd` 更新现有 rhmath Pages 项目；`COLLECT-INDEPENDENT.cmd` 用于已有 Lean Git 仓库的本地统计。
+- [Cloudflare Pages 直接上传包](../releases/rhmath-pages-v3.3.0.zip)：登录 Cloudflare 控制台，选择本人账户下已存在的 rhmath，创建生产部署后上传 ZIP。无需重新创建域名或项目。
+- 从源码部署：根目录运行 `node scripts/build-rh.mjs`，再执行 `npx --yes wrangler@4 pages deploy dist-rh --project-name rhmath --branch main`；也可双击 `scripts/deploy/deploy-rh.cmd`。独立工程位于 `cloudflare-rh/`。
 
 GitHub Actions 工作流 `.github/workflows/deploy-rh-observatory.yml` 需有效的 Cloudflare 账户 ID、Pages Edit API Token（GitHub Secrets）及可用 runner。最终上线状态以 Cloudflare 和 https://rhmath.pages.dev/api/health 的实际响应为准。不要覆盖 sqrs 或其他项目。
 
@@ -53,7 +53,7 @@ Pages 本身不执行 Cron。专用 Worker 与 D1 方案保留于 `cloudflare-rh
 
 - `/` 是公开只读书房。浏览器只读取 `GET /api/study`。旧站访客的编辑原先只保存在各自浏览器，本版本也没有清除旧浏览器数据。
 - `/admin/` 验证站长密钥并签发限时 HttpOnly Cookie。可维护书目、札记与资料链接，保存待发布改动后，点击「发布到书房」写入 D1。发布冲突会提示重新载入。原站导出的 JSON 可在后台导入，先检查其中的私人内容，再决定是否发布。
-- `/chat/` 是可安装的私人多模型聊天 App。页面和模型 API 使用同一套登录会话。第三方模型密钥在 Cloudflare Secrets 配置，详见 `providers.example.json`。
+- `/chat/` 是可安装的私人多模型聊天 App。页面和模型 API 使用同一套登录会话。第三方模型密钥在 Cloudflare Secrets 配置，详见 `scripts/config/providers.example.json`。
 - 首页的固定文案、项目卡片版式、HTML、CSS 和代码继续在源码中维护。后台管理的是阅读档案、札记和资料链接。
 
 ### 对话页面布局
@@ -154,7 +154,7 @@ Tavily 每次只接收当前一条消息的检索文字。能识别发布方时�
    node -p "require('node:crypto').randomBytes(32).toString('base64url')"
    ```
 
-3. 原项目若使用 Cloudflare 直接上传，准备好账号、数据库绑定和密钥后，可在仓库根目录双击 `deploy-sqrs.cmd`。也可解压外层交付包，再把内层的 `sqrs-pages.zip` 上传到原 `sqrs` 项目的新部署。使用 Git 集成时，先将源码合入该项目生产仓库，构建命令设为 `pnpm build:study`，输出目录设为 `dist-study`。本发布包来自线上公开文件。若原项目另有未出现在首页的路由、文件或 Worker 逻辑，请先把那些资源合进构建产物。
+3. 原项目若使用 Cloudflare 直接上传，准备好账号、数据库绑定和密钥后，可在仓库根目录双击 `scripts/deploy/deploy-sqrs.cmd`。也可解压外层交付包，再把内层的 `sqrs-pages.zip` 上传到原 `sqrs` 项目的新部署。使用 Git 集成时，先将源码合入该项目生产仓库，构建命令设为 `pnpm build:study`，输出目录设为 `dist-study`。本发布包来自线上公开文件。若原项目另有未出现在首页的路由、文件或 Worker 逻辑，请先把那些资源合进构建产物。
 4. 发布后检查公开书房与后台。用新浏览器打开 `/chat/`，确认需要登录，再验证模型列表和退出。配置六家原生模型时只需添加对应的 `UPSTREAM_…` Secret。需要自定义模型时再填写 `PROVIDERS_JSON`。
 5. 旧版个别浏览器中的札记不会自动发布。已有旧版 JSON 导出可从后台导入。若未导出，可在原浏览器打开后台，点击「读取旧版浏览器数据」，检查内容后再发布。点击读取和导入时，内容仅在当前后台草稿里。
 
@@ -186,7 +186,7 @@ pnpm build:study
 | 名称 | 填入内容 |
 | --- | --- |
 | `APP_ACCESS_TOKEN` | 自己生成的随机口令，至少 16 字符。用于打开网页中的模型网关。 |
-| `PROVIDERS_JSON` | `providers.example.json` 中的 JSON 数组。保留要用的模型，替换示例中的端点和模型 ID。 |
+| `PROVIDERS_JSON` | `scripts/config/providers.example.json` 中的 JSON 数组。保留要用的模型，替换示例中的端点和模型 ID。 |
 | `UPSTREAM_OPENROUTER` | OpenRouter API Key。使用示例中的 OpenRouter 路线时设置。 |
 | `UPSTREAM_CUSTOM` | 自己的 Chat Completions API Key。使用示例中的自定义路线时设置。 |
 | `UPSTREAM_ANTHROPIC` | Anthropic API Key。使用示例中的 Claude 路线时设置。 |
@@ -215,7 +215,7 @@ node -p "require('node:crypto').randomBytes(32).toString('base64url')"
 
 ### 从源码重新部署
 
-需要 Node.js 22.12+ 和 pnpm。Windows 用户也可在仓库根目录双击 `deploy-cloudflare.cmd`，脚本会构建并停在 Wrangler 的项目选择和部署流程。
+需要 Node.js 22.12+ 和 pnpm。Windows 用户也可在仓库根目录双击 `scripts/deploy/deploy-cloudflare.cmd`，脚本会构建并停在 Wrangler 的项目选择和部署流程。
 
 ```bash
 pnpm install --frozen-lockfile
@@ -247,7 +247,7 @@ DeepSeek chat-demo v0.1.1，https://github.com/deepseek-ai/chat-demo 。MIT 原�
 1. 如有原始构建目录，或有其他页面、服务端路由，请按下节合并。Cloudflare Pages 每次发布使用完整构建产物。
 2. 在 Cloudflare 的 **Workers & Pages → sqrs** 打开现有项目。若是直接上传项目，在 **Create a new deployment** 选择 **Production** 并上传内层 `sqrs-pages.zip`。如果项目采用 Git 自动部署，请将同样的改动合入该项目绑定的仓库和生产分支。
 3. 上线后打开 https://sqrs.pages.dev/ ，点击「AI 对话」。访问 https://sqrs.pages.dev/chat/api/health 应返回 `{"ok":true}`。
-4. 到 `sqrs` 项目 **Settings → Variables and Secrets** 配置 `APP_ACCESS_TOKEN`、`PROVIDERS_JSON` 及使用的 `UPSTREAM_…` 密钥。打开聊天设置的「模型服务」，使用网关口令连接。可参考 `providers.example.json`。DeepSeek 官方 API 可在 App 中单独配置。
+4. 到 `sqrs` 项目 **Settings → Variables and Secrets** 配置 `APP_ACCESS_TOKEN`、`PROVIDERS_JSON` 及使用的 `UPSTREAM_…` 密钥。打开聊天设置的「模型服务」，使用网关口令连接。可参考 `scripts/config/providers.example.json`。DeepSeek 官方 API 可在 App 中单独配置。
 
 ### 使用原站构建目录
 
@@ -265,7 +265,7 @@ node scripts/merge-study.mjs "/path/to/original-pages-output" "../sqrs-productio
 
 ## 聊天记录 ZIP 导入导出技术规范
 
-chat-demo 使用 `export_format_version: 3` 的历史会话 ZIP，导出文件名为 `deepseek_data-日期.zip`。字段定义见 [format.ts](src/services/chat/history/format.ts)，实际校验规则见 [schema.ts](src/services/chat/history/schema.ts)。
+chat-demo 使用 `export_format_version: 3` 的历史会话 ZIP，导出文件名为 `deepseek_data-日期.zip`。字段定义见 [format.ts](../src/services/chat/history/format.ts)，实际校验规则见 [schema.ts](../src/services/chat/history/schema.ts)。
 
 ### 归档结构
 
@@ -295,17 +295,17 @@ chat_sessions/{session_id}_files/{file_id}_{file_name}  全部图片原件
 ### 展示与上下文
 
 - 展示提问、正文、思考、附件，以及搜索、打开网页、页内查找步骤。搜索状态和查找词存在时用于展示；`READ_LINK` 有合法 URL 时展示链接与标题，仅含签名的记录用于请求上下文。展示链接仅接受 HTTP / HTTPS。
-- `TIP`、`CONTENT_RISK`、`PARTIAL_FILE_READ`、`TOOL_IMAGE_SEARCH` 等没有对应展示的内容直接丢弃，不显示占位或提示；工具分组等未映射到本地消息的元数据也不保留。完整转换规则见 [toLocal.ts](src/services/chat/history/toLocal.ts)。
+- `TIP`、`CONTENT_RISK`、`PARTIAL_FILE_READ`、`TOOL_IMAGE_SEARCH` 等没有对应展示的内容直接丢弃，不显示占位或提示；工具分组等未映射到本地消息的元数据也不保留。完整转换规则见 [toLocal.ts](../src/services/chat/history/toLocal.ts)。
 - `FINISHED` 转成已完成，`INCOMPLETE` / `WIP` 转成已停止，`FAILED` / `CONTEXT_LENGTH_EXCEEDED` / `TIMEOUT` 转成错误，`CONTENT_FILTER` 转成拒绝。思考与搜索开关保存在回复中。
 - 错误回复的模板文案显示为红字和感叹号提示，正文和思考独立展示。拒绝及其他非错误模板使用正文样式，拒绝回复丢弃普通正文和思考，可复制模板，不能重新生成。模板统一单独展示，不混入工具步骤前的说明文字。
 - 错误与模板回复保留在消息树中，其所在轮次不进入后续请求上下文。
 - 已完成或已停止、有正文、非拒绝且不含服务端模板的回复可以进入上下文。
 - 续写统一由本地消息的 `prefix` 与回复状态、内容决定：新生成的回复设置 `prefix: true`，导入的回复统一设置 `prefix: false`，不能继续生成。模板回复与含工具块的回复也不能续写。`prefix` 不发送到 API；只有允许续写的回复才会作为末尾 assistant 发送。
-- 请求从当前消息回传正文及 `READ_LINK` 工具块中的签名、URL 和标题，供服务端恢复网页上下文。历史思考和其他工具块不回传，见 [../reply.ts](src/services/chat/reply.ts)。
+- 请求从当前消息回传正文及 `READ_LINK` 工具块中的签名、URL 和标题，供服务端恢复网页上下文。历史思考和其他工具块不回传，见 [../reply.ts](../src/services/chat/reply.ts)。
 
 ### 导出范围
 
-导出完整消息树与当前分支，只附带本地存在的图片原件；非图片附件仅有元数据。所有消息都从当前正式消息转换为归档片段，包含搜索状态、页内查找词、模板正文、思考用时，以及成功阅读链接结果的签名、URL 和标题。导入后修改的内容、状态和附件以当前值为准，不回写原始归档。具体映射见 [toArchive.ts](src/services/chat/history/toArchive.ts)。
+导出完整消息树与当前分支，只附带本地存在的图片原件；非图片附件仅有元数据。所有消息都从当前正式消息转换为归档片段，包含搜索状态、页内查找词、模板正文、思考用时，以及成功阅读链接结果的签名、URL 和标题。导入后修改的内容、状态和附件以当前值为准，不回写原始归档。具体映射见 [toArchive.ts](../src/services/chat/history/toArchive.ts)。
 
 本地错误和拒绝提示以导出时的界面语言写入 `TEMPLATE_RESPONSE`，导入后保留文案且不参与上下文；正常空回复和达到长度上限的回复不补造提示。已有模板原样保留，重复导出不会重复追加这些提示。
 
@@ -317,11 +317,11 @@ chat_sessions/{session_id}_files/{file_id}_{file_name}  全部图片原件
 
 | 文件                                                                           | 职责                           |
 | ------------------------------------------------------------------------------ | ------------------------------ |
-| [format.ts](src/services/chat/history/format.ts)、[schema.ts](src/services/chat/history/schema.ts)                             | 归档类型与字段校验             |
-| [toLocal.ts](src/services/chat/history/toLocal.ts)、[toArchive.ts](src/services/chat/history/toArchive.ts)                     | 归档与本地消息转换             |
-| [importArchive.ts](src/services/chat/history/importArchive.ts)、[exportArchive.ts](src/services/chat/history/exportArchive.ts) | 条目读取、暂存与归档组装       |
-| [zipReader.ts](src/services/chat/history/zipReader.ts)、[zipWriter.ts](src/services/chat/history/zipWriter.ts)                 | ZIP 读写及路径、大小、CRC 校验 |
-| [../backup.ts](src/services/chat/backup.ts)                                                   | 导入导出入口与串行队列         |
+| [format.ts](../src/services/chat/history/format.ts)、[schema.ts](../src/services/chat/history/schema.ts)                             | 归档类型与字段校验             |
+| [toLocal.ts](../src/services/chat/history/toLocal.ts)、[toArchive.ts](../src/services/chat/history/toArchive.ts)                     | 归档与本地消息转换             |
+| [importArchive.ts](../src/services/chat/history/importArchive.ts)、[exportArchive.ts](../src/services/chat/history/exportArchive.ts) | 条目读取、暂存与归档组装       |
+| [zipReader.ts](../src/services/chat/history/zipReader.ts)、[zipWriter.ts](../src/services/chat/history/zipWriter.ts)                 | ZIP 读写及路径、大小、CRC 校验 |
+| [../backup.ts](../src/services/chat/backup.ts)                                                   | 导入导出入口与串行队列         |
 
 支持单卷 ZIP32 的 STORE / DEFLATE，导出使用 STORE。ZIP64、加密、分卷及非 UTF-8 的非 ASCII 文件名不支持；条目名统一按 NFC 比较。不另设业务大小上限，但受 ZIP32 容量和浏览器资源限制，导出会生成完整下载 Blob。
 
@@ -382,7 +382,7 @@ API Key 和设置保存在浏览器 localStorage，会话及附件原件保存�
 | `pnpm lint`   | oxlint 检查         |
 | `pnpm format` | oxfmt 格式化        |
 
-[rspack.config.ts](rspack.config.ts) 默认连接 `https://api.deepseek.com`。`createConfig({ apiOrigin, devServer })` 支持自定义 API 地址和开发服务器代理。
+[rspack.config.ts](../scripts/config/rspack.config.ts) 默认连接 `https://api.deepseek.com`。`createConfig({ apiOrigin, devServer })` 支持自定义 API 地址和开发服务器代理。
 
 聊天默认使用 `deepseek-flash`，通过 Anthropic 兼容的 Messages / Files API 通信；语音使用 ASR / TTS 接口。请求使用搜索、链接阅读、标题和 `latest_reminder` 等扩展，接入服务需支持相应能力。附件实际支持的格式以服务端校验为准。
 
@@ -401,8 +401,12 @@ src/
 
 ### 许可证
 
-[MIT](LICENSE)。构建会将许可证复制到 `dist/LICENSE`，分发时请一并保留；第三方依赖遵循各自的许可证。
+[MIT](../LICENSE)。构建会将许可证复制到 `dist/LICENSE`，分发时请一并保留；第三方依赖遵循各自的许可证。
 
 ---
 
-原八份 Markdown 文件及英语上游说明仍可在[合并前的固定提交](https://github.com/jackxiang0329-source/ruoshui-website/tree/dcf86970bd956ab7fb4f364344b783607028488c)中查阅。后续仅维护根目录 README.md 与本手册，避免重复增加说明文件。
+原八份 Markdown 文件及英语上游说明仍可在[合并前的固定提交](https://github.com/jackxiang0329-source/ruoshui-website/tree/dcf86970bd956ab7fb4f364344b783607028488c)中查阅。后续仅维护根目录 README.md 与 docs/DEPLOY.zh-CN.md，避免重复增加说明文件。
+
+## 仓库目录维护
+
+根目录仅保留自动识别所需配置、README 和许可证。Windows 部署入口统一在 `scripts/deploy/`（双击后自动切换到仓库根目录），Rspack、Oxlint、Oxfmt 及模型示例统一在 `scripts/config/`。请通过 `pnpm dev`、`pnpm build`、`pnpm lint`、`pnpm format` 使用对应配置；直接运行开发工具或编辑器插件时需显式选择新配置路径。`tsconfig.json`、`wrangler.toml`、pnpm 清单和锁文件保持原路径。

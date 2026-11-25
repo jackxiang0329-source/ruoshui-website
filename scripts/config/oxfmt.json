@@ -4,6 +4,5 @@
   "semi": false,
   "singleQuote": true,
   "printWidth": 100,
-  "sortPackageJson": false,
-  "ignorePatterns": ["dist/**", "pnpm-lock.yaml"]
+  "sortPackageJson": false
 }
