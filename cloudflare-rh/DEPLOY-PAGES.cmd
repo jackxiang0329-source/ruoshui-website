@@ -1,15 +1,17 @@
 @echo off
 setlocal
 cd /d "%~dp0"
-where node >nul 2>nul || (echo Install Node.js 22 LTS. & pause & exit /b 1)
+where node >nul 2>nul || (echo Install Node.js 22 LTS first. & pause & exit /b 1)
 node scripts\build-pages.mjs || goto fail
 call npx --yes wrangler@4 whoami
 if errorlevel 1 (
  call npx --yes wrangler@4 login
  if errorlevel 1 goto fail
 )
-call npx --yes wrangler@4 pages deploy dist-pages --project-name ruoshui-rh --branch main
+echo Publish ONLY rhmath Pages project, production branch main.
+call npx --yes wrangler@4 pages deploy dist-pages --project-name rhmath --branch main
 if errorlevel 1 goto fail
+echo Verify production: https://rhmath.pages.dev/
 pause
 exit /b 0
 :fail
