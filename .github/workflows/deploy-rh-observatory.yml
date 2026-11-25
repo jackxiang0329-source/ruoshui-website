@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - 'rh-observatory/**'
+      - 'scripts/build-rh.mjs'
       - '.github/workflows/deploy-rh-observatory.yml'
 permissions:
   contents: read
@@ -23,19 +24,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Validate static site
-        run: |
-          node --input-type=module <<'JS'
-          import {readFileSync} from 'node:fs';
-          import {Script} from 'node:vm';
-          const html=readFileSync('rh-observatory/index.html','utf8');
-          const scripts=[...html.matchAll(/<script>([\s\S]*?)<\/script>/g)];
-          if(scripts.length!==1)throw Error('Unexpected script count');
-          new Script(scripts[0][1]);
-          const ids=[...html.matchAll(/\bid="([^"]+)"/g)].map(x=>x[1]);
-          if(new Set(ids).size!==ids.length)throw Error('Duplicate id');
-          console.log('Static validation passed');
-          JS
+      - name: Build and validate static site
+        run: node scripts/build-rh.mjs
       - name: Check Cloudflare credentials
         run: |
           test -n "$CLOUDFLARE_API_TOKEN" || { echo "::error::Configure CLOUDFLARE_API_TOKEN repository secret"; exit 1; }
@@ -50,7 +40,7 @@ jobs:
             *) echo "::error::Cloudflare Pages lookup failed (HTTP $response)"; exit 1;;
           esac
       - name: Publish production
-        run: npx --yes wrangler@4 pages deploy rh-observatory --project-name ruoshui-rh --branch main --commit-hash "$GITHUB_SHA"
+        run: npx --yes wrangler@4 pages deploy dist-rh --project-name ruoshui-rh --branch main --commit-hash "$GITHUB_SHA"
       - name: Smoke test production
         run: |
           curl --fail --silent --show-error --retry 5 --retry-all-errors --retry-delay 5 https://ruoshui-rh.pages.dev/ -o /tmp/rh-home.html
