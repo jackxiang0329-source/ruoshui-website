@@ -1,9 +1,7 @@
-# 黎曼观测站 v2.0
+# 三千弱水 · 数学难题观测站 v2.1.1
 
-基础版 Workers：安装 Node.js 22，解压后双击 DEPLOY-WORKERS.cmd 或 npm install && npm run deploy。默认无 D1，实时代理及浏览器自动刷新可用。
+新增七项千禧年数学难题及哥德巴赫猜想（共8个专题），QQ 研究交流群 1098718508。黎曼专区功能保持，其他专题为资料及功能预留，不显示虚构压缩率或证明完成率。群号可复制，未设置未验证的加群链接。
 
-定时采集版：npx wrangler d1 create ruoshui-rh-data（或复用此专用数据库），复制 UUID，执行 node scripts/setup-d1.mjs UUID，再 npx wrangler d1 execute ruoshui-rh-data --remote --file schema.sql --config wrangler.d1.jsonc，最后 npx wrangler deploy --config wrangler.d1.jsonc。每15分钟采集一次。管理员手动采集可选 npx wrangler secret put ADMIN_TOKEN --config wrangler.d1.jsonc。不要公开令牌。未绑定数据库或没有执行迁移时，状态页提示未采集。持久化缓存由 D1 实现，未额外创建 KV 以降低复杂度。免费额度以账户实际使用为准。
+Pages：将独立 Pages ZIP 上传至现有独立项目的生产部署，或双击 DEPLOY-PAGES.cmd。Workers：解压整个工程，安装 Node.js 22 LTS，双击 DEPLOY-WORKERS.cmd。需要后台定时采集时使用 DEPLOY-D1.cmd 创建或复用专用数据库 ruoshui-rh-data 并设置 UUID，完成迁移和发布后才会启用15分钟 Cron。已有 D1 配置请继续沿用 wrangler.d1.jsonc，避免基础版覆盖绑定；管理员令牌通过 Wrangler secret 配置。
 
-Pages：运行 node scripts/build-pages.mjs 或使用 Pages 发布 ZIP，上传到已有独立 Pages 项目。支持代理和前台刷新，但 Pages 本身不运行 Cron；可另建 Workers 定时采集版并在同一 Pages 项目绑定 DB。不要覆盖 sqrs。
-
-已实现独立工作区、全站搜索（仅已加载数据）、版本对比、每日提交报告、代码索引导读、直接依赖图、核心板块历史快照、健康状态、管理员手动采集、本地笔记收藏、PWA基础支持、导出。全量竞赛实时排行榜暂无已验证接口；中文导读不是完整翻译；导航语言切换非全站双语；PWA 安装行为、实际定时采集和 Cloudflare 生产发布均待实测。
+保留此前所有已实现的黎曼工作区、浏览器自动检查、数据健康、笔记、图谱等功能。未完成 Cloudflare 生产环境和真机浏览器实测。源提交 4aa8e3e5ad5c86a20b40cbb27672be60e9e4af1b。

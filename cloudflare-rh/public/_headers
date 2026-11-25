@@ -12,3 +12,8 @@
   Cache-Control: no-cache
 /style.css
   Cache-Control: no-cache
+
+/problems.js
+  Cache-Control: no-cache
+/problems.json
+  Cache-Control: no-cache
