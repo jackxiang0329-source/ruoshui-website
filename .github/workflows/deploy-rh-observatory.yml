@@ -48,4 +48,4 @@ jobs:
           curl --fail --silent --show-error --retry 5 --retry-all-errors --retry-delay 5 https://rhmath.pages.dev/ -o /tmp/rhmath-home.html
           grep -q '数学难题观测站' /tmp/rhmath-home.html
           curl --fail --silent --show-error --retry 5 --retry-all-errors --retry-delay 5 https://rhmath.pages.dev/api/health -o /tmp/rhmath-health.json
-          node -e 'const d=require("/tmp/rhmath-health.json");if(d.ok!==true||d.release!=="3.2.0")process.exit(1)'
+          node -e 'const d=require("/tmp/rhmath-health.json");if(d.ok!==true||d.release!=="3.3.0")process.exit(1)'

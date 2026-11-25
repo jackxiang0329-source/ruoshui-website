@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 3,
+  "schemaVersion": 4,
   "asOf": "2026-11-25",
   "title": "数学难题研究观测站",
   "groups": [
@@ -676,12 +676,20 @@
       "en": "Strong Goldbach Conjecture",
       "symbol": "p+q",
       "field": "解析数论",
-      "status": "open",
-      "label": "未解决",
+      "status": "partial-breakthrough",
+      "label": "条件性证明重要进展 · 无条件未解",
       "integration": "resource-index",
-      "summary": "每个不小于 4 的偶数能否写成两个素数之和？弱哥德巴赫猜想已由 Helfgott 证明，不等于强猜想。",
+      "summary": "山东大学李嘉旻、刘建亚于2026年11月13日公布二元哥德巴赫猜想的条件性证明：狄利克雷 GRH 加附加谱假设 S 或 R，可推出所有充分大偶数的 1+1 表示。",
       "statement": "∀ 偶数 n≥4，存在素数 p,q，使 n=p+q。",
       "sources": [
+        {
+          "title": "山东大学官方论文发布",
+          "url": "https://mrc.sdu.edu.cn/info/1018/2193.htm"
+        },
+        {
+          "title": "论文 PDF（63页）",
+          "url": "https://mrc.sdu.edu.cn/__local/6/14/8E/28753731EE31D7635BAF60732C2_0C644604_2CE958.pdf"
+        },
         {
           "title": "MathWorld：Goldbach Conjecture",
           "url": "https://mathworld.wolfram.com/GoldbachConjecture.html"
@@ -692,6 +700,8 @@
         }
       ],
       "research": [
+        "四元数谱函数与 Hardy 空间算子",
+        "GRH(N)、谱假设 S/R 与算子范数",
         "筛法与陈氏定理",
         "圆法与素数分布",
         "有限范围计算验证",
@@ -710,6 +720,30 @@
         "curated-literature"
       ],
       "progress": [
+        {
+          "date": "2026-11-13",
+          "type": "重点 · 条件性证明",
+          "title": "李嘉旻、刘建亚：哥德巴赫猜想的假设性证明",
+          "url": "https://mrc.sdu.edu.cn/info/1018/2193.htm",
+          "note": "以模 N 的奇特征标投影和谱算子方法建立充分大偶数的条件性结论；非无条件证明。",
+          "checked": "2026-11-25"
+        },
+        {
+          "date": "2026-11-13",
+          "type": "原始论文 PDF",
+          "title": "A Conditional Proof of the Goldbach Conjecture",
+          "url": "https://mrc.sdu.edu.cn/__local/6/14/8E/28753731EE31D7635BAF60732C2_0C644604_2CE958.pdf",
+          "note": "第3页 GRH(N)，第4—5页假设 S/R 与定理1.1、1.2；附录 B 给出 N=30030 的数值示例。",
+          "checked": "2026-11-25"
+        },
+        {
+          "date": "2026-06",
+          "type": "研究预印本",
+          "title": "Li–Liu：Theorem (1 + 1.9) on the Goldbach Conjecture",
+          "url": "https://arxiv.org/abs/2606.05224",
+          "note": "充分大偶数 N=p₁+rp₂，其中 p₁,p₂ 为素数，r=1 或素数且 r≤p₂^0.9；仍不能保证 r=1。",
+          "checked": "2026-11-25"
+        },
         {
           "date": "2026-11-25",
           "type": "Lean 源码",
@@ -767,7 +801,116 @@
           "checked": "2026-11-25"
         }
       ],
-      "progressNote": "资料收录截至 2026-11-25；日期为发表或收录日期，未标明精确发表日期的项目按收录日记录，不声称逐条实时更新。"
+      "progressNote": "资料收录截至 2026-11-25；日期为发表或收录日期，未标明精确发表日期的项目按收录日记录，不声称逐条实时更新。",
+      "claims": [
+        {
+          "title": "GRH(N) · 狄利克雷广义黎曼猜想",
+          "status": "基础假设",
+          "date": "2026-11-13",
+          "team": "李嘉旻 / 刘建亚",
+          "scope": "导子整除 N 的所有本原狄利克雷 L 函数，其非平凡零点实部均为 1/2。",
+          "limit": "论文要求对所有充分大偶数 N 满足该假设。",
+          "url": "https://mrc.sdu.edu.cn/__local/6/14/8E/28753731EE31D7635BAF60732C2_0C644604_2CE958.pdf#page=3"
+        },
+        {
+          "title": "谱假设 S",
+          "status": "附加假设 · 尚待证明",
+          "date": "2026-11-13",
+          "team": "李嘉旻 / 刘建亚",
+          "scope": "预先固定趋于无穷的正函数 h(N)，使 η_N=h(N)²(log N)³/[N·𝔖(N)] 最终不超过 1/4；谱函数在 Re q>1−η_N 无零点。",
+          "limit": "GRH 单独给出的无零区域宽度不足以推出该条件。",
+          "url": "https://mrc.sdu.edu.cn/__local/6/14/8E/28753731EE31D7635BAF60732C2_0C644604_2CE958.pdf#page=4"
+        },
+        {
+          "title": "谱假设 R",
+          "status": "更强附加假设 · 尚待证明",
+          "date": "2026-11-13",
+          "team": "李嘉旻 / 刘建亚",
+          "scope": "对满足 GRH(N) 的每个充分大偶数 N，谱函数所有零点实部为 1/2。",
+          "limit": "R 蕴含 S；两者不是独立且同时必需的条件。",
+          "url": "https://mrc.sdu.edu.cn/__local/6/14/8E/28753731EE31D7635BAF60732C2_0C644604_2CE958.pdf#page=4"
+        },
+        {
+          "title": "充分大偶数的二元哥德巴赫表示",
+          "status": "论文条件性结论",
+          "date": "2026-11-13",
+          "team": "李嘉旻 / 刘建亚",
+          "scope": "GRH 与 S 或 R 结合，得到处于 [N/3,2N/3] 的有序素数对数量下界，量级为 𝔖(N)N/(log N)²。",
+          "limit": "尚未建立无条件结论；有限范围衔接也需要明确阈值和覆盖证明。本站未独立验证整篇论文。",
+          "url": "https://mrc.sdu.edu.cn/__local/6/14/8E/28753731EE31D7635BAF60732C2_0C644604_2CE958.pdf#page=5"
+        }
+      ],
+      "focus": {
+        "date": "2026-11-13",
+        "title": "山东大学 · 哥德巴赫猜想的假设性证明",
+        "subtitle": "李嘉旻、刘建亚 | A Conditional Proof of the Goldbach Conjecture",
+        "url": "https://mrc.sdu.edu.cn/info/1018/2193.htm",
+        "pdf": "https://mrc.sdu.edu.cn/__local/6/14/8E/28753731EE31D7635BAF60732C2_0C644604_2CE958.pdf",
+        "steps": [
+          {
+            "title": "Dirichlet",
+            "detail": "奇特征标投影提取平滑加权相关量"
+          },
+          {
+            "title": "Euler",
+            "detail": "Beta 模型与精确对角项分离算术余项"
+          },
+          {
+            "title": "Hilbert–Pólya",
+            "detail": "在 GRH(N) 下构造紧自伴 Hilbert–Schmidt 算子"
+          },
+          {
+            "title": "Riemann",
+            "detail": "由谱函数零点约束算子范数"
+          },
+          {
+            "title": "Hardy",
+            "detail": "二次型恒等式控制误差，移除高次素数幂"
+          }
+        ],
+        "formulae": [
+          {
+            "title": "谱假设 S · 式 (1.7)",
+            "tex": "\\eta_N=\\frac{h(N)^2(\\log N)^3}{N\\mathfrak S(N)}\\le\\frac14,\\quad h(N)\\to\\infty",
+            "note": "要求谱函数在 Re q > 1−η_N 无零点。"
+          },
+          {
+            "title": "定理 1.1 · GRH + S",
+            "tex": "\\mathcal G(N)=c_\\phi\\mathfrak S(N)+O_\\phi\\!\\left(\\frac{\\mathfrak S(N)}{h(N)}\\right)",
+            "note": "推出加权 Hardy–Littlewood 渐近公式。"
+          },
+          {
+            "title": "定理 1.2 · GRH + R",
+            "tex": "\\mathcal G(N)=c_\\phi\\mathfrak S(N)+O_\\phi\\!\\left(\\sqrt{\\frac{\\mathfrak S(N)}{N}}(\\log N)^{3/2}\\right)",
+            "note": "更精细显式误差估计。"
+          }
+        ],
+        "milestones": [
+          {
+            "date": "1973",
+            "title": "陈景润 1+2",
+            "detail": "充分大偶数为素数与至多两个素因子之积的和。"
+          },
+          {
+            "date": "2026-06",
+            "title": "Li–Liu 1+1.9",
+            "detail": "细化第二个近素数因子的大小约束。",
+            "url": "https://arxiv.org/abs/2606.05224"
+          },
+          {
+            "date": "2026-11-13",
+            "title": "Li–Liu 条件性 1+1",
+            "detail": "依赖 GRH(N) 与 S 或 R，覆盖充分大偶数。",
+            "url": "https://mrc.sdu.edu.cn/info/1018/2193.htm"
+          }
+        ],
+        "openTasks": [
+          "核验或证明所需的狄利克雷 GRH(N)；现有黎曼研究工作台不是该假设已成立的凭证。",
+          "证明谱假设 S，或更强的 R。",
+          "确定足够大的有效阈值并与有限范围验证衔接。",
+          "建立新论文的独立 Lean 形式化与公理核验；尚未确认已有完整工程。"
+        ]
+      }
     }
   ],
   "community": {
