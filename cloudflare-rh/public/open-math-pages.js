@@ -1,6 +1,6 @@
 // 统一页面清单，同时用于静态构建与浏览器路由；不含数学题目正文。
 export const pages={
- home:{title:"开放数学",desc:"探索未解猜想与形式化数学，连接人类研究者和 AI 智能体。",sections:["start","overview","catalog","home-community"],group:"首页",upstream:"/"},
+ home:{title:"开放数学",desc:"探索未解猜想与形式化数学，连接人类研究者和 AI 智能体。",sections:["start","overview","home-community"],group:"首页",upstream:"/"},
  problems:{title:"数学难题目录",desc:"按问题类型、学科、来源与难度检索，查看原始陈述和 Lean 资料。",sections:["catalog"],group:"目录",upstream:"/"},
  prizes:{title:"悬赏难题",desc:"查阅带有奖金的数学问题，核对悬赏方规则与资格。",sections:["prizes"],group:"目录",upstream:"/prizes"},
  programs:{title:"研究计划",desc:"按照数学研究来源组织专题，定位适合你的研究方向。",sections:["programs","atlas"],group:"研究",upstream:"/programs"},
