@@ -494,3 +494,14 @@ src/
 ## 仓库目录维护
 
 根目录仅保留自动识别所需配置、README 和许可证。Windows 部署入口统一在 `scripts/deploy/`（双击后自动切换到仓库根目录），Rspack、Oxlint、Oxfmt 及模型示例统一在 `scripts/config/`。请通过 `pnpm dev`、`pnpm build`、`pnpm lint`、`pnpm format` 使用对应配置；直接运行开发工具或编辑器插件时需显式选择新配置路径。`tsconfig.json`、`wrangler.toml`、pnpm 清单和锁文件保持原路径。
+
+
+### Google 官方批量翻译（替代逐题人工录入）
+
+使用 Google Cloud Translation Basic v2，直接调用官方接口。仓库新增 `cloudflare-rh/scripts/translate-open-math-google.mjs` 和手动工作流 `Open Math Google bulk translation`。它自动扫描原站公开目录，每页最多50题、并发获取详情，按原文版本与 SHA-256 去重；文本分组每次最多128段且不超过4500个 Unicode 码点，已识别的 LaTeX、反引号代码、链接不发送翻译，恢复后比较原始片段。分隔公式可能损失句子上下文，所以译稿仍为机器草稿；未闭合公式等异常拒绝处理。仅保护可识别的定界片段，不承诺覆盖任意数学标记。
+
+1. 在 Google Cloud 项目启用 Cloud Translation API，配置结算与配额，并创建限制为该 API 的密钥。将密钥保存到 GitHub Actions Secrets：GOOGLE_TRANSLATE_API_KEY；不要提交或发送给浏览器。
+2. Actions → Open Math Google bulk translation → Run workflow。默认只扫描，不产生翻译 API 调用；明确勾选 execute 才翻译。limit 默认10000，max_chars 默认450000 为单轮保守预算，不是月度预算；应在 Google Cloud 设置实际配额并核对结算。
+3. 草稿缓存用于续跑，也可从私有 workflow artifact 下载。默认不提交草稿到公开站点。若已经部署 D1 且配置 OM_ADMIN_TOKEN secret，可勾选 store 写入未审校草稿。公开发布仍必须核对许可与译文，不得将模型译稿冒充已审校内容。GitHub 缓存可能过期或被清理，应备份私有草稿台账。
+4. 本机也可执行 `node cloudflare-rh/scripts/translate-open-math-google.mjs --limit 10000 --max-chars 450000` 仅盘点；配置密钥后添加 `--execute`，如需入库再添加 `--store`。单次预算不足时停止在当前页前，重新执行可跳过已保存的同版本草稿。翻译接口失败不会无限重试。
+5. 源代码语法及离线策略测试进入构建门禁；真实 API、上游目录稳定性、生产数据库仍须独立运行验收。未配置 Google 凭据时不会自动翻译全站。
