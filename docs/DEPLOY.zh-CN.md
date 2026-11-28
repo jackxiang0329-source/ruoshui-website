@@ -496,6 +496,29 @@ src/
 根目录仅保留自动识别所需配置、README 和许可证。Windows 部署入口统一在 `scripts/deploy/`（双击后自动切换到仓库根目录），Rspack、Oxlint、Oxfmt 及模型示例统一在 `scripts/config/`。请通过 `pnpm dev`、`pnpm build`、`pnpm lint`、`pnpm format` 使用对应配置；直接运行开发工具或编辑器插件时需显式选择新配置路径。`tsconfig.json`、`wrangler.toml`、pnpm 清单和锁文件保持原路径。
 
 
+
+### 免费本地批量翻译（推荐，不需要付费 API）
+
+不使用 Google Cloud 付费接口，改用开源 LibreTranslate + Argos Translate，在自己的 Windows 电脑上运行英文→简体中文模型。软件和翻译请求不按字符收费；首次需下载模型，之后可离线翻译。速度取决于本机 CPU / 内存，数学术语质量通常不如 Google，译稿必须保留“机器初译、待审校”状态。Cloudflare Workers 本身不运行这类 Python/Argos 模型，因此翻译在本机完成，再把审核后的结果写回网站。
+
+**Windows 快速运行：**
+
+1. 安装并启动 Docker Desktop、Node.js 22+，克隆本仓库。
+2. 在仓库根目录打开 PowerShell，运行：
+
+```powershell
+Set-ExecutionPolicy -Scope Process Bypass
+.\cloudflare-rh\scripts\run-open-math-free-translation.ps1 -Limit 10000
+```
+
+3. 首次启动会下载英文、中文语言模型；脚本只把服务绑定到 `127.0.0.1`，不会公开暴露翻译接口。模型持久保存在 Docker volume。
+4. 批量译稿保存为仓库根目录 `open-math-free-drafts.jsonl`。再次运行相同命令，会按题目 ID、上游提交和原文 SHA-256 跳过已完成译稿；需要更多批次时可指定 `-Offset` 或重新从0开始。默认只生成本地草稿，不会自动发布。
+5. 结束后可运行 `docker compose -f docker-compose.open-math-free.yml down` 停止服务；保留 volume 可免于重新下载模型。若要清除模型文件，需另行删除对应 Docker volume。
+
+也可直接运行 `node cloudflare-rh/scripts/translate-open-math-free.mjs --self-test` 检查公式保护，再用 `--execute --limit 10000` 开始翻译。默认接口为 `http://127.0.0.1:5000/translate`，可以通过 `LIBRETRANSLATE_URL` 更改；只有自建实例启用了 API Key 时才需要 `LIBRETRANSLATE_API_KEY`。如需将未审校草稿写入本站 D1，须另外配置 `OM_ADMIN_TOKEN` 并显式加 `--store`；不要把密钥写进仓库。
+
+Google Cloud Translation 另有每月前50万字符的 NMT 免费额度，但它仍要求 Google Cloud 结算账户和配额管理；本项目不要求你开通或使用付费服务。LibreTranslate 官方托管站点不等于永久免费生产 API，真正零 API 账单的方式是自托管。
+
 ### Google 官方批量翻译（替代逐题人工录入）
 
 使用 Google Cloud Translation Basic v2，直接调用官方接口。仓库新增 `cloudflare-rh/scripts/translate-open-math-google.mjs` 和手动工作流 `Open Math Google bulk translation`。它自动扫描原站公开目录，每页最多50题、并发获取详情，按原文版本与 SHA-256 去重；文本分组每次最多128段且不超过4500个 Unicode 码点，已识别的 LaTeX、反引号代码、链接不发送翻译，恢复后比较原始片段。分隔公式可能损失句子上下文，所以译稿仍为机器草稿；未闭合公式等异常拒绝处理。仅保护可识别的定界片段，不承诺覆盖任意数学标记。
