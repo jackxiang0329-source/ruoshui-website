@@ -350,6 +350,53 @@
       ],
       "decision": "retain-pending-equivalence",
       "noteZh": "分别是一般矩阵计数公式在 p=3、k=1 与 k=2 的特例。列数不同，不能将两个数列或两个特例命题直接合并。"
+    },
+    {
+      "id": "905695460029d2fcbf67fa7d",
+      "records": [
+        "oeis:A104163",
+        "oeis:A139602",
+        "oeis:A189888"
+      ],
+      "decision": "retain-pending-equivalence",
+      "noteZh": "三个数列分别由线性素数条件、带排除条件的对称素数对及后者的尾部纪录定义。同样引用 Dickson 猜想不意味着三个无穷性命题等价，须分别核对推导及可容许性。"
+    },
+    {
+      "id": "92f356b23b3cf6e06bf74b81",
+      "records": [
+        "oeis:A193236",
+        "oeis:A193237"
+      ],
+      "decision": "retain-pending-equivalence",
+      "noteZh": "两个生成函数的符号分别依赖 n 与三角数 n(n+1)/2；不能单凭相同模5和模7的同余式断言等价，须比较生成函数及系数变换。"
+    },
+    {
+      "id": "935a3f07f1a8aa83d70531f0",
+      "records": [
+        "oeis:A370380",
+        "oeis:A370381"
+      ],
+      "decision": "retain-pending-equivalence",
+      "noteZh": "两个二维数组分别使用加权移位加部分和与二项式加权和递推。即使首列猜想指向同一数列，也不代表两个首列恒等式自动等价；需证明首列相等。"
+    },
+    {
+      "id": "ab21a44b37ce7a66e2181ff2",
+      "records": [
+        "oeis:A132064",
+        "oeis:A132113",
+        "oeis:A133361"
+      ],
+      "decision": "retain-pending-equivalence",
+      "noteZh": "十进制反转迭代的乘数分别为4、8、9，初始值也需检查。相同的指数增长率极限不构成等价证明。"
+    },
+    {
+      "id": "ae3bcb266af6fb02753497be",
+      "records": [
+        "oeis:A338799",
+        "oeis:A338800"
+      ],
+      "decision": "retain-pending-equivalence",
+      "noteZh": "第二条要求表示中的两个素数互异，第一条允许相等。对于 n≥5，第一条不存在蕴含第二条不存在，反向需要排除涉及相同素数的额外表示；保留两个定义。"
     }
   ]
 }
