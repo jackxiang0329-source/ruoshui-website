@@ -150,6 +150,80 @@
       ],
       "decision": "retain-pending-equivalence",
       "noteZh": "四条记录使用不同的幂、取整或三角数表示式，正性猜想及计算验证范围相同不能证明这些表示问题等价。"
+    },
+    {
+      "id": "46ae3e15e5cdab94feec565f",
+      "records": [
+        "oeis:A300399",
+        "oeis:A383307"
+      ],
+      "decision": "retain-pending-equivalence",
+      "noteZh": "两个数列分别计数前10^n个素数的末位7与十进制数字统计条件；相同相邻项比值不构成等价。"
+    },
+    {
+      "id": "520a093ef8d7d8c9a9d6778d",
+      "records": [
+        "oeis:A329414",
+        "oeis:A329415"
+      ],
+      "decision": "retain-pending-equivalence",
+      "noteZh": "六个与七个连续项的配对和约束不同，且题名均截断；相同计算证据不能合并。"
+    },
+    {
+      "id": "53bcd89d9bdaf04d8989f8cb",
+      "records": [
+        "oeis:A059455",
+        "oeis:A124116",
+        "oeis:A192851"
+      ],
+      "decision": "retain-pending-equivalence",
+      "noteZh": "分别为安全素数与 Sophie Germain 素数交集、平移素数条件及三对孪生素数条件；同依赖 Dickson 猜想不等于同一问题。"
+    },
+    {
+      "id": "5c5865d7f66a80ad0c65a220",
+      "records": [
+        "oeis:A228803",
+        "oeis:A228804"
+      ],
+      "decision": "retain-pending-equivalence",
+      "noteZh": "两个数列为指定连分数分母集合及其补集，关联同一 Zaremba 猜想并不意味着对象重复。"
+    },
+    {
+      "id": "5e96918844673dabdca6ea7e",
+      "records": [
+        "oeis:A057811",
+        "oeis:A057812"
+      ],
+      "decision": "retain-pending-equivalence",
+      "noteZh": "两个数列由素数计数函数的不同奇偶性条件定义；相同上界是相关结果，但未证命题等价。"
+    },
+    {
+      "id": "61bb69889dc877c164eeb8f0",
+      "records": [
+        "oeis:A328164",
+        "oeis:A360254"
+      ],
+      "decision": "retain-pending-equivalence",
+      "noteZh": "两个整数分拆计数约束不同，均渐近于分拆数并不表示两个计数函数或猜想等价。"
+    },
+    {
+      "id": "6445b1eaa25cb07e74c99c1a",
+      "records": [
+        "oeis:A077625",
+        "oeis:A077626"
+      ],
+      "decision": "retain-pending-equivalence",
+      "noteZh": "分别为 2^n-1 与 3^n+1 的平方根连分数，均引用 Mihăilescu 定理的推论；原文称为已知结论，不应统计为开放问题。"
+    },
+    {
+      "id": "679f8883d39d87641ad50eb9",
+      "records": [
+        "oeis:A381005",
+        "oeis:A381006",
+        "oeis:A381007"
+      ],
+      "decision": "retain-pending-equivalence",
+      "noteZh": "三个数列分别是同一参数族勾股三角形的短边、长边与斜边；摘录明确讨论同一原始性断言并附已知证明。宜建立关联记录而非删除不同边长数列；后续需核对完整原题。"
     }
   ]
 }
