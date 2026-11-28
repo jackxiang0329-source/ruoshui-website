@@ -227,6 +227,114 @@ export const guides={
     "field": "辛几何",
     "summary": "研究余切丛中闭的恰当 Lagrangian 子流形与零截面的关系，典型形式要求它可经 Hamilton 同位变形为零截面。",
     "caution": "精确性、闭性、底流形及同位类型均不可省略。"
+  },
+  "GoldbachConjecture.goldbach": {
+    "title": "哥德巴赫猜想",
+    "field": "数论",
+    "summary": "对于任意自然数 \\(n>2\\)，若 \\(n\\) 为偶数，则存在素数 \\(p,q\\)，使 \\(n=p+q\\)。",
+    "caution": "允许两个素数相同；不能将三素数定理当作二素数猜想的证明。",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/main/FormalConjectures/Wikipedia/GoldbachConjecture.lean"
+  },
+  "TernaryGoldbachConjecture.ternaryGoldbach": {
+    "title": "三元哥德巴赫定理",
+    "field": "数论",
+    "summary": "对于任意大于 \\(5\\) 的奇自然数 \\(n\\)，存在素数 \\(p,q,r\\)，使 \\(n=p+q+r\\)。",
+    "caution": "该问题为已知定理，重复使用同一素数是允许的。",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/main/FormalConjectures/Wikipedia/GoldbachConjecture.lean"
+  },
+  "LegendreConjecture.legendre_conjecture": {
+    "title": "勒让德猜想",
+    "field": "数论",
+    "summary": "对于每个自然数 \\(n\\geq1\\)，存在素数 \\(p\\)，满足 \\(n^2<p<(n+1)^2\\)。",
+    "caution": "严格不等式限定相邻平方数之间；有限验证或渐近结论不自动覆盖全部自然数。",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/main/FormalConjectures/Wikipedia/LegendreConjecture.lean"
+  },
+  "BusyBeaver.BB_6": {
+    "title": "六状态忙碌海狸数",
+    "field": "可计算性",
+    "summary": "考虑从空白纸带启动的二符号、六状态图灵机。研究所有最终停机的此类机器的最大停机步数 \\(\\operatorname{BB}(6)\\)。",
+    "caution": "必须使用与形式化一致的状态数、停机约定及步数定义；此处不是最大输出 1 的数目。",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/main/FormalConjectures/Wikipedia/BusyBeaver.lean"
+  },
+  "DedekindNumber.Dedekind_10": {
+    "title": "第十个戴德金数",
+    "field": "组合数学",
+    "summary": "令 \\(M(n)\\) 为 \\(n\\) 个布尔变量的单调布尔函数数目，等价于 \\(n\\) 元集合幂集的反链数。研究 \\(M(10)\\) 的精确值。",
+    "caution": "包含空反链；必须保证精确计数和无重复。",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/main/FormalConjectures/Wikipedia/DedekindNumber.lean"
+  },
+  "DedekindNumber.M_eq": {
+    "title": "单调布尔函数与反链的计数对应",
+    "field": "组合数学",
+    "summary": "研究布尔立方体上的单调布尔函数与布尔格反链之间的对应。单调函数可由使其取真值的极小集合族唯一确定。",
+    "caution": "此处只说明标准对应，具体 Lean 定理的参数及结论以原文件为准。",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/main/FormalConjectures/Wikipedia/DedekindNumber.lean"
+  },
+  "Hilbert5.hilbert_smith_conjecture": {
+    "title": "希尔伯特–史密斯猜想",
+    "field": "拓扑学",
+    "summary": "若局部紧拓扑群忠实且连续地作用于连通拓扑流形，则研究该群是否必为李群。",
+    "caution": "忠实作用、流形维数、拓扑群假设及作用的正则性均须核对。"
+  },
+  "Hilbert5.hilbert_smith_padic_formulation": {
+    "title": "希尔伯特–史密斯猜想的 p 进形式",
+    "field": "拓扑学",
+    "summary": "研究 \\(p\\) 进整数的加法群 \\(\\mathbb Z_p\\) 是否不可能在连通拓扑流形上具有忠实连续作用。",
+    "caution": "这里的群是 p 进整数群，不是离散整数群，也不是 p 进数域。"
+  },
+  "wpc-vp-vs-vnp": {
+    "title": "VP 与 VNP 问题",
+    "field": "计算复杂性",
+    "summary": "在 Valiant 的代数复杂性框架下，研究具有多项式规模算术电路的多项式族与具有多项式规模代数验证表示的多项式族是否相同。",
+    "caution": "底域、变量数、次数界及电路模型必须固定。不要与布尔 P/NP 问题直接等同。"
+  },
+  "tarski-finite-basis-semigroups": {
+    "title": "有限半群的有限恒等式基问题",
+    "field": "代数",
+    "summary": "给定一个有限半群，考虑它满足的全部半群恒等式。研究是否存在有限恒等式集合，可通过等式推理导出它满足的所有恒等式，以及这一性质的可判定性。",
+    "caution": "区分单个半群的有限基性质与判定所有输入半群是否具有该性质的算法问题。"
+  },
+  "OpenQuantumProblem35.oqp_35": {
+    "title": "绝对最大纠缠态问题",
+    "field": "量子数学",
+    "summary": "研究多体纯态能否满足：任取不超过半数的子系统，其约化密度矩阵均为相应空间上的最大混合态。",
+    "caution": "存在性依赖子系统个数和局域维数；必须核对原题指定参数。"
+  },
+  "opg-continous-analogue-of-hirsch-conjecture": {
+    "title": "Hirsch 猜想的连续类比",
+    "field": "几何",
+    "summary": "研究线性规划相关多面体的中心路径等连续对象是否具有由组合或维数参数控制的复杂度界。",
+    "caution": "具体路径、曲率或长度度量须参照原问题；不得将离散多面体直径猜想直接等同于连续版本。"
+  },
+  "wp-riemann-hypothesis": {
+    "title": "黎曼猜想",
+    "field": "数论",
+    "summary": "设 \\(\\zeta(s)\\) 为黎曼 ζ 函数。其非平凡零点应满足 \\(\\operatorname{Re}(s)=1/2\\)。",
+    "caution": "本条仅解释经典命题；关于证明进展，须单独核实来源、形式化陈述及独立审查，不从题名推断当前状态。"
+  },
+  "wp-generalized-riemann-hypothesis": {
+    "title": "广义黎曼猜想（狄利克雷 L 函数）",
+    "field": "数论",
+    "summary": "对原始狄利克雷特征 \\(\\chi\\)，研究 \\(L(s,\\chi)\\) 的非平凡零点是否均位于 \\(\\operatorname{Re}(s)=1/2\\)。",
+    "caution": "区分狄利克雷 L 函数、戴德金 ζ 函数及更一般的自守 L 函数。仅介绍经典陈述，不认定证明状态。"
+  },
+  "wp-do-siegel-zeros-exist": {
+    "title": "Siegel 零点存在性问题",
+    "field": "解析数论",
+    "summary": "对实狄利克雷特征 \\(\\chi\\)，研究 \\(L(s,\\chi)\\) 是否可能具有非常接近 \\(1\\) 的例外实零点。",
+    "caution": "必须指定零点区域及导子依赖的常数；不可将任何实零点直接称作 Siegel 零点。"
+  },
+  "wp-erdos-conjecture-on-arithmetic-progressions": {
+    "title": "埃尔德什等差数列猜想",
+    "field": "组合数论",
+    "summary": "设 \\(A\\subseteq\\mathbb N_{>0}\\)，且 \\(\\sum_{a\\in A}1/a=\\infty\\)。研究 \\(A\\) 是否包含任意长度的非平凡等差数列。",
+    "caution": "发散条件强于无限性，弱于正上密度；等差数列的公差必须非零。"
+  },
+  "Equidistribution.isAccumulationPoint_three_halves_pow": {
+    "title": "(3/2) 的幂的小数部分聚点问题",
+    "field": "数论",
+    "summary": "考虑 \\((3/2)^n\\) 的小数部分，研究其在单位区间内的聚点性质。",
+    "caution": "具体目标聚点及量词须以原形式化陈述为准；聚点存在与均匀分布不同。"
   }
 };
 export function guideFor(id){return Object.hasOwn(guides,id)?guides[id]:null}
