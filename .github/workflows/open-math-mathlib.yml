@@ -1,0 +1,79 @@
+name: Independent pinned Mathlib calibration
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/open-math-mathlib.yml'
+      - 'cloudflare-rh/lean-runner/MathlibCalibration.lean'
+      - 'cloudflare-rh/public/open-math-local-targets.json'
+permissions:
+  contents: read
+jobs:
+  mathlib:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: leanprover-community/mathlib4
+          ref: f897ebcf72cd16f89ab4577d0c826cd14afaafc7
+          path: mathlib
+          persist-credentials: false
+      - name: Verify pinned official Lean and Mathlib revision
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git -C mathlib rev-parse HEAD)" = f897ebcf72cd16f89ab4577d0c826cd14afaafc7
+          test "$(cat mathlib/lean-toolchain)" = leanprover/lean4:v4.24.0
+          mkdir -p "$RUNNER_TEMP/lean"
+          curl --fail --location --retry 3 --max-time 480 https://github.com/leanprover/lean4/releases/download/v4.24.0/lean-4.24.0-linux.tar.zst -o "$RUNNER_TEMP/lean.tar.zst"
+          echo "b14f5e5159219dd1a1956c3b806813319f5e94ccd5bdfd56f54520609a5bb5ec  $RUNNER_TEMP/lean.tar.zst" | sha256sum -c -
+          tar --zstd -xf "$RUNNER_TEMP/lean.tar.zst" --strip-components=1 -C "$RUNNER_TEMP/lean"
+          rm "$RUNNER_TEMP/lean.tar.zst"
+          echo "$RUNNER_TEMP/lean/bin" >> "$GITHUB_PATH"
+      - name: Obtain Mathlib caches for pinned manifest
+        working-directory: mathlib
+        run: |
+          lean --version
+          lake exe cache get
+      - name: Typecheck actual candidate statements without proving them
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, pathlib
+          data=json.loads(pathlib.Path('cloudflare-rh/public/open-math-local-targets.json').read_text())
+          rows=data['targets']
+          assert len(set(r['id'] for r in rows))==len(rows)
+          lines=['import Mathlib']
+          for i,row in enumerate(rows):
+              assert '\n' not in row['leanType'] and '#' not in row['leanType']
+              lines.append(f"def om_candidate_{i} : Prop := {row['leanType']}")
+          pathlib.Path('mathlib/OMCandidates.lean').write_text('\n'.join(lines)+'\n')
+          print('CANDIDATE_TYPECHECK_COUNT',len(rows))
+          PY
+          cd mathlib
+          lake env lean OMCandidates.lean
+          echo 'CANDIDATE_TYPECHECK_PASSED (propositions only; no proofs claimed)'
+      - name: Check three real Mathlib proofs and whitelist axiom dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          cp cloudflare-rh/lean-runner/MathlibCalibration.lean mathlib/OMCalibration.lean
+          cd mathlib
+          lake env lean OMCalibration.lean | tee "$RUNNER_TEMP/mathlib-calibration.log"
+          python3 - "$RUNNER_TEMP/mathlib-calibration.log" <<'PY'
+          import pathlib,re,sys
+          log=pathlib.Path(sys.argv[1]).read_text()
+          assert not re.search(r'warning:.*(?:sorry|admit)|error:',log,re.I)
+          for name in ['om_ring','om_order','om_prime']:
+              a=re.findall(r"'"+name+r"' depends on axioms:\s*\[([^\]]*)\]",log)
+              b=re.findall(r"'"+name+r"' does not depend on any axioms",log)
+              assert len(a)+len(b)==1
+              if a: assert set(x.strip() for x in a[0].split(',') if x.strip()) <= {'propext','Classical.choice','Quot.sound'}
+          print('REAL_MATHLIB_CALIBRATION: 3 proofs passed; allowed axioms only')
+          PY

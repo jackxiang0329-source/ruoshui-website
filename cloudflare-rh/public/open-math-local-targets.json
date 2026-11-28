@@ -162,6 +162,102 @@
       "statement": "任意实数 x、y 的和的绝对值不超过两者绝对值之和。",
       "leanType": "∀ x y : ℝ, |x + y| ≤ |x| + |y|",
       "note": "已知结果。"
+    },
+    {
+      "id": "source-local-brocard",
+      "title": "布罗卡尔问题：平方阶乘方程",
+      "category": "open-candidate",
+      "statement": "正整数 n 的阶乘加一是完全平方数时，n 必为 4、5 或 7。",
+      "leanType": "∀ n m : ℕ, 0 < n → Nat.factorial n + 1 = m ^ 2 → n = 4 ∨ n = 5 ∨ n = 7",
+      "note": "表述为不存在已知三组之外的解；不限制平方根的符号，因为取自然数。"
+    },
+    {
+      "id": "source-local-lehmer-totient",
+      "title": "莱默欧拉函数问题",
+      "category": "open-candidate",
+      "statement": "若自然数 n 大于 1 且其欧拉函数值整除 n−1，则 n 为素数。",
+      "leanType": "∀ n : ℕ, 1 < n → Nat.totient n ∣ n - 1 → Nat.Prime n",
+      "note": "排除 n=1；不把必要条件误写为充分必要条件。"
+    },
+    {
+      "id": "source-local-giuga",
+      "title": "朱加素数判别猜想",
+      "category": "open-candidate",
+      "statement": "对每个大于 1 的自然数 n，若从 1 到 n−1 的各整数的 n−1 次幂之和模 n 同余于 n−1，则 n 是素数。",
+      "leanType": "∀ n : ℕ, 1 < n → ((Finset.range n).sum (fun k => k ^ (n - 1))) % n = n - 1 → Nat.Prime n",
+      "note": "求和包含零项，但指数为正，因此不改变原式。"
+    },
+    {
+      "id": "source-local-perfect-cuboid",
+      "title": "完美长方体问题的不存在性候选",
+      "category": "open-candidate",
+      "statement": "不存在棱长、三条面对角线及体对角线均为正整数的长方体。",
+      "leanType": "¬ ∃ a b c d e f g : ℕ, 0 < a ∧ 0 < b ∧ 0 < c ∧ a ^ 2 + b ^ 2 = d ^ 2 ∧ a ^ 2 + c ^ 2 = e ^ 2 ∧ b ^ 2 + c ^ 2 = f ^ 2 ∧ a ^ 2 + b ^ 2 + c ^ 2 = g ^ 2",
+      "note": "原问题询问存在性；这里明确选择不存在性方向作为研究候选，并非已知结论。"
+    },
+    {
+      "id": "source-local-euler-sum-fifth",
+      "title": "五次幂等式的存在性（五项以内）",
+      "category": "known-calibration",
+      "statement": "存在四个正自然数，其五次幂之和等于另一个正自然数的五次幂。",
+      "leanType": "∃ a b c d e : ℕ, 0 < a ∧ 0 < b ∧ 0 < c ∧ 0 < d ∧ 0 < e ∧ a ^ 5 + b ^ 5 + c ^ 5 + d ^ 5 = e ^ 5",
+      "note": "已知反例 27、84、110、133、144；用于校准，不是原创成果。"
+    },
+    {
+      "id": "source-local-fermat-four",
+      "title": "费马大定理的四次幂情形",
+      "category": "known-calibration",
+      "statement": "不存在三个正自然数 a、b、c 满足 a 的四次幂加 b 的四次幂等于 c 的四次幂。",
+      "leanType": "¬ ∃ a b c : ℕ, 0 < a ∧ 0 < b ∧ 0 < c ∧ a ^ 4 + b ^ 4 = c ^ 4",
+      "note": "已知结果，校准任务不等于容易证明。"
+    },
+    {
+      "id": "source-local-wilson",
+      "title": "威尔逊定理正向",
+      "category": "known-calibration",
+      "statement": "若自然数 p 是素数，则 (p−1)! 模 p 的余数为 p−1。",
+      "leanType": "∀ p : ℕ, Nat.Prime p → Nat.factorial (p - 1) % p = p - 1",
+      "note": "p=2 同样成立。"
+    },
+    {
+      "id": "source-local-difference-squares",
+      "title": "整数平方差恒等式",
+      "category": "known-calibration",
+      "statement": "任意整数 a、b 满足 a²−b²=(a−b)(a+b)。",
+      "leanType": "∀ a b : ℤ, a ^ 2 - b ^ 2 = (a - b) * (a + b)",
+      "note": "环恒等式。"
+    },
+    {
+      "id": "source-local-binomial-two",
+      "title": "实数二项式平方恒等式",
+      "category": "known-calibration",
+      "statement": "任意实数 a、b 满足 (a+b)²=a²+2ab+b²。",
+      "leanType": "∀ a b : ℝ, (a + b) ^ 2 = a ^ 2 + 2 * a * b + b ^ 2",
+      "note": "环恒等式。"
+    },
+    {
+      "id": "source-local-euclid-divisibility",
+      "title": "素数整除乘积",
+      "category": "known-calibration",
+      "statement": "若自然数 p 为素数且整除两个自然数的乘积，则 p 整除至少一个因子。",
+      "leanType": "∀ p a b : ℕ, Nat.Prime p → p ∣ a * b → p ∣ a ∨ p ∣ b",
+      "note": "允许因子为零。"
+    },
+    {
+      "id": "source-local-sum-cubes",
+      "title": "自然数立方和恒等式",
+      "category": "known-calibration",
+      "statement": "任意自然数 n，从 0 到 n 的立方和的四倍等于 n²(n+1)²。",
+      "leanType": "∀ n : ℕ, 4 * (Finset.range (n + 1)).sum (fun k => k ^ 3) = n ^ 2 * (n + 1) ^ 2",
+      "note": "整数化公式，无除法。"
+    },
+    {
+      "id": "source-local-real-amgm-two",
+      "title": "二元平方非负推出的均值不等式",
+      "category": "known-calibration",
+      "statement": "任意实数 a、b 满足 2ab 不超过 a²+b²。",
+      "leanType": "∀ a b : ℝ, 2 * a * b ≤ a ^ 2 + b ^ 2",
+      "note": "无需非负假设；等价于 (a-b)²≥0。"
     }
   ]
 }
