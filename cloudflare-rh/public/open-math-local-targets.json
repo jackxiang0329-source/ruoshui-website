@@ -24,7 +24,7 @@
       "title": "考拉兹猜想",
       "category": "open-candidate",
       "statement": "从任意正自然数出发，反复将偶数除以 2，将奇数乘以 3 再加 1，最终至少一次到达 1。",
-      "leanType": "∀ n : ℕ, 0 < n → ∃ k : ℕ, Function.iterate (fun m : ℕ => if m % 2 = 0 then m / 2 else 3 * m + 1) k n = 1",
+      "leanType": "∀ n : ℕ, 0 < n → ∃ k : ℕ, Nat.rec (motive := fun _ => ℕ) n (fun _ m => if m % 2 = 0 then m / 2 else 3 * m + 1) k = 1",
       "note": "不包含初值 0；允许 k=0。"
     },
     {

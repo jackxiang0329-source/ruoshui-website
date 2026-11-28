@@ -10,7 +10,7 @@ on:
 permissions:
   contents: write
 concurrency:
-  group: rhmath-text-audit
+  group: rhmath-research-audit-write
   cancel-in-progress: false
 jobs:
   audit:
