@@ -13,6 +13,51 @@ function expand(d){
  }
  return d.rows;
 }
+// Only collapse demonstrably identical source identifiers, never mathematical variants.
+function identityKey(r){
+ if(r.source==="Hilbert's Problems"){
+  const n=r.id.match(/^source-hilbert-(\d+)$/)?.[1]||String(r.sourceNumber||"").match(/^HILBERT-(\d+)$/i)?.[1];
+  if(n&&Number(n)>=1&&Number(n)<=23)return "hilbert:"+Number(n);
+ }
+ let u;try{u=new URL(r.url)}catch{return null}
+ if(u.username||u.password||u.protocol!=="https:")return null;
+ const host=u.hostname.replace(/^www\./,"");
+ if(host==="openproblemgarden.org"&&r.source==="Open Problem Garden"&&/^\/op\/[A-Za-z0-9_.%+-]+\/?$/.test(u.pathname))return "opg:"+u.pathname.replace(/\/$/,"");
+ if(host==="mathoverflow.net"&&r.source==="MathOverflow"){
+  const n=u.pathname.match(/^\/(?:questions|q)\/([1-9]\d*)(?:\/|$)/)?.[1];
+  if(n&&(r.id==="source-mo-"+n||r.id==="source-link-mo-"+n||r.locator===n))return "mo:"+n;
+ }
+ if(host==="oeis.org"&&r.source==="OEIS"){
+  const n=u.pathname.match(/^\/(A\d{6})\/?$/)?.[1];
+  if(n&&r.locator===n&&(r.id==="source-oeis-"+n.toLowerCase()||r.id==="source-link-oeis-"+n.toLowerCase()))return "oeis:"+n;
+ }
+ // A paper may contain multiple conjectures; never merge distinct conjecture records by paper URL.
+ if(host==="arxiv.org"&&r.source==="arXiv"){
+  const n=u.pathname.match(/^\/abs\/((?:\d{4}\.\d{4,5}|[a-z-]+(?:\.[A-Z]{2})?\/\d{7}))(?:v\d+)?$/)?.[1];
+  if(n&&r.locator===n&&(r.id==="source-arxiv-"+n.replace(/[./]/g,"-")||r.id==="source-link-arxiv-"+n.toLowerCase().replace(/[./]/g,"-")))return "arxiv-paper:"+n;
+ }
+ return null
+}
+export function deduplicateSourceRows(rows){
+ const retained=[],byKey=new Map(),aliases=[];
+ for(const row of rows){
+  const key=identityKey(row),existing=key&&byKey.get(key);
+  if(!existing){const copy={...row};retained.push(copy);if(key)byKey.set(key,copy);continue}
+  aliases.push({from:row.id,to:existing.id,key});
+  existing.aliasIds=[...new Set([...(existing.aliasIds||[]),row.id,...(row.aliasIds||[])])];
+  existing.fields=[...new Set([...existing.fields,...row.fields])];
+  existing.additionalSources=[...(existing.additionalSources||[]),{id:row.id,title:row.title,locator:row.locator,url:row.url,metadataUrl:row.metadataUrl,attribution:row.attribution,license:row.license},...(row.additionalSources||[])];
+  if(row.formalFiles?.length)existing.formalFiles=[...new Map([...(existing.formalFiles||[]),...row.formalFiles].map(f=>[f.path,f])).values()];
+  if(row.formalUpstream){const asArray=x=>Array.isArray(x)?x:x?[x]:[];const all=[...asArray(existing.formalUpstream),...asArray(row.formalUpstream)];existing.formalUpstream=[...new Map(all.map(f=>[f.path,f])).values()]}
+  if(row.hasExcerpt){existing.hasExcerpt=true;existing.originalTitle||=row.originalTitle}
+ }
+ return {rows:retained,aliases,before:rows.length,removed:aliases.length}
+}
+function localCategories(r){
+ const cats=new Set((r.formalFiles||[]).flatMap(f=>(f.declarations||[]).map(d=>d.category)));
+ return {open:cats.has("research open"),known:cats.has("research solved"),warmup:cats.has("test")&&!cats.has("research open")&&!cats.has("research solved"),unformalized:!r.formalFiles?.length}
+}
+
 export function mergeIndexes(files,formal=null,unsolved=null,research=null,links=null,textSearch=null){
  const rows=[],seen=new Set(),collections=[];for(const d of files){const entries=expand(d);if(!Array.isArray(entries)||!entries.every(validRow))throw Error("本地索引格式异常");for(const r of entries){if(seen.has(r.id))throw Error("重复来源编号："+r.id);seen.add(r.id);rows.push({...r})}if(Array.isArray(d.collections))collections.push(...d.collections)}
  let unsolvedCount=0,unsolvedAliases=0;
@@ -100,7 +145,7 @@ export function mergeIndexes(files,formal=null,unsolved=null,research=null,links
   }formalExpectedCount=Number.isSafeInteger(formal.expectedFiles)&&formal.expectedFiles>=formalCount?formal.expectedFiles:0;
   formalComplete=formal.complete===true&&formalExpectedCount>0&&formalExpectedCount===formalCount;
  }
- return {rows,collections,complete:files.length===sources.length,formalCount,formalComplete,formalExpectedCount,formalSupportCount,formalGroups,declarationCounts,unsolvedCount,unsolvedAliases,mathoverflowCount,mathoverflowAliases,researchLinkCount,researchLinkAliases,researchLinkCounts,textCount};
+ const dedup=deduplicateSourceRows(rows);return {rows:dedup.rows,sourceDedup:dedup.aliases,sourceDedupBefore:dedup.before,sourceDedupRemoved:dedup.removed,collections,complete:files.length===sources.length,formalCount,formalComplete,formalExpectedCount,formalSupportCount,formalGroups,declarationCounts,unsolvedCount,unsolvedAliases,mathoverflowCount,mathoverflowAliases,researchLinkCount,researchLinkAliases,researchLinkCounts,textCount};
 }
 async function getIndex(path){const r=await fetch(path,{signal:AbortSignal.timeout(12000)});if(!r.ok)throw Error("HTTP "+r.status);return r.json()}
 export async function loadGlobalIndex(){
@@ -115,27 +160,29 @@ export function relatedGuides(row,guides){
 }
 export function globalCatalog(guides,index,params,rawQuery=""){
  const source=params.get("source")||"",field=params.get("field")||"",kind=params.get("kind")||"",sort=params.get("sort")||"famous",q=norm(rawQuery||params.get("q"));
- const unavailable=!!kind||params.get("unsolved")==="1"||sort==="prize";
- const groups=index.rows.map(r=>({r,related:relatedGuides(r,guides)})),covered=new Set(groups.flatMap(x=>x.related.map(([id])=>id)));
+ const unavailable=(!!kind&&!["open","known","warmup","unformalized"].includes(kind))||params.get("unsolved")==="1"||sort==="prize";
+ const byGuidePath=new Map(),byErdosGuide=new Map();for(const entry of Object.entries(guides)){const [id,g]=entry,m=id.match(/^Erdos(\d+)\./);if(m){const n=Number(m[1]);if(!byErdosGuide.has(n))byErdosGuide.set(n,[]);byErdosGuide.get(n).push(entry)}const path=g.source?.match(/\/(FormalConjectures(?:ForMathlib)?\/[^?#]+\.lean)(?:[?#]|$)/)?.[1];if(path){if(!byGuidePath.has(path))byGuidePath.set(path,[]);byGuidePath.get(path).push(entry)}}
+ const groups=index.rows.map(r=>({r,related:r.source==="Erdős Problems"&&Number.isSafeInteger(r.number)?byErdosGuide.get(r.number)||[]:r.formalFiles?.length?[...new Map(r.formalFiles.flatMap(f=>byGuidePath.get(f.path)||[])).entries()]:r.guideId&&Object.hasOwn(guides,r.guideId)?[[r.guideId,guides[r.guideId]]]:[]})),covered=new Set(groups.flatMap(x=>x.related.map(([id])=>id)));
  const guideRows=Object.entries(guides).filter(([id,g])=>source==="Formal Conjectures"?!!g.source:!covered.has(id)).map(([id,g])=>({id,title:g.title,titleZh:g.title,source:g.source?"Formal Conjectures":"本站中文资料",fields:[g.field],excerpt:g.summary,offline:true,mode:g.mode||"guide",guide:true,hay:[id,g.title,g.field,g.summary,g.caution].join(" ")}));
- const indexed=groups.map(({r,related})=>({...r,title:r.originalTitle||r.titleZh,offline:true,sourceRecord:true,relatedCount:related.length,hay:[r.id,r.title,r.titleZh,r.originalTitle,r.source,r.number,r.locator,r.formalCollection,...(r.formalFiles||[]).flatMap(f=>(f.declarations||[]).map(d=>d.name)),...(r.additionalSources||[]).flatMap(x=>[x.title,x.locator]),...r.fields,...(r.tags||[]).map(t=>zhTags[t]||t),...(r.tags||[]),...(r.oeis||[]),...related.flatMap(([id,g])=>[id,g.title,g.field,g.summary])].join(" ")}));
+ const indexed=groups.map(({r,related})=>({...r,title:r.originalTitle||r.titleZh,offline:true,sourceRecord:true,localCategories:localCategories(r),relatedCount:related.length,hay:[r.id,...(r.aliasIds||[]),r.title,r.titleZh,r.originalTitle,r.source,r.number,r.locator,r.formalCollection,...(r.formalFiles||[]).flatMap(f=>(f.declarations||[]).map(d=>d.name)),...(r.additionalSources||[]).flatMap(x=>[x.title,x.locator]),...r.fields,...(r.tags||[]).map(t=>zhTags[t]||t),...(r.tags||[]),...(r.oeis||[]),...related.flatMap(([id,g])=>[id,g.title,g.field,g.summary])].join(" ")}));
  const all=[...indexed,...guideRows];
  const words=q.split(/\s+/).filter(Boolean);
  const rows=unavailable?[]:all.filter(r=>{
  if(source&&r.source!==source&&!(source==="Formal Conjectures"&&r.formalFiles?.length))return false;
+ if(kind&&!r.localCategories?.[kind])return false;
  if(field&&!r.fields.some(f=>f===field||(fieldMap[field]||[]).includes(f)))return false;
  const h=norm(r.hay);return words.every(w=>h.includes(w)||(/^(埃尔德什|erd[oő]s)$/i.test(w)&&r.source==="Erdős Problems"));
  });
  const limit=Math.max(1,Math.min(100,Number(params.get("limit"))||30)),offset=Math.max(0,Number(params.get("offset"))||0);
- return {total:rows.length,items:rows.slice(offset,offset+limit).map(({hay,...r})=>r),offline:true,independent:true,localTotal:all.length,indexedCount:index.rows.length,formalCount:index.formalCount||0,formalComplete:!!index.formalComplete,formalExpectedCount:index.formalExpectedCount||0,formalSupportCount:index.formalSupportCount||0,formalGroups:index.formalGroups||{},declarationCounts:index.declarationCounts||{},unsolvedCount:index.unsolvedCount||0,unsolvedAliases:index.unsolvedAliases||0,mathoverflowCount:index.mathoverflowCount||0,mathoverflowAliases:index.mathoverflowAliases||0,researchLinkCount:index.researchLinkCount||0,researchLinkAliases:index.researchLinkAliases||0,researchLinkCounts:index.researchLinkCounts||{},textCount:index.textCount||0,guideTotal:Object.keys(guides).length,coveredGuideCount:covered.size,partialIndex:!index.complete,unsupported:unavailable,sortUnavailable:!["famous","relevance"].includes(sort)};
+ return {total:rows.length,items:rows.slice(offset,offset+limit).map(({hay,...r})=>r),offline:true,independent:true,localTotal:all.length,indexedCount:index.rows.length,sourceDedupRemoved:index.sourceDedupRemoved||0,formalCount:index.formalCount||0,formalComplete:!!index.formalComplete,formalExpectedCount:index.formalExpectedCount||0,formalSupportCount:index.formalSupportCount||0,formalGroups:index.formalGroups||{},declarationCounts:index.declarationCounts||{},unsolvedCount:index.unsolvedCount||0,unsolvedAliases:index.unsolvedAliases||0,mathoverflowCount:index.mathoverflowCount||0,mathoverflowAliases:index.mathoverflowAliases||0,researchLinkCount:index.researchLinkCount||0,researchLinkAliases:index.researchLinkAliases||0,researchLinkCounts:index.researchLinkCounts||{},textCount:index.textCount||0,guideTotal:Object.keys(guides).length,coveredGuideCount:covered.size,partialIndex:!index.complete,unsupported:unavailable,sortUnavailable:!["famous","relevance"].includes(sort)};
 }
 export function globalNotice(d){
  if(!d.independent)return catalogNotice(d);
- return "本站独立目录：已装载 "+d.indexedCount+" 条来源索引；本地原始 Lean 文件 "+d.formalCount+" 份"+(d.formalExpectedCount?" / "+d.formalExpectedCount+" 份上游原件":"")+(d.formalSupportCount?"，其中支持库 "+d.formalSupportCount+" 份不计为研究问题":"")+(d.formalComplete?"（完整固定版本源文件快照）":"（部分收录）")+"；源码标记研究陈述 "+((d.declarationCounts?.researchOpen||0)+(d.declarationCounts?.researchSolved||0))+" 条（开放 "+(d.declarationCounts?.researchOpen||0)+"，上游标记已解决 "+(d.declarationCounts?.researchSolved||0)+"；未由本站验证）；综合数据集已加载 "+d.unsolvedCount+" 条（关联去重 "+d.unsolvedAliases+" 条）；MathOverflow 快照候选 "+(d.mathoverflowCount||0)+" 条（关联去重 "+(d.mathoverflowAliases||0)+" 条，未经逐题数学复审）；新增研究来源链接 "+(d.researchLinkCount||0)+" 条（关联去重 "+(d.researchLinkAliases||0)+" 条，非已核实未解问题）；可检索原文题名 "+(d.textCount||0)+" 条；已有 "+d.guideTotal+" 条中文资料（部分关联至同一来源问题）。"+(d.partialIndex?" 部分本地索引读取失败。":"")+(d.unsupported?" 当前筛选要求实时状态或奖金，请切换实时模式或清除筛选。":d.sortUnavailable?" 本地模式不提供实时难度、活跃度排序。":"")+" 不代表所有条目均为未解问题；未采集的正文请查看来源。";
+ return "本站独立目录：已装载 "+d.indexedCount+" 条来源索引（本轮同源归并 "+(d.sourceDedupRemoved||0)+" 条）；本地原始 Lean 文件 "+d.formalCount+" 份"+(d.formalExpectedCount?" / "+d.formalExpectedCount+" 份上游原件":"")+(d.formalSupportCount?"，其中支持库 "+d.formalSupportCount+" 份不计为研究问题":"")+(d.formalComplete?"（完整固定版本源文件快照）":"（部分收录）")+"；源码标记研究陈述 "+((d.declarationCounts?.researchOpen||0)+(d.declarationCounts?.researchSolved||0))+" 条（开放 "+(d.declarationCounts?.researchOpen||0)+"，上游标记已解决 "+(d.declarationCounts?.researchSolved||0)+"；未由本站验证）；综合数据集已加载 "+d.unsolvedCount+" 条（关联去重 "+d.unsolvedAliases+" 条）；MathOverflow 快照候选 "+(d.mathoverflowCount||0)+" 条（关联去重 "+(d.mathoverflowAliases||0)+" 条，未经逐题数学复审）；新增研究来源链接 "+(d.researchLinkCount||0)+" 条（关联去重 "+(d.researchLinkAliases||0)+" 条，非已核实未解问题）；可检索原文题名 "+(d.textCount||0)+" 条；已有 "+d.guideTotal+" 条中文资料（部分关联至同一来源问题）。"+(d.partialIndex?" 部分本地索引读取失败。":"")+(d.unsupported?" 当前筛选要求实时状态或奖金，请切换实时模式或清除筛选。":d.sortUnavailable?" 本地模式不提供实时难度、活跃度排序。":"")+" 本地类型筛选仅依据上游源码分类或本地原件覆盖，不代表实时解题状态；未采集正文请查看来源。";
 }
 export async function readGlobalCatalog(guides,params,{signal,rawQuery="",mode="local"}={}){
  if(mode==="live"){const d=await readCatalog(guides,params,{signal,rawQuery});if(!d.offline)return d}
  let index;try{index=await loadGlobalIndex()}catch{index={rows:[],collections:[],complete:false}}
  const d=globalCatalog(guides,index,params,rawQuery);d.upstreamFallback=mode==="live";return d;
 }
-export async function globalRecord(id){const d=await loadGlobalIndex();return d.rows.find(r=>r.id===id)||null}
+export async function globalRecord(id){const d=await loadGlobalIndex();return d.rows.find(r=>r.id===id||r.aliasIds?.includes(id))||null}

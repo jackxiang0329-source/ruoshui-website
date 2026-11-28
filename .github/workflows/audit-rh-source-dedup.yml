@@ -1,0 +1,35 @@
+name: Audit deduplicated research catalog and publish metadata
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/audit-rh-source-dedup.yml'
+permissions:
+  contents: write
+concurrency:
+  group: rhmath-source-dedup
+  cancel-in-progress: false
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Build and verify deduplicated full corpus
+        run: node scripts/build-rh.mjs
+      - name: Persist auditable identity aliases
+        run: |
+          cp dist-rh/open-math-source-dedup.json cloudflare-rh/vendor/research-source-dedup.json
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add cloudflare-rh/vendor/research-source-dedup.json
+          if ! git diff --cached --quiet; then
+            git commit -m '固化全量同源去重结果及历史编号映射'
+            git push origin HEAD:main
+          fi

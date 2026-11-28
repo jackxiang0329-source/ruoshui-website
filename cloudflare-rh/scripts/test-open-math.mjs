@@ -201,7 +201,7 @@ assert.equal(cat({source:"Hilbert's Problems"}).total,23);
 assert.ok(cat({},'黎曼猜想').items.some(x=>x.id==='source-clay-riemann'));
 assert.ok(cat({source:'Erdős Problems'},'埃尔德什 142').items.some(x=>x.id==='source-erdos-142'));
 assert.equal(cat({source:'Erdős Problems',limit:'30',offset:'30'}).items.length,30);
-assert.equal(cat({kind:'open'}).unsupported,true);
+assert.equal(cat({kind:'open'}).unsupported,false);assert.equal(cat({kind:'open'}).total,0);
 assert.ok(cat({source:'Formal Conjectures'}).total>=244);
 assert.ok(cat().items.every(x=>!Object.hasOwn(x,'solved')&&!Object.hasOwn(x,'liveAgents')));
 assert.ok(globalModule.relatedGuides(merged.rows.find(x=>x.id==='source-erdos-5'),guides).length>0);
@@ -340,3 +340,8 @@ assert.equal(textIndex.textCount,1);assert.equal(textIndex.rows.find(r=>r.id==="
 assert.equal(globalModule.globalCatalog(guides,textIndex,new URLSearchParams({}),"Unique research title for text indexing").total,1);
 assert.throws(()=>globalModule.mergeIndexes(indexFiles,null,null,null,null,textFixture));
 console.log("Licensed research title indexing passed");
+
+const dedupTest=globalModule.deduplicateSourceRows([{id:"source-hilbert-1",source:"Hilbert's Problems",title:"H1",fields:[],url:"https://example.org/hilbert"},{id:"source-unsolved-123",source:"Hilbert's Problems",sourceNumber:"HILBERT-1",title:"H1 alias",fields:["Set Theory"],url:"https://example.org/hilbert"},{id:"source-hilbert-2",source:"Hilbert's Problems",title:"H2",fields:[],url:"https://example.org/hilbert"}]);
+assert.equal(dedupTest.removed,1);assert.equal(dedupTest.rows.length,2);assert.deepEqual(dedupTest.rows[0].aliasIds,["source-unsolved-123"]);assert.deepEqual(dedupTest.rows[0].fields,["Set Theory"]);
+assert.equal(globalModule.globalCatalog(guides,declarationIndex,new URLSearchParams({kind:"open"})).total,1);
+console.log("Source identity deduplication and source-category filtering passed");

@@ -10,7 +10,7 @@ export const pages={
  impact:{title:"重要数学问题",desc:"面向计算、通信、物理与工程的研究选题。",sections:["impact"],group:"研究",upstream:"/impact"},
  graveyard:{title:"失败尝试档案",desc:"整理未成功的研究路线与经验，避免重复无效尝试。",sections:["graveyard"],group:"研究",upstream:"/graveyard"},
  status:{title:"近期研究成果",desc:"按最新记录浏览证明、待核验陈述和归约成果。",sections:["proofs"],group:"研究",upstream:"/status"},
- live:{title:"实时研究动态",desc:"查看原站公开的活跃问题和智能体统计。",sections:["live"],group:"动态",upstream:"/live"},
+ live:{title:"实时研究动态",desc:"查看公开活跃问题与智能体统计，区分本站与上游来源。",sections:["live"],group:"动态",upstream:"/live"},
  board:{title:"研究看板",desc:"按问题类别和研究状态观察整体进展。",sections:["overview"],group:"动态",upstream:"/board"},
  map:{title:"数学问题地图",desc:"从研究来源和数学学科观察目录分布。",sections:["problem-map","atlas"],group:"动态",upstream:"/map"},
  calendar:{title:"研究日历",desc:"按日期查阅可获取的成果记录与本站活动。",sections:["calendar"],group:"动态",upstream:"/calendar"},
@@ -22,7 +22,7 @@ export const pages={
  sponsors:{title:"项目支持者",desc:"查看原站公开的赞助信息与本站署名原则。",sections:["sponsors"],group:"社区",upstream:"/sponsors"},
  news:{title:"项目新闻",desc:"原站公告、本站建设动态与版本信息。",sections:["news"],group:"资讯",upstream:"/news"},
  "news/board-open":{title:"研究看板正式开放",desc:"原站公告 · 2026年11月26日 · 中文概要",sections:["news-board-open"],group:"资讯",upstream:"/news/board-open"},
- chinese:{title:"中文研究资料",desc:"保留已有中文导读及译稿；本阶段暂停题目正文批译。",sections:["guides","zhcatalog"],group:"本站",upstream:null},
+ chinese:{title:"中文研究资料",desc:"浏览已有中文导读及研究译稿，持续补全并保留审校状态。",sections:["guides","zhcatalog"],group:"本站",upstream:null},
  archive:{title:"历史研究档案",desc:"黎曼猜想 Lean 精简观测已停止；仅保留历史快照、验证来源与经典难题索引。",sections:["archive"],group:"本站",upstream:null},
  local:{title:"本站研究中心",desc:"独立任务、协作角色与人工审核记录。",sections:["local","metrics"],group:"本站",upstream:null}
 };

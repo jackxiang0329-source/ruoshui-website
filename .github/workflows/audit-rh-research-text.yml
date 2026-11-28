@@ -26,7 +26,7 @@ jobs:
       - name: Build and audit all licensed texts
         run: |
           node scripts/build-rh.mjs
-          node --input-type=module -e 'import {readFileSync} from "node:fs";import {mergeIndexes} from "./cloudflare-rh/public/open-math-global.js";const read=n=>JSON.parse(readFileSync("dist-rh/"+n+".json","utf8"));const d=mergeIndexes(["open-math-erdos-index","open-math-global-index","open-math-thesis-index"].map(read),read("open-math-formal-manifest"),read("open-math-unsolved-index"),null,read("open-math-research-links"),read("open-math-text-search"));if(d.textCount!==24825||d.rows.length!==81393)throw Error("Unexpected joined catalog count");console.log("TEXT_JOIN "+JSON.stringify({textCount:d.textCount,rows:d.rows.length}))'
+          node --input-type=module -e 'import {readFileSync} from "node:fs";import {mergeIndexes} from "./cloudflare-rh/public/open-math-global.js";const read=n=>JSON.parse(readFileSync("dist-rh/"+n+".json","utf8"));const d=mergeIndexes(["open-math-erdos-index","open-math-global-index","open-math-thesis-index"].map(read),read("open-math-formal-manifest"),read("open-math-unsolved-index"),null,read("open-math-research-links"),read("open-math-text-search"));if(d.textCount!==24825||d.sourceDedupBefore!==81393)throw Error("Unexpected joined catalog count");console.log("TEXT_JOIN "+JSON.stringify({textCount:d.textCount,rows:d.rows.length}))'
       - name: Persist validated audit and translation queue
         run: |
           cp dist-rh/open-math-text-audit.json cloudflare-rh/vendor/research-text-audit.json
