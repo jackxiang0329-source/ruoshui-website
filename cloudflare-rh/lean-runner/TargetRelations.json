@@ -48,6 +48,30 @@
       "relation": "implies",
       "tactics": "intro h a b c d\nhave hh := h a b c d\nnlinarith [sq_nonneg (a*d-b*c)]",
       "noteZh": "拉格朗日恒等式给出柯西不等式。"
+    },
+    {
+      "id": "quadruplets-cousin",
+      "left": "source-local-prime-quadruplets",
+      "right": "source-local-cousin-primes",
+      "relation": "implies",
+      "tactics": "intro h N\nobtain ⟨p, hp, h0, h2, h6, h8⟩ := h N\nrefine ⟨p+2, by omega, h2, ?_⟩\nconvert h6 using 1 <;> omega",
+      "noteZh": "由四元组中的 p+2 与 p+6 得到间隔4素数对。"
+    },
+    {
+      "id": "triplets-sexy",
+      "left": "source-local-prime-triplets-026",
+      "right": "source-local-sexy-primes",
+      "relation": "implies",
+      "tactics": "intro h N\nobtain ⟨p, hp, h0, h2, h6⟩ := h N\nexact ⟨p,hp,h0,h6⟩",
+      "noteZh": "三元组直接蕴含间隔6素数对。"
+    },
+    {
+      "id": "square-convex-amgm-strict",
+      "left": "source-local-real-midpoint-strict-convex",
+      "right": "source-local-real-square-convexity",
+      "relation": "implies",
+      "tactics": "intro h a b\nby_cases hab : a=b\n· subst b\n  nlinarith\n· exact le_of_lt (h a b hab)",
+      "noteZh": "严格中点凸性加上相等时的恒等式，推出非严格形式。"
     }
   ]
 }

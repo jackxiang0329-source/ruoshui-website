@@ -642,6 +642,38 @@
       "statement": "对任意自然数 N，存在大于 N 的奇素数 p，使 p² 不整除 2^(p−1)−1。",
       "leanType": "∀ N : ℕ, ∃ p : ℕ, N < p ∧ 2 < p ∧ Nat.Prime p ∧ ¬ p^2 ∣ 2^(p-1)-1",
       "note": "与 Wieferich 素数无穷性不同，不能把两者视为逻辑否定关系。"
+    },
+    {
+      "id": "source-local-union-closed-sets",
+      "title": "Frankl 并封闭集合族猜想",
+      "category": "open-candidate",
+      "statement": "任意有限非空集合族，若对并运算封闭且至少一个成员非空，则存在一个元素属于至少一半的成员集合。",
+      "leanType": "∀ n : ℕ, ∀ F : Finset (Finset (Fin n)), (∃ A ∈ F, A.Nonempty) → (∀ A ∈ F, ∀ B ∈ F, A ∪ B ∈ F) → ∃ x : Fin n, F.card ≤ 2 * (F.filter fun A => x ∈ A).card",
+      "note": "以有限宇宙 Fin n 表述，不允许全族只有空集；覆盖率使用整数计数避免除法。"
+    },
+    {
+      "id": "source-local-gilbreath",
+      "title": "Gilbreath 素数差分猜想",
+      "category": "open-candidate",
+      "statement": "从按升序排列的素数序列出发，反复以相邻两项的绝对差形成新数列，则每一正整数次差分后的第一项均为1。",
+      "leanType": "∀ k : ℕ, 0 < k → (Nat.rec (motive := fun _ => ℕ → ℕ) (fun i => Nat.nth Nat.Prime i) (fun _ f i => Nat.dist (f i) (f (i+1))) k) 0 = 1",
+      "note": "Nat.nth Nat.Prime 使用从零开始的素数下标；差分采用 Nat.dist，陈述须经形式化及文献独立审校。"
+    },
+    {
+      "id": "source-local-erdos-turan-additive-basis",
+      "title": "Erdős–Turán 二阶加法基表示数无界猜想",
+      "category": "open-candidate",
+      "statement": "若自然数集合 S 的两项和包含所有充分大的自然数，则其有序两项和表示数无上界。",
+      "leanType": "∀ S : Set ℕ, (∃ N : ℕ, ∀ n : ℕ, N ≤ n → ∃ a b : ℕ, a ∈ S ∧ b ∈ S ∧ a+b=n) → ∀ M : ℕ, ∃ n : ℕ, M < (@Finset.filter ℕ (fun a => a ∈ S ∧ n-a ∈ S) (fun _ => Classical.propDecidable _) (Finset.range (n+1))).card",
+      "note": "集合成员判定需经典可判定性；有序和表示由首项唯一确定。与无序表示数的无界性等价，需单独审校。"
+    },
+    {
+      "id": "source-local-erdos-reciprocal-ap",
+      "title": "Erdős 倒数和发散集合的等差数列猜想",
+      "category": "open-candidate",
+      "statement": "若正整数集合的倒数和发散，则其中存在任意长度的非平凡等差数列。",
+      "leanType": "∀ S : Set ℕ, (∀ C : ℝ, ∃ n : ℕ, C < (@Finset.filter ℕ (fun i => 0 < i ∧ i ∈ S) (fun _ => Classical.propDecidable _) (Finset.range (n+1))).sum (fun i => (1 : ℝ)/(i : ℝ))) → ∀ k : ℕ, 0 < k → ∃ a d : ℕ, 0 < a ∧ 0 < d ∧ ∀ i : ℕ, i < k → a+i*d ∈ S",
+      "note": "以部分和无上界表达发散，并排除零及公差为零。集合成员判定使用经典可判定性。"
     }
   ]
 }
