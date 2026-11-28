@@ -23,7 +23,7 @@ assert.equal(adminIds.length,new Set(adminIds).size,'duplicate admin IDs');
 for(const m of adminJs.matchAll(/\$\("([^"]+)"\)/g))assert.ok(adminIds.includes(m[1]),'missing admin HTML ID: '+m[1]);
 const guideSource=await readFile(new URL('../public/open-math-guides.js',import.meta.url),'utf8');
 const {guides,guideFor,searchGuides}=await import('data:text/javascript;base64,'+Buffer.from(guideSource).toString('base64'));
-assert.ok(Object.keys(guides).length>=164);
+assert.ok(Object.keys(guides).length>=227);
 for(const [id,g] of Object.entries(guides)){
  assert.match(id,/^[A-Za-z0-9._'-]{1,300}$/);
  for(const key of ['title','field','summary','caution'])assert.ok(typeof g[key]==='string'&&/[\u3400-\u9fff]/.test(g[key]),id+': missing Chinese '+key);
@@ -34,13 +34,26 @@ assert.equal(guideFor('__proto__'),null);
 assert.equal(guideFor('missing'),null);
 assert.ok(searchGuides("ＥＲＤＯＳ５　素数").some(([id])=>id==="Erdos5.erdos_5"));
 assert.ok(searchGuides("哥德巴赫","数论",true).some(([id])=>id==="GoldbachConjecture.goldbach"));
-assert.ok(searchGuides("","",true).length>=115);
+assert.ok(searchGuides("","",true).length>=178);
 assert.ok(searchGuides("","不存在的学科").length===0);
 assert.ok(searchGuides("埃尔德什第17题").some(([id])=>id==="Erdos17.erdos_17"));
 assert.ok(searchGuides("埃尔德什第32题").some(([id])=>id==="Erdos32.erdos_32"));
 assert.ok(searchGuides("Sidon","组合数论",true).some(([id])=>id==="Erdos30.erdos_30"));
 assert.ok(searchGuides("向日葵","组合数学",true).some(([id])=>id==="Erdos20.erdos_20"));
 assert.ok(guideFor("Erdos28.erdos_28").summary.includes("limsup"));
+const drafts=searchGuides("","",false,"statement-draft");
+assert.ok(drafts.length>=63);
+assert.equal(drafts.length+searchGuides("","",false,"guide").length,Object.keys(guides).length);
+assert.ok(drafts.every(([id,g])=>g.license&&g.source&&g.caution.includes("未独立审校")));
+assert.ok(searchGuides("Sidon","组合数论",true,"statement-draft").some(([id])=>id==="Erdos44.erdos_44"));
+assert.ok(searchGuides("Euler","数论",true,"statement-draft").some(([id])=>id==="Erdos51.erdos_51"));
+assert.ok(searchGuides("","",false,"unknown-mode").length===0);
+assert.ok(html.includes('id="omGuideMode"'));
+assert.ok(js.includes('正式 Lean 陈述中文译稿'));
+const license=await readFile(new URL('../public/open-math-source-license.txt',import.meta.url),'utf8');
+assert.ok(license.includes('The Formal Conjectures Authors')&&license.includes('Apache License')&&license.includes('Version 2.0'));
+for(const m of script.matchAll(/\$\(["']([^"']+)["']\)/g))assert.ok(ids.includes(m[1]),'missing inline HTML ID: '+m[1]);
+
 
 assert.ok(guideFor("DedekindNumber.M_eq").title.includes("闭式"));
 assert.ok(guideFor("DedekindNumber.M_eq_M'").title.includes("反链"));
