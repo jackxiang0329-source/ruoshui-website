@@ -1,5 +1,0 @@
-node_modules/
-.wrangler/
-wrangler.d1.jsonc
-.dev.vars
-dist-pages/

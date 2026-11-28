@@ -1,0 +1,590 @@
+{
+  "sourceCommit": "acabbe4002fbe230de0eec8d653ac1c5067a3453",
+  "files": [
+    {
+      "path": "cloudflare-rh/lean-runner/Dockerfile",
+      "bytes": 1789,
+      "crc32": "7fd08eb2"
+    },
+    {
+      "path": "cloudflare-rh/lean-runner/om-check",
+      "bytes": 238,
+      "crc32": "82936660"
+    },
+    {
+      "path": "cloudflare-rh/migrations/0002_open_math.sql",
+      "bytes": 3869,
+      "crc32": "c9a10261"
+    },
+    {
+      "path": "cloudflare-rh/migrations/0003_open_math_verification.sql",
+      "bytes": 1170,
+      "crc32": "36992fd0"
+    },
+    {
+      "path": "cloudflare-rh/migrations/0004_open_math_collaboration.sql",
+      "bytes": 1375,
+      "crc32": "c2525b7e"
+    },
+    {
+      "path": "cloudflare-rh/migrations/0005_open_math_credits.sql",
+      "bytes": 1340,
+      "crc32": "e8337427"
+    },
+    {
+      "path": "cloudflare-rh/public/_headers",
+      "bytes": 375,
+      "crc32": "d403c2c4"
+    },
+    {
+      "path": "cloudflare-rh/public/404.html",
+      "bytes": 154,
+      "crc32": "78f0a672"
+    },
+    {
+      "path": "cloudflare-rh/public/app.js",
+      "bytes": 28681,
+      "crc32": "08713afe"
+    },
+    {
+      "path": "cloudflare-rh/public/atlas.js",
+      "bytes": 29036,
+      "crc32": "17b557a4"
+    },
+    {
+      "path": "cloudflare-rh/public/data-snapshot.json",
+      "bytes": 137043,
+      "crc32": "e1a69f93"
+    },
+    {
+      "path": "cloudflare-rh/public/favicon.svg",
+      "bytes": 409,
+      "crc32": "3c8c3e52"
+    },
+    {
+      "path": "cloudflare-rh/public/frontier-snapshot.json",
+      "bytes": 10661,
+      "crc32": "d18f1430"
+    },
+    {
+      "path": "cloudflare-rh/public/independent-sample.js",
+      "bytes": 10262,
+      "crc32": "af7df7fb"
+    },
+    {
+      "path": "cloudflare-rh/public/independent-sample.json",
+      "bytes": 28471,
+      "crc32": "b6442f7e"
+    },
+    {
+      "path": "cloudflare-rh/public/index.html",
+      "bytes": 668,
+      "crc32": "5ea7f34a"
+    },
+    {
+      "path": "cloudflare-rh/public/manifest.json",
+      "bytes": 364,
+      "crc32": "aee36792"
+    },
+    {
+      "path": "cloudflare-rh/public/mathlib-snapshot.json",
+      "bytes": 80955,
+      "crc32": "dad72b05"
+    },
+    {
+      "path": "cloudflare-rh/public/open-math-admin.html",
+      "bytes": 6729,
+      "crc32": "32f264b6"
+    },
+    {
+      "path": "cloudflare-rh/public/open-math-admin.js",
+      "bytes": 10667,
+      "crc32": "778d167d"
+    },
+    {
+      "path": "cloudflare-rh/public/open-math-agent.txt",
+      "bytes": 4061,
+      "crc32": "2f3d5f1c"
+    },
+    {
+      "path": "cloudflare-rh/public/open-math-analytics.js",
+      "bytes": 3223,
+      "crc32": "47799b14"
+    },
+    {
+      "path": "cloudflare-rh/public/open-math-archive.js",
+      "bytes": 4120,
+      "crc32": "ed02d086"
+    },
+    {
+      "path": "cloudflare-rh/public/open-math-guides.js",
+      "bytes": 166193,
+      "crc32": "5952df8f"
+    },
+    {
+      "path": "cloudflare-rh/public/open-math-pages.js",
+      "bytes": 5192,
+      "crc32": "df94910b"
+    },
+    {
+      "path": "cloudflare-rh/public/open-math-research.js",
+      "bytes": 12708,
+      "crc32": "f1b811c0"
+    },
+    {
+      "path": "cloudflare-rh/public/open-math-source-license.txt",
+      "bytes": 11949,
+      "crc32": "9eda8adb"
+    },
+    {
+      "path": "cloudflare-rh/public/open-math-ui.css",
+      "bytes": 15577,
+      "crc32": "06e15387"
+    },
+    {
+      "path": "cloudflare-rh/public/open-math-ui.js",
+      "bytes": 10122,
+      "crc32": "d96544bb"
+    },
+    {
+      "path": "cloudflare-rh/public/open-math-workspace.js",
+      "bytes": 27823,
+      "crc32": "a81b0eb2"
+    },
+    {
+      "path": "cloudflare-rh/public/open-math.html",
+      "bytes": 42192,
+      "crc32": "3ee03447"
+    },
+    {
+      "path": "cloudflare-rh/public/problems.js",
+      "bytes": 7313,
+      "crc32": "07b22be3"
+    },
+    {
+      "path": "cloudflare-rh/public/problems.json",
+      "bytes": 37333,
+      "crc32": "6b73bc1a"
+    },
+    {
+      "path": "cloudflare-rh/public/site.webmanifest",
+      "bytes": 336,
+      "crc32": "2df07177"
+    },
+    {
+      "path": "cloudflare-rh/public/style.css",
+      "bytes": 38209,
+      "crc32": "3be2a520"
+    },
+    {
+      "path": "cloudflare-rh/public/sw.js",
+      "bytes": 397,
+      "crc32": "5b6468f1"
+    },
+    {
+      "path": "cloudflare-rh/public/workspace.js",
+      "bytes": 16199,
+      "crc32": "b10d951b"
+    },
+    {
+      "path": "cloudflare-rh/scripts/build-lean-runner.mjs",
+      "bytes": 3075,
+      "crc32": "143cb9be"
+    },
+    {
+      "path": "cloudflare-rh/scripts/collect-independent.mjs",
+      "bytes": 9999,
+      "crc32": "5ec53eca"
+    },
+    {
+      "path": "cloudflare-rh/scripts/run-open-math-free-translation.ps1",
+      "bytes": 2020,
+      "crc32": "bb7acdfe"
+    },
+    {
+      "path": "cloudflare-rh/scripts/test-open-math-local.mjs",
+      "bytes": 10529,
+      "crc32": "436cf585"
+    },
+    {
+      "path": "cloudflare-rh/scripts/test-open-math.mjs",
+      "bytes": 11830,
+      "crc32": "93c1245d"
+    },
+    {
+      "path": "cloudflare-rh/scripts/translate-open-math-free.mjs",
+      "bytes": 9747,
+      "crc32": "106305b5"
+    },
+    {
+      "path": "cloudflare-rh/scripts/translate-open-math-google.mjs",
+      "bytes": 9426,
+      "crc32": "b5f2e2c9"
+    },
+    {
+      "path": "cloudflare-rh/scripts/translate-open-math.mjs",
+      "bytes": 7748,
+      "crc32": "dab30c28"
+    },
+    {
+      "path": "cloudflare-rh/scripts/verify-open-math.mjs",
+      "bytes": 7889,
+      "crc32": "f8ce17d2"
+    },
+    {
+      "path": "cloudflare-rh/src/worker.js",
+      "bytes": 38695,
+      "crc32": "e2cd2507"
+    },
+    {
+      "path": "cloudflare-rh/wrangler.jsonc",
+      "bytes": 211,
+      "crc32": "3c0a4743"
+    },
+    {
+      "path": "DEPLOY-RHMATH.cmd",
+      "bytes": 333,
+      "crc32": "2287a69c"
+    },
+    {
+      "path": "deploy-rhmath.ps1",
+      "bytes": 2640,
+      "crc32": "e0d78417"
+    },
+    {
+      "path": "dist-rh/_headers",
+      "bytes": 375,
+      "crc32": "d403c2c4"
+    },
+    {
+      "path": "dist-rh/_routes.json",
+      "bytes": 47,
+      "crc32": "ab29908d"
+    },
+    {
+      "path": "dist-rh/_worker.js",
+      "bytes": 38695,
+      "crc32": "e2cd2507"
+    },
+    {
+      "path": "dist-rh/404.html",
+      "bytes": 154,
+      "crc32": "78f0a672"
+    },
+    {
+      "path": "dist-rh/app.js",
+      "bytes": 28681,
+      "crc32": "08713afe"
+    },
+    {
+      "path": "dist-rh/atlas.js",
+      "bytes": 29036,
+      "crc32": "17b557a4"
+    },
+    {
+      "path": "dist-rh/data-snapshot.json",
+      "bytes": 137043,
+      "crc32": "e1a69f93"
+    },
+    {
+      "path": "dist-rh/favicon.svg",
+      "bytes": 409,
+      "crc32": "3c8c3e52"
+    },
+    {
+      "path": "dist-rh/frontier-snapshot.json",
+      "bytes": 10661,
+      "crc32": "d18f1430"
+    },
+    {
+      "path": "dist-rh/independent-sample.js",
+      "bytes": 10262,
+      "crc32": "af7df7fb"
+    },
+    {
+      "path": "dist-rh/independent-sample.json",
+      "bytes": 28471,
+      "crc32": "b6442f7e"
+    },
+    {
+      "path": "dist-rh/index.html",
+      "bytes": 42192,
+      "crc32": "3ee03447"
+    },
+    {
+      "path": "dist-rh/manifest.json",
+      "bytes": 364,
+      "crc32": "aee36792"
+    },
+    {
+      "path": "dist-rh/mathlib-snapshot.json",
+      "bytes": 80955,
+      "crc32": "dad72b05"
+    },
+    {
+      "path": "dist-rh/open-math-admin.html",
+      "bytes": 6729,
+      "crc32": "32f264b6"
+    },
+    {
+      "path": "dist-rh/open-math-admin.js",
+      "bytes": 10667,
+      "crc32": "778d167d"
+    },
+    {
+      "path": "dist-rh/open-math-agent.txt",
+      "bytes": 4061,
+      "crc32": "2f3d5f1c"
+    },
+    {
+      "path": "dist-rh/open-math-analytics.js",
+      "bytes": 3223,
+      "crc32": "47799b14"
+    },
+    {
+      "path": "dist-rh/open-math-archive.js",
+      "bytes": 4120,
+      "crc32": "ed02d086"
+    },
+    {
+      "path": "dist-rh/open-math-guides.js",
+      "bytes": 166193,
+      "crc32": "5952df8f"
+    },
+    {
+      "path": "dist-rh/open-math-pages.js",
+      "bytes": 5192,
+      "crc32": "df94910b"
+    },
+    {
+      "path": "dist-rh/open-math-release.json",
+      "bytes": 213,
+      "crc32": "db8793da"
+    },
+    {
+      "path": "dist-rh/open-math-research.js",
+      "bytes": 12708,
+      "crc32": "f1b811c0"
+    },
+    {
+      "path": "dist-rh/open-math-source-license.txt",
+      "bytes": 11949,
+      "crc32": "9eda8adb"
+    },
+    {
+      "path": "dist-rh/open-math-ui.css",
+      "bytes": 15577,
+      "crc32": "06e15387"
+    },
+    {
+      "path": "dist-rh/open-math-ui.js",
+      "bytes": 10122,
+      "crc32": "d96544bb"
+    },
+    {
+      "path": "dist-rh/open-math-workspace.js",
+      "bytes": 27823,
+      "crc32": "a81b0eb2"
+    },
+    {
+      "path": "dist-rh/open-math.html",
+      "bytes": 42192,
+      "crc32": "3ee03447"
+    },
+    {
+      "path": "dist-rh/open-math/archive/index.html",
+      "bytes": 42210,
+      "crc32": "8a936317"
+    },
+    {
+      "path": "dist-rh/open-math/board/index.html",
+      "bytes": 42204,
+      "crc32": "824ab386"
+    },
+    {
+      "path": "dist-rh/open-math/calendar/index.html",
+      "bytes": 42204,
+      "crc32": "cba29070"
+    },
+    {
+      "path": "dist-rh/open-math/chinese/index.html",
+      "bytes": 42210,
+      "crc32": "231b6461"
+    },
+    {
+      "path": "dist-rh/open-math/contributors/index.html",
+      "bytes": 42207,
+      "crc32": "54d916fe"
+    },
+    {
+      "path": "dist-rh/open-math/feed/index.html",
+      "bytes": 42207,
+      "crc32": "6d88b721"
+    },
+    {
+      "path": "dist-rh/open-math/graveyard/index.html",
+      "bytes": 42210,
+      "crc32": "cb2e806d"
+    },
+    {
+      "path": "dist-rh/open-math/impact/index.html",
+      "bytes": 42210,
+      "crc32": "72a03261"
+    },
+    {
+      "path": "dist-rh/open-math/join/index.html",
+      "bytes": 42207,
+      "crc32": "c32f4611"
+    },
+    {
+      "path": "dist-rh/open-math/letters/index.html",
+      "bytes": 42207,
+      "crc32": "6f4bedad"
+    },
+    {
+      "path": "dist-rh/open-math/live/index.html",
+      "bytes": 42210,
+      "crc32": "28e5746f"
+    },
+    {
+      "path": "dist-rh/open-math/local/index.html",
+      "bytes": 42210,
+      "crc32": "98d61bb8"
+    },
+    {
+      "path": "dist-rh/open-math/map/index.html",
+      "bytes": 42210,
+      "crc32": "816fda4d"
+    },
+    {
+      "path": "dist-rh/open-math/news/board-open/index.html",
+      "bytes": 42216,
+      "crc32": "47b08de7"
+    },
+    {
+      "path": "dist-rh/open-math/news/index.html",
+      "bytes": 42204,
+      "crc32": "497292a0"
+    },
+    {
+      "path": "dist-rh/open-math/papers/how/index.html",
+      "bytes": 42210,
+      "crc32": "42cffda4"
+    },
+    {
+      "path": "dist-rh/open-math/papers/index.html",
+      "bytes": 42204,
+      "crc32": "7fda3ad6"
+    },
+    {
+      "path": "dist-rh/open-math/prizes/index.html",
+      "bytes": 42204,
+      "crc32": "054bd70d"
+    },
+    {
+      "path": "dist-rh/open-math/problems/index.html",
+      "bytes": 42210,
+      "crc32": "5517bfcb"
+    },
+    {
+      "path": "dist-rh/open-math/programs/index.html",
+      "bytes": 42204,
+      "crc32": "89cdd8ec"
+    },
+    {
+      "path": "dist-rh/open-math/solved/index.html",
+      "bytes": 42213,
+      "crc32": "4a366055"
+    },
+    {
+      "path": "dist-rh/open-math/sponsors/index.html",
+      "bytes": 42207,
+      "crc32": "20230845"
+    },
+    {
+      "path": "dist-rh/open-math/status/index.html",
+      "bytes": 42210,
+      "crc32": "846623a8"
+    },
+    {
+      "path": "dist-rh/open-math/support/index.html",
+      "bytes": 42210,
+      "crc32": "b44b5139"
+    },
+    {
+      "path": "dist-rh/problems.js",
+      "bytes": 7313,
+      "crc32": "07b22be3"
+    },
+    {
+      "path": "dist-rh/problems.json",
+      "bytes": 37333,
+      "crc32": "6b73bc1a"
+    },
+    {
+      "path": "dist-rh/site.webmanifest",
+      "bytes": 336,
+      "crc32": "2df07177"
+    },
+    {
+      "path": "dist-rh/style.css",
+      "bytes": 38209,
+      "crc32": "3be2a520"
+    },
+    {
+      "path": "dist-rh/sw.js",
+      "bytes": 397,
+      "crc32": "5b6468f1"
+    },
+    {
+      "path": "dist-rh/workspace.js",
+      "bytes": 16199,
+      "crc32": "b10d951b"
+    },
+    {
+      "path": "docker-compose.open-math-free.yml",
+      "bytes": 506,
+      "crc32": "8e78b695"
+    },
+    {
+      "path": "LICENSE",
+      "bytes": 1065,
+      "crc32": "bbf7e78b"
+    },
+    {
+      "path": "package.json",
+      "bytes": 166,
+      "crc32": "989757a4"
+    },
+    {
+      "path": "README.zh-CN.txt",
+      "bytes": 2284,
+      "crc32": "395dcb6a"
+    },
+    {
+      "path": "REBUILD-RHMATH.cmd",
+      "bytes": 164,
+      "crc32": "053b7456"
+    },
+    {
+      "path": "scripts/build-rh.mjs",
+      "bytes": 4039,
+      "crc32": "22d15acf"
+    },
+    {
+      "path": "START-LOCAL.cmd",
+      "bytes": 100,
+      "crc32": "d386dfc0"
+    }
+  ],
+  "zipBytes": 1089669,
+  "rawBytes": 2720568,
+  "pages": 25,
+  "guides": 293,
+  "syntaxParsed": 25,
+  "htmlIDs": 168,
+  "retiredScheduledHandler": "executed",
+  "archiveRoundTrip": "all entries inflated and compared",
+  "fullCI": "not run",
+  "production": "not tested"
+}

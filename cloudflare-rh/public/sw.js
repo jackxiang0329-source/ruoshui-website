@@ -1,2 +1,0 @@
-// 退役原黎曼观测站 Service Worker：清除旧缓存，不缓存旧首页或启动旧采集代码。
-self.addEventListener("install",e=>e.waitUntil(self.skipWaiting()));self.addEventListener("activate",e=>e.waitUntil((async()=>{for(const k of await caches.keys())if(k.startsWith("rh-workspace-"))await caches.delete(k);await self.clients.claim();await self.registration.unregister()})()));
