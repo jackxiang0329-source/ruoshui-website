@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "revision": "8a101c5fad18e9e9a9f57880e9d725ab7a7cfe93",
-  "total": 127,
+  "total": 142,
   "scope": "Chinese draft translations of licensed excerpts; not independently mathematically reviewed",
   "rows": [
     {
@@ -2329,6 +2329,274 @@
       "attribution": [
         "OEIS Foundation",
         "George Beck"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A000579",
+      "sourceHash": "31a57a63fcd7d6d2f648e525d0e75f352bcdce397f3ca8980159c31754992c7e",
+      "titleZh": "形数或二项式系数 C(n,6)",
+      "bodyZh": "猜想：a(n+3) = Sum_{0 <= k, L, m <= n; k + L + m <= n} k*L*m。",
+      "protectedFragments": [
+        "a(n+3) = Sum_{0 <= k, L, m <= n; k + L + m <= n} k*L*m"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A000579",
+      "attribution": [
+        "OEIS Foundation",
+        "Ralf Stephan"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A002627",
+      "sourceHash": "d90a1d3237d29e9e0ec2d6da9bbc4217ae2e11abbb58d805635e66c4e7b0336d",
+      "titleZh": "数列 a(n) = n*a(n-1) + 1，a(0) = 0",
+      "bodyZh": "猜想：a(n) + (-n-1)*a(n-1) + (n-1)*a(n-2) = 0。另有 a(n+1) = a(n) + n! + Sum_{k=1..n} (n!/k!)*a(k)。原文称上述猜想递推式可由原始递推式或 f(x) 满足的微分方程导出。",
+      "protectedFragments": [
+        "a(n) + (-n-1)*a(n-1) + (n-1)*a(n-2) = 0",
+        "a(n+1) = a(n) + n! + Sum_{k=1..n} (n!/k!)*a(k)",
+        "f(x)"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A002627",
+      "attribution": [
+        "OEIS Foundation",
+        "Emanuele Munarini",
+        "R. J. Mathar"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A003459",
+      "sourceHash": "a9738647919ec6da690bcdd803d41bd821f34cb34d56315b0548fdb655b54f9a",
+      "titleZh": "绝对素数（可置换素数）：数字的每一种排列均为素数",
+      "bodyZh": "猜想：当 n >= 23 时，a(n) = A004022(n-21)。",
+      "protectedFragments": [
+        "n >= 23",
+        "a(n) = A004022(n-21)"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A003459",
+      "attribution": [
+        "OEIS Foundation",
+        "Max Alekseyev"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A005251",
+      "sourceHash": "b07827798ae99646d1d633653fd47cd8c14e0136518bfd1fac2d6a186328b208",
+      "titleZh": "数列 a(0) = 0，a(1) = a(2) = a(3) = 1，此后 a(n) = a(n-1) + a(n-2) + a(n-4)",
+      "bodyZh": "猜想：a(n+1) + |A078065(n)| = 2*A005314(n+1)。",
+      "protectedFragments": [
+        "a(n+1) + |A078065(n)| = 2*A005314(n+1)"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A005251",
+      "attribution": [
+        "OEIS Foundation",
+        "Creighton Dement"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A005379",
+      "sourceHash": "11dee1f051e18d50253d98ac3a269eab29d1fa71ca5ab20bf38a6f9600a2ba76",
+      "titleZh": "一对递推数列中的 male 数列",
+      "bodyZh": "Simon Plouffe 在1992年学位论文中猜想的生成函数 -z^2*(-1-z^3-z^6-z-z^4-z^7+z^8)/(z+1)/(z^2+1)/(z^4+1)/(z-1)^2 有误：该生成函数的 z^33 系数为21，而 a(33) = 20。（Sahand Saba 于2013年1月14日发现。）",
+      "protectedFragments": [
+        "-z^2*(-1-z^3-z^6-z-z^4-z^7+z^8)/(z+1)/(z^2+1)/(z^4+1)/(z-1)^2",
+        "z^33",
+        "a(33) = 20"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A005379",
+      "attribution": [
+        "OEIS Foundation",
+        "Frank Ruskey"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A007427",
+      "sourceHash": "468de288b7a839012c6be8cc5506709a698508b4781a18e36ce3a4045d4997c9",
+      "titleZh": "对数列 1,0,0,0,... 连续两次施行莫比乌斯变换",
+      "bodyZh": "Ralf Stephan 于2013年7月5日猜想 |a(n)| 的狄利克雷生成函数为 zeta(s)^2/zeta(2s)^2。原文称猜想成立，因为 1+Sum_{e>=1} binomial(2,e)/p^(e*s) = (p^s+1)^2/p^2s，遍历素数 p 的乘积为 zeta(s)^2/zeta(2s)^2。保留原摘录的幂记号，待独立审校。",
+      "protectedFragments": [
+        "|a(n)|",
+        "zeta(s)^2/zeta(2s)^2",
+        "1+Sum_{e>=1} binomial(2,e)/p^(e*s) = (p^s+1)^2/p^2s"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A007427",
+      "attribution": [
+        "OEIS Foundation",
+        "Michael Shamos"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A020483",
+      "sourceHash": "ddc1d81d4bef2b07013685821bc9cb373c7f42c3468fd57735689a56ac354a88",
+      "titleZh": "使 p+2n 也为素数的最小素数 p",
+      "bodyZh": "猜想：a(n) 总是存在。原文称已计算 n < 5 * 10^11 的情况，最大值为 a(248281210271) = 3307。",
+      "protectedFragments": [
+        "a(n)",
+        "n < 5 * 10^11",
+        "a(248281210271) = 3307"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A020483",
+      "attribution": [
+        "OEIS Foundation",
+        "Jens Kruse Andersen"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A023811",
+      "sourceHash": "86ecc699976e1b220a0f445c87e38378287b048e1419a700c986f2d2661a7547",
+      "titleZh": "n 进制中数字严格递增的最大数（metadrome）",
+      "bodyZh": "Gerald McGarvey 于2004年9月26日猜想：lim{n->infinity} a(n)/a(n-1) - a(n-1)/a(n-2) = exp(1)。原文称可由下方公式及 lim{n->infinity} (1+1/n)^n = e 推出。",
+      "protectedFragments": [
+        "lim{n->infinity} a(n)/a(n-1) - a(n-1)/a(n-2) = exp(1)",
+        "lim{n->infinity} (1+1/n)^n = e"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A023811",
+      "attribution": [
+        "OEIS Foundation",
+        "Franklin T. Adams-Watters"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A024451",
+      "sourceHash": "5b66d6b3a69979e7e0194343eec3dca8aa83836671e9450dc027897fc9eaed75",
+      "titleZh": "a(n) 是 Sum_{i = 1..n} 1/prime(i) 的分子",
+      "bodyZh": "猜想：所有项都是无平方因子的整数。上述猜想将推出，对 n > 0，gcd(a(n), A369651(n)) = 1。参见 Ufnarovski–Åhlander 论文第4页推论2。",
+      "protectedFragments": [
+        "n > 0",
+        "gcd(a(n), A369651(n)) = 1"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A024451",
+      "attribution": [
+        "OEIS Foundation",
+        "Antti Karttunen",
+        "Nicolas Bělohoubek"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A037059",
+      "sourceHash": "7eb2cbbaef13875aa6204b99c06a43da879d815c38d1a0f69bad0e3c52c759f6",
+      "titleZh": "恰含 n 个数字 3 的最小素数",
+      "bodyZh": "对几乎所有 n >= 0，a(n) 等于 [10^(n+1)/3] 中某个（靠前的）数字3换成1或2后所得的数。原文猜想：少数其他情形（例如 n = 12, 119, ...）中，将某个数字3换成 {4, 5, 7, 8} 中的一个数字仍成立，但特殊情形 a(1) = 3 除外。",
+      "protectedFragments": [
+        "n >= 0",
+        "[10^(n+1)/3]",
+        "n = 12, 119, ...",
+        "{4, 5, 7, 8}",
+        "a(1) = 3"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A037059",
+      "attribution": [
+        "OEIS Foundation",
+        "M. F. Hasler"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A048963",
+      "sourceHash": "ac4b90cf3e0efa4cc1ae1a724741706e7096c9c85b8f85ca5ec818f417a1dd7e",
+      "titleZh": "第 n 行列出第 n 个素数倒数的小数循环节数字的表",
+      "bodyZh": "猜想：将该数看作十进制小数时，它是十进制正规数。",
+      "protectedFragments": [],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A048963",
+      "attribution": [
+        "OEIS Foundation",
+        "Franklin T. Adams-Watters"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A052227",
+      "sourceHash": "ee337e3ac42f6efbe473624cd56c26dd31c1cbd298911f9a3377bbcd6c6a63a1",
+      "titleZh": "数列 a(n) = (4*n+1)*binomial(3*n,n)/(2*n+1)",
+      "bodyZh": "猜想：8*n*(2*n+1)*a(n) + 6*(-8*n^2-25*n+13)*a(n-1) - 45*(3*n-4)*(3*n-5)*a(n-2) = 0。",
+      "protectedFragments": [
+        "8*n*(2*n+1)*a(n) + 6*(-8*n^2-25*n+13)*a(n-1) - 45*(3*n-4)*(3*n-5)*a(n-2) = 0"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A052227",
+      "attribution": [
+        "OEIS Foundation",
+        "R. J. Mathar"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A054531",
+      "sourceHash": "b1579eb32a315c2487ed22bbf8c05bbd1c20eb041ad5b2ad634ae947eded1927",
+      "titleZh": "按行读取的三角数组 T，其中 T(n,k) = n/gcd(n,k)（n >= 1，1 <= k <= n）",
+      "bodyZh": "猜想：按线性数列读取时，它给出 n 的分拆之间 pebble-moves（石子移动）的最短循环长度（参见 A201144）。",
+      "protectedFragments": [
+        "A201144"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A054531",
+      "attribution": [
+        "OEIS Foundation",
+        "Andrew V. Sutherland"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A054723",
+      "sourceHash": "67abf098cc161ea7db15b3eac747acee11f5667a92415349f1ad597a0f2c8324",
+      "titleZh": "使梅森数为合数的素数指数",
+      "bodyZh": "在假设 Dickson 的一个猜想成立时，可以证明该数列无穷。参见 Ribenboim。",
+      "protectedFragments": [],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A054723",
+      "attribution": [
+        "OEIS Foundation",
+        "T. D. Noe"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A054979",
+      "sourceHash": "a351d639448c97ef0a037a94a6cd4906b47fed0288c49559262cdf7fa8b525cc",
+      "titleZh": "指数完全数：指数约数之和等于 2*k 的整数 k",
+      "bodyZh": "猜想：每个指数完全数均能被36整除，参见 A219016。",
+      "protectedFragments": [
+        "A219016"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A054979",
+      "attribution": [
+        "OEIS Foundation",
+        "Jon Perry"
       ]
     }
   ]
