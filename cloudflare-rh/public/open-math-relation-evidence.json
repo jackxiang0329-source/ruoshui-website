@@ -2,9 +2,9 @@
   "schema": 1,
   "lean": "4.24.0",
   "mathlib": "f897ebcf72cd16f89ab4577d0c826cd14afaafc7",
-  "runId": 46145840277,
-  "jobId": 140981600385,
-  "commit": "f063c87728711892a63f4250f7d52868e13c3c38",
+  "runId": 46148220306,
+  "jobId": 140988839463,
+  "commit": "4c6bd0c6263326c637324ae58c1f1fc0bda213cd",
   "scope": "Verified relations between exact catalog propositions; not a proof of their premises or a production verification record.",
   "rows": [
     {
@@ -103,7 +103,7 @@
       "relation": "implies",
       "leftSha256": "1e6c07b03d9af59ff2424918de0774a4f2093523b0e580636bf206d7387ccbbf",
       "rightSha256": "98ee91cb5a9b743e98e5e21b97233e29ae2fc78eba94c4297a06600977d8282e",
-      "proofSha256": "9a86e29ad776c5f262befeea4090d2a6cc3ee00a3e9792262d7feac232458b6e",
+      "proofSha256": "6ddf437109b2c2727721b2b57cffcf4dff1d4684722da42dbfb385bfc766162b",
       "axioms": [
         "propext",
         "Quot.sound"
@@ -179,6 +179,160 @@
       "proofSha256": "c386a1e421b33a8c13ea73df0b525cca71336205e93903ac5c9eb9bb8db55d32",
       "axioms": [
         "propext"
+      ],
+      "status": "relation-compiled"
+    },
+    {
+      "id": "twin-polignac-two-iff",
+      "name": "om_relation_12",
+      "left": "source-local-twin-primes",
+      "right": "source-local-polignac-gap-two",
+      "relation": "iff",
+      "leftSha256": "5db0b37beb02e0255d94fd9be1b89089b830d4d2f6fdcfa41562795adb01003e",
+      "rightSha256": "edd9785bbb126e096bc62e15479f0ca8ac3010d9818f5ed2ecfa1de35e96b42d",
+      "proofSha256": "2052a00522baff4116ac8d122acbda1e277ecb39c8b139129172ed1ba5dfda1b",
+      "axioms": [
+        "propext",
+        "Quot.sound"
+      ],
+      "status": "relation-compiled"
+    },
+    {
+      "id": "distinct-erdos-straus",
+      "name": "om_relation_13",
+      "left": "source-local-erdos-distinct-unit-fraction",
+      "right": "source-local-erdos-straus",
+      "relation": "implies",
+      "leftSha256": "f886a608aafbdf381c638ae786e1db09d2ffeae908cf06132e12fd1bad39a066",
+      "rightSha256": "2ce45036088d0ec35bde481018038d171f635a8625178281c2e843e6b87edaf5",
+      "proofSha256": "e8efca9e3dd3ab99c300d941a7f1f41ed77231dcae75254c762ff484967c85bc",
+      "axioms": [
+        "propext",
+        "Quot.sound"
+      ],
+      "status": "relation-compiled"
+    },
+    {
+      "id": "distinct-goldbach",
+      "name": "om_relation_14",
+      "left": "source-local-goldbach-distinct",
+      "right": "source-local-goldbach",
+      "relation": "implies",
+      "leftSha256": "76027c57434269a11ca667904cccb20d574792e1d63e6980c1619d46ad071a5e",
+      "rightSha256": "db74764a11fa0029cae0bf46c337d4227ae5d0a5d07bc73a9caa2aec356f0f60",
+      "proofSha256": "b6a58ef51d551d347dd8efdd6be97425966280293512f3c1c66f7dd6e58ba834",
+      "axioms": [
+        "propext",
+        "Classical.choice",
+        "Quot.sound"
+      ],
+      "status": "relation-compiled"
+    },
+    {
+      "id": "legendre-implies-primes-unbounded",
+      "name": "om_relation_15",
+      "left": "source-local-legendre",
+      "right": "source-local-primes-unbounded",
+      "relation": "implies",
+      "leftSha256": "e6f74f72096d3e1a6345e305b56e0914d597b39713d307fe3668301a13df22a7",
+      "rightSha256": "1f8c39dde0f227ea1f80693447b88b4a02debe4f031d39af34ec10213a20fd3d",
+      "proofSha256": "daa492245c024c8253b4d8a7f3f0b37551ef936cc3b28d141859b29dccfde9ca",
+      "axioms": [
+        "propext",
+        "Classical.choice",
+        "Quot.sound"
+      ],
+      "status": "relation-compiled"
+    },
+    {
+      "id": "sophie-germain-implies-primes-unbounded",
+      "name": "om_relation_16",
+      "left": "source-local-sophie-germain-primes",
+      "right": "source-local-primes-unbounded",
+      "relation": "implies",
+      "leftSha256": "17041951c4a64888e20ea63e441f1e500dc946fa5ebd7516b811ff95c504da9a",
+      "rightSha256": "1f8c39dde0f227ea1f80693447b88b4a02debe4f031d39af34ec10213a20fd3d",
+      "proofSha256": "02000bbcead93741ae9a35f2a4f0c13a37286e07a1b36b8333744881b20f65e4",
+      "axioms": [
+        "propext"
+      ],
+      "status": "relation-compiled"
+    },
+    {
+      "id": "quadratic-euler-implies-primes-unbounded",
+      "name": "om_relation_17",
+      "left": "source-local-quadratic-euler-primes",
+      "right": "source-local-primes-unbounded",
+      "relation": "implies",
+      "leftSha256": "b35d017b6a19788d444e6a73ec966adcf4ae5655330ae4aa3adaf9a6c4046dcc",
+      "rightSha256": "1f8c39dde0f227ea1f80693447b88b4a02debe4f031d39af34ec10213a20fd3d",
+      "proofSha256": "0044668b4c4f553350957526c5c062d5d6f32bdba420bdbb493b5ee407526f9f",
+      "axioms": [
+        "propext",
+        "Classical.choice",
+        "Quot.sound"
+      ],
+      "status": "relation-compiled"
+    },
+    {
+      "id": "quadratic-primes-implies-primes-unbounded",
+      "name": "om_relation_18",
+      "left": "source-local-quadratic-primes",
+      "right": "source-local-primes-unbounded",
+      "relation": "implies",
+      "leftSha256": "f491032b8b477da485424d8c4a86f7aca3729d9812314fdefd9816bc7f3d0286",
+      "rightSha256": "1f8c39dde0f227ea1f80693447b88b4a02debe4f031d39af34ec10213a20fd3d",
+      "proofSha256": "47204599b98a9f5f18e6085aa5dbe598ced0a0b819ca9e9ccf69b00a764cb530",
+      "axioms": [
+        "propext",
+        "Classical.choice",
+        "Quot.sound"
+      ],
+      "status": "relation-compiled"
+    },
+    {
+      "id": "bunyakovsky-2-implies-primes-unbounded",
+      "name": "om_relation_19",
+      "left": "source-local-bunyakovsky-n2-plus-two",
+      "right": "source-local-primes-unbounded",
+      "relation": "implies",
+      "leftSha256": "1e1c3aa9ba3bb5a05fd3e4612e5ae921d145c642411aff15c9a2c3fc0a8aebe0",
+      "rightSha256": "1f8c39dde0f227ea1f80693447b88b4a02debe4f031d39af34ec10213a20fd3d",
+      "proofSha256": "3545be2edbe767d7c7e258ab4cb73696bc3094a7ae029017055d4c7ed962fcaa",
+      "axioms": [
+        "propext",
+        "Classical.choice",
+        "Quot.sound"
+      ],
+      "status": "relation-compiled"
+    },
+    {
+      "id": "bunyakovsky-cubic-implies-primes-unbounded",
+      "name": "om_relation_20",
+      "left": "source-local-bunyakovsky-n3-n-plus-one",
+      "right": "source-local-primes-unbounded",
+      "relation": "implies",
+      "leftSha256": "6ed858b9d00ec0c859f57ada34315721d07e7de46b12cd7e7c9db24fe407abdf",
+      "rightSha256": "1f8c39dde0f227ea1f80693447b88b4a02debe4f031d39af34ec10213a20fd3d",
+      "proofSha256": "0dbbc96e9bbf0070da2210cae73d78ef6e733dc95bb06344c8dfdcc135d80784",
+      "axioms": [
+        "propext",
+        "Quot.sound"
+      ],
+      "status": "relation-compiled"
+    },
+    {
+      "id": "bunyakovsky-cubic-two-implies-primes-unbounded",
+      "name": "om_relation_21",
+      "left": "source-local-bunyakovsky-n3-plus-two",
+      "right": "source-local-primes-unbounded",
+      "relation": "implies",
+      "leftSha256": "c4ee9be3d8a92ca546ff3c671cb7891e58cc384386dd0ec85e5e84452d800e21",
+      "rightSha256": "1f8c39dde0f227ea1f80693447b88b4a02debe4f031d39af34ec10213a20fd3d",
+      "proofSha256": "a0937ce093f7e39a63c573c0a3fe6192d40dd29438f23caa92d0738df29b9491",
+      "axioms": [
+        "propext",
+        "Quot.sound"
       ],
       "status": "relation-compiled"
     }

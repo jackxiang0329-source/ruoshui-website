@@ -1,0 +1,491 @@
+{
+  "schema": 1,
+  "lean": "4.24.0",
+  "mathlib": "f897ebcf72cd16f89ab4577d0c826cd14afaafc7",
+  "runId": 46148220306,
+  "jobId": 140988839463,
+  "commit": "4c6bd0c6263326c637324ae58c1f1fc0bda213cd",
+  "scope": "All catalog proposition statements compiled with the pinned Lean/Mathlib toolchain. Typechecking only; no proof of open conjectures is claimed.",
+  "rows": [
+    {
+      "id": "source-local-goldbach",
+      "leanTypeSha256": "db74764a11fa0029cae0bf46c337d4227ae5d0a5d07bc73a9caa2aec356f0f60",
+      "status": "candidate-typechecked"
+    },
+    {
+      "id": "source-local-twin-primes",
+      "leanTypeSha256": "5db0b37beb02e0255d94fd9be1b89089b830d4d2f6fdcfa41562795adb01003e",
+      "status": "candidate-typechecked"
+    },
+    {
+      "id": "source-local-collatz",
+      "leanTypeSha256": "41af90438958964fc55c8d5791759dbbff7b15e1e15016e96154732008558425",
+      "status": "candidate-typechecked"
+    },
+    {
+      "id": "source-local-primes-unbounded",
+      "leanTypeSha256": "1f8c39dde0f227ea1f80693447b88b4a02debe4f031d39af34ec10213a20fd3d",
+      "status": "candidate-typechecked"
+    },
+    {
+      "id": "source-local-sum-square",
+      "leanTypeSha256": "0e4a6dd5c4eaee28a73d8607947b7a5fdb2039b117e448a1ea7e68e6563eff10",
+      "status": "candidate-typechecked"
+    },
+    {
+      "id": "source-local-odd-perfect",
+      "leanTypeSha256": "1fc642d9711eb8492f0f9baee59a201c896857b889094836e7cb157b6189a4dc",
+      "status": "candidate-typechecked"
+    },
+    {
+      "id": "source-local-legendre",
+      "leanTypeSha256": "e6f74f72096d3e1a6345e305b56e0914d597b39713d307fe3668301a13df22a7",
+      "status": "candidate-typechecked"
+    },
+    {
+      "id": "source-local-quadratic-primes",
+      "leanTypeSha256": "f491032b8b477da485424d8c4a86f7aca3729d9812314fdefd9816bc7f3d0286",
+      "status": "candidate-typechecked"
+    },
+    {
+      "id": "source-local-cousin-primes",
+      "leanTypeSha256": "98ee91cb5a9b743e98e5e21b97233e29ae2fc78eba94c4297a06600977d8282e",
+      "status": "candidate-typechecked"
+    },
+    {
+      "id": "source-local-sexy-primes",
+      "leanTypeSha256": "c9dee11268a7164a28def02cc6485232a340791cc891f0f20337c8d1f98ef73d",
+      "status": "candidate-typechecked"
+    },
+    {
+      "id": "source-local-erdos-straus",
+      "leanTypeSha256": "2ce45036088d0ec35bde481018038d171f635a8625178281c2e843e6b87edaf5",
+      "status": "candidate-typechecked"
+    },
+    {
+      "id": "source-local-schinzel-sierpinski",
+      "leanTypeSha256": "3dcaa40b9a908e3591c7772d865d1dce63c3e8088bc44da212ca4774c54e4097",
+      "status": "candidate-typechecked"
+    },
+    {
+      "id": "source-local-weak-goldbach",
+      "leanTypeSha256": "a9d034bfc8cb4674c1379360ffef81442a4afb3aa1352317691d4c180277bf48",
+      "status": "candidate-typechecked"
+    },
+    {
+      "id": "source-local-bertrand",
+      "leanTypeSha256": "e06278809010ba117c3f668dccabaf35698bddea5d06c22c0fb682c77a9e177f",
+      "status": "candidate-typechecked"
+    },
+    {
+      "id": "source-local-pythagorean",
+      "leanTypeSha256": "781191af2d032e09f864719dc6553ff766f151141c6e8b557cb330d7c1bf63b6",
+      "status": "candidate-typechecked"
+    },
+    {
+      "id": "source-local-sum-natural",
+      "leanTypeSha256": "9cdaaeed1198665cf6eaa1516870ed4605b5b4ba42828edb8a89b11f29d16f24",
+      "status": "candidate-typechecked"
+    },
+    {
+      "id": "source-local-sum-squares",
+      "leanTypeSha256": "6bd3fc1d4a241709f8e57d91d73afdf908de0188c8daed9639c14b016bdefc07",
+      "status": "candidate-typechecked"
+    },
+    {
+      "id": "source-local-gcd-comm",
+      "leanTypeSha256": "e0f2377e36afe5ff9d2a8654f89f0779f54cd878949b2f19888e8dcf6a594307",
+      "status": "candidate-typechecked"
+    },
+    {
+      "id": "source-local-square-nonnegative",
+      "leanTypeSha256": "5cd4410fc460b29dad659dca564b12fe2df5a06b02d85c34dc1b69a4edb11524",
+      "status": "candidate-typechecked"
+    },
+    {
+      "id": "source-local-triangle-real",
+      "leanTypeSha256": "9277883f67d00a7bf3fec6ed1e611f059dafc4d7c63abe4b7f73b87ddfb0b52b",
+      "status": "candidate-typechecked"
+    },
+    {
+      "id": "source-local-brocard",
+      "leanTypeSha256": "5cfddbc705f0116cd5c3f7093de3c5d2bad819f6973b6249d6d24899a7b3bc06",
+      "status": "candidate-typechecked"
+    },
+    {
+      "id": "source-local-lehmer-totient",
+      "leanTypeSha256": "bbed1f27d91a8c060d61026d2515adf026deb3879e457e05fcdaaec9a31a9d41",
+      "status": "candidate-typechecked"
+    },
+    {
+      "id": "source-local-giuga",
+      "leanTypeSha256": "8f0a65de0ef06d617e14651cc2bd1340d1f5b98ce99c264cdd4408842f8fa2d3",
+      "status": "candidate-typechecked"
+    },
+    {
+      "id": "source-local-perfect-cuboid",
+      "leanTypeSha256": "267101a6b47fa6c6fc147452e89a9b419e934c06dd4fcfde5225c60ce73fa4af",
+      "status": "candidate-typechecked"
+    },
+    {
+      "id": "source-local-euler-sum-fifth",
+      "leanTypeSha256": "0e01e3c8d70cf987463ef58f54fbe5950f2c121eca2531640e2be73ec4ae3688",
+      "status": "candidate-typechecked"
+    },
+    {
+      "id": "source-local-fermat-four",
+      "leanTypeSha256": "31e5813b7f4d692feb54c7f22c29dfe8eeaaf58c769a667155378921bee7b07e",
+      "status": "candidate-typechecked"
+    },
+    {
+      "id": "source-local-wilson",
+      "leanTypeSha256": "00b7c0e977c04431ec2921598e5cdf1f9a0fe55cca87c171cdeedc2fd7f0a04d",
+      "status": "candidate-typechecked"
+    },
+    {
+      "id": "source-local-difference-squares",
+      "leanTypeSha256": "78572a0f4fc82b723442ccc88f44f8d5a3b6a9ceb62ebc380759a138453742e3",
+      "status": "candidate-typechecked"
+    },
+    {
+      "id": "source-local-binomial-two",
+      "leanTypeSha256": "f4b5607074174fc05baecdc7b0d5bcf199b5f858c4d50f607f39f39f22071ff9",
+      "status": "candidate-typechecked"
+    },
+    {
+      "id": "source-local-euclid-divisibility",
+      "leanTypeSha256": "9769ea05bfde83ad3677701a19da27b824ca5edb7bf67a4f7f4dc71e60bca6e7",
+      "status": "candidate-typechecked"
+    },
+    {
+      "id": "source-local-sum-cubes",
+      "leanTypeSha256": "7c760aa00416a32d32229b2243d09dbccec33ef23be60c46ba42f29e1c6d3c85",
+      "status": "candidate-typechecked"
+    },
+    {
+      "id": "source-local-real-amgm-two",
+      "leanTypeSha256": "d9fd01e2461b93b1bab7599adb43e44654cf036851aea34bb8d1b2a1b6235d96",
+      "status": "candidate-typechecked"
+    },
+    {
+      "id": "source-local-beal",
+      "leanTypeSha256": "3f3f8a3720fefcaef30bd3434d49aedd2c8f96698bde024e46db46d9d03ed71a",
+      "status": "candidate-typechecked"
+    },
+    {
+      "id": "source-local-erdos-moser",
+      "leanTypeSha256": "873ecb710d64297066e530ae12f21124587e0d83b8aab35176f9ab6010938d08",
+      "status": "candidate-typechecked"
+    },
+    {
+      "id": "source-local-catalan",
+      "leanTypeSha256": "18301d4dfde5562c5ab4e2a7c77770e45803edc47984cca9c0ae78522740a818",
+      "status": "candidate-typechecked"
+    },
+    {
+      "id": "source-local-fibonacci-coprime",
+      "leanTypeSha256": "02c0d9c56455b4d283d31117cfaaa13945510fcefc50ab8f690e8cac62fb897e",
+      "status": "candidate-typechecked"
+    },
+    {
+      "id": "source-local-cauchy-two",
+      "leanTypeSha256": "b9678e6f4fd44c7381f521449deb7ac6948015ebfadc610765dbdf812c49b1ac",
+      "status": "candidate-typechecked"
+    },
+    {
+      "id": "source-local-sophie-identity",
+      "leanTypeSha256": "1aadcdd115ca33e4932d64d513479b97d562acd4bf51a157b8c60c15bd6e05d9",
+      "status": "candidate-typechecked"
+    },
+    {
+      "id": "source-local-sum-two-cubes",
+      "leanTypeSha256": "4d49fb82af1d909f881c3103a1ada55b15e84a22f6d844d3ae572f085f92d528",
+      "status": "candidate-typechecked"
+    },
+    {
+      "id": "source-local-absolute-reverse",
+      "leanTypeSha256": "33d1b4866bffb58fe94f3e284e77dfed420e30d2c39ccd25d6c0855f60b502d8",
+      "status": "candidate-typechecked"
+    },
+    {
+      "id": "source-local-sophie-germain-primes",
+      "leanTypeSha256": "17041951c4a64888e20ea63e441f1e500dc946fa5ebd7516b811ff95c504da9a",
+      "status": "candidate-typechecked"
+    },
+    {
+      "id": "source-local-mersenne-primes",
+      "leanTypeSha256": "3035d3c521b8ab87f27a31c26349343ceb634cbcb1f85ee783275e5155b42748",
+      "status": "candidate-typechecked"
+    },
+    {
+      "id": "source-local-fermat-prime-finiteness",
+      "leanTypeSha256": "1e156ece74d4f57930718423fe78b91acf8a8fbdb5409407f8a86b4292d4beef",
+      "status": "candidate-typechecked"
+    },
+    {
+      "id": "source-local-square-difference",
+      "leanTypeSha256": "7484773dffe6eace954272dbcfc4c6ff76a84f55586430a1623358d622fbb8f8",
+      "status": "candidate-typechecked"
+    },
+    {
+      "id": "source-local-sum-cube-expansion",
+      "leanTypeSha256": "02200c0cb72847025e5ffcec7ce7e526021712278321eed5cc3617accb4f6586",
+      "status": "candidate-typechecked"
+    },
+    {
+      "id": "source-local-real-square-convexity",
+      "leanTypeSha256": "8de7015732740c6751cc722398478e2c3500b69c23a3194bf06dbdea210bc749",
+      "status": "candidate-typechecked"
+    },
+    {
+      "id": "source-local-abs-product",
+      "leanTypeSha256": "a85e1d404c9b11fb2fdcd4741e07d3a7463aa31d20f2b3e478a4c98cd0cedd4e",
+      "status": "candidate-typechecked"
+    },
+    {
+      "id": "source-local-gcd-zero",
+      "leanTypeSha256": "51a7e18d7dc6766dfc561728ebed8558bb7bdce9af093b9a3ab77d26f7ad2a0d",
+      "status": "candidate-typechecked"
+    },
+    {
+      "id": "source-local-factorial-plus-one-primes",
+      "leanTypeSha256": "88be07fbf9751941a01f9e88c37055cd473e4fcc0c549b3cd7d1ef70fb0561c5",
+      "status": "candidate-typechecked"
+    },
+    {
+      "id": "source-local-wilson-primes",
+      "leanTypeSha256": "e8176b96ac8bf25e9ab331b54d474f50d4d7bb9ce841496556a26c78bc227eff",
+      "status": "candidate-typechecked"
+    },
+    {
+      "id": "source-local-wieferich-primes-base-two",
+      "leanTypeSha256": "591f542ecc68b064d012ef8245aacb7cc2c343fedaf826ed0932e5ed94b85978",
+      "status": "candidate-typechecked"
+    },
+    {
+      "id": "source-local-prime-triplets-026",
+      "leanTypeSha256": "7eef22946c61dcc376a26e6a151f23c2effbb10beb653effcf39d7865df90597",
+      "status": "candidate-typechecked"
+    },
+    {
+      "id": "source-local-gcd-divides-both",
+      "leanTypeSha256": "f116e4e6fe3d1079d1dfdcbec41c364f13588169619d72ef50ff14b001079942",
+      "status": "candidate-typechecked"
+    },
+    {
+      "id": "source-local-int-divisibility-transitive",
+      "leanTypeSha256": "8821e5e41464c09f2411464e481722cb30bfe984191488cf49a43a16c0a0f95b",
+      "status": "candidate-typechecked"
+    },
+    {
+      "id": "source-local-real-abs-sub-symm",
+      "leanTypeSha256": "727f084186f3e5b00dc8afcfe676735a0aee0496bf0f799259f899512718a5c7",
+      "status": "candidate-typechecked"
+    },
+    {
+      "id": "source-local-real-product-nonneg",
+      "leanTypeSha256": "4d7e033f1b8f87f69cac907cc9024d9a45f61dbeb37a4b8c77e066f92735a6a6",
+      "status": "candidate-typechecked"
+    },
+    {
+      "id": "source-local-polignac-gap-eight",
+      "leanTypeSha256": "73c5b56b485b1f4c91d35e17dad6b59bd4b465dcf529cdbf45e8b6fd7b1c2faf",
+      "status": "candidate-typechecked"
+    },
+    {
+      "id": "source-local-prime-quadruplets",
+      "leanTypeSha256": "1e6c07b03d9af59ff2424918de0774a4f2093523b0e580636bf206d7387ccbbf",
+      "status": "candidate-typechecked"
+    },
+    {
+      "id": "source-local-nat-dvd-add",
+      "leanTypeSha256": "3405a538ea7555ebfb44b9dee93bd3eb41d8696a09a74963b98172ad26b8e17d",
+      "status": "candidate-typechecked"
+    },
+    {
+      "id": "source-local-int-dvd-sub",
+      "leanTypeSha256": "8f28e98e1e2efcb1997af457f8942837f2dcfdd4d3d35176d84f6cb51ef30ad0",
+      "status": "candidate-typechecked"
+    },
+    {
+      "id": "source-local-real-square-eq-zero",
+      "leanTypeSha256": "538c2866a743dd297d28f6ec4be389cdc93f0326cc3a5358d6ef85d6037e3fb7",
+      "status": "candidate-typechecked"
+    },
+    {
+      "id": "source-local-real-reciprocal-positive",
+      "leanTypeSha256": "1911d34bb6109cb4ca6a3fac28cadf92d7db7b2d29dfb25b7919bfdae5d656f4",
+      "status": "candidate-typechecked"
+    },
+    {
+      "id": "source-local-polignac-general",
+      "leanTypeSha256": "8e9298c85bf9ffa799b242274aa5398ed1cb3e00c16ac5bb25af86f60b6091a1",
+      "status": "candidate-typechecked"
+    },
+    {
+      "id": "source-local-andrica",
+      "leanTypeSha256": "3eb9bf67ec8c86480ca928a1ff78d9c9fa5f4069dac035e09f9304bf366471b6",
+      "status": "candidate-typechecked"
+    },
+    {
+      "id": "source-local-int-dvd-power",
+      "leanTypeSha256": "c2a553744d620010ed15edb7efdfdb26d8300ac049cdd2f550f34cfefcca3a87",
+      "status": "candidate-typechecked"
+    },
+    {
+      "id": "source-local-real-zero-product",
+      "leanTypeSha256": "25c71896d67aff02ca67b03c8ed0f86d9863197242548d0a06e9ba1db7e8ce92",
+      "status": "candidate-typechecked"
+    },
+    {
+      "id": "source-local-factorial-minus-one-primes",
+      "leanTypeSha256": "d1df4d67443e1f12acf8669154ccb372ce8e57440c1d7b07b8d93b00b886a051",
+      "status": "candidate-typechecked"
+    },
+    {
+      "id": "source-local-prime-gap-ratio",
+      "leanTypeSha256": "1dcf86e581ece6c91cce0feece68fa843e15a54ba5f94b366768fe70095d3d92",
+      "status": "candidate-typechecked"
+    },
+    {
+      "id": "source-local-real-midpoint-strict-convex",
+      "leanTypeSha256": "d69076bffd799f31bbf06df58483c2ae106d5bf32b399c39dea9e25a65efbb6b",
+      "status": "candidate-typechecked"
+    },
+    {
+      "id": "source-local-real-lagrange-two",
+      "leanTypeSha256": "b9710af18ec69ce4e5f49d6d20d2d75b70c032696b66f85a7ea126396b91c39d",
+      "status": "candidate-typechecked"
+    },
+    {
+      "id": "source-local-hadamard-existence",
+      "leanTypeSha256": "5adac8631644fd2f29dc49e294c33b95f48772570082801c88166ae3079f6f7c",
+      "status": "candidate-typechecked"
+    },
+    {
+      "id": "source-local-lonely-runner",
+      "leanTypeSha256": "37014c5511be79e14937dc5e23ad60884777e3341bb6cf3d7d384214461f3ded",
+      "status": "candidate-typechecked"
+    },
+    {
+      "id": "source-local-cramer-prime-gap",
+      "leanTypeSha256": "9c38bd21c0245d04db6723de363556947a942e37d0d9b5476b2edd9ab3792141",
+      "status": "candidate-typechecked"
+    },
+    {
+      "id": "source-local-quadratic-euler-primes",
+      "leanTypeSha256": "b35d017b6a19788d444e6a73ec966adcf4ae5655330ae4aa3adaf9a6c4046dcc",
+      "status": "candidate-typechecked"
+    },
+    {
+      "id": "source-local-real-square-monotone-nonnegative",
+      "leanTypeSha256": "25070eae939acaee98be8b7947b24561338be437715c24a6ab1a510d24c60de2",
+      "status": "candidate-typechecked"
+    },
+    {
+      "id": "source-local-int-difference-cubes",
+      "leanTypeSha256": "c525878003a0421898b25f51733604c5b28c95834e5e74369ee56639719601ec",
+      "status": "candidate-typechecked"
+    },
+    {
+      "id": "source-local-magic-square-distinct-squares",
+      "leanTypeSha256": "423fd8541f0582d82d3482d5c1df7da4f98737781da3489be3cd26776a47b64f",
+      "status": "candidate-typechecked"
+    },
+    {
+      "id": "source-local-rational-distance-unit-square",
+      "leanTypeSha256": "2486d0199b21d78cae070595db4a539d7f49867901093e8df2b60a3c23906e89",
+      "status": "candidate-typechecked"
+    },
+    {
+      "id": "source-local-quadratic-cyclotomic-primes",
+      "leanTypeSha256": "a65f85bac075c1051628085b8bf5e87f75d74b9b64e357f7de200d0185c93f6d",
+      "status": "candidate-typechecked"
+    },
+    {
+      "id": "source-local-non-wieferich-primes-base-two",
+      "leanTypeSha256": "8cc5de75993595b6a486f1aea7475444995741b481a0a5e08bc8a4531463c6fd",
+      "status": "candidate-typechecked"
+    },
+    {
+      "id": "source-local-union-closed-sets",
+      "leanTypeSha256": "a6793c11ccb1603230175bc9a61719d04e5dba9c873b43d73703584b5b6d6c15",
+      "status": "candidate-typechecked"
+    },
+    {
+      "id": "source-local-gilbreath",
+      "leanTypeSha256": "fbf5c433bd0f4f9393323b83f4d8594fe43d3bd3bbfcba09154981c17e993dae",
+      "status": "candidate-typechecked"
+    },
+    {
+      "id": "source-local-erdos-turan-additive-basis",
+      "leanTypeSha256": "94058596ba3f755be416a3b7246645c073ee37216b9ff1d626cc50dc6694740a",
+      "status": "candidate-typechecked"
+    },
+    {
+      "id": "source-local-erdos-reciprocal-ap",
+      "leanTypeSha256": "ef9ad9a64f2f8ea27b76e1a437629e997af75b7676e0c84f56aa2eb78d6d32c4",
+      "status": "candidate-typechecked"
+    },
+    {
+      "id": "source-local-prime-triplets-046",
+      "leanTypeSha256": "003b470632f0198161469b8ba7a5ef754b618331838831e4f09e39a77a17aba8",
+      "status": "candidate-typechecked"
+    },
+    {
+      "id": "source-local-polignac-gap-two",
+      "leanTypeSha256": "edd9785bbb126e096bc62e15479f0ca8ac3010d9818f5ed2ecfa1de35e96b42d",
+      "status": "candidate-typechecked"
+    },
+    {
+      "id": "source-local-pillai-fixed-gap",
+      "leanTypeSha256": "62f9379ab058efe8649a1dace5c502b7a70a4c0ff4a97637ea038c8d539889e7",
+      "status": "candidate-typechecked"
+    },
+    {
+      "id": "source-local-goldbach-distinct",
+      "leanTypeSha256": "76027c57434269a11ca667904cccb20d574792e1d63e6980c1619d46ad071a5e",
+      "status": "candidate-typechecked"
+    },
+    {
+      "id": "source-local-erdos-distinct-unit-fraction",
+      "leanTypeSha256": "f886a608aafbdf381c638ae786e1db09d2ffeae908cf06132e12fd1bad39a066",
+      "status": "candidate-typechecked"
+    },
+    {
+      "id": "source-local-prime-squares-between-cubes",
+      "leanTypeSha256": "3f1b5319b2df26dc335b5cbf8d10b8842824d27f7d35c0ff5de9ea84eb49de03",
+      "status": "candidate-typechecked"
+    },
+    {
+      "id": "source-local-prime-repunit-unbounded",
+      "leanTypeSha256": "561923201e3c560cb7fb2ba63efcbd6b9e9fdea099a8543ed82c67547bcc6120",
+      "status": "candidate-typechecked"
+    },
+    {
+      "id": "source-local-real-abs-square",
+      "leanTypeSha256": "fe800e38f6c836d151d666fc4e50a499311c3805828bb0c993d69d55ee08f0dc",
+      "status": "candidate-typechecked"
+    },
+    {
+      "id": "source-local-bunyakovsky-n2-plus-two",
+      "leanTypeSha256": "1e1c3aa9ba3bb5a05fd3e4612e5ae921d145c642411aff15c9a2c3fc0a8aebe0",
+      "status": "candidate-typechecked"
+    },
+    {
+      "id": "source-local-bunyakovsky-n4-plus-one",
+      "leanTypeSha256": "2c3f195296cf8608f74879c73f8d17e90f7d580540a906a864405302ddb2a86a",
+      "status": "candidate-typechecked"
+    },
+    {
+      "id": "source-local-bunyakovsky-n3-n-plus-one",
+      "leanTypeSha256": "6ed858b9d00ec0c859f57ada34315721d07e7de46b12cd7e7c9db24fe407abdf",
+      "status": "candidate-typechecked"
+    },
+    {
+      "id": "source-local-bunyakovsky-n3-plus-two",
+      "leanTypeSha256": "c4ee9be3d8a92ca546ff3c671cb7891e58cc384386dd0ec85e5e84452d800e21",
+      "status": "candidate-typechecked"
+    }
+  ]
+}

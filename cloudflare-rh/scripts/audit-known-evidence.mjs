@@ -13,3 +13,9 @@ assert.equal(relationEvidence.schema,1);assert.equal(relationScripts.schema,1);a
 const rm=new Map(relationScripts.rows.map(x=>[x.id,x])),rs=new Set();assert.equal(rm.size,relationScripts.rows.length);
 for(const e of relationEvidence.rows){const q=rm.get(e.id),l=targets.get(e.left),r=targets.get(e.right);assert.ok(q&&l&&r&&!rs.has(e.id)&&e.left!==e.right);rs.add(e.id);assert.equal(e.left,q.left);assert.equal(e.right,q.right);assert.equal(e.relation,q.relation);assert.ok(["iff","implies"].includes(e.relation));assert.equal(e.leftSha256,sha(l.leanType));assert.equal(e.rightSha256,sha(r.leanType));assert.equal(e.proofSha256,sha(q.tactics));assert.equal(e.status,"relation-compiled");assert.ok(Array.isArray(e.axioms)&&e.axioms.every(x=>["propext","Classical.choice","Quot.sound"].includes(x)));}
 console.log("RELATION_EVIDENCE_BOUND "+JSON.stringify({verified:rs.size,equivalences:relationEvidence.rows.filter(x=>x.relation==="iff").length,run:relationEvidence.runId}));
+
+const candidateEvidence=await read("cloudflare-rh/public/open-math-candidate-evidence.json");
+assert.equal(candidateEvidence.schema,1);assert.equal(candidateEvidence.lean,d.lean);assert.equal(candidateEvidence.mathlib,d.mathlib);assert.equal(candidateEvidence.commit,d.commit);assert.equal(candidateEvidence.runId,d.runId);assert.equal(candidateEvidence.jobId,d.jobId);
+const cm=new Map(candidateEvidence.rows.map(x=>[x.id,x]));assert.equal(cm.size,candidateEvidence.rows.length);assert.equal(cm.size,catalog.targets.length);
+for(const [id,x] of targets){const e=cm.get(id);assert.ok(e);assert.equal(e.leanTypeSha256,sha(x.leanType));assert.equal(e.status,"candidate-typechecked");}
+console.log("CANDIDATE_EVIDENCE_BOUND "+JSON.stringify({typechecked:cm.size,run:candidateEvidence.runId}));
