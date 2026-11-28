@@ -1,0 +1,42 @@
+name: Validate RHMath research changes
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'cloudflare-rh/**'
+      - 'scripts/**'
+      - '.github/workflows/validate-rh-research.yml'
+  push:
+    branches: ['rhmath/**']
+    paths:
+      - 'cloudflare-rh/**'
+      - 'scripts/**'
+      - '.github/workflows/validate-rh-research.yml'
+permissions:
+  contents: read
+concurrency:
+  group: rhmath-validate-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Build and audit without production credentials
+        run: node scripts/build-rh.mjs
+      - name: Upload validated research metadata
+        uses: actions/upload-artifact@v4
+        with:
+          name: rhmath-research-audit
+          path: |
+            dist-rh/open-math-text-audit.json
+            dist-rh/open-math-translation-queue.json
+            dist-rh/open-math-source-dedup.json
+          if-no-files-found: error
+          retention-days: 14
