@@ -232,7 +232,7 @@ assert.equal(spawnSync(process.execPath,['cloudflare-rh/scripts/import-open-math
 console.log('Expanded literature and formal-source regression checks passed');
 
 
-const seedNames=["open-math-formal-seed.json",...["001-015","016-030","031-045","046-060","061-075","076-090","103-118","119-135","136-150","151-164","165-181","182-195","green-001-015","oeis-001-010"].map(x=>"open-math-formal-seed-"+x+".json")];
+const seedNames=["open-math-formal-seed.json",...["001-015","016-030","031-045","046-060","061-075","076-090","103-118","119-135","136-150","151-164","165-181","182-195","green-001-015","oeis-001-010","oeis-011-024"].map(x=>"open-math-formal-seed-"+x+".json")];
 const seedParts=await Promise.all(seedNames.map(async name=>JSON.parse(await readFile(new URL('../public/'+name,import.meta.url),'utf8'))));
 const allSeeds=seedParts.flatMap(x=>x.records);
 const sourceLock=JSON.parse(await readFile(new URL("./formal-source-lock.json",import.meta.url),"utf8"));
@@ -243,22 +243,22 @@ assert.equal(sourceLock.files.reduce((n,f)=>n+f.bytes,0),8503351);
 const lockedByPath=new Map(sourceLock.files.map(f=>[f.path,f]));
 const {createHash}=await import("node:crypto");
 for(const seed of allSeeds){const f=lockedByPath.get(seed.path),bytes=Buffer.from(seed.source,"utf8");assert.ok(f,seed.path);assert.equal(f.blob,seed.blob);assert.equal(f.bytes,bytes.length);assert.equal(createHash("sha1").update("blob "+bytes.length+"\0").update(bytes).digest("hex"),f.blob,seed.path)}
-assert.equal(allSeeds.length,190);
-assert.equal(new Set(allSeeds.map(x=>x.path)).size,190);
+assert.equal(allSeeds.length,204);
+assert.equal(new Set(allSeeds.map(x=>x.path)).size,204);
 assert.ok(seedParts.every(x=>x.revision===formalSeed.revision&&x.license==="Apache-2.0"));
 assert.ok(allSeeds.every(x=>x.source.includes("Apache License")&&/\b(?:theorem|lemma)\s/.test(x.source)));
 assert.deepEqual(Array.from({length:195},(_,i)=>i+1).filter(n=>!allSeeds.some(f=>f.path.startsWith("FormalConjectures/ErdosProblems/")&&f.number===n)),[8,27,37,54,55,62,76,84,106,112,117,122,129,132,135,140,144,149,167,169,176,177,179,182,187]);
 const allFormal={...formalManifest,files:allSeeds.map((f,i)=>({id:"source-formal-"+i.toString(16).padStart(24,"0"),path:f.path}))};
 const unsolvedFixture={schema:1,source:"ulamai/UnsolvedMath",revision:"d371ee917ac9647fbb06cd6fc529deec6f3dda82",published:2,rows:[{id:"source-unsolved-2",title:"Test KOU",titleZh:"库罗夫卡问题",source:"Kourovka Notebook",fields:["Group Theory"],url:"https://example.org/"}],aliases:[{canonicalId:"source-erdos-1",id:"source-unsolved-1",title:"Test EP",titleZh:"埃尔德什问题",source:"Erdős Problems",fields:["Number Theory"],url:"https://example.org/"}],collections:[]};
 const combinedIndex=globalModule.mergeIndexes([...indexFiles,thesisIndex],allFormal,unsolvedFixture);
-assert.equal(combinedIndex.formalCount,190);
+assert.equal(combinedIndex.formalCount,204);
 assert.equal(combinedIndex.rows.length,7095);
 assert.equal(combinedIndex.unsolvedCount,2);
 assert.equal(combinedIndex.unsolvedAliases,1);
 assert.equal(combinedIndex.rows.find(x=>x.id==="source-erdos-1").additionalSources.length,1);
 assert.equal(globalModule.globalCatalog(guides,combinedIndex,new URLSearchParams({source:"Kourovka Notebook"})).total,1);
 assert.equal(spawnSync(process.execPath,['cloudflare-rh/scripts/import-open-math-unsolved.mjs','--self-test'],{encoding:'utf8'}).status,0);
-console.log('190 source files and cross-dataset metadata merge tests passed');
+console.log('204 source files and cross-dataset metadata merge tests passed');
 
 // Full corpus files are not equivalent to mathematical problem records.
 const helperFixture={...formalManifest,complete:true,expectedFiles:formalManifest.files.length+1,files:[...formalManifest.files,{id:"source-formal-ffffffffffffffffffffffff",path:"FormalConjecturesForMathlib/Combinatorics/Example.lean"}]};
@@ -304,7 +304,7 @@ assert.equal(oeisRows.length,357);
 assert.equal(new Set(oeisRows.map(r=>r.locator)).size,357);
 assert.ok(oeisRows.every(r=>/^A\d{6}$/.test(r.locator)&&r.url==="https://oeis.org/"+r.locator&&!r.formalFiles));
 const oeisSeeds=allSeeds.filter(f=>f.path.startsWith("FormalConjectures/OEIS/"));
-assert.equal(oeisSeeds.length,10);
+assert.equal(oeisSeeds.length,24);
 for(const f of oeisSeeds){const row=combinedIndex.rows.find(r=>r.id==="source-oeis-a"+String(f.number).padStart(6,"0"));assert.ok(row?.formalFiles.some(x=>x.path===f.path),f.path)}
 assert.equal(combinedIndex.rows.filter(r=>r.source==="OEIS").length,357);
 console.log("OEIS sequence reference and local-source linkage checks passed");
