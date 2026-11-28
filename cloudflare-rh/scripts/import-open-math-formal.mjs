@@ -15,10 +15,10 @@ if(process.argv.includes("--self-test")){
  assert.throws(()=>describe("FormalConjectures/A.lean",Buffer.alloc(0)));console.log("Formal import validation passed");process.exit(0);
 }
 const output=resolve(process.argv[2]||"dist-rh"),root=process.env.OM_FORMAL_SOURCE_ROOT?resolve(process.env.OM_FORMAL_SOURCE_ROOT):null;
-const seedFiles=["open-math-formal-seed.json",...["001-015","016-030","031-045","046-060","061-075","076-090"].map(x=>"open-math-formal-seed-"+x+".json")];
+const seedFiles=["open-math-formal-seed.json",...["001-015","016-030","031-045","046-060","061-075","076-090","103-118"].map(x=>"open-math-formal-seed-"+x+".json")];
 const seed={records:[]};
 for(const name of seedFiles){const d=JSON.parse(await readFile(new URL("../public/"+name,import.meta.url),"utf8"));if(d.repository!==repository||d.revision!==revision||d.license!=="Apache-2.0"||!Array.isArray(d.records))throw Error("Unexpected seed provenance "+name);seed.records.push(...d.records)}
-if(seed.records.length!==94||new Set(seed.records.map(x=>x.path)).size!==94)throw Error("Incomplete seed set");
+if(seed.records.length!==107||new Set(seed.records.map(x=>x.path)).size!==107)throw Error("Incomplete seed set");
 const assets=join(output,"open-math-formal");await rm(assets,{recursive:true,force:true});await mkdir(assets,{recursive:true});
 const files=[],seen=new Set();async function add(path,source){const f=describe(path,source);if(seen.has(path))throw Error("Duplicate source "+path);seen.add(path);const dest=join(assets,path);await mkdir(dirname(dest),{recursive:true});await writeFile(dest,source);files.push(f)}
 let complete=false;

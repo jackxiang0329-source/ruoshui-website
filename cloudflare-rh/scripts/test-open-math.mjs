@@ -232,22 +232,22 @@ assert.equal(spawnSync(process.execPath,['cloudflare-rh/scripts/import-open-math
 console.log('Expanded literature and formal-source regression checks passed');
 
 
-const seedNames=["open-math-formal-seed.json",...["001-015","016-030","031-045","046-060","061-075","076-090"].map(x=>"open-math-formal-seed-"+x+".json")];
+const seedNames=["open-math-formal-seed.json",...["001-015","016-030","031-045","046-060","061-075","076-090","103-118"].map(x=>"open-math-formal-seed-"+x+".json")];
 const seedParts=await Promise.all(seedNames.map(async name=>JSON.parse(await readFile(new URL('../public/'+name,import.meta.url),'utf8'))));
 const allSeeds=seedParts.flatMap(x=>x.records);
-assert.equal(allSeeds.length,94);
-assert.equal(new Set(allSeeds.map(x=>x.path)).size,94);
+assert.equal(allSeeds.length,107);
+assert.equal(new Set(allSeeds.map(x=>x.path)).size,107);
 assert.ok(seedParts.every(x=>x.revision===formalSeed.revision&&x.license==="Apache-2.0"));
-assert.ok(allSeeds.every(x=>x.source.includes("Apache License")&&x.source.includes("theorem ")));
-assert.deepEqual(Array.from({length:102},(_,i)=>i+1).filter(n=>!allSeeds.some(f=>f.number===n)),[8,27,37,54,55,62,76,84]);
+assert.ok(allSeeds.every(x=>x.source.includes("Apache License")&&/\b(?:theorem|lemma)\s/.test(x.source)));
+assert.deepEqual(Array.from({length:118},(_,i)=>i+1).filter(n=>!allSeeds.some(f=>f.number===n)),[8,27,37,54,55,62,76,84,106,112,117]);
 const allFormal={...formalManifest,files:allSeeds.map((f,i)=>({id:"source-formal-"+i.toString(16).padStart(24,"0"),path:f.path}))};
 const unsolvedFixture={schema:1,source:"ulamai/UnsolvedMath",revision:"d371ee917ac9647fbb06cd6fc529deec6f3dda82",published:2,rows:[{id:"source-unsolved-2",title:"Test KOU",titleZh:"库罗夫卡问题",source:"Kourovka Notebook",fields:["Group Theory"],url:"https://example.org/"}],aliases:[{canonicalId:"source-erdos-1",id:"source-unsolved-1",title:"Test EP",titleZh:"埃尔德什问题",source:"Erdős Problems",fields:["Number Theory"],url:"https://example.org/"}],collections:[]};
 const combinedIndex=globalModule.mergeIndexes([...indexFiles,thesisIndex],allFormal,unsolvedFixture);
-assert.equal(combinedIndex.formalCount,94);
+assert.equal(combinedIndex.formalCount,107);
 assert.equal(combinedIndex.rows.length,6387);
 assert.equal(combinedIndex.unsolvedCount,2);
 assert.equal(combinedIndex.unsolvedAliases,1);
 assert.equal(combinedIndex.rows.find(x=>x.id==="source-erdos-1").additionalSources.length,1);
 assert.equal(globalModule.globalCatalog(guides,combinedIndex,new URLSearchParams({source:"Kourovka Notebook"})).total,1);
 assert.equal(spawnSync(process.execPath,['cloudflare-rh/scripts/import-open-math-unsolved.mjs','--self-test'],{encoding:'utf8'}).status,0);
-console.log('94 source files and cross-dataset metadata merge tests passed');
+console.log('107 source files and cross-dataset metadata merge tests passed');
