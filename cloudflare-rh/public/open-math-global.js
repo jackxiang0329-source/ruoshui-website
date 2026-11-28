@@ -69,7 +69,7 @@ export function mergeIndexes(files,formal=null,unsolved=null,research=null,links
   for(const r of [...unsolved.rows,...unsolved.aliases]){
    if(!validRow(r)||sourceIds.has(r.id))throw Error("综合元数据编号异常");sourceIds.add(r.id);
    const existing=(r.canonicalId?byId.get(r.canonicalId):null)||opgByUrl.get(opgKey(r));
-   if(existing){existing.additionalSources=[...(existing.additionalSources||[]),{title:r.title,locator:r.locator,url:r.url,metadataUrl:r.metadataUrl,attribution:r.attribution,license:r.license}];existing.fields=[...new Set([...existing.fields,...r.fields])];unsolvedAliases++}
+   if(existing){existing.aliasIds=[...new Set([...(existing.aliasIds||[]),r.id])];existing.additionalSources=[...(existing.additionalSources||[]),{id:r.id,title:r.title,locator:r.locator,url:r.url,metadataUrl:r.metadataUrl,attribution:r.attribution,license:r.license}];existing.fields=[...new Set([...existing.fields,...r.fields])];unsolvedAliases++}
    else{if(seen.has(r.id))throw Error("重复综合来源编号："+r.id);seen.add(r.id);const added={...r};rows.push(added);const key=opgKey(added);if(key)opgByUrl.set(key,added)}
   }
   unsolvedCount=unsolved.published;for(const col of unsolved.collections||[])if(!collections.some(x=>x.title===col.title))collections.push(col);
@@ -85,7 +85,7 @@ export function mergeIndexes(files,formal=null,unsolved=null,research=null,links
    if(!validRow(row)||row.source!=="MathOverflow"||!key||row.id!=="source-mo-"+key||moSeen.has(key)||!row.attribution||!/^CC BY-SA (?:2\.5|3\.0|4\.0)$/.test(row.license)||row.reviewStatus!=="candidate-unreviewed")throw Error("MathOverflow 条目异常");
    moSeen.add(key);mathoverflowCount++;
    const existing=moById.get(key);
-   if(existing){existing.additionalSources=[...(existing.additionalSources||[]),{title:row.title,url:row.url,attribution:row.attribution,license:row.license,locator:row.locator}];mathoverflowAliases++}
+   if(existing){existing.aliasIds=[...new Set([...(existing.aliasIds||[]),row.id])];existing.additionalSources=[...(existing.additionalSources||[]),{id:row.id,title:row.title,url:row.url,attribution:row.attribution,license:row.license,locator:row.locator}];mathoverflowAliases++}
    else{if(seen.has(row.id))throw Error("重复MathOverflow编号");seen.add(row.id);rows.push({...row})}
   }
  }
@@ -101,7 +101,7 @@ export function mergeIndexes(files,formal=null,unsolved=null,research=null,links
    if(typeof id!=="string"||!((kind==="mo"&&/^[1-9]\d*$/.test(id))||(kind==="oeis"&&/^A\d{6}$/.test(id))||(kind==="arxiv"&&/^(?:\d{4}\.\d{4,5}|[a-z-]+(?:\.[A-Z]{2})?\/\d{7})$/.test(id)))||linkSeen.has(key))throw Error("研究来源编号异常");
    linkSeen.add(key);counts[kind]++;researchLinkCount++;
    const existing=byKey.get(key);
-   if(existing){researchLinkAliases++;continue}
+   if(existing){const alias="source-link-"+kind+"-"+id.toLowerCase().replace(/[./]/g,"-");existing.aliasIds=[...new Set([...(existing.aliasIds||[]),alias])];researchLinkAliases++;continue}
    const source=kind==="mo"?"MathOverflow":kind==="oeis"?"OEIS":"arXiv";
    const url=kind==="mo"?"https://mathoverflow.net/questions/"+id:kind==="oeis"?"https://oeis.org/"+id:"https://arxiv.org/abs/"+id;
    const row={id:"source-link-"+kind+"-"+id.toLowerCase().replace(/[./]/g,"-"),title:source+" "+id,titleZh:source+" 研究来源 "+id,source,fields:[],url,locator:id,license:"仅原始来源编号及链接，不转载题目正文",reviewStatus:"candidate-unreviewed",metadataUrl:links.source+"/tree/"+links.revision+"/data"};

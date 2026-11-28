@@ -1,0 +1,79 @@
+{
+  "schema": 1,
+  "revision": "8a101c5fad18e9e9a9f57880e9d725ab7a7cfe93",
+  "scope": "Source-context review, not formal equivalence proof. No deletion is authorized.",
+  "decisions": [
+    {
+      "id": "0078b5a8f95ef66c22b62fe1",
+      "records": [
+        "oeis:A230514",
+        "oeis:A230516"
+      ],
+      "decision": "retain-pending-equivalence",
+      "noteZh": "同为对计数函数 a(n) 的正性猜想，但两个计数对象定义不同，题名存在截断，不能从同一公式推出命题等价。"
+    },
+    {
+      "id": "065fc125f6a17956a5ce52e3",
+      "records": [
+        "oeis:A005669",
+        "oeis:A107578"
+      ],
+      "decision": "retain-pending-equivalence",
+      "noteZh": "同为素数间隔纪录的渐近猜想，但分别涉及纪录出现位置及最大间隔上端素数编号；须证明序列关系和指标偏移对渐近命题的影响。"
+    },
+    {
+      "id": "0fc24eedffc709683dba7094",
+      "records": [
+        "oeis:A064107",
+        "oeis:A159825"
+      ],
+      "decision": "retain-pending-equivalence",
+      "noteZh": "连分数涉及 e^e 与更高指数塔两个不同常数，不能依据相同的无限且非周期描述合并。"
+    },
+    {
+      "id": "1186df18805fe9028072a2a1",
+      "records": [
+        "oeis:A088502",
+        "oeis:A088503"
+      ],
+      "decision": "retain-pending-equivalence",
+      "noteZh": "分别研究 (k^2-5)/4 与 (k^2+3)/4 的素性；共享 Bunyakovsky 猜想的背景，但具体多项式不同。"
+    },
+    {
+      "id": "1a06881ed359897ca459bf93",
+      "records": [
+        "oeis:A276751",
+        "oeis:A276752"
+      ],
+      "decision": "retain-pending-equivalence",
+      "noteZh": "生成函数中 k 的幂分别为 2n-1 与 2n。相同的极限表达式不意味着两个命题等价。"
+    },
+    {
+      "id": "1a7d48cba2f1d8e5f8c8b338",
+      "records": [
+        "oeis:A007185",
+        "oeis:A016090"
+      ],
+      "decision": "retain-pending-equivalence",
+      "noteZh": "两数列由不同的模幂表达式定义。剩余类密度猜想形式相同，但对象不同。"
+    },
+    {
+      "id": "1c67f0824e7514cad9f6a1d9",
+      "records": [
+        "oeis:A281183",
+        "oeis:A281184"
+      ],
+      "decision": "retain-pending-equivalence",
+      "noteZh": "两个指数生成函数分别以 C(x)^2 与 C(x)^3 表示；共同的最终周期上界仍须逐题证明。"
+    },
+    {
+      "id": "2bd6f71a3f03a17df3ea5928",
+      "records": [
+        "oeis:A179289",
+        "oeis:A187467"
+      ],
+      "decision": "retain-pending-equivalence",
+      "noteZh": "两记录的最小素数编号约束分别允许及排除 k=1，须复核该差异及首次零项命题的等价性。"
+    }
+  ]
+}

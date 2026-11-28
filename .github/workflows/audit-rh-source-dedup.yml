@@ -5,6 +5,9 @@ on:
     branches: [main]
     paths:
       - '.github/workflows/audit-rh-source-dedup.yml'
+      - 'scripts/audit-rh-source-dedup.mjs'
+      - 'cloudflare-rh/public/open-math-global.js'
+      - 'cloudflare-rh/vendor/research-text-context-review.json'
 permissions:
   contents: write
 concurrency:

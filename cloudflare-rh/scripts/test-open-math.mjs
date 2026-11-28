@@ -345,3 +345,7 @@ const dedupTest=globalModule.deduplicateSourceRows([{id:"source-hilbert-1",sourc
 assert.equal(dedupTest.removed,1);assert.equal(dedupTest.rows.length,2);assert.deepEqual(dedupTest.rows[0].aliasIds,["source-unsolved-123"]);assert.deepEqual(dedupTest.rows[0].fields,["Set Theory"]);
 assert.equal(globalModule.globalCatalog(guides,declarationIndex,new URLSearchParams({kind:"open"})).total,1);
 console.log("Source identity deduplication and source-category filtering passed");
+
+assert.ok(combinedIndex.rows.find(r=>r.id==="source-erdos-1").aliasIds.includes("source-unsolved-1"));
+assert.ok(linkIndex.rows.find(r=>r.id==="source-mo-123").aliasIds.includes("source-link-mo-123"));
+console.log("Existing cross-source alias preservation passed");
