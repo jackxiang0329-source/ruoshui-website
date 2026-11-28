@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "revision": "8a101c5fad18e9e9a9f57880e9d725ab7a7cfe93",
-  "total": 202,
+  "total": 222,
   "scope": "Chinese draft translations of licensed excerpts; not independently mathematically reviewed",
   "rows": [
     {
@@ -3691,6 +3691,360 @@
       "attribution": [
         "OEIS Foundation",
         "Vladimir Shevelev"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A053319",
+      "sourceHash": "ad114199ee31440299adda01fcf22b7ce208c1541c69c26bce27384e80601d62",
+      "titleZh": "相继两对孪生素数中较小成员之间的距离",
+      "bodyZh": "猜想：当 n > 2 时，a(n) < log(A014574(n))^3。",
+      "protectedFragments": [
+        "n > 2",
+        "a(n) < log(A014574(n))^3"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A053319",
+      "attribution": [
+        "OEIS Foundation",
+        "Thomas Ordowski"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A054727",
+      "sourceHash": "78407ab964b3fae0b91803f4f53d3d030f56706af10316b7a3003683f3735073",
+      "titleZh": "在圆周上放置 n 个顶点且边不交叉的有根树森林数",
+      "bodyZh": "猜想：-2(37*n-80) *(n-1) *(2*n-1) *a(n) +2*(592*n^3-3056*n^2+5045*n-2665) *a(n-1) +2*(148*n^3-986*n^2+2021*n-1255) *a(n-2) -5*(n-5) *(n-2) *(37*n-43) *a(n-3)=0。",
+      "protectedFragments": [
+        "-2(37*n-80) *(n-1) *(2*n-1) *a(n) +2*(592*n^3-3056*n^2+5045*n-2665) *a(n-1) +2*(148*n^3-986*n^2+2021*n-1255) *a(n-2) -5*(n-5) *(n-2) *(37*n-43) *a(n-3)=0"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A054727",
+      "attribution": [
+        "OEIS Foundation",
+        "R. J. Mathar"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A061639",
+      "sourceHash": "6b40cd7ba9b4da5cfee1c49506fd36a85cbe01f82702bc03f69f117779062686",
+      "titleZh": "具有 n 个非根顶点且任意两个二度顶点不相邻的平面植根树数",
+      "bodyZh": "猜想：n*a(n) +2*(2-n)*a(n-1) +(14-5*n)*a(n-2) +6*(3-n)*a(n-3) +3*(4-n)*a(n-4)=0。",
+      "protectedFragments": [
+        "n*a(n) +2*(2-n)*a(n-1) +(14-5*n)*a(n-2) +6*(3-n)*a(n-3) +3*(4-n)*a(n-4)=0"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A061639",
+      "attribution": [
+        "OEIS Foundation",
+        "R. J. Mathar"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A079559",
+      "sourceHash": "c41374fa0a9794f6e145500658107075ada73196f7f731703d2ca4767ba20c50",
+      "titleZh": "把 n 分拆为互异的形如 2^j-1（j 为正整数）的部分的方式数",
+      "bodyZh": "A006697(k) 给出长度为 k 的不同子词个数，原摘录猜想其等于 A094913(k)+1。须结合关联数列定义理解此断言。",
+      "protectedFragments": [
+        "A006697(k)",
+        "A094913(k)+1"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A079559",
+      "attribution": [
+        "OEIS Foundation",
+        "M. F. Hasler"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A095303",
+      "sourceHash": "e1580092acd4c3f6935d9050671e70e4b6ec08f880e3e67f222a06fc00d2eab9",
+      "titleZh": "使 k^n - 2 为素数的最小 k",
+      "bodyZh": "原摘录称 Bunyakovsky 猜想蕴含对所有 n，a(n) 存在；多项式适用条件仍待核对。",
+      "protectedFragments": [
+        "a(n)"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A095303",
+      "attribution": [
+        "OEIS Foundation",
+        "Robert Israel"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A100039",
+      "sourceHash": "6c82ce92b63c97c6f90431240cf8599038af2a6cfc472e47a5d1dcc0cb593dea",
+      "titleZh": "自然数作为第四个子数列在 A100035 中出现的位置",
+      "bodyZh": "猜想通项为 2n^2 + 7n + 13。",
+      "protectedFragments": [
+        "2n^2 + 7n + 13"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A100039",
+      "attribution": [
+        "OEIS Foundation",
+        "Ralf Stephan"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A115399",
+      "sourceHash": "2c4a82e266eaeccbf4501ba0e79bad246faa20d7f836fb1610dd349d62455dfe",
+      "titleZh": "c(x^2-x^3) 的展开，其中 c(x) 为 A000108 的生成函数",
+      "bodyZh": "猜想：(n+2)*a(n) +(-n-2)*a(n-1) +4*(n-1)*a(n-2) +2*(-4*n+7)*a(n-3) +2*(2*n-5)*a(n-4)=0。",
+      "protectedFragments": [
+        "(n+2)*a(n) +(-n-2)*a(n-1) +4*(n-1)*a(n-2) +2*(-4*n+7)*a(n-3) +2*(2*n-5)*a(n-4)=0"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A115399",
+      "attribution": [
+        "OEIS Foundation",
+        "R. J. Mathar"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A136967",
+      "sourceHash": "813fe4d4fc71e02d4c38a3d28779d281a97686861db9d213f6afac41302a061d",
+      "titleZh": "k 与 k^2 的十进制数字均只取 1、2、3、4 的整数 k",
+      "bodyZh": "原摘录称至 444444444444 未找到更多项，并猜想现有列表已完整。",
+      "protectedFragments": [
+        "444444444444"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A136967",
+      "attribution": [
+        "OEIS Foundation",
+        "Robert Israel"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A144135",
+      "sourceHash": "3540cf7045effb291ae9b7a1f7296192ac870952851f4bc19ca703b9c000229d",
+      "titleZh": "数列 a(n) = GegenbauerC[n,2,8]",
+      "bodyZh": "猜想：a(n) = 32*a(n-1)-258*a(n-2)+32*a(n-3)-a(n-4)。原文另称该猜想和经验生成函数已验证，非本站独立证明。",
+      "protectedFragments": [
+        "a(n) = 32*a(n-1)-258*a(n-2)+32*a(n-3)-a(n-4)"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A144135",
+      "attribution": [
+        "OEIS Foundation",
+        "Colin Barker",
+        "Robert Israel"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A146119",
+      "sourceHash": "641d22010229211f60bd51f4c406014c1da70ed29609b08f8a85369f9e26d2bb",
+      "titleZh": "Bell 数 A000110 模 29",
+      "bodyZh": "猜想：a(n+91703076898614683377208150526107718802981) = a(n)。",
+      "protectedFragments": [
+        "a(n+91703076898614683377208150526107718802981) = a(n)"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A146119",
+      "attribution": [
+        "OEIS Foundation",
+        "G. C. Greubel"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A146567",
+      "sourceHash": "8272b6a2d5c41e68f35587f571c3cc1b7415606874e3530ed7a51f9ce57ca318",
+      "titleZh": "使 k*sigma0(k)/(k+sigma0(k)) 为整数 c 的整数 k",
+      "bodyZh": "给定 n，令 x 为使 n*x/(n+x)=c 的最小自然数。原作者猜想：从某个 n 起，对所有 n 有 x>sigma_0(n)，从而不存在大于1260的其他解，数列有限。c 的整数条件沿用题名。",
+      "protectedFragments": [
+        "n*x/(n+x)=c",
+        "x>sigma_0(n)",
+        "1260"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A146567",
+      "attribution": [
+        "OEIS Foundation",
+        "Ctibor O. Zizka"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A152519",
+      "sourceHash": "67a584574500dc903727f9421de18c538dda41316b483b4764f277cba17af8a0",
+      "titleZh": "满足 2*A064413(k) = 3*k 的整数 k",
+      "bodyZh": "猜想：EKG 数列三条临界线上的点数有限（原文另疑问列表是否完整）。",
+      "protectedFragments": [],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A152519",
+      "attribution": [
+        "OEIS Foundation",
+        "Artur Jasinski"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A162311",
+      "sourceHash": "35b4ed3f8f825344c19a6ed586a81434f14e8202a9130f4adae7cb363c71d2f4",
+      "titleZh": "满足 A010060(n) = A010060(n+7) 的整数",
+      "bodyZh": "猜想：对于固定奇数 k，在满足 A010060(n)=A010060(n+k) 的整数数列中，二进制权重为奇数的项（A000069）与为偶数的项（A001969）交替出现。",
+      "protectedFragments": [
+        "A010060(n)=A010060(n+k)",
+        "A000069",
+        "A001969"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A162311",
+      "attribution": [
+        "OEIS Foundation",
+        "Vladimir Shevelev"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A171783",
+      "sourceHash": "09330f68993c2eda41ec8684e26f9d8413dfa908394b6f0c574db8f3261fd8ca",
+      "titleZh": "恰有 n 个约数的最小整数的第三小约数",
+      "bodyZh": "猜想：对所有不小于3的素数 n，a(n) = 4；对所有合数，a(n) 为3。原文另称猜想成立，理由是 A005179 各项的素因子为从2起的连续素数。仍需核查第三小约数的具体推导。",
+      "protectedFragments": [
+        "a(n) = 4",
+        "A005179"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A171783",
+      "attribution": [
+        "OEIS Foundation",
+        "Jianing Song"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A171847",
+      "sourceHash": "c4cdf4cd7a33a4c6ba2c11fdb64a0429153980a9f91ec77a99218801e2abd5eb",
+      "titleZh": "长度 n 的所有无峰 Motzkin 路径下方面积总和（n>=0）",
+      "bodyZh": "猜想为 D-finite 数列，满足递推式 (n+2)*a(n) +5*(-n-1)*a(n-1) +(7*n-4)*a(n-2) +2*(-3*n+7)*a(n-3) +(13*n-18)*a(n-4) +11*(-n+3)*a(n-5) +(13*n-60)*a(n-6) +2*(-3*n+11)*a(n-7) +(7*n-38)*a(n-8) +5*(-n+7)*a(n-9) +(n-8)*a(n-10)=0。",
+      "protectedFragments": [
+        "(n+2)*a(n) +5*(-n-1)*a(n-1) +(7*n-4)*a(n-2) +2*(-3*n+7)*a(n-3) +(13*n-18)*a(n-4) +11*(-n+3)*a(n-5) +(13*n-60)*a(n-6) +2*(-3*n+11)*a(n-7) +(7*n-38)*a(n-8) +5*(-n+7)*a(n-9) +(n-8)*a(n-10)=0"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A171847",
+      "attribution": [
+        "OEIS Foundation",
+        "R. J. Mathar"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A182151",
+      "sourceHash": "b7bd06bad5fd11926bf25b79f85b0fb8d9cca6226dd1f11dcdbb59bc1d61c59c",
+      "titleZh": "能被31整除的 Carmichael 数",
+      "bodyZh": "猜想：任意能被31整除的 Carmichael 数 C 均可写成 C = 2790n+31、C = 2790n+31^2 或 C = 2790n+31*61，其中 n 为自然数。原文称由 Korselt 判据可推出这类数模930余31，而上述三类剩余类的并恰为该剩余类，故猜想成立。",
+      "protectedFragments": [
+        "C = 2790n+31",
+        "C = 2790n+31^2",
+        "C = 2790n+31*61"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A182151",
+      "attribution": [
+        "OEIS Foundation",
+        "Charles R Greathouse IV"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A188039",
+      "sourceHash": "114fb5d2286def3e0519e698015370f1689cd08bdeab81b7f7067affd0770503",
+      "titleZh": "A188038 中零的位置，为 A188040 的补数列",
+      "bodyZh": "猜想存在关系 a(1+n) = f(n)，其中 f(n) = 3*n +2 +2*floor(n*sqrt 2) 定义于 A120861。原摘录称已数值检验至 n=40000。",
+      "protectedFragments": [
+        "a(1+n) = f(n)",
+        "f(n) = 3*n +2 +2*floor(n*sqrt 2)",
+        "A120861",
+        "n=40000"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A188039",
+      "attribution": [
+        "OEIS Foundation",
+        "R. J. Mathar"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A193351",
+      "sourceHash": "b75691a6ae5569ca2f36b73381e24d5b0a0ad794afdc7529a9937df02c3c99eb",
+      "titleZh": "使 A071324(k) 为素数的整数 k",
+      "bodyZh": "原摘录称除第一项外，各项均为平方数或平方数的两倍，并称相关猜想已检验至 k <= 10^8。摘录未给出冒号之后的完整猜想，待补查。",
+      "protectedFragments": [
+        "k <= 10^8"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A193351",
+      "attribution": [
+        "OEIS Foundation",
+        "Shreyansh Jaiswal"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A210247",
+      "sourceHash": "3c40f02533c3668746f68d71d70c7757e29489196f0a3e928702520cd82d4b61",
+      "titleZh": "当 n > 0 时 a(n) 为多重对数 li(-n,-1/3) 的符号，a(0) = 1",
+      "bodyZh": "猜想：a(n) = -a(n-28)。",
+      "protectedFragments": [
+        "a(n) = -a(n-28)"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A210247",
+      "attribution": [
+        "OEIS Foundation",
+        "Mikhail Kurkov"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A235399",
+      "sourceHash": "e1bbe77adec56e73c98eef40ea802d6ccfcf67223d006ea36448570a706d32fe",
+      "titleZh": "某个素数立方的十进制数字和",
+      "bodyZh": "猜想：当 n > 4 时，a(n) = a(n-2) + 9 = A056020(n)。另有猜想：a(n) = (1/4)*(-1)^n*(9*(-1)^n*(2*n-1) + 5)，n >= 3。",
+      "protectedFragments": [
+        "n > 4",
+        "a(n) = a(n-2) + 9 = A056020(n)",
+        "a(n) = (1/4)*(-1)^n*(9*(-1)^n*(2*n-1) + 5)",
+        "n >= 3"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A235399",
+      "attribution": [
+        "OEIS Foundation",
+        "Bill McEachen"
       ]
     }
   ]
