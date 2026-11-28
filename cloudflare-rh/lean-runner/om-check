@@ -1,0 +1,6 @@
+#!/bin/sh
+set -eu
+# 只检查受控挂载路径，执行环境不加载项目提供的脚本。
+[ "$#" -eq 1 ] && [ "$1" = /input/Target.lean ] && [ -r "$1" ] || exit 64
+cd /opt/mathlib
+exec /opt/lean/bin/lake env /opt/lean/bin/lean "$1"
