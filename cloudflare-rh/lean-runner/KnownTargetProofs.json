@@ -49,6 +49,42 @@
     {
       "id": "source-local-absolute-reverse",
       "tactics": "intro a b\nhave h : |a| ≤ |a-b| + |b| := by\n  calc\n    |a| = |(a-b)+b| := by rw [sub_add_cancel]\n    _ ≤ |a-b| + |b| := abs_add_le _ _\nlinarith"
+    },
+    {
+      "id": "source-local-square-difference",
+      "tactics": "intro a b\nring"
+    },
+    {
+      "id": "source-local-sum-cube-expansion",
+      "tactics": "intro a b\nring"
+    },
+    {
+      "id": "source-local-real-square-convexity",
+      "tactics": "intro a b\nnlinarith [sq_nonneg (a-b)]"
+    },
+    {
+      "id": "source-local-abs-product",
+      "tactics": "intro a b\nexact abs_mul a b"
+    },
+    {
+      "id": "source-local-gcd-zero",
+      "tactics": "intro n\nexact Nat.gcd_zero_right n"
+    },
+    {
+      "id": "source-local-gcd-divides-both",
+      "tactics": "intro a b\nexact ⟨Nat.gcd_dvd_left a b, Nat.gcd_dvd_right a b⟩"
+    },
+    {
+      "id": "source-local-int-divisibility-transitive",
+      "tactics": "intro a b c hab hbc\nexact dvd_trans hab hbc"
+    },
+    {
+      "id": "source-local-real-abs-sub-symm",
+      "tactics": "intro a b\nrw [abs_sub_comm]"
+    },
+    {
+      "id": "source-local-real-product-nonneg",
+      "tactics": "intro a b ha hb\nexact mul_nonneg ha hb"
     }
   ]
 }
