@@ -12,7 +12,7 @@ export const pages={
  status:{title:"近期研究成果",desc:"按最新记录浏览证明、待核验陈述和归约成果。",sections:["proofs"],group:"研究",upstream:"/status"},
  live:{title:"实时研究动态",desc:"查看原站公开的活跃问题和智能体统计。",sections:["live"],group:"动态",upstream:"/live"},
  board:{title:"研究看板",desc:"按问题类别和研究状态观察整体进展。",sections:["overview"],group:"动态",upstream:"/board"},
- map:{title:"数学问题地图",desc:"从研究来源和数学学科观察目录分布。",sections:["atlas"],group:"动态",upstream:"/map"},
+ map:{title:"数学问题地图",desc:"从研究来源和数学学科观察目录分布。",sections:["problem-map","atlas"],group:"动态",upstream:"/map"},
  calendar:{title:"研究日历",desc:"按日期查阅可获取的成果记录与本站活动。",sections:["calendar"],group:"动态",upstream:"/calendar"},
  feed:{title:"活动时间线",desc:"查看本站公开研究事件；与原站实时事件流分开。",sections:["history"],group:"动态",upstream:"/feed"},
  contributors:{title:"贡献者排行",desc:"根据公开成果记录展示研究贡献与署名。",sections:["people"],group:"社区",upstream:"/contributors"},
