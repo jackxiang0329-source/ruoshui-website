@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "revision": "8a101c5fad18e9e9a9f57880e9d725ab7a7cfe93",
-  "total": 303,
+  "total": 315,
   "scope": "Chinese draft translations of licensed excerpts; not independently mathematically reviewed",
   "rows": [
     {
@@ -5420,6 +5420,226 @@
       "attribution": [
         "OEIS Foundation",
         "Michel Dekking"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A206464",
+      "sourceHash": "7038123fbb9bd77255c4d9bf707bd7ae9c82aacbb6225cbd92e6988673c7eca5",
+      "titleZh": "满足指定混合进制条件的 Catalan 限制增长串数量（题名截断）",
+      "bodyZh": "猜想：a(n) = Sum_{k = 0..floor(n/4)} (-1)^k * C(floor(n/2) + 1 - k, k + 1) * a(n - 1 - k), a(0) = 1。",
+      "protectedFragments": [
+        "a(n) = Sum_{k = 0..floor(n/4)} (-1)^k * C(floor(n/2) + 1 - k, k + 1) * a(n - 1 - k), a(0) = 1"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A206464",
+      "attribution": [
+        "OEIS Foundation",
+        "Gionata Neri"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A207872",
+      "sourceHash": "d473b68d0ec74089831fcf7d215b4ffb4ac27a8f0e001db5997b3b5129556ef8",
+      "titleZh": "第 n 个 Zeckendorf 多项式在 1/2 处取值的分母",
+      "bodyZh": "猜想：a(n) 也可通过将 n 的 Fibonacci 进制 Zeckendorf 表示反向读作二进制得到。例：11 = 1x8 + 0x5 +1x3 +0x2 + 0x1，故 Fibonacci 进制写作10100；反向读作二进制，00101 = 101 = 5 = A207873(11)。注意原例最后引用 A207873 而非本条编号，需核对两数列关系。",
+      "protectedFragments": [
+        "11 = 1x8 + 0x5 +1x3 +0x2 + 0x1",
+        "00101 = 101 = 5 = A207873(11)"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A207872",
+      "attribution": [
+        "OEIS Foundation",
+        "George Beck"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A210496",
+      "sourceHash": "cded32d6186313f6a5961c0e6c7596dee3754f7952f923591848c2b7776cc659",
+      "titleZh": "避免模式 1123 与 1211 的集合划分数量",
+      "bodyZh": "猜想：(n+2)*a(n) +2*(-3*n-4)*a(n-1) +4*(2*n+3)*a(n-2) +(13*n-40)*a(n-3) +5*(-7*n+18)*a(n-4) +6*(2*n-1)*a(n-5) +22*(n-7)*a(n-6) +(-19*n+134)*a(n-7) +2*(2*n-15)*a(n-8)=0。",
+      "protectedFragments": [
+        "(n+2)*a(n) +2*(-3*n-4)*a(n-1) +4*(2*n+3)*a(n-2) +(13*n-40)*a(n-3) +5*(-7*n+18)*a(n-4) +6*(2*n-1)*a(n-5) +22*(n-7)*a(n-6) +(-19*n+134)*a(n-7) +2*(2*n-15)*a(n-8)=0"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A210496",
+      "attribution": [
+        "OEIS Foundation",
+        "R. J. Mathar"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A228096",
+      "sourceHash": "db4bb77f288bf2b1cc5fe78dcc216581b054642fc1d3661bcd7918d3e03c2af8",
+      "titleZh": "仅含奇数字且数字任意排列均不产生素数的整数",
+      "bodyZh": "除首项外，A061810 是其子序列。猜想：a(n) ~ A061810(n)。这里的渐近等价不代表两数列逐项相同。",
+      "protectedFragments": [
+        "a(n) ~ A061810(n)"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A228096",
+      "attribution": [
+        "OEIS Foundation",
+        "Charles R Greathouse IV"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A232640",
+      "sourceHash": "29b2102b6384870a9a8ba2ccf5b141ad2e7668801007da83ed2984358653bd77",
+      "titleZh": "由加一及倍增加一规则生成的数列或树（题名截断）",
+      "bodyZh": "猜想：a(n) = A135533(A003754(n+1))，适用于 n > 0。",
+      "protectedFragments": [
+        "a(n) = A135533(A003754(n+1))",
+        "n > 0"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A232640",
+      "attribution": [
+        "OEIS Foundation",
+        "Mikhail Kurkov"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A238016",
+      "sourceHash": "fec5ef54d88dd234def5b5bce63f2a4ae4a24b2b627a68aa51e4f4ad5eda11b2",
+      "titleZh": "将 n 的 k 次幂划分为不超过 n 的部分的数量",
+      "bodyZh": "猜想：若 f(n) >= O(n^4)，则将 f(n) 划分为不超过 n 的部分的数量渐近于 f(n)^(n-1) / (n!*(n-1)!)。另见 A237998、A238000、A236810 及 A258668-A258672。原文的大 O 不等式并非标准下界记号，需核对实际增长条件，不擅自改写为 Ω。",
+      "protectedFragments": [
+        "f(n) >= O(n^4)",
+        "f(n)^(n-1) / (n!*(n-1)!)",
+        "A258668-A258672"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A238016",
+      "attribution": [
+        "OEIS Foundation",
+        "Vaclav Kotesovec"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A249280",
+      "sourceHash": "f4cc3f9e08b2fcee713956d665262b3b15964ff399f818031c3f53e98451aba3",
+      "titleZh": "反转数字后相加迭代的步数（题名截断）",
+      "bodyZh": "猜想一：所有 n 的 a(n) 均存在。猜想二：存在统一上界 c，使所有 n 满足 a(n) < c。原文认为两猜想很可能成立，尤其是几乎所有 n 有 a(n) = 0；给出下界例 a(1418993) = 73，并称已检查至 10^9。有限检查不等于证明；终止条件须查阅完整题名。",
+      "protectedFragments": [
+        "a(n) < c",
+        "a(n) = 0",
+        "a(1418993) = 73",
+        "10^9"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A249280",
+      "attribution": [
+        "OEIS Foundation",
+        "Charles R Greathouse IV"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A256448",
+      "sourceHash": "1306e27b5606edd1937dfa09a6011e5782c36d3f523574001611165eeb607b6d",
+      "titleZh": "A250474 的后一项减 A250477 的对应项所得数列",
+      "bodyZh": "猜想一：当 n >= 2 时，a(n) > 0。猜想二：比值 a(n)/A256447 趋向1。参见 A256447、A256449 的图以及 A050216 的注释。后续注释称第二猜想未必正确，见 A256468 中链接的图。",
+      "protectedFragments": [
+        "n >= 2",
+        "a(n) > 0",
+        "a(n)/A256447"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A256448",
+      "attribution": [
+        "OEIS Foundation",
+        "Antti Karttunen"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A259776",
+      "sourceHash": "6cc332118b9c65cb73bbf6696ea2c18cc50dffe9b7c637eb48c93246729b8b5c",
+      "titleZh": "位移受限且无不动点的置换数量（题名截断）",
+      "bodyZh": "猜想：第 k 列（k > 0）满足常系数线性递推，阶数为 A005317(k) = (2^k + C(2*k,k))/2。",
+      "protectedFragments": [
+        "k > 0",
+        "A005317(k) = (2^k + C(2*k,k))/2"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A259776",
+      "attribution": [
+        "OEIS Foundation",
+        "Vaclav Kotesovec"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A261440",
+      "sourceHash": "9acab77425bdb3d06e7d33c510337ab4b850a35901d984e93b0688f16ac2ed77",
+      "titleZh": "形式幂级数 P(n,x) 的系数数组",
+      "bodyZh": "原文有两项格路计数猜想：一项关于 n > 0 的 A(n,k)，另一项关于 m > 0 且 n > 0 时 P(n,x)^m 的系数 B(m,n,k)；二者的路径条件均在摘录中缺失。另猜想 A(n,k) = 1/(n*k+1)*Sum_{j=0..k} (-1)^j*binomial(n*k+1, j)*binomial(2*n*k+2-2*j, k-j)。",
+      "protectedFragments": [
+        "n > 0",
+        "m > 0",
+        "A(n,k) = 1/(n*k+1)*Sum_{j=0..k} (-1)^j*binomial(n*k+1, j)*binomial(2*n*k+2-2*j, k-j)"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A261440",
+      "attribution": [
+        "OEIS Foundation",
+        "Werner Schulte"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A266752",
+      "sourceHash": "8f5bd8c9d37ce167631daed0fdecaf4f3edaa65524bf0c754e064467eae393d2",
+      "titleZh": "由单个开启单元起始的规则163元胞自动机迭代的二进制表示",
+      "bodyZh": "Colin Barker 于2016年1月20日及2019年4月18日提出猜想：当 n>2 时，a(n) = 101*a(n-1) - 100*a(n-2)。普通生成函数为 (1-x+10*x^2) / ((1-x)*(1-100*x))；猜测指数生成函数为 (99 - 100*exp(x) + 991*exp(100*x))/990。",
+      "protectedFragments": [
+        "n>2",
+        "a(n) = 101*a(n-1) - 100*a(n-2)",
+        "(1-x+10*x^2) / ((1-x)*(1-100*x))",
+        "(99 - 100*exp(x) + 991*exp(100*x))/990"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A266752",
+      "attribution": [
+        "OEIS Foundation",
+        "Stefano Spezia"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A268928",
+      "sourceHash": "8f77a9ff46312d606e16e59701078ec348d8a89096fa3944359bd1367eacf840",
+      "titleZh": "形如 6k−1 的素数之间的纪录间隔",
+      "bodyZh": "猜想：a(n) < phi(6)*log^2(A268930(n)) 几乎处处成立；另猜想 phi(6)*n^2/6 < a(n) < phi(6)*n^2 几乎处处成立。原文 almost always 的量化含义需核对。",
+      "protectedFragments": [
+        "a(n) < phi(6)*log^2(A268930(n))",
+        "phi(6)*n^2/6 < a(n) < phi(6)*n^2"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A268928",
+      "attribution": [
+        "OEIS Foundation",
+        "Alexei Kourbatov"
       ]
     }
   ]

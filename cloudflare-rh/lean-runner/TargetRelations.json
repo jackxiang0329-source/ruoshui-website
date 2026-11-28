@@ -256,6 +256,30 @@
       "relation": "iff",
       "tactics": "constructor\n· intro h a b\n  apply abs_le.mpr\n  constructor\n  · have hh := h b a\n    rw [abs_sub_comm b a] at hh\n    linarith\n  · exact h a b\n· intro h a b\n  exact (abs_le.mp (h a b)).2",
       "noteZh": "交换变量取得另一个方向，利用绝对值上界的双侧刻画。"
+    },
+    {
+      "id": "square-nonnegative-sum-nonnegative-iff",
+      "left": "source-local-square-nonnegative",
+      "right": "source-local-real-square-sum-nonnegative",
+      "relation": "iff",
+      "tactics": "constructor\n· intro h a b\n  exact add_nonneg (h a) (h b)\n· intro h a\n  simpa using h a 0",
+      "noteZh": "平方和非负由逐项相加得到；取第二个变量为0可反推平方非负。"
+    },
+    {
+      "id": "square-nonnegative-fourth",
+      "left": "source-local-square-nonnegative",
+      "right": "source-local-real-fourth-nonnegative",
+      "relation": "implies",
+      "tactics": "intro h x\nhave hh := h (x^2)\nnlinarith",
+      "noteZh": "将平方非负应用于 x²，推出四次幂非负。"
+    },
+    {
+      "id": "parallelogram-implies-amgm",
+      "left": "source-local-real-parallelogram-identity",
+      "right": "source-local-real-amgm-two",
+      "relation": "implies",
+      "tactics": "intro h a b\nhave hh := h a b\nnlinarith [sq_nonneg (a-b)]",
+      "noteZh": "实数平行四边形恒等式结合平方非负推出二次 AM-GM 型不等式。"
     }
   ]
 }

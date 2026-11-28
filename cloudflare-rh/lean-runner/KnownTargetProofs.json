@@ -172,7 +172,31 @@
     },
     {
       "id": "source-local-real-abs-full-reverse",
-      "tactics": "intro a b\napply abs_le.mpr\nconstructor\n· have h : |b| - |a| ≤ |b-a| := by\n    calc\n      |b| - |a| ≤ |b-a| := by\n        have h' : |b| ≤ |b-a| + |a| := by\n          calc\n            |b| = |(b-a)+a| := by rw [sub_add_cancel]\n            _ ≤ |b-a| + |a| := abs_add_le _ _\n        linarith\n  rw [abs_sub_comm b a] at h\n  linarith\n· have h : |a| ≤ |a-b| + |b| := by\n    calc\n      |a| = |(a-b)+b| := by rw [sub_add_cancel]\n      _ ≤ |a-b| + |b| := abs_add_le _ _\n  linarith"
+      "tactics": "intro a b\napply abs_le.mpr\nconstructor\n· have hh : |b| ≤ |b-a| + |a| := by\n    calc\n      |b| = |(b-a)+a| := by rw [sub_add_cancel]\n      _ ≤ |b-a| + |a| := abs_add_le _ _\n  rw [abs_sub_comm b a] at hh\n  linarith\n· have hh : |a| ≤ |a-b| + |b| := by\n    calc\n      |a| = |(a-b)+b| := by rw [sub_add_cancel]\n      _ ≤ |a-b| + |b| := abs_add_le _ _\n  linarith"
+    },
+    {
+      "id": "source-local-real-parallelogram-identity",
+      "tactics": "intro a b\nring"
+    },
+    {
+      "id": "source-local-real-square-sum-nonnegative",
+      "tactics": "intro a b\nnlinarith [sq_nonneg a, sq_nonneg b]"
+    },
+    {
+      "id": "source-local-real-square-sum-zero",
+      "tactics": "intro a b\nconstructor\n· intro h\n  have ha : a^2 = 0 := by nlinarith [sq_nonneg a, sq_nonneg b]\n  have hb : b^2 = 0 := by nlinarith [sq_nonneg a, sq_nonneg b]\n  exact ⟨by simpa using ha, by simpa using hb⟩\n· rintro ⟨rfl,rfl⟩\n  norm_num"
+    },
+    {
+      "id": "source-local-real-fourth-nonnegative",
+      "tactics": "intro x\nnlinarith [sq_nonneg (x^2)]"
+    },
+    {
+      "id": "source-local-real-abs-neg",
+      "tactics": "intro x\nexact abs_neg x"
+    },
+    {
+      "id": "source-local-real-product-square",
+      "tactics": "intro a b\nring"
     }
   ]
 }

@@ -880,8 +880,56 @@
       "title": "绝对值的反向三角不等式（对称形式）",
       "category": "known-calibration",
       "statement": "任意实数 a,b，||a|−|b||≤|a−b|。",
-      "leanType": "∀ a b : ℝ, ||a|-|b|| ≤ |a-b|",
+      "leanType": "∀ a b : ℝ, abs (abs a - abs b) ≤ abs (a - b)",
       "note": "已知定理，与单侧反向三角不等式双向等价。"
+    },
+    {
+      "id": "source-local-real-parallelogram-identity",
+      "title": "实数平行四边形恒等式",
+      "category": "known-calibration",
+      "statement": "任意实数 a,b，(a+b)²+(a−b)²=2(a²+b²)。",
+      "leanType": "∀ a b : ℝ, (a+b)^2+(a-b)^2=2*(a^2+b^2)",
+      "note": "已知代数恒等式，是内积空间平行四边形定律的一维情形。"
+    },
+    {
+      "id": "source-local-real-square-sum-nonnegative",
+      "title": "两个实数平方和非负",
+      "category": "known-calibration",
+      "statement": "任意实数 a,b，a²+b²≥0。",
+      "leanType": "∀ a b : ℝ, 0 ≤ a^2+b^2",
+      "note": "已知实数序性质；校准平方和推导。"
+    },
+    {
+      "id": "source-local-real-square-sum-zero",
+      "title": "两个实数平方和的零点",
+      "category": "known-calibration",
+      "statement": "实数 a,b 满足 a²+b²=0 当且仅当 a=b=0。",
+      "leanType": "∀ a b : ℝ, a^2+b^2=0 ↔ a=0 ∧ b=0",
+      "note": "已知结论；不可扩展到任意复数的平方和。"
+    },
+    {
+      "id": "source-local-real-fourth-nonnegative",
+      "title": "实数四次幂非负",
+      "category": "known-calibration",
+      "statement": "任意实数 x，x⁴≥0。",
+      "leanType": "∀ x : ℝ, 0 ≤ x^4",
+      "note": "已知定理；由平方非负推出。"
+    },
+    {
+      "id": "source-local-real-abs-neg",
+      "title": "实数绝对值的偶性",
+      "category": "known-calibration",
+      "statement": "任意实数 x，|−x|=|x|。",
+      "leanType": "∀ x : ℝ, |(-x)|=|x|",
+      "note": "已知定理；用于绝对值的对称性。"
+    },
+    {
+      "id": "source-local-real-product-square",
+      "title": "实数乘积的平方",
+      "category": "known-calibration",
+      "statement": "任意实数 a,b，(ab)²=a²b²。",
+      "leanType": "∀ a b : ℝ, (a*b)^2=a^2*b^2",
+      "note": "已知环恒等式。"
     }
   ]
 }
