@@ -21,6 +21,19 @@ const adminJs=await readFile(new URL('../public/open-math-admin.js',import.meta.
 const adminIds=[...adminHtml.matchAll(/\bid="([^"]+)"/g)].map(m=>m[1]);
 assert.equal(adminIds.length,new Set(adminIds).size,'duplicate admin IDs');
 for(const m of adminJs.matchAll(/\$\("([^"]+)"\)/g))assert.ok(adminIds.includes(m[1]),'missing admin HTML ID: '+m[1]);
+const guideSource=await readFile(new URL('../public/open-math-guides.js',import.meta.url),'utf8');
+const {guides,guideFor}=await import('data:text/javascript;base64,'+Buffer.from(guideSource).toString('base64'));
+assert.ok(Object.keys(guides).length>=38);
+for(const [id,g] of Object.entries(guides)){
+ assert.match(id,/^[A-Za-z0-9._'-]{1,300}$/);
+ for(const key of ['title','field','summary','caution'])assert.ok(typeof g[key]==='string'&&/[\u3400-\u9fff]/.test(g[key]),id+': missing Chinese '+key);
+ assert.equal(guideFor(id),g);
+ assert.equal((g.summary.match(/\\\(/g)||[]).length,(g.summary.match(/\\\)/g)||[]).length,id+': unmatched inline math');
+}
+assert.equal(guideFor('__proto__'),null);
+assert.equal(guideFor('missing'),null);
+assert.ok(html.includes('import {guides,guideFor} from "/open-math-guides.js"'));
+assert.ok(js.includes('import {guideFor} from "/open-math-guides.js"'));
 const req=(p,method='GET')=>worker.fetch(new Request('https://example.test'+p,{method}),{},{}); 
 const original=globalThis.fetch;let calls=[];let mode='ok';
 globalThis.fetch=async (url,options)=>{
