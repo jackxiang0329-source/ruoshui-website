@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "revision": "8a101c5fad18e9e9a9f57880e9d725ab7a7cfe93",
-  "total": 242,
+  "total": 263,
   "scope": "Chinese draft translations of licensed excerpts; not independently mathematically reviewed",
   "rows": [
     {
@@ -4395,6 +4395,347 @@
       "attribution": [
         "OEIS Foundation",
         "Vaclav Kotesovec"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A019337",
+      "sourceHash": "79aa71cacb5bc8da6b7e08d94a4ee573bdfe6abc13a30e8057a696bf00abb3d0",
+      "titleZh": "以 7 为原根的素数",
+      "bodyZh": "除首项外，所有项模28均同余于 5、11、13、15、17、23，因为7是其他相关素数模数下的二次剩余。根据 Artin 猜想，该数列约占全部素数的 37.395%，即约占模28余数为 5、11、13、15、17、23 的素数的 74.79%。",
+      "protectedFragments": [
+        "37.395%",
+        "74.79%"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A019337",
+      "attribution": [
+        "OEIS Foundation",
+        "Jianing Song"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A049609",
+      "sourceHash": "c5879b54a723b5e1434d530a26e8c645b1ad465e0b63a3400b6907cddc7eec27",
+      "titleZh": "数列 a(n)=T(n,n+3)，数组 T 见 A049600",
+      "bodyZh": "猜想递推式一：-(n+3)*(n-1)*a(n) +(7*n^2+8*n-9)*a(n-1) +(-7*n^2+8*n+9)*a(n-2) +(n+1)*(n-3)*a(n-3)=0。另有猜想递推式：+n*(n+3)*(n-1)*a(n) -(2*n+1)*(3*n^2+3*n-4)*a(n-1) +(n-2)*(n+2)*(n+1)*a(n-2)=0。",
+      "protectedFragments": [
+        "-(n+3)*(n-1)*a(n)",
+        "(n+1)*(n-3)*a(n-3)=0"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A049609",
+      "attribution": [
+        "OEIS Foundation",
+        "R. J. Mathar"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A053001",
+      "sourceHash": "0256b2a03db86bc3d59e156602aecff868574e7d8e8c487dc0603808c9bf5142",
+      "titleZh": "小于 n² 的最大素数",
+      "bodyZh": "原摘录指出，该数列与 Legendre 猜想有关：每个 n² 与 (n+1)² 之间总存在素数。该猜想等价于 a(n) > (n-1)²。",
+      "protectedFragments": [],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A053001",
+      "attribution": [
+        "OEIS Foundation",
+        "John W. Nicholson"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A057673",
+      "sourceHash": "5a3154d1c5756ea49f8d37610caa6fe1aa981d39a722b95269ca63fed11fb16e",
+      "titleZh": "使 |2^n-p| 为素数的最小素数 p",
+      "bodyZh": "绝对值仅对前两项有影响：2^0-a(0)=1-3=-2，2^1-a(1)=2-5=-3。根据 Goldbach 猜想，每个大于2的偶数都是两个素数之和，因此对其余项有 a(n)<2^n。",
+      "protectedFragments": [],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A057673",
+      "attribution": [
+        "OEIS Foundation",
+        "M. F. Hasler"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A058249",
+      "sourceHash": "8dad764f9c628e901c759919c62c31beb98d0298bf7384e7b2991ba6468908ce",
+      "titleZh": "2^n 左右最近素数之间的间隔",
+      "bodyZh": "该数列给出 2^n 两侧相邻素数之间的间隔。2^n 附近的平均素数间隔约为 g=n*log(2)；Cramér 猜想允许间隔达到约 g²。",
+      "protectedFragments": [
+        "g=n*log(2)"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A058249",
+      "attribution": [
+        "OEIS Foundation",
+        "T. D. Noe"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A068873",
+      "sourceHash": "18faf148c182e6efbeb2b996bfad1e62dc66ee9d945ab51301b0cb3b178e37d2",
+      "titleZh": "表示为 n 个互异素数之和的最小素数",
+      "bodyZh": "原摘录列出猜测项 a(50) 至 a(76)：5147、5623、5591、6079、6101、6599、6607、7151、7151、7699、7699、8273、8293、8893、8893、9521、9547、10211、10223、10889、10891、11597、11617、12343、12373、13099、13127。上述数值为原文猜测项，不能视为已验证定理。",
+      "protectedFragments": [],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A068873",
+      "attribution": [
+        "OEIS Foundation",
+        "Jean-François Alcover"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A071561",
+      "sourceHash": "fd774dc0034aff663c0bcd2bc6915d1a0eb4b8c614eb302fa30f547842f5ef69",
+      "titleZh": "没有中间因子的整数（参见 A071090）",
+      "bodyZh": "猜想：lim_{n->oo} a(n)/n = 4/3。原摘录另指出，数值计算提示该极限可能小于 4/3，参见 A071540。",
+      "protectedFragments": [
+        "A071540"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A071561",
+      "attribution": [
+        "OEIS Foundation",
+        "Amiram Eldar"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A073673",
+      "sourceHash": "a1cb776781c7906729e25b9a12f5676e12b9cf22c721994ca0fb8eb2cb285741",
+      "titleZh": "自然数重排，使每个前缀乘积加1均为素数",
+      "bodyZh": "猜想：n/log(n) << a(n) << n*log(n)。",
+      "protectedFragments": [
+        "n/log(n) << a(n) << n*log(n)"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A073673",
+      "attribution": [
+        "OEIS Foundation",
+        "Thomas Ordowski"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A087817",
+      "sourceHash": "e8abdfcd8c0dd388354a634072da7e8c4be35b99e32708837bfe3bd44739b44f",
+      "titleZh": "满足三重自迭代递推的数列",
+      "bodyZh": "递推为 a(n)=a(a(a(n-1)))+a(n-a(n-1))，初值 a(1)=a(2)=1。猜想：a(n) 与 n^c 渐近等价，其中 c=0.677...。",
+      "protectedFragments": [],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A087817",
+      "attribution": [
+        "OEIS Foundation",
+        "Benoit Cloitre"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A105865",
+      "sourceHash": "095836e86ea3ae7bcb8fd5e347a7e566eb2067e275be92e0ad6e898cc5573388",
+      "titleZh": "(1/(1-2*x^2))*c(x/(1-2*x^2)) 的展开，c(x) 为 A000108 的生成函数",
+      "bodyZh": "猜想：(n+1)*a(n) +2(1-2n)*a(n-1) +4*(1-n)*a(n-2) +4*(2n-3)*a(n-3) +4*(n-3)*a(n-4)=0。",
+      "protectedFragments": [
+        "(n+1)*a(n)",
+        "4*(n-3)*a(n-4)=0"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A105865",
+      "attribution": [
+        "OEIS Foundation",
+        "R. J. Mathar"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A106249",
+      "sourceHash": "4769822212411e20a776eef95093a03604217957bc6d560c82b6e66d5d414a4f",
+      "titleZh": "有理函数 (1-x+x²+x³)/((1+x)(1+x²)(1-x)²) 的展开",
+      "bodyZh": "原摘录将其解释为 x^n+1 的根中位于左半平面的根数；并给出猜想公式 a(n)=Sum_{k=0..n} Jacobi(2^k,2k+1)。Jacobi 符号的记法及变量约定待核对。",
+      "protectedFragments": [],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A106249",
+      "attribution": [
+        "OEIS Foundation",
+        "Michel Lagneau",
+        "Paul Barry"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A112521",
+      "sourceHash": "6632aafb70ac0f455d8463a178d6ed4aec66b223be92315492316028768a41b6",
+      "titleZh": "与 NOR 括号化相关的数列",
+      "bodyZh": "猜想：从 n=1 开始，a(n) 为数组主对角线，其中 T(1,1)=1；当 i<1 或 j<1 时 T(i,j)=0；并满足 T(n,k)=T(n,k-2)+T(n,k-1)-2*T(n-1,k-1)+T(n-1,k)+T(n-2,k)。",
+      "protectedFragments": [],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A112521",
+      "attribution": [
+        "OEIS Foundation",
+        "Gerald McGarvey"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A114121",
+      "sourceHash": "fc1eb515197dc0a1db62e9f82e83597bd34207b54a96f89eaca4e949613ee8cc",
+      "titleZh": "(sqrt(1-4x)+(1-2x))/(2*(1-4x)) 的展开",
+      "bodyZh": "猜想：n*a(n) +2*(3-4*n)*a(n-1) +8*(2*n-3)*a(n-2)=0。原摘录称该递推可由生成函数满足的微分方程 (16*x^2-8*x+1)*g'(x)+(8*x-2)*g(x)-2*x=0 验证。",
+      "protectedFragments": [],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A114121",
+      "attribution": [
+        "OEIS Foundation",
+        "R. J. Mathar",
+        "Robert Israel"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A123145",
+      "sourceHash": "2f762846e3f5e80ac5c0edd7eed672bdb4f290743dfe581e44cd68fea897ba38",
+      "titleZh": "初值 a(1)=1；当 n≡1 mod4 时保持不变，否则乘以 n",
+      "bodyZh": "原摘录定义：a(1)=1；当 n≡1 (mod 4) 时 a(n)=a(n-1)，否则当 n≥2 时 a(n)=n*a(n-1)。猜想其指数生成函数由一个五步连分式给出，原式较长，保留待进一步排版核对。",
+      "protectedFragments": [],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A123145",
+      "attribution": [
+        "OEIS Foundation",
+        "Sergei N. Gladkovskii"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A126089",
+      "sourceHash": "2f4822722b276102e687d9648bc893618ef0121b3657cd49f9af328a91cd221d",
+      "titleZh": "指数生成函数 (1-2x)*sqrt(1-4x) 的系数",
+      "bodyZh": "猜想该数列为 D-finite，并满足递推式 (-n+4)*a(n)+2*(2*n-5)*(n-3)*a(n-1)=0。",
+      "protectedFragments": [],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A126089",
+      "attribution": [
+        "OEIS Foundation",
+        "R. J. Mathar"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A130633",
+      "sourceHash": "4db7f96fa53987ea06a74b093d4b9c3fa34ec824792413d12e581b1c15e27b50",
+      "titleZh": "斐波那契数的数字和持久度",
+      "bodyZh": "原摘录称在不超过 10^22 的范围内最大值为4，并猜想当 n>15 时 a(n)>1；作者报告已检验至 10^10。数值验证范围不等于一般证明。",
+      "protectedFragments": [
+        "10^22",
+        "10^10"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A130633",
+      "attribution": [
+        "OEIS Foundation",
+        "Charles R Greathouse IV"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A159881",
+      "sourceHash": "1f7cc6fd73634f939389431e0ebcbd791944c819f488caa83bc937a41e495558",
+      "titleZh": "由两个下三角数组相乘得到的三角阵",
+      "bodyZh": "猜想其行首元素满足 T(n,1)=A113682(n-1)。",
+      "protectedFragments": [],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A159881",
+      "attribution": [
+        "OEIS Foundation",
+        "R. J. Mathar"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A171849",
+      "sourceHash": "d7c139e1dfd4a8e87eb823bbaff2d678e95f2ecb1cf5206349064774b55b70cd",
+      "titleZh": "所有无峰 Motzkin 路径中水平步下方面积总和",
+      "bodyZh": "猜想该数列为 D-finite，并满足十一阶线性递推：(n+1)*a(n)-5*n*a(n-1)+(7*n-11)*a(n-2)+2*(-3*n+10)*a(n-3)+(13*n-31)*a(n-4)+11*(-n+4)*a(n-5)+(13*n-73)*a(n-6)+2*(-3*n+14)*a(n-7)+(7*n-45)*a(n-8)+5*(-n+8)*a(n-9)+(n-9)*a(n-10)=0。",
+      "protectedFragments": [],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A171849",
+      "attribution": [
+        "OEIS Foundation",
+        "R. J. Mathar"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A175625",
+      "sourceHash": "f8c898ef4dcb4ca7f3505a3959c4dccdfd9233880363b418f32910b57c6b273f",
+      "titleZh": "满足若干模同余条件的整数 k",
+      "bodyZh": "k 与6互素，且 2^(k-1)≡1 (mod k)、2^(k-3)≡1 (mod (k-1)/2)。猜想其素数值均属于 A039787。",
+      "protectedFragments": [
+        "A039787"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A175625",
+      "attribution": [
+        "OEIS Foundation",
+        "Bill McEachen"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A182025",
+      "sourceHash": "7f53630b492aec5fba16d7108b7ffa42e596751a7beec668d4ff0c67c73f6fda",
+      "titleZh": "由中心二项式系数定义的数列",
+      "bodyZh": "定义 a(n)=31*binomial(2*n,n-4)+Sum_{i=1..n-4} binomial(2*n,n-4-i)*(4+i)。猜想递推式 558*(n-4)*(n+4)*a(n)+7*(-631*n^2+777*n+4600)*a(n-1)+4370*(n-1)*(2*n-3)*a(n-2)=0。",
+      "protectedFragments": [
+        "558*(n-4)*(n+4)*a(n)"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A182025",
+      "attribution": [
+        "OEIS Foundation",
+        "R. J. Mathar"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A192393",
+      "sourceHash": "aaaecfb3769b1382c660c9c142866030bc10ac4b3e44309ce53abab72053c967",
+      "titleZh": "半素数第 n 项之前、长度为其平方根的区间内的素数个数",
+      "bodyZh": "原摘录给出渐近猜想：a(n) ~ sqrt(n log log n / (log n)^3)。",
+      "protectedFragments": [
+        "a(n) ~ sqrt(n log log n / (log n)^3)"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A192393",
+      "attribution": [
+        "OEIS Foundation",
+        "Charles R Greathouse IV"
       ]
     }
   ]
