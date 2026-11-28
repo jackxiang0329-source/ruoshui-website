@@ -13,8 +13,20 @@ function expand(d){
  }
  return d.rows;
 }
-export function mergeIndexes(files,formal=null){
+export function mergeIndexes(files,formal=null,unsolved=null){
  const rows=[],seen=new Set(),collections=[];for(const d of files){const entries=expand(d);if(!Array.isArray(entries)||!entries.every(validRow))throw Error("本地索引格式异常");for(const r of entries){if(seen.has(r.id))throw Error("重复来源编号："+r.id);seen.add(r.id);rows.push({...r})}if(Array.isArray(d.collections))collections.push(...d.collections)}
+ let unsolvedCount=0,unsolvedAliases=0;
+ if(unsolved){
+  if(unsolved.schema!==1||unsolved.source!=="ulamai/UnsolvedMath"||unsolved.revision!=="d371ee917ac9647fbb06cd6fc529deec6f3dda82"||!Array.isArray(unsolved.rows)||!Array.isArray(unsolved.aliases)||unsolved.published!==unsolved.rows.length+unsolved.aliases.length)throw Error("综合元数据版本异常");
+  const byId=new Map(rows.map(x=>[x.id,x])),sourceIds=new Set();
+  for(const r of [...unsolved.rows,...unsolved.aliases]){
+   if(!validRow(r)||sourceIds.has(r.id))throw Error("综合元数据编号异常");sourceIds.add(r.id);
+   const existing=r.canonicalId?byId.get(r.canonicalId):null;
+   if(existing){existing.additionalSources=[...(existing.additionalSources||[]),{title:r.title,locator:r.locator,url:r.url,metadataUrl:r.metadataUrl,attribution:r.attribution,license:r.license}];existing.fields=[...new Set([...existing.fields,...r.fields])];unsolvedAliases++}
+   else{if(seen.has(r.id))throw Error("重复综合来源编号："+r.id);seen.add(r.id);rows.push({...r})}
+  }
+  unsolvedCount=unsolved.published;for(const col of unsolved.collections||[])if(!collections.some(x=>x.title===col.title))collections.push(col);
+ }
  const byErdos=new Map(rows.filter(x=>x.source==="Erdős Problems").map(x=>[x.number,x]));
  let formalCount=0,formalComplete=false;
  if(formal?.schema===1&&formal.repository==="google-deepmind/formal-conjectures"&&/^[a-f0-9]{40}$/.test(formal.revision)&&Array.isArray(formal.files)){
@@ -22,11 +34,11 @@ export function mergeIndexes(files,formal=null){
    if(erdos){erdos.formalFiles=[...(erdos.formalFiles||[]),entry]}else{if(seen.has(f.id))throw Error("重复形式化编号");seen.add(f.id);const title=f.path.split("/").at(-1).replace(/\.lean$/,"");rows.push({id:f.id,title,titleZh:title,source:"Formal Conjectures",fields:[],url:entry.url,locator:f.path,formalFiles:[entry],license:"Apache-2.0",sourceRecord:true})}formalCount++;
   }formalComplete=formal.complete===true;
  }
- return {rows,collections,complete:files.length===sources.length,formalCount,formalComplete};
+ return {rows,collections,complete:files.length===sources.length,formalCount,formalComplete,unsolvedCount,unsolvedAliases};
 }
 async function getIndex(path){const r=await fetch(path,{signal:AbortSignal.timeout(12000)});if(!r.ok)throw Error("HTTP "+r.status);return r.json()}
 export async function loadGlobalIndex(){
- if(!indexPromise)indexPromise=(async()=>{const result=await Promise.allSettled([...sources,"/open-math-formal-manifest.json"].map(getIndex));const files=result.slice(0,sources.length).filter(x=>x.status==="fulfilled").map(x=>x.value);const f=result.at(-1);const data=mergeIndexes(files,f.status==="fulfilled"?f.value:null);if(!data.complete)indexPromise=null;return data})().catch(e=>{indexPromise=null;throw e});
+ if(!indexPromise)indexPromise=(async()=>{const result=await Promise.allSettled([...sources,"/open-math-formal-manifest.json","/open-math-unsolved-index.json"].map(getIndex));const files=result.slice(0,sources.length).filter(x=>x.status==="fulfilled").map(x=>x.value);const f=result[sources.length],u=result[sources.length+1];const data=mergeIndexes(files,f.status==="fulfilled"?f.value:null,u.status==="fulfilled"?u.value:null);if(!data.complete)indexPromise=null;return data})().catch(e=>{indexPromise=null;throw e});
  return indexPromise
 }
 const fieldMap={"Number Theory":["数论","组合数论","解析数论","代数数论"],"Combinatorics":["组合数学","组合数论"],"Graph Theory":["图论"],"Geometry":["几何","离散几何"],"Computer Science":["计算复杂性","计算机科学"],"Quantum Theory":["量子数学","量子信息"],"Harmonic Analysis":["调和分析"],"Algebraic Geometry":["代数几何"],"General Topology":["拓扑","一般拓扑学"],"Analysis":["分析学","实分析","复分析","偏微分方程"],"Group Theory":["群论"],"Set Theory":["集合论"],"Probability":["概率论"],"Algebra":["代数","抽象代数"]};
@@ -40,7 +52,7 @@ export function globalCatalog(guides,index,params,rawQuery=""){
  const unavailable=!!kind||params.get("unsolved")==="1"||sort==="prize";
  const groups=index.rows.map(r=>({r,related:relatedGuides(r,guides)})),covered=new Set(groups.flatMap(x=>x.related.map(([id])=>id)));
  const guideRows=Object.entries(guides).filter(([id,g])=>source==="Formal Conjectures"?!!g.source:!covered.has(id)).map(([id,g])=>({id,title:g.title,titleZh:g.title,source:g.source?"Formal Conjectures":"本站中文资料",fields:[g.field],excerpt:g.summary,offline:true,mode:g.mode||"guide",guide:true,hay:[id,g.title,g.field,g.summary,g.caution].join(" ")}));
- const indexed=groups.map(({r,related})=>({...r,title:r.titleZh,offline:true,sourceRecord:true,relatedCount:related.length,hay:[r.id,r.title,r.titleZh,r.source,r.number,r.locator,...r.fields,...(r.tags||[]).map(t=>zhTags[t]||t),...(r.tags||[]),...(r.oeis||[]),...related.flatMap(([id,g])=>[id,g.title,g.field,g.summary])].join(" ")}));
+ const indexed=groups.map(({r,related})=>({...r,title:r.titleZh,offline:true,sourceRecord:true,relatedCount:related.length,hay:[r.id,r.title,r.titleZh,r.source,r.number,r.locator,...(r.additionalSources||[]).flatMap(x=>[x.title,x.locator]),...r.fields,...(r.tags||[]).map(t=>zhTags[t]||t),...(r.tags||[]),...(r.oeis||[]),...related.flatMap(([id,g])=>[id,g.title,g.field,g.summary])].join(" ")}));
  const all=[...indexed,...guideRows];
  const words=q.split(/\s+/).filter(Boolean);
  const rows=unavailable?[]:all.filter(r=>{
@@ -49,11 +61,11 @@ export function globalCatalog(guides,index,params,rawQuery=""){
  const h=norm(r.hay);return words.every(w=>h.includes(w)||(/^(埃尔德什|erd[oő]s)$/i.test(w)&&r.source==="Erdős Problems"));
  });
  const limit=Math.max(1,Math.min(100,Number(params.get("limit"))||30)),offset=Math.max(0,Number(params.get("offset"))||0);
- return {total:rows.length,items:rows.slice(offset,offset+limit).map(({hay,...r})=>r),offline:true,independent:true,localTotal:all.length,indexedCount:index.rows.length,formalCount:index.formalCount||0,formalComplete:!!index.formalComplete,guideTotal:Object.keys(guides).length,coveredGuideCount:covered.size,partialIndex:!index.complete,unsupported:unavailable,sortUnavailable:!["famous","relevance"].includes(sort)};
+ return {total:rows.length,items:rows.slice(offset,offset+limit).map(({hay,...r})=>r),offline:true,independent:true,localTotal:all.length,indexedCount:index.rows.length,formalCount:index.formalCount||0,formalComplete:!!index.formalComplete,unsolvedCount:index.unsolvedCount||0,unsolvedAliases:index.unsolvedAliases||0,guideTotal:Object.keys(guides).length,coveredGuideCount:covered.size,partialIndex:!index.complete,unsupported:unavailable,sortUnavailable:!["famous","relevance"].includes(sort)};
 }
 export function globalNotice(d){
  if(!d.independent)return catalogNotice(d);
- return "本站独立目录：已装载 "+d.indexedCount+" 条来源索引；本地原始 Lean 文件 "+d.formalCount+" 份"+(d.formalComplete?"（完整固定版本源文件快照）":"（部分收录）")+"；已有 "+d.guideTotal+" 条中文资料（部分关联至同一来源问题）。"+(d.partialIndex?" 部分本地索引读取失败。":"")+(d.unsupported?" 当前筛选要求实时状态或奖金，请切换实时模式或清除筛选。":d.sortUnavailable?" 本地模式不提供实时难度、活跃度排序。":"")+" 不代表所有条目均为未解问题；未采集的正文请查看来源。";
+ return "本站独立目录：已装载 "+d.indexedCount+" 条来源索引；本地原始 Lean 文件 "+d.formalCount+" 份"+(d.formalComplete?"（完整固定版本源文件快照）":"（部分收录）")+"；综合数据集已加载 "+d.unsolvedCount+" 条（关联去重 "+d.unsolvedAliases+" 条）；已有 "+d.guideTotal+" 条中文资料（部分关联至同一来源问题）。"+(d.partialIndex?" 部分本地索引读取失败。":"")+(d.unsupported?" 当前筛选要求实时状态或奖金，请切换实时模式或清除筛选。":d.sortUnavailable?" 本地模式不提供实时难度、活跃度排序。":"")+" 不代表所有条目均为未解问题；未采集的正文请查看来源。";
 }
 export async function readGlobalCatalog(guides,params,{signal,rawQuery="",mode="local"}={}){
  if(mode==="live"){const d=await readCatalog(guides,params,{signal,rawQuery});if(!d.offline)return d}
