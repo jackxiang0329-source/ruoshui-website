@@ -63,7 +63,7 @@ async function loadVerificationArchive(reset=false){
 async function loadLocalTargets(){
  const root=$("omTargetsList"),status=$("omTargetsStatus");root.replaceChildren();status.textContent="读取本站命题候选…";
  try{const d=await get("local/target-catalog");if(!Array.isArray(d.items))throw Error("格式异常");
- for(const x of d.items){const item=el("article",undefined,"problem"),details=el("details");details.append(el("summary","查看 Lean 陈述与目标摘要"),el("pre",x.leanType,"om-code"),el("p","目标 SHA-256："+x.harness_hash,"muted"));item.append(el("small",x.category==="known-calibration"?"已知定理 · 校准":"开放猜想候选 · 待审校","muted"),el("h3",x.title),el("p",x.statement.split("\n\nLean: ")[0]),el("p",x.note,"muted"),el("small",x.id),details);root.append(item)}
+ for(const x of d.items){const item=el("article",undefined,"problem"),details=el("details");details.append(el("summary","查看 Lean 陈述与目标摘要"),el("pre",x.leanType,"om-code"),el("p","目标 SHA-256："+x.harness_hash,"muted"));item.append(el("small",x.category==="known-calibration"?"已知定理 · 校准":"开放猜想候选 · 待审校","muted"),(()=>{const heading=el("h3");heading.append(problem(x.id,x.title));return heading})(),el("p",x.statement.split("\n\nLean: ")[0]),el("p",x.note,"muted"),el("small",x.id),details);root.append(item)}
  status.textContent="本站 "+f(d.items.length)+" 个候选目标；未计入研究成果。";
  }catch(e){status.textContent="候选目标暂不可读取："+e.message}
 }
