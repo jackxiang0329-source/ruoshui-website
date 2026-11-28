@@ -1,0 +1,43 @@
+import assert from 'node:assert/strict';
+import worker from '../src/worker.js';
+import {readFile} from 'node:fs/promises';
+import {spawnSync} from 'node:child_process';
+const html=await readFile(new URL('../public/open-math.html',import.meta.url),'utf8');
+const js=await readFile(new URL('../public/open-math-workspace.js',import.meta.url),'utf8');
+const script=html.match(/<script type="module">([\s\S]*?)<\/script>/)?.[1];
+assert.ok(script,'main module missing');
+const syntax=spawnSync(process.execPath,['--input-type=module','--check'],{input:script,encoding:'utf8'});
+assert.equal(syntax.status,0,syntax.stderr);
+const ids=[...html.matchAll(/\bid="([^"]+)"/g)].map(m=>m[1]);
+assert.equal(ids.length,new Set(ids).size,'duplicate HTML IDs');
+for(const m of js.matchAll(/\$\("([^"]+)"\)/g))assert.ok(ids.includes(m[1]),'missing HTML ID: '+m[1]);
+assert.ok(html.includes('import {openProblem,initialize} from "/open-math-workspace.js"'));
+assert.ok(html.includes("fetch('/api/open-math/problems?'"));
+assert.ok(html.includes('initialize();'));
+const req=(p,method='GET')=>worker.fetch(new Request('https://example.test'+p,{method}),{},{}); 
+const original=globalThis.fetch;let calls=[];let mode='ok';
+globalThis.fetch=async (url,options)=>{
+ const u=new URL(url);calls.push(u);
+ assert.equal(u.origin,'https://lefttosolve.com');
+ assert.equal(options.redirect,'error');
+ if(mode==='nonjson')return new Response('<html>',{headers:{'Content-Type':'text/html'}});
+ if(mode==='badjson')return new Response('{',{headers:{'Content-Type':'application/json'}});
+ if(mode==='big')return new Response('x',{headers:{'Content-Type':'application/json','Content-Length':'9000000'}});
+ if(mode==='404')return Response.json({error:'not_found'},{status:404});
+ return Response.json({test:true});
+};
+try{
+ for(const p of ['/api/open-math/stats','/api/open-math/solved','/api/open-math/problems?q=Goldbach&limit=30&offset=0','/api/open-math/problems/ComplexityTheory.P_ne_NP']){
+  const r=await req(p);assert.equal(r.status,200);assert.equal((await r.json()).test,true);assert.equal(r.headers.get('X-Open-Math-Source'),'lefttosolve.com');
+ }
+ assert.equal(calls.at(-1).pathname,'/api/problems/ComplexityTheory.P_ne_NP');
+ assert.equal(calls[2].searchParams.get('q'),'Goldbach');
+ const before=calls.length;
+ for(const p of ['/api/open-math/problems?limit=101','/api/open-math/problems?offset=-1','/api/open-math/problems?url=https%3A%2F%2Fevil.example','/api/open-math/problems/%2Ffoo','/api/open-math/problems?limit=0'])assert.equal((await req(p)).status,400,p);
+ assert.equal((await req('/api/open-math/not-supported')).status,404);
+ assert.equal((await req('/api/open-math/stats','POST')).status,405);
+ assert.equal(calls.length,before,'invalid requests must not reach upstream');
+ for(const m of ['nonjson','badjson','big']){mode=m;assert.equal((await req('/api/open-math/stats')).status,502,m)}
+ mode='404';assert.equal((await req('/api/open-math/problems/missing')).status,404);
+}finally{globalThis.fetch=original}
+console.log('开放数学代理、页面模块语法、DOM 标识及接口边界测试通过（模拟数据，不代表生产联通或 Lean 校验）');
