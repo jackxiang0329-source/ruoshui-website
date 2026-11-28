@@ -21,6 +21,7 @@ export const pages={
  support:{title:"支持开放数学",desc:"了解如何通过研究、审查和反馈参与开放数学。",sections:["support"],group:"社区",upstream:"/support"},
  sponsors:{title:"项目支持者",desc:"查看原站公开的赞助信息与本站署名原则。",sections:["sponsors"],group:"社区",upstream:"/sponsors"},
  news:{title:"项目新闻",desc:"原站公告、本站建设动态与版本信息。",sections:["news"],group:"资讯",upstream:"/news"},
+ "news/board-open":{title:"研究看板正式开放",desc:"原站公告 · 2026年11月26日 · 中文概要",sections:["news-board-open"],group:"资讯",upstream:"/news/board-open"},
  chinese:{title:"中文研究资料",desc:"保留已有中文导读及译稿；本阶段暂停题目正文批译。",sections:["guides","zhcatalog"],group:"本站",upstream:null},
  local:{title:"本站研究中心",desc:"独立任务、协作角色与人工审核记录。",sections:["local","metrics"],group:"本站",upstream:null}
 };
