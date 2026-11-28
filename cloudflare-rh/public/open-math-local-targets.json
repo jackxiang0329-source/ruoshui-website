@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "scope": "独立编写的命题候选；未由 Lean 编译或独立专家审校；不自动建立任务",
+  "license": "CC BY 4.0",
+  "targets": [
+    {
+      "id": "source-local-goldbach",
+      "title": "强哥德巴赫猜想",
+      "category": "open-candidate",
+      "statement": "每个不小于 4 的偶自然数都能表示为两个素数之和。",
+      "leanType": "∀ n : ℕ, 4 ≤ n → n % 2 = 0 → ∃ p q : ℕ, Nat.Prime p ∧ Nat.Prime q ∧ p + q = n",
+      "note": "允许两个素数相等；不假设互异。"
+    },
+    {
+      "id": "source-local-twin-primes",
+      "title": "孪生素数猜想",
+      "category": "open-candidate",
+      "statement": "对于每个自然数 N，存在大于 N 的素数 p，使得 p+2 也是素数。",
+      "leanType": "∀ N : ℕ, ∃ p : ℕ, N < p ∧ Nat.Prime p ∧ Nat.Prime (p + 2)",
+      "note": "以任意下界形式表达无穷多孪生素数对。"
+    },
+    {
+      "id": "source-local-collatz",
+      "title": "考拉兹猜想",
+      "category": "open-candidate",
+      "statement": "从任意正自然数出发，反复将偶数除以 2，将奇数乘以 3 再加 1，最终至少一次到达 1。",
+      "leanType": "∀ n : ℕ, 0 < n → ∃ k : ℕ, Function.iterate (fun m : ℕ => if m % 2 = 0 then m / 2 else 3 * m + 1) k n = 1",
+      "note": "不包含初值 0；允许 k=0。"
+    },
+    {
+      "id": "source-local-primes-unbounded",
+      "title": "素数无上界",
+      "category": "known-calibration",
+      "statement": "对于任意自然数 N，都存在一个严格大于 N 的素数。",
+      "leanType": "∀ N : ℕ, ∃ p : ℕ, N < p ∧ Nat.Prime p",
+      "note": "经典已知定理，仅用于验证服务校准，不是原创成果。"
+    },
+    {
+      "id": "source-local-sum-square",
+      "title": "连续奇数和的平方恒等式",
+      "category": "known-calibration",
+      "statement": "对任意自然数 n，从 k=0 到 n-1 的奇数 2k+1 之和等于 n 的平方。",
+      "leanType": "∀ n : ℕ, (Finset.range n).sum (fun k => 2 * k + 1) = n ^ 2",
+      "note": "空和取 0；仅用于形式化校准。"
+    }
+  ]
+}

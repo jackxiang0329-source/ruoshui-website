@@ -24,7 +24,7 @@ export const pages={
  "news/board-open":{title:"研究看板正式开放",desc:"原站公告 · 2026年11月26日 · 中文概要",sections:["news-board-open"],group:"资讯",upstream:"/news/board-open"},
  chinese:{title:"中文研究资料",desc:"浏览已有中文导读及研究译稿，持续补全并保留审校状态。",sections:["guides","zhcatalog"],group:"本站",upstream:null},
  archive:{title:"历史研究档案",desc:"黎曼猜想 Lean 精简观测已停止；仅保留历史快照、验证来源与经典难题索引。",sections:["archive"],group:"本站",upstream:null},
- local:{title:"本站研究中心",desc:"独立任务、协作角色与人工审核记录。",sections:["independent-dashboard","local","metrics"],group:"本站",upstream:null}
+ local:{title:"本站研究中心",desc:"独立任务、协作角色与人工审核记录。",sections:["independent-dashboard","local-targets","local","metrics"],group:"本站",upstream:null}
 };
 export const routePath=key=>key==="home"?"/":"/open-math/"+key+"/";
 export const legacy={catalog:"problems",research:"programs",atlas:"map",prizes:"prizes",guides:"chinese",zhcatalog:"chinese",overview:"board",live:"live",proofs:"solved",calendar:"calendar",people:"contributors",local:"local",history:"feed",metrics:"local",records:"papers",agents:"join"};

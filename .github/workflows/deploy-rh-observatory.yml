@@ -75,7 +75,7 @@ jobs:
             exit 0
           fi
           node -e 'const d=require("/tmp/rhmath.json").result;const id=process.env.RHMATH_D1_DATABASE_ID;const b=d?.deployment_configs?.production?.d1_databases?.DB;if(!/^[0-9a-f-]{36}$/i.test(id||"")||!b||b.id!==id){console.error("Expected exact existing production DB binding; refusing migration");process.exit(1)}'
-          for file in cloudflare-rh/migrations/0002_open_math.sql cloudflare-rh/migrations/0003_open_math_verification.sql cloudflare-rh/migrations/0004_open_math_collaboration.sql cloudflare-rh/migrations/0005_open_math_credits.sql; do
+          for file in cloudflare-rh/migrations/0002_open_math.sql cloudflare-rh/migrations/0003_open_math_verification.sql cloudflare-rh/migrations/0004_open_math_collaboration.sql cloudflare-rh/migrations/0005_open_math_credits.sql cloudflare-rh/migrations/0006_open_math_targets.sql; do
             npx --yes wrangler@4 d1 execute "$RHMATH_D1_DATABASE_ID" --remote --file "$file"
           done
       - name: Publish production
@@ -93,7 +93,7 @@ jobs:
         run: |
           set -euo pipefail
           curl --fail --silent --show-error --retry 5 --retry-all-errors --retry-delay 5 https://rhmath.pages.dev/open-math-release.json -o /tmp/om-release.json
-          node -e 'const d=require("/tmp/om-release.json");if(d.revision!==process.env.GITHUB_SHA||d.openMathSchema!=="0005"||d.homepage!=="open-math"||d.rhCollection!=="retired")process.exit(1)'
+          node -e 'const d=require("/tmp/om-release.json");if(d.revision!==process.env.GITHUB_SHA||d.openMathSchema!=="0006"||d.homepage!=="open-math"||d.rhCollection!=="retired")process.exit(1)'
           curl --fail --silent --show-error https://rhmath.pages.dev/open-math.html -o /tmp/om-home.html
           grep -q '本站完整活动时间线' /tmp/om-home.html
           curl --fail --silent --show-error https://rhmath.pages.dev/open-math/archive/ -o /tmp/om-archive.html
@@ -111,7 +111,7 @@ jobs:
           grep -q '研究贡献登记' /tmp/om-admin.html
           if [ "$ENABLE_OPEN_MATH_D1_MIGRATIONS" = "true" ]; then
             curl --fail --silent --show-error https://rhmath.pages.dev/api/open-math/local/health -o /tmp/om-health.json
-            node -e 'const d=require("/tmp/om-health.json");if(d.ok!==true||d.schema!=="0005"||d.storage!==true)process.exit(1)'
+            node -e 'const d=require("/tmp/om-health.json");if(d.ok!==true||d.schema!=="0006"||d.storage!==true)process.exit(1)'
           else
             echo "::notice::Open math static release verified; independent D1 service not asserted"
           fi

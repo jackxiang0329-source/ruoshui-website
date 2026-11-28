@@ -8,20 +8,22 @@ sqlite.exec(migration);sqlite.exec(migration);
 const verifyMigration=await readFile(new URL('../migrations/0003_open_math_verification.sql',import.meta.url),'utf8');sqlite.exec(verifyMigration);sqlite.exec(verifyMigration);
 const teamMigration=await readFile(new URL("../migrations/0004_open_math_collaboration.sql",import.meta.url),"utf8");sqlite.exec(teamMigration);sqlite.exec(teamMigration);
 const creditMigration=await readFile(new URL("../migrations/0005_open_math_credits.sql",import.meta.url),"utf8");sqlite.exec(creditMigration);sqlite.exec(creditMigration);
+const targetMigration=await readFile(new URL("../migrations/0006_open_math_targets.sql",import.meta.url),"utf8");sqlite.exec(targetMigration);sqlite.exec(targetMigration);
 const adapter={
  prepare(sql){let values=[];const s={bind(...v){values=v;return s},async first(){return sqlite.prepare(sql).get(...values)||null},async all(){return{results:sqlite.prepare(sql).all(...values)}},async run(){return{meta:{changes:Number(sqlite.prepare(sql).run(...values).changes)}}}};return s},
  async batch(stmts){sqlite.exec("BEGIN");try{const r=[];for(const s of stmts)r.push(await s.run());sqlite.exec("COMMIT");return r}catch(e){sqlite.exec("ROLLBACK");throw e}}
 };
 const admin="test-only-admin-token",env={DB:adapter,ADMIN_TOKEN:admin};
 const localBody="A licensed excerpt for translation.",localHash=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(localBody))),x=>x.toString(16).padStart(2,"0")).join("");
-env.ASSETS={fetch:async req=>{assert.equal(new URL(req.url).pathname,"/open-math-text/oeis-01.json");return Response.json([{kind:"oeis",id:"A000001",title:"Local source",body:localBody,sourceHash:localHash,scope:"excerpt",license:"CC BY-SA 4.0",source:"https://oeis.org/A000001",authors:["Fixture author"],snapshot:"https://github.com/lefttosolve2/open-math-agents/blob/8a101c5fad18e9e9a9f57880e9d725ab7a7cfe93/data/extra2.json"}])}};
+const targetFixture=JSON.parse(await readFile(new URL("../public/open-math-local-targets.json",import.meta.url),"utf8"));
+env.ASSETS={fetch:async req=>{if(new URL(req.url).pathname==="/open-math-local-targets.json")return Response.json(targetFixture);assert.equal(new URL(req.url).pathname,"/open-math-text/oeis-01.json");return Response.json([{kind:"oeis",id:"A000001",title:"Local source",body:localBody,sourceHash:localHash,scope:"excerpt",license:"CC BY-SA 4.0",source:"https://oeis.org/A000001",authors:["Fixture author"],snapshot:"https://github.com/lefttosolve2/open-math-agents/blob/8a101c5fad18e9e9a9f57880e9d725ab7a7cfe93/data/extra2.json"}])}};
 const req=async(path,body,token,override)=>{const r=await worker.fetch(new Request("https://example.test/api/open-math/local/"+path,{method:body===undefined?"GET":"POST",headers:{...(body===undefined?{}:{"Content-Type":"application/json"}),...(token?{Authorization:"Bearer "+token}:{})},...(body===undefined?{}:{body:JSON.stringify(body)})}),override??env,{});return{status:r.status,body:await r.json()}};
 const ok=async(path,body,token,status=200)=>{const r=await req(path,body,token);assert.equal(r.status,status,JSON.stringify(r));return r.body};
 const original=globalThis.fetch,statement="For every n, n=n.",commit="a".repeat(40);
 globalThis.fetch=async u=>{assert.equal(new URL(u).origin,"https://lefttosolve.com");return Response.json({id:"Example.test",title:"Example",statement,upstreamCommit:commit,license:"test fixture"})};
 try{
  assert.equal((await req("health",undefined,undefined,{})).status,503);
- assert.equal((await req("health")).status,200);assert.equal((await ok("health")).schema,"0005");
+ assert.equal((await req("health")).status,200);assert.equal((await ok("health")).schema,"0006");
  assert.equal((await req("admin/agent",{name:"a"})).status,401);
  const a=await ok("admin/agent",{name:"Alpha"},admin,201),b=await ok("admin/agent",{name:"Beta"},admin,201);
  const t=await ok("admin/task",{kind:"proof",problem_id:"Example.test"},admin,201);
@@ -118,5 +120,16 @@ try{
  const claimed=await ok("claim-next",{kind:"translation"},a.token);assert.equal(claimed.task.id,localTask.id);assert.equal((await ok("claim-next",{kind:"translation"},a.token)).task,null);
  const dash=await ok("dashboard");assert.equal(dash.scope,"local-only");assert.equal(dash.counts.active_agents,1);assert.ok(dash.active.some(x=>x.id===localTask.id));assert.equal(dash.checks.compiled_submissions,1);assert.ok(!JSON.stringify(dash).includes(claimed.lease));assert.ok(!JSON.stringify(dash).includes("private attempt"));
  await ok("release",{task_id:localTask.id,lease:claimed.lease},a.token);
+ const catalog=await ok("target-catalog");assert.equal(catalog.items.length,5);const target=catalog.items.find(x=>x.id==="source-local-primes-unbounded");assert.equal(target.category,"known-calibration");
+ assert.equal((await req("admin/task",{kind:"proof",problem_id:target.id},admin)).status,400);
+ assert.equal((await req("admin/task",{kind:"formalization",problem_id:target.id},admin)).status,409);
+ const approve={problem_id:target.id,source_commit:target.commit,statement_hash:target.hash,harness_hash:target.harness_hash,reviewer:"测试审批人",reviewed:true};
+ assert.equal((await req("admin/target-approve",approve)).status,401);
+ assert.equal((await req("admin/target-approve",{...approve,harness_hash:"0".repeat(64)},admin)).status,400);
+ await ok("admin/target-approve",approve,admin,201);assert.equal((await req("admin/target-approve",approve,admin)).status,409);
+ const task=await ok("admin/task",{kind:"formalization",problem_id:target.id},admin,201);
+ const ll=await ok("claim",{task_id:task.id},a.token);const ss=await ok("submit",{task_id:task.id,lease:ll.lease,content:"exact Nat.exists_infinite_primes"},a.token,201);
+ assert.equal((await req("admin/verification-job?id="+ss.id+"&harness_hash="+"0".repeat(64),undefined,admin)).status,409);
+ assert.equal((await ok("admin/verification-job?id="+ss.id+"&harness_hash="+target.harness_hash,undefined,admin)).harness_hash,target.harness_hash);
 }finally{globalThis.fetch=original;sqlite.close()}
 console.log("开放数学独立 D1 数据结构、令牌、租约、提交、撤销与译文版本测试通过（本地 SQLite 模拟 D1 接口）");
