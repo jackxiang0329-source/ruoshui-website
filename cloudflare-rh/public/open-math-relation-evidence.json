@@ -2,9 +2,9 @@
   "schema": 1,
   "lean": "4.24.0",
   "mathlib": "f897ebcf72cd16f89ab4577d0c826cd14afaafc7",
-  "runId": 46144993464,
-  "jobId": 140978943872,
-  "commit": "854c7cad105abab28e3b24f8e6d2758b92baac85",
+  "runId": 46145318576,
+  "jobId": 140979992333,
+  "commit": "c4d2ddde4d2b753e9bce4ef83e26a99d355d6b06",
   "scope": "Verified relations between exact catalog propositions; not a proof of their premises or a production verification record.",
   "rows": [
     {
@@ -88,6 +88,51 @@
       "leftSha256": "b9710af18ec69ce4e5f49d6d20d2d75b70c032696b66f85a7ea126396b91c39d",
       "rightSha256": "b9678e6f4fd44c7381f521449deb7ac6948015ebfadc610765dbdf812c49b1ac",
       "proofSha256": "252a12c289eb46d28c9c5523e8aa01e55c355af6690d96c3d0416a650d044d94",
+      "axioms": [
+        "propext",
+        "Classical.choice",
+        "Quot.sound"
+      ],
+      "status": "relation-compiled"
+    },
+    {
+      "id": "quadruplets-cousin",
+      "name": "om_relation_6",
+      "left": "source-local-prime-quadruplets",
+      "right": "source-local-cousin-primes",
+      "relation": "implies",
+      "leftSha256": "1e6c07b03d9af59ff2424918de0774a4f2093523b0e580636bf206d7387ccbbf",
+      "rightSha256": "98ee91cb5a9b743e98e5e21b97233e29ae2fc78eba94c4297a06600977d8282e",
+      "proofSha256": "9a86e29ad776c5f262befeea4090d2a6cc3ee00a3e9792262d7feac232458b6e",
+      "axioms": [
+        "propext",
+        "Quot.sound"
+      ],
+      "status": "relation-compiled"
+    },
+    {
+      "id": "triplets-sexy",
+      "name": "om_relation_7",
+      "left": "source-local-prime-triplets-026",
+      "right": "source-local-sexy-primes",
+      "relation": "implies",
+      "leftSha256": "7eef22946c61dcc376a26e6a151f23c2effbb10beb653effcf39d7865df90597",
+      "rightSha256": "c9dee11268a7164a28def02cc6485232a340791cc891f0f20337c8d1f98ef73d",
+      "proofSha256": "87fc5aa4d782f5a342d03855f0e87c4f7ed5abb0e87aacc5f8f9fcfc5b7b407b",
+      "axioms": [
+        "propext"
+      ],
+      "status": "relation-compiled"
+    },
+    {
+      "id": "square-convex-amgm-strict",
+      "name": "om_relation_8",
+      "left": "source-local-real-midpoint-strict-convex",
+      "right": "source-local-real-square-convexity",
+      "relation": "implies",
+      "leftSha256": "d69076bffd799f31bbf06df58483c2ae106d5bf32b399c39dea9e25a65efbb6b",
+      "rightSha256": "8de7015732740c6751cc722398478e2c3500b69c23a3194bf06dbdea210bc749",
+      "proofSha256": "ee159856d1c4c03e7867440a6752799fda6b231b378861ba46ef95bf4e3c53dd",
       "axioms": [
         "propext",
         "Classical.choice",

@@ -3,9 +3,9 @@
   "scope": "known-calibration-only; not a proof of any open conjecture or a production verification record",
   "lean": "4.24.0",
   "mathlib": "f897ebcf72cd16f89ab4577d0c826cd14afaafc7",
-  "runId": 46144993464,
-  "jobId": 140978943872,
-  "commit": "854c7cad105abab28e3b24f8e6d2758b92baac85",
+  "runId": 46145318576,
+  "jobId": 140979992333,
+  "commit": "c4d2ddde4d2b753e9bce4ef83e26a99d355d6b06",
   "rows": [
     {
       "id": "source-local-pythagorean",
@@ -378,6 +378,30 @@
       "name": "om_known_32",
       "leanTypeSha256": "9769ea05bfde83ad3677701a19da27b824ca5edb7bf67a4f7f4dc71e60bca6e7",
       "proofSha256": "9e3cad940e772728b964bd691e977787b7c8f0668de12e6d28519098d68f239c",
+      "axioms": [
+        "propext",
+        "Classical.choice",
+        "Quot.sound"
+      ],
+      "status": "known-calibration-compiled"
+    },
+    {
+      "id": "source-local-sum-square",
+      "name": "om_known_33",
+      "leanTypeSha256": "0e4a6dd5c4eaee28a73d8607947b7a5fdb2039b117e448a1ea7e68e6563eff10",
+      "proofSha256": "7708af53d9ad39c8b2e53ea95c4a07d2bf88637f98e9d30416611e59f673bc71",
+      "axioms": [
+        "propext",
+        "Classical.choice",
+        "Quot.sound"
+      ],
+      "status": "known-calibration-compiled"
+    },
+    {
+      "id": "source-local-sum-natural",
+      "name": "om_known_34",
+      "leanTypeSha256": "9cdaaeed1198665cf6eaa1516870ed4605b5b4ba42828edb8a89b11f29d16f24",
+      "proofSha256": "877f4cd648d7b3ae667af5ce7ba8ea951e3017ebcb732da655a7724eb2c4fde3",
       "axioms": [
         "propext",
         "Classical.choice",
