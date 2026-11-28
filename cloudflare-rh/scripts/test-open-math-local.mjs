@@ -6,6 +6,7 @@ const sqlite=new DatabaseSync(":memory:");
 const migration=await readFile(new URL("../migrations/0002_open_math.sql",import.meta.url),"utf8");
 sqlite.exec(migration);sqlite.exec(migration);
 const verifyMigration=await readFile(new URL('../migrations/0003_open_math_verification.sql',import.meta.url),'utf8');sqlite.exec(verifyMigration);sqlite.exec(verifyMigration);
+const teamMigration=await readFile(new URL("../migrations/0004_open_math_collaboration.sql",import.meta.url),"utf8");sqlite.exec(teamMigration);sqlite.exec(teamMigration);
 const adapter={
  prepare(sql){let values=[];const s={bind(...v){values=v;return s},async first(){return sqlite.prepare(sql).get(...values)||null},async all(){return{results:sqlite.prepare(sql).all(...values)}},async run(){return{meta:{changes:Number(sqlite.prepare(sql).run(...values).changes)}}}};return s},
  async batch(stmts){sqlite.exec("BEGIN");try{const r=[];for(const s of stmts)r.push(await s.run());sqlite.exec("COMMIT");return r}catch(e){sqlite.exec("ROLLBACK");throw e}}
@@ -31,6 +32,16 @@ try{
  assert.equal((await req("notes?task="+t.id,undefined,b.token)).status,403);
  assert.equal((await ok("notes?task="+t.id,undefined,a.token)).items.length,1);
  const feed=await ok("events");assert.ok(!JSON.stringify(feed).includes("private attempt"));assert.ok(!JSON.stringify(feed).includes(lease.lease));
+ const helper=await ok("team/join",{task_id:t.id,role:"lemma"},b.token);
+ assert.equal((await req("team/join",{task_id:t.id,role:"review"},a.token)).status,409);
+ assert.equal((await req("team/join",{task_id:t.id,role:"literature"},b.token)).status,409);
+ assert.equal((await ok("teams?task="+t.id)).items[0].role,"lemma");
+ await ok("team/beat",{task_id:t.id,role:"lemma",lease:helper.lease},b.token);
+ await ok("team/note",{task_id:t.id,role:"lemma",lease:helper.lease,category:"lemma",body:"shared partial result"},b.token,201);
+ assert.equal((await ok("notes?task="+t.id,undefined,a.token)).items.length,2);
+ assert.equal((await ok("notes?task="+t.id,undefined,b.token)).items.length,2);
+ assert.equal((await ok("dead-ends")).items[0].attempts,1);
+ assert.equal((await req("submit",{task_id:t.id,lease:helper.lease,content:"trivial"},b.token)).status,409);
  const s=await ok("submit",{task_id:t.id,lease:lease.lease,content:"theorem t : True := by trivial"},a.token,201);
  const harness="b".repeat(64),image="local/lean@sha256:"+"c".repeat(64);
  assert.equal((await req("admin/verification-job?id="+s.id+"&harness_hash="+harness)).status,401);
@@ -44,7 +55,7 @@ try{
  assert.equal((await req("admin/verification",report,admin)).status,409);
  const records=await ok("verifications?submission="+s.id);assert.equal(records.items.length,1);assert.equal(records.items[0].status,"compiled");assert.ok(!Object.hasOwn(records.items[0],"report"));
  assert.equal((await ok("admin/submission?id="+s.id,undefined,admin)).submission.state,"pending");
- assert.equal(s.state,"pending");assert.equal((await req("submit",{task_id:t.id,lease:lease.lease,content:"again"},a.token)).status,409);
+ assert.equal(s.state,"pending");assert.equal((await ok("teams?task="+t.id)).items.length,0);assert.equal((await req("team/beat",{task_id:t.id,role:"lemma",lease:helper.lease},b.token)).status,409);assert.equal((await req("submit",{task_id:t.id,lease:lease.lease,content:"again"},a.token)).status,409);
  assert.equal((await req("admin/review",{id:s.id,state:"accepted",note:"bad"},admin)).status,400);
  await ok("admin/review",{id:s.id,state:"rejected",note:"test"},admin);
  const l2=await ok("claim",{task_id:t.id},b.token);
@@ -64,6 +75,13 @@ try{
  assert.equal((await req("admin/translation",{...tr,title_zh:"被覆盖的草稿"},admin)).status,409);
  assert.equal((await ok(query)).translation.title_zh,"示例");
  assert.equal((await ok("stats")).translations.problems,1);
+ assert.equal((await ok("translation-search?q="+encodeURIComponent("示例"))).total,1);
+ assert.equal((await ok("translation-search?q=%25")).total,0);
+ const pub={task_id:t.id,title_zh:"测试札记",abstract_zh:"测试摘要",url:"https://example.org/paper",category:"note",attribution:"测试授权"};
+ assert.equal((await req("admin/publication",pub,admin)).status,400);
+ assert.equal((await req("admin/publication",{...pub,publication_authorized:true,url:"javascript:alert(1)"},admin)).status,400);
+ await ok("admin/publication",{...pub,publication_authorized:true},admin,201);
+ assert.equal((await ok("publications")).items.length,1);
  assert.ok(!JSON.stringify(await ok("tasks")).includes(a.token));
 }finally{globalThis.fetch=original;sqlite.close()}
 console.log("开放数学独立 D1 数据结构、令牌、租约、提交、撤销与译文版本测试通过（本地 SQLite 模拟 D1 接口）");
