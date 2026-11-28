@@ -16,7 +16,7 @@ concurrency:
 jobs:
   deploy:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID || vars.CLOUDFLARE_ACCOUNT_ID }}
@@ -33,14 +33,19 @@ jobs:
           path: .formal-conjectures-upstream
           persist-credentials: false
           fetch-depth: 1
+      - name: Download pinned UnsolvedMath metadata source
+        run: |
+          curl --fail --location --silent --show-error --retry 3 --max-time 240 --max-filesize 125829120 'https://huggingface.co/datasets/ulamai/UnsolvedMath/resolve/d371ee917ac9647fbb06cd6fc529deec6f3dda82/problems.json' -o "$RUNNER_TEMP/unsolvedmath-problems.json"
       - name: Build and validate website
         env:
+          OM_UNSOLVED_SOURCE_JSON: ${{ runner.temp }}/unsolvedmath-problems.json
           OM_FORMAL_SOURCE_ROOT: ${{ github.workspace }}/.formal-conjectures-upstream
         run: node scripts/build-rh.mjs
       - name: Verify independently bundled corpus
         run: |
           node -e 'const d=require("./dist-rh/open-math-formal-manifest.json");if(!d.complete||d.files.length<1000)throw Error("Full formal source snapshot not bundled");console.log("Formal source files:",d.files.length)'
           node -e 'const d=require("./dist-rh/open-math-thesis-index.json");if(d.entries.length!==5035)throw Error("Thesis index incomplete")'
+          node -e 'const d=require("./dist-rh/open-math-unsolved-index.json");if(d.published!==17614||d.archived!==1417||d.rows.length+d.aliases.length!==17614)throw Error("UnsolvedMath metadata incomplete")'
       - name: Verify account authorization and production project
         run: |
           set -euo pipefail
@@ -93,6 +98,8 @@ jobs:
           node -e 'const d=require("/tmp/om-formal.json");if(!d.complete||d.files.length<1000)process.exit(1)'
           curl --fail --silent --show-error https://rhmath.pages.dev/open-math-formal/FormalConjectures/ErdosProblems/91.lean -o /tmp/om-erdos91.lean
           cmp /tmp/om-erdos91.lean dist-rh/open-math-formal/FormalConjectures/ErdosProblems/91.lean
+          curl --fail --silent --show-error https://rhmath.pages.dev/open-math-unsolved-index.json -o /tmp/om-unsolved.json
+          cmp /tmp/om-unsolved.json dist-rh/open-math-unsolved-index.json
           test "$(curl -sS -X POST -o /dev/null -w '%{http_code}' https://rhmath.pages.dev/api/admin/collect)" = 410
           curl --fail --silent --show-error https://rhmath.pages.dev/open-math-admin.html -o /tmp/om-admin.html
           grep -q '研究贡献登记' /tmp/om-admin.html
