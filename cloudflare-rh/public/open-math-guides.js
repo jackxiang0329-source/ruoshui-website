@@ -1530,6 +1530,141 @@ export const guides={
     "mode": "statement-draft",
     "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/50.lean",
     "license": "Apache-2.0（Formal Conjectures Authors）"
+  },
+  "Erdos51.erdos_51": {
+    "title": "Euler 函数的最小原像与比值",
+    "field": "数论",
+    "summary": "是否存在无限自然数集 A，使每个 \\(a\\in A\\) 均有 Euler 函数原像，且若 \\(n_a=\\min\\{n:\\varphi(n)=a\\}\\)，则当 \\(a\\in A\\) 趋于无穷时 \\(n_a/a\\to\\infty\\)？",
+    "caution": "按固定版本正式陈述翻译；未独立审校或编译，不据此认定解题状态。",
+    "mode": "statement-draft",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/51.lean",
+    "license": "Apache-2.0（Formal Conjectures Authors）"
+  },
+  "Erdos52.erdos_52": {
+    "title": "埃尔德什–塞迈雷迪和积猜想",
+    "field": "组合数论",
+    "summary": "对每个 \\(0<\\varepsilon<1\\)，是否存在常数 \\(C>0\\)，使每个有限整数集 A 满足 \\(\\max(|A+A|,|AA|)\\ge C|A|^{2-\\varepsilon}\\)？",
+    "caution": "按固定版本正式陈述翻译；未独立审校或编译，不据此认定解题状态。",
+    "mode": "statement-draft",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/52.lean",
+    "license": "Apache-2.0（Formal Conjectures Authors）"
+  },
+  "Erdos53.erdos_53": {
+    "title": "互异元素的子集和与子集积下界",
+    "field": "组合数论",
+    "summary": "对每个自然数 k，证明存在自然数 N，使任意大小至少 N 的有限整数集 A 中，能够表示为 A 内互异元素之和或积的整数至少有 \\(|A|^k\\) 个。",
+    "caution": "按固定版本正式陈述翻译；未独立审校或编译，不据此认定解题状态。",
+    "mode": "statement-draft",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/53.lean",
+    "license": "Apache-2.0（Formal Conjectures Authors）"
+  },
+  "Erdos53.erdos_53.variants.upper": {
+    "title": "互异元素子集和积数目的上界",
+    "field": "组合数论",
+    "summary": "证明存在 \\(c>0\\)，使任意给定规模下界 N，均存在有限整数集 A，满足 \\(|A|\\ge N\\)，且 A 内互异元素的和或积形成的整数集合大小不超过 \\(\\exp(c(\\log|A|)^2/\\log\\log|A|)\\)。",
+    "caution": "按固定版本正式陈述翻译；未独立审校或编译，不据此认定解题状态。",
+    "mode": "statement-draft",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/53.lean",
+    "license": "Apache-2.0（Formal Conjectures Authors）"
+  },
+  "Erdos56.erdos_56": {
+    "title": "不含两两互素子集的极值问题",
+    "field": "数论",
+    "summary": "给定正整数 k，令 N 至少为第 k 个素数。考虑 \\(\\{1,\\ldots,N\\}\\) 中不含 \\(k+1\\) 个两两互素元素的集合。原问前 k 个素数的倍数所成集合是否总是最大；正式目标为该全称断言的否定。",
+    "caution": "按固定版本正式陈述翻译；未独立审校或编译，不据此认定解题状态。",
+    "mode": "statement-draft",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/56.lean",
+    "license": "Apache-2.0（Formal Conjectures Authors）"
+  },
+  "Erdos57.erdos_57": {
+    "title": "无限色数图的奇圈长度倒数和",
+    "field": "图论",
+    "summary": "证明若简单图 G 的色数为无穷，则其不同奇圈长度组成集合的倒数和发散，即 \\(\\sum_{a\\in L_{\\mathrm{odd}}(G)}1/a\\) 不可求和。",
+    "caution": "按固定版本正式陈述翻译；未独立审校或编译，不据此认定解题状态。",
+    "mode": "statement-draft",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/57.lean",
+    "license": "Apache-2.0（Formal Conjectures Authors）"
+  },
+  "Erdos58.erdos_58": {
+    "title": "有限种奇圈长度图的色数上界",
+    "field": "图论",
+    "summary": "设简单图 G 的奇圈长度集合有限且大小不超过 k。证明 \\(\\chi(G)\\le2k+2\\)，并且等号成立当且仅当 G 包含完全图 \\(K_{2k+2}\\)。",
+    "caution": "按固定版本正式陈述翻译；未独立审校或编译，不据此认定解题状态。",
+    "mode": "statement-draft",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/58.lean",
+    "license": "Apache-2.0（Formal Conjectures Authors）"
+  },
+  "Erdos59.erdos_59": {
+    "title": "禁图计数的极值数指数猜想",
+    "field": "图论",
+    "summary": "对于每个含圈的有限简单图 H，原问 n 个带标号顶点上不含 H 的图数 \\(F_H(n)\\) 是否满足：每个 \\(\\varepsilon>0\\) 下，充分大的 n 均有 \\(F_H(n)\\le2^{(1+\\varepsilon)\\operatorname{ex}(n;H)}\\)。正式目标为这个全称命题的否定。",
+    "caution": "按固定版本正式陈述翻译；未独立审校或编译，不据此认定解题状态。",
+    "mode": "statement-draft",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/59.lean",
+    "license": "Apache-2.0（Formal Conjectures Authors）"
+  },
+  "Erdos59.erdos_59.variants.erdos_frankl_rodl": {
+    "title": "非二部禁图的计数上界",
+    "field": "图论",
+    "summary": "设 H 为有限非二部简单图。对每个 \\(\\varepsilon>0\\)，证明充分大的 n 下，不含 H 的 n 顶点带标号图的数目满足 \\(F_H(n)\\le2^{(1+\\varepsilon)\\operatorname{ex}(n;H)}\\)。",
+    "caution": "按固定版本正式陈述翻译；未独立审校或编译，不据此认定解题状态。",
+    "mode": "statement-draft",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/59.lean",
+    "license": "Apache-2.0（Formal Conjectures Authors）"
+  },
+  "Erdos59.erdos_59.variants.morris_saxton": {
+    "title": "六圈禁图计数的反例下界",
+    "field": "图论",
+    "summary": "证明存在 \\(c>0\\)，使无穷多个 n 满足 \\(F_{C_6}(n)\\ge2^{(1+c)\\operatorname{ex}(n;C_6)}\\)，其中 \\(F_{C_6}(n)\\) 为不含六圈的 n 顶点带标号图数。",
+    "caution": "按固定版本正式陈述翻译；未独立审校或编译，不据此认定解题状态。",
+    "mode": "statement-draft",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/59.lean",
+    "license": "Apache-2.0（Formal Conjectures Authors）"
+  },
+  "Erdos59.erdos_59.variants.c4": {
+    "title": "四圈禁图计数的精细指数界",
+    "field": "图论",
+    "summary": "对任意 \\(\\varepsilon>0\\)，是否对充分大的 n 均有 \\(F_{C_4}(n)\\le2^{(1+\\varepsilon)\\operatorname{ex}(n;C_4)}\\)？",
+    "caution": "按固定版本正式陈述翻译；未独立审校或编译，不据此认定解题状态。",
+    "mode": "statement-draft",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/59.lean",
+    "license": "Apache-2.0（Formal Conjectures Authors）"
+  },
+  "Erdos59.erdos_59.variants.big_o": {
+    "title": "含圈禁图计数的常数指数界",
+    "field": "图论",
+    "summary": "对于每个含圈有限简单图 H，是否存在 \\(C>0\\)，使充分大的 n 下 \\(F_H(n)\\le2^{C\\operatorname{ex}(n;H)}\\)？",
+    "caution": "按固定版本正式陈述翻译；未独立审校或编译，不据此认定解题状态。",
+    "mode": "statement-draft",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/59.lean",
+    "license": "Apache-2.0（Formal Conjectures Authors）"
+  },
+  "Erdos60.erdos_60": {
+    "title": "超过四圈极值数的超饱和问题",
+    "field": "图论",
+    "summary": "是否存在 \\(c>0\\)，使充分大的 n 下，任意 n 顶点简单图 G 若满足 \\(e(G)>\\operatorname{ex}(n;C_4)\\)，则 G 中与四圈同构的子图个数至少为 \\(c\\sqrt n\\)？",
+    "caution": "按固定版本正式陈述翻译；未独立审校或编译，不据此认定解题状态。",
+    "mode": "statement-draft",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/60.lean",
+    "license": "Apache-2.0（Formal Conjectures Authors）"
+  },
+  "Erdos60.erdos_60.variants.he_ma_yang": {
+    "title": "二次幂参数下四圈超饱和界",
+    "field": "图论",
+    "summary": "证明存在 \\(c>0\\)，使任意为 2 的幂的自然数 q 及任意 \\(n=q^2+q+1\\) 顶点图 G，若 \\(e(G)>\\operatorname{ex}(n;C_4)\\)，则 G 中四圈子图数至少为 \\(c\\sqrt n\\)。",
+    "caution": "按固定版本正式陈述翻译；未独立审校或编译，不据此认定解题状态。",
+    "mode": "statement-draft",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/60.lean",
+    "license": "Apache-2.0（Formal Conjectures Authors）"
+  },
+  "Erdos60.erdos_60.variants.two_copies": {
+    "title": "超过四圈极值数的双副本问题",
+    "field": "图论",
+    "summary": "是否对充分大的 n，任意 n 顶点图 G 满足 \\(e(G)>\\operatorname{ex}(n;C_4)\\) 时，均含至少两个不同的四圈子图？",
+    "caution": "按固定版本正式陈述翻译；未独立审校或编译，不据此认定解题状态。",
+    "mode": "statement-draft",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/60.lean",
+    "license": "Apache-2.0（Formal Conjectures Authors）"
   }
 };
 export function guideFor(id){return Object.hasOwn(guides,id)?guides[id]:null}
