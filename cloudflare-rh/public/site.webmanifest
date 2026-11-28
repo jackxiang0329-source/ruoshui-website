@@ -1,11 +1,11 @@
 {
-  "name": "三千弱水 · 数学难题观测站",
-  "short_name": "数学难题",
+  "name": "三千弱水 · 开放数学",
+  "short_name": "开放数学",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
-  "background_color": "#f8f7f3",
-  "theme_color": "#285548",
+  "background_color": "#f5f6f8",
+  "theme_color": "#304c90",
   "icons": [
     {
       "src": "/favicon.svg",
