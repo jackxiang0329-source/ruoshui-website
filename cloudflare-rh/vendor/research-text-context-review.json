@@ -74,6 +74,82 @@
       ],
       "decision": "retain-pending-equivalence",
       "noteZh": "两记录的最小素数编号约束分别允许及排除 k=1，须复核该差异及首次零项命题的等价性。"
+    },
+    {
+      "id": "2c4a62e1b4ca4a08c34a3dce",
+      "records": [
+        "oeis:A135313",
+        "oeis:A218103"
+      ],
+      "decision": "retain-pending-equivalence",
+      "noteZh": "两条摘录均明确引用 A135313(n+k,n) 的同一渐近式；可标注为同一陈述的跨数列引用，但 A218103 作为独立数列仍应保留。尚需核查完整原文及其对应关系，不能直接合并目录。"
+    },
+    {
+      "id": "2e5bfed71e77b419d90b50dc",
+      "records": [
+        "oeis:A306995",
+        "oeis:A306996"
+      ],
+      "decision": "retain-pending-equivalence",
+      "noteZh": "两个计数对象中的素数线性表达式分别为 2p+q 与 4p+q，正性条件相同不构成等价证明。"
+    },
+    {
+      "id": "2fbd71c03b41b1eeeae1d99a",
+      "records": [
+        "oeis:A111984",
+        "oeis:A202210"
+      ],
+      "decision": "retain-pending-equivalence",
+      "noteZh": "两个生成函数中的权重分别为 8^n 和 3^n，虽然同余形式一致，系数数列不同。"
+    },
+    {
+      "id": "3428fd0cf53f9dbc1c3f9e4e",
+      "records": [
+        "oeis:A292500",
+        "oeis:A292501",
+        "oeis:A292502"
+      ],
+      "decision": "retain-pending-equivalence",
+      "noteZh": "三个生成函数分别为指数形式、带 (1-x)^n 因子的指数形式和对数形式；相同增长率表达式不等于同一命题。"
+    },
+    {
+      "id": "34640cf43c3f3e4c7f07b62c",
+      "records": [
+        "oeis:A073825",
+        "oeis:A337347"
+      ],
+      "decision": "retain-pending-equivalence",
+      "noteZh": "两个数列分别涉及幂和素性及递推素数构造；第二个定义存在截断，不能依据相同无穷性描述归并。"
+    },
+    {
+      "id": "380d47f717e7f1ed9211ce66",
+      "records": [
+        "oeis:A132303",
+        "oeis:A132304",
+        "oeis:A132305"
+      ],
+      "decision": "retain-pending-equivalence",
+      "noteZh": "三个数列分别取三项式系数的三次、四次、五次幂求和，超同余形式相同但对象不同。"
+    },
+    {
+      "id": "41671a7cb889542fdbdf3975",
+      "records": [
+        "oeis:A192941",
+        "oeis:A192942"
+      ],
+      "decision": "retain-pending-equivalence",
+      "noteZh": "同一多项式约化后分别取常数项和一次项系数，共享递推式不意味着初值及数列相同。"
+    },
+    {
+      "id": "463b24efef7344c126c308f8",
+      "records": [
+        "oeis:A343397",
+        "oeis:A343411",
+        "oeis:A343460",
+        "oeis:A343528"
+      ],
+      "decision": "retain-pending-equivalence",
+      "noteZh": "四条记录使用不同的幂、取整或三角数表示式，正性猜想及计算验证范围相同不能证明这些表示问题等价。"
     }
   ]
 }
