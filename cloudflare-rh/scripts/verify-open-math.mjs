@@ -7,12 +7,12 @@ import {spawn} from "node:child_process";
 import {parseArgs} from "node:util";
 const {values:v}=parseArgs({options:{job:{type:"string"},harness:{type:"string"},image:{type:"string"},out:{type:"string",default:"verification-report.json"},operator:{type:"string"},help:{type:"boolean"},"self-test":{type:"boolean"}}});
 const digest=s=>createHash("sha256").update(s,"utf8").digest("hex");
-const hashRe=/^[a-f0-9]{64}$/,shaRe=/^[a-f0-9]{40,64}$/,uuidRe=/^[a-f0-9-]{36}$/,imageRe=/^[a-z0-9][a-z0-9./:_-]*@sha256:[a-f0-9]{64}$/;
+const hashRe=/^[a-f0-9]{64}$/,shaRe=/^[a-f0-9]{40,64}$/,uuidRe=/^[a-f0-9-]{36}$/,imageRe=/^(?:[a-z0-9][a-z0-9./:_-]*@)?sha256:[a-f0-9]{64}$/;
 const marker="  __OM_TACTICS__";
 const tacticRe=/^(?:intro|intros|rintro|exact|apply|refine|constructor|left|right|assumption|rfl|trivial|simp|simpa|rw|rwa|norm_num|ring|ring_nf|linarith|nlinarith|omega|positivity|decide|contradiction|exfalso|symm|trans|congr|use|have|show|change|cases|rcases|induction|rename_i|subst|push_neg|by_contra|by_cases|aesop)(?:\s|$)/u;
 const banned=/(?:\b(?:sorry|admit|axiom|unsafe|opaque|partial|mutual|import|namespace|section|end|theorem|lemma|def|macro|elab|run_tac|run_cmd|native_decide|set_option|initialize|attribute|syntax|include|omit|universe|variable|open|export|extern|eval|IO|System|Lean)\b|--|\/-| -\/|[#\x60"';{}]|[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069])/u;
 function tactics(s){
- if(typeof s!=="string"||!s.trim()||s.length>60000||banned.test(s))throw Error("提交不是受限 tactic 片段，或包含禁止的命令/字符");
+ if(typeof s!=="string"||!s.trim()||s.length>60000||banned.test(s.replace(/\r\n/g,"\n")))throw Error("提交不是受限 tactic 片段，或包含禁止的命令/字符");
  const lines=s.replace(/\r\n/g,"\n").split("\n").filter(x=>x.trim());
  if(lines.length>1000)throw Error("证明行数超限");
  for(const line of lines){const t=line.trim();if(!tacticRe.test(t))throw Error("不支持的 tactic："+t.slice(0,70));if(!/^[\p{L}\p{N}\p{M}_\s.,:()[\]⟨⟩⟪⟫∧∨¬≤≥≠=+\-*/^<>→←↔∀∃∈∉⊆⊂∪∩∅ℕℤℚℝℂλ·!?|]*$/u.test(t))throw Error("包含不受支持的证明字符")}
@@ -24,8 +24,9 @@ function assemble(h,s){
 }
 function axioms(log){
  const m=[...log.matchAll(/'om_target' depends on axioms:\s*\[([^\]]*)\]/g)];
- if(m.length===1)return m[0][1].split(",").map(x=>x.trim()).filter(Boolean);
- if(m.length===0&&/'om_target' does not depend on any axioms/.test(log))return [];
+ const no=[...log.matchAll(/'om_target' does not depend on any axioms/g)];
+ if(m.length===1&&no.length===0)return m[0][1].split(",").map(x=>x.trim()).filter(Boolean);
+ if(m.length===0&&no.length===1)return [];
  return null
 }
 const allowed=new Set(["propext","Classical.choice","Quot.sound"]);
@@ -45,6 +46,8 @@ if(v["self-test"]){
  assert.equal(evaluate(0,"'om_target' depends on axioms: [propext, Classical.choice, Quot.sound]",false).status,"compiled");
  assert.equal(evaluate(0,"'om_target' depends on axioms: [sorryAx]",false).status,"policy_rejected");
  assert.equal(evaluate(0,"",false).status,"policy_rejected");
+ assert.equal(evaluate(0,"'om_target' does not depend on any axioms\n'om_target' does not depend on any axioms",false).status,"policy_rejected");
+ assert.ok(assemble(h,"intro h\r\nexact h").includes("  intro h\n  exact h"));
  assert.equal(evaluate(0,"",true).status,"timeout");
  console.log("受限 tactic、公理解析及 fail-closed 自测通过（未执行 Lean）");process.exit(0)
 }
@@ -69,7 +72,7 @@ try{
    const finish=x=>{if(finished)return;finished=true;clearTimeout(timer);resolveRun({log,timed,overflow,...x})};
    p.on("error",e=>finish({error:e.message,exit:-1}));p.on("close",code=>finish({exit:code}))
   });
-  const verdict=result.error?{status:"runner_error",axioms:[]}:result.overflow?{status:"policy_rejected",axioms:[]}:evaluate(result.exit,result.log,result.timed);
+  const verdict=result.error?{status:"runner_error",axioms:[]}:result.timed?{status:"timeout",axioms:[]}:result.overflow?{status:"policy_rejected",axioms:[]}:evaluate(result.exit,result.log,result.timed);
   Object.assign(report,verdict,{report:(result.error||result.log||"无运行日志").slice(0,40000)})
  }
 }catch(e){report.status="runner_error";report.report=String(e.message||e).slice(0,40000)}finally{if(dir)await rm(dir,{recursive:true,force:true})}
