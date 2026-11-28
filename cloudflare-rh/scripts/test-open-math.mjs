@@ -259,3 +259,16 @@ assert.equal(combinedIndex.rows.find(x=>x.id==="source-erdos-1").additionalSourc
 assert.equal(globalModule.globalCatalog(guides,combinedIndex,new URLSearchParams({source:"Kourovka Notebook"})).total,1);
 assert.equal(spawnSync(process.execPath,['cloudflare-rh/scripts/import-open-math-unsolved.mjs','--self-test'],{encoding:'utf8'}).status,0);
 console.log('158 source files and cross-dataset metadata merge tests passed');
+
+// Full corpus files are not equivalent to mathematical problem records.
+const helperFixture={...formalManifest,complete:true,expectedFiles:formalManifest.files.length+1,files:[...formalManifest.files,{id:"source-formal-ffffffffffffffffffffffff",path:"FormalConjecturesForMathlib/Combinatorics/Example.lean"}]};
+const withHelper=globalModule.mergeIndexes([...indexFiles,thesisIndex],helperFixture);
+assert.equal(withHelper.formalCount,formalManifest.files.length+1);
+assert.equal(withHelper.formalSupportCount,1);
+assert.equal(withHelper.formalExpectedCount,formalManifest.files.length+1);
+assert.equal(withHelper.formalGroups["FormalConjecturesForMathlib/Combinatorics"],1);
+assert.equal(withHelper.formalComplete,true);
+assert.equal(withHelper.rows.length,expanded.rows.length);
+assert.equal(globalModule.mergeIndexes([...indexFiles,thesisIndex],{...helperFixture,expectedFiles:999}).formalComplete,false);
+assert.equal(globalModule.mergeIndexes([...indexFiles,thesisIndex],{...helperFixture,expectedFiles:undefined}).formalComplete,false);
+console.log("Verified corpus coverage and separate support-library counts");
