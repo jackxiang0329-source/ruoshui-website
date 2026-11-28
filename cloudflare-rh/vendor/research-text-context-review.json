@@ -397,6 +397,43 @@
       ],
       "decision": "retain-pending-equivalence",
       "noteZh": "第二条要求表示中的两个素数互异，第一条允许相等。对于 n≥5，第一条不存在蕴含第二条不存在，反向需要排除涉及相同素数的额外表示；保留两个定义。"
+    },
+    {
+      "id": "c53157630964d45a0756531c",
+      "records": [
+        "oeis:A261580",
+        "oeis:A309580",
+        "oeis:A309581"
+      ],
+      "decision": "retain-pending-equivalence",
+      "noteZh": "三个素数子集分别由阶的奇偶性以及 Pell 数列模素数基本周期中零的次数定义。共同援引 Hasse 密度结果只是类比，摘录缺少上文猜想本身，需核对完整定义及密度陈述，不能归并。"
+    },
+    {
+      "id": "c7f908d6c73880f6f9a32ed0",
+      "records": [
+        "oeis:A255807",
+        "oeis:A255819"
+      ],
+      "decision": "retain-pending-equivalence",
+      "noteZh": "指数生成函数中权重分别为 k² 与 k³；周期同余式相同，但对象不同。原摘录另称猜想成立，须核对 Bala 链接和各自适用的证明，不将其一直接当作另一的证明。"
+    },
+    {
+      "id": "cc1157963f29cebd8aa8d110",
+      "records": [
+        "oeis:A284814",
+        "oeis:A284815"
+      ],
+      "decision": "retain-pending-equivalence",
+      "noteZh": "余数向量次序不同，且截断题名的数字指代可能不同。相同的最终为零断言不足以确认同一个存在性条件，需读取完整题名和无解时取零的约定。"
+    },
+    {
+      "id": "ccfff71a89df8815c6ced4c2",
+      "records": [
+        "oeis:A113040",
+        "oeis:A261061"
+      ],
+      "decision": "retain-pending-equivalence",
+      "noteZh": "第一条计数所有符号组合且右端为1，第二条固定首项正号且右端为−1。整体变号可对应右端符号，但固定首项限制导致只得到一个子集；须证明两类计数的指数增长率关系，不直接合并。"
     }
   ]
 }
