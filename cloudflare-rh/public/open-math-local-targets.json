@@ -530,6 +530,38 @@
       "statement": "任意实数 a、b，ab=0 当且仅当 a=0 或 b=0。",
       "leanType": "∀ a b : ℝ, a * b = 0 ↔ a = 0 ∨ b = 0",
       "note": "校准析取与双向命题；依赖实数无零因子。"
+    },
+    {
+      "id": "source-local-factorial-minus-one-primes",
+      "title": "阶乘减一素数无穷性候选",
+      "category": "open-candidate",
+      "statement": "对每个自然数 N，存在大于 N 且不小于 3 的自然数 n，使 n!−1 为素数。",
+      "leanType": "∀ N : ℕ, ∃ n : ℕ, N < n ∧ 3 ≤ n ∧ Nat.Prime (Nat.factorial n - 1)",
+      "note": "与阶乘加一目标的符号及整除条件不同，暂列研究候选。"
+    },
+    {
+      "id": "source-local-prime-gap-ratio",
+      "title": "素数间隔与平方根的渐近候选",
+      "category": "open-candidate",
+      "statement": "对任意正实数 ε，存在自然数 N，使每对满足 N<p<q 的相邻素数都满足 (q−p)/√p<ε。",
+      "leanType": "∀ ε : ℝ, 0 < ε → ∃ N : ℕ, ∀ p q : ℕ, N < p → p < q → Nat.Prime p → Nat.Prime q → (∀ r : ℕ, p < r → r < q → ¬ Nat.Prime r) → ((q : ℝ) - (p : ℝ)) / Real.sqrt (p : ℝ) < ε",
+      "note": "明确为渐近候选，不声称与安德里卡猜想等价。"
+    },
+    {
+      "id": "source-local-real-midpoint-strict-convex",
+      "title": "平方函数严格中点凸性",
+      "category": "known-calibration",
+      "statement": "任意不相等的实数 a、b，满足 ((a+b)/2)² < (a²+b²)/2。",
+      "leanType": "∀ a b : ℝ, a ≠ b → ((a + b) / 2)^2 < (a^2 + b^2) / 2",
+      "note": "相对于非严格版本补充严格条件；独立校准目标，不作为新研究问题计数。"
+    },
+    {
+      "id": "source-local-real-lagrange-two",
+      "title": "二维拉格朗日恒等式",
+      "category": "known-calibration",
+      "statement": "任意实数 a、b、c、d，满足 (a²+b²)(c²+d²)−(ac+bd)²=(ad−bc)²。",
+      "leanType": "∀ a b c d : ℝ, (a^2 + b^2)*(c^2 + d^2) - (a*c + b*d)^2 = (a*d - b*c)^2",
+      "note": "给出柯西不等式的精确余项；不是新的开放问题。"
     }
   ]
 }

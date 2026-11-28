@@ -109,6 +109,14 @@
     {
       "id": "source-local-real-zero-product",
       "tactics": "intro a b\nexact mul_eq_zero"
+    },
+    {
+      "id": "source-local-real-midpoint-strict-convex",
+      "tactics": "intro a b h\nhave hn : a - b ≠ 0 := sub_ne_zero.mpr h\nhave hp : 0 < (a-b)^2 := sq_pos_of_ne_zero hn\nnlinarith"
+    },
+    {
+      "id": "source-local-real-lagrange-two",
+      "tactics": "intro a b c d\nring"
     }
   ]
 }

@@ -71,11 +71,19 @@ async function renderLicensedResearchText(root,row,isCurrent){
 function renderFormalSources(root,files){if(!Array.isArray(files)||!files.length)return;const s=section(root,"本地原始 Lean 文件");s.append(node("p","以下是固定版本的原始形式化源码，不等于已经证明原数学命题；保留 sorry、定义及源注释。","notice"),link("Apache-2.0 许可及作者说明","/open-math-formal/LICENSE.txt"));for(const f of files){const box=node("article",undefined,"problem"),pre=node("pre","点击读取本地原件。","om-code"),b=button("展开原始 Lean 文件",async()=>{b.disabled=true;try{const r=await fetch(f.local,{signal:AbortSignal.timeout(12000)});if(!r.ok)throw Error("HTTP "+r.status);const code=await r.text();if(!code.trim()||code.length>4*1024*1024)throw Error("源码为空或超限");pre.textContent=code;b.textContent="原件已加载"}catch(e){pre.textContent="本地原件读取失败："+e.message;b.disabled=false}});box.append(node("h4",f.path),node("p","版本 "+f.revision,"muted"),b,node("span"," · "),link("原始 GitHub 文件 ↗",f.url),pre);if(f.declarations?.length){const ds=node("details");ds.append(node("summary","源码分类陈述（"+f.declarations.length+" 条）"),node("p","分类来自上游源码标记；未经本站 Lean 编译或数学复审。","muted"));for(const dec of f.declarations){const label=dec.category==="research open"?"上游标记开放":dec.category==="research solved"?"上游标记已解决":dec.category;ds.append(node("p",dec.name+" · "+label+" · 第"+dec.line+"行","muted"),link("查看对应源码行",f.url+"#L"+dec.line))}box.append(ds)}s.append(box)}}
 async function showKnownEvidence(root,x,isCurrent){
  if(x.category!=="known-calibration")return;
- try{const res=await fetch("/open-math-known-evidence.json",{signal:AbortSignal.timeout(10000)});if(!res.ok)return;const d=await res.json(),e=d.rows?.find(v=>v.id===x.id&&v.status==="known-calibration-compiled");if(!e||!isCurrent())return;
+ const s=section(root,"已知定理 · 内核校准证据");
+ const status=node("p","正在核对历史校准记录…","om-evidence-status");s.append(status);status.setAttribute("role","status");
+ const fail=msg=>{if(isCurrent()){status.textContent=msg;status.className="om-evidence-status pending"}};
+ try{const res=await fetch("/open-math-known-evidence.json",{signal:AbortSignal.timeout(10000)});if(!res.ok){fail("校准记录暂不可用，不能确认此版本已通过。");return}
+ const d=await res.json(),e=d.rows?.find(v=>v.id===x.id&&v.status==="known-calibration-compiled");if(!isCurrent())return;if(!e){fail("尚无此目标的历史内核校准证据。");return}
  const hash=[...new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(x.leanType)))].map(v=>v.toString(16).padStart(2,"0")).join("");
- if(e.leanTypeSha256!==hash||!isCurrent()||!Number.isSafeInteger(d.runId)||!Number.isSafeInteger(d.jobId)||!Array.isArray(e.axioms)||e.axioms.some(a=>!["propext","Classical.choice","Quot.sound"].includes(a)))return;
- const s=section(root,"已知定理 · 内核校准证据");s.append(node("p","此版本的形式化命题已有真实 Lean 编译通过记录；不代表原创成果或独立中文审校。","notice"),node("p","Lean "+d.lean+" · Mathlib "+d.mathlib,"muted"),node("p","公理依赖："+(e.axioms.join("、")||"无"),"muted"),node("p","陈述 SHA-256："+hash,"muted"),node("p","证明 SHA-256："+e.proofSha256,"muted"),link("查看可信 CI 校准日志","https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/"+d.runId+"/job/"+d.jobId));
- }catch{}
+ if(!isCurrent())return;
+ if(e.leanTypeSha256!==hash||!Number.isSafeInteger(d.runId)||d.runId<=0||!Number.isSafeInteger(d.jobId)||d.jobId<=0||!/^[a-f0-9]{64}$/.test(e.proofSha256)||!/^[a-f0-9]{40}$/.test(d.commit)||!Array.isArray(e.axioms)||e.axioms.some(a=>!["propext","Classical.choice","Quot.sound"].includes(a))){fail("证据与当前陈述或校准记录不匹配，暂不显示通过状态。");return}
+ status.textContent="已通过 Lean 内核校准 · 当前陈述哈希匹配";status.className="om-evidence-status verified";
+ const facts=node("dl",undefined,"om-evidence-grid");for(const [label,value] of [["Lean",d.lean],["Mathlib 固定版本",d.mathlib],["公理依赖",e.axioms.join("、")||"无"],["校准提交",d.commit]]){const pair=node("div");pair.append(node("dt",label),node("dd",value));facts.append(pair)}
+ const details=node("details",undefined,"om-evidence-details");details.append(node("summary","展开审计哈希"),node("p","陈述 SHA-256："+hash,"muted"),node("p","证明 SHA-256："+e.proofSha256,"muted"));
+ s.append(node("p","仅表示该已知定理的历史证明已编译，不代表原创研究成果或中文独立审校。","muted"),facts,details,link("查看真实 CI 校准日志","https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/"+d.runId+"/job/"+d.jobId));
+ }catch{fail("校准证据读取或哈希核对失败；暂不确认通过。")}
 }
 
 export async function openProblem(id,{updateURL=true}={}){if(typeof id!=="string"||!/^[A-Za-z0-9._'-]{1,300}$/.test(id))return;const n=++detailSeq;detailAbort?.abort();detailAbort=new AbortController();current=id;const root=$("omDetailBody"),detail=$("detail");detail.hidden=false;root.replaceChildren(node("p","正在读取问题详情…"));if(updateURL){const url=new URL(location.href);url.searchParams.set("problem",id);url.hash="detail";history.pushState(null,"",url);window.dispatchEvent(new Event("om:navigate"));detail.scrollIntoView({block:"start"})}
