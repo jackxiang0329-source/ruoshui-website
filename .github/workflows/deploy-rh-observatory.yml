@@ -6,6 +6,7 @@ on:
     paths:
       - 'cloudflare-rh/**'
       - 'scripts/build-rh.mjs'
+      - 'scripts/sync-rh-corpus.mjs'
       - 'scripts/deploy/deploy-rh.cmd'
       - '.github/workflows/deploy-rh-observatory.yml'
 permissions:
@@ -26,6 +27,7 @@ jobs:
         with:
           node-version: '22'
       - name: Checkout licensed formal-conjecture snapshot
+        if: ${{ hashFiles('cloudflare-rh/vendor/formal-snapshot.json.gz') == '' }}
         uses: actions/checkout@v4
         with:
           repository: google-deepmind/formal-conjectures
@@ -34,12 +36,13 @@ jobs:
           persist-credentials: false
           fetch-depth: 1
       - name: Download pinned UnsolvedMath metadata source
+        if: ${{ hashFiles('cloudflare-rh/public/open-math-unsolved-index.json') == '' }}
         run: |
           curl --fail --location --silent --show-error --retry 3 --max-time 240 --max-filesize 125829120 'https://huggingface.co/datasets/ulamai/UnsolvedMath/resolve/d371ee917ac9647fbb06cd6fc529deec6f3dda82/problems.json' -o "$RUNNER_TEMP/unsolvedmath-problems.json"
       - name: Build and validate website
         env:
-          OM_UNSOLVED_SOURCE_JSON: ${{ runner.temp }}/unsolvedmath-problems.json
-          OM_FORMAL_SOURCE_ROOT: ${{ github.workspace }}/.formal-conjectures-upstream
+          OM_UNSOLVED_SOURCE_JSON: ${{ hashFiles('cloudflare-rh/public/open-math-unsolved-index.json') == '' && format('{0}/unsolvedmath-problems.json', runner.temp) || '' }}
+          OM_FORMAL_SOURCE_ROOT: ${{ hashFiles('cloudflare-rh/vendor/formal-snapshot.json.gz') == '' && format('{0}/.formal-conjectures-upstream', github.workspace) || '' }}
         run: node scripts/build-rh.mjs
       - name: Verify independently bundled corpus
         run: |

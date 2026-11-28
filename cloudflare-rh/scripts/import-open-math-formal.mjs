@@ -2,6 +2,8 @@
 import {readFile,writeFile,mkdir,lstat,rm} from "node:fs/promises";
 import {resolve,dirname,join} from "node:path";
 import {createHash} from "node:crypto";
+import {gunzipSync} from "node:zlib";
+import {fileURLToPath} from "node:url";
 import {spawnSync} from "node:child_process";
 import assert from "node:assert/strict";
 const revision="f606af160664c5a10952e9a957b100a1cd45bbeb",repository="google-deepmind/formal-conjectures";
@@ -21,6 +23,7 @@ if(process.argv.includes("--self-test")){
  assert.throws(()=>describe("FormalConjectures/A.lean",Buffer.alloc(0)));assert.throws(()=>verifyOriginal(lock.files[0].path,Buffer.from("tampered")));assert.equal(gitBlob(Buffer.from("hello\n")),"ce013625030ba8dba906f756967f9e9ca394464a");console.log("Formal import validation passed");process.exit(0);
 }
 const output=resolve(process.argv[2]||"dist-rh"),root=process.env.OM_FORMAL_SOURCE_ROOT?resolve(process.env.OM_FORMAL_SOURCE_ROOT):null;
+const bundlePath=process.env.OM_FORMAL_BUNDLE_PATH||fileURLToPath(new URL("../vendor/formal-snapshot.json.gz",import.meta.url));
 const seedFiles=["open-math-formal-seed.json",...["001-015","016-030","031-045","046-060","061-075","076-090","103-118","119-135","136-150","151-164","165-181","182-195","green-001-015","oeis-001-010","oeis-011-024","arxiv-001-011","arxiv-012-024"].map(x=>"open-math-formal-seed-"+x+".json")];
 const seed={records:[]};
 for(const name of seedFiles){const d=JSON.parse(await readFile(new URL("../public/"+name,import.meta.url),"utf8"));if(d.repository!==repository||d.revision!==revision||d.license!=="Apache-2.0"||!Array.isArray(d.records))throw Error("Unexpected seed provenance "+name);seed.records.push(...d.records)}
@@ -38,7 +41,18 @@ if(root){
  for(const entry of seed.records){const match=files.find(f=>f.path===entry.path);if(!match||match.sha256!==sha(Buffer.from(entry.source,"utf8")))throw Error("Pinned source differs from verified seed: "+entry.path)}
  await writeFile(join(assets,"LICENSE.txt"),license);try{await writeFile(join(assets,"NOTICE.txt"),await readFile(join(root,"NOTICE")))}catch(e){if(e.code!=="ENOENT")throw e}complete=true;
 }else{
+ let compressed;try{compressed=await readFile(bundlePath)}catch(e){if(e.code!=="ENOENT")throw e}
+ if(compressed){
+  if(compressed.length>16*1024*1024)throw Error("Oversized compressed formal snapshot");
+  const bundle=JSON.parse(gunzipSync(compressed,{maxOutputLength:64*1024*1024}).toString("utf8"));
+  if(bundle.schema!==1||bundle.repository!==repository||bundle.revision!==revision||!Array.isArray(bundle.records)||bundle.records.length!==lock.count||typeof bundle.license!=="string"||!bundle.license.includes("Apache License")||!bundle.license.includes("Version 2.0"))throw Error("Invalid formal bundle");
+  for(const record of bundle.records){if(typeof record.source!=="string")throw Error("Invalid bundle record");const bytes=Buffer.from(record.source,"utf8");verifyOriginal(record.path,bytes);await add(record.path,bytes)}
+  if(seen.size!==lock.count||lock.files.some(f=>!seen.has(f.path)))throw Error("Incomplete formal bundle");
+  await writeFile(join(assets,"LICENSE.txt"),bundle.license);if(typeof bundle.notice==="string"&&bundle.notice)await writeFile(join(assets,"NOTICE.txt"),bundle.notice);
+  complete=true;
+ }else{
  for(const entry of seed.records)await add(entry.path,Buffer.from(entry.source,"utf8"));
  await writeFile(join(assets,"LICENSE.txt"),await readFile(new URL("../public/open-math-source-license.txt",import.meta.url)));
+ }
 }
 files.sort((a,b)=>a.path.localeCompare(b.path));await writeFile(join(output,"open-math-formal-manifest.json"),JSON.stringify({schema:1,repository,revision,license:"Apache-2.0",complete,expectedFiles:lock.count,expectedBytes:lock.totalBytes,files}));console.log(JSON.stringify({formalFiles:files.length,complete,revision,mode:complete?"pinned repository snapshot":"bundled seed only"}));
