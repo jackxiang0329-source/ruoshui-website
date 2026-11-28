@@ -1669,7 +1669,7 @@ export const guides={
   "Erdos61.erdos_61": {
     "title": "埃尔德什–哈伊瑙尔猜想",
     "field": "图论",
-    "summary": "对任意有限简单图 H，是否存在 \\(c>0\\)，使不含 H 作为诱导子图的 n 顶点图具有大小至少 \\(n^c\\) 的团或独立集？",
+    "summary": "对任意有限简单图 H，是否存在 \\(c>0\\)，使充分大的 n 下不含 H 作为诱导子图的 n 顶点图具有大小至少 \\(n^c\\) 的团或独立集？",
     "caution": "按固定版本正式陈述翻译；未独立审校或编译，不据此认定解题状态。",
     "mode": "statement-draft",
     "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/61.lean",
@@ -1678,7 +1678,7 @@ export const guides={
   "Erdos61.erdos_61.variants.erha89": {
     "title": "埃尔德什–哈伊瑙尔的指数根号对数界",
     "field": "图论",
-    "summary": "对任意有限简单图 H，证明存在 \\(c>0\\)，使不含诱导 H 的 n 顶点图具有大小至少 \\(\\exp(c\\sqrt{\\log n})\\) 的团或独立集。",
+    "summary": "对任意有限简单图 H，证明存在 \\(c>0\\)，使充分大的 n 下不含诱导 H 的 n 顶点图具有大小至少 \\(\\exp(c\\sqrt{\\log n})\\) 的团或独立集。",
     "caution": "按固定版本正式陈述翻译；未独立审校或编译，不据此认定解题状态。",
     "mode": "statement-draft",
     "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/61.lean",
@@ -1687,7 +1687,7 @@ export const guides={
   "Erdos61.erdos_61.variants.bnss23": {
     "title": "埃尔德什–哈伊瑙尔的迭代对数改进",
     "field": "图论",
-    "summary": "对任意有限简单图 H，证明存在 \\(c>0\\)，使不含诱导 H 的 n 顶点图具有大小至少 \\(\\exp(c\\sqrt{\\log n\\log\\log n})\\) 的团或独立集。",
+    "summary": "对任意有限简单图 H，证明存在 \\(c>0\\)，使充分大的 n 下不含诱导 H 的 n 顶点图具有大小至少 \\(\\exp(c\\sqrt{\\log n\\log\\log n})\\) 的团或独立集。",
     "caution": "按固定版本正式陈述翻译；未独立审校或编译，不据此认定解题状态。",
     "mode": "statement-draft",
     "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/61.lean",
@@ -1696,7 +1696,7 @@ export const guides={
   "Erdos61.erdos_61.variants.p5": {
     "title": "禁诱导五顶点路的埃尔德什–哈伊瑙尔界",
     "field": "图论",
-    "summary": "证明存在 \\(c>0\\)，使任何不含诱导五顶点路 \\(P_5\\) 的 n 顶点图具有大小至少 \\(n^c\\) 的团或独立集。",
+    "summary": "证明存在 \\(c>0\\)，使充分大的 n 下任何不含诱导五顶点路 \\(P_5\\) 的 n 顶点图具有大小至少 \\(n^c\\) 的团或独立集。",
     "caution": "按固定版本正式陈述翻译；未独立审校或编译，不据此认定解题状态。",
     "mode": "statement-draft",
     "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/61.lean",
@@ -1705,7 +1705,7 @@ export const guides={
   "Erdos61.erdos_61.variants.c5": {
     "title": "禁诱导五圈的埃尔德什–哈伊瑙尔界",
     "field": "图论",
-    "summary": "证明存在 \\(c>0\\)，使任何不含诱导五圈 \\(C_5\\) 的 n 顶点图具有大小至少 \\(n^c\\) 的团或独立集。",
+    "summary": "证明存在 \\(c>0\\)，使充分大的 n 下任何不含诱导五圈 \\(C_5\\) 的 n 顶点图具有大小至少 \\(n^c\\) 的团或独立集。",
     "caution": "按固定版本正式陈述翻译；未独立审校或编译，不据此认定解题状态。",
     "mode": "statement-draft",
     "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/61.lean",
@@ -2011,7 +2011,7 @@ export const guides={
   "Erdos80.erdos_80.parts.i": {
     "title": "三角形书册数的正幂下界问题",
     "field": "图论",
-    "summary": "令 \\(f_c(n)\\) 为所有具有 n 个顶点、至少 \\(cn^2\\) 条边且每条边至少位于一个三角形中的图，其最大书册大小的最小保证值。书册大小指共享一条边的不同三角形数。正式目标为否定：对每个 \\(0<c<1/2\\)，均存在 \\(\\varepsilon>0\\)，使充分大的 n 有 \\(n^\\varepsilon<f_c(n)\\)。",
+    "summary": "令 \\(f_c(n)\\) 为所有具有 n 个顶点、至少 \\(cn^2\\) 条边且每条边至少位于一个三角形中的图，其最大书册大小的最小保证值。书册大小指共享一条边的不同三角形数。正式目标为下述命题的否定：对每个 \\(0<c<1/2\\)，均存在 \\(\\varepsilon>0\\)，使充分大的 n 有 \\(n^\\varepsilon<f_c(n)\\)。",
     "caution": "按固定版本正式陈述翻译；未独立审校或编译，不据此认定解题状态。",
     "mode": "statement-draft",
     "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/80.lean",
@@ -2033,6 +2033,231 @@ export const guides={
     "caution": "按固定版本正式陈述翻译；未独立审校或编译，不据此认定解题状态。",
     "mode": "statement-draft",
     "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/80.lean",
+    "license": "Apache-2.0（Formal Conjectures Authors）"
+  },
+  "Erdos81.erdos_81": {
+    "title": "弦图的团边划分",
+    "field": "图论",
+    "summary": "设 G 为 n 顶点弦图，即不含长度大于3的诱导圈。是否存在绝对常数 C，使任意此类 G 的边均可划分为至多 \\(n^2/6+Cn\\) 个团的边集？",
+    "caution": "按固定版本正式陈述翻译；未独立审校或编译，不据此认定解题状态。",
+    "mode": "statement-draft",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/81.lean",
+    "license": "Apache-2.0（Formal Conjectures Authors）"
+  },
+  "Erdos81.erdos_81.variants.split": {
+    "title": "分裂图的团边划分上界",
+    "field": "图论",
+    "summary": "证明存在常数 C，使任意 n 顶点分裂图 G 的边均可划分为至多 \\(3n^2/16+Cn\\) 个团的边集。分裂图指顶点集可划分为一个团和一个独立集的图。",
+    "caution": "按固定版本正式陈述翻译；未独立审校或编译，不据此认定解题状态。",
+    "mode": "statement-draft",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/81.lean",
+    "license": "Apache-2.0（Formal Conjectures Authors）"
+  },
+  "Erdos82.erdos_82": {
+    "title": "大正则诱导子图的规模",
+    "field": "图论",
+    "summary": "令 F(n) 为使每个 n 顶点简单图均含至少 F(n) 个顶点的正则诱导子图的最大保证整数。是否有 \\(\\lim_{n\\to\\infty}F(n)/\\log n=+\\infty\\)？",
+    "caution": "按固定版本正式陈述翻译；未独立审校或编译，不据此认定解题状态。",
+    "mode": "statement-draft",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/82.lean",
+    "license": "Apache-2.0（Formal Conjectures Authors）"
+  },
+  "Erdos82.erdos_82.variants.F_upper_bound": {
+    "title": "正则诱导子图保证规模的上界",
+    "field": "图论",
+    "summary": "对第82题定义的 F(n)，证明 \\(F(n)=O(\\sqrt n(\\log n)^{3/4})\\)。",
+    "caution": "按固定版本正式陈述翻译；未独立审校或编译，不据此认定解题状态。",
+    "mode": "statement-draft",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/82.lean",
+    "license": "Apache-2.0（Formal Conjectures Authors）"
+  },
+  "Erdos83.erdos_83": {
+    "title": "二交均匀集合族的极值界",
+    "field": "组合数学",
+    "summary": "设 \\(\\mathcal F\\) 为 \\([4n]\\) 的子集族，每个成员大小为 \\(2n\\)，且任意 \\(A,B\\in\\mathcal F\\) 满足 \\(|A\\cap B|\\ge2\\)。证明 \\(|\\mathcal F|\\le\\frac12\\left(\\binom{4n}{2n}-\\binom{2n}{n}^2\\right)\\)。",
+    "caution": "按固定版本正式陈述翻译；未独立审校或编译，不据此认定解题状态。",
+    "mode": "statement-draft",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/83.lean",
+    "license": "Apache-2.0（Formal Conjectures Authors）"
+  },
+  "Erdos83.erdos_83.variants.extremal": {
+    "title": "二交均匀集合族极值的可达性",
+    "field": "组合数学",
+    "summary": "证明存在 \\([4n]\\) 的 \\(2n\\) 元子集族 \\(\\mathcal F\\)，任意两成员交集大小至少为2，且 \\(|\\mathcal F|=\\frac12\\left(\\binom{4n}{2n}-\\binom{2n}{n}^2\\right)\\)。",
+    "caution": "按固定版本正式陈述翻译；未独立审校或编译，不据此认定解题状态。",
+    "mode": "statement-draft",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/83.lean",
+    "license": "Apache-2.0（Formal Conjectures Authors）"
+  },
+  "Erdos83.erdos_83.variants.ahlswede_khachatrian": {
+    "title": "完全相交定理",
+    "field": "组合数学",
+    "summary": "设 \\(2\\le t\\le k\\le m\\)，\\(\\mathcal F\\) 为 \\([m]\\) 的 k 元子集族，任意两成员交集大小至少 t。证明存在自然数 r，使 \\(|\\mathcal F|\\) 不超过所有至少含 \\(\\{1,\\ldots,t+2r\\}\\) 中 \\(t+r\\) 个元素的 k 元子集所组成的族的大小（当 \\(t+2r>m\\) 时取与 \\([m]\\) 的交）。",
+    "caution": "按固定版本正式陈述翻译；未独立审校或编译，不据此认定解题状态。",
+    "mode": "statement-draft",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/83.lean",
+    "license": "Apache-2.0（Formal Conjectures Authors）"
+  },
+  "Erdos85.erdos_85": {
+    "title": "保证四圈存在的最小度阈值单调性",
+    "field": "图论",
+    "summary": "令 f(n) 为使任意最小度至少为 f(n) 的 n 顶点简单图均含 \\(C_4\\) 的最小自然数。是否对充分大的 n 有 \\(f(n+1)\\ge f(n)\\)？",
+    "caution": "按固定版本正式陈述翻译；未独立审校或编译，不据此认定解题状态。",
+    "mode": "statement-draft",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/85.lean",
+    "license": "Apache-2.0（Formal Conjectures Authors）"
+  },
+  "Erdos86.erdos_86": {
+    "title": "超立方体子图中的四圈",
+    "field": "图论",
+    "summary": "令 \\(Q_n\\) 为 n 维超立方体图，具有 \\(2^n\\) 个顶点和 \\(n2^{n-1}\\) 条边。是否对每个 \\(\\varepsilon>0\\)，充分大的 n 下，任意边数至少为 \\((1/2+\\varepsilon)n2^{n-1}\\) 的 \\(Q_n\\) 子图均含四圈 \\(C_4\\)？",
+    "caution": "按固定版本正式陈述翻译；未独立审校或编译，不据此认定解题状态。",
+    "mode": "statement-draft",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/86.lean",
+    "license": "Apache-2.0（Formal Conjectures Authors）"
+  },
+  "Erdos87.erdos_87.parts.i": {
+    "title": "给定色数图的 Ramsey 数指数比例下界",
+    "field": "图论",
+    "summary": "设 \\(0<\\varepsilon<1\\)。是否对充分大的 k，任意色数为 k 的有限简单图 G 都满足 \\(R(G)>(1-\\varepsilon)^kR(k)\\)，其中 R(G) 为对角图 Ramsey 数，R(k) 为完全图 \\(K_k\\) 的对角 Ramsey 数？",
+    "caution": "按固定版本正式陈述翻译；未独立审校或编译，不据此认定解题状态。",
+    "mode": "statement-draft",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/87.lean",
+    "license": "Apache-2.0（Formal Conjectures Authors）"
+  },
+  "Erdos87.erdos_87.parts.ii": {
+    "title": "给定色数图的 Ramsey 数固定比例下界",
+    "field": "图论",
+    "summary": "是否存在 \\(c>0\\)，使充分大的 k 下，每个色数为 k 的有限简单图 G 都满足 \\(R(G)>cR(k)\\)？",
+    "caution": "按固定版本正式陈述翻译；未独立审校或编译，不据此认定解题状态。",
+    "mode": "statement-draft",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/87.lean",
+    "license": "Apache-2.0（Formal Conjectures Authors）"
+  },
+  "Erdos88.erdos_88": {
+    "title": "Ramsey 图诱导子图的全部小边数",
+    "field": "图论",
+    "summary": "对任意 \\(\\varepsilon>0\\)，证明存在 \\(\\delta>0\\)，使任意 n 顶点图 G 若团数与独立数均小于 \\(\\varepsilon\\log n\\)，则对每个满足 \\(0\\le m\\le\\delta n^2\\) 的整数 m，G 中存在恰有 m 条边的诱导子图。",
+    "caution": "按固定版本正式陈述翻译；未独立审校或编译，不据此认定解题状态。",
+    "mode": "statement-draft",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/88.lean",
+    "license": "Apache-2.0（Formal Conjectures Authors）"
+  },
+  "Erdos88.erdos_88.variants.erdos_mckay": {
+    "title": "Ramsey 图诱导边数的平方对数界",
+    "field": "图论",
+    "summary": "对任意 \\(\\varepsilon>0\\)，证明存在 \\(\\delta>0\\)，使任意 n 顶点图 G 若团数与独立数均小于 \\(\\varepsilon\\log n\\)，则每个满足 \\(0\\le m\\le\\delta(\\log n)^2\\) 的整数 m 均为 G 某个诱导子图的边数。",
+    "caution": "按固定版本正式陈述翻译；未独立审校或编译，不据此认定解题状态。",
+    "mode": "statement-draft",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/88.lean",
+    "license": "Apache-2.0（Formal Conjectures Authors）"
+  },
+  "Erdos88.erdos_88.variants.kwan_sah_sauermann_sawhney": {
+    "title": "Ramsey 图诱导边数的近全区间覆盖",
+    "field": "图论",
+    "summary": "固定 \\(C,\\eta>0\\)。证明充分大的 n 下，若 n 顶点图 G 的团数与独立数均小于 \\(C\\log_2 n\\)，则对每个满足 \\(0\\le m\\le(1-\\eta)e(G)\\) 的整数 m，G 都有恰含 m 条边的诱导子图。",
+    "caution": "按固定版本正式陈述翻译；未独立审校或编译，不据此认定解题状态。",
+    "mode": "statement-draft",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/88.lean",
+    "license": "Apache-2.0（Formal Conjectures Authors）"
+  },
+  "Erdos89.erdos_89": {
+    "title": "平面不同距离数猜想",
+    "field": "离散几何",
+    "summary": "设 D(n) 为平面 n 个互异点所确定的不同距离数的最小值。是否有 \\(D(n)\\gg n/\\sqrt{\\log n}\\)？",
+    "caution": "按固定版本正式陈述翻译；未独立审校或编译，不据此认定解题状态。",
+    "mode": "statement-draft",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/89.lean",
+    "license": "Apache-2.0（Formal Conjectures Authors）"
+  },
+  "Erdos89.erdos_89.variants.n_dvd_log_n": {
+    "title": "平面不同距离数的 Guth–Katz 下界",
+    "field": "离散几何",
+    "summary": "证明平面 n 个互异点确定的不同距离数至少为 \\(\\Omega(n/\\log n)\\)，亦即 \\(D(n)\\gg n/\\log n\\)。",
+    "caution": "按固定版本正式陈述翻译；未独立审校或编译，不据此认定解题状态。",
+    "mode": "statement-draft",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/89.lean",
+    "license": "Apache-2.0（Formal Conjectures Authors）"
+  },
+  "Erdos89.erdos_89.variants.grid_upper_bound": {
+    "title": "平面不同距离数的方格构造上界",
+    "field": "离散几何",
+    "summary": "证明 \\(D(n)=O(n/\\sqrt{\\log n})\\)，其中 D(n) 为平面 n 个互异点确定的不同距离数的最小值。",
+    "caution": "按固定版本正式陈述翻译；未独立审校或编译，不据此认定解题状态。",
+    "mode": "statement-draft",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/89.lean",
+    "license": "Apache-2.0（Formal Conjectures Authors）"
+  },
+  "Erdos89.erdos_89.variants.implies_n_dvd_log_n": {
+    "title": "不同距离猜想蕴涵对数下界",
+    "field": "离散几何",
+    "summary": "若 \\(D(n)\\gg n/\\sqrt{\\log n}\\) 成立，则证明 \\(D(n)\\gg n/\\log n\\)。",
+    "caution": "按固定版本正式陈述翻译；未独立审校或编译，不据此认定解题状态。",
+    "mode": "statement-draft",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/89.lean",
+    "license": "Apache-2.0（Formal Conjectures Authors）"
+  },
+  "Erdos90.erdos_90": {
+    "title": "平面单位距离数的近线性上界问题",
+    "field": "离散几何",
+    "summary": "令 U(n) 为平面 n 个互异点中距离等于1的无序点对数的最大值。正式目标为否定下述断言：存在实函数 \\(a(n)=O(1/\\log\\log n)\\)，使充分大的 n 均有 \\(U(n)=n^{1+a(n)}\\)。",
+    "caution": "按固定版本正式陈述翻译；未独立审校或编译，不据此认定解题状态。",
+    "mode": "statement-draft",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/90.lean",
+    "license": "Apache-2.0（Formal Conjectures Authors）"
+  },
+  "Erdos90.erdos_90.variants.polynomial_lower_bound": {
+    "title": "平面单位距离数的超线性幂次下界",
+    "field": "离散几何",
+    "summary": "证明存在 \\(c>0\\)，使无穷多个自然数 n 满足 \\(U(n)\\ge n^{1+c}\\)，其中 U(n) 为第90题定义的最大单位距离数。",
+    "caution": "按固定版本正式陈述翻译；未独立审校或编译，不据此认定解题状态。",
+    "mode": "statement-draft",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/90.lean",
+    "license": "Apache-2.0（Formal Conjectures Authors）"
+  },
+  "Erdos90.erdos_90.variants.sawin_explicit": {
+    "title": "单位距离数的显式指数下界",
+    "field": "离散几何",
+    "summary": "证明无穷多个自然数 n 满足 \\(U(n)\\ge n^{1.014114}\\)。",
+    "caution": "按固定版本正式陈述翻译；未独立审校或编译，不据此认定解题状态。",
+    "mode": "statement-draft",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/90.lean",
+    "license": "Apache-2.0（Formal Conjectures Authors）"
+  },
+  "Erdos90.erdos_90.variants.sawin_explicit_implies_polynomial_lower_bound": {
+    "title": "显式单位距离界蕴涵幂次下界",
+    "field": "离散几何",
+    "summary": "若 \\(U(n)\\ge n^{1.014114}\\) 对无穷多个 n 成立，则证明存在 \\(c>0\\)，使 \\(U(n)\\ge n^{1+c}\\) 对无穷多个 n 成立。",
+    "caution": "按固定版本正式陈述翻译；未独立审校或编译，不据此认定解题状态。",
+    "mode": "statement-draft",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/90.lean",
+    "license": "Apache-2.0（Formal Conjectures Authors）"
+  },
+  "Erdos90.erdos_90.variants.polynomial_lower_bound_implies_erdos_90": {
+    "title": "单位距离幂次下界否定近线性增长",
+    "field": "离散几何",
+    "summary": "若存在 \\(c>0\\)，使无穷多个 n 满足 \\(U(n)\\ge n^{1+c}\\)，则证明不存在 \\(a(n)=O(1/\\log\\log n)\\)，使充分大的 n 均有 \\(U(n)=n^{1+a(n)}\\)。",
+    "caution": "按固定版本正式陈述翻译；未独立审校或编译，不据此认定解题状态。",
+    "mode": "statement-draft",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/90.lean",
+    "license": "Apache-2.0（Formal Conjectures Authors）"
+  },
+  "Erdos90.sawin_lattice_reduction": {
+    "title": "单位距离问题的格点归约",
+    "field": "离散几何",
+    "summary": "设 \\(d\\ge1,R>1,\\rho>0\\)，\\(\\Lambda\\subseteq\\mathbb R^{2d}\\) 为整数子模，其非零向量范数均至少为 \\(\\rho\\)。设 \\(\\pi:\\Lambda\\to\\mathbb R^2\\) 为单射加法同态，S 为 \\(\\Lambda\\) 的有限子集，且每个 \\(v\\in S\\) 满足 \\(\\|v\\|\\le1,\\|\\pi(v)\\|=1\\)。证明存在非空有限点集 \\(U\\subseteq\\mathbb R^2\\)，满足 \\(|U|\\le(2R/\\rho+1)^{2d}\\) 且 \\((1-1/R)^{2d}|S||U|\\le2u(U)\\)，其中 u(U) 为无序单位距离点对数。",
+    "caution": "按固定版本正式陈述翻译；未独立审校或编译，不据此认定解题状态。",
+    "mode": "statement-draft",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/90.lean",
+    "license": "Apache-2.0（Formal Conjectures Authors）"
+  },
+  "Erdos90.sawin_totally_real_tower": {
+    "title": "有界根判别式的全实数域一致分裂",
+    "field": "代数数论",
+    "summary": "证明存在实数 B 及无限素数集 Q，所有 \\(q\\in Q\\) 均满足 \\(q\\equiv1\\pmod4\\)，使对任意自然数 N，存在全实数域 F，满足 \\([F:\\mathbb Q]\\ge N,\\ |\\operatorname{disc}(F)|^{1/[F:\\mathbb Q]}\\le B\\)，且每个 \\(q\\in Q\\) 在 F 中完全分裂。",
+    "caution": "按固定版本正式陈述翻译；未独立审校或编译，不据此认定解题状态。",
+    "mode": "statement-draft",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/90.lean",
     "license": "Apache-2.0（Formal Conjectures Authors）"
   }
 };
