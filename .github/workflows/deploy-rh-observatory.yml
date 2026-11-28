@@ -25,8 +25,22 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Checkout licensed formal-conjecture snapshot
+        uses: actions/checkout@v4
+        with:
+          repository: google-deepmind/formal-conjectures
+          ref: f606af160664c5a10952e9a957b100a1cd45bbeb
+          path: .formal-conjectures-upstream
+          persist-credentials: false
+          fetch-depth: 1
       - name: Build and validate website
+        env:
+          OM_FORMAL_SOURCE_ROOT: ${{ github.workspace }}/.formal-conjectures-upstream
         run: node scripts/build-rh.mjs
+      - name: Verify independently bundled corpus
+        run: |
+          node -e 'const d=require("./dist-rh/open-math-formal-manifest.json");if(!d.complete||d.files.length<1000)throw Error("Full formal source snapshot not bundled");console.log("Formal source files:",d.files.length)'
+          node -e 'const d=require("./dist-rh/open-math-thesis-index.json");if(d.entries.length!==5035)throw Error("Thesis index incomplete")'
       - name: Verify account authorization and production project
         run: |
           set -euo pipefail
@@ -75,6 +89,10 @@ jobs:
           grep -q '本站完整活动时间线' /tmp/om-home.html
           curl --fail --silent --show-error https://rhmath.pages.dev/open-math/archive/ -o /tmp/om-archive.html
           grep -q '黎曼猜想形式化研究档案' /tmp/om-archive.html
+          curl --fail --silent --show-error https://rhmath.pages.dev/open-math-formal-manifest.json -o /tmp/om-formal.json
+          node -e 'const d=require("/tmp/om-formal.json");if(!d.complete||d.files.length<1000)process.exit(1)'
+          curl --fail --silent --show-error https://rhmath.pages.dev/open-math-formal/FormalConjectures/ErdosProblems/91.lean -o /tmp/om-erdos91.lean
+          cmp /tmp/om-erdos91.lean dist-rh/open-math-formal/FormalConjectures/ErdosProblems/91.lean
           test "$(curl -sS -X POST -o /dev/null -w '%{http_code}' https://rhmath.pages.dev/api/admin/collect)" = 410
           curl --fail --silent --show-error https://rhmath.pages.dev/open-math-admin.html -o /tmp/om-admin.html
           grep -q '研究贡献登记' /tmp/om-admin.html
