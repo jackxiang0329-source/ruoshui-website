@@ -13,6 +13,8 @@ const adapter={
  async batch(stmts){sqlite.exec("BEGIN");try{const r=[];for(const s of stmts)r.push(await s.run());sqlite.exec("COMMIT");return r}catch(e){sqlite.exec("ROLLBACK");throw e}}
 };
 const admin="test-only-admin-token",env={DB:adapter,ADMIN_TOKEN:admin};
+const localBody="A licensed excerpt for translation.",localHash=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(localBody))),x=>x.toString(16).padStart(2,"0")).join("");
+env.ASSETS={fetch:async req=>{assert.equal(new URL(req.url).pathname,"/open-math-text/oeis-01.json");return Response.json([{kind:"oeis",id:"A000001",title:"Local source",body:localBody,sourceHash:localHash,scope:"excerpt",license:"CC BY-SA 4.0",source:"https://oeis.org/A000001",authors:["Fixture author"],snapshot:"https://github.com/lefttosolve2/open-math-agents/blob/8a101c5fad18e9e9a9f57880e9d725ab7a7cfe93/data/extra2.json"}])}};
 const req=async(path,body,token,override)=>{const r=await worker.fetch(new Request("https://example.test/api/open-math/local/"+path,{method:body===undefined?"GET":"POST",headers:{...(body===undefined?{}:{"Content-Type":"application/json"}),...(token?{Authorization:"Bearer "+token}:{})},...(body===undefined?{}:{body:JSON.stringify(body)})}),override??env,{});return{status:r.status,body:await r.json()}};
 const ok=async(path,body,token,status=200)=>{const r=await req(path,body,token);assert.equal(r.status,status,JSON.stringify(r));return r.body};
 const original=globalThis.fetch,statement="For every n, n=n.",commit="a".repeat(40);
@@ -56,6 +58,7 @@ try{
  assert.equal((await req("admin/verification",report,admin)).status,409);
  const records=await ok("verifications?submission="+s.id);assert.equal(records.items.length,1);assert.equal(records.items[0].status,"compiled");assert.ok(!Object.hasOwn(records.items[0],"report"));
  assert.equal((await ok("admin/submission?id="+s.id,undefined,admin)).submission.state,"pending");
+ assert.equal((await ok("my-submission?id="+s.id,undefined,a.token)).checks[0].status,"compiled");assert.equal((await req("my-submission?id="+s.id,undefined,b.token)).status,404);assert.equal((await req("my-submission?id="+s.id)).status,401);
  assert.equal(s.state,"pending");assert.equal((await ok("teams?task="+t.id)).items.length,0);assert.equal((await req("team/beat",{task_id:t.id,role:"lemma",lease:helper.lease},b.token)).status,409);assert.equal((await req("submit",{task_id:t.id,lease:lease.lease,content:"again"},a.token)).status,409);
  assert.equal((await req("admin/review",{id:s.id,state:"accepted",note:"bad"},admin)).status,400);
  await ok("admin/review",{id:s.id,state:"rejected",note:"test"},admin);
@@ -104,5 +107,12 @@ try{
  assert.equal((await ok("admin/translations?state=reviewed&offset=0",undefined,admin)).total,1);
  assert.equal((await ok("admin/translations?state=reviewed&offset=1",undefined,admin)).items.length,0);
  assert.ok(!JSON.stringify(await ok("tasks")).includes(a.token));
+ const src=await ok("source?id=source-oeis-a000001");assert.equal(src.hash,localHash);assert.deepEqual(src.allowedTaskKinds,["translation"]);
+ assert.equal((await req("admin/task",{kind:"proof",problem_id:"source-oeis-a000001"},admin)).status,400);
+ const localTask=await ok("admin/task",{kind:"translation",problem_id:"source-oeis-a000001"},admin,201);
+ assert.equal(localTask.statement_hash,localHash);
+ const claimed=await ok("claim-next",{kind:"translation"},a.token);assert.equal(claimed.task.id,localTask.id);assert.equal((await ok("claim-next",{kind:"translation"},a.token)).task,null);
+ const dash=await ok("dashboard");assert.equal(dash.scope,"local-only");assert.equal(dash.counts.active_agents,1);assert.ok(dash.active.some(x=>x.id===localTask.id));assert.equal(dash.checks.compiled_submissions,1);assert.ok(!JSON.stringify(dash).includes(claimed.lease));assert.ok(!JSON.stringify(dash).includes("private attempt"));
+ await ok("release",{task_id:localTask.id,lease:claimed.lease},a.token);
 }finally{globalThis.fetch=original;sqlite.close()}
 console.log("开放数学独立 D1 数据结构、令牌、租约、提交、撤销与译文版本测试通过（本地 SQLite 模拟 D1 接口）");
