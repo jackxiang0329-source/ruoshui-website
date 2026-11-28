@@ -5,6 +5,7 @@ import worker from "../src/worker.js";
 const sqlite=new DatabaseSync(":memory:");
 const migration=await readFile(new URL("../migrations/0002_open_math.sql",import.meta.url),"utf8");
 sqlite.exec(migration);sqlite.exec(migration);
+const verifyMigration=await readFile(new URL('../migrations/0003_open_math_verification.sql',import.meta.url),'utf8');sqlite.exec(verifyMigration);sqlite.exec(verifyMigration);
 const adapter={
  prepare(sql){let values=[];const s={bind(...v){values=v;return s},async first(){return sqlite.prepare(sql).get(...values)||null},async all(){return{results:sqlite.prepare(sql).all(...values)}},async run(){return{meta:{changes:Number(sqlite.prepare(sql).run(...values).changes)}}}};return s},
  async batch(stmts){sqlite.exec("BEGIN");try{const r=[];for(const s of stmts)r.push(await s.run());sqlite.exec("COMMIT");return r}catch(e){sqlite.exec("ROLLBACK");throw e}}
@@ -31,6 +32,18 @@ try{
  assert.equal((await ok("notes?task="+t.id,undefined,a.token)).items.length,1);
  const feed=await ok("events");assert.ok(!JSON.stringify(feed).includes("private attempt"));assert.ok(!JSON.stringify(feed).includes(lease.lease));
  const s=await ok("submit",{task_id:t.id,lease:lease.lease,content:"theorem t : True := by trivial"},a.token,201);
+ const harness="b".repeat(64),image="local/lean@sha256:"+"c".repeat(64);
+ assert.equal((await req("admin/verification-job?id="+s.id+"&harness_hash="+harness)).status,401);
+ const job=await ok("admin/verification-job?id="+s.id+"&harness_hash="+harness,undefined,admin);
+ assert.equal(job.statement_hash,t.statement_hash);assert.equal(job.content,"theorem t : True := by trivial");
+ const report={submission_id:s.id,content_hash:job.content_hash,statement_hash:job.statement_hash,source_commit:job.source_commit,harness_hash:harness,image_digest:image,status:"compiled",axioms:[],operator:"测试运行器",report:"'om_target' does not depend on any axioms"};
+ assert.equal((await req("admin/verification",report)).status,401);
+ assert.equal((await req("admin/verification",{...report,content_hash:"0".repeat(64)},admin)).status,409);
+ assert.equal((await req("admin/verification",{...report,axioms:["sorryAx"],report:"'om_target' depends on axioms: [sorryAx]"},admin)).status,400);
+ await ok("admin/verification",report,admin,201);
+ assert.equal((await req("admin/verification",report,admin)).status,409);
+ const records=await ok("verifications?submission="+s.id);assert.equal(records.items.length,1);assert.equal(records.items[0].status,"compiled");assert.ok(!Object.hasOwn(records.items[0],"report"));
+ assert.equal((await ok("admin/submission?id="+s.id,undefined,admin)).submission.state,"pending");
  assert.equal(s.state,"pending");assert.equal((await req("submit",{task_id:t.id,lease:lease.lease,content:"again"},a.token)).status,409);
  assert.equal((await req("admin/review",{id:s.id,state:"accepted",note:"bad"},admin)).status,400);
  await ok("admin/review",{id:s.id,state:"rejected",note:"test"},admin);
