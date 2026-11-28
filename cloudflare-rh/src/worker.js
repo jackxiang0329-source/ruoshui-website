@@ -108,16 +108,35 @@ if(p.startsWith("/api/open-math/")){
   for(const [k,v] of u.searchParams){if(!["q","kind","source","field","sort","limit","offset","unsolved"].includes(k)||v.length>300)return json({error:"查询参数无效"},400);if(k==="limit"&&(!/^\d+$/.test(v)||Number(v)<1||Number(v)>100))return json({error:"每页最多100条"},400);if(k==="offset"&&(!/^\d+$/.test(v)||Number(v)>1000000))return json({error:"偏移无效"},400);target.searchParams.set(k,v)}
  }else if(suffix.startsWith("problems/")){let id;try{id=decodeURIComponent(suffix.slice(9))}catch{return json({error:"编号无效"},400)}if(!validId.test(id)||id==="."||id==="..")return json({error:"编号无效"},400);target=new URL("https://lefttosolve.com/api/problems/"+encodeURIComponent(id))}
  else return json({error:"未知接口"},404);
+ // Cache successful catalog pages only; do not cache live stats, proof outcomes or errors.
+ const cache=suffix==="problems"?globalThis.caches?.default:null;
+ const key=cache?new Request(u.origin+"/api/open-math/catalog-cache-v1?"+target.searchParams.toString()):null;
+ async function unavailable(error,detail,upstreamStatus){
+  if(cache&&key){try{const saved=await cache.match(key);if(saved){const at=saved.headers.get("X-Open-Math-Cached-At"),age=Date.now()-Date.parse(at||"");if(Number.isFinite(age)&&age>=0&&age<=86400000){const headers=new Headers(saved.headers);headers.set("Cache-Control","no-store");headers.set("X-Open-Math-Cache","stale");return new Response(saved.body,{status:200,headers})}}}catch{}}
+  return json({error,detail:String(detail||"").slice(0,160),upstreamStatus:upstreamStatus??null},502)
+ }
  try{
- const r=await fetch(target,{headers:{Accept:"application/json"},redirect:"error",signal:AbortSignal.timeout(15000),cf:{cacheEverything:true,cacheTtlByStatus:{"200-299":60,"400-499":0,"500-599":0}}});
- const type=r.headers.get("content-type")||"";if(!type.includes("json"))return json({error:"上游未返回 JSON"},502);
- const max=8*1024*1024;if(Number(r.headers.get("content-length")||0)>max)return json({error:"上游响应过大"},502);
- const reader=r.body?.getReader();if(!reader)return json({error:"上游无响应正文"},502);const chunks=[];let length=0;
- while(true){const {done,value}=await reader.read();if(done)break;length+=value.byteLength;if(length>max){await reader.cancel();return json({error:"上游响应过大"},502)}chunks.push(value)}
+ const signal=AbortSignal.timeout(15000),options={headers:{Accept:"application/json"},redirect:"error",signal,cf:{cacheEverything:true,cacheTtlByStatus:{"200-299":60,"400-499":0,"500-599":0}}};
+ let r=await fetch(target,options);
+ // A single retry for transient gateway errors, sharing the original deadline.
+ if([502,503,504].includes(r.status)&&!signal.aborted){try{await r.body?.cancel()}catch{}r=await fetch(target,options)}
+ if(r.status===429||r.status>=500){try{await r.body?.cancel()}catch{}return unavailable("上游暂不可用","上游 HTTP "+r.status,r.status)}
+ const type=(r.headers.get("content-type")||"").toLowerCase();if(!type.includes("json"))return unavailable("上游未返回 JSON","响应类型 "+type,r.status);
+ const max=8*1024*1024;if(Number(r.headers.get("content-length")||0)>max)return unavailable("上游响应过大","超过响应大小限制",r.status);
+ const reader=r.body?.getReader();if(!reader)return unavailable("上游无响应正文","正文为空",r.status);const chunks=[];let length=0;
+ while(true){const {done,value}=await reader.read();if(done)break;length+=value.byteLength;if(length>max){await reader.cancel();return unavailable("上游响应过大","超过响应大小限制",r.status)}chunks.push(value)}
  const bytes=new Uint8Array(length);let at=0;for(const chunk of chunks){bytes.set(chunk,at);at+=chunk.byteLength}
  const data=JSON.parse(new TextDecoder().decode(bytes));
- return new Response(JSON.stringify(data),{status:r.status,headers:{"Content-Type":"application/json; charset=utf-8","Cache-Control":r.ok?"public, max-age=45":"no-store","X-Content-Type-Options":"nosniff","X-Open-Math-Source":"lefttosolve.com"}});
- }catch(e){return json({error:"上游暂不可用",detail:String(e.message||e).slice(0,120)},502)}
+ const headers={"Content-Type":"application/json; charset=utf-8","Cache-Control":r.ok?"public, max-age=45":"no-store","X-Content-Type-Options":"nosniff","X-Open-Math-Source":"lefttosolve.com"};
+ const body=JSON.stringify(data);
+ if(r.ok&&cache&&key&&ctx?.waitUntil&&Number.isSafeInteger(data.total)&&data.total>=0&&Array.isArray(data.items)&&data.items.every(x=>typeof x?.id==="string")){
+  headers["X-Open-Math-Cached-At"]=new Date().toISOString();
+  const saved=new Response(body,{headers:{...headers,"Cache-Control":"public, max-age=86400"}});
+  ctx.waitUntil(cache.put(key,saved).catch(()=>{}));
+ }
+ return new Response(body,{status:r.status,headers});
+ }catch(e){return unavailable("上游暂不可用",e.message||e,null)}
+
 }
 
 if(p==="/api/independent/feed"||p==="/api/independent/diff"){if(request.method!=="GET")return json({error:"Method not allowed"},405);const api="https://api.github.com/repos/leanprover-community/riemann-hypothesis";const gh=async path=>{const r=await fetch(api+path,{headers:{"User-Agent":"rhmath-independent/3.2",Accept:"application/vnd.github+json","X-GitHub-Api-Version":"2022-11-28"},redirect:"error",signal:AbortSignal.timeout(10000),cf:{cacheEverything:true,cacheTtlByStatus:{"200-299":300,"400-599":0}}});if(!r.ok)throw Error("GitHub HTTP "+r.status);const d=await r.json();if(!Array.isArray(d))throw Error("GitHub shape");return d};try{if(p.endsWith("/feed")){const [prs,commits]=await Promise.all([gh("/pulls?state=all&per_page=30"),gh("/commits?sha=main&per_page=30")]);return json({at:new Date().toISOString(),scope:"latest 30 PRs and 30 main commits; not competition telemetry",prs:prs.map(x=>({number:x.number,title:x.title,author:x.user?.login||null,state:x.merged_at?"merged":x.state,created:x.created_at,updated:x.updated_at,merged:x.merged_at||null,labels:(x.labels||[]).map(y=>y.name),url:x.html_url})),commits:commits.map(x=>({sha:x.sha,title:x.commit.message.split("\n")[0],date:x.commit.committer.date,author:x.author?.login||null,parents:x.parents?.length,url:x.html_url}))})}const num=u.searchParams.get("pr")||"";if(!/^[1-9][0-9]{0,7}$/.test(num))return json({error:"Invalid PR"},400);const files=await gh("/pulls/"+num+"/files?per_page=30");return json({pr:Number(num),scope:"first 30 changed files; missing/truncated patches possible",files:files.map(f=>({path:f.filename,status:f.status,additions:f.additions,deletions:f.deletions,patch:typeof f.patch==="string"?f.patch.slice(0,30000):null,url:f.blob_url}))})}catch(e){return json({error:String(e.message||e)},502)}}if(p==="/api/problems"){if(!env.ASSETS)return json({error:"Static assets unavailable"},503);return env.ASSETS.fetch(new Request(new URL("/problems.json",u),{method:"GET"}))}if(p==="/api/frontier/rss"){if(request.method!=="GET")return json({error:"Method not allowed"},405);try{const r=await fetch("https://riemann.verifytask.cn/rss.xml",{redirect:"error",signal:AbortSignal.timeout(10000),cf:{cacheEverything:true,cacheTtl:300}});if(!r.ok)return json({error:"RSS unavailable",status:r.status},502);const size=Number(r.headers.get("content-length")||0);if(size>2000000)return json({error:"RSS too large"},502);const body=await r.text();if(body.length>2000000)return json({error:"RSS too large"},502);return new Response(body,{headers:{"Content-Type":"application/rss+xml; charset=utf-8","Cache-Control":"public,max-age=300","X-Content-Type-Options":"nosniff"}})}catch{return json({error:"RSS unavailable"},502)}}if(p==="/api/health")return json({ok:true,service:"ruoshui-rh",release:"3.3.0",storage:!!env.DB});
