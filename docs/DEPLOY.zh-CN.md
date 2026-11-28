@@ -110,6 +110,15 @@ node cloudflare-rh/scripts/translate-open-math.mjs --offset 0 --limit 20 --out d
 生产验收需确认 D1 0004 迁移、权限回归测试及前端真实联通。新增功能并未复制上游未公开活动流或替代原站完整档案。
 
 
+
+### 真实 Lean 镜像构建与翻译断点修复
+
+新增 `cloudflare-rh/lean-runner/Dockerfile`、固定入口 `om-check` 及 `cloudflare-rh/scripts/build-lean-runner.mjs`。参考构建版本为 Lean 4.19.0 / Mathlib commit c44e0c8ee63ca166450922a373c7409c5d26b00b；其他上游定理可能需要不同工具链及导入，不能直接断言兼容全部题目。
+
+管理员须独立核对 Debian bookworm 兼容基础镜像的不可变摘要及 Lean Linux x86_64 发布包 SHA-256，通过环境变量 OM_LEAN_BASE_IMAGE 和 OM_LEAN_ARCHIVE_SHA256 提供。执行 `node cloudflare-rh/scripts/build-lean-runner.mjs` 构建本地镜像并检查四个真实 Lean 测试夹具（正确证明、失败证明、sorry、额外公理）；也可手动运行 GitHub Actions 的 Open math Lean container smoke test 工作流，填写上述两个输入。不自动发布镜像或开放执行端点。实际构建可能受上游缓存、依赖、镜像及运行器资源限制，成功必须以四个测试真实运行结果为准。镜像 ID 允许采用本地不可变 sha256:... 或远端 repo@sha256:... 格式，不接受可变标签。基础镜像与 Lean 包哈希不得猜测，构建配方尚未实际运行。
+
+翻译工具以问题 ID、上游提交、陈述哈希三者共同去重，复用本地匹配译稿并重新执行公式保留检查。增加 `--self-test`，默认不调用模型。版本迁移、机器译稿及公开审校均不得冒充完整翻译完成。
+
 ### 贡献记录、翻译进度与生产验收（开发增量）
 
 新增 `cloudflare-rh/migrations/0005_open_math_credits.sql`，依次执行 0002—0005。独立服务健康接口核对全部十张研究表，返回 `schema: "0005"`；这只是数据表存在性检查，不替代完整迁移及权限回归测试。
