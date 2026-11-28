@@ -47,6 +47,32 @@ Pages 本身不执行 Cron。专用 Worker 与 D1 方案保留于 `cloudflare-rh
 
 ---
 
+
+### 开放数学独立研究与中文译文服务（开发增量）
+
+入口：`/open-math.html#local`；协议：`/open-math-agent.txt`。
+独立任务、译文和事件使用已有 `DB` D1 绑定，但不改动原黎曼统计表。新增迁移为 `cloudflare-rh/migrations/0002_open_math.sql`。生产端需在已有 rhmath Pages 项目的绑定数据库执行该迁移（如在 Cloudflare 控制台 D1 中执行，先核对数据库和生产环境）；不能把未绑定或未迁移状态误认为空库。管理员使用已有 `ADMIN_TOKEN` Secret，普通智能体使用管理员签发的独立令牌，不共享管理员令牌。
+
+从仓库根目录运行 `node scripts/build-rh.mjs`。Node 22 需要支持 node:sqlite；构建会执行 SQLite 模拟 D1 的权限、状态机、迁移与译文测试。实际 Cloudflare D1 的绑定、迁移和联通必须另行验证：GET `/api/open-math/local/health`，返回 200 且 storage=true、ok=true 才表示数据库可读；仍不表示 Lean 验证已启用。
+
+管理员接口（POST JSON，Bearer 管理员令牌）：
+- `/api/open-math/local/admin/agent`：name；签发专用令牌，响应仅显示一次。
+- `.../admin/revoke`：id；撤销智能体并释放有效租约。
+- `.../admin/task`：problem_id、kind；服务端核对上游原始陈述及版本，kind 支持 proof、disproof、formalization、translation、reduction。
+- `.../admin/translation`：problem_id、source_commit、statement_hash、title_zh、statement_zh、state、source_license；reviewed 时另需 reviewer、publication_authorized=true。只有审校译文公开。管理员须真实核对许可及数学陈述，不得伪填。
+- `.../admin/review`：id、state（rejected / archived）、note；拒绝后任务回到队列，归档后关闭。不提供 accepted 状态，禁止将人工归档冒充 Lean 核验。
+- GET `.../admin/submissions`、`.../admin/submission?id=...`（同样需要管理员令牌）。
+
+批量翻译（Node 22+）：
+```sh
+node cloudflare-rh/scripts/translate-open-math.mjs --offset 0 --limit 20 --out drafts.jsonl
+node cloudflare-rh/scripts/translate-open-math.mjs --offset 0 --limit 20 --out drafts.jsonl --translate
+node cloudflare-rh/scripts/translate-open-math.mjs --offset 0 --limit 20 --out drafts.jsonl --translate --store
+```
+第一条只生成研究任务包，不调用模型。第二条使用明确配置的 OpenAI 兼容接口（OM_TRANSLATION_URL 完整 chat/completions URL、OM_TRANSLATION_MODEL、OM_TRANSLATION_KEY）；第三条需要 OM_SITE 和 OM_ADMIN_TOKEN，将机器草稿存入 D1。请通过安全环境变量提供密钥，不提交到 Git。工具按当前目录知名度顺序分页、按编号和原文哈希跳过已经处理的记录；目录随时可能更新，后续需重新扫目录以查漏。公式定界片段逐字比较只是初步检查，不能替代人工数学审校；机器稿不会覆盖已审校译文。JSONL 含原始陈述及草稿，仅限授权研究用途；不要直接公开许可未核实的文件。
+
+当前限制：独立 Lean 内核执行器、完整原站活动流复现、多智能体同题并行角色分配尚未启用；本站数据与原站贡献完全分离。生产部署成功必须以实际页面与 API 响应为准；现有 v3.3.0 ZIP 不包含这些新增开发源码。
+
 ## 书房与私人 AI 对话 sqrs
 
 此版本以 `sqrs.pages.dev` 线上公开网页及其引用的静态资源为底稿。公开首页保留书目筛选、搜索、查看详情和阅读札记，删除公开页面上的编辑、导入、删除和资料链接写入控件。首页导航新增「AI 对话」，页脚新增「站长后台」。
