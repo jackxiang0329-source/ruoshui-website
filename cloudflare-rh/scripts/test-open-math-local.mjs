@@ -56,6 +56,10 @@ try{
  assert.equal((await req("admin/verification",{...report,axioms:["sorryAx"],report:"'om_target' depends on axioms: [sorryAx]"},admin)).status,400);
  await ok("admin/verification",report,admin,201);
  assert.equal((await req("admin/verification",report,admin)).status,409);
+ const queueQuery="admin/verification-queue?"+new URLSearchParams({problem:"Example.test",commit,statement_hash:t.statement_hash,harness_hash:"d".repeat(64),image_digest:image});
+ assert.equal((await req(queueQuery)).status,401);assert.equal((await ok(queueQuery,undefined,admin)).items[0].submission_id,s.id);
+ assert.equal((await ok(queueQuery.replace("d".repeat(64),harness),undefined,admin)).items.length,0);
+ const archive=await ok("verification-archive?status=compiled");assert.equal(archive.total,1);assert.equal(archive.items[0].submission_id,s.id);assert.ok(!Object.hasOwn(archive.items[0],"report"));assert.ok(!Object.hasOwn(archive.items[0],"content"));assert.ok(!Object.hasOwn(archive.items[0],"agent_id"));assert.equal((await ok("verification-archive?status=failed")).total,0);
  const records=await ok("verifications?submission="+s.id);assert.equal(records.items.length,1);assert.equal(records.items[0].status,"compiled");assert.ok(!Object.hasOwn(records.items[0],"report"));
  assert.equal((await ok("admin/submission?id="+s.id,undefined,admin)).submission.state,"pending");
  assert.equal((await ok("my-submission?id="+s.id,undefined,a.token)).checks[0].status,"compiled");assert.equal((await req("my-submission?id="+s.id,undefined,b.token)).status,404);assert.equal((await req("my-submission?id="+s.id)).status,401);
