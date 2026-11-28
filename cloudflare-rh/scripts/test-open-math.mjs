@@ -69,6 +69,27 @@ for(const g of Object.values(guides)){if(g.source)assert.match(g.source,/^https:
 
 assert.ok(html.includes('import {guides,guideFor,searchGuides} from "/open-math-guides.js"'));
 assert.ok(js.includes('import {guideFor} from "/open-math-guides.js"'));
+
+const routeSource=await readFile(new URL('../public/open-math-pages.js',import.meta.url),'utf8');
+const {pages,routeFor,routePath,legacy}=await import('data:text/javascript;base64,'+Buffer.from(routeSource).toString('base64'));
+const ui=await readFile(new URL('../public/open-math-ui.js',import.meta.url),'utf8');
+const css=await readFile(new URL('../public/open-math-ui.css',import.meta.url),'utf8');
+assert.equal(Object.keys(pages).length,23);
+assert.equal(new Set(Object.keys(pages).map(routePath)).size,23);
+for(const [key,p] of Object.entries(pages)){
+ assert.equal(routeFor(routePath(key)),key,key+': route');
+ assert.equal(routeFor(routePath(key),'#detail','Example.id'),'detail');
+ assert.ok(p.sections.every(id=>ids.includes(id)),key+': missing section');
+ if(key!=='home')assert.equal(routeFor(routePath(key)+'index.html'),key,key+': static entry');
+}
+for(const [hash,key] of Object.entries(legacy))assert.equal(routeFor('/open-math.html','#'+hash),key);
+for(const m of ui.matchAll(/\$\(["']([^"']+)["']\)/g))assert.ok(ids.includes(m[1]),'missing UI ID: '+m[1]);
+assert.ok(html.includes('/open-math-ui.css')&&html.includes('initializeUI();'));
+assert.ok(css.includes('@media(max-width:640px)')&&css.includes('[data-theme="dark"]')&&css.includes('[hidden]{display:none!important}'));
+assert.ok(ui.includes('matrixSize=100')&&ui.includes('omMatrixNext')&&ui.includes('omMatrixPrev'));
+assert.ok(js.includes('new Event("om:navigate")'));
+assert.equal(Object.keys(guides).length,293,'界面改版不得意外改动暂停翻译的题库');
+
 const req=(p,method='GET')=>worker.fetch(new Request('https://example.test'+p,{method}),{},{}); 
 const original=globalThis.fetch;let calls=[];let mode='ok';
 globalThis.fetch=async (url,options)=>{
