@@ -224,6 +224,42 @@
       ],
       "decision": "retain-pending-equivalence",
       "noteZh": "三个数列分别是同一参数族勾股三角形的短边、长边与斜边；摘录明确讨论同一原始性断言并附已知证明。宜建立关联记录而非删除不同边长数列；后续需核对完整原题。"
+    },
+    {
+      "id": "6c1293ce68c0934e170f7d24",
+      "records": [
+        "oeis:A351509",
+        "oeis:A351510"
+      ],
+      "decision": "retain-pending-equivalence",
+      "noteZh": "两个生成函数由不同迭代关系（一个使用 1/P，另一个使用 P）及不同归一化定义；同一渐近式不等于相同命题。"
+    },
+    {
+      "id": "6dd3c97223850e5f34fcd90b",
+      "records": [
+        "oeis:A026363",
+        "oeis:A026367"
+      ],
+      "decision": "retain-pending-equivalence",
+      "noteZh": "最小指标分别针对 A026362 与 A026366，需比较完整定义才能判断是否等价。"
+    },
+    {
+      "id": "77c9a15cb776784462929fba",
+      "records": [
+        "oeis:A192250",
+        "oeis:A192251"
+      ],
+      "decision": "retain-pending-equivalence",
+      "noteZh": "两条记录分别为多项式约化后常数项与一次项系数的数列；相同递推式不能排除不同初值。"
+    },
+    {
+      "id": "7934336d287d59a7fa4188ef",
+      "records": [
+        "oeis:A144131",
+        "oeis:A219276"
+      ],
+      "decision": "retain-pending-equivalence",
+      "noteZh": "一个记录素数值，另一个记录产生素数的整数参数；共同的多项式无穷性断言可建立关联，需核对参数域与完整定义后方可归并数学命题，保留独立数列。"
     }
   ]
 }

@@ -1,0 +1,54 @@
+{
+  "schema": 1,
+  "scope": "trusted repository-authored known theorem calibration only; never an open-conjecture proof",
+  "proofs": [
+    {
+      "id": "source-local-pythagorean",
+      "tactics": "intro m n\nring"
+    },
+    {
+      "id": "source-local-gcd-comm",
+      "tactics": "intro m n\nexact Nat.gcd_comm m n"
+    },
+    {
+      "id": "source-local-square-nonnegative",
+      "tactics": "intro x\nexact sq_nonneg x"
+    },
+    {
+      "id": "source-local-triangle-real",
+      "tactics": "intro x y\nexact abs_add_le x y"
+    },
+    {
+      "id": "source-local-euler-sum-fifth",
+      "tactics": "refine ⟨27, 84, 110, 133, 144, ?_⟩\nnorm_num"
+    },
+    {
+      "id": "source-local-difference-squares",
+      "tactics": "intro a b\nring"
+    },
+    {
+      "id": "source-local-binomial-two",
+      "tactics": "intro a b\nring"
+    },
+    {
+      "id": "source-local-real-amgm-two",
+      "tactics": "intro a b\nnlinarith [sq_nonneg (a-b)]"
+    },
+    {
+      "id": "source-local-cauchy-two",
+      "tactics": "intro a b c d\nnlinarith [sq_nonneg (a*d-b*c)]"
+    },
+    {
+      "id": "source-local-sophie-identity",
+      "tactics": "intro a b\nring"
+    },
+    {
+      "id": "source-local-sum-two-cubes",
+      "tactics": "intro a b\nring"
+    },
+    {
+      "id": "source-local-absolute-reverse",
+      "tactics": "intro a b\nhave h : |a| ≤ |a-b| + |b| := by\n  calc\n    |a| = |(a-b)+b| := by rw [sub_add_cancel]\n    _ ≤ |a-b| + |b| := abs_add_le _ _\nlinarith"
+    }
+  ]
+}

@@ -258,6 +258,70 @@
       "statement": "任意实数 a、b 满足 2ab 不超过 a²+b²。",
       "leanType": "∀ a b : ℝ, 2 * a * b ≤ a ^ 2 + b ^ 2",
       "note": "无需非负假设；等价于 (a-b)²≥0。"
+    },
+    {
+      "id": "source-local-beal",
+      "title": "比尔猜想",
+      "category": "open-candidate",
+      "statement": "若三个正整数的幂满足 a^x+b^y=c^z，且指数 x、y、z 都大于2，则 a、b、c 具有大于1的公因数。",
+      "leanType": "∀ a b c x y z : ℕ, 0 < a → 0 < b → 0 < c → 2 < x → 2 < y → 2 < z → a ^ x + b ^ y = c ^ z → 1 < Nat.gcd (Nat.gcd a b) c",
+      "note": "所有底数为正；公因数条件为三个底数最大公因数大于1。"
+    },
+    {
+      "id": "source-local-erdos-moser",
+      "title": "埃尔德什–莫泽方程无解猜想",
+      "category": "open-candidate",
+      "statement": "不存在整数 m>1、k>1，使从1到 m−1 的 k 次幂之和等于 m 的 k 次幂。",
+      "leanType": "∀ m k : ℕ, 1 < m → 1 < k → (Finset.range m).sum (fun i => i ^ k) ≠ m ^ k",
+      "note": "零项因 k>1 而为零。"
+    },
+    {
+      "id": "source-local-catalan",
+      "title": "卡塔兰定理（米哈伊列斯库定理）",
+      "category": "known-calibration",
+      "statement": "若 a、b、m、n 均为大于1的自然数，且 a^m=b^n+1，则 a=3、m=2、b=2、n=3。",
+      "leanType": "∀ a b m n : ℕ, 1 < a → 1 < b → 1 < m → 1 < n → a ^ m = b ^ n + 1 → a = 3 ∧ m = 2 ∧ b = 2 ∧ n = 3",
+      "note": "已知深刻定理；不宣称库中已有证明。"
+    },
+    {
+      "id": "source-local-fibonacci-coprime",
+      "title": "相邻斐波那契数互素",
+      "category": "known-calibration",
+      "statement": "对任意自然数 n，相邻的第 n 项与第 n+1 项斐波那契数互素。",
+      "leanType": "∀ n : ℕ, Nat.Coprime (Nat.fib n) (Nat.fib (n + 1))",
+      "note": "包含 n=0。"
+    },
+    {
+      "id": "source-local-cauchy-two",
+      "title": "二元柯西–施瓦茨不等式",
+      "category": "known-calibration",
+      "statement": "对任意实数 a、b、c、d，有 (ac+bd)²≤(a²+b²)(c²+d²)。",
+      "leanType": "∀ a b c d : ℝ, (a*c+b*d)^2 ≤ (a^2+b^2)*(c^2+d^2)",
+      "note": "差值为 (ad−bc)²。"
+    },
+    {
+      "id": "source-local-sophie-identity",
+      "title": "索菲·热尔曼恒等式",
+      "category": "known-calibration",
+      "statement": "任意整数 a、b 满足 a⁴+4b⁴=(a²−2ab+2b²)(a²+2ab+2b²)。",
+      "leanType": "∀ a b : ℤ, a^4+4*b^4=(a^2-2*a*b+2*b^2)*(a^2+2*a*b+2*b^2)",
+      "note": "整数环恒等式。"
+    },
+    {
+      "id": "source-local-sum-two-cubes",
+      "title": "立方和因式分解",
+      "category": "known-calibration",
+      "statement": "任意整数 a、b 满足 a³+b³=(a+b)(a²−ab+b²)。",
+      "leanType": "∀ a b : ℤ, a^3+b^3=(a+b)*(a^2-a*b+b^2)",
+      "note": "整数环恒等式。"
+    },
+    {
+      "id": "source-local-absolute-reverse",
+      "title": "实数绝对值反三角不等式",
+      "category": "known-calibration",
+      "statement": "任意实数 a、b 满足 |a|−|b|≤|a−b|。",
+      "leanType": "∀ a b : ℝ, |a|-|b| ≤ |a-b|",
+      "note": "单侧形式，不需要额外假设。"
     }
   ]
 }

@@ -6,6 +6,8 @@ on:
     paths:
       - '.github/workflows/open-math-mathlib.yml'
       - 'cloudflare-rh/lean-runner/MathlibCalibration.lean'
+      - 'cloudflare-rh/lean-runner/KnownTargetProofs.json'
+      - 'cloudflare-rh/lean-runner/generate-known-proofs.py'
       - 'cloudflare-rh/public/open-math-local-targets.json'
 permissions:
   contents: read
@@ -76,4 +78,28 @@ jobs:
               assert len(a)+len(b)==1
               if a: assert set(x.strip() for x in a[0].split(',') if x.strip()) <= {'propext','Classical.choice','Quot.sound'}
           print('REAL_MATHLIB_CALIBRATION: 3 proofs passed; allowed axioms only')
+          PY
+
+      - name: Prove exact known catalog targets and audit axiom dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 cloudflare-rh/lean-runner/generate-known-proofs.py "$RUNNER_TEMP/known-targets.json"
+          cd mathlib
+          lake env lean OMKnown.lean | tee "$RUNNER_TEMP/known-proofs.log"
+          python3 - "$RUNNER_TEMP/known-targets.json" "$RUNNER_TEMP/known-proofs.log" <<'PY'
+          import json,pathlib,re,sys
+          data=json.loads(pathlib.Path(sys.argv[1]).read_text())
+          log=pathlib.Path(sys.argv[2]).read_text()
+          assert not re.search(r'warning:.*(?:sorry|admit)|error:',log,re.I)
+          for row in data:
+              name=row['name']
+              a=re.findall(r"'"+name+r"' depends on axioms:\s*\[([^\]]*)\]",log)
+              b=re.findall(r"'"+name+r"' does not depend on any axioms",log)
+              assert len(a)+len(b)==1, name
+              ax=[x.strip() for x in a[0].split(',') if x.strip()] if a else []
+              assert set(ax)<={'propext','Classical.choice','Quot.sound'}
+              row['axioms']=ax
+              row['status']='known-calibration-compiled'
+          print('KNOWN_TARGET_PROOFS_VERIFIED '+json.dumps(data))
           PY

@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "revision": "8a101c5fad18e9e9a9f57880e9d725ab7a7cfe93",
-  "total": 62,
+  "total": 80,
   "scope": "Chinese draft translations of licensed excerpts; not independently mathematically reviewed",
   "rows": [
     {
@@ -1156,6 +1156,330 @@
       "attribution": [
         "OEIS Foundation",
         "Ralf Stephan"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A000262",
+      "sourceHash": "dda2f54f8de533e4854cd104c2d18445518ec6593aa33b819bea45e6b47274e3",
+      "titleZh": "有限集合划分为有序列表的方案数",
+      "bodyZh": "猜想：对 k = 2,3,4,...，差 a(n+k) - a(n) 可被 k 整除。若成立，则对每个 k，数列 a(n) 模 k 后为周期数列，周期整除 k。原文称该猜想已成立，参见 Bala 的链接。",
+      "protectedFragments": [
+        "k = 2,3,4,...",
+        "a(n+k) - a(n)"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A000262",
+      "attribution": [
+        "OEIS Foundation",
+        "Peter Bala"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A000966",
+      "sourceHash": "65e6075720390fcdfd54b4daba3ea569f292ef1cde25f23bc1353766e7fbf6a3",
+      "titleZh": "阶乘末尾零的个数不能取到的整数",
+      "bodyZh": "Simon Plouffe 1992 年论文中猜想的生成函数不正确；首次差异为 a(31) = 155，而其生成函数给出160。事实上，此数列的生成函数不是有理函数；一阶差分有界但不具周期性。",
+      "protectedFragments": [
+        "a(31) = 155"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A000966",
+      "attribution": [
+        "OEIS Foundation",
+        "Franklin T. Adams-Watters"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A001542",
+      "sourceHash": "3559f64e42465dc01a32307ad26374d3a9040c0c7a87c7c68a86f2dd399dfbef",
+      "titleZh": "二阶线性递推数列（初值0、2）",
+      "bodyZh": "猜想：这些是整数 k，使所有自然数勾股数组 a^2 + b^2 = c^2（a < b < c 且 a+b+c = m）均满足 c/m < k。相应使 c/m 最小的数见 A002939。原文关于比例与整数 k 的表述保留，待核对完整定义。",
+      "protectedFragments": [
+        "c/m < k",
+        "a^2 + b^2 = c^2",
+        "a < b < c",
+        "a+b+c = m",
+        "A002939"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A001542",
+      "attribution": [
+        "OEIS Foundation",
+        "Lorraine Lee"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A007366",
+      "sourceHash": "5f02526f25580f8a122e161a3d313b401204c7f1161d4efebd48b7b86259dc86",
+      "titleZh": "欧拉函数方程恰有两个解的取值",
+      "bodyZh": "phi(x) = a(n) 的两个解中较小者由 A271983(n) 给出。猜想较大解为 2*A271983(n)；或等价地，A271983 的所有项均为奇数。",
+      "protectedFragments": [
+        "phi(x) = a(n)",
+        "A271983(n)",
+        "2*A271983(n)"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A007366",
+      "attribution": [
+        "OEIS Foundation",
+        "Jianing Song"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A029766",
+      "sourceHash": "acb3e59111af795fd6783e01af176318300bd228f910d55943fcf1a43ae98c5a",
+      "titleZh": "含 n 个结点的一元–二元有根树数",
+      "bodyZh": "猜想：当 n > 0 时，a(n) = n! * A040039(n-1)。",
+      "protectedFragments": [
+        "n > 0",
+        "a(n) = n! * A040039(n-1)"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A029766",
+      "attribution": [
+        "OEIS Foundation",
+        "Vaclav Kotesovec"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A034950",
+      "sourceHash": "3069b8d64967b2941df5ed6caa7b713df3ceacd6b5b8d7cb52041a0bfcff3b1d",
+      "titleZh": "eta 函数与 theta 函数乘积的展开系数",
+      "bodyZh": "猜想：Sum_{k=1..n} a(k)^2 ~ c * n^(3/2)，其中 c = 0.787...。",
+      "protectedFragments": [
+        "Sum_{k=1..n} a(k)^2 ~ c * n^(3/2)",
+        "c = 0.787..."
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A034950",
+      "attribution": [
+        "OEIS Foundation",
+        "Vaclav Kotesovec"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A057030",
+      "sourceHash": "9a93052cfd3755e2fb1504eb12ee1c62f8899a480724631a69586f3b8dc4c144",
+      "titleZh": "按连续区块反转定义的数列（原题名截断）",
+      "bodyZh": "猜想：当 n > 0 时，a(n) = A007062(n+1) - 1。",
+      "protectedFragments": [
+        "a(n) = A007062(n+1) - 1",
+        "n > 0"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A057030",
+      "attribution": [
+        "OEIS Foundation",
+        "Mikhail Kurkov"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A060294",
+      "sourceHash": "8fe44d453619d6e60353f1e69f4877943e4b0c4f121674d94aab7b2008533990",
+      "titleZh": "布丰常数 2/π 的十进制展开",
+      "bodyZh": "猜想：对于所有非零整数 m，该常数等于 lim{n->infinity} (1/n) * Sum{k=1..n} abs(sin(k * m))；把正弦换为余弦也成立。",
+      "protectedFragments": [
+        "lim{n->infinity} (1/n) * Sum{k=1..n} abs(sin(k * m))"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A060294",
+      "attribution": [
+        "OEIS Foundation",
+        "Dimitri Papadopoulos"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A061062",
+      "sourceHash": "19dba320d8a62b50e7d12808fe7199fc90cee71497da22dc07531105eb97d0bb",
+      "titleZh": "阶乘平方的前缀和",
+      "bodyZh": "存在一个类似 Kurepa 的猜想（见 A049782）：对素数 p>3，p 不整除 a(p-1)。然而该猜想在 p=20879 时不成立。",
+      "protectedFragments": [
+        "A049782",
+        "p>3",
+        "a(p-1)",
+        "p=20879"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A061062",
+      "attribution": [
+        "OEIS Foundation",
+        "T. D. Noe"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A005319",
+      "sourceHash": "9e0340e3f7e38936622b9cf2897e3704969cc29c93803b091b0c6240b8989d14",
+      "titleZh": "二阶递推数列",
+      "bodyZh": "猜想：(-1)^(n+1) = A090390(n+1) + A001542(n+1) + A046729(n) - a(n)。",
+      "protectedFragments": [
+        "(-1)^(n+1) = A090390(n+1) + A001542(n+1) + A046729(n) - a(n)"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A005319",
+      "attribution": [
+        "OEIS Foundation",
+        "Creighton Dement"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A006343",
+      "sourceHash": "c5abb1339a26aa5aa48db3118f4fa3cb9ed2d98cae60724c314fa93218fb0e90",
+      "titleZh": "含 n−1 个结点的基本地图数",
+      "bodyZh": "猜想：数列为 D-finite，满足递推式 -(n+3)*(n-1)*a(n) +(11*n^2-2*n-45)*a(n-1) -(37*n+29)*(n-3)*a(n-2) +(29*n^2-125*n+78)*a(n-3) +(61*n-106)*(n-3)*a(n-4) -155*(n-3)*(n-4)*a(n-5)=0。",
+      "protectedFragments": [
+        "-(n+3)*(n-1)*a(n) +(11*n^2-2*n-45)*a(n-1) -(37*n+29)*(n-3)*a(n-2) +(29*n^2-125*n+78)*a(n-3) +(61*n-106)*(n-3)*a(n-4) -155*(n-3)*(n-4)*a(n-5)=0"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A006343",
+      "attribution": [
+        "OEIS Foundation",
+        "R. J. Mathar"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A010503",
+      "sourceHash": "368e9d8ef136dbb7df8c99be0d521b39a2bfb3f9166a337941a033588269a206",
+      "titleZh": "1/√2 的十进制展开",
+      "bodyZh": "猜想：该常数等于 Sum_{k>=0} A139820(k) / exp(k*Pi)。",
+      "protectedFragments": [
+        "Sum_{k>=0} A139820(k) / exp(k*Pi)"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A010503",
+      "attribution": [
+        "OEIS Foundation",
+        "Simon Plouffe"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A038663",
+      "sourceHash": "a8578eeae3aeb9a3fdd54cfcfff862dd11f43c71fc20e3eec8273394974c6af6",
+      "titleZh": "以斐波那契数为分母的向下取整和",
+      "bodyZh": "猜想：a(n) ~ c * n，其中 c = A079586 - 1。",
+      "protectedFragments": [
+        "a(n) ~ c * n",
+        "c = A079586 - 1"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A038663",
+      "attribution": [
+        "OEIS Foundation",
+        "Vaclav Kotesovec"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A045575",
+      "sourceHash": "244ac60d9534cdba59c2c9e6d7a299533144d2971593d778ed3e271574a16510",
+      "titleZh": "两个幂之差形成的非负整数",
+      "bodyZh": "猜想：对 d > 11，10^d - d^10 是十进制下最大的 d 位项。",
+      "protectedFragments": [
+        "d > 11",
+        "10^d - d^10"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A045575",
+      "attribution": [
+        "OEIS Foundation",
+        "Hans Havermann"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A045831",
+      "sourceHash": "bc16e3416fffbe78f428485b80d1acc6b6520a331fe758ecd59a26c44f600237",
+      "titleZh": "整数 n 的4-核分拆数",
+      "bodyZh": "猜想：Sum_n a(n)q^(8n+5) 等于方钠石结构的 theta 级数。",
+      "protectedFragments": [
+        "Sum_n a(n)q^(8n+5)"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A045831",
+      "attribution": [
+        "OEIS Foundation",
+        "Fred Lunnon"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A047239",
+      "sourceHash": "fe47ea71d20b237e65162d94953fffe180f619af161eb6a6f365cfe421038795",
+      "titleZh": "模6同余于1或2的整数",
+      "bodyZh": "猜想：a(n) 是严格大于 a(n-1) 的最小正整数，且对任意 i <= j <= k <= n，均不等于 a(i) + a(j) + a(k)。保留原文下标范围。",
+      "protectedFragments": [
+        "a(n-1)",
+        "i <= j <= k <= n",
+        "a(i) + a(j) + a(k)"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A047239",
+      "attribution": [
+        "OEIS Foundation",
+        "Clark Kimberling"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A048775",
+      "sourceHash": "063e4405c1aa912bae36a397f526e643f6ee5140a97f7dd4709c5cb67a987d40",
+      "titleZh": "区间到有限整数集的部分定义单调映射数",
+      "bodyZh": "猜想：(n+1)*a(n) + (-7*n-2)*a(n-1) + 3*(5*n-3)*a(n-2) + (-13*n+20)*a(n-3) + 2*(2*n-5)*a(n-4) = 0。",
+      "protectedFragments": [
+        "(n+1)*a(n) + (-7*n-2)*a(n-1) + 3*(5*n-3)*a(n-2) + (-13*n+20)*a(n-3) + 2*(2*n-5)*a(n-4) = 0"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A048775",
+      "attribution": [
+        "OEIS Foundation",
+        "R. J. Mathar"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A052999",
+      "sourceHash": "0abf75b6826d1ed86b26798a89cee5f1ecec33aeaacd46b9f1ea73de5da0ca4f",
+      "titleZh": "素数数字置换及增删零相关数列（原题名截断）",
+      "bodyZh": "猜想：当 n > 4 时，a(n) > 0。",
+      "protectedFragments": [
+        "a(n) > 0",
+        "n > 4"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A052999",
+      "attribution": [
+        "OEIS Foundation",
+        "Sean A. Irvine"
       ]
     }
   ]
