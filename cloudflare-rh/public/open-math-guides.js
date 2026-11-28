@@ -1665,6 +1665,375 @@ export const guides={
     "mode": "statement-draft",
     "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/60.lean",
     "license": "Apache-2.0（Formal Conjectures Authors）"
+  },
+  "Erdos61.erdos_61": {
+    "title": "埃尔德什–哈伊瑙尔猜想",
+    "field": "图论",
+    "summary": "对任意有限简单图 H，是否存在 \\(c>0\\)，使不含 H 作为诱导子图的 n 顶点图具有大小至少 \\(n^c\\) 的团或独立集？",
+    "caution": "按固定版本正式陈述翻译；未独立审校或编译，不据此认定解题状态。",
+    "mode": "statement-draft",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/61.lean",
+    "license": "Apache-2.0（Formal Conjectures Authors）"
+  },
+  "Erdos61.erdos_61.variants.erha89": {
+    "title": "埃尔德什–哈伊瑙尔的指数根号对数界",
+    "field": "图论",
+    "summary": "对任意有限简单图 H，证明存在 \\(c>0\\)，使不含诱导 H 的 n 顶点图具有大小至少 \\(\\exp(c\\sqrt{\\log n})\\) 的团或独立集。",
+    "caution": "按固定版本正式陈述翻译；未独立审校或编译，不据此认定解题状态。",
+    "mode": "statement-draft",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/61.lean",
+    "license": "Apache-2.0（Formal Conjectures Authors）"
+  },
+  "Erdos61.erdos_61.variants.bnss23": {
+    "title": "埃尔德什–哈伊瑙尔的迭代对数改进",
+    "field": "图论",
+    "summary": "对任意有限简单图 H，证明存在 \\(c>0\\)，使不含诱导 H 的 n 顶点图具有大小至少 \\(\\exp(c\\sqrt{\\log n\\log\\log n})\\) 的团或独立集。",
+    "caution": "按固定版本正式陈述翻译；未独立审校或编译，不据此认定解题状态。",
+    "mode": "statement-draft",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/61.lean",
+    "license": "Apache-2.0（Formal Conjectures Authors）"
+  },
+  "Erdos61.erdos_61.variants.p5": {
+    "title": "禁诱导五顶点路的埃尔德什–哈伊瑙尔界",
+    "field": "图论",
+    "summary": "证明存在 \\(c>0\\)，使任何不含诱导五顶点路 \\(P_5\\) 的 n 顶点图具有大小至少 \\(n^c\\) 的团或独立集。",
+    "caution": "按固定版本正式陈述翻译；未独立审校或编译，不据此认定解题状态。",
+    "mode": "statement-draft",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/61.lean",
+    "license": "Apache-2.0（Formal Conjectures Authors）"
+  },
+  "Erdos61.erdos_61.variants.c5": {
+    "title": "禁诱导五圈的埃尔德什–哈伊瑙尔界",
+    "field": "图论",
+    "summary": "证明存在 \\(c>0\\)，使任何不含诱导五圈 \\(C_5\\) 的 n 顶点图具有大小至少 \\(n^c\\) 的团或独立集。",
+    "caution": "按固定版本正式陈述翻译；未独立审校或编译，不据此认定解题状态。",
+    "mode": "statement-draft",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/61.lean",
+    "license": "Apache-2.0（Formal Conjectures Authors）"
+  },
+  "Erdos63.erdos_63": {
+    "title": "无限色数图的二次幂圈长",
+    "field": "图论",
+    "summary": "证明任意色数为无穷的简单图 G，均对每个自然数 N 存在 \\(n\\ge N\\)，使 G 含长度为 \\(2^n\\) 的圈。",
+    "caution": "按固定版本正式陈述翻译；未独立审校或编译，不据此认定解题状态。",
+    "mode": "statement-draft",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/63.lean",
+    "license": "Apache-2.0（Formal Conjectures Authors）"
+  },
+  "Erdos64.erdos_64": {
+    "title": "最小度至少三的图中的二次幂圈",
+    "field": "图论",
+    "summary": "任意最小度至少为 3 的有限简单图是否必含长度 \\(2^k\\) 的圈，其中 \\(k\\ge2\\)？",
+    "caution": "按固定版本正式陈述翻译；未独立审校或编译，不据此认定解题状态。",
+    "mode": "statement-draft",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/64.lean",
+    "license": "Apache-2.0（Formal Conjectures Authors）"
+  },
+  "Erdos65.erdos_65.parts.i": {
+    "title": "稠密图不同圈长的倒数和下界",
+    "field": "图论",
+    "summary": "证明存在 \\(c>0\\)，使充分大的实数 k 下，每个有 \\(n>0\\) 个顶点和 kn 条边的有限简单图 G，均满足 \\(\\sum_{a\\in L(G)}1/a\\ge c\\log k\\)，其中 \\(L(G)\\) 为不同圈长的集合。",
+    "caution": "按固定版本正式陈述翻译；未独立审校或编译，不据此认定解题状态。",
+    "mode": "statement-draft",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/65.lean",
+    "license": "Apache-2.0（Formal Conjectures Authors）"
+  },
+  "Erdos65.erdos_65.parts.ii": {
+    "title": "完全二部图的圈长倒数和最小性",
+    "field": "图论",
+    "summary": "设 \\(k>0,n>0\\)，G 为有 n 个顶点和 kn 条边的简单图。若完全二部图 K 同样有 n 个顶点和 kn 条边，是否必有 \\(\\sum_{a\\in L(K)}1/a\\le\\sum_{a\\in L(G)}1/a\\)？",
+    "caution": "按固定版本正式陈述翻译；未独立审校或编译，不据此认定解题状态。",
+    "mode": "statement-draft",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/65.lean",
+    "license": "Apache-2.0（Formal Conjectures Authors）"
+  },
+  "Erdos65.erdos_65.variants.liu_montgomery": {
+    "title": "圈长倒数和的渐近锐下界",
+    "field": "图论",
+    "summary": "对每个 \\(\\varepsilon>0\\)，证明充分大的 k 下，任意有 \\(n>0\\) 个顶点和 kn 条边的有限简单图满足 \\(\\sum_{a\\in L(G)}1/a\\ge(1/2-\\varepsilon)\\log k\\)。",
+    "caution": "按固定版本正式陈述翻译；未独立审校或编译，不据此认定解题状态。",
+    "mode": "statement-draft",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/65.lean",
+    "license": "Apache-2.0（Formal Conjectures Authors）"
+  },
+  "Erdos66.erdos_66": {
+    "title": "加法表示函数的对数渐近增长",
+    "field": "组合数论",
+    "summary": "是否存在 \\(A\\subseteq\\mathbb N\\) 与非零实数 c，使二元和表示函数 \\(r_A(n)\\) 满足 \\(\\lim_{n\\to\\infty}r_A(n)/\\log n=c\\)？表示数按源 sumRep 定义。",
+    "caution": "按固定版本正式陈述翻译；未独立审校或编译，不据此认定解题状态。",
+    "mode": "statement-draft",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/66.lean",
+    "license": "Apache-2.0（Formal Conjectures Authors）"
+  },
+  "Erdos67.erdos_67": {
+    "title": "埃尔德什差异问题",
+    "field": "组合数论",
+    "summary": "对任意函数 \\(f:\\mathbb N\\to\\{-1,1\\}\\) 及 \\(C>0\\)，证明存在整数 \\(d,m\\ge1\\)，使 \\(\\left|\\sum_{k=1}^m f(kd)\\right|>C\\)。",
+    "caution": "按固定版本正式陈述翻译；未独立审校或编译，不据此认定解题状态。",
+    "mode": "statement-draft",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/67.lean",
+    "license": "Apache-2.0（Formal Conjectures Authors）"
+  },
+  "Erdos67.erdos_67.variants.complex": {
+    "title": "埃尔德什差异问题的复数版本",
+    "field": "组合数论",
+    "summary": "对任意取值于复单位圆的函数 \\(f:\\mathbb N\\to S^1\\) 及 \\(C>0\\)，证明存在整数 \\(d,m\\ge1\\)，使 \\(\\left|\\sum_{k=1}^m f(kd)\\right|>C\\)。",
+    "caution": "按固定版本正式陈述翻译；未独立审校或编译，不据此认定解题状态。",
+    "mode": "statement-draft",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/67.lean",
+    "license": "Apache-2.0（Formal Conjectures Authors）"
+  },
+  "Erdos68.erdos_68": {
+    "title": "阶乘减一倒数级数的无理性",
+    "field": "数论",
+    "summary": "判断实数 \\(\\sum_{n=2}^{\\infty}\\frac1{n!-1}\\) 是否为无理数。",
+    "caution": "按固定版本正式陈述翻译；未独立审校或编译，不据此认定解题状态。",
+    "mode": "statement-draft",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/68.lean",
+    "license": "Apache-2.0（Formal Conjectures Authors）"
+  },
+  "Erdos68.sum_factorial_inv_eq_geometric": {
+    "title": "阶乘倒数级数的几何展开",
+    "field": "数论",
+    "summary": "证明 \\(\\sum_{n=2}^{\\infty}\\frac1{n!-1}=\\sum_{n=2}^{\\infty}\\sum_{k=1}^{\\infty}\\frac1{(n!)^k}\\)。",
+    "caution": "按固定版本正式陈述翻译；未独立审校或编译，不据此认定解题状态。",
+    "mode": "statement-draft",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/68.lean",
+    "license": "Apache-2.0（Formal Conjectures Authors）"
+  },
+  "Erdos69.erdos_69": {
+    "title": "不同素因子个数的二进制级数",
+    "field": "数论",
+    "summary": "设 \\(\\omega(n)\\) 为 n 的不同素因子个数。判断 \\(\\sum_{n\\ge2}\\frac{\\omega(n)}{2^n}\\) 是否为无理数。",
+    "caution": "按固定版本正式陈述翻译；未独立审校或编译，不据此认定解题状态。",
+    "mode": "statement-draft",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/69.lean",
+    "license": "Apache-2.0（Formal Conjectures Authors）"
+  },
+  "Erdos70.erdos_70": {
+    "title": "连续统序型的三元 Ramsey 划分问题",
+    "field": "集合论",
+    "summary": "令 \\(\\mathfrak c\\) 表示实数的序型，\\(\\beta\\) 为可数序数，\\(n\\ge2\\) 为有限整数。是否成立 \\(\\mathfrak c\\to(\\beta,n)^3_2\\)？即对三元子集作二色染色，是否必有序型为 \\(\\beta\\) 的第一色齐性集或大小为 n 的第二色齐性集？",
+    "caution": "按固定版本正式陈述翻译；未独立审校或编译，不据此认定解题状态。",
+    "mode": "statement-draft",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/70.lean",
+    "license": "Apache-2.0（Formal Conjectures Authors）"
+  },
+  "Erdos70.erdos_rado": {
+    "title": "三元划分关系的 Erdős–Rado 部分结果",
+    "field": "集合论",
+    "summary": "对于每个有限整数 \\(n\\ge2\\)，证明 \\(\\mathfrak c\\to(\\omega+n,4)^3_2\\)，其中左侧采用实数序型的源定义。",
+    "caution": "按固定版本正式陈述翻译；未独立审校或编译，不据此认定解题状态。",
+    "mode": "statement-draft",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/70.lean",
+    "license": "Apache-2.0（Formal Conjectures Authors）"
+  },
+  "Erdos70.omega_times_two_four": {
+    "title": "三元划分关系的双倍可数序数情形",
+    "field": "集合论",
+    "summary": "判断 \\(\\mathfrak c\\to(\\omega\\cdot2,4)^3_2\\) 是否成立，其中左侧采用实数序型的源定义。",
+    "caution": "按固定版本正式陈述翻译；未独立审校或编译，不据此认定解题状态。",
+    "mode": "statement-draft",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/70.lean",
+    "license": "Apache-2.0（Formal Conjectures Authors）"
+  },
+  "Erdos70.omega_three": {
+    "title": "连续统初始序数的三元边界划分",
+    "field": "集合论",
+    "summary": "证明连续统基数的初始序数 \\(\\operatorname{ord}(\\mathfrak c)\\) 满足 \\(\\operatorname{ord}(\\mathfrak c)\\to(\\omega,3)^3_2\\)。",
+    "caution": "按固定版本正式陈述翻译；未独立审校或编译，不据此认定解题状态。",
+    "mode": "statement-draft",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/70.lean",
+    "license": "Apache-2.0（Formal Conjectures Authors）"
+  },
+  "Erdos70.omega_one": {
+    "title": "连续统初始序数的不可数红色划分问题",
+    "field": "集合论",
+    "summary": "对每个有限整数 \\(n\\ge2\\)，研究 \\(\\operatorname{ord}(\\mathfrak c)\\to(\\omega_1,n)^3_2\\) 是否成立，其中 \\(\\omega_1\\) 为第一不可数序数。",
+    "caution": "按固定版本正式陈述翻译；未独立审校或编译，不据此认定解题状态。",
+    "mode": "statement-draft",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/70.lean",
+    "license": "Apache-2.0（Formal Conjectures Authors）"
+  },
+  "Erdos70.ordinalCardinalRamsey3_mono": {
+    "title": "序数–基数三元划分关系的单调性",
+    "field": "集合论",
+    "summary": "若 \\(\\alpha\\to(\\beta,c)^3_2\\) 成立，且 \\(\\beta'\\le\\beta,c'\\le c\\)，证明 \\(\\alpha\\to(\\beta',c')^3_2\\) 成立。",
+    "caution": "按固定版本正式陈述翻译；未独立审校或编译，不据此认定解题状态。",
+    "mode": "statement-draft",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/70.lean",
+    "license": "Apache-2.0（Formal Conjectures Authors）"
+  },
+  "Erdos71.erdos_71": {
+    "title": "含偶数等差数列中的图圈长度",
+    "field": "图论",
+    "summary": "设 P 为包含至少一个偶数的无限自然数等差数列，公差为正。证明存在有理数 c，使任意平均度至少为 c 的有限简单图含有长度属于 P 的圈。",
+    "caution": "按固定版本正式陈述翻译；未独立审校或编译，不据此认定解题状态。",
+    "mode": "statement-draft",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/71.lean",
+    "license": "Apache-2.0（Formal Conjectures Authors）"
+  },
+  "Erdos72.erdos_72": {
+    "title": "零密度圈长集合的普适性",
+    "field": "图论",
+    "summary": "证明存在自然密度为零的 \\(A\\subseteq\\mathbb N\\) 与正有理数 c，使充分大的 n 下，任意平均度至少为 c 的 n 顶点简单图均有长度属于 A 的圈。",
+    "caution": "按固定版本正式陈述翻译；未独立审校或编译，不据此认定解题状态。",
+    "mode": "statement-draft",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/72.lean",
+    "license": "Apache-2.0（Formal Conjectures Authors）"
+  },
+  "Erdos72.erdos_72.variants.powers_of_two": {
+    "title": "平均度界保证二次幂圈长",
+    "field": "图论",
+    "summary": "证明存在正有理数 c，使充分大的 n 下，任意平均度至少为 c 的 n 顶点简单图含长度为 \\(2^k\\) 的圈，其中 k 为自然数。",
+    "caution": "按固定版本正式陈述翻译；未独立审校或编译，不据此认定解题状态。",
+    "mode": "statement-draft",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/72.lean",
+    "license": "Apache-2.0（Formal Conjectures Authors）"
+  },
+  "Erdos73.erdos_73": {
+    "title": "局部大独立集与删顶点二部化",
+    "field": "图论",
+    "summary": "对每个自然数 k，证明存在自然数 C，使任意有限简单图 G 若对每个顶点子集 S 均含独立子集 \\(I\\subseteq S\\)，满足 \\(|I|\\ge(|S|-k)/2\\)，则存在顶点集 D，满足 \\(|D|\\le C\\)，且删除 D 后的诱导子图可用两色染色。",
+    "caution": "按固定版本正式陈述翻译；未独立审校或编译，不据此认定解题状态。",
+    "mode": "statement-draft",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/73.lean",
+    "license": "Apache-2.0（Formal Conjectures Authors）"
+  },
+  "Erdos74.erdos_74": {
+    "title": "无限色数图的局部删边二部化",
+    "field": "图论",
+    "summary": "原问对任意趋于无穷的函数 \\(f:\\mathbb N\\to\\mathbb N\\)，是否存在色数无穷的简单图 G，使每个 n 顶点有限子图均可通过删去至多 f(n) 条边变成二部图。正式目标为此全称命题的否定。",
+    "caution": "按固定版本正式陈述翻译；未独立审校或编译，不据此认定解题状态。",
+    "mode": "statement-draft",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/74.lean",
+    "license": "Apache-2.0（Formal Conjectures Authors）"
+  },
+  "Erdos74.erdos_74.variants.sqrt": {
+    "title": "平方根局部删边界与无限色数",
+    "field": "图论",
+    "summary": "是否存在色数无穷的简单图 G，使每个 n 顶点有限子图均可通过删去至多 \\(\\sqrt n\\) 条边变成二部图？",
+    "caution": "按固定版本正式陈述翻译；未独立审校或编译，不据此认定解题状态。",
+    "mode": "statement-draft",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/74.lean",
+    "license": "Apache-2.0（Formal Conjectures Authors）"
+  },
+  "Erdos75.erdos_75": {
+    "title": "第一不可数色数图的局部独立集",
+    "field": "图论",
+    "summary": "是否存在顶点基数和色基数均为 \\(\\aleph_1\\) 的简单图 G，使任意 \\(\\varepsilon>0\\) 下，充分大的 n 对应的每个 n 顶点子图 H 都有一个 G 中的独立集 \\(I\\subseteq V(H)\\)，且 \\(|I|>n^{1-\\varepsilon}\\)？",
+    "caution": "按固定版本正式陈述翻译；未独立审校或编译，不据此认定解题状态。",
+    "mode": "statement-draft",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/75.lean",
+    "license": "Apache-2.0（Formal Conjectures Authors）"
+  },
+  "Erdos77.erdos_77": {
+    "title": "对角 Ramsey 数的指数增长极限",
+    "field": "图论",
+    "summary": "令 R(k) 为最小整数 n，使完全图 \\(K_n\\) 的每种二色边染色均含单色 \\(K_k\\)。求 \\(\\lim_{k\\to\\infty}R(k)^{1/k}\\)。",
+    "caution": "按固定版本正式陈述翻译；未独立审校或编译，不据此认定解题状态。",
+    "mode": "statement-draft",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/77.lean",
+    "license": "Apache-2.0（Formal Conjectures Authors）"
+  },
+  "Erdos78.erdos_78": {
+    "title": "指数 Ramsey 下界的显式构造",
+    "field": "图论",
+    "summary": "是否存在 \\(c>0\\) 及单一多项式时间邻接判定算法，使其构造的充分大 n 顶点图不含大小至少 \\(\\lceil c\\log n\\rceil\\) 的团或独立集？这里运行时间按 n 的多项式计。",
+    "caution": "按固定版本正式陈述翻译；未独立审校或编译，不据此认定解题状态。",
+    "mode": "statement-draft",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/78.lean",
+    "license": "Apache-2.0（Formal Conjectures Authors）"
+  },
+  "Erdos78.erdos_78.variants.nonconstructive": {
+    "title": "Ramsey 数的非构造指数下界",
+    "field": "图论",
+    "summary": "证明存在 \\(C>1\\)，使充分大的 k 下 \\(R(k)>C^k\\)。",
+    "caution": "按固定版本正式陈述翻译；未独立审校或编译，不据此认定解题状态。",
+    "mode": "statement-draft",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/78.lean",
+    "license": "Apache-2.0（Formal Conjectures Authors）"
+  },
+  "Erdos78.erdos_78.variants.little_o_sqrt": {
+    "title": "Ramsey 图的显式次平方根齐性界",
+    "field": "图论",
+    "summary": "证明存在 \\(f(n)=o(\\sqrt n)\\) 及多项式时间邻接算法，使充分大的 n 顶点构造图不含大小至少 \\(\\lceil f(n)\\rceil\\) 的团或独立集。",
+    "caution": "按固定版本正式陈述翻译；未独立审校或编译，不据此认定解题状态。",
+    "mode": "statement-draft",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/78.lean",
+    "license": "Apache-2.0（Formal Conjectures Authors）"
+  },
+  "Erdos78.erdos_78.variants.cohen": {
+    "title": "Cohen 显式 Ramsey 图界",
+    "field": "图论",
+    "summary": "证明存在 \\(C>0\\) 及多项式时间邻接算法，使充分大的 n 顶点构造图不含大小至少 \\(\\lceil2^{(\\log\\log n)^C}\\rceil\\) 的团或独立集。",
+    "caution": "按固定版本正式陈述翻译；未独立审校或编译，不据此认定解题状态。",
+    "mode": "statement-draft",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/78.lean",
+    "license": "Apache-2.0（Formal Conjectures Authors）"
+  },
+  "Erdos78.erdos_78.variants.li": {
+    "title": "Li 显式 Ramsey 图的多对数界",
+    "field": "图论",
+    "summary": "证明存在 \\(C>0\\) 及多项式时间邻接算法，使充分大的 n 顶点构造图不含大小至少 \\(\\lceil(\\log n)^C\\rceil\\) 的团或独立集。",
+    "caution": "按固定版本正式陈述翻译；未独立审校或编译，不据此认定解题状态。",
+    "mode": "statement-draft",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/78.lean",
+    "license": "Apache-2.0（Formal Conjectures Authors）"
+  },
+  "Erdos78.erdos_78.variants.strongly_explicit": {
+    "title": "Ramsey 图的强显式对数齐性界",
+    "field": "图论",
+    "summary": "是否存在 \\(c>0\\) 及每次邻接查询耗时为 \\(\\log n\\) 的多项式的算法，使充分大的 n 顶点构造图不含大小至少 \\(\\lceil c\\log n\\rceil\\) 的团或独立集？",
+    "caution": "按固定版本正式陈述翻译；未独立审校或编译，不据此认定解题状态。",
+    "mode": "statement-draft",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/78.lean",
+    "license": "Apache-2.0（Formal Conjectures Authors）"
+  },
+  "Erdos78.erdos_78.variants.li_strongly_explicit": {
+    "title": "强显式 Ramsey 图的多对数界",
+    "field": "图论",
+    "summary": "证明存在 \\(C>0\\) 及每次邻接查询耗时为 \\(\\log n\\) 的多项式的算法，使充分大的 n 顶点构造图不含大小至少 \\(\\lceil(\\log n)^C\\rceil\\) 的团或独立集。",
+    "caution": "按固定版本正式陈述翻译；未独立审校或编译，不据此认定解题状态。",
+    "mode": "statement-draft",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/78.lean",
+    "license": "Apache-2.0（Formal Conjectures Authors）"
+  },
+  "Erdos79.erdos_79": {
+    "title": "Ramsey 边数线性性质的极小反例",
+    "field": "图论",
+    "summary": "称 G 具有 Ramsey 边数线性性质，若对每个有 m 条边且无孤立点的图 H，均有 \\(R(G,H)=O_G(m)\\)。证明对每个自然数 N，存在 \\(n\\ge N\\) 及 n 顶点图 G，不具有此性质，但其每个真子图均具有此性质。",
+    "caution": "按固定版本正式陈述翻译；未独立审校或编译，不据此认定解题状态。",
+    "mode": "statement-draft",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/79.lean",
+    "license": "Apache-2.0（Formal Conjectures Authors）"
+  },
+  "Erdos80.erdos_80.parts.i": {
+    "title": "三角形书册数的正幂下界问题",
+    "field": "图论",
+    "summary": "令 \\(f_c(n)\\) 为所有具有 n 个顶点、至少 \\(cn^2\\) 条边且每条边至少位于一个三角形中的图，其最大书册大小的最小保证值。书册大小指共享一条边的不同三角形数。正式目标为否定：对每个 \\(0<c<1/2\\)，均存在 \\(\\varepsilon>0\\)，使充分大的 n 有 \\(n^\\varepsilon<f_c(n)\\)。",
+    "caution": "按固定版本正式陈述翻译；未独立审校或编译，不据此认定解题状态。",
+    "mode": "statement-draft",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/80.lean",
+    "license": "Apache-2.0（Formal Conjectures Authors）"
+  },
+  "Erdos80.erdos_80.parts.ii": {
+    "title": "三角形书册数的对数下界问题",
+    "field": "图论",
+    "summary": "对每个 \\(0<c<1/2\\)，研究第80题定义的保证书册大小是否满足 \\(f_c(n)\\gg\\log n\\)。",
+    "caution": "按固定版本正式陈述翻译；未独立审校或编译，不据此认定解题状态。",
+    "mode": "statement-draft",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/80.lean",
+    "license": "Apache-2.0（Formal Conjectures Authors）"
+  },
+  "Erdos80.bookNumber_eq_zero_iff": {
+    "title": "图的书册数为零的充要条件",
+    "field": "图论",
+    "summary": "证明图 G 的书册数等于 0 当且仅当 G 的每条边均不属于任何三角形。",
+    "caution": "按固定版本正式陈述翻译；未独立审校或编译，不据此认定解题状态。",
+    "mode": "statement-draft",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/80.lean",
+    "license": "Apache-2.0（Formal Conjectures Authors）"
   }
 };
 export function guideFor(id){return Object.hasOwn(guides,id)?guides[id]:null}
