@@ -156,7 +156,7 @@
     },
     {
       "id": "source-local-fibonacci-coprime",
-      "tactics": "intro n\nexact Nat.coprime_fib_succ n"
+      "tactics": "intro n\nexact Nat.fib_coprime_fib_succ n"
     }
   ]
 }

@@ -738,6 +738,38 @@
       "statement": "任意实数 x，绝对值的平方等于 x 的平方。",
       "leanType": "∀ x : ℝ, |x|^2 = x^2",
       "note": "已知恒等式；用于实数绝对值与有序环的校准。"
+    },
+    {
+      "id": "source-local-bunyakovsky-n2-plus-two",
+      "title": "多项式 n²+2 的素数值无穷性",
+      "category": "open-candidate",
+      "statement": "存在任意大的自然数 n，使 n²+2 为素数。",
+      "leanType": "∀ N : ℕ, ∃ n : ℕ, N < n ∧ Nat.Prime (n^2+2)",
+      "note": "具体的二次多项式素数值问题；开放状态须以最新文献复核。"
+    },
+    {
+      "id": "source-local-bunyakovsky-n4-plus-one",
+      "title": "多项式 n⁴+1 的素数值无穷性",
+      "category": "open-candidate",
+      "statement": "存在任意大的自然数 n，使 n⁴+1 为素数。",
+      "leanType": "∀ N : ℕ, ∃ n : ℕ, N < n ∧ Nat.Prime (n^4+1)",
+      "note": "具体的四次多项式素数值问题；不以数值检验替代证明。"
+    },
+    {
+      "id": "source-local-bunyakovsky-n3-n-plus-one",
+      "title": "多项式 n³+n+1 的素数值无穷性",
+      "category": "open-candidate",
+      "statement": "存在任意大的自然数 n，使 n³+n+1 为素数。",
+      "leanType": "∀ N : ℕ, ∃ n : ℕ, N < n ∧ Nat.Prime (n^3+n+1)",
+      "note": "具体的三次多项式素数值问题；开放状态须经文献审校。"
+    },
+    {
+      "id": "source-local-bunyakovsky-n3-plus-two",
+      "title": "多项式 n³+2 的素数值无穷性",
+      "category": "open-candidate",
+      "statement": "存在任意大的自然数 n，使 n³+2 为素数。",
+      "leanType": "∀ N : ℕ, ∃ n : ℕ, N < n ∧ Nat.Prime (n^3+2)",
+      "note": "具体的三次多项式素数值问题；开放状态须经文献审校。"
     }
   ]
 }
