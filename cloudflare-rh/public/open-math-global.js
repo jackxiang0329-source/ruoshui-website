@@ -1,22 +1,39 @@
 // 独立全球目录：本地编号索引优先，原站实时接口仅在用户主动选择时使用。
 import {readCatalog,catalogNotice} from "./open-math-offline.js";
 const norm=x=>String(x??"").normalize("NFKC").toLowerCase().trim();
-const sources=["/open-math-erdos-index.json","/open-math-global-index.json"];
+const sources=["/open-math-erdos-index.json","/open-math-global-index.json","/open-math-thesis-index.json"];
 let indexPromise=null;
 function validRow(x){return x&&typeof x.id==="string"&&/^source-[a-z]+-[a-z0-9-]+$/.test(x.id)&&typeof x.title==="string"&&typeof x.titleZh==="string"&&typeof x.source==="string"&&Array.isArray(x.fields)&&typeof x.url==="string"&&x.url.startsWith("https://")}
-export function mergeIndexes(files){
- const rows=[],seen=new Set(),collections=[];for(const d of files){if(d?.schema!==1||!Array.isArray(d.rows)||!d.rows.every(validRow))throw Error("本地索引格式异常");for(const r of d.rows){if(seen.has(r.id))throw Error("重复来源编号："+r.id);seen.add(r.id);rows.push(r)}if(Array.isArray(d.collections))collections.push(...d.collections)}
- return {rows,collections,complete:files.length===sources.length};
+const subjectMap={"Algebra & Representation Theory":"Algebra","Combinatorics & Graph Theory":"Combinatorics","Geometry & Differential Geometry":"Geometry","Theory of Computation & Algorithms":"Computer Science","Logic, Foundations & Set Theory":"Set Theory","Topology":"General Topology","Probability & Stochastic Processes":"Probability","Functional Analysis & Operator Theory":"Analysis","Differential Equations & Dynamical Systems":"Analysis","Linear Algebra & Matrix Theory":"Algebra"};
+function expand(d){
+ if(d?.schema!==1)throw Error("索引版本异常");
+ if(d.format==="thesis-index-v1"){
+  if(!Array.isArray(d.paths)||!Array.isArray(d.subjects)||!Array.isArray(d.entries)||d.source!=="10m-u/open-problems-catalog"||!/^[a-f0-9]{40}$/.test(d.revision))throw Error("文献索引格式异常");
+  return d.entries.map(([n,p,s])=>{const path=d.paths[p],subject=d.subjects[s];if(!Number.isSafeInteger(n)||n<1||typeof subject!=="string"||typeof path!=="string"||!/^[a-z0-9_-]+\/[a-z0-9_-]+\.md$/.test(path))throw Error("文献索引条目异常");return {id:"source-thesis-"+n,number:n,title:"Research problem Q"+n+" · "+subject,titleZh:"研究文献问题 Q"+n,source:"Thesis and Paper Problems",fields:[...new Set([subjectMap[subject]||subject,subject])],url:"https://github.com/"+d.source+"/blob/"+d.revision+"/problems/"+path+"#q"+n,locator:"Q"+n,license:"CC0 original metadata only; third-party statements not copied"}});
+ }
+ return d.rows;
 }
+export function mergeIndexes(files,formal=null){
+ const rows=[],seen=new Set(),collections=[];for(const d of files){const entries=expand(d);if(!Array.isArray(entries)||!entries.every(validRow))throw Error("本地索引格式异常");for(const r of entries){if(seen.has(r.id))throw Error("重复来源编号："+r.id);seen.add(r.id);rows.push({...r})}if(Array.isArray(d.collections))collections.push(...d.collections)}
+ const byErdos=new Map(rows.filter(x=>x.source==="Erdős Problems").map(x=>[x.number,x]));
+ let formalCount=0,formalComplete=false;
+ if(formal?.schema===1&&formal.repository==="google-deepmind/formal-conjectures"&&/^[a-f0-9]{40}$/.test(formal.revision)&&Array.isArray(formal.files)){
+  const fSeen=new Set();for(const f of formal.files){if(typeof f.path!=="string"||!/^FormalConjectures(?:ForMathlib)?\/[A-Za-z0-9_./-]+\.lean$/.test(f.path)||f.path.split("/").some(x=>x===".."||x===".")||typeof f.id!=="string"||!/^source-formal-[a-f0-9]{24}$/.test(f.id)||fSeen.has(f.path)||fSeen.has(f.id))throw Error("形式化源索引异常");fSeen.add(f.path);fSeen.add(f.id);const entry={path:f.path,revision:formal.revision,local:"/open-math-formal/"+f.path,url:"https://github.com/google-deepmind/formal-conjectures/blob/"+formal.revision+"/"+f.path};const n=Number(f.path.match(/^FormalConjectures\/ErdosProblems\/(\d+)\.lean$/)?.[1]),erdos=byErdos.get(n);
+   if(erdos){erdos.formalFiles=[...(erdos.formalFiles||[]),entry]}else{if(seen.has(f.id))throw Error("重复形式化编号");seen.add(f.id);const title=f.path.split("/").at(-1).replace(/\.lean$/,"");rows.push({id:f.id,title,titleZh:title,source:"Formal Conjectures",fields:[],url:entry.url,locator:f.path,formalFiles:[entry],license:"Apache-2.0",sourceRecord:true})}formalCount++;
+  }formalComplete=formal.complete===true;
+ }
+ return {rows,collections,complete:files.length===sources.length,formalCount,formalComplete};
+}
+async function getIndex(path){const r=await fetch(path,{signal:AbortSignal.timeout(12000)});if(!r.ok)throw Error("HTTP "+r.status);return r.json()}
 export async function loadGlobalIndex(){
- if(!indexPromise)indexPromise=(async()=>{const result=await Promise.allSettled(sources.map(async path=>{const r=await fetch(path,{signal:AbortSignal.timeout(8000)});if(!r.ok)throw Error("HTTP "+r.status);return r.json()}));const files=result.filter(x=>x.status==="fulfilled").map(x=>x.value);const data=mergeIndexes(files);if(!data.complete)indexPromise=null;return data})().catch(e=>{indexPromise=null;throw e});
+ if(!indexPromise)indexPromise=(async()=>{const result=await Promise.allSettled([...sources,"/open-math-formal-manifest.json"].map(getIndex));const files=result.slice(0,sources.length).filter(x=>x.status==="fulfilled").map(x=>x.value);const f=result.at(-1);const data=mergeIndexes(files,f.status==="fulfilled"?f.value:null);if(!data.complete)indexPromise=null;return data})().catch(e=>{indexPromise=null;throw e});
  return indexPromise
 }
 const fieldMap={"Number Theory":["数论","组合数论","解析数论","代数数论"],"Combinatorics":["组合数学","组合数论"],"Graph Theory":["图论"],"Geometry":["几何","离散几何"],"Computer Science":["计算复杂性","计算机科学"],"Quantum Theory":["量子数学","量子信息"],"Harmonic Analysis":["调和分析"],"Algebraic Geometry":["代数几何"],"General Topology":["拓扑","一般拓扑学"],"Analysis":["分析学","实分析","复分析","偏微分方程"],"Group Theory":["群论"],"Set Theory":["集合论"],"Probability":["概率论"],"Algebra":["代数","抽象代数"]};
 const zhTags={"number theory":"数论","additive combinatorics":"加法组合","graph theory":"图论","combinatorics":"组合数学","geometry":"几何","set theory":"集合论","group theory":"群论","analysis":"分析学","algebra":"代数","probability":"概率论","topology":"拓扑","primes":"素数","ramsey theory":"Ramsey 理论","arithmetic progressions":"等差数列"};
 export function relatedGuides(row,guides){
  if(row.source==="Erdős Problems"&&Number.isSafeInteger(row.number))return Object.entries(guides).filter(([id])=>id.startsWith("Erdos"+row.number+"."));
- return row.guideId&&Object.hasOwn(guides,row.guideId)?[[row.guideId,guides[row.guideId]]]:[];
+ if(row.formalFiles?.length)return Object.entries(guides).filter(([,g])=>row.formalFiles.some(f=>g.source?.endsWith("/"+f.path)));return row.guideId&&Object.hasOwn(guides,row.guideId)?[[row.guideId,guides[row.guideId]]]:[];
 }
 export function globalCatalog(guides,index,params,rawQuery=""){
  const source=params.get("source")||"",field=params.get("field")||"",kind=params.get("kind")||"",sort=params.get("sort")||"famous",q=norm(rawQuery||params.get("q"));
@@ -32,11 +49,11 @@ export function globalCatalog(guides,index,params,rawQuery=""){
  const h=norm(r.hay);return words.every(w=>h.includes(w)||(/^(埃尔德什|erd[oő]s)$/i.test(w)&&r.source==="Erdős Problems"));
  });
  const limit=Math.max(1,Math.min(100,Number(params.get("limit"))||30)),offset=Math.max(0,Number(params.get("offset"))||0);
- return {total:rows.length,items:rows.slice(offset,offset+limit).map(({hay,...r})=>r),offline:true,independent:true,localTotal:all.length,indexedCount:index.rows.length,guideTotal:Object.keys(guides).length,coveredGuideCount:covered.size,partialIndex:!index.complete,unsupported:unavailable,sortUnavailable:!["famous","relevance"].includes(sort)};
+ return {total:rows.length,items:rows.slice(offset,offset+limit).map(({hay,...r})=>r),offline:true,independent:true,localTotal:all.length,indexedCount:index.rows.length,formalCount:index.formalCount||0,formalComplete:!!index.formalComplete,guideTotal:Object.keys(guides).length,coveredGuideCount:covered.size,partialIndex:!index.complete,unsupported:unavailable,sortUnavailable:!["famous","relevance"].includes(sort)};
 }
 export function globalNotice(d){
  if(!d.independent)return catalogNotice(d);
- return "本站独立目录：已装载 "+d.indexedCount+" 条来源索引；已有 "+d.guideTotal+" 条中文资料（部分关联至同一来源问题）。"+(d.partialIndex?" 部分本地索引读取失败。":"")+(d.unsupported?" 当前筛选要求实时状态或奖金，请切换实时模式或清除筛选。":d.sortUnavailable?" 本地模式不提供实时难度、活跃度排序。":"")+" 不代表所有条目均为未解问题；未采集的正文请查看来源。";
+ return "本站独立目录：已装载 "+d.indexedCount+" 条来源索引；本地原始 Lean 文件 "+d.formalCount+" 份；已有 "+d.guideTotal+" 条中文资料（部分关联至同一来源问题）。"+(d.partialIndex?" 部分本地索引读取失败。":"")+(d.unsupported?" 当前筛选要求实时状态或奖金，请切换实时模式或清除筛选。":d.sortUnavailable?" 本地模式不提供实时难度、活跃度排序。":"")+" 不代表所有条目均为未解问题；未采集的正文请查看来源。";
 }
 export async function readGlobalCatalog(guides,params,{signal,rawQuery="",mode="local"}={}){
  if(mode==="live"){const d=await readCatalog(guides,params,{signal,rawQuery});if(!d.offline)return d}
