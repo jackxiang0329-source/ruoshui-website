@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "revision": "8a101c5fad18e9e9a9f57880e9d725ab7a7cfe93",
-  "total": 182,
+  "total": 202,
   "scope": "Chinese draft translations of licensed excerpts; not independently mathematically reviewed",
   "rows": [
     {
@@ -3316,6 +3316,381 @@
       "attribution": [
         "OEIS Foundation",
         "Charles R Greathouse IV"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A005574",
+      "sourceHash": "9737b658499e8e5baee2ea4b6cf9e573663e6a33777faeb6fb9ba5b7eb6fbe39",
+      "titleZh": "使 k^2 + 1 为素数的整数 k",
+      "bodyZh": "Hardy 与 Littlewood 猜想，不超过 n 的项数渐近约为 c*sqrt(n)/log(n)，其中 c 为常数。原摘录还称 Goldbach 似乎猜想：数列中任意 a > 1 均可写为 a=b+c，其中 b、c 均属于该数列（参见 Lemmermeyer 链接）。",
+      "protectedFragments": [
+        "c*sqrt(n)/log(n)",
+        "a > 1",
+        "a=b+c"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A005574",
+      "attribution": [
+        "OEIS Foundation",
+        "Jeppe Stig Nielsen",
+        "Stefan Steinerberger"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A033286",
+      "sourceHash": "067babfd5366b5111b68503571a3583860f7540a0a57be164eeca9749b2a0cef",
+      "titleZh": "数列 a(n) = n * prime(n)",
+      "bodyZh": "猜想：任意整数 n >= 3070 可写为四个素数的加权和，每个素数 p 的权为 pi(p)（其在素数序列中的下标）。即每个 n = 3070,3071,... 都是本数列四项之和。原文称已验证 n <= 2*10^5。",
+      "protectedFragments": [
+        "n >= 3070",
+        "pi(p)",
+        "n = 3070,3071,...",
+        "n <= 2*10^5"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A033286",
+      "attribution": [
+        "OEIS Foundation",
+        "Zhi-Wei Sun"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A062854",
+      "sourceHash": "b275707cea6be7533a91c5b95435d0f2d56239d13afebfde28cd43a2b65dd585",
+      "titleZh": "A027424 的一阶差分",
+      "bodyZh": "猜想：当 n > 2 时，a(n) > n/log(n)。",
+      "protectedFragments": [
+        "a(n) > n/log(n)",
+        "n > 2"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A062854",
+      "attribution": [
+        "OEIS Foundation",
+        "Thomas Ordowski"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A067590",
+      "sourceHash": "92da7b6d9075a78ec9ce7ae9471f3b059c48d533f2ce1255bf25f1af6690b74b",
+      "titleZh": "将 n 分拆为奇二进制权重数（A000069）的方式数",
+      "bodyZh": "猜想：a(n) ~ c * exp(Pi*sqrt(n/3)) / n^(5/8)，其中 c = 0.221864833...。此处 odious 指二进制展开中1的个数为奇数。",
+      "protectedFragments": [
+        "a(n) ~ c * exp(Pi*sqrt(n/3)) / n^(5/8)",
+        "c = 0.221864833..."
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A067590",
+      "attribution": [
+        "OEIS Foundation",
+        "Vaclav Kotesovec"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A071558",
+      "sourceHash": "84e73ed9e5bc914eadf9f02127968ac271c77b9b1b56001b12dd1e48ef3ea17f",
+      "titleZh": "使 n*k + 1 与 n*k - 1 为孪生素数的最小 k",
+      "bodyZh": "猜想：对所有 n > 17261，a(n) < sqrt(n)*log(n)。原文称已验证 n 至 3*10^7，并称这蕴含对每个 n > 127 有 a(n) < n。",
+      "protectedFragments": [
+        "a(n) < sqrt(n)*log(n)",
+        "n > 17261",
+        "3*10^7",
+        "a(n) < n",
+        "n > 127"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A071558",
+      "attribution": [
+        "OEIS Foundation",
+        "Zhi-Wei Sun"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A080262",
+      "sourceHash": "66506525ff7303a392053a1192184eee41725174952bf7b53faf90db6a1c068d",
+      "titleZh": "Cunningham 数：形如 a^b ± 1，其中 a、b 均至少为2",
+      "bodyZh": "若 (25,27) 是唯一一对相差2的完全幂，则对 n >= 5，有 a(2n) = A001597(n+2)-1，a(2n+1) = A001597(n+2)+1。注意 (8,9) 是唯一一对相差1的完全幂（Mihăilescu 定理，原 Catalan 猜想）。",
+      "protectedFragments": [
+        "(25,27)",
+        "a(2n) = A001597(n+2)-1",
+        "a(2n+1) = A001597(n+2)+1",
+        "n >= 5",
+        "(8,9)"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A080262",
+      "attribution": [
+        "OEIS Foundation",
+        "Jianing Song"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A081670",
+      "sourceHash": "7124d0ccaed88aaa1b9da2e0bbf562d715acb3651f48c6e98dd0b5f2388d060d",
+      "titleZh": "数列 a(n) = 3^n-1+C(2n,n)",
+      "bodyZh": "猜想：n*(3*n^2-17*n+26)*a(n) +2*(-12*n^3+71*n^2-131*n+60)*a(n-1) +(57*n^3-347*n^2+710*n-480)*a(n-2) -6*(2*n-5)*(3*n^2-11*n+12)*a(n-3) = 0。",
+      "protectedFragments": [
+        "n*(3*n^2-17*n+26)*a(n) +2*(-12*n^3+71*n^2-131*n+60)*a(n-1) +(57*n^3-347*n^2+710*n-480)*a(n-2) -6*(2*n-5)*(3*n^2-11*n+12)*a(n-3) = 0"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A081670",
+      "attribution": [
+        "OEIS Foundation",
+        "R. J. Mathar"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A081798",
+      "sourceHash": "fbb171751819033458410039dcc1118a5bb4b81481aaaef0a2b36548048d4c2d",
+      "titleZh": "数列 a(n) = Sum_{k = 0..n} C(n,k) * C(n+k,k) * C(n+2*k,k)",
+      "bodyZh": "猜想：n^2*(3*n-4)*a(n) -(3*n-2)*(30*n^2-50*n+13)*a(n-1) +(9*n^3-30*n^2+29*n-6)*a(n-2) -(3*n-1)*(n-2)^2*a(n-3)=0。另有猜想：(n^2)*a(n) +(-28*n^2+24*n-3)*a(n-1) +3*(-19*n^2+78*n-77)*a(n-2) +(5*n-12)*(n-3)*a(n-3) -2*(n-3)^2*a(n-4)=0。",
+      "protectedFragments": [
+        "n^2*(3*n-4)*a(n) -(3*n-2)*(30*n^2-50*n+13)*a(n-1) +(9*n^3-30*n^2+29*n-6)*a(n-2) -(3*n-1)*(n-2)^2*a(n-3)=0",
+        "(n^2)*a(n) +(-28*n^2+24*n-3)*a(n-1) +3*(-19*n^2+78*n-77)*a(n-2) +(5*n-12)*(n-3)*a(n-3) -2*(n-3)^2*a(n-4)=0"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A081798",
+      "attribution": [
+        "OEIS Foundation",
+        "R. J. Mathar"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A087942",
+      "sourceHash": "8cf5ba732f1c985410227249b78bd614796cdcd09834b63d33d52adc1638f1f0",
+      "titleZh": "将 n 分拆为素数且项数等于 n 的素因子个数的方式数",
+      "bodyZh": "猜想：对 m>1，a(m)=0 当且仅当原文所称 n 为奇半素数且 m-2 非素数，即存在 k 使 m=A089268(k)。原摘录混用了 m 与 n，待核查。",
+      "protectedFragments": [
+        "m>1",
+        "a(m)=0",
+        "m-2",
+        "m=A089268(k)"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A087942",
+      "attribution": [
+        "OEIS Foundation",
+        "Reinhard Zumkeller"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A088966",
+      "sourceHash": "8119c967fb81532e423f99a71704ba3cddd5971cbe690a73a4a0f206a7ca66ef",
+      "titleZh": "满足 A007947(k) = A007947(m+1) 且 A007947(m) = A007947(k+1) 的整数 k，其中 k > m",
+      "bodyZh": "生成函数猜想：Q(0)/x - 1/x，其中 Q(k)= 1 + 2^k*x/(1 - 2*x/(2*x + 2^k*x/Q(k+1) ))，为连分式。",
+      "protectedFragments": [
+        "Q(0)/x - 1/x",
+        "Q(k)= 1 + 2^k*x/(1 - 2*x/(2*x + 2^k*x/Q(k+1) ))"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A088966",
+      "attribution": [
+        "OEIS Foundation",
+        "Sergei N. Gladkovskii"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A091590",
+      "sourceHash": "c896fd991f1ad73d8c7a44994f596fd35227d59c133f5d3b23eee96a6620141b",
+      "titleZh": "第 10^n 个调和数的简单连分式项数",
+      "bodyZh": "猜想：lim n -> infinity, a(n)/10^n -> C = 12*log(2)/Pi^2 = 0.842...。",
+      "protectedFragments": [
+        "lim n -> infinity, a(n)/10^n -> C = 12*log(2)/Pi^2 = 0.842..."
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A091590",
+      "attribution": [
+        "OEIS Foundation",
+        "Benoit Cloitre"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A100038",
+      "sourceHash": "b5e30a9ea73c312dfe9b2cb1ebd3d42b9a72527113f50e3dab91e0dae486ecf0",
+      "titleZh": "自然数作为第三个子数列在 A100035 中出现的位置",
+      "bodyZh": "猜想：a(n) = 2*n^2 + 3*n + 6。",
+      "protectedFragments": [
+        "a(n) = 2*n^2 + 3*n + 6"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A100038",
+      "attribution": [
+        "OEIS Foundation",
+        "Ralf Stephan"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A102086",
+      "sourceHash": "ee0585a384b514c704fd5f90244e8aab98049a11f9874cfc823219c82ab85307",
+      "titleZh": "按行读取的三角矩阵，满足 T(n,k) = [T^2](n-1,k)（n>k>=0）与 T(n,n) = (n+1)",
+      "bodyZh": "猜想：第 n 行多项式为 P(n+1, n)，其中当 0 < k < n 时，P(n, k) = P(n, k-1) + (k+1) * P(n-1, k)，且 P(n, n) = x^n，P(n, 0) = 1，当 k < 0 或 k > n 时 P(n, k) = 0。",
+      "protectedFragments": [
+        "P(n+1, n)",
+        "P(n, k) = P(n, k-1) + (k+1) * P(n-1, k)",
+        "0 < k < n",
+        "P(n, n) = x^n",
+        "P(n, 0) = 1",
+        "P(n, k) = 0",
+        "k < 0",
+        "k > n"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A102086",
+      "attribution": [
+        "OEIS Foundation",
+        "Mikhail Kurkov"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A123078",
+      "sourceHash": "cacd3ae3b1cf31711638703879a0a13eaf1de748aee7bca8ec99f0e15fe8b9b4",
+      "titleZh": "恰为1000个相邻素数算术平均值的整数",
+      "bodyZh": "猜想：a(n) ~ 1000 n log n。",
+      "protectedFragments": [
+        "a(n) ~ 1000 n log n"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A123078",
+      "attribution": [
+        "OEIS Foundation",
+        "Charles R Greathouse IV"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A126726",
+      "sourceHash": "de0d68b18e0c90d3dd8d2dae545154232fda94174a7f4c5d0f55387fce9e4865",
+      "titleZh": "需要 n 个二进制数位表示的非负整数平方数个数",
+      "bodyZh": "猜想：当 n>0 时，a(n) = A190568(n)-(-1)^n。",
+      "protectedFragments": [
+        "a(n) = A190568(n)-(-1)^n",
+        "n>0"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A126726",
+      "attribution": [
+        "OEIS Foundation",
+        "R. J. Mathar"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A127750",
+      "sourceHash": "13ab36731fe79666682f7e47edeac7191ae3d6eecefe470bb5ef1341b2a1441d",
+      "titleZh": "数值三角阵 A(n,k) 的逆阵行和；当 k <= n <= 2k 时 A(n,k) = 1/(2n+1)，否则为0",
+      "bodyZh": "猜想：a(n) mod 2 给出 Fredholm–Rueppel 数列 A036987。原文称至少验证至 n=2048。",
+      "protectedFragments": [
+        "a(n) mod 2",
+        "A036987",
+        "n=2048"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A127750",
+      "attribution": [
+        "OEIS Foundation",
+        "Antti Karttunen"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A130694",
+      "sourceHash": "c6067c7986da8a47a4ff1f99e6b082ebae3f874f8e4f0e806449d76522878470",
+      "titleZh": "十进制展开含全部十个数字的2的幂的指数",
+      "bodyZh": "猜想：对 n >= 78，有 a(n) = n + 91。",
+      "protectedFragments": [
+        "a(n) = n + 91",
+        "n >= 78"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A130694",
+      "attribution": [
+        "OEIS Foundation",
+        "Chai Wah Wu"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A136774",
+      "sourceHash": "151ef1e58f90206b63e3e32c27da3bf4c3cbf74b7d4c89ff70cfd3501fbb3bd6",
+      "titleZh": "阶乘在十六进制下末尾零的个数永不取到的整数",
+      "bodyZh": "猜想：a(n) ~ 16n。原文称在一个随机模型中该结论以概率1成立。",
+      "protectedFragments": [
+        "a(n) ~ 16n"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A136774",
+      "attribution": [
+        "OEIS Foundation",
+        "Charles R Greathouse IV"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A145606",
+      "sourceHash": "adf1aeed75ed67c83ec2131405ed835c58fb970575d4808c7622dc4c0307148f",
+      "titleZh": "使 x 与 x+1 均为 prime(n)-光滑数但并非均为 prime(n-1)-光滑数的最大 x",
+      "bodyZh": "原摘录称有效 abc 猜想 (c < rad(abc)^2) 将推出 a(29)-a(33) 为 (90550606380841216610, 205142063213188103639, 53234795127882729824, 4114304445616636016031, 124225935845233319439173)。保留原文下标范围记法。",
+      "protectedFragments": [
+        "(c < rad(abc)^2)",
+        "a(29)-a(33)",
+        "(90550606380841216610, 205142063213188103639, 53234795127882729824, 4114304445616636016031, 124225935845233319439173)"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A145606",
+      "attribution": [
+        "OEIS Foundation",
+        "Lucas A. Brown"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A160198",
+      "sourceHash": "d1e562ca8e1d56f2d65fd55391c7f5687cc0477dceafe24687e898cc14cdb8cb",
+      "titleZh": "数列 a(n) = min(A122458(n), A159885(n))",
+      "bodyZh": "原文称可用归纳法证明：若对每个 n，a(n) 均有限，则 Collatz (3x+1) 猜想成立。",
+      "protectedFragments": [
+        "a(n)",
+        "Collatz (3x+1)"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A160198",
+      "attribution": [
+        "OEIS Foundation",
+        "Vladimir Shevelev"
       ]
     }
   ]
