@@ -1671,10 +1671,10 @@ export function guideFor(id){return Object.hasOwn(guides,id)?guides[id]:null}
 
 /** 全角字符、空白和大小写统一；保留数学标识符，不模糊改写命题。 */
 export function normalizeGuideQuery(value){return String(value??"").normalize("NFKC").toLowerCase().trim()}
-export function searchGuides(query="",field="",sourceOnly=false){
+export function searchGuides(query="",field="",sourceOnly=false,mode=""){
  const words=normalizeGuideQuery(query).split(/\s+/).filter(Boolean);
  return Object.entries(guides).filter(([id,g])=>{
-  if((field&&g.field!==field)||(sourceOnly&&!g.source))return false;
+  if((field&&g.field!==field)||(sourceOnly&&!g.source)||(mode&&(g.mode||"guide")!==mode))return false;
   const haystack=normalizeGuideQuery([id,g.title,g.field,g.summary,g.caution].join(" "));
   return words.every(w=>haystack.includes(w));
  });
