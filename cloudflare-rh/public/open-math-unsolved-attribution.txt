@@ -1,0 +1,5 @@
+UnsolvedMath Contributors (2026). UnsolvedMath: A Curated Collection of Open Mathematics Problems.
+https://huggingface.co/datasets/ulamai/UnsolvedMath/blob/d371ee917ac9647fbb06cd6fc529deec6f3dda82/problems.json
+CC BY 4.0: https://creativecommons.org/licenses/by/4.0/
+只选取公开记录的原始目录元数据、题名和出处，合并明确相同编号，不转载正文、背景或证明声明。
+Third-party materials retain their own terms.
