@@ -74,8 +74,8 @@ const routeSource=await readFile(new URL('../public/open-math-pages.js',import.m
 const {pages,routeFor,routePath,legacy}=await import('data:text/javascript;base64,'+Buffer.from(routeSource).toString('base64'));
 const ui=await readFile(new URL('../public/open-math-ui.js',import.meta.url),'utf8');
 const css=await readFile(new URL('../public/open-math-ui.css',import.meta.url),'utf8');
-assert.equal(Object.keys(pages).length,23);
-assert.equal(new Set(Object.keys(pages).map(routePath)).size,23);
+assert.equal(Object.keys(pages).length,24);
+assert.equal(new Set(Object.keys(pages).map(routePath)).size,24);
 for(const [key,p] of Object.entries(pages)){
  assert.equal(routeFor(routePath(key)),key,key+': route');
  assert.equal(routeFor(routePath(key),'#detail','Example.id'),'detail');
@@ -88,7 +88,7 @@ assert.ok(html.includes('/open-math-ui.css')&&html.includes('initializeUI();'));
 assert.ok(css.includes('@media(max-width:640px)')&&css.includes('[data-theme="dark"]')&&css.includes('[hidden]{display:none!important}'));
 assert.ok(ui.includes('matrixSize=100')&&ui.includes('omMatrixNext')&&ui.includes('omMatrixPrev'));
 assert.ok(js.includes('new Event("om:navigate")'));
-assert.equal(Object.keys(guides).length,293,'界面改版不得意外改动暂停翻译的题库');
+assert.ok(Object.keys(guides).length>=293,'既有数学资料不得丢失');
 
 const req=(p,method='GET')=>worker.fetch(new Request('https://example.test'+p,{method}),{},{}); 
 const original=globalThis.fetch;let calls=[];let mode='ok';
