@@ -503,6 +503,174 @@ export const guides={
     "summary": "对每个自然数 \\(m\\)，存在无穷多个 \\(n\\)，使 \\(d_n>d_{n+1}>\\cdots>d_{n+m}\\)。",
     "caution": "严格递减只要求任意有限长度，不存在无限严格递减的正整数列。",
     "source": "https://github.com/google-deepmind/formal-conjectures/blob/main/FormalConjectures/ErdosProblems/6.lean"
+  },
+  "Erdos7.erdos_7": {
+    "title": "埃尔德什第7题：奇模数覆盖系统",
+    "field": "数论",
+    "summary": "研究是否存在严格覆盖系统，使其每个同余类的模数均为大于 \\(1\\) 的奇数，并覆盖全体整数。",
+    "caution": "严格覆盖系统要求模数互异；不得把模数为 1 的平凡覆盖作为解。",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/7.lean"
+  },
+  "Erdos9.erdos_9": {
+    "title": "埃尔德什第9题：素数与两个二次幂表示的例外密度",
+    "field": "数论",
+    "summary": "令 \\(A=\\{n\\in\\mathbb N:n\\text{ 为奇数},\\ n\\ne p+2^k+2^\\ell\\text{ 对任何素数 }p\\text{ 及 }k,\\ell\\in\\mathbb N\\}\\)。研究其上密度是否严格为正。",
+    "caution": "上密度为正与无限性不同；允许两个指数相同或为零。",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/9.lean"
+  },
+  "Erdos9.erdos_9.variants.infinite": {
+    "title": "素数与两个二次幂表示的无限例外",
+    "field": "数论",
+    "summary": "证明不能表示成 \\(p+2^k+2^\\ell\\) 的奇自然数有无穷多个，其中 \\(p\\) 为素数，指数均为自然数。",
+    "caution": "无限集合可能具有零上密度，因此此结论不能单独解决第9题。",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/9.lean"
+  },
+  "Erdos10.erdos_10": {
+    "title": "埃尔德什第10题：素数与有限个二次幂的加法表示",
+    "field": "数论",
+    "summary": "研究是否存在固定自然数 \\(k\\)，使每个充分大的自然数均可写成一个素数与至多 \\(k\\) 个形如 \\(2^j\\) 的数之和。",
+    "caution": "允许指数重复；固定 k 必须独立于待表示整数。",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/10.lean"
+  },
+  "Erdos10.erdos_10.variants.gallagher": {
+    "title": "素数与二次幂表示的 Gallagher 密度界",
+    "field": "数论",
+    "summary": "对每个 \\(\\varepsilon>0\\)，存在自然数 \\(k\\)，使可表示为一个素数与至多 \\(k\\) 个二次幂之和的自然数集合的下密度至少为 \\(1-\\varepsilon\\)。",
+    "caution": "k 可以依赖 ε；密度接近 1 不保证所有充分大整数都可表示。",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/10.lean"
+  },
+  "Erdos10.erdos_10.variants.granville_soundararajan_odd": {
+    "title": "Granville–Soundararajan 加法表示猜想",
+    "field": "数论",
+    "summary": "研究每个大于 \\(1\\) 的奇自然数能否表示为一个素数与至多三个二次幂之和，以及每个非零偶自然数能否表示为一个素数与至多四个二次幂之和。",
+    "caution": "准确区分奇数的三项上界和偶数的四项上界。",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/10.lean"
+  },
+  "Erdos10.erdos_10.variants.grechuk_example": {
+    "title": "Grechuk 的有限加法表示反例",
+    "field": "数论",
+    "summary": "考察整数 \\(1117175146\\)。所读 Lean 目标断言它不能表示为一个素数与至多三个二次幂之和。",
+    "caution": "一个反例只能否定覆盖全部整数的三项上界，不能推出无穷多个例外。",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/10.lean"
+  },
+  "Erdos10.erdos_10.variants.two_pows": {
+    "title": "偶整数的两个二次幂表示障碍",
+    "field": "数论",
+    "summary": "所读形式化目标断言：有无穷多个偶自然数不能写成一个素数与至多两个二次幂之和。",
+    "caution": "这里的二次幂指数可以重复；不能以恰好两个二次幂替代至多两个。",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/10.lean"
+  },
+  "Erdos10.erdos_10.variants.grechuk": {
+    "title": "偶整数的三个二次幂表示障碍",
+    "field": "数论",
+    "summary": "所读形式化目标断言：有无穷多个偶自然数不能表示为一个素数与至多三个二次幂之和。",
+    "caution": "无限例外否定相应的最终全覆盖，但不排斥使用四项或更多项。",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/10.lean"
+  },
+  "Erdos11.erdos_11": {
+    "title": "埃尔德什第11题：无平方因子数与二次幂",
+    "field": "数论",
+    "summary": "研究每个充分大的奇自然数 \\(n\\) 是否都能写成 \\(n=k+2^\\ell\\)，其中 \\(k\\) 无平方因子，\\(\\ell\\in\\mathbb N\\)。",
+    "caution": "充分大与所有大于 1 的奇数是不同量词。",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/11.lean"
+  },
+  "Erdos11.erdos_11.variants.all_odd": {
+    "title": "所有奇整数的无平方因子加法表示",
+    "field": "数论",
+    "summary": "对任意奇自然数 \\(n>1\\)，研究是否存在无平方因子自然数 \\(k\\) 和自然数 \\(\\ell\\)，使 \\(n=k+2^\\ell\\)。",
+    "caution": "此命题强于仅要求充分大奇整数；单个反例即可否定它。",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/11.lean"
+  },
+  "Erdos11.erdos_11.variants.not_four_dvd": {
+    "title": "不被4整除的无平方因子加法表示",
+    "field": "数论",
+    "summary": "对于自然数 \\(n>1\\) 且 \\(4\\nmid n\\)，研究是否存在无平方因子自然数 \\(k\\) 和自然数 \\(\\ell\\)，使 \\(n=k+2^\\ell\\)。",
+    "caution": "条件还包含模 4 余 2 的偶数，不能缩减为仅奇数。",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/11.lean"
+  },
+  "Erdos11.erdos_11.variants.two_pow_two": {
+    "title": "无平方因子数与两个二次幂表示",
+    "field": "数论",
+    "summary": "对任意奇自然数 \\(n>1\\)，研究是否存在无平方因子自然数 \\(k\\) 与自然数 \\(\\ell,m\\)，使 \\(n=k+2^\\ell+2^m\\)。",
+    "caution": "这里要求恰好两个二次幂，不应改写成至多两个。",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/11.lean"
+  },
+  "Erdos11.erdos_11.variants.finite_bound1": {
+    "title": "无平方因子加法表示的有限范围一",
+    "field": "数论",
+    "summary": "所读形式化目标为：对每个奇数 \\(1<n<10^7\\)，存在无平方因子自然数 \\(k\\) 与自然数 \\(\\ell\\)，使 \\(n=k+2^\\ell\\)。",
+    "caution": "严格上界为 10 的七次幂；本站未重跑有限验证。",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/11.lean"
+  },
+  "Erdos11.erdos_11.variants.finite_bound2": {
+    "title": "无平方因子加法表示的有限范围二",
+    "field": "数论",
+    "summary": "所读形式化目标为：对每个奇数 \\(1<n<2^{50}\\)，存在无平方因子自然数 \\(k\\) 与自然数 \\(\\ell\\)，使 \\(n=k+2^\\ell\\)。",
+    "caution": "有限区间上的结果不能直接推出无穷区间上的结论。",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/11.lean"
+  },
+  "Erdos11.erdos_11.variants.granville_soundararajan": {
+    "title": "无平方因子表示与非 Wieferich 素数",
+    "field": "数论",
+    "summary": "假设每个大于 \\(1\\) 的奇自然数均可写成一个无平方因子数与一个二次幂之和，则满足 \\(2^p\\not\\equiv2\\pmod{p^2}\\) 的素数 \\(p\\) 有无穷多个。",
+    "caution": "这是条件蕴涵；不得省略表示猜想作为前提。",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/11.lean"
+  },
+  "Erdos12.erdos_12.parts.i": {
+    "title": "埃尔德什第12题（i）：整除规避集合的平方根增长",
+    "field": "数论",
+    "summary": "称无限自然数集 \\(A\\) 为良好集合，若不存在两两不同的 \\(a,b,c\\in A\\) 满足 \\(a<b,\\ a<c,\\ a\\mid b+c\\)。研究是否存在良好集合使 \\(\\liminf_{N\\to\\infty}|A\\cap[1,N]|/\\sqrt N>0\\)。",
+    "caution": "要求下极限为正，强于仅存在一列 N 使比例较大。",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/12.lean"
+  },
+  "Erdos12.erdos_12.parts.ii": {
+    "title": "埃尔德什第12题（ii）：统一幂次稀疏界",
+    "field": "数论",
+    "summary": "对良好集合 \\(A\\) 采用第12题的整除规避定义。原问是否存在绝对常数 \\(c>0\\)，使每个良好集合都有无穷多个 \\(N\\) 满足 \\(|A\\cap[1,N]|<N^{1-c}\\)。所读 Lean 目标为此断言的否定。",
+    "caution": "须保持全称集合量词及统一常数；本站不据源文件直接宣布反证成立。",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/12.lean"
+  },
+  "Erdos12.erdos_12.parts.iii": {
+    "title": "埃尔德什第12题（iii）：倒数和收敛",
+    "field": "数论",
+    "summary": "对每个良好集合 \\(A\\)，研究级数 \\(\\sum_{n\\in A}1/n\\) 是否收敛，其中良好集合须无限且规避三元整除关系 \\(a\\mid b+c\\)（\\(a<b,a<c,b\\ne c\\)）。",
+    "caution": "零密度不保证倒数和收敛；自然数中的 0 须依正式定义处理。",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/12.lean"
+  },
+  "Erdos12.erdos_12.variants.erdos_sarkozy_density_0": {
+    "title": "整除规避集合的零密度",
+    "field": "数论",
+    "summary": "所读正式目标断言：任何良好集合 \\(A\\) 的自然密度为零。",
+    "caution": "良好集合的定义包括无限性以及严格的三元整除规避条件。",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/12.lean"
+  },
+  "Erdos12.erdos_12.variants.erdos_sarkozy": {
+    "title": "整除规避集合的任意慢稀疏性",
+    "field": "数论",
+    "summary": "给定趋于无穷的自然数值函数 \\(f\\)，存在良好集合 \\(A\\)，使无穷多个 \\(N\\) 满足 \\(|A\\cap[1,N]|>N/f(N)\\)。",
+    "caution": "集合 A 可依赖 f；只要求在无穷多个指标成立，不是对全部充分大 N 成立。",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/12.lean"
+  },
+  "Erdos12.erdos_12.variants.example": {
+    "title": "模4余3素数平方构造",
+    "field": "数论",
+    "summary": "取 \\(A=\\{p^2:p\\text{ 为素数},\\ p\\equiv3\\pmod4\\}\\)。所读形式化目标断言 A 为良好集合，且 \\(\\liminf_{N\\to\\infty}|A\\cap[1,N]|\\log N/\\sqrt N>0\\)。",
+    "caution": "该下界含对数因子，不能直接当作正的平方根归一化下极限。",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/12.lean"
+  },
+  "Erdos12.erdos_12.variants.schoen": {
+    "title": "两两互素整除规避集合的幂次上界",
+    "field": "数论",
+    "summary": "若良好集合 \\(A\\) 的元素两两互素，则存在 \\(C>0\\)，使无穷多个 \\(N\\) 满足 \\(|A\\cap[1,N]|\\le C N^{2/3}\\)。",
+    "caution": "两两互素为附加条件；常数可依赖集合。",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/12.lean"
+  },
+  "Erdos12.erdos_12.variants.baier": {
+    "title": "两两互素整除规避集合的对数改进",
+    "field": "数论",
+    "summary": "若良好集合 \\(A\\) 的元素两两互素，则存在 \\(C>0\\)，使无穷多个 \\(N\\) 满足 \\(|A\\cap[1,N]|\\le C N^{2/3}/\\log N\\)。",
+    "caution": "注意对数在分母，且上界只要求无穷多个指标。",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/12.lean"
   }
 };
 export function guideFor(id){return Object.hasOwn(guides,id)?guides[id]:null}
