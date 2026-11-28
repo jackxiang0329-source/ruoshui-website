@@ -23,7 +23,7 @@ assert.equal(adminIds.length,new Set(adminIds).size,'duplicate admin IDs');
 for(const m of adminJs.matchAll(/\$\("([^"]+)"\)/g))assert.ok(adminIds.includes(m[1]),'missing admin HTML ID: '+m[1]);
 const guideSource=await readFile(new URL('../public/open-math-guides.js',import.meta.url),'utf8');
 const {guides,guideFor,searchGuides}=await import('data:text/javascript;base64,'+Buffer.from(guideSource).toString('base64'));
-assert.ok(Object.keys(guides).length>=79);
+assert.ok(Object.keys(guides).length>=116);
 for(const [id,g] of Object.entries(guides)){
  assert.match(id,/^[A-Za-z0-9._'-]{1,300}$/);
  for(const key of ['title','field','summary','caution'])assert.ok(typeof g[key]==='string'&&/[\u3400-\u9fff]/.test(g[key]),id+': missing Chinese '+key);
@@ -34,9 +34,14 @@ assert.equal(guideFor('__proto__'),null);
 assert.equal(guideFor('missing'),null);
 assert.ok(searchGuides("ＥＲＤＯＳ５　素数").some(([id])=>id==="Erdos5.erdos_5"));
 assert.ok(searchGuides("哥德巴赫","数论",true).some(([id])=>id==="GoldbachConjecture.goldbach"));
-assert.equal(searchGuides("","",true).length,30);
+assert.ok(searchGuides("","",true).length>=67);
 assert.ok(searchGuides("","不存在的学科").length===0);
-for(const g of Object.values(guides)){if(g.source)assert.match(g.source,/^https:\/\/github\.com\/google-deepmind\/formal-conjectures\/blob\/main\/FormalConjectures\//);}
+assert.ok(searchGuides("埃尔德什第17题").some(([id])=>id==="Erdos17.erdos_17"));
+assert.ok(guideFor("DedekindNumber.M_eq").title.includes("闭式"));
+assert.ok(guideFor("DedekindNumber.M_eq_M'").title.includes("反链"));
+for(const [id,g] of Object.entries(guides))if(g.source&&/^Erdos\d+\./.test(id)){const n=id.match(/^Erdos(\d+)\./)[1];assert.ok(g.source.endsWith("/ErdosProblems/"+n+".lean"),id+": mismatched source number");}
+
+for(const g of Object.values(guides)){if(g.source)assert.match(g.source,/^https:\/\/github\.com\/google-deepmind\/formal-conjectures\/blob\/[a-f0-9]{40}\/FormalConjectures\//);}
 
 assert.ok(html.includes('import {guides,guideFor,searchGuides} from "/open-math-guides.js"'));
 assert.ok(js.includes('import {guideFor} from "/open-math-guides.js"'));
