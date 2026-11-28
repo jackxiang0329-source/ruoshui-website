@@ -1,5 +1,6 @@
 import {pages,routePath,routeFor} from "/open-math-pages.js";
-import {guideFor} from "/open-math-guides.js";
+import {guideFor,guides} from "/open-math-guides.js";
+import {readCatalog,catalogNotice} from "/open-math-offline.js";
 const $=id=>document.getElementById(id);
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=String(text);if(cls)n.className=cls;return n};
 const a=(text,url,cls)=>{const n=el("a",text,cls);n.href=url;if(url.startsWith("https://")){n.target="_blank";n.rel="noopener noreferrer"}return n};
@@ -24,9 +25,9 @@ async function matrixLoad(){
  prev.disabled=next.disabled=true;root.replaceChildren();status.textContent="正在读取上游问题目录…";
  const size=matrixSize,params=new URLSearchParams({limit:String(size),offset:String(matrixOffset),sort:"famous"});
  const q=$("omMatrixQuery").value.trim(),kind=$("omMatrixKind").value;if(q)params.set("q",q);if(kind)params.set("kind",kind);
- try{const r=await fetch("/api/open-math/problems?"+params,{signal:AbortSignal.any([matrixAbort.signal,AbortSignal.timeout(20000)])});if(!r.ok)throw Error("HTTP "+r.status);const d=await r.json();if(n!==matrixSeq)return;if(!Array.isArray(d.items)||!Number.isSafeInteger(d.total)||d.total<0)throw Error("目录格式异常");
- for(const p of d.items){if(typeof p.id!=="string")continue;const label=guideFor(p.id)?.title||p.title||p.id;const k=p.solved?"settled":["open","unformalized","known","warmup"].includes(p.kind)?p.kind:"unknown";const item=a("","/open-math.html?problem="+encodeURIComponent(p.id)+"#detail","om-matrix-cell");item.dataset.kind=k;item.title=label;item.setAttribute("aria-label",label);root.append(item)}
- status.textContent=d.items.length?"当前显示 "+(matrixOffset+1)+"–"+(matrixOffset+d.items.length)+" 条，共 "+d.total.toLocaleString("zh-CN")+" 条目录记录。":"暂无匹配记录。";$("omMatrixPage").textContent="第 "+(Math.floor(matrixOffset/size)+1)+" 批";prev.disabled=matrixOffset===0;next.disabled=matrixOffset+d.items.length>=d.total||!d.items.length;
+ try{const d=await readCatalog(guides,params,{signal:AbortSignal.any([matrixAbort.signal,AbortSignal.timeout(22000)]),rawQuery:q});if(n!==matrixSeq)return;if(!Array.isArray(d.items)||!Number.isSafeInteger(d.total)||d.total<0)throw Error("目录格式异常");
+ for(const p of d.items){if(typeof p.id!=="string")continue;const label=guideFor(p.id)?.title||p.title||p.id;const k=d.offline||d.stale?"unknown":p.solved?"settled":["open","unformalized","known","warmup"].includes(p.kind)?p.kind:"unknown";const item=a("","/open-math.html?problem="+encodeURIComponent(p.id)+"#detail","om-matrix-cell");item.dataset.kind=k;item.title=label;item.setAttribute("aria-label",label);root.append(item)}
+ const note=catalogNotice(d);status.textContent=(note?note+" ":"")+(d.items.length?"当前显示 "+(matrixOffset+1)+"–"+(matrixOffset+d.items.length)+" 条，共 "+d.total.toLocaleString("zh-CN")+" 条目录记录。":"暂无匹配记录。");$("omMatrixPage").textContent="第 "+(Math.floor(matrixOffset/size)+1)+" 批";prev.disabled=matrixOffset===0;next.disabled=matrixOffset+d.items.length>=d.total||!d.items.length;
  }catch(e){if(n===matrixSeq){status.textContent="矩阵暂不可用："+e.message;prev.disabled=matrixOffset===0}}
 }
 function bindMatrix(){ $("omMatrixForm").onsubmit=e=>{e.preventDefault();matrixOffset=0;matrixLoad()};$("omMatrixPrev").onclick=()=>{matrixOffset=Math.max(0,matrixOffset-matrixSize);matrixLoad()};$("omMatrixNext").onclick=()=>{matrixOffset+=matrixSize;matrixLoad()};$("omMatrixKind").onchange=()=>{matrixOffset=0;matrixLoad()};window.addEventListener("om:page",e=>{if(e.detail==="map")matrixLoad()}) }
