@@ -125,6 +125,25 @@ assert.equal(monthCells(2026,11)[6],'2026-11-01');
 assert.equal(csvValue('=1+1'),'"\'=1+1"');
 assert.ok(exportCSV(sample).includes('Prime Graph'));
 
+
+const offlineSource=await readFile(new URL('../public/open-math-offline.js',import.meta.url),'utf8');
+const {offlineCatalog,catalogNotice,readCatalog}=await import('data:text/javascript;base64,'+Buffer.from(offlineSource).toString('base64'));
+const allLocal=offlineCatalog(guides,new URLSearchParams({limit:'30',offset:'0'}));
+assert.equal(allLocal.total,Object.keys(guides).length);
+assert.equal(allLocal.items.length,30);
+assert.ok(allLocal.items.every(x=>x.offline&&!Object.hasOwn(x,'solved')&&!Object.hasOwn(x,'liveAgents')));
+assert.ok(offlineCatalog(guides,new URLSearchParams(),'黎曼猜想').items.length);
+assert.ok(offlineCatalog(guides,new URLSearchParams({source:'Erdős Problems',limit:'100'})).items.every(x=>/^Erdos\d+\./.test(x.id)));
+assert.equal(offlineCatalog(guides,new URLSearchParams({kind:'open'})).unsupported,true);
+assert.equal(offlineCatalog(guides,new URLSearchParams({sort:'prize'})).total,0);
+assert.ok(catalogNotice(allLocal).includes('非完整原站目录'));
+const offlineResponse=await readCatalog(guides,new URLSearchParams({limit:'5'}),{fetcher:async()=>new Response('{}',{status:502})});
+assert.equal(offlineResponse.items.length,5);
+assert.equal(offlineResponse.offline,true);
+await assert.rejects(()=>readCatalog(guides,new URLSearchParams(),{fetcher:async()=>new Response('{}',{status:400})}),/HTTP 400/);
+const staleResponse=await readCatalog(guides,new URLSearchParams(),{fetcher:async()=>Response.json({total:1,items:[{id:'A'}]},{headers:{'X-Open-Math-Cache':'stale','X-Open-Math-Cached-At':'2026-11-28T00:00:00Z'}})});
+assert.ok(staleResponse.stale&&catalogNotice(staleResponse).includes('此前成功'));
+
 const req=(p,method='GET')=>worker.fetch(new Request('https://example.test'+p,{method}),{},{}); 
 const original=globalThis.fetch;let calls=[];let mode='ok';
 globalThis.fetch=async (url,options)=>{
