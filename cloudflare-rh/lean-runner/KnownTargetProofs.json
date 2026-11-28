@@ -125,6 +125,14 @@
     {
       "id": "source-local-int-difference-cubes",
       "tactics": "intro a b\nring"
+    },
+    {
+      "id": "source-local-primes-unbounded",
+      "tactics": "intro N\nobtain ⟨p, hp, hprime⟩ := Nat.exists_infinite_primes (N+1)\nexact ⟨p, by omega, hprime⟩"
+    },
+    {
+      "id": "source-local-euclid-divisibility",
+      "tactics": "intro p a b hp h\nexact hp.dvd_mul.mp h"
     }
   ]
 }

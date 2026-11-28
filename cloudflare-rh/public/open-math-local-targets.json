@@ -610,6 +610,38 @@
       "statement": "任意整数 a、b 满足 a³−b³=(a−b)(a²+ab+b²)。",
       "leanType": "∀ a b : ℤ, a^3 - b^3 = (a-b)*(a^2+a*b+b^2)",
       "note": "属于已知代数恒等式，仅作为整数环校准。"
+    },
+    {
+      "id": "source-local-magic-square-distinct-squares",
+      "title": "九个互异正平方数的三阶幻方存在性",
+      "category": "open-candidate",
+      "statement": "是否存在由九个互异正整数的平方构成的三阶幻方，使三行、三列及两条主对角线的和相等？",
+      "leanType": "∃ a b c d e f g h i s : ℕ, 0 < a ∧ 0 < b ∧ 0 < c ∧ 0 < d ∧ 0 < e ∧ 0 < f ∧ 0 < g ∧ 0 < h ∧ 0 < i ∧ ([a,b,c,d,e,f,g,h,i] : List ℕ).Nodup ∧ a^2+b^2+c^2=s ∧ d^2+e^2+f^2=s ∧ g^2+h^2+i^2=s ∧ a^2+d^2+g^2=s ∧ b^2+e^2+h^2=s ∧ c^2+f^2+i^2=s ∧ a^2+e^2+i^2=s ∧ c^2+e^2+g^2=s",
+      "note": "正整数平方根互异即平方值互异；形式陈述为存在性问题的正向候选，尚未独立审校。"
+    },
+    {
+      "id": "source-local-rational-distance-unit-square",
+      "title": "单位正方形四顶点有理距离问题",
+      "category": "open-candidate",
+      "statement": "是否存在平面上一点，其到单位正方形四个顶点的距离均为有理数？",
+      "leanType": "∃ x y : ℝ, ∃ a b c d : ℚ, 0 ≤ a ∧ 0 ≤ b ∧ 0 ≤ c ∧ 0 ≤ d ∧ x^2+y^2=(a : ℝ)^2 ∧ (x-1)^2+y^2=(b : ℝ)^2 ∧ x^2+(y-1)^2=(c : ℝ)^2 ∧ (x-1)^2+(y-1)^2=(d : ℝ)^2",
+      "note": "非负有理距离通过平方方程表达；不将点限制在正方形内部。"
+    },
+    {
+      "id": "source-local-quadratic-cyclotomic-primes",
+      "title": "二次分圆多项式素数值无穷性",
+      "category": "open-candidate",
+      "statement": "对任意自然数 N，存在大于 N 的自然数 n，使 n²+n+1 为素数。",
+      "leanType": "∀ N : ℕ, ∃ n : ℕ, N < n ∧ Nat.Prime (n^2+n+1)",
+      "note": "与 n²+n+41 的多项式不同；不因同属二次素数值问题而合并。"
+    },
+    {
+      "id": "source-local-non-wieferich-primes-base-two",
+      "title": "底数2的非 Wieferich 素数无穷性",
+      "category": "open-candidate",
+      "statement": "对任意自然数 N，存在大于 N 的奇素数 p，使 p² 不整除 2^(p−1)−1。",
+      "leanType": "∀ N : ℕ, ∃ p : ℕ, N < p ∧ 2 < p ∧ Nat.Prime p ∧ ¬ p^2 ∣ 2^(p-1)-1",
+      "note": "与 Wieferich 素数无穷性不同，不能把两者视为逻辑否定关系。"
     }
   ]
 }
