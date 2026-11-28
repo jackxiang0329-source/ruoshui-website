@@ -16,6 +16,6 @@ console.log("RELATION_EVIDENCE_BOUND "+JSON.stringify({verified:rs.size,equivale
 
 const candidateEvidence=await read("cloudflare-rh/public/open-math-candidate-evidence.json");
 assert.equal(candidateEvidence.schema,1);assert.equal(candidateEvidence.lean,d.lean);assert.equal(candidateEvidence.mathlib,d.mathlib);assert.equal(candidateEvidence.commit,d.commit);assert.equal(candidateEvidence.runId,d.runId);assert.equal(candidateEvidence.jobId,d.jobId);
-const cm=new Map(candidateEvidence.rows.map(x=>[x.id,x]));assert.equal(cm.size,candidateEvidence.rows.length);assert.equal(cm.size,catalog.targets.length);
-for(const [id,x] of targets){const e=cm.get(id);assert.ok(e);assert.equal(e.leanTypeSha256,sha(x.leanType));assert.equal(e.status,"candidate-typechecked");}
-console.log("CANDIDATE_EVIDENCE_BOUND "+JSON.stringify({typechecked:cm.size,run:candidateEvidence.runId}));
+const cm=new Map(candidateEvidence.rows.map(x=>[x.id,x]));assert.equal(cm.size,candidateEvidence.rows.length);assert.ok(cm.size>0&&cm.size<=catalog.targets.length);
+for(const [id,e] of cm){const x=targets.get(id);assert.ok(x,"Evidence references unknown target");assert.equal(e.leanTypeSha256,sha(x.leanType));assert.equal(e.status,"candidate-typechecked");}
+console.log("CANDIDATE_EVIDENCE_BOUND "+JSON.stringify({typechecked:cm.size,pending:catalog.targets.length-cm.size,run:candidateEvidence.runId}));

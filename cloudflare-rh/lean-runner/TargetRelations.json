@@ -176,6 +176,70 @@
       "relation": "implies",
       "tactics": "intro h N\nobtain ⟨n,hn,hprime⟩ := h N\nhave hpow : n ≤ n^3 := Nat.le_self_pow (by decide : 3 ≠ 0) n\nexact ⟨n^3+2,by omega,hprime⟩",
       "noteZh": "该三次多项式的素数值无穷性推出素数无上界。"
+    },
+    {
+      "id": "polignac-general-gap-4",
+      "left": "source-local-polignac-general",
+      "right": "source-local-polignac-gap-4",
+      "relation": "implies",
+      "tactics": "intro h N\nexact h 4 (by decide) (by decide) N",
+      "noteZh": "一般猜想蕴含固定间隔特例，反向未声称。"
+    },
+    {
+      "id": "polignac-general-gap-6",
+      "left": "source-local-polignac-general",
+      "right": "source-local-polignac-gap-6",
+      "relation": "implies",
+      "tactics": "intro h N\nexact h 6 (by decide) (by decide) N",
+      "noteZh": "一般猜想蕴含固定间隔特例，反向未声称。"
+    },
+    {
+      "id": "polignac-general-gap-10",
+      "left": "source-local-polignac-general",
+      "right": "source-local-polignac-gap-10",
+      "relation": "implies",
+      "tactics": "intro h N\nexact h 10 (by decide) (by decide) N",
+      "noteZh": "一般猜想蕴含固定间隔特例，反向未声称。"
+    },
+    {
+      "id": "polignac-general-gap-12",
+      "left": "source-local-polignac-general",
+      "right": "source-local-polignac-gap-12",
+      "relation": "implies",
+      "tactics": "intro h N\nexact h 12 (by decide) (by decide) N",
+      "noteZh": "一般猜想蕴含固定间隔特例，反向未声称。"
+    },
+    {
+      "id": "polignac-gap-4-implies-pair",
+      "left": "source-local-polignac-gap-4",
+      "right": "source-local-cousin-primes",
+      "relation": "implies",
+      "tactics": "intro h N\nobtain ⟨p,hN,hp,hq,_⟩ := h N\nexact ⟨p,hN,hp,hq⟩",
+      "noteZh": "相邻素数条件推出同间隔的素数对条件；不作双向合并。"
+    },
+    {
+      "id": "polignac-gap-6-implies-pair",
+      "left": "source-local-polignac-gap-6",
+      "right": "source-local-sexy-primes",
+      "relation": "implies",
+      "tactics": "intro h N\nobtain ⟨p,hN,hp,hq,_⟩ := h N\nexact ⟨p,hN,hp,hq⟩",
+      "noteZh": "相邻素数条件推出同间隔的素数对条件；不作双向合并。"
+    },
+    {
+      "id": "polignac-eight-implies-pair",
+      "left": "source-local-polignac-gap-eight",
+      "right": "source-local-prime-pair-gap-eight",
+      "relation": "implies",
+      "tactics": "intro h N\nobtain ⟨p,hN,hp,hq,_⟩ := h N\nexact ⟨p,hN,hp,hq⟩",
+      "noteZh": "相邻性推出普通素数对存在性。"
+    },
+    {
+      "id": "quad-04610-implies-triplet-046",
+      "left": "source-local-prime-quadruplets-04610",
+      "right": "source-local-prime-triplets-046",
+      "relation": "implies",
+      "tactics": "intro h N\nobtain ⟨p,hN,hp,h4,h6,_⟩ := h N\nexact ⟨p,hN,hp,h4,h6⟩",
+      "noteZh": "舍去第四项得到三元组；仅登记单向蕴含。"
     }
   ]
 }

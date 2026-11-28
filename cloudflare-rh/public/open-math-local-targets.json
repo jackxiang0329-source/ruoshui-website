@@ -770,6 +770,54 @@
       "statement": "存在任意大的自然数 n，使 n³+2 为素数。",
       "leanType": "∀ N : ℕ, ∃ n : ℕ, N < n ∧ Nat.Prime (n^3+2)",
       "note": "具体的三次多项式素数值问题；开放状态须经文献审校。"
+    },
+    {
+      "id": "source-local-polignac-gap-4",
+      "title": "相邻素数间隔 4 的无穷性猜想",
+      "category": "open-candidate",
+      "statement": "任意自然数 N 之后存在素数 p，使 p+4 为素数且两者之间没有其他素数。",
+      "leanType": "∀ N : ℕ, ∃ p : ℕ, N < p ∧ Nat.Prime p ∧ Nat.Prime (p + 4) ∧ ∀ q : ℕ, p < q → q < p + 4 → ¬ Nat.Prime q",
+      "note": "波利尼亚克一般猜想的固定间隔特例；相邻条件不可省略。"
+    },
+    {
+      "id": "source-local-polignac-gap-6",
+      "title": "相邻素数间隔 6 的无穷性猜想",
+      "category": "open-candidate",
+      "statement": "任意自然数 N 之后存在素数 p，使 p+6 为素数且两者之间没有其他素数。",
+      "leanType": "∀ N : ℕ, ∃ p : ℕ, N < p ∧ Nat.Prime p ∧ Nat.Prime (p + 6) ∧ ∀ q : ℕ, p < q → q < p + 6 → ¬ Nat.Prime q",
+      "note": "波利尼亚克一般猜想的固定间隔特例；相邻条件不可省略。"
+    },
+    {
+      "id": "source-local-polignac-gap-10",
+      "title": "相邻素数间隔 10 的无穷性猜想",
+      "category": "open-candidate",
+      "statement": "任意自然数 N 之后存在素数 p，使 p+10 为素数且两者之间没有其他素数。",
+      "leanType": "∀ N : ℕ, ∃ p : ℕ, N < p ∧ Nat.Prime p ∧ Nat.Prime (p + 10) ∧ ∀ q : ℕ, p < q → q < p + 10 → ¬ Nat.Prime q",
+      "note": "波利尼亚克一般猜想的固定间隔特例；相邻条件不可省略。"
+    },
+    {
+      "id": "source-local-polignac-gap-12",
+      "title": "相邻素数间隔 12 的无穷性猜想",
+      "category": "open-candidate",
+      "statement": "任意自然数 N 之后存在素数 p，使 p+12 为素数且两者之间没有其他素数。",
+      "leanType": "∀ N : ℕ, ∃ p : ℕ, N < p ∧ Nat.Prime p ∧ Nat.Prime (p + 12) ∧ ∀ q : ℕ, p < q → q < p + 12 → ¬ Nat.Prime q",
+      "note": "波利尼亚克一般猜想的固定间隔特例；相邻条件不可省略。"
+    },
+    {
+      "id": "source-local-prime-pair-gap-eight",
+      "title": "相差八的素数对无穷性",
+      "category": "open-candidate",
+      "statement": "任意自然数 N 之后存在 p，使 p 和 p+8 均为素数。",
+      "leanType": "∀ N : ℕ, ∃ p : ℕ, N < p ∧ Nat.Prime p ∧ Nat.Prime (p + 8)",
+      "note": "不要求连续；与固定相邻间隔8分开记录。"
+    },
+    {
+      "id": "source-local-prime-quadruplets-04610",
+      "title": "素数四元组 (0,4,6,10) 无穷性候选",
+      "category": "open-candidate",
+      "statement": "任意自然数 N 之后存在 p，使 p、p+4、p+6、p+10 均为素数。",
+      "leanType": "∀ N : ℕ, ∃ p : ℕ, N < p ∧ Nat.Prime p ∧ Nat.Prime (p+4) ∧ Nat.Prime (p+6) ∧ Nat.Prime (p+10)",
+      "note": "模式与 (0,2,6,8) 不同；是素数元组猜想的具体候选，不要求相邻。"
     }
   ]
 }

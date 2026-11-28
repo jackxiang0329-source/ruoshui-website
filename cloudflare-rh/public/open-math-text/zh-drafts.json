@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "revision": "8a101c5fad18e9e9a9f57880e9d725ab7a7cfe93",
-  "total": 283,
+  "total": 293,
   "scope": "Chinese draft translations of licensed excerpts; not independently mathematically reviewed",
   "rows": [
     {
@@ -5055,6 +5055,185 @@
       "attribution": [
         "OEIS Foundation",
         "Donovan Johnson"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A059456",
+      "sourceHash": "c5490ecba5a3b1b4a64463b0fbec31261a3c8a4e53bc9d286e1cc8ae465d1c58",
+      "titleZh": "非安全素数（不属于 A005385 的素数）",
+      "bodyZh": "猜想：从素数序列出发，保留2并删除沿 2*p+1 迭代得到的第一串数据；保留3并按同样迭代删除素数数据，从而得到该序列。例如 p=2 时删除 (5,11,23,47)，p=3 时删除 (7)；原文还列举 p=13, p=17, p=19, p=23 与删除 (47) 的例子。原摘录的操作措辞不明确，须核对完整定义。",
+      "protectedFragments": [
+        "2*p+1"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A059456",
+      "attribution": [
+        "OEIS Foundation",
+        "Vincenzo Librandi"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A090496",
+      "sourceHash": "9475920a333fbb46d67445d46fc696ca9d48bec77f56b4be569282a5979c0f6d",
+      "titleZh": "伯努利数相关分子之比（两分子不相等的指标）",
+      "bodyZh": "产生商37的指标形如 574+666*k，产生商59的指标形如 1269+1711*k；产生商67的两个指标相差2211。猜想：产生给定素数商 p 的指标构成公差 ((p-1)/2)*p 的等差数列。Roland Bacher 进一步猜想同一商 p 的指标形如 n0+d*k，其中 d = p(p-1)/2，实际或猜测的初项见 A092291。商也可能为合数，例如 2n = 272876 时商为 37*59。原文借助 Kummer 同余与中国剩余定理，列出不规则对 (37,32)、(59,44) 及方程 32+36*k = 44+58*l；摘录在此截断。",
+      "protectedFragments": [
+        "574+666*k",
+        "1269+1711*k",
+        "((p-1)/2)*p",
+        "n0+d*k",
+        "d = p(p-1)/2",
+        "2n = 272876",
+        "37*59",
+        "32+36*k = 44+58*l"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A090496",
+      "attribution": [
+        "OEIS Foundation",
+        "Roland Bacher",
+        "T. D. Noe"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A090688",
+      "sourceHash": "9dc0652eb830b811c0354dbc7ab1062fd38dad9e604de4865bcd03525be58ca9",
+      "titleZh": "形如 k*x^2-1 的素数首次出现位置",
+      "bodyZh": "若 k>2 且 k 为完全平方数，则没有对应于 k*x^2-1 的条目。原文称 Bunyakovsky 猜想蕴含其他 k 的情形存在素数；参数域及例外需要结合完整定义核查。",
+      "protectedFragments": [
+        "k>2",
+        "k*x^2-1"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A090688",
+      "attribution": [
+        "OEIS Foundation",
+        "Robert Israel"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A126016",
+      "sourceHash": "3feb1abbde53fb8de687f7e782f2e29edf11e4e518b63c68276fa958f897a6ad",
+      "titleZh": "真因子和迭代序列不终止于1的整数",
+      "bodyZh": "原文提出条件性生成方法：假定哥德巴赫猜想，取任一奇数项减1，寻找和等于该数的两个不同素数。某些数不存在这样的不同素数对。两个素数的乘积是该序列的一项。原文称若原项减1为素数幂，此过程不适用；该限制与推导仍需复审。",
+      "protectedFragments": [],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A126016",
+      "attribution": [
+        "OEIS Foundation",
+        "Nathaniel J. Strout"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A132864",
+      "sourceHash": "ee6cee6abcd2565f9da5e4a3218893935391f91f759dfc954d557110fe45f49f",
+      "titleZh": "1/(1-4x*c(5x)) 的展开系数，其中 c(x) 是 A000108 的生成函数",
+      "bodyZh": "猜想：n*a(n) + 2*(15-2*n)*a(n-1) + 160*(3-2*n)*a(n-2) = 0。",
+      "protectedFragments": [
+        "n*a(n) + 2*(15-2*n)*a(n-1) + 160*(3-2*n)*a(n-2) = 0"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A132864",
+      "attribution": [
+        "OEIS Foundation",
+        "R. J. Mathar"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A133568",
+      "sourceHash": "182eb90eb611179730887c7f664d01c8fa6c3820bfaf99e193c9185711439133",
+      "titleZh": "由最小正整数序列生成指定数量不同有理数的三角数组（题名截断）",
+      "bodyZh": "第5行生成的有理数不含1或0，因此仍可能利用第5行的数构造第6行。进一步可以猜想，之后每一行都完全包含前一行。具体生成运算须参照完整定义。",
+      "protectedFragments": [],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A133568",
+      "attribution": [
+        "OEIS Foundation",
+        "Mikelis Emils Mikelsons"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A145920",
+      "sourceHash": "175e5ba6326181922a913aa6407308fcdfe8174b5fe1619683d632cae2b839eb",
+      "titleZh": "既为五边形数又为二项式系数 C(n,4) 的整数",
+      "bodyZh": "猜想：a(n) = a(n-1) + 4a(n-2) - 4a(n-3) - 6a(n-4) + 6a(n-5) + 4a(n-6) - 4a(n-7) - a(n-8) + a(n-9)。另猜想生成函数为 x^2(1 + 4x + 26x^2 + 19x^3 + 4x^5 + x^6 + 26x^4)/((1+x)^4(1-x)^5)。",
+      "protectedFragments": [
+        "a(n) = a(n-1) + 4a(n-2) - 4a(n-3) - 6a(n-4) + 6a(n-5) + 4a(n-6) - 4a(n-7) - a(n-8) + a(n-9)",
+        "x^2(1 + 4x + 26x^2 + 19x^3 + 4x^5 + x^6 + 26x^4)/((1+x)^4(1-x)^5)"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A145920",
+      "attribution": [
+        "OEIS Foundation",
+        "R. J. Mathar"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A155200",
+      "sourceHash": "0aa07fe2bdec4900b04353e3e0cdf364d7b07a4917a3008cc32a153638715f51",
+      "titleZh": "生成函数 A(x) = exp( Sum_{n>=1} 2^(n^2) * x^n/n ) 的整数系数",
+      "bodyZh": "猜想：整除 a(n) 的最大2的幂的指数等于 A000120(n)，即 n 的二进制展开中1的个数。因此当 n >= 0 时，a(n)/2^A000120(n) 为奇数。",
+      "protectedFragments": [
+        "A000120(n)",
+        "a(n)/2^A000120(n)",
+        "n >= 0"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A155200",
+      "attribution": [
+        "OEIS Foundation",
+        "Paul D. Hanna"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A155456",
+      "sourceHash": "6588a9018fe5769a199ff48303058a703c67db6bc6f01dad0d2dfade10cbb331",
+      "titleZh": "由 (1+1/x)*log(1+x) 的幂级数系数经阶乘缩放得到的数列",
+      "bodyZh": "生成函数猜想为 T(0)*x^2/(1+2*x) - 1 - x，其中 T(k) = 1 - x^2*(k+1)*(k+2)/(x^2*(k+1)*(k+2) - (1+2*x*(k+1))*(1+2*x*(k+2))/T(k+1) )，即连分式形式。",
+      "protectedFragments": [
+        "T(0)*x^2/(1+2*x) - 1 - x",
+        "T(k) = 1 - x^2*(k+1)*(k+2)/(x^2*(k+1)*(k+2) - (1+2*x*(k+1))*(1+2*x*(k+2))/T(k+1) )"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A155456",
+      "attribution": [
+        "OEIS Foundation",
+        "Sergei N. Gladkovskii"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A174016",
+      "sourceHash": "c9264fadcc7235739e0db5b072e9682b333ff4ce0a053201b9fa681e59babced",
+      "titleZh": "数三角形 A174014 的行和",
+      "bodyZh": "猜想：(n+1)*a(n) - 6*n*a(n-1) + 12*(n-1)*a(n-2) - 12*a(n-3) + 8*(7-2*n)*a(n-4) = 0。",
+      "protectedFragments": [
+        "(n+1)*a(n) - 6*n*a(n-1) + 12*(n-1)*a(n-2) - 12*a(n-3) + 8*(7-2*n)*a(n-4) = 0"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A174016",
+      "attribution": [
+        "OEIS Foundation",
+        "R. J. Mathar"
       ]
     }
   ]
