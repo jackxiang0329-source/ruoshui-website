@@ -2,12 +2,18 @@ name: Independent pinned Mathlib calibration
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, 'rhmath/**']
     paths:
       - '.github/workflows/open-math-mathlib.yml'
       - 'cloudflare-rh/lean-runner/MathlibCalibration.lean'
       - 'cloudflare-rh/lean-runner/KnownTargetProofs.json'
       - 'cloudflare-rh/lean-runner/generate-known-proofs.py'
+      - 'cloudflare-rh/public/open-math-local-targets.json'
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/open-math-mathlib.yml'
+      - 'cloudflare-rh/lean-runner/**'
       - 'cloudflare-rh/public/open-math-local-targets.json'
 permissions:
   contents: read
