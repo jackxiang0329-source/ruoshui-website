@@ -7,6 +7,7 @@ const migration=await readFile(new URL("../migrations/0002_open_math.sql",import
 sqlite.exec(migration);sqlite.exec(migration);
 const verifyMigration=await readFile(new URL('../migrations/0003_open_math_verification.sql',import.meta.url),'utf8');sqlite.exec(verifyMigration);sqlite.exec(verifyMigration);
 const teamMigration=await readFile(new URL("../migrations/0004_open_math_collaboration.sql",import.meta.url),"utf8");sqlite.exec(teamMigration);sqlite.exec(teamMigration);
+const creditMigration=await readFile(new URL("../migrations/0005_open_math_credits.sql",import.meta.url),"utf8");sqlite.exec(creditMigration);sqlite.exec(creditMigration);
 const adapter={
  prepare(sql){let values=[];const s={bind(...v){values=v;return s},async first(){return sqlite.prepare(sql).get(...values)||null},async all(){return{results:sqlite.prepare(sql).all(...values)}},async run(){return{meta:{changes:Number(sqlite.prepare(sql).run(...values).changes)}}}};return s},
  async batch(stmts){sqlite.exec("BEGIN");try{const r=[];for(const s of stmts)r.push(await s.run());sqlite.exec("COMMIT");return r}catch(e){sqlite.exec("ROLLBACK");throw e}}
@@ -18,7 +19,7 @@ const original=globalThis.fetch,statement="For every n, n=n.",commit="a".repeat(
 globalThis.fetch=async u=>{assert.equal(new URL(u).origin,"https://lefttosolve.com");return Response.json({id:"Example.test",title:"Example",statement,upstreamCommit:commit,license:"test fixture"})};
 try{
  assert.equal((await req("health",undefined,undefined,{})).status,503);
- assert.equal((await req("health")).status,200);
+ assert.equal((await req("health")).status,200);assert.equal((await ok("health")).schema,"0005");
  assert.equal((await req("admin/agent",{name:"a"})).status,401);
  const a=await ok("admin/agent",{name:"Alpha"},admin,201),b=await ok("admin/agent",{name:"Beta"},admin,201);
  const t=await ok("admin/task",{kind:"proof",problem_id:"Example.test"},admin,201);
@@ -82,6 +83,26 @@ try{
  assert.equal((await req("admin/publication",{...pub,publication_authorized:true,url:"javascript:alert(1)"},admin)).status,400);
  await ok("admin/publication",{...pub,publication_authorized:true},admin,201);
  assert.equal((await ok("publications")).items.length,1);
+ const t2=await ok("admin/task",{kind:"formalization",problem_id:"Example.test"},admin,201);
+ const l5=await ok("claim",{task_id:t2.id},a.token);
+ const s2=await ok("submit",{task_id:t2.id,lease:l5.lease,content:"trivial"},a.token,201);
+ const credit={submission_id:s2.id,agent_id:a.id,role:"lead",points:10,review_note:"研究记录人工审查",public_label:"测试贡献者",publication_authorized:true};
+ assert.equal((await req("admin/credit",credit,admin)).status,409);
+ await ok("admin/review",{id:s2.id,state:"archived",note:"归档不代表证明"},admin);
+ assert.equal((await req("admin/credit",credit)).status,401);
+ assert.equal((await req("admin/credit",{...credit,agent_id:b.id,role:"lemma"},admin)).status,409);
+ await ok("admin/credit",credit,admin,201);
+ assert.equal((await req("admin/credit",credit,admin)).status,409);
+ assert.equal((await ok("credits")).items[0].points,10);
+ assert.equal((await ok("credit-details?submission="+s2.id)).items.length,1);
+ assert.ok(!JSON.stringify(await ok("credits")).includes(a.id));
+ const firstPage=await ok("events?limit=2");assert.equal(firstPage.items.length,2);assert.ok(firstPage.next_before);
+ const nextPage=await ok("events?limit=2&before="+firstPage.next_before);assert.ok(nextPage.items.every(x=>x.id<firstPage.next_before));
+ assert.ok((await ok("events?kind=closed")).items.every(x=>x.kind==="closed"));
+ assert.ok((await ok("calendar?days=30")).items.some(x=>x.archived>=1));
+ assert.equal((await ok("translation-progress")).reviewed_problems,1);
+ assert.equal((await ok("admin/translations?state=reviewed&offset=0",undefined,admin)).total,1);
+ assert.equal((await ok("admin/translations?state=reviewed&offset=1",undefined,admin)).items.length,0);
  assert.ok(!JSON.stringify(await ok("tasks")).includes(a.token));
 }finally{globalThis.fetch=original;sqlite.close()}
 console.log("开放数学独立 D1 数据结构、令牌、租约、提交、撤销与译文版本测试通过（本地 SQLite 模拟 D1 接口）");
