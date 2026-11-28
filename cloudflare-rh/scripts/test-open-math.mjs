@@ -14,6 +14,13 @@ for(const m of js.matchAll(/\$\("([^"]+)"\)/g))assert.ok(ids.includes(m[1]),'mis
 assert.ok(html.includes('import {openProblem,initialize} from "/open-math-workspace.js"'));
 assert.ok(html.includes("fetch('/api/open-math/problems?'"));
 assert.ok(html.includes('initialize();'));
+const research=await readFile(new URL('../public/open-math-research.js',import.meta.url),'utf8');
+for(const m of research.matchAll(/\$\("([^"]+)"\)/g))assert.ok(ids.includes(m[1]),'missing research HTML ID: '+m[1]);
+const adminHtml=await readFile(new URL('../public/open-math-admin.html',import.meta.url),'utf8');
+const adminJs=await readFile(new URL('../public/open-math-admin.js',import.meta.url),'utf8');
+const adminIds=[...adminHtml.matchAll(/\bid="([^"]+)"/g)].map(m=>m[1]);
+assert.equal(adminIds.length,new Set(adminIds).size,'duplicate admin IDs');
+for(const m of adminJs.matchAll(/\$\("([^"]+)"\)/g))assert.ok(adminIds.includes(m[1]),'missing admin HTML ID: '+m[1]);
 const req=(p,method='GET')=>worker.fetch(new Request('https://example.test'+p,{method}),{},{}); 
 const original=globalThis.fetch;let calls=[];let mode='ok';
 globalThis.fetch=async (url,options)=>{
