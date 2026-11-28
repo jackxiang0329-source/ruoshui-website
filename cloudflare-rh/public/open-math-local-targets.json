@@ -42,6 +42,126 @@
       "statement": "对任意自然数 n，从 k=0 到 n-1 的奇数 2k+1 之和等于 n 的平方。",
       "leanType": "∀ n : ℕ, (Finset.range n).sum (fun k => 2 * k + 1) = n ^ 2",
       "note": "空和取 0；仅用于形式化校准。"
+    },
+    {
+      "id": "source-local-odd-perfect",
+      "title": "奇完全数不存在猜想",
+      "category": "open-candidate",
+      "statement": "不存在奇数完全数；这里完全数指正整数，其所有正因数之和等于该整数的两倍。",
+      "leanType": "∀ n : ℕ, 0 < n → n % 2 = 1 → n.divisors.sum id ≠ 2 * n",
+      "note": "排除零，使用全部正因数。"
+    },
+    {
+      "id": "source-local-legendre",
+      "title": "勒让德猜想",
+      "category": "open-candidate",
+      "statement": "每个正整数 n 的平方与 n+1 的平方之间存在素数。",
+      "leanType": "∀ n : ℕ, 0 < n → ∃ p : ℕ, Nat.Prime p ∧ n ^ 2 < p ∧ p < (n + 1) ^ 2",
+      "note": "两端均为严格不等式。"
+    },
+    {
+      "id": "source-local-quadratic-primes",
+      "title": "形如平方加一的素数无穷性",
+      "category": "open-candidate",
+      "statement": "对于任意自然数 N，存在大于 N 的自然数 n，使 n²+1 为素数。",
+      "leanType": "∀ N : ℕ, ∃ n : ℕ, N < n ∧ Nat.Prime (n ^ 2 + 1)",
+      "note": "参数无上界与相应素数无上界等价。"
+    },
+    {
+      "id": "source-local-cousin-primes",
+      "title": "相差四的素数对无穷性",
+      "category": "open-candidate",
+      "statement": "对于任意自然数 N，存在大于 N 的素数 p，使 p+4 也是素数。",
+      "leanType": "∀ N : ℕ, ∃ p : ℕ, N < p ∧ Nat.Prime p ∧ Nat.Prime (p + 4)",
+      "note": "区别于孪生素数猜想。"
+    },
+    {
+      "id": "source-local-sexy-primes",
+      "title": "相差六的素数对无穷性",
+      "category": "open-candidate",
+      "statement": "对于任意自然数 N，存在大于 N 的素数 p，使 p+6 也是素数。",
+      "leanType": "∀ N : ℕ, ∃ p : ℕ, N < p ∧ Nat.Prime p ∧ Nat.Prime (p + 6)",
+      "note": "不要求 p 与 p+6 是相邻素数。"
+    },
+    {
+      "id": "source-local-erdos-straus",
+      "title": "埃尔德什–施特劳斯猜想",
+      "category": "open-candidate",
+      "statement": "每个不小于 2 的整数 n，均存在正整数 x、y、z 使 4/n=1/x+1/y+1/z。",
+      "leanType": "∀ n : ℕ, 2 ≤ n → ∃ x y z : ℕ, 0 < x ∧ 0 < y ∧ 0 < z ∧ 4 * x * y * z = n * (x * y + x * z + y * z)",
+      "note": "分母为正，交叉相乘保持等价。"
+    },
+    {
+      "id": "source-local-schinzel-sierpinski",
+      "title": "施因策尔–谢尔宾斯基五单位分数猜想",
+      "category": "open-candidate",
+      "statement": "每个不小于 2 的整数 n，均存在正整数 x、y、z 使 5/n=1/x+1/y+1/z。",
+      "leanType": "∀ n : ℕ, 2 ≤ n → ∃ x y z : ℕ, 0 < x ∧ 0 < y ∧ 0 < z ∧ 5 * x * y * z = n * (x * y + x * z + y * z)",
+      "note": "不要求分母两两不同；交叉相乘。"
+    },
+    {
+      "id": "source-local-weak-goldbach",
+      "title": "弱哥德巴赫定理",
+      "category": "known-calibration",
+      "statement": "每个大于 5 的奇自然数均为三个素数之和。",
+      "leanType": "∀ n : ℕ, 5 < n → n % 2 = 1 → ∃ p q r : ℕ, Nat.Prime p ∧ Nat.Prime q ∧ Nat.Prime r ∧ p + q + r = n",
+      "note": "经典已知结果，非原创成果；形式化本身可能困难。"
+    },
+    {
+      "id": "source-local-bertrand",
+      "title": "伯特兰–切比雪夫定理",
+      "category": "known-calibration",
+      "statement": "对每个大于 1 的自然数 n，存在严格介于 n 和 2n 之间的素数。",
+      "leanType": "∀ n : ℕ, 1 < n → ∃ p : ℕ, Nat.Prime p ∧ n < p ∧ p < 2 * n",
+      "note": "已知结果，端点严格。"
+    },
+    {
+      "id": "source-local-pythagorean",
+      "title": "勾股整数参数恒等式",
+      "category": "known-calibration",
+      "statement": "任意整数 m、n 满足 (m²−n²)²+(2mn)²=(m²+n²)²。",
+      "leanType": "∀ m n : ℤ, (m ^ 2 - n ^ 2) ^ 2 + (2 * m * n) ^ 2 = (m ^ 2 + n ^ 2) ^ 2",
+      "note": "已知代数恒等式。"
+    },
+    {
+      "id": "source-local-sum-natural",
+      "title": "自然数前缀和恒等式",
+      "category": "known-calibration",
+      "statement": "对任意自然数 n，0 到 n−1 的和的两倍等于 n(n−1)。",
+      "leanType": "∀ n : ℕ, 2 * (Finset.range n).sum id = n * (n - 1)",
+      "note": "自然数减法在 n=0 时截断，等式仍成立。"
+    },
+    {
+      "id": "source-local-sum-squares",
+      "title": "平方和恒等式",
+      "category": "known-calibration",
+      "statement": "对任意自然数 n，0 到 n 的平方和的六倍等于 n(n+1)(2n+1)。",
+      "leanType": "∀ n : ℕ, 6 * (Finset.range (n + 1)).sum (fun k => k ^ 2) = n * (n + 1) * (2 * n + 1)",
+      "note": "整数化公式避免除法。"
+    },
+    {
+      "id": "source-local-gcd-comm",
+      "title": "最大公因数交换律",
+      "category": "known-calibration",
+      "statement": "任意自然数 m、n 的最大公因数不依赖顺序。",
+      "leanType": "∀ m n : ℕ, Nat.gcd m n = Nat.gcd n m",
+      "note": "包含零的情况。"
+    },
+    {
+      "id": "source-local-square-nonnegative",
+      "title": "实数平方非负",
+      "category": "known-calibration",
+      "statement": "任意实数的平方非负。",
+      "leanType": "∀ x : ℝ, 0 ≤ x ^ 2",
+      "note": "已知有序域结论。"
+    },
+    {
+      "id": "source-local-triangle-real",
+      "title": "实数绝对值三角不等式",
+      "category": "known-calibration",
+      "statement": "任意实数 x、y 的和的绝对值不超过两者绝对值之和。",
+      "leanType": "∀ x y : ℝ, |x + y| ≤ |x| + |y|",
+      "note": "已知结果。"
     }
   ]
 }

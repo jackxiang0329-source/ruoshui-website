@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "revision": "8a101c5fad18e9e9a9f57880e9d725ab7a7cfe93",
-  "total": 28,
+  "total": 44,
   "scope": "Chinese draft translations of licensed excerpts; not independently mathematically reviewed",
   "rows": [
     {
@@ -524,6 +524,307 @@
       "attribution": [
         "OEIS Foundation",
         "Andrei Zabolotskii"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A002050",
+      "sourceHash": "a8f11ddde0b659a8a065488ba82db44d7f497d33c6837bdebbc2d079bfb3fa8f",
+      "titleZh": "n 维单纯形重心细分中的单纯形个数",
+      "bodyZh": "猜想：令 k 为正整数。将 a(n) 模 k 后得到的数列最终为周期数列，其周期整除 phi(k) = A000010(k)。例如模 9 时，得到数列 [0, 1, 5, 7, 5, 1, 5, 4, 5, 7, 5, 1, 5, 4, 5, 7, 5, 1, 5, 4, 5, 7, 5, ...]，从 a(5) 开始表观周期为 6 = phi(9)。",
+      "protectedFragments": [
+        "phi(k) = A000010(k)",
+        "a(5)",
+        "6 = phi(9)"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A002050",
+      "attribution": [
+        "OEIS Foundation",
+        "Peter Bala"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A005250",
+      "sourceHash": "c919822f560ea7220c82d13a2524473685581d7108c668a34d5aeaa126e45a35",
+      "titleZh": "素数间隔纪录",
+      "bodyZh": "猜想：a(n) = O(n^2)，具体为 a(n) <= n^2。另一个猜想：在第 k 个素数以下，最大间隔纪录的数量约为 2*log(k)，即约为 k 个独立同分布随机变量组成的序列中纪录数量期望的两倍（启发式解释见 arXiv:1709.05508）。",
+      "protectedFragments": [
+        "a(n) = O(n^2)",
+        "a(n) <= n^2",
+        "2*log(k)",
+        "arXiv:1709.05508"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A005250",
+      "attribution": [
+        "OEIS Foundation",
+        "Alexei Kourbatov"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A006530",
+      "sourceHash": "31680a5a4e799f5065be4d75d7840f224dd817642134bce984fa5e16c8daa224",
+      "titleZh": "最大素因数函数",
+      "bodyZh": "猜想：令 a、b 为非零整数。对于任意整数 n，当 a*n + b <> 0 时令 f(n) 表示 a*n + b 的最大素因数，而当 a*n + b=0 时令 f(n)=0。则集合 {n, f(n), f(f(n)), ...} 有限且大小有界。原文未明确负数及单位的最大素因数约定。",
+      "protectedFragments": [
+        "a*n + b <> 0",
+        "a*n + b=0",
+        "f(n)=0",
+        "{n, f(n), f(f(n)), ...}"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A006530",
+      "attribution": [
+        "OEIS Foundation",
+        "M. Farrokhi D. G."
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A007618",
+      "sourceHash": "3778834a0773560e6f891c3028981ac0de5fe2876ac75ff291f345cfab894d8e",
+      "titleZh": "逐次加上十进制数字和的数列",
+      "bodyZh": "a(2) = 10 与 a(590) = 10000 是此数列最先出现的两个 10 的幂；在 a(19017393928) = 1000000000093 以下没有其他 10 的幂。猜想：此数列包含无穷多个 10 的幂。",
+      "protectedFragments": [
+        "a(2) = 10",
+        "a(590) = 10000",
+        "a(19017393928) = 1000000000093"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A007618",
+      "attribution": [
+        "OEIS Foundation",
+        "Charles R Greathouse IV"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A008642",
+      "sourceHash": "f11a78a24bca132c539c9f1011875a6e05353c02d5f365c4c8e38bce16f59440",
+      "titleZh": "重复的四分之一平方数",
+      "bodyZh": "猜想：考虑 n>=4*k+8 分解为奇数部分的有序分拆数，其中部分 1,3,..,2k+1 的排列顺序不计。当 k 趋于无穷时，a(n-4*k-8) 等于这些受限有序分拆数减去 A000009(n)，后者是 n 的严格分拆数。原文未明确联合极限中 n 的取法。",
+      "protectedFragments": [
+        "n>=4*k+8",
+        "1,3,..,2k+1",
+        "a(n-4*k-8)",
+        "A000009(n)"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A008642",
+      "attribution": [
+        "OEIS Foundation",
+        "Gregory L. Simay"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A016578",
+      "sourceHash": "58a7ae4ea149d976e3151bfcd9884f2aaaba0ad2e5da63823e5fc2d992566c4a",
+      "titleZh": "log(3/2) 的十进制展开",
+      "bodyZh": "Fouvry 素数（A073024）的猜想渐近密度；相关 MathOverflow 讨论链接见 A395819。",
+      "protectedFragments": [
+        "A073024",
+        "A395819"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A016578",
+      "attribution": [
+        "OEIS Foundation",
+        "Hugo Pfoertner"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A023554",
+      "sourceHash": "137af2c45ace1fbddf2b3106aef584f2a3086d278aa850db196c7517d2db92e2",
+      "titleZh": "不小于3的自然数序列与斐波那契数列的卷积",
+      "bodyZh": "猜想：2*(n+5) = A022308(n+4) - a(n+1)。注意 A022308 的起始下标为 0。",
+      "protectedFragments": [
+        "2*(n+5) = A022308(n+4) - a(n+1)"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A023554",
+      "attribution": [
+        "OEIS Foundation",
+        "Creighton Dement"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A026050",
+      "sourceHash": "2a111722fc2b08c24f58fbdb1202b4113caa72de9b9c38cb3b326a6f071ae866",
+      "titleZh": "差值除以2所定义的数列",
+      "bodyZh": "猜想：生成函数为 x^7*( 59-158*x+203*x^2-202*x^3+145*x^4-45*x^5 ) / ( (x^2+1)*(x-1)^4 )。",
+      "protectedFragments": [
+        "x^7*( 59-158*x+203*x^2-202*x^3+145*x^4-45*x^5 ) / ( (x^2+1)*(x-1)^4 )"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A026050",
+      "attribution": [
+        "OEIS Foundation",
+        "R. J. Mathar"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A030210",
+      "sourceHash": "e882928312c6371255be337073c01df0ce1b72e3e334ff567b90750b597d707f",
+      "titleZh": "Eta 函数乘积四次幂的系数",
+      "bodyZh": "猜想：当 p 为素数时，|a(p)| < 2*p^(3/2)。",
+      "protectedFragments": [
+        "|a(p)| < 2*p^(3/2)"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A030210",
+      "attribution": [
+        "OEIS Foundation",
+        "Michael Somos"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A037250",
+      "sourceHash": "c271f6c029f98b80e92ad027184cb465d55002ba3592de792780f2e1d8738328",
+      "titleZh": "多项式数列 n²(n²+1)(n−1)",
+      "bodyZh": "猜想：满足特征系数为 (6, -15, 20, -15, 6, -1) 的线性递推。原文指出猜想成立，因为任何 a(n) = P(n)（P 是关于 n 的 d 次多项式）的数列，都有形如 Q(x)/(1-x)^(d+1) 的普通生成函数。",
+      "protectedFragments": [
+        "(6, -15, 20, -15, 6, -1)",
+        "a(n) = P(n)",
+        "Q(x)/(1-x)^(d+1)"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A037250",
+      "attribution": [
+        "OEIS Foundation",
+        "Georg Fischer",
+        "Harvey P. Dale"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A047618",
+      "sourceHash": "79b24fd235aa7e08f1e89be6455cc857d8d69c7318638a284f608d70aa8f3edd",
+      "titleZh": "模8余数为0、2或5的整数",
+      "bodyZh": "猜想：a(n)+a(n+1)+a(n+2) = 8*n-1；或在 n>3 时，a(n) = 8*(n-2)-a(n-1)-a(n-2)-1，初值为 a(1)=0, a(2)=2, a(3)=5。",
+      "protectedFragments": [
+        "a(n)+a(n+1)+a(n+2) = 8*n-1",
+        "a(n) = 8*(n-2)-a(n-1)-a(n-2)-1",
+        "n>3",
+        "a(1)=0, a(2)=2, a(3)=5"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A047618",
+      "attribution": [
+        "OEIS Foundation",
+        "L. Edson Jeffery"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A055170",
+      "sourceHash": "f0f9e98c0a99ec1e3063fe623b1b07893ea855261e18498215f8105a124d6218",
+      "titleZh": "A055168中第n个首次出现的不同整数",
+      "bodyZh": "猜想：该数列是非负整数的一个排列。原文称该猜想成立：0 在 A055168 的每个分段中均出现；当 n > 0 时，n 出现在第 n+1 段，作为此前各段中 0 的出现次数。",
+      "protectedFragments": [
+        "A055168",
+        "n > 0"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A055170",
+      "attribution": [
+        "OEIS Foundation",
+        "Rémy Sigrist"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A055234",
+      "sourceHash": "9f5d36fdf0038840c3a8c6f33b3e7febd49d92cffb201ee866c57676ca3ef83f",
+      "titleZh": "满足约数和与欧拉函数关系的最小整数",
+      "bodyZh": "猜想：对每个 n，a(n) > 0。",
+      "protectedFragments": [
+        "a(n) > 0"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A055234",
+      "attribution": [
+        "OEIS Foundation",
+        "Farideh Firoozbakht"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A055938",
+      "sourceHash": "96b4f6b3311dd45c75950c8b0c65f9d2700c7a8755f2f4b4e1022a501c23a324",
+      "titleZh": "不由指定递推生成的整数",
+      "bodyZh": "猜想：a(n)=b(n)，其中 b(1)=2；当 n>1 时，若 n 已在数列中则 b(n+1)=b(n)+1，否则 b(n+1)=b(n)+3。若成立，参见 A080578 中 Cloitre 的评论。另有猜想 a(n) = A080578(n+1) - 2 = A080468(n+1) + 2*n。保留原文关于 n>1 的起始约定。",
+      "protectedFragments": [
+        "a(n)=b(n)",
+        "b(1)=2",
+        "n>1",
+        "b(n+1)=b(n)+1",
+        "b(n+1)=b(n)+3",
+        "a(n) = A080578(n+1) - 2 = A080468(n+1) + 2*n"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A055938",
+      "attribution": [
+        "OEIS Foundation",
+        "Ralf Stephan"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A059906",
+      "sourceHash": "62465bbb7b7be5a784eff8c5902dcc713eac09a309623f4440f4710ea223e1f7",
+      "titleZh": "基于 A000695 的整数配对分解中后一半的指标",
+      "bodyZh": "猜想：a(n) = n - (1/2)*Sum{k=1..n} (sqrt(2)^A007814(k) + (-sqrt(2))^A007814(k)) = -Sum{k=1..n} (-1)^k * 2^floor(k/2) * floor(n/2^k)。",
+      "protectedFragments": [
+        "a(n) = n - (1/2)*Sum{k=1..n} (sqrt(2)^A007814(k) + (-sqrt(2))^A007814(k)) = -Sum{k=1..n} (-1)^k * 2^floor(k/2) * floor(n/2^k)"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A059906",
+      "attribution": [
+        "OEIS Foundation",
+        "Velin Yanev"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A071234",
+      "sourceHash": "0889f5ef529474756f897f052e48c414bcdd909b85f2e6b9e7e920c44ead03f2",
+      "titleZh": "以2n+1开头和结尾的最小素数",
+      "bodyZh": "猜想：a(n) = 0 当且仅当 n > 2 且 n == 2 mod 5（此时 2*n+1 == 0 mod 5）。",
+      "protectedFragments": [
+        "a(n) = 0",
+        "n > 2",
+        "n == 2 mod 5",
+        "2*n+1 == 0 mod 5"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A071234",
+      "attribution": [
+        "OEIS Foundation",
+        "Robert Israel"
       ]
     }
   ]

@@ -1,0 +1,42 @@
+name: Independent Lean core calibration (pinned release)
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/open-math-lean-core.yml'
+      - 'cloudflare-rh/lean-runner/CoreCalibration.lean'
+permissions:
+  contents: read
+jobs:
+  core-calibration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch official Lean 4.24.0 release and verify SHA-256
+        run: |
+          set -eu
+          mkdir -p "$RUNNER_TEMP/lean-core"
+          curl --fail --location --retry 3 --max-time 480 https://github.com/leanprover/lean4/releases/download/v4.24.0/lean-4.24.0-linux.tar.zst -o "$RUNNER_TEMP/lean-core.tar.zst"
+          echo "b14f5e5159219dd1a1956c3b806813319f5e94ccd5bdfd56f54520609a5bb5ec  $RUNNER_TEMP/lean-core.tar.zst" | sha256sum -c -
+          tar --zstd -xf "$RUNNER_TEMP/lean-core.tar.zst" --strip-components=1 -C "$RUNNER_TEMP/lean-core"
+      - name: Execute real Lean core calibration and negative fixtures
+        shell: bash
+        run: |
+          set -euo pipefail
+          LEAN="$RUNNER_TEMP/lean-core/bin/lean"
+          "$LEAN" --version
+          "$LEAN" cloudflare-rh/lean-runner/CoreCalibration.lean | tee "$RUNNER_TEMP/valid.log"
+          for name in om_valid om_logic om_identity; do
+            grep -F "'$name' does not depend on any axioms" "$RUNNER_TEMP/valid.log"
+          done
+          printf 'import Lean\ntheorem om_invalid : False := by trivial\n' > "$RUNNER_TEMP/Invalid.lean"
+          if "$LEAN" "$RUNNER_TEMP/Invalid.lean" > "$RUNNER_TEMP/invalid.log" 2>&1; then echo 'Invalid proof unexpectedly accepted'; exit 1; fi
+          printf 'import Lean\ntheorem om_sorry : False := by sorry\n#print axioms om_sorry\n' > "$RUNNER_TEMP/Sorry.lean"
+          "$LEAN" "$RUNNER_TEMP/Sorry.lean" > "$RUNNER_TEMP/sorry.log" 2>&1
+          grep -F 'sorryAx' "$RUNNER_TEMP/sorry.log"
+          printf 'import Lean\naxiom extra_assumption : False\ntheorem om_extra : False := extra_assumption\n#print axioms om_extra\n' > "$RUNNER_TEMP/Extra.lean"
+          "$LEAN" "$RUNNER_TEMP/Extra.lean" > "$RUNNER_TEMP/extra.log" 2>&1
+          grep -F 'extra_assumption' "$RUNNER_TEMP/extra.log"
+          echo 'REAL_LEAN_CORE_CALIBRATION: three valid proofs, invalid proof rejected, sorryAx and extra axiom detected; not production Mathlib validation'
