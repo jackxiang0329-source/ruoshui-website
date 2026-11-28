@@ -34,7 +34,7 @@ function makeParts(s){
 function batches(strings){const out=[];let group=[],n=0;for(const s of strings){const c=count(s);if(c>4500)throw Error("单段超限");if(group.length>=128||n+c>4500){out.push(group);group=[];n=0}group.push(s);n+=c}if(group.length)out.push(group);return out}
 function render(parts,cache){return parts.map(p=>Object.hasOwn(p,"raw")?p.raw:cache.get(p.text)).join("")}
 function validate(original,translated){if(typeof translated!=="string"||!translated.trim()||translated.length>50000)throw Error("无效译文");if(JSON.stringify(protectedParts(original))!==JSON.stringify(protectedParts(translated)))throw Error("公式、代码或链接不一致");return translated}
-async function get(url,options={}){const r=await fetch(url,{...options,redirect:"error",signal:AbortSignal.timeout(30000)});if(!r.ok)throw Object.assign(Error("HTTP "+r.status),{status:r.status});return r.json()}
+async function get(url,options={}){const r=await fetch(url,{...options,redirect:"error",signal:AbortSignal.timeout(options.method==="POST"?120000:30000)});if(!r.ok)throw Object.assign(Error("HTTP "+r.status),{status:r.status});return r.json()}
 async function mapPool(items,n,fn){let cursor=0;await Promise.all(Array.from({length:Math.min(n,items.length)},async()=>{while(cursor<items.length){const i=cursor++;await fn(items[i],i)}}))}
 let sent=0;
 async function localTranslate(group){
