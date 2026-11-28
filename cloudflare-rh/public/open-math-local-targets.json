@@ -376,7 +376,7 @@
       "title": "实数绝对值乘法",
       "category": "known-calibration",
       "statement": "任意实数 a、b 满足 |ab|=|a||b|。",
-      "leanType": "∀ a b : ℝ, |a*b|=|a|*|b|",
+      "leanType": "∀ a b : ℝ, |a * b| = |a| * |b|",
       "note": "经典已知定理。"
     },
     {
