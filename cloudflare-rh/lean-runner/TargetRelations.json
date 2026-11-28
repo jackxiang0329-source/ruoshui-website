@@ -72,6 +72,30 @@
       "relation": "implies",
       "tactics": "intro h a b\nby_cases hab : a=b\n· subst b\n  nlinarith\n· exact le_of_lt (h a b hab)",
       "noteZh": "严格中点凸性加上相等时的恒等式，推出非严格形式。"
+    },
+    {
+      "id": "polignac-general-two",
+      "left": "source-local-polignac-general",
+      "right": "source-local-polignac-gap-two",
+      "relation": "implies",
+      "tactics": "intro h\nexact h 2 (by decide) (by decide)",
+      "noteZh": "一般正偶数间隔猜想蕴含间隔2特例。"
+    },
+    {
+      "id": "polignac-two-twin",
+      "left": "source-local-polignac-gap-two",
+      "right": "source-local-twin-primes",
+      "relation": "implies",
+      "tactics": "intro h N\nobtain ⟨p,hp,h0,h2,ha⟩ := h N\nexact ⟨p,hp,h0,h2⟩",
+      "noteZh": "去掉相邻条件得到孪生素数目标。"
+    },
+    {
+      "id": "triplets046-cousin",
+      "left": "source-local-prime-triplets-046",
+      "right": "source-local-cousin-primes",
+      "relation": "implies",
+      "tactics": "intro h N\nobtain ⟨p,hp,h0,h4,h6⟩ := h N\nexact ⟨p,hp,h0,h4⟩",
+      "noteZh": "三元组中的 p 和 p+4 给出间隔4素数对。"
     }
   ]
 }

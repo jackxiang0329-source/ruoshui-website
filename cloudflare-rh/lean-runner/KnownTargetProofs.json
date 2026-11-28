@@ -141,6 +141,14 @@
     {
       "id": "source-local-sum-natural",
       "tactics": "intro n\ncases n with\n| zero => simp\n| succ n =>\n  induction n with\n  | zero => decide\n  | succ n ih =>\n    simp only [Nat.succ_sub_one, Finset.sum_range_succ, id_eq] at *\n    nlinarith"
+    },
+    {
+      "id": "source-local-sum-squares",
+      "tactics": "intro n\ninduction n with\n| zero => simp\n| succ n ih =>\n  rw [Finset.sum_range_succ]\n  nlinarith"
+    },
+    {
+      "id": "source-local-sum-cubes",
+      "tactics": "intro n\ninduction n with\n| zero => simp\n| succ n ih =>\n  rw [Finset.sum_range_succ]\n  nlinarith"
     }
   ]
 }

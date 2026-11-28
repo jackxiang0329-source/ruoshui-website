@@ -120,7 +120,7 @@ try{
  const claimed=await ok("claim-next",{kind:"translation"},a.token);assert.equal(claimed.task.id,localTask.id);assert.equal((await ok("claim-next",{kind:"translation"},a.token)).task,null);
  const dash=await ok("dashboard");assert.equal(dash.scope,"local-only");assert.equal(dash.counts.active_agents,1);assert.ok(dash.active.some(x=>x.id===localTask.id));assert.equal(dash.checks.compiled_submissions,1);assert.ok(!JSON.stringify(dash).includes(claimed.lease));assert.ok(!JSON.stringify(dash).includes("private attempt"));
  await ok("release",{task_id:localTask.id,lease:claimed.lease},a.token);
- const catalog=await ok("target-catalog");assert.equal(catalog.items.length,84);assert.equal(new Set(catalog.items.map(x=>x.id)).size,84);const target=catalog.items.find(x=>x.id==="source-local-primes-unbounded");assert.equal(target.category,"known-calibration");
+ const catalog=await ok("target-catalog");assert.equal(catalog.items.length,88);assert.equal(new Set(catalog.items.map(x=>x.id)).size,88);const target=catalog.items.find(x=>x.id==="source-local-primes-unbounded");assert.equal(target.category,"known-calibration");
  assert.equal((await req("admin/task",{kind:"proof",problem_id:target.id},admin)).status,400);
  assert.equal((await req("admin/task",{kind:"formalization",problem_id:target.id},admin)).status,409);
  const approve={problem_id:target.id,source_commit:target.commit,statement_hash:target.hash,harness_hash:target.harness_hash,reviewer:"测试审批人",reviewed:true};

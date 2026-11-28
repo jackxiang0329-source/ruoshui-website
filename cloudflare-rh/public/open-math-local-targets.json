@@ -674,6 +674,38 @@
       "statement": "若正整数集合的倒数和发散，则其中存在任意长度的非平凡等差数列。",
       "leanType": "∀ S : Set ℕ, (∀ C : ℝ, ∃ n : ℕ, C < (@Finset.filter ℕ (fun i => 0 < i ∧ i ∈ S) (fun _ => Classical.propDecidable _) (Finset.range (n+1))).sum (fun i => (1 : ℝ)/(i : ℝ))) → ∀ k : ℕ, 0 < k → ∃ a d : ℕ, 0 < a ∧ 0 < d ∧ ∀ i : ℕ, i < k → a+i*d ∈ S",
       "note": "以部分和无上界表达发散，并排除零及公差为零。集合成员判定使用经典可判定性。"
+    },
+    {
+      "id": "source-local-prime-triplets-046",
+      "title": "素数三元组 (p,p+4,p+6) 无穷性",
+      "category": "open-candidate",
+      "statement": "任意自然数 N 之后存在三个素数 p、p+4、p+6。",
+      "leanType": "∀ N : ℕ, ∃ p : ℕ, N < p ∧ Nat.Prime p ∧ Nat.Prime (p+4) ∧ Nat.Prime (p+6)",
+      "note": "与 (0,2,6) 的三元组模式不同，不预设等价。"
+    },
+    {
+      "id": "source-local-polignac-gap-two",
+      "title": "相邻素数间隔2无穷性",
+      "category": "open-candidate",
+      "statement": "任意自然数 N 之后存在间隔恰为2的相邻素数。",
+      "leanType": "∀ N : ℕ, ∃ p : ℕ, N < p ∧ Nat.Prime p ∧ Nat.Prime (p+2) ∧ ∀ q : ℕ, p < q → q < p+2 → ¬ Nat.Prime q",
+      "note": "明确相邻条件；与孪生素数目标的双向等价尚待核验。"
+    },
+    {
+      "id": "source-local-pillai-fixed-gap",
+      "title": "Pillai 固定正间隔完全幂有限性猜想",
+      "category": "open-candidate",
+      "statement": "对每个正整数 k，相差 k 的两完全幂中较大者有上界。",
+      "leanType": "∀ k : ℕ, 0 < k → ∃ B : ℕ, ∀ a b m n : ℕ, 1 < a → 1 < b → 1 < m → 1 < n → a^m = b^n+k → a^m ≤ B",
+      "note": "底数和指数均大于1；以完全幂数值有界表达有限性。"
+    },
+    {
+      "id": "source-local-goldbach-distinct",
+      "title": "不同素数的偶数二项表示候选",
+      "category": "open-candidate",
+      "statement": "每个不小于8的偶数均为两个不同素数之和。",
+      "leanType": "∀ n : ℕ, 8 ≤ n → n % 2 = 0 → ∃ p q : ℕ, Nat.Prime p ∧ Nat.Prime q ∧ p ≠ q ∧ p+q=n",
+      "note": "比通常的强哥德巴赫陈述增加互异条件；排除4和6。"
     }
   ]
 }
