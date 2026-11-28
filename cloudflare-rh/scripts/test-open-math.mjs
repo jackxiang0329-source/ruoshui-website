@@ -207,3 +207,26 @@ assert.ok(cat().items.every(x=>!Object.hasOwn(x,'solved')&&!Object.hasOwn(x,'liv
 assert.ok(globalModule.relatedGuides(merged.rows.find(x=>x.id==='source-erdos-5'),guides).length>0);
 assert.ok(html.includes('id="catalogMode"')&&html.includes('id="omGlobalSources"'));
 console.log('Independent multi-source index regression checks passed');
+
+
+const thesisIndex=JSON.parse(await readFile(new URL('../public/open-math-thesis-index.json',import.meta.url),'utf8'));
+const formalSeed=JSON.parse(await readFile(new URL('../public/open-math-formal-seed.json',import.meta.url),'utf8'));
+const formalManifest={schema:1,repository:formalSeed.repository,revision:formalSeed.revision,complete:false,files:formalSeed.records.map((f,i)=>({id:"source-formal-"+i.toString(16).padStart(24,"0"),path:f.path}))};
+const expanded=globalModule.mergeIndexes([...indexFiles,thesisIndex],formalManifest);
+assert.equal(expanded.rows.length,6386);
+assert.equal(expanded.formalCount,12);
+assert.equal(expanded.formalComplete,false);
+assert.equal(expanded.complete,true);
+assert.equal(expanded.rows.filter(r=>r.source==="Thesis and Paper Problems").length,5035);
+assert.equal(new Set(thesisIndex.entries.map(x=>x[2])).size,33);
+assert.equal(new Set(expanded.rows.map(r=>r.id)).size,6386);
+assert.ok(expanded.rows.find(r=>r.id==="source-erdos-91").formalFiles[0].local.endsWith("/91.lean"));
+assert.ok(expanded.rows.find(r=>r.id==="source-thesis-17").url.endsWith("#q17"));
+assert.ok(formalSeed.records.every(f=>f.source.includes("theorem ")));
+const thesisResults=globalModule.globalCatalog(guides,expanded,new URLSearchParams({source:"Thesis and Paper Problems",limit:"30"}));
+assert.equal(thesisResults.total,5035);
+assert.equal(thesisResults.items.length,30);
+assert.ok(globalModule.globalCatalog(guides,expanded,new URLSearchParams({source:"Thesis and Paper Problems"}),"Q5049").items.some(r=>r.id==="source-thesis-5049"));
+assert.ok(globalModule.globalNotice(thesisResults).includes("部分收录"));
+assert.equal(spawnSync(process.execPath,['cloudflare-rh/scripts/import-open-math-formal.mjs','--self-test'],{encoding:'utf8'}).status,0);
+console.log('Expanded literature and formal-source regression checks passed');
