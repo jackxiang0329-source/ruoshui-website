@@ -233,42 +233,42 @@ export const guides={
     "field": "数论",
     "summary": "对于任意自然数 \\(n>2\\)，若 \\(n\\) 为偶数，则存在素数 \\(p,q\\)，使 \\(n=p+q\\)。",
     "caution": "允许两个素数相同；不能将三素数定理当作二素数猜想的证明。",
-    "source": "https://github.com/google-deepmind/formal-conjectures/blob/main/FormalConjectures/Wikipedia/GoldbachConjecture.lean"
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/Wikipedia/GoldbachConjecture.lean"
   },
   "TernaryGoldbachConjecture.ternaryGoldbach": {
     "title": "三元哥德巴赫定理",
     "field": "数论",
     "summary": "对于任意大于 \\(5\\) 的奇自然数 \\(n\\)，存在素数 \\(p,q,r\\)，使 \\(n=p+q+r\\)。",
     "caution": "该问题为已知定理，重复使用同一素数是允许的。",
-    "source": "https://github.com/google-deepmind/formal-conjectures/blob/main/FormalConjectures/Wikipedia/GoldbachConjecture.lean"
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/Wikipedia/GoldbachConjecture.lean"
   },
   "LegendreConjecture.legendre_conjecture": {
     "title": "勒让德猜想",
     "field": "数论",
     "summary": "对于每个自然数 \\(n\\geq1\\)，存在素数 \\(p\\)，满足 \\(n^2<p<(n+1)^2\\)。",
     "caution": "严格不等式限定相邻平方数之间；有限验证或渐近结论不自动覆盖全部自然数。",
-    "source": "https://github.com/google-deepmind/formal-conjectures/blob/main/FormalConjectures/Wikipedia/LegendreConjecture.lean"
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/Wikipedia/LegendreConjecture.lean"
   },
   "BusyBeaver.BB_6": {
     "title": "六状态忙碌海狸数",
     "field": "可计算性",
     "summary": "考虑从空白纸带启动的二符号、六状态图灵机。研究所有最终停机的此类机器的最大停机步数 \\(\\operatorname{BB}(6)\\)。",
     "caution": "必须使用与形式化一致的状态数、停机约定及步数定义；此处不是最大输出 1 的数目。",
-    "source": "https://github.com/google-deepmind/formal-conjectures/blob/main/FormalConjectures/Wikipedia/BusyBeaver.lean"
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/Wikipedia/BusyBeaver.lean"
   },
   "DedekindNumber.Dedekind_10": {
     "title": "第十个戴德金数",
     "field": "组合数学",
     "summary": "令 \\(M(n)\\) 为 \\(n\\) 个布尔变量的单调布尔函数数目，等价于 \\(n\\) 元集合幂集的反链数。研究 \\(M(10)\\) 的精确值。",
     "caution": "包含空反链；必须保证精确计数和无重复。",
-    "source": "https://github.com/google-deepmind/formal-conjectures/blob/main/FormalConjectures/Wikipedia/DedekindNumber.lean"
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/Wikipedia/DedekindNumber.lean"
   },
   "DedekindNumber.M_eq": {
-    "title": "单调布尔函数与反链的计数对应",
+    "title": "戴德金数的高效闭式表达问题",
     "field": "组合数学",
-    "summary": "研究布尔立方体上的单调布尔函数与布尔格反链之间的对应。单调函数可由使其取真值的极小集合族唯一确定。",
-    "caution": "此处只说明标准对应，具体 Lean 定理的参数及结论以原文件为准。",
-    "source": "https://github.com/google-deepmind/formal-conjectures/blob/main/FormalConjectures/Wikipedia/DedekindNumber.lean"
+    "summary": "令 \\(M(n)\\) 为 \\(n\\) 元单调布尔函数的数目。问题希望给出能够高效计算戴德金数的闭式表达；Lean 源文件以待确定函数 M_eq.answer 与 \\(M\\) 相等作为占位目标。",
+    "caution": "函数相等的占位形式本身没有编码计算效率要求，不能把它当成精确复杂度命题。",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/Wikipedia/DedekindNumber.lean"
   },
   "Hilbert5.hilbert_smith_conjecture": {
     "title": "希尔伯特–史密斯猜想",
@@ -341,168 +341,168 @@ export const guides={
     "field": "组合数论",
     "summary": "令 \\(A\\subseteq\\{1,\\ldots,N\\}\\)，且不同子集的元素和互异。原猜想要求存在统一常数 \\(C>0\\)，使所有 \\(N>0\\) 及此类集合满足 \\(N>C2^{|A|}\\)。当前读取的形式化目标为该存在性陈述的否定。",
     "caution": "须区分原猜想与源文件中否定形式；本站未复验其反证。",
-    "source": "https://github.com/google-deepmind/formal-conjectures/blob/main/FormalConjectures/ErdosProblems/1.lean"
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/1.lean"
   },
   "Erdos1.erdos_1.variants.weaker": {
     "title": "埃尔德什第1题：初等子集和下界",
     "field": "组合数论",
     "summary": "对非空的不同子集和集合 \\(A\\subseteq\\{1,\\ldots,N\\}\\)，证明存在绝对常数 \\(C>0\\)，使 \\(N>C2^{|A|}/|A|\\)。",
     "caution": "由不同子集和落在 0 到 |A|N 的整数区间可得计数界；空集情形须依 Lean 的除零约定另行理解。",
-    "source": "https://github.com/google-deepmind/formal-conjectures/blob/main/FormalConjectures/ErdosProblems/1.lean"
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/1.lean"
   },
   "Erdos1.erdos_1.variants.lb": {
     "title": "埃尔德什第1题：平方根改进下界",
     "field": "组合数论",
     "summary": "若 \\(A\\subseteq\\{1,\\ldots,N\\}\\) 的所有子集和互异且 \\(|A|=n\\)，则研究下界 \\(N\\geq(1/4-o(1))2^n/\\sqrt n\\)。",
     "caution": "误差项随 n 趋于无穷而趋零，不能当作任意 n 的固定常数。",
-    "source": "https://github.com/google-deepmind/formal-conjectures/blob/main/FormalConjectures/ErdosProblems/1.lean"
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/1.lean"
   },
   "Erdos1.erdos_1.variants.lb_strong": {
     "title": "埃尔德什第1题：加强的常数下界",
     "field": "组合数论",
     "summary": "对于不同子集和集合，考虑加强下界 \\(N\\geq(\\sqrt{2/\\pi}-o(1))2^n/\\sqrt n\\)。",
     "caution": "源文件将其列作已知结果；此处只对应数学陈述，不认证证明。",
-    "source": "https://github.com/google-deepmind/formal-conjectures/blob/main/FormalConjectures/ErdosProblems/1.lean"
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/1.lean"
   },
   "Erdos1.erdos_1.variants.real": {
     "title": "埃尔德什第1题：实数集推广",
     "field": "组合数论",
     "summary": "令有限实数集 \\(A\\subseteq(0,N]\\)，要求不同子集和之间的距离至少为 \\(1\\)。考虑是否存在统一的 \\(C>0\\)，使 \\(N>C2^{|A|}\\) 对所有此类集合成立；所读形式化目标为否定命题。",
     "caution": "不同实数子集和不仅要互异，还需有统一的距离下界。",
-    "source": "https://github.com/google-deepmind/formal-conjectures/blob/main/FormalConjectures/ErdosProblems/1.lean"
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/1.lean"
   },
   "Erdos2.erdos_2": {
     "title": "埃尔德什第2题：互异模数覆盖系统",
     "field": "数论",
     "summary": "在由互异模数的同余类覆盖全体整数的系统中，研究最小模数是否可以任意大。所读正式目标为否定：不存在对每个自然数界 \\(B\\) 都能使所有模数大于 \\(B\\) 的这类系统。",
     "caution": "严格覆盖系统的定义决定适用范围；不等于任意模数可重复的同余覆盖。",
-    "source": "https://github.com/google-deepmind/formal-conjectures/blob/main/FormalConjectures/ErdosProblems/2.lean"
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/2.lean"
   },
   "Erdos3.erdos_3": {
     "title": "埃尔德什第3题：倒数和发散与等差数列",
     "field": "组合数论",
     "summary": "若自然数集合 \\(A\\) 的倒数和不收敛，则研究它是否包含长度任意大的等差数列。经典陈述针对正整数，形式化中的零值按 Lean 定义处理。",
     "caution": "需核对非平凡等差数列定义以及证明依赖；本站不据源文件分类宣称独立验证。",
-    "source": "https://github.com/google-deepmind/formal-conjectures/blob/main/FormalConjectures/ErdosProblems/3.lean"
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/3.lean"
   },
   "Erdos3.erdos_3.variants.kelley_meka": {
     "title": "三项等差数列自由集的 Kelley–Meka 型界",
     "field": "组合数论",
     "summary": "令 \\(r_k(N)\\) 为 \\(\\{1,\\ldots,N\\}\\) 中无非平凡 \\(k\\) 项等差数列的最大集合大小。存在 \\(\\beta,c>0\\)，使 \\(r_3(N)\\ll N\\exp(-c(\\log N)^\\beta)\\)。",
     "caution": "大 O 常数与指数参数均不能未经核对具体化。",
-    "source": "https://github.com/google-deepmind/formal-conjectures/blob/main/FormalConjectures/ErdosProblems/3.lean"
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/3.lean"
   },
   "Erdos3.erdos_3.variants.three": {
     "title": "倒数和发散集合中的三项等差数列",
     "field": "组合数论",
     "summary": "若自然数集合 \\(A\\) 的倒数和发散，则 \\(A\\) 中存在一个非平凡三项等差数列。",
     "caution": "该结论只涉及长度三；不能单独推出任意长度。",
-    "source": "https://github.com/google-deepmind/formal-conjectures/blob/main/FormalConjectures/ErdosProblems/3.lean"
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/3.lean"
   },
   "Erdos3.erdos_3.variants.green_tao": {
     "title": "四项等差数列自由集的对数界",
     "field": "组合数论",
     "summary": "存在 \\(c>0\\)，使 \\(r_4(N)\\ll N(\\log N)^{-c}\\)，其中 \\(r_4(N)\\) 为无非平凡四项等差数列的最大子集大小。",
     "caution": "这里的界是渐近估计，常数依赖须保留。",
-    "source": "https://github.com/google-deepmind/formal-conjectures/blob/main/FormalConjectures/ErdosProblems/3.lean"
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/3.lean"
   },
   "Erdos3.erdos_3.variants.gowers": {
     "title": "一般等差数列自由集的迭代对数界",
     "field": "组合数论",
     "summary": "对于每个整数 \\(k\\geq3\\)，存在 \\(c>0\\)，使 \\(r_k(N)\\ll N(\\log\\log N)^{-c}\\)。",
     "caution": "常数可依赖 k；须在充分大的 N 下解释迭代对数。",
-    "source": "https://github.com/google-deepmind/formal-conjectures/blob/main/FormalConjectures/ErdosProblems/3.lean"
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/3.lean"
   },
   "Erdos3.erdos_3.variants.leng_sah_sawhney": {
     "title": "长等差数列自由集的指数衰减界",
     "field": "组合数论",
     "summary": "对每个 \\(k\\geq5\\)，存在 \\(c>0\\)，使 \\(r_k(N)\\ll N\\exp(-(\\log\\log N)^c)\\)。",
     "caution": "不能省略固定 k 的条件，亦不应擅自替换指数中的迭代对数。",
-    "source": "https://github.com/google-deepmind/formal-conjectures/blob/main/FormalConjectures/ErdosProblems/3.lean"
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/3.lean"
   },
   "Erdos4.erdos_4": {
     "title": "埃尔德什第4题：大素数间隔",
     "field": "数论",
     "summary": "对任意 \\(C>0\\)，研究是否有无穷多个指标 \\(n\\) 使相邻素数间隔满足 \\(p_{n+1}-p_n>C\\log n\\,\\log\\log n\\,\\log\\log\\log\\log n/(\\log\\log\\log n)^2\\)。",
     "caution": "对数层数与素数指标 n 必须与源定义一致；有限的小指标不影响无限性。",
-    "source": "https://github.com/google-deepmind/formal-conjectures/blob/main/FormalConjectures/ErdosProblems/4.lean"
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/4.lean"
   },
   "Erdos4.erdos_4.variants.rankin": {
     "title": "Rankin 型大素数间隔下界",
     "field": "数论",
     "summary": "存在某个常数 \\(C>0\\)，使无穷多个 \\(n\\) 满足 \\(p_{n+1}-p_n>C\\log n\\,\\log\\log n\\,\\log\\log\\log\\log n/(\\log\\log\\log n)^2\\)。",
     "caution": "存在某个正 C 不等于对任意正 C 成立。",
-    "source": "https://github.com/google-deepmind/formal-conjectures/blob/main/FormalConjectures/ErdosProblems/4.lean"
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/4.lean"
   },
   "Erdos5.erdos_5": {
     "title": "埃尔德什第5题：归一化素数间隔的极限",
     "field": "数论",
     "summary": "对任意实数 \\(C\\geq0\\)，研究是否存在严格递增的自然数列 \\((n_i)\\)，使 \\((p_{n_i+1}-p_{n_i})/\\log n_i\\to C\\)。",
     "caution": "分子是指标 n_i 处的相邻素数间隔，不是 p_{n_{i+1}} 与 p_{n_i} 的差。",
-    "source": "https://github.com/google-deepmind/formal-conjectures/blob/main/FormalConjectures/ErdosProblems/5.lean"
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/5.lean"
   },
   "Erdos5.erdos_5.variants.limit_point_set": {
     "title": "归一化素数间隔的有限聚点集",
     "field": "数论",
     "summary": "记 \\(S\\) 为数列 \\((p_{n+1}-p_n)/\\log n\\) 的有限实数聚点集合。研究 \\(S=[0,\\infty)\\) 是否成立。",
     "caution": "正无穷是扩展实数意义下的聚点，不能作为有限实数集合的元素。",
-    "source": "https://github.com/google-deepmind/formal-conjectures/blob/main/FormalConjectures/ErdosProblems/5.lean"
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/5.lean"
   },
   "Erdos5.erdos_5.variants.westzynthius": {
     "title": "归一化素数间隔的无界子列",
     "field": "数论",
     "summary": "存在严格递增的指标列 \\((n_i)\\)，使 \\((p_{n_i+1}-p_{n_i})/\\log n_i\\to+\\infty\\)。",
     "caution": "该结论不意味着整个归一化间隔数列趋于无穷。",
-    "source": "https://github.com/google-deepmind/formal-conjectures/blob/main/FormalConjectures/ErdosProblems/5.lean"
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/5.lean"
   },
   "Erdos5.erdos_5.variants.goldston_pintz_yildirim": {
     "title": "归一化素数间隔的零聚点",
     "field": "数论",
     "summary": "对于归一化相邻素数间隔的有限聚点集 \\(S\\)，证明 \\(0\\in S\\)。",
     "caution": "零聚点仅要求存在趋于零的子列，不表示原始素数间隔趋于零。",
-    "source": "https://github.com/google-deepmind/formal-conjectures/blob/main/FormalConjectures/ErdosProblems/5.lean"
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/5.lean"
   },
   "Erdos5.erdos_5.variants.erdos_ricci": {
     "title": "素数间隔聚点集的正测度",
     "field": "数论",
     "summary": "归一化相邻素数间隔的有限聚点集合 \\(S\\) 具有正 Lebesgue 测度，即 \\(\\lambda(S)>0\\)。",
     "caution": "正测度与包含区间、包含全部非负实数是不同性质。",
-    "source": "https://github.com/google-deepmind/formal-conjectures/blob/main/FormalConjectures/ErdosProblems/5.lean"
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/5.lean"
   },
   "Erdos5.erdos_5.variants.hildebrand_maier": {
     "title": "素数间隔聚点集的无上界性",
     "field": "数论",
     "summary": "对任意实数 \\(C\\)，存在有限聚点 \\(x\\in S\\)，使 \\(x>C\\)。",
     "caution": "与无穷大本身作为扩展聚点的性质不同。",
-    "source": "https://github.com/google-deepmind/formal-conjectures/blob/main/FormalConjectures/ErdosProblems/5.lean"
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/5.lean"
   },
   "Erdos5.erdos_5.variants.pintz": {
     "title": "素数间隔聚点集包含初始区间",
     "field": "数论",
     "summary": "存在 \\(c>0\\)，使 \\([0,c]\\subseteq S\\)，其中 S 是归一化素数间隔的有限聚点集。",
     "caution": "不能将局部区间的包含关系扩展到整个非负半轴。",
-    "source": "https://github.com/google-deepmind/formal-conjectures/blob/main/FormalConjectures/ErdosProblems/5.lean"
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/5.lean"
   },
   "Erdos6.erdos_6": {
     "title": "埃尔德什第6题：连续递增素数间隔",
     "field": "数论",
     "summary": "设 \\(d_n=p_{n+1}-p_n\\)。存在无穷多个自然数 \\(n\\)，使 \\(d_n<d_{n+1}<d_{n+2}\\)。",
     "caution": "要求三个连续间隔，非任意抽取的三个间隔。",
-    "source": "https://github.com/google-deepmind/formal-conjectures/blob/main/FormalConjectures/ErdosProblems/6.lean"
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/6.lean"
   },
   "Erdos6.erdos_6.variants.increasing": {
     "title": "任意长度连续递增的素数间隔",
     "field": "数论",
     "summary": "对每个自然数 \\(m\\)，存在无穷多个 \\(n\\)，使 \\(d_n<d_{n+1}<\\cdots<d_{n+m}\\)。",
     "caution": "m 是比较次数，涉及 m+1 个连续素数间隔。",
-    "source": "https://github.com/google-deepmind/formal-conjectures/blob/main/FormalConjectures/ErdosProblems/6.lean"
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/6.lean"
   },
   "Erdos6.erdos_6.variants.decreasing": {
     "title": "任意长度连续递减的素数间隔",
     "field": "数论",
     "summary": "对每个自然数 \\(m\\)，存在无穷多个 \\(n\\)，使 \\(d_n>d_{n+1}>\\cdots>d_{n+m}\\)。",
     "caution": "严格递减只要求任意有限长度，不存在无限严格递减的正整数列。",
-    "source": "https://github.com/google-deepmind/formal-conjectures/blob/main/FormalConjectures/ErdosProblems/6.lean"
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/6.lean"
   },
   "Erdos7.erdos_7": {
     "title": "埃尔德什第7题：奇模数覆盖系统",
@@ -671,6 +671,13 @@ export const guides={
     "summary": "若良好集合 \\(A\\) 的元素两两互素，则存在 \\(C>0\\)，使无穷多个 \\(N\\) 满足 \\(|A\\cap[1,N]|\\le C N^{2/3}/\\log N\\)。",
     "caution": "注意对数在分母，且上界只要求无穷多个指标。",
     "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/12.lean"
+  },
+  "DedekindNumber.M_eq_M'": {
+    "title": "单调布尔函数与反链计数相等",
+    "field": "组合数学",
+    "summary": "设 \\(M(n)\\) 计数 \\(n\\) 元单调布尔函数，\\(M'(n)\\) 计数 \\(n\\) 元集合幂集中的反链，则 \\(M(n)=M'(n)\\)。",
+    "caution": "二者通过极小真集及向上闭包建立双射；这不是高效计算戴德金数的公式。",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/Wikipedia/DedekindNumber.lean"
   }
 };
 export function guideFor(id){return Object.hasOwn(guides,id)?guides[id]:null}
