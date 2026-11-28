@@ -450,6 +450,54 @@
       "statement": "任意非负实数 a、b 的乘积非负。",
       "leanType": "∀ a b : ℝ, 0 ≤ a → 0 ≤ b → 0 ≤ a * b",
       "note": "用于检查假设绑定及有序环推理。"
+    },
+    {
+      "id": "source-local-polignac-gap-eight",
+      "title": "相邻素数间隔 8 的无穷性猜想",
+      "category": "open-candidate",
+      "statement": "对每个自然数 N，存在素数 p>N，使 p+8 是素数且两者之间无其他素数。",
+      "leanType": "∀ N : ℕ, ∃ p : ℕ, N < p ∧ Nat.Prime p ∧ Nat.Prime (p + 8) ∧ ∀ q : ℕ, p < q → q < p + 8 → ¬ Nat.Prime q",
+      "note": "波利尼亚克猜想的固定偶数间隔特例，明确相邻性。"
+    },
+    {
+      "id": "source-local-prime-quadruplets",
+      "title": "素数四元组 (0,2,6,8) 无穷性猜想",
+      "category": "open-candidate",
+      "statement": "对每个自然数 N，存在 p>N，使 p、p+2、p+6、p+8 均为素数。",
+      "leanType": "∀ N : ℕ, ∃ p : ℕ, N < p ∧ Nat.Prime p ∧ Nat.Prime (p + 2) ∧ Nat.Prime (p + 6) ∧ Nat.Prime (p + 8)",
+      "note": "比已有三元组目标更强；相关但不直接归并。"
+    },
+    {
+      "id": "source-local-nat-dvd-add",
+      "title": "自然数整除和的封闭性",
+      "category": "known-calibration",
+      "statement": "若自然数 a 同时整除 b 与 c，则 a 整除 b+c。",
+      "leanType": "∀ a b c : ℕ, a ∣ b → a ∣ c → a ∣ b + c",
+      "note": "包含 a=0。"
+    },
+    {
+      "id": "source-local-int-dvd-sub",
+      "title": "整数整除差的封闭性",
+      "category": "known-calibration",
+      "statement": "若整数 a 同时整除 b 与 c，则 a 整除 b−c。",
+      "leanType": "∀ a b c : ℤ, a ∣ b → a ∣ c → a ∣ b - c",
+      "note": "不要求 b≥c。"
+    },
+    {
+      "id": "source-local-real-square-eq-zero",
+      "title": "实数平方为零的充要条件",
+      "category": "known-calibration",
+      "statement": "实数 x 的平方为零当且仅当 x=0。",
+      "leanType": "∀ x : ℝ, x ^ 2 = 0 ↔ x = 0",
+      "note": "校准双向命题与无零因子性质。"
+    },
+    {
+      "id": "source-local-real-reciprocal-positive",
+      "title": "正实数的倒数为正",
+      "category": "known-calibration",
+      "statement": "任意正实数 x 的倒数为正。",
+      "leanType": "∀ x : ℝ, 0 < x → 0 < x⁻¹",
+      "note": "正性条件排除零。"
     }
   ]
 }
