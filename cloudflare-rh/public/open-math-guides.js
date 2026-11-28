@@ -1,4 +1,4 @@
-// 独立撰写的数学中文导读；非上游逐句译文，非最新解题状态认证。
+// 数学中文导读与正式陈述翻译草稿；翻译源为 Formal Conjectures Authors（Apache-2.0）。不代表解题状态认证。
 export const guides={
   "ComplexityTheory.NP_ne_coNP": {
     "title": "NP 与 coNP 是否不同",
@@ -1098,6 +1098,438 @@ export const guides={
     "summary": "每个素数加法补集 A 满足 \\(\\liminf_{N\\to\\infty}|A\\cap[1,N]|/\\log N\\ge e^\\gamma\\)，其中 γ 为 Euler–Mascheroni 常数。",
     "caution": "指数常数 e^γ 不可替换为 γ 或 e。",
     "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/32.lean"
+  },
+  "Erdos33.erdos_33": {
+    "title": "平方数的加法补集：最小渐近常数",
+    "field": "组合数论",
+    "summary": "设 \\(A\\subseteq\\mathbb N\\)，使每个自然数均可写成 \\(n^2+a\\)，其中 \\(a\\in A,n\\ge0\\)。求 \\(\\limsup_{N\\to\\infty}|A\\cap\\{1,\\ldots,N\\}|/\\sqrt N\\) 在所有这类 A 上的下确界。",
+    "caution": "按固定版本的正式陈述翻译；未独立审校或编译，不据此认定解题状态。",
+    "mode": "statement-draft",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/33.lean",
+    "license": "Apache-2.0（Formal Conjectures Authors）"
+  },
+  "Erdos33.erdos_33.variants.one_mem_lowerBounds": {
+    "title": "平方数加法补集：严格下界",
+    "field": "组合数论",
+    "summary": "在满足第33题加法基条件的所有自然数集 A 中，\\(\\inf_A\\limsup_{N\\to\\infty}|A\\cap\\{1,\\ldots,N\\}|/\\sqrt N>1\\)。",
+    "caution": "按固定版本的正式陈述翻译；未独立审校或编译，不据此认定解题状态。",
+    "mode": "statement-draft",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/33.lean",
+    "license": "Apache-2.0（Formal Conjectures Authors）"
+  },
+  "Erdos33.erdos_33.variants.vanDoorn": {
+    "title": "平方数加法补集：van Doorn 上界",
+    "field": "组合数论",
+    "summary": "在满足第33题加法基条件的所有自然数集 A 中，\\(\\inf_A\\limsup_{N\\to\\infty}|A\\cap\\{1,\\ldots,N\\}|/\\sqrt N\\le 2\\varphi^{5/2}\\)，其中 \\(\\varphi=(1+\\sqrt5)/2\\) 为黄金比例。",
+    "caution": "按固定版本的正式陈述翻译；未独立审校或编译，不据此认定解题状态。",
+    "mode": "statement-draft",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/33.lean",
+    "license": "Apache-2.0（Formal Conjectures Authors）"
+  },
+  "Erdos34.erdos_34": {
+    "title": "排列的不同连续和",
+    "field": "组合数学",
+    "summary": "对于 \\(\\{1,\\ldots,n\\}\\) 的任意排列 \\(\\pi\\in S_n\\)，令 \\(S(\\pi)\\) 表示形如 \\(\\sum_{u\\le i\\le v}\\pi(i)\\) 的不同连续和的个数。原问是否对所有排列有一致的 \\(S(\\pi)=o(n^2)\\)；形式化目标为否定：不存在对每个正数 \\(c\\) 都能找到 \\(N\\)，使全部 \\(n\\ge N\\) 及其排列满足 \\(S(\\pi)<cn^2\\) 的性质。",
+    "caution": "按固定版本的正式陈述翻译；未独立审校或编译，不据此认定解题状态。",
+    "mode": "statement-draft",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/34.lean",
+    "license": "Apache-2.0（Formal Conjectures Authors）"
+  },
+  "Erdos35.erdos_35": {
+    "title": "Schnirelmann 密度的加法基增长",
+    "field": "组合数论",
+    "summary": "设 \\(B\\subseteq\\mathbb N\\) 是阶数为 \\(k\\) 的加法基且 \\(0\\in B\\)。对于任意 \\(A\\subseteq\\mathbb N\\)，令 \\(\\alpha=d_s(A)\\)，其中 \\(d_s(A)=\\inf_{N\\ge1}|A\\cap\\{1,\\ldots,N\\}|/N\\) 是 Schnirelmann 密度。证明 \\(d_s(A+B)\\ge\\alpha+\\alpha(1-\\alpha)/k\\)。",
+    "caution": "按固定版本的正式陈述翻译；未独立审校或编译，不据此认定解题状态。",
+    "mode": "statement-draft",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/35.lean",
+    "license": "Apache-2.0（Formal Conjectures Authors）"
+  },
+  "Erdos35.erdos_35.variants.plunnecke": {
+    "title": "Plünnecke 的密度增长不等式",
+    "field": "组合数论",
+    "summary": "若 \\(B\\subseteq\\mathbb N\\) 是阶数为 \\(k\\) 的加法基且 \\(0\\in B\\)，则对每个满足 \\(d_s(A)>0\\) 的 \\(A\\subseteq\\mathbb N\\)，有 \\(d_s(A+B)\\ge d_s(A)^{1-1/k}\\)。",
+    "caution": "按固定版本的正式陈述翻译；未独立审校或编译，不据此认定解题状态。",
+    "mode": "statement-draft",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/35.lean",
+    "license": "Apache-2.0（Formal Conjectures Authors）"
+  },
+  "Erdos36.M_one": {
+    "title": "最小重叠问题：一阶值",
+    "field": "组合数论",
+    "summary": "将 \\(\\{1,\\ldots,2n\\}\\) 划分成各含 n 个元素的两个集合 A、B。令 \\(M(n)\\) 为所有此类划分中 \\(\\max_{k\\in\\mathbb Z}|\\{(a,b)\\in A\\times B:a-b=k\\}|\\) 的最小值。证明 \\(M(1)=1\\)。",
+    "caution": "按固定版本的正式陈述翻译；未独立审校或编译，不据此认定解题状态。",
+    "mode": "statement-draft",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/36.lean",
+    "license": "Apache-2.0（Formal Conjectures Authors）"
+  },
+  "Erdos36.M_two": {
+    "title": "最小重叠问题：二阶值",
+    "field": "组合数论",
+    "summary": "按第36题的平衡划分最小重叠函数 \\(M\\) 的定义，证明 \\(M(2)=1\\)。",
+    "caution": "按固定版本的正式陈述翻译；未独立审校或编译，不据此认定解题状态。",
+    "mode": "statement-draft",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/36.lean",
+    "license": "Apache-2.0（Formal Conjectures Authors）"
+  },
+  "Erdos36.M_three": {
+    "title": "最小重叠问题：三阶值",
+    "field": "组合数论",
+    "summary": "按第36题的平衡划分最小重叠函数 \\(M\\) 的定义，证明 \\(M(3)=2\\)。",
+    "caution": "按固定版本的正式陈述翻译；未独立审校或编译，不据此认定解题状态。",
+    "mode": "statement-draft",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/36.lean",
+    "license": "Apache-2.0（Formal Conjectures Authors）"
+  },
+  "Erdos36.M_four": {
+    "title": "最小重叠问题：四阶值",
+    "field": "组合数论",
+    "summary": "按第36题的平衡划分最小重叠函数 \\(M\\) 的定义，证明 \\(M(4)=2\\)。",
+    "caution": "按固定版本的正式陈述翻译；未独立审校或编译，不据此认定解题状态。",
+    "mode": "statement-draft",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/36.lean",
+    "license": "Apache-2.0（Formal Conjectures Authors）"
+  },
+  "Erdos36.M_five": {
+    "title": "最小重叠问题：五阶值",
+    "field": "组合数论",
+    "summary": "按第36题的平衡划分最小重叠函数 \\(M\\) 的定义，证明 \\(M(5)=3\\)。",
+    "caution": "按固定版本的正式陈述翻译；未独立审校或编译，不据此认定解题状态。",
+    "mode": "statement-draft",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/36.lean",
+    "license": "Apache-2.0（Formal Conjectures Authors）"
+  },
+  "Erdos36.minimum_overlap.variants.lower.erdos_1955": {
+    "title": "最小重叠常数的四分之一下界",
+    "field": "组合数论",
+    "summary": "证明 \\(\\frac14\\le\\liminf_{N\\to\\infty}M(N)/N\\)，其中 M 为第36题的最小重叠函数。",
+    "caution": "按固定版本的正式陈述翻译；未独立审校或编译，不据此认定解题状态。",
+    "mode": "statement-draft",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/36.lean",
+    "license": "Apache-2.0（Formal Conjectures Authors）"
+  },
+  "Erdos36.minimum_overlap.variants.lower.scherk_1955": {
+    "title": "最小重叠常数的 Scherk 下界",
+    "field": "组合数论",
+    "summary": "证明 \\(1-1/\\sqrt2<\\liminf_{N\\to\\infty}M(N)/N\\)。",
+    "caution": "按固定版本的正式陈述翻译；未独立审校或编译，不据此认定解题状态。",
+    "mode": "statement-draft",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/36.lean",
+    "license": "Apache-2.0（Formal Conjectures Authors）"
+  },
+  "Erdos36.minimum_overlap.variants.lower.swierczkowski_1958": {
+    "title": "最小重叠常数的 Świerczkowski 下界",
+    "field": "组合数论",
+    "summary": "证明 \\((4-\\sqrt6)/5<\\liminf_{N\\to\\infty}M(N)/N\\)。",
+    "caution": "按固定版本的正式陈述翻译；未独立审校或编译，不据此认定解题状态。",
+    "mode": "statement-draft",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/36.lean",
+    "license": "Apache-2.0（Formal Conjectures Authors）"
+  },
+  "Erdos36.minimum_overlap.variants.lower.haugland_1996": {
+    "title": "最小重叠常数的 Haugland 下界",
+    "field": "组合数论",
+    "summary": "证明 \\(\\sqrt{4-\\sqrt{15}}<\\liminf_{N\\to\\infty}M(N)/N\\)。",
+    "caution": "按固定版本的正式陈述翻译；未独立审校或编译，不据此认定解题状态。",
+    "mode": "statement-draft",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/36.lean",
+    "license": "Apache-2.0（Formal Conjectures Authors）"
+  },
+  "Erdos36.minimum_overlap.variants.lower.white_2022": {
+    "title": "最小重叠常数的 White 下界",
+    "field": "组合数论",
+    "summary": "证明 \\(0.379005\\le\\liminf_{N\\to\\infty}M(N)/N\\)。",
+    "caution": "按固定版本的正式陈述翻译；未独立审校或编译，不据此认定解题状态。",
+    "mode": "statement-draft",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/36.lean",
+    "license": "Apache-2.0（Formal Conjectures Authors）"
+  },
+  "Erdos36.minimum_overlap.variants.upper.erdos_1955": {
+    "title": "最小重叠常数的二分之一上界",
+    "field": "组合数论",
+    "summary": "证明 \\(\\limsup_{N\\to\\infty}M(N)/N\\le1/2\\)。",
+    "caution": "按固定版本的正式陈述翻译；未独立审校或编译，不据此认定解题状态。",
+    "mode": "statement-draft",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/36.lean",
+    "license": "Apache-2.0（Formal Conjectures Authors）"
+  },
+  "Erdos36.minimum_overlap.variants.upper.MRS_1956": {
+    "title": "最小重叠常数的五分之二上界",
+    "field": "组合数论",
+    "summary": "证明 \\(\\limsup_{N\\to\\infty}M(N)/N\\le2/5\\)。",
+    "caution": "按固定版本的正式陈述翻译；未独立审校或编译，不据此认定解题状态。",
+    "mode": "statement-draft",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/36.lean",
+    "license": "Apache-2.0（Formal Conjectures Authors）"
+  },
+  "Erdos38.erdos_38": {
+    "title": "非加法基集合的单次平移密度增长",
+    "field": "组合数论",
+    "summary": "是否存在自然数集 B（不是弱加法基），以及实函数 f，使 \\(0<\\alpha<1\\) 时 \\(f(\\alpha)>0\\)，且对每个自然数集 A（Schnirelmann 密度为 \\(\\alpha\\)）及每个 N，存在 \\(b\\in B\\)，使 \\(|(A\\cup(A+b))\\cap\\{1,\\ldots,N\\}|\\ge(\\alpha+f(\\alpha))N\\)？此处弱加法基指每个自然数可表示为某个固定上界数量以内的集合元素之和。",
+    "caution": "按固定版本的正式陈述翻译；未独立审校或编译，不据此认定解题状态。",
+    "mode": "statement-draft",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/38.lean",
+    "license": "Apache-2.0（Formal Conjectures Authors）"
+  },
+  "Erdos39.erdos_39": {
+    "title": "无限 Sidon 集的计数增长",
+    "field": "组合数论",
+    "summary": "是否存在无限 Sidon 集 \\(A\\subseteq\\mathbb N\\)，使对每个 \\(\\varepsilon>0\\) 均有 \\(|A\\cap\\{1,\\ldots,N\\}|\\gg_\\varepsilon N^{1/2-\\varepsilon}\\)？",
+    "caution": "按固定版本的正式陈述翻译；未独立审校或编译，不据此认定解题状态。",
+    "mode": "statement-draft",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/39.lean",
+    "license": "Apache-2.0（Formal Conjectures Authors）"
+  },
+  "Erdos40.erdos_40": {
+    "title": "加法表示函数无界的密度阈值",
+    "field": "组合数论",
+    "summary": "对于哪些趋于无穷的函数 \\(g:\\mathbb N\\to\\mathbb R\\)，下述蕴涵对每个自然数集 A 成立：若 \\(|A\\cap\\{1,\\ldots,N\\}|\\gg\\sqrt N/g(N)\\)，则 \\(\\limsup_{n\\to\\infty}(1_A*1_A)(n)=\\infty\\)？求这些函数所构成的集合。",
+    "caution": "按固定版本的正式陈述翻译；未独立审校或编译，不据此认定解题状态。",
+    "mode": "statement-draft",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/40.lean",
+    "license": "Apache-2.0（Formal Conjectures Authors）"
+  },
+  "Erdos40.erdos_40.variants.weaker": {
+    "title": "加法表示函数无界的弱阈值问题",
+    "field": "组合数论",
+    "summary": "是否存在至少一个满足 \\(g(N)\\to\\infty\\) 的函数，使得对任意自然数集 A，若 \\(|A\\cap\\{1,\\ldots,N\\}|\\gg\\sqrt N/g(N)\\)，则 \\(\\limsup_{n\\to\\infty}(1_A*1_A)(n)=\\infty\\)？",
+    "caution": "按固定版本的正式陈述翻译；未独立审校或编译，不据此认定解题状态。",
+    "mode": "statement-draft",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/40.lean",
+    "license": "Apache-2.0（Formal Conjectures Authors）"
+  },
+  "Erdos40.erdos_40.variants.implies_erdos_28": {
+    "title": "密度阈值蕴涵二阶加法基猜想",
+    "field": "组合数论",
+    "summary": "设函数 g 趋于无穷，并具有第40题的蕴涵性质。证明第28题的结论：任何和集 \\(A+A\\) 余集有限的自然数集 A，其二元和表示函数的上极限为无穷。",
+    "caution": "按固定版本的正式陈述翻译；未独立审校或编译，不据此认定解题状态。",
+    "mode": "statement-draft",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/40.lean",
+    "license": "Apache-2.0（Formal Conjectures Authors）"
+  },
+  "Erdos41.erdos_41": {
+    "title": "三元和唯一集合的下极限",
+    "field": "组合数论",
+    "summary": "设无限自然数集 A 中的任意三元和 \\(a+b+c\\) 除交换次序造成的重合外均不同，允许重复取同一元素。是否有 \\(\\liminf_{N\\to\\infty}|A\\cap\\{1,\\ldots,N\\}|/N^{1/3}=0\\)？",
+    "caution": "按固定版本的正式陈述翻译；未独立审校或编译，不据此认定解题状态。",
+    "mode": "statement-draft",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/41.lean",
+    "license": "Apache-2.0（Formal Conjectures Authors）"
+  },
+  "Erdos41.erdos_41.variants.pairwise": {
+    "title": "二元和唯一集合的下极限",
+    "field": "组合数论",
+    "summary": "若无限自然数集 A 中任意二元和 \\(a+b\\) 除交换次序造成的重合外均不同，则证明 \\(\\liminf_{N\\to\\infty}|A\\cap\\{1,\\ldots,N\\}|/\\sqrt N=0\\)。",
+    "caution": "按固定版本的正式陈述翻译；未独立审校或编译，不据此认定解题状态。",
+    "mode": "statement-draft",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/41.lean",
+    "license": "Apache-2.0（Formal Conjectures Authors）"
+  },
+  "Erdos42.erdos_42": {
+    "title": "极大 Sidon 集的差集规避",
+    "field": "组合数论",
+    "summary": "设 \\(M\\ge1\\)，N 相对于 M 充分大。对于 \\(\\{1,\\ldots,N\\}\\) 中每个极大 Sidon 集 A，是否都存在另一个 Sidon 集 \\(B\\subseteq\\{1,\\ldots,N\\}\\)，满足 \\(|B|=M\\) 且 \\((A-A)\\cap(B-B)=\\{0\\}\\)？差集按照源 Lean 的自然数减法解释。",
+    "caution": "按固定版本的正式陈述翻译；未独立审校或编译，不据此认定解题状态。",
+    "mode": "statement-draft",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/42.lean",
+    "license": "Apache-2.0（Formal Conjectures Authors）"
+  },
+  "Erdos42.erdos_42.variants.constructive": {
+    "title": "极大 Sidon 集差集规避的统一阈值",
+    "field": "组合数论",
+    "summary": "是否存在函数 \\(f:\\mathbb N\\to\\mathbb N\\)，使对任意 \\(M\\ge1,N\\ge f(M)\\) 及区间 \\(\\{1,\\ldots,N\\}\\) 中的极大 Sidon 集 A，均存在该区间中的 Sidon 集 B，满足 \\(|B|=M\\) 且 \\((A-A)\\cap(B-B)=\\{0\\}\\)？",
+    "caution": "按固定版本的正式陈述翻译；未独立审校或编译，不据此认定解题状态。",
+    "mode": "statement-draft",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/42.lean",
+    "license": "Apache-2.0（Formal Conjectures Authors）"
+  },
+  "Erdos43.erdos_43.parts.i": {
+    "title": "差集不交 Sidon 集的二元计数界",
+    "field": "组合数论",
+    "summary": "设 f(N) 为区间 \\(\\{1,\\ldots,N\\}\\) 中 Sidon 集的最大大小。若 A、B 是该区间内的 Sidon 集，且 \\((A-A)\\cap(B-B)=\\{0\\}\\)，原问是否对充分大的 N 一致有 \\(\\binom{|A|}{2}+\\binom{|B|}{2}\\le\\binom{f(N)}{2}+O(1)\\)。正式目标为此断言的否定。",
+    "caution": "按固定版本的正式陈述翻译；未独立审校或编译，不据此认定解题状态。",
+    "mode": "statement-draft",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/43.lean",
+    "license": "Apache-2.0（Formal Conjectures Authors）"
+  },
+  "Erdos43.erdos_43.parts.ii": {
+    "title": "等大小 Sidon 集的强化计数界",
+    "field": "组合数论",
+    "summary": "若 A、B 是 \\(\\{1,\\ldots,N\\}\\) 中大小相等的 Sidon 集，且 \\((A-A)\\cap(B-B)=\\{0\\}\\)，原问是否存在 \\(c>0\\) 与趋于零的误差项，使充分大的 N 下 \\(\\binom{|A|}{2}+\\binom{|B|}{2}\\le(1-c+o(1))\\binom{f(N)}{2}\\)。正式目标为此断言的否定。",
+    "caution": "按固定版本的正式陈述翻译；未独立审校或编译，不据此认定解题状态。",
+    "mode": "statement-draft",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/43.lean",
+    "license": "Apache-2.0（Formal Conjectures Authors）"
+  },
+  "Erdos44.maxSidonSubsetCard_icc_bound": {
+    "title": "有限 Sidon 集的平方根上界",
+    "field": "组合数论",
+    "summary": "对于 \\(N\\ge1\\)，证明区间 \\(\\{1,\\ldots,N\\}\\) 中 Sidon 集的最大大小不超过 \\(2\\sqrt N\\)。",
+    "caution": "按固定版本的正式陈述翻译；未独立审校或编译，不据此认定解题状态。",
+    "mode": "statement-draft",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/44.lean",
+    "license": "Apache-2.0（Formal Conjectures Authors）"
+  },
+  "Erdos44.erdos_44": {
+    "title": "任意 Sidon 集的近最优扩张",
+    "field": "组合数论",
+    "summary": "设 \\(N\\ge1\\)，A 为 \\(\\{1,\\ldots,N\\}\\) 中任意 Sidon 集。对每个 \\(\\varepsilon>0\\)，是否存在 \\(M>N\\) 与 \\(B\\subseteq\\{N+1,\\ldots,M\\}\\)，使 \\(A\\cup B\\) 仍为 Sidon 集，且 \\(|A\\cup B|\\ge(1-\\varepsilon)\\sqrt M\\)？",
+    "caution": "按固定版本的正式陈述翻译；未独立审校或编译，不据此认定解题状态。",
+    "mode": "statement-draft",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/44.lean",
+    "license": "Apache-2.0（Formal Conjectures Authors）"
+  },
+  "Erdos44.erdos_44.variants.empty_start": {
+    "title": "从空集出发的近最优 Sidon 构造",
+    "field": "组合数论",
+    "summary": "对任意 \\(\\varepsilon>0\\)，充分大的 M 下存在 \\(A\\subseteq\\{1,\\ldots,M\\}\\)，使 A 为 Sidon 集且 \\(|A|\\ge(1-\\varepsilon)\\sqrt M\\)。",
+    "caution": "按固定版本的正式陈述翻译；未独立审校或编译，不据此认定解题状态。",
+    "mode": "statement-draft",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/44.lean",
+    "license": "Apache-2.0（Formal Conjectures Authors）"
+  },
+  "Erdos44.example_sidon_set": {
+    "title": "有限 Sidon 集的具体例子",
+    "field": "组合数论",
+    "summary": "证明 \\(\\{1,2,4,8,13\\}\\) 为 Sidon 集。",
+    "caution": "按固定版本的正式陈述翻译；未独立审校或编译，不据此认定解题状态。",
+    "mode": "statement-draft",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/44.lean",
+    "license": "Apache-2.0（Formal Conjectures Authors）"
+  },
+  "Erdos44.sidon_set_lower_bound": {
+    "title": "Sidon 集的平方根下界",
+    "field": "组合数论",
+    "summary": "对于 \\(N\\ge1\\)，证明存在 \\(A\\subseteq\\{1,\\ldots,N\\}\\)，使 A 为 Sidon 集且 \\(|A|\\ge\\sqrt N/2\\)。",
+    "caution": "按固定版本的正式陈述翻译；未独立审校或编译，不据此认定解题状态。",
+    "mode": "statement-draft",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/44.lean",
+    "license": "Apache-2.0（Formal Conjectures Authors）"
+  },
+  "Erdos44.greedy_sidon_construction": {
+    "title": "贪心 Sidon 集的立方根下界",
+    "field": "组合数论",
+    "summary": "对于 \\(N\\ge1\\)，证明存在 \\(A\\subseteq\\{1,\\ldots,N\\}\\)，使 A 为 Sidon 集且 \\(N\\le |A|^3\\)。",
+    "caution": "按固定版本的正式陈述翻译；未独立审校或编译，不据此认定解题状态。",
+    "mode": "statement-draft",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/44.lean",
+    "license": "Apache-2.0（Formal Conjectures Authors）"
+  },
+  "Erdos45.erdos_45": {
+    "title": "真因数染色中的单位分数和",
+    "field": "数论",
+    "summary": "设 \\(k\\ge2\\)。是否存在自然数 n，使其大于1且小于 n 的正因数所组成的集合 D 在任意 k 色染色下均包含单色子集 \\(D'\\)，满足 \\(\\sum_{d\\in D'}1/d=1\\)？",
+    "caution": "按固定版本的正式陈述翻译；未独立审校或编译，不据此认定解题状态。",
+    "mode": "statement-draft",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/45.lean",
+    "license": "Apache-2.0（Formal Conjectures Authors）"
+  },
+  "Erdos46.erdos_46": {
+    "title": "有限染色中的单色单位分数表示",
+    "field": "数论",
+    "summary": "对于自然数的任意有限染色，是否存在有限集合 S，其中每个 \\(n\\in S\\) 满足 \\(n\\ge2\\)，所有元素同色，且 \\(\\sum_{n\\in S}1/n=1\\)？",
+    "caution": "按固定版本的正式陈述翻译；未独立审校或编译，不据此认定解题状态。",
+    "mode": "statement-draft",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/46.lean",
+    "license": "Apache-2.0（Formal Conjectures Authors）"
+  },
+  "Erdos46.erdos_46.variants.infinitely_many_disjoint": {
+    "title": "无穷多个不交单色单位分数表示",
+    "field": "数论",
+    "summary": "对于自然数的任意有限染色，证明存在两两不交的有限集合序列 \\((S_i)_{i\\in\\mathbb N}\\)，使每个 \\(S_i\\) 的元素均至少为2、同色且 \\(\\sum_{n\\in S_i}1/n=1\\)。",
+    "caution": "按固定版本的正式陈述翻译；未独立审校或编译，不据此认定解题状态。",
+    "mode": "statement-draft",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/46.lean",
+    "license": "Apache-2.0（Formal Conjectures Authors）"
+  },
+  "Erdos46.erdos_46.variants.positive_rat": {
+    "title": "任意正有理数的单色单位分数表示",
+    "field": "数论",
+    "summary": "对自然数的任意有限染色及任意正有理数 q，是否存在有限集合 S，其中所有元素至少为2且同色，并满足 \\(\\sum_{n\\in S}1/n=q\\)？",
+    "caution": "按固定版本的正式陈述翻译；未独立审校或编译，不据此认定解题状态。",
+    "mode": "statement-draft",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/46.lean",
+    "license": "Apache-2.0（Formal Conjectures Authors）"
+  },
+  "Erdos47.erdos_47": {
+    "title": "倒数和具有对数下界的子集表示",
+    "field": "数论",
+    "summary": "设 \\(\\delta>0\\)，N 相对于 δ 充分大。若 \\(A\\subseteq\\{1,\\ldots,N\\}\\) 满足 \\(\\sum_{a\\in A}1/a>\\delta\\log N\\)，是否必有子集 \\(S\\subseteq A\\)，使 \\(\\sum_{n\\in S}1/n=1\\)？",
+    "caution": "按固定版本的正式陈述翻译；未独立审校或编译，不据此认定解题状态。",
+    "mode": "statement-draft",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/47.lean",
+    "license": "Apache-2.0（Formal Conjectures Authors）"
+  },
+  "Erdos48.erdos_48": {
+    "title": "Euler 函数与因数和相等",
+    "field": "数论",
+    "summary": "是否存在无穷多个自然数有序对 \\((n,m)\\)，使 \\(\\varphi(n)=\\sigma_1(m)\\)，其中 \\(\\varphi\\) 为 Euler 函数，\\(\\sigma_1\\) 为正因数之和？",
+    "caution": "按固定版本的正式陈述翻译；未独立审校或编译，不据此认定解题状态。",
+    "mode": "statement-draft",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/48.lean",
+    "license": "Apache-2.0（Formal Conjectures Authors）"
+  },
+  "Erdos49.erdos_49": {
+    "title": "Euler 函数严格递增子集的规模",
+    "field": "数论",
+    "summary": "令 f(N) 为 \\(\\{1,\\ldots,N\\}\\) 中按元素递增排列时 Euler 函数值严格递增的子集最大大小。对每个 \\(\\varepsilon>0\\)，证明充分大的 N 下 \\(f(N)\\le(1+\\varepsilon)\\pi(N)\\)，其中 \\(\\pi(N)\\) 为不超过 N 的素数个数。",
+    "caution": "按固定版本的正式陈述翻译；未独立审校或编译，不据此认定解题状态。",
+    "mode": "statement-draft",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/49.lean",
+    "license": "Apache-2.0（Formal Conjectures Authors）"
+  },
+  "Erdos49.erdos_49.variants.little_o": {
+    "title": "Euler 函数严格递增子集的零比例",
+    "field": "数论",
+    "summary": "证明第49题定义的最大大小满足 \\(f(N)=o(N)\\)。",
+    "caution": "按固定版本的正式陈述翻译；未独立审校或编译，不据此认定解题状态。",
+    "mode": "statement-draft",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/49.lean",
+    "license": "Apache-2.0（Formal Conjectures Authors）"
+  },
+  "Erdos49.erdos_49.variants.tao": {
+    "title": "Euler 函数非递减子集的定量上界",
+    "field": "数论",
+    "summary": "令 g(N) 为区间 \\(\\{1,\\ldots,N\\}\\) 中按元素递增排列时 Euler 函数值非递减的子集最大大小。证明存在 \\(C\\ge0\\)，使所有 \\(N\\ge10\\) 满足 \\(g(N)\\le[1+C(\\log\\log N)^5/\\log N]\\pi(N)\\)。",
+    "caution": "按固定版本的正式陈述翻译；未独立审校或编译，不据此认定解题状态。",
+    "mode": "statement-draft",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/49.lean",
+    "license": "Apache-2.0（Formal Conjectures Authors）"
+  },
+  "Erdos49.erdos_49.variants.primes_maximal": {
+    "title": "素数集的 Euler 函数极值猜想",
+    "field": "数论",
+    "summary": "对于每个 \\(N\\ge2\\)，是否有 \\(f(N)=\\pi(N)\\)，即素数集在 Euler 函数严格递增子集的大小意义下达到最大？",
+    "caution": "按固定版本的正式陈述翻译；未独立审校或编译，不据此认定解题状态。",
+    "mode": "statement-draft",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/49.lean",
+    "license": "Apache-2.0（Formal Conjectures Authors）"
+  },
+  "Erdos50.erdos_50_schoenberg": {
+    "title": "Euler 函数比值的渐近分布",
+    "field": "解析数论",
+    "summary": "证明存在实函数 f，给出 \\(\\varphi(n)/n\\) 的渐近分布，即对每个 \\(c\\in[0,1]\\)，满足 \\(\\varphi(n)/n<c\\) 的自然数在截断区间内的比例趋于相应极限 f(c)。正式分布定义以源文件为准。",
+    "caution": "按固定版本的正式陈述翻译；未独立审校或编译，不据此认定解题状态。",
+    "mode": "statement-draft",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/50.lean",
+    "license": "Apache-2.0（Formal Conjectures Authors）"
+  },
+  "Erdos50.erdos_50_singular": {
+    "title": "Euler 函数比值分布的纯奇异性",
+    "field": "解析数论",
+    "summary": "设 f 是 \\(\\varphi(n)/n\\) 的渐近分布函数。证明 f 在 \\([0,1]\\) 上为纯奇异函数，即连续且导数几乎处处为零。",
+    "caution": "按固定版本的正式陈述翻译；未独立审校或编译，不据此认定解题状态。",
+    "mode": "statement-draft",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/50.lean",
+    "license": "Apache-2.0（Formal Conjectures Authors）"
+  },
+  "Erdos50.erdos_50": {
+    "title": "Euler 函数比值分布的正导数问题",
+    "field": "解析数论",
+    "summary": "设 f 为 \\(\\varphi(n)/n\\) 的渐近分布函数。是否不存在 \\(x\\in[0,1]\\) 及 \\(y>0\\)，使 f 在 x 处相对于该区间的导数等于 y？",
+    "caution": "按固定版本的正式陈述翻译；未独立审校或编译，不据此认定解题状态。",
+    "mode": "statement-draft",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/50.lean",
+    "license": "Apache-2.0（Formal Conjectures Authors）"
   }
 };
 export function guideFor(id){return Object.hasOwn(guides,id)?guides[id]:null}
