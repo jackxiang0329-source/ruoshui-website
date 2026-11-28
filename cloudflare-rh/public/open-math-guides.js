@@ -21,7 +21,7 @@ export const guides={
   "wpc-omega-equals-two": {
     "title": "矩阵乘法指数是否为 2",
     "field": "计算复杂性",
-    "summary": "设矩阵乘法的算术复杂度指数为 ω。研究能否对每个正实数 ε，以 O(n^{2+ε}) 次算术运算完成两个 n 阶矩阵的乘法。",
+    "summary": "设矩阵乘法的算术复杂度指数为 \\(\\omega\\)。研究是否对每个 \\(\\varepsilon>0\\)，均可用 \\(O(n^{2+\\varepsilon})\\) 次算术运算完成两个 \\(n\\) 阶矩阵的乘法。",
     "caution": "指数等于 2 并不自动给出严格 O(n²) 算法。"
   },
   "wp-unique-games-conjecture": {
@@ -87,7 +87,7 @@ export const guides={
   "Hadamard.HadamardConjecture": {
     "title": "Hadamard 矩阵猜想",
     "field": "组合数学",
-    "summary": "研究每个正整数 m 是否存在 4m 阶矩阵 H，其元素均为 ±1，且 HHᵀ=4mI。",
+    "summary": "研究每个正整数 \\(m\\) 是否存在 \\(4m\\) 阶矩阵 \\(H\\)，其元素均为 \\(\\pm1\\)，且 \\(HH^{\\mathsf T}=4mI\\)。",
     "caution": "正交性必须精确成立，而非数值近似。"
   },
   "wp-sphere-packing": {
@@ -105,25 +105,25 @@ export const guides={
   "OpenQuantumProblem13.mutuallyUnbiasedBases_dim6": {
     "title": "六维相互无偏基",
     "field": "量子数学",
-    "summary": "在复六维 Hilbert 空间中，研究最多存在多少组两两相互无偏的标准正交基；任意来自不同基的单位向量内积模平方均为 1/6。",
+    "summary": "在复六维 Hilbert 空间中，研究最多存在多少组两两相互无偏的标准正交基；任意来自不同基的单位向量内积模平方均为 \\(1/6\\)。",
     "caution": "数值优化结果不是排除更多基的严格证明。"
   },
   "OpenQuantumProblem23.sicPOVMs": {
     "title": "各维数 SIC-POVM 存在性",
     "field": "量子数学",
-    "summary": "研究每个复维数 d 是否存在 d² 条等角复直线，使归一化代表向量之间的内积模平方为 1/(d+1)。",
+    "summary": "研究每个复维数 \\(d\\) 是否存在 \\(d^2\\) 条等角复直线，使不同归一化代表向量之间的内积模平方为 \\(1/(d+1)\\)。",
     "caution": "精确代数构造与数值近似解必须区分。"
   },
   "OpenQuantumProblem23.hasSICPOVM_64": {
     "title": "64 维 SIC-POVM",
     "field": "量子数学",
-    "summary": "在复 64 维空间中寻找 4096 条满足等角条件的直线，要求不同代表单位向量的内积模平方为 1/65。",
+    "summary": "在复 \\(64\\) 维空间中寻找 \\(4096\\) 条满足等角条件的直线，要求不同代表单位向量的内积模平方为 \\(1/65\\)。",
     "caution": "本条仅阐述问题，不判定最新候选构造的有效性。"
   },
   "OpenQuantumProblem23.hasSICPOVM_56": {
     "title": "56 维 SIC-POVM",
     "field": "量子数学",
-    "summary": "在复 56 维空间中研究是否存在 3136 条两两等角的复直线，不同代表单位向量的内积模平方为 1/57。",
+    "summary": "在复 \\(56\\) 维空间中研究是否存在 \\(3136\\) 条两两等角的复直线，不同代表单位向量的内积模平方为 \\(1/57\\)。",
     "caution": "需独立复核精确存在证书。"
   },
   "ButsonHadamardMatrix.butson_hadamard_fourth_roots_conjecture": {
@@ -159,25 +159,25 @@ export const guides={
   "CramerConjecture.cramer_conjecture": {
     "title": "Cramér 素数间隔猜想",
     "field": "数论",
-    "summary": "设 p_n 为第 n 个素数，研究相邻素数间隔 p_{n+1}−p_n 是否具有 O((log p_n)²) 的统一渐近上界。",
+    "summary": "设 \\(p_n\\) 为第 \\(n\\) 个素数，研究相邻素数间隔 \\(p_{n+1}-p_n\\) 是否具有 \\(O((\\log p_n)^2)\\) 的统一渐近上界。",
     "caution": "区分大 O 上界与更强的极限常数猜想。"
   },
   "BealConjecture.beal_conjecture": {
     "title": "比尔猜想",
     "field": "数论",
-    "summary": "若正整数 A,B,C 与大于 2 的整数指数 x,y,z 满足 A^x+B^y=C^z，则猜想 A,B,C 具有共同素因子。",
+    "summary": "若正整数 \\(A,B,C\\) 与大于 \\(2\\) 的整数指数 \\(x,y,z\\) 满足 \\(A^x+B^y=C^z\\)，则猜想 \\(A,B,C\\) 具有共同素因子。",
     "caution": "一个互素的反例即可否定猜想。"
   },
   "CollatzConjecture.collatz_conjecture": {
     "title": "考拉兹猜想（3n+1 问题）",
     "field": "数论",
-    "summary": "从任意正整数出发，偶数除以 2，奇数变为 3n+1，研究反复迭代是否总会到达 1。",
+    "summary": "从任意正整数 \\(n\\) 出发，偶数变为 \\(n/2\\)，奇数变为 \\(3n+1\\)，研究反复迭代是否总会到达 \\(1\\)。",
     "caution": "有限范围验证不能证明全体正整数的结论。"
   },
   "ERH.extended_riemann_hypothesis": {
     "title": "扩展黎曼猜想（戴德金 ζ 函数）",
     "field": "数论",
-    "summary": "研究每个数域的戴德金 ζ 函数非平凡零点是否都位于实部等于 1/2 的直线上。",
+    "summary": "研究每个数域 \\(K\\) 的戴德金 \\(\\zeta_K(s)\\) 函数的非平凡零点是否都位于 \\(\\operatorname{Re}(s)=1/2\\) 的直线上。",
     "caution": "不要未经论证地将狄利克雷 L 函数版本推广到任意数域。"
   },
   "wp-hodge-conjecture": {
@@ -195,7 +195,7 @@ export const guides={
   "GracefulLabeling.graceful_tree_conjecture": {
     "title": "树的优美标号猜想",
     "field": "图论",
-    "summary": "对于具有 m 条边的树，研究是否可用 0 至 m 的不同整数标记各顶点，使所有边端点标号的绝对差恰为 1 至 m。",
+    "summary": "对于具有 \\(m\\) 条边的树，研究是否可用 \\(0,1,\\ldots,m\\) 的不同整数标记各顶点，使所有边端点标号的绝对差恰为 \\(1,2,\\ldots,m\\)。",
     "caution": "顶点标号必须互异，边差也必须互异。"
   },
   "PoincareConjecture.poincare_conjecture": {
@@ -219,7 +219,7 @@ export const guides={
   "opg-the-crossing-number-of-the-complete-bipartite-graph": {
     "title": "完全二部图交叉数问题",
     "field": "图论",
-    "summary": "研究完全二部图 K_{m,n} 在平面上绘制时边的交叉次数最小值；经典候选为四个取整因子的乘积。",
+    "summary": "研究完全二部图 \\(K_{m,n}\\) 在平面上绘制时边的交叉次数最小值；经典 Zarankiewicz 候选为 \\(\\lfloor m/2\\rfloor\\lfloor(m-1)/2\\rfloor\\lfloor n/2\\rfloor\\lfloor(n-1)/2\\rfloor\\)。",
     "caution": "需规定合法绘制与交叉计数约定。"
   },
   "wp-nearby-lagrangian-conjecture": {
