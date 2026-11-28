@@ -43,7 +43,7 @@ jobs:
         run: node scripts/build-rh.mjs
       - name: Verify independently bundled corpus
         run: |
-          node -e 'const d=require("./dist-rh/open-math-formal-manifest.json");if(!d.complete||d.files.length<1000)throw Error("Full formal source snapshot not bundled");console.log("Formal source files:",d.files.length)'
+          node -e 'const d=require("./dist-rh/open-math-formal-manifest.json");if(!d.complete||d.files.length!==2168||d.expectedFiles!==2168)throw Error("Full formal source snapshot not bundled");console.log("Formal source files:",d.files.length)'
           node -e 'const d=require("./dist-rh/open-math-thesis-index.json");if(d.entries.length!==5035)throw Error("Thesis index incomplete")'
           node -e 'const d=require("./dist-rh/open-math-unsolved-index.json");if(d.published!==17614||d.archived!==1417||d.rows.length+d.aliases.length!==17614)throw Error("UnsolvedMath metadata incomplete")'
       - name: Verify account authorization and production project
@@ -95,7 +95,7 @@ jobs:
           curl --fail --silent --show-error https://rhmath.pages.dev/open-math/archive/ -o /tmp/om-archive.html
           grep -q '黎曼猜想形式化研究档案' /tmp/om-archive.html
           curl --fail --silent --show-error https://rhmath.pages.dev/open-math-formal-manifest.json -o /tmp/om-formal.json
-          node -e 'const d=require("/tmp/om-formal.json");if(!d.complete||d.files.length<1000)process.exit(1)'
+          node -e 'const d=require("/tmp/om-formal.json");if(!d.complete||d.files.length!==2168||d.expectedFiles!==2168)process.exit(1)'
           curl --fail --silent --show-error https://rhmath.pages.dev/open-math-formal/FormalConjectures/ErdosProblems/91.lean -o /tmp/om-erdos91.lean
           cmp /tmp/om-erdos91.lean dist-rh/open-math-formal/FormalConjectures/ErdosProblems/91.lean
           curl --fail --silent --show-error https://rhmath.pages.dev/open-math-unsolved-index.json -o /tmp/om-unsolved.json
