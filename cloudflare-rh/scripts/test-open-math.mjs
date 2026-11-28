@@ -74,8 +74,8 @@ const routeSource=await readFile(new URL('../public/open-math-pages.js',import.m
 const {pages,routeFor,routePath,legacy}=await import('data:text/javascript;base64,'+Buffer.from(routeSource).toString('base64'));
 const ui=await readFile(new URL('../public/open-math-ui.js',import.meta.url),'utf8');
 const css=await readFile(new URL('../public/open-math-ui.css',import.meta.url),'utf8');
-assert.equal(Object.keys(pages).length,24);
-assert.equal(new Set(Object.keys(pages).map(routePath)).size,24);
+assert.equal(Object.keys(pages).length,25);
+assert.equal(new Set(Object.keys(pages).map(routePath)).size,25);
 for(const [key,p] of Object.entries(pages)){
  assert.equal(routeFor(routePath(key)),key,key+': route');
  assert.equal(routeFor(routePath(key),'#detail','Example.id'),'detail');
@@ -91,6 +91,14 @@ assert.ok(js.includes('new Event("om:navigate")'));
 assert.ok(Object.keys(guides).length>=293,'既有数学资料不得丢失');
 
 
+assert.equal(routeFor('/','#compression'),'archive');
+assert.equal(routeFor('/','#verification'),'archive');
+assert.equal(routeFor('/','#problems'),'problems');
+assert.equal(routeFor('/'),'home');
+assert.ok(html.includes('om-home-hero')&&html.includes('黎曼猜想形式化研究档案'));
+const archive=await readFile(new URL('../public/open-math-archive.js',import.meta.url),'utf8');
+for(const m of archive.matchAll(/\$\(["']([^"']+)["']\)/g))assert.ok(ids.includes(m[1]),'missing archive ID: '+m[1]);
+assert.ok(!archive.includes('/api/upstream/')&&!archive.includes('setInterval('));
 const analyticsSource=await readFile(new URL('../public/open-math-analytics.js',import.meta.url),'utf8');
 const {instant,utcDay,filterRecords,summarize,rank,groupDays,monthCells,csvValue,exportCSV}=await import('data:text/javascript;base64,'+Buffer.from(analyticsSource).toString('base64'));
 const sample=[
