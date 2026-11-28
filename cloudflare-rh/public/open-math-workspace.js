@@ -1,7 +1,7 @@
 // 中文研究工作台：所有上游文本均按数据处理，不执行其中的命令。
 const $=id=>document.getElementById(id),api="/api/open-math/",upstream="https://lefttosolve.com";
 const kindNames={open:"开放猜想",unformalized:"待形式化的猜想",known:"已知定理形式化",warmup:"热身练习",step:"归约子任务",unknown:"未分类"};
-const outcomeNames={open:"未解问题成果（上游分类）",known:"已知结果形式化",warmup:"热身练习",step:"归约子任务",unknown:"未分类"};
+const outcomeNames={open:"开放问题成果（上游已审查陈述）",pending:"Lean 已接受 · 陈述待核验",misstated:"形式化陈述存在偏差 · 原题未解决",known:"已知结果形式化",warmup:"热身练习",step:"归约子任务",unknown:"未分类"};
 const fmt=x=>Number.isFinite(x)?x.toLocaleString("zh-CN"):"—";
 const rowsOf=x=>Array.isArray(x)?x:[];
 function node(t,txt,cls){const n=document.createElement(t);if(txt!==undefined)n.textContent=String(txt);if(cls)n.className=cls;return n}
@@ -20,7 +20,7 @@ const translationKey="rhmath.openmath.translations.v1",draftKey="rhmath.openmath
 const reviewedSeed={
  "ComplexityTheory.NP_ne_coNP":{title:"NP 不等于 coNP",summary:"研究复杂性类 NP 与 coNP 是否不同。"},
  "ComplexityTheory.P_eq_BPP":{title:"P 与 BPP 是否相等",summary:"研究确定性多项式时间计算是否能够模拟有界错误概率的随机多项式时间计算。"},
- "ComplexityTheory.P_ne_NP":{title:"P 与 NP 问题",summary:"研究确定性多项式时间可解的判定问题类 P 是否严格包含于 NP 的真子集，即 P ≠ NP。"},
+ "ComplexityTheory.P_ne_NP":{title:"P 与 NP 问题",summary:"研究确定性多项式时间可解的判定问题类 P 是否为 NP 的真子集，即 P ≠ NP。"},
  "ERH.extended_riemann_hypothesis":{title:"扩展黎曼猜想（戴德金 ζ 函数）",summary:"对每个数域 K，猜想其戴德金 ζ 函数在临界带内的零点均位于实部为二分之一的直线上。"},
  "wp-hodge-conjecture":{title:"霍奇猜想",summary:"研究光滑复射影代数簇上的有理霍奇类是否可表示为代数循环类的有理线性组合。"},
  "wpc-yang-mills-existence-and-mass-gap":{title:"杨–米尔斯理论存在性与质量间隙",summary:"构造满足规定公理的四维量子杨–米尔斯理论，并证明存在正的质量间隙。"}
@@ -55,7 +55,7 @@ function renderDetail(p){const root=$("omDetailBody");root.replaceChildren();con
  localEditor(root,p)
 }
 export async function openProblem(id,{updateURL=true}={}){if(typeof id!=="string"||!/^[A-Za-z0-9._'-]{1,300}$/.test(id))return;const n=++detailSeq;detailAbort?.abort();detailAbort=new AbortController();current=id;const root=$("omDetailBody"),detail=$("detail");detail.hidden=false;root.replaceChildren(node("p","正在读取问题详情…"));if(updateURL){const url=new URL(location.href);url.searchParams.set("problem",id);url.hash="detail";history.pushState(null,"",url);detail.scrollIntoView({block:"start"})}
- const timer=setTimeout(()=>detailAbort.abort(),20000);try{const p=await get("problems/"+encodeURIComponent(id),detailAbort.signal);if(n!==detailSeq)return;if(p.id!==id)throw Error("问题编号不一致");renderDetail(p)}catch(e){if(n===detailSeq)root.replaceChildren(node("p","问题详情暂不可用："+e.message,"notice"),link("查阅原站",upstream+"/p/"+encodeURIComponent(id)))}finally{clearTimeout(timer)}}
+ const ownController=detailAbort;const timer=setTimeout(()=>ownController.abort(),20000);try{const p=await get("problems/"+encodeURIComponent(id),detailAbort.signal);if(n!==detailSeq)return;if(p.id!==id)throw Error("问题编号不一致");renderDetail(p)}catch(e){if(n===detailSeq)root.replaceChildren(node("p","问题详情暂不可用："+e.message,"notice"),link("查阅原站",upstream+"/p/"+encodeURIComponent(id)))}finally{clearTimeout(timer)}}
 function closeDetail(){detailSeq++;detailAbort?.abort();current=null;$("detail").hidden=true;const url=new URL(location.href);url.searchParams.delete("problem");url.hash="catalog";history.pushState(null,"",url);$("catalog").scrollIntoView()}
 function statTile(parent,label,v,desc){const d=node("div",undefined,"tile");d.append(node("small",label),node("strong",fmt(v)),node("small",desc));parent.append(d)}
 function renderStats(){const root=$("omStats"),live=$("omLiveTable"),board=$("omBoard");for(const x of [root,live,board])x.replaceChildren();if(!statsOK){root.append(node("p","上游统计读取失败，暂无可验证数值。","notice"));live.append(node("p","统计不可用。"));board.append(node("p","统计不可用。"));return}
