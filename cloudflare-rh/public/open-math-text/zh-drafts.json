@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "revision": "8a101c5fad18e9e9a9f57880e9d725ab7a7cfe93",
-  "total": 112,
+  "total": 127,
   "scope": "Chinese draft translations of licensed excerpts; not independently mathematically reviewed",
   "rows": [
     {
@@ -2059,6 +2059,276 @@
       "attribution": [
         "OEIS Foundation",
         "Jaroslav Krizek"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A072834",
+      "sourceHash": "a379563b81869cc720537fd042da197a2d0fd59226bd6ab42feaefb7c16d470f",
+      "titleZh": "F_8(q^2) 展开式中出现的指数",
+      "bodyZh": "猜想：a(n) = 4*n + pa(n mod 4)，其中 k=0,1,2,3 时 pa(k) 的值依次为 0,3,4,3；lim_{n->infinity} a(n)/n = 4；a(n)/n >= 4；a(n+4) = a(n) + 16。",
+      "protectedFragments": [
+        "a(n) = 4*n + pa(n mod 4)",
+        "k=0,1,2,3",
+        "lim_{n->infinity} a(n)/n = 4",
+        "a(n)/n >= 4",
+        "a(n+4) = a(n) + 16"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A072834",
+      "attribution": [
+        "OEIS Foundation",
+        "Jerzy R Borysowicz"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A074882",
+      "sourceHash": "ad7fdd838846905f989fb324fd06ee7575ca983862d6705e211d4fb0402deaec",
+      "titleZh": "集合 {1, 2, ..., sigma(n)} 中与 n 互素的整数个数",
+      "bodyZh": "a(n) <= n，当 n 属于 A000961 时等号成立。猜想：当 n 不属于 A000961 时，a(n) < n。",
+      "protectedFragments": [
+        "a(n) <= n",
+        "A000961",
+        "a(n) < n"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A074882",
+      "attribution": [
+        "OEIS Foundation",
+        "Robert Israel"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A080578",
+      "sourceHash": "6995d85ee1776844a6f360952b7d747b2f956572bc4104127b861054462a45e3",
+      "titleZh": "a(1)=1；当 n > 1 时，若 n 已在数列中则 a(n) = a(n-1) + 1，否则 a(n) = a(n-1) + 3",
+      "bodyZh": "猜想：a(n) = A055938(n-1) + 2。",
+      "protectedFragments": [
+        "a(n) = A055938(n-1) + 2"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A080578",
+      "attribution": [
+        "OEIS Foundation",
+        "Ralf Stephan"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A089026",
+      "sourceHash": "795d91555d39fd746c7f68da6aeb7f9bbd3f968b1b573e941f0b3729abb7f7e1",
+      "titleZh": "若 n 为素数则 a(n) = n，否则 a(n) = 1",
+      "bodyZh": "猜想：当 n > 3 时，a(n) = gcd(n, A007406(n-1))。",
+      "protectedFragments": [
+        "n > 3",
+        "a(n) = gcd(n, A007406(n-1))"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A089026",
+      "attribution": [
+        "OEIS Foundation",
+        "Thomas Ordowski"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A092482",
+      "sourceHash": "298cfc1248799c445641c43b6e896b6c252fd54eb20130334e358e699a3d00de",
+      "titleZh": "除初始项 1、2、3 外不含三项等差数列的数列",
+      "bodyZh": "当 n > 2 时，a(n+2) = 1 + 2^floor(log2(n)) + Sum{k=1..n} (3^A007814(k) + 1)/2 = 1 + A053644(n) + A005836(n)（原文称为猜想，已检验至 n=512）。原摘录另称上述猜想正确。",
+      "protectedFragments": [
+        "n > 2",
+        "a(n+2) = 1 + 2^floor(log2(n)) + Sum{k=1..n} (3^A007814(k) + 1)/2 = 1 + A053644(n) + A005836(n)",
+        "n=512"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A092482",
+      "attribution": [
+        "OEIS Foundation",
+        "Neal Patel"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A100098",
+      "sourceHash": "0a7637a6d0ed8475c52371f4fac927c006b7ba0f95a6d28b71c12b8fbd36e5c6",
+      "titleZh": "(1-x)/(1-2x) 的一种逆切比雪夫变换",
+      "bodyZh": "猜想：2*n*a(n) + (-5*n+4)*a(n-1) + 2*(-4*n+3)*a(n-2) + 20*(n-2)*a(n-3) = 0。",
+      "protectedFragments": [
+        "2*n*a(n) + (-5*n+4)*a(n-1) + 2*(-4*n+3)*a(n-2) + 20*(n-2)*a(n-3) = 0"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A100098",
+      "attribution": [
+        "OEIS Foundation",
+        "R. J. Mathar"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A111042",
+      "sourceHash": "d6659cde26a314a0aed142100de3ee2b5869e0717964fcf595f609cff6ad7e85",
+      "titleZh": "A059756 的奇数项",
+      "bodyZh": "Dowe 于1989年猜想所有 Erdős–Woods 数（A059756）均为偶数。2001年，Marcin Bienkowski、Mirek Korzeniowski 和 Krysztof Lorys 找到首批反例，Nik Lygeros 也独立发现了反例（Cégielski 等，2003）。",
+      "protectedFragments": [
+        "A059756"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A111042",
+      "attribution": [
+        "OEIS Foundation",
+        "Amiram Eldar"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A117186",
+      "sourceHash": "b0c4b0045d663957fd44035113495dbc39a6fdc16ee1c6a211b42ea214bc35b7",
+      "titleZh": "(1+x)c(x^2)/((1-xc(x^2))*sqrt(1-4x^2)) 的展开，其中 c(x) 为 A000108 的生成函数",
+      "bodyZh": "猜想：a(n) = A058622(n) + A058622(n+1)（R. J. Mathar，2008年11月21日）。另有猜想：-(n+1)*a(n) +(n+1)*a(n-1) +2*(3*n-2)*a(n-2) -4*n*a(n-3) +8*(3-n)*a(n-4)=0。",
+      "protectedFragments": [
+        "a(n) = A058622(n) + A058622(n+1)",
+        "-(n+1)*a(n) +(n+1)*a(n-1) +2*(3*n-2)*a(n-2) -4*n*a(n-3) +8*(3-n)*a(n-4)=0"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A117186",
+      "attribution": [
+        "OEIS Foundation",
+        "R. J. Mathar"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A173634",
+      "sourceHash": "dde6a15ff917fa09ff7a9be815087389d92372772fb060dca4d935b6ae7c94a8",
+      "titleZh": "不能表示为两个 Ramanujan 素数（A104272）之和的偶数",
+      "bodyZh": "小于 2*10^8 的范围内无其他项，原文猜想列表完整。另有 a(n) = 2*(n of A204814)（当 A204814(n) = 0 时；即取该数列为零的下标的两倍）。与哥德巴赫猜想相关的猜想：不小于2626的每个偶数都是两个 Ramanujan 素数之和。",
+      "protectedFragments": [
+        "2*10^8",
+        "a(n) = 2*(n of A204814)",
+        "A204814(n) = 0"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A173634",
+      "attribution": [
+        "OEIS Foundation",
+        "John W. Nicholson"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A188482",
+      "sourceHash": "40f58ab99f5e710c60170c8a4fe68caafa453a62aa098d89b18992112cfab2ac",
+      "titleZh": "Riordan 矩阵 (1/(1-4x),(1-sqrt(1-4x))/(2*sqrt(1-4x)))（A188481）的对角线和",
+      "bodyZh": "猜想：(-n+1)*a(n) + (7*n-9)*a(n-1) + 2*(-4*n+7)*a(n-2) + (-15*n+23)*a(n-3) + 2*(-2*n+3)*a(n-4) = 0。",
+      "protectedFragments": [
+        "(-n+1)*a(n) + (7*n-9)*a(n-1) + 2*(-4*n+7)*a(n-2) + (-15*n+23)*a(n-3) + 2*(-2*n+3)*a(n-4) = 0"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A188482",
+      "attribution": [
+        "OEIS Foundation",
+        "R. J. Mathar"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A193282",
+      "sourceHash": "9cff4dd8bd57cc1f8d8f0cb668b165e1cf37e51f2eef10a1f6e8e567e1477cb5",
+      "titleZh": "数列 a(n) = (n!/floor(n/2)!)^2",
+      "bodyZh": "猜想：a(n) + 8*a(n-1) - 4*(n-2)*(n+2)*a(n-2) + 16*(-2*n^2 + 6*n - 3)*a(n-3) - 64*(n-3)^2*a(n-4) = 0。",
+      "protectedFragments": [
+        "a(n) + 8*a(n-1) - 4*(n-2)*(n+2)*a(n-2) + 16*(-2*n^2 + 6*n - 3)*a(n-3) - 64*(n-3)^2*a(n-4) = 0"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A193282",
+      "attribution": [
+        "OEIS Foundation",
+        "R. J. Mathar"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A200002",
+      "sourceHash": "a2cc97b9040e214110f2dbd440bd9a8698dfca05dad7d3e43446e45929786a8d",
+      "titleZh": "生成函数 exp( Sum_{n>=1} C(2*n,n)^n/2^n * x^n/n ) 的系数",
+      "bodyZh": "猜想：当 n->infinity 时，a(n)^(1/n^2) 的极限为4。",
+      "protectedFragments": [
+        "n->infinity",
+        "a(n)^(1/n^2)"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A200002",
+      "attribution": [
+        "OEIS Foundation",
+        "Vaclav Kotesovec"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A218754",
+      "sourceHash": "04499ef998a2681be9ce17c6c239121ffdeffb24ff4fcab04d788ed71c30d136",
+      "titleZh": "将 n 表示为 n=p+q(3+(-1)^n)/2 的方式数，其中 q<=n/2，且 p、q、p^2+3pq+q^2 均为素数",
+      "bodyZh": "猜想：对所有 n>=1188，a(n)>0。原文称已验证至 10^9，并称该猜想比哥德巴赫猜想和勒穆瓦纳猜想都强。",
+      "protectedFragments": [
+        "n>=1188",
+        "a(n)>0",
+        "10^9"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A218754",
+      "attribution": [
+        "OEIS Foundation",
+        "Mauro Fiorentini"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A220290",
+      "sourceHash": "9f62f3ce92cc9e58a8f7848d9905353190873ea6832b7497e7f4948bd3441e52",
+      "titleZh": "4-超完全数：n = 4*(sigma(n)-n-1) + 1",
+      "bodyZh": "猜想：存在无穷多个不具有 (5^k-4)*5^(k-1) 形式的项。",
+      "protectedFragments": [
+        "(5^k-4)*5^(k-1)"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A220290",
+      "attribution": [
+        "OEIS Foundation",
+        "Alexander Violette"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A224898",
+      "sourceHash": "03f5a4f4780443b75e0a5f591ded128a5d138c88f8bae159ed72df9dcaf5face",
+      "titleZh": "生成函数 Sum{n>=0} (-1)^n* x^(n*(n+1)) / Product{k=1..n} (1-x^k) 的系数",
+      "bodyZh": "猜想：a(n+1) = A286744(n) - A286745(n)。",
+      "protectedFragments": [
+        "a(n+1) = A286744(n) - A286745(n)"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A224898",
+      "attribution": [
+        "OEIS Foundation",
+        "George Beck"
       ]
     }
   ]
