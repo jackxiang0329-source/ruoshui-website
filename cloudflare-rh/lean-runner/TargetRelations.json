@@ -54,7 +54,7 @@
       "left": "source-local-prime-quadruplets",
       "right": "source-local-cousin-primes",
       "relation": "implies",
-      "tactics": "intro h N\nobtain ⟨p, hp, h0, h2, h6, h8⟩ := h N\nrefine ⟨p+2, by omega, h2, ?_⟩\nconvert h6 using 1 <;> omega",
+      "tactics": "intro h N\nobtain ⟨p, hp, h0, h2, h6, h8⟩ := h N\nexact ⟨p+2, by omega, h2, h6⟩",
       "noteZh": "由四元组中的 p+2 与 p+6 得到间隔4素数对。"
     },
     {
