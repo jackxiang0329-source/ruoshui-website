@@ -1,0 +1,150 @@
+{
+  "schema": 1,
+  "scope": "known-calibration-only; not a proof of any open conjecture or a production verification record",
+  "lean": "4.24.0",
+  "mathlib": "f897ebcf72cd16f89ab4577d0c826cd14afaafc7",
+  "runId": 46142422745,
+  "jobId": 140971098975,
+  "commit": "c7fb4568454cbe12569aba10ea8996bf20032ab3",
+  "rows": [
+    {
+      "id": "source-local-pythagorean",
+      "name": "om_known_0",
+      "leanTypeSha256": "781191af2d032e09f864719dc6553ff766f151141c6e8b557cb330d7c1bf63b6",
+      "proofSha256": "9fa571e4236ab77ceca4e32b331903bdcc2e5f485cd4ed0a86b72b440beb27ef",
+      "axioms": [
+        "propext",
+        "Classical.choice",
+        "Quot.sound"
+      ],
+      "status": "known-calibration-compiled"
+    },
+    {
+      "id": "source-local-gcd-comm",
+      "name": "om_known_1",
+      "leanTypeSha256": "e0f2377e36afe5ff9d2a8654f89f0779f54cd878949b2f19888e8dcf6a594307",
+      "proofSha256": "dd988492edede72537e0d3b5a9a66d38c7d633159d8f2ccdd8ee1c40c5dcb2a2",
+      "axioms": [
+        "propext"
+      ],
+      "status": "known-calibration-compiled"
+    },
+    {
+      "id": "source-local-square-nonnegative",
+      "name": "om_known_2",
+      "leanTypeSha256": "5cd4410fc460b29dad659dca564b12fe2df5a06b02d85c34dc1b69a4edb11524",
+      "proofSha256": "23187deed949e3cce9904b230beb10a3d6a626baee2c5fb4d0cab03770d680a9",
+      "axioms": [
+        "propext",
+        "Classical.choice",
+        "Quot.sound"
+      ],
+      "status": "known-calibration-compiled"
+    },
+    {
+      "id": "source-local-triangle-real",
+      "name": "om_known_3",
+      "leanTypeSha256": "9277883f67d00a7bf3fec6ed1e611f059dafc4d7c63abe4b7f73b87ddfb0b52b",
+      "proofSha256": "f6ded1419740be9bb8a9bd0082f973e50c60ef8b11fe9817d3a50593327a4bb4",
+      "axioms": [
+        "propext",
+        "Classical.choice",
+        "Quot.sound"
+      ],
+      "status": "known-calibration-compiled"
+    },
+    {
+      "id": "source-local-euler-sum-fifth",
+      "name": "om_known_4",
+      "leanTypeSha256": "0e01e3c8d70cf987463ef58f54fbe5950f2c121eca2531640e2be73ec4ae3688",
+      "proofSha256": "a755bd56db949ef8bd724c9399a3efe05f7eac424b2862bfe50fdff6107c4fad",
+      "axioms": [
+        "propext",
+        "Classical.choice",
+        "Quot.sound"
+      ],
+      "status": "known-calibration-compiled"
+    },
+    {
+      "id": "source-local-difference-squares",
+      "name": "om_known_5",
+      "leanTypeSha256": "78572a0f4fc82b723442ccc88f44f8d5a3b6a9ceb62ebc380759a138453742e3",
+      "proofSha256": "b6870951d77168a5769ca7cb389187931b1110f7c8a6b2ed1d575f5eaa475fd4",
+      "axioms": [
+        "propext",
+        "Quot.sound"
+      ],
+      "status": "known-calibration-compiled"
+    },
+    {
+      "id": "source-local-binomial-two",
+      "name": "om_known_6",
+      "leanTypeSha256": "f4b5607074174fc05baecdc7b0d5bcf199b5f858c4d50f607f39f39f22071ff9",
+      "proofSha256": "b6870951d77168a5769ca7cb389187931b1110f7c8a6b2ed1d575f5eaa475fd4",
+      "axioms": [
+        "propext",
+        "Classical.choice",
+        "Quot.sound"
+      ],
+      "status": "known-calibration-compiled"
+    },
+    {
+      "id": "source-local-real-amgm-two",
+      "name": "om_known_7",
+      "leanTypeSha256": "d9fd01e2461b93b1bab7599adb43e44654cf036851aea34bb8d1b2a1b6235d96",
+      "proofSha256": "6b25b2bcce556789d88bedef0d6b288a1269147f732c8a881757a2bc074739da",
+      "axioms": [
+        "propext",
+        "Classical.choice",
+        "Quot.sound"
+      ],
+      "status": "known-calibration-compiled"
+    },
+    {
+      "id": "source-local-cauchy-two",
+      "name": "om_known_8",
+      "leanTypeSha256": "b9678e6f4fd44c7381f521449deb7ac6948015ebfadc610765dbdf812c49b1ac",
+      "proofSha256": "6e3e68ac1939d9ddecbadb165f7ad2ce2dc71b2f602eeaeea6e3ecd36f53e65a",
+      "axioms": [
+        "propext",
+        "Classical.choice",
+        "Quot.sound"
+      ],
+      "status": "known-calibration-compiled"
+    },
+    {
+      "id": "source-local-sophie-identity",
+      "name": "om_known_9",
+      "leanTypeSha256": "1aadcdd115ca33e4932d64d513479b97d562acd4bf51a157b8c60c15bd6e05d9",
+      "proofSha256": "b6870951d77168a5769ca7cb389187931b1110f7c8a6b2ed1d575f5eaa475fd4",
+      "axioms": [
+        "propext",
+        "Quot.sound"
+      ],
+      "status": "known-calibration-compiled"
+    },
+    {
+      "id": "source-local-sum-two-cubes",
+      "name": "om_known_10",
+      "leanTypeSha256": "4d49fb82af1d909f881c3103a1ada55b15e84a22f6d844d3ae572f085f92d528",
+      "proofSha256": "b6870951d77168a5769ca7cb389187931b1110f7c8a6b2ed1d575f5eaa475fd4",
+      "axioms": [
+        "propext",
+        "Quot.sound"
+      ],
+      "status": "known-calibration-compiled"
+    },
+    {
+      "id": "source-local-absolute-reverse",
+      "name": "om_known_11",
+      "leanTypeSha256": "33d1b4866bffb58fe94f3e284e77dfed420e30d2c39ccd25d6c0855f60b502d8",
+      "proofSha256": "9f979802a399626f23ff9559b3776ba42819190fe8bbea222366fc2bb915471c",
+      "axioms": [
+        "propext",
+        "Classical.choice",
+        "Quot.sound"
+      ],
+      "status": "known-calibration-compiled"
+    }
+  ]
+}
