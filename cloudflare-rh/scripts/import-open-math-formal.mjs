@@ -6,6 +6,7 @@ import {gunzipSync} from "node:zlib";
 import {fileURLToPath} from "node:url";
 import {spawnSync} from "node:child_process";
 import assert from "node:assert/strict";
+import {scanDeclarations,declarationCounts,testDeclarationScanner} from "./formal-declarations.mjs";
 const revision="f606af160664c5a10952e9a957b100a1cd45bbeb",repository="google-deepmind/formal-conjectures";
 const goodPath=p=>/^FormalConjectures(?:ForMathlib)?\/[A-Za-z0-9_./-]+\.lean$/.test(p)&&!p.split("/").some(x=>!x||x==="."||x==="..");
 const sha=s=>createHash("sha256").update(s).digest("hex");
@@ -15,9 +16,10 @@ if(lock.schema!==1||lock.repository!==repository||lock.revision!==revision||lock
 const expected=new Map(lock.files.map(f=>[f.path,f]));
 if(expected.size!==lock.count||lock.files.some(f=>!goodPath(f.path)||!/^[a-f0-9]{40}$/.test(f.blob)||!Number.isSafeInteger(f.bytes)||f.bytes<=0)||lock.files.reduce((n,f)=>n+f.bytes,0)!==lock.totalBytes)throw Error("Invalid source lock entries");
 function verifyOriginal(path,bytes,blob){const f=expected.get(path);if(!f||f.bytes!==bytes.length||gitBlob(bytes)!==f.blob||(blob!==undefined&&blob!==f.blob))throw Error("Pinned source integrity failure: "+path);}
-function describe(path,source){if(!goodPath(path)||!source.length||source.length>4*1024*1024)throw Error("Invalid source "+path);return {id:"source-formal-"+sha(path).slice(0,24),path,bytes:source.length,sha256:sha(source)}}
+function describe(path,source){if(!goodPath(path)||!source.length||source.length>4*1024*1024)throw Error("Invalid source "+path);return {id:"source-formal-"+sha(path).slice(0,24),path,bytes:source.length,sha256:sha(source),declarations:path.startsWith("FormalConjectures/")?scanDeclarations(source.toString("utf8")):[]}}
 function git(root,...args){const r=spawnSync("git",["-C",root,...args],{encoding:"utf8",maxBuffer:32*1024*1024});if(r.status!==0)throw Error("Git command failed: "+r.stderr);return r.stdout}
 if(process.argv.includes("--self-test")){
+ testDeclarationScanner();
  assert.ok(goodPath("FormalConjectures/ErdosProblems/91.lean"));assert.ok(!goodPath("FormalConjectures/../evil.lean"));assert.ok(!goodPath("FormalConjectures/./evil.lean"));assert.ok(!goodPath("FormalConjecturesUtil/Test.lean"));
  assert.equal(describe("FormalConjectures/A.lean",Buffer.from("theorem a : True := sorry")).sha256.length,64);
  assert.throws(()=>describe("FormalConjectures/A.lean",Buffer.alloc(0)));assert.throws(()=>verifyOriginal(lock.files[0].path,Buffer.from("tampered")));assert.equal(gitBlob(Buffer.from("hello\n")),"ce013625030ba8dba906f756967f9e9ca394464a");console.log("Formal import validation passed");process.exit(0);
@@ -55,4 +57,9 @@ if(root){
  await writeFile(join(assets,"LICENSE.txt"),await readFile(new URL("../public/open-math-source-license.txt",import.meta.url)));
  }
 }
-files.sort((a,b)=>a.path.localeCompare(b.path));await writeFile(join(output,"open-math-formal-manifest.json"),JSON.stringify({schema:1,repository,revision,license:"Apache-2.0",complete,expectedFiles:lock.count,expectedBytes:lock.totalBytes,files}));console.log(JSON.stringify({formalFiles:files.length,complete,revision,mode:complete?"pinned repository snapshot":"bundled seed only"}));
+files.sort((a,b)=>a.path.localeCompare(b.path));
+const declarationRows=files.flatMap(f=>f.declarations.map(d=>({id:"decl-"+sha(f.path+"\0"+d.line+"\0"+d.name).slice(0,24),path:f.path,sourceSha256:f.sha256,...d})));
+if(new Set(declarationRows.map(d=>d.id)).size!==declarationRows.length)throw Error("Duplicate declaration locator");
+const counts=declarationCounts(declarationRows);
+await writeFile(join(output,"open-math-formal-declarations.json"),JSON.stringify({schema:1,repository,revision,license:"Apache-2.0",complete,method:"explicit-category lexical inventory; not Lean elaborated or independently reviewed",sourceFiles:files.length,counts,rows:declarationRows}));
+await writeFile(join(output,"open-math-formal-manifest.json"),JSON.stringify({schema:1,repository,revision,license:"Apache-2.0",complete,expectedFiles:lock.count,expectedBytes:lock.totalBytes,declarationCounts:counts,files}));console.log(JSON.stringify({formalFiles:files.length,complete,revision,declarationCounts:counts,mode:complete?"pinned repository snapshot":"bundled seed only"}));

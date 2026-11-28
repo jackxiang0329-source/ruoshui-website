@@ -1,0 +1,37 @@
+name: Persist formal declaration inventory
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/sync-rh-declarations.yml'
+permissions:
+  contents: write
+concurrency:
+  group: rhmath-declaration-persistence
+  cancel-in-progress: false
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Build entire offline corpus and verify declarations
+        run: |
+          node scripts/build-rh.mjs
+          node -e 'const d=require("./dist-rh/open-math-formal-declarations.json");if(!d.complete||d.sourceFiles!==2168||d.counts.researchOpen<1000||d.counts.total!==d.rows.length||new Set(d.rows.map(x=>x.id)).size!==d.rows.length)throw Error("Incomplete declaration inventory");console.log("DECLARATION_COUNTS "+JSON.stringify(d.counts))'
+      - name: Persist verified inventory
+        run: |
+          cp dist-rh/open-math-formal-declarations.json cloudflare-rh/vendor/formal-declarations.json
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add cloudflare-rh/vendor/formal-declarations.json
+          if ! git diff --cached --quiet; then
+            git commit -m '固化全量源码分类陈述索引与定位信息'
+            git push origin HEAD:main
+          fi

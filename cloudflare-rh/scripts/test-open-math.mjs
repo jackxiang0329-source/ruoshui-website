@@ -325,3 +325,11 @@ const linkIndex=globalModule.mergeIndexes(indexFiles.concat(thesisIndex),null,nu
 assert.equal(linkIndex.researchLinkCount,3);assert.equal(linkIndex.researchLinkAliases,3);
 assert.throws(()=>globalModule.mergeIndexes(indexFiles,null,null,null,{...linkFixture,total:4}));
 console.log("Research source identifier merge fixture passed");
+
+const declaredFixture={...formalManifest,files:formalManifest.files.map((f,i)=>i?f:{...f,declarations:[{name:"sample.research",kind:"theorem",line:12,category:"research open",ams:["11"],verification:"not-checked"}]})};
+const declarationIndex=globalModule.mergeIndexes([...indexFiles,thesisIndex],declaredFixture);
+assert.equal(declarationIndex.declarationCounts.researchOpen,1);
+assert.equal(declarationIndex.declarationCounts.total,1);
+assert.ok(globalModule.globalCatalog(guides,declarationIndex,new URLSearchParams({}),"sample.research").items.some(r=>r.id==="source-erdos-91"));
+assert.throws(()=>globalModule.mergeIndexes(indexFiles,{...declaredFixture,files:[{...declaredFixture.files[0],declarations:[{...declaredFixture.files[0].declarations[0],verification:"verified"}]}]}));
+console.log("Source declaration lookup and unverified proof boundary passed");
