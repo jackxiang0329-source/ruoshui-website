@@ -762,6 +762,342 @@ export const guides={
     "summary": "所读形式化目标断言：\\(97\\) 是最小的非簇素数。",
     "caution": "必须证明 97 不满足定义并核对所有更小素数；本站未执行该判定。",
     "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/17.lean"
+  },
+  "Erdos18.erdos_18a": {
+    "title": "埃尔德什第18题（a）：实用数的双对数界",
+    "field": "数论",
+    "summary": "称实用数 \\(m\\) 的 \\(h(m)\\) 为表示任意 \\(1\\le t\\le m\\) 所需最少互异正因数个数的最大值。研究是否存在 \\(C>0\\)，使无穷多个实用数满足 \\(h(m)<(\\log\\log m)^C\\)。",
+    "caution": "需使用互异因数；不是因数总数的估计。",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/18.lean"
+  },
+  "Erdos18.erdos_18b": {
+    "title": "阶乘实用数的次幂增长猜想",
+    "field": "数论",
+    "summary": "对每个 \\(\\varepsilon>0\\)，研究是否对充分大的 \\(n\\) 有 \\(h(n!)<n^\\varepsilon\\)，其中 \\(h\\) 为最坏情形下的最少互异因数表示数。",
+    "caution": "充分大阈值可以依赖 ε。",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/18.lean"
+  },
+  "Erdos18.erdos_18c": {
+    "title": "阶乘实用数的多对数界",
+    "field": "数论",
+    "summary": "研究是否存在 \\(C>0\\)，使所有充分大的 \\(n\\) 满足 \\(h(n!)<(\\log n)^C\\)。",
+    "caution": "强于对任意正幂的最终上界。",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/18.lean"
+  },
+  "Erdos18.erdos_18_upper_bound": {
+    "title": "阶乘实用数的线性上界",
+    "field": "数论",
+    "summary": "正式陈述要求对充分大的 \\(n\\) 有 \\(h(n!)<n\\)。",
+    "caution": "以源定理的最终成立量词为准，不扩张为所有 n。",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/18.lean"
+  },
+  "Erdos18.erdos_18_vose": {
+    "title": "Vose 的实用数平方根对数界",
+    "field": "数论",
+    "summary": "存在 \\(C>0\\)，使无穷多个实用数 \\(m\\) 满足 \\(h(m)<C\\sqrt{\\log m}\\)。",
+    "caution": "存在无穷多个例子不等于所有实用数都满足。",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/18.lean"
+  },
+  "Erdos19.erdos_19": {
+    "title": "埃尔德什–法伯–洛瓦兹染色问题",
+    "field": "图论",
+    "summary": "设图 \\(G\\) 是 \\(n\\) 个完全图 \\(K_n\\) 的并，任意两团至多共用一个顶点，且顶点均属于这些团。研究 \\(\\chi(G)=n\\)。",
+    "caution": "不是任意 n 个团的并；已知至少需要 n 种颜色。",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/19.lean"
+  },
+  "Erdos19.erdos_19.variants.lt_ten": {
+    "title": "EFL 染色问题的小阶情形",
+    "field": "图论",
+    "summary": "在上述团配置中，若 \\(n<10\\)，目标为 \\(\\chi(G)=n\\)。",
+    "caution": "有限阶结论不直接证明所有阶数。",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/19.lean"
+  },
+  "Erdos19.erdos_19.variants.kahn": {
+    "title": "EFL 染色的渐近上界",
+    "field": "图论",
+    "summary": "对任意 \\(\\varepsilon>0\\)，充分大的 \\(n\\) 下任意上述配置均可用 \\(\\lfloor(1+\\varepsilon)n\\rfloor\\) 种颜色染色。",
+    "caution": "渐近上界不是精确等式。",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/19.lean"
+  },
+  "Erdos19.erdos_19.variants.large_n": {
+    "title": "EFL 染色的充分大阶数结论",
+    "field": "图论",
+    "summary": "正式陈述为：对所有充分大的 \\(n\\)，每个上述团配置满足 \\(\\chi(G)=n\\)。",
+    "caution": "仅记录该形式化目标，不据此消除所有有限小阶例外。",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/19.lean"
+  },
+  "Erdos20.erdos_20": {
+    "title": "埃尔德什第20题：向日葵猜想",
+    "field": "组合数学",
+    "summary": "记 \\(f(n,k)\\) 为保证 \\(n\\) 元集合族含有 \\(k\\) 个成员组成的向日葵所需的最小规模阈值。研究对每个 \\(k\\) 是否存在底数 \\(c_k\\)，使 \\(f(n,k)<c_k^n\\) 对所有 \\(n>0\\) 成立。",
+    "caution": "向日葵要求任意两成员交集相同；底数不得依赖 n。",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/20.lean"
+  },
+  "Erdos20.erdos_20.variants.erdos_rado_bound": {
+    "title": "向日葵阈值的阶乘上界",
+    "field": "组合数学",
+    "summary": "对 \\(n>0,k\\ge2\\)，正式目标为 \\(f(n,k)\\le(k-1)^n n!+1\\)。",
+    "caution": "严格超过阶乘项才由此阈值保证存在向日葵。",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/20.lean"
+  },
+  "Erdos21.erdos_21": {
+    "title": "埃尔德什–洛瓦兹相交族的线性规模",
+    "field": "组合数学",
+    "summary": "令 \\(f(n)\\) 为最小的两两相交 n 元集合族规模，且任意至多 \\(n-1\\) 元的集合均与某个成员不交。目标为 \\(f(n)=O(n)\\)。",
+    "caution": "相交族的横截数条件不可省略；这是规模最小化。",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/21.lean"
+  },
+  "Erdos21.erdos_21.variants.lower": {
+    "title": "相交族规模的线性下界",
+    "field": "组合数学",
+    "summary": "上述 \\(f(n)\\) 满足 \\(f(n)\\ge 8n/3-3\\)。",
+    "caution": "是下界而非精确规模公式。",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/21.lean"
+  },
+  "Erdos21.erdos_21.variants.three_n": {
+    "title": "相交族规模的三倍渐近猜想",
+    "field": "组合数学",
+    "summary": "研究 \\(f(n)=3n+O(1)\\) 是否成立，即充分大的 \\(n\\) 下 \\(|f(n)-3n|\\le C\\)。",
+    "caution": "同一个常数要控制双向误差。",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/21.lean"
+  },
+  "Erdos21.erdos_21.variants.small_values": {
+    "title": "相交族规模的前五个精确值",
+    "field": "组合数学",
+    "summary": "所读目标列出 \\(f(1)=1,f(2)=3,f(3)=6,f(4)=9,f(5)=13\\)。",
+    "caution": "每个等式均需要存在构造和最小性证明；本站未重验。",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/21.lean"
+  },
+  "Erdos22.erdos_22": {
+    "title": "埃尔德什第22题：Ramsey–Turán 稠密图构造",
+    "field": "图论",
+    "summary": "对每个 \\(\\varepsilon>0\\) 及充分大的 \\(n\\)，目标为存在无 \\(K_4\\) 的 n 顶点图 \\(G\\)，且 \\(\\alpha(G)\\le\\varepsilon n,\\ e(G)\\ge n^2/8\\)。",
+    "caution": "独立数与边数必须在同一图上同时满足。",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/22.lean"
+  },
+  "Erdos22.erdos_22.variants.szemeredi_upper": {
+    "title": "无四团图的 Ramsey–Turán 上界",
+    "field": "图论",
+    "summary": "任意 \\(\\varepsilon>0\\)，存在 \\(\\delta>0\\)，使充分大的 n 下，若 n 顶点图无 \\(K_4\\) 且 \\(\\alpha(G)\\le\\delta n\\)，则 \\(e(G)\\le(1/8+\\varepsilon)n^2\\)。",
+    "caution": "δ 可依赖 ε；不能对任意独立数直接应用。",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/22.lean"
+  },
+  "Erdos22.erdos_22.variants.bollobas_erdos_lower": {
+    "title": "无四团图的近极值构造",
+    "field": "图论",
+    "summary": "对任意 \\(\\varepsilon,\\delta>0\\)，充分大的 n 下存在无 \\(K_4\\) 的图，使 \\(\\alpha(G)\\le\\delta n,\\ e(G)\\ge(1/8-\\varepsilon)n^2\\)。",
+    "caution": "下界构造与上界定理方向相反。",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/22.lean"
+  },
+  "Erdos22.erdos_22.variants.fox_loh_zhao": {
+    "title": "Ramsey–Turán 构造的独立数定量界",
+    "field": "图论",
+    "summary": "存在 \\(C>0\\)，充分大的 n 下有无 \\(K_4\\) 图，边数至少 \\(n^2/8\\)，独立数至多 \\(Cn(\\log\\log n)^{3/2}/\\sqrt{\\log n}\\)。",
+    "caution": "分母为对数的平方根，不是迭代对数。",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/22.lean"
+  },
+  "Erdos23.erdos_23": {
+    "title": "埃尔德什第23题：无三角形图的二部化",
+    "field": "图论",
+    "summary": "研究每个 \\(5n\\) 顶点的无三角形简单图是否均可通过删除至多 \\(n^2\\) 条边变成二部图。",
+    "caution": "仅删边且保留顶点；不是删顶点或添加边。",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/23.lean"
+  },
+  "Erdos23.erdos_23.variants.n5": {
+    "title": "25顶点无三角形图的二部化上界",
+    "field": "图论",
+    "summary": "目标为任意 25 顶点无三角形图均存在二部子图，至多舍弃 25 条原边。",
+    "caution": "是 n=5 的特例。",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/23.lean"
+  },
+  "Erdos23.erdos_23.variants.n5_tight": {
+    "title": "25顶点二部化界的最优性",
+    "field": "图论",
+    "summary": "目标为存在一个 25 顶点无三角形图，任何二部子图均至少舍弃 25 条边。平衡五边形扩张是相应构造。",
+    "caution": "要证明所有二部子图的删边下界，而不只是某个划分。",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/23.lean"
+  },
+  "Erdos23.blowupC5_tight": {
+    "title": "五边形平衡扩张的删边下界",
+    "field": "图论",
+    "summary": "将五边形每个顶点替换为 n 个独立顶点，相邻部分完全连接。对 \\(n>0\\)，任何二部子图至少缺少 \\(n^2\\) 条边。",
+    "caution": "该例证明候选通用上界不能改小，不证明其普遍成立。",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/23.lean"
+  },
+  "Erdos24.erdos_24": {
+    "title": "埃尔德什第24题：无三角形图中的五圈数",
+    "field": "图论",
+    "summary": "对于任意 \\(5n\\) 顶点无三角形简单图，目标为五边形 \\(C_5\\) 的副本数不超过 \\(n^5\\)。",
+    "caution": "副本计数不等于带标号嵌入数；需保持源 copyCount 定义。",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/24.lean"
+  },
+  "Erdos25.erdos_25": {
+    "title": "埃尔德什第25题：同余规避集的对数密度",
+    "field": "数论",
+    "summary": "令 \\(0<n_1<n_2<\\cdots\\)，每个模数配有剩余类 \\(a_i\\bmod n_i\\)。令 \\(A\\) 包含满足对所有 i 均有 \\(x<n_i\\) 或 \\(x\\not\\equiv a_i\\pmod{n_i}\\) 的自然数。研究 A 的对数密度是否存在。",
+    "caution": "保留 x 与模数的截断条件；对数密度不同于自然密度。",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/25.lean"
+  },
+  "Erdos26.erdos_26": {
+    "title": "埃尔德什第26题：倒数和发散序列的平移倍数集",
+    "field": "数论",
+    "summary": "称严格递增自然数列 \\(A\\) 为厚序列，若其倒数和发散。原问能否平移 A 使其倍数集自然密度为 1；所读 Lean 目标为该全称断言的否定，平移量取自然数。",
+    "caution": "倍数集是所有成员倍数的并；不把原题 k≥1 与形式化允许零平移混为一谈。",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/26.lean"
+  },
+  "Erdos26.erdos_26.variants.rusza": {
+    "title": "倒数和收敛序列的平移反例",
+    "field": "数论",
+    "summary": "目标为存在严格递增、倒数和收敛的自然数列 A，使任意自然数平移 \\(k\\) 后，\\(A+k\\) 的倍数集都不具有自然密度 1。",
+    "caution": "须排除全部平移，而非只排除原序列。",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/26.lean"
+  },
+  "Erdos26.erdos_26.variants.tenenbaum": {
+    "title": "Tenenbaum 近全密度平移问题",
+    "field": "数论",
+    "summary": "原问对每个厚的严格递增自然数列 A 及每个 \\(\\varepsilon>0\\)，是否存在平移使倍数集下密度至少 \\(1-\\varepsilon\\)。所读形式化目标是否定该全称命题。",
+    "caution": "平移可依赖 ε；下密度与密度存在不可互换。",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/26.lean"
+  },
+  "Erdos28.erdos_28": {
+    "title": "埃尔德什–图兰加法基表示函数猜想",
+    "field": "组合数论",
+    "summary": "若 \\(A\\subseteq\\mathbb N\\) 且 \\(A+A\\) 的补集有限，研究其二元加法表示函数 \\(r_A(n)\\) 是否满足 \\(\\limsup_{n\\to\\infty}r_A(n)=+\\infty\\)。",
+    "caution": "需按源 sumRep 计数约定；表示数无界不等于趋于无穷。",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/28.lean"
+  },
+  "Erdos29.erdos_29": {
+    "title": "表示数次幂增长的二阶加法基",
+    "field": "组合数论",
+    "summary": "目标为存在 \\(A\\subseteq\\mathbb N\\)，使 \\(A+A=\\mathbb N\\)，且对每个 \\(\\varepsilon>0\\)，\\(r_A(n)=o(n^\\varepsilon)\\)。",
+    "caution": "原问题还强调显式构造；存在性形式本身没有编码构造算法。",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/29.lean"
+  },
+  "Erdos30.erdos_30": {
+    "title": "埃尔德什第30题：Sidon 集最大规模的误差项",
+    "field": "组合数论",
+    "summary": "记 \\(h(N)\\) 为 \\(\\{1,\\ldots,N\\}\\) 中 Sidon 集的最大基数。研究对任意 \\(\\varepsilon>0\\) 是否有 \\(h(N)=\\sqrt N+O_\\varepsilon(N^\\varepsilon)\\)。",
+    "caution": "Sidon 条件保证无序二元和唯一；双向误差与单向上界不同。",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/30.lean"
+  },
+  "Erdos30.erdos_30.variants.O_one": {
+    "title": "Sidon 集规模的有界误差猜想",
+    "field": "组合数论",
+    "summary": "研究 \\(h(N)=\\sqrt N+O(1)\\) 是否成立。",
+    "caution": "固定误差界强于任意小正幂误差界。",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/30.lean"
+  },
+  "Erdos30.erdos_30.variants.erdos_turan": {
+    "title": "Erdős–Turán 的 Sidon 集上界",
+    "field": "组合数论",
+    "summary": "存在常数 C，充分大的 N 下 \\(h(N)\\le\\sqrt N+CN^{1/4}\\)。",
+    "caution": "不能由单侧上界写成等式加大 O。",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/30.lean"
+  },
+  "Erdos30.erdos_30.variants.lindstrom": {
+    "title": "Lindström 的显式 Sidon 集上界",
+    "field": "组合数论",
+    "summary": "对所有自然数 N，\\(h(N)\\le\\sqrt N+N^{1/4}+1\\)。",
+    "caution": "保留末尾常数 1 及所有 N 的量词。",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/30.lean"
+  },
+  "Erdos30.erdos_30.variants.balogh_furedi_roy": {
+    "title": "Sidon 集上界的0.998系数改进",
+    "field": "组合数论",
+    "summary": "对充分大的 N，\\(h(N)\\le\\sqrt N+0.998N^{1/4}\\)。",
+    "caution": "系数乘在四次根项上；不是主项系数。",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/30.lean"
+  },
+  "Erdos30.erdos_30.variants.obryant": {
+    "title": "Sidon 集上界的0.99703系数改进",
+    "field": "组合数论",
+    "summary": "对充分大的 N，\\(h(N)\\le\\sqrt N+0.99703N^{1/4}\\)。",
+    "caution": "原系数需精确保留。",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/30.lean"
+  },
+  "Erdos30.erdos_30.variants.carter_hunter_obryant": {
+    "title": "Sidon 集上界的0.98183系数改进",
+    "field": "组合数论",
+    "summary": "存在常数 C，充分大的 N 下 \\(h(N)\\le\\sqrt N+0.98183N^{1/4}+C\\)。",
+    "caution": "加性常数不可直接删除。",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/30.lean"
+  },
+  "Erdos30.erdos_30.variants.singer": {
+    "title": "Singer 构造的 Sidon 集下界",
+    "field": "组合数论",
+    "summary": "对每个 \\(\\varepsilon>0\\)，充分大的 N 下 \\(h(N)\\ge(1-\\varepsilon)\\sqrt N\\)。",
+    "caution": "这是下界；构造适用的参数需随原证明核对。",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/30.lean"
+  },
+  "Erdos30.erdos_30.variants.isEquivalent_sqrt": {
+    "title": "Sidon 集规模的渐近等价",
+    "field": "组合数论",
+    "summary": "正式目标为 \\(h(N)\\sim\\sqrt N\\)，即 \\(h(N)/\\sqrt N\\to1\\)。",
+    "caution": "渐近等价并不提供有界的加性误差。",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/30.lean"
+  },
+  "Erdos30.erdos_30.variants.elementary_difference_count": {
+    "title": "Sidon 集的正差计数界",
+    "field": "组合数论",
+    "summary": "若 Sidon 集 \\(A\\subseteq\\{0,\\ldots,N\\}\\)，则 \\(|A|(|A|-1)\\le2N\\)。",
+    "caution": "通过正差互异计数；包含零的区间与 h 的区间不同。",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/30.lean"
+  },
+  "Erdos30.erdos_30.variants.distinct_sums_card": {
+    "title": "Sidon 集的和集精确基数",
+    "field": "组合数论",
+    "summary": "对有限 Sidon 集 A，\\(|A+A|=|A|(|A|+1)/2\\)。",
+    "caution": "计入相同元素的和；不重复计数交换次序。",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/30.lean"
+  },
+  "Erdos30.erdos_30.variants.erdos_turan_counting": {
+    "title": "Sidon 集的二元和计数上界",
+    "field": "组合数论",
+    "summary": "若 Sidon 集 \\(A\\subseteq\\{0,\\ldots,N\\}\\)，则 \\(|A|(|A|+1)/2\\le2N+1\\)。",
+    "caution": "和集包含于 0 至 2N，端点均计入。",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/30.lean"
+  },
+  "Erdos31.erdos_31": {
+    "title": "埃尔德什第31题：零密度加法补集",
+    "field": "组合数论",
+    "summary": "对每个无限自然数集 A，存在自然密度为零的自然数集 B，使 \\(A+B\\) 包含所有充分大的自然数。",
+    "caution": "B 可依赖 A；零密度不意味着 B 有限。",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/31.lean"
+  },
+  "Erdos32.erdos_32": {
+    "title": "埃尔德什第32题：素数的稀疏加法补集",
+    "field": "组合数论",
+    "summary": "研究是否存在自然数集 A，使每个充分大的整数为 \\(p+a\\)（p 素数，a∈A），且 \\(|A\\cap[1,N]|=o((\\log N)^2)\\)。",
+    "caution": "小 o 强于平方对数大 O。",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/32.lean"
+  },
+  "Erdos32.erdos_32.variants.log_squared": {
+    "title": "素数加法补集的平方对数上界",
+    "field": "组合数论",
+    "summary": "目标为存在素数加法补集 A，使 \\(|A\\cap[1,N]|=O((\\log N)^2)\\)。",
+    "caution": "要求覆盖所有充分大整数，并控制同一个 A 的计数函数。",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/32.lean"
+  },
+  "Erdos32.erdos_32.variants.liminf_gt_one": {
+    "title": "素数加法补集的对数下极限",
+    "field": "组合数论",
+    "summary": "每个素数加法补集 A 满足 \\(\\liminf_{N\\to\\infty}|A\\cap[1,N]|/\\log N>1\\)。",
+    "caution": "严格大于 1；不等于给出明确统一的超出量。",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/32.lean"
+  },
+  "Erdos32.erdos_32.variants.log_bound": {
+    "title": "素数加法补集的对数级猜想",
+    "field": "组合数论",
+    "summary": "研究是否存在素数加法补集 A，使 \\(|A\\cap[1,N]|=O(\\log N)\\)。",
+    "caution": "比平方对数界强；对数底改变只影响常数。",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/32.lean"
+  },
+  "Erdos32.erdos_32.variants.ruzsa": {
+    "title": "素数加法补集的 Ruzsa 下界",
+    "field": "组合数论",
+    "summary": "每个素数加法补集 A 满足 \\(\\liminf_{N\\to\\infty}|A\\cap[1,N]|/\\log N\\ge e^\\gamma\\)，其中 γ 为 Euler–Mascheroni 常数。",
+    "caution": "指数常数 e^γ 不可替换为 γ 或 e。",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/32.lean"
   }
 };
 export function guideFor(id){return Object.hasOwn(guides,id)?guides[id]:null}
