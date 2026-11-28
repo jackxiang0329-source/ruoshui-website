@@ -21,10 +21,10 @@ if(process.argv.includes("--self-test")){
  assert.throws(()=>describe("FormalConjectures/A.lean",Buffer.alloc(0)));assert.throws(()=>verifyOriginal(lock.files[0].path,Buffer.from("tampered")));assert.equal(gitBlob(Buffer.from("hello\n")),"ce013625030ba8dba906f756967f9e9ca394464a");console.log("Formal import validation passed");process.exit(0);
 }
 const output=resolve(process.argv[2]||"dist-rh"),root=process.env.OM_FORMAL_SOURCE_ROOT?resolve(process.env.OM_FORMAL_SOURCE_ROOT):null;
-const seedFiles=["open-math-formal-seed.json",...["001-015","016-030","031-045","046-060","061-075","076-090","103-118","119-135","136-150","151-164","165-181","182-195","green-001-015","oeis-001-010","oeis-011-024","arxiv-001-011"].map(x=>"open-math-formal-seed-"+x+".json")];
+const seedFiles=["open-math-formal-seed.json",...["001-015","016-030","031-045","046-060","061-075","076-090","103-118","119-135","136-150","151-164","165-181","182-195","green-001-015","oeis-001-010","oeis-011-024","arxiv-001-011","arxiv-012-024"].map(x=>"open-math-formal-seed-"+x+".json")];
 const seed={records:[]};
 for(const name of seedFiles){const d=JSON.parse(await readFile(new URL("../public/"+name,import.meta.url),"utf8"));if(d.repository!==repository||d.revision!==revision||d.license!=="Apache-2.0"||!Array.isArray(d.records))throw Error("Unexpected seed provenance "+name);seed.records.push(...d.records)}
-if(seed.records.length!==215||new Set(seed.records.map(x=>x.path)).size!==215)throw Error("Incomplete seed set");
+if(seed.records.length!==228||new Set(seed.records.map(x=>x.path)).size!==228)throw Error("Incomplete seed set");
 for(const entry of seed.records){if(typeof entry.source!=="string"||typeof entry.blob!=="string")throw Error("Invalid seed record");verifyOriginal(entry.path,Buffer.from(entry.source,"utf8"),entry.blob)}
 const assets=join(output,"open-math-formal");await rm(assets,{recursive:true,force:true});await mkdir(assets,{recursive:true});
 const files=[],seen=new Set();async function add(path,source){const f=describe(path,source);if(seen.has(path))throw Error("Duplicate source "+path);seen.add(path);const dest=join(assets,path);await mkdir(dirname(dest),{recursive:true});await writeFile(dest,source);files.push(f)}
