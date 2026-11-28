@@ -12,7 +12,7 @@ const ids=[...html.matchAll(/\bid="([^"]+)"/g)].map(m=>m[1]);
 assert.equal(ids.length,new Set(ids).size,'duplicate HTML IDs');
 for(const m of js.matchAll(/\$\("([^"]+)"\)/g))assert.ok(ids.includes(m[1]),'missing HTML ID: '+m[1]);
 assert.ok(html.includes('import {openProblem,initialize} from "/open-math-workspace.js"'));
-assert.ok(html.includes("fetch('/api/open-math/problems?'"));
+assert.ok(html.includes('readGlobalCatalog(guides,params'));
 assert.ok(html.includes('initialize();'));
 const research=await readFile(new URL('../public/open-math-research.js',import.meta.url),'utf8');
 for(const m of research.matchAll(/\$\("([^"]+)"\)/g))assert.ok(ids.includes(m[1]),'missing research HTML ID: '+m[1]);
@@ -68,7 +68,7 @@ for(const [id,g] of Object.entries(guides))if(g.source&&/^Erdos\d+\./.test(id)){
 for(const g of Object.values(guides)){if(g.source)assert.match(g.source,/^https:\/\/github\.com\/google-deepmind\/formal-conjectures\/blob\/[a-f0-9]{40}\/FormalConjectures\//);}
 
 assert.ok(html.includes('import {guides,guideFor,searchGuides} from "/open-math-guides.js"'));
-assert.ok(js.includes('import {guideFor} from "/open-math-guides.js"'));
+assert.ok(js.includes('import {guideFor,guides} from "/open-math-guides.js"'));
 
 const routeSource=await readFile(new URL('../public/open-math-pages.js',import.meta.url),'utf8');
 const {pages,routeFor,routePath,legacy}=await import('data:text/javascript;base64,'+Buffer.from(routeSource).toString('base64'));
@@ -177,3 +177,33 @@ try{
  assert.equal(calls.length,retiredBefore,'retired collection must never fetch upstream');
 }finally{globalThis.fetch=original}
 console.log('开放数学代理、页面模块语法、DOM 标识及接口边界测试通过（模拟数据，不代表生产联通或 Lean 校验）');
+
+
+// Independent corpus: verify exact snapshots, source coverage, provenance, local search and no network dependency.
+const globalSrc=await readFile(new URL('../public/open-math-global.js',import.meta.url),'utf8');
+const offlineModuleURL='data:text/javascript;base64,'+Buffer.from(await readFile(new URL('../public/open-math-offline.js',import.meta.url),'utf8')).toString('base64');
+const globalModule=await import('data:text/javascript;base64,'+Buffer.from(globalSrc.replace('./open-math-offline.js',offlineModuleURL)).toString('base64'));
+const indexFiles=await Promise.all(['open-math-erdos-index.json','open-math-global-index.json'].map(async f=>JSON.parse(await readFile(new URL('../public/'+f,import.meta.url),'utf8'))));
+const merged=globalModule.mergeIndexes(indexFiles);
+assert.equal(merged.rows.length,1351);
+assert.equal(indexFiles[0].rows.length,1221);
+assert.equal(indexFiles[0].rows.reduce((s,r)=>s+r.oeis.length,0),564);
+assert.equal(merged.rows.filter(x=>x.source==="Green's 100 Open Problems").length,100);
+assert.equal(merged.rows.filter(x=>x.source==="Hilbert's Problems").length,23);
+assert.equal(merged.rows.filter(x=>x.source==="Millennium Prize").length,7);
+assert.equal(new Set(merged.rows.map(r=>r.id)).size,1351);
+assert.throws(()=>globalModule.mergeIndexes([indexFiles[0],indexFiles[0]]),/重复/);
+const cat=(q={},raw="")=>globalModule.globalCatalog(guides,merged,new URLSearchParams(q),raw);
+assert.equal(cat({source:'Erdős Problems'}).total,1221);
+assert.equal(cat({source:'Millennium Prize'}).total,7);
+assert.equal(cat({source:"Green's 100 Open Problems"}).total,100);
+assert.equal(cat({source:"Hilbert's Problems"}).total,23);
+assert.ok(cat({},'黎曼猜想').items.some(x=>x.id==='source-clay-riemann'));
+assert.ok(cat({source:'Erdős Problems'},'埃尔德什 142').items.some(x=>x.id==='source-erdos-142'));
+assert.equal(cat({source:'Erdős Problems',limit:'30',offset:'30'}).items.length,30);
+assert.equal(cat({kind:'open'}).unsupported,true);
+assert.ok(cat({source:'Formal Conjectures'}).total>=244);
+assert.ok(cat().items.every(x=>!Object.hasOwn(x,'solved')&&!Object.hasOwn(x,'liveAgents')));
+assert.ok(globalModule.relatedGuides(merged.rows.find(x=>x.id==='source-erdos-5'),guides).length>0);
+assert.ok(html.includes('id="catalogMode"')&&html.includes('id="omGlobalSources"'));
+console.log('Independent multi-source index regression checks passed');
