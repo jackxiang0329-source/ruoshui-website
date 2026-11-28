@@ -289,3 +289,12 @@ assert.equal(opgMerged.rows.length,merged.rows.length);
 assert.equal(opgMerged.unsolvedAliases,1);
 assert.equal(opgMerged.rows.find(r=>r.id===opgRows[0].id).additionalSources.length,1);
 console.log("351 Open Problem Garden links and exact URL alias deduplication passed");
+
+const moRow={id:"source-mo-123",number:123,title:"Example title",titleZh:"Example title",source:"MathOverflow",fields:["Number Theory"],url:"https://mathoverflow.net/questions/123",locator:"123",license:"CC BY-SA 4.0",attribution:"Example Author",reviewStatus:"candidate-unreviewed"};
+const moFixture={schema:1,source:"MathOverflow data dump",snapshot:"2026-01-01",total:1,rows:[moRow]};
+const moIndex=globalModule.mergeIndexes(indexFiles,null,null,moFixture);
+assert.equal(moIndex.mathoverflowCount,1);
+assert.equal(moIndex.rows.length,merged.rows.length+1);
+assert.equal(globalModule.globalCatalog(guides,moIndex,new URLSearchParams({source:"MathOverflow"})).total,1);
+assert.throws(()=>globalModule.mergeIndexes(indexFiles,null,null,{...moFixture,rows:[{...moRow,attribution:""}]}));
+console.log("MathOverflow metadata fixture integration checks passed");
