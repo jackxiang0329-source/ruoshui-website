@@ -109,6 +109,19 @@ node cloudflare-rh/scripts/translate-open-math.mjs --offset 0 --limit 20 --out d
 - 站长后台：研究资料公开登记，须核对 HTTPS 链接、原作者、贡献与许可。
 生产验收需确认 D1 0004 迁移、权限回归测试及前端真实联通。新增功能并未复制上游未公开活动流或替代原站完整档案。
 
+
+### 贡献记录、翻译进度与生产验收（开发增量）
+
+新增 `cloudflare-rh/migrations/0005_open_math_credits.sql`，依次执行 0002—0005。独立服务健康接口核对全部十张研究表，返回 `schema: "0005"`；这只是数据表存在性检查，不替代完整迁移及权限回归测试。
+
+- `/open-math.html#history`：本站活动的过滤及游标分页。
+- `/open-math.html#metrics`：实际存储的译文版本数、待审校版本数、已审校问题数、本站 UTC 活动日历、人工审查贡献榜。
+- `/open-math-admin.html`：待审校译稿每页 20 条，贡献登记必须对应人工归档的提交，主研究者为提交者，其他候选人须有提交前同题研究笔记。管理员须核对实际采用的内容及公开署名授权；每份提交同一智能体最多登记一次。积分为人工研究贡献评价，不是 Lean 核验或数学成果认证。
+
+生产工作流 `.github/workflows/deploy-rh-observatory.yml` 默认保持静态站部署，不自动迁移数据库。仅当仓库变量 `ENABLE_OPEN_MATH_D1_MIGRATIONS=true` 且 `RHMATH_D1_DATABASE_ID` 等于既有 rhmath Pages 生产配置的 DB 绑定 ID 时，才依次执行四项开放数学迁移。必须事先备份目标库、核对绑定并确保部署令牌具有该数据库的 D1 编辑权限；不会自动创建新的 D1 库。若绑定不存在或不匹配则停止，避免误改其他项目数据库。启用迁移后生产验收要求独立服务健康接口返回 schema 0005。
+
+每次 GitHub 构建生成 `/open-math-release.json`（revision、openMathSchema、builtAt），生产工作流核对实际网站版本等于当轮 GITHUB_SHA，并检查主站和管理员页面标识。不启用迁移时只能认定静态版本核对成功，不能认定独立服务已上线。生产依然需实际访问和真实数据验证；全量翻译及 Lean 自动核验不因这些部署检查而自动完成。
+
 ## 书房与私人 AI 对话 sqrs
 
 此版本以 `sqrs.pages.dev` 线上公开网页及其引用的静态资源为底稿。公开首页保留书目筛选、搜索、查看详情和阅读札记，删除公开页面上的编辑、导入、删除和资料链接写入控件。首页导航新增「AI 对话」，页脚新增「站长后台」。
