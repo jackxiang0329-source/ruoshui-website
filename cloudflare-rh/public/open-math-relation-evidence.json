@@ -2,9 +2,9 @@
   "schema": 1,
   "lean": "4.24.0",
   "mathlib": "f897ebcf72cd16f89ab4577d0c826cd14afaafc7",
-  "runId": 46149873086,
-  "jobId": 140993984222,
-  "commit": "9f202e21a5ef4184c184eb99bca8213bcfa74d11",
+  "runId": 46150858069,
+  "jobId": 140996976477,
+  "commit": "ad65052c97a7cf3d4482107ca3f80a6a28034cb7",
   "scope": "Verified relations between exact catalog propositions; not a proof of their premises or a production verification record.",
   "rows": [
     {
@@ -447,7 +447,87 @@
         "propext"
       ],
       "status": "relation-compiled"
+    },
+    {
+      "id": "abs-add-sub-triangle-iff",
+      "name": "om_relation_30",
+      "left": "source-local-triangle-real",
+      "right": "source-local-real-abs-sub-triangle",
+      "relation": "iff",
+      "leftSha256": "9277883f67d00a7bf3fec6ed1e611f059dafc4d7c63abe4b7f73b87ddfb0b52b",
+      "rightSha256": "a16c9d7002dfd4a52cd35d28a4a1907646d425bed1bbf3a55237576f8e9f5840",
+      "proofSha256": "a167449f07bf0d9a25b5b9e22b0e883563b07e233916018c0019bff5149b9417",
+      "axioms": [
+        "propext",
+        "Classical.choice",
+        "Quot.sound"
+      ],
+      "status": "relation-compiled"
+    },
+    {
+      "id": "abs-reverse-full-iff",
+      "name": "om_relation_31",
+      "left": "source-local-absolute-reverse",
+      "right": "source-local-real-abs-full-reverse",
+      "relation": "iff",
+      "leftSha256": "33d1b4866bffb58fe94f3e284e77dfed420e30d2c39ccd25d6c0855f60b502d8",
+      "rightSha256": "d4ba2b7c6ec754a28c5957a387b173b8ebbeb3d05baec71ce97b4692958f69b0",
+      "proofSha256": "45056742000230c855eaf7dedf946ceed6cf3377d92e7f80426ce94ab6b2869c",
+      "axioms": [
+        "propext",
+        "Classical.choice",
+        "Quot.sound"
+      ],
+      "status": "relation-compiled"
+    },
+    {
+      "id": "square-nonnegative-sum-nonnegative-iff",
+      "name": "om_relation_32",
+      "left": "source-local-square-nonnegative",
+      "right": "source-local-real-square-sum-nonnegative",
+      "relation": "iff",
+      "leftSha256": "5cd4410fc460b29dad659dca564b12fe2df5a06b02d85c34dc1b69a4edb11524",
+      "rightSha256": "6697f0a839a3c78764518f41ea8239b2f36d40bd7c1b045f6e0d603d88bc7af5",
+      "proofSha256": "61e458a6c470da0e85690eac480b61296987cd1bdab360e8d2ab1d6af12f0c7c",
+      "axioms": [
+        "propext",
+        "Classical.choice",
+        "Quot.sound"
+      ],
+      "status": "relation-compiled"
+    },
+    {
+      "id": "square-nonnegative-fourth",
+      "name": "om_relation_33",
+      "left": "source-local-square-nonnegative",
+      "right": "source-local-real-fourth-nonnegative",
+      "relation": "implies",
+      "leftSha256": "5cd4410fc460b29dad659dca564b12fe2df5a06b02d85c34dc1b69a4edb11524",
+      "rightSha256": "9add54c2f131424ff6c9d56af23e8edad7fbdaca8898d0620c2d664b9c43c0eb",
+      "proofSha256": "c4d5ef18114a90a8f32d2ec55ef4017a201c77b01555f7ebd0433257a7aa7d24",
+      "axioms": [
+        "propext",
+        "Classical.choice",
+        "Quot.sound"
+      ],
+      "status": "relation-compiled"
+    },
+    {
+      "id": "parallelogram-implies-amgm",
+      "name": "om_relation_34",
+      "left": "source-local-real-parallelogram-identity",
+      "right": "source-local-real-amgm-two",
+      "relation": "implies",
+      "leftSha256": "9d7d2b6be9678400b9f371b343eaa2b4a7f91762656fc5b9b5fd7fab50137015",
+      "rightSha256": "d9fd01e2461b93b1bab7599adb43e44654cf036851aea34bb8d1b2a1b6235d96",
+      "proofSha256": "5a7bb1a12c62793e7b63b1f788b86200b929903327cccccf6411ecc298fe3c20",
+      "axioms": [
+        "propext",
+        "Classical.choice",
+        "Quot.sound"
+      ],
+      "status": "relation-compiled"
     }
   ],
-  "checkoutCommit": "92c8afa982cbbe9aea43f2700d407fc5a59a63ec"
+  "checkoutCommit": "c38fab19824217474cf72c53a90077ff9d7412a1"
 }

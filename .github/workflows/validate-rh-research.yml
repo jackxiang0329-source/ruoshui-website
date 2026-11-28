@@ -38,5 +38,6 @@ jobs:
             dist-rh/open-math-text-audit.json
             dist-rh/open-math-translation-queue.json
             dist-rh/open-math-source-dedup.json
+            dist-rh/open-math-v1-acceptance.json
           if-no-files-found: error
           retention-days: 14

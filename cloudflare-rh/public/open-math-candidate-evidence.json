@@ -2,10 +2,10 @@
   "schema": 1,
   "lean": "4.24.0",
   "mathlib": "f897ebcf72cd16f89ab4577d0c826cd14afaafc7",
-  "runId": 46149873086,
-  "jobId": 140993984222,
-  "commit": "9f202e21a5ef4184c184eb99bca8213bcfa74d11",
-  "scope": "102 catalog proposition statements typechecked in the recorded run; later targets remain pending. No proof of open conjectures is claimed.",
+  "runId": 46150858069,
+  "jobId": 140996976477,
+  "commit": "ad65052c97a7cf3d4482107ca3f80a6a28034cb7",
+  "scope": "116 catalog proposition statements typechecked in recorded CI; no proof of open conjectures is claimed.",
   "rows": [
     {
       "id": "source-local-goldbach",
@@ -516,7 +516,77 @@
       "id": "source-local-prime-quadruplets-04610",
       "leanTypeSha256": "f41db7e0a62553cb60cf8c37d7db37d8e2ee8eceb906a4cd1849dcec3da1a66e",
       "status": "candidate-typechecked"
+    },
+    {
+      "id": "source-local-irrational-pi-plus-e",
+      "leanTypeSha256": "70ddeae710ba8884bb7216efb9c2a5891fa9cf3599bc790bfed45e955c595106",
+      "status": "candidate-typechecked"
+    },
+    {
+      "id": "source-local-irrational-pi-over-e",
+      "leanTypeSha256": "715da87688c94e203ae8805c185992dd61fcf7c5a051b6ffd73fdf40ae102a93",
+      "status": "candidate-typechecked"
+    },
+    {
+      "id": "source-local-irrational-pi-times-e",
+      "leanTypeSha256": "b34440da514b7ce71333e08dfa4c385a5903ac6e10a47a6558e27d0db0434141",
+      "status": "candidate-typechecked"
+    },
+    {
+      "id": "source-local-irrational-log-pi",
+      "leanTypeSha256": "180064e25ba986a48ae95abeb46cf46aa67e40c114e353e441d7574ed0c6b458",
+      "status": "candidate-typechecked"
+    },
+    {
+      "id": "source-local-real-sqrt-nonnegative",
+      "leanTypeSha256": "ed9c9f8fccec0bdb0f5c16129d933a52ecfd3a4511826cbe235769ffeb670a87",
+      "status": "candidate-typechecked"
+    },
+    {
+      "id": "source-local-real-sqrt-square",
+      "leanTypeSha256": "46de78adab784f27cdc1a895ef0420a73e77ba13332876eb88456e0e5d614031",
+      "status": "candidate-typechecked"
+    },
+    {
+      "id": "source-local-real-abs-sub-triangle",
+      "leanTypeSha256": "a16c9d7002dfd4a52cd35d28a4a1907646d425bed1bbf3a55237576f8e9f5840",
+      "status": "candidate-typechecked"
+    },
+    {
+      "id": "source-local-real-abs-full-reverse",
+      "leanTypeSha256": "d4ba2b7c6ec754a28c5957a387b173b8ebbeb3d05baec71ce97b4692958f69b0",
+      "status": "candidate-typechecked"
+    },
+    {
+      "id": "source-local-real-parallelogram-identity",
+      "leanTypeSha256": "9d7d2b6be9678400b9f371b343eaa2b4a7f91762656fc5b9b5fd7fab50137015",
+      "status": "candidate-typechecked"
+    },
+    {
+      "id": "source-local-real-square-sum-nonnegative",
+      "leanTypeSha256": "6697f0a839a3c78764518f41ea8239b2f36d40bd7c1b045f6e0d603d88bc7af5",
+      "status": "candidate-typechecked"
+    },
+    {
+      "id": "source-local-real-square-sum-zero",
+      "leanTypeSha256": "1d3a517bb264caffd73d310a50e48b6225dfe97422e3c6c6abd3a7e48847c20a",
+      "status": "candidate-typechecked"
+    },
+    {
+      "id": "source-local-real-fourth-nonnegative",
+      "leanTypeSha256": "9add54c2f131424ff6c9d56af23e8edad7fbdaca8898d0620c2d664b9c43c0eb",
+      "status": "candidate-typechecked"
+    },
+    {
+      "id": "source-local-real-abs-neg",
+      "leanTypeSha256": "7bdbd6c411ef7c437269a618671cf0610ab64689460107b063d0a394417b3080",
+      "status": "candidate-typechecked"
+    },
+    {
+      "id": "source-local-real-product-square",
+      "leanTypeSha256": "2d416e5c19b8ba06663afb3733c8a01ed59ce4c3e5adeb12ade6af3bee444086",
+      "status": "candidate-typechecked"
     }
   ],
-  "checkoutCommit": "92c8afa982cbbe9aea43f2700d407fc5a59a63ec"
+  "checkoutCommit": "c38fab19824217474cf72c53a90077ff9d7412a1"
 }
