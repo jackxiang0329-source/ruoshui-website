@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "revision": "8a101c5fad18e9e9a9f57880e9d725ab7a7cfe93",
-  "total": 80,
+  "total": 99,
   "scope": "Chinese draft translations of licensed excerpts; not independently mathematically reviewed",
   "rows": [
     {
@@ -1480,6 +1480,348 @@
       "attribution": [
         "OEIS Foundation",
         "Sean A. Irvine"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A002312",
+      "sourceHash": "9def72d74400234f4912b4144123fde9308c8f0e6bc51b9f2b3a53dd1ebb5c7e",
+      "titleZh": "非 Størmer 数：最大素因数小于两倍原数",
+      "bodyZh": "这些数也满足 k^2 + 1 没有本原因子。由 Everest 与 Harman 的定理1.4，当 n 充分大时有 2.138n < a(n) < 10.6n。二人猜想 a(n) ~ cn，其中 c = 1/(1 - log 2) = 3.258....。",
+      "protectedFragments": [
+        "k^2 + 1",
+        "2.138n < a(n) < 10.6n",
+        "a(n) ~ cn",
+        "c = 1/(1 - log 2) = 3.258...."
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A002312",
+      "attribution": [
+        "OEIS Foundation",
+        "Charles R Greathouse IV"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A003016",
+      "sourceHash": "f3ac202263ce3431a8660bc63c27f928bcf2d09050b5b999fd83587d5e78736e",
+      "titleZh": "帕斯卡三角形中整数 n 的出现次数",
+      "bodyZh": "Singmaster 猜想该数列有界。",
+      "protectedFragments": [],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A003016",
+      "attribution": [
+        "OEIS Foundation",
+        "Michael J. Hardy"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A003592",
+      "sourceHash": "5ce5dcd37eeff08916d5949229f1e79d8bd7421ed25b246cdb705d1a6183f15a",
+      "titleZh": "仅含素因子2和5的正整数",
+      "bodyZh": "猜想：除1、4和12以外，每个正整数 n 都可写成有限多个形如 2^a*5^b + 1（a,b >= 0）的数之和，且其中任何一个数都不整除另一个。原文称已检验 n <= 3700。",
+      "protectedFragments": [
+        "2^a*5^b + 1",
+        "a,b >= 0",
+        "n <= 3700"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A003592",
+      "attribution": [
+        "OEIS Foundation",
+        "Zhi-Wei Sun"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A005384",
+      "sourceHash": "cdc11d26779a55389723a24e9c132dbf69d4d35ceb250ff5094f911be6cc9b66",
+      "titleZh": "索菲·热尔曼素数",
+      "bodyZh": "仿照与 A217788 有关的猜想，我们猜想对任意整数 n >= m > 0，存在无穷多个整数 b > a(n)，使 Sum_{k=m..n} a(k)*b^(n-k) 为素数。",
+      "protectedFragments": [
+        "A217788",
+        "n >= m > 0",
+        "b > a(n)",
+        "Sum_{k=m..n} a(k)*b^(n-k)"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A005384",
+      "attribution": [
+        "OEIS Foundation",
+        "Zhi-Wei Sun"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A007944",
+      "sourceHash": "2c42ee0a8de200ed1336e18f363737b8d2c42560a988d0557cca53ed6593ebde",
+      "titleZh": "前 n 个奇素数两两求和所覆盖的连续偶数上界",
+      "bodyZh": "更具体地，有 a(n) <= 2*prime(n+1)。在哥德巴赫猜想成立的假设下，有 a(n) >= prime(n+1) + 3。",
+      "protectedFragments": [
+        "a(n) <= 2*prime(n+1)",
+        "a(n) >= prime(n+1) + 3"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A007944",
+      "attribution": [
+        "OEIS Foundation",
+        "Charles R Greathouse IV"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A011848",
+      "sourceHash": "b0ec804ede0cb5910f65540a25ab1bf497d35b5eac1c1b2750514b81e6863654",
+      "titleZh": "二项式系数除以2后向下取整",
+      "bodyZh": "猜想：当 n = 2 时，a(n) 是满足 A123663(k) < A000217(n - 2) 的最大 k。原文的 n=2 条件照录，未自行修改。",
+      "protectedFragments": [
+        "n = 2",
+        "A123663(k) < A000217(n - 2)"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A011848",
+      "attribution": [
+        "OEIS Foundation",
+        "Peter Kagey"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A013640",
+      "sourceHash": "1ec47a633fdac7e93cb3d048d7c72784d3278413a154768c4ccfc35571f89c6e",
+      "titleZh": "构成单峰性猜想反例的20维单纯多面体 f 向量",
+      "bodyZh": "该向量不满足单峰性猜想，因为 a(11) > a(12) < a(13)。",
+      "protectedFragments": [
+        "a(11) > a(12) < a(13)"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A013640",
+      "attribution": [
+        "OEIS Foundation",
+        "Sean A. Irvine"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A014664",
+      "sourceHash": "14f29cf3af8716ab4517551e31f56b8f690583e7dc077aff7cee36e6c47433e3",
+      "titleZh": "2 模第 n 个素数的乘法阶",
+      "bodyZh": "也等于 A002326((pn-1)/2)。猜想：若 pn 不是 Wieferich 素数（1093, 3511, ...），则 A002326(((pn)^k-1)/2) = a(n)*(pn)^(k-1)。",
+      "protectedFragments": [
+        "A002326((pn-1)/2)",
+        "1093, 3511, ...",
+        "A002326(((pn)^k-1)/2) = a(n)*(pn)^(k-1)"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A014664",
+      "attribution": [
+        "OEIS Foundation",
+        "Vladimir Shevelev"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A020744",
+      "sourceHash": "cb9f22f1d61cf9f99995efbd22ceb0d6d7adb8176539a2c81c60343d958b0c10",
+      "titleZh": "Pisot 数列 P(8,10)、T(8,10)",
+      "bodyZh": "猜想：其偶数项可表示为四个素数之和（原文措辞简略，具体范围需核查完整定义）。",
+      "protectedFragments": [],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A020744",
+      "attribution": [
+        "OEIS Foundation",
+        "Charles R Greathouse IV"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A023048",
+      "sourceHash": "89c19caf5917f5e36f7e4900563f5a1fef3603413c239c079c68d924dbc63da4",
+      "titleZh": "最小正原根为 n 的最小素数（不存在则为0）",
+      "bodyZh": "若 n 是完全幂，则 a(n) = 0；原文认为反方向似乎只有在广义 Artin 猜想的假设下才成立。参见 Tomás Oliveira e Silva 的链接。",
+      "protectedFragments": [
+        "a(n) = 0"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A023048",
+      "attribution": [
+        "OEIS Foundation",
+        "Jianing Song"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A000073",
+      "sourceHash": "fe6a668347f4a8e8d7ea186795be392478a18598c086da99558dbab3284fab9e",
+      "titleZh": "三阶斐波那契数列",
+      "bodyZh": "猜想：对于正整数 k、n 以及 A106282 列出的所有素数 p，同余式 a(n*p^(k+1)) + a(n*p^k) + a(n*p^(k-1)) == 0 (mod p^k) 成立。",
+      "protectedFragments": [
+        "A106282",
+        "a(n*p^(k+1)) + a(n*p^k) + a(n*p^(k-1)) == 0 (mod p^k)"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A000073",
+      "attribution": [
+        "OEIS Foundation",
+        "Peter Bala"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A000265",
+      "sourceHash": "975c581c90203f4306cdecdc5770520013bfb2e08f7d0ec0aaa8d2907d59cd96",
+      "titleZh": "整数的最大奇因数",
+      "bodyZh": "猜想：a(n) = Sum_{k=0..n} A127793(n,k)*floor((k+2)/2)。原文称 Barry 的猜想已成立，参见 A127793 中 Fried 的链接。",
+      "protectedFragments": [
+        "a(n) = Sum_{k=0..n} A127793(n,k)*floor((k+2)/2)"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A000265",
+      "attribution": [
+        "OEIS Foundation",
+        "Paul Barry",
+        "Sela Fried"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A001481",
+      "sourceHash": "3c2f3196f0f5d18dcaf21c9e24be8b71820d71effc5e325d68cd4d9ef2c7e5d6",
+      "titleZh": "可表示为两个平方数之和的整数",
+      "bodyZh": "猜想：除 0+2, 0+4, 0+8, 0+16, ... 这一列情形外，该数列两个不同项之和永远不是2的幂。",
+      "protectedFragments": [
+        "0+2, 0+4, 0+8, 0+16, ..."
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A001481",
+      "attribution": [
+        "OEIS Foundation",
+        "J. Lowell"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A007497",
+      "sourceHash": "fa8a5b2311b91270958cab6bc110d571799cd55a2bfa5ea51c3cd3821a365a03",
+      "titleZh": "反复取正因数和得到的数列",
+      "bodyZh": "猜想：(1/2)*log(n) < a(n+1)/a(n) < 2*log(n)。另一个猜想：当 n > 34 时，a(n) == 0 mod 9。",
+      "protectedFragments": [
+        "(1/2)*log(n) < a(n+1)/a(n) < 2*log(n)",
+        "a(n) == 0 mod 9",
+        "n > 34"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A007497",
+      "attribution": [
+        "OEIS Foundation",
+        "Benoit Cloitre",
+        "Ivan N. Ianakiev"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A026377",
+      "sourceHash": "5e020c970cc90efd3df7c7e49e9a6fba6e235f895e83ad3384dd8a704621dcc2",
+      "titleZh": "整数串末项为4的计数数列",
+      "bodyZh": "猜想：n*(n+4)*a(n) - 3*(n+2)*(2*n+3)*a(n-1) + 5*(n+2)*(n+1)*a(n-2) = 0。",
+      "protectedFragments": [
+        "n*(n+4)*a(n) - 3*(n+2)*(2*n+3)*a(n-1) + 5*(n+2)*(n+1)*a(n-2) = 0"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A026377",
+      "attribution": [
+        "OEIS Foundation",
+        "R. J. Mathar"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A035337",
+      "sourceHash": "15066e5ade1469cda55f53578137f82067df19356cb9616da74e3773e398c93f",
+      "titleZh": "Wythoff 阵列第三列",
+      "bodyZh": "原文指出 Layman 猜想的公式 a(n) = 3*A003622(n)-n+1 = 3AA(n)-n+1 正确，因为已知 AA(n)+1 = B(n) = A(n)+n，其中 B = A001950，于是 3AA(n)-n+1 = 3B(n)-n-2 = 3A(n)+2n-2。",
+      "protectedFragments": [
+        "a(n) = 3*A003622(n)-n+1 = 3AA(n)-n+1",
+        "AA(n)+1 = B(n) = A(n)+n",
+        "B = A001950",
+        "3AA(n)-n+1 = 3B(n)-n-2 = 3A(n)+2n-2"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A035337",
+      "attribution": [
+        "OEIS Foundation",
+        "Michel Dekking"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A047241",
+      "sourceHash": "edce36d6ae6045b2a7dd3f042976c797009497b75f83ba177d0cb4c3d283c4d1",
+      "titleZh": "模6同余于1或3的整数",
+      "bodyZh": "猜想：12*a(n) 为链接中六边形与正方形扩展 n 次后的边界长度。正方形及六边形边长均为1（按某一单位）。当 n -> infinity 时，图案被认为趋于平面阿基米德网格 4.6.12。",
+      "protectedFragments": [
+        "12*a(n)",
+        "n -> infinity",
+        "4.6.12"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A047241",
+      "attribution": [
+        "OEIS Foundation",
+        "Kival Ngaokrajang"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A047881",
+      "sourceHash": "df762b06517a5bc2ce96068cbace141d15d00d91d2aeeab07cb21dde167fe44a",
+      "titleZh": "国际象棋马步计数阵列的方形部分和",
+      "bodyZh": "猜想：当 n > 11 时，a(n) = a(n-1) + a(n-2) - 2*a(n-5) + a(n-8) + a(n-9) - a(n-10)。",
+      "protectedFragments": [
+        "n > 11",
+        "a(n) = a(n-1) + a(n-2) - 2*a(n-5) + a(n-8) + a(n-9) - a(n-10)"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A047881",
+      "attribution": [
+        "OEIS Foundation",
+        "Chai Wah Wu"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A049481",
+      "sourceHash": "071d0762f6f90450914a0dcb17df17257799c1d054d733b47f96ca6960378362",
+      "titleZh": "相差30的素数对中的较小素数",
+      "bodyZh": "假设 Polignac 猜想及第一 Hardy–Littlewood 猜想成立，则 Limit_{n->oo} n*log(a(n))/primepi(a(n)) = (16/3)*A005597 = 3.52086...。",
+      "protectedFragments": [
+        "Limit_{n->oo} n*log(a(n))/primepi(a(n)) = (16/3)*A005597 = 3.52086..."
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A049481",
+      "attribution": [
+        "OEIS Foundation",
+        "Alain Rocchelli"
       ]
     }
   ]

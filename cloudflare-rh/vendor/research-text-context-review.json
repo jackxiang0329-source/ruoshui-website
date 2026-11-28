@@ -260,6 +260,42 @@
       ],
       "decision": "retain-pending-equivalence",
       "noteZh": "一个记录素数值，另一个记录产生素数的整数参数；共同的多项式无穷性断言可建立关联，需核对参数域与完整定义后方可归并数学命题，保留独立数列。"
+    },
+    {
+      "id": "7b3f3482dd33de65e2a53e71",
+      "records": [
+        "oeis:A281180",
+        "oeis:A281440"
+      ],
+      "decision": "retain-pending-equivalence",
+      "noteZh": "两数列由不同隐式生成函数（积分方程与双曲余弦方程）定义；共同的模周期界不意味着两个命题等价。"
+    },
+    {
+      "id": "84a5c4b1065c7ff83697b5fd",
+      "records": [
+        "oeis:A060254",
+        "oeis:A106628"
+      ],
+      "decision": "retain-pending-equivalence",
+      "noteZh": "连续合数之和为素数的计数对象与反常素数的定义不同；相同渐近式不能判定等价。"
+    },
+    {
+      "id": "8949e826520a59b229ed3a22",
+      "records": [
+        "oeis:A054408",
+        "oeis:A073659"
+      ],
+      "decision": "retain-pending-equivalence",
+      "noteZh": "第一条选择最小未出现正整数，第二条限制为偶数且规定初值；需证明两种贪心构造的关联，不能仅凭共同的偶数覆盖断言合并。"
+    },
+    {
+      "id": "899deae2b6906e99401dfcd2",
+      "records": [
+        "oeis:A192939",
+        "oeis:A192940"
+      ],
+      "decision": "retain-pending-equivalence",
+      "noteZh": "同一多项式约化后的常数项与一次项系数分别构成数列；共享递推式，仍须核对初值和递推域。"
     }
   ]
 }

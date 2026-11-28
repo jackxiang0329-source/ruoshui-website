@@ -322,6 +322,70 @@
       "statement": "任意实数 a、b 满足 |a|−|b|≤|a−b|。",
       "leanType": "∀ a b : ℝ, |a|-|b| ≤ |a-b|",
       "note": "单侧形式，不需要额外假设。"
+    },
+    {
+      "id": "source-local-sophie-germain-primes",
+      "title": "索菲·热尔曼素数无穷性猜想",
+      "category": "open-candidate",
+      "statement": "对于任意自然数 N，存在严格大于 N 的素数 p，使 2p+1 也是素数。",
+      "leanType": "∀ N : ℕ, ∃ p : ℕ, N < p ∧ Nat.Prime p ∧ Nat.Prime (2*p+1)",
+      "note": "不要求两个素数相邻。"
+    },
+    {
+      "id": "source-local-mersenne-primes",
+      "title": "梅森素数无穷性猜想",
+      "category": "open-candidate",
+      "statement": "对于任意自然数 N，存在严格大于 N 的素数 p，使 2 的 p 次幂减一为素数。",
+      "leanType": "∀ N : ℕ, ∃ p : ℕ, N < p ∧ Nat.Prime p ∧ Nat.Prime (2^p-1)",
+      "note": "指数与梅森素数的无上界条件一致。"
+    },
+    {
+      "id": "source-local-fermat-prime-finiteness",
+      "title": "费马素数有限性猜想",
+      "category": "open-candidate",
+      "statement": "存在自然数 N，使得每个大于 N 的自然数 n 对应的费马数 2^(2^n)+1 都不是素数。",
+      "leanType": "∃ N : ℕ, ∀ n : ℕ, N < n → ¬ Nat.Prime (2^(2^n)+1)",
+      "note": "仅表述有限性，不假定已知五个费马素数是全部。"
+    },
+    {
+      "id": "source-local-square-difference",
+      "title": "实数平方差恒等式",
+      "category": "known-calibration",
+      "statement": "任意实数 a、b 满足 (a+b)(a−b)=a²−b²。",
+      "leanType": "∀ a b : ℝ, (a+b)*(a-b)=a^2-b^2",
+      "note": "与整数平方差恒等式相关，但变量域不同。"
+    },
+    {
+      "id": "source-local-sum-cube-expansion",
+      "title": "整数立方和展开恒等式",
+      "category": "known-calibration",
+      "statement": "任意整数 a、b 满足 (a+b)³=a³+3a²b+3ab²+b³。",
+      "leanType": "∀ a b : ℤ, (a+b)^3=a^3+3*a^2*b+3*a*b^2+b^3",
+      "note": "整数环恒等式。"
+    },
+    {
+      "id": "source-local-real-square-convexity",
+      "title": "平方函数的中点凸性",
+      "category": "known-calibration",
+      "statement": "任意实数 a、b 满足 ((a+b)/2)²≤(a²+b²)/2。",
+      "leanType": "∀ a b : ℝ, ((a+b)/2)^2 ≤ (a^2+b^2)/2",
+      "note": "差值为 (a−b)²/4。"
+    },
+    {
+      "id": "source-local-abs-product",
+      "title": "实数绝对值乘法",
+      "category": "known-calibration",
+      "statement": "任意实数 a、b 满足 |ab|=|a||b|。",
+      "leanType": "∀ a b : ℝ, |a*b|=|a|*|b|",
+      "note": "经典已知定理。"
+    },
+    {
+      "id": "source-local-gcd-zero",
+      "title": "最大公因数与零",
+      "category": "known-calibration",
+      "statement": "任意自然数 n 满足 gcd(n,0)=n。",
+      "leanType": "∀ n : ℕ, Nat.gcd n 0 = n",
+      "note": "包含 n=0。"
     }
   ]
 }
