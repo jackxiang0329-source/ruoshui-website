@@ -1,0 +1,53 @@
+{
+  "schema": 1,
+  "rows": [
+    {
+      "id": "amgm-midpoint",
+      "left": "source-local-real-amgm-two",
+      "right": "source-local-real-square-convexity",
+      "relation": "iff",
+      "tactics": "constructor\n· intro h a b\n  have hh := h a b\n  nlinarith\n· intro h a b\n  have hh := h a b\n  nlinarith",
+      "noteZh": "同一二次不等式的两种实数形式；保留编号，验证双向蕴含。"
+    },
+    {
+      "id": "polignac-gap-eight",
+      "left": "source-local-polignac-general",
+      "right": "source-local-polignac-gap-eight",
+      "relation": "implies",
+      "tactics": "intro h\nexact h 8 (by decide) (by decide)",
+      "noteZh": "一般猜想蕴含间隔8特例，不反向合并。"
+    },
+    {
+      "id": "quadruplets-triplets",
+      "left": "source-local-prime-quadruplets",
+      "right": "source-local-prime-triplets-026",
+      "relation": "implies",
+      "tactics": "intro h N\nobtain ⟨p, hp, h0, h2, h6, h8⟩ := h N\nexact ⟨p, hp, h0, h2, h6⟩",
+      "noteZh": "四元组蕴含三元组。"
+    },
+    {
+      "id": "triplets-twin",
+      "left": "source-local-prime-triplets-026",
+      "right": "source-local-twin-primes",
+      "relation": "implies",
+      "tactics": "intro h N\nobtain ⟨p, hp, h0, h2, h6⟩ := h N\nexact ⟨p, hp, h0, h2⟩",
+      "noteZh": "三元组蕴含孪生素数目标。"
+    },
+    {
+      "id": "twin-unbounded",
+      "left": "source-local-twin-primes",
+      "right": "source-local-primes-unbounded",
+      "relation": "implies",
+      "tactics": "intro h N\nobtain ⟨p, hp, h0, h2⟩ := h N\nexact ⟨p, hp, h0⟩",
+      "noteZh": "条件蕴含，不证明孪生素数猜想。"
+    },
+    {
+      "id": "lagrange-cauchy",
+      "left": "source-local-real-lagrange-two",
+      "right": "source-local-cauchy-two",
+      "relation": "implies",
+      "tactics": "intro h a b c d\nhave hh := h a b c d\nnlinarith [sq_nonneg (a*d-b*c)]",
+      "noteZh": "拉格朗日恒等式给出柯西不等式。"
+    }
+  ]
+}

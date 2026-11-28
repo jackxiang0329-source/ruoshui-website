@@ -8,6 +8,8 @@ on:
       - 'cloudflare-rh/lean-runner/MathlibCalibration.lean'
       - 'cloudflare-rh/lean-runner/KnownTargetProofs.json'
       - 'cloudflare-rh/lean-runner/generate-known-proofs.py'
+      - 'cloudflare-rh/lean-runner/TargetRelations.json'
+      - 'cloudflare-rh/lean-runner/generate-relations.py'
       - 'cloudflare-rh/public/open-math-local-targets.json'
   pull_request:
     branches: [main]
@@ -108,4 +110,28 @@ jobs:
               row['axioms']=ax
               row['status']='known-calibration-compiled'
           print('KNOWN_TARGET_PROOFS_VERIFIED '+json.dumps(data))
+          PY
+
+      - name: Verify exact catalog proposition relations
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 cloudflare-rh/lean-runner/generate-relations.py "$RUNNER_TEMP/relations.json"
+          cd mathlib
+          lake env lean OMRelations.lean | tee "$RUNNER_TEMP/relations.log"
+          python3 - "$RUNNER_TEMP/relations.json" "$RUNNER_TEMP/relations.log" <<'PY'
+          import json,pathlib,re,sys
+          data=json.loads(pathlib.Path(sys.argv[1]).read_text())
+          log=pathlib.Path(sys.argv[2]).read_text()
+          assert not re.search(r'warning:.*(?:sorry|admit)|error:',log,re.I)
+          for row in data:
+              name=row['name']
+              a=re.findall(r"'"+name+r"' depends on axioms:\s*\[([^\]]*)\]",log)
+              b=re.findall(r"'"+name+r"' does not depend on any axioms",log)
+              assert len(a)+len(b)==1, name
+              ax=[x.strip() for x in a[0].split(',') if x.strip()] if a else []
+              assert set(ax)<={'propext','Classical.choice','Quot.sound'}
+              row['axioms']=ax
+              row['status']='relation-compiled'
+          print('TARGET_RELATIONS_VERIFIED '+json.dumps(data))
           PY
