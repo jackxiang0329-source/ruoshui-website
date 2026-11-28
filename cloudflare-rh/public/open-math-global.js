@@ -28,6 +28,7 @@ export function mergeIndexes(files,formal=null,unsolved=null){
   unsolvedCount=unsolved.published;for(const col of unsolved.collections||[])if(!collections.some(x=>x.title===col.title))collections.push(col);
  }
  const byErdos=new Map(rows.filter(x=>x.source==="Erdős Problems").map(x=>[x.number,x]));
+ const byGreen=new Map(rows.filter(x=>x.source==="Green\'s 100 Open Problems").map(x=>[x.number,x]));
  let formalCount=0,formalComplete=false,formalExpectedCount=0,formalSupportCount=0;
  const formalGroups={};
  if(formal?.schema===1&&formal.repository==="google-deepmind/formal-conjectures"&&/^[a-f0-9]{40}$/.test(formal.revision)&&Array.isArray(formal.files)){
@@ -35,7 +36,8 @@ export function mergeIndexes(files,formal=null,unsolved=null){
    formalCount++;const group=f.path.split("/").slice(0,2).join("/");formalGroups[group]=(formalGroups[group]||0)+1;
    if(f.path.startsWith("FormalConjecturesForMathlib/")){formalSupportCount++;continue}
    const entry={path:f.path,revision:formal.revision,local:"/open-math-formal/"+f.path,url:"https://github.com/google-deepmind/formal-conjectures/blob/"+formal.revision+"/"+f.path};const n=Number(f.path.match(/^FormalConjectures\/ErdosProblems\/(\d+)\.lean$/)?.[1]),erdos=byErdos.get(n);
-   if(erdos){erdos.formalFiles=[...(erdos.formalFiles||[]),entry]}else{if(seen.has(f.id))throw Error("重复形式化编号");seen.add(f.id);const title=f.path.split("/").at(-1).replace(/\.lean$/,"");rows.push({id:f.id,title,titleZh:title,source:"Formal Conjectures",fields:[],url:entry.url,locator:f.path,formalCollection:group,formalFiles:[entry],license:"Apache-2.0",sourceRecord:true})}
+   const green=byGreen.get(Number(f.path.match(/^FormalConjectures\/GreensOpenProblems\/(\d+)\.lean$/)?.[1]));const canonical=erdos||green;
+   if(canonical){canonical.formalFiles=[...(canonical.formalFiles||[]),entry]}else{if(seen.has(f.id))throw Error("重复形式化编号");seen.add(f.id);const title=f.path.split("/").at(-1).replace(/\.lean$/,"");rows.push({id:f.id,title,titleZh:title,source:"Formal Conjectures",fields:[],url:entry.url,locator:f.path,formalCollection:group,formalFiles:[entry],license:"Apache-2.0",sourceRecord:true})}
   }formalExpectedCount=Number.isSafeInteger(formal.expectedFiles)&&formal.expectedFiles>=formalCount?formal.expectedFiles:0;
   formalComplete=formal.complete===true&&formalExpectedCount>0&&formalExpectedCount===formalCount;
  }
