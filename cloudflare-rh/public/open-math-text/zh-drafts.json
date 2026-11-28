@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "revision": "8a101c5fad18e9e9a9f57880e9d725ab7a7cfe93",
-  "total": 162,
+  "total": 182,
   "scope": "Chinese draft translations of licensed excerpts; not independently mathematically reviewed",
   "rows": [
     {
@@ -2964,6 +2964,358 @@
       "attribution": [
         "OEIS Foundation",
         "Michel Dekking"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A005573",
+      "sourceHash": "f2e523411f7edfc14967cf72f7b5633566886c065cd4edd30ac39dd1bd087cea",
+      "titleZh": "立方格点上从原点出发且不低于 xy 平面的游走数",
+      "bodyZh": "猜想：a(n)= 6^n * hypergeom([1/2,-n],[2], 2/3)。",
+      "protectedFragments": [
+        "a(n)= 6^n * hypergeom([1/2,-n],[2], 2/3)"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A005573",
+      "attribution": [
+        "OEIS Foundation",
+        "Benjamin Phillabaum"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A014533",
+      "sourceHash": "0c6605c14e36ac17cf7a6dbfcb2c29dcb5a1cad6cb5e02ec49e63801f6f5af42",
+      "titleZh": "由 (1 + x + x^2)^n 的展开取距中心第4列所得数组",
+      "bodyZh": "猜想：-(n+7)*(n-1)*a(n) + (n+3)*(2*n+5)*a(n-1) + 3*(n+3)*(n+2)*a(n-2) = 0。",
+      "protectedFragments": [
+        "-(n+7)*(n-1)*a(n) + (n+3)*(2*n+5)*a(n-1) + 3*(n+3)*(n+2)*a(n-2) = 0"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A014533",
+      "attribution": [
+        "OEIS Foundation",
+        "R. J. Mathar"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A016069",
+      "sourceHash": "61fb8115fee023c260cb2f93635f8b985430c6d5457a69c2012f0f252dd7cb95",
+      "titleZh": "平方恰含两种不同数字的整数 k",
+      "bodyZh": "猜想：a(n) = ((n-1) mod 3 + 1)*10^(ceiling(n/3)-7)，当 n >= 34 时成立。",
+      "protectedFragments": [
+        "a(n) = ((n-1) mod 3 + 1)*10^(ceiling(n/3)-7)",
+        "n >= 34"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A016069",
+      "attribution": [
+        "OEIS Foundation",
+        "Chai Wah Wu"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A023365",
+      "sourceHash": "1ae4bed89e26e42ebbb77186bab3bba74d0fe4aa2310041e577b9e99e584b0be",
+      "titleZh": "数列 a(n) = 2^(3^(n-1))",
+      "bodyZh": "猜想：a(n+1) 是 b(n) = b(n-1)*(3/2 - b(n-1)^2) 的既约分母，初值 b(0) = 1/2。",
+      "protectedFragments": [
+        "a(n+1)",
+        "b(n) = b(n-1)*(3/2 - b(n-1)^2)",
+        "b(0) = 1/2"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A023365",
+      "attribution": [
+        "OEIS Foundation",
+        "Steven Finch"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A045637",
+      "sourceHash": "1342c0fdb8d082a4fe55a630ebbef326f1c1a35512033563cfd48f1e0b0f422d",
+      "titleZh": "形如 p^2 + 4 的素数，其中 p 为素数",
+      "bodyZh": "原摘录称在 Bunyakovsky 猜想下该数列无穷；此条件推论尚需核对，因为还要求 p 本身为素数。",
+      "protectedFragments": [],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A045637",
+      "attribution": [
+        "OEIS Foundation",
+        "Charles R Greathouse IV"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A054341",
+      "sourceHash": "4e0d60a0477be69b23ac408ec7904b11e858d1a32d8ae7246438326719814bae",
+      "titleZh": "三角阵 A054336 的行和（中心二项式卷积）",
+      "bodyZh": "猜想：2*(n+1)*a(n) +5*(-n-1)*a(n-1) +8*(-n+2)*a(n-2) +20*(n-2)*a(n-3)=0。",
+      "protectedFragments": [
+        "2*(n+1)*a(n) +5*(-n-1)*a(n-1) +8*(-n+2)*a(n-2) +20*(n-2)*a(n-3)=0"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A054341",
+      "attribution": [
+        "OEIS Foundation",
+        "R. J. Mathar"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A068869",
+      "sourceHash": "ef3291b635332905353b6dbb4b80a8ad221cf19ea1eda2f34ae934ddc2a8e90f",
+      "titleZh": "使 n! + k 为平方数的最小 k",
+      "bodyZh": "原作者猜想对 n >= 1, m >= 0，有 n! + n^2 != m^2（见 A004664）；依此，对于所有项均有 a(n) != n^2。",
+      "protectedFragments": [
+        "n! + n^2 != m^2",
+        "n >= 1, m >= 0",
+        "A004664",
+        "a(n) != n^2"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A068869",
+      "attribution": [
+        "OEIS Foundation",
+        "Alexander R. Povolotsky"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A071685",
+      "sourceHash": "efa0a85b85fd024d8ba6261a5b1b44f45e5e64e7c67345ed1a55ad4c0ba3b10a",
+      "titleZh": "与数字反转有关的非回文整数（原题名截断）",
+      "bodyZh": "猜想：每一项模100的剩余为1、12、78或89。",
+      "protectedFragments": [],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A071685",
+      "attribution": [
+        "OEIS Foundation",
+        "Harvey P. Dale"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A075077",
+      "sourceHash": "95146f02f99e4ceefdcc01df4b9df4383a580e8e1aeec3fe8ae75e5b7aadcd3c",
+      "titleZh": "由相邻项和为不同合数构造的贪心数列（原题名截断）",
+      "bodyZh": "猜想：对于 n > 6，有 n - 2 <= a(n) <= n + 1。",
+      "protectedFragments": [
+        "n > 6",
+        "n - 2 <= a(n) <= n + 1"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A075077",
+      "attribution": [
+        "OEIS Foundation",
+        "Robert Israel"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A081669",
+      "sourceHash": "84ffc9fc1ed71553e7f9586b3c6ce0720ff265539e08333f62ea72d53770fbf6",
+      "titleZh": "exp(2x)+exp(x)BesselI_0(2x) 的展开",
+      "bodyZh": "猜想：n*a(n) +(-6*n+5)*a(n-1) +(9*n-17)*a(n-2) +4*(n-1)*a(n-3) +12*(-n+3)*a(n-4)=0。",
+      "protectedFragments": [
+        "n*a(n) +(-6*n+5)*a(n-1) +(9*n-17)*a(n-2) +4*(n-1)*a(n-3) +12*(-n+3)*a(n-4)=0"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A081669",
+      "attribution": [
+        "OEIS Foundation",
+        "R. J. Mathar"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A082885",
+      "sourceHash": "c7d841a02f36ef2f357c031507b945a5586d89085a38800a563b672ef32ccb28",
+      "titleZh": "其后素数间隔大于平均间隔的素数",
+      "bodyZh": "猜想：Limit{N->oo} (Sum{n=1..N} a(n)) / (Sum_{n=1..N} prime(n)) = e（A001113）。",
+      "protectedFragments": [
+        "Limit{N->oo} (Sum{n=1..N} a(n)) / (Sum_{n=1..N} prime(n)) = e",
+        "A001113"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A082885",
+      "attribution": [
+        "OEIS Foundation",
+        "Alain Rocchelli"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A086853",
+      "sourceHash": "24d16542d16878b08ab371862dc6961995e5090b278fd19457e87a049a1bc8ea",
+      "titleZh": "长度 n 且恰有两个上升或下降相邻连续值的排列数",
+      "bodyZh": "猜想：(-514*n+2465)*a(n) +2*(257*n^2-955*n-1085)*a(n-1) +(-555*n^2+2483*n-1670)*a(n-2) +16*(-17*n^2+73*n-75)*a(n-3) +(354*n^2+528*n-2299)*a(n-4) +2*(-121*n^2+1045*n-1401)*a(n-5) +3*(67*n-115)*(n-4)*a(n-6)=0。",
+      "protectedFragments": [
+        "(-514*n+2465)*a(n) +2*(257*n^2-955*n-1085)*a(n-1) +(-555*n^2+2483*n-1670)*a(n-2) +16*(-17*n^2+73*n-75)*a(n-3) +(354*n^2+528*n-2299)*a(n-4) +2*(-121*n^2+1045*n-1401)*a(n-5) +3*(67*n-115)*(n-4)*a(n-6)=0"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A086853",
+      "attribution": [
+        "OEIS Foundation",
+        "R. J. Mathar"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A094405",
+      "sourceHash": "5bc6910ddc6a009605e62ea2dc8b7595b68f90ceca57cb9c047ea5dccd77efd1",
+      "titleZh": "数列 a(1) = 1，其后各项为此前各项和模 n",
+      "bodyZh": "猜想：对于任意初值 a(1)，递推 a(n) = (sum of previous terms) mod n（此前各项和模 n）最终恒定。原文称 a(1) = 1,...,941 时成立。",
+      "protectedFragments": [
+        "a(n) = (sum of previous terms) mod n",
+        "a(1) = 1,...,941"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A094405",
+      "attribution": [
+        "OEIS Foundation",
+        "Zak Seidov"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A100037",
+      "sourceHash": "6668b4cc5487078753694df5965a9e59f91f55465e2ceaa0aa711cd2fec69a52",
+      "titleZh": "自然数作为第二个子数列在 A100035 中出现的位置",
+      "bodyZh": "猜想：a(n) = 2*n^2 - n + 3。",
+      "protectedFragments": [
+        "a(n) = 2*n^2 - n + 3"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A100037",
+      "attribution": [
+        "OEIS Foundation",
+        "Ralf Stephan"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A106181",
+      "sourceHash": "27ddb8d9bf2dbfce1c62a4065001c6733ff21981ada4ef0dfa65110e0fe4ebb1",
+      "titleZh": "c(-x^2)(1+2x-sqrt(1+4x^2))/2 的展开，c(x) 为 A000108 的生成函数",
+      "bodyZh": "猜想：(n+2)*a(n) + n*a(n-1) + 4*(n-1)*a(n-2) + 4*(n-3)*a(n-3) = 0。",
+      "protectedFragments": [
+        "(n+2)*a(n) + n*a(n-1) + 4*(n-1)*a(n-2) + 4*(n-3)*a(n-3) = 0"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A106181",
+      "attribution": [
+        "OEIS Foundation",
+        "R. J. Mathar"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A113413",
+      "sourceHash": "26f49a3a8f6be41737b37b963208265bf63681d7b29f3e634de171c226e360cd",
+      "titleZh": "协调数列的 Riordan 数组",
+      "bodyZh": "猜想：对 0 <= k < n，有 T(n, k) = (Sum_{i=2..k+2} A137513(k+2, i) * (n-k)^(i-2)) / (k!)。",
+      "protectedFragments": [
+        "0 <= k < n",
+        "T(n, k) = (Sum_{i=2..k+2} A137513(k+2, i) * (n-k)^(i-2)) / (k!)"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A113413",
+      "attribution": [
+        "OEIS Foundation",
+        "Werner Schulte"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A116485",
+      "sourceHash": "775a43148a5690e77aedcb9617a373c6d7cf93ced37f1e30f8e57a99093bc2ae",
+      "titleZh": "S_n 中避免模式 12453（或等价地 31245）的排列数",
+      "bodyZh": "猜想：a(n) + A158423(n) = n!。原文另称猜想成立：只需证明 23145 与 31245 Wilf 等价，而二者互为逆排列。署名 Doron Zeilberger 与 Yonah Biers-Ariel，2019年2月26日。",
+      "protectedFragments": [
+        "a(n) + A158423(n) = n!",
+        "23145",
+        "31245"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A116485",
+      "attribution": [
+        "OEIS Foundation",
+        "Benedict W. J. Irwin"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A120069",
+      "sourceHash": "d6245fa322c2d185e9125eed16c55dd18fc1aa2901b3799c5ca5d006ff351360",
+      "titleZh": "涉及缩放 Catalan 数 A000108 的收敛级数部分和的分母",
+      "bodyZh": "猜想：a(n) = denominator(Catalan(n)/4^(n-1))。另有猜想：a(n) = 2^(A283208(n)-2)。",
+      "protectedFragments": [
+        "a(n) = denominator(Catalan(n)/4^(n-1))",
+        "a(n) = 2^(A283208(n)-2)"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A120069",
+      "attribution": [
+        "OEIS Foundation",
+        "Alexander Staunton",
+        "Groux Roland"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A121285",
+      "sourceHash": "b6d04dbf73558eecc3db00b855f5cfa9fdcafc8d29fa1e07b672fde77510f4e7",
+      "titleZh": "由二项式系数与二的幂定义的数列，a(0) = 1",
+      "bodyZh": "猜想：-(n-1)*(3*n^2-27*n+56)*a(n) +2*(n-5)*(3*n^2-12*n+5)*a(n-1) +4*(3*n^3-33*n^2+110*n-118)*a(n-2) -8*(n-3)*(3*n^2-21*n+32)*a(n-3)=0。",
+      "protectedFragments": [
+        "-(n-1)*(3*n^2-27*n+56)*a(n) +2*(n-5)*(3*n^2-12*n+5)*a(n-1) +4*(3*n^3-33*n^2+110*n-118)*a(n-2) -8*(n-3)*(3*n^2-21*n+32)*a(n-3)=0"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A121285",
+      "attribution": [
+        "OEIS Foundation",
+        "R. J. Mathar"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A121669",
+      "sourceHash": "9a447b9d25523ccdb7e54903a0956fc0e4a05b55c2f13ffcbe62aaaa484f5dd5",
+      "titleZh": "数字和为19、能被19整除且包含字符串19的整数",
+      "bodyZh": "猜想：不超过 10^n 的项数约为 k(n-1)(n-2)^(n-2)，其中 k 约为 e/(19e-19)。",
+      "protectedFragments": [
+        "10^n",
+        "k(n-1)(n-2)^(n-2)",
+        "e/(19e-19)"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A121669",
+      "attribution": [
+        "OEIS Foundation",
+        "Charles R Greathouse IV"
       ]
     }
   ]
