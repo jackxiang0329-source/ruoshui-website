@@ -3,9 +3,9 @@
   "scope": "known-calibration-only; not a proof of any open conjecture or a production verification record",
   "lean": "4.24.0",
   "mathlib": "f897ebcf72cd16f89ab4577d0c826cd14afaafc7",
-  "runId": 46148220306,
-  "jobId": 140988839463,
-  "commit": "4c6bd0c6263326c637324ae58c1f1fc0bda213cd",
+  "runId": 46149873086,
+  "jobId": 140993984222,
+  "commit": "9f202e21a5ef4184c184eb99bca8213bcfa74d11",
   "rows": [
     {
       "id": "source-local-pythagorean",
@@ -456,5 +456,6 @@
       ],
       "status": "known-calibration-compiled"
     }
-  ]
+  ],
+  "checkoutCommit": "92c8afa982cbbe9aea43f2700d407fc5a59a63ec"
 }

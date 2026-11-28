@@ -818,6 +818,70 @@
       "statement": "任意自然数 N 之后存在 p，使 p、p+4、p+6、p+10 均为素数。",
       "leanType": "∀ N : ℕ, ∃ p : ℕ, N < p ∧ Nat.Prime p ∧ Nat.Prime (p+4) ∧ Nat.Prime (p+6) ∧ Nat.Prime (p+10)",
       "note": "模式与 (0,2,6,8) 不同；是素数元组猜想的具体候选，不要求相邻。"
+    },
+    {
+      "id": "source-local-irrational-pi-plus-e",
+      "title": "π+e 的无理性",
+      "category": "open-candidate",
+      "statement": "圆周率与自然指数底数之和不是有理数。",
+      "leanType": "Irrational (Real.pi + Real.exp 1)",
+      "note": "参见 MathWorld, Pi（https://mathworld.wolfram.com/Pi.html）；独立重述，未声称已有证明。"
+    },
+    {
+      "id": "source-local-irrational-pi-over-e",
+      "title": "π/e 的无理性",
+      "category": "open-candidate",
+      "statement": "圆周率与自然指数底数之商不是有理数。",
+      "leanType": "Irrational (Real.pi / Real.exp 1)",
+      "note": "参见 MathWorld, Pi（https://mathworld.wolfram.com/Pi.html）；独立重述，未声称已有证明。"
+    },
+    {
+      "id": "source-local-irrational-pi-times-e",
+      "title": "πe 的无理性",
+      "category": "open-candidate",
+      "statement": "圆周率与自然指数底数之积不是有理数。",
+      "leanType": "Irrational (Real.pi * Real.exp 1)",
+      "note": "参见 arXiv:1310.7289（https://arxiv.org/abs/1310.7289）；独立重述，不能从两个因子各自无理直接推出。"
+    },
+    {
+      "id": "source-local-irrational-log-pi",
+      "title": "ln π 的无理性",
+      "category": "open-candidate",
+      "statement": "圆周率的自然对数不是有理数。",
+      "leanType": "Irrational (Real.log Real.pi)",
+      "note": "参见 MathWorld, Pi（https://mathworld.wolfram.com/Pi.html）；独立重述，未声称已有证明。"
+    },
+    {
+      "id": "source-local-real-sqrt-nonnegative",
+      "title": "实数平方根非负性",
+      "category": "known-calibration",
+      "statement": "任意实数 x，按 Mathlib 的全定义平方根约定，√x 非负。",
+      "leanType": "∀ x : ℝ, 0 ≤ Real.sqrt x",
+      "note": "已知定理；负实数在 Mathlib 中的平方根取0。"
+    },
+    {
+      "id": "source-local-real-sqrt-square",
+      "title": "非负实数平方根的平方",
+      "category": "known-calibration",
+      "statement": "对任意非负实数 x，(√x)²=x。",
+      "leanType": "∀ x : ℝ, 0 ≤ x → (Real.sqrt x)^2 = x",
+      "note": "已知定理；必须保留非负前提。"
+    },
+    {
+      "id": "source-local-real-abs-sub-triangle",
+      "title": "差的绝对值三角不等式",
+      "category": "known-calibration",
+      "statement": "任意实数 a,b，|a−b|≤|a|+|b|。",
+      "leanType": "∀ a b : ℝ, |a-b| ≤ |a|+|b|",
+      "note": "已知定理，与和的三角不等式可双向归约。"
+    },
+    {
+      "id": "source-local-real-abs-full-reverse",
+      "title": "绝对值的反向三角不等式（对称形式）",
+      "category": "known-calibration",
+      "statement": "任意实数 a,b，||a|−|b||≤|a−b|。",
+      "leanType": "∀ a b : ℝ, ||a|-|b|| ≤ |a-b|",
+      "note": "已知定理，与单侧反向三角不等式双向等价。"
     }
   ]
 }

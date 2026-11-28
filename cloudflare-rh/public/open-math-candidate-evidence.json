@@ -2,10 +2,10 @@
   "schema": 1,
   "lean": "4.24.0",
   "mathlib": "f897ebcf72cd16f89ab4577d0c826cd14afaafc7",
-  "runId": 46148220306,
-  "jobId": 140988839463,
-  "commit": "4c6bd0c6263326c637324ae58c1f1fc0bda213cd",
-  "scope": "All catalog proposition statements compiled with the pinned Lean/Mathlib toolchain. Typechecking only; no proof of open conjectures is claimed.",
+  "runId": 46149873086,
+  "jobId": 140993984222,
+  "commit": "9f202e21a5ef4184c184eb99bca8213bcfa74d11",
+  "scope": "102 catalog proposition statements typechecked in the recorded run; later targets remain pending. No proof of open conjectures is claimed.",
   "rows": [
     {
       "id": "source-local-goldbach",
@@ -486,6 +486,37 @@
       "id": "source-local-bunyakovsky-n3-plus-two",
       "leanTypeSha256": "c4ee9be3d8a92ca546ff3c671cb7891e58cc384386dd0ec85e5e84452d800e21",
       "status": "candidate-typechecked"
+    },
+    {
+      "id": "source-local-polignac-gap-4",
+      "leanTypeSha256": "b72e7f16f05d1b5e4b5e6587407714c7cb4c22f461a3adf34284bf63a436366b",
+      "status": "candidate-typechecked"
+    },
+    {
+      "id": "source-local-polignac-gap-6",
+      "leanTypeSha256": "bd8a3e4dbe72f1999bb28e68077ddad4413096ed308cbcdbaeafbfe2f1c0c071",
+      "status": "candidate-typechecked"
+    },
+    {
+      "id": "source-local-polignac-gap-10",
+      "leanTypeSha256": "fdc14670b3d67a14ce84bb28259aa7fcf26d51cd5d966badea969ef77c509920",
+      "status": "candidate-typechecked"
+    },
+    {
+      "id": "source-local-polignac-gap-12",
+      "leanTypeSha256": "47296f60612fd4371610f7ba37c901a9781cbbfd7bccbe565aa8956b7d863ff0",
+      "status": "candidate-typechecked"
+    },
+    {
+      "id": "source-local-prime-pair-gap-eight",
+      "leanTypeSha256": "9e24defc1726df0647067cf8a4f37d66f3826acf260bd3377cecd8ea304fc493",
+      "status": "candidate-typechecked"
+    },
+    {
+      "id": "source-local-prime-quadruplets-04610",
+      "leanTypeSha256": "f41db7e0a62553cb60cf8c37d7db37d8e2ee8eceb906a4cd1849dcec3da1a66e",
+      "status": "candidate-typechecked"
     }
-  ]
+  ],
+  "checkoutCommit": "92c8afa982cbbe9aea43f2700d407fc5a59a63ec"
 }

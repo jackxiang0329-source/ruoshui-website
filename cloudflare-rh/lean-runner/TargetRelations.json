@@ -240,6 +240,22 @@
       "relation": "implies",
       "tactics": "intro h N\nobtain ⟨p,hN,hp,h4,h6,_⟩ := h N\nexact ⟨p,hN,hp,h4,h6⟩",
       "noteZh": "舍去第四项得到三元组；仅登记单向蕴含。"
+    },
+    {
+      "id": "abs-add-sub-triangle-iff",
+      "left": "source-local-triangle-real",
+      "right": "source-local-real-abs-sub-triangle",
+      "relation": "iff",
+      "tactics": "constructor\n· intro h a b\n  simpa [sub_eq_add_neg] using h a (-b)\n· intro h a b\n  simpa [sub_eq_add_neg] using h a (-b)",
+      "noteZh": "取 b 的相反数即可双向转换；保留各自陈述和证据。"
+    },
+    {
+      "id": "abs-reverse-full-iff",
+      "left": "source-local-absolute-reverse",
+      "right": "source-local-real-abs-full-reverse",
+      "relation": "iff",
+      "tactics": "constructor\n· intro h a b\n  apply abs_le.mpr\n  constructor\n  · have hh := h b a\n    rw [abs_sub_comm b a] at hh\n    linarith\n  · exact h a b\n· intro h a b\n  exact (abs_le.mp (h a b)).2",
+      "noteZh": "交换变量取得另一个方向，利用绝对值上界的双侧刻画。"
     }
   ]
 }

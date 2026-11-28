@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "revision": "8a101c5fad18e9e9a9f57880e9d725ab7a7cfe93",
-  "total": 293,
+  "total": 303,
   "scope": "Chinese draft translations of licensed excerpts; not independently mathematically reviewed",
   "rows": [
     {
@@ -5234,6 +5234,192 @@
       "attribution": [
         "OEIS Foundation",
         "R. J. Mathar"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A175808",
+      "sourceHash": "180590e39b7c185b0e3720f80ef8009bcdebd8208cb4fb778fecef7c08bd93dc",
+      "titleZh": "包含1至 n 的所有自然数二进制表示的最短公共超串长度",
+      "bodyZh": "猜想：limsup a(n)/n = 2（上极限等于2）。",
+      "protectedFragments": [
+        "limsup a(n)/n = 2"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A175808",
+      "attribution": [
+        "OEIS Foundation",
+        "Liangzhou Chen"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A176832",
+      "sourceHash": "21cfb973c23d51f1ae4e6fffb63538a2b6b2bc76aca0efc33bd944f6f2e98d47",
+      "titleZh": "具有给定初值与参数的卷积递推数列",
+      "bodyZh": "猜想：(n+1)*a(n) +(-7*n+2)*a(n-1) +(-n+11)*a(n-2) +(31*n-98)*a(n-3) +4*(-10*n+41)*a(n-4) +16*(n-5)*a(n-5)=0。",
+      "protectedFragments": [
+        "(n+1)*a(n) +(-7*n+2)*a(n-1) +(-n+11)*a(n-2) +(31*n-98)*a(n-3) +4*(-10*n+41)*a(n-4) +16*(n-5)*a(n-5)=0"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A176832",
+      "attribution": [
+        "OEIS Foundation",
+        "R. J. Mathar"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A179648",
+      "sourceHash": "ab03871beab6a62e4586098a2ac8448722ce8a754cf40e428a9e1f37eb98d3a6",
+      "titleZh": "由 Catalan 数生成函数作有理代换并缩放得到的展开系数",
+      "bodyZh": "猜想：(n+1)*a(n) +2*(2n+1)*a(n-1) +4*(1-n)*a(n-2) +4*(5-2n)*a(n-3) +4*(n-3)*a(n-4)=0。",
+      "protectedFragments": [
+        "(n+1)*a(n) +2*(2n+1)*a(n-1) +4*(1-n)*a(n-2) +4*(5-2n)*a(n-3) +4*(n-3)*a(n-4)=0"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A179648",
+      "attribution": [
+        "OEIS Foundation",
+        "R. J. Mathar"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A182208",
+      "sourceHash": "b63f0d98a1518ce5fed9da5a75c6b59353c389ccab9ea6c7a5d59af6a56950f1",
+      "titleZh": "能被7整除的 Carmichael 数",
+      "bodyZh": "原文猜想任一被7整除的 Carmichael 数 C 可写作 C=7*(6m+1)*(6n+1) 或 C=7*(6m-1)*(6n-1)，其中 m,n 为自然数；不存在 C=7*(6m+1)*(6n-1) 的形式。原文称已检查前27项，且某些含多于3个素因子的数可同时有前两种形式，例如 41041 = 7*11*13*41 = 7*13*451（第一种）= 7*11*533 = 7*41*143（第二种）。后续注释称结论可由 Korselt 判据推出，仍需核对自然数下界及完整证明。",
+      "protectedFragments": [
+        "C=7*(6m+1)*(6n+1)",
+        "C=7*(6m-1)*(6n-1)",
+        "C=7*(6m+1)*(6n-1)",
+        "41041 = 7*11*13*41 = 7*13*451"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A182208",
+      "attribution": [
+        "OEIS Foundation",
+        "Charles R Greathouse IV"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A182336",
+      "sourceHash": "9431a17bb3016fbd01656cae48155ee82ea21ecd6c86bb6fb10f2f877ba65aaf",
+      "titleZh": "与 n 的汉明距离为4且不小于 n 的最小整数",
+      "bodyZh": "猜想：当 n > 96 时，n + 1 <= a(n) <= 9n/8 + 1。",
+      "protectedFragments": [
+        "n > 96",
+        "n + 1 <= a(n) <= 9n/8 + 1"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A182336",
+      "attribution": [
+        "OEIS Foundation",
+        "Charles R Greathouse IV"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A186240",
+      "sourceHash": "61e8ea12bb49b93fa0ae1d705bd54cc4eb491282368194a388e72921c08fa153",
+      "titleZh": "由三次隐式方程定义的生成函数系数",
+      "bodyZh": "猜想：6*(2*n+3)*(n+1)*a(n) +(277*n^2-191*n-162)*a(n-1) +6*(-155*n^2+305*n-126)*a(n-2) -4*(181*n-195)*(n-2)*a(n-3) -5304*(n-2)*(n-3)*a(n-4)=0。",
+      "protectedFragments": [
+        "6*(2*n+3)*(n+1)*a(n) +(277*n^2-191*n-162)*a(n-1) +6*(-155*n^2+305*n-126)*a(n-2) -4*(181*n-195)*(n-2)*a(n-3) -5304*(n-2)*(n-3)*a(n-4)=0"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A186240",
+      "attribution": [
+        "OEIS Foundation",
+        "R. J. Mathar"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A186752",
+      "sourceHash": "fabb32d12daa9efc5a03ed52e61441361a53a16eefb0ce6bc471d5bb8bd7445b",
+      "titleZh": "逆序置换在指定换位和旋转操作下的最短表示长度（题名截断）",
+      "bodyZh": "猜想：当 n>=4 时，a(n)=A186783(n)-2。原文称该猜想在 n<=13 时成立；有限验证不是一般证明。",
+      "protectedFragments": [
+        "n>=4",
+        "a(n)=A186783(n)-2",
+        "n<=13"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A186752",
+      "attribution": [
+        "OEIS Foundation",
+        "Dmitry Kamenetsky"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A189888",
+      "sourceHash": "496932b6219fc81221c001cb594658462f3780fd4b2cb7a77df4b290ec6cd303",
+      "titleZh": "A139602 的严格右侧最小值记录",
+      "bodyZh": "原文称 Dickson 猜想蕴含此数列有无穷多项。该结论是条件性的，尚需核查具体归约。",
+      "protectedFragments": [],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A189888",
+      "attribution": [
+        "OEIS Foundation",
+        "Charles R Greathouse IV"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A190272",
+      "sourceHash": "6ad38f6e68586190d4974d4237ffa4bd55e28f5ddee1f751e838d28a5481b37a",
+      "titleZh": "满足给定算术导数与半素数条件的整数",
+      "bodyZh": "原文称假定 Dickson 猜想，该数列无穷，且对任意固定素数 p，有无穷多项能被 p 整除。其与 Rassias 猜想有关：对任意奇素数 p，存在素数 q < r，使 p*q = q+r+1；取 n = q*r, a = q+r+1。数列还包括 p = q 或 p = r 的情形。原文提出去除半素数限制或允许 gcd(n,a)=1 的推广，并称一般形式 n' = a + 1 涉及 Primary Pseudoperfect 数，即 n' = n-1（A054377）；此处符号与前面题名的 n' = a -1 需要核查，不擅自修订。",
+      "protectedFragments": [
+        "q < r",
+        "p*q = q+r+1",
+        "n = q*r, a = q+r+1",
+        "p = q",
+        "p = r",
+        "gcd(n,a)=1",
+        "n' = a + 1",
+        "n' = n-1"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A190272",
+      "attribution": [
+        "OEIS Foundation",
+        "Charles R Greathouse IV"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A194688",
+      "sourceHash": "f2c11802809b1fe51328e5adc34e0f93dd26b84b1b269a479b2d0a2c000943e4",
+      "titleZh": "二进制表示以奇数个零结尾的数列 A036554 的一阶差分",
+      "bodyZh": "猜想：从第0步的 {4} 开始，在第 n 步若 a(n)=4 就追加 {2,2,4}，若 a(n)=2 就追加 {4}。原文称已核验数千项；等价表述为从4开始的替换规则 2->4, 4->422 的不动点。后续注释指出 A036554 = 2*A003159，并称猜想可由 Allouche、Shallit 与 Skordev 2005 年论文第13页推出；待文献复核。",
+      "protectedFragments": [
+        "{4}",
+        "a(n)=4",
+        "{2,2,4}",
+        "a(n)=2",
+        "2->4, 4->422",
+        "A036554 = 2*A003159"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A194688",
+      "attribution": [
+        "OEIS Foundation",
+        "Michel Dekking"
       ]
     }
   ]

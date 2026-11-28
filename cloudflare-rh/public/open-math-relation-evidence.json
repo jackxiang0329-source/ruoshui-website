@@ -2,9 +2,9 @@
   "schema": 1,
   "lean": "4.24.0",
   "mathlib": "f897ebcf72cd16f89ab4577d0c826cd14afaafc7",
-  "runId": 46148220306,
-  "jobId": 140988839463,
-  "commit": "4c6bd0c6263326c637324ae58c1f1fc0bda213cd",
+  "runId": 46149873086,
+  "jobId": 140993984222,
+  "commit": "9f202e21a5ef4184c184eb99bca8213bcfa74d11",
   "scope": "Verified relations between exact catalog propositions; not a proof of their premises or a production verification record.",
   "rows": [
     {
@@ -335,6 +335,119 @@
         "Quot.sound"
       ],
       "status": "relation-compiled"
+    },
+    {
+      "id": "polignac-general-gap-4",
+      "name": "om_relation_22",
+      "left": "source-local-polignac-general",
+      "right": "source-local-polignac-gap-4",
+      "relation": "implies",
+      "leftSha256": "8e9298c85bf9ffa799b242274aa5398ed1cb3e00c16ac5bb25af86f60b6091a1",
+      "rightSha256": "b72e7f16f05d1b5e4b5e6587407714c7cb4c22f461a3adf34284bf63a436366b",
+      "proofSha256": "2dc16e1c70103e18da12d627054877b7faa87408ecd9490f4f02914a6f4ded07",
+      "axioms": [
+        "propext"
+      ],
+      "status": "relation-compiled"
+    },
+    {
+      "id": "polignac-general-gap-6",
+      "name": "om_relation_23",
+      "left": "source-local-polignac-general",
+      "right": "source-local-polignac-gap-6",
+      "relation": "implies",
+      "leftSha256": "8e9298c85bf9ffa799b242274aa5398ed1cb3e00c16ac5bb25af86f60b6091a1",
+      "rightSha256": "bd8a3e4dbe72f1999bb28e68077ddad4413096ed308cbcdbaeafbfe2f1c0c071",
+      "proofSha256": "8b85b8b13240c54295a724e0ef8723fa349a204cda19df4f9feacec292bffd78",
+      "axioms": [
+        "propext"
+      ],
+      "status": "relation-compiled"
+    },
+    {
+      "id": "polignac-general-gap-10",
+      "name": "om_relation_24",
+      "left": "source-local-polignac-general",
+      "right": "source-local-polignac-gap-10",
+      "relation": "implies",
+      "leftSha256": "8e9298c85bf9ffa799b242274aa5398ed1cb3e00c16ac5bb25af86f60b6091a1",
+      "rightSha256": "fdc14670b3d67a14ce84bb28259aa7fcf26d51cd5d966badea969ef77c509920",
+      "proofSha256": "420f4bdf0b1e840db349a5547e47d86500c19566c6fb6f747be8d70be76407af",
+      "axioms": [
+        "propext"
+      ],
+      "status": "relation-compiled"
+    },
+    {
+      "id": "polignac-general-gap-12",
+      "name": "om_relation_25",
+      "left": "source-local-polignac-general",
+      "right": "source-local-polignac-gap-12",
+      "relation": "implies",
+      "leftSha256": "8e9298c85bf9ffa799b242274aa5398ed1cb3e00c16ac5bb25af86f60b6091a1",
+      "rightSha256": "47296f60612fd4371610f7ba37c901a9781cbbfd7bccbe565aa8956b7d863ff0",
+      "proofSha256": "9dd6599c2f3fa9d8b09f6a767dd7f314617e032e0f08151df51ba24e803e6fff",
+      "axioms": [
+        "propext"
+      ],
+      "status": "relation-compiled"
+    },
+    {
+      "id": "polignac-gap-4-implies-pair",
+      "name": "om_relation_26",
+      "left": "source-local-polignac-gap-4",
+      "right": "source-local-cousin-primes",
+      "relation": "implies",
+      "leftSha256": "b72e7f16f05d1b5e4b5e6587407714c7cb4c22f461a3adf34284bf63a436366b",
+      "rightSha256": "98ee91cb5a9b743e98e5e21b97233e29ae2fc78eba94c4297a06600977d8282e",
+      "proofSha256": "a2173bff6a1fdfe14d7f01853237cf51b5b64a02d8d034159e8694eab748cab5",
+      "axioms": [
+        "propext"
+      ],
+      "status": "relation-compiled"
+    },
+    {
+      "id": "polignac-gap-6-implies-pair",
+      "name": "om_relation_27",
+      "left": "source-local-polignac-gap-6",
+      "right": "source-local-sexy-primes",
+      "relation": "implies",
+      "leftSha256": "bd8a3e4dbe72f1999bb28e68077ddad4413096ed308cbcdbaeafbfe2f1c0c071",
+      "rightSha256": "c9dee11268a7164a28def02cc6485232a340791cc891f0f20337c8d1f98ef73d",
+      "proofSha256": "a2173bff6a1fdfe14d7f01853237cf51b5b64a02d8d034159e8694eab748cab5",
+      "axioms": [
+        "propext"
+      ],
+      "status": "relation-compiled"
+    },
+    {
+      "id": "polignac-eight-implies-pair",
+      "name": "om_relation_28",
+      "left": "source-local-polignac-gap-eight",
+      "right": "source-local-prime-pair-gap-eight",
+      "relation": "implies",
+      "leftSha256": "73c5b56b485b1f4c91d35e17dad6b59bd4b465dcf529cdbf45e8b6fd7b1c2faf",
+      "rightSha256": "9e24defc1726df0647067cf8a4f37d66f3826acf260bd3377cecd8ea304fc493",
+      "proofSha256": "a2173bff6a1fdfe14d7f01853237cf51b5b64a02d8d034159e8694eab748cab5",
+      "axioms": [
+        "propext"
+      ],
+      "status": "relation-compiled"
+    },
+    {
+      "id": "quad-04610-implies-triplet-046",
+      "name": "om_relation_29",
+      "left": "source-local-prime-quadruplets-04610",
+      "right": "source-local-prime-triplets-046",
+      "relation": "implies",
+      "leftSha256": "f41db7e0a62553cb60cf8c37d7db37d8e2ee8eceb906a4cd1849dcec3da1a66e",
+      "rightSha256": "003b470632f0198161469b8ba7a5ef754b618331838831e4f09e39a77a17aba8",
+      "proofSha256": "4eaf593878a487d867d93ea1701d252c829dc46bf52e16ac18607bddf3b7cf72",
+      "axioms": [
+        "propext"
+      ],
+      "status": "relation-compiled"
     }
-  ]
+  ],
+  "checkoutCommit": "92c8afa982cbbe9aea43f2700d407fc5a59a63ec"
 }

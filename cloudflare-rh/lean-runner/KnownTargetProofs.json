@@ -157,6 +157,22 @@
     {
       "id": "source-local-fibonacci-coprime",
       "tactics": "intro n\nexact Nat.fib_coprime_fib_succ n"
+    },
+    {
+      "id": "source-local-real-sqrt-nonnegative",
+      "tactics": "intro x\nexact Real.sqrt_nonneg x"
+    },
+    {
+      "id": "source-local-real-sqrt-square",
+      "tactics": "intro x hx\nexact Real.sq_sqrt hx"
+    },
+    {
+      "id": "source-local-real-abs-sub-triangle",
+      "tactics": "intro a b\nsimpa [sub_eq_add_neg] using (abs_add_le a (-b))"
+    },
+    {
+      "id": "source-local-real-abs-full-reverse",
+      "tactics": "intro a b\napply abs_le.mpr\nconstructor\n· have h : |b| - |a| ≤ |b-a| := by\n    calc\n      |b| - |a| ≤ |b-a| := by\n        have h' : |b| ≤ |b-a| + |a| := by\n          calc\n            |b| = |(b-a)+a| := by rw [sub_add_cancel]\n            _ ≤ |b-a| + |a| := abs_add_le _ _\n        linarith\n  rw [abs_sub_comm b a] at h\n  linarith\n· have h : |a| ≤ |a-b| + |b| := by\n    calc\n      |a| = |(a-b)+b| := by rw [sub_add_cancel]\n      _ ≤ |a-b| + |b| := abs_add_le _ _\n  linarith"
     }
   ]
 }
