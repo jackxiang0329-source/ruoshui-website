@@ -1,6 +1,11 @@
 name: Deploy math observatory to rhmath Pages
 on:
   workflow_dispatch:
+    inputs:
+      release_v1:
+        description: '正式 V1.0 发布：强制数据门禁及独立 D1 验收；人工验收需先完成'
+        type: boolean
+        default: false
   push:
     branches: [main]
     paths:
@@ -50,6 +55,14 @@ jobs:
           node -e 'const d=require("./dist-rh/open-math-formal-declarations.json");if(!d.complete||d.sourceFiles!==2168||d.counts.researchOpen<1000||d.counts.total!==d.rows.length)throw Error("Declaration inventory incomplete");console.log(JSON.stringify(d.counts))'
           node -e 'const d=require("./dist-rh/open-math-thesis-index.json");if(d.entries.length!==5035)throw Error("Thesis index incomplete")'
           node -e 'const d=require("./dist-rh/open-math-unsolved-index.json");if(d.published!==17614||d.archived!==1417||d.rows.length+d.aliases.length!==17614)throw Error("UnsolvedMath metadata incomplete")'
+      - name: Enforce strict V1.0 data and production gates
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.release_v1 }}
+        env:
+          ENABLE_OPEN_MATH_D1_MIGRATIONS: ${{ vars.ENABLE_OPEN_MATH_D1_MIGRATIONS }}
+        run: |
+          test "$GITHUB_REF" = refs/heads/main
+          test "$ENABLE_OPEN_MATH_D1_MIGRATIONS" = true
+          node scripts/rhmath-v1-acceptance.mjs --strict
       - name: Verify account authorization and production project
         run: |
           set -euo pipefail
