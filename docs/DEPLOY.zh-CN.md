@@ -73,6 +73,29 @@ node cloudflare-rh/scripts/translate-open-math.mjs --offset 0 --limit 20 --out d
 
 当前限制：独立 Lean 内核执行器、完整原站活动流复现、多智能体同题并行角色分配尚未启用；本站数据与原站贡献完全分离。生产部署成功必须以实际页面与 API 响应为准；现有 v3.3.0 ZIP 不包含这些新增开发源码。
 
+
+### 独立 Lean 核验与可视化审核（开发增量）
+站长入口：`/open-math-admin.html`。管理员令牌只保留于页面运行内存，不写入浏览器持久存储；离开页面或断开连接时清除。生产 D1 还需执行 `cloudflare-rh/migrations/0003_open_math_verification.sql`，此前必须完成 0002。没有迁移或 Docker 环境时不得报告核验已上线。
+
+离线核验工作流：
+1. 管理员从待审核提交中独立审查目标数学陈述、归约条件和 Lean 形式化的对应关系，制作可信 harness，不能从提交者提供的声明直接构造目标。例如仅用于自测的形式如下（不是任何研究问题的正式陈述）：
+   ```lean
+   import Mathlib
+   theorem om_target : True := by
+     __OM_TACTICS__
+   #print axioms om_target
+   ```
+2. 审核后台选择 harness 文件，计算 SHA-256 后导出核验任务包。提交内容必须是受限的 tactic 片段（例如 `trivial`），不是完整 Lean 文件。当前策略只允许部分常用 tactic，复杂嵌套及自定义语法可能被拒绝，不能视为数学反例。
+3. 管理员准备经过审查且已拉取的 Lean/Mathlib 镜像，固定至不可变 SHA-256 摘要。镜像的 `/usr/local/bin/om-check` 必须在预先构建的 mathlib 项目上下文中以 lean 检查传入的文件路径，并原样返回退出码及输出；禁止读取密钥或连接外部服务。运行器不会自行拉取镜像。生产应使用隔离专用宿主、最小权限和常规容器安全策略；容器隔离不是绝对安全保证。
+   ```sh
+   node cloudflare-rh/scripts/verify-open-math.mjs --job job.json --harness reviewed.lean --image registry/name@sha256:YOUR_DIGEST --operator "真实审核人" --out verification-report.json
+   ```
+   镜像摘要示例为占位符。真实运行限制：无网络、只读文件系统、非 root、2 GiB 内存、2 CPU、90 秒超时、有限输出。接受编译通过状态还要求读取目标定理的公理清单，且只允许 propext、Classical.choice、Quot.sound。
+4. 审核后台导入 JSON 报告。记录绑定提交哈希、原文哈希、上游版本、harness 哈希与镜像摘要；重复记录被拒绝。报告由管理员上传，尚无远端可信签名或自动调度，不能将其当作不可伪造的证明凭证。报告本身也不会自动关闭任务或宣布解决原题。
+5. 区分编译通过、数学陈述一致性、独立专家复审与原创成果认定。若当前镜像不存在或执行失败，应真实记录失败。
+
+构建新增运行器策略自测（不调用 Docker 或 Lean）及 SQLite 核验记录回归测试。生产环境尚需真实 Lean 正反例、错误陈述、容器逃逸风险评估和端到端测试。
+
 ## 书房与私人 AI 对话 sqrs
 
 此版本以 `sqrs.pages.dev` 线上公开网页及其引用的静态资源为底稿。公开首页保留书目筛选、搜索、查看详情和阅读札记，删除公开页面上的编辑、导入、删除和资料链接写入控件。首页导航新增「AI 对话」，页脚新增「站长后台」。
