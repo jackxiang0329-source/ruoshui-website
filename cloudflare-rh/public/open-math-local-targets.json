@@ -386,6 +386,70 @@
       "statement": "任意自然数 n 满足 gcd(n,0)=n。",
       "leanType": "∀ n : ℕ, Nat.gcd n 0 = n",
       "note": "包含 n=0。"
+    },
+    {
+      "id": "source-local-factorial-plus-one-primes",
+      "title": "阶乘加一素数无穷性猜想",
+      "category": "open-candidate",
+      "statement": "对每个自然数 N，存在 n>N，使 n!+1 为素数。",
+      "leanType": "∀ N : ℕ, ∃ n : ℕ, N < n ∧ Nat.Prime (Nat.factorial n + 1)",
+      "note": "不声称每个阶乘加一都是素数；待核对研究文献与形式化。"
+    },
+    {
+      "id": "source-local-wilson-primes",
+      "title": "威尔逊素数无穷性猜想",
+      "category": "open-candidate",
+      "statement": "对每个自然数 N，存在素数 p>N，使 p² 整除 (p−1)!+1。",
+      "leanType": "∀ N : ℕ, ∃ p : ℕ, N < p ∧ Nat.Prime p ∧ p ^ 2 ∣ Nat.factorial (p - 1) + 1",
+      "note": "比威尔逊定理的模 p 同余更强；仅为开放候选。"
+    },
+    {
+      "id": "source-local-wieferich-primes-base-two",
+      "title": "底数 2 的 Wieferich 素数无穷性猜想",
+      "category": "open-candidate",
+      "statement": "对每个自然数 N，存在奇素数 p>N，使 p² 整除 2^(p−1)−1。",
+      "leanType": "∀ N : ℕ, ∃ p : ℕ, N < p ∧ 2 < p ∧ Nat.Prime p ∧ p ^ 2 ∣ 2 ^ (p - 1) - 1",
+      "note": "限定底数 2；自然数减法在 p>2 时不截断。此处仅提出无穷性研究候选。"
+    },
+    {
+      "id": "source-local-prime-triplets-026",
+      "title": "素数三元组 (0,2,6) 无穷性猜想",
+      "category": "open-candidate",
+      "statement": "对每个自然数 N，存在 p>N，使 p、p+2、p+6 均为素数。",
+      "leanType": "∀ N : ℕ, ∃ p : ℕ, N < p ∧ Nat.Prime p ∧ Nat.Prime (p + 2) ∧ Nat.Prime (p + 6)",
+      "note": "强于孪生素数无穷性；不能将二者直接归并。不要求三者为连续素数。"
+    },
+    {
+      "id": "source-local-gcd-divides-both",
+      "title": "最大公因数整除两个参数",
+      "category": "known-calibration",
+      "statement": "任意自然数 a、b 的最大公因数同时整除 a 和 b。",
+      "leanType": "∀ a b : ℕ, Nat.gcd a b ∣ a ∧ Nat.gcd a b ∣ b",
+      "note": "包含零参数；经典已知定理。"
+    },
+    {
+      "id": "source-local-int-divisibility-transitive",
+      "title": "整数整除关系的传递性",
+      "category": "known-calibration",
+      "statement": "任意整数 a、b、c，若 a 整除 b 且 b 整除 c，则 a 整除 c。",
+      "leanType": "∀ a b c : ℤ, a ∣ b → b ∣ c → a ∣ c",
+      "note": "不限制整数符号，也不要求非零。"
+    },
+    {
+      "id": "source-local-real-abs-sub-symm",
+      "title": "实数绝对差的对称性",
+      "category": "known-calibration",
+      "statement": "任意实数 a、b 满足 |a−b|=|b−a|。",
+      "leanType": "∀ a b : ℝ, |a - b| = |b - a|",
+      "note": "与反三角不等式相关，但不是同一陈述。"
+    },
+    {
+      "id": "source-local-real-product-nonneg",
+      "title": "非负实数乘积非负",
+      "category": "known-calibration",
+      "statement": "任意非负实数 a、b 的乘积非负。",
+      "leanType": "∀ a b : ℝ, 0 ≤ a → 0 ≤ b → 0 ≤ a * b",
+      "note": "用于检查假设绑定及有序环推理。"
     }
   ]
 }
