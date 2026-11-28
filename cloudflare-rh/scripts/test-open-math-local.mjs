@@ -48,6 +48,8 @@ try{
  assert.equal((await req("admin/translation",{...tr,statement_hash:"0".repeat(64)},admin)).status,409);
  await ok("admin/translation",{...tr,state:"reviewed",reviewer:"审校者",publication_authorized:true},admin);
  assert.equal((await ok(query)).translation.title_zh,"示例");
+ assert.equal((await req("admin/translation",{...tr,title_zh:"被覆盖的草稿"},admin)).status,409);
+ assert.equal((await ok(query)).translation.title_zh,"示例");
  assert.equal((await ok("stats")).translations.problems,1);
  assert.ok(!JSON.stringify(await ok("tasks")).includes(a.token));
 }finally{globalThis.fetch=original;sqlite.close()}
