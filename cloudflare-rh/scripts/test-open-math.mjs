@@ -185,13 +185,13 @@ const offlineModuleURL='data:text/javascript;base64,'+Buffer.from(await readFile
 const globalModule=await import('data:text/javascript;base64,'+Buffer.from(globalSrc.replace('./open-math-offline.js',offlineModuleURL)).toString('base64'));
 const indexFiles=await Promise.all(['open-math-erdos-index.json','open-math-global-index.json'].map(async f=>JSON.parse(await readFile(new URL('../public/'+f,import.meta.url),'utf8'))));
 const merged=globalModule.mergeIndexes(indexFiles);
-assert.equal(merged.rows.length,1351);
+assert.equal(merged.rows.length,1702);
 assert.equal(indexFiles[0].rows.length,1221);
 assert.equal(indexFiles[0].rows.reduce((s,r)=>s+r.oeis.length,0),564);
 assert.equal(merged.rows.filter(x=>x.source==="Green's 100 Open Problems").length,100);
 assert.equal(merged.rows.filter(x=>x.source==="Hilbert's Problems").length,23);
 assert.equal(merged.rows.filter(x=>x.source==="Millennium Prize").length,7);
-assert.equal(new Set(merged.rows.map(r=>r.id)).size,1351);
+assert.equal(new Set(merged.rows.map(r=>r.id)).size,1702);
 assert.throws(()=>globalModule.mergeIndexes([indexFiles[0],indexFiles[0]]),/重复/);
 const cat=(q={},raw="")=>globalModule.globalCatalog(guides,merged,new URLSearchParams(q),raw);
 assert.equal(cat({source:'Erdős Problems'}).total,1221);
@@ -213,13 +213,13 @@ const thesisIndex=JSON.parse(await readFile(new URL('../public/open-math-thesis-
 const formalSeed=JSON.parse(await readFile(new URL('../public/open-math-formal-seed.json',import.meta.url),'utf8'));
 const formalManifest={schema:1,repository:formalSeed.repository,revision:formalSeed.revision,complete:false,files:formalSeed.records.map((f,i)=>({id:"source-formal-"+i.toString(16).padStart(24,"0"),path:f.path}))};
 const expanded=globalModule.mergeIndexes([...indexFiles,thesisIndex],formalManifest);
-assert.equal(expanded.rows.length,6386);
+assert.equal(expanded.rows.length,6737);
 assert.equal(expanded.formalCount,12);
 assert.equal(expanded.formalComplete,false);
 assert.equal(expanded.complete,true);
 assert.equal(expanded.rows.filter(r=>r.source==="Thesis and Paper Problems").length,5035);
 assert.equal(new Set(thesisIndex.entries.map(x=>x[2])).size,33);
-assert.equal(new Set(expanded.rows.map(r=>r.id)).size,6386);
+assert.equal(new Set(expanded.rows.map(r=>r.id)).size,6737);
 assert.ok(expanded.rows.find(r=>r.id==="source-erdos-91").formalFiles[0].local.endsWith("/91.lean"));
 assert.ok(expanded.rows.find(r=>r.id==="source-thesis-17").url.endsWith("#q17"));
 assert.ok(formalSeed.records.every(f=>f.source.includes("theorem ")));
@@ -252,7 +252,7 @@ const allFormal={...formalManifest,files:allSeeds.map((f,i)=>({id:"source-formal
 const unsolvedFixture={schema:1,source:"ulamai/UnsolvedMath",revision:"d371ee917ac9647fbb06cd6fc529deec6f3dda82",published:2,rows:[{id:"source-unsolved-2",title:"Test KOU",titleZh:"库罗夫卡问题",source:"Kourovka Notebook",fields:["Group Theory"],url:"https://example.org/"}],aliases:[{canonicalId:"source-erdos-1",id:"source-unsolved-1",title:"Test EP",titleZh:"埃尔德什问题",source:"Erdős Problems",fields:["Number Theory"],url:"https://example.org/"}],collections:[]};
 const combinedIndex=globalModule.mergeIndexes([...indexFiles,thesisIndex],allFormal,unsolvedFixture);
 assert.equal(combinedIndex.formalCount,180);
-assert.equal(combinedIndex.rows.length,6387);
+assert.equal(combinedIndex.rows.length,6738);
 assert.equal(combinedIndex.unsolvedCount,2);
 assert.equal(combinedIndex.unsolvedAliases,1);
 assert.equal(combinedIndex.rows.find(x=>x.id==="source-erdos-1").additionalSources.length,1);
@@ -278,3 +278,14 @@ assert.equal(greenSeeds.length,10);
 for(const f of greenSeeds){const row=combinedIndex.rows.find(r=>r.id==="source-green-"+f.number);assert.ok(row?.formalFiles.some(x=>x.path===f.path),f.path)}
 assert.equal(combinedIndex.rows.filter(r=>r.source==="Green's 100 Open Problems").length,100);
 console.log("Green collection source linking and deduplication passed");
+
+const opgRows=merged.rows.filter(r=>r.source==="Open Problem Garden");
+assert.equal(opgRows.length,351);
+assert.equal(new Set(opgRows.map(r=>r.url)).size,351);
+assert.ok(opgRows.every(r=>r.url.startsWith("https://www.openproblemgarden.org/op/")&&r.metadataUrl.includes("8a101c5fad18e9e9a9f57880e9d725ab7a7cfe93")));
+const opgAlias={schema:1,source:"ulamai/UnsolvedMath",revision:"d371ee917ac9647fbb06cd6fc529deec6f3dda82",published:1,rows:[{...opgRows[0],id:"source-unsolved-999999",url:opgRows[0].url.replace("www.","")+"/"}],aliases:[],collections:[]};
+const opgMerged=globalModule.mergeIndexes(indexFiles,null,opgAlias);
+assert.equal(opgMerged.rows.length,merged.rows.length);
+assert.equal(opgMerged.unsolvedAliases,1);
+assert.equal(opgMerged.rows.find(r=>r.id===opgRows[0].id).additionalSources.length,1);
+console.log("351 Open Problem Garden links and exact URL alias deduplication passed");

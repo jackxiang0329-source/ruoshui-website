@@ -19,11 +19,13 @@ export function mergeIndexes(files,formal=null,unsolved=null){
  if(unsolved){
   if(unsolved.schema!==1||unsolved.source!=="ulamai/UnsolvedMath"||unsolved.revision!=="d371ee917ac9647fbb06cd6fc529deec6f3dda82"||!Array.isArray(unsolved.rows)||!Array.isArray(unsolved.aliases)||unsolved.published!==unsolved.rows.length+unsolved.aliases.length)throw Error("综合元数据版本异常");
   const byId=new Map(rows.map(x=>[x.id,x])),sourceIds=new Set();
+  const opgKey=r=>{if(r.source!=="Open Problem Garden")return null;try{const u=new URL(r.url);return /^(www\.)?openproblemgarden\.org$/.test(u.hostname)&&/^\/op\/[A-Za-z0-9_.%+-]+\/?$/.test(u.pathname)?u.pathname.replace(/\/$/,""):null}catch{return null}};
+  const opgByUrl=new Map(rows.map(r=>[opgKey(r),r]).filter(([key])=>key));
   for(const r of [...unsolved.rows,...unsolved.aliases]){
    if(!validRow(r)||sourceIds.has(r.id))throw Error("综合元数据编号异常");sourceIds.add(r.id);
-   const existing=r.canonicalId?byId.get(r.canonicalId):null;
+   const existing=(r.canonicalId?byId.get(r.canonicalId):null)||opgByUrl.get(opgKey(r));
    if(existing){existing.additionalSources=[...(existing.additionalSources||[]),{title:r.title,locator:r.locator,url:r.url,metadataUrl:r.metadataUrl,attribution:r.attribution,license:r.license}];existing.fields=[...new Set([...existing.fields,...r.fields])];unsolvedAliases++}
-   else{if(seen.has(r.id))throw Error("重复综合来源编号："+r.id);seen.add(r.id);rows.push({...r})}
+   else{if(seen.has(r.id))throw Error("重复综合来源编号："+r.id);seen.add(r.id);const added={...r};rows.push(added);const key=opgKey(added);if(key)opgByUrl.set(key,added)}
   }
   unsolvedCount=unsolved.published;for(const col of unsolved.collections||[])if(!collections.some(x=>x.title===col.title))collections.push(col);
  }
