@@ -562,6 +562,54 @@
       "statement": "任意实数 a、b、c、d，满足 (a²+b²)(c²+d²)−(ac+bd)²=(ad−bc)²。",
       "leanType": "∀ a b c d : ℝ, (a^2 + b^2)*(c^2 + d^2) - (a*c + b*d)^2 = (a*d - b*c)^2",
       "note": "给出柯西不等式的精确余项；不是新的开放问题。"
+    },
+    {
+      "id": "source-local-hadamard-existence",
+      "title": "Hadamard 矩阵存在性猜想",
+      "category": "open-candidate",
+      "statement": "对于每个正整数 n，存在一个 4n 阶矩阵，其元素均为 1 或 −1，且任意两不同行的内积为零。",
+      "leanType": "∀ n : ℕ, 0 < n → ∃ H : Fin (4*n) → Fin (4*n) → ℤ, (∀ i j, H i j = 1 ∨ H i j = -1) ∧ ∀ i j, i ≠ j → (Finset.univ.sum fun k : Fin (4*n) => H i k * H j k) = 0",
+      "note": "使用整数矩阵及行正交表述；对角内积自动为 4n，不额外假设矩阵对称。"
+    },
+    {
+      "id": "source-local-lonely-runner",
+      "title": "孤独跑者猜想的固定跑者形式",
+      "category": "open-candidate",
+      "statement": "对于任意 k≥1 个互不相同的正整数相对速度，存在实数时刻 t，使所有跑者相对固定跑者的圆周距离至少为 1/(k+1)。",
+      "leanType": "∀ k : ℕ, 0 < k → ∀ v : Fin k → ℕ, Function.Injective v → (∀ i, 0 < v i) → ∃ t : ℝ, ∀ i : Fin k, ∀ m : ℤ, (1 : ℝ) / ((k : ℝ) + 1) ≤ |t * (v i : ℝ) - (m : ℝ)|",
+      "note": "以到每个整数的距离表达圆周距离；v 为非零互异正整数相对速度。与通常版本的等价性需独立文献审校。"
+    },
+    {
+      "id": "source-local-cramer-prime-gap",
+      "title": "Cramér 素数间隔猜想的大 O 形式",
+      "category": "open-candidate",
+      "statement": "存在正常数 C 和自然数 N，使每对 N 之后的相邻素数 p<q 满足 q−p≤C(log p)²。",
+      "leanType": "∃ C : ℝ, 0 < C ∧ ∃ N : ℕ, ∀ p q : ℕ, N < p → Nat.Prime p → Nat.Prime q → p < q → (∀ r : ℕ, p < r → r < q → ¬ Nat.Prime r) → (q : ℝ) - (p : ℝ) ≤ C * (Real.log (p : ℝ))^2",
+      "note": "自然对数在实数域；明确为渐近大 O 上界，而非极限常数猜想。"
+    },
+    {
+      "id": "source-local-quadratic-euler-primes",
+      "title": "Euler 二次多项式素数值无穷性候选",
+      "category": "open-candidate",
+      "statement": "对任意自然数 N，存在大于 N 的自然数 n，使 n²+n+41 为素数。",
+      "leanType": "∀ N : ℕ, ∃ n : ℕ, N < n ∧ Nat.Prime (n^2 + n + 41)",
+      "note": "与 n²+1 的已有目标不同；不声称多项式的每个值均为素数。"
+    },
+    {
+      "id": "source-local-real-square-monotone-nonnegative",
+      "title": "平方函数在非负半轴上的单调性",
+      "category": "known-calibration",
+      "statement": "对实数 x、y，若 0≤x≤y，则 x²≤y²。",
+      "leanType": "∀ x y : ℝ, 0 ≤ x → x ≤ y → x^2 ≤ y^2",
+      "note": "使用非负性条件，不能推广为整个实数域的单调性。"
+    },
+    {
+      "id": "source-local-int-difference-cubes",
+      "title": "整数立方差分解恒等式",
+      "category": "known-calibration",
+      "statement": "任意整数 a、b 满足 a³−b³=(a−b)(a²+ab+b²)。",
+      "leanType": "∀ a b : ℤ, a^3 - b^3 = (a-b)*(a^2+a*b+b^2)",
+      "note": "属于已知代数恒等式，仅作为整数环校准。"
     }
   ]
 }

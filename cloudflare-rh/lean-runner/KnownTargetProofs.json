@@ -117,6 +117,14 @@
     {
       "id": "source-local-real-lagrange-two",
       "tactics": "intro a b c d\nring"
+    },
+    {
+      "id": "source-local-real-square-monotone-nonnegative",
+      "tactics": "intro x y hx hxy\nhave h := mul_nonneg (sub_nonneg.mpr hxy) (add_nonneg hx (le_trans hx hxy))\nnlinarith"
+    },
+    {
+      "id": "source-local-int-difference-cubes",
+      "tactics": "intro a b\nring"
     }
   ]
 }
