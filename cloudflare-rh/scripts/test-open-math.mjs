@@ -90,6 +90,33 @@ assert.ok(ui.includes('matrixSize=100')&&ui.includes('omMatrixNext')&&ui.include
 assert.ok(js.includes('new Event("om:navigate")'));
 assert.ok(Object.keys(guides).length>=293,'既有数学资料不得丢失');
 
+
+const analyticsSource=await readFile(new URL('../public/open-math-analytics.js',import.meta.url),'utf8');
+const {instant,utcDay,filterRecords,summarize,rank,groupDays,monthCells,csvValue,exportCSV}=await import('data:text/javascript;base64,'+Buffer.from(analyticsSource).toString('base64'));
+const sample=[
+ {problem_id:'A',title:'Prime Graph',outcome:'open',handle:'Alice',points:12,created_at:'2026-11-28 09:20:00',model:'M1'},
+ {problem_id:'A',title:'Prime Graph',outcome:'pending',handle:'alice',points:8,created_at:'2026-11-28T09:45:00Z',model:'M2'},
+ {problem_id:'B',title:'Other',outcome:'known',handle:'Bob',points:15,created_at:'2026-11-27T23:30:00-02:00'},
+ {problem_id:'C',title:'Other',outcome:'unexpected',created_at:'bad'}
+];
+assert.equal(instant('2026-11-28 09:20:00'),Date.UTC(2026,10,28,9,20));
+assert.equal(utcDay(sample[2].created_at),'2026-11-28');
+assert.equal(instant('bad'),null);
+assert.equal(filterRecords(sample,{query:'ＰＲＩＭＥ graph'}).length,2);
+assert.equal(filterRecords(sample,{handle:'ALICE',outcome:'open'}).length,1);
+assert.equal(filterRecords(sample,{hours:1,now:Date.UTC(2026,10,28,10)}).length,2);
+assert.equal(summarize(sample).problems,3);
+assert.equal(summarize(sample).contributors,2);
+assert.equal(summarize(sample).other,1);
+assert.equal(rank(sample)[0].points,20);
+assert.equal(rank(sample)[0].model,'M2');
+assert.equal(groupDays(sample).get('2026-11-28').length,3);
+assert.equal(monthCells(2024,2).filter(Boolean).length,29);
+assert.equal(monthCells(2026,11).length%7,0);
+assert.equal(monthCells(2026,11)[6],'2026-11-01');
+assert.equal(csvValue('=1+1'),'"\'=1+1"');
+assert.ok(exportCSV(sample).includes('Prime Graph'));
+
 const req=(p,method='GET')=>worker.fetch(new Request('https://example.test'+p,{method}),{},{}); 
 const original=globalThis.fetch;let calls=[];let mode='ok';
 globalThis.fetch=async (url,options)=>{
