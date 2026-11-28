@@ -296,6 +296,60 @@
       ],
       "decision": "retain-pending-equivalence",
       "noteZh": "同一多项式约化后的常数项与一次项系数分别构成数列；共享递推式，仍须核对初值和递推域。"
+    },
+    {
+      "id": "f65befd35130baec003ba33b",
+      "records": [
+        "oeis:A001954",
+        "oeis:A049473"
+      ],
+      "decision": "retain-pending-equivalence",
+      "noteZh": "一个是非齐次 Beatty 数列，另一个是 n/√2 的最近整数数列。共同摘录同时涉及差分位置和 ζ(3) 尾和，a(n) 的指代须按完整原文确定；不可因摘录相同直接合并。"
+    },
+    {
+      "id": "bdd3b29103b697028fd32bd9",
+      "records": [
+        "oeis:A023873",
+        "oeis:A283271"
+      ],
+      "decision": "retain-pending-equivalence",
+      "noteZh": "形式乘积与指数生成表达式分别定义不同的 A(x)；超同余具有相同形式但实例依赖生成函数，未经证明不得视为同一数学命题。"
+    },
+    {
+      "id": "e71a8329f8c3044006a9444e",
+      "records": [
+        "oeis:A027171",
+        "oeis:A027175"
+      ],
+      "decision": "retain-pending-equivalence",
+      "noteZh": "分别取 A027170 的偶数行与奇数行的中央位置。相同非齐次递推式不保证数列相同，须核对起始指标与初值，保留各自记录。"
+    },
+    {
+      "id": "ab0c744d9fc9b7370f9af33f",
+      "records": [
+        "oeis:A030057",
+        "oeis:A119347"
+      ],
+      "decision": "retain-pending-equivalence",
+      "noteZh": "最小不可表示的整数与不同约数子集和的个数是不同统计量；即使在实用数上存在关系，纪录出现位置的条件猜想仍需证明，不能直接合并。"
+    },
+    {
+      "id": "c0c57482f51438cc96c0d12f",
+      "records": [
+        "oeis:A182749",
+        "oeis:A182750"
+      ],
+      "decision": "retain-pending-equivalence",
+      "noteZh": "最小值与最大值取自同一个有限集合，空集均记零。因候选为正整数，两条 a(n)>0 的存在性断言等价；数列取值通常不同，仍保留两个来源记录，待正式等价登记。"
+    },
+    {
+      "id": "d60ddad313466fef65e309dc",
+      "records": [
+        "oeis:A183634",
+        "oeis:A183635"
+      ],
+      "decision": "retain-pending-equivalence",
+      "noteZh": "分别是一般矩阵计数公式在 p=3、k=1 与 k=2 的特例。列数不同，不能将两个数列或两个特例命题直接合并。"
     }
   ]
 }
