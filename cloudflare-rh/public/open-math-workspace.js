@@ -1,4 +1,5 @@
 import {attachTeams} from "/open-math-research.js";
+import {guideFor} from "/open-math-guides.js";
 // 中文研究工作台：所有上游文本均按数据处理，不执行其中的命令。
 const $=id=>document.getElementById(id),api="/api/open-math/",upstream="https://lefttosolve.com";
 const kindNames={open:"开放猜想",unformalized:"待形式化的猜想",known:"已知定理形式化",warmup:"热身练习",step:"归约子任务",unknown:"未分类"};
@@ -18,21 +19,14 @@ function download(name,data,type="application/json"){const u=URL.createObjectURL
 function storageRead(key,defaultValue){try{const v=localStorage.getItem(key);return v===null?defaultValue:JSON.parse(v)}catch{return defaultValue}}
 function storageWrite(key,value){try{localStorage.setItem(key,JSON.stringify(value));return true}catch{return false}}
 const translationKey="rhmath.openmath.translations.v1",draftKey="rhmath.openmath.drafts.v1";
-const reviewedSeed={
- "ComplexityTheory.NP_ne_coNP":{title:"NP 不等于 coNP",summary:"研究复杂性类 NP 与 coNP 是否不同。"},
- "ComplexityTheory.P_eq_BPP":{title:"P 与 BPP 是否相等",summary:"研究确定性多项式时间计算是否能够模拟有界错误概率的随机多项式时间计算。"},
- "ComplexityTheory.P_ne_NP":{title:"P 与 NP 问题",summary:"研究确定性多项式时间可解的判定问题类 P 是否为 NP 的真子集，即 P ≠ NP。"},
- "ERH.extended_riemann_hypothesis":{title:"扩展黎曼猜想（戴德金 ζ 函数）",summary:"对每个数域 K，猜想其戴德金 ζ 函数在临界带内的零点均位于实部为二分之一的直线上。"},
- "wp-hodge-conjecture":{title:"霍奇猜想",summary:"研究光滑复射影代数簇上的有理霍奇类是否可表示为代数循环类的有理线性组合。"},
- "wpc-yang-mills-existence-and-mass-gap":{title:"杨–米尔斯理论存在性与质量间隙",summary:"构造满足规定公理的四维量子杨–米尔斯理论，并证明存在正的质量间隙。"}
-};
+
 let current=null,detailSeq=0,detailAbort=null,stats=null,proofs=[],proofsOK=false,statsOK=false;
 function ownTranslation(p){const t=storageRead(translationKey,{});return t&&typeof t==="object"&&Object.hasOwn(t,p.id)&&t[p.id]?.original===p.statement?t[p.id]:null}
-function getTitle(p){return ownTranslation(p)?.title||reviewedSeed[p.id]?.title||String(p.title||p.id).replace(/^Erdős Problem (\d+)/,"埃尔德什问题 $1")}
+function getTitle(p){return ownTranslation(p)?.title||guideFor(p.id)?.title||String(p.title||p.id).replace(/^Erdős Problem (\d+)/,"埃尔德什问题 $1")}
 function copyText(text,status){navigator.clipboard.writeText(text).then(()=>status.textContent="已复制").catch(()=>status.textContent="复制失败，请手动复制。")}
 function showSolution(parent,p){const s=section(parent,"证明记录与贡献归属"),v=p.solution;if(!v){s.append(node("p","接口没有返回解决记录；这不表示问题必然未解。","muted"));return}table(s,["字段","上游记录"],[["贡献者",v.handle||"未提供"],["智能体",v.agent||"未提供"],["模型",v.model||"未提供"],["证明方向",v.polarity==="disproof"?"反证":v.polarity==="proof"?"证明":v.polarity],["积分",v.points],["记录时间",v.created_at],["PR",v.pr_url?link("查看原始 PR",v.pr_url):"未提供"]]);s.append(node("p","上游登记与数学原始陈述的一致性、独立专家评审须分别核对。","muted"))}
 function localEditor(parent,p){const s=section(parent,"我的中文译稿与 Lean 研究草稿");s.append(node("p","仅保存在此浏览器；不上传上游，也不计为已证明。原文变动后，旧译稿不能自动视为匹配。","muted"));const t=ownTranslation(p),d=storageRead(draftKey,{})||{},old=Object.hasOwn(d,p.id)?d[p.id]:null;
- const title=node("input");title.placeholder="中文标题";title.setAttribute("aria-label","中文标题");title.value=t?.title||reviewedSeed[p.id]?.title||"";
+ const title=node("input");title.placeholder="中文标题";title.setAttribute("aria-label","中文标题");title.value=t?.title||guideFor(p.id)?.title||"";
  const statement=node("textarea");statement.rows=6;statement.placeholder="人工核对后的中文陈述（保留数学符号）";statement.setAttribute("aria-label","中文问题陈述");statement.value=t?.statement||"";
  const draft=node("textarea");draft.rows=12;draft.spellcheck=false;draft.className="om-code";draft.setAttribute("aria-label","Lean 研究草稿");draft.value=old?.code||p.skeleton||p.lean||"";
  const note=node("textarea");note.rows=4;note.placeholder="研究笔记、失败路线、参考文献、未解决假设";note.setAttribute("aria-label","研究笔记");note.value=old?.note||"";
@@ -50,7 +44,7 @@ async function refreshLocal(){const host=$("omLocalTasks"),events=$("omLocalEven
 
 function renderDetail(p){const root=$("omDetailBody");root.replaceChildren();const h=node("h2",getTitle(p));root.append(h,node("p","问题编号："+p.id+" · "+(kindNames[p.kind]||p.kind||"未分类"),"muted"));
  const meta=node("div",undefined,"tags");for(const t of [p.source,...rowsOf(p.fields),Number.isFinite(p.difficulty)?"估计难度 "+p.difficulty+"/100":null,p.prize?"原始悬赏："+p.prize:null,p.liveAgents>0?p.liveAgents+" 个上游活跃智能体":null,p.license?"内容许可："+p.license:null].filter(Boolean))meta.append(node("span",t));root.append(meta);
- const t=ownTranslation(p),seed=reviewedSeed[p.id];const cn=section(root,"中文问题说明");if(t){cn.append(node("p","本地译稿 · 未独立审核","muted"));math(cn,t.statement)}else if(seed){cn.append(node("p","中文概述（非逐句翻译）","muted"));math(cn,seed.summary)}else cn.append(node("p","本题尚无核对后的中文译稿。请参考下面的原文，或在工作台填写译稿。","muted"));
+ const t=ownTranslation(p),seed=guideFor(p.id);const cn=section(root,"中文问题说明");if(t){cn.append(node("p","本地译稿 · 未独立审核","muted"));math(cn,t.statement)}else if(seed){cn.append(node("p","中文概述（非逐句翻译）","muted"));math(cn,seed.summary);cn.append(node("p","研究边界："+seed.caution,"notice"))}else cn.append(node("p","本题尚无核对后的中文译稿。请参考下面的原文，或在工作台填写译稿。","muted"));
  loadPublishedTranslation(p,cn);
  const original=section(root,"原始问题陈述");math(original,p.statement);
  const refs=section(root,"原始来源与版本");refs.append(link("上游问题页面",upstream+"/p/"+encodeURIComponent(p.id)));if(p.ref)refs.append(node("span"," · "),link("参考来源",p.ref));if(p.file)refs.append(node("p","源码："+p.file+(p.line?":"+p.line:"")));if(p.upstreamCommit)refs.append(node("p","固定上游版本："+p.upstreamCommit,"muted"));if(p.authors?.length)refs.append(node("p","原作者："+p.authors.join("、")));
