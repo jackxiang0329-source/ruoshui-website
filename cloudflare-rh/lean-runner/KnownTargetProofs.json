@@ -85,6 +85,22 @@
     {
       "id": "source-local-real-product-nonneg",
       "tactics": "intro a b ha hb\nexact mul_nonneg ha hb"
+    },
+    {
+      "id": "source-local-nat-dvd-add",
+      "tactics": "intro a b c hb hc\nexact dvd_add hb hc"
+    },
+    {
+      "id": "source-local-int-dvd-sub",
+      "tactics": "intro a b c hb hc\nexact dvd_sub hb hc"
+    },
+    {
+      "id": "source-local-real-square-eq-zero",
+      "tactics": "intro x\nconstructor\n· intro h\n  rw [pow_two] at h\n  rcases mul_eq_zero.mp h with h | h <;> exact h\n· intro h\n  simp [h]"
+    },
+    {
+      "id": "source-local-real-reciprocal-positive",
+      "tactics": "intro x hx\nexact inv_pos.mpr hx"
     }
   ]
 }
