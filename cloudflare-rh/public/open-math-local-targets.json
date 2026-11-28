@@ -498,6 +498,38 @@
       "statement": "任意正实数 x 的倒数为正。",
       "leanType": "∀ x : ℝ, 0 < x → 0 < x⁻¹",
       "note": "正性条件排除零。"
+    },
+    {
+      "id": "source-local-polignac-general",
+      "title": "波利尼亚克偶数间隔猜想",
+      "category": "open-candidate",
+      "statement": "任意正偶数 g 都无穷多次出现为相邻素数之差：对每个自然数 N，存在素数 p>N，使 p+g 为素数且两者之间不存在素数。",
+      "leanType": "∀ g : ℕ, 0 < g → g % 2 = 0 → ∀ N : ℕ, ∃ p : ℕ, N < p ∧ Nat.Prime p ∧ Nat.Prime (p + g) ∧ ∀ q : ℕ, p < q → q < p + g → ¬ Nat.Prime q",
+      "note": "统一量化所有正偶数间隔，蕴含固定间隔的特例；不等同于任意一个特例。"
+    },
+    {
+      "id": "source-local-andrica",
+      "title": "安德里卡素数平方根间隔猜想",
+      "category": "open-candidate",
+      "statement": "对任意相邻素数 p<q，有 √q−√p<1。",
+      "leanType": "∀ p q : ℕ, Nat.Prime p → Nat.Prime q → p < q → (∀ r : ℕ, p < r → r < q → ¬ Nat.Prime r) → Real.sqrt (q : ℝ) - Real.sqrt (p : ℝ) < 1",
+      "note": "严格不等式，平方根在实数域解释，相邻条件不可省略。"
+    },
+    {
+      "id": "source-local-int-dvd-power",
+      "title": "整数整除关系在自然数幂下的保持",
+      "category": "known-calibration",
+      "statement": "若整数 a 整除 b，则对任意自然数 n，a 的 n 次幂整除 b 的 n 次幂。",
+      "leanType": "∀ a b : ℤ, a ∣ b → ∀ n : ℕ, a ^ n ∣ b ^ n",
+      "note": "包含 n=0，此时两端均为1。"
+    },
+    {
+      "id": "source-local-real-zero-product",
+      "title": "实数零乘积判别",
+      "category": "known-calibration",
+      "statement": "任意实数 a、b，ab=0 当且仅当 a=0 或 b=0。",
+      "leanType": "∀ a b : ℝ, a * b = 0 ↔ a = 0 ∨ b = 0",
+      "note": "校准析取与双向命题；依赖实数无零因子。"
     }
   ]
 }

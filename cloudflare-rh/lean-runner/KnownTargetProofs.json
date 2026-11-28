@@ -101,6 +101,14 @@
     {
       "id": "source-local-real-reciprocal-positive",
       "tactics": "intro x hx\nexact inv_pos.mpr hx"
+    },
+    {
+      "id": "source-local-int-dvd-power",
+      "tactics": "intro a b h n\nrcases h with ⟨c, rfl⟩\nexact ⟨c ^ n, by rw [mul_pow]⟩"
+    },
+    {
+      "id": "source-local-real-zero-product",
+      "tactics": "intro a b\nexact mul_eq_zero"
     }
   ]
 }
