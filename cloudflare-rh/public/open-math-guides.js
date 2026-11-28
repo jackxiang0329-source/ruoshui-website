@@ -678,6 +678,90 @@ export const guides={
     "summary": "设 \\(M(n)\\) 计数 \\(n\\) 元单调布尔函数，\\(M'(n)\\) 计数 \\(n\\) 元集合幂集中的反链，则 \\(M(n)=M'(n)\\)。",
     "caution": "二者通过极小真集及向上闭包建立双射；这不是高效计算戴德金数的公式。",
     "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/Wikipedia/DedekindNumber.lean"
+  },
+  "Erdos13.erdos_13": {
+    "title": "埃尔德什第13题：有限整除规避集合的大小",
+    "field": "组合数论",
+    "summary": "若 \\(A\\subseteq\\{1,\\ldots,N\\}\\) 中不存在满足 \\(a<\\min(b,c)\\) 且 \\(a\\mid b+c\\) 的三元组，则存在绝对常数 \\(C\\)，使 \\(|A|\\le N/3+C\\)。",
+    "caution": "允许 b=c；与第12题要求两两不同的条件有区别。",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/13.lean"
+  },
+  "Erdos13.erdos_13.variants.general": {
+    "title": "有限整除规避集合的多项和推广",
+    "field": "组合数论",
+    "summary": "对每个自然数 \\(r\\)，考虑集合 \\(A\\subseteq\\{1,\\ldots,N\\}\\)。若任取 \\(a,b_1,\\ldots,b_r\\in A\\) 且所有 \\(b_i>a\\)，均有 \\(a\\nmid\\sum_i b_i\\)，则研究是否存在只依赖 r 的常数 C 使 \\(|A|\\le N/(r+1)+C\\)。",
+    "caution": "各个 b_i 无需互异；注意常数的量词在 N 和 A 之前。",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/13.lean"
+  },
+  "Erdos14.erdos_14.parts.i": {
+    "title": "埃尔德什第14题（i）：非唯一二元和的下界",
+    "field": "组合数论",
+    "summary": "对自然数集 \\(A\\)，令 \\(B\\) 为恰有一种二元和表示的整数集合。研究是否对所有 \\(A\\) 及 \\(\\varepsilon>0\\)，都有 \\(|[1,N]\\setminus B|\\gg N^{1/2-\\varepsilon}\\)。",
+    "caution": "包括无法表示和存在多种表示两种情形；表示的计数约定以源文件定义为准。",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/14.lean"
+  },
+  "Erdos14.erdos_14.parts.ii": {
+    "title": "埃尔德什第14题（ii）：非唯一二元和的平方根界",
+    "field": "组合数论",
+    "summary": "研究是否存在自然数集 \\(A\\)，使不能唯一表示为 A 中两个元素之和的整数，在 \\([1,N]\\) 中的数目为 \\(o(\\sqrt N)\\)。",
+    "caution": "小 o 表示归一化比值趋于零，不只是某个固定常数上界。",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/14.lean"
+  },
+  "Erdos15.erdos_15": {
+    "title": "埃尔德什第15题：交错素数级数",
+    "field": "解析数论",
+    "summary": "设 \\(p_n\\) 为第 n 个素数，\\(p_1=2\\)。研究级数 \\(\\sum_{n=1}^{\\infty}(-1)^n n/p_n\\) 的部分和是否收敛于有限实数。",
+    "caution": "普通部分和收敛不同于绝对收敛；Lean 的无条件 Summable 不适合替代此目标。",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/15.lean"
+  },
+  "Erdos16.erdos_16": {
+    "title": "埃尔德什第16题：素数与二次幂例外集结构",
+    "field": "数论",
+    "summary": "令 \\(E\\) 为不能表示成 \\(p+2^k\\) 的奇自然数集合。原问 E 能否表示成一个无限等差数列与一个零自然密度集合的并；所读 Lean 目标为该断言的否定。",
+    "caution": "一个等差数列与多个等差数列的并是不同命题；不独立认证反证。",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/16.lean"
+  },
+  "Erdos16.erdos_16.variant.romanoff": {
+    "title": "Romanoff 型正下密度结论",
+    "field": "数论",
+    "summary": "能表示成 \\(p+2^k\\) 的奇自然数集合具有严格正的下密度，其中 p 为素数，k 为自然数。",
+    "caution": "正下密度不等同于所有充分大的奇数均能表示。",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/16.lean"
+  },
+  "Erdos16.erdos_16.variant.erdos": {
+    "title": "素数加二次幂例外集的无限等差数列",
+    "field": "数论",
+    "summary": "存在自然数 \\(a,d\\)，\\(d>0\\)，使所有 \\(a+md\\)（\\(m\\in\\mathbb N\\)）都是不能表示成一个素数加一个二次幂的奇数。",
+    "caution": "整个等差数列都须落在例外集中；不能仅验证有限前缀。",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/16.lean"
+  },
+  "Erdos17.erdos_17": {
+    "title": "埃尔德什第17题：簇素数的无限性",
+    "field": "数论",
+    "summary": "若素数 \\(p\\) 满足每个非负偶整数 \\(n\\le p-3\\) 都能写成两个不超过 p 的素数之差，则称其为簇素数。研究是否有无穷多个簇素数。",
+    "caution": "允许差为零；减法在整数中解释。",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/17.lean"
+  },
+  "Erdos17.erdos_17.variants.upper_BES": {
+    "title": "簇素数计数函数的任意对数幂上界",
+    "field": "解析数论",
+    "summary": "记 \\(\\pi^{\\mathcal C}(x)\\) 为不超过 x 的簇素数个数。对任意 \\(A>0\\)，有 \\(\\pi^{\\mathcal C}(x)\\ll_A x/(\\log x)^A\\)。",
+    "caution": "常数允许依赖 A；估计为渐近上界而非有限精确计数。",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/17.lean"
+  },
+  "Erdos17.erdos_17.variants.upper_Elsholtz": {
+    "title": "簇素数计数函数的迭代对数指数界",
+    "field": "解析数论",
+    "summary": "对于 \\(0<c<1/8\\)，簇素数计数函数满足 \\(\\pi^{\\mathcal C}(x)\\ll x\\exp(-c(\\log\\log x)^2)\\)。所读 Lean 目标还要求一个对这些 c 统一的正大 O 常数。",
+    "caution": "不应将开区间端点 c=1/8 自动纳入。",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/17.lean"
+  },
+  "Erdos17.isClusterPrime_97_isLeast_non_cluster": {
+    "title": "最小非簇素数的有限判定",
+    "field": "数论",
+    "summary": "所读形式化目标断言：\\(97\\) 是最小的非簇素数。",
+    "caution": "必须证明 97 不满足定义并核对所有更小素数；本站未执行该判定。",
+    "source": "https://github.com/google-deepmind/formal-conjectures/blob/f606af160664c5a10952e9a957b100a1cd45bbeb/FormalConjectures/ErdosProblems/17.lean"
   }
 };
 export function guideFor(id){return Object.hasOwn(guides,id)?guides[id]:null}
