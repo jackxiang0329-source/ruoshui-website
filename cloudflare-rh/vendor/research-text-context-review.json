@@ -434,6 +434,84 @@
       ],
       "decision": "retain-pending-equivalence",
       "noteZh": "第一条计数所有符号组合且右端为1，第二条固定首项正号且右端为−1。整体变号可对应右端符号，但固定首项限制导致只得到一个子集；须证明两类计数的指数增长率关系，不直接合并。"
+    },
+    {
+      "id": "d70c762e5b17f974ed841ffd",
+      "records": [
+        "oeis:A122858",
+        "oeis:A229616"
+      ],
+      "decision": "retain-pending-equivalence",
+      "noteZh": "同一摘录明确写出三个固定编号数列的线性恒等式，故两条来源在该断言层面相同；但各自数列由椭圆积分与 Ramanujan theta 函数定义，数列不应合并。保留来源并建议在命题层建立共享关系。"
+    },
+    {
+      "id": "d78aa8fd9a2f58a3ad427b7d",
+      "records": [
+        "oeis:A048819",
+        "oeis:A048820",
+        "oeis:A058914",
+        "oeis:A120221"
+      ],
+      "decision": "retain-pending-equivalence",
+      "noteZh": "十进制、二进制、连分式及补数的连分式均指向同一常数体系。摘录明确引用同一 Minkowski 问号函数不动点猜想；命题层可关联，四种数列编码不可合并。须核对原文的模1表述。"
+    },
+    {
+      "id": "dd3f706ebf9a03db5b44e8cc",
+      "records": [
+        "oeis:A053510",
+        "oeis:A073365"
+      ],
+      "decision": "retain-pending-equivalence",
+      "noteZh": "两个常数分别为 log π 与 log log π；摘录中的 this constant 指代不同对象。虽然共同依赖 Schanuel 猜想，仍须分别核查代数独立性及基域 E 的精确定义。"
+    },
+    {
+      "id": "dfeacc12fd46d72202e1aecd",
+      "records": [
+        "oeis:A249061",
+        "oeis:A249112",
+        "oeis:A249113"
+      ],
+      "decision": "retain-pending-equivalence",
+      "noteZh": "三个序列分别寻找三角数平移后第一次、第二次、第三次命中素数的位置，第三次存在蕴含前两次存在，反向不能直接推出；同属 Hardy–Littlewood F 的条件推论，不是同一断言。"
+    },
+    {
+      "id": "e2ab8a6a719dd814c09b2d02",
+      "records": [
+        "oeis:A239800",
+        "oeis:A272242"
+      ],
+      "decision": "retain-pending-equivalence",
+      "noteZh": "一个记录数列 A016014 中 n 的首次位置，另一个按指定 abc-hit 第三成员的表示次数寻找最小 c。虽然共同断言正性，尚需确认 A016014 的精确定义与参数范围，不能据此认定等价。"
+    },
+    {
+      "id": "e3d12bf3aa367e2cd8abd3cc",
+      "records": [
+        "oeis:A240167",
+        "oeis:A240170"
+      ],
+      "decision": "retain-pending-equivalence",
+      "noteZh": "两序列分别取 n 位 cousin prime 对中最小一对的较小成员、最大一对的较大成员。若两者的 n 位条件完全相同，则两者是否定义等价于同一有限集合非空；但取值不同，且须核对边界位数约定。"
+    },
+    {
+      "id": "f0a9df9eb2266c8a12ba9ef4",
+      "records": [
+        "oeis:A097977",
+        "oeis:A120227",
+        "oeis:A216880",
+        "oeis:A236443",
+        "oeis:A274507"
+      ],
+      "decision": "retain-pending-equivalence",
+      "noteZh": "五条分别涉及互异素因子乘积、两个线性式素性、特定线性素数对、Cunningham 链及固定间隔素数对之和。相同的 Dickson 条件性无穷结论不构成等价，需逐项证明线性形式可容许性或其他归约。"
+    },
+    {
+      "id": "fe2b7876f6be83060080b256",
+      "records": [
+        "oeis:A222013",
+        "oeis:A222014"
+      ],
+      "decision": "retain-pending-equivalence",
+      "noteZh": "两隐式生成函数的指数分别为 n(n+1)/2 与 n²，乘积因子内指数也分别为 k 与 n。虽然奇偶判据相同，但必须分别由各自递推验证，不能只凭相同支持集猜想归并。"
     }
   ]
 }
