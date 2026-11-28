@@ -1,0 +1,35 @@
+name: Persist complete RH mathematical corpora
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/sync-rh-corpus.yml'
+permissions:
+  contents: write
+concurrency:
+  group: rhmath-corpus-persistence
+  cancel-in-progress: false
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Configure corpus commit identity
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+      - name: Fetch and verify full fixed-version data and persist it on main
+        run: node scripts/sync-rh-corpus.mjs --push
+      - name: Check persisted corpus and publish validation summary
+        run: |
+          node -e 'const d=require("./dist-rh/open-math-formal-manifest.json");if(!d.complete||d.files.length!==2168)throw Error("Incomplete formal corpus");console.log(d.files.length+" exact original files")'
+          node -e 'const d=require("./dist-rh/open-math-unsolved-index.json");if(d.published!==17614||d.rows.length+d.aliases.length!==17614)throw Error("Incomplete metadata");console.log(d.published+" public metadata entries")'
+          git ls-files --error-unmatch cloudflare-rh/vendor/formal-snapshot.json.gz cloudflare-rh/public/open-math-unsolved-index.json cloudflare-rh/public/open-math-unsolved-attribution.txt
