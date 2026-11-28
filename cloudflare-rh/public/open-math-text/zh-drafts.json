@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "revision": "8a101c5fad18e9e9a9f57880e9d725ab7a7cfe93",
-  "total": 142,
+  "total": 162,
   "scope": "Chinese draft translations of licensed excerpts; not independently mathematically reviewed",
   "rows": [
     {
@@ -2597,6 +2597,373 @@
       "attribution": [
         "OEIS Foundation",
         "Jon Perry"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A106628",
+      "sourceHash": "a77fb65b8686a2572992edda85aab52645f753a60b0bb0725373931747a02c4e",
+      "titleZh": "异常素数",
+      "bodyZh": "猜想：a(n) ~ n log n。",
+      "protectedFragments": [
+        "a(n) ~ n log n"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A106628",
+      "attribution": [
+        "OEIS Foundation",
+        "Charles R Greathouse IV"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A111108",
+      "sourceHash": "51a7b20f6150906be0ad201694b6ecccb90e350da926f18c4dfdc09a8e572c2a",
+      "titleZh": "数列 a(n) = A001333(n) - (-2)^(n-1)，n > 0",
+      "bodyZh": "猜想：对奇素数 p，p 整除 a(p)。注意数列 (a(n)) 与 A001333 的起始下标不同。原文称该猜想由公式 A001333(n) = ((1-sqrt(2))^n + (1+sqrt(2))^n)/2 推出。",
+      "protectedFragments": [
+        "a(p)",
+        "A001333(n) = ((1-sqrt(2))^n + (1+sqrt(2))^n)/2"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A111108",
+      "attribution": [
+        "OEIS Foundation",
+        "Max Alekseyev"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A112388",
+      "sourceHash": "735ce30662699fea42620c1a25ed404c5257c2df29ca9346823beefc9853c099",
+      "titleZh": "使 p^n 包含每个数字的最小素数 p",
+      "bodyZh": "猜想：对所有 n>168，a(n)=2。原文称已检验至 n = 20000。",
+      "protectedFragments": [
+        "a(n)=2",
+        "n>168",
+        "n = 20000"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A112388",
+      "attribution": [
+        "OEIS Foundation",
+        "Robert Israel"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A119748",
+      "sourceHash": "e7de3caad3ccb3cfc05dd7418e8d5b7aeb541aca2414b67d2181ebafcd71d35c",
+      "titleZh": "不能表示为一个素数与一个非平凡正幂之和的数",
+      "bodyZh": "Hardy 与 Littlewood 的猜想 H 蕴含该数列中仅有有限个非平方项。Wang 的结果蕴含 a(n) >> n^1.018。",
+      "protectedFragments": [
+        "a(n) >> n^1.018"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A119748",
+      "attribution": [
+        "OEIS Foundation",
+        "Charles R Greathouse IV"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A121860",
+      "sourceHash": "d4c3abb17c5b4b83b0d3a4fc5c95b5d91d570d891b1cbb4709592fd0e8e2993c",
+      "titleZh": "数列 a(n) = Sum_{d|n} n!/(d!*(n/d)!)",
+      "bodyZh": "猜想：对于正整数 k >= 3，a(n) 模 k 的剩余数列最终恒等于2。例如模11的数列为 [1, 2, 2, 8, 2, 1, 2, 10, 6, 3, 2, 2, 2, 2, 2, 2, ...]。",
+      "protectedFragments": [
+        "k >= 3",
+        "[1, 2, 2, 8, 2, 1, 2, 10, 6, 3, 2, 2, 2, 2, 2, 2, ...]"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A121860",
+      "attribution": [
+        "OEIS Foundation",
+        "Peter Bala"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A152260",
+      "sourceHash": "43fd1bad63453f2f70b4b8f47e883589c6e668a966bf7ceb5ed4a63108de8401",
+      "titleZh": "三角数组 T(n, k) = [x^k] p(n, x)，其中 p(n, x) = (1/n)*(1-x)^(2*n) * Sum_{j >= 0} binomial(n+j-1, j) * j^n * x^(j-1)",
+      "bodyZh": "猜想：T(n, m) = Sum_{k=1..m} binomial(n+k,k)*binomial(n-k,m-k)*k!*(-1)^(m-k) * Stirling2(n,k)*1/(n+k)。",
+      "protectedFragments": [
+        "T(n, m) = Sum_{k=1..m} binomial(n+k,k)*binomial(n-k,m-k)*k!*(-1)^(m-k) * Stirling2(n,k)*1/(n+k)"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A152260",
+      "attribution": [
+        "OEIS Foundation",
+        "Michael D. Weiner"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A156100",
+      "sourceHash": "97f512af6565c19b1806c80ddc5e463463df4f4e31837e3842ce06d10e69ebb5",
+      "titleZh": "生成函数 A(x) = exp( Sum_{n>=1} (1 + 2^n*x)^n * x^n/n ) 的系数",
+      "bodyZh": "猜想：a(n)^(1/n^2) 趋于 2^(1/4)。",
+      "protectedFragments": [
+        "a(n)^(1/n^2)",
+        "2^(1/4)"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A156100",
+      "attribution": [
+        "OEIS Foundation",
+        "Vaclav Kotesovec"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A168452",
+      "sourceHash": "f8561d205d8fbe3a20e823f345a4a8f2b5bf0fe584f6e66a523917b049672906",
+      "titleZh": "A005568 的自卷积，其中 A005568(n) 为相邻两个 Catalan 数 C(n)*C(n+1) 的乘积",
+      "bodyZh": "猜想其为 D-finite 数列，并满足递推式 3*(n+4)*(n+3)*(n+2)*(n+1)^2*a(n) -4*n*(n+1) *(32*n^3+164*n^2+233*n+75)*a(n-1) +96*(16*n^5+24*n^4-14*n^3-28*n^2-16*n+3) *a(n-2) +1536*(-8*n^4+22*n^3-32*n+15)*a(n-3) -16384*(2*n-5)*(n-1)*(n-2)*(n-3)*(2*n-3)*a(n-4)=0。",
+      "protectedFragments": [
+        "3*(n+4)*(n+3)*(n+2)*(n+1)^2*a(n) -4*n*(n+1) *(32*n^3+164*n^2+233*n+75)*a(n-1) +96*(16*n^5+24*n^4-14*n^3-28*n^2-16*n+3) *a(n-2) +1536*(-8*n^4+22*n^3-32*n+15)*a(n-3) -16384*(2*n-5)*(n-1)*(n-2)*(n-3)*(2*n-3)*a(n-4)=0"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A168452",
+      "attribution": [
+        "OEIS Foundation",
+        "R. J. Mathar"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A190724",
+      "sourceHash": "2b04e587595c63b1d84307bb8829e16eca6a6075347fc8cca072b7f511659c0b",
+      "titleZh": "Riordan 矩阵 A118384 的行和",
+      "bodyZh": "猜想：n*(2*n+3)*a(n) +2*(-12*n^2-15*n+22)*a(n-1) +(74*n^2+73*n-274)*a(n-2) -6*(2*n+5)*(n-2)*a(n-3)=0。",
+      "protectedFragments": [
+        "n*(2*n+3)*a(n) +2*(-12*n^2-15*n+22)*a(n-1) +(74*n^2+73*n-274)*a(n-2) -6*(2*n+5)*(n-2)*a(n-3)=0"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A190724",
+      "attribution": [
+        "OEIS Foundation",
+        "R. J. Mathar"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A190788",
+      "sourceHash": "9aedaa005a8eaa3005d384aead2bf33891a34b0305b6e6efff81eeec9403be14",
+      "titleZh": "生成函数 ((x-1)*sqrt(1-4*x^2))/((x-1)*sqrt(1-4*x^2)+x) 的展开",
+      "bodyZh": "猜想其为 D-finite 数列，满足递推式：(-n+1)*a(n) +(3*n-5)*a(n-1) +2*(3*n-7)*a(n-2) +4*(-6*n+19)*a(n-3) +4*(n-3)*a(n-4) +4*(11*n-53)*a(n-5) +16*(-3*n+16)*a(n-6) +16*(n-6)*a(n-7)=0。",
+      "protectedFragments": [
+        "(-n+1)*a(n) +(3*n-5)*a(n-1) +2*(3*n-7)*a(n-2) +4*(-6*n+19)*a(n-3) +4*(n-3)*a(n-4) +4*(11*n-53)*a(n-5) +16*(-3*n+16)*a(n-6) +16*(n-6)*a(n-7)=0"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A190788",
+      "attribution": [
+        "OEIS Foundation",
+        "R. J. Mathar"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A195204",
+      "sourceHash": "23c6e80021a8f74b100190eb32e8a9c8876ef54cb40a8479b3c8aa3705120ef3",
+      "titleZh": "二项式型多项式序列的系数三角阵",
+      "bodyZh": "猜想：普通生成函数具有 Stieltjes 型连分式表示 1/(1 - 2*x*z/(1 - z/(1 - 2*(x + 1)*z/(1 - 2*z/(1 - 2*(x + 2)*z/(1 - 3*z/(1 - 2*(x + 3)*z/(1 - 4*z/(1 - ... )))))))))。",
+      "protectedFragments": [
+        "1/(1 - 2*x*z/(1 - z/(1 - 2*(x + 1)*z/(1 - 2*z/(1 - 2*(x + 2)*z/(1 - 3*z/(1 - 2*(x + 3)*z/(1 - 4*z/(1 - ... )))))))))"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A195204",
+      "attribution": [
+        "OEIS Foundation",
+        "Peter Bala"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A220420",
+      "sourceHash": "ec7d42792ee8ae2ee8e9141e7ea34af5ab0312796bd1b6c236b663a262859eeb",
+      "titleZh": "将分拆函数 p(n) 的生成函数 Sum{n>=0} p(n)*x^n 表示为乘积 Product{k>=1} (1 + a(k)*x^k)",
+      "bodyZh": "Alkauskas（2016年，第3页问题3）猜想：对 k >= 1，a(8*k+2)、a(8*k+4)、a(8*k+6) 均为负数，而 a(8*k) 为正数。原文指出 k = 0 时这一结论并不完全成立。",
+      "protectedFragments": [
+        "a(8*k+2)",
+        "a(8*k+4)",
+        "a(8*k+6)",
+        "a(8*k)",
+        "k >= 1",
+        "k = 0"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A220420",
+      "attribution": [
+        "OEIS Foundation",
+        "Petros Hadjicostas"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A227908",
+      "sourceHash": "7460a7e16c7dafee8e71bf9f3e018355791985ceec1665e813086f6ddd5ad17a",
+      "titleZh": "将 2*n = p + q 表示为 p、q 及 (p-1)^2 + q^2 均为素数的方式数",
+      "bodyZh": "猜想：除 n = 1, 16, 292 外，a(n) > 0。原文称该猜想不仅蕴含偶数的哥德巴赫猜想，也蕴含 Ming-Zhi Zhang 的猜想（参见 A036468）：任何大于1的奇数都可以写成 x + y（x, y > 0），且 x^2 + y^2 为素数。原文称已验证 n 至 10^7。",
+      "protectedFragments": [
+        "a(n) > 0",
+        "n = 1, 16, 292",
+        "A036468",
+        "x + y",
+        "x, y > 0",
+        "x^2 + y^2",
+        "10^7"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A227908",
+      "attribution": [
+        "OEIS Foundation",
+        "Mauro Fiorentini"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A235140",
+      "sourceHash": "a677a3e6b7f2f1efe6b3ffdc61ed92a0b219286b9680928e48fbcf1045fd7134",
+      "titleZh": "当 m = 1, 3, 5, 7, 9, ... 时，Numerator(m*Bernoulli(m-1)+1) (mod m) 的值",
+      "bodyZh": "Agoh–Giuga 猜想断言：a(n)=0 当且仅当 2*n+1 为1或素数。另有猜想：若 n > 1 且 n 属于 A004611，则 a(n) = (2*n + 7)/3。",
+      "protectedFragments": [
+        "a(n)=0",
+        "2*n+1",
+        "a(n) = (2*n + 7)/3",
+        "n > 1",
+        "A004611"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A235140",
+      "attribution": [
+        "OEIS Foundation",
+        "Robert Israel"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A236228",
+      "sourceHash": "7611ed322555b12e9d0b8430015638a9f6d7e660e5d547fb8c0a9b0cdf722c4c",
+      "titleZh": "丢番图方程 2^x + p^y = z^2 的解 (x,y,z) 个数，其中 p = prime(n)",
+      "bodyZh": "原文称 x 的最大值应至少为30，因为恒等式 2^30 + (2^16+1)^1 = (2^15+1)^2 涉及被猜测为最大费马素数的 2^16+1 = 65537。",
+      "protectedFragments": [
+        "2^30 + (2^16+1)^1 = (2^15+1)^2",
+        "2^16+1 = 65537"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A236228",
+      "attribution": [
+        "OEIS Foundation",
+        "Jean-François Alcover"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A256388",
+      "sourceHash": "6bfd2e52ba66903db92cae348b19ecc907f88ba7800dc74299f5e4f2cd74ef42",
+      "titleZh": "存在某个素数为两个差为 2*n 的半素数的算术平均值的数 n",
+      "bodyZh": "猜想：a(n) = A001359(n)-2。",
+      "protectedFragments": [
+        "a(n) = A001359(n)-2"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A256388",
+      "attribution": [
+        "OEIS Foundation",
+        "Benedict W. J. Irwin"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A270916",
+      "sourceHash": "efa9ff5bb70a5bbacfbcd5a86443aa6d37334a6b2f3b07e040ddfc44bed1b107",
+      "titleZh": "(r,1)-贪心数列，其中 r(k) = 1/(k*sqrt(2))",
+      "bodyZh": "猜想：a(n) = A270582(n-1)。",
+      "protectedFragments": [
+        "a(n) = A270582(n-1)"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A270916",
+      "attribution": [
+        "OEIS Foundation",
+        "R. J. Mathar"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A277060",
+      "sourceHash": "60cb8a3d3f13d7934b018c556a460a6adecc416cd1a70f8c39a8cb229720babe",
+      "titleZh": "数列 a(n) = (1/2) * Sum_{k=0..n} (binomial(n,k) * binomial(n+k,k+1))^2，其中 n >= 0",
+      "bodyZh": "猜想：对所有素数 p >= 5，超同余 a(p-1) == 1 (mod p^4) 成立；对所有素数 p >= 3，超同余 a(p^2-1) == 1 (mod p^5) 成立。",
+      "protectedFragments": [
+        "a(p-1) == 1 (mod p^4)",
+        "p >= 5",
+        "a(p^2-1) == 1 (mod p^5)",
+        "p >= 3"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A277060",
+      "attribution": [
+        "OEIS Foundation",
+        "Peter Bala"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A278212",
+      "sourceHash": "4127bb6a5fca1802484722e991fe5e957d51a5140742b65826db64223af15c76",
+      "titleZh": "n X n 国际象棋棋盘上任意多个同色象所能进行的合法移动总数的最大值",
+      "bodyZh": "猜想：a(n) = floor(A275815(n)/2)。",
+      "protectedFragments": [
+        "a(n) = floor(A275815(n)/2)"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A278212",
+      "attribution": [
+        "OEIS Foundation",
+        "Peter Kagey"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A288260",
+      "sourceHash": "60a6f3b195c7065647c282ef87d168c80e8fafe839673bfb58b1b77e680427ef",
+      "titleZh": "递推数列 a(n) = 2*a(n-1) + 2*a(n-3) - 3*a(n-4)，初值 a(0) = 2，a(1) = 4，a(2) = 8，a(3) = 16",
+      "bodyZh": "猜想：从 00 出发，映射 00->0010, 1->100 的第 n 次迭代产生的字符（0和1）数等于 a(n)；见 A288257。原文注明 Michel Dekking 于2020年3月5日修正映射。第二个猜想：从 00 出发，映射 00->0101, 1->`010 的第 n 次迭代产生的字符数也等于 a(n)；见 A288466。第二个映射保留原摘录的反引号，待核查。",
+      "protectedFragments": [
+        "00->0010, 1->100",
+        "A288257",
+        "00->0101, 1->`010",
+        "A288466"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A288260",
+      "attribution": [
+        "OEIS Foundation",
+        "Michel Dekking"
       ]
     }
   ]
