@@ -1,7 +1,7 @@
 param(
   [int]$Offset = 0,
   [int]$Limit = 10000,
-  [int]$MaxChars = 450000
+  [int]$MaxChars = 450000,\n  [switch]$Store
 )
 $ErrorActionPreference = "Stop"
 $repoRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
