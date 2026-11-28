@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "revision": "8a101c5fad18e9e9a9f57880e9d725ab7a7cfe93",
-  "total": 222,
+  "total": 242,
   "scope": "Chinese draft translations of licensed excerpts; not independently mathematically reviewed",
   "rows": [
     {
@@ -4045,6 +4045,356 @@
       "attribution": [
         "OEIS Foundation",
         "Bill McEachen"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A025416",
+      "sourceHash": "1a987e36f6e29f09f9af79f524535bbf4a589e3b5f5dd694cf9430d38541270f",
+      "titleZh": "恰有 n 种四个非零平方数之和表示的最小整数",
+      "bodyZh": "猜想：该数列不会从某一项起单调递增。",
+      "protectedFragments": [],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A025416",
+      "attribution": [
+        "OEIS Foundation",
+        "Jon Perry"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A049096",
+      "sourceHash": "d220f2bc02557b8fc2cad6fbb7aa9fe7a28e675796b67c40bdd944480204f794",
+      "titleZh": "使 2^k + 1 能被大于1的平方数整除的整数 k",
+      "bodyZh": "猜想：极限 lim n -> infinity a(n)/n = C 存在，且 4 < C < 9/2。似乎存在一列素数 p，使 p^2 从不整除形如 2^x + 1 的数，前几项为2、7、23、31。",
+      "protectedFragments": [
+        "lim n -> infinity a(n)/n = C",
+        "4 < C < 9/2",
+        "2^x + 1"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A049096",
+      "attribution": [
+        "OEIS Foundation",
+        "Benoit Cloitre"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A049608",
+      "sourceHash": "0d78d0fbdd41dd75c4bf0b172c93fb88debf801ddf4ca1da5f509752a1c22006",
+      "titleZh": "数列 a(n)=T(n,n+2)，数组 T 见 A049600",
+      "bodyZh": "猜想：(n-1)*(2*n-1)*(n+2)*a(n) -12*n*(n-1)*(n+1)*a(n-1) +(n-2)*(2*n+1)*(n+1)*a(n-2)=0。",
+      "protectedFragments": [
+        "(n-1)*(2*n-1)*(n+2)*a(n) -12*n*(n-1)*(n+1)*a(n-1) +(n-2)*(2*n+1)*(n+1)*a(n-2)=0"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A049608",
+      "attribution": [
+        "OEIS Foundation",
+        "R. J. Mathar"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A054408",
+      "sourceHash": "95432cdef32f18acce626db3ea25f489486c10d761d33164af99573214a68a0f",
+      "titleZh": "贪心数列：每次取未出现且使部分和为素数的最小正整数",
+      "bodyZh": "猜想：每个正偶数都会出现。",
+      "protectedFragments": [],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A054408",
+      "attribution": [
+        "OEIS Foundation",
+        "N. J. A. Sloane"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A055496",
+      "sourceHash": "b923e3e5419a46a5af77afb6dab6d9a94954b76beacb9f8f9e013390a7273d27",
+      "titleZh": "初值 a(1)=2，此后取严格大于 2*a(n-1) 的最小素数",
+      "bodyZh": "猜想：lim_{n->infinity} a(n)/A006992(n) = 5.1648264...。",
+      "protectedFragments": [
+        "lim_{n->infinity} a(n)/A006992(n) = 5.1648264..."
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A055496",
+      "attribution": [
+        "OEIS Foundation",
+        "Thomas Ordowski"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A067016",
+      "sourceHash": "5fa799926a7e9e6d39bdaa579e1d4a6f3aec394534dd8954b78701273cb5ed96",
+      "titleZh": "初值 a(0)=1、a(1)=4、a(2)=3、a(3)=2，此后以两项和的最大值递推",
+      "bodyZh": "猜想：当 n>3 时，a(n) = (-3+(-1)^n+4*n)/2。生成函数为 -(2*x^6 -2*x^5 -6*x^4 +4*x^3 +2*x^2 -3*x -1) / ((x -1)^2*(x +1))。",
+      "protectedFragments": [
+        "n>3",
+        "a(n) = (-3+(-1)^n+4*n)/2",
+        "-(2*x^6 -2*x^5 -6*x^4 +4*x^3 +2*x^2 -3*x -1) / ((x -1)^2*(x +1))"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A067016",
+      "attribution": [
+        "OEIS Foundation",
+        "Colin Barker"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A071880",
+      "sourceHash": "602ed411544ea5c6ce5b47b2993aa52b0ca8a7c22065c3385b02f55cc4d7a3d7",
+      "titleZh": "n 维平移铺砌多胞体的组合类型数",
+      "bodyZh": "原摘录援引 Dutuor Sikiric、Garber 等人的论文，称实际 a(5) = 110244。并称每个平移铺砌多胞体经仿射变换后为 R^n 中某格的 Voronoi 胞腔这一猜想，在 n > 5 时尚未解决。术语及文献现状待独立复核。",
+      "protectedFragments": [
+        "a(5) = 110244",
+        "R^n",
+        "n > 5"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A071880",
+      "attribution": [
+        "OEIS Foundation",
+        "Andrei Zabolotskii"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A074760",
+      "sourceHash": "5d1460e84aed7191517b6df263dd4953586b914ea591d81a8686de5566bb1312",
+      "titleZh": "Li 判据中 lambda(1) 的十进制展开",
+      "bodyZh": "据 Gun、Murty 与 Rath（2018），甚至尚不知道该常数是否为有理数（但参见定理3.1）；他们在 Schanuel 猜想成立的条件下证明其超越性。此为原摘录所述文献状态。",
+      "protectedFragments": [],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A074760",
+      "attribution": [
+        "OEIS Foundation",
+        "Charles R Greathouse IV"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A076552",
+      "sourceHash": "ec5e27fd34441f58ce3193127defa8a1bc553f197eef86758bcf7c738d003e50",
+      "titleZh": "由 Bernoulli 数和二项式系数定义的数列",
+      "bodyZh": "猜想：a(n) = -1/3*(-4)^n*E(2*n,-1/2)，其中 E(n,x) 为第 n 个 Euler 多项式。",
+      "protectedFragments": [
+        "a(n) = -1/3*(-4)^n*E(2*n,-1/2)",
+        "E(n,x)"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A076552",
+      "attribution": [
+        "OEIS Foundation",
+        "Peter Bala"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A081672",
+      "sourceHash": "d663a80606b0d514e4ec9883bf5ebf7fce110ae696eb47f08513288db92cbcff",
+      "titleZh": "exp(2x) - exp(0) + BesselI_0(2x) 的展开",
+      "bodyZh": "猜想：n*a(n) +2*(1-n)*a(n-1) +4*(1-n)*a(n-2) +8*(n-2)*a(n-3)=0。原摘录称指数生成函数满足 y''' - (2*x-2)*y'' - (4*x + 2)*y' + (8*x-4)*y + 8x - 4 = 0，从而推出 Mathar 猜想的递推式。",
+      "protectedFragments": [
+        "n*a(n) +2*(1-n)*a(n-1) +4*(1-n)*a(n-2) +8*(n-2)*a(n-3)=0",
+        "y''' - (2*x-2)*y'' - (4*x + 2)*y' + (8*x-4)*y + 8x - 4 = 0"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A081672",
+      "attribution": [
+        "OEIS Foundation",
+        "R. J. Mathar",
+        "Robert Israel"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A083016",
+      "sourceHash": "4f49a2376c4aa4fc45f8e0f3d141209b30c85da72220e75c6586642a12891949",
+      "titleZh": "使相邻两项之和为平方数的素数重排",
+      "bodyZh": "原摘录称 Bunyakovsky 猜想蕴含 a(n) 总是存在；须核对重排条件与归约。",
+      "protectedFragments": [
+        "a(n)"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A083016",
+      "attribution": [
+        "OEIS Foundation",
+        "Robert Israel"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A105864",
+      "sourceHash": "734ac22c4524e8121b669f5459cc13fbadbfa4beefec73ae69b8f395460501c0",
+      "titleZh": "(1/(1-x^2))*c(x/(1-x^2)) 的展开，c(x) 为 A000108 的生成函数",
+      "bodyZh": "猜想：(n+1)*a(n) + 2*(1-2*n)*a(n-1) + 2*(1-n)*a(n-2) + 2*(2*n-3)*a(n-3) + (n-3)*a(n-4) = 0。",
+      "protectedFragments": [
+        "(n+1)*a(n) + 2*(1-2*n)*a(n-1) + 2*(1-n)*a(n-2) + 2*(2*n-3)*a(n-3) + (n-3)*a(n-4) = 0"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A105864",
+      "attribution": [
+        "OEIS Foundation",
+        "R. J. Mathar"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A108296",
+      "sourceHash": "adc0675105a8d2cf36eb16e0e564e1a5e3a1c1b0d907dfbde936552c6ff838f1",
+      "titleZh": "与 A086617 关联的数值三角阵的对角线和",
+      "bodyZh": "猜想：(n+3)*a(n) +(-n-2)*a(n-1) +2*(-n-1)*a(n-2) +2*(-n+3)*a(n-3) +(n+1)*a(n-4) +3*(n-2)*a(n-5)=0。",
+      "protectedFragments": [
+        "(n+3)*a(n) +(-n-2)*a(n-1) +2*(-n-1)*a(n-2) +2*(-n+3)*a(n-3) +(n+1)*a(n-4) +3*(n-2)*a(n-5)=0"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A108296",
+      "attribution": [
+        "OEIS Foundation",
+        "R. J. Mathar"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A117896",
+      "sourceHash": "c4d7970b9cc52db26a017bbcef24fe2f430644d75ccaa000e55a3fdd5728310e",
+      "titleZh": "相邻平方数 n^2 与 (n+1)^2 之间的完全幂个数",
+      "bodyZh": "原摘录给出平凡估计 a(n) << log n/log log n；Turk 得到 a(n) << sqrt(log n)，Loxton 改进为 a(n) <= exp(40 sqrt(log log n log log log n))。Stewart 将常数40改进为30，并猜想除有限多个 n 外均有 a(n) < 3。",
+      "protectedFragments": [
+        "a(n) << log n/log log n",
+        "a(n) << sqrt(log n)",
+        "a(n) <= exp(40 sqrt(log log n log log log n))",
+        "a(n) < 3"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A117896",
+      "attribution": [
+        "OEIS Foundation",
+        "Charles R Greathouse IV"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A127752",
+      "sourceHash": "640e7a96d1f31c2f8e111811e58d0f8fee1be7ddea5d148ac7eb1499325e0a59",
+      "titleZh": "三角阵 A(n,k) 的逆阵行和；当 k <= n <= 2k 时 A(n,k)=1/(3n+1)，否则为0",
+      "bodyZh": "猜想：a(n) mod 2 为第一 Feigenbaum 符号数列 A035263。原摘录称至少前2048项成立，并提醒此处采用从0开始的下标。",
+      "protectedFragments": [
+        "a(n) mod 2",
+        "A035263",
+        "2048"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A127752",
+      "attribution": [
+        "OEIS Foundation",
+        "Antti Karttunen"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A165064",
+      "sourceHash": "47e02e1463417803c1338fdf709a45061d8d39d9a78bfffeb72e6594798f91cc",
+      "titleZh": "六进制 Kaprekar 映射 A165051 下 n 位数的循环数（含不动点）",
+      "bodyZh": "猜想生成函数为 x*(1 + x + 2*x^5 - 2*x^7 - 3*x^8 - 3*x^9 - x^10 + 2*x^11 + 4*x^12 + 4*x^13 + 4*x^14 + x^15 - 3*x^16 - 3*x^17 - 2*x^18 - x^19 + x^21 + x^22) / ((1 - x)^4*(1 + x)^3*(1 + x^2)*(1 + x + x^2)*(1 + x + x^2 + x^3 + x^4))。",
+      "protectedFragments": [
+        "x*(1 + x + 2*x^5 - 2*x^7 - 3*x^8 - 3*x^9 - x^10 + 2*x^11 + 4*x^12 + 4*x^13 + 4*x^14 + x^15 - 3*x^16 - 3*x^17 - 2*x^18 - x^19 + x^21 + x^22) / ((1 - x)^4*(1 + x)^3*(1 + x^2)*(1 + x + x^2)*(1 + x + x^2 + x^3 + x^4))"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A165064",
+      "attribution": [
+        "OEIS Foundation",
+        "Colin Barker"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A176328",
+      "sourceHash": "f1120c91fe887ad71aaefc772795d45589731f1059f1572a393206e1e7454d05",
+      "titleZh": "指数生成函数为 (x/2)*(exp(-x) + 1)/(exp(x) - 1) 的有理数列的分子",
+      "bodyZh": "猜想：a(2*n+1) = -2*n-1。原摘录另称此结论直接由 Luschny 公式推出，参见 Fried 链接。",
+      "protectedFragments": [
+        "a(2*n+1) = -2*n-1"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A176328",
+      "attribution": [
+        "OEIS Foundation",
+        "Sela Fried"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A210184",
+      "sourceHash": "6c4574b42e2d9ad71945c91d92f45e7745f44227e6a28b7e165b36d76d88b6ad",
+      "titleZh": "所有阶乘模第 n 个素数所得不同剩余类的数目",
+      "bodyZh": "猜想：a(n)/p_n > 1/2。原摘录另述一个可能为民间流传的猜想：a(n)/prime(n) = 1 - 1/e = 0.63212...。原式为等号，是否意指渐近极限待核查。",
+      "protectedFragments": [
+        "a(n)/p_n > 1/2",
+        "a(n)/prime(n) = 1 - 1/e = 0.63212..."
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A210184",
+      "attribution": [
+        "OEIS Foundation",
+        "Charles R Greathouse IV"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A217864",
+      "sourceHash": "1b93027f1fafd7376e5693fef18d8f486c45d2580ef89aab067578e0003bdbef",
+      "titleZh": "floor(n*log(n)) 与 (n+1)*log(n+1) 之间的素数数目",
+      "bodyZh": "猜想一：a(n) 无界。猜想二：a(n)=0 无穷多次。原摘录称前者由 Dickson 猜想推出，后者由 Brauer 与 Zeitz 的素数间隔定理推出。",
+      "protectedFragments": [
+        "a(n)",
+        "a(n)=0"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A217864",
+      "attribution": [
+        "OEIS Foundation",
+        "Charles R Greathouse IV"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A248520",
+      "sourceHash": "7a4a6156ae4bfe168ec3050c53909acab603f4a7b3797cef31acbcd25ca10906",
+      "titleZh": "使 floor(cot(Pi/(2k+2))) = floor(cot(Pi/(2k))) 的整数 k",
+      "bodyZh": "猜想：a(n) ~ Pi/(Pi-2) * n。",
+      "protectedFragments": [
+        "a(n) ~ Pi/(Pi-2) * n"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A248520",
+      "attribution": [
+        "OEIS Foundation",
+        "Vaclav Kotesovec"
       ]
     }
   ]
