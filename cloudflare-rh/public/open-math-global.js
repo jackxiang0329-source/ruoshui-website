@@ -13,7 +13,7 @@ function expand(d){
  }
  return d.rows;
 }
-export function mergeIndexes(files,formal=null,unsolved=null,research=null){
+export function mergeIndexes(files,formal=null,unsolved=null,research=null,links=null){
  const rows=[],seen=new Set(),collections=[];for(const d of files){const entries=expand(d);if(!Array.isArray(entries)||!entries.every(validRow))throw Error("本地索引格式异常");for(const r of entries){if(seen.has(r.id))throw Error("重复来源编号："+r.id);seen.add(r.id);rows.push({...r})}if(Array.isArray(d.collections))collections.push(...d.collections)}
  let unsolvedCount=0,unsolvedAliases=0;
  if(unsolved){
@@ -44,6 +44,27 @@ export function mergeIndexes(files,formal=null,unsolved=null,research=null){
    else{if(seen.has(row.id))throw Error("重复MathOverflow编号");seen.add(row.id);rows.push({...row})}
   }
  }
+ let researchLinkCount=0,researchLinkAliases=0,researchLinkCounts={};
+ if(links){
+  if(links.schema!==1||links.format!=="research-links-v1"||links.revision!=="8a101c5fad18e9e9a9f57880e9d725ab7a7cfe93"||!Array.isArray(links.rows)||links.total!==links.rows.length)throw Error("研究来源链接快照异常");
+  const keyOf=url=>{try{const u=new URL(url);let id;if(u.hostname==="mathoverflow.net"&&(id=u.pathname.match(/^\/(?:questions|q)\/(\d+)(?:\/|$)/)?.[1]))return "mo:"+id;if(u.hostname==="oeis.org"&&(id=u.pathname.match(/^\/(A\d{6})\/?$/)?.[1]))return "oeis:"+id;if(u.hostname==="arxiv.org"&&(id=u.pathname.match(/^\/abs\/(.+)$/)?.[1]))return "arxiv:"+id.replace(/v\d+$/,"");return null}catch{return null}};
+  const byKey=new Map(rows.map(r=>[keyOf(r.url),r]).filter(([k])=>k));
+  const linkSeen=new Set(),counts={mo:0,oeis:0,arxiv:0};
+  for(const item of links.rows){
+   if(!Array.isArray(item)||item.length!==2)throw Error("研究来源记录异常");
+   const [kind,id]=item,key=kind+":"+id;
+   if(typeof id!=="string"||!((kind==="mo"&&/^[1-9]\d*$/.test(id))||(kind==="oeis"&&/^A\d{6}$/.test(id))||(kind==="arxiv"&&/^(?:\d{4}\.\d{4,5}|[a-z-]+(?:\.[A-Z]{2})?\/\d{7})$/.test(id)))||linkSeen.has(key))throw Error("研究来源编号异常");
+   linkSeen.add(key);counts[kind]++;researchLinkCount++;
+   const existing=byKey.get(key);
+   if(existing){researchLinkAliases++;continue}
+   const source=kind==="mo"?"MathOverflow":kind==="oeis"?"OEIS":"arXiv";
+   const url=kind==="mo"?"https://mathoverflow.net/questions/"+id:kind==="oeis"?"https://oeis.org/"+id:"https://arxiv.org/abs/"+id;
+   const row={id:"source-link-"+kind+"-"+id.toLowerCase().replace(/[./]/g,"-"),title:source+" "+id,titleZh:source+" 研究来源 "+id,source,fields:[],url,locator:id,license:"仅原始来源编号及链接，不转载题目正文",reviewStatus:"candidate-unreviewed",metadataUrl:links.source+"/tree/"+links.revision+"/data"};
+   if(seen.has(row.id))throw Error("重复研究来源编号");seen.add(row.id);rows.push(row);byKey.set(key,row);
+  }
+  for(const kind of Object.keys(counts))if(links.counts?.[kind]!==counts[kind])throw Error("研究来源计数不一致");
+  researchLinkCounts=counts;
+ }
  const byErdos=new Map(rows.filter(x=>x.source==="Erdős Problems").map(x=>[x.number,x]));
  const byArxivPath=new Map(rows.filter(x=>x.source==="arXiv"&&Array.isArray(x.formalUpstream)).flatMap(r=>r.formalUpstream.map(f=>[f.path,r])));
  const byOeis=new Map(rows.filter(x=>x.source==="OEIS").map(x=>[x.number,x]));
@@ -60,11 +81,11 @@ export function mergeIndexes(files,formal=null,unsolved=null,research=null){
   }formalExpectedCount=Number.isSafeInteger(formal.expectedFiles)&&formal.expectedFiles>=formalCount?formal.expectedFiles:0;
   formalComplete=formal.complete===true&&formalExpectedCount>0&&formalExpectedCount===formalCount;
  }
- return {rows,collections,complete:files.length===sources.length,formalCount,formalComplete,formalExpectedCount,formalSupportCount,formalGroups,unsolvedCount,unsolvedAliases,mathoverflowCount,mathoverflowAliases};
+ return {rows,collections,complete:files.length===sources.length,formalCount,formalComplete,formalExpectedCount,formalSupportCount,formalGroups,unsolvedCount,unsolvedAliases,mathoverflowCount,mathoverflowAliases,researchLinkCount,researchLinkAliases,researchLinkCounts};
 }
 async function getIndex(path){const r=await fetch(path,{signal:AbortSignal.timeout(12000)});if(!r.ok)throw Error("HTTP "+r.status);return r.json()}
 export async function loadGlobalIndex(){
- if(!indexPromise)indexPromise=(async()=>{const result=await Promise.allSettled([...sources,"/open-math-formal-manifest.json","/open-math-unsolved-index.json","/open-math-mathoverflow-index.json"].map(getIndex));const files=result.slice(0,sources.length).filter(x=>x.status==="fulfilled").map(x=>x.value);const f=result[sources.length],u=result[sources.length+1],m=result[sources.length+2];const data=mergeIndexes(files,f.status==="fulfilled"?f.value:null,u.status==="fulfilled"?u.value:null,m.status==="fulfilled"?m.value:null);if(!data.complete)indexPromise=null;return data})().catch(e=>{indexPromise=null;throw e});
+ if(!indexPromise)indexPromise=(async()=>{const result=await Promise.allSettled([...sources,"/open-math-formal-manifest.json","/open-math-unsolved-index.json","/open-math-mathoverflow-index.json","/open-math-research-links.json"].map(getIndex));const files=result.slice(0,sources.length).filter(x=>x.status==="fulfilled").map(x=>x.value);const f=result[sources.length],u=result[sources.length+1],m=result[sources.length+2],l=result[sources.length+3];const data=mergeIndexes(files,f.status==="fulfilled"?f.value:null,u.status==="fulfilled"?u.value:null,m.status==="fulfilled"?m.value:null,l.status==="fulfilled"?l.value:null);if(!data.complete)indexPromise=null;return data})().catch(e=>{indexPromise=null;throw e});
  return indexPromise
 }
 const fieldMap={"Number Theory":["数论","组合数论","解析数论","代数数论"],"Combinatorics":["组合数学","组合数论"],"Graph Theory":["图论"],"Geometry":["几何","离散几何"],"Computer Science":["计算复杂性","计算机科学"],"Quantum Theory":["量子数学","量子信息"],"Harmonic Analysis":["调和分析"],"Algebraic Geometry":["代数几何"],"General Topology":["拓扑","一般拓扑学"],"Analysis":["分析学","实分析","复分析","偏微分方程"],"Group Theory":["群论"],"Set Theory":["集合论"],"Probability":["概率论"],"Algebra":["代数","抽象代数"]};
@@ -87,11 +108,11 @@ export function globalCatalog(guides,index,params,rawQuery=""){
  const h=norm(r.hay);return words.every(w=>h.includes(w)||(/^(埃尔德什|erd[oő]s)$/i.test(w)&&r.source==="Erdős Problems"));
  });
  const limit=Math.max(1,Math.min(100,Number(params.get("limit"))||30)),offset=Math.max(0,Number(params.get("offset"))||0);
- return {total:rows.length,items:rows.slice(offset,offset+limit).map(({hay,...r})=>r),offline:true,independent:true,localTotal:all.length,indexedCount:index.rows.length,formalCount:index.formalCount||0,formalComplete:!!index.formalComplete,formalExpectedCount:index.formalExpectedCount||0,formalSupportCount:index.formalSupportCount||0,formalGroups:index.formalGroups||{},unsolvedCount:index.unsolvedCount||0,unsolvedAliases:index.unsolvedAliases||0,mathoverflowCount:index.mathoverflowCount||0,mathoverflowAliases:index.mathoverflowAliases||0,guideTotal:Object.keys(guides).length,coveredGuideCount:covered.size,partialIndex:!index.complete,unsupported:unavailable,sortUnavailable:!["famous","relevance"].includes(sort)};
+ return {total:rows.length,items:rows.slice(offset,offset+limit).map(({hay,...r})=>r),offline:true,independent:true,localTotal:all.length,indexedCount:index.rows.length,formalCount:index.formalCount||0,formalComplete:!!index.formalComplete,formalExpectedCount:index.formalExpectedCount||0,formalSupportCount:index.formalSupportCount||0,formalGroups:index.formalGroups||{},unsolvedCount:index.unsolvedCount||0,unsolvedAliases:index.unsolvedAliases||0,mathoverflowCount:index.mathoverflowCount||0,mathoverflowAliases:index.mathoverflowAliases||0,researchLinkCount:index.researchLinkCount||0,researchLinkAliases:index.researchLinkAliases||0,researchLinkCounts:index.researchLinkCounts||{},guideTotal:Object.keys(guides).length,coveredGuideCount:covered.size,partialIndex:!index.complete,unsupported:unavailable,sortUnavailable:!["famous","relevance"].includes(sort)};
 }
 export function globalNotice(d){
  if(!d.independent)return catalogNotice(d);
- return "本站独立目录：已装载 "+d.indexedCount+" 条来源索引；本地原始 Lean 文件 "+d.formalCount+" 份"+(d.formalExpectedCount?" / "+d.formalExpectedCount+" 份上游原件":"")+(d.formalSupportCount?"，其中支持库 "+d.formalSupportCount+" 份不计为研究问题":"")+(d.formalComplete?"（完整固定版本源文件快照）":"（部分收录）")+"；综合数据集已加载 "+d.unsolvedCount+" 条（关联去重 "+d.unsolvedAliases+" 条）；MathOverflow 快照候选 "+(d.mathoverflowCount||0)+" 条（关联去重 "+(d.mathoverflowAliases||0)+" 条，未经逐题数学复审）；已有 "+d.guideTotal+" 条中文资料（部分关联至同一来源问题）。"+(d.partialIndex?" 部分本地索引读取失败。":"")+(d.unsupported?" 当前筛选要求实时状态或奖金，请切换实时模式或清除筛选。":d.sortUnavailable?" 本地模式不提供实时难度、活跃度排序。":"")+" 不代表所有条目均为未解问题；未采集的正文请查看来源。";
+ return "本站独立目录：已装载 "+d.indexedCount+" 条来源索引；本地原始 Lean 文件 "+d.formalCount+" 份"+(d.formalExpectedCount?" / "+d.formalExpectedCount+" 份上游原件":"")+(d.formalSupportCount?"，其中支持库 "+d.formalSupportCount+" 份不计为研究问题":"")+(d.formalComplete?"（完整固定版本源文件快照）":"（部分收录）")+"；综合数据集已加载 "+d.unsolvedCount+" 条（关联去重 "+d.unsolvedAliases+" 条）；MathOverflow 快照候选 "+(d.mathoverflowCount||0)+" 条（关联去重 "+(d.mathoverflowAliases||0)+" 条，未经逐题数学复审）；新增研究来源链接 "+(d.researchLinkCount||0)+" 条（关联去重 "+(d.researchLinkAliases||0)+" 条，非已核实未解问题）；已有 "+d.guideTotal+" 条中文资料（部分关联至同一来源问题）。"+(d.partialIndex?" 部分本地索引读取失败。":"")+(d.unsupported?" 当前筛选要求实时状态或奖金，请切换实时模式或清除筛选。":d.sortUnavailable?" 本地模式不提供实时难度、活跃度排序。":"")+" 不代表所有条目均为未解问题；未采集的正文请查看来源。";
 }
 export async function readGlobalCatalog(guides,params,{signal,rawQuery="",mode="local"}={}){
  if(mode==="live"){const d=await readCatalog(guides,params,{signal,rawQuery});if(!d.offline)return d}

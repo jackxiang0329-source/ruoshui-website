@@ -319,3 +319,9 @@ assert.equal(arxivSeeds.length,24);
 for(const f of arxivSeeds){const row=combinedIndex.rows.find(r=>r.source==="arXiv"&&r.formalUpstream.some(x=>x.path===f.path));assert.ok(row?.formalFiles.some(x=>x.path===f.path),f.path)}
 assert.equal(combinedIndex.rows.filter(r=>r.source==="arXiv").length,42);
 console.log("arXiv paper grouping and exact local source linkage checks passed");
+
+const linkFixture={schema:1,format:"research-links-v1",revision:"8a101c5fad18e9e9a9f57880e9d725ab7a7cfe93",source:"https://github.com/lefttosolve2/open-math-agents",total:3,counts:{mo:1,oeis:1,arxiv:1},rows:[["mo","123"],["oeis",oeisRows[0].locator],["arxiv",arxivRows[0].locator]]};
+const linkIndex=globalModule.mergeIndexes(indexFiles.concat(thesisIndex),null,null,moFixture,linkFixture);
+assert.equal(linkIndex.researchLinkCount,3);assert.equal(linkIndex.researchLinkAliases,3);
+assert.throws(()=>globalModule.mergeIndexes(indexFiles,null,null,null,{...linkFixture,total:4}));
+console.log("Research source identifier merge fixture passed");
