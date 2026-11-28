@@ -110,8 +110,8 @@
       "left": "source-local-erdos-distinct-unit-fraction",
       "right": "source-local-erdos-straus",
       "relation": "implies",
-      "tactics": "intro h n hn\nobtain ⟨x,y,z,hx,hy,hz,hxy,hyz,hxz,he⟩ := h n hn\nexact ⟨x,y,z,hx,hy,hz,he⟩",
-      "noteZh": "舍弃三分母互异限制得到原猜想。"
+      "tactics": "intro h n hn\nby_cases hh : 3 ≤ n\n· obtain ⟨x,y,z,hx,hy,hz,hxy,hyz,hxz,he⟩ := h n hh\n  exact ⟨x,y,z,hx,hy,hz,he⟩\n· have he : n=2 := by omega\n  subst n\n  exact ⟨1,2,2,by decide,by decide,by decide,by decide⟩",
+      "noteZh": "n≥3 时舍弃分母互异限制，n=2 时使用 (1,2,2) 显式构造。"
     },
     {
       "id": "distinct-goldbach",
