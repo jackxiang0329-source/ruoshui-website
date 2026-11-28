@@ -10,7 +10,7 @@ const digest=s=>createHash("sha256").update(s,"utf8").digest("hex");
 const hashRe=/^[a-f0-9]{64}$/,shaRe=/^[a-f0-9]{40,64}$/,uuidRe=/^[a-f0-9-]{36}$/,imageRe=/^(?:[a-z0-9][a-z0-9./:_-]*@)?sha256:[a-f0-9]{64}$/;
 const marker="  __OM_TACTICS__";
 const tacticRe=/^(?:intro|intros|rintro|exact|apply|refine|constructor|left|right|assumption|rfl|trivial|simp|simpa|rw|rwa|norm_num|ring|ring_nf|linarith|nlinarith|omega|positivity|decide|contradiction|exfalso|symm|trans|congr|use|have|show|change|cases|rcases|induction|rename_i|subst|push_neg|by_contra|by_cases|aesop)(?:\s|$)/u;
-const banned=/(?:\b(?:sorry|admit|axiom|unsafe|opaque|partial|mutual|import|namespace|section|end|theorem|lemma|def|macro|elab|run_tac|run_cmd|native_decide|set_option|initialize|attribute|syntax|include|omit|universe|variable|open|export|extern|eval|IO|System|Lean)\b|--|\/-| -\/|[#\x60"';{}]|[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069])/u;
+const banned=/(?:\b(?:sorry|sorryAx|admit|axiom|unsafe|opaque|partial|mutual|import|namespace|section|end|theorem|lemma|def|macro|elab|run_tac|run_cmd|native_decide|set_option|initialize|attribute|syntax|include|omit|universe|variable|open|export|extern|eval|IO|System|Lean)\b|--|\/-| -\/|[#\x60"';{}]|[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069])/u;
 function tactics(s){
  if(typeof s!=="string"||!s.trim()||s.length>60000||banned.test(s.replace(/\r\n/g,"\n")))throw Error("提交不是受限 tactic 片段，或包含禁止的命令/字符");
  const lines=s.replace(/\r\n/g,"\n").split("\n").filter(x=>x.trim());
@@ -41,7 +41,7 @@ if(v["self-test"]){
  const assert=(await import("node:assert/strict")).default;
  const h="import Mathlib\ntheorem om_target : True := by\n"+marker+"\n#print axioms om_target";
  assert.ok(assemble(h,"trivial").includes("  trivial"));
- for(const bad of ["sorry","exact sorry","exact by run_tac","exact native_decide","exact True.intro\naxiom evil : False","exact True.intro\n#print axioms om_target","exact True.intro -- comment"])assert.throws(()=>tactics(bad));
+ for(const bad of ["sorry","exact sorry","exact sorryAx True false","exact by run_tac","exact native_decide","exact True.intro\naxiom evil : False","exact True.intro\n#print axioms om_target","exact True.intro -- comment"])assert.throws(()=>tactics(bad));
  assert.equal(evaluate(0,"'om_target' does not depend on any axioms",false).status,"compiled");
  assert.equal(evaluate(0,"'om_target' depends on axioms: [propext, Classical.choice, Quot.sound]",false).status,"compiled");
  assert.equal(evaluate(0,"'om_target' depends on axioms: [sorryAx]",false).status,"policy_rejected");

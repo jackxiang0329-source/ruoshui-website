@@ -1,0 +1,38 @@
+name: Persist licensed research excerpts
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/sync-rh-research-text.yml'
+permissions:
+  contents: write
+concurrency:
+  group: rhmath-research-text
+  cancel-in-progress: false
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Import licensed excerpts and validate attribution
+        run: |
+          node scripts/sync-rh-research-text.mjs --self-test
+          node scripts/sync-rh-research-text.mjs
+          node scripts/sync-rh-research-text.mjs --verify
+          node scripts/build-rh.mjs
+      - name: Persist only validated text shards
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add cloudflare-rh/public/open-math-text
+          if ! git diff --cached --quiet; then
+            git commit -m '固化带作者署名与许可的研究文本摘录'
+            git push origin HEAD:main
+          fi
