@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "revision": "8a101c5fad18e9e9a9f57880e9d725ab7a7cfe93",
-  "total": 99,
+  "total": 109,
   "scope": "Chinese draft translations of licensed excerpts; not independently mathematically reviewed",
   "rows": [
     {
@@ -1822,6 +1822,184 @@
       "attribution": [
         "OEIS Foundation",
         "Alain Rocchelli"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A067392",
+      "sourceHash": "fc98febe02862340ad451cabbb7ea41063d7f0d57700a80191eaed1f3419c464",
+      "titleZh": "不超过 n 且与 n 有公共素因子的整数之和",
+      "bodyZh": "V. S. Guba 猜想：对任意正整数 n 和素数 p，均有 a(n) != a(n+p)。",
+      "protectedFragments": [
+        "a(n) != a(n+p)"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A067392",
+      "attribution": [
+        "OEIS Foundation",
+        "Max Alekseyev"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A074944",
+      "sourceHash": "400a5b09edf5c32e96f4286a7bf659efbdda4d3e811d6369d9751f0ef7aea72a",
+      "titleZh": "满足 1 <= k <= n 且 gcd(n,k) = tau(k) 的 k 的个数，其中 tau 为约数个数函数 A000005",
+      "bodyZh": "上述猜想似乎有误。参见链接部分的图像。",
+      "protectedFragments": [],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A074944",
+      "attribution": [
+        "OEIS Foundation",
+        "Amiram Eldar"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A077568",
+      "sourceHash": "342326512a1a19e842fe9e3f5ecf862819fd213831ac340640e223ccd74ec349",
+      "titleZh": "A003148 中定义的 a(1,n)",
+      "bodyZh": "猜想：a(n) +a(n-1) -2*(2*n+1)*(n-1)*a(n-2)=0。",
+      "protectedFragments": [
+        "a(n) +a(n-1) -2*(2*n+1)*(n-1)*a(n-2)=0"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A077568",
+      "attribution": [
+        "OEIS Foundation",
+        "R. J. Mathar"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A083392",
+      "sourceHash": "a3cdf35f21c5de2c0c7df83d4821c62741c0b2cd76918ffb0d8d006933bebf1e",
+      "titleZh": "A000217 的交错部分和",
+      "bodyZh": "猜想：当 n > 0 时，a(n-1) 等于一个 n X n 对称托普利茨矩阵 M(n) 的行列式，该矩阵第一行为一个零，随后是各重复两次的连续正整数（A004526）。原摘录另称：Spezia 的猜想成立（参见 Fried 的链接）。",
+      "protectedFragments": [
+        "n > 0",
+        "a(n-1)",
+        "n X n",
+        "M(n)",
+        "A004526"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A083392",
+      "attribution": [
+        "OEIS Foundation",
+        "Sela Fried",
+        "Stefano Spezia"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A085376",
+      "sourceHash": "ae1118ef9f06d40ef3562fa535ac615d49edd55eeda61b5356218dd1cf881b43",
+      "titleZh": "依赖比值的插入数列 I(0.36704)（参见原文下方链接）",
+      "bodyZh": "猜想：该数列是 A129445 的部分和。另有猜想：a(n) = 10*a(n-2) - a(n-4)。",
+      "protectedFragments": [
+        "A129445",
+        "a(n) = 10*a(n-2) - a(n-4)"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A085376",
+      "attribution": [
+        "OEIS Foundation",
+        "Sean A. Irvine"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A086144",
+      "sourceHash": "a1eb8e1503d3e7f7a5b42e7483d204275ad5f74262d2a4e6d32da72a6a3b3b4e",
+      "titleZh": "数列 a(n) = 2*A071640(n) - n",
+      "bodyZh": "猜想：A071640(n)/n -> 1/2。",
+      "protectedFragments": [
+        "A071640(n)/n -> 1/2"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A086144",
+      "attribution": [
+        "OEIS Foundation",
+        "Benoit Cloitre"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A100096",
+      "sourceHash": "0661bf1cb2c76d0c3b72a6b1d2164e9f3bc3b70c316c465308098c64bdcac130",
+      "titleZh": "雅各布斯塔尔数的一种逆切比雪夫变换",
+      "bodyZh": "猜想：2*(-n+1)*a(n) +(n+3)*a(n-1) +18*(n-2)*a(n-2) +4*(-n-2)*a(n-3) +40*(-n+3)*a(n-4)=0。",
+      "protectedFragments": [
+        "2*(-n+1)*a(n) +(n+3)*a(n-1) +18*(n-2)*a(n-2) +4*(-n-2)*a(n-3) +40*(-n+3)*a(n-4)=0"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A100096",
+      "attribution": [
+        "OEIS Foundation",
+        "R. J. Mathar"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A112000",
+      "sourceHash": "45af15f0e7618d9e781dc48ca8625c4e0911e7895eab786584ffb75316fdcf4e",
+      "titleZh": "三角形数组 A111999 第三列（k=2）各项的一半",
+      "bodyZh": "猜想：+n*(4*n+5)*a(n) +(2*n+3)*(n+2)*(4*n+9)*a(n-1)=0。",
+      "protectedFragments": [
+        "+n*(4*n+5)*a(n) +(2*n+3)*(n+2)*(4*n+9)*a(n-1)=0"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A112000",
+      "attribution": [
+        "OEIS Foundation",
+        "R. J. Mathar"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A115136",
+      "sourceHash": "60ce988135172a676b05bcb8a87e858f78a7fecd4fac903a24359a90b3921689",
+      "titleZh": "三角形数组 A113647 的各行之和",
+      "bodyZh": "猜想：(n+2)*a(n) +(-11*n-4)*a(n-1) +(25*n-42)*a(n-2) +5*(-n+12)*a(n-3) +2*(-13*n+20)*a(n-4) +8*(2*n-7)*a(n-5)=0。",
+      "protectedFragments": [
+        "(n+2)*a(n) +(-11*n-4)*a(n-1) +(25*n-42)*a(n-2) +5*(-n+12)*a(n-3) +2*(-13*n+20)*a(n-4) +8*(2*n-7)*a(n-5)=0"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A115136",
+      "attribution": [
+        "OEIS Foundation",
+        "R. J. Mathar"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A124352",
+      "sourceHash": "e0206bdc71bd78e7a73d8e6104a5904d7bd00f0a4858ed896c4a9c603ea896db",
+      "titleZh": "n 阶反棱柱图上的有向哈密顿路径数",
+      "bodyZh": "Colin Barker 于 2015 年 12 月 21 日提出的猜想：a(n) = 5*a(n-1)-6*a(n-2)-4*a(n-3)+7*a(n-4)+5*a(n-5)-5*a(n-6)-3*a(n-7)+a(n-8)+a(n-9)，其中 n>11。生成函数：4*x^3*(60-96*x-60*x^2+84*x^3+61*x^4-73*x^5-41*x^6+15*x^7+14*x^8) / ((1-x)^3*(1-x-2*x^2-x^3)^2)。原文所称的等价猜想：a(n) = 2*a(n-1) +3*a(n-2) -2*a(n-3) -6*a(n-4) -4*a(n-5) -a(n-6) +672*n -1376 -72*n^2，其中 n>=9。",
+      "protectedFragments": [
+        "a(n) = 5*a(n-1)-6*a(n-2)-4*a(n-3)+7*a(n-4)+5*a(n-5)-5*a(n-6)-3*a(n-7)+a(n-8)+a(n-9)",
+        "n>11",
+        "4*x^3*(60-96*x-60*x^2+84*x^3+61*x^4-73*x^5-41*x^6+15*x^7+14*x^8) / ((1-x)^3*(1-x-2*x^2-x^3)^2)",
+        "a(n) = 2*a(n-1) +3*a(n-2) -2*a(n-3) -6*a(n-4) -4*a(n-5) -a(n-6) +672*n -1376 -72*n^2",
+        "n>=9"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A124352",
+      "attribution": [
+        "OEIS Foundation",
+        "R. J. Mathar"
       ]
     }
   ]
