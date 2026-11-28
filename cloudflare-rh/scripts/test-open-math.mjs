@@ -150,5 +150,11 @@ try{
  assert.equal(calls.length,before,'invalid requests must not reach upstream');
  for(const m of ['nonjson','badjson','big']){mode=m;assert.equal((await req('/api/open-math/stats')).status,502,m)}
  mode='404';assert.equal((await req('/api/open-math/problems/missing')).status,404);
+ const retiredBefore=calls.length;
+ assert.equal((await req('/api/admin/collect','POST')).status,410);
+ assert.equal((await req('/api/upstream/graph.json')).status,410);
+ assert.equal((await (await req('/api/status')).json()).retired,true);
+ await worker.scheduled({}, {DB:{prepare(){throw Error('retired collection must never access DB')}}}, {waitUntil(){throw Error('retired collection must never schedule work')}});
+ assert.equal(calls.length,retiredBefore,'retired collection must never fetch upstream');
 }finally{globalThis.fetch=original}
 console.log('开放数学代理、页面模块语法、DOM 标识及接口边界测试通过（模拟数据，不代表生产联通或 Lean 校验）');
