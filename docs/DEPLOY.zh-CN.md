@@ -519,9 +519,9 @@ Set-ExecutionPolicy -Scope Process Bypass
 
 Google Cloud Translation 另有每月前50万字符的 NMT 免费额度，但它仍要求 Google Cloud 结算账户和配额管理；本项目不要求你开通或使用付费服务。LibreTranslate 官方托管站点不等于永久免费生产 API，真正零 API 账单的方式是自托管。
 
-### Google 官方批量翻译（替代逐题人工录入）
+### 可选：Google 官方批量翻译（可能产生费用；无需配置）
 
-使用 Google Cloud Translation Basic v2，直接调用官方接口。仓库新增 `cloudflare-rh/scripts/translate-open-math-google.mjs` 和手动工作流 `Open Math Google bulk translation`。它自动扫描原站公开目录，每页最多50题、并发获取详情，按原文版本与 SHA-256 去重；文本分组每次最多128段且不超过4500个 Unicode 码点，已识别的 LaTeX、反引号代码、链接不发送翻译，恢复后比较原始片段。分隔公式可能损失句子上下文，所以译稿仍为机器草稿；未闭合公式等异常拒绝处理。仅保护可识别的定界片段，不承诺覆盖任意数学标记。
+这是付费备用方案，不是本站推荐默认方案。你不需要配置或运行它；优先使用上面的免费本地 LibreTranslate/Argos。若自行启用 Google Cloud Translation Basic v2，仓库新增 `cloudflare-rh/scripts/translate-open-math-google.mjs` 和手动工作流 `Open Math Google bulk translation`。它自动扫描原站公开目录，每页最多50题、并发获取详情，按原文版本与 SHA-256 去重；文本分组每次最多128段且不超过4500个 Unicode 码点，已识别的 LaTeX、反引号代码、链接不发送翻译，恢复后比较原始片段。分隔公式可能损失句子上下文，所以译稿仍为机器草稿；未闭合公式等异常拒绝处理。仅保护可识别的定界片段，不承诺覆盖任意数学标记。
 
 1. 在 Google Cloud 项目启用 Cloud Translation API，配置结算与配额，并创建限制为该 API 的密钥。将密钥保存到 GitHub Actions Secrets：GOOGLE_TRANSLATE_API_KEY；不要提交或发送给浏览器。
 2. Actions → Open Math Google bulk translation → Run workflow。默认只扫描，不产生翻译 API 调用；明确勾选 execute 才翻译。limit 默认10000，max_chars 默认450000 为单轮保守预算，不是月度预算；应在 Google Cloud 设置实际配额并核对结算。
