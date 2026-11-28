@@ -1,0 +1,530 @@
+{
+  "schema": 1,
+  "revision": "8a101c5fad18e9e9a9f57880e9d725ab7a7cfe93",
+  "total": 28,
+  "scope": "Chinese draft translations of licensed excerpts; not independently mathematically reviewed",
+  "rows": [
+    {
+      "kind": "oeis",
+      "id": "A000704",
+      "sourceHash": "dd778b3f4bc9a8976050d1af4c4cdccd3868aca88fc58b95aad098fa06c9cd3d",
+      "titleZh": "阶数整除 2 的 n 元偶置换数",
+      "bodyZh": "猜想：a(n) -3*a(n-1) +3*a(n-2) -a(n-3) -(n-1)*(n-3)*a(n-4) +(n-3)*(n-4)*a(n-5)=0。",
+      "protectedFragments": [
+        "a(n) -3*a(n-1) +3*a(n-2) -a(n-3) -(n-1)*(n-3)*a(n-4) +(n-3)*(n-4)*a(n-5)=0"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A000704",
+      "attribution": [
+        "OEIS Foundation",
+        "R. J. Mathar"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A001280",
+      "sourceHash": "81a77e63087cb465d179223be85300979d83cc86107ba3516048db104957e173",
+      "titleZh": "按上升位置统计的长度为 n 的置换数",
+      "bodyZh": "猜想：该数列是 D-finite 的，满足递推关系 (n-8)*(n-9)*a(n) -(n-9)*(n^2-6*n-2)*a(n-1) +(2*n^3-33*n^2+143*n-118)*a(n-2) +(5*n^2-27*n+16)*a(n-3) -2*(n-5)*(n-3)*(n-4)*a(n-4) +(n-5)*(n-3)*(n-4)*a(n-5)=0。",
+      "protectedFragments": [
+        "(n-8)*(n-9)*a(n) -(n-9)*(n^2-6*n-2)*a(n-1) +(2*n^3-33*n^2+143*n-118)*a(n-2) +(5*n^2-27*n+16)*a(n-3) -2*(n-5)*(n-3)*(n-4)*a(n-4) +(n-5)*(n-3)*(n-4)*a(n-5)=0"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A001280",
+      "attribution": [
+        "OEIS Foundation",
+        "R. J. Mathar"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A001792",
+      "sourceHash": "499530afe02ef33dc1e2890ebcfaa3c15263c37efd642645f9a3b823098cdd50",
+      "titleZh": "数列 a(n) = (n+2)*2^(n-1)",
+      "bodyZh": "该数列也可由 2 的幂的 floretion force 变换得到（见程序代码）。定义 a(-1) = 0（与 FAMP 返回数列的方式一致）。则猜想 a(n-1) + A098156(n+1) = 2*a(n)。",
+      "protectedFragments": [
+        "a(-1) = 0",
+        "a(n-1) + A098156(n+1) = 2*a(n)"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A001792",
+      "attribution": [
+        "OEIS Foundation",
+        "Creighton Dement"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A002048",
+      "sourceHash": "bc10e0d295c7b61285c0fa66348fbcba43d0c530d26a2b0edc75e1c4fc8f3c65",
+      "titleZh": "分段数（亦称度量素数）",
+      "bodyZh": "Andrews 猜想 lim_{n -> oo} n log n / (a(n) loglog n) = 1。",
+      "protectedFragments": [
+        "lim_{n -> oo} n log n / (a(n) loglog n) = 1"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A002048",
+      "attribution": [
+        "OEIS Foundation",
+        "N. J. A. Sloane"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A010048",
+      "sourceHash": "ff90673e4bf527ad39eb228a0699fe6a1f63dccd6cb08b136255734c53088ea8",
+      "titleZh": "按行读取的斐波那契二项式系数三角形",
+      "bodyZh": "猜想：具有（正）斐波那契二项式系数的多项式可约，当且仅当 n 为大于 1 的奇数。",
+      "protectedFragments": [],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A010048",
+      "attribution": [
+        "OEIS Foundation",
+        "Ralf Stephan"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A026368",
+      "sourceHash": "457f6147ca6a1237228e0acfb71bef2724462558e4fee0411e34974c5e3d4604",
+      "titleZh": "使 s(k) = n 的最大 k，其中 s = A026366",
+      "bodyZh": "在态射 0->11, 1->110 的不动点中，0 出现的位置；参见 A285431。猜想：当 n>=1 时，-2 < n*r - a(n) < 4，其中 r = 2 + sqrt(3)。",
+      "protectedFragments": [
+        "0->11, 1->110",
+        "A285431",
+        "n>=1",
+        "-2 < n*r - a(n) < 4",
+        "r = 2 + sqrt(3)"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A026368",
+      "attribution": [
+        "OEIS Foundation",
+        "Clark Kimberling"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A034496",
+      "sourceHash": "b1ed7adfeb5c4e5bf2e4f4f814aec364075631374c08f5617aea72c6f35e243d",
+      "titleZh": "8 的各正因数的 n 次幂之和",
+      "bodyZh": "猜想：本数列中没有素数（已检验前 10000 项）。",
+      "protectedFragments": [
+        "10000"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A034496",
+      "attribution": [
+        "OEIS Foundation",
+        "Artur Jasinski"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A046528",
+      "sourceHash": "b048d121e8641c27d6468ee28862c0b8017066080a46c2679a918682a4d030bb",
+      "titleZh": "不同梅森素数的乘积",
+      "bodyZh": "本数列包含 A051281（即 sigma(n) 是 tau(n) 的幂的整数 n）。猜想：本数列由满足 sigma(n) = tau(n)^(a/b) 的整数 n 构成，其中 a, b 是 >= 1 的整数。例如 sigma(93) = 128 = tau(93)^(7/2) = 4^(7/2)。",
+      "protectedFragments": [
+        "A051281",
+        "sigma(n) = tau(n)^(a/b)",
+        ">= 1",
+        "sigma(93) = 128 = tau(93)^(7/2) = 4^(7/2)"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A046528",
+      "attribution": [
+        "OEIS Foundation",
+        "Jaroslav Krizek"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A047872",
+      "sourceHash": "1e17bb99b75318703d44426710e0e33f8082e121e39efa200b2e40d377c35992",
+      "titleZh": "由伯努利数比值的绝对值向下取整得到的数列",
+      "bodyZh": "猜想：a(n) = floor( (n+1)*(2*n+1)/(2*Pi^2))。",
+      "protectedFragments": [
+        "a(n) = floor( (n+1)*(2*n+1)/(2*Pi^2))"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A047872",
+      "attribution": [
+        "OEIS Foundation",
+        "Bill McEachen"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A048896",
+      "sourceHash": "7cd1bb5e2fd4ff80cb1447838fcc70ed51a911f47db56a5ac93aab029e97ae5a",
+      "titleZh": "二进制数字和相关数列",
+      "bodyZh": "a(n), n >= 1：函数 1 - ((sin x)/x)^2 的麦克劳林级数系数的分子；A117972(n), n >= 2：该级数系数的分母。此函数是 Montgomery 对相关猜想中的相关函数。",
+      "protectedFragments": [
+        "a(n), n >= 1",
+        "1 - ((sin x)/x)^2",
+        "A117972(n), n >= 2"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A048896",
+      "attribution": [
+        "OEIS Foundation",
+        "Daniel Forgues"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A052736",
+      "sourceHash": "9b5cea7d233c4b203f5c2b8d3fca580cb4f6984cad8a66a5ae11f664782d477c",
+      "titleZh": "由代数型指数生成函数定义的数列",
+      "bodyZh": "猜想：a(n) = n!*A006319(n-1)。",
+      "protectedFragments": [
+        "a(n) = n!*A006319(n-1)"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A052736",
+      "attribution": [
+        "OEIS Foundation",
+        "R. J. Mathar"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A054272",
+      "sourceHash": "8e14031b6bae102f7718aba47a9aa337ab0e3ac97313b4a3737b71da22782fb8",
+      "titleZh": "区间 [prime(n), prime(n)^2] 中的素数个数",
+      "bodyZh": "这些恰是 Carlos Rivera 的 The Prime Puzzles and Problems Connection（猜想 26）中可用于解决 Aguilar 猜想或 Haga 猜想的素数。Aguilar 猜想称：在 p X p 方阵的每行和每列中，至少有一个素数可供放置。Haga 猜想称：在任意 p X p 方阵中，进行这种放置只需 p 个素数。",
+      "protectedFragments": [
+        "p X p"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A054272",
+      "attribution": [
+        "OEIS Foundation",
+        "Enoch Haga"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A060096",
+      "sourceHash": "4d44fb459b30fadd0762e541dbcdca3e34d0cbfd2c598762a1da45987d5eb867",
+      "titleZh": "欧拉多项式系数的分子（按幂次递增）",
+      "bodyZh": "猜想该有理数三角形的第一列（m=0）为 E(n,0) = ((-1)^n)*A198631(n) / A006519(n+1)。另见 A209308 所示的第一列（符号不同）。",
+      "protectedFragments": [
+        "m=0",
+        "E(n,0) = ((-1)^n)*A198631(n) / A006519(n+1)",
+        "A209308"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A060096",
+      "attribution": [
+        "OEIS Foundation",
+        "Wolfdieter Lang"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A062208",
+      "sourceHash": "df067ff1986e36f9f213a29358a8a66db25e976085bbc0f0744ab435786dcb84",
+      "titleZh": "由二项式系数幂的加权和定义的数列",
+      "bodyZh": "猜想：a(2*n) = 3 (mod 60) 且 a(2*n+1) = 1 (mod 60)；固定 k 时，数列 a(n) (mod k) 最终成为周期数列，其最小正周期为 phi(k) 的一个因数，其中 phi(k) 是欧拉函数 A000010。",
+      "protectedFragments": [
+        "a(2*n) = 3 (mod 60)",
+        "a(2*n+1) = 1 (mod 60)",
+        "a(n) (mod k)",
+        "phi(k)",
+        "A000010"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A062208",
+      "attribution": [
+        "OEIS Foundation",
+        "Peter Bala"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A000001",
+      "sourceHash": "79e5487bc322b2f20efae3086dd73dc6dd985d2be4e7be943d2f868192763bd4",
+      "titleZh": "n 阶群的同构类型数",
+      "bodyZh": "J. H. Conway、Heiko Dietrich 与 E. A. O'Brien（2008）猜想，迭代数列 n -> a(n) -> a(a(n)) = a^2(n) -> a(a(a(n))) = a^3(n) -> ... -> 最终恒为 1，其中 a(n) 记为 gnu(n)，称作 n 的群数。另有原作者猜想：对所有非负整数 i 和 j，a(i) * a(j) <= a(i*j)。",
+      "protectedFragments": [
+        "n -> a(n) -> a(a(n)) = a^2(n) -> a(a(a(n))) = a^3(n) -> ... ->",
+        "gnu(n)",
+        "a(i) * a(j) <= a(i*j)"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A000001",
+      "attribution": [
+        "OEIS Foundation",
+        "Jorge R. F. F. Lopes",
+        "Muniru A Asiru"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A002049",
+      "sourceHash": "8aba64d63c76ea0d498c0342e3daccd06680601ddf8593556394da1e6f92e132",
+      "titleZh": "度量素数",
+      "bodyZh": "Andrews 猜想 a(n) ~ (1/2) n^2 log n / loglog n。",
+      "protectedFragments": [
+        "a(n) ~ (1/2) n^2 log n / loglog n"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A002049",
+      "attribution": [
+        "OEIS Foundation",
+        "N. J. A. Sloane"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A005121",
+      "sourceHash": "6ae8ee07d2d5fc3a1e4681053a5a83f4a4fe166cbb476ebf38936de47dac0ac1",
+      "titleZh": "n 元集合上的超不相似关系数",
+      "bodyZh": "猜想：a(n) = R(n,n)，其中 R(1,1) = 1；当 1 <= k < n 时，R(n,k) = k * Sum{j=k..n-1} R(n-1,j)；且 R(n,n) = Sum{j=1..n-1} R(n,j)。",
+      "protectedFragments": [
+        "a(n) = R(n,n)",
+        "R(1,1) = 1",
+        "1 <= k < n",
+        "R(n,k) = k * Sum{j=k..n-1} R(n-1,j)",
+        "R(n,n) = Sum{j=1..n-1} R(n,j)"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A005121",
+      "attribution": [
+        "OEIS Foundation",
+        "Rajesh Kumar Mohapatra"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A008705",
+      "sourceHash": "15c597d1bdb12b68b6bd9bc0f8f1973bfa2514e4259db2b8b335f6bb8f5cd894",
+      "titleZh": "有限乘积的 n 次幂中 x^n 的系数",
+      "bodyZh": "猜想：对所有素数 p >= 3，超同余 a(p) == -1 - p (mod p^2) 与 a(2*p) == p - 1 (mod p^2) 成立。",
+      "protectedFragments": [
+        "p >= 3",
+        "a(p) == -1 - p (mod p^2)",
+        "a(2*p) == p - 1 (mod p^2)"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A008705",
+      "attribution": [
+        "OEIS Foundation",
+        "Peter Bala"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A020481",
+      "sourceHash": "a3ddb660f56425dbff5be6adcca7c5f2252fb3d00d4dcdccee1c83bbc93cff31",
+      "titleZh": "满足 p、q 均为素数且 p+q = 2n 的最小 p",
+      "bodyZh": "猜想：a(n) ~ O(n^1/2)。（保留原文渐近符号，不擅自修正。）",
+      "protectedFragments": [
+        "a(n) ~ O(n^1/2)"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A020481",
+      "attribution": [
+        "OEIS Foundation",
+        "Jon Perry"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A023105",
+      "sourceHash": "2dfc9c13710c0cea59769770dd33c7f44dc51de474a38eeab5f132b68b5e5ddf",
+      "titleZh": "模 2^n 的不同平方剩余个数",
+      "bodyZh": "猜想：当 n>0 时，a(n) = 2 +（A004215 中小于 2^n 的项数）。",
+      "protectedFragments": [
+        "n>0",
+        "A004215",
+        "2^n",
+        "a(n) = 2 +"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A023105",
+      "attribution": [
+        "OEIS Foundation",
+        "Tilman Neumann"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A023873",
+      "sourceHash": "6f50fa67fef583060f7653b0183bf02e77c259eb4e5acace02a48e41ea665e36",
+      "titleZh": "无穷乘积生成函数的展开系数",
+      "bodyZh": "令 A(x) 表示生成函数，m 为整数。定义数列 u(n) = [x^n] A(x)^(m*n)。猜想：对所有正整数 n、r 及所有素数 p >= 7，超同余 u(n*p^r) == u(n*p^(r-1)) (mod p^(3*r)) 成立。参见 A380581。",
+      "protectedFragments": [
+        "u(n) = [x^n] A(x)^(m*n)",
+        "p >= 7",
+        "u(n*p^r) == u(n*p^(r-1)) (mod p^(3*r))",
+        "A380581"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A023873",
+      "attribution": [
+        "OEIS Foundation",
+        "Peter Bala"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A024385",
+      "sourceHash": "72222654202bdeca2cc8ed06660e0bbf6e9f0a681918fd9b023087ca7f47b5d9",
+      "titleZh": "初等对称函数比值相关数列（原题名截断）",
+      "bodyZh": "猜想：a(n) = 2*a(n-1) - a(n-2) + a(n-6) - 2*a(n-7) + a(n-8)。生成函数为 x^2*(-3-3*x-x^2-2*x^3-2*x^4-2*x^5+x^6) / ( (1+x)*(1+x+x^2)*(x^2-x+1)*(x-1)^3 )。",
+      "protectedFragments": [
+        "a(n) = 2*a(n-1) - a(n-2) + a(n-6) - 2*a(n-7) + a(n-8)",
+        "x^2*(-3-3*x-x^2-2*x^3-2*x^4-2*x^5+x^6) / ( (1+x)*(1+x+x^2)*(x^2-x+1)*(x-1)^3 )"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A024385",
+      "attribution": [
+        "OEIS Foundation",
+        "R. J. Mathar"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A034881",
+      "sourceHash": "5dbfbe72e80e1790bcb37609f00486936a4dcb4d6e3b37c4a48b7bc8023994fb",
+      "titleZh": "两两乘积加 1 为素数的递增数列",
+      "bodyZh": "若 Dickson 猜想成立，则 a(n) 对每个 n 都存在。",
+      "protectedFragments": [
+        "a(n)"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A034881",
+      "attribution": [
+        "OEIS Foundation",
+        "Charles R Greathouse IV"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A037057",
+      "sourceHash": "146097131e0fc54beb96969b983f0c4f9eecd27aec0d3bdd1056d969f8d1b1ef",
+      "titleZh": "恰含 n 个数字 2 的最小素数",
+      "bodyZh": "当 n > 1 时，末位不能是 2，因此 a(n) 至少有 n+1 位。很可能 [10^n/9]*20 + {1,3,7,9} 中没有素数，此时 a(n) 至少有 n+2 位，这是最常见的情形。还可猜想，对所有 n > 1，a(n) 等于 [10^(n+1)/9]*20 + b，其中 1 <= b <= 9，并将前面的某一个数字 2 替换为 0 或 1。",
+      "protectedFragments": [
+        "n > 1",
+        "n+1",
+        "[10^n/9]*20 + {1,3,7,9}",
+        "n+2",
+        "[10^(n+1)/9]*20 + b",
+        "1 <= b <= 9"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A037057",
+      "attribution": [
+        "OEIS Foundation",
+        "M. F. Hasler"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A048193",
+      "sourceHash": "1a6c5901b2d68b319bbf6bbc6c6da16d9b2d46f34e553861715da38689d401ab",
+      "titleZh": "n 个顶点的弦图数",
+      "bodyZh": "猜想为 A079456 的部分和。原文随后称此猜想成立，因为弦图补图的每个连通分支都是孤立顶点，至多有一个例外。否则补图的两个不同连通分支中分别存在边 A-B 和 C-D，于是 A-C-B-D-A 是原图中的诱导四边形。",
+      "protectedFragments": [
+        "A079456",
+        "A-B",
+        "C-D",
+        "A-C-B-D-A"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A048193",
+      "attribution": [
+        "OEIS Foundation",
+        "Andrei Zabolotskii",
+        "Sean A. Irvine"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A049473",
+      "sourceHash": "139da61236b8689576c4779eda4b87d8940714bf2373ae38f35af3363921bf38",
+      "titleZh": "最接近 n/sqrt(2) 的整数",
+      "bodyZh": "令 s(n) = zeta(3) - Sum_{k=1..n} 1/k^3。猜想：当 n >=1 时，s(a(n)) < 1/n^2 < s(a(n)-1)，且 A049473 的差分数列仅由 0 与 1 组成，其位置由非齐次 Beatty 数列 A001954 和 A001953 给出。",
+      "protectedFragments": [
+        "s(n) = zeta(3) - Sum_{k=1..n} 1/k^3",
+        "n >=1",
+        "s(a(n)) < 1/n^2 < s(a(n)-1)",
+        "A049473",
+        "A001954",
+        "A001953"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A049473",
+      "attribution": [
+        "OEIS Foundation",
+        "Clark Kimberling"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A059777",
+      "sourceHash": "c7cb963f40e3a165fb9fe824dc7f4f27352dd66d6192ad58357d25ce0416f6db",
+      "titleZh": "分拆 n 的自共轭三象限 Ferrers 图数",
+      "bodyZh": "生成函数猜想：1/(Q(0) - 1)，其中 Q(k) = 1 + (-x)^k - (-x)^(k+2)/Q(k+1)（连分数）。",
+      "protectedFragments": [
+        "1/(Q(0) - 1)",
+        "Q(k) = 1 + (-x)^k - (-x)^(k+2)/Q(k+1)"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A059777",
+      "attribution": [
+        "OEIS Foundation",
+        "Sergei N. Gladkovskii"
+      ]
+    },
+    {
+      "kind": "oeis",
+      "id": "A061313",
+      "sourceHash": "5292be08940a847a94bb7bcdf2405ba12f9488e7575da94833692d97cac1f975",
+      "titleZh": "从 1 到 n 经减 1 或乘 2 的最少步数",
+      "bodyZh": "猜想：a(n)+2 等于 Stern–Brocot 树分数 A007305(n)/A007306(n) 的 Hirzebruch（负）连分数各项之和。",
+      "protectedFragments": [
+        "a(n)+2",
+        "A007305(n)/A007306(n)"
+      ],
+      "status": "draft-zh",
+      "license": "CC BY-SA 4.0",
+      "source": "https://oeis.org/A061313",
+      "attribution": [
+        "OEIS Foundation",
+        "Andrei Zabolotskii"
+      ]
+    }
+  ]
+}

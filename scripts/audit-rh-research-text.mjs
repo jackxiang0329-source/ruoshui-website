@@ -40,8 +40,14 @@ const records=[];for(const file of files){const data=JSON.parse(await readFile(j
 assert.equal(records.length,manifest.total);
 const data=derive(records);
 const out=process.argv[2]||"dist-rh";
+const drafts=JSON.parse(await readFile(join(dir,"zh-drafts.json"),"utf8"));
+assert.equal(drafts.schema,1);assert.equal(drafts.revision,rev);
+const original=new Map(records.map(r=>[key(r),r])),translated=new Map();
+for(const t of drafts.rows){const k=key(t),r=original.get(k);assert.ok(r&&!translated.has(k));assert.equal(t.sourceHash,r.sourceHash);assert.equal(t.source,r.source);assert.equal(t.license,r.license);assert.deepEqual(t.attribution,r.authors);assert.equal(t.status,"draft-zh");assert.ok(typeof t.titleZh==="string"&&/\p{Script=Han}/u.test(t.titleZh)&&typeof t.bodyZh==="string"&&/\p{Script=Han}/u.test(t.bodyZh));assert.ok(Array.isArray(t.protectedFragments)&&t.protectedFragments.every(f=>typeof f==="string"&&f.length&&r.body.includes(f)&&t.bodyZh.includes(f)),k);translated.set(k,t)}
+assert.equal(drafts.total,translated.size);
+
 await writeFile(join(out,"open-math-text-search.json"),JSON.stringify({schema:1,revision:rev,total:data.total,rows:data.rows.map(([kind,id,title])=>[kind,id,title])}));
 const audit={schema:1,revision:rev,total:data.total,exactGroups:data.candidates.filter(x=>x.reason==="identical-excerpt").length,titleGroups:data.candidates.filter(x=>x.reason==="normalized-title").length,candidates:data.candidates,notes:data.notes};
 await writeFile(join(out,"open-math-text-audit.json"),JSON.stringify(audit));
-await writeFile(join(out,"open-math-translation-queue.json"),JSON.stringify({schema:1,revision:rev,total:data.total,rows:data.rows.map(([kind,id,title,sourceHash])=>({kind,id,sourceHash,status:"not-translated"})),note:"Queue only; no translation claimed."}));
-console.log("TEXT_AUDIT "+JSON.stringify({total:data.total,exactGroups:audit.exactGroups,titleGroups:audit.titleGroups,translationPending:data.total}));
+await writeFile(join(out,"open-math-translation-queue.json"),JSON.stringify({schema:1,revision:rev,total:data.total,rows:data.rows.map(([kind,id,title,sourceHash])=>({kind,id,sourceHash,status:translated.has(kind+":"+id)?"draft-zh":"not-translated"})),drafts:translated.size,note:"Chinese drafts require independent mathematical review."}));
+console.log("TEXT_AUDIT "+JSON.stringify({total:data.total,exactGroups:audit.exactGroups,titleGroups:audit.titleGroups,translationPending:data.total-translated.size,translationDrafts:translated.size}));

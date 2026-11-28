@@ -5,6 +5,8 @@ on:
     branches: [main]
     paths:
       - '.github/workflows/audit-rh-research-text.yml'
+      - 'cloudflare-rh/public/open-math-text/zh-drafts.json'
+      - 'scripts/audit-rh-research-text.mjs'
 permissions:
   contents: write
 concurrency:

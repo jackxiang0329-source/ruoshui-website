@@ -64,7 +64,7 @@ async function renderLicensedResearchText(root,row,isCurrent){
  if(!id)return;
  const name=kind+"-"+String(Number(id.replace(/^A/,""))%64).padStart(2,"0")+".json";
  try{const response=await fetch("/open-math-text/"+name,{signal:AbortSignal.timeout(12000)});if(!response.ok)return;const rows=await response.json();const x=rows.find(r=>r.kind===kind&&r.id===id);if(!x||!isCurrent())return;
- const s=section(root,"许可来源研究文本（摘录）");s.append(node("h3",x.title),node("p","固定快照摘录，可能截断；未独立复核、尚无中文译稿。","notice"));math(s,x.body);s.append(node("p","署名："+x.authors.join("；"),"muted"),link("原始来源",x.source),node("span"," · "),link("CC BY-SA 4.0",x.licenseUrl),node("span"," · "),link("摘录来源快照",x.snapshot),node("p","上游已简化格式，可能截断；当前研究状态须核对原文。","muted"));
+ const s=section(root,"许可来源研究文本（摘录）");s.append(node("h3",x.title),node("p","固定快照摘录，可能截断；未独立复核；中文译稿如有则另行显示。","notice"));math(s,x.body);try{const tr=await fetch("/open-math-text/zh-drafts.json",{signal:AbortSignal.timeout(12000)});if(tr.ok){const z=(await tr.json()).rows.find(t=>t.kind===kind&&t.id===id&&t.sourceHash===x.sourceHash);if(z&&isCurrent()){s.append(node("h3",z.titleZh),node("p","中文译稿（待独立数学审校）","notice"));math(s,z.bodyZh);s.append(node("p","译文根据固定来源摘录编写，保留原数学表达；CC BY-SA 4.0。","muted"))}}}catch{}s.append(node("p","署名："+x.authors.join("；"),"muted"),link("原始来源",x.source),node("span"," · "),link("CC BY-SA 4.0",x.licenseUrl),node("span"," · "),link("摘录来源快照",x.snapshot),node("p","上游已简化格式，可能截断；当前研究状态须核对原文。","muted"));
  }catch{/* Source link remains available. */}
 }
 
