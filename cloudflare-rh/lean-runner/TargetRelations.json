@@ -54,7 +54,7 @@
       "left": "source-local-prime-quadruplets",
       "right": "source-local-cousin-primes",
       "relation": "implies",
-      "tactics": "intro h N\nobtain ⟨p, hp, h0, h2, h6, h8⟩ := h N\nrefine ⟨p+2, by omega, h2, ?_⟩\nconvert h6 using 1 <;> omega",
+      "tactics": "intro h N\nobtain ⟨p,hp,h0,h2,h6,h8⟩ := h N\nexact ⟨p+2,by omega,h2,h6⟩",
       "noteZh": "由四元组中的 p+2 与 p+6 得到间隔4素数对。"
     },
     {
@@ -166,7 +166,7 @@
       "left": "source-local-bunyakovsky-n3-n-plus-one",
       "right": "source-local-primes-unbounded",
       "relation": "implies",
-      "tactics": "intro h N\nobtain ⟨n,hn,hprime⟩ := h N\nexact ⟨n^3+n+1,by nlinarith,hprime⟩",
+      "tactics": "intro h N\nobtain ⟨n,hn,hprime⟩ := h N\nhave hpow : n ≤ n^3 := Nat.le_self_pow (by decide : 3 ≠ 0) n\nexact ⟨n^3+n+1,by omega,hprime⟩",
       "noteZh": "该三次多项式的素数值无穷性推出素数无上界。"
     },
     {
@@ -174,7 +174,7 @@
       "left": "source-local-bunyakovsky-n3-plus-two",
       "right": "source-local-primes-unbounded",
       "relation": "implies",
-      "tactics": "intro h N\nobtain ⟨n,hn,hprime⟩ := h N\nexact ⟨n^3+2,by nlinarith,hprime⟩",
+      "tactics": "intro h N\nobtain ⟨n,hn,hprime⟩ := h N\nhave hpow : n ≤ n^3 := Nat.le_self_pow (by decide : 3 ≠ 0) n\nexact ⟨n^3+2,by omega,hprime⟩",
       "noteZh": "该三次多项式的素数值无穷性推出素数无上界。"
     }
   ]
