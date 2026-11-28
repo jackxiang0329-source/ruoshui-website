@@ -333,3 +333,10 @@ assert.equal(declarationIndex.declarationCounts.total,1);
 assert.ok(globalModule.globalCatalog(guides,declarationIndex,new URLSearchParams({}),"sample.research").items.some(r=>r.id==="source-erdos-91"));
 assert.throws(()=>globalModule.mergeIndexes(indexFiles,{...declaredFixture,files:[{...declaredFixture.files[0],declarations:[{...declaredFixture.files[0].declarations[0],verification:"verified"}]}]}));
 console.log("Source declaration lookup and unverified proof boundary passed");
+
+const textFixture={schema:1,revision:"8a101c5fad18e9e9a9f57880e9d725ab7a7cfe93",total:1,rows:[["mo","123","Unique research title for text indexing"]]};
+const textIndex=globalModule.mergeIndexes(indexFiles,null,null,moFixture,null,textFixture);
+assert.equal(textIndex.textCount,1);assert.equal(textIndex.rows.find(r=>r.id==="source-mo-123").originalTitle,textFixture.rows[0][2]);
+assert.equal(globalModule.globalCatalog(guides,textIndex,new URLSearchParams({}),"Unique research title for text indexing").total,1);
+assert.throws(()=>globalModule.mergeIndexes(indexFiles,null,null,null,null,textFixture));
+console.log("Licensed research title indexing passed");
