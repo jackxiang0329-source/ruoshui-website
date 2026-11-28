@@ -96,6 +96,30 @@
       "relation": "implies",
       "tactics": "intro h N\nobtain ⟨p,hp,h0,h4,h6⟩ := h N\nexact ⟨p,hp,h0,h4⟩",
       "noteZh": "三元组中的 p 和 p+4 给出间隔4素数对。"
+    },
+    {
+      "id": "twin-polignac-two-iff",
+      "left": "source-local-twin-primes",
+      "right": "source-local-polignac-gap-two",
+      "relation": "iff",
+      "tactics": "constructor\n· intro h N\n  obtain ⟨p,hp,h0,h2⟩ := h (max N 2)\n  refine ⟨p,by omega,h0,h2,?_⟩\n  intro q hq1 hq2 hq\n  have hp2 : p ≠ 2 := by omega\n  have hq3 : q ≠ 2 := by omega\n  have ho := h0.eq_two_or_odd.resolve_left hp2\n  have hqo := hq.eq_two_or_odd.resolve_left hq3\n  omega\n· intro h N\n  obtain ⟨p,hp,h0,h2,ha⟩ := h N\n  exact ⟨p,hp,h0,h2⟩",
+      "noteZh": "选取 p>2 排除唯一偶素数；严格位于 p 与 p+2 之间的整数是 p+1，不能为奇素数。保留此前单向证据。"
+    },
+    {
+      "id": "distinct-erdos-straus",
+      "left": "source-local-erdos-distinct-unit-fraction",
+      "right": "source-local-erdos-straus",
+      "relation": "implies",
+      "tactics": "intro h n hn\nobtain ⟨x,y,z,hx,hy,hz,hxy,hyz,hxz,he⟩ := h n hn\nexact ⟨x,y,z,hx,hy,hz,he⟩",
+      "noteZh": "舍弃三分母互异限制得到原猜想。"
+    },
+    {
+      "id": "distinct-goldbach",
+      "left": "source-local-goldbach-distinct",
+      "right": "source-local-goldbach",
+      "relation": "implies",
+      "tactics": "intro h n hn he\nby_cases hh : 8 ≤ n\n· obtain ⟨p,q,hp,hq,hne,hs⟩ := h n hh he\n  exact ⟨p,q,hp,hq,hs⟩\n· have hs : n=4 ∨ n=6 := by omega\n  rcases hs with rfl|rfl\n  · exact ⟨2,2,by decide,by decide,by decide⟩\n  · exact ⟨3,3,by decide,by decide,by decide⟩",
+      "noteZh": "互异版本适用于 n≥8，4 与6另行显式处理。"
     }
   ]
 }

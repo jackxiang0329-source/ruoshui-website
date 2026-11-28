@@ -706,6 +706,38 @@
       "statement": "每个不小于8的偶数均为两个不同素数之和。",
       "leanType": "∀ n : ℕ, 8 ≤ n → n % 2 = 0 → ∃ p q : ℕ, Nat.Prime p ∧ Nat.Prime q ∧ p ≠ q ∧ p+q=n",
       "note": "比通常的强哥德巴赫陈述增加互异条件；排除4和6。"
+    },
+    {
+      "id": "source-local-erdos-distinct-unit-fraction",
+      "title": "互异分母的 Erdős–Straus 候选",
+      "category": "open-candidate",
+      "statement": "每个不小于2的自然数 n，是否存在三个两两互异的正整数 x、y、z，使 4/n=1/x+1/y+1/z？",
+      "leanType": "∀ n : ℕ, 2 ≤ n → ∃ x y z : ℕ, 0 < x ∧ 0 < y ∧ 0 < z ∧ x ≠ y ∧ y ≠ z ∧ x ≠ z ∧ 4*x*y*z=n*(x*y+x*z+y*z)",
+      "note": "作为加强条件的独立候选，不能直接当作标准 Erdős–Straus 猜想。"
+    },
+    {
+      "id": "source-local-prime-squares-between-cubes",
+      "title": "相邻正整数立方之间至少一素数候选",
+      "category": "open-candidate",
+      "statement": "对每个正整数 n，区间 (n³,(n+1)³) 内存在素数。",
+      "leanType": "∀ n : ℕ, 0 < n → ∃ p : ℕ, Nat.Prime p ∧ n^3 < p ∧ p < (n+1)^3",
+      "note": "作为素数短区间研究候选；不预设当前文献解决状态，需独立核对。"
+    },
+    {
+      "id": "source-local-prime-repunit-unbounded",
+      "title": "十进制 repunit 素数无穷性",
+      "category": "open-candidate",
+      "statement": "对每个自然数 N，存在大于 N 的正整数 n，使由 n 个数字1组成的十进制整数为素数。",
+      "leanType": "∀ N : ℕ, ∃ n : ℕ, N < n ∧ Nat.Prime ((10^n-1)/9)",
+      "note": "自然数除法在此整除；指数由 N<n 保证正数。"
+    },
+    {
+      "id": "source-local-real-abs-square",
+      "title": "实数绝对值的平方",
+      "category": "known-calibration",
+      "statement": "任意实数 x，绝对值的平方等于 x 的平方。",
+      "leanType": "∀ x : ℝ, |x|^2 = x^2",
+      "note": "已知恒等式；用于实数绝对值与有序环的校准。"
     }
   ]
 }
