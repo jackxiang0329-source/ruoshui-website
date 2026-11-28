@@ -44,7 +44,7 @@ export function globalCatalog(guides,index,params,rawQuery=""){
  const all=[...indexed,...guideRows];
  const words=q.split(/\s+/).filter(Boolean);
  const rows=unavailable?[]:all.filter(r=>{
- if(source&&r.source!==source)return false;
+ if(source&&r.source!==source&&!(source==="Formal Conjectures"&&r.formalFiles?.length))return false;
  if(field&&!r.fields.some(f=>f===field||(fieldMap[field]||[]).includes(f)))return false;
  const h=norm(r.hay);return words.every(w=>h.includes(w)||(/^(埃尔德什|erd[oő]s)$/i.test(w)&&r.source==="Erdős Problems"));
  });
@@ -53,7 +53,7 @@ export function globalCatalog(guides,index,params,rawQuery=""){
 }
 export function globalNotice(d){
  if(!d.independent)return catalogNotice(d);
- return "本站独立目录：已装载 "+d.indexedCount+" 条来源索引；本地原始 Lean 文件 "+d.formalCount+" 份；已有 "+d.guideTotal+" 条中文资料（部分关联至同一来源问题）。"+(d.partialIndex?" 部分本地索引读取失败。":"")+(d.unsupported?" 当前筛选要求实时状态或奖金，请切换实时模式或清除筛选。":d.sortUnavailable?" 本地模式不提供实时难度、活跃度排序。":"")+" 不代表所有条目均为未解问题；未采集的正文请查看来源。";
+ return "本站独立目录：已装载 "+d.indexedCount+" 条来源索引；本地原始 Lean 文件 "+d.formalCount+" 份"+(d.formalComplete?"（完整固定版本源文件快照）":"（部分收录）")+"；已有 "+d.guideTotal+" 条中文资料（部分关联至同一来源问题）。"+(d.partialIndex?" 部分本地索引读取失败。":"")+(d.unsupported?" 当前筛选要求实时状态或奖金，请切换实时模式或清除筛选。":d.sortUnavailable?" 本地模式不提供实时难度、活跃度排序。":"")+" 不代表所有条目均为未解问题；未采集的正文请查看来源。";
 }
 export async function readGlobalCatalog(guides,params,{signal,rawQuery="",mode="local"}={}){
  if(mode==="live"){const d=await readCatalog(guides,params,{signal,rawQuery});if(!d.offline)return d}
