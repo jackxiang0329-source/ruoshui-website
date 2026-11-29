@@ -59,3 +59,5 @@ curl -f http://127.0.0.1:4173/texlyre/
 BusyTeX 接口复核：TeXlyre 固定提交 `697759981a2a7291fdd3855ea6e09cc6ca5c7723` 的 package-lock 锁定 1.4.1；对应上游源码 `TeXlyre/texlyre-busytex@61b83cde2836d42cf941f6559d36c9678d52cbf2` 声明 `mainTexPath`、`biber`、`shellEscape` 与 `synctex`（源码版本号 1.4.1，不等于已核对 npm tarball 字节）。高级版采用与 TeXlyre 一致的 combined WASM，三引擎由各自 wrapper 选择 driver，不配置远程宏包 endpoint 或 shell handler。构建检查 combined JS/WASM、三个宏包入口与 Biber JS/WASM/data。增加当前资源下载进度（不是整个工程进度）、SyncTeX 实际格式下载与缺失提示、PDF 非标准 userUnit 坐标拦截及 ICC 资源。真实 WASM 构建与浏览器测试仍待执行，不能保证字体包完整。
 
 高级版内置 PDF.js 分页预览不再依赖 SyncTeX：即使缺失或解析失败仍可翻页、跳页、缩放；默认显示内置预览，可额外启用原生 iframe。单页渲染限制像素、尺寸与缩放；定位仅在真实 SyncTeX 可解析时启用。缺字、未定义引用/文献、重跑提示及 Overfull 警告与成功 PDF 分开显示；多轮日志可能包含已解决的早期提示。真实浏览器验收仍未运行。
+
+高级版 PDF 阅读增加按需内嵌书签导航与正文页搜索。书签仅解析内部 PDF destination（最多遍历 300 项、深度 12），绝不打开外链或执行动作；支持 named destination 及页引用。搜索每次最多 100 页、每页最多 262144 字符，PDF.js 流式提取并支持取消、工程变更后的旧任务隔离。忽略空白、大小写并做 NFKC 归一化；只返回匹配页、不高亮具体位置、不做 OCR；未完整读取页面明确提示。新增模块测试与真实浏览器回归步骤，实际 WASM/PDF.js 浏览器测试仍待执行。

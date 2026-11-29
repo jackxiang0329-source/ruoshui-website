@@ -1,11 +1,13 @@
 // Optional local canvas for genuine point-record-based SyncTeX navigation.
 import {decodeSync,parseSync,forwardPoint,reversePoint} from './synctex.mjs';
 import {standardPage,previewGeometry,previewPage} from './busytex-contract.mjs';
+import {bindPdfNavigation} from './pdf-navigation.mjs';
 import workerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url';
-export function bindSyncView({root,canvas,info,prev,next,forward,pageInput,pageGo,zoom,pointInfo,onSource,currentSource}){
+export function bindSyncView({root,canvas,info,prev,next,forward,pageInput,pageGo,zoom,pointInfo,navigationControls,onSource,currentSource}){
  let generation=0,renderSeq=0,loading=null,doc=null,rendering=null,points=[],page=1,marker=null,zoomLevel=1;
+ const navigation=bindPdfNavigation({...navigationControls,go:n=>{if(doc&&previewPage(n,doc.numPages)!==null){page=n;marker=null;void draw()}}});
  function buttons(){prev.disabled=!doc||page<=1;next.disabled=!doc||page>=doc.numPages;forward.disabled=!doc||!points.length;pageInput.disabled=!doc;pageGo.disabled=!doc;zoom.disabled=!doc;pageInput.value=doc?String(page):'';pageInput.max=doc?String(doc.numPages):'1'}
- function clear(){generation++;renderSeq++;try{rendering?.cancel()}catch{}rendering=null;const old=loading;loading=null;doc=null;points=[];page=1;marker=null;zoomLevel=1;zoom.value='1';pointInfo.textContent='';canvas.replaceChildren();root.hidden=true;info.textContent='';buttons();if(old)void old.destroy().catch(()=>{})}
+ function clear(){navigation.reset();generation++;renderSeq++;try{rendering?.cancel()}catch{}rendering=null;const old=loading;loading=null;doc=null;points=[];page=1;marker=null;zoomLevel=1;zoom.value='1';pointInfo.textContent='';canvas.replaceChildren();root.hidden=true;info.textContent='';buttons();if(old)void old.destroy().catch(()=>{})}
  async function draw(){
   if(!doc)return;const g=generation,r=++renderSeq,current=doc,n=page;try{rendering?.cancel()}catch{}buttons();info.textContent='正在渲染第 '+n+' / '+current.numPages+' 页…';
   let pdfPage,localTask;
@@ -26,7 +28,7 @@ export function bindSyncView({root,canvas,info,prev,next,forward,pageInput,pageG
   try{
    const pdfjs=await import('pdfjs-dist/legacy/build/pdf.mjs');if(g!==generation)return;pdfjs.GlobalWorkerOptions.workerSrc=workerUrl;
    const base=new URL('./pdf-assets/',location.href);loading=pdfjs.getDocument({data:pdf.slice(),cMapUrl:new URL('cmaps/',base).href,iccUrl:new URL('iccs/',base).href,standardFontDataUrl:new URL('standard_fonts/',base).href,wasmUrl:new URL('wasm/',base).href,enableXfa:false,isEvalSupported:false,maxImageSize:24000000});
-   const opened=await loading.promise;if(g!==generation)return;doc=opened;buttons();await draw();
+   const opened=await loading.promise;if(g!==generation)return;doc=opened;navigation.attach(opened);buttons();await draw();
    if(g!==generation)return;
    if(!sync){pointInfo.textContent='未返回 SyncTeX；分页、缩放及下载不受影响。';return}
    try{const text=await decodeSync(sync);if(g!==generation)return;points=parseSync(text,paths,main).filter(p=>p.page<=doc.numPages);if(!points.length)throw Error('没有匹配 PDF 页码的定位记录。');pointInfo.textContent='已解析 SyncTeX 定位记录（近似点定位）。';buttons();await draw()}
