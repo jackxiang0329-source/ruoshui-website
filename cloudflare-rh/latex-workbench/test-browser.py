@@ -125,6 +125,8 @@ with sync_playwright() as p:
     page.locator("#professionalHost .cm-content").fill(r"\documentclass{article}\begin{document}ProfessionalEditorMarker\end{document}")
     assert "ProfessionalEditorMarker" in page.locator("#source").input_value()
     # Project search reads the live CodeMirror buffer and selects the match in-place.
+    page.keyboard.press("Control+Shift+F")
+    expect(page.locator("#projectSearchQuery")).to_be_focused()
     page.fill("#projectSearchQuery","ProfessionalEditorMarker")
     page.click("#projectSearchButton")
     expect(page.locator("#projectSearchInfo")).to_contain_text("找到 1 处")
