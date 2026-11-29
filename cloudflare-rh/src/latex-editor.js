@@ -1,4 +1,5 @@
 // Lightweight editor helpers: no CDN, no executable TeX, no source uploaded.
+import {suggestions,closeEnvironment,lintTex} from './latex-assist.js';
 export function cursorPosition(source,index){
  const offset=Math.max(0,Math.min(source.length,index)),before=source.slice(0,offset),last=before.lastIndexOf('\n');
  return {line:1+(before.match(/\n/g)||[]).length,column:offset-last};
@@ -49,17 +50,23 @@ export function snippetEdit(source,start,end,key,mode='tex'){
  if(mode==='markdown'){if(key==='section'){left='## ';right=''}else if(['fraction','integral'].includes(key)){left='$'+left;right+='$'}else if(key==='equation'){left='$$\n';right='\n$$'}else if(key==='align'){left='$$\n\\begin{aligned}\n';right='\n\\end{aligned}\n$$'}else if(key==='matrix'){left='$$\n'+left;right+='\n$$'}else throw Error('定理与证明环境请使用 LaTeX 模式。')}
  return {insert:left+selected+right,selection:[start+left.length,start+left.length+selected.length]};
 }
-export function bindEditor({source,dependency,mode,position,outlineList,query,replacement,findButton,replaceButton,snippet,insertButton,goLine,goButton,syntaxEnabled,syntaxPreview,notice,onCompile,onSave}){
- let field=source,timer=null;
+export function bindEditor({source,dependency,mode,position,outlineList,query,replacement,findButton,replaceButton,snippet,insertButton,goLine,goButton,syntaxEnabled,syntaxPreview,assistEnabled,assistList,assistApply,assistClose,lintButton,lintList,notice,onCompile,onSave}){
+ let field=source,timer=null,choices=[],composing=false,choiceField=null,choiceValue='',choiceCursor=-1;
  const currentMode=()=>field===dependency?'tex':mode.value;
  function update(){
   if(field===dependency&&dependency.closest('[hidden]'))field=source;
   const p=cursorPosition(field.value,field.selectionStart);
   position.textContent=(field===source?'主文件':'子文件')+' · 行 '+p.line+' · 列 '+p.column;
-  clearTimeout(timer);timer=setTimeout(()=>{drawOutline();drawHighlight()},180);
+  clearTimeout(timer);timer=setTimeout(()=>{drawOutline();drawHighlight();drawSuggestions()},180);
  }
  function drawHighlight(){if(!syntaxEnabled||!syntaxPreview)return;syntaxPreview.hidden=!syntaxEnabled.checked;if(!syntaxEnabled.checked){syntaxPreview.replaceChildren();return}const result=highlightTokens(field.value,currentMode());const frag=document.createDocumentFragment();for(const token of result.tokens){if(token.type==='text')frag.append(document.createTextNode(token.value));else{const span=document.createElement('span');span.className='lx-'+token.type;span.textContent=token.value;frag.append(span)}}if(result.truncated)frag.append(document.createTextNode('\n… 仅高亮前 48000 个字符；原始源码保持完整。'));syntaxPreview.replaceChildren(frag)}
  if(syntaxEnabled)syntaxEnabled.onchange=drawHighlight;
+ function drawSuggestions(){if(!assistList)return;assistList.replaceChildren();choices=[];choiceField=null;if(!assistEnabled.checked||composing||field.disabled||currentMode()!=='tex'||field.selectionStart!==field.selectionEnd){assistApply.disabled=true;return}choices=suggestions(field.value,field.selectionStart);choiceField=field;choiceValue=field.value;choiceCursor=field.selectionStart;for(const item of choices){const option=document.createElement('option');option.value=String(assistList.options.length);option.textContent=item.label+' · '+item.description;assistList.append(option)}assistApply.disabled=!choices.length;}
+ function applySuggestion(){if(field.disabled||composing||field!==choiceField||field.value!==choiceValue||field.selectionStart!==choiceCursor||field.selectionEnd!==choiceCursor)return;const item=choices[Number(assistList.value)];if(!item)return;field.setRangeText(item.insert,item.from,item.to,'end');select(item.from+item.caret,item.from+item.caret);changed()}
+ if(assistEnabled)assistEnabled.onchange=drawSuggestions;
+ if(assistApply)assistApply.onclick=applySuggestion;
+ if(assistClose)assistClose.onclick=()=>{if(field.disabled||currentMode()!=='tex'||field.selectionStart!==field.selectionEnd)return;const at=field.selectionStart,item=closeEnvironment(field.value,at);if(!item){notice('请将光标放在尚未闭合的 begin 命令后。');return}field.setRangeText(item.insert,at,at,'end');select(at+item.caret,at+item.caret);changed()};
+ if(lintButton)lintButton.onclick=()=>{lintList.replaceChildren();if(field.disabled||currentMode()!=='tex'){notice('此检查适用于 LaTeX 当前文件。');return}const checked=field,original=field.value,issues=lintTex(original);for(const issue of issues){const li=document.createElement('li'),button=document.createElement('button');button.type='button';button.textContent='第 '+issue.line+' 行：'+issue.message;button.onclick=()=>{if(checked.disabled||checked.value!==original){notice('源码已变化，请重新检查。');return}if(checked===dependency&&dependency.closest('[hidden]')){notice('请先打开对应子文件。');return}field=checked;jump(issue.line)};li.append(button);lintList.append(li)}notice(issues.length?'发现 '+issues.length+' 处静态提示（最多 30 处），需结合真实日志复核。':'未发现显式括号或环境配对异常；不代表编译通过。')};
  function drawOutline(){
   outlineList.replaceChildren();
   for(const item of outline(field.value,currentMode())){
@@ -77,6 +84,7 @@ export function bindEditor({source,dependency,mode,position,outlineList,query,re
  }
  function changed(){field.dispatchEvent(new Event('input',{bubbles:true}));update()}
  for(const el of [source,dependency]){
+  el.addEventListener('compositionstart',()=>{composing=true;drawSuggestions()});el.addEventListener('compositionend',()=>{composing=false;field=el;update()});el.addEventListener('input',()=>{lintList?.replaceChildren()});
   for(const name of ['focus','input','click','keyup','select'])el.addEventListener(name,()=>{field=el;update()});
   el.addEventListener('keydown',e=>{
    if(e.isComposing||e.altKey)return;

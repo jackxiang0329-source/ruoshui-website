@@ -1,0 +1,17 @@
+import assert from 'node:assert/strict';
+import {suggestions,closeEnvironment,lintTex} from '../cloudflare-rh/src/latex-assist.js';
+const f=suggestions('\\fr',3).find(x=>x.label==='\\frac');
+assert.equal(f.insert,'frac{}{}');assert.equal(f.from,1);assert.equal(f.caret,5);
+assert.equal(suggestions('\\fr{x}',3)[0].insert,'frac');
+assert.deepEqual(suggestions('% \\fr',5),[]);
+assert.deepEqual(suggestions('\\\\fr',4),[]);
+assert.ok(suggestions('\\begin{ali',10).some(x=>x.label==='align'&&x.insert==='align}'));
+assert.equal(closeEnvironment('\\begin{proof}',13).insert,'\n  \n\\end{proof}');
+assert.equal(closeEnvironment('% \\begin{proof}',15),null);
+assert.equal(closeEnvironment('\\begin{proof}\\end{proof}',13),null);
+assert.deepEqual(lintTex('\\begin{document}\n\\frac{a}{b}\n% }\n\\verb|{| \\{ \n\\begin{verbatim}\n{{\\end{foo}\n\\end{verbatim}\n\\end{document}'),[]);
+assert.equal(lintTex('a\n{x')[0].line,2);
+assert.ok(lintTex('\\begin{proof}\\end{lemma}').length>=1);
+assert.equal(lintTex('x}')[0].line,1);
+assert.equal(lintTex('\\begin{equation}')[0].line,1);
+console.log('Local LaTeX completion, environment insertion and conservative lint checks passed.');
