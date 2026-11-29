@@ -1,7 +1,8 @@
 """Resource audit tests: synthetic fixtures test protocol, not actual TeX compilation."""
 import tempfile
 import threading
-from urllib.request import urlopen
+from urllib.request import urlopen, Request
+from urllib.error import HTTPError
 import unittest
 from pathlib import Path
 from texlive_server import FONT_GROUPS, FANDOL, REQUIRED, build_index, font_audit, font_catalog, readiness, engine_index, ResourceServer
@@ -95,6 +96,34 @@ class FontAuditTests(unittest.TestCase):
             finally:
                 server.shutdown()
                 thread.join(timeout=5)
+
+
+    def test_engine_routing_preflight(self):
+        index = build_index(self.root)
+        health = readiness(index, self.release)
+        for complete in (True, False):
+            indexes = {engine: index for engine in (("xe", "pdf", "lua") if complete else ("xe",))}
+            with ResourceServer(("127.0.0.1", 0), index, health, indexes) as server:
+                thread = threading.Thread(target=server.serve_forever, daemon=True)
+                thread.start()
+                try:
+                    base = f"http://127.0.0.1:{server.server_port}"
+                    with urlopen(Request(base + "/0/rhmath-health.json", method="HEAD"), timeout=5) as response:
+                        self.assertEqual(response.headers.get("X-RHMath-Engine-Routing"), "1" if complete else None)
+                        self.assertEqual(response.read(), b"")
+                    with urlopen(Request(base + "/xe/26/article.cls", method="HEAD"), timeout=5) as response:
+                        self.assertEqual(response.headers.get("fileid"), "article.cls")
+                        self.assertEqual(response.headers.get("Content-Type"), "application/octet-stream")
+                        self.assertEqual(response.read(), b"")
+                    if not complete:
+                        with self.assertRaises(HTTPError) as cm:
+                            urlopen(base + "/pdf/26/article.cls", timeout=5)
+                        self.assertEqual(cm.exception.code, 503)
+                    with urlopen(base + "/26/article.cls", timeout=5) as response:
+                        self.assertEqual(response.read(), b"fixture")
+                finally:
+                    server.shutdown()
+                    thread.join(timeout=5)
 
 
 if __name__ == "__main__":
