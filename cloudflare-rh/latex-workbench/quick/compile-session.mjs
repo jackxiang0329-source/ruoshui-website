@@ -1,5 +1,5 @@
 import {reusableResult,passReport,resultQualityWarnings,resultWarnings,missingResources} from './busytex-contract.mjs';
-import {chapterCandidates} from './policy.mjs';
+import {chapterCandidates,classicBibSnapshot,hasLiteralToc} from './policy.mjs';
 // Conservative one-result cache, invalidated by any project generation change.
 // No byte comparison, no persistent PDF storage, no reuse after reverting edits.
 export const MAX_RESULT=30*1024*1024;
@@ -52,15 +52,25 @@ export const AUX_INPUT_LIMIT=16*1024*1024,AUX_LIMIT=2*1024*1024;
 const auxSettings=s=>JSON.stringify([s.scope??'project',s.engine,s.collection,s.biber,s.bibtex,s.index,!!s.remotePackages]);
 export function auxSeed(snapshot){
  const {plan,settings,source,additionalFiles}=snapshot;
- if(settings.chapter||settings.remotePackages||settings.biber||settings.bibtex||settings.index||!/^[-A-Za-z0-9_]+\.tex$/.test(plan.engineMain))return null;
+ if(settings.chapter||settings.remotePackages||settings.biber||settings.index||!/^[-A-Za-z0-9_]+\.tex$/.test(plan.engineMain))return null;
  const chapters=chapterCandidates(source,plan);
  if(chapters.length<2||chapters.length>128||plan.enginePaths.some(x=>/\.(aux|toc|bbl|bcf|ind|out|lof|lot|idx)$/i.test(x)))return null;
  if(source.length*2+additionalFiles.reduce((n,x)=>n+x.content.byteLength,0)>AUX_INPUT_LIMIT)return null;
- return {main:snapshot.main,source,settings:auxSettings(settings),chapters,expected:[plan.engineMain.replace(/\.tex$/,'.aux'),...chapters.map(x=>x+'.aux')],files:new Map(additionalFiles.map(x=>[x.path,x.content.slice()]))};
+ const stem=plan.engineMain.replace(/\.tex$/,'');
+ if(settings.bibtex){
+  let children;
+  try{children=additionalFiles.filter(x=>/\.(tex|sty|cls|ltx)$/i.test(x.path)).map(x=>new TextDecoder('utf-8',{fatal:true}).decode(x.content))}catch{return null}
+  if(!classicBibSnapshot(source,children))return null;
+ }
+ const expected=[stem+'.aux',...chapters.map(x=>x+'.aux')];
+ if(hasLiteralToc(source))expected.push(stem+'.toc');
+ if(settings.bibtex)expected.push(stem+'.bbl');
+ return {main:snapshot.main,source,settings:auxSettings(settings),chapters,expected,classicBib:!!settings.bibtex,files:new Map(additionalFiles.map(x=>[x.path,x.content.slice()]))};
 }
-export function auxResultOK(result){
+export function auxResultOK(result,seed=null){
  if(!result?.success||result.exitCode!==0||!Array.isArray(result.logs)||!result.logs.length||result.logs.length>64)return false;
  if(resultQualityWarnings(result).some(w=>!['layout','references','citations','rerun'].includes(w.code)))return false;
+ if(seed?.classicBib&&!result.logs.some(x=>/^(?:bibtex8?|bibtexu)(?:\s|$)/i.test(x?.cmd||'')&&x.exit_code===0))return false;
  const tex=result.logs.filter(x=>/^(?:pdf|xe|lua(?:hb)?)latex(?:\s|$)/.test(x?.cmd||'')).at(-1);
  return !!tex&&tex.exit_code===0&&!resultWarnings(tex.log).some(w=>w.code!=='layout')&&!missingResources(tex.log).length;
 }
@@ -71,7 +81,11 @@ export function retainAux(seed,rows){
   if(!expected.has(row?.path))continue;
   if(found.has(row.path)||!(row.content instanceof Uint8Array)||!row.content.length||row.content.length>512*1024)return null;
   size+=row.content.byteLength;if(size>AUX_LIMIT)return null;
-  if(!/^\s*\\relax(?:\s|$)/.test(String.fromCharCode(...row.content.subarray(0,32))))return null;
+  const prefix=String.fromCharCode(...row.content.subarray(0,128));
+  if(row.path.endsWith('.aux')&&!/^\s*\\relax(?:\s|$)/.test(prefix))return null;
+  if(row.path.endsWith('.bbl')&&!/^\s*\\begin\{thebibliography\}/.test(prefix))return null;
+  if(row.path.endsWith('.toc')&&!/^\s*\\/.test(prefix))return null;
+  if(row.content.includes(0))return null;
   found.set(row.path,row.content.slice());
  }
  if(found.size!==expected.size)return null;
