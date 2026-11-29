@@ -105,3 +105,7 @@ curl -fI http://127.0.0.1:4173/rhmath-texlive/26/article.cls
 
 
 资源服务启动门禁现要求同一资源安装的原始 release-texlive.txt 首行声明 2026，article/amsmath/ctexbook/fontspec/biblatex/FandolSong-Regular.otf 与字体索引存在，字体索引具有 busytex-fontindex 1 首行及非空记录。该标记是管理员提供的版本证据，不是全量资源的密码学认证；不能通过伪造版本标记替代安装。新增保留的 /0/rhmath-health.json GET/HEAD 健康协议与容器 healthcheck，客户端启用前通过 8 秒超时 HEAD 验证 2026、协议 1 和 JSON 类型，失败保持本地模式。实际本机测试：使用临时 2026 标记与合成资源验证健康接口，拒绝本机真实 2025 标记、缺类文件、错误或空字体索引；未安装 2026 或完成 WASM 实编。
+
+## 中文数学书稿联合实编验收
+
+新增共享样例 `public/latex/examples/combined/`（主文件、子文件、文献库），同时覆盖 ctexbook/Fandol、章节目录、带章号的数学定理及公式、跨章引用、Biber 编号文献、MakeIndex 索引。2026-11-29 本机 TeX Live 2025/dev/Debian 原生 latexmk 的 XeLaTeX 与 LuaLaTeX 两条流程均完成，最终均为 5 页；PDF 大小分别 36507 与 65357 字节。实际 pdftotext、AUX、BBL、IND、TOC 与最终日志核对通过：公式与定理编号 1.1、文献 [1]、索引 RHMath Inequality 页 2 和 RHMath Integral 页 3。LuaLaTeX 多轮运行较慢，工具首次等待超时后进程完成并复核最终输出。原生 PDF SHA-256 分别为 c0c22d1e8e165d4ba3c30df21189ec464aa596173583040c824b1b1b97d3b9ec 与 8aa6ef8a3b6d1c576814802a010088bd92dcc87a795c346155b29100768ff6b7（仅本次产物指纹，非可复现性断言）。三份样例 Git blob 与本机实编输入完全一致。原生回归脚本加入双引擎联合检查；浏览器验收脚本加入同一工程及 PDF 文本检查，允许保守日志待核验标记但仍须验证实际文本。完整原生脚本、Docker/WASM 浏览器测试尚未重新运行。Elegant 原版仍因本机缺少 TeX Gyre Heros/Termes OTF 未验收，完整 TeX Live 2026 安装与正式部署未完成。
