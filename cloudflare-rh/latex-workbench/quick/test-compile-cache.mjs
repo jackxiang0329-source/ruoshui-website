@@ -107,3 +107,26 @@ assert.equal(auxSeed(compileSnapshot(project,'main.tex',{...settings,remotePacka
 project.set('main.aux',enc.encode('\\relax'));assert.equal(auxSeed(compileSnapshot(project,'main.tex',settings,2)),null);
 assert.equal(trialAux(savedAux,trial()).length,0);
 console.log('AUX baseline coverage, final pass quality and one-chapter byte isolation passed.');
+
+project.delete('main.aux');
+const bibSource=source.replace('\\begin{document}','\\begin{document}\n\\tableofcontents').replace('\\end{document}','\\bibliographystyle{plain}\n\\bibliography{refs}\n\\end{document}');
+project.set('main.tex',enc.encode(bibSource));project.set('refs.bib',enc.encode('@book{a,title={A}}'));
+const bibSettings={...settings,bibtex:true};
+const bibSeed=auxSeed(compileSnapshot(project,'main.tex',bibSettings,3));
+assert.ok(bibSeed);assert.equal(bibSeed.classicBib,true);
+assert.deepEqual(bibSeed.expected,['main.aux','chapters/a.aux','chapters/b.aux','main.toc','main.bbl']);
+const bibRows=bibSeed.expected.map(path=>({path,content:enc.encode(path.endsWith('.toc')?'\\contentsline {chapter}{A}{1}{}':path.endsWith('.bbl')?'\\begin{thebibliography}{1}\n\\bibitem{a} A\n\\end{thebibliography}':'\\relax\n')}));
+assert.equal(retainAux(bibSeed,bibRows.slice(0,-1)),null);
+assert.equal(retainAux(bibSeed,bibRows.map(x=>x.path.endsWith('.bbl')?{...x,content:enc.encode('\\relax')}:x)),null);
+const bibBaseline=retainAux(bibSeed,bibRows);assert.ok(bibBaseline);
+const bibTrial=()=>compileSnapshot(project,'main.tex',{...bibSettings,chapter:'chapters/b'},4);
+assert.equal(trialAux(bibBaseline,bibTrial()).length,5);
+project.set('refs.bib',enc.encode('@book{b,title={B}}'));assert.equal(trialAux(bibBaseline,bibTrial()).length,0);
+project.set('refs.bib',enc.encode('@book{a,title={A}}'));
+assert.equal(auxResultOK({success:true,exitCode:0,log:'test',logs:[cleanPass]},bibSeed),false);
+assert.equal(auxResultOK({success:true,exitCode:0,log:'test',logs:[{cmd:'bibtex8 main.aux',exit_code:0,log:'ok'},cleanPass]},bibSeed),true);
+project.set('main.tex',enc.encode(bibSource.replace('\\begin{document}','\\usepackage{biblatex}\n\\begin{document}')));
+assert.equal(auxSeed(compileSnapshot(project,'main.tex',bibSettings,5)),null);
+project.set('main.tex',enc.encode(bibSource));
+assert.equal(auxSeed(compileSnapshot(project,'main.tex',{...bibSettings,index:true},5)),null);
+console.log('Classic BibTeX and TOC baseline, required file and backend isolation passed.');
