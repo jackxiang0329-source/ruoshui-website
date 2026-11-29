@@ -1,5 +1,6 @@
 // Lightweight editor helpers: no CDN, no executable TeX, no source uploaded.
 import {suggestions,closeEnvironment,lintTex} from './latex-assist.js';
+import {bindLiveSource} from './latex-live-source.js';
 export function cursorPosition(source,index){
  const offset=Math.max(0,Math.min(source.length,index)),before=source.slice(0,offset),last=before.lastIndexOf('\n');
  return {line:1+(before.match(/\n/g)||[]).length,column:offset-last};
@@ -50,9 +51,10 @@ export function snippetEdit(source,start,end,key,mode='tex'){
  if(mode==='markdown'){if(key==='section'){left='## ';right=''}else if(['fraction','integral'].includes(key)){left='$'+left;right+='$'}else if(key==='equation'){left='$$\n';right='\n$$'}else if(key==='align'){left='$$\n\\begin{aligned}\n';right='\n\\end{aligned}\n$$'}else if(key==='matrix'){left='$$\n'+left;right+='\n$$'}else throw Error('定理与证明环境请使用 LaTeX 模式。')}
  return {insert:left+selected+right,selection:[start+left.length,start+left.length+selected.length]};
 }
-export function bindEditor({source,dependency,mode,position,outlineList,query,replacement,findButton,replaceButton,snippet,insertButton,goLine,goButton,syntaxEnabled,syntaxPreview,assistEnabled,assistList,assistApply,assistClose,lintButton,lintList,notice,onCompile,onSave}){
+export function bindEditor({source,dependency,mode,position,outlineList,query,replacement,findButton,replaceButton,snippet,insertButton,goLine,goButton,syntaxEnabled,syntaxPreview,assistEnabled,assistList,assistApply,assistClose,lintButton,lintList,notice,onCompile,onSave,live=null}){
  let field=source,timer=null,choices=[],composing=false,choiceField=null,choiceValue='',choiceCursor=-1;
  const currentMode=()=>field===dependency?'tex':mode.value;
+ const liveEditors=live?[bindLiveSource({field:source,...live.main,toggle:live.toggle,mode:()=>mode.value,highlight:highlightTokens}),bindLiveSource({field:dependency,...live.child,toggle:live.toggle,mode:()=> 'tex',highlight:highlightTokens})]:[];
  function update(){
   if(field===dependency&&dependency.closest('[hidden]'))field=source;
   const p=cursorPosition(field.value,field.selectionStart);
@@ -99,7 +101,7 @@ export function bindEditor({source,dependency,mode,position,outlineList,query,re
  outlineList.onchange=()=>{if(outlineList.value)jump(outlineList.value)};
  goButton.onclick=()=>jump(goLine.value);
  mode.addEventListener('change',update);update();
- return {refresh:update};
+ return {refresh:()=>{update();for(const layer of liveEditors)layer.refresh()}};
 }
 
 export function highlightTokens(source,mode='tex',limit=48000){

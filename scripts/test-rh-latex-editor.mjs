@@ -16,3 +16,14 @@ assert.equal(snippetEdit('',0,0,'equation','markdown').insert,'$$\n\n$$');
 assert.match(snippetEdit('',0,0,'align','markdown').insert,/\\begin\{aligned\}/);
 assert.throws(()=>snippetEdit('',0,0,'constructor'));
 console.log('RHMath LaTeX editor helpers: 15 assertions passed.');
+
+import {liveLayout,LIVE_LIMIT,LINE_LIMIT} from '../cloudflare-rh/src/latex-live-source.js';
+assert.deepEqual(liveLayout('',true,false),{active:true,lines:1});
+assert.deepEqual(liveLayout('a\n\n',true,false),{active:true,lines:3});
+assert.equal(liveLayout('中文',false,false).active,false);
+assert.equal(liveLayout('中文',true,true).active,false);
+assert.equal(liveLayout('中文',true,false,true).active,false);
+assert.equal(liveLayout('x'.repeat(LIVE_LIMIT+1),true,false).active,false);
+assert.equal(liveLayout('\n'.repeat(LINE_LIMIT),true,false).active,false);
+assert.equal(liveLayout('x'.repeat(LIVE_LIMIT),true,false).active,true);
+console.log('Live source fallback and line boundaries passed.');
