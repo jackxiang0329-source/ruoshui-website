@@ -118,3 +118,23 @@ export function applyTrialAux(options,restored){
  if(restored.some(x=>x.path.endsWith('.ind')))next.makeindex=false;
  return next;
 }
+
+// Compare the current validated snapshot with the last successful full AUX baseline.
+// No inferred transitive dependency graph: any changed non-chapter file requires a full build.
+export function recommendChangedChapter(record,snapshot){
+ const result=(kind,changed=[],chapter='')=>({kind,changed,chapter});
+ if(!record)return result('no-baseline');
+ if(record.main!==snapshot.main||record.settings!==auxSettings(snapshot.settings))return result('configuration');
+ if(record.source!==snapshot.source)return result('main',[snapshot.main]);
+ const current=new Map(snapshot.additionalFiles.map(x=>[x.path,x.content]));
+ const paths=new Set([...record.files.keys(),...current.keys()]);
+ const changed=[...paths].filter(path=>!current.has(path)||!record.files.has(path)||!sameBytes(record.files.get(path),current.get(path))).sort();
+ if(current.size!==record.files.size||changed.some(path=>!current.has(path)||!record.files.has(path)))return result('structure',changed);
+ if(!changed.length)return result('unchanged');
+ const allowed=new Set(record.chapters.map(x=>x+'.tex'));
+ if(changed.some(path=>!allowed.has(path)))return result('shared',changed);
+ if(changed.length!==1)return result('multiple',changed);
+ const chapter=changed[0].slice(0,-4);
+ if(!chapterCandidates(snapshot.source,snapshot.plan).includes(chapter)||!trialAux(record,{...snapshot,settings:{...snapshot.settings,chapter}}).length)return result('incompatible',changed);
+ return result('chapter',changed,chapter);
+}
