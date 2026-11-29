@@ -9,6 +9,7 @@ const $=id=>document.getElementById(id);
 import { MAX_MAIN, MAX_FILES, MAX_EXTRAS, MAX_ARCHIVE, safePath, checkPaths, pack, unpack, rootProject, preferredMain, diagnostics, lineRange, directoryEntries, unchangedText, mainFromPath, changeDependency, dependencyTree, pathMentions } from './latex-project.js';
 import {loadProject,saveProject,deleteProject,validateSnapshot,listCheckpoints,addCheckpoint,readCheckpoint,removeCheckpoint} from './latex-persistence.js';
 import {createPdfView} from './latex-pdf-view.js';
+import {boundedSync,locateSync,sourceLine} from './latex-sync.js';
 import {bindEditor} from './latex-editor.js';
 import {starter,inspectProject,logWarnings,pdfValid} from './latex-starters.js';
 import {bindAdvanced} from './latex-advanced.js';
@@ -49,6 +50,7 @@ const engineGate=createEngineGate(busy=>{if(!active)$('engineProgress').textCont
 const SingleOperationCompiler=singleOperationCompiler(SiglumCompiler);
 function setBusy(b){if(b)idleCompile.cancel();const editable=b&&active&&!active.probe&&!ioBusy;for(const id of controls)$(id).disabled=b&&!(editable&&['source','saveDraft','autoCompile'].includes(id));$('cancel').disabled=!active;if(!b)$('template').disabled=$('mode').value!=='markdown';for(const b of $('files').querySelectorAll('button'))b.disabled=!!active||ioBusy;if(!b){$('applyZip').disabled=!pendingZip;for(const id of ['fileTarget','fileMove','fileCopy'])$(id).disabled=!files.size}}
 function mainName(){const p=safePath($('mainFile').value.trim());if(p.includes('/')||!p.toLowerCase().endsWith('.tex'))throw Error('主文件名必须为不带目录的 .tex 文件');return p}
+let currentSync=null,syncPoints=[],syncGeneration=-1;
 let editor=null,lastGood=null,lastGoodUrl=null,lastCompile=null,composingSource=false,editGeneration=0;
 const idleCompile=createIdleCompile({eligible:()=>!!$('autoCompile').checked&&!active&&!engineGate.busy&&!ioBusy&&!editing&&!pendingZip&&!composingSource&&!document.hidden&&$('source').value.trim().length>0,run:()=>{ $('autoCompileInfo').textContent='正在执行空闲自动编译…';void compileProject(false)}});
 function queueAutoCompile(){if(active&&!active.probe&&$('autoCompile').checked){$('autoCompileInfo').textContent='当前快照正在编译；结束后将合并最新主文件修改。';return}if(idleCompile.schedule())$('autoCompileInfo').textContent='停止输入 4 秒后编译，可继续编辑主文件。'}
@@ -60,9 +62,9 @@ const LAST_PDF_LIMIT=30*1024*1024;
 function discardLastGood(){lastCompile=null;if(lastGoodUrl)URL.revokeObjectURL(lastGoodUrl);lastGoodUrl=null;lastGood=null;$('lastGoodActions').hidden=true;$('lastGoodDownload').removeAttribute('href');$('lastGoodInfo').textContent='';}
 function rememberLastGood(file,name,engine){discardLastGood();if(file.size>LAST_PDF_LIMIT)return;lastGood=file;lastGoodUrl=URL.createObjectURL(file);$('lastGoodDownload').href=lastGoodUrl;$('lastGoodDownload').download=name.replace(/\.tex$/i,'')+'-previous.pdf';$('lastGoodInfo').textContent='上次成功编译 · '+engine+' · '+new Date().toLocaleTimeString('zh-CN')+' · '+(file.size/1048576).toFixed(2)+' MiB';$('lastGoodActions').hidden=false;}
 $('clearLastGood').onclick=discardLastGood;
-const pdfView=createPdfView({root:$('canvasPreview'),canvas:$('pdfCanvas'),prev:$('pagePrev'),next:$('pageNext'),pageInfo:$('pageInfo'),pageInput:$('pageJump'),pageButton:$('pageGo'),zoom:$('pageZoom'),message:$('pdfMessage')});
+const pdfView=createPdfView({root:$('canvasPreview'),canvas:$('pdfCanvas'),prev:$('pagePrev'),next:$('pageNext'),pageInfo:$('pageInfo'),pageInput:$('pageJump'),pageButton:$('pageGo'),zoom:$('pageZoom'),message:$('pdfMessage'),syncInfo:$('syncInfo'),onSource:point=>{if(active||ioBusy||syncGeneration!==editGeneration||!syncPoints.length)return;if(point.path===mainName()){jump($('source'),point.line);$('syncInfo').textContent='近似源码定位：'+point.path+':'+point.line}else{void openDependency(point.path,point.line);$('syncInfo').textContent='请求近似源码定位：'+point.path+':'+point.line}}});
 function clearResult(){
- pdfView.close();
+ pdfView.close();currentSync=null;syncPoints=[];syncGeneration=-1;$('syncInfo').textContent='';$('syncDownload').disabled=true;$('syncMain').disabled=true;$('syncChild').disabled=true;
  $('preview').hidden=true;$('preview').removeAttribute('src');$('pdfActions').hidden=true;
  $('pdfDownload').removeAttribute('href');$('pdfOpen').removeAttribute('href');
  if(pdfUrl)URL.revokeObjectURL(pdfUrl);pdfUrl=null;pdfFile=null;
@@ -235,7 +237,7 @@ function applySnapshot(raw){
  if(data.edit){editing=data.edit.path;$('dependencyName').textContent=editing;$('dependencyText').value=data.edit.text;$('dependencyEditor').hidden=false;$('dependencyEditor').closest('details').open=true}
  clearZip();drawFiles();clearResult();$('template').disabled=s.mode!=='markdown';dirty=false;sequence++;editor?.refresh();
 }
-$('dependencyText').addEventListener('input',()=>{clearIndex();$('diagnostics').replaceChildren();$('diagnosticSummary').textContent='子文件草稿已修改；请保存并重新编译后使用诊断定位。';scheduleSave()});
+$('dependencyText').addEventListener('input',()=>{clearIndex();if(pdfFile){editGeneration++;clearResult();status('子文件草稿已改变，请保存后重新编译；旧 PDF 可在上次成功结果区下载。')}$('diagnostics').replaceChildren();$('diagnosticSummary').textContent='子文件草稿已修改；请保存并重新编译后使用诊断定位。';scheduleSave()});
 $('autoSave').onchange=()=>{rememberAuto($('autoSave').checked);if($('autoSave').checked){autoStatus('正在保存当前工程…');void persist(true)}else{clearTimeout(saveTimer);autoStatus('自动保存已暂停。可手动保存或导出 ZIP。')}};
 $('saveDraft').onclick=()=>void persist(true);
 $('restoreDraft').onclick=async()=>{
@@ -352,12 +354,23 @@ $('runtimeCheck').onclick=async()=>{
 $('downloadRuntimeReport').onclick=()=>download($('runtimeReport').textContent,'rhmath-runtime-check.txt','text/plain;charset=utf-8');
 function stop(message){const job=active;if(!job)return;idleCompile.cancel();active=null;job.abort.abort();release(job);if(job.probe)$('runtimeReport').textContent+='\n自检已停止。';setBusy(false);$('engineProgress').textContent=job.isolated?'已移除独立编译会话，旧结果不会返回。':engineGate.busy?'已取消当前任务；旧引擎操作尚未结束，结果将丢弃；可继续编辑或保存。若长时间未恢复，请保存后刷新。':'';status(message)}
 $('cancel').onclick=()=>{idleCompile.cancel();$('autoCompile').checked=false;$('autoCompileInfo').textContent='已取消编译并关闭自动编译。';stop('编译已取消。')};
-function switchPreview(){if(!pdfFile)return;const useCanvas=$('previewMode').value==='canvas';$('preview').hidden=useCanvas;if(useCanvas){$('preview').removeAttribute('src');void pdfView.open(pdfFile)}else{pdfView.close();$('preview').src=pdfUrl}}
+function switchPreview(){if(!pdfFile)return;const useCanvas=$('previewMode').value==='canvas';$('preview').hidden=useCanvas;if(useCanvas){$('preview').removeAttribute('src');void pdfView.open(pdfFile,syncPoints)}else{pdfView.close();$('preview').src=pdfUrl}}
 $('previewMode').onchange=switchPreview;
-function displayPdf(bytes,name){
+$('syncDownload').onclick=()=>{if(currentSync&&syncGeneration===editGeneration)download(currentSync,mainName().replace(/.tex$/i,'.synctex'),'text/plain;charset=utf-8')};
+function forwardSource(child){
+ if(active||ioBusy||syncGeneration!==editGeneration||!syncPoints.length)return;
+ if(child&&!editing){$('syncInfo').textContent='请先打开要定位的子文件。';return}
+ const field=$(child?'dependencyText':'source'),path=child?editing:mainName();
+ if($('previewMode').value!=='canvas'){$('previewMode').value='canvas';switchPreview();$('syncInfo').textContent='已切换内置预览；加载后再次点击定位。';return}
+ pdfView.forward(path,sourceLine(field.value,field.selectionStart));
+}
+$('syncMain').onclick=()=>forwardSource(false);
+$('syncChild').onclick=()=>forwardSource(true);
+function displayPdf(bytes,name,raw=null,identity=null){
  const blob=new Blob([bytes],{type:'application/pdf'});if(blob.size<5)throw Error('引擎未返回有效 PDF 内容。');
  pdfFile=new File([blob],name.replace(/\.tex$/i,'.pdf'),{type:'application/pdf'});
  pdfUrl=URL.createObjectURL(pdfFile);$('pdfDownload').href=pdfUrl;$('pdfDownload').download=pdfFile.name;$('pdfOpen').href=pdfUrl;
+ currentSync=boundedSync(raw);syncGeneration=editGeneration;const location=identity?locateSync(currentSync,identity,$('source').value,$('mode').value):{points:[],message:'没有可用的定位数据。'};syncPoints=location.points;$('syncInfo').textContent=location.message;$('syncDownload').disabled=!currentSync;$('syncMain').disabled=$('syncChild').disabled=!syncPoints.length;
  $('pdfActions').hidden=false;switchPreview();
  try{$('sharePdf').hidden=!(navigator.canShare?.({files:[pdfFile]})&&navigator.share)}catch{$('sharePdf').hidden=true}
 }
@@ -365,7 +378,7 @@ $('sharePdf').onclick=async()=>{try{if(pdfFile)await navigator.share({files:[pdf
 async function compileProject(force=false){
  idleCompile.cancel();if(active||ioBusy)return;if(engineGate.busy){status('上一引擎仍在执行或清理，请稍后重试或保存工程后刷新。');return}$('engineProgress').textContent='';if(editing){status('请先保存或关闭正在编辑的子文件。');return}clearResult();
  let p,identity;try{const blocked=handoffBlock(handoff);if(blocked)throw Error(blocked);p=prepare();checkProject(files);identity=compileIdentity(p,files)}catch(e){status(e.message);return}
- if(!force&&lastCompile&&lastGood&&sameCompileInput(lastCompile.identity,identity)){showLog(lastCompile.log,p.doc);showAdvice('',lastCompile.log);displayPdf(lastGood,p.name);const warnings=logWarnings(lastCompile.log);if(warnings.length)$('logDetails').open=true;status('PDF 已生成（复用本次会话完全相同的成功输入；未重新运行 TeX）'+(warnings.length?'，仍需处理：'+warnings.join('、'):'。'));$('autoCompileInfo').textContent='输入完全相同，跳过重复编译。';return}
+ if(!force&&lastCompile&&lastGood&&sameCompileInput(lastCompile.identity,identity)){showLog(lastCompile.log,p.doc);showAdvice('',lastCompile.log);displayPdf(lastGood,p.name,lastCompile.sync,identity);const warnings=logWarnings(lastCompile.log);if(warnings.length)$('logDetails').open=true;status('PDF 已生成（复用本次会话完全相同的成功输入；未重新运行 TeX）'+(warnings.length?'，仍需处理：'+warnings.join('、'):'。'));$('autoCompileInfo').textContent='输入完全相同，跳过重复编译。';return}
  const job={abort:new AbortController(),timer:null,identity,generation:editGeneration,planWarnings:p.warnings,isolated:$('isolatedCompile').checked};active=job;setBusy(true);
  job.timer=setTimeout(()=>{if(active===job)stop('编译超时（240 秒）。请检查网络、宏包和字体后重试。')},240000);
  try{
@@ -384,14 +397,14 @@ async function compileProject(force=false){
   }
   if(active!==job)return;
   if(!resultIsCurrent(job,active,editGeneration)){
-   if(result.success&&pdfValid(result.pdf)){const oldFile=new File([result.pdf],p.name.replace(/\.tex$/i,'.pdf'),{type:'application/pdf'});rememberLastGood(oldFile,p.name,p.engine);if(lastGood)lastCompile={identity,log:String(result.log||'')};status('旧快照编译成功；当前稿件已变化，未更新当前 PDF。'+(lastGood?'旧结果可在上次成功结果区下载。':'旧结果超过会话保存上限。'))}
+   if(result.success&&pdfValid(result.pdf)){const oldFile=new File([result.pdf],p.name.replace(/\.tex$/i,'.pdf'),{type:'application/pdf'});rememberLastGood(oldFile,p.name,p.engine);if(lastGood)lastCompile={identity,log:String(result.log||''),sync:boundedSync(result.syncTexData)};status('旧快照编译成功；当前稿件已变化，未更新当前 PDF。'+(lastGood?'旧结果可在上次成功结果区下载。':'旧结果超过会话保存上限。'))}
    else status('旧快照编译失败；当前稿件已变化，不展示旧错误定位。');
    return;
   }
   showLog(result.log,p.doc);showAdvice(result.error,result.log);
   if(!result.success){$('logDetails').open=true;status('编译失败：'+latexProblem(result.error,result.log||''));return}
   const bytes=result.pdf;if(!pdfValid(bytes))throw Error('引擎未返回完整 PDF 文件。');
-  displayPdf(bytes,p.name);rememberLastGood(pdfFile,p.name,p.engine);if(lastGood)lastCompile={identity,log:logText};$('autoCompileInfo').textContent='真实引擎编译完成。';const warnings=logWarnings(logText);if(warnings.length)$('logDetails').open=true;status(warnings.length?'PDF 已生成，但仍需处理：'+warnings.join('、')+'。请检查日志。':'PDF 已生成。请核对数学内容和排版。');
+  displayPdf(bytes,p.name,result.syncTexData,identity);rememberLastGood(pdfFile,p.name,p.engine);if(lastGood)lastCompile={identity,log:logText,sync:currentSync};$('autoCompileInfo').textContent='真实引擎编译完成。';const warnings=logWarnings(logText);if(warnings.length)$('logDetails').open=true;status(warnings.length?'PDF 已生成，但仍需处理：'+warnings.join('、')+'。请检查日志。':'PDF 已生成。请核对数学内容和排版。');
  }catch(e){if(active===job){if(resultIsCurrent(job,active,editGeneration)){showAdvice(e?.message||String(e),logText);status('编译失败：'+(e?.message||String(e)));$('logDetails').open=true}else status('旧快照编译未完成；当前稿件未被修改。')}}
  finally{release(job);if(active===job){const next=shouldCompileNext(job,editGeneration,$('autoCompile').checked);active=null;$('engineProgress').textContent='';setBusy(false);if(next){$('autoCompileInfo').textContent='已合并新修改，等待自动编译。';queueAutoCompile()}else if(!pdfFile)$('autoCompileInfo').textContent=job.generation!==editGeneration?'当前稿件需要重新编译。':'编译未成功；不会自动反复重试。'}}
 }

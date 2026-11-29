@@ -61,6 +61,20 @@ try:
         expect(page.locator("#pdfCanvas canvas[aria-label='PDF 第 2 页']")).to_have_count(1,timeout=30000)
         result=compile_pdf(page,r"\documentclass{article}\begin{document}XeMathSmoke\end{document}","xelatex")
         check_text(result,"XeMathSmoke")
+        sync_source="\\documentclass{article}\n\\begin{document}\nSyncMainMarker\n\\newpage\nSyncSecondMarker\n\\end{document}"
+        result=compile_pdf(page,sync_source,"xelatex")
+        expect(page.locator("#syncDownload")).to_be_enabled(timeout=30000)
+        with page.expect_download() as event:
+            page.locator("#syncDownload").click()
+        assert b"SyncTeX Version:1" in pathlib.Path(event.value.path()).read_bytes()
+        expect(page.locator("#syncMain")).to_be_enabled()
+        page.locator("#source").evaluate("(el)=>{let n=el.value.indexOf('SyncSecondMarker');el.setSelectionRange(n,n)}")
+        page.locator("#syncMain").click()
+        expect(page.locator("#pageInfo")).to_have_text("2 / 2",timeout=30000)
+        expect(page.locator("#syncInfo")).to_contain_text("已定位 main.tex:5",timeout=30000)
+        page.locator("#source").fill(sync_source+"\n% changed")
+        expect(page.locator("#syncMain")).to_be_disabled()
+        expect(page.locator("#syncDownload")).to_be_disabled()
         # Experimental isolated mode: cancel during startup, then compile again and verify real content.
         page.locator("#isolatedCompile").check()
         page.locator("#source").fill(r"\documentclass{article}\begin{document}CancelledSessionMarker\end{document}")
