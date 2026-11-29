@@ -172,3 +172,10 @@ curl -fsS http://127.0.0.1:4173/rhmath-texlive/0/rhmath-health.json
 上游 BusyTeX 1.4.1 的 readProjectFiles() 读取实际 Worker 项目目录；每次 compile 重建 MEMFS，故需在成功全文编译后、销毁 Worker 前显式读取。可选“保留上次全文 AUX”默认关闭；仅保存主 AUX 和全部直接 include 章节 AUX，单文件不超过 512 KiB、合计 2 MiB，基线输入快照最多 16 MiB。读取 API 会暂时返回整个项目输出，8 秒等待超时则放弃，不影响已生成全文 PDF。要求全部预期 AUX 存在、文件头合理、实际最终 TeX 轮次日志无未解决警告且其他轮次无致命错误；早期引用/rerun 提示可在最终轮次解决。仅本地宏包集、根层主文件、至少两章、无已有辅助文件、未启用文献/索引工具。比对主源、设置、文件集合及除当前章节外的字节，匹配才向独立 Worker 临时注入 AUX；不修改原稿、不写入 ZIP 或持久存储、不更新局部基线。局部 PDF 始终标记试编，可能包含旧引用或计数（选中章节改变可能影响后续章节）；不作为完整书稿。
 
 本机 TeX Live 2025 原生 XeLaTeX 实测：全文两轮编译后复制 main.aux、chapters/first.aux、chapters/second.aux 至新的局部目录，修改第二章正文并使用 includeonly；局部 PDF 1 页、章号 2、公式 (2.1)、跨章引用 (1.1)，最终日志无未定义引用或缺字。尚未真实运行浏览器 BusyTeX readProjectFiles 或 AUX 注入，不能宣称 WASM 增量编译已通过。
+
+
+## 目录与传统 BibTeX 快照复用（实验）
+
+扩展上次全文辅助文件基线：主文件含直接 tableofcontents 时要求实际 TOC；传统 BibTeX 开关启用且主文件有明确 bibliography 和 bibliographystyle、扫描未见 biblatex 时要求实际 BBL 和成功的 BibTeX 轮次。保持此前输入快照和辅助文件容量限制。局部编译匹配基线才临时注入；存在 BBL 时仅本次关闭 BibTeX/Biber 执行，保留用户原设置；引用及目录为历史快照，新增引用可能未定义、删除引用仍可能留在文献表，目录页码和条目可能过时，必须全文重编才可定稿。Biber、MakeIndex、远程宏包及已有辅助文件仍不支持；静态识别不是完整 TeX 解析。
+
+本机实际 pdflatex + bibtex.original + 两轮 pdflatex 全文编译后，将真实 AUX、TOC、BBL 复制到独立目录，修改第二章正文并 includeonly，仅运行 pdflatex。pdftotext 实际显示 Chapter 2、SecondMarkerEdited [2]、See chapter 1、原目录两章条目及两条完整文献；最终日志未匹配 undefined 或 Rerun。此结果不是浏览器 WASM 实编证据，尚未验证实际 Worker BBL 复用及部署。
