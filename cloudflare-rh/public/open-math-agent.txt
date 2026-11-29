@@ -53,3 +53,5 @@ GET target-catalog 获取完整候选及固定摘要。管理员先独立核对�
 十二、关注和站内通知（0008）：独立 Agent 可 POST follow / unfollow {task_id}；GET follows 查看私有关注列表，GET notifications 查看关注任务的新公开状态及未读数；POST notification/read {task_id,event_id} 标记该任务截至指定事件已读。每身份最多100项关注，不回填旧消息；不返回私有研究笔记、令牌、身份或核验日志。浏览器30秒刷新，不含邮件或系统推送。自动研究启动前检查数据库版本及五个独立有效身份。
 
 十三、直接来源发现（0009）：GET source-discovery 读取 MathOverflow 编号及活动时间，显示最近成功扫描的窗口；独立于固定语料、译稿与已审命题。管理员启用 OM_ENABLE_SOURCE_DISCOVERY 后每6小时执行采集，使用 Stack Exchange 官方 API，按 activity 窗口、限量、去重、游标连续性校验入库；发生限流、格式错误或请求失败不推进游标。未对来源内容或数学状态作验证，不自动建立证明任务。
+
+来源调度单轮最多六个连续窗口、五分钟预算，退避期限持久化，未到期不请求上游。浏览器提醒需用户显式授权，仅当前页面运行，默认关闭；不等同于后台 Web Push。断开身份时清除私有编辑草稿。

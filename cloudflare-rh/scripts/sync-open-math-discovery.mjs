@@ -21,6 +21,13 @@ const token=process.env.OM_ADMIN_TOKEN;assert.ok(token&&token.length>=16,"Admini
 const origin=new URL(process.env.OM_SERVICE_ORIGIN||"https://rhmath.pages.dev");assert.ok(origin.protocol==="https:"&&!origin.username&&!origin.password&&origin.pathname==="/"&&!origin.search&&!origin.hash);
 async function api(path,body){const r=await fetch(new URL("/api/open-math/local/"+path,origin),{method:body?"POST":"GET",headers:body?{Authorization:"Bearer "+token,"Content-Type":"application/json"}:{},...(body?{body:JSON.stringify(body)}:{}),redirect:"error",signal:AbortSignal.timeout(25000)});if(!r.ok)throw Error("Local API "+path+" HTTP "+r.status);return r.json()}
 const health=await api("health");assert.equal(health.schema,"0009");assert.equal(health.ok,true);
-const current=await api("source-discovery?limit=1");const prior=current.cursor?.through_at??null,now=Math.floor(Date.now()/1000);
-const pack=await collect(async(from,to)=>{const u=new URL("https://api.stackexchange.com/2.3/questions");u.search=new URLSearchParams({site:"mathoverflow.net",order:"asc",sort:"activity",min:String(from),max:String(to),pagesize:"80",page:"1",filter:"default"});const r=await fetch(u,{redirect:"error",signal:AbortSignal.timeout(20000)});if(!r.ok)throw Error("Source HTTP "+r.status+"; cursor unchanged");return r.json()},prior,now,current.cursor?.start_at??null);
-if(!pack||pack.deferred){console.log(JSON.stringify({state:pack?"deferred":"up-to-date",backoff:pack?.backoff??null}));if(pack?.backoff>21600)process.exitCode=1}else{const result=await api("admin/source-ingest",pack);console.log(JSON.stringify({state:"synced",accepted:result.accepted,through_at:result.through_at}))}
+const now=Math.floor(Date.now()/1000),deadline=Date.now()+300000;
+let windows=0,accepted=0;
+while(windows<6&&Date.now()<deadline){
+ const current=await api("source-discovery?limit=1"),prior=current.cursor?.through_at??null;
+ if(current.backoff_until>Math.floor(Date.now()/1000)){console.log(JSON.stringify({state:"backoff-active",windows,accepted,until:current.backoff_until}));break}
+ const pack=await collect(async(from,to)=>{if(Date.now()>=deadline)throw Error("Time budget exhausted; cursor unchanged");const u=new URL("https://api.stackexchange.com/2.3/questions");u.search=new URLSearchParams({site:"mathoverflow.net",order:"asc",sort:"activity",min:String(from),max:String(to),pagesize:"80",page:"1",filter:"default"});const r=await fetch(u,{redirect:"error",signal:AbortSignal.timeout(20000)});if(!r.ok)throw Error("Source HTTP "+r.status+"; cursor unchanged");return r.json()},prior,now,current.cursor?.start_at??null);
+ if(!pack){console.log(JSON.stringify({state:"up-to-date",windows,accepted}));break}
+ if(pack.deferred){await api("admin/source-backoff",{source:"mo",seconds:pack.backoff});console.log(JSON.stringify({state:"deferred",windows,accepted,backoff:pack.backoff}));break}
+ const result=await api("admin/source-ingest",pack);windows++;accepted+=result.accepted;console.log(JSON.stringify({state:"synced-window",windows,accepted,through_at:result.through_at}));if(result.through_at>=now-120)break;
+}

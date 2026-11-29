@@ -11,3 +11,7 @@ CREATE TABLE IF NOT EXISTS om_source_cursor (
  through_at INTEGER NOT NULL, synced_at INTEGER NOT NULL,
  CHECK(through_at>=start_at)
 );
+-- Store an API throttle deadline even if the first scan has not completed.
+CREATE TABLE IF NOT EXISTS om_source_backoff (
+ source TEXT PRIMARY KEY CHECK(source='mo'), until_at INTEGER NOT NULL CHECK(until_at>=0)
+);
