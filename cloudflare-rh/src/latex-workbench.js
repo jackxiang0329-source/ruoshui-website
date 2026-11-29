@@ -81,6 +81,9 @@ $('source').value=example;
 $('example').onclick=()=>{if(!$('source').value.trim()||confirm('用示例替换当前正文？')){$('source').value=$('mode').value==='markdown'?mdExample:example;invalidate()}};
 for(const id of ['source','mode','engine','template','mainFile'])$(id).addEventListener(id==='source'||id==='mainFile'?'input':'change',()=>{$('template').disabled=$('mode').value!=='markdown';invalidate()});
 let revision=null,saveTimer=null,saveQueue=Promise.resolve(),ready=false,dirty=false,sequence=0;
+const autoKey='rhmath.latex.autosave.enabled';
+function rememberAuto(value){try{localStorage.setItem(autoKey,value?'1':'0')}catch{}}
+function preferredAuto(){try{return localStorage.getItem(autoKey)!=='0'}catch{return true}}
 const autoStatus=message=>$('saveStatus').textContent=message;
 function snapshot(){
  return validateSnapshot({schema:1,settings:settings(),files:[...files].map(([path,blob])=>({path,blob})),edit:editing?{path:editing,text:$('dependencyText').value}:null});
@@ -114,18 +117,18 @@ function applySnapshot(raw){
  clearZip();drawFiles();clearResult();$('template').disabled=s.mode!=='markdown';dirty=false;sequence++;
 }
 $('dependencyText').addEventListener('input',scheduleSave);
-$('autoSave').onchange=()=>{if($('autoSave').checked){autoStatus('正在保存当前工程…');void persist(true)}else{clearTimeout(saveTimer);autoStatus('自动保存已暂停。可手动保存或导出 ZIP。')}};
+$('autoSave').onchange=()=>{rememberAuto($('autoSave').checked);if($('autoSave').checked){autoStatus('正在保存当前工程…');void persist(true)}else{clearTimeout(saveTimer);autoStatus('自动保存已暂停。可手动保存或导出 ZIP。')}};
 $('saveDraft').onclick=()=>void persist(true);
 $('restoreDraft').onclick=async()=>{
  if(active||ioBusy)return;if(!confirm('恢复本机工程会替换当前正文及全部依赖。是否继续？'))return;
  ioBusy=true;setBusy(true);clearTimeout(saveTimer);
  try{await saveQueue;const saved=await loadProject();if(!saved)throw Error('没有完整工程备份。');
-  applySnapshot(saved);revision=saved.revision;autoStatus('已恢复本机工程及子文件编辑草稿。');status('本机工程已恢复，请重新编译。');
+  revision=saved.revision;applySnapshot(saved);autoStatus('已恢复本机工程及子文件编辑草稿。');status('本机工程已恢复，请重新编译。');
  }catch(e){stopAuto('恢复失败：'+e.message)}finally{ioBusy=false;setBusy(false)}
 };
 $('clearDraft').onclick=async()=>{
  if(active||ioBusy)return;if(!confirm('删除本机完整工程备份？当前页面内存中的稿件不会删除，但刷新前应导出 ZIP。'))return;
- ioBusy=true;setBusy(true);stopAuto('正在删除本机备份…');
+ ioBusy=true;setBusy(true);stopAuto('正在删除本机备份…');rememberAuto(false);
  try{await saveQueue;revision=await deleteProject(revision);localStorage.removeItem(key);autoStatus('已删除本机备份；自动保存已关闭。')}
  catch(e){autoStatus('删除未完成：'+e.message)}finally{ioBusy=false;setBusy(false)}
 };
@@ -133,14 +136,15 @@ async function initializeStorage(){
  ioBusy=true;setBusy(true);autoStatus('正在检查本机工程…');
  try{
   const saved=await loadProject();
-  if(saved){applySnapshot(saved);revision=saved.revision;autoStatus('已自动恢复本机完整工程。')}
+  if(saved){revision=saved.revision;applySnapshot(saved);autoStatus('已自动恢复本机完整工程。')}
   else{
    const legacy=localStorage.getItem(key);
    if(legacy){const s=JSON.parse(legacy);const migrated={schema:1,settings:s,files:[],edit:null};applySnapshot(migrated);autoStatus('已恢复旧版正文草稿；请重新添加附件。')}
    else autoStatus('自动保存已开启；正文及附件仅保存在当前浏览器。');
   }
-  $('autoSave').checked=true;ready=true;
-  if(!saved)void persist(true);
+  $('autoSave').checked=preferredAuto();ready=true;
+  if(!$('autoSave').checked)autoStatus('自动保存已关闭；可手动保存或导出 ZIP。');
+  if(!saved&&$('autoSave').checked)void persist(true);
  }catch(e){ready=true;stopAuto('本机工程读取失败：'+e.message+' 请先导出 ZIP，避免覆盖旧备份。')}
  finally{ioBusy=false;setBusy(false)}
 }
