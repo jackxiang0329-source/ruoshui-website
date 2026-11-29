@@ -132,6 +132,15 @@ export function chapterTrial(source,plan,chapter){
  // Insert on the existing begin-document line so source line numbers are unchanged.
  return String(source).replace(/^([ \t]*)(\\begin\{document\}[ \t]*(?:%[^\r\n]*)?\r?)$/m,(_line,indent,rest)=>indent+'\\includeonly{'+chapter+'}'+rest);
 }
+// Only literal classic BibTeX in the main file; no biblatex/Biber or inferred backend.
+export function classicBibSnapshot(source,children=[]){
+ const main=visibleSource(source),all=[main,...children.map(visibleSource)].join('\n');
+ if(/\\(?:addbibresource|printbibliography|refsection)\b|\bbiblatex\b/i.test(all))return false;
+ const bib=[...main.matchAll(/\\bibliography\s*\{([A-Za-z0-9_./,-]+)\}/g)];
+ const style=[...main.matchAll(/\\bibliographystyle\s*\{([A-Za-z0-9_-]+)\}/g)];
+ return bib.length===1&&style.length===1;
+}
+export function hasLiteralToc(source){return /\\tableofcontents\b/.test(visibleSource(source))}
 // Copy bytes before handing them to a worker: a transferred buffer must never detach the
 // in-memory project or a queued persistence snapshot. Capture settings at the same instant.
 export function compileSnapshot(files,main,settings,generation){
