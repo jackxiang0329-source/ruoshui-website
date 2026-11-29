@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {starter,inspectProject,logWarnings,pdfValid} from '../cloudflare-rh/src/latex-starters.js';
+import {starter,inspectProject,logWarnings,pdfValid,assessCompileLog} from '../cloudflare-rh/src/latex-starters.js';
 for(const key of ['paper','book','ctexbook','notes','tikz','custom','elegantnote','elegantpaper']){
  const p=starter(key);assert.match(p.main,/\\documentclass/);assert.match(p.main,/\\end\{document\}/);
  assert.ok(['pdflatex','xelatex'].includes(p.engine));
@@ -32,3 +32,18 @@ assert.ok(inspectProject([['main.tex','\\documentclass[bibend=bibtex,biber]{eleg
 assert.ok(inspectProject([['main.tex','\\documentclass{elegantbook}']],['main.tex']).some(x=>x.text.includes('TeXGyreTermesX')));
 assert.ok(inspectProject([['main.tex','\\documentclass{elegantnote}']],['main.tex']).some(x=>x.text.includes('TeX Gyre Termes')));
 const chinese=starter('ctexbook');assert.equal(chinese.engine,'xelatex');assert.match(chinese.main,/fontset=fandol/);assert.equal(chinese.files[0][0],'chapters/chapter01.tex');
+
+// Treat the entire returned log conservatively: an early pass can warn even if a later pass is clean.
+const clean='This is XeTeX\nOutput written on main.pdf (1 page).';
+assert.equal(assessCompileLog(clean).reusable,true);
+assert.deepEqual(assessCompileLog(clean+'\nOverfull \\hbox').warnings,['版面溢出']);
+assert.equal(assessCompileLog(clean+'\nOverfull \\hbox').reusable,true);
+for(const msg of ['Missing character: 中文','! Undefined control sequence.','./chapters/a.tex:4: LaTeX Error: test','"章节/a.tex":7: Package fontspec Error: test','Font shape T1/test/m/n undefined','Font FandolSong cannot be found','There were undefined references.','Please run Biber','No file main.ind.','BibTeX failed','Label(s) may have changed']){
+ assert.equal(assessCompileLog(clean+'\n'+msg).reusable,false,msg);
+}
+assert.equal(assessCompileLog('').reusable,false);
+assert.equal(assessCompileLog(clean,'engine returned error').reusable,false);
+assert.equal(assessCompileLog(clean+'\n[RHMath：中间日志已省略]\n'+clean).reusable,false);
+assert.equal(assessCompileLog(clean+'\n'+'x\n'.repeat(2200000)).reusable,false);
+assert.equal(assessCompileLog(clean+'\nLaTeX Warning: Font information').reusable,true);
+console.log('Conservative PDF log quality and cache eligibility checks passed.');
