@@ -24,6 +24,7 @@ export function searchProject(files, activePath, activeText, rawQuery) {
     let source, size;
     if (path === activePath) {
       source = String(activeText ?? "");
+      if (source.length > PROJECT_SEARCH_MAX_FILE_BYTES) { skippedFiles++; continue; }
       size = encoder.encode(source).byteLength;
     } else {
       if (!(bytes instanceof Uint8Array)) { skippedFiles++; continue; }
