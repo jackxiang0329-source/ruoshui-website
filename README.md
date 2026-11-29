@@ -10,6 +10,10 @@
 
 数学爱好者交流群：**1098718508**。
 
+## RHMath 最新完整源码部署
+
+Windows：完整解压本仓库的固定提交 ZIP，双击根目录 `DEPLOY-RHMATH.cmd`。无需另行下载源码。详见 [完整部署说明](DEPLOY-RHMATH.md)。
+
 ## 快速入口
 
 - [统一部署与技术手册](docs/DEPLOY.zh-CN.md)：三站部署、Cloudflare 配置、模型接入、D1、工具、历史归档格式与版本说明。

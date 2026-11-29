@@ -3,9 +3,9 @@
   "scope": "known-calibration-only; not a proof of any open conjecture or a production verification record",
   "lean": "4.24.0",
   "mathlib": "f897ebcf72cd16f89ab4577d0c826cd14afaafc7",
-  "runId": 46142422745,
-  "jobId": 140971098975,
-  "commit": "c7fb4568454cbe12569aba10ea8996bf20032ab3",
+  "runId": 46150858069,
+  "jobId": 140996976477,
+  "commit": "ad65052c97a7cf3d4482107ca3f80a6a28034cb7",
   "rows": [
     {
       "id": "source-local-pythagorean",
@@ -145,6 +145,437 @@
         "Quot.sound"
       ],
       "status": "known-calibration-compiled"
+    },
+    {
+      "id": "source-local-square-difference",
+      "name": "om_known_12",
+      "leanTypeSha256": "7484773dffe6eace954272dbcfc4c6ff76a84f55586430a1623358d622fbb8f8",
+      "proofSha256": "b6870951d77168a5769ca7cb389187931b1110f7c8a6b2ed1d575f5eaa475fd4",
+      "axioms": [
+        "propext",
+        "Classical.choice",
+        "Quot.sound"
+      ],
+      "status": "known-calibration-compiled"
+    },
+    {
+      "id": "source-local-sum-cube-expansion",
+      "name": "om_known_13",
+      "leanTypeSha256": "02200c0cb72847025e5ffcec7ce7e526021712278321eed5cc3617accb4f6586",
+      "proofSha256": "b6870951d77168a5769ca7cb389187931b1110f7c8a6b2ed1d575f5eaa475fd4",
+      "axioms": [
+        "propext"
+      ],
+      "status": "known-calibration-compiled"
+    },
+    {
+      "id": "source-local-real-square-convexity",
+      "name": "om_known_14",
+      "leanTypeSha256": "8de7015732740c6751cc722398478e2c3500b69c23a3194bf06dbdea210bc749",
+      "proofSha256": "6b25b2bcce556789d88bedef0d6b288a1269147f732c8a881757a2bc074739da",
+      "axioms": [
+        "propext",
+        "Classical.choice",
+        "Quot.sound"
+      ],
+      "status": "known-calibration-compiled"
+    },
+    {
+      "id": "source-local-abs-product",
+      "name": "om_known_15",
+      "leanTypeSha256": "a85e1d404c9b11fb2fdcd4741e07d3a7463aa31d20f2b3e478a4c98cd0cedd4e",
+      "proofSha256": "a6bb25eb20c250e2ebbf7e5741cbb4580bd9e5706372c27bf8c3151d44f4af3f",
+      "axioms": [
+        "propext",
+        "Classical.choice",
+        "Quot.sound"
+      ],
+      "status": "known-calibration-compiled"
+    },
+    {
+      "id": "source-local-gcd-zero",
+      "name": "om_known_16",
+      "leanTypeSha256": "51a7e18d7dc6766dfc561728ebed8558bb7bdce9af093b9a3ab77d26f7ad2a0d",
+      "proofSha256": "57a100efada80a7244b281b3e0e5dcd4e50d85715d0a7ad91c31ecef7c25611d",
+      "axioms": [
+        "propext"
+      ],
+      "status": "known-calibration-compiled"
+    },
+    {
+      "id": "source-local-gcd-divides-both",
+      "name": "om_known_17",
+      "leanTypeSha256": "f116e4e6fe3d1079d1dfdcbec41c364f13588169619d72ef50ff14b001079942",
+      "proofSha256": "570f0ce20714a17683bc8707f4931b794c458227d212f33bdece38f483213973",
+      "axioms": [
+        "propext"
+      ],
+      "status": "known-calibration-compiled"
+    },
+    {
+      "id": "source-local-int-divisibility-transitive",
+      "name": "om_known_18",
+      "leanTypeSha256": "8821e5e41464c09f2411464e481722cb30bfe984191488cf49a43a16c0a0f95b",
+      "proofSha256": "f5fa3d61664fbd4c1bfcb103ce3cb48b552daa0af389dac120db81a8ba49185a",
+      "axioms": [
+        "propext"
+      ],
+      "status": "known-calibration-compiled"
+    },
+    {
+      "id": "source-local-real-abs-sub-symm",
+      "name": "om_known_19",
+      "leanTypeSha256": "727f084186f3e5b00dc8afcfe676735a0aee0496bf0f799259f899512718a5c7",
+      "proofSha256": "666b7712c28418d93e715e7305d56bedd7dc5cecc7e27b57f15ac77dcc81ee25",
+      "axioms": [
+        "propext",
+        "Classical.choice",
+        "Quot.sound"
+      ],
+      "status": "known-calibration-compiled"
+    },
+    {
+      "id": "source-local-real-product-nonneg",
+      "name": "om_known_20",
+      "leanTypeSha256": "4d7e033f1b8f87f69cac907cc9024d9a45f61dbeb37a4b8c77e066f92735a6a6",
+      "proofSha256": "9c8f555d3d0aadbc20177be32c023c19b0a72bebda498449d489eb076efce1d3",
+      "axioms": [
+        "propext",
+        "Classical.choice",
+        "Quot.sound"
+      ],
+      "status": "known-calibration-compiled"
+    },
+    {
+      "id": "source-local-nat-dvd-add",
+      "name": "om_known_21",
+      "leanTypeSha256": "3405a538ea7555ebfb44b9dee93bd3eb41d8696a09a74963b98172ad26b8e17d",
+      "proofSha256": "40fe5aa1ad0fc235ace9149d2685b8d664659c2b660ba7fed81cf0d55ca16dff",
+      "axioms": [
+        "propext"
+      ],
+      "status": "known-calibration-compiled"
+    },
+    {
+      "id": "source-local-int-dvd-sub",
+      "name": "om_known_22",
+      "leanTypeSha256": "8f28e98e1e2efcb1997af457f8942837f2dcfdd4d3d35176d84f6cb51ef30ad0",
+      "proofSha256": "208803f6dcd2b0b200c0b4d317cfe4ea4c8be406ab8a6690a62465768d549de0",
+      "axioms": [
+        "propext",
+        "Classical.choice",
+        "Quot.sound"
+      ],
+      "status": "known-calibration-compiled"
+    },
+    {
+      "id": "source-local-real-square-eq-zero",
+      "name": "om_known_23",
+      "leanTypeSha256": "538c2866a743dd297d28f6ec4be389cdc93f0326cc3a5358d6ef85d6037e3fb7",
+      "proofSha256": "fa5e7ca006bca9a25f442014637ce4dbe381c7e239ad7998b9217d60214318a0",
+      "axioms": [
+        "propext",
+        "Classical.choice",
+        "Quot.sound"
+      ],
+      "status": "known-calibration-compiled"
+    },
+    {
+      "id": "source-local-real-reciprocal-positive",
+      "name": "om_known_24",
+      "leanTypeSha256": "1911d34bb6109cb4ca6a3fac28cadf92d7db7b2d29dfb25b7919bfdae5d656f4",
+      "proofSha256": "66dae7c0126b7c2178fa03db43b8fa07d85c1a982633832e4d79930d0683ff4d",
+      "axioms": [
+        "propext",
+        "Classical.choice",
+        "Quot.sound"
+      ],
+      "status": "known-calibration-compiled"
+    },
+    {
+      "id": "source-local-int-dvd-power",
+      "name": "om_known_25",
+      "leanTypeSha256": "c2a553744d620010ed15edb7efdfdb26d8300ac049cdd2f550f34cfefcca3a87",
+      "proofSha256": "8a39677f6745530f86ce4fdd791b34e7ea7b623f768e1f00f35390a8a12de04c",
+      "axioms": [
+        "propext"
+      ],
+      "status": "known-calibration-compiled"
+    },
+    {
+      "id": "source-local-real-zero-product",
+      "name": "om_known_26",
+      "leanTypeSha256": "25c71896d67aff02ca67b03c8ed0f86d9863197242548d0a06e9ba1db7e8ce92",
+      "proofSha256": "ede4522a0ca644d69d4dff981e44a7dee66a59b00230e45ce3b3a70897d5c767",
+      "axioms": [
+        "propext",
+        "Classical.choice",
+        "Quot.sound"
+      ],
+      "status": "known-calibration-compiled"
+    },
+    {
+      "id": "source-local-real-midpoint-strict-convex",
+      "name": "om_known_27",
+      "leanTypeSha256": "d69076bffd799f31bbf06df58483c2ae106d5bf32b399c39dea9e25a65efbb6b",
+      "proofSha256": "d031cea3bc373063a7801b2af0d828ae995579a87fdbcc511f0211722a642b3e",
+      "axioms": [
+        "propext",
+        "Classical.choice",
+        "Quot.sound"
+      ],
+      "status": "known-calibration-compiled"
+    },
+    {
+      "id": "source-local-real-lagrange-two",
+      "name": "om_known_28",
+      "leanTypeSha256": "b9710af18ec69ce4e5f49d6d20d2d75b70c032696b66f85a7ea126396b91c39d",
+      "proofSha256": "7977d52b0f17049c1b33b6ec39451416e29880694943a310c0639831a147c8bf",
+      "axioms": [
+        "propext",
+        "Classical.choice",
+        "Quot.sound"
+      ],
+      "status": "known-calibration-compiled"
+    },
+    {
+      "id": "source-local-real-square-monotone-nonnegative",
+      "name": "om_known_29",
+      "leanTypeSha256": "25070eae939acaee98be8b7947b24561338be437715c24a6ab1a510d24c60de2",
+      "proofSha256": "264745be7771f53962031117b4f770df9e5dccd2ca5d56c0054f018cee5fdbf8",
+      "axioms": [
+        "propext",
+        "Classical.choice",
+        "Quot.sound"
+      ],
+      "status": "known-calibration-compiled"
+    },
+    {
+      "id": "source-local-int-difference-cubes",
+      "name": "om_known_30",
+      "leanTypeSha256": "c525878003a0421898b25f51733604c5b28c95834e5e74369ee56639719601ec",
+      "proofSha256": "b6870951d77168a5769ca7cb389187931b1110f7c8a6b2ed1d575f5eaa475fd4",
+      "axioms": [
+        "propext",
+        "Quot.sound"
+      ],
+      "status": "known-calibration-compiled"
+    },
+    {
+      "id": "source-local-primes-unbounded",
+      "name": "om_known_31",
+      "leanTypeSha256": "1f8c39dde0f227ea1f80693447b88b4a02debe4f031d39af34ec10213a20fd3d",
+      "proofSha256": "73272dca5c459ef7a6073ac4f0ae753301d1d944223d6360740429b987d7f165",
+      "axioms": [
+        "propext",
+        "Classical.choice",
+        "Quot.sound"
+      ],
+      "status": "known-calibration-compiled"
+    },
+    {
+      "id": "source-local-euclid-divisibility",
+      "name": "om_known_32",
+      "leanTypeSha256": "9769ea05bfde83ad3677701a19da27b824ca5edb7bf67a4f7f4dc71e60bca6e7",
+      "proofSha256": "9e3cad940e772728b964bd691e977787b7c8f0668de12e6d28519098d68f239c",
+      "axioms": [
+        "propext",
+        "Classical.choice",
+        "Quot.sound"
+      ],
+      "status": "known-calibration-compiled"
+    },
+    {
+      "id": "source-local-sum-square",
+      "name": "om_known_33",
+      "leanTypeSha256": "0e4a6dd5c4eaee28a73d8607947b7a5fdb2039b117e448a1ea7e68e6563eff10",
+      "proofSha256": "7708af53d9ad39c8b2e53ea95c4a07d2bf88637f98e9d30416611e59f673bc71",
+      "axioms": [
+        "propext",
+        "Classical.choice",
+        "Quot.sound"
+      ],
+      "status": "known-calibration-compiled"
+    },
+    {
+      "id": "source-local-sum-natural",
+      "name": "om_known_34",
+      "leanTypeSha256": "9cdaaeed1198665cf6eaa1516870ed4605b5b4ba42828edb8a89b11f29d16f24",
+      "proofSha256": "877f4cd648d7b3ae667af5ce7ba8ea951e3017ebcb732da655a7724eb2c4fde3",
+      "axioms": [
+        "propext",
+        "Classical.choice",
+        "Quot.sound"
+      ],
+      "status": "known-calibration-compiled"
+    },
+    {
+      "id": "source-local-sum-squares",
+      "name": "om_known_35",
+      "leanTypeSha256": "6bd3fc1d4a241709f8e57d91d73afdf908de0188c8daed9639c14b016bdefc07",
+      "proofSha256": "f557e334a4791b92b2c60c8a6843914cbb980e4695439669417cefc7f4b494b4",
+      "axioms": [
+        "propext",
+        "Classical.choice",
+        "Quot.sound"
+      ],
+      "status": "known-calibration-compiled"
+    },
+    {
+      "id": "source-local-sum-cubes",
+      "name": "om_known_36",
+      "leanTypeSha256": "7c760aa00416a32d32229b2243d09dbccec33ef23be60c46ba42f29e1c6d3c85",
+      "proofSha256": "f557e334a4791b92b2c60c8a6843914cbb980e4695439669417cefc7f4b494b4",
+      "axioms": [
+        "propext",
+        "Classical.choice",
+        "Quot.sound"
+      ],
+      "status": "known-calibration-compiled"
+    },
+    {
+      "id": "source-local-real-abs-square",
+      "name": "om_known_37",
+      "leanTypeSha256": "fe800e38f6c836d151d666fc4e50a499311c3805828bb0c993d69d55ee08f0dc",
+      "proofSha256": "f7af0f6bf3ec87cecfe73cf3375a7f1a7e90c0d11496dcfbc59940e6c68b22d8",
+      "axioms": [
+        "propext",
+        "Classical.choice",
+        "Quot.sound"
+      ],
+      "status": "known-calibration-compiled"
+    },
+    {
+      "id": "source-local-fibonacci-coprime",
+      "name": "om_known_38",
+      "leanTypeSha256": "02c0d9c56455b4d283d31117cfaaa13945510fcefc50ab8f690e8cac62fb897e",
+      "proofSha256": "0baecb68c413ea2da743fec930faf33ddea0bbf631898aae2701e0ef91f047b8",
+      "axioms": [
+        "propext",
+        "Quot.sound"
+      ],
+      "status": "known-calibration-compiled"
+    },
+    {
+      "id": "source-local-real-sqrt-nonnegative",
+      "name": "om_known_39",
+      "leanTypeSha256": "ed9c9f8fccec0bdb0f5c16129d933a52ecfd3a4511826cbe235769ffeb670a87",
+      "proofSha256": "09b39f60fac6a6da350fcf4f50c449b12068726fab2740ee27a3f93a2f231263",
+      "axioms": [
+        "propext",
+        "Classical.choice",
+        "Quot.sound"
+      ],
+      "status": "known-calibration-compiled"
+    },
+    {
+      "id": "source-local-real-sqrt-square",
+      "name": "om_known_40",
+      "leanTypeSha256": "46de78adab784f27cdc1a895ef0420a73e77ba13332876eb88456e0e5d614031",
+      "proofSha256": "369cf22918975672c03ef7ffa6e9fab599b39bdcb890ea854766db2735e2ca5f",
+      "axioms": [
+        "propext",
+        "Classical.choice",
+        "Quot.sound"
+      ],
+      "status": "known-calibration-compiled"
+    },
+    {
+      "id": "source-local-real-abs-sub-triangle",
+      "name": "om_known_41",
+      "leanTypeSha256": "a16c9d7002dfd4a52cd35d28a4a1907646d425bed1bbf3a55237576f8e9f5840",
+      "proofSha256": "33ad37ae51dd323a10c9477c40077be4ac1fd427a729be2808145a44e2332b99",
+      "axioms": [
+        "propext",
+        "Classical.choice",
+        "Quot.sound"
+      ],
+      "status": "known-calibration-compiled"
+    },
+    {
+      "id": "source-local-real-abs-full-reverse",
+      "name": "om_known_42",
+      "leanTypeSha256": "d4ba2b7c6ec754a28c5957a387b173b8ebbeb3d05baec71ce97b4692958f69b0",
+      "proofSha256": "f591d22901c40a92d038ae1a714e4b6625ae0086d712784287b6cad3f294fa6f",
+      "axioms": [
+        "propext",
+        "Classical.choice",
+        "Quot.sound"
+      ],
+      "status": "known-calibration-compiled"
+    },
+    {
+      "id": "source-local-real-parallelogram-identity",
+      "name": "om_known_43",
+      "leanTypeSha256": "9d7d2b6be9678400b9f371b343eaa2b4a7f91762656fc5b9b5fd7fab50137015",
+      "proofSha256": "b6870951d77168a5769ca7cb389187931b1110f7c8a6b2ed1d575f5eaa475fd4",
+      "axioms": [
+        "propext",
+        "Classical.choice",
+        "Quot.sound"
+      ],
+      "status": "known-calibration-compiled"
+    },
+    {
+      "id": "source-local-real-square-sum-nonnegative",
+      "name": "om_known_44",
+      "leanTypeSha256": "6697f0a839a3c78764518f41ea8239b2f36d40bd7c1b045f6e0d603d88bc7af5",
+      "proofSha256": "af0dc939e92c29144865a284c8bd0f9f951cdf401e82655fcc78392aaa9527bb",
+      "axioms": [
+        "propext",
+        "Classical.choice",
+        "Quot.sound"
+      ],
+      "status": "known-calibration-compiled"
+    },
+    {
+      "id": "source-local-real-square-sum-zero",
+      "name": "om_known_45",
+      "leanTypeSha256": "1d3a517bb264caffd73d310a50e48b6225dfe97422e3c6c6abd3a7e48847c20a",
+      "proofSha256": "f56474cbac9673d0937224840b9a304fa813dd198ea44edc49b24908649fe128",
+      "axioms": [
+        "propext",
+        "Classical.choice",
+        "Quot.sound"
+      ],
+      "status": "known-calibration-compiled"
+    },
+    {
+      "id": "source-local-real-fourth-nonnegative",
+      "name": "om_known_46",
+      "leanTypeSha256": "9add54c2f131424ff6c9d56af23e8edad7fbdaca8898d0620c2d664b9c43c0eb",
+      "proofSha256": "14e79269a5ac54f699a0375536e0c29673375cbfd12d19eaec1fb0c5ade14099",
+      "axioms": [
+        "propext",
+        "Classical.choice",
+        "Quot.sound"
+      ],
+      "status": "known-calibration-compiled"
+    },
+    {
+      "id": "source-local-real-abs-neg",
+      "name": "om_known_47",
+      "leanTypeSha256": "7bdbd6c411ef7c437269a618671cf0610ab64689460107b063d0a394417b3080",
+      "proofSha256": "e4eed02bbe6789adea4270b5bb48294df81f213d724c90b88355911531284895",
+      "axioms": [
+        "propext",
+        "Classical.choice",
+        "Quot.sound"
+      ],
+      "status": "known-calibration-compiled"
+    },
+    {
+      "id": "source-local-real-product-square",
+      "name": "om_known_48",
+      "leanTypeSha256": "2d416e5c19b8ba06663afb3733c8a01ed59ce4c3e5adeb12ade6af3bee444086",
+      "proofSha256": "b6870951d77168a5769ca7cb389187931b1110f7c8a6b2ed1d575f5eaa475fd4",
+      "axioms": [
+        "propext",
+        "Classical.choice",
+        "Quot.sound"
+      ],
+      "status": "known-calibration-compiled"
     }
-  ]
+  ],
+  "checkoutCommit": "c38fab19824217474cf72c53a90077ff9d7412a1"
 }

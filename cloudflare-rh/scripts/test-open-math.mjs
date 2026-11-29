@@ -74,8 +74,8 @@ const routeSource=await readFile(new URL('../public/open-math-pages.js',import.m
 const {pages,routeFor,routePath,legacy}=await import('data:text/javascript;base64,'+Buffer.from(routeSource).toString('base64'));
 const ui=await readFile(new URL('../public/open-math-ui.js',import.meta.url),'utf8');
 const css=await readFile(new URL('../public/open-math-ui.css',import.meta.url),'utf8');
-assert.equal(Object.keys(pages).length,25);
-assert.equal(new Set(Object.keys(pages).map(routePath)).size,25);
+assert.equal(Object.keys(pages).length,26);
+assert.equal(new Set(Object.keys(pages).map(routePath)).size,26);
 for(const [key,p] of Object.entries(pages)){
  assert.equal(routeFor(routePath(key)),key,key+': route');
  assert.equal(routeFor(routePath(key),'#detail','Example.id'),'detail');

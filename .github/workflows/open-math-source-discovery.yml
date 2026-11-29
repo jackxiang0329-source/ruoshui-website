@@ -1,0 +1,27 @@
+name: RHMath direct source discovery
+on:
+  schedule:
+    - cron: '23 */6 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: rhmath-direct-source-discovery
+  cancel-in-progress: false
+jobs:
+  collect:
+    if: ${{ vars.OM_ENABLE_SOURCE_DISCOVERY == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node cloudflare-rh/scripts/sync-open-math-discovery.mjs --self-test
+      - name: Update direct MathOverflow factual identifiers
+        env:
+          OM_ADMIN_TOKEN: ${{ secrets.OM_ADMIN_TOKEN }}
+        run: node cloudflare-rh/scripts/sync-open-math-discovery.mjs --execute

@@ -1,0 +1,50 @@
+name: RHMath independent agent research cycle
+on:
+  schedule:
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: rhmath-independent-research-cycle
+  cancel-in-progress: false
+jobs:
+  replenish:
+    if: ${{ vars.OM_ENABLE_AUTONOMOUS_RESEARCH == 'true' && vars.OM_ENABLE_AUTOMATIC_VERIFICATION == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Health and approved queue only
+        env:
+          OM_ADMIN_TOKEN: ${{ secrets.OM_ADMIN_TOKEN }}
+          OM_VERIFICATION_REGISTRY: ${{ vars.OM_VERIFICATION_REGISTRY }}
+        run: |
+          set -euo pipefail
+          test -n "$OM_ADMIN_TOKEN"
+          test -n "$OM_VERIFICATION_REGISTRY"
+          curl --fail --silent --show-error --max-time 20 https://rhmath.pages.dev/api/open-math/local/health
+          curl --fail --silent --show-error --max-time 100 -X POST -H "Authorization: Bearer $OM_ADMIN_TOKEN" -H 'Content-Type: application/json' -d '{"limit":20}' https://rhmath.pages.dev/api/open-math/local/admin/replenish
+  research:
+    needs: replenish
+    if: ${{ vars.OM_ENABLE_AUTONOMOUS_RESEARCH == 'true' && vars.OM_ENABLE_AUTOMATIC_VERIFICATION == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node cloudflare-rh/scripts/run-open-math-team.mjs --self-test
+      - name: Run one approved local research task (maximum six model requests)
+        env:
+          OM_AGENT_LEAD: ${{ secrets.OM_AGENT_LEAD }}
+          OM_AGENT_LEMMA: ${{ secrets.OM_AGENT_LEMMA }}
+          OM_AGENT_LITERATURE: ${{ secrets.OM_AGENT_LITERATURE }}
+          OM_AGENT_COUNTEREXAMPLE: ${{ secrets.OM_AGENT_COUNTEREXAMPLE }}
+          OM_AGENT_REVIEW: ${{ secrets.OM_AGENT_REVIEW }}
+          OM_MODEL_URL: ${{ vars.OM_MODEL_URL }}
+          OM_MODEL: ${{ vars.OM_MODEL }}
+          OM_MODEL_KEY: ${{ secrets.OM_MODEL_KEY }}
+        run: node cloudflare-rh/scripts/run-open-math-team.mjs --execute

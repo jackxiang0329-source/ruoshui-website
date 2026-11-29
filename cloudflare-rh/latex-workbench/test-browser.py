@@ -1,0 +1,108 @@
+"""Actual browser WASM acceptance; fails on missing assets, invalid PDF, or false success."""
+import io, os, re, subprocess, zipfile
+from pathlib import Path
+from playwright.sync_api import sync_playwright, expect
+base=os.environ.get("LATEX_TEST_ORIGIN","http://127.0.0.1:4173").rstrip("/")
+url=base+"/texlyre/rhmath-quick/"
+root=Path(__file__).resolve().parent.parent/"public"/"latex"/"examples"
+def compile_pdf(page,engine,collection="basic",tokens=()):
+    page.select_option("#engine",engine)
+    page.select_option("#collection",collection)
+    page.click("#compile")
+    expect(page.locator("#status")).to_have_text(re.compile(r"^真实 PDF 已生成：\d+ 字节$"),timeout=310000)
+    with page.expect_download() as d:
+        page.click("#download")
+    pdf=Path(d.value.path()).read_bytes()
+    assert pdf.startswith(b"%PDF-") and len(pdf)>1000 and b"%%EOF" in pdf[-2048:]
+    if tokens:
+        plain=subprocess.run(["pdftotext","-enc","UTF-8",str(d.value.path()),"-"],check=True,capture_output=True,encoding="utf-8").stdout
+        plain=re.sub(r"\s+","",plain)
+        for token in tokens:
+            assert token in plain, "PDF missing text: "+token
+    print(engine,collection,len(pdf),"bytes",flush=True)
+with sync_playwright() as p:
+    browser=p.chromium.launch(headless=True,args=["--disable-dev-shm-usage"])
+    context=browser.new_context(accept_downloads=True,service_workers="block")
+    context.route("**/*",lambda r:r.continue_() if r.request.url.startswith(base+"/") else r.abort())
+    page=context.new_page()
+    page.on("dialog",lambda d:d.accept())
+    page.goto(url,wait_until="domcontentloaded")
+    for engine in ("pdf","xe","lua"):
+        compile_pdf(page,engine)
+    page.fill("#source",r"\documentclass{article}\begin{document}\rhmathUndefinedCommand\end{document}")
+    expect(page.locator("#download")).to_be_hidden()
+    expect(page.locator("#preview")).not_to_have_attribute("src", re.compile(".+"))
+    page.click("#compile")
+    expect(page.locator("#compile")).to_be_enabled(timeout=310000)
+    expect(page.locator("#download")).to_be_hidden()
+    assert "真实 PDF 已生成" not in page.locator("#status").inner_text()
+    print("invalid input rejected",flush=True)
+    bundle=io.BytesIO()
+    with zipfile.ZipFile(bundle,"w",zipfile.ZIP_DEFLATED) as z:
+        for name in ("main.tex","sections/proof.tex","references.bib"):
+            z.writestr(name,(root/name).read_bytes())
+    page.locator("#zip").set_input_files({"name":"fixture.zip","mimeType":"application/zip","buffer":bundle.getvalue()})
+    expect(page.locator("#status")).to_have_text("ZIP 工程已导入：3 个文件",timeout=20000)
+    page.select_option("#edit","sections/proof.tex")
+    assert "section" in page.locator("#source").input_value()
+    page.check("#biber")
+    compile_pdf(page,"xe","extra",("数学证明与交叉引用","TikZ","TheTeXbook"))
+    expect(page.locator("#download")).to_have_attribute("download","main.pdf")
+    page.select_option("#engine","lua")
+    expect(page.locator("#download")).to_be_hidden()
+    page.select_option("#engine","xe")
+    with page.expect_download() as d:
+        page.click("#exportZip")
+    with zipfile.ZipFile(d.value.path()) as z:
+        assert set(z.namelist())=={"main.tex","sections/proof.tex","references.bib"}
+        assert z.testzip() is None
+        for name in z.namelist():
+            assert z.read(name)==(root/name).read_bytes(), "ZIP content changed: "+name
+    print("Chinese multifile/Biber and ZIP export verified",flush=True)
+    # 仅打开含 BOM/CRLF 的文本，不应改变 ZIP 中原始字节。
+    original=b"\xef\xbb\xbfline one\r\nline two\r\n"
+    page.locator("#files").set_input_files({"name":"notes.txt","mimeType":"text/plain","buffer":original})
+    expect(page.locator("#status")).to_have_text("已导入 4 个文件")
+    page.select_option("#edit","notes.txt")
+    page.select_option("#edit","main.tex")
+    with page.expect_download() as d:
+        page.click("#exportZip")
+    with zipfile.ZipFile(d.value.path()) as z:
+        assert z.read("notes.txt")==original
+    page.fill("#newPath","sections/new.tex")
+    page.click("#newFile")
+    expect(page.locator("#edit")).to_have_value("sections/new.tex")
+    page.fill("#source","% New chapter\n")
+    with page.expect_download() as d:
+        page.click("#exportZip")
+    with zipfile.ZipFile(d.value.path()) as z:
+        assert z.read("sections/new.tex")==b"% New chapter\n"
+    page.click("#deleteFile")
+    expect(page.locator("#status")).to_have_text("已删除 sections/new.tex")
+    expect(page.locator("#tree")).not_to_contain_text("sections/new.tex")
+    page.select_option("#edit","main.tex")
+    page.click("#deleteFile")
+    expect(page.locator("#status")).to_contain_text("不能删除当前主文件")
+    print("Project file lifecycle and BOM/CRLF round-trip verified",flush=True)
+    # IndexedDB 本地自动保存：刷新后恢复工程与未导出的编辑。
+    page.select_option("#edit","main.tex")
+    page.select_option("#engine","lua")
+    page.check("#biber")
+    page.fill("#source",r"\documentclass{article}\begin{document}Local autosave survives reload.\end{document}")
+    expect(page.locator("#status")).to_contain_text("工程或编译设置已修改")
+    page.wait_for_timeout(900)
+    page.reload(wait_until="domcontentloaded")
+    expect(page.locator("#status")).to_contain_text("已恢复本机浏览器自动保存的工程",timeout=10000)
+    assert "Local autosave survives reload." in page.locator("#source").input_value()
+    assert page.locator("#engine").input_value()=="lua"
+    expect(page.locator("#biber")).to_be_checked()
+    with page.expect_download() as d:
+        page.click("#exportZip")
+    with zipfile.ZipFile(d.value.path()) as z:
+        assert b"Local autosave survives reload." in z.read("main.tex")
+    page.click("#clearLocal")
+    expect(page.locator("#status")).to_contain_text("本机自动保存已清除")
+    page.reload(wait_until="domcontentloaded")
+    expect(page.locator("#status")).to_have_text("样例就绪",timeout=10000)
+    print("IndexedDB autosave, reload restore and explicit local-data clearing verified",flush=True)
+    browser.close()

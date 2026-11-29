@@ -386,6 +386,550 @@
       "statement": "任意自然数 n 满足 gcd(n,0)=n。",
       "leanType": "∀ n : ℕ, Nat.gcd n 0 = n",
       "note": "包含 n=0。"
+    },
+    {
+      "id": "source-local-factorial-plus-one-primes",
+      "title": "阶乘加一素数无穷性猜想",
+      "category": "open-candidate",
+      "statement": "对每个自然数 N，存在 n>N，使 n!+1 为素数。",
+      "leanType": "∀ N : ℕ, ∃ n : ℕ, N < n ∧ Nat.Prime (Nat.factorial n + 1)",
+      "note": "不声称每个阶乘加一都是素数；待核对研究文献与形式化。"
+    },
+    {
+      "id": "source-local-wilson-primes",
+      "title": "威尔逊素数无穷性猜想",
+      "category": "open-candidate",
+      "statement": "对每个自然数 N，存在素数 p>N，使 p² 整除 (p−1)!+1。",
+      "leanType": "∀ N : ℕ, ∃ p : ℕ, N < p ∧ Nat.Prime p ∧ p ^ 2 ∣ Nat.factorial (p - 1) + 1",
+      "note": "比威尔逊定理的模 p 同余更强；仅为开放候选。"
+    },
+    {
+      "id": "source-local-wieferich-primes-base-two",
+      "title": "底数 2 的 Wieferich 素数无穷性猜想",
+      "category": "open-candidate",
+      "statement": "对每个自然数 N，存在奇素数 p>N，使 p² 整除 2^(p−1)−1。",
+      "leanType": "∀ N : ℕ, ∃ p : ℕ, N < p ∧ 2 < p ∧ Nat.Prime p ∧ p ^ 2 ∣ 2 ^ (p - 1) - 1",
+      "note": "限定底数 2；自然数减法在 p>2 时不截断。此处仅提出无穷性研究候选。"
+    },
+    {
+      "id": "source-local-prime-triplets-026",
+      "title": "素数三元组 (0,2,6) 无穷性猜想",
+      "category": "open-candidate",
+      "statement": "对每个自然数 N，存在 p>N，使 p、p+2、p+6 均为素数。",
+      "leanType": "∀ N : ℕ, ∃ p : ℕ, N < p ∧ Nat.Prime p ∧ Nat.Prime (p + 2) ∧ Nat.Prime (p + 6)",
+      "note": "强于孪生素数无穷性；不能将二者直接归并。不要求三者为连续素数。"
+    },
+    {
+      "id": "source-local-gcd-divides-both",
+      "title": "最大公因数整除两个参数",
+      "category": "known-calibration",
+      "statement": "任意自然数 a、b 的最大公因数同时整除 a 和 b。",
+      "leanType": "∀ a b : ℕ, Nat.gcd a b ∣ a ∧ Nat.gcd a b ∣ b",
+      "note": "包含零参数；经典已知定理。"
+    },
+    {
+      "id": "source-local-int-divisibility-transitive",
+      "title": "整数整除关系的传递性",
+      "category": "known-calibration",
+      "statement": "任意整数 a、b、c，若 a 整除 b 且 b 整除 c，则 a 整除 c。",
+      "leanType": "∀ a b c : ℤ, a ∣ b → b ∣ c → a ∣ c",
+      "note": "不限制整数符号，也不要求非零。"
+    },
+    {
+      "id": "source-local-real-abs-sub-symm",
+      "title": "实数绝对差的对称性",
+      "category": "known-calibration",
+      "statement": "任意实数 a、b 满足 |a−b|=|b−a|。",
+      "leanType": "∀ a b : ℝ, |a - b| = |b - a|",
+      "note": "与反三角不等式相关，但不是同一陈述。"
+    },
+    {
+      "id": "source-local-real-product-nonneg",
+      "title": "非负实数乘积非负",
+      "category": "known-calibration",
+      "statement": "任意非负实数 a、b 的乘积非负。",
+      "leanType": "∀ a b : ℝ, 0 ≤ a → 0 ≤ b → 0 ≤ a * b",
+      "note": "用于检查假设绑定及有序环推理。"
+    },
+    {
+      "id": "source-local-polignac-gap-eight",
+      "title": "相邻素数间隔 8 的无穷性猜想",
+      "category": "open-candidate",
+      "statement": "对每个自然数 N，存在素数 p>N，使 p+8 是素数且两者之间无其他素数。",
+      "leanType": "∀ N : ℕ, ∃ p : ℕ, N < p ∧ Nat.Prime p ∧ Nat.Prime (p + 8) ∧ ∀ q : ℕ, p < q → q < p + 8 → ¬ Nat.Prime q",
+      "note": "波利尼亚克猜想的固定偶数间隔特例，明确相邻性。"
+    },
+    {
+      "id": "source-local-prime-quadruplets",
+      "title": "素数四元组 (0,2,6,8) 无穷性猜想",
+      "category": "open-candidate",
+      "statement": "对每个自然数 N，存在 p>N，使 p、p+2、p+6、p+8 均为素数。",
+      "leanType": "∀ N : ℕ, ∃ p : ℕ, N < p ∧ Nat.Prime p ∧ Nat.Prime (p + 2) ∧ Nat.Prime (p + 6) ∧ Nat.Prime (p + 8)",
+      "note": "比已有三元组目标更强；相关但不直接归并。"
+    },
+    {
+      "id": "source-local-nat-dvd-add",
+      "title": "自然数整除和的封闭性",
+      "category": "known-calibration",
+      "statement": "若自然数 a 同时整除 b 与 c，则 a 整除 b+c。",
+      "leanType": "∀ a b c : ℕ, a ∣ b → a ∣ c → a ∣ b + c",
+      "note": "包含 a=0。"
+    },
+    {
+      "id": "source-local-int-dvd-sub",
+      "title": "整数整除差的封闭性",
+      "category": "known-calibration",
+      "statement": "若整数 a 同时整除 b 与 c，则 a 整除 b−c。",
+      "leanType": "∀ a b c : ℤ, a ∣ b → a ∣ c → a ∣ b - c",
+      "note": "不要求 b≥c。"
+    },
+    {
+      "id": "source-local-real-square-eq-zero",
+      "title": "实数平方为零的充要条件",
+      "category": "known-calibration",
+      "statement": "实数 x 的平方为零当且仅当 x=0。",
+      "leanType": "∀ x : ℝ, x ^ 2 = 0 ↔ x = 0",
+      "note": "校准双向命题与无零因子性质。"
+    },
+    {
+      "id": "source-local-real-reciprocal-positive",
+      "title": "正实数的倒数为正",
+      "category": "known-calibration",
+      "statement": "任意正实数 x 的倒数为正。",
+      "leanType": "∀ x : ℝ, 0 < x → 0 < x⁻¹",
+      "note": "正性条件排除零。"
+    },
+    {
+      "id": "source-local-polignac-general",
+      "title": "波利尼亚克偶数间隔猜想",
+      "category": "open-candidate",
+      "statement": "任意正偶数 g 都无穷多次出现为相邻素数之差：对每个自然数 N，存在素数 p>N，使 p+g 为素数且两者之间不存在素数。",
+      "leanType": "∀ g : ℕ, 0 < g → g % 2 = 0 → ∀ N : ℕ, ∃ p : ℕ, N < p ∧ Nat.Prime p ∧ Nat.Prime (p + g) ∧ ∀ q : ℕ, p < q → q < p + g → ¬ Nat.Prime q",
+      "note": "统一量化所有正偶数间隔，蕴含固定间隔的特例；不等同于任意一个特例。"
+    },
+    {
+      "id": "source-local-andrica",
+      "title": "安德里卡素数平方根间隔猜想",
+      "category": "open-candidate",
+      "statement": "对任意相邻素数 p<q，有 √q−√p<1。",
+      "leanType": "∀ p q : ℕ, Nat.Prime p → Nat.Prime q → p < q → (∀ r : ℕ, p < r → r < q → ¬ Nat.Prime r) → Real.sqrt (q : ℝ) - Real.sqrt (p : ℝ) < 1",
+      "note": "严格不等式，平方根在实数域解释，相邻条件不可省略。"
+    },
+    {
+      "id": "source-local-int-dvd-power",
+      "title": "整数整除关系在自然数幂下的保持",
+      "category": "known-calibration",
+      "statement": "若整数 a 整除 b，则对任意自然数 n，a 的 n 次幂整除 b 的 n 次幂。",
+      "leanType": "∀ a b : ℤ, a ∣ b → ∀ n : ℕ, a ^ n ∣ b ^ n",
+      "note": "包含 n=0，此时两端均为1。"
+    },
+    {
+      "id": "source-local-real-zero-product",
+      "title": "实数零乘积判别",
+      "category": "known-calibration",
+      "statement": "任意实数 a、b，ab=0 当且仅当 a=0 或 b=0。",
+      "leanType": "∀ a b : ℝ, a * b = 0 ↔ a = 0 ∨ b = 0",
+      "note": "校准析取与双向命题；依赖实数无零因子。"
+    },
+    {
+      "id": "source-local-factorial-minus-one-primes",
+      "title": "阶乘减一素数无穷性候选",
+      "category": "open-candidate",
+      "statement": "对每个自然数 N，存在大于 N 且不小于 3 的自然数 n，使 n!−1 为素数。",
+      "leanType": "∀ N : ℕ, ∃ n : ℕ, N < n ∧ 3 ≤ n ∧ Nat.Prime (Nat.factorial n - 1)",
+      "note": "与阶乘加一目标的符号及整除条件不同，暂列研究候选。"
+    },
+    {
+      "id": "source-local-prime-gap-ratio",
+      "title": "素数间隔与平方根的渐近候选",
+      "category": "open-candidate",
+      "statement": "对任意正实数 ε，存在自然数 N，使每对满足 N<p<q 的相邻素数都满足 (q−p)/√p<ε。",
+      "leanType": "∀ ε : ℝ, 0 < ε → ∃ N : ℕ, ∀ p q : ℕ, N < p → p < q → Nat.Prime p → Nat.Prime q → (∀ r : ℕ, p < r → r < q → ¬ Nat.Prime r) → ((q : ℝ) - (p : ℝ)) / Real.sqrt (p : ℝ) < ε",
+      "note": "明确为渐近候选，不声称与安德里卡猜想等价。"
+    },
+    {
+      "id": "source-local-real-midpoint-strict-convex",
+      "title": "平方函数严格中点凸性",
+      "category": "known-calibration",
+      "statement": "任意不相等的实数 a、b，满足 ((a+b)/2)² < (a²+b²)/2。",
+      "leanType": "∀ a b : ℝ, a ≠ b → ((a + b) / 2)^2 < (a^2 + b^2) / 2",
+      "note": "相对于非严格版本补充严格条件；独立校准目标，不作为新研究问题计数。"
+    },
+    {
+      "id": "source-local-real-lagrange-two",
+      "title": "二维拉格朗日恒等式",
+      "category": "known-calibration",
+      "statement": "任意实数 a、b、c、d，满足 (a²+b²)(c²+d²)−(ac+bd)²=(ad−bc)²。",
+      "leanType": "∀ a b c d : ℝ, (a^2 + b^2)*(c^2 + d^2) - (a*c + b*d)^2 = (a*d - b*c)^2",
+      "note": "给出柯西不等式的精确余项；不是新的开放问题。"
+    },
+    {
+      "id": "source-local-hadamard-existence",
+      "title": "Hadamard 矩阵存在性猜想",
+      "category": "open-candidate",
+      "statement": "对于每个正整数 n，存在一个 4n 阶矩阵，其元素均为 1 或 −1，且任意两不同行的内积为零。",
+      "leanType": "∀ n : ℕ, 0 < n → ∃ H : Fin (4*n) → Fin (4*n) → ℤ, (∀ i j, H i j = 1 ∨ H i j = -1) ∧ ∀ i j, i ≠ j → (Finset.univ.sum fun k : Fin (4*n) => H i k * H j k) = 0",
+      "note": "使用整数矩阵及行正交表述；对角内积自动为 4n，不额外假设矩阵对称。"
+    },
+    {
+      "id": "source-local-lonely-runner",
+      "title": "孤独跑者猜想的固定跑者形式",
+      "category": "open-candidate",
+      "statement": "对于任意 k≥1 个互不相同的正整数相对速度，存在实数时刻 t，使所有跑者相对固定跑者的圆周距离至少为 1/(k+1)。",
+      "leanType": "∀ k : ℕ, 0 < k → ∀ v : Fin k → ℕ, Function.Injective v → (∀ i, 0 < v i) → ∃ t : ℝ, ∀ i : Fin k, ∀ m : ℤ, (1 : ℝ) / ((k : ℝ) + 1) ≤ |t * (v i : ℝ) - (m : ℝ)|",
+      "note": "以到每个整数的距离表达圆周距离；v 为非零互异正整数相对速度。与通常版本的等价性需独立文献审校。"
+    },
+    {
+      "id": "source-local-cramer-prime-gap",
+      "title": "Cramér 素数间隔猜想的大 O 形式",
+      "category": "open-candidate",
+      "statement": "存在正常数 C 和自然数 N，使每对 N 之后的相邻素数 p<q 满足 q−p≤C(log p)²。",
+      "leanType": "∃ C : ℝ, 0 < C ∧ ∃ N : ℕ, ∀ p q : ℕ, N < p → Nat.Prime p → Nat.Prime q → p < q → (∀ r : ℕ, p < r → r < q → ¬ Nat.Prime r) → (q : ℝ) - (p : ℝ) ≤ C * (Real.log (p : ℝ))^2",
+      "note": "自然对数在实数域；明确为渐近大 O 上界，而非极限常数猜想。"
+    },
+    {
+      "id": "source-local-quadratic-euler-primes",
+      "title": "Euler 二次多项式素数值无穷性候选",
+      "category": "open-candidate",
+      "statement": "对任意自然数 N，存在大于 N 的自然数 n，使 n²+n+41 为素数。",
+      "leanType": "∀ N : ℕ, ∃ n : ℕ, N < n ∧ Nat.Prime (n^2 + n + 41)",
+      "note": "与 n²+1 的已有目标不同；不声称多项式的每个值均为素数。"
+    },
+    {
+      "id": "source-local-real-square-monotone-nonnegative",
+      "title": "平方函数在非负半轴上的单调性",
+      "category": "known-calibration",
+      "statement": "对实数 x、y，若 0≤x≤y，则 x²≤y²。",
+      "leanType": "∀ x y : ℝ, 0 ≤ x → x ≤ y → x^2 ≤ y^2",
+      "note": "使用非负性条件，不能推广为整个实数域的单调性。"
+    },
+    {
+      "id": "source-local-int-difference-cubes",
+      "title": "整数立方差分解恒等式",
+      "category": "known-calibration",
+      "statement": "任意整数 a、b 满足 a³−b³=(a−b)(a²+ab+b²)。",
+      "leanType": "∀ a b : ℤ, a^3 - b^3 = (a-b)*(a^2+a*b+b^2)",
+      "note": "属于已知代数恒等式，仅作为整数环校准。"
+    },
+    {
+      "id": "source-local-magic-square-distinct-squares",
+      "title": "九个互异正平方数的三阶幻方存在性",
+      "category": "open-candidate",
+      "statement": "是否存在由九个互异正整数的平方构成的三阶幻方，使三行、三列及两条主对角线的和相等？",
+      "leanType": "∃ a b c d e f g h i s : ℕ, 0 < a ∧ 0 < b ∧ 0 < c ∧ 0 < d ∧ 0 < e ∧ 0 < f ∧ 0 < g ∧ 0 < h ∧ 0 < i ∧ ([a,b,c,d,e,f,g,h,i] : List ℕ).Nodup ∧ a^2+b^2+c^2=s ∧ d^2+e^2+f^2=s ∧ g^2+h^2+i^2=s ∧ a^2+d^2+g^2=s ∧ b^2+e^2+h^2=s ∧ c^2+f^2+i^2=s ∧ a^2+e^2+i^2=s ∧ c^2+e^2+g^2=s",
+      "note": "正整数平方根互异即平方值互异；形式陈述为存在性问题的正向候选，尚未独立审校。"
+    },
+    {
+      "id": "source-local-rational-distance-unit-square",
+      "title": "单位正方形四顶点有理距离问题",
+      "category": "open-candidate",
+      "statement": "是否存在平面上一点，其到单位正方形四个顶点的距离均为有理数？",
+      "leanType": "∃ x y : ℝ, ∃ a b c d : ℚ, 0 ≤ a ∧ 0 ≤ b ∧ 0 ≤ c ∧ 0 ≤ d ∧ x^2+y^2=(a : ℝ)^2 ∧ (x-1)^2+y^2=(b : ℝ)^2 ∧ x^2+(y-1)^2=(c : ℝ)^2 ∧ (x-1)^2+(y-1)^2=(d : ℝ)^2",
+      "note": "非负有理距离通过平方方程表达；不将点限制在正方形内部。"
+    },
+    {
+      "id": "source-local-quadratic-cyclotomic-primes",
+      "title": "二次分圆多项式素数值无穷性",
+      "category": "open-candidate",
+      "statement": "对任意自然数 N，存在大于 N 的自然数 n，使 n²+n+1 为素数。",
+      "leanType": "∀ N : ℕ, ∃ n : ℕ, N < n ∧ Nat.Prime (n^2+n+1)",
+      "note": "与 n²+n+41 的多项式不同；不因同属二次素数值问题而合并。"
+    },
+    {
+      "id": "source-local-non-wieferich-primes-base-two",
+      "title": "底数2的非 Wieferich 素数无穷性",
+      "category": "open-candidate",
+      "statement": "对任意自然数 N，存在大于 N 的奇素数 p，使 p² 不整除 2^(p−1)−1。",
+      "leanType": "∀ N : ℕ, ∃ p : ℕ, N < p ∧ 2 < p ∧ Nat.Prime p ∧ ¬ p^2 ∣ 2^(p-1)-1",
+      "note": "与 Wieferich 素数无穷性不同，不能把两者视为逻辑否定关系。"
+    },
+    {
+      "id": "source-local-union-closed-sets",
+      "title": "Frankl 并封闭集合族猜想",
+      "category": "open-candidate",
+      "statement": "任意有限非空集合族，若对并运算封闭且至少一个成员非空，则存在一个元素属于至少一半的成员集合。",
+      "leanType": "∀ n : ℕ, ∀ F : Finset (Finset (Fin n)), (∃ A ∈ F, A.Nonempty) → (∀ A ∈ F, ∀ B ∈ F, A ∪ B ∈ F) → ∃ x : Fin n, F.card ≤ 2 * (F.filter fun A => x ∈ A).card",
+      "note": "以有限宇宙 Fin n 表述，不允许全族只有空集；覆盖率使用整数计数避免除法。"
+    },
+    {
+      "id": "source-local-gilbreath",
+      "title": "Gilbreath 素数差分猜想",
+      "category": "open-candidate",
+      "statement": "从按升序排列的素数序列出发，反复以相邻两项的绝对差形成新数列，则每一正整数次差分后的第一项均为1。",
+      "leanType": "∀ k : ℕ, 0 < k → (Nat.rec (motive := fun _ => ℕ → ℕ) (fun i => Nat.nth Nat.Prime i) (fun _ f i => Nat.dist (f i) (f (i+1))) k) 0 = 1",
+      "note": "Nat.nth Nat.Prime 使用从零开始的素数下标；差分采用 Nat.dist，陈述须经形式化及文献独立审校。"
+    },
+    {
+      "id": "source-local-erdos-turan-additive-basis",
+      "title": "Erdős–Turán 二阶加法基表示数无界猜想",
+      "category": "open-candidate",
+      "statement": "若自然数集合 S 的两项和包含所有充分大的自然数，则其有序两项和表示数无上界。",
+      "leanType": "∀ S : Set ℕ, (∃ N : ℕ, ∀ n : ℕ, N ≤ n → ∃ a b : ℕ, a ∈ S ∧ b ∈ S ∧ a+b=n) → ∀ M : ℕ, ∃ n : ℕ, M < (@Finset.filter ℕ (fun a => a ∈ S ∧ n-a ∈ S) (fun _ => Classical.propDecidable _) (Finset.range (n+1))).card",
+      "note": "集合成员判定需经典可判定性；有序和表示由首项唯一确定。与无序表示数的无界性等价，需单独审校。"
+    },
+    {
+      "id": "source-local-erdos-reciprocal-ap",
+      "title": "Erdős 倒数和发散集合的等差数列猜想",
+      "category": "open-candidate",
+      "statement": "若正整数集合的倒数和发散，则其中存在任意长度的非平凡等差数列。",
+      "leanType": "∀ S : Set ℕ, (∀ C : ℝ, ∃ n : ℕ, C < (@Finset.filter ℕ (fun i => 0 < i ∧ i ∈ S) (fun _ => Classical.propDecidable _) (Finset.range (n+1))).sum (fun i => (1 : ℝ)/(i : ℝ))) → ∀ k : ℕ, 0 < k → ∃ a d : ℕ, 0 < a ∧ 0 < d ∧ ∀ i : ℕ, i < k → a+i*d ∈ S",
+      "note": "以部分和无上界表达发散，并排除零及公差为零。集合成员判定使用经典可判定性。"
+    },
+    {
+      "id": "source-local-prime-triplets-046",
+      "title": "素数三元组 (p,p+4,p+6) 无穷性",
+      "category": "open-candidate",
+      "statement": "任意自然数 N 之后存在三个素数 p、p+4、p+6。",
+      "leanType": "∀ N : ℕ, ∃ p : ℕ, N < p ∧ Nat.Prime p ∧ Nat.Prime (p+4) ∧ Nat.Prime (p+6)",
+      "note": "与 (0,2,6) 的三元组模式不同，不预设等价。"
+    },
+    {
+      "id": "source-local-polignac-gap-two",
+      "title": "相邻素数间隔2无穷性",
+      "category": "open-candidate",
+      "statement": "任意自然数 N 之后存在间隔恰为2的相邻素数。",
+      "leanType": "∀ N : ℕ, ∃ p : ℕ, N < p ∧ Nat.Prime p ∧ Nat.Prime (p+2) ∧ ∀ q : ℕ, p < q → q < p+2 → ¬ Nat.Prime q",
+      "note": "明确相邻条件；与孪生素数目标的双向等价尚待核验。"
+    },
+    {
+      "id": "source-local-pillai-fixed-gap",
+      "title": "Pillai 固定正间隔完全幂有限性猜想",
+      "category": "open-candidate",
+      "statement": "对每个正整数 k，相差 k 的两完全幂中较大者有上界。",
+      "leanType": "∀ k : ℕ, 0 < k → ∃ B : ℕ, ∀ a b m n : ℕ, 1 < a → 1 < b → 1 < m → 1 < n → a^m = b^n+k → a^m ≤ B",
+      "note": "底数和指数均大于1；以完全幂数值有界表达有限性。"
+    },
+    {
+      "id": "source-local-goldbach-distinct",
+      "title": "不同素数的偶数二项表示候选",
+      "category": "open-candidate",
+      "statement": "每个不小于8的偶数均为两个不同素数之和。",
+      "leanType": "∀ n : ℕ, 8 ≤ n → n % 2 = 0 → ∃ p q : ℕ, Nat.Prime p ∧ Nat.Prime q ∧ p ≠ q ∧ p+q=n",
+      "note": "比通常的强哥德巴赫陈述增加互异条件；排除4和6。"
+    },
+    {
+      "id": "source-local-erdos-distinct-unit-fraction",
+      "title": "互异分母的 Erdős–Straus 候选",
+      "category": "open-candidate",
+      "statement": "每个不小于3的自然数 n，是否存在三个两两互异的正整数 x、y、z，使 4/n=1/x+1/y+1/z？",
+      "leanType": "∀ n : ℕ, 3 ≤ n → ∃ x y z : ℕ, 0 < x ∧ 0 < y ∧ 0 < z ∧ x ≠ y ∧ y ≠ z ∧ x ≠ z ∧ 4*x*y*z=n*(x*y+x*z+y*z)",
+      "note": "n=2 时三个互异正整数倒数之和至多 1+1/2+1/3<2，故必须排除。作为加强条件的研究候选，不预设文献解决状态。"
+    },
+    {
+      "id": "source-local-prime-squares-between-cubes",
+      "title": "相邻正整数立方之间至少一素数候选",
+      "category": "open-candidate",
+      "statement": "对每个正整数 n，区间 (n³,(n+1)³) 内存在素数。",
+      "leanType": "∀ n : ℕ, 0 < n → ∃ p : ℕ, Nat.Prime p ∧ n^3 < p ∧ p < (n+1)^3",
+      "note": "作为素数短区间研究候选；不预设当前文献解决状态，需独立核对。"
+    },
+    {
+      "id": "source-local-prime-repunit-unbounded",
+      "title": "十进制 repunit 素数无穷性",
+      "category": "open-candidate",
+      "statement": "对每个自然数 N，存在大于 N 的正整数 n，使由 n 个数字1组成的十进制整数为素数。",
+      "leanType": "∀ N : ℕ, ∃ n : ℕ, N < n ∧ Nat.Prime ((10^n-1)/9)",
+      "note": "自然数除法在此整除；指数由 N<n 保证正数。"
+    },
+    {
+      "id": "source-local-real-abs-square",
+      "title": "实数绝对值的平方",
+      "category": "known-calibration",
+      "statement": "任意实数 x，绝对值的平方等于 x 的平方。",
+      "leanType": "∀ x : ℝ, |x|^2 = x^2",
+      "note": "已知恒等式；用于实数绝对值与有序环的校准。"
+    },
+    {
+      "id": "source-local-bunyakovsky-n2-plus-two",
+      "title": "多项式 n²+2 的素数值无穷性",
+      "category": "open-candidate",
+      "statement": "存在任意大的自然数 n，使 n²+2 为素数。",
+      "leanType": "∀ N : ℕ, ∃ n : ℕ, N < n ∧ Nat.Prime (n^2+2)",
+      "note": "具体的二次多项式素数值问题；开放状态须以最新文献复核。"
+    },
+    {
+      "id": "source-local-bunyakovsky-n4-plus-one",
+      "title": "多项式 n⁴+1 的素数值无穷性",
+      "category": "open-candidate",
+      "statement": "存在任意大的自然数 n，使 n⁴+1 为素数。",
+      "leanType": "∀ N : ℕ, ∃ n : ℕ, N < n ∧ Nat.Prime (n^4+1)",
+      "note": "具体的四次多项式素数值问题；不以数值检验替代证明。"
+    },
+    {
+      "id": "source-local-bunyakovsky-n3-n-plus-one",
+      "title": "多项式 n³+n+1 的素数值无穷性",
+      "category": "open-candidate",
+      "statement": "存在任意大的自然数 n，使 n³+n+1 为素数。",
+      "leanType": "∀ N : ℕ, ∃ n : ℕ, N < n ∧ Nat.Prime (n^3+n+1)",
+      "note": "具体的三次多项式素数值问题；开放状态须经文献审校。"
+    },
+    {
+      "id": "source-local-bunyakovsky-n3-plus-two",
+      "title": "多项式 n³+2 的素数值无穷性",
+      "category": "open-candidate",
+      "statement": "存在任意大的自然数 n，使 n³+2 为素数。",
+      "leanType": "∀ N : ℕ, ∃ n : ℕ, N < n ∧ Nat.Prime (n^3+2)",
+      "note": "具体的三次多项式素数值问题；开放状态须经文献审校。"
+    },
+    {
+      "id": "source-local-polignac-gap-4",
+      "title": "相邻素数间隔 4 的无穷性猜想",
+      "category": "open-candidate",
+      "statement": "任意自然数 N 之后存在素数 p，使 p+4 为素数且两者之间没有其他素数。",
+      "leanType": "∀ N : ℕ, ∃ p : ℕ, N < p ∧ Nat.Prime p ∧ Nat.Prime (p + 4) ∧ ∀ q : ℕ, p < q → q < p + 4 → ¬ Nat.Prime q",
+      "note": "波利尼亚克一般猜想的固定间隔特例；相邻条件不可省略。"
+    },
+    {
+      "id": "source-local-polignac-gap-6",
+      "title": "相邻素数间隔 6 的无穷性猜想",
+      "category": "open-candidate",
+      "statement": "任意自然数 N 之后存在素数 p，使 p+6 为素数且两者之间没有其他素数。",
+      "leanType": "∀ N : ℕ, ∃ p : ℕ, N < p ∧ Nat.Prime p ∧ Nat.Prime (p + 6) ∧ ∀ q : ℕ, p < q → q < p + 6 → ¬ Nat.Prime q",
+      "note": "波利尼亚克一般猜想的固定间隔特例；相邻条件不可省略。"
+    },
+    {
+      "id": "source-local-polignac-gap-10",
+      "title": "相邻素数间隔 10 的无穷性猜想",
+      "category": "open-candidate",
+      "statement": "任意自然数 N 之后存在素数 p，使 p+10 为素数且两者之间没有其他素数。",
+      "leanType": "∀ N : ℕ, ∃ p : ℕ, N < p ∧ Nat.Prime p ∧ Nat.Prime (p + 10) ∧ ∀ q : ℕ, p < q → q < p + 10 → ¬ Nat.Prime q",
+      "note": "波利尼亚克一般猜想的固定间隔特例；相邻条件不可省略。"
+    },
+    {
+      "id": "source-local-polignac-gap-12",
+      "title": "相邻素数间隔 12 的无穷性猜想",
+      "category": "open-candidate",
+      "statement": "任意自然数 N 之后存在素数 p，使 p+12 为素数且两者之间没有其他素数。",
+      "leanType": "∀ N : ℕ, ∃ p : ℕ, N < p ∧ Nat.Prime p ∧ Nat.Prime (p + 12) ∧ ∀ q : ℕ, p < q → q < p + 12 → ¬ Nat.Prime q",
+      "note": "波利尼亚克一般猜想的固定间隔特例；相邻条件不可省略。"
+    },
+    {
+      "id": "source-local-prime-pair-gap-eight",
+      "title": "相差八的素数对无穷性",
+      "category": "open-candidate",
+      "statement": "任意自然数 N 之后存在 p，使 p 和 p+8 均为素数。",
+      "leanType": "∀ N : ℕ, ∃ p : ℕ, N < p ∧ Nat.Prime p ∧ Nat.Prime (p + 8)",
+      "note": "不要求连续；与固定相邻间隔8分开记录。"
+    },
+    {
+      "id": "source-local-prime-quadruplets-04610",
+      "title": "素数四元组 (0,4,6,10) 无穷性候选",
+      "category": "open-candidate",
+      "statement": "任意自然数 N 之后存在 p，使 p、p+4、p+6、p+10 均为素数。",
+      "leanType": "∀ N : ℕ, ∃ p : ℕ, N < p ∧ Nat.Prime p ∧ Nat.Prime (p+4) ∧ Nat.Prime (p+6) ∧ Nat.Prime (p+10)",
+      "note": "模式与 (0,2,6,8) 不同；是素数元组猜想的具体候选，不要求相邻。"
+    },
+    {
+      "id": "source-local-irrational-pi-plus-e",
+      "title": "π+e 的无理性",
+      "category": "open-candidate",
+      "statement": "圆周率与自然指数底数之和不是有理数。",
+      "leanType": "Irrational (Real.pi + Real.exp 1)",
+      "note": "参见 MathWorld, Pi（https://mathworld.wolfram.com/Pi.html）；独立重述，未声称已有证明。"
+    },
+    {
+      "id": "source-local-irrational-pi-over-e",
+      "title": "π/e 的无理性",
+      "category": "open-candidate",
+      "statement": "圆周率与自然指数底数之商不是有理数。",
+      "leanType": "Irrational (Real.pi / Real.exp 1)",
+      "note": "参见 MathWorld, Pi（https://mathworld.wolfram.com/Pi.html）；独立重述，未声称已有证明。"
+    },
+    {
+      "id": "source-local-irrational-pi-times-e",
+      "title": "πe 的无理性",
+      "category": "open-candidate",
+      "statement": "圆周率与自然指数底数之积不是有理数。",
+      "leanType": "Irrational (Real.pi * Real.exp 1)",
+      "note": "参见 arXiv:1310.7289（https://arxiv.org/abs/1310.7289）；独立重述，不能从两个因子各自无理直接推出。"
+    },
+    {
+      "id": "source-local-irrational-log-pi",
+      "title": "ln π 的无理性",
+      "category": "open-candidate",
+      "statement": "圆周率的自然对数不是有理数。",
+      "leanType": "Irrational (Real.log Real.pi)",
+      "note": "参见 MathWorld, Pi（https://mathworld.wolfram.com/Pi.html）；独立重述，未声称已有证明。"
+    },
+    {
+      "id": "source-local-real-sqrt-nonnegative",
+      "title": "实数平方根非负性",
+      "category": "known-calibration",
+      "statement": "任意实数 x，按 Mathlib 的全定义平方根约定，√x 非负。",
+      "leanType": "∀ x : ℝ, 0 ≤ Real.sqrt x",
+      "note": "已知定理；负实数在 Mathlib 中的平方根取0。"
+    },
+    {
+      "id": "source-local-real-sqrt-square",
+      "title": "非负实数平方根的平方",
+      "category": "known-calibration",
+      "statement": "对任意非负实数 x，(√x)²=x。",
+      "leanType": "∀ x : ℝ, 0 ≤ x → (Real.sqrt x)^2 = x",
+      "note": "已知定理；必须保留非负前提。"
+    },
+    {
+      "id": "source-local-real-abs-sub-triangle",
+      "title": "差的绝对值三角不等式",
+      "category": "known-calibration",
+      "statement": "任意实数 a,b，|a−b|≤|a|+|b|。",
+      "leanType": "∀ a b : ℝ, |a-b| ≤ |a|+|b|",
+      "note": "已知定理，与和的三角不等式可双向归约。"
+    },
+    {
+      "id": "source-local-real-abs-full-reverse",
+      "title": "绝对值的反向三角不等式（对称形式）",
+      "category": "known-calibration",
+      "statement": "任意实数 a,b，||a|−|b||≤|a−b|。",
+      "leanType": "∀ a b : ℝ, abs (abs a - abs b) ≤ abs (a - b)",
+      "note": "已知定理，与单侧反向三角不等式双向等价。"
+    },
+    {
+      "id": "source-local-real-parallelogram-identity",
+      "title": "实数平行四边形恒等式",
+      "category": "known-calibration",
+      "statement": "任意实数 a,b，(a+b)²+(a−b)²=2(a²+b²)。",
+      "leanType": "∀ a b : ℝ, (a+b)^2+(a-b)^2=2*(a^2+b^2)",
+      "note": "已知代数恒等式，是内积空间平行四边形定律的一维情形。"
+    },
+    {
+      "id": "source-local-real-square-sum-nonnegative",
+      "title": "两个实数平方和非负",
+      "category": "known-calibration",
+      "statement": "任意实数 a,b，a²+b²≥0。",
+      "leanType": "∀ a b : ℝ, 0 ≤ a^2+b^2",
+      "note": "已知实数序性质；校准平方和推导。"
+    },
+    {
+      "id": "source-local-real-square-sum-zero",
+      "title": "两个实数平方和的零点",
+      "category": "known-calibration",
+      "statement": "实数 a,b 满足 a²+b²=0 当且仅当 a=b=0。",
+      "leanType": "∀ a b : ℝ, a^2+b^2=0 ↔ a=0 ∧ b=0",
+      "note": "已知结论；不可扩展到任意复数的平方和。"
+    },
+    {
+      "id": "source-local-real-fourth-nonnegative",
+      "title": "实数四次幂非负",
+      "category": "known-calibration",
+      "statement": "任意实数 x，x⁴≥0。",
+      "leanType": "∀ x : ℝ, 0 ≤ x^4",
+      "note": "已知定理；由平方非负推出。"
+    },
+    {
+      "id": "source-local-real-abs-neg",
+      "title": "实数绝对值的偶性",
+      "category": "known-calibration",
+      "statement": "任意实数 x，|−x|=|x|。",
+      "leanType": "∀ x : ℝ, |(-x)|=|x|",
+      "note": "已知定理；用于绝对值的对称性。"
+    },
+    {
+      "id": "source-local-real-product-square",
+      "title": "实数乘积的平方",
+      "category": "known-calibration",
+      "statement": "任意实数 a,b，(ab)²=a²b²。",
+      "leanType": "∀ a b : ℝ, (a*b)^2=a^2*b^2",
+      "note": "已知环恒等式。"
     }
   ]
 }

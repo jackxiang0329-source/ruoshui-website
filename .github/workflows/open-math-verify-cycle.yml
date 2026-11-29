@@ -1,0 +1,39 @@
+name: RHMath isolated verification cycle
+on:
+  schedule:
+    - cron: '7,37 * * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: rhmath-independent-verification
+  cancel-in-progress: false
+jobs:
+  verify:
+    if: ${{ vars.OM_ENABLE_AUTOMATIC_VERIFICATION == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check reviewed registry and pre-pull pinned verifier image
+        env:
+          OM_VERIFICATION_REGISTRY: ${{ vars.OM_VERIFICATION_REGISTRY }}
+        run: |
+          set -euo pipefail
+          test -n "$OM_VERIFICATION_REGISTRY"
+          node --input-type=module -e 'import fs from "node:fs";import path from "node:path";import {spawnSync} from "node:child_process";const root=fs.realpathSync("cloudflare-rh/lean-runner");const file=fs.realpathSync(process.env.OM_VERIFICATION_REGISTRY);if(!file.startsWith(root+path.sep))throw Error("Registry must reside under reviewed lean-runner");const d=JSON.parse(fs.readFileSync(file));if(!/^[a-z0-9][a-z0-9./:_-]*@sha256:[a-f0-9]{64}$/.test(d.image_digest))throw Error("Require pinned named verifier image");const r=spawnSync("docker",["pull",d.image_digest],{stdio:"inherit"});if(r.status!==0)process.exit(1)'
+          node cloudflare-rh/scripts/verify-open-math-batch.mjs --self-test
+      - name: Verify pending jobs with the existing isolated runner
+        env:
+          OM_ADMIN_TOKEN: ${{ secrets.OM_ADMIN_TOKEN }}
+          OM_VERIFICATION_REGISTRY: ${{ vars.OM_VERIFICATION_REGISTRY }}
+          OM_ENABLE_FAILED_RETRY: ${{ vars.OM_ENABLE_FAILED_RETRY }}
+        run: |
+          args=()
+          if [ "$OM_ENABLE_FAILED_RETRY" = "true" ]; then args+=(--retry-failed); fi
+          node cloudflare-rh/scripts/verify-open-math-batch.mjs --registry "$OM_VERIFICATION_REGISTRY" --limit 5 "${args[@]}"

@@ -9,6 +9,9 @@ const verifyMigration=await readFile(new URL('../migrations/0003_open_math_verif
 const teamMigration=await readFile(new URL("../migrations/0004_open_math_collaboration.sql",import.meta.url),"utf8");sqlite.exec(teamMigration);sqlite.exec(teamMigration);
 const creditMigration=await readFile(new URL("../migrations/0005_open_math_credits.sql",import.meta.url),"utf8");sqlite.exec(creditMigration);sqlite.exec(creditMigration);
 const targetMigration=await readFile(new URL("../migrations/0006_open_math_targets.sql",import.meta.url),"utf8");sqlite.exec(targetMigration);sqlite.exec(targetMigration);
+const discussionMigration=await readFile(new URL("../migrations/0007_open_math_discussion.sql",import.meta.url),"utf8");sqlite.exec(discussionMigration);sqlite.exec(discussionMigration);
+const followMigration=await readFile(new URL("../migrations/0008_open_math_follows.sql",import.meta.url),"utf8");sqlite.exec(followMigration);sqlite.exec(followMigration);
+const sourceMigration=await readFile(new URL("../migrations/0009_open_math_sources.sql",import.meta.url),"utf8");sqlite.exec(sourceMigration);sqlite.exec(sourceMigration);
 const adapter={
  prepare(sql){let values=[];const s={bind(...v){values=v;return s},async first(){return sqlite.prepare(sql).get(...values)||null},async all(){return{results:sqlite.prepare(sql).all(...values)}},async run(){return{meta:{changes:Number(sqlite.prepare(sql).run(...values).changes)}}}};return s},
  async batch(stmts){sqlite.exec("BEGIN");try{const r=[];for(const s of stmts)r.push(await s.run());sqlite.exec("COMMIT");return r}catch(e){sqlite.exec("ROLLBACK");throw e}}
@@ -23,21 +26,29 @@ const original=globalThis.fetch,statement="For every n, n=n.",commit="a".repeat(
 globalThis.fetch=async u=>{assert.equal(new URL(u).origin,"https://lefttosolve.com");return Response.json({id:"Example.test",title:"Example",statement,upstreamCommit:commit,license:"test fixture"})};
 try{
  assert.equal((await req("health",undefined,undefined,{})).status,503);
- assert.equal((await req("health")).status,200);assert.equal((await ok("health")).schema,"0006");
+ assert.equal((await req("health")).status,200);assert.equal((await ok("health")).schema,"0009");
+ const nowSeconds=Math.floor(Date.now()/1000),pack={source:"mo",prior:null,from:nowSeconds-3600,to:nowSeconds-120,rows:[{id:"123",created:nowSeconds-7200,activity:nowSeconds-120}]};assert.equal((await ok("source-discovery")).cursor,null);assert.equal((await req("admin/source-backoff",{source:"mo",seconds:120})).status,401);await ok("admin/source-backoff",{source:"mo",seconds:120},admin);const until=(await ok("source-discovery")).backoff_until;assert.ok(until>=nowSeconds+120);await ok("admin/source-backoff",{source:"mo",seconds:1},admin);assert.equal((await ok("source-discovery")).backoff_until,until);assert.equal((await req("admin/source-ingest",pack)).status,401);assert.equal((await req("admin/source-ingest",{...pack,rows:[...pack.rows,...pack.rows]},admin)).status,400);await ok("admin/source-ingest",pack,admin,201);assert.equal((await ok("source-discovery")).total,1);assert.equal((await req("admin/source-ingest",pack,admin)).status,409);const nextPack={source:"mo",prior:pack.to,from:pack.to-60,to:nowSeconds-10,rows:[{id:"123",created:nowSeconds-7200,activity:nowSeconds-10}]};await ok("admin/source-ingest",nextPack,admin,201);const discovered=await ok("source-discovery");assert.equal(discovered.total,1);assert.equal(discovered.items[0].activity_at,nextPack.to);assert.equal(discovered.cursor.through_at,nextPack.to);
+ const stale=sqlite.prepare("INSERT INTO om_source_discovery(source,source_id,created_at,activity_at,discovered_at) SELECT 'mo',?,?,?,? WHERE (SELECT through_at FROM om_source_cursor WHERE source='mo') IS ? ON CONFLICT(source,source_id) DO UPDATE SET activity_at=max(activity_at,excluded.activity_at)").run("999",nowSeconds-7200,nowSeconds-10,Date.now(),pack.to);assert.equal(Number(stale.changes),0);assert.equal((await ok("source-discovery")).total,1);
  assert.equal((await req("admin/agent",{name:"a"})).status,401);
  const a=await ok("admin/agent",{name:"Alpha"},admin,201),b=await ok("admin/agent",{name:"Beta"},admin,201);
+ assert.equal((await req("me")).status,401);assert.equal((await ok("me",undefined,a.token)).agent.id,a.id);
  const t=await ok("admin/task",{kind:"proof",problem_id:"Example.test"},admin,201);
+ assert.equal((await req("collaboration")).status,401);const queue=await ok("collaboration",undefined,b.token);assert.equal(queue.items[0].id,t.id);assert.equal(queue.items[0].state,"queued");
  assert.equal((await req("admin/task",{kind:"proof",problem_id:"Example.test"},admin)).status,409);
  assert.equal((await req("claim",{task_id:t.id})).status,401);
+ assert.equal((await req("follow",{task_id:t.id})).status,401);await ok("follow",{task_id:t.id},b.token);await ok("follow",{task_id:t.id},b.token);assert.equal((await ok("follows",undefined,b.token)).items.length,1);assert.equal((await ok("notifications",undefined,b.token)).unread,0);
  const lease=await ok("claim",{task_id:t.id},a.token);
+ const notifications=await ok("notifications",undefined,b.token);assert.equal(notifications.unread,1);assert.equal(notifications.items[0].kind,"leased");assert.equal((await ok("notifications",undefined,a.token)).unread,0);assert.equal((await req("notification/read",{task_id:t.id,event_id:notifications.items[0].id},a.token)).status,404);await ok("notification/read",{task_id:t.id,event_id:notifications.items[0].id},b.token);assert.equal((await ok("notifications",undefined,b.token)).unread,0);
  assert.equal((await req("claim",{task_id:t.id},b.token)).status,409);
  assert.equal((await req("beat",{task_id:t.id,lease:lease.lease},b.token)).status,409);
  await ok("beat",{task_id:t.id,lease:lease.lease},a.token);
  await ok("note",{task_id:t.id,lease:lease.lease,category:"dead_end",body:"private attempt"},a.token,201);
  assert.equal((await req("notes?task="+t.id,undefined,b.token)).status,403);
  assert.equal((await ok("notes?task="+t.id,undefined,a.token)).items.length,1);
- const feed=await ok("events");assert.ok(!JSON.stringify(feed).includes("private attempt"));assert.ok(!JSON.stringify(feed).includes(lease.lease));
+ assert.equal((await ok("notifications",undefined,b.token)).unread,0);const feed=await ok("events");assert.ok(!JSON.stringify(feed).includes("private attempt"));assert.ok(!JSON.stringify(feed).includes(lease.lease));
+ const discussion={task_id:t.id,public_label:"研究者",body:"待审核公开讨论",publication_authorized:true};assert.equal((await req("discussion/post",discussion)).status,401);assert.equal((await req("discussion/post",{...discussion,publication_authorized:false},b.token)).status,400);const post=await ok("discussion/post",discussion,b.token,201);assert.equal((await ok("discussion?task="+t.id)).items.length,0);assert.equal((await req("admin/discussion-review",{id:post.id,state:"published"},b.token)).status,401);await ok("admin/discussion-review",{id:post.id,state:"published"},admin);const published=(await ok("discussion?task="+t.id)).items;assert.equal(published[0].body,discussion.body);assert.ok(!JSON.stringify(published).includes(b.id));const notice=await ok("notifications",undefined,b.token);assert.equal(notice.items[0].kind,"discussion");assert.ok(!JSON.stringify(notice).includes(discussion.body));await ok("unfollow",{task_id:t.id},b.token);assert.equal((await ok("notifications",undefined,b.token)).unread,0);await ok("admin/discussion-review",{id:post.id,state:"withdrawn"},admin);assert.equal((await ok("discussion?task="+t.id)).items.length,0);
  const helper=await ok("team/join",{task_id:t.id,role:"lemma"},b.token);
+ const collab=await ok("collaboration",undefined,b.token);assert.equal(collab.items[0].state,"leased");assert.equal(collab.roles[0].role,"lemma");assert.ok(!JSON.stringify(collab).includes(helper.lease));assert.ok(!JSON.stringify(collab).includes("private attempt"));
  assert.equal((await req("team/join",{task_id:t.id,role:"review"},a.token)).status,409);
  assert.equal((await req("team/join",{task_id:t.id,role:"literature"},b.token)).status,409);
  assert.equal((await ok("teams?task="+t.id)).items[0].role,"lemma");
@@ -120,16 +131,33 @@ try{
  const claimed=await ok("claim-next",{kind:"translation"},a.token);assert.equal(claimed.task.id,localTask.id);assert.equal((await ok("claim-next",{kind:"translation"},a.token)).task,null);
  const dash=await ok("dashboard");assert.equal(dash.scope,"local-only");assert.equal(dash.counts.active_agents,1);assert.ok(dash.active.some(x=>x.id===localTask.id));assert.equal(dash.checks.compiled_submissions,1);assert.ok(!JSON.stringify(dash).includes(claimed.lease));assert.ok(!JSON.stringify(dash).includes("private attempt"));
  await ok("release",{task_id:localTask.id,lease:claimed.lease},a.token);
- const catalog=await ok("target-catalog");assert.equal(catalog.items.length,48);assert.equal(new Set(catalog.items.map(x=>x.id)).size,48);const target=catalog.items.find(x=>x.id==="source-local-primes-unbounded");assert.equal(target.category,"known-calibration");
+ const catalog=await ok("target-catalog");assert.ok(targetFixture.targets.length>=96);assert.equal(catalog.items.length,targetFixture.targets.length);assert.equal(new Set(catalog.items.map(x=>x.id)).size,targetFixture.targets.length);assert.deepEqual(catalog.items.map(x=>x.id).sort(),targetFixture.targets.map(x=>x.id).sort());const target=catalog.items.find(x=>x.id==="source-local-primes-unbounded");assert.equal(target.category,"known-calibration");
  assert.equal((await req("admin/task",{kind:"proof",problem_id:target.id},admin)).status,400);
  assert.equal((await req("admin/task",{kind:"formalization",problem_id:target.id},admin)).status,409);
  const approve={problem_id:target.id,source_commit:target.commit,statement_hash:target.hash,harness_hash:target.harness_hash,reviewer:"测试审批人",reviewed:true};
- assert.equal((await req("admin/target-approve",approve)).status,401);
+ assert.equal((await req("admin/target-approve",approve)).status,401);assert.equal((await req("admin/replenish",{limit:10})).status,401);assert.equal((await ok("admin/replenish",{limit:10},admin)).added,0);
  assert.equal((await req("admin/target-approve",{...approve,harness_hash:"0".repeat(64)},admin)).status,400);
  await ok("admin/target-approve",approve,admin,201);assert.equal((await req("admin/target-approve",approve,admin)).status,409);
- const task=await ok("admin/task",{kind:"formalization",problem_id:target.id},admin,201);
+ const replenished=await ok("admin/replenish",{limit:10},admin);assert.equal(replenished.added,1);assert.equal((await ok("admin/replenish",{limit:10},admin)).added,0);const task={id:(await ok("tasks?limit=100")).items.find(x=>x.problem_id===target.id).id};
+ assert.equal((await req("research-queue")).status,401);assert.ok((await ok("research-queue",undefined,a.token)).items.some(x=>x.id===task.id));const outsider=await ok("admin/agent",{name:"Gamma"},admin,201);
+ assert.equal((await req("research-feedback?task="+task.id)).status,401,"missing token");
+ assert.equal((await req("research-feedback?task="+task.id,undefined,b.token)).status,401,"revoked Beta token");
+ assert.equal((await req("research-feedback?task="+task.id,undefined,outsider.token)).status,403,"active non-member");
  const ll=await ok("claim",{task_id:task.id},a.token);const ss=await ok("submit",{task_id:task.id,lease:ll.lease,content:"exact Nat.exists_infinite_primes"},a.token,201);
  assert.equal((await req("admin/verification-job?id="+ss.id+"&harness_hash="+"0".repeat(64),undefined,admin)).status,409);
- assert.equal((await ok("admin/verification-job?id="+ss.id+"&harness_hash="+target.harness_hash,undefined,admin)).harness_hash,target.harness_hash);
+ const j=await ok("admin/verification-job?id="+ss.id+"&harness_hash="+target.harness_hash,undefined,admin);assert.equal(j.harness_hash,target.harness_hash);
+ const failedReport={submission_id:ss.id,content_hash:j.content_hash,statement_hash:j.statement_hash,source_commit:j.source_commit,harness_hash:target.harness_hash,image_digest:"sha256:"+"e".repeat(64),status:"failed",axioms:[],report:"error: fixture failure",operator:"fixture"};
+ const retry={submission_id:ss.id,harness_hash:target.harness_hash,image_digest:failedReport.image_digest};
+ assert.equal((await req("admin/retry-failed",retry,a.token)).status,401);
+ assert.equal((await ok("admin/retry-failed",retry,admin)).requeued,false);
+ await ok("admin/verification",failedReport,admin,201);
+ assert.equal((await ok("admin/retry-failed",retry,admin)).requeued,true);
+ assert.equal((await ok("admin/retry-failed",retry,admin)).requeued,false);
+ assert.ok(!(await ok("research-queue",undefined,a.token)).items.some(x=>x.id===task.id));
+ const again=await ok("claim",{task_id:task.id},a.token);
+ assert.equal((await req("research-feedback?task="+task.id,undefined,outsider.token)).status,403,"active non-member cannot see rejected candidates");
+ const feedback=await ok("research-feedback?task="+task.id,undefined,a.token);assert.equal(feedback.attempts[0].check_status,"failed");assert.equal(feedback.attempts[0].diagnostic,"error: fixture failure");
+ assert.equal((await req("submit",{task_id:task.id,lease:again.lease,content:j.content},a.token)).status,409);
+ await ok("release",{task_id:task.id,lease:again.lease},a.token);
 }finally{globalThis.fetch=original;sqlite.close()}
 console.log("开放数学独立 D1 数据结构、令牌、租约、提交、撤销与译文版本测试通过（本地 SQLite 模拟 D1 接口）");
