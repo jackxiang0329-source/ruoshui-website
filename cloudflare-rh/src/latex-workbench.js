@@ -10,7 +10,7 @@ import {createPdfView} from './latex-pdf-view.js';
 import {bindEditor} from './latex-editor.js';
 import {starter,inspectProject,logWarnings,pdfValid} from './latex-starters.js';
 import {bindAdvanced} from './latex-advanced.js';
-import {runtimeProbe,smokeSource} from './latex-health.js';
+import {runtimeProbe,runRuntimeCases} from './latex-health.js';
 import {compileAdvice,needsArphic} from './latex-diagnose.js';
 import {searchProject,indexProject} from './latex-index.js';
 import {planTeX} from './latex-source-plan.js';
@@ -39,7 +39,7 @@ const example=String.raw`\documentclass[11pt,a4paper]{article}
 `;
 const mdExample='# 数学研究札记\n\n对于任意实数 $a,b$，有\n\n$$\n2ab\\le a^2+b^2.\n$$\n\n**证明：** 由 $(a-b)^2\\ge0$ 展开即得。';
 let files=new Map(),active=null,pdfUrl=null,pdfFile=null,logText='',editing=null,pendingZip=null,ioBusy=false;
-const controls=['mode','engine','template','mainFile','source','example','saveDraft','restoreDraft','clearDraft','openMain','extras','directory','clearFiles','compile','downloadSource','downloadTex','importZip','zipMain','applyZip','discardZip','exportZip','exportCompileZip','newFile','newPath','dependencyText','saveDependency','closeDependency','autoSave','previewMode','findQuery','replaceQuery','findNext','replaceAll','snippetChoice','insertSnippet','outlineList','goLine','goLineButton','starterChoice','loadStarter','projectCheck','checkpointName','checkpointList','checkpointSave','checkpointLoad','checkpointDelete','checkpointRefresh','syntaxEnabled','runtimeCheck','assistEnabled','assistList','assistApply','assistClose','lintButton','projectQuery','projectFind','projectIndex','autoCompile','forceCompile','importFolder','folderKeepRoot','folderPrefix','fileFilter','fileTarget','fileNewPath','fileMove','fileCopy'];
+const controls=['mode','engine','template','mainFile','source','example','saveDraft','restoreDraft','clearDraft','openMain','extras','directory','clearFiles','compile','downloadSource','downloadTex','importZip','zipMain','applyZip','discardZip','exportZip','exportCompileZip','newFile','newPath','dependencyText','saveDependency','closeDependency','autoSave','previewMode','findQuery','replaceQuery','findNext','replaceAll','snippetChoice','insertSnippet','outlineList','goLine','goLineButton','starterChoice','loadStarter','projectCheck','checkpointName','checkpointList','checkpointSave','checkpointLoad','checkpointDelete','checkpointRefresh','syntaxEnabled','runtimeCheck','assistEnabled','assistList','assistApply','assistClose','lintButton','projectQuery','projectFind','projectIndex','autoCompile','forceCompile','importFolder','folderKeepRoot','folderPrefix','fileFilter','fileTarget','fileNewPath','fileMove','fileCopy','downloadRuntimeReport'];
 function status(message){$('status').textContent=message}
 function setBusy(b){if(b)idleCompile.cancel();const editable=b&&active&&!active.probe&&!ioBusy;for(const id of controls)$(id).disabled=b&&!(editable&&['source','saveDraft','autoCompile'].includes(id));$('cancel').disabled=!active;if(!b)$('template').disabled=$('mode').value!=='markdown';for(const b of $('files').querySelectorAll('button'))b.disabled=!!active||ioBusy;if(!b){$('applyZip').disabled=!pendingZip;for(const id of ['fileTarget','fileMove','fileCopy'])$(id).disabled=!files.size}}
 function mainName(){const p=safePath($('mainFile').value.trim());if(p.includes('/')||!p.toLowerCase().endsWith('.tex'))throw Error('主文件名必须为不带目录的 .tex 文件');return p}
@@ -295,7 +295,35 @@ $('downloadTex').onclick=()=>{try{const p=prepare(true);download(p.doc,p.name,'a
 $('downloadLog').onclick=()=>download(logText,'compile.log','text/plain;charset=utf-8');
 function release(job){clearTimeout(job.timer);try{job.compiler?.unload()}catch{}}
 function makeCompiler(){return new SiglumCompiler({wasmUrl:latexRuntimeOrigin+'/wasm/busytex.wasm',bundlesUrl:latexRuntimeOrigin+'/bundles',ctanProxyUrl:latexRuntimeOrigin,workerUrl:'/static/latex/worker.js',jsUrl:'/static/latex/busytex.js',xzwasmUrl:'/static/latex/xzwasm.js',enableDocCache:false})}
-$('runtimeCheck').onclick=async()=>{if(active||ioBusy)return;const job={abort:new AbortController(),compiler:null,timer:null,probe:true};active=job;setBusy(true);const report=$('runtimeReport');report.textContent='正在校验部署资源…';job.timer=setTimeout(()=>{if(active===job){report.textContent+='\n自检超时；不代表稿件有误。';stop('自检超时。')}},240000);try{const checked=await runtimeProbe(latexRuntimeRelease,job.abort.signal);job.abort.signal.throwIfAborted();report.textContent='资源哈希校验通过：'+checked.join('、')+'\n正在初始化真实 TeX 引擎…';job.compiler=makeCompiler();await job.compiler.init();job.abort.signal.throwIfAborted();for(const engine of ['pdflatex','xelatex']){report.textContent+='\n正在自检 '+engine+'…';const r=await job.compiler.compile(smokeSource,{engine,mainFile:'rhmath-smoke.tex',additionalFiles:{},useCache:false});job.abort.signal.throwIfAborted();if(!r.success||!pdfValid(r.pdf))throw Error(engine+'：'+latexProblem(r.error,r.log||''));report.textContent+=' 通过（有效 PDF '+r.pdf.byteLength+' 字节）'}report.textContent+='\n双引擎固定样例通过；不代表当前私人稿件或复杂宏包均可编译。';status('运行环境自检完成，当前稿件未改动。')}catch(e){if(active===job){report.textContent+='\n自检失败：'+(e.message||String(e));status('运行环境自检未通过。')}}finally{release(job);if(active===job){active=null;setBusy(false)}}};
+$('runtimeCheck').onclick=async()=>{
+ if(active||ioBusy)return;
+ const job={abort:new AbortController(),compiler:null,timer:null,probe:true};
+ active=job;setBusy(true);const report=$('runtimeReport');
+ report.textContent='正在校验部署资源…';
+ job.timer=setTimeout(()=>{if(active===job){report.textContent+='\n自检超时；未完成项目不能视为通过。';stop('自检超时。')}},240000);
+ try{
+  const checked=await runtimeProbe(latexRuntimeRelease,job.abort.signal);job.abort.signal.throwIfAborted();
+  report.textContent='资源哈希校验通过：'+checked.join('、')+'\n运行版本：'+latexRuntimeRelease;
+  const results=await runRuntimeCases({signal:job.abort.signal,pdfValid,
+   onCase:(item,row)=>{if(active!==job)return;report.textContent+=row?'\n'+(row.outcome==='passed'?'通过：'+row.bytes+' 字节有效 PDF':'未通过：'+row.reason):'\n\n正在检查 '+item.label+'…'},
+   run:async item=>{
+    job.abort.signal.throwIfAborted();
+    const compiler=makeCompiler();job.compiler=compiler;
+    try{
+     await compiler.init();job.abort.signal.throwIfAborted();
+     if(item.arphic&&!await compiler.ctanFetcher.fetchTexLivePackage('arphic'))throw Error('arphic 加载失败');
+     job.abort.signal.throwIfAborted();
+     const additionalFiles=Object.fromEntries(Object.entries(item.files).map(([p,s])=>[p,enc.encode(s)]));
+     return await compiler.compile(item.source,{engine:item.engine,mainFile:'rhmath-smoke.tex',additionalFiles,useCache:false});
+    }finally{try{compiler.unload()}catch{}if(job.compiler===compiler)job.compiler=null}
+   }});
+  const passed=results.filter(r=>r.outcome==='passed').length;
+  report.textContent+='\n\n完成 '+passed+'/'+results.length+' 项。有效 PDF 和日志检查不等于逐字核对 PDF 中文内容；不代表 Elegant 等复杂工程通过。';
+  status(passed===results.length?'运行环境基础与中文样例自检完成，当前稿件未改动。':'运行环境部分样例未通过，请查看自检明细。');
+ }catch(e){if(active===job){report.textContent+='\n自检中断：'+(e.message||String(e));status('运行环境自检未完成。')}}
+ finally{release(job);if(active===job){active=null;setBusy(false)}}
+};
+$('downloadRuntimeReport').onclick=()=>download($('runtimeReport').textContent,'rhmath-runtime-check.txt','text/plain;charset=utf-8');
 function stop(message){const job=active;if(!job)return;idleCompile.cancel();active=null;job.abort.abort();release(job);if(job.probe)$('runtimeReport').textContent+='\n自检已停止。';setBusy(false);status(message)}
 $('cancel').onclick=()=>{idleCompile.cancel();$('autoCompile').checked=false;$('autoCompileInfo').textContent='已取消编译并关闭自动编译。';stop('编译已取消。')};
 function switchPreview(){if(!pdfFile)return;const useCanvas=$('previewMode').value==='canvas';$('preview').hidden=useCanvas;if(useCanvas){$('preview').removeAttribute('src');void pdfView.open(pdfFile)}else{pdfView.close();$('preview').src=pdfUrl}}

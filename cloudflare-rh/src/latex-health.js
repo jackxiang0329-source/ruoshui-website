@@ -33,3 +33,56 @@ export async function runtimeProbe(release,signal,fetcher=fetch){
  }
  return checked;
 }
+
+// All diagnostic cases contain original public test content only, never the active project.
+export const chineseXeSource=String.raw`\documentclass[fontset=fandol]{ctexart}
+\usepackage{amsmath}
+\begin{document}
+中文编译验收 RHMathXeChinese
+\input{sections/proof}
+\end{document}
+`;
+export const chinesePdfSource=String.raw`\documentclass{article}
+\usepackage{CJKutf8,amsmath}
+\begin{document}
+\begin{CJK*}{UTF8}{gbsn}
+中文编译验收 RHMathPdfChinese
+\[
+a^2+b^2\ge 2ab.
+\]
+\end{CJK*}
+\end{document}
+`;
+export const chineseProof=String.raw`\[
+(a-b)^2\ge 0.
+\]
+RHMathChildMarker 中文证明。
+`;
+export function runtimeCases(){
+ return [
+  {id:'pdf-basic',label:'pdfLaTeX 基础公式',engine:'pdflatex',source:smokeSource,files:{},arphic:false},
+  {id:'xe-basic',label:'XeLaTeX 基础公式',engine:'xelatex',source:smokeSource,files:{},arphic:false},
+  {id:'pdf-chinese',label:'pdfLaTeX 中文 CJK 字体',engine:'pdflatex',source:chinesePdfSource,files:{},arphic:true},
+  {id:'xe-chinese',label:'XeLaTeX 中文 Fandol 与子文件',engine:'xelatex',source:chineseXeSource,files:{'sections/proof.tex':chineseProof},arphic:false}
+ ];
+}
+// Do not include engine logs in the portable report; they are not a stable diagnostic API.
+export function classifyProbe(result,pdfValid){
+ if(!result?.success)return {outcome:'failed',reason:'引擎返回失败'};
+ if(!pdfValid(result.pdf))return {outcome:'failed',reason:'未返回完整 PDF'};
+ if(/Missing character:|fontspec Error|undefined (?:references|citations)/i.test(String(result.log||'')))return {outcome:'failed',reason:'日志含缺字、字体或引用错误'};
+ return {outcome:'passed',bytes:result.pdf.byteLength};
+}
+export async function runRuntimeCases({signal,run,pdfValid,onCase=()=>{}}){
+ const results=[];
+ for(const item of runtimeCases()){
+  signal.throwIfAborted();
+  onCase(item,null);
+  let outcome;
+  try{outcome=classifyProbe(await run(item),pdfValid)}
+  catch(e){signal.throwIfAborted();outcome={outcome:'failed',reason:'资源初始化、字体加载或引擎执行失败'};}
+  signal.throwIfAborted();
+  const row={id:item.id,label:item.label,...outcome};results.push(row);onCase(item,row);
+ }
+ return results;
+}

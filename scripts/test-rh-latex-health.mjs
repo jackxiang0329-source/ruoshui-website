@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {validateRuntimeManifest,assetNames,smokeSource,runtimeProbe} from '../cloudflare-rh/src/latex-health.js';
+import {validateRuntimeManifest,assetNames,smokeSource,runtimeProbe,runtimeCases,classifyProbe,runRuntimeCases} from '../cloudflare-rh/src/latex-health.js';
 import {createHash,webcrypto} from 'node:crypto';
 if(!globalThis.crypto)globalThis.crypto=webcrypto;
 const release='test-release',payload=new TextEncoder().encode('/* test JS */'),sha256=createHash('sha256').update(payload).digest('hex');
@@ -16,3 +16,17 @@ await assert.rejects(runtimeProbe(release,signal,bad),/完整性/);
 const html=async(url)=>url.endsWith('.json')?new Response(JSON.stringify(m)):new Response('<html>',{headers:{'content-type':'text/html'}});
 await assert.rejects(runtimeProbe(release,signal,html),/资源类型/);
 console.log('Runtime manifest and resource integrity regression tests passed.');
+
+const cases=runtimeCases(),valid=()=>true;
+assert.equal(cases.length,4);
+assert.equal(cases.filter(x=>x.arphic).length,1);
+assert.ok(cases[3].files['sections/proof.tex'].includes('RHMathChildMarker'));
+assert.equal(classifyProbe({success:false},valid).outcome,'failed');
+assert.equal(classifyProbe({success:true,pdf:new Uint8Array(5)},()=>false).outcome,'failed');
+assert.equal(classifyProbe({success:true,pdf:new Uint8Array(5),log:'Missing character: x'},valid).outcome,'failed');
+assert.equal(classifyProbe({success:true,pdf:new Uint8Array(5)},valid).outcome,'passed');
+const events=[],tested=await runRuntimeCases({signal,pdfValid:valid,onCase:(item,row)=>events.push([item.id,!!row]),run:async item=>{if(item.id==='xe-basic')throw Error('internal details');return {success:true,pdf:new Uint8Array(5)}}});
+assert.equal(tested.length,4);assert.equal(tested[1].outcome,'failed');assert.equal(tested[3].outcome,'passed');assert.equal(events.length,8);assert.ok(!JSON.stringify(tested).includes('internal details'));
+const aborted=new AbortController();aborted.abort();let calls=0;
+await assert.rejects(runRuntimeCases({signal:aborted.signal,pdfValid:valid,run:async()=>{calls++}}),/abort/i);assert.equal(calls,0);
+console.log('Independent four-case runtime checks, failure isolation and cancellation passed.');
