@@ -8,3 +8,5 @@
 #pdfOutline,#pdfResults{max-height:35vh;overflow:auto;overflow-wrap:anywhere;padding-left:20px}#pdfFirst,#pdfLast{width:72px}#pdfQuery{max-width:100%;box-sizing:border-box}
 
 #projectSearchPanel{border:1px solid #8886;border-radius:8px;padding:8px;margin:8px 0}#projectSearchQuery{min-width:min(320px,100%);max-width:100%;box-sizing:border-box}#projectSearchResults{max-height:240px;overflow:auto;padding-left:28px}#projectSearchResults button{text-align:left;max-width:100%;overflow-wrap:anywhere;white-space:normal;font:13px/1.5 ui-monospace,Consolas,monospace}#projectSearchInfo{font-size:.9em;opacity:.8}
+
+#tree{max-height:220px;overflow:auto;padding:6px 8px 6px 28px;border:1px solid #8885;border-radius:6px}#tree li{margin:2px 0}#tree .tree-file{margin:0;padding:3px 8px;text-align:left;max-width:100%;overflow-wrap:anywhere;white-space:normal;font:13px/1.5 ui-monospace,Consolas,monospace}#tree .tree-file[aria-current=page]{font-weight:700;outline:1px solid #8888}
