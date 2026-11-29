@@ -125,6 +125,7 @@ jobs:
           if [ "$ENABLE_OPEN_MATH_D1_MIGRATIONS" = "true" ]; then
             curl --fail --silent --show-error https://rhmath.pages.dev/api/open-math/local/health -o /tmp/om-health.json
             node -e 'const d=require("/tmp/om-health.json");if(d.ok!==true||d.schema!=="0007"||d.storage!==true)process.exit(1)'
+            node scripts/check-rhmath-production.mjs --revision "$GITHUB_SHA"
           else
             echo "::notice::Open math static release verified; independent D1 service not asserted"
           fi
