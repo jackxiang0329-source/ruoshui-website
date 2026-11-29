@@ -63,3 +63,14 @@ export function handoffBlock(handoff){
  return '';
 }
 
+
+// Explicit advanced-export flow: never replace a previously confirmed advanced profile
+// with heuristic suggestions. The caller must show these settings and request confirmation.
+export function advancedExportSettings(settings,handoff,suggestion){
+ const preserved=portableSettings(settings,handoff);
+ const existing=!!preserved.advanced;
+ const inferred={collection:suggestion.collection,biber:!suggestion.conflict&&suggestion.biber,bibtex:!suggestion.conflict&&suggestion.bibtex,index:suggestion.index};
+ const profile=validateProfile({format:'rhmath-latex-project',version:1,...preserved,advanced:existing?preserved.advanced:inferred},[settings.main]);
+ const {format,version,...result}=profile;
+ return {settings:result,preserved:existing,conflict:!!suggestion.conflict};
+}
