@@ -4,7 +4,7 @@
 
 1. 安装 Node.js 22 LTS（已有 Node 25 可尝试）。
 2. 双击根目录 `DEPLOY-RHMATH.cmd`，输入新签发的 Cloudflare API Token（隐藏输入）。
-3. 自动识别唯一的 rhmath Pages 项目及既有 production DB 绑定；如果自动识别权限不足，重开脚本选择 M 并填写账户 ID。
+3. 已预填账户 ID 与 D1 数据库 ID；脚本会用 API Token 核对 rhmath Pages 项目及既有 production DB 绑定。
 4. 核对终端显示的账户、数据库和版本，输入 Y 后才开始构建、D1 0002—0009迁移、上传及13项生产只读验收。
 5. 若失败，不要视为已部署；保留终端错误信息，勿发送密钥。
 

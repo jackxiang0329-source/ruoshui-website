@@ -10,6 +10,8 @@ try {
     if ($LASTEXITCODE -ne 0 -or $nodeVersionText -notmatch '^v?(\d+)\.') { throw '无法读取 Node.js 版本，请重新安装 Node.js 22 LTS 或更高版本。' }
     $nodeMajor = [int]$Matches[1]
     if ($nodeMajor -lt 22) { throw "需要 Node.js 22 或更高版本；当前版本：$nodeVersionText" }
+    $env:CLOUDFLARE_ACCOUNT_ID = '8c62cf1d29c28e8dab672f4fdf84a0f9'
+    $env:RHMATH_D1_DATABASE_ID = '1e90aba1-0dd7-4978-bb35-24b929a4dca7'
     foreach ($file in @('scripts/build-rh.mjs','scripts/deploy/deploy-rh-token.mjs','scripts/check-rhmath-production.mjs','cloudflare-rh/src/worker.js','cloudflare-rh/migrations/0009_open_math_sources.sql','cloudflare-rh/vendor/formal-snapshot.json.gz','cloudflare-rh/public/open-math-text/manifest.json','cloudflare-rh/public/open-math-local-targets.json')) {
         if (-not (Test-Path -LiteralPath (Join-Path $PSScriptRoot $file) -PathType Leaf)) { throw "压缩包不完整：缺少 $file" }
     }
@@ -26,11 +28,7 @@ try {
     try { $env:CLOUDFLARE_API_TOKEN=[Runtime.InteropServices.Marshal]::PtrToStringBSTR($ptr) }
     finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($ptr); $secret.Dispose() }
     if ([string]::IsNullOrWhiteSpace($env:CLOUDFLARE_API_TOKEN)) { throw '令牌为空。' }
-    $manual=Read-Host '回车自动识别账户与现有 DB；如自动识别失败，输入 M 手动提供账户 ID'
-    if ($manual -match '^[Mm]$') {
-        $env:CLOUDFLARE_ACCOUNT_ID=Read-Host 'Cloudflare 账户 ID（32位十六进制）'
-        Remove-Item Env:RHMATH_D1_DATABASE_ID -ErrorAction SilentlyContinue
-    }
+    Write-Host '已预填账户 ID 与 D1 数据库 ID；部署前会核对 rhmath 生产项目及 DB 绑定。'
     Remove-Item Env:RHMATH_DEPLOY_CONFIRMED -ErrorAction SilentlyContinue
     & node.exe scripts/deploy/deploy-rh-token.mjs --deploy
     if ($LASTEXITCODE -ne 0) { throw "部署脚本退出码 $LASTEXITCODE" }
