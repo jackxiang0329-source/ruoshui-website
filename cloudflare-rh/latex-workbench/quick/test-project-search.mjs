@@ -17,15 +17,15 @@ assert.equal(result.results.length,1);
 assert.equal(result.results[0].path,"main.tex");
 assert.equal(result.results[0].line,1);
 assert.equal(result.results[0].offset,8);
-assert.equal(result.scannedFiles,2);
+assert.equal(result.scannedFiles,3);
 assert.equal(result.skippedFiles,2);
 
 result = searchProject(files,"main.tex","Unsaved AlphaMarker\n", "反向求和");
 assert.equal(result.results.length,1);
 assert.equal(result.results[0].path,"sections/proof.tex");
 assert.equal(result.results[0].line,2);
-assert.equal(result.results[0].column,10);
-assert.equal(result.results[0].offset,16);
+assert.equal(result.results[0].column,8);
+assert.equal(result.results[0].offset,12);
 
 result = searchProject(files,"main.tex","", "\\ref{thm:sum}");
 assert.equal(result.results.length,1);
