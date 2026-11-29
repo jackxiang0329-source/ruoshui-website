@@ -68,7 +68,7 @@ try:
             page.locator("#syncDownload").click()
         assert b"SyncTeX Version:1" in pathlib.Path(event.value.path()).read_bytes()
         expect(page.locator("#syncMain")).to_be_enabled()
-        page.locator("#source").evaluate("(el)=>{let n=el.value.indexOf('SyncSecondMarker');el.setSelectionRange(n,n)}")
+        page.locator("#source").evaluate("(el)=>{let n=el.value.indexOf('SyncSecondMarker');el.focus();el.setSelectionRange(n,n)}")
         page.locator("#syncMain").click()
         expect(page.locator("#pageInfo")).to_have_text("2 / 2",timeout=30000)
         expect(page.locator("#syncInfo")).to_contain_text("已定位 main.tex:5",timeout=30000)
@@ -138,7 +138,10 @@ try:
         stale=r"\documentclass{article}\begin{document}OldSnapshotMarker\end{document}"
         latest=r"\documentclass{article}\begin{document}NewSnapshotMarker\end{document}"
         page.locator("#source").fill(stale)
-        page.evaluate("""latest=>{document.getElementById('forceCompile').click();const el=document.getElementById('source');if(el.disabled)throw Error('source locked');el.value=latest;el.dispatchEvent(new Event('input',{bubbles:true}))}""",latest)
+        page.locator("#forceCompile").click()
+        # Preparation is asynchronous and briefly locks the editor. Edit only once the
+        # immutable compile snapshot is active, not during the dependency scan.
+        page.wait_for_function("""latest=>{const el=document.getElementById('source');if(document.getElementById('cancel').disabled||el.disabled)return false;el.value=latest;el.dispatchEvent(new Event('input',{bubbles:true}));return true}""",arg=latest,timeout=30000)
         expect(page.locator("#compile")).to_be_enabled(timeout=270000)
         expect(page.locator("#status")).to_contain_text("旧快照编译成功")
         expect(page.locator("#source")).to_have_value(latest)
@@ -176,6 +179,7 @@ try:
         expect(page.locator("#dependencyText")).to_be_enabled()
         page.locator("#dependencyText").fill(r"ProofMarker: \(a^2+b^2\ge 2ab\).")
         page.locator("#saveDependency").click()
+        expect(page.locator("#dependencyEditor")).to_be_hidden(timeout=30000)
         result=compile_pdf(page,chinese,"pdflatex")
         check_text(result,"ProofMarker")
         assert "Missing character:" not in page.locator("#log").inner_text(),"Font missing characters"
@@ -189,6 +193,8 @@ try:
         with zipfile.ZipFile(event.value.path()) as z:
             assert z.read("main.tex").decode()==chinese
             assert b"ProofMarker" in z.read("chapters/proof.tex")
+        # Reload closes the attachment details. Reopen before using its controls.
+        page.locator("details").filter(has=page.locator("#extras")).evaluate("(node) => node.open = true")
         # Unchanged child text with BOM and CRLF must preserve raw bytes on save.
         original=b"\xef\xbb\xbfline one\r\nline two\r\n"
         page.locator("#extras").set_input_files({"name":"original.txt","mimeType":"text/plain","buffer":original})

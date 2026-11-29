@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {validateRuntimeManifest,assetNames,smokeSource,runtimeProbe,runtimeCases,classifyProbe,runRuntimeCases,wasmHeader,probeWasm,missingMarkers} from '../cloudflare-rh/src/latex-health.js';
+import {validateRuntimeManifest,assetNames,smokeSource,runtimeProbe,runtimeCases,classifyProbe,runRuntimeCases,wasmHeader,probeWasm,missingMarkers,readBounded,PINNED_MANIFEST_SHA256} from '../cloudflare-rh/src/latex-health.js';
 import {createHash,webcrypto} from 'node:crypto';
 if(!globalThis.crypto)globalThis.crypto=webcrypto;
 const release='test-release',payload=new TextEncoder().encode('/* test JS */'),sha256=createHash('sha256').update(payload).digest('hex');
@@ -43,3 +43,17 @@ assert.deepEqual(missingMarkers('pdf-chinese','RHMathPdfChinese'),['中文编译
 const checkedText=await runRuntimeCases({signal,pdfValid:valid,run:async()=>({success:true,pdf:new Uint8Array(5)}),extractText:async()=> 'RHMath runtime acceptance'});
 assert.equal(checkedText[0].textVerified,true);assert.equal(checkedText[2].outcome,'failed');
 console.log('WASM bounded header probe and PDF text-marker checks passed.');
+
+assert.throws(()=>validateRuntimeManifest(m,release,PINNED_MANIFEST_SHA256),/摘要/);
+assert.equal(validateRuntimeManifest({...m,upstreamManifestSha256:PINNED_MANIFEST_SHA256},release,PINNED_MANIFEST_SHA256).release,release);
+assert.deepEqual(await readBounded(new Response(Uint8Array.of(1,2,3)),3,signal,true),Uint8Array.of(1,2,3));
+await assert.rejects(readBounded(new Response(Uint8Array.of(1)),3,signal,true),/长度/);
+let cancelled=false;
+const stream=new ReadableStream({start(c){c.enqueue(Uint8Array.of(1,2));c.enqueue(Uint8Array.of(3,4))},cancel(){cancelled=true}});
+await assert.rejects(readBounded(new Response(stream),3,signal,true),/大小/);
+assert.equal(cancelled,true);
+assert.equal(stream.locked,false);
+await assert.rejects(readBounded(new Response(Uint8Array.of(1)),3,aborted.signal),/abort/i);
+await assert.rejects(runtimeProbe(release,signal,async()=>new Response('x'.repeat(16385))),/大小/);
+await assert.rejects(runtimeProbe(release,signal,fake,PINNED_MANIFEST_SHA256),/摘要/);
+console.log('Runtime response bounds, reader cleanup and pinned release digest passed.');

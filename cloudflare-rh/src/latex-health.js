@@ -9,24 +9,44 @@ RHMath runtime acceptance
 \end{document}
 `;
 export const assetNames=['worker.js','busytex.js','xzwasm.js'];
-export function validateRuntimeManifest(manifest,release){
+export const PINNED_MANIFEST_SHA256='ad16c58e79097e14a148a913adadca9797f6228b7468426ad18b032193f79198';
+export function validateRuntimeManifest(manifest,release,expectedDigest=null){
  if(!manifest||manifest.schema!==1||manifest.release!==release||!/^[a-f0-9]{64}$/.test(manifest.upstreamManifestSha256||''))throw Error('编译资源版本标记无效或不一致。');
+ if(expectedDigest&&manifest.upstreamManifestSha256!==expectedDigest)throw Error('远程运行时清单摘要与固定版本不一致。');
  for(const name of assetNames){const x=manifest.assets?.[name];if(!x||!/^[a-f0-9]{64}$/.test(x.sha256||'')||!Number.isSafeInteger(x.bytes)||x.bytes<1||x.bytes>25*1024*1024)throw Error('资源清单无效：'+name)}
  return manifest;
 }
-export async function runtimeProbe(release,signal,fetcher=fetch){
- const r=await fetcher('/static/latex/runtime-status.json',{cache:'no-store',signal});
+// Bound decoded bytes, not Content-Length (which may describe compressed data).
+// Copy each chunk directly into a fixed-size buffer and cancel the reader on overflow.
+export async function readBounded(response,limit,signal,exact=false){
+ if(!Number.isSafeInteger(limit)||limit<1||limit>25*1024*1024)throw Error('资源读取上限无效');
+ if(!response.body)throw Error('资源响应无可读取内容');
+ const reader=response.body.getReader(),bytes=new Uint8Array(limit);let offset=0;
+ try{
+  while(true){
+   signal.throwIfAborted();const part=await reader.read();signal.throwIfAborted();
+   if(part.done)break;
+   if(!(part.value instanceof Uint8Array)||part.value.byteLength>limit-offset)throw Error('资源响应超过允许大小');
+   bytes.set(part.value,offset);offset+=part.value.byteLength;
+  }
+  if(exact&&offset!==limit)throw Error('资源文件长度不匹配');
+  return bytes.subarray(0,offset);
+ }finally{try{await reader.cancel()}catch{}reader.releaseLock()}
+}
+export async function runtimeProbe(release,signal,fetcher=fetch,expectedDigest=null){
+ const options={cache:'no-store',signal,credentials:'same-origin',redirect:'error'};
+ const r=await fetcher('/static/latex/runtime-status.json',options);
  if(!r.ok)throw Error('无法读取部署资源清单 HTTP '+r.status);
- const m=validateRuntimeManifest(await r.json(),release);
+ const raw=await readBounded(r,16384,signal);
+ const m=validateRuntimeManifest(JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(raw)),release,expectedDigest);
  const checked=[];
  for(const name of assetNames){
   signal.throwIfAborted();
-  const res=await fetcher('/static/latex/'+name,{cache:'no-store',signal});
+  const res=await fetcher('/static/latex/'+name,options);
   if(!res.ok)throw Error(name+' HTTP '+res.status);
   const type=res.headers.get('content-type')||'';
   if(!/(?:javascript|ecmascript|octet-stream)/i.test(type))throw Error(name+' 返回错误资源类型：'+type);
-  const bytes=await res.arrayBuffer();
-  if(bytes.byteLength!==m.assets[name].bytes)throw Error(name+' 文件长度不匹配');
+  const bytes=await readBounded(res,m.assets[name].bytes,signal,true);
   const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),x=>x.toString(16).padStart(2,'0')).join('');
   if(hash!==m.assets[name].sha256)throw Error(name+' 完整性校验失败');
   checked.push(name);
