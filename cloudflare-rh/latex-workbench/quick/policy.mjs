@@ -171,3 +171,69 @@ export function compileSnapshot(files,main,settings,generation){
  return {main,input,source,settings:{...settings},generation,plan,additionalFiles:plan.pairs.filter(([,path])=>path!==main).map(([path,original])=>({path,content:files.get(original).slice()})),paths:rows.map(x=>x.path)};
 }
 export function currentCompile(job,active,generation){return job===active&&!job.cancelled&&job.snapshot.generation===generation}
+
+// Local, bounded completion index. Static hints are not a TeX parser or package availability check.
+const completionCommands='frac dfrac tfrac sqrt sum prod int iint iiint oint lim limsup liminf inf sup min max log ln exp sin cos tan cot arcsin arccos arctan alpha beta gamma delta epsilon varepsilon theta vartheta lambda mu nu xi pi rho sigma tau phi varphi chi psi omega Gamma Delta Theta Lambda Xi Pi Sigma Phi Psi Omega infty partial nabla forall exists neg land lor implies iff leq geq neq approx equiv sim simeq subset subseteq supset supseteq in notin cup cap setminus emptyset times cdot pm mp div to mapsto left right bigl bigr Bigl Bigr lVert rVert langle rangle overline underline hat widehat bar vec dot ddot mathbb mathcal mathfrak mathrm mathbf mathit boldsymbol text operatorname cases begin end label ref eqref autoref pageref cref Cref cite parencite textcite citep citet nocite include input includegraphics usepackage RequirePackage documentclass chapter section subsection subsubsection paragraph newcommand renewcommand DeclareMathOperator newtheorem theoremstyle tableofcontents bibliography bibliographystyle addbibresource printbibliography makeindex printindex index caption item footnote hline multicolumn top rule midrule bottomrule newpage clearpage noindent qedhere tag notag nonumber'.replace('top rule','toprule').split(' ');
+const completionEnvs='document equation equation* align align* aligned gather gather* gathered multline multline* split cases array matrix pmatrix bmatrix Bmatrix vmatrix Vmatrix smallmatrix theorem lemma proposition corollary definition example remark proof exercise solution itemize enumerate description figure figure* table table* tabular center flushleft flushright minipage abstract tikzpicture'.split(' ');
+const completionPackages='amsmath amssymb amsthm mathtools bm graphicx xcolor hyperref cleveref geometry booktabs array longtable tabularx tikz pgfplots ctex fontspec xeCJK biblatex natbib makeidx microtype enumitem listings'.split(' ');
+const completionClasses='article report book beamer letter ctexart ctexrep ctexbook elegantbook elegantnote elegantpaper'.split(' ');
+const COMPLETION_SCAN=1024*1024,COMPLETION_KEYS=4000;
+export function completionIndex(rows,currentPath,currentText){
+ const labels=new Set(),cites=new Set(),commands=new Set(),envs=new Set(),paths=new Set();
+ let budget=4*COMPLETION_SCAN;
+ // Prioritize the unsaved editor buffer; never consult external files.
+ const entries=[{path:currentPath,text:currentText},...rows.filter(x=>x.path!==currentPath)];
+ for(const row of entries.slice(0,1024)){
+  if(typeof row.path!=='string')continue;
+  if(/^[\p{L}\p{N}_./ -]+$/u.test(row.path)&&!row.path.split('/').some(x=>x==='..'||x==='')&&row.path.length<=240)paths.add(row.path);
+  if(typeof row.text!=='string'||row.text.length>COMPLETION_SCAN||row.text.length>budget)continue;
+  budget-=row.text.length;
+  const add=(set,key)=>{if(set.size<COMPLETION_KEYS&&key.length<=160)set.add(key)};
+  if(/\.bib$/i.test(row.path)){
+   // BibTeX entries only, excluding @comment, @string and @preamble.
+   for(const m of row.text.matchAll(/^[ \t]*@([A-Za-z]+)\s*[({]\s*([A-Za-z0-9_:.+/-]+)\s*,/gm)){
+    if(!['comment','string','preamble'].includes(m[1].toLowerCase()))add(cites,m[2]);
+   }
+  }else if(/\.(tex|ltx|sty|cls|tikz)$/i.test(row.path)){
+   const text=visibleSource(row.text);
+   for(const m of text.matchAll(/\\label\s*\{([\p{L}\p{N}_:.+/-]+)\}/gu))add(labels,m[1]);
+   for(const m of text.matchAll(/\\(?:newcommand|renewcommand|providecommand|DeclareMathOperator)\*?\s*(?:\{\s*)?\\([A-Za-z]+)\b/g))add(commands,m[1]);
+   for(const m of text.matchAll(/\\(?:newenvironment|renewenvironment|newtheorem)\*?\s*\{([A-Za-z][A-Za-z0-9*_-]*)\}/g))add(envs,m[1]);
+  }
+ }
+ return {labels:[...labels],cites:[...cites],commands:[...commands],envs:[...envs],paths:[...paths]};
+}
+export function latexCompletion(source,pos,index){
+ if(typeof source!=='string'||source.length>COMPLETION_SCAN||!Number.isInteger(pos)||pos<0||pos>source.length)return null;
+ const prefix=source.slice(0,pos),marker='RHMATHCOMPLETIONCURSOR';
+ // A unique non-TeX sentinel lets the existing comment/verbatim filter suppress completion.
+ if(!visibleSource(prefix+marker).endsWith(marker))return null;
+ const line=prefix.slice(prefix.lastIndexOf('\n')+1);
+ if(/\\verb\*?[^A-Za-z\s]/.test(line)&&!visibleSource(line+marker).endsWith(marker))return null;
+ let m,values=[],type='text',query='',from=pos,tail=/^/;
+ const arg=line.match(/\\(begin|end|label|ref|eqref|pageref|autoref|cref|Cref|cite|citep|citet|parencite|textcite|nocite|input|include|includegraphics|bibliography|addbibresource|usepackage|RequirePackage|documentclass)\*?(?:\s*\[[^\]\r\n]*\]){0,2}\s*\{([^{}\r\n]*)$/);
+ if(arg){
+  const kind=arg[1],raw=arg[2];
+  if(kind==='label')return null;
+  const multi=/^(?:cite|citep|citet|parencite|textcite|nocite|cref|Cref|usepackage|RequirePackage|bibliography)$/.test(kind);
+  const part=multi?raw.slice(raw.lastIndexOf(',')+1):raw;
+  query=part.trimStart();from=pos-query.length;
+  if(/^(begin|end)$/.test(kind)){values=[...completionEnvs,...index.envs];type='environment';tail=/^[A-Za-z0-9*_-]*/}
+  else if(/^(ref|eqref|pageref|autoref|cref|Cref)$/.test(kind)){values=index.labels;type='label';tail=/^[\p{L}\p{N}_:.+/-]*/u}
+  else if(/^(cite|citep|citet|parencite|textcite|nocite)$/.test(kind)){values=index.cites;type='citation';tail=/^[A-Za-z0-9_:.+/-]*/}
+  else if(/^(usepackage|RequirePackage)$/.test(kind)){values=[...completionPackages,...index.paths.filter(x=>x.endsWith('.sty')).map(x=>x.slice(0,-4))];type='package';tail=/^[A-Za-z0-9_./-]*/}
+  else if(kind==='documentclass'){values=[...completionClasses,...index.paths.filter(x=>x.endsWith('.cls')).map(x=>x.slice(0,-4))];type='class';tail=/^[A-Za-z0-9_./-]*/}
+  else {type='file';tail=/^[\p{L}\p{N}_./ -]*/u;
+   if(kind==='include')values=index.paths.filter(x=>x.endsWith('.tex')).map(x=>x.slice(0,-4));
+   if(kind==='input')values=index.paths.filter(x=>/\.(tex|ltx)$/i.test(x));
+   if(kind==='includegraphics')values=index.paths.filter(x=>/\.(pdf|png|jpe?g|eps)$/i.test(x));
+   if(kind==='bibliography')values=index.paths.filter(x=>x.endsWith('.bib')).map(x=>x.slice(0,-4));
+   if(kind==='addbibresource')values=index.paths.filter(x=>x.endsWith('.bib'));
+  }
+ }else if((m=line.match(/(?:^|[^\\])\\([A-Za-z]*)$/))){
+  query='\\'+m[1];from=pos-query.length;values=[...completionCommands,...index.commands].map(x=>'\\'+x);type='command';tail=/^[A-Za-z]*/;
+ }else return null;
+ const options=[...new Set(values)].filter(x=>x.startsWith(query)&&x!==query).sort().slice(0,80).map(label=>({label,type}));
+ if(!options.length)return null;
+ return {from,to:pos+(source.slice(pos).match(tail)?.[0].length||0),options};
+}
