@@ -227,3 +227,11 @@ curl -fsS http://127.0.0.1:4173/rhmath-texlive/0/rhmath-health.json
 新增仓库根目录 `.github/workflows/rhmath-latex-staged-acceptance.yml`，手动运行可选阶段；仅工作流文件在 main 更新时自动触发 smoke，普通源码提交不自动触发此新增工作流。使用独立回环 Compose 服务、固定上游依赖、真实 HTTP 资源检查及 Playwright Chromium，失败仍记录服务状态和清理容器。不发布镜像、不使用生产密钥、不自动部署。工作流已提交但本会话未获得运行结果，不能将提交或原生测试视为 WASM 验收通过。
 
 本机复核：使用与 assets 模式相同的 Python 资源检查代码、真实 Nginx 和 13 个合成资源文件，正常资源通过，损坏 WASM 魔数、缺少 data 文件、非法 mode/engine 组合、禁用断言均被拒绝。初始测试目录权限导致 Nginx 403，调整临时测试目录读取权限后通过，不涉及生产权限变更。原生 TeX Live 2025 的 pdfLaTeX/XeLaTeX/LuaLaTeX 对同一 smoke 正反例分别执行，三种均成功生成带对应标记的有效 PDF，未定义命令均返回非零、实际日志包含 Undefined control sequence 且无 PDF；并非浏览器实编。当前环境仍无 Docker、浏览器回环访问策略受限，生产环境未部署。
+
+## 本轮本机原生 TeX 实编记录（独立于 WASM）
+
+当前执行环境的 TeX Live 2025/dev 实测：
+- pdfLaTeX、XeLaTeX、LuaLaTeX 分别编译含 amsmath/amssymb/amsthm 的有效文稿，生成真实 PDF 并用 pdftotext 核对标记；随后编译含故意未定义控制序列的文稿，三个引擎均以非零退出，日志出现 Undefined control sequence，且未生成 PDF。
+- XeLaTeX 与 LuaLaTeX 分别完成中文 ctexbook 实编，包含中文正文、定理、公式、交叉引用、biblatex+Biber 文献和 MakeIndex 索引；连续运行引擎、Biber、MakeIndex 及最终复编后，PDF 正文可提取并核对中文、定理、文献标题和索引词。
+- 这组本机结果证明当前主机的原生 TeX 安装可完成上述任务，不证明 BusyTeX WASM、TeX Live 2026 资源服务器或 Cloudflare 生产环境已通过。Docker 未安装，无法在本机执行 Dockerfile 构建。
+
