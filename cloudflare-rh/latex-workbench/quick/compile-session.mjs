@@ -25,8 +25,9 @@ export function needsFollowup(job,generation,enabled){return !!enabled&&!!job&&!
 
 // BusyTeX 1.4.1 has a 120 s initialization inactivity timeout and 180 s compile timeout.
 // The outer deadline must not consume the actual compile budget during a slow first download.
-export const PHASE_LIMITS=Object.freeze({probe:8000,initialize:300000,compile:185000});
-const PHASE_MESSAGES={probe:'按需资源服务预检超时（8秒）',initialize:'引擎或宏包资源初始化超时（5分钟）',compile:'引擎编译等待超时（BusyTeX 内部上限3分钟）'};
+export const COMPILE_MS=typeof __RHMATH_COMPILE_MS__==='number'&&__RHMATH_COMPILE_MS__===600000?600000:180000;
+export const PHASE_LIMITS=Object.freeze({probe:8000,initialize:300000,compile:COMPILE_MS+5000});
+const PHASE_MESSAGES={probe:'按需资源服务预检超时（8秒）',initialize:'引擎或宏包资源初始化超时（5分钟）',compile:'引擎编译等待超时（BusyTeX 内部上限'+COMPILE_MS/60000+'分钟）'};
 export function phaseDeadline(onTimeout,setTimer=setTimeout,clearTimer=clearTimeout){
  let handle=null,epoch=0;
  function stop(){epoch++;if(handle!==null)clearTimer(handle);handle=null}
@@ -40,7 +41,7 @@ export function phaseDeadline(onTimeout,setTimer=setTimeout,clearTimer=clearTime
 export function compileFailure(error,phase){
  const text=String(error?.message||error);
  if(/Timeout waiting for BusyTeX worker to initialize/i.test(text))return 'BusyTeX 引擎初始化连续约2分钟无有效下载进度；请检查网络和资源文件。';
- if(/Compilation timeout/i.test(text))return 'BusyTeX 1.4.1 编译超过内部3分钟限制；请尝试分章编译或在本机完整 TeX Live 中运行。';
+ if(/Compilation timeout/i.test(text))return 'BusyTeX 1.4.1 编译超过内部'+COMPILE_MS/60000+'分钟限制；请尝试分章编译或在本机完整 TeX Live 中运行。';
  if(phase==='probe')return '按需资源服务不可用；本次未启动编译，未自动切换本地模式：'+text;
  return text;
 }
