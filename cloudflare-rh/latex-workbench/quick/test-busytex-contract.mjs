@@ -72,11 +72,29 @@ assert.equal(permitsLocalCache({remotePackages:false}),true);
 assert.equal(permitsLocalCache({}),true);
 console.log('Explicit same-origin package service, no arbitrary endpoint and cache isolation passed.');
 
-const readyHeaders={'X-RHMath-TexLive':'2026','X-RHMath-Resource-Protocol':'1','Content-Type':'application/json'};
+const readyHeaders={'X-RHMath-TexLive':'2026','X-RHMath-Resource-Protocol':'1','X-RHMath-Engine-Routing':'1','Content-Type':'application/json'};
+const resourceHeaders={'fileid':'article.cls','Content-Type':'application/octet-stream','Content-Length':'12'};
 const signal={};
-assert.equal(await probePackageService('https://example.org',async(url,options)=>{assert.equal(url,'https://example.org/rhmath-texlive/0/rhmath-health.json');assert.equal(options.method,'HEAD');assert.equal(options.credentials,'omit');assert.equal(options.redirect,'error');assert.equal(options.signal,signal);return {status:200,headers:{get:k=>readyHeaders[k]}}},signal),true);
-for(const status of [404,503,302])await assert.rejects(()=>probePackageService('https://example.org',async()=>({status,headers:{get:k=>readyHeaders[k]}}),signal));
-await assert.rejects(()=>probePackageService('https://example.org',async()=>({status:200,headers:{get:()=>null}}),signal));
+const response=(headers,status=200)=>({status,headers:{get:k=>headers[k]}});
+for(const engine of ['xe','pdf','lua']){
+ let calls=0;
+ assert.equal(await probePackageService('https://example.org',async(url,options)=>{
+  assert.equal(url,'https://example.org/rhmath-texlive/'+(calls++===0?'0/rhmath-health.json':engine+'/26/article.cls'));
+  assert.equal(options.method,'HEAD');assert.equal(options.credentials,'omit');assert.equal(options.redirect,'error');assert.equal(options.cache,'no-store');assert.equal(options.signal,signal);
+  return response(calls===1?readyHeaders:resourceHeaders);
+ },signal,engine),true);
+ assert.equal(calls,2);
+}
+for(const status of [404,503,302])await assert.rejects(()=>probePackageService('https://example.org',async()=>response(readyHeaders,status),signal,'xe'));
+await assert.rejects(()=>probePackageService('https://example.org',async()=>response({}),signal,'xe'));
+let oldCalls=0;
+await assert.rejects(()=>probePackageService('https://example.org',async()=>{oldCalls++;return response({...readyHeaders,'X-RHMath-Engine-Routing':null})},signal,'xe'));
+assert.equal(oldCalls,1);
+for(const [headers,status] of [[resourceHeaders,404],[{...resourceHeaders,fileid:'wrong.cls'},200],[{...resourceHeaders,'Content-Type':'text/html'},200],[{...resourceHeaders,'Content-Length':'0'},200],[{...resourceHeaders,'Content-Length':'67108865'},200],[{...resourceHeaders,'Content-Length':null},200]]){
+ let calls=0;await assert.rejects(()=>probePackageService('https://example.org',async()=>++calls===1?response(readyHeaders):response(headers,status),signal,'pdf'));
+ assert.equal(calls,2);
+}
+await assert.rejects(()=>probePackageService('https://example.org',async()=>{throw Error('must not fetch')},signal,'bad'));
 
 const missingLog="! LaTeX Error: File \x60rhmath-absent-test.sty' not found.\nType X to quit or <RETURN> to proceed,";
 assert.deepEqual(missingResources(missingLog),['rhmath-absent-test.sty']);
