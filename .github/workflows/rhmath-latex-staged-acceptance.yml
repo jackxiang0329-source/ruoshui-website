@@ -14,13 +14,30 @@ on:
     branches: [main]
     paths:
       - ".github/workflows/rhmath-latex-staged-acceptance.yml"
+      - "cloudflare-rh/latex-workbench/Dockerfile"
+      - "cloudflare-rh/latex-workbench/compose.yaml"
+      - "cloudflare-rh/latex-workbench/nginx.conf"
+      - "cloudflare-rh/latex-workbench/quick/**"
+      - "cloudflare-rh/latex-workbench/test-browser.py"
+      - "cloudflare-rh/latex-workbench/test_texlive_server.py"
+      - "cloudflare-rh/latex-workbench/texlive_server.py"
+  pull_request:
+    paths:
+      - ".github/workflows/rhmath-latex-staged-acceptance.yml"
+      - "cloudflare-rh/latex-workbench/Dockerfile"
+      - "cloudflare-rh/latex-workbench/compose.yaml"
+      - "cloudflare-rh/latex-workbench/nginx.conf"
+      - "cloudflare-rh/latex-workbench/quick/**"
+      - "cloudflare-rh/latex-workbench/test-browser.py"
+      - "cloudflare-rh/latex-workbench/test_texlive_server.py"
+      - "cloudflare-rh/latex-workbench/texlive_server.py"
 
 permissions:
   contents: read
 
 concurrency:
   group: rhmath-latex-staged-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   acceptance:
