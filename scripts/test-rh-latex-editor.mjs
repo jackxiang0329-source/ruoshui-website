@@ -12,4 +12,7 @@ assert.deepEqual(outline('# A\n~~~tex\n# ignored\n~~~\n## B','markdown').map(x=>
 const f=snippetEdit('abc',1,2,'fraction');assert.equal(f.insert,'\\frac{b}{ denominator }');assert.deepEqual(f.selection,[7,8]);
 assert.equal(snippetEdit('',0,0,'section','markdown').insert,'## ');
 assert.throws(()=>snippetEdit('',0,0,'theorem','markdown'));
-console.log('RHMath LaTeX editor helpers: 12 assertions passed.');
+assert.equal(snippetEdit('',0,0,'equation','markdown').insert,'$$\n\n$$');
+assert.match(snippetEdit('',0,0,'align','markdown').insert,/\\begin\{aligned\}/);
+assert.throws(()=>snippetEdit('',0,0,'constructor'));
+console.log('RHMath LaTeX editor helpers: 15 assertions passed.');

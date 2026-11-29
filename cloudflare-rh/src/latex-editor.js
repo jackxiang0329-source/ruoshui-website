@@ -43,10 +43,10 @@ export const snippets={
  section:['\\section{','}']
 };
 export function snippetEdit(source,start,end,key,mode='tex'){
- const pair=snippets[key];if(!pair||start<0||end<start||end>source.length)throw Error('无效的插入位置');
+ const pair=Object.hasOwn(snippets,key)?snippets[key]:null;if(!pair||start<0||end<start||end>source.length)throw Error('无效的插入位置');
  const selected=source.slice(start,end);
  let [left,right]=pair;
- if(mode==='markdown'){if(key==='section'){left='## ';right=''}else if(['fraction','integral'].includes(key)){left='$'+left;right+='$'}else if(['equation','align','matrix'].includes(key)){left='$$\n'+left;right+='\n$$'}else throw Error('定理与证明环境请使用 LaTeX 模式。')}
+ if(mode==='markdown'){if(key==='section'){left='## ';right=''}else if(['fraction','integral'].includes(key)){left='$'+left;right+='$'}else if(key==='equation'){left='$$\n';right='\n$$'}else if(key==='align'){left='$$\n\\begin{aligned}\n';right='\n\\end{aligned}\n$$'}else if(key==='matrix'){left='$$\n'+left;right+='\n$$'}else throw Error('定理与证明环境请使用 LaTeX 模式。')}
  return {insert:left+selected+right,selection:[start+left.length,start+left.length+selected.length]};
 }
 export function bindEditor({source,dependency,mode,position,outlineList,query,replacement,findButton,replaceButton,snippet,insertButton,goLine,goButton,notice,onCompile,onSave}){

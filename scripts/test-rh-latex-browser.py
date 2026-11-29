@@ -1,5 +1,5 @@
 """Real-browser gate: requires the staged workbench and network access to the pinned TeX resources."""
-import os, pathlib, subprocess, threading, zipfile, io
+import os, pathlib, subprocess, threading, zipfile
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from functools import partial
 from playwright.sync_api import sync_playwright, expect
@@ -53,6 +53,7 @@ try:
 \end{CJK*}
 \end{document}"""
         page.locator("#source").fill(chinese)
+        page.locator("details").filter(has=page.locator("#newPath")).evaluate("(node) => node.open = true")
         page.locator("#newPath").fill("chapters/proof.tex")
         page.locator("#newFile").click()
         expect(page.locator("#dependencyText")).to_be_visible(timeout=10000)
