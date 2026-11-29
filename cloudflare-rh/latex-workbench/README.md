@@ -1,0 +1,27 @@
+# RHMath 在线 LaTeX 工作台（独立部署）
+
+RHMath Pages 新增 /latex/，从首页及论文写作规范打开。公开入口直达 TeXlyre 官方在线编辑器；不自动传文件或密钥，不宣称外部服务是本站自建服务。真正自建编辑器使用本目录独立 Docker 配置，保持 RHMath Pages、D1、Agent、Lean 完全不变。
+
+## 构建与运行
+
+在装有 Docker 和 Docker Compose 的 Linux/WSL 或服务器上，进入本目录：
+
+```sh
+docker compose build
+docker compose up -d
+curl -f http://127.0.0.1:4173/texlyre/
+```
+
+固定 TeXlyre v0.14.1 提交 697759981a2a7291fdd3855ea6e09cc6ca5c7723，npm ci 使用上游锁文件；BusyTeX 1.4.1 资源校验 SHA-256，TeX Live 2026。构建需网络、数 GB 磁盘和充足内存。其他上游资源及基础镜像标签尚非逐一内容寻址，不承诺位级可复现。不要把大体积 WASM/data 放进 Cloudflare Pages。服务只绑定回环端口；通过独立 HTTPS 域名及受控反向代理开放。保持 /texlyre/ 路径以匹配上游 Vite 与 Service Worker。若只使用浏览器公开入口，不必购买编译服务器。
+
+自建静态应用仍可能使用上游的宏包下载、信令和可选联网服务；完全独立部署需进一步配置 https://github.com/TeXlyre/texlyre-infrastructure 及 TeX Live 2026 包服务器，并审计其默认联网设置。不要将真实论文或密钥交给未知第三方。源代码和许可证由独立服务提供；发布前需核对所有第三方资产许可及对应源码义务。不要将 AGPL 源码混入私有 RHMath 主仓库后声称可不履行许可证。
+
+## 验收
+
+- minimal.tex 使用 pdfLaTeX、XeLaTeX、LuaLaTeX，确认真实 PDF 可下载，错误输入须返回错误日志。
+- 中文 main.tex 连同 sections/proof.tex 和 references.bib 导入；选择 BusyTeX XeLaTeX，运行 latexmk/Biber，核对中文、引用、目录和 TikZ。
+- ElegantBook/ElegantPaper 使用用户合法持有的完整工程及模板，确认字体、索引、图片和参考文献；不能用单文件示例冒充这些工程通过。
+- SyncTeX 双向跳转、多人协作、Git 同步、离线重开及移动端需要真实浏览器验证。
+- 依赖外部程序、shell-escape、系统字体及特殊宏包不能承诺浏览器百分之百等价于桌面 TeX Live。需要时另建隔离的完整 TeX Live 服务，禁止公开执行任意 shell。
+
+当前为集成代码及固定版本构建配方；真实 TeXlyre 构建、浏览器三引擎及自建公网部署尚未执行。版本升级需重新核对 upstream release、提交、资源哈希、许可证及全部测试后再发布。

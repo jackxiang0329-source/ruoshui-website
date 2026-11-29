@@ -1,0 +1,9 @@
+TeXlyre v0.14.1 — upstream Fares Abawi and contributors, GNU AGPL-3.0-or-later.
+Unmodified upstream source: https://github.com/TeXlyre/texlyre/tree/697759981a2a7291fdd3855ea6e09cc6ca5c7723
+Corresponding source archive: /texlyre-source.tar.gz
+License: /texlyre-LICENSE.txt
+BusyTeX assets: https://github.com/TeXlyre/texlyre-busytex/releases/tag/assets-v1.4.1
+BusyTeX build source: https://github.com/TeXlyre/texlyre-busytex-build
+SwiftLaTeX: https://github.com/SwiftLaTeX/SwiftLaTeX
+Other upstream dependencies and assets are declared in the exact source release.
+This is a separate upstream application, not a claim of RHMath ownership.

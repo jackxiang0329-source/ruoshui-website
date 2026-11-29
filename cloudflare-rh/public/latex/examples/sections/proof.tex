@@ -1,0 +1,15 @@
+\section{数学证明与交叉引用}
+\begin{theorem}\label{thm:sum}
+对每个正整数 $n$，
+\[
+\sum_{k=1}^{n}k=\frac{n(n+1)}2.
+\]
+\end{theorem}
+\begin{proof}
+利用等差数列的反向求和，
+\begin{align*}
+2\sum_{k=1}^{n}k&=\sum_{k=1}^{n}\bigl(k+(n+1-k)\bigr)\\
+&=n(n+1).
+\end{align*}
+两边除以 $2$ 即得定理~\ref{thm:sum}。
+\end{proof}

@@ -1,0 +1,17 @@
+services:
+  latex:
+    build:
+      context: .
+    ports:
+      - "127.0.0.1:4173:80"
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_BIND_SERVICE
+      - CHOWN
+      - SETUID
+      - SETGID
+      - DAC_OVERRIDE

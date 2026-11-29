@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "checkedAt": "2026-11-29",
+  "primary": {
+    "repository": "https://github.com/TeXlyre/texlyre",
+    "version": "v0.14.1",
+    "commit": "697759981a2a7291fdd3855ea6e09cc6ca5c7723",
+    "node": "24.13.1",
+    "license": "AGPL-3.0-or-later"
+  },
+  "busytex": {
+    "version": "assets-v1.4.1",
+    "texlive": 2026,
+    "bytes": 521748902,
+    "sha256": "4f63731fe4ec9238d877846074ab424350add6f6e956944def389e6752d2c78b",
+    "url": "https://github.com/TeXlyre/texlyre-busytex/releases/download/assets-v1.4.1/busytex-assets.tar.gz"
+  },
+  "alternatives": [
+    {
+      "name": "SwiftLaTeX",
+      "version": "v20022022",
+      "role": "upstream integrated legacy fallback"
+    },
+    {
+      "name": "Tectonic",
+      "version": "0.17.0",
+      "role": "evaluated only, not integrated"
+    },
+    {
+      "name": "Overleaf Community Edition",
+      "version": "6.x",
+      "role": "reference only, not integrated"
+    }
+  ],
+  "scope": "Pinned upstream build recipe, not a deployed or independently browser-tested compiler."
+}

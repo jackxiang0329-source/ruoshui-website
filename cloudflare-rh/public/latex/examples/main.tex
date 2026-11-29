@@ -1,0 +1,25 @@
+\documentclass[UTF8,fontset=fandol]{ctexart}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{tikz,booktabs,hyperref}
+\usepackage[backend=biber,style=numeric]{biblatex}
+\addbibresource{references.bib}
+\newtheorem{theorem}{定理}
+\title{开放数学：中文论文编译验收}
+\author{RHMath 编译样例}
+\date{}
+\begin{document}
+\maketitle
+\tableofcontents
+\input{sections/proof}
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}
+\draw[->] (-.2,0)--(3,0) node[right] {$x$};
+\draw[->] (0,-.2)--(0,2.5) node[above] {$y$};
+\draw[thick,domain=0:2,samples=50] plot (\x,{.5*\x*\x});
+\end{tikzpicture}
+\caption{TikZ 原生矢量图}\label{fig:curve}
+\end{figure}
+参见图~\ref{fig:curve} 和文献~\cite{knuth1984}。
+\printbibliography
+\end{document}
