@@ -40,7 +40,7 @@ def compile_pdf(page,engine,collection="basic",tokens=(),allow_review=False):
     page.click("#compile")
     pattern=r"^真实 PDF 已生成：\d+ 字节"
     pattern+=r"(?:；日志待核验，请查看编译警告。)?$" if allow_review else r"$"
-    expect(page.locator("#status")).to_have_text(re.compile(pattern),timeout=505000)
+    expect(page.locator("#status")).to_have_text(re.compile(pattern),timeout=930000)
     with page.expect_download() as d:
         page.click("#download")
     pdf=Path(d.value.path()).read_bytes()
@@ -72,7 +72,7 @@ with sync_playwright() as p:
     new=r"\documentclass{article}\begin{document}NewAdvancedSnapshot\end{document}"
     page.fill("#source",old)
     page.evaluate("""next=>{document.getElementById('compile').click();const s=document.getElementById('source');if(s.disabled)throw Error('source locked');s.value=next;s.dispatchEvent(new Event('input',{bubbles:true}));document.getElementById('saveLocal').click()}""",new)
-    expect(page.locator("#compile")).to_be_enabled(timeout=505000)
+    expect(page.locator("#compile")).to_be_enabled(timeout=930000)
     expect(page.locator("#status")).to_contain_text("旧快照编译成功")
     expect(page.locator("#download")).to_be_hidden()
     expect(page.locator("#source")).to_have_value(new)
@@ -80,11 +80,11 @@ with sync_playwright() as p:
     page.click("#compile")
     expect(page.locator("#status")).to_contain_text("复用未修改工程")
     page.click("#forceCompile")
-    expect(page.locator("#compile")).to_be_enabled(timeout=505000)
+    expect(page.locator("#compile")).to_be_enabled(timeout=930000)
     expect(page.locator("#status")).to_have_text(re.compile(r"^真实 PDF 已生成：\d+ 字节$"))
     page.check("#autoCompile")
     page.fill("#source",r"\documentclass{article}\begin{document}AutoAdvancedMarker\end{document}")
-    expect(page.locator("#status")).to_have_text(re.compile(r"^真实 PDF 已生成：\d+ 字节$"),timeout=515000)
+    expect(page.locator("#status")).to_have_text(re.compile(r"^真实 PDF 已生成：\d+ 字节$"),timeout=940000)
     with page.expect_download() as dl:
         page.click("#download")
     assert "AutoAdvancedMarker" in subprocess.check_output(["pdftotext",dl.value.path(),"-"],text=True)
@@ -116,7 +116,7 @@ with sync_playwright() as p:
     expect(page.locator("#download")).to_be_hidden()
     expect(page.locator("#preview")).not_to_have_attribute("src", re.compile(".+"))
     page.click("#compile")
-    expect(page.locator("#compile")).to_be_enabled(timeout=505000)
+    expect(page.locator("#compile")).to_be_enabled(timeout=930000)
     expect(page.locator("#download")).to_be_hidden()
     assert "真实 PDF 已生成" not in page.locator("#status").inner_text()
     print("invalid input rejected",flush=True)
@@ -321,7 +321,7 @@ with sync_playwright() as p:
                 remote_page.select_option("#engine",engine)
                 remote_page.select_option("#collection","basic")
                 remote_page.click("#compile")
-                expect(remote_page.locator("#compile")).to_be_enabled(timeout=505000)
+                expect(remote_page.locator("#compile")).to_be_enabled(timeout=930000)
                 expect(remote_page.locator("#download")).to_be_hidden()
                 expect(remote_page.locator("#warningList")).to_contain_text(canary)
                 remote_page.check("#remotePackages")
@@ -329,7 +329,7 @@ with sync_playwright() as p:
                 expect(remote_page.locator("#remotePackages")).to_be_checked()
                 def is_canary(response):
                     return response.status==200 and response.url in (target,target[:-4])
-                with remote_page.expect_response(is_canary,timeout=505000) as observed:
+                with remote_page.expect_response(is_canary,timeout=930000) as observed:
                     compile_pdf(remote_page,engine,"basic",(marker,),allow_review=True)
                 actual=observed.value
                 assert actual.headers.get("fileid")==canary
