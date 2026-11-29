@@ -31,6 +31,10 @@ GitHub Actions 工作流 `.github/workflows/deploy-rh-observatory.yml` 需有效
 
 若希望发布构建必须通过原生编译验收，可设置环境变量 `RHMATH_NATIVE_TEX_ACCEPTANCE=1` 后执行 `node scripts/build-rh.mjs`；默认不启用，避免在未安装 TeX Live 的 Pages 构建环境中误报。原生测试结果不代表 TeXlyre/BusyTeX 浏览器 WASM、独立编辑器部署、Elegant 模板及 SyncTeX 双向界面定位已经通过。
 
+原生中文工程现在使用 `synctex` 命令行工具实际执行源码到 PDF、PDF 到源码双向查询，记录页码、坐标及回定位行号。需安装 SyncTeX 客户端；只生成压缩映射文件不算定位通过。
+
+严格 Elegant 验收：先从 [ElegantBook](https://github.com/ElegantLaTeX/ElegantBook) 和 [ElegantPaper](https://github.com/ElegantLaTeX/ElegantPaper) 获取明确版本的真实类文件，按照上游许可和安装说明配置 TeX 搜索路径，确认 `kpsewhich elegantbook.cls` 与 `kpsewhich elegantpaper.cls` 均能找到文件。设置 `RHMATH_ELEGANT_ACCEPTANCE=1` 后运行 `node scripts/test-rh-latex-native.mjs` 或完整构建 `node scripts/build-rh.mjs`，执行五项基本测试及两项 XeLaTeX Elegant 中文模板测试，核对中文、文献和交叉引用并记录类文件 SHA-256。缺失类文件或任何编译失败均导致非零退出；不自动下载，不使用近似替代模板。
+
 ### 版本与历史
 
 - v3.3.0：山东大学李嘉旻、刘建亚 2026-11-13 条件性哥德巴赫证明专题；新增论文入口、GRH(N) 与谱假设 S/R 证据卡、定理 1.1/1.2、五步证明路线、1+1.9 历史研究和待解任务。50 项研究资料；不将条件性结论视为已解决。原文：https://mrc.sdu.edu.cn/info/1018/2193.htm 。源码提交 498900647ec75faf345e32c28cc26da469a291be。
