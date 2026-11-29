@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {documentInfo,planTeX,declaredEngine,visibleTex} from '../cloudflare-rh/src/latex-source-plan.js';
+import {documentInfo,planTeX,declaredEngine,visibleTex,linkedEngineInfo} from '../cloudflare-rh/src/latex-source-plan.js';
 const full='  \\documentclass{article}\n\\begin{document}中文\\end{document}\n';
 let wraps=0,converts=0;
 const wrap=s=>{wraps++;return '\\documentclass{article}\\begin{document}'+s+'\\end{document}'},convert=s=>{converts++;return wrap(s)},fallback=()=> 'xelatex';
@@ -20,3 +20,28 @@ assert.equal(declaredEngine('\\documentclass{article}\n% !TeX program = lualatex
 assert.equal(plan('x^2').exact,false);assert.equal(wraps,1);assert.equal(plan('# title','auto','markdown').exact,false);assert.equal(converts,1);
 assert.equal(visibleTex('\\% text % comment'),'\\% text ');
 console.log('Original full TeX preservation, engine selection, Lua export and fragment conversion passed.');
+
+const main='\\documentclass{article}\n\\input{preamble/setup}\n\\begin{document}\\input{chapters/a}\\end{document}';
+const files=new Map([
+ ['preamble/setup.tex',new Blob(['\\usepackage{local,amsmath}'])],
+ ['local.sty',new Blob(['\\RequirePackage{fontspec}\\input{preamble/setup}'])],
+ ['chapters/a.tex',new Blob(['中文正文'])],
+ ['unused.tex',new Blob(['\\directlua{print(1)}'])]
+]);
+const found=await linkedEngineInfo('main.tex',main,files);
+assert.deepEqual(found.linked.map(x=>x.path),['preamble/setup.tex','chapters/a.tex','local.sty']);
+assert.equal(found.linked.some(x=>x.info.lua),false);
+assert.equal(found.linked.some(x=>x.info.han),true);
+const options={source:main,mode:'tex',engine:'auto',template:'paper'};
+const planned=planTeX(options,convert,wrap,()=> 'pdflatex',{linked:found.linked});
+assert.equal(planned.engine,'xelatex');assert.equal(planned.doc,main);
+assert.equal(planTeX({...options,engine:'pdflatex'},convert,wrap,fallback,{linked:found.linked}).engine,'pdflatex');
+assert.equal(planTeX({...options,source:'% !TeX program = pdflatex\n'+main},convert,wrap,fallback,{linked:found.linked}).engine,'pdflatex');
+const luaLinked=[{path:'local.sty',info:documentInfo('\\directlua{print(1)}')}];
+assert.throws(()=>planTeX(options,convert,wrap,fallback,{linked:luaLinked}),/LuaLaTeX/);
+assert.equal(planTeX(options,convert,wrap,fallback,{linked:luaLinked,allowLua:true}).engine,'lualatex');
+assert.equal((await linkedEngineInfo('main.tex','% \\input{unused}\n\\\\input{unused}',files)).linked.length,0);
+assert.equal((await linkedEngineInfo('main.tex','\\input{../unused}',files)).linked.length,0);
+assert.equal((await linkedEngineInfo('main.tex','\\input{preamble/setup}',files,{maxBytes:1})).skipped[0],'preamble/setup.tex');
+assert.equal(documentInfo('\\\\documentclass{book}').full,false);
+console.log('Reachable project engine hints, cycle protection and explicit engine priority passed.');

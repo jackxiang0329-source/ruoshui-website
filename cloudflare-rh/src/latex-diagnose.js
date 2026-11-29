@@ -1,3 +1,4 @@
+import {activeTex} from './latex-source-plan.js';
 // Advisory diagnostics, not automatic source edits or guarantees of successful compilation.
 const rules=[
  ['missing',/File\s+[`'"]([^`'"\r\n]+)['"`]\s+not found/i, m=>'缺少文件 '+m[1]+'：核对相对路径、大小写、项目附件及宏包。若为 Elegant 类文件，请导入原版模板及其依赖。'],
@@ -22,7 +23,7 @@ export function compileAdvice(error,log){
  return out.slice(0,8);
 }
 export function needsArphic(sources){
- return sources.some(source=>/\\begin\s*\{CJK\*?\}\s*\{UTF8\}\s*\{(?:gbsn|gkai|bsmi|bkai)\}/.test(source));
+ return sources.some(source=>/\\begin\s*\{CJK\*?\}\s*\{UTF8\}\s*\{(?:gbsn|gkai|bsmi|bkai)\}/ .test(activeTex(source)));
 }
 export function validPage(value,total){
  if(!/^\d+$/.test(String(value).trim()))return null;

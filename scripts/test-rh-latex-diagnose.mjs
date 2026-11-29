@@ -19,3 +19,7 @@ assert.ok(!compileAdvice('', 'Font FandolSong-Regular cannot be found').some(x=>
 
 assert.ok(compileAdvice('This document requires Biber, which is not bundled.','').some(x=>x.code==='biber'));
 assert.ok(compileAdvice('BibTeX failed: check the bibliography file','').some(x=>x.code==='bib'));
+
+assert.equal(needsArphic(['% \\begin{CJK*}{UTF8}{gbsn}']),false);
+assert.equal(needsArphic(['\\begin{verbatim}\n\\begin{CJK*}{UTF8}{gbsn}\n\\end{verbatim}']),false);
+assert.equal(needsArphic(['\\\\begin{CJK*}{UTF8}{gbsn}']),false);
