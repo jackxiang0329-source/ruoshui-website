@@ -1,24 +1,36 @@
 import {BusyTexRunner,XeLatex,PdfLatex,LuaLatex} from "texlyre-busytex";
-import {pathOf,validate,pdfOK,LIMIT,diagnostics,lineRange} from "./policy.mjs";
+import {pathOf,validate,pdfOK,LIMIT,diagnostics,lineRange,checkNewPath,editChanged} from "./policy.mjs";
 import {packZip,unpackZip} from "./zip.mjs";
 import "./style.css";
 const $=id=>document.getElementById(id),enc=new TextEncoder(),dec=new TextDecoder();
 const sample="\\documentclass{article}\n\\usepackage{amsmath}\n\\begin{document}\n\\[\\sum_{k=1}^n k=\\frac{n(n+1)}2.\\]\n\\end{document}\n";
-let files=new Map(),selected="",editing="",job=null,urls=[],loading=false;
+let files=new Map(),selected="",editing="",baseline="",job=null,urls=[],loading=false;
 function status(s){$("status").textContent=s}
 function clearOutput(){for(const u of urls)URL.revokeObjectURL(u);urls=[];$("preview").removeAttribute("src");for(const k of ["download","synctex","logDownload"]){$(k).hidden=true;$(k).removeAttribute("href")}$("log").textContent="";$("diagnostics").replaceChildren()}
-function save(){if(editing&&files.has(editing)){const before=files.get(editing);try{if(new TextDecoder("utf-8",{fatal:true}).decode(before)!==$("source").value)files.set(editing,enc.encode($("source").value))}catch{throw Error("无法编辑非UTF-8文本")}}}
+function save(){if(editing&&files.has(editing)&&editChanged(baseline,$("source").value)){const bytes=enc.encode($("source").value);const rows=[...files].map(([path,content])=>({path,content:path===editing?bytes:content}));validate(rows,selected);files.set(editing,bytes);baseline=$("source").value;}}
 function show(main){selected=main;$("main").replaceChildren(...[...files.keys()].filter(x=>/\.tex$/i.test(x)).map(x=>new Option(x,x)));$("main").value=main;const editable=[...files.keys()].filter(x=>/\.(tex|bib|cls|sty|bst|txt|tikz|csv|md|ltx)$/i.test(x));$("edit").replaceChildren(...editable.map(x=>new Option(x,x)));editFile(main);$("tree").textContent=[...files.keys()].sort().join("\n")}
-function editFile(path){const text=new TextDecoder("utf-8",{fatal:true}).decode(files.get(path));editing=path;$("edit").value=path;$("source").value=text;}
+function editFile(path){const text=new TextDecoder("utf-8",{fatal:true}).decode(files.get(path));editing=path;$("edit").value=path;$("source").value=text;baseline=$("source").value;}
 function reset(){files=new Map([["main.tex",enc.encode(sample)]]);show("main.tex");clearOutput();status("样例就绪")}
-function busy(on){for(const k of ["folder","files","zip","exportZip","main","edit","engine","collection","biber","bibtex","index","compile","reset","source"])$(k).disabled=on;$("cancel").disabled=!on||!job}
-async function load(list,folder){if(job||loading)return;loading=true;busy(true);try{save();const next=folder?new Map():new Map(files),incoming=[...list];if(incoming.length>512||incoming.reduce((s,f)=>s+f.size,0)>LIMIT)throw Error("导入超过上限");for(const f of incoming){const name=pathOf(folder?f.webkitRelativePath.split("/").slice(1).join("/"):f.name);if(next.has(name)&&!(next.size===1&&name==="main.tex"&&dec.decode(next.get(name))===sample))throw Error("文件已存在："+name);next.set(name,new Uint8Array(await f.arrayBuffer()))}const root=next.has("main.tex")?"main.tex":[...next.keys()].find(x=>/\.tex$/i.test(x));validate([...next].map(([path,content])=>({path,content})),root);new TextDecoder("utf-8",{fatal:true}).decode(next.get(root));if(folder&&!confirm("导入目录将替换当前工程，是否继续？"))return;files=next;show(root);clearOutput();status("已导入 "+files.size+" 个文件")}finally{loading=false;busy(false)}}
+function busy(on){for(const k of ["folder","files","zip","exportZip","main","edit","engine","collection","biber","bibtex","index","compile","reset","source","newPath","newFile","deleteFile"])$(k).disabled=on;$("cancel").disabled=!on||!job}
+async function load(list,folder){if(job||loading)return;loading=true;busy(true);try{save();const next=folder?new Map():new Map(files),incoming=[...list];if(incoming.length>512||incoming.reduce((s,f)=>s+f.size,0)>LIMIT)throw Error("导入超过上限");let projected=[...next.values()].reduce((s,b)=>s+b.byteLength,0);for(const f of incoming){const name=pathOf(folder?f.webkitRelativePath.split("/").slice(1).join("/"):f.name);if(next.has(name)&&!(next.size===1&&name==="main.tex"&&dec.decode(next.get(name))===sample))throw Error("文件已存在："+name);projected+=f.size-(next.get(name)?.byteLength||0);if(projected>LIMIT||(!next.has(name)&&next.size>=512))throw Error("合并后的工程超过上限");const bytes=new Uint8Array(await f.arrayBuffer());if(bytes.byteLength!==f.size)throw Error("文件大小发生变化");next.set(name,bytes)}const root=next.has("main.tex")?"main.tex":[...next.keys()].find(x=>/\.tex$/i.test(x));validate([...next].map(([path,content])=>({path,content})),root);new TextDecoder("utf-8",{fatal:true}).decode(next.get(root));if(folder&&!confirm("导入目录将替换当前工程，是否继续？"))return;files=next;show(root);clearOutput();status("已导入 "+files.size+" 个文件")}finally{loading=false;busy(false)}}
 for(const key of ["folder","files"])$(key).addEventListener("change",async e=>{try{await load(e.target.files,key==="folder")}catch(err){status(err.message)}finally{e.target.value=""}});
 $("main").addEventListener("change",()=>{try{save();selected=$("main").value;clearOutput()}catch(e){$("main").value=selected;status(e.message)}});
 $("edit").addEventListener("change",()=>{try{save();editFile($("edit").value)}catch(e){$("edit").value=editing;status(e.message)}});
 $("reset").onclick=()=>{if(confirm("重置将清除当前工程，是否继续？"))reset()};
 $("zip").addEventListener("change",async e=>{if(job||loading)return;const file=e.target.files[0];if(!file)return;loading=true;busy(true);try{if(file.size>LIMIT+2*1024*1024)throw Error("ZIP 文件过大");const rows=await unpackZip(new Uint8Array(await file.arrayBuffer()));const root=rows.find(x=>x.path==="main.tex")?.path||rows.find(x=>/\.tex$/i.test(x.path))?.path;validate(rows,root);new TextDecoder("utf-8",{fatal:true}).decode(rows.find(x=>x.path===root).content);if(!confirm("导入 ZIP 将替换当前工程，是否继续？"))return;files=new Map(rows.map(x=>[x.path,x.content]));show(root);clearOutput();status("ZIP 工程已导入："+files.size+" 个文件")}catch(err){status(err.message)}finally{loading=false;busy(false);e.target.value=""}});
 $("exportZip").onclick=()=>{try{save();const bytes=packZip([...files].map(([path,content])=>({path,content})),selected);const url=URL.createObjectURL(new Blob([bytes],{type:"application/zip"}));const a=document.createElement("a");a.href=url;a.download="rhmath-project.zip";a.click();setTimeout(()=>URL.revokeObjectURL(url),30000);status("工程 ZIP 已生成")}catch(e){status(e.message)}};
+$("newFile").onclick=()=>{if(job||loading)return;try{
+  save();const path=checkNewPath($("newPath").value.trim(),[...files.keys()]);
+  const next=new Map(files);next.set(path,new Uint8Array());validate([...next].map(([path,content])=>({path,content})),selected);
+  files=next;show(selected);editFile(path);$("newPath").value="";clearOutput();$("source").focus();status("已新建 "+path);
+}catch(e){status(e.message)}};
+$("deleteFile").onclick=()=>{if(job||loading)return;try{
+  save();const path=editing;if(!files.has(path))throw Error("请选择需要删除的文件");
+  if(path===selected)throw Error("不能删除当前主文件，请先选择其他主文件");
+  if(!confirm("删除 "+path+"？此操作无法撤销，请先导出备份。"))return;
+  const next=new Map(files);next.delete(path);validate([...next].map(([path,content])=>({path,content})),selected);
+  files=next;show(selected);clearOutput();status("已删除 "+path);
+}catch(e){status(e.message)}};
 function invalidate(){if(job||loading)return;clearOutput();status("工程或编译设置已修改，请重新编译。")}
 $("source").addEventListener("input",invalidate);
 for(const id of ["engine","collection","biber","bibtex","index"])$(id).addEventListener("change",invalidate);

@@ -22,3 +22,15 @@ export function lineRange(source,line){
   let start=0;for(let n=1;n<line;n++){const i=s.indexOf("\n",start);if(i<0)return null;start=i+1;}
   const end=s.indexOf("\n",start);return [start,end<0?s.length:end];
 }
+
+// 文件名必须是规范化相对路径；拒绝大小写碰撞和文件/目录前缀冲突。
+export function checkNewPath(raw,paths){
+  const path=pathOf(raw),key=path.toLowerCase();
+  if(!/\.(tex|bib|cls|sty|bst|txt|tikz|csv|md|ltx)$/i.test(path))throw Error("新建文件须为支持的文本类型");
+  for(const existing of paths){
+    const other=pathOf(existing).toLowerCase();
+    if(key===other||key.startsWith(other+"/")||other.startsWith(key+"/"))throw Error("文件路径与现有工程冲突");
+  }
+  return path;
+}
+export function editChanged(baseline,current){return baseline!==current;}
