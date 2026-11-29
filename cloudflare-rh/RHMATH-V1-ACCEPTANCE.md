@@ -36,3 +36,6 @@
 ## 独立批译实际执行与可见验收
 在固定快照任务包生成后，配置已授权的 LibreTranslate 服务（本机 HTTP 或 HTTPS），运行 `node scripts/translate-rh-snapshot-execute.mjs --input batch-001.json --out translated-001.json --ledger batch-001.jsonl` 预检；明确允许请求后添加 `--execute`。`--parallel` 为1–8，`--max-chars` 限制字符预算；每条译稿追加到断点账本。再运行现有批译导入程序校验并合并。无需原站运行时 API；无可用翻译后端时不能完成机器翻译。对未识别公式仍需人工检查。
 研究中心增加机械验收面板，区分原始条目、已证等价类、开放候选类及校准题。正式 V1.0 手动部署使用 release_v1 输入，未通过数据门禁或未启用独立 D1 迁移时阻止正式发布；日常构建与维护不因此冒充 V1.0。
+
+## 手动部署与故障诊断
+Windows 部署改为令牌模式。设置 CLOUDFLARE_API_TOKEN、CLOUDFLARE_ACCOUNT_ID、RHMATH_D1_DATABASE_ID；源码压缩包另需 RHMATH_RELEASE_REVISION（人工指定原始完整提交 SHA）。运行 node scripts/deploy/deploy-rh-token.mjs 只读预检，明确同意后加 --deploy，完整构建、执行0002–0009迁移、上传并验收13项接口。不会创建数据库、自动登录或忽略失败的接口验收。生产只读验收不代表真实 Agent/Lean 或 V1.0 审查完成。禁止公开密钥。
