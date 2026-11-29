@@ -1,14 +1,24 @@
 // API checked against BusyTeX 1.4.1 source and TeXlyre's locked dependency.
-// Combined WASM supports all three drivers; no external package endpoint or shell handlers.
+// Combined WASM supports all three drivers; opt-in same-origin resources only; no shell handlers.
 export function runnerOptions(collection,onDownloadProgress){
  if(!['basic','recommended','extra'].includes(collection))throw Error('无效宏包集');
  const base='/texlyre/core/busytex';
  return {busytexBasePath:base,engineMode:'combined',preloadDataPackages:[base+'/texlive-'+collection+'.js'],catalogDataPackages:[],initRetries:0,onDownloadProgress};
 }
-export function compileOptions(snapshot){
- const {biber,bibtex,index}=snapshot.settings;
- return {input:snapshot.input,mainTexPath:snapshot.plan?.engineMain??snapshot.main,additionalFiles:snapshot.additionalFiles,biber,bibtex,makeindex:index,rerun:true,shellEscape:false,shellHandlerScripts:[],verbose:'info'};
+// Only the browser's own origin is passed by the caller; never read an endpoint from a project.
+export const REMOTE_PACKAGE_PATH='/rhmath-texlive';
+export function packageEndpoint(enabled,origin){
+ if(enabled===undefined||enabled===false)return undefined;
+ if(enabled!==true)throw Error('无效按需宏包设置');
+ // Strict origin syntax; no path, query, fragment, credentials or non-local plain HTTP.
+ if(typeof origin!=='string'||!(/^(?:https:\/\/(?:[a-z0-9.-]+|\[[0-9a-f:]+\])|http:\/\/(?:localhost|127\.0\.0\.1|\[::1\]))(?::[0-9]{1,5})?$/i.test(origin)))throw Error('按需宏包服务仅允许同源 HTTPS 或本机 HTTP');
+ return origin+REMOTE_PACKAGE_PATH;
 }
+export function compileOptions(snapshot,origin){
+ const {biber,bibtex,index,remotePackages}=snapshot.settings,remoteEndpoint=packageEndpoint(remotePackages,origin);
+ return {input:snapshot.input,mainTexPath:snapshot.plan?.engineMain??snapshot.main,additionalFiles:snapshot.additionalFiles,biber,bibtex,makeindex:index,rerun:true,shellEscape:false,shellHandlerScripts:[],verbose:'info',...(remoteEndpoint?{remoteEndpoint}:{})};
+}
+export function permitsLocalCache(settings){return settings?.remotePackages!==true}
 export function progressText(progress){
  const p=progress?.percent;
  if(typeof p!=='number'||!Number.isFinite(p)||p<0||p>100)return '正在加载编译资源…';
