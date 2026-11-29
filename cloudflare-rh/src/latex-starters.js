@@ -1,4 +1,5 @@
 import {chineseBook} from './latex-chinese-starter.js';
+import {logExcerpt,LOG_LIMIT} from './latex-log.js';
 // Original starter projects, not distributions of third-party Elegant classes.
 const cjk=String.raw`\usepackage{CJKutf8}
 \usepackage{amsmath,amssymb,amsthm,mathtools}
@@ -129,14 +130,23 @@ export function inspectProject(sources,paths){
  }
  return notes;
 }
-export function logWarnings(log){
- const s=String(log||''),out=[];
+// A valid PDF is not evidence that every TeX pass was clean. Logs can include
+// earlier passes; report observed problems without guessing which pass is final.
+export function assessCompileLog(log,error=''){
+ const excerpt=logExcerpt(log,LOG_LIMIT),s=excerpt.text,out=[];
+ if(!s.trim())out.push('引擎未返回日志，无法核验');
+ if(excerpt.truncated||s.split(/\r?\n/).includes('[RHMath：中间日志已省略]'))out.push('日志截断，无法完整核验');
+ if(String(error||'').trim())out.push('引擎同时返回错误信息');
+ if(/^\s*!\s*\S|^\s*(?:"[^"\r\n]+"|[^:\r\n]+):\d+:\s*(?:LaTeX Error:|(?:Package|Class) [^\r\n]+ Error:|Undefined control sequence|Emergency stop|Fatal error|Missing [^\r\n]+ inserted)/im.test(s))out.push('日志记录 TeX 错误');
  if(/Missing character:/i.test(s))out.push('字体缺字');
+ if(/fontspec(?:\s+Error|[^\r\n]{0,80}error:)|font[^\r\n]{0,180}(?:cannot be found|not found|not loadable)|Font shape[^\r\n]*undefined/i.test(s))out.push('字体加载或替换问题');
  if(/(?:undefined (?:references|citations)|(?:reference|citation)[^\n]*undefined|There were undefined)/i.test(s))out.push('未解析的引用或文献');
- if(/Rerun to get cross-references right|Label\(s\) may have changed|Please \(re\)run|Please rerun|Rerun LaTeX/i.test(s))out.push('建议再次编译或运行文献工具');
+ if(/Rerun to get cross-references right|Label\(s\) may have changed|Please \(re\)run|Please rerun|Rerun LaTeX|Please run (?:Biber|BibTeX|MakeIndex)|(?:BibTeX|Biber|MakeIndex) (?:failed|did not produce)|No file [^\r\n]+\.(?:bbl|ind)\./i.test(s))out.push('建议再次编译或运行文献工具');
+ const blocking=out.length>0;
  if(/Overfull \\[hv]box/i.test(s))out.push('版面溢出');
- return out;
+ return {warnings:out,reusable:!blocking};
 }
+export function logWarnings(log){return assessCompileLog(log).warnings}
 export function pdfValid(value){
  const data=value instanceof ArrayBuffer?new Uint8Array(value):value;
  if(!(data instanceof Uint8Array)||data.length<100)return false;
