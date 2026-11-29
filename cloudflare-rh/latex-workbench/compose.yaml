@@ -2,6 +2,8 @@ services:
   latex:
     build:
       context: .
+      args:
+        RHMATH_LONG_COMPILE: ${RHMATH_LONG_COMPILE:-0}
     ports:
       - "127.0.0.1:4173:80"
     restart: unless-stopped
