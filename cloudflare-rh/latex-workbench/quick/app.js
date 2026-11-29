@@ -1,5 +1,5 @@
 import {BusyTexRunner,XeLatex,PdfLatex,LuaLatex} from "texlyre-busytex";
-import {pathOf,validate,pdfOK,LIMIT,diagnostics,lineRange,checkNewPath,editChanged,chooseMain,suggestProjectProfile,importedSettings,compileSnapshot,currentCompile,chapterCandidates} from "./policy.mjs";
+import {pathOf,validate,pdfOK,LIMIT,diagnostics,lineRange,checkNewPath,editChanged,chooseMain,suggestProjectProfile,importedSettings,compileSnapshot,currentCompile,chapterCandidates,completionIndex} from "./policy.mjs";
 import {packZip,unpackZip} from "./zip.mjs";
 import {compilePathPlan,restoreCompilePaths} from "./compile-root.mjs";
 import {incomingPaths,wrapperRoot,unwrapRows,chooseImportedMain} from "./project-import.mjs";
@@ -41,9 +41,20 @@ async function refreshProfessional(){
   const {createProfessionalEditor}=await import("./professional-editor.js");
   if(epoch!==professionalEpoch||!$("professionalToggle").checked)return;
   const restoreFocus=document.activeElement===$("source");
-  professional=createProfessionalEditor({parent:$("professionalHost"),source:$("source"),path:editing,onCompile:()=>{if(!$("compile").disabled)$("compile").click()},onSave:()=>{if(!$("saveLocal").disabled)$("saveLocal").click()}});
+  let indexedText=null,indexedGeneration=-1,indexed=null;
+  const getCompletionIndex=text=>{
+   if(indexed&&indexedText===text&&indexedGeneration===editGeneration)return indexed;
+   const plan=compilePathPlan([...files.keys()],selected,$("compileScope").value),rows=[];let remaining=4*1024*1024;
+   for(const [path,original] of plan.pairs){if(original===editing)continue;const bytes=files.get(original);let content;
+    if(/\.(tex|ltx|sty|cls|tikz|bib)$/i.test(path)&&bytes.byteLength<=1024*1024&&bytes.byteLength<=remaining){try{content=new TextDecoder("utf-8",{fatal:true}).decode(bytes);remaining-=bytes.byteLength}catch{}}
+    rows.push({path,text:content});
+   }
+   const active=plan.pairs.find(([,original])=>original===editing)?.[0]||editing;
+   indexed=completionIndex(rows,active,text);indexedText=text;indexedGeneration=editGeneration;return indexed;
+  };
+  professional=createProfessionalEditor({getCompletionIndex,parent:$("professionalHost"),source:$("source"),path:editing,onCompile:()=>{if(!$("compile").disabled)$("compile").click()},onSave:()=>{if(!$("saveLocal").disabled)$("saveLocal").click()}});
   $("professionalHost").hidden=false;$("source").hidden=true;if(restoreFocus&&!$("source").disabled)professional.focus();
-  editorNotice("CodeMirror 6 · 行号、语法高亮、查找替换、撤销重做；切换文件时重置撤销历史。")
+  editorNotice("CodeMirror 6 · 行号、语法高亮、查找替换、工程内命令与引用补全（Ctrl+Space）；切换文件时重置撤销历史。")
  }catch(e){if(epoch===professionalEpoch){closeProfessional();$("professionalToggle").checked=false;editorNotice("专业编辑器加载失败，已保留普通编辑器和源码。")}}
 }
 $("professionalToggle").onchange=()=>{if(job||loading)return;void refreshProfessional()};
