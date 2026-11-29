@@ -3,6 +3,7 @@ import os
 import json
 import re
 import stat
+import sys
 import shutil
 import threading
 from pathlib import Path
@@ -50,7 +51,57 @@ def lookup(index, fmt, name):
 
 
 HEALTH_PATH = "/0/rhmath-health.json"
-REQUIRED = ("article.cls", "amsmath.sty", "ctexbook.cls", "fontspec.sty", "biblatex.sty", "fandolsong-regular.otf", "busytex-fontindex.txt")
+FANDOL = ("FandolSong-Regular.otf", "FandolSong-Bold.otf", "FandolHei-Regular.otf", "FandolHei-Bold.otf", "FandolKai-Regular.otf", "FandolFang-Regular.otf")
+STYLES = ("Regular", "Bold", "Italic", "BoldItalic")
+HEROS = tuple("texgyreheros-" + style.lower() + ".otf" for style in STYLES)
+TERMES = tuple("texgyretermes-" + style.lower() + ".otf" for style in STYLES)
+TERMES_X = tuple("TeXGyreTermesX-" + style + ".otf" for style in STYLES)
+FONT_GROUPS = {"Fandol": FANDOL, "ElegantBook": TERMES_X + HEROS, "ElegantNote": TERMES + HEROS, "ElegantPaper": TERMES + HEROS}
+REQUIRED = ("article.cls", "amsmath.sty", "ctexbook.cls", "fontspec.sty", "biblatex.sty", "busytex-fontindex.txt")
+FONT_MAGIC = (b"OTTO", b"\x00\x01\x00\x00", b"ttcf", b"true")
+
+
+def font_file_ok(path):
+    if path is None:
+        return False
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        with os.fdopen(fd, "rb") as handle:
+            info = os.fstat(handle.fileno())
+            return stat.S_ISREG(info.st_mode) and 12 <= info.st_size <= MAX_FILE and handle.read(4) in FONT_MAGIC
+    except OSError:
+        return False
+
+
+def font_catalog(path):
+    names = set()
+    faces = set()
+    with path.open("r", encoding="utf-8") as handle:
+        if handle.readline(128).strip() != "busytex-fontindex 1":
+            raise ValueError("Invalid BusyTeX font index header")
+        for line in handle:
+            fields = line.rstrip("\r\n").split("\t")
+            if len(line) > 16384 or len(fields) != 17 or not NAME.fullmatch(fields[0]) or not fields[2] or not fields[14]:
+                raise ValueError("Invalid BusyTeX font index record")
+            if not fields[1].isascii() or not fields[1].isdigit() or len(fields[1]) > 5:
+                raise ValueError("Invalid font face number")
+            key = (fields[0].lower(), int(fields[1]))
+            if key in faces or len(faces) >= 200000:
+                raise ValueError("Duplicate or excessive font faces")
+            faces.add(key)
+            names.add(key[0])
+    if not faces:
+        raise ValueError("Empty BusyTeX font index")
+    return names, len(faces)
+
+
+def font_audit(index, names=None):
+    report = {}
+    for group, fonts in FONT_GROUPS.items():
+        missing = [name for name in fonts if not font_file_ok(index.get(name.lower()))]
+        unlisted = [] if names is None else [name for name in fonts if name not in missing and name.lower() not in names]
+        report[group] = {"missing": missing, "unlisted": unlisted}
+    return report
 
 
 def readiness(index, release_file):
@@ -61,10 +112,11 @@ def readiness(index, release_file):
     missing = [name for name in REQUIRED if name not in index]
     if missing:
         raise ValueError("Missing required resources: " + ", ".join(missing))
-    with index["busytex-fontindex.txt"].open("rb") as handle:
-        if handle.readline(128).strip() != b"busytex-fontindex 1" or not handle.readline(4096).strip():
-            raise ValueError("Invalid or empty BusyTeX font index")
-    return {"protocol": 1, "release": 2026, "resources": len(index)}
+    names, faces = font_catalog(index["busytex-fontindex.txt"])
+    audit = font_audit(index, names)
+    if audit["Fandol"]["missing"] or audit["Fandol"]["unlisted"]:
+        raise ValueError("Fandol font files or index records missing: " + ", ".join(audit["Fandol"]["missing"] + audit["Fandol"]["unlisted"]))
+    return {"protocol": 1, "release": 2026, "resources": len(index), "fontFaces": faces, "fonts": audit}
 
 
 class ResourceHandler(BaseHTTPRequestHandler):
@@ -154,6 +206,12 @@ class ResourceServer(ThreadingHTTPServer):
 
 if __name__ == "__main__":
     index = build_index(os.environ.get("TEXMF_ROOT", "/texmf"))
+    if sys.argv[1:] == ["--audit-fonts"]:
+        names = font_catalog(index["busytex-fontindex.txt"])[0] if "busytex-fontindex.txt" in index else None
+        print(json.dumps({"resources": len(index), "catalogPresent": names is not None, "fonts": font_audit(index, names)}, indent=2))
+        raise SystemExit(0)
+    if sys.argv[1:]:
+        raise SystemExit("Unknown arguments")
     health = readiness(index, os.environ.get("TEXLIVE_RELEASE_FILE", "/release-texlive.txt"))
     print(f"Indexed {len(index)} resource names", flush=True)
     with ResourceServer(("0.0.0.0", 8070), index, health) as server:
