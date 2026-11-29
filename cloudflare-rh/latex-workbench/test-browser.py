@@ -124,6 +124,13 @@ with sync_playwright() as p:
     expect(page.locator("#professionalHost .cm-lintRange-warning")).to_be_visible(timeout=5000)
     page.locator("#professionalHost .cm-content").fill(r"\documentclass{article}\begin{document}ProfessionalEditorMarker\end{document}")
     assert "ProfessionalEditorMarker" in page.locator("#source").input_value()
+    # Project search reads the live CodeMirror buffer and selects the match in-place.
+    page.fill("#projectSearchQuery","ProfessionalEditorMarker")
+    page.click("#projectSearchButton")
+    expect(page.locator("#projectSearchInfo")).to_contain_text("找到 1 处")
+    page.locator("#projectSearchResults button").first.click()
+    expect(page.locator("#status")).to_contain_text("已定位 main.tex:1:")
+    assert page.locator("#source").evaluate("(el)=>el.value.slice(el.selectionStart,el.selectionEnd)")=="ProfessionalEditorMarker"
     if args.mode=="editor":
         page.uncheck("#professionalToggle")
         expect(page.locator("#source")).to_be_visible()
