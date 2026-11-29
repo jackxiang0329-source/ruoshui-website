@@ -31,3 +31,10 @@ assert.equal(rememberResult({...result,log:'Please run Biber'},1,valid),null);
 assert.equal(rememberResult({...result,log:''},1,valid),null);
 assert.equal(rememberResult({...result,error:'engine error'},1,valid),null);
 assert.ok(rememberResult({...result,log:'Overfull \\hbox'},1,valid));
+
+const passes=[{cmd:'xelatex main.tex',exit_code:0,missfontlog:''}];
+const withPasses=rememberResult({...result,logs:passes},2,valid);
+assert.ok(withPasses.passSummary.includes('xelatex main.tex'));
+assert.equal(cachedResult(withPasses,2).passSummary,withPasses.passSummary);
+assert.equal(rememberResult({...result,logs:[{...passes[0],exit_code:1}]},2,valid),null);
+assert.equal(rememberResult({...result,logs:[{...passes[0],missfontlog:'font warning'}]},2,valid),null);
