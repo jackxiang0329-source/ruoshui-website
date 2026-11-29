@@ -205,3 +205,8 @@ curl -fsS http://127.0.0.1:4173/rhmath-texlive/0/rhmath-health.json
 ## 专业编辑器本地工程补全
 
 使用已锁定 @codemirror/autocomplete 依赖，在 TeX 专业编辑器提供常用数学命令、环境、文档类、宏包、工程标签、BibTeX 文献键、include/input、图片和文献文件路径建议；识别部分自定义命令和环境。当前未保存编辑缓冲优先，路径按选定编译根映射，不请求外部服务，不自动安装宏包。候选按前缀匹配，最多 80 项；当前文件超过 1 MiB 不提供补全，其他文件累计扫描最多 4 MiB，索引最多 1024 文件，忽略不可读文件。抑制常见注释、verb 和 verbatim 等环境，保守静态识别，不是完整 TeX/BibTeX 语法分析；不保证候选宏包存在，不自动补闭合括号或执行命令。新增纯逻辑测试及真实 CodeMirror 点击补全/源码同步验收脚本。实际 npm 构建和浏览器 WASM 验收尚未运行。
+
+
+## 数学代码片段、环境补齐与实时静态提示
+
+专业编辑器新增 12 个显式选择的 CodeMirror snippet（分式、根式、积分、求和、极限、equation、align、pmatrix、cases、theorem、proof、itemize），使用已锁定 autocomplete 的 snippet API，Tab/Shift+Tab 移动参数，Esc 退出；仅单个空选区可插入，不覆盖已有选中文本，不自动加载宏包。普通 TeX 文件中的明确独立 begin 行仅在尚未闭合、后面没有正文且无参数时按 Enter 补齐，保留缩进与光标；排除 verbatim 等环境、部分带参数环境、已有匹配结束、输入法组合和活动补全。750 ms 延迟的 CodeMirror lint 提示独立环境行的配对问题，保留源位置、最多 100 项，256 KiB 扫描上限，忽略注释及常见不透明环境；存在行内环境命令或已知 catcode/自定义 verbatim 命令时跳过检查。静态提示不理解宏、条件分支、跨文件环境，不能判定真实语法错误，亦不自动修复旧文档。使用实际原生 pdfLaTeX 和 XeLaTeX 编译覆盖上述 12 类片段的代表性数学示例，均成功生成一页 PDF（已加载 amsmath/amssymb/amsthm 并定义 theorem）；这不是 CodeMirror 或 WASM 实编验收。浏览器专项脚本已增加片段 Tab 编辑、环境补齐和警告显示，但尚未执行。生产部署未完成。
