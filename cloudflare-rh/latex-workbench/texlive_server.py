@@ -171,6 +171,8 @@ class ResourceHandler(BaseHTTPRequestHandler):
             self.send_header("Content-Length", str(len(body)))
             self.send_header("X-RHMath-TexLive", "2026")
             self.send_header("X-RHMath-Resource-Protocol", "1")
+            if all(self.server.engine_indexes.get(engine) for engine in ENGINE_TEX_ORDER):
+                self.send_header("X-RHMath-Engine-Routing", "1")
             self.send_header("Cache-Control", "no-store")
             self.end_headers()
             if send_body:
@@ -180,7 +182,11 @@ class ResourceHandler(BaseHTTPRequestHandler):
         if not match:
             self.send_error(400)
             return
-        index = self.server.engine_indexes.get(match[1], self.server.index)
+        engine = match[1]
+        if engine is not None and not self.server.engine_indexes.get(engine):
+            self.send_error(503)
+            return
+        index = self.server.engine_indexes[engine] if engine is not None else self.server.index
         path = lookup(index, int(match[2]), match[3])
         if path is None:
             self.send_error(404)
