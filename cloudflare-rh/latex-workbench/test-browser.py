@@ -1,10 +1,39 @@
 """Actual browser WASM acceptance; fails on missing assets, invalid PDF, or false success."""
 import io, os, re, subprocess, zipfile
+from urllib.request import Request, urlopen
 from pathlib import Path
 from playwright.sync_api import sync_playwright, expect
 base=os.environ.get("LATEX_TEST_ORIGIN","http://127.0.0.1:4173").rstrip("/")
 url=base+"/texlyre/rhmath-quick/"
 root=Path(__file__).resolve().parent.parent/"public"/"latex"/"examples"
+# Verify the HTTP resources before spending minutes booting an engine.
+# A ranged request must not download hundreds of MiB of package data.
+runtime_assets=["busytex_worker.js","busytex_pipeline.js","busytex.js","busytex.wasm","texlive-basic.js","texlive-basic.data","texlive-recommended.js","texlive-recommended.data","texlive-extra.js","texlive-extra.data","biber.js","biber.wasm","biber.data"]
+def verify_runtime_assets():
+    for name in runtime_assets:
+        target=base+"/texlyre/core/busytex/"+name
+        with urlopen(Request(target,method="HEAD"),timeout=30) as response:
+            assert response.status==200, name
+            size=int(response.headers.get("Content-Length","0"))
+            mime=response.headers.get_content_type()
+            assert size>0, "Empty asset: "+name
+            if name.endswith(".wasm"):
+                assert size>=8 and mime=="application/wasm", "Invalid WASM resource: "+name
+            elif name.endswith(".data"):
+                assert size>=8 and mime=="application/octet-stream", "Invalid data resource: "+name
+            else:
+                assert mime in ("application/javascript","text/javascript"), "Invalid JS MIME: "+name
+        if name.endswith((".data",".wasm")):
+            with urlopen(Request(target,headers={"Range":"bytes=0-7","Accept-Encoding":"identity"}),timeout=30) as response:
+                assert response.status==206, "Missing HTTP range support: "+name
+                assert response.headers.get("Content-Range")==f"bytes 0-7/{size}", "Invalid range: "+name
+                prefix=response.read(9)
+                assert len(prefix)==8, "Invalid range length: "+name
+                if name.endswith(".wasm"):
+                    assert prefix==bytes([0,97,115,109,1,0,0,0]), "Invalid WASM magic: "+name
+        print("Runtime asset",name,size,"bytes",flush=True)
+verify_runtime_assets()
+
 def compile_pdf(page,engine,collection="basic",tokens=()):
     page.select_option("#engine",engine)
     page.select_option("#collection",collection)
