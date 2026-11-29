@@ -1,0 +1,15 @@
+\documentclass[UTF8,fontset=fandol,openany]{ctexbook}
+\usepackage{amsmath,amsthm,makeidx}
+\usepackage[backend=biber,style=numeric]{biblatex}
+\addbibresource{references.bib}
+\newtheorem{theorem}{定理}[chapter]
+\makeindex
+\begin{document}
+\tableofcontents
+\chapter{中文数学联合验收}
+\input{sections/proof}
+\chapter{第二章}
+由式\eqref{eq:basic}得到结论。\index{RHMath Integral}
+\printbibliography
+\printindex
+\end{document}
