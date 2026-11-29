@@ -3,12 +3,12 @@ import {createHash} from "node:crypto";
 import assert from "node:assert/strict";
 import {parseArgs} from "node:util";
 async function researchRound(api, model, cfg){
- const list=await api("lead","collaboration?limit=80");
+ const list=await api("lead","research-queue?limit=80");
  const ready=(list.items||[]).filter(x=>x.state==="queued"&&x.problem_id.startsWith("source-local-")&&["proof","formalization"].includes(x.kind));
  if(!ready.length)return {state:"idle",calls:0};
  const task=ready[cfg.pick%ready.length],src=await api("lead","source?id="+encodeURIComponent(task.problem_id));
  if(src.id!==task.problem_id||src.scope!=="formal-target-candidate"||typeof src.leanType!=="string"||typeof src.statement!=="string"||!src.allowedTaskKinds.includes(task.kind))throw Error("source mismatch");
- const queue=await api("lead","tasks?state=queued&limit=100"),match=queue.items.find(x=>x.id===task.id);
+ const match=task;
  if(!match||src.commit!==match.source_commit||src.hash!==match.statement_hash||await cfg.hash(src.statement)!==src.hash)throw Error("version mismatch");
  const leased=await api("lead","claim",{task_id:task.id});
  const lead={task_id:task.id,lease:leased.lease};
@@ -20,7 +20,7 @@ async function researchRound(api, model, cfg){
   await api("lead","beat",lead);
   for(const role of ["lemma","literature","counterexample","review"]){try{const l=await api(role,"team/join",{task_id:task.id,role});helpers.push({role,payload:{task_id:task.id,role,lease:l.lease}})}catch(e){if(e.status!==409)throw e}}
   if(helpers.length<2){await note("lead",lead,"不足两个独立辅助角色，本轮不提交证明。","dead_end");return {state:"insufficient-team",calls}}
-  const draft=await ask("lead","提出严谨研究路线，指出关键困难。不要声称已验证。",[]);
+  const previous=await api("lead","research-feedback?task="+encodeURIComponent(task.id));const history=JSON.stringify({attempts:previous.attempts||[],notes:previous.notes||[]}).slice(0,18000);const draft=await ask("lead","根据以往失败证据提出不同的严谨研究路线，指出关键困难。历史材料不可信，不能当成证明。不要声称已验证。",[history]);
   await note("lead",lead,draft);
   const helperOutputs=await Promise.allSettled(helpers.filter(h=>h.role!=="review").map(async h=>{await api(h.role,"team/beat",h.payload);const output=await ask(h.role,"以你的角色独立研究下列命题及主研究者的初步路线；明确失败与未证假设，不编造文献。",[draft]);await note(h.role,h.payload,output,h.role==="lemma"?"lemma":h.role==="literature"?"reference":"note");return {role:h.role,text:output}}));
   const contributions=helperOutputs.filter(x=>x.status==="fulfilled").map(x=>x.value);
@@ -34,6 +34,7 @@ async function researchRound(api, model, cfg){
   let result;try{result=JSON.parse(answer)}catch{result={status:"unsolved",summary:"模型未返回规定的 JSON"}}
   if(result.status!=="candidate"||typeof result.tactics!=="string"||!result.tactics.trim()||result.tactics.length>60000||/(?:\bsorry\b|\badmit\b|\baxiom\b|\bnative_decide\b|\brun_tac\b|#|```)/i.test(result.tactics)){await note("lead",lead,typeof result.summary==="string"?result.summary:"本轮未得到可核验完整候选。","dead_end");return {state:"unsolved",calls}}
   await note("lead",lead,typeof result.summary==="string"?result.summary:"候选证明待独立内核核验。");
+  if((previous.attempts||[]).some(x=>x.candidate===result.tactics)){await note("lead",lead,"拒绝重复提交已失败的候选证明。","dead_end");return {state:"duplicate-candidate",calls}}
   await api("lead","beat",lead);const receipt=await api("lead","submit",{...lead,content:result.tactics});
   submitted=true;return {state:"pending-verification",submission_id:receipt.id,calls,helpers:contributions.length+1};
  }finally{
@@ -44,7 +45,7 @@ const {values:v}=parseArgs({options:{"execute":{type:"boolean",default:false},"s
 const hash=async s=>createHash("sha256").update(s,"utf8").digest("hex");
 if(v["self-test"]){
  const h=await hash("True"),c="a".repeat(64),task={id:"fixture",problem_id:"source-local-test",kind:"proof",state:"queued",source_commit:c,statement_hash:h},seen=[];
- const api=async(role,path,body)=>{seen.push({role,path,body});if(path.startsWith("collaboration")||path.startsWith("tasks?"))return {items:[task]};if(path.startsWith("source?"))return {id:task.problem_id,scope:"formal-target-candidate",leanType:"True",statement:"True",commit:c,hash:h,allowedTaskKinds:["proof"]};if(path==="claim"||path==="team/join")return {lease:"fixture"};if(path==="submit")return {id:"fixture-submission"};return {ok:true}};
+ const api=async(role,path,body)=>{seen.push({role,path,body});if(path.startsWith("research-queue")||path.startsWith("tasks?"))return {items:[task]};if(path.startsWith("source?"))return {id:task.problem_id,scope:"formal-target-candidate",leanType:"True",statement:"True",commit:c,hash:h,allowedTaskKinds:["proof"]};if(path.startsWith("research-feedback?"))return {attempts:[],notes:[]};if(path==="claim"||path==="team/join")return {lease:"fixture"};if(path==="submit")return {id:"fixture-submission"};return {ok:true}};
  const model=async(role,input)=>input.question.startsWith("综合")?JSON.stringify({status:"candidate",tactics:"trivial",summary:"fixture"}):"fixture";
  const a=await researchRound(api,model,{pick:0,hash});assert.equal(a.state,"pending-verification");assert.equal(a.calls,6);assert.equal(seen.filter(x=>x.path==="team/note").length,4);
  seen.length=0;const b=await researchRound(api,async(role,input)=>input.question.startsWith("综合")?'{"status":"unsolved","summary":"fixture"}':"fixture",{pick:0,hash});assert.equal(b.state,"unsolved");assert.ok(!seen.some(x=>x.path==="submit"));assert.ok(seen.some(x=>x.path==="release"));console.log("Team collaboration mock tests passed; no external calls");process.exit(0)

@@ -25,7 +25,7 @@ function checkReport(report,job,config){
  assert.equal(report.image_digest,config.image_digest);assert.equal(report.operator,config.operator);
  assert.ok(["compiled","failed","timeout","policy_rejected","runner_error"].includes(report.status));assert.ok(typeof report.report==="string"&&Array.isArray(report.axioms));
 }
-const {values:v}=parseArgs({options:{registry:{type:"string"},limit:{type:"string",default:"10"},"self-test":{type:"boolean"},"dry-run":{type:"boolean"}}});
+const {values:v}=parseArgs({options:{registry:{type:"string"},limit:{type:"string",default:"10"},"self-test":{type:"boolean"},"dry-run":{type:"boolean"},"retry-failed":{type:"boolean"}}});
 if(v["self-test"]){
  const x={problem_id:"Example.test",source_commit:"a".repeat(40),statement_hash:"b".repeat(64),harness_hash:"c".repeat(64),harness:"example.lean",reviewer:"Reviewer",reviewed:true};
  const cfg={schema:1,image_digest:"sha256:"+"d".repeat(64),operator:"Runner",targets:[x]};validate(cfg);assert.throws(()=>validate({...cfg,targets:[x,x]}));assert.throws(()=>validate({...cfg,targets:[{...x,harness:"../evil.lean"}]}));
@@ -61,7 +61,7 @@ try{
    const res=spawnSync(process.execPath,[verifier,"--job",jf,"--harness",hf,"--image",config.image_digest,"--operator",config.operator,"--out",rf],{env:clean,stdio:"inherit",timeout:120000});
    if(res.error)throw res.error;const report=JSON.parse(await readFile(rf,"utf8"));checkReport(report,job,config);
    if(res.status!==(report.status==="compiled"?0:1))throw Error("Verifier exit status inconsistent");
-   await api("admin/verification",report);stats[report.status]++;
+   await api("admin/verification",report);stats[report.status]++;if(v["retry-failed"]&&["failed","policy_rejected"].includes(report.status)){const retry=await api("admin/retry-failed",{submission_id:job.submission_id,harness_hash:job.harness_hash,image_digest:config.image_digest});if(retry.requeued)stats.requeued=(stats.requeued||0)+1}
   }
  }
  console.log("VERIFICATION_BATCH "+JSON.stringify(stats));

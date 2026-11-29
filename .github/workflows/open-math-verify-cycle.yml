@@ -32,4 +32,8 @@ jobs:
         env:
           OM_ADMIN_TOKEN: ${{ secrets.OM_ADMIN_TOKEN }}
           OM_VERIFICATION_REGISTRY: ${{ vars.OM_VERIFICATION_REGISTRY }}
-        run: node cloudflare-rh/scripts/verify-open-math-batch.mjs --registry "$OM_VERIFICATION_REGISTRY" --limit 5
+          OM_ENABLE_FAILED_RETRY: ${{ vars.OM_ENABLE_FAILED_RETRY }}
+        run: |
+          args=()
+          if [ "$OM_ENABLE_FAILED_RETRY" = "true" ]; then args+=(--retry-failed); fi
+          node cloudflare-rh/scripts/verify-open-math-batch.mjs --registry "$OM_VERIFICATION_REGISTRY" --limit 5 "${args[@]}"
