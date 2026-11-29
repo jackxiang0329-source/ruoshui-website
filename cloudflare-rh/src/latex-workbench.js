@@ -20,7 +20,7 @@ import {searchProject,indexProject} from './latex-index.js';
 import {planTeX,linkedEngineInfo} from './latex-source-plan.js';
 import {importCandidates,importSelection} from './latex-import-plan.js';
 import {addProfile,readProfile,mainProfile,handoffFromProfile,validateHandoff,portableSettings,handoffBlock,requireRootProfile,profileScope} from '../latex-workbench/quick/project-profile.mjs';
-import {compileIdentity,sameCompileInput,createIdleCompile,resultIsCurrent,shouldCompileNext} from './latex-compile-cache.js';
+import {compileIdentity,reusableCompile,boundedCompileRecord,createIdleCompile,resultIsCurrent,shouldCompileNext} from './latex-compile-cache.js';
 const key='rhmath.latex.draft.v1'; // legacy main-file-only backup
 const modes=['tex','markdown'],engines=['auto','pdflatex','xelatex'],templates=['paper','book','notes','exercises','minimal'];
 const example=String.raw`\documentclass[11pt,a4paper]{article}
@@ -382,7 +382,9 @@ $('sharePdf').onclick=async()=>{try{if(pdfFile)await navigator.share({files:[pdf
 async function compileProject(force=false){
  idleCompile.cancel();if(active||ioBusy)return;if(engineGate.busy){status('上一引擎仍在执行或清理，请稍后重试或保存工程后刷新。');return}$('engineProgress').textContent='';if(editing){status('请先保存或关闭正在编辑的子文件。');return}clearResult();
  let p,identity;ioBusy=true;setBusy(true);try{const blocked=handoffBlock(handoff);if(blocked)throw Error(blocked);checkProject(files);p=await prepare();identity=compileIdentity(p,files)}catch(e){status(e.message);return}finally{ioBusy=false;setBusy(false)}
- if(!force&&lastCompile&&lastGood&&sameCompileInput(lastCompile.identity,identity)){showLog(lastCompile.log,p.doc);showAdvice('',lastCompile.log);displayPdf(lastGood,p.name,lastCompile.sync,identity);const warnings=logWarnings(lastCompile.log);if(warnings.length)$('logDetails').open=true;status('PDF 已生成（复用本次会话完全相同的成功输入；未重新运行 TeX）'+(warnings.length?'，仍需处理：'+warnings.join('、'):'。'));$('autoCompileInfo').textContent='输入完全相同，跳过重复编译。';return}
+ if(lastGood&&reusableCompile(lastCompile,identity,force)){showLog(lastCompile.log,p.doc);showAdvice('',lastCompile.log);displayPdf(lastGood,p.name,lastCompile.sync,identity);const warnings=logWarnings(lastCompile.log);if(warnings.length)$('logDetails').open=true;status('PDF 已生成（复用本次会话完全相同的成功输入；未重新运行 TeX）'+(warnings.length?'，仍需处理：'+warnings.join('、'):'。'));$('autoCompileInfo').textContent='输入完全相同，跳过重复编译。';return}
+ // Do not promote a previous success after a failed or cancelled real attempt.
+ lastCompile=null;
  const job={abort:new AbortController(),timer:null,identity,generation:editGeneration,planWarnings:p.warnings,isolated:$('isolatedCompile').checked};active=job;setBusy(true);
  job.timer=setTimeout(()=>{if(active===job)stop('编译超时（240 秒）。请检查网络、宏包和字体后重试。')},240000);
  try{
@@ -401,14 +403,14 @@ async function compileProject(force=false){
   }
   if(active!==job)return;
   if(!resultIsCurrent(job,active,editGeneration)){
-   if(result.success&&pdfValid(result.pdf)){const oldFile=new File([result.pdf],p.name.replace(/\.tex$/i,'.pdf'),{type:'application/pdf'});rememberLastGood(oldFile,p.name,p.engine);if(lastGood)lastCompile={identity,log:String(result.log||''),sync:boundedSync(result.syncTexData)};status('旧快照编译成功；当前稿件已变化，未更新当前 PDF。'+(lastGood?'旧结果可在上次成功结果区下载。':'旧结果超过会话保存上限。'))}
+   if(result.success&&pdfValid(result.pdf)){const oldFile=new File([result.pdf],p.name.replace(/\.tex$/i,'.pdf'),{type:'application/pdf'});rememberLastGood(oldFile,p.name,p.engine);if(lastGood)lastCompile=boundedCompileRecord(identity,lastGood,result.log,boundedSync(result.syncTexData));status('旧快照编译成功；当前稿件已变化，未更新当前 PDF。'+(lastGood?'旧结果可在上次成功结果区下载。':'旧结果超过会话保存上限。'))}
    else status('旧快照编译失败；当前稿件已变化，不展示旧错误定位。');
    return;
   }
   showLog(result.log,p.doc);showAdvice(result.error,result.log);
   if(!result.success){$('logDetails').open=true;status('编译失败：'+latexProblem(result.error,result.log||''));return}
   const bytes=result.pdf;if(!pdfValid(bytes))throw Error('引擎未返回完整 PDF 文件。');
-  displayPdf(bytes,p.name,result.syncTexData,identity);rememberLastGood(pdfFile,p.name,p.engine);if(lastGood)lastCompile={identity,log:logText,sync:currentSync};$('autoCompileInfo').textContent='真实引擎编译完成。';const warnings=logWarnings(logText);if(warnings.length)$('logDetails').open=true;status(warnings.length?'PDF 已生成，但仍需处理：'+warnings.join('、')+'。请检查日志。':'PDF 已生成。请核对数学内容和排版。');
+  displayPdf(bytes,p.name,result.syncTexData,identity);rememberLastGood(pdfFile,p.name,p.engine);if(lastGood)lastCompile=boundedCompileRecord(identity,lastGood,logText,currentSync);$('autoCompileInfo').textContent='真实引擎编译完成。';const warnings=logWarnings(logText);if(warnings.length)$('logDetails').open=true;status(warnings.length?'PDF 已生成，但仍需处理：'+warnings.join('、')+'。请检查日志。':'PDF 已生成。请核对数学内容和排版。');
  }catch(e){if(active===job){if(resultIsCurrent(job,active,editGeneration)){showAdvice(e?.message||String(e),logText);status('编译失败：'+(e?.message||String(e)));$('logDetails').open=true}else status('旧快照编译未完成；当前稿件未被修改。')}}
  finally{release(job);if(active===job){const next=shouldCompileNext(job,editGeneration,$('autoCompile').checked);active=null;$('engineProgress').textContent='';setBusy(false);if(next){$('autoCompileInfo').textContent='已合并新修改，等待自动编译。';queueAutoCompile()}else if(!pdfFile)$('autoCompileInfo').textContent=job.generation!==editGeneration?'当前稿件需要重新编译。':'编译未成功；不会自动反复重试。'}}
 }

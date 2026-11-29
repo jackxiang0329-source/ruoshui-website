@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {compileIdentity,sameCompileInput,createIdleCompile,resultIsCurrent,shouldCompileNext} from '../cloudflare-rh/src/latex-compile-cache.js';
+import {compileIdentity,sameCompileInput,createIdleCompile,resultIsCurrent,shouldCompileNext,reusableCompile,boundedCompileRecord,MAX_REUSE_BYTES} from '../cloudflare-rh/src/latex-compile-cache.js';
 const main={doc:'source',name:'main.tex',engine:'xelatex'},file=new Blob(['test']),files=new Map([['a.tex',file]]),id=compileIdentity(main,files);
 assert.ok(sameCompileInput(id,compileIdentity(main,files)));
 assert.ok(!sameCompileInput(id,compileIdentity({...main,doc:'new'},files)));
@@ -26,3 +26,14 @@ assert.equal(shouldCompileNext(job,6,false),false);
 job.abort.abort();
 assert.equal(resultIsCurrent(job,job,5),false);
 assert.equal(shouldCompileNext(job,6,true),false);
+
+const prior=boundedCompileRecord(id,{size:100},'log','synctex');
+assert.equal(reusableCompile(prior,id),prior);
+assert.equal(reusableCompile(prior,id,true),null);
+assert.equal(reusableCompile(null,id),null);
+assert.equal(reusableCompile(prior,compileIdentity({...main,engine:'pdflatex'},new Map([['a.tex',file]]))),null);
+assert.equal(boundedCompileRecord(id,{size:MAX_REUSE_BYTES},'x',null),null);
+assert.equal(boundedCompileRecord(id,{size:MAX_REUSE_BYTES-4},'x','y').sync,'y');
+assert.equal(boundedCompileRecord(id,{size:0},'',null),null);
+assert.equal(boundedCompileRecord(id,{size:MAX_REUSE_BYTES-2},'x','y'),null);
+console.log('Compile cache eligibility and combined PDF/log/SyncTeX size budget passed.');

@@ -3,9 +3,12 @@
 export const MAX_RESULT=30*1024*1024;
 export function rememberResult(result,generation,valid){
  if(!valid(result))return null;
- const log=String(result.log||''),sync=result.synctex?.byteLength?new Uint8Array(result.synctex instanceof Uint8Array?result.synctex.slice():result.synctex.slice(0)):null;
- if(result.pdf.byteLength+(sync?.byteLength||0)+log.length*2>MAX_RESULT)return null;
- return {generation,pdf:result.pdf.slice(),synctex:sync,log,success:true,exitCode:0};
+ const log=String(result.log||''),raw=result.synctex;
+ if(!(result.pdf instanceof Uint8Array))return null;
+ if(raw!=null&&!(raw instanceof Uint8Array)&&!(raw instanceof ArrayBuffer))return null;
+ if(result.pdf.byteLength+(raw?.byteLength||0)+log.length*2>MAX_RESULT)return null;
+ const sync=raw?.byteLength?(raw instanceof Uint8Array?new Uint8Array(raw):new Uint8Array(raw.slice(0))):null;
+ return {generation,pdf:new Uint8Array(result.pdf),synctex:sync,log,success:true,exitCode:0};
 }
 export function cachedResult(cache,generation){
  if(!cache||cache.generation!==generation)return null;

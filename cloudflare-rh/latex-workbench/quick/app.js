@@ -133,6 +133,7 @@ async function compile(force=false){
   save();void persistNow();
   const previous=force?null:cachedResult(resultCache,editGeneration);
   if(previous){publishResult(previous,compilePathPlan([...files.keys()],selected,$("compileScope").value),true);return}
+  resultCache=null; // A failed/cancelled real attempt must not revive the older result.
   const snapshot=compileSnapshot(files,selected,{scope:$("compileScope").value,engine:$("engine").value,collection:$("collection").value,biber:$("biber").checked,bibtex:$("bibtex").checked,index:$("index").checked},editGeneration);
   const {engine,collection}=snapshot.settings,classes={xe:XeLatex,pdf:PdfLatex,lua:LuaLatex};
   const runner=new BusyTexRunner(runnerOptions(collection,p=>{if(current&&job===current&&!current.cancelled)$("resourceProgress").textContent=progressText(p)}));
@@ -146,8 +147,8 @@ async function compile(force=false){
   if(!currentCompile(current,job,editGeneration)){
    status(pdfOK(result)?"旧快照编译成功；当前稿件已修改，未发布旧 PDF。请重新编译。":"旧快照编译失败；当前稿件已修改，未显示旧日志。请重新编译。");return
   }
-  resultCache=rememberResult(result,editGeneration,pdfOK);
   publishResult(result,snapshot.plan);
+  resultCache=rememberResult(result,editGeneration,pdfOK);
  }catch(e){if(current&&!current.cancelled&&!currentCompile(current,job,editGeneration))status("旧快照未完成；当前稿件未受影响，请重新编译。");else status(e.message)}
  finally{clearTimeout(timer);if(current)$("resourceProgress").textContent="";terminate(current?.runner);const next=needsFollowup(current,editGeneration,$("autoCompile").checked);if(job===current)job=null;busy(false);if(next)queueCompile()}
 }

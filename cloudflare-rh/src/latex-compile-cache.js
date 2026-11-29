@@ -19,3 +19,15 @@ export function createIdleCompile({delay=4000,eligible,run,setTimer=setTimeout,c
 // An edit generation distinguishes the visible draft from the immutable running job.
 export function resultIsCurrent(job,active,generation){return job===active&&!job.abort.signal.aborted&&job.generation===generation}
 export function shouldCompileNext(job,generation,enabled){return !!enabled&&!job.abort.signal.aborted&&job.generation!==generation}
+
+// A retained PDF for downloading is separate from eligibility to reuse a compile result.
+// Starting a real attempt revokes that eligibility, even if the attempt later fails.
+export function reusableCompile(cache,identity,force=false){
+ return !force&&cache&&sameCompileInput(cache.identity,identity)?cache:null;
+}
+export const MAX_REUSE_BYTES=30*1024*1024;
+export function boundedCompileRecord(identity,pdf,log,sync){
+ const text=String(log||''),data=typeof sync==='string'?sync:null;
+ if(!Number.isSafeInteger(pdf?.size)||pdf.size<1||pdf.size+2*text.length+2*(data?.length||0)>MAX_REUSE_BYTES)return null;
+ return {identity,log:text,sync:data};
+}
