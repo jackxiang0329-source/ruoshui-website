@@ -56,5 +56,20 @@ try{
  assert.doesNotMatch(bookLog,/Missing character:|undefined references|Label\(s\) may have changed/i);
  assert.equal(bookPdf.subarray(0,5).toString(),"%PDF-");assert.ok(bookPdf.subarray(-2048).toString().trimEnd().endsWith("%%EOF"));
  console.log("ctexbook XeLaTeX + Fandol: true PDF ("+bookPdf.length+" bytes), Chinese text, TOC and cross-reference verified.");
+ // One complete Chinese book pipeline: both Unicode engines, chapter refs, Biber and MakeIndex together.
+ for(const engine of ["xelatex","lualatex"]){
+  const dir=join(work,"combined-"+engine);await cp(join(root,"combined"),dir,{recursive:true});
+  function runCombined(command,args){const r=spawnSync(command,args,{cwd:dir,encoding:"utf8",timeout:240000,maxBuffer:8*1024*1024});if(r.error||r.status!==0)throw Error(command+" failed: "+(r.error?.message||"")+"\n"+(r.stdout||"").slice(-4000)+"\n"+(r.stderr||"").slice(-4000));return r.stdout}
+  runCombined("latexmk",["-norc","-"+engine,"-interaction=nonstopmode","-halt-on-error","-no-shell-escape","main.tex"]);
+  const pdf=await readFile(join(dir,"main.pdf")),log=await readFile(join(dir,"main.log"),"utf8"),aux=await readFile(join(dir,"main.aux"),"utf8"),bbl=await readFile(join(dir,"main.bbl"),"utf8"),ind=await readFile(join(dir,"main.ind"),"utf8"),toc=await readFile(join(dir,"main.toc"),"utf8");
+  const plain=runCombined("pdftotext",["-enc","UTF-8","main.pdf","-"]).replace(/\s+/gu,"");
+  assert.equal(pdf.subarray(0,5).toString(),"%PDF-");assert.ok(pdf.subarray(-2048).toString().trimEnd().endsWith("%%EOF"));
+  for(const marker of ["中文数学联合验收","基本不等式","定理1.1","由式(1.1)得到结论","参见文献[1]","TheTeXbook","RHMathInequality,2","RHMathIntegral,3"])assert.ok(plain.includes(marker),engine+" combined PDF missing: "+marker);
+  assert.match(aux,/\\newlabel\{eq:basic\}\{\{1\.1\}\{2\}/);assert.match(aux,/\\newlabel\{thm:basic\}\{\{1\.1\}\{2\}/);
+  assert.ok(bbl.includes("\\entry{knuth1984}"));assert.ok(toc.includes("基本不等式"));
+  for(const marker of ["RHMath Inequality, 2","RHMath Integral, 3"])assert.ok(ind.includes(marker));
+  assert.doesNotMatch(log,/Missing character:|undefined references|Citation[^\n]*undefined|Please \(re\)run Biber|Rerun to get cross-references right|Label\(s\) may have changed/i);
+  console.log(engine+" combined book + Biber + MakeIndex: "+pdf.length+" bytes; text, cross-references, bibliography and index verified");
+ }
  console.log("Native fixture acceptance passed; does not prove browser WASM or production hosting.");
 }finally{await rm(work,{recursive:true,force:true})}
