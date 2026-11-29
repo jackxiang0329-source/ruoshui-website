@@ -385,6 +385,48 @@ with sync_playwright() as p:
             assert set(z.namelist())==set(bib_entries)
             assert z.read("main.tex")==bib_main
         print("Classic BibTeX/TOC snapshot, reference numbering and export isolation verified",flush=True)
+        # Same real project with explicit Biber and standard MakeIndex.
+        biber_main=bib_main.replace(b"\\documentclass[openany]{book}\n",b"\\documentclass[openany]{book}\n\\usepackage{makeidx}\n\\usepackage[backend=biber,style=numeric,sorting=nyt]{biblatex}\n\\addbibresource{refs.bib}\n\\makeindex\n").replace(b"\\bibliographystyle{plain}\n\\bibliography{refs}\n",b"\\printbibliography\n\\printindex\n")
+        biber_entries=dict(bib_entries)
+        biber_entries["main.tex"]=biber_main
+        biber_entries["chapters/first.tex"]+=b"\\index{AlphaTerm}\n"
+        biber_entries["chapters/second.tex"]+=b"\\index{BetaTerm}\n"
+        biber_zip=io.BytesIO()
+        with zipfile.ZipFile(biber_zip,"w",zipfile.ZIP_DEFLATED) as z:
+            for name,data in biber_entries.items():
+                z.writestr(name,data)
+        chapter_page.locator("#zip").set_input_files({"name":"biber-index.zip","mimeType":"application/zip","buffer":biber_zip.getvalue()})
+        expect(chapter_page.locator("#status")).to_have_text("ZIP 工程已导入：4 个文件",timeout=20000)
+        chapter_page.check("#biber")
+        chapter_page.check("#index")
+        chapter_page.check("#retainAux")
+        compile_pdf(chapter_page,"pdf","extra",("FirstMarker[1]","SecondMarker[2]","AlphaBook","BetaBook","AlphaTerm","BetaTerm"),allow_review=True)
+        expect(chapter_page.locator("#auxInfo")).to_contain_text("已保留 6 个实际")
+        chapter_page.click("#scanChapters")
+        chapter_page.select_option("#edit","chapters/second.tex")
+        chapter_page.fill("#source",biber_entries["chapters/second.tex"].decode("ascii").replace("SecondMarker","SecondMarkerEdited"))
+        chapter_page.select_option("#chapterTrial","chapters/second")
+        chapter_page.click("#compile")
+        expect(chapter_page.locator("#status")).to_contain_text("分章试编 PDF 已生成",timeout=930000)
+        expect(chapter_page.locator("#auxInfo")).to_contain_text("不重新运行 Biber")
+        expect(chapter_page.locator("#auxInfo")).to_contain_text("不重新运行 MakeIndex")
+        expect(chapter_page.locator("#biber")).to_be_checked()
+        expect(chapter_page.locator("#index")).to_be_checked()
+        with chapter_page.expect_download() as dl:
+            chapter_page.click("#download")
+        plain=subprocess.run(["pdftotext","-enc","UTF-8",str(dl.value.path()),"-"],check=True,capture_output=True,encoding="utf-8").stdout
+        compact=re.sub(r"\s+","",plain)
+        for token in ("Chapter2","SecondMarkerEdited[2]","Seechapter1","AlphaBook","BetaBook","AlphaTerm","BetaTerm"):
+            assert token in compact,token
+        assert "FirstMarker" not in plain
+        assert not re.search(r"^\d+\.\s+(?:biber|makeindex)\s",chapter_page.locator("#passInfo").inner_text(),re.M)
+        with chapter_page.expect_download() as dl:
+            chapter_page.click("#exportZip")
+        with zipfile.ZipFile(dl.value.path()) as z:
+            assert set(z.namelist())==set(biber_entries)
+            assert z.read("main.tex")==biber_main
+        print("Biber and MakeIndex actual output snapshot, partial PDF and export isolation verified",flush=True)
+
 
 
     finally:
