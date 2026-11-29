@@ -10,21 +10,23 @@ concurrency:
   cancel-in-progress: false
 jobs:
   replenish:
-    if: ${{ vars.OM_ENABLE_AUTONOMOUS_RESEARCH == 'true' }}
+    if: ${{ vars.OM_ENABLE_AUTONOMOUS_RESEARCH == 'true' && vars.OM_ENABLE_AUTOMATIC_VERIFICATION == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
       - name: Health and approved queue only
         env:
           OM_ADMIN_TOKEN: ${{ secrets.OM_ADMIN_TOKEN }}
+          OM_VERIFICATION_REGISTRY: ${{ vars.OM_VERIFICATION_REGISTRY }}
         run: |
           set -euo pipefail
           test -n "$OM_ADMIN_TOKEN"
+          test -n "$OM_VERIFICATION_REGISTRY"
           curl --fail --silent --show-error --max-time 20 https://rhmath.pages.dev/api/open-math/local/health
           curl --fail --silent --show-error --max-time 100 -X POST -H "Authorization: Bearer $OM_ADMIN_TOKEN" -H 'Content-Type: application/json' -d '{"limit":20}' https://rhmath.pages.dev/api/open-math/local/admin/replenish
   research:
     needs: replenish
-    if: ${{ vars.OM_ENABLE_AUTONOMOUS_RESEARCH == 'true' }}
+    if: ${{ vars.OM_ENABLE_AUTONOMOUS_RESEARCH == 'true' && vars.OM_ENABLE_AUTOMATIC_VERIFICATION == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:
