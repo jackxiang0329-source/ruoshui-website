@@ -54,7 +54,7 @@ services:
         bind:
           create_host_path: false
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; r=urllib.request.urlopen(urllib.request.Request('http://127.0.0.1:8070/0/rhmath-health.json',method='HEAD'),timeout=5); assert r.status==200 and r.headers.get('X-RHMath-TexLive')=='2026'"]
+      test: ["CMD", "python", "-c", "import urllib.request; r=urllib.request.urlopen(urllib.request.Request('http://127.0.0.1:8070/0/rhmath-health.json',method='HEAD'),timeout=5); assert r.status==200 and r.headers.get('X-RHMath-TexLive')=='2026' and r.headers.get('X-RHMath-Engine-Routing')=='1'"]
       interval: 30s
       timeout: 8s
       retries: 3
