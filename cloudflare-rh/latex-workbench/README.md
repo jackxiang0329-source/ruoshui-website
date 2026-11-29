@@ -84,4 +84,20 @@ BusyTeX 接口复核：TeXlyre 固定提交 `697759981a2a7291fdd3855ea6e09cc6ca5
 
 快速编译器默认关闭此选项。用户确认后仅向本部署同源 `/rhmath-texlive` 传递 BusyTeX 1.4.1 的 `remoteEndpoint`；上游协议为 GET /<format_id>/<filename>，返回文件字节与 fileid 响应头。不会接受任意 URL、从 ZIP 恢复选项、开启 shell escape 或主动上传完整稿件；文件查找请求可能包含稿件相关名称及网络元数据。切换选项关闭空闲自动编译，远程结果不复用缓存。刷新或更换完整工程后重新确认。
 
-管理员需独立部署兼容的 TeX Live 2026 资源服务，参考 https://github.com/TeXlyre/texlyre-busytex-build/tree/main/texlive-server ，先审计并固定实际兼容版本，挂载只读 texmf-dist（含正确的 busytex-fontindex.txt 等字体资产），限制资源请求速率、体积及路径、审计日志隐私。不要挂载用户论文或秘密目录。通过已有同源 HTTPS 反向代理将 /rhmath-texlive/ 去掉前缀转发至该内部服务的 /，保留 fileid 和上游协议状态码；禁止向外部域名跳转，不转发浏览器 Cookie 或 Authorization，不提供通用 URL 代理。默认 Nginx/Compose 未配置此路由，因此默认仍不可使用。仅在隔离测试环境验证资源协议、字体与三引擎真实编译后开放生产；并非现成完整 TeX Live 服务，未确认 Elegant 原版字体可用。
+管理员需独立部署兼容的 TeX Live 2026 资源服务，参考 https://github.com/TeXlyre/texlyre-busytex-build/tree/main/texlive-server ，先审计并固定实际兼容版本，挂载只读 texmf-dist（含正确的 busytex-fontindex.txt 等字体资产），限制资源请求速率、体积及路径、审计日志隐私。不要挂载用户论文或秘密目录。通过已有同源 HTTPS 反向代理将 /rhmath-texlive/ 去掉前缀转发至该内部服务的 /，保留 fileid 和上游协议状态码；禁止向外部域名跳转，不转发浏览器 Cookie 或 Authorization，不提供通用 URL 代理。默认 Compose 不启动资源服务，因此该路由在未启用服务时不可用。仅在隔离测试环境验证资源协议、字体与三引擎真实编译后开放生产；并非现成完整 TeX Live 服务，未确认 Elegant 原版字体可用。
+
+### 独立只读资源服务实现
+
+本仓库的 `texlive_server.py` 实现受限的 BusyTeX 文件查询协议（参考固定上游 `TeXlyre/texlyre-busytex-build@d45c17bf9e9cff60b1092024730561b51777d453` 的实际 server.py；不存在返回 404，而非其 README 所述 301）。只允许 ASCII basename，支持精确文件名及部分 kpse 格式扩展名补全；大小写不敏感，重名按排序后的树遍历首次匹配，非完整 kpathsea 查找。忽略 doc/source、符号链接、空文件和超过 64 MiB 的单文件；最多 16 个并发处理线程。仅挂载管理员信任、不可变的 texmf-dist；绝不可包含论文、密钥或任意用户目录。服务启动检查 tex/fonts 与 busytex-fontindex.txt 存在，不自动下载或生成 TeX Live 2026 资源，也不证明版本或字体索引内容正确。应使用与 WASM 匹配的 TeX Live 2026 全量树及上游生成的字体索引。管理员变更资源需重启服务重建索引。
+
+启用（在本目录运行）：
+
+```sh
+RHMATH_TEXMF_ROOT=/absolute/path/to/texmf-dist docker compose --profile texlive up -d --build
+curl -fI http://127.0.0.1:4173/rhmath-texlive/26/busytex-fontindex.txt
+curl -fI http://127.0.0.1:4173/rhmath-texlive/26/article.cls
+```
+
+资源容器不绑定宿主机端口，使用非 root、只读根文件系统和只读绑定挂载。Nginx 固定转发到内部 texlive:8070，限制请求方法、路径、速率，不转发浏览器请求头或正文，关闭本路由访问日志；默认部署不启动资源容器。上层代理仍需配置隐私日志策略和访问控制。Python 基础镜像标签暂未固定 digest，不承诺位级可复现。默认离线模式不需要此服务。服务缺失时按需模式无法工作。
+
+本机 Python HTTP 测试验证真实响应字节、fileid、HEAD、字体索引、404、路径穿越、符号链接、超限文件与非法参数；在本机已有（未验证为 2026）的 texmf-dist 索引出 161387 个不同名称，找到 article.cls 和 amsmath.sty。尚未完成 Docker 实际构建、Nginx 代理联调、2026 资源安装或浏览器 WASM 远程宏包及字体实编；不能据此宣称 Elegant 或任意宏包已通过。
