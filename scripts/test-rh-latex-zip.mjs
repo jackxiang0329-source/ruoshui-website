@@ -7,13 +7,28 @@ async function checkZip(src,files,mode){
   let archived,released=false;
   const el=tag=>({tag,textContent:"",disabled:false,addEventListener(k,f){this[k]=f},setAttribute(){},click(){downloads.push(this.download)},remove(){}});
   const document={getElementById:id=>el(id),querySelector:()=>({closest:()=>({before:(...items)=>controls.push(...items)})}),createElement:el,body:{append(){}}};
-  const fetcher=async(path,opts)=>{requested.push(path);if(opts.redirect!=="error"||opts.credentials!=="same-origin")throw Error("非预期请求方式");const name=path.split("/latex/examples/")[1];const bad=mode==="html"&&name==="sections/proof.tex";const missing=mode==="missing"&&name==="references.bib";return {ok:!missing,headers:{get:()=>bad?"text/html":"text/plain"},arrayBuffer:async()=>encode(bad?"<html>oops":files[name]).buffer}};
+  let cancelled=false,releasedReader=false;
+  const fetcher=async(path,opts)=>{
+    requested.push(path);
+    if(opts.redirect!=="error"||opts.credentials!=="same-origin")throw Error("非预期请求方式");
+    const name=path.split("/latex/examples/")[1],target=name==="sections/proof.tex";
+    const bad=mode==="html"&&target,missing=mode==="missing"&&name==="references.bib";
+    const payload=target&&mode==="empty"?new Uint8Array(0):target&&mode==="invalid-utf8"?new Uint8Array([0xff]):target&&mode==="oversize-stream"?new Uint8Array(1048577):encode((bad||target&&mode==="disguised-html")?"<html>oops":files[name]);
+    const response={ok:!missing,headers:{get:k=>k==="content-type"?(bad?"text/html":"text/plain"):k==="content-length"&&target&&mode==="oversize-header"?"1048577":null},arrayBuffer:async()=>payload.buffer};
+    if(mode==="stream"||target&&mode==="oversize-stream"){
+      const chunks=[payload.subarray(0,Math.min(32,payload.length)),payload.subarray(Math.min(32,payload.length))];
+      response.body={getReader:()=>({async read(){return chunks.length?{done:false,value:chunks.shift()}:{done:true}},async cancel(){cancelled=true},releaseLock(){releasedReader=true}})};
+      response.arrayBuffer=async()=>{throw Error("流式读取不应退回 arrayBuffer")};
+    }
+    return response;
+  };
   const url={createObjectURL:b=>{archived=b.parts[0];return "blob:test"},revokeObjectURL:()=>{released=true}};
   const BlobMock=class{constructor(parts){this.parts=parts}};
   const Decoder=class{decode(b){return decode(b)}};
   new Function("document","location","fetch","URL","Blob","AbortSignal","TextDecoder","setTimeout",src)(document,{origin:"https://rhmath.pages.dev"},fetcher,url,BlobMock,{timeout:()=>null},Decoder,f=>f());
   if(controls.length!==2)throw Error("按钮或状态节点缺失");await controls[0].click();
-  if(mode!=="ok"){if(archived||downloads.length||!controls[1].textContent.includes("逐个下载")||controls[0].disabled)throw Error("异常响应未被拒绝");return;}
+  if(mode!=="ok"&&mode!=="stream"){if(mode==="oversize-stream"&&(!cancelled||!releasedReader))throw Error("超限流未取消或释放");if(archived||downloads.length||!controls[1].textContent.includes("逐个下载")||controls[0].disabled)throw Error("异常响应未被拒绝");return;}
+  if(mode==="stream"&&!releasedReader)throw Error("正常流未释放");
   if(downloads[0]!=="rhmath-latex-acceptance.zip"||!released||controls[0].disabled||requested.length!==3)throw Error("下载生命周期不完整");
   const v=new DataView(archived.buffer),end=archived.length-22;
   if(v.getUint32(end,true)!==0x06054b50||v.getUint16(end+10,true)!==3)throw Error("ZIP 结束记录无效");
@@ -32,5 +47,5 @@ async function checkZip(src,files,mode){
 const base=new URL("../cloudflare-rh/public/latex/",import.meta.url);
 const source=await readFile(new URL("workbench.js",base),"utf8");
 const files={};for(const name of ["main.tex","sections/proof.tex","references.bib"])files[name]=await readFile(new URL("examples/"+name,base),"utf8");
-for(const mode of ["ok","html","missing"])await checkZip(source,files,mode);
-console.log("LaTeX ZIP regression: 3/3 passed (mock browser, not WASM compilation)");
+for(const mode of ["ok","stream","html","disguised-html","missing","empty","invalid-utf8","oversize-header","oversize-stream"])await checkZip(source,files,mode);
+console.log("LaTeX ZIP regression: 9/9 passed (mock browser, not WASM compilation)");
