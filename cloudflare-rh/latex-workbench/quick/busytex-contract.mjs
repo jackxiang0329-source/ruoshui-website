@@ -100,8 +100,25 @@ export function passReport(logs){
  }
  return {text:rows.join('\n'),warnings};
 }
+// Exact filenames from TeX's actual error records; not speculative package names.
+export function missingResources(log){
+ const text=boundedLog(log).text,found=new Set();
+ const pattern=/\b(?:LaTeX Error:\s*)?File\s+[\x60'‘“"]([^'’”"\r\n]{1,240})['’”"]\s+not found\b/gi;
+ for(const m of text.matchAll(pattern)){
+  const name=m[1].trim();
+  if(!name||/[\x00-\x1f\x7f]/.test(name))continue;
+  found.add(name);
+  if(found.size>=32)break;
+ }
+ return [...found];
+}
 export function resultQualityWarnings(result){
- return [...resultWarnings(result?.log,result?.error),...passReport(result?.logs).warnings];
+ const warnings=[...resultWarnings(result?.log,result?.error),...passReport(result?.logs).warnings];
+ const sources=[result?.log,...(Array.isArray(result?.logs)?result.logs.slice(0,64).map(x=>x?.log):[])];
+ const names=new Set();
+ for(const source of sources){for(const name of missingResources(source)){names.add(name);if(names.size>=32)break}if(names.size>=32)break}
+ for(const name of names)warnings.push({code:'missing-resource',message:'TeX 报告缺少文件：'+name+'。请核对工程附件、宏包集或同源按需资源服务；文件缺失不一定代表宏包未安装。'});
+ return warnings;
 }
 export function reusableResult(result){
  return !resultQualityWarnings(result).some(w=>w.code!=='layout');
