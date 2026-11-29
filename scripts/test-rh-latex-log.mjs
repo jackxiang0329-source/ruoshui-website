@@ -1,0 +1,17 @@
+import assert from 'node:assert/strict';
+import {parseDiagnostics} from '../cloudflare-rh/src/latex-log.js';
+const paths=['main.tex','chapters/proof.tex','chapters/中文 证明.tex'];
+const source='./chapters/proof.tex:2: Undefined control sequence.\nl.2 \\RHMathUndefinedCommand';
+assert.deepEqual(parseDiagnostics(source,paths).located,[{path:'chapters/proof.tex',line:2,message:'Undefined control sequence.',kind:'error'}]);
+assert.equal(parseDiagnostics(source,paths).unlocated.length,0);
+assert.equal(parseDiagnostics('"./chapters/中文 证明.tex":3: LaTeX Warning: test',paths).located[0].kind,'warning');
+assert.equal(parseDiagnostics('/tmp/chapters/proof.tex:2: error',paths).located.length,0);
+assert.equal(parseDiagnostics('! Undefined control sequence.\nl.2 \\bad',paths).located.length,0);
+assert.equal(parseDiagnostics('! Undefined control sequence.\nl.2 \\bad',paths).unlocated.length,1);
+assert.equal(parseDiagnostics(source+'\n'+source,paths).located.length,1);
+assert.equal(parseDiagnostics('LaTeX Warning: Reference undefined',paths).unlocated[0].kind,'warning');
+assert.equal(parseDiagnostics('main.tex:0: error',paths).located.length,0);
+assert.equal(parseDiagnostics('main.tex:1000001: error',paths).located.length,0);
+assert.equal(parseDiagnostics('x'.repeat(410000)+'\n'+source,paths).truncated,true);
+assert.equal(parseDiagnostics('x'.repeat(410000)+'\n'+source,paths).located[0].line,2);
+console.log('Explicit diagnostic path, ambiguous error safety, deduplication and log bounds passed.');

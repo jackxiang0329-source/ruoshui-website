@@ -42,24 +42,7 @@ export function rootProject(entries){
  if(first&&entries.every(([name])=>name.startsWith(first+'/')))return entries.map(([name,bytes])=>[name.slice(first.length+1),bytes]);
  return entries;
 }
-export function diagnostics(log,paths,main){
- const known=new Map(paths.map(p=>[p,p])),out=[],seen=new Set();
- function add(path,line,message){
-  if(!known.has(path)||!Number.isSafeInteger(line)||line<1||line>1000000||out.length>=30)return;
-  const m=String(message).trim().slice(0,260),key=path+':'+line+':'+m;
-  if(!m||seen.has(key))return;seen.add(key);out.push({path,line,message:m});
- }
- let last='';
- for(const row of String(log).slice(-200000).split(/\r?\n/)){
-  const m=row.match(/^\s*(?:\.\/)?(.+?\.(?:tex|sty|cls|bib|bst|ltx|tikz)):(\d+):\s*(.+)$/i);
-  if(m){add(m[1],Number(m[2]),m[3]);last='';continue}
-  if(row.startsWith('!'))last=row.slice(1);
-  // Unqualified TeX l.N output may come from a child file: do not guess for multi-file projects.
-  const n=row.match(/^l\.(\d+)\s*(.*)$/);
-  if(n&&paths.length===1){add(main,Number(n[1]),last||n[2]);last=''}
- }
- return out;
-}
+export {parseDiagnostics as diagnostics} from './latex-log.js';
 export function lineRange(source,line){
  if(!Number.isSafeInteger(line)||line<1)return null;
  let start=0;for(let n=1;n<line;n++){const i=source.indexOf('\n',start);if(i<0)return null;start=i+1}

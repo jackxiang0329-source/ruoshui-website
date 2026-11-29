@@ -12,8 +12,8 @@ assert.throws(()=>checkPaths(['chapters','chapters/a.tex']));
 await assert.rejects(unpack(zipSync({'../main.tex':e.encode('bad')})));
 await assert.rejects(unpack(zipSync({'a.tex':new Uint8Array(MAX_EXTRAS+1024*1024+1)})));
 await assert.rejects(unpack(Uint8Array.of(1,2,3)));
-assert.deepEqual(diagnostics('./sections/proof.tex:12: Undefined control sequence\n/other/a.tex:1: no\n! error\nl.8 bad',['main.tex','sections/proof.tex'],'main.tex'),[{path:'sections/proof.tex',line:12,message:'Undefined control sequence'}]);
-assert.equal(diagnostics('! error\nl.8 bad',['main.tex'],'main.tex')[0].line,8);
+assert.deepEqual(diagnostics('./sections/proof.tex:12: Undefined control sequence\n/other/a.tex:1: no\n! error\nl.8 bad',['main.tex','sections/proof.tex']).located,[{path:'sections/proof.tex',line:12,message:'Undefined control sequence',kind:'error'}]);
+assert.equal(diagnostics('! error\nl.8 bad',['main.tex']).located.length,0);
 assert.deepEqual(lineRange('a\nbc\nd',2),[2,4]);assert.equal(lineRange('a',2),null);
 console.log('RHMath LaTeX project ZIP and diagnostics regression passed (Node, not WASM).');
 

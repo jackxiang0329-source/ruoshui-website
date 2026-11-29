@@ -61,11 +61,23 @@ function clearResult(){
  $('preview').hidden=true;$('preview').removeAttribute('src');$('pdfActions').hidden=true;
  $('pdfDownload').removeAttribute('href');$('pdfOpen').removeAttribute('href');
  if(pdfUrl)URL.revokeObjectURL(pdfUrl);pdfUrl=null;pdfFile=null;
- logText='';$('compileAdvice').replaceChildren();$('diagnostics').replaceChildren();$('log').textContent='暂无日志。';$('downloadLog').disabled=true;
+ logText='';$('compileAdvice').replaceChildren();$('diagnostics').replaceChildren();$('diagnosticSummary').textContent='';$('log').textContent='暂无日志。';$('downloadLog').disabled=true;
 }
 function invalidate(){editGeneration++;idleCompile.cancel();clearIndex();$('projectNotes').replaceChildren();clearResult();status(active&&!active.probe?'正在编译旧快照；当前稿件有新修改，旧结果不会覆盖新稿件。':'稿件或项目已更新，请重新编译。旧 PDF 仅可在上次成功结果区下载。');scheduleSave();editor?.refresh()}
 function showAdvice(error,log){const root=$('compileAdvice');root.replaceChildren();for(const item of compileAdvice(error,log)){const li=document.createElement('li');li.textContent=item.text;root.append(li)}}
-function showLog(s){logText=String(s||'');$('log').textContent=logText||'引擎未返回日志。';$('downloadLog').disabled=!logText;const root=$('diagnostics');root.replaceChildren();const p=mainName();for(const d of diagnostics(logText,[p,...files.keys()],p)){const b=document.createElement('button');b.type='button';b.textContent=d.path+':'+d.line+' · '+d.message;b.onclick=()=>{if(active||ioBusy)return;if(d.path===p){if($('mode').value!=='tex'||prepare().doc!==$('source').value){status('行号对应生成的 TeX，请下载生成源码核对。');return}jump($('source'),d.line)}else void openDependency(d.path,d.line)};root.append(b)}}
+function showLog(s,compiledDoc){
+ logText=String(s||'');$('log').textContent=logText||'引擎未返回日志。';$('downloadLog').disabled=!logText;
+ const root=$('diagnostics');root.replaceChildren();const p=mainName(),generation=editGeneration;
+ const report=diagnostics(logText,[p,...files.keys()]);
+ $('diagnosticSummary').textContent='可定位 '+report.located.length+' 条；未定位 '+report.unlocated.length+' 条（各最多 40 条）。'+(report.truncated?'日志过长，分析首尾各 20 万字符。':'')+' 未定位错误请查阅完整日志，不猜测源码行。';
+ for(const d of report.located){
+  const b=document.createElement('button');b.type='button';b.textContent=(d.kind==='warning'?'警告':'错误')+' · '+d.path+':'+d.line+' · '+d.message;
+  b.onclick=()=>{if(active||ioBusy||generation!==editGeneration)return;if(d.path===p){if($('mode').value!=='tex'||compiledDoc!==$('source').value){status('行号对应生成的 TeX，请下载编译用 .tex 核对。');return}jump($('source'),d.line)}else if(editing){status('请先保存或关闭子文件编辑，再使用诊断定位。')}else void openDependency(d.path,d.line)};
+  root.append(b)
+ }
+ for(const d of report.unlocated){const item=document.createElement('p');item.className='muted';item.textContent=(d.kind==='warning'?'未定位警告：':'未定位错误：')+d.message;root.append(item)}
+}
+
 function download(data,name,type){const u=URL.createObjectURL(new Blob([data],{type}));const a=document.createElement('a');a.href=u;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(u),30000)}
 function settings(){return {source:$('source').value,mode:$('mode').value,engine:$('engine').value,template:$('template').value,mainFile:mainName()}}
 function prepare(allowLua=false){
@@ -215,7 +227,7 @@ function applySnapshot(raw){
  if(data.edit){editing=data.edit.path;$('dependencyName').textContent=editing;$('dependencyText').value=data.edit.text;$('dependencyEditor').hidden=false;$('dependencyEditor').closest('details').open=true}
  clearZip();drawFiles();clearResult();$('template').disabled=s.mode!=='markdown';dirty=false;sequence++;editor?.refresh();
 }
-$('dependencyText').addEventListener('input',()=>{clearIndex();scheduleSave()});
+$('dependencyText').addEventListener('input',()=>{clearIndex();$('diagnostics').replaceChildren();$('diagnosticSummary').textContent='子文件草稿已修改；请保存并重新编译后使用诊断定位。';scheduleSave()});
 $('autoSave').onchange=()=>{rememberAuto($('autoSave').checked);if($('autoSave').checked){autoStatus('正在保存当前工程…');void persist(true)}else{clearTimeout(saveTimer);autoStatus('自动保存已暂停。可手动保存或导出 ZIP。')}};
 $('saveDraft').onclick=()=>void persist(true);
 $('restoreDraft').onclick=async()=>{
@@ -341,7 +353,7 @@ $('sharePdf').onclick=async()=>{try{if(pdfFile)await navigator.share({files:[pdf
 async function compileProject(force=false){
  idleCompile.cancel();if(active||ioBusy)return;if(editing){status('请先保存或关闭正在编辑的子文件。');return}clearResult();
  let p,identity;try{p=prepare();checkProject(files);identity=compileIdentity(p,files)}catch(e){status(e.message);return}
- if(!force&&lastCompile&&lastGood&&sameCompileInput(lastCompile.identity,identity)){showLog(lastCompile.log);showAdvice('',lastCompile.log);displayPdf(lastGood,p.name);const warnings=logWarnings(lastCompile.log);if(warnings.length)$('logDetails').open=true;status('PDF 已生成（复用本次会话完全相同的成功输入；未重新运行 TeX）'+(warnings.length?'，仍需处理：'+warnings.join('、'):'。'));$('autoCompileInfo').textContent='输入完全相同，跳过重复编译。';return}
+ if(!force&&lastCompile&&lastGood&&sameCompileInput(lastCompile.identity,identity)){showLog(lastCompile.log,p.doc);showAdvice('',lastCompile.log);displayPdf(lastGood,p.name);const warnings=logWarnings(lastCompile.log);if(warnings.length)$('logDetails').open=true;status('PDF 已生成（复用本次会话完全相同的成功输入；未重新运行 TeX）'+(warnings.length?'，仍需处理：'+warnings.join('、'):'。'));$('autoCompileInfo').textContent='输入完全相同，跳过重复编译。';return}
  const job={abort:new AbortController(),compiler:null,timer:null,identity,generation:editGeneration,planWarnings:p.warnings};active=job;setBusy(true);
  job.timer=setTimeout(()=>{if(active===job)stop('编译超时（240 秒）。请检查网络、宏包和字体后重试。')},240000);
  try{
@@ -372,7 +384,7 @@ async function compileProject(force=false){
    else status('旧快照编译失败；当前稿件已变化，不展示旧错误定位。');
    return;
   }
-  showLog(result.log);showAdvice(result.error,result.log);
+  showLog(result.log,p.doc);showAdvice(result.error,result.log);
   if(!result.success){$('logDetails').open=true;status('编译失败：'+latexProblem(result.error,result.log||''));return}
   const bytes=result.pdf;if(!pdfValid(bytes))throw Error('引擎未返回完整 PDF 文件。');
   displayPdf(bytes,p.name);rememberLastGood(pdfFile,p.name,p.engine);if(lastGood)lastCompile={identity,log:logText};$('autoCompileInfo').textContent='真实引擎编译完成。';const warnings=logWarnings(logText);if(warnings.length)$('logDetails').open=true;status(warnings.length?'PDF 已生成，但仍需处理：'+warnings.join('、')+'。请检查日志。':'PDF 已生成。请核对数学内容和排版。');
