@@ -6,3 +6,5 @@
 #syncCanvas{max-height:80vh;overflow:auto;overscroll-behavior:contain}#syncCanvas canvas{margin:0 auto}#warningList{overflow-wrap:anywhere}
 
 #pdfOutline,#pdfResults{max-height:35vh;overflow:auto;overflow-wrap:anywhere;padding-left:20px}#pdfFirst,#pdfLast{width:72px}#pdfQuery{max-width:100%;box-sizing:border-box}
+
+#projectSearchPanel{border:1px solid #8886;border-radius:8px;padding:8px;margin:8px 0}#projectSearchQuery{min-width:min(320px,100%);max-width:100%;box-sizing:border-box}#projectSearchResults{max-height:240px;overflow:auto;padding-left:28px}#projectSearchResults button{text-align:left;max-width:100%;overflow-wrap:anywhere;white-space:normal;font:13px/1.5 ui-monospace,Consolas,monospace}#projectSearchInfo{font-size:.9em;opacity:.8}
