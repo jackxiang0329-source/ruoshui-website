@@ -1,5 +1,6 @@
 """Read-only BusyTeX resource endpoint; serve a trusted, immutable texmf-dist only."""
 import os
+import json
 import re
 import stat
 import shutil
@@ -48,6 +49,24 @@ def lookup(index, fmt, name):
     return next((index[key + suffix] for suffix in FORMATS.get(fmt, ()) if key + suffix in index), None)
 
 
+HEALTH_PATH = "/0/rhmath-health.json"
+REQUIRED = ("article.cls", "amsmath.sty", "ctexbook.cls", "fontspec.sty", "biblatex.sty", "fandolsong-regular.otf", "busytex-fontindex.txt")
+
+
+def readiness(index, release_file):
+    with open(release_file, "rb") as handle:
+        line = handle.readline(512).decode("ascii", errors="replace").strip()
+    if not re.fullmatch(r"TeX Live \(https://tug\.org/texlive\) version 2026", line):
+        raise ValueError("TeX Live 2026 release marker required")
+    missing = [name for name in REQUIRED if name not in index]
+    if missing:
+        raise ValueError("Missing required resources: " + ", ".join(missing))
+    with index["busytex-fontindex.txt"].open("rb") as handle:
+        if handle.readline(128).strip() != b"busytex-fontindex 1" or not handle.readline(4096).strip():
+            raise ValueError("Invalid or empty BusyTeX font index")
+    return {"protocol": 1, "release": 2026, "resources": len(index)}
+
+
 class ResourceHandler(BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass  # Avoid retaining manuscript-related lookup names.
@@ -59,6 +78,22 @@ class ResourceHandler(BaseHTTPRequestHandler):
         self.serve_resource(False)
 
     def serve_resource(self, send_body):
+        if self.path == HEALTH_PATH:
+            health = self.server.health
+            if health is None:
+                self.send_error(503)
+                return
+            body = json.dumps(health, separators=(",", ":")).encode("ascii")
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("X-RHMath-TexLive", "2026")
+            self.send_header("X-RHMath-Resource-Protocol", "1")
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            if send_body:
+                self.wfile.write(body)
+            return
         match = REQUEST.fullmatch(self.path)
         if not match:
             self.send_error(400)
@@ -93,8 +128,9 @@ class ResourceServer(ThreadingHTTPServer):
     daemon_threads = True
     request_queue_size = 32
 
-    def __init__(self, address, index):
+    def __init__(self, address, index, health=None):
         self.index = index
+        self.health = health
         self.slots = threading.BoundedSemaphore(16)
         super().__init__(address, ResourceHandler)
 
@@ -118,8 +154,7 @@ class ResourceServer(ThreadingHTTPServer):
 
 if __name__ == "__main__":
     index = build_index(os.environ.get("TEXMF_ROOT", "/texmf"))
-    if "busytex-fontindex.txt" not in index:
-        raise SystemExit("Missing BusyTeX font index; generate it from the matching TeX Live tree first")
+    health = readiness(index, os.environ.get("TEXLIVE_RELEASE_FILE", "/release-texlive.txt"))
     print(f"Indexed {len(index)} resource names", flush=True)
-    with ResourceServer(("0.0.0.0", 8070), index) as server:
+    with ResourceServer(("0.0.0.0", 8070), index, health) as server:
         server.serve_forever()
