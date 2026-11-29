@@ -25,6 +25,12 @@
 
 GitHub Actions 工作流 `.github/workflows/deploy-rh-observatory.yml` 需有效的 Cloudflare 账户 ID、Pages Edit API Token（GitHub Secrets）及可用 runner。最终上线状态以 Cloudflare 和 https://rhmath.pages.dev/api/health 的实际响应为准。不要覆盖 sqrs 或其他项目。
 
+### RHMath 原生 LaTeX 编译验收
+
+在已安装 TeX Live、Biber、Poppler（`pdftotext`）及中文 Fandol 字体的环境中，从仓库根目录运行 `node scripts/test-rh-latex-native.mjs`。验收覆盖 pdfLaTeX、XeLaTeX、LuaLaTeX 基础样例及 XeLaTeX/LuaLaTeX 中文多文件论文，检查 PDF 签名、可提取中文文本、数学环境、文献与交叉引用、最终日志和 SyncTeX 压缩文件。失败退出非零；临时编译产物自动清除。只编译可信仓库样例，不应将该脚本用于不可信上传文件或视作安全沙箱。
+
+若希望发布构建必须通过原生编译验收，可设置环境变量 `RHMATH_NATIVE_TEX_ACCEPTANCE=1` 后执行 `node scripts/build-rh.mjs`；默认不启用，避免在未安装 TeX Live 的 Pages 构建环境中误报。原生测试结果不代表 TeXlyre/BusyTeX 浏览器 WASM、独立编辑器部署、Elegant 模板及 SyncTeX 双向界面定位已经通过。
+
 ### 版本与历史
 
 - v3.3.0：山东大学李嘉旻、刘建亚 2026-11-13 条件性哥德巴赫证明专题；新增论文入口、GRH(N) 与谱假设 S/R 证据卡、定理 1.1/1.2、五步证明路线、1+1.9 历史研究和待解任务。50 项研究资料；不将条件性结论视为已解决。原文：https://mrc.sdu.edu.cn/info/1018/2193.htm 。源码提交 498900647ec75faf345e32c28cc26da469a291be。
