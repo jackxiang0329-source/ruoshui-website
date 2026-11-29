@@ -49,15 +49,17 @@ export function snippetEdit(source,start,end,key,mode='tex'){
  if(mode==='markdown'){if(key==='section'){left='## ';right=''}else if(['fraction','integral'].includes(key)){left='$'+left;right+='$'}else if(key==='equation'){left='$$\n';right='\n$$'}else if(key==='align'){left='$$\n\\begin{aligned}\n';right='\n\\end{aligned}\n$$'}else if(key==='matrix'){left='$$\n'+left;right+='\n$$'}else throw Error('定理与证明环境请使用 LaTeX 模式。')}
  return {insert:left+selected+right,selection:[start+left.length,start+left.length+selected.length]};
 }
-export function bindEditor({source,dependency,mode,position,outlineList,query,replacement,findButton,replaceButton,snippet,insertButton,goLine,goButton,notice,onCompile,onSave}){
+export function bindEditor({source,dependency,mode,position,outlineList,query,replacement,findButton,replaceButton,snippet,insertButton,goLine,goButton,syntaxEnabled,syntaxPreview,notice,onCompile,onSave}){
  let field=source,timer=null;
  const currentMode=()=>field===dependency?'tex':mode.value;
  function update(){
   if(field===dependency&&dependency.closest('[hidden]'))field=source;
   const p=cursorPosition(field.value,field.selectionStart);
   position.textContent=(field===source?'主文件':'子文件')+' · 行 '+p.line+' · 列 '+p.column;
-  clearTimeout(timer);timer=setTimeout(drawOutline,180);
+  clearTimeout(timer);timer=setTimeout(()=>{drawOutline();drawHighlight()},180);
  }
+ function drawHighlight(){if(!syntaxEnabled||!syntaxPreview)return;syntaxPreview.hidden=!syntaxEnabled.checked;if(!syntaxEnabled.checked){syntaxPreview.replaceChildren();return}const result=highlightTokens(field.value,currentMode());const frag=document.createDocumentFragment();for(const token of result.tokens){if(token.type==='text')frag.append(document.createTextNode(token.value));else{const span=document.createElement('span');span.className='lx-'+token.type;span.textContent=token.value;frag.append(span)}}if(result.truncated)frag.append(document.createTextNode('\n… 仅高亮前 48000 个字符；原始源码保持完整。'));syntaxPreview.replaceChildren(frag)}
+ if(syntaxEnabled)syntaxEnabled.onchange=drawHighlight;
  function drawOutline(){
   outlineList.replaceChildren();
   for(const item of outline(field.value,currentMode())){
@@ -90,4 +92,17 @@ export function bindEditor({source,dependency,mode,position,outlineList,query,re
  goButton.onclick=()=>jump(goLine.value);
  mode.addEventListener('change',update);update();
  return {refresh:update};
+}
+
+export function highlightTokens(source,mode='tex',limit=48000){
+ const input=String(source),s=input.slice(0,limit),tokens=[];
+ const re=mode==='markdown'?/^(?:#{1,6})[ \t]+[^\r\n]*|\\[a-zA-Z@]+\*?|\\[^\r\n]|\$\$?|\{|\}/gm:/\\[a-zA-Z@]+\*?|\\[^\r\n]|%[^\r\n]*|\$\$?|\{|\}|\[|\]/g;
+ let at=0;
+ for(const m of s.matchAll(re)){
+  if(m.index>at)tokens.push({type:'text',value:s.slice(at,m.index)});
+  const v=m[0],type=v.startsWith('\\')?'command':v.startsWith('%')?'comment':v.startsWith('$')?'math':v.startsWith('#')?'heading':'brace';
+  tokens.push({type,value:v});at=m.index+v.length;
+ }
+ if(at<s.length)tokens.push({type:'text',value:s.slice(at)});
+ return {tokens,truncated:input.length>s.length};
 }

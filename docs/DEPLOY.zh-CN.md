@@ -49,7 +49,7 @@ GitHub Actions 工作流 `.github/workflows/deploy-rh-observatory.yml` 需有效
 
 增加原创中文论文、标准 book 类书稿、竞赛讲义、TikZ 示例工程；另提供明确标注需自行提供合法依赖的 ElegantBook 自定义入口，不冒充原版 Elegant 模板。新增静态资源提示（input/include/图片/bib 文件）、文献索引工具提示、引用和字体日志告警及 PDF 文件头尾检查。外部 TeXlyre 链接不传输稿件。所有模板均须实际浏览器验收，PDF 头尾检查不替代真实 PDF 解析。
 
-已选择性整合研究分支的独立 TeXlyre/BusyTeX Docker 配方、三引擎、BibTeX/Biber/MakeIndex、SyncTeX 下载、样例与浏览器验收至主线，未合并数据库或研究语料。主站通过独立地址及手动 ZIP 迁移，不自动传稿；大体积资源不进入 Pages。参见 `cloudflare-rh/latex-workbench/README.md`。实际 Docker 构建、浏览器 WASM 三引擎及文献验收、独立公网部署尚未确认。新增可编译 TeX 工程 ZIP（Markdown 先转为 TeX，不修改原稿），独立版优先识别完整文档作为主文件，提供 ElegantBook/Note/Paper、Unicode、文献及索引设置建议，须用户确认，未分发原版类文件。原生 TeX Live 2025/dev 的真实验收记录见 `cloudflare-rh/latex-workbench/native-evidence.json`；与 TeX Live 2026 浏览器验收分开。
+已选择性整合研究分支的独立 TeXlyre/BusyTeX Docker 配方、三引擎、BibTeX/Biber/MakeIndex、SyncTeX 下载、样例与浏览器验收至主线，未合并数据库或研究语料。主站通过独立地址及手动 ZIP 迁移，不自动传稿；大体积资源不进入 Pages。参见 `cloudflare-rh/latex-workbench/README.md`。实际 Docker 构建、浏览器 WASM 三引擎及文献验收、独立公网部署尚未确认。本机工程库支持最多 12 份命名完整副本、合计 64 MiB；另存、打开、删除均为 IndexedDB 事务，不修改旧副本，不提供跨设备同步。源码语法高亮为独立阅读区，保留原生编辑器和输入法兼容，不宣称 Monaco 已集成。新增可编译 TeX 工程 ZIP（Markdown 先转为 TeX，不修改原稿），独立版优先识别完整文档作为主文件，提供 ElegantBook/Note/Paper、Unicode、文献及索引设置建议，须用户确认，未分发原版类文件。原生 TeX Live 2025/dev 的真实验收记录见 `cloudflare-rh/latex-workbench/native-evidence.json`；与 TeX Live 2026 浏览器验收分开。
 
 ### 定时采集说明
 

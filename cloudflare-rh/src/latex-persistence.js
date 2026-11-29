@@ -50,3 +50,41 @@ export function saveProject(snapshot,expected){
  return transact('readwrite',(store,current)=>{checkRevision(current,expected);store.put({...snapshot,revision,savedAt:new Date().toISOString()},KEY);return revision});
 }
 export function deleteProject(expected){return transact('readwrite',(store,current)=>{checkRevision(current,expected);store.delete(KEY);return null})}
+
+const COPY_PREFIX='copy:',MAX_COPIES=12,MAX_COPY_BYTES=64*1024*1024;
+export function checkpointName(value){
+ const name=String(value).trim().normalize('NFC');
+ if(!name||name.length>80||/[\x00-\x1f\x7f]/.test(name))throw Error('工程名称须为 1—80 个有效字符。');
+ return name;
+}
+export function snapshotBytes(s){
+ validateSnapshot(s);
+ return enc.encode(s.settings.source).length+s.files.reduce((n,f)=>n+f.blob.size,0)+(s.edit?enc.encode(s.edit.text).length:0);
+}
+export function checkCheckpointBudget(records,bytes){
+ if(records.length>=MAX_COPIES||records.reduce((n,r)=>n+r.bytes,0)+bytes>MAX_COPY_BYTES)throw Error('本机工程库已达 12 份或 64 MiB 上限；请导出旧工程并删除不需要的副本。');
+}
+function copyKey(id){
+ if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id))throw Error('无效的本机工程编号。');
+ return COPY_PREFIX+id;
+}
+function copies(mode,fn){
+ return open().then(db=>new Promise((resolve,reject)=>{
+  let tx,output,error;
+  try{
+   tx=db.transaction(STORE,mode);const store=tx.objectStore(STORE);
+   const req=store.getAll(IDBKeyRange.bound(COPY_PREFIX,COPY_PREFIX+'\uffff'));
+   req.onsuccess=()=>{try{output=fn(store,req.result)}catch(e){error=e;tx.abort()}};
+   req.onerror=()=>{error=req.error};
+   tx.oncomplete=()=>{db.close();resolve(output)};
+   tx.onabort=()=>{db.close();reject(error||tx.error||Error('本机工程库事务失败。'))};
+  }catch(e){db.close();reject(e)}
+ }));
+}
+export function listCheckpoints(){return copies('readonly',(_store,rows)=>rows.map(({id,name,bytes,createdAt})=>({id,name,bytes,createdAt})).sort((a,b)=>b.createdAt.localeCompare(a.createdAt)))}
+export function addCheckpoint(name,snapshot){
+ name=checkpointName(name);const bytes=snapshotBytes(snapshot),id=crypto.randomUUID(),createdAt=new Date().toISOString();
+ return copies('readwrite',(store,rows)=>{checkCheckpointBudget(rows,bytes);store.add({id,name,bytes,createdAt,snapshot},copyKey(id));return id});
+}
+export function readCheckpoint(id){const key=copyKey(id);return copies('readonly',(_store,rows)=>{const row=rows.find(r=>copyKey(r.id)===key);if(!row)throw Error('工程副本不存在。');return validateSnapshot(row.snapshot)})}
+export function removeCheckpoint(id){const key=copyKey(id);return copies('readwrite',(store,rows)=>{if(!rows.some(r=>copyKey(r.id)===key))throw Error('工程副本不存在。');store.delete(key)})}

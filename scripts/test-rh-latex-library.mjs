@@ -1,0 +1,16 @@
+import assert from 'node:assert/strict';
+import {checkpointName,snapshotBytes,checkCheckpointBudget} from '../cloudflare-rh/src/latex-persistence.js';
+import {highlightTokens} from '../cloudflare-rh/src/latex-editor.js';
+assert.equal(checkpointName('  数学书稿  '),'数学书稿');
+assert.throws(()=>checkpointName(' '));assert.throws(()=>checkpointName('x'.repeat(81)));assert.throws(()=>checkpointName('a\nb'));
+assert.doesNotThrow(()=>checkCheckpointBudget([],64*1024*1024));
+assert.throws(()=>checkCheckpointBudget([],64*1024*1024+1));assert.throws(()=>checkCheckpointBudget(Array.from({length:12},()=>({bytes:0})),0));
+assert.throws(()=>checkCheckpointBudget([{bytes:64*1024*1024}],1));
+const s={schema:1,settings:{source:'中文',mode:'tex',engine:'auto',template:'paper',mainFile:'main.tex'},files:[{path:'a.tex',blob:new Blob(['abc'])}],edit:{path:'a.tex',text:'甲'}};
+assert.equal(snapshotBytes(s),12);
+const raw='\\section{数学}\n% comment\n$x^2$ <script> \\% escaped';
+const result=highlightTokens(raw);assert.equal(result.tokens.map(x=>x.value).join(''),raw);
+assert.equal(result.tokens.find(x=>x.type==='comment').value,'% comment');assert.ok(result.tokens.some(x=>x.type==='command'&&x.value==='\\%'));
+assert.equal(highlightTokens('# Title','markdown').tokens[0].type,'heading');
+assert.equal(highlightTokens('abcdef','tex',3).truncated,true);
+console.log('RHMath named copies, size limits and safe highlighting logic passed.');
