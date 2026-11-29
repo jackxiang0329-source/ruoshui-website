@@ -47,3 +47,19 @@ assert.equal(assessCompileLog(clean+'\n[RHMath：中间日志已省略]\n'+clean
 assert.equal(assessCompileLog(clean+'\n'+'x\n'.repeat(2200000)).reusable,false);
 assert.equal(assessCompileLog(clean+'\nLaTeX Warning: Font information').reusable,true);
 console.log('Conservative PDF log quality and cache eligibility checks passed.');
+
+const crossSources=[['main.tex','\\documentclass{article}\\input{setup}\\begin{document}\\input parts/body\n\\end{document}'],['setup.tex','\\usepackage[backend=bibtex]{biblatex}\\addbibresource{refs.bib}'],['parts/body.tex','\\printbibliography']];
+const crossNotes=inspectProject(crossSources,['main.tex','setup.tex','parts/body.tex','refs.bib']);
+assert.ok(crossNotes.some(x=>x.file==='parts/body.tex'&&x.text.includes('BibTeX 后端')));
+assert.ok(!crossNotes.some(x=>x.text.includes('默认 Biber')));
+assert.ok(!crossNotes.some(x=>x.kind==='dependency'));
+const pass=inspectProject([['main.tex','\\PassOptionsToPackage{backend=bibtex}{biblatex}\\RequirePackage{biblatex}\\printbibliography']],['main.tex']);
+assert.ok(pass.some(x=>x.text.includes('BibTeX 后端')));
+const conflict=inspectProject([...crossSources,['other.sty','\\RequirePackage[backend=biber]{biblatex}']],['main.tex','setup.tex','parts/body.tex','refs.bib','other.sty']);
+assert.ok(conflict.some(x=>x.text.includes('冲突')));
+assert.ok(!conflict.some(x=>x.text.includes('BibTeX 后端')));
+assert.ok(inspectProject([['main.tex','\\documentclass[bibend=bibtex]{elegantbook}\\printbibliography']],['main.tex','elegantbook.cls']).some(x=>x.text.includes('BibTeX 后端')));
+assert.equal(inspectProject([['main.tex','\\verb|\\input{missing}| % \\input{missing}\n\\\\input{missing}\n\\begin{Verbatim}\n\\input{missing}\n\\end{Verbatim}']],['main.tex']).length,0);
+assert.ok(inspectProject([['main.tex','\\input parts/missing']],['main.tex']).some(x=>x.kind==='dependency'&&x.text.includes('parts/missing')));
+assert.equal(inspectProject([['main.tex','\\input ../outside\n\\input \\macro']],['main.tex']).length,0);
+console.log('Reachable project bibliography backend and literal dependency guidance passed.');
