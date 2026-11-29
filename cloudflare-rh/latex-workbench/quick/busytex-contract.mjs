@@ -3,7 +3,7 @@
 export function runnerOptions(collection,onDownloadProgress){
  if(!['basic','recommended','extra'].includes(collection))throw Error('无效宏包集');
  const base='/texlyre/core/busytex';
- return {busytexBasePath:base,engineMode:'combined',preloadDataPackages:[base+'/texlive-'+collection+'.js'],catalogDataPackages:[],onDownloadProgress};
+ return {busytexBasePath:base,engineMode:'combined',preloadDataPackages:[base+'/texlive-'+collection+'.js'],catalogDataPackages:[],initRetries:0,onDownloadProgress};
 }
 export function compileOptions(snapshot){
  const {biber,bibtex,index}=snapshot.settings;
@@ -64,6 +64,26 @@ export function resultWarnings(log,error=''){
  if(String(error||'').trim())warnings.push({code:'engine-error',message:'引擎同时返回错误信息。'});
  return warnings;
 }
+// BusyTeX 1.4.1 LogEntry records carry real command and exit_code, not inferred phases.
+// Do not expose auxiliary document contents; only bounded local diagnostics.
+export function passReport(logs){
+ const warnings=[],rows=[];
+ if(!Array.isArray(logs)||!logs.length)return {text:'',warnings};
+ if(logs.length>64)warnings.push({code:'passes-truncated',message:'编译轮次记录超过显示上限，无法完整核验。'});
+ for(const [i,entry] of logs.slice(0,64).entries()){
+  if(!entry||typeof entry!=='object'){warnings.push({code:'pass-invalid',message:'编译轮次记录格式异常。'});continue}
+  const cmd=typeof entry.cmd==='string'?entry.cmd.slice(0,400).replace(/[\r\n\t]+/g,' '):'未提供命令';
+  const code=Number.isSafeInteger(entry.exit_code)?entry.exit_code:null;
+  const font=typeof entry.missfontlog==='string'?entry.missfontlog.trim():'';
+  rows.push((i+1)+'. '+cmd+' | 退出码：'+(code===null?'未知':code)+(font?' | 字体诊断：'+font.slice(0,500).replace(/[\r\n\t]+/g,' '):''));
+  if(code===null||code!==0)warnings.push({code:'pass-exit',message:'第 '+(i+1)+' 轮退出码异常或缺失，请核对编译日志。'});
+  if(font)warnings.push({code:'pass-font',message:'第 '+(i+1)+' 轮返回字体诊断记录，请检查字体依赖。'});
+ }
+ return {text:rows.join('\n'),warnings};
+}
+export function resultQualityWarnings(result){
+ return [...resultWarnings(result?.log,result?.error),...passReport(result?.logs).warnings];
+}
 export function reusableResult(result){
- return !resultWarnings(result?.log,result?.error).some(w=>w.code!=='layout');
+ return !resultQualityWarnings(result).some(w=>w.code!=='layout');
 }
