@@ -14,11 +14,14 @@ export function packageEndpoint(enabled,origin){
  if(typeof origin!=='string'||!(/^(?:https:\/\/(?:[a-z0-9.-]+|\[[0-9a-f:]+\])|http:\/\/(?:localhost|127\.0\.0\.1|\[::1\]))(?::[0-9]{1,5})?$/i.test(origin)))throw Error('按需宏包服务仅允许同源 HTTPS 或本机 HTTP');
  return origin+REMOTE_PACKAGE_PATH;
 }
-// HEAD only: no project contents, no large response body, no redirects.
-export async function probePackageService(origin,fetcher,signal){
- const url=packageEndpoint(true,origin)+'/0/rhmath-health.json';
- const response=await fetcher(url,{method:'HEAD',cache:'no-store',credentials:'omit',redirect:'error',signal});
- if(response.status!==200||response.headers.get('X-RHMath-TexLive')!=='2026'||response.headers.get('X-RHMath-Resource-Protocol')!=='1'||!/^application\/json(?:;|$)/i.test(response.headers.get('Content-Type')||''))throw Error('按需资源服务未就绪或协议不兼容（需要 TeX Live 2026）');
+// HEAD only: fixed public resource names, no manuscript contents, no redirects.
+export async function probePackageService(origin,fetcher,signal,engine){
+ if(!['xe','pdf','lua'].includes(engine))throw Error('按需资源预检需要明确编译引擎');
+ const base=packageEndpoint(true,origin),options={method:'HEAD',cache:'no-store',credentials:'omit',redirect:'error',signal};
+ const response=await fetcher(base+'/0/rhmath-health.json',options);
+ if(response.status!==200||response.headers.get('X-RHMath-TexLive')!=='2026'||response.headers.get('X-RHMath-Resource-Protocol')!=='1'||response.headers.get('X-RHMath-Engine-Routing')!=='1'||!/^application\/json(?:;|$)/i.test(response.headers.get('Content-Type')||''))throw Error('按需资源服务未就绪或协议不兼容（需要 TeX Live 2026 及三引擎路由）');
+ const resource=await fetcher(base+'/'+engine+'/26/article.cls',options),size=resource.headers.get('Content-Length')||'';
+ if(resource.status!==200||resource.headers.get('fileid')!=='article.cls'||!/^application\/octet-stream(?:;|$)/i.test(resource.headers.get('Content-Type')||'')||!/^[1-9][0-9]{0,8}$/.test(size)||Number(size)>64*1024*1024)throw Error('当前引擎的基础宏包读取预检失败：article.cls');
  return true;
 }
 export function compileOptions(snapshot,origin){
