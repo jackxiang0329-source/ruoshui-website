@@ -1,11 +1,11 @@
 import {BusyTexRunner,XeLatex,PdfLatex,LuaLatex} from "texlyre-busytex";
 import {pathOf,validate,pdfOK,LIMIT,diagnostics,lineRange,checkNewPath,editChanged,chooseMain,suggestProjectProfile} from "./policy.mjs";
 import {packZip,unpackZip} from "./zip.mjs";
-import {loadProject,saveProject,clearProject,revisionOf,autoPreference} from "./persistence.mjs";
+import {loadProject,saveProject,clearProject,revisionOf,autoPreference,hasUnsavedChanges} from "./persistence.mjs";
 import "./style.css";
 const $=id=>document.getElementById(id),enc=new TextEncoder(),dec=new TextDecoder();
 const sample="\\documentclass{article}\n\\usepackage{amsmath}\n\\begin{document}\n\\[\\sum_{k=1}^n k=\\frac{n(n+1)}2.\\]\n\\end{document}\n";
-let files=new Map(),selected="",editing="",baseline="",job=null,urls=[],loading=false,persistTimer=null,persistQueue=Promise.resolve(),persistRevision=0,storedRevision=null,localPersistenceEnabled=true,storageBlocked=false;
+let files=new Map(),selected="",editing="",baseline="",job=null,urls=[],loading=false,persistTimer=null,persistQueue=Promise.resolve(),persistRevision=0,storedRevision=null,localPersistenceEnabled=true,storageBlocked=false,editGeneration=0,savedGeneration=0;
 const AUTO_KEY="rhmath.quick.autosave.enabled";
 function preference(){try{return autoPreference(localStorage.getItem(AUTO_KEY))}catch{return true}}
 function rememberPreference(on){try{localStorage.setItem(AUTO_KEY,on?"1":"0")}catch{}}
@@ -19,13 +19,13 @@ function show(main){selected=main;$("main").replaceChildren(...[...files.keys()]
 function editFile(path){const text=new TextDecoder("utf-8",{fatal:true}).decode(files.get(path));editing=path;$("edit").value=path;$("source").value=text;baseline=$("source").value;}
 function persistSnapshot(){save();return {version:1,updatedAt:Date.now(),main:selected,editing,settings:{engine:$("engine").value,collection:$("collection").value,biber:$("biber").checked,bibtex:$("bibtex").checked,index:$("index").checked},files:[...files].map(([path,content])=>({path,content}))};}
 function persistNow(manual=false){
- if((!localPersistenceEnabled&&!manual)||storageBlocked||!files.size)return Promise.resolve();
+ if((!localPersistenceEnabled&&!manual)||storageBlocked||!files.size||(!manual&&!hasUnsavedChanges(editGeneration,savedGeneration)))return Promise.resolve();
  let snapshot;try{snapshot=persistSnapshot()}catch(error){showSave("未保存："+error.message+"；请导出 ZIP 备份");return Promise.resolve()}
- const revision=++persistRevision;
- const task=persistQueue.then(async()=>{if(storageBlocked||(!localPersistenceEnabled&&!manual))return;try{storedRevision=await saveProject(snapshot,storedRevision);if(revision===persistRevision)showSave("本机工程已保存 · "+new Date().toLocaleTimeString("zh-CN"))}catch(error){pauseStorage(error)}});
+ const revision=++persistRevision,generation=editGeneration;
+ const task=persistQueue.then(async()=>{if(storageBlocked||(!localPersistenceEnabled&&!manual)||(!manual&&generation===savedGeneration))return;try{storedRevision=await saveProject(snapshot,storedRevision);savedGeneration=generation;if(revision===persistRevision&&editGeneration===generation)showSave("本机工程已保存 · "+new Date().toLocaleTimeString("zh-CN"))}catch(error){pauseStorage(error)}});
  persistQueue=task.catch(error=>pauseStorage(error));return persistQueue;
 }
-function schedulePersist(){if(!localPersistenceEnabled||storageBlocked)return;clearTimeout(persistTimer);showSave("有未保存修改…");persistTimer=setTimeout(()=>{persistTimer=null;void persistNow()},500);}
+function schedulePersist(){editGeneration++;if(!localPersistenceEnabled||storageBlocked)return;clearTimeout(persistTimer);showSave("有未保存修改…");persistTimer=setTimeout(()=>{persistTimer=null;void persistNow()},500);}
 async function restoreProject(){
  const saved=await loadProject();storedRevision=revisionOf(saved);
  if(!saved)return false;
@@ -42,19 +42,19 @@ async function restoreProject(){
 async function clearLocalSnapshot(){
  setAuto(false);rememberPreference(false);clearTimeout(persistTimer);persistTimer=null;
  await persistQueue;++persistRevision;
- try{storedRevision=await clearProject(storedRevision);storageBlocked=false;showSave("本机备份已删除，自动保存关闭。")}catch(error){pauseStorage(error);throw error}
+ try{storedRevision=await clearProject(storedRevision);storageBlocked=false;savedGeneration=-1;showSave("本机备份已删除，自动保存关闭。")}catch(error){pauseStorage(error);throw error}
 }
 function reset(){files=new Map([["main.tex",enc.encode(sample)]]);show("main.tex");clearOutput();status("样例就绪");schedulePersist()}
-$("autoSave").onchange=()=>{if(storageBlocked){setAuto(false);showSave("请先导出 ZIP 并刷新核对另一标签页的工程。");return}setAuto($("autoSave").checked);rememberPreference(localPersistenceEnabled);clearTimeout(persistTimer);if(localPersistenceEnabled)void persistNow();else showSave("自动保存已关闭，可手动保存或导出 ZIP。")};
+$("autoSave").onchange=()=>{if(storageBlocked){setAuto(false);showSave("请先导出 ZIP 并刷新核对另一标签页的工程。");return}setAuto($("autoSave").checked);rememberPreference(localPersistenceEnabled);clearTimeout(persistTimer);if(localPersistenceEnabled)void persistNow(true);else showSave("自动保存已关闭，可手动保存或导出 ZIP。")};
 $("saveLocal").onclick=()=>{if(job||loading)return;if(storageBlocked){showSave("保存已暂停，请先导出 ZIP 并刷新核对。");return}clearTimeout(persistTimer);void persistNow(true)};
 function busy(on){for(const k of ["folder","files","zip","exportZip","main","edit","engine","collection","biber","bibtex","index","compile","reset","source","newPath","newFile","deleteFile","clearLocal","recommendProfile","autoSave","saveLocal"])$(k).disabled=on;$("cancel").disabled=!on||!job}
 async function load(list,folder){if(job||loading)return;loading=true;busy(true);try{save();const next=folder?new Map():new Map(files),incoming=[...list];if(incoming.length>512||incoming.reduce((s,f)=>s+f.size,0)>LIMIT)throw Error("导入超过上限");let projected=[...next.values()].reduce((s,b)=>s+b.byteLength,0);for(const f of incoming){const name=pathOf(folder?f.webkitRelativePath.split("/").slice(1).join("/"):f.name);if(next.has(name)&&!(next.size===1&&name==="main.tex"&&dec.decode(next.get(name))===sample))throw Error("文件已存在："+name);projected+=f.size-(next.get(name)?.byteLength||0);if(projected>LIMIT||(!next.has(name)&&next.size>=512))throw Error("合并后的工程超过上限");const bytes=new Uint8Array(await f.arrayBuffer());if(bytes.byteLength!==f.size)throw Error("文件大小发生变化");next.set(name,bytes)}const root=chooseMain([...next].map(([path,content])=>({path,content})));validate([...next].map(([path,content])=>({path,content})),root);new TextDecoder("utf-8",{fatal:true}).decode(next.get(root));if(folder&&!confirm("导入目录将替换当前工程，是否继续？"))return;files=next;show(root);clearOutput();status("已导入 "+files.size+" 个文件");schedulePersist()}finally{loading=false;busy(false)}}
 for(const key of ["folder","files"])$(key).addEventListener("change",async e=>{try{await load(e.target.files,key==="folder")}catch(err){status(err.message)}finally{e.target.value=""}});
 $("main").addEventListener("change",()=>{try{save();selected=$("main").value;clearOutput();schedulePersist()}catch(e){$("main").value=selected;status(e.message)}});
-$("edit").addEventListener("change",()=>{try{save();editFile($("edit").value);schedulePersist()}catch(e){$("edit").value=editing;status(e.message)}});
+$("edit").addEventListener("change",()=>{try{save();editFile($("edit").value)}catch(e){$("edit").value=editing;status(e.message)}});
 $("reset").onclick=()=>{if(confirm("重置将清除当前工程，是否继续？"))reset()};
 $("zip").addEventListener("change",async e=>{if(job||loading)return;const file=e.target.files[0];if(!file)return;loading=true;busy(true);try{if(file.size>LIMIT+2*1024*1024)throw Error("ZIP 文件过大");const rows=await unpackZip(new Uint8Array(await file.arrayBuffer()));const root=chooseMain(rows);validate(rows,root);new TextDecoder("utf-8",{fatal:true}).decode(rows.find(x=>x.path===root).content);if(!confirm("导入 ZIP 将替换当前工程，是否继续？"))return;files=new Map(rows.map(x=>[x.path,x.content]));show(root);clearOutput();status("ZIP 工程已导入："+files.size+" 个文件");schedulePersist()}catch(err){status(err.message)}finally{loading=false;busy(false);e.target.value=""}});
-$("exportZip").onclick=()=>{try{save();schedulePersist();const bytes=packZip([...files].map(([path,content])=>({path,content})),selected);const url=URL.createObjectURL(new Blob([bytes],{type:"application/zip"}));const a=document.createElement("a");a.href=url;a.download="rhmath-project.zip";a.click();setTimeout(()=>URL.revokeObjectURL(url),30000);status("工程 ZIP 已生成")}catch(e){status(e.message)}};
+$("exportZip").onclick=()=>{try{save();void persistNow();const bytes=packZip([...files].map(([path,content])=>({path,content})),selected);const url=URL.createObjectURL(new Blob([bytes],{type:"application/zip"}));const a=document.createElement("a");a.href=url;a.download="rhmath-project.zip";a.click();setTimeout(()=>URL.revokeObjectURL(url),30000);status("工程 ZIP 已生成")}catch(e){status(e.message)}};
 $("newFile").onclick=()=>{if(job||loading)return;try{
   save();const path=checkNewPath($("newPath").value.trim(),[...files.keys()]);
   const next=new Map(files);next.set(path,new Uint8Array());validate([...next].map(([path,content])=>({path,content})),selected);
@@ -80,7 +80,7 @@ function renderDiagnostics(log){
 function blobLink(id,bytes,mime){const url=URL.createObjectURL(new Blob([bytes],{type:mime}));urls.push(url);$(id).href=url;const stem=selected.split("/").pop().replace(/\.tex$/i,"");$(id).download=stem+({download:".pdf",synctex:".synctex.gz",logDownload:".log"}[id]);$(id).hidden=false;return url}
 $("recommendProfile").onclick=()=>{if(job||loading)return;try{save();const children=[...files].filter(([path,content])=>path!==selected&&/\.(tex|ltx|sty|cls)$/i.test(path)&&content.byteLength<=1024*1024).map(([,content])=>dec.decode(content));const p=suggestProjectProfile(dec.decode(files.get(selected)),children);$("profileInfo").textContent=(p.elegant?"检测到 "+p.elegant+"；原版类、字体和依赖须实际提供。":"检测到常见编译需求。")+" 建议："+p.engine+" / "+p.collection+(p.biber?" / Biber":"")+(p.bibtex?" / BibTeX":"")+(p.index?" / MakeIndex":"")+"；仅为静态建议。";if(p.conflict){$("profileInfo").textContent+=" 检测到可能冲突的文献后端；请手动选择 BibTeX 或 Biber。";return}if(!confirm("应用建议编译设置？不会自动开始编译。"))return;for(const key of ["engine","collection"])$(key).value=p[key];for(const key of ["biber","bibtex","index"])$(key).checked=p[key];invalidate();schedulePersist()}catch(e){status(e.message)}};
 $("cancel").onclick=()=>{if(job){job.cancelled=true;job.runner.terminate();job.reject(Error("已停止编译"))}};
-$("compile").onclick=async()=>{if(job||loading)return;clearOutput();let timer;try{save();schedulePersist();
+$("compile").onclick=async()=>{if(job||loading)return;clearOutput();let timer;try{save();void persistNow();
  const all=[...files].map(([path,content])=>({path,content}));validate(all,selected);
  if($("biber").checked&&$("bibtex").checked)throw Error("Biber 与 BibTeX 请选择其一");
  const engine=$("engine").value,classes={xe:XeLatex,pdf:PdfLatex,lua:LuaLatex},modes={xe:"xetex",pdf:"pdftex",lua:"luahbtex"};

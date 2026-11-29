@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import {revisionOf,requireRevision,autoPreference} from "./persistence.mjs";
+import {revisionOf,requireRevision,autoPreference,hasUnsavedChanges} from "./persistence.mjs";
 assert.equal(revisionOf(null),null);
 assert.equal(revisionOf(undefined),null);
 assert.equal(revisionOf({version:1}),"legacy");
@@ -14,3 +14,8 @@ assert.equal(autoPreference("0"),false);
 assert.equal(autoPreference(null),true);
 assert.equal(autoPreference("1"),true);
 console.log("高级工程版本和保存偏好逻辑测试通过（非真实 IndexedDB 浏览器测试）");
+
+assert.equal(hasUnsavedChanges(0,0),false);
+assert.equal(hasUnsavedChanges(3,2),true);
+assert.equal(hasUnsavedChanges(3,3),false);
+assert.equal(hasUnsavedChanges(0,-1),true);

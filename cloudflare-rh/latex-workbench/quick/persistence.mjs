@@ -37,3 +37,6 @@ export function saveProject(snapshot,expected){
 }
 export function clearProject(expected){return transact("readwrite",(store,current)=>{requireRevision(current,expected);store.delete(KEY);return null})}
 export function autoPreference(value){return value!=="0"}
+
+// Local change tracking: a successful save only covers its captured edit generation.
+export function hasUnsavedChanges(editGeneration,savedGeneration){return editGeneration!==savedGeneration}
