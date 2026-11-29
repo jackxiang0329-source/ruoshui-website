@@ -24,6 +24,7 @@ on:
       - "cloudflare-rh/public/latex/examples/**"
   pull_request:
     paths:
+      - "cloudflare-rh/public/latex/examples/**"
       - ".github/workflows/rhmath-latex-staged-acceptance.yml"
       - "cloudflare-rh/latex-workbench/Dockerfile"
       - "cloudflare-rh/latex-workbench/compose.yaml"
