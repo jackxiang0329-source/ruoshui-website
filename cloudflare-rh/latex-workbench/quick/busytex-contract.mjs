@@ -22,7 +22,9 @@ export async function probePackageService(origin,fetcher,signal){
  return true;
 }
 export function compileOptions(snapshot,origin){
- const {biber,bibtex,index,remotePackages}=snapshot.settings,remoteEndpoint=packageEndpoint(remotePackages,origin);
+ const {biber,bibtex,index,remotePackages,engine}=snapshot.settings,baseEndpoint=packageEndpoint(remotePackages,origin);
+ if(baseEndpoint&&!['xe','pdf','lua'].includes(engine))throw Error('按需宏包模式需要明确编译引擎');
+ const remoteEndpoint=baseEndpoint?baseEndpoint+'/'+engine:undefined;
  return {input:snapshot.input,mainTexPath:snapshot.plan?.engineMain??snapshot.main,additionalFiles:snapshot.additionalFiles,biber,bibtex,makeindex:index,rerun:true,shellEscape:false,shellHandlerScripts:[],verbose:'info',...(remoteEndpoint?{remoteEndpoint}:{})};
 }
 export function permitsLocalCache(settings){return settings?.remotePackages!==true}
