@@ -124,3 +124,10 @@ curl -fsS http://127.0.0.1:4173/rhmath-texlive/0/rhmath-health.json
 报告区分文件缺失/头部无效（missing）及文件存在但未收入字体索引（unlisted）；catalogPresent=false 时没有核验索引成员，不能将空 unlisted 理解为索引通过。Fandol 六个主要 OTF 均须具备有效的 SFNT 文件头及目录记录方可启动；三种 Elegant 字体组独立报告，缺失不阻断普通中文工程。校验上游 busytex-fontindex 1 的 17 列记录、字体面编号和重复记录；不等于完整字形解析、字体族匹配或 PDF 实编。字体索引仍须由对应版本的上游生成器生成，不能用测试记录替代。健康接口 JSON 增加 fontFaces 和 fonts 字段，HEAD 协议不变。
 
 本机真实 TeX Live 2025 树索引 161387 个资源名称，Fandol 6/6、ElegantBook 4/8、ElegantNote 0/8、ElegantPaper 0/8 文件头预检通过；未发现现有 BusyTeX 字体索引。缺失 Heros 和 Termes 各四种字重/字形 OTF；Type1 字体不是原版模板要求的 OTF，不以其冒充。容器中 deb.debian.org DNS 不通，未安装新字体。7 项 Python unittest（包括错误头、重复面、缺字库、未列入索引与旧版本拒绝）全部通过；测试使用合成目录及文件头，仅验证门禁逻辑。两个 Python 文件的远程 Git blob 与本机实际测试源码一致。尚未完成 2026 安装、原版 Elegant 实编或 WASM/生产部署。
+
+
+## 按编译引擎选择同名资源
+
+按需服务在保留旧 /<format_id>/<filename> 与健康接口的同时，新增 /xe/、/pdf/、/lua/ 引擎前缀。客户端按实际编译快照选用固定同源引擎路径；Nginx 仅放行三种固定前缀。一次扫描记录同名资源，按引擎的常规 TeX 输入目录优先级处理冲突（例如 XeLaTeX 的 xelatex/latex/xetex/generic），不优先使用 latex-dev 或其他格式目录。不改变字体/非 TeX 输入资源的原匹配方式。该策略不是完整 kpathsea，不保证任意引擎环境变量、路径依赖或所有格式均完全相同。
+
+本机真实 TeX Live 2025 树：161387 个名称、525 个同名键，其中 322 个 TeX 输入类型冲突键。分别使用 kpsewhich --progname=xelatex/pdflatex/lualatex --format=tex 比较，三引擎各有 319 个在当前树内可对照的结果；旧策略的路径差异分别为 5、4、4，新策略均为 0。Python unittest 8 项通过，包含真实本机 HTTP 对三个引擎的合成同名宏包字节及 fileid、旧路径兼容检查。尚未安装 2026 或完成 WASM 实编；真实原版 Elegant 字体下载仍受网络限制。
