@@ -158,3 +158,10 @@ curl -fsS http://127.0.0.1:4173/rhmath-texlive/0/rhmath-health.json
 默认仍使用上游 180 秒编译限制。显式设置 RHMATH_LONG_COMPILE=1 docker compose build latex（随后在测试环境启动）时，仅对 RHMath quick Vite bundle 的固定 texlyre-busytex 1.4.1 dist/index.js 执行构建期单点补丁：唯一匹配 Compilation timeout 的 setTimeout 180000 改为 600000。版本、模块路径、匹配数或编译器签名不符即构建失败；不得自动放宽匹配。完整 TeXlyre 应用和原始 WASM 数据不修改。前端通过同一个构建配置注入时限，外层编译阶段多 5 秒；初始化与预检不变，取消仍终止独立 Worker。源码归档含配置、锁定上游源码链接和修改说明。
 
 单元测试使用合成 JS 片段验证版本错误、重复匹配、错误模块、未执行补丁及重复执行均拦截；不是发布包构建验证。本机 registry.npmjs.org DNS 不通，未取得实际 npm 1.4.1 发布字节，也无 Docker。此选项仅为实验，必须完成真实构建、超过 180 秒的可控测试工程实编和停止任务测试才能部署；不能据此宣称 10 分钟编译已经上线。浏览器验收等待预算调大以适配可选模式。
+
+
+## 大型书稿分章试编（实验）
+
+高级版新增“识别可试编章节”和全文/单章选择。仅识别主文件正文中的独立字面 \\include{chapters/name} 行，要求对应 .tex 文件位于当前编译根；仅接受 ASCII 安全相对路径及不带扩展名的参数，不改写 \\input、动态宏、已有 \\includeonly 或不明确的 begin-document 行。编译前重新校验选择，在临时主文件的 begin-document 同一行插入 \\includeonly，保持行数与原稿字节、ZIP 及本地保存不变。局部结果明确标记，PDF 文件名带 -partial，不复用成功缓存，手动编译；切换主文件/编译根或替换工程回到全文。没有跨任务 AUX 复用，跳过章节编号、交叉引用、目录、文献和索引可能不完整；并非增量编译或全文定稿。
+
+本机真实 XeLaTeX 原生 ctexbook/Fandol 两章样例，完整编译两轮得到 2 页，临时主文件只试编第二章两轮得到 1 页，pdftotext 确认完整 PDF 同时有第一、二章标记，局部 PDF 只有第二章标记；后者章号从 1 开始，证明不宜用于最终书稿。16 项专项 JS 断言验证临时源、行数、原稿不变、根范围及拒绝情况；本轮未运行完整 Docker/WASM 浏览器验收。
