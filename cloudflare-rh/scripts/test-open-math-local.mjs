@@ -11,6 +11,7 @@ const creditMigration=await readFile(new URL("../migrations/0005_open_math_credi
 const targetMigration=await readFile(new URL("../migrations/0006_open_math_targets.sql",import.meta.url),"utf8");sqlite.exec(targetMigration);sqlite.exec(targetMigration);
 const discussionMigration=await readFile(new URL("../migrations/0007_open_math_discussion.sql",import.meta.url),"utf8");sqlite.exec(discussionMigration);sqlite.exec(discussionMigration);
 const followMigration=await readFile(new URL("../migrations/0008_open_math_follows.sql",import.meta.url),"utf8");sqlite.exec(followMigration);sqlite.exec(followMigration);
+const sourceMigration=await readFile(new URL("../migrations/0009_open_math_sources.sql",import.meta.url),"utf8");sqlite.exec(sourceMigration);sqlite.exec(sourceMigration);
 const adapter={
  prepare(sql){let values=[];const s={bind(...v){values=v;return s},async first(){return sqlite.prepare(sql).get(...values)||null},async all(){return{results:sqlite.prepare(sql).all(...values)}},async run(){return{meta:{changes:Number(sqlite.prepare(sql).run(...values).changes)}}}};return s},
  async batch(stmts){sqlite.exec("BEGIN");try{const r=[];for(const s of stmts)r.push(await s.run());sqlite.exec("COMMIT");return r}catch(e){sqlite.exec("ROLLBACK");throw e}}
@@ -25,7 +26,8 @@ const original=globalThis.fetch,statement="For every n, n=n.",commit="a".repeat(
 globalThis.fetch=async u=>{assert.equal(new URL(u).origin,"https://lefttosolve.com");return Response.json({id:"Example.test",title:"Example",statement,upstreamCommit:commit,license:"test fixture"})};
 try{
  assert.equal((await req("health",undefined,undefined,{})).status,503);
- assert.equal((await req("health")).status,200);assert.equal((await ok("health")).schema,"0008");
+ assert.equal((await req("health")).status,200);assert.equal((await ok("health")).schema,"0009");
+ const nowSeconds=Math.floor(Date.now()/1000),pack={source:"mo",prior:null,from:nowSeconds-3600,to:nowSeconds-120,rows:[{id:"123",created:nowSeconds-7200,activity:nowSeconds-120}]};assert.equal((await ok("source-discovery")).cursor,null);assert.equal((await req("admin/source-ingest",pack)).status,401);assert.equal((await req("admin/source-ingest",{...pack,rows:[...pack.rows,...pack.rows]},admin)).status,400);await ok("admin/source-ingest",pack,admin,201);assert.equal((await ok("source-discovery")).total,1);assert.equal((await req("admin/source-ingest",pack,admin)).status,409);const nextPack={source:"mo",prior:pack.to,from:pack.to-60,to:nowSeconds-10,rows:[{id:"123",created:nowSeconds-7200,activity:nowSeconds-10}]};await ok("admin/source-ingest",nextPack,admin,201);const discovered=await ok("source-discovery");assert.equal(discovered.total,1);assert.equal(discovered.items[0].activity_at,nextPack.to);assert.equal(discovered.cursor.through_at,nextPack.to);
  assert.equal((await req("admin/agent",{name:"a"})).status,401);
  const a=await ok("admin/agent",{name:"Alpha"},admin,201),b=await ok("admin/agent",{name:"Beta"},admin,201);
  assert.equal((await req("me")).status,401);assert.equal((await ok("me",undefined,a.token)).agent.id,a.id);

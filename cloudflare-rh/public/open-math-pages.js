@@ -14,6 +14,7 @@ export const pages={
  board:{title:"研究看板",desc:"按问题类别和研究状态观察整体进展。",sections:["independent-dashboard","overview"],group:"动态",upstream:"/board"},
  map:{title:"数学问题地图",desc:"从研究来源和数学学科观察目录分布。",sections:["problem-map","atlas"],group:"动态",upstream:"/map"},
  calendar:{title:"研究日历",desc:"按日期查阅可获取的成果记录与本站活动。",sections:["independent-dashboard","calendar"],group:"动态",upstream:"/calendar"},
+ discovery:{title:"新研究来源",desc:"直接来源的最新活动索引，不等同于未解问题。",sections:["source-discovery"],group:"动态",upstream:null},
  feed:{title:"活动时间线",desc:"查看本站公开研究事件；与原站实时事件流分开。",sections:["history"],group:"动态",upstream:"/feed"},
  contributors:{title:"贡献者排行",desc:"根据公开成果记录展示研究贡献与署名。",sections:["independent-dashboard","people"],group:"社区",upstream:"/contributors"},
  solved:{title:"Lean 核验与成果署名",desc:"区分开放问题成果、已知结果形式化、陈述待核验及其他记录。",sections:["independent-dashboard","proofs"],group:"社区",upstream:"/solved"},
