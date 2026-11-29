@@ -7,7 +7,7 @@ import {addProfile,readProfile} from "./project-profile.mjs";
 import {loadProject,saveProject,clearProject,revisionOf,autoPreference,hasUnsavedChanges} from "./persistence.mjs";
 import "./style.css";
 import {bindSyncView} from "./sync-view.js";
-import {runnerOptions,compileOptions,progressText,syncArtifact,resultQualityWarnings,passReport,resultReport,reusableResult,permitsLocalCache} from "./busytex-contract.mjs";
+import {runnerOptions,compileOptions,progressText,syncArtifact,resultQualityWarnings,passReport,resultReport,reusableResult,permitsLocalCache,probePackageService} from "./busytex-contract.mjs";
 import {rememberResult,cachedResult,idleScheduler,needsFollowup} from "./compile-session.mjs";
 const $=id=>document.getElementById(id),enc=new TextEncoder(),dec=new TextDecoder();
 const sample="\\documentclass{article}\n\\usepackage{amsmath}\n\\begin{document}\n\\[\\sum_{k=1}^n k=\\frac{n(n+1)}2.\\]\n\\end{document}\n";
@@ -70,7 +70,7 @@ async function restoreProject(){
  const settings=saved.settings;
  if(!settings||!["project","main"].includes(settings.scope??"project")||!["xe","pdf","lua"].includes(settings.engine)||!["recommended","basic","extra"].includes(settings.collection)||["biber","bibtex","index"].some(k=>typeof settings[k]!=="boolean"))throw Error("本机保存的编译设置无效");
  if(saved.editing&&restored.has(saved.editing)&&/\.(tex|bib|cls|sty|bst|txt|tikz|csv|md|ltx)$/i.test(saved.editing))utf8.decode(restored.get(saved.editing));
- files=restored;$("remotePackages").checked=false;$("compileScope").value=settings.scope??"project";show(main);$("engine").value=settings.engine;$("collection").value=settings.collection;for(const key of ["biber","bibtex","index"])$(key).checked=settings[key];
+ files=restored;$("remotePackages").checked=false;$("remoteInfo").textContent="按需资源服务关闭。";$("compileScope").value=settings.scope??"project";show(main);$("engine").value=settings.engine;$("collection").value=settings.collection;for(const key of ["biber","bibtex","index"])$(key).checked=settings[key];
  if(saved.editing&&files.has(saved.editing)&&/\.(tex|bib|cls|sty|bst|txt|tikz|csv|md|ltx)$/i.test(saved.editing))editFile(saved.editing);
  clearOutput();status("已恢复本机浏览器自动保存的工程（仅此设备，不云同步）");return true;
 }
@@ -79,7 +79,7 @@ async function clearLocalSnapshot(){
  await persistQueue;++persistRevision;
  try{storedRevision=await clearProject(storedRevision);storageBlocked=false;savedGeneration=-1;showSave("本机备份已删除，自动保存关闭。")}catch(error){pauseStorage(error);throw error}
 }
-function applyImportedSettings(source,profile=null){$("remotePackages").checked=false;const s=importedSettings(source,profile);$("compileScope").value=s.scope;for(const key of ["engine","collection"])$(key).value=s[key];for(const key of ["biber","bibtex","index"])$(key).checked=s[key];$("profileInfo").textContent=profile?.advanced?"已恢复工程配置，请核对宏包与字体。":"新工程未继承旧编译参数；引擎按主文件建议，文献与索引关闭。请点击识别并建议编译设置。"}
+function applyImportedSettings(source,profile=null){$("remotePackages").checked=false;$("remoteInfo").textContent="按需资源服务关闭。";const s=importedSettings(source,profile);$("compileScope").value=s.scope;for(const key of ["engine","collection"])$(key).value=s[key];for(const key of ["biber","bibtex","index"])$(key).checked=s[key];$("profileInfo").textContent=profile?.advanced?"已恢复工程配置，请核对宏包与字体。":"新工程未继承旧编译参数；引擎按主文件建议，文献与索引关闭。请点击识别并建议编译设置。"}
 function reset(){files=new Map([["main.tex",enc.encode(sample)]]);applyImportedSettings(sample);show("main.tex");clearOutput();status("样例就绪");schedulePersist()}
 $("autoSave").onchange=()=>{if(storageBlocked){setAuto(false);showSave("请先导出 ZIP 并刷新核对另一标签页的工程。");return}setAuto($("autoSave").checked);rememberPreference(localPersistenceEnabled);clearTimeout(persistTimer);if(localPersistenceEnabled)void persistNow(true);else showSave("自动保存已关闭，可手动保存或导出 ZIP。")};
 $("saveLocal").onclick=()=>{if(loading)return;if(storageBlocked){showSave("保存已暂停，请先导出 ZIP 并刷新核对。");return}clearTimeout(persistTimer);void persistNow(true)};
@@ -105,7 +105,20 @@ $("deleteFile").onclick=()=>{if(job||loading)return;try{
 }catch(e){status(e.message)}};
 function invalidate(){if(loading)return;clearOutput();status(job?"当前稿件已修改；正在编译旧快照，结果不会覆盖当前稿件。":"工程或编译设置已修改，请重新编译。")}
 $("source").addEventListener("input",()=>{invalidate();schedulePersist();if(!composing)queueCompile()});
-$("remotePackages").onchange=()=>{if(job||loading)return;const enabled=$("remotePackages").checked;if(enabled&&!confirm("按需宏包服务将接收 TeX 查找的文件名（可能含稿件相关名称）、IP 等网络信息；不主动上传整个工程。仅在信任本站部署方时启用。是否继续？")){$("remotePackages").checked=false;return}auto.cancel();$("autoCompile").checked=false;resultCache=null;invalidate();schedulePersist();$("compileInfo").textContent=enabled?"已启用同源按需宏包请求；每次实际编译，不复用结果。":"已关闭按需宏包，恢复本地宏包集。"};
+$("remotePackages").onchange=async()=>{
+ if(job||loading)return;
+ const enabled=$("remotePackages").checked;
+ if(enabled&&!confirm("按需宏包服务将接收 TeX 查找的文件名（可能含稿件相关名称）、IP 等网络信息；不主动上传整个工程。仅在信任本站部署方时启用。是否继续？")){$("remotePackages").checked=false;return}
+ auto.cancel();$("autoCompile").checked=false;
+ if(enabled){
+  loading=true;busy(true);$("remoteInfo").textContent="检查同源资源服务…";
+  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),8000);
+  try{await probePackageService(location.origin,fetch,controller.signal);$("remoteInfo").textContent="资源服务预检通过（不代表实际编译通过）。"}
+  catch(e){$("remotePackages").checked=false;$("remoteInfo").textContent="资源服务不可用，保留本地模式："+(e?.message||String(e));return}
+  finally{clearTimeout(timer);loading=false;busy(false)}
+ }else $("remoteInfo").textContent="按需资源服务关闭。";
+ resultCache=null;invalidate();schedulePersist();$("compileInfo").textContent=enabled?"已启用同源按需宏包请求；每次实际编译，不复用结果。":"已关闭按需宏包，恢复本地宏包集。";
+};
 for(const id of ["engine","collection","biber","bibtex","index","compileScope"])$(id).addEventListener("change",()=>{if(id==="compileScope")scopeInfo();invalidate();schedulePersist()});
 function renderDiagnostics(log,plan){
   const nodes=restoreCompilePaths(diagnostics(log,plan.enginePaths),plan).map(d=>{
