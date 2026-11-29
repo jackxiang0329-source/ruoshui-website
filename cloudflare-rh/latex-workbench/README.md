@@ -41,3 +41,5 @@ curl -f http://127.0.0.1:4173/texlyre/
 `public/latex/examples/index.tex` 是公开自编数学索引样例。原生三引擎各执行首次编译、MakeIndex、再次编译，并检查 `.ind` 和 PDF 文本确实包含 `Cauchy inequality, 1`、`Integral, 2`；不是只检查 PDF 文件存在。`test-native.mjs` 纳入上述回归，`test-browser.py` 对三种 WASM 引擎分别验证相同索引文本。原生实测证据见 `native-evidence.json` 及 `makeindex-evidence.json`；不能替代浏览器验收。高级版设置建议同时检查主文件和 1 MiB 以内的 TeX/样式/类子文件，遇到冲突后端要求手动选择。启动期间锁定编辑控件，避免恢复中的本地数据被用户误覆盖。
 
 高级编译器自动保存采用 IndexedDB 事务内版本比较，拒绝旧标签页覆盖新版本；旧格式快照可读取并在下一次保存时升级版本。新增独立保存状态、手动保存、自动保存开关，清除本机备份后刷新仍关闭自动保存。遇到冲突暂停保存，需先导出当前 ZIP 再刷新核对。浏览器真实双标签页回归测试已加入门禁，尚待实际运行。
+
+实验性 SyncTeX 定位：读取引擎实际返回的 SyncTeX v1 文本或 gzip，限制 24 MiB 解压及 15 万点；仅识别项目根下的文件和标准 PDF 坐标（Unit 1、Magnification 1000、零偏移）。PDF.js 使用固定上游锁定版本及本地资源，点击当前源码行定位 PDF 页及点、双击页面近似回到源码。只处理 x/g/h 点记录，不实现完整 libsynctex 框匹配、旋转/裁切或所有特殊坐标；无匹配时明确提示，源稿变化后立即失效。原生三引擎样例记录已经检查；真实 WASM 输出及浏览器 UI 尚待验收。

@@ -1,0 +1,15 @@
+import assert from 'node:assert/strict';
+import {gzipSync} from 'node:zlib';
+import {parseSync,decodeSync,forwardPoint,reversePoint} from './synctex.mjs';
+const fixture="SyncTeX Version:1\nInput:1:/tmp/rh/./main.tex\nInput:2:/usr/share/texlive/texmf-dist/tex/latex/base/article.cls\nOutput:pdf\nMagnification:1000\nUnit:1\nX Offset:0\nY Offset:0\nContent:\n{1\nh1,3:8799518,8865054:983040,0,0\nx1,3:11162458,8865054\n}1\nInput:5:/tmp/rh/./chapters/part.tex\n{2\nh5,1:8799518,8865054:983040,0,0\nx5,1:11785051,8865054\ng5,1:12003504,8865054\nx5,2:19454600,8865054\nx2,1:11785051,8865054\n}2\nPostamble:\nCount:58\n";
+const paths=['main.tex','chapters/part.tex'];
+const points=parseSync(fixture,paths,'main.tex');
+assert.equal(points.length,6);
+assert.equal(forwardPoint(points,'main.tex',3).page,1);
+const point=forwardPoint(points,'chapters/part.tex',1);assert.equal(point.page,2);assert.ok(Math.abs(point.x-179.153778)<0.01);assert.ok(Math.abs(point.y-134.764618)<0.01);
+assert.equal(reversePoint(points,2,point.x,point.y).path,'chapters/part.tex');assert.equal(reversePoint(points,2,point.x,point.y).line,1);
+assert.equal(forwardPoint(points,'chapters/part.tex',100),null);assert.equal(reversePoint(points,2,0,0),null);
+assert.throws(()=>parseSync(fixture.replace('Unit:1','Unit:2'),paths,'main.tex'));
+assert.throws(()=>parseSync(fixture,paths,'unknown.tex'));
+assert.equal(await decodeSync(new Uint8Array(gzipSync(fixture))),fixture);
+console.log('SyncTeX point records, bounds, source/page mapping and gzip regression passed.');

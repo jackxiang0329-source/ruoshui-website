@@ -3,6 +3,7 @@ import {pathOf,validate,pdfOK,LIMIT,diagnostics,lineRange,checkNewPath,editChang
 import {packZip,unpackZip} from "./zip.mjs";
 import {loadProject,saveProject,clearProject,revisionOf,autoPreference,hasUnsavedChanges} from "./persistence.mjs";
 import "./style.css";
+import {bindSyncView} from "./sync-view.js";
 const $=id=>document.getElementById(id),enc=new TextEncoder(),dec=new TextDecoder();
 const sample="\\documentclass{article}\n\\usepackage{amsmath}\n\\begin{document}\n\\[\\sum_{k=1}^n k=\\frac{n(n+1)}2.\\]\n\\end{document}\n";
 let files=new Map(),selected="",editing="",baseline="",job=null,urls=[],loading=false,persistTimer=null,persistQueue=Promise.resolve(),persistRevision=0,storedRevision=null,localPersistenceEnabled=true,storageBlocked=false,editGeneration=0,savedGeneration=0;
@@ -13,7 +14,8 @@ function showSave(message){$("saveInfo").textContent=message}
 function setAuto(on){localPersistenceEnabled=on;$("autoSave").checked=on;}
 function pauseStorage(error){storageBlocked=true;setAuto(false);clearTimeout(persistTimer);showSave("自动保存已暂停："+error.message+"；请导出 ZIP，再刷新核对。");}
 function status(s){$("status").textContent=s}
-function clearOutput(){for(const u of urls)URL.revokeObjectURL(u);urls=[];$("preview").removeAttribute("src");for(const k of ["download","synctex","logDownload"]){$(k).hidden=true;$(k).removeAttribute("href")}$("log").textContent="";$("diagnostics").replaceChildren()}
+const syncView=bindSyncView({root:$("syncPanel"),canvas:$("syncCanvas"),info:$("syncInfo"),prev:$("syncPrev"),next:$("syncNext"),forward:$("syncForward"),currentSource:()=>({path:editing,line:$("source").value.slice(0,$("source").selectionStart).split("\n").length}),onSource:p=>{if(job||loading)return;try{save();editFile(p.path);const range=lineRange($("source").value,p.line);if(!range)throw Error("定位行号超出源码");$("source").focus();$("source").setSelectionRange(...range);status("已近似定位 "+p.path+":"+p.line)}catch(e){status(e.message)}}});
+function clearOutput(){syncView.clear();for(const u of urls)URL.revokeObjectURL(u);urls=[];$("preview").removeAttribute("src");for(const k of ["download","synctex","logDownload"]){$(k).hidden=true;$(k).removeAttribute("href")}$("log").textContent="";$("diagnostics").replaceChildren()}
 function save(){if(editing&&files.has(editing)&&editChanged(baseline,$("source").value)){const bytes=enc.encode($("source").value);const rows=[...files].map(([path,content])=>({path,content:path===editing?bytes:content}));validate(rows,selected);files.set(editing,bytes);baseline=$("source").value;}}
 function show(main){selected=main;$("main").replaceChildren(...[...files.keys()].filter(x=>/\.tex$/i.test(x)).map(x=>new Option(x,x)));$("main").value=main;const editable=[...files.keys()].filter(x=>/\.(tex|bib|cls|sty|bst|txt|tikz|csv|md|ltx)$/i.test(x));$("edit").replaceChildren(...editable.map(x=>new Option(x,x)));editFile(main);$("tree").textContent=[...files.keys()].sort().join("\n")}
 function editFile(path){const text=new TextDecoder("utf-8",{fatal:true}).decode(files.get(path));editing=path;$("edit").value=path;$("source").value=text;baseline=$("source").value;}
@@ -90,7 +92,7 @@ $("compile").onclick=async()=>{if(job||loading)return;clearOutput();let timer;tr
  const result=await Promise.race([(async()=>{await runner.initialize(true);if(current.cancelled)throw Error("已停止");status("正在编译…");return new classes[engine](runner).compile({input:dec.decode(files.get(selected)),mainTexPath:selected,additionalFiles:all.filter(x=>x.path!==selected),biber:$("biber").checked,bibtex:$("bibtex").checked,makeindex:$("index").checked,rerun:true,shellEscape:false,verbose:"info"})})(),cancellation]);
  const log=String(result.log||"");$("log").textContent=log.slice(-150000);blobLink("logDownload",log,"text/plain;charset=utf-8");renderDiagnostics(log);
  if(!pdfOK(result))throw Error("编译失败，退出码："+result.exitCode+"；请检查日志");
- $("preview").src=blobLink("download",result.pdf,"application/pdf");if(result.synctex?.byteLength)blobLink("synctex",result.synctex,"application/gzip");status("真实 PDF 已生成："+result.pdf.byteLength+" 字节");
+ $("preview").src=blobLink("download",result.pdf,"application/pdf");if(result.synctex?.byteLength){const bytes=result.synctex instanceof Uint8Array?result.synctex:new Uint8Array(result.synctex);blobLink("synctex",bytes,"application/gzip");void syncView.open(result.pdf,bytes,[...files.keys()],selected)}status("真实 PDF 已生成："+result.pdf.byteLength+" 字节");
  }catch(e){status(e.message)}finally{clearTimeout(timer);job?.runner.terminate();job=null;busy(false)}};
 $("clearLocal").onclick=async()=>{if(job||loading)return;if(!confirm("清除本机自动保存的数据？当前内存中的工程不会删除。"))return;loading=true;busy(true);try{await clearLocalSnapshot();status("本机自动保存已清除；当前工程仍在内存中。请导出 ZIP 备份。")}catch(e){status("清除失败："+e.message)}finally{loading=false;busy(false)}};
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="hidden"){clearTimeout(persistTimer);persistTimer=null;void persistNow()}});

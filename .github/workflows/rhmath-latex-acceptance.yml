@@ -29,6 +29,7 @@ jobs:
           node cloudflare-rh/latex-workbench/quick/test-policy.mjs
           node cloudflare-rh/latex-workbench/quick/test-zip.mjs
           node cloudflare-rh/latex-workbench/quick/test-persistence.mjs
+          node cloudflare-rh/latex-workbench/quick/test-synctex.mjs
       - name: Build independent compiler (no production credentials)
         working-directory: cloudflare-rh/latex-workbench
         run: docker compose up --build -d
