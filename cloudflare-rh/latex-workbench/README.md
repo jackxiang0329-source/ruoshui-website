@@ -188,3 +188,8 @@ curl -fsS http://127.0.0.1:4173/rhmath-texlive/0/rhmath-health.json
 本机真实 pdfLaTeX + Biber 2.20 + MakeIndex 全文编译，最终日志未匹配 undefined/rerun/缺字；复制 6 个实际 AUX/TOC/BBL/IND 文件到独立目录，仅修改第二章正文、includeonly 后运行两轮 pdfLaTeX（不运行 Biber/MakeIndex），PDF 共 4 页，实际文本显示 Chapter 2、SecondMarkerEdited [2]、See chapter 1、两条文献及 AlphaTerm, 2 / BetaTerm, 3 索引。局部最终日志仍报告 There were undefined references 和 Please (re)run Biber，不能判定文献已收敛，警告必须保留。最终交付须重新全文编译。浏览器 WASM 实编及部署未验证。
 
 补充：分章注入前重新扫描变更后的章节，若其引入不受支持的文献分区或索引设置则不复用。浏览器验收增加 Biber+MakeIndex 全文与局部 PDF、真实轮次、导出隔离检查；尚未实际运行。
+
+
+## 基于全文基线的变更分析（实验）
+
+新增“分析修改并建议编译范围”，仅在已显式保留合格全文辅助文件时对当前编译范围内所有输入进行逐字节比较。主文件/配置变化、文件新增删除、非直接章节文件（含共享宏、图片、文献）变化、多章变化、辅助文件不匹配均建议全文；完全一致不建议局部编译。仅一个直接 include 章节文件变化且现有 trialAux 检查通过时提出分章建议。应用前必须确认，不启动编译、不改原稿、不保存额外文件。此为保守输入差异分类，不是完整依赖图，不推断动态宏、共享章节引用、计数器影响或全局副作用；局部 PDF 始终仅试编。回归覆盖无基线、无变化、单章、多章、公共文件、增删、引擎变化、主文件变化及新文献分区拒绝。浏览器验收已加入手动分析并确认后再编译的流程，尚未执行真实 WASM 测试或部署。
