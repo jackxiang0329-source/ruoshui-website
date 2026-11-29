@@ -13,15 +13,15 @@ export function scanRange(start,end,total){
 }
 export function outlineRows(items){
  const stack=[{items:Array.isArray(items)?items:[],i:0,depth:0}],rows=[];
- let visited=0;
+ let visited=0,depthLimited=false;
  while(stack.length&&visited<MAX_OUTLINE){
   const top=stack.at(-1);if(top.i>=top.items.length){stack.pop();continue}
   const item=top.items[top.i++];visited++;if(!item||typeof item!=='object')continue;
   // Ignore URLs, actions and attachments, even when an item also has a destination.
   if(!item.url&&!item.unsafeUrl&&!item.action&&!item.attachment&&(typeof item.dest==='string'||Array.isArray(item.dest)))rows.push({title:String(item.title||'未命名').slice(0,160),depth:top.depth,dest:item.dest});
-  if(Array.isArray(item.items)&&item.items.length&&top.depth<12)stack.push({items:item.items,i:0,depth:top.depth+1});
+  if(Array.isArray(item.items)&&item.items.length){if(top.depth<12)stack.push({items:item.items,i:0,depth:top.depth+1});else depthLimited=true}
  }
- return {rows,truncated:stack.some(x=>x.i<x.items.length)};
+ return {rows,truncated:depthLimited||stack.some(x=>x.i<x.items.length)};
 }
 export async function destinationPage(doc,destination){
  const dest=typeof destination==='string'?await doc.getDestination(destination):destination;
@@ -47,7 +47,7 @@ export async function scanPdf(doc,term,range,{signal,onPage=()=>{}}){
     const result=await reader.read();signal.throwIfAborted();if(result.done)break;
     for(const item of result.value.items||[]){
      if(typeof item.str!=='string')continue;
-     if(text.length+item.str.length>MAX_PAGE_TEXT){limited=true;break}
+     if(text.length+item.str.length+1>MAX_PAGE_TEXT){limited=true;break}
      text+=item.str+' ';
     }
     if(limited){await reader.cancel();break}
@@ -61,14 +61,15 @@ export async function scanPdf(doc,term,range,{signal,onPage=()=>{}}){
  return {pages,skipped};
 }
 export function bindPdfNavigation({outlineButton,outlineList,outlineInfo,query,first,last,searchButton,cancelButton,results,searchInfo,go}){
- let doc=null,epoch=0,outlineRun=0,controller=null;
- const reset=()=>{epoch++;outlineRun++;controller?.abort();controller=null;doc=null;outlineList.replaceChildren();results.replaceChildren();outlineInfo.textContent='';searchInfo.textContent='';outlineButton.disabled=true;searchButton.disabled=true;cancelButton.disabled=true;first.disabled=last.disabled=query.disabled=true};
+ let doc=null,epoch=0,outlineRun=0,jumpRun=0,controller=null;
+ const invalidateJump=()=>{jumpRun++};
+ const reset=()=>{epoch++;outlineRun++;invalidateJump();controller?.abort();controller=null;doc=null;outlineList.replaceChildren();results.replaceChildren();outlineInfo.textContent='';searchInfo.textContent='';outlineButton.disabled=true;searchButton.disabled=true;cancelButton.disabled=true;first.disabled=last.disabled=query.disabled=true};
  function attach(pdf){reset();doc=pdf;first.value='1';last.value=String(Math.min(pdf.numPages,MAX_SCAN_PAGES));first.max=last.max=String(pdf.numPages);first.disabled=last.disabled=query.disabled=false;outlineButton.disabled=searchButton.disabled=false}
  outlineButton.onclick=async()=>{
-  if(!doc)return;const pdf=doc,e=epoch,run=++outlineRun;outlineList.replaceChildren();outlineInfo.textContent='读取 PDF 内嵌目录…';outlineButton.disabled=true;
+  if(!doc)return;const pdf=doc,e=epoch,run=++outlineRun;invalidateJump();outlineList.replaceChildren();outlineInfo.textContent='读取 PDF 内嵌目录…';outlineButton.disabled=true;
   try{const data=outlineRows(await pdf.getOutline());if(e!==epoch||run!==outlineRun)return;
-   for(const row of data.rows){const li=document.createElement('li'),b=document.createElement('button');b.type='button';b.textContent=row.title;b.style.marginLeft=Math.min(row.depth,5)*8+'px';b.onclick=async()=>{try{const n=await destinationPage(pdf,row.dest);if(e===epoch&&run===outlineRun)go(n)}catch(err){if(e===epoch&&run===outlineRun)outlineInfo.textContent=err.message}};li.append(b);outlineList.append(li)}
-   outlineInfo.textContent=data.rows.length?'可定位书签 '+data.rows.length+' 条'+(data.truncated?'（仅前 300 项）':''):'没有可定位的内嵌书签；请使用页码或搜索。';
+   for(const row of data.rows){const li=document.createElement('li'),b=document.createElement('button');b.type='button';b.textContent=row.title;b.style.marginLeft=Math.min(row.depth,5)*8+'px';b.onclick=async()=>{const jump=++jumpRun;try{const n=await destinationPage(pdf,row.dest);if(e===epoch&&run===outlineRun&&jump===jumpRun)go(n)}catch(err){if(e===epoch&&run===outlineRun&&jump===jumpRun)outlineInfo.textContent=err.message}};li.append(b);outlineList.append(li)}
+   outlineInfo.textContent=data.rows.length?'可定位书签 '+data.rows.length+' 条'+(data.truncated?'（达到条数或深度上限，目录不完整）':''):'没有可定位的内嵌书签；请使用页码或搜索。';
   }catch(e2){if(e===epoch&&run===outlineRun)outlineInfo.textContent='目录读取失败：'+e2.message}
   finally{if(e===epoch&&run===outlineRun)outlineButton.disabled=false}
  };
@@ -81,11 +82,11 @@ export function bindPdfNavigation({outlineButton,outlineList,outlineInfo,query,f
   try{
    const found=await scanPdf(pdf,term,range,{signal:job.signal,onPage:n=>{if(e===epoch&&controller===job)searchInfo.textContent='已搜索至第 '+n+' / '+range[1]+' 页'}});
    if(e!==epoch||controller!==job)return;
-   for(const n of found.pages){const li=document.createElement('li'),b=document.createElement('button');b.type='button';b.textContent='第 '+n+' 页';b.onclick=()=>{if(e===epoch)go(n)};li.append(b);results.append(li)}
+   for(const n of found.pages){const li=document.createElement('li'),b=document.createElement('button');b.type='button';b.textContent='第 '+n+' 页';b.onclick=()=>{if(e===epoch){invalidateJump();go(n)}};li.append(b);results.append(li)}
    searchInfo.textContent='第 '+range[0]+'—'+range[1]+' 页中找到 '+found.pages.length+' 个匹配页面。'+(found.skipped.length?'部分或全部未读取 '+found.skipped.length+' 页；结果不完整。':'')+' 仅检索 PDF 可提取文本，不识别图片公式或扫描件。';
   }catch(err){if(e===epoch&&controller===job)searchInfo.textContent='搜索未完成：'+err.message}
   finally{if(e===epoch&&controller===job){controller=null;searchButton.disabled=false;cancelButton.disabled=true}}
  };
  query.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();if(!searchButton.disabled)searchButton.click()}});
- reset();return {attach,reset};
+ reset();return {attach,reset,invalidateJump};
 }

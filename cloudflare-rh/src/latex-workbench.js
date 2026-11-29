@@ -62,7 +62,7 @@ const LAST_PDF_LIMIT=30*1024*1024;
 function discardLastGood(){lastCompile=null;if(lastGoodUrl)URL.revokeObjectURL(lastGoodUrl);lastGoodUrl=null;lastGood=null;$('lastGoodActions').hidden=true;$('lastGoodDownload').removeAttribute('href');$('lastGoodInfo').textContent='';}
 function rememberLastGood(file,name,engine){discardLastGood();if(file.size>LAST_PDF_LIMIT)return;lastGood=file;lastGoodUrl=URL.createObjectURL(file);$('lastGoodDownload').href=lastGoodUrl;$('lastGoodDownload').download=name.replace(/\.tex$/i,'')+'-previous.pdf';$('lastGoodInfo').textContent='上次成功编译 · '+engine+' · '+new Date().toLocaleTimeString('zh-CN')+' · '+(file.size/1048576).toFixed(2)+' MiB';$('lastGoodActions').hidden=false;}
 $('clearLastGood').onclick=discardLastGood;
-const pdfView=createPdfView({root:$('canvasPreview'),canvas:$('pdfCanvas'),prev:$('pagePrev'),next:$('pageNext'),pageInfo:$('pageInfo'),pageInput:$('pageJump'),pageButton:$('pageGo'),zoom:$('pageZoom'),message:$('pdfMessage'),syncInfo:$('syncInfo'),onSource:point=>{if(active||ioBusy||syncGeneration!==editGeneration||!syncPoints.length)return;if(point.path===mainName()){jump($('source'),point.line);$('syncInfo').textContent='近似源码定位：'+point.path+':'+point.line}else{void openDependency(point.path,point.line);$('syncInfo').textContent='请求近似源码定位：'+point.path+':'+point.line}}});
+const pdfView=createPdfView({root:$('canvasPreview'),canvas:$('pdfCanvas'),prev:$('pagePrev'),next:$('pageNext'),pageInfo:$('pageInfo'),pageInput:$('pageJump'),pageButton:$('pageGo'),zoom:$('pageZoom'),message:$('pdfMessage'),navigationControls:{outlineButton:$('pdfOutlineLoad'),outlineList:$('pdfOutline'),outlineInfo:$('pdfOutlineInfo'),query:$('pdfQuery'),first:$('pdfFirst'),last:$('pdfLast'),searchButton:$('pdfSearch'),cancelButton:$('pdfSearchCancel'),results:$('pdfResults'),searchInfo:$('pdfSearchInfo')},syncInfo:$('syncInfo'),onSource:point=>{if(active||ioBusy||syncGeneration!==editGeneration||!syncPoints.length)return;if(point.path===mainName()){jump($('source'),point.line);$('syncInfo').textContent='近似源码定位：'+point.path+':'+point.line}else{void openDependency(point.path,point.line);$('syncInfo').textContent='请求近似源码定位：'+point.path+':'+point.line}}});
 function clearResult(){
  pdfView.close();currentSync=null;syncPoints=[];syncGeneration=-1;$('syncInfo').textContent='';$('syncDownload').disabled=true;$('syncMain').disabled=true;$('syncChild').disabled=true;
  $('preview').hidden=true;$('preview').removeAttribute('src');$('pdfActions').hidden=true;
@@ -361,7 +361,7 @@ function forwardSource(child){
  if(active||ioBusy||syncGeneration!==editGeneration||!syncPoints.length)return;
  if(child&&!editing){$('syncInfo').textContent='请先打开要定位的子文件。';return}
  const field=$(child?'dependencyText':'source'),path=child?editing:mainName();
- if($('previewMode').value!=='canvas'){$('previewMode').value='canvas';switchPreview();$('syncInfo').textContent='已切换内置预览；加载后再次点击定位。';return}
+ if($('previewMode').value!=='canvas'){$('previewMode').value='canvas';switchPreview()}
  pdfView.forward(path,sourceLine(field.value,field.selectionStart));
 }
 $('syncMain').onclick=()=>forwardSource(false);

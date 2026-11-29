@@ -18,3 +18,8 @@ const result=await scanPdf(mock,searchTerm('中文 second page'),[1,3],{signal:n
 assert.deepEqual(result,{pages:[2],skipped:[3]});assert.equal(cleaned,3);
 const aborted=new AbortController();aborted.abort();await assert.rejects(scanPdf(mock,'one',[1,3],{signal:aborted.signal}),/abort/i);
 console.log('PDF internal outline, bounded local search, cancellation and incomplete pages passed.');
+
+let deep={dest:[0],title:'last'};for(let i=0;i<14;i++)deep={dest:[0],items:[deep]};
+assert.equal(outlineRows([deep]).truncated,true);
+const exact={async getPage(){return {streamTextContent(){return new ReadableStream({start(c){c.enqueue({items:[{str:'x'.repeat(MAX_PAGE_TEXT)}]});c.close()}})},cleanup(){}}}};
+assert.deepEqual(await scanPdf(exact,'x',[1,1],{signal:new AbortController().signal}),{pages:[],skipped:[1]});
