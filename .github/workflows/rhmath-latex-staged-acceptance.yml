@@ -73,6 +73,9 @@ jobs:
           "$RUNNER_TEMP/rhmath-latex-venv/bin/pip" install playwright==1.57.0
           "$RUNNER_TEMP/rhmath-latex-venv/bin/python" -m playwright install --with-deps chromium
           sudo apt-get install -y poppler-utils
+      - name: Run editor UI acceptance alongside the default smoke stage
+        if: ${{ env.MODE == 'smoke' }}
+        run: "$RUNNER_TEMP/rhmath-latex-venv/bin/python" -u test-browser.py --mode editor
       - name: Run requested acceptance stage
         if: ${{ env.MODE != 'assets' }}
         run: |
