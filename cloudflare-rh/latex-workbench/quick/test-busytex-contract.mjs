@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {runnerOptions,compileOptions,progressText,syncArtifact,standardPage,previewGeometry,previewPage,resultWarnings,boundedLog,resultReport,reusableResult,passReport,resultQualityWarnings} from './busytex-contract.mjs';
+import {runnerOptions,compileOptions,progressText,syncArtifact,standardPage,previewGeometry,previewPage,resultWarnings,boundedLog,resultReport,reusableResult,passReport,resultQualityWarnings,packageEndpoint,permitsLocalCache,REMOTE_PACKAGE_PATH} from './busytex-contract.mjs';
 const progress=()=>{},r=runnerOptions('extra',progress);
 assert.equal(r.engineMode,'combined');assert.deepEqual(r.preloadDataPackages,['/texlyre/core/busytex/texlive-extra.js']);assert.equal(r.onDownloadProgress,progress);assert.deepEqual(r.catalogDataPackages,[]);
 assert.throws(()=>runnerOptions('../bad',progress));
@@ -52,3 +52,20 @@ assert.ok(passReport([null]).warnings.some(x=>x.code==='pass-invalid'));
 assert.ok(passReport([{cmd:'unknown'}]).warnings.some(x=>x.code==='pass-exit'));
 assert.equal(passReport(undefined).text,'');
 console.log('Real BusyTeX pass records, font diagnostics and bounded summaries passed.');
+
+assert.equal(REMOTE_PACKAGE_PATH,'/rhmath-texlive');
+assert.equal(packageEndpoint(false,'https://example.org'),undefined);
+assert.equal(packageEndpoint(undefined),undefined);
+assert.equal(packageEndpoint(true,'https://example.org'),'https://example.org/rhmath-texlive');
+assert.equal(packageEndpoint(true,'http://127.0.0.1:4173'),'http://127.0.0.1:4173/rhmath-texlive');
+for(const origin of ['http://example.org','https://example.org/path','https://user:pass@example.org','https://example.org?token=x','file:///tmp/a','https://example.org/'])assert.throws(()=>packageEndpoint(true,origin));
+assert.throws(()=>packageEndpoint('https://evil.example','https://example.org'));
+const remote=compileOptions({...snapshot,settings:{...snapshot.settings,remotePackages:true}},'https://example.org');
+assert.equal(remote.remoteEndpoint,'https://example.org/rhmath-texlive');
+assert.equal(remote.shellEscape,false);
+assert.deepEqual(remote.shellHandlerScripts,[]);
+assert.equal(compileOptions({...snapshot,settings:{...snapshot.settings,remoteEndpoint:'https://evil.example'}},'https://example.org').remoteEndpoint,undefined);
+assert.equal(permitsLocalCache({remotePackages:true}),false);
+assert.equal(permitsLocalCache({remotePackages:false}),true);
+assert.equal(permitsLocalCache({}),true);
+console.log('Explicit same-origin package service, no arbitrary endpoint and cache isolation passed.');
