@@ -18,6 +18,7 @@ import {extractProbePdfText} from './latex-probe-pdf.js';
 import {compileAdvice,needsArphic} from './latex-diagnose.js';
 import {searchProject,indexProject} from './latex-index.js';
 import {planTeX,linkedEngineInfo} from './latex-source-plan.js';
+import {importCandidates,importSelection} from './latex-import-plan.js';
 import {addProfile,readProfile,mainProfile,handoffFromProfile,validateHandoff,portableSettings,handoffBlock,requireRootProfile,profileScope} from '../latex-workbench/quick/project-profile.mjs';
 import {compileIdentity,sameCompileInput,createIdleCompile,resultIsCurrent,shouldCompileNext} from './latex-compile-cache.js';
 const key='rhmath.latex.draft.v1'; // legacy main-file-only backup
@@ -284,10 +285,9 @@ function clearZip(){pendingZip=null;pendingProfile=null;$('zipProfileInfo').text
 $('discardZip').onclick=clearZip;
 function stageImport(entries,label){
  const data=readProfile(entries);requireRootProfile(data.profile);entries=data.entries;pendingProfile=data.profile;
- const candidates=entries.filter(([p,v])=>!p.includes('/')&&(/\.(?:tex|md|ltx)$/i.test(p)||(pendingProfile?.mode==='markdown'&&p===pendingProfile.main&&/\.txt$/i.test(p)))&&v.length<=MAX_MAIN).filter(([,v])=>{try{decoder.decode(v);return true}catch{return false}});
- if(!candidates.length)throw Error('没有可读取的根目录 UTF-8 主文件；请选择实际工程根目录。嵌套主文件请使用高级编译器，避免擅自改写相对路径。');
+ const candidates=importCandidates(entries,pendingProfile,MAX_MAIN,bytes=>decoder.decode(bytes));
  for(const [p] of candidates){const option=document.createElement('option');option.value=p;option.textContent=p;$('zipMain').append(option)}
- $('zipMain').value=pendingProfile&&candidates.some(([p])=>p===pendingProfile.main)?pendingProfile.main:preferredMain(candidates);
+ $('zipMain').value=pendingProfile?pendingProfile.main:preferredMain(candidates);
  $('profileRestoreRow').hidden=!pendingProfile;
  if(pendingProfile)$('zipProfileInfo').textContent='已识别配置：'+pendingProfile.main+' · '+pendingProfile.engine+' · '+pendingProfile.template+'。'+(pendingProfile.engine==='lualatex'?' 主站不支持 LuaLaTeX。':'')+(profileScope(pendingProfile)==='main'?' 保留主文件目录编译设置。':'');
  pendingZip=entries;$('zipPicker').hidden=false;status(label+' 已读取。请选择主文件，再确认替换当前工程。');
@@ -305,12 +305,13 @@ $('importFolder').onchange=async e=>{
   const entries=await Promise.all(items.map(async([path,f])=>[path,new Uint8Array(await f.arrayBuffer())]));stageImport(entries,'目录工程');
  }catch(err){clearZip();status('目录导入失败：'+err.message)}finally{ioBusy=false;setBusy(false)}
 };
+$('zipMain').onchange=()=>{const matches=pendingProfile?.main===$('zipMain').value;if(!matches)$('restoreProfile').checked=false;$('profileRestoreRow').hidden=!matches;};
 $('applyZip').onclick=()=>{
- if(active||ioBusy)return;try{if(!pendingZip)return;const path=$('zipMain').value,entry=pendingZip.find(([p])=>p===path);if(!entry)throw Error('请选择主文件');const source=decoder.decode(entry[1]);const name=mainFromPath(path);const next=new Map(pendingZip.filter(([p])=>p!==path).map(([p,v])=>[p,new File([v],p.split('/').at(-1))]));
+ if(active||ioBusy)return;try{if(!pendingZip)return;const path=$('zipMain').value,selection=importSelection(pendingZip,pendingProfile,path,$('restoreProfile').checked,MAX_MAIN,bytes=>decoder.decode(bytes));const source=selection.source,name=mainFromPath(path);const next=new Map(pendingZip.filter(([p])=>p!==path).map(([p,v])=>[p,new File([v],p.split('/').at(-1))]));
   checkPaths([name,...next.keys()]);if(next.size>MAX_FILES||[...next.values()].reduce((s,f)=>s+f.size,0)>MAX_EXTRAS)throw Error('工程依赖超限');
-  if(!confirm('替换当前主文件及全部依赖？请先备份重要稿件。'))return;
-  const restored=$('restoreProfile').checked?mainProfile(pendingProfile,path):null;
-  closeEdit();files=next;$('source').value=source;$('mainFile').value=name;$('mode').value=/\.(?:md|txt)$/i.test(path)?'markdown':'tex';setHandoff(restored?handoffFromProfile(pendingProfile):null);if(restored){$('engine').value=restored.engine;$('template').value=restored.template}clearZip();drawFiles();setBusy(false);invalidate();status('工程已导入。'+(restored?'已恢复主站支持的配置。'+restored.warning:'请核对引擎和模板设置。'));
+  if(!confirm('替换当前主文件及全部依赖？请先备份重要稿件。'+(path!==name?'\n主文件编辑入口将使用 '+name+'，请核对依赖中的原文件名引用。':'')))return;
+  const restored=selection.restore?mainProfile(pendingProfile,path):null;
+  closeEdit();files=next;$('source').value=source;$('mainFile').value=name;$('mode').value=selection.mode;setHandoff(restored?handoffFromProfile(pendingProfile):null);$('engine').value=restored?.engine??'auto';$('template').value=restored?.template??'paper';clearZip();drawFiles();setBusy(false);invalidate();status('工程已导入。'+(restored?'已恢复主站支持的配置。'+restored.warning:'已重置为自动引擎与默认模板，请核对设置。'));
  }catch(e){status('无法导入：'+e.message)}
 };
 $('exportZip').onclick=async()=>{

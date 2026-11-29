@@ -96,6 +96,17 @@ try:
         check_text(result,"FreshSessionMarker")
         expect(page.locator("iframe[title='独立 LaTeX 编译会话']")).to_have_count(0)
         page.locator("#isolatedCompile").uncheck()
+        # An invalid configured main must never silently fall back to a different entry.
+        unchanged=page.locator("#source").input_value()
+        invalid=io.BytesIO()
+        with zipfile.ZipFile(invalid,"w",zipfile.ZIP_DEFLATED) as z:
+            z.writestr("main.tex",b"\xff\xfe")
+            z.writestr("other.tex",r"\documentclass{article}\begin{document}WrongEntry\end{document}")
+            z.writestr("rhmath-project.json",json.dumps({"format":"rhmath-latex-project","version":1,"main":"main.tex","mode":"tex","engine":"xelatex","template":"paper"}))
+        page.locator("#importZip").set_input_files({"name":"invalid-main.zip","mimeType":"application/zip","buffer":invalid.getvalue()})
+        expect(page.locator("#status")).to_contain_text("不会自动改选其他文件",timeout=20000)
+        expect(page.locator("#zipPicker")).to_be_hidden()
+        expect(page.locator("#source")).to_have_value(unchanged)
         # Restore a real portable BibTeX project and verify both supported WASM engines.
         bibroot=pathlib.Path("cloudflare-rh/public/latex/examples")
         bibsource=(bibroot/"bibtex.tex").read_text(encoding="utf-8")
