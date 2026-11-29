@@ -51,3 +51,5 @@ curl -f http://127.0.0.1:4173/texlyre/
 原生验收增加原版类声明的 8 个 OTF 字体文件预检（kpsewhich 或 Fontconfig），失败单独记录 `font-preflight` 及缺失文件名；不以替换字体掩盖缺失。CI 显式安装 fonts-texgyre/fontconfig。可设置 `RHMATH_ELEGANT_SOURCE_DIR` 指向已检出的三个上游仓库目录（子目录名 ElegantBook、ElegantNote、ElegantPaper），脚本仍校验固定 commit、class blob 与许可证，不需要再次下载。该模式只减少获取原版源码的网络依赖，字体与宏包仍需预先安装。
 
 高级快速编译器新增按需启用的 CodeMirror 6 专业编辑器（使用固定 TeXlyre 上游锁文件已有依赖，非 Monaco、无外部 CDN）。支持行号、TeX/BibTeX 高亮、查找替换、括号匹配、撤销/重做、Tab 缩进、Ctrl/⌘+Enter 编译与 Ctrl/⌘+S 保存。原 textarea 作为唯一源码桥接，切换文件重建编辑器，撤销历史不跨文件；加载失败自动回退。编译及工程 I/O 时禁止编辑；当前仍为实验接入，Docker 构建、真实浏览器回归尚未通过。
+
+高级快速编译器使用独立编译快照：冻结主文件内容、引擎、宏包集、文献/索引设置及编辑代数，并复制子文件字节避免 Worker 转移缓冲区影响本地保存。编译时当前文件（普通编辑器/CodeMirror）与手动保存仍可用；文件切换、结构调整、引擎及工程导入保持锁定。发生修改后旧 PDF、日志、SyncTeX 不发布，需重新编译；无并发或自动追加编译。新增快照、非法 UTF-8、配置、缓冲区隔离和旧任务回归测试；真实浏览器仍待验收。

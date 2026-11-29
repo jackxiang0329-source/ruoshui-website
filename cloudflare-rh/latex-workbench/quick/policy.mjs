@@ -69,3 +69,13 @@ export function suggestProjectProfile(main,children=[]){
  const biber=primary.biber||profiles.some(p=>p.biber),bibtex=primary.bibtex||profiles.some(p=>p.bibtex);
  return {...primary,engine,collection:primary.collection==="extra"||profiles.some(p=>p.collection==="extra")?"extra":primary.collection,index:primary.index||profiles.some(p=>p.index),biber,bibtex,conflict:biber&&bibtex};
 }
+
+// Copy bytes before handing them to a worker: a transferred buffer must never detach the
+// in-memory project or a queued persistence snapshot. Capture settings at the same instant.
+export function compileSnapshot(files,main,settings,generation){
+ const rows=[...files].map(([path,content])=>({path,content}));validate(rows,main);
+ if(!['xe','pdf','lua'].includes(settings.engine)||!['basic','recommended','extra'].includes(settings.collection)||['biber','bibtex','index'].some(k=>typeof settings[k]!=='boolean')||(settings.biber&&settings.bibtex))throw Error('编译配置无效或文献后端冲突');
+ const input=new TextDecoder('utf-8',{fatal:true}).decode(files.get(main));
+ return {main,input,settings:{...settings},generation,additionalFiles:rows.filter(x=>x.path!==main).map(x=>({path:x.path,content:x.content.slice()})),paths:rows.map(x=>x.path)};
+}
+export function currentCompile(job,active,generation){return job===active&&!job.cancelled&&job.snapshot.generation===generation}

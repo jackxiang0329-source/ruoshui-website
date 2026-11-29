@@ -37,6 +37,15 @@ with sync_playwright() as p:
     page.uncheck("#professionalToggle")
     expect(page.locator("#source")).to_be_visible()
     assert "ProfessionalEditorMarker" in page.locator("#source").input_value()
+    old=r"\documentclass{article}\begin{document}OldAdvancedSnapshot\end{document}"
+    new=r"\documentclass{article}\begin{document}NewAdvancedSnapshot\end{document}"
+    page.fill("#source",old)
+    page.evaluate("""next=>{document.getElementById('compile').click();const s=document.getElementById('source');if(s.disabled)throw Error('source locked');s.value=next;s.dispatchEvent(new Event('input',{bubbles:true}));document.getElementById('saveLocal').click()}""",new)
+    expect(page.locator("#compile")).to_be_enabled(timeout=310000)
+    expect(page.locator("#status")).to_contain_text("旧快照编译成功")
+    expect(page.locator("#download")).to_be_hidden()
+    expect(page.locator("#source")).to_have_value(new)
+    compile_pdf(page,"xe","basic",("NewAdvancedSnapshot",))
     page.click("#reset")
     for engine in ("pdf","xe","lua"):
         compile_pdf(page,engine)
