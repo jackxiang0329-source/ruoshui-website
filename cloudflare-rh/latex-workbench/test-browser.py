@@ -328,6 +328,28 @@ with sync_playwright() as p:
         chapter_page.select_option("#chapterTrial","")
         compile_pdf(chapter_page,"pdf","basic",("RHMathFirstChapterMarker","RHMathSecondChapterMarker"),allow_review=True)
         print("Chapter trial PDF, exact original ZIP and full-compile restoration verified",flush=True)
+        # Explicit AUX baseline capture after a real full build, then edit only chapter two.
+        chapter_page.check("#retainAux")
+        compile_pdf(chapter_page,"pdf","basic",("RHMathFirstChapterMarker","RHMathSecondChapterMarker"),allow_review=True)
+        expect(chapter_page.locator("#auxInfo")).to_contain_text("已保留 3 个实际 AUX")
+        chapter_page.select_option("#edit","chapters/second.tex")
+        chapter_page.fill("#source",r"\chapter{Second}"+"\nRHMathSecondChapterMarkerEdited\n")
+        chapter_page.select_option("#chapterTrial","chapters/second")
+        chapter_page.click("#compile")
+        expect(chapter_page.locator("#status")).to_contain_text("分章试编 PDF 已生成",timeout=930000)
+        expect(chapter_page.locator("#auxInfo")).to_contain_text("已匹配 3 个上次全文 AUX")
+        with chapter_page.expect_download() as dl:
+            chapter_page.click("#download")
+        plain=subprocess.run(["pdftotext","-enc","UTF-8",str(dl.value.path()),"-"],check=True,capture_output=True,encoding="utf-8").stdout
+        assert re.search(r"Chapter\s+2\b",plain),plain
+        assert "RHMathSecondChapterMarkerEdited" in plain and "RHMathFirstChapterMarker" not in plain
+        with chapter_page.expect_download() as dl:
+            chapter_page.click("#exportZip")
+        with zipfile.ZipFile(dl.value.path()) as z:
+            assert not any(name.endswith(".aux") for name in z.namelist())
+            assert z.read("main.tex")==original
+        print("AUX baseline capture, edited chapter numbering and export isolation verified",flush=True)
+
     finally:
         chapter_context.close()
 
