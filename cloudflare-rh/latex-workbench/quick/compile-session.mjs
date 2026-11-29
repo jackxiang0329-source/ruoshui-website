@@ -1,8 +1,9 @@
+import {reusableResult} from './busytex-contract.mjs';
 // Conservative one-result cache, invalidated by any project generation change.
 // No byte comparison, no persistent PDF storage, no reuse after reverting edits.
 export const MAX_RESULT=30*1024*1024;
 export function rememberResult(result,generation,valid){
- if(!valid(result))return null;
+ if(!valid(result)||!reusableResult(result))return null;
  const log=String(result.log||''),raw=result.synctex;
  if(!(result.pdf instanceof Uint8Array))return null;
  if(raw!=null&&!(raw instanceof Uint8Array)&&!(raw instanceof ArrayBuffer))return null;
