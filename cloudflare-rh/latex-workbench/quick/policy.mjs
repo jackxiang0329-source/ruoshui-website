@@ -112,13 +112,34 @@ export function importedSettings(source,profile=null){
  const suggestion=suggestProfile(source),advanced=profile?.advanced;
  return {scope:advanced?.scope??'project',engine:profile?.engine==='pdflatex'?'pdf':profile?.engine==='xelatex'?'xe':profile?.engine==='lualatex'?'lua':suggestion.engine,collection:advanced?.collection??'recommended',biber:advanced?.biber??false,bibtex:advanced?.bibtex??false,index:advanced?.index??false};
 }
+// Conservative, explicit main-file \include-only trial; no rewriting \input or dynamic macros.
+export function chapterCandidates(source,plan){
+ const raw=String(source),visible=visibleSource(raw);
+ if(/\\includeonly\b/.test(visible))return [];
+ const begin=/^[ \t]*\\begin\{document\}[ \t]*$/gm;
+ const active=[...visible.matchAll(begin)],original=[...raw.matchAll(/^[ \t]*\\begin\{document\}[ \t]*(?:%[^\r\n]*)?\r?$/gm)];
+ if(active.length!==1||original.length!==1)return [];
+ const candidates=new Set(),paths=new Set(plan.enginePaths);
+ for(const m of visible.slice(active[0].index+active[0][0].length).matchAll(/^[ \t]*\\include\{([A-Za-z0-9_-]+(?:\/[A-Za-z0-9_-]+)*)\}[ \t]*$/gm)){
+  const name=m[1];
+  if(paths.has(name+'.tex')&&name+'.tex'!==plan.engineMain)candidates.add(name);
+ }
+ return [...candidates];
+}
+export function chapterTrial(source,plan,chapter){
+ if(chapter===undefined||chapter==='')return String(source);
+ if(typeof chapter!=='string'||!chapterCandidates(source,plan).includes(chapter))throw Error('所选章节不可试编：请重新识别主文件中的独立 \\include{路径}，或切回全文编译。');
+ // Insert on the existing begin-document line so source line numbers are unchanged.
+ return String(source).replace(/^([ \t]*)(\\begin\{document\}[ \t]*(?:%[^\r\n]*)?\r?)$/m,(_line,indent,rest)=>indent+'\\includeonly{'+chapter+'}'+rest);
+}
 // Copy bytes before handing them to a worker: a transferred buffer must never detach the
 // in-memory project or a queued persistence snapshot. Capture settings at the same instant.
 export function compileSnapshot(files,main,settings,generation){
  const rows=[...files].map(([path,content])=>({path,content}));validate(rows,main);
  if(!['xe','pdf','lua'].includes(settings.engine)||!['basic','recommended','extra'].includes(settings.collection)||['biber','bibtex','index'].some(k=>typeof settings[k]!=='boolean')||(settings.biber&&settings.bibtex)||(settings.remotePackages!==undefined&&typeof settings.remotePackages!=='boolean'))throw Error('编译配置无效或文献后端冲突');
- const input=new TextDecoder('utf-8',{fatal:true}).decode(files.get(main));
+ const source=new TextDecoder('utf-8',{fatal:true}).decode(files.get(main));
  const plan=compilePathPlan(rows.map(x=>x.path),main,settings.scope??'project');
+ const input=chapterTrial(source,plan,settings.chapter);
  return {main,input,settings:{...settings},generation,plan,additionalFiles:plan.pairs.filter(([,path])=>path!==main).map(([path,original])=>({path,content:files.get(original).slice()})),paths:rows.map(x=>x.path)};
 }
 export function currentCompile(job,active,generation){return job===active&&!job.cancelled&&job.snapshot.generation===generation}
