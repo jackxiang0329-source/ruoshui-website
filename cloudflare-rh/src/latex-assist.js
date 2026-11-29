@@ -4,34 +4,72 @@ const commands=[
 ];
 const envs=['equation','equation*','align','align*','aligned','gather','gather*','cases','matrix','pmatrix','bmatrix','vmatrix','theorem','lemma','proposition','corollary','definition','remark','proof','enumerate','itemize','figure','table','tabular','tikzpicture','abstract','document'];
 const skipEnvs=new Set(['verbatim','verbatim*','lstlisting','minted','Verbatim']);
-function escaped(s,index){let n=0;while(index>0&&s[--index]==='\\')n++;return n%2===1}
+// Conservative literal scanner; no macro expansion or catcode interpretation.
+function literalContext(source,limit,onEnvironment=()=>{}){
+ let i=0,opaque=null;
+ while(i<limit){
+  if(opaque){
+   const end='\\end{'+opaque+'}',at=source.indexOf(end,i);
+   if(at<0||at>=limit)return false;
+   const nl=source.indexOf('\n',at+end.length);
+   const before=source.slice(source.lastIndexOf('\n',at-1)+1,at);
+   const after=source.slice(at+end.length,nl<0?source.length:nl);
+   i=at+end.length;
+   if(/^[ \t]*$/.test(before)&&/^[ \t\r]*$/.test(after))opaque=null;
+   continue;
+  }
+  if(source[i]==='%'){const nl=source.indexOf('\n',i);if(nl<0||nl>=limit)return false;i=nl+1;continue}
+  if(source[i]!=='\\'){i++;continue}
+  const env=source.slice(i,i+160).match(/^\\(begin|end)[ \t]*\{([A-Za-z][A-Za-z0-9*@-]{0,60})\}/);
+  if(env){
+   const end=i+env[0].length;if(end>limit)return false;
+   onEnvironment(env[1],env[2],i);
+   if(env[1]==='begin'&&skipEnvs.has(env[2]))opaque=env[2];
+   i=end;continue;
+  }
+  const verb=source.slice(i,i+12).match(/^\\verb\*?([^A-Za-z\s])/);
+  if(verb){
+   const end=source.indexOf(verb[1],i+verb[0].length),nl=source.indexOf('\n',i);
+   if(end<0||(nl>=0&&end>nl)){if(nl<0||nl>=limit)return false;i=nl+1;continue}
+   if(end>=limit)return false;i=end+1;continue;
+  }
+  i++;
+  if(/[A-Za-z@]/.test(source[i]||'')){while(i<source.length&&/[A-Za-z@]/.test(source[i]))i++}
+  else if(i<source.length)i++;
+ }
+ return i===limit&&!opaque;
+}
+function tokenEnd(source,cursor,re){let end=cursor;while(end<source.length&&re.test(source[end]))end++;return end}
 export function suggestions(source,cursor){
  if(!Number.isSafeInteger(cursor)||cursor<0||cursor>source.length)return [];
  const start=source.lastIndexOf('\n',cursor-1)+1,pre=source.slice(start,cursor);
- for(let k=0;k<pre.length;k++)if(pre[k]==='%'&&!escaped(pre,k))return [];
- if(/\\verb\*?[^a-zA-Z]/.test(pre))return [];
- const env=pre.match(/\\(begin|end)\{([A-Za-z*]*)$/);
- if(env&&!escaped(pre,env.index)){
-  const prefix=env[2],from=cursor-prefix.length;
-  return envs.filter(x=>x.startsWith(prefix)).slice(0,10).map(x=>({label:x,description:'环境',from,to:cursor,insert:x+(source[cursor]==='}'?'':'}'),caret:x.length+(source[cursor]==='}'?0:1)}));
+ const env=pre.match(/\\(begin|end)\{([A-Za-z0-9*@-]*)$/);
+ if(env&&literalContext(source,start+env.index)){
+  const prefix=env[2],from=cursor-prefix.length,to=tokenEnd(source,cursor,/[A-Za-z0-9*@-]/),closed=source[to]==='}';
+  return envs.filter(x=>x.startsWith(prefix)).slice(0,10).map(x=>({label:x,description:'环境',from,to,insert:x+(closed?'':'}'),caret:x.length+(closed?0:1)}));
  }
  const match=pre.match(/\\([A-Za-z@]{1,32})$/);
- if(!match||escaped(pre,match.index))return [];
- const prefix=match[1],from=cursor-prefix.length;
+ if(!match||!literalContext(source,start+match.index))return [];
+ const prefix=match[1],from=cursor-prefix.length,to=tokenEnd(source,cursor,/[A-Za-z@]/);
  return [...new Map(commands.filter(x=>x[0].startsWith(prefix)&&x[0]!==prefix).map(x=>[x[0],x])).values()].slice(0,10).map(([name,description,template])=>{
-  const insert=source[cursor]==='{'?name:template;
-  return {label:'\\'+name,description,from,to:cursor,insert,caret:insert.includes('{}')?insert.indexOf('{}')+1:insert.length};
+  const insert=['{','[','*'].includes(source[to])?name:template;
+  return {label:'\\'+name,description,from,to,insert,caret:insert.includes('{}')?insert.indexOf('{}')+1:insert.length};
  });
 }
 export function closeEnvironment(source,cursor){
  if(!Number.isSafeInteger(cursor)||cursor<0||cursor>source.length)return null;
  const m=source.slice(Math.max(0,cursor-160),cursor).match(/\\begin\{([A-Za-z][A-Za-z0-9*@-]{0,60})\}$/);
  if(!m||skipEnvs.has(m[1]))return null;
- const start=cursor-m[0].length;if(escaped(source,start))return null;
+ const start=cursor-m[0].length;
+ if(!literalContext(source,start))return null;
+ const lineEnd=source.indexOf('\n',cursor);
+ if(source.slice(cursor,lineEnd<0?source.length:lineEnd).trim())return null;
+ // A later explicit matching end is reason to leave the document alone.
+ let existing=false;
+ literalContext(source,source.length,(kind,name,at)=>{if(at>=cursor&&kind==='end'&&name===m[1])existing=true});
+ if(existing)return null;
  const row=source.slice(source.lastIndexOf('\n',start-1)+1,start);
- for(let i=0;i<row.length;i++)if(row[i]==='%'&&!escaped(row,i))return null;
- const indent=(row.match(/^\s*/)||[''])[0];
- if(source.slice(cursor).trimStart().startsWith('\\end{'+m[1]+'}'))return null;
+ const indent=(row.match(/^[ \t]*/)||[''])[0];
  return {insert:'\n'+indent+'  \n'+indent+'\\end{'+m[1]+'}',caret:indent.length+3};
 }
 // Scan explicit braces and environments. Ignore comments, escaped characters,
