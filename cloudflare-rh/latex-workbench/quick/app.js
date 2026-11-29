@@ -177,7 +177,7 @@ async function compile(force=false){
   const seed=$("retainAux").checked?auxSeed(snapshot):null;
   const restored=$("retainAux").checked?trialAux(auxBaseline,snapshot):[];
   if(!snapshot.settings.chapter){auxBaseline=null;if($("retainAux").checked)$("auxInfo").textContent=seed?"正在准备全文 AUX 基线…":"此工程不符合 AUX 基线条件；仍正常编译全文。"}
-  else if($("retainAux").checked)$("auxInfo").textContent=restored.length?"已匹配 "+restored.length+" 个上次全文 AUX（仅临时注入）。":"没有兼容 AUX 基线；本次普通分章试编。";
+  else if($("retainAux").checked)$("auxInfo").textContent=restored.length?"已匹配 "+restored.length+" 个上次全文 "+(restored.some(x=>!x.path.endsWith(".aux"))?"辅助文件":"AUX")+"（仅临时注入）。":"没有兼容 AUX 基线；本次普通分章试编。";
   const {engine,collection}=snapshot.settings,classes={xe:XeLatex,pdf:PdfLatex,lua:LuaLatex};
   const runner=new BusyTexRunner(runnerOptions(collection,p=>{if(current&&job===current&&!current.cancelled)$("resourceProgress").textContent=progressText(p)}));
   let reject;const cancellation=new Promise((_,r)=>{reject=r});current={runner,reject,cancelled:false,snapshot,phase:null};job=current;busy(true);
@@ -195,9 +195,9 @@ async function compile(force=false){
    current.phase="compile";current.deadline.start("compile");
    status(currentCompile(current,job,editGeneration)?"正在编译当前快照…":"正在编译旧快照…");
    const options=compileOptions(snapshot,location.origin);
-   if(restored.length)options.additionalFiles=[...options.additionalFiles,...restored];
+   if(restored.length){options.additionalFiles=[...options.additionalFiles,...restored];if(restored.some(x=>x.path.endsWith('.bbl'))){options.bibtex=false;options.biber=false;$("auxInfo").textContent+=" 文献沿用上次全文 BBL，不重新运行 BibTeX。"}if(restored.some(x=>x.path.endsWith('.toc')))$("auxInfo").textContent+=" 目录来自上次全文 TOC，页码待全文更新。"}
    const compiled=await new classes[engine](runner).compile(options);
-   if(seed&&currentCompile(current,job,editGeneration)&&pdfOK(compiled)&&auxResultOK(compiled)){
+   if(seed&&currentCompile(current,job,editGeneration)&&pdfOK(compiled)&&auxResultOK(compiled,seed)){
     current.deadline.stop();status("正在读取实际 AUX 辅助文件…");
     let captureTimer;
     try{
@@ -205,7 +205,7 @@ async function compile(force=false){
      if(currentCompile(current,job,editGeneration))auxBaseline=retainAux(seed,rows);
     }catch{}finally{clearTimeout(captureTimer)}
    }
-   if(seed&&currentCompile(current,job,editGeneration))$("auxInfo").textContent=auxBaseline?"已保留 "+auxBaseline.aux.size+" 个实际 AUX；仅修改所选章节时可复用。":"未取得完整且合格的 AUX；不影响全文 PDF。";
+   if(seed&&currentCompile(current,job,editGeneration))$("auxInfo").textContent=auxBaseline?"已保留 "+auxBaseline.aux.size+" 个实际 "+(auxBaseline.expected.some(x=>!x.endsWith(".aux"))?"辅助文件（AUX/TOC/BBL 按实际需要）":"AUX")+"；仅修改所选章节时可复用。":"未取得完整且合格的 AUX；不影响全文 PDF。";
    return compiled
   })(),cancellation]);
   if(!currentCompile(current,job,editGeneration)){
