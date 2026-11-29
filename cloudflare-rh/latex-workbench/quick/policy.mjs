@@ -140,6 +140,25 @@ export function classicBibSnapshot(source,children=[]){
  const style=[...main.matchAll(/\\bibliographystyle\s*\{([A-Za-z0-9_-]+)\}/g)];
  return bib.length===1&&style.length===1;
 }
+// Conservative support for one explicit biblatex/Biber bibliography and one standard index.
+export function biberSnapshot(source,children=[]){
+ const main=visibleSource(source),all=[main,...children.map(visibleSource)].join('\n');
+ if(/\\(?:refsection|refsegment|refcontext|newrefcontext|bibliography|bibliographystyle)\b|\\begin\s*\{(?:refsection|refsegment|refcontext)\}|\b(?:defernumbers|refsection|refsegment)\s*=|\\PassOptionsToPackage\s*\{[^}]*\}\s*\{biblatex\}/i.test(all))return false;
+ const packages=[...main.matchAll(/\\(?:usepackage|RequirePackage)\s*\[([^\]]*)\]\s*\{biblatex\}/g)];
+ const backends=[...all.matchAll(/\bbackend\s*=\s*([A-Za-z0-9_-]+)/g)].map(x=>x[1]);
+ return packages.length===1&&backends.length===1&&backends[0]==='biber'&&
+  [...main.matchAll(/\\addbibresource\s*\{[A-Za-z0-9_/-]+\.bib\}/g)].length===1&&
+  [...all.matchAll(/\\addbibresource\b/g)].length===1&&
+  [...main.matchAll(/\\printbibliography\b(?!\s*\[)/g)].length===1&&
+  [...all.matchAll(/\\printbibliography\b/g)].length===1;
+}
+export function indexSnapshot(source,children=[]){
+ const main=visibleSource(source),all=[main,...children.map(visibleSource)].join('\n');
+ if(/\b(?:imakeidx|splitidx|multind|xindy)\b/i.test(all))return false;
+ return /\\(?:usepackage|RequirePackage)\s*(?:\[[^\]]*\]\s*)?\{(?:[^{}]*,)?\s*makeidx\s*(?:,[^{}]*)?\}/.test(main)&&
+  [...all.matchAll(/\\makeindex\b/g)].length===1&&/\\makeindex\b(?!\s*\[)/.test(main)&&
+  [...all.matchAll(/\\printindex\b/g)].length===1&&/\\printindex\b(?!\s*\[)/.test(main);
+}
 export function hasLiteralToc(source){return /\\tableofcontents\b/.test(visibleSource(source))}
 // Copy bytes before handing them to a worker: a transferred buffer must never detach the
 // in-memory project or a queued persistence snapshot. Capture settings at the same instant.
