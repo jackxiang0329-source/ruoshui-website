@@ -35,8 +35,10 @@ def verify_runtime_assets():
 verify_runtime_assets()
 
 def compile_pdf(page,engine,collection="basic",tokens=(),allow_review=False):
-    page.select_option("#engine",engine)
-    page.select_option("#collection",collection)
+    if page.locator("#engine").input_value()!=engine:
+        page.select_option("#engine",engine)
+    if page.locator("#collection").input_value()!=collection:
+        page.select_option("#collection",collection)
     page.click("#compile")
     pattern=r"^真实 PDF 已生成：\d+ 字节"
     pattern+=r"(?:；日志待核验，请查看编译警告。)?$" if allow_review else r"$"
@@ -451,12 +453,14 @@ with sync_playwright() as p:
         expect(warm_page.locator("#warmInfo")).to_contain_text("已保留一个空闲引擎")
         warm_page.fill("#source",r"\documentclass{article}\begin{document}RHMathWarmSecond\end{document}")
         # Count new worker events rather than trusting an initialization status string.
-        worker_count=len(warm_page.workers)
-        assert worker_count>=1
+        def tex_workers():
+            return [worker for worker in warm_page.workers if "/busytex_worker.js" in worker.url]
+        worker_count=len(tex_workers())
+        assert worker_count==1
         new_workers=[]
-        warm_page.on("worker",lambda worker:new_workers.append(worker))
+        warm_page.on("worker",lambda worker:new_workers.append(worker) if "/busytex_worker.js" in worker.url else None)
         compile_pdf(warm_page,"pdf","basic",("RHMathWarmSecond",))
-        assert len(warm_page.workers)==worker_count and not new_workers
+        assert len(tex_workers())==worker_count and not new_workers
         expect(warm_page.locator("#warmInfo")).to_contain_text("已保留一个空闲引擎")
         warm_page.uncheck("#warmEngine")
         expect(warm_page.locator("#warmInfo")).to_have_text("热启动关闭。")
