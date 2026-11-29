@@ -237,3 +237,63 @@ export function latexCompletion(source,pos,index){
  if(!options.length)return null;
  return {from,to:pos+(source.slice(pos).match(tail)?.[0].length||0),options};
 }
+
+
+// Explicit math snippets; no automatic package installation.
+export const MATH_SNIPPETS=Object.freeze([{"id":"frac","label":"分式（数学模式）","template":"\\frac{${a}}{${b}}"},{"id":"sqrt","label":"根式（数学模式）","template":"\\sqrt{${x}}"},{"id":"integral","label":"定积分（数学模式）","template":"\\int_{${a}}^{${b}} ${f(x)}\\,d${x}"},{"id":"sum","label":"求和（数学模式）","template":"\\sum_{${k}=1}^{${n}} ${a_k}"},{"id":"limit","label":"极限（数学模式）","template":"\\lim_{${x}\\to ${0}} ${f(x)}"},{"id":"equation","label":"独立公式","template":"\\begin{equation}\n\t${a=b}\n\\end{equation}"},{"id":"align","label":"多行对齐（amsmath）","template":"\\begin{align}\n\t${a} &= ${b} \\\\\n\t${c} &= ${d}\n\\end{align}"},{"id":"matrix","label":"矩阵（数学模式，amsmath）","template":"\\begin{pmatrix}\n\t${a} & ${b} \\\\\n\t${c} & ${d}\n\\end{pmatrix}"},{"id":"cases","label":"分段函数（数学模式，amsmath）","template":"\\begin{cases}\n\t${x}, & x\\ge 0 \\\\\n\t${-x}, & x<0\n\\end{cases}"},{"id":"theorem","label":"定理（须定义 theorem）","template":"\\begin{theorem}\n\t${Statement}\n\\end{theorem}"},{"id":"proof","label":"证明（amsthm）","template":"\\begin{proof}\n\t${Proof.}\n\\end{proof}"},{"id":"itemize","label":"项目列表","template":"\\begin{itemize}\n\t\\item ${Item}\n\\end{itemize}"}].map(Object.freeze));
+
+const STRUCTURAL_LIMIT=256*1024;
+const opaqueEnvs=new Set(['verbatim','verbatim*','Verbatim','lstlisting','minted','comment']);
+function structuralLine(line){
+ let out='';
+ for(let i=0;i<line.length;i++){
+  const ch=line[i];
+  if(ch==='%'){out+=' '.repeat(line.length-i);break}
+  if(ch==='\\'){
+   const v=line.slice(i).match(/^\\verb\*?([^A-Za-z\s])/);
+   if(v){const end=line.indexOf(v[1],i+v[0].length),stop=end<0?line.length:end+1;out+=' '.repeat(stop-i);i=stop-1;continue}
+   out+=ch;if(i+1<line.length)out+=line[++i];continue;
+  }
+  out+=ch;
+ }
+ return out;
+}
+// Offset-preserving lexical check; skip uncertain files rather than diagnose macros.
+export function environmentHints(source){
+ if(typeof source!=='string'||source.length>STRUCTURAL_LIMIT||/\\(?:catcode|DefineVerbatimEnvironment|VerbatimEnvironment)(?![A-Za-z])/.test(source))return [];
+ let offset=0,opaque='',stack=[],warnings=[];
+ const add=(kind,item,message)=>{if(warnings.length<100)warnings.push({kind,name:item.name,from:item.from,to:item.to,message})};
+ for(const raw of source.split('\n')){
+  const line=structuralLine(raw);
+  if(opaque){if(raw.trim()==='\\end{'+opaque+'}')opaque='';offset+=raw.length+1;continue}
+  const opaqueStart=line.match(/\\begin\s*\{(verbatim\*?|Verbatim|lstlisting|minted|comment)\}/);
+  if(opaqueStart){if(!line.includes('\\end{'+opaqueStart[1]+'}'))opaque=opaqueStart[1];offset+=raw.length+1;continue}
+  const match=line.match(/^([ \t]*)\\(begin|end)\{([A-Za-z][A-Za-z0-9*_-]*)\}[ \t\r]*$/);
+  // Inline delimiters may be paired with standalone ones; avoid false positives.
+  if(!match&&/\\(?:begin|end)\s*\{/.test(line))return [];
+  if(match&&!opaqueEnvs.has(match[3])){
+   const item={name:match[3],from:offset+match[1].length,to:offset+line.trimEnd().length};
+   if(match[2]==='begin')stack.push(item);
+   else{
+    let index=stack.length-1;while(index>=0&&stack[index].name!==item.name)index--;
+    if(index<0)add('unexpected-end',item,'静态提示：未在当前文件找到对应的 begin；可能跨文件或由宏生成。');
+    else{for(const open of stack.splice(index+1))add('missing-end',open,'静态提示：在外层环境结束前未找到 end{'+open.name+'}。');stack.pop()}
+   }
+  }
+  offset+=raw.length+1;
+ }
+ for(const open of stack)add('missing-end',open,'静态提示：当前文件未找到 end{'+open.name+'}；可能跨文件或由宏生成。');
+ return warnings;
+}
+export function environmentCloseEdit(source,pos){
+ if(typeof source!=='string'||source.length>STRUCTURAL_LIMIT||!Number.isInteger(pos)||pos<0||pos>source.length)return null;
+ const start=source.lastIndexOf('\n',pos-1)+1,line=source.slice(start,pos),m=line.match(/^([ \t]*)\\begin\{([A-Za-z][A-Za-z0-9*_-]*)\}$/);
+ if(!m||opaqueEnvs.has(m[2])||['array','tabular','tabularx','minipage','document','tikzpicture'].includes(m[2]))return null;
+ const after=source.slice(pos);
+ if(!/^[ \t\r]*(?:\n|$)/.test(after))return null;
+ const rest=after.trim();
+ if(rest&&!/^\\end\{[A-Za-z][A-Za-z0-9*_-]*\}(?:[ \t]*(?:\r?\n|$))/.test(rest))return null;
+ if(!environmentHints(source).some(x=>x.kind==='missing-end'&&x.name===m[2]&&x.from===start+m[1].length))return null;
+ const insert='\n'+m[1]+'  '+'\n'+m[1]+'\\end{'+m[2]+'}';
+ return {from:pos,to:pos,insert,cursor:pos+1+m[1].length+2};
+}
