@@ -8,7 +8,7 @@ import {loadProject,saveProject,clearProject,revisionOf,autoPreference,hasUnsave
 import "./style.css";
 import {bindSyncView} from "./sync-view.js";
 import {runnerOptions,compileOptions,progressText,syncArtifact,resultQualityWarnings,passReport,resultReport,reusableResult,permitsLocalCache,probePackageService} from "./busytex-contract.mjs";
-import {rememberResult,cachedResult,idleScheduler,needsFollowup,phaseDeadline,compileFailure,COMPILE_MS,auxSeed,auxResultOK,retainAux,trialAux} from "./compile-session.mjs";
+import {rememberResult,cachedResult,idleScheduler,needsFollowup,phaseDeadline,compileFailure,COMPILE_MS,auxSeed,auxResultOK,retainAux,trialAux,applyTrialAux} from "./compile-session.mjs";
 const $=id=>document.getElementById(id),enc=new TextEncoder(),dec=new TextDecoder();
 $("compileBudget").textContent=String(COMPILE_MS/60000);
 const sample="\\documentclass{article}\n\\usepackage{amsmath}\n\\begin{document}\n\\[\\sum_{k=1}^n k=\\frac{n(n+1)}2.\\]\n\\end{document}\n";
@@ -194,8 +194,10 @@ async function compile(force=false){
    await runner.initialize(true);if(current.cancelled){terminate(runner);throw Error("已停止")}$("resourceProgress").textContent="编译资源初始化完成。";
    current.phase="compile";current.deadline.start("compile");
    status(currentCompile(current,job,editGeneration)?"正在编译当前快照…":"正在编译旧快照…");
-   const options=compileOptions(snapshot,location.origin);
-   if(restored.length){options.additionalFiles=[...options.additionalFiles,...restored];if(restored.some(x=>x.path.endsWith('.bbl'))){options.bibtex=false;options.biber=false;$("auxInfo").textContent+=" 文献沿用上次全文 BBL，不重新运行 BibTeX。"}if(restored.some(x=>x.path.endsWith('.toc')))$("auxInfo").textContent+=" 目录来自上次全文 TOC，页码待全文更新。"}
+   const options=applyTrialAux(compileOptions(snapshot,location.origin),restored);
+   if(restored.some(x=>x.path.endsWith('.bbl')))$("auxInfo").textContent+=snapshot.settings.biber?" 文献沿用上次全文 BBL，不重新运行 Biber；警告仍保留。":" 文献沿用上次全文 BBL，不重新运行 BibTeX。";
+   if(restored.some(x=>x.path.endsWith('.toc')))$("auxInfo").textContent+=" 目录来自上次全文 TOC，页码待全文更新。";
+   if(restored.some(x=>x.path.endsWith('.ind')))$("auxInfo").textContent+=" 索引沿用上次全文 IND，不重新运行 MakeIndex，条目和页码可能过时。";
    const compiled=await new classes[engine](runner).compile(options);
    if(seed&&currentCompile(current,job,editGeneration)&&pdfOK(compiled)&&auxResultOK(compiled,seed)){
     current.deadline.stop();status("正在读取实际 AUX 辅助文件…");
@@ -205,7 +207,7 @@ async function compile(force=false){
      if(currentCompile(current,job,editGeneration))auxBaseline=retainAux(seed,rows);
     }catch{}finally{clearTimeout(captureTimer)}
    }
-   if(seed&&currentCompile(current,job,editGeneration))$("auxInfo").textContent=auxBaseline?"已保留 "+auxBaseline.aux.size+" 个实际 "+(auxBaseline.expected.some(x=>!x.endsWith(".aux"))?"辅助文件（AUX/TOC/BBL 按实际需要）":"AUX")+"；仅修改所选章节时可复用。":"未取得完整且合格的 AUX；不影响全文 PDF。";
+   if(seed&&currentCompile(current,job,editGeneration))$("auxInfo").textContent=auxBaseline?"已保留 "+auxBaseline.aux.size+" 个实际 "+(auxBaseline.expected.some(x=>!x.endsWith(".aux"))?"辅助文件（AUX/TOC/BBL/IND 按实际需要）":"AUX")+"；仅修改所选章节时可复用。":"未取得完整且合格的 AUX；不影响全文 PDF。";
    return compiled
   })(),cancellation]);
   if(!currentCompile(current,job,editGeneration)){
