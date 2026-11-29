@@ -512,7 +512,10 @@ with sync_playwright() as p:
         with urlopen(base+"/rhmath-texlive/0/rhmath-health.json",timeout=10) as response:
             health=json.load(response)
             assert health["release"]==2026 and health["protocol"]==1
+            assert response.headers.get("X-RHMath-Engine-Routing")=="1"
         for engine in ("pdf","xe","lua"):
+            with urlopen(Request(base+"/rhmath-texlive/"+engine+"/26/article.cls",method="HEAD"),timeout=10) as resource:
+                assert resource.headers.get("fileid")=="article.cls" and int(resource.headers["Content-Length"])>0
             target=base+"/rhmath-texlive/"+engine+"/26/"+canary
             with urlopen(target,timeout=10) as response:
                 assert response.headers.get("fileid")==canary
