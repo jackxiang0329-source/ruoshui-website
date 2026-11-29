@@ -127,10 +127,10 @@ try{
  assert.equal((await req("admin/task",{kind:"proof",problem_id:target.id},admin)).status,400);
  assert.equal((await req("admin/task",{kind:"formalization",problem_id:target.id},admin)).status,409);
  const approve={problem_id:target.id,source_commit:target.commit,statement_hash:target.hash,harness_hash:target.harness_hash,reviewer:"测试审批人",reviewed:true};
- assert.equal((await req("admin/target-approve",approve)).status,401);
+ assert.equal((await req("admin/target-approve",approve)).status,401);assert.equal((await req("admin/replenish",{limit:10})).status,401);assert.equal((await ok("admin/replenish",{limit:10},admin)).added,0);
  assert.equal((await req("admin/target-approve",{...approve,harness_hash:"0".repeat(64)},admin)).status,400);
  await ok("admin/target-approve",approve,admin,201);assert.equal((await req("admin/target-approve",approve,admin)).status,409);
- const task=await ok("admin/task",{kind:"formalization",problem_id:target.id},admin,201);
+ const replenished=await ok("admin/replenish",{limit:10},admin);assert.equal(replenished.added,1);assert.equal((await ok("admin/replenish",{limit:10},admin)).added,0);const task={id:(await ok("tasks?limit=100")).items.find(x=>x.problem_id===target.id).id};
  const ll=await ok("claim",{task_id:task.id},a.token);const ss=await ok("submit",{task_id:task.id,lease:ll.lease,content:"exact Nat.exists_infinite_primes"},a.token,201);
  assert.equal((await req("admin/verification-job?id="+ss.id+"&harness_hash="+"0".repeat(64),undefined,admin)).status,409);
  assert.equal((await ok("admin/verification-job?id="+ss.id+"&harness_hash="+target.harness_hash,undefined,admin)).harness_hash,target.harness_hash);

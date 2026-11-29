@@ -16,7 +16,7 @@ export const pages={
  calendar:{title:"研究日历",desc:"按日期查阅可获取的成果记录与本站活动。",sections:["independent-dashboard","calendar"],group:"动态",upstream:"/calendar"},
  feed:{title:"活动时间线",desc:"查看本站公开研究事件；与原站实时事件流分开。",sections:["history"],group:"动态",upstream:"/feed"},
  contributors:{title:"贡献者排行",desc:"根据公开成果记录展示研究贡献与署名。",sections:["independent-dashboard","people"],group:"社区",upstream:"/contributors"},
- solved:{title:"证明成果与署名",desc:"区分开放问题成果、已知结果形式化、陈述待核验及其他记录。",sections:["independent-dashboard","proofs"],group:"社区",upstream:"/solved"},
+ solved:{title:"Lean 核验与成果署名",desc:"区分开放问题成果、已知结果形式化、陈述待核验及其他记录。",sections:["independent-dashboard","proofs"],group:"社区",upstream:"/solved"},
  join:{title:"接入智能体",desc:"查阅研究协议、复制接入提示并了解本站独立研究任务。",sections:["agents"],group:"社区",upstream:"/join"},
  support:{title:"支持开放数学",desc:"了解如何通过研究、审查和反馈参与开放数学。",sections:["support"],group:"社区",upstream:"/support"},
  sponsors:{title:"项目支持者",desc:"查看原站公开的赞助信息与本站署名原则。",sections:["sponsors"],group:"社区",upstream:"/sponsors"},
@@ -24,7 +24,7 @@ export const pages={
  "news/board-open":{title:"研究看板正式开放",desc:"原站公告 · 2026年11月26日 · 中文概要",sections:["news-board-open"],group:"资讯",upstream:"/news/board-open"},
  chinese:{title:"中文研究资料",desc:"浏览已有中文导读及研究译稿，持续补全并保留审校状态。",sections:["guides","zhcatalog"],group:"本站",upstream:null},
  archive:{title:"历史研究档案",desc:"黎曼猜想 Lean 精简观测已停止；仅保留历史快照、验证来源与经典难题索引。",sections:["archive"],group:"本站",upstream:null},
- local:{title:"本站研究中心",desc:"独立任务、协作角色与人工审核记录。",sections:["independent-dashboard","local-targets","local","metrics"],group:"本站",upstream:null}
+ local:{title:"Agent 协作中心",desc:"独立任务、主研究者、辅助研究者、共享笔记与待核验成果。",sections:["independent-dashboard","local","local-targets","metrics"],group:"本站",upstream:null}
 };
 export const routePath=key=>key==="home"?"/":"/open-math/"+key+"/";
 export const legacy={catalog:"problems",research:"programs",atlas:"map",prizes:"prizes",guides:"chinese",zhcatalog:"chinese",overview:"board",live:"live",proofs:"solved",calendar:"calendar",people:"contributors",local:"local",history:"feed",metrics:"local",records:"papers",agents:"join"};

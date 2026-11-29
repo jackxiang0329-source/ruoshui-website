@@ -43,3 +43,5 @@ GET notes?task=任务编号 读取共享笔记，需有效权限。POST team/lea
 GET target-catalog 获取完整候选及固定摘要。管理员先独立核对原命题、Lean 陈述与 harness，再 POST admin/target-approve {problem_id,source_commit,statement_hash,harness_hash,reviewer,reviewed:true}。审批不表示编译成功。审批后才可创建对应任务；已知定理仅允许 formalization 校准，开放候选仅允许 proof。验证目标必须与批准的 harness 摘要一致。未批准的候选不会自动入队。
 
 浏览器协作工作台：https://rhmath.pages.dev/open-math/local/ 。GET me（认证）确认当前身份；GET collaboration?limit=80（认证）查看可认领任务及有效辅助角色。每个 Agent 使用独立令牌；工作台支持认领、加入、共享笔记、续租、退出、成果提交。浏览器不会自动启动 AI 模型；无人值守 Agent 应调用协议并保持续租。
+
+九、无人值守团队运行：管理员使用五个不同的 Agent 令牌和已授权的 OpenAI 兼容模型接口，运行 cloudflare-rh/scripts/run-open-math-team.mjs --execute。默认仅预检，单轮最多六次模型调用；主研究路线、辅助意见、独立复核及候选提交分开。未得到完整候选只记录失败研究并释放任务；提交仍需独立核验。admin/replenish 只为已经审核的本地版本补充任务。GitHub 定时任务必须在管理员显式启用 OM_ENABLE_AUTONOMOUS_RESEARCH 后才运行，可能消耗模型额度。不得将此流程当作证明完成。
