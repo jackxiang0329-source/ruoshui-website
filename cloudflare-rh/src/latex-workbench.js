@@ -34,7 +34,7 @@ const example=String.raw`\documentclass[11pt,a4paper]{article}
 `;
 const mdExample='# 数学研究札记\n\n对于任意实数 $a,b$，有\n\n$$\n2ab\\le a^2+b^2.\n$$\n\n**证明：** 由 $(a-b)^2\\ge0$ 展开即得。';
 let files=new Map(),active=null,pdfUrl=null,pdfFile=null,logText='',editing=null,pendingZip=null,ioBusy=false;
-const controls=['mode','engine','template','mainFile','source','example','saveDraft','restoreDraft','clearDraft','openMain','extras','directory','clearFiles','compile','downloadSource','downloadTex','importZip','zipMain','applyZip','discardZip','exportZip','newFile','newPath','dependencyText','saveDependency','closeDependency','autoSave','previewMode','findQuery','replaceQuery','findNext','replaceAll','snippetChoice','insertSnippet','outlineList','goLine','goLineButton','starterChoice','loadStarter','projectCheck'];
+const controls=['mode','engine','template','mainFile','source','example','saveDraft','restoreDraft','clearDraft','openMain','extras','directory','clearFiles','compile','downloadSource','downloadTex','importZip','zipMain','applyZip','discardZip','exportZip','exportCompileZip','newFile','newPath','dependencyText','saveDependency','closeDependency','autoSave','previewMode','findQuery','replaceQuery','findNext','replaceAll','snippetChoice','insertSnippet','outlineList','goLine','goLineButton','starterChoice','loadStarter','projectCheck'];
 function status(message){$('status').textContent=message}
 function setBusy(b){for(const id of controls)$(id).disabled=b;$('cancel').disabled=!active;if(!b)$('template').disabled=$('mode').value!=='markdown';for(const b of $('files').querySelectorAll('button'))b.disabled=!!active||ioBusy;if(!b)$('applyZip').disabled=!pendingZip}
 function mainName(){const p=safePath($('mainFile').value.trim());if(p.includes('/')||!p.toLowerCase().endsWith('.tex'))throw Error('主文件名必须为不带目录的 .tex 文件');return p}
@@ -51,13 +51,13 @@ function invalidate(){$('projectNotes').replaceChildren();clearResult();status('
 function showLog(s){logText=String(s||'');$('log').textContent=logText||'引擎未返回日志。';$('downloadLog').disabled=!logText;const root=$('diagnostics');root.replaceChildren();const p=mainName();for(const d of diagnostics(logText,[p,...files.keys()],p)){const b=document.createElement('button');b.type='button';b.textContent=d.path+':'+d.line+' · '+d.message;b.onclick=()=>{if(active||ioBusy)return;if(d.path===p){if($('mode').value!=='tex'||prepare().doc!==$('source').value){status('行号对应生成的 TeX，请下载生成源码核对。');return}jump($('source'),d.line)}else void openDependency(d.path,d.line)};root.append(b)}}
 function download(data,name,type){const u=URL.createObjectURL(new Blob([data],{type}));const a=document.createElement('a');a.href=u;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(u),30000)}
 function settings(){return {source:$('source').value,mode:$('mode').value,engine:$('engine').value,template:$('template').value,mainFile:mainName()}}
-function prepare(){
+function prepare(allowLua=false){
  const s=settings();if(!s.source.trim())throw Error('请输入稿件正文。');
  if(new TextEncoder().encode(s.source).length>MAX_MAIN)throw Error('主文件超过 1 MiB。');
  if(s.mode==='markdown'){const issues=checkReplyFormulas(s.source);if(issues.length)throw Error(issues.join('\n'))}
  const doc=s.mode==='markdown'?latexFromReply(s.source,s.template):prepareLatexSource(s.source);
  if(new TextEncoder().encode(doc).length>MAX_MAIN)throw Error('生成的 TeX 超过 1 MiB。');
- if(/^%\s*!\s*tex\s+program\s*=\s*lualatex\b/im.test(doc))throw Error('此稿件声明使用 LuaLaTeX；当前工作台支持 pdfLaTeX 和 XeLaTeX。');
+ if(!allowLua&&/^%\s*!\s*tex\s+program\s*=\s*lualatex\b/im.test(doc))throw Error('此稿件声明使用 LuaLaTeX；当前工作台支持 pdfLaTeX 和 XeLaTeX。');
  return {doc,name:s.mainFile,engine:s.engine==='auto'?latexEngine(doc):s.engine}
 }
 const enc=new TextEncoder();const decoder=new TextDecoder('utf-8',{fatal:true});
@@ -189,6 +189,7 @@ $('exportZip').onclick=async()=>{
   const entries=[[name,body],...await Promise.all([...files].map(async([p,f])=>[p,new Uint8Array(await f.arrayBuffer())]))];download(pack(entries),s.mainFile.replace(/\.tex$/i,'')+'-project.zip','application/zip');status('已请求下载工程 ZIP（原始正文及全部依赖）。');
  }catch(e){status('ZIP 导出失败：'+e.message)}finally{ioBusy=false;setBusy(false)}
 };
+$('exportCompileZip').onclick=async()=>{if(active||ioBusy)return;ioBusy=true;setBusy(true);try{if(editing)throw Error('请先保存或关闭子文件编辑。');const p=prepare(true);checkProject(files);const entries=[[p.name,enc.encode(p.doc)],...await Promise.all([...files].map(async([name,file])=>[name,new Uint8Array(await file.arrayBuffer())]))];download(pack(entries),p.name.replace(/\.tex$/i,'')+'-compile.zip','application/zip');status('已请求下载可编译 TeX 工程；原始正文未修改，请在高级编译器核对主文件及引擎。')}catch(e){status('导出失败：'+e.message)}finally{ioBusy=false;setBusy(false)}};
 $('downloadSource').onclick=()=>{try{const s=settings();download(s.source,s.mode==='markdown'?s.mainFile.replace(/\.tex$/i,'.md'):s.mainFile,'text/plain;charset=utf-8')}catch(e){status(e.message)}};
 $('downloadTex').onclick=()=>{try{const p=prepare();download(p.doc,p.name,'application/x-tex')}catch(e){status(e.message)}};
 $('downloadLog').onclick=()=>download(logText,'compile.log','text/plain;charset=utf-8');

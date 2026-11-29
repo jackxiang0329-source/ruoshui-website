@@ -1,0 +1,81 @@
+{
+  "schema": 1,
+  "scope": "原生 TeX Live 2025/dev/Debian；非浏览器 WASM，非 Cloudflare 部署；仅仓库公开验收样例。",
+  "sourceCommit": "f9423f2a640e7b0227d11886e6b1049e82c7d304",
+  "sourceGitBlobs": {
+    "main.tex": "567d054c711e8e0bd1832d7aeb35fbb2b457ac3e",
+    "minimal.tex": "c8c2cecc8c26c528280f24e9f6bc1f933d38c22a",
+    "references.bib": "17f50907d25d79517920f36f854c262f5bf80664",
+    "sections/proof.tex": "e2a5d49daaea1be927f7fc93feee8d74fca77e88"
+  },
+  "versions": {
+    "pdflatex": "pdfTeX 3.141592653-2.6-1.40.26",
+    "xelatex": "XeTeX 3.141592653-2.6-0.999996",
+    "lualatex": "LuaHBTeX 1.18.0",
+    "biber": "2.20",
+    "synctex": "1.5"
+  },
+  "checks": [
+    "PDF 文件头尾、pdftotext 文本标记、最终日志未发现缺字/未定义引用/重跑告警",
+    "中文工程检查 Biber 生成的 knuth1984 条目及源文件第3行 SyncTeX 正反向定位"
+  ],
+  "results": [
+    {
+      "engine": "pdflatex",
+      "main": "minimal",
+      "pdfBytes": 44237,
+      "pdfSha256": "9e1333cbfd8e23aa159832861177bebda0492e7502745797b296027cf5ed12c1",
+      "syncBytes": 866,
+      "pass": true
+    },
+    {
+      "engine": "xelatex",
+      "main": "minimal",
+      "pdfBytes": 8825,
+      "pdfSha256": "07e01da4ec11e6fc7ac3a9840318671b35a1f39100865ace22db312ba092e463",
+      "syncBytes": 835,
+      "pass": true
+    },
+    {
+      "engine": "lualatex",
+      "main": "minimal",
+      "pdfBytes": 35263,
+      "pdfSha256": "736406ef996c1e14384ebd9f32ef187cae4bd0dd9313e5492e68b8ec728dc580",
+      "syncBytes": 889,
+      "pass": true
+    },
+    {
+      "engine": "xelatex",
+      "main": "main",
+      "pdfBytes": 49608,
+      "pdfSha256": "1418fe529cdcbfdab720056fd7407779429914fcd958b33c5208f3075e760a15",
+      "syncBytes": 5224,
+      "pass": true,
+      "syncRoundTrip": {
+        "page": 1,
+        "x": 183.658157,
+        "y": 360.751251,
+        "line": 3
+      }
+    },
+    {
+      "engine": "lualatex",
+      "main": "main",
+      "pdfBytes": 91836,
+      "pdfSha256": "9b430693d2a793464305717431666435e576048edac2cb06905a7cd7ddfc7b99",
+      "syncBytes": 6284,
+      "pass": true,
+      "syncRoundTrip": {
+        "page": 1,
+        "x": 133.768356,
+        "y": 360.81311,
+        "line": 3
+      }
+    }
+  ],
+  "limitations": [
+    "实际 PDF 字节在临时测试环境中生成；本记录仅保存哈希和验收结果，不包含 PDF 成品。",
+    "原生环境未安装 elegantbook/elegantnote/elegantpaper 类，未执行真实 Elegant 模板编译。",
+    "WASM、浏览器 SyncTeX UI、Docker 公网部署尚未验收。"
+  ]
+}

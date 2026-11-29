@@ -34,3 +34,27 @@ export function checkNewPath(raw,paths){
   return path;
 }
 export function editChanged(baseline,current){return baseline!==current;}
+
+export function chooseMain(rows){
+ const candidates=rows.filter(x=>/\.tex$/i.test(x.path));
+ if(!candidates.length)throw Error("工程没有 .tex 文件");
+ const decoder=new TextDecoder("utf-8",{fatal:true});
+ const ranked=candidates.map(row=>{
+  let text="";try{text=decoder.decode(row.content)}catch{return {path:row.path,score:-100}}
+  const source=text.replace(/(^|[^\\])(?:\\\\)*%.*/gm,"$1");
+  const full=/\\documentclass\s*(?:\[[^\]]*\]\s*)?\{[^{}]+\}/.test(source)&&/\\begin\s*\{document\}/.test(source);
+  const score=(full?100:0)+(/^main\.tex$/i.test(row.path)?30:0)+(row.path.includes("/")?0:10);
+  return {path:row.path,score};
+ }).sort((a,b)=>b.score-a.score||a.path.localeCompare(b.path));
+ if(ranked[0].score<0)throw Error("没有可解码的 UTF-8 主文件");
+ return ranked[0].path;
+}
+export function suggestProfile(source){
+ const raw=String(source),s=raw.replace(/(^|[^\\])(?:\\\\)*%.*/gm,"$1"),hint=raw.match(/^%\s*!\s*TeX\s+program\s*=\s*(pdf|xe|lua)latex\b/im)?.[1]?.toLowerCase();
+ const elegant=s.match(/\\documentclass\s*(?:\[[^\]]*\]\s*)?\{(elegantbook|elegantnote|elegantpaper)\}/i)?.[1]?.toLowerCase()||null;
+ const unicode=!!elegant||/\\documentclass\s*(?:\[[^\]]*\]\s*)?\{ctex(?:art|book|rep)\}|\\(?:usepackage|RequirePackage)\s*(?:\[[^\]]*\]\s*)?\{[^{}]*(?:fontspec|xeCJK|ctex)[^{}]*\}|\\setmainfont\b/.test(s);
+ const hasBiblatex=/\\(?:addbibresource|printbibliography)\b|\\usepackage\s*(?:\[[^\]]*\]\s*)?\{[^{}]*\bbiblatex\b/.test(s);
+ const backend=s.match(/\bbackend\s*=\s*(biber|bibtex)\b/i)?.[1]?.toLowerCase();
+ const legacyBib=/\\bibliography\s*\{/.test(s);
+ return {engine:hint||(unicode?"xe":"pdf"),collection:elegant||unicode||hasBiblatex||/\\usepackage\s*(?:\[[^\]]*\]\s*)?\{[^{}]*(?:tikz|pgfplots)[^{}]*\}/.test(s)?"extra":"recommended",biber:hasBiblatex&&backend!=="bibtex",bibtex:(hasBiblatex&&backend==="bibtex")||(!hasBiblatex&&legacyBib),index:/\\(?:makeindex|printindex)\b/.test(s),elegant};
+}

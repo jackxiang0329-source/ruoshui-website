@@ -1,4 +1,4 @@
-import assert from "node:assert/strict";import {pathOf,validate,pdfOK,diagnostics,lineRange,checkNewPath,editChanged} from "./policy.mjs";
+import assert from "node:assert/strict";import {pathOf,validate,pdfOK,diagnostics,lineRange,checkNewPath,editChanged,chooseMain,suggestProfile} from "./policy.mjs";
 const bytes=new Uint8Array([1,2,3]);assert.equal(pathOf("章节/证明.tex"),"章节/证明.tex");for(const p of ["../a","a/../b","/a","C:a","a\\b"])assert.throws(()=>pathOf(p));assert.equal(validate([{path:"main.tex",content:bytes}],"main.tex"),3);assert.throws(()=>validate([{path:"main.tex",content:bytes},{path:"MAIN.tex",content:bytes}],"main.tex"));assert.throws(()=>validate([{path:"main.tex",content:bytes}],"missing.tex"));
 const pdf=new TextEncoder().encode("%PDF-1.7\n"+" ".repeat(1100)+"\n%%EOF\n");
 assert.equal(pdfOK({success:true,exitCode:0,pdf}),true);assert.equal(pdfOK({success:false,exitCode:1,pdf}),false);
@@ -17,3 +17,13 @@ console.log("Project file creation and untouched-source checks passed");
 for(const p of ["__proto__","constructor/a.tex","CON.tex","a."])assert.throws(()=>pathOf(p));
 assert.throws(()=>validate([{path:"main.tex",content:bytes},{path:"main.tex/child.tex",content:bytes}],"main.tex"));
 assert.throws(()=>validate([{path:"main.tex",content:bytes},{path:"e\u0301.tex",content:bytes}],"main.tex"));
+
+const encode=s=>new TextEncoder().encode(s);
+assert.equal(chooseMain([{path:"main.tex",content:encode("chapter only")},{path:"book.tex",content:encode("\\documentclass{book}\\begin{document}")}]),"book.tex");
+assert.equal(chooseMain([{path:"chapters/a.tex",content:encode("chapter")},{path:"main.tex",content:encode("\\documentclass{article}\\begin{document}")}]),"main.tex");
+assert.throws(()=>chooseMain([{path:"a.bib",content:bytes}]));
+for(const cls of ["elegantbook","elegantnote","elegantpaper"]){const p=suggestProfile("\\documentclass{"+cls+"}\\addbibresource{refs.bib}");assert.equal(p.engine,"xe");assert.equal(p.collection,"extra");assert.equal(p.elegant,cls);assert.equal(p.biber,true)}
+assert.equal(suggestProfile("% !TeX program = lualatex\n\\documentclass{ctexbook}").engine,"lua");
+assert.equal(suggestProfile("\\usepackage[backend=bibtex]{biblatex}\\printbibliography").bibtex,true);
+assert.equal(suggestProfile("\\makeindex").index,true);
+assert.equal(suggestProfile("% \\makeindex").index,false);
