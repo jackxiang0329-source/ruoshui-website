@@ -544,3 +544,7 @@ Google Cloud Translation 另有每月前50万字符的 NMT 免费额度，但它
 3. 草稿缓存用于续跑，也可从私有 workflow artifact 下载。默认不提交草稿到公开站点。若已经部署 D1 且配置 OM_ADMIN_TOKEN secret，可勾选 store 写入未审校草稿。公开发布仍必须核对许可与译文，不得将模型译稿冒充已审校内容。GitHub 缓存可能过期或被清理，应备份私有草稿台账。
 4. 本机也可执行 `node cloudflare-rh/scripts/translate-open-math-google.mjs --limit 10000 --max-chars 450000` 仅盘点；配置密钥后添加 `--execute`，如需入库再添加 `--store`。单次预算不足时停止在当前页前，重新执行可跳过已保存的同版本草稿。翻译接口失败不会无限重试。
 5. 源代码语法及离线策略测试进入构建门禁；真实 API、上游目录稳定性、生产数据库仍须独立运行验收。未配置 Google 凭据时不会自动翻译全站。
+
+### 在线 LaTeX 运行环境自检
+
+构建记录固定上游版本及本地 worker/JS 文件 SHA-256；下载临时失败有限重试，哈希不匹配立即失败。主站提供用户触发的资源实际哈希校验及固定公开样例 pdfLaTeX/XeLaTeX 真实试编译，独立于当前稿件。自检失败显示阶段和原因；自检通过不等于复杂模板通过。部署工作流核对清单与线上字节一致。GitHub Actions 若未分配有效 runner（步骤为空），本代码无法修复平台故障；需另查账户 Actions 状态及 runner 日志。

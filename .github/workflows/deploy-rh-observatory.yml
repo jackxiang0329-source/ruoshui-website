@@ -109,7 +109,7 @@ jobs:
           node -e 'const d=require("/tmp/om-release.json");if(d.revision!==process.env.GITHUB_SHA||d.openMathSchema!=="0006"||d.homepage!=="open-math"||d.rhCollection!=="retired")process.exit(1)'
           curl --fail --silent --show-error https://rhmath.pages.dev/latex.html -o /tmp/rh-latex.html
           grep -q '在线 LaTeX 工作台' /tmp/rh-latex.html
-          for file in workbench.js worker.js busytex.js xzwasm.js; do
+          for file in workbench.js worker.js busytex.js xzwasm.js runtime-status.json; do
             curl --fail --silent --show-error "https://rhmath.pages.dev/static/latex/$file" -o "/tmp/rh-latex-$file"
             cmp "/tmp/rh-latex-$file" "dist-rh/static/latex/$file"
           done

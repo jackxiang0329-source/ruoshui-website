@@ -1,0 +1,18 @@
+import assert from 'node:assert/strict';
+import {validateRuntimeManifest,assetNames,smokeSource,runtimeProbe} from '../cloudflare-rh/src/latex-health.js';
+import {createHash,webcrypto} from 'node:crypto';
+if(!globalThis.crypto)globalThis.crypto=webcrypto;
+const release='test-release',payload=new TextEncoder().encode('/* test JS */'),sha256=createHash('sha256').update(payload).digest('hex');
+const m={schema:1,release,upstreamManifestSha256:'a'.repeat(64),assets:Object.fromEntries(assetNames.map(n=>[n,{sha256,bytes:payload.length}]))};
+assert.equal(validateRuntimeManifest(m,release),m);
+assert.throws(()=>validateRuntimeManifest(m,'wrong'));
+assert.throws(()=>validateRuntimeManifest({...m,assets:{}},release));
+assert.match(smokeSource,/\\begin\{document\}/);
+const signal=new AbortController().signal;
+const fake=async(url)=>url.endsWith('.json')?new Response(JSON.stringify(m)):new Response(payload,{headers:{'content-type':'application/javascript'}});
+assert.deepEqual(await runtimeProbe(release,signal,fake),assetNames);
+const bad=async(url)=>url.endsWith('.json')?new Response(JSON.stringify(m)):new Response(new Uint8Array(payload.length),{headers:{'content-type':'application/javascript'}});
+await assert.rejects(runtimeProbe(release,signal,bad),/完整性/);
+const html=async(url)=>url.endsWith('.json')?new Response(JSON.stringify(m)):new Response('<html>',{headers:{'content-type':'text/html'}});
+await assert.rejects(runtimeProbe(release,signal,html),/资源类型/);
+console.log('Runtime manifest and resource integrity regression tests passed.');

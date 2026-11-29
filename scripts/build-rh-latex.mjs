@@ -13,7 +13,7 @@ await build({entryPoints:['cloudflare-rh/src/latex-workbench.js'],outfile:destin
 await stageLatex(destination+'/static/latex');
 await mkdir(destination+'/static/pdf',{recursive:true});
 for(const [from,to] of [['legacy/build/pdf.mjs','pdf.mjs'],['legacy/build/pdf.worker.min.mjs','pdf.worker.mjs'],...['cmaps','iccs','standard_fonts','wasm','LICENSE'].map(x=>[x,x])])await cp('node_modules/pdfjs-dist/'+from,destination+'/static/pdf/'+to,{recursive:true});
-for(const test of ['scripts/test-rh-latex-project.mjs','scripts/test-rh-latex-local.mjs','scripts/test-rh-latex-editor.mjs','scripts/test-rh-latex-starters.mjs','scripts/test-rh-latex-advanced.mjs','scripts/test-rh-latex-library.mjs']){
+for(const test of ['scripts/test-rh-latex-project.mjs','scripts/test-rh-latex-local.mjs','scripts/test-rh-latex-editor.mjs','scripts/test-rh-latex-starters.mjs','scripts/test-rh-latex-advanced.mjs','scripts/test-rh-latex-library.mjs','scripts/test-rh-latex-health.mjs']){
  const r=spawnSync(process.execPath,[test],{stdio:'inherit'});if(r.status!==0)process.exit(r.status??1)
 }
 console.log('RHMath LaTeX workbench assets ready: '+destination);

@@ -1,7 +1,7 @@
 import { SiglumCompiler } from '@siglum/engine/compiler';
 import { prepareLatexSource, latexFromReply, latexEngine } from '../../src/services/markdown/latexExport.ts';
 import { checkReplyFormulas, latexProblem, isTemporaryLatexFailure } from '../../src/services/markdown/latexPreflight.ts';
-import { latexRuntimeOrigin } from '../../src/services/latexRuntime.ts';
+import { latexRuntimeOrigin, latexRuntimeRelease } from '../../src/services/latexRuntime.ts';
 
 const $=id=>document.getElementById(id);
 import { MAX_MAIN, MAX_FILES, MAX_EXTRAS, MAX_ARCHIVE, safePath, checkPaths, pack, unpack, rootProject, diagnostics, lineRange } from './latex-project.js';
@@ -10,6 +10,7 @@ import {createPdfView} from './latex-pdf-view.js';
 import {bindEditor} from './latex-editor.js';
 import {starter,inspectProject,logWarnings,pdfValid} from './latex-starters.js';
 import {bindAdvanced} from './latex-advanced.js';
+import {runtimeProbe,smokeSource} from './latex-health.js';
 const key='rhmath.latex.draft.v1'; // legacy main-file-only backup
 const modes=['tex','markdown'],engines=['auto','pdflatex','xelatex'],templates=['paper','book','notes','exercises','minimal'];
 const example=String.raw`\documentclass[11pt,a4paper]{article}
@@ -34,7 +35,7 @@ const example=String.raw`\documentclass[11pt,a4paper]{article}
 `;
 const mdExample='# 数学研究札记\n\n对于任意实数 $a,b$，有\n\n$$\n2ab\\le a^2+b^2.\n$$\n\n**证明：** 由 $(a-b)^2\\ge0$ 展开即得。';
 let files=new Map(),active=null,pdfUrl=null,pdfFile=null,logText='',editing=null,pendingZip=null,ioBusy=false;
-const controls=['mode','engine','template','mainFile','source','example','saveDraft','restoreDraft','clearDraft','openMain','extras','directory','clearFiles','compile','downloadSource','downloadTex','importZip','zipMain','applyZip','discardZip','exportZip','exportCompileZip','newFile','newPath','dependencyText','saveDependency','closeDependency','autoSave','previewMode','findQuery','replaceQuery','findNext','replaceAll','snippetChoice','insertSnippet','outlineList','goLine','goLineButton','starterChoice','loadStarter','projectCheck','checkpointName','checkpointList','checkpointSave','checkpointLoad','checkpointDelete','checkpointRefresh','syntaxEnabled'];
+const controls=['mode','engine','template','mainFile','source','example','saveDraft','restoreDraft','clearDraft','openMain','extras','directory','clearFiles','compile','downloadSource','downloadTex','importZip','zipMain','applyZip','discardZip','exportZip','exportCompileZip','newFile','newPath','dependencyText','saveDependency','closeDependency','autoSave','previewMode','findQuery','replaceQuery','findNext','replaceAll','snippetChoice','insertSnippet','outlineList','goLine','goLineButton','starterChoice','loadStarter','projectCheck','checkpointName','checkpointList','checkpointSave','checkpointLoad','checkpointDelete','checkpointRefresh','syntaxEnabled','runtimeCheck'];
 function status(message){$('status').textContent=message}
 function setBusy(b){for(const id of controls)$(id).disabled=b;$('cancel').disabled=!active;if(!b)$('template').disabled=$('mode').value!=='markdown';for(const b of $('files').querySelectorAll('button'))b.disabled=!!active||ioBusy;if(!b)$('applyZip').disabled=!pendingZip}
 function mainName(){const p=safePath($('mainFile').value.trim());if(p.includes('/')||!p.toLowerCase().endsWith('.tex'))throw Error('主文件名必须为不带目录的 .tex 文件');return p}
@@ -200,7 +201,9 @@ $('downloadSource').onclick=()=>{try{const s=settings();download(s.source,s.mode
 $('downloadTex').onclick=()=>{try{const p=prepare();download(p.doc,p.name,'application/x-tex')}catch(e){status(e.message)}};
 $('downloadLog').onclick=()=>download(logText,'compile.log','text/plain;charset=utf-8');
 function release(job){clearTimeout(job.timer);try{job.compiler?.unload()}catch{}}
-function stop(message){const job=active;if(!job)return;active=null;job.abort.abort();release(job);setBusy(false);status(message)}
+function makeCompiler(){return new SiglumCompiler({wasmUrl:latexRuntimeOrigin+'/wasm/busytex.wasm',bundlesUrl:latexRuntimeOrigin+'/bundles',ctanProxyUrl:latexRuntimeOrigin,workerUrl:'/static/latex/worker.js',jsUrl:'/static/latex/busytex.js',xzwasmUrl:'/static/latex/xzwasm.js',enableDocCache:false})}
+$('runtimeCheck').onclick=async()=>{if(active||ioBusy)return;const job={abort:new AbortController(),compiler:null,timer:null,probe:true};active=job;setBusy(true);const report=$('runtimeReport');report.textContent='正在校验部署资源…';job.timer=setTimeout(()=>{if(active===job){report.textContent+='\n自检超时；不代表稿件有误。';stop('自检超时。')}},240000);try{const checked=await runtimeProbe(latexRuntimeRelease,job.abort.signal);job.abort.signal.throwIfAborted();report.textContent='资源哈希校验通过：'+checked.join('、')+'\n正在初始化真实 TeX 引擎…';job.compiler=makeCompiler();await job.compiler.init();job.abort.signal.throwIfAborted();for(const engine of ['pdflatex','xelatex']){report.textContent+='\n正在自检 '+engine+'…';const r=await job.compiler.compile(smokeSource,{engine,mainFile:'rhmath-smoke.tex',additionalFiles:{},useCache:false});job.abort.signal.throwIfAborted();if(!r.success||!pdfValid(r.pdf))throw Error(engine+'：'+latexProblem(r.error,r.log||''));report.textContent+=' 通过（有效 PDF '+r.pdf.byteLength+' 字节）'}report.textContent+='\n双引擎固定样例通过；不代表当前私人稿件或复杂宏包均可编译。';status('运行环境自检完成，当前稿件未改动。')}catch(e){if(active===job){report.textContent+='\n自检失败：'+(e.message||String(e));status('运行环境自检未通过。')}}finally{release(job);if(active===job){active=null;setBusy(false)}}};
+function stop(message){const job=active;if(!job)return;active=null;job.abort.abort();release(job);if(job.probe)$('runtimeReport').textContent+='\n自检已停止。';setBusy(false);status(message)}
 $('cancel').onclick=()=>stop('编译已取消。');
 function switchPreview(){if(!pdfFile)return;const useCanvas=$('previewMode').value==='canvas';$('preview').hidden=useCanvas;if(useCanvas){$('preview').removeAttribute('src');void pdfView.open(pdfFile)}else{pdfView.close();$('preview').src=pdfUrl}}
 $('previewMode').onchange=switchPreview;
@@ -223,7 +226,7 @@ $('compile').onclick=async()=>{
   const additionalFiles=Object.fromEntries(await Promise.all([...files].map(async([name,file])=>[name,new Uint8Array(await file.arrayBuffer())])));
   job.abort.signal.throwIfAborted();
   const attempt=async()=>{
-  job.compiler=new SiglumCompiler({wasmUrl:latexRuntimeOrigin+'/wasm/busytex.wasm',bundlesUrl:latexRuntimeOrigin+'/bundles',ctanProxyUrl:latexRuntimeOrigin,workerUrl:'/static/latex/worker.js',jsUrl:'/static/latex/busytex.js',xzwasmUrl:'/static/latex/xzwasm.js',enableDocCache:false});
+  job.compiler=makeCompiler();
   await job.compiler.init();job.abort.signal.throwIfAborted();
   if(p.engine==='pdflatex'&&/\\begin\{CJK\*?\}\{UTF8\}\{(?:gbsn|gkai|bsmi|bkai)\}/.test(p.doc)){
    status('正在加载中文字体…');

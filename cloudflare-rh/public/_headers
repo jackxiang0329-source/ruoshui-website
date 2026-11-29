@@ -22,6 +22,14 @@
   Cache-Control: no-cache
   Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; worker-src 'self' blob:; connect-src 'self' https://packages.siglum.org; frame-src blob:; font-src 'self' data: blob:; img-src 'self' data: blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'
 /static/latex/worker.js
+  Cache-Control: no-cache
   Content-Security-Policy: default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval'; connect-src 'self' data: https://packages.siglum.org
 /static/latex/workbench.js
+  Cache-Control: no-cache
+
+/static/latex/runtime-status.json
+  Cache-Control: no-store
+/static/latex/busytex.js
+  Cache-Control: no-cache
+/static/latex/xzwasm.js
   Cache-Control: no-cache
