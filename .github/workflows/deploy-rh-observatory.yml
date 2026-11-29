@@ -7,6 +7,7 @@ on:
       - 'cloudflare-rh/**'
       - 'scripts/build-rh.mjs'
       - 'scripts/stage-latex.mjs'
+      - 'scripts/latex-asset-cache.mjs'
       - 'scripts/build-rh-latex.mjs'
       - 'scripts/test-rh-latex-*'
       - 'src/components/tools/siglumHash.ts'
@@ -52,8 +53,16 @@ jobs:
         if: ${{ hashFiles('cloudflare-rh/public/open-math-unsolved-index.json') == '' }}
         run: |
           curl --fail --location --silent --show-error --retry 3 --max-time 240 --max-filesize 125829120 'https://huggingface.co/datasets/ulamai/UnsolvedMath/resolve/d371ee917ac9647fbb06cd6fc529deec6f3dda82/problems.json' -o "$RUNNER_TEMP/unsolvedmath-problems.json"
+      - name: Restore verified LaTeX resource cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/rhmath-latex-assets
+          key: rhmath-latex-tl2026-0cc2592f50103429-${{ hashFiles('scripts/stage-latex.mjs') }}
+      - name: Run dependency-free resource integrity regression
+        run: node scripts/test-rh-latex-asset-cache.mjs
       - name: Build and validate website
         env:
+          RHMATH_LATEX_ASSET_CACHE: ${{ runner.temp }}/rhmath-latex-assets
           OM_UNSOLVED_SOURCE_JSON: ${{ hashFiles('cloudflare-rh/public/open-math-unsolved-index.json') == '' && format('{0}/unsolvedmath-problems.json', runner.temp) || '' }}
           OM_FORMAL_SOURCE_ROOT: ${{ hashFiles('cloudflare-rh/vendor/formal-snapshot.json.gz') == '' && format('{0}/.formal-conjectures-upstream', github.workspace) || '' }}
         run: node scripts/build-rh.mjs

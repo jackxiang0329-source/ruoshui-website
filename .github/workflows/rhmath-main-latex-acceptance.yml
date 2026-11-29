@@ -9,6 +9,7 @@ on:
       - 'scripts/build-rh-latex.mjs'
       - 'scripts/test-rh-latex-*'
       - 'scripts/stage-latex.mjs'
+      - 'scripts/latex-asset-cache.mjs'
       - 'src/services/markdown/**'
       - 'src/services/latexRuntime.ts'
       - 'src/components/tools/siglumHash.ts'
@@ -30,7 +31,16 @@ jobs:
         with:
           version: 10
       - run: pnpm install --frozen-lockfile
+      - name: Restore verified LaTeX resource cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/rhmath-latex-assets
+          key: rhmath-latex-tl2026-0cc2592f50103429-${{ hashFiles('scripts/stage-latex.mjs') }}
+      - name: Run dependency-free resource integrity regression
+        run: node scripts/test-rh-latex-asset-cache.mjs
       - name: Stage only the main-site LaTeX compiler
+        env:
+          RHMATH_LATEX_ASSET_CACHE: ${{ runner.temp }}/rhmath-latex-assets
         run: node scripts/build-rh-latex.mjs dist-rh-latex
       - name: Install browser and PDF text validation tools
         run: |
