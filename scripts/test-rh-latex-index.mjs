@@ -1,0 +1,17 @@
+import assert from 'node:assert/strict';
+import {searchProject,indexProject} from '../cloudflare-rh/src/latex-index.js';
+const files=[['main.tex','\\label{thm:a}\n\\ref{thm:a}\n\\eqref{missing}\n\\cite[see]{book,absent}\n% \\label{comment}\n\\verb|\\label{ignored}|\n\\begin{verbatim}\n\\label{ignored2}\n\\end{verbatim}'],['chapters/a.tex','\\label{thm:a}\n\\bibitem{manual}'],['refs.bib','@book{book,\n title={Test}\n}\n@string{ignored="x"}']];
+const idx=indexProject(files);
+assert.equal(idx.entries.length,8);
+assert.equal(idx.warnings.filter(x=>x.issue==='可能重复定义').length,2);
+assert.deepEqual(idx.warnings.filter(x=>x.issue==='未发现字面定义').map(x=>x.key),['missing','absent']);
+assert.ok(!idx.entries.some(x=>['comment','ignored','ignored2'].includes(x.key)));
+assert.equal(searchProject(files,'thm:a').results.length,3);
+assert.equal(searchProject(files,'thm:a').results[0].line,1);
+assert.throws(()=>searchProject(files,''));
+assert.equal(searchProject([['main.tex','x\n'.repeat(201)]],'x').truncated,true);
+assert.equal(indexProject([['main.tex','\\label{a}\n'.repeat(4001)]]).truncated,true);
+assert.equal(indexProject([['main.tex','\\label{a}\n'.repeat(4001)]]).warnings.length,0);
+assert.equal(indexProject([['main.tex','\\nocite{*}\n\\ref{external}']]).warnings.length,1);
+assert.equal(indexProject([['main.tex','\\\\label{escaped}']]).entries.length,0);
+console.log('Project search, literal label/citation index and resource limits passed.');
