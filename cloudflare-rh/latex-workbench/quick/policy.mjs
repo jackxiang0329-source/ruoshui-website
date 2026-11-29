@@ -140,6 +140,6 @@ export function compileSnapshot(files,main,settings,generation){
  const source=new TextDecoder('utf-8',{fatal:true}).decode(files.get(main));
  const plan=compilePathPlan(rows.map(x=>x.path),main,settings.scope??'project');
  const input=chapterTrial(source,plan,settings.chapter);
- return {main,input,settings:{...settings},generation,plan,additionalFiles:plan.pairs.filter(([,path])=>path!==main).map(([path,original])=>({path,content:files.get(original).slice()})),paths:rows.map(x=>x.path)};
+ return {main,input,source,settings:{...settings},generation,plan,additionalFiles:plan.pairs.filter(([,path])=>path!==main).map(([path,original])=>({path,content:files.get(original).slice()})),paths:rows.map(x=>x.path)};
 }
 export function currentCompile(job,active,generation){return job===active&&!job.cancelled&&job.snapshot.generation===generation}
