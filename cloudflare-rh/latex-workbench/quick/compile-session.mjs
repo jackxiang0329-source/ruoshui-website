@@ -103,6 +103,11 @@ export function trialAux(record,snapshot){
  if(!record||!chapter||!record.chapters.includes(chapter)||record.main!==snapshot.main||record.source!==snapshot.source||record.settings!==auxSettings(snapshot.settings))return [];
  const files=snapshot.additionalFiles;
  if(files.length!==record.files.size||files.some(x=>!record.files.has(x.path)||x.path!==chapter+'.tex'&&!sameBytes(record.files.get(x.path),x.content)))return [];
+ if(record.biber||record.classicBib||record.index){
+  let children;
+  try{children=files.filter(x=>/\.(tex|sty|cls|ltx)$/i.test(x.path)).map(x=>new TextDecoder('utf-8',{fatal:true}).decode(x.content))}catch{return []}
+  if(record.biber&&!biberSnapshot(snapshot.source,children)||record.classicBib&&!classicBibSnapshot(snapshot.source,children)||record.index&&!indexSnapshot(snapshot.source,children))return [];
+ }
  return [...record.aux].map(([path,content])=>({path,content:content.slice()}));
 }
 
