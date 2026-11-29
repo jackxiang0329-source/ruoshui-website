@@ -59,3 +59,24 @@ assert.match(compileFailure(Error('Timeout waiting for BusyTeX worker to initial
 assert.match(compileFailure(Error('HTTP 503'),'probe'),/未自动切换本地模式/);
 assert.equal(compileFailure(Error('已停止编译'),'compile'),'已停止编译');
 console.log('Compile phase deadlines, stale timer isolation, cancellation and upstream timeout diagnostics passed.');
+
+import {buildCompileMs,patchCompileTimeout,timeoutPlugin} from './vite.config.mjs';
+const original="class BusyTexRunner { compileWithWorker(){ const timeout = setTimeout(() => { reject(new Error('Compilation timeout')); }, 180000); } }";
+assert.equal(buildCompileMs('0'),180000);assert.equal(buildCompileMs('1'),600000);
+assert.throws(()=>buildCompileMs('true'));
+const patched=patchCompileTimeout(original,'1.4.1',600000);
+assert.equal(patched,original.replace('180000','600000'));
+assert.throws(()=>patchCompileTimeout(original,'1.4.2',600000));
+assert.throws(()=>patchCompileTimeout(original,'1.4.1',999999));
+assert.throws(()=>patchCompileTimeout(original.replace('180000','180001'),'1.4.1',600000));
+assert.throws(()=>patchCompileTimeout(original+original,'1.4.1',600000));
+assert.throws(()=>patchCompileTimeout(original.replace('compileWithWorker','other'),'1.4.1',600000));
+const plugin=timeoutPlugin(600000,()=> '1.4.1');
+plugin.buildStart();
+assert.equal(plugin.transform(original,'/src/node_modules/other/dist/index.js'),null);
+assert.throws(()=>plugin.buildEnd());
+plugin.buildStart();assert.equal(plugin.transform(original,'/src/node_modules/texlyre-busytex/dist/index.js').code,patched);
+plugin.buildEnd();
+assert.throws(()=>plugin.transform(original,'/src/node_modules/texlyre-busytex/dist/index.js'));
+assert.throws(()=>timeoutPlugin(600000,()=> '1.5.0').buildStart());
+console.log('Opt-in long compile patch: exact version/signature, unrelated module and fail-closed build checks passed.');
