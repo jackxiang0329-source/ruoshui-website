@@ -7,7 +7,7 @@ import {addProfile,readProfile} from "./project-profile.mjs";
 import {loadProject,saveProject,clearProject,revisionOf,autoPreference,hasUnsavedChanges} from "./persistence.mjs";
 import "./style.css";
 import {bindSyncView} from "./sync-view.js";
-import {runnerOptions,compileOptions,progressText,syncArtifact,resultWarnings} from "./busytex-contract.mjs";
+import {runnerOptions,compileOptions,progressText,syncArtifact,resultWarnings,resultReport,reusableResult} from "./busytex-contract.mjs";
 import {rememberResult,cachedResult,idleScheduler,needsFollowup} from "./compile-session.mjs";
 const $=id=>document.getElementById(id),enc=new TextEncoder(),dec=new TextDecoder();
 const sample="\\documentclass{article}\n\\usepackage{amsmath}\n\\begin{document}\n\\[\\sum_{k=1}^n k=\\frac{n(n+1)}2.\\]\n\\end{document}\n";
@@ -119,14 +119,17 @@ function terminate(runner){try{runner?.terminate()}catch{}}
 function abortJob(current,message){if(!current||current.cancelled)return;current.cancelled=true;terminate(current.runner);current.reject(Error(message))}
 $("cancel").onclick=()=>{auto.cancel();$("autoCompile").checked=false;$("compileInfo").textContent="已停止并关闭自动编译。";abortJob(job,"已停止编译")};
 function publishResult(result,plan,reused=false){
- const log=String(result.log||"");$("log").textContent=log.slice(-150000);blobLink("logDownload",log,"text/plain;charset=utf-8");renderDiagnostics(log,plan);
- if(!pdfOK(result))throw Error("编译失败，退出码："+result.exitCode+"；请检查日志");
+ const report=resultReport(result),log=report.log;
+ $("log").textContent=(report.truncated?"日志或错误信息过长，下载亦为节选。\n":report.previewTruncated?"页面显示日志首尾，下载获取完整保留日志。\n":"")+report.preview;
+ if(report.download)blobLink("logDownload",report.download,"text/plain;charset=utf-8");renderDiagnostics(log,plan);
+ if(!pdfOK(result))throw Error("编译失败，退出码："+(result?.exitCode??"未知")+"；请检查日志");
  $("preview").src=blobLink("download",result.pdf,"application/pdf");$("preview").hidden=!$("nativePreview").checked;
- for(const warning of resultWarnings(log)){const li=document.createElement("li");li.textContent=warning.message;$("warningList").append(li)}
+ for(const warning of resultWarnings(log,result.error)){const li=document.createElement("li");li.textContent=warning.message;$("warningList").append(li)}
  const sync=syncArtifact(result.synctex);if(sync){blobLink("synctex",sync.bytes,sync.mime,sync.suffix);$("artifactInfo").textContent="已返回真实 SyncTeX 文件；定位预览仍需解析成功。";}else $("artifactInfo").textContent="PDF 已生成，但引擎未返回 SyncTeX 数据；本次不能进行源码定位。";
  void syncView.open(result.pdf,sync?.bytes||null,plan);
- status("真实 PDF 已生成："+result.pdf.byteLength+" 字节"+(reused?"（复用未修改工程的上次成功结果）":""));
- $("compileInfo").textContent=reused?"未重新运行 TeX；可选择强制重新编译。":"本次真实引擎编译完成。";
+ const reusable=reusableResult(result);
+ status("真实 PDF 已生成："+result.pdf.byteLength+" 字节"+(reused?"（复用未修改工程的上次成功结果）":reusable?"":"；日志待核验，请查看编译警告。"));
+ $("compileInfo").textContent=reused?"未重新运行 TeX；可选择强制重新编译。":reusable?"本次真实引擎编译完成。":"PDF 可预览及下载，但日志待核验，不缓存本次结果。";
 }
 async function compile(force=false){
  auto.cancel();if(job||loading)return;clearOutput();let timer,current;
@@ -150,7 +153,7 @@ async function compile(force=false){
   }
   publishResult(result,snapshot.plan);
   resultCache=rememberResult(result,editGeneration,pdfOK);
- }catch(e){if(current&&!current.cancelled&&!currentCompile(current,job,editGeneration))status("旧快照未完成；当前稿件未受影响，请重新编译。");else status(e.message)}
+ }catch(e){if(current&&!current.cancelled&&!currentCompile(current,job,editGeneration))status("旧快照未完成；当前稿件未受影响，请重新编译。");else {if(current&&!current.cancelled&&!$("log").textContent){const report=resultReport({error:e?.message||String(e)});$("log").textContent=report.preview;blobLink("logDownload",report.download,"text/plain;charset=utf-8")}status(e?.message||String(e))}}
  finally{clearTimeout(timer);if(current)$("resourceProgress").textContent="";terminate(current?.runner);const next=needsFollowup(current,editGeneration,$("autoCompile").checked);if(job===current)job=null;busy(false);if(next)queueCompile()}
 }
 $("compile").onclick=()=>void compile(false);
