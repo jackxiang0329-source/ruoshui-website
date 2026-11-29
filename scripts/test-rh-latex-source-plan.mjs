@@ -45,3 +45,22 @@ assert.equal((await linkedEngineInfo('main.tex','\\input{../unused}',files)).lin
 assert.equal((await linkedEngineInfo('main.tex','\\input{preamble/setup}',files,{maxBytes:1})).skipped[0],'preamble/setup.tex');
 assert.equal(documentInfo('\\\\documentclass{book}').full,false);
 console.log('Reachable project engine hints, cycle protection and explicit engine priority passed.');
+
+
+const childOnly='\\documentclass{article}\n\\begin{document}\n\\input chapters/a\n\\end{document}';
+const childFiles=new Map([['chapters/a.tex',new Blob(['中文正文'])],['unused.tex',new Blob(['\\directlua{print(1)}'])]]);
+const childFound=await linkedEngineInfo('main.tex',childOnly,childFiles);
+assert.deepEqual(childFound.linked.map(x=>x.path),['chapters/a.tex']);
+const childPlan=planTeX({...options,source:childOnly},convert,wrap,()=> 'pdflatex',{linked:childFound.linked});
+assert.equal(childPlan.engine,'xelatex');
+assert.equal(childPlan.doc,childOnly);
+assert.ok(childPlan.warnings.some(x=>x.includes('chapters/a.tex')));
+assert.ok(childPlan.warnings.some(x=>x.includes('未自动注入')));
+assert.equal(planTeX({...options,source:childOnly,engine:'pdflatex'},convert,wrap,fallback,{linked:childFound.linked}).engine,'pdflatex');
+assert.equal(planTeX({...options,source:'% !TeX program = pdflatex\n'+childOnly},convert,wrap,fallback,{linked:childFound.linked}).engine,'pdflatex');
+assert.equal(planTeX({...options,source:childOnly.replace('\\begin{document}','\\usepackage{CJKutf8}\n\\begin{document}')},convert,wrap,fallback,{linked:childFound.linked}).engine,'pdflatex');
+const noFalse='\\documentclass{article}\n% 中文 fontspec\n\\begin{document}English\\end{document}';
+assert.equal(planTeX({...options,source:noFalse},convert,wrap,s=>/中文|fontspec/.test(s)?'xelatex':'pdflatex').engine,'pdflatex');
+for(const s of ['% \\input unused','\\\\input unused','\\input \\macro','\\input ../unused','\\input "unused"'])assert.equal((await linkedEngineInfo('main.tex',s,childFiles)).linked.length,0);
+assert.deepEqual((await linkedEngineInfo('main.tex','\\input chapters/a.tex\n\\input{chapters/a}',childFiles)).linked.map(x=>x.path),['chapters/a.tex']);
+console.log('Unbraced input, linked Chinese hints, explicit engine priority and comment-safe fallback passed.');
