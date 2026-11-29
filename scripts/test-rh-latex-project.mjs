@@ -23,3 +23,9 @@ await assert.rejects(unpack(broken),/CRC/);
 assert.deepEqual(new Map(await unpack(zipSync(Object.fromEntries(entries),{level:6}))),new Map(entries));
 assert.equal(preferredMain([['main.tex',e.encode('chapter fragment')],['book.tex',e.encode('\\documentclass{book}\\begin{document}')]]),'book.tex');
 assert.equal(preferredMain([['main.tex',e.encode('\\documentclass{article}\\begin{document}')],['book.tex',e.encode('\\documentclass{book}\\begin{document}')]]),'main.tex');
+
+// Malformed metadata falsely declares one byte while the compressed stream emits 8192 bytes.
+const dishonest=zipSync({'main.tex':new Uint8Array(8192).fill(65)},{level:6});
+const view=new DataView(dishonest.buffer,dishonest.byteOffset,dishonest.byteLength),end=dishonest.length-22,central=view.getUint32(end+16,true);
+view.setUint32(22,1,true);view.setUint32(central+24,1,true);
+await assert.rejects(unpack(dishonest),/实际解压长度超限/);

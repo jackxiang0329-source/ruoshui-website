@@ -1,8 +1,9 @@
 // ZIP reader for RHMath lightweight projects. No disk access and no extraction outside memory.
 // Standard UTF-8 filenames, stored and deflate only. Reject ZIP64, encryption, links and overlapping entries.
+const crcTable=Uint32Array.from({length:256},(_,i)=>{let n=i;for(let k=0;k<8;k++)n=(n>>>1)^((n&1)?0xedb88320:0);return n>>>0});
 export function zipCrc32(bytes){
  let crc=0xffffffff;
- for(const b of bytes){crc^=b;for(let k=0;k<8;k++)crc=(crc>>>1)^((crc&1)?0xedb88320:0)}
+ for(const b of bytes)crc=(crc>>>8)^crcTable[(crc^b)&255];
  return (crc^0xffffffff)>>>0;
 }
 export function inspectArchive(bytes,{maxArchive,maxBytes,maxFiles,pathOf}){
