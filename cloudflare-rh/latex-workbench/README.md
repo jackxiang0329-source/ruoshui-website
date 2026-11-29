@@ -165,3 +165,10 @@ curl -fsS http://127.0.0.1:4173/rhmath-texlive/0/rhmath-health.json
 高级版新增“识别可试编章节”和全文/单章选择。仅识别主文件正文中的独立字面 \\include{chapters/name} 行，要求对应 .tex 文件位于当前编译根；仅接受 ASCII 安全相对路径及不带扩展名的参数，不改写 \\input、动态宏、已有 \\includeonly 或不明确的 begin-document 行。编译前重新校验选择，在临时主文件的 begin-document 同一行插入 \\includeonly，保持行数与原稿字节、ZIP 及本地保存不变。局部结果明确标记，PDF 文件名带 -partial，不复用成功缓存，手动编译；切换主文件/编译根或替换工程回到全文。没有跨任务 AUX 复用，跳过章节编号、交叉引用、目录、文献和索引可能不完整；并非增量编译或全文定稿。
 
 本机真实 XeLaTeX 原生 ctexbook/Fandol 两章样例，完整编译两轮得到 2 页，临时主文件只试编第二章两轮得到 1 页，pdftotext 确认完整 PDF 同时有第一、二章标记，局部 PDF 只有第二章标记；后者章号从 1 开始，证明不宜用于最终书稿。16 项专项 JS 断言验证临时源、行数、原稿不变、根范围及拒绝情况；本轮未运行完整 Docker/WASM 浏览器验收。
+
+
+## 分章 AUX 基线复用（实验）
+
+上游 BusyTeX 1.4.1 的 readProjectFiles() 读取实际 Worker 项目目录；每次 compile 重建 MEMFS，故需在成功全文编译后、销毁 Worker 前显式读取。可选“保留上次全文 AUX”默认关闭；仅保存主 AUX 和全部直接 include 章节 AUX，单文件不超过 512 KiB、合计 2 MiB，基线输入快照最多 16 MiB。读取 API 会暂时返回整个项目输出，8 秒等待超时则放弃，不影响已生成全文 PDF。要求全部预期 AUX 存在、文件头合理、实际最终 TeX 轮次日志无未解决警告且其他轮次无致命错误；早期引用/rerun 提示可在最终轮次解决。仅本地宏包集、根层主文件、至少两章、无已有辅助文件、未启用文献/索引工具。比对主源、设置、文件集合及除当前章节外的字节，匹配才向独立 Worker 临时注入 AUX；不修改原稿、不写入 ZIP 或持久存储、不更新局部基线。局部 PDF 始终标记试编，可能包含旧引用或计数（选中章节改变可能影响后续章节）；不作为完整书稿。
+
+本机 TeX Live 2025 原生 XeLaTeX 实测：全文两轮编译后复制 main.aux、chapters/first.aux、chapters/second.aux 至新的局部目录，修改第二章正文并使用 includeonly；局部 PDF 1 页、章号 2、公式 (2.1)、跨章引用 (1.1)，最终日志无未定义引用或缺字。尚未真实运行浏览器 BusyTeX readProjectFiles 或 AUX 注入，不能宣称 WASM 增量编译已通过。
