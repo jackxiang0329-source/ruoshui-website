@@ -10,7 +10,8 @@ import {createPdfView} from './latex-pdf-view.js';
 import {bindEditor} from './latex-editor.js';
 import {starter,inspectProject,logWarnings,pdfValid} from './latex-starters.js';
 import {bindAdvanced} from './latex-advanced.js';
-import {runtimeProbe,runRuntimeCases} from './latex-health.js';
+import {runtimeProbe,runRuntimeCases,probeWasm} from './latex-health.js';
+import {extractProbePdfText} from './latex-probe-pdf.js';
 import {compileAdvice,needsArphic} from './latex-diagnose.js';
 import {searchProject,indexProject} from './latex-index.js';
 import {planTeX} from './latex-source-plan.js';
@@ -304,8 +305,9 @@ $('runtimeCheck').onclick=async()=>{
  try{
   const checked=await runtimeProbe(latexRuntimeRelease,job.abort.signal);job.abort.signal.throwIfAborted();
   report.textContent='资源哈希校验通过：'+checked.join('、')+'\n运行版本：'+latexRuntimeRelease;
-  const results=await runRuntimeCases({signal:job.abort.signal,pdfValid,
-   onCase:(item,row)=>{if(active!==job)return;report.textContent+=row?'\n'+(row.outcome==='passed'?'通过：'+row.bytes+' 字节有效 PDF':'未通过：'+row.reason):'\n\n正在检查 '+item.label+'…'},
+  try{const wasm=await probeWasm(latexRuntimeOrigin,job.abort.signal);job.abort.signal.throwIfAborted();report.textContent+='\nWASM 文件头检查通过（HTTP '+wasm.status+'；仅检查前 8 字节，不代表完整性或编译成功）。'}catch(e){job.abort.signal.throwIfAborted();report.textContent+='\nWASM 文件头检查未通过：'+(e.message||String(e))+'；继续实际引擎测试。'}
+  const results=await runRuntimeCases({signal:job.abort.signal,pdfValid,extractText:extractProbePdfText,
+   onCase:(item,row)=>{if(active!==job)return;report.textContent+=row?'\n'+(row.outcome==='passed'?'通过：'+row.bytes+' 字节有效 PDF，固定文本标记已核对':'未通过：'+row.reason):'\n\n正在检查 '+item.label+'…'},
    run:async item=>{
     job.abort.signal.throwIfAborted();
     const compiler=makeCompiler();job.compiler=compiler;
@@ -318,7 +320,7 @@ $('runtimeCheck').onclick=async()=>{
     }finally{try{compiler.unload()}catch{}if(job.compiler===compiler)job.compiler=null}
    }});
   const passed=results.filter(r=>r.outcome==='passed').length;
-  report.textContent+='\n\n完成 '+passed+'/'+results.length+' 项。有效 PDF 和日志检查不等于逐字核对 PDF 中文内容；不代表 Elegant 等复杂工程通过。';
+  report.textContent+='\n\n完成 '+passed+'/'+results.length+' 项。已通过项目核对固定 PDF 文本标记及日志；并非逐字或视觉校验，不代表 Elegant 等复杂工程通过。';
   status(passed===results.length?'运行环境基础与中文样例自检完成，当前稿件未改动。':'运行环境部分样例未通过，请查看自检明细。');
  }catch(e){if(active===job){report.textContent+='\n自检中断：'+(e.message||String(e));status('运行环境自检未完成。')}}
  finally{release(job);if(active===job){active=null;setBusy(false)}}

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {validateRuntimeManifest,assetNames,smokeSource,runtimeProbe,runtimeCases,classifyProbe,runRuntimeCases} from '../cloudflare-rh/src/latex-health.js';
+import {validateRuntimeManifest,assetNames,smokeSource,runtimeProbe,runtimeCases,classifyProbe,runRuntimeCases,wasmHeader,probeWasm,missingMarkers} from '../cloudflare-rh/src/latex-health.js';
 import {createHash,webcrypto} from 'node:crypto';
 if(!globalThis.crypto)globalThis.crypto=webcrypto;
 const release='test-release',payload=new TextEncoder().encode('/* test JS */'),sha256=createHash('sha256').update(payload).digest('hex');
@@ -30,3 +30,16 @@ assert.equal(tested.length,4);assert.equal(tested[1].outcome,'failed');assert.eq
 const aborted=new AbortController();aborted.abort();let calls=0;
 await assert.rejects(runRuntimeCases({signal:aborted.signal,pdfValid:valid,run:async()=>{calls++}}),/abort/i);assert.equal(calls,0);
 console.log('Independent four-case runtime checks, failure isolation and cancellation passed.');
+
+const wasm=Uint8Array.of(0,97,115,109,1,0,0,0);
+assert.ok(wasmHeader(wasm));assert.ok(!wasmHeader(wasm.slice(0,7)));assert.ok(!wasmHeader(Uint8Array.of(0,97,115,109,2,0,0,0)));
+const wasmFetch=async()=>new Response(wasm,{status:206,headers:{'content-type':'application/wasm','content-range':'bytes 0-7/100'}});
+assert.deepEqual(await probeWasm('https://example.invalid',signal,wasmFetch),{status:206,rangeSupported:true});
+await assert.rejects(probeWasm('https://example.invalid',signal,async()=>new Response('<html>',{headers:{'content-type':'text/html'}})),/资源类型/);
+await assert.rejects(probeWasm('https://example.invalid',signal,async()=>new Response(wasm.slice(0,7),{headers:{'content-type':'application/wasm'}})),/文件头/);
+await assert.rejects(probeWasm('https://example.invalid',signal,async()=>new Response(wasm,{status:206,headers:{'content-type':'application/wasm','content-range':'bytes 8-15/100'}})),/Range/);
+assert.deepEqual(missingMarkers('xe-chinese','RHMathXeChinese 中 文 编 译 验 收 RHMathChildMarker 中文证明'),[]);
+assert.deepEqual(missingMarkers('pdf-chinese','RHMathPdfChinese'),['中文编译验收']);
+const checkedText=await runRuntimeCases({signal,pdfValid:valid,run:async()=>({success:true,pdf:new Uint8Array(5)}),extractText:async()=> 'RHMath runtime acceptance'});
+assert.equal(checkedText[0].textVerified,true);assert.equal(checkedText[2].outcome,'failed');
+console.log('WASM bounded header probe and PDF text-marker checks passed.');

@@ -73,16 +73,53 @@ export function classifyProbe(result,pdfValid){
  if(/Missing character:|fontspec Error|undefined (?:references|citations)/i.test(String(result.log||'')))return {outcome:'failed',reason:'日志含缺字、字体或引用错误'};
  return {outcome:'passed',bytes:result.pdf.byteLength};
 }
-export async function runRuntimeCases({signal,run,pdfValid,onCase=()=>{}}){
+export async function runRuntimeCases({signal,run,pdfValid,extractText=null,onCase=()=>{}}){
  const results=[];
  for(const item of runtimeCases()){
   signal.throwIfAborted();
   onCase(item,null);
   let outcome;
-  try{outcome=classifyProbe(await run(item),pdfValid)}
+  try{const result=await run(item);outcome=classifyProbe(result,pdfValid);if(outcome.outcome==='passed'&&extractText){try{const missing=missingMarkers(item.id,await extractText(result.pdf,signal));outcome=missing.length?{outcome:'failed',reason:'PDF 文本缺少固定验收标记：'+missing.join('、')}:{...outcome,textVerified:true}}catch{signal.throwIfAborted();outcome={outcome:'failed',reason:'PDF 文本提取不可用，未验证内容'}}}}
   catch(e){signal.throwIfAborted();outcome={outcome:'failed',reason:'资源初始化、字体加载或引擎执行失败'};}
   signal.throwIfAborted();
   const row={id:item.id,label:item.label,...outcome};results.push(row);onCase(item,row);
  }
  return results;
+}
+
+// Check the WASM v1 magic/version, not the complete resource or its cryptographic digest.
+export function wasmHeader(bytes){
+ return bytes.length>=8&&[0,97,115,109,1,0,0,0].every((v,i)=>bytes[i]===v);
+}
+export async function probeWasm(origin,signal,fetcher=fetch){
+ const response=await fetcher(origin+'/wasm/busytex.wasm',{method:'GET',headers:{Range:'bytes=0-7'},credentials:'omit',redirect:'error',signal});
+ const body=response.body;
+ try{
+  if(response.status!==200&&response.status!==206)throw Error('WASM HTTP '+response.status);
+  const type=(response.headers.get('content-type')||'').split(';')[0].trim().toLowerCase();
+  if(!['application/wasm','application/octet-stream'].includes(type))throw Error('WASM 资源类型不符：'+type);
+  const range=response.headers.get('content-range');
+  // Cross-origin Content-Range may not be exposed; validate it when available.
+  if(response.status===206&&range&&!/^bytes 0-\d+\/(?:\d+|\*)$/i.test(range))throw Error('WASM Range 起点无效');
+  if(!body)throw Error('WASM 响应无可读取内容');
+  const reader=body.getReader(),prefix=new Uint8Array(8);let offset=0;
+  try{
+   while(offset<8){signal.throwIfAborted();const part=await reader.read();if(part.done)break;const count=Math.min(8-offset,part.value.byteLength);prefix.set(part.value.subarray(0,count),offset);offset+=count}
+   if(offset!==8||!wasmHeader(prefix))throw Error('WASM 文件头或版本不正确');
+   return {status:response.status,rangeSupported:response.status===206};
+  }finally{try{await reader.cancel()}catch{}reader.releaseLock()}
+ }finally{if(body&&!body.locked)try{await body.cancel()}catch{}}
+}
+export function expectedMarkers(id){
+ const markers={
+  'pdf-basic':['RHMath runtime acceptance'],
+  'xe-basic':['RHMath runtime acceptance'],
+  'pdf-chinese':['RHMathPdfChinese','中文编译验收'],
+  'xe-chinese':['RHMathXeChinese','中文编译验收','RHMathChildMarker','中文证明']
+ };
+ return markers[id]||[];
+}
+export function missingMarkers(id,text){
+ const compact=String(text).normalize('NFC').replace(/\s+/gu,'');
+ return expectedMarkers(id).filter(x=>!compact.includes(x.normalize('NFC').replace(/\s+/gu,'')));
 }
