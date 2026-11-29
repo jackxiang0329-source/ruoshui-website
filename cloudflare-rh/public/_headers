@@ -33,3 +33,6 @@
   Cache-Control: no-cache
 /static/latex/xzwasm.js
   Cache-Control: no-cache
+
+/static/pdf/*
+  Cache-Control: no-cache

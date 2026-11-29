@@ -9,6 +9,7 @@ on:
       - 'cloudflare-rh/latex-workbench/quick/**'
       - 'cloudflare-rh/public/latex/examples/**'
       - 'scripts/build-rh-latex.mjs'
+      - 'scripts/verify-rh-latex-dist.mjs'
       - 'scripts/test-rh-latex-*'
       - 'scripts/stage-latex.mjs'
       - 'scripts/latex-asset-cache.mjs'
@@ -39,7 +40,9 @@ jobs:
           path: ${{ runner.temp }}/rhmath-latex-assets
           key: rhmath-latex-tl2026-0cc2592f50103429-${{ hashFiles('scripts/stage-latex.mjs') }}
       - name: Run dependency-free resource integrity regression
-        run: node scripts/test-rh-latex-asset-cache.mjs
+        run: |
+          node scripts/test-rh-latex-asset-cache.mjs
+          node scripts/test-rh-latex-dist.mjs
       - name: Stage only the main-site LaTeX compiler
         env:
           RHMATH_LATEX_ASSET_CACHE: ${{ runner.temp }}/rhmath-latex-assets
