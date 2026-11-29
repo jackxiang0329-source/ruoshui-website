@@ -14,9 +14,9 @@ if(v["self-test"]){
  checkProject(d,id);assert.throws(()=>checkProject(d,"bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"));assert.throws(()=>checkProject({...d,result:{...d.result,subdomain:"other.pages.dev"}},id));assert.throws(()=>checkProject({...d,result:{...d.result,deployment_configs:{}}},id));console.log("Production project and exact DB binding fixtures passed");process.exit(0)
 }
 assert.ok(Number(process.versions.node.split(".")[0])>=22,"Node.js 22 or later required");
-const env=process.env,token=env.CLOUDFLARE_API_TOKEN;
+const env=process.env,token=(env.CLOUDFLARE_API_TOKEN||"").trim();
 let account=env.CLOUDFLARE_ACCOUNT_ID,id=env.RHMATH_D1_DATABASE_ID;
-assert.ok(token&&token.length>=16,"A valid Cloudflare API token is required");
+assert.ok(token.length>=16,"The deployment process did not receive a complete Cloudflare API token. Re-run DEPLOY-RHMATH.cmd and paste the token itself, not the curl command.");
 assert.ok(!account||/^[a-f0-9]{32}$/i.test(account),"Invalid account ID");
 assert.ok(!id||uuid.test(id),"Invalid database ID");
 async function cf(path){const r=await fetch("https://api.cloudflare.com/client/v4"+path,{headers:{Authorization:"Bearer "+token},redirect:"error",signal:AbortSignal.timeout(20000)});if(!r.ok)throw Object.assign(Error("Cloudflare HTTP "+r.status+" at "+path.split("?")[0]),{status:r.status});const d=await r.json();if(d.success!==true)throw Error("Cloudflare returned an unsuccessful response");return d}

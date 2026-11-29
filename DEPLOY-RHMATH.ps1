@@ -23,10 +23,18 @@ try {
     }
     Write-Host '源码及128个语料分片已找到，无需另行下载源码。'
     Write-Host '请输入重新签发且拥有 Pages、D1 编辑权限的令牌。自动发现账户还需要 Account Settings Read。'
-    $secret=Read-Host 'Cloudflare API Token（隐藏输入）' -AsSecureString
-    $ptr=[Runtime.InteropServices.Marshal]::SecureStringToBSTR($secret)
-    try { $env:CLOUDFLARE_API_TOKEN=[Runtime.InteropServices.Marshal]::PtrToStringBSTR($ptr) }
-    finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($ptr); $secret.Dispose() }
+    $secret = Read-Host 'Cloudflare API Token（隐藏输入）' -AsSecureString
+    $credential = [System.Net.NetworkCredential]::new('', $secret)
+    $tokenText = $credential.Password
+    if ([string]::IsNullOrWhiteSpace($tokenText) -or $tokenText.Trim().Length -lt 16) {
+        $credential = $null
+        $secret.Dispose()
+        throw '没有读取到完整令牌。请重新运行部署脚本，并粘贴 Cloudflare API Token 本身（不要粘贴 curl 命令）。'
+    }
+    $env:CLOUDFLARE_API_TOKEN = $tokenText.Trim()
+    $tokenText = $null
+    $credential = $null
+    $secret.Dispose()
     if ([string]::IsNullOrWhiteSpace($env:CLOUDFLARE_API_TOKEN)) { throw '令牌为空。' }
     Write-Host '已预填账户 ID 与 D1 数据库 ID；部署前会核对 rhmath 生产项目及 DB 绑定。'
     Remove-Item Env:RHMATH_DEPLOY_CONFIRMED -ErrorAction SilentlyContinue
