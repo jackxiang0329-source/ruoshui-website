@@ -34,14 +34,36 @@ export function previewPage(input,total){
  if(!/^\d+$/.test(String(input)))return null;
  const n=Number(input);return Number.isSafeInteger(n)&&n>=1&&n<=total?n:null;
 }
-export function resultWarnings(log){
- const text=String(log||'').slice(-400000);
+// Keep the first failure and final passes. Never invent file:line records.
+const omitted='[RHMath：中间日志已省略]';
+export function boundedLog(value,limit=4*1024*1024){
+ const raw=String(value||'');
+ if(raw.length<=limit)return {text:raw,truncated:false};
+ const half=Math.floor(limit/2),head=raw.slice(0,half),tail=raw.slice(-half),a=head.lastIndexOf('\n'),b=tail.indexOf('\n');
+ return {text:(a<0?'':head.slice(0,a))+'\n'+omitted+'\n'+(b<0?'':tail.slice(b+1)),truncated:true};
+}
+export function resultReport(result){
+ const log=boundedLog(result?.log),error=boundedLog(result?.error,12000),preview=boundedLog(log.text,150000);
+ const prefix=error.text?'[引擎返回错误]\n'+error.text+'\n\n[TeX 日志]\n':'';
+ return {log:log.text,download:prefix+log.text,preview:prefix+(preview.text||'引擎未返回日志。'),truncated:log.truncated||error.truncated,previewTruncated:preview.truncated};
+}
+export function resultWarnings(log,error=''){
+ const bounded=boundedLog(log),text=bounded.text;
  const rules=[
+ ['tex-error',/^\s*!\s*\S|^\s*(?:"[^"\r\n]+"|[^:\r\n]+):\d+:\s*(?:LaTeX Error:|(?:Package|Class) [^\r\n]+ Error:|Undefined control sequence|Emergency stop|Fatal error|Missing [^\r\n]+ inserted)/im,'日志记录 TeX 错误，请核对实际轮次。'],
  ['missing-glyph',/Missing character:/i,'存在缺字，请检查中文及数学字体。'],
+ ['font',/fontspec(?:\s+Error|[^\r\n]{0,80}error:)|font[^\r\n]{0,180}(?:cannot be found|not found|not loadable)|Font shape[^\r\n]*undefined/i,'字体加载或替换异常。'],
  ['references',/There were undefined references|Reference .{0,200} undefined/i,'存在未定义交叉引用。'],
  ['citations',/There were undefined citations|Citation .{0,200} undefined/i,'存在未定义文献引用。'],
- ['rerun',/Label\(s\) may have changed|Rerun to get cross-references right|Please \(re\)run Biber/i,'日志包含重新编译提示；请核对最终轮次。'],
+ ['rerun',/Label\(s\) may have changed|Rerun to get cross-references right|Please \(re\)run|Please rerun|Rerun LaTeX|Please run (?:Biber|BibTeX|MakeIndex)|(?:Biber|BibTeX|MakeIndex) (?:failed|did not produce)|No file [^\r\n]+\.(?:bbl|ind)\./i,'日志包含再次编译或文献/索引工具提示；请核对最终轮次。'],
  ['layout',/Overfull \\[hv]box/i,'存在超出排版边界的内容。']
  ];
- return rules.filter(([,re])=>re.test(text)).map(([code,,message])=>({code,message}));
+ const warnings=rules.filter(([,re])=>re.test(text)).map(([code,,message])=>({code,message}));
+ if(!text.trim())warnings.push({code:'no-log',message:'引擎未返回日志，无法核验。'});
+ if(bounded.truncated||text.split(/\r?\n/).includes(omitted))warnings.push({code:'truncated',message:'日志截断，无法完整核验。'});
+ if(String(error||'').trim())warnings.push({code:'engine-error',message:'引擎同时返回错误信息。'});
+ return warnings;
+}
+export function reusableResult(result){
+ return !resultWarnings(result?.log,result?.error).some(w=>w.code!=='layout');
 }
