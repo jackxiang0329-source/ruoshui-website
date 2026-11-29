@@ -13,6 +13,7 @@ import {boundedSync,locateSync,sourceLine} from './latex-sync.js';
 import {bindEditor} from './latex-editor.js';
 import {starter,inspectProject,logWarnings,pdfValid,assessCompileLog} from './latex-starters.js';
 import {bindAdvanced} from './latex-advanced.js';
+import {suggestProjectProfile} from '../latex-workbench/quick/policy.mjs';
 import {runtimeProbe,runRuntimeCases,probeWasm,PINNED_MANIFEST_SHA256} from './latex-health.js';
 import {extractProbePdfText} from './latex-probe-pdf.js';
 import {compileAdvice,needsArphic} from './latex-diagnose.js';
@@ -20,7 +21,7 @@ import {engineReport} from './latex-log.js';
 import {searchProject,indexProject} from './latex-index.js';
 import {planTeX,linkedEngineInfo} from './latex-source-plan.js';
 import {importCandidates,importSelection} from './latex-import-plan.js';
-import {addProfile,readProfile,mainProfile,handoffFromProfile,validateHandoff,portableSettings,handoffBlock,requireRootProfile,profileScope} from '../latex-workbench/quick/project-profile.mjs';
+import {addProfile,readProfile,mainProfile,handoffFromProfile,validateHandoff,portableSettings,handoffBlock,requireRootProfile,profileScope,advancedExportSettings} from '../latex-workbench/quick/project-profile.mjs';
 import {compileIdentity,reusableCompile,boundedCompileRecord,createIdleCompile,resultIsCurrent,shouldCompileNext} from './latex-compile-cache.js';
 const key='rhmath.latex.draft.v1'; // legacy main-file-only backup
 const modes=['tex','markdown'],engines=['auto','pdflatex','xelatex'],templates=['paper','book','notes','exercises','minimal'];
@@ -46,7 +47,7 @@ const example=String.raw`\documentclass[11pt,a4paper]{article}
 `;
 const mdExample='# 数学研究札记\n\n对于任意实数 $a,b$，有\n\n$$\n2ab\\le a^2+b^2.\n$$\n\n**证明：** 由 $(a-b)^2\\ge0$ 展开即得。';
 let files=new Map(),active=null,pdfUrl=null,pdfFile=null,logText='',logDownloadText='',editing=null,pendingZip=null,pendingProfile=null,ioBusy=false,handoff=null;
-const controls=['mode','engine','template','mainFile','source','example','saveDraft','restoreDraft','clearDraft','openMain','extras','directory','clearFiles','compile','downloadSource','downloadTex','importZip','zipMain','applyZip','discardZip','exportZip','exportCompileZip','newFile','newPath','dependencyText','saveDependency','closeDependency','autoSave','previewMode','findQuery','replaceQuery','findNext','replaceAll','snippetChoice','insertSnippet','outlineList','goLine','goLineButton','starterChoice','loadStarter','projectCheck','checkpointName','checkpointList','checkpointSave','checkpointLoad','checkpointDelete','checkpointRefresh','syntaxEnabled','runtimeCheck','runtimeDeepCheck','assistEnabled','assistList','assistApply','assistClose','lintButton','projectQuery','projectFind','projectIndex','autoCompile','forceCompile','importFolder','folderKeepRoot','folderPrefix','fileFilter','fileTarget','fileNewPath','fileMove','fileCopy','downloadRuntimeReport','liveHighlight','includeProfile','restoreProfile','clearHandoff','isolatedCompile'];
+const controls=['mode','engine','template','mainFile','source','example','saveDraft','restoreDraft','clearDraft','openMain','extras','directory','clearFiles','compile','downloadSource','downloadTex','importZip','zipMain','applyZip','discardZip','exportZip','exportCompileZip','exportAdvancedZip','newFile','newPath','dependencyText','saveDependency','closeDependency','autoSave','previewMode','findQuery','replaceQuery','findNext','replaceAll','snippetChoice','insertSnippet','outlineList','goLine','goLineButton','starterChoice','loadStarter','projectCheck','checkpointName','checkpointList','checkpointSave','checkpointLoad','checkpointDelete','checkpointRefresh','syntaxEnabled','runtimeCheck','runtimeDeepCheck','assistEnabled','assistList','assistApply','assistClose','lintButton','projectQuery','projectFind','projectIndex','autoCompile','forceCompile','importFolder','folderKeepRoot','folderPrefix','fileFilter','fileTarget','fileNewPath','fileMove','fileCopy','downloadRuntimeReport','liveHighlight','includeProfile','restoreProfile','clearHandoff','isolatedCompile'];
 function status(message){$('status').textContent=message}
 const engineGate=createEngineGate(busy=>{if(!active)$('engineProgress').textContent=busy?'上一引擎仍在执行或清理。':'旧引擎已清理，可以重新编译。';});
 const SingleOperationCompiler=singleOperationCompiler(SiglumCompiler);
@@ -339,7 +340,30 @@ $('exportZip').onclick=async()=>{
   let entries=[[name,body],...await Promise.all([...files].map(async([p,f])=>[p,new Uint8Array(await f.arrayBuffer())]))];if($('includeProfile').checked)entries=addProfile(entries,portableSettings({main:name,mode:s.mode,engine:s.engine,template:s.template},handoff));else if(handoff&&!confirm('此次 ZIP 不含保留的高级编译配置，仍然导出？'))return;download(pack(entries),s.mainFile.replace(/\.tex$/i,'')+'-project.zip','application/zip');status('已请求下载工程 ZIP（原始正文及全部依赖）。');
  }catch(e){status('ZIP 导出失败：'+e.message)}finally{ioBusy=false;setBusy(false)}
 };
-$('exportCompileZip').onclick=async()=>{if(active||ioBusy)return;ioBusy=true;setBusy(true);try{if(editing)throw Error('请先保存或关闭子文件编辑。');const p=await prepare(true);checkProject(files);let entries=[[p.name,enc.encode(p.doc)],...await Promise.all([...files].map(async([name,file])=>[name,new Uint8Array(await file.arrayBuffer())]))];if($('includeProfile').checked)entries=addProfile(entries,portableSettings({main:p.name,mode:'tex',engine:p.engine,template:$('template').value},handoff));else if(handoff&&!confirm('此次 ZIP 不含保留的高级编译配置，仍然导出？'))return;download(pack(entries),p.name.replace(/\.tex$/i,'')+'-compile.zip','application/zip');status('已请求下载可编译 TeX 工程；'+(p.exact?'完整 TeX 正文原样保留。':'已生成完整 TeX 文档。')+'建议引擎：'+p.engine+'；请在高级编译器核对。')}catch(e){status('导出失败：'+e.message)}finally{ioBusy=false;setBusy(false)}};
+async function exportCompileProject(advanced=false){
+ if(active||ioBusy)return;ioBusy=true;setBusy(true);
+ try{
+  if(editing)throw Error('请先保存或关闭子文件编辑。');
+  checkProject(files);const p=await prepare(true);
+  let entries=[[p.name,enc.encode(p.doc)],...await Promise.all([...files].map(async([name,file])=>[name,new Uint8Array(await file.arrayBuffer())]))];
+  const settings={main:p.name,mode:'tex',engine:p.engine,template:$('template').value};
+  let summary='';
+  if(advanced){
+   const bytes=new Map(entries),children=[];let skipped=0;
+   for(const path of p.linkedPaths){try{children.push(decoder.decode(bytes.get(path)))}catch{skipped++}}
+   const suggestion=suggestProjectProfile(p.doc,children),plan=advancedExportSettings(settings,handoff,suggestion),a=plan.settings.advanced;
+   summary=[plan.settings.engine,a.collection,a.biber?'Biber':a.bibtex?'BibTeX':'文献工具关闭',a.index?'MakeIndex':'索引关闭',a.scope==='main'?'主文件目录':'工程根目录'].join(' / ');
+   const warnings=[...p.warnings,...(skipped?['部分子文件无法读取。']:[]),...(plan.conflict?[plan.preserved?'检测到文献配置冲突，仍保留已确认的高级参数，请在导入后人工核对。':'检测到文献后端冲突，建议清单中关闭文献工具，请在高级版手动选择。']:[])];
+   if(!confirm((plan.preserved?'保留已有高级配置：':'静态建议配置：')+'\n'+summary+'\n'+(warnings.length?'注意：'+warnings.join('\n')+'\n':'')+'仅生成本地 ZIP，不上传原稿、不启动编译。确认导出？'))return;
+   entries=addProfile(entries,plan.settings);
+  }else if($('includeProfile').checked)entries=addProfile(entries,portableSettings(settings,handoff));
+  else if(handoff&&!confirm('此次 ZIP 不含保留的高级编译配置，仍然导出？'))return;
+  download(pack(entries),p.name.replace(/\.tex$/i,'')+(advanced?'-advanced.zip':'-compile.zip'),'application/zip');
+  status('已请求下载'+(advanced?'高级编译工程':'可编译 TeX 工程')+'；'+(p.exact?'完整 TeX 正文原样保留。':'已生成完整 TeX 文档。')+(advanced?'配置：'+summary+'；请在高级版确认恢复配置并实编。':'建议引擎：'+p.engine+'；请在高级编译器核对。'));
+ }catch(e){status('导出失败：'+e.message)}finally{ioBusy=false;setBusy(false)}
+}
+$('exportCompileZip').onclick=()=>void exportCompileProject(false);
+$('exportAdvancedZip').onclick=()=>void exportCompileProject(true);
 $('downloadSource').onclick=()=>{try{const s=settings();download(s.source,s.mode==='markdown'?s.mainFile.replace(/\.tex$/i,'.md'):s.mainFile,'text/plain;charset=utf-8')}catch(e){status(e.message)}};
 $('downloadTex').onclick=async()=>{if(active||ioBusy)return;ioBusy=true;setBusy(true);try{const p=await prepare(true);download(p.doc,p.name,'application/x-tex')}catch(e){status(e.message)}finally{ioBusy=false;setBusy(false)}};
 $('downloadLog').onclick=()=>download(logDownloadText,'compile.log','text/plain;charset=utf-8');
