@@ -263,6 +263,9 @@ with sync_playwright() as p:
             z.writestr(name,(root/name).read_bytes())
     page.locator("#zip").set_input_files({"name":"fixture.zip","mimeType":"application/zip","buffer":bundle.getvalue()})
     expect(page.locator("#status")).to_have_text("ZIP 工程已导入：3 个文件",timeout=20000)
+    # The project file list is a real navigation surface, not decorative text.
+    page.locator("#tree .tree-file").filter(has_text="sections/proof.tex").click()
+    expect(page.locator("#edit")).to_have_value("sections/proof.tex")
     # Search every imported source file, then navigate to the exact Unicode/TeX token.
     page.fill("#projectSearchQuery","反向求和")
     page.click("#projectSearchButton")
