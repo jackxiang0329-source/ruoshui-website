@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "scope": "本机原生 TeX Live 2025/dev/Debian，非浏览器 WASM 或 Cloudflare。",
+  "source": "cloudflare-rh/src/latex-health.js",
+  "sourceRevision": "c2a402f4134b0d5d70ce9f972595b8e9a188f70a",
+  "command": "ENGINE -no-shell-escape -halt-on-error -interaction=nonstopmode main.tex",
+  "verification": "四次实际编译退出码均为零，pdftotext 提取了对应 RHMath 标记，中文两项提取了中文文本，XeLaTeX 子文件标记存在。最终日志未匹配 Missing character、fontspec Error 或 undefined references。",
+  "results": [
+    {
+      "id": "pdf-basic",
+      "sourceBlob": "ba39c19d10a4e8654f90dcb7a62215a46845c626",
+      "pdfBytes": 39393,
+      "pdfSha256": "0f9de90161d449aaaa711ca1e7bfdf3c74d10facf0694bf4ef631ebe9ec9e8d6",
+      "pass": true
+    },
+    {
+      "id": "xe-basic",
+      "sourceBlob": "ba39c19d10a4e8654f90dcb7a62215a46845c626",
+      "pdfBytes": 8124,
+      "pdfSha256": "6213e163045373b1f5635823151aa5ad2642fa6842f94cff34358ef0bb9591bf",
+      "pass": true
+    },
+    {
+      "id": "pdf-chinese",
+      "sourceBlob": "c29d90244d1893d67a84755a545a45bbb6fdb3e3",
+      "pdfBytes": 56073,
+      "pdfSha256": "c7647e799bd752f2b8a76c296af85979af72c5221f341881e4be6e8fd3fccbf8",
+      "pass": true
+    },
+    {
+      "id": "xe-chinese",
+      "sourceBlob": "12d4c48fcdf20607a8644cbe19c888ee87208a3e",
+      "childBlob": "645a7d942de5cdbc9bb73e9a3504959a4dae0962",
+      "pdfBytes": 11956,
+      "pdfSha256": "4a5dff7164ec417d0ada2849f7d66e277a58179c9d1220484180aba3bd49221c",
+      "pass": true
+    }
+  ],
+  "limitations": "原生字体环境与浏览器资源不同；未验证 arphic 网络加载、WASM 或生产部署。原版 ElegantPaper 缺 TeX Gyre 字体问题仍未解决。PDF 哈希对应此次生成文件，不保证位级可复现。"
+}
