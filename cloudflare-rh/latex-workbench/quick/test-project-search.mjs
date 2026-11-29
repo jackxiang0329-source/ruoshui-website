@@ -19,6 +19,11 @@ assert.equal(result.results[0].line,1);
 assert.equal(result.results[0].offset,8);
 assert.equal(result.scannedFiles,3);
 assert.equal(result.skippedFiles,2);
+result = searchProject(files,"main.tex","Unsaved AlphaMarker\n", "alphamarker");
+assert.equal(result.results.length,0); // The UI explicitly documents case-sensitive matching.
+result = searchProject(files,"main.tex","x".repeat(PROJECT_SEARCH_MAX_FILE_BYTES + 1), "Saved");
+assert.equal(result.results.length,0);
+assert.equal(result.skippedFiles,3);
 
 result = searchProject(files,"main.tex","Unsaved AlphaMarker\n", "反向求和");
 assert.equal(result.results.length,1);
