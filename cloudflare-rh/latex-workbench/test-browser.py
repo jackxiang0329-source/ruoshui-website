@@ -266,6 +266,7 @@ with sync_playwright() as p:
     # The project file list is a real navigation surface, not decorative text.
     page.locator("#tree .tree-file").filter(has_text="sections/proof.tex").click()
     expect(page.locator("#edit")).to_have_value("sections/proof.tex")
+    expect(page.locator("#tree .tree-file[aria-current=page]")).to_have_text("sections/proof.tex")
     # Search every imported source file, then navigate to the exact Unicode/TeX token.
     page.fill("#projectSearchQuery","反向求和")
     page.click("#projectSearchButton")
