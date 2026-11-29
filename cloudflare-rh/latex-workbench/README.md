@@ -210,3 +210,8 @@ curl -fsS http://127.0.0.1:4173/rhmath-texlive/0/rhmath-health.json
 ## 数学代码片段、环境补齐与实时静态提示
 
 专业编辑器新增 12 个显式选择的 CodeMirror snippet（分式、根式、积分、求和、极限、equation、align、pmatrix、cases、theorem、proof、itemize），使用已锁定 autocomplete 的 snippet API，Tab/Shift+Tab 移动参数，Esc 退出；仅单个空选区可插入，不覆盖已有选中文本，不自动加载宏包。普通 TeX 文件中的明确独立 begin 行仅在尚未闭合、后面没有正文且无参数时按 Enter 补齐，保留缩进与光标；排除 verbatim 等环境、部分带参数环境、已有匹配结束、输入法组合和活动补全。750 ms 延迟的 CodeMirror lint 提示独立环境行的配对问题，保留源位置、最多 100 项，256 KiB 扫描上限，忽略注释及常见不透明环境；存在行内环境命令或已知 catcode/自定义 verbatim 命令时跳过检查。静态提示不理解宏、条件分支、跨文件环境，不能判定真实语法错误，亦不自动修复旧文档。使用实际原生 pdfLaTeX 和 XeLaTeX 编译覆盖上述 12 类片段的代表性数学示例，均成功生成一页 PDF（已加载 amsmath/amssymb/amsthm 并定义 theorem）；这不是 CodeMirror 或 WASM 实编验收。浏览器专项脚本已增加片段 Tab 编辑、环境补齐和警告显示，但尚未执行。生产部署未完成。
+
+
+## 按需资源三引擎路由预检
+
+保留协议 1 的旧无引擎路径兼容性；新客户端要求健康响应声明 X-RHMath-Engine-Routing: 1（服务仅在三引擎索引均存在时返回），且对选定引擎的固定 /26/article.cls 执行 HEAD，验证 HTTP 200、fileid、MIME 和合理的非零 Content-Length。两次请求共用原 8 秒预检预算，不发送项目内容；资源索引缺失时明确返回 503，不再静默回落至通用索引。启用时检查当前引擎，实际编译前复查快照引擎；旧服务器需同步升级。不代表整个 TeX Live 2026 或全部宏包可用。Compose 健康检查和远程专项验收同步更新。本机 Python 真实回环 HTTP 9 项测试通过（合成目录和健康信息，不代表真实 2026 资源或 WASM 编译）。
