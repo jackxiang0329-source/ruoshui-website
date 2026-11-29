@@ -137,9 +137,10 @@ function publishResult(result,plan,reused=false){
  $("passInfo").textContent=reused?(result.passSummary||"缓存未包含逐轮记录。"):(passes.text||"引擎未返回逐轮记录。");
  $("log").textContent=(report.truncated?"日志或错误信息过长，下载亦为节选。\n":report.previewTruncated?"页面显示日志首尾，下载获取完整保留日志。\n":"")+report.preview;
  if(report.download||passes.text)blobLink("logDownload",report.download+(passes.text?"\n\n[编译轮次]\n"+passes.text:""),"text/plain;charset=utf-8");renderDiagnostics(log,plan);
- if(!pdfOK(result))throw Error("编译失败，退出码："+(result?.exitCode??"未知")+"；请检查日志");
+ const warnings=resultQualityWarnings(result);
+ for(const warning of warnings){const li=document.createElement("li");li.textContent=warning.message;$("warningList").append(li)}
+ if(!pdfOK(result)){const missing=warnings.filter(w=>w.code==="missing-resource");$("compileInfo").textContent=missing.length?"检测到 "+missing.length+" 个缺失文件；请查看编译警告，不自动替换或安装宏包。":"编译未生成有效 PDF；请查看实际引擎日志。";throw Error("编译失败，退出码："+(result?.exitCode??"未知")+"；请检查日志")}
  $("preview").src=blobLink("download",result.pdf,"application/pdf");$("preview").hidden=!$("nativePreview").checked;
- for(const warning of resultQualityWarnings(result)){const li=document.createElement("li");li.textContent=warning.message;$("warningList").append(li)}
  const sync=syncArtifact(result.synctex);if(sync){blobLink("synctex",sync.bytes,sync.mime,sync.suffix);$("artifactInfo").textContent="已返回真实 SyncTeX 文件；定位预览仍需解析成功。";}else $("artifactInfo").textContent="PDF 已生成，但引擎未返回 SyncTeX 数据；本次不能进行源码定位。";
  void syncView.open(result.pdf,sync?.bytes||null,plan);
  const reusable=reusableResult(result);
