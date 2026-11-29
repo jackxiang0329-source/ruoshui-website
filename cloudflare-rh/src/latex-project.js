@@ -2,7 +2,7 @@ import {zipSync,unzipSync} from 'fflate';
 export const MAX_MAIN=1024*1024, MAX_FILES=100, MAX_EXTRAS=20*1024*1024, MAX_ARCHIVE=22*1024*1024;
 export function safePath(value){
  const p=String(value).normalize('NFC');
- if(!p||p.length>240||p.startsWith('/')||/[\\:\x00-\x1f\x7f]/.test(p)||p.split('/').some(x=>!x||x==='.'||x==='..'||/[. ]$/.test(x)||/^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(x)))throw Error('项目路径无效：'+value);
+ if(!p||p.length>240||p.startsWith('/')||/[\\:\x00-\x1f\x7f]/.test(p)||p.split('/').some(x=>!x||x==='.'||x==='..'||['__proto__','prototype','constructor'].includes(x.toLowerCase())||/[. ]$/.test(x)||/^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(x)))throw Error('项目路径无效：'+value);
  return p;
 }
 export function checkPaths(paths){

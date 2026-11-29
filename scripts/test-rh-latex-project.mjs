@@ -6,7 +6,7 @@ const entries=[['main.tex',e.encode('中文数学稿件')],['sections/proof.tex'
 const recovered=new Map(unpack(pack(entries)));
 for(const [name,value] of entries)assert.deepEqual(recovered.get(name),value);
 assert.deepEqual(rootProject(entries.map(([p,b])=>['book/'+p,b])).map(x=>x[0]),entries.map(x=>x[0]));
-for(const p of ['../a.tex','/a.tex','x\\a.tex','x/../a.tex','CON.tex','x//y.tex','a.','a:foo'])assert.throws(()=>safePath(p));
+for(const p of ['../a.tex','/a.tex','x\\a.tex','x/../a.tex','CON.tex','x//y.tex','a.','a:foo','__proto__','constructor/a.tex'])assert.throws(()=>safePath(p));
 assert.throws(()=>checkPaths(['Main.tex','main.tex']));
 assert.throws(()=>checkPaths(['chapters','chapters/a.tex']));
 assert.throws(()=>unpack(zipSync({'../main.tex':e.encode('bad')})));
