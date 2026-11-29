@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {runnerOptions,compileOptions,progressText,syncArtifact,standardPage,previewGeometry,previewPage,resultWarnings,boundedLog,resultReport,reusableResult,passReport,resultQualityWarnings,packageEndpoint,permitsLocalCache,REMOTE_PACKAGE_PATH} from './busytex-contract.mjs';
+import {runnerOptions,compileOptions,progressText,syncArtifact,standardPage,previewGeometry,previewPage,resultWarnings,boundedLog,resultReport,reusableResult,passReport,resultQualityWarnings,packageEndpoint,permitsLocalCache,REMOTE_PACKAGE_PATH,probePackageService} from './busytex-contract.mjs';
 const progress=()=>{},r=runnerOptions('extra',progress);
 assert.equal(r.engineMode,'combined');assert.deepEqual(r.preloadDataPackages,['/texlyre/core/busytex/texlive-extra.js']);assert.equal(r.onDownloadProgress,progress);assert.deepEqual(r.catalogDataPackages,[]);
 assert.throws(()=>runnerOptions('../bad',progress));
@@ -69,3 +69,9 @@ assert.equal(permitsLocalCache({remotePackages:true}),false);
 assert.equal(permitsLocalCache({remotePackages:false}),true);
 assert.equal(permitsLocalCache({}),true);
 console.log('Explicit same-origin package service, no arbitrary endpoint and cache isolation passed.');
+
+const readyHeaders={'X-RHMath-TexLive':'2026','X-RHMath-Resource-Protocol':'1','Content-Type':'application/json'};
+const signal={};
+assert.equal(await probePackageService('https://example.org',async(url,options)=>{assert.equal(url,'https://example.org/rhmath-texlive/0/rhmath-health.json');assert.equal(options.method,'HEAD');assert.equal(options.credentials,'omit');assert.equal(options.redirect,'error');assert.equal(options.signal,signal);return {status:200,headers:{get:k=>readyHeaders[k]}}},signal),true);
+for(const status of [404,503,302])await assert.rejects(()=>probePackageService('https://example.org',async()=>({status,headers:{get:k=>readyHeaders[k]}}),signal));
+await assert.rejects(()=>probePackageService('https://example.org',async()=>({status:200,headers:{get:()=>null}}),signal));
