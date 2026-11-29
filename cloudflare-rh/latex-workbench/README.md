@@ -1,0 +1,37 @@
+# RHMath 在线 LaTeX 工作台（独立部署）
+
+RHMath Pages 主站 `/latex.html` 保留双引擎工作台，并提供独立高级编译器入口。公开入口直达 TeXlyre 官方在线编辑器；不自动传文件或密钥，不宣称外部服务是本站自建服务。真正自建编辑器使用本目录独立 Docker 配置，保持 RHMath Pages、D1、Agent、Lean 完全不变。
+
+## 构建与运行
+
+在装有 Docker 和 Docker Compose 的 Linux/WSL 或服务器上，进入本目录：
+
+```sh
+docker compose build
+docker compose up -d
+curl -f http://127.0.0.1:4173/texlyre/
+```
+
+固定 TeXlyre v0.14.1 提交 697759981a2a7291fdd3855ea6e09cc6ca5c7723，npm ci 使用上游锁文件；BusyTeX 1.4.1 资源校验 SHA-256，TeX Live 2026。构建需网络、数 GB 磁盘和充足内存。其他上游资源及基础镜像标签尚非逐一内容寻址，不承诺位级可复现。不要把大体积 WASM/data 放进 Cloudflare Pages。服务只绑定回环端口；通过独立 HTTPS 域名及受控反向代理开放。保持 /texlyre/ 路径以匹配上游 Vite 与 Service Worker。若只使用浏览器公开入口，不必购买编译服务器。
+
+自建静态应用仍可能使用上游的宏包下载、信令和可选联网服务；完全独立部署需进一步配置 https://github.com/TeXlyre/texlyre-infrastructure 及 TeX Live 2026 包服务器，并审计其默认联网设置。不要将真实论文或密钥交给未知第三方。源代码和许可证由独立服务提供；发布前需核对所有第三方资产许可及对应源码义务。不要将 AGPL 源码混入私有 RHMath 主仓库后声称可不履行许可证。
+
+## 验收
+
+- minimal.tex 使用 pdfLaTeX、XeLaTeX、LuaLaTeX，确认真实 PDF 可下载，错误输入须返回错误日志。
+- 中文 main.tex 连同 sections/proof.tex 和 references.bib 导入；选择 BusyTeX XeLaTeX，运行 latexmk/Biber，核对中文、引用、目录和 TikZ。
+- ElegantBook/ElegantPaper 使用用户合法持有的完整工程及模板，确认字体、索引、图片和参考文献；不能用单文件示例冒充这些工程通过。
+- SyncTeX 双向跳转、多人协作、Git 同步、离线重开及移动端需要真实浏览器验证。
+- 依赖外部程序、shell-escape、系统字体及特殊宏包不能承诺浏览器百分之百等价于桌面 TeX Live。需要时另建隔离的完整 TeX Live 服务，禁止公开执行任意 shell。
+
+当前为集成代码及固定版本构建配方；真实 TeXlyre 构建、浏览器三引擎及自建公网部署尚未执行。版本升级需重新核对 upstream release、提交、资源哈希、许可证及全部测试后再发布。
+
+## 独立快速编译器
+构建成功后访问 http://127.0.0.1:4173/texlyre/rhmath-quick/ 。直接调用 BusyTeX Web Worker，支持目录导入、主文件编辑、三引擎、BibTeX/Biber、MakeIndex、日志及 PDF/SyncTeX 下载。工程限制512文件、64 MiB；5分钟超时，关闭 shell escape，不自动发送论文。仅使用所选本地宏包集合，完整协作、ZIP/Git 等仍由 TeXlyre 负责。快速编译器按 AGPL-3.0-or-later 提供源码。真实 WASM 运行及中文覆盖仍须验收。
+
+## ZIP 工程与浏览器端验收
+快速编译页支持 ZIP（stored/deflate，UTF-8 文件名；不支持 ZIP64、加密、多卷）、64 MiB 解压总上限、CRC 校验、重复路径与路径穿越拦截、子文件编辑，以及原始图片和二进制资源的无损工程导出。导入替换工程需要明确确认；导出不含编译缓存。浏览器验收脚本 test-browser.py 检查三引擎真实 PDF、无效输入拒绝、中文多文件及 Biber、ZIP 重新导入导出。GitHub Actions RHMath LaTeX browser acceptance 独立运行，不需要生产密钥、不部署生产。该门禁未通过前不得声称在线编译已完整复现。
+
+
+## 本地自动保存
+快速编译器在当前浏览器的 IndexedDB 中自动保存当前工程、主文件、编辑位置及引擎/宏包集/Biber/BibTeX/MakeIndex 设置；切换标签页或刷新时会尝试立即落盘，刷新后恢复。数据只保存在当前浏览器配置文件，不上传 Cloudflare、D1 或第三方服务，也不在设备间同步；清理浏览器站点数据、使用无痕窗口或更换设备可能导致本地副本丢失。重要论文请定期导出 ZIP 备份。页面提供“清除本机自动保存”操作，只删除本地快照，不删除当前内存工程。浏览器存储空间不足时会显示保存失败，请立即导出 ZIP。

@@ -9,6 +9,7 @@ import {loadProject,saveProject,deleteProject,validateSnapshot} from './latex-pe
 import {createPdfView} from './latex-pdf-view.js';
 import {bindEditor} from './latex-editor.js';
 import {starter,inspectProject,logWarnings,pdfValid} from './latex-starters.js';
+import {bindAdvanced} from './latex-advanced.js';
 const key='rhmath.latex.draft.v1'; // legacy main-file-only backup
 const modes=['tex','markdown'],engines=['auto','pdflatex','xelatex'],templates=['paper','book','notes','exercises','minimal'];
 const example=String.raw`\documentclass[11pt,a4paper]{article}
@@ -240,5 +241,6 @@ $('compile').onclick=async()=>{
 };
 $('previewMode').value=matchMedia('(max-width: 800px), (pointer: coarse)').matches?'canvas':'native';
 editor=bindEditor({source:$('source'),dependency:$('dependencyText'),mode:$('mode'),position:$('cursorPosition'),outlineList:$('outlineList'),query:$('findQuery'),replacement:$('replaceQuery'),findButton:$('findNext'),replaceButton:$('replaceAll'),snippet:$('snippetChoice'),insertButton:$('insertSnippet'),goLine:$('goLine'),goButton:$('goLineButton'),notice:status,onCompile:()=>{if(!$('compile').disabled)$('compile').click()},onSave:()=>{if(!$('saveDraft').disabled)$('saveDraft').click()}});
+bindAdvanced({url:$('advancedUrl'),open:$('openAdvanced'),status:$('advancedStatus')});
 void initializeStorage();
 window.addEventListener('pagehide',()=>{if(dirty&&$('autoSave').checked)void persist(false);if(active)stop('页面离开，编译已停止。');clearResult()});
