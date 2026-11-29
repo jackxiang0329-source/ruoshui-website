@@ -23,6 +23,7 @@ services:
     command: ["python", "-B", "/app/texlive_server.py"]
     environment:
       TEXMF_ROOT: /texmf
+      TEXLIVE_RELEASE_FILE: /release-texlive.txt
       PYTHONDONTWRITEBYTECODE: "1"
     user: "65534:65534"
     read_only: true
@@ -44,4 +45,16 @@ services:
         read_only: true
         bind:
           create_host_path: false
+      - type: bind
+        source: ${RHMATH_TEXLIVE_RELEASE_FILE:-./release-texlive.txt}
+        target: /release-texlive.txt
+        read_only: true
+        bind:
+          create_host_path: false
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; r=urllib.request.urlopen(urllib.request.Request('http://127.0.0.1:8070/0/rhmath-health.json',method='HEAD'),timeout=5); assert r.status==200 and r.headers.get('X-RHMath-TexLive')=='2026'"]
+      interval: 30s
+      timeout: 8s
+      retries: 3
+      start_period: 120s
     restart: unless-stopped
