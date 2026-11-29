@@ -159,3 +159,10 @@ for(const bad of [biSource.replace('backend=biber','backend=bibtex'),biSource.re
  project.set('main.tex',enc.encode(bad));assert.equal(auxSeed(compileSnapshot(project,'main.tex',biSettings,8)),null)
 }
 console.log('Biber and MakeIndex baseline, actual tool proof, stale bibliography isolation and temporary option handling passed.');
+
+project.set('main.tex',enc.encode(biSource));project.set('refs.bib',enc.encode('@book{a,title={A}}'));
+project.set('chapters/b.tex',enc.encode('\\begin{refsection}B\\end{refsection}'));
+assert.equal(trialAux(biRecord,biTrial()).length,0);
+project.set('chapters/b.tex',enc.encode('\\usepackage{imakeidx}'));
+assert.equal(trialAux(biRecord,biTrial()).length,0);
+project.set('chapters/b.tex',enc.encode('B edited again'));assert.equal(trialAux(biRecord,biTrial()).length,6);
