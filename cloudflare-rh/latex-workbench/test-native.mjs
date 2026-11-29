@@ -1,6 +1,7 @@
 // Native TeX fixture acceptance; run in a trusted local TeX Live installation, never arbitrary user projects.
 import assert from "node:assert/strict";
-import {mkdtemp,cp,readFile,rm} from "node:fs/promises";
+import {mkdtemp,cp,readFile,rm,mkdir,writeFile} from "node:fs/promises";
+import {chineseBook} from "../src/latex-chinese-starter.js";
 import {tmpdir} from "node:os";
 import {join,resolve} from "node:path";
 import {spawnSync} from "node:child_process";
@@ -42,5 +43,18 @@ try{
   assert.doesNotMatch(log,/Missing character:|undefined references|Citation[^\n]*undefined|Label\(s\) may have changed/i);
   console.log(engine+" + BibTeX: true PDF ("+pdf.length+" bytes), bibliography and theorem reference verified");
  }
+ const book=chineseBook(),bookDir=join(work,"ctexbook");
+ await mkdir(join(bookDir,"chapters"),{recursive:true});
+ await writeFile(join(bookDir,"main.tex"),book.main);
+ for(const [path,content] of book.files)await writeFile(join(bookDir,path),content);
+ function runBook(command,args){const r=spawnSync(command,args,{cwd:bookDir,encoding:"utf8",timeout:180000,maxBuffer:8*1024*1024});if(r.error||r.status!==0)throw Error(command+" failed: "+(r.error?.message||"")+"\n"+(r.stdout||"").slice(-3000)+"\n"+(r.stderr||"").slice(-3000));return r.stdout}
+ runBook("latexmk",["-norc","-xelatex","-interaction=nonstopmode","-halt-on-error","-no-shell-escape","main.tex"]);
+ const bookText=runBook("pdftotext",["-enc","UTF-8","main.pdf","-"]).replace(/\s+/gu,""),bookLog=await readFile(join(bookDir,"main.log"),"utf8"),bookAux=await readFile(join(bookDir,"main.aux"),"utf8"),bookToc=await readFile(join(bookDir,"main.toc"),"utf8"),bookPdf=await readFile(join(bookDir,"main.pdf"));
+ for(const marker of ["RHMathChineseBookMarker","中文数学证明","基本不等式","由式(1.1)得到基本不等式"])assert.ok(bookText.includes(marker),"ctexbook PDF missing: "+marker);
+ assert.match(bookAux,/\\newlabel\{eq:basic\}\{\{1\.1\}/);
+ assert.match(bookToc,/基本不等式/);assert.match(bookToc,/练习/);
+ assert.doesNotMatch(bookLog,/Missing character:|undefined references|Label\(s\) may have changed/i);
+ assert.equal(bookPdf.subarray(0,5).toString(),"%PDF-");assert.ok(bookPdf.subarray(-2048).toString().trimEnd().endsWith("%%EOF"));
+ console.log("ctexbook XeLaTeX + Fandol: true PDF ("+bookPdf.length+" bytes), Chinese text, TOC and cross-reference verified.");
  console.log("Native fixture acceptance passed; does not prove browser WASM or production hosting.");
 }finally{await rm(work,{recursive:true,force:true})}

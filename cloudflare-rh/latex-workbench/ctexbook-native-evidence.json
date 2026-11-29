@@ -1,0 +1,18 @@
+{
+  "scope": "native XeLaTeX; not browser WASM",
+  "moduleBlob": "4cdeafc00d6a113176395786b5e364182c94f958",
+  "pdfBytes": 34148,
+  "pages": 4,
+  "pdfSha256": "da93734ca0d6a0a91e4a49f639a5ff3894a8068116e7bbb8d814df550c0dca75",
+  "verified": [
+    "Chinese proof marker",
+    "chapter TOC",
+    "formula eq:basic numbered 1.1 on page 3",
+    "cross-reference (1.1) on page 4",
+    "no missing-character or unresolved-reference warnings"
+  ],
+  "limitations": [
+    "Elegant fonts not installed",
+    "browser WASM unverified"
+  ]
+}

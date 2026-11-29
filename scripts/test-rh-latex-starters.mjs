@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {starter,inspectProject,logWarnings,pdfValid} from '../cloudflare-rh/src/latex-starters.js';
-for(const key of ['paper','book','notes','tikz','custom','elegantnote','elegantpaper']){
+for(const key of ['paper','book','ctexbook','notes','tikz','custom','elegantnote','elegantpaper']){
  const p=starter(key);assert.match(p.main,/\\documentclass/);assert.match(p.main,/\\end\{document\}/);
  assert.ok(['pdflatex','xelatex'].includes(p.engine));
  const paths=['main.tex',...p.files.map(x=>x[0])];
@@ -22,3 +22,13 @@ assert.ok(inspectProject([['main.tex','\\bibliography{refs}']],['main.tex','refs
 assert.ok(inspectProject([['main.tex','\\usepackage[backend=bibtex]{biblatex}']],['main.tex']).some(x=>x.text.includes('BibTeX 后端')));
 assert.ok(inspectProject([['main.tex','\\usepackage{biblatex}']],['main.tex']).some(x=>x.text.includes('默认 Biber')));
 assert.equal(inspectProject([['main.tex','% \\bibliography{refs}']],['main.tex']).length,0);
+
+for(const key of ['custom','elegantnote','elegantpaper']){
+ const p=starter(key);assert.match(p.main,/bibend=bibtex/);assert.match(p.main,/\\PassOptionsToPackage\{fontset=fandol\}\{ctex\}/);
+ assert.ok(inspectProject([['main.tex',p.main]],['main.tex']).some(x=>x.text.includes('显式选择 BibTeX')));
+}
+assert.ok(inspectProject([['main.tex','\\documentclass{elegantbook}']],['main.tex']).some(x=>x.text.includes('默认使用 Biber')));
+assert.ok(inspectProject([['main.tex','\\documentclass[bibend=bibtex,biber]{elegantpaper}']],['main.tex']).some(x=>x.text.includes('默认使用 Biber')));
+assert.ok(inspectProject([['main.tex','\\documentclass{elegantbook}']],['main.tex']).some(x=>x.text.includes('TeXGyreTermesX')));
+assert.ok(inspectProject([['main.tex','\\documentclass{elegantnote}']],['main.tex']).some(x=>x.text.includes('TeX Gyre Termes')));
+const chinese=starter('ctexbook');assert.equal(chinese.engine,'xelatex');assert.match(chinese.main,/fontset=fandol/);assert.equal(chinese.files[0][0],'chapters/chapter01.tex');

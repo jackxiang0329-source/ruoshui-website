@@ -1,3 +1,4 @@
+import {chineseBook} from './latex-chinese-starter.js';
 // Original starter projects, not distributions of third-party Elegant classes.
 const cjk=String.raw`\usepackage{CJKutf8}
 \usepackage{amsmath,amssymb,amsthm,mathtools}
@@ -20,6 +21,7 @@ const proof=String.raw`\section{基本不等式}
 `;
 const wrap=(kind,body)=>'\\documentclass[11pt,a4paper]{'+kind+'}\n'+cjk+'\\begin{document}\n\\begin{CJK*}{UTF8}{gbsn}\n'+body+'\n\\end{CJK*}\n\\end{document}\n';
 const sources={
+ ctexbook:chineseBook,
  paper:()=>({engine:'pdflatex',main:wrap('article',String.raw`\title{数学研究论文}
 \author{作者}
 \date{}
@@ -62,7 +64,9 @@ const sources={
 `,files:[]}),
  custom:()=>({engine:'xelatex',main:String.raw`% !TeX program = xelatex
 % 用户须自行提供合法取得的 ElegantBook 类、字体和依赖；此处仅为入口示例。
-\documentclass[lang=cn,math=cm,chinesefont=ctexfont,bibend=biber]{elegantbook}
+% 主站不内置 Biber；此新模板选择 BibTeX，并明确使用 Fandol 中文字体。
+\PassOptionsToPackage{fontset=fandol}{ctex}
+\documentclass[lang=cn,math=cm,chinesefont=ctexfont,bibend=bibtex]{elegantbook}
 \title{数学研究书稿}
 \author{作者}
 \begin{document}
@@ -99,7 +103,14 @@ export function inspectProject(sources,paths){
  for(const [file,raw] of sources){
   const src=visibleLines(raw);
   const doc=src.match(/\\documentclass\s*(?:\[[^\]]*\]\s*)?\{([^{}]+)\}/);
-  if(doc&&/^elegant(?:book|note|paper)$/i.test(doc[1])&&!known.has(doc[1]+'.cls'))push('dependency',file,'未随工程提供 '+doc[1]+'.cls；需要实际引擎宏包或自行添加合法模板依赖。');
+  if(doc&&/^elegant(?:book|note|paper)$/i.test(doc[1])){
+   if(!known.has(doc[1]+'.cls'))push('dependency',file,'未随工程提供 '+doc[1]+'.cls；需要实际引擎宏包或自行添加合法模板依赖。');
+   const options=doc[0].match(/\[([^\]]*)\]/)?.[1]||'';
+   const selected=options.split(',').map(x=>x.trim()).filter(x=>/^(?:biber|bibtex|bibend\s*=)/.test(x)).at(-1)||'biber';
+   if(/^(?:bibtex|bibend\s*=\s*bibtex)$/.test(selected))push('tool',file,'Elegant 显式选择 BibTeX；上游可尝试执行，biblatex 组合和原版字体仍需实编验收。');
+   else push('tool',file,'Elegant 默认使用 Biber，或文献后端未明确识别；主站不内置 Biber，请使用高级编译器。已有原稿不会自动更改后端。');
+   push('font',file,'原版 Elegant 需要 '+(/^elegantbook$/i.test(doc[1])?'TeXGyreTermesX':'TeX Gyre Termes')+' 与 TeX Gyre Heros 的完整字体族；中文 Fandol 不能代替这些字体。');
+  }
   for(const m of src.matchAll(/\\(input|include|bibliography|addbibresource|includegraphics)\s*(?:\[[^\]]*\]\s*)?\{([^{}]+)\}/g)){
    for(const path of (m[1]==='bibliography'?m[2].split(','):[m[2]])){
     const clean=path.trim().replace(/^\.\//,'');

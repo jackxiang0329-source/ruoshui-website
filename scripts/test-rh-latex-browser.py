@@ -207,6 +207,15 @@ try:
             assert z.read("archive/renamed.txt")==original
             assert z.read("original.txt")==original
             assert "archive/original.txt" not in z.namelist()
+        page.locator("#starterChoice").select_option("ctexbook")
+        page.locator("#loadStarter").click()
+        expect(page.locator("#files")).to_contain_text("chapters/chapter01.tex")
+        ctex=page.locator("#source").input_value()
+        ctex_pdf=compile_pdf(page,ctex,"xelatex")
+        ctex_text="".join(subprocess.check_output(["pdftotext",str(ctex_pdf),"-"],text=True).split())
+        for marker in ("RHMathChineseBookMarker","中文数学证明","基本不等式","由式(1.1)得到基本不等式"):
+            assert marker in ctex_text,ctex_text
+        assert "Missing character:" not in page.locator("#log").inner_text()
         page.locator("#starterChoice").select_option("book")
         page.locator("#loadStarter").click()
         expect(page.locator("#files")).to_contain_text("chapters/chapter01.tex")
