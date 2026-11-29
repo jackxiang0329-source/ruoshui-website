@@ -1,0 +1,28 @@
+// Advisory diagnostics, not automatic source edits or guarantees of successful compilation.
+const rules=[
+ ['missing',/File\s+[`'"]([^`'"\r\n]+)['"`]\s+not found/i, m=>'缺少文件 '+m[1]+'：核对相对路径、大小写、项目附件及宏包。若为 Elegant 类文件，请导入原版模板及其依赖。'],
+ ['font',/fontspec error|font[^\n]{0,150}(?:cannot be found|not found|not loadable)|Missing character:/i,()=> '检查中文字体、字体文件及字体名称；Unicode 文稿通常使用 XeLaTeX，不能仅凭 PDF 已生成判断中文是否完整。'],
+ ['engine',/requires (?:either )?xetex|XeTeX is required|cannot-use-pdftex|requires xetex or luatex|fontspec requires either XeTeX or LuaTeX/i,()=> '当前文档需要 Unicode TeX 引擎。尝试明确选择 XeLaTeX，并检查字体依赖。'],
+ ['lua',/requires (?:only )?luatex|LuaTeX is required|Undefined control sequence[\s\S]{0,180}\\directlua/i,()=> '此文档需要 LuaLaTeX。导出可编译 TeX 工程 ZIP，在独立高级编译器中选择 LuaLaTeX。'],
+ ['undefined',/Undefined control sequence/i,()=> '检查日志首处未定义命令、拼写、宏包及自定义命令声明，不要直接删除数学命令。'],
+ ['environment',/\\begin\{[^{}\n]+\} on input line[^\n]*ended by \\end|Environment [^\n]+ undefined|\\end occurred inside a group/i,()=> '检查 begin/end 环境名称、嵌套顺序及宏包是否声明该环境。'],
+ ['group',/Runaway argument|File ended while scanning|Extra \}, or forgotten|Missing \} inserted|Too many \}['’]?s/i,()=> '检查花括号配对、命令参数及上一行，错误位置可能晚于实际缺失位置。'],
+ ['math',/Missing \$ inserted|Bad math environment delimiter|Display math should end with \$\$/i,()=> '检查数学定界符与公式环境，不要在 equation/align 等数学环境中重复嵌套美元符号。'],
+ ['bib',/Please \(re\)run Biber|Please rerun Biber|undefined citations|Citation[^\n]*undefined/i,()=> '检查 .bib 文件、引用键和后端；需要 Biber/BibTeX 的项目应使用高级编译器的相应选项。'],
+ ['refs',/undefined references|Reference[^\n]*undefined|Rerun to get cross-references right|Label\(s\) may have changed/i,()=> '检查标签名称与重复标签，目录及交叉引用可能需要多轮编译。'],
+ ['overflow',/Overfull \\[hv]box/i,()=> '检查长公式、宽表格或不可断行文字；调整排版而非缩小所有正文。'],
+ ['resource',/failed to fetch|network error|failed to (?:load|download|decompress)|WebAssembly\.(?:CompileError|LinkError)|worker (?:init|error)|未能下载/i,()=> '先运行“在线编译环境自检”，排除网络、部署资源和 WebAssembly 初始化问题；不要反复改动原稿。'],
+ ['capacity',/TeX capacity exceeded|out of memory|memory access out of bounds|allocation failed/i,()=> '浏览器内存或 TeX 容量不足；按章节分拆或转入独立高级编译器/原生 TeX Live。']
+];
+export function compileAdvice(error,log){
+ const input=String(error||'').slice(0,12000)+'\n'+String(log||'').slice(-200000),out=[];
+ for(const [code,re,describe] of rules){const m=re.exec(input);if(m)out.push({code,text:describe(m)})}
+ return out.slice(0,8);
+}
+export function needsArphic(sources){
+ return sources.some(source=>/\\begin\s*\{CJK\*?\}\s*\{UTF8\}\s*\{(?:gbsn|gkai|bsmi|bkai)\}/.test(source));
+}
+export function validPage(value,total){
+ if(!/^\d+$/.test(String(value).trim()))return null;
+ const n=Number(value);return Number.isSafeInteger(n)&&n>=1&&n<=total?n:null;
+}

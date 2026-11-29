@@ -11,6 +11,7 @@ import {bindEditor} from './latex-editor.js';
 import {starter,inspectProject,logWarnings,pdfValid} from './latex-starters.js';
 import {bindAdvanced} from './latex-advanced.js';
 import {runtimeProbe,smokeSource} from './latex-health.js';
+import {compileAdvice,needsArphic} from './latex-diagnose.js';
 const key='rhmath.latex.draft.v1'; // legacy main-file-only backup
 const modes=['tex','markdown'],engines=['auto','pdflatex','xelatex'],templates=['paper','book','notes','exercises','minimal'];
 const example=String.raw`\documentclass[11pt,a4paper]{article}
@@ -39,16 +40,21 @@ const controls=['mode','engine','template','mainFile','source','example','saveDr
 function status(message){$('status').textContent=message}
 function setBusy(b){for(const id of controls)$(id).disabled=b;$('cancel').disabled=!active;if(!b)$('template').disabled=$('mode').value!=='markdown';for(const b of $('files').querySelectorAll('button'))b.disabled=!!active||ioBusy;if(!b)$('applyZip').disabled=!pendingZip}
 function mainName(){const p=safePath($('mainFile').value.trim());if(p.includes('/')||!p.toLowerCase().endsWith('.tex'))throw Error('主文件名必须为不带目录的 .tex 文件');return p}
-let editor=null;
-const pdfView=createPdfView({root:$('canvasPreview'),canvas:$('pdfCanvas'),prev:$('pagePrev'),next:$('pageNext'),pageInfo:$('pageInfo'),zoom:$('pageZoom'),message:$('pdfMessage')});
+let editor=null,lastGood=null,lastGoodUrl=null;
+const LAST_PDF_LIMIT=30*1024*1024;
+function discardLastGood(){if(lastGoodUrl)URL.revokeObjectURL(lastGoodUrl);lastGoodUrl=null;lastGood=null;$('lastGoodActions').hidden=true;$('lastGoodDownload').removeAttribute('href');$('lastGoodInfo').textContent='';}
+function rememberLastGood(file,name,engine){discardLastGood();if(file.size>LAST_PDF_LIMIT)return;lastGood=file;lastGoodUrl=URL.createObjectURL(file);$('lastGoodDownload').href=lastGoodUrl;$('lastGoodDownload').download=name.replace(/\.tex$/i,'')+'-previous.pdf';$('lastGoodInfo').textContent='上次成功编译 · '+engine+' · '+new Date().toLocaleTimeString('zh-CN')+' · '+(file.size/1048576).toFixed(2)+' MiB';$('lastGoodActions').hidden=false;}
+$('clearLastGood').onclick=discardLastGood;
+const pdfView=createPdfView({root:$('canvasPreview'),canvas:$('pdfCanvas'),prev:$('pagePrev'),next:$('pageNext'),pageInfo:$('pageInfo'),pageInput:$('pageJump'),pageButton:$('pageGo'),zoom:$('pageZoom'),message:$('pdfMessage')});
 function clearResult(){
  pdfView.close();
  $('preview').hidden=true;$('preview').removeAttribute('src');$('pdfActions').hidden=true;
  $('pdfDownload').removeAttribute('href');$('pdfOpen').removeAttribute('href');
  if(pdfUrl)URL.revokeObjectURL(pdfUrl);pdfUrl=null;pdfFile=null;
- logText='';$('diagnostics').replaceChildren();$('log').textContent='暂无日志。';$('downloadLog').disabled=true;
+ logText='';$('compileAdvice').replaceChildren();$('diagnostics').replaceChildren();$('log').textContent='暂无日志。';$('downloadLog').disabled=true;
 }
-function invalidate(){$('projectNotes').replaceChildren();clearResult();status('稿件或项目已更新，请重新编译。');scheduleSave();editor?.refresh()}
+function invalidate(){$('projectNotes').replaceChildren();clearResult();status('稿件或项目已更新，请重新编译。旧 PDF 仅可在上次成功结果区下载。');scheduleSave();editor?.refresh()}
+function showAdvice(error,log){const root=$('compileAdvice');root.replaceChildren();for(const item of compileAdvice(error,log)){const li=document.createElement('li');li.textContent=item.text;root.append(li)}}
 function showLog(s){logText=String(s||'');$('log').textContent=logText||'引擎未返回日志。';$('downloadLog').disabled=!logText;const root=$('diagnostics');root.replaceChildren();const p=mainName();for(const d of diagnostics(logText,[p,...files.keys()],p)){const b=document.createElement('button');b.type='button';b.textContent=d.path+':'+d.line+' · '+d.message;b.onclick=()=>{if(active||ioBusy)return;if(d.path===p){if($('mode').value!=='tex'||prepare().doc!==$('source').value){status('行号对应生成的 TeX，请下载生成源码核对。');return}jump($('source'),d.line)}else void openDependency(d.path,d.line)};root.append(b)}}
 function download(data,name,type){const u=URL.createObjectURL(new Blob([data],{type}));const a=document.createElement('a');a.href=u;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(u),30000)}
 function settings(){return {source:$('source').value,mode:$('mode').value,engine:$('engine').value,template:$('template').value,mainFile:mainName()}}
@@ -228,7 +234,7 @@ $('compile').onclick=async()=>{
   const attempt=async()=>{
   job.compiler=makeCompiler();
   await job.compiler.init();job.abort.signal.throwIfAborted();
-  if(p.engine==='pdflatex'&&/\\begin\{CJK\*?\}\{UTF8\}\{(?:gbsn|gkai|bsmi|bkai)\}/.test(p.doc)){
+  if(p.engine==='pdflatex'&&needsArphic([p.doc,...Object.entries(additionalFiles).filter(([name,bytes])=>/\.(?:tex|ltx|sty|cls)$/i.test(name)&&bytes.byteLength<=MAX_MAIN).map(([,bytes])=>new TextDecoder().decode(bytes))])){
    status('正在加载中文字体…');
    if(!await job.compiler.ctanFetcher.fetchTexLivePackage('arphic'))throw Error('中文字体下载失败，请检查网络后重试。');
   }
@@ -242,15 +248,15 @@ $('compile').onclick=async()=>{
    if(result.success||i===1||!isTemporaryLatexFailure(String(result.error||'')))break;
    status('编译资源暂时不可用，正在重建引擎并重试一次…');try{job.compiler?.unload()}catch{}job.compiler=null;
   }
-  if(active!==job)return;showLog(result.log);
+  if(active!==job)return;showLog(result.log);showAdvice(result.error,result.log);
   if(!result.success){$('logDetails').open=true;status('编译失败：'+latexProblem(result.error,result.log||''));return}
   const bytes=result.pdf;if(!pdfValid(bytes))throw Error('引擎未返回完整 PDF 文件。');
-  displayPdf(bytes,p.name);const warnings=logWarnings(logText);if(warnings.length)$('logDetails').open=true;status(warnings.length?'PDF 已生成，但仍需处理：'+warnings.join('、')+'。请检查日志。':'PDF 已生成。请核对数学内容和排版。');
- }catch(e){if(active===job){status('编译失败：'+(e?.message||String(e)));$('logDetails').open=true}}
+  displayPdf(bytes,p.name);rememberLastGood(pdfFile,p.name,p.engine);const warnings=logWarnings(logText);if(warnings.length)$('logDetails').open=true;status(warnings.length?'PDF 已生成，但仍需处理：'+warnings.join('、')+'。请检查日志。':'PDF 已生成。请核对数学内容和排版。');
+ }catch(e){if(active===job){showAdvice(e?.message||String(e),logText);status('编译失败：'+(e?.message||String(e)));$('logDetails').open=true}}
  finally{release(job);if(active===job){active=null;setBusy(false)}}
 };
 $('previewMode').value=matchMedia('(max-width: 800px), (pointer: coarse)').matches?'canvas':'native';
 editor=bindEditor({source:$('source'),dependency:$('dependencyText'),mode:$('mode'),position:$('cursorPosition'),outlineList:$('outlineList'),query:$('findQuery'),replacement:$('replaceQuery'),findButton:$('findNext'),replaceButton:$('replaceAll'),snippet:$('snippetChoice'),insertButton:$('insertSnippet'),goLine:$('goLine'),goButton:$('goLineButton'),syntaxEnabled:$('syntaxEnabled'),syntaxPreview:$('syntaxPreview'),notice:status,onCompile:()=>{if(!$('compile').disabled)$('compile').click()},onSave:()=>{if(!$('saveDraft').disabled)$('saveDraft').click()}});
 bindAdvanced({url:$('advancedUrl'),open:$('openAdvanced'),status:$('advancedStatus')});
 void initializeStorage();
-window.addEventListener('pagehide',()=>{if(dirty&&$('autoSave').checked)void persist(false);if(active)stop('页面离开，编译已停止。');clearResult()});
+window.addEventListener('pagehide',()=>{if(dirty&&$('autoSave').checked)void persist(false);if(active)stop('页面离开，编译已停止。');clearResult();discardLastGood()});

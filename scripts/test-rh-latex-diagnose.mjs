@@ -1,0 +1,13 @@
+import assert from 'node:assert/strict';
+import {compileAdvice,needsArphic,validPage} from '../cloudflare-rh/src/latex-diagnose.js';
+assert.equal(compileAdvice("","").length,0);
+assert.equal(compileAdvice("","! LaTeX Error: File 'elegantbook.cls' not found.")[0].code,"missing");
+assert.ok(compileAdvice("","! Undefined control sequence.").some(x=>x.code==="undefined"));
+assert.ok(compileAdvice("","Missing $ inserted.").some(x=>x.code==="math"));
+assert.ok(compileAdvice("","Please (re)run Biber").some(x=>x.code==="bib"));
+assert.ok(compileAdvice("Failed to fetch","").some(x=>x.code==="resource"));
+assert.ok(compileAdvice("","TeX capacity exceeded").some(x=>x.code==="capacity"));
+assert.ok(needsArphic(["\\documentclass{article}","\\begin {CJK*} {UTF8} {gbsn}"]));
+assert.equal(needsArphic(["\\begin{document}"]),false);
+for(const [v,expected] of [["1",1],["12",12],["0",null],["13",null],["1.2",null],["1e1",null],["",null]])assert.equal(validPage(v,12),expected);
+console.log("Compile advice, CJK dependency and PDF page validation passed.");

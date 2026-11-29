@@ -1,9 +1,10 @@
 // Canvas preview of a real compiled PDF, with local assets and one page rendered at a time.
-export function createPdfView({root,canvas,prev,next,pageInfo,zoom,message}){
+import {validPage} from './latex-diagnose.js';
+export function createPdfView({root,canvas,prev,next,pageInfo,pageInput,pageButton,zoom,message}){
  let generation=0,renderGeneration=0,loading=null,doc=null,task=null,page=1,scale=1;
  function controls(){
   prev.disabled=!doc||page<=1;next.disabled=!doc||page>=doc.numPages;zoom.disabled=!doc;
-  pageInfo.textContent=doc?page+' / '+doc.numPages:'—';
+  pageInfo.textContent=doc?page+' / '+doc.numPages:'—';pageInput.disabled=!doc;pageButton.disabled=!doc;pageInput.value=doc?String(page):'';pageInput.max=doc?String(doc.numPages):'1';
  }
  function cancelRender(){try{task?.cancel()}catch{}task=null}
  function close(){
@@ -44,6 +45,8 @@ export function createPdfView({root,canvas,prev,next,pageInfo,zoom,message}){
  prev.onclick=()=>{if(doc&&page>1){page--;void render()}};
  next.onclick=()=>{if(doc&&page<doc.numPages){page++;void render()}};
  zoom.onchange=()=>{scale=Number(zoom.value)||1;void render()};
+ function go(){if(!doc)return;const n=validPage(pageInput.value,doc.numPages);if(n===null){message.textContent='请输入 1—'+doc.numPages+' 之间的有效页码。';return}page=n;void render()}
+ pageButton.onclick=go;pageInput.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();go()}});
  controls();
  return {open,close};
 }
