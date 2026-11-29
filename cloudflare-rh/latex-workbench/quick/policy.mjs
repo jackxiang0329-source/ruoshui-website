@@ -116,7 +116,7 @@ export function importedSettings(source,profile=null){
 // in-memory project or a queued persistence snapshot. Capture settings at the same instant.
 export function compileSnapshot(files,main,settings,generation){
  const rows=[...files].map(([path,content])=>({path,content}));validate(rows,main);
- if(!['xe','pdf','lua'].includes(settings.engine)||!['basic','recommended','extra'].includes(settings.collection)||['biber','bibtex','index'].some(k=>typeof settings[k]!=='boolean')||(settings.biber&&settings.bibtex))throw Error('编译配置无效或文献后端冲突');
+ if(!['xe','pdf','lua'].includes(settings.engine)||!['basic','recommended','extra'].includes(settings.collection)||['biber','bibtex','index'].some(k=>typeof settings[k]!=='boolean')||(settings.biber&&settings.bibtex)||(settings.remotePackages!==undefined&&typeof settings.remotePackages!=='boolean'))throw Error('编译配置无效或文献后端冲突');
  const input=new TextDecoder('utf-8',{fatal:true}).decode(files.get(main));
  const plan=compilePathPlan(rows.map(x=>x.path),main,settings.scope??'project');
  return {main,input,settings:{...settings},generation,plan,additionalFiles:plan.pairs.filter(([,path])=>path!==main).map(([path,original])=>({path,content:files.get(original).slice()})),paths:rows.map(x=>x.path)};
