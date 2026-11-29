@@ -1,6 +1,6 @@
 // Token-only manual release; exact existing production project and database only.
 import {spawnSync} from "node:child_process";
-import {readFile,readdir} from "node:fs/promises";
+import {readFile,readdir,access} from "node:fs/promises";
 import {parseArgs} from "node:util";
 import assert from "node:assert/strict";
 const {values:v}=parseArgs({options:{deploy:{type:"boolean",default:false},"self-test":{type:"boolean",default:false},revision:{type:"string"}}});
@@ -47,9 +47,10 @@ if(!id){const p=await cf("/accounts/"+account+"/pages/projects/rhmath");checkPro
 env.CLOUDFLARE_ACCOUNT_ID=account;env.RHMATH_D1_DATABASE_ID=id;
 console.log("Selected rhmath account and DB:",account,id);
 const git=args=>spawnSync("git",args,{encoding:"utf8",stdio:["ignore","pipe","ignore"]});
-const root=git(["rev-parse","--show-toplevel"]);const head=git(["rev-parse","HEAD"]);let revision;
-if(head.status===0&&root.status===0&&root.stdout.trim().replaceAll("\\","/").toLowerCase()===process.cwd().replaceAll("\\","/").toLowerCase()){revision=head.stdout.trim();const clean=git(["status","--porcelain","--untracked-files=no"]);assert.equal(clean.status,0);assert.equal(clean.stdout.trim(),"","Tracked changes; refusing release");if(v.revision)assert.equal(v.revision,revision,"Revision mismatch")}
-else{revision=v.revision||env.RHMATH_RELEASE_REVISION;assert.ok(sha.test(revision||""),"Source archive requires original 40-character commit revision");console.log("Archive revision is operator-supplied, not independently verified against Git.")}
+let hasGit=false;try{await access(".git");hasGit=true}catch{}
+let revision;
+if(hasGit){const root=git(["rev-parse","--show-toplevel"]);const head=git(["rev-parse","HEAD"]);if(head.status===0&&root.status===0&&root.stdout.trim().replaceAll("\\","/").toLowerCase()===process.cwd().replaceAll("\\","/").toLowerCase()){revision=head.stdout.trim();const clean=git(["status","--porcelain","--untracked-files=no"]);assert.equal(clean.status,0);assert.equal(clean.stdout.trim(),"","Tracked changes; refusing release");if(v.revision)assert.equal(v.revision,revision,"Revision mismatch")}else throw Error("Git checkout is invalid; use the exact source archive.");}
+else{revision=v.revision||env.RHMATH_RELEASE_REVISION;assert.ok(sha.test(revision||""),"Source archive requires original 40-character commit revision");console.log("Archive revision is operator-supplied, not independently verified against Git.");}
 assert.match(revision,sha);
 async function project(){
  const projectPath="/accounts/"+account+"/pages/projects/rhmath";
