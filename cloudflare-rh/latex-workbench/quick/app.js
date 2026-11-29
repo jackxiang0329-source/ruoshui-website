@@ -1,12 +1,12 @@
 import {BusyTexRunner,XeLatex,PdfLatex,LuaLatex} from "texlyre-busytex";
-import {pathOf,validate,pdfOK,LIMIT} from "./policy.mjs";
+import {pathOf,validate,pdfOK,LIMIT,diagnostics,lineRange} from "./policy.mjs";
 import {packZip,unpackZip} from "./zip.mjs";
 import "./style.css";
 const $=id=>document.getElementById(id),enc=new TextEncoder(),dec=new TextDecoder();
 const sample="\\documentclass{article}\n\\usepackage{amsmath}\n\\begin{document}\n\\[\\sum_{k=1}^n k=\\frac{n(n+1)}2.\\]\n\\end{document}\n";
 let files=new Map(),selected="",editing="",job=null,urls=[],loading=false;
 function status(s){$("status").textContent=s}
-function clearOutput(){for(const u of urls)URL.revokeObjectURL(u);urls=[];$("preview").removeAttribute("src");for(const k of ["download","synctex","logDownload"]){$(k).hidden=true;$(k).removeAttribute("href")}$("log").textContent=""}
+function clearOutput(){for(const u of urls)URL.revokeObjectURL(u);urls=[];$("preview").removeAttribute("src");for(const k of ["download","synctex","logDownload"]){$(k).hidden=true;$(k).removeAttribute("href")}$("log").textContent="";$("diagnostics").replaceChildren()}
 function save(){if(editing&&files.has(editing)){const before=files.get(editing);try{if(new TextDecoder("utf-8",{fatal:true}).decode(before)!==$("source").value)files.set(editing,enc.encode($("source").value))}catch{throw Error("无法编辑非UTF-8文本")}}}
 function show(main){selected=main;$("main").replaceChildren(...[...files.keys()].filter(x=>/\.tex$/i.test(x)).map(x=>new Option(x,x)));$("main").value=main;const editable=[...files.keys()].filter(x=>/\.(tex|bib|cls|sty|bst|txt|tikz|csv|md|ltx)$/i.test(x));$("edit").replaceChildren(...editable.map(x=>new Option(x,x)));editFile(main);$("tree").textContent=[...files.keys()].sort().join("\n")}
 function editFile(path){const text=new TextDecoder("utf-8",{fatal:true}).decode(files.get(path));editing=path;$("edit").value=path;$("source").value=text;}
@@ -19,7 +19,17 @@ $("edit").addEventListener("change",()=>{try{save();editFile($("edit").value)}ca
 $("reset").onclick=()=>{if(confirm("重置将清除当前工程，是否继续？"))reset()};
 $("zip").addEventListener("change",async e=>{if(job||loading)return;const file=e.target.files[0];if(!file)return;loading=true;busy(true);try{if(file.size>LIMIT+2*1024*1024)throw Error("ZIP 文件过大");const rows=await unpackZip(new Uint8Array(await file.arrayBuffer()));const root=rows.find(x=>x.path==="main.tex")?.path||rows.find(x=>/\.tex$/i.test(x.path))?.path;validate(rows,root);new TextDecoder("utf-8",{fatal:true}).decode(rows.find(x=>x.path===root).content);if(!confirm("导入 ZIP 将替换当前工程，是否继续？"))return;files=new Map(rows.map(x=>[x.path,x.content]));show(root);clearOutput();status("ZIP 工程已导入："+files.size+" 个文件")}catch(err){status(err.message)}finally{loading=false;busy(false);e.target.value=""}});
 $("exportZip").onclick=()=>{try{save();const bytes=packZip([...files].map(([path,content])=>({path,content})),selected);const url=URL.createObjectURL(new Blob([bytes],{type:"application/zip"}));const a=document.createElement("a");a.href=url;a.download="rhmath-project.zip";a.click();setTimeout(()=>URL.revokeObjectURL(url),30000);status("工程 ZIP 已生成")}catch(e){status(e.message)}};
-function blobLink(id,bytes,mime){const url=URL.createObjectURL(new Blob([bytes],{type:mime}));urls.push(url);$(id).href=url;$(id).hidden=false;return url}
+function invalidate(){if(job||loading)return;clearOutput();status("工程或编译设置已修改，请重新编译。")}
+$("source").addEventListener("input",invalidate);
+for(const id of ["engine","collection","biber","bibtex","index"])$(id).addEventListener("change",invalidate);
+function renderDiagnostics(log){
+  const nodes=diagnostics(log,[...files.keys()]).map(d=>{
+    const button=document.createElement("button");button.type="button";button.textContent=d.path+":"+d.line+" — "+d.message;
+    button.addEventListener("click",()=>{if(job||loading)return;try{save();editFile(d.path);const range=lineRange($("source").value,d.line);if(!range)throw Error("日志行号超出当前文件");$("source").focus();$("source").setSelectionRange(...range);status("已定位 "+d.path+":"+d.line)}catch(e){status(e.message)}});
+    const li=document.createElement("li");li.append(button);return li;
+  });$("diagnostics").replaceChildren(...nodes);
+}
+function blobLink(id,bytes,mime){const url=URL.createObjectURL(new Blob([bytes],{type:mime}));urls.push(url);$(id).href=url;const stem=selected.split("/").pop().replace(/\.tex$/i,"");$(id).download=stem+({download:".pdf",synctex:".synctex.gz",logDownload:".log"}[id]);$(id).hidden=false;return url}
 $("cancel").onclick=()=>{if(job){job.cancelled=true;job.runner.terminate();job.reject(Error("已停止编译"))}};
 $("compile").onclick=async()=>{if(job||loading)return;clearOutput();let timer;try{save();
  const all=[...files].map(([path,content])=>({path,content}));validate(all,selected);
@@ -29,7 +39,7 @@ $("compile").onclick=async()=>{if(job||loading)return;clearOutput();let timer;tr
  let reject;const cancellation=new Promise((_,r)=>{reject=r});const current={runner,reject,cancelled:false};job=current;busy(true);status("加载真实 WebAssembly 引擎…");
  timer=setTimeout(()=>{current.cancelled=true;runner.terminate();reject(Error("编译或加载超时（5分钟）"))},300000);
  const result=await Promise.race([(async()=>{await runner.initialize(true);if(current.cancelled)throw Error("已停止");status("正在编译…");return new classes[engine](runner).compile({input:dec.decode(files.get(selected)),mainTexPath:selected,additionalFiles:all.filter(x=>x.path!==selected),biber:$("biber").checked,bibtex:$("bibtex").checked,makeindex:$("index").checked,rerun:true,shellEscape:false,verbose:"info"})})(),cancellation]);
- const log=String(result.log||"");$("log").textContent=log.slice(-150000);blobLink("logDownload",log,"text/plain;charset=utf-8");
+ const log=String(result.log||"");$("log").textContent=log.slice(-150000);blobLink("logDownload",log,"text/plain;charset=utf-8");renderDiagnostics(log);
  if(!pdfOK(result))throw Error("编译失败，退出码："+result.exitCode+"；请检查日志");
  $("preview").src=blobLink("download",result.pdf,"application/pdf");if(result.synctex?.byteLength)blobLink("synctex",result.synctex,"application/gzip");status("真实 PDF 已生成："+result.pdf.byteLength+" 字节");
  }catch(e){status(e.message)}finally{clearTimeout(timer);job?.runner.terminate();job=null;busy(false)}};
