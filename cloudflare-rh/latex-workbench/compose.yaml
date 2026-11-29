@@ -15,3 +15,33 @@ services:
       - SETUID
       - SETGID
       - DAC_OVERRIDE
+
+  # Optional; no host port and no project/secret mounts.
+  texlive:
+    profiles: ["texlive"]
+    image: python:3.12-slim
+    command: ["python", "-B", "/app/texlive_server.py"]
+    environment:
+      TEXMF_ROOT: /texmf
+      PYTHONDONTWRITEBYTECODE: "1"
+    user: "65534:65534"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 64
+    mem_limit: 512m
+    volumes:
+      - type: bind
+        source: ./texlive_server.py
+        target: /app/texlive_server.py
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${RHMATH_TEXMF_ROOT:-./texmf-dist}
+        target: /texmf
+        read_only: true
+        bind:
+          create_host_path: false
+    restart: unless-stopped
