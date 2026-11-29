@@ -10,9 +10,9 @@ try{
  const data='test asset',sha256=createHash('sha256').update(data).digest('hex');
  const manifest={schema:1,release:'tl2026-0cc2592f50103429',upstreamManifestSha256:'ad16c58e79097e14a148a913adadca9797f6228b7468426ad18b032193f79198',assets:Object.fromEntries(['worker.js','busytex.js','xzwasm.js'].map(name=>[name,{bytes:Buffer.byteLength(data),sha256}]))};
  await put('latex.html','<script type="module" src="/static/latex/workbench.js"></script>');
- for(const path of ['static/latex/workbench.js','static/latex/worker.js','static/latex/busytex.js','static/latex/xzwasm.js','static/pdf/pdf.mjs','static/pdf/pdf.worker.mjs','static/pdf/LICENSE','static/pdf/cmaps/sample.bcmap','static/pdf/iccs/sample.icc','static/pdf/standard_fonts/sample.pfb','static/pdf/wasm/sample.wasm'])await put(path,data);
+ for(const path of ['static/latex/workbench.js','static/latex/session.js','static/latex/worker.js','static/latex/busytex.js','static/latex/xzwasm.js','static/pdf/pdf.mjs','static/pdf/pdf.worker.mjs','static/pdf/LICENSE','static/pdf/cmaps/sample.bcmap','static/pdf/iccs/sample.icc','static/pdf/standard_fonts/sample.pfb','static/pdf/wasm/sample.wasm'])await put(path,data);
  await put('static/latex/runtime-status.json',JSON.stringify(manifest));
- assert.equal((await verifyLatexDist(root)).files,13);
+ assert.equal((await verifyLatexDist(root)).files,14);
  await put('static/latex/worker.js','wrong data');await assert.rejects(verifyLatexDist(root),/integrity mismatch/);await put('static/latex/worker.js',data);
  await rm(join(root,'static/pdf/pdf.worker.mjs'));await assert.rejects(verifyLatexDist(root),/ENOENT/);await put('static/pdf/pdf.worker.mjs',data);
  await rm(join(root,'static/pdf/cmaps/sample.bcmap'));await assert.rejects(verifyLatexDist(root),/Empty asset directory/);await put('static/pdf/cmaps/sample.bcmap',data);

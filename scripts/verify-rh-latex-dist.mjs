@@ -4,7 +4,7 @@ import {join,resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
 export const MAX_ASSET=25*1024*1024;
 const release='tl2026-0cc2592f50103429';
-const required=['latex.html','static/latex/workbench.js','static/latex/worker.js','static/latex/busytex.js','static/latex/xzwasm.js','static/latex/runtime-status.json','static/pdf/pdf.mjs','static/pdf/pdf.worker.mjs','static/pdf/LICENSE'];
+const required=['latex.html','static/latex/workbench.js','static/latex/session.js','static/latex/worker.js','static/latex/busytex.js','static/latex/xzwasm.js','static/latex/runtime-status.json','static/pdf/pdf.mjs','static/pdf/pdf.worker.mjs','static/pdf/LICENSE'];
 const dirs=['static/pdf/cmaps','static/pdf/iccs','static/pdf/standard_fonts','static/pdf/wasm'];
 export async function verifyLatexDist(root){
  const assets=new Map();

@@ -1,5 +1,6 @@
 import { SiglumCompiler } from '@siglum/engine/compiler';
 import {createEngineGate,singleOperationCompiler,engineStage} from './latex-engine-gate.js';
+import {compileInSession} from './latex-session-client.js';
 import { prepareLatexSource, latexFromReply, latexEngine } from '../../src/services/markdown/latexExport.ts';
 import { checkReplyFormulas, latexProblem, isTemporaryLatexFailure } from '../../src/services/markdown/latexPreflight.ts';
 import { latexRuntimeOrigin, latexRuntimeRelease } from '../../src/services/latexRuntime.ts';
@@ -42,7 +43,7 @@ const example=String.raw`\documentclass[11pt,a4paper]{article}
 `;
 const mdExample='# 数学研究札记\n\n对于任意实数 $a,b$，有\n\n$$\n2ab\\le a^2+b^2.\n$$\n\n**证明：** 由 $(a-b)^2\\ge0$ 展开即得。';
 let files=new Map(),active=null,pdfUrl=null,pdfFile=null,logText='',editing=null,pendingZip=null,pendingProfile=null,ioBusy=false,handoff=null;
-const controls=['mode','engine','template','mainFile','source','example','saveDraft','restoreDraft','clearDraft','openMain','extras','directory','clearFiles','compile','downloadSource','downloadTex','importZip','zipMain','applyZip','discardZip','exportZip','exportCompileZip','newFile','newPath','dependencyText','saveDependency','closeDependency','autoSave','previewMode','findQuery','replaceQuery','findNext','replaceAll','snippetChoice','insertSnippet','outlineList','goLine','goLineButton','starterChoice','loadStarter','projectCheck','checkpointName','checkpointList','checkpointSave','checkpointLoad','checkpointDelete','checkpointRefresh','syntaxEnabled','runtimeCheck','assistEnabled','assistList','assistApply','assistClose','lintButton','projectQuery','projectFind','projectIndex','autoCompile','forceCompile','importFolder','folderKeepRoot','folderPrefix','fileFilter','fileTarget','fileNewPath','fileMove','fileCopy','downloadRuntimeReport','liveHighlight','includeProfile','restoreProfile','clearHandoff'];
+const controls=['mode','engine','template','mainFile','source','example','saveDraft','restoreDraft','clearDraft','openMain','extras','directory','clearFiles','compile','downloadSource','downloadTex','importZip','zipMain','applyZip','discardZip','exportZip','exportCompileZip','newFile','newPath','dependencyText','saveDependency','closeDependency','autoSave','previewMode','findQuery','replaceQuery','findNext','replaceAll','snippetChoice','insertSnippet','outlineList','goLine','goLineButton','starterChoice','loadStarter','projectCheck','checkpointName','checkpointList','checkpointSave','checkpointLoad','checkpointDelete','checkpointRefresh','syntaxEnabled','runtimeCheck','assistEnabled','assistList','assistApply','assistClose','lintButton','projectQuery','projectFind','projectIndex','autoCompile','forceCompile','importFolder','folderKeepRoot','folderPrefix','fileFilter','fileTarget','fileNewPath','fileMove','fileCopy','downloadRuntimeReport','liveHighlight','includeProfile','restoreProfile','clearHandoff','isolatedCompile'];
 function status(message){$('status').textContent=message}
 const engineGate=createEngineGate(busy=>{if(!active)$('engineProgress').textContent=busy?'上一引擎仍在执行或清理。':'旧引擎已清理，可以重新编译。';});
 const SingleOperationCompiler=singleOperationCompiler(SiglumCompiler);
@@ -318,10 +319,16 @@ $('downloadSource').onclick=()=>{try{const s=settings();download(s.source,s.mode
 $('downloadTex').onclick=()=>{try{const p=prepare(true);download(p.doc,p.name,'application/x-tex')}catch(e){status(e.message)}};
 $('downloadLog').onclick=()=>download(logText,'compile.log','text/plain;charset=utf-8');
 function release(job){clearTimeout(job.timer)}
+$('isolatedCompile').onchange=()=>{lastCompile=null;status($('isolatedCompile').checked?'实验性独立会话已启用，下次编译使用该模式。':'已恢复常规编译模式。')};
 function makeCompiler(job){return new SingleOperationCompiler({onProgress:stage=>{if(active===job&&!job.abort.signal.aborted)$('engineProgress').textContent=engineStage(stage)},wasmUrl:latexRuntimeOrigin+'/wasm/busytex.wasm',bundlesUrl:latexRuntimeOrigin+'/bundles',ctanProxyUrl:latexRuntimeOrigin,workerUrl:'/static/latex/worker.js',jsUrl:'/static/latex/busytex.js',xzwasmUrl:'/static/latex/xzwasm.js',enableDocCache:false})}
+async function runEngine(job,payload){
+ const progress=stage=>{if(active===job&&!job.abort.signal.aborted)$('engineProgress').textContent=engineStage(stage)};
+ if(job.isolated){progress('init');return compileInSession(payload,{signal:job.abort.signal,onProgress:progress})}
+ return engineGate.run(()=>{progress('init');return makeCompiler(job)},job.abort.signal,async(compiler,signal)=>{if(payload.arphic){progress('loading');if(!await compiler.ctanFetcher.fetchTexLivePackage('arphic'))throw Error('中文字体下载失败，请检查网络后重试。')}signal.throwIfAborted();return compiler.compile(payload.source,{engine:payload.engine,mainFile:payload.mainFile,additionalFiles:payload.additionalFiles,useCache:false})});
+}
 $('runtimeCheck').onclick=async()=>{
  if(active||ioBusy)return;if(engineGate.busy){status('上一引擎仍在执行或清理，请稍后重试或保存工程后刷新。');return}$('engineProgress').textContent='';
- const job={abort:new AbortController(),timer:null,probe:true};
+ const job={abort:new AbortController(),timer:null,probe:true,isolated:$('isolatedCompile').checked};
  active=job;setBusy(true);const report=$('runtimeReport');
  report.textContent='正在校验部署资源…';
  job.timer=setTimeout(()=>{if(active===job){report.textContent+='\n自检超时；未完成项目不能视为通过。';stop('自检超时。')}},240000);
@@ -333,12 +340,8 @@ $('runtimeCheck').onclick=async()=>{
    onCase:(item,row)=>{if(active!==job)return;report.textContent+=row?'\n'+(row.outcome==='passed'?'通过：'+row.bytes+' 字节有效 PDF，固定文本标记已核对':'未通过：'+row.reason):'\n\n正在检查 '+item.label+'…'},
    run:async item=>{
     job.abort.signal.throwIfAborted();
-    return engineGate.run(()=>makeCompiler(job),job.abort.signal,async(compiler,signal)=>{
-     if(item.arphic&&!await compiler.ctanFetcher.fetchTexLivePackage('arphic'))throw Error('arphic 加载失败');
-     signal.throwIfAborted();
-     const additionalFiles=Object.fromEntries(Object.entries(item.files).map(([p,s])=>[p,enc.encode(s)]));
-     return compiler.compile(item.source,{engine:item.engine,mainFile:'rhmath-smoke.tex',additionalFiles,useCache:false});
-    })
+    const additionalFiles=Object.fromEntries(Object.entries(item.files).map(([p,s])=>[p,enc.encode(s)]));
+    return runEngine(job,{source:item.source,engine:item.engine,mainFile:'rhmath-smoke.tex',additionalFiles,arphic:item.arphic})
    }});
   const passed=results.filter(r=>r.outcome==='passed').length;
   report.textContent+='\n\n完成 '+passed+'/'+results.length+' 项。已通过项目核对固定 PDF 文本标记及日志；并非逐字或视觉校验，不代表 Elegant 等复杂工程通过。';
@@ -347,7 +350,7 @@ $('runtimeCheck').onclick=async()=>{
  finally{release(job);if(active===job){active=null;$('engineProgress').textContent='';setBusy(false)}}
 };
 $('downloadRuntimeReport').onclick=()=>download($('runtimeReport').textContent,'rhmath-runtime-check.txt','text/plain;charset=utf-8');
-function stop(message){const job=active;if(!job)return;idleCompile.cancel();active=null;job.abort.abort();release(job);if(job.probe)$('runtimeReport').textContent+='\n自检已停止。';setBusy(false);$('engineProgress').textContent=engineGate.busy?'已取消当前任务；旧引擎操作尚未结束，结果将丢弃；可继续编辑或保存。若长时间未恢复，请保存后刷新。':'';status(message)}
+function stop(message){const job=active;if(!job)return;idleCompile.cancel();active=null;job.abort.abort();release(job);if(job.probe)$('runtimeReport').textContent+='\n自检已停止。';setBusy(false);$('engineProgress').textContent=job.isolated?'已移除独立编译会话，旧结果不会返回。':engineGate.busy?'已取消当前任务；旧引擎操作尚未结束，结果将丢弃；可继续编辑或保存。若长时间未恢复，请保存后刷新。':'';status(message)}
 $('cancel').onclick=()=>{idleCompile.cancel();$('autoCompile').checked=false;$('autoCompileInfo').textContent='已取消编译并关闭自动编译。';stop('编译已取消。')};
 function switchPreview(){if(!pdfFile)return;const useCanvas=$('previewMode').value==='canvas';$('preview').hidden=useCanvas;if(useCanvas){$('preview').removeAttribute('src');void pdfView.open(pdfFile)}else{pdfView.close();$('preview').src=pdfUrl}}
 $('previewMode').onchange=switchPreview;
@@ -363,21 +366,15 @@ async function compileProject(force=false){
  idleCompile.cancel();if(active||ioBusy)return;if(engineGate.busy){status('上一引擎仍在执行或清理，请稍后重试或保存工程后刷新。');return}$('engineProgress').textContent='';if(editing){status('请先保存或关闭正在编辑的子文件。');return}clearResult();
  let p,identity;try{const blocked=handoffBlock(handoff);if(blocked)throw Error(blocked);p=prepare();checkProject(files);identity=compileIdentity(p,files)}catch(e){status(e.message);return}
  if(!force&&lastCompile&&lastGood&&sameCompileInput(lastCompile.identity,identity)){showLog(lastCompile.log,p.doc);showAdvice('',lastCompile.log);displayPdf(lastGood,p.name);const warnings=logWarnings(lastCompile.log);if(warnings.length)$('logDetails').open=true;status('PDF 已生成（复用本次会话完全相同的成功输入；未重新运行 TeX）'+(warnings.length?'，仍需处理：'+warnings.join('、'):'。'));$('autoCompileInfo').textContent='输入完全相同，跳过重复编译。';return}
- const job={abort:new AbortController(),timer:null,identity,generation:editGeneration,planWarnings:p.warnings};active=job;setBusy(true);
+ const job={abort:new AbortController(),timer:null,identity,generation:editGeneration,planWarnings:p.warnings,isolated:$('isolatedCompile').checked};active=job;setBusy(true);
  job.timer=setTimeout(()=>{if(active===job)stop('编译超时（240 秒）。请检查网络、宏包和字体后重试。')},240000);
  try{
   status('正在检查工程依赖并初始化 TeX 引擎…');
   await checkReferences(p.doc,job);job.abort.signal.throwIfAborted();
   const additionalFiles=Object.fromEntries(await Promise.all([...identity.files].map(async([name,file])=>[name,new Uint8Array(await file.arrayBuffer())])));
   job.abort.signal.throwIfAborted();
-  const attempt=()=>engineGate.run(()=>{ $('engineProgress').textContent='正在初始化 TeX 引擎…';return makeCompiler(job)},job.abort.signal,async(compiler,signal)=>{
-  if(p.engine==='pdflatex'&&needsArphic([p.doc,...Object.entries(additionalFiles).filter(([name,bytes])=>/\.(?:tex|ltx|sty|cls)$/i.test(name)&&bytes.byteLength<=MAX_MAIN).map(([,bytes])=>new TextDecoder().decode(bytes))])){
-   status('正在加载中文字体…');
-   if(!await compiler.ctanFetcher.fetchTexLivePackage('arphic'))throw Error('中文字体下载失败，请检查网络后重试。');
-  }
-  signal.throwIfAborted();status('正在使用 '+p.engine+' 编译 '+(resultIsCurrent(job,active,editGeneration)?'当前':'旧')+'源码快照…');
-  return compiler.compile(p.doc,{engine:p.engine,mainFile:p.name,additionalFiles,useCache:false});
-  });
+  const arphic=p.engine==='pdflatex'&&needsArphic([p.doc,...Object.entries(additionalFiles).filter(([name,bytes])=>/\.(?:tex|ltx|sty|cls)$/i.test(name)&&bytes.byteLength<=MAX_MAIN).map(([,bytes])=>new TextDecoder().decode(bytes))]);
+  const attempt=()=>{status('正在使用 '+p.engine+' 编译 '+(resultIsCurrent(job,active,editGeneration)?'当前':'旧')+'源码快照…');return runEngine(job,{source:p.doc,engine:p.engine,mainFile:p.name,additionalFiles,arphic})};
   let result;
   for(let i=0;i<2;i++){
    try{result=await attempt()}catch(e){job.abort.signal.throwIfAborted();result={success:false,error:e?.message||String(e),log:''}}

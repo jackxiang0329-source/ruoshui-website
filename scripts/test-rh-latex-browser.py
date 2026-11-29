@@ -7,7 +7,7 @@ ROOT = pathlib.Path(os.environ.get("RHMATH_LATEX_DIST", "dist-rh-latex")).resolv
 class Handler(SimpleHTTPRequestHandler):
     def end_headers(self):
         if self.path.split("?")[0] == "/latex.html":
-            self.send_header("Content-Security-Policy", "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; worker-src 'self' blob:; connect-src 'self' https://packages.siglum.org; frame-src blob:; font-src 'self' data: blob:; img-src 'self' data: blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'")
+            self.send_header("Content-Security-Policy", "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; worker-src 'self' blob:; connect-src 'self' https://packages.siglum.org; frame-src 'self' blob:; font-src 'self' data: blob:; img-src 'self' data: blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'")
         super().end_headers()
 server=ThreadingHTTPServer(("127.0.0.1",0),partial(Handler,directory=str(ROOT)))
 threading.Thread(target=server.serve_forever,daemon=True).start()
@@ -61,6 +61,17 @@ try:
         expect(page.locator("#pdfCanvas canvas[aria-label='PDF 第 2 页']")).to_have_count(1,timeout=30000)
         result=compile_pdf(page,r"\documentclass{article}\begin{document}XeMathSmoke\end{document}","xelatex")
         check_text(result,"XeMathSmoke")
+        # Experimental isolated mode: cancel during startup, then compile again and verify real content.
+        page.locator("#isolatedCompile").check()
+        page.locator("#source").fill(r"\documentclass{article}\begin{document}CancelledSessionMarker\end{document}")
+        page.locator("#forceCompile").click()
+        expect(page.locator("iframe[title='独立 LaTeX 编译会话']")).to_have_count(1,timeout=20000)
+        page.locator("#cancel").click()
+        expect(page.locator("iframe[title='独立 LaTeX 编译会话']")).to_have_count(0)
+        result=compile_pdf(page,r"\documentclass{article}\begin{document}FreshSessionMarker\end{document}","xelatex")
+        check_text(result,"FreshSessionMarker")
+        expect(page.locator("iframe[title='独立 LaTeX 编译会话']")).to_have_count(0)
+        page.locator("#isolatedCompile").uncheck()
         page.locator("#autoCompile").check()
         page.locator("#source").fill(r"\documentclass{article}\begin{document}AutoCompileMarker\end{document}")
         expect(page.locator("#status")).to_contain_text("PDF 已生成",timeout=280000)
