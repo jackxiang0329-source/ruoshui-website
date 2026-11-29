@@ -138,3 +138,33 @@ export function recommendChangedChapter(record,snapshot){
  if(!chapterCandidates(snapshot.source,snapshot.plan).includes(chapter)||!trialAux(record,{...snapshot,settings:{...snapshot.settings,chapter}}).length)return result('incompatible',changed);
  return result('chapter',changed,chapter);
 }
+
+// One idle Worker at most. Experimental local-only reuse; never a cross-project pool.
+export const WARM_IDLE_MS=45000,WARM_MAX_RUNS=3;
+export function warmKey(snapshot,enabled,retain=false){
+ const {settings:s,plan}=snapshot;
+ if(!enabled||retain||s.remotePackages||s.chapter||s.biber||s.bibtex||s.index||!['pdf','xe'].includes(s.engine))return null;
+ return JSON.stringify([snapshot.main,plan.engineMain,s.scope??'project',s.engine,s.collection]);
+}
+export function warmPool({dispose,onIdle=()=>{},now=()=>Date.now(),setTimer=setTimeout,clearTimer=clearTimeout}){
+ let slot=null,timer=null;
+ function detach(){
+  const old=slot;slot=null;if(timer!==null)clearTimer(timer);timer=null;return old;
+ }
+ function clear(reason='released'){
+  const old=detach();if(old){dispose(old.runner);onIdle(reason)}
+ }
+ function take(key){
+  if(!slot)return null;
+  if(!key||slot.key!==key||slot.expires<=now()){clear('released');return null}
+  const old=detach();return {runner:old.runner,key:old.key,runs:old.runs+1,warm:true};
+ }
+ function keep(lease){
+  clear();
+  if(!lease?.key||lease.runs>=WARM_MAX_RUNS)return false;
+  const item={...lease,expires:now()+WARM_IDLE_MS};slot=item;
+  timer=setTimer(()=>{if(slot===item)clear('expired')},WARM_IDLE_MS);
+  onIdle('retained');return true;
+ }
+ return {take,keep,clear};
+}
