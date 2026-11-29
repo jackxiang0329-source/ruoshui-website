@@ -1,4 +1,5 @@
-import {reusableResult,passReport} from './busytex-contract.mjs';
+import {reusableResult,passReport,resultQualityWarnings,resultWarnings,missingResources} from './busytex-contract.mjs';
+import {chapterCandidates} from './policy.mjs';
 // Conservative one-result cache, invalidated by any project generation change.
 // No byte comparison, no persistent PDF storage, no reuse after reverting edits.
 export const MAX_RESULT=30*1024*1024;
@@ -44,4 +45,43 @@ export function compileFailure(error,phase){
  if(/Compilation timeout/i.test(text))return 'BusyTeX 1.4.1 编译超过内部'+COMPILE_MS/60000+'分钟限制；请尝试分章编译或在本机完整 TeX Live 中运行。';
  if(phase==='probe')return '按需资源服务不可用；本次未启动编译，未自动切换本地模式：'+text;
  return text;
+}
+
+// Explicit in-memory AUX baseline; no generated files persisted or exported.
+export const AUX_INPUT_LIMIT=16*1024*1024,AUX_LIMIT=2*1024*1024;
+const auxSettings=s=>JSON.stringify([s.scope??'project',s.engine,s.collection,s.biber,s.bibtex,s.index,!!s.remotePackages]);
+export function auxSeed(snapshot){
+ const {plan,settings,source,additionalFiles}=snapshot;
+ if(settings.chapter||settings.remotePackages||settings.biber||settings.bibtex||settings.index||!/^[-A-Za-z0-9_]+\.tex$/.test(plan.engineMain))return null;
+ const chapters=chapterCandidates(source,plan);
+ if(chapters.length<2||chapters.length>128||plan.enginePaths.some(x=>/\.(aux|toc|bbl|bcf|ind|out|lof|lot|idx)$/i.test(x)))return null;
+ if(source.length*2+additionalFiles.reduce((n,x)=>n+x.content.byteLength,0)>AUX_INPUT_LIMIT)return null;
+ return {main:snapshot.main,source,settings:auxSettings(settings),chapters,expected:[plan.engineMain.replace(/\.tex$/,'.aux'),...chapters.map(x=>x+'.aux')],files:new Map(additionalFiles.map(x=>[x.path,x.content.slice()]))};
+}
+export function auxResultOK(result){
+ if(!result?.success||result.exitCode!==0||!Array.isArray(result.logs)||!result.logs.length||result.logs.length>64)return false;
+ if(resultQualityWarnings(result).some(w=>!['layout','references','citations','rerun'].includes(w.code)))return false;
+ const tex=result.logs.filter(x=>/^(?:pdf|xe|lua(?:hb)?)latex(?:\s|$)/.test(x?.cmd||'')).at(-1);
+ return !!tex&&tex.exit_code===0&&!resultWarnings(tex.log).some(w=>w.code!=='layout')&&!missingResources(tex.log).length;
+}
+export function retainAux(seed,rows){
+ if(!seed||!Array.isArray(rows)||rows.length>2048)return null;
+ const expected=new Set(seed.expected),found=new Map();let size=0;
+ for(const row of rows){
+  if(!expected.has(row?.path))continue;
+  if(found.has(row.path)||!(row.content instanceof Uint8Array)||!row.content.length||row.content.length>512*1024)return null;
+  size+=row.content.byteLength;if(size>AUX_LIMIT)return null;
+  if(!/^\s*\\relax(?:\s|$)/.test(String.fromCharCode(...row.content.subarray(0,32))))return null;
+  found.set(row.path,row.content.slice());
+ }
+ if(found.size!==expected.size)return null;
+ return {...seed,aux:found};
+}
+function sameBytes(a,b){return !!a&&a.length===b.length&&a.every((x,i)=>x===b[i])}
+export function trialAux(record,snapshot){
+ const chapter=snapshot.settings.chapter;
+ if(!record||!chapter||!record.chapters.includes(chapter)||record.main!==snapshot.main||record.source!==snapshot.source||record.settings!==auxSettings(snapshot.settings))return [];
+ const files=snapshot.additionalFiles;
+ if(files.length!==record.files.size||files.some(x=>!record.files.has(x.path)||x.path!==chapter+'.tex'&&!sameBytes(record.files.get(x.path),x.content)))return [];
+ return [...record.aux].map(([path,content])=>({path,content:content.slice()}));
 }
