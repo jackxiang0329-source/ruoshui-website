@@ -46,6 +46,18 @@ with sync_playwright() as p:
     expect(page.locator("#download")).to_be_hidden()
     expect(page.locator("#source")).to_have_value(new)
     compile_pdf(page,"xe","basic",("NewAdvancedSnapshot",))
+    page.click("#compile")
+    expect(page.locator("#status")).to_contain_text("复用未修改工程")
+    page.click("#forceCompile")
+    expect(page.locator("#compile")).to_be_enabled(timeout=310000)
+    expect(page.locator("#status")).to_have_text(re.compile(r"^真实 PDF 已生成：\d+ 字节$"))
+    page.check("#autoCompile")
+    page.fill("#source",r"\documentclass{article}\begin{document}AutoAdvancedMarker\end{document}")
+    expect(page.locator("#status")).to_have_text(re.compile(r"^真实 PDF 已生成：\d+ 字节$"),timeout=320000)
+    with page.expect_download() as dl:
+        page.click("#download")
+    assert "AutoAdvancedMarker" in subprocess.check_output(["pdftotext",dl.value.path(),"-"],text=True)
+    page.uncheck("#autoCompile")
     page.click("#reset")
     for engine in ("pdf","xe","lua"):
         compile_pdf(page,engine)
