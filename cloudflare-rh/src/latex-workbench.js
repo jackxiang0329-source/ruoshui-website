@@ -102,7 +102,7 @@ async function prepare(allowLua=false){
  const p=planTeX(config,latexFromReply,prepareLatexSource,latexEngine,{allowLua,linked});
  if(skipped.length)p.warnings.push('部分明确引用文件无法按 UTF-8 或大小限制扫描：'+skipped.slice(0,8).join('、')+'。');
  if(new TextEncoder().encode(p.doc).length>MAX_MAIN)throw Error('生成的 TeX 超过 1 MiB。');
- return {...p,name:s.mainFile}
+ return {...p,name:s.mainFile,linkedPaths:linked.map(item=>item.path)}
 }
 const enc=new TextEncoder();const decoder=new TextDecoder('utf-8',{fatal:true});
 const textFile=p=>/\.(?:tex|ltx|sty|cls|bib|bst|tikz|txt|md|csv|json|cfg|def|fd)$/i.test(p);
@@ -197,8 +197,25 @@ $('projectIndex').onclick=()=>void runProjectIndex('index');
 
 $('source').value=example;
 $('loadStarter').onclick=()=>{if(active||ioBusy)return;try{const s=starter($('starterChoice').value);if(!confirm('载入新模板会替换当前正文及全部依赖。请先导出重要工程，是否继续？'))return;closeEdit();setHandoff(null);files=new Map(s.files.map(([path,source])=>[path,new File([source],path.split('/').at(-1),{type:'text/plain'})]));$('source').value=s.main;$('mainFile').value='main.tex';$('mode').value='tex';$('engine').value=s.engine;$('template').disabled=true;clearZip();drawFiles();invalidate();status('已载入模板。请检查依赖并实际编译。')}catch(e){status(e.message)}};
-async function checkReferences(doc,job=null){const main=job?.identity?.name||mainName(),snapshotFiles=[...(job?.identity?.files||files)],sources=[[main,doc]];for(const [path,file] of snapshotFiles)if(textFile(path)&&file.size<=MAX_MAIN&&/\.(?:tex|ltx|sty|cls)$/i.test(path)){try{sources.push([path,decoder.decode(await file.arrayBuffer())])}catch{}}if(job&&!resultIsCurrent(job,active,editGeneration))return [];const notes=inspectProject(sources,[main,...snapshotFiles.map(([path])=>path)]);for(const text of (job?.planWarnings||(!job?(await prepare(true)).warnings:[])))notes.unshift({file:main,text});const root=$('projectNotes');root.replaceChildren();for(const item of notes){const li=document.createElement('li');li.textContent=item.file+'：'+item.text;root.append(li)}if(!notes.length){const li=document.createElement('li');li.textContent='未发现上述静态风险；这不等于编译通过。';root.append(li)}return notes}
-$('projectCheck').onclick=async()=>{if(active||ioBusy)return;if(editing){status('请先保存或关闭子文件，再检查编译工程依赖。');return}ioBusy=true;setBusy(true);try{const p=await prepare(true);checkProject(files);await checkReferences(p.doc);status('静态工程检查完成。请核对提示后编译。')}catch(e){status(e.message)}finally{ioBusy=false;setBusy(false)}};
+async function checkReferences(plan,job=null){
+ const main=plan.name,snapshotFiles=new Map(job?.identity?.files||files),sources=[[main,plan.doc]],unreadable=[];
+ for(const path of plan.linkedPaths){
+  job?.abort.signal.throwIfAborted();
+  const file=snapshotFiles.get(path);
+  if(!file)continue;
+  try{sources.push([path,decoder.decode(await file.arrayBuffer())])}catch{unreadable.push(path)}
+ }
+ job?.abort.signal.throwIfAborted();
+ if(job&&!resultIsCurrent(job,active,editGeneration))return [];
+ const notes=inspectProject(sources,[main,...snapshotFiles.keys()]);
+ for(const text of plan.warnings)notes.unshift({file:main,text});
+ if(unreadable.length)notes.unshift({file:main,text:'部分依赖无法读取：'+unreadable.slice(0,8).join('、')});
+ const root=$('projectNotes');root.replaceChildren();
+ for(const item of notes){const li=document.createElement('li');li.textContent=item.file+'：'+item.text;root.append(li)}
+ const scope=document.createElement('li');scope.textContent='本次检查主文件和 '+(sources.length-1)+' 个明确引用的子文件或本地宏包；动态路径、条件分支及未引用附件未全面解析。'+(!notes.length?'未发现上述静态风险，不等于编译通过。':'');root.append(scope);
+ return notes
+}
+$('projectCheck').onclick=async()=>{if(active||ioBusy)return;if(editing){status('请先保存或关闭子文件，再检查编译工程依赖。');return}ioBusy=true;setBusy(true);try{const p=await prepare(true);checkProject(files);await checkReferences(p);status('静态工程检查完成。请核对提示后编译。')}catch(e){status(e.message)}finally{ioBusy=false;setBusy(false)}};
 $('example').onclick=()=>{if(!$('source').value.trim()||confirm('用示例替换当前正文？')){setHandoff(null);$('source').value=$('mode').value==='markdown'?mdExample:example;invalidate()}};
 for(const id of ['source','mode','engine','template','mainFile'])$(id).addEventListener(id==='source'||id==='mainFile'?'input':'change',e=>{if(id==='engine'&&handoff?.lua)setHandoff(handoff.advanced?{lua:false,advanced:handoff.advanced}:null);$('template').disabled=!!active||ioBusy||$('mode').value!=='markdown';invalidate();if(id==='source'&&!e.isComposing&&!composingSource)queueAutoCompile()});
 let revision=null,saveTimer=null,saveQueue=Promise.resolve(),ready=false,dirty=false,sequence=0;
@@ -387,11 +404,11 @@ async function compileProject(force=false){
  if(lastGood&&reusableCompile(lastCompile,identity,force)){showLog(lastCompile.log,p.doc);showAdvice('',lastCompile.log);displayPdf(lastGood,p.name,lastCompile.sync,identity);const warnings=logWarnings(lastCompile.log);if(warnings.length)$('logDetails').open=true;status('PDF 已生成（复用本次会话完全相同的成功输入；未重新运行 TeX）'+(warnings.length?'，仍需处理：'+warnings.join('、'):'。'));$('autoCompileInfo').textContent='输入完全相同，跳过重复编译。';return}
  // Do not promote a previous success after a failed or cancelled real attempt.
  lastCompile=null;
- const job={abort:new AbortController(),timer:null,identity,generation:editGeneration,planWarnings:p.warnings,isolated:$('isolatedCompile').checked};active=job;setBusy(true);
+ const job={abort:new AbortController(),timer:null,identity,generation:editGeneration,isolated:$('isolatedCompile').checked};active=job;setBusy(true);
  job.timer=setTimeout(()=>{if(active===job)stop('编译超时（240 秒）。请检查网络、宏包和字体后重试。')},240000);
  try{
   status('正在检查工程依赖并初始化 TeX 引擎…');
-  await checkReferences(p.doc,job);job.abort.signal.throwIfAborted();
+  await checkReferences(p,job);job.abort.signal.throwIfAborted();
   const additionalFiles=Object.fromEntries(await Promise.all([...identity.files].map(async([name,file])=>[name,new Uint8Array(await file.arrayBuffer())])));
   job.abort.signal.throwIfAborted();
   const arphic=p.engine==='pdflatex'&&needsArphic([p.doc,...Object.entries(additionalFiles).filter(([name,bytes])=>/\.(?:tex|ltx|sty|cls)$/i.test(name)&&bytes.byteLength<=MAX_MAIN).map(([,bytes])=>new TextDecoder().decode(bytes))]);
