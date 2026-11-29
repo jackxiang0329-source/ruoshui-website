@@ -40,11 +40,11 @@ if(sampleList){
     try{
       const entries=await Promise.all(zipFiles.map(async name=>{
         const response=await fetch("/latex/examples/"+name,{credentials:"same-origin",redirect:"error",cache:"no-cache",signal:AbortSignal.timeout(15000)});
-        if(!response.ok||/text\\/html/i.test(response.headers.get("content-type")||""))throw Error("无法读取样例："+name);
+        if(!response.ok||(response.headers.get("content-type")||"").toLowerCase().includes("text/html"))throw Error("无法读取样例："+name);
         const bytes=new Uint8Array(await response.arrayBuffer());
         if(!bytes.length||bytes.length>1048576)throw Error("样例文件大小异常："+name);
         const source=new TextDecoder("utf-8",{fatal:true}).decode(bytes);
-        if(/^\\s*<!doctype html|^\\s*<html/i.test(source))throw Error("样例返回了网页："+name);
+        if(["<!doctype html","<html"].some(prefix=>source.trimStart().toLowerCase().startsWith(prefix)))throw Error("样例返回了网页："+name);
         return {name,bytes};
       }));
       objectUrl=URL.createObjectURL(new Blob([zipStored(entries)],{type:"application/zip"}));
