@@ -67,3 +67,13 @@ const rootCompatible=addProfile(files,{...cfg,advanced:{...cfg.advanced,scope:'m
 assert.equal(profileScope(readProfile(rootCompatible).profile),'main');
 assert.equal(profileScope(readProfile(addProfile(files,portableSettings(cfg,handoffFromProfile(readProfile(rootCompatible).profile)))).profile),'main');
 console.log('Portable compilation root, legacy defaults and nested main protection passed.');
+
+const traditional={...cfg,advanced:{collection:'extra',biber:false,bibtex:true,index:false}};
+const traditionalProfile=readProfile(addProfile(files,traditional)).profile;
+const traditionalHandoff=handoffFromProfile(traditionalProfile);
+assert.equal(handoffBlock(traditionalHandoff),'');
+assert.match(mainProfile(traditionalProfile,'main.tex').warning,/自动检测/);
+assert.equal(portableSettings(cfg,traditionalHandoff).advanced.bibtex,true);
+assert.match(handoffBlock({...traditionalHandoff,lua:true}),/LuaLaTeX/);
+assert.match(handoffBlock({lua:false,advanced:{...traditional.advanced,index:true}}),/索引/);
+assert.match(mainProfile(read.profile,'main.tex').warning,/Biber/);

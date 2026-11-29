@@ -1,5 +1,5 @@
 """Real-browser gate: requires the staged workbench and network access to the pinned TeX resources."""
-import os, pathlib, subprocess, threading, zipfile
+import os, pathlib, subprocess, threading, zipfile, io, json
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from functools import partial
 from playwright.sync_api import sync_playwright, expect
@@ -72,6 +72,26 @@ try:
         check_text(result,"FreshSessionMarker")
         expect(page.locator("iframe[title='独立 LaTeX 编译会话']")).to_have_count(0)
         page.locator("#isolatedCompile").uncheck()
+        # Restore a real portable BibTeX project and verify both supported WASM engines.
+        bibroot=pathlib.Path("cloudflare-rh/public/latex/examples")
+        bibsource=(bibroot/"bibtex.tex").read_text(encoding="utf-8")
+        bundle=io.BytesIO()
+        with zipfile.ZipFile(bundle,"w",zipfile.ZIP_DEFLATED) as z:
+            z.writestr("main.tex",bibsource)
+            z.write(bibroot/"references.bib","references.bib")
+            z.writestr("rhmath-project.json",json.dumps({"format":"rhmath-latex-project","version":1,"main":"main.tex","mode":"tex","engine":"pdflatex","template":"paper","advanced":{"collection":"extra","biber":False,"bibtex":True,"index":False}}))
+        page.locator("#importZip").set_input_files({"name":"bibtex.zip","mimeType":"application/zip","buffer":bundle.getvalue()})
+        expect(page.locator("#applyZip")).to_be_enabled(timeout=20000)
+        page.locator("#restoreProfile").check()
+        page.locator("#applyZip").click()
+        expect(page.locator("#handoffInfo")).to_contain_text("BibTeX")
+        for engine in ("pdflatex","xelatex"):
+            result=compile_pdf(page,bibsource,engine)
+            plain="".join(subprocess.check_output(["pdftotext",str(result),"-"],text=True).split())
+            for marker in ("Theorem1followsfrom","Thetypesettingreferenceis[1].","TheTeXbook","Addison-Wesley,1984."):
+                assert marker in plain,plain
+        page.locator("#clearHandoff").click()
+        page.locator("#clearFiles").click()
         page.locator("#autoCompile").check()
         page.locator("#source").fill(r"\documentclass{article}\begin{document}AutoCompileMarker\end{document}")
         expect(page.locator("#status")).to_contain_text("PDF 已生成",timeout=280000)

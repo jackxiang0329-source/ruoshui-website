@@ -17,3 +17,8 @@ const e=new TextEncoder();assert.equal(pdfValid(e.encode('%PDF-1.7\n'+'x'.repeat
 assert.equal(pdfValid(e.encode('%PDF-1.7\n'+'x'.repeat(200))),false);
 assert.equal(pdfValid(e.encode('<html>not pdf</html>')),false);
 console.log('RHMath starter projects, advisory checks and PDF completeness validation passed.');
+
+assert.ok(inspectProject([['main.tex','\\bibliography{refs}']],['main.tex','refs.bib']).some(x=>x.text.includes('传统 BibTeX')));
+assert.ok(inspectProject([['main.tex','\\usepackage[backend=bibtex]{biblatex}']],['main.tex']).some(x=>x.text.includes('BibTeX 后端')));
+assert.ok(inspectProject([['main.tex','\\usepackage{biblatex}']],['main.tex']).some(x=>x.text.includes('默认 Biber')));
+assert.equal(inspectProject([['main.tex','% \\bibliography{refs}']],['main.tex']).length,0);

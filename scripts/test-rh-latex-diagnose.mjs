@@ -16,3 +16,6 @@ assert.ok(compileAdvice('', '(fontspec) The font "texgyretermes-regular" cannot 
 assert.ok(compileAdvice('', '(fontspec) The font "TeXGyreTermesX-Regular" cannot be found;').some(x=>x.code==='elegant-font'));
 assert.ok(compileAdvice('', '(fontspec) The font "texgyreheros-bolditalic" cannot be found;').some(x=>x.code==='elegant-font'));
 assert.ok(!compileAdvice('', 'Font FandolSong-Regular cannot be found').some(x=>x.code==='elegant-font'));
+
+assert.ok(compileAdvice('This document requires Biber, which is not bundled.','').some(x=>x.code==='biber'));
+assert.ok(compileAdvice('BibTeX failed: check the bibliography file','').some(x=>x.code==='bib'));

@@ -36,7 +36,7 @@ export function readProfile(entries){
 export function mainProfile(profile,selected){
  if(!profile||profile.main!==selected)return null;
  if(profile.engine==='lualatex')return {engine:'auto',template:profile.template,warning:'原工程使用 LuaLaTeX，主站不支持；请转入高级编译器。'};
- return {engine:profile.engine,template:profile.template,warning:profile.advanced&&(profile.advanced.biber||profile.advanced.bibtex||profile.advanced.index)?'文献与索引设置仅在高级编译器生效。':''};
+ return {engine:profile.engine,template:profile.template,warning:profile.advanced&&(profile.advanced.biber||profile.advanced.index)?'Biber 或 MakeIndex 设置需要高级编译器。':profile.advanced?.bibtex?'传统 BibTeX 由主站引擎按源码自动检测执行；仍需核对实际文献输出。':''};
 }
 export function profileScope(profile){return profile?.advanced?.scope??'project'}
 // Main workbench only supports a root-level entry. Refuse configured nested entries instead of silently choosing another document.
@@ -59,7 +59,7 @@ export function portableSettings(settings,handoff){
 }
 export function handoffBlock(handoff){
  if(handoff?.lua)return '该工程保留 LuaLaTeX 配置，主站不能编译。请导出可编译 TeX ZIP 至高级编译器，或明确清除迁移配置。';
- if(handoff?.advanced&&(handoff.advanced.biber||handoff.advanced.bibtex||handoff.advanced.index))return '该工程保留高级文献或索引流程，主站尚未验收。请使用高级编译器，或明确清除迁移配置。';
+ if(handoff?.advanced&&(handoff.advanced.biber||handoff.advanced.index))return '该工程保留 Biber 文献或索引流程，主站不能保证执行。请使用高级编译器，或明确清除迁移配置。';
  return '';
 }
 

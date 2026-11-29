@@ -108,7 +108,11 @@ export function inspectProject(sources,paths){
     if(!ext.some(x=>known.has(clean+x)))push('dependency',file,'未找到明确匹配的 '+m[1]+' 资源：'+clean+'（可能由搜索路径或宏包提供）。');
    }
   }
-  if(/\\(?:printbibliography|addbibresource)\b|\\usepackage\s*(?:\[[^\]]*\]\s*)?\{[^{}]*\bbiblatex\b/.test(src))push('tool',file,'检测到 biblatex；Biber/BibTeX 实际执行尚未验收。');
+  if(/\\(?:printbibliography|addbibresource)\b|\\usepackage\s*(?:\[[^\]]*\]\s*)?\{[^{}]*\bbiblatex\b/.test(src)){
+   const bibtex=/\\(?:usepackage|RequirePackage)\s*\[[^\]]*\bbackend\s*=\s*bibtex\b[^\]]*\]\s*\{[^{}]*\bbiblatex\b/.test(src);
+   push('tool',file,bibtex?'检测到 biblatex 的 BibTeX 后端；主站上游支持自动 BibTeX，但该组合仍需实编核对。':'检测到 biblatex；默认 Biber 不随主站引擎提供。请使用高级编译器或提供兼容的预生成 .bbl；不要自动改写后端。');
+  }
+  if(/\\(?:bibliography|bibliographystyle)\s*\{/.test(src))push('tool',file,'检测到传统 BibTeX；上游可自动执行并多轮编译，实际文献与引用仍需核对 PDF 和日志。');
   if(/\\(?:makeindex|printindex)\b/.test(src))push('tool',file,'检测到索引；MakeIndex 实际执行尚未验收。');
   if(/\\(?:tableofcontents|listoffigures|listoftables|eqref|ref|cite)\b/.test(src))push('rerun',file,'目录、交叉引用或引用可能需要多轮编译；以最终日志为准。');
  }
