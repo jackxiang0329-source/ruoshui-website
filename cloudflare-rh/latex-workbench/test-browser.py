@@ -263,6 +263,7 @@ with sync_playwright() as p:
     hit=page.locator("#projectSearchResults button").filter(has_text="sections/proof.tex:2:8")
     expect(hit).to_be_visible()
     hit.click()
+    expect(page.locator("#status")).to_contain_text("已定位 sections/proof.tex:2:8")
     expect(page.locator("#edit")).to_have_value("sections/proof.tex")
     assert page.locator("#source").evaluate("(el)=>el.value.slice(el.selectionStart,el.selectionEnd)")=="反向求和"
     # TeX metacharacters are literal, not interpreted as a regular expression.
@@ -271,6 +272,7 @@ with sync_playwright() as p:
     hit=page.locator("#projectSearchResults button").filter(has_text="sections/proof.tex:14:15")
     expect(hit).to_be_visible()
     hit.click()
+    expect(page.locator("#status")).to_contain_text("已定位 sections/proof.tex:14:15")
     assert page.locator("#source").evaluate("(el)=>el.value.slice(el.selectionStart,el.selectionEnd)")==r"\ref{thm:sum}"
     page.fill("#projectSearchQuery","NoSuchRHMathToken")
     page.click("#projectSearchButton")
