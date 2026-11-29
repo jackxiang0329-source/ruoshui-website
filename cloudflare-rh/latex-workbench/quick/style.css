@@ -2,3 +2,5 @@
 [hidden]{display:none!important}#syncCanvas{max-width:100%;overflow:auto;background:#fff}#syncCanvas canvas{display:block;margin:auto;cursor:crosshair}
 
 #professionalHost{min-width:0;border:1px solid #8886;border-radius:6px;overflow:hidden}#professionalHost .cm-editor{min-height:360px;max-height:65vh;font-size:14px}#professionalHost .cm-scroller{overflow:auto;font-family:ui-monospace,Consolas,monospace}#professionalHost .cm-content{min-height:320px}@media(max-width:800px){#professionalHost .cm-editor{font-size:16px}}
+
+#syncCanvas{max-height:80vh;overflow:auto;overscroll-behavior:contain}#syncCanvas canvas{margin:0 auto}#warningList{overflow-wrap:anywhere}
