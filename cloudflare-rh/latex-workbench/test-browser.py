@@ -350,6 +350,43 @@ with sync_playwright() as p:
             assert z.read("main.tex")==original
         print("AUX baseline capture, edited chapter numbering and export isolation verified",flush=True)
 
+        # Classic BibTeX and TOC: use real output files from the prior full build.
+        bib_main=(r"\documentclass[openany]{book}"+"\n"+r"\begin{document}"+"\n"+r"\tableofcontents"+"\n"+r"\include{chapters/first}"+"\n"+r"\include{chapters/second}"+"\n"+r"\bibliographystyle{plain}"+"\n"+r"\bibliography{refs}"+"\n"+r"\end{document}"+"\n").encode("ascii")
+        bib_entries={"main.tex":bib_main,"chapters/first.tex":b"\\chapter{First}\nFirstMarker \\cite{alpha}.\\label{ch:first}\n","chapters/second.tex":b"\\chapter{Second}\nSecondMarker \\cite{beta}. See chapter \\ref{ch:first}.\n","refs.bib":b"@book{alpha,author={Alpha, Alice},title={Alpha Book},year={2000},publisher={Test}}\n@book{beta,author={Beta, Bob},title={Beta Book},year={2001},publisher={Test}}\n"}
+        bib_zip=io.BytesIO()
+        with zipfile.ZipFile(bib_zip,"w",zipfile.ZIP_DEFLATED) as z:
+            for name,data in bib_entries.items():
+                z.writestr(name,data)
+        chapter_page.locator("#zip").set_input_files({"name":"classic-bib.zip","mimeType":"application/zip","buffer":bib_zip.getvalue()})
+        expect(chapter_page.locator("#status")).to_have_text("ZIP 工程已导入：4 个文件",timeout=20000)
+        chapter_page.check("#bibtex")
+        chapter_page.check("#retainAux")
+        compile_pdf(chapter_page,"pdf","basic",("FirstMarker[1]","SecondMarker[2]","AlphaBook","BetaBook"),allow_review=True)
+        expect(chapter_page.locator("#auxInfo")).to_contain_text("已保留 5 个实际")
+        chapter_page.click("#scanChapters")
+        chapter_page.select_option("#edit","chapters/second.tex")
+        chapter_page.fill("#source",bib_entries["chapters/second.tex"].decode("ascii").replace("SecondMarker","SecondMarkerEdited"))
+        chapter_page.select_option("#chapterTrial","chapters/second")
+        chapter_page.click("#compile")
+        expect(chapter_page.locator("#status")).to_contain_text("分章试编 PDF 已生成",timeout=930000)
+        expect(chapter_page.locator("#auxInfo")).to_contain_text("不重新运行 BibTeX")
+        expect(chapter_page.locator("#auxInfo")).to_contain_text("上次全文 TOC")
+        expect(chapter_page.locator("#bibtex")).to_be_checked()
+        with chapter_page.expect_download() as dl:
+            chapter_page.click("#download")
+        plain=subprocess.run(["pdftotext","-enc","UTF-8",str(dl.value.path()),"-"],check=True,capture_output=True,encoding="utf-8").stdout
+        compact=re.sub(r"\s+","",plain)
+        for token in ("Chapter2","SecondMarkerEdited[2]","Seechapter1","AlphaBook","BetaBook","Contents"):
+            assert token in compact,token
+        assert "FirstMarker" not in plain
+        with chapter_page.expect_download() as dl:
+            chapter_page.click("#exportZip")
+        with zipfile.ZipFile(dl.value.path()) as z:
+            assert set(z.namelist())==set(bib_entries)
+            assert z.read("main.tex")==bib_main
+        print("Classic BibTeX/TOC snapshot, reference numbering and export isolation verified",flush=True)
+
+
     finally:
         chapter_context.close()
 
