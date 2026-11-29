@@ -78,7 +78,49 @@ export const chineseProof=String.raw`\[
 \]
 RHMathChildMarker 中文证明。
 `;
-export function runtimeCases(){
+// Independent optional cases; these exercise the actual engine and bibliography pipeline.
+const referenceSource=String.raw`\documentclass{article}
+\usepackage{amsmath}
+\begin{document}
+\setcounter{equation}{6}
+\begin{equation}\label{eq:probe}
+(a-b)^2\geq0
+\end{equation}
+RHMathReference \ref{eq:probe}.
+\end{document}
+`;
+const bibliographySource=String.raw`\documentclass{article}
+\begin{document}
+RHMathCitation~\cite{probe}.
+\bibliographystyle{plain}
+\bibliography{references}
+\end{document}
+`;
+const bibliographyData=String.raw`@book{probe,
+ author={Probe, Ada},
+ title={{RHMathBibliographyMarker}},
+ publisher={RHMath Test},
+ year={2026}
+}
+`;
+const tikzSource=String.raw`\documentclass{article}
+\usepackage{tikz}
+\begin{document}
+\begin{tikzpicture}
+\draw[->] (0,0)--(2,0);
+\draw[->] (0,0)--(0,2);
+\draw (0,0)--(1,1)--(2,1);
+\node[above] at (1,1) {RHMathTikZMarker};
+\end{tikzpicture}
+\end{document}
+`;
+export function runtimeCases(suite='basic'){
+ if(suite==='extended')return [
+  {id:'pdf-reference',label:'pdfLaTeX 多轮公式交叉引用',engine:'pdflatex',source:referenceSource,files:{},arphic:false},
+  {id:'pdf-bibtex',label:'pdfLaTeX 自动 BibTeX 与文献编号',engine:'pdflatex',source:bibliographySource,files:{'references.bib':bibliographyData},arphic:false},
+  {id:'pdf-tikz',label:'pdfLaTeX TikZ 数学图形及节点文本',engine:'pdflatex',source:tikzSource,files:{},arphic:false}
+ ];
+ if(suite!=='basic')throw Error('未知自检类型');
  return [
   {id:'pdf-basic',label:'pdfLaTeX 基础公式',engine:'pdflatex',source:smokeSource,files:{},arphic:false},
   {id:'xe-basic',label:'XeLaTeX 基础公式',engine:'xelatex',source:smokeSource,files:{},arphic:false},
@@ -90,16 +132,18 @@ export function runtimeCases(){
 export function classifyProbe(result,pdfValid){
  if(!result?.success)return {outcome:'failed',reason:'引擎返回失败'};
  if(!pdfValid(result.pdf))return {outcome:'failed',reason:'未返回完整 PDF'};
- if(/Missing character:|fontspec Error|undefined (?:references|citations)/i.test(String(result.log||'')))return {outcome:'failed',reason:'日志含缺字、字体或引用错误'};
+ const log=String(result.log||'');
+ if(!log.trim())return {outcome:'failed',reason:'引擎未返回日志，无法核验'};
+ if(String(result.error||'').trim()||/^\s*!\s*\S|Missing character:|fontspec Error|Font shape[^\r\n]*undefined|undefined (?:references|citations)|(?:reference|citation)[^\r\n]*undefined|(?:BibTeX|Biber|MakeIndex) (?:failed|did not produce)/im.test(log))return {outcome:'failed',reason:'日志含 TeX、字体、文献或引用错误（可能来自早期编译轮次）'};
  return {outcome:'passed',bytes:result.pdf.byteLength};
 }
-export async function runRuntimeCases({signal,run,pdfValid,extractText=null,onCase=()=>{}}){
+export async function runRuntimeCases({signal,run,pdfValid,extractText=null,onCase=()=>{},suite='basic'}){
  const results=[];
- for(const item of runtimeCases()){
+ for(const item of runtimeCases(suite)){
   signal.throwIfAborted();
   onCase(item,null);
   let outcome;
-  try{const result=await run(item);outcome=classifyProbe(result,pdfValid);if(outcome.outcome==='passed'&&extractText){try{const missing=missingMarkers(item.id,await extractText(result.pdf,signal));outcome=missing.length?{outcome:'failed',reason:'PDF 文本缺少固定验收标记：'+missing.join('、')}:{...outcome,textVerified:true}}catch{signal.throwIfAborted();outcome={outcome:'failed',reason:'PDF 文本提取不可用，未验证内容'}}}}
+  try{const result=await run(item);outcome=classifyProbe(result,pdfValid);if(outcome.outcome==='passed'&&suite==='extended'&&!extractText){outcome={outcome:'failed',reason:'专项自检必须核对 PDF 文本标记'}}else if(outcome.outcome==='passed'&&extractText){try{const missing=missingMarkers(item.id,await extractText(result.pdf,signal));outcome=missing.length?{outcome:'failed',reason:'PDF 文本缺少固定验收标记：'+missing.join('、')}:{...outcome,textVerified:true}}catch{signal.throwIfAborted();outcome={outcome:'failed',reason:'PDF 文本提取不可用，未验证内容'}}}}
   catch(e){signal.throwIfAborted();outcome={outcome:'failed',reason:'资源初始化、字体加载或引擎执行失败'};}
   signal.throwIfAborted();
   const row={id:item.id,label:item.label,...outcome};results.push(row);onCase(item,row);
@@ -135,7 +179,10 @@ export function expectedMarkers(id){
   'pdf-basic':['RHMath runtime acceptance'],
   'xe-basic':['RHMath runtime acceptance'],
   'pdf-chinese':['RHMathPdfChinese','中文编译验收'],
-  'xe-chinese':['RHMathXeChinese','中文编译验收','RHMathChildMarker','中文证明']
+  'xe-chinese':['RHMathXeChinese','中文编译验收','RHMathChildMarker','中文证明'],
+  'pdf-reference':['RHMathReference 7.'],
+  'pdf-bibtex':['RHMathCitation [1].','RHMathBibliographyMarker'],
+  'pdf-tikz':['RHMathTikZMarker']
  };
  return markers[id]||[];
 }
