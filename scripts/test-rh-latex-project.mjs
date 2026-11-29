@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {zipSync} from 'fflate';
-import {safePath,checkPaths,pack,unpack,rootProject,preferredMain,diagnostics,lineRange,MAX_EXTRAS,directoryEntries,unchangedText,mainFromPath} from '../cloudflare-rh/src/latex-project.js';
+import {safePath,checkPaths,pack,unpack,rootProject,preferredMain,diagnostics,lineRange,MAX_EXTRAS,directoryEntries,unchangedText,mainFromPath,changeDependency,dependencyTree,pathMentions} from '../cloudflare-rh/src/latex-project.js';
 const e=new TextEncoder(),d=new TextDecoder();
 const entries=[['main.tex',e.encode('中文数学稿件')],['sections/proof.tex',e.encode('proof')],['figures/a.png',Uint8Array.of(0,255,1,99)]];
 const recovered=new Map(await unpack(pack(entries)));
@@ -41,3 +41,16 @@ assert.throws(()=>directoryEntries([folder[0],folder[0]]));
 assert.equal(mainFromPath('book.ltx'),'book.tex');assert.throws(()=>mainFromPath('chapters/main.tex'));
 assert.ok(unchangedText('a\r\nb\r\n','a\nb\n'));assert.ok(!unchangedText('a\r\nb','a\nc'));
 console.log('Project directory root/prefix, main path and unchanged byte preservation regression passed.');
+
+const blobA=new Blob(['A']),blobB=new Blob(['B']),original=new Map([['chapters/one.tex',blobA],['figures/a.png',blobB]]);
+const moved=changeDependency(original,'main.tex','chapters/one.tex','chapters/two.tex');
+assert.equal(moved.get('chapters/two.tex'),blobA);assert.ok(!moved.has('chapters/one.tex'));assert.ok(original.has('chapters/one.tex'));
+const copied=changeDependency(original,'main.tex','chapters/one.tex','backup/one.tex',true);
+assert.equal(copied.get('backup/one.tex'),blobA);assert.equal(copied.size,3);
+assert.throws(()=>changeDependency(original,'main.tex','chapters/one.tex','main.tex'));
+assert.throws(()=>changeDependency(original,'main.tex','chapters/one.tex','figures/a.png'));
+assert.throws(()=>changeDependency(original,'main.tex','chapters/one.tex','figures/a.png/new.tex'));
+assert.throws(()=>changeDependency(original,'main.tex','chapters/one.tex','../bad.tex'));
+assert.deepEqual(dependencyTree(['chapters/one.tex','figures/a.png','chapters/appendix/two.tex','refs.bib']),{dirs:[{name:'chapters',dirs:[{name:'appendix',dirs:[],files:['chapters/appendix/two.tex']}],files:['chapters/one.tex']},{name:'figures',dirs:[],files:['figures/a.png']}],files:['refs.bib']});
+assert.deepEqual(pathMentions([['main.tex','\\input{chapters/one}\n\\input{chapters/two}']], 'chapters/one.tex'),[{path:'main.tex',line:1}]);
+console.log('File tree, immutable move/copy, path collision and literal reference hints passed.');

@@ -86,3 +86,39 @@ export function mainFromPath(path){
  if(name.includes('/')||!/\.(?:tex|ltx|md|txt)$/i.test(name))throw Error('请选择根目录 .tex / .ltx / .md / .txt 主文件。');
  return safePath(name.replace(/\.[^.]+$/,'.tex'));
 }
+
+// Keep original immutable file objects when moving or copying project resources.
+export function changeDependency(files,main,from,to,copy=false){
+ if(!files.has(from))throw Error('请选择存在的依赖文件。');
+ to=safePath(to);
+ if(from===to)throw Error('新路径与原路径相同。');
+ const next=new Map(files);
+ if(!copy)next.delete(from);
+ if(next.has(to))throw Error('目标路径已存在。');
+ next.set(to,files.get(from));checkPaths([main,...next.keys()]);
+ if(next.size>MAX_FILES||[...next.values()].reduce((n,f)=>n+f.size,0)>MAX_EXTRAS)throw Error('依赖超过文件数量或大小上限。');
+ return next;
+}
+export function dependencyTree(paths){
+ checkPaths(paths);
+ const root={dirs:new Map(),files:[]};
+ for(const path of paths){
+  let node=root;const parts=path.split('/');
+  for(const part of parts.slice(0,-1)){if(!node.dirs.has(part))node.dirs.set(part,{dirs:new Map(),files:[]});node=node.dirs.get(part)}
+  node.files.push(path);
+ }
+ const sorted=node=>({dirs:[...node.dirs].sort(([a],[b])=>a.localeCompare(b,'zh-CN')).map(([name,child])=>({name,...sorted(child)})),files:node.files.sort((a,b)=>a.localeCompare(b,'zh-CN'))});
+ return sorted(root);
+}
+// Only a literal search hint; TeX macro-built and graphics search paths cannot be resolved here.
+export function pathMentions(sources,path){
+ const stem=path.replace(/\.(?:tex|ltx|bib|bst|sty|cls|pdf|png|jpe?g|eps)$/i,'');
+ const variants=[path,...(stem===path?[]:[stem])],hits=[];
+ outer:for(const [name,text] of sources){
+  const rows=String(text).split(/\r?\n/);
+  for(let i=0;i<rows.length;i++){
+   if(variants.some(v=>rows[i].includes(v))){hits.push({path:name,line:i+1});if(hits.length>=20)break outer}
+  }
+ }
+ return hits;
+}

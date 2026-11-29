@@ -124,6 +124,23 @@ try:
             page.locator("#exportZip").click()
         with zipfile.ZipFile(event.value.path()) as z:
             assert z.read("original.txt")==original
+        page.locator("#fileFilter").fill("original.txt")
+        expect(page.locator("#fileCount")).to_contain_text("1 /")
+        page.locator("#fileTarget").select_option("original.txt")
+        page.locator("#fileNewPath").fill("archive/original.txt")
+        page.locator("#fileCopy").click()
+        expect(page.locator("#status")).to_contain_text("文件已复制")
+        page.locator("#fileFilter").fill("")
+        page.locator("#fileTarget").select_option("archive/original.txt")
+        page.locator("#fileNewPath").fill("archive/renamed.txt")
+        page.locator("#fileMove").click()
+        expect(page.locator("#status")).to_contain_text("文件已移动")
+        with page.expect_download() as event:
+            page.locator("#exportZip").click()
+        with zipfile.ZipFile(event.value.path()) as z:
+            assert z.read("archive/renamed.txt")==original
+            assert z.read("original.txt")==original
+            assert "archive/original.txt" not in z.namelist()
         page.locator("#starterChoice").select_option("book")
         page.locator("#loadStarter").click()
         expect(page.locator("#files")).to_contain_text("chapters/chapter01.tex")
