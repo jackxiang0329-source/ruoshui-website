@@ -89,6 +89,17 @@ with sync_playwright() as p:
     expect(page.locator("#download")).to_be_hidden()
     assert "真实 PDF 已生成" not in page.locator("#status").inner_text()
     print("invalid input rejected",flush=True)
+    nested=io.BytesIO()
+    with zipfile.ZipFile(nested,"w",zipfile.ZIP_DEFLATED) as z:
+        z.writestr("book/main.tex",r"\documentclass{article}\begin{document}\input{sections/proof}\end{document}")
+        z.writestr("book/sections/proof.tex","NestedProofMarker")
+        z.writestr("README.txt","outside compile root")
+    page.locator("#zip").set_input_files({"name":"nested.zip","mimeType":"application/zip","buffer":nested.getvalue()})
+    expect(page.locator("#main")).to_have_value("book/main.tex",timeout=20000)
+    page.select_option("#compileScope","main")
+    expect(page.locator("#compileRootInfo")).to_contain_text("根目录外 1 个文件")
+    compile_pdf(page,"xe","basic",("NestedProofMarker",))
+    page.click("#reset")
     # Verify actual MakeIndex output, not merely successful PDF generation.
     index_source=(root/"index.tex").read_text(encoding="utf-8")
     page.fill("#source",index_source)

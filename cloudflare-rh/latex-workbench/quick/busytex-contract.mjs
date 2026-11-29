@@ -7,7 +7,7 @@ export function runnerOptions(collection,onDownloadProgress){
 }
 export function compileOptions(snapshot){
  const {biber,bibtex,index}=snapshot.settings;
- return {input:snapshot.input,mainTexPath:snapshot.main,additionalFiles:snapshot.additionalFiles,biber,bibtex,makeindex:index,rerun:true,shellEscape:false,shellHandlerScripts:[],verbose:'info'};
+ return {input:snapshot.input,mainTexPath:snapshot.plan?.engineMain??snapshot.main,additionalFiles:snapshot.additionalFiles,biber,bibtex,makeindex:index,rerun:true,shellEscape:false,shellHandlerScripts:[],verbose:'info'};
 }
 export function progressText(progress){
  const p=progress?.percent;

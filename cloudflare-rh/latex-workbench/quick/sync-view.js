@@ -2,6 +2,7 @@
 import {decodeSync,parseSync,forwardPoint,reversePoint} from './synctex.mjs';
 import {standardPage,previewGeometry,previewPage} from './busytex-contract.mjs';
 import {bindPdfNavigation} from './pdf-navigation.mjs';
+import {restoreCompilePaths} from './compile-root.mjs';
 import workerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url';
 export function bindSyncView({root,canvas,info,prev,next,forward,pageInput,pageGo,zoom,pointInfo,navigationControls,onSource,currentSource}){
  let generation=0,renderSeq=0,loading=null,doc=null,rendering=null,points=[],page=1,marker=null,zoomLevel=1;
@@ -23,7 +24,7 @@ export function bindSyncView({root,canvas,info,prev,next,forward,pageInput,pageG
    canvas.replaceChildren(sheet);info.textContent='PDF 预览：第 '+n+' / '+current.numPages+' 页';if(marker?.page===n&&supported)info.textContent+=' · 已定位 '+marker.path+':'+marker.line;if(points.length&&!supported)info.textContent+='（此页非标准坐标，定位已关闭）';
   }catch(e){if(g===generation&&r===renderSeq)info.textContent='定位预览失败：'+e.message}finally{if(rendering===localTask)rendering=null;try{pdfPage?.cleanup()}catch{}}
  }
- async function open(pdf,sync,paths,main){
+ async function open(pdf,sync,plan){
   clear();const g=generation;root.hidden=false;info.textContent='正在读取真实 PDF…';
   try{
    const pdfjs=await import('pdfjs-dist/legacy/build/pdf.mjs');if(g!==generation)return;pdfjs.GlobalWorkerOptions.workerSrc=workerUrl;
@@ -31,7 +32,7 @@ export function bindSyncView({root,canvas,info,prev,next,forward,pageInput,pageG
    const opened=await loading.promise;if(g!==generation)return;doc=opened;navigation.attach(opened);buttons();await draw();
    if(g!==generation)return;
    if(!sync){pointInfo.textContent='未返回 SyncTeX；分页、缩放及下载不受影响。';return}
-   try{const text=await decodeSync(sync);if(g!==generation)return;points=parseSync(text,paths,main).filter(p=>p.page<=doc.numPages);if(!points.length)throw Error('没有匹配 PDF 页码的定位记录。');pointInfo.textContent='已解析 SyncTeX 定位记录（近似点定位）。';buttons();await draw()}
+   try{const text=await decodeSync(sync);if(g!==generation)return;points=restoreCompilePaths(parseSync(text,plan.enginePaths,plan.engineMain),plan).filter(p=>p.page<=doc.numPages);if(!points.length)throw Error('没有匹配 PDF 页码的定位记录。');pointInfo.textContent='已解析 SyncTeX 定位记录（近似点定位）。';buttons();await draw()}
    catch(e){if(g===generation){points=[];buttons();pointInfo.textContent='SyncTeX 定位不可用：'+e.message+'；PDF 预览及原文件下载不受影响。'}}
   }catch(e){if(g===generation){info.textContent='PDF 内置预览不可用：'+e.message+'；可打开浏览器预览或下载。';doc=null;const failed=loading;loading=null;if(failed)void failed.destroy().catch(()=>{});buttons()}}
  }

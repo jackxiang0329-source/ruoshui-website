@@ -1,6 +1,7 @@
 import {BusyTexRunner,XeLatex,PdfLatex,LuaLatex} from "texlyre-busytex";
 import {pathOf,validate,pdfOK,LIMIT,diagnostics,lineRange,checkNewPath,editChanged,chooseMain,suggestProjectProfile,compileSnapshot,currentCompile} from "./policy.mjs";
 import {packZip,unpackZip} from "./zip.mjs";
+import {compilePathPlan,restoreCompilePaths} from "./compile-root.mjs";
 import {incomingPaths,wrapperRoot,unwrapRows,chooseImportedMain} from "./project-import.mjs";
 import {addProfile,readProfile,quickEngine} from "./project-profile.mjs";
 import {loadProject,saveProject,clearProject,revisionOf,autoPreference,hasUnsavedChanges} from "./persistence.mjs";
@@ -48,9 +49,10 @@ const syncView=bindSyncView({root:$("syncPanel"),canvas:$("syncCanvas"),info:$("
 $("nativePreview").onchange=()=>{$("preview").hidden=!$("nativePreview").checked};
 function clearOutput(){$("warningList").replaceChildren();$("resourceProgress").textContent="";$("artifactInfo").textContent="";syncView.clear();for(const u of urls)URL.revokeObjectURL(u);urls=[];$("preview").removeAttribute("src");for(const k of ["download","synctex","logDownload"]){$(k).hidden=true;$(k).removeAttribute("href")}$("log").textContent="";$("diagnostics").replaceChildren()}
 function save(){if(editing&&files.has(editing)&&editChanged(baseline,$("source").value)){const bytes=enc.encode($("source").value);const rows=[...files].map(([path,content])=>({path,content:path===editing?bytes:content}));validate(rows,selected);files.set(editing,bytes);baseline=$("source").value;}}
-function show(main){selected=main;$("main").replaceChildren(...[...files.keys()].filter(x=>/\.tex$/i.test(x)).map(x=>new Option(x,x)));$("main").value=main;const editable=[...files.keys()].filter(x=>/\.(tex|bib|cls|sty|bst|txt|tikz|csv|md|ltx)$/i.test(x));$("edit").replaceChildren(...editable.map(x=>new Option(x,x)));editFile(main);$("tree").textContent=[...files.keys()].sort().join("\n")}
+function scopeInfo(){const plan=compilePathPlan([...files.keys()],selected,$("compileScope").value);$("compileRootInfo").textContent="编译根："+(plan.prefix||"工程根目录")+"；传入引擎："+plan.engineMain+(plan.excluded.length?"；本次不传入根目录外 "+plan.excluded.length+" 个文件（如有依赖请选工程根目录）。":"。");}
+function show(main){selected=main;$("main").replaceChildren(...[...files.keys()].filter(x=>/\.tex$/i.test(x)).map(x=>new Option(x,x)));$("main").value=main;const editable=[...files.keys()].filter(x=>/\.(tex|bib|cls|sty|bst|txt|tikz|csv|md|ltx)$/i.test(x));$("edit").replaceChildren(...editable.map(x=>new Option(x,x)));editFile(main);$("tree").textContent=[...files.keys()].sort().join("\n");scopeInfo()}
 function editFile(path){const text=new TextDecoder("utf-8",{fatal:true}).decode(files.get(path));editing=path;$("edit").value=path;$("source").value=text;baseline=$("source").value;void refreshProfessional();}
-function persistSnapshot(){save();return {version:1,updatedAt:Date.now(),main:selected,editing,settings:{engine:$("engine").value,collection:$("collection").value,biber:$("biber").checked,bibtex:$("bibtex").checked,index:$("index").checked},files:[...files].map(([path,content])=>({path,content}))};}
+function persistSnapshot(){save();return {version:1,updatedAt:Date.now(),main:selected,editing,settings:{scope:$("compileScope").value,engine:$("engine").value,collection:$("collection").value,biber:$("biber").checked,bibtex:$("bibtex").checked,index:$("index").checked},files:[...files].map(([path,content])=>({path,content}))};}
 function persistNow(manual=false){
  if((!localPersistenceEnabled&&!manual)||storageBlocked||!files.size||(!manual&&!hasUnsavedChanges(editGeneration,savedGeneration)))return Promise.resolve();
  let snapshot;try{snapshot=persistSnapshot()}catch(error){showSave("未保存："+error.message+"；请导出 ZIP 备份");return Promise.resolve()}
@@ -66,9 +68,9 @@ async function restoreProject(){
  const main=saved.main;validate(saved.files,main);const restored=new Map(saved.files.map(row=>[row.path,row.content]));
  const utf8=new TextDecoder("utf-8",{fatal:true});utf8.decode(restored.get(main));
  const settings=saved.settings;
- if(!settings||!["xe","pdf","lua"].includes(settings.engine)||!["recommended","basic","extra"].includes(settings.collection)||["biber","bibtex","index"].some(k=>typeof settings[k]!=="boolean"))throw Error("本机保存的编译设置无效");
+ if(!settings||!["project","main"].includes(settings.scope??"project")||!["xe","pdf","lua"].includes(settings.engine)||!["recommended","basic","extra"].includes(settings.collection)||["biber","bibtex","index"].some(k=>typeof settings[k]!=="boolean"))throw Error("本机保存的编译设置无效");
  if(saved.editing&&restored.has(saved.editing)&&/\.(tex|bib|cls|sty|bst|txt|tikz|csv|md|ltx)$/i.test(saved.editing))utf8.decode(restored.get(saved.editing));
- files=restored;show(main);$("engine").value=settings.engine;$("collection").value=settings.collection;for(const key of ["biber","bibtex","index"])$(key).checked=settings[key];
+ files=restored;$("compileScope").value=settings.scope??"project";show(main);$("engine").value=settings.engine;$("collection").value=settings.collection;for(const key of ["biber","bibtex","index"])$(key).checked=settings[key];
  if(saved.editing&&files.has(saved.editing)&&/\.(tex|bib|cls|sty|bst|txt|tikz|csv|md|ltx)$/i.test(saved.editing))editFile(saved.editing);
  clearOutput();status("已恢复本机浏览器自动保存的工程（仅此设备，不云同步）");return true;
 }
@@ -77,16 +79,16 @@ async function clearLocalSnapshot(){
  await persistQueue;++persistRevision;
  try{storedRevision=await clearProject(storedRevision);storageBlocked=false;savedGeneration=-1;showSave("本机备份已删除，自动保存关闭。")}catch(error){pauseStorage(error);throw error}
 }
-function reset(){files=new Map([["main.tex",enc.encode(sample)]]);show("main.tex");clearOutput();status("样例就绪");schedulePersist()}
+function reset(){$("compileScope").value="project";files=new Map([["main.tex",enc.encode(sample)]]);show("main.tex");clearOutput();status("样例就绪");schedulePersist()}
 $("autoSave").onchange=()=>{if(storageBlocked){setAuto(false);showSave("请先导出 ZIP 并刷新核对另一标签页的工程。");return}setAuto($("autoSave").checked);rememberPreference(localPersistenceEnabled);clearTimeout(persistTimer);if(localPersistenceEnabled)void persistNow(true);else showSave("自动保存已关闭，可手动保存或导出 ZIP。")};
 $("saveLocal").onclick=()=>{if(loading)return;if(storageBlocked){showSave("保存已暂停，请先导出 ZIP 并刷新核对。");return}clearTimeout(persistTimer);void persistNow(true)};
-function busy(on){if(on)auto.cancel();const writing=on&&!!job&&!loading;for(const k of ["folder","files","zip","exportZip","main","edit","engine","collection","biber","bibtex","index","compile","reset","source","newPath","newFile","deleteFile","clearLocal","recommendProfile","autoSave","saveLocal","professionalToggle","forceCompile","autoCompile","includeProfile"])$(k).disabled=on&&!(writing&&["source","saveLocal","autoCompile"].includes(k));professional?.setBusy(on&&!writing);$("cancel").disabled=!on||!job}
-async function load(list,folder){if(job||loading)return;loading=true;busy(true);try{save();const next=folder?new Map():new Map(files),incoming=incomingPaths(list,folder,pathOf);if(incoming.length>512||incoming.reduce((s,{file})=>s+file.size,0)>LIMIT)throw Error("导入超过上限");let projected=[...next.values()].reduce((s,b)=>s+b.byteLength,0);for(const {file:f,path:name} of incoming){if(next.has(name)&&!(next.size===1&&name==="main.tex"&&dec.decode(next.get(name))===sample))throw Error("文件已存在："+name);projected+=f.size-(next.get(name)?.byteLength||0);if(projected>LIMIT||(!next.has(name)&&next.size>=512))throw Error("合并后的工程超过上限");const bytes=new Uint8Array(await f.arrayBuffer());if(bytes.byteLength!==f.size)throw Error("文件大小发生变化");next.set(name,bytes)}const root=chooseImportedMain([...next].map(([path,content])=>({path,content})),selected,folder,chooseMain);validate([...next].map(([path,content])=>({path,content})),root);new TextDecoder("utf-8",{fatal:true}).decode(next.get(root));if(folder&&!confirm("导入目录将替换当前工程，是否继续？"))return;const previousEdit=editing;files=next;show(root);if(!folder&&previousEdit&&files.has(previousEdit)&&previousEdit!==root)editFile(previousEdit);clearOutput();status("已导入 "+files.size+" 个文件");schedulePersist()}finally{loading=false;busy(false)}}
+function busy(on){if(on)auto.cancel();const writing=on&&!!job&&!loading;for(const k of ["folder","files","zip","exportZip","main","edit","compileScope","engine","collection","biber","bibtex","index","compile","reset","source","newPath","newFile","deleteFile","clearLocal","recommendProfile","autoSave","saveLocal","professionalToggle","forceCompile","autoCompile","includeProfile"])$(k).disabled=on&&!(writing&&["source","saveLocal","autoCompile"].includes(k));professional?.setBusy(on&&!writing);$("cancel").disabled=!on||!job}
+async function load(list,folder){if(job||loading)return;loading=true;busy(true);try{save();const next=folder?new Map():new Map(files),incoming=incomingPaths(list,folder,pathOf);if(incoming.length>512||incoming.reduce((s,{file})=>s+file.size,0)>LIMIT)throw Error("导入超过上限");let projected=[...next.values()].reduce((s,b)=>s+b.byteLength,0);for(const {file:f,path:name} of incoming){if(next.has(name)&&!(next.size===1&&name==="main.tex"&&dec.decode(next.get(name))===sample))throw Error("文件已存在："+name);projected+=f.size-(next.get(name)?.byteLength||0);if(projected>LIMIT||(!next.has(name)&&next.size>=512))throw Error("合并后的工程超过上限");const bytes=new Uint8Array(await f.arrayBuffer());if(bytes.byteLength!==f.size)throw Error("文件大小发生变化");next.set(name,bytes)}const root=chooseImportedMain([...next].map(([path,content])=>({path,content})),selected,folder,chooseMain);validate([...next].map(([path,content])=>({path,content})),root);new TextDecoder("utf-8",{fatal:true}).decode(next.get(root));if(folder&&!confirm("导入目录将替换当前工程，是否继续？"))return;const previousEdit=editing;files=next;if(folder)$("compileScope").value="project";show(root);if(!folder&&previousEdit&&files.has(previousEdit)&&previousEdit!==root)editFile(previousEdit);clearOutput();status("已导入 "+files.size+" 个文件");schedulePersist()}finally{loading=false;busy(false)}}
 for(const key of ["folder","files"])$(key).addEventListener("change",async e=>{try{await load(e.target.files,key==="folder")}catch(err){status(err.message)}finally{e.target.value=""}});
-$("main").addEventListener("change",()=>{try{save();const candidate=$("main").value;validate([...files].map(([path,content])=>({path,content})),candidate);new TextDecoder("utf-8",{fatal:true}).decode(files.get(candidate));selected=candidate;clearOutput();schedulePersist()}catch(e){$("main").value=selected;status(e.message)}});
+$("main").addEventListener("change",()=>{try{save();const candidate=$("main").value;validate([...files].map(([path,content])=>({path,content})),candidate);new TextDecoder("utf-8",{fatal:true}).decode(files.get(candidate));selected=candidate;scopeInfo();clearOutput();schedulePersist()}catch(e){$("main").value=selected;status(e.message)}});
 $("edit").addEventListener("change",()=>{try{save();editFile($("edit").value)}catch(e){$("edit").value=editing;status(e.message)}});
 $("reset").onclick=()=>{if(confirm("重置将清除当前工程，是否继续？"))reset()};
-$("zip").addEventListener("change",async e=>{if(job||loading)return;const file=e.target.files[0];if(!file)return;loading=true;busy(true);try{if(file.size>LIMIT+2*1024*1024)throw Error("ZIP 文件过大");let decoded=await unpackZip(new Uint8Array(await file.arrayBuffer()));const outer=wrapperRoot(decoded);if(outer&&confirm("ZIP 中所有文件位于外层目录 "+outer+"。去除这一层目录，使相对引用从该目录开始？取消则保留原始路径。"))decoded=unwrapRows(decoded,outer,pathOf);const data=readProfile(decoded.map(x=>[x.path,x.content])),rows=data.entries.map(([path,content])=>({path,content})),profile=data.profile;if(profile?.mode==='markdown')throw Error("原始 Markdown 工程请在 RHMath 主站导出可编译 TeX ZIP");const root=profile?.main||chooseMain(rows);if(profile&&!/\.tex$/i.test(root))throw Error('高级编译器目前要求 .tex 主文件，请从主站导出可编译 TeX ZIP。');validate(rows,root);new TextDecoder("utf-8",{fatal:true}).decode(rows.find(x=>x.path===root).content);if(!confirm("导入 ZIP 将替换当前工程，是否继续？"+(profile?"\n清单主文件："+root+"；引擎："+profile.engine:"\n建议主文件："+root)))return;const restore=profile&&confirm("恢复 ZIP 中的兼容编译配置？不会自动编译。");files=new Map(rows.map(x=>[x.path,x.content]));show(root);if(restore){const engine=quickEngine(profile.engine);if(engine)$("engine").value=engine;else {const suggestion=suggestProjectProfile(dec.decode(files.get(root)));$("engine").value=suggestion.engine}$("profileInfo").textContent="已恢复兼容设置；请核对引擎、宏包及字体。";if(profile.advanced){$("collection").value=profile.advanced.collection;for(const key of ["biber","bibtex","index"])$(key).checked=profile.advanced[key]}else {$("collection").value="recommended";for(const key of ["biber","bibtex","index"])$(key).checked=false;$("profileInfo").textContent="已设置引擎；宏包集恢复默认，文献与索引关闭，请使用建议设置核对。"}}clearOutput();status("ZIP 工程已导入："+files.size+" 个文件"+(restore?"；已恢复兼容配置":""));schedulePersist()}catch(err){status(err.message)}finally{loading=false;busy(false);e.target.value=""}});
+$("zip").addEventListener("change",async e=>{if(job||loading)return;const file=e.target.files[0];if(!file)return;loading=true;busy(true);try{if(file.size>LIMIT+2*1024*1024)throw Error("ZIP 文件过大");let decoded=await unpackZip(new Uint8Array(await file.arrayBuffer()));const outer=wrapperRoot(decoded);if(outer&&confirm("ZIP 中所有文件位于外层目录 "+outer+"。去除这一层目录，使相对引用从该目录开始？取消则保留原始路径。"))decoded=unwrapRows(decoded,outer,pathOf);const data=readProfile(decoded.map(x=>[x.path,x.content])),rows=data.entries.map(([path,content])=>({path,content})),profile=data.profile;if(profile?.mode==='markdown')throw Error("原始 Markdown 工程请在 RHMath 主站导出可编译 TeX ZIP");const root=profile?.main||chooseMain(rows);if(profile&&!/\.tex$/i.test(root))throw Error('高级编译器目前要求 .tex 主文件，请从主站导出可编译 TeX ZIP。');validate(rows,root);new TextDecoder("utf-8",{fatal:true}).decode(rows.find(x=>x.path===root).content);if(!confirm("导入 ZIP 将替换当前工程，是否继续？"+(profile?"\n清单主文件："+root+"；引擎："+profile.engine:"\n建议主文件："+root)))return;const restore=profile&&confirm("恢复 ZIP 中的兼容编译配置？不会自动编译。");files=new Map(rows.map(x=>[x.path,x.content]));$("compileScope").value="project";show(root);if(restore){const engine=quickEngine(profile.engine);if(engine)$("engine").value=engine;else {const suggestion=suggestProjectProfile(dec.decode(files.get(root)));$("engine").value=suggestion.engine}$("profileInfo").textContent="已恢复兼容设置；请核对引擎、宏包及字体。";if(profile.advanced){$("collection").value=profile.advanced.collection;for(const key of ["biber","bibtex","index"])$(key).checked=profile.advanced[key]}else {$("collection").value="recommended";for(const key of ["biber","bibtex","index"])$(key).checked=false;$("profileInfo").textContent="已设置引擎；宏包集恢复默认，文献与索引关闭，请使用建议设置核对。"}}clearOutput();status("ZIP 工程已导入："+files.size+" 个文件"+(restore?"；已恢复兼容配置":""));schedulePersist()}catch(err){status(err.message)}finally{loading=false;busy(false);e.target.value=""}});
 $("exportZip").onclick=()=>{try{save();void persistNow();let entries=[...files];if($("includeProfile").checked)entries=addProfile(entries,{main:selected,mode:"tex",engine:{xe:"xelatex",pdf:"pdflatex",lua:"lualatex"}[$("engine").value],template:"paper",advanced:{collection:$("collection").value,biber:$("biber").checked,bibtex:$("bibtex").checked,index:$("index").checked}});const bytes=packZip(entries.map(([path,content])=>({path,content})),selected);const url=URL.createObjectURL(new Blob([bytes],{type:"application/zip"}));const a=document.createElement("a");a.href=url;a.download="rhmath-project.zip";a.click();setTimeout(()=>URL.revokeObjectURL(url),30000);status("工程 ZIP 已生成")}catch(e){status(e.message)}};
 $("newFile").onclick=()=>{if(job||loading)return;try{
   save();const path=checkNewPath($("newPath").value.trim(),[...files.keys()]);
@@ -102,9 +104,9 @@ $("deleteFile").onclick=()=>{if(job||loading)return;try{
 }catch(e){status(e.message)}};
 function invalidate(){if(loading)return;clearOutput();status(job?"当前稿件已修改；正在编译旧快照，结果不会覆盖当前稿件。":"工程或编译设置已修改，请重新编译。")}
 $("source").addEventListener("input",()=>{invalidate();schedulePersist();if(!composing)queueCompile()});
-for(const id of ["engine","collection","biber","bibtex","index"])$(id).addEventListener("change",()=>{invalidate();schedulePersist()});
-function renderDiagnostics(log){
-  const nodes=diagnostics(log,[...files.keys()]).map(d=>{
+for(const id of ["engine","collection","biber","bibtex","index","compileScope"])$(id).addEventListener("change",()=>{if(id==="compileScope")scopeInfo();invalidate();schedulePersist()});
+function renderDiagnostics(log,plan){
+  const nodes=restoreCompilePaths(diagnostics(log,plan.enginePaths),plan).map(d=>{
     const button=document.createElement("button");button.type="button";button.textContent=d.path+":"+d.line+" — "+d.message;
     button.addEventListener("click",()=>{if(job||loading)return;try{save();editFile(d.path);const range=lineRange($("source").value,d.line);if(!range)throw Error("日志行号超出当前文件");focusSource(...range);status("已定位 "+d.path+":"+d.line)}catch(e){status(e.message)}});
     const li=document.createElement("li");li.append(button);return li;
@@ -115,13 +117,13 @@ $("recommendProfile").onclick=()=>{if(job||loading)return;try{save();const child
 function terminate(runner){try{runner?.terminate()}catch{}}
 function abortJob(current,message){if(!current||current.cancelled)return;current.cancelled=true;terminate(current.runner);current.reject(Error(message))}
 $("cancel").onclick=()=>{auto.cancel();$("autoCompile").checked=false;$("compileInfo").textContent="已停止并关闭自动编译。";abortJob(job,"已停止编译")};
-function publishResult(result,paths,main,reused=false){
- const log=String(result.log||"");$("log").textContent=log.slice(-150000);blobLink("logDownload",log,"text/plain;charset=utf-8");renderDiagnostics(log);
+function publishResult(result,plan,reused=false){
+ const log=String(result.log||"");$("log").textContent=log.slice(-150000);blobLink("logDownload",log,"text/plain;charset=utf-8");renderDiagnostics(log,plan);
  if(!pdfOK(result))throw Error("编译失败，退出码："+result.exitCode+"；请检查日志");
  $("preview").src=blobLink("download",result.pdf,"application/pdf");$("preview").hidden=!$("nativePreview").checked;
  for(const warning of resultWarnings(log)){const li=document.createElement("li");li.textContent=warning.message;$("warningList").append(li)}
  const sync=syncArtifact(result.synctex);if(sync){blobLink("synctex",sync.bytes,sync.mime,sync.suffix);$("artifactInfo").textContent="已返回真实 SyncTeX 文件；定位预览仍需解析成功。";}else $("artifactInfo").textContent="PDF 已生成，但引擎未返回 SyncTeX 数据；本次不能进行源码定位。";
- void syncView.open(result.pdf,sync?.bytes||null,paths,main);
+ void syncView.open(result.pdf,sync?.bytes||null,plan);
  status("真实 PDF 已生成："+result.pdf.byteLength+" 字节"+(reused?"（复用未修改工程的上次成功结果）":""));
  $("compileInfo").textContent=reused?"未重新运行 TeX；可选择强制重新编译。":"本次真实引擎编译完成。";
 }
@@ -130,8 +132,8 @@ async function compile(force=false){
  try{
   save();void persistNow();
   const previous=force?null:cachedResult(resultCache,editGeneration);
-  if(previous){publishResult(previous,[...files.keys()],selected,true);return}
-  const snapshot=compileSnapshot(files,selected,{engine:$("engine").value,collection:$("collection").value,biber:$("biber").checked,bibtex:$("bibtex").checked,index:$("index").checked},editGeneration);
+  if(previous){publishResult(previous,compilePathPlan([...files.keys()],selected,$("compileScope").value),true);return}
+  const snapshot=compileSnapshot(files,selected,{scope:$("compileScope").value,engine:$("engine").value,collection:$("collection").value,biber:$("biber").checked,bibtex:$("bibtex").checked,index:$("index").checked},editGeneration);
   const {engine,collection}=snapshot.settings,classes={xe:XeLatex,pdf:PdfLatex,lua:LuaLatex};
   const runner=new BusyTexRunner(runnerOptions(collection,p=>{if(current&&job===current&&!current.cancelled)$("resourceProgress").textContent=progressText(p)}));
   let reject;const cancellation=new Promise((_,r)=>{reject=r});current={runner,reject,cancelled:false,snapshot};job=current;busy(true);status("加载真实 WebAssembly 引擎…");
@@ -145,7 +147,7 @@ async function compile(force=false){
    status(pdfOK(result)?"旧快照编译成功；当前稿件已修改，未发布旧 PDF。请重新编译。":"旧快照编译失败；当前稿件已修改，未显示旧日志。请重新编译。");return
   }
   resultCache=rememberResult(result,editGeneration,pdfOK);
-  publishResult(result,snapshot.paths,snapshot.main);
+  publishResult(result,snapshot.plan);
  }catch(e){if(current&&!current.cancelled&&!currentCompile(current,job,editGeneration))status("旧快照未完成；当前稿件未受影响，请重新编译。");else status(e.message)}
  finally{clearTimeout(timer);if(current)$("resourceProgress").textContent="";terminate(current?.runner);const next=needsFollowup(current,editGeneration,$("autoCompile").checked);if(job===current)job=null;busy(false);if(next)queueCompile()}
 }

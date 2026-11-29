@@ -1,3 +1,4 @@
+import {compilePathPlan} from './compile-root.mjs';
 export const LIMIT=64*1024*1024;
 export function pathOf(raw){const p=String(raw).normalize("NFC");if(p.length>240||p.startsWith("/")||p.includes("\\")||/[\x00-\x1f\x7f:]/.test(p)||p.split("/").some(x=>!x||x==="."||x===".."||/[. ]$/.test(x)||["__proto__","prototype","constructor"].includes(x.toLowerCase())||/^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(x)))throw Error("不安全的工程路径");return p}
 export function validate(files,main){if(!Array.isArray(files)||files.length<1||files.length>512)throw Error("工程文件数须为1至512");let bytes=0;const seen=new Set();for(const f of files){const p=pathOf(f.path);if(p!==f.path||seen.has(p.toLowerCase())||!(f.content instanceof Uint8Array))throw Error("重复路径或无效文件");const key=p.toLowerCase();for(const other of seen)if(key.startsWith(other+"/")||other.startsWith(key+"/"))throw Error("文件与目录路径冲突");seen.add(key);bytes+=f.content.byteLength;if(bytes>LIMIT)throw Error("工程超过64 MiB")}if(!/\.tex$/i.test(main)||!files.some(x=>x.path===main))throw Error("请选择主 .tex 文件");return bytes}
@@ -76,6 +77,7 @@ export function compileSnapshot(files,main,settings,generation){
  const rows=[...files].map(([path,content])=>({path,content}));validate(rows,main);
  if(!['xe','pdf','lua'].includes(settings.engine)||!['basic','recommended','extra'].includes(settings.collection)||['biber','bibtex','index'].some(k=>typeof settings[k]!=='boolean')||(settings.biber&&settings.bibtex))throw Error('编译配置无效或文献后端冲突');
  const input=new TextDecoder('utf-8',{fatal:true}).decode(files.get(main));
- return {main,input,settings:{...settings},generation,additionalFiles:rows.filter(x=>x.path!==main).map(x=>({path:x.path,content:x.content.slice()})),paths:rows.map(x=>x.path)};
+ const plan=compilePathPlan(rows.map(x=>x.path),main,settings.scope??'project');
+ return {main,input,settings:{...settings},generation,plan,additionalFiles:plan.pairs.filter(([,path])=>path!==main).map(([path,original])=>({path,content:files.get(original).slice()})),paths:rows.map(x=>x.path)};
 }
 export function currentCompile(job,active,generation){return job===active&&!job.cancelled&&job.snapshot.generation===generation}
