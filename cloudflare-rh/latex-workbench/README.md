@@ -235,3 +235,8 @@ curl -fsS http://127.0.0.1:4173/rhmath-texlive/0/rhmath-health.json
 - XeLaTeX 与 LuaLaTeX 分别完成中文 ctexbook 实编，包含中文正文、定理、公式、交叉引用、biblatex+Biber 文献和 MakeIndex 索引；连续运行引擎、Biber、MakeIndex 及最终复编后，PDF 正文可提取并核对中文、定理、文献标题和索引词。
 - 这组本机结果证明当前主机的原生 TeX 安装可完成上述任务，不证明 BusyTeX WASM、TeX Live 2026 资源服务器或 Cloudflare 生产环境已通过。Docker 未安装，无法在本机执行 Dockerfile 构建。
 
+
+
+## 全工程源码搜索
+
+快速编译器的工程编辑区增加本地全工程字面搜索，覆盖 TeX/LaTeX、类与样式、BibTeX、TikZ、Markdown、CSV 及常见文本配置文件。结果显示工程相对路径、行列及上下文；点击后切换到对应文件并选中匹配文本，普通文本框和 CodeMirror 专业编辑器共用同一定位入口。搜索优先读取当前未保存编辑缓冲，不上传文件、不调用外部服务；大小写敏感，不把 TeX 反斜线、花括号或正则符号当作表达式。为控制浏览器内存与响应时间，每文件最多扫描 1 MiB、单次累计最多 16 MiB、最多显示 500 处；非 UTF-8 文本及超限文件跳过并报告。源码再次修改后旧结果立即失效。Node 单元测试覆盖 Unicode、CRLF 行列偏移、未保存缓冲、TeX 命令字面匹配、二进制/非法 UTF-8 和资源上限；浏览器 full 验收增加多文件查找、精确定位及无结果检查。真实 Docker 构建和在线浏览器验收仍须由 GitHub Actions 运行，不能把本地逻辑测试视为 WASM 编译通过。
