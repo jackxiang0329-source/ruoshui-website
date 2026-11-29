@@ -21,6 +21,7 @@ on:
       - "cloudflare-rh/latex-workbench/test-browser.py"
       - "cloudflare-rh/latex-workbench/test_texlive_server.py"
       - "cloudflare-rh/latex-workbench/texlive_server.py"
+      - "cloudflare-rh/public/latex/examples/**"
   pull_request:
     paths:
       - ".github/workflows/rhmath-latex-staged-acceptance.yml"
