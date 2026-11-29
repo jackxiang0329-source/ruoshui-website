@@ -1,5 +1,5 @@
 import {reusableResult,passReport,resultQualityWarnings,resultWarnings,missingResources} from './busytex-contract.mjs';
-import {chapterCandidates,classicBibSnapshot,hasLiteralToc} from './policy.mjs';
+import {chapterCandidates,classicBibSnapshot,biberSnapshot,indexSnapshot,hasLiteralToc} from './policy.mjs';
 // Conservative one-result cache, invalidated by any project generation change.
 // No byte comparison, no persistent PDF storage, no reuse after reverting edits.
 export const MAX_RESULT=30*1024*1024;
@@ -52,25 +52,28 @@ export const AUX_INPUT_LIMIT=16*1024*1024,AUX_LIMIT=2*1024*1024;
 const auxSettings=s=>JSON.stringify([s.scope??'project',s.engine,s.collection,s.biber,s.bibtex,s.index,!!s.remotePackages]);
 export function auxSeed(snapshot){
  const {plan,settings,source,additionalFiles}=snapshot;
- if(settings.chapter||settings.remotePackages||settings.biber||settings.index||!/^[-A-Za-z0-9_]+\.tex$/.test(plan.engineMain))return null;
+ if(settings.chapter||settings.remotePackages||!/^[-A-Za-z0-9_]+\.tex$/.test(plan.engineMain))return null;
  const chapters=chapterCandidates(source,plan);
  if(chapters.length<2||chapters.length>128||plan.enginePaths.some(x=>/\.(aux|toc|bbl|bcf|ind|out|lof|lot|idx)$/i.test(x)))return null;
  if(source.length*2+additionalFiles.reduce((n,x)=>n+x.content.byteLength,0)>AUX_INPUT_LIMIT)return null;
  const stem=plan.engineMain.replace(/\.tex$/,'');
- if(settings.bibtex){
+ if(settings.bibtex||settings.biber||settings.index){
   let children;
   try{children=additionalFiles.filter(x=>/\.(tex|sty|cls|ltx)$/i.test(x.path)).map(x=>new TextDecoder('utf-8',{fatal:true}).decode(x.content))}catch{return null}
-  if(!classicBibSnapshot(source,children))return null;
+  if(settings.bibtex&&!classicBibSnapshot(source,children)||settings.biber&&!biberSnapshot(source,children)||settings.index&&!indexSnapshot(source,children))return null;
  }
  const expected=[stem+'.aux',...chapters.map(x=>x+'.aux')];
  if(hasLiteralToc(source))expected.push(stem+'.toc');
- if(settings.bibtex)expected.push(stem+'.bbl');
- return {main:snapshot.main,source,settings:auxSettings(settings),chapters,expected,classicBib:!!settings.bibtex,files:new Map(additionalFiles.map(x=>[x.path,x.content.slice()]))};
+ if(settings.bibtex||settings.biber)expected.push(stem+'.bbl');
+ if(settings.index)expected.push(stem+'.ind');
+ return {main:snapshot.main,source,settings:auxSettings(settings),chapters,expected,classicBib:!!settings.bibtex,biber:!!settings.biber,index:!!settings.index,files:new Map(additionalFiles.map(x=>[x.path,x.content.slice()]))};
 }
 export function auxResultOK(result,seed=null){
  if(!result?.success||result.exitCode!==0||!Array.isArray(result.logs)||!result.logs.length||result.logs.length>64)return false;
  if(resultQualityWarnings(result).some(w=>!['layout','references','citations','rerun'].includes(w.code)))return false;
  if(seed?.classicBib&&!result.logs.some(x=>/^(?:bibtex8?|bibtexu)(?:\s|$)/i.test(x?.cmd||'')&&x.exit_code===0))return false;
+ if(seed?.biber&&!result.logs.some(x=>/^biber(?:\s|$)/i.test(x?.cmd||'')&&x.exit_code===0))return false;
+ if(seed?.index&&!result.logs.some(x=>/^makeindex(?:\s|$)/i.test(x?.cmd||'')&&x.exit_code===0))return false;
  const tex=result.logs.filter(x=>/^(?:pdf|xe|lua(?:hb)?)latex(?:\s|$)/.test(x?.cmd||'')).at(-1);
  return !!tex&&tex.exit_code===0&&!resultWarnings(tex.log).some(w=>w.code!=='layout')&&!missingResources(tex.log).length;
 }
@@ -83,7 +86,10 @@ export function retainAux(seed,rows){
   size+=row.content.byteLength;if(size>AUX_LIMIT)return null;
   const prefix=String.fromCharCode(...row.content.subarray(0,128));
   if(row.path.endsWith('.aux')&&!/^\s*\\relax(?:\s|$)/.test(prefix))return null;
-  if(row.path.endsWith('.bbl')&&!/^\s*\\begin\{thebibliography\}/.test(prefix))return null;
+  if(row.path.endsWith('.bbl')){
+   if(seed.biber?!/^% \$ biblatex auxiliary file \$\r?\n% \$ biblatex bbl format version [0-9.]+ \$/.test(prefix):!/^\s*\\begin\{thebibliography\}/.test(prefix))return null;
+  }
+  if(row.path.endsWith('.ind')&&!/^\s*\\begin\{theindex\}/.test(prefix))return null;
   if(row.path.endsWith('.toc')&&!/^\s*\\/.test(prefix))return null;
   if(row.content.includes(0))return null;
   found.set(row.path,row.content.slice());
@@ -98,4 +104,12 @@ export function trialAux(record,snapshot){
  const files=snapshot.additionalFiles;
  if(files.length!==record.files.size||files.some(x=>!record.files.has(x.path)||x.path!==chapter+'.tex'&&!sameBytes(record.files.get(x.path),x.content)))return [];
  return [...record.aux].map(([path,content])=>({path,content:content.slice()}));
+}
+
+// Do not mutate project settings. Only suppress a tool when its real output is injected.
+export function applyTrialAux(options,restored){
+ const next={...options,additionalFiles:[...options.additionalFiles,...restored]};
+ if(restored.some(x=>x.path.endsWith('.bbl'))){next.bibtex=false;next.biber=false}
+ if(restored.some(x=>x.path.endsWith('.ind')))next.makeindex=false;
+ return next;
 }
