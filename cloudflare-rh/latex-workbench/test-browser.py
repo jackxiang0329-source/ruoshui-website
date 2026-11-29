@@ -435,6 +435,38 @@ with sync_playwright() as p:
     finally:
         chapter_context.close()
 
+    # Warm mode: opt-in, real Worker reuse and a changed-source PDF (not a result-cache hit).
+    warm_context=browser.new_context(accept_downloads=True,service_workers="block")
+    warm_context.route("**/*",lambda route:route.continue_() if route.request.url.startswith(base+"/") else route.abort())
+    warm_page=warm_context.new_page()
+    warm_page.on("dialog",lambda dialog:dialog.accept())
+    try:
+        warm_page.goto(url,wait_until="domcontentloaded")
+        expect(warm_page.locator("#status")).to_have_text("样例就绪",timeout=10000)
+        warm_page.select_option("#engine","pdf")
+        warm_page.select_option("#collection","basic")
+        warm_page.check("#warmEngine")
+        warm_page.fill("#source",r"\documentclass{article}\begin{document}RHMathWarmFirst\end{document}")
+        compile_pdf(warm_page,"pdf","basic",("RHMathWarmFirst",))
+        expect(warm_page.locator("#warmInfo")).to_contain_text("已保留一个空闲引擎")
+        warm_page.fill("#source",r"\documentclass{article}\begin{document}RHMathWarmSecond\end{document}")
+        # Count new worker events rather than trusting an initialization status string.
+        worker_count=len(warm_page.workers)
+        assert worker_count>=1
+        new_workers=[]
+        warm_page.on("worker",lambda worker:new_workers.append(worker))
+        compile_pdf(warm_page,"pdf","basic",("RHMathWarmSecond",))
+        assert len(warm_page.workers)==worker_count and not new_workers
+        expect(warm_page.locator("#warmInfo")).to_contain_text("已保留一个空闲引擎")
+        warm_page.uncheck("#warmEngine")
+        expect(warm_page.locator("#warmInfo")).to_have_text("热启动关闭。")
+        warm_page.fill("#source",r"\documentclass{article}\begin{document}RHMathColdThird\end{document}")
+        compile_pdf(warm_page,"pdf","basic",("RHMathColdThird",))
+        assert new_workers,"Expected a fresh Worker after disabling warm mode"
+        print("Real changed-source warm compile and explicit cold restart verified",flush=True)
+    finally:
+        warm_context.close()
+
     # Opt-in acceptance: a unique test-only .sty must exist ONLY on the remote service.
     # No fake responses or package bytes injected by Playwright.
     if os.environ.get("RHMATH_TEST_REMOTE") == "1":
