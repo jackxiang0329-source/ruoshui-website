@@ -215,3 +215,5 @@ curl -fsS http://127.0.0.1:4173/rhmath-texlive/0/rhmath-health.json
 ## 按需资源三引擎路由预检
 
 保留协议 1 的旧无引擎路径兼容性；新客户端要求健康响应声明 X-RHMath-Engine-Routing: 1（服务仅在三引擎索引均存在时返回），且对选定引擎的固定 /26/article.cls 执行 HEAD，验证 HTTP 200、fileid、MIME 和合理的非零 Content-Length。两次请求共用原 8 秒预检预算，不发送项目内容；资源索引缺失时明确返回 503，不再静默回落至通用索引。启用时检查当前引擎，实际编译前复查快照引擎；旧服务器需同步升级。不代表整个 TeX Live 2026 或全部宏包可用。Compose 健康检查和远程专项验收同步更新。本机 Python 真实回环 HTTP 9 项测试通过（合成目录和健康信息，不代表真实 2026 资源或 WASM 编译）。
+
+本轮补充实测：本机 Nginx（仅测试配置将容器 DNS/端口替换成回环地址）转发实际 TeX Live 2025 article.cls，使用合成健康信息测试协议而非声称 2026 已安装。三个引擎 HEAD 响应头、GET 字节一致性、缺失索引 503、缺失文件 404、路由能力撤销全部通过；Node 原生 fetch 执行同一预检逻辑，三引擎 HEAD 和 AbortController 取消通过。系统 Chromium 成功启动但访问回环网页返回 ERR_BLOCKED_BY_ADMINISTRATOR，未绕过策略，浏览器验收未完成。本机无 Docker 且 npm 域名解析失败，完整 WASM 构建及正式部署仍未完成。
