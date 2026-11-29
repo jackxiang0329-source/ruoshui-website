@@ -39,3 +39,5 @@ curl -f http://127.0.0.1:4173/texlyre/
 ## MakeIndex 专项验收（原生与浏览器分开）
 
 `public/latex/examples/index.tex` 是公开自编数学索引样例。原生三引擎各执行首次编译、MakeIndex、再次编译，并检查 `.ind` 和 PDF 文本确实包含 `Cauchy inequality, 1`、`Integral, 2`；不是只检查 PDF 文件存在。`test-native.mjs` 纳入上述回归，`test-browser.py` 对三种 WASM 引擎分别验证相同索引文本。原生实测证据见 `native-evidence.json` 及 `makeindex-evidence.json`；不能替代浏览器验收。高级版设置建议同时检查主文件和 1 MiB 以内的 TeX/样式/类子文件，遇到冲突后端要求手动选择。启动期间锁定编辑控件，避免恢复中的本地数据被用户误覆盖。
+
+高级编译器自动保存采用 IndexedDB 事务内版本比较，拒绝旧标签页覆盖新版本；旧格式快照可读取并在下一次保存时升级版本。新增独立保存状态、手动保存、自动保存开关，清除本机备份后刷新仍关闭自动保存。遇到冲突暂停保存，需先导出当前 ZIP 再刷新核对。浏览器真实双标签页回归测试已加入门禁，尚待实际运行。

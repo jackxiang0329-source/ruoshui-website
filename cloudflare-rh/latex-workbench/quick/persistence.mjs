@@ -10,23 +10,30 @@ function openDb(){
     request.onblocked=()=>{if(!settled){settled=true;reject(new Error("本地数据库升级被其他标签页阻塞，请关闭旧标签页后重试"))}};
   });
 }
+// Read and compare in the same readwrite transaction; never overwrite a newer tab's revision.
+export function revisionOf(row){return row==null?null:typeof row.revision==="string"&&row.revision?row.revision:"legacy"}
+export function requireRevision(current,expected){
+  if(revisionOf(current)!==expected)throw Error("另一标签页已修改本机工程，请先导出 ZIP，再刷新核对。");
+}
 async function transact(mode,operation){
   const db=await openDb();
   return new Promise((resolve,reject)=>{
-    let value,settled=false;
-    const finish=(error)=>{if(settled)return;settled=true;db.close();error?reject(error):resolve(value)};
-    let tx;
+    let value,error,tx;
     try{
       tx=db.transaction(STORE,mode);
-      const request=operation(tx.objectStore(STORE));
-      request.onsuccess=()=>{value=request.result};
-      request.onerror=()=>finish(request.error||new Error("本地存储请求失败"));
-    }catch(error){finish(error);return}
-    tx.oncomplete=()=>finish(null);
-    tx.onabort=()=>finish(tx.error||new Error("本地存储事务已中止"));
-    tx.onerror=()=>{};
+      const store=tx.objectStore(STORE),request=store.get(KEY);
+      request.onsuccess=()=>{try{value=operation(store,request.result)}catch(e){error=e;tx.abort()}};
+      request.onerror=()=>{error=request.error};
+      tx.oncomplete=()=>{db.close();resolve(value)};
+      tx.onabort=()=>{db.close();reject(error||tx.error||new Error("本地存储事务已中止"))};
+      tx.onerror=()=>{};
+    }catch(e){db.close();reject(e)}
   });
 }
-export function loadProject(){return transact("readonly",store=>store.get(KEY))}
-export function saveProject(snapshot){return transact("readwrite",store=>store.put(snapshot,KEY))}
-export function clearProject(){return transact("readwrite",store=>store.delete(KEY))}
+export function loadProject(){return transact("readonly",(_store,current)=>current||null)}
+export function saveProject(snapshot,expected){
+  const revision=crypto.randomUUID();
+  return transact("readwrite",(store,current)=>{requireRevision(current,expected);store.put({...snapshot,revision},KEY);return revision});
+}
+export function clearProject(expected){return transact("readwrite",(store,current)=>{requireRevision(current,expected);store.delete(KEY);return null})}
+export function autoPreference(value){return value!=="0"}

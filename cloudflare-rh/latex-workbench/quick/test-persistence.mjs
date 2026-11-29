@@ -1,0 +1,16 @@
+import assert from "node:assert/strict";
+import {revisionOf,requireRevision,autoPreference} from "./persistence.mjs";
+assert.equal(revisionOf(null),null);
+assert.equal(revisionOf(undefined),null);
+assert.equal(revisionOf({version:1}),"legacy");
+assert.equal(revisionOf({revision:"r1"}),"r1");
+assert.doesNotThrow(()=>requireRevision(null,null));
+assert.doesNotThrow(()=>requireRevision({version:1},"legacy"));
+assert.doesNotThrow(()=>requireRevision({revision:"r1"},"r1"));
+assert.throws(()=>requireRevision({revision:"r2"},"r1"),/另一标签页/);
+assert.throws(()=>requireRevision(null,"r1"));
+assert.throws(()=>requireRevision({version:1},null));
+assert.equal(autoPreference("0"),false);
+assert.equal(autoPreference(null),true);
+assert.equal(autoPreference("1"),true);
+console.log("高级工程版本和保存偏好逻辑测试通过（非真实 IndexedDB 浏览器测试）");
