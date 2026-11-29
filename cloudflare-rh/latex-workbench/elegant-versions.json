@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "templates": [
+    {
+      "name": "ElegantBook",
+      "tag": "v4.7",
+      "commit": "0ff65a821726d945bc425b2ea560aea8227bf6c1",
+      "classFile": "elegantbook.cls",
+      "classBlob": "2a763da7d4fc4237df0861c9803fcd37031125f1",
+      "repository": "https://github.com/ElegantLaTeX/ElegantBook",
+      "license": "LPPL-1.3c"
+    },
+    {
+      "name": "ElegantNote",
+      "tag": "v2.70",
+      "commit": "e45cde75e4d265f72042097cd10be03a961440c3",
+      "classFile": "elegantnote.cls",
+      "classBlob": "f1edb8d79916ce50418d3e600c94431e8eacd331",
+      "repository": "https://github.com/ElegantLaTeX/ElegantNote",
+      "license": "LPPL-1.3c"
+    },
+    {
+      "name": "ElegantPaper",
+      "tag": "v0.12",
+      "commit": "366d1e095a595b812b9a76bef1b6e245fbe417b3",
+      "classFile": "elegantpaper.cls",
+      "classBlob": "5f9d78c2dd33e724789dc4411b95327bea4ea64a",
+      "repository": "https://github.com/ElegantLaTeX/ElegantPaper",
+      "license": "LPPL-1.3c"
+    }
+  ]
+}

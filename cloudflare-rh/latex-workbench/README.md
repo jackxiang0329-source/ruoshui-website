@@ -43,3 +43,7 @@ curl -f http://127.0.0.1:4173/texlyre/
 高级编译器自动保存采用 IndexedDB 事务内版本比较，拒绝旧标签页覆盖新版本；旧格式快照可读取并在下一次保存时升级版本。新增独立保存状态、手动保存、自动保存开关，清除本机备份后刷新仍关闭自动保存。遇到冲突暂停保存，需先导出当前 ZIP 再刷新核对。浏览器真实双标签页回归测试已加入门禁，尚待实际运行。
 
 实验性 SyncTeX 定位：读取引擎实际返回的 SyncTeX v1 文本或 gzip，限制 24 MiB 解压及 15 万点；仅识别项目根下的文件和标准 PDF 坐标（Unit 1、Magnification 1000、零偏移）。PDF.js 使用固定上游锁定版本及本地资源，点击当前源码行定位 PDF 页及点、双击页面近似回到源码。只处理 x/g/h 点记录，不实现完整 libsynctex 框匹配、旋转/裁切或所有特殊坐标；无匹配时明确提示，源稿变化后立即失效。原生三引擎样例记录已经检查；真实 WASM 输出及浏览器 UI 尚待验收。
+
+## 原版 Elegant 专项验收
+
+固定上游发布 ElegantBook v4.7、ElegantNote v2.70、ElegantPaper v0.12 的提交及原版类 Git blob，记录于 `elegant-versions.json`（LPPL 1.3c）。`test-elegant-native.mjs` 仅检出这些提交，核对类文件原始字节和许可，再用自编中文数学多文件样例测试 XeLaTeX、Biber、中文文字、公式标签、文献和 PDF 内容，不执行上游构建脚本，不修改原版类。运行 `node cloudflare-rh/latex-workbench/test-elegant-native.mjs elegant-acceptance.json` 或手动启动 `RHMath pinned Elegant native acceptance`。依赖完整 TeX Live 字体和宏包；ElegantBook v4.7 特别要求 TeXGyreTermesX 字体。当前环境尚未取得原版类文件，未声称实编通过；该门禁与浏览器 WASM、生产部署独立。主站提供固定提交源码入口，不自动分发第三方模板或字体。

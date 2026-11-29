@@ -62,7 +62,7 @@ const sources={
 `,files:[]}),
  custom:()=>({engine:'xelatex',main:String.raw`% !TeX program = xelatex
 % 用户须自行提供合法取得的 ElegantBook 类、字体和依赖；此处仅为入口示例。
-\documentclass[lang=cn]{elegantbook}
+\documentclass[lang=cn,math=cm,chinesefont=ctexfont,bibend=biber]{elegantbook}
 \title{数学研究书稿}
 \author{作者}
 \begin{document}
