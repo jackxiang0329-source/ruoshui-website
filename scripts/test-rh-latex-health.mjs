@@ -22,10 +22,10 @@ assert.equal(cases.length,4);
 assert.equal(cases.filter(x=>x.arphic).length,1);
 assert.ok(cases[3].files['sections/proof.tex'].includes('RHMathChildMarker'));
 assert.equal(classifyProbe({success:false},valid).outcome,'failed');
-assert.equal(classifyProbe({success:true,pdf:new Uint8Array(5)},()=>false).outcome,'failed');
+assert.equal(classifyProbe({success:true,pdf:new Uint8Array(5),log:'Output written on main.pdf'},()=>false).outcome,'failed');
 assert.equal(classifyProbe({success:true,pdf:new Uint8Array(5),log:'Missing character: x'},valid).outcome,'failed');
-assert.equal(classifyProbe({success:true,pdf:new Uint8Array(5)},valid).outcome,'passed');
-const events=[],tested=await runRuntimeCases({signal,pdfValid:valid,onCase:(item,row)=>events.push([item.id,!!row]),run:async item=>{if(item.id==='xe-basic')throw Error('internal details');return {success:true,pdf:new Uint8Array(5)}}});
+assert.equal(classifyProbe({success:true,pdf:new Uint8Array(5),log:'Output written on main.pdf'},valid).outcome,'passed');
+const events=[],tested=await runRuntimeCases({signal,pdfValid:valid,onCase:(item,row)=>events.push([item.id,!!row]),run:async item=>{if(item.id==='xe-basic')throw Error('internal details');return {success:true,pdf:new Uint8Array(5),log:'Output written on main.pdf'}}});
 assert.equal(tested.length,4);assert.equal(tested[1].outcome,'failed');assert.equal(tested[3].outcome,'passed');assert.equal(events.length,8);assert.ok(!JSON.stringify(tested).includes('internal details'));
 const aborted=new AbortController();aborted.abort();let calls=0;
 await assert.rejects(runRuntimeCases({signal:aborted.signal,pdfValid:valid,run:async()=>{calls++}}),/abort/i);assert.equal(calls,0);
@@ -40,7 +40,7 @@ await assert.rejects(probeWasm('https://example.invalid',signal,async()=>new Res
 await assert.rejects(probeWasm('https://example.invalid',signal,async()=>new Response(wasm,{status:206,headers:{'content-type':'application/wasm','content-range':'bytes 8-15/100'}})),/Range/);
 assert.deepEqual(missingMarkers('xe-chinese','RHMathXeChinese 中 文 编 译 验 收 RHMathChildMarker 中文证明'),[]);
 assert.deepEqual(missingMarkers('pdf-chinese','RHMathPdfChinese'),['中文编译验收']);
-const checkedText=await runRuntimeCases({signal,pdfValid:valid,run:async()=>({success:true,pdf:new Uint8Array(5)}),extractText:async()=> 'RHMath runtime acceptance'});
+const checkedText=await runRuntimeCases({signal,pdfValid:valid,run:async()=>({success:true,pdf:new Uint8Array(5),log:'Output written on main.pdf'}),extractText:async()=> 'RHMath runtime acceptance'});
 assert.equal(checkedText[0].textVerified,true);assert.equal(checkedText[2].outcome,'failed');
 console.log('WASM bounded header probe and PDF text-marker checks passed.');
 
@@ -57,3 +57,22 @@ await assert.rejects(readBounded(new Response(Uint8Array.of(1)),3,aborted.signal
 await assert.rejects(runtimeProbe(release,signal,async()=>new Response('x'.repeat(16385))),/大小/);
 await assert.rejects(runtimeProbe(release,signal,fake,PINNED_MANIFEST_SHA256),/摘要/);
 console.log('Runtime response bounds, reader cleanup and pinned release digest passed.');
+
+const extended=runtimeCases('extended');
+assert.deepEqual(extended.map(x=>x.id),['pdf-reference','pdf-bibtex','pdf-tikz']);
+assert.match(extended[0].source,/\\ref\{eq:probe\}/);
+assert.match(extended[1].files['references.bib'],/RHMathBibliographyMarker/);
+assert.match(extended[2].source,/\\begin\{tikzpicture\}/);
+assert.throws(()=>runtimeCases('unknown'),/未知/);
+assert.equal(classifyProbe({success:true,pdf:new Uint8Array(5)},valid).outcome,'failed');
+assert.equal(classifyProbe({success:true,pdf:new Uint8Array(5),log:'! Undefined control sequence.'},valid).outcome,'failed');
+assert.deepEqual(missingMarkers('pdf-reference','RHMathReference ??.'),['RHMathReference 7.']);
+assert.deepEqual(missingMarkers('pdf-bibtex','RHMathCitation [1].'),['RHMathBibliographyMarker']);
+assert.deepEqual(missingMarkers('pdf-bibtex','RHMathCitation [1]. RHMathBibliographyMarker'),[]);
+const fixtureText=['RHMathReference 7.','RHMathCitation [1]. RHMathBibliographyMarker','RHMathTikZMarker'];
+let fixtureIndex=0;
+const extendedPassed=await runRuntimeCases({suite:'extended',signal,pdfValid:valid,run:async()=>({success:true,pdf:new Uint8Array(5),log:'Output written on main.pdf'}),extractText:async()=>fixtureText[fixtureIndex++]});
+assert.ok(extendedPassed.every(x=>x.outcome==='passed'&&x.textVerified));
+const extendedUnverified=await runRuntimeCases({suite:'extended',signal,pdfValid:valid,run:async()=>({success:true,pdf:new Uint8Array(5),log:'Output written on main.pdf'})});
+assert.ok(extendedUnverified.every(x=>x.outcome==='failed'));
+console.log('Extended reference, bibliography and TikZ marker acceptance checks passed.');
