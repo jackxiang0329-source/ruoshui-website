@@ -4,9 +4,10 @@ function openDb(){
     if(!globalThis.indexedDB){reject(new Error("浏览器不支持本地自动保存"));return}
     const request=indexedDB.open(DB_NAME,1);
     request.onupgradeneeded=()=>{const db=request.result;if(!db.objectStoreNames.contains(STORE))db.createObjectStore(STORE)};
-    request.onsuccess=()=>{const db=request.result;db.onversionchange=()=>db.close();resolve(db)};
-    request.onerror=()=>reject(request.error||new Error("打开本地数据库失败"));
-    request.onblocked=()=>reject(new Error("本地数据库升级被其他标签页阻塞，请关闭旧标签页后重试"));
+    let settled=false;
+    request.onsuccess=()=>{const db=request.result;if(settled){db.close();return}settled=true;db.onversionchange=()=>db.close();resolve(db)};
+    request.onerror=()=>{if(!settled){settled=true;reject(request.error||new Error("打开本地数据库失败"))}};
+    request.onblocked=()=>{if(!settled){settled=true;reject(new Error("本地数据库升级被其他标签页阻塞，请关闭旧标签页后重试"))}};
   });
 }
 async function transact(mode,operation){

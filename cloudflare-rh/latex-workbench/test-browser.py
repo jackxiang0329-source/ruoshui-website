@@ -86,12 +86,16 @@ with sync_playwright() as p:
     print("Project file lifecycle and BOM/CRLF round-trip verified",flush=True)
     # IndexedDB 本地自动保存：刷新后恢复工程与未导出的编辑。
     page.select_option("#edit","main.tex")
+    page.select_option("#engine","lua")
+    page.check("#biber")
     page.fill("#source",r"\documentclass{article}\begin{document}Local autosave survives reload.\end{document}")
     expect(page.locator("#status")).to_contain_text("工程或编译设置已修改")
     page.wait_for_timeout(900)
     page.reload(wait_until="domcontentloaded")
     expect(page.locator("#status")).to_contain_text("已恢复本机浏览器自动保存的工程",timeout=10000)
     assert "Local autosave survives reload." in page.locator("#source").input_value()
+    assert page.locator("#engine").input_value()=="lua"
+    expect(page.locator("#biber")).to_be_checked()
     with page.expect_download() as d:
         page.click("#exportZip")
     with zipfile.ZipFile(d.value.path()) as z:
