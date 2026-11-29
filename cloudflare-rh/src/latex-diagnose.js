@@ -1,4 +1,5 @@
 import {activeTex} from './latex-source-plan.js';
+import {logExcerpt} from './latex-log.js';
 // Advisory diagnostics, not automatic source edits or guarantees of successful compilation.
 const rules=[
  ['missing',/File\s+[`'"]([^`'"\r\n]+)['"`]\s+not found/i, m=>'缺少文件 '+m[1]+'：核对相对路径、大小写、项目附件及宏包。若为 Elegant 类文件，请导入原版模板及其依赖。'],
@@ -18,7 +19,7 @@ const rules=[
  ['capacity',/TeX capacity exceeded|out of memory|memory access out of bounds|allocation failed/i,()=> '浏览器内存或 TeX 容量不足；按章节分拆或转入独立高级编译器/原生 TeX Live。']
 ];
 export function compileAdvice(error,log){
- const input=String(error||'').slice(0,12000)+'\n'+String(log||'').slice(-200000),out=[];
+ const input=logExcerpt(error,12000).text+'\n'+logExcerpt(log,400000).text,out=[];
  for(const [code,re,describe] of rules){const m=re.exec(input);if(m)out.push({code,text:describe(m)})}
  return out.slice(0,8);
 }

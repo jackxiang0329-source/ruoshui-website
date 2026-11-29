@@ -23,3 +23,5 @@ assert.ok(compileAdvice('BibTeX failed: check the bibliography file','').some(x=
 assert.equal(needsArphic(['% \\begin{CJK*}{UTF8}{gbsn}']),false);
 assert.equal(needsArphic(['\\begin{verbatim}\n\\begin{CJK*}{UTF8}{gbsn}\n\\end{verbatim}']),false);
 assert.equal(needsArphic(['\\\\begin{CJK*}{UTF8}{gbsn}']),false);
+
+assert.ok(compileAdvice('', 'Undefined control sequence\n'+'x\n'.repeat(250000)).some(x=>x.code==='undefined'));
