@@ -6,6 +6,11 @@ on:
     paths:
       - 'cloudflare-rh/**'
       - 'scripts/build-rh.mjs'
+      - 'scripts/stage-latex.mjs'
+      - 'src/services/markdown/**'
+      - 'src/services/latexRuntime.ts'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
       - 'scripts/sync-rh-corpus.mjs'
       - 'scripts/deploy/deploy-rh.cmd'
       - '.github/workflows/deploy-rh-observatory.yml'
@@ -26,6 +31,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - name: Install locked frontend dependencies
+        run: pnpm install --frozen-lockfile
       - name: Checkout licensed formal-conjecture snapshot
         if: ${{ hashFiles('cloudflare-rh/vendor/formal-snapshot.json.gz') == '' }}
         uses: actions/checkout@v4
@@ -94,6 +104,12 @@ jobs:
           set -euo pipefail
           curl --fail --silent --show-error --retry 5 --retry-all-errors --retry-delay 5 https://rhmath.pages.dev/open-math-release.json -o /tmp/om-release.json
           node -e 'const d=require("/tmp/om-release.json");if(d.revision!==process.env.GITHUB_SHA||d.openMathSchema!=="0006"||d.homepage!=="open-math"||d.rhCollection!=="retired")process.exit(1)'
+          curl --fail --silent --show-error https://rhmath.pages.dev/latex.html -o /tmp/rh-latex.html
+          grep -q '在线 LaTeX 工作台' /tmp/rh-latex.html
+          for file in workbench.js worker.js busytex.js xzwasm.js; do
+            curl --fail --silent --show-error "https://rhmath.pages.dev/static/latex/$file" -o "/tmp/rh-latex-$file"
+            cmp "/tmp/rh-latex-$file" "dist-rh/static/latex/$file"
+          done
           curl --fail --silent --show-error https://rhmath.pages.dev/open-math.html -o /tmp/om-home.html
           grep -q '本站完整活动时间线' /tmp/om-home.html
           curl --fail --silent --show-error https://rhmath.pages.dev/open-math/archive/ -o /tmp/om-archive.html

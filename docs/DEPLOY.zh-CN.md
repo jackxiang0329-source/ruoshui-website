@@ -35,6 +35,12 @@ GitHub Actions 工作流 `.github/workflows/deploy-rh-observatory.yml` 需有效
 
 为减少主分支重复文件，旧 ZIP、旧单页发布副本和过时的发布说明已从当前目录移除。完整历史仍在 Git 中，[清理前的固定提交](https://github.com/jackxiang0329-source/ruoshui-website/tree/7c2aa79805f3f120c9d2c488da216250be824dc9) 可用于下载旧包或查阅旧说明。此后发布包仅保留当前完整包和 Pages 直传包，不重复积累历史版本。
 
+### RHMath 在线 LaTeX 工作台（开发增量）
+
+入口：`/latex.html`，研究站导航直接进入。复用已锁定的 Siglum/BusyTeX 引擎、中文 CJK 字体准备及 Markdown 转 LaTeX 版式；源码与附件仅在浏览器内处理。支持 pdfLaTeX、XeLaTeX、主文件与项目依赖、取消/超时、PDF 预览下载、生成源码和日志下载、手动保存本机草稿。首次加载依赖 Siglum 资源站；自定义字体、宏包、完整多轮参考文献处理及移动设备兼容性须实际验证。编译成功不代表数学证明正确。
+
+源码构建前先运行 `pnpm install --frozen-lockfile`，再执行 `node scripts/build-rh.mjs`；构建使用现有固定版本运行时校验和 esbuild，将工作台及 worker 放入 `dist-rh/static/latex/`。生产工作流核对静态页面和运行时文件，但不等于真实浏览器 PDF 验收。旧 ZIP 不包含此开发增量。
+
 ### 定时采集说明
 
 Pages 本身不执行 Cron。专用 Worker 与 D1 方案保留于 `cloudflare-rh/`（`DEPLOY-D1.cmd`、`schema.sql`、`scripts/setup-d1.mjs`）。已有 D1 配置应继续沿用，勿以基础 Worker 覆盖原绑定；管理员令牌通过 Wrangler secret 配置。当前发布尚未完成真实浏览器及生产环境验收，独立词法统计也不等于 Lean 内核核验或官方竞赛评分。

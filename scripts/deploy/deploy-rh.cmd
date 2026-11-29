@@ -2,6 +2,8 @@
 setlocal
 cd /d "%~dp0..\.."
 where node >nul 2>nul || (echo Install Node.js 22 LTS first. & pause & exit /b 1)
+where pnpm >nul 2>nul || (echo Install pnpm 10 first. & pause & exit /b 1)
+call pnpm install --frozen-lockfile || goto fail
 node scripts\build-rh.mjs || goto fail
 call npx --yes wrangler@4 whoami
 if errorlevel 1 (
