@@ -1,0 +1,66 @@
+name: RHMath staged LaTeX acceptance
+
+# Manual acceptance, plus one smoke run when this workflow itself changes.
+# No deployment, registry publishing, or production credentials.
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "Acceptance stage (full includes all regression cases)"
+        type: choice
+        options: [assets, editor, smoke, full]
+        default: smoke
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/rhmath-latex-staged-acceptance.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rhmath-latex-staged-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  acceptance:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    defaults:
+      run:
+        working-directory: cloudflare-rh/latex-workbench
+    env:
+      MODE: ${{ inputs.mode || 'smoke' }}
+      RHMATH_LONG_COMPILE: "0"
+      LATEX_TEST_ORIGIN: http://127.0.0.1:4173
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Check native resource service and test syntax
+        run: |
+          python3 -m unittest -v test_texlive_server
+          python3 -m py_compile test-browser.py
+      - name: Build pinned BusyTeX and editor
+        run: docker compose build latex
+      - name: Start isolated loopback service
+        run: |
+          docker compose up -d latex
+          curl --fail --silent --show-error --retry 30 --retry-delay 2 --retry-connrefused --max-time 10 "$LATEX_TEST_ORIGIN/texlyre/rhmath-quick/" >/dev/null
+      - name: Verify HTTP runtime assets
+        run: python3 test-browser.py --mode assets
+      - name: Install browser test dependencies
+        if: ${{ env.MODE != 'assets' }}
+        run: |
+          python3 -m venv "$RUNNER_TEMP/rhmath-latex-venv"
+          "$RUNNER_TEMP/rhmath-latex-venv/bin/pip" install playwright==1.51.0
+          "$RUNNER_TEMP/rhmath-latex-venv/bin/python" -m playwright install --with-deps chromium
+          sudo apt-get install -y poppler-utils
+      - name: Run requested acceptance stage
+        if: ${{ env.MODE != 'assets' }}
+        run: |
+          "$RUNNER_TEMP/rhmath-latex-venv/bin/python" -u test-browser.py --mode "$MODE"
+      - name: Report service state and stop containers
+        if: always()
+        run: |
+          docker compose ps -a || true
+          docker compose logs --no-color --tail 150 latex || true
+          docker compose down --remove-orphans || true
