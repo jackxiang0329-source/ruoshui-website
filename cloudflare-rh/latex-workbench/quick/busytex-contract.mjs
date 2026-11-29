@@ -14,6 +14,13 @@ export function packageEndpoint(enabled,origin){
  if(typeof origin!=='string'||!(/^(?:https:\/\/(?:[a-z0-9.-]+|\[[0-9a-f:]+\])|http:\/\/(?:localhost|127\.0\.0\.1|\[::1\]))(?::[0-9]{1,5})?$/i.test(origin)))throw Error('按需宏包服务仅允许同源 HTTPS 或本机 HTTP');
  return origin+REMOTE_PACKAGE_PATH;
 }
+// HEAD only: no project contents, no large response body, no redirects.
+export async function probePackageService(origin,fetcher,signal){
+ const url=packageEndpoint(true,origin)+'/0/rhmath-health.json';
+ const response=await fetcher(url,{method:'HEAD',cache:'no-store',credentials:'omit',redirect:'error',signal});
+ if(response.status!==200||response.headers.get('X-RHMath-TexLive')!=='2026'||response.headers.get('X-RHMath-Resource-Protocol')!=='1'||!/^application\/json(?:;|$)/i.test(response.headers.get('Content-Type')||''))throw Error('按需资源服务未就绪或协议不兼容（需要 TeX Live 2026）');
+ return true;
+}
 export function compileOptions(snapshot,origin){
  const {biber,bibtex,index,remotePackages}=snapshot.settings,remoteEndpoint=packageEndpoint(remotePackages,origin);
  return {input:snapshot.input,mainTexPath:snapshot.plan?.engineMain??snapshot.main,additionalFiles:snapshot.additionalFiles,biber,bibtex,makeindex:index,rerun:true,shellEscape:false,shellHandlerScripts:[],verbose:'info',...(remoteEndpoint?{remoteEndpoint}:{})};
