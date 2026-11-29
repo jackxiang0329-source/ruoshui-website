@@ -65,3 +65,24 @@ export function lineRange(source,line){
  let start=0;for(let n=1;n<line;n++){const i=source.indexOf('\n',start);if(i<0)return null;start=i+1}
  const end=source.indexOf('\n',start);return [start,end<0?source.length:end];
 }
+
+// Browser directory selection contains the top-level directory name. Keep or drop it explicitly.
+export function directoryEntries(list,{keepRoot=false,prefix=''}={}){
+ const files=Array.from(list),base=prefix?safePath(prefix)+'/':'';
+ let root=null;
+ const entries=files.map(file=>{
+  const relative=safePath(file.webkitRelativePath||'');
+  const parts=relative.split('/');
+  if(parts.length<2||parts.at(-1)!==String(file.name).normalize('NFC'))throw Error('浏览器未提供完整目录相对路径。');
+  if(root===null)root=parts[0];else if(root!==parts[0])throw Error('请选择单一根目录。');
+  return [safePath(base+(keepRoot?relative:parts.slice(1).join('/'))),file];
+ });
+ checkPaths(entries.map(([path])=>path));return entries;
+}
+export function normalizedEditorText(text){return String(text).replace(/\r\n?/g,'\n')}
+export function unchangedText(original,edited){return normalizedEditorText(original)===normalizedEditorText(edited)}
+export function mainFromPath(path){
+ const name=safePath(path);
+ if(name.includes('/')||!/\.(?:tex|ltx|md|txt)$/i.test(name))throw Error('请选择根目录 .tex / .ltx / .md / .txt 主文件。');
+ return safePath(name.replace(/\.[^.]+$/,'.tex'));
+}

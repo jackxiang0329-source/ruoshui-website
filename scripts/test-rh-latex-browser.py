@@ -112,6 +112,18 @@ try:
         with zipfile.ZipFile(event.value.path()) as z:
             assert z.read("main.tex").decode()==chinese
             assert b"ProofMarker" in z.read("chapters/proof.tex")
+        # Unchanged child text with BOM and CRLF must preserve raw bytes on save.
+        original=b"\xef\xbb\xbfline one\r\nline two\r\n"
+        page.locator("#extras").set_input_files({"name":"original.txt","mimeType":"text/plain","buffer":original})
+        row=page.locator("#files li").filter(has_text="original.txt")
+        row.get_by_role("button",name="编辑").click()
+        expect(page.locator("#dependencyText")).to_be_visible()
+        page.locator("#saveDependency").click()
+        expect(page.locator("#status")).to_contain_text("保留原始文件字节")
+        with page.expect_download() as event:
+            page.locator("#exportZip").click()
+        with zipfile.ZipFile(event.value.path()) as z:
+            assert z.read("original.txt")==original
         page.locator("#starterChoice").select_option("book")
         page.locator("#loadStarter").click()
         expect(page.locator("#files")).to_contain_text("chapters/chapter01.tex")

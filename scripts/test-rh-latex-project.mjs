@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {zipSync} from 'fflate';
-import {safePath,checkPaths,pack,unpack,rootProject,preferredMain,diagnostics,lineRange,MAX_EXTRAS} from '../cloudflare-rh/src/latex-project.js';
+import {safePath,checkPaths,pack,unpack,rootProject,preferredMain,diagnostics,lineRange,MAX_EXTRAS,directoryEntries,unchangedText,mainFromPath} from '../cloudflare-rh/src/latex-project.js';
 const e=new TextEncoder(),d=new TextDecoder();
 const entries=[['main.tex',e.encode('中文数学稿件')],['sections/proof.tex',e.encode('proof')],['figures/a.png',Uint8Array.of(0,255,1,99)]];
 const recovered=new Map(await unpack(pack(entries)));
@@ -29,3 +29,15 @@ const dishonest=zipSync({'main.tex':new Uint8Array(8192).fill(65)},{level:6});
 const view=new DataView(dishonest.buffer,dishonest.byteOffset,dishonest.byteLength),end=dishonest.length-22,central=view.getUint32(end+16,true);
 view.setUint32(22,1,true);view.setUint32(central+24,1,true);
 await assert.rejects(unpack(dishonest),/实际解压长度超限/);
+
+const folder=[{name:'proof.tex',webkitRelativePath:'chapters/proof.tex'},{name:'a.png',webkitRelativePath:'chapters/figures/a.png'}];
+assert.deepEqual(directoryEntries(folder,{keepRoot:true}).map(x=>x[0]),['chapters/proof.tex','chapters/figures/a.png']);
+assert.deepEqual(directoryEntries(folder).map(x=>x[0]),['proof.tex','figures/a.png']);
+assert.deepEqual(directoryEntries(folder,{keepRoot:true,prefix:'assets'}).map(x=>x[0]),['assets/chapters/proof.tex','assets/chapters/figures/a.png']);
+assert.throws(()=>directoryEntries([{name:'x.tex',webkitRelativePath:'x.tex'}]));
+assert.throws(()=>directoryEntries([...folder,{name:'x.tex',webkitRelativePath:'other/x.tex'}]));
+assert.throws(()=>directoryEntries(folder,{prefix:'../bad'}));
+assert.throws(()=>directoryEntries([folder[0],folder[0]]));
+assert.equal(mainFromPath('book.ltx'),'book.tex');assert.throws(()=>mainFromPath('chapters/main.tex'));
+assert.ok(unchangedText('a\r\nb\r\n','a\nb\n'));assert.ok(!unchangedText('a\r\nb','a\nc'));
+console.log('Project directory root/prefix, main path and unchanged byte preservation regression passed.');

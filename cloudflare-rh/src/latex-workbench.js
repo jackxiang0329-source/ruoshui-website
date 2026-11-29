@@ -4,7 +4,7 @@ import { checkReplyFormulas, latexProblem, isTemporaryLatexFailure } from '../..
 import { latexRuntimeOrigin, latexRuntimeRelease } from '../../src/services/latexRuntime.ts';
 
 const $=id=>document.getElementById(id);
-import { MAX_MAIN, MAX_FILES, MAX_EXTRAS, MAX_ARCHIVE, safePath, checkPaths, pack, unpack, rootProject, preferredMain, diagnostics, lineRange } from './latex-project.js';
+import { MAX_MAIN, MAX_FILES, MAX_EXTRAS, MAX_ARCHIVE, safePath, checkPaths, pack, unpack, rootProject, preferredMain, diagnostics, lineRange, directoryEntries, unchangedText, mainFromPath } from './latex-project.js';
 import {loadProject,saveProject,deleteProject,validateSnapshot,listCheckpoints,addCheckpoint,readCheckpoint,removeCheckpoint} from './latex-persistence.js';
 import {createPdfView} from './latex-pdf-view.js';
 import {bindEditor} from './latex-editor.js';
@@ -39,7 +39,7 @@ const example=String.raw`\documentclass[11pt,a4paper]{article}
 `;
 const mdExample='# 数学研究札记\n\n对于任意实数 $a,b$，有\n\n$$\n2ab\\le a^2+b^2.\n$$\n\n**证明：** 由 $(a-b)^2\\ge0$ 展开即得。';
 let files=new Map(),active=null,pdfUrl=null,pdfFile=null,logText='',editing=null,pendingZip=null,ioBusy=false;
-const controls=['mode','engine','template','mainFile','source','example','saveDraft','restoreDraft','clearDraft','openMain','extras','directory','clearFiles','compile','downloadSource','downloadTex','importZip','zipMain','applyZip','discardZip','exportZip','exportCompileZip','newFile','newPath','dependencyText','saveDependency','closeDependency','autoSave','previewMode','findQuery','replaceQuery','findNext','replaceAll','snippetChoice','insertSnippet','outlineList','goLine','goLineButton','starterChoice','loadStarter','projectCheck','checkpointName','checkpointList','checkpointSave','checkpointLoad','checkpointDelete','checkpointRefresh','syntaxEnabled','runtimeCheck','assistEnabled','assistList','assistApply','assistClose','lintButton','projectQuery','projectFind','projectIndex','autoCompile','forceCompile'];
+const controls=['mode','engine','template','mainFile','source','example','saveDraft','restoreDraft','clearDraft','openMain','extras','directory','clearFiles','compile','downloadSource','downloadTex','importZip','zipMain','applyZip','discardZip','exportZip','exportCompileZip','newFile','newPath','dependencyText','saveDependency','closeDependency','autoSave','previewMode','findQuery','replaceQuery','findNext','replaceAll','snippetChoice','insertSnippet','outlineList','goLine','goLineButton','starterChoice','loadStarter','projectCheck','checkpointName','checkpointList','checkpointSave','checkpointLoad','checkpointDelete','checkpointRefresh','syntaxEnabled','runtimeCheck','assistEnabled','assistList','assistApply','assistClose','lintButton','projectQuery','projectFind','projectIndex','autoCompile','forceCompile','importFolder','folderKeepRoot','folderPrefix'];
 function status(message){$('status').textContent=message}
 function setBusy(b){if(b)idleCompile.cancel();const editable=b&&active&&!active.probe&&!ioBusy;for(const id of controls)$(id).disabled=b&&!(editable&&['source','saveDraft','autoCompile'].includes(id));$('cancel').disabled=!active;if(!b)$('template').disabled=$('mode').value!=='markdown';for(const b of $('files').querySelectorAll('button'))b.disabled=!!active||ioBusy;if(!b)$('applyZip').disabled=!pendingZip}
 function mainName(){const p=safePath($('mainFile').value.trim());if(p.includes('/')||!p.toLowerCase().endsWith('.tex'))throw Error('主文件名必须为不带目录的 .tex 文件');return p}
@@ -80,18 +80,18 @@ const textFile=p=>/\.(?:tex|ltx|sty|cls|bib|bst|tikz|txt|md|csv|json|cfg|def|fd)
 function jump(field,line){const r=lineRange(field.value,line);field.focus();if(r)field.setSelectionRange(...r);else status('日志行号超出当前文件。')}
 function closeEdit(){clearIndex();editing=null;$('dependencyEditor').hidden=true;$('dependencyText').value='';scheduleSave();editor?.refresh()}
 async function openDependency(path,line){if(ioBusy||active)return;if(editing===path){$('dependencyEditor').closest('details').open=true;if(line)jump($('dependencyText'),line);else $('dependencyText').focus();return}if(editing){if(!confirm('放弃当前未保存的子文件编辑？'))return;clearIndex()}const f=files.get(path);if(!f||!textFile(path)||f.size>MAX_MAIN){status('仅支持编辑 1 MiB 内的 UTF-8 文本依赖。');return}ioBusy=true;setBusy(true);try{const value=decoder.decode(await f.arrayBuffer());editing=path;$('dependencyName').textContent=path;$('dependencyText').value=value;$('dependencyEditor').hidden=false;$('dependencyEditor').closest('details').open=true;scheduleSave();}catch(e){status('无法打开文本：'+e.message)}finally{ioBusy=false;setBusy(false);if(editing===path){if(line)jump($('dependencyText'),line);else $('dependencyText').focus()}}}
-function checkProject(next){checkPaths([mainName(),...next.keys()]);if(next.size>MAX_FILES||[...next.values()].reduce((s,f)=>s+f.size,0)>MAX_EXTRAS)throw Error('依赖超过 100 个或合计 20 MiB。')}
+function checkProject(next,main=mainName()){checkPaths([main,...next.keys()]);if(next.size>MAX_FILES||[...next.values()].reduce((s,f)=>s+f.size,0)>MAX_EXTRAS)throw Error('依赖超过 100 个或合计 20 MiB。')}
 function drawFiles(){
  clearIndex();const root=$('files');root.replaceChildren();
  for(const [path,file] of files){
   const li=document.createElement('li'),b=document.createElement('button');
   li.append(document.createTextNode(path+' · '+file.size.toLocaleString('zh-CN')+' B '));
-  b.type='button';b.textContent='移除';b.disabled=!!active;b.onclick=()=>{if(active)return;if(editing===path&&!confirm('移除正在编辑的文件？'))return;if(editing===path)closeEdit();files.delete(path);drawFiles();invalidate()};li.append(b);if(textFile(path)&&file.size<=MAX_MAIN){const edit=document.createElement('button');edit.type='button';edit.textContent='编辑';edit.disabled=!!active||ioBusy;edit.onclick=()=>openDependency(path);li.append(edit)}root.append(li);
+  const get=document.createElement('button');get.type='button';get.textContent='下载';get.disabled=!!active||ioBusy;get.onclick=()=>{if(active||ioBusy)return;download(file,path.split('/').at(-1),file.type||'application/octet-stream')};li.append(get);b.type='button';b.textContent='移除';b.disabled=!!active||ioBusy;b.onclick=()=>{if(active)return;if(editing===path&&!confirm('移除正在编辑的文件？'))return;if(editing===path)closeEdit();files.delete(path);drawFiles();invalidate()};li.append(b);if(textFile(path)&&file.size<=MAX_MAIN){const edit=document.createElement('button');edit.type='button';edit.textContent='编辑';edit.disabled=!!active||ioBusy;edit.onclick=()=>openDependency(path);li.append(edit)}root.append(li);
  }
 }
 function addFiles(list,directory){
  try{
-  const next=new Map(files);for(const file of list){const name=safePath(directory?file.webkitRelativePath.split('/').slice(1).join('/')||file.name:file.name);if(name===mainName()||next.has(name))throw Error('项目中存在同名文件：'+name);next.set(name,file)}
+  const next=new Map(files);const incoming=directory?directoryEntries(list,{keepRoot:$('folderKeepRoot').checked,prefix:$('folderPrefix').value.trim()}):Array.from(list,file=>[safePath(file.name),file]);for(const [name,file] of incoming){if(name===mainName()||next.has(name))throw Error('项目中存在同名文件：'+name);next.set(name,file)}
   checkProject(next);
   files=next;drawFiles();invalidate();
  }catch(e){status(e.message)}
@@ -219,30 +219,39 @@ async function initializeStorage(){
 }
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'&&dirty&&$('autoSave').checked)void persist(false)});
 window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue=''}});
-$('openMain').onchange=async e=>{const f=e.target.files?.[0];e.target.value='';if(!f||active||ioBusy)return;if(f.size>MAX_MAIN){status('主文件超过 1 MiB。');return}try{if(!confirm('打开文件并替换当前正文？'))return;ioBusy=true;setBusy(true);const body=await f.text();if(new TextEncoder().encode(body).length>MAX_MAIN)throw Error('正文超过 1 MiB。');const mode=/\.(?:md|txt)$/i.test(f.name)?'markdown':'tex';const name=safePath(f.name.replace(/\.[^.]+$/,'.tex'));if(name.includes('/'))throw Error('文件名无效');$('source').value=body;$('mode').value=mode;$('mainFile').value=name;$('template').disabled=mode!=='markdown';invalidate()}catch(err){status(err.message)}finally{ioBusy=false;setBusy(false)}};
+$('openMain').onchange=async e=>{const f=e.target.files?.[0];e.target.value='';if(!f||active||ioBusy)return;if(f.size>MAX_MAIN){status('主文件超过 1 MiB。');return}try{if(!confirm('打开文件并替换当前正文？'))return;ioBusy=true;setBusy(true);const body=decoder.decode(await f.arrayBuffer());if(new TextEncoder().encode(body).length>MAX_MAIN)throw Error('正文超过 1 MiB。');const mode=/\.(?:md|txt)$/i.test(f.name)?'markdown':'tex';const name=mainFromPath(f.name);checkProject(files,name);$('source').value=body;$('mode').value=mode;$('mainFile').value=name;$('template').disabled=mode!=='markdown';invalidate()}catch(err){status(err.message)}finally{ioBusy=false;setBusy(false)}};
 for(const id of ['extras','directory'])$(id).onchange=e=>{addFiles(e.target.files,id==='directory');e.target.value=''};
 $('clearFiles').onclick=()=>{if(!confirm('清除所有项目依赖？'))return;closeEdit();files.clear();drawFiles();invalidate()};
-$('newFile').onclick=()=>{try{const path=safePath($('newPath').value.trim());if(!textFile(path))throw Error('请输入受支持的文本文件名，例如 sections/proof.tex。');const next=new Map(files);checkPaths([mainName(),...next.keys(),path]);next.set(path,new File([''],path.split('/').at(-1),{type:'text/plain'}));checkProject(next);files=next;$('newPath').value='';drawFiles();invalidate();openDependency(path)}catch(e){status(e.message)}};
+$('newFile').onclick=()=>{try{if(editing)throw Error('请先保存或关闭当前子文件，再新建。');const path=safePath($('newPath').value.trim());if(!textFile(path))throw Error('请输入受支持的文本文件名，例如 sections/proof.tex。');const next=new Map(files);checkPaths([mainName(),...next.keys(),path]);next.set(path,new File([''],path.split('/').at(-1),{type:'text/plain'}));checkProject(next);files=next;$('newPath').value='';drawFiles();invalidate();openDependency(path)}catch(e){status(e.message)}};
 $('closeDependency').onclick=()=>{if(confirm('关闭子文件编辑？未保存修改会丢失。'))closeEdit()};
-$('saveDependency').onclick=()=>{try{if(!editing||!files.has(editing))throw Error('未选择子文件');const value=$('dependencyText').value;if(enc.encode(value).length>MAX_MAIN)throw Error('子文件超过 1 MiB');const next=new Map(files);next.set(editing,new File([value],editing.split('/').at(-1),{type:'text/plain'}));checkProject(next);files=next;closeEdit();drawFiles();invalidate();status('子文件已保存至当前工程。')}catch(e){status(e.message)}};
+$('saveDependency').onclick=async()=>{if(active||ioBusy)return;ioBusy=true;setBusy(true);try{if(!editing||!files.has(editing))throw Error('未选择子文件');const value=$('dependencyText').value;if(enc.encode(value).length>MAX_MAIN)throw Error('子文件超过 1 MiB');const original=files.get(editing);if(unchangedText(decoder.decode(await original.arrayBuffer()),value)){closeEdit();status('子文件内容未变，保留原始文件字节（含 BOM/CRLF）。');return}const next=new Map(files);next.set(editing,new File([value],editing.split('/').at(-1),{type:'text/plain'}));checkProject(next);files=next;closeEdit();drawFiles();invalidate();status('子文件已保存至当前工程。')}catch(e){status(e.message)}finally{ioBusy=false;setBusy(false)}};
 function clearZip(){pendingZip=null;$('zipPicker').hidden=true;$('zipMain').replaceChildren();$('applyZip').disabled=true}
 $('discardZip').onclick=clearZip;
+function stageImport(entries,label){
+ const candidates=entries.filter(([p,v])=>!p.includes('/')&&/\.(?:tex|md|ltx)$/i.test(p)&&v.length<=MAX_MAIN).filter(([,v])=>{try{decoder.decode(v);return true}catch{return false}});
+ if(!candidates.length)throw Error('没有可读取的根目录 UTF-8 主文件；请选择实际工程根目录。嵌套主文件请使用高级编译器，避免擅自改写相对路径。');
+ for(const [p] of candidates){const option=document.createElement('option');option.value=p;option.textContent=p;$('zipMain').append(option)}
+ $('zipMain').value=preferredMain(candidates);
+ pendingZip=entries;$('zipPicker').hidden=false;status(label+' 已读取。请选择主文件，再确认替换当前工程。');
+}
 $('importZip').onchange=async e=>{
  const f=e.target.files?.[0];e.target.value='';if(!f||active||ioBusy)return;
  clearZip();ioBusy=true;setBusy(true);
- try{if(f.size>MAX_ARCHIVE)throw Error('ZIP 超过 22 MiB。');status('正在读取 ZIP 工程…');const entries=rootProject(await unpack(new Uint8Array(await f.arrayBuffer())));
-  const candidates=entries.filter(([p,v])=>!p.includes('/')&&/\.(?:tex|md|ltx)$/i.test(p)&&v.length<=MAX_MAIN);
-  if(!candidates.length)throw Error('没有可用的根目录 .tex / .ltx / .md 主文件。');
-  for(const [p] of candidates){const option=document.createElement('option');option.value=p;option.textContent=p;$('zipMain').append(option)}
-  $('zipMain').value=preferredMain(candidates);
-  pendingZip=entries;$('zipPicker').hidden=false;status('ZIP 已读取。请选择主文件，再确认替换当前工程。');
- }catch(err){clearZip();status('ZIP 导入失败：'+err.message)}finally{ioBusy=false;setBusy(false)}
+ try{if(f.size>MAX_ARCHIVE)throw Error('ZIP 超过 22 MiB。');status('正在读取 ZIP 工程…');stageImport(rootProject(await unpack(new Uint8Array(await f.arrayBuffer()))),'ZIP 工程')}
+ catch(err){clearZip();status('ZIP 导入失败：'+err.message)}finally{ioBusy=false;setBusy(false)}
+};
+$('importFolder').onchange=async e=>{
+ const list=Array.from(e.target.files||[]);e.target.value='';if(!list.length||active||ioBusy)return;
+ clearZip();ioBusy=true;setBusy(true);
+ try{const items=directoryEntries(list);if(items.length>MAX_FILES+1||items.reduce((n,[,f])=>n+f.size,0)>MAX_MAIN+MAX_EXTRAS)throw Error('工程文件数量或大小超限。');
+  const entries=await Promise.all(items.map(async([path,f])=>[path,new Uint8Array(await f.arrayBuffer())]));stageImport(entries,'目录工程');
+ }catch(err){clearZip();status('目录导入失败：'+err.message)}finally{ioBusy=false;setBusy(false)}
 };
 $('applyZip').onclick=()=>{
- try{if(!pendingZip)return;const path=$('zipMain').value,entry=pendingZip.find(([p])=>p===path);if(!entry)throw Error('请选择主文件');const source=decoder.decode(entry[1]);const name=safePath(path.replace(/\.[^.]+$/,'.tex'));const next=new Map(pendingZip.filter(([p])=>p!==path).map(([p,v])=>[p,new File([v],p.split('/').at(-1))]));
+ if(active||ioBusy)return;try{if(!pendingZip)return;const path=$('zipMain').value,entry=pendingZip.find(([p])=>p===path);if(!entry)throw Error('请选择主文件');const source=decoder.decode(entry[1]);const name=mainFromPath(path);const next=new Map(pendingZip.filter(([p])=>p!==path).map(([p,v])=>[p,new File([v],p.split('/').at(-1))]));
   checkPaths([name,...next.keys()]);if(next.size>MAX_FILES||[...next.values()].reduce((s,f)=>s+f.size,0)>MAX_EXTRAS)throw Error('工程依赖超限');
   if(!confirm('替换当前主文件及全部依赖？请先备份重要稿件。'))return;
-  closeEdit();files=next;$('source').value=source;$('mainFile').value=name;$('mode').value=/\.md$/i.test(path)?'markdown':'tex';clearZip();drawFiles();setBusy(false);invalidate();status('ZIP 工程已导入。请核对引擎和模板设置。');
+  closeEdit();files=next;$('source').value=source;$('mainFile').value=name;$('mode').value=/\.md$/i.test(path)?'markdown':'tex';clearZip();drawFiles();setBusy(false);invalidate();status('工程已导入。请核对引擎和模板设置。');
  }catch(e){status('无法导入：'+e.message)}
 };
 $('exportZip').onclick=async()=>{
