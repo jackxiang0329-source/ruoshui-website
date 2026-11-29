@@ -293,4 +293,49 @@ with sync_playwright() as p:
     page.check("#autoSave")
     expect(page.locator("#saveInfo")).to_contain_text("本机工程已保存",timeout=30000)
     print("IndexedDB autosave, reload restore and explicit local-data clearing verified",flush=True)
+    # Opt-in acceptance: a unique test-only .sty must exist ONLY on the remote service.
+    # No fake responses or package bytes injected by Playwright.
+    if os.environ.get("RHMATH_TEST_REMOTE") == "1":
+        import hashlib
+        import json
+        canary="rhmath-remote-acceptance.sty"
+        marker="RHMathRemotePackageMarker2026"
+        expected=("\\NeedsTeXFormat{LaTeX2e}\n\\ProvidesPackage{rhmath-remote-acceptance}\n\\newcommand{\\RHMathRemoteMarker}{"+marker+"}\n\\endinput\n").encode("ascii")
+        with urlopen(base+"/rhmath-texlive/0/rhmath-health.json",timeout=10) as response:
+            health=json.load(response)
+            assert health["release"]==2026 and health["protocol"]==1
+        for engine in ("pdf","xe","lua"):
+            target=base+"/rhmath-texlive/"+engine+"/26/"+canary
+            with urlopen(target,timeout=10) as response:
+                assert response.headers.get("fileid")==canary
+                assert response.read(len(expected)+1)==expected, "Canary resource does not match expected bytes"
+            # A fresh context avoids local project or browser package cache contamination.
+            remote_context=browser.new_context(accept_downloads=True,service_workers="block")
+            remote_context.route("**/*",lambda route:route.continue_() if route.request.url.startswith(base+"/") else route.abort())
+            remote_page=remote_context.new_page()
+            remote_page.on("dialog",lambda dialog:dialog.accept())
+            try:
+                remote_page.goto(url,wait_until="domcontentloaded")
+                expect(remote_page.locator("#status")).to_have_text("样例就绪",timeout=10000)
+                remote_page.fill("#source",r"\documentclass{article}\usepackage{rhmath-remote-acceptance}\begin{document}\RHMathRemoteMarker\end{document}")
+                remote_page.select_option("#engine",engine)
+                remote_page.select_option("#collection","basic")
+                remote_page.click("#compile")
+                expect(remote_page.locator("#compile")).to_be_enabled(timeout=310000)
+                expect(remote_page.locator("#download")).to_be_hidden()
+                expect(remote_page.locator("#warningList")).to_contain_text(canary)
+                remote_page.check("#remotePackages")
+                expect(remote_page.locator("#remoteInfo")).to_contain_text("资源服务预检通过",timeout=15000)
+                expect(remote_page.locator("#remotePackages")).to_be_checked()
+                def is_canary(response):
+                    return response.status==200 and response.url in (target,target[:-4])
+                with remote_page.expect_response(is_canary,timeout=310000) as observed:
+                    compile_pdf(remote_page,engine,"basic",(marker,),allow_review=True)
+                actual=observed.value
+                assert actual.headers.get("fileid")==canary
+                assert hashlib.sha256(actual.body()).digest()==hashlib.sha256(expected).digest()
+                expect(remote_page.locator("#compileInfo")).to_contain_text("不缓存结果")
+                print(engine,"remote-only canary compiled; observed actual resource response and PDF marker",flush=True)
+            finally:
+                remote_context.close()
     browser.close()
