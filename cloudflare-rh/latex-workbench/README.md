@@ -55,3 +55,5 @@ curl -f http://127.0.0.1:4173/texlyre/
 高级快速编译器使用独立编译快照：冻结主文件内容、引擎、宏包集、文献/索引设置及编辑代数，并复制子文件字节避免 Worker 转移缓冲区影响本地保存。编译时当前文件（普通编辑器/CodeMirror）与手动保存仍可用；文件切换、结构调整、引擎及工程导入保持锁定。发生修改后旧 PDF、日志、SyncTeX 不发布，需重新编译；无并发或自动追加编译。新增快照、非法 UTF-8、配置、缓冲区隔离和旧任务回归测试；真实浏览器仍待验收。
 
 高级快速编译器新增默认关闭的空闲自动编译（5 秒防抖；输入法组合期间暂停；编辑旧快照时合并修改；取消关闭自动模式）。仅复用同一会话中完全未改动工程代数的上次成功 PDF/SyncTeX/日志，缓存上限 30 MiB，复制结果以避免缓冲区转移或修改；源文件或设置变化立即失效，撤销恢复也重新编译。强制重新编译跳过结果缓存。不是引擎级增量编译，也不保留跨会话 PDF。真实浏览器回归尚未运行。
+
+BusyTeX 接口复核：TeXlyre 固定提交 `697759981a2a7291fdd3855ea6e09cc6ca5c7723` 的 package-lock 锁定 1.4.1；对应上游源码 `TeXlyre/texlyre-busytex@61b83cde2836d42cf941f6559d36c9678d52cbf2` 声明 `mainTexPath`、`biber`、`shellEscape` 与 `synctex`（源码版本号 1.4.1，不等于已核对 npm tarball 字节）。高级版采用与 TeXlyre 一致的 combined WASM，三引擎由各自 wrapper 选择 driver，不配置远程宏包 endpoint 或 shell handler。构建检查 combined JS/WASM、三个宏包入口与 Biber JS/WASM/data。增加当前资源下载进度（不是整个工程进度）、SyncTeX 实际格式下载与缺失提示、PDF 非标准 userUnit 坐标拦截及 ICC 资源。真实 WASM 构建与浏览器测试仍待执行，不能保证字体包完整。

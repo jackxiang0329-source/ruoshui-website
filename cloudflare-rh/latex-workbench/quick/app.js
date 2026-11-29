@@ -5,6 +5,7 @@ import {addProfile,readProfile,quickEngine} from "./project-profile.mjs";
 import {loadProject,saveProject,clearProject,revisionOf,autoPreference,hasUnsavedChanges} from "./persistence.mjs";
 import "./style.css";
 import {bindSyncView} from "./sync-view.js";
+import {runnerOptions,compileOptions,progressText,syncArtifact} from "./busytex-contract.mjs";
 import {rememberResult,cachedResult,idleScheduler,needsFollowup} from "./compile-session.mjs";
 const $=id=>document.getElementById(id),enc=new TextEncoder(),dec=new TextDecoder();
 const sample="\\documentclass{article}\n\\usepackage{amsmath}\n\\begin{document}\n\\[\\sum_{k=1}^n k=\\frac{n(n+1)}2.\\]\n\\end{document}\n";
@@ -43,7 +44,7 @@ async function refreshProfessional(){
 $("professionalToggle").onchange=()=>{if(job||loading)return;void refreshProfessional()};
 function focusSource(from,to=from){if(professional)professional.focusRange(from,to);else{$("source").focus();$("source").setSelectionRange(from,to)}}
 const syncView=bindSyncView({root:$("syncPanel"),canvas:$("syncCanvas"),info:$("syncInfo"),prev:$("syncPrev"),next:$("syncNext"),forward:$("syncForward"),currentSource:()=>({path:editing,line:professional?professional.line():$("source").value.slice(0,$("source").selectionStart).split("\n").length}),onSource:p=>{if(job||loading)return;try{save();editFile(p.path);const range=lineRange($("source").value,p.line);if(!range)throw Error("定位行号超出源码");focusSource(...range);status("已近似定位 "+p.path+":"+p.line)}catch(e){status(e.message)}}});
-function clearOutput(){syncView.clear();for(const u of urls)URL.revokeObjectURL(u);urls=[];$("preview").removeAttribute("src");for(const k of ["download","synctex","logDownload"]){$(k).hidden=true;$(k).removeAttribute("href")}$("log").textContent="";$("diagnostics").replaceChildren()}
+function clearOutput(){$("resourceProgress").textContent="";$("artifactInfo").textContent="";syncView.clear();for(const u of urls)URL.revokeObjectURL(u);urls=[];$("preview").removeAttribute("src");for(const k of ["download","synctex","logDownload"]){$(k).hidden=true;$(k).removeAttribute("href")}$("log").textContent="";$("diagnostics").replaceChildren()}
 function save(){if(editing&&files.has(editing)&&editChanged(baseline,$("source").value)){const bytes=enc.encode($("source").value);const rows=[...files].map(([path,content])=>({path,content:path===editing?bytes:content}));validate(rows,selected);files.set(editing,bytes);baseline=$("source").value;}}
 function show(main){selected=main;$("main").replaceChildren(...[...files.keys()].filter(x=>/\.tex$/i.test(x)).map(x=>new Option(x,x)));$("main").value=main;const editable=[...files.keys()].filter(x=>/\.(tex|bib|cls|sty|bst|txt|tikz|csv|md|ltx)$/i.test(x));$("edit").replaceChildren(...editable.map(x=>new Option(x,x)));editFile(main);$("tree").textContent=[...files.keys()].sort().join("\n")}
 function editFile(path){const text=new TextDecoder("utf-8",{fatal:true}).decode(files.get(path));editing=path;$("edit").value=path;$("source").value=text;baseline=$("source").value;void refreshProfessional();}
@@ -107,7 +108,7 @@ function renderDiagnostics(log){
     const li=document.createElement("li");li.append(button);return li;
   });$("diagnostics").replaceChildren(...nodes);
 }
-function blobLink(id,bytes,mime){const url=URL.createObjectURL(new Blob([bytes],{type:mime}));urls.push(url);$(id).href=url;const stem=selected.split("/").pop().replace(/\.tex$/i,"");$(id).download=stem+({download:".pdf",synctex:".synctex.gz",logDownload:".log"}[id]);$(id).hidden=false;return url}
+function blobLink(id,bytes,mime,suffix=null){const url=URL.createObjectURL(new Blob([bytes],{type:mime}));urls.push(url);$(id).href=url;const stem=selected.split("/").pop().replace(/\.tex$/i,"");$(id).download=stem+(suffix||{download:".pdf",synctex:".synctex.gz",logDownload:".log"}[id]);$(id).hidden=false;return url}
 $("recommendProfile").onclick=()=>{if(job||loading)return;try{save();const children=[...files].filter(([path,content])=>path!==selected&&/\.(tex|ltx|sty|cls)$/i.test(path)&&content.byteLength<=1024*1024).map(([,content])=>dec.decode(content));const p=suggestProjectProfile(dec.decode(files.get(selected)),children);$("profileInfo").textContent=(p.elegant?"检测到 "+p.elegant+"；原版类、字体和依赖须实际提供。":"检测到常见编译需求。")+" 建议："+p.engine+" / "+p.collection+(p.biber?" / Biber":"")+(p.bibtex?" / BibTeX":"")+(p.index?" / MakeIndex":"")+"；仅为静态建议。";if(p.conflict){$("profileInfo").textContent+=" 检测到可能冲突的文献后端；请手动选择 BibTeX 或 Biber。";return}if(!confirm("应用建议编译设置？不会自动开始编译。"))return;for(const key of ["engine","collection"])$(key).value=p[key];for(const key of ["biber","bibtex","index"])$(key).checked=p[key];invalidate();schedulePersist()}catch(e){status(e.message)}};
 function terminate(runner){try{runner?.terminate()}catch{}}
 function abortJob(current,message){if(!current||current.cancelled)return;current.cancelled=true;terminate(current.runner);current.reject(Error(message))}
@@ -116,7 +117,7 @@ function publishResult(result,paths,main,reused=false){
  const log=String(result.log||"");$("log").textContent=log.slice(-150000);blobLink("logDownload",log,"text/plain;charset=utf-8");renderDiagnostics(log);
  if(!pdfOK(result))throw Error("编译失败，退出码："+result.exitCode+"；请检查日志");
  $("preview").src=blobLink("download",result.pdf,"application/pdf");
- if(result.synctex?.byteLength){const bytes=result.synctex instanceof Uint8Array?result.synctex:new Uint8Array(result.synctex);blobLink("synctex",bytes,"application/gzip");void syncView.open(result.pdf,bytes,paths,main)}
+ const sync=syncArtifact(result.synctex);if(sync){blobLink("synctex",sync.bytes,sync.mime,sync.suffix);$("artifactInfo").textContent="已返回真实 SyncTeX 文件；定位预览仍需解析成功。";void syncView.open(result.pdf,sync.bytes,paths,main)}else $("artifactInfo").textContent="PDF 已生成，但引擎未返回 SyncTeX 数据；本次不能进行源码定位。";
  status("真实 PDF 已生成："+result.pdf.byteLength+" 字节"+(reused?"（复用未修改工程的上次成功结果）":""));
  $("compileInfo").textContent=reused?"未重新运行 TeX；可选择强制重新编译。":"本次真实引擎编译完成。";
 }
@@ -127,14 +128,14 @@ async function compile(force=false){
   const previous=force?null:cachedResult(resultCache,editGeneration);
   if(previous){publishResult(previous,[...files.keys()],selected,true);return}
   const snapshot=compileSnapshot(files,selected,{engine:$("engine").value,collection:$("collection").value,biber:$("biber").checked,bibtex:$("bibtex").checked,index:$("index").checked},editGeneration);
-  const {engine,collection,biber,bibtex,index}=snapshot.settings,classes={xe:XeLatex,pdf:PdfLatex,lua:LuaLatex},modes={xe:"xetex",pdf:"pdftex",lua:"luahbtex"};
-  const base="/texlyre/core/busytex",runner=new BusyTexRunner({busytexBasePath:base,engineMode:modes[engine],preloadDataPackages:[base+"/texlive-"+collection+".js"]});
+  const {engine,collection}=snapshot.settings,classes={xe:XeLatex,pdf:PdfLatex,lua:LuaLatex};
+  const runner=new BusyTexRunner(runnerOptions(collection,p=>{if(current&&job===current&&!current.cancelled)$("resourceProgress").textContent=progressText(p)}));
   let reject;const cancellation=new Promise((_,r)=>{reject=r});current={runner,reject,cancelled:false,snapshot};job=current;busy(true);status("加载真实 WebAssembly 引擎…");
   timer=setTimeout(()=>abortJob(current,"编译或加载超时（5分钟）"),300000);
   const result=await Promise.race([(async()=>{
-   await runner.initialize(true);if(current.cancelled)throw Error("已停止");
+   await runner.initialize(true);if(current.cancelled)throw Error("已停止");$("resourceProgress").textContent="编译资源初始化完成。";
    status(currentCompile(current,job,editGeneration)?"正在编译当前快照…":"正在编译旧快照…");
-   return new classes[engine](runner).compile({input:snapshot.input,mainTexPath:snapshot.main,additionalFiles:snapshot.additionalFiles,biber,bibtex,makeindex:index,rerun:true,shellEscape:false,verbose:"info"})
+   return new classes[engine](runner).compile(compileOptions(snapshot))
   })(),cancellation]);
   if(!currentCompile(current,job,editGeneration)){
    status(pdfOK(result)?"旧快照编译成功；当前稿件已修改，未发布旧 PDF。请重新编译。":"旧快照编译失败；当前稿件已修改，未显示旧日志。请重新编译。");return
@@ -142,7 +143,7 @@ async function compile(force=false){
   resultCache=rememberResult(result,editGeneration,pdfOK);
   publishResult(result,snapshot.paths,snapshot.main);
  }catch(e){if(current&&!current.cancelled&&!currentCompile(current,job,editGeneration))status("旧快照未完成；当前稿件未受影响，请重新编译。");else status(e.message)}
- finally{clearTimeout(timer);terminate(current?.runner);const next=needsFollowup(current,editGeneration,$("autoCompile").checked);if(job===current)job=null;busy(false);if(next)queueCompile()}
+ finally{clearTimeout(timer);if(current)$("resourceProgress").textContent="";terminate(current?.runner);const next=needsFollowup(current,editGeneration,$("autoCompile").checked);if(job===current)job=null;busy(false);if(next)queueCompile()}
 }
 $("compile").onclick=()=>void compile(false);
 $("forceCompile").onclick=()=>void compile(true);

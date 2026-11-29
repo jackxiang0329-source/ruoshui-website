@@ -89,6 +89,15 @@ with sync_playwright() as p:
     compile_pdf(page,"xe","extra",("数学证明与交叉引用","TikZ","TheTeXbook"))
     expect(page.locator("#download")).to_have_attribute("download","main.pdf")
     expect(page.locator("#synctex")).to_be_visible(timeout=10000)
+    expect(page.locator("#artifactInfo")).to_contain_text("真实 SyncTeX")
+    with page.expect_download() as syn:
+        page.click("#synctex")
+    sync_bytes=Path(syn.value.path()).read_bytes()
+    if sync_bytes.startswith(b"\x1f\x8b"):
+        import gzip
+        sync_bytes=gzip.decompress(sync_bytes)
+    assert b"SyncTeX Version:1" in sync_bytes
+    assert b"sections/proof.tex" in sync_bytes
     expect(page.locator("#syncCanvas canvas")).to_have_count(1,timeout=30000)
     page.select_option("#edit","sections/proof.tex")
     page.locator("#source").evaluate("(el)=>{const p=el.value.split('\\n').slice(0,2).join('\\n').length+1;el.setSelectionRange(p,p)}")
