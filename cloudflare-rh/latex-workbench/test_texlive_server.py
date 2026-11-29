@@ -1,8 +1,10 @@
 """Resource audit tests: synthetic fixtures test protocol, not actual TeX compilation."""
 import tempfile
+import threading
+from urllib.request import urlopen
 import unittest
 from pathlib import Path
-from texlive_server import FONT_GROUPS, FANDOL, REQUIRED, build_index, font_audit, font_catalog, readiness
+from texlive_server import FONT_GROUPS, FANDOL, REQUIRED, build_index, font_audit, font_catalog, readiness, engine_index, ResourceServer
 
 
 def record(name, face=0):
@@ -69,6 +71,30 @@ class FontAuditTests(unittest.TestCase):
         self.release.write_text("TeX Live (https://tug.org/texlive) version 2025\n", encoding="utf-8")
         with self.assertRaisesRegex(ValueError, "2026"):
             self.check()
+
+
+    def test_engine_specific_duplicate_lookup(self):
+        for name in ("cslatex", "generic", "latex", "latex-dev", "xelatex", "lualatex"):
+            folder = self.root / "tex" / name
+            folder.mkdir()
+            (folder / "sample.sty").write_text(name, encoding="ascii")
+        collisions = {}
+        index = build_index(self.root, collisions)
+        indexes = {engine: engine_index(index, collisions, self.root, engine) for engine in ("xe", "pdf", "lua")}
+        with ResourceServer(("127.0.0.1", 0), index, engine_indexes=indexes) as server:
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            try:
+                base = f"http://127.0.0.1:{server.server_port}"
+                for engine, expected in (("xe", b"xelatex"), ("pdf", b"latex"), ("lua", b"lualatex")):
+                    with urlopen(base + f"/{engine}/26/sample", timeout=5) as response:
+                        self.assertEqual(response.read(), expected)
+                        self.assertEqual(response.headers["fileid"], "sample.sty")
+                with urlopen(base + "/26/sample.sty", timeout=5) as response:
+                    self.assertEqual(response.read(), index["sample.sty"].read_bytes())
+            finally:
+                server.shutdown()
+                thread.join(timeout=5)
 
 
 if __name__ == "__main__":
