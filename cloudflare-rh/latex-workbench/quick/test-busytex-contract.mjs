@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {runnerOptions,compileOptions,progressText,syncArtifact,standardPage,previewGeometry,previewPage,resultWarnings,boundedLog,resultReport,reusableResult} from './busytex-contract.mjs';
+import {runnerOptions,compileOptions,progressText,syncArtifact,standardPage,previewGeometry,previewPage,resultWarnings,boundedLog,resultReport,reusableResult,passReport,resultQualityWarnings} from './busytex-contract.mjs';
 const progress=()=>{},r=runnerOptions('extra',progress);
 assert.equal(r.engineMode,'combined');assert.deepEqual(r.preloadDataPackages,['/texlyre/core/busytex/texlive-extra.js']);assert.equal(r.onDownloadProgress,progress);assert.deepEqual(r.catalogDataPackages,[]);
 assert.throws(()=>runnerOptions('../bad',progress));
@@ -36,3 +36,19 @@ assert.equal(boundedLog('x'.repeat(500),100).truncated,true);
 assert.ok(!boundedLog('x'.repeat(500),100).text.includes('xxx'));
 assert.ok(resultReport({error:'network failed'}).download.includes('network failed'));
 console.log('Advanced bounded diagnostics and conservative PDF reuse passed.');
+
+assert.equal(r.initRetries,0);
+const passes=[{cmd:'xelatex main.tex',exit_code:0,missfontlog:'',aux:'PRIVATE-AUX-MARKER'},{cmd:'biber main',exit_code:2,missfontlog:''},{cmd:'xelatex main.tex',exit_code:0,missfontlog:'font diagnostic'}];
+const pass=passReport(passes);
+assert.ok(pass.text.includes('biber main | 退出码：2'));
+assert.ok(pass.text.includes('font diagnostic'));
+assert.ok(!pass.text.includes('PRIVATE-AUX-MARKER'));
+assert.deepEqual(pass.warnings.map(x=>x.code),['pass-exit','pass-font']);
+assert.equal(reusableResult({log:clean,logs:passes}),false);
+assert.equal(reusableResult({log:clean,logs:[passes[0]]}),true);
+assert.equal(resultQualityWarnings({log:clean,logs:[]}).length,0);
+assert.ok(passReport(Array(65).fill(passes[0])).warnings.some(x=>x.code==='passes-truncated'));
+assert.ok(passReport([null]).warnings.some(x=>x.code==='pass-invalid'));
+assert.ok(passReport([{cmd:'unknown'}]).warnings.some(x=>x.code==='pass-exit'));
+assert.equal(passReport(undefined).text,'');
+console.log('Real BusyTeX pass records, font diagnostics and bounded summaries passed.');
