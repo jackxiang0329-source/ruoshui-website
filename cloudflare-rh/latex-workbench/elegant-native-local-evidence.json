@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "scope": "本机原生 XeLaTeX 实际尝试；非 WASM、非 Cloudflare",
+  "template": "ElegantPaper",
+  "tag": "v0.12",
+  "commit": "366d1e095a595b812b9a76bef1b6e245fbe417b3",
+  "classBlob": "5f9d78c2dd33e724789dc4411b95327bea4ea64a",
+  "classSha256": "29370455a0cdf0af94039a6483ba1433f5b067666771b0f96c4cca0159830173",
+  "classBytes": 10679,
+  "classUnmodified": true,
+  "fixtureGitBlobs": {
+    "main.tex": "b650f66da08297d2517fecffd5d1b3347b20a585",
+    "sections/proof.tex": "f66d61ca2897e6809c228246787ac36084da6d63",
+    "references.bib": "a37f234167da00748cd9467e05ca41a337c3e8fe"
+  },
+  "engine": "XeTeX 3.141592653-2.6-0.999996 (TeX Live 2025/dev/Debian)",
+  "biber": "2.20 (存在，但未运行)",
+  "command": "latexmk -norc -xelatex -halt-on-error -interaction=nonstopmode -no-shell-escape main.tex",
+  "exitCode": 12,
+  "pass": false,
+  "stage": "first-xelatex-pass",
+  "error": "Package fontspec Error: The font \"texgyretermes-regular\" cannot be found;",
+  "logSha256": "c2227b94cccd16905e5c5d867f6bdb77887cc98f9f43d223bd85d716ef4d2446",
+  "kpsewhich": {
+    "texgyretermes-regular.otf": false,
+    "texgyreheros-regular.otf": false,
+    "TeXGyreTermesX-Regular.otf": true,
+    "FandolSong-Regular.otf": true
+  },
+  "pdfGenerated": false,
+  "otherTemplates": "未运行 ElegantBook、ElegantNote 实编",
+  "limitations": "原版类字节只用于本地验收，不随 RHMath 分发；本机未安装 fonts-texgyre，网络无法取得字体包。"
+}

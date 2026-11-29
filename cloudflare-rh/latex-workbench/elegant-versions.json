@@ -8,7 +8,17 @@
       "classFile": "elegantbook.cls",
       "classBlob": "2a763da7d4fc4237df0861c9803fcd37031125f1",
       "repository": "https://github.com/ElegantLaTeX/ElegantBook",
-      "license": "LPPL-1.3c"
+      "license": "LPPL-1.3c",
+      "requiredXeFonts": [
+        "TeXGyreTermesX-Regular.otf",
+        "TeXGyreTermesX-Bold.otf",
+        "TeXGyreTermesX-Italic.otf",
+        "TeXGyreTermesX-BoldItalic.otf",
+        "texgyreheros-regular.otf",
+        "texgyreheros-bold.otf",
+        "texgyreheros-italic.otf",
+        "texgyreheros-bolditalic.otf"
+      ]
     },
     {
       "name": "ElegantNote",
@@ -17,7 +27,17 @@
       "classFile": "elegantnote.cls",
       "classBlob": "f1edb8d79916ce50418d3e600c94431e8eacd331",
       "repository": "https://github.com/ElegantLaTeX/ElegantNote",
-      "license": "LPPL-1.3c"
+      "license": "LPPL-1.3c",
+      "requiredXeFonts": [
+        "texgyretermes-regular.otf",
+        "texgyretermes-bold.otf",
+        "texgyretermes-italic.otf",
+        "texgyretermes-bolditalic.otf",
+        "texgyreheros-regular.otf",
+        "texgyreheros-bold.otf",
+        "texgyreheros-italic.otf",
+        "texgyreheros-bolditalic.otf"
+      ]
     },
     {
       "name": "ElegantPaper",
@@ -26,7 +46,17 @@
       "classFile": "elegantpaper.cls",
       "classBlob": "5f9d78c2dd33e724789dc4411b95327bea4ea64a",
       "repository": "https://github.com/ElegantLaTeX/ElegantPaper",
-      "license": "LPPL-1.3c"
+      "license": "LPPL-1.3c",
+      "requiredXeFonts": [
+        "texgyretermes-regular.otf",
+        "texgyretermes-bold.otf",
+        "texgyretermes-italic.otf",
+        "texgyretermes-bolditalic.otf",
+        "texgyreheros-regular.otf",
+        "texgyreheros-bold.otf",
+        "texgyreheros-italic.otf",
+        "texgyreheros-bolditalic.otf"
+      ]
     }
   ]
 }

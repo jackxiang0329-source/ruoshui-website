@@ -1,6 +1,7 @@
 // Advisory diagnostics, not automatic source edits or guarantees of successful compilation.
 const rules=[
  ['missing',/File\s+[`'"]([^`'"\r\n]+)['"`]\s+not found/i, m=>'缺少文件 '+m[1]+'：核对相对路径、大小写、项目附件及宏包。若为 Elegant 类文件，请导入原版模板及其依赖。'],
+ ['elegant-font',/font[^\n]{0,150}(?:texgyretermes|texgyreheros|TeXGyreTermesX)[^\n]{0,150}(?:cannot be found|not found|not loadable)/i,()=> '原版 Elegant 类需要完整 TeX Gyre Termes/Heros 或 TeXGyreTermesX 字体族（含 Regular/Bold/Italic/BoldItalic）。请检查当前引擎字体集合；原生 Debian/Ubuntu 可检查 fonts-texgyre 与 newtx。不要用其他字体文件冒充原字体，也不要修改原版类来掩盖依赖缺失。'],
  ['font',/fontspec error|font[^\n]{0,150}(?:cannot be found|not found|not loadable)|Missing character:/i,()=> '检查中文字体、字体文件及字体名称；Unicode 文稿通常使用 XeLaTeX，不能仅凭 PDF 已生成判断中文是否完整。'],
  ['engine',/requires (?:either )?xetex|XeTeX is required|cannot-use-pdftex|requires xetex or luatex|fontspec requires either XeTeX or LuaTeX/i,()=> '当前文档需要 Unicode TeX 引擎。尝试明确选择 XeLaTeX，并检查字体依赖。'],
  ['lua',/requires (?:only )?luatex|LuaTeX is required|Undefined control sequence[\s\S]{0,180}\\directlua/i,()=> '此文档需要 LuaLaTeX。导出可编译 TeX 工程 ZIP，在独立高级编译器中选择 LuaLaTeX。'],

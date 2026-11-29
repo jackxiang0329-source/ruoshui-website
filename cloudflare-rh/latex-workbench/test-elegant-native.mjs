@@ -2,7 +2,7 @@
 // Only pinned upstream sources and original RHMath fixtures are compiled, never arbitrary user uploads.
 import {readFile,mkdtemp,mkdir,writeFile,cp,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
-import {join,resolve} from 'node:path';
+import {join,resolve,basename} from 'node:path';
 import {spawnSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import assert from 'node:assert/strict';
@@ -17,19 +17,26 @@ function run(cmd,args,cwd,timeout=180000){
 const hash=(bytes)=>createHash('sha256').update(bytes).digest('hex');
 const gitBlob=bytes=>createHash('sha1').update('blob '+bytes.length+'\0').update(bytes).digest('hex');
 const results=[];
+// Fontconfig may find system-installed OTF files that kpsewhich does not list.
+const fc=spawnSync('fc-list',['--format=%{file}\\n'],{encoding:'utf8',timeout:10000,maxBuffer:8*1024*1024});
+const systemFonts=new Set((fc.stdout||'').split(/\r?\n/).filter(Boolean).map(x=>basename(x)));
+function fontPresent(name,cwd){const found=spawnSync('kpsewhich',[name],{cwd,encoding:'utf8',timeout:10000});return (found.status===0&&!!found.stdout.trim())||systemFonts.has(name)}
+const sourceRoot=process.env.RHMATH_ELEGANT_SOURCE_DIR?resolve(process.env.RHMATH_ELEGANT_SOURCE_DIR):null;
 try{
  for(const tool of ['git','latexmk','xelatex','biber','pdftotext'])run(tool,[tool==='pdftotext'?'-v':'--version'],work,10000);
  for(const entry of manifest.templates){
-  const upstream=join(work,entry.name+'-upstream'),project=join(work,entry.name+'-test');
-  await mkdir(upstream);await mkdir(join(project,'sections'),{recursive:true});
+  const upstream=sourceRoot?join(sourceRoot,entry.name):join(work,entry.name+'-upstream'),project=join(work,entry.name+'-test');
+  if(!sourceRoot)await mkdir(upstream);await mkdir(join(project,'sections'),{recursive:true});
   try{
-   run('git',['init','--quiet'],upstream);
+   if(!sourceRoot){run('git',['init','--quiet'],upstream);
    run('git',['remote','add','origin',entry.repository+'.git'],upstream);
    run('git',['fetch','--depth=1','origin',entry.commit],upstream);
-   run('git',['checkout','--detach','FETCH_HEAD'],upstream);
+   run('git',['checkout','--detach','FETCH_HEAD'],upstream);}
    assert.equal(run('git',['rev-parse','HEAD'],upstream),entry.commit);
    const cls=await readFile(join(upstream,entry.classFile));assert.equal(gitBlob(cls),entry.classBlob);
    const license=await readFile(join(upstream,'License'),'utf8');assert.match(license,/LPPL Version 1\.3c/);
+   const missingFonts=entry.requiredXeFonts.filter(name=>!fontPresent(name,project));
+   if(missingFonts.length){results.push({name:entry.name,tag:entry.tag,commit:entry.commit,classBlob:gitBlob(cls),pass:false,stage:'font-preflight',missingFonts});continue}
    await writeFile(join(project,entry.classFile),cls);await writeFile(join(project,'License'),license);
    const name=entry.classFile.replace(/\.cls$/,'');
    await writeFile(join(project,'main.tex'),elegantFixture(name));

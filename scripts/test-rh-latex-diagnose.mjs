@@ -11,3 +11,8 @@ assert.ok(needsArphic(["\\documentclass{article}","\\begin {CJK*} {UTF8} {gbsn}"
 assert.equal(needsArphic(["\\begin{document}"]),false);
 for(const [v,expected] of [["1",1],["12",12],["0",null],["13",null],["1.2",null],["1e1",null],["",null]])assert.equal(validPage(v,12),expected);
 console.log("Compile advice, CJK dependency and PDF page validation passed.");
+
+assert.ok(compileAdvice('', '(fontspec) The font "texgyretermes-regular" cannot be found;').some(x=>x.code==='elegant-font'));
+assert.ok(compileAdvice('', '(fontspec) The font "TeXGyreTermesX-Regular" cannot be found;').some(x=>x.code==='elegant-font'));
+assert.ok(compileAdvice('', '(fontspec) The font "texgyreheros-bolditalic" cannot be found;').some(x=>x.code==='elegant-font'));
+assert.ok(!compileAdvice('', 'Font FandolSong-Regular cannot be found').some(x=>x.code==='elegant-font'));

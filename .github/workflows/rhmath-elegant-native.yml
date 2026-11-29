@@ -15,7 +15,8 @@ jobs:
       - name: Install native TeX dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y texlive-xetex texlive-latex-extra texlive-fonts-recommended texlive-lang-chinese texlive-pictures texlive-science texlive-bibtex-extra biber latexmk poppler-utils texlive-fonts-extra
+          sudo apt-get install -y texlive-xetex texlive-latex-extra texlive-fonts-recommended texlive-lang-chinese texlive-pictures texlive-science texlive-bibtex-extra biber latexmk poppler-utils texlive-fonts-extra fonts-texgyre fontconfig
+          sudo fc-cache -f
       - name: Compile unmodified pinned Elegant classes
         run: node cloudflare-rh/latex-workbench/test-elegant-native.mjs elegant-acceptance.json
       - uses: actions/upload-artifact@v4
