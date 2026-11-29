@@ -73,6 +73,14 @@ try:
         with zipfile.ZipFile(event.value.path()) as z:
             assert z.read("main.tex").decode()==chinese
             assert b"ProofMarker" in z.read("chapters/proof.tex")
+        page.locator("#starterChoice").select_option("book")
+        page.locator("#loadStarter").click()
+        expect(page.locator("#files")).to_contain_text("chapters/chapter01.tex")
+        page.locator("#projectCheck").click()
+        expect(page.locator("#projectCheck")).to_be_enabled(timeout=30000)
+        expect(page.locator("#projectNotes")).not_to_contain_text("未找到明确匹配")
+        book=page.locator("#source").input_value()
+        compile_pdf(page,book,"pdflatex")
         page.locator("#source").fill(r"\documentclass{article}\begin{document}\DefinitelyUndefinedCommand\end{document}")
         page.locator("#compile").click()
         expect(page.locator("#compile")).to_be_enabled(timeout=270000)

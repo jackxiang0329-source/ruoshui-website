@@ -8,6 +8,7 @@ import { MAX_MAIN, MAX_FILES, MAX_EXTRAS, MAX_ARCHIVE, safePath, checkPaths, pac
 import {loadProject,saveProject,deleteProject,validateSnapshot} from './latex-persistence.js';
 import {createPdfView} from './latex-pdf-view.js';
 import {bindEditor} from './latex-editor.js';
+import {starter,inspectProject,logWarnings,pdfValid} from './latex-starters.js';
 const key='rhmath.latex.draft.v1'; // legacy main-file-only backup
 const modes=['tex','markdown'],engines=['auto','pdflatex','xelatex'],templates=['paper','book','notes','exercises','minimal'];
 const example=String.raw`\documentclass[11pt,a4paper]{article}
@@ -32,7 +33,7 @@ const example=String.raw`\documentclass[11pt,a4paper]{article}
 `;
 const mdExample='# 数学研究札记\n\n对于任意实数 $a,b$，有\n\n$$\n2ab\\le a^2+b^2.\n$$\n\n**证明：** 由 $(a-b)^2\\ge0$ 展开即得。';
 let files=new Map(),active=null,pdfUrl=null,pdfFile=null,logText='',editing=null,pendingZip=null,ioBusy=false;
-const controls=['mode','engine','template','mainFile','source','example','saveDraft','restoreDraft','clearDraft','openMain','extras','directory','clearFiles','compile','downloadSource','downloadTex','importZip','zipMain','applyZip','discardZip','exportZip','newFile','newPath','dependencyText','saveDependency','closeDependency','autoSave','previewMode','findQuery','replaceQuery','findNext','replaceAll','snippetChoice','insertSnippet','outlineList','goLine','goLineButton'];
+const controls=['mode','engine','template','mainFile','source','example','saveDraft','restoreDraft','clearDraft','openMain','extras','directory','clearFiles','compile','downloadSource','downloadTex','importZip','zipMain','applyZip','discardZip','exportZip','newFile','newPath','dependencyText','saveDependency','closeDependency','autoSave','previewMode','findQuery','replaceQuery','findNext','replaceAll','snippetChoice','insertSnippet','outlineList','goLine','goLineButton','starterChoice','loadStarter','projectCheck'];
 function status(message){$('status').textContent=message}
 function setBusy(b){for(const id of controls)$(id).disabled=b;$('cancel').disabled=!active;if(!b)$('template').disabled=$('mode').value!=='markdown';for(const b of $('files').querySelectorAll('button'))b.disabled=!!active||ioBusy;if(!b)$('applyZip').disabled=!pendingZip}
 function mainName(){const p=safePath($('mainFile').value.trim());if(p.includes('/')||!p.toLowerCase().endsWith('.tex'))throw Error('主文件名必须为不带目录的 .tex 文件');return p}
@@ -45,7 +46,7 @@ function clearResult(){
  if(pdfUrl)URL.revokeObjectURL(pdfUrl);pdfUrl=null;pdfFile=null;
  logText='';$('diagnostics').replaceChildren();$('log').textContent='暂无日志。';$('downloadLog').disabled=true;
 }
-function invalidate(){clearResult();status('稿件或项目已更新，请重新编译。');scheduleSave();editor?.refresh()}
+function invalidate(){$('projectNotes').replaceChildren();clearResult();status('稿件或项目已更新，请重新编译。');scheduleSave();editor?.refresh()}
 function showLog(s){logText=String(s||'');$('log').textContent=logText||'引擎未返回日志。';$('downloadLog').disabled=!logText;const root=$('diagnostics');root.replaceChildren();const p=mainName();for(const d of diagnostics(logText,[p,...files.keys()],p)){const b=document.createElement('button');b.type='button';b.textContent=d.path+':'+d.line+' · '+d.message;b.onclick=()=>{if(active||ioBusy)return;if(d.path===p){if($('mode').value!=='tex'||prepare().doc!==$('source').value){status('行号对应生成的 TeX，请下载生成源码核对。');return}jump($('source'),d.line)}else void openDependency(d.path,d.line)};root.append(b)}}
 function download(data,name,type){const u=URL.createObjectURL(new Blob([data],{type}));const a=document.createElement('a');a.href=u;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(u),30000)}
 function settings(){return {source:$('source').value,mode:$('mode').value,engine:$('engine').value,template:$('template').value,mainFile:mainName()}}
@@ -80,6 +81,9 @@ function addFiles(list,directory){
  }catch(e){status(e.message)}
 }
 $('source').value=example;
+$('loadStarter').onclick=()=>{if(active||ioBusy)return;try{const s=starter($('starterChoice').value);if(!confirm('载入新模板会替换当前正文及全部依赖。请先导出重要工程，是否继续？'))return;closeEdit();files=new Map(s.files.map(([path,source])=>[path,new File([source],path.split('/').at(-1),{type:'text/plain'})]));$('source').value=s.main;$('mainFile').value='main.tex';$('mode').value='tex';$('engine').value=s.engine;$('template').disabled=true;clearZip();drawFiles();invalidate();status('已载入模板。请检查依赖并实际编译。')}catch(e){status(e.message)}};
+async function checkReferences(doc){const main=mainName(),sources=[[main,doc]];for(const [path,file] of files)if(textFile(path)&&file.size<=MAX_MAIN&&/\.(?:tex|ltx|sty|cls)$/i.test(path)){try{sources.push([path,decoder.decode(await file.arrayBuffer())])}catch{}}const notes=inspectProject(sources,[main,...files.keys()]);const root=$('projectNotes');root.replaceChildren();for(const item of notes){const li=document.createElement('li');li.textContent=item.file+'：'+item.text;root.append(li)}if(!notes.length){const li=document.createElement('li');li.textContent='未发现上述静态风险；这不等于编译通过。';root.append(li)}return notes}
+$('projectCheck').onclick=async()=>{if(active||ioBusy)return;ioBusy=true;setBusy(true);try{const p=prepare();checkProject(files);await checkReferences(p.doc);status('静态工程检查完成。请核对提示后编译。')}catch(e){status(e.message)}finally{ioBusy=false;setBusy(false)}};
 $('example').onclick=()=>{if(!$('source').value.trim()||confirm('用示例替换当前正文？')){$('source').value=$('mode').value==='markdown'?mdExample:example;invalidate()}};
 for(const id of ['source','mode','engine','template','mainFile'])$(id).addEventListener(id==='source'||id==='mainFile'?'input':'change',()=>{$('template').disabled=$('mode').value!=='markdown';invalidate()});
 let revision=null,saveTimer=null,saveQueue=Promise.resolve(),ready=false,dirty=false,sequence=0;
@@ -206,7 +210,8 @@ $('compile').onclick=async()=>{
  const job={abort:new AbortController(),compiler:null,timer:null};active=job;setBusy(true);
  job.timer=setTimeout(()=>{if(active===job)stop('编译超时（240 秒）。请检查网络、宏包和字体后重试。')},240000);
  try{
-  status('正在读取项目文件与初始化 TeX 引擎…');
+  status('正在检查工程依赖并初始化 TeX 引擎…');
+  await checkReferences(p.doc);job.abort.signal.throwIfAborted();
   const additionalFiles=Object.fromEntries(await Promise.all([...files].map(async([name,file])=>[name,new Uint8Array(await file.arrayBuffer())])));
   job.abort.signal.throwIfAborted();
   const attempt=async()=>{
@@ -228,9 +233,8 @@ $('compile').onclick=async()=>{
   }
   if(active!==job)return;showLog(result.log);
   if(!result.success){$('logDetails').open=true;status('编译失败：'+latexProblem(result.error,result.log||''));return}
-  const bytes=result.pdf;const prefix=new Uint8Array(bytes instanceof ArrayBuffer?bytes:bytes.buffer,bytes instanceof ArrayBuffer?0:bytes.byteOffset,5);
-  if(String.fromCharCode(...prefix)!=='%PDF-')throw Error('引擎返回的数据不是 PDF。');
-  displayPdf(bytes,p.name);status(/Missing character:/i.test(logText)?'PDF 已生成，但存在字体缺字，请检查日志。':'PDF 已生成。请核对数学内容和排版。');
+  const bytes=result.pdf;if(!pdfValid(bytes))throw Error('引擎未返回完整 PDF 文件。');
+  displayPdf(bytes,p.name);const warnings=logWarnings(logText);if(warnings.length)$('logDetails').open=true;status(warnings.length?'PDF 已生成，但仍需处理：'+warnings.join('、')+'。请检查日志。':'PDF 已生成。请核对数学内容和排版。');
  }catch(e){if(active===job){status('编译失败：'+(e?.message||String(e)));$('logDetails').open=true}}
  finally{release(job);if(active===job){active=null;setBusy(false)}}
 };

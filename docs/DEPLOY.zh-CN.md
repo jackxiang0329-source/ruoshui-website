@@ -47,6 +47,8 @@ GitHub Actions 工作流 `.github/workflows/deploy-rh-observatory.yml` 需有效
 
 新增轻量源码编辑辅助：行列位置、章节导航、跳行、文字查找和确认后全量替换、数学片段、桌面缩进及编译/保存快捷键；非 Monaco，暂不提供完整语法树或高级补全。独立构建命令 `node scripts/build-rh-latex.mjs dist-rh-latex` 不依赖研究语料或生产数据库；新增独立真实浏览器验收工作流 `rhmath-main-latex-acceptance.yml`，使用 PDF 字节、文本标记、手机分页、中文子文件、工程恢复、ZIP 和错误输入检查。不读取生产密钥；实际执行通过前不得宣称验收成功。
 
+增加原创中文论文、标准 book 类书稿、竞赛讲义、TikZ 示例工程；另提供明确标注需自行提供合法依赖的 ElegantBook 自定义入口，不冒充原版 Elegant 模板。新增静态资源提示（input/include/图片/bib 文件）、文献索引工具提示、引用和字体日志告警及 PDF 文件头尾检查。外部 TeXlyre 链接不传输稿件。所有模板均须实际浏览器验收，PDF 头尾检查不替代真实 PDF 解析。
+
 更完整的 TeXlyre 独立部署、LuaLaTeX 与 Biber 开发保留在 `rhmath/targets-20261128-1208` 分支，尚未合入生产主线。
 
 ### 定时采集说明

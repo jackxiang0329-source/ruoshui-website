@@ -1,0 +1,129 @@
+// Original starter projects, not distributions of third-party Elegant classes.
+const cjk=String.raw`\usepackage{CJKutf8}
+\usepackage{amsmath,amssymb,amsthm,mathtools}
+\usepackage[a4paper,margin=25mm]{geometry}
+\usepackage{graphicx,xcolor}
+\newtheorem{theorem}{Theorem}
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{definition}[theorem]{Definition}
+`;
+const proof=String.raw`\section{基本不等式}
+\begin{theorem}
+任意实数 $a,b$ 满足
+\begin{equation}\label{eq:basic}
+2ab\le a^2+b^2.
+\end{equation}
+\end{theorem}
+\begin{proof}
+由 $(a-b)^2\ge 0$ 展开可得。
+\end{proof}
+`;
+const wrap=(kind,body)=>'\\documentclass[11pt,a4paper]{'+kind+'}\n'+cjk+'\\begin{document}\n\\begin{CJK*}{UTF8}{gbsn}\n'+body+'\n\\end{CJK*}\n\\end{document}\n';
+const sources={
+ paper:()=>({engine:'pdflatex',main:wrap('article',String.raw`\title{数学研究论文}
+\author{作者}
+\date{}
+\maketitle
+\begin{abstract}
+本文说明一项基础数学结论及其证明。
+\end{abstract}
+\input{sections/proof}
+\section{参考文献}
+\begin{thebibliography}{9}
+\bibitem{example} 示例文献，请替换为实际来源。
+\end{thebibliography}`),files:[['sections/proof.tex',proof]]}),
+ book:()=>({engine:'pdflatex',main:wrap('book',String.raw`\title{数学讲义}
+\author{作者}
+\date{}
+\maketitle
+\tableofcontents
+\chapter{预备知识}
+\input{chapters/chapter01}
+\chapter{习题}
+请证明式~\eqref{eq:basic}。`),files:[['chapters/chapter01.tex',proof]]}),
+ notes:()=>({engine:'pdflatex',main:wrap('article',String.raw`\section*{数学竞赛讲义}
+\input{sections/proof}
+\section{练习}
+\begin{enumerate}
+\item 证明 $x^2+1\ge 2x$。
+\item 讨论取等条件。
+\end{enumerate}`),files:[['sections/proof.tex',proof]]}),
+ tikz:()=>({engine:'pdflatex',main:String.raw`\documentclass[11pt,a4paper]{article}
+\usepackage{amsmath,tikz}
+\begin{document}
+\section*{A mathematical diagram}
+\begin{tikzpicture}[scale=1.2]
+\draw[->] (-2,0)--(2,0) node[right]{$x$};
+\draw[->] (0,-1)--(0,3) node[above]{$y$};
+\draw[domain=-1.5:1.5,smooth,blue] plot (\x,{\x*\x});
+\node at (1.4,2.7){$y=x^2$};
+\end{tikzpicture}
+\end{document}
+`,files:[]}),
+ custom:()=>({engine:'xelatex',main:String.raw`% !TeX program = xelatex
+% 用户须自行提供合法取得的 ElegantBook 类、字体和依赖；此处仅为入口示例。
+\documentclass[lang=cn]{elegantbook}
+\title{数学研究书稿}
+\author{作者}
+\begin{document}
+\maketitle
+\tableofcontents
+\chapter{预备知识}
+\section{基本不等式}
+\[
+2ab\le a^2+b^2.
+\]
+\end{document}
+`,files:[]})
+};
+export function starter(key){
+ if(!Object.hasOwn(sources,key))throw Error('未知工程模板');
+ return sources[key]();
+}
+// Advisory only: TeX macros, graphicspath and package-provided files are not statically resolvable.
+function visibleLines(source){
+ let blocked=null;const out=[];
+ for(const row of String(source).split(/\r?\n/)){
+  if(blocked){if(row.includes('\\end{'+blocked+'}'))blocked=null;continue}
+  const line=row.replace(/(^|[^\\])(?:\\\\)*%.*/,'$1');
+  const v=line.match(/\\begin\{(verbatim\*?|lstlisting|minted)\}/);
+  if(v){if(!line.includes('\\end{'+v[1]+'}'))blocked=v[1];continue}
+  out.push(line);
+ }
+ return out.join('\n');
+}
+export function inspectProject(sources,paths){
+ const known=new Set(paths),notes=[],seen=new Set();
+ const push=(kind,file,text)=>{const id=kind+file+text;if(!seen.has(id)&&notes.length<40){seen.add(id);notes.push({kind,file,text})}};
+ for(const [file,raw] of sources){
+  const src=visibleLines(raw);
+  const doc=src.match(/\\documentclass\s*(?:\[[^\]]*\]\s*)?\{([^{}]+)\}/);
+  if(doc&&/^elegant(?:book|note|paper)$/i.test(doc[1])&&!known.has(doc[1]+'.cls'))push('dependency',file,'未随工程提供 '+doc[1]+'.cls；需要实际引擎宏包或自行添加合法模板依赖。');
+  for(const m of src.matchAll(/\\(input|include|bibliography|addbibresource|includegraphics)\s*(?:\[[^\]]*\]\s*)?\{([^{}]+)\}/g)){
+   for(const path of (m[1]==='bibliography'?m[2].split(','):[m[2]])){
+    const clean=path.trim().replace(/^\.\//,'');
+    if(!clean||/[\\#{}]/.test(clean))continue;
+    const ext=m[1]==='input'||m[1]==='include'?['','.tex']:m[1]==='includegraphics'?['','.pdf','.png','.jpg','.jpeg','.eps']:['','.bib'];
+    if(!ext.some(x=>known.has(clean+x)))push('dependency',file,'未找到明确匹配的 '+m[1]+' 资源：'+clean+'（可能由搜索路径或宏包提供）。');
+   }
+  }
+  if(/\\(?:printbibliography|addbibresource)\b|\\usepackage\s*(?:\[[^\]]*\]\s*)?\{[^{}]*\bbiblatex\b/.test(src))push('tool',file,'检测到 biblatex；Biber/BibTeX 实际执行尚未验收。');
+  if(/\\(?:makeindex|printindex)\b/.test(src))push('tool',file,'检测到索引；MakeIndex 实际执行尚未验收。');
+  if(/\\(?:tableofcontents|listoffigures|listoftables|eqref|ref|cite)\b/.test(src))push('rerun',file,'目录、交叉引用或引用可能需要多轮编译；以最终日志为准。');
+ }
+ return notes;
+}
+export function logWarnings(log){
+ const s=String(log||''),out=[];
+ if(/Missing character:/i.test(s))out.push('字体缺字');
+ if(/(?:undefined (?:references|citations)|(?:reference|citation)[^\n]*undefined|There were undefined)/i.test(s))out.push('未解析的引用或文献');
+ if(/Rerun to get cross-references right|Label\(s\) may have changed|Please \(re\)run|Please rerun|Rerun LaTeX/i.test(s))out.push('建议再次编译或运行文献工具');
+ if(/Overfull \\[hv]box/i.test(s))out.push('版面溢出');
+ return out;
+}
+export function pdfValid(value){
+ const data=value instanceof ArrayBuffer?new Uint8Array(value):value;
+ if(!(data instanceof Uint8Array)||data.length<100)return false;
+ if(String.fromCharCode(...data.subarray(0,5))!=='%PDF-')return false;
+ return /%%EOF\s*$/.test(String.fromCharCode(...data.subarray(-2048)));
+}
