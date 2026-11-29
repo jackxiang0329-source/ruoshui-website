@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {rememberResult,cachedResult,MAX_RESULT,PHASE_LIMITS,phaseDeadline,compileFailure,auxSeed,auxResultOK,retainAux,trialAux,applyTrialAux,recommendChangedChapter} from './compile-session.mjs';
+import {rememberResult,cachedResult,MAX_RESULT,PHASE_LIMITS,phaseDeadline,compileFailure,auxSeed,auxResultOK,retainAux,trialAux,applyTrialAux,recommendChangedChapter,warmKey,warmPool,WARM_IDLE_MS,WARM_MAX_RUNS} from './compile-session.mjs';
 const valid=()=>true,pdf=Uint8Array.of(37,80,68,70),sync=Uint8Array.of(1,2);
 const result={pdf,synctex:sync,log:'test'};
 const record=rememberResult(result,1,valid);
@@ -191,3 +191,31 @@ project.set('chapters/b.tex',enc.encode('B new revision 9'));
 assert.equal(recommendChangedChapter(biRecord,changeSnapshot()).chapter,'chapters/b');
 assert.equal(new TextDecoder().decode(project.get('chapters/b.tex')),'B new revision 9');
 console.log('Full-baseline byte diff, direct chapter recommendation, shared/structural changes and configuration isolation passed.');
+
+const warmSnap=compileSnapshot(project,'main.tex',settings,11);
+const key=warmKey(warmSnap,true);assert.ok(key);
+for(const opts of [{remotePackages:true},{chapter:'chapters/b'},{engine:'lua'},{biber:true},{bibtex:true},{index:true}]){
+ assert.equal(warmKey({...warmSnap,settings:{...warmSnap.settings,...opts}},true),null);
+}
+assert.equal(warmKey(warmSnap,false),null);assert.equal(warmKey(warmSnap,true,true),null);
+assert.ok(key!==warmKey({...warmSnap,settings:{...warmSnap.settings,collection:'basic'}},true));
+let clock=0,seqWarm=0;const warmTimers=new Map(),disposed=[],notices=[];
+const pool=warmPool({dispose:r=>disposed.push(r),onIdle:x=>notices.push(x),now:()=>clock,setTimer:(fn,ms)=>{warmTimers.set(++seqWarm,{fn,ms});return seqWarm},clearTimer:i=>warmTimers.delete(i)});
+const r1={id:1},r2={id:2},r3={id:3},r4={id:4};
+assert.equal(pool.take(key),null);
+assert.equal(pool.keep({runner:r1,key,runs:1}),true);
+assert.equal(warmTimers.get(seqWarm).ms,WARM_IDLE_MS);
+const stale=warmTimers.get(seqWarm).fn;
+const lease=pool.take(key);assert.equal(lease.runner,r1);assert.equal(lease.warm,true);assert.equal(lease.runs,2);
+assert.equal(pool.take(key),null);
+assert.equal(pool.keep(lease),true);
+stale();assert.equal(disposed.length,0);
+const last=pool.take(key);assert.equal(last.runs,WARM_MAX_RUNS);assert.equal(pool.keep(last),false);assert.equal(disposed.length,0); // active lease is caller-owned
+assert.equal(pool.keep({runner:r2,key,runs:1}),true);
+assert.equal(pool.take('other-key'),null);assert.equal(disposed.at(-1),r2);
+assert.equal(pool.keep({runner:r3,key,runs:1}),true);
+clock+=WARM_IDLE_MS;assert.equal(pool.take(key),null);assert.equal(disposed.at(-1),r3);
+assert.equal(pool.keep({runner:r4,key,runs:1}),true);warmTimers.get(seqWarm).fn();
+assert.equal(disposed.at(-1),r4);assert.equal(notices.at(-1),'expired');pool.clear();assert.equal(disposed.length,3);
+assert.equal(pool.keep({runner:{id:5},key:null,runs:1}),false);
+console.log('Warm worker policy, lease ownership, expiration, stale timers and configuration isolation passed.');
