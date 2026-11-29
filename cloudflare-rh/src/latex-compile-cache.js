@@ -15,3 +15,7 @@ export function createIdleCompile({delay=4000,eligible,run,setTimer=setTimeout,c
  function schedule(){cancel();if(!eligible())return false;const current=epoch;timer=setTimer(()=>{if(current!==epoch)return;timer=null;if(eligible())run()},delay);return true}
  return {schedule,cancel};
 }
+
+// An edit generation distinguishes the visible draft from the immutable running job.
+export function resultIsCurrent(job,active,generation){return job===active&&!job.abort.signal.aborted&&job.generation===generation}
+export function shouldCompileNext(job,generation,enabled){return !!enabled&&!job.abort.signal.aborted&&job.generation!==generation}

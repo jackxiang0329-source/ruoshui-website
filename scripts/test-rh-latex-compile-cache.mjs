@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {compileIdentity,sameCompileInput,createIdleCompile} from '../cloudflare-rh/src/latex-compile-cache.js';
+import {compileIdentity,sameCompileInput,createIdleCompile,resultIsCurrent,shouldCompileNext} from '../cloudflare-rh/src/latex-compile-cache.js';
 const main={doc:'source',name:'main.tex',engine:'xelatex'},file=new Blob(['test']),files=new Map([['a.tex',file]]),id=compileIdentity(main,files);
 assert.ok(sameCompileInput(id,compileIdentity(main,files)));
 assert.ok(!sameCompileInput(id,compileIdentity({...main,doc:'new'},files)));
@@ -15,3 +15,14 @@ callbacks.get(2)();assert.equal(runs,1);
 idle.schedule();eligible=false;callbacks.get(3)();assert.equal(runs,1);
 assert.equal(idle.schedule(),false);eligible=true;idle.schedule();const late=callbacks.get(4);idle.cancel();late();assert.equal(runs,1);
 console.log('Exact input PDF reuse and idle scheduling regression passed.');
+
+const job={generation:5,abort:new AbortController()},other={generation:5,abort:new AbortController()};
+assert.equal(resultIsCurrent(job,job,5),true);
+assert.equal(resultIsCurrent(job,job,6),false);
+assert.equal(resultIsCurrent(job,other,5),false);
+assert.equal(shouldCompileNext(job,6,true),true);
+assert.equal(shouldCompileNext(job,5,true),false);
+assert.equal(shouldCompileNext(job,6,false),false);
+job.abort.abort();
+assert.equal(resultIsCurrent(job,job,5),false);
+assert.equal(shouldCompileNext(job,6,true),false);

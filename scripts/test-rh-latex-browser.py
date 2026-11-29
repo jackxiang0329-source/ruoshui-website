@@ -57,6 +57,19 @@ try:
             page.locator("#pdfDownload").click()
         check_text(event.value.path(),"AutoCompileMarker")
         page.locator("#autoCompile").uncheck()
+        # Start a real compile and synchronously modify the source before the job returns.
+        stale=r"\documentclass{article}\begin{document}OldSnapshotMarker\end{document}"
+        latest=r"\documentclass{article}\begin{document}NewSnapshotMarker\end{document}"
+        page.locator("#source").fill(stale)
+        page.evaluate("""latest=>{document.getElementById('forceCompile').click();const el=document.getElementById('source');if(el.disabled)throw Error('source locked');el.value=latest;el.dispatchEvent(new Event('input',{bubbles:true}))}""",latest)
+        expect(page.locator("#compile")).to_be_enabled(timeout=270000)
+        expect(page.locator("#status")).to_contain_text("旧快照编译成功")
+        expect(page.locator("#source")).to_have_value(latest)
+        expect(page.locator("#pdfActions")).to_be_hidden()
+        with page.expect_download() as event:
+            page.locator("#lastGoodDownload").click()
+        check_text(event.value.path(),"OldSnapshotMarker")
+        check_text(compile_pdf(page,latest,"xelatex"),"NewSnapshotMarker")
         chinese=r"""\documentclass{article}
 \usepackage{CJKutf8}
 \usepackage{amsmath}
