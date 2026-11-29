@@ -1,0 +1,40 @@
+﻿$ErrorActionPreference = 'Stop'
+Set-StrictMode -Version Latest
+Push-Location -LiteralPath $PSScriptRoot
+$exitCode=1
+try {
+    Write-Host 'RHMath 完整源码一键部署（仅部署 rhmath.pages.dev）' -ForegroundColor Cyan
+    if (-not (Get-Command node.exe -ErrorAction SilentlyContinue)) { throw '请安装 Node.js 22 LTS。' }
+    if (-not (Get-Command npx.cmd -ErrorAction SilentlyContinue)) { throw '未找到 npx，请安装完整 Node.js。' }
+    if ([int](& node.exe -p 'process.versions.node.split(".")[0]') -lt 22) { throw '需要 Node.js 22 或更高版本。' }
+    foreach ($file in @('scripts/build-rh.mjs','scripts/deploy/deploy-rh-token.mjs','scripts/check-rhmath-production.mjs','cloudflare-rh/src/worker.js','cloudflare-rh/migrations/0009_open_math_sources.sql','cloudflare-rh/vendor/formal-snapshot.json.gz','cloudflare-rh/public/open-math-text/manifest.json','cloudflare-rh/public/open-math-local-targets.json')) {
+        if (-not (Test-Path -LiteralPath (Join-Path $PSScriptRoot $file) -PathType Leaf)) { throw "压缩包不完整：缺少 $file" }
+    }
+    $shards = @(Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot 'cloudflare-rh/public/open-math-text') -File | Where-Object { $_.Name -match '^(mo|oeis)-\d{2}\.json$' })
+    if ($shards.Count -ne 128) { throw "数学语料分片不完整：$($shards.Count)/128" }
+    if ((Split-Path -Leaf $PSScriptRoot) -match '^ruoshui-website-([a-f0-9]{40})$') { $env:RHMATH_RELEASE_REVISION=$Matches[1] }
+    elseif (-not (Test-Path -LiteralPath (Join-Path $PSScriptRoot '.git')) -and -not $env:RHMATH_RELEASE_REVISION) {
+        $env:RHMATH_RELEASE_REVISION=Read-Host '文件夹已改名，请填写原始 ZIP 对应的完整 Git 提交 SHA'
+    }
+    Write-Host '源码及128个语料分片已找到，无需另行下载源码。'
+    Write-Host '请输入重新签发且拥有 Pages、D1 编辑权限的令牌。自动发现账户还需要 Account Settings Read。'
+    $secret=Read-Host 'Cloudflare API Token（隐藏输入）' -AsSecureString
+    $ptr=[Runtime.InteropServices.Marshal]::SecureStringToBSTR($secret)
+    try { $env:CLOUDFLARE_API_TOKEN=[Runtime.InteropServices.Marshal]::PtrToStringBSTR($ptr) }
+    finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($ptr); $secret.Dispose() }
+    if ([string]::IsNullOrWhiteSpace($env:CLOUDFLARE_API_TOKEN)) { throw '令牌为空。' }
+    $manual=Read-Host '回车自动识别账户与现有 DB；如自动识别失败，输入 M 手动提供账户 ID'
+    if ($manual -match '^[Mm]$') {
+        $env:CLOUDFLARE_ACCOUNT_ID=Read-Host 'Cloudflare 账户 ID（32位十六进制）'
+        Remove-Item Env:RHMATH_D1_DATABASE_ID -ErrorAction SilentlyContinue
+    }
+    Remove-Item Env:RHMATH_DEPLOY_CONFIRMED -ErrorAction SilentlyContinue
+    & node.exe scripts/deploy/deploy-rh-token.mjs --deploy
+    if ($LASTEXITCODE -ne 0) { throw "部署脚本退出码 $LASTEXITCODE" }
+    $exitCode=0
+} catch { Write-Host ("部署未完成：" + $_.Exception.Message) -ForegroundColor Red; Write-Host '保留终端错误信息，不要发送完整令牌。' }
+finally {
+    Remove-Item Env:CLOUDFLARE_API_TOKEN -ErrorAction SilentlyContinue
+    Pop-Location
+}
+exit $exitCode
