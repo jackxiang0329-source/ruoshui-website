@@ -19,13 +19,14 @@ function editorNotice(text){$("editorInfo").textContent=text}
 function closeProfessional(){professionalEpoch++;professional?.destroy();professional=null;$("professionalHost").hidden=true;$("source").hidden=false}
 async function refreshProfessional(){
  closeProfessional();
- if(!$("professionalToggle").checked||!editing)return;
+ if(!$("professionalToggle").checked||!editing){editorNotice("普通编辑器已启用。");return}
  const epoch=professionalEpoch;editorNotice("正在加载专业编辑器…");
  try{
   const {createProfessionalEditor}=await import("./professional-editor.js");
   if(epoch!==professionalEpoch||!$("professionalToggle").checked)return;
+  const restoreFocus=document.activeElement===$("source");
   professional=createProfessionalEditor({parent:$("professionalHost"),source:$("source"),path:editing,onCompile:()=>{if(!$("compile").disabled)$("compile").click()},onSave:()=>{if(!$("saveLocal").disabled)$("saveLocal").click()}});
-  $("professionalHost").hidden=false;$("source").hidden=true;
+  $("professionalHost").hidden=false;$("source").hidden=true;if(restoreFocus&&!$("source").disabled)professional.focus();
   editorNotice("CodeMirror 6 · 行号、语法高亮、查找替换、撤销重做；切换文件时重置撤销历史。")
  }catch(e){if(epoch===professionalEpoch){closeProfessional();$("professionalToggle").checked=false;editorNotice("专业编辑器加载失败，已保留普通编辑器和源码。")}}
 }

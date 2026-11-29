@@ -11,8 +11,10 @@ export function createProfessionalEditor({parent,source,path,onCompile,onSave}){
  const editable=new Compartment();
  const lang=/\.(tex|ltx|cls|sty|tikz)$/i.test(path)?latex():/\.bib$/i.test(path)?bibtex():[];
  let view;
- const state=EditorState.create({doc:source.value,extensions:[
-  basicSetup,lang,EditorView.lineWrapping,editable.of(EditorView.editable.of(!source.disabled)),
+ const access=busy=>[EditorView.editable.of(!busy),EditorState.readOnly.of(busy)];
+ const anchor=source.selectionDirection==='backward'?source.selectionEnd:source.selectionStart,head=source.selectionDirection==='backward'?source.selectionStart:source.selectionEnd;
+ const state=EditorState.create({doc:source.value,selection:{anchor,head},extensions:[
+  basicSetup,lang,EditorView.lineWrapping,editable.of(access(source.disabled)),
   EditorView.contentAttributes.of({'aria-label':'专业源码编辑器','spellcheck':'false'}),
   ...(matchMedia('(prefers-color-scheme: dark)').matches?[oneDark]:[]),
   keymap.of([indentWithTab,{key:'Mod-Enter',run:()=>{onCompile();return true}},{key:'Mod-s',run:()=>{onSave();return true}}]),
@@ -24,8 +26,9 @@ export function createProfessionalEditor({parent,source,path,onCompile,onSave}){
  view=new EditorView({state,parent});
  return {
   destroy(){view.destroy()},
-  setBusy(busy){view.dispatch({effects:editable.reconfigure(EditorView.editable.of(!busy)),annotations:Transaction.addToHistory.of(false)})},
+  setBusy(busy){view.dispatch({effects:editable.reconfigure(access(busy)),annotations:Transaction.addToHistory.of(false)})},
   focusRange(from,to=from){view.dispatch({selection:{anchor:from,head:to},scrollIntoView:true});view.focus()},
+  focus(){view.focus()},
   line(){return view.state.doc.lineAt(view.state.selection.main.head).number}
  };
 }
