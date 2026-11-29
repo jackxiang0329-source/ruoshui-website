@@ -1,4 +1,4 @@
-import assert from "node:assert/strict";import {pathOf,validate,pdfOK,diagnostics,lineRange,checkNewPath,editChanged,chooseMain,suggestProfile,suggestProjectProfile,importedSettings,compileSnapshot,currentCompile,chapterCandidates,chapterTrial,completionIndex,latexCompletion} from "./policy.mjs";
+import assert from "node:assert/strict";import {pathOf,validate,pdfOK,diagnostics,lineRange,checkNewPath,editChanged,chooseMain,suggestProfile,suggestProjectProfile,importedSettings,compileSnapshot,currentCompile,chapterCandidates,chapterTrial,completionIndex,latexCompletion,MATH_SNIPPETS,environmentHints,environmentCloseEdit} from "./policy.mjs";
 const bytes=new Uint8Array([1,2,3]);assert.equal(pathOf("章节/证明.tex"),"章节/证明.tex");for(const p of ["../a","a/../b","/a","C:a","a\\b"])assert.throws(()=>pathOf(p));assert.equal(validate([{path:"main.tex",content:bytes}],"main.tex"),3);assert.throws(()=>validate([{path:"main.tex",content:bytes},{path:"MAIN.tex",content:bytes}],"main.tex"));assert.throws(()=>validate([{path:"main.tex",content:bytes}],"missing.tex"));
 const pdf=new TextEncoder().encode("%PDF-1.7\n"+" ".repeat(1100)+"\n%%EOF\n");
 assert.equal(pdfOK({success:true,exitCode:0,pdf}),true);assert.equal(pdfOK({success:false,exitCode:1,pdf}),false);
@@ -143,3 +143,26 @@ assert.equal(h.from,7);assert.equal(h.to,mid.indexOf('}'));assert.deepEqual(name
 assert.equal(hints('x'.repeat(1024*1024+1)),null);
 assert.equal(completionIndex([{path:'../escape.tex',text:''}],'main.tex','').paths.includes('../escape.tex'),false);
 console.log('Bounded project completion index, unsaved text, citations, paths, math and suppression passed.');
+
+assert.equal(MATH_SNIPPETS.length,12);
+assert.equal(new Set(MATH_SNIPPETS.map(x=>x.id)).size,12);
+assert.ok(MATH_SNIPPETS.every(x=>x.template.includes('$'+'{')));
+const goodEnv="\\begin{document}\n\\begin{align}\na&=b\n\\end{align}\n\\end{document}";
+assert.deepEqual(environmentHints(goodEnv),[]);
+const missingEnv="\\begin{document}\n  \\begin{align}\n\\end{document}";
+const posEnv=missingEnv.indexOf('\n\\end');
+const envFix=environmentCloseEdit(missingEnv,posEnv);
+assert.ok(envFix);assert.equal(envFix.insert,"\n    \n  \\end{align}");assert.equal(envFix.cursor,posEnv+5);
+assert.deepEqual(environmentHints(missingEnv.slice(0,posEnv)+envFix.insert+missingEnv.slice(posEnv)),[]);
+assert.equal(environmentCloseEdit(goodEnv,goodEnv.indexOf('\na&')),null);
+for(const [a,b] of [["\\begin{align}","\nbody"],["\\begin{verbatim}",""],["\\begin{tabular}",""],["% \\begin{align}",""],["\\begin{proof}","\n\\end{proof}"]])assert.equal(environmentCloseEdit(a+b,a.length),null);
+assert.deepEqual(environmentHints("% \\begin{align}\n\\verb|\\end{align}|\n\\begin{verbatim}\n\\begin{align}\n\\end{verbatim}"),[]);
+assert.deepEqual(environmentHints("\\begin{align}% comment\n\\end{align}"),[]);
+assert.deepEqual(environmentHints("\\begin{align} a=b\n\\end{align}"),[]);
+assert.equal(environmentHints("\\end{proof}")[0].kind,'unexpected-end');
+assert.equal(environmentHints(missingEnv)[0].from,missingEnv.indexOf('\\begin{align}'));
+assert.equal(environmentHints(missingEnv)[0].to,posEnv);
+assert.deepEqual(environmentHints("\\catcode123=12\n\\end{align}"),[]);
+assert.deepEqual(environmentHints('x'.repeat(256*1024+1)),[]);
+assert.ok(environmentCloseEdit("\\begin{proof}","\\begin{proof}".length));
+console.log('Explicit math snippets, offset-preserving environment hints and conservative closure passed.');
