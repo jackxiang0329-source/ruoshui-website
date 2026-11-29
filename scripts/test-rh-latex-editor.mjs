@@ -1,0 +1,15 @@
+import assert from 'node:assert/strict';
+import {cursorPosition,findNext,literalReplace,outline,snippetEdit} from '../cloudflare-rh/src/latex-editor.js';
+assert.deepEqual(cursorPosition('ab\ncd',4),{line:2,column:2});
+assert.deepEqual(cursorPosition('',0),{line:1,column:1});
+assert.deepEqual(findNext('x x','x',1),[2,3]);
+assert.deepEqual(findNext('x x','x',3),[0,1]);
+assert.equal(findNext('abc','d'),null);
+assert.deepEqual(literalReplace('a.a','.','$&'),{text:'a$&a',count:1});
+assert.deepEqual(literalReplace('a','','x'),{text:'a',count:0});
+assert.deepEqual(outline('\\section{第一章}\n%\\section{忽略}\n\\begin{verbatim}\n\\section{忽略}\n\\end{verbatim}\n\\subsection*{证明}').map(x=>[x.line,x.title]),[[1,'第一章'],[6,'证明']]);
+assert.deepEqual(outline('# A\n~~~tex\n# ignored\n~~~\n## B','markdown').map(x=>x.title),['A','B']);
+const f=snippetEdit('abc',1,2,'fraction');assert.equal(f.insert,'\\frac{b}{ denominator }');assert.deepEqual(f.selection,[7,8]);
+assert.equal(snippetEdit('',0,0,'section','markdown').insert,'## ');
+assert.throws(()=>snippetEdit('',0,0,'theorem','markdown'));
+console.log('RHMath LaTeX editor helpers: 12 assertions passed.');

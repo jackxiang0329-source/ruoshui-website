@@ -45,6 +45,8 @@ GitHub Actions 工作流 `.github/workflows/deploy-rh-observatory.yml` 需有效
 
 手机默认采用本地 PDF.js 单页 Canvas 渲染，支持前后翻页和缩放，保留原 PDF 下载。构建复用既有 PDF.js 固定依赖与资源目录，并补齐 Siglum 的浏览器哈希兼容映射。新增快照格式、版本冲突及 DOM 合约自测；真实 IndexedDB、真实 WASM PDF、移动浏览器尚需验收。
 
+新增轻量源码编辑辅助：行列位置、章节导航、跳行、文字查找和确认后全量替换、数学片段、桌面缩进及编译/保存快捷键；非 Monaco，暂不提供完整语法树或高级补全。独立构建命令 `node scripts/build-rh-latex.mjs dist-rh-latex` 不依赖研究语料或生产数据库；新增独立真实浏览器验收工作流 `rhmath-main-latex-acceptance.yml`，使用 PDF 字节、文本标记、手机分页、中文子文件、工程恢复、ZIP 和错误输入检查。不读取生产密钥；实际执行通过前不得宣称验收成功。
+
 更完整的 TeXlyre 独立部署、LuaLaTeX 与 Biber 开发保留在 `rhmath/targets-20261128-1208` 分支，尚未合入生产主线。
 
 ### 定时采集说明

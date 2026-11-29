@@ -1,0 +1,83 @@
+"""Real-browser gate: requires the staged workbench and network access to the pinned TeX resources."""
+import os, pathlib, subprocess, threading, zipfile, io
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from functools import partial
+from playwright.sync_api import sync_playwright, expect
+ROOT = pathlib.Path(os.environ.get("RHMATH_LATEX_DIST", "dist-rh-latex")).resolve()
+class Handler(SimpleHTTPRequestHandler):
+    def end_headers(self):
+        if self.path.split("?")[0] == "/latex.html":
+            self.send_header("Content-Security-Policy", "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; worker-src 'self' blob:; connect-src 'self' https://packages.siglum.org; frame-src blob:; font-src 'self' data: blob:; img-src 'self' data: blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'")
+        super().end_headers()
+server=ThreadingHTTPServer(("127.0.0.1",0),partial(Handler,directory=str(ROOT)))
+threading.Thread(target=server.serve_forever,daemon=True).start()
+url=f"http://127.0.0.1:{server.server_port}/latex.html"
+def compile_pdf(page,source,engine="auto"):
+    page.locator("#source").fill(source)
+    page.locator("#engine").select_option(engine)
+    page.locator("#compile").click()
+    expect(page.locator("#compile")).to_be_enabled(timeout=270000)
+    expect(page.locator("#status")).to_contain_text("PDF 已生成",timeout=10000)
+    with page.expect_download() as event:
+        page.locator("#pdfDownload").click()
+    data=pathlib.Path(event.value.path()).read_bytes()
+    assert data.startswith(b"%PDF-") and data.rstrip().endswith(b"%%EOF"), "Invalid PDF bytes"
+    return event.value.path()
+def check_text(path,marker):
+    text=subprocess.check_output(["pdftotext",str(path),"-"],text=True)
+    assert marker in text,text
+try:
+    with sync_playwright() as p:
+        browser=p.chromium.launch()
+        page=browser.new_page(accept_downloads=True,viewport={"width":390,"height":844},is_mobile=True,has_touch=True)
+        page.on("dialog",lambda d:d.accept())
+        page.goto(url,wait_until="domcontentloaded")
+        expect(page.locator("#compile")).to_be_enabled(timeout=30000)
+        expect(page.locator("#saveStatus")).to_contain_text("本机工程已保存",timeout=30000)
+        tex=r"\documentclass{article}\begin{document}RHMathSmoke\newpage SecondPage\end{document}"
+        result=compile_pdf(page,tex,"pdflatex")
+        check_text(result,"RHMathSmoke")
+        expect(page.locator("#pageInfo")).to_have_text("1 / 2",timeout=30000)
+        expect(page.locator("#pdfCanvas canvas")).to_have_count(1,timeout=30000)
+        page.locator("#pageNext").click()
+        expect(page.locator("#pageInfo")).to_have_text("2 / 2")
+        expect(page.locator("#pdfCanvas canvas[aria-label='PDF 第 2 页']")).to_have_count(1,timeout=30000)
+        result=compile_pdf(page,r"\documentclass{article}\begin{document}XeMathSmoke\end{document}","xelatex")
+        check_text(result,"XeMathSmoke")
+        chinese=r"""\documentclass{article}
+\usepackage{CJKutf8}
+\usepackage{amsmath}
+\begin{document}
+\begin{CJK*}{UTF8}{gbsn}
+中文数学测试。\input{chapters/proof}
+\end{CJK*}
+\end{document}"""
+        page.locator("#source").fill(chinese)
+        page.locator("#newPath").fill("chapters/proof.tex")
+        page.locator("#newFile").click()
+        expect(page.locator("#dependencyText")).to_be_visible(timeout=10000)
+        expect(page.locator("#dependencyText")).to_be_enabled()
+        page.locator("#dependencyText").fill(r"ProofMarker: \(a^2+b^2\ge 2ab\).")
+        page.locator("#saveDependency").click()
+        result=compile_pdf(page,chinese,"pdflatex")
+        check_text(result,"ProofMarker")
+        assert "Missing character:" not in page.locator("#log").inner_text(),"Font missing characters"
+        page.locator("#saveDraft").click()
+        expect(page.locator("#saveStatus")).to_contain_text("本机工程已保存",timeout=30000)
+        page.reload(wait_until="domcontentloaded")
+        expect(page.locator("#source")).to_have_value(chinese,timeout=30000)
+        expect(page.locator("#files")).to_contain_text("chapters/proof.tex")
+        with page.expect_download() as event:
+            page.locator("#exportZip").click()
+        with zipfile.ZipFile(event.value.path()) as z:
+            assert z.read("main.tex").decode()==chinese
+            assert b"ProofMarker" in z.read("chapters/proof.tex")
+        page.locator("#source").fill(r"\documentclass{article}\begin{document}\DefinitelyUndefinedCommand\end{document}")
+        page.locator("#compile").click()
+        expect(page.locator("#compile")).to_be_enabled(timeout=270000)
+        expect(page.locator("#status")).to_contain_text("编译失败")
+        expect(page.locator("#pdfActions")).to_be_hidden()
+        browser.close()
+    print("RHMath real-browser pdfLaTeX, XeLaTeX, Chinese project, mobile pagination, persistence, ZIP and error acceptance passed.")
+finally:
+    server.shutdown()

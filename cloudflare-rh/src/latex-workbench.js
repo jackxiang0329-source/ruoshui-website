@@ -7,6 +7,7 @@ const $=id=>document.getElementById(id);
 import { MAX_MAIN, MAX_FILES, MAX_EXTRAS, MAX_ARCHIVE, safePath, checkPaths, pack, unpack, rootProject, diagnostics, lineRange } from './latex-project.js';
 import {loadProject,saveProject,deleteProject,validateSnapshot} from './latex-persistence.js';
 import {createPdfView} from './latex-pdf-view.js';
+import {bindEditor} from './latex-editor.js';
 const key='rhmath.latex.draft.v1'; // legacy main-file-only backup
 const modes=['tex','markdown'],engines=['auto','pdflatex','xelatex'],templates=['paper','book','notes','exercises','minimal'];
 const example=String.raw`\documentclass[11pt,a4paper]{article}
@@ -31,10 +32,11 @@ const example=String.raw`\documentclass[11pt,a4paper]{article}
 `;
 const mdExample='# 数学研究札记\n\n对于任意实数 $a,b$，有\n\n$$\n2ab\\le a^2+b^2.\n$$\n\n**证明：** 由 $(a-b)^2\\ge0$ 展开即得。';
 let files=new Map(),active=null,pdfUrl=null,pdfFile=null,logText='',editing=null,pendingZip=null,ioBusy=false;
-const controls=['mode','engine','template','mainFile','source','example','saveDraft','restoreDraft','clearDraft','openMain','extras','directory','clearFiles','compile','downloadSource','downloadTex','importZip','zipMain','applyZip','discardZip','exportZip','newFile','newPath','dependencyText','saveDependency','closeDependency','autoSave','previewMode'];
+const controls=['mode','engine','template','mainFile','source','example','saveDraft','restoreDraft','clearDraft','openMain','extras','directory','clearFiles','compile','downloadSource','downloadTex','importZip','zipMain','applyZip','discardZip','exportZip','newFile','newPath','dependencyText','saveDependency','closeDependency','autoSave','previewMode','findQuery','replaceQuery','findNext','replaceAll','snippetChoice','insertSnippet','outlineList','goLine','goLineButton'];
 function status(message){$('status').textContent=message}
 function setBusy(b){for(const id of controls)$(id).disabled=b;$('cancel').disabled=!active;if(!b)$('template').disabled=$('mode').value!=='markdown';for(const b of $('files').querySelectorAll('button'))b.disabled=!!active||ioBusy;if(!b)$('applyZip').disabled=!pendingZip}
 function mainName(){const p=safePath($('mainFile').value.trim());if(p.includes('/')||!p.toLowerCase().endsWith('.tex'))throw Error('主文件名必须为不带目录的 .tex 文件');return p}
+let editor=null;
 const pdfView=createPdfView({root:$('canvasPreview'),canvas:$('pdfCanvas'),prev:$('pagePrev'),next:$('pageNext'),pageInfo:$('pageInfo'),zoom:$('pageZoom'),message:$('pdfMessage')});
 function clearResult(){
  pdfView.close();
@@ -43,7 +45,7 @@ function clearResult(){
  if(pdfUrl)URL.revokeObjectURL(pdfUrl);pdfUrl=null;pdfFile=null;
  logText='';$('diagnostics').replaceChildren();$('log').textContent='暂无日志。';$('downloadLog').disabled=true;
 }
-function invalidate(){clearResult();status('稿件或项目已更新，请重新编译。');scheduleSave()}
+function invalidate(){clearResult();status('稿件或项目已更新，请重新编译。');scheduleSave();editor?.refresh()}
 function showLog(s){logText=String(s||'');$('log').textContent=logText||'引擎未返回日志。';$('downloadLog').disabled=!logText;const root=$('diagnostics');root.replaceChildren();const p=mainName();for(const d of diagnostics(logText,[p,...files.keys()],p)){const b=document.createElement('button');b.type='button';b.textContent=d.path+':'+d.line+' · '+d.message;b.onclick=()=>{if(active||ioBusy)return;if(d.path===p){if($('mode').value!=='tex'||prepare().doc!==$('source').value){status('行号对应生成的 TeX，请下载生成源码核对。');return}jump($('source'),d.line)}else void openDependency(d.path,d.line)};root.append(b)}}
 function download(data,name,type){const u=URL.createObjectURL(new Blob([data],{type}));const a=document.createElement('a');a.href=u;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(u),30000)}
 function settings(){return {source:$('source').value,mode:$('mode').value,engine:$('engine').value,template:$('template').value,mainFile:mainName()}}
@@ -59,8 +61,8 @@ function prepare(){
 const enc=new TextEncoder();const decoder=new TextDecoder('utf-8',{fatal:true});
 const textFile=p=>/\.(?:tex|ltx|sty|cls|bib|bst|tikz|txt|md|csv|json|cfg|def|fd)$/i.test(p);
 function jump(field,line){const r=lineRange(field.value,line);field.focus();if(r)field.setSelectionRange(...r);else status('日志行号超出当前文件。')}
-function closeEdit(){editing=null;$('dependencyEditor').hidden=true;$('dependencyText').value='';scheduleSave()}
-async function openDependency(path,line){if(ioBusy||active)return;if(editing&& !confirm('放弃当前未保存的子文件编辑？'))return;const f=files.get(path);if(!f||!textFile(path)||f.size>MAX_MAIN){status('仅支持编辑 1 MiB 内的 UTF-8 文本依赖。');return}ioBusy=true;setBusy(true);try{const value=decoder.decode(await f.arrayBuffer());editing=path;$('dependencyName').textContent=path;$('dependencyText').value=value;$('dependencyEditor').hidden=false;$('dependencyEditor').closest('details').open=true;scheduleSave();}catch(e){status('无法打开文本：'+e.message)}finally{ioBusy=false;setBusy(false);if(line&&editing===path)jump($('dependencyText'),line)}}
+function closeEdit(){editing=null;$('dependencyEditor').hidden=true;$('dependencyText').value='';scheduleSave();editor?.refresh()}
+async function openDependency(path,line){if(ioBusy||active)return;if(editing&& !confirm('放弃当前未保存的子文件编辑？'))return;const f=files.get(path);if(!f||!textFile(path)||f.size>MAX_MAIN){status('仅支持编辑 1 MiB 内的 UTF-8 文本依赖。');return}ioBusy=true;setBusy(true);try{const value=decoder.decode(await f.arrayBuffer());editing=path;$('dependencyName').textContent=path;$('dependencyText').value=value;$('dependencyEditor').hidden=false;$('dependencyEditor').closest('details').open=true;scheduleSave();$('dependencyText').focus();}catch(e){status('无法打开文本：'+e.message)}finally{ioBusy=false;setBusy(false);if(line&&editing===path)jump($('dependencyText'),line)}}
 function checkProject(next){checkPaths([mainName(),...next.keys()]);if(next.size>MAX_FILES||[...next.values()].reduce((s,f)=>s+f.size,0)>MAX_EXTRAS)throw Error('依赖超过 100 个或合计 20 MiB。')}
 function drawFiles(){
  const root=$('files');root.replaceChildren();
@@ -114,7 +116,7 @@ function applySnapshot(raw){
  files=new Map(data.files.map(f=>[f.path,new File([f.blob],f.path.split('/').at(-1),{type:f.blob.type})]));
  editing=null;$('dependencyEditor').hidden=true;$('dependencyText').value='';
  if(data.edit){editing=data.edit.path;$('dependencyName').textContent=editing;$('dependencyText').value=data.edit.text;$('dependencyEditor').hidden=false;$('dependencyEditor').closest('details').open=true}
- clearZip();drawFiles();clearResult();$('template').disabled=s.mode!=='markdown';dirty=false;sequence++;
+ clearZip();drawFiles();clearResult();$('template').disabled=s.mode!=='markdown';dirty=false;sequence++;editor?.refresh();
 }
 $('dependencyText').addEventListener('input',scheduleSave);
 $('autoSave').onchange=()=>{rememberAuto($('autoSave').checked);if($('autoSave').checked){autoStatus('正在保存当前工程…');void persist(true)}else{clearTimeout(saveTimer);autoStatus('自动保存已暂停。可手动保存或导出 ZIP。')}};
@@ -233,5 +235,6 @@ $('compile').onclick=async()=>{
  finally{release(job);if(active===job){active=null;setBusy(false)}}
 };
 $('previewMode').value=matchMedia('(max-width: 800px), (pointer: coarse)').matches?'canvas':'native';
+editor=bindEditor({source:$('source'),dependency:$('dependencyText'),mode:$('mode'),position:$('cursorPosition'),outlineList:$('outlineList'),query:$('findQuery'),replacement:$('replaceQuery'),findButton:$('findNext'),replaceButton:$('replaceAll'),snippet:$('snippetChoice'),insertButton:$('insertSnippet'),goLine:$('goLine'),goButton:$('goLineButton'),notice:status,onCompile:()=>{if(!$('compile').disabled)$('compile').click()},onSave:()=>{if(!$('saveDraft').disabled)$('saveDraft').click()}});
 void initializeStorage();
 window.addEventListener('pagehide',()=>{if(dirty&&$('autoSave').checked)void persist(false);if(active)stop('页面离开，编译已停止。');clearResult()});
