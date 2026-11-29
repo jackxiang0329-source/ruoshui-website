@@ -26,6 +26,32 @@ function zipStored(entries){
   const out=new Uint8Array(offset+centralSize+end.length);let pos=0;for(const p of [...parts,...central,end]){out.set(p,pos);pos+=p.length;}return out;
 }
 
+const SAMPLE_LIMIT=1048576;
+async function readSample(response,name){
+  const advertised=response.headers.get("content-length");
+  if(advertised!==null&&advertised!==undefined&&/^\d+$/.test(advertised)&&Number(advertised)>SAMPLE_LIMIT)throw Error("样例文件大小异常："+name);
+  if(!response.body?.getReader){
+    const bytes=new Uint8Array(await response.arrayBuffer());
+    if(!bytes.length||bytes.length>SAMPLE_LIMIT)throw Error("样例文件大小异常："+name);
+    return bytes;
+  }
+  const reader=response.body.getReader(),chunks=[];
+  let total=0;
+  try{
+    while(true){
+      const {done,value}=await reader.read();
+      if(done)break;
+      total+=value.byteLength;
+      if(total>SAMPLE_LIMIT){try{await reader.cancel();}catch{}throw Error("样例文件大小异常："+name);}
+      chunks.push(value);
+    }
+  }finally{reader.releaseLock();}
+  if(!total)throw Error("样例文件大小异常："+name);
+  const bytes=new Uint8Array(total);let offset=0;
+  for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.byteLength;}
+  return bytes;
+}
+
 /* 三文件验收工程：浏览器同源打包，不上传用户数据、不依赖 CDN。 */
 const zipFiles = ["main.tex","sections/proof.tex","references.bib"];
 const sampleList = document.querySelector('a[href="/latex/examples/main.tex"]')?.closest("ul");
@@ -41,8 +67,7 @@ if(sampleList){
       const entries=await Promise.all(zipFiles.map(async name=>{
         const response=await fetch("/latex/examples/"+name,{credentials:"same-origin",redirect:"error",cache:"no-cache",signal:AbortSignal.timeout(15000)});
         if(!response.ok||(response.headers.get("content-type")||"").toLowerCase().includes("text/html"))throw Error("无法读取样例："+name);
-        const bytes=new Uint8Array(await response.arrayBuffer());
-        if(!bytes.length||bytes.length>1048576)throw Error("样例文件大小异常："+name);
+        const bytes=await readSample(response,name);
         const source=new TextDecoder("utf-8",{fatal:true}).decode(bytes);
         if(["<!doctype html","<html"].some(prefix=>source.trimStart().toLowerCase().startsWith(prefix)))throw Error("样例返回了网页："+name);
         return {name,bytes};
