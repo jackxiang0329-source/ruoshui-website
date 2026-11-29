@@ -8,12 +8,12 @@ import {loadProject,saveProject,clearProject,revisionOf,autoPreference,hasUnsave
 import "./style.css";
 import {bindSyncView} from "./sync-view.js";
 import {runnerOptions,compileOptions,progressText,syncArtifact,resultQualityWarnings,passReport,resultReport,reusableResult,permitsLocalCache,probePackageService} from "./busytex-contract.mjs";
-import {rememberResult,cachedResult,idleScheduler,needsFollowup,phaseDeadline,compileFailure,COMPILE_MS} from "./compile-session.mjs";
+import {rememberResult,cachedResult,idleScheduler,needsFollowup,phaseDeadline,compileFailure,COMPILE_MS,auxSeed,auxResultOK,retainAux,trialAux} from "./compile-session.mjs";
 const $=id=>document.getElementById(id),enc=new TextEncoder(),dec=new TextDecoder();
 $("compileBudget").textContent=String(COMPILE_MS/60000);
 const sample="\\documentclass{article}\n\\usepackage{amsmath}\n\\begin{document}\n\\[\\sum_{k=1}^n k=\\frac{n(n+1)}2.\\]\n\\end{document}\n";
 let files=new Map(),selected="",editing="",baseline="",job=null,urls=[],loading=false,persistTimer=null,persistQueue=Promise.resolve(),persistRevision=0,storedRevision=null,localPersistenceEnabled=true,storageBlocked=false,editGeneration=0,savedGeneration=0;
-let resultCache=null,composing=false;
+let resultCache=null,auxBaseline=null,composing=false;
 const auto=idleScheduler({eligible:()=>!!$("autoCompile").checked&&!$("chapterTrial").value&&!job&&!loading&&!document.hidden&&!composing,generation:()=>editGeneration,run:()=>void compile(false)});
 function queueCompile(){if(auto.schedule())$("compileInfo").textContent="停止输入 5 秒后自动编译。";else if(job&&$("autoCompile").checked)$("compileInfo").textContent="当前任务结束后合并最新修改。"}
 $("autoCompile").onchange=()=>{auto.cancel();if($("chapterTrial").value){$("autoCompile").checked=false;$("compileInfo").textContent="分章试编仅支持手动编译。";return}$("compileInfo").textContent=$("autoCompile").checked?"自动编译开启，仅源码输入触发。":"自动编译关闭。"};
@@ -51,7 +51,7 @@ $("nativePreview").onchange=()=>{$("preview").hidden=!$("nativePreview").checked
 function clearOutput(){$("warningList").replaceChildren();$("passInfo").textContent="";$("resourceProgress").textContent="";$("artifactInfo").textContent="";syncView.clear();for(const u of urls)URL.revokeObjectURL(u);urls=[];$("preview").removeAttribute("src");for(const k of ["download","synctex","logDownload"]){$(k).hidden=true;$(k).removeAttribute("href")}$("log").textContent="";$("diagnostics").replaceChildren()}
 function save(){if(editing&&files.has(editing)&&editChanged(baseline,$("source").value)){const bytes=enc.encode($("source").value);const rows=[...files].map(([path,content])=>({path,content:path===editing?bytes:content}));validate(rows,selected);files.set(editing,bytes);baseline=$("source").value;}}
 function scopeInfo(){const plan=compilePathPlan([...files.keys()],selected,$("compileScope").value);$("compileRootInfo").textContent="编译根："+(plan.prefix||"工程根目录")+"；传入引擎："+plan.engineMain+(plan.excluded.length?"；本次不传入根目录外 "+plan.excluded.length+" 个文件（如有依赖请选工程根目录）。":"。");}
-function resetChapterTrial(){$("chapterTrial").replaceChildren(new Option("全文编译",""));$("chapterInfo").textContent="点击识别章节可选主文件中的直接 include。"}
+function resetChapterTrial(){auxBaseline=null;$("retainAux").checked=false;$("auxInfo").textContent="辅助文件复用关闭。";$("chapterTrial").replaceChildren(new Option("全文编译",""));$("chapterInfo").textContent="点击识别章节可选主文件中的直接 include。"}
 function show(main){resetChapterTrial();selected=main;$("main").replaceChildren(...[...files.keys()].filter(x=>/\.tex$/i.test(x)).map(x=>new Option(x,x)));$("main").value=main;const editable=[...files.keys()].filter(x=>/\.(tex|bib|cls|sty|bst|txt|tikz|csv|md|ltx)$/i.test(x));$("edit").replaceChildren(...editable.map(x=>new Option(x,x)));editFile(main);$("tree").textContent=[...files.keys()].sort().join("\n");scopeInfo()}
 function editFile(path){const text=new TextDecoder("utf-8",{fatal:true}).decode(files.get(path));editing=path;$("edit").value=path;$("source").value=text;baseline=$("source").value;void refreshProfessional();}
 function persistSnapshot(){save();return {version:1,updatedAt:Date.now(),main:selected,editing,settings:{scope:$("compileScope").value,engine:$("engine").value,collection:$("collection").value,biber:$("biber").checked,bibtex:$("bibtex").checked,index:$("index").checked},files:[...files].map(([path,content])=>({path,content}))};}
@@ -85,7 +85,7 @@ function applyImportedSettings(source,profile=null){$("remotePackages").checked=
 function reset(){files=new Map([["main.tex",enc.encode(sample)]]);applyImportedSettings(sample);show("main.tex");clearOutput();status("样例就绪");schedulePersist()}
 $("autoSave").onchange=()=>{if(storageBlocked){setAuto(false);showSave("请先导出 ZIP 并刷新核对另一标签页的工程。");return}setAuto($("autoSave").checked);rememberPreference(localPersistenceEnabled);clearTimeout(persistTimer);if(localPersistenceEnabled)void persistNow(true);else showSave("自动保存已关闭，可手动保存或导出 ZIP。")};
 $("saveLocal").onclick=()=>{if(loading)return;if(storageBlocked){showSave("保存已暂停，请先导出 ZIP 并刷新核对。");return}clearTimeout(persistTimer);void persistNow(true)};
-function busy(on){if(on)auto.cancel();const writing=on&&!!job&&!loading;for(const k of ["folder","files","zip","exportZip","main","edit","compileScope","engine","collection","biber","bibtex","index","remotePackages","scanChapters","chapterTrial","compile","reset","source","newPath","newFile","deleteFile","clearLocal","recommendProfile","autoSave","saveLocal","professionalToggle","forceCompile","autoCompile","includeProfile"])$(k).disabled=on&&!(writing&&["source","saveLocal","autoCompile"].includes(k));professional?.setBusy(on&&!writing);$("cancel").disabled=!on||!job}
+function busy(on){if(on)auto.cancel();const writing=on&&!!job&&!loading;for(const k of ["folder","files","zip","exportZip","main","edit","compileScope","engine","collection","biber","bibtex","index","remotePackages","scanChapters","chapterTrial","retainAux","compile","reset","source","newPath","newFile","deleteFile","clearLocal","recommendProfile","autoSave","saveLocal","professionalToggle","forceCompile","autoCompile","includeProfile"])$(k).disabled=on&&!(writing&&["source","saveLocal","autoCompile"].includes(k));professional?.setBusy(on&&!writing);$("cancel").disabled=!on||!job}
 async function load(list,folder){if(job||loading)return;loading=true;busy(true);try{save();const next=folder?new Map():new Map(files),incoming=incomingPaths(list,folder,pathOf);if(incoming.length>512||incoming.reduce((s,{file})=>s+file.size,0)>LIMIT)throw Error("导入超过上限");let projected=[...next.values()].reduce((s,b)=>s+b.byteLength,0);for(const {file:f,path:name} of incoming){if(next.has(name)&&!(next.size===1&&name==="main.tex"&&dec.decode(next.get(name))===sample))throw Error("文件已存在："+name);projected+=f.size-(next.get(name)?.byteLength||0);if(projected>LIMIT||(!next.has(name)&&next.size>=512))throw Error("合并后的工程超过上限");const bytes=new Uint8Array(await f.arrayBuffer());if(bytes.byteLength!==f.size)throw Error("文件大小发生变化");next.set(name,bytes)}const root=chooseImportedMain([...next].map(([path,content])=>({path,content})),selected,folder,chooseMain);validate([...next].map(([path,content])=>({path,content})),root);new TextDecoder("utf-8",{fatal:true}).decode(next.get(root));if(folder&&!confirm("导入目录将替换当前工程，是否继续？"))return;const previousEdit=editing;files=next;if(folder)applyImportedSettings(dec.decode(next.get(root)));show(root);if(!folder&&previousEdit&&files.has(previousEdit)&&previousEdit!==root)editFile(previousEdit);clearOutput();status("已导入 "+files.size+" 个文件");schedulePersist()}finally{loading=false;busy(false)}}
 for(const key of ["folder","files"])$(key).addEventListener("change",async e=>{try{await load(e.target.files,key==="folder")}catch(err){status(err.message)}finally{e.target.value=""}});
 $("main").addEventListener("change",()=>{try{save();const candidate=$("main").value;validate([...files].map(([path,content])=>({path,content})),candidate);new TextDecoder("utf-8",{fatal:true}).decode(files.get(candidate));selected=candidate;resetChapterTrial();scopeInfo();clearOutput();schedulePersist()}catch(e){$("main").value=selected;status(e.message)}});
@@ -132,6 +132,7 @@ $("scanChapters").onclick=()=>{
  $("chapterInfo").textContent=chapters.length?"识别 "+chapters.length+" 个可选章节；只在临时快照插入 includeonly。":"未发现符合条件的独立 include，或主文件已含 includeonly；不改写 input 或动态命令。";
  }catch(e){status(e.message)}
 };
+$("retainAux").onchange=()=>{if(job||loading)return;auxBaseline=null;resultCache=null;auto.cancel();$("autoCompile").checked=false;invalidate();$("auxInfo").textContent=$("retainAux").checked?"下次符合条件的全文实编成功后尝试保留 AUX；仅本页面会话。":"辅助文件复用关闭。"};
 $("chapterTrial").onchange=()=>{
  if(job||loading)return;
  auto.cancel();$("autoCompile").checked=false;editGeneration++;resultCache=null;invalidate();
@@ -149,7 +150,7 @@ $("recommendProfile").onclick=()=>{if(job||loading)return;try{save();const plan=
 function terminate(runner){try{runner?.terminate()}catch{}}
 function abortJob(current,message){if(!current||current.cancelled)return;current.cancelled=true;current.deadline?.stop();current.probe?.abort();terminate(current.runner);current.reject(Error(message))}
 $("cancel").onclick=()=>{auto.cancel();$("autoCompile").checked=false;$("compileInfo").textContent="已停止并关闭自动编译。";abortJob(job,"已停止编译")};
-function publishResult(result,plan,reused=false,chapter=""){
+function publishResult(result,plan,reused=false,chapter="",auxUsed=false){
  const report=resultReport(result),log=report.log,passes=passReport(result.logs);
  $("passInfo").textContent=reused?(result.passSummary||"缓存未包含逐轮记录。"):(passes.text||"引擎未返回逐轮记录。");
  $("log").textContent=(report.truncated?"日志或错误信息过长，下载亦为节选。\n":report.previewTruncated?"页面显示日志首尾，下载获取完整保留日志。\n":"")+report.preview;
@@ -161,7 +162,7 @@ function publishResult(result,plan,reused=false,chapter=""){
  const sync=syncArtifact(result.synctex);if(sync){blobLink("synctex",sync.bytes,sync.mime,sync.suffix);$("artifactInfo").textContent="已返回真实 SyncTeX 文件；定位预览仍需解析成功。";}else $("artifactInfo").textContent="PDF 已生成，但引擎未返回 SyncTeX 数据；本次不能进行源码定位。";
  void syncView.open(result.pdf,sync?.bytes||null,plan);
  const reusable=reusableResult(result);
- if(chapter){status("分章试编 PDF 已生成："+result.pdf.byteLength+" 字节（非完整书稿）");$("compileInfo").textContent="仅试编 "+chapter+"；未保留其他章节 AUX，编号、引用、目录、文献及索引可能不完整，不缓存结果。";return}
+ if(chapter){status("分章试编 PDF 已生成："+result.pdf.byteLength+" 字节（非完整书稿）");$("compileInfo").textContent="仅试编 "+chapter+(auxUsed?"；已注入上次全文 AUX，编号与引用仍须核验。":"；未保留其他章节 AUX，编号与引用可能不完整。")+" 目录、文献及索引可能不完整，不缓存结果。";return}
  status("真实 PDF 已生成："+result.pdf.byteLength+" 字节"+(reused?"（复用未修改工程的上次成功结果）":reusable?"":"；日志待核验，请查看编译警告。"));
  $("compileInfo").textContent=reused?"未重新运行 TeX；可选择强制重新编译。":reusable?"本次真实引擎编译完成。":"PDF 可预览及下载，但日志待核验，不缓存本次结果。";
 }
@@ -169,10 +170,14 @@ async function compile(force=false){
  auto.cancel();if(job||loading)return;clearOutput();let current;
  try{
   save();void persistNow();
-  const previous=force||$("remotePackages").checked||$("chapterTrial").value?null:cachedResult(resultCache,editGeneration);
+  const previous=force||$("remotePackages").checked||$("chapterTrial").value||$("retainAux").checked?null:cachedResult(resultCache,editGeneration);
   if(previous){publishResult(previous,compilePathPlan([...files.keys()],selected,$("compileScope").value),true);return}
   resultCache=null; // A failed/cancelled real attempt must not revive the older result.
   const snapshot=compileSnapshot(files,selected,{scope:$("compileScope").value,engine:$("engine").value,collection:$("collection").value,biber:$("biber").checked,bibtex:$("bibtex").checked,index:$("index").checked,remotePackages:$("remotePackages").checked,chapter:$("chapterTrial").value},editGeneration);
+  const seed=$("retainAux").checked?auxSeed(snapshot):null;
+  const restored=$("retainAux").checked?trialAux(auxBaseline,snapshot):[];
+  if(!snapshot.settings.chapter){auxBaseline=null;if($("retainAux").checked)$("auxInfo").textContent=seed?"正在准备全文 AUX 基线…":"此工程不符合 AUX 基线条件；仍正常编译全文。"}
+  else if($("retainAux").checked)$("auxInfo").textContent=restored.length?"已匹配 "+restored.length+" 个上次全文 AUX（仅临时注入）。":"没有兼容 AUX 基线；本次普通分章试编。";
   const {engine,collection}=snapshot.settings,classes={xe:XeLatex,pdf:PdfLatex,lua:LuaLatex};
   const runner=new BusyTexRunner(runnerOptions(collection,p=>{if(current&&job===current&&!current.cancelled)$("resourceProgress").textContent=progressText(p)}));
   let reject;const cancellation=new Promise((_,r)=>{reject=r});current={runner,reject,cancelled:false,snapshot,phase:null};job=current;busy(true);
@@ -189,12 +194,24 @@ async function compile(force=false){
    await runner.initialize(true);if(current.cancelled){terminate(runner);throw Error("已停止")}$("resourceProgress").textContent="编译资源初始化完成。";
    current.phase="compile";current.deadline.start("compile");
    status(currentCompile(current,job,editGeneration)?"正在编译当前快照…":"正在编译旧快照…");
-   return new classes[engine](runner).compile(compileOptions(snapshot,location.origin))
+   const options=compileOptions(snapshot,location.origin);
+   if(restored.length)options.additionalFiles=[...options.additionalFiles,...restored];
+   const compiled=await new classes[engine](runner).compile(options);
+   if(seed&&currentCompile(current,job,editGeneration)&&pdfOK(compiled)&&auxResultOK(compiled)){
+    current.deadline.stop();status("正在读取实际 AUX 辅助文件…");
+    let captureTimer;
+    try{
+     const rows=await Promise.race([runner.readProjectFiles(),new Promise(resolve=>{captureTimer=setTimeout(()=>resolve(null),8000)})]);
+     if(currentCompile(current,job,editGeneration))auxBaseline=retainAux(seed,rows);
+    }catch{}finally{clearTimeout(captureTimer)}
+   }
+   if(seed&&currentCompile(current,job,editGeneration))$("auxInfo").textContent=auxBaseline?"已保留 "+auxBaseline.aux.size+" 个实际 AUX；仅修改所选章节时可复用。":"未取得完整且合格的 AUX；不影响全文 PDF。";
+   return compiled
   })(),cancellation]);
   if(!currentCompile(current,job,editGeneration)){
    status(pdfOK(result)?"旧快照编译成功；当前稿件已修改，未发布旧 PDF。请重新编译。":"旧快照编译失败；当前稿件已修改，未显示旧日志。请重新编译。");return
   }
-  publishResult(result,snapshot.plan,false,snapshot.settings.chapter);
+  publishResult(result,snapshot.plan,false,snapshot.settings.chapter,restored.length>0);
   resultCache=!snapshot.settings.chapter&&permitsLocalCache(snapshot.settings)?rememberResult(result,editGeneration,pdfOK):null;
   if(!permitsLocalCache(snapshot.settings))$("compileInfo").textContent+=" 本次启用按需宏包服务，不缓存结果。";
  }catch(e){
