@@ -7,3 +7,4 @@ BusyTeX build source: https://github.com/TeXlyre/texlyre-busytex-build
 SwiftLaTeX: https://github.com/SwiftLaTeX/SwiftLaTeX
 Other upstream dependencies and assets are declared in the exact source release.
 This is a separate upstream application, not a claim of RHMath ownership.
+RHMath quick compiler (AGPL-3.0-or-later): /rhmath-quick-source.tar.gz; uses upstream locked BusyTeX package and build toolchain. Build recipe: use upstream lockfile and Vite, npx --no-install vite build rhmath-quick --base=/texlyre/rhmath-quick/ --outDir=/src/dist/rhmath-quick.

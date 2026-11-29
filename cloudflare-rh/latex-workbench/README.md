@@ -25,3 +25,6 @@ curl -f http://127.0.0.1:4173/texlyre/
 - 依赖外部程序、shell-escape、系统字体及特殊宏包不能承诺浏览器百分之百等价于桌面 TeX Live。需要时另建隔离的完整 TeX Live 服务，禁止公开执行任意 shell。
 
 当前为集成代码及固定版本构建配方；真实 TeXlyre 构建、浏览器三引擎及自建公网部署尚未执行。版本升级需重新核对 upstream release、提交、资源哈希、许可证及全部测试后再发布。
+
+## 独立快速编译器
+构建成功后访问 http://127.0.0.1:4173/texlyre/rhmath-quick/ 。直接调用 BusyTeX Web Worker，支持目录导入、主文件编辑、三引擎、BibTeX/Biber、MakeIndex、日志及 PDF/SyncTeX 下载。工程限制512文件、64 MiB；5分钟超时，关闭 shell escape，不自动发送论文。仅使用所选本地宏包集合，完整协作、ZIP/Git 等仍由 TeXlyre 负责。快速编译器按 AGPL-3.0-or-later 提供源码。真实 WASM 运行及中文覆盖仍须验收。

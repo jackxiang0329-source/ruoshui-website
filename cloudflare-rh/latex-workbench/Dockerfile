@@ -6,6 +6,9 @@ RUN git init && git remote add origin https://github.com/TeXlyre/texlyre.git && 
 RUN mkdir -p public/core && curl --fail --location --retry 3 --output /tmp/busytex.tar.gz https://github.com/TeXlyre/texlyre-busytex/releases/download/assets-v1.4.1/busytex-assets.tar.gz && echo '4f63731fe4ec9238d877846074ab424350add6f6e956944def389e6752d2c78b  /tmp/busytex.tar.gz' | sha256sum -c - && tar -xzf /tmp/busytex.tar.gz -C public/core && rm /tmp/busytex.tar.gz && test -d public/core/busytex && test -n "$(find public/core/busytex -type f -name '*.wasm' -print -quit)"
 RUN npm ci && TEXLYRE_INCLUDE_OPTIONAL=1 npm run build:prod
 RUN test -f dist/index.html && test -f dist/sw.js && test -n "$(find dist/core/busytex -type f -name '*.wasm' -print -quit)" && test -n "$(find dist/core/busytex -type f -name '*.data' -print -quit)"
+COPY quick/ /src/rhmath-quick/
+RUN node /src/rhmath-quick/test-policy.mjs && npx --no-install vite build rhmath-quick --base=/texlyre/rhmath-quick/ --outDir=/src/dist/rhmath-quick && test -f /src/dist/rhmath-quick/index.html
+RUN tar -czf /tmp/rhmath-quick-source.tar.gz -C /src rhmath-quick
 # Preserve upstream corresponding source and license rather than copying AGPL code into RHMath.
 RUN git archive --format=tar.gz --prefix=texlyre-0.14.1/ HEAD > /tmp/texlyre-source.tar.gz && cp LICENSE /tmp/texlyre-LICENSE
 FROM nginx:stable-alpine
@@ -14,3 +17,4 @@ COPY --from=build /src/dist/ /usr/share/nginx/html/texlyre/
 COPY --from=build /tmp/texlyre-source.tar.gz /usr/share/nginx/html/texlyre-source.tar.gz
 COPY --from=build /tmp/texlyre-LICENSE /usr/share/nginx/html/texlyre-LICENSE.txt
 COPY SOURCE.txt /usr/share/nginx/html/texlyre-source.txt
+COPY --from=build /tmp/rhmath-quick-source.tar.gz /usr/share/nginx/html/rhmath-quick-source.tar.gz
