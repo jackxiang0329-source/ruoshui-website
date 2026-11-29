@@ -131,3 +131,18 @@ curl -fsS http://127.0.0.1:4173/rhmath-texlive/0/rhmath-health.json
 按需服务在保留旧 /<format_id>/<filename> 与健康接口的同时，新增 /xe/、/pdf/、/lua/ 引擎前缀。客户端按实际编译快照选用固定同源引擎路径；Nginx 仅放行三种固定前缀。一次扫描记录同名资源，按引擎的常规 TeX 输入目录优先级处理冲突（例如 XeLaTeX 的 xelatex/latex/xetex/generic），不优先使用 latex-dev 或其他格式目录。不改变字体/非 TeX 输入资源的原匹配方式。该策略不是完整 kpathsea，不保证任意引擎环境变量、路径依赖或所有格式均完全相同。
 
 本机真实 TeX Live 2025 树：161387 个名称、525 个同名键，其中 322 个 TeX 输入类型冲突键。分别使用 kpsewhich --progname=xelatex/pdflatex/lualatex --format=tex 比较，三引擎各有 319 个在当前树内可对照的结果；旧策略的路径差异分别为 5、4、4，新策略均为 0。Python unittest 8 项通过，包含真实本机 HTTP 对三个引擎的合成同名宏包字节及 fileid、旧路径兼容检查。尚未安装 2026 或完成 WASM 实编；真实原版 Elegant 字体下载仍受网络限制。
+
+
+## 缺失宏包诊断与真实远程加载专项验收
+
+高级版先渲染失败轮次的警告，再检查 PDF；从 TeX 实际 File ... not found 记录提取最多 32 个不同文件名（包括工程图片及子文件，不擅自判断为缺包）。同时检查各轮 log；不执行自动安装，不替换原稿。2026-11-29 本机三种原生引擎对不存在的 rhmath-absent-test.sty 均真实退出 1，并返回相同 File ... not found 格式。
+
+独立测试环境可启用 RHMATH_TEST_REMOTE=1，执行 test-browser.py 的远程宏包专项验收。必须先在仅供验收的、已核验的 TeX Live 2026 树中放入 tex/latex/rhmath-test/rhmath-remote-acceptance.sty，重建资源索引。不要修改生产树；此测试包绝不能放入预置 WASM 宏包集或用户工程。文件精确内容（ASCII，LF，末尾换行）：
+
+```latex
+\NeedsTeXFormat{LaTeX2e}
+\ProvidesPackage{rhmath-remote-acceptance}
+\newcommand{\RHMathRemoteMarker}{RHMathRemotePackageMarker2026}
+\endinput
+```
+验收逐一使用全新浏览器上下文，首先关闭远程模式，要求编译失败且缺失文件诊断显示测试包；然后用户确认开启远程服务，必须捕获实际引擎路径的 HTTP 200 响应、fileid 与测试包 SHA-256 一致，并从生成的 PDF 提取远程宏包定义的独有文本。仅有成功 PDF 或健康接口通过不算远程加载成功。不模拟引擎响应、不跳过真实资源请求。当前没有 BusyTeX WASM/data 资源和完整 2026 树，因此此浏览器验收尚未执行。
