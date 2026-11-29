@@ -28,5 +28,19 @@ try{
   assert.doesNotMatch(log,/Missing character:|undefined references|Citation[^\n]*undefined/i);
   console.log(engine+" + MakeIndex: true PDF ("+pdf.length+" bytes), both index page numbers verified");
  }
+ // Traditional BibTeX is independent of biblatex/Biber. Check the actual PDF, .bbl and .aux.
+ for(const engine of ["pdflatex","xelatex","lualatex"]){
+  const dir=join(work,"bibtex-"+engine);await cp(root,dir,{recursive:true});
+  const bibtex=process.env.RHMATH_BIBTEX_BIN||"bibtex";
+  function run(command,args){const r=spawnSync(command,args,{cwd:dir,encoding:"utf8",timeout:180000,maxBuffer:8*1024*1024});if(r.error||r.status!==0)throw Error(command+" failed:\n"+(r.error?.message||"")+"\n"+(r.stdout||"").slice(-3000)+"\n"+(r.stderr||"").slice(-3000));return r.stdout}
+  const args=["-no-shell-escape","-halt-on-error","-interaction=nonstopmode","bibtex.tex"];
+  run(engine,args);run(bibtex,["bibtex"]);run(engine,args);run(engine,args);
+  const pdf=await readFile(join(dir,"bibtex.pdf")),bbl=await readFile(join(dir,"bibtex.bbl"),"utf8"),aux=await readFile(join(dir,"bibtex.aux"),"utf8"),log=await readFile(join(dir,"bibtex.log"),"utf8"),plain=run("pdftotext",["-enc","UTF-8","bibtex.pdf","-"]).replace(/\s+/g," ");
+  assert.equal(pdf.subarray(0,5).toString(),"%PDF-");assert.ok(pdf.subarray(-2048).toString().trimEnd().endsWith("%%EOF"));
+  assert.ok(bbl.includes("\\bibitem{knuth1984}"));assert.ok(aux.includes("\\bibcite{knuth1984}{1}"));assert.ok(aux.includes("\\newlabel{thm:acceptance}{{1}{1}"));
+  for(const marker of ["Theorem 1 follows from","The typesetting reference is [1].","The TeXbook","Addison-Wesley, 1984."])assert.ok(plain.includes(marker),engine+" PDF missing: "+marker);
+  assert.doesNotMatch(log,/Missing character:|undefined references|Citation[^\n]*undefined|Label\(s\) may have changed/i);
+  console.log(engine+" + BibTeX: true PDF ("+pdf.length+" bytes), bibliography and theorem reference verified");
+ }
  console.log("Native fixture acceptance passed; does not prove browser WASM or production hosting.");
 }finally{await rm(work,{recursive:true,force:true})}

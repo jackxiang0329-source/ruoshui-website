@@ -126,6 +126,20 @@ with sync_playwright() as p:
         compile_pdf(page,engine,"extra",("Cauchyinequality,1","Integral,2"))
     page.uncheck("#index")
     print("MakeIndex output verified in all three engines",flush=True)
+    # Traditional BibTeX is separate from Biber; insist on actual numbered citations.
+    bib_bundle=io.BytesIO()
+    with zipfile.ZipFile(bib_bundle,"w",zipfile.ZIP_DEFLATED) as z:
+        z.writestr("bibtex.tex",(root/"bibtex.tex").read_bytes())
+        z.writestr("references.bib",(root/"references.bib").read_bytes())
+    page.locator("#zip").set_input_files({"name":"bibtex.zip","mimeType":"application/zip","buffer":bib_bundle.getvalue()})
+    expect(page.locator("#main")).to_have_value("bibtex.tex",timeout=20000)
+    page.uncheck("#biber")
+    page.uncheck("#index")
+    page.check("#bibtex")
+    for engine in ("pdf","xe","lua"):
+        compile_pdf(page,engine,"extra",("Theorem1followsfrom","Thetypesettingreferenceis[1].","TheTeXbook","Addison-Wesley,1984."))
+    page.uncheck("#bibtex")
+    print("Traditional BibTeX output verified in all three engines",flush=True)
     bundle=io.BytesIO()
     with zipfile.ZipFile(bundle,"w",zipfile.ZIP_DEFLATED) as z:
         for name in ("main.tex","sections/proof.tex","references.bib"):

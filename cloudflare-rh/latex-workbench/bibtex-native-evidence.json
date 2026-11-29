@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "kind": "native-only",
+  "fixture": {
+    "path": "cloudflare-rh/public/latex/examples/bibtex.tex",
+    "gitBlob": "2401553b5406db9bd0821cc23e98ffd230c2fbde",
+    "sha256": "aea5e806db6a9405995ead2ac467993d51791ee70d1eb647ebf39074c9bda49f"
+  },
+  "bibliography": {
+    "path": "cloudflare-rh/public/latex/examples/references.bib",
+    "gitBlob": "17f50907d25d79517920f36f854c262f5bf80664",
+    "sha256": "8e538c5e310f3bb47e049bc2fb2a5e2c2fca6ab0c111a1c1c243354f7ab19217"
+  },
+  "bibtex": "BibTeX 0.99d (TeX Live 2025/dev/Debian)",
+  "executable": "/usr/bin/bibtex.original",
+  "note": "Default /usr/bin/bibtex symlink broken; existing original executable used without system modification. Native TeX, not BusyTeX WASM.",
+  "commands": [
+    "ENGINE -no-shell-escape -halt-on-error -interaction=nonstopmode bibtex.tex",
+    "/usr/bin/bibtex.original bibtex",
+    "ENGINE -no-shell-escape -halt-on-error -interaction=nonstopmode bibtex.tex",
+    "ENGINE -no-shell-escape -halt-on-error -interaction=nonstopmode bibtex.tex",
+    "pdftotext -enc UTF-8 bibtex.pdf -"
+  ],
+  "verified": [
+    "PDF extracted text: Theorem 1 follows from",
+    "PDF extracted text: The typesetting reference is [1].",
+    "PDF extracted text: The TeXbook",
+    "BBL contains bibitem knuth1984",
+    "AUX contains bibcite knuth1984 1 and theorem label 1",
+    "Final log: no Missing character, undefined references, undefined citations or changed-label warning"
+  ],
+  "results": [
+    {
+      "engine": "pdflatex",
+      "version": "1.40.26",
+      "bytes": 78177,
+      "sha256": "c5eddbedcd0824ad821d9782e25f530ba375edace290bd6192fe2b328ca3afeb"
+    },
+    {
+      "engine": "xelatex",
+      "version": "0.999996",
+      "bytes": 18630,
+      "sha256": "410f4abbcd5b76d2c8ac35571918bf12ed23b9c864166705c729ecb96be442e1"
+    },
+    {
+      "engine": "lualatex",
+      "version": "1.18.0",
+      "bytes": 45711,
+      "sha256": "e85df7dd336cbd2d0b37b1979dc49122c66e670954412d450f72542a4139a1ff"
+    }
+  ]
+}

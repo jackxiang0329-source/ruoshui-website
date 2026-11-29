@@ -6,6 +6,8 @@ on:
     paths:
       - 'cloudflare-rh/src/latex-*.js'
       - 'cloudflare-rh/public/latex.html'
+      - 'cloudflare-rh/latex-workbench/quick/**'
+      - 'cloudflare-rh/public/latex/examples/**'
       - 'scripts/build-rh-latex.mjs'
       - 'scripts/test-rh-latex-*'
       - 'scripts/stage-latex.mjs'

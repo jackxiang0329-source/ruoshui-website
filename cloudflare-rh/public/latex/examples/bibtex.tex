@@ -1,0 +1,13 @@
+\documentclass{article}
+\usepackage{amsmath,amsthm,hyperref}
+\newtheorem{theorem}{Theorem}
+\begin{document}
+\section{Bibliography acceptance}
+\begin{theorem}\label{thm:acceptance}
+For real $a,b$, $(a+b)^2\leq 2(a^2+b^2)$.
+\end{theorem}
+Theorem~\ref{thm:acceptance} follows from $(a-b)^2\geq0$.
+The typesetting reference is \cite{knuth1984}.
+\bibliographystyle{plain}
+\bibliography{references}
+\end{document}

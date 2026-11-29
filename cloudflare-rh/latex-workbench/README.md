@@ -69,3 +69,7 @@ BusyTeX 接口复核：TeXlyre 固定提交 `697759981a2a7291fdd3855ea6e09cc6ca5
 高级版新增显式编译根选择，默认保持工程根目录行为。选择主文件所在目录时，只将其子树按相对路径传入临时 WASM 工程，主文件传为 basename；界面显示根目录、引擎主文件路径及被排除的外部文件数量，不修改原稿或 ZIP。依赖根目录外文件时应使用工程根模式或调整项目结构；不允许通过路径穿越导入。编译日志及 SyncTeX 按编译时冻结的路径映射返回原始工程路径，缓存复用采用同一根目录设置。设置保存在本机 IndexedDB，旧快照默认工程根目录；ZIP 配置暂不包含此选项，导入/重置回到默认。真实 WASM 嵌套主文件验收待运行。
 
 编译根目录迁移：ZIP 清单 v1 的高级配置增加可选 `scope`（`main` 或 `project`），缺省为 `project`。仅在选择主文件目录时写入额外字段，旧格式工程仍可导入；旧版严格白名单客户端可能拒绝含新字段的清单。高级版确认恢复配置后应用该根目录，重新计算排除文件；主站拒绝声明嵌套主文件的清单，不误选其他根文件。根级主文件的高级设置仍可在主站保留。无配置 ZIP 不受影响。新增完整 ZIP 往返的浏览器测试步骤，实际浏览器待验收。
+
+## 传统 BibTeX 实编验收
+
+新增自编 `public/latex/examples/bibtex.tex`，使用 `plain` 文献样式、`references.bib`、定理交叉引用与编号引用。`test-native.mjs` 对三引擎分别执行首轮 TeX、BibTeX、两轮 TeX，校验 PDF 文本、BBL、AUX、最终日志；可通过 `RHMATH_BIBTEX_BIN` 指定本机受信任的 BibTeX 可执行文件。新手动工作流 `RHMath native LaTeX fixture acceptance` 独立运行原生验收，无需 Docker 或生产密钥。浏览器验收脚本新增三种 WASM 引擎传统 BibTeX 实编，待运行。实际本机结果见 `bibtex-native-evidence.json`；本机默认 bibtex 链接损坏，明确使用 /usr/bin/bibtex.original；未改系统。高级版静态建议仅扫描选定编译根内的文件，避免范围外的文献设置污染。主站验收触发路径补齐共享模块及样例。
