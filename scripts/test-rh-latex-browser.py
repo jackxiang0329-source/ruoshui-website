@@ -70,6 +70,19 @@ try:
             page.locator("#lastGoodDownload").click()
         check_text(event.value.path(),"OldSnapshotMarker")
         check_text(compile_pdf(page,latest,"xelatex"),"NewSnapshotMarker")
+        # Full TeX is exported unchanged, even when it contains Chinese and a Lua directive.
+        lua_source="% !TeX program = lualatex\n"+r"\documentclass{ctexart}\begin{document}中文原稿\end{document}"+"\n"
+        page.locator("#source").fill(lua_source)
+        page.locator("#engine").select_option("auto")
+        with page.expect_download() as event:
+            page.locator("#downloadTex").click()
+        assert pathlib.Path(event.value.path()).read_bytes()==lua_source.encode("utf-8")
+        with page.expect_download() as event:
+            page.locator("#exportCompileZip").click()
+        with zipfile.ZipFile(event.value.path()) as z:
+            assert z.read("main.tex")==lua_source.encode("utf-8")
+        page.locator("#compile").click()
+        expect(page.locator("#status")).to_contain_text("LuaLaTeX")
         chinese=r"""\documentclass{article}
 \usepackage{CJKutf8}
 \usepackage{amsmath}

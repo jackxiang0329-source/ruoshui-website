@@ -5,7 +5,7 @@ import {stageLatex} from './stage-latex.mjs';
 import {resolve} from 'node:path';
 const destination=resolve(process.argv[2]||'dist-rh');
 // Fail on regressions before any runtime network request.
-for(const test of ['scripts/test-rh-latex-asset-cache.mjs','scripts/test-rh-latex-project.mjs','scripts/test-rh-latex-local.mjs','scripts/test-rh-latex-editor.mjs','scripts/test-rh-latex-starters.mjs','scripts/test-rh-latex-advanced.mjs','scripts/test-rh-latex-library.mjs','scripts/test-rh-latex-health.mjs','scripts/test-rh-latex-diagnose.mjs','scripts/test-rh-latex-assist.mjs','scripts/test-rh-latex-index.mjs','scripts/test-rh-latex-compile-cache.mjs']){
+for(const test of ['scripts/test-rh-latex-asset-cache.mjs','scripts/test-rh-latex-project.mjs','scripts/test-rh-latex-local.mjs','scripts/test-rh-latex-editor.mjs','scripts/test-rh-latex-starters.mjs','scripts/test-rh-latex-advanced.mjs','scripts/test-rh-latex-library.mjs','scripts/test-rh-latex-health.mjs','scripts/test-rh-latex-diagnose.mjs','scripts/test-rh-latex-assist.mjs','scripts/test-rh-latex-index.mjs','scripts/test-rh-latex-compile-cache.mjs','scripts/test-rh-latex-source-plan.mjs']){
  const r=spawnSync(process.execPath,[test],{stdio:'inherit'});if(r.status!==0)process.exit(r.status??1)
 }
 await mkdir(destination,{recursive:true});

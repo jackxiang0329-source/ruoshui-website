@@ -564,3 +564,5 @@ LaTeX 编辑器新增本地常用数学命令/环境前缀补全、显式插入�
 ### LaTeX 构建资源缓存及离线复用
 
 `RHMATH_LATEX_ASSET_CACHE=/path/to/cache` 开启内容寻址缓存，仅保存固定 manifest 和两个运行 JS 文件，每次读取均重新计算 SHA-256；下载损坏时拒绝写入，缓存缺失或损坏时在线重新取得。已有缓存、已安装锁定 npm 依赖时，可设置 `RHMATH_LATEX_OFFLINE=1` 运行 `node scripts/build-rh-latex.mjs dist-rh-latex`，缺失或不匹配即明确失败；不意味着浏览器 WASM 宏包可离线运行。构建回归测试前移到远程运行资源下载之前。生产与独立验收工作流共享按固定运行版本/脚本内容锁定的资源缓存，不缓存用户稿件、凭证或 PDF。若 runner 未启动（空执行步骤），缓存和构建改动无法修复平台故障。
+
+完整 TeX（含 documentclass 或 document 环境）主站按原始输入编译及导出，不擅自注入 CJKutf8 或更改导言区；对普通中文 article/book/report 缺少中文宏包的情况提供建议。Markdown/公式片段仍按原逻辑包装。自动引擎识别文首 magic comment、Elegant/ctex 类、Unicode/CJK 宏包与 Lua 需求；显式选择保留并提示冲突。LuaLaTeX 工程可原样导出至高级编译器，主站不假装支持 Lua 编译。此分析是保守词法识别，不展开宏或推断全部子文件依赖。

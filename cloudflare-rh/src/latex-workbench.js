@@ -13,6 +13,7 @@ import {bindAdvanced} from './latex-advanced.js';
 import {runtimeProbe,smokeSource} from './latex-health.js';
 import {compileAdvice,needsArphic} from './latex-diagnose.js';
 import {searchProject,indexProject} from './latex-index.js';
+import {planTeX} from './latex-source-plan.js';
 import {compileIdentity,sameCompileInput,createIdleCompile,resultIsCurrent,shouldCompileNext} from './latex-compile-cache.js';
 const key='rhmath.latex.draft.v1'; // legacy main-file-only backup
 const modes=['tex','markdown'],engines=['auto','pdflatex','xelatex'],templates=['paper','book','notes','exercises','minimal'];
@@ -70,10 +71,9 @@ function prepare(allowLua=false){
  const s=settings();if(!s.source.trim())throw Error('请输入稿件正文。');
  if(new TextEncoder().encode(s.source).length>MAX_MAIN)throw Error('主文件超过 1 MiB。');
  if(s.mode==='markdown'){const issues=checkReplyFormulas(s.source);if(issues.length)throw Error(issues.join('\n'))}
- const doc=s.mode==='markdown'?latexFromReply(s.source,s.template):prepareLatexSource(s.source);
- if(new TextEncoder().encode(doc).length>MAX_MAIN)throw Error('生成的 TeX 超过 1 MiB。');
- if(!allowLua&&/^%\s*!\s*tex\s+program\s*=\s*lualatex\b/im.test(doc))throw Error('此稿件声明使用 LuaLaTeX；当前工作台支持 pdfLaTeX 和 XeLaTeX。');
- return {doc,name:s.mainFile,engine:s.engine==='auto'?latexEngine(doc):s.engine}
+ const p=planTeX(s,latexFromReply,prepareLatexSource,latexEngine,{allowLua});
+ if(new TextEncoder().encode(p.doc).length>MAX_MAIN)throw Error('生成的 TeX 超过 1 MiB。');
+ return {...p,name:s.mainFile}
 }
 const enc=new TextEncoder();const decoder=new TextDecoder('utf-8',{fatal:true});
 const textFile=p=>/\.(?:tex|ltx|sty|cls|bib|bst|tikz|txt|md|csv|json|cfg|def|fd)$/i.test(p);
@@ -139,7 +139,7 @@ $('projectIndex').onclick=()=>void runProjectIndex('index');
 
 $('source').value=example;
 $('loadStarter').onclick=()=>{if(active||ioBusy)return;try{const s=starter($('starterChoice').value);if(!confirm('载入新模板会替换当前正文及全部依赖。请先导出重要工程，是否继续？'))return;closeEdit();files=new Map(s.files.map(([path,source])=>[path,new File([source],path.split('/').at(-1),{type:'text/plain'})]));$('source').value=s.main;$('mainFile').value='main.tex';$('mode').value='tex';$('engine').value=s.engine;$('template').disabled=true;clearZip();drawFiles();invalidate();status('已载入模板。请检查依赖并实际编译。')}catch(e){status(e.message)}};
-async function checkReferences(doc,job=null){const main=job?.identity?.name||mainName(),snapshotFiles=[...(job?.identity?.files||files)],sources=[[main,doc]];for(const [path,file] of snapshotFiles)if(textFile(path)&&file.size<=MAX_MAIN&&/\.(?:tex|ltx|sty|cls)$/i.test(path)){try{sources.push([path,decoder.decode(await file.arrayBuffer())])}catch{}}if(job&&!resultIsCurrent(job,active,editGeneration))return [];const notes=inspectProject(sources,[main,...snapshotFiles.map(([path])=>path)]);const root=$('projectNotes');root.replaceChildren();for(const item of notes){const li=document.createElement('li');li.textContent=item.file+'：'+item.text;root.append(li)}if(!notes.length){const li=document.createElement('li');li.textContent='未发现上述静态风险；这不等于编译通过。';root.append(li)}return notes}
+async function checkReferences(doc,job=null){const main=job?.identity?.name||mainName(),snapshotFiles=[...(job?.identity?.files||files)],sources=[[main,doc]];for(const [path,file] of snapshotFiles)if(textFile(path)&&file.size<=MAX_MAIN&&/\.(?:tex|ltx|sty|cls)$/i.test(path)){try{sources.push([path,decoder.decode(await file.arrayBuffer())])}catch{}}if(job&&!resultIsCurrent(job,active,editGeneration))return [];const notes=inspectProject(sources,[main,...snapshotFiles.map(([path])=>path)]);for(const text of (job?.planWarnings||(!job?prepare().warnings:[])))notes.unshift({file:main,text});const root=$('projectNotes');root.replaceChildren();for(const item of notes){const li=document.createElement('li');li.textContent=item.file+'：'+item.text;root.append(li)}if(!notes.length){const li=document.createElement('li');li.textContent='未发现上述静态风险；这不等于编译通过。';root.append(li)}return notes}
 $('projectCheck').onclick=async()=>{if(active||ioBusy)return;if(editing){status('请先保存或关闭子文件，再检查编译工程依赖。');return}ioBusy=true;setBusy(true);try{const p=prepare();checkProject(files);await checkReferences(p.doc);status('静态工程检查完成。请核对提示后编译。')}catch(e){status(e.message)}finally{ioBusy=false;setBusy(false)}};
 $('example').onclick=()=>{if(!$('source').value.trim()||confirm('用示例替换当前正文？')){$('source').value=$('mode').value==='markdown'?mdExample:example;invalidate()}};
 for(const id of ['source','mode','engine','template','mainFile'])$(id).addEventListener(id==='source'||id==='mainFile'?'input':'change',e=>{$('template').disabled=!!active||ioBusy||$('mode').value!=='markdown';invalidate();if(id==='source'&&!e.isComposing&&!composingSource)queueAutoCompile()});
@@ -251,9 +251,9 @@ $('exportZip').onclick=async()=>{
   const entries=[[name,body],...await Promise.all([...files].map(async([p,f])=>[p,new Uint8Array(await f.arrayBuffer())]))];download(pack(entries),s.mainFile.replace(/\.tex$/i,'')+'-project.zip','application/zip');status('已请求下载工程 ZIP（原始正文及全部依赖）。');
  }catch(e){status('ZIP 导出失败：'+e.message)}finally{ioBusy=false;setBusy(false)}
 };
-$('exportCompileZip').onclick=async()=>{if(active||ioBusy)return;ioBusy=true;setBusy(true);try{if(editing)throw Error('请先保存或关闭子文件编辑。');const p=prepare(true);checkProject(files);const entries=[[p.name,enc.encode(p.doc)],...await Promise.all([...files].map(async([name,file])=>[name,new Uint8Array(await file.arrayBuffer())]))];download(pack(entries),p.name.replace(/\.tex$/i,'')+'-compile.zip','application/zip');status('已请求下载可编译 TeX 工程；原始正文未修改，请在高级编译器核对主文件及引擎。')}catch(e){status('导出失败：'+e.message)}finally{ioBusy=false;setBusy(false)}};
+$('exportCompileZip').onclick=async()=>{if(active||ioBusy)return;ioBusy=true;setBusy(true);try{if(editing)throw Error('请先保存或关闭子文件编辑。');const p=prepare(true);checkProject(files);const entries=[[p.name,enc.encode(p.doc)],...await Promise.all([...files].map(async([name,file])=>[name,new Uint8Array(await file.arrayBuffer())]))];download(pack(entries),p.name.replace(/\.tex$/i,'')+'-compile.zip','application/zip');status('已请求下载可编译 TeX 工程；'+(p.exact?'完整 TeX 正文原样保留。':'已生成完整 TeX 文档。')+'建议引擎：'+p.engine+'；请在高级编译器核对。')}catch(e){status('导出失败：'+e.message)}finally{ioBusy=false;setBusy(false)}};
 $('downloadSource').onclick=()=>{try{const s=settings();download(s.source,s.mode==='markdown'?s.mainFile.replace(/\.tex$/i,'.md'):s.mainFile,'text/plain;charset=utf-8')}catch(e){status(e.message)}};
-$('downloadTex').onclick=()=>{try{const p=prepare();download(p.doc,p.name,'application/x-tex')}catch(e){status(e.message)}};
+$('downloadTex').onclick=()=>{try{const p=prepare(true);download(p.doc,p.name,'application/x-tex')}catch(e){status(e.message)}};
 $('downloadLog').onclick=()=>download(logText,'compile.log','text/plain;charset=utf-8');
 function release(job){clearTimeout(job.timer);try{job.compiler?.unload()}catch{}}
 function makeCompiler(){return new SiglumCompiler({wasmUrl:latexRuntimeOrigin+'/wasm/busytex.wasm',bundlesUrl:latexRuntimeOrigin+'/bundles',ctanProxyUrl:latexRuntimeOrigin,workerUrl:'/static/latex/worker.js',jsUrl:'/static/latex/busytex.js',xzwasmUrl:'/static/latex/xzwasm.js',enableDocCache:false})}
@@ -274,7 +274,7 @@ async function compileProject(force=false){
  idleCompile.cancel();if(active||ioBusy)return;if(editing){status('请先保存或关闭正在编辑的子文件。');return}clearResult();
  let p,identity;try{p=prepare();checkProject(files);identity=compileIdentity(p,files)}catch(e){status(e.message);return}
  if(!force&&lastCompile&&lastGood&&sameCompileInput(lastCompile.identity,identity)){showLog(lastCompile.log);showAdvice('',lastCompile.log);displayPdf(lastGood,p.name);const warnings=logWarnings(lastCompile.log);if(warnings.length)$('logDetails').open=true;status('PDF 已生成（复用本次会话完全相同的成功输入；未重新运行 TeX）'+(warnings.length?'，仍需处理：'+warnings.join('、'):'。'));$('autoCompileInfo').textContent='输入完全相同，跳过重复编译。';return}
- const job={abort:new AbortController(),compiler:null,timer:null,identity,generation:editGeneration};active=job;setBusy(true);
+ const job={abort:new AbortController(),compiler:null,timer:null,identity,generation:editGeneration,planWarnings:p.warnings};active=job;setBusy(true);
  job.timer=setTimeout(()=>{if(active===job)stop('编译超时（240 秒）。请检查网络、宏包和字体后重试。')},240000);
  try{
   status('正在检查工程依赖并初始化 TeX 引擎…');
