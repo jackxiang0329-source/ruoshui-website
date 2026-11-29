@@ -1,6 +1,6 @@
 name: RHMath staged LaTeX acceptance
 
-# Manual acceptance, plus one smoke run when this workflow itself changes.
+# Manual acceptance stages; smoke also runs on relevant LaTeX source and build changes.
 # No deployment, registry publishing, or production credentials.
 on:
   workflow_dispatch:
