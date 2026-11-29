@@ -109,3 +109,18 @@ curl -fI http://127.0.0.1:4173/rhmath-texlive/26/article.cls
 ## 中文数学书稿联合实编验收
 
 新增共享样例 `public/latex/examples/combined/`（主文件、子文件、文献库），同时覆盖 ctexbook/Fandol、章节目录、带章号的数学定理及公式、跨章引用、Biber 编号文献、MakeIndex 索引。2026-11-29 本机 TeX Live 2025/dev/Debian 原生 latexmk 的 XeLaTeX 与 LuaLaTeX 两条流程均完成，最终均为 5 页；PDF 大小分别 36507 与 65357 字节。实际 pdftotext、AUX、BBL、IND、TOC 与最终日志核对通过：公式与定理编号 1.1、文献 [1]、索引 RHMath Inequality 页 2 和 RHMath Integral 页 3。LuaLaTeX 多轮运行较慢，工具首次等待超时后进程完成并复核最终输出。原生 PDF SHA-256 分别为 c0c22d1e8e165d4ba3c30df21189ec464aa596173583040c824b1b1b97d3b9ec 与 8aa6ef8a3b6d1c576814802a010088bd92dcc87a795c346155b29100768ff6b7（仅本次产物指纹，非可复现性断言）。三份样例 Git blob 与本机实编输入完全一致。原生回归脚本加入双引擎联合检查；浏览器验收脚本加入同一工程及 PDF 文本检查，允许保守日志待核验标记但仍须验证实际文本。完整原生脚本、Docker/WASM 浏览器测试尚未重新运行。Elegant 原版仍因本机缺少 TeX Gyre Heros/Termes OTF 未验收，完整 TeX Live 2026 安装与正式部署未完成。
+
+
+## 原版 Elegant 字体资源专项审计
+
+资源服务新增 `--audit-fonts` 运维入口，允许对实际 texmf-dist 进行只读审计，不启动服务、不伪造版本标记：
+
+```sh
+TEXMF_ROOT=/absolute/path/to/texmf-dist python3 texlive_server.py --audit-fonts
+python3 -m unittest -v test_texlive_server
+curl -fsS http://127.0.0.1:4173/rhmath-texlive/0/rhmath-health.json
+```
+
+报告区分文件缺失/头部无效（missing）及文件存在但未收入字体索引（unlisted）；catalogPresent=false 时没有核验索引成员，不能将空 unlisted 理解为索引通过。Fandol 六个主要 OTF 均须具备有效的 SFNT 文件头及目录记录方可启动；三种 Elegant 字体组独立报告，缺失不阻断普通中文工程。校验上游 busytex-fontindex 1 的 17 列记录、字体面编号和重复记录；不等于完整字形解析、字体族匹配或 PDF 实编。字体索引仍须由对应版本的上游生成器生成，不能用测试记录替代。健康接口 JSON 增加 fontFaces 和 fonts 字段，HEAD 协议不变。
+
+本机真实 TeX Live 2025 树索引 161387 个资源名称，Fandol 6/6、ElegantBook 4/8、ElegantNote 0/8、ElegantPaper 0/8 文件头预检通过；未发现现有 BusyTeX 字体索引。缺失 Heros 和 Termes 各四种字重/字形 OTF；Type1 字体不是原版模板要求的 OTF，不以其冒充。容器中 deb.debian.org DNS 不通，未安装新字体。7 项 Python unittest（包括错误头、重复面、缺字库、未列入索引与旧版本拒绝）全部通过；测试使用合成目录及文件头，仅验证门禁逻辑。两个 Python 文件的远程 Git blob 与本机实际测试源码一致。尚未完成 2026 安装、原版 Elegant 实编或 WASM/生产部署。
