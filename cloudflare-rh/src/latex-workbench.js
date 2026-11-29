@@ -46,7 +46,7 @@ const example=String.raw`\documentclass[11pt,a4paper]{article}
 `;
 const mdExample='# 数学研究札记\n\n对于任意实数 $a,b$，有\n\n$$\n2ab\\le a^2+b^2.\n$$\n\n**证明：** 由 $(a-b)^2\\ge0$ 展开即得。';
 let files=new Map(),active=null,pdfUrl=null,pdfFile=null,logText='',logDownloadText='',editing=null,pendingZip=null,pendingProfile=null,ioBusy=false,handoff=null;
-const controls=['mode','engine','template','mainFile','source','example','saveDraft','restoreDraft','clearDraft','openMain','extras','directory','clearFiles','compile','downloadSource','downloadTex','importZip','zipMain','applyZip','discardZip','exportZip','exportCompileZip','newFile','newPath','dependencyText','saveDependency','closeDependency','autoSave','previewMode','findQuery','replaceQuery','findNext','replaceAll','snippetChoice','insertSnippet','outlineList','goLine','goLineButton','starterChoice','loadStarter','projectCheck','checkpointName','checkpointList','checkpointSave','checkpointLoad','checkpointDelete','checkpointRefresh','syntaxEnabled','runtimeCheck','assistEnabled','assistList','assistApply','assistClose','lintButton','projectQuery','projectFind','projectIndex','autoCompile','forceCompile','importFolder','folderKeepRoot','folderPrefix','fileFilter','fileTarget','fileNewPath','fileMove','fileCopy','downloadRuntimeReport','liveHighlight','includeProfile','restoreProfile','clearHandoff','isolatedCompile'];
+const controls=['mode','engine','template','mainFile','source','example','saveDraft','restoreDraft','clearDraft','openMain','extras','directory','clearFiles','compile','downloadSource','downloadTex','importZip','zipMain','applyZip','discardZip','exportZip','exportCompileZip','newFile','newPath','dependencyText','saveDependency','closeDependency','autoSave','previewMode','findQuery','replaceQuery','findNext','replaceAll','snippetChoice','insertSnippet','outlineList','goLine','goLineButton','starterChoice','loadStarter','projectCheck','checkpointName','checkpointList','checkpointSave','checkpointLoad','checkpointDelete','checkpointRefresh','syntaxEnabled','runtimeCheck','runtimeDeepCheck','assistEnabled','assistList','assistApply','assistClose','lintButton','projectQuery','projectFind','projectIndex','autoCompile','forceCompile','importFolder','folderKeepRoot','folderPrefix','fileFilter','fileTarget','fileNewPath','fileMove','fileCopy','downloadRuntimeReport','liveHighlight','includeProfile','restoreProfile','clearHandoff','isolatedCompile'];
 function status(message){$('status').textContent=message}
 const engineGate=createEngineGate(busy=>{if(!active)$('engineProgress').textContent=busy?'上一引擎仍在执行或清理。':'旧引擎已清理，可以重新编译。';});
 const SingleOperationCompiler=singleOperationCompiler(SiglumCompiler);
@@ -351,17 +351,17 @@ async function runEngine(job,payload){
  if(job.isolated){progress('init');return compileInSession(payload,{signal:job.abort.signal,onProgress:progress})}
  return engineGate.run(()=>{progress('init');return makeCompiler(job)},job.abort.signal,async(compiler,signal)=>{if(payload.arphic){progress('loading');if(!await compiler.ctanFetcher.fetchTexLivePackage('arphic'))throw Error('中文字体下载失败，请检查网络后重试。')}signal.throwIfAborted();return compiler.compile(payload.source,{engine:payload.engine,mainFile:payload.mainFile,additionalFiles:payload.additionalFiles,useCache:false})});
 }
-$('runtimeCheck').onclick=async()=>{
+async function runHealthCheck(suite='basic'){
  if(active||ioBusy)return;if(engineGate.busy){status('上一引擎仍在执行或清理，请稍后重试或保存工程后刷新。');return}$('engineProgress').textContent='';
  const job={abort:new AbortController(),timer:null,probe:true,isolated:$('isolatedCompile').checked};
  active=job;setBusy(true);const report=$('runtimeReport');
- report.textContent='正在校验部署资源…';
+ report.textContent=(suite==='extended'?'专项自检：多轮引用、BibTeX、TikZ':'基础与中文自检')+'\n正在校验部署资源…';
  job.timer=setTimeout(()=>{if(active===job){report.textContent+='\n自检超时；未完成项目不能视为通过。';stop('自检超时。')}},240000);
  try{
   const checked=await runtimeProbe(latexRuntimeRelease,job.abort.signal,fetch,PINNED_MANIFEST_SHA256);job.abort.signal.throwIfAborted();
   report.textContent='资源哈希校验通过：'+checked.join('、')+'\n运行版本：'+latexRuntimeRelease;
   try{const wasm=await probeWasm(latexRuntimeOrigin,job.abort.signal);job.abort.signal.throwIfAborted();report.textContent+='\nWASM 文件头检查通过（HTTP '+wasm.status+'；仅检查前 8 字节，不代表完整性或编译成功）。'}catch(e){job.abort.signal.throwIfAborted();report.textContent+='\nWASM 文件头检查未通过：'+(e.message||String(e))+'；继续实际引擎测试。'}
-  const results=await runRuntimeCases({signal:job.abort.signal,pdfValid,extractText:extractProbePdfText,
+  const results=await runRuntimeCases({suite,signal:job.abort.signal,pdfValid,extractText:extractProbePdfText,
    onCase:(item,row)=>{if(active!==job)return;report.textContent+=row?'\n'+(row.outcome==='passed'?'通过：'+row.bytes+' 字节有效 PDF，固定文本标记已核对':'未通过：'+row.reason):'\n\n正在检查 '+item.label+'…'},
    run:async item=>{
     job.abort.signal.throwIfAborted();
@@ -369,11 +369,13 @@ $('runtimeCheck').onclick=async()=>{
     return runEngine(job,{source:item.source,engine:item.engine,mainFile:'rhmath-smoke.tex',additionalFiles,arphic:item.arphic})
    }});
   const passed=results.filter(r=>r.outcome==='passed').length;
-  report.textContent+='\n\n完成 '+passed+'/'+results.length+' 项。已通过项目核对固定 PDF 文本标记及日志；并非逐字或视觉校验，不代表 Elegant 等复杂工程通过。';
-  status(passed===results.length?'运行环境基础与中文样例自检完成，当前稿件未改动。':'运行环境部分样例未通过，请查看自检明细。');
+  report.textContent+='\n\n完成 '+passed+'/'+results.length+' 项。已通过项目核对固定 PDF 文本标记及日志；并非逐字或视觉校验，不代表 Elegant 等复杂工程通过。'+(suite==='extended'?' TikZ 仅验证宏包执行与节点文字，图形几何仍须目视检查；未验证 Biber 或 MakeIndex。':'');
+  status(passed===results.length?'运行环境'+(suite==='extended'?'专项':'基础与中文')+'样例自检完成，当前稿件未改动。':'运行环境部分样例未通过，请查看自检明细。');
  }catch(e){if(active===job){report.textContent+='\n自检中断：'+(e.message||String(e));status('运行环境自检未完成。')}}
  finally{release(job);if(active===job){active=null;$('engineProgress').textContent='';setBusy(false)}}
-};
+}
+$('runtimeCheck').onclick=()=>void runHealthCheck('basic');
+$('runtimeDeepCheck').onclick=()=>void runHealthCheck('extended');
 $('downloadRuntimeReport').onclick=()=>download($('runtimeReport').textContent,'rhmath-runtime-check.txt','text/plain;charset=utf-8');
 function stop(message){const job=active;if(!job)return;idleCompile.cancel();active=null;job.abort.abort();release(job);if(job.probe)$('runtimeReport').textContent+='\n自检已停止。';setBusy(false);$('engineProgress').textContent=job.isolated?'已移除独立编译会话，旧结果不会返回。':engineGate.busy?'已取消当前任务；旧引擎操作尚未结束，结果将丢弃；可继续编辑或保存。若长时间未恢复，请保存后刷新。':'';status(message)}
 $('cancel').onclick=()=>{idleCompile.cancel();$('autoCompile').checked=false;$('autoCompileInfo').textContent='已取消编译并关闭自动编译。';stop('编译已取消。')};
