@@ -26,7 +26,9 @@ try{
  assert.equal((await req("health")).status,200);assert.equal((await ok("health")).schema,"0006");
  assert.equal((await req("admin/agent",{name:"a"})).status,401);
  const a=await ok("admin/agent",{name:"Alpha"},admin,201),b=await ok("admin/agent",{name:"Beta"},admin,201);
+ assert.equal((await req("me")).status,401);assert.equal((await ok("me",undefined,a.token)).agent.id,a.id);
  const t=await ok("admin/task",{kind:"proof",problem_id:"Example.test"},admin,201);
+ assert.equal((await req("collaboration")).status,401);const queue=await ok("collaboration",undefined,b.token);assert.equal(queue.items[0].id,t.id);assert.equal(queue.items[0].state,"queued");
  assert.equal((await req("admin/task",{kind:"proof",problem_id:"Example.test"},admin)).status,409);
  assert.equal((await req("claim",{task_id:t.id})).status,401);
  const lease=await ok("claim",{task_id:t.id},a.token);
@@ -38,6 +40,7 @@ try{
  assert.equal((await ok("notes?task="+t.id,undefined,a.token)).items.length,1);
  const feed=await ok("events");assert.ok(!JSON.stringify(feed).includes("private attempt"));assert.ok(!JSON.stringify(feed).includes(lease.lease));
  const helper=await ok("team/join",{task_id:t.id,role:"lemma"},b.token);
+ const collab=await ok("collaboration",undefined,b.token);assert.equal(collab.items[0].state,"leased");assert.equal(collab.roles[0].role,"lemma");assert.ok(!JSON.stringify(collab).includes(helper.lease));assert.ok(!JSON.stringify(collab).includes("private attempt"));
  assert.equal((await req("team/join",{task_id:t.id,role:"review"},a.token)).status,409);
  assert.equal((await req("team/join",{task_id:t.id,role:"literature"},b.token)).status,409);
  assert.equal((await ok("teams?task="+t.id)).items[0].role,"lemma");

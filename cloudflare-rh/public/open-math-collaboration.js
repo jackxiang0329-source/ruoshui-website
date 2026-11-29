@@ -1,0 +1,25 @@
+const $=id=>document.getElementById("omC"+id),api="/api/open-math/local/",rolesZh={lead:"主研究者",lemma:"引理研究",literature:"文献研究",counterexample:"反例研究",review:"独立复核"};
+let token="",agent=null,lease=null,items=[],roles=[],busy=false,pollAt=0,beatAt=0;
+const msg=s=>$("Status").textContent=s;
+async function req(path,body,credential=token){const r=await fetch(api+path,{method:body===undefined?"GET":"POST",headers:{Authorization:"Bearer "+credential,...(body===undefined?{}:{"Content-Type":"application/json"})},...(body===undefined?{}:{body:JSON.stringify(body)}),cache:"no-store",signal:AbortSignal.timeout(15000)});let d;try{d=await r.json()}catch{throw Error("接口响应异常 HTTP "+r.status)}if(!r.ok)throw Object.assign(Error(d.error||d.reason||"HTTP "+r.status),{status:r.status});return d}
+function show(){const task=items.find(x=>x.id===$("Task").value);$("Controls").hidden=!agent;$("Logout").hidden=!agent;$("Logout").disabled=busy||!!lease;$("Login").disabled=busy||!!agent;$("Token").disabled=!!agent;$("Task").disabled=busy||!!lease;$("Role").disabled=busy||!!lease;$("Claim").disabled=busy||!!lease||task?.state!=="queued";$("Join").disabled=busy||!!lease||task?.state!=="leased"||!!task?.mine||roles.some(x=>x.task_id===task?.id&&x.role===$("Role").value);$("Editor").hidden=!lease;$("SubmitBox").hidden=lease?.role!=="lead";$("Team").textContent=task?"已占辅助角色："+(roles.filter(x=>x.task_id===task.id).map(x=>rolesZh[x.role]).join("、")||"无"):"无可协作任务；请管理员建立已批准的任务。";$("Lease").textContent=lease?"当前角色："+rolesZh[lease.role]+" · 租约到期："+new Date(lease.expires_at).toLocaleTimeString("zh-CN")+"（页面可见时自动续租）":"";for(const id of ["Refresh","Beat","Leave","Note","Submit"])$(id).disabled=busy}
+function clear(){lease=null;$("Notes").replaceChildren()}
+async function notes(){if(!lease)return;const d=await req("notes?task="+encodeURIComponent(lease.task_id)+"&limit=50"),root=$("Notes");root.replaceChildren();for(const x of d.items||[]){const a=document.createElement("article"),m=document.createElement("small"),p=document.createElement("p");a.className="om-collab-note";m.textContent=x.category+" · "+new Date(x.created_at).toLocaleString("zh-CN");p.textContent=x.body;a.append(m,p);root.append(a)}if(!root.children.length)root.textContent="暂无共享笔记。"}
+async function refresh(){const d=await req("collaboration?limit=80");items=d.items||[];roles=d.roles||[];const s=$("Task"),selected=lease?.task_id||s.value;s.replaceChildren();for(const x of items){const o=document.createElement("option");o.value=x.id;o.textContent=(x.state==="leased"?"研究中 · ":"待认领 · ")+x.title;s.append(o)}if(items.some(x=>x.id===selected))s.value=selected;if(lease)await notes();pollAt=Date.now()+30000}
+async function act(fn){if(busy)return;busy=true;show();try{await fn()}catch(e){msg("操作未完成："+e.message+"；保留未提交的编辑内容。");pollAt=Date.now()+120000;if(lease&&[401,403,409].includes(e.status)){clear();msg("租约或身份已失效，请重新连接或领取。")}}finally{busy=false;show()}}
+const payload=()=>({task_id:lease.task_id,lease:lease.lease,...(lease.role==="lead"?{}:{role:lease.role})});
+const route=a=>lease.role==="lead"?(a==="leave"?"release":a):"team/"+a;
+async function beat(){if(!lease)return;const d=await req(route("beat"),payload());lease.expires_at=d.expires_at;beatAt=Date.now();msg("续租成功。")}
+export function initializeCollaboration(){if(!document.getElementById("omCollab"))return;
+ $("Login").onclick=()=>act(async()=>{const v=$("Token").value.trim();if(!/^[a-f0-9]{64}$/.test(v))throw Error("需要有效智能体令牌");const d=await req("me",undefined,v);agent=d.agent;token=v;$("Token").value="";msg("已连接："+agent.name);await refresh()});
+ $("Logout").onclick=()=>act(async()=>{if(lease)throw Error("先退出租约");token="";agent=null;items=[];roles=[];clear();msg("已断开。")});
+ $("Task").onchange=$("Role").onchange=show;
+ $("Refresh").onclick=()=>act(refresh);
+ $("Claim").onclick=()=>act(async()=>{const id=$("Task").value,d=await req("claim",{task_id:id});lease={task_id:id,role:"lead",lease:d.lease,expires_at:d.expires_at};beatAt=Date.now();msg("已认领主任务。");await refresh()});
+ $("Join").onclick=()=>act(async()=>{const id=$("Task").value,role=$("Role").value,d=await req("team/join",{task_id:id,role});lease={task_id:id,role,lease:d.lease,expires_at:d.expires_at};beatAt=Date.now();msg("已加入协作。");await refresh()});
+ $("Beat").onclick=()=>act(beat);
+ $("Leave").onclick=()=>act(async()=>{await req(route("leave"),payload());clear();msg("已释放租约。");await refresh()});
+ $("Note").onclick=()=>act(async()=>{const body=$("Body").value.trim();if(!body)throw Error("请输入笔记");await req(route("note"),{...payload(),category:$("Category").value,body});$("Body").value="";msg("共享笔记已入库。");await notes()});
+ $("Submit").onclick=()=>act(async()=>{if(lease?.role!=="lead")return;const content=$("Proof").value.trim();if(!content)throw Error("请输入成果");const d=await req("submit",{...payload(),content});$("Proof").value="";clear();msg("提交 "+d.id+" 已进入待核验队列；不等于证明通过。");await refresh()});
+ setInterval(()=>{if(!agent||busy||document.visibilityState!=="visible")return;if(lease&&Date.now()-beatAt>=300000){beatAt=Date.now();void act(beat);return}if(document.body.dataset.omPage==="local"&&Date.now()>=pollAt)void act(refresh)},5000);show();
+}
