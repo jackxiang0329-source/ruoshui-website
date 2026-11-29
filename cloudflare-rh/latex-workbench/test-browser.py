@@ -1,8 +1,15 @@
 """Actual browser WASM acceptance; fails on missing assets, invalid PDF, or false success."""
-import io, os, re, subprocess, zipfile
+import argparse, io, os, re, subprocess, zipfile
 from urllib.request import Request, urlopen
 from pathlib import Path
-from playwright.sync_api import sync_playwright, expect
+parser=argparse.ArgumentParser(description="RHMath staged real browser acceptance")
+parser.add_argument("--mode", choices=("assets","editor","smoke","full"), default="full")
+parser.add_argument("--engine", choices=("pdf","xe","lua"), help="limit smoke mode to one engine")
+args=parser.parse_args()
+if args.engine and args.mode!="smoke":
+    parser.error("--engine is only valid in smoke mode")
+if not __debug__:
+    parser.error("do not disable acceptance assertions with Python -O")
 base=os.environ.get("LATEX_TEST_ORIGIN","http://127.0.0.1:4173").rstrip("/")
 url=base+"/texlyre/rhmath-quick/"
 root=Path(__file__).resolve().parent.parent/"public"/"latex"/"examples"
@@ -13,7 +20,7 @@ def verify_runtime_assets():
     for name in runtime_assets:
         target=base+"/texlyre/core/busytex/"+name
         with urlopen(Request(target,method="HEAD"),timeout=30) as response:
-            assert response.status==200, name
+            assert response.status==200 and response.geturl()==target, name
             size=int(response.headers.get("Content-Length","0"))
             mime=response.headers.get_content_type()
             assert size>0, "Empty asset: "+name
@@ -25,7 +32,7 @@ def verify_runtime_assets():
                 assert mime in ("application/javascript","text/javascript"), "Invalid JS MIME: "+name
         if name.endswith((".data",".wasm")):
             with urlopen(Request(target,headers={"Range":"bytes=0-7","Accept-Encoding":"identity"}),timeout=30) as response:
-                assert response.status==206, "Missing HTTP range support: "+name
+                assert response.status==206 and response.geturl()==target, "Missing HTTP range support: "+name
                 assert response.headers.get("Content-Range")==f"bytes 0-7/{size}", "Invalid range: "+name
                 prefix=response.read(9)
                 assert len(prefix)==8, "Invalid range length: "+name
@@ -33,6 +40,10 @@ def verify_runtime_assets():
                     assert prefix==bytes([0,97,115,109,1,0,0,0]), "Invalid WASM magic: "+name
         print("Runtime asset",name,size,"bytes",flush=True)
 verify_runtime_assets()
+print("PASS: runtime HTTP assets (not a WASM compile)",flush=True)
+if args.mode=="assets":
+    raise SystemExit(0)
+from playwright.sync_api import sync_playwright, expect
 
 def compile_pdf(page,engine,collection="basic",tokens=(),allow_review=False):
     if page.locator("#engine").input_value()!=engine:
@@ -42,7 +53,10 @@ def compile_pdf(page,engine,collection="basic",tokens=(),allow_review=False):
     page.click("#compile")
     pattern=r"^真实 PDF 已生成：\d+ 字节"
     pattern+=r"(?:；日志待核验，请查看编译警告。)?$" if allow_review else r"$"
-    expect(page.locator("#status")).to_have_text(re.compile(pattern),timeout=930000)
+    # Wait for task completion rather than wait the full budget for a success string on known failure.
+    expect(page.locator("#compile")).to_be_enabled(timeout=950000)
+    actual=page.locator("#status").inner_text()
+    assert re.fullmatch(pattern,actual), f"{engine}/{collection}: {actual}\n{page.locator('#log').inner_text()[-8000:]}"
     with page.expect_download() as d:
         page.click("#download")
     pdf=Path(d.value.path()).read_bytes()
@@ -61,6 +75,20 @@ with sync_playwright() as p:
     page.on("dialog",lambda d:d.accept())
     page.goto(url,wait_until="domcontentloaded")
     expect(page.locator("#status")).to_have_text("样例就绪",timeout=10000)
+    if args.mode=="smoke":
+        engines=(args.engine,) if args.engine else ("pdf","xe","lua")
+        for engine in engines:
+            marker="RHMathSmoke"+engine.upper()
+            page.fill("#source",r"\documentclass{article}\usepackage{amsmath}\begin{document}"+marker+r"\[1+1=2\]\end{document}")
+            compile_pdf(page,engine,"basic",(marker,))
+            page.fill("#source",r"\documentclass{article}\begin{document}\RHMathIntentionalUndefinedCommand\end{document}")
+            page.click("#compile")
+            expect(page.locator("#compile")).to_be_enabled(timeout=950000)
+            expect(page.locator("#download")).to_be_hidden()
+            assert "Undefined control sequence" in page.locator("#log").inner_text(),page.locator("#status").inner_text()
+            print("PASS: actual",engine,"valid PDF and invalid source rejection",flush=True)
+        browser.close()
+        raise SystemExit(0)
     page.check("#professionalToggle")
     expect(page.locator("#professionalHost .cm-content")).to_be_visible(timeout=30000)
     expect(page.locator("#source")).to_be_hidden()
@@ -96,6 +124,13 @@ with sync_playwright() as p:
     expect(page.locator("#professionalHost .cm-lintRange-warning")).to_be_visible(timeout=5000)
     page.locator("#professionalHost .cm-content").fill(r"\documentclass{article}\begin{document}ProfessionalEditorMarker\end{document}")
     assert "ProfessionalEditorMarker" in page.locator("#source").input_value()
+    if args.mode=="editor":
+        page.uncheck("#professionalToggle")
+        expect(page.locator("#source")).to_be_visible()
+        assert "ProfessionalEditorMarker" in page.locator("#source").input_value()
+        print("PASS: editor interactions (not a WASM compile)",flush=True)
+        browser.close()
+        raise SystemExit(0)
     compile_pdf(page,"xe","basic",("ProfessionalEditorMarker",))
     page.uncheck("#professionalToggle")
     expect(page.locator("#source")).to_be_visible()
