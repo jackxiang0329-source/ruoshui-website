@@ -1,4 +1,4 @@
-import assert from "node:assert/strict";import {pathOf,validate,pdfOK,diagnostics,lineRange,checkNewPath,editChanged,chooseMain,suggestProfile,suggestProjectProfile,importedSettings,compileSnapshot,currentCompile,chapterCandidates,chapterTrial} from "./policy.mjs";
+import assert from "node:assert/strict";import {pathOf,validate,pdfOK,diagnostics,lineRange,checkNewPath,editChanged,chooseMain,suggestProfile,suggestProjectProfile,importedSettings,compileSnapshot,currentCompile,chapterCandidates,chapterTrial,completionIndex,latexCompletion} from "./policy.mjs";
 const bytes=new Uint8Array([1,2,3]);assert.equal(pathOf("章节/证明.tex"),"章节/证明.tex");for(const p of ["../a","a/../b","/a","C:a","a\\b"])assert.throws(()=>pathOf(p));assert.equal(validate([{path:"main.tex",content:bytes}],"main.tex"),3);assert.throws(()=>validate([{path:"main.tex",content:bytes},{path:"MAIN.tex",content:bytes}],"main.tex"));assert.throws(()=>validate([{path:"main.tex",content:bytes}],"missing.tex"));
 const pdf=new TextEncoder().encode("%PDF-1.7\n"+" ".repeat(1100)+"\n%%EOF\n");
 assert.equal(pdfOK({success:true,exitCode:0,pdf}),true);assert.equal(pdfOK({success:false,exitCode:1,pdf}),false);
@@ -114,3 +114,32 @@ assert.deepEqual(chapterCandidates(chapterSource,{...full.plan,enginePaths:['mai
 assert.deepEqual(chapterCandidates(chapterSource.replaceAll('\n','\r\n'),full.plan),['chapters/first','chapters/second']);
 assert.equal(chapterTrial(chapterSource,full.plan,''),chapterSource);
 console.log('Explicit chapter trial, source preservation, line counts, literal references and rejection cases passed.');
+
+const ci=completionIndex([{path:'main.tex',text:'\\label{old}'},{path:'chapters/proof.tex',text:'\\label{thm:proof}\n% \\label{ignored}\n\\begin{verbatim}\n\\label{fake}\n\\end{verbatim}\n\\newcommand{\\vect}{v}\n\\newtheorem{claim}{Claim}'},{path:'refs.bib',text:'@book{knuth84,\ntitle={TeX}}\n@comment{ignored, x}\n@article{other2020, title={X}}'},{path:'figures/图.png'},{path:'custom.sty',text:'\\newcommand{\\custom}{x}'}],'main.tex','\\label{eq:new}');
+const hints=(x,i=x.length)=>latexCompletion(x,i,ci);
+const namesOf=x=>x?.options.map(y=>y.label)||[];
+assert.deepEqual(ci.labels,['eq:new','thm:proof']);
+assert.deepEqual(ci.cites,['knuth84','other2020']);
+assert.ok(namesOf(hints('\\fr')).includes('\\frac'));
+assert.ok(namesOf(hints('\\ve')).includes('\\vect'));
+assert.ok(namesOf(hints('\\begin{al')).includes('align'));
+assert.ok(namesOf(hints('\\begin{cl')).includes('claim'));
+assert.deepEqual(namesOf(hints('\\eqref{eq:')),['eq:new']);
+assert.deepEqual(namesOf(hints('\\cite[page 2]{other2020, kn')),['knuth84']);
+assert.deepEqual(namesOf(hints('\\include{chap')),['chapters/proof']);
+assert.deepEqual(namesOf(hints('\\input{chap')),['chapters/proof.tex']);
+assert.deepEqual(namesOf(hints('\\includegraphics[width=3cm]{fig')),['figures/图.png']);
+assert.deepEqual(namesOf(hints('\\addbibresource{re')),['refs.bib']);
+assert.deepEqual(namesOf(hints('\\bibliography{re')),['refs']);
+assert.deepEqual(namesOf(hints('\\usepackage{amsmath, cus')),['custom']);
+assert.ok(namesOf(hints('\\documentclass{ctex')).includes('ctexbook'));
+assert.equal(hints('% \\fr'),null);
+assert.equal(hints('\\begin{verbatim}\n\\fr'),null);
+assert.equal(hints('\\verb|\\fr'),null);
+assert.equal(hints('\\label{eq:'),null);
+assert.equal(hints('ordinary text'),null);
+const mid='\\eqref{eq:old}';const h=latexCompletion(mid,mid.indexOf('old'),ci);
+assert.equal(h.from,7);assert.equal(h.to,mid.indexOf('}'));assert.deepEqual(namesOf(h),['eq:new']);
+assert.equal(hints('x'.repeat(1024*1024+1)),null);
+assert.equal(completionIndex([{path:'../escape.tex',text:''}],'main.tex','').paths.includes('../escape.tex'),false);
+console.log('Bounded project completion index, unsaved text, citations, paths, math and suppression passed.');
