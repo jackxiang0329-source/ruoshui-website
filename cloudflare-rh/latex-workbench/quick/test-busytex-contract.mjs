@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {runnerOptions,compileOptions,progressText,syncArtifact,standardPage,previewGeometry,previewPage,resultWarnings,boundedLog,resultReport,reusableResult,passReport,resultQualityWarnings,packageEndpoint,permitsLocalCache,REMOTE_PACKAGE_PATH,probePackageService} from './busytex-contract.mjs';
+import {runnerOptions,compileOptions,progressText,syncArtifact,standardPage,previewGeometry,previewPage,resultWarnings,boundedLog,resultReport,reusableResult,passReport,resultQualityWarnings,packageEndpoint,permitsLocalCache,REMOTE_PACKAGE_PATH,probePackageService,missingResources} from './busytex-contract.mjs';
 const progress=()=>{},r=runnerOptions('extra',progress);
 assert.equal(r.engineMode,'combined');assert.deepEqual(r.preloadDataPackages,['/texlyre/core/busytex/texlive-extra.js']);assert.equal(r.onDownloadProgress,progress);assert.deepEqual(r.catalogDataPackages,[]);
 assert.throws(()=>runnerOptions('../bad',progress));
@@ -77,3 +77,14 @@ const signal={};
 assert.equal(await probePackageService('https://example.org',async(url,options)=>{assert.equal(url,'https://example.org/rhmath-texlive/0/rhmath-health.json');assert.equal(options.method,'HEAD');assert.equal(options.credentials,'omit');assert.equal(options.redirect,'error');assert.equal(options.signal,signal);return {status:200,headers:{get:k=>readyHeaders[k]}}},signal),true);
 for(const status of [404,503,302])await assert.rejects(()=>probePackageService('https://example.org',async()=>({status,headers:{get:k=>readyHeaders[k]}}),signal));
 await assert.rejects(()=>probePackageService('https://example.org',async()=>({status:200,headers:{get:()=>null}}),signal));
+
+const missingLog="! LaTeX Error: File \x60rhmath-absent-test.sty' not found.\nType X to quit or <RETURN> to proceed,";
+assert.deepEqual(missingResources(missingLog),['rhmath-absent-test.sty']);
+assert.deepEqual(missingResources(missingLog+'\n'+missingLog),['rhmath-absent-test.sty']);
+assert.deepEqual(missingResources("! LaTeX Error: File \x60章节/图.png' not found."),['章节/图.png']);
+assert.deepEqual(missingResources("Font fake cannot be found."),[]);
+assert.deepEqual(missingResources("File \x60abc\u0001.sty' not found."),[]);
+assert.equal(missingResources(Array.from({length:40},(_,i)=>"File \x60x"+i+".sty' not found.").join('\n')).length,32);
+assert.ok(resultQualityWarnings({log:clean,logs:[{cmd:'xelatex',exit_code:1,log:missingLog}]}).some(x=>x.code==='missing-resource'&&x.message.includes('rhmath-absent-test.sty')));
+assert.equal(reusableResult({log:clean,logs:[{cmd:'xelatex',exit_code:0,log:missingLog}]}),false);
+console.log('Actual missing file log signatures and structured error diagnostics passed.');
