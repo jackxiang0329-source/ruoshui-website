@@ -134,6 +134,12 @@ with sync_playwright() as p:
         for name in z.namelist():
             assert z.read(name)==(root/name).read_bytes(), "ZIP content changed: "+name
     print("Chinese multifile/Biber and ZIP export verified",flush=True)
+    # Adding a second full document must not silently change the selected entry point.
+    page.locator("#files").set_input_files({"name":"other.tex","mimeType":"text/plain","buffer":b"\\documentclass{article}\\begin{document}Other\\end{document}"})
+    expect(page.locator("#main")).to_have_value("main.tex")
+    page.select_option("#edit","other.tex")
+    page.click("#deleteFile")
+    expect(page.locator("#tree")).not_to_contain_text("other.tex")
     # 仅打开含 BOM/CRLF 的文本，不应改变 ZIP 中原始字节。
     original=b"\xef\xbb\xbfline one\r\nline two\r\n"
     page.locator("#files").set_input_files({"name":"notes.txt","mimeType":"text/plain","buffer":original})
