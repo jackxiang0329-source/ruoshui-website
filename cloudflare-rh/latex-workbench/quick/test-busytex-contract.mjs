@@ -60,8 +60,10 @@ assert.equal(packageEndpoint(true,'https://example.org'),'https://example.org/rh
 assert.equal(packageEndpoint(true,'http://127.0.0.1:4173'),'http://127.0.0.1:4173/rhmath-texlive');
 for(const origin of ['http://example.org','https://example.org/path','https://user:pass@example.org','https://example.org?token=x','file:///tmp/a','https://example.org/'])assert.throws(()=>packageEndpoint(true,origin));
 assert.throws(()=>packageEndpoint('https://evil.example','https://example.org'));
-const remote=compileOptions({...snapshot,settings:{...snapshot.settings,remotePackages:true}},'https://example.org');
-assert.equal(remote.remoteEndpoint,'https://example.org/rhmath-texlive');
+const remote=compileOptions({...snapshot,settings:{...snapshot.settings,engine:'xe',remotePackages:true}},'https://example.org');
+assert.equal(remote.remoteEndpoint,'https://example.org/rhmath-texlive/xe');
+for(const engine of ['xe','pdf','lua'])assert.equal(compileOptions({...snapshot,settings:{...snapshot.settings,engine,remotePackages:true}},'https://example.org').remoteEndpoint,'https://example.org/rhmath-texlive/'+engine);
+assert.throws(()=>compileOptions({...snapshot,settings:{...snapshot.settings,engine:'invalid',remotePackages:true}},'https://example.org'));
 assert.equal(remote.shellEscape,false);
 assert.deepEqual(remote.shellHandlerScripts,[]);
 assert.equal(compileOptions({...snapshot,settings:{...snapshot.settings,remoteEndpoint:'https://evil.example'}},'https://example.org').remoteEndpoint,undefined);
