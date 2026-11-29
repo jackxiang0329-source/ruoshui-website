@@ -34,11 +34,13 @@ def verify_runtime_assets():
         print("Runtime asset",name,size,"bytes",flush=True)
 verify_runtime_assets()
 
-def compile_pdf(page,engine,collection="basic",tokens=()):
+def compile_pdf(page,engine,collection="basic",tokens=(),allow_review=False):
     page.select_option("#engine",engine)
     page.select_option("#collection",collection)
     page.click("#compile")
-    expect(page.locator("#status")).to_have_text(re.compile(r"^真实 PDF 已生成：\d+ 字节$"),timeout=310000)
+    pattern=r"^真实 PDF 已生成：\d+ 字节"
+    pattern+=r"(?:；日志待核验，请查看编译警告。)?$" if allow_review else r"$"
+    expect(page.locator("#status")).to_have_text(re.compile(pattern),timeout=310000)
     with page.expect_download() as d:
         page.click("#download")
     pdf=Path(d.value.path()).read_bytes()
@@ -169,6 +171,18 @@ with sync_playwright() as p:
         compile_pdf(page,engine,"extra",("Theorem1followsfrom","Thetypesettingreferenceis[1].","TheTeXbook","Addison-Wesley,1984."))
     page.uncheck("#bibtex")
     print("Traditional BibTeX output verified in all three engines",flush=True)
+    # Same real native fixture: one Chinese book with chapter refs, Biber and MakeIndex.
+    combined=io.BytesIO()
+    with zipfile.ZipFile(combined,"w",zipfile.ZIP_DEFLATED) as z:
+        for name in ("main.tex","sections/proof.tex","references.bib"):
+            z.writestr(name,(root/"combined"/name).read_bytes())
+    page.locator("#zip").set_input_files({"name":"combined.zip","mimeType":"application/zip","buffer":combined.getvalue()})
+    expect(page.locator("#status")).to_have_text("ZIP 工程已导入：3 个文件",timeout=20000)
+    page.check("#biber")
+    page.check("#index")
+    for engine in ("xe","lua"):
+        compile_pdf(page,engine,"extra",("中文数学联合验收","基本不等式","定理1.1","由式(1.1)得到结论","参见文献[1]","TheTeXbook","RHMathInequality,2","RHMathIntegral,3"),allow_review=True)
+    print("Combined Chinese book, Biber and MakeIndex content verified in both Unicode engines",flush=True)
     bundle=io.BytesIO()
     with zipfile.ZipFile(bundle,"w",zipfile.ZIP_DEFLATED) as z:
         for name in ("main.tex","sections/proof.tex","references.bib"):
