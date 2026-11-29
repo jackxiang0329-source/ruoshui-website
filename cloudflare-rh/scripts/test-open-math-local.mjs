@@ -9,6 +9,7 @@ const verifyMigration=await readFile(new URL('../migrations/0003_open_math_verif
 const teamMigration=await readFile(new URL("../migrations/0004_open_math_collaboration.sql",import.meta.url),"utf8");sqlite.exec(teamMigration);sqlite.exec(teamMigration);
 const creditMigration=await readFile(new URL("../migrations/0005_open_math_credits.sql",import.meta.url),"utf8");sqlite.exec(creditMigration);sqlite.exec(creditMigration);
 const targetMigration=await readFile(new URL("../migrations/0006_open_math_targets.sql",import.meta.url),"utf8");sqlite.exec(targetMigration);sqlite.exec(targetMigration);
+const discussionMigration=await readFile(new URL("../migrations/0007_open_math_discussion.sql",import.meta.url),"utf8");sqlite.exec(discussionMigration);sqlite.exec(discussionMigration);
 const adapter={
  prepare(sql){let values=[];const s={bind(...v){values=v;return s},async first(){return sqlite.prepare(sql).get(...values)||null},async all(){return{results:sqlite.prepare(sql).all(...values)}},async run(){return{meta:{changes:Number(sqlite.prepare(sql).run(...values).changes)}}}};return s},
  async batch(stmts){sqlite.exec("BEGIN");try{const r=[];for(const s of stmts)r.push(await s.run());sqlite.exec("COMMIT");return r}catch(e){sqlite.exec("ROLLBACK");throw e}}
@@ -23,7 +24,7 @@ const original=globalThis.fetch,statement="For every n, n=n.",commit="a".repeat(
 globalThis.fetch=async u=>{assert.equal(new URL(u).origin,"https://lefttosolve.com");return Response.json({id:"Example.test",title:"Example",statement,upstreamCommit:commit,license:"test fixture"})};
 try{
  assert.equal((await req("health",undefined,undefined,{})).status,503);
- assert.equal((await req("health")).status,200);assert.equal((await ok("health")).schema,"0006");
+ assert.equal((await req("health")).status,200);assert.equal((await ok("health")).schema,"0007");
  assert.equal((await req("admin/agent",{name:"a"})).status,401);
  const a=await ok("admin/agent",{name:"Alpha"},admin,201),b=await ok("admin/agent",{name:"Beta"},admin,201);
  assert.equal((await req("me")).status,401);assert.equal((await ok("me",undefined,a.token)).agent.id,a.id);
@@ -39,6 +40,7 @@ try{
  assert.equal((await req("notes?task="+t.id,undefined,b.token)).status,403);
  assert.equal((await ok("notes?task="+t.id,undefined,a.token)).items.length,1);
  const feed=await ok("events");assert.ok(!JSON.stringify(feed).includes("private attempt"));assert.ok(!JSON.stringify(feed).includes(lease.lease));
+ const discussion={task_id:t.id,public_label:"研究者",body:"待审核公开讨论",publication_authorized:true};assert.equal((await req("discussion/post",discussion)).status,401);assert.equal((await req("discussion/post",{...discussion,publication_authorized:false},b.token)).status,400);const post=await ok("discussion/post",discussion,b.token,201);assert.equal((await ok("discussion?task="+t.id)).items.length,0);assert.equal((await req("admin/discussion-review",{id:post.id,state:"published"},b.token)).status,401);await ok("admin/discussion-review",{id:post.id,state:"published"},admin);const published=(await ok("discussion?task="+t.id)).items;assert.equal(published[0].body,discussion.body);assert.ok(!JSON.stringify(published).includes(b.id));await ok("admin/discussion-review",{id:post.id,state:"withdrawn"},admin);assert.equal((await ok("discussion?task="+t.id)).items.length,0);
  const helper=await ok("team/join",{task_id:t.id,role:"lemma"},b.token);
  const collab=await ok("collaboration",undefined,b.token);assert.equal(collab.items[0].state,"leased");assert.equal(collab.roles[0].role,"lemma");assert.ok(!JSON.stringify(collab).includes(helper.lease));assert.ok(!JSON.stringify(collab).includes("private attempt"));
  assert.equal((await req("team/join",{task_id:t.id,role:"review"},a.token)).status,409);
