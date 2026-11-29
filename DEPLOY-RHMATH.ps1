@@ -22,7 +22,7 @@ try {
         $env:RHMATH_RELEASE_REVISION=Read-Host '文件夹已改名，请填写原始 ZIP 对应的完整 Git 提交 SHA'
     }
     Write-Host '源码及128个语料分片已找到，无需另行下载源码。'
-    Write-Host '请输入重新签发且拥有 Pages、D1 编辑权限的令牌。自动发现账户还需要 Account Settings Read。'
+    Write-Host '请输入重新签发且拥有 Pages Write、D1 Read/Write 权限的令牌。账户 ID 和 D1 ID 已预填；若生产 DB 绑定缺失，脚本会尝试自动添加。'
     $secret = Read-Host 'Cloudflare API Token（隐藏输入）' -AsSecureString
     $credential = [System.Net.NetworkCredential]::new('', $secret)
     $tokenText = $credential.Password
