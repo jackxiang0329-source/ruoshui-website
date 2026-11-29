@@ -50,27 +50,68 @@ export function chooseMain(rows){
  if(ranked[0].score<0)throw Error("没有可解码的 UTF-8 主文件");
  return ranked[0].path;
 }
-export function suggestProfile(source){
- const raw=String(source),s=raw.replace(/(^|[^\\])(?:\\\\)*%.*/gm,"$1"),hint=raw.match(/^%\s*!\s*TeX\s+program\s*=\s*(pdf|xe|lua)latex\b/im)?.[1]?.toLowerCase();
- const elegant=s.match(/\\documentclass\s*(?:\[[^\]]*\]\s*)?\{(elegantbook|elegantnote|elegantpaper)\}/i)?.[1]?.toLowerCase()||null;
- const unicode=!!elegant||/\\documentclass\s*(?:\[[^\]]*\]\s*)?\{ctex(?:art|book|rep)\}|\\(?:usepackage|RequirePackage)\s*(?:\[[^\]]*\]\s*)?\{[^{}]*(?:fontspec|xeCJK|ctex)[^{}]*\}|\\setmainfont\b/.test(s);
- const hasBiblatex=/\\(?:addbibresource|printbibliography)\b|\\usepackage\s*(?:\[[^\]]*\]\s*)?\{[^{}]*\bbiblatex\b/.test(s);
- const backend=s.match(/\bbackend\s*=\s*(biber|bibtex)\b/i)?.[1]?.toLowerCase();
- const legacyBib=/\\bibliography\s*\{/.test(s);
- return {engine:hint||(unicode?"xe":"pdf"),collection:elegant||unicode||hasBiblatex||/\\usepackage\s*(?:\[[^\]]*\]\s*)?\{[^{}]*(?:tikz|pgfplots)[^{}]*\}/.test(s)?"extra":"recommended",biber:hasBiblatex&&backend!=="bibtex",bibtex:(hasBiblatex&&backend==="bibtex")||(!hasBiblatex&&legacyBib),index:/\\(?:makeindex|printindex)\b/.test(s),elegant};
+// Main-file magic comments only. A child file's editor hint cannot override its parent.
+function engineHint(source){
+ for(const row of String(source).replace(/^\uFEFF/,'').split(/\r?\n/).slice(0,40)){
+  if(row.trim()&&!row.trimStart().startsWith('%'))break;
+  const m=row.match(/^\s*%\s*!\s*TeX\s+program\s*=\s*(pdf|xe|lua)latex\b/i);
+  if(m)return m[1].toLowerCase();
+ }
+ return null;
 }
-
-// Profile suggestions inspect the whole imported project; the main file remains authoritative
-// for an explicit engine directive. Child comments/macros may still cause heuristic false positives.
+function visibleSource(source){
+ let blocked='',out=[];
+ for(const row of String(source).split(/\r?\n/)){
+  if(blocked){if(row.trim()==='\\end{'+blocked+'}')blocked='';continue}
+  let line='';
+  for(let i=0;i<row.length;i++){
+   if(row[i]==='%')break;
+   if(row[i]==='\\'){
+    const v=row.slice(i).match(/^\\verb\*?([^A-Za-z\s])/);
+    if(v){const end=row.indexOf(v[1],i+v[0].length);if(end<0)break;i=end;line+=' ';continue}
+    line+=row[i];if(i+1<row.length)line+=row[++i];continue
+   }
+   line+=row[i];
+  }
+  line=line.replace(/\\\\/g,'  ');
+  const v=line.match(/\\begin\s*\{(verbatim\*?|Verbatim|lstlisting|minted)\}/);
+  if(v){out.push(line.slice(0,v.index));if(!line.includes('\\end{'+v[1]+'}'))blocked=v[1];continue}
+  out.push(line);
+ }
+ return out.join('\n');
+}
+function sourceNeeds(source){
+ const s=visibleSource(source);
+ const cls=s.match(/\\documentclass\s*(?:\[([^\]]*)\]\s*)?\{(elegantbook|elegantnote|elegantpaper)\}/i);
+ const elegant=cls?.[2]?.toLowerCase()||null;
+ const unicode=!!elegant||/\\documentclass\s*(?:\[[^\]]*\]\s*)?\{ctex(?:art|book|rep)\}|\\(?:usepackage|RequirePackage)\s*(?:\[[^\]]*\]\s*)?\{[^{}]*\b(?:fontspec|xeCJK|ctex)\b[^{}]*\}|\\(?:setmainfont|setCJKmainfont)\b/.test(s);
+ const lua=/\\(?:directlua|luadirect)\b|\\(?:usepackage|RequirePackage)\s*(?:\[[^\]]*\]\s*)?\{[^{}]*\bluatexja\b[^{}]*\}/.test(s);
+ const cjk=/\\(?:usepackage|RequirePackage)\s*(?:\[[^\]]*\]\s*)?\{[^{}]*\bCJKutf8\b[^{}]*\}|\\begin\s*\{CJK\*?\}/.test(s);
+ const han=/\p{Script=Han}/u.test(s);
+ const hasBiblatex=!!elegant||/\\(?:addbibresource|printbibliography)\b|\\(?:usepackage|RequirePackage)\s*(?:\[[^\]]*\]\s*)?\{[^{}]*\bbiblatex\b[^{}]*\}/.test(s);
+ const backends=[];
+ const options=value=>{for(const x of value.split(',')){const m=x.trim().match(/^backend\s*=\s*(.+)$/);if(m)backends.push(m[1].trim())}};
+ for(const m of s.matchAll(/\\(?:usepackage|RequirePackage)\s*(?:\[([^\]]*)\]\s*)?\{([^{}]+)\}/g))if(m[2].split(',').some(x=>x.trim()==='biblatex'))options(m[1]||'');
+ for(const m of s.matchAll(/\\PassOptionsToPackage\s*\{([^{}]+)\}\s*\{biblatex\}/g))options(m[1]);
+ if(elegant){const m=(cls[1]||'').split(',').map(x=>x.trim()).filter(x=>/^(?:biber|bibtex|bibend\s*=)/.test(x)).at(-1);if(m)backends.push(m.replace(/^bibend\s*=\s*/,'').trim())}
+ return {elegant,unicode,lua,cjk,han,hasBiblatex,backends,legacyBib:/\\bibliography\s*\{/.test(s),index:/\\(?:makeindex|printindex)\b/.test(s),extra:!!elegant||unicode||lua||hasBiblatex||/\\(?:usepackage|RequirePackage)\s*(?:\[[^\]]*\]\s*)?\{[^{}]*\b(?:tikz|pgfplots)\b[^{}]*\}/.test(s)};
+}
+export function suggestProfile(source){return suggestProjectProfile(source)}
+// Static guidance only; callers must confirm settings before running the compiler.
 export function suggestProjectProfile(main,children=[]){
- const primary=suggestProfile(main);
- const profiles=children.map(s=>suggestProfile(s));
- const directive=String(main).match(/^%\s*!\s*TeX\s+program\s*=\s*(pdf|xe|lua)latex\b/im);
- const engine=directive?primary.engine:primary.engine==="pdf"&&profiles.some(p=>p.engine==="xe")?"xe":primary.engine;
- const biber=primary.biber||profiles.some(p=>p.biber),bibtex=primary.bibtex||profiles.some(p=>p.bibtex);
- return {...primary,engine,collection:primary.collection==="extra"||profiles.some(p=>p.collection==="extra")?"extra":primary.collection,index:primary.index||profiles.some(p=>p.index),biber,bibtex,conflict:biber&&bibtex};
+ const all=[main,...children].map(sourceNeeds),some=key=>all.some(p=>p[key]);
+ const engine=engineHint(main)||(some('lua')?'lua':some('unicode')?'xe':some('cjk')?'pdf':some('han')?'xe':'pdf');
+ const backends=new Set(all.flatMap(p=>p.backends)),hasBiblatex=some('hasBiblatex'),legacy=some('legacyBib');
+ const conflict=backends.size>1||[...backends].some(x=>!['biber','bibtex'].includes(x))||(hasBiblatex&&legacy&&!backends.has('bibtex'));
+ const bibtex=!conflict&&(backends.has('bibtex')||(legacy&&!hasBiblatex)),biber=!conflict&&hasBiblatex&&!bibtex;
+ return {engine,collection:some('extra')?'extra':'recommended',index:some('index'),biber,bibtex,conflict,elegant:all[0].elegant};
 }
-
+// Replacing an entire project must not inherit compiler flags from the previous project.
+// A restored validated profile remains authoritative; otherwise tools stay disabled until confirmed.
+export function importedSettings(source,profile=null){
+ const suggestion=suggestProfile(source),advanced=profile?.advanced;
+ return {scope:advanced?.scope??'project',engine:profile?.engine==='pdflatex'?'pdf':profile?.engine==='xelatex'?'xe':profile?.engine==='lualatex'?'lua':suggestion.engine,collection:advanced?.collection??'recommended',biber:advanced?.biber??false,bibtex:advanced?.bibtex??false,index:advanced?.index??false};
+}
 // Copy bytes before handing them to a worker: a transferred buffer must never detach the
 // in-memory project or a queued persistence snapshot. Capture settings at the same instant.
 export function compileSnapshot(files,main,settings,generation){
