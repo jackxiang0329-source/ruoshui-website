@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {runnerOptions,compileOptions,progressText,syncArtifact,standardPage,previewGeometry,previewPage,resultWarnings} from './busytex-contract.mjs';
+import {runnerOptions,compileOptions,progressText,syncArtifact,standardPage,previewGeometry,previewPage,resultWarnings,boundedLog,resultReport,reusableResult} from './busytex-contract.mjs';
 const progress=()=>{},r=runnerOptions('extra',progress);
 assert.equal(r.engineMode,'combined');assert.deepEqual(r.preloadDataPackages,['/texlyre/core/busytex/texlive-extra.js']);assert.equal(r.onDownloadProgress,progress);assert.deepEqual(r.catalogDataPackages,[]);
 assert.throws(()=>runnerOptions('../bad',progress));
@@ -16,3 +16,23 @@ assert.throws(()=>previewGeometry(0,100,800,1));assert.throws(()=>previewGeometr
 assert.deepEqual(resultWarnings('Missing character: x\nLaTeX Warning: There were undefined references.\nOverfull \\hbox').map(x=>x.code),['missing-glyph','references','layout']);
 assert.equal(resultWarnings('Output written on main.pdf').length,0);
 console.log('Independent PDF preview geometry, page input and log warning tests passed.');
+
+const clean='Output written on main.pdf (1 page).';
+assert.equal(reusableResult({log:clean}),true);
+assert.equal(reusableResult({log:clean+'\nOverfull \\hbox'}),true);
+for(const log of ['! Undefined control sequence.','./章节/a.tex:2: LaTeX Error: test','Missing character: x','Font shape T1/foo/m/n undefined','Please run Biber','No file main.ind.','There were undefined citations.','Label(s) may have changed','']){
+ assert.equal(reusableResult({log}),false,log);
+}
+assert.equal(reusableResult({log:clean,error:'engine error'}),false);
+const long='! Undefined control sequence.\n'+'x\n'.repeat(2200000)+clean;
+const report=resultReport({log:long,error:'actual error'});
+assert.equal(report.truncated,true);
+assert.ok(report.preview.includes('Undefined control sequence'));
+assert.ok(report.preview.includes(clean));
+assert.ok(report.download.includes('actual error'));
+assert.ok(report.log.includes('中间日志已省略'));
+assert.equal(reusableResult({log:long}),false);
+assert.equal(boundedLog('x'.repeat(500),100).truncated,true);
+assert.ok(!boundedLog('x'.repeat(500),100).text.includes('xxx'));
+assert.ok(resultReport({error:'network failed'}).download.includes('network failed'));
+console.log('Advanced bounded diagnostics and conservative PDF reuse passed.');
