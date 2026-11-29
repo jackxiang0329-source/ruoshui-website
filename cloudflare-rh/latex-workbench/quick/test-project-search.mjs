@@ -4,15 +4,15 @@ const enc = new TextEncoder();
 const bytes = text => enc.encode(text);
 
 const files = new Map([
-  ["main.tex", bytes("Saved main marker\\n")],
-  ["sections/proof.tex", bytes("第一行\\r\\n利用等差数列的反向求和\\r\\n两边除以 2。\\n\\\\ref{thm:sum}\\n")],
-  ["references.bib", bytes("@book{Knuth1984, title={The TeXbook}}\\n")],
+  ["main.tex", bytes("Saved main marker\n")],
+  ["sections/proof.tex", bytes("第一行\r\n利用等差数列的反向求和\r\n两边除以 2。\n\\ref{thm:sum}\n")],
+  ["references.bib", bytes("@book{Knuth1984, title={The TeXbook}}\n")],
   ["image.png", Uint8Array.of(0,255,1)],
   ["bad.tex", Uint8Array.of(0xff,0xfe)],
   ["large.tex", new Uint8Array(PROJECT_SEARCH_MAX_FILE_BYTES + 1)]
 ]);
 
-let result = searchProject(files,"main.tex","Unsaved AlphaMarker\\n", "alphamarker");
+let result = searchProject(files,"main.tex","Unsaved AlphaMarker\n", "AlphaMarker");
 assert.equal(result.results.length,1);
 assert.equal(result.results[0].path,"main.tex");
 assert.equal(result.results[0].line,1);
@@ -20,14 +20,14 @@ assert.equal(result.results[0].offset,8);
 assert.equal(result.scannedFiles,2);
 assert.equal(result.skippedFiles,2);
 
-result = searchProject(files,"main.tex","Unsaved AlphaMarker\\n", "反向求和");
+result = searchProject(files,"main.tex","Unsaved AlphaMarker\n", "反向求和");
 assert.equal(result.results.length,1);
 assert.equal(result.results[0].path,"sections/proof.tex");
 assert.equal(result.results[0].line,2);
 assert.equal(result.results[0].column,10);
 assert.equal(result.results[0].offset,16);
 
-result = searchProject(files,"main.tex","", "\\\\ref{thm:sum}");
+result = searchProject(files,"main.tex","", "\\ref{thm:sum}");
 assert.equal(result.results.length,1);
 assert.equal(result.results[0].path,"sections/proof.tex");
 assert.equal(result.results[0].line,4);
@@ -48,7 +48,7 @@ result = searchProject(oversized,"","", "keep");
 assert.equal(result.results.length,1);
 assert.equal(result.skippedFiles,1);
 
-for (const query of ["","   ","a".repeat(121),"one\\ntwo","\\0"]) {
+for (const query of ["","   ","a".repeat(121),"one\ntwo","\0"]) {
   assert.throws(()=>searchProject(files,"","",query),/请输入/);
 }
 assert.throws(()=>searchProject([],"","", "x"),/工程搜索数据无效/);
