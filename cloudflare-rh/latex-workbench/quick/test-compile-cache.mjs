@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {rememberResult,cachedResult,MAX_RESULT,PHASE_LIMITS,phaseDeadline,compileFailure,auxSeed,auxResultOK,retainAux,trialAux} from './compile-session.mjs';
+import {rememberResult,cachedResult,MAX_RESULT,PHASE_LIMITS,phaseDeadline,compileFailure,auxSeed,auxResultOK,retainAux,trialAux,applyTrialAux} from './compile-session.mjs';
 const valid=()=>true,pdf=Uint8Array.of(37,80,68,70),sync=Uint8Array.of(1,2);
 const result={pdf,synctex:sync,log:'test'};
 const record=rememberResult(result,1,valid);
@@ -130,3 +130,32 @@ assert.equal(auxSeed(compileSnapshot(project,'main.tex',bibSettings,5)),null);
 project.set('main.tex',enc.encode(bibSource));
 assert.equal(auxSeed(compileSnapshot(project,'main.tex',{...bibSettings,index:true},5)),null);
 console.log('Classic BibTeX and TOC baseline, required file and backend isolation passed.');
+
+const biSource=source.replace('\\documentclass{book}','\\documentclass{book}\n\\usepackage{amsmath,makeidx}\n\\usepackage[backend=biber,style=numeric,sorting=nyt]{biblatex}\n\\addbibresource{refs.bib}\n\\makeindex').replace('\\begin{document}','\\begin{document}\n\\tableofcontents').replace('\\end{document}','\\printbibliography\n\\printindex\n\\end{document}');
+project.set('main.tex',enc.encode(biSource));
+const biSettings={...settings,biber:true,index:true};
+const biSeed=auxSeed(compileSnapshot(project,'main.tex',biSettings,6));
+assert.ok(biSeed);assert.equal(biSeed.biber,true);assert.equal(biSeed.index,true);
+assert.deepEqual(biSeed.expected,['main.aux','chapters/a.aux','chapters/b.aux','main.toc','main.bbl','main.ind']);
+const biRows=biSeed.expected.map(path=>({path,content:enc.encode(path.endsWith('.bbl')?'% $ biblatex auxiliary file $\n% $ biblatex bbl format version 3.3 $\n':path.endsWith('.ind')?'\\begin{theindex}\n\\item Beta, 3\n\\end{theindex}':path.endsWith('.toc')?'\\contentsline {chapter}{A}{1}{}':'\\relax\n')}));
+const biRecord=retainAux(biSeed,biRows);assert.ok(biRecord);
+assert.equal(retainAux(biSeed,biRows.slice(0,-1)),null);
+assert.equal(retainAux(biSeed,biRows.map(x=>x.path.endsWith('.bbl')?{...x,content:enc.encode('\\begin{thebibliography}{1}')}:x)),null);
+assert.equal(retainAux(biSeed,biRows.map(x=>x.path.endsWith('.ind')?{...x,content:enc.encode('not index')}:x)),null);
+const biberPass={cmd:'biber main.bcf',exit_code:0,log:'ok'},indexPass={cmd:'makeindex main.idx',exit_code:0,log:'ok'};
+assert.equal(auxResultOK({success:true,exitCode:0,log:'test',logs:[biberPass,indexPass,cleanPass]},biSeed),true);
+assert.equal(auxResultOK({success:true,exitCode:0,log:'test',logs:[indexPass,cleanPass]},biSeed),false);
+assert.equal(auxResultOK({success:true,exitCode:0,log:'test',logs:[biberPass,cleanPass]},biSeed),false);
+assert.equal(auxResultOK({success:true,exitCode:0,log:'test',logs:[biberPass,indexPass,{...cleanPass,log:'Please (re)run Biber'}]},biSeed),false);
+const biTrial=()=>compileSnapshot(project,'main.tex',{...biSettings,chapter:'chapters/b'},7);
+const biInjected=trialAux(biRecord,biTrial());assert.equal(biInjected.length,6);
+const baseOptions={biber:true,bibtex:false,makeindex:true,additionalFiles:[]};
+const applied=applyTrialAux(baseOptions,biInjected);
+assert.equal(applied.biber,false);assert.equal(applied.bibtex,false);assert.equal(applied.makeindex,false);
+assert.equal(baseOptions.biber,true);assert.equal(baseOptions.makeindex,true);assert.equal(baseOptions.additionalFiles.length,0);
+assert.equal(applyTrialAux(baseOptions,[]).biber,true);assert.equal(applyTrialAux(baseOptions,[]).makeindex,true);
+project.set('refs.bib',enc.encode('@book{changed,title={Changed}}'));assert.equal(trialAux(biRecord,biTrial()).length,0);
+for(const bad of [biSource.replace('backend=biber','backend=bibtex'),biSource.replace('\\printbibliography','\\printbibliography[heading=subbibliography]'),biSource.replace('\\printbibliography','\\begin{refsection}\\printbibliography\\end{refsection}'),biSource.replace('makeidx','imakeidx')]){
+ project.set('main.tex',enc.encode(bad));assert.equal(auxSeed(compileSnapshot(project,'main.tex',biSettings,8)),null)
+}
+console.log('Biber and MakeIndex baseline, actual tool proof, stale bibliography isolation and temporary option handling passed.');
