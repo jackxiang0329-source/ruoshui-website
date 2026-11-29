@@ -48,8 +48,8 @@ export function planTeX({source,mode,engine,template},convert,wrap,fallback,{all
  const doc=mode==='markdown'?convert(source,template):exact?source:wrap(source);
  const ownInfo=exact?info:documentInfo(doc);
  const effective={...ownInfo};for(const item of linked){for(const key of ['unicode','cjk','han','lua'])effective[key]||=item.info[key]}
- const linkedHints=linked.filter(item=>item.info.unicode||item.info.lua||item.info.cjk).map(item=>item.path);
- const suggested=effective.declared||(effective.lua?'lualatex':effective.unicode?'xelatex':effective.cjk?'pdflatex':fallback(doc));
+ const linkedHints=linked.filter(item=>item.info.unicode||item.info.lua||item.info.cjk||item.info.han).map(item=>item.path);
+ const suggested=effective.declared||(effective.lua?'lualatex':effective.unicode?'xelatex':effective.cjk?'pdflatex':effective.han?'xelatex':fallback(activeTex(doc)));
  const selected=engine==='auto'?suggested:engine;
  if(!allowLua&&(effective.declared==='lualatex'||selected==='lualatex'))throw Error('此稿件需要 LuaLaTeX；请导出可编译 TeX 工程，使用独立高级编译器。');
  const warnings=[];
@@ -69,9 +69,12 @@ export async function linkedEngineInfo(main,source,files,{limit=100,maxBytes=102
  while(queue.length){
   signal?.throwIfAborted();
   const [,body]=queue.shift(),visible=activeTex(body);
-  for(const m of visible.matchAll(/\\(input|include|usepackage|RequirePackage|documentclass|LoadClass)\s*(?:\[[^\]]*\]\s*)?\{([^{}]+)\}/g)){
-   const ext=['input','include'].includes(m[1])?'.tex':['documentclass','LoadClass'].includes(m[1])?'.cls':'.sty';
-   for(const raw of (ext==='.sty'?m[2].split(','):[m[2]])){
+  // TeX also permits an unbraced literal \input filename followed by whitespace.
+  // Do not infer macro-built or quoted filenames, or unbraced arguments to LaTeX commands.
+  for(const m of visible.matchAll(/\\(input|include|usepackage|RequirePackage|documentclass|LoadClass)\s*(?:\[[^\]]*\]\s*)?\{([^{}]+)\}|\\(input)\s+([^\s\\{}%#"']+)(?=\s|$)/g)){
+   const command=m[1]||m[3],argument=m[2]||m[4];
+   const ext=['input','include'].includes(command)?'.tex':['documentclass','LoadClass'].includes(command)?'.cls':'.sty';
+   for(const raw of (ext==='.sty'?argument.split(','):[argument])){
     const name=raw.trim().replace(/^\.\//,'');
     if(!name||/[\\#{}:*?]/.test(name)||name.startsWith('/')||name.split('/').some(x=>!x||x==='..'||x==='.'))continue;
     const path=[name,name+ext].find(x=>files.has(x));if(!path||seen.has(path))continue;
