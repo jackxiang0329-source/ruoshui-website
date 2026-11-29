@@ -11,7 +11,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 MAX_FILE = 64 * 1024 * 1024
 NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,239}\Z")
-REQUEST = re.compile(r"/([0-9]{1,3})/([A-Za-z0-9][A-Za-z0-9._-]{0,239})\Z")
+REQUEST = re.compile(r"/(?:(xe|pdf|lua)/)?([0-9]{1,3})/([A-Za-z0-9][A-Za-z0-9._-]{0,239})\Z")
 FORMATS = {
     3: (".tfm",), 4: (".afm",), 6: (".bib",), 7: (".bst",),
     8: (".cnf",), 10: (".fmt",), 11: (".map",), 13: (".mf",),
@@ -24,7 +24,24 @@ FORMATS = {
 }
 
 
-def build_index(root):
+ENGINE_TEX_ORDER = {
+    "xe": ("xelatex", "latex", "xetex", "generic"),
+    "pdf": ("latex", "generic"),
+    "lua": ("lualatex", "latex", "luatex", "generic"),
+}
+
+
+def resource_rank(path, root, engine):
+    parts = path.relative_to(root).parts
+    order = ENGINE_TEX_ORDER.get(engine, ENGINE_TEX_ORDER["pdf"])
+    if len(parts) > 2 and parts[0] == "tex":
+        directory = parts[1]
+        priority = order.index(directory) if directory in order else len(order) + (1 if directory.endswith("-dev") else 0)
+        return (priority, parts)
+    return (len(order) + 2, parts)
+
+
+def build_index(root, collisions=None):
     root = Path(root).resolve(strict=True)
     if not root.is_dir() or not (root / "tex").is_dir() or not (root / "fonts").is_dir():
         raise ValueError("Mount a complete, trusted texmf-dist tree")
@@ -37,8 +54,21 @@ def build_index(root):
                 continue
             info = path.stat()
             if stat.S_ISREG(info.st_mode) and 0 < info.st_size <= MAX_FILE:
-                index.setdefault(name.lower(), path)
+                key = name.lower()
+                if key in index and collisions is not None:
+                    collisions.setdefault(key, [index[key]]).append(path)
+                index.setdefault(key, path)
     return index
+
+
+def engine_index(index, collisions, root, engine):
+    """Only override colliding TeX input files; this is not full kpathsea."""
+    root = Path(root).resolve(strict=True)
+    result = index.copy()
+    for key, paths in collisions.items():
+        if Path(key).suffix in FORMATS[26]:
+            result[key] = min(paths, key=lambda path: resource_rank(path, root, engine))
+    return result
 
 
 def lookup(index, fmt, name):
@@ -150,7 +180,8 @@ class ResourceHandler(BaseHTTPRequestHandler):
         if not match:
             self.send_error(400)
             return
-        path = lookup(self.server.index, int(match[1]), match[2])
+        index = self.server.engine_indexes.get(match[1], self.server.index)
+        path = lookup(index, int(match[2]), match[3])
         if path is None:
             self.send_error(404)
             return
@@ -180,9 +211,10 @@ class ResourceServer(ThreadingHTTPServer):
     daemon_threads = True
     request_queue_size = 32
 
-    def __init__(self, address, index, health=None):
+    def __init__(self, address, index, health=None, engine_indexes=None):
         self.index = index
         self.health = health
+        self.engine_indexes = engine_indexes or {}
         self.slots = threading.BoundedSemaphore(16)
         super().__init__(address, ResourceHandler)
 
@@ -205,7 +237,9 @@ class ResourceServer(ThreadingHTTPServer):
 
 
 if __name__ == "__main__":
-    index = build_index(os.environ.get("TEXMF_ROOT", "/texmf"))
+    root = os.environ.get("TEXMF_ROOT", "/texmf")
+    collisions = {}
+    index = build_index(root, collisions)
     if sys.argv[1:] == ["--audit-fonts"]:
         names = font_catalog(index["busytex-fontindex.txt"])[0] if "busytex-fontindex.txt" in index else None
         print(json.dumps({"resources": len(index), "catalogPresent": names is not None, "fonts": font_audit(index, names)}, indent=2))
@@ -214,5 +248,6 @@ if __name__ == "__main__":
         raise SystemExit("Unknown arguments")
     health = readiness(index, os.environ.get("TEXLIVE_RELEASE_FILE", "/release-texlive.txt"))
     print(f"Indexed {len(index)} resource names", flush=True)
-    with ResourceServer(("0.0.0.0", 8070), index, health) as server:
+    engine_indexes = {engine: engine_index(index, collisions, root, engine) for engine in ENGINE_TEX_ORDER}
+    with ResourceServer(("0.0.0.0", 8070), index, health, engine_indexes) as server:
         server.serve_forever()
