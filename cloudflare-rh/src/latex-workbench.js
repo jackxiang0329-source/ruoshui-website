@@ -15,7 +15,7 @@ import {extractProbePdfText} from './latex-probe-pdf.js';
 import {compileAdvice,needsArphic} from './latex-diagnose.js';
 import {searchProject,indexProject} from './latex-index.js';
 import {planTeX} from './latex-source-plan.js';
-import {addProfile,readProfile,mainProfile,handoffFromProfile,validateHandoff,portableSettings,handoffBlock} from '../latex-workbench/quick/project-profile.mjs';
+import {addProfile,readProfile,mainProfile,handoffFromProfile,validateHandoff,portableSettings,handoffBlock,requireRootProfile,profileScope} from '../latex-workbench/quick/project-profile.mjs';
 import {compileIdentity,sameCompileInput,createIdleCompile,resultIsCurrent,shouldCompileNext} from './latex-compile-cache.js';
 const key='rhmath.latex.draft.v1'; // legacy main-file-only backup
 const modes=['tex','markdown'],engines=['auto','pdflatex','xelatex'],templates=['paper','book','notes','exercises','minimal'];
@@ -80,7 +80,7 @@ function showLog(s,compiledDoc){
 }
 
 function download(data,name,type){const u=URL.createObjectURL(new Blob([data],{type}));const a=document.createElement('a');a.href=u;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(u),30000)}
-function showHandoff(){const root=$('handoffInfo');root.hidden=!handoff;if(!handoff){root.textContent='';$('clearHandoff').hidden=true;return}const a=handoff.advanced;root.textContent='保留的高级配置：'+(handoff.lua?'LuaLaTeX；':'')+(a?[a.collection,a.biber?'Biber':'',a.bibtex?'BibTeX':'',a.index?'MakeIndex':''].filter(Boolean).join(' / '):'')+'。'+handoffBlock(handoff);$('clearHandoff').hidden=false;$('includeProfile').checked=true}
+function showHandoff(){const root=$('handoffInfo');root.hidden=!handoff;if(!handoff){root.textContent='';$('clearHandoff').hidden=true;return}const a=handoff.advanced;root.textContent='保留的高级配置：'+(handoff.lua?'LuaLaTeX；':'')+(a?[a.collection,a.biber?'Biber':'',a.bibtex?'BibTeX':'',a.index?'MakeIndex':'',a.scope==='main'?'主文件目录编译':''].filter(Boolean).join(' / '):'')+'。'+handoffBlock(handoff);$('clearHandoff').hidden=false;$('includeProfile').checked=true}
 function setHandoff(value){handoff=validateHandoff(value);showHandoff()}
 $('clearHandoff').onclick=()=>{if(active||ioBusy||!handoff)return;if(confirm('清除保留的高级编译配置？不会改动源码或附件。')){setHandoff(null);invalidate();status('已清除迁移配置。请重新检查编译引擎和依赖。')}};
 function settings(){return {source:$('source').value,mode:$('mode').value,engine:$('engine').value,template:$('template').value,mainFile:mainName()}}
@@ -274,13 +274,13 @@ $('saveDependency').onclick=async()=>{if(active||ioBusy)return;ioBusy=true;setBu
 function clearZip(){pendingZip=null;pendingProfile=null;$('zipProfileInfo').textContent='';$('restoreProfile').checked=false;$('profileRestoreRow').hidden=true;$('zipPicker').hidden=true;$('zipMain').replaceChildren();$('applyZip').disabled=true}
 $('discardZip').onclick=clearZip;
 function stageImport(entries,label){
- const data=readProfile(entries);entries=data.entries;pendingProfile=data.profile;
+ const data=readProfile(entries);requireRootProfile(data.profile);entries=data.entries;pendingProfile=data.profile;
  const candidates=entries.filter(([p,v])=>!p.includes('/')&&(/\.(?:tex|md|ltx)$/i.test(p)||(pendingProfile?.mode==='markdown'&&p===pendingProfile.main&&/\.txt$/i.test(p)))&&v.length<=MAX_MAIN).filter(([,v])=>{try{decoder.decode(v);return true}catch{return false}});
  if(!candidates.length)throw Error('没有可读取的根目录 UTF-8 主文件；请选择实际工程根目录。嵌套主文件请使用高级编译器，避免擅自改写相对路径。');
  for(const [p] of candidates){const option=document.createElement('option');option.value=p;option.textContent=p;$('zipMain').append(option)}
  $('zipMain').value=pendingProfile&&candidates.some(([p])=>p===pendingProfile.main)?pendingProfile.main:preferredMain(candidates);
  $('profileRestoreRow').hidden=!pendingProfile;
- if(pendingProfile)$('zipProfileInfo').textContent='已识别配置：'+pendingProfile.main+' · '+pendingProfile.engine+' · '+pendingProfile.template+'。'+(pendingProfile.engine==='lualatex'?' 主站不支持 LuaLaTeX。':'');
+ if(pendingProfile)$('zipProfileInfo').textContent='已识别配置：'+pendingProfile.main+' · '+pendingProfile.engine+' · '+pendingProfile.template+'。'+(pendingProfile.engine==='lualatex'?' 主站不支持 LuaLaTeX。':'')+(profileScope(pendingProfile)==='main'?' 保留主文件目录编译设置。':'');
  pendingZip=entries;$('zipPicker').hidden=false;status(label+' 已读取。请选择主文件，再确认替换当前工程。');
 }
 $('importZip').onchange=async e=>{

@@ -99,6 +99,24 @@ with sync_playwright() as p:
     page.select_option("#compileScope","main")
     expect(page.locator("#compileRootInfo")).to_contain_text("根目录外 1 个文件")
     compile_pdf(page,"xe","basic",("NestedProofMarker",))
+    page.check("#includeProfile")
+    with page.expect_download() as exported:
+        page.click("#exportZip")
+    archive_path=Path(exported.value.path())
+    import json
+    with zipfile.ZipFile(archive_path) as z:
+        profile=json.loads(z.read("rhmath-project.json"))
+        assert profile["main"]=="book/main.tex"
+        assert profile["advanced"]["scope"]=="main"
+        assert z.read("book/sections/proof.tex")==b"NestedProofMarker"
+        assert z.read("README.txt")==b"outside compile root"
+    page.click("#reset")
+    page.locator("#zip").set_input_files(str(archive_path))
+    expect(page.locator("#main")).to_have_value("book/main.tex",timeout=20000)
+    expect(page.locator("#compileScope")).to_have_value("main")
+    expect(page.locator("#compileRootInfo")).to_contain_text("根目录外 1 个文件")
+    compile_pdf(page,"xe","basic",("NestedProofMarker",))
+    page.uncheck("#includeProfile")
     page.click("#reset")
     # Verify actual MakeIndex output, not merely successful PDF generation.
     index_source=(root/"index.tex").read_text(encoding="utf-8")

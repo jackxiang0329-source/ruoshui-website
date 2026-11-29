@@ -12,9 +12,9 @@ export function validateProfile(value,paths){
  if(x.mode==='tex'?!/\.(?:tex|ltx)$/i.test(x.main):!/\.(?:md|txt)$/i.test(x.main))throw Error('工程配置的主文件扩展名与模式不一致');
  const result={format:x.format,version:1,main:x.main,mode:x.mode,engine:x.engine,template:x.template};
  if(own(x,'advanced')){
-  const a=x.advanced,allowed=['collection','biber','bibtex','index'];
-  if(!a||typeof a!=='object'||Array.isArray(a)||Object.keys(a).some(key=>!allowed.includes(key))||!['basic','recommended','extra'].includes(a.collection)||['biber','bibtex','index'].some(key=>typeof a[key]!=='boolean')||a.biber&&a.bibtex)throw Error('高级编译配置无效或文献后端冲突');
-  result.advanced={collection:a.collection,biber:a.biber,bibtex:a.bibtex,index:a.index};
+  const a=x.advanced,allowed=['collection','biber','bibtex','index','scope'];
+  if(!a||typeof a!=='object'||Array.isArray(a)||Object.keys(a).some(key=>!allowed.includes(key))||!['basic','recommended','extra'].includes(a.collection)||['biber','bibtex','index'].some(key=>typeof a[key]!=='boolean')||a.biber&&a.bibtex||(own(a,'scope')&&!['project','main'].includes(a.scope)))throw Error('高级编译配置无效或文献后端冲突');
+  result.advanced={collection:a.collection,biber:a.biber,bibtex:a.bibtex,index:a.index,...(own(a,'scope')?{scope:a.scope}:{})};
  }
  return result;
 }
@@ -38,6 +38,9 @@ export function mainProfile(profile,selected){
  if(profile.engine==='lualatex')return {engine:'auto',template:profile.template,warning:'原工程使用 LuaLaTeX，主站不支持；请转入高级编译器。'};
  return {engine:profile.engine,template:profile.template,warning:profile.advanced&&(profile.advanced.biber||profile.advanced.bibtex||profile.advanced.index)?'文献与索引设置仅在高级编译器生效。':''};
 }
+export function profileScope(profile){return profile?.advanced?.scope??'project'}
+// Main workbench only supports a root-level entry. Refuse configured nested entries instead of silently choosing another document.
+export function requireRootProfile(profile){if(profile?.main.includes('/'))throw Error('此 ZIP 指定嵌套主文件 '+profile.main+'，主站不能无损恢复；请使用高级编译器。')}
 export function quickEngine(engine){return engine==='pdflatex'?'pdf':engine==='xelatex'?'xe':engine==='lualatex'?'lua':null}
 // Only retain advanced settings that cannot be represented by the main-site UI.
 export function handoffFromProfile(profile){
