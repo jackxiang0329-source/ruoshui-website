@@ -1,11 +1,11 @@
 """Actual browser WASM acceptance; fails on missing assets, invalid PDF, or false success."""
-import io, os, re, zipfile
+import io, os, re, subprocess, zipfile
 from pathlib import Path
 from playwright.sync_api import sync_playwright, expect
 base=os.environ.get("LATEX_TEST_ORIGIN","http://127.0.0.1:4173").rstrip("/")
 url=base+"/texlyre/rhmath-quick/"
 root=Path(__file__).resolve().parent.parent/"public"/"latex"/"examples"
-def compile_pdf(page,engine,collection="basic"):
+def compile_pdf(page,engine,collection="basic",tokens=()):
     page.select_option("#engine",engine)
     page.select_option("#collection",collection)
     page.click("#compile")
@@ -14,6 +14,11 @@ def compile_pdf(page,engine,collection="basic"):
         page.click("#download")
     pdf=Path(d.value.path()).read_bytes()
     assert pdf.startswith(b"%PDF-") and len(pdf)>1000 and b"%%EOF" in pdf[-2048:]
+    if tokens:
+        plain=subprocess.run(["pdftotext","-enc","UTF-8",str(d.value.path()),"-"],check=True,capture_output=True,encoding="utf-8").stdout
+        plain=re.sub(r"\s+","",plain)
+        for token in tokens:
+            assert token in plain, "PDF missing text: "+token
     print(engine,collection,len(pdf),"bytes",flush=True)
 with sync_playwright() as p:
     browser=p.chromium.launch(headless=True,args=["--disable-dev-shm-usage"])
@@ -25,6 +30,8 @@ with sync_playwright() as p:
     for engine in ("pdf","xe","lua"):
         compile_pdf(page,engine)
     page.fill("#source",r"\documentclass{article}\begin{document}\rhmathUndefinedCommand\end{document}")
+    expect(page.locator("#download")).to_be_hidden()
+    expect(page.locator("#preview")).not_to_have_attribute("src", re.compile(".+"))
     page.click("#compile")
     expect(page.locator("#compile")).to_be_enabled(timeout=310000)
     expect(page.locator("#download")).to_be_hidden()
@@ -39,11 +46,17 @@ with sync_playwright() as p:
     page.select_option("#edit","sections/proof.tex")
     assert "section" in page.locator("#source").input_value()
     page.check("#biber")
-    compile_pdf(page,"xe","extra")
+    compile_pdf(page,"xe","extra",("数学证明与交叉引用","TikZ","TheTeXbook"))
+    expect(page.locator("#download")).to_have_attribute("download","main.pdf")
+    page.select_option("#engine","lua")
+    expect(page.locator("#download")).to_be_hidden()
+    page.select_option("#engine","xe")
     with page.expect_download() as d:
         page.click("#exportZip")
     with zipfile.ZipFile(d.value.path()) as z:
         assert set(z.namelist())=={"main.tex","sections/proof.tex","references.bib"}
         assert z.testzip() is None
+        for name in z.namelist():
+            assert z.read(name)==(root/name).read_bytes(), "ZIP content changed: "+name
     print("Chinese multifile/Biber and ZIP export verified",flush=True)
     browser.close()
