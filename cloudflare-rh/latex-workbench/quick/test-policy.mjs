@@ -13,3 +13,7 @@ for(const name of ["../bad.tex","MAIN.TEX","main.tex/child.tex","sections.tex","
 assert.equal(editChanged("a\nb","a\nb"),false);
 assert.equal(editChanged("a\nb","a\nc"),true);
 console.log("Project file creation and untouched-source checks passed");
+
+for(const p of ["__proto__","constructor/a.tex","CON.tex","a."])assert.throws(()=>pathOf(p));
+assert.throws(()=>validate([{path:"main.tex",content:bytes},{path:"main.tex/child.tex",content:bytes}],"main.tex"));
+assert.throws(()=>validate([{path:"main.tex",content:bytes},{path:"e\u0301.tex",content:bytes}],"main.tex"));
