@@ -73,3 +73,8 @@ BusyTeX 接口复核：TeXlyre 固定提交 `697759981a2a7291fdd3855ea6e09cc6ca5
 ## 传统 BibTeX 实编验收
 
 新增自编 `public/latex/examples/bibtex.tex`，使用 `plain` 文献样式、`references.bib`、定理交叉引用与编号引用。`test-native.mjs` 对三引擎分别执行首轮 TeX、BibTeX、两轮 TeX，校验 PDF 文本、BBL、AUX、最终日志；可通过 `RHMATH_BIBTEX_BIN` 指定本机受信任的 BibTeX 可执行文件。新手动工作流 `RHMath native LaTeX fixture acceptance` 独立运行原生验收，无需 Docker 或生产密钥。浏览器验收脚本新增三种 WASM 引擎传统 BibTeX 实编，待运行。实际本机结果见 `bibtex-native-evidence.json`；本机默认 bibtex 链接损坏，明确使用 /usr/bin/bibtex.original；未改系统。高级版静态建议仅扫描选定编译根内的文件，避免范围外的文献设置污染。主站验收触发路径补齐共享模块及样例。
+
+
+## 高级编译资源完整性门禁
+
+独立 Docker 构建现在检查 BusyTeX worker/pipeline、三种宏包集的 JS 与 data 配对文件，以及 Biber JS/WASM/data。将固定 SHA-256 归档解出的 13 项资源与实际 dist 文件逐字节比较，并检查两个 WASM 的 v1 文件头。Nginx 对 data 明确返回二进制 MIME。浏览器验收启动前先检查全部 13 项 HTTP 资源，对 WASM/data 仅请求前 8 字节，确认 Range 响应和 WASM 文件头，避免重复下载整个大文件。此门禁不证明任意宏包或字体已安装；Extra 仍不是完整 TeX Live，超出预置宏包的工程需要另行部署经过审计的宏包服务器。实际 Docker 与浏览器验收尚待运行。
