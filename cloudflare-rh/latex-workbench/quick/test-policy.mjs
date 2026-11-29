@@ -1,4 +1,4 @@
-import assert from "node:assert/strict";import {pathOf,validate,pdfOK,diagnostics,lineRange,checkNewPath,editChanged,chooseMain,suggestProfile,suggestProjectProfile ,compileSnapshot,currentCompile} from "./policy.mjs";
+import assert from "node:assert/strict";import {pathOf,validate,pdfOK,diagnostics,lineRange,checkNewPath,editChanged,chooseMain,suggestProfile,suggestProjectProfile,importedSettings,compileSnapshot,currentCompile} from "./policy.mjs";
 const bytes=new Uint8Array([1,2,3]);assert.equal(pathOf("章节/证明.tex"),"章节/证明.tex");for(const p of ["../a","a/../b","/a","C:a","a\\b"])assert.throws(()=>pathOf(p));assert.equal(validate([{path:"main.tex",content:bytes}],"main.tex"),3);assert.throws(()=>validate([{path:"main.tex",content:bytes},{path:"MAIN.tex",content:bytes}],"main.tex"));assert.throws(()=>validate([{path:"main.tex",content:bytes}],"missing.tex"));
 const pdf=new TextEncoder().encode("%PDF-1.7\n"+" ".repeat(1100)+"\n%%EOF\n");
 assert.equal(pdfOK({success:true,exitCode:0,pdf}),true);assert.equal(pdfOK({success:false,exitCode:1,pdf}),false);
@@ -69,3 +69,26 @@ assert.equal(needsFollowup({snapshot:{generation:1},cancelled:false},2,true),tru
 assert.equal(needsFollowup({snapshot:{generation:1},cancelled:true},2,true),false);
 assert.equal(needsFollowup({snapshot:{generation:1},cancelled:false},1,true),false);
 console.log('Session PDF cache, stale generation and idle compile scheduling passed.');
+
+assert.equal(suggestProfile('\\directlua{tex.print("x")}').engine,'lua');
+assert.equal(suggestProjectProfile('\\documentclass{article}',['\\usepackage{luatexja}']).engine,'lua');
+assert.equal(suggestProjectProfile('\\documentclass{ctexbook}',['\\directlua{print(1)}']).engine,'lua');
+assert.equal(suggestProjectProfile('% !TeX program = xelatex\n\\documentclass{article}',['\\directlua{print(1)}']).engine,'xe');
+assert.equal(suggestProjectProfile('\\documentclass{article}',['% !TeX program = lualatex']).engine,'pdf');
+assert.equal(suggestProfile('\\documentclass{article}\n% !TeX program = lualatex').engine,'pdf');
+assert.equal(suggestProfile('\\verb|\\directlua{print(1)}|').engine,'pdf');
+assert.equal(suggestProfile('\\begin{verbatim}\n\\directlua{print(1)}\n\\end{verbatim}').engine,'pdf');
+assert.equal(suggestProfile('\\usepackage{CJKutf8}中文').engine,'pdf');
+assert.equal(suggestProjectProfile('\\documentclass{article}',['中文证明']).engine,'xe');
+const bib=suggestProjectProfile('\\usepackage[backend=bibtex]{biblatex}',['\\printbibliography']);
+assert.equal(bib.bibtex,true);assert.equal(bib.biber,false);assert.equal(bib.conflict,false);
+const elegant=suggestProfile('\\documentclass[bibend=bibtex]{elegantbook}\\printbibliography');
+assert.equal(elegant.bibtex,true);assert.equal(elegant.biber,false);
+assert.equal(suggestProfile('\\documentclass{elegantbook}').biber,true);
+assert.equal(suggestProjectProfile('\\PassOptionsToPackage{backend=bibtex}{biblatex}',['\\RequirePackage{biblatex}']).bibtex,true);
+assert.equal(suggestProjectProfile('\\usepackage[backend=bibtex]{biblatex}',['\\RequirePackage[backend=biber]{biblatex}']).conflict,true);
+assert.deepEqual(importedSettings('\\documentclass{article}'),{scope:'project',engine:'pdf',collection:'recommended',biber:false,bibtex:false,index:false});
+assert.deepEqual(importedSettings('\\documentclass{ctexbook}',{engine:'lualatex',advanced:{scope:'main',collection:'extra',biber:true,bibtex:false,index:true}}),{scope:'main',engine:'lua',collection:'extra',biber:true,bibtex:false,index:true});
+assert.equal(importedSettings('\\documentclass{elegantbook}').biber,false);
+assert.equal(importedSettings('\\documentclass{article}',{engine:'auto'}).engine,'pdf');
+console.log('Lua engine guidance, cross-file bibliography and replacement defaults passed.');
