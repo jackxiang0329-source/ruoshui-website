@@ -76,6 +76,7 @@ const sources={
 \end{document}
 `,files:[]})
 };
+for(const [key,title] of [['elegantnote','数学讲义'],['elegantpaper','数学研究论文']])sources[key]=()=>{const p=sources.custom();return {...p,main:p.main.replaceAll('ElegantBook',key==='elegantnote'?'ElegantNote':'ElegantPaper').replace('{elegantbook}','{'+key+'}').replace('数学研究书稿',title).replace('\\chapter{预备知识}\n','')}};
 export function starter(key){
  if(!Object.hasOwn(sources,key))throw Error('未知工程模板');
  return sources[key]();

@@ -4,7 +4,7 @@ import { checkReplyFormulas, latexProblem, isTemporaryLatexFailure } from '../..
 import { latexRuntimeOrigin, latexRuntimeRelease } from '../../src/services/latexRuntime.ts';
 
 const $=id=>document.getElementById(id);
-import { MAX_MAIN, MAX_FILES, MAX_EXTRAS, MAX_ARCHIVE, safePath, checkPaths, pack, unpack, rootProject, diagnostics, lineRange } from './latex-project.js';
+import { MAX_MAIN, MAX_FILES, MAX_EXTRAS, MAX_ARCHIVE, safePath, checkPaths, pack, unpack, rootProject, preferredMain, diagnostics, lineRange } from './latex-project.js';
 import {loadProject,saveProject,deleteProject,validateSnapshot,listCheckpoints,addCheckpoint,readCheckpoint,removeCheckpoint} from './latex-persistence.js';
 import {createPdfView} from './latex-pdf-view.js';
 import {bindEditor} from './latex-editor.js';
@@ -175,11 +175,11 @@ $('discardZip').onclick=clearZip;
 $('importZip').onchange=async e=>{
  const f=e.target.files?.[0];e.target.value='';if(!f||active||ioBusy)return;
  clearZip();ioBusy=true;setBusy(true);
- try{if(f.size>MAX_ARCHIVE)throw Error('ZIP 超过 22 MiB。');status('正在读取 ZIP 工程…');const entries=rootProject(unpack(new Uint8Array(await f.arrayBuffer())));
+ try{if(f.size>MAX_ARCHIVE)throw Error('ZIP 超过 22 MiB。');status('正在读取 ZIP 工程…');const entries=rootProject(await unpack(new Uint8Array(await f.arrayBuffer())));
   const candidates=entries.filter(([p,v])=>!p.includes('/')&&/\.(?:tex|md|ltx)$/i.test(p)&&v.length<=MAX_MAIN);
   if(!candidates.length)throw Error('没有可用的根目录 .tex / .ltx / .md 主文件。');
   for(const [p] of candidates){const option=document.createElement('option');option.value=p;option.textContent=p;$('zipMain').append(option)}
-  const preferred=candidates.find(([p])=>/^main\.tex$/i.test(p));if(preferred)$('zipMain').value=preferred[0];
+  $('zipMain').value=preferredMain(candidates);
   pendingZip=entries;$('zipPicker').hidden=false;status('ZIP 已读取。请选择主文件，再确认替换当前工程。');
  }catch(err){clearZip();status('ZIP 导入失败：'+err.message)}finally{ioBusy=false;setBusy(false)}
 };

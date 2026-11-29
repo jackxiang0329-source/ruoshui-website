@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import {starter,inspectProject,logWarnings,pdfValid} from '../cloudflare-rh/src/latex-starters.js';
-for(const key of ['paper','book','notes','tikz','custom']){
+for(const key of ['paper','book','notes','tikz','custom','elegantnote','elegantpaper']){
  const p=starter(key);assert.match(p.main,/\\documentclass/);assert.match(p.main,/\\end\{document\}/);
  assert.ok(['pdflatex','xelatex'].includes(p.engine));
  const paths=['main.tex',...p.files.map(x=>x[0])];
  const notes=inspectProject([['main.tex',p.main],...p.files],paths);
- if(key==='custom')assert.ok(notes.some(x=>x.text.includes('elegantbook.cls')));
+ if(['custom','elegantnote','elegantpaper'].includes(key))assert.ok(notes.some(x=>x.text.includes((key==='custom'?'elegantbook':key)+'.cls')));
  else assert.ok(!notes.some(x=>x.kind==='dependency'),JSON.stringify(notes));
 }
 assert.throws(()=>starter('constructor'));

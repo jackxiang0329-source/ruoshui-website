@@ -1,4 +1,5 @@
-import {zipSync,unzipSync} from 'fflate';
+import {zipSync} from 'fflate';
+import {inspectArchive,extractArchive} from './latex-zip-safe.js';
 export const MAX_MAIN=1024*1024, MAX_FILES=100, MAX_EXTRAS=20*1024*1024, MAX_ARCHIVE=22*1024*1024;
 export function safePath(value){
  const p=String(value).normalize('NFC');
@@ -23,22 +24,17 @@ export function pack(entries){
  for(const [name,bytes] of entries){if(!(bytes instanceof Uint8Array))throw Error('文件内容无效');object[safePath(name)]=bytes}
  return zipSync(object,{level:0});
 }
-export function unpack(bytes){
- if(!(bytes instanceof Uint8Array)||bytes.byteLength>MAX_ARCHIVE)throw Error('ZIP 超过 22 MiB。');
- let total=0;const names=[],sizes=new Map(),directories=new Set();
- const data=unzipSync(bytes,{filter(info){
-  const raw=info.name,dir=raw.endsWith('/'),name=safePath(dir?raw.slice(0,-1):raw);
-  if(dir){const k=name.toLowerCase();if(directories.has(k)||info.originalSize!==0)throw Error('无效或重复目录：'+name);directories.add(k);if(directories.size>512)throw Error('ZIP 目录数量过多');return false}
-  if(!Number.isSafeInteger(info.originalSize)||info.originalSize<0||!Number.isSafeInteger(info.size)||info.size<0)throw Error('无效的 ZIP 长度');
-  total+=info.originalSize;names.push(name);
-  if(total>MAX_MAIN+MAX_EXTRAS||names.length>MAX_FILES+1)throw Error('ZIP 解压大小或文件数量超限。');
-  checkPaths(names);sizes.set(raw,info.originalSize);return true;
- }});
- const entries=Object.entries(data).map(([raw,v])=>{if(!sizes.has(raw)||v.byteLength!==sizes.get(raw))throw Error('ZIP 文件长度不一致：'+raw);return [safePath(raw),v]});
- if(entries.length!==names.length||!entries.length)throw Error('ZIP 文件目录不完整或为空。');
- checkSizes(entries);
- for(const [p] of entries)if(directories.has(p.toLowerCase()))throw Error('文件与目录重名：'+p);
- return entries;
+export async function unpack(bytes){
+ const files=inspectArchive(bytes,{maxArchive:MAX_ARCHIVE,maxBytes:MAX_MAIN+MAX_EXTRAS,maxFiles:MAX_FILES+1,pathOf:safePath});
+ const entries=await extractArchive(files);checkSizes(entries);return entries;
+}
+export function preferredMain(candidates){
+ const dec=new TextDecoder('utf-8',{fatal:true});
+ const ranked=candidates.map(([path,bytes])=>{
+  try{const text=dec.decode(bytes).replace(/(^|[^\\])(?:\\\\)*%.*/gm,'$1');const full=/\\documentclass\s*(?:\[[^\]]*\]\s*)?\{[^{}]+\}/.test(text)&&/\\begin\s*\{document\}/.test(text);return {path,score:(full?100:0)+(/^main\.tex$/i.test(path)?20:0)+(/\.tex$/i.test(path)?5:0)}}catch{return {path,score:-1}}
+ }).filter(x=>x.score>=0).sort((a,b)=>b.score-a.score||a.path.localeCompare(b.path));
+ if(!ranked.length)throw Error('没有可读取的 UTF-8 主文件。');
+ return ranked[0].path;
 }
 export function rootProject(entries){
  // Strip exactly one shared wrapper directory (common for downloaded projects).
