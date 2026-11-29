@@ -6,7 +6,10 @@ try {
     Write-Host 'RHMath 完整源码一键部署（仅部署 rhmath.pages.dev）' -ForegroundColor Cyan
     if (-not (Get-Command node.exe -ErrorAction SilentlyContinue)) { throw '请安装 Node.js 22 LTS。' }
     if (-not (Get-Command npx.cmd -ErrorAction SilentlyContinue)) { throw '未找到 npx，请安装完整 Node.js。' }
-    if ([int](& node.exe -p 'process.versions.node.split(".")[0]') -lt 22) { throw '需要 Node.js 22 或更高版本。' }
+    $nodeVersionText = (& node.exe --version)
+    if ($LASTEXITCODE -ne 0 -or $nodeVersionText -notmatch '^v?(\d+)\.') { throw '无法读取 Node.js 版本，请重新安装 Node.js 22 LTS 或更高版本。' }
+    $nodeMajor = [int]$Matches[1]
+    if ($nodeMajor -lt 22) { throw "需要 Node.js 22 或更高版本；当前版本：$nodeVersionText" }
     foreach ($file in @('scripts/build-rh.mjs','scripts/deploy/deploy-rh-token.mjs','scripts/check-rhmath-production.mjs','cloudflare-rh/src/worker.js','cloudflare-rh/migrations/0009_open_math_sources.sql','cloudflare-rh/vendor/formal-snapshot.json.gz','cloudflare-rh/public/open-math-text/manifest.json','cloudflare-rh/public/open-math-local-targets.json')) {
         if (-not (Test-Path -LiteralPath (Join-Path $PSScriptRoot $file) -PathType Leaf)) { throw "压缩包不完整：缺少 $file" }
     }
