@@ -268,7 +268,7 @@ with sync_playwright() as p:
     # TeX metacharacters are literal, not interpreted as a regular expression.
     page.fill("#projectSearchQuery",r"\ref{thm:sum}")
     page.click("#projectSearchButton")
-    hit=page.locator("#projectSearchResults button").filter(has_text="sections/proof.tex:14:14")
+    hit=page.locator("#projectSearchResults button").filter(has_text="sections/proof.tex:14:15")
     expect(hit).to_be_visible()
     hit.click()
     assert page.locator("#source").evaluate("(el)=>el.value.slice(el.selectionStart,el.selectionEnd)")==r"\ref{thm:sum}"
