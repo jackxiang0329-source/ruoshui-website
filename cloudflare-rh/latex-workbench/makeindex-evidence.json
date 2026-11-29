@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "scope": "原生 TeX Live；非浏览器 WASM 或生产部署。",
+  "fixture": "cloudflare-rh/public/latex/examples/index.tex",
+  "sourceGitBlob": "1b1d13549b88dd9337ba4d885ac4dbd781f19fd1",
+  "sourceSha256": "382dc77bde5da78d95365d8637e812117cfed7adfb67bdf7685c373d413e048f",
+  "commands": [
+    "ENGINE -no-shell-escape -halt-on-error -interaction=nonstopmode index.tex",
+    "makeindex index.idx",
+    "ENGINE -no-shell-escape -halt-on-error -interaction=nonstopmode index.tex",
+    "pdftotext index.pdf index.txt"
+  ],
+  "verified": [
+    "PDF 文本包含 Cauchy inequality, 1 与 Integral, 2",
+    "ind 文件包含 Cauchy inequality, 1",
+    "最终日志未发现缺字、未定义引用或文献引用"
+  ],
+  "results": [
+    {
+      "engine": "pdflatex",
+      "pdfBytes": 59835,
+      "pdfSha256": "8e7e6d739dc725fae501f2bb4a8877cf4079e14d857a15aaacf4a3bed65b7537",
+      "pass": true
+    },
+    {
+      "engine": "xelatex",
+      "pdfBytes": 13250,
+      "pdfSha256": "c96af94e8d45c621dd7e22067786c2147e5c12893f63d295d8d61f9950fba685",
+      "pass": true
+    },
+    {
+      "engine": "lualatex",
+      "pdfBytes": 46447,
+      "pdfSha256": "15d796d17c753aeff49df8008365f6daba8e4ef523509fc125b0bea3295e07d3",
+      "pass": true
+    }
+  ],
+  "limitations": "本机未完成 Docker/WASM 构建；未执行原版 Elegant 或 BibTeX 验收。PDF 哈希对应临时生成的 PDF，并非可复现的固定构建哈希。"
+}

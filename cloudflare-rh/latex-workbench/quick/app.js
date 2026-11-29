@@ -1,5 +1,5 @@
 import {BusyTexRunner,XeLatex,PdfLatex,LuaLatex} from "texlyre-busytex";
-import {pathOf,validate,pdfOK,LIMIT,diagnostics,lineRange,checkNewPath,editChanged,chooseMain,suggestProfile} from "./policy.mjs";
+import {pathOf,validate,pdfOK,LIMIT,diagnostics,lineRange,checkNewPath,editChanged,chooseMain,suggestProjectProfile} from "./policy.mjs";
 import {packZip,unpackZip} from "./zip.mjs";
 import {loadProject,saveProject,clearProject} from "./persistence.mjs";
 import "./style.css";
@@ -48,7 +48,7 @@ function renderDiagnostics(log){
   });$("diagnostics").replaceChildren(...nodes);
 }
 function blobLink(id,bytes,mime){const url=URL.createObjectURL(new Blob([bytes],{type:mime}));urls.push(url);$(id).href=url;const stem=selected.split("/").pop().replace(/\.tex$/i,"");$(id).download=stem+({download:".pdf",synctex:".synctex.gz",logDownload:".log"}[id]);$(id).hidden=false;return url}
-$("recommendProfile").onclick=()=>{if(job||loading)return;try{save();const p=suggestProfile(dec.decode(files.get(selected)));$("profileInfo").textContent=(p.elegant?"检测到 "+p.elegant+"；原版类、字体和依赖须实际提供。":"检测到常见编译需求。")+" 建议："+p.engine+" / "+p.collection+(p.biber?" / Biber":"")+(p.bibtex?" / BibTeX":"")+(p.index?" / MakeIndex":"")+"；仅为静态建议。";if(!confirm("应用建议编译设置？不会自动开始编译。"))return;for(const key of ["engine","collection"])$(key).value=p[key];for(const key of ["biber","bibtex","index"])$(key).checked=p[key];invalidate();schedulePersist()}catch(e){status(e.message)}};
+$("recommendProfile").onclick=()=>{if(job||loading)return;try{save();const children=[...files].filter(([path,content])=>path!==selected&&/\.(tex|ltx|sty|cls)$/i.test(path)&&content.byteLength<=1024*1024).map(([,content])=>dec.decode(content));const p=suggestProjectProfile(dec.decode(files.get(selected)),children);$("profileInfo").textContent=(p.elegant?"检测到 "+p.elegant+"；原版类、字体和依赖须实际提供。":"检测到常见编译需求。")+" 建议："+p.engine+" / "+p.collection+(p.biber?" / Biber":"")+(p.bibtex?" / BibTeX":"")+(p.index?" / MakeIndex":"")+"；仅为静态建议。";if(p.conflict){$("profileInfo").textContent+=" 检测到可能冲突的文献后端；请手动选择 BibTeX 或 Biber。";return}if(!confirm("应用建议编译设置？不会自动开始编译。"))return;for(const key of ["engine","collection"])$(key).value=p[key];for(const key of ["biber","bibtex","index"])$(key).checked=p[key];invalidate();schedulePersist()}catch(e){status(e.message)}};
 $("cancel").onclick=()=>{if(job){job.cancelled=true;job.runner.terminate();job.reject(Error("已停止编译"))}};
 $("compile").onclick=async()=>{if(job||loading)return;clearOutput();let timer;try{save();schedulePersist();
  const all=[...files].map(([path,content])=>({path,content}));validate(all,selected);
@@ -65,4 +65,4 @@ $("compile").onclick=async()=>{if(job||loading)return;clearOutput();let timer;tr
 $("clearLocal").onclick=async()=>{if(job||loading)return;if(!confirm("清除本机自动保存的数据？当前内存中的工程不会删除。"))return;loading=true;busy(true);try{await clearLocalSnapshot();status("本机自动保存已清除；当前工程仍在内存中。请导出 ZIP 备份。")}catch(e){status("清除失败："+e.message)}finally{loading=false;busy(false)}};
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="hidden"){clearTimeout(persistTimer);persistTimer=null;void persistNow()}});
 addEventListener("pagehide",()=>{job?.runner.terminate();clearTimeout(persistTimer);void persistNow();clearOutput()});
-(async()=>{try{if(!await restoreProject())reset()}catch(e){localPersistenceEnabled=false;files=new Map([["main.tex",enc.encode(sample)]]);show("main.tex");clearOutput();status("本地工程恢复失败，自动保存暂停；请先备份旧数据："+e.message)}})();
+(async()=>{loading=true;busy(true);try{if(!await restoreProject())reset()}catch(e){localPersistenceEnabled=false;files=new Map([["main.tex",enc.encode(sample)]]);show("main.tex");clearOutput();status("本地工程恢复失败，自动保存暂停；请先备份旧数据："+e.message)}finally{loading=false;busy(false)}})();

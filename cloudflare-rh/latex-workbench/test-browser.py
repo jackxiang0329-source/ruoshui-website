@@ -37,6 +37,14 @@ with sync_playwright() as p:
     expect(page.locator("#download")).to_be_hidden()
     assert "真实 PDF 已生成" not in page.locator("#status").inner_text()
     print("invalid input rejected",flush=True)
+    # Verify actual MakeIndex output, not merely successful PDF generation.
+    index_source=(root/"index.tex").read_text(encoding="utf-8")
+    page.fill("#source",index_source)
+    page.check("#index")
+    for engine in ("pdf","xe","lua"):
+        compile_pdf(page,engine,"extra",("Cauchyinequality,1","Integral,2"))
+    page.uncheck("#index")
+    print("MakeIndex output verified in all three engines",flush=True)
     bundle=io.BytesIO()
     with zipfile.ZipFile(bundle,"w",zipfile.ZIP_DEFLATED) as z:
         for name in ("main.tex","sections/proof.tex","references.bib"):

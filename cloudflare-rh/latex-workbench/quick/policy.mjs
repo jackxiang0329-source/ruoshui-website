@@ -58,3 +58,14 @@ export function suggestProfile(source){
  const legacyBib=/\\bibliography\s*\{/.test(s);
  return {engine:hint||(unicode?"xe":"pdf"),collection:elegant||unicode||hasBiblatex||/\\usepackage\s*(?:\[[^\]]*\]\s*)?\{[^{}]*(?:tikz|pgfplots)[^{}]*\}/.test(s)?"extra":"recommended",biber:hasBiblatex&&backend!=="bibtex",bibtex:(hasBiblatex&&backend==="bibtex")||(!hasBiblatex&&legacyBib),index:/\\(?:makeindex|printindex)\b/.test(s),elegant};
 }
+
+// Profile suggestions inspect the whole imported project; the main file remains authoritative
+// for an explicit engine directive. Child comments/macros may still cause heuristic false positives.
+export function suggestProjectProfile(main,children=[]){
+ const primary=suggestProfile(main);
+ const profiles=children.map(s=>suggestProfile(s));
+ const directive=String(main).match(/^%\s*!\s*TeX\s+program\s*=\s*(pdf|xe|lua)latex\b/im);
+ const engine=directive?primary.engine:primary.engine==="pdf"&&profiles.some(p=>p.engine==="xe")?"xe":primary.engine;
+ const biber=primary.biber||profiles.some(p=>p.biber),bibtex=primary.bibtex||profiles.some(p=>p.bibtex);
+ return {...primary,engine,collection:primary.collection==="extra"||profiles.some(p=>p.collection==="extra")?"extra":primary.collection,index:primary.index||profiles.some(p=>p.index),biber,bibtex,conflict:biber&&bibtex};
+}

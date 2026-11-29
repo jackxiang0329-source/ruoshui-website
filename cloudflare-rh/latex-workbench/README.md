@@ -35,3 +35,7 @@ curl -f http://127.0.0.1:4173/texlyre/
 
 ## 本地自动保存
 快速编译器在当前浏览器的 IndexedDB 中自动保存当前工程、主文件、编辑位置及引擎/宏包集/Biber/BibTeX/MakeIndex 设置；切换标签页或刷新时会尝试立即落盘，刷新后恢复。数据只保存在当前浏览器配置文件，不上传 Cloudflare、D1 或第三方服务，也不在设备间同步；清理浏览器站点数据、使用无痕窗口或更换设备可能导致本地副本丢失。重要论文请定期导出 ZIP 备份。页面提供“清除本机自动保存”操作，只删除本地快照，不删除当前内存工程。浏览器存储空间不足时会显示保存失败，请立即导出 ZIP。
+
+## MakeIndex 专项验收（原生与浏览器分开）
+
+`public/latex/examples/index.tex` 是公开自编数学索引样例。原生三引擎各执行首次编译、MakeIndex、再次编译，并检查 `.ind` 和 PDF 文本确实包含 `Cauchy inequality, 1`、`Integral, 2`；不是只检查 PDF 文件存在。`test-native.mjs` 纳入上述回归，`test-browser.py` 对三种 WASM 引擎分别验证相同索引文本。原生实测证据见 `native-evidence.json` 及 `makeindex-evidence.json`；不能替代浏览器验收。高级版设置建议同时检查主文件和 1 MiB 以内的 TeX/样式/类子文件，遇到冲突后端要求手动选择。启动期间锁定编辑控件，避免恢复中的本地数据被用户误覆盖。
