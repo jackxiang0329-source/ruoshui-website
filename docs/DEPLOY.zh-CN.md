@@ -588,3 +588,5 @@ LaTeX 编辑器新增本地常用数学命令/环境前缀补全、显式插入�
 ## LaTeX 发布静态资源门禁
 
 `node scripts/verify-rh-latex-dist.mjs dist-rh` 校验独立 LaTeX 页面、工作台 bundle、3 个 TeX JS 资源及固定版本清单、PDF.js 主模块/worker/许可证、CMap/ICC/字体/WASM 目录，拒绝缺失、空文件、符号链接和超过 Pages 单文件 25 MiB 的相关资产；对 3 个 TeX JS 资源重新校验大小与 SHA-256。主站构建和生产发布前执行门禁；发布后新增 HTML 和 PDF.js 主资源的字节比对，PDF.js 非哈希命名资源采用 no-cache。生产 Cloudflare 令牌和账号仅注入授权检查、D1 迁移、发布步骤，不注入安装依赖或构建步骤。门禁测试使用合成文件，不代表真实 WASM 或整个站点容量验证；当前 Actions 运行器启动故障尚未解决。
+
+主站 Siglum 0.2.2（上游标签 v0.2.2，提交 328cd9f01ce94948282d86f6039ed55c69d99863）初始化存在模块全局 Worker，取消时 unload 不会终止尚未完成的网络/WASM 初始化。新增初始化互斥门禁：取消或超时立即允许编辑/保存，但旧 init 未结束前拒绝新编译及自检；结束后再次释放旧实例。若上游网络初始化永久挂起，需保存工程后刷新；不声称可中断所有上游请求。接入 onProgress 阶段提示，不显示伪造百分比；旧任务回调被忽略。上游 fetchTexLivePackage 返回包或 null，additionalFiles 在传输前由引擎复制；未更改其行为。测试覆盖模拟异步引擎竞态，真实 WASM 待验收。
