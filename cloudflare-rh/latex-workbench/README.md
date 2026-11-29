@@ -93,7 +93,8 @@ BusyTeX 接口复核：TeXlyre 固定提交 `697759981a2a7291fdd3855ea6e09cc6ca5
 启用（在本目录运行）：
 
 ```sh
-RHMATH_TEXMF_ROOT=/absolute/path/to/texmf-dist docker compose --profile texlive up -d --build
+RHMATH_TEXMF_ROOT=/absolute/path/to/texmf-dist RHMATH_TEXLIVE_RELEASE_FILE=/absolute/path/to/release-texlive.txt docker compose --profile texlive up -d --build
+curl -fI http://127.0.0.1:4173/rhmath-texlive/0/rhmath-health.json
 curl -fI http://127.0.0.1:4173/rhmath-texlive/26/busytex-fontindex.txt
 curl -fI http://127.0.0.1:4173/rhmath-texlive/26/article.cls
 ```
@@ -101,3 +102,6 @@ curl -fI http://127.0.0.1:4173/rhmath-texlive/26/article.cls
 资源容器不绑定宿主机端口，使用非 root、只读根文件系统和只读绑定挂载。Nginx 固定转发到内部 texlive:8070，限制请求方法、路径、速率，不转发浏览器请求头或正文，关闭本路由访问日志；默认部署不启动资源容器。上层代理仍需配置隐私日志策略和访问控制。Python 基础镜像标签暂未固定 digest，不承诺位级可复现。默认离线模式不需要此服务。服务缺失时按需模式无法工作。
 
 本机 Python HTTP 测试验证真实响应字节、fileid、HEAD、字体索引、404、路径穿越、符号链接、超限文件与非法参数；在本机已有（未验证为 2026）的 texmf-dist 索引出 161387 个不同名称，找到 article.cls 和 amsmath.sty。实际执行 nginx -t 通过（配置 Git blob 与仓库完全一致）；本机将监听端口及 Docker DNS 后端替换为回环测试地址，代理实测 GET/HEAD、fileid、404、非法 query、POST 拒绝均通过。尚未完成 Docker 实际构建及容器 DNS 联调、2026 资源安装或浏览器 WASM 远程宏包及字体实编；不能据此宣称 Elegant 或任意宏包已通过。
+
+
+资源服务启动门禁现要求同一资源安装的原始 release-texlive.txt 首行声明 2026，article/amsmath/ctexbook/fontspec/biblatex/FandolSong-Regular.otf 与字体索引存在，字体索引具有 busytex-fontindex 1 首行及非空记录。该标记是管理员提供的版本证据，不是全量资源的密码学认证；不能通过伪造版本标记替代安装。新增保留的 /0/rhmath-health.json GET/HEAD 健康协议与容器 healthcheck，客户端启用前通过 8 秒超时 HEAD 验证 2026、协议 1 和 JSON 类型，失败保持本地模式。实际本机测试：使用临时 2026 标记与合成资源验证健康接口，拒绝本机真实 2025 标记、缺类文件、错误或空字体索引；未安装 2026 或完成 WASM 实编。
