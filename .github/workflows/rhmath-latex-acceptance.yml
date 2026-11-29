@@ -1,6 +1,13 @@
 name: RHMath LaTeX browser acceptance
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - 'rhmath/targets-20261128-1208'
+    paths:
+      - 'cloudflare-rh/latex-workbench/**'
+      - 'cloudflare-rh/public/latex/examples/**'
+      - '.github/workflows/rhmath-latex-acceptance.yml'
   pull_request:
     paths:
       - 'cloudflare-rh/latex-workbench/**'
@@ -25,6 +32,7 @@ jobs:
         run: docker compose up --build -d
       - name: Install browser test environment
         run: |
+          sudo apt-get update && sudo apt-get install -y poppler-utils
           python3 -m venv /tmp/latex-e2e
           /tmp/latex-e2e/bin/pip install playwright==1.56.0
           /tmp/latex-e2e/bin/playwright install --with-deps chromium
