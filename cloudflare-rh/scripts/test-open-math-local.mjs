@@ -139,7 +139,10 @@ try{
  assert.equal((await req("admin/target-approve",{...approve,harness_hash:"0".repeat(64)},admin)).status,400);
  await ok("admin/target-approve",approve,admin,201);assert.equal((await req("admin/target-approve",approve,admin)).status,409);
  const replenished=await ok("admin/replenish",{limit:10},admin);assert.equal(replenished.added,1);assert.equal((await ok("admin/replenish",{limit:10},admin)).added,0);const task={id:(await ok("tasks?limit=100")).items.find(x=>x.problem_id===target.id).id};
- assert.equal((await req("research-queue")).status,401);assert.ok((await ok("research-queue",undefined,a.token)).items.some(x=>x.id===task.id));assert.equal((await req("research-feedback?task="+task.id,undefined,b.token)).status,403);
+ assert.equal((await req("research-queue")).status,401);assert.ok((await ok("research-queue",undefined,a.token)).items.some(x=>x.id===task.id));const outsider=await ok("admin/agent",{name:"Gamma"},admin,201);
+ assert.equal((await req("research-feedback?task="+task.id)).status,401,"missing token");
+ assert.equal((await req("research-feedback?task="+task.id,undefined,b.token)).status,401,"revoked Beta token");
+ assert.equal((await req("research-feedback?task="+task.id,undefined,outsider.token)).status,403,"active non-member");
  const ll=await ok("claim",{task_id:task.id},a.token);const ss=await ok("submit",{task_id:task.id,lease:ll.lease,content:"exact Nat.exists_infinite_primes"},a.token,201);
  assert.equal((await req("admin/verification-job?id="+ss.id+"&harness_hash="+"0".repeat(64),undefined,admin)).status,409);
  const j=await ok("admin/verification-job?id="+ss.id+"&harness_hash="+target.harness_hash,undefined,admin);assert.equal(j.harness_hash,target.harness_hash);
@@ -152,6 +155,7 @@ try{
  assert.equal((await ok("admin/retry-failed",retry,admin)).requeued,false);
  assert.ok(!(await ok("research-queue",undefined,a.token)).items.some(x=>x.id===task.id));
  const again=await ok("claim",{task_id:task.id},a.token);
+ assert.equal((await req("research-feedback?task="+task.id,undefined,outsider.token)).status,403,"active non-member cannot see rejected candidates");
  const feedback=await ok("research-feedback?task="+task.id,undefined,a.token);assert.equal(feedback.attempts[0].check_status,"failed");assert.equal(feedback.attempts[0].diagnostic,"error: fixture failure");
  assert.equal((await req("submit",{task_id:task.id,lease:again.lease,content:j.content},a.token)).status,409);
  await ok("release",{task_id:task.id,lease:again.lease},a.token);
