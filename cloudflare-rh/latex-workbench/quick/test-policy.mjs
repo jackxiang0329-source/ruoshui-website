@@ -1,4 +1,4 @@
-import assert from "node:assert/strict";import {pathOf,validate,pdfOK,diagnostics,lineRange,checkNewPath,editChanged,chooseMain,suggestProfile,suggestProjectProfile,importedSettings,compileSnapshot,currentCompile} from "./policy.mjs";
+import assert from "node:assert/strict";import {pathOf,validate,pdfOK,diagnostics,lineRange,checkNewPath,editChanged,chooseMain,suggestProfile,suggestProjectProfile,importedSettings,compileSnapshot,currentCompile,chapterCandidates,chapterTrial} from "./policy.mjs";
 const bytes=new Uint8Array([1,2,3]);assert.equal(pathOf("章节/证明.tex"),"章节/证明.tex");for(const p of ["../a","a/../b","/a","C:a","a\\b"])assert.throws(()=>pathOf(p));assert.equal(validate([{path:"main.tex",content:bytes}],"main.tex"),3);assert.throws(()=>validate([{path:"main.tex",content:bytes},{path:"MAIN.tex",content:bytes}],"main.tex"));assert.throws(()=>validate([{path:"main.tex",content:bytes}],"missing.tex"));
 const pdf=new TextEncoder().encode("%PDF-1.7\n"+" ".repeat(1100)+"\n%%EOF\n");
 assert.equal(pdfOK({success:true,exitCode:0,pdf}),true);assert.equal(pdfOK({success:false,exitCode:1,pdf}),false);
@@ -92,3 +92,25 @@ assert.deepEqual(importedSettings('\\documentclass{ctexbook}',{engine:'lualatex'
 assert.equal(importedSettings('\\documentclass{elegantbook}').biber,false);
 assert.equal(importedSettings('\\documentclass{article}',{engine:'auto'}).engine,'pdf');
 console.log('Lua engine guidance, cross-file bibliography and replacement defaults passed.');
+
+const chapterSource="\\documentclass{book}\n\\begin{document}\n\\include{chapters/first}\n\\include{chapters/second}\n\\end{document}\n";
+const chapterFiles=new Map([['main.tex',encode(chapterSource)],['chapters/first.tex',encode('first')],['chapters/second.tex',encode('second')]]);
+const full=compileSnapshot(chapterFiles,'main.tex',settings,10);
+assert.deepEqual(chapterCandidates(chapterSource,full.plan),['chapters/first','chapters/second']);
+const trial=compileSnapshot(chapterFiles,'main.tex',{...settings,chapter:'chapters/second'},10);
+assert.equal(trial.input,chapterSource.replace('\\begin{document}','\\includeonly{chapters/second}\\begin{document}'));
+assert.equal(trial.input.split('\n').length,chapterSource.split('\n').length);
+assert.equal(full.input,chapterSource);
+assert.equal(new TextDecoder().decode(chapterFiles.get('main.tex')),chapterSource);
+assert.equal(trial.additionalFiles.length,2);
+assert.throws(()=>chapterTrial(chapterSource,full.plan,'../second'));
+assert.throws(()=>chapterTrial(chapterSource,full.plan,'chapters/second}'));
+assert.deepEqual(chapterCandidates(chapterSource.replace('\\include{chapters/second}','\\input{chapters/second}'),full.plan),['chapters/first']);
+assert.deepEqual(chapterCandidates(chapterSource.replace('\\begin{document}','\\includeonly{chapters/first}\n\\begin{document}'),full.plan),[]);
+assert.deepEqual(chapterCandidates(chapterSource.replace('\\include{chapters/second}','% \\include{chapters/second}'),full.plan),['chapters/first']);
+assert.deepEqual(chapterCandidates(chapterSource.replace('\\include{chapters/second}','\\begin{verbatim}\n\\include{chapters/second}\n\\end{verbatim}'),full.plan),['chapters/first']);
+assert.deepEqual(chapterCandidates(chapterSource.replace('\\begin{document}','\\begin{document}正文'),full.plan),[]);
+assert.deepEqual(chapterCandidates(chapterSource,{...full.plan,enginePaths:['main.tex']}),[]);
+assert.deepEqual(chapterCandidates(chapterSource.replaceAll('\n','\r\n'),full.plan),['chapters/first','chapters/second']);
+assert.equal(chapterTrial(chapterSource,full.plan,''),chapterSource);
+console.log('Explicit chapter trial, source preservation, line counts, literal references and rejection cases passed.');
