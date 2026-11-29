@@ -25,3 +25,9 @@ assert.equal(copies,0);
 assert.equal(rememberResult({...result,log:'x'.repeat(MAX_RESULT/2)},1,valid),null);
 assert.equal(rememberResult({...result,synctex:null},1,valid).synctex,null);
 console.log('Advanced compile cache isolation, type checks and aggregate memory budget passed.');
+
+assert.equal(rememberResult({...result,log:'Missing character: x'},1,valid),null);
+assert.equal(rememberResult({...result,log:'Please run Biber'},1,valid),null);
+assert.equal(rememberResult({...result,log:''},1,valid),null);
+assert.equal(rememberResult({...result,error:'engine error'},1,valid),null);
+assert.ok(rememberResult({...result,log:'Overfull \\hbox'},1,valid));
