@@ -41,6 +41,10 @@ GitHub Actions 工作流 `.github/workflows/deploy-rh-observatory.yml` 需有效
 
 源码构建前先运行 `pnpm install --frozen-lockfile`，再执行 `node scripts/build-rh.mjs`；构建使用现有固定版本运行时校验和 esbuild，将工作台及 worker 放入 `dist-rh/static/latex/`。生产工作流核对静态页面和运行时文件，但不等于真实浏览器 PDF 验收。旧 ZIP 不包含此开发增量。
 
+主站工作台新增 ZIP 原始工程往返、UTF-8 子文件新建/编辑、文件/目录冲突检测、已知工程路径的日志行定位及临时资源失败重试。ZIP 压缩文件上限 22 MiB，解压文件总量上限 21 MiB，根目录主文件上限 1 MiB；不承诺加密 ZIP、ZIP64 或所有旧编码文件名兼容。工程仅驻留当前页面，重要数据请导出 ZIP；本机草稿仍只保存正文与设置。构建执行项目 ZIP 和诊断回归测试，不替代真实浏览器编译。
+
+更完整的 TeXlyre 独立部署、LuaLaTeX 与 Biber 开发保留在 `rhmath/targets-20261128-1208` 分支，尚未合入生产主线。
+
 ### 定时采集说明
 
 Pages 本身不执行 Cron。专用 Worker 与 D1 方案保留于 `cloudflare-rh/`（`DEPLOY-D1.cmd`、`schema.sql`、`scripts/setup-d1.mjs`）。已有 D1 配置应继续沿用，勿以基础 Worker 覆盖原绑定；管理员令牌通过 Wrangler secret 配置。当前发布尚未完成真实浏览器及生产环境验收，独立词法统计也不等于 Lean 内核核验或官方竞赛评分。

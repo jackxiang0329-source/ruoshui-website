@@ -1,10 +1,10 @@
 import { SiglumCompiler } from '@siglum/engine/compiler';
 import { prepareLatexSource, latexFromReply, latexEngine } from '../../src/services/markdown/latexExport.ts';
-import { checkReplyFormulas, latexProblem } from '../../src/services/markdown/latexPreflight.ts';
+import { checkReplyFormulas, latexProblem, isTemporaryLatexFailure } from '../../src/services/markdown/latexPreflight.ts';
 import { latexRuntimeOrigin } from '../../src/services/latexRuntime.ts';
 
 const $=id=>document.getElementById(id);
-const MAX_MAIN=1024*1024, MAX_FILES=100, MAX_EXTRAS=20*1024*1024;
+import { MAX_MAIN, MAX_FILES, MAX_EXTRAS, MAX_ARCHIVE, safePath, checkPaths, pack, unpack, rootProject, diagnostics, lineRange } from './latex-project.js';
 const key='rhmath.latex.draft.v1';
 const modes=['tex','markdown'],engines=['auto','pdflatex','xelatex'],templates=['paper','book','notes','exercises','minimal'];
 const example=String.raw`\documentclass[11pt,a4paper]{article}
@@ -28,24 +28,19 @@ const example=String.raw`\documentclass[11pt,a4paper]{article}
 \end{document}
 `;
 const mdExample='# 数学研究札记\n\n对于任意实数 $a,b$，有\n\n$$\n2ab\\le a^2+b^2.\n$$\n\n**证明：** 由 $(a-b)^2\\ge0$ 展开即得。';
-let files=new Map(),active=null,pdfUrl=null,pdfFile=null,logText='';
-const controls=['mode','engine','template','mainFile','source','example','saveDraft','restoreDraft','clearDraft','openMain','extras','directory','clearFiles','compile','downloadSource','downloadTex'];
+let files=new Map(),active=null,pdfUrl=null,pdfFile=null,logText='',editing=null,pendingZip=null,ioBusy=false;
+const controls=['mode','engine','template','mainFile','source','example','saveDraft','restoreDraft','clearDraft','openMain','extras','directory','clearFiles','compile','downloadSource','downloadTex','importZip','zipMain','applyZip','discardZip','exportZip','newFile','newPath','dependencyText','saveDependency','closeDependency'];
 function status(message){$('status').textContent=message}
-function setBusy(b){for(const id of controls)$(id).disabled=b;$('cancel').disabled=!b;if(!b)$('template').disabled=$('mode').value!=='markdown';for(const b of $('files').querySelectorAll('button'))b.disabled=!!active}
-function safePath(name){
- const p=String(name).replaceAll('\\','/');
- if(!p||p.length>240||p.startsWith('/')||/[:\x00-\x1f\x7f]/.test(p)||p.split('/').some(x=>!x||x==='.'||x==='..'))throw Error('项目路径无效：'+name);
- return p;
-}
+function setBusy(b){for(const id of controls)$(id).disabled=b;$('cancel').disabled=!b;if(!b)$('template').disabled=$('mode').value!=='markdown';for(const b of $('files').querySelectorAll('button'))b.disabled=!!active||ioBusy;if(!b)$('applyZip').disabled=!pendingZip}
 function mainName(){const p=safePath($('mainFile').value.trim());if(p.includes('/')||!p.toLowerCase().endsWith('.tex'))throw Error('主文件名必须为不带目录的 .tex 文件');return p}
 function clearResult(){
  $('preview').hidden=true;$('preview').removeAttribute('src');$('pdfActions').hidden=true;
  $('pdfDownload').removeAttribute('href');$('pdfOpen').removeAttribute('href');
  if(pdfUrl)URL.revokeObjectURL(pdfUrl);pdfUrl=null;pdfFile=null;
- logText='';$('log').textContent='暂无日志。';$('downloadLog').disabled=true;
+ logText='';$('diagnostics').replaceChildren();$('log').textContent='暂无日志。';$('downloadLog').disabled=true;
 }
 function invalidate(){clearResult();status('稿件或项目已更新，请重新编译。')}
-function showLog(s){logText=String(s||'');$('log').textContent=logText||'引擎未返回日志。';$('downloadLog').disabled=!logText}
+function showLog(s){logText=String(s||'');$('log').textContent=logText||'引擎未返回日志。';$('downloadLog').disabled=!logText;const root=$('diagnostics');root.replaceChildren();const p=mainName();for(const d of diagnostics(logText,[p,...files.keys()],p)){const b=document.createElement('button');b.type='button';b.textContent=d.path+':'+d.line+' · '+d.message;b.onclick=()=>{if(active||ioBusy)return;if(d.path===p){if($('mode').value!=='tex'||prepare().doc!==$('source').value){status('行号对应生成的 TeX，请下载生成源码核对。');return}jump($('source'),d.line)}else openDependency(d.path,d.line)};root.append(b)}}
 function download(data,name,type){const u=URL.createObjectURL(new Blob([data],{type}));const a=document.createElement('a');a.href=u;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(u),30000)}
 function settings(){return {source:$('source').value,mode:$('mode').value,engine:$('engine').value,template:$('template').value,mainFile:mainName()}}
 function prepare(){
@@ -57,18 +52,24 @@ function prepare(){
  if(/^%\s*!\s*tex\s+program\s*=\s*lualatex\b/im.test(doc))throw Error('此稿件声明使用 LuaLaTeX；当前工作台支持 pdfLaTeX 和 XeLaTeX。');
  return {doc,name:s.mainFile,engine:s.engine==='auto'?latexEngine(doc):s.engine}
 }
+const enc=new TextEncoder();const decoder=new TextDecoder('utf-8',{fatal:true});
+const textFile=p=>/\.(?:tex|ltx|sty|cls|bib|bst|tikz|txt|md|csv|json|cfg|def|fd)$/i.test(p);
+function jump(field,line){const r=lineRange(field.value,line);field.focus();if(r)field.setSelectionRange(...r);else status('日志行号超出当前文件。')}
+function closeEdit(){editing=null;$('dependencyEditor').hidden=true;$('dependencyText').value=''}
+async function openDependency(path,line){if(ioBusy||active)return;if(editing&& !confirm('放弃当前未保存的子文件编辑？'))return;const f=files.get(path);if(!f||!textFile(path)||f.size>MAX_MAIN){status('仅支持编辑 1 MiB 内的 UTF-8 文本依赖。');return}ioBusy=true;setBusy(true);try{const value=decoder.decode(await f.arrayBuffer());editing=path;$('dependencyName').textContent=path;$('dependencyText').value=value;$('dependencyEditor').hidden=false;if(line)jump($('dependencyText'),line)}catch(e){status('无法打开文本：'+e.message)}finally{ioBusy=false;setBusy(false);if(line&&editing===path)jump($('dependencyText'),line)}}
+function checkProject(next){checkPaths([mainName(),...next.keys()]);if(next.size>MAX_FILES||[...next.values()].reduce((s,f)=>s+f.size,0)>MAX_EXTRAS)throw Error('依赖超过 100 个或合计 20 MiB。')}
 function drawFiles(){
  const root=$('files');root.replaceChildren();
  for(const [path,file] of files){
   const li=document.createElement('li'),b=document.createElement('button');
   li.append(document.createTextNode(path+' · '+file.size.toLocaleString('zh-CN')+' B '));
-  b.type='button';b.textContent='移除';b.disabled=!!active;b.onclick=()=>{if(active)return;files.delete(path);drawFiles();invalidate()};li.append(b);root.append(li);
+  b.type='button';b.textContent='移除';b.disabled=!!active;b.onclick=()=>{if(active)return;if(editing===path&&!confirm('移除正在编辑的文件？'))return;if(editing===path)closeEdit();files.delete(path);drawFiles();invalidate()};li.append(b);if(textFile(path)&&file.size<=MAX_MAIN){const edit=document.createElement('button');edit.type='button';edit.textContent='编辑';edit.disabled=!!active||ioBusy;edit.onclick=()=>openDependency(path);li.append(edit)}root.append(li);
  }
 }
 function addFiles(list,directory){
  try{
   const next=new Map(files);for(const file of list){const name=safePath(directory?file.webkitRelativePath.split('/').slice(1).join('/')||file.name:file.name);if(name===mainName()||next.has(name))throw Error('项目中存在同名文件：'+name);next.set(name,file)}
-  if(next.size>MAX_FILES||[...next.values()].reduce((s,f)=>s+f.size,0)>MAX_EXTRAS)throw Error('依赖超过 100 个或合计 20 MiB。');
+  checkProject(next);
   files=next;drawFiles();invalidate();
  }catch(e){status(e.message)}
 }
@@ -80,7 +81,36 @@ $('restoreDraft').onclick=()=>{try{const raw=localStorage.getItem(key);if(!raw)t
 $('clearDraft').onclick=()=>{try{localStorage.removeItem(key);status('已删除本机草稿，当前编辑正文未改动。')}catch(e){status('删除失败：'+e.message)}};
 $('openMain').onchange=async e=>{const f=e.target.files?.[0];e.target.value='';if(!f)return;if(f.size>MAX_MAIN){status('主文件超过 1 MiB。');return}try{if(!confirm('打开文件并替换当前正文？'))return;const body=await f.text();if(active)return;if(new TextEncoder().encode(body).length>MAX_MAIN)throw Error('正文超过 1 MiB。');const mode=/\.(?:md|txt)$/i.test(f.name)?'markdown':'tex';const name=safePath(f.name.replace(/\.[^.]+$/,'.tex'));if(name.includes('/'))throw Error('文件名无效');$('source').value=body;$('mode').value=mode;$('mainFile').value=name;$('template').disabled=mode!=='markdown';invalidate()}catch(err){status(err.message)}};
 for(const id of ['extras','directory'])$(id).onchange=e=>{addFiles(e.target.files,id==='directory');e.target.value=''};
-$('clearFiles').onclick=()=>{files.clear();drawFiles();invalidate()};
+$('clearFiles').onclick=()=>{if(!confirm('清除所有项目依赖？'))return;closeEdit();files.clear();drawFiles();invalidate()};
+$('newFile').onclick=()=>{try{const path=safePath($('newPath').value.trim());if(!textFile(path))throw Error('请输入受支持的文本文件名，例如 sections/proof.tex。');const next=new Map(files);checkPaths([mainName(),...next.keys(),path]);next.set(path,new File([''],path.split('/').at(-1),{type:'text/plain'}));checkProject(next);files=next;$('newPath').value='';drawFiles();invalidate();openDependency(path)}catch(e){status(e.message)}};
+$('closeDependency').onclick=()=>{if(confirm('关闭子文件编辑？未保存修改会丢失。'))closeEdit()};
+$('saveDependency').onclick=()=>{try{if(!editing||!files.has(editing))throw Error('未选择子文件');const value=$('dependencyText').value;if(enc.encode(value).length>MAX_MAIN)throw Error('子文件超过 1 MiB');const next=new Map(files);next.set(editing,new File([value],editing.split('/').at(-1),{type:'text/plain'}));checkProject(next);files=next;closeEdit();drawFiles();invalidate();status('子文件已保存至当前工程。')}catch(e){status(e.message)}};
+function clearZip(){pendingZip=null;$('zipPicker').hidden=true;$('zipMain').replaceChildren();$('applyZip').disabled=true}
+$('discardZip').onclick=clearZip;
+$('importZip').onchange=async e=>{
+ const f=e.target.files?.[0];e.target.value='';if(!f||active||ioBusy)return;
+ clearZip();ioBusy=true;setBusy(true);
+ try{if(f.size>MAX_ARCHIVE)throw Error('ZIP 超过 22 MiB。');status('正在读取 ZIP 工程…');const entries=rootProject(unpack(new Uint8Array(await f.arrayBuffer())));
+  const candidates=entries.filter(([p,v])=>!p.includes('/')&&/\.(?:tex|md|ltx)$/i.test(p)&&v.length<=MAX_MAIN);
+  if(!candidates.length)throw Error('没有可用的根目录 .tex / .ltx / .md 主文件。');
+  for(const [p] of candidates){const option=document.createElement('option');option.value=p;option.textContent=p;$('zipMain').append(option)}
+  const preferred=candidates.find(([p])=>/^main\.tex$/i.test(p));if(preferred)$('zipMain').value=preferred[0];
+  pendingZip=entries;$('zipPicker').hidden=false;status('ZIP 已读取。请选择主文件，再确认替换当前工程。');
+ }catch(err){clearZip();status('ZIP 导入失败：'+err.message)}finally{ioBusy=false;setBusy(false)}
+};
+$('applyZip').onclick=()=>{
+ try{if(!pendingZip)return;const path=$('zipMain').value,entry=pendingZip.find(([p])=>p===path);if(!entry)throw Error('请选择主文件');const source=decoder.decode(entry[1]);const name=safePath(path.replace(/\.[^.]+$/,'.tex'));const next=new Map(pendingZip.filter(([p])=>p!==path).map(([p,v])=>[p,new File([v],p.split('/').at(-1))]));
+  checkPaths([name,...next.keys()]);if(next.size>MAX_FILES||[...next.values()].reduce((s,f)=>s+f.size,0)>MAX_EXTRAS)throw Error('工程依赖超限');
+  if(!confirm('替换当前主文件及全部依赖？请先备份重要稿件。'))return;
+  closeEdit();files=next;$('source').value=source;$('mainFile').value=name;$('mode').value=/\.md$/i.test(path)?'markdown':'tex';clearZip();drawFiles();setBusy(false);invalidate();status('ZIP 工程已导入。请核对引擎和模板设置。');
+ }catch(e){status('无法导入：'+e.message)}
+};
+$('exportZip').onclick=async()=>{
+ if(active||ioBusy)return;ioBusy=true;setBusy(true);
+ try{if(editing)throw Error('请先保存或关闭子文件编辑。');const s=settings();checkProject(files);const body=enc.encode(s.source);if(body.length>MAX_MAIN)throw Error('主文件超过 1 MiB');const name=s.mode==='markdown'?s.mainFile.replace(/\.tex$/i,'.md'):s.mainFile;
+  const entries=[[name,body],...await Promise.all([...files].map(async([p,f])=>[p,new Uint8Array(await f.arrayBuffer())]))];download(pack(entries),s.mainFile.replace(/\.tex$/i,'')+'-project.zip','application/zip');status('已请求下载工程 ZIP（原始正文及全部依赖）。');
+ }catch(e){status('ZIP 导出失败：'+e.message)}finally{ioBusy=false;setBusy(false)}
+};
 $('downloadSource').onclick=()=>{try{const s=settings();download(s.source,s.mode==='markdown'?s.mainFile.replace(/\.tex$/i,'.md'):s.mainFile,'text/plain;charset=utf-8')}catch(e){status(e.message)}};
 $('downloadTex').onclick=()=>{try{const p=prepare();download(p.doc,p.name,'application/x-tex')}catch(e){status(e.message)}};
 $('downloadLog').onclick=()=>download(logText,'compile.log','text/plain;charset=utf-8');
@@ -96,14 +126,15 @@ function displayPdf(bytes,name){
 }
 $('sharePdf').onclick=async()=>{try{if(pdfFile)await navigator.share({files:[pdfFile],title:pdfFile.name})}catch(e){if(e.name!=='AbortError')status('分享失败，请使用下载 PDF。')}};
 $('compile').onclick=async()=>{
- if(active)return;clearResult();
- let p;try{p=prepare();if(files.has(p.name))throw Error('主文件与依赖同名：'+p.name)}catch(e){status(e.message);return}
+ if(active||ioBusy)return;if(editing){status('请先保存或关闭正在编辑的子文件。');return}clearResult();
+ let p;try{p=prepare();checkProject(files)}catch(e){status(e.message);return}
  const job={abort:new AbortController(),compiler:null,timer:null};active=job;setBusy(true);
  job.timer=setTimeout(()=>{if(active===job)stop('编译超时（240 秒）。请检查网络、宏包和字体后重试。')},240000);
  try{
   status('正在读取项目文件与初始化 TeX 引擎…');
   const additionalFiles=Object.fromEntries(await Promise.all([...files].map(async([name,file])=>[name,new Uint8Array(await file.arrayBuffer())])));
   job.abort.signal.throwIfAborted();
+  const attempt=async()=>{
   job.compiler=new SiglumCompiler({wasmUrl:latexRuntimeOrigin+'/wasm/busytex.wasm',bundlesUrl:latexRuntimeOrigin+'/bundles',ctanProxyUrl:latexRuntimeOrigin,workerUrl:'/static/latex/worker.js',jsUrl:'/static/latex/busytex.js',xzwasmUrl:'/static/latex/xzwasm.js',enableDocCache:false});
   await job.compiler.init();job.abort.signal.throwIfAborted();
   if(p.engine==='pdflatex'&&/\\begin\{CJK\*?\}\{UTF8\}\{(?:gbsn|gkai|bsmi|bkai)\}/.test(p.doc)){
@@ -111,7 +142,15 @@ $('compile').onclick=async()=>{
    if(!await job.compiler.ctanFetcher.fetchTexLivePackage('arphic'))throw Error('中文字体下载失败，请检查网络后重试。');
   }
   job.abort.signal.throwIfAborted();status('正在使用 '+p.engine+' 编译 PDF…');
-  const result=await job.compiler.compile(p.doc,{engine:p.engine,mainFile:p.name,additionalFiles,useCache:false});
+  return await job.compiler.compile(p.doc,{engine:p.engine,mainFile:p.name,additionalFiles,useCache:false});
+  };
+  let result;
+  for(let i=0;i<2;i++){
+   try{result=await attempt()}catch(e){job.abort.signal.throwIfAborted();result={success:false,error:e?.message||String(e),log:''}}
+   job.abort.signal.throwIfAborted();
+   if(result.success||i===1||!isTemporaryLatexFailure(String(result.error||'')))break;
+   status('编译资源暂时不可用，正在重建引擎并重试一次…');try{job.compiler?.unload()}catch{}job.compiler=null;
+  }
   if(active!==job)return;showLog(result.log);
   if(!result.success){$('logDetails').open=true;status('编译失败：'+latexProblem(result.error,result.log||''));return}
   const bytes=result.pdf;const prefix=new Uint8Array(bytes instanceof ArrayBuffer?bytes:bytes.buffer,bytes instanceof ArrayBuffer?0:bytes.byteOffset,5);
