@@ -38,4 +38,25 @@ export function mainProfile(profile,selected){
  if(profile.engine==='lualatex')return {engine:'auto',template:profile.template,warning:'原工程使用 LuaLaTeX，主站不支持；请转入高级编译器。'};
  return {engine:profile.engine,template:profile.template,warning:profile.advanced&&(profile.advanced.biber||profile.advanced.bibtex||profile.advanced.index)?'文献与索引设置仅在高级编译器生效。':''};
 }
-export function quickEngine(engine){return {pdflatex:'pdf',xelatex:'xe',lualatex:'lua'}[engine]||null}
+export function quickEngine(engine){return engine==='pdflatex'?'pdf':engine==='xelatex'?'xe':engine==='lualatex'?'lua':null}
+// Only retain advanced settings that cannot be represented by the main-site UI.
+export function handoffFromProfile(profile){
+ if(!profile||(!profile.advanced&&profile.engine!=='lualatex'))return null;
+ return validateHandoff({lua:profile.engine==='lualatex',...(profile.advanced?{advanced:profile.advanced}:{})});
+}
+export function validateHandoff(value){
+ if(value==null)return null;
+ if(typeof value!=='object'||Array.isArray(value)||Object.keys(value).some(k=>!['lua','advanced'].includes(k))||typeof value.lua!=='boolean')throw Error('高级迁移配置无效');
+ const profile=validateProfile({format:'rhmath-latex-project',version:1,main:'main.tex',mode:'tex',engine:value.lua?'lualatex':'auto',template:'paper',...(own(value,'advanced')?{advanced:value.advanced}:{})},['main.tex']);
+ return {lua:value.lua,...(profile.advanced?{advanced:profile.advanced}:{})};
+}
+export function portableSettings(settings,handoff){
+ const extra=validateHandoff(handoff);
+ return {...settings,engine:extra?.lua?'lualatex':settings.engine,...(extra?.advanced?{advanced:extra.advanced}:{})};
+}
+export function handoffBlock(handoff){
+ if(handoff?.lua)return '该工程保留 LuaLaTeX 配置，主站不能编译。请导出可编译 TeX ZIP 至高级编译器，或明确清除迁移配置。';
+ if(handoff?.advanced&&(handoff.advanced.biber||handoff.advanced.bibtex||handoff.advanced.index))return '该工程保留高级文献或索引流程，主站尚未验收。请使用高级编译器，或明确清除迁移配置。';
+ return '';
+}
+

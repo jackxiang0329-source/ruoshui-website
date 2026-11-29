@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {addProfile,readProfile,validateProfile,mainProfile,quickEngine,PROFILE_PATH,PROFILE_LIMIT} from './project-profile.mjs';
+import {addProfile,readProfile,validateProfile,mainProfile,quickEngine,PROFILE_PATH,PROFILE_LIMIT,handoffFromProfile,validateHandoff,portableSettings,handoffBlock} from './project-profile.mjs';
 const enc=new TextEncoder();
 const files=[['main.tex',enc.encode('中文正文')],['sections/proof.tex',enc.encode('证明')],['image.png',Uint8Array.of(0,255,2)]];
 const cfg={main:'main.tex',mode:'tex',engine:'xelatex',template:'book',advanced:{collection:'extra',biber:true,bibtex:false,index:true}};
@@ -25,3 +25,24 @@ assert.throws(()=>readProfile([...files,[PROFILE_PATH,new Uint8Array(PROFILE_LIM
 assert.throws(()=>validateProfile({...read.profile,version:2},files.map(x=>x[0])));
 assert.throws(()=>addProfile(files,{...cfg,mode:'markdown'}));
 console.log('Portable RHMath profile validation and byte-preserving migration passed.');
+
+const luaProfile={...read.profile,engine:'lualatex'};
+const handoff=handoffFromProfile(luaProfile);
+assert.equal(handoff.lua,true);
+assert.deepEqual(handoff.advanced,cfg.advanced);
+assert.equal(portableSettings({...cfg,engine:'auto'},handoff).engine,'lualatex');
+assert.deepEqual(portableSettings({...cfg,engine:'auto'},handoff).advanced,cfg.advanced);
+assert.match(handoffBlock(handoff),/LuaLaTeX/);
+assert.match(handoffBlock({...handoff,lua:false}),/文献或索引/);
+assert.equal(handoffBlock({lua:false,advanced:{collection:'extra',biber:false,bibtex:false,index:false}}),'');
+assert.equal(handoffFromProfile({...read.profile,advanced:undefined,engine:'auto'}),null);
+assert.equal(validateHandoff(null),null);
+assert.throws(()=>validateHandoff({lua:'true'}));
+assert.throws(()=>validateHandoff({lua:true,shellEscape:true}));
+assert.throws(()=>validateHandoff({lua:false,advanced:{...cfg.advanced,bibtex:true}}));
+assert.equal(quickEngine('constructor'),null);
+const renamed=addProfile([['renamed.tex',files[0][1]],...files.slice(1)],portableSettings({main:'renamed.tex',mode:'tex',engine:'auto',template:'book'},handoff));
+assert.equal(readProfile(renamed).profile.main,'renamed.tex');
+assert.equal(readProfile(renamed).profile.engine,'lualatex');
+assert.deepEqual(readProfile(renamed).profile.advanced,cfg.advanced);
+console.log('Advanced handoff preserves LuaLaTeX and bibliography/index settings across main-site round trips.');

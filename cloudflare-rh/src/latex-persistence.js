@@ -1,10 +1,11 @@
 // Entire project stays in IndexedDB. A compare-and-swap revision prevents silent cross-tab overwrites.
 import {MAX_MAIN,MAX_FILES,MAX_EXTRAS,safePath,checkPaths} from './latex-project.js';
+import {validateHandoff} from '../latex-workbench/quick/project-profile.mjs';
 const DB='rhmath-latex-project-v1',STORE='projects',KEY='active';
 const enc=new TextEncoder();
 export function validateSnapshot(s){
  if(!s||s.schema!==1||!s.settings||!Array.isArray(s.files))throw Error('本机工程格式无效。');
- const v=s.settings;
+ const v=s.settings;validateHandoff(s.handoff);
  if(typeof v.source!=='string'||enc.encode(v.source).length>MAX_MAIN||typeof v.mainFile!=='string'||safePath(v.mainFile)!==v.mainFile||v.mainFile.includes('/')||!v.mainFile.toLowerCase().endsWith('.tex')||!['tex','markdown'].includes(v.mode)||!['auto','pdflatex','xelatex'].includes(v.engine)||!['paper','book','notes','exercises','minimal'].includes(v.template))throw Error('本机工程主文件或设置无效。');
  if(s.files.length>MAX_FILES)throw Error('本机工程文件数量超限。');
  let size=0;

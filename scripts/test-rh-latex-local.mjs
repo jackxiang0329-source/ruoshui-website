@@ -19,3 +19,8 @@ const ids=[...html.matchAll(/\bid="([^"]+)"/g)].map(x=>x[1]);
 assert.equal(new Set(ids).size,ids.length);
 for(const [,id] of js.matchAll(/\$\('([^']+)'\)/g))assert.ok(ids.includes(id),'missing element '+id);
 console.log('RHMath LaTeX snapshot validation, revision conflicts and DOM contracts passed (not a browser IndexedDB or PDF test).');
+
+const handoff={lua:true,advanced:{collection:'extra',biber:true,bibtex:false,index:true}};
+assert.equal(validateSnapshot({...good,handoff}).handoff,handoff);
+assert.throws(()=>validateSnapshot({...good,handoff:{lua:true,advanced:{collection:'extra',biber:true,bibtex:true,index:false}}}));
+assert.throws(()=>validateSnapshot({...good,handoff:{lua:true,execute:'bad'}}));
