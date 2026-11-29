@@ -1,0 +1,38 @@
+name: RHMath LaTeX browser acceptance
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'cloudflare-rh/latex-workbench/**'
+      - 'cloudflare-rh/public/latex/examples/**'
+      - '.github/workflows/rhmath-latex-acceptance.yml'
+permissions:
+  contents: read
+jobs:
+  wasm:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.13.1'
+      - run: |
+          node cloudflare-rh/latex-workbench/quick/test-policy.mjs
+          node cloudflare-rh/latex-workbench/quick/test-zip.mjs
+      - name: Build independent compiler (no production credentials)
+        working-directory: cloudflare-rh/latex-workbench
+        run: docker compose up --build -d
+      - name: Install browser test environment
+        run: |
+          python3 -m venv /tmp/latex-e2e
+          /tmp/latex-e2e/bin/pip install playwright==1.56.0
+          /tmp/latex-e2e/bin/playwright install --with-deps chromium
+      - name: Real WASM PDF acceptance
+        run: |
+          curl --fail --retry 15 --retry-connrefused --retry-delay 2 http://127.0.0.1:4173/texlyre/rhmath-quick/
+          /tmp/latex-e2e/bin/python cloudflare-rh/latex-workbench/test-browser.py
+      - name: Stop isolated compiler
+        if: always()
+        working-directory: cloudflare-rh/latex-workbench
+        run: docker compose down

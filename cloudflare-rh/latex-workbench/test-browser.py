@@ -1,0 +1,49 @@
+"""Actual browser WASM acceptance; fails on missing assets, invalid PDF, or false success."""
+import io, os, re, zipfile
+from pathlib import Path
+from playwright.sync_api import sync_playwright, expect
+base=os.environ.get("LATEX_TEST_ORIGIN","http://127.0.0.1:4173").rstrip("/")
+url=base+"/texlyre/rhmath-quick/"
+root=Path(__file__).resolve().parent.parent/"public"/"latex"/"examples"
+def compile_pdf(page,engine,collection="basic"):
+    page.select_option("#engine",engine)
+    page.select_option("#collection",collection)
+    page.click("#compile")
+    expect(page.locator("#status")).to_have_text(re.compile(r"^真实 PDF 已生成：\d+ 字节$"),timeout=310000)
+    with page.expect_download() as d:
+        page.click("#download")
+    pdf=Path(d.value.path()).read_bytes()
+    assert pdf.startswith(b"%PDF-") and len(pdf)>1000 and b"%%EOF" in pdf[-2048:]
+    print(engine,collection,len(pdf),"bytes",flush=True)
+with sync_playwright() as p:
+    browser=p.chromium.launch(headless=True,args=["--disable-dev-shm-usage"])
+    context=browser.new_context(accept_downloads=True,service_workers="block")
+    context.route("**/*",lambda r:r.continue_() if r.request.url.startswith(base+"/") else r.abort())
+    page=context.new_page()
+    page.on("dialog",lambda d:d.accept())
+    page.goto(url,wait_until="domcontentloaded")
+    for engine in ("pdf","xe","lua"):
+        compile_pdf(page,engine)
+    page.fill("#source",r"\documentclass{article}\begin{document}\rhmathUndefinedCommand\end{document}")
+    page.click("#compile")
+    expect(page.locator("#compile")).to_be_enabled(timeout=310000)
+    expect(page.locator("#download")).to_be_hidden()
+    assert "真实 PDF 已生成" not in page.locator("#status").inner_text()
+    print("invalid input rejected",flush=True)
+    bundle=io.BytesIO()
+    with zipfile.ZipFile(bundle,"w",zipfile.ZIP_DEFLATED) as z:
+        for name in ("main.tex","sections/proof.tex","references.bib"):
+            z.writestr(name,(root/name).read_bytes())
+    page.locator("#zip").set_input_files({"name":"fixture.zip","mimeType":"application/zip","buffer":bundle.getvalue()})
+    expect(page.locator("#status")).to_have_text("ZIP 工程已导入：3 个文件",timeout=20000)
+    page.select_option("#edit","sections/proof.tex")
+    assert "section" in page.locator("#source").input_value()
+    page.check("#biber")
+    compile_pdf(page,"xe","extra")
+    with page.expect_download() as d:
+        page.click("#exportZip")
+    with zipfile.ZipFile(d.value.path()) as z:
+        assert set(z.namelist())=={"main.tex","sections/proof.tex","references.bib"}
+        assert z.testzip() is None
+    print("Chinese multifile/Biber and ZIP export verified",flush=True)
+    browser.close()

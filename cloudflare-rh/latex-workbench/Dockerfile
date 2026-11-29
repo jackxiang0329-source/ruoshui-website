@@ -7,7 +7,7 @@ RUN mkdir -p public/core && curl --fail --location --retry 3 --output /tmp/busyt
 RUN npm ci && TEXLYRE_INCLUDE_OPTIONAL=1 npm run build:prod
 RUN test -f dist/index.html && test -f dist/sw.js && test -n "$(find dist/core/busytex -type f -name '*.wasm' -print -quit)" && test -n "$(find dist/core/busytex -type f -name '*.data' -print -quit)"
 COPY quick/ /src/rhmath-quick/
-RUN node /src/rhmath-quick/test-policy.mjs && npx --no-install vite build rhmath-quick --base=/texlyre/rhmath-quick/ --outDir=/src/dist/rhmath-quick && test -f /src/dist/rhmath-quick/index.html
+RUN node /src/rhmath-quick/test-policy.mjs && node /src/rhmath-quick/test-zip.mjs && npx --no-install vite build rhmath-quick --base=/texlyre/rhmath-quick/ --outDir=/src/dist/rhmath-quick && test -f /src/dist/rhmath-quick/index.html
 RUN tar -czf /tmp/rhmath-quick-source.tar.gz -C /src rhmath-quick
 # Preserve upstream corresponding source and license rather than copying AGPL code into RHMath.
 RUN git archive --format=tar.gz --prefix=texlyre-0.14.1/ HEAD > /tmp/texlyre-source.tar.gz && cp LICENSE /tmp/texlyre-LICENSE

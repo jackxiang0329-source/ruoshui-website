@@ -28,3 +28,6 @@ curl -f http://127.0.0.1:4173/texlyre/
 
 ## 独立快速编译器
 构建成功后访问 http://127.0.0.1:4173/texlyre/rhmath-quick/ 。直接调用 BusyTeX Web Worker，支持目录导入、主文件编辑、三引擎、BibTeX/Biber、MakeIndex、日志及 PDF/SyncTeX 下载。工程限制512文件、64 MiB；5分钟超时，关闭 shell escape，不自动发送论文。仅使用所选本地宏包集合，完整协作、ZIP/Git 等仍由 TeXlyre 负责。快速编译器按 AGPL-3.0-or-later 提供源码。真实 WASM 运行及中文覆盖仍须验收。
+
+## ZIP 工程与浏览器端验收
+快速编译页支持 ZIP（stored/deflate，UTF-8 文件名；不支持 ZIP64、加密、多卷）、64 MiB 解压总上限、CRC 校验、重复路径与路径穿越拦截、子文件编辑，以及原始图片和二进制资源的无损工程导出。导入替换工程需要明确确认；导出不含编译缓存。浏览器验收脚本 test-browser.py 检查三引擎真实 PDF、无效输入拒绝、中文多文件及 Biber、ZIP 重新导入导出。GitHub Actions RHMath LaTeX browser acceptance 独立运行，不需要生产密钥、不部署生产。该门禁未通过前不得声称在线编译已完整复现。
