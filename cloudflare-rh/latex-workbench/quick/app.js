@@ -7,7 +7,7 @@ import {addProfile,readProfile} from "./project-profile.mjs";
 import {loadProject,saveProject,clearProject,revisionOf,autoPreference,hasUnsavedChanges} from "./persistence.mjs";
 import "./style.css";
 import {bindSyncView} from "./sync-view.js";
-import {runnerOptions,compileOptions,progressText,syncArtifact,resultWarnings,resultReport,reusableResult} from "./busytex-contract.mjs";
+import {runnerOptions,compileOptions,progressText,syncArtifact,resultQualityWarnings,passReport,resultReport,reusableResult} from "./busytex-contract.mjs";
 import {rememberResult,cachedResult,idleScheduler,needsFollowup} from "./compile-session.mjs";
 const $=id=>document.getElementById(id),enc=new TextEncoder(),dec=new TextDecoder();
 const sample="\\documentclass{article}\n\\usepackage{amsmath}\n\\begin{document}\n\\[\\sum_{k=1}^n k=\\frac{n(n+1)}2.\\]\n\\end{document}\n";
@@ -47,7 +47,7 @@ $("professionalToggle").onchange=()=>{if(job||loading)return;void refreshProfess
 function focusSource(from,to=from){if(professional)professional.focusRange(from,to);else{$("source").focus();$("source").setSelectionRange(from,to)}}
 const syncView=bindSyncView({root:$("syncPanel"),canvas:$("syncCanvas"),info:$("syncInfo"),prev:$("syncPrev"),next:$("syncNext"),forward:$("syncForward"),pageInput:$("pdfPage"),pageGo:$("pdfGo"),zoom:$("pdfZoom"),pointInfo:$("pointInfo"),navigationControls:{outlineButton:$("pdfOutlineLoad"),outlineList:$("pdfOutline"),outlineInfo:$("pdfOutlineInfo"),query:$("pdfQuery"),first:$("pdfFirst"),last:$("pdfLast"),searchButton:$("pdfSearch"),cancelButton:$("pdfSearchCancel"),results:$("pdfResults"),searchInfo:$("pdfSearchInfo")},currentSource:()=>({path:editing,line:professional?professional.line():$("source").value.slice(0,$("source").selectionStart).split("\n").length}),onSource:p=>{if(job||loading)return;try{save();editFile(p.path);const range=lineRange($("source").value,p.line);if(!range)throw Error("定位行号超出源码");focusSource(...range);status("已近似定位 "+p.path+":"+p.line)}catch(e){status(e.message)}}});
 $("nativePreview").onchange=()=>{$("preview").hidden=!$("nativePreview").checked};
-function clearOutput(){$("warningList").replaceChildren();$("resourceProgress").textContent="";$("artifactInfo").textContent="";syncView.clear();for(const u of urls)URL.revokeObjectURL(u);urls=[];$("preview").removeAttribute("src");for(const k of ["download","synctex","logDownload"]){$(k).hidden=true;$(k).removeAttribute("href")}$("log").textContent="";$("diagnostics").replaceChildren()}
+function clearOutput(){$("warningList").replaceChildren();$("passInfo").textContent="";$("resourceProgress").textContent="";$("artifactInfo").textContent="";syncView.clear();for(const u of urls)URL.revokeObjectURL(u);urls=[];$("preview").removeAttribute("src");for(const k of ["download","synctex","logDownload"]){$(k).hidden=true;$(k).removeAttribute("href")}$("log").textContent="";$("diagnostics").replaceChildren()}
 function save(){if(editing&&files.has(editing)&&editChanged(baseline,$("source").value)){const bytes=enc.encode($("source").value);const rows=[...files].map(([path,content])=>({path,content:path===editing?bytes:content}));validate(rows,selected);files.set(editing,bytes);baseline=$("source").value;}}
 function scopeInfo(){const plan=compilePathPlan([...files.keys()],selected,$("compileScope").value);$("compileRootInfo").textContent="编译根："+(plan.prefix||"工程根目录")+"；传入引擎："+plan.engineMain+(plan.excluded.length?"；本次不传入根目录外 "+plan.excluded.length+" 个文件（如有依赖请选工程根目录）。":"。");}
 function show(main){selected=main;$("main").replaceChildren(...[...files.keys()].filter(x=>/\.tex$/i.test(x)).map(x=>new Option(x,x)));$("main").value=main;const editable=[...files.keys()].filter(x=>/\.(tex|bib|cls|sty|bst|txt|tikz|csv|md|ltx)$/i.test(x));$("edit").replaceChildren(...editable.map(x=>new Option(x,x)));editFile(main);$("tree").textContent=[...files.keys()].sort().join("\n");scopeInfo()}
@@ -119,12 +119,13 @@ function terminate(runner){try{runner?.terminate()}catch{}}
 function abortJob(current,message){if(!current||current.cancelled)return;current.cancelled=true;terminate(current.runner);current.reject(Error(message))}
 $("cancel").onclick=()=>{auto.cancel();$("autoCompile").checked=false;$("compileInfo").textContent="已停止并关闭自动编译。";abortJob(job,"已停止编译")};
 function publishResult(result,plan,reused=false){
- const report=resultReport(result),log=report.log;
+ const report=resultReport(result),log=report.log,passes=passReport(result.logs);
+ $("passInfo").textContent=reused?(result.passSummary||"缓存未包含逐轮记录。"):(passes.text||"引擎未返回逐轮记录。");
  $("log").textContent=(report.truncated?"日志或错误信息过长，下载亦为节选。\n":report.previewTruncated?"页面显示日志首尾，下载获取完整保留日志。\n":"")+report.preview;
- if(report.download)blobLink("logDownload",report.download,"text/plain;charset=utf-8");renderDiagnostics(log,plan);
+ if(report.download||passes.text)blobLink("logDownload",report.download+(passes.text?"\n\n[编译轮次]\n"+passes.text:""),"text/plain;charset=utf-8");renderDiagnostics(log,plan);
  if(!pdfOK(result))throw Error("编译失败，退出码："+(result?.exitCode??"未知")+"；请检查日志");
  $("preview").src=blobLink("download",result.pdf,"application/pdf");$("preview").hidden=!$("nativePreview").checked;
- for(const warning of resultWarnings(log,result.error)){const li=document.createElement("li");li.textContent=warning.message;$("warningList").append(li)}
+ for(const warning of resultQualityWarnings(result)){const li=document.createElement("li");li.textContent=warning.message;$("warningList").append(li)}
  const sync=syncArtifact(result.synctex);if(sync){blobLink("synctex",sync.bytes,sync.mime,sync.suffix);$("artifactInfo").textContent="已返回真实 SyncTeX 文件；定位预览仍需解析成功。";}else $("artifactInfo").textContent="PDF 已生成，但引擎未返回 SyncTeX 数据；本次不能进行源码定位。";
  void syncView.open(result.pdf,sync?.bytes||null,plan);
  const reusable=reusableResult(result);
@@ -144,7 +145,7 @@ async function compile(force=false){
   let reject;const cancellation=new Promise((_,r)=>{reject=r});current={runner,reject,cancelled:false,snapshot};job=current;busy(true);status("加载真实 WebAssembly 引擎…");
   timer=setTimeout(()=>abortJob(current,"编译或加载超时（5分钟）"),300000);
   const result=await Promise.race([(async()=>{
-   await runner.initialize(true);if(current.cancelled)throw Error("已停止");$("resourceProgress").textContent="编译资源初始化完成。";
+   await runner.initialize(true);if(current.cancelled){terminate(runner);throw Error("已停止")}$("resourceProgress").textContent="编译资源初始化完成。";
    status(currentCompile(current,job,editGeneration)?"正在编译当前快照…":"正在编译旧快照…");
    return new classes[engine](runner).compile(compileOptions(snapshot))
   })(),cancellation]);
