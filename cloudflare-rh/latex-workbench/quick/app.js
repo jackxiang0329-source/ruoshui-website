@@ -1,5 +1,5 @@
 import {BusyTexRunner,XeLatex,PdfLatex,LuaLatex} from "texlyre-busytex";
-import {pathOf,validate,pdfOK,LIMIT,diagnostics,lineRange,checkNewPath,editChanged,chooseMain,suggestProjectProfile,importedSettings,compileSnapshot,currentCompile,chapterCandidates,completionIndex} from "./policy.mjs";
+import {pathOf,validate,pdfOK,LIMIT,diagnostics,lineRange,checkNewPath,editChanged,chooseMain,suggestProjectProfile,importedSettings,compileSnapshot,currentCompile,chapterCandidates,completionIndex,MATH_SNIPPETS} from "./policy.mjs";
 import {packZip,unpackZip} from "./zip.mjs";
 import {compilePathPlan,restoreCompilePaths} from "./compile-root.mjs";
 import {incomingPaths,wrapperRoot,unwrapRows,chooseImportedMain} from "./project-import.mjs";
@@ -31,8 +31,10 @@ function setAuto(on){localPersistenceEnabled=on;$("autoSave").checked=on;}
 function pauseStorage(error){storageBlocked=true;setAuto(false);clearTimeout(persistTimer);showSave("自动保存已暂停："+error.message+"；请导出 ZIP，再刷新核对。");}
 function status(s){$("status").textContent=s}
 let professional=null,professionalEpoch=0;
+$("mathSnippet").replaceChildren(new Option("选择数学代码片段",""),...MATH_SNIPPETS.map(x=>new Option(x.label,x.id)));
+$("insertSnippet").onclick=()=>{if(loading||!professional)return;const id=$("mathSnippet").value;if(!id)return;$("snippetInfo").textContent=professional.insertSnippet(id)?"已插入代码片段；Tab/Shift+Tab 切换参数，Esc 退出。":"请在可编辑 TeX 文件中放置单个光标（不要选中文字），再插入。"};
 function editorNotice(text){$("editorInfo").textContent=text}
-function closeProfessional(){professionalEpoch++;professional?.destroy();professional=null;$("professionalHost").hidden=true;$("source").hidden=false}
+function closeProfessional(){$("snippetTools").hidden=true;professionalEpoch++;professional?.destroy();professional=null;$("professionalHost").hidden=true;$("source").hidden=false}
 async function refreshProfessional(){
  closeProfessional();
  if(!$("professionalToggle").checked||!editing){editorNotice("普通编辑器已启用。");return}
@@ -53,8 +55,8 @@ async function refreshProfessional(){
    indexed=completionIndex(rows,active,text);indexedText=text;indexedGeneration=editGeneration;return indexed;
   };
   professional=createProfessionalEditor({getCompletionIndex,parent:$("professionalHost"),source:$("source"),path:editing,onCompile:()=>{if(!$("compile").disabled)$("compile").click()},onSave:()=>{if(!$("saveLocal").disabled)$("saveLocal").click()}});
-  $("professionalHost").hidden=false;$("source").hidden=true;if(restoreFocus&&!$("source").disabled)professional.focus();
-  editorNotice("CodeMirror 6 · 行号、语法高亮、查找替换、工程内命令与引用补全（Ctrl+Space）；切换文件时重置撤销历史。")
+  $("professionalHost").hidden=false;$("source").hidden=true;$("snippetTools").hidden=!/\.(tex|ltx|cls|sty|tikz)$/i.test(editing);$("snippetInfo").textContent="插入后用 Tab 切换参数；数学片段须放在相应数学环境。";if(restoreFocus&&!$("source").disabled)professional.focus();
+  editorNotice("CodeMirror 6 · 行号、语法高亮、查找替换、工程内补全（Ctrl+Space）、数学片段及环境静态提示；明确未闭合的独立 begin 行按 Enter 可补齐。切换文件时重置撤销历史。")
  }catch(e){if(epoch===professionalEpoch){closeProfessional();$("professionalToggle").checked=false;editorNotice("专业编辑器加载失败，已保留普通编辑器和源码。")}}
 }
 $("professionalToggle").onchange=()=>{if(job||loading)return;void refreshProfessional()};
@@ -98,7 +100,7 @@ function applyImportedSettings(source,profile=null){$("remotePackages").checked=
 function reset(){files=new Map([["main.tex",enc.encode(sample)]]);applyImportedSettings(sample);show("main.tex");clearOutput();status("样例就绪");schedulePersist()}
 $("autoSave").onchange=()=>{if(storageBlocked){setAuto(false);showSave("请先导出 ZIP 并刷新核对另一标签页的工程。");return}setAuto($("autoSave").checked);rememberPreference(localPersistenceEnabled);clearTimeout(persistTimer);if(localPersistenceEnabled)void persistNow(true);else showSave("自动保存已关闭，可手动保存或导出 ZIP。")};
 $("saveLocal").onclick=()=>{if(loading)return;if(storageBlocked){showSave("保存已暂停，请先导出 ZIP 并刷新核对。");return}clearTimeout(persistTimer);void persistNow(true)};
-function busy(on){if(on)auto.cancel();const writing=on&&!!job&&!loading;for(const k of ["folder","files","zip","exportZip","main","edit","compileScope","engine","collection","biber","bibtex","index","remotePackages","scanChapters","chapterTrial","retainAux","analyzeChanges","warmEngine","compile","reset","source","newPath","newFile","deleteFile","clearLocal","recommendProfile","autoSave","saveLocal","professionalToggle","forceCompile","autoCompile","includeProfile"])$(k).disabled=on&&!(writing&&["source","saveLocal","autoCompile"].includes(k));professional?.setBusy(on&&!writing);$("cancel").disabled=!on||!job}
+function busy(on){if(on)auto.cancel();const writing=on&&!!job&&!loading;for(const k of ["folder","files","zip","exportZip","main","edit","compileScope","engine","collection","biber","bibtex","index","remotePackages","scanChapters","chapterTrial","retainAux","analyzeChanges","warmEngine","compile","reset","source","mathSnippet","insertSnippet","newPath","newFile","deleteFile","clearLocal","recommendProfile","autoSave","saveLocal","professionalToggle","forceCompile","autoCompile","includeProfile"])$(k).disabled=on&&!(writing&&["source","mathSnippet","insertSnippet","saveLocal","autoCompile"].includes(k));professional?.setBusy(on&&!writing);$("cancel").disabled=!on||!job}
 async function load(list,folder){if(job||loading)return;loading=true;busy(true);try{save();const next=folder?new Map():new Map(files),incoming=incomingPaths(list,folder,pathOf);if(incoming.length>512||incoming.reduce((s,{file})=>s+file.size,0)>LIMIT)throw Error("导入超过上限");let projected=[...next.values()].reduce((s,b)=>s+b.byteLength,0);for(const {file:f,path:name} of incoming){if(next.has(name)&&!(next.size===1&&name==="main.tex"&&dec.decode(next.get(name))===sample))throw Error("文件已存在："+name);projected+=f.size-(next.get(name)?.byteLength||0);if(projected>LIMIT||(!next.has(name)&&next.size>=512))throw Error("合并后的工程超过上限");const bytes=new Uint8Array(await f.arrayBuffer());if(bytes.byteLength!==f.size)throw Error("文件大小发生变化");next.set(name,bytes)}const root=chooseImportedMain([...next].map(([path,content])=>({path,content})),selected,folder,chooseMain);validate([...next].map(([path,content])=>({path,content})),root);new TextDecoder("utf-8",{fatal:true}).decode(next.get(root));if(folder&&!confirm("导入目录将替换当前工程，是否继续？"))return;const previousEdit=editing;files=next;if(folder)applyImportedSettings(dec.decode(next.get(root)));show(root);if(!folder&&previousEdit&&files.has(previousEdit)&&previousEdit!==root)editFile(previousEdit);clearOutput();status("已导入 "+files.size+" 个文件");schedulePersist()}finally{loading=false;busy(false)}}
 for(const key of ["folder","files"])$(key).addEventListener("change",async e=>{try{await load(e.target.files,key==="folder")}catch(err){status(err.message)}finally{e.target.value=""}});
 $("main").addEventListener("change",()=>{try{save();const candidate=$("main").value;validate([...files].map(([path,content])=>({path,content})),candidate);new TextDecoder("utf-8",{fatal:true}).decode(files.get(candidate));selected=candidate;resetChapterTrial();scopeInfo();clearOutput();schedulePersist()}catch(e){$("main").value=selected;status(e.message)}});
