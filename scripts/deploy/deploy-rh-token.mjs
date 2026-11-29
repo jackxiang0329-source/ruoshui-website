@@ -79,8 +79,4 @@ run(process.execPath,["scripts/build-rh.mjs"],cleanEnv);
 const built=JSON.parse(await readFile("dist-rh/open-math-release.json","utf8"));assert.equal(built.revision,revision);assert.equal(built.openMathSchema,"0009");
 await project();
 for(const file of migrations){assert.match(file,/^[a-z0-9_]+\.sql$/);npm(["d1","execute",id,"--remote","--file","cloudflare-rh/migrations/"+file])}
-npm(["pages","deploy","dist-rh","--project-name","rhmath","--branch","main","--commit-hash",revision]);
-let passed=false;
-for(let attempt=1;attempt<=3;attempt++){const r=spawnSync(process.execPath,["scripts/check-rhmath-production.mjs","--revision",revision],{stdio:"inherit",env:cleanEnv});if(r.status===0){passed=true;break}if(attempt<3)await new Promise(resolve=>setTimeout(resolve,10000))}
-if(!passed)throw Error("Upload may have succeeded, but production acceptance FAILED. Review Cloudflare deployment and health.");
-console.log("Production read-only acceptance passed. Real Agent and Lean end-to-end still require separate verification.");
+run(process.execPath,["scripts/deploy/publish-rh-pages.mjs","--revision",revision]);

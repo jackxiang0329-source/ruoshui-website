@@ -91,8 +91,10 @@ jobs:
           for file in cloudflare-rh/migrations/0002_open_math.sql cloudflare-rh/migrations/0003_open_math_verification.sql cloudflare-rh/migrations/0004_open_math_collaboration.sql cloudflare-rh/migrations/0005_open_math_credits.sql cloudflare-rh/migrations/0006_open_math_targets.sql cloudflare-rh/migrations/0007_open_math_discussion.sql cloudflare-rh/migrations/0008_open_math_follows.sql cloudflare-rh/migrations/0009_open_math_sources.sql; do
             npx --yes wrangler@4 d1 execute "$RHMATH_D1_DATABASE_ID" --remote --file "$file"
           done
-      - name: Publish production
-        run: npx --yes wrangler@4 pages deploy dist-rh --project-name rhmath --branch main --commit-hash "$GITHUB_SHA"
+      - name: Publish production with isolated Pages configuration
+        env:
+          RHMATH_D1_DATABASE_ID: ${{ vars.RHMATH_D1_DATABASE_ID }}
+        run: node scripts/deploy/publish-rh-pages.mjs --revision "$GITHUB_SHA"
       - name: Verify exact production hostname
         run: |
           curl --fail --silent --show-error --retry 5 --retry-all-errors --retry-delay 5 https://rhmath.pages.dev/ -o /tmp/rhmath-home.html
