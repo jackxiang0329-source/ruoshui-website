@@ -78,3 +78,10 @@ BusyTeX 接口复核：TeXlyre 固定提交 `697759981a2a7291fdd3855ea6e09cc6ca5
 ## 高级编译资源完整性门禁
 
 独立 Docker 构建现在检查 BusyTeX worker/pipeline、三种宏包集的 JS 与 data 配对文件，以及 Biber JS/WASM/data。将固定 SHA-256 归档解出的 13 项资源与实际 dist 文件逐字节比较，并检查两个 WASM 的 v1 文件头。Nginx 对 data 明确返回二进制 MIME。浏览器验收启动前先检查全部 13 项 HTTP 资源，对 WASM/data 仅请求前 8 字节，确认 Range 响应和 WASM 文件头，避免重复下载整个大文件。此门禁不证明任意宏包或字体已安装；Extra 仍不是完整 TeX Live，超出预置宏包的工程需要另行部署经过审计的宏包服务器。实际 Docker 与浏览器验收尚待运行。
+
+
+## 可选同源 TeX Live 2026 按需宏包服务（实验）
+
+快速编译器默认关闭此选项。用户确认后仅向本部署同源 `/rhmath-texlive` 传递 BusyTeX 1.4.1 的 `remoteEndpoint`；上游协议为 GET /<format_id>/<filename>，返回文件字节与 fileid 响应头。不会接受任意 URL、从 ZIP 恢复选项、开启 shell escape 或主动上传完整稿件；文件查找请求可能包含稿件相关名称及网络元数据。切换选项关闭空闲自动编译，远程结果不复用缓存。刷新或更换完整工程后重新确认。
+
+管理员需独立部署兼容的 TeX Live 2026 资源服务，参考 https://github.com/TeXlyre/texlyre-busytex-build/tree/main/texlive-server ，先审计并固定实际兼容版本，挂载只读 texmf-dist（含正确的 busytex-fontindex.txt 等字体资产），限制资源请求速率、体积及路径、审计日志隐私。不要挂载用户论文或秘密目录。通过已有同源 HTTPS 反向代理将 /rhmath-texlive/ 去掉前缀转发至该内部服务的 /，保留 fileid 和上游协议状态码；禁止向外部域名跳转，不转发浏览器 Cookie 或 Authorization，不提供通用 URL 代理。默认 Nginx/Compose 未配置此路由，因此默认仍不可使用。仅在隔离测试环境验证资源协议、字体与三引擎真实编译后开放生产；并非现成完整 TeX Live 服务，未确认 Elegant 原版字体可用。
