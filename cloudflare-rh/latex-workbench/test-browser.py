@@ -293,6 +293,44 @@ with sync_playwright() as p:
     page.check("#autoSave")
     expect(page.locator("#saveInfo")).to_contain_text("本机工程已保存",timeout=30000)
     print("IndexedDB autosave, reload restore and explicit local-data clearing verified",flush=True)
+    # Fresh project: the partial PDF must omit the first chapter, never mutate the ZIP.
+    chapter_context=browser.new_context(accept_downloads=True,service_workers="block")
+    chapter_context.route("**/*",lambda route:route.continue_() if route.request.url.startswith(base+"/") else route.abort())
+    chapter_page=chapter_context.new_page()
+    chapter_page.on("dialog",lambda dialog:dialog.accept())
+    try:
+        chapter_page.goto(url,wait_until="domcontentloaded")
+        expect(chapter_page.locator("#status")).to_have_text("样例就绪",timeout=10000)
+        original=(r"\documentclass{book}"+"\n"+r"\begin{document}"+"\n"+r"\include{chapters/first}"+"\n"+r"\include{chapters/second}"+"\n"+r"\end{document}"+"\n").encode("ascii")
+        entries={"main.tex":original,"chapters/first.tex":b"\\chapter{First}\nRHMathFirstChapterMarker\n","chapters/second.tex":b"\\chapter{Second}\nRHMathSecondChapterMarker\n"}
+        chapter_zip=io.BytesIO()
+        with zipfile.ZipFile(chapter_zip,"w",zipfile.ZIP_DEFLATED) as z:
+            for name,data in entries.items():
+                z.writestr(name,data)
+        chapter_page.locator("#zip").set_input_files({"name":"chapters.zip","mimeType":"application/zip","buffer":chapter_zip.getvalue()})
+        expect(chapter_page.locator("#status")).to_have_text("ZIP 工程已导入：3 个文件",timeout=20000)
+        chapter_page.select_option("#engine","pdf")
+        chapter_page.select_option("#collection","basic")
+        chapter_page.click("#scanChapters")
+        chapter_page.select_option("#chapterTrial","chapters/second")
+        chapter_page.click("#compile")
+        expect(chapter_page.locator("#status")).to_contain_text("分章试编 PDF 已生成",timeout=930000)
+        with chapter_page.expect_download() as dl:
+            chapter_page.click("#download")
+        assert dl.value.suggested_filename.endswith("-partial.pdf")
+        plain=subprocess.run(["pdftotext","-enc","UTF-8",str(dl.value.path()),"-"],check=True,capture_output=True,encoding="utf-8").stdout
+        assert "RHMathSecondChapterMarker" in plain and "RHMathFirstChapterMarker" not in plain
+        expect(chapter_page.locator("#compileInfo")).to_contain_text("不缓存")
+        with chapter_page.expect_download() as dl:
+            chapter_page.click("#exportZip")
+        with zipfile.ZipFile(dl.value.path()) as z:
+            assert all(z.read(name)==data for name,data in entries.items())
+        chapter_page.select_option("#chapterTrial","")
+        compile_pdf(chapter_page,"pdf","basic",("RHMathFirstChapterMarker","RHMathSecondChapterMarker"),allow_review=True)
+        print("Chapter trial PDF, exact original ZIP and full-compile restoration verified",flush=True)
+    finally:
+        chapter_context.close()
+
     # Opt-in acceptance: a unique test-only .sty must exist ONLY on the remote service.
     # No fake responses or package bytes injected by Playwright.
     if os.environ.get("RHMATH_TEST_REMOTE") == "1":
