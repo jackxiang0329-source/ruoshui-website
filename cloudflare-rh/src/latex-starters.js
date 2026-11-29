@@ -1,5 +1,6 @@
 import {chineseBook} from './latex-chinese-starter.js';
 import {logExcerpt,LOG_LIMIT} from './latex-log.js';
+import {activeTex} from './latex-source-plan.js';
 // Original starter projects, not distributions of third-party Elegant classes.
 const cjk=String.raw`\usepackage{CJKutf8}
 \usepackage{amsmath,amssymb,amsthm,mathtools}
@@ -87,22 +88,31 @@ export function starter(key){
  return sources[key]();
 }
 // Advisory only: TeX macros, graphicspath and package-provided files are not statically resolvable.
-function visibleLines(source){
- let blocked=null;const out=[];
- for(const row of String(source).split(/\r?\n/)){
-  if(blocked){if(row.includes('\\end{'+blocked+'}'))blocked=null;continue}
-  const line=row.replace(/(^|[^\\])(?:\\\\)*%.*/,'$1');
-  const v=line.match(/\\begin\{(verbatim\*?|lstlisting|minted)\}/);
-  if(v){if(!line.includes('\\end{'+v[1]+'}'))blocked=v[1];continue}
-  out.push(line);
+// Collect only literal backend declarations, across the supplied reachable sources.
+// Conditional branches and macro-built options cannot be resolved statically.
+function backendOptions(options){
+ return options.split(',').map(x=>x.trim()).filter(x=>/^backend\s*=/.test(x)).map(x=>x.replace(/^backend\s*=\s*/,'').trim());
+}
+function bibliographyBackend(sources){
+ const values=new Set();
+ for(const [,src] of sources){
+  for(const m of src.matchAll(/\\(?:usepackage|RequirePackage)\s*(?:\[([^\]]*)\]\s*)?\{([^{}]+)\}/g)){
+   if(m[2].split(',').some(x=>x.trim()==='biblatex'))for(const v of backendOptions(m[1]||''))values.add(v);
+  }
+  for(const m of src.matchAll(/\\PassOptionsToPackage\s*\{([^{}]+)\}\s*\{biblatex\}/g))for(const v of backendOptions(m[1]))values.add(v);
+  const cls=src.match(/\\documentclass\s*(?:\[([^\]]*)\]\s*)?\{elegant(?:book|note|paper)\}/i);
+  if(cls){
+   const selected=(cls[1]||'').split(',').map(x=>x.trim()).filter(x=>/^(?:biber|bibtex|bibend\s*=)/.test(x)).at(-1)||'biber';
+   values.add(selected.replace(/^bibend\s*=\s*/,'').trim());
+  }
  }
- return out.join('\n');
+ return values.size===0?'biber':values.size===1&&['bibtex','biber'].includes([...values][0])?[...values][0]:'unknown';
 }
 export function inspectProject(sources,paths){
  const known=new Set(paths),notes=[],seen=new Set();
  const push=(kind,file,text)=>{const id=kind+file+text;if(!seen.has(id)&&notes.length<40){seen.add(id);notes.push({kind,file,text})}};
- for(const [file,raw] of sources){
-  const src=visibleLines(raw);
+ const activeSources=sources.map(([file,raw])=>[file,activeTex(raw)]),backend=bibliographyBackend(activeSources);
+ for(const [file,src] of activeSources){
   const doc=src.match(/\\documentclass\s*(?:\[[^\]]*\]\s*)?\{([^{}]+)\}/);
   if(doc&&/^elegant(?:book|note|paper)$/i.test(doc[1])){
    if(!known.has(doc[1]+'.cls'))push('dependency',file,'未随工程提供 '+doc[1]+'.cls；需要实际引擎宏包或自行添加合法模板依赖。');
@@ -112,17 +122,17 @@ export function inspectProject(sources,paths){
    else push('tool',file,'Elegant 默认使用 Biber，或文献后端未明确识别；主站不内置 Biber，请使用高级编译器。已有原稿不会自动更改后端。');
    push('font',file,'原版 Elegant 需要 '+(/^elegantbook$/i.test(doc[1])?'TeXGyreTermesX':'TeX Gyre Termes')+' 与 TeX Gyre Heros 的完整字体族；中文 Fandol 不能代替这些字体。');
   }
-  for(const m of src.matchAll(/\\(input|include|bibliography|addbibresource|includegraphics)\s*(?:\[[^\]]*\]\s*)?\{([^{}]+)\}/g)){
-   for(const path of (m[1]==='bibliography'?m[2].split(','):[m[2]])){
+  for(const m of src.matchAll(/\\(input|include|bibliography|addbibresource|includegraphics)\s*(?:\[[^\]]*\]\s*)?\{([^{}]+)\}|\\(input)\s+([^\s\\{}%#"']+)(?=\s|$)/g)){
+   const command=m[1]||m[3],argument=m[2]||m[4];
+   for(const path of (command==='bibliography'?argument.split(','):[argument])){
     const clean=path.trim().replace(/^\.\//,'');
-    if(!clean||/[\\#{}]/.test(clean))continue;
-    const ext=m[1]==='input'||m[1]==='include'?['','.tex']:m[1]==='includegraphics'?['','.pdf','.png','.jpg','.jpeg','.eps']:['','.bib'];
-    if(!ext.some(x=>known.has(clean+x)))push('dependency',file,'未找到明确匹配的 '+m[1]+' 资源：'+clean+'（可能由搜索路径或宏包提供）。');
+    if(!clean||/[\\#{}:*?]/.test(clean)||clean.startsWith('/')||clean.split('/').some(x=>!x||x==='..'||x==='.'))continue;
+    const ext=command==='input'||command==='include'?['','.tex']:command==='includegraphics'?['','.pdf','.png','.jpg','.jpeg','.eps']:['','.bib'];
+    if(!ext.some(x=>known.has(clean+x)))push('dependency',file,'未找到明确匹配的 '+command+' 资源：'+clean+'（可能由搜索路径或宏包提供）。');
    }
   }
-  if(/\\(?:printbibliography|addbibresource)\b|\\usepackage\s*(?:\[[^\]]*\]\s*)?\{[^{}]*\bbiblatex\b/.test(src)){
-   const bibtex=/\\(?:usepackage|RequirePackage)\s*\[[^\]]*\bbackend\s*=\s*bibtex\b[^\]]*\]\s*\{[^{}]*\bbiblatex\b/.test(src);
-   push('tool',file,bibtex?'检测到 biblatex 的 BibTeX 后端；主站上游支持自动 BibTeX，但该组合仍需实编核对。':'检测到 biblatex；默认 Biber 不随主站引擎提供。请使用高级编译器或提供兼容的预生成 .bbl；不要自动改写后端。');
+  if(/\\(?:printbibliography|addbibresource)\b|\\(?:usepackage|RequirePackage)\s*(?:\[[^\]]*\]\s*)?\{[^{}]*\bbiblatex\b/.test(src)){
+   push('tool',file,backend==='bibtex'?'检测到 biblatex 的 BibTeX 后端；主站上游支持自动 BibTeX，但该组合仍需实编核对。':backend==='unknown'?'biblatex 后端声明存在冲突或无法静态识别，请核对宏包选项与条件分支。主站不内置 Biber。':'检测到 biblatex；默认 Biber 或显式 Biber 不随主站引擎提供。请使用高级编译器或提供兼容的预生成 .bbl；不要自动改写后端。');
   }
   if(/\\(?:bibliography|bibliographystyle)\s*\{/.test(src))push('tool',file,'检测到传统 BibTeX；上游可自动执行并多轮编译，实际文献与引用仍需核对 PDF 和日志。');
   if(/\\(?:makeindex|printindex)\b/.test(src))push('tool',file,'检测到索引；MakeIndex 实际执行尚未验收。');
