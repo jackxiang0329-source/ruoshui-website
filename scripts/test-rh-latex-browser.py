@@ -37,6 +37,12 @@ try:
         tex=r"\documentclass{article}\begin{document}RHMathSmoke\newpage SecondPage\end{document}"
         result=compile_pdf(page,tex,"pdflatex")
         check_text(result,"RHMathSmoke")
+        page.locator("#compile").click()
+        expect(page.locator("#status")).to_contain_text("复用本次会话完全相同",timeout=10000)
+        page.locator("#forceCompile").click()
+        expect(page.locator("#compile")).to_be_enabled(timeout=270000)
+        expect(page.locator("#status")).to_contain_text("PDF 已生成")
+        assert "复用本次会话" not in page.locator("#status").inner_text()
         expect(page.locator("#pageInfo")).to_have_text("1 / 2",timeout=30000)
         expect(page.locator("#pdfCanvas canvas")).to_have_count(1,timeout=30000)
         page.locator("#pageNext").click()
@@ -44,6 +50,13 @@ try:
         expect(page.locator("#pdfCanvas canvas[aria-label='PDF 第 2 页']")).to_have_count(1,timeout=30000)
         result=compile_pdf(page,r"\documentclass{article}\begin{document}XeMathSmoke\end{document}","xelatex")
         check_text(result,"XeMathSmoke")
+        page.locator("#autoCompile").check()
+        page.locator("#source").fill(r"\documentclass{article}\begin{document}AutoCompileMarker\end{document}")
+        expect(page.locator("#status")).to_contain_text("PDF 已生成",timeout=280000)
+        with page.expect_download() as event:
+            page.locator("#pdfDownload").click()
+        check_text(event.value.path(),"AutoCompileMarker")
+        page.locator("#autoCompile").uncheck()
         chinese=r"""\documentclass{article}
 \usepackage{CJKutf8}
 \usepackage{amsmath}

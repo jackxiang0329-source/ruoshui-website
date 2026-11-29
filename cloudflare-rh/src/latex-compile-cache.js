@@ -1,0 +1,17 @@
+// Exact input comparison, not an incremental TeX engine. File/Blob objects are immutable.
+// Re-imported identical files intentionally miss the cache; no filename-only or timestamp-only matches.
+export function compileIdentity(prepared,files){
+ return {doc:prepared.doc,name:prepared.name,engine:prepared.engine,files:new Map(files)};
+}
+export function sameCompileInput(a,b){
+ if(!a||!b||a.doc!==b.doc||a.name!==b.name||a.engine!==b.engine||a.files.size!==b.files.size)return false;
+ for(const [path,file] of a.files)if(!b.files.has(path)||b.files.get(path)!==file)return false;
+ return true;
+}
+// Inject timer functions to allow deterministic regression tests.
+export function createIdleCompile({delay=4000,eligible,run,setTimer=setTimeout,clearTimer=clearTimeout}){
+ let timer=null,epoch=0;
+ function cancel(){epoch++;if(timer!==null)clearTimer(timer);timer=null}
+ function schedule(){cancel();if(!eligible())return false;const current=epoch;timer=setTimer(()=>{if(current!==epoch)return;timer=null;if(eligible())run()},delay);return true}
+ return {schedule,cancel};
+}

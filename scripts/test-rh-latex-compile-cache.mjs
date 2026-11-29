@@ -1,0 +1,17 @@
+import assert from 'node:assert/strict';
+import {compileIdentity,sameCompileInput,createIdleCompile} from '../cloudflare-rh/src/latex-compile-cache.js';
+const main={doc:'source',name:'main.tex',engine:'xelatex'},file=new Blob(['test']),files=new Map([['a.tex',file]]),id=compileIdentity(main,files);
+assert.ok(sameCompileInput(id,compileIdentity(main,files)));
+assert.ok(!sameCompileInput(id,compileIdentity({...main,doc:'new'},files)));
+assert.ok(!sameCompileInput(id,compileIdentity({...main,engine:'pdflatex'},files)));
+assert.ok(!sameCompileInput(id,compileIdentity({...main,name:'new.tex'},files)));
+assert.ok(!sameCompileInput(id,compileIdentity(main,new Map([['a.tex',new Blob(['test'])]]))));
+assert.ok(!sameCompileInput(id,compileIdentity(main,new Map([['b.tex',file]]))));
+files.clear();assert.ok(!sameCompileInput(id,compileIdentity(main,files)));
+let eligible=true,runs=0,n=0,callbacks=new Map();
+const idle=createIdleCompile({eligible:()=>eligible,run:()=>runs++,setTimer:fn=>{callbacks.set(++n,fn);return n},clearTimer:k=>callbacks.delete(k)});
+assert.ok(idle.schedule());const old=callbacks.get(1);assert.ok(idle.schedule());old();assert.equal(runs,0);
+callbacks.get(2)();assert.equal(runs,1);
+idle.schedule();eligible=false;callbacks.get(3)();assert.equal(runs,1);
+assert.equal(idle.schedule(),false);eligible=true;idle.schedule();const late=callbacks.get(4);idle.cancel();late();assert.equal(runs,1);
+console.log('Exact input PDF reuse and idle scheduling regression passed.');
