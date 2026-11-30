@@ -1,6 +1,6 @@
 import {chineseBook} from './latex-chinese-starter.js';
 import {logExcerpt,LOG_LIMIT} from './latex-log.js';
-import {activeTex} from './latex-source-plan.js';
+import {activeTex,literalReferences} from './latex-source-plan.js';
 import {missingResources,missingFonts} from '../latex-workbench/quick/busytex-contract.mjs';
 // Original starter projects, not distributions of third-party Elegant classes.
 const cjk=String.raw`\usepackage{CJKutf8}
@@ -97,7 +97,7 @@ function backendOptions(options){
 function bibliographyBackend(sources){
  const values=new Set();
  for(const [,src] of sources){
-  for(const m of src.matchAll(/\\(?:usepackage|RequirePackage)\s*(?:\[([^\]]*)\]\s*)?\{([^{}]+)\}/g)){
+  for(const m of src.matchAll(/\\(?:usepackage|RequirePackage|RequirePackageWithOptions)\s*(?:\[([^\]]*)\]\s*)?\{([^{}]+)\}/g)){
    if(m[2].split(',').some(x=>x.trim()==='biblatex'))for(const v of backendOptions(m[1]||''))values.add(v);
   }
   for(const m of src.matchAll(/\\PassOptionsToPackage\s*\{([^{}]+)\}\s*\{biblatex\}/g))for(const v of backendOptions(m[1]))values.add(v);
@@ -123,16 +123,12 @@ export function inspectProject(sources,paths){
    else push('tool',file,'Elegant 默认使用 Biber，或文献后端未明确识别；主站不内置 Biber，请使用高级编译器。已有原稿不会自动更改后端。');
    push('font',file,'原版 Elegant 需要 '+(/^elegantbook$/i.test(doc[1])?'TeXGyreTermesX':'TeX Gyre Termes')+' 与 TeX Gyre Heros 的完整字体族；中文 Fandol 不能代替这些字体。');
   }
-  for(const m of src.matchAll(/\\(input|include|bibliography|addbibresource|includegraphics)\s*(?:\[[^\]]*\]\s*)?\{([^{}]+)\}|\\(input)\s+([^\s\\{}%#"']+)(?=\s|$)/g)){
-   const command=m[1]||m[3],argument=m[2]||m[4];
-   for(const path of (command==='bibliography'?argument.split(','):[argument])){
-    const clean=path.trim().replace(/^\.\//,'');
-    if(!clean||/[\\#{}:*?]/.test(clean)||clean.startsWith('/')||clean.split('/').some(x=>!x||x==='..'||x==='.'))continue;
-    const ext=command==='input'||command==='include'?['','.tex']:command==='includegraphics'?['','.pdf','.png','.jpg','.jpeg','.eps']:['','.bib'];
-    if(!ext.some(x=>known.has(clean+x)))push('dependency',file,'未找到明确匹配的 '+command+' 资源：'+clean+'（可能由搜索路径或宏包提供）。');
-   }
+  for(const {command,name} of literalReferences(src)){
+   const ext=['input','include','subfile'].includes(command)?['','.tex']:command==='includegraphics'?['','.pdf','.png','.jpg','.jpeg','.eps']:['bibliography','addbibresource'].includes(command)?['','.bib']:null;
+   // External classes, packages and bibliography styles may be supplied by TeX Live.
+   if(ext&&!ext.some(x=>known.has(name+x)))push('dependency',file,'未找到明确匹配的 '+command+' 资源：'+name+'（可能由搜索路径或宏包提供）。');
   }
-  if(/\\(?:printbibliography|addbibresource)\b|\\(?:usepackage|RequirePackage)\s*(?:\[[^\]]*\]\s*)?\{[^{}]*\bbiblatex\b/.test(src)){
+  if(/\\(?:printbibliography|addbibresource)\b|\\(?:usepackage|RequirePackage|RequirePackageWithOptions)\s*(?:\[[^\]]*\]\s*)?\{[^{}]*\bbiblatex\b/.test(src)){
    push('tool',file,backend==='bibtex'?'检测到 biblatex 的 BibTeX 后端；主站上游支持自动 BibTeX，但该组合仍需实编核对。':backend==='unknown'?'biblatex 后端声明存在冲突或无法静态识别，请核对宏包选项与条件分支。主站不内置 Biber。':'检测到 biblatex；默认 Biber 或显式 Biber 不随主站引擎提供。请使用高级编译器或提供兼容的预生成 .bbl；不要自动改写后端。');
   }
   if(/\\(?:bibliography|bibliographystyle)\s*\{/.test(src))push('tool',file,'检测到传统 BibTeX；上游可自动执行并多轮编译，实际文献与引用仍需核对 PDF 和日志。');
@@ -146,7 +142,7 @@ export function inspectProject(sources,paths){
 export function assessCompileLog(log,error=''){
  const excerpt=logExcerpt(log,LOG_LIMIT),s=excerpt.text,out=[];
  if(!s.trim())out.push('引擎未返回日志，无法核验');
- if(excerpt.truncated||s.split(/\r?\n/).includes('[RHMath：中间日志已省略]'))out.push('日志截断，无法完整核验');
+ if(excerpt.truncated||s.split(/\r\n|\r|\n/).includes('[RHMath：中间日志已省略]'))out.push('日志截断，无法完整核验');
  if(String(error||'').trim())out.push('引擎同时返回错误信息');
  if(/^\s*!\s*\S|^\s*(?:"[^"\r\n]+"|[^:\r\n]+):\d+:\s*(?:LaTeX Error:|(?:Package|Class) [^\r\n]+ Error:|Undefined control sequence|Emergency stop|Fatal error|Missing [^\r\n]+ inserted)/im.test(s))out.push('日志记录 TeX 错误');
  if(/Missing character:/i.test(s))out.push('字体缺字');

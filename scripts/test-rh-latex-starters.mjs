@@ -66,3 +66,9 @@ console.log('Reachable project bibliography backend and literal dependency guida
 
 for(const line of ["I couldn't open database file refs.bib","I can't find file \x60chapters/a.tex'.",'The font "FandolSong-Regular"\n(fontspec) cannot be found.'])assert.equal(assessCompileLog(clean+'\n'+line).reusable,false);
 assert.equal(assessCompileLog(clean+'\nNo file main.aux.\nNo file main.toc.').reusable,true);
+
+assert.ok(inspectProject([['main.tex','\\subfile{chapters/missing}']],['main.tex']).some(x=>x.kind==='dependency'&&x.text.includes('chapters/missing')));
+assert.equal(inspectProject([['main.tex','\\subfile{chapters/a}\\includegraphics*[width=2cm]{img/a.png}']],['main.tex','chapters/a.tex','img/a.png']).filter(x=>x.kind==='dependency').length,0);
+assert.ok(inspectProject([['main.tex','\\RequirePackageWithOptions{biblatex}\\PassOptionsToPackage{backend=bibtex}{biblatex}\\printbibliography']],['main.tex']).some(x=>x.text.includes('BibTeX 后端')));
+assert.ok(inspectProject([['main.tex','% ignored\r\\subfile{missing}']],['main.tex']).some(x=>x.kind==='dependency'));
+assert.equal(assessCompileLog(clean+'\r[RHMath：中间日志已省略]\r'+clean).reusable,false);

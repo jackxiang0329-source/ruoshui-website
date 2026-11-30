@@ -124,7 +124,7 @@ async function prepare(allowLua=false){
  const config=portableSettings(s,handoff),initial=planTeX(config,latexFromReply,prepareLatexSource,latexEngine,{allowLua:true});
  const {linked,skipped}=await linkedEngineInfo(s.mainFile,initial.doc,new Map(files));
  const p=planTeX(config,latexFromReply,prepareLatexSource,latexEngine,{allowLua,linked});
- if(skipped.length)p.warnings.push('部分明确引用文件无法按 UTF-8 或大小限制扫描：'+skipped.slice(0,8).join('、')+'。');
+ if(skipped.length)p.warnings.push('部分明确引用文件因 UTF-8、单文件 1 MiB 或累计 8 MiB 扫描预算未能检查：'+skipped.slice(0,8).join('、')+'。');
  if(new TextEncoder().encode(p.doc).length>MAX_MAIN)throw Error('生成的 TeX 超过 1 MiB。');
  return {...p,name:s.mainFile,linkedPaths:linked.map(item=>item.path)}
 }

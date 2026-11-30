@@ -2,7 +2,7 @@
 // its preamble merely because it contains Chinese. This is lexical guidance, not a TeX parser.
 export function visibleTex(source){
  let opaque='',out=[];
- for(const row of String(source).split(/\r?\n/)){
+ for(const row of String(source).split(/\r\n|\r|\n/)){
   if(opaque){if(row.trim()==='\\end{'+opaque+'}')opaque='';continue}
   let line='';
   for(let i=0;i<row.length;i++){
@@ -21,7 +21,7 @@ export function visibleTex(source){
  return out.join('\n');
 }
 export function declaredEngine(source){
- const lines=String(source).replace(/^\uFEFF/,'').split(/\r?\n/).slice(0,40);
+ const lines=String(source).replace(/^\uFEFF/,'').split(/\r\n|\r|\n/).slice(0,40);
  for(const row of lines){
   if(row.trim()&&!row.trimStart().startsWith('%'))break;
   const m=row.match(/^\s*%\s*!\s*tex\s+program\s*=\s*(pdf|xe|lua)latex\b/i);
@@ -36,10 +36,10 @@ export function documentInfo(source){
  const className=visible.match(/\\documentclass\s*(?:\[[^\]]*\]\s*)?\{([^{}]+)\}/)?.[1]?.trim()||null;
  const full=!!className||/\\(?:documentclass\b|begin\s*\{document\})/.test(visible);
  const preamble=visible.split(/\\begin\s*\{document\}/,1)[0];
- const unicode=!!className&&/^(?:elegant(?:book|note|paper)|ctex(?:art|book|rep))$/i.test(className)||/\\(?:usepackage|RequirePackage)\s*(?:\[[^\]]*\]\s*)?\{[^{}]*(?:\bfontspec\b|\bxeCJK\b|\bctex\b|\bluatexja\b)[^{}]*\}|\\(?:setmainfont|setCJKmainfont)\b/.test(preamble);
- const cjk=/\\(?:usepackage|RequirePackage)\s*(?:\[[^\]]*\]\s*)?\{[^{}]*\bCJKutf8\b[^{}]*\}|\\begin\s*\{CJK\*?\}/.test(visible);
+ const unicode=!!className&&/^(?:elegant(?:book|note|paper)|ctex(?:art|book|rep))$/i.test(className)||/\\(?:usepackage|RequirePackage|RequirePackageWithOptions)\s*(?:\[[^\]]*\]\s*)?\{[^{}]*(?:\bfontspec\b|\bxeCJK\b|\bctex\b|\bluatexja\b)[^{}]*\}|\\(?:setmainfont|setCJKmainfont)\b/.test(preamble);
+ const cjk=/\\(?:usepackage|RequirePackage|RequirePackageWithOptions)\s*(?:\[[^\]]*\]\s*)?\{[^{}]*\bCJKutf8\b[^{}]*\}|\\begin\s*\{CJK\*?\}/.test(visible);
  const han=/\p{Script=Han}/u.test(visible);
- const lua=/\\(?:directlua|luadirect)\b|\\(?:usepackage|RequirePackage)\s*(?:\[[^\]]*\]\s*)?\{[^{}]*\bluatexja\b[^{}]*\}/.test(visible);
+ const lua=/\\(?:directlua|luadirect)\b|\\(?:usepackage|RequirePackage|RequirePackageWithOptions)\s*(?:\[[^\]]*\]\s*)?\{[^{}]*\bluatexja\b[^{}]*\}/.test(visible);
  return {full,className,unicode,cjk,han,lua,declared:declaredEngine(source)};
 }
 export function planTeX({source,mode,engine,template},convert,wrap,fallback,{allowLua=false,linked=[]}={}){
@@ -62,31 +62,45 @@ export function planTeX({source,mode,engine,template},convert,wrap,fallback,{all
  return {doc,engine:selected,exact,warnings};
 }
 
-// Only follow explicit root-relative references. Ignore unreferenced alternative chapters,
-// external packages, dynamic file names and magic comments in child files.
-export async function linkedEngineInfo(main,source,files,{limit=100,maxBytes=1024*1024,signal}={}){
+// Shared literal references from already filtered active TeX. No macro expansion,
+// conditional execution, search paths or implicit image extension selection.
+export function* literalReferences(visible){
+ const pattern=/\\(input|include|subfile|usepackage|RequirePackageWithOptions|RequirePackage|documentclass|LoadClassWithOptions|LoadClass|bibliography|addbibresource|bibliographystyle|includegraphics)(?![A-Za-z@])\*?\s*(?:\[[^\]]*\]\s*)?\{([^{}]+)\}|\\(input)\s+([^\s\\{}%#"']+)(?=\s|$)/g;
+ const listCommands=new Set(['usepackage','RequirePackage','RequirePackageWithOptions','bibliography']);
+ for(const m of visible.matchAll(pattern)){
+  const command=m[1]||m[3],argument=m[2]||m[4];
+  for(const raw of listCommands.has(command)?argument.split(','):[argument]){
+   const name=raw.trim().replace(/^(?:\.\/)+/,'');
+   if(!name||/[\\#{}:*?%"'\x00-\x1f\x7f]/.test(name)||name.startsWith('/')||name.split('/').some(x=>!x||x==='..'||x==='.'))continue;
+   yield {command,name};
+  }
+ }
+}
+const SOURCE_EXT={input:'.tex',include:'.tex',subfile:'.tex',documentclass:'.cls',LoadClass:'.cls',LoadClassWithOptions:'.cls',usepackage:'.sty',RequirePackage:'.sty',RequirePackageWithOptions:'.sty'};
+// Only follow explicit root-relative references; ignore unreferenced alternative chapters,
+// external packages, dynamic names and magic comments in child files.
+export async function linkedEngineInfo(main,source,files,{limit=100,maxBytes=1024*1024,maxTotalBytes=8*1024*1024,signal}={}){
  const seen=new Set([main]),queue=[[main,source]],linked=[],skipped=[];
+ let remaining=maxTotalBytes;
  while(queue.length){
   signal?.throwIfAborted();
-  const [,body]=queue.shift(),visible=activeTex(body);
-  // TeX also permits an unbraced literal \input filename followed by whitespace.
-  // Do not infer macro-built or quoted filenames, or unbraced arguments to LaTeX commands.
-  for(const m of visible.matchAll(/\\(input|include|usepackage|RequirePackage|documentclass|LoadClass)\s*(?:\[[^\]]*\]\s*)?\{([^{}]+)\}|\\(input)\s+([^\s\\{}%#"']+)(?=\s|$)/g)){
-   const command=m[1]||m[3],argument=m[2]||m[4];
-   const ext=['input','include'].includes(command)?'.tex':['documentclass','LoadClass'].includes(command)?'.cls':'.sty';
-   for(const raw of (ext==='.sty'?argument.split(','):[argument])){
-    const name=raw.trim().replace(/^\.\//,'');
-    if(!name||/[\\#{}:*?]/.test(name)||name.startsWith('/')||name.split('/').some(x=>!x||x==='..'||x==='.'))continue;
-    const path=[name,name+ext].find(x=>files.has(x));if(!path||seen.has(path))continue;
-    if(seen.size>=limit+1)throw Error('静态工程依赖扫描超过上限');
-    seen.add(path);const blob=files.get(path);
-    if(blob.size>maxBytes){skipped.push(path);continue}
-    try{
-     const text=new TextDecoder('utf-8',{fatal:true}).decode(await blob.arrayBuffer());
-     signal?.throwIfAborted();
-     linked.push({path,info:documentInfo(text)});queue.push([path,text]);
-    }catch(e){signal?.throwIfAborted();skipped.push(path)}
-   }
+  const [,body]=queue.shift();
+  for(const {command,name} of literalReferences(activeTex(body))){
+   const ext=SOURCE_EXT[command];if(!ext)continue;
+   // A class/package name without its suffix must resolve to the class/package,
+   // not an unrelated extensionless file. For input prefer an explicit filename.
+   const candidates=ext==='.tex'||name.endsWith(ext)?[name,name+ext]:[name+ext];
+   const path=candidates.find(x=>files.has(x));if(!path||seen.has(path))continue;
+   if(seen.size>=limit+1)throw Error('静态工程依赖扫描超过上限');
+   seen.add(path);const blob=files.get(path);
+   if(blob.size>maxBytes||blob.size>remaining){skipped.push(path);continue}
+   remaining-=blob.size;
+   try{
+    const bytes=await blob.arrayBuffer();signal?.throwIfAborted();
+    if(bytes.byteLength!==blob.size)throw Error('文件大小不一致');
+    const text=new TextDecoder('utf-8',{fatal:true}).decode(bytes);
+    linked.push({path,info:documentInfo(text)});queue.push([path,text]);
+   }catch(e){signal?.throwIfAborted();skipped.push(path)}
   }
  }
  return {linked,skipped};
