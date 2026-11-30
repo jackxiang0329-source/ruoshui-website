@@ -8,7 +8,7 @@ from urllib.request import urlopen, Request
 from urllib.error import HTTPError
 import unittest
 from pathlib import Path
-from texlive_server import FONT_GROUPS, FANDOL, REQUIRED, ELEGANT_CLASSES, git_blob_id, elegant_audit, build_index, font_audit, font_catalog, readiness, engine_index, ResourceServer
+from texlive_server import FONT_GROUPS, FANDOL, REQUIRED, ELEGANT_CLASSES, git_blob_id, elegant_audit, elegant_status_header, build_index, font_audit, font_catalog, readiness, engine_index, ResourceServer
 
 
 def record(name, face=0):
@@ -83,6 +83,17 @@ class FontAuditTests(unittest.TestCase):
             self.assertEqual(readiness(index, self.release, xe_index)["elegant"]["ElegantBook"]["classStatus"], "pinned")
             self.assertEqual(readiness(index, self.release)["elegant"]["ElegantBook"]["classStatus"], "different")
 
+    def test_elegant_header_states(self):
+        health = self.check()
+        self.assertEqual(elegant_status_header(health), "ElegantBook=missing,ElegantNote=missing,ElegantPaper=missing")
+        health["elegant"]["ElegantBook"] = {"classStatus": "pinned", "resourcesReady": True}
+        health["elegant"]["ElegantNote"] = {"classStatus": "pinned", "resourcesReady": False}
+        health["elegant"]["ElegantPaper"] = {"classStatus": "different", "resourcesReady": True}
+        self.assertEqual(elegant_status_header(health), "ElegantBook=pinned-ready,ElegantNote=pinned,ElegantPaper=different")
+        self.assertIsNone(elegant_status_header({}))
+        health["elegant"]["ElegantPaper"]["classStatus"] = "invalid\nheader"
+        self.assertIsNone(elegant_status_header(health))
+
     def test_missing_fandol(self):
         (self.root / "fonts" / FANDOL[0]).unlink()
         with self.assertRaisesRegex(ValueError, "Fandol"):
@@ -154,6 +165,7 @@ class FontAuditTests(unittest.TestCase):
                     base = f"http://127.0.0.1:{server.server_port}"
                     with urlopen(Request(base + "/0/rhmath-health.json", method="HEAD"), timeout=5) as response:
                         self.assertEqual(response.headers.get("X-RHMath-Engine-Routing"), "1" if complete else None)
+                        self.assertEqual(response.headers.get("X-RHMath-Elegant-Audit"), "ElegantBook=missing,ElegantNote=missing,ElegantPaper=missing")
                         self.assertEqual(response.read(), b"")
                     with urlopen(Request(base + "/xe/26/article.cls", method="HEAD"), timeout=5) as response:
                         self.assertEqual(response.headers.get("fileid"), "article.cls")

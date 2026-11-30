@@ -14,8 +14,22 @@ export function packageEndpoint(enabled,origin){
  if(typeof origin!=='string'||!(/^(?:https:\/\/(?:[a-z0-9.-]+|\[[0-9a-f:]+\])|http:\/\/(?:localhost|127\.0\.0\.1|\[::1\]))(?::[0-9]{1,5})?$/i.test(origin)))throw Error('按需宏包服务仅允许同源 HTTPS 或本机 HTTP');
  return origin+REMOTE_PACKAGE_PATH;
 }
+// 旧版服务没有此可选响应头时仍可使用；未知值不作就绪判断。
+export function elegantAuditSummary(header){
+ const templates=['ElegantBook','ElegantNote','ElegantPaper'];
+ const labels={missing:'类文件缺失',different:'类文件与固定原版不同',pinned:'原版类已匹配，字体条件未齐','pinned-ready':'所列原版类与字体条件通过'};
+ if(typeof header!=='string'||header.length>200)return 'Elegant 原版资源审计状态未知。';
+ const pairs=header.split(','),values=new Map();
+ if(pairs.length!==templates.length)return 'Elegant 原版资源审计状态未知。';
+ for(const item of pairs){
+  const [name,state,...extra]=item.split('=');
+  if(extra.length||!templates.includes(name)||!Object.hasOwn(labels,state)||values.has(name))return 'Elegant 原版资源审计状态未知。';
+  values.set(name,state);
+ }
+ return templates.map(name=>name+'：'+labels[values.get(name)]).join('；')+'。仅为资源审计，不代表实际编译通过。';
+}
 // HEAD only: fixed public resource names, no manuscript contents, no redirects.
-export async function probePackageService(origin,fetcher,signal,engine){
+export async function probePackageService(origin,fetcher,signal,engine,onAudit){
  if(!['xe','pdf','lua'].includes(engine))throw Error('按需资源预检需要明确编译引擎');
  const base=packageEndpoint(true,origin),options={method:'HEAD',cache:'no-store',credentials:'omit',redirect:'error',signal};
  const response=await fetcher(base+'/0/rhmath-health.json',options);
@@ -34,6 +48,7 @@ export async function probePackageService(origin,fetcher,signal,engine){
    ...['FandolSong-Regular','FandolSong-Bold','FandolHei-Regular','FandolHei-Bold','FandolKai-Regular','FandolFang-Regular'].map(name=>checkResource(47,name+'.otf',12))
   ]);
  }
+ if(typeof onAudit==='function')onAudit(elegantAuditSummary(response.headers.get('X-RHMath-Elegant-Audit')));
  return true;
 }
 export function compileOptions(snapshot,origin){

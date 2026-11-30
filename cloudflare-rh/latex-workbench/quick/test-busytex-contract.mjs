@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {runnerOptions,compileOptions,progressText,syncArtifact,standardPage,previewGeometry,previewPage,resultWarnings,boundedLog,resultReport,reusableResult,passReport,resultQualityWarnings,packageEndpoint,permitsLocalCache,REMOTE_PACKAGE_PATH,probePackageService,missingResources,missingFonts} from './busytex-contract.mjs';
+import {runnerOptions,compileOptions,progressText,syncArtifact,standardPage,previewGeometry,previewPage,resultWarnings,boundedLog,resultReport,reusableResult,passReport,resultQualityWarnings,packageEndpoint,permitsLocalCache,REMOTE_PACKAGE_PATH,probePackageService,missingResources,missingFonts,elegantAuditSummary} from './busytex-contract.mjs';
 const progress=()=>{},r=runnerOptions('extra',progress);
 assert.equal(r.engineMode,'combined');assert.deepEqual(r.preloadDataPackages,['/texlyre/core/busytex/texlive-extra.js']);assert.equal(r.onDownloadProgress,progress);assert.deepEqual(r.catalogDataPackages,[]);
 assert.throws(()=>runnerOptions('../bad',progress));
@@ -110,6 +110,20 @@ for(const [headers,status] of [[resourceHeaders,404],[{...resourceHeaders,fileid
  assert.equal(calls,2);
 }
 await assert.rejects(()=>probePackageService('https://example.org',async()=>{throw Error('must not fetch')},signal,'bad'));
+
+
+const auditHeader='ElegantBook=pinned-ready,ElegantNote=pinned,ElegantPaper=different';
+assert.ok(elegantAuditSummary(auditHeader).includes('ElegantBook：所列原版类与字体条件通过'));
+assert.ok(elegantAuditSummary(auditHeader).includes('ElegantNote：原版类已匹配，字体条件未齐'));
+assert.ok(elegantAuditSummary(auditHeader).includes('ElegantPaper：类文件与固定原版不同'));
+for(const value of [null,'','ElegantBook=missing','ElegantBook=missing,ElegantBook=missing,ElegantPaper=pinned','ElegantBook=missing,ElegantNote=ready,ElegantPaper=pinned','x'.repeat(201)])
+ assert.equal(elegantAuditSummary(value),'Elegant 原版资源审计状态未知。');
+let delivered=[];
+assert.equal(await probePackageService('https://example.org',async(url)=>url.endsWith('/rhmath-health.json')?response({...readyHeaders,'X-RHMath-Elegant-Audit':auditHeader}):response(resourceHeaders),signal,'pdf',info=>delivered.push(info)),true);
+assert.deepEqual(delivered,[elegantAuditSummary(auditHeader)]);
+delivered=[];
+await assert.rejects(()=>probePackageService('https://example.org',async(url)=>url.endsWith('/rhmath-health.json')?response({...readyHeaders,'X-RHMath-Elegant-Audit':auditHeader}):response(resourceHeaders,404),signal,'pdf',info=>delivered.push(info)));
+assert.equal(delivered.length,0);
 
 const missingLog="! LaTeX Error: File \x60rhmath-absent-test.sty' not found.\nType X to quit or <RETURN> to proceed,";
 assert.deepEqual(missingResources(missingLog),['rhmath-absent-test.sty']);

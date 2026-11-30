@@ -199,6 +199,20 @@ def readiness(index, release_file, elegant_index=None):
             "elegant": elegant_audit(index if elegant_index is None else elegant_index, audit, True)}
 
 
+def elegant_status_header(health):
+    """仅发布固定模板的有限状态，不暴露服务器路径或任意文件名。"""
+    statuses = []
+    for group in ELEGANT_CLASSES:
+        item = health.get("elegant", {}).get(group, {})
+        state = item.get("classStatus")
+        if state not in ("missing", "different", "pinned"):
+            return None
+        if state == "pinned" and item.get("resourcesReady") is True:
+            state = "pinned-ready"
+        statuses.append(group + "=" + state)
+    return ",".join(statuses)
+
+
 class ResourceHandler(BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass  # Avoid retaining manuscript-related lookup names.
@@ -221,6 +235,9 @@ class ResourceHandler(BaseHTTPRequestHandler):
             self.send_header("Content-Length", str(len(body)))
             self.send_header("X-RHMath-TexLive", "2026")
             self.send_header("X-RHMath-Resource-Protocol", "1")
+            elegant_status = elegant_status_header(health)
+            if elegant_status:
+                self.send_header("X-RHMath-Elegant-Audit", elegant_status)
             if all(self.server.engine_indexes.get(engine) for engine in ENGINE_TEX_ORDER):
                 self.send_header("X-RHMath-Engine-Routing", "1")
             self.send_header("Cache-Control", "no-store")

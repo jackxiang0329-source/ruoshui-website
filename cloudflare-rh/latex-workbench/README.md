@@ -248,3 +248,7 @@ XeLaTeX/LuaLaTeX 按需编译在原健康接口和 article.cls 检查之后，�
 ### Elegant 原版资源审计
 
 `--audit-fonts` 与健康接口新增 `elegant` 报告。对 XeLaTeX 实际路由选中的三个类文件计算 Git blob ID，与 `elegant-versions.json` 固定上游版本比较，状态为 missing / different / pinned；不改写或安装类文件。只有固定类文件、对应字体文件头及字体索引记录均通过时，`resourcesReady` 才为 true。该字段仅表示所列资源条件，不保证完整依赖、字体字形、许可证审计或实际编译成功。缺少 Elegant 不阻断普通工程启动；其他版本或自定义模板仍可由用户提供。测试中的合成类及字体不是真实 Elegant 资源。新增 Python unittest 检查版本清单一致性、Git blob 计算、字体门禁和 XeLaTeX 路由选择，待运行完整测试。
+
+### 工作台显示 Elegant 审计结果
+
+健康 HEAD 响应新增可选 `X-RHMath-Elegant-Audit`，仅包含三种固定模板的枚举状态。快速编译器在既有资源预检通过后展示结果；旧服务缺少该头、字段不完整或未知值均显示状态未知，不阻断普通编译。pinned-ready 仅表示上一轮规定的类文件、字体文件头与索引条件通过，不代表实际 PDF 编译成功；不自动切换模板、安装或替换字体。不发送工程文件名、不增加网络请求。新增 Python 健康响应回归与 JavaScript 解析/兼容性断言。
