@@ -8,6 +8,10 @@ export function sameCompileInput(a,b){
  for(const [path,file] of a.files)if(!b.files.has(path)||b.files.get(path)!==file)return false;
  return true;
 }
+// Both the main editor and the current dependency can queue a complete-project compile.
+export function idleCompileEligible({enabled,active,engineBusy,ioBusy,pendingZip,composingSource,composingChild,hidden,source}){
+ return !!enabled&&!active&&!engineBusy&&!ioBusy&&!pendingZip&&!composingSource&&!composingChild&&!hidden&&typeof source==='string'&&source.trim().length>0;
+}
 // Inject timer functions to allow deterministic regression tests.
 export function createIdleCompile({delay=4000,eligible,run,setTimer=setTimeout,clearTimer=clearTimeout}){
  let timer=null,epoch=0;
