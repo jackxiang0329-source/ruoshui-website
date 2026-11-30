@@ -81,3 +81,27 @@ export function searchProject(files, activePath, activeText, rawQuery) {
 
   return {results, scannedFiles, scannedBytes, skippedFiles, truncated};
 }
+
+// 使用与搜索相同的字面匹配规则。先完成全量检查，再返回独立的修改方案。
+// 不接受部分结果：只要存在跳过或截断的文件，便拒绝整次替换。
+export function planProjectReplacement(files,rawQuery,rawReplacement){
+  const query=String(rawQuery??"").trim(),replacement=String(rawReplacement??"");
+  if(replacement.length>240||/[\x00-\x1f\x7f]/.test(replacement))throw Error("替换内容最多 240 字符，不含换行或控制字符");
+  const found=searchProject(files,"","",query);
+  if(found.skippedFiles||found.truncated)throw Error("工程搜索有跳过文件或超过 500 处；为防止部分替换，请缩小搜索范围或处理文件编码和大小后重试");
+  const changes=new Map();
+  if(query===replacement||!found.results.length)return {changes,count:0};
+  const counts=new Map();
+  for(const hit of found.results)counts.set(hit.path,(counts.get(hit.path)||0)+1);
+  for(const [path,count] of counts){
+    const original=files.get(path),source=decoder.decode(original);
+    const parts=source.split(query);
+    if(parts.length-1!==count)throw Error("搜索和替换匹配数量不一致");
+    // 保留 UTF-8 BOM、CRLF、CR 与 LF；替换字符串中的 $& 等不作特殊解释。
+    const bom=original.length>=3&&original[0]===239&&original[1]===187&&original[2]===191;
+    const next=encoder.encode((bom?"\uFEFF":"")+parts.join(replacement));
+    if(next.byteLength>PROJECT_SEARCH_MAX_FILE_BYTES)throw Error("替换后的文件超过 1 MiB："+path);
+    changes.set(path,next);
+  }
+  return {changes,count:found.results.length};
+}

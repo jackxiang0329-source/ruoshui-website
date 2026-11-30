@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import {isProjectTextPath,searchProject,PROJECT_SEARCH_MAX_FILE_BYTES,PROJECT_SEARCH_MAX_TOTAL_BYTES,PROJECT_SEARCH_MAX_RESULTS} from "./project-search.mjs";
+import {isProjectTextPath,searchProject,planProjectReplacement,PROJECT_SEARCH_MAX_FILE_BYTES,PROJECT_SEARCH_MAX_TOTAL_BYTES,PROJECT_SEARCH_MAX_RESULTS} from "./project-search.mjs";
 const enc = new TextEncoder();
 const bytes = text => enc.encode(text);
 
@@ -66,3 +66,25 @@ const mixed=new Map([["settings.cfg",bytes("first\rsecond\r\nthird\nfourth marke
 const match=searchProject(mixed,"","","marker").results[0];
 assert.equal(match.line,4);assert.equal(match.column,8);assert.equal(match.offset,27);assert.equal(match.match,"marker");
 assert.equal(searchProject(mixed,"","","second").results[0].line,2);
+
+const replacementInput=new Map([
+ ["main.tex",bytes("\uFEFF\\ref{old}\r\n\\label{old}\r中文 old\n")],
+ ["sections/proof.tex",bytes("\\ref{old}\n")],
+ ["image.png",Uint8Array.of(0,255)]
+]);
+const replacementPlan=planProjectReplacement(replacementInput,"old","$&新");
+assert.equal(replacementPlan.count,4);
+assert.equal(replacementPlan.changes.size,2);
+const preserveDecoder=new TextDecoder("utf-8",{ignoreBOM:true});
+assert.equal(preserveDecoder.decode(replacementPlan.changes.get("main.tex")),"\uFEFF\\ref{$&新}\r\n\\label{$&新}\r中文 $&新\n");
+assert.equal(preserveDecoder.decode(replacementPlan.changes.get("sections/proof.tex")),"\\ref{$&新}\n");
+assert.equal(preserveDecoder.decode(replacementInput.get("main.tex")),"\uFEFF\\ref{old}\r\n\\label{old}\r中文 old\n");
+assert.equal(replacementPlan.changes.has("image.png"),false);
+assert.equal(planProjectReplacement(replacementInput,"old","old").count,0);
+assert.equal(planProjectReplacement(replacementInput,"absent","x").count,0);
+assert.equal(preserveDecoder.decode(planProjectReplacement(new Map([["main.tex",bytes("a+b a+b")]]),"a+b","").changes.get("main.tex"))," ");
+assert.throws(()=>planProjectReplacement(new Map([["bad.tex",Uint8Array.of(255)],["main.tex",bytes("old")]]),"old","new"),/拒绝|部分替换/);
+assert.throws(()=>planProjectReplacement(new Map([["main.tex",bytes("x ".repeat(501))]]),"x","y"),/500/);
+assert.throws(()=>planProjectReplacement(replacementInput,"old","a\nb"),/240/);
+assert.throws(()=>planProjectReplacement(replacementInput,"old","x".repeat(241)),/240/);
+assert.throws(()=>planProjectReplacement(new Map([["main.tex",bytes("x".repeat(PROJECT_SEARCH_MAX_FILE_BYTES))]]),"x".repeat(120),"a"),/500/);

@@ -6,7 +6,7 @@ import {incomingPaths,wrapperRoot,unwrapRows,chooseImportedMain} from "./project
 import {addProfile,readProfile} from "./project-profile.mjs";
 import {loadProject,saveProject,clearProject,revisionOf,autoPreference,hasUnsavedChanges} from "./persistence.mjs";
 import "./style.css";
-import {searchProject,isProjectTextPath} from "./project-search.mjs";
+import {searchProject,isProjectTextPath,planProjectReplacement} from "./project-search.mjs";
 import {bindSyncView} from "./sync-view.js";
 import {runnerOptions,compileOptions,progressText,syncArtifact,resultQualityWarnings,passReport,resultReport,reusableResult,permitsLocalCache,probePackageService} from "./busytex-contract.mjs";
 import {rememberResult,cachedResult,lastFullPdf,idleScheduler,needsFollowup,phaseDeadline,compileFailure,COMPILE_MS,auxSeed,auxResultOK,retainAux,trialAux,applyTrialAux,recommendChangedChapter,warmKey,warmPool} from "./compile-session.mjs";
@@ -48,6 +48,28 @@ async function navigateSource(path,line,column=1,match=null){
 async function openProjectSearchHit(index){if(job||loading)return;const hit=projectSearchHits[index];if(!hit)return;try{if(await navigateSource(hit.path,hit.line,hit.column,hit.match))status("已定位 "+hit.path+":"+hit.line+":"+hit.column)}catch(error){status(error.message)}}
 function runProjectSearch(){if(job||loading)return;try{save();const found=searchProject(files,editing,$("source").value,$("projectSearchQuery").value);projectSearchHits=found.results;const list=$("projectSearchResults");list.replaceChildren();for(let i=0;i<projectSearchHits.length;i++){const hit=projectSearchHits[i],item=document.createElement("li"),button=document.createElement("button");button.type="button";button.disabled=!!job||loading;button.textContent=hit.path+":"+hit.line+":"+hit.column+" — "+hit.excerpt;button.addEventListener("click",()=>void openProjectSearchHit(i));item.append(button);list.append(item)}const suffix=found.truncated?"；已达到 500 条显示上限":"";const skipped=found.skippedFiles?"；"+found.skippedFiles+" 个文件因大小或编码限制跳过":"";$("projectSearchInfo").textContent="找到 "+found.results.length+" 处；扫描 "+found.scannedFiles+" 个文本文件"+suffix+skipped+"。"}catch(error){clearProjectSearch(error.message)}}
 $("projectSearchButton").onclick=runProjectSearch;
+$("projectReplaceButton").onclick=()=>{
+ if(job||loading)return;
+ try{
+  save();
+  const query=$("projectSearchQuery").value, replacement=$("projectReplacement").value;
+  const plan=planProjectReplacement(files,query,replacement);
+  if(!plan.count){status("没有需要替换的匹配项");return}
+  const next=new Map(files);
+  for(const [path,bytes] of plan.changes)next.set(path,bytes);
+  validate([...next].map(([path,content])=>({path,content})),selected);
+  const names=[...plan.changes.keys()],summary=names.slice(0,12).join("、")+(names.length>12?" 等 "+names.length+" 个文件":"");
+  if(!confirm("将 "+names.length+" 个文件中的 "+plan.count+" 处字面匹配替换为 "+(replacement?JSON.stringify(replacement):"空文本（删除）")+"。\n文件："+summary+"\n此操作不能通过单文件撤销恢复；请先导出工程 ZIP。确认继续？"))return;
+  // 原工程仅在校验与确认均成功后一次性更新。
+  files=next;
+  resetChapterTrial();
+  if(plan.changes.has(editing))void editFile(editing);
+  clearProjectSearch("已替换 "+plan.count+" 处、"+names.length+" 个文件；请重新搜索。");
+  invalidate();schedulePersist();
+  status("全工程替换完成："+plan.count+" 处、"+names.length+" 个文件；请重新编译核验。");
+ }catch(error){status(error.message)}
+};
+
 $("projectSearchQuery").addEventListener("keydown",event=>{if(event.key==="Enter"){event.preventDefault();runProjectSearch()}});
 document.addEventListener("keydown",event=>{if((event.ctrlKey||event.metaKey)&&event.shiftKey&&!event.altKey&&event.key.toLowerCase()==="f"){event.preventDefault();$("projectSearchQuery").focus();$("projectSearchQuery").select()}});
 $("mathSnippet").replaceChildren(new Option("选择数学代码片段",""),...MATH_SNIPPETS.map(x=>new Option(x.label,x.id)));
@@ -129,7 +151,7 @@ function applyImportedSettings(source,profile=null){$("remotePackages").checked=
 function reset(){files=new Map([["main.tex",enc.encode(sample)]]);applyImportedSettings(sample);show("main.tex");clearOutput();status("样例就绪");schedulePersist()}
 $("autoSave").onchange=()=>{if(storageBlocked){setAuto(false);showSave("请先导出 ZIP 并刷新核对另一标签页的工程。");return}setAuto($("autoSave").checked);rememberPreference(localPersistenceEnabled);clearTimeout(persistTimer);if(localPersistenceEnabled)void persistNow(true);else showSave("自动保存已关闭，可手动保存或导出 ZIP。")};
 $("saveLocal").onclick=()=>{if(loading)return;if(storageBlocked){showSave("保存已暂停，请先导出 ZIP 并刷新核对。");return}clearTimeout(persistTimer);void persistNow(true)};
-function busy(on){if(on)auto.cancel();const writing=on&&!!job&&!loading;for(const k of ["folder","files","zip","exportZip","main","edit","compileScope","engine","collection","remotePackages","scanChapters","chapterTrial","retainAux","analyzeChanges","warmEngine","compile","reset","source","mathSnippet","insertSnippet","newPath","newFile","deleteFile","clearLocal","recommendProfile","autoSave","saveLocal","professionalToggle","forceCompile","autoCompile","includeProfile","projectSearchQuery","projectSearchButton"])$(k).disabled=on&&!(writing&&["source","mathSnippet","insertSnippet","saveLocal","autoCompile"].includes(k));professional?.setBusy(on&&!writing);for(const button of $("projectSearchResults").querySelectorAll("button"))button.disabled=on;for(const button of $("tree").querySelectorAll("button"))button.disabled=on;$("cancel").disabled=!on||!job}
+function busy(on){if(on)auto.cancel();const writing=on&&!!job&&!loading;for(const k of ["folder","files","zip","exportZip","main","edit","compileScope","engine","collection","remotePackages","scanChapters","chapterTrial","retainAux","analyzeChanges","warmEngine","compile","reset","source","mathSnippet","insertSnippet","newPath","newFile","deleteFile","clearLocal","recommendProfile","autoSave","saveLocal","professionalToggle","forceCompile","autoCompile","includeProfile","projectSearchQuery","projectSearchButton","projectReplacement","projectReplaceButton"])$(k).disabled=on&&!(writing&&["source","mathSnippet","insertSnippet","saveLocal","autoCompile"].includes(k));professional?.setBusy(on&&!writing);for(const button of $("projectSearchResults").querySelectorAll("button"))button.disabled=on;for(const button of $("tree").querySelectorAll("button"))button.disabled=on;$("cancel").disabled=!on||!job}
 async function load(list,folder){if(job||loading)return;loading=true;busy(true);try{save();const next=folder?new Map():new Map(files),incoming=incomingPaths(list,folder,pathOf);if(incoming.length>512||incoming.reduce((s,{file})=>s+file.size,0)>LIMIT)throw Error("导入超过上限");let projected=[...next.values()].reduce((s,b)=>s+b.byteLength,0);for(const {file:f,path:name} of incoming){if(next.has(name)&&!(next.size===1&&name==="main.tex"&&dec.decode(next.get(name))===sample))throw Error("文件已存在："+name);projected+=f.size-(next.get(name)?.byteLength||0);if(projected>LIMIT||(!next.has(name)&&next.size>=512))throw Error("合并后的工程超过上限");const bytes=new Uint8Array(await f.arrayBuffer());if(bytes.byteLength!==f.size)throw Error("文件大小发生变化");next.set(name,bytes)}const root=chooseImportedMain([...next].map(([path,content])=>({path,content})),selected,folder,chooseMain);validate([...next].map(([path,content])=>({path,content})),root);new TextDecoder("utf-8",{fatal:true}).decode(next.get(root));if(folder&&!confirm("导入目录将替换当前工程，是否继续？"))return;const previousEdit=editing;files=next;if(folder)applyImportedSettings(dec.decode(next.get(root)));show(root);if(!folder&&previousEdit&&files.has(previousEdit)&&previousEdit!==root)editFile(previousEdit);clearOutput();status("已导入 "+files.size+" 个文件");schedulePersist()}finally{loading=false;busy(false)}}
 for(const key of ["folder","files"])$(key).addEventListener("change",async e=>{try{await load(e.target.files,key==="folder")}catch(err){status(err.message)}finally{e.target.value=""}});
 $("main").addEventListener("change",()=>{try{save();const candidate=$("main").value;validate([...files].map(([path,content])=>({path,content})),candidate);new TextDecoder("utf-8",{fatal:true}).decode(files.get(candidate));selected=candidate;resetChapterTrial();scopeInfo();clearOutput();schedulePersist()}catch(e){$("main").value=selected;status(e.message)}});
