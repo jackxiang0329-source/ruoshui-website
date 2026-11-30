@@ -244,3 +244,7 @@ curl -fsS http://127.0.0.1:4173/rhmath-texlive/0/rhmath-health.json
 ### 中文基础资源 HTTP 预检
 
 XeLaTeX/LuaLaTeX 按需编译在原健康接口和 article.cls 检查之后，并行 HEAD 检查 ctexbook.cls、fontspec.sty、busytex-fontindex.txt 与六个 Fandol OTF；验证实际 HTTP 状态、fileid、MIME 和大小，仍共用原 8 秒预检预算。pdfLaTeX 保持原基础预检。仅请求固定公开资源名，不发送工程源码；预检失败明确报出资源名称，不静默切换引擎或模式。HEAD 只能证明资源端点可达及响应元数据符合要求，不能证明字形、字体族匹配、完整内容或真实编译成功。Elegant 专用字体仍待实际部署及实编验收。
+
+### Elegant 原版资源审计
+
+`--audit-fonts` 与健康接口新增 `elegant` 报告。对 XeLaTeX 实际路由选中的三个类文件计算 Git blob ID，与 `elegant-versions.json` 固定上游版本比较，状态为 missing / different / pinned；不改写或安装类文件。只有固定类文件、对应字体文件头及字体索引记录均通过时，`resourcesReady` 才为 true。该字段仅表示所列资源条件，不保证完整依赖、字体字形、许可证审计或实际编译成功。缺少 Elegant 不阻断普通工程启动；其他版本或自定义模板仍可由用户提供。测试中的合成类及字体不是真实 Elegant 资源。新增 Python unittest 检查版本清单一致性、Git blob 计算、字体门禁和 XeLaTeX 路由选择，待运行完整测试。

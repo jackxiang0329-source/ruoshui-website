@@ -1,5 +1,6 @@
 """Read-only BusyTeX resource endpoint; serve a trusted, immutable texmf-dist only."""
 import os
+import hashlib
 import json
 import re
 import stat
@@ -134,7 +135,55 @@ def font_audit(index, names=None):
     return report
 
 
-def readiness(index, release_file):
+# 与 elegant-versions.json 中固定上游 Git blob 一致；不修改原版类文件。
+ELEGANT_CLASSES = {
+    "ElegantBook": ("elegantbook.cls", "2a763da7d4fc4237df0861c9803fcd37031125f1"),
+    "ElegantNote": ("elegantnote.cls", "f1edb8d79916ce50418d3e600c94431e8eacd331"),
+    "ElegantPaper": ("elegantpaper.cls", "5f9d78c2dd33e724789dc4411b95327bea4ea64a"),
+}
+
+
+def git_blob_id(path):
+    if path is None:
+        return None
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        with os.fdopen(fd, "rb") as handle:
+            info = os.fstat(handle.fileno())
+            if not stat.S_ISREG(info.st_mode) or not 0 < info.st_size <= MAX_FILE:
+                return None
+            digest = hashlib.sha1(usedforsecurity=False)
+            digest.update(f"blob {info.st_size}\0".encode("ascii"))
+            remaining = info.st_size
+            while remaining:
+                data = handle.read(min(65536, remaining))
+                if not data:
+                    return None
+                digest.update(data)
+                remaining -= len(data)
+            if handle.read(1):
+                return None
+            return digest.hexdigest()
+    except OSError:
+        return None
+
+
+def elegant_audit(index, fonts, catalog_present):
+    result = {}
+    for group, (name, expected) in ELEGANT_CLASSES.items():
+        actual = git_blob_id(index.get(name))
+        status = "missing" if actual is None else "pinned" if actual == expected else "different"
+        font_report = fonts[group]
+        result[group] = {
+            "classFile": name,
+            "classStatus": status,
+            "fontCatalogChecked": catalog_present,
+            "resourcesReady": status == "pinned" and catalog_present and not font_report["missing"] and not font_report["unlisted"],
+        }
+    return result
+
+
+def readiness(index, release_file, elegant_index=None):
     with open(release_file, "rb") as handle:
         line = handle.readline(512).decode("ascii", errors="replace").strip()
     if not re.fullmatch(r"TeX Live \(https://tug\.org/texlive\) version 2026", line):
@@ -146,7 +195,8 @@ def readiness(index, release_file):
     audit = font_audit(index, names)
     if audit["Fandol"]["missing"] or audit["Fandol"]["unlisted"]:
         raise ValueError("Fandol font files or index records missing: " + ", ".join(audit["Fandol"]["missing"] + audit["Fandol"]["unlisted"]))
-    return {"protocol": 1, "release": 2026, "resources": len(index), "fontFaces": faces, "fonts": audit}
+    return {"protocol": 1, "release": 2026, "resources": len(index), "fontFaces": faces, "fonts": audit,
+            "elegant": elegant_audit(index if elegant_index is None else elegant_index, audit, True)}
 
 
 class ResourceHandler(BaseHTTPRequestHandler):
@@ -246,14 +296,16 @@ if __name__ == "__main__":
     root = os.environ.get("TEXMF_ROOT", "/texmf")
     collisions = {}
     index = build_index(root, collisions)
+    engine_indexes = {engine: engine_index(index, collisions, root, engine) for engine in ENGINE_TEX_ORDER}
     if sys.argv[1:] == ["--audit-fonts"]:
         names = font_catalog(index["busytex-fontindex.txt"])[0] if "busytex-fontindex.txt" in index else None
-        print(json.dumps({"resources": len(index), "catalogPresent": names is not None, "fonts": font_audit(index, names)}, indent=2))
+        audit = font_audit(index, names)
+        print(json.dumps({"resources": len(index), "catalogPresent": names is not None, "fonts": audit,
+                          "elegant": elegant_audit(engine_indexes["xe"], audit, names is not None)}, indent=2))
         raise SystemExit(0)
     if sys.argv[1:]:
         raise SystemExit("Unknown arguments")
-    health = readiness(index, os.environ.get("TEXLIVE_RELEASE_FILE", "/release-texlive.txt"))
+    health = readiness(index, os.environ.get("TEXLIVE_RELEASE_FILE", "/release-texlive.txt"), engine_indexes["xe"])
     print(f"Indexed {len(index)} resource names", flush=True)
-    engine_indexes = {engine: engine_index(index, collisions, root, engine) for engine in ENGINE_TEX_ORDER}
     with ResourceServer(("0.0.0.0", 8070), index, health, engine_indexes) as server:
         server.serve_forever()

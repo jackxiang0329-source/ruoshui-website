@@ -1,11 +1,14 @@
 """Resource audit tests: synthetic fixtures test protocol, not actual TeX compilation."""
 import tempfile
+import json
+import hashlib
+from unittest.mock import patch
 import threading
 from urllib.request import urlopen, Request
 from urllib.error import HTTPError
 import unittest
 from pathlib import Path
-from texlive_server import FONT_GROUPS, FANDOL, REQUIRED, build_index, font_audit, font_catalog, readiness, engine_index, ResourceServer
+from texlive_server import FONT_GROUPS, FANDOL, REQUIRED, ELEGANT_CLASSES, git_blob_id, elegant_audit, build_index, font_audit, font_catalog, readiness, engine_index, ResourceServer
 
 
 def record(name, face=0):
@@ -38,6 +41,47 @@ class FontAuditTests(unittest.TestCase):
         self.assertEqual(result["fonts"]["Fandol"], {"missing": [], "unlisted": []})
         for group in ("ElegantBook", "ElegantNote", "ElegantPaper"):
             self.assertEqual(result["fonts"][group]["missing"], list(FONT_GROUPS[group]))
+
+    def test_elegant_pins_match_manifest(self):
+        manifest = json.loads(Path(__file__).with_name("elegant-versions.json").read_text(encoding="utf-8"))
+        self.assertEqual(ELEGANT_CLASSES, {t["name"]: (t["classFile"], t["classBlob"]) for t in manifest["templates"]})
+
+    def test_class_blob_hash_and_optional_elegant(self):
+        name = ELEGANT_CLASSES["ElegantBook"][0]
+        path = self.root / "tex" / name
+        self.assertIsNone(git_blob_id(None))
+        self.assertEqual(self.check()["elegant"]["ElegantBook"]["classStatus"], "missing")
+        body = b"synthetic class fixture\n"
+        path.write_bytes(body)
+        expected = hashlib.sha1(f"blob {len(body)}\0".encode("ascii") + body, usedforsecurity=False).hexdigest()
+        self.assertEqual(git_blob_id(path), expected)
+        self.assertEqual(self.check()["elegant"]["ElegantBook"]["classStatus"], "different")
+        self.assertFalse(self.check()["elegant"]["ElegantBook"]["resourcesReady"])
+        with patch.dict(ELEGANT_CLASSES, {"ElegantBook": (name, expected)}):
+            audit = self.check()["elegant"]["ElegantBook"]
+            self.assertEqual(audit["classStatus"], "pinned")
+            self.assertFalse(audit["resourcesReady"])
+            for font in FONT_GROUPS["ElegantBook"]:
+                (self.root / "fonts" / font).write_bytes(b"OTTO" + bytes(8))
+            all_fonts = FANDOL + FONT_GROUPS["ElegantBook"]
+            self.catalog.write_text("busytex-fontindex 1\n" + "".join(map(record, all_fonts)), encoding="utf-8")
+            self.assertTrue(self.check()["elegant"]["ElegantBook"]["resourcesReady"])
+            self.assertFalse(elegant_audit(build_index(self.root), font_audit(build_index(self.root)), False)["ElegantBook"]["resourcesReady"])
+        path.write_bytes(b"")
+        self.assertIsNone(git_blob_id(path))
+
+    def test_elegant_audit_uses_xe_route(self):
+        for folder in ("latex", "xelatex"):
+            directory = self.root / "tex" / folder
+            directory.mkdir()
+            (directory / "elegantbook.cls").write_text(folder, encoding="ascii")
+        collisions = {}
+        index = build_index(self.root, collisions)
+        xe_index = engine_index(index, collisions, self.root, "xe")
+        expected = git_blob_id(xe_index["elegantbook.cls"])
+        with patch.dict(ELEGANT_CLASSES, {"ElegantBook": ("elegantbook.cls", expected)}):
+            self.assertEqual(readiness(index, self.release, xe_index)["elegant"]["ElegantBook"]["classStatus"], "pinned")
+            self.assertEqual(readiness(index, self.release)["elegant"]["ElegantBook"]["classStatus"], "different")
 
     def test_missing_fandol(self):
         (self.root / "fonts" / FANDOL[0]).unlink()
