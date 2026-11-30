@@ -190,7 +190,7 @@ $("remotePackages").onchange=async()=>{
  if(enabled){
   loading=true;busy(true);$("remoteInfo").textContent="检查同源资源服务…";
   const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),8000);
-  try{await probePackageService(location.origin,fetch,controller.signal,$("engine").value);$("remoteInfo").textContent="资源服务预检通过（不代表实际编译通过）。"}
+  try{await probePackageService(location.origin,fetch,controller.signal,$("engine").value);$("remoteInfo").textContent="资源服务基础文件预检通过；XeLaTeX/LuaLaTeX 额外检查中文宏包和 Fandol 字体可读取性（不代表实际编译通过）。"}
   catch(e){$("remotePackages").checked=false;$("remoteInfo").textContent="资源服务不可用，保留本地模式："+(e?.message||String(e));return}
   finally{clearTimeout(timer);loading=false;busy(false)}
  }else $("remoteInfo").textContent="按需资源服务关闭。";
@@ -296,7 +296,7 @@ async function compile(force=false){
     try{await probePackageService(location.origin,fetch,current.probe.signal,snapshot.settings.engine)}
     finally{current.probe=null}
     if(current.cancelled)throw Error("已停止");
-    $("remoteInfo").textContent="本次编译前资源服务预检通过。";
+    $("remoteInfo").textContent="本次编译前资源服务固定资源预检通过（不代表实际排版成功）。";
    }
    if(!existing){
     current.phase="initialize";current.deadline.start("initialize");status("加载真实 WebAssembly 引擎…");

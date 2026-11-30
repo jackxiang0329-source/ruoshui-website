@@ -20,8 +20,20 @@ export async function probePackageService(origin,fetcher,signal,engine){
  const base=packageEndpoint(true,origin),options={method:'HEAD',cache:'no-store',credentials:'omit',redirect:'error',signal};
  const response=await fetcher(base+'/0/rhmath-health.json',options);
  if(response.status!==200||response.headers.get('X-RHMath-TexLive')!=='2026'||response.headers.get('X-RHMath-Resource-Protocol')!=='1'||response.headers.get('X-RHMath-Engine-Routing')!=='1'||!/^application\/json(?:;|$)/i.test(response.headers.get('Content-Type')||''))throw Error('按需资源服务未就绪或协议不兼容（需要 TeX Live 2026 及三引擎路由）');
- const resource=await fetcher(base+'/'+engine+'/26/article.cls',options),size=resource.headers.get('Content-Length')||'';
- if(resource.status!==200||resource.headers.get('fileid')!=='article.cls'||!/^application\/octet-stream(?:;|$)/i.test(resource.headers.get('Content-Type')||'')||!/^[1-9][0-9]{0,8}$/.test(size)||Number(size)>64*1024*1024)throw Error('当前引擎的基础宏包读取预检失败：article.cls');
+ // First confirm the base class, then verify actual reachable fixed Chinese resources.
+ async function checkResource(format,name,minSize=1){
+  const resource=await fetcher(base+'/'+engine+'/'+format+'/'+name,options),size=resource.headers.get('Content-Length')||'';
+  if(resource.status!==200||resource.headers.get('fileid')!==name||!/^application\/octet-stream(?:;|$)/i.test(resource.headers.get('Content-Type')||'')||!/^[1-9][0-9]{0,8}$/.test(size)||Number(size)<minSize||Number(size)>64*1024*1024)throw Error('当前引擎的资源读取预检失败：'+name);
+ }
+ await checkResource(26,'article.cls');
+ if(engine!=='pdf'){
+  await Promise.all([
+   checkResource(26,'ctexbook.cls'),
+   checkResource(26,'fontspec.sty'),
+   checkResource(26,'busytex-fontindex.txt',18),
+   ...['FandolSong-Regular','FandolSong-Bold','FandolHei-Regular','FandolHei-Bold','FandolKai-Regular','FandolFang-Regular'].map(name=>checkResource(47,name+'.otf',12))
+  ]);
+ }
  return true;
 }
 export function compileOptions(snapshot,origin){

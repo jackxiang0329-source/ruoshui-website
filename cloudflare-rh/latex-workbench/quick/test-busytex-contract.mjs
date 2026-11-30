@@ -76,14 +76,29 @@ const readyHeaders={'X-RHMath-TexLive':'2026','X-RHMath-Resource-Protocol':'1','
 const resourceHeaders={'fileid':'article.cls','Content-Type':'application/octet-stream','Content-Length':'12'};
 const signal={};
 const response=(headers,status=200)=>({status,headers:{get:k=>headers[k]}});
+const chinesePaths=['26/ctexbook.cls','26/fontspec.sty','26/busytex-fontindex.txt',...['FandolSong-Regular','FandolSong-Bold','FandolHei-Regular','FandolHei-Bold','FandolKai-Regular','FandolFang-Regular'].map(name=>'47/'+name+'.otf')];
 for(const engine of ['xe','pdf','lua']){
- let calls=0;
+ const calls=[];
  assert.equal(await probePackageService('https://example.org',async(url,options)=>{
-  assert.equal(url,'https://example.org/rhmath-texlive/'+(calls++===0?'0/rhmath-health.json':engine+'/26/article.cls'));
+  calls.push(url);
   assert.equal(options.method,'HEAD');assert.equal(options.credentials,'omit');assert.equal(options.redirect,'error');assert.equal(options.cache,'no-store');assert.equal(options.signal,signal);
-  return response(calls===1?readyHeaders:resourceHeaders);
+  return response(calls.length===1?readyHeaders:{...resourceHeaders,fileid:url.split('/').at(-1),'Content-Length':'24'});
  },signal,engine),true);
- assert.equal(calls,2);
+ const prefix='https://example.org/rhmath-texlive/';
+ assert.deepEqual(calls,[prefix+'0/rhmath-health.json',prefix+engine+'/26/article.cls',...(engine==='pdf'?[]:chinesePaths.map(path=>prefix+engine+'/'+path))]);
+}
+for(const path of chinesePaths){
+ const name=path.split('/').at(-1);
+ await assert.rejects(()=>probePackageService('https://example.org',async(url)=>{
+  if(url.endsWith('/0/rhmath-health.json'))return response(readyHeaders);
+  return response({...resourceHeaders,fileid:url.split('/').at(-1),'Content-Length':'24'},url.endsWith('/'+path)?404:200);
+ },signal,'xe'),new RegExp(name.replaceAll('.','\\.')));
+}
+for(const [name,length] of [['busytex-fontindex.txt','17'],['FandolSong-Regular.otf','11']]){
+ await assert.rejects(()=>probePackageService('https://example.org',async(url)=>{
+  if(url.endsWith('/0/rhmath-health.json'))return response(readyHeaders);
+  return response({...resourceHeaders,fileid:url.split('/').at(-1),'Content-Length':url.endsWith('/'+name)?length:'24'});
+ },signal,'lua'),new RegExp(name.replaceAll('.','\\.')));
 }
 for(const status of [404,503,302])await assert.rejects(()=>probePackageService('https://example.org',async()=>response(readyHeaders,status),signal,'xe'));
 await assert.rejects(()=>probePackageService('https://example.org',async()=>response({}),signal,'xe'));
