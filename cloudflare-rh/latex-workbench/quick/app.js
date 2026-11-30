@@ -9,12 +9,13 @@ import "./style.css";
 import {searchProject,isProjectTextPath} from "./project-search.mjs";
 import {bindSyncView} from "./sync-view.js";
 import {runnerOptions,compileOptions,progressText,syncArtifact,resultQualityWarnings,passReport,resultReport,reusableResult,permitsLocalCache,probePackageService} from "./busytex-contract.mjs";
-import {rememberResult,cachedResult,idleScheduler,needsFollowup,phaseDeadline,compileFailure,COMPILE_MS,auxSeed,auxResultOK,retainAux,trialAux,applyTrialAux,recommendChangedChapter,warmKey,warmPool} from "./compile-session.mjs";
+import {rememberResult,cachedResult,lastFullPdf,idleScheduler,needsFollowup,phaseDeadline,compileFailure,COMPILE_MS,auxSeed,auxResultOK,retainAux,trialAux,applyTrialAux,recommendChangedChapter,warmKey,warmPool} from "./compile-session.mjs";
 const $=id=>document.getElementById(id),enc=new TextEncoder(),dec=new TextDecoder();
 $("compileBudget").textContent=String(COMPILE_MS/60000);
 const sample="\\documentclass{article}\n\\usepackage{amsmath}\n\\begin{document}\n\\[\\sum_{k=1}^n k=\\frac{n(n+1)}2.\\]\n\\end{document}\n";
 let files=new Map(),selected="",editing="",baseline="",job=null,urls=[],loading=false,persistTimer=null,persistQueue=Promise.resolve(),persistRevision=0,storedRevision=null,localPersistenceEnabled=true,storageBlocked=false,editGeneration=0,savedGeneration=0;
 let resultCache=null,auxBaseline=null,composing=false;
+const fullPdfHistory=lastFullPdf(url=>URL.revokeObjectURL(url));
 const warm=warmPool({dispose:terminate,onIdle:reason=>{$("warmInfo").textContent=reason==="retained"?"已保留一个空闲引擎；45 秒内最多再实编两次。":reason==="expired"?"空闲超时，已释放引擎。":"已释放空闲引擎。"}});
 $("warmEngine").onchange=()=>{warm.clear();$("warmInfo").textContent=$("warmEngine").checked?"热启动实验已开启；下次符合条件的实编后尝试保留。":"热启动关闭。"};
 const auto=idleScheduler({eligible:()=>!!$("autoCompile").checked&&!$("chapterTrial").value&&!job&&!loading&&!document.hidden&&!composing,generation:()=>editGeneration,run:()=>void compile(false)});
@@ -81,7 +82,16 @@ $("professionalToggle").onchange=()=>{if(job||loading)return;void refreshProfess
 function focusSource(from,to=from){if(professional)professional.focusRange(from,to);else{$("source").focus();$("source").setSelectionRange(from,to)}}
 const syncView=bindSyncView({root:$("syncPanel"),canvas:$("syncCanvas"),info:$("syncInfo"),prev:$("syncPrev"),next:$("syncNext"),forward:$("syncForward"),pageInput:$("pdfPage"),pageGo:$("pdfGo"),zoom:$("pdfZoom"),pointInfo:$("pointInfo"),navigationControls:{outlineButton:$("pdfOutlineLoad"),outlineList:$("pdfOutline"),outlineInfo:$("pdfOutlineInfo"),query:$("pdfQuery"),first:$("pdfFirst"),last:$("pdfLast"),searchButton:$("pdfSearch"),cancelButton:$("pdfSearchCancel"),results:$("pdfResults"),searchInfo:$("pdfSearchInfo")},currentSource:()=>({path:editing,line:professional?professional.line():$("source").value.slice(0,$("source").selectionStart).split("\n").length}),onSource:async p=>{try{if(await navigateSource(p.path,p.line))status("已近似定位 "+p.path+":"+p.line)}catch(e){status(e.message)}}});
 $("nativePreview").onchange=()=>{$("preview").hidden=!$("nativePreview").checked};
-function clearOutput(){$("warningList").replaceChildren();$("passInfo").textContent="";$("resourceProgress").textContent="";$("artifactInfo").textContent="";syncView.clear();for(const u of urls)URL.revokeObjectURL(u);urls=[];$("preview").removeAttribute("src");for(const k of ["download","synctex","logDownload"]){$(k).hidden=true;$(k).removeAttribute("href")}$("log").textContent="";$("diagnostics").replaceChildren()}
+function renderPreviousPdf(show){
+ const previous=show?fullPdfHistory.previous():null;
+ $("previousPdf").hidden=!previous;
+ for(const id of ["previousPdfOpen","previousPdfDownload"]){
+  if(previous)$(id).href=previous.url;else $(id).removeAttribute("href");
+ }
+ if(previous){$("previousPdfDownload").download=previous.name.replace(/\.pdf$/i,"-previous.pdf");$("previousPdfName").textContent=previous.name;}
+ else $("previousPdfName").textContent="";
+}
+function clearOutput(keepPrevious=false){$("warningList").replaceChildren();$("passInfo").textContent="";$("resourceProgress").textContent="";$("artifactInfo").textContent="";syncView.clear();$("preview").removeAttribute("src");for(const k of ["download","synctex","logDownload"]){$(k).hidden=true;$(k).removeAttribute("href")}for(const u of urls)URL.revokeObjectURL(u);urls=[];if(!keepPrevious)fullPdfHistory.clear();renderPreviousPdf(keepPrevious);$("log").textContent="";$("diagnostics").replaceChildren()}
 function save(){if(editing&&files.has(editing)&&editChanged(baseline,$("source").value)){const bytes=enc.encode($("source").value);const rows=[...files].map(([path,content])=>({path,content:path===editing?bytes:content}));validate(rows,selected);files.set(editing,bytes);baseline=$("source").value;}}
 function scopeInfo(){const plan=compilePathPlan([...files.keys()],selected,$("compileScope").value);$("compileRootInfo").textContent="编译根："+(plan.prefix||"工程根目录")+"；传入引擎："+plan.engineMain+(plan.excluded.length?"；本次不传入根目录外 "+plan.excluded.length+" 个文件（如有依赖请选工程根目录）。":"。");}
 function resetChapterTrial(){warm.clear();$("warmEngine").checked=false;$("warmInfo").textContent="热启动关闭。";auxBaseline=null;$("changeInfo").textContent="尚未分析相对于上次全文的修改。";$("retainAux").checked=false;$("auxInfo").textContent="辅助文件复用关闭。";$("chapterTrial").replaceChildren(new Option("全文编译",""));$("chapterInfo").textContent="点击识别章节可选主文件中的直接 include。"}
@@ -139,7 +149,7 @@ $("deleteFile").onclick=()=>{if(job||loading)return;try{
   const next=new Map(files);next.delete(path);validate([...next].map(([path,content])=>({path,content})),selected);
   files=next;show(selected);clearOutput();status("已删除 "+path);schedulePersist();
 }catch(e){status(e.message)}};
-function invalidate(){if(loading)return;$("changeInfo").textContent="工程或编译设置已修改；请重新分析。";clearOutput();status(job?"当前稿件已修改；正在编译旧快照，结果不会覆盖当前稿件。":"工程或编译设置已修改，请重新编译。")}
+function invalidate(){if(loading)return;$("changeInfo").textContent="工程或编译设置已修改；请重新分析。";clearOutput(true);status(job?"当前稿件已修改；正在编译旧快照，结果不会覆盖当前稿件。":"工程或编译设置已修改，请重新编译。")}
 $("source").addEventListener("input",()=>{clearProjectSearch("源码已修改，请重新搜索。");invalidate();schedulePersist();if(!composing)queueCompile()});
 $("remotePackages").onchange=async()=>{
  if(job||loading)return;warm.clear();
@@ -208,7 +218,12 @@ function publishResult(result,plan,reused=false,chapter="",auxUsed=false){
  const warnings=resultQualityWarnings(result);
  for(const warning of warnings){const li=document.createElement("li");li.textContent=warning.message;$("warningList").append(li)}
  if(!pdfOK(result)){const missing=warnings.filter(w=>w.code==="missing-resource");$("compileInfo").textContent=missing.length?"检测到 "+missing.length+" 个缺失文件；请查看编译警告，不自动替换或安装宏包。":"编译未生成有效 PDF；请查看实际引擎日志。";throw Error("编译失败，退出码："+(result?.exitCode??"未知")+"；请检查日志")}
- $("preview").src=blobLink("download",result.pdf,"application/pdf",chapter?"-partial.pdf":null);$("preview").hidden=!$("nativePreview").checked;
+ const pdfUrl=blobLink("download",result.pdf,"application/pdf",chapter?"-partial.pdf":null);
+ if(fullPdfHistory.remember(pdfUrl,$("download").download,chapter)){
+  // 全文 URL 归历史记录所有；当前预览与历史下载共享同一 URL，不重复保存 PDF。
+  urls=urls.filter(url=>url!==pdfUrl);renderPreviousPdf(false);
+ }else renderPreviousPdf(true);
+ $("preview").src=pdfUrl;$("preview").hidden=!$("nativePreview").checked;
  const sync=syncArtifact(result.synctex);if(sync){blobLink("synctex",sync.bytes,sync.mime,sync.suffix);$("artifactInfo").textContent="已返回真实 SyncTeX 文件；定位预览仍需解析成功。";}else $("artifactInfo").textContent="PDF 已生成，但引擎未返回 SyncTeX 数据；本次不能进行源码定位。";
  void syncView.open(result.pdf,sync?.bytes||null,plan);
  const reusable=reusableResult(result);
@@ -217,7 +232,7 @@ function publishResult(result,plan,reused=false,chapter="",auxUsed=false){
  $("compileInfo").textContent=reused?"未重新运行 TeX；可选择强制重新编译。":reusable?"本次真实引擎编译完成。":"PDF 可预览及下载，但日志待核验，不缓存本次结果。";
 }
 async function compile(force=false){
- auto.cancel();if(job||loading)return;clearOutput();let current;
+ auto.cancel();if(job||loading)return;clearOutput(true);let current;
  try{
   save();void persistNow();
   const previous=force||$("remotePackages").checked||$("chapterTrial").value||$("retainAux").checked?null:cachedResult(resultCache,editGeneration);

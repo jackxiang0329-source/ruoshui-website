@@ -16,6 +16,19 @@ export function cachedResult(cache,generation){
  if(!cache||cache.generation!==generation)return null;
  return {...cache,pdf:cache.pdf.slice(),synctex:cache.synctex?.slice()||null};
 }
+// 历史全文 PDF 与当前结果缓存分离，只保留一个对象 URL，不保存旧 SyncTeX。
+export function lastFullPdf(revoke){
+ let record=null;
+ function clear(){if(record){revoke(record.url);record=null}}
+ function remember(url,name,chapter=""){
+  if(chapter)return false;
+  if(typeof url!=="string"||!url||typeof name!=="string"||!name)throw Error("无效全文 PDF 记录");
+  if(record?.url!==url)clear();
+  record={url,name};return true;
+ }
+ function previous(){return record?{...record}:null}
+ return {remember,clear,previous};
+}
 export function idleScheduler({eligible,generation,run,setTimer=setTimeout,clearTimer=clearTimeout,delay=5000}){
  let timer=null,epoch=0;
  function cancel(){epoch++;if(timer!==null)clearTimer(timer);timer=null}

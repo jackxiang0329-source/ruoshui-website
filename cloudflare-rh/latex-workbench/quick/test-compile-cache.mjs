@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {rememberResult,cachedResult,MAX_RESULT,PHASE_LIMITS,phaseDeadline,compileFailure,auxSeed,auxResultOK,retainAux,trialAux,applyTrialAux,recommendChangedChapter,warmKey,warmPool,WARM_IDLE_MS,WARM_MAX_RUNS} from './compile-session.mjs';
+import {rememberResult,cachedResult,lastFullPdf,MAX_RESULT,PHASE_LIMITS,phaseDeadline,compileFailure,auxSeed,auxResultOK,retainAux,trialAux,applyTrialAux,recommendChangedChapter,warmKey,warmPool,WARM_IDLE_MS,WARM_MAX_RUNS} from './compile-session.mjs';
 const valid=()=>true,pdf=Uint8Array.of(37,80,68,70),sync=Uint8Array.of(1,2);
 const result={pdf,synctex:sync,log:'test'};
 const record=rememberResult(result,1,valid);
@@ -219,3 +219,21 @@ assert.equal(pool.keep({runner:r4,key,runs:1}),true);warmTimers.get(seqWarm).fn(
 assert.equal(disposed.at(-1),r4);assert.equal(notices.at(-1),'expired');pool.clear();assert.equal(disposed.length,3);
 assert.equal(pool.keep({runner:{id:5},key:null,runs:1}),false);
 console.log('Warm worker policy, lease ownership, expiration, stale timers and configuration isolation passed.');
+
+const revoked=[],history=lastFullPdf(url=>revoked.push(url));
+assert.equal(history.previous(),null);
+assert.equal(history.remember("blob:full1","main.pdf"),true);
+assert.deepEqual(history.previous(),{url:"blob:full1",name:"main.pdf"});
+assert.equal(history.remember("blob:partial","main-partial.pdf","chapters/a.tex"),false);
+assert.equal(history.previous().url,"blob:full1");
+assert.deepEqual(revoked,[]);
+history.previous().url="blob:tampered";
+assert.equal(history.previous().url,"blob:full1");
+assert.equal(history.remember("blob:full1","main.pdf"),true);
+assert.deepEqual(revoked,[]);
+assert.equal(history.remember("blob:full2","main.pdf"),true);
+assert.deepEqual(revoked,["blob:full1"]);
+history.clear();history.clear();
+assert.deepEqual(revoked,["blob:full1","blob:full2"]);
+assert.equal(history.previous(),null);
+assert.throws(()=>history.remember("","main.pdf"));
