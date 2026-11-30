@@ -5,24 +5,47 @@ export function pathOf(raw){const p=String(raw).normalize("NFC");if(p.length>240
 export function validate(files,main){if(!Array.isArray(files)||files.length<1||files.length>512)throw Error("工程文件数须为1至512");let bytes=0;const seen=new Set();for(const f of files){const p=pathOf(f.path);if(p!==f.path||seen.has(p.toLowerCase())||!(f.content instanceof Uint8Array))throw Error("重复路径或无效文件");const key=p.toLowerCase();for(const other of seen)if(key.startsWith(other+"/")||other.startsWith(key+"/"))throw Error("文件与目录路径冲突");seen.add(key);bytes+=f.content.byteLength;if(bytes>LIMIT)throw Error("工程超过64 MiB")}if(!/\.tex$/i.test(main)||!files.some(x=>x.path===main))throw Error("请选择主 .tex 文件");return bytes}
 export function pdfOK(r){return r?.success===true&&r.exitCode===0&&r.pdf instanceof Uint8Array&&r.pdf.length>1000&&String.fromCharCode(...r.pdf.subarray(0,5))==="%PDF-"&&String.fromCharCode(...r.pdf.subarray(-2048)).trimEnd().endsWith("%%EOF")}
 
-// 只提取已导入的工程文件，绝不把日志中的外部路径当作可打开文件。
-export function diagnostics(log,paths){
-  const known=new Map(paths.map(p=>[p.normalize("NFC"),p])),out=[],seen=new Set();
-  for(const row of String(log).slice(-150000).split(/\r?\n/)){
-    const m=row.match(/^\s*(.+?\.(?:tex|sty|cls|bib|bst|ltx)):(\d+):\s*(.+)$/i);
-    if(!m)continue;
-    const name=m[1].replace(/^\.\//,"").normalize("NFC"),path=known.get(name),line=Number(m[2]);
-    if(!path||!Number.isSafeInteger(line)||line<1||line>1000000)continue;
-    const message=m[3].trim().slice(0,300),key=path+":"+line+":"+message;
-    if(!message||seen.has(key))continue;
-    seen.add(key);out.push({path,line,message});if(out.length>=50)break;
+// 仅定位实际工程文件；保留首尾完整日志行，不从截断残片猜测路径。
+const DIAGNOSTIC_LIMIT=4*1024*1024,DIAGNOSTIC_PASS_LIMIT=256*1024;
+function diagnosticRows(log,limit){
+ const raw=String(log??"");
+ if(raw.length<=limit)return raw.split(/\r\n|\r|\n/);
+ const half=Math.floor(limit/2),head=raw.slice(0,half),tail=raw.slice(-half);
+ const a=Math.max(head.lastIndexOf("\n"),head.lastIndexOf("\r")),b=tail.search(/[\r\n]/);
+ return [...(a<0?[]:head.slice(0,a).split(/\r\n|\r|\n/)),...(b<0?[]:tail.slice(b+1).split(/\r\n|\r|\n/))];
+}
+export function diagnostics(log,paths,passes=[]){
+ const known=new Map(paths.filter(isProjectTextPath).map(p=>[p.normalize("NFC"),p])),out=[],seen=new Set();
+ function scan(raw,limit,pass=null){
+  for(const row of diagnosticRows(raw,limit)){
+   const m=row.match(/^\s*(?:"([^"\r\n]+)"|([^:\r\n]+)):(\d+):\s*(.+)$/);
+   if(!m)continue;
+   const name=(m[1]??m[2]).replace(/^\.\//,"").normalize("NFC"),path=known.get(name),line=Number(m[3]);
+   if(!path||!Number.isSafeInteger(line)||line<1||line>1000000)continue;
+   const message=m[4].trim().slice(0,300),key=path+":"+line+":"+message;
+   if(!message||seen.has(key))continue;
+   seen.add(key);out.push({path,line,message,...(pass===null?{}:{pass})});
+   if(out.length>=50)return;
   }
-  return out;
+ }
+ // 首先找失败轮次的真实错误，随后扫描汇总日志，再补充成功轮次；严格限制总扫描量。
+ const entries=Array.isArray(passes)?passes.slice(0,64):[];
+ for(let i=0;i<entries.length&&out.length<50;i++){
+  const entry=entries[i];
+  if(entry&&Number.isSafeInteger(entry.exit_code)&&entry.exit_code!==0&&typeof entry.log==="string")scan(entry.log,DIAGNOSTIC_PASS_LIMIT,i+1);
+ }
+ if(out.length<50)scan(log,DIAGNOSTIC_LIMIT);
+ for(let i=0;i<entries.length&&out.length<50;i++){
+  const entry=entries[i];
+  if(entry&&entry.exit_code===0&&typeof entry.log==="string")scan(entry.log,DIAGNOSTIC_PASS_LIMIT,i+1);
+ }
+ return out;
 }
 export function lineRange(source,line){
-  const s=String(source);if(!Number.isSafeInteger(line)||line<1)return null;
-  let start=0;for(let n=1;n<line;n++){const i=s.indexOf("\n",start);if(i<0)return null;start=i+1;}
-  const end=s.indexOf("\n",start);return [start,end<0?s.length:end];
+ const s=String(source);if(!Number.isSafeInteger(line)||line<1)return null;
+ const breaks=/\r\n|\r|\n/g;let start=0;
+ for(let n=1;n<line;n++){if(!breaks.exec(s))return null;start=breaks.lastIndex;}
+ const next=breaks.exec(s);return [start,next?next.index:s.length];
 }
 
 // 文件名必须是规范化相对路径；拒绝大小写碰撞和文件/目录前缀冲突。

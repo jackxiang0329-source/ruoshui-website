@@ -166,3 +166,20 @@ assert.deepEqual(environmentHints("\\catcode123=12\n\\end{align}"),[]);
 assert.deepEqual(environmentHints('x'.repeat(256*1024+1)),[]);
 assert.ok(environmentCloseEdit("\\begin{proof}","\\begin{proof}".length));
 console.log('Explicit math snippets, offset-preserving environment hints and conservative closure passed.');
+
+// 大型书稿：首个错误不能因日志很长而被遗漏；只定位实际工程路径。
+const bigLog="main.tex:8: first failure\n"+"x".repeat(5*1024*1024)+"\n./sections/proof.tex:99: final failure";
+assert.deepEqual(diagnostics(bigLog,["main.tex","sections/proof.tex"]).map(x=>[x.path,x.line]),[["main.tex",8],["sections/proof.tex",99]]);
+assert.deepEqual(diagnostics('"章节/证明.tex":12: Undefined control sequence\r./local.cfg:5: bad setting\r\n/etc/main.tex:6: external\n../main.tex:1: external\nimage.png:1: resource',["章节/证明.tex","local.cfg","main.tex","image.png"]).map(x=>[x.path,x.line]),[["章节/证明.tex",12],["local.cfg",5]]);
+const passDiagnostics=diagnostics("main.tex:3: final message\nmain.tex:4: failure",["main.tex"],[
+ {exit_code:0,log:"main.tex:2: early warning"},
+ {exit_code:1,log:"main.tex:4: failure"},
+ {exit_code:0,log:"main.tex:3: final message"}
+]);
+assert.deepEqual(passDiagnostics.map(x=>[x.line,x.pass??null]),[[4,2],[3,null],[2,1]]);
+assert.equal(diagnostics(Array.from({length:80},(_,i)=>"main.tex:"+(i+1)+": warning").join("\n"),["main.tex"]).length,50);
+assert.deepEqual(lineRange("a\r\n中文\rb\n",2),[3,5]);
+assert.deepEqual(lineRange("a\r\n中文\rb\n",3),[6,7]);
+assert.deepEqual(lineRange("a\r\n中文\rb\n",4),[8,8]);
+assert.equal(lineRange("a\r\n中文\rb\n",5),null);
+assert.equal(checkNewPath("latex/local.cfg",["main.tex"]),"latex/local.cfg");

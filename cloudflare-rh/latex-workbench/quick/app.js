@@ -188,9 +188,9 @@ $("chapterTrial").onchange=()=>{
  auto.cancel();$("autoCompile").checked=false;editGeneration++;resultCache=null;invalidate();
  $("chapterInfo").textContent=$("chapterTrial").value?"仅试编 "+$("chapterTrial").value+"；编号、引用、目录、文献和索引可能不完整，结果不缓存。":"已恢复全文编译。";
 };
-function renderDiagnostics(log,plan){
-  const nodes=restoreCompilePaths(diagnostics(log,plan.enginePaths),plan).map(d=>{
-    const button=document.createElement("button");button.type="button";button.textContent=d.path+":"+d.line+" — "+d.message;
+function renderDiagnostics(log,plan,passes){
+  const nodes=restoreCompilePaths(diagnostics(log,plan.enginePaths,passes),plan).map(d=>{
+    const button=document.createElement("button");button.type="button";button.textContent=(d.pass?"第 "+d.pass+" 轮 · ":"")+d.path+":"+d.line+" — "+d.message;
     button.addEventListener("click",async()=>{try{if(await navigateSource(d.path,d.line))status("已定位 "+d.path+":"+d.line)}catch(e){status(e.message)}});
     const li=document.createElement("li");li.append(button);return li;
   });$("diagnostics").replaceChildren(...nodes);
@@ -204,7 +204,7 @@ function publishResult(result,plan,reused=false,chapter="",auxUsed=false){
  const report=resultReport(result),log=report.log,passes=passReport(result.logs);
  $("passInfo").textContent=reused?(result.passSummary||"缓存未包含逐轮记录。"):(passes.text||"引擎未返回逐轮记录。");
  $("log").textContent=(report.truncated?"日志或错误信息过长，下载亦为节选。\n":report.previewTruncated?"页面显示日志首尾，下载获取完整保留日志。\n":"")+report.preview;
- if(report.download||passes.text)blobLink("logDownload",report.download+(passes.text?"\n\n[编译轮次]\n"+passes.text:""),"text/plain;charset=utf-8");renderDiagnostics(log,plan);
+ if(report.download||passes.text)blobLink("logDownload",report.download+(passes.text?"\n\n[编译轮次]\n"+passes.text:""),"text/plain;charset=utf-8");renderDiagnostics(log,plan,result.logs);
  const warnings=resultQualityWarnings(result);
  for(const warning of warnings){const li=document.createElement("li");li.textContent=warning.message;$("warningList").append(li)}
  if(!pdfOK(result)){const missing=warnings.filter(w=>w.code==="missing-resource");$("compileInfo").textContent=missing.length?"检测到 "+missing.length+" 个缺失文件；请查看编译警告，不自动替换或安装宏包。":"编译未生成有效 PDF；请查看实际引擎日志。";throw Error("编译失败，退出码："+(result?.exitCode??"未知")+"；请检查日志")}
