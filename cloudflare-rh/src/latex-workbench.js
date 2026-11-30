@@ -2,7 +2,7 @@ import { SiglumCompiler } from '@siglum/engine/compiler';
 import {createEngineGate,singleOperationCompiler,engineStage} from './latex-engine-gate.js';
 import {compileInSession} from './latex-session-client.js';
 import { prepareLatexSource, latexFromReply, latexEngine } from '../../src/services/markdown/latexExport.ts';
-import { checkReplyFormulas, latexProblem, isTemporaryLatexFailure } from '../../src/services/markdown/latexPreflight.ts';
+import { checkReplyFormulas, latexProblem } from '../../src/services/markdown/latexPreflight.ts';
 import { latexRuntimeOrigin, latexRuntimeRelease } from '../../src/services/latexRuntime.ts';
 
 const $=id=>document.getElementById(id);
@@ -16,7 +16,7 @@ import {bindAdvanced} from './latex-advanced.js';
 import {suggestProjectProfile} from '../latex-workbench/quick/policy.mjs';
 import {runtimeProbe,runRuntimeCases,probeWasm,PINNED_MANIFEST_SHA256} from './latex-health.js';
 import {extractProbePdfText} from './latex-probe-pdf.js';
-import {compileAdvice,needsArphic} from './latex-diagnose.js';
+import {compileAdvice,needsArphic,runCompileAttempts} from './latex-diagnose.js';
 import {engineReport} from './latex-log.js';
 import {searchProject,indexProject,planLiteralReplacement,canUndoProjectReplacement} from './latex-index.js';
 import {planTeX,linkedEngineInfo} from './latex-source-plan.js';
@@ -94,7 +94,7 @@ function clearResult(){
  $('preview').hidden=true;$('preview').removeAttribute('src');$('pdfActions').hidden=true;
  $('pdfDownload').removeAttribute('href');$('pdfOpen').removeAttribute('href');
  if(pdfUrl)URL.revokeObjectURL(pdfUrl);pdfUrl=null;pdfFile=null;
- logText='';logDownloadText='';$('logLimitInfo').textContent='';$('compileAdvice').replaceChildren();$('diagnostics').replaceChildren();$('diagnosticSummary').textContent='';$('log').textContent='暂无日志。';$('downloadLog').disabled=true;
+ logText='';logDownloadText='';$('retryReport').textContent='';$('logLimitInfo').textContent='';$('compileAdvice').replaceChildren();$('diagnostics').replaceChildren();$('diagnosticSummary').textContent='';$('log').textContent='暂无日志。';$('downloadLog').disabled=true;
 }
 function invalidate(group=null){trackProjectHistory(group);$('checkpointDiff').textContent='';clearReplacementUndo();editGeneration++;idleCompile.cancel();clearIndex();$('projectNotes').replaceChildren();clearResult();status(active&&!active.probe?'正在编译旧快照；当前稿件有新修改，旧结果不会覆盖新稿件。':'稿件或项目已更新，请重新编译。旧 PDF 仅可在上次成功结果区下载。');scheduleSave();editor?.refresh()}
 function showAdvice(error,log){const root=$('compileAdvice');root.replaceChildren();for(const item of compileAdvice(error,log)){const li=document.createElement('li');li.textContent=item.text;root.append(li)}}
@@ -563,13 +563,7 @@ async function compileProject(force=false){
   job.abort.signal.throwIfAborted();
   const arphic=p.engine==='pdflatex'&&needsArphic([p.doc,...Object.entries(additionalFiles).filter(([name,bytes])=>/\.(?:tex|ltx|sty|cls)$/i.test(name)&&bytes.byteLength<=MAX_MAIN).map(([,bytes])=>new TextDecoder().decode(bytes))]);
   const attempt=()=>{status('正在使用 '+p.engine+' 编译 '+(resultIsCurrent(job,active,editGeneration)?'当前':'旧')+'源码快照…');return runEngine(job,{source:p.doc,engine:p.engine,mainFile:p.name,additionalFiles,arphic})};
-  let result;
-  for(let i=0;i<2;i++){
-   try{result=await attempt()}catch(e){job.abort.signal.throwIfAborted();result={success:false,error:e?.message||String(e),log:''}}
-   job.abort.signal.throwIfAborted();
-   if(result.success||i===1||!isTemporaryLatexFailure(String(result.error||'')))break;
-   status('编译资源暂时不可用，正在重建引擎并重试一次…');
-  }
+  const {result,firstFailure}=await runCompileAttempts(attempt,{signal:job.abort.signal,isCurrent:()=>resultIsCurrent(job,active,editGeneration),onRetry:()=>status('检测到暂时性资源故障，正在重建引擎并重试一次…')});
   if(active!==job)return;
   const quality=assessCompileLog(result.log,result.error);
   if(!resultIsCurrent(job,active,editGeneration)){
@@ -578,6 +572,7 @@ async function compileProject(force=false){
    return;
   }
   showLog(result.log,p.doc,result.error);showAdvice(result.error,result.log);
+  if(firstFailure){const text='第一次编译的资源故障（独立节选，不用于最终日志质量判定）：\n'+(firstFailure.error||'未返回错误信息')+'\n'+firstFailure.log;$('retryReport').textContent=text;logDownloadText+='\n\n'+text;$('logDetails').open=true}
   if(!result.success){$('logDetails').open=true;status('编译失败：'+latexProblem(result.error,result.log||''));return}
   const bytes=result.pdf;if(!pdfValid(bytes))throw Error('引擎未返回完整 PDF 文件。');
   displayPdf(bytes,p.name,result.syncTexData,identity);

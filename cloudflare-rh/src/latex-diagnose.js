@@ -40,3 +40,28 @@ export function validPage(value,total){
  if(!/^\d+$/.test(String(value).trim()))return null;
  const n=Number(value);return Number.isSafeInteger(n)&&n>=1&&n<=total?n:null;
 }
+
+// Retry only a known transport/initialization failure, never a known TeX or capacity error.
+export function retryableResourceFailure(result){
+ if(!result||result.success)return false;
+ const error=logExcerpt(result.error,12000).text,log=logExcerpt(result.log,400000).text,input=error+'\n'+log;
+ if(missingResources(input).length||missingFonts(input).length||
+ /Undefined control sequence|LaTeX Error:|(?:Package|Class) [^\r\n]+ Error:|Emergency stop|Runaway argument|Missing character:|TeX capacity exceeded|out of memory|memory access out of bounds|allocation failed|fontspec Error|requires (?:either |only )?(?:xe|lua)tex/i.test(input))return false;
+ const transport=/failed to fetch|fetch failed|network error|network request failed|failed to (?:load|download|decompress)|WebAssembly\.(?:CompileError|LinkError)|worker (?:init|error)|未能下载|中文字体下载失败|HTTP\s+(?:408|429|50[0234])\b/i;
+ // Explicit error timeouts can be retryable only when related to loading resources.
+ return transport.test(error)||transport.test(log)||/(?:fetch|download|network|worker init|资源加载|下载)[^\r\n]{0,100}(?:timeout|timed?\s*out|超时)/i.test(error);
+}
+export async function runCompileAttempts(attempt,{signal,isCurrent,onRetry=()=>{}}){
+ let firstFailure=null;
+ for(let i=0;i<2;i++){
+  signal.throwIfAborted();
+  let result;
+  try{result=await attempt()}catch(e){signal.throwIfAborted();result={success:false,error:e?.message||String(e),log:''}}
+  signal.throwIfAborted();
+  if(i===1||!isCurrent()||!retryableResourceFailure(result))return {result,firstFailure};
+  firstFailure={error:logExcerpt(result.error,2000).text,log:logExcerpt(result.log,8000).text};
+  onRetry(); // An obsolete or cancelled job must not start a second engine.
+  signal.throwIfAborted();
+  if(!isCurrent())return {result,firstFailure:null};
+ }
+}
