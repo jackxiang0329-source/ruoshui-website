@@ -4,6 +4,9 @@ export const PROJECT_SEARCH_MAX_FILE_BYTES = 1024 * 1024;
 export const PROJECT_SEARCH_MAX_TOTAL_BYTES = 16 * 1024 * 1024;
 export const PROJECT_SEARCH_MAX_RESULTS = 500;
 const TEXT_EXTENSIONS = new Set(["tex","ltx","cls","sty","bib","bst","tikz","txt","md","csv","cfg","def","clo","ldf","bbx","cbx","lbx","dbx"]);
+export function isProjectTextPath(path) {
+  return typeof path === "string" && /\.[^.\/]+$/.test(path) && TEXT_EXTENSIONS.has(path.slice(path.lastIndexOf(".")+1).toLowerCase());
+}
 const encoder = new TextEncoder();
 const decoder = new TextDecoder("utf-8", {fatal: true});
 
@@ -14,13 +17,12 @@ export function searchProject(files, activePath, activeText, rawQuery) {
     throw Error("请输入 1—120 个不含换行或控制字符的搜索内容");
   }
 
-  const extension = path => path.slice(path.lastIndexOf(".") + 1).toLowerCase();
   const results = [];
   let scannedFiles = 0, scannedBytes = 0, skippedFiles = 0, truncated = false;
   const rows = [...files].sort(([a], [b]) => a.localeCompare(b));
 
   for (const [path, bytes] of rows) {
-    if (!TEXT_EXTENSIONS.has(extension(path))) continue;
+    if (!isProjectTextPath(path)) continue;
     let source, size;
     if (path === activePath) {
       source = String(activeText ?? "");
@@ -45,10 +47,12 @@ export function searchProject(files, activePath, activeText, rawQuery) {
 
     let lineNumber = 1, lineStart = 0;
     while (lineStart <= source.length) {
-      const newline = source.indexOf("\n", lineStart);
-      const lineEnd = newline < 0 ? source.length : newline;
-      const rawLine = source.slice(lineStart, lineEnd);
-      const line = rawLine.endsWith("\r") ? rawLine.slice(0, -1) : rawLine;
+      // Preserve original byte-decoded string offsets, but match textarea line numbering.
+      const breaks = /\r\n|\r|\n/g;
+      breaks.lastIndex = lineStart;
+      const newline = breaks.exec(source);
+      const lineEnd = newline ? newline.index : source.length;
+      const line = source.slice(lineStart, lineEnd);
       let position = 0;
       while ((position = line.indexOf(query, position)) !== -1) {
         if (results.length >= PROJECT_SEARCH_MAX_RESULTS) {
@@ -63,12 +67,13 @@ export function searchProject(files, activePath, activeText, rawQuery) {
           column: position + 1,
           offset: lineStart + position,
           matchLength: query.length,
+          match: query,
           excerpt: (start ? "…" : "") + line.slice(start, end) + (end < line.length ? "…" : "")
         });
         position += Math.max(1, query.length);
       }
-      if (truncated || newline < 0) break;
-      lineStart = newline + 1;
+      if (truncated || !newline) break;
+      lineStart = breaks.lastIndex;
       lineNumber++;
     }
     if (truncated) break;

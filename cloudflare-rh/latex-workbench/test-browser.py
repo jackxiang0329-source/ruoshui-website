@@ -133,6 +133,24 @@ with sync_playwright() as p:
     page.locator("#projectSearchResults button").first.click()
     expect(page.locator("#status")).to_contain_text("已定位 main.tex:1:")
     assert page.locator("#source").evaluate("(el)=>el.value.slice(el.selectionStart,el.selectionEnd)")=="ProfessionalEditorMarker"
+    # Configuration files use the same searchable and editable extension policy.
+    page.locator("#files").set_input_files({"name":"local.cfg","mimeType":"text/plain","buffer":b"FirstLine\rSecondConfigMarker\r\nThirdLine"})
+    expect(page.locator("#status")).to_have_text("已导入 2 个文件")
+    expect(page.locator("#tree .tree-file").filter(has_text="local.cfg")).to_be_visible()
+    page.fill("#projectSearchQuery","SecondConfigMarker")
+    page.click("#projectSearchButton")
+    page.locator("#projectSearchResults button").filter(has_text="local.cfg:2:1").click()
+    expect(page.locator("#status")).to_contain_text("已定位 local.cfg:2:1")
+    expect(page.locator("#edit")).to_have_value("local.cfg")
+    assert page.locator("#source").evaluate("(el)=>el.value.slice(el.selectionStart,el.selectionEnd)")=="SecondConfigMarker"
+    with page.expect_download() as config_zip:
+        page.click("#exportZip")
+    with zipfile.ZipFile(config_zip.value.path()) as archive:
+        assert archive.read("local.cfg")==b"FirstLine\rSecondConfigMarker\r\nThirdLine"
+    page.click("#deleteFile")
+    expect(page.locator("#edit")).to_have_value("main.tex")
+    expect(page.locator("#status")).to_have_text("已删除 local.cfg")
+    expect(page.locator("#professionalHost .cm-content")).to_be_visible(timeout=30000)
     if args.mode=="editor":
         page.uncheck("#professionalToggle")
         expect(page.locator("#source")).to_be_visible()

@@ -6,7 +6,7 @@ import {incomingPaths,wrapperRoot,unwrapRows,chooseImportedMain} from "./project
 import {addProfile,readProfile} from "./project-profile.mjs";
 import {loadProject,saveProject,clearProject,revisionOf,autoPreference,hasUnsavedChanges} from "./persistence.mjs";
 import "./style.css";
-import {searchProject} from "./project-search.mjs";
+import {searchProject,isProjectTextPath} from "./project-search.mjs";
 import {bindSyncView} from "./sync-view.js";
 import {runnerOptions,compileOptions,progressText,syncArtifact,resultQualityWarnings,passReport,resultReport,reusableResult,permitsLocalCache,probePackageService} from "./busytex-contract.mjs";
 import {rememberResult,cachedResult,idleScheduler,needsFollowup,phaseDeadline,compileFailure,COMPILE_MS,auxSeed,auxResultOK,retainAux,trialAux,applyTrialAux,recommendChangedChapter,warmKey,warmPool} from "./compile-session.mjs";
@@ -31,9 +31,20 @@ function showSave(message){$("saveInfo").textContent=message}
 function setAuto(on){localPersistenceEnabled=on;$("autoSave").checked=on;}
 function pauseStorage(error){storageBlocked=true;setAuto(false);clearTimeout(persistTimer);showSave("自动保存已暂停："+error.message+"；请导出 ZIP，再刷新核对。");}
 function status(s){$("status").textContent=s}
-let professional=null,professionalEpoch=0,projectSearchHits=[];
+let professional=null,professionalEpoch=0,projectSearchHits=[],navigationEpoch=0;
 function clearProjectSearch(message=""){projectSearchHits=[];$("projectSearchResults").replaceChildren();$("projectSearchInfo").textContent=message}
-async function openProjectSearchHit(index){if(job||loading)return;const hit=projectSearchHits[index];if(!hit)return;try{save();if(hit.path!==editing)await editFile(hit.path);const range=lineRange($("source").value,hit.line);if(!range)throw Error("搜索结果行号已失效，请重新搜索");const from=range[0]+hit.column-1;focusSource(from,Math.min(range[1],from+hit.matchLength));status("已定位 "+hit.path+":"+hit.line+":"+hit.column)}catch(error){status(error.message)}}
+async function navigateSource(path,line,column=1,match=null){
+ if(job||loading)return false;
+ save();const generation=editGeneration,pending=path===editing?null:editFile(path),epoch=++navigationEpoch;
+ if(pending)await pending;
+ if(epoch!==navigationEpoch||generation!==editGeneration||path!==editing||job||loading)return false;
+ const source=$("source").value,range=lineRange(source,line);
+ if(!range)throw Error("定位行号已失效，请重新检查");
+ const from=range[0]+column-1,to=match===null?range[1]:from+match.length;
+ if(from>range[1]||to>range[1]||(match!==null&&source.slice(from,to)!==match))throw Error("搜索结果已失效，请重新搜索");
+ focusSource(from,to);return true;
+}
+async function openProjectSearchHit(index){if(job||loading)return;const hit=projectSearchHits[index];if(!hit)return;try{if(await navigateSource(hit.path,hit.line,hit.column,hit.match))status("已定位 "+hit.path+":"+hit.line+":"+hit.column)}catch(error){status(error.message)}}
 function runProjectSearch(){if(job||loading)return;try{save();const found=searchProject(files,editing,$("source").value,$("projectSearchQuery").value);projectSearchHits=found.results;const list=$("projectSearchResults");list.replaceChildren();for(let i=0;i<projectSearchHits.length;i++){const hit=projectSearchHits[i],item=document.createElement("li"),button=document.createElement("button");button.type="button";button.disabled=!!job||loading;button.textContent=hit.path+":"+hit.line+":"+hit.column+" — "+hit.excerpt;button.addEventListener("click",()=>void openProjectSearchHit(i));item.append(button);list.append(item)}const suffix=found.truncated?"；已达到 500 条显示上限":"";const skipped=found.skippedFiles?"；"+found.skippedFiles+" 个文件因大小或编码限制跳过":"";$("projectSearchInfo").textContent="找到 "+found.results.length+" 处；扫描 "+found.scannedFiles+" 个文本文件"+suffix+skipped+"。"}catch(error){clearProjectSearch(error.message)}}
 $("projectSearchButton").onclick=runProjectSearch;
 $("projectSearchQuery").addEventListener("keydown",event=>{if(event.key==="Enter"){event.preventDefault();runProjectSearch()}});
@@ -68,15 +79,15 @@ async function refreshProfessional(){
 }
 $("professionalToggle").onchange=()=>{if(job||loading)return;void refreshProfessional()};
 function focusSource(from,to=from){if(professional)professional.focusRange(from,to);else{$("source").focus();$("source").setSelectionRange(from,to)}}
-const syncView=bindSyncView({root:$("syncPanel"),canvas:$("syncCanvas"),info:$("syncInfo"),prev:$("syncPrev"),next:$("syncNext"),forward:$("syncForward"),pageInput:$("pdfPage"),pageGo:$("pdfGo"),zoom:$("pdfZoom"),pointInfo:$("pointInfo"),navigationControls:{outlineButton:$("pdfOutlineLoad"),outlineList:$("pdfOutline"),outlineInfo:$("pdfOutlineInfo"),query:$("pdfQuery"),first:$("pdfFirst"),last:$("pdfLast"),searchButton:$("pdfSearch"),cancelButton:$("pdfSearchCancel"),results:$("pdfResults"),searchInfo:$("pdfSearchInfo")},currentSource:()=>({path:editing,line:professional?professional.line():$("source").value.slice(0,$("source").selectionStart).split("\n").length}),onSource:p=>{if(job||loading)return;try{save();editFile(p.path);const range=lineRange($("source").value,p.line);if(!range)throw Error("定位行号超出源码");focusSource(...range);status("已近似定位 "+p.path+":"+p.line)}catch(e){status(e.message)}}});
+const syncView=bindSyncView({root:$("syncPanel"),canvas:$("syncCanvas"),info:$("syncInfo"),prev:$("syncPrev"),next:$("syncNext"),forward:$("syncForward"),pageInput:$("pdfPage"),pageGo:$("pdfGo"),zoom:$("pdfZoom"),pointInfo:$("pointInfo"),navigationControls:{outlineButton:$("pdfOutlineLoad"),outlineList:$("pdfOutline"),outlineInfo:$("pdfOutlineInfo"),query:$("pdfQuery"),first:$("pdfFirst"),last:$("pdfLast"),searchButton:$("pdfSearch"),cancelButton:$("pdfSearchCancel"),results:$("pdfResults"),searchInfo:$("pdfSearchInfo")},currentSource:()=>({path:editing,line:professional?professional.line():$("source").value.slice(0,$("source").selectionStart).split("\n").length}),onSource:async p=>{try{if(await navigateSource(p.path,p.line))status("已近似定位 "+p.path+":"+p.line)}catch(e){status(e.message)}}});
 $("nativePreview").onchange=()=>{$("preview").hidden=!$("nativePreview").checked};
 function clearOutput(){$("warningList").replaceChildren();$("passInfo").textContent="";$("resourceProgress").textContent="";$("artifactInfo").textContent="";syncView.clear();for(const u of urls)URL.revokeObjectURL(u);urls=[];$("preview").removeAttribute("src");for(const k of ["download","synctex","logDownload"]){$(k).hidden=true;$(k).removeAttribute("href")}$("log").textContent="";$("diagnostics").replaceChildren()}
 function save(){if(editing&&files.has(editing)&&editChanged(baseline,$("source").value)){const bytes=enc.encode($("source").value);const rows=[...files].map(([path,content])=>({path,content:path===editing?bytes:content}));validate(rows,selected);files.set(editing,bytes);baseline=$("source").value;}}
 function scopeInfo(){const plan=compilePathPlan([...files.keys()],selected,$("compileScope").value);$("compileRootInfo").textContent="编译根："+(plan.prefix||"工程根目录")+"；传入引擎："+plan.engineMain+(plan.excluded.length?"；本次不传入根目录外 "+plan.excluded.length+" 个文件（如有依赖请选工程根目录）。":"。");}
 function resetChapterTrial(){warm.clear();$("warmEngine").checked=false;$("warmInfo").textContent="热启动关闭。";auxBaseline=null;$("changeInfo").textContent="尚未分析相对于上次全文的修改。";$("retainAux").checked=false;$("auxInfo").textContent="辅助文件复用关闭。";$("chapterTrial").replaceChildren(new Option("全文编译",""));$("chapterInfo").textContent="点击识别章节可选主文件中的直接 include。"}
-function renderTree(){const tree=$("tree");tree.replaceChildren();for(const path of [...files.keys()].sort()){const item=document.createElement("li");if(/\.(tex|bib|cls|sty|bst|txt|tikz|csv|md|ltx)$/i.test(path)){const button=document.createElement("button");button.type="button";button.className="tree-file";button.textContent=path;button.title=path;button.disabled=!!job||loading;if(path===editing)button.setAttribute("aria-current","page");button.addEventListener("click",()=>{if(job||loading)return;if(path===editing){if(professional)professional.focus();else $("source").focus();return}try{save();void editFile(path).then(()=>{if(professional)professional.focus();else $("source").focus();status("已打开 "+path)}).catch(error=>status(error.message))}catch(error){status(error.message)}});item.append(button)}else{const label=document.createElement("span");label.textContent=path+"（资源文件）";item.append(label)}tree.append(item)}}
-function show(main){resetChapterTrial();clearProjectSearch("工程已更新；可搜索全部文本文件。");selected=main;$("main").replaceChildren(...[...files.keys()].filter(x=>/\.tex$/i.test(x)).map(x=>new Option(x,x)));$("main").value=main;const editable=[...files.keys()].filter(x=>/\.(tex|bib|cls|sty|bst|txt|tikz|csv|md|ltx)$/i.test(x));$("edit").replaceChildren(...editable.map(x=>new Option(x,x)));editFile(main);scopeInfo()}
-function editFile(path){const text=new TextDecoder("utf-8",{fatal:true}).decode(files.get(path));editing=path;$("edit").value=path;$("source").value=text;baseline=$("source").value;renderTree();return refreshProfessional();}
+function renderTree(){const tree=$("tree");tree.replaceChildren();for(const path of [...files.keys()].sort()){const item=document.createElement("li");if(isProjectTextPath(path)){const button=document.createElement("button");button.type="button";button.className="tree-file";button.textContent=path;button.title=path;button.disabled=!!job||loading;if(path===editing)button.setAttribute("aria-current","page");button.addEventListener("click",()=>{if(job||loading)return;if(path===editing){navigationEpoch++;if(professional)professional.focus();else $("source").focus();return}try{save();const pending=editFile(path),epoch=navigationEpoch;void pending.then(()=>{if(epoch!==navigationEpoch||path!==editing||job||loading)return;if(professional)professional.focus();else $("source").focus();status("已打开 "+path)}).catch(error=>status(error.message))}catch(error){status(error.message)}});item.append(button)}else{const label=document.createElement("span");label.textContent=path+"（资源文件）";item.append(label)}tree.append(item)}}
+function show(main){resetChapterTrial();clearProjectSearch("工程已更新；可搜索全部文本文件。");selected=main;$("main").replaceChildren(...[...files.keys()].filter(x=>/\.tex$/i.test(x)).map(x=>new Option(x,x)));$("main").value=main;const editable=[...files.keys()].filter(isProjectTextPath);$("edit").replaceChildren(...editable.map(x=>new Option(x,x)));editFile(main);scopeInfo()}
+function editFile(path){if(!files.has(path)||!isProjectTextPath(path))throw Error("该文件不是可编辑的工程文本");const text=new TextDecoder("utf-8",{fatal:true}).decode(files.get(path));navigationEpoch++;editing=path;$("edit").value=path;$("source").value=text;baseline=$("source").value;renderTree();return refreshProfessional();}
 function persistSnapshot(){save();return {version:1,updatedAt:Date.now(),main:selected,editing,settings:{scope:$("compileScope").value,engine:$("engine").value,collection:$("collection").value,biber:$("biber").checked,bibtex:$("bibtex").checked,index:$("index").checked},files:[...files].map(([path,content])=>({path,content}))};}
 function persistNow(manual=false){
  if((!localPersistenceEnabled&&!manual)||storageBlocked||!files.size||(!manual&&!hasUnsavedChanges(editGeneration,savedGeneration)))return Promise.resolve();
@@ -94,9 +105,9 @@ async function restoreProject(){
  const utf8=new TextDecoder("utf-8",{fatal:true});utf8.decode(restored.get(main));
  const settings=saved.settings;
  if(!settings||!["project","main"].includes(settings.scope??"project")||!["xe","pdf","lua"].includes(settings.engine)||!["recommended","basic","extra"].includes(settings.collection)||["biber","bibtex","index"].some(k=>typeof settings[k]!=="boolean"))throw Error("本机保存的编译设置无效");
- if(saved.editing&&restored.has(saved.editing)&&/\.(tex|bib|cls|sty|bst|txt|tikz|csv|md|ltx)$/i.test(saved.editing))utf8.decode(restored.get(saved.editing));
+ if(saved.editing&&restored.has(saved.editing)&&isProjectTextPath(saved.editing))utf8.decode(restored.get(saved.editing));
  files=restored;$("remotePackages").checked=false;$("remoteInfo").textContent="按需资源服务关闭。";$("compileScope").value=settings.scope??"project";show(main);$("engine").value=settings.engine;$("collection").value=settings.collection;for(const key of ["biber","bibtex","index"])$(key).checked=settings[key];
- if(saved.editing&&files.has(saved.editing)&&/\.(tex|bib|cls|sty|bst|txt|tikz|csv|md|ltx)$/i.test(saved.editing))editFile(saved.editing);
+ if(saved.editing&&files.has(saved.editing)&&isProjectTextPath(saved.editing))editFile(saved.editing);
  clearOutput();status("已恢复本机浏览器自动保存的工程（仅此设备，不云同步）");return true;
 }
 async function clearLocalSnapshot(){
@@ -180,7 +191,7 @@ $("chapterTrial").onchange=()=>{
 function renderDiagnostics(log,plan){
   const nodes=restoreCompilePaths(diagnostics(log,plan.enginePaths),plan).map(d=>{
     const button=document.createElement("button");button.type="button";button.textContent=d.path+":"+d.line+" — "+d.message;
-    button.addEventListener("click",()=>{if(job||loading)return;try{save();editFile(d.path);const range=lineRange($("source").value,d.line);if(!range)throw Error("日志行号超出当前文件");focusSource(...range);status("已定位 "+d.path+":"+d.line)}catch(e){status(e.message)}});
+    button.addEventListener("click",async()=>{try{if(await navigateSource(d.path,d.line))status("已定位 "+d.path+":"+d.line)}catch(e){status(e.message)}});
     const li=document.createElement("li");li.append(button);return li;
   });$("diagnostics").replaceChildren(...nodes);
 }

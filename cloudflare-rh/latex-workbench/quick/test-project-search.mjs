@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import {searchProject,PROJECT_SEARCH_MAX_FILE_BYTES,PROJECT_SEARCH_MAX_TOTAL_BYTES,PROJECT_SEARCH_MAX_RESULTS} from "./project-search.mjs";
+import {isProjectTextPath,searchProject,PROJECT_SEARCH_MAX_FILE_BYTES,PROJECT_SEARCH_MAX_TOTAL_BYTES,PROJECT_SEARCH_MAX_RESULTS} from "./project-search.mjs";
 const enc = new TextEncoder();
 const bytes = text => enc.encode(text);
 
@@ -58,3 +58,11 @@ for (const query of ["","   ","a".repeat(121),"one\ntwo","\0"]) {
 }
 assert.throws(()=>searchProject([],"","", "x"),/工程搜索数据无效/);
 console.log("Bounded project-wide literal search, unsaved buffer, Unicode, CRLF offsets, binary/invalid UTF-8, size and result limits passed.");
+
+// Configuration and bibliography style sources must be searchable and navigable.
+for(const path of ["latex/local.cfg","local.DEF","style.bbx","language.lbx","refs.cbx"])assert.equal(isProjectTextPath(path),true);
+for(const path of ["png","folder.tex/image","image.png","noext"])assert.equal(isProjectTextPath(path),false);
+const mixed=new Map([["settings.cfg",bytes("first\rsecond\r\nthird\nfourth marker")]]);
+const match=searchProject(mixed,"","","marker").results[0];
+assert.equal(match.line,4);assert.equal(match.column,8);assert.equal(match.offset,27);assert.equal(match.match,"marker");
+assert.equal(searchProject(mixed,"","","second").results[0].line,2);

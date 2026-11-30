@@ -1,3 +1,4 @@
+import {isProjectTextPath} from "./project-search.mjs";
 import {compilePathPlan} from './compile-root.mjs';
 export const LIMIT=64*1024*1024;
 export function pathOf(raw){const p=String(raw).normalize("NFC");if(p.length>240||p.startsWith("/")||p.includes("\\")||/[\x00-\x1f\x7f:]/.test(p)||p.split("/").some(x=>!x||x==="."||x===".."||/[. ]$/.test(x)||["__proto__","prototype","constructor"].includes(x.toLowerCase())||/^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(x)))throw Error("不安全的工程路径");return p}
@@ -27,7 +28,7 @@ export function lineRange(source,line){
 // 文件名必须是规范化相对路径；拒绝大小写碰撞和文件/目录前缀冲突。
 export function checkNewPath(raw,paths){
   const path=pathOf(raw),key=path.toLowerCase();
-  if(!/\.(tex|bib|cls|sty|bst|txt|tikz|csv|md|ltx)$/i.test(path))throw Error("新建文件须为支持的文本类型");
+  if(!isProjectTextPath(path))throw Error("新建文件须为支持的文本类型");
   for(const existing of paths){
     const other=pathOf(existing).toLowerCase();
     if(key===other||key.startsWith(other+"/")||other.startsWith(key+"/"))throw Error("文件路径与现有工程冲突");
