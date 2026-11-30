@@ -220,6 +220,23 @@ try:
         with zipfile.ZipFile(event.value.path()) as z:
             assert z.read("main.tex").decode()==chinese
             assert b"ProofMarker" in z.read("chapters/proof.tex")
+        # Literal project replacement includes child files and supports one atomic undo.
+        page.locator("details").filter(has=page.locator("#projectQuery")).evaluate("(node) => node.open = true")
+        page.locator("#projectQuery").fill("ProofMarker")
+        page.locator("#projectReplacement").fill("ReplacementMarker")
+        page.locator("#projectReplace").click()
+        expect(page.locator("#projectUndo")).to_be_enabled(timeout=30000)
+        with page.expect_download() as replacement_zip:
+            page.locator("#exportZip").click()
+        with zipfile.ZipFile(replacement_zip.value.path()) as z:
+            assert b"ReplacementMarker" in z.read("chapters/proof.tex")
+        page.locator("#projectUndo").click()
+        expect(page.locator("#projectUndo")).to_be_disabled()
+        with page.expect_download() as undo_zip:
+            page.locator("#exportZip").click()
+        with zipfile.ZipFile(undo_zip.value.path()) as z:
+            assert b"ProofMarker" in z.read("chapters/proof.tex")
+            assert b"ReplacementMarker" not in z.read("chapters/proof.tex")
         # Reload closes the attachment details. Reopen before using its controls.
         page.locator("details").filter(has=page.locator("#extras")).evaluate("(node) => node.open = true")
         # Unchanged child text with BOM and CRLF must preserve raw bytes on save.

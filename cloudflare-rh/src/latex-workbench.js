@@ -18,7 +18,7 @@ import {runtimeProbe,runRuntimeCases,probeWasm,PINNED_MANIFEST_SHA256} from './l
 import {extractProbePdfText} from './latex-probe-pdf.js';
 import {compileAdvice,needsArphic} from './latex-diagnose.js';
 import {engineReport} from './latex-log.js';
-import {searchProject,indexProject} from './latex-index.js';
+import {searchProject,indexProject,planLiteralReplacement,canUndoProjectReplacement} from './latex-index.js';
 import {planTeX,linkedEngineInfo} from './latex-source-plan.js';
 import {importCandidates,importSelection} from './latex-import-plan.js';
 import {addProfile,readProfile,mainProfile,handoffFromProfile,validateHandoff,portableSettings,handoffBlock,requireRootProfile,profileScope,advancedExportSettings} from '../latex-workbench/quick/project-profile.mjs';
@@ -47,11 +47,11 @@ const example=String.raw`\documentclass[11pt,a4paper]{article}
 `;
 const mdExample='# 数学研究札记\n\n对于任意实数 $a,b$，有\n\n$$\n2ab\\le a^2+b^2.\n$$\n\n**证明：** 由 $(a-b)^2\\ge0$ 展开即得。';
 let files=new Map(),active=null,pdfUrl=null,pdfFile=null,logText='',logDownloadText='',editing=null,pendingZip=null,pendingProfile=null,ioBusy=false,handoff=null;
-const controls=['mode','engine','template','mainFile','source','example','saveDraft','restoreDraft','clearDraft','openMain','extras','directory','clearFiles','compile','downloadSource','downloadTex','importZip','zipMain','applyZip','discardZip','exportZip','exportCompileZip','exportAdvancedZip','newFile','newPath','dependencyText','saveDependency','closeDependency','autoSave','previewMode','findQuery','replaceQuery','findNext','replaceAll','snippetChoice','insertSnippet','outlineList','goLine','goLineButton','starterChoice','loadStarter','projectCheck','checkpointName','checkpointList','checkpointSave','checkpointLoad','checkpointDelete','checkpointRefresh','syntaxEnabled','runtimeCheck','runtimeDeepCheck','assistEnabled','assistList','assistApply','assistClose','lintButton','projectQuery','projectFind','projectIndex','autoCompile','forceCompile','importFolder','folderKeepRoot','folderPrefix','fileFilter','fileTarget','fileNewPath','fileMove','fileCopy','downloadRuntimeReport','liveHighlight','includeProfile','restoreProfile','clearHandoff','isolatedCompile'];
+const controls=['mode','engine','template','mainFile','source','example','saveDraft','restoreDraft','clearDraft','openMain','extras','directory','clearFiles','compile','downloadSource','downloadTex','importZip','zipMain','applyZip','discardZip','exportZip','exportCompileZip','exportAdvancedZip','newFile','newPath','dependencyText','saveDependency','closeDependency','autoSave','previewMode','findQuery','replaceQuery','findNext','replaceAll','snippetChoice','insertSnippet','outlineList','goLine','goLineButton','starterChoice','loadStarter','projectCheck','checkpointName','checkpointList','checkpointSave','checkpointLoad','checkpointDelete','checkpointRefresh','syntaxEnabled','runtimeCheck','runtimeDeepCheck','assistEnabled','assistList','assistApply','assistClose','lintButton','projectQuery','projectFind','projectIndex','projectReplacement','projectReplace','projectUndo','autoCompile','forceCompile','importFolder','folderKeepRoot','folderPrefix','fileFilter','fileTarget','fileNewPath','fileMove','fileCopy','downloadRuntimeReport','liveHighlight','includeProfile','restoreProfile','clearHandoff','isolatedCompile'];
 function status(message){$('status').textContent=message}
 const engineGate=createEngineGate(busy=>{if(!active)$('engineProgress').textContent=busy?'上一引擎仍在执行或清理。':'旧引擎已清理，可以重新编译。';});
 const SingleOperationCompiler=singleOperationCompiler(SiglumCompiler);
-function setBusy(b){if(b)idleCompile.cancel();const editable=b&&active&&!active.probe&&!ioBusy;for(const id of controls)$(id).disabled=b&&!(editable&&['source','dependencyText','saveDraft','autoCompile'].includes(id));$('cancel').disabled=!active;if(!b)$('template').disabled=$('mode').value!=='markdown';for(const b of $('files').querySelectorAll('button'))b.disabled=!!active||ioBusy;if(!b){$('applyZip').disabled=!pendingZip;for(const id of ['fileTarget','fileMove','fileCopy'])$(id).disabled=!files.size}}
+function setBusy(b){if(b)idleCompile.cancel();const editable=b&&active&&!active.probe&&!ioBusy;for(const id of controls)$(id).disabled=b&&!(editable&&['source','dependencyText','saveDraft','autoCompile'].includes(id));$('cancel').disabled=!active;$('projectUndo').disabled=b||!canUndoProjectReplacement(replacementUndo,editGeneration,editing);if(!b)$('template').disabled=$('mode').value!=='markdown';for(const b of $('files').querySelectorAll('button'))b.disabled=!!active||ioBusy;if(!b){$('applyZip').disabled=!pendingZip;for(const id of ['fileTarget','fileMove','fileCopy'])$(id).disabled=!files.size}}
 function mainName(){const p=safePath($('mainFile').value.trim());if(p.includes('/')||!p.toLowerCase().endsWith('.tex'))throw Error('主文件名必须为不带目录的 .tex 文件');return p}
 let currentSync=null,syncPoints=[],syncGeneration=-1;
 let editor=null,lastGood=null,lastGoodUrl=null,lastCompile=null,composingSource=false,composingChild=false,editGeneration=0;
@@ -75,7 +75,7 @@ function clearResult(){
  if(pdfUrl)URL.revokeObjectURL(pdfUrl);pdfUrl=null;pdfFile=null;
  logText='';logDownloadText='';$('logLimitInfo').textContent='';$('compileAdvice').replaceChildren();$('diagnostics').replaceChildren();$('diagnosticSummary').textContent='';$('log').textContent='暂无日志。';$('downloadLog').disabled=true;
 }
-function invalidate(){editGeneration++;idleCompile.cancel();clearIndex();$('projectNotes').replaceChildren();clearResult();status(active&&!active.probe?'正在编译旧快照；当前稿件有新修改，旧结果不会覆盖新稿件。':'稿件或项目已更新，请重新编译。旧 PDF 仅可在上次成功结果区下载。');scheduleSave();editor?.refresh()}
+function invalidate(){clearReplacementUndo();editGeneration++;idleCompile.cancel();clearIndex();$('projectNotes').replaceChildren();clearResult();status(active&&!active.probe?'正在编译旧快照；当前稿件有新修改，旧结果不会覆盖新稿件。':'稿件或项目已更新，请重新编译。旧 PDF 仅可在上次成功结果区下载。');scheduleSave();editor?.refresh()}
 function showAdvice(error,log){const root=$('compileAdvice');root.replaceChildren();for(const item of compileAdvice(error,log)){const li=document.createElement('li');li.textContent=item.text;root.append(li)}}
 function showLog(s,compiledDoc,error=''){
  const output=engineReport(error,s);logText=output.log;logDownloadText=output.download;$('log').textContent=output.preview;$('downloadLog').disabled=!logDownloadText;
@@ -110,7 +110,7 @@ async function prepare(allowLua=false){
 const enc=new TextEncoder();const decoder=new TextDecoder('utf-8',{fatal:true});
 const textFile=p=>/\.(?:tex|ltx|sty|cls|bib|bst|tikz|txt|md|csv|json|cfg|def|fd)$/i.test(p);
 function jump(field,line){const r=lineRange(field.value,line);field.focus();if(r)field.setSelectionRange(...r);else status('日志行号超出当前文件。')}
-function closeEdit(){idleCompile.cancel();composingChild=false;clearIndex();editing=null;$('dependencyEditor').hidden=true;$('dependencyText').value='';scheduleSave();editor?.refresh()}
+function closeEdit(){clearReplacementUndo();idleCompile.cancel();composingChild=false;clearIndex();editing=null;$('dependencyEditor').hidden=true;$('dependencyText').value='';scheduleSave();editor?.refresh()}
 async function openDependency(path,line){
  if(ioBusy||active)return;
  if(editing===path){$('dependencyEditor').closest('details').open=true;if(line)jump($('dependencyText'),line);else $('dependencyText').focus();return}
@@ -122,7 +122,7 @@ async function openDependency(path,line){
  try{
   const staged=await stageDependencySwitch(files,editing,$('dependencyText').value,path,checkProject);
   if(staged.changed){files=staged.files;drawFiles();invalidate()}else clearIndex();
-  composingChild=false;editing=path;$('dependencyName').textContent=path;$('dependencyText').value=staged.text;
+  clearReplacementUndo();composingChild=false;editing=path;$('dependencyName').textContent=path;$('dependencyText').value=staged.text;
   $('dependencyEditor').hidden=false;$('dependencyEditor').closest('details').open=true;
   scheduleSave();editor?.refresh();opened=true;
   if(staged.changed)status('上一子文件已保存；已打开 '+path+'。');
@@ -175,7 +175,8 @@ function addFiles(list,directory){
  }catch(e){status(e.message)}
 }
 
-let indexEpoch=0;
+let indexEpoch=0,replacementUndo=null;
+function clearReplacementUndo(){replacementUndo=null;$('projectUndo').disabled=true}
 function clearIndex(){indexEpoch++;$('projectResults').replaceChildren();$('projectIndexStatus').textContent=''}
 async function projectSources(){
  const main=mainName(),items=[[main,$('source').value]],skipped=[];
@@ -214,6 +215,33 @@ async function runProjectIndex(kind){
 }
 $('projectFind').onclick=()=>void runProjectIndex('find');
 $('projectIndex').onclick=()=>void runProjectIndex('index');
+
+$('projectReplace').onclick=async()=>{
+ if(active||ioBusy||composingSource||composingChild)return;
+ ioBusy=true;setBusy(true);
+ try{
+  const original={source:$('source').value,files:new Map(files),editing,child:$('dependencyText').value};
+  const staged=editing?await stageDependencyEdit(files,editing,original.child,checkProject):{files};
+  const plan=await planLiteralReplacement(mainName(),original.source,staged.files,textFile,$('projectQuery').value,$('projectReplacement').value);
+  if(!plan.count){$('projectIndexStatus').textContent='没有需要替换的内容；未保存或修改任何文件。';return}
+  checkProject(plan.files);
+  const child=editing?decoder.decode(await plan.files.get(editing).arrayBuffer()):'';
+  if(!confirm('确认字面替换 '+plan.count+' 处、'+plan.changedPaths.length+' 个文件？\n'+plan.changedPaths.slice(0,12).join('\n')+'\n包含当前子文件草稿。仅本次会话、下一次修改或切换文件前可整体撤销；建议先导出备份。'))return;
+  files=plan.files;$('source').value=plan.source;
+  if(editing)$('dependencyText').value=child;
+  drawFiles();invalidate();replacementUndo={...original,generation:editGeneration};
+  $('projectIndexStatus').textContent='已替换 '+plan.count+' 处；可立即整体撤销。';status('全工程替换完成，请重新编译核对。');
+ }catch(e){$('projectIndexStatus').textContent='替换未执行：'+e.message}
+ finally{ioBusy=false;setBusy(false)}
+};
+$('projectUndo').onclick=()=>{
+ if(active||ioBusy||composingSource||composingChild||!canUndoProjectReplacement(replacementUndo,editGeneration,editing))return;
+ if(!confirm('撤销最近一次全工程替换，恢复当时的正文、附件及子文件草稿？'))return;
+ const previous=replacementUndo;files=previous.files;$('source').value=previous.source;
+ if(editing)$('dependencyText').value=previous.child;
+ drawFiles();invalidate();$('projectIndexStatus').textContent='已整体撤销最近一次替换。';status('已恢复替换前的工程和编辑草稿。');setBusy(false);
+};
+
 
 $('source').value=example;
 $('loadStarter').onclick=()=>{if(active||ioBusy)return;try{const s=starter($('starterChoice').value);if(!confirm('载入新模板会替换当前正文及全部依赖。请先导出重要工程，是否继续？'))return;closeEdit();setHandoff(null);files=new Map(s.files.map(([path,source])=>[path,new File([source],path.split('/').at(-1),{type:'text/plain'})]));$('source').value=s.main;$('mainFile').value='main.tex';$('mode').value='tex';$('engine').value=s.engine;$('template').disabled=true;clearZip();drawFiles();invalidate();status('已载入模板。请检查依赖并实际编译。')}catch(e){status(e.message)}};
@@ -273,7 +301,7 @@ function persist(manual){
  });
 }
 function applySnapshot(raw){
- idleCompile.cancel();const data=validateSnapshot(raw),s=data.settings;
+ clearReplacementUndo();idleCompile.cancel();const data=validateSnapshot(raw),s=data.settings;
  for(const id of ['source','mode','engine','template','mainFile'])$(id).value=s[id];setHandoff(data.handoff??null);
  files=new Map(data.files.map(f=>[f.path,new File([f.blob],f.path.split('/').at(-1),{type:f.blob.type})]));
  composingChild=false;editing=null;$('dependencyEditor').hidden=true;$('dependencyText').value='';

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {searchProject,indexProject} from '../cloudflare-rh/src/latex-index.js';
+import {searchProject,indexProject,planLiteralReplacement,canUndoProjectReplacement} from '../cloudflare-rh/src/latex-index.js';
 const files=[['main.tex','\\label{thm:a}\n\\ref{thm:a}\n\\eqref{missing}\n\\cite[see]{book,absent}\n% \\label{comment}\n\\verb|\\label{ignored}|\n\\begin{verbatim}\n\\label{ignored2}\n\\end{verbatim}'],['chapters/a.tex','\\label{thm:a}\n\\bibitem{manual}'],['refs.bib','@book{book,\n title={Test}\n}\n@string{ignored="x"}']];
 const idx=indexProject(files);
 assert.equal(idx.entries.length,8);
@@ -15,3 +15,23 @@ assert.equal(indexProject([['main.tex','\\label{a}\n'.repeat(4001)]]).warnings.l
 assert.equal(indexProject([['main.tex','\\nocite{*}\n\\ref{external}']]).warnings.length,1);
 assert.equal(indexProject([['main.tex','\\\\label{escaped}']]).entries.length,0);
 console.log('Project search, literal label/citation index and resource limits passed.');
+
+const encReplace=new TextEncoder(),decReplace=new TextDecoder();
+const makeReplace=(bytes,name)=>({size:bytes.length,name,arrayBuffer:async()=>bytes.buffer});
+const originalReplace=makeReplace(encReplace.encode('\uFEFFa\r\na\ra\n'),'a.tex');
+const binaryReplace=makeReplace(Uint8Array.of(255),'image.png');
+const replacementFiles=new Map([['a.tex',originalReplace],['image.png',binaryReplace]]);
+const replaced=await planLiteralReplacement('main.tex','a a',replacementFiles,p=>p.endsWith('.tex'),'a','$&',makeReplace);
+assert.equal(replaced.count,5);assert.equal(replaced.source,'$& $&');
+assert.deepEqual([...new Uint8Array(await replaced.files.get('a.tex').arrayBuffer())],[...encReplace.encode('\uFEFF$&\r\n$&\r$&\n')]);
+assert.equal(replaced.files.get('image.png'),binaryReplace);assert.equal(replacementFiles.get('a.tex'),originalReplace);
+assert.equal((await planLiteralReplacement('main.tex','a',replacementFiles,p=>p.endsWith('.tex'),'a','a',makeReplace)).count,0);
+assert.equal((await planLiteralReplacement('main.tex','a',replacementFiles,p=>p.endsWith('.tex'),'a','',makeReplace)).source,'');
+await assert.rejects(()=>planLiteralReplacement('main.tex','a'.repeat(501),new Map(),()=>true,'a','b',makeReplace),/500/);
+await assert.rejects(()=>planLiteralReplacement('main.tex','a',new Map([['bad.tex',binaryReplace]]),()=>true,'a','b',makeReplace),/非 UTF-8/);
+await assert.rejects(()=>planLiteralReplacement('main.tex','a',replacementFiles,()=>true,'','b',makeReplace),/查找内容/);
+assert.equal(searchProject([['a.tex','a\rb\r\nc']],'c').results[0].line,3);
+assert.equal(canUndoProjectReplacement({generation:2,editing:'a.tex'},2,'a.tex'),true);
+assert.equal(canUndoProjectReplacement({generation:2,editing:'a.tex'},3,'a.tex'),false);
+assert.equal(canUndoProjectReplacement({generation:2,editing:'a.tex'},2,'b.tex'),false);
+assert.equal(canUndoProjectReplacement(null,2,null),false);

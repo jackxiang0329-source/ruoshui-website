@@ -7,7 +7,7 @@ export function searchProject(sources,query){
  if(!query||query.length>240||/[\r\n]/.test(query))throw Error('请输入 1—240 个单行字符。');
  const results=[];let truncated=false;
  outer:for(const [path,text] of sources){
-  const rows=String(text).split('\n');
+  const rows=String(text).split(/\r\n|\r|\n/);
   for(let i=0;i<rows.length;i++){
    const at=rows[i].indexOf(query);
    if(at<0)continue;
@@ -68,4 +68,37 @@ export function indexProject(sources){
   if((x.kind==='label'||x.kind==='bib')&&definitions.get(x.key).length>1)warnings.push({...x,issue:'可能重复定义'});
  }
  return {entries,warnings: warnings.slice(0,LIMIT),truncated,warningsTruncated:warnings.length>LIMIT};
+}
+
+// Plan a complete literal replacement without mutating any input. Retain original BOM and line endings.
+export async function planLiteralReplacement(main,source,files,isText,query,replacement,makeFile=(bytes,name)=>new File([bytes],name,{type:'text/plain'})){
+ if(typeof query!=='string'||!query||query.length>240||/[\x00-\x1f\x7f]/.test(query))throw Error('查找内容须为 1—240 个不含控制字符的单行字符');
+ if(typeof replacement!=='string'||replacement.length>240||/[\x00-\x1f\x7f]/.test(replacement))throw Error('替换内容最多 240 字符，不含控制字符');
+ const encoder=new TextEncoder(),decoder=new TextDecoder('utf-8',{fatal:true}),limit=1024*1024;
+ const next=new Map(files),changedPaths=[];let total=0,count=0,newSource=source;
+ function transform(path,text,size,bom=false){
+  total+=size;
+  if(size>limit||total>16*limit)throw Error('文本扫描超过单文件 1 MiB 或累计 16 MiB：'+path);
+  let at=0,hits=0;
+  while((at=text.indexOf(query,at))!==-1){hits++;at+=query.length;if(count+hits>500)throw Error('匹配超过 500 处，整次替换已拒绝')}
+  if(!hits||query===replacement)return null;
+  const result=text.split(query).join(replacement),bytes=encoder.encode((bom?'\uFEFF':'')+result);
+  if(bytes.byteLength>limit)throw Error('替换后文件超过 1 MiB：'+path);
+  count+=hits;changedPaths.push(path);return {result,bytes};
+ }
+ const mainResult=transform(main,source,encoder.encode(source).byteLength);
+ if(mainResult)newSource=mainResult.result;
+ for(const [path,file] of files){
+  if(!isText(path))continue;
+  if(file.size>limit||total+file.size>16*limit)throw Error('存在未完整扫描的文本文件：'+path);
+  const bytes=new Uint8Array(await file.arrayBuffer());
+  let text;try{text=decoder.decode(bytes)}catch{throw Error('非 UTF-8 文本，整次替换已拒绝：'+path)}
+  const bom=bytes.length>=3&&bytes[0]===239&&bytes[1]===187&&bytes[2]===191;
+  const item=transform(path,text,bytes.length,bom);
+  if(item)next.set(path,makeFile(item.bytes,path.split('/').at(-1)));
+ }
+ return {source:newSource,files:next,count,changedPaths};
+}
+export function canUndoProjectReplacement(record,generation,editing){
+ return !!record&&record.generation===generation&&record.editing===editing;
 }
