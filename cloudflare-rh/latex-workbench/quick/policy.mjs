@@ -130,11 +130,39 @@ export function suggestProjectProfile(main,children=[]){
  const bibtex=!conflict&&(backends.has('bibtex')||(legacy&&!hasBiblatex)),biber=!conflict&&hasBiblatex&&!bibtex;
  return {engine,collection:some('extra')?'extra':'recommended',index:some('index'),biber,bibtex,conflict,elegant:all[0].elegant};
 }
+// 有限静态依赖扫描：仅跟随编译根内可识别的字面引用，不执行 TeX，不推断动态宏。
+// 对未能扫描的源文件明确计数；未随工程提供的标准宏包不视为缺失。
+export function scanProjectProfile(files,main,scope='project'){
+ if(!(files instanceof Map))throw Error('工程数据无效');
+ const plan=compilePathPlan([...files.keys()],main,scope),lookup=new Map(plan.pairs),pending=[plan.engineMain],queued=new Set(pending),children=[],decoder=new TextDecoder('utf-8',{fatal:true});
+ let source='',scanned=0,skipped=0,dynamic=false,remaining=8*1024*1024;
+ function enqueue(raw,suffix){
+  const name=raw.trim().replace(/^(?:\.\/)+/,'').normalize('NFC');
+  if(!name||/[\\#{}%]/.test(name)||name.split('/').some(p=>!p||p==='.'||p==='..')){dynamic=true;return}
+  const path=lookup.has(name)?name:lookup.has(name+suffix)?name+suffix:null;
+  if(path&&!queued.has(path)){queued.add(path);pending.push(path)}
+  else if(!path&&suffix==='.tex')dynamic=true;
+ }
+ for(let i=0;i<pending.length;i++){
+  const path=pending[i],bytes=files.get(lookup.get(path));
+  if(!(bytes instanceof Uint8Array)||bytes.byteLength>remaining||bytes.byteLength>2*1024*1024){skipped++;continue}
+  let text;try{text=decoder.decode(bytes)}catch{skipped++;continue}
+  remaining-=bytes.byteLength;scanned++;
+  if(path===plan.engineMain)source=text;else children.push(text);
+  const visible=visibleSource(text);
+  for(const match of visible.matchAll(/\\(input|include|subfile|documentclass|LoadClass|LoadClassWithOptions|usepackage|RequirePackage|RequirePackageWithOptions)\s*(?:\[[^\]]*\]\s*)?\{([^{}]+)\}/g)){
+   const cmd=match[1],suffix=/^(?:input|include|subfile)$/.test(cmd)?'.tex':/^(?:documentclass|LoadClass)/.test(cmd)?'.cls':'.sty';
+   for(const name of suffix==='.sty'?match[2].split(','):[match[2]])enqueue(name,suffix);
+  }
+  if(/\\(?:import|subimport|inputfrom|includefrom|InputIfFileExists)\b|\\(?:input|include|subfile)\s*(?!\s*\{[^{}]+\})\S/.test(visible))dynamic=true;
+ }
+ return {suggestion:suggestProjectProfile(source,children),scanned,skipped,dynamic,excluded:plan.excluded.length};
+}
 // Replacing an entire project must not inherit compiler flags from the previous project.
 // A restored validated profile remains authoritative; otherwise tools stay disabled until confirmed.
-export function importedSettings(source,profile=null){
- const suggestion=suggestProfile(source),advanced=profile?.advanced;
- return {scope:advanced?.scope??'project',engine:profile?.engine==='pdflatex'?'pdf':profile?.engine==='xelatex'?'xe':profile?.engine==='lualatex'?'lua':suggestion.engine,collection:advanced?.collection??'recommended',biber:advanced?.biber??false,bibtex:advanced?.bibtex??false,index:advanced?.index??false};
+export function importedSettings(source,profile=null,projectSuggestion=null){
+ const suggestion=projectSuggestion??suggestProfile(source),advanced=profile?.advanced;
+ return {scope:advanced?.scope??'project',engine:profile?.engine==='pdflatex'?'pdf':profile?.engine==='xelatex'?'xe':profile?.engine==='lualatex'?'lua':suggestion.engine,collection:advanced?.collection??suggestion.collection,biber:advanced?.biber??false,bibtex:advanced?.bibtex??false,index:advanced?.index??false};
 }
 // Conservative, explicit main-file \include-only trial; no rewriting \input or dynamic macros.
 export function chapterCandidates(source,plan){

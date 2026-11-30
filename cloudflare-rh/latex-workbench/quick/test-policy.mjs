@@ -1,4 +1,4 @@
-import assert from "node:assert/strict";import {pathOf,validate,pdfOK,diagnostics,lineRange,checkNewPath,editChanged,chooseMain,suggestProfile,suggestProjectProfile,importedSettings,compileSnapshot,currentCompile,chapterCandidates,chapterTrial,completionIndex,latexCompletion,MATH_SNIPPETS,environmentHints,environmentCloseEdit} from "./policy.mjs";
+import assert from "node:assert/strict";import {pathOf,validate,pdfOK,diagnostics,lineRange,checkNewPath,editChanged,chooseMain,suggestProfile,suggestProjectProfile,scanProjectProfile,importedSettings,compileSnapshot,currentCompile,chapterCandidates,chapterTrial,completionIndex,latexCompletion,MATH_SNIPPETS,environmentHints,environmentCloseEdit} from "./policy.mjs";
 const bytes=new Uint8Array([1,2,3]);assert.equal(pathOf("章节/证明.tex"),"章节/证明.tex");for(const p of ["../a","a/../b","/a","C:a","a\\b"])assert.throws(()=>pathOf(p));assert.equal(validate([{path:"main.tex",content:bytes}],"main.tex"),3);assert.throws(()=>validate([{path:"main.tex",content:bytes},{path:"MAIN.tex",content:bytes}],"main.tex"));assert.throws(()=>validate([{path:"main.tex",content:bytes}],"missing.tex"));
 const pdf=new TextEncoder().encode("%PDF-1.7\n"+" ".repeat(1100)+"\n%%EOF\n");
 assert.equal(pdfOK({success:true,exitCode:0,pdf}),true);assert.equal(pdfOK({success:false,exitCode:1,pdf}),false);
@@ -183,3 +183,27 @@ assert.deepEqual(lineRange("a\r\n中文\rb\n",3),[6,7]);
 assert.deepEqual(lineRange("a\r\n中文\rb\n",4),[8,8]);
 assert.equal(lineRange("a\r\n中文\rb\n",5),null);
 assert.equal(checkNewPath("latex/local.cfg",["main.tex"]),"latex/local.cfg");
+
+const profileBytes=s=>new TextEncoder().encode(s);
+const dependencyProject=new Map([
+ ["book/main.tex",profileBytes("\\documentclass{localbook}\n\\input{preamble}\n\\begin{document}\n\\include{chapters/proof}\n\\end{document}")],
+ ["book/localbook.cls",profileBytes("\\LoadClass{book}\n\\RequirePackage{fontspec}")],
+ ["book/preamble.tex",profileBytes("\\usepackage[backend=biber]{biblatex}\n\\input{shared}\n\\addbibresource{refs.bib}")],
+ ["book/shared.tex",profileBytes("\\input{preamble}\n\\makeindex")],
+ ["book/chapters/proof.tex",profileBytes("中文证明")],
+ ["book/unrelated.tex",profileBytes("\\directlua{print(1)}")],
+ ["outside.tex",profileBytes("\\directlua{print(2)}")]
+]);
+const scanned=scanProjectProfile(dependencyProject,"book/main.tex","main");
+assert.equal(scanned.scanned,5);assert.equal(scanned.skipped,0);assert.equal(scanned.excluded,1);
+assert.equal(scanned.suggestion.engine,"xe");assert.equal(scanned.suggestion.collection,"extra");
+assert.equal(scanned.suggestion.biber,true);assert.equal(scanned.suggestion.index,true);
+const restoredSettings=importedSettings("",null,scanned.suggestion);
+assert.equal(restoredSettings.engine,"xe");assert.equal(restoredSettings.collection,"extra");
+assert.equal(restoredSettings.biber,false);assert.equal(restoredSettings.index,false);
+assert.equal(importedSettings("",{engine:"pdflatex",advanced:{collection:"basic"}},scanned.suggestion).engine,"pdf");
+assert.equal(importedSettings("",{engine:"pdflatex",advanced:{collection:"basic"}},scanned.suggestion).collection,"basic");
+assert.equal(scanProjectProfile(new Map([["main.tex",profileBytes("\\input{absent}")]]),"main.tex").dynamic,true);
+assert.equal(scanProjectProfile(new Map([["main.tex",profileBytes("\\input{bad}")],["bad.tex",Uint8Array.of(255)]]),"main.tex").skipped,1);
+assert.equal(scanProjectProfile(new Map([["main.tex",profileBytes("% \\input{bad}\n\\begin{verbatim}\n\\input{bad}\n\\end{verbatim}")],["bad.tex",profileBytes("\\directlua{print(1)}")]]),"main.tex").scanned,1);
+assert.equal(scanProjectProfile(new Map([["main.tex",profileBytes("\\input{huge}")],["huge.tex",new Uint8Array(2*1024*1024+1)]]),"main.tex").skipped,1);
