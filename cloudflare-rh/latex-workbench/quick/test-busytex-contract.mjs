@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {runnerOptions,compileOptions,progressText,syncArtifact,standardPage,previewGeometry,previewPage,resultWarnings,boundedLog,resultReport,reusableResult,passReport,resultQualityWarnings,packageEndpoint,permitsLocalCache,REMOTE_PACKAGE_PATH,probePackageService,missingResources} from './busytex-contract.mjs';
+import {runnerOptions,compileOptions,progressText,syncArtifact,standardPage,previewGeometry,previewPage,resultWarnings,boundedLog,resultReport,reusableResult,passReport,resultQualityWarnings,packageEndpoint,permitsLocalCache,REMOTE_PACKAGE_PATH,probePackageService,missingResources,missingFonts} from './busytex-contract.mjs';
 const progress=()=>{},r=runnerOptions('extra',progress);
 assert.equal(r.engineMode,'combined');assert.deepEqual(r.preloadDataPackages,['/texlyre/core/busytex/texlive-extra.js']);assert.equal(r.onDownloadProgress,progress);assert.deepEqual(r.catalogDataPackages,[]);
 assert.throws(()=>runnerOptions('../bad',progress));
@@ -106,3 +106,18 @@ assert.equal(missingResources(Array.from({length:40},(_,i)=>"File \x60x"+i+".sty
 assert.ok(resultQualityWarnings({log:clean,logs:[{cmd:'xelatex',exit_code:1,log:missingLog}]}).some(x=>x.code==='missing-resource'&&x.message.includes('rhmath-absent-test.sty')));
 assert.equal(reusableResult({log:clean,logs:[{cmd:'xelatex',exit_code:0,log:missingLog}]}),false);
 console.log('Actual missing file log signatures and structured error diagnostics passed.');
+
+assert.deepEqual(missingResources("! I can't find file \x60chapters/proof.tex'.\nI couldn't open database file references.bib\nI couldn't open style file plain.bst"),["chapters/proof.tex","references.bib","plain.bst"]);
+assert.deepEqual(missingResources('ERROR - Cannot find "refs.bib"!'),['refs.bib']);
+assert.deepEqual(missingResources('No file main.aux.\nNo file main.toc.\nNo file main.bbl.'),[]);
+assert.deepEqual(missingFonts('Package fontspec Error: The font "FandolSong-Regular"\n(fontspec) cannot be found.'),['FandolSong-Regular']);
+assert.deepEqual(missingFonts('Font "Example Math" not loadable'),['Example Math']);
+assert.deepEqual(missingFonts('Font shape T1/foo/m/n undefined'),[]);
+assert.equal(reusableResult({log:clean,logs:[{cmd:'xelatex main.tex',exit_code:0,log:'Missing character: x'}]}),false);
+assert.equal(reusableResult({log:clean,logs:[{cmd:'xelatex main.tex',exit_code:0,log:'There were undefined references.'},{cmd:'xelatex main.tex',exit_code:0,log:clean}]}),true);
+assert.equal(reusableResult({log:clean,logs:[{cmd:'lualatex main.tex',exit_code:0,log:'There were undefined citations.'}]}),false);
+assert.ok(resultQualityWarnings({log:clean,error:'I couldn\'t open database file refs.bib'}).some(x=>x.code==='missing-resource'&&x.message.includes('文献数据库')));
+assert.ok(resultQualityWarnings({log:clean,logs:[{cmd:'xelatex main.tex',exit_code:1,log:'! Undefined control sequence.'}]}).some(x=>x.code==='tex-error'));
+assert.ok(resultQualityWarnings({log:clean,logs:[{cmd:'xelatex main.tex',exit_code:1,log:'The font "FandolSong-Regular" cannot be found.'}]}).some(x=>x.code==='missing-font'&&x.message.includes('FandolSong-Regular')));
+assert.ok(resultQualityWarnings({log:"File \x60chapters/图.png' not found."}).some(x=>x.message.includes('图片附件')));
+assert.equal(resultQualityWarnings({log:clean,logs:[{cmd:'xelatex',exit_code:0,log:'Overfull \\hbox'}]}).filter(x=>x.code==='layout').length,1);

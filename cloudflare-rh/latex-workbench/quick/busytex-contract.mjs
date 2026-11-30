@@ -103,24 +103,65 @@ export function passReport(logs){
  }
  return {text:rows.join('\n'),warnings};
 }
-// Exact filenames from TeX's actual error records; not speculative package names.
-export function missingResources(log){
+// 从实际错误记录提取资源名称；不根据文件名猜测宏包归属，不自动安装。
+function extractNames(log,patterns){
  const text=boundedLog(log).text,found=new Set();
- const pattern=/\b(?:LaTeX Error:\s*)?File\s+[\x60'‘“"]([^'’”"\r\n]{1,240})['’”"]\s+not found\b/gi;
- for(const m of text.matchAll(pattern)){
-  const name=m[1].trim();
-  if(!name||/[\x00-\x1f\x7f]/.test(name))continue;
-  found.add(name);
-  if(found.size>=32)break;
+ for(const pattern of patterns){
+  for(const m of text.matchAll(pattern)){
+   const name=m[1].trim();
+   if(!name||name.length>240||/[\x00-\x1f\x7f]/.test(name))continue;
+   found.add(name);if(found.size>=32)return [...found];
+  }
  }
  return [...found];
 }
+export function missingResources(log){
+ return extractNames(log,[
+ /\bFile\s+[\x60'‘“"]([^'’”"\r\n]{1,240})['’”"]\s+not found\b/gi,
+ /\bI can't find file\s+[\x60'‘“"]([^'’”"\r\n]{1,240})['’”"]/gi,
+ /\bI couldn't open (?:database|style) file\s+([^\r\n]{1,240}?)(?=\r|\n|$)/gi,
+ /\bCannot find\s+['"]([^'"\r\n]{1,240}\.bib)['"]\s*[.!]?(?=\r|\n|$)/gi
+ ]);
+}
+export function missingFonts(log){
+ return extractNames(log,[
+ /\bThe font\s+["“]([^"”\r\n]{1,240})["”]\s*(?:\r?\n\s*(?:\(fontspec\)\s*)?)?cannot be found\b/gi,
+ /\bFont\s+[\x60'"]([^'"\r\n]{1,240})['"]\s+(?:not found|not loadable|cannot be found)\b/gi
+ ]);
+}
+function resourceAdvice(name){
+ if(/\.(?:sty|cls|def|clo|ldf|bbx|cbx|lbx|bst)$/i.test(name))return '请核对工程自带的类或宏包文件、宏包集，或已配置的同源按需资源服务。';
+ if(/\.(?:otf|ttf|ttc|pfb|tfm|vf|map)$/i.test(name))return '请核对实际字体文件及字体配置；浏览器不自动使用操作系统字体。';
+ if(/\.(?:bib|bbl)$/i.test(name))return '请核对文献数据库路径及所选 BibTeX/Biber 后端。';
+ if(/\.(?:png|jpe?g|pdf|eps|svg)$/i.test(name))return '请核对图片附件及相对于编译根目录的路径。';
+ return '请核对工程附件和编译根目录，必要时检查宏包集。';
+}
 export function resultQualityWarnings(result){
- const warnings=[...resultWarnings(result?.log,result?.error),...passReport(result?.logs).warnings];
- const sources=[result?.log,...(Array.isArray(result?.logs)?result.logs.slice(0,64).map(x=>x?.log):[])];
- const names=new Set();
- for(const source of sources){for(const name of missingResources(source)){names.add(name);if(names.size>=32)break}if(names.size>=32)break}
- for(const name of names)warnings.push({code:'missing-resource',message:'TeX 报告缺少文件：'+name+'。请核对工程附件、宏包集或同源按需资源服务；文件缺失不一定代表宏包未安装。'});
+ const warnings=[...resultWarnings(result?.log,result?.error),...passReport(result?.logs).warnings],seen=new Set(warnings.map(w=>w.code));
+ const entries=Array.isArray(result?.logs)?result.logs.slice(0,64):[];
+ const finalTex=entries.filter(x=>/^(?:pdf|xe|lua(?:hb)?)latex(?:\s|$)/i.test(x?.cmd||'')).at(-1);
+ // 只用最终 TeX 轮次补充引用和重跑提示；首轮正常的未解析引用不应单独阻止缓存。
+ if(typeof finalTex?.log==='string'&&finalTex.log.trim()){
+  for(const warning of resultWarnings(finalTex.log)){
+   if(!seen.has(warning.code)){seen.add(warning.code);warnings.push(warning)}
+  }
+ }
+ // 已失败轮次的硬错误不能因汇总日志只含最后一轮而被隐藏。
+ for(const entry of entries){
+  if(!Number.isSafeInteger(entry?.exit_code)||entry.exit_code===0||typeof entry.log!=='string')continue;
+  for(const warning of resultWarnings(entry.log)){
+   if(['tex-error','font','missing-glyph','truncated'].includes(warning.code)&&!seen.has(warning.code)){seen.add(warning.code);warnings.push(warning)}
+  }
+ }
+ const sources=[result?.log,result?.error,...entries.map(x=>x?.log)];
+ const names=new Set(),fonts=new Set();
+ for(const source of sources){
+  if(names.size<32)for(const name of missingResources(source)){names.add(name);if(names.size>=32)break}
+  if(fonts.size<32)for(const name of missingFonts(source)){fonts.add(name);if(fonts.size>=32)break}
+  if(names.size>=32&&fonts.size>=32)break;
+ }
+ for(const name of names)warnings.push({code:'missing-resource',message:'TeX 报告缺少文件：'+name+'。'+resourceAdvice(name)});
+ for(const name of fonts)warnings.push({code:'missing-font',message:'TeX 报告找不到字体：'+name+'。请使用当前引擎可访问的字体或合法的工程字体文件；不自动替换字体。'});
  return warnings;
 }
 export function reusableResult(result){

@@ -254,7 +254,7 @@ function publishResult(result,plan,reused=false,chapter="",auxUsed=false){
  if(report.download||passes.text)blobLink("logDownload",report.download+(passes.text?"\n\n[编译轮次]\n"+passes.text:""),"text/plain;charset=utf-8");renderDiagnostics(log,plan,result.logs);
  const warnings=resultQualityWarnings(result);
  for(const warning of warnings){const li=document.createElement("li");li.textContent=warning.message;$("warningList").append(li)}
- if(!pdfOK(result)){const missing=warnings.filter(w=>w.code==="missing-resource");$("compileInfo").textContent=missing.length?"检测到 "+missing.length+" 个缺失文件；请查看编译警告，不自动替换或安装宏包。":"编译未生成有效 PDF；请查看实际引擎日志。";throw Error("编译失败，退出码："+(result?.exitCode??"未知")+"；请检查日志")}
+ if(!pdfOK(result)){const missing=warnings.filter(w=>w.code==="missing-resource"),fonts=warnings.filter(w=>w.code==="missing-font");$("compileInfo").textContent=missing.length||fonts.length?"检测到 "+missing.length+" 个缺失文件、"+fonts.length+" 个缺失字体；请查看编译警告，不自动替换字体或安装宏包。":"编译未生成有效 PDF；请查看实际引擎日志。";throw Error("编译失败，退出码："+(result?.exitCode??"未知")+"；请检查日志")}
  const pdfUrl=blobLink("download",result.pdf,"application/pdf",chapter?"-partial.pdf":null);
  if(fullPdfHistory.remember(pdfUrl,$("download").download,chapter)){
   // 全文 URL 归历史记录所有；当前预览与历史下载共享同一 URL，不重复保存 PDF。
