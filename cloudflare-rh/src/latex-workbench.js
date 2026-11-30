@@ -23,7 +23,7 @@ import {planTeX,linkedEngineInfo} from './latex-source-plan.js';
 import {importCandidates,importSelection} from './latex-import-plan.js';
 import {addProfile,readProfile,mainProfile,handoffFromProfile,validateHandoff,portableSettings,handoffBlock,requireRootProfile,profileScope,advancedExportSettings} from '../latex-workbench/quick/project-profile.mjs';
 import {compileIdentity,reusableCompile,boundedCompileRecord,createIdleCompile,idleCompileEligible,resultIsCurrent,shouldCompileNext} from './latex-compile-cache.js';
-import {createProjectHistory} from './latex-history.js';
+import {createProjectHistory,compareProjectSnapshots} from './latex-history.js';
 const key='rhmath.latex.draft.v1'; // legacy main-file-only backup
 const modes=['tex','markdown'],engines=['auto','pdflatex','xelatex'],templates=['paper','book','notes','exercises','minimal'];
 const example=String.raw`\documentclass[11pt,a4paper]{article}
@@ -49,7 +49,7 @@ const example=String.raw`\documentclass[11pt,a4paper]{article}
 const mdExample='# 数学研究札记\n\n对于任意实数 $a,b$，有\n\n$$\n2ab\\le a^2+b^2.\n$$\n\n**证明：** 由 $(a-b)^2\\ge0$ 展开即得。';
 let files=new Map(),active=null,pdfUrl=null,pdfFile=null,logText='',logDownloadText='',editing=null,pendingZip=null,pendingProfile=null,ioBusy=false,handoff=null;
 const projectHistory=createProjectHistory();let historyCurrent=null,historyRestoring=false;
-const controls=['mode','engine','template','mainFile','source','example','saveDraft','restoreDraft','clearDraft','openMain','extras','directory','clearFiles','compile','downloadSource','downloadTex','importZip','zipMain','applyZip','discardZip','exportZip','exportCompileZip','exportAdvancedZip','newFile','newPath','dependencyText','saveDependency','closeDependency','autoSave','previewMode','findQuery','replaceQuery','findNext','replaceAll','snippetChoice','insertSnippet','outlineList','goLine','goLineButton','starterChoice','loadStarter','projectCheck','checkpointName','checkpointList','checkpointSave','checkpointLoad','checkpointDelete','checkpointRefresh','syntaxEnabled','runtimeCheck','runtimeDeepCheck','assistEnabled','assistList','assistApply','assistClose','lintButton','projectQuery','projectFind','projectIndex','projectReplacement','projectReplace','projectUndo','historyUndo','historyRedo','autoCompile','forceCompile','importFolder','folderKeepRoot','folderPrefix','fileFilter','fileTarget','fileNewPath','fileMove','fileCopy','fileMoveRefs','downloadRuntimeReport','liveHighlight','includeProfile','restoreProfile','clearHandoff','isolatedCompile'];
+const controls=['mode','engine','template','mainFile','source','example','saveDraft','restoreDraft','clearDraft','openMain','extras','directory','clearFiles','compile','downloadSource','downloadTex','importZip','zipMain','applyZip','discardZip','exportZip','exportCompileZip','exportAdvancedZip','newFile','newPath','dependencyText','saveDependency','closeDependency','autoSave','previewMode','findQuery','replaceQuery','findNext','replaceAll','snippetChoice','insertSnippet','outlineList','goLine','goLineButton','starterChoice','loadStarter','projectCheck','checkpointName','checkpointList','checkpointSave','checkpointLoad','checkpointCompare','checkpointDelete','checkpointRefresh','syntaxEnabled','runtimeCheck','runtimeDeepCheck','assistEnabled','assistList','assistApply','assistClose','lintButton','projectQuery','projectFind','projectIndex','projectReplacement','projectReplace','projectUndo','historyUndo','historyRedo','autoCompile','forceCompile','importFolder','folderKeepRoot','folderPrefix','fileFilter','fileTarget','fileNewPath','fileMove','fileCopy','fileMoveRefs','downloadRuntimeReport','liveHighlight','includeProfile','restoreProfile','clearHandoff','isolatedCompile'];
 function status(message){$('status').textContent=message}
 const engineGate=createEngineGate(busy=>{if(!active)$('engineProgress').textContent=busy?'上一引擎仍在执行或清理。':'旧引擎已清理，可以重新编译。';});
 const SingleOperationCompiler=singleOperationCompiler(SiglumCompiler);
@@ -65,10 +65,9 @@ function captureHistoryState(){
   handoff:handoff?JSON.parse(JSON.stringify(handoff)):null,files:new Map(files),editing,childText:editing?$('dependencyText').value:null};
 }
 function resetProjectHistory(){projectHistory.clear();historyCurrent=captureHistoryState();updateHistoryControls()}
-function trackProjectHistory(){
+function trackProjectHistory(group=null){
  if(historyRestoring||!historyCurrent)return;
- const after=captureHistoryState(),id=document.activeElement?.id;
- const group=id==='source'||id==='dependencyText'?id:null;
+ const after=captureHistoryState();
  const result=projectHistory.record(historyCurrent,after,group);
  historyCurrent=after;updateHistoryControls();
  if(result.reason==='too-large')$('historyInfo').textContent='工程较大，超过 64 MiB 历史预算；为避免占用过多内存，撤销历史已清空。请使用“另存新副本”保留版本。';
@@ -97,7 +96,7 @@ function clearResult(){
  if(pdfUrl)URL.revokeObjectURL(pdfUrl);pdfUrl=null;pdfFile=null;
  logText='';logDownloadText='';$('logLimitInfo').textContent='';$('compileAdvice').replaceChildren();$('diagnostics').replaceChildren();$('diagnosticSummary').textContent='';$('log').textContent='暂无日志。';$('downloadLog').disabled=true;
 }
-function invalidate(){trackProjectHistory();clearReplacementUndo();editGeneration++;idleCompile.cancel();clearIndex();$('projectNotes').replaceChildren();clearResult();status(active&&!active.probe?'正在编译旧快照；当前稿件有新修改，旧结果不会覆盖新稿件。':'稿件或项目已更新，请重新编译。旧 PDF 仅可在上次成功结果区下载。');scheduleSave();editor?.refresh()}
+function invalidate(group=null){trackProjectHistory(group);$('checkpointDiff').textContent='';clearReplacementUndo();editGeneration++;idleCompile.cancel();clearIndex();$('projectNotes').replaceChildren();clearResult();status(active&&!active.probe?'正在编译旧快照；当前稿件有新修改，旧结果不会覆盖新稿件。':'稿件或项目已更新，请重新编译。旧 PDF 仅可在上次成功结果区下载。');scheduleSave();editor?.refresh()}
 function showAdvice(error,log){const root=$('compileAdvice');root.replaceChildren();for(const item of compileAdvice(error,log)){const li=document.createElement('li');li.textContent=item.text;root.append(li)}}
 function showLog(s,compiledDoc,error=''){
  const output=engineReport(error,s);logText=output.log;logDownloadText=output.download;$('log').textContent=output.preview;$('downloadLog').disabled=!logDownloadText;
@@ -132,7 +131,7 @@ async function prepare(allowLua=false){
 const enc=new TextEncoder();const decoder=new TextDecoder('utf-8',{fatal:true});
 const textFile=p=>/\.(?:tex|ltx|sty|cls|bib|bst|tikz|txt|md|csv|json|cfg|def|fd)$/i.test(p);
 function jump(field,line){const r=lineRange(field.value,line);field.focus();if(r)field.setSelectionRange(...r);else status('日志行号超出当前文件。')}
-function closeEdit(){clearReplacementUndo();idleCompile.cancel();composingChild=false;clearIndex();editing=null;$('dependencyEditor').hidden=true;$('dependencyText').value='';scheduleSave();editor?.refresh();if(historyCurrent){historyCurrent=captureHistoryState();updateHistoryControls()}}
+function closeEdit(){projectHistory.breakGroup();clearReplacementUndo();idleCompile.cancel();composingChild=false;clearIndex();editing=null;$('dependencyEditor').hidden=true;$('dependencyText').value='';scheduleSave();editor?.refresh();if(historyCurrent){historyCurrent=captureHistoryState();updateHistoryControls()}}
 async function openDependency(path,line){
  if(ioBusy||active)return;
  if(editing===path){$('dependencyEditor').closest('details').open=true;if(line)jump($('dependencyText'),line);else $('dependencyText').focus();return}
@@ -144,7 +143,7 @@ async function openDependency(path,line){
  try{
   const staged=await stageDependencySwitch(files,editing,$('dependencyText').value,path,checkProject);
   if(staged.changed){files=staged.files;drawFiles();invalidate()}else clearIndex();
-  clearReplacementUndo();composingChild=false;editing=path;$('dependencyName').textContent=path;$('dependencyText').value=staged.text;
+  projectHistory.breakGroup();clearReplacementUndo();composingChild=false;editing=path;$('dependencyName').textContent=path;$('dependencyText').value=staged.text;
   $('dependencyEditor').hidden=false;$('dependencyEditor').closest('details').open=true;
   scheduleSave();editor?.refresh();opened=true;historyCurrent=captureHistoryState();updateHistoryControls();
   if(staged.changed)status('上一子文件已保存；已打开 '+path+'。');
@@ -315,7 +314,7 @@ async function checkReferences(plan,job=null){
 }
 $('projectCheck').onclick=async()=>{if(active||ioBusy)return;ioBusy=true;setBusy(true);try{if(editing)await commitDependencyBuffer();const p=await prepare(true);checkProject(files);await checkReferences(p);status('静态工程检查完成。请核对提示后编译。')}catch(e){status(e.message)}finally{ioBusy=false;setBusy(false)}};
 $('example').onclick=()=>{if(!$('source').value.trim()||confirm('用示例替换当前正文？')){setHandoff(null);$('source').value=$('mode').value==='markdown'?mdExample:example;invalidate()}};
-for(const id of ['source','mode','engine','template','mainFile'])$(id).addEventListener(id==='source'||id==='mainFile'?'input':'change',e=>{if(id==='engine'&&handoff?.lua)setHandoff(handoff.advanced?{lua:false,advanced:handoff.advanced}:null);$('template').disabled=!!active||ioBusy||$('mode').value!=='markdown';invalidate();if(id==='source'&&!e.isComposing&&!composingSource)queueAutoCompile()});
+for(const id of ['source','mode','engine','template','mainFile'])$(id).addEventListener(id==='source'||id==='mainFile'?'input':'change',e=>{if(id==='engine'&&handoff?.lua)setHandoff(handoff.advanced?{lua:false,advanced:handoff.advanced}:null);$('template').disabled=!!active||ioBusy||$('mode').value!=='markdown';invalidate(id==='source'?'source':null);if(id==='source'&&!e.isComposing&&!composingSource)queueAutoCompile()});
 let revision=null,saveTimer=null,saveQueue=Promise.resolve(),ready=false,dirty=false,sequence=0;
 const autoKey='rhmath.latex.autosave.enabled';
 function rememberAuto(value){try{localStorage.setItem(autoKey,value?'1':'0')}catch{}}
@@ -328,10 +327,24 @@ function stopAuto(message){
  $('autoSave').checked=false;clearTimeout(saveTimer);autoStatus(message);
 }
 function enqueue(action){const work=saveQueue.then(action);saveQueue=work.catch(()=>{});return work}
-async function refreshCheckpoints(selected){const rows=await listCheckpoints();const field=$('checkpointList');field.replaceChildren();for(const r of rows){const opt=document.createElement('option');opt.value=r.id;opt.textContent=r.name+' · '+new Date(r.createdAt).toLocaleString('zh-CN')+' · '+(r.bytes/1048576).toFixed(2)+' MiB';field.append(opt)}if(selected&&rows.some(r=>r.id===selected))field.value=selected;$('checkpointStatus').textContent=rows.length+' / 12 份本机副本；不会云同步。'}
+async function refreshCheckpoints(selected){$('checkpointDiff').textContent='';const rows=await listCheckpoints();const field=$('checkpointList');field.replaceChildren();for(const r of rows){const opt=document.createElement('option');opt.value=r.id;opt.textContent=r.name+' · '+new Date(r.createdAt).toLocaleString('zh-CN')+' · '+(r.bytes/1048576).toFixed(2)+' MiB';field.append(opt)}if(selected&&rows.some(r=>r.id===selected))field.value=selected;$('checkpointStatus').textContent=rows.length+' / 12 份本机副本；不会云同步。'}
 async function libraryAction(action){if(active||ioBusy)return;ioBusy=true;setBusy(true);try{await action()}catch(e){$('checkpointStatus').textContent='工程库操作失败：'+e.message}finally{ioBusy=false;setBusy(false)}}
 $('checkpointRefresh').onclick=()=>void libraryAction(()=>refreshCheckpoints());
 $('checkpointSave').onclick=()=>void libraryAction(async()=>{if(composingSource||composingChild)throw Error('请先完成中文输入。');if(editing)await commitDependencyBuffer();const id=await addCheckpoint($('checkpointName').value,snapshot());await refreshCheckpoints(id);$('checkpointName').value='';$('checkpointStatus').textContent='当前完整工程已另存为独立副本。'});
+$('checkpointList').onchange=()=>{$('checkpointDiff').textContent=''};
+$('checkpointCompare').onclick=()=>void libraryAction(async()=>{
+ const id=$('checkpointList').value;if(!id)throw Error('请选择工程副本。');
+ if(composingSource||composingChild)throw Error('请先完成中文输入。');
+ const current=snapshot(),previous=await readCheckpoint(id),diff=await compareProjectSnapshots(previous,current);
+ const labels={added:'新增',removed:'删除',modified:'修改'};
+ const settings={mainFile:'主文件名',mode:'输入模式',engine:'编译引擎',template:'模板',handoff:'高级编译配置'};
+ const rows=['方向：所选历史副本 → 当前工程（只读，不恢复、不保存草稿）。',
+  diff.main?'主文件正文有变化'+(diff.main.firstLine?'，首个不同文本行 '+diff.main.firstLine:'（换行格式等差异）'):'主文件正文一致。',
+  '设置变化：'+(diff.settings.map(k=>settings[k]).join('、')||'无'),
+  '附件变化 '+diff.changes.length+' 个：'];
+ for(const item of diff.changes)rows.push(labels[item.kind]+' '+item.path+(item.kind==='modified'&&item.firstLine?' · 首个不同文本行 '+item.firstLine:''));
+ $('checkpointDiff').textContent=rows.join('\n');$('checkpointStatus').textContent='只读比较完成，当前工程和副本均未修改。';
+});
 $('checkpointLoad').onclick=()=>void libraryAction(async()=>{const id=$('checkpointList').value;if(!id)throw Error('请选择工程副本。');if(!confirm('打开副本会替换当前编辑工程；请先另存或导出重要修改。是否继续？'))return;clearTimeout(saveTimer);await saveQueue;const data=await readCheckpoint(id);applySnapshot(data);scheduleSave();status('已打开工程副本，请重新编译。');$('checkpointStatus').textContent='副本本身未修改；当前编辑工程可另存新版本。'});
 $('checkpointDelete').onclick=()=>void libraryAction(async()=>{const id=$('checkpointList').value;if(!id)throw Error('请选择工程副本。');if(!confirm('永久删除选中的本机副本？当前编辑工程不受影响。'))return;await removeCheckpoint(id);await refreshCheckpoints()});
 function scheduleSave(){
@@ -351,7 +364,7 @@ function persist(manual){
  });
 }
 function applySnapshot(raw){
- clearReplacementUndo();idleCompile.cancel();const data=validateSnapshot(raw),s=data.settings;
+ $('checkpointDiff').textContent='';clearReplacementUndo();idleCompile.cancel();const data=validateSnapshot(raw),s=data.settings;
  for(const id of ['source','mode','engine','template','mainFile'])$(id).value=s[id];setHandoff(data.handoff??null);
  files=new Map(data.files.map(f=>[f.path,new File([f.blob],f.path.split('/').at(-1),{type:f.blob.type})]));
  composingChild=false;editing=null;$('dependencyEditor').hidden=true;$('dependencyText').value='';
@@ -361,7 +374,7 @@ function applySnapshot(raw){
 $('dependencyText').addEventListener('input',e=>{
  if(!editing)return;
  // Every edit, including while no PDF exists or a previous snapshot is running, invalidates its generation.
- invalidate();
+ invalidate('child:'+editing);
  $('diagnosticSummary').textContent='子文件草稿已修改；新编译将先校验并保存当前子文件。';
  if(!e.isComposing&&!composingChild)queueAutoCompile();
 });

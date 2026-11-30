@@ -21,9 +21,11 @@ export function createProjectHistory({limit=30,maxBytes=64*1024*1024,groupMs=900
  function clear(){undoStack.length=0;redoStack.length=0;retainedBytes=0}
  function record(before,after,group=null,at=Date.now()){
   if(sameState(before,after))return {recorded:false,reason:'unchanged'};
+  const branched=redoStack.length>0;
+  for(const entry of redoStack)retainedBytes-=entry.weight;
   redoStack.length=0;
   const previous=undoStack.at(-1);
-  if(group&&previous?.group===group&&Number.isFinite(at)&&at>=previous.at&&at-previous.at<=groupMs){
+  if(!branched&&group&&previous?.group===group&&sameState(previous.after,before)&&Number.isFinite(at)&&at>=previous.at&&at-previous.at<=groupMs){
    retainedBytes-=previous.weight;
    previous.after=after;previous.at=at;previous.weight=weightOf(previous.before,after);
    retainedBytes+=previous.weight;
@@ -39,8 +41,52 @@ export function createProjectHistory({limit=30,maxBytes=64*1024*1024,groupMs=900
   if(!undoStack.length){clear();return {recorded:false,reason:'too-large'}}
   return {recorded:true,reason:'recorded',undoCount:undoStack.length,redoCount:redoStack.length};
  }
- function undo(){const entry=undoStack.pop();if(!entry)return null;redoStack.push(entry);return entry.before}
- function redo(){const entry=redoStack.pop();if(!entry)return null;undoStack.push(entry);return entry.after}
- return {record,undo,redo,clear,canUndo:()=>undoStack.length>0,canRedo:()=>redoStack.length>0,
+ function breakGroup(){const last=undoStack.at(-1);if(last)last.group=null}
+ function undo(){const entry=undoStack.pop();if(!entry)return null;entry.group=null;redoStack.push(entry);breakGroup();return entry.before}
+ function redo(){const entry=redoStack.pop();if(!entry)return null;entry.group=null;undoStack.push(entry);return entry.after}
+ return {record,undo,redo,clear,breakGroup,canUndo:()=>undoStack.length>0,canRedo:()=>redoStack.length>0,
   get undoCount(){return undoStack.length},get redoCount(){return redoStack.length},get retainedBytes(){return retainedBytes}};
+}
+
+// Read-only comparison of validated snapshots. A pending editor draft overrides its file
+// only if its normalized text actually differs; otherwise retain original bytes.
+const normalized=s=>s.replace(/\r\n?/g,'\n');
+async function effectiveFiles(snapshot){
+ const files=new Map(snapshot.files.map(({path,blob})=>[path,blob]));
+ if(snapshot.edit){
+  const {path,text}=snapshot.edit,original=files.get(path);
+  if(!original)throw Error('副本草稿缺少对应附件');
+  const before=new TextDecoder('utf-8',{fatal:true}).decode(await original.arrayBuffer());
+  if(normalized(before)!==normalized(text)){
+   const bytes=new TextEncoder().encode(text);
+   files.set(path,{size:bytes.length,arrayBuffer:async()=>bytes.buffer});
+  }
+ }
+ return files;
+}
+function firstChangedLine(before,after){
+ const a=before.split(/\r\n|\r|\n/),b=after.split(/\r\n|\r|\n/);
+ let i=0;while(i<a.length&&i<b.length&&a[i]===b[i])i++;
+ return i===a.length&&i===b.length?null:i+1;
+}
+export async function compareProjectSnapshots(previous,current){
+ const a=await effectiveFiles(previous),b=await effectiveFiles(current),changes=[];
+ const settings=[];
+ for(const key of ['mainFile','mode','engine','template'])if(previous.settings[key]!==current.settings[key])settings.push(key);
+ if(JSON.stringify(previous.handoff??null)!==JSON.stringify(current.handoff??null))settings.push('handoff');
+ const oldSource=previous.settings.source,newSource=current.settings.source;
+ const main=oldSource===newSource?null:{firstLine:firstChangedLine(oldSource,newSource)};
+ for(const path of [...new Set([...a.keys(),...b.keys()])].sort()){
+  const old=a.get(path),next=b.get(path);
+  if(!old){changes.push({path,kind:'added'});continue}
+  if(!next){changes.push({path,kind:'removed'});continue}
+  const x=new Uint8Array(await old.arrayBuffer()),y=new Uint8Array(await next.arrayBuffer());
+  if(x.length===y.length&&x.every((v,i)=>v===y[i]))continue;
+  let firstLine=null;
+  if(/\.(?:tex|ltx|sty|cls|bib|bst|tikz|txt|md|csv|json|cfg|def|fd)$/i.test(path)&&x.length<=1048576&&y.length<=1048576){
+   try{const decoder=new TextDecoder('utf-8',{fatal:true});firstLine=firstChangedLine(decoder.decode(x),decoder.decode(y))}catch{}
+  }
+  changes.push({path,kind:'modified',firstLine});
+ }
+ return {main,settings,changes};
 }
