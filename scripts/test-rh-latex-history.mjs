@@ -29,4 +29,4 @@ grouped.record(a,b,'source',1000);grouped.record(b,c,'source',2000);
 assert.equal(grouped.undoCount,2);
 const different=new Map([['a.tex',f]]);
 assert.equal(grouped.record(state('x',{files:different}),state('x',{files:new Map([['a.tex',f]])})).reason,'unchanged');
-console.log('RHMath project history tests passed: 24 assertions');
+console.log('RHMath project history tests passed: 28 assertions');
