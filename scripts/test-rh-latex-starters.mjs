@@ -63,3 +63,6 @@ assert.equal(inspectProject([['main.tex','\\verb|\\input{missing}| % \\input{mis
 assert.ok(inspectProject([['main.tex','\\input parts/missing']],['main.tex']).some(x=>x.kind==='dependency'&&x.text.includes('parts/missing')));
 assert.equal(inspectProject([['main.tex','\\input ../outside\n\\input \\macro']],['main.tex']).length,0);
 console.log('Reachable project bibliography backend and literal dependency guidance passed.');
+
+for(const line of ["I couldn't open database file refs.bib","I can't find file \x60chapters/a.tex'.",'The font "FandolSong-Regular"\n(fontspec) cannot be found.'])assert.equal(assessCompileLog(clean+'\n'+line).reusable,false);
+assert.equal(assessCompileLog(clean+'\nNo file main.aux.\nNo file main.toc.').reusable,true);

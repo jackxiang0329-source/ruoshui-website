@@ -1,8 +1,8 @@
 import {activeTex} from './latex-source-plan.js';
 import {logExcerpt} from './latex-log.js';
+import {missingResources,missingFonts} from '../latex-workbench/quick/busytex-contract.mjs';
 // Advisory diagnostics, not automatic source edits or guarantees of successful compilation.
 const rules=[
- ['missing',/File\s+[`'"]([^`'"\r\n]+)['"`]\s+not found/i, m=>'缺少文件 '+m[1]+'：核对相对路径、大小写、项目附件及宏包。若为 Elegant 类文件，请导入原版模板及其依赖。'],
  ['elegant-font',/font[^\n]{0,150}(?:texgyretermes|texgyreheros|TeXGyreTermesX)[^\n]{0,150}(?:cannot be found|not found|not loadable)/i,()=> '原版 Elegant 类需要完整 TeX Gyre Termes/Heros 或 TeXGyreTermesX 字体族（含 Regular/Bold/Italic/BoldItalic）。请检查当前引擎字体集合；原生 Debian/Ubuntu 可检查 fonts-texgyre 与 newtx。不要用其他字体文件冒充原字体，也不要修改原版类来掩盖依赖缺失。'],
  ['font',/fontspec error|font[^\n]{0,150}(?:cannot be found|not found|not loadable)|Missing character:/i,()=> '检查中文字体、字体文件及字体名称；Unicode 文稿通常使用 XeLaTeX，不能仅凭 PDF 已生成判断中文是否完整。'],
  ['engine',/requires (?:either )?xetex|XeTeX is required|cannot-use-pdftex|requires xetex or luatex|fontspec requires either XeTeX or LuaTeX/i,()=> '当前文档需要 Unicode TeX 引擎。尝试明确选择 XeLaTeX，并检查字体依赖。'],
@@ -20,7 +20,17 @@ const rules=[
 ];
 export function compileAdvice(error,log){
  const input=logExcerpt(error,12000).text+'\n'+logExcerpt(log,400000).text,out=[];
- for(const [code,re,describe] of rules){const m=re.exec(input);if(m)out.push({code,text:describe(m)})}
+ const resources=missingResources(input),fonts=missingFonts(input);
+ if(resources.length){
+  const names=resources.slice(0,12).join('、')+(resources.length>12?' 等 '+resources.length+' 项':'');
+  out.push({code:'missing',text:'缺少文件：'+names+'。核对相对路径、大小写、工程附件及宏包；.bib/.bst 请核对文献后端，Elegant 类文件请导入原版及依赖。'});
+ }
+ if(fonts.length){
+  const names=fonts.slice(0,12).join('、')+(fonts.length>12?' 等 '+fonts.length+' 项':'');
+  out.push({code:'missing-font',text:'找不到字体：'+names+'。浏览器不自动使用操作系统字体，请核对当前引擎可访问的字体资源。'});
+  if(fonts.some(name=>/texgyretermes|texgyreheros|TeXGyreTermesX/i.test(name)))out.push({code:'elegant-font',text:'请核对原版 Elegant 所需的完整 TeX Gyre 字体族，不以替代字体冒充原版。'});
+ }
+ for(const [code,re,describe] of rules){if(out.some(x=>x.code===code))continue;const m=re.exec(input);if(m)out.push({code,text:describe(m)})}
  return out.slice(0,8);
 }
 export function needsArphic(sources){

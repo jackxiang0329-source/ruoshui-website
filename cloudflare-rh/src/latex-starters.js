@@ -1,6 +1,7 @@
 import {chineseBook} from './latex-chinese-starter.js';
 import {logExcerpt,LOG_LIMIT} from './latex-log.js';
 import {activeTex} from './latex-source-plan.js';
+import {missingResources,missingFonts} from '../latex-workbench/quick/busytex-contract.mjs';
 // Original starter projects, not distributions of third-party Elegant classes.
 const cjk=String.raw`\usepackage{CJKutf8}
 \usepackage{amsmath,amssymb,amsthm,mathtools}
@@ -152,6 +153,8 @@ export function assessCompileLog(log,error=''){
  if(/fontspec(?:\s+Error|[^\r\n]{0,80}error:)|font[^\r\n]{0,180}(?:cannot be found|not found|not loadable)|Font shape[^\r\n]*undefined/i.test(s))out.push('字体加载或替换问题');
  if(/(?:undefined (?:references|citations)|(?:reference|citation)[^\n]*undefined|There were undefined)/i.test(s))out.push('未解析的引用或文献');
  if(/Rerun to get cross-references right|Label\(s\) may have changed|Please \(re\)run|Please rerun|Rerun LaTeX|Please run (?:Biber|BibTeX|MakeIndex)|(?:BibTeX|Biber|MakeIndex) (?:failed|did not produce)|No file [^\r\n]+\.(?:bbl|ind)\./i.test(s))out.push('建议再次编译或运行文献工具');
+ if(missingResources(s).length)out.push('存在缺失文件或文献资源');
+ if(missingFonts(s).length&&!out.includes('字体加载或替换问题'))out.push('字体加载或替换问题');
  const blocking=out.length>0;
  if(/Overfull \\[hv]box/i.test(s))out.push('版面溢出');
  return {warnings:out,reusable:!blocking};

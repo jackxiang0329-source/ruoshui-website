@@ -5,7 +5,7 @@ export function logExcerpt(value,limit=400000){
  const raw=String(value||'');
  if(raw.length<=limit)return {text:raw,truncated:false};
  const half=Math.floor(limit/2),head=raw.slice(0,half),tail=raw.slice(-half);
- const end=head.lastIndexOf('\n'),start=tail.indexOf('\n');
+ const end=Math.max(head.lastIndexOf('\n'),head.lastIndexOf('\r')),start=tail.search(/[\r\n]/);
  // Drop partial boundary lines. A single giant line has no reliable diagnostic boundary.
  return {text:(end<0?'':head.slice(0,end))+'\n[RHMath：中间日志已省略]\n'+(start<0?'':tail.slice(start+1)),truncated:true};
 }
@@ -25,7 +25,7 @@ export function parseDiagnostics(log,paths){
  }
  const severity=message=>/^(?:LaTeX(?: Font)? Warning:|Package .* Warning:|Class .* Warning:|Overfull|Underfull|Missing character:)/i.test(message)?'warning':'error';
  let pending=null;
- for(const row of text.split(/\r?\n/)){
+ for(const row of text.split(/\r\n|\r|\n/)){
   const explicit=row.match(/^\s*(?:"([^"]+\.(?:tex|ltx|sty|cls|bib|bst|tikz|cfg|def|fd))"|([^:\r\n]+\.(?:tex|ltx|sty|cls|bib|bst|tikz|cfg|def|fd))):(\d+):\s*(.+)$/i);
   if(explicit){
    const path=(explicit[1]||explicit[2]).replace(/^\.\//,'').normalize('NFC'),line=Number(explicit[3]),message=explicit[4].trim().slice(0,260),kind=severity(message);

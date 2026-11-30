@@ -25,3 +25,11 @@ assert.equal(needsArphic(['\\begin{verbatim}\n\\begin{CJK*}{UTF8}{gbsn}\n\\end{v
 assert.equal(needsArphic(['\\\\begin{CJK*}{UTF8}{gbsn}']),false);
 
 assert.ok(compileAdvice('', 'Undefined control sequence\n'+'x\n'.repeat(250000)).some(x=>x.code==='undefined'));
+
+const multiMissing=compileAdvice('',"I couldn't open database file refs.bib\nI can't find file \x60chapters/a.tex'.\nFile \x60image.png' not found.");
+assert.ok(multiMissing[0].text.includes('refs.bib'));
+assert.ok(multiMissing[0].text.includes('chapters/a.tex'));
+assert.ok(multiMissing[0].text.includes('image.png'));
+assert.ok(compileAdvice('','The font "TeXGyreTermesX-Regular"\n(fontspec) cannot be found.').some(x=>x.code==='missing-font'&&x.text.includes('TeXGyreTermesX-Regular')));
+assert.ok(compileAdvice('','The font "TeXGyreTermesX-Regular"\n(fontspec) cannot be found.').some(x=>x.code==='elegant-font'));
+assert.ok(!compileAdvice('','No file main.aux.\nNo file main.toc.').some(x=>x.code==='missing'));
