@@ -59,7 +59,7 @@ await assert.rejects(runtimeProbe(release,signal,fake,PINNED_MANIFEST_SHA256),/�
 console.log('Runtime response bounds, reader cleanup and pinned release digest passed.');
 
 const extended=runtimeCases('extended');
-assert.deepEqual(extended.map(x=>x.id),['pdf-reference','pdf-bibtex','pdf-tikz']);
+assert.deepEqual(extended.map(x=>x.id),['pdf-reference','pdf-bibtex','pdf-tikz','xe-reference','xe-bibtex','xe-book']);
 assert.match(extended[0].source,/\\ref\{eq:probe\}/);
 assert.match(extended[1].files['references.bib'],/RHMathBibliographyMarker/);
 assert.match(extended[2].source,/\\begin\{tikzpicture\}/);
@@ -69,10 +69,21 @@ assert.equal(classifyProbe({success:true,pdf:new Uint8Array(5),log:'! Undefined 
 assert.deepEqual(missingMarkers('pdf-reference','RHMathReference ??.'),['RHMathReference 7.']);
 assert.deepEqual(missingMarkers('pdf-bibtex','RHMathCitation [1].'),['RHMathBibliographyMarker']);
 assert.deepEqual(missingMarkers('pdf-bibtex','RHMathCitation [1]. RHMathBibliographyMarker'),[]);
-const fixtureText=['RHMathReference 7.','RHMathCitation [1]. RHMathBibliographyMarker','RHMathTikZMarker'];
+const fixtureText=['RHMathReference 7.','RHMathCitation [1]. RHMathBibliographyMarker','RHMathTikZMarker','RHMathReference 7.','RHMathCitation [1]. RHMathBibliographyMarker','RHMathChineseBookMarker 中文数学证明 RHMathBookReference 1.1. 基本不等式 练习'];
 let fixtureIndex=0;
 const extendedPassed=await runRuntimeCases({suite:'extended',signal,pdfValid:valid,run:async()=>({success:true,pdf:new Uint8Array(5),log:'Output written on main.pdf'}),extractText:async()=>fixtureText[fixtureIndex++]});
 assert.ok(extendedPassed.every(x=>x.outcome==='passed'&&x.textVerified));
 const extendedUnverified=await runRuntimeCases({suite:'extended',signal,pdfValid:valid,run:async()=>({success:true,pdf:new Uint8Array(5),log:'Output written on main.pdf'})});
 assert.ok(extendedUnverified.every(x=>x.outcome==='failed'));
 console.log('Extended reference, bibliography and TikZ marker acceptance checks passed.');
+
+assert.equal(extended.filter(x=>x.engine==='xelatex').length,3);
+assert.match(extended[5].source,/\\documentclass\[UTF8,fontset=fandol,openany\]\{ctexbook\}/);
+assert.match(extended[5].source,/\\tableofcontents/);
+assert.match(extended[5].source,/RHMathBookReference \\ref\{eq:basic\}/);
+assert.match(extended[5].files['chapters/chapter01.tex'],/RHMathChineseBookMarker/);
+assert.deepEqual(missingMarkers('xe-book',fixtureText[5].replace('1.1.','??.')),['RHMathBookReference 1.1.']);
+for(const warning of ['No file main.bbl.','Please run Biber','Label(s) may have changed','I couldn\'t open database file references.bib','[RHMath：中间日志已省略]','./chapter.tex:3: Undefined control sequence','The font "FandolSong-Regular"\n(fontspec) cannot be found.']){
+ assert.equal(classifyProbe({success:true,pdf:new Uint8Array(5),log:'Output written on main.pdf\n'+warning},valid).outcome,'failed',warning);
+}
+assert.equal(classifyProbe({success:true,pdf:new Uint8Array(5),log:'Output written on main.pdf\nOverfull \\hbox'},valid).outcome,'passed');

@@ -1,3 +1,5 @@
+import {assessCompileLog} from './latex-starters.js';
+import {chineseBook} from './latex-chinese-starter.js';
 // Self-test uses a fixed, non-user document. The runtime probe never uploads project data.
 export const smokeSource=String.raw`\documentclass{article}
 \usepackage{amsmath}
@@ -115,11 +117,18 @@ const tikzSource=String.raw`\documentclass{article}
 \end{document}
 `;
 export function runtimeCases(suite='basic'){
- if(suite==='extended')return [
+ if(suite==='extended'){
+ const book=chineseBook();
+ const bookSource=book.main.replace('\\end{document}','RHMathBookReference \\ref{eq:basic}.\n\\end{document}');
+ return [
   {id:'pdf-reference',label:'pdfLaTeX 多轮公式交叉引用',engine:'pdflatex',source:referenceSource,files:{},arphic:false},
   {id:'pdf-bibtex',label:'pdfLaTeX 自动 BibTeX 与文献编号',engine:'pdflatex',source:bibliographySource,files:{'references.bib':bibliographyData},arphic:false},
-  {id:'pdf-tikz',label:'pdfLaTeX TikZ 数学图形及节点文本',engine:'pdflatex',source:tikzSource,files:{},arphic:false}
+  {id:'pdf-tikz',label:'pdfLaTeX TikZ 数学图形及节点文本',engine:'pdflatex',source:tikzSource,files:{},arphic:false},
+  {id:'xe-reference',label:'XeLaTeX 多轮公式交叉引用',engine:'xelatex',source:referenceSource,files:{},arphic:false},
+  {id:'xe-bibtex',label:'XeLaTeX 自动 BibTeX 与文献编号',engine:'xelatex',source:bibliographySource,files:{'references.bib':bibliographyData},arphic:false},
+  {id:'xe-book',label:'XeLaTeX 中文 ctexbook 多章节、目录与交叉引用',engine:'xelatex',source:bookSource,files:Object.fromEntries(book.files),arphic:false}
  ];
+ }
  if(suite!=='basic')throw Error('未知自检类型');
  return [
   {id:'pdf-basic',label:'pdfLaTeX 基础公式',engine:'pdflatex',source:smokeSource,files:{},arphic:false},
@@ -132,9 +141,8 @@ export function runtimeCases(suite='basic'){
 export function classifyProbe(result,pdfValid){
  if(!result?.success)return {outcome:'failed',reason:'引擎返回失败'};
  if(!pdfValid(result.pdf))return {outcome:'failed',reason:'未返回完整 PDF'};
- const log=String(result.log||'');
- if(!log.trim())return {outcome:'failed',reason:'引擎未返回日志，无法核验'};
- if(String(result.error||'').trim()||/^\s*!\s*\S|Missing character:|fontspec Error|Font shape[^\r\n]*undefined|undefined (?:references|citations)|(?:reference|citation)[^\r\n]*undefined|(?:BibTeX|Biber|MakeIndex) (?:failed|did not produce)/im.test(log))return {outcome:'failed',reason:'日志含 TeX、字体、文献或引用错误（可能来自早期编译轮次）'};
+ const quality=assessCompileLog(result.log,result.error);
+ if(!quality.reusable)return {outcome:'failed',reason:'日志质量未通过：'+quality.warnings.join('、')+'（日志可能包含早期编译轮次）'};
  return {outcome:'passed',bytes:result.pdf.byteLength};
 }
 export async function runRuntimeCases({signal,run,pdfValid,extractText=null,onCase=()=>{},suite='basic'}){
@@ -182,7 +190,10 @@ export function expectedMarkers(id){
   'xe-chinese':['RHMathXeChinese','中文编译验收','RHMathChildMarker','中文证明'],
   'pdf-reference':['RHMathReference 7.'],
   'pdf-bibtex':['RHMathCitation [1].','RHMathBibliographyMarker'],
-  'pdf-tikz':['RHMathTikZMarker']
+  'pdf-tikz':['RHMathTikZMarker'],
+  'xe-reference':['RHMathReference 7.'],
+  'xe-bibtex':['RHMathCitation [1].','RHMathBibliographyMarker'],
+  'xe-book':['RHMathChineseBookMarker','中文数学证明','RHMathBookReference 1.1.','基本不等式','练习']
  };
  return markers[id]||[];
 }

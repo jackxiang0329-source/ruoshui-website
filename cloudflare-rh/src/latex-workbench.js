@@ -502,8 +502,9 @@ async function runHealthCheck(suite='basic'){
  if(active||ioBusy)return;if(engineGate.busy){status('上一引擎仍在执行或清理，请稍后重试或保存工程后刷新。');return}$('engineProgress').textContent='';
  const job={abort:new AbortController(),timer:null,probe:true,isolated:$('isolatedCompile').checked};
  active=job;setBusy(true);const report=$('runtimeReport');
- report.textContent=(suite==='extended'?'专项自检：多轮引用、BibTeX、TikZ':'基础与中文自检')+'\n正在校验部署资源…';
- job.timer=setTimeout(()=>{if(active===job){report.textContent+='\n自检超时；未完成项目不能视为通过。';stop('自检超时。')}},240000);
+ report.textContent=(suite==='extended'?'专项自检：双引擎多轮引用、BibTeX、TikZ 与中文书稿':'基础与中文自检')+'\n正在校验部署资源…';
+ const probeRun=crypto.randomUUID();
+ job.timer=setTimeout(()=>{if(active===job){report.textContent+='\n自检超时；未完成项目不能视为通过。';stop('自检超时。')}},suite==='extended'?480000:240000);
  try{
   const checked=await runtimeProbe(latexRuntimeRelease,job.abort.signal,fetch,PINNED_MANIFEST_SHA256);job.abort.signal.throwIfAborted();
   report.textContent='资源哈希校验通过：'+checked.join('、')+'\n运行版本：'+latexRuntimeRelease;
@@ -513,10 +514,10 @@ async function runHealthCheck(suite='basic'){
    run:async item=>{
     job.abort.signal.throwIfAborted();
     const additionalFiles=Object.fromEntries(Object.entries(item.files).map(([p,s])=>[p,enc.encode(s)]));
-    return runEngine(job,{source:item.source,engine:item.engine,mainFile:'rhmath-smoke.tex',additionalFiles,arphic:item.arphic})
+    return runEngine(job,{source:item.source,engine:item.engine,mainFile:'rhmath-probe-'+probeRun+'-'+item.id+'.tex',additionalFiles,arphic:item.arphic})
    }});
   const passed=results.filter(r=>r.outcome==='passed').length;
-  report.textContent+='\n\n完成 '+passed+'/'+results.length+' 项。已通过项目核对固定 PDF 文本标记及日志；并非逐字或视觉校验，不代表 Elegant 等复杂工程通过。'+(suite==='extended'?' TikZ 仅验证宏包执行与节点文字，图形几何仍须目视检查；未验证 Biber 或 MakeIndex。':'');
+  report.textContent+='\n\n完成 '+passed+'/'+results.length+' 项。已通过项目核对固定 PDF 文本标记及日志；并非逐字或视觉校验，不代表 Elegant 等复杂工程通过。'+(suite==='extended'?' TikZ 仅验证节点文字；中文书稿仅核对固定章节文字及公式引用，未核验目录页码与视觉排版；未验证 Biber、MakeIndex 或 Elegant 原版。':'');
   status(passed===results.length?'运行环境'+(suite==='extended'?'专项':'基础与中文')+'样例自检完成，当前稿件未改动。':'运行环境部分样例未通过，请查看自检明细。');
  }catch(e){if(active===job){report.textContent+='\n自检中断：'+(e.message||String(e));status('运行环境自检未完成。')}}
  finally{release(job);if(active===job){active=null;$('engineProgress').textContent='';setBusy(false)}}
