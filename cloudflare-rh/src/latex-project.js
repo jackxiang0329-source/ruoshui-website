@@ -130,3 +130,56 @@ export function pathMentions(sources,path){
  }
  return hits;
 }
+
+// Only rewrite explicit root-relative braced arguments. No macro expansion or graphics-path inference.
+export function rewriteLiteralPaths(source,from,to){
+ const extension=from.match(/\.[A-Za-z0-9]+$/)?.[0];
+ if(!extension||!to.endsWith(extension)||![from,to].every(path=>/^[A-Za-z0-9_./-]+$/.test(path)))throw Error('同步引用仅支持相同扩展名的 ASCII 安全路径');
+ const allowed={input:['.tex','.ltx'],include:['.tex'],subfile:['.tex'],includegraphics:['.pdf','.png','.jpg','.jpeg','.eps','.svg'],addbibresource:['.bib'],bibliography:['.bib'],bibliographystyle:['.bst']};
+ const suffixless=new Set(['input','include','subfile','bibliography','bibliographystyle']);
+ const stem=from.slice(0,-extension.length),newStem=to.slice(0,-extension.length);
+ let out='',cursor=0,count=0;
+ const pattern=/\\verb\*?([^A-Za-z\s])|\\begin[ \t]*\{(verbatim\*?|Verbatim|lstlisting|minted)\}|%[^\r\n]*|\\(input|include|subfile|includegraphics|addbibresource|bibliography|bibliographystyle)(?![A-Za-z@])(\*?[ \t]*(?:\[[^\[\]{}\r\n\\%]*\][ \t]*)?\{)([^{}\r\n\\%#]+)\}|\\[A-Za-z@]+|\\[^\r\n]/g;
+ for(let match;(match=pattern.exec(source));){
+  if(match[1]){const end=source.indexOf(match[1],pattern.lastIndex),line=source.slice(pattern.lastIndex).search(/[\r\n]/);pattern.lastIndex=end>=0&&(line<0||end<pattern.lastIndex+line)?end+1:line<0?source.length:pattern.lastIndex+line;continue}
+  if(match[2]){const end='\\end{'+match[2]+'}',at=source.indexOf(end,pattern.lastIndex);pattern.lastIndex=at<0?source.length:at+end.length;continue}
+  const command=match[3];if(!command||!allowed[command].includes(extension))continue;
+  const parts=command==='bibliography'?match[5].split(','):[match[5]];
+  const updated=parts.map(part=>{
+   const value=part.trim(),prefix=value.startsWith('./')?'./':'',name=value.slice(prefix.length);
+   const target=name===from?to:suffixless.has(command)&&name===stem?newStem:null;
+   if(target===null)return part;
+   count++;return part.replace(value,prefix+target);
+  }).join(',');
+  if(updated!==match[5]){out+=source.slice(cursor,match.index)+'\\'+command+match[4]+updated+'}';cursor=pattern.lastIndex}
+ }
+ return {text:out+source.slice(cursor),count};
+}
+export async function planReferenceMove(files,main,source,from,to,isText,makeFile=(bytes,name)=>new File([bytes],name,{type:'text/plain'})){
+ const next=changeDependency(files,main,from,to),encoder=new TextEncoder(),decoder=new TextDecoder('utf-8',{fatal:true});
+ let total=0,count=0;const changedPaths=[];
+ function scan(path,text,size){
+  total+=size;if(size>MAX_MAIN||total>16*MAX_MAIN)throw Error('源码扫描超限：'+path);
+  const result=rewriteLiteralPaths(text,from,to);
+  if(count+result.count>500)throw Error('引用修改超过 500 处');
+  count+=result.count;if(result.count)changedPaths.push(path);
+  return result;
+ }
+ const mainResult=scan(main,source,encoder.encode(source).length);
+ if(encoder.encode(mainResult.text).length>MAX_MAIN)throw Error('主文件超过 1 MiB');
+ for(const [path,file] of files){
+  if(!isText(path)||!/\.(?:tex|ltx|cls|sty|cfg|def|fd)$/i.test(path))continue;
+  if(file.size>MAX_MAIN||total+file.size>16*MAX_MAIN)throw Error('源码扫描超限：'+path);
+  const bytes=new Uint8Array(await file.arrayBuffer());let text;
+  try{text=decoder.decode(bytes)}catch{throw Error('源码不是 UTF-8：'+path)}
+  const result=scan(path,text,bytes.length);
+  if(!result.count)continue;
+  const bom=bytes[0]===239&&bytes[1]===187&&bytes[2]===191;
+  const content=encoder.encode((bom?'\uFEFF':'')+result.text);
+  if(content.length>MAX_MAIN)throw Error('修改后源码超过 1 MiB：'+path);
+  const destination=path===from?to:path;
+  next.set(destination,makeFile(content,destination.split('/').at(-1)));
+ }
+ if([...next.values()].reduce((n,file)=>n+file.size,0)>MAX_EXTRAS)throw Error('修改后工程依赖超过 20 MiB');
+ return {files:next,source:mainResult.text,count,changedPaths};
+}

@@ -239,6 +239,21 @@ try:
             assert b"ReplacementMarker" not in z.read("chapters/proof.tex")
         # Reload closes the attachment details. Reopen before using its controls.
         page.locator("details").filter(has=page.locator("#extras")).evaluate("(node) => node.open = true")
+        page.locator("#fileTarget").select_option("chapters/proof.tex")
+        page.locator("#fileNewPath").fill("chapters/proof-renamed.tex")
+        page.locator("#fileMoveRefs").click()
+        expect(page.locator("#status")).to_contain_text("更新 1 处字面引用")
+        assert r"\input{chapters/proof-renamed}" in page.locator("#source").input_value()
+        with page.expect_download() as renamed_zip:
+            page.locator("#exportZip").click()
+        with zipfile.ZipFile(renamed_zip.value.path()) as z:
+            assert "chapters/proof.tex" not in z.namelist()
+            assert b"ProofMarker" in z.read("chapters/proof-renamed.tex")
+        page.locator("#fileTarget").select_option("chapters/proof-renamed.tex")
+        page.locator("#fileNewPath").fill("chapters/proof.tex")
+        page.locator("#fileMoveRefs").click()
+        expect(page.locator("#status")).to_contain_text("更新 1 处字面引用")
+        page.locator("details").filter(has=page.locator("#extras")).evaluate("(node) => node.open = true")
         # Unchanged child text with BOM and CRLF must preserve raw bytes on save.
         original=b"\xef\xbb\xbfline one\r\nline two\r\n"
         page.locator("#extras").set_input_files({"name":"original.txt","mimeType":"text/plain","buffer":original})

@@ -6,7 +6,7 @@ import { checkReplyFormulas, latexProblem, isTemporaryLatexFailure } from '../..
 import { latexRuntimeOrigin, latexRuntimeRelease } from '../../src/services/latexRuntime.ts';
 
 const $=id=>document.getElementById(id);
-import { MAX_MAIN, MAX_FILES, MAX_EXTRAS, MAX_ARCHIVE, safePath, checkPaths, pack, unpack, rootProject, preferredMain, diagnostics, lineRange, directoryEntries, stageDependencyEdit, stageDependencySwitch, mainFromPath, changeDependency, dependencyTree, pathMentions } from './latex-project.js';
+import { MAX_MAIN, MAX_FILES, MAX_EXTRAS, MAX_ARCHIVE, safePath, checkPaths, pack, unpack, rootProject, preferredMain, diagnostics, lineRange, directoryEntries, stageDependencyEdit, stageDependencySwitch, mainFromPath, changeDependency, planReferenceMove, dependencyTree, pathMentions } from './latex-project.js';
 import {loadProject,saveProject,deleteProject,validateSnapshot,listCheckpoints,addCheckpoint,readCheckpoint,removeCheckpoint} from './latex-persistence.js';
 import {createPdfView} from './latex-pdf-view.js';
 import {boundedSync,locateSync,sourceLine} from './latex-sync.js';
@@ -47,11 +47,11 @@ const example=String.raw`\documentclass[11pt,a4paper]{article}
 `;
 const mdExample='# 数学研究札记\n\n对于任意实数 $a,b$，有\n\n$$\n2ab\\le a^2+b^2.\n$$\n\n**证明：** 由 $(a-b)^2\\ge0$ 展开即得。';
 let files=new Map(),active=null,pdfUrl=null,pdfFile=null,logText='',logDownloadText='',editing=null,pendingZip=null,pendingProfile=null,ioBusy=false,handoff=null;
-const controls=['mode','engine','template','mainFile','source','example','saveDraft','restoreDraft','clearDraft','openMain','extras','directory','clearFiles','compile','downloadSource','downloadTex','importZip','zipMain','applyZip','discardZip','exportZip','exportCompileZip','exportAdvancedZip','newFile','newPath','dependencyText','saveDependency','closeDependency','autoSave','previewMode','findQuery','replaceQuery','findNext','replaceAll','snippetChoice','insertSnippet','outlineList','goLine','goLineButton','starterChoice','loadStarter','projectCheck','checkpointName','checkpointList','checkpointSave','checkpointLoad','checkpointDelete','checkpointRefresh','syntaxEnabled','runtimeCheck','runtimeDeepCheck','assistEnabled','assistList','assistApply','assistClose','lintButton','projectQuery','projectFind','projectIndex','projectReplacement','projectReplace','projectUndo','autoCompile','forceCompile','importFolder','folderKeepRoot','folderPrefix','fileFilter','fileTarget','fileNewPath','fileMove','fileCopy','downloadRuntimeReport','liveHighlight','includeProfile','restoreProfile','clearHandoff','isolatedCompile'];
+const controls=['mode','engine','template','mainFile','source','example','saveDraft','restoreDraft','clearDraft','openMain','extras','directory','clearFiles','compile','downloadSource','downloadTex','importZip','zipMain','applyZip','discardZip','exportZip','exportCompileZip','exportAdvancedZip','newFile','newPath','dependencyText','saveDependency','closeDependency','autoSave','previewMode','findQuery','replaceQuery','findNext','replaceAll','snippetChoice','insertSnippet','outlineList','goLine','goLineButton','starterChoice','loadStarter','projectCheck','checkpointName','checkpointList','checkpointSave','checkpointLoad','checkpointDelete','checkpointRefresh','syntaxEnabled','runtimeCheck','runtimeDeepCheck','assistEnabled','assistList','assistApply','assistClose','lintButton','projectQuery','projectFind','projectIndex','projectReplacement','projectReplace','projectUndo','autoCompile','forceCompile','importFolder','folderKeepRoot','folderPrefix','fileFilter','fileTarget','fileNewPath','fileMove','fileCopy','fileMoveRefs','downloadRuntimeReport','liveHighlight','includeProfile','restoreProfile','clearHandoff','isolatedCompile'];
 function status(message){$('status').textContent=message}
 const engineGate=createEngineGate(busy=>{if(!active)$('engineProgress').textContent=busy?'上一引擎仍在执行或清理。':'旧引擎已清理，可以重新编译。';});
 const SingleOperationCompiler=singleOperationCompiler(SiglumCompiler);
-function setBusy(b){if(b)idleCompile.cancel();const editable=b&&active&&!active.probe&&!ioBusy;for(const id of controls)$(id).disabled=b&&!(editable&&['source','dependencyText','saveDraft','autoCompile'].includes(id));$('cancel').disabled=!active;$('projectUndo').disabled=b||!canUndoProjectReplacement(replacementUndo,editGeneration,editing);if(!b)$('template').disabled=$('mode').value!=='markdown';for(const b of $('files').querySelectorAll('button'))b.disabled=!!active||ioBusy;if(!b){$('applyZip').disabled=!pendingZip;for(const id of ['fileTarget','fileMove','fileCopy'])$(id).disabled=!files.size}}
+function setBusy(b){if(b)idleCompile.cancel();const editable=b&&active&&!active.probe&&!ioBusy;for(const id of controls)$(id).disabled=b&&!(editable&&['source','dependencyText','saveDraft','autoCompile'].includes(id));$('cancel').disabled=!active;$('projectUndo').disabled=b||!canUndoProjectReplacement(replacementUndo,editGeneration,editing);if(!b)$('template').disabled=$('mode').value!=='markdown';for(const b of $('files').querySelectorAll('button'))b.disabled=!!active||ioBusy;if(!b){$('applyZip').disabled=!pendingZip;for(const id of ['fileTarget','fileMove','fileCopy','fileMoveRefs'])$(id).disabled=!files.size}}
 function mainName(){const p=safePath($('mainFile').value.trim());if(p.includes('/')||!p.toLowerCase().endsWith('.tex'))throw Error('主文件名必须为不带目录的 .tex 文件');return p}
 let currentSync=null,syncPoints=[],syncGeneration=-1;
 let editor=null,lastGood=null,lastGoodUrl=null,lastCompile=null,composingSource=false,composingChild=false,editGeneration=0;
@@ -148,7 +148,7 @@ function drawFiles(resetIndex=true){
  }
  render(dependencyTree(visible),root);
  $('fileCount').textContent='显示 '+visible.length+' / '+files.size+' 个依赖文件';
- if(!active&&!ioBusy){$('fileTarget').disabled=!files.size;$('fileMove').disabled=!files.size;$('fileCopy').disabled=!files.size}
+ if(!active&&!ioBusy){$('fileTarget').disabled=!files.size;$('fileMove').disabled=!files.size;$('fileCopy').disabled=!files.size;$('fileMoveRefs').disabled=!files.size}
 }
 $('fileFilter').oninput=()=>drawFiles(false);
 $('fileTarget').onchange=()=>{$('fileNewPath').value=$('fileTarget').value};
@@ -167,6 +167,21 @@ async function changeFile(copy){
 }
 $('fileMove').onclick=()=>void changeFile(false);
 $('fileCopy').onclick=()=>void changeFile(true);
+$('fileMoveRefs').onclick=async()=>{
+ if(active||ioBusy||composingSource||composingChild)return;
+ if(editing){status('请先保存并关闭当前子文件，再同步重命名引用。');return}
+ if($('mode').value!=='tex'){status('同步引用仅支持 TeX 模式；Markdown 请使用普通移动。');return}
+ const from=$('fileTarget').value;
+ ioBusy=true;setBusy(true);
+ try{
+  const to=safePath($('fileNewPath').value.trim());
+  const plan=await planReferenceMove(files,mainName(),$('source').value,from,to,textFile);
+  checkProject(plan.files);
+  if(!confirm('移动 '+from+' → '+to+' 并修改 '+plan.count+' 处明确字面引用？\n'+plan.changedPaths.slice(0,12).join('\n')+'\n动态宏、无花括号引用、图像搜索路径和复杂语法不会自动更新。请先备份 ZIP，完成后重新编译核对。'))return;
+  files=plan.files;$('source').value=plan.source;drawFiles();$('fileTarget').value=to;$('fileNewPath').value=to;invalidate();
+  status('文件已移动，更新 '+plan.count+' 处字面引用；请核对未解析引用并重新编译。');
+ }catch(e){status('同步移动未执行：'+e.message)}finally{ioBusy=false;setBusy(false)}
+};
 function addFiles(list,directory){
  try{
   const next=new Map(files);const incoming=directory?directoryEntries(list,{keepRoot:$('folderKeepRoot').checked,prefix:$('folderPrefix').value.trim()}):Array.from(list,file=>[safePath(file.name),file]);for(const [name,file] of incoming){if(name===mainName()||next.has(name))throw Error('项目中存在同名文件：'+name);next.set(name,file)}
