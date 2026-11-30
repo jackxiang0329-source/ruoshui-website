@@ -6,7 +6,7 @@ import { checkReplyFormulas, latexProblem, isTemporaryLatexFailure } from '../..
 import { latexRuntimeOrigin, latexRuntimeRelease } from '../../src/services/latexRuntime.ts';
 
 const $=id=>document.getElementById(id);
-import { MAX_MAIN, MAX_FILES, MAX_EXTRAS, MAX_ARCHIVE, safePath, checkPaths, pack, unpack, rootProject, preferredMain, diagnostics, lineRange, directoryEntries, unchangedText, mainFromPath, changeDependency, dependencyTree, pathMentions } from './latex-project.js';
+import { MAX_MAIN, MAX_FILES, MAX_EXTRAS, MAX_ARCHIVE, safePath, checkPaths, pack, unpack, rootProject, preferredMain, diagnostics, lineRange, directoryEntries, stageDependencyEdit, mainFromPath, changeDependency, dependencyTree, pathMentions } from './latex-project.js';
 import {loadProject,saveProject,deleteProject,validateSnapshot,listCheckpoints,addCheckpoint,readCheckpoint,removeCheckpoint} from './latex-persistence.js';
 import {createPdfView} from './latex-pdf-view.js';
 import {boundedSync,locateSync,sourceLine} from './latex-sync.js';
@@ -83,7 +83,7 @@ function showLog(s,compiledDoc,error=''){
  $('diagnosticSummary').textContent='可定位 '+report.located.length+' 条；未定位 '+report.unlocated.length+' 条（各最多 40 条）。'+(report.truncated?'日志过长，分析首尾各 20 万字符。':'')+' 未定位错误请查阅保留的日志，不猜测源码行。';
  for(const d of report.located){
   const b=document.createElement('button');b.type='button';b.textContent=(d.kind==='warning'?'警告':'错误')+' · '+d.path+':'+d.line+' · '+d.message;
-  b.onclick=()=>{if(active||ioBusy||generation!==editGeneration)return;if(d.path===p){if($('mode').value!=='tex'||compiledDoc!==$('source').value){status('行号对应生成的 TeX，请下载编译用 .tex 核对。');return}jump($('source'),d.line)}else if(editing){status('请先保存或关闭子文件编辑，再使用诊断定位。')}else void openDependency(d.path,d.line)};
+  b.onclick=()=>{if(active||ioBusy||generation!==editGeneration)return;if(d.path===p){if($('mode').value!=='tex'||compiledDoc!==$('source').value){status('行号对应生成的 TeX，请下载编译用 .tex 核对。');return}jump($('source'),d.line)}else if(editing===d.path)jump($('dependencyText'),d.line);else void openDependency(d.path,d.line)};
   root.append(b)
  }
  for(const d of report.unlocated){const item=document.createElement('p');item.className='muted';item.textContent=(d.kind==='warning'?'未定位警告：':'未定位错误：')+d.message;root.append(item)}
@@ -216,7 +216,7 @@ async function checkReferences(plan,job=null){
  const scope=document.createElement('li');scope.textContent='本次检查主文件和 '+(sources.length-1)+' 个明确引用的子文件或本地宏包；动态路径、条件分支及未引用附件未全面解析。'+(!notes.length?'未发现上述静态风险，不等于编译通过。':'');root.append(scope);
  return notes
 }
-$('projectCheck').onclick=async()=>{if(active||ioBusy)return;if(editing){status('请先保存或关闭子文件，再检查编译工程依赖。');return}ioBusy=true;setBusy(true);try{const p=await prepare(true);checkProject(files);await checkReferences(p);status('静态工程检查完成。请核对提示后编译。')}catch(e){status(e.message)}finally{ioBusy=false;setBusy(false)}};
+$('projectCheck').onclick=async()=>{if(active||ioBusy)return;ioBusy=true;setBusy(true);try{if(editing)await commitDependencyBuffer();const p=await prepare(true);checkProject(files);await checkReferences(p);status('静态工程检查完成。请核对提示后编译。')}catch(e){status(e.message)}finally{ioBusy=false;setBusy(false)}};
 $('example').onclick=()=>{if(!$('source').value.trim()||confirm('用示例替换当前正文？')){setHandoff(null);$('source').value=$('mode').value==='markdown'?mdExample:example;invalidate()}};
 for(const id of ['source','mode','engine','template','mainFile'])$(id).addEventListener(id==='source'||id==='mainFile'?'input':'change',e=>{if(id==='engine'&&handoff?.lua)setHandoff(handoff.advanced?{lua:false,advanced:handoff.advanced}:null);$('template').disabled=!!active||ioBusy||$('mode').value!=='markdown';invalidate();if(id==='source'&&!e.isComposing&&!composingSource)queueAutoCompile()});
 let revision=null,saveTimer=null,saveQueue=Promise.resolve(),ready=false,dirty=false,sequence=0;
@@ -300,7 +300,13 @@ for(const id of ['extras','directory'])$(id).onchange=e=>{addFiles(e.target.file
 $('clearFiles').onclick=()=>{if(!confirm('清除所有项目依赖？'))return;closeEdit();files.clear();drawFiles();invalidate()};
 $('newFile').onclick=()=>{try{if(editing)throw Error('请先保存或关闭当前子文件，再新建。');const path=safePath($('newPath').value.trim());if(!textFile(path))throw Error('请输入受支持的文本文件名，例如 sections/proof.tex。');const next=new Map(files);checkPaths([mainName(),...next.keys(),path]);next.set(path,new File([''],path.split('/').at(-1),{type:'text/plain'}));checkProject(next);files=next;$('newPath').value='';drawFiles();invalidate();openDependency(path)}catch(e){status(e.message)}};
 $('closeDependency').onclick=()=>{if(confirm('关闭子文件编辑？未保存修改会丢失。'))closeEdit()};
-$('saveDependency').onclick=async()=>{if(active||ioBusy)return;ioBusy=true;setBusy(true);try{if(!editing||!files.has(editing))throw Error('未选择子文件');const value=$('dependencyText').value;if(enc.encode(value).length>MAX_MAIN)throw Error('子文件超过 1 MiB');const original=files.get(editing);if(unchangedText(decoder.decode(await original.arrayBuffer()),value)){closeEdit();status('子文件内容未变，保留原始文件字节（含 BOM/CRLF）。');return}const next=new Map(files);next.set(editing,new File([value],editing.split('/').at(-1),{type:'text/plain'}));checkProject(next);files=next;closeEdit();drawFiles();invalidate();status('子文件已保存至当前工程。')}catch(e){status(e.message)}finally{ioBusy=false;setBusy(false)}};
+async function commitDependencyBuffer(){
+ if(!editing)return false;
+ const staged=await stageDependencyEdit(files,editing,$('dependencyText').value,checkProject);
+ if(staged.changed){files=staged.files;drawFiles();invalidate()}
+ return staged.changed;
+}
+$('saveDependency').onclick=async()=>{if(active||ioBusy)return;ioBusy=true;setBusy(true);try{if(!editing)throw Error('未选择子文件');const changed=await commitDependencyBuffer();closeEdit();status(changed?'子文件已保存至当前工程。':'子文件内容未变，保留原始文件字节（含 BOM/CRLF）。')}catch(e){status(e.message)}finally{ioBusy=false;setBusy(false)}};
 function clearZip(){pendingZip=null;pendingProfile=null;$('zipProfileInfo').textContent='';$('restoreProfile').checked=false;$('profileRestoreRow').hidden=true;$('zipPicker').hidden=true;$('zipMain').replaceChildren();$('applyZip').disabled=true}
 $('discardZip').onclick=clearZip;
 function stageImport(entries,label){
@@ -425,8 +431,8 @@ function displayPdf(bytes,name,raw=null,identity=null){
 }
 $('sharePdf').onclick=async()=>{try{if(pdfFile)await navigator.share({files:[pdfFile],title:pdfFile.name})}catch(e){if(e.name!=='AbortError')status('分享失败，请使用下载 PDF。')}};
 async function compileProject(force=false){
- idleCompile.cancel();if(active||ioBusy)return;if(engineGate.busy){status('上一引擎仍在执行或清理，请稍后重试或保存工程后刷新。');return}$('engineProgress').textContent='';if(editing){status('请先保存或关闭正在编辑的子文件。');return}clearResult();
- let p,identity;ioBusy=true;setBusy(true);try{const blocked=handoffBlock(handoff);if(blocked)throw Error(blocked);checkProject(files);p=await prepare();identity=compileIdentity(p,files)}catch(e){status(e.message);return}finally{ioBusy=false;setBusy(false)}
+ idleCompile.cancel();if(active||ioBusy)return;if(engineGate.busy){status('上一引擎仍在执行或清理，请稍后重试或保存工程后刷新。');return}$('engineProgress').textContent='';clearResult();
+ let p,identity;ioBusy=true;setBusy(true);try{const blocked=handoffBlock(handoff);if(blocked)throw Error(blocked);if(editing)await commitDependencyBuffer();checkProject(files);p=await prepare();identity=compileIdentity(p,files)}catch(e){status(e.message);return}finally{ioBusy=false;setBusy(false)}
  if(lastGood&&reusableCompile(lastCompile,identity,force)){showLog(lastCompile.log,p.doc);showAdvice('',lastCompile.log);displayPdf(lastGood,p.name,lastCompile.sync,identity);const warnings=logWarnings(lastCompile.log);if(warnings.length)$('logDetails').open=true;status('PDF 已生成（复用本次会话完全相同的成功输入；未重新运行 TeX）'+(warnings.length?'，仍需处理：'+warnings.join('、'):'。'));$('autoCompileInfo').textContent='输入完全相同，跳过重复编译。';return}
  // Do not promote a previous success after a failed or cancelled real attempt.
  lastCompile=null;

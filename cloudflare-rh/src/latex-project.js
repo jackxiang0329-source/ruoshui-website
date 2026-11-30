@@ -64,6 +64,20 @@ export function directoryEntries(list,{keepRoot=false,prefix=''}={}){
 }
 export function normalizedEditorText(text){return String(text).replace(/\r\n?/g,'\n')}
 export function unchangedText(original,edited){return normalizedEditorText(original)===normalizedEditorText(edited)}
+
+// 保存编辑缓冲时先验证完整工程；未改动的附件保留原字节和对象身份。
+export async function stageDependencyEdit(files,path,value,validateProject,makeFile=(text,name)=>new File([text],name,{type:'text/plain'})){
+ if(!path||!files.has(path))throw Error('未选择子文件');
+ const size=new TextEncoder().encode(value).length;
+ if(size>MAX_MAIN)throw Error('子文件超过 1 MiB');
+ const original=files.get(path);
+ if(unchangedText(new TextDecoder('utf-8',{fatal:true}).decode(await original.arrayBuffer()),value))return {files,changed:false};
+ const next=new Map(files);
+ next.set(path,makeFile(value,path.split('/').at(-1)));
+ validateProject(next);
+ return {files:next,changed:true};
+}
+
 export function mainFromPath(path){
  const name=safePath(path);
  if(name.includes('/')||!/\.(?:tex|ltx|md|txt)$/i.test(name))throw Error('请选择根目录 .tex / .ltx / .md / .txt 主文件。');

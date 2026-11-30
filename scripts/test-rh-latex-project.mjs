@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {zipSync} from 'fflate';
-import {safePath,checkPaths,pack,unpack,rootProject,preferredMain,diagnostics,lineRange,MAX_EXTRAS,directoryEntries,unchangedText,mainFromPath,changeDependency,dependencyTree,pathMentions} from '../cloudflare-rh/src/latex-project.js';
+import {safePath,checkPaths,pack,unpack,rootProject,preferredMain,diagnostics,lineRange,MAX_EXTRAS,directoryEntries,unchangedText,stageDependencyEdit,mainFromPath,changeDependency,dependencyTree,pathMentions} from '../cloudflare-rh/src/latex-project.js';
 const e=new TextEncoder(),d=new TextDecoder();
 const entries=[['main.tex',e.encode('中文数学稿件')],['sections/proof.tex',e.encode('proof')],['figures/a.png',Uint8Array.of(0,255,1,99)]];
 const recovered=new Map(await unpack(pack(entries)));
@@ -54,3 +54,20 @@ assert.throws(()=>changeDependency(original,'main.tex','chapters/one.tex','../ba
 assert.deepEqual(dependencyTree(['chapters/one.tex','figures/a.png','chapters/appendix/two.tex','refs.bib']),{dirs:[{name:'chapters',dirs:[{name:'appendix',dirs:[],files:['chapters/appendix/two.tex']}],files:['chapters/one.tex']},{name:'figures',dirs:[],files:['figures/a.png']}],files:['refs.bib']});
 assert.deepEqual(pathMentions([['main.tex','\\input{chapters/one}\n\\input{chapters/two}']], 'chapters/one.tex'),[{path:'main.tex',line:1}]);
 console.log('File tree, immutable move/copy, path collision and literal reference hints passed.');
+
+const byteFixture=value=>({arrayBuffer:async()=>new TextEncoder().encode(value).buffer});
+const childMap=new Map([['chapter/a.tex',byteFixture('\uFEFFa\r\nb\r\n')],['picture.png',byteFixture('binary')]]);
+let validations=0;
+const validateChild=()=>{validations++};
+const makeChild=(text,name)=>({...byteFixture(text),name});
+const unchangedChild=await stageDependencyEdit(childMap,'chapter/a.tex','a\nb\n',validateChild,makeChild);
+assert.equal(unchangedChild.files,childMap);assert.equal(unchangedChild.changed,false);assert.equal(validations,0);
+const changedChild=await stageDependencyEdit(childMap,'chapter/a.tex','new chapter',validateChild,makeChild);
+assert.equal(changedChild.changed,true);assert.equal(validations,1);
+assert.equal(changedChild.files.get('picture.png'),childMap.get('picture.png'));
+assert.equal(new TextDecoder().decode(await changedChild.files.get('chapter/a.tex').arrayBuffer()),'new chapter');
+assert.equal(new TextDecoder().decode(await childMap.get('chapter/a.tex').arrayBuffer()),'a\r\nb\r\n');
+await assert.rejects(()=>stageDependencyEdit(childMap,'chapter/a.tex','x'.repeat(1024*1024+1),validateChild,makeChild),/1 MiB/);
+await assert.rejects(()=>stageDependencyEdit(childMap,'missing.tex','x',validateChild,makeChild),/未选择/);
+await assert.rejects(()=>stageDependencyEdit(childMap,'chapter/a.tex','new',()=>{throw Error('工程超限')},makeChild),/工程超限/);
+assert.equal(new TextDecoder().decode(await childMap.get('chapter/a.tex').arrayBuffer()),'a\r\nb\r\n');
