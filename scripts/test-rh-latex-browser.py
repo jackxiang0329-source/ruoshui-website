@@ -192,6 +192,20 @@ try:
         check_text(child_pdf.value.path(),"UpdatedChildMarker")
         expect(page.locator("#dependencyEditor")).to_be_visible()
         page.locator("#autoCompile").uncheck()
+        page.locator("#dependencyText").fill("ProofMarker ExportDraftMarker")
+        with page.expect_download() as draft_zip:
+            page.locator("#exportZip").click()
+        with zipfile.ZipFile(draft_zip.value.path()) as z:
+            assert z.read("chapters/proof.tex")==b"ProofMarker ExportDraftMarker"
+        expect(page.locator("#dependencyEditor")).to_be_visible()
+        page.locator("#extras").set_input_files({"name":"switch-target.txt","mimeType":"text/plain","buffer":b"destination"})
+        page.locator("#dependencyText").fill("ProofMarker SwitchDraftMarker")
+        page.locator("#files li").filter(has_text="switch-target.txt").get_by_role("button",name="编辑").click()
+        expect(page.locator("#dependencyText")).to_have_value("destination")
+        with page.expect_download() as switch_zip:
+            page.locator("#exportZip").click()
+        with zipfile.ZipFile(switch_zip.value.path()) as z:
+            assert z.read("chapters/proof.tex")==b"ProofMarker SwitchDraftMarker"
         page.locator("#saveDependency").click()
         expect(page.locator("#dependencyEditor")).to_be_hidden(timeout=30000)
         expect(page.locator("#status")).to_contain_text("保留原始文件字节")

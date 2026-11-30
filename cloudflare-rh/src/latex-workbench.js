@@ -6,7 +6,7 @@ import { checkReplyFormulas, latexProblem, isTemporaryLatexFailure } from '../..
 import { latexRuntimeOrigin, latexRuntimeRelease } from '../../src/services/latexRuntime.ts';
 
 const $=id=>document.getElementById(id);
-import { MAX_MAIN, MAX_FILES, MAX_EXTRAS, MAX_ARCHIVE, safePath, checkPaths, pack, unpack, rootProject, preferredMain, diagnostics, lineRange, directoryEntries, stageDependencyEdit, mainFromPath, changeDependency, dependencyTree, pathMentions } from './latex-project.js';
+import { MAX_MAIN, MAX_FILES, MAX_EXTRAS, MAX_ARCHIVE, safePath, checkPaths, pack, unpack, rootProject, preferredMain, diagnostics, lineRange, directoryEntries, stageDependencyEdit, stageDependencySwitch, mainFromPath, changeDependency, dependencyTree, pathMentions } from './latex-project.js';
 import {loadProject,saveProject,deleteProject,validateSnapshot,listCheckpoints,addCheckpoint,readCheckpoint,removeCheckpoint} from './latex-persistence.js';
 import {createPdfView} from './latex-pdf-view.js';
 import {boundedSync,locateSync,sourceLine} from './latex-sync.js';
@@ -111,7 +111,24 @@ const enc=new TextEncoder();const decoder=new TextDecoder('utf-8',{fatal:true});
 const textFile=p=>/\.(?:tex|ltx|sty|cls|bib|bst|tikz|txt|md|csv|json|cfg|def|fd)$/i.test(p);
 function jump(field,line){const r=lineRange(field.value,line);field.focus();if(r)field.setSelectionRange(...r);else status('日志行号超出当前文件。')}
 function closeEdit(){idleCompile.cancel();composingChild=false;clearIndex();editing=null;$('dependencyEditor').hidden=true;$('dependencyText').value='';scheduleSave();editor?.refresh()}
-async function openDependency(path,line){if(ioBusy||active)return;if(editing===path){$('dependencyEditor').closest('details').open=true;if(line)jump($('dependencyText'),line);else $('dependencyText').focus();return}if(editing){if(!confirm('放弃当前未保存的子文件编辑？'))return;clearIndex()}const f=files.get(path);if(!f||!textFile(path)||f.size>MAX_MAIN){status('仅支持编辑 1 MiB 内的 UTF-8 文本依赖。');return}ioBusy=true;setBusy(true);try{const value=decoder.decode(await f.arrayBuffer());composingChild=false;editing=path;$('dependencyName').textContent=path;$('dependencyText').value=value;$('dependencyEditor').hidden=false;$('dependencyEditor').closest('details').open=true;scheduleSave();editor?.refresh();}catch(e){status('无法打开文本：'+e.message)}finally{ioBusy=false;setBusy(false);if(editing===path){if(line)jump($('dependencyText'),line);else $('dependencyText').focus()}}}
+async function openDependency(path,line){
+ if(ioBusy||active)return;
+ if(editing===path){$('dependencyEditor').closest('details').open=true;if(line)jump($('dependencyText'),line);else $('dependencyText').focus();return}
+ if(composingSource||composingChild){status('请先完成中文输入。');return}
+ const f=files.get(path);
+ if(!f||!textFile(path)||f.size>MAX_MAIN){status('仅支持编辑 1 MiB 内的 UTF-8 文本依赖。');return}
+ ioBusy=true;setBusy(true);
+ let opened=false;
+ try{
+  const staged=await stageDependencySwitch(files,editing,$('dependencyText').value,path,checkProject);
+  if(staged.changed){files=staged.files;drawFiles();invalidate()}else clearIndex();
+  composingChild=false;editing=path;$('dependencyName').textContent=path;$('dependencyText').value=staged.text;
+  $('dependencyEditor').hidden=false;$('dependencyEditor').closest('details').open=true;
+  scheduleSave();editor?.refresh();opened=true;
+  if(staged.changed)status('上一子文件已保存；已打开 '+path+'。');
+ }catch(e){status('切换子文件失败，当前草稿保留：'+e.message)}
+ finally{ioBusy=false;setBusy(false);if(opened){if(line)jump($('dependencyText'),line);else $('dependencyText').focus()}}
+}
 function checkProject(next,main=mainName()){checkPaths([main,...next.keys()]);if(next.size>MAX_FILES||[...next.values()].reduce((s,f)=>s+f.size,0)>MAX_EXTRAS)throw Error('依赖超过 100 个或合计 20 MiB。')}
 const collapsedDirectories=new Set();
 function drawFiles(resetIndex=true){
@@ -236,7 +253,7 @@ function enqueue(action){const work=saveQueue.then(action);saveQueue=work.catch(
 async function refreshCheckpoints(selected){const rows=await listCheckpoints();const field=$('checkpointList');field.replaceChildren();for(const r of rows){const opt=document.createElement('option');opt.value=r.id;opt.textContent=r.name+' · '+new Date(r.createdAt).toLocaleString('zh-CN')+' · '+(r.bytes/1048576).toFixed(2)+' MiB';field.append(opt)}if(selected&&rows.some(r=>r.id===selected))field.value=selected;$('checkpointStatus').textContent=rows.length+' / 12 份本机副本；不会云同步。'}
 async function libraryAction(action){if(active||ioBusy)return;ioBusy=true;setBusy(true);try{await action()}catch(e){$('checkpointStatus').textContent='工程库操作失败：'+e.message}finally{ioBusy=false;setBusy(false)}}
 $('checkpointRefresh').onclick=()=>void libraryAction(()=>refreshCheckpoints());
-$('checkpointSave').onclick=()=>void libraryAction(async()=>{const id=await addCheckpoint($('checkpointName').value,snapshot());await refreshCheckpoints(id);$('checkpointName').value='';$('checkpointStatus').textContent='当前完整工程已另存为独立副本。'});
+$('checkpointSave').onclick=()=>void libraryAction(async()=>{if(composingSource||composingChild)throw Error('请先完成中文输入。');if(editing)await commitDependencyBuffer();const id=await addCheckpoint($('checkpointName').value,snapshot());await refreshCheckpoints(id);$('checkpointName').value='';$('checkpointStatus').textContent='当前完整工程已另存为独立副本。'});
 $('checkpointLoad').onclick=()=>void libraryAction(async()=>{const id=$('checkpointList').value;if(!id)throw Error('请选择工程副本。');if(!confirm('打开副本会替换当前编辑工程；请先另存或导出重要修改。是否继续？'))return;clearTimeout(saveTimer);await saveQueue;const data=await readCheckpoint(id);applySnapshot(data);scheduleSave();status('已打开工程副本，请重新编译。');$('checkpointStatus').textContent='副本本身未修改；当前编辑工程可另存新版本。'});
 $('checkpointDelete').onclick=()=>void libraryAction(async()=>{const id=$('checkpointList').value;if(!id)throw Error('请选择工程副本。');if(!confirm('永久删除选中的本机副本？当前编辑工程不受影响。'))return;await removeCheckpoint(id);await refreshCheckpoints()});
 function scheduleSave(){
@@ -350,14 +367,15 @@ $('applyZip').onclick=()=>{
 };
 $('exportZip').onclick=async()=>{
  if(active||ioBusy)return;ioBusy=true;setBusy(true);
- try{if(editing)throw Error('请先保存或关闭子文件编辑。');const s=settings();checkProject(files);const body=enc.encode(s.source);if(body.length>MAX_MAIN)throw Error('主文件超过 1 MiB');const name=s.mode==='markdown'?s.mainFile.replace(/\.tex$/i,'.md'):s.mainFile;
+ try{if(composingSource||composingChild)throw Error('请先完成中文输入。');if(editing)await commitDependencyBuffer();const s=settings();checkProject(files);const body=enc.encode(s.source);if(body.length>MAX_MAIN)throw Error('主文件超过 1 MiB');const name=s.mode==='markdown'?s.mainFile.replace(/\.tex$/i,'.md'):s.mainFile;
   let entries=[[name,body],...await Promise.all([...files].map(async([p,f])=>[p,new Uint8Array(await f.arrayBuffer())]))];if($('includeProfile').checked)entries=addProfile(entries,portableSettings({main:name,mode:s.mode,engine:s.engine,template:s.template},handoff));else if(handoff&&!confirm('此次 ZIP 不含保留的高级编译配置，仍然导出？'))return;download(pack(entries),s.mainFile.replace(/\.tex$/i,'')+'-project.zip','application/zip');status('已请求下载工程 ZIP（原始正文及全部依赖）。');
  }catch(e){status('ZIP 导出失败：'+e.message)}finally{ioBusy=false;setBusy(false)}
 };
 async function exportCompileProject(advanced=false){
  if(active||ioBusy)return;ioBusy=true;setBusy(true);
  try{
-  if(editing)throw Error('请先保存或关闭子文件编辑。');
+  if(composingSource||composingChild)throw Error('请先完成中文输入。');
+  if(editing)await commitDependencyBuffer();
   checkProject(files);const p=await prepare(true);
   let entries=[[p.name,enc.encode(p.doc)],...await Promise.all([...files].map(async([name,file])=>[name,new Uint8Array(await file.arrayBuffer())]))];
   const settings={main:p.name,mode:'tex',engine:p.engine,template:$('template').value};

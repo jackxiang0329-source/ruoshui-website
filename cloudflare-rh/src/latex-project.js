@@ -78,6 +78,17 @@ export async function stageDependencyEdit(files,path,value,validateProject,makeF
  return {files:next,changed:true};
 }
 
+
+// Switching is atomic: decode the destination first, then stage the current draft.
+// A corrupt target or invalid draft never replaces the active editor or attachment map.
+export async function stageDependencySwitch(files,current,value,target,validateProject,makeFile){
+ const file=files.get(target);
+ if(!file||file.size>MAX_MAIN)throw Error('目标子文件不存在或超过 1 MiB');
+ const text=new TextDecoder('utf-8',{fatal:true}).decode(await file.arrayBuffer());
+ const staged=current?await stageDependencyEdit(files,current,value,validateProject,makeFile):{files,changed:false};
+ return {...staged,text};
+}
+
 export function mainFromPath(path){
  const name=safePath(path);
  if(name.includes('/')||!/\.(?:tex|ltx|md|txt)$/i.test(name))throw Error('请选择根目录 .tex / .ltx / .md / .txt 主文件。');

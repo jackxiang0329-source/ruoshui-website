@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {zipSync} from 'fflate';
-import {safePath,checkPaths,pack,unpack,rootProject,preferredMain,diagnostics,lineRange,MAX_EXTRAS,directoryEntries,unchangedText,stageDependencyEdit,mainFromPath,changeDependency,dependencyTree,pathMentions} from '../cloudflare-rh/src/latex-project.js';
+import {safePath,checkPaths,pack,unpack,rootProject,preferredMain,diagnostics,lineRange,MAX_EXTRAS,directoryEntries,unchangedText,stageDependencyEdit,stageDependencySwitch,mainFromPath,changeDependency,dependencyTree,pathMentions} from '../cloudflare-rh/src/latex-project.js';
 const e=new TextEncoder(),d=new TextDecoder();
 const entries=[['main.tex',e.encode('中文数学稿件')],['sections/proof.tex',e.encode('proof')],['figures/a.png',Uint8Array.of(0,255,1,99)]];
 const recovered=new Map(await unpack(pack(entries)));
@@ -71,3 +71,19 @@ await assert.rejects(()=>stageDependencyEdit(childMap,'chapter/a.tex','x'.repeat
 await assert.rejects(()=>stageDependencyEdit(childMap,'missing.tex','x',validateChild,makeChild),/未选择/);
 await assert.rejects(()=>stageDependencyEdit(childMap,'chapter/a.tex','new',()=>{throw Error('工程超限')},makeChild),/工程超限/);
 assert.equal(new TextDecoder().decode(await childMap.get('chapter/a.tex').arrayBuffer()),'a\r\nb\r\n');
+
+const switchOriginal=new Map([['chapters/a.tex',byteFixture('old')],['chapters/b.tex',byteFixture('target\r\n')],['img.png',byteFixture('image')]]);
+const switched=await stageDependencySwitch(switchOriginal,'chapters/a.tex','new','chapters/b.tex',validateChild,makeChild);
+assert.equal(switched.changed,true);
+assert.equal(switched.text,'target\r\n');
+assert.equal(new TextDecoder().decode(await switched.files.get('chapters/a.tex').arrayBuffer()),'new');
+assert.equal(new TextDecoder().decode(await switchOriginal.get('chapters/a.tex').arrayBuffer()),'old');
+assert.equal(switched.files.get('img.png'),switchOriginal.get('img.png'));
+const opened=await stageDependencySwitch(switchOriginal,null,'','chapters/b.tex',validateChild,makeChild);
+assert.equal(opened.files,switchOriginal);assert.equal(opened.changed,false);
+await assert.rejects(()=>stageDependencySwitch(switchOriginal,'chapters/a.tex','new','absent.tex',validateChild,makeChild),/目标子文件/);
+await assert.rejects(()=>stageDependencySwitch(switchOriginal,'chapters/a.tex','new','chapters/b.tex',()=>{throw Error('工程超限')},makeChild),/工程超限/);
+const invalidTarget=new Map(switchOriginal);
+invalidTarget.set('bad.tex',{size:1,arrayBuffer:async()=>Uint8Array.of(255).buffer});
+await assert.rejects(()=>stageDependencySwitch(invalidTarget,'chapters/a.tex','new','bad.tex',validateChild,makeChild));
+assert.equal(new TextDecoder().decode(await invalidTarget.get('chapters/a.tex').arrayBuffer()),'old');
