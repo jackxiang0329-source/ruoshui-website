@@ -45,6 +45,16 @@ try:
         page.locator("#source").fill("x"*48001)
         expect(page.locator("#sourceMirror")).to_be_hidden()
         page.locator("#liveHighlight").uncheck()
+        # Whole-project undo/redo: typing groups into one bounded history entry.
+        page.locator("#source").fill("HistoryBaseMarker")
+        page.wait_for_timeout(1000)
+        page.locator("#source").fill("HistoryChangedMarker")
+        expect(page.locator("#historyUndo")).to_be_enabled(timeout=10000)
+        page.locator("#historyUndo").click()
+        expect(page.locator("#source")).to_have_value("HistoryBaseMarker")
+        expect(page.locator("#historyRedo")).to_be_enabled()
+        page.locator("#historyRedo").click()
+        expect(page.locator("#source")).to_have_value("HistoryChangedMarker")
         tex=r"\documentclass{article}\begin{document}RHMathSmoke\newpage SecondPage\end{document}"
         result=compile_pdf(page,tex,"pdflatex")
         check_text(result,"RHMathSmoke")
