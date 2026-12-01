@@ -88,8 +88,12 @@ const omitted='[RHMath：中间日志已省略]';
 export function boundedLog(value,limit=4*1024*1024){
  const raw=String(value||'');
  if(raw.length<=limit)return {text:raw,truncated:false};
- const half=Math.floor(limit/2),head=raw.slice(0,half),tail=raw.slice(-half),a=head.lastIndexOf('\n'),b=tail.indexOf('\n');
- return {text:(a<0?'':head.slice(0,a))+'\n'+omitted+'\n'+(b<0?'':tail.slice(b+1)),truncated:true};
+ const marker='\n'+omitted+'\n';
+ if(limit<=marker.length)return {text:marker.slice(0,Math.max(0,limit)),truncated:true};
+ const half=Math.floor((limit-marker.length)/2),head=raw.slice(0,half),tail=raw.slice(raw.length-half);
+ const a=Math.max(head.lastIndexOf('\n'),head.lastIndexOf('\r')),b=tail.search(/[\r\n]/);
+ const skip=b>=0&&tail[b]==='\r'&&tail[b+1]==='\n'?2:1;
+ return {text:(a<0?'':head.slice(0,a).replace(/\r$/,''))+marker+(b<0?'':tail.slice(b+skip)),truncated:true};
 }
 export function resultReport(result){
  const log=boundedLog(result?.log),error=boundedLog(result?.error,12000),preview=boundedLog(log.text,150000);
@@ -109,7 +113,7 @@ export function resultWarnings(log,error=''){
  ];
  const warnings=rules.filter(([,re])=>re.test(text)).map(([code,,message])=>({code,message}));
  if(!text.trim())warnings.push({code:'no-log',message:'引擎未返回日志，无法核验。'});
- if(bounded.truncated||text.split(/\r?\n/).includes(omitted))warnings.push({code:'truncated',message:'日志截断，无法完整核验。'});
+ if(bounded.truncated||text.split(/\r\n|\r|\n/).includes(omitted))warnings.push({code:'truncated',message:'日志截断，无法完整核验。'});
  if(String(error||'').trim())warnings.push({code:'engine-error',message:'引擎同时返回错误信息。'});
  return warnings;
 }
@@ -152,7 +156,7 @@ export function missingResources(log){
 }
 export function missingFonts(log){
  return extractNames(log,[
- /\bThe font\s+["“]([^"”\r\n]{1,240})["”]\s*(?:\r?\n\s*(?:\(fontspec\)\s*)?)?cannot be found\b/gi,
+ /\bThe font\s+["“]([^"”\r\n]{1,240})["”]\s*(?:(?:\r\n|\r|\n)\s*(?:\(fontspec\)\s*)?)?cannot be found\b/gi,
  /\bFont\s+[\x60'"]([^'"\r\n]{1,240})['"]\s+(?:not found|not loadable|cannot be found)\b/gi
  ]);
 }
@@ -173,11 +177,14 @@ export function resultQualityWarnings(result){
    if(!seen.has(warning.code)){seen.add(warning.code);warnings.push(warning)}
   }
  }
- // 已失败轮次的硬错误不能因汇总日志只含最后一轮而被隐藏。
+ // TeX may emit a PDF and exit 0 despite missing glyphs or other hard errors.
+ // Inspect every returned pass for hard faults; early reference/rerun notices are not
+ // hard faults on their own. An empty intermediate log is not evidence of failure.
+ const hardCodes=new Set(['tex-error','font','missing-glyph','truncated']);
  for(const entry of entries){
-  if(!Number.isSafeInteger(entry?.exit_code)||entry.exit_code===0||typeof entry.log!=='string')continue;
+  if(typeof entry?.log!=='string'||!entry.log.trim())continue;
   for(const warning of resultWarnings(entry.log)){
-   if(['tex-error','font','missing-glyph','truncated'].includes(warning.code)&&!seen.has(warning.code)){seen.add(warning.code);warnings.push(warning)}
+   if(hardCodes.has(warning.code)&&!seen.has(warning.code)){seen.add(warning.code);warnings.push(warning)}
   }
  }
  const sources=[result?.log,result?.error,...entries.map(x=>x?.log)];

@@ -150,3 +150,22 @@ assert.ok(resultQualityWarnings({log:clean,logs:[{cmd:'xelatex main.tex',exit_co
 assert.ok(resultQualityWarnings({log:clean,logs:[{cmd:'xelatex main.tex',exit_code:1,log:'The font "FandolSong-Regular" cannot be found.'}]}).some(x=>x.code==='missing-font'&&x.message.includes('FandolSong-Regular')));
 assert.ok(resultQualityWarnings({log:"File \x60chapters/图.png' not found."}).some(x=>x.message.includes('图片附件')));
 assert.equal(resultQualityWarnings({log:clean,logs:[{cmd:'xelatex',exit_code:0,log:'Overfull \\hbox'}]}).filter(x=>x.code==='layout').length,1);
+
+const earlyFaults=['Missing character: 中文','! Undefined control sequence.','Font shape T1/foo/m/n undefined','[RHMath：中间日志已省略]'];
+for(const log of earlyFaults){
+ const result={log:clean,logs:[{cmd:'xelatex main.tex',exit_code:0,log},{cmd:'xelatex main.tex',exit_code:0,log:clean}]};
+ assert.equal(reusableResult(result),false,log);
+}
+for(const log of ['There were undefined references.','Please rerun LaTeX','No file main.bbl.','']){
+ assert.equal(reusableResult({log:clean,logs:[{cmd:'xelatex main.tex',exit_code:0,log},{cmd:'xelatex main.tex',exit_code:0,log:clean}]}),true,log);
+}
+assert.deepEqual(missingFonts('The font "FandolSong-Regular"\r(fontspec) cannot be found.'),['FandolSong-Regular']);
+const crLog='! Undefined control sequence.\r'+'x\r'.repeat(400)+'Output written on main.pdf';
+const crReport=boundedLog(crLog,150);
+assert.equal(crReport.truncated,true);
+assert.ok(crReport.text.length<=150);
+assert.ok(crReport.text.includes('Undefined control sequence'));
+assert.ok(crReport.text.includes('Output written on main.pdf'));
+assert.equal(resultWarnings('first\r[RHMath：中间日志已省略]\rlast').some(x=>x.code==='truncated'),true);
+for(const limit of [0,1,10,40,100,150])assert.ok(boundedLog('x\r\n'.repeat(200),limit).text.length<=limit);
+assert.equal(boundedLog('a\r\nb',100).text,'a\r\nb');
