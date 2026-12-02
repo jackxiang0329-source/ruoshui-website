@@ -2,15 +2,47 @@
 // Coordinates: standard PDF, unit 1, magnification 1000, no extra offsets.
 const MAX_TEXT=24*1024*1024,MAX_POINTS=150000,SP_TO_BP=72/72.27/65536;
 function normalize(p){return p.replaceAll('\\','/').replace(/\/\.\//g,'/').replace(/^\.\//,'').normalize('NFC')}
-export function parseSync(text,paths,main){
+// Native latexmk runs in the main file's parent, while browser engines may
+// use the project root. The caller must select the known compilation scope.
+function relativeInProject(path,prefix){
+ if(path.startsWith('/')||/^[A-Za-z]:/.test(path))return null;
+ const parts=prefix?prefix.split('/'):[]; 
+ for(const part of path.split('/')){
+  if(!part||part==='.')continue;
+  if(part==='..'){if(!parts.length)return null;parts.pop()}
+  else parts.push(part);
+ }
+ return parts.join('/');
+}
+export function parseSync(text,paths,main,scope='project'){
  if(typeof text!=='string'||text.length>MAX_TEXT)throw Error('SyncTeX 数据过大');
  if(!/^SyncTeX Version:1\r?$/m.test(text)||!/^Output:pdf\r?$/m.test(text)||!/^Unit:1\r?$/m.test(text)||!/^Magnification:1000\r?$/m.test(text)||!/^X Offset:0\r?$/m.test(text)||!/^Y Offset:0\r?$/m.test(text))throw Error('SyncTeX 坐标格式暂不支持，请下载原始文件使用桌面工具。');
- const known=new Set(paths),inputs=new Map(),points=[],rootCandidates=new Set();
+ const known=new Set(paths),inputs=new Map(),points=[],absoluteRoots=new Set(),tags=new Map();
+ if(!known.has(main)||!['project','main'].includes(scope))throw Error('SyncTeX 工程主文件或编译范围无效。');
+ const prefix=scope==='main'&&main.includes('/')?main.slice(0,main.lastIndexOf('/')):'';
  const rows=text.split(/\r?\n/);
- for(const row of rows){const m=row.match(/^Input:(\d+):(.+)$/);if(!m)continue;const p=normalize(m[2]);if(p===main)rootCandidates.add('');else if(p.endsWith('/'+main)&&!/(?:^|\/)(?:texmf[^/]*|texlive)(?:\/|$)/i.test(p))rootCandidates.add(p.slice(0,-main.length));}
- if(rootCandidates.size!==1)throw Error('无法唯一确认 SyncTeX 工程根目录。');
- const root=[...rootCandidates][0];
- for(const row of rows){const m=row.match(/^Input:(\d+):(.+)$/);if(!m)continue;const p=normalize(m[2]);if(p.split('/').includes('..'))continue;const relative=root&&p.startsWith(root)?p.slice(root.length):p.startsWith('/')?'':p;if(known.has(relative))inputs.set(Number(m[1]),relative)}
+ let relativeMain=false;
+ for(const row of rows){
+  const m=row.match(/^Input:(\d+):(.+)$/);if(!m)continue;
+  const id=Number(m[1]),p=normalize(m[2]);
+  if(!Number.isSafeInteger(id)||id<1)continue;
+  if(tags.has(id)&&tags.get(id)!==p)throw Error('SyncTeX 输入编号对应多个路径。');
+  tags.set(id,p);
+  if(!p.startsWith('/')){
+   if(relativeInProject(p,prefix)===main)relativeMain=true;
+   continue;
+  }
+  if(!p.split('/').includes('..')&&p.endsWith('/'+main)&&!/(?:^|\/)(?:texmf[^/]*|texlive)(?:\/|$)/i.test(p))absoluteRoots.add(p.slice(0,-main.length));
+ }
+ if(absoluteRoots.size>1||(!relativeMain&&!absoluteRoots.size))throw Error('无法唯一确认 SyncTeX 工程根目录。');
+ const root=[...absoluteRoots][0];
+ for(const [id,p] of tags){
+  let relative=null;
+  if(p.startsWith('/')){
+   if(root&&p.startsWith(root)&&!p.split('/').includes('..'))relative=p.slice(root.length);
+  }else relative=relativeInProject(p,prefix);
+  if(relative!==null&&known.has(relative))inputs.set(id,relative);
+ }
  let page=0;
  for(const row of rows){
   const open=row.match(/^\{(\d+)$/);if(open){page=Number(open[1]);continue}
