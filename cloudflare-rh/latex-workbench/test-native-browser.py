@@ -144,6 +144,19 @@ try:
                 expect(page.locator("#nativeCacheInfo")).to_contain_text("已保留无警告成功结果", timeout=180000)
                 assert len(compile_requests) == before_requests + 1, "Changed bridge instance reused stale result"
                 print("PASS native cache instance rotation triggers actual compile", flush=True)
+                # Change a real input in the same authenticated instance.
+                # The comparison must report the changed file and a new native
+                # job must still be submitted.
+                before_requests = len(compile_requests)
+                page.locator("#source").fill(r"\documentclass{article}\begin{document}RHMathChangedSource\end{document}")
+                with page.expect_request(lambda req: req.url.endswith("/rhmath-native/compile"), timeout=10000):
+                    page.locator("#nativeRun").click()
+                expect(page.locator("#nativeChangeInfo")).to_contain_text("新增 0，修改 1，删除 0")
+                expect(page.locator("#nativeChangeRows")).to_contain_text("修改 main.tex（上次 TeX 已记录）")
+                expect(page.locator("#nativeCacheInfo")).to_contain_text("已保留无警告成功结果", timeout=180000)
+                assert len(compile_requests) == before_requests + 1
+                print("PASS actual modified source comparison and full recompilation", flush=True)
+
 
         # Synthetic nonterminating TeX fixture, confined to CI's resource-limited
         # container. Wait until Docker reports a real running container before
