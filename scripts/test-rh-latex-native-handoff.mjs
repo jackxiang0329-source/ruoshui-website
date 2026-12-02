@@ -641,3 +641,54 @@ assert.throws(()=>createSyncIndex([{...tieSyncPoints[0],x:NaN}]),/无效/);
 const parsedLargeIndex=createSyncIndex(largeSyncLocations.points);
 for(const path of largeSyncLocations.paths)assert.equal(parsedLargeIndex.forward(path,2),largeForwardPoint(largeSyncLocations.points,path,2));
 console.log('SyncTeX indexed query parity: 150000 points, 1000 pages, 200 files.');
+
+
+const {privateNativeCacheIdentity,privateNativeCacheScope}=await import('../cloudflare-rh/src/latex-native-handoff.js');
+const privateCacheOrigin='https://latex.example.test',privateCacheToken='t'.repeat(48);
+const privateCacheId={schema:1,instance:'a'.repeat(32),imageId:'sha256:'+'b'.repeat(64)};
+const privateIdentityResponse=(value,status=200,delta={})=>{
+ const text=JSON.stringify(value);
+ return new Response(text,{status,headers:{'Content-Type':'application/json','Content-Length':String(enc.encode(text).length),...delta}});
+};
+let privateIdentityRequests=0;
+const observedPrivateIdentity=await privateNativeCacheIdentity(privateCacheOrigin,async(url,opts)=>{
+ privateIdentityRequests++;
+ assert.equal(url,privateCacheOrigin+'/rhmath-private-native/cache-identity');
+ assert.equal(opts.method,'POST');assert.equal(opts.credentials,'omit');assert.equal(opts.redirect,'error');
+ assert.equal(opts.cache,'no-store');assert.equal(opts.headers.Authorization,'Bearer '+privateCacheToken);
+ return privateIdentityResponse(privateCacheId);
+},privateCacheToken,undefined);
+assert.deepEqual(observedPrivateIdentity,privateCacheId);
+assert.equal(privateIdentityRequests,1);
+for(const fetcher of [
+ async()=>privateIdentityResponse(privateCacheId,409),
+ async()=>privateIdentityResponse({...privateCacheId,instance:'invalid'}),
+ async()=>privateIdentityResponse(privateCacheId,200,{'Content-Length':'999'}),
+ async()=>privateIdentityResponse(privateCacheId,200,{'Content-Type':'text/plain'}),
+ async()=>{throw Error('offline')}
+])assert.equal(await privateNativeCacheIdentity(privateCacheOrigin,fetcher,privateCacheToken),null);
+assert.equal(await privateNativeCacheIdentity('http://example.test',()=>{throw Error('no request')},privateCacheToken),null);
+const privateScope=await privateNativeCacheScope(privateCacheOrigin,privateCacheToken,privateCacheId,hash);
+for(const [origin,token,id] of [
+ ['https://other.example.test',privateCacheToken,privateCacheId],
+ [privateCacheOrigin,'u'.repeat(48),privateCacheId],
+ [privateCacheOrigin,privateCacheToken,{...privateCacheId,instance:'c'.repeat(32)}],
+ [privateCacheOrigin,privateCacheToken,{...privateCacheId,imageId:'sha256:'+'d'.repeat(64)}]
+])assert.notEqual(await privateNativeCacheScope(origin,token,id,hash),privateScope);
+const {privateNativeRequest:cachePrivateRequest}=await import('../cloudflare-rh/src/latex-native-handoff.js');
+const privateCacheJob='e'.repeat(32);
+await cachePrivateRequest(privateCacheOrigin,async(url,opts)=>{
+ assert.equal(url,privateCacheOrigin+'/rhmath-private-native/submit');
+ assert.equal(opts.headers['X-RHMath-Cache-Instance'],privateCacheId.instance);
+ return privateIdentityResponse({status:'accepted',job:privateCacheJob},202);
+},privateCacheToken,privateCacheJob,'submit',undefined,zipSync({'main.tex':enc.encode('abc')}),expected,privateCacheId);
+await assert.rejects(()=>cachePrivateRequest(privateCacheOrigin,()=>{throw Error('no request')},privateCacheToken,privateCacheJob,'submit',undefined,zipSync({'main.tex':enc.encode('abc')}),expected,{...privateCacheId,instance:'bad'}),/身份/);
+const privateReuseCache=createNativeCache();
+const reusablePrivateZip=zipSync(Object.fromEntries(result()),{level:0}),reusablePrivateResult=await readNativeResult(reusablePrivateZip,expected);
+assert.equal(privateReuseCache.store(privateScope,expected,reusablePrivateZip,reusablePrivateResult,{reusable:true,warnings:[]}),true);
+assert.deepEqual(privateReuseCache.lookup(privateScope,expected),reusablePrivateZip);
+assert.equal(privateReuseCache.lookup(privateScope,{...expected,projectSha256:'0'.repeat(64)}),null);
+assert.equal(privateReuseCache.lookup(privateScope,{...expected,engine:'lualatex'}),null);
+assert.equal(privateReuseCache.lookup('0'.repeat(64),expected),null);
+privateReuseCache.clear();assert.equal(privateReuseCache.lookup(privateScope,expected),null);
+console.log('Private native exact-input cache identity and invalidation passed.');
