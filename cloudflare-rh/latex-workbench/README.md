@@ -528,3 +528,27 @@ python3 cloudflare-rh/latex-workbench/native_update.py --previous rhmath-native-
 工具从不可变旧镜像创建无宿主挂载、无特权模式的独立维护容器，以 root 执行官方 CTAN 镜像入口的 tlmgr --verify-repo=all update --self --all；签名验证失败或跨年度不兼容应停止，不降级验证要求。维护容器允许网络，和日常离线非 root 编译容器不同；网络并非仅限 CTAN 的强制出口隔离，故必须信任基础镜像与官方更新源。拒绝声明 Docker volumes 的基础镜像，以免提交镜像遗漏数据。成功后提交新镜像，核对非 root 用户、固定工作器入口及空 CMD，检查旧环境锁未变化，执行只读候选差异审查；临时容器清理后返回候选镜像 ID。退出码 3 表示候选已构建但仍待实际兼容矩阵，2 表示有阻断项，其他非零代表失败。任何情况均不删除旧镜像、不改动现役标签、不启动服务；失败候选镜像可能仍留在维护主机，由管理员处理。继续使用 native_candidate.py --previous 旧镜像ID --candidate 新镜像ID --run-matrix 做实际验收；通过仍须人工审批及部署，保存旧锁与镜像供回退。
 
 新增独立手动 workflow RHMath administrator native candidate update，只有显式选择 confirm_update 才联网更新 CI 独立基线并运行兼容矩阵，保留 JSON 审查报告 30 天，不发布镜像，不部署生产。常规推送仅执行模拟策略测试及只读更新计划验收。本轮在无 Docker 的本机临时目录复制已提交核心函数与测试，使用模拟依赖执行 6 项 unittest 全部通过；未运行实际 CTAN 更新、Docker commit、2026 容器或端到端生产部署。手动 CI 尚未触发，真实升级兼容性待验证。
+
+### 私有原生离线部署交付包
+
+在 GitHub Actions 的 RHMath native TeX Live 2026 isolated job acceptance 工作流中，手动选择 export_delivery=true。普通 push 不导出大型镜像。工作流先完成原有 Python/Node 策略、实际三引擎及中文书稿、本机浏览器、私有 mTLS 浏览器验收，再对同一不可变镜像执行完整兼容矩阵。只有前述步骤成功，才导出 gzip Docker 归档及已经验收的静态工作台，生成私有仓库 Actions artifact（7 天保留）。还会加载归档并复核安装环境锁；同一 CI Docker daemon 已有旧镜像，因此这一加载测试不等于独立空白生产主机验收。镜像可能占数 GB，受 CI 磁盘、时长及 artifact 配额限制。没有 registry push、公开发布、远程部署或生产切换。
+
+交付目录含 native-image.tar.gz、site/、gateway/（服务脚本及 nginx 示例）、environment.json、acceptance.json、delivery.json。清单含源码提交、workflow run ID、不可变镜像 ID、TLPDB SHA-256、所有常规文件的字节数与 SHA-256；拒绝链接、缺失/多余文件、内容变化及未通过兼容矩阵或与锁不匹配的报告。校验器仅面向可信私有管理员交付目录，不是签名、可信时间证明或恶意归档解包器；不能抵御同时伪造清单和报告。先从可信仓库对应提交取得校验器，在受控空目录解包 artifact，不运行未知下载的脚本，不在验证期间修改目录。
+
+在具备 Python 3.11+、Docker、nginx 的管理员目标主机上，假定已取得可信源码中的 gateway 相关工具及已解包的 /srv/rhmath/delivery：
+
+```sh
+root=/srv/rhmath/delivery
+python3 -B cloudflare-rh/latex-workbench/native_delivery.py "$root" --verify
+docker load --input "$root/native-image.tar.gz"
+python3 -B cloudflare-rh/latex-workbench/native_delivery.py "$root" --verify-image
+```
+
+通过后，将 nginx 示例的 root 改为 /srv/rhmath/delivery/site，配置真实域名、服务端证书、专用客户端 CA，并保持 mTLS 和同源转发约束；将令牌放在服务用户所有、0600 权限的交付目录之外。实际服务启动示例（替换示例域名、令牌路径）：
+
+```sh
+image="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["imageId"])' "$root/environment.json")"
+python3 -B "$root/gateway/native_service.py" --origin https://latex.example.org --token-file /etc/rhmath/operator.token --image "$image" --environment-lock "$root/environment.json"
+```
+
+Docker 主机及其服务账号是受信任管理边界，Docker socket 权限通常等同主机 root 权限；不可直接向公共多租户开放。需核对目标主机实际 HTTPS、证书、访问控制、编译、取消及资源清理后才切换生产。保留此前交付目录、镜像和锁以便回退。本轮实际执行交付模块及测试文件的本机 8 项 unittest（真实临时文件系统）均通过，两个本机文件的 Git blob SHA 与提交的文件一致；测试中的镜像归档和验收报告是合成数据，没有 Docker。实际 CI 运行、归档生成、生产主机与 Cloudflare 部署未验证。现有连接器无法列出普通 push 触发的 Actions 运行，因此空状态不能视为通过。
