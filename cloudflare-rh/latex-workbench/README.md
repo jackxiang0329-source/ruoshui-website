@@ -713,3 +713,12 @@ python3 cloudflare-rh/latex-workbench/native_candidate.py --previous rhmath-nati
 其中 PACKAGE 与候选镜像 ID 为占位符，不可直接执行。管理员手动 GitHub Actions 更新工作流新增 package_names 单行空格分隔输入；仍须 confirm_update=true，空输入保留全量更新，非空输入不使用 shell 展开执行，参数由 Python 再验证。原生 CI 新增离线计划检查及非法选项拒绝。
 
 本轮本机 Python 3.13.5 实际执行 native_update.py，Git blob SHA 6713c8ea2de5c2796ba24488776cb309bc762f88 与仓库完全一致。使用模拟 Docker、安装清单和候选审查，验证原全量更新命令、指定安装命令、12 类非法输入、已安装拒绝、候选请求宏包存在/缺失、清理和不激活。仓库增加三组 unittest 和 CI 计划验收；未执行完整 unittest 套件、真实 Docker 或联网 CTAN 安装，也未验证候选宏包实际参与 LaTeX 编译。未新增网页安装接口、自动安装或生产部署。
+
+
+### 已登记宏包缺失文件诊断与候选修复
+
+普通工作台的原生编译结果（本机/私有网关或导入可信结果 ZIP）含缺失文件时新增诊断区。沿用已核验依赖记录，只有导入宏包目录的 tlpdbSha256 与编译结果一致、同名文件候选唯一且未截断、宏包名和修订号与目录一致且为独立 Package 时才列为已登记修复候选。工程相对路径、无同名记录、多候选、目录缺失/不匹配或目录矛盾均单独显示。不据文件名猜测未安装宏包，不把已登记候选当成损坏证据；用户仍应检查实际文件与搜索路径。核查清单仅在本页内存生成，可手动下载 JSON（含缺失相对文件名、数据库摘要、候选名和修订号；分享前请审阅），不包含令牌、完整源码、日志或 PDF，不上传、不执行安装。修改工程或清空编译结果时清除诊断，切换/清除已安装目录时重新计算。大型 ZIP 独立界面未接入此诊断区。
+
+管理员 native_update.py 新增互斥的 --reinstall PACKAGE（可重复，最多 32 项）。仅允许原安装数据库登记的独立 Package，拒绝未安装记录、集合、方案、非法参数及与 --install 同时使用。默认输出计划；显式 --apply 才在独立候选镜像执行 tlmgr --repository 固定 CTAN 入口 --verify-repo=all install --reinstall。保留旧镜像及既有候选审查门禁；检查请求宏包仍在候选数据库，不保证实际缺失文件恢复，也不保证修订号不变。必须进一步验证原失败稿件及完整兼容矩阵，再人工决定切换。修复不是普通编译任务的联网操作。管理员手动工作流已修正先前重复 YAML 片段，并设置 operation=update/install/reinstall、package_names 及 confirm_update 门禁，空名称不得触发指定包操作；原生 CI 加入离线修复计划及互斥参数检查。
+
+本轮本机 Python 3.13.5 对与 GitHub blob SHA 7450fe6b81c4a336930d111a6084c4aeb1db5648 一致的 native_update.py 完成语法检查及 5 组独立 unittest（含 12 类非法参数、三种 CLI 计划、目录准入、模拟候选结果和清理），模拟 Docker/目录/审查，不是实际容器测试。本机 TeX Live 2025 的 tlmgr 帮助确认 install --reinstall 选项用于恢复已登记包文件。重新读取 GitHub 网页源码和新增测试，隔离 JS 实际执行 12 项诊断断言、8 项 DOM ID 检查和 3 项工作流文本检查，共 23 项通过；工作台 JS 静态语法检查通过。未运行完整 Node/Python 仓库套件、浏览器交互、2026 Docker 或联网修复，未核验生产部署。
