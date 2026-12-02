@@ -8,7 +8,7 @@ import stat
 import tempfile
 import unittest
 import zipfile
-from native_job import metapost_preloads, unpack_project, safe_path, read_regular, job_environment, project_fingerprint, graphics_plan, validate_graphic, tds_file, configure_project_texmf, read_build_spec, index_options, auxiliary_record, glossary_preflight, glossary_inputs, glossary_outputs, classic_pipeline_options, classic_pipeline_verified, minted_reserved, minted_options, minted_verified, configure_engine_read_policy, dependency_record, missing_file_names, package_inventory, installed_tlpdb, verify_environment_lock, needs_final_review
+from native_job import package_file_audit, metapost_preloads, unpack_project, safe_path, read_regular, job_environment, project_fingerprint, graphics_plan, validate_graphic, tds_file, configure_project_texmf, read_build_spec, index_options, auxiliary_record, glossary_preflight, glossary_inputs, glossary_outputs, classic_pipeline_options, classic_pipeline_verified, minted_reserved, minted_options, minted_verified, configure_engine_read_policy, dependency_record, missing_file_names, package_inventory, installed_tlpdb, verify_environment_lock, needs_final_review
 
 def bundle(entries):
     out = io.BytesIO()
@@ -495,6 +495,46 @@ class JobTests(unittest.TestCase):
             self.assertFalse(glossary_outputs(main, inputs))
             main.with_suffix(".acr").write_bytes(b"\\glossentry{rh}{1}")
             self.assertTrue(glossary_outputs(main, inputs))
+
+    def test_selected_package_file_audit(self):
+        def db(runfiles, other=""):
+            return ("name scheme-full\ncategory Scheme\nrevision 1\n\n"
+                    "name probe\ncategory Package\nrevision 42\nrunfiles size=1\n"
+                    + "".join(" " + p + "\n" for p in runfiles)
+                    + "\n" + other).encode("utf-8")
+        with tempfile.TemporaryDirectory() as d:
+            root = pathlib.Path(d)
+            dist = root / "texmf-dist"
+            dist.mkdir()
+            (dist / "present.sty").write_bytes(b"package")
+            (dist / "directory.sty").mkdir()
+            (root / "external.sty").write_bytes(b"outside")
+            (dist / "external.sty").symlink_to(root / "external.sty")
+            (dist / "inside.sty").symlink_to(dist / "present.sty")
+            files = ["texmf-dist/" + p for p in ("present.sty", "inside.sty",
+                      "directory.sty", "external.sty", "missing.sty")]
+            report = package_file_audit(db(files), str(dist), ["probe"])
+            row = report["packages"][0]
+            self.assertEqual(row["revision"], 42)
+            self.assertEqual(row["present"], 2)
+            self.assertEqual(row["distributionRunfiles"], 5)
+            self.assertEqual(row["problems"], {"missing": 1, "outside": 1,
+                                               "nonregular": 1, "unreadable": 0})
+            self.assertEqual(row["status"], "issues")
+            self.assertEqual(row["omitted"], 0)
+            row = package_file_audit(db(["bin/x"]), str(dist), ["probe"])["packages"][0]
+            self.assertEqual((row["status"], row["otherRunfiles"]), ("not-covered", 1))
+            row = package_file_audit(db(files[:2]), str(dist), ["probe"])["packages"][0]
+            self.assertEqual(row["status"], "present")
+            for paths in (["texmf-dist/../secret"], ["texmf-dist/present.sty"] * 2):
+                with self.assertRaises(ValueError):
+                    package_file_audit(db(paths), str(dist), ["probe"])
+            for selection in ([], ["probe", "probe"], ["scheme-full"], ["unknown"]):
+                with self.assertRaises(ValueError):
+                    package_file_audit(db(files), str(dist), selection)
+            row = package_file_audit(db(["texmf-dist/missing" + str(i) + ".sty"
+                                        for i in range(25)]), str(dist), ["probe"])["packages"][0]
+            self.assertEqual((len(row["examples"]), row["omitted"]), (20, 5))
 
     def test_environment_lock(self):
         import hashlib
