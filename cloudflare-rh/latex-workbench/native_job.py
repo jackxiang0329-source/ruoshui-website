@@ -486,8 +486,10 @@ def configure_engine_read_policy(engine, cwd, env):
 def minted_options(project, entry, engine, enabled, env):
     if not enabled:
         return ["-no-shell-escape"]
-    if entry.parent != project or engine not in ("pdflatex", "xelatex", "lualatex"):
-        raise ValueError("Minted mode requires root main and pdfLaTeX, XeLaTeX or LuaLaTeX")
+    # latexmk and latexminted run beside the selected entry. Keep the
+    # whole-project reserved-file scan and exact restricted allowlist.
+    if not entry.is_relative_to(project) or engine not in ("pdflatex", "xelatex", "lualatex"):
+        raise ValueError("Minted mode requires an entry inside the project and pdfLaTeX, XeLaTeX or LuaLaTeX")
     if any(minted_reserved(p.relative_to(project).as_posix()) for p in project.rglob("*")):
         raise ValueError("Remove imported minted caches and configuration before compilation")
     env["shell_escape_commands"] = "latexminted"
