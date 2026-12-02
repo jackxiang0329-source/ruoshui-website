@@ -1,3 +1,4 @@
+import {nativeMainPath} from './latex-private-journal.js';
 // Local native-job handoff. SHA-256 binds content, not the identity of the producer.
 import {rewriteLiteralPaths} from './latex-project.js';
 import {inspectArchive,extractArchive,zipCrc32} from './latex-zip-safe.js';
@@ -21,7 +22,7 @@ export function nativeTdsFile(name){
  throw Error('不支持的工程私有 TEXMF 文件：'+name);
 }
 export function nativeProjectCheck(entries,main,engine){
- if(!engines.has(engine)||!/^[A-Za-z0-9_][A-Za-z0-9_.-]{0,230}\.tex$/.test(main))throw Error('原生编译需明确引擎及 ASCII 根目录 .tex 主文件。');
+ if(!engines.has(engine)||!nativeMainPath(main))throw Error('原生编译需明确引擎及 ASCII 相对路径 .tex 主文件。');
  if(!entries.some(([name])=>name===main))throw Error('原生工程缺少主文件。');
  const names=new Set(),portable=new Map();
  for(const [name,bytes] of entries){
@@ -207,7 +208,7 @@ export async function compileNativeLocal(origin,fetcher,token,archive,expected,s
  if(!nativeLocalOrigin(origin)||!(/^[A-Za-z0-9_-]{32,128}$/).test(token))throw Error('需要本机编译桥接及启动时生成的访问令牌。');
  if(!/^[a-f0-9]{32}$/.test(jobId||''))throw Error('原生任务编号无效。');
  if(!(archive instanceof Uint8Array)||archive.length>22*MiB||archive.length<22)throw Error('原生工程 ZIP 超限。');
- if(!engines.has(expected.engine)||!/^[A-Za-z0-9_][A-Za-z0-9_.-]*\.tex$/.test(expected.main))throw Error('原生编译参数无效。');
+ if(!engines.has(expected.engine)||!nativeMainPath(expected.main))throw Error('原生编译参数无效。');
  const response=await fetcher(origin+'/rhmath-native/compile',{method:'POST',cache:'no-store',credentials:'omit',redirect:'error',signal,
   headers:{'Content-Type':'application/zip','Authorization':'Bearer '+token,'X-RHMath-Engine':expected.engine,'X-RHMath-Main':expected.main,'X-RHMath-Job':jobId,...(identity?{'X-RHMath-Cache-Instance':identity.instance}:{})},body:archive});
  if(response.status===410){const error=Error('原生任务已取消，服务端已确认容器清理。');error.nativeCancelled=true;throw error}
@@ -355,7 +356,7 @@ export async function privateUploadRequest(origin,fetcher,token,jobId,action,sig
     !meta||!Number.isSafeInteger(meta.size)||meta.size<22||meta.size>22*MiB||!/^[a-f0-9]{64}$/.test(meta.sha256))throw Error('分块请求参数无效。');
  const headers={'Authorization':'Bearer '+token,'X-RHMath-Job':jobId};
  if(action==='upload-start'){
-  if(!engines.has(expected?.engine)||!/^[A-Za-z0-9_][A-Za-z0-9_.-]{0,230}\.tex$/.test(expected?.main||''))throw Error('分块编译参数无效。');
+  if(!engines.has(expected?.engine)||!nativeMainPath(expected?.main))throw Error('分块编译参数无效。');
   Object.assign(headers,{'X-RHMath-Engine':expected.engine,'X-RHMath-Main':expected.main,'X-RHMath-Upload-Size':String(meta.size),'X-RHMath-Upload-Sha256':meta.sha256});
   if(identity!==null){if(!validNativeCacheIdentity(identity))throw Error('私有原生缓存身份无效。');headers['X-RHMath-Cache-Instance']=identity.instance;}
  }
@@ -482,7 +483,7 @@ export async function privateNativeRequest(origin,fetcher,token,jobId,action,sig
  if(!privateNativeOrigin(origin)||!/^[A-Za-z0-9_-]{32,128}$/.test(token)||!/^[a-f0-9]{32}$/.test(jobId)||!['submit','status','result','cancel','release'].includes(action))throw Error('私有原生服务请求无效。');
  const headers={'Authorization':'Bearer '+token,'X-RHMath-Job':jobId};
  if(action==='submit'){
-  if(!(archive instanceof Uint8Array)||archive.length<22||archive.length>22*MiB||!engines.has(expected?.engine)||!/^[A-Za-z0-9_][A-Za-z0-9_.-]{0,230}\.tex$/.test(expected?.main||''))throw Error('私有原生工程或编译参数无效。');
+  if(!(archive instanceof Uint8Array)||archive.length<22||archive.length>22*MiB||!engines.has(expected?.engine)||!nativeMainPath(expected?.main))throw Error('私有原生工程或编译参数无效。');
   Object.assign(headers,{'Content-Type':'application/zip','X-RHMath-Engine':expected.engine,'X-RHMath-Main':expected.main});
   if(identity!==null){if(!validNativeCacheIdentity(identity))throw Error('私有原生缓存身份无效。');headers['X-RHMath-Cache-Instance']=identity.instance;}
  }
@@ -727,14 +728,14 @@ function inspectNativeLargeZip(bytes){
  for(const e of archive)if(e.size>64*MiB||e.name===NATIVE_MANIFEST&&e.size>16384)throw Error('大型原生 ZIP 单文件超限。');
  return archive;
 }
-const nativeLargeMainPath=/^[A-Za-z0-9_][A-Za-z0-9_.-]{0,230}\.tex$/;
+
 const nativeLargeTextPath=/\.(?:tex|ltx|sty|cls|def|cfg|clo|fd|ldf|bib|bst|bbx|cbx|lbx|tikz|lua|mp|asy|ist|xdy|txt|md|json|csv|svg)$/i;
 export const NATIVE_LARGE_TEXT_LIMIT=MiB;
 export function openNativeArchive(bytes){
  const archive=inspectNativeLargeZip(bytes);
  const entries=new Map(archive.map(e=>[e.name,e]));
  const files=archive.map(e=>({path:e.name,size:e.size,packed:e.compressed.length,
-  mainCandidate:nativeLargeMainPath.test(e.name),
+  mainCandidate:nativeMainPath(e.name),
   readable:e.size<=NATIVE_LARGE_TEXT_LIMIT&&nativeLargeTextPath.test(e.name)}))
   .sort((a,b)=>a.path<b.path?-1:a.path>b.path?1:0);
  const mainCandidates=files.filter(f=>f.mainCandidate).map(f=>f.path);
