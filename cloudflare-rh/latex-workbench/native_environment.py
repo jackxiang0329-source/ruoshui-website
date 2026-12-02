@@ -90,11 +90,24 @@ def native_package_file_audit(image, names, lock=None):
                     or any(type(v) is not int or v < 0 for v in problems.values())
                     or not isinstance(examples, list) or len(examples) > 20):
                 raise ValueError("Invalid package file audit problems")
+            seen = set()
+            for example in examples:
+                if (not isinstance(example, dict) or set(example) != {"path", "reason"}
+                        or not isinstance(example["path"], str) or not example["path"]
+                        or len(example["path"].encode("utf-8")) > 512
+                        or any(ord(ch) < 32 or ord(ch) == 127 or ch in '\\:*?"<>|' for ch in example["path"])
+                        or any(part in ("", ".", "..") for part in example["path"].split("/"))
+                        or not isinstance(example["reason"], str) or example["reason"] not in problems
+                        or example["path"] in seen):
+                    raise ValueError("Invalid package file audit example")
+                seen.add(example["path"])
             bad = sum(problems.values())
             if (row["present"] + bad != row["distributionRunfiles"]
                     or row["omitted"] + len(examples) != bad
-                    or row["status"] != ("issues" if bad else "present" if row["distributionRunfiles"] else "not-covered")):
+                    or row.get("status") != ("issues" if bad else "present" if row["distributionRunfiles"] else "not-covered")):
                 raise ValueError("Inconsistent package file audit counts")
+        if sum(row["distributionRunfiles"] + row["otherRunfiles"] for row in rows) > 20000:
+            raise ValueError("Package file audit exceeds runfile limit")
         return {**report, "imageId": image}
     finally:
         subprocess.run(["docker", "rm", "-f", name], stdout=subprocess.DEVNULL,
