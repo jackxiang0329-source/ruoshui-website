@@ -1,4 +1,5 @@
 // Local native-job handoff. SHA-256 binds content, not the identity of the producer.
+import {rewriteLiteralPaths} from './latex-project.js';
 import {inspectArchive,extractArchive,zipCrc32} from './latex-zip-safe.js';
 const MiB=1024*1024,encoder=new TextEncoder();
 const engines=new Set(['pdflatex','xelatex','lualatex','latex-dvips']);
@@ -721,4 +722,37 @@ export async function appendNativeAttachments(bytes,main,engine,files,prefix='')
   rows.push({name:encoder.encode(plan.paths[i]),method:0,data,size:data.length,crc:zipCrc32(data)});
  }
  return writeNativeLargeRows(rows);
+}
+
+
+// Explicit opt-in, bounded literal path refactoring. No TeX execution,
+// macro expansion, reference resolution or graphics-path inference.
+export async function planNativeReferenceMove(bytes,main,engine,from,to){
+ const moved=mutateNativeArchive(bytes,main,engine,{kind:'rename',path:from,target:to});
+ // Validate supported extensions/path syntax even if no sources match.
+ rewriteLiteralPaths('',from,to);
+ const archive=inspectNativeLargeZip(bytes),patches=new Map(),details=[];
+ let scanned=0,scannedBytes=0,count=0,patchBytes=0;
+ for(const e of archive){
+  if(!/\.(?:tex|ltx|cls|sty|cfg|def|fd)$/i.test(e.name))continue;
+  if(e.size>NATIVE_LARGE_TEXT_LIMIT||scannedBytes+e.size>16*MiB)throw Error('引用扫描超过单文件 1 MiB 或合计 16 MiB：'+e.name);
+  const [[,data]]=await extractArchive([e]);
+  scanned++;scannedBytes+=data.length;
+  let source;
+  try{source=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(data)}
+  catch{throw Error('引用扫描遇到非 UTF-8 源码：'+e.name)}
+  const result=rewriteLiteralPaths(source,from,to);
+  if(!result.count)continue;
+  count+=result.count;
+  if(count>500)throw Error('引用修改超过 500 处。');
+  const content=encoder.encode(result.text);
+  patchBytes+=content.length;
+  if(content.length>NATIVE_LARGE_TEXT_LIMIT||patchBytes>NATIVE_LARGE_EDIT_LIMIT)throw Error('引用修改超过源码容量上限。');
+  patches.set(e.name===from?to:e.name,content);
+  details.push({path:e.name,destination:e.name===from?to:e.name,count:result.count});
+ }
+ // Rebuild against the moved archive so the edits also apply to a moved
+ // source file. The overlay validator preserves all other compressed streams.
+ const changed=rebuildNativeArchive(moved,patches);
+ return {bytes:changed,count,scanned,scannedBytes,details};
 }
