@@ -1,6 +1,7 @@
 """Native TeX Live job worker. Run only inside a disposable, isolated container."""
 import argparse
 import io
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -144,10 +145,28 @@ def version_audit(env, cwd):
     return versions
 
 
+def project_fingerprint(root):
+    """Hash path names and original file bytes before TeX can modify them."""
+    manifest = []
+    for path in root.rglob("*"):
+        if not path.is_file():
+            continue
+        name = path.relative_to(root).as_posix().encode("utf-8").hex()
+        digest = hashlib.sha256()
+        size = 0
+        with path.open("rb") as f:
+            while chunk := f.read(65536):
+                size += len(chunk)
+                digest.update(chunk)
+        manifest.append(f"{name}:{size}:{digest.hexdigest()}\n")
+    return hashlib.sha256(("RHMath-native-project-v1\n" + "".join(sorted(manifest))).encode("ascii")).hexdigest()
+
+
 def compile_job(data, main, engine, timeout, versions, root, env):
     project = root / "project"
     project.mkdir()
     entry = unpack_project(data, project, main)
+    fingerprint = project_fingerprint(project)
     # No host or user latexmk configuration, no shell escape, no network.
     # Native Lua and helpers still require a container isolation boundary.
     args = ["latexmk", "-norc", ENGINES[engine], "-interaction=nonstopmode",
@@ -171,7 +190,7 @@ def compile_job(data, main, engine, timeout, versions, root, env):
     text = (log or b"").decode("utf-8", "replace")
     review = not log or bool(re.search(r"Missing character:|undefined references|undefined citations|Citation[^\r\n]*undefined|Label\(s\) may have changed|Please (?:\(re\)run|rerun) Biber|Undefined control sequence|LaTeX Error:", text, re.I))
     status = "timeout" if timed_out else "failed" if code != 0 or not valid else "review" if review else "compiled"
-    result = {"schema": 1, "engine": engine, "main": main, "status": status,
+    result = {"schema": 2, "projectSha256": fingerprint, "engine": engine, "main": main, "status": status,
               "exitCode": code, "versions": versions, "pdfBytes": len(pdf) if valid else 0,
               "note": "Native compilation only; visual layout and mathematical correctness are not certified."}
     out = io.BytesIO()

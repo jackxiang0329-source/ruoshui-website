@@ -7,7 +7,7 @@ import stat
 import tempfile
 import unittest
 import zipfile
-from native_job import unpack_project, safe_path, read_regular, job_environment
+from native_job import unpack_project, safe_path, read_regular, job_environment, project_fingerprint
 
 def bundle(entries):
     out = io.BytesIO()
@@ -63,6 +63,20 @@ class JobTests(unittest.TestCase):
             self.assertEqual(env["HOME"], str(pathlib.Path(d) / "home"))
             self.assertEqual(env["openout_any"], "p")
             self.assertEqual((pathlib.Path(d) / "home").stat().st_mode & 0o777, 0o700)
+
+    def test_project_fingerprint(self):
+        import hashlib
+        with tempfile.TemporaryDirectory() as d:
+            root = pathlib.Path(d)
+            (root / "main.tex").write_bytes(b"abc")
+            expected = hashlib.sha256(b"RHMath-native-project-v1\n6d61696e2e746578:3:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad\n").hexdigest()
+            self.assertEqual(project_fingerprint(root), expected)
+            (root / "章节.tex").write_bytes(b"x")
+            before = project_fingerprint(root)
+            (root / "章节.tex").write_bytes(b"y")
+            self.assertNotEqual(project_fingerprint(root), before)
+            (root / "章节.tex").rename(root / "chapter.tex")
+            self.assertNotEqual(project_fingerprint(root), before)
 
     def test_read_regular(self):
         with tempfile.TemporaryDirectory() as d:

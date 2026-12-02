@@ -54,6 +54,7 @@ jobs:
                 with zipfile.ZipFile(p) as z:
                   r=json.loads(z.read('result.json'))
                   print(p.name,r,flush=True)
+                  assert r['schema']==2 and len(r['projectSha256'])==64
                   assert r['status']=='compiled', z.read('build.log')[-8000:]
                   text=subprocess.run(['pdftotext','-enc','UTF-8','-','-'],input=z.read('main.pdf'),stdout=subprocess.PIPE,check=True).stdout.decode('utf-8')
                   text=''.join(text.split())
