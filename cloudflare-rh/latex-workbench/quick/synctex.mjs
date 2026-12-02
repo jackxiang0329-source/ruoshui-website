@@ -84,7 +84,7 @@ export function reversePoint(points,page,x,y,maxDistance=26){
 const SYNC_CELL=32;
 export function createSyncIndex(points){
  if(!Array.isArray(points)||points.length>MAX_POINTS)throw Error('SyncTeX 索引记录超限或无效。');
- const files=new Map(),pages=new Map();
+ const files=new Map(),pages=new Map(),byLine=new Map();
  const priority=p=>p.kind==='x'?2:p.kind==='g'?1:0;
  for(let i=0;i<points.length;i++){
   const p=points[i];
@@ -93,6 +93,12 @@ export function createSyncIndex(points){
   let lines=files.get(p.path);if(!lines)files.set(p.path,lines=new Map());
   const previous=lines.get(p.line);
   if(!previous||priority(p)>priority(previous))lines.set(p.line,p);
+  // Preserve one representative per page, using the same priority and tie
+  // rule as exact forward(). A repeated line may occur on several pages.
+  let source=byLine.get(p.path);if(!source)byLine.set(p.path,source=new Map());
+  let hits=source.get(p.line);if(!hits)source.set(p.line,hits=new Map());
+  const onPage=hits.get(p.page);
+  if(!onPage||priority(p)>priority(onPage))hits.set(p.page,p);
   let bucket=pages.get(p.page);if(!bucket)pages.set(p.page,bucket={all:[],cells:new Map()});
   const entry={p,i},key=Math.floor(p.x/SYNC_CELL)+','+Math.floor(p.y/SYNC_CELL);
   bucket.all.push(entry);
@@ -100,6 +106,11 @@ export function createSyncIndex(points){
   cell.push(entry);
  }
  function forward(path,line){return files.get(path)?.get(line)??null}
+ function forwardPages(path,line){
+  const hits=byLine.get(path)?.get(line);if(!hits)return [];
+  const first=forward(path,line),rest=[...hits.values()].filter(p=>p!==first).sort((a,b)=>a.page-b.page);
+  return [first,...rest];
+ }
  function reverse(page,x,y,maxDistance=26){
   const bucket=pages.get(page),radius=Math.abs(maxDistance);
   if(!bucket||!Number.isFinite(x)||!Number.isFinite(y)||Number.isNaN(radius)||radius===0)return null;
@@ -120,5 +131,5 @@ export function createSyncIndex(points){
   else for(let gx=minX;gx<=maxX;gx++)for(let gy=minY;gy<=maxY;gy++)visit(bucket.cells.get(gx+','+gy));
   return best;
  }
- return {forward,reverse,size:points.length,fileCount:files.size,pageCount:pages.size};
+ return {forward,forwardPages,reverse,size:points.length,fileCount:files.size,pageCount:pages.size};
 }
