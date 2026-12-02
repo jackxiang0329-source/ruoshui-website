@@ -139,7 +139,8 @@ try:
                 server.cache_instance = secrets.token_hex(16)
                 assert server.cache_instance != previous_instance
                 before_requests = len(compile_requests)
-                page.locator("#nativeRun").click()
+                with page.expect_request(lambda req: req.url.endswith("/rhmath-native/compile"), timeout=10000):
+                    page.locator("#nativeRun").click()
                 expect(page.locator("#nativeCacheInfo")).to_contain_text("已保留无警告成功结果", timeout=180000)
                 assert len(compile_requests) == before_requests + 1, "Changed bridge instance reused stale result"
                 print("PASS native cache instance rotation triggers actual compile", flush=True)
