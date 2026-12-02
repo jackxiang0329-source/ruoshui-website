@@ -361,6 +361,31 @@ class JobTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 read_build_spec(root)
 
+    def test_nested_glossary_policy(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = pathlib.Path(d)
+            main = root / "book" / "main.tex"
+            main.parent.mkdir()
+            main.write_bytes(b"")
+            glossary_preflight(root, main, True)
+            self.assertEqual(glossary_inputs(main), {})
+            for path in (root / "old.ist", main.with_suffix(".glo"),
+                         main.parent / "other.acr"):
+                path.write_bytes(b"stale")
+                with self.subTest(path=path), self.assertRaises(ValueError):
+                    glossary_preflight(root, main, True)
+                path.unlink()
+            with self.assertRaisesRegex(ValueError, "inside project"):
+                glossary_preflight(root, root.parent / "main.tex", True)
+            main.with_suffix(".glo").write_bytes(b"entry")
+            main.with_suffix(".acn").write_bytes(b"acronym")
+            inputs = glossary_inputs(main)
+            self.assertEqual(set(inputs), {".gls", ".acr"})
+            main.with_suffix(".gls").write_bytes(b"\\glossentry{probe}{1}")
+            self.assertFalse(glossary_outputs(main, inputs))
+            main.with_suffix(".acr").write_bytes(b"\\glossentry{rh}{1}")
+            self.assertTrue(glossary_outputs(main, inputs))
+
     def test_environment_lock(self):
         import hashlib
         db = b"name scheme-full\nrevision 80000\n"
