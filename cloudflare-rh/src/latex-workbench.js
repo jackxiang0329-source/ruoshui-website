@@ -1313,7 +1313,7 @@ async function runPrivateNative(chapterMode=false,largeMode=false){
  ioBusy=true;setBusy(true);const jobId=crypto.randomUUID().replaceAll('-',''),stop=$('privateNativeCancel');
  const signal=AbortSignal.timeout(870000);let identity=null,scope=null;
  const request=(action,s=signal,archive,expected)=>privateNativeRequest(privateOrigin,fetch,token,jobId,action,s,archive,expected,identity);
- let terminal=false,submitted=false,finished=false,releaseAllowed=false;
+ let terminal=false,finished=false,releaseAllowed=false;
  stop.hidden=false;stop.disabled=true;
  $('privateNativeLog').textContent='';
  try{
@@ -1349,7 +1349,7 @@ async function runPrivateNative(chapterMode=false,largeMode=false){
   $('privateNativeInfo').textContent=chapterMode?'正在提交完整工程的章节试编副本…':'正在提交完整工程…';
   // A lost submit acknowledgement is ambiguous; keep this exact ID and
   // query it, never resend the archive. Explicit rejection keeps no record.
-  if(!largeMode)archive=pack(entries);submitted=true;
+  if(!largeMode)archive=pack(entries);
   const remember=()=>{privateRecovery={jobId,expected:{...expected},releaseOnly:false}};
   const first=await submitPrivateNativeOnce(request,signal,archive,expected,{onUnconfirmed:remember,onRetry:privateRetryNotice});
   remember();
@@ -1377,7 +1377,7 @@ async function runPrivateNative(chapterMode=false,largeMode=false){
    const kept=privateResultCache.store(scope,expected,bytes,result,assessCompileLog(result.log,''));
    $('privateNativeCacheInfo').textContent=kept?'已保留无警告成功结果；同输入可直接复用。':'未达到复用条件（失败、警告或归档超限）。';
   }
- }catch(e){if(!chapterMode)clearPrivateResultCache('原生任务未完成；复用记录已清除。');if(largeMode)$('nativeLargeInfo').textContent='大型工程未完成：'+e.message;if(chapterMode)$('nativeChapterInfo').textContent='章节试编未完成：'+e.message;status('私有原生任务：'+e.message);$('privateNativeInfo').textContent=e.message+(submitted&&!terminal?'；任务可能仍在运行，服务端限制仍有效。':'')}
+ }catch(e){if(!chapterMode)clearPrivateResultCache('原生任务未完成；复用记录已清除。');if(largeMode)$('nativeLargeInfo').textContent='大型工程未完成：'+e.message;if(chapterMode)$('nativeChapterInfo').textContent='章节试编未完成：'+e.message;status('私有原生任务：'+e.message);$('privateNativeInfo').textContent=e.message+(privateRecovery?'；保留原任务恢复记录，未再次上传。':'')}
  finally{
   finished=true;stop.disabled=true;
   if(releaseAllowed&&privateRecovery){
