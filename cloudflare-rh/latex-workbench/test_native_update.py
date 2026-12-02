@@ -111,6 +111,7 @@ class UpdateTests(unittest.TestCase):
                  patch("native_update.package_map", side_effect=[{}, {"alpha": (1, "Package")} if installed else {}]), \
                  patch("native_update.subprocess.check_output", side_effect=["null", GOOD_STATE, NEW, GOOD_CONFIG]), \
                  patch("native_update.subprocess.run") as run, \
+                 patch("native_update.native_package_file_audit", return_value={"packages": [{"name": "alpha", "revision": 1, "status": "present", "otherRunfiles": 0}]}) as audit, \
                  patch("native_update.review_candidate", return_value={"blockers": [], "candidate": new_lock}):
                 if installed:
                     result = build_candidate(OLD, ["alpha"])
@@ -152,6 +153,7 @@ class UpdateTests(unittest.TestCase):
                  patch("native_update.package_map", side_effect=[old, new]), \
                  patch("native_update.subprocess.check_output", side_effect=["null", GOOD_STATE, NEW, GOOD_CONFIG]), \
                  patch("native_update.subprocess.run") as run, \
+                 patch("native_update.native_package_file_audit", return_value={"packages": [{"name": "alpha", "revision": 2, "status": "present", "otherRunfiles": 0}]}) as audit, \
                  patch("native_update.review_candidate", return_value={"blockers": [], "candidate": {"imageId": NEW}}):
                 if new:
                     result = build_candidate(OLD, ["alpha"], reinstall=True)
@@ -162,6 +164,27 @@ class UpdateTests(unittest.TestCase):
                     with self.assertRaisesRegex(ValueError, "missing from candidate"):
                         build_candidate(OLD, ["alpha"], reinstall=True)
                 self.assertEqual(run.call_args_list[0].args[0][-3:], ["install", "--reinstall", "alpha"])
+                self.assertEqual(run.call_args_list[-1].args[0][:3], ["docker", "rm", "-f"])
+
+
+    def test_runfile_audit_blocks_incomplete_candidate(self):
+        old = {"alpha": (1, "Package")}
+        new = {"alpha": (2, "Package")}
+        for status, other, blocked in (("present", 0, False), ("issues", 0, True),
+                                       ("not-covered", 0, True), ("present", 1, True)):
+            with self.subTest(status=status, other=other), \
+                 patch("native_update.native_environment_lock", return_value={"imageId": OLD}), \
+                 patch("native_update.native_package_catalog"), \
+                 patch("native_update.package_map", side_effect=[old, new]), \
+                 patch("native_update.subprocess.check_output", side_effect=["null", GOOD_STATE, NEW, GOOD_CONFIG]), \
+                 patch("native_update.subprocess.run") as run, \
+                 patch("native_update.native_package_file_audit", return_value={"packages": [
+                     {"name": "alpha", "revision": 2, "status": status, "otherRunfiles": other}]}), \
+                 patch("native_update.review_candidate", return_value={"blockers": [], "candidate": {"imageId": NEW}}):
+                report = build_candidate(OLD, ["alpha"], reinstall=True)
+                self.assertEqual("selected-runfile-audit" in report["review"]["blockers"], blocked)
+                self.assertEqual(report["selectedRunfileAudit"]["packages"][0]["status"], status)
+                self.assertFalse(report["activated"])
                 self.assertEqual(run.call_args_list[-1].args[0][:3], ["docker", "rm", "-f"])
 
 
