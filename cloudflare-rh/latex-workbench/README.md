@@ -374,3 +374,8 @@ schema 2 结果中的 main.synctex.gz 仍原样保留在结果 ZIP；网页安�
 ## 安装宏包修订号与环境指纹
 
 原生任务在解包前从官方安装版 TEXMFROOT/tlpkg/texlive.tlpdb 只读快照（64 MiB 上限），将最后一轮 recorder 中的 texmf-dist 文件与安装数据库 runfiles 精确关联。dependencies.json 的 packageInventory 记录 TeX Live 宏包名、revision、关联的依赖条目索引、无法归属/多重归属数量及原始安装数据库 SHA-256。不是 CTAN 版本号，也不是可恢复的锁文件；不安装或更新宏包、不联网查询、不哈希所有宏包文件。无可信安装数据库或不含 scheme-full 时明确 unavailable，保留文件级依赖。旧协议兼容。浏览器核验索引、归属数量、修订号和摘要一致性。真实 2026 兼容矩阵要求安装数据库存在并核对已加载宏包；本机 Debian 2025/dev 无官方 TLPDB，故仅能验证模拟数据库及前端逻辑，不能声称已完成正式 2026 实编。
+
+
+## 安装环境锁定与浏览器验收修正
+
+工程构建清单可选 `tlpdbSha256`（64 位小写 SHA-256）；网页可从上次依赖记录复制摘要并保存，原生 worker 在执行任何工程构建步骤前拒绝缺失/不匹配/无效安装数据库，导入端也核对依赖清单中的指纹。仅锁定安装数据库字节，不锁定每个宏包文件、字体或外部工具，不负责自动安装与恢复。新增实际 Docker 相符/不符验收、纯 Python 和 JS 断言。独立编辑器增加显式静态诊断按钮，强制刷新 lint 后打开面板，避免浏览器快捷键冲突；验收仍要求实际警告内容出现。主站 WASM XeLaTeX 字体内部错误及独立 WASM ctexbook 缺失仍未修复；Cloudflare 发布日志明确缺少 CLOUDFLARE_API_TOKEN，未绕过部署权限。

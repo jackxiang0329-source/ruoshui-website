@@ -393,6 +393,30 @@ def main():
             ("RHMathMintedMarker", "RHMathCodeMarker", "RHMathExternalCodeMarker"), pages=1))
     attempt("lua-font-cold-cache", lambda: compile_and_check(image, "lua-font-cold-cache", "lualatex",
             lua_font_fixture(), ("中文数学字体验收", "RHMathLuaFontMarker"), pages=1))
+    def test_environment_lock():
+        import hashlib
+        db = subprocess.check_output(["docker", "run", "--rm", "--network", "none",
+              "--entrypoint", "cat", image, "/usr/local/texlive/2026/tlpkg/texlive.tlpdb"], timeout=45)
+        lock = hashlib.sha256(db).hexdigest()
+        tex = r"\documentclass{article}\begin{document}RHMathLockedEnvironment\end{document}"
+        def fixture(value):
+            return archive({"main.tex": tex, "rhmath-native-build.json":
+                            json.dumps({"schema": 1, "tlpdbSha256": value})})
+        compile_and_check(image, "environment-lock-match", "pdflatex", fixture(lock),
+                          ("RHMathLockedEnvironment",), pages=1)
+        import secrets
+        name = "rhmath-lock-" + secrets.token_hex(8)
+        wrong = ("0" if lock[0] != "0" else "1") + lock[1:]
+        try:
+            p = subprocess.run(docker_args(image, name, "pdflatex", "main.tex"),
+                               input=fixture(wrong), stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                               timeout=240, check=False)
+            assert p.returncode != 0 and not p.stdout and b"environment lock mismatch" in p.stderr, p.stderr[-4000:]
+            print("PASS environment-lock-mismatch rejected before TeX", flush=True)
+        finally:
+            subprocess.run(["docker", "rm", "-f", name], stdout=subprocess.DEVNULL,
+                           stderr=subprocess.DEVNULL, timeout=20, check=False)
+    attempt("environment-lock", test_environment_lock)
     attempt("1000-page-book", lambda: compile_and_check(image, "1000-page-book", "xelatex", stress_fixture(),
             ("RHMathPage001-01", "RHMathPage050-05", "RHMathPage100-10"), pages=1000))
     if failures:

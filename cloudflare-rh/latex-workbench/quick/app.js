@@ -75,7 +75,7 @@ document.addEventListener("keydown",event=>{if((event.ctrlKey||event.metaKey)&&e
 $("mathSnippet").replaceChildren(new Option("选择数学代码片段",""),...MATH_SNIPPETS.map(x=>new Option(x.label,x.id)));
 $("insertSnippet").onclick=()=>{if(loading||!professional)return;const id=$("mathSnippet").value;if(!id)return;$("snippetInfo").textContent=professional.insertSnippet(id)?"已插入代码片段；Tab/Shift+Tab 切换参数，Esc 退出。":"请在可编辑 TeX 文件中放置单个光标（不要选中文字），再插入。"};
 function editorNotice(text){$("editorInfo").textContent=text}
-function closeProfessional(){$("snippetTools").hidden=true;professionalEpoch++;professional?.destroy();professional=null;$("professionalHost").hidden=true;$("source").hidden=false}
+function closeProfessional(){$("snippetTools").hidden=true;$("professionalDiagnostics").hidden=true;professionalEpoch++;professional?.destroy();professional=null;$("professionalHost").hidden=true;$("source").hidden=false}
 async function refreshProfessional(){
  closeProfessional();
  if(!$("professionalToggle").checked||!editing){editorNotice("普通编辑器已启用。");return}
@@ -96,10 +96,11 @@ async function refreshProfessional(){
    indexed=completionIndex(rows,active,text);indexedText=text;indexedGeneration=editGeneration;return indexed;
   };
   professional=createProfessionalEditor({getCompletionIndex,parent:$("professionalHost"),source:$("source"),path:editing,onCompile:()=>{if(!$("compile").disabled)$("compile").click()},onSave:()=>{if(!$("saveLocal").disabled)$("saveLocal").click()}});
-  $("professionalHost").hidden=false;$("source").hidden=true;$("snippetTools").hidden=!/\.(tex|ltx|cls|sty|tikz)$/i.test(editing);$("snippetInfo").textContent="插入后用 Tab 切换参数；数学片段须放在相应数学环境。";if(restoreFocus&&!$("source").disabled)professional.focus();
+  $("professionalHost").hidden=false;$("source").hidden=true;$("professionalDiagnostics").hidden=!/\.(tex|ltx)$/i.test(editing);$("snippetTools").hidden=!/\.(tex|ltx|cls|sty|tikz)$/i.test(editing);$("snippetInfo").textContent="插入后用 Tab 切换参数；数学片段须放在相应数学环境。";if(restoreFocus&&!$("source").disabled)professional.focus();
   editorNotice("CodeMirror 6 · 行号、语法高亮、查找替换、工程内补全（Ctrl+Space）、数学片段及环境静态提示；明确未闭合的独立 begin 行按 Enter 可补齐。切换文件时重置撤销历史。")
  }catch(e){if(epoch===professionalEpoch){closeProfessional();$("professionalHost").replaceChildren();$("professionalToggle").checked=false;const reason=String(e?.message||e||"未知错误").replace(/[\r\n\t]+/g," ").slice(0,600);editorNotice("专业编辑器加载失败，已保留普通编辑器和源码。原因："+reason)}}
 }
+$("professionalDiagnostics").onclick=()=>{if(!professional?.openDiagnostics())editorNotice("当前文件不支持环境静态诊断。")};
 $("professionalToggle").onchange=()=>{if(job||loading)return;void refreshProfessional()};
 function focusSource(from,to=from){if(professional)professional.focusRange(from,to);else{$("source").focus();$("source").setSelectionRange(from,to)}}
 const syncView=bindSyncView({root:$("syncPanel"),canvas:$("syncCanvas"),info:$("syncInfo"),prev:$("syncPrev"),next:$("syncNext"),forward:$("syncForward"),pageInput:$("pdfPage"),pageGo:$("pdfGo"),zoom:$("pdfZoom"),pointInfo:$("pointInfo"),navigationControls:{outlineButton:$("pdfOutlineLoad"),outlineList:$("pdfOutline"),outlineInfo:$("pdfOutlineInfo"),query:$("pdfQuery"),first:$("pdfFirst"),last:$("pdfLast"),searchButton:$("pdfSearch"),cancelButton:$("pdfSearchCancel"),results:$("pdfResults"),searchInfo:$("pdfSearchInfo")},currentSource:()=>({path:editing,line:professional?professional.line():$("source").value.slice(0,$("source").selectionStart).split("\n").length}),onSource:async p=>{try{if(await navigateSource(p.path,p.line))status("已近似定位 "+p.path+":"+p.line)}catch(e){status(e.message)}}});

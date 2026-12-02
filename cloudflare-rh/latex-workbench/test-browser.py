@@ -149,7 +149,7 @@ with sync_playwright() as p:
     editor.fill("\\end{proof}")
     # The linter runs after a debounce. Wait for the warning marker before opening the panel.
     expect(page.locator("#professionalHost .cm-lint-marker-warning")).to_be_visible(timeout=10000)
-    editor.press("Control+Shift+m")
+    page.locator("#professionalDiagnostics").click()
     expect(page.locator("#professionalHost .cm-panel-lint")).to_contain_text("静态提示：未在当前文件找到对应的 begin",timeout=10000)
     editor.press("Escape")
     page.locator("#professionalHost .cm-content").fill(r"\documentclass{article}\begin{document}ProfessionalEditorMarker\end{document}")

@@ -8,7 +8,7 @@ import {latex} from 'codemirror-lang-latex';
 import {bibtex} from 'codemirror-lang-bib';
 import {oneDark} from '@codemirror/theme-one-dark';
 import {autocompletion,snippet,completionStatus} from '@codemirror/autocomplete';
-import {linter,lintGutter,lintKeymap} from '@codemirror/lint';
+import {linter,lintGutter,lintKeymap,openLintPanel,forceLinting} from '@codemirror/lint';
 import {Prec} from '@codemirror/state';
 import {latexCompletion,MATH_SNIPPETS,environmentHints,environmentCloseEdit} from './policy.mjs';
 export function createProfessionalEditor({parent,source,path,onCompile,onSave,getCompletionIndex}){
@@ -29,7 +29,7 @@ export function createProfessionalEditor({parent,source,path,onCompile,onSave,ge
  };
  const state=EditorState.create({doc:source.value,selection:{anchor,head},extensions:[
   basicSetup,lang,EditorView.lineWrapping,editable.of(access(source.disabled)),
-  ...(lintTex?[lintGutter(),keymap.of(lintKeymap),linter(editor=>environmentHints(editor.state.doc.toString()).map(x=>({from:x.from,to:x.to,severity:'warning',message:x.message})),{delay:750}),Prec.high(keymap.of([{key:'Enter',run:closeEnvironment}]))]:[]),
+  ...(lintTex?[lintGutter(),Prec.highest(keymap.of(lintKeymap)),linter(editor=>environmentHints(editor.state.doc.toString()).map(x=>({from:x.from,to:x.to,severity:'warning',message:x.message})),{delay:750}),Prec.high(keymap.of([{key:'Enter',run:closeEnvironment}]))]:[]),
   ...(/\.(tex|ltx|cls|sty|tikz)$/i.test(path)?[autocompletion({override:[context=>{
    if(context.state.readOnly||context.state.doc.length>1024*1024)return null;
    const text=context.state.doc.toString(),index=getCompletionIndex(text),match=latexCompletion(text,context.pos,index);
@@ -50,6 +50,7 @@ export function createProfessionalEditor({parent,source,path,onCompile,onSave,ge
   insertSnippet(id){const item=MATH_SNIPPETS.find(x=>x.id===id),selection=view.state.selection.main;if(!tex||!item||view.state.readOnly||view.composing||view.state.selection.ranges.length!==1||!selection.empty)return false;snippet(item.template)(view,{label:item.label},selection.from,selection.to);view.focus();return true},
   setBusy(busy){view.dispatch({effects:editable.reconfigure(access(busy)),annotations:Transaction.addToHistory.of(false)})},
   focusRange(from,to=from){view.dispatch({selection:{anchor:from,head:to},scrollIntoView:true});view.focus()},
+  openDiagnostics(){if(!lintTex)return false;forceLinting(view);return openLintPanel(view)},
   focus(){view.focus()},
   line(){return view.state.doc.lineAt(view.state.selection.main.head).number}
  };

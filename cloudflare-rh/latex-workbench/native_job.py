@@ -206,9 +206,12 @@ def read_build_spec(project):
         return obj
     spec = json.loads(raw.decode("utf-8"), object_pairs_hook=unique_pairs)
     if (not isinstance(spec, dict) or not {"schema"} <= set(spec)
-            or set(spec) - {"schema", "graphics", "index", "glossaries", "minted"}
+            or set(spec) - {"schema", "graphics", "index", "glossaries", "minted", "tlpdbSha256"}
             or type(spec["schema"]) is not int or spec["schema"] != 1):
         raise ValueError("Invalid native build manifest schema")
+    if "tlpdbSha256" in spec and (not isinstance(spec["tlpdbSha256"], str) or
+                                    not re.fullmatch(r"[a-f0-9]{64}", spec["tlpdbSha256"])):
+        raise ValueError("Invalid TeX Live environment lock SHA-256")
     spec.setdefault("graphics", [])
     spec.setdefault("index", "makeindex")
     spec.setdefault("glossaries", False)
@@ -625,6 +628,16 @@ def package_inventory(raw, entries):
     return result
 
 
+def verify_environment_lock(spec, tlpdb):
+    expected = spec.get("tlpdbSha256")
+    if expected is None:
+        return
+    if not tlpdb or hashlib.sha256(tlpdb).hexdigest() != expected:
+        raise ValueError("TeX Live environment lock mismatch or database unavailable; select the matching image")
+    if package_inventory(tlpdb, [])["status"] != "available":
+        raise ValueError("TeX Live environment lock requires a valid full installation database")
+
+
 def missing_file_names(log):
     names = set()
     for match in re.finditer(r"File [\x60']([^'\r\n]{1,240})' not found", (log or b"").decode("utf-8", "replace")):
@@ -648,6 +661,7 @@ def compile_job(data, main, engine, timeout, versions, root, env):
     original_paths = {p.relative_to(project).as_posix() for p in project.rglob('*') if p.is_file()}
     texmf_count = configure_project_texmf(project, env)
     spec = read_build_spec(project)
+    verify_environment_lock(spec, tlpdb)
     steps = graphics_plan(project, entry, spec)
     index_args = index_options(project, entry, spec)
     glossary_preflight(project, entry, spec["glossaries"])

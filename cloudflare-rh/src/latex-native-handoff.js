@@ -101,6 +101,7 @@ export function validateNativeResult(entries,expected){
  if(auxiliary&&(!success||!info))throw Error('原生辅助文件与结果状态不一致。');
  const dependencyBytes=files.get('dependencies.json');
  const dependencies=dependencyBytes||r.dependencyRecord!==undefined?validateDependencyReport(dependencyBytes,r.dependencyRecord):null;
+ if(expected.tlpdbSha256!==undefined&&(dependencies?.packageInventory?.status!=='available'||dependencies.packageInventory.tlpdbSha256!==nativeEnvironmentLock(expected.tlpdbSha256)))throw Error('原生结果的 TeX Live 环境与锁定指纹不一致。');
  const text=name=>new TextDecoder().decode(files.get(name)||new Uint8Array());
  return {status:r.status,exitCode:r.exitCode,classicPipelineVerified:r.classicPipelineVerified===true,fileReadPolicy:r.fileReadPolicy??null,mintedEnabled:r.mintedEnabled===true,mintedVerified:r.mintedVerified===true,pdf:pdf||null,log:text('main.log'),buildLog:text('build.log'),hasSync:!!sync,sync:sync||null,auxiliary:auxiliary||null,auxiliaryInfo:info||null,dependencies};
 }
@@ -212,7 +213,13 @@ export function nativeGraphicRow(source){
  return {source,tool:graphicTools.get(source.split('.').at(-1))};
 }
 export function nativeMintedReserved(name){return name.toLowerCase().split('/').some(p=>p==='.latexminted_config'||p.startsWith('_minted')||p.endsWith('.minted'))}
-export function nativeBuildConfig(index,graphics,paths,main,glossaries=false,minted=false){
+export function nativeEnvironmentLock(value){
+ if(value===undefined)return undefined;
+ if(typeof value!=='string'||!/^[a-f0-9]{64}$/.test(value))throw Error('环境锁定需要 64 位小写 SHA-256。');
+ return value;
+}
+export function nativeBuildConfig(index,graphics,paths,main,glossaries=false,minted=false,tlpdbSha256=undefined){
+ nativeEnvironmentLock(tlpdbSha256);
  if(typeof glossaries!=='boolean'||typeof minted!=='boolean'||!NATIVE_INDEX_MODES.includes(index)||!Array.isArray(graphics)||graphics.length>12)throw Error('原生构建配置不合法。');
  const known=new Set(paths),lower=new Set(paths.map(x=>x.toLowerCase())),stems=new Set();
  const rows=graphics.map(row=>{
@@ -227,7 +234,7 @@ export function nativeBuildConfig(index,graphics,paths,main,glossaries=false,min
  if(index!=='makeindex'&&paths.some(x=>/\.(idx|ind|ilg)$/i.test(x)))throw Error('Xindy 模式要求先移除旧索引产物。');
  if(glossaries&&paths.some(x=>/\.(glo|gls|glg|acn|acr|alg|ist|xdy)$/i.test(x)))throw Error('术语表模式要求先移除旧术语表及生成样式。');
  if(minted&&paths.some(nativeMintedReserved))throw Error('Minted 模式要求先移除旧缓存和配置文件。');
- return {schema:1,index,graphics:rows,...(glossaries?{glossaries:true}:{}),...(minted?{minted:true}:{})};
+ return {schema:1,index,graphics:rows,...(glossaries?{glossaries:true}:{}),...(minted?{minted:true}:{}),...(tlpdbSha256!==undefined?{tlpdbSha256}:{})};
 }
 export function nativeDependencySummary(paths){
  const categories={packages:[],bibliography:[],fonts:[],graphics:[],invalid:[]};

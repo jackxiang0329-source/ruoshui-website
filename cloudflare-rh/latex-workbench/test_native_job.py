@@ -8,7 +8,7 @@ import stat
 import tempfile
 import unittest
 import zipfile
-from native_job import unpack_project, safe_path, read_regular, job_environment, project_fingerprint, graphics_plan, validate_graphic, tds_file, configure_project_texmf, read_build_spec, index_options, auxiliary_record, glossary_preflight, glossary_inputs, glossary_outputs, classic_pipeline_options, classic_pipeline_verified, minted_reserved, minted_options, minted_verified, configure_engine_read_policy, dependency_record, missing_file_names, package_inventory, installed_tlpdb
+from native_job import unpack_project, safe_path, read_regular, job_environment, project_fingerprint, graphics_plan, validate_graphic, tds_file, configure_project_texmf, read_build_spec, index_options, auxiliary_record, glossary_preflight, glossary_inputs, glossary_outputs, classic_pipeline_options, classic_pipeline_verified, minted_reserved, minted_options, minted_verified, configure_engine_read_policy, dependency_record, missing_file_names, package_inventory, installed_tlpdb, verify_environment_lock
 
 def bundle(entries):
     out = io.BytesIO()
@@ -330,6 +330,29 @@ class JobTests(unittest.TestCase):
             manifest.write_text('{"schema":1,"glossaries":"yes"}', encoding="utf-8")
             with self.assertRaises(ValueError):
                 read_build_spec(root)
+
+    def test_environment_lock(self):
+        import hashlib
+        db = b"name scheme-full\nrevision 80000\n"
+        lock = hashlib.sha256(db).hexdigest()
+        verify_environment_lock({}, None)
+        verify_environment_lock({"tlpdbSha256": lock}, db)
+        for raw in (None, db + b"\n"):
+            with self.assertRaises(ValueError):
+                verify_environment_lock({"tlpdbSha256": lock}, raw)
+        invalid = b"name latex\nrevision 80000\n"
+        with self.assertRaises(ValueError):
+            verify_environment_lock({"tlpdbSha256": hashlib.sha256(invalid).hexdigest()}, invalid)
+        with tempfile.TemporaryDirectory() as d:
+            root = pathlib.Path(d)
+            manifest = root / "rhmath-native-build.json"
+            import json
+            for bad in (None, 1, "", "A" * 64, "a" * 63):
+                manifest.write_text(json.dumps({"schema": 1, "tlpdbSha256": bad}), encoding="ascii")
+                with self.assertRaises(ValueError):
+                    read_build_spec(root)
+            manifest.write_text(json.dumps({"schema": 1, "tlpdbSha256": lock}), encoding="ascii")
+            self.assertEqual(read_build_spec(root)["tlpdbSha256"], lock)
 
     def test_package_inventory(self):
         entries = [

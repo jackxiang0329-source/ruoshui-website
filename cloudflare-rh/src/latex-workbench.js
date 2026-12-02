@@ -18,7 +18,7 @@ import {runtimeProbe,runRuntimeCases,probeWasm,PINNED_MANIFEST_SHA256} from './l
 import {extractProbePdfText} from './latex-probe-pdf.js';
 import {compileAdvice,needsArphic,runCompileAttempts} from './latex-diagnose.js';
 import {engineReport,logExcerpt} from './latex-log.js';
-import {nativeProjectCheck,nativeFingerprint,readNativeResult,nativeLocalOrigin,probeNativeLocal,compileNativeLocal,cancelNativeLocal,nativeLocalStatus,nativeCacheScope,createNativeCache,NATIVE_MANIFEST,nativeBuildConfig,nativeDependencySummary,nativeGraphicRow} from './latex-native-handoff.js';
+import {nativeProjectCheck,nativeFingerprint,readNativeResult,nativeLocalOrigin,probeNativeLocal,compileNativeLocal,cancelNativeLocal,nativeLocalStatus,nativeCacheScope,createNativeCache,NATIVE_MANIFEST,nativeBuildConfig,nativeDependencySummary,nativeGraphicRow,nativeEnvironmentLock} from './latex-native-handoff.js';
 import {searchProject,indexProject,planLiteralReplacement,canUndoProjectReplacement} from './latex-index.js';
 import {planTeX,linkedEngineInfo} from './latex-source-plan.js';
 import {importCandidates,importSelection} from './latex-import-plan.js';
@@ -52,7 +52,7 @@ let nativeResultUrl=null;
 const nativeCache=createNativeCache();
 let files=new Map(),active=null,pdfUrl=null,pdfFile=null,logText='',logDownloadText='',editing=null,pendingZip=null,pendingProfile=null,ioBusy=false,handoff=null;
 const projectHistory=createProjectHistory();let historyCurrent=null,historyRestoring=false;
-const controls=['mode','engine','template','mainFile','source','example','saveDraft','restoreDraft','clearDraft','openMain','extras','directory','clearFiles','compile','downloadSource','downloadTex','importZip','zipMain','applyZip','discardZip','exportZip','exportCompileZip','exportAdvancedZip','newFile','newPath','dependencyText','saveDependency','closeDependency','autoSave','previewMode','findQuery','replaceQuery','findNext','replaceAll','snippetChoice','insertSnippet','outlineList','goLine','goLineButton','starterChoice','loadStarter','projectCheck','checkpointName','checkpointList','checkpointSave','checkpointLoad','checkpointCompare','checkpointDelete','checkpointRefresh','syntaxEnabled','runtimeCheck','runtimeDeepCheck','assistEnabled','assistList','assistApply','assistClose','lintButton','projectQuery','projectFind','projectIndex','projectReplacement','projectReplace','projectUndo','historyUndo','historyRedo','autoCompile','forceCompile','importFolder','folderKeepRoot','folderPrefix','fileFilter','fileTarget','fileNewPath','fileMove','fileCopy','fileMoveRefs','downloadRuntimeReport','liveHighlight','includeProfile','restoreProfile','clearHandoff','isolatedCompile','nativeExport','nativeImport','nativeToken','nativeRun','nativeEngine','nativeReuse','nativeForce','nativeClearCache','nativeConfigLoad','nativeConfigSave','nativeIndexMode','nativeGraphics','nativeGlossaries','nativeMinted'];
+const controls=['mode','engine','template','mainFile','source','example','saveDraft','restoreDraft','clearDraft','openMain','extras','directory','clearFiles','compile','downloadSource','downloadTex','importZip','zipMain','applyZip','discardZip','exportZip','exportCompileZip','exportAdvancedZip','newFile','newPath','dependencyText','saveDependency','closeDependency','autoSave','previewMode','findQuery','replaceQuery','findNext','replaceAll','snippetChoice','insertSnippet','outlineList','goLine','goLineButton','starterChoice','loadStarter','projectCheck','checkpointName','checkpointList','checkpointSave','checkpointLoad','checkpointCompare','checkpointDelete','checkpointRefresh','syntaxEnabled','runtimeCheck','runtimeDeepCheck','assistEnabled','assistList','assistApply','assistClose','lintButton','projectQuery','projectFind','projectIndex','projectReplacement','projectReplace','projectUndo','historyUndo','historyRedo','autoCompile','forceCompile','importFolder','folderKeepRoot','folderPrefix','fileFilter','fileTarget','fileNewPath','fileMove','fileCopy','fileMoveRefs','downloadRuntimeReport','liveHighlight','includeProfile','restoreProfile','clearHandoff','isolatedCompile','nativeExport','nativeImport','nativeToken','nativeRun','nativeEngine','nativeReuse','nativeForce','nativeClearCache','nativeConfigLoad','nativeConfigSave','nativeIndexMode','nativeGraphics','nativeGlossaries','nativeMinted','nativeEnvironmentLock'];
 function status(message){$('status').textContent=message}
 const engineGate=createEngineGate(busy=>{if(!active)$('engineProgress').textContent=busy?'上一引擎仍在执行或清理。':'旧引擎已清理，可以重新编译。';});
 const SingleOperationCompiler=singleOperationCompiler(SiglumCompiler);
@@ -514,12 +514,13 @@ $('nativeConfigLoad').onclick=async()=>{
   if(file){
    if(file.size>16384)throw Error('构建清单超过 16 KiB。');
    const parsed=JSON.parse(decoder.decode(await file.arrayBuffer()));
-   if(!parsed||parsed.schema!==1||Object.keys(parsed).some(k=>!['schema','index','graphics','glossaries','minted'].includes(k)))throw Error('现有清单格式不支持；请在子文件编辑器中核对，不自动覆盖。');
-   spec=nativeBuildConfig(parsed.index??'makeindex',parsed.graphics??[],[...files.keys()],mainName(),parsed.glossaries??false,parsed.minted??false);
+   if(!parsed||parsed.schema!==1||Object.keys(parsed).some(k=>!['schema','index','graphics','glossaries','minted','tlpdbSha256'].includes(k)))throw Error('现有清单格式不支持；请在子文件编辑器中核对，不自动覆盖。');
+   spec=nativeBuildConfig(parsed.index??'makeindex',parsed.graphics??[],[...files.keys()],mainName(),parsed.glossaries??false,parsed.minted??false,parsed.tlpdbSha256);
   }
   $('nativeIndexMode').value=spec.index;
   $('nativeGlossaries').checked=spec.glossaries===true;
   $('nativeMinted').checked=spec.minted===true;
+  $('nativeEnvironmentLock').value=spec.tlpdbSha256??'';
   $('nativeGraphics').value=spec.graphics.map(x=>x.source).join('\n');
   $('nativeConfigInfo').textContent='已读取配置；修改后须点击保存，尚未变更工程。';
  }catch(e){$('nativeConfigInfo').textContent=e.message}finally{ioBusy=false;setBusy(false)}
@@ -529,7 +530,7 @@ $('nativeConfigSave').onclick=async()=>{
  try{
   if(editing)await commitDependencyBuffer();
   const rows=$('nativeGraphics').value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean).map(nativeGraphicRow);
-  const spec=nativeBuildConfig($('nativeIndexMode').value,rows,[...files.keys()],mainName(),$('nativeGlossaries').checked,$('nativeMinted').checked);
+  const spec=nativeBuildConfig($('nativeIndexMode').value,rows,[...files.keys()],mainName(),$('nativeGlossaries').checked,$('nativeMinted').checked,$('nativeEnvironmentLock').value.trim()||undefined);
   if(files.has(NATIVE_MANIFEST)&&!confirm('替换已有 rhmath-native-build.json？建议先导出工程备份。'))return;
   const next=new Map(files);
   next.set(NATIVE_MANIFEST,new File([JSON.stringify(spec,null,2)+'\n'],NATIVE_MANIFEST,{type:'application/json'}));
@@ -547,11 +548,11 @@ async function nativeSnapshot(){
  const entries=[[p.name,enc.encode(p.doc)],...await Promise.all([...files].map(async([name,file])=>[name,new Uint8Array(await file.arrayBuffer())]))];
  nativeProjectCheck(entries,p.name,p.engine);
  const manifest=entries.find(([name])=>name===NATIVE_MANIFEST)?.[1];
- let minted=false;
- if(manifest){if(manifest.length>16384)throw Error('构建清单超过 16 KiB。');const spec=JSON.parse(decoder.decode(manifest));if(spec?.minted!==undefined&&typeof spec.minted!=='boolean')throw Error('Minted 构建选项必须为布尔值。');minted=spec?.minted===true;}
+ let minted=false,tlpdbSha256;
+ if(manifest){if(manifest.length>16384)throw Error('构建清单超过 16 KiB。');const spec=JSON.parse(decoder.decode(manifest));if(spec?.minted!==undefined&&typeof spec.minted!=='boolean')throw Error('Minted 构建选项必须为布尔值。');minted=spec?.minted===true;tlpdbSha256=nativeEnvironmentLock(spec?.tlpdbSha256);}
  if(minted){if(!['pdflatex','xelatex','lualatex'].includes(p.engine))throw Error('原生 Minted 支持 pdfLaTeX / XeLaTeX / LuaLaTeX，请明确选择。');nativeBuildConfig('makeindex',[],entries.map(([name])=>name),p.name,false,true);}
  const projectSha256=await nativeFingerprint(entries);
- return {p,entries,expected:{main:p.name,engine:p.engine,projectSha256,minted}};
+ return {p,entries,expected:{main:p.name,engine:p.engine,projectSha256,minted,tlpdbSha256}};
 }
 $('nativeExport').onclick=async()=>{
  if(active||ioBusy)return;ioBusy=true;setBusy(true);

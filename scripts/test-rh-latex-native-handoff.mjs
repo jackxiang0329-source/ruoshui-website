@@ -185,3 +185,12 @@ assert.throws(()=>validateNativeResult(depEntries(packageReport,depInfo),expecte
 const unavailableInventory={status:'unavailable',tlpdbSha256:null,packages:[],unmapped:1,ambiguous:0};
 assert.equal(validateNativeResult(depEntries({...depReport,packageInventory:unavailableInventory},{...depInfo,packages:0,packageStatus:'unavailable',tlpdbSha256:null}),expected).dependencies.packageInventory.status,'unavailable');
 console.log('Native installed package revision evidence passed.');
+
+
+const locked={...expected,tlpdbSha256:'a'.repeat(64)};
+assert.equal(nativeBuildConfig('makeindex',[],[],'main.tex',false,false,locked.tlpdbSha256).tlpdbSha256,locked.tlpdbSha256);
+for(const x of [null,'','A'.repeat(64),'a'.repeat(63),123])assert.throws(()=>nativeBuildConfig('makeindex',[],[],'main.tex',false,false,x),/环境锁定/);
+assert.equal(validateNativeResult(depEntries(packageReport,packageInfo),locked).status,'compiled');
+assert.throws(()=>validateNativeResult(depEntries(packageReport,packageInfo),{...locked,tlpdbSha256:'b'.repeat(64)}),/锁定/);
+assert.throws(()=>validateNativeResult(result(),locked),/锁定/);
+console.log('Native environment lock result enforcement passed.');
