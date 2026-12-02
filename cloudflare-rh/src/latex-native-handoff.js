@@ -643,6 +643,9 @@ export function rebuildNativeArchive(bytes,patches){
   return {name,method:modified?0:e.method,data:modified??e.compressed,
    size:modified?modified.length:e.size,crc:modified?zipCrc32(modified):e.crc};
  });
+ return writeNativeLargeRows(rows);
+}
+function writeNativeLargeRows(rows){
  const localSize=rows.reduce((n,r)=>n+30+r.name.length+r.data.length,0);
  const centralSize=rows.reduce((n,r)=>n+46+r.name.length,0);
  if(localSize+centralSize+22>NATIVE_ARCHIVE_LIMIT)throw Error('修改后 ZIP 超过 22 MiB；请减少修改或附件。');
@@ -660,4 +663,25 @@ export function rebuildNativeArchive(bytes,patches){
  }
  w32(c,0x06054b50);w16(c+8,rows.length);w16(c+10,rows.length);w32(c+12,centralSize);w32(c+16,localSize);
  return out;
+}
+
+
+// Structural changes create a new complete archive. Never rewrite TeX
+// references implicitly: callers must review \input, bibliography and graphics.
+export function mutateNativeArchive(bytes,main,engine,operation){
+ const archive=inspectNativeLargeZip(bytes),empty=new Uint8Array();
+ nativeProjectCheck(archive.map(e=>[e.name,empty]),main,engine);
+ if(!operation||!['add','rename','delete'].includes(operation.kind))throw Error('大型工程文件操作无效。');
+ const {kind,path,target}=operation,known=new Set(archive.map(e=>e.name));
+ if(!dependencyPath(path)||path.toLowerCase()===NATIVE_MANIFEST.toLowerCase())throw Error('文件路径无效或为受保护构建清单。');
+ if(kind!=='add'&&(!known.has(path)||path===main))throw Error('文件不存在或为当前编译主文件。');
+ if(kind==='add'&&(known.has(path)||!largeEditable(path,0)))throw Error('只能新增未存在的文本源码。');
+ if(kind==='rename'&&(!dependencyPath(target)||target.toLowerCase()===NATIVE_MANIFEST.toLowerCase()||known.has(target)))throw Error('目标路径无效、受保护或已存在。');
+ const rows=archive.filter(e=>kind!=='delete'||e.name!==path).map(e=>({
+  path:kind==='rename'&&e.name===path?target:e.name,method:e.method,data:e.compressed,size:e.size,crc:e.crc
+ }));
+ if(kind==='add')rows.push({path,method:0,data:empty,size:0,crc:zipCrc32(empty)});
+ if(rows.length>NATIVE_ARCHIVE_FILES)throw Error('大型工程文件数量超过 2048。');
+ nativeProjectCheck(rows.map(r=>[r.path,empty]),main,engine);
+ return writeNativeLargeRows(rows.map(r=>({...r,name:encoder.encode(r.path)})));
 }
