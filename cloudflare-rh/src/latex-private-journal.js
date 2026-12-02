@@ -4,10 +4,10 @@ export const PRIVATE_JOURNAL_LOCK='rhmath-private-task-v1';
 export const PRIVATE_JOURNAL_MAX_AGE=25*60*1000;
 export function validatePrivateJournal(value){
  const v=value,e=v?.expected;
- if(!v||v.schema!==1||!/^[a-f0-9]{32}$/.test(v.jobId||'')||
+ if(!v||v.schema!==1||typeof v.jobId!=='string'||!/^[a-f0-9]{32}$/.test(v.jobId)||
     !Number.isSafeInteger(v.createdAt)||v.createdAt<=0||typeof v.releaseOnly!=='boolean'||
-    !e||!/^[a-f0-9]{64}$/.test(e.projectSha256||'')||
-    !/^[A-Za-z0-9_][A-Za-z0-9_.-]{0,230}\.tex$/.test(e.main||'')||
+    !e||typeof e.projectSha256!=='string'||!/^[a-f0-9]{64}$/.test(e.projectSha256)||
+    typeof e.main!=='string'||!/^[A-Za-z0-9_][A-Za-z0-9_.-]{0,230}\.tex$/.test(e.main)||
     !['pdflatex','xelatex','lualatex','latex-dvips'].includes(e.engine))
   throw Error('本机原生任务记录格式无效。');
  return {schema:1,jobId:v.jobId,createdAt:v.createdAt,releaseOnly:v.releaseOnly,
@@ -33,7 +33,12 @@ export function createPrivateJournal(storage){
   if(current.jobId!==expectedId)throw Error('本机原生任务记录已被其他页面更新。');
   storage.removeItem(PRIVATE_JOURNAL_KEY);
  }
- return {read,write,remove};
+ function removeInvalid(){
+  // Do not delete a valid record, even if an earlier read failed.
+  try{read()}catch{storage.removeItem(PRIVATE_JOURNAL_KEY);return}
+  throw Error('当前任务记录有效，请使用正常放弃入口。');
+ }
+ return {read,write,remove,removeInvalid};
 }
 // Web Locks 在同源标签页之间串行化完整任务，不是服务端分布式锁。
 export async function withPrivateJournalLock(locks,action){
