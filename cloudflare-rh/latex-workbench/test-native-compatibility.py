@@ -203,7 +203,9 @@ def lua_font_fixture():
 """})
 
 
-def minted_fixture():
+def minted_fixture(main="main.tex"):
+    prefix = main.rpartition("/")[0]
+    prefix = prefix + "/" if prefix else ""
     tex = r"""\documentclass{article}
 \usepackage{minted}
 \begin{document}
@@ -216,7 +218,7 @@ print("RHMathCodeMarker")
 \immediate\write18{echo RHMathForbiddenMarker}
 \end{document}
 """
-    return archive({"main.tex": tex, "sample.py": 'print("RHMathExternalCodeMarker")\n',
+    return archive({main: tex, prefix + "sample.py": 'print("RHMathExternalCodeMarker")\n',
                     "rhmath-native-build.json": json.dumps({"schema": 1, "minted": True})})
 
 
@@ -482,6 +484,11 @@ RhmathCitationMarker \cite{knuth}.
         attempt("minted-"+engine, lambda engine=engine: compile_and_check(
             image, "minted-"+engine, engine, minted_fixture(),
             ("RHMathMintedMarker", "RHMathCodeMarker", "RHMathExternalCodeMarker"), pages=1))
+    for engine in ("pdflatex", "xelatex", "lualatex"):
+        attempt("minted-nested-"+engine, lambda engine=engine: compile_and_check(
+            image, "minted-nested-"+engine, engine, minted_fixture("book/main.tex"),
+            ("RHMathMintedMarker", "RHMathCodeMarker", "RHMathExternalCodeMarker"),
+            pages=1, main="book/main.tex"))
     attempt("lua-font-cold-cache", lambda: compile_and_check(image, "lua-font-cold-cache", "lualatex",
             lua_font_fixture(), ("中文数学字体验收", "RHMathLuaFontMarker"), pages=1))
     def test_environment_lock():
