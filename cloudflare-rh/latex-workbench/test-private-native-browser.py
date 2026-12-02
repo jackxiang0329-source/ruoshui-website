@@ -381,6 +381,22 @@ http {{
                 restored.locator("#nativeLargeQuery").fill("main.tex")
                 restored.locator("#nativeLargeRead").click()
                 expect(restored.locator("#nativeLargeText")).to_have_value(re.compile(r"\\input\{appendix/chapter147(?:\.tex)?\}"))
+                restored.locator("#privateNativeToken").fill(TOKEN)
+                restored.locator("#nativeLargeEngine").select_option("xelatex")
+                restored.locator("#nativeLargeRun").click()
+                expect(restored.locator("#nativeLargePdf")).to_be_enabled(timeout=240000)
+                expect(restored.locator("#nativeLargeRun")).to_be_enabled(timeout=10000)
+                with restored.expect_download() as moved_pdf_result:
+                    restored.locator("#nativeLargeResult").click()
+                with zipfile.ZipFile(moved_pdf_result.value.path()) as z:
+                    moved_text = subprocess.check_output(["pdftotext", "-", "-"], input=z.read("main.pdf")).decode("utf-8")
+                    assert all("RHMathLargeChapter%03d" % i in moved_text for i in range(149))
+                    assert "RHMathEditedChapter149" in moved_text
+                    moved_deps = json.loads(z.read("dependencies.json"))
+                    assert any(row.get("path") == "appendix/chapter147.tex" for row in moved_deps["entries"])
+                with gateway.lock:
+                    assert gateway.current is None
+                assert containers() == before
                 # Move back to keep the later existing baseline assertions unchanged.
                 restored.locator("#nativeLargeQuery").fill("appendix/chapter147.tex")
                 restored.locator("#nativeLargeTarget").fill("chapters/chapter147.tex")
