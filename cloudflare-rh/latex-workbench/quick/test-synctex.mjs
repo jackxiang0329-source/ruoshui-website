@@ -13,3 +13,26 @@ assert.throws(()=>parseSync(fixture.replace('Unit:1','Unit:2'),paths,'main.tex')
 assert.throws(()=>parseSync(fixture,paths,'unknown.tex'));
 assert.equal(await decodeSync(new Uint8Array(gzipSync(fixture))),fixture);
 console.log('SyncTeX point records, bounds, source/page mapping and gzip regression passed.');
+
+
+// Native latexmk starts in the main file directory. A same-named chapter
+// in the project root must not receive a child directory's source location.
+const nestedPaths=['book/main.tex','book/chapters/one.tex','chapters/one.tex','shared.tex'];
+const nested=(inputs)=>'SyncTeX Version:1\n'+inputs+'\nOutput:pdf\nMagnification:1000\nUnit:1\nX Offset:0\nY Offset:0\nContent:\n{1\nx1,3:8799518,8865054\nx2,4:8799518,8865054\n}1\n{2\nx3,5:8799518,8865054\nx4,6:8799518,8865054\n}2\n';
+const relative=nested('Input:1:./main.tex\nInput:2:./chapters/one.tex\nInput:3:../shared.tex\nInput:4:../../shared.tex');
+const absolute=nested('Input:1:/tmp/job/book/./main.tex\nInput:2:/tmp/job/book/./chapters/one.tex\nInput:3:/tmp/job/book/../shared.tex\nInput:4:/tmp/job/../shared.tex');
+for(const raw of [relative,absolute]){
+ const mapped=parseSync(raw,nestedPaths,'book/main.tex','main');
+ assert.deepEqual(mapped.map(p=>[p.path,p.line,p.page]),[['book/main.tex',3,1],['book/chapters/one.tex',4,1],['shared.tex',5,2]]);
+ assert.equal(forwardPoint(mapped,'chapters/one.tex',4),null);
+ assert.equal(reversePoint(mapped,2,mapped[2].x,mapped[2].y).path,'shared.tex');
+}
+const projectScope=nested('Input:1:book/main.tex\nInput:2:chapters/one.tex\nInput:3:../shared.tex');
+assert.deepEqual(parseSync(projectScope,nestedPaths,'book/main.tex').map(p=>p.path),['book/main.tex','chapters/one.tex']);
+assert.throws(()=>parseSync(relative,nestedPaths,'book/main.tex'));
+assert.throws(()=>parseSync(nested('Input:1:/tmp/job/book/main.tex\nInput:2:/tmp/other/book/main.tex'),nestedPaths,'book/main.tex','main'));
+assert.throws(()=>parseSync(nested('Input:1:main.tex\nInput:1:chapters/one.tex'),nestedPaths,'book/main.tex','main'));
+assert.throws(()=>parseSync(relative,nestedPaths,'book/main.tex','unknown'));
+const mixed=nested('Input:1:/tmp/job/book/main.tex\nInput:2:./main.tex\nInput:3:C:/shared.tex\nInput:4:/tmp/job-other/shared.tex');
+assert.deepEqual(parseSync(mixed,nestedPaths,'book/main.tex','main').map(p=>p.path),['book/main.tex','book/main.tex']);
+console.log('Nested native compilation scope, path collisions, safe parents and ambiguous tag regression passed.');
