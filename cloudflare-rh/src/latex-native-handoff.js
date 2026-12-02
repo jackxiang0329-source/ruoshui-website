@@ -6,14 +6,14 @@ const limits=new Map([['result.json',64*1024],['main.log',16*MiB],['build.log',1
 const hex=bytes=>Array.from(bytes,x=>x.toString(16).padStart(2,'0')).join('');
 const digest=async bytes=>hex(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)));
 export function nativeProjectCheck(entries,main,engine){
- if(!engines.has(engine)||!/^[A-Za-z0-9_][A-Za-z0-9_.-]*\.tex$/.test(main))throw Error('原生编译需明确引擎及 ASCII 根目录 .tex 主文件。');
+ if(!engines.has(engine)||!/^[A-Za-z0-9_][A-Za-z0-9_.-]{0,230}\.tex$/.test(main))throw Error('原生编译需明确引擎及 ASCII 根目录 .tex 主文件。');
  if(!entries.some(([name])=>name===main))throw Error('原生工程缺少主文件。');
  const names=new Set();
  for(const [name,bytes] of entries){
   if(typeof name!=='string'||name.normalize('NFC')!==name||!(bytes instanceof Uint8Array)||names.has(name.toLowerCase()))throw Error('原生工程文件无效或重名。');
   names.add(name.toLowerCase());
   if(!name||name.startsWith('/')||/[\x00-\x1f\x7f\\:*?"<>|]/.test(name)||encoder.encode(name).length>512||name.split('/').length>20||name.split('/').some(p=>!p||p==='.'||p==='..'||/[. ]$/.test(p)||encoder.encode(p).length>240))throw Error('原生工程路径无效：'+name);
-  if(/\.(?:aux|log|fls|fdb_latexmk|synctex|toc|xdv|bcf)$/i.test(name)||name.endsWith('.synctex.gz')||name===main.replace(/\.tex$/,'.pdf'))throw Error('请先移除陈旧编译产物：'+name);
+  if(/\.(?:aux|log|fls|fdb_latexmk|synctex|toc|xdv|bcf)$/i.test(name)||/\.(?:synctex\.gz|run\.xml)$/i.test(name)||name===main.replace(/\.tex$/,'.pdf'))throw Error('请先移除陈旧编译产物：'+name);
  }
 }
 export async function nativeFingerprint(entries,hash=digest){
@@ -98,4 +98,30 @@ export async function nativeLocalStatus(origin,fetcher,token,jobId,signal){
  const data=await r.json();
  if(!data||!['receiving','creating','running','cleaning','cancelling'].includes(data.phase)||!Number.isSafeInteger(data.receivedBytes)||data.receivedBytes<0||typeof data.truncated!=='boolean'||typeof data.log!=='string'||data.log.length>32768)throw Error('原生状态响应无效。');
  return data;
+}
+
+
+// Exact successful-result reuse only: no cross-edit AUX, no external imports.
+// Bind to local origin and ephemeral session token digest, never persist it.
+export const NATIVE_CACHE_LIMIT=24*MiB;
+export async function nativeCacheScope(origin,token,hash=digest){
+ if(!nativeLocalOrigin(origin)||!/^[A-Za-z0-9_-]{32,128}$/.test(token))throw Error('无效原生缓存会话。');
+ return hash(encoder.encode('RHMath-native-cache-v1\n'+origin+'\n'+token));
+}
+export function createNativeCache(limit=NATIVE_CACHE_LIMIT){
+ let record=null;
+ function clear(){record=null}
+ function store(scope,expected,bytes,result,quality){
+  clear();
+  if(!/^[a-f0-9]{64}$/.test(scope||'')||!expected||!(/^[a-f0-9]{64}$/).test(expected.projectSha256)||!engines.has(expected.engine)||
+     !(bytes instanceof Uint8Array)||bytes.byteLength<22||bytes.byteLength>limit||result?.status!=='compiled'||!result.pdf||
+     !quality?.reusable||quality.warnings?.length!==0)return false;
+  record={scope,main:expected.main,engine:expected.engine,projectSha256:expected.projectSha256,bytes:bytes.slice()};
+  return true;
+ }
+ function lookup(scope,expected,force=false){
+  if(force||!record||record.scope!==scope||!expected||record.main!==expected.main||record.engine!==expected.engine||record.projectSha256!==expected.projectSha256)return null;
+  return record.bytes.slice();
+ }
+ return {clear,store,lookup};
 }

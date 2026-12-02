@@ -24,10 +24,14 @@ try:
         expect(page.locator("#nativeLocalPanel")).to_be_visible(timeout=10000)
         page.locator("#nativeToken").fill(token)
         page.locator("#previewMode").select_option("canvas")
+        compile_requests = []
+        page.on("request", lambda request: compile_requests.append(request.url) if request.url.endswith("/rhmath-native/compile") else None)
+        page.locator("#nativeReuse").check()
         for engine in ("pdflatex", "xelatex", "lualatex"):
             # Lua can be selected through a TeX magic comment even if the main-site
             # WASM engine selector lacks a Lua option.
             page.locator("#engine").select_option("auto")
+            page.locator("#nativeEngine").select_option(engine)
             page.locator("#mainFile").fill("main.tex")
             page.locator("#mode").select_option("tex")
             marker = "NativeBrowser" + engine
@@ -54,6 +58,15 @@ try:
                 assert "SyncTeX Version:" in sync_text and "Input:" in sync_text
                 print("PASS native SyncTeX decoded download", flush=True)
             print("PASS native browser actual "+engine,flush=True)
+            if engine == "pdflatex":
+                before_requests = len(compile_requests)
+                page.locator("#nativeRun").click()
+                expect(page.locator("#status")).to_contain_text("未重新运行 TeX", timeout=10000)
+                assert len(compile_requests) == before_requests, "Exact input reuse issued a new compile request"
+                page.locator("#nativeForce").click()
+                expect(page.locator("#status")).to_contain_text("已导入原生 TeX Live 2026 PDF", timeout=180000)
+                assert len(compile_requests) == before_requests + 1, "Force did not issue a new compile request"
+                print("PASS native exact reuse and forced actual compile", flush=True)
         # Synthetic nonterminating TeX fixture, confined to CI's resource-limited
         # container. Wait until Docker reports a real running container before
         # clicking cancel, so an upload-only cancellation cannot pass.
@@ -65,6 +78,7 @@ try:
             return set(subprocess.check_output(args, text=True, timeout=15).splitlines())
         before = native_containers()
         page.locator("#engine").select_option("pdflatex")
+        page.locator("#nativeEngine").select_option("pdflatex")
         page.locator("#source").fill(r"\documentclass{article}\begin{document}\newcount\probe\probe=0\loop\typeout{RHMathLiveMarker}\advance\probe by1\ifnum\probe<1024\repeat\loop\iftrue\repeat\end{document}")
         page.locator("#nativeRun").click()
         expect(page.locator("#nativeStopWaiting")).to_be_visible(timeout=10000)

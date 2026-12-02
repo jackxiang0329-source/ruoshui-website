@@ -18,7 +18,7 @@ import {runtimeProbe,runRuntimeCases,probeWasm,PINNED_MANIFEST_SHA256} from './l
 import {extractProbePdfText} from './latex-probe-pdf.js';
 import {compileAdvice,needsArphic,runCompileAttempts} from './latex-diagnose.js';
 import {engineReport,logExcerpt} from './latex-log.js';
-import {nativeProjectCheck,nativeFingerprint,readNativeResult,nativeLocalOrigin,probeNativeLocal,compileNativeLocal,cancelNativeLocal,nativeLocalStatus} from './latex-native-handoff.js';
+import {nativeProjectCheck,nativeFingerprint,readNativeResult,nativeLocalOrigin,probeNativeLocal,compileNativeLocal,cancelNativeLocal,nativeLocalStatus,nativeCacheScope,createNativeCache} from './latex-native-handoff.js';
 import {searchProject,indexProject,planLiteralReplacement,canUndoProjectReplacement} from './latex-index.js';
 import {planTeX,linkedEngineInfo} from './latex-source-plan.js';
 import {importCandidates,importSelection} from './latex-import-plan.js';
@@ -49,9 +49,10 @@ const example=String.raw`\documentclass[11pt,a4paper]{article}
 `;
 const mdExample='# 数学研究札记\n\n对于任意实数 $a,b$，有\n\n$$\n2ab\\le a^2+b^2.\n$$\n\n**证明：** 由 $(a-b)^2\\ge0$ 展开即得。';
 let nativeResultUrl=null;
+const nativeCache=createNativeCache();
 let files=new Map(),active=null,pdfUrl=null,pdfFile=null,logText='',logDownloadText='',editing=null,pendingZip=null,pendingProfile=null,ioBusy=false,handoff=null;
 const projectHistory=createProjectHistory();let historyCurrent=null,historyRestoring=false;
-const controls=['mode','engine','template','mainFile','source','example','saveDraft','restoreDraft','clearDraft','openMain','extras','directory','clearFiles','compile','downloadSource','downloadTex','importZip','zipMain','applyZip','discardZip','exportZip','exportCompileZip','exportAdvancedZip','newFile','newPath','dependencyText','saveDependency','closeDependency','autoSave','previewMode','findQuery','replaceQuery','findNext','replaceAll','snippetChoice','insertSnippet','outlineList','goLine','goLineButton','starterChoice','loadStarter','projectCheck','checkpointName','checkpointList','checkpointSave','checkpointLoad','checkpointCompare','checkpointDelete','checkpointRefresh','syntaxEnabled','runtimeCheck','runtimeDeepCheck','assistEnabled','assistList','assistApply','assistClose','lintButton','projectQuery','projectFind','projectIndex','projectReplacement','projectReplace','projectUndo','historyUndo','historyRedo','autoCompile','forceCompile','importFolder','folderKeepRoot','folderPrefix','fileFilter','fileTarget','fileNewPath','fileMove','fileCopy','fileMoveRefs','downloadRuntimeReport','liveHighlight','includeProfile','restoreProfile','clearHandoff','isolatedCompile','nativeExport','nativeImport','nativeToken','nativeRun'];
+const controls=['mode','engine','template','mainFile','source','example','saveDraft','restoreDraft','clearDraft','openMain','extras','directory','clearFiles','compile','downloadSource','downloadTex','importZip','zipMain','applyZip','discardZip','exportZip','exportCompileZip','exportAdvancedZip','newFile','newPath','dependencyText','saveDependency','closeDependency','autoSave','previewMode','findQuery','replaceQuery','findNext','replaceAll','snippetChoice','insertSnippet','outlineList','goLine','goLineButton','starterChoice','loadStarter','projectCheck','checkpointName','checkpointList','checkpointSave','checkpointLoad','checkpointCompare','checkpointDelete','checkpointRefresh','syntaxEnabled','runtimeCheck','runtimeDeepCheck','assistEnabled','assistList','assistApply','assistClose','lintButton','projectQuery','projectFind','projectIndex','projectReplacement','projectReplace','projectUndo','historyUndo','historyRedo','autoCompile','forceCompile','importFolder','folderKeepRoot','folderPrefix','fileFilter','fileTarget','fileNewPath','fileMove','fileCopy','fileMoveRefs','downloadRuntimeReport','liveHighlight','includeProfile','restoreProfile','clearHandoff','isolatedCompile','nativeExport','nativeImport','nativeToken','nativeRun','nativeEngine','nativeReuse','nativeForce','nativeClearCache'];
 function status(message){$('status').textContent=message}
 const engineGate=createEngineGate(busy=>{if(!active)$('engineProgress').textContent=busy?'上一引擎仍在执行或清理。':'旧引擎已清理，可以重新编译。';});
 const SingleOperationCompiler=singleOperationCompiler(SiglumCompiler);
@@ -121,11 +122,12 @@ function showHandoff(){const root=$('handoffInfo');root.hidden=!handoff;if(!hand
 function setHandoff(value){handoff=validateHandoff(value);showHandoff()}
 $('clearHandoff').onclick=()=>{if(active||ioBusy||!handoff)return;if(confirm('清除保留的高级编译配置？不会改动源码或附件。')){setHandoff(null);invalidate();status('已清除迁移配置。请重新检查编译引擎和依赖。')}};
 function settings(){return {source:$('source').value,mode:$('mode').value,engine:$('engine').value,template:$('template').value,mainFile:mainName()}}
-async function prepare(allowLua=false){
+async function prepare(allowLua=false,engineOverride='auto'){
  const s=settings();if(!s.source.trim())throw Error('请输入稿件正文。');
  if(new TextEncoder().encode(s.source).length>MAX_MAIN)throw Error('主文件超过 1 MiB。');
  if(s.mode==='markdown'){const issues=checkReplyFormulas(s.source);if(issues.length)throw Error(issues.join('\n'))}
- const config=portableSettings(s,handoff),initial=planTeX(config,latexFromReply,prepareLatexSource,latexEngine,{allowLua:true});
+ const config=portableSettings(s,handoff);if(engineOverride!=='auto')config.engine=engineOverride;
+ const initial=planTeX(config,latexFromReply,prepareLatexSource,latexEngine,{allowLua:true});
  const {linked,skipped}=await linkedEngineInfo(s.mainFile,initial.doc,new Map(files));
  const p=planTeX(config,latexFromReply,prepareLatexSource,latexEngine,{allowLua,linked});
  if(skipped.length)p.warnings.push('部分明确引用文件因 UTF-8、单文件 1 MiB 或累计 8 MiB 扫描预算未能检查：'+skipped.slice(0,8).join('、')+'。');
@@ -495,7 +497,7 @@ $('exportAdvancedZip').onclick=()=>void exportCompileProject(true);
 async function nativeSnapshot(){
  if(composingSource||composingChild)throw Error('请先完成中文输入。');
  if(editing)await commitDependencyBuffer();
- checkProject(files);const p=await prepare(true);
+ checkProject(files);const p=await prepare(true,$('nativeEngine').value);
  const entries=[[p.name,enc.encode(p.doc)],...await Promise.all([...files].map(async([name,file])=>[name,new Uint8Array(await file.arrayBuffer())]))];
  nativeProjectCheck(entries,p.name,p.engine);
  const projectSha256=await nativeFingerprint(entries);
@@ -547,7 +549,11 @@ if(localNativeOrigin){
   if(ready)$('nativeLocalStatus').textContent='本机桥接可访问；实际版本与工程摘要在编译结果中复核。';
  });
 }
-$('nativeRun').onclick=async()=>{
+$('nativeEngine').onchange=()=>{nativeCache.clear();clearResult();$('nativeCacheInfo').textContent='原生引擎已修改，已清除复用记录。';status('原生引擎已更新，请重新编译。')};
+$('nativeToken').addEventListener('input',()=>{nativeCache.clear();$('nativeCacheInfo').textContent='本机会话已变更，已清除复用记录。'});
+$('nativeReuse').onchange=()=>{if(!$('nativeReuse').checked)nativeCache.clear();$('nativeCacheInfo').textContent=$('nativeReuse').checked?'已开启相同输入复用（仅当前页面）。':'已关闭并清除复用记录。'};
+$('nativeClearCache').onclick=()=>{nativeCache.clear();$('nativeCacheInfo').textContent='已清除原生复用记录；当前 PDF 不受影响。'};
+async function runNative(force=false){
  if(!localNativeOrigin||$('nativeLocalPanel').hidden||active||ioBusy)return;
  const token=$('nativeToken').value.trim();
  if(!/^[A-Za-z0-9_-]{32,128}$/.test(token)){status('请输入本机桥接启动时显示的访问令牌。');return}
@@ -558,6 +564,20 @@ $('nativeRun').onclick=async()=>{
  $('nativeLiveLog').textContent='';$('nativeLivePhase').textContent='正在准备工程…';
  try{
   const {p,entries,expected}=await nativeSnapshot(),generation=editGeneration;
+  const scope=await nativeCacheScope(localNativeOrigin,token);
+  const cached=$('nativeReuse').checked?nativeCache.lookup(scope,expected,force):null;
+  if(cached){
+   const result=await readNativeResult(cached,expected),decoded=await nativeSyncText(result.sync);
+   controller.signal.throwIfAborted();
+   if(generation!==editGeneration)throw Error('工程已经修改，原生结果不覆盖当前稿件。');
+   publishNativeResult(result,p,decoded);publishNativeArchive(cached,p);
+   status('原生 PDF 已生成（复用本次会话完全相同的成功输入；未重新运行 TeX）。');
+   $('nativeLocalStatus').textContent='相同输入复用；没有向编译服务提交新任务。';
+   $('nativeLivePhase').textContent='本次未运行 TeX。';
+   $('nativeCacheInfo').textContent='命中完整工程、主文件、引擎及本机会话摘要。';
+   return;
+  }
+  nativeCache.clear();$('nativeCacheInfo').textContent=force?'强制重新编译；旧复用记录已清除。':'未命中可复用结果；正在实际编译。';
   status('原生 TeX Live 2026 正在编译；本机容器执行 latexmk，等待结果。');
   $('nativeLocalStatus').textContent='原生任务执行中；下方显示真实构建日志尾部，等待结束后核对结果。';
   stop.hidden=false;
@@ -591,8 +611,9 @@ $('nativeRun').onclick=async()=>{
   controller.signal.throwIfAborted();
   if(generation!==editGeneration)throw Error('工程已经修改，原生结果不覆盖当前稿件。');
   publishNativeResult(result,p,decoded);
-  nativeResultUrl=URL.createObjectURL(new Blob([bytes],{type:'application/zip'}));
-  $('nativeResultDownload').href=nativeResultUrl;$('nativeResultDownload').download=p.name.replace(/\.tex$/i,'')+'-native-result.zip';$('nativeResultDownload').hidden=false;
+  publishNativeArchive(bytes,p);
+  const kept=$('nativeReuse').checked&&nativeCache.store(scope,expected,bytes,result,assessCompileLog(result.log,''));
+  $('nativeCacheInfo').textContent=kept?'已保留无警告成功结果；相同输入可直接复用。':$('nativeReuse').checked?'本次结果未达到复用条件（失败、警告或归档超过 24 MiB）。':'未开启复用。';
   $('nativeLocalStatus').textContent='已返回原生结果；可单独下载完整结果 ZIP。';
  }catch(e){
   status(e.nativeCancelled?'原生任务已取消，容器已清理。':controller.signal.aborted?'已停止等待本机结果；容器可能仍在执行，不能视为已经取消。':'本机原生编译失败：'+e.message);
@@ -601,7 +622,13 @@ $('nativeRun').onclick=async()=>{
   clearTimeout(timer);$('nativeStopWaiting').hidden=true;$('nativeStopWaiting').onclick=null;
   ioBusy=false;setBusy(false);
  }
-};
+}
+function publishNativeArchive(bytes,p){
+ nativeResultUrl=URL.createObjectURL(new Blob([bytes],{type:'application/zip'}));
+ $('nativeResultDownload').href=nativeResultUrl;$('nativeResultDownload').download=p.name.replace(/\.tex$/i,'')+'-native-result.zip';$('nativeResultDownload').hidden=false;
+}
+$('nativeRun').onclick=()=>void runNative(false);
+$('nativeForce').onclick=()=>void runNative(true);
 
 $('downloadSource').onclick=()=>{try{const s=settings();download(s.source,s.mode==='markdown'?s.mainFile.replace(/\.tex$/i,'.md'):s.mainFile,'text/plain;charset=utf-8')}catch(e){status(e.message)}};
 $('downloadTex').onclick=async()=>{if(active||ioBusy)return;ioBusy=true;setBusy(true);try{const p=await prepare(true);download(p.doc,p.name,'application/x-tex')}catch(e){status(e.message)}finally{ioBusy=false;setBusy(false)}};
