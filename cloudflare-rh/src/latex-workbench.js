@@ -1,5 +1,5 @@
 import { SiglumCompiler } from '@siglum/engine/compiler';
-import {createEngineGate,singleOperationCompiler,engineStage} from './latex-engine-gate.js';
+import {createEngineGate,singleOperationCompiler,engineStage,engineMountOptions,createEngineTrace} from './latex-engine-gate.js';
 import {compileInSession} from './latex-session-client.js';
 import { prepareLatexSource, latexFromReply, latexEngine } from '../../src/services/markdown/latexExport.ts';
 import { checkReplyFormulas, latexProblem } from '../../src/services/markdown/latexPreflight.ts';
@@ -94,7 +94,7 @@ function clearResult(){
  $('preview').hidden=true;$('preview').removeAttribute('src');$('pdfActions').hidden=true;
  $('pdfDownload').removeAttribute('href');$('pdfOpen').removeAttribute('href');
  if(pdfUrl)URL.revokeObjectURL(pdfUrl);pdfUrl=null;pdfFile=null;
- logText='';logDownloadText='';$('retryReport').textContent='';$('logLimitInfo').textContent='';$('compileAdvice').replaceChildren();$('diagnostics').replaceChildren();$('diagnosticSummary').textContent='';$('log').textContent='暂无日志。';$('downloadLog').disabled=true;
+ logText='';logDownloadText='';$('retryReport').textContent='';$('engineTrace').textContent='';$('logLimitInfo').textContent='';$('compileAdvice').replaceChildren();$('diagnostics').replaceChildren();$('diagnosticSummary').textContent='';$('log').textContent='暂无日志。';$('downloadLog').disabled=true;
 }
 function invalidate(group=null){trackProjectHistory(group);$('checkpointDiff').textContent='';clearReplacementUndo();editGeneration++;idleCompile.cancel();clearIndex();$('projectNotes').replaceChildren();clearResult();status(active&&!active.probe?'正在编译旧快照；当前稿件有新修改，旧结果不会覆盖新稿件。':'稿件或项目已更新，请重新编译。旧 PDF 仅可在上次成功结果区下载。');scheduleSave();editor?.refresh()}
 function showAdvice(error,log){const root=$('compileAdvice');root.replaceChildren();for(const item of compileAdvice(error,log)){const li=document.createElement('li');li.textContent=item.text;root.append(li)}}
@@ -492,11 +492,15 @@ $('downloadTex').onclick=async()=>{if(active||ioBusy)return;ioBusy=true;setBusy(
 $('downloadLog').onclick=()=>download(logDownloadText,'compile.log','text/plain;charset=utf-8');
 function release(job){clearTimeout(job.timer)}
 $('isolatedCompile').onchange=()=>{lastCompile=null;status($('isolatedCompile').checked?'实验性独立会话已启用，下次编译使用该模式。':'已恢复常规编译模式。')};
-function makeCompiler(job){return new SingleOperationCompiler({onProgress:stage=>{if(active===job&&!job.abort.signal.aborted)$('engineProgress').textContent=engineStage(stage)},wasmUrl:latexRuntimeOrigin+'/wasm/busytex.wasm',bundlesUrl:latexRuntimeOrigin+'/bundles',ctanProxyUrl:latexRuntimeOrigin,workerUrl:'/static/latex/worker.js',jsUrl:'/static/latex/busytex.js',xzwasmUrl:'/static/latex/xzwasm.js',enableDocCache:false})}
+function makeCompiler(job,engine,trace){return new SingleOperationCompiler({...engineMountOptions(engine),onLog:trace.push,onProgress:stage=>{if(active===job&&!job.abort.signal.aborted)$('engineProgress').textContent=engineStage(stage)},wasmUrl:latexRuntimeOrigin+'/wasm/busytex.wasm',bundlesUrl:latexRuntimeOrigin+'/bundles',ctanProxyUrl:latexRuntimeOrigin,workerUrl:'/static/latex/worker.js',jsUrl:'/static/latex/busytex.js',xzwasmUrl:'/static/latex/xzwasm.js',enableDocCache:false})}
 async function runEngine(job,payload){
  const progress=stage=>{if(active===job&&!job.abort.signal.aborted)$('engineProgress').textContent=engineStage(stage)};
  if(job.isolated){progress('init');return compileInSession(payload,{signal:job.abort.signal,onProgress:progress})}
- return engineGate.run(()=>{progress('init');return makeCompiler(job)},job.abort.signal,async(compiler,signal)=>{if(payload.arphic){progress('loading');if(!await compiler.ctanFetcher.fetchTexLivePackage('arphic'))throw Error('中文字体下载失败，请检查网络后重试。')}signal.throwIfAborted();return compiler.compile(payload.source,{engine:payload.engine,mainFile:payload.mainFile,additionalFiles:payload.additionalFiles,useCache:false})});
+ const trace=createEngineTrace();
+ try{
+  const result=await engineGate.run(()=>{progress('init');return makeCompiler(job,payload.engine,trace)},job.abort.signal,async(compiler,signal)=>{if(payload.arphic){progress('loading');if(!await compiler.ctanFetcher.fetchTexLivePackage('arphic'))throw Error('中文字体下载失败，请检查网络后重试。')}signal.throwIfAborted();return compiler.compile(payload.source,{engine:payload.engine,mainFile:payload.mainFile,additionalFiles:payload.additionalFiles,useCache:false})});
+  return result.success?result:{...result,engineTrace:trace.read()};
+ }catch(e){job.abort.signal.throwIfAborted();return {success:false,error:e?.message||String(e),log:'',engineTrace:trace.read()}}
 }
 async function runHealthCheck(suite='basic'){
  if(active||ioBusy)return;if(engineGate.busy){status('上一引擎仍在执行或清理，请稍后重试或保存工程后刷新。');return}$('engineProgress').textContent='';
@@ -572,6 +576,7 @@ async function compileProject(force=false){
    return;
   }
   showLog(result.log,p.doc,result.error);showAdvice(result.error,result.log);
+  if(!result.success&&result.engineTrace){const trace=String(result.engineTrace).slice(0,56000);$('engineTrace').textContent=trace;logDownloadText+='\n\n'+trace;$('downloadLog').disabled=false}
   if(firstFailure){const text='第一次编译的资源故障（独立节选，不用于最终日志质量判定）：\n'+(firstFailure.error||'未返回错误信息')+'\n'+firstFailure.log;$('retryReport').textContent=text;logDownloadText+='\n\n'+text;$('logDetails').open=true}
   if(!result.success){$('logDetails').open=true;status('编译失败：'+latexProblem(result.error,result.log||''));return}
   const bytes=result.pdf;if(!pdfValid(bytes))throw Error('引擎未返回完整 PDF 文件。');

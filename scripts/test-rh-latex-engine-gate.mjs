@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {createEngineGate,singleOperationCompiler,engineStage} from '../cloudflare-rh/src/latex-engine-gate.js';
+import {createEngineGate,singleOperationCompiler,engineStage,engineMountOptions,createEngineTrace} from '../cloudflare-rh/src/latex-engine-gate.js';
 const deferred=()=>{let resolve;const promise=new Promise(r=>resolve=r);return {resolve,promise}};
 const events=[],gate=createEngineGate(b=>events.push(b)),live=new AbortController();
 let unloads=0,creates=0,operations=0;
@@ -47,3 +47,20 @@ assert.match(engineStage('compiling'),/编译/);
 assert.equal(engineStage('constructor'),'引擎正在处理资源…');
 assert.equal(engineStage('__proto__'),'引擎正在处理资源…');
 console.log('Engine operation gate: delayed initialization/compile, cancellation, async cleanup, retry and background format guard passed.');
+
+assert.deepEqual(engineMountOptions('pdflatex'),{enableLazyFS:true});
+assert.deepEqual(engineMountOptions('xelatex'),{enableLazyFS:false});
+assert.throws(()=>engineMountOptions('lualatex'));
+const trace=createEngineTrace();
+assert.equal(trace.read(),'');
+trace.push('[TeX ERR] Fontconfig error: Cannot load default config file');
+for(let i=0;i<100;i++)trace.push('normal '+i);
+assert.ok(trace.read().includes('Fontconfig error'));
+assert.ok(trace.read().includes('normal 99'));
+assert.ok(!trace.read().includes('normal 0\n'));
+assert.ok(trace.read().includes('已省略'));
+for(let i=0;i<100;i++)trace.push('[TeX ERR] '+i+' '+'X'.repeat(10000));
+assert.ok(trace.read().length<=56000);
+assert.ok(trace.read().includes('[独立错误回调节选]'));
+assert.ok(!trace.read().includes('X'.repeat(1000)));
+assert.equal(createEngineTrace().read(),'');

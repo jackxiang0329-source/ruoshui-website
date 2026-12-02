@@ -40,3 +40,33 @@ export function engineStage(stage){
   default:return '引擎正在处理资源…';
  }
 }
+
+// XeTeX native font discovery reads font bytes through the mounted filesystem.
+// Use the public Siglum 0.2.2 full-mount mode for XeLaTeX only. This is a
+// compatibility measure, not a claim that lazy mounting caused every failure.
+export function engineMountOptions(engine){
+ if(!['pdflatex','xelatex'].includes(engine))throw Error('不支持的主站编译引擎');
+ return {enableLazyFS:engine!=='xelatex'};
+}
+// The worker's onLog contains diagnostics not always written to the TeX .log.
+// Keep a bounded tail and a separate tail of stderr records. No network upload.
+export function createEngineTrace(){
+ const tail=[],errors=[];let discarded=0,discardedErrors=0;
+ function push(value){
+  const raw=String(value??'');
+  if(!raw.trim())return;
+  const line=raw.length>600?raw.slice(0,300)+' … '+raw.slice(-295):raw;
+  if(tail.length===64){tail.shift();discarded++}
+  tail.push(line);
+  if(/\[TeX ERR\]|fontconfig|failed to load|memory access out of bounds|abort\(/i.test(raw)){
+   if(errors.length===24){errors.shift();discardedErrors++}
+   errors.push(line);
+  }
+ }
+ function read(){
+  if(!tail.length)return '';
+  return ['[引擎回调记录（非 TeX 日志）]',...(discarded?['早期 '+discarded+' 条回调已省略']:[]),...tail,
+   ...(errors.length?['[独立错误回调节选]',...(discardedErrors?['早期 '+discardedErrors+' 条错误回调已省略']:[]),...errors]:[])].join('\n');
+ }
+ return {push,read};
+}

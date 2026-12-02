@@ -25,7 +25,7 @@ def compile_pdf(page,source,engine="auto"):
         assert "PDF 已生成" in actual, actual
     except Exception:
         print("FAIL compile engine="+engine,flush=True)
-        for field in ("status","engineProgress","projectNotes","compileAdvice","log","retryReport"):
+        for field in ("status","engineProgress","projectNotes","compileAdvice","log","retryReport","engineTrace"):
             try:
                 value=page.locator("#"+field).text_content(timeout=2000) or ""
                 print("["+field+"] "+value[:6000]+("\n…\n"+value[-12000:] if len(value)>6000 else ""),flush=True)
