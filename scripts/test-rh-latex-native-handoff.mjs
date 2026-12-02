@@ -251,3 +251,12 @@ assert.equal(coverage.rows.find(r=>r.codepoint==='U+10FFFF').status,'MISSING');
 assert.throws(()=>nativeFontCoverage(fontSample,'RHMathFontCoverage: U+4E2D PRESENT\nRHMathFontCoverage: U+4E2D MISSING\n'),/重复/);
 assert.throws(()=>nativeFontCoverage(fontSample,'RHMathFontCoverage: U+0041 PRESENT\n'),/意外/);
 console.log('Standalone native font sample and coverage validation passed.');
+
+const {validateNativeTiming}=await import('../cloudflare-rh/src/latex-native-handoff.js');
+const timing={schema:1,elapsedMs:1510,prepareMs:120,buildMs:1300,reviewMs:90,commands:{graphics:{runs:1,ms:300},latexmk:{runs:2,ms:800},glossary:{runs:1,ms:100}}};
+assert.deepEqual(validateNativeTiming(timing),timing);
+assert.equal(validateNativeTiming(undefined),null);
+assert.deepEqual(validateNativeResult(result({...meta,timing}),expected).timing,timing);
+for(const bad of [{...timing,elapsedMs:1509},{...timing,prepareMs:-1},{...timing,commands:{...timing.commands,latexmk:{runs:5,ms:800}}},{...timing,commands:{...timing.commands,graphics:{runs:0,ms:300}}},{...timing,commands:{...timing.commands,latexmk:{runs:2,ms:1200}}},{...timing,commands:{...timing.commands,other:{runs:1,ms:0}}}])
+ assert.throws(()=>validateNativeTiming(bad),/耗时/);
+console.log('Native monotonic timing protocol validation passed.');
