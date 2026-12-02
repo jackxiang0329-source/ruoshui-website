@@ -731,6 +731,7 @@ export async function planNativeReferenceMove(bytes,main,engine,from,to){
  const moved=mutateNativeArchive(bytes,main,engine,{kind:'rename',path:from,target:to});
  // Validate supported extensions/path syntax even if no sources match.
  rewriteLiteralPaths('',from,to);
+ if(!/\.(?:tex|ltx|pdf|png|jpg|jpeg|eps|svg|bib|bst)$/.test(from))throw Error('该文件扩展名不支持字面引用同步。');
  const archive=inspectNativeLargeZip(bytes),patches=new Map(),details=[];
  let scanned=0,scannedBytes=0,count=0,patchBytes=0;
  for(const e of archive){
@@ -749,7 +750,13 @@ export async function planNativeReferenceMove(bytes,main,engine,from,to){
   patchBytes+=content.length;
   if(content.length>NATIVE_LARGE_TEXT_LIMIT||patchBytes>NATIVE_LARGE_EDIT_LIMIT)throw Error('引用修改超过源码容量上限。');
   patches.set(e.name===from?to:e.name,content);
-  details.push({path:e.name,destination:e.name===from?to:e.name,count:result.count});
+  const before=source.split(/\r\n|\r|\n/),after=result.text.split(/\r\n|\r|\n/);
+  const examples=[];
+  for(let i=0;i<before.length&&examples.length<3;i++)if(before[i]!==after[i]){
+   const at=before[i].indexOf(from),start=Math.max(0,(at<0?0:at)-60);
+   examples.push({line:i+1,before:before[i].slice(start,start+180),after:(after[i]||'').slice(start,start+180)});
+  }
+  details.push({path:e.name,destination:e.name===from?to:e.name,count:result.count,examples});
  }
  // Rebuild against the moved archive so the edits also apply to a moved
  // source file. The overlay validator preserves all other compressed streams.
