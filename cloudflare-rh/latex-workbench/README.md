@@ -455,3 +455,9 @@ python3 cloudflare-rh/latex-workbench/native_environment.py --image rhmath-nativ
 ### 在线工作台离线字体目录查询
 
 原生 TeX Live 2026 本地往返区新增字体目录面板，可导入管理员 CLI --fonts 输出的 JSON（32 MiB 上限），验证 2026 版本、镜像 ID、发行树路径、字体面、去重、固定探针及容量；兼容无探针的早期目录。提供字体名称、样式、文件名搜索、三类范围筛选与每页 100 条结果，查询及清除仅在当前页面内存执行，不进入工程 ZIP、自动保存或编译输入；失败导入保留原目录。所有报告文本以 textContent 展示。此目录不验证签名、当前服务镜像、真实字体覆盖或字体可用性，不提供字体预览、安装或自动插入源码。新增 Node 规则测试和使用同一 CI 实际镜像报告的浏览器导入、搜索、无结果、清除及无编译请求验收，尚待 CI 运行确认。生产尚未更新。
+
+
+### 独立原生字体样张与字形覆盖
+
+工作台新增独立 XeLaTeX 样张，固定 Fandol 宋体/黑体、Latin Modern Math、TeX Gyre Termes Math 四种配置。附加字符仅接受 U+XXXX 码位，去重后最多 64 个 Unicode 标量；不插入任意 TeX 或字体路径。使用实际选定字体面的 `\iffontchar`检查并记录 RHMathFontCoverage 日志标记，存在时打印该字符，缺失时显示 MISSING 而不是自动字体回退。数学配置另用 unicode-math 排版积分和求和样例。独立 ZIP 导出与结果导入不修改当前工程，按 main.tex 原始内容摘要及引擎绑定，拒绝重复、未知码位；未取得标记显示未验证，PDF 可独立下载。报告不证明来源签名、字形塑形、全部字体变体或出版质量。当前需管理员使用受信任原生容器往返，不是自动在线样张服务。
+本机 TeX Live 2025/dev/Debian XeLaTeX 按生成模板手工复现两份源码，真实编译均退出 0，各一页：FandolSong-Regular.otf 7 个中文字形存在，U+10FFFF 缺失，PDF 16421 字节；latinmodern-math.otf 8 个数学码位存在，积分和求和可提取，PDF 16562 字节。此为本机模板复现，不是浏览器端到端验证或 2026 验收。新增 Node 回归及真实浏览器导出 ZIP → 2026 原生 XeLaTeX → 导入覆盖结果验收，尚待 CI；生产未部署。
