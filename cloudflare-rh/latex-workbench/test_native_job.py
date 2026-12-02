@@ -8,7 +8,7 @@ import stat
 import tempfile
 import unittest
 import zipfile
-from native_job import unpack_project, safe_path, read_regular, job_environment, project_fingerprint, graphics_plan, validate_graphic, tds_file, configure_project_texmf, read_build_spec, index_options, auxiliary_record, glossary_preflight, glossary_inputs, glossary_outputs, classic_pipeline_options, classic_pipeline_verified, minted_reserved, minted_options, minted_verified, configure_engine_read_policy, dependency_record, missing_file_names, package_inventory, installed_tlpdb, verify_environment_lock
+from native_job import unpack_project, safe_path, read_regular, job_environment, project_fingerprint, graphics_plan, validate_graphic, tds_file, configure_project_texmf, read_build_spec, index_options, auxiliary_record, glossary_preflight, glossary_inputs, glossary_outputs, classic_pipeline_options, classic_pipeline_verified, minted_reserved, minted_options, minted_verified, configure_engine_read_policy, dependency_record, missing_file_names, package_inventory, installed_tlpdb, verify_environment_lock, needs_final_review
 
 def bundle(entries):
     out = io.BytesIO()
@@ -68,6 +68,36 @@ class JobTests(unittest.TestCase):
         for name in ("main.pdf", "main.aux", "main.log", "main.fdb_latexmk", "main.synctex.gz", "main.run.xml", "main.SYNCTEX.GZ"):
             with self.assertRaises(ValueError):
                 self.unpack([("main.tex", b"a"), (name, b"old")])
+
+    def test_fresh_publication_state(self):
+        for ext in ("lof", "lot", "out", "idx", "ind", "ilg", "blg",
+                    "glo", "gls", "glg", "acn", "acr", "alg"):
+            for name in ("main." + ext, "chapters/part." + ext.upper()):
+                with self.subTest(name=name), self.assertRaises(ValueError):
+                    self.unpack([("main.tex", b"source"), (name, b"old")])
+        with self.assertRaises(ValueError):
+            self.unpack([("main.tex", b"source"), ("MAIN.PDF", b"old")])
+        self.assertEqual(self.unpack([("main.tex", b"source"),
+                                      ("main.bbl", b"authored bibliography"),
+                                      ("custom.ist", b"style"),
+                                      ("custom.xdy", b"style"),
+                                      ("figures/example.pdf", b"figure")]), b"source")
+
+    def test_final_review(self):
+        for log in (None, b"", b"Reference `sec:one' on page 2 undefined",
+                    b"Package natbib Warning: Citation foo undefined",
+                    b"Package biblatex Warning: Please (re)run Biber",
+                    b"Please rerun LaTeX.",
+                    b"Rerun to get outlines right",
+                    b"Package rerunfilecheck Warning: File main.out has changed.",
+                    b"Package biblatex Warning: Empty bibliography",
+                    b"Missing character: There is no x"):
+            with self.subTest(log=log):
+                self.assertTrue(needs_final_review(log))
+        for log in (b"Output written on main.pdf", b"Overfull \\hbox (2.0pt too wide)",
+                    b"Underfull \\vbox (badness 1000)"):
+            with self.subTest(log=log):
+                self.assertFalse(needs_final_review(log))
 
     def test_missing(self):
         with self.assertRaises(ValueError):
