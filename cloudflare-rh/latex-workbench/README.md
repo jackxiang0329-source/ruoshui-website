@@ -264,3 +264,6 @@ XeLaTeX/LuaLaTeX 按需编译在原健康接口和 article.cls 检查之后，�
 
 ### 独立高级版编译与专业编辑器验收
 2026-12-02 实际运行 46779073326 通过镜像构建及 Chromium 安装，进入浏览器后专业编辑器 `.cm-content` 未出现，旧流程因此未执行后续真实编译。加载失败原先只显示通用提示，具体异常未知。本轮 Vite 固定 CodeMirror/Lezer 模块去重解析（用于防止重复模块身份，不视为已证实根因），保留普通编辑器及源码，清除失败宿主残留并显示有界异常原因。高级版 CI 将三引擎 smoke 放在 editor 与 full 前，后两步即使前步失败也继续执行，失败仍保留；真实 PDF 字节、文本、错误拒绝断言不变。主站 XeLaTeX 退出码 3 的独立诊断仍待运行结果，不擅自改变引擎、字体或资源版本。生产授权缺失不绕过。
+
+### 真实三引擎通过与专业编辑器冲突修复
+2026-12-02 高级版运行 46780216430 的独立 smoke 已实际生成并验证 pdfLaTeX、XeLaTeX、LuaLaTeX 的 PDF 和错误源码拒绝；editor/full 均报告 `Config merge conflict for field override`。锁定的 TeXlyre 上游 LanguageExtension 使用 `latex({enableAutocomplete:false})` 避免语言包与应用重复设置 override；RHMath 现采用相同公开选项，保留自己的工程补全。新增独立 book 模式复用原 combined 测试，验证两种 Unicode 引擎、中文跨章公式、Biber 及 MakeIndex 内容；允许需人工复核的布局警告，未宣称合格全文编译。主站运行 46781036554 的完整资源挂载仍报 `internal error; cannot read font names`；两个运行环境仍独立，未将高级版成功等同主站成功。Cloudflare 授权尚缺失。

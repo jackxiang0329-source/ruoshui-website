@@ -3,7 +3,7 @@ import argparse, io, os, re, subprocess, zipfile
 from urllib.request import Request, urlopen
 from pathlib import Path
 parser=argparse.ArgumentParser(description="RHMath staged real browser acceptance")
-parser.add_argument("--mode", choices=("assets","editor","smoke","full"), default="full")
+parser.add_argument("--mode", choices=("assets","editor","smoke","book","full"), default="full")
 parser.add_argument("--engine", choices=("pdf","xe","lua"), help="limit smoke mode to one engine")
 args=parser.parse_args()
 if args.engine and args.mode!="smoke":
@@ -67,6 +67,19 @@ def compile_pdf(page,engine,collection="basic",tokens=(),allow_review=False):
         for token in tokens:
             assert token in plain, "PDF missing text: "+token
     print(engine,collection,len(pdf),"bytes",flush=True)
+def compile_combined_book(page):
+    # Same real native fixture: one Chinese book with chapter refs, Biber and MakeIndex.
+    combined=io.BytesIO()
+    with zipfile.ZipFile(combined,"w",zipfile.ZIP_DEFLATED) as z:
+        for name in ("main.tex","sections/proof.tex","references.bib"):
+            z.writestr(name,(root/"combined"/name).read_bytes())
+    page.locator("#zip").set_input_files({"name":"combined.zip","mimeType":"application/zip","buffer":combined.getvalue()})
+    expect(page.locator("#status")).to_have_text("ZIP 工程已导入：3 个文件",timeout=20000)
+    page.check("#biber")
+    page.check("#index")
+    for engine in ("xe","lua"):
+        compile_pdf(page,engine,"extra",("中文数学联合验收","基本不等式","定理1.1","由式(1.1)得到结论","参见文献[1]","TheTeXbook","RHMathInequality,2","RHMathIntegral,3"),allow_review=True)
+    print("Combined Chinese book, Biber and MakeIndex content verified in both Unicode engines",flush=True)
 with sync_playwright() as p:
     browser=p.chromium.launch(headless=True,args=["--disable-dev-shm-usage"])
     context=browser.new_context(accept_downloads=True,service_workers="block")
@@ -88,6 +101,10 @@ with sync_playwright() as p:
             expect(page.locator("#download")).to_be_hidden()
             assert "Undefined control sequence" in page.locator("#log").inner_text(),page.locator("#status").inner_text()
             print("PASS: actual",engine,"valid PDF and invalid source rejection",flush=True)
+        browser.close()
+        raise SystemExit(0)
+    if args.mode=="book":
+        compile_combined_book(page)
         browser.close()
         raise SystemExit(0)
     page.check("#professionalToggle")
@@ -279,18 +296,7 @@ with sync_playwright() as p:
         compile_pdf(page,engine,"extra",("Theorem1followsfrom","Thetypesettingreferenceis[1].","TheTeXbook","Addison-Wesley,1984."))
     page.uncheck("#bibtex")
     print("Traditional BibTeX output verified in all three engines",flush=True)
-    # Same real native fixture: one Chinese book with chapter refs, Biber and MakeIndex.
-    combined=io.BytesIO()
-    with zipfile.ZipFile(combined,"w",zipfile.ZIP_DEFLATED) as z:
-        for name in ("main.tex","sections/proof.tex","references.bib"):
-            z.writestr(name,(root/"combined"/name).read_bytes())
-    page.locator("#zip").set_input_files({"name":"combined.zip","mimeType":"application/zip","buffer":combined.getvalue()})
-    expect(page.locator("#status")).to_have_text("ZIP 工程已导入：3 个文件",timeout=20000)
-    page.check("#biber")
-    page.check("#index")
-    for engine in ("xe","lua"):
-        compile_pdf(page,engine,"extra",("中文数学联合验收","基本不等式","定理1.1","由式(1.1)得到结论","参见文献[1]","TheTeXbook","RHMathInequality,2","RHMathIntegral,3"),allow_review=True)
-    print("Combined Chinese book, Biber and MakeIndex content verified in both Unicode engines",flush=True)
+    compile_combined_book(page)
     bundle=io.BytesIO()
     with zipfile.ZipFile(bundle,"w",zipfile.ZIP_DEFLATED) as z:
         for name in ("main.tex","sections/proof.tex","references.bib"):

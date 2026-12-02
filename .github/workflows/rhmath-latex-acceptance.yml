@@ -55,6 +55,9 @@ jobs:
         run: |
           curl --fail --retry 15 --retry-connrefused --retry-delay 2 http://127.0.0.1:4173/texlyre/rhmath-quick/
           /tmp/latex-e2e/bin/python -u cloudflare-rh/latex-workbench/test-browser.py --mode smoke
+      - name: Independent Chinese book, Biber and MakeIndex acceptance
+        if: ${{ !cancelled() && steps.install_browser.outcome == 'success' }}
+        run: /tmp/latex-e2e/bin/python -u cloudflare-rh/latex-workbench/test-browser.py --mode book
       - name: Independent editor acceptance
         if: ${{ !cancelled() && steps.install_browser.outcome == 'success' }}
         run: /tmp/latex-e2e/bin/python -u cloudflare-rh/latex-workbench/test-browser.py --mode editor

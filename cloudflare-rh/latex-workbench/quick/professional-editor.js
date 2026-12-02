@@ -14,7 +14,9 @@ import {latexCompletion,MATH_SNIPPETS,environmentHints,environmentCloseEdit} fro
 export function createProfessionalEditor({parent,source,path,onCompile,onSave,getCompletionIndex}){
  const editable=new Compartment();
  const tex=/\.(tex|ltx|cls|sty|tikz)$/i.test(path),lintTex=/\.(tex|ltx)$/i.test(path);
- const lang=tex?latex():/\.bib$/i.test(path)?bibtex():[];
+ // The pinned language package supplies its own autocompletion override by default.
+ // RHMath owns the TeX override; do not register the language package's second one.
+ const lang=tex?latex({enableAutocomplete:false}):/\.bib$/i.test(path)?bibtex():[];
  let view;
  const access=busy=>[EditorView.editable.of(!busy),EditorState.readOnly.of(busy)];
  const anchor=source.selectionDirection==='backward'?source.selectionEnd:source.selectionStart,head=source.selectionDirection==='backward'?source.selectionStart:source.selectionEnd;
