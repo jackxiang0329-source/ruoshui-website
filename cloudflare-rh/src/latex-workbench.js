@@ -579,6 +579,10 @@ function publishNativeResult(result,p,decoded={raw:null,warning:''}){
     const rows=deps.packageInventory.missingCandidates.map(row=>row.file+'：'+(row.packages.length?row.packages.map(pkg=>pkg.name+' (r'+pkg.revision+')').join('、')+(row.truncated?'（仅显示前 8 项）':''):'当前安装数据库未登记同名运行文件'));
     $('nativeDependencyReportInfo').textContent+=' 安装数据库同名文件候选：'+rows.join('；')+'。仅为已登记宏包候选，不代表文件实际存在或可被引擎找到；不自动安装。';
    }
+   const font=deps.fontDiagnostics;
+   if(font){
+    $('nativeDependencyReportInfo').textContent+=font.status==='unavailable'?' 本次无可读取的字体诊断日志。':' 字体诊断：缺字警告 '+font.missingGlyphs+' 次，字体错误标记 '+font.fontErrors+' 次，字体替代警告 '+font.substitutions+' 次。'+(font.codepoints.length?' 缺字码位（最多 64 项）：'+font.codepoints.join('、')+'。':'')+(font.fontNames.length?' 未找到的字体名称（最多 32 项）：'+font.fontNames.join('、')+'。':'')+' 仅为日志证据，零警告不保证字体覆盖完整。';
+   }
    $('nativeDependencyReport').hidden=false;
    $('nativeDependencyReport').onclick=()=>download(JSON.stringify(deps,null,2),p.name.replace(/\.tex$/i,'')+'-dependencies.json','application/json');
   }
