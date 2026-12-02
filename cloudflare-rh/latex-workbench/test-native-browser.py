@@ -43,6 +43,48 @@ try:
         expect(page.locator("#nativeFontQuery")).to_be_disabled()
         assert not compile_requests, compile_requests
         print("PASS native browser actual font catalog import and search", flush=True)
+        # Exercise the actual browser-generated standalone project, then import
+        # the isolated native result without replacing the active manuscript.
+        from native_bridge import docker_args
+        import tempfile
+        import io
+        import json
+        page.locator("#nativeFontSampleExport").evaluate("(node) => { for(let p=node.parentElement;p;p=p.parentElement) if(p.tagName==='DETAILS') p.open=true; }")
+        source_before = page.locator("#source").input_value()
+        page.locator("#nativeFontSampleExtra").fill("U+10FFFF")
+        with tempfile.TemporaryDirectory() as tmp:
+            sample_zip = pathlib.Path(tmp) / "sample.zip"
+            with page.expect_download() as event:
+                page.locator("#nativeFontSampleExport").click()
+            event.value.save_as(str(sample_zip))
+            name = "rhmath-font-sample-" + secrets.token_hex(8)
+            try:
+                native = subprocess.run(docker_args(image, name, "xelatex", "main.tex"),
+                                        input=sample_zip.read_bytes(), stdout=subprocess.PIPE,
+                                        stderr=subprocess.PIPE, timeout=780, check=False)
+                assert native.returncode == 0, native.stderr[-6000:]
+                with zipfile.ZipFile(io.BytesIO(native.stdout)) as z:
+                    report = json.loads(z.read("result.json"))
+                    assert report["status"] in ("compiled", "review"), z.read("build.log")[-6000:]
+                    log = z.read("main.log")
+                    assert b"RHMathFontCoverage: U+4E2D PRESENT" in log, log[-6000:]
+                    assert b"RHMathFontCoverage: U+10FFFF MISSING" in log, log[-6000:]
+                    assert z.read("main.pdf").startswith(b"%PDF-")
+                result_path = pathlib.Path(tmp) / "sample-result.zip"
+                result_path.write_bytes(native.stdout)
+                page.locator("#nativeFontSampleImport").set_input_files(str(result_path))
+                expect(page.locator("#nativeFontSampleInfo")).to_contain_text("已取得全部码位日志标记", timeout=30000)
+                expect(page.locator("#nativeFontSampleRows")).to_contain_text("U+10FFFF — 字体面缺少该字形")
+                expect(page.locator("#nativeFontSamplePdf")).to_be_enabled()
+                assert page.locator("#source").input_value() == source_before
+                assert not compile_requests, compile_requests
+                page.locator("#nativeFontSampleExtra").fill("")
+                expect(page.locator("#nativeFontSamplePdf")).to_be_disabled()
+            finally:
+                subprocess.run(["docker", "rm", "-f", name], stdout=subprocess.DEVNULL,
+                               stderr=subprocess.DEVNULL, timeout=20, check=False)
+        print("PASS browser-generated native XeLaTeX font sample and coverage import", flush=True)
+
         page.locator("#nativeReuse").check()
         page.locator("#nativeConfigLoad").evaluate("(node) => { for(let p=node.parentElement;p;p=p.parentElement) if(p.tagName==='DETAILS') p.open=true; }")
         page.locator("#nativeConfigLoad").click()
