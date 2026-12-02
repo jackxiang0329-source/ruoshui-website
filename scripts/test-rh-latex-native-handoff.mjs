@@ -358,3 +358,27 @@ assert.equal(largeLocked.expected.minted,true);assert.equal(largeLocked.expected
 await assert.rejects(()=>prepareNativeArchive(bigZip([...largeEntries,['rhmath-native-build.json',manifest]]),'main.tex','latex-dvips',hash));
 await assert.rejects(()=>prepareNativeArchive(bigZip([largeEntries[0],...Array.from({length:2048},(_,i)=>['f'+i+'.tex',enc.encode('x')])]),'main.tex','xelatex',hash));
 console.log('Large native ZIP direct acceptance passed.');
+
+
+const {openNativeArchive,searchNativeArchiveFiles}=await import('../cloudflare-rh/src/latex-native-handoff.js');
+const archiveBrowserEntries=[...largeEntries,['other.tex',enc.encode('另一份中文主文件')],['figures/plot.pdf',enc.encode('%PDF-test')],['binary.tex',new Uint8Array([255,254])],['large.tex',new Uint8Array(1024*1024+1)]];
+for(const level of [0,6]){
+ const catalog=openNativeArchive(zipSync(Object.fromEntries(archiveBrowserEntries),{level}));
+ assert.equal(catalog.files.length,155);
+ assert.deepEqual(catalog.mainCandidates,['binary.tex','large.tex','main.tex','other.tex']);
+ assert.equal(searchNativeArchiveFiles(catalog,'CHAPTER','text').total,150);
+ assert.equal(searchNativeArchiveFiles(catalog,'CHAPTER','text',100).rows.length,50);
+ assert.equal(searchNativeArchiveFiles(catalog,'','main').total,4);
+ assert.equal(searchNativeArchiveFiles(catalog,'plot','text').total,0);
+ assert.equal(await catalog.readText('other.tex'),'另一份中文主文件');
+ await assert.rejects(()=>catalog.readText('binary.tex'),/UTF-8/);
+ await assert.rejects(()=>catalog.readText('large.tex'),/1 MiB/);
+ await assert.rejects(()=>catalog.readText('figures/plot.pdf'),/文本/);
+ await assert.rejects(()=>catalog.readText('missing.tex'));
+}
+const corruptBrowse=zipSync({'main.tex':enc.encode('abc')},{level:0});
+const corruptView=new DataView(corruptBrowse.buffer,corruptBrowse.byteOffset,corruptBrowse.byteLength);
+corruptBrowse[30+corruptView.getUint16(26,true)+corruptView.getUint16(28,true)]^=1;
+const corruptCatalog=openNativeArchive(corruptBrowse);
+await assert.rejects(()=>corruptCatalog.readText('main.tex'),/CRC/);
+console.log('Large native ZIP directory browsing and lazy verified text read passed.');
