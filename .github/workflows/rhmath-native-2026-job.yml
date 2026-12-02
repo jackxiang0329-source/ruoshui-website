@@ -13,6 +13,7 @@ on:
       - 'cloudflare-rh/latex-workbench/native_seed.py'
       - 'cloudflare-rh/latex-workbench/native_incremental.py'
       - 'cloudflare-rh/latex-workbench/test_native_seed.py'
+      - 'cloudflare-rh/latex-workbench/make_incremental_fixture.py'
       - 'cloudflare-rh/latex-workbench/native_bridge.py'
       - 'cloudflare-rh/latex-workbench/native_environment.py'
       - 'cloudflare-rh/latex-workbench/native_candidate.py'
@@ -90,6 +91,20 @@ jobs:
           assert r['sameEditedInput'] and r['sameExtractedText'] and r['sameSelectedAux']
           assert r['baseline']['pdfTextSha256'] != r['clean']['pdfTextSha256']
           assert all(r[k]['texPasses'] >= 1 for k in ('baseline', 'warm', 'clean'))
+          PY
+      - name: Actual thousand-page cold-warm-cold comparison
+        run: |
+          python3 cloudflare-rh/latex-workbench/make_incremental_fixture.py /tmp/rhmath-stress-pair.zip
+          docker run --rm -i --network none --read-only --cap-drop ALL --security-opt no-new-privileges --pids-limit 128 --memory 3g --cpus 2 --tmpfs /work:rw,nosuid,nodev,noexec,size=1g,mode=1777 --tmpfs /tmp:rw,nosuid,nodev,noexec,size=256m,mode=1777 --tmpfs /biber-cache:rw,nosuid,nodev,exec,size=512m,mode=1777 rhmath-native-2026 --compare-incremental --engine xelatex --timeout 180 < /tmp/rhmath-stress-pair.zip > /tmp/rhmath-stress-report.json
+          python3 - <<'PY'
+          import json
+          r = json.load(open('/tmp/rhmath-stress-report.json'))
+          print(r)
+          assert r['changed'] == ['chapters/ch099.tex']
+          assert r['seededFiles'] >= 102
+          assert r['sameEditedInput'] and r['sameExtractedText'] and r['sameSelectedAux']
+          assert r['baseline']['pdfTextSha256'] != r['clean']['pdfTextSha256']
+          # Timing is evidence, not a pass/fail threshold on shared runners.
           PY
       - name: Actual immutable update plan without networked update
         run: |
