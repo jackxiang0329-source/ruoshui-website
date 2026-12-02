@@ -3,12 +3,21 @@ on:
   workflow_dispatch:
     inputs:
       confirm_update:
-        description: Run an actual signed CTAN update on an isolated disposable CI image
+        description: Run a signed CTAN operation on an isolated disposable CI image
         required: true
         type: boolean
         default: false
+      operation:
+        description: Select update, install or reinstall
+        required: true
+        type: choice
+        options:
+          - update
+          - install
+          - reinstall
+        default: update
       package_names:
-        description: Optional space-separated missing package names; empty means full update
+        description: Space-separated individual package names for install or reinstall
         required: false
         type: string
         default: ''
@@ -27,51 +36,26 @@ jobs:
           docker build -f cloudflare-rh/latex-workbench/Dockerfile.native -t rhmath-native-update-baseline cloudflare-rh/latex-workbench
           sudo apt-get update
           sudo apt-get install -y poppler-utils
-      - name: Actual signed CTAN candidate update or individual install
+      - name: Actual signed CTAN candidate operation
         env:
-          RHMATH_INSTALL_NAMES: ${{ inputs.package_names }}
+          RHMATH_OPERATION: ${{ inputs.operation }}
+          RHMATH_PACKAGE_NAMES: ${{ inputs.package_names }}
         run: |
           set -euo pipefail
           flags=()
-          if [[ -n "$RHMATH_INSTALL_NAMES" ]]; then
-            if [[ "$RHMATH_INSTALL_NAMES" == *
-      - name: Actual candidate compatibility acceptance
-        run: |
-          candidate="$(python3 -c 'import json; print(json.load(open("/tmp/rhmath-native-update.json"))["candidateImageId"])')"
-          python3 cloudflare-rh/latex-workbench/native_candidate.py --previous rhmath-native-update-baseline --candidate "$candidate" --run-matrix > /tmp/rhmath-native-update-acceptance.json
-      - name: Retain review reports (not deployable images)
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: rhmath-native-update-review
-          path: |
-            /tmp/rhmath-native-update.json
-            /tmp/rhmath-native-update-acceptance.json
-          if-no-files-found: warn
-          retention-days: 30
-\n'* || "$RHMATH_INSTALL_NAMES" == *
-      - name: Actual candidate compatibility acceptance
-        run: |
-          candidate="$(python3 -c 'import json; print(json.load(open("/tmp/rhmath-native-update.json"))["candidateImageId"])')"
-          python3 cloudflare-rh/latex-workbench/native_candidate.py --previous rhmath-native-update-baseline --candidate "$candidate" --run-matrix > /tmp/rhmath-native-update-acceptance.json
-      - name: Retain review reports (not deployable images)
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: rhmath-native-update-review
-          path: |
-            /tmp/rhmath-native-update.json
-            /tmp/rhmath-native-update-acceptance.json
-          if-no-files-found: warn
-          retention-days: 30
-\r'* ]]; then
-              echo "::error::Package selection must be a single line"
-              exit 1
-            fi
-            read -r -a names <<< "$RHMATH_INSTALL_NAMES"
-            test "${#names[@]}" -gt 0
-            for name in "${names[@]}"; do flags+=("--install=$name"); done
-          fi
+          case "$RHMATH_OPERATION" in
+            update) test -z "$RHMATH_PACKAGE_NAMES" ;;
+            install|reinstall)
+              if [[ "$RHMATH_PACKAGE_NAMES" == *$'\n'* || "$RHMATH_PACKAGE_NAMES" == *$'\r'* ]]; then
+                echo '::error::Package selection must be a single line'
+                exit 1
+              fi
+              read -r -a names <<< "$RHMATH_PACKAGE_NAMES"
+              test "${#names[@]}" -gt 0
+              for name in "${names[@]}"; do flags+=("--$RHMATH_OPERATION=$name"); done
+              ;;
+            *) exit 1 ;;
+          esac
           rc=0
           python3 cloudflare-rh/latex-workbench/native_update.py --previous rhmath-native-update-baseline --apply "${flags[@]}" > /tmp/rhmath-native-update.json || rc=$?
           test "$rc" = 3
