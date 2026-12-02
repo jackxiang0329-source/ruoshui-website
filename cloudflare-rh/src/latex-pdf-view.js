@@ -6,7 +6,7 @@ import {bindPdfNavigation} from '../latex-workbench/quick/pdf-navigation.mjs';
 import {pointOnPage} from './latex-preview-navigation.js';
 export function createPdfView({root,canvas,prev,next,pageInfo,pageInput,pageButton,zoom,message,syncInfo,onSource,navigationControls}){
  let generation=0,renderGeneration=0,loading=null,doc=null,task=null,page=1,scale=1,points=[],marker=null,pending=null;
- const navigation=bindPdfNavigation({...navigationControls,go:n=>navigate(n)});
+ const navigation=navigationControls?bindPdfNavigation({...navigationControls,go:n=>navigate(n)}):{reset(){},attach(){},invalidateJump(){}};
  function navigate(n){if(!doc||validPage(n,doc.numPages)===null)return;navigation.invalidateJump();pending=null;marker=null;page=n;void render()}
  function controls(){
   prev.disabled=!doc||page<=1;next.disabled=!doc||page>=doc.numPages;zoom.disabled=!doc;
