@@ -133,3 +133,15 @@ export function createSyncIndex(points){
  }
  return {forward,forwardPages,reverse,size:points.length,fileCount:files.size,pageCount:pages.size};
 }
+
+
+// Cycle only an identical source selection, and never jump to a page
+// outside the current PDF. The original preferred point remains first.
+export function nextForwardHit(index,path,line,previous,pageCount){
+ if(!Number.isSafeInteger(pageCount)||pageCount<1||!index)return null;
+ const hits=index.forwardPages(path,line).filter(p=>p.page<=pageCount);
+ if(!hits.length)return null;
+ const prior=previous?.path===path&&previous?.line===line?hits.findIndex(p=>p.page===previous.page):-1;
+ const ordinal=(prior+1)%hits.length;
+ return {point:hits[ordinal],ordinal:ordinal+1,total:hits.length};
+}
