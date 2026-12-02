@@ -22,6 +22,8 @@ from native_bridge import (MAX_INPUT, MAX_OUTPUT, ENGINES, MAIN, IMAGE, JOB_ID,
                            JobState, JobCancelled, CleanupFailed, run_job,
                            resolve_image, verify_native_environment)
 
+from native_upload import Upload, UploadConflict, CHUNK, SHA256
+
 PREFIX = "/rhmath-private-native/"
 TTL = 600
 ORIGIN = re.compile(r"https://[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?(?::[0-9]{1,5})?\Z")
@@ -35,6 +37,7 @@ class Job:
     phase: str = "active"
     result: bytes = None
     expires: float = 0
+    upload_digest: str = None
 
 
 class PrivateServer(ThreadingHTTPServer):
@@ -50,6 +53,7 @@ class PrivateServer(ThreadingHTTPServer):
         self.lock = threading.Lock()
         self.connections = threading.BoundedSemaphore(8)
         self.current = None
+        self.upload = None
         self.quarantined = False
         self.stopping = False
         self.worker_thread = None
@@ -73,6 +77,8 @@ class PrivateServer(ThreadingHTTPServer):
 
     def prune(self):
         # Caller owns lock. Never expire a running container.
+        if self.upload and self.upload.expired():
+            self.upload = None
         if self.current and self.current.phase != "active" and self.current.expires <= time.monotonic():
             self.current = None
 
@@ -83,6 +89,7 @@ class PrivateServer(ThreadingHTTPServer):
     def stop_jobs(self):
         with self.lock:
             self.stopping = True
+            self.upload = None
             if self.current and self.current.phase == "active":
                 self.current.state.set()
             thread = self.worker_thread
@@ -145,7 +152,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path != PREFIX + "health" or self.single("Host") != self.server.host:
             return self.reply(404, {"error": "not found"})
-        return self.reply(200, {"protocol": 1, "mode": "private-operator", "release": "2026"})
+        return self.reply(200, {"protocol": 1, "mode": "private-operator", "release": "2026", "chunkUpload": 1, "chunkLimit": CHUNK, "archiveLimit": MAX_INPUT})
 
     def do_POST(self):
         s = self.server
@@ -160,16 +167,19 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(400, {"error": "unexpected body"})
             with s.lock:
                 s.prune()
-                if s.stopping or s.quarantined or s.current is not None:
+                if s.stopping or s.quarantined or s.current is not None or s.upload is not None:
                     response = (409, {"error": "service unavailable for reuse"})
                 else:
                     response = (200, {"schema": 1, "instance": s.cache_instance, "imageId": s.image})
             return self.reply(*response)
-        if action not in ("submit", "status", "result", "cancel", "release"):
+        if action not in ("submit", "status", "result", "cancel", "release",
+                          "upload-start", "upload-chunk", "upload-status", "upload-commit", "upload-abort"):
             return self.reply(404, {"error": "not found"})
         job_id = self.single("X-RHMath-Job") or ""
         if not JOB_ID.fullmatch(job_id):
             return self.reply(400, {"error": "invalid job ID"})
+        if action.startswith("upload-"):
+            return self.upload_action(action, job_id)
         if action == "submit":
             return self.submit(job_id)
         if self.headers.get_all("Content-Length") not in (None, ["0"]):
@@ -197,6 +207,94 @@ class Handler(BaseHTTPRequestHandler):
                 response = (200, job.result) if job.phase == "ready" else (409, {"status": job.phase})
         return self.reply(*response, mime="application/zip" if isinstance(response[1], bytes) else "application/json")
 
+    def upload_action(self, action, job_id):
+        s = self.server
+        chunk = None
+        if action == "upload-chunk":
+            length = self.single("Content-Length") or ""
+            offset = self.single("X-RHMath-Offset") or ""
+            digest = self.single("X-RHMath-Chunk-Sha256") or ""
+            if (self.single("Content-Type") != "application/octet-stream" or
+                    not re.fullmatch(r"[0-9]{1,7}", length) or not 1 <= int(length) <= CHUNK or
+                    not re.fullmatch(r"[0-9]{1,9}", offset) or not SHA256.fullmatch(digest)):
+                return self.reply(400, {"error": "invalid chunk headers"})
+            try:
+                chunk = self.rfile.read(int(length))
+            except (OSError, TimeoutError):
+                return self.reply(408, {"error": "chunk interrupted"})
+            if len(chunk) != int(length):
+                return self.reply(408, {"error": "chunk incomplete"})
+        elif self.headers.get_all("Content-Length") not in (None, ["0"]):
+            return self.reply(400, {"error": "unexpected body"})
+        with s.lock:
+            s.prune()
+            response = self.upload_locked(action, job_id, chunk)
+        return self.reply(*response)
+
+    def upload_locked(self, action, job_id, chunk):
+        s = self.server
+        upload = s.upload
+        if action == "upload-start":
+            engine = self.single("X-RHMath-Engine")
+            main = self.single("X-RHMath-Main") or ""
+            size = self.single("X-RHMath-Upload-Size") or ""
+            digest = self.single("X-RHMath-Upload-Sha256") or ""
+            if (engine not in ENGINES or not MAIN.fullmatch(main) or
+                    not re.fullmatch(r"[0-9]{1,9}", size) or not 22 <= int(size) <= MAX_INPUT or
+                    not SHA256.fullmatch(digest)):
+                return 400, {"error": "invalid upload parameters"}
+            if s.stopping or s.quarantined:
+                return 503, {"error": "service unavailable"}
+            if (self.headers.get_all("X-RHMath-Cache-Instance") is not None and
+                    self.single("X-RHMath-Cache-Instance") != s.cache_instance):
+                return 409, {"error": "service instance changed"}
+            if s.current is not None:
+                return 409, {"error": "another job exists"}
+            if upload is not None:
+                if upload.id == job_id and upload.matches(engine, main, int(size), digest):
+                    return 200, upload.status()
+                return 409, {"error": "another upload exists"}
+            s.upload = Upload(job_id, engine, main, int(size), digest, MAX_INPUT)
+            return 201, s.upload.status()
+        # Commit acknowledgement may be lost after launch. The exact ID and
+        # digest identify a previously committed staged upload, not a legacy job.
+        if action == "upload-commit" and s.current is not None and s.current.id == job_id:
+            digest = self.single("X-RHMath-Upload-Sha256") or ""
+            if s.current.upload_digest == digest and SHA256.fullmatch(digest):
+                return 202, {"status": "accepted", "job": job_id}
+            return 409, {"error": "commit identity mismatch"}
+        if upload is None or upload.id != job_id:
+            return 404, {"error": "upload not found"}
+        if action == "upload-status":
+            return 200, upload.status()
+        if action == "upload-abort":
+            s.upload = None
+            return 200, {"status": "aborted", "job": job_id}
+        if s.stopping or s.quarantined or s.current is not None:
+            return 503, {"error": "service unavailable"}
+        try:
+            if action == "upload-chunk":
+                return 200, upload.append(int(self.single("X-RHMath-Offset")), chunk,
+                                          self.single("X-RHMath-Chunk-Sha256"))
+            if self.single("X-RHMath-Upload-Sha256") != upload.digest:
+                return 409, {"error": "commit identity mismatch"}
+            body = upload.finish()
+        except UploadConflict as exc:
+            return 409, {"error": str(exc), "offset": len(upload.data)}
+        except ValueError as exc:
+            return 400, {"error": str(exc)}
+        job = Job(job_id, JobState(), upload_digest=upload.digest)
+        thread = threading.Thread(target=s.execute, args=(job, upload.engine, upload.main, body), daemon=False)
+        s.current = job
+        try:
+            thread.start()
+        except RuntimeError:
+            s.current = None
+            return 503, {"error": "worker launch failed"}
+        s.worker_thread = thread
+        s.upload = None
+        return 202, {"status": "accepted", "job": job_id}
+
     def submit(self, job_id):
         s = self.server
         engine, main = self.single("X-RHMath-Engine"), self.single("X-RHMath-Main") or ""
@@ -212,7 +310,7 @@ class Handler(BaseHTTPRequestHandler):
             elif (self.headers.get_all("X-RHMath-Cache-Instance") is not None and
                   self.single("X-RHMath-Cache-Instance") != s.cache_instance):
                 denied = (409, {"error": "service instance changed; retry fresh"})
-            elif s.current is not None:
+            elif s.current is not None or s.upload is not None:
                 denied = (409, {"error": "another job exists; release or wait for expiry"})
             else:
                 denied = None
