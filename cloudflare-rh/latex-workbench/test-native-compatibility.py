@@ -118,7 +118,9 @@ CLASSIC_EPS = """%!PS-Adobe-3.0 EPSF-3.0
 """
 
 
-def prebuild_fixture(tool):
+def prebuild_fixture(tool, main="main.tex"):
+    prefix = main.rpartition("/")[0]
+    prefix = prefix + "/" if prefix else ""
     if tool == "metapost":
         name, output = "curve.mp", "curve-1.mps"
         source = r"""outputtemplate := "%j-%c.mps";
@@ -142,7 +144,7 @@ end.
         raise ValueError(tool)
     tex = (r"\documentclass{article}\usepackage{graphicx}\begin{document}" + "\n"
            + "RHMathPrebuildMarker.\n" + r"\includegraphics{" + output + "}\n" + r"\end{document}")
-    return archive({"main.tex": tex, name: source,
+    return archive({main: tex, prefix + name: source,
                     "rhmath-native-build.json": json.dumps({"schema": 1, "graphics": [{"tool": tool, "source": name}]})})
 
 
@@ -301,7 +303,12 @@ def compile_and_check(image, label, engine, data, tokens, pages=None, main="main
             if label == "classic-pstricks-eps":
                 assert result["classicPipelineVerified"] is True, result
             if label.startswith("prebuild-"):
-                assert [x["tool"] for x in result["graphicsPrebuild"]] == [label.removeprefix("prebuild-")], result
+                tool = label.removeprefix("prebuild-").removeprefix("nested-")
+                assert [x["tool"] for x in result["graphicsPrebuild"]] == [tool], result
+                if label.startswith("prebuild-nested-"):
+                    outputs = {"svg-pdf": "book/diagram.pdf", "eps-pdf": "book/curve.pdf", "asymptote": "book/curve.pdf", "metapost": "book/curve-1.mps"}
+                    assert result["graphicsPrebuild"][0]["output"] == outputs[tool], result
+                    assert {"kind": "generated", "path": outputs[tool]} in deps["entries"], deps
             if label.startswith("private-texmf-"):
                 assert result["privateTexmfFiles"] == 3, result
                 log = z.read("main.log").decode("utf-8", "replace")
@@ -445,6 +452,13 @@ RhmathCitationMarker \cite{knuth}.
         }.get(tool, ())
         attempt("prebuild-"+tool, lambda tool=tool, tokens=tokens: compile_and_check(
             image, "prebuild-"+tool, "pdflatex", prebuild_fixture(tool), tokens, pages=1))
+    for tool in ("svg-pdf", "eps-pdf", "asymptote", "metapost"):
+        tokens = ("RHMathPrebuildMarker",) + {
+            "svg-pdf": ("RHMathSVGMarker",), "eps-pdf": ("RHMathEPSMarker",)
+        }.get(tool, ())
+        attempt("prebuild-nested-"+tool, lambda tool=tool, tokens=tokens: compile_and_check(
+            image, "prebuild-nested-"+tool, "xelatex", prebuild_fixture(tool, "book/main.tex"),
+            tokens, pages=1, main="book/main.tex"))
     for engine in ("xelatex", "lualatex"):
         attempt("private-texmf-"+engine, lambda engine=engine: compile_and_check(
             image, "private-texmf-"+engine, engine, private_texmf_fixture(image),
