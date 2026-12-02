@@ -314,6 +314,37 @@ class JobTests(unittest.TestCase):
                     with self.assertRaises(RuntimeError):
                         configure_engine_read_policy(engine, root, env)
 
+    def test_nested_minted_policy(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = pathlib.Path(d)
+            main = root / "book" / "main.tex"
+            main.parent.mkdir()
+            main.write_bytes(b"")
+            for engine in ("pdflatex", "xelatex", "lualatex"):
+                with self.subTest(engine=engine), patch("native_job.subprocess.run") as run:
+                    env = {}
+                    run.return_value.stdout = b"latexminted\n"
+                    self.assertEqual(minted_options(root, main, engine, True, env), ["-shell-restricted"])
+                    self.assertEqual(env, {"shell_escape_commands": "latexminted"})
+                    self.assertEqual(run.call_args.kwargs["cwd"], main.parent)
+                    self.assertIn("--progname=" + engine, run.call_args.args[0])
+            with self.assertRaises(ValueError):
+                minted_options(root, main, "latex-dvips", True, {})
+            with self.assertRaises(ValueError):
+                minted_options(root, root.parent / "main.tex", "xelatex", True, {})
+            for reserved in (root / ".latexminted_config", main.parent / "_minted", root / "old.highlight.minted"):
+                reserved.mkdir()
+                with self.subTest(reserved=reserved), self.assertRaises(ValueError):
+                    minted_options(root, main, "xelatex", True, {})
+                reserved.rmdir()
+            cache = main.parent / "_minted"
+            cache.mkdir()
+            log = b"runsystem(latexminted config ...)...executed safely (allowed)."
+            self.assertFalse(minted_verified(main, log))
+            (cache / "sample.highlight.minted").write_bytes(b"highlight")
+            self.assertTrue(minted_verified(main, log))
+            self.assertFalse(minted_verified(root / "main.tex", log))
+
     def test_minted_policy(self):
         with tempfile.TemporaryDirectory() as d:
             root = pathlib.Path(d)
