@@ -73,7 +73,7 @@ export function validateDependencyReport(bytes,info){
   if(!item||Object.keys(item).length!==2||!['project','generated','texlive'].includes(item.kind)||!dependencyPath(item.path))throw Error('原生依赖记录路径无效。');
   const key=item.kind+'\n'+item.path;if(seen.has(key))throw Error('原生依赖记录重复。');seen.add(key);
  }
- if(r.missing.some(x=>!dependencyPath(x)||x.includes('/'))||new Set(r.missing).size!==r.missing.length)throw Error('原生缺失文件记录无效。');
+ if(r.missing.some(x=>!dependencyPath(x))||new Set(r.missing).size!==r.missing.length)throw Error('原生缺失文件记录无效。');
  if(r.recorder==='unavailable'&&(r.entries.length||r.externalInputs||r.omitted))throw Error('原生依赖记录状态矛盾。');
  if(info.entries!==r.entries.length||info.recorder!==r.recorder||info.externalInputs!==r.externalInputs||info.omitted!==r.omitted||info.missing!==r.missing.length)throw Error('原生依赖记录与清单不一致。');
  validatePackageInventory(r,info);
