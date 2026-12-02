@@ -349,3 +349,8 @@ schema 2 结果中的 main.synctex.gz 仍原样保留在结果 ZIP；网页安�
 ## 传统 LaTeX / DVI / PostScript 编译链
 
 原生引擎新增 `latex-dvips`（`latexmk -pdfps`），用于 PSTricks、EPS 等传统工程；不改变默认引擎选择。编译配置禁止用户 rc 与 shell escape，Ghostscript 显式 SAFER，仍必须在无网络、非 root、只读根的隔离容器内执行。要求新生成 DVI、PS 头及真实 dvips/ps2pdf 调用日志；结果清单 `classicPipelineVerified` 必须通过。原始 SyncTeX 保留在结果 ZIP，不启用未核验的 DVI 到 PDF 坐标定位。新增 PSTricks 和 EPS 独有文字的 1 页兼容性验收。DVI/PS 为中间产物，暂不单独导出。当前实编证据为本机 TeX Live 2025/dev；2026 容器、浏览器及生产上线尚待验证。
+
+
+## SVG 与 EPS 矢量图预转换
+
+原生构建清单 graphics 新增 `svg-pdf`（Inkscape）和 `eps-pdf`（Ghostscript SAFER + EPSCrop）。网页配置按根目录 ASCII 文件扩展名确定固定工具，每行一个源文件；生成同名 PDF 后，正文可通过 `\\includegraphics{diagram.pdf}` 引用。拒绝任意参数、路径穿越、同名源冲突、主文件名冲突和已有同名 PDF，不修改原始图形。新转换输出需有 PDF 文件头与 EOF 标记；仍在非 root、无网络、只读根的独立容器内执行。不是自动解析 `\\includesvg` 或任意 shell escape。Docker 增加 Inkscape 依赖及启动版本审计。兼容性矩阵分别核对 SVG/EPS 图中文字与正文，不把存在 PDF 文件当作通过。当前真实本机验证为 Inkscape 1.4、Ghostscript 10.05.1、TeX Live 2025/dev，TeX Live 2026 镜像和公网部署待验收。

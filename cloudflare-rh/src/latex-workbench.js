@@ -18,7 +18,7 @@ import {runtimeProbe,runRuntimeCases,probeWasm,PINNED_MANIFEST_SHA256} from './l
 import {extractProbePdfText} from './latex-probe-pdf.js';
 import {compileAdvice,needsArphic,runCompileAttempts} from './latex-diagnose.js';
 import {engineReport,logExcerpt} from './latex-log.js';
-import {nativeProjectCheck,nativeFingerprint,readNativeResult,nativeLocalOrigin,probeNativeLocal,compileNativeLocal,cancelNativeLocal,nativeLocalStatus,nativeCacheScope,createNativeCache,NATIVE_MANIFEST,nativeBuildConfig,nativeDependencySummary} from './latex-native-handoff.js';
+import {nativeProjectCheck,nativeFingerprint,readNativeResult,nativeLocalOrigin,probeNativeLocal,compileNativeLocal,cancelNativeLocal,nativeLocalStatus,nativeCacheScope,createNativeCache,NATIVE_MANIFEST,nativeBuildConfig,nativeDependencySummary,nativeGraphicRow} from './latex-native-handoff.js';
 import {searchProject,indexProject,planLiteralReplacement,canUndoProjectReplacement} from './latex-index.js';
 import {planTeX,linkedEngineInfo} from './latex-source-plan.js';
 import {importCandidates,importSelection} from './latex-import-plan.js';
@@ -526,7 +526,7 @@ $('nativeConfigSave').onclick=async()=>{
  if(active||ioBusy)return;ioBusy=true;setBusy(true);
  try{
   if(editing)await commitDependencyBuffer();
-  const rows=$('nativeGraphics').value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean).map(source=>({source,tool:source.endsWith('.mp')?'metapost':'asymptote'}));
+  const rows=$('nativeGraphics').value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean).map(nativeGraphicRow);
   const spec=nativeBuildConfig($('nativeIndexMode').value,rows,[...files.keys()],mainName(),$('nativeGlossaries').checked);
   if(files.has(NATIVE_MANIFEST)&&!confirm('替换已有 rhmath-native-build.json？建议先导出工程备份。'))return;
   const next=new Map(files);

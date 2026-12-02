@@ -129,6 +129,14 @@ end.
     elif tool == "asymptote":
         name, output = "curve.asy", "curve.pdf"
         source = "size(70); draw((0,0)..(1,1)..(2,0),blue);\n"
+    elif tool == "svg-pdf":
+        name, output = "diagram.svg", "diagram.pdf"
+        source = ('<svg xmlns="http://www.w3.org/2000/svg" width="240" height="60">'
+                  '<path d="M5 50 L60 8 L110 50" fill="none" stroke="blue"/>'
+                  '<text x="10" y="25" font-size="14">RHMathSVGMarker</text></svg>')
+    elif tool == "eps-pdf":
+        name, output = "curve.eps", "curve.pdf"
+        source = CLASSIC_EPS.replace("%%EOF", "showpage\n%%EOF")
     else:
         raise ValueError(tool)
     tex = (r"\documentclass{article}\usepackage{graphicx}\begin{document}" + "\n"
@@ -309,9 +317,12 @@ def main():
     attempt("classic-pstricks-eps", lambda: compile_and_check(image, "classic-pstricks-eps", "latex-dvips",
             archive({"main.tex": CLASSIC_TEX, "curve.eps": CLASSIC_EPS}),
             ("RHMathPSTricksMarker", "RHMathEPSMarker"), pages=1))
-    for tool in ("metapost", "asymptote"):
-        attempt("prebuild-"+tool, lambda tool=tool: compile_and_check(
-            image, "prebuild-"+tool, "pdflatex", prebuild_fixture(tool), ("RHMathPrebuildMarker",)))
+    for tool in ("metapost", "asymptote", "svg-pdf", "eps-pdf"):
+        tokens = ("RHMathPrebuildMarker",) + {
+            "svg-pdf": ("RHMathSVGMarker",), "eps-pdf": ("RHMathEPSMarker",)
+        }.get(tool, ())
+        attempt("prebuild-"+tool, lambda tool=tool, tokens=tokens: compile_and_check(
+            image, "prebuild-"+tool, "pdflatex", prebuild_fixture(tool), tokens, pages=1))
     for engine in ("xelatex", "lualatex"):
         attempt("private-texmf-"+engine, lambda engine=engine: compile_and_check(
             image, "private-texmf-"+engine, engine, private_texmf_fixture(image),

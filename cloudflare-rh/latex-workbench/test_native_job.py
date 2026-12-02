@@ -184,6 +184,44 @@ class JobTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 read_build_spec(root)
 
+    def test_svg_eps_prebuild(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = pathlib.Path(d)
+            main = root / "main.tex"
+            main.write_text("source", encoding="utf-8")
+            for source in ("diagram.svg", "curve.eps", "diagram.eps", "main.svg"):
+                (root / source).write_bytes(b"source")
+            rows = [{"tool": "svg-pdf", "source": "diagram.svg"},
+                    {"tool": "eps-pdf", "source": "curve.eps"}]
+            plan = graphics_plan(root, main, {"graphics": rows})
+            self.assertEqual(plan[0], ("svg-pdf", ["inkscape", "--export-type=pdf",
+                             "--export-filename=diagram.pdf", "diagram.svg"], "diagram.pdf"))
+            self.assertEqual(plan[1][0], "eps-pdf")
+            self.assertEqual(plan[1][2], "curve.pdf")
+            self.assertIn("-dSAFER", plan[1][1])
+            self.assertIn("-dEPSCrop", plan[1][1])
+            for bad in (
+                [{"tool": "eps-pdf", "source": "diagram.svg"}],
+                [{"tool": "svg-pdf", "source": "main.svg"}],
+                [{"tool": "svg-pdf", "source": "diagram.svg", "args": ["--shell"]}],
+                [rows[0], {"tool": "eps-pdf", "source": "diagram.eps"}],
+                [{"tool": "eps-pdf", "source": "../curve.eps"}],
+            ):
+                with self.assertRaises(ValueError):
+                    graphics_plan(root, main, {"graphics": bad})
+            generated = root / "DIAGRAM.PDF"
+            generated.write_bytes(b"old")
+            with self.assertRaises(ValueError):
+                graphics_plan(root, main, {"graphics": rows})
+            generated.unlink()
+            generated = root / "diagram.pdf"
+            generated.write_bytes(b"%PDF-1.7\npartial")
+            with self.assertRaises(ValueError):
+                validate_graphic(generated, "svg-pdf")
+            generated.write_bytes(b"%PDF-1.7\n%%EOF\n")
+            validate_graphic(generated, "svg-pdf")
+            validate_graphic(generated, "eps-pdf")
+
     def test_classic_pipeline_policy(self):
         with tempfile.TemporaryDirectory() as d:
             entry = pathlib.Path(d) / "main.tex"

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {zipSync} from 'fflate';
-import {nativeTdsFile,nativeBuildConfig,nativeDependencySummary,nativeProjectCheck,nativeFingerprint,validateNativeResult,readNativeResult,nativeLocalOrigin,probeNativeLocal,compileNativeLocal,cancelNativeLocal,nativeLocalStatus,nativeCacheScope,createNativeCache} from '../cloudflare-rh/src/latex-native-handoff.js';
+import {nativeTdsFile,nativeBuildConfig,nativeDependencySummary,nativeGraphicRow,nativeProjectCheck,nativeFingerprint,validateNativeResult,readNativeResult,nativeLocalOrigin,probeNativeLocal,compileNativeLocal,cancelNativeLocal,nativeLocalStatus,nativeCacheScope,createNativeCache} from '../cloudflare-rh/src/latex-native-handoff.js';
 const enc=new TextEncoder(),hash=async bytes=>createHash('sha256').update(bytes).digest('hex');
 const main=['main.tex',enc.encode('abc')],entries=[main,['章节.tex',enc.encode('x')]];
 assert.equal(await nativeFingerprint([main],hash),await hash(enc.encode('RHMath-native-project-v1\n6d61696e2e746578:3:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad\n')));
@@ -107,6 +107,15 @@ assert.throws(()=>nativeBuildConfig('makeindex',[{...gp[0],tool:'asymptote'}],pp
 assert.throws(()=>nativeBuildConfig('makeindex',[gp[0],gp[0]],pp,'main.tex'));
 assert.throws(()=>nativeBuildConfig('xindy-english',[],['main.ind'],'main.tex'));
 assert.throws(()=>nativeBuildConfig('makeindex',[{...gp[0],args:['x']}],pp,'main.tex'));
+const vectorRows=['diagram.svg','curve.eps'].map(nativeGraphicRow);
+assert.deepEqual(vectorRows,[{source:'diagram.svg',tool:'svg-pdf'},{source:'curve.eps',tool:'eps-pdf'}]);
+assert.deepEqual(nativeBuildConfig('makeindex',vectorRows,['diagram.svg','curve.eps'],'main.tex').graphics,vectorRows);
+assert.deepEqual(nativeDependencySummary(['diagram.svg','curve.eps','nested/other.svg']).graphics,['curve.eps','diagram.svg']);
+assert.throws(()=>nativeGraphicRow('../curve.eps'));
+assert.throws(()=>nativeBuildConfig('makeindex',vectorRows,['diagram.svg','curve.eps','DIAGRAM.PDF'],'main.tex'));
+assert.throws(()=>nativeBuildConfig('makeindex',[nativeGraphicRow('main.svg')],['main.svg'],'main.tex'));
+assert.throws(()=>nativeBuildConfig('makeindex',[nativeGraphicRow('diagram.svg'),nativeGraphicRow('diagram.eps')],['diagram.svg','diagram.eps'],'main.tex'));
+assert.throws(()=>nativeBuildConfig('makeindex',[{source:'diagram.svg',tool:'eps-pdf'}],['diagram.svg'],'main.tex'));
 console.log('Native visual build manifest and private dependency inventory passed.');
 
 const auxBytes=zipSync({'main.aux':enc.encode('new')},{level:0});

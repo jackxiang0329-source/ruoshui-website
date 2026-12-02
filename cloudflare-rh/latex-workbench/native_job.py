@@ -135,7 +135,7 @@ def job_environment(root, cache):
 
 def version_audit(env, cwd):
     versions = {}
-    for cmd in ("pdflatex", "xelatex", "lualatex", "latexmk", "bibtex", "biber", "makeindex", "kpsewhich", "latex", "dvips", "gs"):
+    for cmd in ("pdflatex", "xelatex", "lualatex", "latexmk", "bibtex", "biber", "makeindex", "kpsewhich", "latex", "dvips", "gs", "inkscape"):
         if cmd == "makeindex":
             # -v is not a valid MakeIndex version option. Exercise its actual output.
             (cwd / "audit.idx").write_text("\\indexentry{RHMathAudit}{1}\n", encoding="ascii")
@@ -181,7 +181,7 @@ def project_fingerprint(root):
 
 
 GRAPHICS_MANIFEST = "rhmath-native-build.json"
-GRAPHICS_SOURCE = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_-]{0,79}\.(mp|asy)\Z")
+GRAPHICS_SOURCE = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_-]{0,79}\.(mp|asy|svg|eps)\Z")
 
 
 INDEX_COMMANDS = {
@@ -243,6 +243,13 @@ def graphics_plan(project, entry, spec=None):
         elif tool == "asymptote" and source.endswith(".asy"):
             output = stem + ".pdf"
             args = ["asy", "-safe", "-noV", "-f", "pdf", "-o", stem, source]
+        elif tool == "svg-pdf" and source.endswith(".svg"):
+            output = stem + ".pdf"
+            args = ["inkscape", "--export-type=pdf", "--export-filename=" + output, source]
+        elif tool == "eps-pdf" and source.endswith(".eps"):
+            output = stem + ".pdf"
+            args = ["gs", "-dSAFER", "-dBATCH", "-dNOPAUSE", "-dEPSCrop",
+                    "-sDEVICE=pdfwrite", "-sOutputFile=" + output, "-f", source]
         else:
             raise ValueError("Unsupported native graphics tool")
         if any(p.name.lower() == output.lower() for p in project.iterdir()):
@@ -265,7 +272,10 @@ def index_options(project, entry, spec):
 
 def validate_graphic(path, tool):
     data = read_regular(path, MAX_FILE)
-    if not data or not data.startswith(b"%PDF-" if tool == "asymptote" else b"%!PS"):
+    pdf_tools = {"asymptote", "svg-pdf", "eps-pdf"}
+    if not data or not data.startswith(b"%PDF-" if tool in pdf_tools else b"%!PS"):
+        raise ValueError("Invalid generated graphic: " + path.name)
+    if tool in {"svg-pdf", "eps-pdf"} and b"%%EOF" not in data[-2048:]:
         raise ValueError("Native graphic missing or wrong format: " + path.name)
 
 
