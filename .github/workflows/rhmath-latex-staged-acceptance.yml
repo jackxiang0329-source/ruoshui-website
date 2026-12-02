@@ -83,7 +83,8 @@ jobs:
           sudo apt-get install -y poppler-utils
       - name: Run editor UI acceptance alongside the default smoke stage
         if: ${{ env.MODE == 'smoke' }}
-        run: "$RUNNER_TEMP/rhmath-latex-venv/bin/python" -u test-browser.py --mode editor
+        run: |
+          "$RUNNER_TEMP/rhmath-latex-venv/bin/python" -u test-browser.py --mode editor
       - name: Run requested acceptance stage
         if: ${{ env.MODE != 'assets' }}
         run: |

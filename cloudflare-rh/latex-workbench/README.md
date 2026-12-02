@@ -319,3 +319,9 @@ schema 2 结果中的 main.synctex.gz 仍原样保留在结果 ZIP；网页安�
 
 ### 原生编译重复输入复用及独立引擎选择
 原生区提供独立 auto/pdfLaTeX/XeLaTeX/LuaLaTeX 选择，不改变原始正文或 WASM 选择；导出、导入与本机任务共享同一选项，显式覆盖仅应用于原生预检。新增可选当前页面单条成功结果缓存（默认关闭，归档最大 24 MiB），完整工程 SHA-256、主文件、引擎、回环地址及随机会话令牌摘要必须一致；只接受当前本机服务实际返回且验证通过、compiled、最终日志无警告的结果。外部导入结果不进入缓存，真实新尝试先清除旧记录，强制编译绕过缓存，令牌/引擎变更、关闭复用或手动清除时释放；不持久化、不复用跨稿件 AUX。此为精确输入复用，不是修改章节后的真正增量编译。浏览器验收新增请求计数，复用必须没有新编译请求，强制必须发起新任务；新增专项 Node 逻辑测试，待 CI 实跑。
+
+
+### 原生受控绘图预处理（实验）
+受信任本机工程根目录可显式添加 rhmath-native-build.json，例如：
+    {"schema":1,"graphics":[{"tool":"metapost","source":"curve.mp"},{"tool":"asymptote","source":"diagram.asy"}]}
+预处理在 latexmk 前执行，同一隔离容器、同一 600 秒编译总预算，仍禁用 TeX shell escape；不允许自定义命令/参数，不接收路径穿越或既有生成图覆盖。最多 12 个步骤，根目录 ASCII 文件名；MetaPost 使用 --restricted，源稿需设置 outputtemplate := "%j-%c.mps"; 并生成 stem-1.mps；Asymptote 使用 -safe -noV -f pdf，生成 stem.pdf。LaTeX 源码通过 graphicx 引用明确输出名。图形文件在本次容器内生成，原工程不被修改；manifest 和源码均纳入工程摘要，步骤输出写入真实构建日志与结果清单 graphicsPrebuild。若工具未安装、返回错误或没有生成对应格式则失败，不将旧图误作结果。图形能力需新镜像/新版 worker，不能在 WASM 或公网直接调用；不是完整的内联 asymptote/自动 mpost 依赖发现，也不开放任意脚本。新增两个真实绘图预编译样例与 manifest 策略测试，原生兼容矩阵由 7 增至 9 组，实际测试待确认。修复此前分阶段工作流 run 标量 YAML 语法错误；仍需 Actions 实际验证。

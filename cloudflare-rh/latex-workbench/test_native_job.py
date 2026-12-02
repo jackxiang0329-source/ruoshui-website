@@ -7,7 +7,7 @@ import stat
 import tempfile
 import unittest
 import zipfile
-from native_job import unpack_project, safe_path, read_regular, job_environment, project_fingerprint
+from native_job import unpack_project, safe_path, read_regular, job_environment, project_fingerprint, graphics_plan, validate_graphic
 
 def bundle(entries):
     out = io.BytesIO()
@@ -77,6 +77,39 @@ class JobTests(unittest.TestCase):
             self.assertNotEqual(project_fingerprint(root), before)
             (root / "章节.tex").rename(root / "chapter.tex")
             self.assertNotEqual(project_fingerprint(root), before)
+
+    def test_graphics_plan(self):
+        import json
+        with tempfile.TemporaryDirectory() as d:
+            root = pathlib.Path(d)
+            main = root / "main.tex"
+            main.write_bytes(b"")
+            (root / "curve.mp").write_bytes(b"")
+            (root / "diagram.asy").write_bytes(b"")
+            manifest = root / "rhmath-native-build.json"
+            self.assertEqual(graphics_plan(root, main), [])
+            def plan(rows):
+                manifest.write_text(json.dumps({"schema": 1, "graphics": rows}), encoding="utf-8")
+                return graphics_plan(root, main)
+            steps = plan([{"tool": "metapost", "source": "curve.mp"},
+                          {"tool": "asymptote", "source": "diagram.asy"}])
+            self.assertEqual([x[2] for x in steps], ["curve-1.mps", "diagram.pdf"])
+            self.assertIn("--restricted", steps[0][1])
+            self.assertIn("-safe", steps[1][1])
+            for row in ({"tool": "sh", "source": "curve.mp"},
+                        {"tool": "metapost", "source": "../curve.mp"},
+                        {"tool": "metapost", "source": "curve.mp", "args": ["--unsafe"]},
+                        {"tool": "asymptote", "source": "curve.mp"}):
+                with self.assertRaises(ValueError):
+                    plan([row])
+            with self.assertRaises(ValueError):
+                plan([{"tool": "metapost", "source": "curve.mp"}] * 2)
+            (root / "diagram.pdf").write_bytes(b"%PDF-1.5")
+            with self.assertRaises(ValueError):
+                plan([{"tool": "asymptote", "source": "diagram.asy"}])
+            validate_graphic(root / "diagram.pdf", "asymptote")
+            with self.assertRaises(ValueError):
+                validate_graphic(root / "curve.mp", "metapost")
 
     def test_read_regular(self):
         with tempfile.TemporaryDirectory() as d:

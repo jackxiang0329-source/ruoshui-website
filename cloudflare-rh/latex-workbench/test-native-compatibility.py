@@ -98,6 +98,26 @@ RHMathGraphicsMarker.
 """
 
 
+def prebuild_fixture(tool):
+    if tool == "metapost":
+        name, output = "curve.mp", "curve-1.mps"
+        source = r"""outputtemplate := "%j-%c.mps";
+beginfig(1);
+draw (0,0)..(25,40)..(70,0);
+endfig;
+end.
+"""
+    elif tool == "asymptote":
+        name, output = "curve.asy", "curve.pdf"
+        source = "size(70); draw((0,0)..(1,1)..(2,0),blue);\n"
+    else:
+        raise ValueError(tool)
+    tex = (r"\documentclass{article}\usepackage{graphicx}\begin{document}" + "\n"
+           + "RHMathPrebuildMarker.\n" + r"\includegraphics{" + output + "}\n" + r"\end{document}")
+    return archive({"main.tex": tex, name: source,
+                    "rhmath-native-build.json": json.dumps({"schema": 1, "graphics": [{"tool": tool, "source": name}]})})
+
+
 def stress_fixture():
     entries = {}
     chapters = []
@@ -132,6 +152,8 @@ def compile_and_check(image, label, engine, data, tokens, pages=None):
             if result["status"] != "compiled" or result["exitCode"] != 0 or result["engine"] != engine:
                 log = z.read("build.log").decode("utf-8", "replace") if "build.log" in z.namelist() else ""
                 raise RuntimeError(str(result) + "\n" + log[:6000] + "\n...\n" + log[-6000:])
+            if label.startswith("prebuild-"):
+                assert [x["tool"] for x in result["graphicsPrebuild"]] == [label.removeprefix("prebuild-")], result
             pdf = z.read("main.pdf")
             text = subprocess.check_output(["pdftotext", "-enc", "UTF-8", "-", "-"], input=pdf, timeout=90).decode("utf-8")
             compact = "".join(text.split())
@@ -173,6 +195,9 @@ def main():
         attempt("graphics-bibtex-"+engine, lambda engine=engine: compile_and_check(
             image, "graphics-bibtex-"+engine, engine, archive({"main.tex": GRAPHICS, "refs.bib": REFS}),
             ("RHMathGraphicsMarker", "TheTeXbook")))
+    for tool in ("metapost", "asymptote"):
+        attempt("prebuild-"+tool, lambda tool=tool: compile_and_check(
+            image, "prebuild-"+tool, "pdflatex", prebuild_fixture(tool), ("RHMathPrebuildMarker",)))
     attempt("1000-page-book", lambda: compile_and_check(image, "1000-page-book", "xelatex", stress_fixture(),
             ("RHMathPage001-01", "RHMathPage050-05", "RHMathPage100-10"), pages=1000))
     if failures:

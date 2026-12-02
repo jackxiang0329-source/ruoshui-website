@@ -163,11 +163,69 @@ def project_fingerprint(root):
     return hashlib.sha256(("RHMath-native-project-v1\n" + "".join(sorted(manifest))).encode("ascii")).hexdigest()
 
 
+
+GRAPHICS_MANIFEST = "rhmath-native-build.json"
+GRAPHICS_SOURCE = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_-]{0,79}\.(mp|asy)\Z")
+
+
+def graphics_plan(project, entry):
+    """Explicit opt-in prebuild, no arbitrary arguments or shell command."""
+    manifest = project / GRAPHICS_MANIFEST
+    raw = read_regular(manifest, 16 * 1024)
+    if raw is None:
+        return []
+    def unique_pairs(pairs):
+        obj = {}
+        for key, value in pairs:
+            if key in obj:
+                raise ValueError("Duplicate native build manifest key")
+            obj[key] = value
+        return obj
+    spec = json.loads(raw.decode("utf-8"), object_pairs_hook=unique_pairs)
+    if (not isinstance(spec, dict) or set(spec) != {"schema", "graphics"}
+            or type(spec["schema"]) is not int or spec["schema"] != 1
+            or not isinstance(spec["graphics"], list) or len(spec["graphics"]) > 12):
+        raise ValueError("Invalid native graphics manifest schema")
+    if entry.parent != project:
+        raise ValueError("Graphics prebuild requires root main file")
+    steps, used = [], set()
+    for row in spec["graphics"]:
+        if not isinstance(row, dict) or set(row) != {"tool", "source"}:
+            raise ValueError("Only tool and source are allowed in graphics step")
+        source, tool = row["source"], row["tool"]
+        if not isinstance(source, str) or not GRAPHICS_SOURCE.fullmatch(source):
+            raise ValueError("Invalid graphics source name")
+        stem = Path(source).stem
+        if stem.lower() in used or stem.lower() == entry.stem.lower() or not (project / source).is_file():
+            raise ValueError("Graphics source missing or collides with project")
+        used.add(stem.lower())
+        if tool == "metapost" and source.endswith(".mp"):
+            # Fixture and user source must produce stem-1.mps using outputtemplate.
+            output = stem + "-1.mps"
+            args = ["mpost", "--restricted", "-interaction=nonstopmode", "-halt-on-error", source]
+        elif tool == "asymptote" and source.endswith(".asy"):
+            output = stem + ".pdf"
+            args = ["asy", "-safe", "-noV", "-f", "pdf", "-o", stem, source]
+        else:
+            raise ValueError("Unsupported native graphics tool")
+        if any(p.name.lower() == output.lower() for p in project.iterdir()):
+            raise ValueError("Remove existing generated graphic: " + output)
+        steps.append((tool, args, output))
+    return steps
+
+
+def validate_graphic(path, tool):
+    data = read_regular(path, MAX_FILE)
+    if not data or not data.startswith(b"%PDF-" if tool == "asymptote" else b"%!PS"):
+        raise ValueError("Native graphic missing or wrong format: " + path.name)
+
+
 def compile_job(data, main, engine, timeout, versions, root, env):
     project = root / "project"
     project.mkdir()
     entry = unpack_project(data, project, main)
     fingerprint = project_fingerprint(project)
+    steps = graphics_plan(project, entry)
     # No host or user latexmk configuration, no shell escape, no network.
     # Native Lua and helpers still require a container isolation boundary.
     args = ["latexmk", "-norc", ENGINES[engine], "-interaction=nonstopmode",
@@ -175,10 +233,9 @@ def compile_job(data, main, engine, timeout, versions, root, env):
             "-synctex=1", entry.name]
     capture = root / "build.log"
     # Preserve raw build.log and reserve stdout for ZIP; mirror actual output to stderr.
+    completed_tools = []
+    deadline = time.monotonic() + timeout
     with capture.open("wb") as output, capture.open("rb") as live:
-        p = subprocess.Popen(args, cwd=entry.parent, env=env, stdout=output,
-                             stderr=subprocess.STDOUT, start_new_session=True)
-        deadline = time.monotonic() + timeout
         emitted = 0
         limit = 2 * 1024 * 1024
         def mirror():
@@ -192,24 +249,51 @@ def compile_job(data, main, engine, timeout, versions, root, env):
                 emitted += len(chunk)
                 if emitted == limit:
                     print("\n[RHMath live output limit reached; see result ZIP]", file=sys.stderr, flush=True)
-        try:
-            while p.poll() is None and time.monotonic() < deadline:
-                mirror()
-                time.sleep(0.2)
-            timed_out = p.poll() is None
-            if timed_out:
-                os.killpg(p.pid, signal.SIGKILL)
-                p.wait()
-            code = -1 if timed_out else p.returncode
-            while emitted < limit:
-                before = emitted
-                mirror()
-                if emitted == before:
+
+        def run_step(command):
+            if time.monotonic() >= deadline:
+                return -1, True
+            p = subprocess.Popen(command, cwd=entry.parent, env=env, stdin=subprocess.DEVNULL,
+                                 stdout=output, stderr=subprocess.STDOUT, start_new_session=True)
+            try:
+                while p.poll() is None and time.monotonic() < deadline:
+                    mirror()
+                    time.sleep(0.2)
+                timed_out = p.poll() is None
+                if timed_out:
+                    os.killpg(p.pid, signal.SIGKILL)
+                    p.wait()
+                code = -1 if timed_out else p.returncode
+                while emitted < limit:
+                    before = emitted
+                    mirror()
+                    if emitted == before:
+                        break
+                return code, timed_out
+            finally:
+                if p.poll() is None:
+                    os.killpg(p.pid, signal.SIGKILL)
+                    p.wait()
+
+        code, timed_out = 0, False
+        for tool, command, generated in steps:
+            output.write(("\n[RHMath native prebuild: " + tool + " " + generated + "]\n").encode("utf-8"))
+            output.flush()
+            try:
+                code, timed_out = run_step(command)
+                if code != 0:
                     break
-        finally:
-            if p.poll() is None:
-                os.killpg(p.pid, signal.SIGKILL)
-                p.wait()
+                validate_graphic(project / generated, tool)
+                completed_tools.append({"tool": tool, "output": generated})
+            except (OSError, ValueError) as exc:
+                output.write(("\n[RHMath prebuild failed: " + str(exc)[:500] + "]\n").encode("utf-8"))
+                output.flush()
+                code = 2
+                break
+        if code == 0:
+            code, timed_out = run_step(args)
+        else:
+            mirror()
     log = read_regular(entry.with_suffix(".log"), 16 * 1024 * 1024)
     build = read_regular(capture, 16 * 1024 * 1024)
     pdf = read_regular(entry.with_suffix(".pdf"), MAX_FILE) if code == 0 else None
@@ -219,6 +303,7 @@ def compile_job(data, main, engine, timeout, versions, root, env):
     status = "timeout" if timed_out else "failed" if code != 0 or not valid else "review" if review else "compiled"
     result = {"schema": 2, "projectSha256": fingerprint, "engine": engine, "main": main, "status": status,
               "exitCode": code, "versions": versions, "pdfBytes": len(pdf) if valid else 0,
+              "graphicsPrebuild": completed_tools,
               "note": "Native compilation only; visual layout and mathematical correctness are not certified."}
     out = io.BytesIO()
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as archive:
