@@ -79,7 +79,7 @@ function trackProjectHistory(group=null){
  historyCurrent=after;updateHistoryControls();
  if(result.reason==='too-large')$('historyInfo').textContent='工程较大，超过 64 MiB 历史预算；为避免占用过多内存，撤销历史已清空。请使用“另存新副本”保留版本。';
 }
-function setBusy(b){if(b)idleCompile.cancel();const editable=b&&active&&!active.probe&&!ioBusy;for(const id of controls)$(id).disabled=b&&!(editable&&['source','dependencyText','saveDraft','autoCompile'].includes(id));$('cancel').disabled=!active;$('projectUndo').disabled=b||!canUndoProjectReplacement(replacementUndo,editGeneration,editing);if(!b)$('template').disabled=$('mode').value!=='markdown';for(const b of $('files').querySelectorAll('button'))b.disabled=!!active||ioBusy;if(!b){refreshLargeCatalogControls();queueLargeAutosave();$('applyZip').disabled=!pendingZip;for(const id of ['fileTarget','fileMove','fileCopy','fileMoveRefs'])$(id).disabled=!files.size}updateHistoryControls()}
+function setBusy(b){if(b)idleCompile.cancel();const editable=b&&active&&!active.probe&&!ioBusy;for(const id of controls)$(id).disabled=b&&!(editable&&['source','dependencyText','saveDraft','autoCompile'].includes(id));if(!b)$('privateNativeChunks').disabled=$('privateNativeChunks').dataset.supported!=='1';$('cancel').disabled=!active;$('projectUndo').disabled=b||!canUndoProjectReplacement(replacementUndo,editGeneration,editing);if(!b)$('template').disabled=$('mode').value!=='markdown';for(const b of $('files').querySelectorAll('button'))b.disabled=!!active||ioBusy;if(!b){refreshLargeCatalogControls();queueLargeAutosave();$('applyZip').disabled=!pendingZip;for(const id of ['fileTarget','fileMove','fileCopy','fileMoveRefs'])$(id).disabled=!files.size}updateHistoryControls()}
 function mainName(){const p=safePath($('mainFile').value.trim());if(p.includes('/')||!p.toLowerCase().endsWith('.tex'))throw Error('主文件名必须为不带目录的 .tex 文件');return p}
 let currentSync=null,syncPoints=[],syncGeneration=-1;
 let editor=null,lastGood=null,lastGoodUrl=null,lastCompile=null,composingSource=false,composingChild=false,editGeneration=0;
@@ -1039,7 +1039,7 @@ $('privateNativeClearCache').onclick=()=>clearPrivateResultCache();
 $('privateNativeToken').addEventListener('input',()=>clearPrivateResultCache('令牌已修改，旧复用记录已清除。'));
 $('privateNativeReuse').onchange=()=>clearPrivateResultCache($('privateNativeReuse').checked?'复用已开启；仅缓存完整相同且无警告的成功结果。':'复用已关闭；下一次实际编译。');
 if(privateOrigin)void probePrivateNative(privateOrigin,fetch,AbortSignal.timeout(3000)).then(ok=>{privateServiceReady=ok;$('privateChapterRun').hidden=!ok;showPrivateRecovery();updateChapterPanel()});
-if(privateOrigin)void probePrivateChunks(privateOrigin,fetch,AbortSignal.timeout(3000)).then(ok=>{privateChunksReady=ok;if(!ok)$('privateNativeChunks').checked=false;$('privateNativeChunkInfo').textContent=ok?'服务器支持 1 MiB 分块；大型 ZIP 可选用分块模式。':'服务器未确认分块能力；仅可整包上传。';showPrivateRecovery()});
+if(privateOrigin)void probePrivateChunks(privateOrigin,fetch,AbortSignal.timeout(3000)).then(ok=>{privateChunksReady=ok;$('privateNativeChunks').dataset.supported=ok?'1':'0';if(!ok)$('privateNativeChunks').checked=false;$('privateNativeChunkInfo').textContent=ok?'服务器支持 1 MiB 分块；大型 ZIP 可选用分块模式。':'服务器未确认分块能力；仅可整包上传。';showPrivateRecovery()});
 $('privateNativeRun').onclick=()=>void runPrivateNative(false);
 $('privateChapterRun').onclick=()=>void runPrivateNative(true);
 let largePdf=null,largeResult=null,largeSyncRaw=null,largeSyncSnapshot=null,largeSyncPoints=[],largeSyncPdf=null,largeSyncOpened=null,largeSyncEpoch=0,largeSyncReadEpoch=0,largeSyncViewOpen=false;
@@ -1452,6 +1452,7 @@ async function runPrivateNativeLocked(chapterMode=false,largeMode=false){
   // 在实际上传前落盘，刷新或关闭页面也不会丢失任务 ID。
   const useChunks=largeMode&&$('privateNativeChunks').checked;
   if(useChunks&&!privateChunksReady)throw Error('服务器未确认分块能力；请取消勾选后使用整包模式。');
+  if(useChunks&&largeEdits.size&&!confirm('当前 ZIP 含合并编辑。跨刷新续传需要字节完全一致的归档；请先导出大型工程 ZIP 并保留备份。已备份并继续分块上传？'))return;
   $('privateNativeChunkProgress').hidden=true;
   const upload=useChunks?await privateUploadMetadata(archive):undefined;
   signal.throwIfAborted();
