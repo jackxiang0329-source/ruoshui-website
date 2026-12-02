@@ -27,6 +27,7 @@ on:
       - 'cloudflare-rh/latex-workbench/test_native_bridge.py'
       - 'cloudflare-rh/latex-workbench/test-native-browser.py'
       - 'cloudflare-rh/src/latex-native-handoff.js'
+      - 'cloudflare-rh/src/latex-large-persistence.js'
       - 'scripts/test-rh-latex-native-handoff.mjs'
       - 'cloudflare-rh/latex-workbench/test_native_job.py'
       - 'cloudflare-rh/latex-workbench/Dockerfile.native'
