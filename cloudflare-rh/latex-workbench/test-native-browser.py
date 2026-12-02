@@ -202,6 +202,40 @@ try:
             text=subprocess.check_output(["pdftotext","-","-"],input=z.read("main.pdf")).decode("utf-8")
             assert "NativeAfterCancel" in text
         print("PASS real running container cancellation and recompilation", flush=True)
+        # Independent chapter draft must not replace a full native result.
+        page.locator("#nativeEngine").select_option("xelatex")
+        page.locator("#extras").set_input_files([
+            {"name": "one.tex", "mimeType": "text/plain", "buffer": b"RHMathChapterOneMarker\n"},
+            {"name": "two.tex", "mimeType": "text/plain", "buffer": b"RHMathChapterTwoMarker\n"},
+        ])
+        book = "\n".join([r"\documentclass{book}", r"\begin{document}",
+                         r"\include{one}", r"\include{two}", r"\end{document}"])
+        page.locator("#source").fill(book)
+        page.locator("#nativeRun").click()
+        expect(page.locator("#nativeResultDownload")).to_be_visible(timeout=180000)
+        full_url = page.locator("#nativeResultDownload").get_attribute("href")
+        with page.expect_download(timeout=10000) as full_download:
+            page.locator("#nativeResultDownload").click()
+        with zipfile.ZipFile(full_download.value.path()) as z:
+            full_text = subprocess.check_output(["pdftotext", "-", "-"], input=z.read("main.pdf")).decode("utf-8")
+            assert "RHMathChapterOneMarker" in full_text and "RHMathChapterTwoMarker" in full_text
+        page.locator("#nativeChapterPath").evaluate("(node) => { for(let p=node.parentElement;p;p=p.parentElement) if(p.tagName==='DETAILS') p.open=true; }")
+        page.locator("#nativeChapterPath").fill("two")
+        page.locator("#nativeChapterRun").click()
+        expect(page.locator("#nativeChapterPdf")).to_be_enabled(timeout=180000)
+        expect(page.locator("#nativeChapterInfo")).to_contain_text("目标章节")
+        assert page.locator("#source").input_value() == book
+        assert page.locator("#nativeResultDownload").get_attribute("href") == full_url
+        with page.expect_download(timeout=10000) as draft_download:
+            page.locator("#nativeChapterPdf").click()
+        draft_text = subprocess.check_output(["pdftotext", str(draft_download.value.path()), "-"]).decode("utf-8")
+        assert "RHMathChapterTwoMarker" in draft_text and "RHMathChapterOneMarker" not in draft_text
+        before_requests = len(compile_requests)
+        page.locator("#nativeRun").click()
+        expect(page.locator("#status")).to_contain_text("未重新运行 TeX", timeout=10000)
+        assert len(compile_requests) == before_requests, "Chapter preview replaced the full-book cache"
+        print("PASS actual native chapter preview, original project and full cache isolation", flush=True)
+
         browser.close()
         if live_failure is not None:
             raise live_failure
