@@ -1,0 +1,87 @@
+"""Administrator-only TeX Live 2026 candidate updater; never activates a service."""
+import argparse
+import json
+import secrets
+import subprocess
+import sys
+
+from native_bridge import IMAGE, resolve_image, native_environment_lock
+from native_candidate import review_candidate
+
+REPOSITORY = "https://mirror.ctan.org/systems/texlive/tlnet"
+UPDATE = ["tlmgr", "--repository", REPOSITORY, "--verify-repo=all", "update", "--self", "--all"]
+ENTRYPOINT = 'ENTRYPOINT ["python3","-B","/opt/rhmath/native_job.py"]'
+
+
+def update_command(image, name):
+    if not IMAGE.fullmatch(image):
+        raise ValueError("Immutable local image ID required")
+    return ["docker", "create", "--pull=never", "--name", name, "--user", "0:0",
+            "--network", "bridge", "--security-opt", "no-new-privileges",
+            "--pids-limit", "256", "--memory", "4g", "--cpus", "2",
+            "--entrypoint", "tlmgr", image, *UPDATE[1:]]
+
+
+def build_candidate(image):
+    previous = native_environment_lock(image)
+    # Docker commit omits mounted volume data. Refuse images with declared
+    # volumes instead of silently producing an incomplete candidate.
+    volumes = json.loads(subprocess.check_output(
+        ["docker", "image", "inspect", "--format", "{{json .Config.Volumes}}", image],
+        timeout=15))
+    if volumes is not None and volumes != {}:
+        raise ValueError("Candidate update does not support images declaring volumes")
+    name = "rhmath-update-" + secrets.token_hex(12)
+    created = False
+    try:
+        subprocess.run(update_command(image, name), check=True, timeout=60,
+                       stdout=sys.stderr, stderr=sys.stderr)
+        created = True
+        subprocess.run(["docker", "start", "-a", name], check=True, timeout=7200,
+                       stdout=sys.stderr, stderr=sys.stderr)
+        state = json.loads(subprocess.check_output(
+            ["docker", "inspect", "--format", "{{json .State}}", name], timeout=15))
+        if state.get("Status") != "exited" or state.get("ExitCode") != 0 or state.get("OOMKilled"):
+            raise RuntimeError("Candidate package update did not complete successfully")
+        # Restore the fixed worker entrypoint and non-root runtime user.
+        candidate = subprocess.check_output(
+            ["docker", "commit", "--change", "USER 65534:65534",
+             "--change", ENTRYPOINT, "--change", "CMD []", name],
+            timeout=900, text=True).strip()
+        if not IMAGE.fullmatch(candidate) or candidate == image:
+            raise ValueError("Candidate immutable image ID invalid")
+        if native_environment_lock(image) != previous:
+            raise ValueError("Retained previous environment changed")
+        report = review_candidate(image, candidate, False)
+        return {"schema": 1, "repository": REPOSITORY, "review": report,
+                "candidateImageId": candidate, "activated": False}
+    finally:
+        # Also remove a partially created container if the create command
+        # times out. Never remove or retag any images.
+        if created:
+            subprocess.run(["docker", "rm", "-f", name], check=True, timeout=30,
+                           stdout=sys.stderr, stderr=sys.stderr)
+        else:
+            subprocess.run(["docker", "rm", "-f", name], check=False, timeout=30,
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--previous", required=True, help="Retained trusted local image")
+    parser.add_argument("--apply", action="store_true", help="Explicitly allow networked CTAN update in a disposable container")
+    args = parser.parse_args()
+    image = resolve_image(args.previous)
+    if not args.apply:
+        print(json.dumps({"schema": 1, "previousImageId": image,
+                          "repository": REPOSITORY, "command": UPDATE,
+                          "executed": False, "activated": False}, indent=2))
+        return 0
+    report = build_candidate(image)
+    print(json.dumps(report, indent=2, sort_keys=True))
+    # A successfully built image is not approved; review matrix is separate.
+    return 2 if report["review"]["blockers"] else 3
+
+
+if __name__ == "__main__":
+    sys.exit(main())
