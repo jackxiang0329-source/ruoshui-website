@@ -7,7 +7,7 @@ import stat
 import tempfile
 import unittest
 import zipfile
-from native_job import unpack_project, safe_path, read_regular, job_environment, project_fingerprint, graphics_plan, validate_graphic, tds_file, configure_project_texmf, read_build_spec, index_options
+from native_job import unpack_project, safe_path, read_regular, job_environment, project_fingerprint, graphics_plan, validate_graphic, tds_file, configure_project_texmf, read_build_spec, index_options, auxiliary_record
 
 def bundle(entries):
     out = io.BytesIO()
@@ -165,6 +165,22 @@ class JobTests(unittest.TestCase):
             manifest.write_text('{"schema":1,"index":"makeindex","index":"xindy-english"}', encoding="utf-8")
             with self.assertRaises(ValueError):
                 read_build_spec(root)
+
+    def test_auxiliary_record(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = pathlib.Path(d)
+            (root / "chapter").mkdir()
+            (root / "main.aux").write_bytes(b"new")
+            (root / "chapter" / "chapter.aux").write_bytes(b"chapter")
+            (root / "original.bbl").write_bytes(b"original")
+            (root / "main.tex").write_bytes(b"source")
+            (root / "evil.aux").symlink_to(root / "main.tex")
+            (root / "large.log").write_bytes(b"x")
+            archive, info = auxiliary_record(root, {"main.tex", "original.bbl"})
+            self.assertEqual(info, {"files": 2, "bytes": 10, "omitted": 1})
+            with zipfile.ZipFile(io.BytesIO(archive)) as z:
+                self.assertEqual(set(z.namelist()), {"main.aux", "chapter/chapter.aux"})
+                self.assertEqual(z.read("main.aux"), b"new")
 
     def test_read_regular(self):
         with tempfile.TemporaryDirectory() as d:

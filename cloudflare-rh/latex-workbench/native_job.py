@@ -293,11 +293,48 @@ def configure_project_texmf(project, env):
     return count
 
 
+
+# Generated auxiliary state is inspection evidence, never an input cache.
+AUX_SUFFIXES = {".aux", ".toc", ".lof", ".lot", ".out", ".bbl", ".bcf", ".idx", ".ind", ".ilg", ".blg", ".fls", ".fdb_latexmk"}
+AUX_LIMIT = 8 * 1024 * 1024
+AUX_COUNT = 256
+
+
+def auxiliary_record(project, originals):
+    files, total, omitted = [], 0, 0
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+        for root, dirs, names in os.walk(project, followlinks=False):
+            dirs[:] = sorted(d for d in dirs if not (Path(root) / d).is_symlink())
+            for name in sorted(names):
+                p = Path(root) / name
+                relative = p.relative_to(project).as_posix()
+                if relative in originals or not (p.suffix.lower() in AUX_SUFFIXES or relative.lower().endswith(".run.xml")):
+                    continue
+                if len(files) >= AUX_COUNT:
+                    omitted += 1
+                    continue
+                try:
+                    safe_path(relative)
+                    data = read_regular(p, min(2 * 1024 * 1024, AUX_LIMIT - total))
+                    if data is None:
+                        omitted += 1
+                        continue
+                except (ValueError, OSError):
+                    omitted += 1
+                    continue
+                z.writestr(relative, data)
+                files.append(relative)
+                total += len(data)
+    return out.getvalue() if files else None, {"files": len(files), "bytes": total, "omitted": omitted}
+
+
 def compile_job(data, main, engine, timeout, versions, root, env):
     project = root / "project"
     project.mkdir()
     entry = unpack_project(data, project, main)
     fingerprint = project_fingerprint(project)
+    original_paths = {p.relative_to(project).as_posix() for p in project.rglob('*') if p.is_file()}
     texmf_count = configure_project_texmf(project, env)
     spec = read_build_spec(project)
     steps = graphics_plan(project, entry, spec)
@@ -387,10 +424,11 @@ def compile_job(data, main, engine, timeout, versions, root, env):
         if not index_verified:
             review = True
     status = "timeout" if timed_out else "failed" if code != 0 or not valid else "review" if review else "compiled"
+    aux, aux_info = auxiliary_record(project, original_paths) if valid else (None, {"files": 0, "bytes": 0, "omitted": 0})
     result = {"schema": 2, "projectSha256": fingerprint, "engine": engine, "main": main, "status": status,
               "exitCode": code, "versions": versions, "pdfBytes": len(pdf) if valid else 0,
               "graphicsPrebuild": completed_tools, "privateTexmfFiles": texmf_count,
-              "indexMode": spec["index"], "xindyVerified": index_verified,
+              "indexMode": spec["index"], "xindyVerified": index_verified, "auxiliaryRecord": aux_info,
               "note": "Native compilation only; visual layout and mathematical correctness are not certified."}
     out = io.BytesIO()
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as archive:
@@ -399,6 +437,8 @@ def compile_job(data, main, engine, timeout, versions, root, env):
             archive.writestr("main.log", log)
         if build is not None:
             archive.writestr("build.log", build)
+        if aux:
+            archive.writestr("auxiliary.zip", aux)
         if valid:
             archive.writestr("main.pdf", pdf)
             sync = read_regular(entry.with_suffix(".synctex.gz"), 16 * 1024 * 1024)

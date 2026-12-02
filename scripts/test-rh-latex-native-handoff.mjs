@@ -96,3 +96,13 @@ assert.throws(()=>nativeBuildConfig('makeindex',[gp[0],gp[0]],pp,'main.tex'));
 assert.throws(()=>nativeBuildConfig('xindy-english',[],['main.ind'],'main.tex'));
 assert.throws(()=>nativeBuildConfig('makeindex',[{...gp[0],args:['x']}],pp,'main.tex'));
 console.log('Native visual build manifest and private dependency inventory passed.');
+
+const auxBytes=zipSync({'main.aux':enc.encode('new')},{level:0});
+const auxMeta={...meta,auxiliaryRecord:{files:1,bytes:3,omitted:0}};
+const auxResult=[...result(auxMeta),['auxiliary.zip',auxBytes]];
+assert.deepEqual((await readNativeResult(zipSync(Object.fromEntries(auxResult),{level:0}),expected)).auxiliaryInfo,auxMeta.auxiliaryRecord);
+assert.throws(()=>validateNativeResult([...result(),['auxiliary.zip',auxBytes]],expected));
+const badAux=zipSync({'main.tex':enc.encode('new')},{level:0});
+await assert.rejects(()=>readNativeResult(zipSync(Object.fromEntries([...result(auxMeta),['auxiliary.zip',badAux]]),{level:0}),expected));
+await assert.rejects(()=>readNativeResult(zipSync(Object.fromEntries([...result({...auxMeta,auxiliaryRecord:{files:1,bytes:4,omitted:0}}),['auxiliary.zip',auxBytes]]),{level:0}),expected));
+console.log('Native auxiliary inspection archive and bounds passed.');

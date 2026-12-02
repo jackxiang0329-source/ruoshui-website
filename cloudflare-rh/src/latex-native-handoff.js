@@ -2,7 +2,7 @@
 import {inspectArchive,extractArchive} from './latex-zip-safe.js';
 const MiB=1024*1024,encoder=new TextEncoder();
 const engines=new Set(['pdflatex','xelatex','lualatex']);
-const limits=new Map([['result.json',64*1024],['main.log',16*MiB],['build.log',16*MiB],['main.pdf',64*MiB],['main.synctex.gz',16*MiB]]);
+const limits=new Map([['result.json',64*1024],['main.log',16*MiB],['build.log',16*MiB],['main.pdf',64*MiB],['main.synctex.gz',16*MiB],['auxiliary.zip',9*MiB]]);
 const hex=bytes=>Array.from(bytes,x=>x.toString(16).padStart(2,'0')).join('');
 const digest=async bytes=>hex(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)));
 const tdsRules=new Map([
@@ -49,15 +49,27 @@ export function validateNativeResult(entries,expected){
   if(r.exitCode!==0||!pdf||r.pdfBytes!==pdf.length||pdf.length<100||String.fromCharCode(...pdf.subarray(0,5))!=='%PDF-'||!/%%EOF\s*$/.test(String.fromCharCode(...pdf.subarray(-2048))))throw Error('原生 PDF 长度或结构无效。');
  }else if(pdf||r.pdfBytes!==0||r.status==='timeout'&&r.exitCode!==-1)throw Error('失败结果不应包含 PDF。');
  const sync=files.get('main.synctex.gz');if(sync&&(!success||sync[0]!==31||sync[1]!==139))throw Error('原生 SyncTeX 格式无效。');
+ const auxiliary=files.get('auxiliary.zip'),info=r.auxiliaryRecord;
+ if(info!==undefined&&(!info||!Number.isSafeInteger(info.files)||info.files<0||info.files>256||!Number.isSafeInteger(info.bytes)||info.bytes<0||info.bytes>8*MiB||!Number.isSafeInteger(info.omitted)||info.omitted<0||Boolean(info.files)!==Boolean(auxiliary)))throw Error('原生辅助文件记录无效。');
+ if(auxiliary&&(!success||!info))throw Error('原生辅助文件与结果状态不一致。');
  const text=name=>new TextDecoder().decode(files.get(name)||new Uint8Array());
- return {status:r.status,exitCode:r.exitCode,pdf:pdf||null,log:text('main.log'),buildLog:text('build.log'),hasSync:!!sync,sync:sync||null};
+ return {status:r.status,exitCode:r.exitCode,pdf:pdf||null,log:text('main.log'),buildLog:text('build.log'),hasSync:!!sync,sync:sync||null,auxiliary:auxiliary||null,auxiliaryInfo:info||null};
 }
 export async function readNativeResult(bytes,expected){
- const archive=inspectArchive(bytes,{maxArchive:114*MiB,maxBytes:112*MiB+65536,maxFiles:5,pathOf:name=>{
+ const archive=inspectArchive(bytes,{maxArchive:124*MiB,maxBytes:121*MiB+65536,maxFiles:6,pathOf:name=>{
   if(!limits.has(name))throw Error('原生结果含非预期文件：'+name);return name;
  }});
  for(const e of archive)if(e.size>limits.get(e.name))throw Error('原生结果文件超限：'+e.name);
- return validateNativeResult(await extractArchive(archive),expected);
+ const result=validateNativeResult(await extractArchive(archive),expected);
+ if(result.auxiliary){
+  const nested=inspectArchive(result.auxiliary,{maxArchive:9*MiB,maxBytes:8*MiB,maxFiles:256,pathOf:name=>{
+   if(!name||name.startsWith('/')||name.normalize('NFC')!==name||/[\x00-\x1f\x7f\\:*?"<>|]/.test(name)||encoder.encode(name).length>512||name.split('/').length>20||name.split('/').some(p=>!p||p==='.'||p==='..'||/[. ]$/.test(p)||encoder.encode(p).length>240)||!/\.(?:aux|toc|lof|lot|out|bbl|bcf|idx|ind|ilg|blg|fls|fdb_latexmk|run\.xml)$/i.test(name))throw Error('不支持的原生辅助文件路径。');
+   return name;
+  }});
+  if(nested.length!==result.auxiliaryInfo.files||nested.some(e=>e.size>2*MiB)||nested.reduce((sum,e)=>sum+e.size,0)!==result.auxiliaryInfo.bytes)throw Error('辅助文件记录与归档不一致。');
+  await extractArchive(nested); // verify CRC without executing or importing any generated state
+ }
+ return result;
 }
 
 
@@ -86,7 +98,7 @@ export async function compileNativeLocal(origin,fetcher,token,archive,expected,s
  if(response.status===410){const error=Error('原生任务已取消，服务端已确认容器清理。');error.nativeCancelled=true;throw error}
  if(!response.ok)throw Error('本机编译服务 HTTP '+response.status+(response.status===409?'：已有任务正在编译，请等待该任务结束。':response.status===403?'：请核对本机访问令牌。':'：请检查本机服务终端及原生容器配置。'));
  const declared=response.headers.get('Content-Length')||'';
- if(!/^application\/zip(?:;|$)/i.test(response.headers.get('Content-Type')||'')||!/^[0-9]{1,9}$/.test(declared)||Number(declared)<22||Number(declared)>114*MiB||!response.body)throw Error('原生结果响应格式或长度无效。');
+ if(!/^application\/zip(?:;|$)/i.test(response.headers.get('Content-Type')||'')||!/^[0-9]{1,9}$/.test(declared)||Number(declared)<22||Number(declared)>124*MiB||!response.body)throw Error('原生结果响应格式或长度无效。');
  const result=new Uint8Array(Number(declared)),reader=response.body.getReader();let offset=0;
  try{
   for(;;){const part=await reader.read();if(part.done)break;if(offset+part.value.byteLength>result.length){await reader.cancel();throw Error('原生结果响应超出声明长度。')}result.set(part.value,offset);offset+=part.value.byteLength}

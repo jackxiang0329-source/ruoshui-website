@@ -567,13 +567,13 @@ function publishNativeResult(result,p,decoded={raw:null,warning:''}){
    displayPdf(result.pdf,p.name,decoded.raw,{name:p.name,doc:p.doc,files:new Map(files)});
    if(decoded.warning)$('syncInfo').textContent=decoded.warning;
    status('已导入原生 TeX Live 2026 PDF（工程摘要匹配，未在浏览器重新编译）'+(result.status==='review'||!quality.reusable?'；日志待人工核验。':'。'));
-   $('nativeInfo').textContent='原生结果已匹配当前工程。'+(result.hasSync?'原始 SyncTeX 保留在结果 ZIP；仅对匹配源码和受支持坐标提供近似双向定位。':'本次未返回 SyncTeX。')+' 此 PDF 不进入 WASM 编译缓存。';
+   $('nativeInfo').textContent='原生结果已匹配当前工程。'+(result.hasSync?'原始 SyncTeX 保留在结果 ZIP；仅对匹配源码和受支持坐标提供近似双向定位。':'本次未返回 SyncTeX。')+(result.auxiliaryInfo?' 构建辅助记录 '+result.auxiliaryInfo.files+' 个文件，省略 '+result.auxiliaryInfo.omitted+' 个；仅供检查，不可作为编译输入。':'')+' 此 PDF 不进入 WASM 编译缓存。';
   }else{status('已导入原生编译失败记录：'+result.status+'，退出码 '+result.exitCode+'。');$('nativeInfo').textContent='原生失败记录已匹配当前工程；请核对日志后重新编译。'}
 }
 $('nativeImport').onchange=async()=>{
  const file=$('nativeImport').files?.[0];$('nativeImport').value='';
  if(!file||active||ioBusy)return;
- if(file.size>114*1024*1024){status('原生结果 ZIP 超限。');return}
+ if(file.size>124*1024*1024){status('原生结果 ZIP 超限。');return}
  if(!confirm('仅导入来自您信任的本机原生编译器的结果 ZIP。工程摘要能核对输入一致性，但不是签名，也不能证明文件来源。继续？'))return;
  ioBusy=true;setBusy(true);
  try{

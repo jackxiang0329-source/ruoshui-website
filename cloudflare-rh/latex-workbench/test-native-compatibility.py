@@ -204,6 +204,12 @@ def compile_and_check(image, label, engine, data, tokens, pages=None):
                 assert "rhmath-private-probe.sty" in log and "rhmath-test" in log, log[-5000:]
             if label.startswith("index-"):
                 assert result["indexMode"] == label.removeprefix("index-") and result["xindyVerified"], result
+            with zipfile.ZipFile(io.BytesIO(z.read("auxiliary.zip"))) as auxiliary:
+                assert "main.aux" in auxiliary.namelist(), auxiliary.namelist()
+                assert result["auxiliaryRecord"]["files"] == len(auxiliary.namelist()), result
+                assert not any(name.endswith(".tex") for name in auxiliary.namelist())
+                if label.startswith("index-"):
+                    assert "main.ind" in auxiliary.namelist()
             pdf = z.read("main.pdf")
             text = subprocess.check_output(["pdftotext", "-enc", "UTF-8", "-", "-"], input=pdf, timeout=90).decode("utf-8")
             compact = "".join(text.split())

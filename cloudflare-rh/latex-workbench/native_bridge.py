@@ -14,7 +14,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit
 
 MAX_INPUT = 22 * 1024 * 1024
-MAX_OUTPUT = 114 * 1024 * 1024
+MAX_OUTPUT = 124 * 1024 * 1024
 ENGINES = {"pdflatex", "xelatex", "lualatex"}
 MAIN = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,230}\.tex\Z")
 IMAGE = re.compile(r"sha256:[a-f0-9]{64}\Z")
