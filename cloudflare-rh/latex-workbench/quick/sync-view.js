@@ -1,14 +1,14 @@
 // Optional local canvas for genuine point-record-based SyncTeX navigation.
-import {decodeSync,parseSync,forwardPoint,reversePoint} from './synctex.mjs';
+import {decodeSync,parseSync,createSyncIndex,nextForwardHit} from './synctex.mjs';
 import {standardPage,previewGeometry,previewPage} from './busytex-contract.mjs';
 import {bindPdfNavigation} from './pdf-navigation.mjs';
 import {restoreCompilePaths} from './compile-root.mjs';
 import workerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url';
 export function bindSyncView({root,canvas,info,prev,next,forward,pageInput,pageGo,zoom,pointInfo,navigationControls,onSource,currentSource,onPreviewFailure=()=>{}}){
- let generation=0,renderSeq=0,loading=null,doc=null,rendering=null,points=[],page=1,marker=null,zoomLevel=1;
- const navigation=bindPdfNavigation({...navigationControls,go:n=>{if(doc&&previewPage(n,doc.numPages)!==null){page=n;marker=null;void draw()}}});
+ let generation=0,renderSeq=0,loading=null,doc=null,rendering=null,points=[],index=null,match=null,page=1,marker=null,zoomLevel=1;
+ const navigation=bindPdfNavigation({...navigationControls,go:n=>{if(doc&&previewPage(n,doc.numPages)!==null){page=n;marker=null;match=null;void draw()}}});
  function buttons(){prev.disabled=!doc||page<=1;next.disabled=!doc||page>=doc.numPages;forward.disabled=!doc||!points.length;pageInput.disabled=!doc;pageGo.disabled=!doc;zoom.disabled=!doc;pageInput.value=doc?String(page):'';pageInput.max=doc?String(doc.numPages):'1'}
- function clear(){navigation.reset();generation++;renderSeq++;try{rendering?.cancel()}catch{}rendering=null;const old=loading;loading=null;doc=null;points=[];page=1;marker=null;zoomLevel=1;zoom.value='1';pointInfo.textContent='';canvas.replaceChildren();root.hidden=true;info.textContent='';buttons();if(old)void old.destroy().catch(()=>{})}
+ function clear(){navigation.reset();generation++;renderSeq++;try{rendering?.cancel()}catch{}rendering=null;const old=loading;loading=null;doc=null;points=[];index=null;match=null;page=1;marker=null;zoomLevel=1;zoom.value='1';pointInfo.textContent='';canvas.replaceChildren();root.hidden=true;info.textContent='';buttons();if(old)void old.destroy().catch(()=>{})}
  async function draw(){
   if(!doc)return;const g=generation,r=++renderSeq,current=doc,n=page;try{rendering?.cancel()}catch{}buttons();info.textContent='正在渲染第 '+n+' / '+current.numPages+' 页…';
   let pdfPage,localTask;
@@ -20,8 +20,8 @@ export function bindSyncView({root,canvas,info,prev,next,forward,pageInput,pageG
    // Only standard unrotated, zero-origin pages have this coordinate mapping.
    const supported=standardPage(pdfPage)&&points.length>0;
    if(supported&&marker?.page===n){const ctx=sheet.getContext('2d');ctx.strokeStyle='#d12626';ctx.lineWidth=2;ctx.beginPath();ctx.arc(marker.x*scale,marker.y*scale,8,0,2*Math.PI);ctx.stroke()}
-   sheet.ondblclick=e=>{if(!supported||g!==generation||r!==renderSeq)return;const rect=sheet.getBoundingClientRect();if(!rect.width||!rect.height)return;const x=(e.clientX-rect.left)*sheet.width/rect.width/scale,y=(e.clientY-rect.top)*sheet.height/rect.height/scale;const p=reversePoint(points,n,x,y);if(!p){info.textContent='附近没有可识别的源码点，请尝试双击文字基线附近。';return}onSource(p);info.textContent='近似定位：'+p.path+':'+p.line+' · PDF 第 '+n+' 页'};
-   canvas.replaceChildren(sheet);info.textContent='PDF 预览：第 '+n+' / '+current.numPages+' 页';if(marker?.page===n&&supported)info.textContent+=' · 已定位 '+marker.path+':'+marker.line;if(points.length&&!supported)info.textContent+='（此页非标准坐标，定位已关闭）';
+   sheet.ondblclick=e=>{if(!supported||g!==generation||r!==renderSeq)return;const rect=sheet.getBoundingClientRect();if(!rect.width||!rect.height)return;const x=(e.clientX-rect.left)*sheet.width/rect.width/scale,y=(e.clientY-rect.top)*sheet.height/rect.height/scale;const p=index?.reverse(n,x,y);if(!p){info.textContent='附近没有可识别的源码点，请尝试双击文字基线附近。';return}onSource(p);info.textContent='近似定位：'+p.path+':'+p.line+' · PDF 第 '+n+' 页'};
+   canvas.replaceChildren(sheet);info.textContent='PDF 预览：第 '+n+' / '+current.numPages+' 页';if(marker?.page===n&&supported)info.textContent+=' · 已定位 '+marker.path+':'+marker.line+(match?.total>1?'（命中 '+match.ordinal+'/'+match.total+'；再次点击源码定位查看下一页）':'');if(points.length&&!supported)info.textContent+='（此页非标准坐标，定位已关闭）';
   }catch(e){if(g===generation&&r===renderSeq){info.textContent='定位预览失败：'+e.message;onPreviewFailure();}}finally{if(rendering===localTask)rendering=null;try{pdfPage?.cleanup()}catch{}}
  }
  async function open(pdf,sync,plan){
@@ -32,16 +32,16 @@ export function bindSyncView({root,canvas,info,prev,next,forward,pageInput,pageG
    const opened=await loading.promise;if(g!==generation)return;doc=opened;navigation.attach(opened);buttons();await draw();
    if(g!==generation)return;
    if(!sync){pointInfo.textContent='未返回 SyncTeX；分页、缩放及下载不受影响。';return}
-   try{const text=await decodeSync(sync);if(g!==generation)return;points=restoreCompilePaths(parseSync(text,plan.enginePaths,plan.engineMain),plan).filter(p=>p.page<=doc.numPages);if(!points.length)throw Error('没有匹配 PDF 页码的定位记录。');pointInfo.textContent='已解析 SyncTeX 定位记录（近似点定位）。';buttons();await draw()}
-   catch(e){if(g===generation){points=[];buttons();pointInfo.textContent='SyncTeX 定位不可用：'+e.message+'；PDF 预览及原文件下载不受影响。'}}
+   try{const text=await decodeSync(sync);if(g!==generation)return;points=restoreCompilePaths(parseSync(text,plan.enginePaths,plan.engineMain),plan).filter(p=>p.page<=doc.numPages);if(!points.length)throw Error('没有匹配 PDF 页码的定位记录。');index=createSyncIndex(points);pointInfo.textContent='已解析 SyncTeX 定位记录（近似点定位）。';buttons();await draw()}
+   catch(e){if(g===generation){points=[];index=null;match=null;buttons();pointInfo.textContent='SyncTeX 定位不可用：'+e.message+'；PDF 预览及原文件下载不受影响。'}}
   }catch(e){if(g===generation){info.textContent='PDF 内置预览不可用：'+e.message+'；已提供浏览器原生预览及下载。';onPreviewFailure();doc=null;const failed=loading;loading=null;if(failed)void failed.destroy().catch(()=>{});buttons()}}
  }
 
- prev.onclick=()=>{if(doc&&page>1){marker=null;page--;void draw()}};
- next.onclick=()=>{if(doc&&page<doc.numPages){marker=null;page++;void draw()}};
- function go(){if(!doc)return;const n=previewPage(pageInput.value,doc.numPages);if(n===null){info.textContent='请输入有效页码：1—'+doc.numPages;return}page=n;marker=null;void draw()}
+ prev.onclick=()=>{if(doc&&page>1){marker=null;match=null;page--;void draw()}};
+ next.onclick=()=>{if(doc&&page<doc.numPages){marker=null;match=null;page++;void draw()}};
+ function go(){if(!doc)return;const n=previewPage(pageInput.value,doc.numPages);if(n===null){info.textContent='请输入有效页码：1—'+doc.numPages;return}page=n;marker=null;match=null;void draw()}
  pageGo.onclick=go;pageInput.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();go()}});
  zoom.onchange=()=>{zoomLevel=Number(zoom.value)||1;void draw()};
- forward.onclick=()=>{if(!doc||!points.length)return;const {path,line}=currentSource(),p=forwardPoint(points,path,line);if(!p){info.textContent='当前源码行没有准确匹配的 SyncTeX 点，请选择实际排版的正文行。';return}page=p.page;marker=p;void draw()};
+ forward.onclick=()=>{if(!doc||!points.length)return;const {path,line}=currentSource(),hit=nextForwardHit(index,path,line,marker,doc.numPages);if(!hit){marker=null;match=null;info.textContent='当前源码行没有准确匹配的 SyncTeX 点，请选择实际排版的正文行。';return}match=hit;page=hit.point.page;marker=hit.point;void draw()};
  buttons();return {clear,open};
 }
