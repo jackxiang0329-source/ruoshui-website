@@ -260,6 +260,28 @@ http {{
                 with gateway.lock:
                     assert gateway.current is None
                 print("PASS real HTTPS running container cancellation and release", flush=True)
+                # Repeat cancellation through the new chapter-specific route.
+                page.locator("#extras").set_input_files([
+                    {"name": "loop.tex", "mimeType": "text/plain",
+                     "buffer": br"\loop\typeout{PrivateChapterLiveMarker}\iftrue\repeat"},
+                ])
+                page.locator("#source").fill("\n".join([r"\documentclass{book}",
+                    r"\begin{document}", r"\include{loop}", r"\end{document}"]))
+                page.locator("#nativeChapterPath").fill("loop")
+                page.locator("#privateChapterRun").click()
+                expect(page.locator("#privateNativeCancel")).to_be_enabled(timeout=30000)
+                expect(page.locator("#privateNativeLog")).to_contain_text("PrivateChapterLiveMarker", timeout=90000)
+                assert len(containers(True)-before) == 1
+                page.locator("#privateNativeCancel").click()
+                expect(page.locator("#nativeChapterInfo")).to_contain_text("服务已确认取消", timeout=60000)
+                expect(page.locator("#privateChapterRun")).to_be_enabled(timeout=10000)
+                expect(page.locator("#nativeChapterPdf")).to_be_disabled()
+                expect(page.locator("#nativeChapterArchive")).to_be_disabled()
+                with gateway.lock:
+                    assert gateway.current is None
+                assert containers() == before
+                print("PASS real HTTPS chapter cancellation and release", flush=True)
+
                 browser.close()
     finally:
         gateway.shutdown()
