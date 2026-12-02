@@ -660,6 +660,35 @@ export function parseNativePackageCatalog(bytes){
  packages.sort((a,b)=>a.name<b.name?-1:a.name>b.name?1:0);
  return {schema:1,release:'2026',scheme:'scheme-full',imageId:r.imageId,tlpdbSha256:r.tlpdbSha256,packages};
 }
+// A missing file can already belong to a registered package. Only the
+// exact same installed database may corroborate this; never infer a package
+// name from a filename, and never trigger tlmgr from a compilation report.
+export function nativeMissingPackageReview(deps,catalog){
+ const inv=deps?.packageInventory;
+ if(!deps?.missing?.length)return {status:'empty',rows:[],repairCandidates:[]};
+ if(!inv||inv.status!=='available')return {status:'unavailable',rows:[],repairCandidates:[]};
+ const matched=!!catalog&&catalog.tlpdbSha256===inv.tlpdbSha256;
+ const installed=matched?new Map(catalog.packages.map(p=>[p.name,p])):new Map();
+ const byFile=new Map((inv.missingCandidates||[]).map(row=>[row.file,row]));
+ const repairCandidates=new Set();
+ const rows=deps.missing.map(file=>{
+  const row=byFile.get(file),choices=row?.packages||[];
+  let status;
+  if(file.includes('/'))status='project-path';
+  else if(!row)status='no-evidence';
+  else if(!choices.length)status='unmapped';
+  else if(row.truncated||choices.length!==1)status='ambiguous';
+  else if(!matched)status='catalog-required';
+  else {
+   const p=choices[0],known=installed.get(p.name);
+   if(!known||known.revision!==p.revision)status='catalog-conflict';
+   else if(known.category!=='Package'||/^(?:scheme-|collection-|00texlive)/i.test(known.name))status='not-individual';
+   else {status='registered-candidate';repairCandidates.add(p.name)}
+  }
+  return {file,status,packages:choices.map(p=>({name:p.name,revision:p.revision}))};
+ });
+ return {status:matched?'matched':catalog?'different-database':'catalog-required',rows,repairCandidates:[...repairCandidates].sort()};
+}
 export function searchNativePackages(catalog,query,category='',offset=0){
  if(typeof category!=='string'||!Number.isSafeInteger(offset)||offset<0)throw Error('宏包查询参数无效。');
  const q=String(query).trim().toLowerCase().slice(0,256);
