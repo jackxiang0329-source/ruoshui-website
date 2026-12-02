@@ -345,3 +345,53 @@ export function searchNativeFonts(catalog,query,scope='all',offset=0){
  if(scope==='all'||scope==='fontconfig')for(const f of catalog.fontconfigFaces)add('fontconfig',f.family,f.style+' · '+f.file+' · face '+f.index);
  return {rows,total};
 }
+
+
+// Standalone original XeLaTeX font proof; never interpolate arbitrary TeX.
+const sampleProfiles={
+ chinese:{font:'FandolSong-Regular.otf',points:[0x4e2d,0x6587,0x6570,0x5b66,0x9ad8,0x7b49,0x6574,0x6570]},
+ sans:{font:'FandolHei-Regular.otf',points:[0x4e2d,0x6587,0x6570,0x5b66,0x5b9a,0x7406]},
+ math:{font:'latinmodern-math.otf',points:[0x3b1,0x2211,0x222b,0x221a,0x2200,0x2208,0x2264,0x1d538]},
+ termes:{font:'texgyretermes-math.otf',points:[0x3b1,0x2211,0x222b,0x221a,0x2200,0x2208,0x2264,0x1d538]}
+};
+export function nativeFontSample(profile,extra=''){
+ if(!Object.hasOwn(sampleProfiles,profile))throw Error('不支持的字体样张类型。');
+ if(typeof extra!=='string'||extra.length>1024)throw Error('附加字符超出限额。');
+ const {font,points}=sampleProfiles[profile],all=new Set(points);
+ for(const token of extra.trim().split(/[\s,，]+/).filter(Boolean)){
+  if(!/^U\+[0-9A-Fa-f]{4,6}$/.test(token))throw Error('附加字符须使用 U+XXXX Unicode 码位。');
+  const n=parseInt(token.slice(2),16);
+  if(n<32||n>0x10ffff||(n>=0xd800&&n<=0xdfff)||n===0xfffd)throw Error('无效 Unicode 码位。');
+  all.add(n);if(all.size>64)throw Error('最多测试 64 个不同码位。');
+ }
+ const math=profile==='math'||profile==='termes';
+ const rows=[...all].map(n=>{
+  const hex=n.toString(16).toUpperCase().padStart(4,'0');
+  // Hex digits are the only variable TeX tokens. \iffontchar tests the selected
+  // native face, not font fallback or glyph shaping.
+  return '\\RHCheck{'+hex+'}';
+ });
+ const lines=[
+ '% !TeX program = xelatex',
+ '\\documentclass[11pt]{article}',
+ '\\usepackage[a4paper,margin=25mm]{geometry}',
+ '\\usepackage{fontspec}',
+ ...(math?['\\usepackage{unicode-math}','\\setmathfont{'+font+'}']:[]),
+ '\\newfontface\\RHProbe{'+font+'}',
+ '\\newcommand{\\RHCheck}[1]{%',
+ '  \\noindent\\texttt{U+#1}\\quad%',
+ '  {\\RHProbe\\iffontchar\\font"#1\\relax%',
+ '    \\char"#1\\relax\\quad\\normalfont PRESENT%',
+ '    \\typeout{RHMathFontCoverage: U+#1 PRESENT}%',
+ '  \\else\\normalfont MISSING%',
+ '    \\typeout{RHMathFontCoverage: U+#1 MISSING}%',
+ '  \\fi}\\par}',
+ '\\begin{document}',
+ '\\section*{RHMath Font Coverage}',
+ '\\noindent Font file: \\texttt{'+font+'}\\par',
+ '\\noindent Single-face glyph availability, not shaping or print certification.\\par\\medskip',
+ ...(math?['\\[\\int_0^1 x^2\\,dx=\\frac13,\\qquad \\sum_{k=1}^{n}k=\\frac{n(n+1)}2\\]']:[]),
+ ...rows,'\\end{document}',''
+ ];
+ return lines.join('\n');
+}
