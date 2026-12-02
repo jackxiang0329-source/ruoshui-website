@@ -353,8 +353,8 @@ for(const bad of [[...largeEntries,['main.aux',enc.encode('old')]], [...largeEnt
 await assert.rejects(()=>prepareNativeArchive(bigZip(largeEntries),'chapters/chapter0.tex','xelatex',hash));
 const lockHash='a'.repeat(64);
 const manifest=enc.encode(JSON.stringify({schema:1,minted:true,tlpdbSha256:lockHash}));
-const locked=await prepareNativeArchive(bigZip([...largeEntries,['rhmath-native-build.json',manifest]]),'main.tex','xelatex',hash);
-assert.equal(locked.expected.minted,true);assert.equal(locked.expected.tlpdbSha256,lockHash);
+const largeLocked=await prepareNativeArchive(bigZip([...largeEntries,['rhmath-native-build.json',manifest]]),'main.tex','xelatex',hash);
+assert.equal(largeLocked.expected.minted,true);assert.equal(largeLocked.expected.tlpdbSha256,lockHash);
 await assert.rejects(()=>prepareNativeArchive(bigZip([...largeEntries,['rhmath-native-build.json',manifest]]),'main.tex','latex-dvips',hash));
 await assert.rejects(()=>prepareNativeArchive(bigZip([largeEntries[0],...Array.from({length:2048},(_,i)=>['f'+i+'.tex',enc.encode('x')])]),'main.tex','xelatex',hash));
 console.log('Large native ZIP direct acceptance passed.');
