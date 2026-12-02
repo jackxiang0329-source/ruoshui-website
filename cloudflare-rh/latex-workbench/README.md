@@ -267,3 +267,13 @@ XeLaTeX/LuaLaTeX 按需编译在原健康接口和 article.cls 检查之后，�
 
 ### 真实三引擎通过与专业编辑器冲突修复
 2026-12-02 高级版运行 46780216430 的独立 smoke 已实际生成并验证 pdfLaTeX、XeLaTeX、LuaLaTeX 的 PDF 和错误源码拒绝；editor/full 均报告 `Config merge conflict for field override`。锁定的 TeXlyre 上游 LanguageExtension 使用 `latex({enableAutocomplete:false})` 避免语言包与应用重复设置 override；RHMath 现采用相同公开选项，保留自己的工程补全。新增独立 book 模式复用原 combined 测试，验证两种 Unicode 引擎、中文跨章公式、Biber 及 MakeIndex 内容；允许需人工复核的布局警告，未宣称合格全文编译。主站运行 46781036554 的完整资源挂载仍报 `internal error; cannot read font names`；两个运行环境仍独立，未将高级版成功等同主站成功。Cloudflare 授权尚缺失。
+
+
+## 原生 TeX Live 2026 全量编译通道（管理员本机实验）
+浏览器 WASM 的宏包、字体、程序与内存限制无法保证完全替代原生 TeX Live。本目录新增独立 native_job.py / Dockerfile.native，使用 Island of TeX 的全量镜像（默认 latest，非不可变；构建必须实际核对三引擎 TeX Live 2026 版本、scheme-full 安装标记、latexmk、Biber、BibTeX、MakeIndex、kpsewhich；版本不匹配即失败）。生产应由管理员审计并以 --build-arg TEXLIVE_IMAGE=镜像@sha256:摘要 固定镜像。scheme-full 标记不等同于逐个宏包实测。镜像不放入 Cloudflare Pages。
+仅限受信任的本机稿件；不提供 HTTP API、不绑定端口、不挂载 Docker socket、宿主项目或密钥。输入为 ZIP stdin，输出为独立结果 ZIP stdout。编译禁用 shell escape 与用户 latexmkrc，容器禁用网络、非 root、只读根文件系统、临时工作区、资源限制。Docker 不是敌对多租户的绝对隔离边界，LuaTeX 等仍能执行代码；开放上传前需要专门沙箱、认证、配额、清理、审计及独立安全测试。主文件使用 ASCII 安全相对路径，支持 UTF-8 附件名；压缩 ZIP 100 MiB、展开 250 MiB、单文件 64 MiB、4096 项；拒绝遍历、符号链接、重复和陈旧辅助文件。超时 1–600 秒，编译 PDF、最终 log、构建 log、SyncTeX 和结果 JSON 分离，不仅以 PDF 存在判定。未解析引用/缺字等标记 review；不认证数学正确性或版式。外部程序、shell escape、其他格式、系统字体与任意自定义构建尚未开放。
+运行（在本目录）：
+    docker build -f Dockerfile.native -t rhmath-native-2026 .
+    docker run --rm -i --network none --read-only --cap-drop ALL --security-opt no-new-privileges --pids-limit 128 --memory 3g --cpus 2 --tmpfs /work:rw,nosuid,nodev,noexec,size=1g,mode=1777 --tmpfs /tmp:rw,nosuid,nodev,noexec,size=256m,mode=1777 rhmath-native-2026 --engine xelatex --main main.tex --timeout 600 < project.zip > result.zip
+
+新的原生 CI 独立于 WASM/生产凭据，验证三引擎实际 PDF 与中文联合书稿、Biber、MakeIndex 文本；未通过前不宣称 2026 原生验收成功。暂未接入网页，下一步依据实测结果设计受控服务协议。
