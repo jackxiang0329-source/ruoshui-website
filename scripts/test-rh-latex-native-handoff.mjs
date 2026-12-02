@@ -567,3 +567,38 @@ await assert.rejects(()=>planNativeReferenceMove(refMoveBadUtf8,'main.tex','xela
 const refMoveTooMany=zipSync(Object.fromEntries([['main.tex',enc.encode('\\input{chapters/old}\n'.repeat(501))],...refMoveFixture.slice(1)]),{level:0});
 await assert.rejects(()=>planNativeReferenceMove(refMoveTooMany,'main.tex','xelatex','chapters/old.tex','new.tex'),/500/);
 console.log('Large archive literal reference move plan passed.');
+
+
+const {locateLargeSync,sourceLineRange,sourceLine:largeSourceLine,nativeSyncText}=await import('../cloudflare-rh/src/latex-sync.js');
+const {forwardPoint:largeForwardPoint,reversePoint:largeReversePoint}=await import('../cloudflare-rh/latex-workbench/quick/synctex.mjs');
+const {gzipSync:largeSyncGzip}=await import('node:zlib');
+const largeSyncFixture=[
+ 'SyncTeX Version:1','Input:1:/work/project/./main.tex','Input:2:/work/project/chapters/one.tex',
+ 'Input:3:/work/project/chapters/two.tex','Input:4:/external/chapters/two.tex',
+ 'Input:5:/work/project/figures/raw.pdf','Output:pdf','Magnification:1000','Unit:1','X Offset:0','Y Offset:0',
+ 'Content:','{1','x2,2:18422144,9853921','x4,2:18500000,9853921','x5,1:18000000,9800000','}1',
+ '{2','x3,2:18211807,9983353','}2'
+].join('\n');
+const largeSyncCatalog={files:[{path:'main.tex',readable:true},{path:'chapters/one.tex',readable:true},{path:'chapters/two.tex',readable:true},{path:'figures/raw.pdf',readable:false}]};
+const largeSyncDecoded=await nativeSyncText(largeSyncGzip(enc.encode(largeSyncFixture)));
+assert.equal(largeSyncDecoded.raw,largeSyncFixture);
+const largeSyncLocations=locateLargeSync(largeSyncDecoded.raw,largeSyncCatalog,'main.tex','xelatex');
+assert.deepEqual(largeSyncLocations.paths,['chapters/one.tex','chapters/two.tex']);
+assert.equal(largeSyncLocations.points.length,2);
+for(const [path,page] of [['chapters/one.tex',1],['chapters/two.tex',2]]){
+ const hit=largeForwardPoint(largeSyncLocations.points,path,2);
+ assert.equal(hit.page,page);
+ assert.equal(largeReversePoint(largeSyncLocations.points,page,hit.x,hit.y).path,path);
+}
+assert.equal(locateLargeSync(largeSyncFixture,largeSyncCatalog,'main.tex','latex-dvips').points.length,0);
+assert.equal(locateLargeSync(largeSyncFixture.replace('Unit:1','Unit:2'),largeSyncCatalog,'main.tex','xelatex').points.length,0);
+assert.equal(locateLargeSync(largeSyncFixture,largeSyncCatalog,'missing.tex','xelatex').points.length,0);
+assert.equal(locateLargeSync(null,largeSyncCatalog,'main.tex','xelatex').points.length,0);
+assert.equal(locateLargeSync(largeSyncFixture.replace('Input:4:/external/chapters/two.tex','Input:4:/external/main.tex'),largeSyncCatalog,'main.tex','xelatex').points.length,0);
+assert.deepEqual(sourceLineRange('甲\r\n乙\n',1),{start:0,end:1});
+assert.deepEqual(sourceLineRange('甲\r\n乙\n',2),{start:3,end:4});
+assert.equal(largeSourceLine('甲\r\n乙\n',3),2);
+assert.equal(sourceLineRange('x',2),null);
+assert.equal(sourceLineRange('x',0),null);
+assert.equal(largeReversePoint(largeSyncLocations.points,1,0,0),null);
+console.log('Large project snapshot SyncTeX mapping passed.');
