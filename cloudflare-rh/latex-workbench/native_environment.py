@@ -17,14 +17,14 @@ def native_font_catalog(image):
     command[-6:] = ["--font-catalog"]
     try:
         raw = subprocess.check_output(command, stdin=subprocess.DEVNULL, timeout=300)
-        if len(raw) > 16 * 1024 * 1024:
+        if len(raw) > 32 * 1024 * 1024:
             raise ValueError("Oversized native font catalog")
         report = json.loads(raw)
         if (not isinstance(report, dict) or report.get("schema") != 1
                 or report.get("release") != "2026"
                 or not isinstance(report.get("texliveFiles"), list)
                 or not isinstance(report.get("fontconfigFaces"), list)
-                or len(report["texliveFiles"]) > 8192 or len(report["fontconfigFaces"]) > 8192):
+                or len(report["texliveFiles"]) > 32768 or len(report["fontconfigFaces"]) > 8192):
             raise ValueError("Invalid native font catalog")
         return {"imageId": image, **report}
     finally:
