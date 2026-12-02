@@ -41,6 +41,8 @@ on:
       - 'cloudflare-rh/src/latex-large-persistence.js'
       - 'scripts/test-rh-latex-native-handoff.mjs'
       - 'scripts/test-rh-private-native-recovery.mjs'
+      - 'scripts/test-rh-private-native-journal.mjs'
+      - 'cloudflare-rh/src/latex-private-journal.js'
       - 'cloudflare-rh/latex-workbench/test_native_job.py'
       - 'cloudflare-rh/latex-workbench/Dockerfile.native'
       - '.github/workflows/rhmath-native-2026-job.yml'
@@ -283,6 +285,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: node scripts/test-rh-latex-native-handoff.mjs
       - run: node scripts/test-rh-private-native-recovery.mjs
+      - run: node scripts/test-rh-private-native-journal.mjs
       - run: node scripts/build-rh-latex.mjs dist-rh-latex
       - name: Real local browser to native container acceptance
         run: |
