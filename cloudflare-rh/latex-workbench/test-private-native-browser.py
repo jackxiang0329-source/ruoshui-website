@@ -579,7 +579,58 @@ http {{
                 with gateway.lock:
                     assert gateway.current is None
                 print("PASS private native network interruption, bounded retry and same-job recovery", flush=True)
+
+                # Persist before upload, survive refresh and close, and do not
+                # store the credential or manuscript. A second page must honor
+                # the same-origin exclusive Web Lock.
+                stopped_requests.clear()
+                cache_page.route(status_pattern, interrupt_status)
+                cache_page.locator("#nativeLargeRun").click()
+                expect(cache_page.locator("#privateNativeRecovery")).to_be_visible(timeout=60000)
+                expect(cache_page.locator("#privateNativeRecover")).to_be_enabled()
+                assert len(cache_submits) == 5 and len(stopped_requests) == 5
+                cache_page.unroute(status_pattern, interrupt_status)
+                journal = cache_page.evaluate("JSON.parse(localStorage.getItem('rhmath-private-task-v1'))")
+                assert set(journal) == {"schema", "jobId", "createdAt", "releaseOnly", "expected"}
+                assert set(journal["expected"]) == {"main", "engine", "projectSha256"}
+                assert TOKEN not in json.dumps(journal) and not journal["releaseOnly"]
+                cache_page.reload(wait_until="domcontentloaded")
+                expect(cache_page.locator("#privateNativeRecovery")).to_be_visible(timeout=30000)
+                expect(cache_page.locator("#privateNativeToken")).to_have_value("")
+                expect(cache_page.locator("#privateNativeRecoveryInfo")).to_contain_text(journal["jobId"])
+
+                resumed = context.new_page()
+                resumed.on("request", lambda req: cache_submits.append(req.url)
+                           if req.url.endswith(PREFIX + "submit") else None)
+                resumed.goto(origin+"/latex.html", wait_until="domcontentloaded")
+                expect(resumed.locator("#privateNativeRecovery")).to_be_visible(timeout=30000)
+                resumed.locator("#privateNativeToken").fill(TOKEN)
+                cache_page.evaluate("""() => {
+                  window.journalHeld = false;
+                  window.journalDone = navigator.locks.request('rhmath-private-task-v1', async () => {
+                    window.journalHeld = true;
+                    await new Promise(resolve => window.releaseJournal = resolve);
+                  });
+                }""")
+                cache_page.wait_for_function("window.journalHeld === true")
+                resumed.locator("#privateNativeRecover").click()
+                expect(resumed.locator("#privateNativeInfo")).to_contain_text("其他标签页正在操作", timeout=10000)
+                # Closing the owner page releases the browser lock.
                 cache_page.close()
+                expect(resumed.locator("#privateNativeRecover")).to_be_enabled()
+                with resumed.expect_download(timeout=240000) as resumed_download:
+                    resumed.locator("#privateNativeRecover").click()
+                with zipfile.ZipFile(resumed_download.value.path()) as resumed_zip:
+                    resumed_text = subprocess.check_output(["pdftotext", "-", "-"], input=resumed_zip.read("main.pdf")).decode("utf-8")
+                    assert "RHMathPrivateCacheProbe" in resumed_text
+                expect(resumed.locator("#privateNativeRecovery")).to_be_hidden(timeout=30000)
+                assert resumed.evaluate("localStorage.getItem('rhmath-private-task-v1')") is None
+                assert len(cache_submits) == 5
+                resumed.close()
+                with gateway.lock:
+                    assert gateway.current is None
+                assert containers() == before
+                print("PASS persistent task journal survives refresh and close, exclusive lock and verified download", flush=True)
                 with gateway.lock:
                     assert gateway.current is None
                 assert containers() == before
