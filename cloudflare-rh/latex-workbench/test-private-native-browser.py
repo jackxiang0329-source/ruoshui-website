@@ -631,6 +631,80 @@ http {{
                     assert gateway.current is None
                 assert containers() == before
                 print("PASS persistent task journal survives refresh and close, exclusive lock and verified download", flush=True)
+
+                # Real staged upload: retain first 1 MiB, fail the next chunk
+                # five times, reload and reselect the exact same ZIP.
+                chunk_page = context.new_page()
+                chunk_page.on("dialog", lambda dialog: dialog.accept())
+                chunk_page.goto(origin+"/latex.html", wait_until="domcontentloaded")
+                expect(chunk_page.locator("#privateNativeChunks")).to_be_enabled(timeout=30000)
+                chunk_page.locator("#privateNativeToken").fill(TOKEN)
+                chunk_page.locator("#privateNativeChunks").check()
+                chunk_page.locator("#nativeLargeZip").evaluate(
+                    "(node)=>{for(let p=node.parentElement;p;p=p.parentElement)if(p.tagName==='DETAILS')p.open=true}")
+                chunk_payload = io.BytesIO()
+                with zipfile.ZipFile(chunk_payload, "w", zipfile.ZIP_STORED) as z:
+                    z.writestr("main.tex", r"\documentclass{article}\begin{document}RHMathChunkResumeProbe\end{document}")
+                    z.writestr("assets/notes.txt", b"A" * (2*1024*1024))
+                chunk_bytes = chunk_payload.getvalue()
+                chunk_page.locator("#nativeLargeZip").set_input_files(
+                    {"name":"chunk.zip","mimeType":"application/zip","buffer":chunk_bytes})
+                chunk_actions = []
+                def observe_chunk(req):
+                    if PREFIX in req.url and req.method == "POST":
+                        chunk_actions.append((req.url.rsplit("/",1)[-1],req.headers.get("x-rhmath-offset")))
+                chunk_page.on("request", observe_chunk)
+                def stop_after_first(route):
+                    if route.request.headers.get("x-rhmath-offset") == "0":
+                        route.continue_()
+                    else:
+                        route.abort("failed")
+                chunk_pattern = "**/rhmath-private-native/upload-chunk"
+                chunk_page.route(chunk_pattern, stop_after_first)
+                chunk_page.locator("#nativeLargeRun").click()
+                expect(chunk_page.locator("#privateNativeRecovery")).to_be_visible(timeout=90000)
+                expect(chunk_page.locator("#privateNativeRecover")).to_be_enabled()
+                with gateway.lock:
+                    assert gateway.current is None
+                    assert len(gateway.upload.data) == 1024*1024
+                assert chunk_actions.count(("upload-start",None)) == 1
+                assert chunk_actions.count(("upload-chunk","0")) == 1
+                assert chunk_actions.count(("upload-chunk",str(1024*1024))) == 5
+                chunk_page.unroute(chunk_pattern, stop_after_first)
+                chunk_journal = chunk_page.evaluate("JSON.parse(localStorage.getItem('rhmath-private-task-v1'))")
+                assert set(chunk_journal["upload"]) == {"size","sha256"}
+                assert chunk_journal["upload"]["size"] == len(chunk_bytes)
+                chunk_page.reload(wait_until="domcontentloaded")
+                expect(chunk_page.locator("#privateNativeUploadResume")).to_be_visible(timeout=30000)
+                expect(chunk_page.locator("#privateNativeToken")).to_have_value("")
+                chunk_page.locator("#privateNativeToken").fill(TOKEN)
+                wrong_zip = bytearray(chunk_bytes)
+                wrong_zip[-1] ^= 1
+                chunk_page.locator("#privateNativeResumeZip").set_input_files(
+                    {"name":"wrong.zip","mimeType":"application/zip","buffer":bytes(wrong_zip)})
+                chunk_page.locator("#privateNativeRecover").click()
+                expect(chunk_page.locator("#privateNativeInfo")).to_contain_text("不完全一致",timeout=30000)
+                expect(chunk_page.locator("#privateNativeRecover")).to_be_enabled()
+                assert chunk_actions.count(("upload-chunk",str(1024*1024))) == 5
+                chunk_page.locator("#privateNativeResumeZip").set_input_files(
+                    {"name":"chunk.zip","mimeType":"application/zip","buffer":chunk_bytes})
+                with chunk_page.expect_download(timeout=240000) as chunk_download:
+                    chunk_page.locator("#privateNativeRecover").click()
+                with zipfile.ZipFile(chunk_download.value.path()) as result_zip:
+                    result_text = subprocess.check_output(["pdftotext","-","-"],input=result_zip.read("main.pdf")).decode("utf-8")
+                    assert "RHMathChunkResumeProbe" in result_text
+                expect(chunk_page.locator("#privateNativeRecovery")).to_be_hidden(timeout=30000)
+                assert chunk_actions.count(("upload-start",None)) == 1
+                assert chunk_actions.count(("upload-chunk","0")) == 1
+                assert chunk_actions.count(("upload-chunk",str(1024*1024))) == 6
+                assert chunk_actions.count(("upload-commit",None)) == 1
+                assert not any(a=="submit" for a,_ in chunk_actions)
+                with gateway.lock:
+                    assert gateway.current is None and gateway.upload is None
+                assert containers() == before
+                chunk_page.close()
+                print("PASS real staged upload, failed chunk retries, reload, wrong ZIP rejection and exact-offset resume",flush=True)
+
                 with gateway.lock:
                     assert gateway.current is None
                 assert containers() == before
