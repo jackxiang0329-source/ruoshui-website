@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {zipSync} from 'fflate';
-import {nativeTdsFile,nativeBuildConfig,nativeDependencySummary,nativeGraphicRow,nativeProjectCheck,nativeFingerprint,validateNativeResult,readNativeResult,nativeLocalOrigin,probeNativeLocal,compileNativeLocal,cancelNativeLocal,nativeLocalStatus,nativeCacheScope,createNativeCache} from '../cloudflare-rh/src/latex-native-handoff.js';
+import {nativeTdsFile,nativeBuildConfig,nativeDependencySummary,nativeGraphicRow,nativeProjectCheck,nativeFingerprint,validateNativeResult,readNativeResult,nativeLocalOrigin,probeNativeLocal,compileNativeLocal,cancelNativeLocal,nativeLocalStatus,nativeCacheIdentity,nativeCacheScope,createNativeCache} from '../cloudflare-rh/src/latex-native-handoff.js';
 const enc=new TextEncoder(),hash=async bytes=>createHash('sha256').update(bytes).digest('hex');
 const main=['main.tex',enc.encode('abc')],entries=[main,['章节.tex',enc.encode('x')]];
 assert.equal(await nativeFingerprint([main],hash),await hash(enc.encode('RHMath-native-project-v1\n6d61696e2e746578:3:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad\n')));
@@ -81,7 +81,21 @@ assert.deepEqual(validateNativeResult([...result(),['main.synctex.gz',syncBytes]
 assert.equal(validateNativeResult(result(),expected).sync,null);
 assert.throws(()=>validateNativeResult([...result(),['main.synctex.gz',new Uint8Array([1,2])]],expected),/SyncTeX/);
 
-const cache=createNativeCache(),scope=await nativeCacheScope(origin,token,hash);
+const identity={schema:1,instance:'a'.repeat(32),imageId:'sha256:'+'b'.repeat(64)};
+const cache=createNativeCache(),scope=await nativeCacheScope(origin,token,identity,hash);
+const identityJSON=JSON.stringify(identity);
+assert.deepEqual(await nativeCacheIdentity(origin,async(url,opts)=>{
+ assert.equal(url,origin+'/rhmath-native/cache-identity');
+ assert.equal(opts.method,'POST');assert.equal(opts.headers.Authorization,'Bearer '+token);
+ return new Response(identityJSON,{headers:{'Content-Type':'application/json','Content-Length':String(enc.encode(identityJSON).length)}});
+},token,signal),identity);
+assert.equal(await nativeCacheIdentity(origin,async()=>new Response(null,{status:403}),token,signal),null);
+assert.equal(await nativeCacheIdentity(origin,async()=>new Response(identityJSON,{headers:{'Content-Type':'application/json','Content-Length':'999'}}),token,signal),null);
+await assert.rejects(()=>nativeCacheScope(origin,token,null,hash),/缓存/);
+await compileNativeLocal(origin,async(url,opts)=>{
+ assert.equal(opts.headers['X-RHMath-Cache-Instance'],identity.instance);
+ return new Response(zipped,{headers:{'Content-Type':'application/zip','Content-Length':String(zipped.length)}});
+},token,zipped,expected,signal,jobId,identity);
 assert.equal(cache.lookup(scope,expected),null);
 assert.equal(cache.store(scope,expected,zipped,validateNativeResult(result(),expected),{reusable:true,warnings:[]}),true);
 const cached=cache.lookup(scope,expected);
@@ -90,7 +104,8 @@ cached[0]=0;
 assert.deepEqual(cache.lookup(scope,expected),zipped);
 assert.equal(cache.lookup(scope,expected,true),null);
 for(const other of [{...expected,engine:'lualatex'},{...expected,main:'other.tex'},{...expected,projectSha256:'0'.repeat(64)}])assert.equal(cache.lookup(scope,other),null);
-assert.equal(cache.lookup(await nativeCacheScope(origin,'y'.repeat(43),hash),expected),null);
+assert.equal(cache.lookup(await nativeCacheScope(origin,'y'.repeat(43),identity,hash),expected),null);
+for(const other of [{...identity,instance:'c'.repeat(32)},{...identity,imageId:'sha256:'+'d'.repeat(64)}])assert.equal(cache.lookup(await nativeCacheScope(origin,token,other,hash),expected),null);
 assert.equal(cache.store(scope,expected,zipped,validateNativeResult(result(),expected),{reusable:true,warnings:['版面溢出']}),false);
 assert.equal(cache.lookup(scope,expected),null);
 assert.equal(createNativeCache(22).store(scope,expected,zipped,validateNativeResult(result(),expected),{reusable:true,warnings:[]}),false);
