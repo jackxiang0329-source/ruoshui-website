@@ -872,7 +872,7 @@ function largeAutoReady(){return !!largeDraftRevision&&!!largeSavedFile&&largeSa
 function largeAutoEligible(){return $('nativeLargeAutoSave').checked&&largeAutoReady()&&largeUnsaved&&!largeDirty&&!active&&!ioBusy}
 function queueLargeAutosave(){if(largeAutosave?.schedule())$('nativeLargeAutoInfo').textContent='已应用修改，空闲 5 秒后自动保存。'}
 function stopLargeAutosave(message){largeAutosave?.cancel();$('nativeLargeAutoSave').checked=false;$('nativeLargeAutoInfo').textContent=message}
-function markLargeUnsaved(){largeUnsaved=true;resetLargeResult();queueLargeAutosave();refreshLargeCatalogControls()}
+function markLargeUnsaved(){if(largeSelectedFile())largeUnsaved=true;resetLargeResult();queueLargeAutosave();refreshLargeCatalogControls()}
 function refreshLargeCatalogControls(){
  const busy=!!active||ioBusy,enabled=!!largeCatalog&&!busy&&!largeDirty,selected=largePageRows.find(f=>f.path===$('nativeLargeFiles').value);
  for(const id of ['nativeLargeQuery','nativeLargeScope','nativeLargeFiles'])$(id).disabled=!enabled;
@@ -1056,7 +1056,7 @@ $('nativeLargeDraftDelete').onclick=async()=>{
   const saved=await loadLargeDraft();
   if(!saved){largeDraftRevision=null;info.textContent='尚无本机大型草稿。';return}
   if(!confirm('删除 '+saved.savedAt+' 的本机大型草稿？当前打开的工程不会删除。'))return;
-  await deleteLargeDraft(saved.revision);largeDraftRevision=null;largeSavedFile=null;stopLargeAutosave('本机草稿已删除；自动保存已关闭。');if(largeEdits.size)largeUnsaved=true;
+  await deleteLargeDraft(saved.revision);largeDraftRevision=null;largeSavedFile=null;stopLargeAutosave('本机草稿已删除；自动保存已关闭。');if(largeSelectedFile())largeUnsaved=true;
   info.textContent='已删除本机大型草稿；当前打开工程不变。';
  }catch(e){info.textContent='本机删除失败：'+e.message}
  finally{ioBusy=false;setBusy(false)}
