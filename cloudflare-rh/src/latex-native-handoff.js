@@ -38,11 +38,38 @@ export function nativeProjectCheck(entries,main,engine){
   if(/\.(?:aux|log|fls|fdb_latexmk|synctex|toc|xdv|bcf|lof|lot|out|idx|ind|ilg|blg|glo|gls|glg|acn|acr|alg)$/i.test(name)||/\.(?:synctex\.gz|run\.xml)$/i.test(name)||name.toLowerCase()===main.replace(/\.tex$/,'.pdf').toLowerCase())throw Error('请先移除陈旧编译产物：'+name);
  }
 }
-export async function nativeFingerprint(entries,hash=digest){
- const rows=[];
- for(const [name,bytes] of entries)rows.push(hex(encoder.encode(name))+':'+bytes.byteLength+':'+await hash(bytes)+'\n');
- return hash(encoder.encode('RHMath-native-project-v1\n'+rows.sort().join('')));
+export async function nativeFileSnapshot(entries,hash=digest){
+ const files=new Map(),rows=[];
+ for(const [name,bytes] of entries){
+  const sha=await hash(bytes);
+  files.set(name,{bytes:bytes.byteLength,sha});
+  rows.push(hex(encoder.encode(name))+':'+bytes.byteLength+':'+sha+'\n');
+ }
+ const projectSha256=await hash(encoder.encode('RHMath-native-project-v1\n'+rows.sort().join('')));
+ return {files,projectSha256};
 }
+export async function nativeFingerprint(entries,hash=digest){
+ return (await nativeFileSnapshot(entries,hash)).projectSha256;
+}
+
+// Recorder evidence is only a last-pass observation, never a permission
+// to skip a full build, even for files that were not observed.
+export function compareNativeSnapshots(previous,current,dependencies){
+ const observed=new Set((dependencies?.entries||[]).filter(e=>e.kind==='project').map(e=>e.path));
+ const coverage=dependencies?.recorder==='present'?(dependencies.omitted||dependencies.externalInputs?'partial':'observed'):'unavailable';
+ const rows=[],counts={added:0,modified:0,removed:0,observed:0,unobserved:0};
+ const names=new Set([...previous.files.keys(),...current.files.keys()]);
+ for(const path of [...names].sort()){
+  const a=previous.files.get(path),b=current.files.get(path);
+  const change=!a?'added':!b?'removed':a.sha!==b.sha||a.bytes!==b.bytes?'modified':null;
+  if(!change)continue;
+  const seen=observed.has(path);
+  counts[change]++;counts[seen?'observed':'unobserved']++;
+  if(rows.length<100)rows.push({path,change,observed:seen});
+ }
+ return {coverage,counts,rows,omitted:counts.added+counts.modified+counts.removed-rows.length};
+}
+
 function dependencyPath(path){
  return typeof path==='string'&&path.length>0&&path.normalize('NFC')===path&&!path.startsWith('/')&&!/[\x00-\x1f\x7f\\:*?"<>|]/.test(path)&&encoder.encode(path).length<=512&&path.split('/').length<=20&&path.split('/').every(p=>p&&p!=='.'&&p!=='..'&&!/[. ]$/.test(p)&&encoder.encode(p).length<=240);
 }
