@@ -900,7 +900,9 @@ def compile_job(data, main, engine, timeout, versions, root, env):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--audit", action="store_true")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--audit", action="store_true")
+    mode.add_argument("--environment-report", action="store_true")
     parser.add_argument("--engine", choices=ENGINES, default="xelatex")
     parser.add_argument("--main", default="main.tex")
     parser.add_argument("--timeout", type=int, default=180)
@@ -917,6 +919,14 @@ def main():
         versions = version_audit(env, audit)
         if args.audit:
             print(json.dumps(versions, ensure_ascii=False))
+            return
+        if args.environment_report:
+            inventory = package_inventory(installed_tlpdb(root, env), [])
+            if inventory["status"] != "available":
+                raise RuntimeError("Cannot audit the full installed TeX Live database")
+            print(json.dumps({"schema": 1, "release": "2026", "scheme": "scheme-full",
+                              "tlpdbSha256": inventory["tlpdbSha256"], "versions": versions},
+                             ensure_ascii=False, sort_keys=True))
             return
         data = sys.stdin.buffer.read(MAX_ARCHIVE + 1)
         if len(data) > MAX_ARCHIVE:
