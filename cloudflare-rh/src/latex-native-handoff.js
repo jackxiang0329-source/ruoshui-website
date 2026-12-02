@@ -359,7 +359,7 @@ export async function privateNativeCacheScope(origin,token,identity,hash=digest)
 }
 
 export class PrivateNativeHttpError extends Error{
- constructor(status,message){super(message);this.name='PrivateNativeHttpError';this.status=status}
+ constructor(status,message,jobMissing=false){super(message);this.name='PrivateNativeHttpError';this.status=status;this.jobMissing=jobMissing}
 }
 export class PrivateNativeTransportError extends Error{
  constructor(message,cause){super(message,{cause});this.name='PrivateNativeTransportError'}
@@ -389,7 +389,7 @@ export async function retryPrivateNative(request,action,signal,{recoverSubmit=fa
    signal.throwIfAborted();
    const missing=e instanceof PrivateNativeHttpError&&e.status===404;
    // Lost release acknowledgement is safe: the exact job no longer exists.
-   if(action==='release'&&missing)return {status:'already-absent'};
+   if(action==='release'&&missing&&e.jobMissing)return {status:'already-absent'};
    if(attempt>=backoff.length||!(retryablePrivateNative(e)||recoverSubmit&&missing))throw e;
    onRetry(action,attempt+1,e);
    await delay(backoff[attempt],signal);
@@ -419,7 +419,18 @@ export async function privateNativeRequest(origin,fetcher,token,jobId,action,sig
   if(identity!==null){if(!validNativeCacheIdentity(identity))throw Error('私有原生缓存身份无效。');headers['X-RHMath-Cache-Instance']=identity.instance;}
  }
  let r;try{r=await fetcher(origin+'/rhmath-private-native/'+action,{method:'POST',headers,body:action==='submit'?archive:undefined,cache:'no-store',credentials:'omit',redirect:'error',signal})}catch(e){throw new PrivateNativeTransportError('私有原生服务网络请求中断。',e)}
- if(!r.ok)throw new PrivateNativeHttpError(r.status,'私有原生服务 HTTP '+r.status+(r.status===409?'：已有任务或任务状态不允许。':r.status===403?'：访问令牌或服务来源无效。':''));
+ if(!r.ok){
+  let jobMissing=false;
+  // Do not mistake a reverse-proxy HTML 404 for an authenticated gateway
+  // acknowledgement that the old job is absent.
+  if(r.status===404&&action==='release'){
+   const size=r.headers.get('Content-Length')||'';
+   if(/^application\/json(?:;|$)/i.test(r.headers.get('Content-Type')||'')&&/^[0-9]{1,3}$/.test(size)&&Number(size)<=256){
+    try{const data=await r.json();jobMissing=data?.error==='job not found'}catch{}
+   }
+  }
+  throw new PrivateNativeHttpError(r.status,'私有原生服务 HTTP '+r.status+(r.status===409?'：已有任务或任务状态不允许。':r.status===403?'：访问令牌或服务来源无效。':''),jobMissing);
+ }
  if(action==='result'){
   const size=r.headers.get('Content-Length')||'';
   if(!/^application\/zip(?:;|$)/i.test(r.headers.get('Content-Type')||'')||!/^[0-9]{1,9}$/.test(size)||Number(size)<22||Number(size)>124*MiB||!r.body)throw Error('私有结果格式或长度无效。');
