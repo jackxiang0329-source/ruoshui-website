@@ -495,6 +495,48 @@ http {{
                 print("PASS actual IndexedDB large draft reload, byte equality, cross-tab conflict and deletion", flush=True)
 
 
+                # Small, warning-free real fixture. Count actual submit requests,
+                # not only the UI's reuse message.
+                cache_page = context.new_page()
+                cache_page.on("dialog", lambda dialog: dialog.accept())
+                cache_submits = []
+                cache_page.on("request", lambda req: cache_submits.append(req.url)
+                              if req.url.endswith(PREFIX + "submit") else None)
+                cache_page.goto(origin+"/latex.html", wait_until="domcontentloaded")
+                expect(cache_page.locator("#privateNativePanel")).to_be_visible(timeout=10000)
+                cache_page.locator("#privateNativeToken").fill(TOKEN)
+                expect(cache_page.locator("#privateNativeReuse")).not_to_be_checked()
+                cache_page.locator("#privateNativeReuse").check()
+                cache_page.locator("#nativeLargeZip").evaluate(
+                    "(node)=>{for(let p=node.parentElement;p;p=p.parentElement)if(p.tagName==='DETAILS')p.open=true}")
+                cache_payload = io.BytesIO()
+                with zipfile.ZipFile(cache_payload, "w", zipfile.ZIP_STORED) as z:
+                    z.writestr("main.tex", r"\documentclass{article}\begin{document}RHMathPrivateCacheProbe\end{document}")
+                cache_page.locator("#nativeLargeZip").set_input_files(
+                    {"name":"cache.zip","mimeType":"application/zip","buffer":cache_payload.getvalue()})
+                cache_page.locator("#nativeLargeRun").click()
+                expect(cache_page.locator("#privateNativeCacheInfo")).to_contain_text("已保留无警告成功结果", timeout=240000)
+                expect(cache_page.locator("#nativeLargeRun")).to_be_enabled(timeout=10000)
+                assert len(cache_submits) == 1
+                cache_page.locator("#nativeLargeRun").click()
+                expect(cache_page.locator("#privateNativeInfo")).to_contain_text("未运行 TeX", timeout=30000)
+                expect(cache_page.locator("#nativeLargeRun")).to_be_enabled(timeout=10000)
+                assert len(cache_submits) == 1
+                with gateway.lock:
+                    assert gateway.current is None
+                    gateway.cache_instance = secrets.token_hex(16)
+                cache_page.locator("#nativeLargeRun").click()
+                expect(cache_page.locator("#privateNativeCacheInfo")).to_contain_text("已保留无警告成功结果", timeout=240000)
+                expect(cache_page.locator("#nativeLargeRun")).to_be_enabled(timeout=10000)
+                assert len(cache_submits) == 2
+                cache_page.locator("#privateNativeClearCache").click()
+                expect(cache_page.locator("#privateNativeCacheInfo")).to_contain_text("已清除")
+                cache_page.close()
+                with gateway.lock:
+                    assert gateway.current is None
+                assert containers() == before
+                print("PASS private exact-input cache avoids upload and invalidates on service identity change", flush=True)
+
                 page.locator("#clearFiles").click()
                 expect(page.locator("#nativeChapterPdf")).to_be_disabled()
 
