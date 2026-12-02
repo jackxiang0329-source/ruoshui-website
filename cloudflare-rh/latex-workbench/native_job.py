@@ -953,11 +953,72 @@ def compile_job(data, main, engine, timeout, versions, root, env):
     return out.getvalue()
 
 
+FONT_FILE_SUFFIXES = {".otf", ".ttf", ".ttc", ".otc", ".pfb", ".pfa"}
+FONT_CATALOG_LIMIT = 8192
+
+
+def font_catalog(texdist, raw):
+    """Separate actual distribution files from Fontconfig-visible faces."""
+    if not texdist or not Path(texdist).is_dir():
+        raise ValueError("TeX Live distribution root unavailable")
+    files = set()
+    for category in ("opentype", "truetype", "type1"):
+        base = Path(texdist) / "fonts" / category
+        for folder, dirs, names in os.walk(base, followlinks=False):
+            dirs[:] = sorted(d for d in dirs if not (Path(folder) / d).is_symlink())
+            for name in names:
+                p = Path(folder) / name
+                if p.suffix.lower() not in FONT_FILE_SUFFIXES or p.is_symlink() or not p.is_file():
+                    continue
+                relative = p.relative_to(texdist).as_posix()
+                try:
+                    files.add(safe_path(relative))
+                except ValueError:
+                    continue
+    faces = set()
+    omitted_rows = 0
+    if len(raw) > 8 * 1024 * 1024:
+        raise ValueError("Fontconfig output exceeds audit limit")
+    for line in raw.decode("utf-8", "strict").splitlines():
+        row = line.split("\t")
+        if len(row) != 4:
+            omitted_rows += 1
+            continue
+        filename, index, family, style = row
+        filename = posixpath.basename(filename)
+        try:
+            safe_path(filename)
+        except ValueError:
+            omitted_rows += 1
+            continue
+        if (not re.fullmatch(r"[0-9]{1,9}", index) or not family
+                or len(family.encode("utf-8")) > 512 or len(style.encode("utf-8")) > 512
+                or any(ord(c) < 32 or ord(c) == 127 for c in family + style)):
+            omitted_rows += 1
+            continue
+        # Fontconfig reports absolute paths; return only basename and face index.
+        faces.add((family, style, filename, int(index)))
+    return {"schema": 1, "release": "2026",
+            "texliveFiles": sorted(files)[:FONT_CATALOG_LIMIT],
+            "texliveOmitted": max(0, len(files) - FONT_CATALOG_LIMIT),
+            "fontconfigFaces": [{"family": f, "style": s, "file": n, "index": i}
+                                for f, s, n, i in sorted(faces)[:FONT_CATALOG_LIMIT]],
+            "fontconfigOmitted": omitted_rows + max(0, len(faces) - FONT_CATALOG_LIMIT)}
+
+
+def installed_font_catalog(root, env):
+    p = subprocess.run(["fc-list", "--format", r"%{file}\t%{index}\t%{family}\t%{style}\n"],
+                       cwd=root, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                       timeout=60, check=True)
+    return font_catalog(texdist_path(root, env), p.stdout)
+
+
 def main():
     parser = argparse.ArgumentParser()
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--audit", action="store_true")
     mode.add_argument("--environment-report", action="store_true")
+    mode.add_argument("--font-catalog", action="store_true")
     parser.add_argument("--engine", choices=ENGINES, default="xelatex")
     parser.add_argument("--main", default="main.tex")
     parser.add_argument("--timeout", type=int, default=180)
@@ -982,6 +1043,9 @@ def main():
             print(json.dumps({"schema": 1, "release": "2026", "scheme": "scheme-full",
                               "tlpdbSha256": inventory["tlpdbSha256"], "versions": versions},
                              ensure_ascii=False, sort_keys=True))
+            return
+        if args.font_catalog:
+            print(json.dumps(installed_font_catalog(root, env), ensure_ascii=False, separators=(",", ":")))
             return
         data = sys.stdin.buffer.read(MAX_ARCHIVE + 1)
         if len(data) > MAX_ARCHIVE:
