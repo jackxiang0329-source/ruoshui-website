@@ -10,6 +10,7 @@ on:
   push:
     paths:
       - 'cloudflare-rh/latex-workbench/native_job.py'
+      - 'cloudflare-rh/latex-workbench/test-native-synctex-cli.py'
       - 'cloudflare-rh/latex-workbench/native_seed.py'
       - 'cloudflare-rh/latex-workbench/native_incremental.py'
       - 'cloudflare-rh/latex-workbench/native_visual.py'
@@ -81,6 +82,9 @@ jobs:
         run: |
           docker build -f cloudflare-rh/latex-workbench/Dockerfile.native -t rhmath-native-2026 cloudflare-rh/latex-workbench
           docker image inspect rhmath-native-2026 --format '{{.Id}}'
+      - name: Actual native SyncTeX CLI source-line round trips (three engines)
+        run: |
+          docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --pids-limit 128 --memory 3g --cpus 2 --tmpfs /tmp:rw,nosuid,nodev,noexec,size=512m,mode=1777 --tmpfs /work:rw,nosuid,nodev,noexec,size=1g,mode=1777 -e HOME=/tmp -e TEXMFVAR=/tmp/texmf-var -e TEXMFCONFIG=/tmp/texmf-config -v "$PWD/cloudflare-rh/latex-workbench/test-native-synctex-cli.py:/opt/rhmath/test-native-synctex-cli.py:ro" --entrypoint python3 rhmath-native-2026 -B /opt/rhmath/test-native-synctex-cli.py --require-2026
       - name: Actual isolated cold-warm-cold auxiliary experiment
         run: |
           python3 - <<'PY'
