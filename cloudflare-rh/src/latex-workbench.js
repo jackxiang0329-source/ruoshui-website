@@ -1084,6 +1084,18 @@ function publishLargeStructure(catalog,file){
  $('nativeLargeCatalogInfo').textContent='当前工程 '+catalog.files.length+' 个文件；完整内容已核验。';
  markLargeUnsaved();renderLargeCatalog();
 }
+async function confirmLargeReferencePlan(action,details){
+ const dialog=$('nativeLargeRefDialog');
+ if(typeof dialog.showModal!=='function')throw Error('当前浏览器不支持引用审查窗口。');
+ $('nativeLargeRefAction').textContent=action;
+ $('nativeLargeRefDetails').textContent=details;
+ dialog.returnValue='cancel';
+ return new Promise((resolve,reject)=>{
+  function closed(){resolve(dialog.returnValue==='apply')}
+  dialog.addEventListener('close',closed,{once:true});
+  try{dialog.showModal()}catch(e){dialog.removeEventListener('close',closed);reject(e)}
+ });
+}
 async function changeLargeStructure(kind){
  if(ioBusy||active||largeDirty||!largeCatalog)return;
  const selected=largePageRows.find(f=>f.path===$('nativeLargeFiles').value),target=$('nativeLargeTarget').value.trim();
@@ -1104,7 +1116,7 @@ async function changeLargeStructure(kind){
    const rows=plan.details.map(d=>d.path+'：'+d.count+' 处'+d.examples.map(e=>'\n  第 '+e.line+' 行：'+e.before+'\n       → '+e.after).join(''));
    const summary='扫描 '+plan.scanned+' 个源码；拟修改 '+plan.details.length+' 个文件、'+plan.count+' 处字面引用。';
    preview.textContent=summary+'\n'+rows.join('\n')+'\n仅为静态匹配；动态引用、相对解析语义与构建清单仍需人工核对。';
-   if(!confirm(action+'？\n'+summary+'\n'+plan.details.slice(0,12).map(d=>d.path+'：'+d.count+' 处').join('\n')+(plan.details.length>12?'\n另有 '+(plan.details.length-12)+' 个文件，完整清单见页面。':'')+'\n确认一次性应用移动与字面引用修改？原 ZIP 不变。')){
+   if(!await confirmLargeReferencePlan(action,preview.textContent)){
     info.textContent='已取消引用同步；原工程保持不变。';return;
    }
    changed=plan.bytes;
