@@ -424,3 +424,16 @@ for(const level of [0,6]){
  assert.throws(()=>rebuildNativeArchive(originalZip,new Map([['main.tex',new Uint8Array(1048577)]])),/修改/);
 }
 console.log('Large archive edit overlay, preserved compressed streams and rebuilt fingerprint passed.');
+
+
+const {validateLargeDraft,checkLargeRevision,loadLargeDraft}=await import('../cloudflare-rh/src/latex-large-persistence.js');
+const draftSnapshot={schema:1,archive:new Blob([bigZip(largeEntries)],{type:'application/zip'}),name:'book.zip',main:'main.tex',engine:'xelatex',projectSha256:await nativeFingerprint(largeEntries,hash),token:'not persisted'};
+assert.deepEqual(Object.keys(validateLargeDraft(draftSnapshot)).sort(),['archive','engine','main','name','projectSha256','schema']);
+for(const delta of [{archive:new Blob(['x'])},{main:'../main.tex'},{engine:'unknown'},{name:'a/b.zip'},{projectSha256:'bad'},{schema:2}]){
+ assert.throws(()=>validateLargeDraft({...draftSnapshot,...delta}),/草稿格式/);
+}
+assert.doesNotThrow(()=>checkLargeRevision(null,null));
+assert.doesNotThrow(()=>checkLargeRevision({revision:'a'},'a'));
+for(const [current,expected] of [[{revision:'a'},null],[{revision:'a'},'b'],[null,'a']])assert.throws(()=>checkLargeRevision(current,expected),/其他标签页/);
+if(!globalThis.indexedDB)await assert.rejects(()=>loadLargeDraft(),/IndexedDB/);
+console.log('Large draft storage schema and revision policy passed.');
