@@ -239,6 +239,32 @@ http {{
                     assert gateway.current is None, "chapter task not released"
                 assert containers() == before
                 print("PASS real mTLS chapter draft, recorder, full PDF isolation and release", flush=True)
+                # A native-only ZIP exceeds the editor's 100-file capacity.
+                import io
+                payload = io.BytesIO()
+                with zipfile.ZipFile(payload, "w", zipfile.ZIP_DEFLATED) as z:
+                    z.writestr("main.tex", "\n".join([r"\documentclass{article}", r"\begin{document}",
+                        *[r"\input{chapters/chapter%03d}" % i for i in range(150)], r"\end{document}"]))
+                    for i in range(150):
+                        z.writestr("chapters/chapter%03d.tex" % i, "RHMathLargeChapter%03d\\par\n" % i)
+                page.locator("#nativeLargeZip").evaluate("(node)=>{for(let p=node.parentElement;p;p=p.parentElement)if(p.tagName==='DETAILS')p.open=true}")
+                page.locator("#nativeLargeZip").set_input_files({"name":"large.zip","mimeType":"application/zip","buffer":payload.getvalue()})
+                page.locator("#nativeLargeRun").click()
+                expect(page.locator("#nativeLargePdf")).to_be_enabled(timeout=240000)
+                expect(page.locator("#nativeLargeRun")).to_be_enabled(timeout=10000)
+                expect(page.locator("#nativeLargeInfo")).to_contain_text("已核验 151 个文件")
+                assert page.locator("#source").input_value() == book
+                assert page.locator("#nativeResultDownload").get_attribute("href") == full_url
+                with page.expect_download() as large_download:
+                    page.locator("#nativeLargeResult").click()
+                with zipfile.ZipFile(large_download.value.path()) as z:
+                    text = subprocess.check_output(["pdftotext", "-", "-"],input=z.read("main.pdf")).decode("utf-8")
+                    assert all("RHMathLargeChapter%03d" % i in text for i in range(150))
+                with gateway.lock:
+                    assert gateway.current is None
+                assert containers() == before
+                print("PASS real mTLS 151-file native-only ZIP and editor isolation", flush=True)
+
                 page.locator("#clearFiles").click()
                 expect(page.locator("#nativeChapterPdf")).to_be_disabled()
 
