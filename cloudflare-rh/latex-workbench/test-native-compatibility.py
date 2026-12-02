@@ -457,7 +457,7 @@ RhmathCitationMarker \cite{knuth}.
         attempt("glossary-"+engine, lambda engine=engine: compile_and_check(
             image, "glossary-"+engine, engine, glossary_fixture(),
             ("RhmathGlossaryMarker", "RhmathGlossaryDefinition", "RhmathAcronymExpansion")))
-    for engine in ("xelatex", "lualatex"):
+    for engine in ("pdflatex", "xelatex", "lualatex"):
         attempt("glossary-nested-"+engine, lambda engine=engine: compile_and_check(
             image, "glossary-nested-"+engine, engine, glossary_fixture("book/main.tex"),
             ("RhmathGlossaryMarker", "RhmathGlossaryDefinition", "RhmathAcronymExpansion"), main="book/main.tex"))
