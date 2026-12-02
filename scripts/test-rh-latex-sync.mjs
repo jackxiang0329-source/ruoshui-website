@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {gzipSync} from 'node:zlib';
-import {boundedSync,sourceLine,locateSync,SYNC_LIMIT,nativeSyncText} from '../cloudflare-rh/src/latex-sync.js';
+import {boundedSync,sourceLine,locateSync,SYNC_LIMIT,nativeSyncText,locateLargeSync} from '../cloudflare-rh/src/latex-sync.js';
 const raw="SyncTeX Version:1\nInput:1:/tmp/rh/./main.tex\nInput:2:/tmp/rh/./sections/proof.tex\nOutput:pdf\nMagnification:1000\nUnit:1\nX Offset:0\nY Offset:0\nContent:\n{1\nx1,3:11162458,8865054\n}1\n{2\nx2,1:11785051,8865054\n}2\n";
 const identity={name:'main.tex',doc:'一\n二\n三',files:new Map([['sections/proof.tex',{}]])};
 assert.equal(sourceLine(identity.doc,0),1);
@@ -32,3 +32,21 @@ const unsupported=await nativeSyncText(new Uint8Array(gzipSync(raw.replace('Outp
 assert.ok(unsupported.raw);
 assert.equal(locateSync(unsupported.raw,identity,identity.doc,'tex').points.length,0);
 console.log('Native gzip SyncTeX bounded decode, malformed data and coordinate fallback passed.');
+
+
+// The large-project preview must use native compilation scope, and map
+// against the verified archive rather than the currently edited buffer.
+const nestedRaw=raw.replace('/tmp/rh/./main.tex','/tmp/rh/book/./main.tex')
+ .replace('/tmp/rh/./sections/proof.tex','/tmp/rh/book/../sections/proof.tex');
+const archive={files:[
+ {path:'book/main.tex',readable:true},
+ {path:'sections/proof.tex',readable:true},
+ {path:'book/sections/proof.tex',readable:true}
+]};
+const mapped=locateLargeSync(nestedRaw,archive,'book/main.tex','xelatex');
+assert.deepEqual(mapped.points.map(p=>[p.path,p.line,p.page]),[['book/main.tex',3,1],['sections/proof.tex',1,2]]);
+assert.deepEqual(mapped.paths,['book/main.tex','sections/proof.tex']);
+assert.equal(locateLargeSync(nestedRaw,archive,'book/main.tex','latex-dvips').points.length,0);
+const filtered=locateLargeSync(nestedRaw,{files:archive.files.map(f=>({...f,readable:f.path!=='sections/proof.tex'}))},'book/main.tex','xelatex');
+assert.deepEqual(filtered.paths,['book/main.tex']);
+console.log('Verified large ZIP snapshot, nested native scope and readable-path filter passed.');
