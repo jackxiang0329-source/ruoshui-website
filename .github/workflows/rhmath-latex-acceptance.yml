@@ -18,9 +18,15 @@ permissions:
   contents: read
 jobs:
   wasm:
-    runs-on: ubuntu-latest
+    # 固定 Playwright 1.56/1.57 支持的系统，避免 ubuntu-latest 漂移至 26.04。
+    runs-on: ubuntu-24.04
     timeout-minutes: 50
     steps:
+      - name: Verify browser runner OS
+        run: |
+          . /etc/os-release
+          test "$ID" = ubuntu && test "$VERSION_ID" = 24.04
+          echo "Browser runner: $PRETTY_NAME"
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:

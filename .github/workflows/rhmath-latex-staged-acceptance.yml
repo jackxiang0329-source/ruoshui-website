@@ -43,7 +43,8 @@ concurrency:
 
 jobs:
   acceptance:
-    runs-on: ubuntu-latest
+    # 固定 Playwright 1.56/1.57 支持的系统，避免 ubuntu-latest 漂移至 26.04。
+    runs-on: ubuntu-24.04
     timeout-minutes: 120
     defaults:
       run:
@@ -53,6 +54,11 @@ jobs:
       RHMATH_LONG_COMPILE: "0"
       LATEX_TEST_ORIGIN: http://127.0.0.1:4173
     steps:
+      - name: Verify browser runner OS
+        run: |
+          . /etc/os-release
+          test "$ID" = ubuntu && test "$VERSION_ID" = 24.04
+          echo "Browser runner: $PRETTY_NAME"
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
       - name: Check native resource service and test syntax
         run: |

@@ -631,7 +631,7 @@ with sync_playwright() as p:
                 expect(remote_page.locator("#download")).to_be_hidden()
                 expect(remote_page.locator("#warningList")).to_contain_text(canary)
                 remote_page.check("#remotePackages")
-                expect(remote_page.locator("#remoteInfo")).to_contain_text("资源服务预检通过",timeout=15000)
+                expect(remote_page.locator("#remoteInfo")).to_contain_text("资源服务基础文件预检通过",timeout=15000)
                 expect(remote_page.locator("#remotePackages")).to_be_checked()
                 def is_canary(response):
                     return response.status==200 and response.url in (target,target[:-4])
