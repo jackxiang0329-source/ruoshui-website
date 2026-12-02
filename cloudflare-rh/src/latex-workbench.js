@@ -720,7 +720,7 @@ function publishNativeResult(result,p,decoded={raw:null,warning:''}){
    if(p.engine==='latex-dvips')$('syncInfo').textContent='传统 DVI/PostScript 流程的坐标未经 PDF 验证，暂不启用双向定位；原始 SyncTeX 保留在结果 ZIP。';
    else if(decoded.warning)$('syncInfo').textContent=decoded.warning;
    status('已导入原生 TeX Live 2026 PDF（工程摘要匹配，未在浏览器重新编译）'+(result.status==='review'||!quality.reusable?'；日志待人工核验。':'。'));
-   $('nativeInfo').textContent='原生结果已匹配当前工程。'+(result.fileReadPolicy==='r'?'LuaLaTeX 已启用隔离容器内字体绝对路径读取兼容策略。':'')+(result.classicPipelineVerified?'LaTeX → DVI → PostScript → PDF 链路已核验。':'')+(result.mintedEnabled?(result.mintedVerified?'Minted 受限高亮及新缓存已核验。':'Minted 未取得默认新高亮缓存，需人工核验。'):'')+(p.engine==='latex-dvips'?'传统流程仅保留原始 SyncTeX，不启用双向定位。':result.hasSync?'原始 SyncTeX 保留在结果 ZIP；仅对匹配源码和受支持坐标提供近似双向定位。':'本次未返回 SyncTeX。')+(result.auxiliaryInfo?' 构建辅助记录 '+result.auxiliaryInfo.files+' 个文件，省略 '+result.auxiliaryInfo.omitted+' 个；仅供检查，不可作为编译输入。':'')+' 此 PDF 不进入 WASM 编译缓存。';
+   $('nativeInfo').textContent='原生结果已匹配当前工程。'+(nativeBuildEvidence(result)?nativeBuildEvidence(result)+' ':'')+(result.fileReadPolicy==='r'?'LuaLaTeX 已启用隔离容器内字体绝对路径读取兼容策略。':'')+(result.classicPipelineVerified?'LaTeX → DVI → PostScript → PDF 链路已核验。':'')+(result.mintedEnabled?(result.mintedVerified?'Minted 受限高亮及新缓存已核验。':'Minted 未取得默认新高亮缓存，需人工核验。'):'')+(p.engine==='latex-dvips'?'传统流程仅保留原始 SyncTeX，不启用双向定位。':result.hasSync?'原始 SyncTeX 保留在结果 ZIP；仅对匹配源码和受支持坐标提供近似双向定位。':'本次未返回 SyncTeX。')+(result.auxiliaryInfo?' 构建辅助记录 '+result.auxiliaryInfo.files+' 个文件，省略 '+result.auxiliaryInfo.omitted+' 个；仅供检查，不可作为编译输入。':'')+' 此 PDF 不进入 WASM 编译缓存。';
   }else{status('已导入原生编译失败记录：'+result.status+'，退出码 '+result.exitCode+'。');$('nativeInfo').textContent='原生失败记录已匹配当前工程；请核对日志后重新编译。'}
 }
 $('nativeImport').onchange=async()=>{
@@ -1114,6 +1114,12 @@ function resetLargeDiagnostics(){
  for(const id of ['nativeLargeDependencyExport','nativeLargeLogExport']){$(id).disabled=true;$(id).onclick=null}
  renderLargeMissingReview();
 }
+function nativeBuildEvidence(result){
+ const parts=[];
+ if(result.indexMode)parts.push(result.indexMode==='makeindex'?'索引模式 MakeIndex（按需构建，不代表已生成索引）。':'索引模式 '+result.indexMode+'：'+(result.xindyVerified?'已取得构建证据。':'未取得完整构建证据。'));
+ if(result.glossariesEnabled)parts.push('术语表：'+(result.glossariesVerified?'已取得构建证据':'需复核')+'；执行 '+result.glossaryRuns+' 轮。');
+ return parts.join(' ');
+}
 function publishLargeDiagnostics(result,expected){
  resetLargeDiagnostics();
  const deps=result.dependencies,fonts=deps?.fontDiagnostics,timing=result.timing;
@@ -1122,6 +1128,8 @@ function publishLargeDiagnostics(result,expected){
  $('nativeLargeDiagnostics').hidden=false;
  $('nativeLargeDiagnostics').open=!result.pdf||result.status==='review';
  const parts=['编译状态 '+result.status+'，退出码 '+result.exitCode+'。','主文件 '+expected.main+'；引擎 '+expected.engine+'。','工程 SHA-256：'+expected.projectSha256+'。'];
+ const buildEvidence=nativeBuildEvidence(result);
+ if(buildEvidence)parts.push(buildEvidence);
  if(deps)parts.push('已核验依赖记录 '+deps.entries.length+' 项，缺失 '+deps.missing.length+' 项；安装数据库 '+(deps.packageInventory?.tlpdbSha256||'未提供')+'。');
  else parts.push('本次结果未提供依赖记录。');
  if(fonts)parts.push(fonts.status==='present'?'字体警告：缺字 '+fonts.missingGlyphs+'，错误 '+fonts.fontErrors+'，替代 '+fonts.substitutions+'。':'未取得可核验字体诊断。');
