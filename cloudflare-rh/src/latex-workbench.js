@@ -20,7 +20,7 @@ import {runtimeProbe,runRuntimeCases,probeWasm,PINNED_MANIFEST_SHA256} from './l
 import {extractProbePdfText} from './latex-probe-pdf.js';
 import {compileAdvice,needsArphic,runCompileAttempts} from './latex-diagnose.js';
 import {engineReport,logExcerpt} from './latex-log.js';
-import {nativeProjectCheck,nativeFingerprint,nativeFileSnapshot,compareNativeSnapshots,readNativeResult,nativeLocalOrigin,probeNativeLocal,compileNativeLocal,cancelNativeLocal,nativeLocalStatus,nativeCacheIdentity,nativeCacheScope,createNativeCache,NATIVE_MANIFEST,nativeBuildConfig,nativeDependencySummary,nativeGraphicRow,nativeEnvironmentLock,privateNativeOrigin,probePrivateNative,privateNativeRequest,probePrivateChunks,privateUploadMetadata,privateUploadRequest,sendPrivateChunks,retryPrivateNative,submitPrivateNativeOnce,PrivateNativeHttpError,privateNativeCacheIdentity,privateNativeCacheScope,parseNativeFontCatalog,searchNativeFonts,FONT_CATALOG_MAX_BYTES,nativeFontSample,nativeFontCoverage,nativeChapterPreview,nativeChapterEvidence,PACKAGE_CATALOG_MAX_BYTES,parseNativePackageCatalog,searchNativePackages,compareNativePackageCatalogs,prepareNativeArchive,NATIVE_ARCHIVE_LIMIT,openNativeArchive,searchNativeArchiveFiles,stageNativeArchiveText,rebuildNativeArchive,mutateNativeArchive,planNativeAttachments,appendNativeAttachments,planNativeReferenceMove} from './latex-native-handoff.js';
+import {nativeProjectCheck,nativeFingerprint,nativeFileSnapshot,compareNativeSnapshots,readNativeResult,nativeLocalOrigin,probeNativeLocal,compileNativeLocal,cancelNativeLocal,nativeLocalStatus,nativeCacheIdentity,nativeCacheScope,createNativeCache,NATIVE_MANIFEST,nativeBuildConfig,nativeDependencySummary,nativeGraphicRow,nativeEnvironmentLock,privateNativeOrigin,probePrivateNative,privateNativeRequest,probePrivateChunks,privateUploadMetadata,privateUploadRequest,sendPrivateChunks,retryPrivateNative,submitPrivateNativeOnce,PrivateNativeHttpError,privateNativeCacheIdentity,privateNativeCacheScope,parseNativeFontCatalog,searchNativeFonts,FONT_CATALOG_MAX_BYTES,nativeFontSample,nativeFontCoverage,nativeChapterPreview,nativeChapterEvidence,PACKAGE_CATALOG_MAX_BYTES,parseNativePackageCatalog,nativeMissingPackageReview,searchNativePackages,compareNativePackageCatalogs,prepareNativeArchive,NATIVE_ARCHIVE_LIMIT,openNativeArchive,searchNativeArchiveFiles,stageNativeArchiveText,rebuildNativeArchive,mutateNativeArchive,planNativeAttachments,appendNativeAttachments,planNativeReferenceMove} from './latex-native-handoff.js';
 import {searchProject,indexProject,planLiteralReplacement,canUndoProjectReplacement} from './latex-index.js';
 import {planTeX,linkedEngineInfo} from './latex-source-plan.js';
 import {importCandidates,importSelection} from './latex-import-plan.js';
@@ -50,7 +50,7 @@ const example=String.raw`\documentclass[11pt,a4paper]{article}
 \end{document}
 `;
 const mdExample='# 数学研究札记\n\n对于任意实数 $a,b$，有\n\n$$\n2ab\\le a^2+b^2.\n$$\n\n**证明：** 由 $(a-b)^2\\ge0$ 展开即得。';
-let nativeResultUrl=null;
+let nativeResultUrl=null,nativeMissingDeps=null;
 const nativeCache=createNativeCache();
 let nativeBaseline=null,chapterPdf=null,chapterArchive=null;
 let files=new Map(),active=null,pdfUrl=null,pdfFile=null,logText='',logDownloadText='',editing=null,pendingZip=null,pendingProfile=null,ioBusy=false,handoff=null;
@@ -100,6 +100,7 @@ function clearResult(){
  if(nativeResultUrl)URL.revokeObjectURL(nativeResultUrl);nativeResultUrl=null;
  $('nativeResultDownload').hidden=true;$('nativeResultDownload').removeAttribute('href');
  $('nativeDependencyReport').hidden=true;$('nativeDependencyReport').onclick=null;$('nativeDependencyReportInfo').textContent='';
+ nativeMissingDeps=null;$('nativeMissingReview').hidden=true;$('nativeMissingReview').open=false;$('nativeMissingReviewInfo').textContent='';$('nativeMissingReviewRows').replaceChildren();$('nativeMissingReviewExport').disabled=true;$('nativeMissingReviewExport').onclick=null;
  pdfView.close();currentSync=null;syncPoints=[];syncGeneration=-1;$('syncInfo').textContent='';$('syncDownload').disabled=true;$('syncMain').disabled=true;$('syncChild').disabled=true;
  $('preview').hidden=true;$('preview').removeAttribute('src');$('pdfActions').hidden=true;
  $('pdfDownload').removeAttribute('href');$('pdfOpen').removeAttribute('href');
@@ -510,7 +511,20 @@ function refreshNativeDependencies(){
  $('nativeManifestState').textContent=files.has(NATIVE_MANIFEST)?'已有构建清单：先读取再修改；保存时会明确确认替换。':'尚无构建清单；可生成并保存到当前工程。';
 }
 let packageCatalog=null,packageBaseline=null,packageOffset=0,packageGeneration=0;
+function renderNativeMissingReview(){
+ const panel=$('nativeMissingReview'),root=$('nativeMissingReviewRows'),button=$('nativeMissingReviewExport');
+ root.replaceChildren();button.disabled=true;button.onclick=null;panel.hidden=!nativeMissingDeps?.missing?.length;
+ if(panel.hidden){$('nativeMissingReviewInfo').textContent='';return}
+ const review=nativeMissingPackageReview(nativeMissingDeps,packageCatalog);
+ const states={matched:'已匹配安装数据库指纹。',unavailable:'编译结果未提供可用安装数据库。','catalog-required':'请导入本次编译对应的已安装宏包目录。','different-database':'已导入目录与编译时数据库指纹不同，不提出修复候选。'};
+ $('nativeMissingReviewInfo').textContent=(states[review.status]||'')+' 日志缺失 '+nativeMissingDeps.missing.length+' 项，已登记单一修复候选 '+review.repairCandidates.length+' 个；不代表文件一定损坏。';
+ const labels={'project-path':'检查工程路径或附件','no-evidence':'未提供归属记录','unmapped':'安装数据库无同名记录','ambiguous':'归属不唯一或已截断','catalog-required':'需要同数据库目录','catalog-conflict':'目录与记录不一致','not-individual':'不是可独立修复的宏包','registered-candidate':'已登记修复候选（仍须人工核查）'};
+ for(const row of review.rows){const li=document.createElement('li');li.textContent=row.file+'：'+labels[row.status]+(row.packages.length?' · '+row.packages.map(p=>p.name+' r'+p.revision).join('、'):'');root.append(li)}
+ if(!review.rows.length)for(const file of nativeMissingDeps.missing){const li=document.createElement('li');li.textContent=file+'：无法核验宏包归属';root.append(li)}
+ button.disabled=false;button.onclick=()=>download(JSON.stringify({schema:1,mode:'manual-review-only',tlpdbSha256:nativeMissingDeps.packageInventory?.tlpdbSha256??null,catalogStatus:review.status,missing:[...nativeMissingDeps.missing],rows:review.rows,repairCandidates:review.repairCandidates,executed:false},null,2),'rhmath-missing-package-review.json','application/json');
+}
 function renderPackageCatalog(){
+ renderNativeMissingReview();
  const enabled=!!packageCatalog;
  for(const id of ['nativePackageQuery','nativePackageCategory','nativePackageBaseline'])$(id).disabled=!enabled;
  $('nativePackageRows').replaceChildren();$('nativePackageDiffRows').replaceChildren();
@@ -695,6 +709,7 @@ function publishNativeResult(result,p,decoded={raw:null,warning:''}){
     const names={graphics:'绘图预处理',latexmk:'latexmk',glossary:'术语表'};
     $('nativeDependencyReportInfo').textContent+=' 原生阶段耗时：合计 '+sec(v.elapsedMs)+'；准备 '+sec(v.prepareMs)+'，构建 '+sec(v.buildMs)+'，结果核验 '+sec(v.reviewMs)+'。'+Object.entries(v.commands).map(([k,row])=>names[k]+' '+row.runs+' 次（'+sec(row.ms)+'）').join('；')+'。不含容器启动、工具启动审计、上传、ZIP 打包及下载；缓存复用时为原编译耗时。';
    }
+   nativeMissingDeps=deps;renderNativeMissingReview();
    $('nativeDependencyReport').hidden=false;
    $('nativeDependencyReport').onclick=()=>download(JSON.stringify(deps,null,2),p.name.replace(/\.tex$/i,'')+'-dependencies.json','application/json');
   }
