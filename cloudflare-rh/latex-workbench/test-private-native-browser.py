@@ -300,6 +300,27 @@ http {{
                     assert gateway.current is None
                 assert containers() == before
                 print("PASS real mTLS 151-file native-only ZIP and editor isolation", flush=True)
+                # Independent diagnostics use the same verified result archive.
+                expect(page.locator("#nativeLargeDiagnostics")).not_to_be_hidden()
+                page.locator("#nativeLargeDiagnostics").evaluate("(node)=>{node.open=true}")
+                expect(page.locator("#nativeLargeDiagnosticInfo")).to_contain_text("工程 SHA-256")
+                expect(page.locator("#nativeLargeDiagnosticInfo")).to_contain_text("缺失 0 项")
+                expect(page.locator("#nativeLargeMissingReview")).to_be_hidden()
+                with page.expect_download() as dep_download:
+                    page.locator("#nativeLargeDependencyExport").click()
+                with page.expect_download() as log_download:
+                    page.locator("#nativeLargeLogExport").click()
+                with zipfile.ZipFile(large_download.value.path()) as z:
+                    assert json.loads(Path(dep_download.value.path()).read_bytes()) == json.loads(z.read("dependencies.json"))
+                    expected_logs = []
+                    for member, title in (("main.log", "[TeX 日志]"), ("build.log", "[构建日志]")):
+                        if member in z.namelist():
+                            log = z.read(member).decode("utf-8", errors="replace")
+                            if log:
+                                expected_logs.append(title + "\n" + log)
+                    assert Path(log_download.value.path()).read_bytes().decode("utf-8") == "\n\n".join(expected_logs)
+                assert page.locator("#nativeResultDownload").get_attribute("href") == full_url
+                print("PASS independent large dependency and complete returned log exports", flush=True)
                 # The large result owns a separate PDF canvas and read-only compiled source.
                 expect(page.locator("#nativeLargeSyncPanel")).not_to_be_hidden()
                 page.locator("#nativeLargeSyncPanel").evaluate("(node)=>{node.open=true}")
@@ -334,6 +355,10 @@ http {{
                 page.locator("#nativeLargeEngine").select_option("pdflatex")
                 expect(page.locator("#nativeLargeSyncPanel")).to_be_hidden()
                 expect(page.locator("#nativeLargePdf")).to_be_disabled()
+                expect(page.locator("#nativeLargeDiagnostics")).to_be_hidden()
+                expect(page.locator("#nativeLargeDependencyExport")).to_be_disabled()
+                expect(page.locator("#nativeLargeLogExport")).to_be_disabled()
+                expect(page.locator("#nativeLargeMissingReview")).to_be_hidden()
                 expect(page.locator("#nativeLargeSyncSource")).to_have_value("")
                 assert page.locator("#nativeResultDownload").get_attribute("href") == full_url
                 page.locator("#nativeLargeEngine").select_option("xelatex")
