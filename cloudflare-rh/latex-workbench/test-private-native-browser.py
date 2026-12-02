@@ -321,9 +321,12 @@ http {{
                 with zipfile.ZipFile(recovered_zip.value.path()) as recovered, zipfile.ZipFile(edited_download.value.path()) as edited:
                     assert set(recovered.namelist()) == set(edited.namelist())
                     assert all(recovered.read(n) == edited.read(n) for n in edited.namelist())
+                expect(restored.locator("#nativeLargeAutoSave")).not_to_be_checked()
+                restored.locator("#nativeLargeAutoSave").check()
                 restored.locator("#nativeLargeEngine").select_option("lualatex")
-                restored.locator("#nativeLargeDraftSave").click()
+                expect(restored.locator("#nativeLargeAutoInfo")).to_contain_text("空闲 5 秒")
                 expect(restored.locator("#nativeLargeDraftInfo")).to_contain_text("已保存本机草稿", timeout=30000)
+                expect(restored.locator("#nativeLargeAutoInfo")).to_contain_text("已保存；等待下一次", timeout=30000)
                 page.locator("#nativeLargeDraftSave").click()
                 expect(page.locator("#nativeLargeDraftInfo")).to_contain_text("其他标签页", timeout=30000)
                 assert page.locator("#nativeResultDownload").get_attribute("href") == full_url
