@@ -174,13 +174,14 @@ export async function probeNativeLocal(origin,fetcher,signal){
   return value.protocol===1&&value.mode==='trusted-local'&&value.release==='2026'&&value.cancel===true&&value.liveLog===true;
  }catch{return false}
 }
-export async function compileNativeLocal(origin,fetcher,token,archive,expected,signal,jobId){
+export async function compileNativeLocal(origin,fetcher,token,archive,expected,signal,jobId,identity=null){
+ if(identity!==null&&!validNativeCacheIdentity(identity))throw Error('原生缓存实例无效。');
  if(!nativeLocalOrigin(origin)||!(/^[A-Za-z0-9_-]{32,128}$/).test(token))throw Error('需要本机编译桥接及启动时生成的访问令牌。');
  if(!/^[a-f0-9]{32}$/.test(jobId||''))throw Error('原生任务编号无效。');
  if(!(archive instanceof Uint8Array)||archive.length>22*MiB||archive.length<22)throw Error('原生工程 ZIP 超限。');
  if(!engines.has(expected.engine)||!/^[A-Za-z0-9_][A-Za-z0-9_.-]*\.tex$/.test(expected.main))throw Error('原生编译参数无效。');
  const response=await fetcher(origin+'/rhmath-native/compile',{method:'POST',cache:'no-store',credentials:'omit',redirect:'error',signal,
-  headers:{'Content-Type':'application/zip','Authorization':'Bearer '+token,'X-RHMath-Engine':expected.engine,'X-RHMath-Main':expected.main,'X-RHMath-Job':jobId},body:archive});
+  headers:{'Content-Type':'application/zip','Authorization':'Bearer '+token,'X-RHMath-Engine':expected.engine,'X-RHMath-Main':expected.main,'X-RHMath-Job':jobId,...(identity?{'X-RHMath-Cache-Instance':identity.instance}:{})},body:archive});
  if(response.status===410){const error=Error('原生任务已取消，服务端已确认容器清理。');error.nativeCancelled=true;throw error}
  if(!response.ok)throw Error('本机编译服务 HTTP '+response.status+(response.status===409?'：已有任务正在编译，请等待该任务结束。':response.status===403?'：请核对本机访问令牌。':'：请检查本机服务终端及原生容器配置。'));
  const declared=response.headers.get('Content-Length')||'';
@@ -217,9 +218,22 @@ export async function nativeLocalStatus(origin,fetcher,token,jobId,signal){
 // Exact successful-result reuse only: no cross-edit AUX, no external imports.
 // Bind to local origin and ephemeral session token digest, never persist it.
 export const NATIVE_CACHE_LIMIT=24*MiB;
-export async function nativeCacheScope(origin,token,hash=digest){
- if(!nativeLocalOrigin(origin)||!/^[A-Za-z0-9_-]{32,128}$/.test(token))throw Error('无效原生缓存会话。');
- return hash(encoder.encode('RHMath-native-cache-v1\n'+origin+'\n'+token));
+function validNativeCacheIdentity(x){
+ return !!x&&x.schema===1&&typeof x.instance==='string'&&/^[a-f0-9]{32}$/.test(x.instance)&&typeof x.imageId==='string'&&/^sha256:[a-f0-9]{64}$/.test(x.imageId);
+}
+export async function nativeCacheIdentity(origin,fetcher,token,signal){
+ if(!nativeLocalOrigin(origin)||!/^[A-Za-z0-9_-]{32,128}$/.test(token))return null;
+ try{
+  const r=await fetcher(origin+'/rhmath-native/cache-identity',{method:'POST',cache:'no-store',credentials:'omit',redirect:'error',signal,headers:{Authorization:'Bearer '+token}});
+  const length=r.headers.get('Content-Length')||'';
+  if(!r.ok||!/^application\/json(?:;|$)/i.test(r.headers.get('Content-Type')||'')||!/^[0-9]{1,3}$/.test(length)||Number(length)>512)return null;
+  const text=await r.text();if(encoder.encode(text).length!==Number(length))return null;
+  const x=JSON.parse(text);return validNativeCacheIdentity(x)?{schema:1,instance:x.instance,imageId:x.imageId}:null;
+ }catch{return null}
+}
+export async function nativeCacheScope(origin,token,identity,hash=digest){
+ if(!nativeLocalOrigin(origin)||!/^[A-Za-z0-9_-]{32,128}$/.test(token)||!validNativeCacheIdentity(identity))throw Error('无效原生缓存会话或镜像。');
+ return hash(encoder.encode('RHMath-native-cache-v2\n'+origin+'\n'+token+'\n'+identity.instance+'\n'+identity.imageId));
 }
 export function createNativeCache(limit=NATIVE_CACHE_LIMIT){
  let record=null;
