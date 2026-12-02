@@ -188,5 +188,41 @@ class UpdateTests(unittest.TestCase):
                 self.assertEqual(run.call_args_list[-1].args[0][:3], ["docker", "rm", "-f"])
 
 
+class PackageFileAuditReportTests(unittest.TestCase):
+    def test_report_identity_and_inconsistent_counts(self):
+        from native_environment import native_package_file_audit
+        lock = {"imageId": NEW, "tlpdbSha256": "c" * 64}
+        row = {"name": "alpha", "revision": 2, "distributionRunfiles": 1,
+               "otherRunfiles": 0, "present": 0, "omitted": 0,
+               "problems": {"missing": 1, "outside": 0, "nonregular": 0, "unreadable": 0},
+               "examples": [{"path": "tex/latex/alpha/alpha.sty", "reason": "missing"}],
+               "status": "issues"}
+        report = {"schema": 1, "release": "2026", "scope": "distribution-runfile-presence",
+                  "tlpdbSha256": lock["tlpdbSha256"], "packages": [row]}
+        for payload, valid in (
+            (report, True),
+            ({**report, "tlpdbSha256": "d" * 64}, False),
+            ({**report, "packages": [{**row, "name": "beta"}]}, False),
+            ({**report, "packages": [{**row, "present": 1}]}, False),
+            ({**report, "packages": [{**row, "status": "present"}]}, False),
+            ({**report, "packages": [{**row, "examples": [{"path": "../secret", "reason": "missing"}]}]}, False),
+        ):
+            with self.subTest(valid=valid, payload=payload), \
+                 patch("native_environment.subprocess.check_output",
+                       return_value=json.dumps(payload).encode("utf-8")) as output, \
+                 patch("native_environment.subprocess.run") as cleanup:
+                if valid:
+                    self.assertEqual(native_package_file_audit(NEW, ["alpha"], lock)["imageId"], NEW)
+                else:
+                    with self.assertRaises(ValueError):
+                        native_package_file_audit(NEW, ["alpha"], lock)
+                command = output.call_args.args[0]
+                self.assertIn("--network", command)
+                self.assertEqual(command[command.index("--network") + 1], "none")
+                self.assertIn("--read-only", command)
+                self.assertEqual(command[-1], "--audit-package=alpha")
+                self.assertEqual(cleanup.call_args.args[0][:3], ["docker", "rm", "-f"])
+
+
 if __name__ == "__main__":
     unittest.main()
