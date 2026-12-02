@@ -343,12 +343,27 @@ export async function probePrivateNative(origin,fetcher,signal){
   const x=JSON.parse(t);return x.protocol===1&&x.mode==='private-operator'&&x.release==='2026';
  }catch{return false}
 }
-export async function privateNativeRequest(origin,fetcher,token,jobId,action,signal,archive,expected){
+export async function privateNativeCacheIdentity(origin,fetcher,token,signal){
+ if(!privateNativeOrigin(origin)||!/^[A-Za-z0-9_-]{32,128}$/.test(token))return null;
+ try{
+  const r=await fetcher(origin+'/rhmath-private-native/cache-identity',{method:'POST',cache:'no-store',credentials:'omit',redirect:'error',signal,headers:{Authorization:'Bearer '+token}});
+  const length=r.headers.get('Content-Length')||'';
+  if(!r.ok||!/^application\/json(?:;|$)/i.test(r.headers.get('Content-Type')||'')||!/^[0-9]{1,3}$/.test(length)||Number(length)>512)return null;
+  const text=await r.text();if(encoder.encode(text).length!==Number(length))return null;
+  const x=JSON.parse(text);return validNativeCacheIdentity(x)?{schema:1,instance:x.instance,imageId:x.imageId}:null;
+ }catch{return null}
+}
+export async function privateNativeCacheScope(origin,token,identity,hash=digest){
+ if(!privateNativeOrigin(origin)||!/^[A-Za-z0-9_-]{32,128}$/.test(token)||!validNativeCacheIdentity(identity))throw Error('无效私有原生缓存身份。');
+ return hash(encoder.encode('RHMath-private-native-cache-v1\n'+origin+'\n'+token+'\n'+identity.instance+'\n'+identity.imageId));
+}
+export async function privateNativeRequest(origin,fetcher,token,jobId,action,signal,archive,expected,identity=null){
  if(!privateNativeOrigin(origin)||!/^[A-Za-z0-9_-]{32,128}$/.test(token)||!/^[a-f0-9]{32}$/.test(jobId)||!['submit','status','result','cancel','release'].includes(action))throw Error('私有原生服务请求无效。');
  const headers={'Authorization':'Bearer '+token,'X-RHMath-Job':jobId};
  if(action==='submit'){
   if(!(archive instanceof Uint8Array)||archive.length<22||archive.length>22*MiB||!engines.has(expected?.engine)||!/^[A-Za-z0-9_][A-Za-z0-9_.-]{0,230}\.tex$/.test(expected?.main||''))throw Error('私有原生工程或编译参数无效。');
   Object.assign(headers,{'Content-Type':'application/zip','X-RHMath-Engine':expected.engine,'X-RHMath-Main':expected.main});
+  if(identity!==null){if(!validNativeCacheIdentity(identity))throw Error('私有原生缓存身份无效。');headers['X-RHMath-Cache-Instance']=identity.instance;}
  }
  const r=await fetcher(origin+'/rhmath-private-native/'+action,{method:'POST',headers,body:action==='submit'?archive:undefined,cache:'no-store',credentials:'omit',redirect:'error',signal});
  if(!r.ok)throw Error('私有原生服务 HTTP '+r.status+(r.status===409?'：已有任务或任务状态不允许。':r.status===403?'：访问令牌或服务来源无效。':''));
