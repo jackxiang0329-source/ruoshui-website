@@ -18,7 +18,7 @@ import {runtimeProbe,runRuntimeCases,probeWasm,PINNED_MANIFEST_SHA256} from './l
 import {extractProbePdfText} from './latex-probe-pdf.js';
 import {compileAdvice,needsArphic,runCompileAttempts} from './latex-diagnose.js';
 import {engineReport,logExcerpt} from './latex-log.js';
-import {nativeProjectCheck,nativeFingerprint,nativeFileSnapshot,compareNativeSnapshots,readNativeResult,nativeLocalOrigin,probeNativeLocal,compileNativeLocal,cancelNativeLocal,nativeLocalStatus,nativeCacheIdentity,nativeCacheScope,createNativeCache,NATIVE_MANIFEST,nativeBuildConfig,nativeDependencySummary,nativeGraphicRow,nativeEnvironmentLock,privateNativeOrigin,probePrivateNative,privateNativeRequest,parseNativeFontCatalog,searchNativeFonts,FONT_CATALOG_MAX_BYTES,nativeFontSample,nativeFontCoverage,nativeChapterPreview} from './latex-native-handoff.js';
+import {nativeProjectCheck,nativeFingerprint,nativeFileSnapshot,compareNativeSnapshots,readNativeResult,nativeLocalOrigin,probeNativeLocal,compileNativeLocal,cancelNativeLocal,nativeLocalStatus,nativeCacheIdentity,nativeCacheScope,createNativeCache,NATIVE_MANIFEST,nativeBuildConfig,nativeDependencySummary,nativeGraphicRow,nativeEnvironmentLock,privateNativeOrigin,probePrivateNative,privateNativeRequest,parseNativeFontCatalog,searchNativeFonts,FONT_CATALOG_MAX_BYTES,nativeFontSample,nativeFontCoverage,nativeChapterPreview,nativeChapterEvidence} from './latex-native-handoff.js';
 import {searchProject,indexProject,planLiteralReplacement,canUndoProjectReplacement} from './latex-index.js';
 import {planTeX,linkedEngineInfo} from './latex-source-plan.js';
 import {importCandidates,importSelection} from './latex-import-plan.js';
@@ -729,8 +729,9 @@ async function runNative(force=false,chapterMode=false){
  try{
   let {p,entries,expected,snapshot}=await nativeSnapshot();const generation=editGeneration;
   const chapter=chapterMode?$('nativeChapterPath').value.trim():null;
+  let draft=null;
   if(chapterMode){
-   const draft=nativeChapterPreview(entries,expected.main,expected.engine,chapter);
+   draft=nativeChapterPreview(entries,expected.main,expected.engine,chapter);
    entries=draft.entries;expected={...expected,projectSha256:await nativeFingerprint(entries)};
    $('nativeChapterInfo').textContent='正在试编 '+chapter+'；独立草稿，不用于整书出版。';
   }
@@ -784,9 +785,11 @@ async function runNative(force=false,chapterMode=false){
   controller.signal.throwIfAborted();
   if(generation!==editGeneration)throw Error('工程已经修改，原生结果不覆盖当前稿件。');
   if(chapterMode){
+   const evidence=nativeChapterEvidence(draft,result.dependencies);
+   const evidenceText={observed:'最终 TeX 记录到目标章节，未记录其他字面 include 章节。',partial:'目标章节已记录，但 recorder 有省略或外部输入。','other-chapter-observed':'另有章节被记录，不能确认仅排版目标章节。',unverified:'未取得目标章节 recorder 证据。'}[evidence];
    chapterPdf=result.pdf;chapterArchive=bytes;
    $('nativeChapterPdf').disabled=!chapterPdf;$('nativeChapterArchive').disabled=false;
-   $('nativeChapterInfo').textContent='章节试编 '+chapter+'：'+result.status+'；'+(chapterPdf?'已生成独立草稿 PDF。':'未生成 PDF，请检查结果 ZIP 日志。')+' 不代表整书编号、引用、目录或出版质量。';
+   $('nativeChapterInfo').textContent='章节试编 '+chapter+'：'+result.status+'；'+(chapterPdf?'已生成独立草稿 PDF。':'未生成 PDF，请检查结果 ZIP 日志。')+' '+evidenceText+' 不代表整书编号、引用、目录或出版质量。';
    status('独立章节试编已返回；整书 PDF 与缓存未替换。');
    $('nativeLocalStatus').textContent='章节试编结果已返回。';return;
   }
