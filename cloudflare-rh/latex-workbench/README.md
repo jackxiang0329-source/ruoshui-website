@@ -743,3 +743,12 @@ python3 cloudflare-rh/latex-workbench/native_candidate.py --previous rhmath-nati
 大型 ZIP 工作台、原生整包/分块提交、本机草稿、私有任务恢复及本机/私有网关统一允许安全 ASCII 相对 .tex 入口，例如 book/main.tex。路径总长最多 512 字符，最多 20 个分量，目录分量最多 240 字符；拒绝绝对路径、空分量、点/上级分量、目录尾点、非 ASCII、选项式前缀、换行及超限。主文件本身沿用原 ASCII 文件名规则；保留完整相对路径，不移动或改写源码。大型目录可选择任意符合规则的 .tex 文件，候选不代表该文件是完整文档。普通编辑器主文件仍为根目录文件名。原生引擎在入口目录编译；现有绘图预处理、自定义索引、术语表、Minted 根目录限制不变；pdfLaTeX/XeLaTeX 的 openin_any=p 仍限制 ../ 上级引用，不降低安全策略。
 
 本轮从 GitHub 重读实际 journal 模块及测试脚本，隔离 JS 执行 105 项断言通过（原测试及新增 19 类路径的双断言），原生 handoff 及大型持久化模块语法检查通过。独立执行网关相同 Python 正则，19/19 路径测试通过；新增网关完整测试及大型 ZIP 回归未运行完整套件。实际本机 XeLaTeX（TeX Live 2025/dev/Debian）与 latexmk 在 openin_any=p/openout_any=p、禁用 shell escape 下编译 book/main.tex 引用两个下级章节，PDF 两页，pdftotext 两个标记、recorder 与 SyncTeX 输入记录通过。默认本机读取策略下 ../shared 可编译，但生产相同 p 策略下实测拒绝，故不宣称支持上级共享文件。2026 容器兼容矩阵新增真实双页嵌套入口验收，尚未运行；未核验真实网页、网关容器或生产部署。
+
+
+### 嵌套主文件术语表、缩略语、文献及索引构建
+
+本轮解除已显式启用 glossaries 的根目录主文件限制：makeglossaries、latexmk 均在主文件目录运行，术语表与缩略语仍须经过输入摘要稳定、实际输出验证及重新编译；保留整个工程的旧辅助状态拒绝、原有三轮术语表上限、文件读取策略和隔离，不扩大联网或 shell escape 权限。工程根目录的 rhmath-native-build.json 可设置 {"schema":1,"glossaries":true}，主文件如 book/main.tex；普通编辑器的根目录主文件限制不变。大型 ZIP 网页提示已更新。Xindy、绘图预处理和 Minted 的根目录限制未解除。
+
+本机 TeX Live 2025/dev/Debian 使用真实 latexmk、XeLaTeX 和 pdfLaTeX，在 openin_any=p、openout_any=p、禁用 shell escape 条件下，分别编译 book/main.tex 引用 book/chapters/one.tex 的术语表及缩略语工程；makeglossaries 后重编译，两类输入 SHA-256 保持一致，PDF 均为一页、文本标记正确，recorder 与 SyncTeX 均存在。LuaLaTeX 测试在本次 25 秒执行窗口内未完成，不计为通过。另以实际 XeLaTeX/latexmk 编译嵌套 biblatex/Biber 与 MakeIndex 组合工程，日志确认两个工具均被调用，得到两页 PDF，引用、The TeXbook 文献及 Alpha/Beta/Zeta 索引排序通过，生成 bbl、ind、fls、synctex.gz。Biber 与 MakeIndex 原有构建链无需更改；本轮新增验收覆盖。Xindy/texindy 本机不可用，不宣称实测支持。复现执行从仓库读取的四个 Python 函数逻辑和新增预检单测，1 组 unittest 通过（含 3 种陈旧文件拒绝、工程外入口及双产物门禁），不是完整 worker 套件。
+
+TeX Live 2026 容器兼容矩阵新增三引擎嵌套术语表及 XeLaTeX 嵌套 Biber/MakeIndex 验收，并核对项目相对路径的辅助文件。未执行真实 2026 容器、私有网关或生产部署；本机实编不等于完整替代 2026。无正式本地交付文件。
