@@ -182,6 +182,12 @@ const nestedMissing=['bib/refs.bib','chapters/缺失.tex','figures/chart.pdf'];
 assert.deepEqual(validateNativeResult(depEntries({...depReport,missing:nestedMissing},{...depInfo,missing:3}),expected).dependencies.missing,nestedMissing);
 assert.throws(()=>validateNativeResult(depEntries({...depReport,missing:['bib/refs.bib','bib/refs.bib']},{...depInfo,missing:2}),expected),/缺失文件/);
 
+const fontDiagnostics={status:'present',missingGlyphs:2,fontErrors:1,substitutions:0,codepoints:['U+6570','U+1F984'],fontNames:['RHMath Absent Font']};
+const fontEntries=d=>[...result({...meta,status:'review',dependencyRecord:depInfo}),['dependencies.json',enc.encode(JSON.stringify({...depReport,fontDiagnostics:d}))]];
+assert.deepEqual(validateNativeResult(fontEntries(fontDiagnostics),expected).dependencies.fontDiagnostics,fontDiagnostics);
+for(const d of [{...fontDiagnostics,codepoints:['U+D800']},{...fontDiagnostics,codepoints:['U+110000']},{...fontDiagnostics,codepoints:['U+6570','U+6570']},{...fontDiagnostics,fontNames:['/private/font.otf']},{...fontDiagnostics,status:'unavailable'},{...fontDiagnostics,missingGlyphs:-1}])
+ assert.throws(()=>validateNativeResult(fontEntries(d),expected),/字体/);
+assert.throws(()=>validateNativeResult(depEntries({...depReport,fontDiagnostics}),expected),/字体/);
 console.log('Native recorder dependency evidence validation passed.');
 
 
