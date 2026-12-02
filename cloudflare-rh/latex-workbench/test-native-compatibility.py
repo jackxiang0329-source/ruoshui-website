@@ -266,6 +266,20 @@ def compile_and_check(image, label, engine, data, tokens, pages=None):
             if result["status"] != "compiled" or result["exitCode"] != 0 or result["engine"] != engine:
                 log = z.read("build.log").decode("utf-8", "replace") if "build.log" in z.namelist() else ""
                 raise RuntimeError(str(result) + "\n" + log[:6000] + "\n...\n" + log[-6000:])
+            timing = result["timing"]
+            assert timing["schema"] == 1, timing
+            assert timing["elapsedMs"] == timing["prepareMs"] + timing["buildMs"] + timing["reviewMs"], timing
+            assert all(type(timing[k]) is int and timing[k] >= 0 for k in
+                       ("elapsedMs", "prepareMs", "buildMs", "reviewMs")), timing
+            commands = timing["commands"]
+            assert set(commands) == {"graphics", "latexmk", "glossary"}, timing
+            assert sum(row["ms"] for row in commands.values()) <= timing["buildMs"], timing
+            assert 1 <= commands["latexmk"]["runs"] <= 4, timing
+            if label.startswith("prebuild-"):
+                assert commands["graphics"]["runs"] == 1, timing
+            if label.startswith("glossary-"):
+                assert commands["glossary"]["runs"] == result["glossaryRuns"], timing
+            print("TIMING", label, json.dumps(timing, sort_keys=True), flush=True)
             deps = json.loads(z.read("dependencies.json"))
             assert deps["recorder"] == "present", deps
             assert result["dependencyRecord"]["entries"] == len(deps["entries"]), result
