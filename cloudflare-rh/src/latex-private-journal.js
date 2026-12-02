@@ -18,11 +18,15 @@ export function validatePrivateJournal(value){
     !nativeMainPath(e.main)||
     !['pdflatex','xelatex','lualatex','latex-dvips'].includes(e.engine)||
     (e.minted!==undefined&&(typeof e.minted!=='boolean'||e.minted&&e.engine==='latex-dvips'))||
+    (e.index!==undefined&&!['makeindex','xindy-english','xindy-german-duden'].includes(e.index))||
+    (e.glossaries!==undefined&&typeof e.glossaries!=='boolean')||
     (e.tlpdbSha256!==undefined&&(typeof e.tlpdbSha256!=='string'||!/^[a-f0-9]{64}$/.test(e.tlpdbSha256))))
   throw Error('本机原生任务记录格式无效。');
  const record={schema:1,jobId:v.jobId,createdAt:v.createdAt,releaseOnly:v.releaseOnly,
   expected:{projectSha256:e.projectSha256,main:e.main,engine:e.engine,
    ...(e.minted!==undefined?{minted:e.minted}:{}),
+   ...(e.index!==undefined?{index:e.index}:{}),
+   ...(e.glossaries!==undefined?{glossaries:e.glossaries}:{}),
    ...(e.tlpdbSha256!==undefined?{tlpdbSha256:e.tlpdbSha256}:{})}};
  if(v.upload!==undefined){
   const u=v.upload;
