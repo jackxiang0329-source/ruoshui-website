@@ -418,3 +418,17 @@ schema 2 结果中的 main.synctex.gz 仍原样保留在结果 ZIP；网页安�
 ### 已安装宏包候选查询
 
 原生依赖报告在安装数据库可核验且存在不含目录的缺失名称时，新增可选 packageInventory.missingCandidates（旧 schema 兼容）。仅从编译前可信本地 TLPDB 的 texmf-dist runfiles 按文件名大小写精确匹配，返回宏包名称及 TeX Live 修订号；每文件最多八个排序候选，超限标记 truncated，不猜测归属。无同名项明确显示未登记；子目录缺失资源不作宏包推断；数据库不可用不返回候选。网页校验报告与缺失列表的一致性并展示，JSON 可下载。此为安装数据库登记证据，不等于文件实际存在、引擎搜索可达或远程 CTAN 包不存在；不联网、不运行 tlmgr install、不修改镜像。新增 Python/Node 规则测试及真实 2026 容器查询 article.cls/amsmath.sty 的验收，待 CI。生产宏包管理还需管理员受控构建、固定镜像、测试和版本切换/回滚机制。
+
+
+### 管理员原生环境锁：镜像升级与回退基础
+
+新增 native_environment.py，以已存在的本地 Docker 镜像为唯一输入，解析不可变 image ID，再用与原生编译相同的非 root、无网络、只读根文件系统、临时目录及资源限额执行 --environment-report。报告包含 TeX Live 2026 三引擎及辅助工具启动审计、scheme-full、安装数据库 SHA-256 与本地 image ID，不接收工程输入。管理员应独立留存经审核的锁文件，生产服务启动可显式要求 --environment-lock；镜像 ID、数据库指纹、工具版本不一致即拒绝启动监听。不配置锁时保持原有启动行为。
+
+从仓库根目录执行（文件路径按实际私有部署修改）：
+
+```sh
+python3 cloudflare-rh/latex-workbench/native_environment.py --image rhmath-native-2026 > reviewed-environment.json
+python3 cloudflare-rh/latex-workbench/native_environment.py --image rhmath-native-2026 --verify reviewed-environment.json
+```
+
+审核后为 native_bridge.py 或 native_service.py 的既有启动命令追加 --environment-lock reviewed-environment.json，并建议 --image 使用锁内不可变 imageId。升级时另构建候选镜像、运行兼容矩阵、导出新锁，审核后由管理员切换并重启；回退须保留旧本地镜像及其对应锁，重新指定旧 ID 和锁。锁不是签名，不证明所有字体或宏包文件内容完整，不保证 PDF 字节可复现。CLI 不自动下载镜像、安装宏包、切换标签或启动服务；不提供公开管理接口。新增模拟规则测试和真实镜像导出/核验/篡改拒绝 CI 步骤，尚待实际 CI。生产未部署。
