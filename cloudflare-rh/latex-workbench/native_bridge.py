@@ -94,6 +94,65 @@ def docker_args(image, name, engine, main):
             image, "--engine", engine, "--main", main, "--timeout", "600"]
 
 
+def validate_environment_report(report):
+    if (not isinstance(report, dict) or set(report) !=
+            {"schema", "release", "scheme", "tlpdbSha256", "versions"}
+            or type(report["schema"]) is not int or report["schema"] != 1
+            or report["release"] != "2026" or report["scheme"] != "scheme-full"
+            or not isinstance(report["tlpdbSha256"], str)
+            or not re.fullmatch(r"[a-f0-9]{64}", report["tlpdbSha256"])):
+        raise ValueError("Invalid native environment report")
+    versions = report["versions"]
+    if (not isinstance(versions, dict) or not 3 <= len(versions) <= 64
+            or any(not isinstance(k, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", k)
+                   or not isinstance(v, str) or not 1 <= len(v) <= 300
+                   or any(ord(c) < 32 for c in v) for k, v in versions.items())
+            or not all(re.search(r"\bTeX Live 2026\b", versions.get(k, ""))
+                       for k in ("pdflatex", "xelatex", "lualatex"))):
+        raise ValueError("Invalid native environment tool versions")
+    return report
+
+
+def resolve_image(reference):
+    if not isinstance(reference, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._/:@-]{0,200}", reference):
+        raise ValueError("Invalid local image reference")
+    image = subprocess.check_output(["docker", "image", "inspect", "--format", "{{.Id}}", reference],
+                                    timeout=15, text=True).strip()
+    if not IMAGE.fullmatch(image):
+        raise ValueError("Cannot resolve an immutable local image ID")
+    return image
+
+
+def native_environment_lock(image):
+    # Same offline, non-root limits as compilation; no project input or host mounts.
+    command = docker_args(image, "rhmath-env-" + secrets.token_hex(12), "pdflatex", "main.tex")
+    name = command[command.index("--name") + 1]
+    command[-6:] = ["--environment-report"]
+    try:
+        raw = subprocess.check_output(command, stdin=subprocess.DEVNULL, timeout=240)
+        if len(raw) > 65536:
+            raise ValueError("Oversized native environment report")
+        report = validate_environment_report(json.loads(raw))
+        return {"imageId": image, **report}
+    finally:
+        subprocess.run(["docker", "rm", "-f", name], stdout=subprocess.DEVNULL,
+                       stderr=subprocess.DEVNULL, timeout=20, check=False)
+
+
+def verify_native_environment(image, path):
+    # Administrator-owned lock, never an uploaded project file.
+    with path.open("rb") as stream:
+        raw = stream.read(65537)
+    if len(raw) > 65536:
+        raise ValueError("Oversized native environment lock")
+    expected = json.loads(raw)
+    if not isinstance(expected, dict) or expected.get("imageId") != image:
+        raise ValueError("Native image ID does not match the administrator lock")
+    validate_environment_report({k: v for k, v in expected.items() if k != "imageId"})
+    if native_environment_lock(image) != expected:
+        raise ValueError("Native environment differs from the administrator lock")
+
+
 def docker_create_args(image, name, engine, main):
     # Explicit cleanup is the single owner of container removal; --rm would
     # race the final docker rm and falsely quarantine a successful bridge.
@@ -326,16 +385,16 @@ def main():
     parser.add_argument("--dist", required=True, type=Path)
     parser.add_argument("--port", type=int, default=4174)
     parser.add_argument("--image", default="rhmath-native-2026")
+    parser.add_argument("--environment-lock", type=Path, help="Verify reviewed immutable environment before listening")
     args = parser.parse_args()
     root = args.dist.resolve(strict=True)
     if not (root / "latex.html").is_file() or not (root / "static/latex/workbench.js").is_file():
         parser.error("Use a trusted RHMath staged LaTeX build directory")
     if not 1024 <= args.port <= 65535 or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._/:@-]{0,200}", args.image):
         parser.error("Invalid port or local image reference")
-    image = subprocess.check_output(["docker", "image", "inspect", "--format", "{{.Id}}", args.image],
-                                    timeout=15, text=True).strip()
-    if not IMAGE.fullmatch(image):
-        parser.error("Cannot resolve an immutable local image ID")
+    image = resolve_image(args.image)
+    if args.environment_lock:
+        verify_native_environment(image, args.environment_lock)
     token = secrets.token_urlsafe(32)
     server = LocalServer(root, args.port, image, token)
     print("Trusted local only: http://" + server.host + "/latex.html", flush=True)
