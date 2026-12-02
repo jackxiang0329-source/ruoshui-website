@@ -102,6 +102,32 @@ class ServiceTests(unittest.TestCase):
         self.assertEqual(self.request("release")[0],200)
         self.assertEqual(self.request("submit")[0],503)
 
+    def test_authenticated_cache_identity(self):
+        self.assertEqual(self.request("cache-identity", Authorization="Bearer wrong")[0], 403)
+        self.assertEqual(self.request("cache-identity", Origin="https://evil.test")[0], 403)
+        code, raw, headers = self.request("cache-identity")
+        self.assertEqual(code, 200)
+        self.assertEqual(headers["Cache-Control"], "no-store")
+        identity = json.loads(raw)
+        self.assertEqual(identity, {"schema": 1, "instance": self.server.cache_instance,
+                                    "imageId": self.server.image})
+        self.assertRegex(identity["instance"], r"^[a-f0-9]{32}$")
+        old = identity["instance"]
+        self.server.cache_instance = "f" * 32 if old != "f" * 32 else "e" * 32
+        self.assertEqual(self.request("submit", **{"X-RHMath-Cache-Instance": old})[0], 409)
+        self.assertFalse(self.started.is_set())
+        self.assertEqual(self.request("submit", **{"X-RHMath-Cache-Instance": self.server.cache_instance})[0], 202)
+        self.assertTrue(self.started.wait(2))
+        self.assertEqual(self.request("cache-identity")[0], 409)
+        self.finish.set()
+        self.wait("ready")
+        self.assertEqual(self.request("cache-identity")[0], 409)
+        self.assertEqual(self.request("release")[0], 200)
+        self.assertEqual(self.request("cache-identity")[0], 200)
+        with self.server.lock:
+            self.server.quarantined = True
+        self.assertEqual(self.request("cache-identity")[0], 409)
+
     def test_expiry(self):
         self.assertEqual(self.request("submit")[0],202)
         self.finish.set()
