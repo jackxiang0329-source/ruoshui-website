@@ -5,6 +5,7 @@ on:
     paths:
       - 'cloudflare-rh/latex-workbench/native_job.py'
       - 'cloudflare-rh/latex-workbench/native_bridge.py'
+      - 'cloudflare-rh/latex-workbench/native_environment.py'
       - 'cloudflare-rh/latex-workbench/native_service.py'
       - 'cloudflare-rh/latex-workbench/test_native_service.py'
       - 'cloudflare-rh/latex-workbench/test-private-native-browser.py'
@@ -35,6 +36,22 @@ jobs:
         run: |
           docker build -f cloudflare-rh/latex-workbench/Dockerfile.native -t rhmath-native-2026 cloudflare-rh/latex-workbench
           docker image inspect rhmath-native-2026 --format '{{.Id}}'
+      - name: Actual native environment lock export and verification
+        run: |
+          python3 cloudflare-rh/latex-workbench/native_environment.py --image rhmath-native-2026 > /tmp/rhmath-environment.json
+          python3 cloudflare-rh/latex-workbench/native_environment.py --image rhmath-native-2026 --verify /tmp/rhmath-environment.json
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          p = Path('/tmp/rhmath-environment.json')
+          data = json.loads(p.read_text())
+          data['tlpdbSha256'] = ('0' if data['tlpdbSha256'][0] != '0' else '1') + data['tlpdbSha256'][1:]
+          Path('/tmp/rhmath-environment-wrong.json').write_text(json.dumps(data))
+          PY
+          if python3 cloudflare-rh/latex-workbench/native_environment.py --image rhmath-native-2026 --verify /tmp/rhmath-environment-wrong.json; then
+            echo "::error::Altered environment lock was accepted"
+            exit 1
+          fi
       - name: Prepare original mathematical acceptance inputs
         run: |
           python3 - <<'PY'
