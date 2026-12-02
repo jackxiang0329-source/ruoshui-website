@@ -310,6 +310,10 @@ export function nativeBuildConfig(index,graphics,paths,main,glossaries=false,min
   if(!row||Object.keys(row).sort().join(',')!=='source,tool'||typeof row.source!=='string'||!graphicSource.test(row.source)||!known.has(prefix+row.source))throw Error('绘图源文件不存在或不合法。');
   const [stem]=row.source.split('.'),{tool}=nativeGraphicRow(row.source);
   if(!tool||row.tool!==tool||stems.has(stem.toLowerCase())||stem.toLowerCase()===mainStem)throw Error('绘图工具或文件名冲突：'+row.source);
+  if(tool==='metapost'&&['mpost.mp','plain.mp'].some(name=>{
+   const target=(prefix+name).toLowerCase();
+   return lower.has(target)||paths.some(p=>p.toLowerCase().startsWith(target+'/'));
+  }))throw Error('请移除主文件目录内保留的 MetaPost 预加载文件 mpost.mp、plain.mp。');
   stems.add(stem.toLowerCase());
   const output=tool==='metapost'?stem+'-1.mps':stem+'.pdf';
   const target=(prefix+output).toLowerCase();
