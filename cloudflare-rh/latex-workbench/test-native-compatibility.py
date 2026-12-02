@@ -1,4 +1,5 @@
 """Native TeX Live 2026 compatibility acceptance. Original RHMath fixtures only."""
+import argparse
 import hashlib
 import io
 import json
@@ -7,7 +8,7 @@ import re
 import subprocess
 import tempfile
 import zipfile
-from native_bridge import docker_args
+from native_bridge import docker_args, resolve_image
 
 ROOT = Path(__file__).resolve().parent
 MANIFEST = ROOT / "elegant-versions.json"
@@ -378,8 +379,11 @@ def check_missing_dependency(image, label, source, expected):
 
 
 def main():
-    image = subprocess.check_output(["docker", "image", "inspect", "--format", "{{.Id}}",
-                                     "rhmath-native-2026"], text=True).strip()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--image", default="rhmath-native-2026")
+    args = parser.parse_args()
+    image = resolve_image(args.image)
+    print("Acceptance immutable image:", image, flush=True)
     specs = json.loads(MANIFEST.read_text(encoding="utf-8"))["templates"]
     if {s["name"] for s in specs} != {"ElegantBook", "ElegantNote", "ElegantPaper"} or len(specs) != 3:
         raise ValueError("Incomplete template manifest")
