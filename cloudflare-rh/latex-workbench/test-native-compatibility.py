@@ -149,6 +149,36 @@ end.
 
 
 
+def combined_graphics_fixture():
+    # Different stems avoid the explicit generated-file collision policy.
+    entries = {
+        "book/main.tex": r"""\documentclass{article}
+\usepackage{graphicx}
+\begin{document}
+RHMathCombinedGraphicsMarker.
+\par\includegraphics[width=.25\linewidth]{curve-1.mps}
+\par\includegraphics[width=.25\linewidth]{fig.pdf}
+\par\includegraphics[width=.5\linewidth]{diagram.pdf}
+\par\includegraphics[width=.5\linewidth]{plot.pdf}
+\end{document}
+""",
+        "book/curve.mp": 'outputtemplate := "%j-%c.mps";\nbeginfig(1);\ndraw (0,0)..(25,40)..(70,0);\nendfig;\nend.\n',
+        "book/fig.asy": "size(70); draw((0,0)..(1,1)..(2,0),blue);\n",
+        "book/diagram.svg": ('<svg xmlns="http://www.w3.org/2000/svg" width="240" height="60">'
+                             '<path d="M5 50 L60 8 L110 50" fill="none" stroke="blue"/>'
+                             '<text x="10" y="25" font-size="14">RHMathSVGMarker</text></svg>'),
+        "book/plot.eps": ("%!PS-Adobe-3.0 EPSF-3.0\n%%BoundingBox: 0 0 200 50\n"
+                          "/Helvetica findfont 12 scalefont setfont\n"
+                          "10 25 moveto (RHMathEPSMarker) show\nshowpage\n%%EOF\n"),
+    }
+    entries["rhmath-native-build.json"] = json.dumps({"schema": 1, "graphics": [
+        {"tool": "metapost", "source": "curve.mp"},
+        {"tool": "asymptote", "source": "fig.asy"},
+        {"tool": "svg-pdf", "source": "diagram.svg"},
+        {"tool": "eps-pdf", "source": "plot.eps"}]})
+    return archive(entries)
+
+
 def private_texmf_fixture(image):
     # Use font bytes from the already audited image, not an external download.
     font = subprocess.check_output(["docker", "run", "--rm", "--network", "none",
@@ -314,6 +344,18 @@ def compile_and_check(image, label, engine, data, tokens, pages=None, main="main
                     outputs = {"svg-pdf": "book/diagram.pdf", "eps-pdf": "book/curve.pdf", "asymptote": "book/curve.pdf", "metapost": "book/curve-1.mps"}
                     assert result["graphicsPrebuild"][0]["output"] == outputs[tool], result
                     assert {"kind": "generated", "path": outputs[tool]} in deps["entries"], deps
+            if label == "combined-graphics":
+                planned = [{"tool": "metapost", "output": "book/curve-1.mps"},
+                           {"tool": "asymptote", "output": "book/fig.pdf"},
+                           {"tool": "svg-pdf", "output": "book/diagram.pdf"},
+                           {"tool": "eps-pdf", "output": "book/plot.pdf"}]
+                assert result["graphicsPrebuild"] == planned, result
+                assert commands["graphics"]["runs"] == 4, timing
+                for row in planned:
+                    assert {"kind": "generated", "path": row["output"]} in deps["entries"], deps
+                assert not any(x["path"].rsplit("/", 1)[-1].lower() in ("mpost.mp", "plain.mp")
+                               and x["kind"] in ("project", "generated") for x in deps["entries"]), deps
+                assert "main.synctex.gz" in z.namelist()
             if label.startswith("private-texmf-"):
                 assert result["privateTexmfFiles"] == 3, result
                 log = z.read("main.log").decode("utf-8", "replace")
@@ -464,6 +506,10 @@ RhmathCitationMarker \cite{knuth}.
         attempt("prebuild-nested-"+tool, lambda tool=tool, tokens=tokens: compile_and_check(
             image, "prebuild-nested-"+tool, "xelatex", prebuild_fixture(tool, "book/main.tex"),
             tokens, pages=1, main="book/main.tex"))
+    attempt("combined-graphics", lambda: compile_and_check(
+        image, "combined-graphics", "xelatex", combined_graphics_fixture(),
+        ("RHMathCombinedGraphicsMarker", "RHMathSVGMarker", "RHMathEPSMarker"),
+        pages=1, main="book/main.tex"))
     for engine in ("xelatex", "lualatex"):
         attempt("private-texmf-"+engine, lambda engine=engine: compile_and_check(
             image, "private-texmf-"+engine, engine, private_texmf_fixture(image),
