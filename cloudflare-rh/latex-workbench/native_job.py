@@ -743,6 +743,83 @@ def package_catalog(raw):
             "packages": [records[name] for name in sorted(records)]}
 
 
+def package_file_audit(raw, texdist, names):
+    """Offline presence/readability audit of selected registered distribution runfiles."""
+    if (not isinstance(names, (list, tuple)) or not 1 <= len(names) <= 32
+            or any(not isinstance(n, str) or not PACKAGE_NAME.fullmatch(n) for n in names)
+            or len(set(names)) != len(names)):
+        raise ValueError("Invalid package file audit selection")
+    catalog = package_catalog(raw)
+    selected = {row["name"]: row for row in catalog["packages"] if row["name"] in names}
+    if set(selected) != set(names) or any(row["category"] != "Package" for row in selected.values()):
+        raise ValueError("File audit requires installed individual packages")
+    if not texdist or not Path(texdist).is_absolute():
+        raise ValueError("Installed distribution directory unavailable")
+    root = Path(texdist).resolve(strict=True)
+    if not root.is_dir():
+        raise ValueError("Invalid installed distribution directory")
+    paths = {name: set() for name in names}
+    other = dict.fromkeys(names, 0)
+    current = None
+    runfiles = False
+    total = 0
+    for line in io.StringIO(raw.decode("utf-8", "strict")):
+        line = line.rstrip("\r\n")
+        if line.startswith("name "):
+            current = line[5:]
+            runfiles = False
+        elif not line:
+            current = None
+            runfiles = False
+        elif not line.startswith(" "):
+            runfiles = line == "runfiles" or line.startswith("runfiles ")
+        elif runfiles and current in paths:
+            total += 1
+            if total > 20000:
+                raise ValueError("Selected package runfiles exceed audit limit")
+            path = line[1:]
+            safe_path(path)
+            if not path.startswith("texmf-dist/"):
+                other[current] += 1
+                continue
+            relative = path[len("texmf-dist/"):]
+            safe_path(relative)
+            if relative in paths[current]:
+                raise ValueError("Duplicate selected runfile")
+            paths[current].add(relative)
+    rows = []
+    for name in sorted(names):
+        problems = []
+        counts = dict.fromkeys(("missing", "outside", "nonregular", "unreadable"), 0)
+        for relative in sorted(paths[name]):
+            target = root / relative
+            try:
+                resolved = target.resolve(strict=True)
+                if not resolved.is_relative_to(root):
+                    reason = "outside"
+                elif not stat.S_ISREG(resolved.stat().st_mode):
+                    reason = "nonregular"
+                elif not os.access(resolved, os.R_OK):
+                    reason = "unreadable"
+                else:
+                    continue
+            except FileNotFoundError:
+                reason = "missing"
+            except (OSError, RuntimeError):
+                reason = "unreadable"
+            counts[reason] += 1
+            if len(problems) < 20:
+                problems.append({"path": relative, "reason": reason})
+        bad = sum(counts.values())
+        rows.append({"name": name, "revision": selected[name]["revision"],
+                     "distributionRunfiles": len(paths[name]), "otherRunfiles": other[name],
+                     "present": len(paths[name]) - bad, "problems": counts,
+                     "examples": problems, "omitted": bad - len(problems),
+                     "status": "issues" if bad else "present" if paths[name] else "not-covered"})
+    return {"schema": 1, "release": "2026", "tlpdbSha256": catalog["tlpdbSha256"],
+            "scope": "distribution-runfile-presence", "packages": rows}
+
+
 def verify_environment_lock(spec, tlpdb):
     expected = spec.get("tlpdbSha256")
     if expected is None:
@@ -1187,6 +1264,7 @@ def main():
     mode.add_argument("--environment-report", action="store_true")
     mode.add_argument("--font-catalog", action="store_true")
     mode.add_argument("--package-catalog", action="store_true")
+    mode.add_argument("--audit-package", action="append", metavar="PACKAGE", help="Offline selected distribution runfile audit")
     mode.add_argument("--compare-incremental", action="store_true", help="Administrator-only cold/warm/cold experiment")
     parser.add_argument("--engine", choices=ENGINES, default="xelatex")
     parser.add_argument("--main", default="main.tex")
@@ -1218,6 +1296,10 @@ def main():
             return
         if args.package_catalog:
             print(json.dumps(package_catalog(installed_tlpdb(root, env)), ensure_ascii=False, separators=(",", ":")))
+            return
+        if args.audit_package:
+            print(json.dumps(package_file_audit(installed_tlpdb(root, env), texdist_path(root, env),
+                                               args.audit_package), ensure_ascii=False, separators=(",", ":")))
             return
         data = sys.stdin.buffer.read(MAX_ARCHIVE + 1)
         if len(data) > MAX_ARCHIVE:
