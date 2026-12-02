@@ -63,3 +63,16 @@ def seed_fingerprint(seed):
     rows = [name.encode("utf-8").hex() + ":" + hashlib.sha256(data).hexdigest()
             for name, data in sorted(seed.items())]
     return hashlib.sha256(("\n".join(rows) + "\n").encode("ascii")).hexdigest()
+
+
+def check_experiment_evidence(meta, expected_digest, input_seed):
+    """Bind the output to the intended sources and the actual seed bytes."""
+    if not DIGEST.fullmatch(expected_digest) or meta.get("projectSha256") != expected_digest:
+        raise ValueError("Experiment output does not match original source fingerprint")
+    if input_seed is None:
+        if "experimentalSeed" in meta:
+            raise ValueError("Clean experiment unexpectedly contains seed metadata")
+    elif meta.get("experimentalSeed") != {
+            "files": len(input_seed), "bytes": sum(map(len, input_seed.values())),
+            "sha256": seed_fingerprint(input_seed)}:
+        raise ValueError("Warm experiment seed evidence mismatch")
