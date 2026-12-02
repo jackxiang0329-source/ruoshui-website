@@ -1,3 +1,4 @@
+import {nativeMainPath} from './latex-private-journal.js';
 // One explicit native ZIP checkpoint per browser origin. No credentials or PDFs.
 const DB='rhmath-latex-large-v1',STORE='drafts',KEY='active';
 const LIMIT=22*1024*1024;
@@ -5,7 +6,7 @@ const revisionPattern=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]
 export function validateLargeDraft(s){
  if(!s||s.schema!==1||!(s.archive instanceof Blob)||s.archive.size<22||s.archive.size>LIMIT||
  typeof s.name!=='string'||!s.name||s.name.length>240||/[\x00-\x1f\x7f/\\]/.test(s.name)||
- typeof s.main!=='string'||!/^[A-Za-z0-9_][A-Za-z0-9_.-]{0,230}\.tex$/.test(s.main)||
+ !nativeMainPath(s.main)||
  !['pdflatex','xelatex','lualatex','latex-dvips'].includes(s.engine)||
  typeof s.projectSha256!=='string'||!/^[a-f0-9]{64}$/.test(s.projectSha256))throw Error('大型工程本机草稿格式无效。');
  return {schema:1,archive:s.archive,name:s.name,main:s.main,engine:s.engine,projectSha256:s.projectSha256};
