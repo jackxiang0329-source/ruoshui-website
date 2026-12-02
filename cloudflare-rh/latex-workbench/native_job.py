@@ -237,8 +237,11 @@ def read_build_spec(project):
 def graphics_plan(project, entry, spec=None):
     """Explicit opt-in prebuild, no arbitrary arguments or shell command."""
     spec = read_build_spec(project) if spec is None else spec
-    if spec["graphics"] and entry.parent != project:
-        raise ValueError("Graphics prebuild requires root main file")
+    if not entry.is_relative_to(project):
+        raise ValueError("Graphics entry must remain inside project")
+    # All fixed prebuild commands run beside the selected TeX entry.
+    # Manifest source names stay basenames, never shell arguments or paths.
+    work = entry.parent
     steps, used = [], set()
     for row in spec["graphics"]:
         if not isinstance(row, dict) or set(row) != {"tool", "source"}:
@@ -247,7 +250,7 @@ def graphics_plan(project, entry, spec=None):
         if not isinstance(source, str) or not GRAPHICS_SOURCE.fullmatch(source):
             raise ValueError("Invalid graphics source name")
         stem = Path(source).stem
-        if stem.lower() in used or stem.lower() == entry.stem.lower() or not (project / source).is_file():
+        if stem.lower() in used or stem.lower() == entry.stem.lower() or not (work / source).is_file():
             raise ValueError("Graphics source missing or collides with project")
         used.add(stem.lower())
         if tool == "metapost" and source.endswith(".mp"):
@@ -266,9 +269,9 @@ def graphics_plan(project, entry, spec=None):
                     "-sDEVICE=pdfwrite", "-sOutputFile=" + output, "-f", source]
         else:
             raise ValueError("Unsupported native graphics tool")
-        if any(p.name.lower() == output.lower() for p in project.iterdir()):
+        if any(p.name.lower() == output.lower() for p in work.iterdir()):
             raise ValueError("Remove existing generated graphic: " + output)
-        steps.append((tool, args, output))
+        steps.append((tool, args, (work / output).relative_to(project).as_posix()))
     return steps
 
 
