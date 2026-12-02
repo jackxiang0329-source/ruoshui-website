@@ -3,7 +3,7 @@ import pathlib
 import tempfile
 import threading
 import unittest
-from native_bridge import LocalServer, docker_args, docker_create_args, static_file, JobCancelled, JobState, LIVE_LIMIT
+from native_bridge import LocalServer, docker_args, docker_create_args, static_file, JobCancelled, JobState, LIVE_LIMIT, MAIN
 
 IMAGE = "sha256:" + "a" * 64
 TOKEN = "local-test-token"
@@ -196,6 +196,24 @@ class EnvironmentTests(unittest.TestCase):
                        return_value={**lock, "tlpdbSha256": "c"*64}):
                 with self.assertRaisesRegex(ValueError, "differs"):
                     verify_native_environment(IMAGE, path)
+
+
+class NestedMainPathTests(unittest.TestCase):
+    def test_bounded_entry(self):
+        for path in ("main.tex", "book/main.tex", "vol-1/chapter_2/main.tex",
+                     "a"*240+"/main.tex", "/".join(["a"]*19+["main.tex"])):
+            with self.subTest(path=path):
+                self.assertIsNotNone(MAIN.fullmatch(path))
+                self.assertIn(path, docker_args(IMAGE, "test", "xelatex", path))
+        for path in ("/main.tex", "../main.tex", "book/../main.tex", "./main.tex",
+                     "book//main.tex", "book./main.tex", "-book/main.tex", "book/-main.tex",
+                     "book\\main.tex", "中文/main.tex", "book/main.tex\n",
+                     "a"*241+"/main.tex", "/".join(["a"]*20+["main.tex"]),
+                     "/".join(["a"*200]*3+["main.tex"])):
+            with self.subTest(path=path):
+                self.assertIsNone(MAIN.fullmatch(path))
+                with self.assertRaises(ValueError):
+                    docker_args(IMAGE, "test", "xelatex", path)
 
 
 if __name__ == "__main__":
