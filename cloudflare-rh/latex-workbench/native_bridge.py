@@ -9,6 +9,7 @@ import secrets
 import subprocess
 import tempfile
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit
 
@@ -18,15 +19,28 @@ ENGINES = {"pdflatex", "xelatex", "lualatex"}
 MAIN = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,230}\.tex\Z")
 IMAGE = re.compile(r"sha256:[a-f0-9]{64}\Z")
 API = "/rhmath-native/compile"
+JOB_ID = re.compile(r"[a-f0-9]{32}\Z")
+CANCEL = "/rhmath-native/cancel"
 
 
-def valid_request(headers, host, token):
+def authorized(headers, host, token):
     return (headers.get("Host") == host
             and headers.get("Origin") == "http://" + host
             and hmac.compare_digest(headers.get("Authorization", "").encode("utf-8"),
                                     ("Bearer " + token).encode("ascii"))
-            and headers.get("Content-Type") == "application/zip"
             and headers.get("Transfer-Encoding") is None)
+
+
+def valid_request(headers, host, token):
+    return authorized(headers, host, token) and headers.get("Content-Type") == "application/zip"
+
+
+class JobCancelled(Exception):
+    pass
+
+
+class CleanupFailed(Exception):
+    pass
 
 
 def docker_args(image, name, engine, main):
@@ -42,33 +56,62 @@ def docker_args(image, name, engine, main):
             image, "--engine", engine, "--main", main, "--timeout", "600"]
 
 
-def run_job(image, engine, main, body):
+def run_job(image, engine, main, body, cancel):
     name = "rhmath-native-" + secrets.token_hex(12)
     args = docker_args(image, name, engine, main)
-    # No user supplied Docker flags, host mounts, environment variables, or shell.
-    # Container resource limits bound normal worker output. Temporary files avoid
-    # buffering Docker stderr or the entire result in Python during execution.
-    with tempfile.TemporaryFile() as out, tempfile.TemporaryFile() as err:
-        try:
-            p = subprocess.run(args, input=body, stdout=out, stderr=err, timeout=780, check=False)
-            if p.returncode:
-                err.seek(0)
-                raise RuntimeError("原生容器退出码 " + str(p.returncode) + "：" +
-                                   err.read(1800).decode("utf-8", "replace"))
-            if not 22 <= out.tell() <= MAX_OUTPUT:
-                raise RuntimeError("原生结果体积异常")
-            out.seek(0)
-            result = out.read(MAX_OUTPUT + 1)
-            if not result.startswith(b"PK\x03\x04"):
-                raise RuntimeError("原生容器未返回 ZIP")
-            return result
-        finally:
-            # Also clean up a container left running after a Docker client timeout.
+    # Create first, then start. Cancellation during create is checked before
+    # start; remove the named container only after the attached client exits.
+    create = ["docker", "create", *args[3:]]
+    created = False
+    attempted = False
+    try:
+        if cancel.is_set():
+            raise JobCancelled()
+        attempted = True
+        result = subprocess.run(create, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                timeout=45, check=False)
+        if result.returncode:
+            raise RuntimeError("Docker create failed: " + result.stderr[:1800].decode("utf-8", "replace"))
+        created = True
+        if cancel.is_set():
+            raise JobCancelled()
+        with tempfile.TemporaryFile() as inp, tempfile.TemporaryFile() as out, tempfile.TemporaryFile() as err:
+            inp.write(body)
+            inp.seek(0)
+            p = subprocess.Popen(["docker", "start", "-a", "-i", name], stdin=inp, stdout=out, stderr=err)
+            deadline = time.monotonic() + 780
             try:
-                subprocess.run(["docker", "rm", "-f", name], stdout=subprocess.DEVNULL,
-                               stderr=subprocess.DEVNULL, timeout=15, check=False)
-            except (OSError, subprocess.TimeoutExpired):
-                pass
+                while p.poll() is None:
+                    if cancel.wait(0.2):
+                        raise JobCancelled()
+                    if time.monotonic() >= deadline:
+                        raise RuntimeError("Native job timed out")
+                if cancel.is_set():
+                    raise JobCancelled()
+                if p.returncode:
+                    err.seek(0)
+                    raise RuntimeError("原生容器退出码 " + str(p.returncode) + "：" +
+                                       err.read(1800).decode("utf-8", "replace"))
+                if not 22 <= out.tell() <= MAX_OUTPUT:
+                    raise RuntimeError("原生结果体积异常")
+                out.seek(0)
+                result = out.read(MAX_OUTPUT + 1)
+                if not result.startswith(b"PK\x03\x04"):
+                    raise RuntimeError("原生容器未返回 ZIP")
+                return result
+            finally:
+                if p.poll() is None:
+                    p.kill()
+                    p.wait(timeout=10)
+    finally:
+        if attempted:
+            try:
+                removal = subprocess.run(["docker", "rm", "-f", name], stdout=subprocess.PIPE,
+                                         stderr=subprocess.PIPE, timeout=20, check=False)
+                if removal.returncode and (created or b"No such container" not in removal.stderr):
+                    raise CleanupFailed("无法确认容器已清理；请管理员核对 Docker 后重启本机服务。")
+            except (OSError, subprocess.TimeoutExpired) as exc:
+                raise CleanupFailed("容器清理失败；请管理员核对 Docker 后重启本机服务。") from exc
 
 
 def static_file(root, path):
@@ -91,6 +134,9 @@ class LocalServer(ThreadingHTTPServer):
     def __init__(self, root, port, image, token, worker=run_job):
         self.root, self.image, self.token, self.worker = root, image, token, worker
         self.gate = threading.BoundedSemaphore(1)
+        self.job_lock = threading.Lock()
+        self.current = None
+        self.cleanup_failed = False
         self.connections = threading.BoundedSemaphore(12)
         super().__init__(("127.0.0.1", port), Handler)
         self.host = "127.0.0.1:" + str(self.server_port)
@@ -142,7 +188,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.reject(403, "Invalid local host")
         path = urlsplit(self.path).path
         if path == "/rhmath-native/health":
-            return self.reply(200, b'{"protocol":1,"mode":"trusted-local","release":"2026"}')
+            return self.reply(200, b'{"protocol":1,"mode":"trusted-local","release":"2026","cancel":true}')
         target = static_file(self.server.root, path)
         if not target:
             return self.reject(404, "Not found")
@@ -152,6 +198,20 @@ class Handler(BaseHTTPRequestHandler):
     do_HEAD = do_GET
 
     def do_POST(self):
+        if self.path == CANCEL:
+            if not authorized(self.headers, self.server.host, self.server.token) or self.headers.get_all("Content-Length") not in (None, ["0"]):
+                return self.reject(403, "Local origin and session token required")
+            job_id = self.headers.get("X-RHMath-Job", "")
+            if not JOB_ID.fullmatch(job_id):
+                return self.reject(400, "Invalid job ID")
+            with self.server.job_lock:
+                current = self.server.current
+                accepted = current is not None and current[0] == job_id
+                if accepted:
+                    current[1].set()
+            if not accepted:
+                return self.reject(404, "No matching active job")
+            return self.reply(202, b'{"status":"cancelling"}')
         if self.path != API or not valid_request(self.headers, self.server.host, self.server.token):
             return self.reject(403, "Local origin and session token required")
         engine, main = self.headers.get("X-RHMath-Engine"), self.headers.get("X-RHMath-Main")
@@ -160,14 +220,31 @@ class Handler(BaseHTTPRequestHandler):
         lengths = self.headers.get_all("Content-Length") or []
         if len(lengths) != 1 or not re.fullmatch(r"[0-9]{1,9}", lengths[0]) or not 22 <= int(lengths[0]) <= MAX_INPUT:
             return self.reject(413, "Invalid ZIP body length")
+        job_id = self.headers.get("X-RHMath-Job", "")
+        if not JOB_ID.fullmatch(job_id):
+            return self.reject(400, "Invalid job ID")
+        if self.server.cleanup_failed:
+            return self.reject(503, "Previous container cleanup unconfirmed; administrator intervention required")
         if not self.server.gate.acquire(blocking=False):
             return self.reject(409, "Native compiler already busy")
+        cancel = threading.Event()
+        with self.server.job_lock:
+            self.server.current = (job_id, cancel)
         try:
             body = self.rfile.read(int(lengths[0]))
             if len(body) != int(lengths[0]) or not body.startswith(b"PK\x03\x04"):
                 return self.reject(400, "Invalid ZIP body")
-            result = self.server.worker(self.server.image, engine, main, body)
+            if cancel.is_set():
+                raise JobCancelled()
+            result = self.server.worker(self.server.image, engine, main, body, cancel)
+            if cancel.is_set():
+                raise JobCancelled()
             self.reply(200, result, "application/zip")
+        except JobCancelled:
+            self.reject(410, "Native job cancelled and container cleaned")
+        except CleanupFailed as exc:
+            self.server.cleanup_failed = True
+            self.reject(503, str(exc))
         except (BrokenPipeError, ConnectionResetError):
             pass
         except Exception as exc:
@@ -176,6 +253,8 @@ class Handler(BaseHTTPRequestHandler):
             except (BrokenPipeError, ConnectionResetError):
                 pass
         finally:
+            with self.server.job_lock:
+                self.server.current = None
             self.server.gate.release()
 
 

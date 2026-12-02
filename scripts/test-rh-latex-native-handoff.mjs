@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {zipSync} from 'fflate';
-import {nativeProjectCheck,nativeFingerprint,validateNativeResult,readNativeResult,nativeLocalOrigin,probeNativeLocal,compileNativeLocal} from '../cloudflare-rh/src/latex-native-handoff.js';
+import {nativeProjectCheck,nativeFingerprint,validateNativeResult,readNativeResult,nativeLocalOrigin,probeNativeLocal,compileNativeLocal,cancelNativeLocal} from '../cloudflare-rh/src/latex-native-handoff.js';
 const enc=new TextEncoder(),hash=async bytes=>createHash('sha256').update(bytes).digest('hex');
 const main=['main.tex',enc.encode('abc')],entries=[main,['章节.tex',enc.encode('x')]];
 assert.equal(await nativeFingerprint([main],hash),await hash(enc.encode('RHMath-native-project-v1\n6d61696e2e746578:3:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad\n')));
@@ -23,19 +23,26 @@ assert.equal(validateNativeResult(result({...meta,status:'failed',exitCode:1,pdf
 assert.equal(validateNativeResult(result({...meta,status:'review'}),expected).status,'review');
 console.log('Native handoff: cross-language fingerprint, stale/invalid results, ZIP and failure state passed.');
 
-const origin='http://127.0.0.1:4174',token='x'.repeat(43),signal=new AbortController().signal;
+const origin='http://127.0.0.1:4174',token='x'.repeat(43),signal=new AbortController().signal,jobId='a'.repeat(32);
 assert.equal(nativeLocalOrigin(origin),origin);
 for(const x of ['https://rhmath.pages.dev','http://localhost:4174','http://127.0.0.1:99999','http://127.0.0.1:4174/','http://127.0.0.1.evil:4174'])assert.equal(nativeLocalOrigin(x),null);
 let requests=0;
 assert.equal(await probeNativeLocal('https://rhmath.pages.dev',()=>{requests++;throw Error('must not fetch')},signal),false);
 assert.equal(requests,0);
-assert.equal(await probeNativeLocal(origin,async()=>new Response(JSON.stringify({protocol:1,mode:'trusted-local',release:'2026'}),{headers:{'Content-Type':'application/json'}}),signal),true);
+assert.equal(await probeNativeLocal(origin,async()=>new Response(JSON.stringify({protocol:1,mode:'trusted-local',release:'2026',cancel:true}),{headers:{'Content-Type':'application/json'}}),signal),true);
 const zipped=zipSync(Object.fromEntries(result()),{level:0});
 assert.deepEqual(await compileNativeLocal(origin,async(url,opts)=>{
  assert.equal(url,origin+'/rhmath-native/compile');assert.equal(opts.headers.Authorization,'Bearer '+token);
  assert.equal(opts.redirect,'error');assert.equal(opts.credentials,'omit');assert.equal(opts.method,'POST');
  return new Response(zipped,{headers:{'Content-Type':'application/zip','Content-Length':String(zipped.length)}});
-},token,zipped,expected,signal),zipped);
-await assert.rejects(()=>compileNativeLocal('https://rhmath.pages.dev',()=>{throw Error('must not fetch')},token,zipped,expected,signal),/本机/);
-await assert.rejects(()=>compileNativeLocal(origin,async()=>new Response(zipped,{headers:{'Content-Type':'application/zip','Content-Length':String(zipped.length-1)}}),token,zipped,expected,signal),/长度/);
-await assert.rejects(()=>compileNativeLocal(origin,async()=>new Response(zipped,{status:409}),token,zipped,expected,signal),/已有任务/);
+},token,zipped,expected,signal,jobId),zipped);
+await assert.rejects(()=>compileNativeLocal('https://rhmath.pages.dev',()=>{throw Error('must not fetch')},token,zipped,expected,signal,jobId),/本机/);
+await assert.rejects(()=>compileNativeLocal(origin,async()=>new Response(zipped,{headers:{'Content-Type':'application/zip','Content-Length':String(zipped.length-1)}}),token,zipped,expected,signal,jobId),/长度/);
+await assert.rejects(()=>compileNativeLocal(origin,async()=>new Response(zipped,{status:409}),token,zipped,expected,signal,jobId),/已有任务/);
+
+assert.equal(await cancelNativeLocal(origin,async(url,opts)=>{
+ assert.equal(url,origin+'/rhmath-native/cancel');assert.equal(opts.headers['X-RHMath-Job'],jobId);
+ return new Response(null,{status:202});
+},token,jobId,signal),true);
+assert.equal(await cancelNativeLocal(origin,async()=>new Response(null,{status:404}),token,jobId,signal),false);
+await assert.rejects(()=>compileNativeLocal(origin,async()=>new Response(null,{status:410}),token,zipped,expected,signal,jobId),e=>e.nativeCancelled===true);

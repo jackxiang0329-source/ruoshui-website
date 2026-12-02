@@ -58,15 +58,17 @@ export async function probeNativeLocal(origin,fetcher,signal){
   if(!r.ok||!/^application\/json(?:;|$)/i.test(r.headers.get('Content-Type')||''))return false;
   const text=await r.text();if(text.length>1024)return false;
   const value=JSON.parse(text);
-  return value.protocol===1&&value.mode==='trusted-local'&&value.release==='2026';
+  return value.protocol===1&&value.mode==='trusted-local'&&value.release==='2026'&&value.cancel===true;
  }catch{return false}
 }
-export async function compileNativeLocal(origin,fetcher,token,archive,expected,signal){
+export async function compileNativeLocal(origin,fetcher,token,archive,expected,signal,jobId){
  if(!nativeLocalOrigin(origin)||!(/^[A-Za-z0-9_-]{32,128}$/).test(token))throw Error('需要本机编译桥接及启动时生成的访问令牌。');
+ if(!/^[a-f0-9]{32}$/.test(jobId||''))throw Error('原生任务编号无效。');
  if(!(archive instanceof Uint8Array)||archive.length>22*MiB||archive.length<22)throw Error('原生工程 ZIP 超限。');
  if(!engines.has(expected.engine)||!/^[A-Za-z0-9_][A-Za-z0-9_.-]*\.tex$/.test(expected.main))throw Error('原生编译参数无效。');
  const response=await fetcher(origin+'/rhmath-native/compile',{method:'POST',cache:'no-store',credentials:'omit',redirect:'error',signal,
-  headers:{'Content-Type':'application/zip','Authorization':'Bearer '+token,'X-RHMath-Engine':expected.engine,'X-RHMath-Main':expected.main},body:archive});
+  headers:{'Content-Type':'application/zip','Authorization':'Bearer '+token,'X-RHMath-Engine':expected.engine,'X-RHMath-Main':expected.main,'X-RHMath-Job':jobId},body:archive});
+ if(response.status===410){const error=Error('原生任务已取消，服务端已确认容器清理。');error.nativeCancelled=true;throw error}
  if(!response.ok)throw Error('本机编译服务 HTTP '+response.status+(response.status===409?'：已有任务正在编译，请等待该任务结束。':response.status===403?'：请核对本机访问令牌。':'：请检查本机服务终端及原生容器配置。'));
  const declared=response.headers.get('Content-Length')||'';
  if(!/^application\/zip(?:;|$)/i.test(response.headers.get('Content-Type')||'')||!/^[0-9]{1,9}$/.test(declared)||Number(declared)<22||Number(declared)>114*MiB||!response.body)throw Error('原生结果响应格式或长度无效。');
@@ -76,4 +78,12 @@ export async function compileNativeLocal(origin,fetcher,token,archive,expected,s
  }finally{reader.releaseLock()}
  if(offset!==result.length)throw Error('原生结果响应长度不一致。');
  return result;
+}
+
+export async function cancelNativeLocal(origin,fetcher,token,jobId,signal){
+ if(!nativeLocalOrigin(origin)||!/^[A-Za-z0-9_-]{32,128}$/.test(token)||!/^[a-f0-9]{32}$/.test(jobId))throw Error('无效本机取消请求。');
+ const r=await fetcher(origin+'/rhmath-native/cancel',{method:'POST',cache:'no-store',credentials:'omit',redirect:'error',signal,headers:{'Authorization':'Bearer '+token,'X-RHMath-Job':jobId}});
+ if(r.status===202)return true;
+ if(r.status===404)return false;
+ throw Error('本机取消请求失败 HTTP '+r.status);
 }

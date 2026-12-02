@@ -6,6 +6,8 @@ on:
       - 'cloudflare-rh/latex-workbench/native_job.py'
       - 'cloudflare-rh/latex-workbench/native_bridge.py'
       - 'cloudflare-rh/latex-workbench/test_native_bridge.py'
+      - 'cloudflare-rh/latex-workbench/test-native-browser.py'
+      - 'cloudflare-rh/src/latex-native-handoff.js'
       - 'cloudflare-rh/latex-workbench/test_native_job.py'
       - 'cloudflare-rh/latex-workbench/Dockerfile.native'
       - '.github/workflows/rhmath-native-2026-job.yml'
@@ -14,7 +16,7 @@ permissions:
 jobs:
   native:
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 70
     steps:
       - uses: actions/checkout@v4
       - name: Validate ZIP intake and result file policy
@@ -71,3 +73,19 @@ jobs:
           assert not failures, failures
           PY
           exit "$failures"
+
+      - name: Stage main workbench for native browser acceptance
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - run: pnpm install --frozen-lockfile
+      - run: node scripts/build-rh-latex.mjs dist-rh-latex
+      - name: Real local browser to native container acceptance
+        run: |
+          python3 -m venv /tmp/rhmath-native-e2e
+          /tmp/rhmath-native-e2e/bin/pip install playwright==1.56.0
+          /tmp/rhmath-native-e2e/bin/playwright install --with-deps chromium
+          /tmp/rhmath-native-e2e/bin/python -u cloudflare-rh/latex-workbench/test-native-browser.py

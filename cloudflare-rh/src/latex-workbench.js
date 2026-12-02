@@ -18,7 +18,7 @@ import {runtimeProbe,runRuntimeCases,probeWasm,PINNED_MANIFEST_SHA256} from './l
 import {extractProbePdfText} from './latex-probe-pdf.js';
 import {compileAdvice,needsArphic,runCompileAttempts} from './latex-diagnose.js';
 import {engineReport,logExcerpt} from './latex-log.js';
-import {nativeProjectCheck,nativeFingerprint,readNativeResult,nativeLocalOrigin,probeNativeLocal,compileNativeLocal} from './latex-native-handoff.js';
+import {nativeProjectCheck,nativeFingerprint,readNativeResult,nativeLocalOrigin,probeNativeLocal,compileNativeLocal,cancelNativeLocal} from './latex-native-handoff.js';
 import {searchProject,indexProject,planLiteralReplacement,canUndoProjectReplacement} from './latex-index.js';
 import {planTeX,linkedEngineInfo} from './latex-source-plan.js';
 import {importCandidates,importSelection} from './latex-import-plan.js';
@@ -548,14 +548,26 @@ $('nativeRun').onclick=async()=>{
  if(!/^[A-Za-z0-9_-]{32,128}$/.test(token)){status('请输入本机桥接启动时显示的访问令牌。');return}
  if(!confirm('将当前完整编译工程发送至本机隔离容器。仅用于您信任的稿件，不适用于未知来源项目。继续？'))return;
  ioBusy=true;setBusy(true);
- const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),810000);
- $('nativeStopWaiting').hidden=false;
- $('nativeStopWaiting').onclick=()=>controller.abort();
+ const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),870000),jobId=crypto.randomUUID().replaceAll('-','');
+ const stop=$('nativeStopWaiting');stop.disabled=false;
  try{
   const {p,entries,expected}=await nativeSnapshot(),generation=editGeneration;
   status('原生 TeX Live 2026 正在编译；本机容器执行 latexmk，等待结果。');
   $('nativeLocalStatus').textContent='原生任务执行中（暂不提供实时逐行日志）；等待结束后核对结果。';
-  const bytes=await compileNativeLocal(localNativeOrigin,fetch,token,pack(entries),expected,controller.signal);
+  stop.hidden=false;
+  let finished=false;
+  stop.onclick=async()=>{
+   stop.disabled=true;
+   try{
+    const accepted=await cancelNativeLocal(localNativeOrigin,fetch,token,jobId,AbortSignal.timeout(5000));
+    if(!finished)$('nativeLocalStatus').textContent=accepted?'已请求取消；等待服务端确认容器清理。':'服务端未找到该任务；若仍在提交，请稍后重试。';
+    if(!accepted&&!finished)stop.disabled=false;
+   }catch(e){if(!finished){$('nativeLocalStatus').textContent=e.message+'；可重试取消。';stop.disabled=false}}
+  };
+  let bytes;
+  try{bytes=await compileNativeLocal(localNativeOrigin,fetch,token,pack(entries),expected,controller.signal,jobId)}
+  finally{finished=true;stop.disabled=true}
+
   const result=await readNativeResult(bytes,expected);
   controller.signal.throwIfAborted();
   if(generation!==editGeneration)throw Error('工程已经修改，原生结果不覆盖当前稿件。');
@@ -563,8 +575,8 @@ $('nativeRun').onclick=async()=>{
   download(bytes,p.name.replace(/\.tex$/i,'')+'-native-result.zip','application/zip');
   $('nativeLocalStatus').textContent='已返回原生结果，已请求下载完整结果 ZIP。';
  }catch(e){
-  status(controller.signal.aborted?'已停止等待本机结果；容器可能仍在执行，不能视为已经取消。':'本机原生编译失败：'+e.message);
-  $('nativeLocalStatus').textContent=controller.signal.aborted?'本机任务可能仍在运行；稍后再尝试，服务端单任务限制仍生效。':'请检查本机编译服务及容器日志。';
+  status(e.nativeCancelled?'原生任务已取消，容器已清理。':controller.signal.aborted?'已停止等待本机结果；容器可能仍在执行，不能视为已经取消。':'本机原生编译失败：'+e.message);
+  $('nativeLocalStatus').textContent=e.nativeCancelled?'服务端已确认取消；可以重新编译。':controller.signal.aborted?'本机任务可能仍在运行；稍后再尝试，服务端单任务限制仍生效。':'请检查本机编译服务及容器日志。';
  }finally{
   clearTimeout(timer);$('nativeStopWaiting').hidden=true;$('nativeStopWaiting').onclick=null;
   ioBusy=false;setBusy(false);

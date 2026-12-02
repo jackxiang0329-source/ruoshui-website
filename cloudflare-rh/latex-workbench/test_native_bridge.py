@@ -3,7 +3,7 @@ import pathlib
 import tempfile
 import threading
 import unittest
-from native_bridge import LocalServer, docker_args, static_file
+from native_bridge import LocalServer, docker_args, static_file, JobCancelled
 
 IMAGE = "sha256:" + "a" * 64
 TOKEN = "local-test-token"
@@ -26,18 +26,18 @@ class BridgeTests(unittest.TestCase):
         self.thread.join()
         self.temp.cleanup()
 
-    def worker(self, *args):
-        self.calls.append(args)
+    def worker(self, image, engine, main, body, cancel):
+        self.calls.append((image, engine, main, body))
         return BODY
 
     def request(self, method, path, **changes):
         headers = {"Host": self.server.host, "Origin": "http://" + self.server.host,
                    "Authorization": "Bearer " + TOKEN, "Content-Type": "application/zip",
-                   "X-RHMath-Engine": "xelatex", "X-RHMath-Main": "main.tex"}
+                   "X-RHMath-Engine": "xelatex", "X-RHMath-Main": "main.tex", "X-RHMath-Job": "a" * 32}
         headers.update(changes)
         c = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=5)
         try:
-            c.request(method, path, BODY if method == "POST" else None, headers)
+            c.request(method, path, BODY if method == "POST" and path.endswith("/compile") else None, headers)
             r = c.getresponse()
             return r.status, r.read(), r.getheaders()
         finally:
@@ -64,6 +64,28 @@ class BridgeTests(unittest.TestCase):
         finally:
             self.server.gate.release()
         self.assertEqual(self.calls, [])
+
+    def test_cancel_matching_job(self):
+        started = threading.Event()
+        def worker(image, engine, main, body, cancel):
+            started.set()
+            if cancel.wait(4):
+                raise JobCancelled()
+            return BODY
+        self.server.worker = worker
+        replies = []
+        thread = threading.Thread(target=lambda: replies.append(self.request("POST", "/rhmath-native/compile")))
+        thread.start()
+        try:
+            self.assertTrue(started.wait(2))
+            self.assertEqual(self.request("POST", "/rhmath-native/cancel", Authorization="Bearer wrong")[0], 403)
+            self.assertEqual(self.request("POST", "/rhmath-native/cancel", **{"X-RHMath-Job": "b" * 32})[0], 404)
+            self.assertEqual(self.request("POST", "/rhmath-native/cancel")[0], 202)
+            thread.join(5)
+            self.assertEqual(replies[0][0], 410)
+            self.assertEqual(self.request("POST", "/rhmath-native/cancel")[0], 404)
+        finally:
+            thread.join(5)
 
     def test_static(self):
         self.assertEqual(self.request("GET", "/latex.html")[:2], (200, b"RHMath"))
