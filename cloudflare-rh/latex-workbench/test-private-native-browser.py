@@ -327,8 +327,12 @@ http {{
                 expect(restored.locator("#nativeLargeAutoInfo")).to_contain_text("空闲 5 秒")
                 expect(restored.locator("#nativeLargeDraftInfo")).to_contain_text("已保存本机草稿", timeout=30000)
                 expect(restored.locator("#nativeLargeAutoInfo")).to_contain_text("已保存；等待下一次", timeout=30000)
-                page.locator("#nativeLargeDraftSave").click()
+                page.locator("#nativeLargeAutoSave").check()
+                page.locator("#nativeLargeEngine").select_option("pdflatex")
+                expect(page.locator("#nativeLargeAutoInfo")).to_contain_text("空闲 5 秒")
                 expect(page.locator("#nativeLargeDraftInfo")).to_contain_text("其他标签页", timeout=30000)
+                expect(page.locator("#nativeLargeAutoSave")).not_to_be_checked()
+                expect(page.locator("#nativeLargeAutoInfo")).to_contain_text("已关闭自动保存")
                 assert page.locator("#nativeResultDownload").get_attribute("href") == full_url
                 restored.reload(wait_until="domcontentloaded")
                 restored.locator("#nativeLargeDraftRestore").evaluate(
