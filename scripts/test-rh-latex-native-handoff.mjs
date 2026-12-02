@@ -692,3 +692,31 @@ assert.equal(privateReuseCache.lookup(privateScope,{...expected,engine:'lualatex
 assert.equal(privateReuseCache.lookup('0'.repeat(64),expected),null);
 privateReuseCache.clear();assert.equal(privateReuseCache.lookup(privateScope,expected),null);
 console.log('Private native exact-input cache identity and invalidation passed.');
+
+
+// Missing-file evidence never triggers tlmgr, even for a registered package.
+const {nativeMissingPackageReview:reviewMissing}=await import('../cloudflare-rh/src/latex-native-handoff.js');
+const reviewPkg={name:'alpha',revision:9,category:'Package'};
+const reviewHash='a'.repeat(64);
+const reviewCatalog={tlpdbSha256:reviewHash,packages:[reviewPkg]};
+const reviewDeps={missing:['alpha.sty','alpha2.sty','both.sty','absent.sty','sections/proof.tex','legacy.sty'],packageInventory:{
+ status:'available',tlpdbSha256:reviewHash,missingCandidates:[
+ {file:'alpha.sty',packages:[{name:'alpha',revision:9}],truncated:false},
+ {file:'alpha2.sty',packages:[{name:'alpha',revision:9}],truncated:false},
+ {file:'both.sty',packages:[{name:'alpha',revision:9},{name:'beta',revision:3}],truncated:false},
+ {file:'absent.sty',packages:[],truncated:false}
+ ]}};
+const reviewOut=reviewMissing(reviewDeps,reviewCatalog);
+assert.equal(reviewOut.status,'matched');
+assert.deepEqual(reviewOut.repairCandidates,['alpha']);
+assert.deepEqual(reviewOut.rows.map(r=>r.status),['registered-candidate','registered-candidate','ambiguous','unmapped','project-path','no-evidence']);
+assert.deepEqual(reviewMissing(reviewDeps,null).repairCandidates,[]);
+assert.equal(reviewMissing(reviewDeps,null).status,'catalog-required');
+assert.equal(reviewMissing(reviewDeps,{...reviewCatalog,tlpdbSha256:'b'.repeat(64)}).status,'different-database');
+assert.deepEqual(reviewMissing(reviewDeps,{...reviewCatalog,tlpdbSha256:'b'.repeat(64)}).repairCandidates,[]);
+assert.equal(reviewMissing(reviewDeps,{...reviewCatalog,packages:[]}).rows[0].status,'catalog-conflict');
+assert.equal(reviewMissing(reviewDeps,{...reviewCatalog,packages:[{...reviewPkg,revision:10}]}).rows[0].status,'catalog-conflict');
+assert.equal(reviewMissing(reviewDeps,{...reviewCatalog,packages:[{...reviewPkg,category:'Collection'}]}).rows[0].status,'not-individual');
+assert.equal(reviewMissing({...reviewDeps,packageInventory:{status:'unavailable'}},reviewCatalog).status,'unavailable');
+assert.equal(reviewMissing({missing:[]},reviewCatalog).status,'empty');
+console.log('Native missing package review: database matching, ambiguity, project paths, revisions and candidate deduplication passed.');
