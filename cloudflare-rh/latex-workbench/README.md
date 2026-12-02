@@ -722,3 +722,10 @@ python3 cloudflare-rh/latex-workbench/native_candidate.py --previous rhmath-nati
 管理员 native_update.py 新增互斥的 --reinstall PACKAGE（可重复，最多 32 项）。仅允许原安装数据库登记的独立 Package，拒绝未安装记录、集合、方案、非法参数及与 --install 同时使用。默认输出计划；显式 --apply 才在独立候选镜像执行 tlmgr --repository 固定 CTAN 入口 --verify-repo=all install --reinstall。保留旧镜像及既有候选审查门禁；检查请求宏包仍在候选数据库，不保证实际缺失文件恢复，也不保证修订号不变。必须进一步验证原失败稿件及完整兼容矩阵，再人工决定切换。修复不是普通编译任务的联网操作。管理员手动工作流已修正先前重复 YAML 片段，并设置 operation=update/install/reinstall、package_names 及 confirm_update 门禁，空名称不得触发指定包操作；原生 CI 加入离线修复计划及互斥参数检查。
 
 本轮本机 Python 3.13.5 对与 GitHub blob SHA 7450fe6b81c4a336930d111a6084c4aeb1db5648 一致的 native_update.py 完成语法检查及 5 组独立 unittest（含 12 类非法参数、三种 CLI 计划、目录准入、模拟候选结果和清理），模拟 Docker/目录/审查，不是实际容器测试。本机 TeX Live 2025 的 tlmgr 帮助确认 install --reinstall 选项用于恢复已登记包文件。重新读取 GitHub 网页源码和新增测试，隔离 JS 实际执行 12 项诊断断言、8 项 DOM ID 检查和 3 项工作流文本检查，共 23 项通过；工作台 JS 静态语法检查通过。未运行完整 Node/Python 仓库套件、浏览器交互、2026 Docker 或联网修复，未核验生产部署。
+
+
+### 大型 ZIP 独立编译诊断
+
+大型私有原生任务在通过现有结果协议及工程摘要核验后（包括返回 failed/timeout 的无 PDF 结果），新增独立诊断区，展示主文件、引擎、工程摘要、退出状态、依赖计数、安装数据库指纹、字体诊断及构建阶段耗时。日志区最多预览最后 160000 字符；可分别下载返回结果中的完整文本日志及依赖记录 JSON。这里的完整日志指结果 ZIP 已包含的日志，不代表服务器未截断的所有输出。宏包修复候选沿用普通工作台的同数据库交叉核验规则；大型核查清单额外包含已核验工程摘要、主文件、引擎。导入不同宏包目录时两套诊断分别刷新，工程修改、替换、引擎变化或重编译清除旧大型报告，不影响普通稿件。仅本页内存，不上传额外数据、不执行安装；分享报告前应人工审阅路径及日志。
+
+本轮重新读取 GitHub 模块（latex-native-handoff.js blob 85bd963b7751bc0f38674489fd0f283f5afdda8b，latex-workbench.js blob 3dcbba9cc93bae3d3607f9e942fbd4bedac40eaf），在隔离 JavaScript 环境直接执行实际诊断函数，使用模拟 DOM、下载和结果数据，27 项断言通过：失败时打开面板、日志截断和完整下载、依赖记录导出、工程指纹绑定、目录不匹配候选清空、普通稿件隔离、失效清理、无日志/依赖的成功结果。九个新增 DOM ID 均唯一，工作台 JS 静态语法解析通过。真实私有 HTTPS 151 文件浏览器用例已增加依赖及日志下载与 ZIP 内容比较、引擎切换失效检查，未运行确认。GitHub Actions 查询显示原生验收及生产部署失败的任务没有 runner 或执行步骤记录，原因尚不能确认。本轮未运行实际 TeX Live 2026 容器、真实浏览器或生产部署，不能作为完整替代验收。
