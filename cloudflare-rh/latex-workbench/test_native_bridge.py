@@ -1,0 +1,87 @@
+import http.client
+import pathlib
+import tempfile
+import threading
+import unittest
+from native_bridge import LocalServer, docker_args, static_file
+
+IMAGE = "sha256:" + "a" * 64
+TOKEN = "local-test-token"
+BODY = b"PK\x03\x04" + b"x" * 40
+
+class BridgeTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.root = pathlib.Path(self.temp.name).resolve()
+        (self.root / "latex.html").write_text("RHMath", encoding="utf-8")
+        (self.root / "secret.txt").write_text("secret", encoding="utf-8")
+        self.calls = []
+        self.server = LocalServer(self.root, 0, IMAGE, TOKEN, self.worker)
+        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+        self.thread.start()
+
+    def tearDown(self):
+        self.server.shutdown()
+        self.server.server_close()
+        self.thread.join()
+        self.temp.cleanup()
+
+    def worker(self, *args):
+        self.calls.append(args)
+        return BODY
+
+    def request(self, method, path, **changes):
+        headers = {"Host": self.server.host, "Origin": "http://" + self.server.host,
+                   "Authorization": "Bearer " + TOKEN, "Content-Type": "application/zip",
+                   "X-RHMath-Engine": "xelatex", "X-RHMath-Main": "main.tex"}
+        headers.update(changes)
+        c = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=5)
+        try:
+            c.request(method, path, BODY if method == "POST" else None, headers)
+            r = c.getresponse()
+            return r.status, r.read(), r.getheaders()
+        finally:
+            c.close()
+
+    def test_native_request(self):
+        status, content, _ = self.request("POST", "/rhmath-native/compile")
+        self.assertEqual((status, content), (200, BODY))
+        self.assertEqual(self.calls, [(IMAGE, "xelatex", "main.tex", BODY)])
+
+    def test_security_rejections(self):
+        for changes in [{"Host": "evil.test"}, {"Origin": "https://evil.test"},
+                        {"Authorization": "Bearer wrong"}, {"Content-Type": "text/plain"},
+                        {"Transfer-Encoding": "chunked"}, {"X-RHMath-Main": "../main.tex"},
+                        {"X-RHMath-Engine": "--privileged"}, {"Content-Length": "999999999"}]:
+            with self.subTest(changes=changes):
+                self.assertIn(self.request("POST", "/rhmath-native/compile", **changes)[0], (400,403,413))
+        self.assertEqual(self.calls, [])
+
+    def test_busy(self):
+        self.server.gate.acquire()
+        try:
+            self.assertEqual(self.request("POST", "/rhmath-native/compile")[0], 409)
+        finally:
+            self.server.gate.release()
+        self.assertEqual(self.calls, [])
+
+    def test_static(self):
+        self.assertEqual(self.request("GET", "/latex.html")[:2], (200, b"RHMath"))
+        self.assertEqual(self.request("GET", "/secret.txt")[0], 404)
+        self.assertEqual(self.request("GET", "/static/latex/../../secret.txt")[0], 404)
+        self.assertEqual(self.request("GET", "/latex.html", Host="evil.test")[0], 403)
+        self.assertNotIn("Access-Control-Allow-Origin", dict(self.request("GET", "/rhmath-native/health")[2]))
+
+    def test_fixed_container(self):
+        args = docker_args(IMAGE, "test", "xelatex", "main.tex")
+        self.assertIn("--read-only", args)
+        self.assertIn("--network", args)
+        self.assertIn("none", args)
+        self.assertIn("--pull=never", args)
+        self.assertNotIn("-v", args)
+        self.assertNotIn("--privileged", args)
+        with self.assertRaises(ValueError):
+            docker_args(IMAGE, "test", "xelatex", "--privileged.tex")
+
+if __name__ == "__main__":
+    unittest.main()
