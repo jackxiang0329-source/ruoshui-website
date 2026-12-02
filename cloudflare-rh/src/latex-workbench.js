@@ -19,7 +19,7 @@ import {runtimeProbe,runRuntimeCases,probeWasm,PINNED_MANIFEST_SHA256} from './l
 import {extractProbePdfText} from './latex-probe-pdf.js';
 import {compileAdvice,needsArphic,runCompileAttempts} from './latex-diagnose.js';
 import {engineReport,logExcerpt} from './latex-log.js';
-import {nativeProjectCheck,nativeFingerprint,nativeFileSnapshot,compareNativeSnapshots,readNativeResult,nativeLocalOrigin,probeNativeLocal,compileNativeLocal,cancelNativeLocal,nativeLocalStatus,nativeCacheIdentity,nativeCacheScope,createNativeCache,NATIVE_MANIFEST,nativeBuildConfig,nativeDependencySummary,nativeGraphicRow,nativeEnvironmentLock,privateNativeOrigin,probePrivateNative,privateNativeRequest,parseNativeFontCatalog,searchNativeFonts,FONT_CATALOG_MAX_BYTES,nativeFontSample,nativeFontCoverage,nativeChapterPreview,nativeChapterEvidence,PACKAGE_CATALOG_MAX_BYTES,parseNativePackageCatalog,searchNativePackages,compareNativePackageCatalogs,prepareNativeArchive,NATIVE_ARCHIVE_LIMIT,openNativeArchive,searchNativeArchiveFiles,stageNativeArchiveText,rebuildNativeArchive,mutateNativeArchive,planNativeAttachments,appendNativeAttachments} from './latex-native-handoff.js';
+import {nativeProjectCheck,nativeFingerprint,nativeFileSnapshot,compareNativeSnapshots,readNativeResult,nativeLocalOrigin,probeNativeLocal,compileNativeLocal,cancelNativeLocal,nativeLocalStatus,nativeCacheIdentity,nativeCacheScope,createNativeCache,NATIVE_MANIFEST,nativeBuildConfig,nativeDependencySummary,nativeGraphicRow,nativeEnvironmentLock,privateNativeOrigin,probePrivateNative,privateNativeRequest,parseNativeFontCatalog,searchNativeFonts,FONT_CATALOG_MAX_BYTES,nativeFontSample,nativeFontCoverage,nativeChapterPreview,nativeChapterEvidence,PACKAGE_CATALOG_MAX_BYTES,parseNativePackageCatalog,searchNativePackages,compareNativePackageCatalogs,prepareNativeArchive,NATIVE_ARCHIVE_LIMIT,openNativeArchive,searchNativeArchiveFiles,stageNativeArchiveText,rebuildNativeArchive,mutateNativeArchive,planNativeAttachments,appendNativeAttachments,planNativeReferenceMove} from './latex-native-handoff.js';
 import {searchProject,indexProject,planLiteralReplacement,canUndoProjectReplacement} from './latex-index.js';
 import {planTeX,linkedEngineInfo} from './latex-source-plan.js';
 import {importCandidates,importSelection} from './latex-import-plan.js';
@@ -55,7 +55,7 @@ let nativeBaseline=null,chapterPdf=null,chapterArchive=null;
 let files=new Map(),active=null,pdfUrl=null,pdfFile=null,logText='',logDownloadText='',editing=null,pendingZip=null,pendingProfile=null,ioBusy=false,handoff=null;
 const projectHistory=createProjectHistory();let historyCurrent=null,historyRestoring=false;
 let largeCatalog=null,largeOffset=0,largeCatalogEpoch=0,largeReadEpoch=0,largePageRows=[],largeEdits=new Map(),largeOpened=null,largeLoaded='',largeDirty=false,largeRestoredFile=null,largeDraftRevision=null,largeSavedFile=null,largeUnsaved=false,largeAutosave=null;
-const controls=['mode','engine','template','mainFile','source','example','saveDraft','restoreDraft','clearDraft','openMain','extras','directory','clearFiles','compile','downloadSource','downloadTex','importZip','zipMain','applyZip','discardZip','exportZip','exportCompileZip','exportAdvancedZip','newFile','newPath','dependencyText','saveDependency','closeDependency','autoSave','previewMode','findQuery','replaceQuery','findNext','replaceAll','snippetChoice','insertSnippet','outlineList','goLine','goLineButton','starterChoice','loadStarter','projectCheck','checkpointName','checkpointList','checkpointSave','checkpointLoad','checkpointCompare','checkpointDelete','checkpointRefresh','syntaxEnabled','runtimeCheck','runtimeDeepCheck','assistEnabled','assistList','assistApply','assistClose','lintButton','projectQuery','projectFind','projectIndex','projectReplacement','projectReplace','projectUndo','historyUndo','historyRedo','autoCompile','forceCompile','importFolder','folderKeepRoot','folderPrefix','fileFilter','fileTarget','fileNewPath','fileMove','fileCopy','fileMoveRefs','downloadRuntimeReport','liveHighlight','includeProfile','restoreProfile','clearHandoff','isolatedCompile','nativeExport','nativeImport','nativeToken','nativeRun','nativeChapterRun','privateChapterRun','nativeChapterPath','nativeEngine','nativeReuse','nativeForce','nativeClearCache','nativeConfigLoad','nativeConfigSave','nativeIndexMode','nativeGraphics','nativeGlossaries','nativeMinted','nativeEnvironmentLock','privateNativeRun','privateNativeToken','nativeLargeRun','nativeLargeZip','nativeLargeMain','nativeLargeEngine','nativeLargeInspect','nativeLargeForget','nativeLargeQuery','nativeLargeScope','nativeLargeFiles','nativeLargePrev','nativeLargeNext','nativeLargeChooseMain','nativeLargeRead','nativeLargeText','nativeLargeApply','nativeLargeDiscard','nativeLargeResetEdits','nativeLargeExport','nativeLargeDraftSave','nativeLargeDraftRestore','nativeLargeDraftDelete','nativeLargeAutoSave','nativeLargeTarget','nativeLargeAdd','nativeLargeRename','nativeLargeRemove','nativeLargeClose','nativeLargeAttachPrefix','nativeLargeAttachments','nativeLargeAttach'];
+const controls=['mode','engine','template','mainFile','source','example','saveDraft','restoreDraft','clearDraft','openMain','extras','directory','clearFiles','compile','downloadSource','downloadTex','importZip','zipMain','applyZip','discardZip','exportZip','exportCompileZip','exportAdvancedZip','newFile','newPath','dependencyText','saveDependency','closeDependency','autoSave','previewMode','findQuery','replaceQuery','findNext','replaceAll','snippetChoice','insertSnippet','outlineList','goLine','goLineButton','starterChoice','loadStarter','projectCheck','checkpointName','checkpointList','checkpointSave','checkpointLoad','checkpointCompare','checkpointDelete','checkpointRefresh','syntaxEnabled','runtimeCheck','runtimeDeepCheck','assistEnabled','assistList','assistApply','assistClose','lintButton','projectQuery','projectFind','projectIndex','projectReplacement','projectReplace','projectUndo','historyUndo','historyRedo','autoCompile','forceCompile','importFolder','folderKeepRoot','folderPrefix','fileFilter','fileTarget','fileNewPath','fileMove','fileCopy','fileMoveRefs','downloadRuntimeReport','liveHighlight','includeProfile','restoreProfile','clearHandoff','isolatedCompile','nativeExport','nativeImport','nativeToken','nativeRun','nativeChapterRun','privateChapterRun','nativeChapterPath','nativeEngine','nativeReuse','nativeForce','nativeClearCache','nativeConfigLoad','nativeConfigSave','nativeIndexMode','nativeGraphics','nativeGlossaries','nativeMinted','nativeEnvironmentLock','privateNativeRun','privateNativeToken','nativeLargeRun','nativeLargeZip','nativeLargeMain','nativeLargeEngine','nativeLargeInspect','nativeLargeForget','nativeLargeQuery','nativeLargeScope','nativeLargeFiles','nativeLargePrev','nativeLargeNext','nativeLargeChooseMain','nativeLargeRead','nativeLargeText','nativeLargeApply','nativeLargeDiscard','nativeLargeResetEdits','nativeLargeExport','nativeLargeDraftSave','nativeLargeDraftRestore','nativeLargeDraftDelete','nativeLargeAutoSave','nativeLargeTarget','nativeLargeAdd','nativeLargeRename','nativeLargeRemove','nativeLargeClose','nativeLargeAttachPrefix','nativeLargeAttachments','nativeLargeAttach','nativeLargeRewriteRefs'];
 function status(message){$('status').textContent=message}
 const engineGate=createEngineGate(busy=>{if(!active)$('engineProgress').textContent=busy?'上一引擎仍在执行或清理。':'旧引擎已清理，可以重新编译。';});
 const SingleOperationCompiler=singleOperationCompiler(SiglumCompiler);
@@ -890,6 +890,7 @@ function refreshLargeCatalogControls(){
  $('nativeLargeAttach').disabled=!enabled||!$('nativeLargeAttachments').files?.length;
  const protectedFile=!selected||selected.path===$('nativeLargeMain').value.trim()||selected.path.toLowerCase()===NATIVE_MANIFEST.toLowerCase();
  $('nativeLargeRename').disabled=!enabled||protectedFile;
+ $('nativeLargeRewriteRefs').disabled=!enabled||protectedFile;
  $('nativeLargeRemove').disabled=!enabled||protectedFile;
  $('nativeLargeClose').disabled=busy||!largeSelectedFile();
  for(const id of ['nativeLargeMain','nativeLargeEngine','nativeLargeRun'])$(id).disabled=busy||largeDirty;
@@ -918,6 +919,7 @@ function renderLargeCatalog(){
  refreshLargeCatalogControls();
 }
 function forgetLargeCatalog(){
+ $('nativeLargeRewriteRefs').checked=false;$('nativeLargeRefPreview').textContent='';
  $('nativeLargeAttachments').value='';$('nativeLargeAttachPrefix').value='';$('nativeLargeAttachInfo').textContent='尚未导入附件。';
  largeCatalogEpoch++;largeCatalog=null;largeOffset=0;
  $('nativeLargeQuery').value='';$('nativeLargeScope').value='all';
@@ -1088,16 +1090,30 @@ async function changeLargeStructure(kind){
  const operation=kind==='add'?{kind,path:target}:{kind,path:selected?.path,target};
  if(kind!=='add'&&!selected)return;
  const action=kind==='add'?'新增 '+target:kind==='rename'?'移动 '+selected.path+' → '+target:'删除 '+selected.path;
- if(!confirm(action+'？已应用的文本修改将合并到新的内存工程基准，原 ZIP 不变；不会自动更新 TeX 引用。请确认已备份。'))return;
+ const rewrite=kind==='rename'&&$('nativeLargeRewriteRefs').checked;
+ if(!rewrite&&!confirm(action+'？已应用的文本修改将合并到新的内存工程基准，原 ZIP 不变；不会自动更新 TeX 引用。请确认已备份。'))return;
  ioBusy=true;setBusy(true);
  const info=$('nativeLargeStructureInfo');
  try{
   const main=$('nativeLargeMain').value.trim(),engine=$('nativeLargeEngine').value,original=await largeArchiveForRun();
-  const changed=mutateNativeArchive(original,main,engine,operation);
+  let changed;
+  const preview=$('nativeLargeRefPreview');preview.textContent='';
+  if(rewrite){
+   info.textContent='正在扫描并生成字面引用修改计划…';
+   const plan=await planNativeReferenceMove(original,main,engine,operation.path,operation.target);
+   const rows=plan.details.map(d=>d.path+'：'+d.count+' 处'+d.examples.map(e=>'\n  第 '+e.line+' 行：'+e.before+'\n       → '+e.after).join(''));
+   const summary='扫描 '+plan.scanned+' 个源码；拟修改 '+plan.details.length+' 个文件、'+plan.count+' 处字面引用。';
+   preview.textContent=summary+'\n'+rows.join('\n')+'\n仅为静态匹配；动态引用、相对解析语义与构建清单仍需人工核对。';
+   if(!confirm(action+'？\n'+summary+'\n'+plan.details.slice(0,12).map(d=>d.path+'：'+d.count+' 处').join('\n')+(plan.details.length>12?'\n另有 '+(plan.details.length-12)+' 个文件，完整清单见页面。':'')+'\n确认一次性应用移动与字面引用修改？原 ZIP 不变。')){
+    info.textContent='已取消引用同步；原工程保持不变。';return;
+   }
+   changed=plan.bytes;
+  }else changed=mutateNativeArchive(original,main,engine,operation);
   const prepared=await prepareNativeArchive(changed,main,engine);
   const catalog=openNativeArchive(changed),file=new File([changed],'rhmath-large-structured.zip',{type:'application/zip'});
   publishLargeStructure(catalog,file);
-  info.textContent=action+' 已完成；当前工程 SHA-256 '+prepared.expected.projectSha256+'。请核对引用并保存或下载备份。';
+  $('nativeLargeRewriteRefs').checked=false;
+  info.textContent=action+' 已完成'+(rewrite?'（已应用字面引用计划）':'')+'；当前工程 SHA-256 '+prepared.expected.projectSha256+'。请核对引用并保存或下载备份。';
  }catch(e){info.textContent='文件操作失败：'+e.message+'；原工程保持不变。'}
  finally{ioBusy=false;setBusy(false)}
 }
