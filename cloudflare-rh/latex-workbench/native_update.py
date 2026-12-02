@@ -27,30 +27,36 @@ def package_selection(packages):
     return tuple(sorted(packages))
 
 
-def operation_command(packages=()):
+def operation_command(packages=(), *, reinstall=False):
     names = package_selection(packages)
+    if type(reinstall) is not bool or (reinstall and not names):
+        raise ValueError("Reinstallation requires explicit package names")
     if not names:
         return list(UPDATE)
     return ["tlmgr", "--repository", REPOSITORY, "--verify-repo=all",
-            "install", *names]
+            "install", *(["--reinstall"] if reinstall else []), *names]
 
 
-def update_command(image, name, packages=()):
+def update_command(image, name, packages=(), *, reinstall=False):
     if not IMAGE.fullmatch(image):
         raise ValueError("Immutable local image ID required")
     return ["docker", "create", "--pull=never", "--name", name, "--user", "0:0",
             "--network", "bridge", "--security-opt", "no-new-privileges",
             "--pids-limit", "256", "--memory", "4g", "--cpus", "2",
-            "--entrypoint", "tlmgr", image, *operation_command(packages)[1:]]
+            "--entrypoint", "tlmgr", image, *operation_command(packages, reinstall=reinstall)[1:]]
 
 
-def build_candidate(image, packages=()):
+def build_candidate(image, packages=(), *, reinstall=False):
     names = package_selection(packages)
+    operation_command(names, reinstall=reinstall)
     previous = native_environment_lock(image)
     if names:
         old = package_map(native_package_catalog(image), previous)
-        if any(p in old for p in names):
-            raise ValueError('Selected package already installed; use the full updater for upgrades')
+        if reinstall:
+            if any(p not in old or old[p][1] != "Package" for p in names):
+                raise ValueError("Repair requires installed individual package records")
+        elif any(p in old for p in names):
+            raise ValueError("Selected package already installed; use repair for missing files or the full updater for upgrades")
     # Docker commit omits mounted volume data. Refuse images with declared
     # volumes instead of silently producing an incomplete candidate.
     volumes = json.loads(subprocess.check_output(
@@ -61,7 +67,7 @@ def build_candidate(image, packages=()):
     name = "rhmath-update-" + secrets.token_hex(12)
     created = False
     try:
-        subprocess.run(update_command(image, name, names), check=True, timeout=60,
+        subprocess.run(update_command(image, name, names, reinstall=reinstall), check=True, timeout=60,
                        stdout=sys.stderr, stderr=sys.stderr)
         created = True
         subprocess.run(["docker", "start", "-a", name], check=True, timeout=7200,
@@ -94,7 +100,7 @@ def build_candidate(image, packages=()):
                 raise ValueError("Requested packages missing from candidate catalog")
         return {"schema": 1, "repository": REPOSITORY, "review": report,
                 "candidateImageId": candidate, "activated": False,
-                "operation": "install" if names else "update", "requestedPackages": list(names)}
+                "operation": "reinstall" if reinstall else "install" if names else "update", "requestedPackages": list(names)}
     finally:
         # Also remove a partially created container if the create command
         # times out. Never remove or retag any images.
@@ -110,21 +116,25 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--previous", required=True, help="Retained trusted local image")
     parser.add_argument("--apply", action="store_true", help="Explicitly allow networked CTAN update in a disposable container")
-    parser.add_argument("--install", action="append", default=[], metavar="PACKAGE",
-                        help="Select individual missing package; repeat up to 32 times")
+    selection = parser.add_mutually_exclusive_group()
+    selection.add_argument("--install", action="append", default=[], metavar="PACKAGE",
+                           help="Select individual missing package; repeat up to 32 times")
+    selection.add_argument("--reinstall", action="append", default=[], metavar="PACKAGE",
+                           help="Repair installed individual package; repeat up to 32 times")
     args = parser.parse_args()
     try:
-        names = package_selection(args.install)
+        reinstall = bool(args.reinstall)
+        names = package_selection(args.reinstall if reinstall else args.install)
     except ValueError as exc:
         parser.error(str(exc))
     image = resolve_image(args.previous)
     if not args.apply:
         print(json.dumps({"schema": 1, "previousImageId": image,
-                          "repository": REPOSITORY, "command": operation_command(names),
-                          "operation": "install" if names else "update", "requestedPackages": list(names),
+                          "repository": REPOSITORY, "command": operation_command(names, reinstall=reinstall),
+                          "operation": "reinstall" if reinstall else "install" if names else "update", "requestedPackages": list(names),
                           "executed": False, "activated": False}, indent=2))
         return 0
-    report = build_candidate(image, names)
+    report = build_candidate(image, names, reinstall=reinstall)
     print(json.dumps(report, indent=2, sort_keys=True))
     # A successfully built image is not approved; review matrix is separate.
     return 2 if report["review"]["blockers"] else 3
