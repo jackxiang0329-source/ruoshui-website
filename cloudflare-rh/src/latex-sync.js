@@ -24,3 +24,26 @@ export async function nativeSyncText(bytes){
   return raw?{raw,warning:''}:{raw:null,warning:'原生 SyncTeX 为空或超过解压上限；请保留结果 ZIP。'};
  }catch(e){return {raw:null,warning:'原生 SyncTeX 无法安全解压：'+String(e?.message||e).slice(0,300)+'。PDF 仍可使用，原始文件保留在结果 ZIP。'}}
 }
+
+
+// Large projects use their verified compiled ZIP as the source identity,
+// never a mutable editor buffer. Only readable text paths are navigable.
+export function locateLargeSync(raw,catalog,main,engine){
+ if(engine==='latex-dvips')return {points:[],paths:[],message:'传统 DVI/PostScript 坐标未经 PDF 验证，仅保留原始 SyncTeX。'};
+ if(!boundedSync(raw))return {points:[],paths:[],message:'本次未返回可用 SyncTeX。'};
+ try{
+  const readable=new Set(catalog.files.filter(f=>f.readable).map(f=>f.path));
+  const points=parseSync(raw,catalog.files.map(f=>f.path),main).filter(p=>readable.has(p.path));
+  const paths=[...new Set(points.map(p=>p.path))].sort();
+  return {points,paths,message:points.length?'已匹配 '+paths.length+' 个源码文件、'+points.length+' 个定位点；仅支持标准页面的近似双向定位。':'没有可读取源码对应的定位点。'};
+ }catch(e){return {points:[],paths:[],message:e.message}}
+}
+export function sourceLineRange(text,line){
+ if(typeof text!=='string'||!Number.isSafeInteger(line)||line<1)return null;
+ let start=0;
+ for(let n=1;n<line;n++){const at=text.indexOf('\n',start);if(at<0)return null;start=at+1}
+ const at=text.indexOf('\n',start);
+ let end=at<0?text.length:at;
+ if(end>start&&text.charCodeAt(end-1)===13)end--;
+ return {start,end};
+}
