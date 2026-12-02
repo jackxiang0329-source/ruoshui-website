@@ -218,7 +218,7 @@ print("RHMathCodeMarker")
                     "rhmath-native-build.json": json.dumps({"schema": 1, "minted": True})})
 
 
-def glossary_fixture():
+def glossary_fixture(main="main.tex"):
     tex = r"""\documentclass{article}
 \usepackage[acronym]{glossaries}
 \makeglossaries
@@ -229,7 +229,7 @@ RhmathGlossaryMarker. \gls{probe}. \gls{rh}.
 \printglossaries
 \end{document}
 """
-    return archive({"main.tex": tex, "rhmath-native-build.json":
+    return archive({main: tex, "rhmath-native-build.json":
                     json.dumps({"schema": 1, "glossaries": True})})
 
 
@@ -325,7 +325,7 @@ def compile_and_check(image, label, engine, data, tokens, pages=None, main="main
                 if label.startswith("index-"):
                     assert "main.ind" in auxiliary.namelist()
                 if label.startswith("glossary-"):
-                    assert {"main.gls", "main.acr"} <= set(auxiliary.namelist())
+                    assert {main[:-4]+".gls", main[:-4]+".acr"} <= set(auxiliary.namelist())
             pdf = z.read("main.pdf")
             text = subprocess.check_output(["pdftotext", "-enc", "UTF-8", "-", "-"], input=pdf, timeout=90).decode("utf-8")
             compact = "".join(text.split())
@@ -434,6 +434,10 @@ def main():
         attempt("glossary-"+engine, lambda engine=engine: compile_and_check(
             image, "glossary-"+engine, engine, glossary_fixture(),
             ("RhmathGlossaryMarker", "RhmathGlossaryDefinition", "RhmathAcronymExpansion")))
+    for engine in ("xelatex", "lualatex"):
+        attempt("glossary-nested-"+engine, lambda engine=engine: compile_and_check(
+            image, "glossary-nested-"+engine, engine, glossary_fixture("book/main.tex"),
+            ("RhmathGlossaryMarker", "RhmathGlossaryDefinition", "RhmathAcronymExpansion"), main="book/main.tex"))
     for engine in ("pdflatex", "xelatex", "lualatex"):
         attempt("minted-"+engine, lambda engine=engine: compile_and_check(
             image, "minted-"+engine, engine, minted_fixture(),
