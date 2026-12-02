@@ -659,6 +659,52 @@ def package_inventory(raw, entries, missing=()):
     return result
 
 
+PACKAGE_CATALOG_LIMIT = 32768
+
+
+def package_catalog(raw):
+    """Read installed database metadata, not a remote CTAN catalog."""
+    if not raw or len(raw) > TLPDB_LIMIT:
+        raise ValueError("Installed package database unavailable")
+    records = {}
+    name = revision = category = None
+
+    def finish():
+        if name is None:
+            return
+        if revision is None or category is None or name in records:
+            raise ValueError("Incomplete or duplicate installed package record")
+        if len(records) >= PACKAGE_CATALOG_LIMIT:
+            raise ValueError("Installed package catalog exceeds limit")
+        records[name] = {"name": name, "revision": revision, "category": category}
+
+    for line in io.StringIO(raw.decode("utf-8", "strict")):
+        line = line.rstrip("\r\n")
+        if not line or line.startswith("name "):
+            finish()
+            name = revision = category = None
+            if line:
+                name = line[5:]
+                if not PACKAGE_NAME.fullmatch(name):
+                    raise ValueError("Invalid package name")
+        elif name is not None and line.startswith("revision "):
+            value = line[9:]
+            if revision is not None or not re.fullmatch(r"[0-9]{1,9}", value):
+                raise ValueError("Invalid package revision")
+            revision = int(value)
+        elif name is not None and line.startswith("category "):
+            value = line[9:]
+            if category is not None or not re.fullmatch(r"[A-Za-z][A-Za-z0-9_-]{0,31}", value):
+                raise ValueError("Invalid package category")
+            category = value
+    finish()
+    if records.get("scheme-full", {}).get("category") != "Scheme":
+        raise ValueError("Full installation scheme not recorded")
+    return {"schema": 1, "release": "2026", "scheme": "scheme-full",
+            "tlpdbSha256": hashlib.sha256(raw).hexdigest(),
+            "packages": [records[name] for name in sorted(records)]}
+
+
 def verify_environment_lock(spec, tlpdb):
     expected = spec.get("tlpdbSha256")
     if expected is None:
@@ -1077,6 +1123,7 @@ def main():
     mode.add_argument("--audit", action="store_true")
     mode.add_argument("--environment-report", action="store_true")
     mode.add_argument("--font-catalog", action="store_true")
+    mode.add_argument("--package-catalog", action="store_true")
     parser.add_argument("--engine", choices=ENGINES, default="xelatex")
     parser.add_argument("--main", default="main.tex")
     parser.add_argument("--timeout", type=int, default=180)
@@ -1104,6 +1151,9 @@ def main():
             return
         if args.font_catalog:
             print(json.dumps(installed_font_catalog(root, env), ensure_ascii=False, separators=(",", ":")))
+            return
+        if args.package_catalog:
+            print(json.dumps(package_catalog(installed_tlpdb(root, env)), ensure_ascii=False, separators=(",", ":")))
             return
         data = sys.stdin.buffer.read(MAX_ARCHIVE + 1)
         if len(data) > MAX_ARCHIVE:
