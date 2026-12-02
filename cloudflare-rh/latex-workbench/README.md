@@ -620,3 +620,22 @@ Docker 主机及其服务账号是受信任管理边界，Docker socket 权限�
 默认关闭，需用户显式勾选。普通工程和大型 ZIP 共用一份页面内存结果记录，独立章节试编不参与。本次重新计算完整工程 SHA-256；通过认证 POST cache-identity 获取空闲且未隔离/停止的服务启动实例及不可变镜像 ID，缓存域另绑定 HTTPS origin 与令牌。提交未命中任务时附加实例绑定请求头，服务实例变化或重复头拒绝提交。仅保存通过结果协议校验、compiled 状态、有效 PDF、无警告且完整结果 ZIP 不超过 24 MiB 的记录。命中后重新校验结果 ZIP，展示上一次真实编译的日志与耗时，明确不上传工程、不运行 TeX。改变工程内容、主文件、引擎、认证身份、服务实例或镜像均不能命中。令牌输入变化、复用开关变化、手动清除及任务异常清除记录；不写入磁盘/IndexedDB，不保存令牌或 PDF 到服务端缓存。旧版服务不支持身份接口、网络失败或服务忙碌时不复用并走原有实际提交流程（忙碌服务仍可拒绝）。身份检查并非跨服务切换的分布式锁，复用也不能证明时间、随机数等外部状态相同，正式出版须关闭复用并清洁实编。本轮明确不导入旧 .aux/.toc/.bbl 等生成状态，不是跨编辑增量编译。
 
 实际从仓库提取客户端函数，在隔离 JS 环境使用模拟 fetch 响应、ASCII 编码替代及记录待哈希输入的替代函数执行 28 项断言通过，包含认证请求选项、身份响应门禁、缓存域输入区分、提交实例头、缓存复制、工程/主文件/引擎/身份不匹配、强制跳过、警告与 review 拒绝、清除。未运行实际 SHA-256 或 HTTP 服务测试。三份 JS 去除静态 import/export 前缀后语法解析通过，新增 3 个 DOM ID 唯一且被代码引用。仓库新增真实 SHA-256 Node 回归、Python HTTP 服务身份/实例/任务门禁回归，以及私有 HTTPS 浏览器真实编译、重复提交计数、实例轮换重编译验收；这些 CI 尚未运行确认。未部署 Cloudflare 或验证真实 TeX Live 2026 镜像。
+
+### 管理员专用跨编辑辅助文件预热实验
+
+新增 native_seed.py、native_incremental.py 与容器 --compare-incremental 模式。当前不接入 HTTP 编译接口，不提供线上持久缓存，不接受客户端上传的辅助状态。仅受信任的同一工程稿件可用于实验；三个独立工作目录位于同一一次性隔离容器内，不是三个独立安全域。输入外层 ZIP 必须恰为 baseline.zip / edited.zip，每个内层 ZIP 最多 22 MiB，验证工程路径、文件数量和解压容量；只允许已有小写 .tex 文件内容变化，其他文件及构建清单必须一致，不接受文件增删或移动、传统 DVI、显式绘图、glossaries、minted 或 xindy 模式。先清洁编译原稿，从其成功结果生成受限辅助状态，再编译改稿预热版及完全清洁版。种子限原有 TeX 源对应的 .aux 和主文件 .toc/.lof/.lot，最多 256 个条目、单个 2 MiB、合计 8 MiB；不复用 PDF、.fdb_latexmk、.bbl、日志、可执行文件或其他生成物。恢复点再次校验白名单并以排他创建方式写入，正常原生 HTTP 编译仍从空工作目录开始。报告记录实际 latexmk 轮次、编译阶段耗时、两份改稿工程摘要、Ghostscript 提取文本 SHA-256、受限辅助文件 SHA-256；失败或 review 不产生成功对照。PDF 提取文本与辅助状态一致不等于视觉、版式、数学或完整语义一致。实验不输出可直接出版的 PDF，不自动提升为生产功能。
+
+复现实验（先构建并审核实际 TeX Live 2026 镜像；仅可信稿件）：
+
+```sh
+python3 cloudflare-rh/latex-workbench/make_incremental_fixture.py /tmp/rhmath-stress-pair.zip
+docker run --rm -i --network none --read-only --cap-drop ALL \
+  --security-opt no-new-privileges --pids-limit 128 --memory 3g --cpus 2 \
+  --tmpfs /work:rw,nosuid,nodev,noexec,size=1g,mode=1777 \
+  --tmpfs /tmp:rw,nosuid,nodev,noexec,size=256m,mode=1777 \
+  --tmpfs /biber-cache:rw,nosuid,nodev,exec,size=512m,mode=1777 \
+  rhmath-native-2026 --compare-incremental --engine xelatex --timeout 180 \
+  < /tmp/rhmath-stress-pair.zip > /tmp/rhmath-stress-report.json
+```
+
+本轮实际在本机 XeLaTeX TeX Live 2025/dev/Debian、latexmk 4.86、Python 3.13.5 执行独立实验。辅助文件策略模块 Git blob SHA 42998e93188c79b1f2ccbea863ab2105e052a216 与仓库完全一致，11 项策略断言（变更门禁、路径筛选、超限、重复、链接等）通过。实际两章样例：4 个种子文件 1512 字节，原稿 1398 ms / 2 次 TeX，改稿预热 1003 ms / 2 次，改稿清洁 1045 ms / 2 次；两份改稿 Poppler 与 Ghostscript 提取文本及受限辅助摘要分别一致，PDF 原始字节大小不完全一致，未证明稳定提速。实际百章样例：101 源文件，102 个种子文件 76754 字节，三路均生成 1005 页，原稿 7168 ms / 3 次 TeX，改稿预热 4662 ms / 2 次，改稿清洁 6662 ms / 3 次；改稿预热与清洁 PDF 提取文本 SHA-256 fc80b5278bf6ee0c7da0826d8fb76dbdcc041453aeb1c6860483aa41285ad580 相同，辅助摘要 b8a908892acf4f20fb9480686af7fa7942f3a60a9c183fd6cd82af47cbaf749b 相同，核验 1000 个页面标记及旧末页标记消失。单次合成压力样例耗时下降约 30.0%，不能推广到真实书稿或不同机器。两路 PDF 原始字节大小不同（484902 / 484903），未宣称逐字节或视觉相同。上述本机实验独立调用真实 latexmk，未运行完整 native_job.py 容器入口。仓库已增加策略单测、可复现百章样例生成器，以及真实 2026 Docker 小型和千页三路对照 CI 步骤，尚未确认运行。当前无 Docker，未部署生产。
