@@ -357,6 +357,57 @@ export async function privateNativeCacheScope(origin,token,identity,hash=digest)
  if(!privateNativeOrigin(origin)||!/^[A-Za-z0-9_-]{32,128}$/.test(token)||!validNativeCacheIdentity(identity))throw Error('无效私有原生缓存身份。');
  return hash(encoder.encode('RHMath-private-native-cache-v1\n'+origin+'\n'+token+'\n'+identity.instance+'\n'+identity.imageId));
 }
+
+export class PrivateNativeHttpError extends Error{
+ constructor(status,message){super(message);this.name='PrivateNativeHttpError';this.status=status}
+}
+export class PrivateNativeTransportError extends Error{
+ constructor(message,cause){super(message,{cause});this.name='PrivateNativeTransportError'}
+}
+function retryablePrivateNative(error){
+ return error instanceof PrivateNativeTransportError||error instanceof PrivateNativeHttpError&&[408,429,502,503,504].includes(error.status);
+}
+// A bounded delay tied to the enclosing job deadline. No new upload on retry.
+function privateRetryDelay(ms,signal){
+ return new Promise((resolve,reject)=>{
+  if(signal.aborted){reject(signal.reason);return}
+  const abort=()=>{clearTimeout(timer);signal.removeEventListener('abort',abort);reject(signal.reason)};
+  const timer=setTimeout(()=>{signal.removeEventListener('abort',abort);resolve()},ms);
+  signal.addEventListener('abort',abort,{once:true});
+ });
+}
+export async function retryPrivateNative(request,action,signal,{recoverSubmit=false,onRetry=()=>{},delay=privateRetryDelay,timeoutSignal=ms=>AbortSignal.timeout(ms)}={}){
+ if(!['status','result','cancel','release'].includes(action)||recoverSubmit&&action!=='status')throw Error('只允许恢复同一任务的非上传请求。');
+ const backoff=[500,1000,2000,4000];
+ for(let attempt=0;;attempt++){
+  signal.throwIfAborted();
+  try{
+   const data=await request(action,AbortSignal.any([signal,timeoutSignal(action==='result'?90000:10000)]));
+   signal.throwIfAborted();return data;
+  }catch(e){
+   signal.throwIfAborted();
+   const missing=e instanceof PrivateNativeHttpError&&e.status===404;
+   // Lost release acknowledgement is safe: the exact job no longer exists.
+   if(action==='release'&&missing)return {status:'already-absent'};
+   if(attempt>=backoff.length||!(retryablePrivateNative(e)||recoverSubmit&&missing))throw e;
+   onRetry(action,attempt+1,e);
+   await delay(backoff[attempt],signal);
+  }
+ }
+}
+export async function submitPrivateNativeOnce(request,signal,archive,expected,options={}){
+ signal.throwIfAborted();
+ try{
+  await request('submit',AbortSignal.any([signal,AbortSignal.timeout(120000)]),archive,expected);
+  return null;
+ }catch(e){
+  signal.throwIfAborted();
+  if(!retryablePrivateNative(e))throw e;
+  // The gateway may already own this ID. Never repeat the POST with project bytes.
+  options.onRetry?.('submit',1,e);
+  return retryPrivateNative(request,'status',signal,{...options,recoverSubmit:true});
+ }
+}
 export async function privateNativeRequest(origin,fetcher,token,jobId,action,signal,archive,expected,identity=null){
  if(!privateNativeOrigin(origin)||!/^[A-Za-z0-9_-]{32,128}$/.test(token)||!/^[a-f0-9]{32}$/.test(jobId)||!['submit','status','result','cancel','release'].includes(action))throw Error('私有原生服务请求无效。');
  const headers={'Authorization':'Bearer '+token,'X-RHMath-Job':jobId};
@@ -365,18 +416,18 @@ export async function privateNativeRequest(origin,fetcher,token,jobId,action,sig
   Object.assign(headers,{'Content-Type':'application/zip','X-RHMath-Engine':expected.engine,'X-RHMath-Main':expected.main});
   if(identity!==null){if(!validNativeCacheIdentity(identity))throw Error('私有原生缓存身份无效。');headers['X-RHMath-Cache-Instance']=identity.instance;}
  }
- const r=await fetcher(origin+'/rhmath-private-native/'+action,{method:'POST',headers,body:action==='submit'?archive:undefined,cache:'no-store',credentials:'omit',redirect:'error',signal});
- if(!r.ok)throw Error('私有原生服务 HTTP '+r.status+(r.status===409?'：已有任务或任务状态不允许。':r.status===403?'：访问令牌或服务来源无效。':''));
+ let r;try{r=await fetcher(origin+'/rhmath-private-native/'+action,{method:'POST',headers,body:action==='submit'?archive:undefined,cache:'no-store',credentials:'omit',redirect:'error',signal})}catch(e){throw new PrivateNativeTransportError('私有原生服务网络请求中断。',e)}
+ if(!r.ok)throw new PrivateNativeHttpError(r.status,'私有原生服务 HTTP '+r.status+(r.status===409?'：已有任务或任务状态不允许。':r.status===403?'：访问令牌或服务来源无效。':''));
  if(action==='result'){
   const size=r.headers.get('Content-Length')||'';
   if(!/^application\/zip(?:;|$)/i.test(r.headers.get('Content-Type')||'')||!/^[0-9]{1,9}$/.test(size)||Number(size)<22||Number(size)>124*MiB||!r.body)throw Error('私有结果格式或长度无效。');
   const out=new Uint8Array(Number(size)),reader=r.body.getReader();let offset=0;
-  try{for(;;){const p=await reader.read();if(p.done)break;if(offset+p.value.length>out.length){await reader.cancel();throw Error('结果超限。')}out.set(p.value,offset);offset+=p.value.length}}finally{reader.releaseLock()}
-  if(offset!==out.length)throw Error('结果长度不一致。');return out;
+  try{for(;;){let p;try{p=await reader.read()}catch(e){throw new PrivateNativeTransportError('私有结果下载中断。',e)}if(p.done)break;if(offset+p.value.length>out.length){await reader.cancel();throw Error('结果超限。')}out.set(p.value,offset);offset+=p.value.length}}finally{reader.releaseLock()}
+  if(offset!==out.length)throw new PrivateNativeTransportError('结果下载未达到声明长度。');return out;
  }
  const size=r.headers.get('Content-Length')||'';
  if(!/^application\/json(?:;|$)/i.test(r.headers.get('Content-Type')||'')||!/^[0-9]{1,6}$/.test(size)||Number(size)>240000)throw Error('私有服务状态格式无效。');
- const data=await r.json();
+ let data;try{data=await r.json()}catch(e){if(e?.name==='SyntaxError')throw Error('私有服务 JSON 格式无效。');throw new PrivateNativeTransportError('私有服务响应读取中断。',e)}
  if(action==='status'&&(!['active','ready','failed','cancelled','quarantined'].includes(data?.status)||typeof data.log!=='string'||data.log.length>32768))throw Error('私有任务状态无效。');
  if(action==='submit'&&(r.status!==202||data?.job!==jobId||data.status!=='accepted'))throw Error('任务提交未确认。');
  return data;
