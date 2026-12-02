@@ -575,6 +575,10 @@ function publishNativeResult(result,p,decoded={raw:null,warning:''}){
    const counts={project:0,generated:0,texlive:0};
    for(const e of deps.entries)counts[e.kind]++;
    $('nativeDependencyReportInfo').textContent=(deps.recorder==='present'?'TeX 最后一轮文件访问记录：工程 '+counts.project+' 项，生成文件 '+counts.generated+' 项，TeX Live '+counts.texlive+' 项，外部路径仅计数 '+deps.externalInputs+' 项，省略 '+deps.omitted+' 项。':'本次无可读取的 TeX recorder 记录。')+(deps.missing.length?' 日志提示缺失文件：'+deps.missing.join('、')+'。':'')+(deps.packageInventory?(deps.packageInventory.status==='available'?' 已识别安装宏包 '+deps.packageInventory.packages.length+' 个（修订号见 JSON），未归属 '+deps.packageInventory.unmapped+' 项，歧义 '+deps.packageInventory.ambiguous+' 项；安装数据库 SHA-256：'+deps.packageInventory.tlpdbSha256+'。':' 无可核验的官方安装宏包数据库。'):'')+' 不包含外部工具的完整依赖，也不是版本锁定文件。';
+   if(deps.packageInventory?.missingCandidates?.length){
+    const rows=deps.packageInventory.missingCandidates.map(row=>row.file+'：'+(row.packages.length?row.packages.map(pkg=>pkg.name+' (r'+pkg.revision+')').join('、')+(row.truncated?'（仅显示前 8 项）':''):'当前安装数据库未登记同名运行文件'));
+    $('nativeDependencyReportInfo').textContent+=' 安装数据库同名文件候选：'+rows.join('；')+'。仅为已登记宏包候选，不代表文件实际存在或可被引擎找到；不自动安装。';
+   }
    $('nativeDependencyReport').hidden=false;
    $('nativeDependencyReport').onclick=()=>download(JSON.stringify(deps,null,2),p.name.replace(/\.tex$/i,'')+'-dependencies.json','application/json');
   }
