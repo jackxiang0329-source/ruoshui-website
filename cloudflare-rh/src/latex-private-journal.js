@@ -14,12 +14,14 @@ export function validatePrivateJournal(value){
   expected:{projectSha256:e.projectSha256,main:e.main,engine:e.engine}};
 }
 export function createPrivateJournal(storage){
- function read(){
-  const raw=storage.getItem(PRIVATE_JOURNAL_KEY);
+ function decode(raw){
   if(raw===null)return null;
   if(typeof raw!=='string'||raw.length>2048)throw Error('本机原生任务记录超限。');
-  return validatePrivateJournal(JSON.parse(raw));
+  let value;
+  try{value=JSON.parse(raw)}catch{throw Error('本机原生任务记录 JSON 无效。')}
+  return validatePrivateJournal(value);
  }
+ function read(){return decode(storage.getItem(PRIVATE_JOURNAL_KEY))}
  function write(value,expectedId){
   const current=read(),next=validatePrivateJournal(value);
   if((current?.jobId??null)!==expectedId||expectedId!==null&&next.jobId!==expectedId)
@@ -35,7 +37,8 @@ export function createPrivateJournal(storage){
  }
  function removeInvalid(){
   // Do not delete a valid record, even if an earlier read failed.
-  try{read()}catch{storage.removeItem(PRIVATE_JOURNAL_KEY);return}
+  const raw=storage.getItem(PRIVATE_JOURNAL_KEY);
+  try{decode(raw)}catch{storage.removeItem(PRIVATE_JOURNAL_KEY);return}
   throw Error('当前任务记录有效，请使用正常放弃入口。');
  }
  return {read,write,remove,removeInvalid};
