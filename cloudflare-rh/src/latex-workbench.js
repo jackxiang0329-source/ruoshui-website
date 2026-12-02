@@ -917,6 +917,16 @@ function privateUploadProgress(offset,size){
 function privateUploadRetry(action,attempt){
  $('privateNativeChunkInfo').textContent='分块连接中断：'+action+'，第 '+attempt+' 次同任务重试。';
 }
+async function uploadPrivateWithPause(request,archive,meta,signal,stop,resume=false){
+ const pause=new AbortController();
+ stop.hidden=false;stop.disabled=false;stop.textContent='暂停上传（保留暂存）';
+ stop.onclick=()=>{stop.disabled=true;pause.abort(Error('上传已暂停，可恢复原任务。'))};
+ try{
+  await sendPrivateChunks(request,archive,meta,AbortSignal.any([signal,pause.signal]),{resume,onProgress:privateUploadProgress,onRetry:privateUploadRetry});
+ }finally{
+  stop.disabled=true;stop.onclick=null;stop.textContent='取消服务器任务';
+ }
+}
 function releaseOnlyRecord(record){
  const {upload,...rest}=record;return {...rest,releaseOnly:true};
 }
@@ -924,7 +934,7 @@ function privateRetryNotice(action,attempt){
  $('privateNativeInfo').textContent='原任务连接中断：'+action+'；正在第 '+attempt+' 次恢复查询或下载，不重新上传。';
 }
 function enablePrivateCancel(request,signal,stop,isFinished){
- stop.hidden=false;stop.disabled=false;
+ stop.hidden=false;stop.disabled=false;stop.textContent='取消服务器任务';
  stop.onclick=async()=>{
   stop.disabled=true;
   try{
@@ -989,7 +999,7 @@ $('privateNativeRecover').onclick=()=>void privateJournalAction(async()=>{
      if(!file||file.size!==pending.upload.size)throw Error('请选择原始上传 ZIP（大小和摘要必须完全一致）。');
      const archive=new Uint8Array(await file.arrayBuffer());
      const uploadRequest=(action,s,part)=>privateUploadRequest(privateOrigin,fetch,token,pending.jobId,action,s,pending.upload,pending.expected,part);
-     await sendPrivateChunks(uploadRequest,archive,pending.upload,signal,{resume:true,onProgress:privateUploadProgress,onRetry:privateUploadRetry});
+     await uploadPrivateWithPause(uploadRequest,archive,pending.upload,signal,stop,true);
     }
    }
    enablePrivateCancel(request,signal,stop,()=>finished);
@@ -1449,7 +1459,7 @@ async function runPrivateNativeLocked(chapterMode=false,largeMode=false){
   let unconfirmed=false,first;
   if(upload){
    const uploadRequest=(action,s,part)=>privateUploadRequest(privateOrigin,fetch,token,jobId,action,s,upload,expected,part,identity);
-   await sendPrivateChunks(uploadRequest,archive,upload,signal,{onProgress:privateUploadProgress,onRetry:privateUploadRetry});
+   await uploadPrivateWithPause(uploadRequest,archive,upload,signal,stop);
   }else try{
    first=await submitPrivateNativeOnce(request,signal,archive,expected,{onUnconfirmed:()=>{unconfirmed=true},onRetry:privateRetryNotice});
   }catch(e){
