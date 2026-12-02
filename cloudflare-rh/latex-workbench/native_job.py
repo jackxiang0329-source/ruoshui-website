@@ -771,6 +771,9 @@ def needs_final_review(log):
 
 
 def compile_job(data, main, engine, timeout, versions, root, env):
+    # Relative monotonic time only. Startup audit, upload, and ZIP compression
+    # are outside this measurement; no timestamps or host paths are exported.
+    started = time.monotonic_ns()
     texdist = texdist_path(root, env)
     tlpdb = installed_tlpdb(root, env)
     project = root / "project"
@@ -796,6 +799,8 @@ def compile_job(data, main, engine, timeout, versions, root, env):
     completed_tools = []
     glossary_verified = False
     glossary_runs = 0
+    prepared = time.monotonic_ns()
+    command_stats = {name: {"runs": 0, "ms": 0} for name in ("graphics", "latexmk", "glossary")}
     deadline = time.monotonic() + timeout
     with capture.open("wb") as output, capture.open("rb") as live:
         if texmf_count:
@@ -814,6 +819,14 @@ def compile_job(data, main, engine, timeout, versions, root, env):
                 emitted += len(chunk)
                 if emitted == limit:
                     print("\n[RHMath live output limit reached; see result ZIP]", file=sys.stderr, flush=True)
+
+        def measured_step(kind, command):
+            start = time.monotonic_ns()
+            command_stats[kind]["runs"] += 1
+            try:
+                return run_step(command)
+            finally:
+                command_stats[kind]["ms"] += (time.monotonic_ns() - start) // 1000000
 
         def run_step(command):
             if time.monotonic() >= deadline:
@@ -845,7 +858,7 @@ def compile_job(data, main, engine, timeout, versions, root, env):
             output.write(("\n[RHMath native prebuild: " + tool + " " + generated + "]\n").encode("utf-8"))
             output.flush()
             try:
-                code, timed_out = run_step(command)
+                code, timed_out = measured_step("graphics", command)
                 if code != 0:
                     break
                 validate_graphic(project / generated, tool)
@@ -856,7 +869,7 @@ def compile_job(data, main, engine, timeout, versions, root, env):
                 code = 2
                 break
         if code == 0:
-            code, timed_out = run_step(args)
+            code, timed_out = measured_step("latexmk", args)
         if code == 0 and spec["glossaries"]:
             # First TeX pass creates .glo/.acn; makeglossaries generates lists.
             # Re-run TeX and require the generated input digest to stabilize.
@@ -867,13 +880,13 @@ def compile_job(data, main, engine, timeout, versions, root, env):
                         break
                     output.write(b"\n[RHMath native glossary pass]\n")
                     output.flush()
-                    code, timed_out = run_step(["makeglossaries", entry.stem])
+                    code, timed_out = measured_step("glossary", ["makeglossaries", entry.stem])
                     glossary_runs += 1
                     if code != 0:
                         break
                     if not glossary_outputs(entry, inputs):
                         raise ValueError("Missing or invalid glossary output")
-                    code, timed_out = run_step([*args[:-1], "-g", args[-1]])
+                    code, timed_out = measured_step("latexmk", [*args[:-1], "-g", args[-1]])
                     if code != 0:
                         break
                     if glossary_inputs(entry) == inputs and glossary_outputs(entry, inputs):
@@ -884,6 +897,7 @@ def compile_job(data, main, engine, timeout, versions, root, env):
                 output.flush()
                 code = 2
         mirror()
+    built = time.monotonic_ns()
     log = read_regular(entry.with_suffix(".log"), 16 * 1024 * 1024)
     build = read_regular(capture, 16 * 1024 * 1024)
     pdf = read_regular(entry.with_suffix(".pdf"), MAX_FILE) if code == 0 else None
@@ -925,7 +939,14 @@ def compile_job(data, main, engine, timeout, versions, root, env):
                        "missing": len(dependencies["missing"]),
                        "packages": len(inventory["packages"]), "packageStatus": inventory["status"],
                        "tlpdbSha256": inventory["tlpdbSha256"]}
-    result = {"schema": 2, "projectSha256": fingerprint, "engine": engine, "main": main, "status": status,
+    # Use cumulative integer boundaries so phase durations sum exactly.
+    prepare_ms = (prepared - started) // 1000000
+    built_ms = (built - started) // 1000000
+    elapsed_ms = (time.monotonic_ns() - started) // 1000000
+    timing = {"schema": 1, "elapsedMs": elapsed_ms, "prepareMs": prepare_ms,
+              "buildMs": built_ms - prepare_ms, "reviewMs": elapsed_ms - built_ms,
+              "commands": command_stats}
+    result = {"schema": 2, "timing": timing, "projectSha256": fingerprint, "engine": engine, "main": main, "status": status,
               "exitCode": code, "versions": versions, "pdfBytes": len(pdf) if valid else 0,
               "classicPipelineVerified": bool(pipeline_verified),
               "mintedEnabled": spec["minted"], "mintedVerified": minted_ok,
