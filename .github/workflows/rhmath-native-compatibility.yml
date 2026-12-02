@@ -9,6 +9,9 @@ on:
       - 'cloudflare-rh/latex-workbench/Dockerfile.native'
       - 'cloudflare-rh/latex-workbench/elegant-versions.json'
       - 'cloudflare-rh/latex-workbench/test-native-compatibility.py'
+      - 'cloudflare-rh/latex-workbench/native_environment.py'
+      - 'cloudflare-rh/latex-workbench/native_candidate.py'
+      - 'cloudflare-rh/latex-workbench/test_native_candidate.py'
       - '.github/workflows/rhmath-native-compatibility.yml'
 permissions:
   contents: read
@@ -24,4 +27,13 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y poppler-utils
       - name: Original Elegant classes, graphics, classic BibTeX and 1000-page stress acceptance
-        run: python3 -u cloudflare-rh/latex-workbench/test-native-compatibility.py
+        run: |
+          python3 -u cloudflare-rh/latex-workbench/native_candidate.py --previous rhmath-native-2026 --candidate rhmath-native-2026 --run-matrix > /tmp/rhmath-candidate-acceptance.json
+          cat /tmp/rhmath-candidate-acceptance.json
+      - name: Retain immutable image review evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: rhmath-native-candidate-acceptance
+          path: /tmp/rhmath-candidate-acceptance.json
+          if-no-files-found: error
+          retention-days: 30
