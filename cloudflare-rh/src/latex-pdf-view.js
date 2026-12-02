@@ -1,11 +1,11 @@
-import {forwardPoint,reversePoint} from '../latex-workbench/quick/synctex.mjs';
+import {createSyncIndex} from '../latex-workbench/quick/synctex.mjs';
 import {standardPage,previewGeometry} from '../latex-workbench/quick/busytex-contract.mjs';
 // Canvas preview of a real compiled PDF, with local assets and one page rendered at a time.
 import {validPage} from './latex-diagnose.js';
 import {bindPdfNavigation} from '../latex-workbench/quick/pdf-navigation.mjs';
 import {pointOnPage} from './latex-preview-navigation.js';
 export function createPdfView({root,canvas,prev,next,pageInfo,pageInput,pageButton,zoom,message,syncInfo,onSource,navigationControls}){
- let generation=0,renderGeneration=0,loading=null,doc=null,task=null,page=1,scale=1,points=[],marker=null,pending=null;
+ let generation=0,renderGeneration=0,loading=null,doc=null,task=null,page=1,scale=1,syncIndex=null,marker=null,pending=null;
  const navigation=navigationControls?bindPdfNavigation({...navigationControls,go:n=>navigate(n)}):{reset(){},attach(){},invalidateJump(){}};
  function navigate(n){if(!doc||validPage(n,doc.numPages)===null)return;navigation.invalidateJump();pending=null;marker=null;page=n;void render()}
  function controls(){
@@ -15,7 +15,7 @@ export function createPdfView({root,canvas,prev,next,pageInfo,pageInput,pageButt
  function cancelRender(){try{task?.cancel()}catch{}task=null}
  function close(){
   navigation.reset();pending=null;generation++;renderGeneration++;cancelRender();
-  const old=loading;loading=null;doc=null;page=1;scale=1;points=[];marker=null;zoom.value='1';
+  const old=loading;loading=null;doc=null;page=1;scale=1;syncIndex=null;marker=null;zoom.value='1';
   root.hidden=true;canvas.replaceChildren();controls();message.textContent='';
   if(old)void old.destroy().catch(()=>{});
  }
@@ -32,18 +32,19 @@ export function createPdfView({root,canvas,prev,next,pageInfo,pageInput,pageButt
    sheet.width=Math.max(1,Math.ceil(viewport.width));sheet.height=Math.max(1,Math.ceil(viewport.height));sheet.style.width=Math.round(geometry.cssWidth)+'px';sheet.style.maxWidth=scale===1?'100%':'none';sheet.style.height='auto';sheet.setAttribute('aria-label','PDF 第 '+n+' 页');
    task=localTask=p.render({canvas:sheet,viewport,background:'#fff'});
    await localTask.promise;if(g!==generation||r!==renderGeneration)return;
-   const supported=standardPage(p)&&points.length>0;
+   const supported=standardPage(p)&&!!syncIndex?.size;
    const marked=supported&&marker?.page===n&&pointOnPage(marker,native.width,native.height);
    if(marked){const ctx=sheet.getContext('2d');ctx.strokeStyle='#d12626';ctx.lineWidth=2;ctx.beginPath();ctx.arc(marker.x*pixelScale,marker.y*pixelScale,8,0,2*Math.PI);ctx.stroke()}
-   sheet.ondblclick=e=>{if(!supported||g!==generation||r!==renderGeneration)return;const rect=sheet.getBoundingClientRect();if(!rect.width||!rect.height)return;const hit=reversePoint(points,n,(e.clientX-rect.left)*native.width/rect.width,(e.clientY-rect.top)*native.height/rect.height);if(hit&&pointOnPage(hit,native.width,native.height))onSource(hit);else syncInfo.textContent='附近没有可识别的源码点，请尝试双击文字基线。'};
+   sheet.ondblclick=e=>{if(!supported||g!==generation||r!==renderGeneration)return;const rect=sheet.getBoundingClientRect();if(!rect.width||!rect.height)return;const hit=syncIndex.reverse(n,(e.clientX-rect.left)*native.width/rect.width,(e.clientY-rect.top)*native.height/rect.height);if(hit&&pointOnPage(hit,native.width,native.height))onSource(hit);else syncInfo.textContent='附近没有可识别的源码点，请尝试双击文字基线。'};
    canvas.replaceChildren(sheet);message.textContent='';
    if(marker?.page===n)syncInfo.textContent=marked?'已定位 '+marker.path+':'+marker.line+' · 第 '+n+' 页':'该页坐标格式或定位点超出页面，不显示错误标记。';
   }catch(e){if(g===generation&&r===renderGeneration)message.textContent='页面渲染失败，请尝试其他缩放或下载 PDF：'+(e?.message||String(e))}
   finally{if(task===localTask)task=null;try{p?.cleanup()}catch{}}
  }
  async function open(file,locations=[]){
-  close();points=locations;const g=generation;root.hidden=false;controls();message.textContent='正在读取本机 PDF…';
+  close();const g=generation;root.hidden=false;controls();message.textContent='正在读取本机 PDF…';
   try{
+   try{syncIndex=createSyncIndex(locations)}catch(e){syncInfo.textContent='定位索引不可用：'+e.message+'；PDF 仍可预览。'}
    const [pdfjs,bytes]=await Promise.all([import('/static/pdf/pdf.mjs'),file.arrayBuffer()]);if(g!==generation)return;
    pdfjs.GlobalWorkerOptions.workerSrc='/static/pdf/pdf.worker.mjs';
    const assets=new URL('/static/pdf/',location.origin);
@@ -61,7 +62,7 @@ export function createPdfView({root,canvas,prev,next,pageInfo,pageInput,pageButt
  function forward(path,line){
   if(!doc){if(!root.hidden){pending={path,line};syncInfo.textContent='正在加载 PDF，完成后自动定位。'}else syncInfo.textContent='内置 PDF 预览尚未开启。';return}
   navigation.invalidateJump();
-  const hit=forwardPoint(points,path,line);
+  const hit=syncIndex?.forward(path,line);
   if(!hit||hit.page>doc.numPages){marker=null;syncInfo.textContent='当前行没有可识别的 SyncTeX 点。';void render();return}
   marker=hit;page=hit.page;void render();
  }
