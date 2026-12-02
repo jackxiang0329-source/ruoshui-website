@@ -50,7 +50,7 @@ assert.equal(validateNativeResult(result(buildMeta),buildExpected).glossariesVer
 for(const changes of [{indexMode:'makeindex'},{indexMode:'xindy-german-duden'},{xindyVerified:false},{glossariesEnabled:false},{glossariesVerified:false},{glossaryRuns:0},{glossaryRuns:4},{glossaryRuns:1.5}]){
  assert.throws(()=>validateNativeResult(result({...buildMeta,...changes}),buildExpected),/索引|术语表/);
 }
-assert.throws(()=>validateNativeResult(result(),buildExpected),/索引/);
+assert.throws(()=>validateNativeResult(result({...meta,graphicsPrebuild:[]}),buildExpected),/索引/);
 assert.equal(validateNativeResult(result({...buildMeta,status:'review',xindyVerified:false,glossariesVerified:false}),buildExpected).status,'review');
 assert.equal(validateNativeResult(result({...buildMeta,status:'failed',exitCode:2,pdfBytes:0,xindyVerified:false,glossariesVerified:false,glossaryRuns:0},null),buildExpected).status,'failed');
 const defaultMeta={...meta,graphicsPrebuild:[],indexMode:'makeindex',xindyVerified:false,glossariesEnabled:false,glossariesVerified:false,glossaryRuns:0};
