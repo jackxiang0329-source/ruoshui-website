@@ -23,6 +23,11 @@ MAX_TOTAL = 250 * 1024 * 1024
 MAX_FILE = 64 * 1024 * 1024
 MAX_ENTRIES = 4096
 ENGINES = {"pdflatex": "-pdf", "xelatex": "-xelatex", "lualatex": "-lualatex", "latex-dvips": "-pdfps"}
+# Auxiliary state from earlier builds must not masquerade as fresh evidence.
+# Preserve authored .bbl, .ist and .xdy (valid submission/style inputs).
+STALE_SUFFIXES = {".aux", ".log", ".fls", ".fdb_latexmk", ".synctex", ".toc",
+                  ".xdv", ".bcf", ".lof", ".lot", ".out", ".idx", ".ind", ".ilg",
+                  ".blg", ".glo", ".gls", ".glg", ".acn", ".acr", ".alg"}
 NAMES = re.compile(r"[^\x00-\x1f\x7f\\:*?\"<>|]+")
 MAIN = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]*(?:/[A-Za-z0-9_][A-Za-z0-9_.-]*)*\.tex\Z")
 
@@ -82,7 +87,9 @@ def unpack_project(data, root, main):
             if entry.file_size > MAX_FILE or total + entry.file_size > MAX_TOTAL:
                 raise ValueError("ZIP expansion limit exceeded")
             # Never trust a supplied PDF/log or build state as evidence of a fresh compile.
-            if Path(name).suffix.lower() in {".aux", ".log", ".fls", ".fdb_latexmk", ".synctex", ".toc", ".xdv", ".bcf", ".run.xml"} or name.lower().endswith((".synctex.gz", ".run.xml")):
+            if (Path(name).suffix.lower() in STALE_SUFFIXES
+                    or name.lower().endswith((".synctex.gz", ".run.xml"))
+                    or name.lower() == main[:-4].lower() + ".pdf"):
                 raise ValueError("Remove generated build state before compiling: " + name)
             target = root / name
             target.parent.mkdir(parents=True, exist_ok=True)
@@ -651,6 +658,22 @@ def missing_file_names(log):
     return sorted(names)[:64]
 
 
+# Examine only the FINAL TeX log: earlier passes normally have missing
+# references, citations and rerun notices. Keep layout-only warnings separate.
+FINAL_REVIEW = re.compile(
+    r"Missing character:|undefined references|undefined citations|"
+    r"(?:Citation|Reference)[^\r\n]*undefined|Label\(s\) may have changed|"
+    r"Please\s+(?:\(re\)run|re-?run|rerun)\s+(?:Biber|BibTeX|LaTeX)|"
+    r"Rerun to get (?:cross-references|outlines|citations|labels|page labels)|"
+    r"Package rerunfilecheck Warning:[^\r\n]*has changed|"
+    r"Empty bibliography|Undefined control sequence|LaTeX Error:",
+    re.I)
+
+
+def needs_final_review(log):
+    return not log or bool(FINAL_REVIEW.search(log.decode("utf-8", "replace")))
+
+
 def compile_job(data, main, engine, timeout, versions, root, env):
     texdist = texdist_path(root, env)
     tlpdb = installed_tlpdb(root, env)
@@ -772,8 +795,7 @@ def compile_job(data, main, engine, timeout, versions, root, env):
     pipeline_verified = engine == "latex-dvips" and valid and classic_pipeline_verified(entry, build)
     if engine == "latex-dvips" and valid and not pipeline_verified:
         valid, code = False, 2
-    text = (log or b"").decode("utf-8", "replace")
-    review = not log or bool(re.search(r"Missing character:|undefined references|undefined citations|Citation[^\r\n]*undefined|Label\(s\) may have changed|Please (?:\(re\)run|rerun) Biber|Undefined control sequence|LaTeX Error:", text, re.I))
+    review = needs_final_review(log)
     index_verified = False
     if index_args and valid:
         ind = read_regular(entry.with_suffix(".ind"), 4 * 1024 * 1024)
