@@ -507,6 +507,28 @@ runfiles size=20
             with self.assertRaises(UnicodeDecodeError):
                 font_catalog(str(root), b"\xff")
 
+    def test_font_probes(self):
+        from unittest.mock import patch
+        from native_job import probe_font_files
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            dist = root / "dist"
+            dist.mkdir()
+            inside = dist / "inside.otf"
+            inside.write_bytes(b"probe")
+            outside = root / "outside.otf"
+            outside.write_bytes(b"probe")
+            replies = [subprocess.CompletedProcess([], 0, str(inside).encode(), b""),
+                       subprocess.CompletedProcess([], 0, str(outside).encode(), b""),
+                       subprocess.CompletedProcess([], 1, b"", b""),
+                       subprocess.TimeoutExpired("kpsewhich", 5)]
+            with patch("native_job.FONT_PROBES", ("one.otf", "two.otf", "three.otf", "four.otf")), \
+                 patch("native_job.subprocess.run", side_effect=replies):
+                rows = probe_font_files(root, {}, str(dist))
+            self.assertEqual([r["status"] for r in rows],
+                             ["texlive", "other-tree", "missing", "unavailable"])
+            self.assertNotIn(str(root), str(rows))
+
     def test_font_diagnostics(self):
         from native_job import font_diagnostics
         log = ('Missing character: There is no 数 (U+6570) in font Latin Modern Roman!\n'
