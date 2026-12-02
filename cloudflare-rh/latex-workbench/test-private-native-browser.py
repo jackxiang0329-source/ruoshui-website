@@ -531,6 +531,54 @@ http {{
                 assert len(cache_submits) == 2
                 cache_page.locator("#privateNativeClearCache").click()
                 expect(cache_page.locator("#privateNativeCacheInfo")).to_contain_text("已清除")
+                # Inject one status interruption and one result interruption.
+                # A real Docker job must finish through the same job ID.
+                cache_page.locator("#privateNativeReuse").uncheck()
+                faults = {"status": 0, "result": 0}
+                def interrupt_once(route):
+                    action = route.request.url.rsplit("/", 1)[-1]
+                    faults[action] += 1
+                    if faults[action] == 1:
+                        route.abort("failed")
+                    else:
+                        route.continue_()
+                status_pattern = "**/rhmath-private-native/status"
+                result_pattern = "**/rhmath-private-native/result"
+                cache_page.route(status_pattern, interrupt_once)
+                cache_page.route(result_pattern, interrupt_once)
+                cache_page.locator("#nativeLargeRun").click()
+                expect(cache_page.locator("#nativeLargePdf")).to_be_enabled(timeout=240000)
+                expect(cache_page.locator("#nativeLargeRun")).to_be_enabled(timeout=30000)
+                assert len(cache_submits) == 3 and faults["status"] >= 2 and faults["result"] >= 2
+                expect(cache_page.locator("#privateNativeRecovery")).to_be_hidden()
+                cache_page.unroute(status_pattern, interrupt_once)
+                cache_page.unroute(result_pattern, interrupt_once)
+                with gateway.lock:
+                    assert gateway.current is None
+
+                # Exhaust the automatic status retries, then recover the
+                # previously submitted task without resending any project.
+                stopped_requests = []
+                def interrupt_status(route):
+                    stopped_requests.append(route.request.url)
+                    route.abort("failed")
+                cache_page.route(status_pattern, interrupt_status)
+                cache_page.locator("#nativeLargeRun").click()
+                expect(cache_page.locator("#privateNativeRecovery")).to_be_visible(timeout=60000)
+                expect(cache_page.locator("#privateNativeRecover")).to_be_enabled()
+                assert len(cache_submits) == 4 and len(stopped_requests) == 5
+                cache_page.unroute(status_pattern, interrupt_status)
+                with cache_page.expect_download(timeout=240000) as recovered_download:
+                    cache_page.locator("#privateNativeRecover").click()
+                with zipfile.ZipFile(recovered_download.value.path()) as recovered_zip:
+                    recovered_text = subprocess.check_output(["pdftotext", "-", "-"], input=recovered_zip.read("main.pdf")).decode("utf-8")
+                    assert "RHMathPrivateCacheProbe" in recovered_text
+                expect(cache_page.locator("#privateNativeRecovery")).to_be_hidden(timeout=30000)
+                assert len(cache_submits) == 4
+                assert containers() == before
+                with gateway.lock:
+                    assert gateway.current is None
+                print("PASS private native network interruption, bounded retry and same-job recovery", flush=True)
                 cache_page.close()
                 with gateway.lock:
                     assert gateway.current is None
