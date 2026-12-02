@@ -42,6 +42,6 @@ export function bindSyncView({root,canvas,info,prev,next,forward,pageInput,pageG
  function go(){if(!doc)return;const n=previewPage(pageInput.value,doc.numPages);if(n===null){info.textContent='请输入有效页码：1—'+doc.numPages;return}page=n;marker=null;match=null;void draw()}
  pageGo.onclick=go;pageInput.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();go()}});
  zoom.onchange=()=>{zoomLevel=Number(zoom.value)||1;void draw()};
- forward.onclick=()=>{if(!doc||!points.length)return;const {path,line}=currentSource(),hit=nextForwardHit(index,path,line,marker,doc.numPages);if(!hit){marker=null;match=null;info.textContent='当前源码行没有准确匹配的 SyncTeX 点，请选择实际排版的正文行。';return}match=hit;page=hit.point.page;marker=hit.point;void draw()};
+ forward.onclick=()=>{if(!doc||!points.length)return;const {path,line}=currentSource(),hit=nextForwardHit(index,path,line,marker,doc.numPages);if(!hit){marker=null;match=null;pointInfo.textContent='当前源码行没有匹配的 SyncTeX 点，请选择实际排版的正文行。';void draw();return}pointInfo.textContent='已解析 SyncTeX 定位记录（近似点定位）。';match=hit;page=hit.point.page;marker=hit.point;void draw()};
  buttons();return {clear,open};
 }
