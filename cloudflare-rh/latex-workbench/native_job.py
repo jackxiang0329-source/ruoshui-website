@@ -1007,11 +1007,47 @@ def font_catalog(texdist, raw):
             "fontconfigOmitted": omitted_rows + max(0, len(faces) - FONT_FACE_CATALOG_LIMIT)}
 
 
+# Fixed representative probes, not a user-controlled command or font search.
+FONT_PROBES = (
+    "FandolSong-Regular.otf", "FandolSong-Bold.otf",
+    "FandolHei-Regular.otf", "FandolHei-Bold.otf",
+    "FandolKai-Regular.otf", "FandolFang-Regular.otf",
+    "latinmodern-math.otf", "texgyretermes-math.otf",
+    "texgyretermes-regular.otf", "texgyretermes-bold.otf",
+    "texgyretermes-italic.otf", "texgyretermes-bolditalic.otf",
+    "texgyreheros-regular.otf", "texgyreheros-bold.otf",
+    "texgyreheros-italic.otf", "texgyreheros-bolditalic.otf",
+)
+
+
+def probe_font_files(root, env, texdist):
+    rows = []
+    for name in FONT_PROBES:
+        status = "missing"
+        try:
+            p = subprocess.run(["kpsewhich", "--progname=xelatex", name],
+                               cwd=root, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                               timeout=5, check=False)
+            path = p.stdout.decode("utf-8", "strict").strip()
+            if p.returncode == 0 and path.startswith("/") and Path(path).is_file():
+                status = ("texlive" if texdist and path.startswith(texdist.rstrip("/") + "/")
+                          else "other-tree")
+            elif p.returncode not in (0, 1):
+                status = "unavailable"
+        except (OSError, UnicodeError, subprocess.SubprocessError):
+            status = "unavailable"
+        rows.append({"file": name, "status": status})
+    return rows
+
+
 def installed_font_catalog(root, env):
     p = subprocess.run(["fc-list", "--format", r"%{file}\t%{index}\t%{family}\t%{style}\n"],
                        cwd=root, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                        timeout=60, check=True)
-    return font_catalog(texdist_path(root, env), p.stdout)
+    texdist = texdist_path(root, env)
+    report = font_catalog(texdist, p.stdout)
+    report["fontProbes"] = probe_font_files(root, env, texdist)
+    return report
 
 
 def main():
