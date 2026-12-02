@@ -382,3 +382,45 @@ corruptBrowse[30+corruptView.getUint16(26,true)+corruptView.getUint16(28,true)]^
 const corruptCatalog=openNativeArchive(corruptBrowse);
 await assert.rejects(()=>corruptCatalog.readText('main.tex'),/CRC/);
 console.log('Large native ZIP directory browsing and lazy verified text read passed.');
+
+
+const {stageNativeArchiveText,rebuildNativeArchive}=await import('../cloudflare-rh/src/latex-native-handoff.js');
+const {inspectArchive:inspectEditedZip,extractArchive:extractEditedZip}=await import('../cloudflare-rh/src/latex-zip-safe.js');
+const editEntries=[...largeEntries,['中文.tex',enc.encode('\uFEFF原文\r\n第二行\r\n')],['figures/binary.pdf',Uint8Array.from({length:2048},(_,i)=>i%256)],['rhmath-native-build.json',enc.encode('{"schema":1}')]];
+const getZipRows=b=>inspectEditedZip(b,{maxArchive:22*1024*1024,maxBytes:100*1024*1024,maxFiles:2048,pathOf:x=>x});
+for(const level of [0,6]){
+ const originalZip=zipSync(Object.fromEntries(editEntries),{level});
+ const originalCatalog=openNativeArchive(originalZip);
+ const noChange=await stageNativeArchiveText(originalCatalog,new Map(),'中文.tex','\uFEFF原文\n第二行\n');
+ assert.equal(noChange.size,0);
+ assert.equal(rebuildNativeArchive(originalZip,noChange),originalZip);
+ let edits=await stageNativeArchiveText(originalCatalog,noChange,'chapters/chapter149.tex','Changed chapter');
+ edits=await stageNativeArchiveText(originalCatalog,edits,'中文.tex','\uFEFF修改后\n第二行\n');
+ assert.equal(edits.size,2);
+ assert.equal(noChange.size,0);
+ const rebuilt=rebuildNativeArchive(originalZip,edits);
+ const after=openNativeArchive(rebuilt);
+ assert.equal(after.files.length,editEntries.length);
+ assert.equal(await after.readText('中文.tex'),'\uFEFF修改后\n第二行\n');
+ assert.equal(await after.readText('chapters/chapter149.tex'),'Changed chapter');
+ assert.equal(await originalCatalog.readText('chapters/chapter149.tex'),'Chapter 149');
+ const oldRows=new Map(getZipRows(originalZip).map(e=>[e.name,e]));
+ for(const e of getZipRows(rebuilt))if(!edits.has(e.name)){
+  assert.equal(e.method,oldRows.get(e.name).method);
+  assert.equal(e.crc,oldRows.get(e.name).crc);
+  assert.deepEqual(e.compressed,oldRows.get(e.name).compressed);
+ }
+ const expectedEntries=editEntries.map(([name,data])=>[name,edits.get(name)??data]);
+ const prepared=await prepareNativeArchive(rebuilt,'main.tex','xelatex',hash);
+ assert.equal(prepared.expected.projectSha256,await nativeFingerprint(expectedEntries,hash));
+ assert.notEqual(prepared.expected.projectSha256,await nativeFingerprint(editEntries,hash));
+ assert.deepEqual(new Map(await extractEditedZip(getZipRows(rebuilt))).get('figures/binary.pdf'),editEntries.at(-2)[1]);
+ const reverted=await stageNativeArchiveText(originalCatalog,edits,'chapters/chapter149.tex','Chapter 149');
+ assert.equal(reverted.size,1);
+ await assert.rejects(()=>stageNativeArchiveText(originalCatalog,edits,'figures/binary.pdf','not permitted'),/源码/);
+ await assert.rejects(()=>stageNativeArchiveText(originalCatalog,edits,'rhmath-native-build.json','{}'),/源码/);
+ await assert.rejects(()=>stageNativeArchiveText(originalCatalog,edits,'main.tex','数'.repeat(400000)),/1 MiB/);
+ assert.throws(()=>rebuildNativeArchive(originalZip,new Map([['not-present.tex',enc.encode('x')]])),/修改/);
+ assert.throws(()=>rebuildNativeArchive(originalZip,new Map([['main.tex',new Uint8Array(1048577)]])),/修改/);
+}
+console.log('Large archive edit overlay, preserved compressed streams and rebuilt fingerprint passed.');
