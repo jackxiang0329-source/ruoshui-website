@@ -23,6 +23,7 @@ try:
         page.locator("#nativeLocalPanel").evaluate("(node) => { for(let p=node.parentElement;p;p=p.parentElement) if(p.tagName==='DETAILS') p.open=true; }")
         expect(page.locator("#nativeLocalPanel")).to_be_visible(timeout=10000)
         page.locator("#nativeToken").fill(token)
+        page.locator("#previewMode").select_option("canvas")
         for engine in ("pdflatex", "xelatex", "lualatex"):
             # Lua can be selected through a TeX magic comment even if the main-site
             # WASM engine selector lacks a Lua option.
@@ -31,9 +32,11 @@ try:
             page.locator("#mode").select_option("tex")
             marker = "NativeBrowser" + engine
             page.locator("#source").fill("% !TeX program = "+engine+"\n"+r"\documentclass{article}\begin{document}"+marker+r"\end{document}")
-            with page.expect_download(timeout=850000) as downloaded:
-                page.locator("#nativeRun").click()
+            page.locator("#nativeRun").click()
+            expect(page.locator("#nativeResultDownload")).to_be_visible(timeout=850000)
             expect(page.locator("#status")).to_contain_text("已导入原生 TeX Live 2026 PDF", timeout=10000)
+            with page.expect_download(timeout=10000, predicate=lambda item: item.suggested_filename.endswith("-native-result.zip")) as downloaded:
+                page.locator("#nativeResultDownload").click()
             with zipfile.ZipFile(downloaded.value.path()) as z:
                 import json
                 result=json.loads(z.read("result.json"))
@@ -53,7 +56,7 @@ try:
             return set(subprocess.check_output(args, text=True, timeout=15).splitlines())
         before = native_containers()
         page.locator("#engine").select_option("pdflatex")
-        page.locator("#source").fill(r"\documentclass{article}\begin{document}\typeout{RHMathLiveMarker}\loop\iftrue\repeat\end{document}")
+        page.locator("#source").fill(r"\documentclass{article}\begin{document}\newcount\probe\probe=0\loop\typeout{RHMathLiveMarker}\advance\probe by1\ifnum\probe<200\repeat\loop\iftrue\repeat\end{document}")
         page.locator("#nativeRun").click()
         expect(page.locator("#nativeStopWaiting")).to_be_visible(timeout=10000)
         deadline = time.monotonic() + 45
@@ -71,8 +74,10 @@ try:
         assert not (native_containers() - before), "Cancelled native container was not removed"
         # The gate must be reusable after cancellation.
         page.locator("#source").fill(r"\documentclass{article}\begin{document}NativeAfterCancel\end{document}")
-        with page.expect_download(timeout=180000) as again:
-            page.locator("#nativeRun").click()
+        page.locator("#nativeRun").click()
+        expect(page.locator("#nativeResultDownload")).to_be_visible(timeout=180000)
+        with page.expect_download(timeout=10000, predicate=lambda item: item.suggested_filename.endswith("-native-result.zip")) as again:
+            page.locator("#nativeResultDownload").click()
         with zipfile.ZipFile(again.value.path()) as z:
             text=subprocess.check_output(["pdftotext","-","-"],input=z.read("main.pdf")).decode("utf-8")
             assert "NativeAfterCancel" in text

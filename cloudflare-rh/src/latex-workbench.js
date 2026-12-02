@@ -48,6 +48,7 @@ const example=String.raw`\documentclass[11pt,a4paper]{article}
 \end{document}
 `;
 const mdExample='# 数学研究札记\n\n对于任意实数 $a,b$，有\n\n$$\n2ab\\le a^2+b^2.\n$$\n\n**证明：** 由 $(a-b)^2\\ge0$ 展开即得。';
+let nativeResultUrl=null;
 let files=new Map(),active=null,pdfUrl=null,pdfFile=null,logText='',logDownloadText='',editing=null,pendingZip=null,pendingProfile=null,ioBusy=false,handoff=null;
 const projectHistory=createProjectHistory();let historyCurrent=null,historyRestoring=false;
 const controls=['mode','engine','template','mainFile','source','example','saveDraft','restoreDraft','clearDraft','openMain','extras','directory','clearFiles','compile','downloadSource','downloadTex','importZip','zipMain','applyZip','discardZip','exportZip','exportCompileZip','exportAdvancedZip','newFile','newPath','dependencyText','saveDependency','closeDependency','autoSave','previewMode','findQuery','replaceQuery','findNext','replaceAll','snippetChoice','insertSnippet','outlineList','goLine','goLineButton','starterChoice','loadStarter','projectCheck','checkpointName','checkpointList','checkpointSave','checkpointLoad','checkpointCompare','checkpointDelete','checkpointRefresh','syntaxEnabled','runtimeCheck','runtimeDeepCheck','assistEnabled','assistList','assistApply','assistClose','lintButton','projectQuery','projectFind','projectIndex','projectReplacement','projectReplace','projectUndo','historyUndo','historyRedo','autoCompile','forceCompile','importFolder','folderKeepRoot','folderPrefix','fileFilter','fileTarget','fileNewPath','fileMove','fileCopy','fileMoveRefs','downloadRuntimeReport','liveHighlight','includeProfile','restoreProfile','clearHandoff','isolatedCompile','nativeExport','nativeImport','nativeToken','nativeRun'];
@@ -91,6 +92,8 @@ function rememberLastGood(file,name,engine){discardLastGood();if(file.size>LAST_
 $('clearLastGood').onclick=discardLastGood;
 const pdfView=createPdfView({root:$('canvasPreview'),canvas:$('pdfCanvas'),prev:$('pagePrev'),next:$('pageNext'),pageInfo:$('pageInfo'),pageInput:$('pageJump'),pageButton:$('pageGo'),zoom:$('pageZoom'),message:$('pdfMessage'),navigationControls:{outlineButton:$('pdfOutlineLoad'),outlineList:$('pdfOutline'),outlineInfo:$('pdfOutlineInfo'),query:$('pdfQuery'),first:$('pdfFirst'),last:$('pdfLast'),searchButton:$('pdfSearch'),cancelButton:$('pdfSearchCancel'),results:$('pdfResults'),searchInfo:$('pdfSearchInfo')},syncInfo:$('syncInfo'),onSource:point=>{if(active||ioBusy||syncGeneration!==editGeneration||!syncPoints.length)return;if(point.path===mainName()){jump($('source'),point.line);$('syncInfo').textContent='近似源码定位：'+point.path+':'+point.line}else{void openDependency(point.path,point.line);$('syncInfo').textContent='请求近似源码定位：'+point.path+':'+point.line}}});
 function clearResult(){
+ if(nativeResultUrl)URL.revokeObjectURL(nativeResultUrl);nativeResultUrl=null;
+ $('nativeResultDownload').hidden=true;$('nativeResultDownload').removeAttribute('href');
  pdfView.close();currentSync=null;syncPoints=[];syncGeneration=-1;$('syncInfo').textContent='';$('syncDownload').disabled=true;$('syncMain').disabled=true;$('syncChild').disabled=true;
  $('preview').hidden=true;$('preview').removeAttribute('src');$('pdfActions').hidden=true;
  $('pdfDownload').removeAttribute('href');$('pdfOpen').removeAttribute('href');
@@ -585,8 +588,9 @@ $('nativeRun').onclick=async()=>{
   controller.signal.throwIfAborted();
   if(generation!==editGeneration)throw Error('工程已经修改，原生结果不覆盖当前稿件。');
   publishNativeResult(result,p);
-  download(bytes,p.name.replace(/\.tex$/i,'')+'-native-result.zip','application/zip');
-  $('nativeLocalStatus').textContent='已返回原生结果，已请求下载完整结果 ZIP。';
+  nativeResultUrl=URL.createObjectURL(new Blob([bytes],{type:'application/zip'}));
+  $('nativeResultDownload').href=nativeResultUrl;$('nativeResultDownload').download=p.name.replace(/\.tex$/i,'')+'-native-result.zip';$('nativeResultDownload').hidden=false;
+  $('nativeLocalStatus').textContent='已返回原生结果；可单独下载完整结果 ZIP。';
  }catch(e){
   status(e.nativeCancelled?'原生任务已取消，容器已清理。':controller.signal.aborted?'已停止等待本机结果；容器可能仍在执行，不能视为已经取消。':'本机原生编译失败：'+e.message);
   $('nativeLocalStatus').textContent=e.nativeCancelled?'服务端已确认取消；可以重新编译。':controller.signal.aborted?'本机任务可能仍在运行；稍后再尝试，服务端单任务限制仍生效。':'请检查本机编译服务及容器日志。';
