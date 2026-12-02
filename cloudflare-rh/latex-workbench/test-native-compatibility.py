@@ -326,13 +326,18 @@ def compile_and_check(image, label, engine, data, tokens, pages=None, main="main
                     assert "main.ind" in auxiliary.namelist()
                 if label.startswith("glossary-"):
                     assert {main[:-4]+".gls", main[:-4]+".acr"} <= set(auxiliary.namelist())
+                if label == "nested-biber-makeindex":
+                    assert {main[:-4]+".bbl", main[:-4]+".ind"} <= set(auxiliary.namelist())
+                    build = z.read("build.log").decode("utf-8", "replace")
+                    assert re.search(r"Running ['\"]biber ", build), build[-6000:]
+                    assert re.search(r"Running ['\"]makeindex ", build), build[-6000:]
             pdf = z.read("main.pdf")
             text = subprocess.check_output(["pdftotext", "-enc", "UTF-8", "-", "-"], input=pdf, timeout=90).decode("utf-8")
             compact = "".join(text.split())
             for token in tokens:
                 if token not in compact:
                     raise AssertionError("PDF text missing: " + token)
-            if label.startswith("index-"):
+            if label.startswith("index-") or label == "nested-biber-makeindex":
                 assert compact.index("AlphaRhmath") < compact.index("BetaRhmath") < compact.index("ZetaRhmath"), compact
             info = subprocess.check_output(["pdfinfo", "-"], input=pdf, timeout=30).decode("utf-8", "replace")
             count = int(re.search(r"^Pages:\s+(\d+)", info, re.M).group(1))
@@ -413,6 +418,24 @@ def main():
     attempt("nested-main-xelatex", lambda: compile_and_check(
         image, "nested-main-xelatex", "xelatex", nested,
         ("RHMathNestedFirstMarker", "RHMathNestedSecondMarker"), pages=2, main="book/main.tex"))
+    nested_bib_index = archive({
+        "book/main.tex": r"""\documentclass{article}
+\usepackage[backend=biber]{biblatex}
+\addbibresource{bib/references.bib}
+\usepackage{makeidx}
+\makeindex
+\begin{document}
+RhmathCitationMarker \cite{knuth}.
+\index{ZetaRhmath}\index{AlphaRhmath}\index{BetaRhmath}
+\printbibliography
+\printindex
+\end{document}
+""",
+        "book/bib/references.bib": "@book{knuth, author={Donald E. Knuth}, title={The TeXbook}, year={1984}, publisher={Addison-Wesley}}"})
+    attempt("nested-biber-makeindex", lambda: compile_and_check(
+        image, "nested-biber-makeindex", "xelatex", nested_bib_index,
+        ("RhmathCitationMarker[1]", "TheTeXbook", "AlphaRhmath", "BetaRhmath", "ZetaRhmath"),
+        pages=2, main="book/main.tex"))
     attempt("classic-pstricks-eps", lambda: compile_and_check(image, "classic-pstricks-eps", "latex-dvips",
             archive({"main.tex": CLASSIC_TEX, "curve.eps": CLASSIC_EPS}),
             ("RHMathPSTricksMarker", "RHMathEPSMarker"), pages=1))
