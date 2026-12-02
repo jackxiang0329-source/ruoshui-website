@@ -21,6 +21,8 @@ IMAGE = re.compile(r"sha256:[a-f0-9]{64}\Z")
 API = "/rhmath-native/compile"
 JOB_ID = re.compile(r"[a-f0-9]{32}\Z")
 CANCEL = "/rhmath-native/cancel"
+STATUS = "/rhmath-native/status"
+LIVE_LIMIT = 32768
 
 
 def authorized(headers, host, token):
@@ -41,6 +43,41 @@ class JobCancelled(Exception):
 
 class CleanupFailed(Exception):
     pass
+
+
+class JobState(threading.Event):
+    def __init__(self):
+        super().__init__()
+        self.log_lock = threading.Lock()
+        self.tail = bytearray()
+        self.received = 0
+        self.phase = "receiving"
+
+    def append(self, data):
+        with self.log_lock:
+            self.received += len(data)
+            self.tail.extend(data)
+            if len(self.tail) > LIVE_LIMIT:
+                del self.tail[:-LIVE_LIMIT]
+
+    def snapshot(self):
+        with self.log_lock:
+            return {"phase": "cancelling" if self.is_set() else self.phase,
+                    "receivedBytes": self.received, "truncated": self.received > len(self.tail),
+                    "log": bytes(self.tail).decode("utf-8", "replace")}
+
+    def set_phase(self, value):
+        with self.log_lock:
+            self.phase = value
+
+
+def drain_stderr(pipe, state):
+    try:
+        with pipe:
+            while chunk := pipe.read1(8192):
+                state.append(chunk)
+    except OSError:
+        pass
 
 
 def docker_args(image, name, engine, main):
@@ -68,6 +105,7 @@ def run_job(image, engine, main, body, cancel):
         if cancel.is_set():
             raise JobCancelled()
         attempted = True
+        cancel.set_phase("creating")
         result = subprocess.run(create, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                 timeout=45, check=False)
         if result.returncode:
@@ -75,10 +113,13 @@ def run_job(image, engine, main, body, cancel):
         created = True
         if cancel.is_set():
             raise JobCancelled()
-        with tempfile.TemporaryFile() as inp, tempfile.TemporaryFile() as out, tempfile.TemporaryFile() as err:
+        with tempfile.TemporaryFile() as inp, tempfile.TemporaryFile() as out:
             inp.write(body)
             inp.seek(0)
-            p = subprocess.Popen(["docker", "start", "-a", "-i", name], stdin=inp, stdout=out, stderr=err)
+            cancel.set_phase("running")
+            p = subprocess.Popen(["docker", "start", "-a", "-i", name], stdin=inp, stdout=out, stderr=subprocess.PIPE)
+            reader = threading.Thread(target=drain_stderr, args=(p.stderr, cancel), daemon=True)
+            reader.start()
             deadline = time.monotonic() + 780
             try:
                 while p.poll() is None:
@@ -88,10 +129,10 @@ def run_job(image, engine, main, body, cancel):
                         raise RuntimeError("Native job timed out")
                 if cancel.is_set():
                     raise JobCancelled()
+                reader.join(timeout=3)
                 if p.returncode:
-                    err.seek(0)
                     raise RuntimeError("原生容器退出码 " + str(p.returncode) + "：" +
-                                       err.read(1800).decode("utf-8", "replace"))
+                                       cancel.snapshot()["log"][-1800:])
                 if not 22 <= out.tell() <= MAX_OUTPUT:
                     raise RuntimeError("原生结果体积异常")
                 out.seek(0)
@@ -103,7 +144,9 @@ def run_job(image, engine, main, body, cancel):
                 if p.poll() is None:
                     p.kill()
                     p.wait(timeout=10)
+                reader.join(timeout=3)
     finally:
+        cancel.set_phase("cleaning")
         if attempted:
             try:
                 removal = subprocess.run(["docker", "rm", "-f", name], stdout=subprocess.PIPE,
@@ -188,7 +231,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.reject(403, "Invalid local host")
         path = urlsplit(self.path).path
         if path == "/rhmath-native/health":
-            return self.reply(200, b'{"protocol":1,"mode":"trusted-local","release":"2026","cancel":true}')
+            return self.reply(200, b'{"protocol":1,"mode":"trusted-local","release":"2026","cancel":true,"liveLog":true}')
         target = static_file(self.server.root, path)
         if not target:
             return self.reject(404, "Not found")
@@ -198,7 +241,7 @@ class Handler(BaseHTTPRequestHandler):
     do_HEAD = do_GET
 
     def do_POST(self):
-        if self.path == CANCEL:
+        if self.path in (CANCEL, STATUS):
             if not authorized(self.headers, self.server.host, self.server.token) or self.headers.get_all("Content-Length") not in (None, ["0"]):
                 return self.reject(403, "Local origin and session token required")
             job_id = self.headers.get("X-RHMath-Job", "")
@@ -208,9 +251,14 @@ class Handler(BaseHTTPRequestHandler):
                 current = self.server.current
                 accepted = current is not None and current[0] == job_id
                 if accepted:
-                    current[1].set()
+                    if self.path == CANCEL:
+                        current[1].set()
+                    else:
+                        snapshot = current[1].snapshot()
             if not accepted:
                 return self.reject(404, "No matching active job")
+            if self.path == STATUS:
+                return self.reply(200, json.dumps(snapshot, ensure_ascii=False).encode("utf-8"))
             return self.reply(202, b'{"status":"cancelling"}')
         if self.path != API or not valid_request(self.headers, self.server.host, self.server.token):
             return self.reject(403, "Local origin and session token required")
@@ -230,7 +278,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.server.cleanup_failed:
             self.server.gate.release()
             return self.reject(503, "Previous container cleanup unconfirmed; administrator intervention required")
-        cancel = threading.Event()
+        cancel = JobState()
         with self.server.job_lock:
             self.server.current = (job_id, cancel)
         try:

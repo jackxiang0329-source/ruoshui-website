@@ -58,7 +58,7 @@ export async function probeNativeLocal(origin,fetcher,signal){
   if(!r.ok||!/^application\/json(?:;|$)/i.test(r.headers.get('Content-Type')||''))return false;
   const text=await r.text();if(text.length>1024)return false;
   const value=JSON.parse(text);
-  return value.protocol===1&&value.mode==='trusted-local'&&value.release==='2026'&&value.cancel===true;
+  return value.protocol===1&&value.mode==='trusted-local'&&value.release==='2026'&&value.cancel===true&&value.liveLog===true;
  }catch{return false}
 }
 export async function compileNativeLocal(origin,fetcher,token,archive,expected,signal,jobId){
@@ -86,4 +86,16 @@ export async function cancelNativeLocal(origin,fetcher,token,jobId,signal){
  if(r.status===202)return true;
  if(r.status===404)return false;
  throw Error('本机取消请求失败 HTTP '+r.status);
+}
+
+export async function nativeLocalStatus(origin,fetcher,token,jobId,signal){
+ if(!nativeLocalOrigin(origin)||!/^[A-Za-z0-9_-]{32,128}$/.test(token)||!/^[a-f0-9]{32}$/.test(jobId))throw Error('无效本机状态请求。');
+ const r=await fetcher(origin+'/rhmath-native/status',{method:'POST',cache:'no-store',credentials:'omit',redirect:'error',signal,headers:{'Authorization':'Bearer '+token,'X-RHMath-Job':jobId}});
+ if(r.status===404)return null;
+ if(!r.ok||!/^application\/json(?:;|$)/i.test(r.headers.get('Content-Type')||''))throw Error('原生状态读取失败。');
+ const size=r.headers.get('Content-Length')||'';
+ if(!/^[0-9]{1,6}$/.test(size)||Number(size)>240000)throw Error('原生状态响应超限。');
+ const data=await r.json();
+ if(!data||!['receiving','creating','running','cleaning','cancelling'].includes(data.phase)||!Number.isSafeInteger(data.receivedBytes)||data.receivedBytes<0||typeof data.truncated!=='boolean'||typeof data.log!=='string'||data.log.length>32768)throw Error('原生状态响应无效。');
+ return data;
 }

@@ -53,7 +53,7 @@ try:
             return set(subprocess.check_output(args, text=True, timeout=15).splitlines())
         before = native_containers()
         page.locator("#engine").select_option("pdflatex")
-        page.locator("#source").fill(r"\documentclass{article}\begin{document}\loop\iftrue\repeat\end{document}")
+        page.locator("#source").fill(r"\documentclass{article}\begin{document}\typeout{RHMathLiveMarker}\loop\iftrue\repeat\end{document}")
         page.locator("#nativeRun").click()
         expect(page.locator("#nativeStopWaiting")).to_be_visible(timeout=10000)
         deadline = time.monotonic() + 45
@@ -64,6 +64,8 @@ try:
                 break
             page.wait_for_timeout(200)
         assert len(running) == 1, "Expected one real running native container"
+        expect(page.locator("#nativeLiveLog")).to_contain_text("RHMathLiveMarker", timeout=90000)
+        print("PASS live native build output before completion", flush=True)
         page.locator("#nativeStopWaiting").click()
         expect(page.locator("#status")).to_contain_text("原生任务已取消，容器已清理", timeout=60000)
         assert not (native_containers() - before), "Cancelled native container was not removed"

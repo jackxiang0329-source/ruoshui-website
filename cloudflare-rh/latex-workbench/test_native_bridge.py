@@ -3,7 +3,7 @@ import pathlib
 import tempfile
 import threading
 import unittest
-from native_bridge import LocalServer, docker_args, static_file, JobCancelled
+from native_bridge import LocalServer, docker_args, static_file, JobCancelled, JobState, LIVE_LIMIT
 
 IMAGE = "sha256:" + "a" * 64
 TOKEN = "local-test-token"
@@ -68,6 +68,8 @@ class BridgeTests(unittest.TestCase):
     def test_cancel_matching_job(self):
         started = threading.Event()
         def worker(image, engine, main, body, cancel):
+            cancel.set_phase("running")
+            cancel.append(b"Real test output")
             started.set()
             if cancel.wait(4):
                 raise JobCancelled()
@@ -78,6 +80,13 @@ class BridgeTests(unittest.TestCase):
         thread.start()
         try:
             self.assertTrue(started.wait(2))
+            import json
+            status, body, _ = self.request("POST", "/rhmath-native/status")
+            self.assertEqual(status, 200)
+            self.assertEqual(json.loads(body)["log"], "Real test output")
+            self.assertEqual(json.loads(body)["phase"], "running")
+            self.assertEqual(self.request("POST", "/rhmath-native/status", Authorization="Bearer wrong")[0], 403)
+            self.assertEqual(self.request("POST", "/rhmath-native/status", **{"X-RHMath-Job": "b" * 32})[0], 404)
             self.assertEqual(self.request("POST", "/rhmath-native/cancel", Authorization="Bearer wrong")[0], 403)
             self.assertEqual(self.request("POST", "/rhmath-native/cancel", **{"X-RHMath-Job": "b" * 32})[0], 404)
             self.assertEqual(self.request("POST", "/rhmath-native/cancel")[0], 202)
@@ -86,6 +95,18 @@ class BridgeTests(unittest.TestCase):
             self.assertEqual(self.request("POST", "/rhmath-native/cancel")[0], 404)
         finally:
             thread.join(5)
+
+    def test_live_log_bound(self):
+        state = JobState()
+        state.append(b"a" * LIVE_LIMIT)
+        state.append(b"end")
+        snapshot = state.snapshot()
+        self.assertEqual(snapshot["receivedBytes"], LIVE_LIMIT + 3)
+        self.assertTrue(snapshot["truncated"])
+        self.assertEqual(len(snapshot["log"]), LIVE_LIMIT)
+        self.assertTrue(snapshot["log"].endswith("end"))
+        state.set()
+        self.assertEqual(state.snapshot()["phase"], "cancelling")
 
     def test_static(self):
         self.assertEqual(self.request("GET", "/latex.html")[:2], (200, b"RHMath"))

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {zipSync} from 'fflate';
-import {nativeProjectCheck,nativeFingerprint,validateNativeResult,readNativeResult,nativeLocalOrigin,probeNativeLocal,compileNativeLocal,cancelNativeLocal} from '../cloudflare-rh/src/latex-native-handoff.js';
+import {nativeProjectCheck,nativeFingerprint,validateNativeResult,readNativeResult,nativeLocalOrigin,probeNativeLocal,compileNativeLocal,cancelNativeLocal,nativeLocalStatus} from '../cloudflare-rh/src/latex-native-handoff.js';
 const enc=new TextEncoder(),hash=async bytes=>createHash('sha256').update(bytes).digest('hex');
 const main=['main.tex',enc.encode('abc')],entries=[main,['章节.tex',enc.encode('x')]];
 assert.equal(await nativeFingerprint([main],hash),await hash(enc.encode('RHMath-native-project-v1\n6d61696e2e746578:3:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad\n')));
@@ -29,7 +29,7 @@ for(const x of ['https://rhmath.pages.dev','http://localhost:4174','http://127.0
 let requests=0;
 assert.equal(await probeNativeLocal('https://rhmath.pages.dev',()=>{requests++;throw Error('must not fetch')},signal),false);
 assert.equal(requests,0);
-assert.equal(await probeNativeLocal(origin,async()=>new Response(JSON.stringify({protocol:1,mode:'trusted-local',release:'2026',cancel:true}),{headers:{'Content-Type':'application/json'}}),signal),true);
+assert.equal(await probeNativeLocal(origin,async()=>new Response(JSON.stringify({protocol:1,mode:'trusted-local',release:'2026',cancel:true,liveLog:true}),{headers:{'Content-Type':'application/json'}}),signal),true);
 const zipped=zipSync(Object.fromEntries(result()),{level:0});
 assert.deepEqual(await compileNativeLocal(origin,async(url,opts)=>{
  assert.equal(url,origin+'/rhmath-native/compile');assert.equal(opts.headers.Authorization,'Bearer '+token);
@@ -46,3 +46,12 @@ assert.equal(await cancelNativeLocal(origin,async(url,opts)=>{
 },token,jobId,signal),true);
 assert.equal(await cancelNativeLocal(origin,async()=>new Response(null,{status:404}),token,jobId,signal),false);
 await assert.rejects(()=>compileNativeLocal(origin,async()=>new Response(null,{status:410}),token,zipped,expected,signal,jobId),e=>e.nativeCancelled===true);
+
+const live={phase:'running',receivedBytes:10,truncated:false,log:'TeX output'};
+const liveJSON=JSON.stringify(live);
+assert.deepEqual(await nativeLocalStatus(origin,async(url,opts)=>{
+ assert.equal(url,origin+'/rhmath-native/status');assert.equal(opts.headers['X-RHMath-Job'],jobId);
+ return new Response(liveJSON,{headers:{'Content-Type':'application/json','Content-Length':String(enc.encode(liveJSON).length)}});
+},token,jobId,signal),live);
+assert.equal(await nativeLocalStatus(origin,async()=>new Response(null,{status:404}),token,jobId,signal),null);
+await assert.rejects(()=>nativeLocalStatus(origin,async()=>new Response(liveJSON,{headers:{'Content-Type':'application/json','Content-Length':'999999'}}),token,jobId,signal),/超限/);

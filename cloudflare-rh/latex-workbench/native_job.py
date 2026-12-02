@@ -12,6 +12,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import time
 import unicodedata
 import zipfile
 
@@ -173,16 +174,42 @@ def compile_job(data, main, engine, timeout, versions, root, env):
             "-halt-on-error", "-file-line-error", "-no-shell-escape",
             "-synctex=1", entry.name]
     capture = root / "build.log"
-    with capture.open("wb") as output:
+    # Preserve raw build.log and reserve stdout for ZIP; mirror actual output to stderr.
+    with capture.open("wb") as output, capture.open("rb") as live:
         p = subprocess.Popen(args, cwd=entry.parent, env=env, stdout=output,
                              stderr=subprocess.STDOUT, start_new_session=True)
+        deadline = time.monotonic() + timeout
+        emitted = 0
+        limit = 2 * 1024 * 1024
+        def mirror():
+            nonlocal emitted
+            if emitted >= limit:
+                return
+            chunk = live.read(min(65536, limit - emitted))
+            if chunk:
+                sys.stderr.buffer.write(chunk)
+                sys.stderr.buffer.flush()
+                emitted += len(chunk)
+                if emitted == limit:
+                    print("\n[RHMath live output limit reached; see result ZIP]", file=sys.stderr, flush=True)
         try:
-            code = p.wait(timeout=timeout)
-            timed_out = False
-        except subprocess.TimeoutExpired:
-            os.killpg(p.pid, signal.SIGKILL)
-            p.wait()
-            code, timed_out = -1, True
+            while p.poll() is None and time.monotonic() < deadline:
+                mirror()
+                time.sleep(0.2)
+            timed_out = p.poll() is None
+            if timed_out:
+                os.killpg(p.pid, signal.SIGKILL)
+                p.wait()
+            code = -1 if timed_out else p.returncode
+            while emitted < limit:
+                before = emitted
+                mirror()
+                if emitted == before:
+                    break
+        finally:
+            if p.poll() is None:
+                os.killpg(p.pid, signal.SIGKILL)
+                p.wait()
     log = read_regular(entry.with_suffix(".log"), 16 * 1024 * 1024)
     build = read_regular(capture, 16 * 1024 * 1024)
     pdf = read_regular(entry.with_suffix(".pdf"), MAX_FILE) if code == 0 else None

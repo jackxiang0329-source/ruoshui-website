@@ -18,7 +18,7 @@ import {runtimeProbe,runRuntimeCases,probeWasm,PINNED_MANIFEST_SHA256} from './l
 import {extractProbePdfText} from './latex-probe-pdf.js';
 import {compileAdvice,needsArphic,runCompileAttempts} from './latex-diagnose.js';
 import {engineReport,logExcerpt} from './latex-log.js';
-import {nativeProjectCheck,nativeFingerprint,readNativeResult,nativeLocalOrigin,probeNativeLocal,compileNativeLocal,cancelNativeLocal} from './latex-native-handoff.js';
+import {nativeProjectCheck,nativeFingerprint,readNativeResult,nativeLocalOrigin,probeNativeLocal,compileNativeLocal,cancelNativeLocal,nativeLocalStatus} from './latex-native-handoff.js';
 import {searchProject,indexProject,planLiteralReplacement,canUndoProjectReplacement} from './latex-index.js';
 import {planTeX,linkedEngineInfo} from './latex-source-plan.js';
 import {importCandidates,importSelection} from './latex-import-plan.js';
@@ -550,12 +550,25 @@ $('nativeRun').onclick=async()=>{
  ioBusy=true;setBusy(true);
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),870000),jobId=crypto.randomUUID().replaceAll('-','');
  const stop=$('nativeStopWaiting');stop.disabled=false;
+ $('nativeLiveLog').textContent='';$('nativeLivePhase').textContent='正在准备工程…';
  try{
   const {p,entries,expected}=await nativeSnapshot(),generation=editGeneration;
   status('原生 TeX Live 2026 正在编译；本机容器执行 latexmk，等待结果。');
-  $('nativeLocalStatus').textContent='原生任务执行中（暂不提供实时逐行日志）；等待结束后核对结果。';
+  $('nativeLocalStatus').textContent='原生任务执行中；下方显示真实构建日志尾部，等待结束后核对结果。';
   stop.hidden=false;
-  let finished=false;
+  let finished=false,pollTimer=null;
+  const phases={receiving:'接收工程',creating:'创建隔离容器',running:'原生编译中',cleaning:'清理容器',cancelling:'取消处理中'};
+  async function poll(){
+   try{
+    const data=await nativeLocalStatus(localNativeOrigin,fetch,token,jobId,AbortSignal.timeout(4000));
+    if(!finished&&data){
+     $('nativeLivePhase').textContent=phases[data.phase]+' · 已接收 '+data.receivedBytes+' 字节引擎输出';
+     $('nativeLiveLog').textContent=(data.truncated?'[仅显示最近日志]\n':'')+data.log;
+    }
+   }catch{if(!finished)$('nativeLivePhase').textContent='暂时无法读取实时日志；编译请求仍在等待。'}
+   finally{if(!finished)pollTimer=setTimeout(poll,1500)}
+  }
+  pollTimer=setTimeout(poll,500);
   stop.onclick=async()=>{
    stop.disabled=true;
    try{
@@ -566,7 +579,7 @@ $('nativeRun').onclick=async()=>{
   };
   let bytes;
   try{bytes=await compileNativeLocal(localNativeOrigin,fetch,token,pack(entries),expected,controller.signal,jobId)}
-  finally{finished=true;stop.disabled=true}
+  finally{finished=true;clearTimeout(pollTimer);stop.disabled=true;$('nativeLivePhase').textContent='实时读取已结束；最终状态见编译结果。'}
 
   const result=await readNativeResult(bytes,expected);
   controller.signal.throwIfAborted();
