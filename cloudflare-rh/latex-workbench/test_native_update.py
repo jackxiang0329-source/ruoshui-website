@@ -124,5 +124,46 @@ class UpdateTests(unittest.TestCase):
                 self.assertEqual(run.call_args_list[-1].args[0][:3], ["docker", "rm", "-f"])
 
 
+    def test_reinstall_command(self):
+        args = update_command(OLD, "rhmath-update-test", ["zeta", "alpha"], reinstall=True)
+        self.assertEqual(args[-8:], [OLD, "--repository", REPOSITORY,
+                                    "--verify-repo=all", "install", "--reinstall", "alpha", "zeta"])
+        for names, flag in (([], True), (["alpha"], 1), (["--reinstall"], True)):
+            with self.subTest(names=names, flag=flag), self.assertRaises(ValueError):
+                operation_command(names, reinstall=flag)
+
+    def test_reinstall_requires_registered_individual_package(self):
+        for old in ({}, {"alpha": (1, "Collection")}, {"alpha": (1, "Scheme")}):
+            with self.subTest(old=old), \
+                 patch("native_update.native_environment_lock", return_value={"imageId": OLD}), \
+                 patch("native_update.native_package_catalog"), \
+                 patch("native_update.package_map", return_value=old), \
+                 patch("native_update.subprocess.run") as run:
+                with self.assertRaisesRegex(ValueError, "installed individual"):
+                    build_candidate(OLD, ["alpha"], reinstall=True)
+                run.assert_not_called()
+
+    def test_reinstall_candidate_verifies_catalog_and_never_activates(self):
+        old = {"alpha": (1, "Package")}
+        for new in ({"alpha": (2, "Package")}, {}):
+            with self.subTest(new=new), \
+                 patch("native_update.native_environment_lock", return_value={"imageId": OLD}), \
+                 patch("native_update.native_package_catalog"), \
+                 patch("native_update.package_map", side_effect=[old, new]), \
+                 patch("native_update.subprocess.check_output", side_effect=["null", GOOD_STATE, NEW, GOOD_CONFIG]), \
+                 patch("native_update.subprocess.run") as run, \
+                 patch("native_update.review_candidate", return_value={"blockers": [], "candidate": {"imageId": NEW}}):
+                if new:
+                    result = build_candidate(OLD, ["alpha"], reinstall=True)
+                    self.assertEqual(result["operation"], "reinstall")
+                    self.assertEqual(result["requestedPackages"], ["alpha"])
+                    self.assertFalse(result["activated"])
+                else:
+                    with self.assertRaisesRegex(ValueError, "missing from candidate"):
+                        build_candidate(OLD, ["alpha"], reinstall=True)
+                self.assertEqual(run.call_args_list[0].args[0][-3:], ["install", "--reinstall", "alpha"])
+                self.assertEqual(run.call_args_list[-1].args[0][:3], ["docker", "rm", "-f"])
+
+
 if __name__ == "__main__":
     unittest.main()
