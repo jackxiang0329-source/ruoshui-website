@@ -395,3 +395,15 @@ export function nativeFontSample(profile,extra=''){
  ];
  return lines.join('\n');
 }
+
+
+export function nativeFontCoverage(source,log){
+ const expected=[...source.matchAll(/^\\RHCheck\{([0-9A-F]{4,6})\}$/gm)].map(m=>'U+'+m[1]);
+ if(!expected.length||expected.length>64||new Set(expected).size!==expected.length)throw Error('字体样张预期码位无效。');
+ const allowed=new Set(expected),found=new Map();
+ for(const m of log.matchAll(/^RHMathFontCoverage: (U\+[0-9A-F]{4,6}) (PRESENT|MISSING)\s*$/gm)){
+  if(!allowed.has(m[1])||found.has(m[1]))throw Error('字体样张日志包含重复或意外码位。');
+  found.set(m[1],m[2]);
+ }
+ return {complete:found.size===expected.length,rows:expected.map(codepoint=>({codepoint,status:found.get(codepoint)||'UNVERIFIED'}))};
+}
