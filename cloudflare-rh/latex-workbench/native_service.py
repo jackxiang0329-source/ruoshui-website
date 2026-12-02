@@ -47,6 +47,8 @@ class PrivateServer(ThreadingHTTPServer):
         self.connections = threading.BoundedSemaphore(8)
         self.current = None
         self.quarantined = False
+        self.stopping = False
+        self.worker_thread = None
         super().__init__(("127.0.0.1", port), Handler)
 
     def process_request(self, request, address):
@@ -73,6 +75,17 @@ class PrivateServer(ThreadingHTTPServer):
     def service_actions(self):
         with self.lock:
             self.prune()
+
+    def stop_jobs(self):
+        with self.lock:
+            self.stopping = True
+            if self.current and self.current.phase == "active":
+                self.current.state.set()
+            thread = self.worker_thread
+        if thread is not None:
+            thread.join(timeout=850)
+            if thread.is_alive():
+                raise RuntimeError("Worker cleanup not confirmed; administrator inspection required")
 
     def execute(self, job, engine, main, body):
         phase, result = "failed", None
@@ -180,7 +193,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(413, {"error": "invalid archive size"})
         with s.lock:
             s.prune()
-            if s.quarantined:
+            if s.stopping or s.quarantined:
                 denied = (503, {"error": "container cleanup unconfirmed"})
             elif s.current is not None:
                 denied = (409, {"error": "another job exists; release or wait for expiry"})
@@ -195,9 +208,17 @@ class Handler(BaseHTTPRequestHandler):
             body = self.rfile.read(int(length))
             if len(body) != int(length) or not body.startswith(b"PK\x03\x04"):
                 return self.reply(400, {"error": "invalid archive"})
-            thread = threading.Thread(target=s.execute, args=(job, engine, main, body), daemon=True)
-            thread.start()
-            launched = True
+            with s.lock:
+                if s.stopping or job.state.is_set():
+                    denied = True
+                else:
+                    denied = False
+                    thread = threading.Thread(target=s.execute, args=(job, engine, main, body), daemon=False)
+                    s.worker_thread = thread
+                    thread.start()
+                    launched = True
+            if denied:
+                return self.reply(410, {"error": "job cancelled before start"})
             return self.reply(202, {"status": "accepted", "job": job_id})
         except (OSError, TimeoutError):
             return self.reply(408, {"error": "upload interrupted"})
@@ -228,10 +249,10 @@ def main():
     except KeyboardInterrupt:
         pass
     finally:
-        with server.lock:
-            if server.current and server.current.phase == "active":
-                server.current.state.set()
-        server.server_close()
+        try:
+            server.stop_jobs()
+        finally:
+            server.server_close()
 
 
 if __name__ == "__main__":

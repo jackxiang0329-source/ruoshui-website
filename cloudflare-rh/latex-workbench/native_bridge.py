@@ -3,6 +3,7 @@ import argparse
 import hmac
 import json
 import mimetypes
+import os
 from pathlib import Path
 import re
 import secrets
@@ -133,6 +134,8 @@ def run_job(image, engine, main, body, cancel):
                         raise JobCancelled()
                     if time.monotonic() >= deadline:
                         raise RuntimeError("Native job timed out")
+                    if os.fstat(out.fileno()).st_size > MAX_OUTPUT:
+                        raise RuntimeError("Native result exceeds output limit")
                 if cancel.is_set():
                     raise JobCancelled()
                 reader.join(timeout=3)

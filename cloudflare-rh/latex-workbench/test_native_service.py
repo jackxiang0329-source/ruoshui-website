@@ -31,6 +31,7 @@ class ServiceTests(unittest.TestCase):
     def tearDown(self):
         self.finish.set()
         self.server.shutdown()
+        self.server.stop_jobs()
         self.server.server_close()
         self.thread.join(2)
 
@@ -90,6 +91,14 @@ class ServiceTests(unittest.TestCase):
         self.server.worker=fail
         self.assertEqual(self.request("submit")[0],202)
         self.wait("quarantined")
+        self.assertEqual(self.request("release")[0],200)
+        self.assertEqual(self.request("submit")[0],503)
+
+    def test_normal_shutdown_cancels_active_job(self):
+        self.assertEqual(self.request("submit")[0],202)
+        self.assertTrue(self.started.wait(2))
+        self.server.stop_jobs()
+        self.wait("cancelled")
         self.assertEqual(self.request("release")[0],200)
         self.assertEqual(self.request("submit")[0],503)
 
