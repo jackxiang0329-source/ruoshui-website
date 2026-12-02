@@ -50,6 +50,14 @@ def build_candidate(image):
             timeout=900, text=True).strip()
         if not IMAGE.fullmatch(candidate) or candidate == image:
             raise ValueError("Candidate immutable image ID invalid")
+        config = json.loads(subprocess.check_output(
+            ["docker", "image", "inspect", "--format", "{{json .Config}}", candidate],
+            timeout=15))
+        if (config.get("User") != "65534:65534"
+                or config.get("Entrypoint") != ["python3", "-B", "/opt/rhmath/native_job.py"]
+                or config.get("Cmd") not in (None, [])
+                or config.get("Volumes") not in (None, {})):
+            raise ValueError("Candidate runtime configuration not restored")
         if native_environment_lock(image) != previous:
             raise ValueError("Retained previous environment changed")
         report = review_candidate(image, candidate, False)
