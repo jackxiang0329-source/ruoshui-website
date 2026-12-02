@@ -219,3 +219,18 @@ assert.equal(validateNativeResult(depEntries(packageReport,packageInfo),locked).
 assert.throws(()=>validateNativeResult(depEntries(packageReport,packageInfo),{...locked,tlpdbSha256:'b'.repeat(64)}),/锁定/);
 assert.throws(()=>validateNativeResult(result(),locked),/锁定/);
 console.log('Native environment lock result enforcement passed.');
+
+
+const {parseNativeFontCatalog,searchNativeFonts}=await import('../cloudflare-rh/src/latex-native-handoff.js');
+const fontFixture={schema:1,release:'2026',imageId:'sha256:'+'a'.repeat(64),texliveFiles:Array.from({length:101},(_,i)=>'fonts/opentype/probe/Probe'+i+'.otf'),texliveOmitted:0,fontconfigFaces:[{family:'中文字体',style:'Regular',file:'probe.otf',index:0}],fontconfigOmitted:0};
+const loadCatalog=r=>parseNativeFontCatalog(enc.encode(JSON.stringify(r)));
+const catalog=loadCatalog(fontFixture);
+assert.equal(searchNativeFonts(catalog,'probe','texlive').total,101);
+assert.equal(searchNativeFonts(catalog,'probe','texlive').rows.length,100);
+assert.equal(searchNativeFonts(catalog,'probe','texlive',100).rows.length,1);
+assert.equal(searchNativeFonts(catalog,'中文','fontconfig').total,1);
+assert.equal(searchNativeFonts(catalog,'missing').total,0);
+for(const changes of [{release:'2025'},{imageId:'bad'},{texliveFiles:['fonts/opentype/../secret.otf']},{texliveFiles:['fonts/opentype/Probe.otf','fonts/opentype/Probe.otf']},{fontconfigFaces:[{family:'A',style:'Regular',file:'/private/secret.ttf',index:0}]},{fontProbes:[{file:'invalid.otf',status:'texlive'}]}])
+ assert.throws(()=>loadCatalog({...fontFixture,...changes}),/字体/);
+assert.throws(()=>searchNativeFonts(catalog,'','unknown'),/字体/);
+console.log('Offline native font catalog validation and search passed.');
