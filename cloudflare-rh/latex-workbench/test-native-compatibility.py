@@ -251,10 +251,10 @@ def stress_fixture():
     return archive(entries)
 
 
-def compile_and_check(image, label, engine, data, tokens, pages=None):
+def compile_and_check(image, label, engine, data, tokens, pages=None, main="main.tex"):
     import secrets
     name = "rhmath-compat-" + secrets.token_hex(10)
-    args = docker_args(image, name, engine, "main.tex")
+    args = docker_args(image, name, engine, main)
     # Keep all original isolation flags, including the single-job memory limit.
     try:
         p = subprocess.run(args, input=data, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
@@ -284,7 +284,8 @@ def compile_and_check(image, label, engine, data, tokens, pages=None):
             deps = json.loads(z.read("dependencies.json"))
             assert deps["recorder"] == "present", deps
             assert result["dependencyRecord"]["entries"] == len(deps["entries"]), result
-            assert {"kind": "project", "path": "main.tex"} in deps["entries"], deps
+            assert result["main"] == main, result
+            assert {"kind": "project", "path": main} in deps["entries"], deps
             assert any(x["kind"] == "texlive" and x["path"].endswith(".cls") for x in deps["entries"]), deps
             assert all(not x["path"].startswith("/") for x in deps["entries"]), deps
             inventory = deps["packageInventory"]
@@ -318,7 +319,7 @@ def compile_and_check(image, label, engine, data, tokens, pages=None):
             if label.startswith("glossary-"):
                 assert result["glossariesVerified"] and 1 <= result["glossaryRuns"] <= 3, result
             with zipfile.ZipFile(io.BytesIO(z.read("auxiliary.zip"))) as auxiliary:
-                assert "main.aux" in auxiliary.namelist(), auxiliary.namelist()
+                assert main[:-4]+".aux" in auxiliary.namelist(), auxiliary.namelist()
                 assert result["auxiliaryRecord"]["files"] == len(auxiliary.namelist()), result
                 assert not any(name.endswith(".tex") for name in auxiliary.namelist())
                 if label.startswith("index-"):
@@ -406,6 +407,12 @@ def main():
         attempt("graphics-bibtex-"+engine, lambda engine=engine: compile_and_check(
             image, "graphics-bibtex-"+engine, engine, archive({"main.tex": GRAPHICS, "refs.bib": REFS}),
             ("RHMathGraphicsMarker", "TheTeXbook")))
+    nested = archive({"book/main.tex": r"\documentclass{article}\begin{document}\input{chapters/one}\newpage\input{chapters/two}\end{document}",
+                      "book/chapters/one.tex": "RHMathNestedFirstMarker.",
+                      "book/chapters/two.tex": "RHMathNestedSecondMarker."})
+    attempt("nested-main-xelatex", lambda: compile_and_check(
+        image, "nested-main-xelatex", "xelatex", nested,
+        ("RHMathNestedFirstMarker", "RHMathNestedSecondMarker"), pages=2, main="book/main.tex"))
     attempt("classic-pstricks-eps", lambda: compile_and_check(image, "classic-pstricks-eps", "latex-dvips",
             archive({"main.tex": CLASSIC_TEX, "curve.eps": CLASSIC_EPS}),
             ("RHMathPSTricksMarker", "RHMathEPSMarker"), pages=1))
