@@ -234,3 +234,20 @@ for(const changes of [{release:'2025'},{imageId:'bad'},{texliveFiles:['fonts/ope
  assert.throws(()=>loadCatalog({...fontFixture,...changes}),/字体/);
 assert.throws(()=>searchNativeFonts(catalog,'','unknown'),/字体/);
 console.log('Offline native font catalog validation and search passed.');
+
+
+const {nativeFontSample,nativeFontCoverage}=await import('../cloudflare-rh/src/latex-native-handoff.js');
+const fontSample=nativeFontSample('chinese','U+4E2D, U+10FFFF');
+assert.ok(fontSample.includes('\\newfontface\\RHProbe{FandolSong-Regular.otf}'));
+assert.equal((fontSample.match(/\\RHCheck\{4E2D\}/g)||[]).length,1);
+assert.ok(nativeFontSample('math').includes('\\setmathfont{latinmodern-math.otf}'));
+for(const value of ['\\input{secret}','U+D800','U+110000','U+0000','U+FFFD'])assert.throws(()=>nativeFontSample('math',value),/码位/);
+assert.throws(()=>nativeFontSample('__proto__'),/样张/);
+assert.throws(()=>nativeFontSample('math',Array.from({length:65},(_,i)=>'U+'+(0x1000+i).toString(16)).join(' ')),/64/);
+const coverage=nativeFontCoverage(fontSample,'RHMathFontCoverage: U+4E2D PRESENT\nRHMathFontCoverage: U+10FFFF MISSING\n');
+assert.equal(coverage.complete,false);
+assert.equal(coverage.rows.find(r=>r.codepoint==='U+4E2D').status,'PRESENT');
+assert.equal(coverage.rows.find(r=>r.codepoint==='U+10FFFF').status,'MISSING');
+assert.throws(()=>nativeFontCoverage(fontSample,'RHMathFontCoverage: U+4E2D PRESENT\nRHMathFontCoverage: U+4E2D MISSING\n'),/重复/);
+assert.throws(()=>nativeFontCoverage(fontSample,'RHMathFontCoverage: U+0041 PRESENT\n'),/意外/);
+console.log('Standalone native font sample and coverage validation passed.');
