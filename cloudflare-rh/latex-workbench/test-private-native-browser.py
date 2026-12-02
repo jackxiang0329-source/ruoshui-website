@@ -4,6 +4,7 @@ Temporary server certificate is explicitly accepted ONLY by this isolated CI bro
 A separate CA enforces mutual TLS; missing/untrusted client certs must fail.
 No production credentials, no public listener, no mocked engine or PDF.
 """
+import re
 import json
 import pathlib
 import secrets
@@ -363,6 +364,31 @@ http {{
                 restored.locator("#nativeLargeQuery").fill("main.tex")
                 expect(restored.locator("#nativeLargeRemove")).to_be_disabled()
                 expect(restored.locator("#nativeLargeRename")).to_be_disabled()
+                # Verify cancel leaves the original path, then opt in and review the actual plan.
+                restored.locator("#nativeLargeQuery").fill("chapter147.tex")
+                restored.locator("#nativeLargeTarget").fill("appendix/chapter147.tex")
+                restored.locator("#nativeLargeRewriteRefs").check()
+                restored.locator("#nativeLargeRename").click()
+                expect(restored.locator("#nativeLargeRefDialog")).to_be_visible(timeout=30000)
+                expect(restored.locator("#nativeLargeRefDetails")).to_contain_text("1 处字面引用")
+                expect(restored.locator("#nativeLargeRefDetails")).to_contain_text("appendix/chapter147")
+                restored.locator("#nativeLargeRefDialog").get_by_role("button", name="取消").click()
+                expect(restored.locator("#nativeLargeStructureInfo")).to_contain_text("原工程保持不变")
+                restored.locator("#nativeLargeRename").click()
+                expect(restored.locator("#nativeLargeRefDialog")).to_be_visible(timeout=30000)
+                restored.locator("#nativeLargeRefCommit").click()
+                expect(restored.locator("#nativeLargeStructureInfo")).to_contain_text("已应用字面引用计划", timeout=30000)
+                restored.locator("#nativeLargeQuery").fill("main.tex")
+                restored.locator("#nativeLargeRead").click()
+                expect(restored.locator("#nativeLargeText")).to_have_value(re.compile(r"\\input\{appendix/chapter147(?:\.tex)?\}"))
+                # Move back to keep the later existing baseline assertions unchanged.
+                restored.locator("#nativeLargeQuery").fill("appendix/chapter147.tex")
+                restored.locator("#nativeLargeTarget").fill("chapters/chapter147.tex")
+                restored.locator("#nativeLargeRewriteRefs").check()
+                restored.locator("#nativeLargeRename").click()
+                expect(restored.locator("#nativeLargeRefDialog")).to_be_visible(timeout=30000)
+                restored.locator("#nativeLargeRefCommit").click()
+                expect(restored.locator("#nativeLargeStructureInfo")).to_contain_text("已应用字面引用计划", timeout=30000)
                 restored.locator("#nativeLargeQuery").fill("chapter148.tex")
                 restored.locator("#nativeLargeRemove").click()
                 expect(restored.locator("#nativeLargeStructureInfo")).to_contain_text("删除 chapters/chapter148.tex 已完成", timeout=30000)
