@@ -370,13 +370,27 @@ const nestedGraphics=[['book/main.tex',enc.encode('source')],['book/diagram.svg'
 const nestedGraphicRow={tool:'svg-pdf',source:'diagram.svg'};
 const nestedGraphicsZip=spec=>bigZip([...nestedGraphics,['rhmath-native-build.json',enc.encode(JSON.stringify({schema:1,...spec}))]]);
 assert.equal((await prepareNativeArchive(nestedGraphicsZip({graphics:[nestedGraphicRow]}),'book/main.tex','xelatex',hash)).expected.main,'book/main.tex');
-for(const spec of [{graphics:null},{graphics:[{...nestedGraphicRow,source:'../diagram.svg'}]},{graphics:[{...nestedGraphicRow,tool:'eps-pdf'}]},{graphics:[nestedGraphicRow,nestedGraphicRow]},{glossaries:'yes'},{index:'xindy-english'},{minted:true},{index:null}]){
+for(const spec of [{graphics:null},{graphics:[{...nestedGraphicRow,source:'../diagram.svg'}]},{graphics:[{...nestedGraphicRow,tool:'eps-pdf'}]},{graphics:[nestedGraphicRow,nestedGraphicRow]},{glossaries:'yes'},{index:'xindy-english'},{minted:'yes'},{index:null}]){
  await assert.rejects(()=>prepareNativeArchive(nestedGraphicsZip(spec),'book/main.tex','xelatex',hash));
 }
 assert.deepEqual(nativeBuildConfig('makeindex',[nestedGraphicRow],['book/main.tex','book/diagram.svg','diagram.pdf'],'book/main.tex').graphics,[nestedGraphicRow]);
 assert.throws(()=>nativeBuildConfig('makeindex',[nestedGraphicRow],['book/main.tex','book/diagram.svg','book/DIAGRAM.PDF/child'],'book/main.tex'),/生成图/);
 assert.throws(()=>nativeBuildConfig('makeindex',[nestedGraphicRow],['book/main.tex','diagram.svg'],'book/main.tex'),/绘图源/);
 
+
+const nestedMintedPaths=['book/main.tex','book/sample.py'];
+assert.equal(nativeBuildConfig('makeindex',[],nestedMintedPaths,'book/main.tex',false,true).minted,true);
+const nestedMintedZip=extra=>bigZip([...nestedMintedPaths.map(p=>[p,enc.encode('source')]),...extra.map(p=>[p,enc.encode('untrusted')]),['rhmath-native-build.json',enc.encode(JSON.stringify({schema:1,minted:true}))]]);
+for(const engine of ['pdflatex','xelatex','lualatex']){
+ const plan=await prepareNativeArchive(nestedMintedZip([]),'book/main.tex',engine,hash);
+ assert.equal(plan.expected.minted,true);
+ assert.equal(plan.expected.engine,engine);
+}
+await assert.rejects(()=>prepareNativeArchive(nestedMintedZip([]),'book/main.tex','latex-dvips',hash),/Minted/);
+for(const path of ['.latexminted_config','book/_minted/x.highlight.minted','other/old.data.minted']){
+ assert.throws(()=>nativeBuildConfig('makeindex',[],[...nestedMintedPaths,path],'book/main.tex',false,true),/Minted/);
+ await assert.rejects(()=>prepareNativeArchive(nestedMintedZip([path]),'book/main.tex','xelatex',hash),/Minted/);
+}
 const nestedMp={tool:'metapost',source:'curve.mp'};
 const mpPaths=['book/main.tex','book/curve.mp'];
 assert.deepEqual(nativeBuildConfig('makeindex',[nestedMp],mpPaths,'book/main.tex').graphics,[nestedMp]);
