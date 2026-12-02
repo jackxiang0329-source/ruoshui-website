@@ -18,7 +18,7 @@ import {runtimeProbe,runRuntimeCases,probeWasm,PINNED_MANIFEST_SHA256} from './l
 import {extractProbePdfText} from './latex-probe-pdf.js';
 import {compileAdvice,needsArphic,runCompileAttempts} from './latex-diagnose.js';
 import {engineReport,logExcerpt} from './latex-log.js';
-import {nativeProjectCheck,nativeFingerprint,nativeFileSnapshot,compareNativeSnapshots,readNativeResult,nativeLocalOrigin,probeNativeLocal,compileNativeLocal,cancelNativeLocal,nativeLocalStatus,nativeCacheIdentity,nativeCacheScope,createNativeCache,NATIVE_MANIFEST,nativeBuildConfig,nativeDependencySummary,nativeGraphicRow,nativeEnvironmentLock,privateNativeOrigin,probePrivateNative,privateNativeRequest,parseNativeFontCatalog,searchNativeFonts,FONT_CATALOG_MAX_BYTES,nativeFontSample,nativeFontCoverage,nativeChapterPreview,nativeChapterEvidence} from './latex-native-handoff.js';
+import {nativeProjectCheck,nativeFingerprint,nativeFileSnapshot,compareNativeSnapshots,readNativeResult,nativeLocalOrigin,probeNativeLocal,compileNativeLocal,cancelNativeLocal,nativeLocalStatus,nativeCacheIdentity,nativeCacheScope,createNativeCache,NATIVE_MANIFEST,nativeBuildConfig,nativeDependencySummary,nativeGraphicRow,nativeEnvironmentLock,privateNativeOrigin,probePrivateNative,privateNativeRequest,parseNativeFontCatalog,searchNativeFonts,FONT_CATALOG_MAX_BYTES,nativeFontSample,nativeFontCoverage,nativeChapterPreview,nativeChapterEvidence,PACKAGE_CATALOG_MAX_BYTES,parseNativePackageCatalog,searchNativePackages,compareNativePackageCatalogs} from './latex-native-handoff.js';
 import {searchProject,indexProject,planLiteralReplacement,canUndoProjectReplacement} from './latex-index.js';
 import {planTeX,linkedEngineInfo} from './latex-source-plan.js';
 import {importCandidates,importSelection} from './latex-import-plan.js';
@@ -506,6 +506,42 @@ function refreshNativeDependencies(){
  }
  $('nativeManifestState').textContent=files.has(NATIVE_MANIFEST)?'已有构建清单：先读取再修改；保存时会明确确认替换。':'尚无构建清单；可生成并保存到当前工程。';
 }
+let packageCatalog=null,packageBaseline=null,packageOffset=0,packageGeneration=0;
+function renderPackageCatalog(){
+ const enabled=!!packageCatalog;
+ for(const id of ['nativePackageQuery','nativePackageCategory','nativePackageBaseline'])$(id).disabled=!enabled;
+ $('nativePackageRows').replaceChildren();$('nativePackageDiffRows').replaceChildren();
+ if(!enabled){
+  $('nativePackagePage').textContent='';$('nativePackagePrev').disabled=true;$('nativePackageNext').disabled=true;$('nativePackageDiffInfo').textContent='尚无比较基准。';return;
+ }
+ const r=searchNativePackages(packageCatalog,$('nativePackageQuery').value,$('nativePackageCategory').value,packageOffset);
+ for(const row of r.rows){const li=document.createElement('li');li.textContent=row.name+' · r'+row.revision+' · '+row.category;$('nativePackageRows').append(li)}
+ $('nativePackagePage').textContent=r.total?'显示 '+(packageOffset+1)+'–'+(packageOffset+r.rows.length)+' / '+r.total+' 项':'无匹配宏包';
+ $('nativePackagePrev').disabled=packageOffset===0;$('nativePackageNext').disabled=packageOffset+100>=r.total;
+ if(!packageBaseline){$('nativePackageDiffInfo').textContent='尚无比较基准。';return}
+ const d=compareNativePackageCatalogs(packageBaseline,packageCatalog),c=d.counts;
+ $('nativePackageDiffInfo').textContent='基准镜像 '+packageBaseline.imageId+'；数据库'+(d.sameDatabase?'相同':'不同')+'；镜像'+(d.sameImage?'相同':'不同')+'。新增 '+c.added+'，移除 '+c.removed+'，修订号升高 '+c.updated+'，降低 '+c.downgraded+'，仅分类变更 '+c.categoryChanged+'。'+(d.omitted?'仅显示前 100 项，另有 '+d.omitted+' 项。':'')+' 修订差异不代表兼容性已验证。';
+ const labels={added:'新增',removed:'移除',updated:'修订号升高',downgraded:'修订号降低',categoryChanged:'分类变更'};
+ for(const row of d.rows){const li=document.createElement('li');li.textContent=labels[row.change]+' '+row.name+'：'+(row.previous?'r'+row.previous.revision+' '+row.previous.category:'无')+' → '+(row.current?'r'+row.current.revision+' '+row.current.category:'无');$('nativePackageDiffRows').append(li)}
+}
+$('nativePackageImport').onchange=async()=>{
+ const epoch=++packageGeneration,file=$('nativePackageImport').files?.[0];$('nativePackageImport').value='';if(!file)return;
+ try{
+  if(file.size>PACKAGE_CATALOG_MAX_BYTES)throw Error('宏包目录超过 8 MiB。');
+  const r=parseNativePackageCatalog(new Uint8Array(await file.arrayBuffer()));if(epoch!==packageGeneration)return;
+  packageCatalog=r;packageOffset=0;$('nativePackageQuery').value='';
+  const select=$('nativePackageCategory');select.replaceChildren(new Option('全部',''));
+  for(const category of [...new Set(r.packages.map(p=>p.category))].sort())select.add(new Option(category,category));
+  $('nativePackageInfo').textContent='镜像 '+r.imageId+'；安装数据库 SHA-256：'+r.tlpdbSha256+'；登记 '+r.packages.length+' 项（含集合与方案）。仅为导入报告。';
+  renderPackageCatalog();
+ }catch(e){if(epoch===packageGeneration)$('nativePackageInfo').textContent='导入失败：'+e.message+(packageCatalog?'；保留之前的目录。':'')}
+};
+for(const id of ['nativePackageQuery','nativePackageCategory'])$(id).addEventListener(id==='nativePackageQuery'?'input':'change',()=>{packageOffset=0;renderPackageCatalog()});
+$('nativePackagePrev').onclick=()=>{packageOffset=Math.max(0,packageOffset-100);renderPackageCatalog()};
+$('nativePackageNext').onclick=()=>{packageOffset+=100;renderPackageCatalog()};
+$('nativePackageBaseline').onclick=()=>{if(packageCatalog){packageBaseline=packageCatalog;renderPackageCatalog()}};
+$('nativePackageClear').onclick=()=>{packageGeneration++;packageCatalog=null;packageBaseline=null;packageOffset=0;$('nativePackageQuery').value='';$('nativePackageCategory').replaceChildren(new Option('全部',''));$('nativePackageInfo').textContent='尚未导入宏包目录。';renderPackageCatalog()};
+
 let nativeFontCatalog=null,nativeFontOffset=0,nativeFontGeneration=0;
 const nativeFontProbeLabels={texlive:'TeX Live 发行树中找到', 'other-tree':'其他字体树中找到',missing:'未找到',unavailable:'查询失败'};
 function renderNativeFonts(){
