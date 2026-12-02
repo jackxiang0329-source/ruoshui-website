@@ -452,6 +452,29 @@ runfiles size=20
         self.assertEqual(missing_file_names(b"File \x60foo.sty' not found.\nFile \x60foo.sty' not found.\nFile \x60/etc/a' not found."),
                          ["foo.sty"])
 
+    def test_missing_dependency_diagnostics(self):
+        final = ("! LaTeX Error: File \x60chapters/缺失.tex' not found.\n"
+                 "No file main.aux.\n"
+                 "! I can't find file \x60figures/chart.pdf'.\n"
+                 "File \u2018custom.sty\u2019 not found\n"
+                 "File '/etc/passwd' not found\n"
+                 "File '../private.tex' not found\n"
+                 "File 'nested/../private.tex' not found\n"
+                 "File 'C:/secret.tex' not found\n").encode("utf-8")
+        build = (b"I couldn't open database file bib/refs.bib\n"
+                 b"I couldn't open style file custom.bst\n"
+                 b"ERROR - Cannot find 'bib/second.bib'!\n"
+                 b"File 'chapters/unused.tex' not found\n"
+                 b"File 'bad\xff.sty' not found\n")
+        self.assertEqual(missing_file_names(final, build),
+                         ["bib/refs.bib", "bib/second.bib", "chapters/unused.tex",
+                          "chapters/缺失.tex", "custom.bst", "custom.sty",
+                          "figures/chart.pdf"])
+        self.assertEqual(missing_file_names(None, b"No file main.aux."), [])
+        logs = "\n".join("File 'f%03d.sty' not found" % n
+                         for n in reversed(range(100))).encode("ascii")
+        self.assertEqual(missing_file_names(logs), ["f%03d.sty" % n for n in range(64)])
+
     def test_auxiliary_record(self):
         with tempfile.TemporaryDirectory() as d:
             root = pathlib.Path(d)
