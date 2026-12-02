@@ -360,7 +360,11 @@ const bigZip=items=>zipSync(Object.fromEntries(items),{level:0});
 for(const bad of [[...largeEntries,['main.aux',enc.encode('old')]], [...largeEntries,['../bad.tex',enc.encode('bad')]],largeEntries.slice(1)]){
  await assert.rejects(()=>prepareNativeArchive(bigZip(bad),'main.tex','xelatex',hash));
 }
-await assert.rejects(()=>prepareNativeArchive(bigZip(largeEntries),'chapters/chapter0.tex','xelatex',hash));
+const nestedPlan=await prepareNativeArchive(bigZip(largeEntries),'chapters/chapter0.tex','xelatex',hash);
+assert.equal(nestedPlan.expected.main,'chapters/chapter0.tex');
+assert.equal(nestedPlan.expected.projectSha256,await nativeFingerprint(largeEntries,hash));
+await assert.rejects(()=>prepareNativeArchive(bigZip([...largeEntries,['chapters/chapter0.pdf',enc.encode('old')]]),'chapters/chapter0.tex','xelatex',hash),/陈旧/);
+await assert.rejects(()=>prepareNativeArchive(bigZip(largeEntries),'chapters/../main.tex','xelatex',hash));
 const lockHash='a'.repeat(64);
 const manifest=enc.encode(JSON.stringify({schema:1,minted:true,tlpdbSha256:lockHash}));
 const largeLocked=await prepareNativeArchive(bigZip([...largeEntries,['rhmath-native-build.json',manifest]]),'main.tex','xelatex',hash);
@@ -375,10 +379,10 @@ const archiveBrowserEntries=[...largeEntries,['other.tex',enc.encode('另一份�
 for(const level of [0,6]){
  const catalog=openNativeArchive(zipSync(Object.fromEntries(archiveBrowserEntries),{level}));
  assert.equal(catalog.files.length,155);
- assert.deepEqual(catalog.mainCandidates,['binary.tex','large.tex','main.tex','other.tex']);
+ assert.deepEqual(catalog.mainCandidates,archiveBrowserEntries.map(([path])=>path).filter(path=>path.endsWith('.tex')).sort());
  assert.equal(searchNativeArchiveFiles(catalog,'CHAPTER','text').total,150);
  assert.equal(searchNativeArchiveFiles(catalog,'CHAPTER','text',100).rows.length,50);
- assert.equal(searchNativeArchiveFiles(catalog,'','main').total,4);
+ assert.equal(searchNativeArchiveFiles(catalog,'','main').total,154);
  assert.equal(searchNativeArchiveFiles(catalog,'plot','text').total,0);
  assert.equal(await catalog.readText('other.tex'),'另一份中文主文件');
  await assert.rejects(()=>catalog.readText('binary.tex'),/UTF-8/);
