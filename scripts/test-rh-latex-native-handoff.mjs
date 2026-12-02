@@ -376,6 +376,18 @@ for(const spec of [{graphics:null},{graphics:[{...nestedGraphicRow,source:'../di
 assert.deepEqual(nativeBuildConfig('makeindex',[nestedGraphicRow],['book/main.tex','book/diagram.svg','diagram.pdf'],'book/main.tex').graphics,[nestedGraphicRow]);
 assert.throws(()=>nativeBuildConfig('makeindex',[nestedGraphicRow],['book/main.tex','book/diagram.svg','book/DIAGRAM.PDF/child'],'book/main.tex'),/生成图/);
 assert.throws(()=>nativeBuildConfig('makeindex',[nestedGraphicRow],['book/main.tex','diagram.svg'],'book/main.tex'),/绘图源/);
+
+const nestedMp={tool:'metapost',source:'curve.mp'};
+const mpPaths=['book/main.tex','book/curve.mp'];
+assert.deepEqual(nativeBuildConfig('makeindex',[nestedMp],mpPaths,'book/main.tex').graphics,[nestedMp]);
+assert.deepEqual(nativeBuildConfig('makeindex',[nestedMp],[...mpPaths,'plain.mp'],'book/main.tex').graphics,[nestedMp]);
+for(const reserved of ['book/plain.mp','book/MPOST.MP','book/plain.mp/child']){
+ assert.throws(()=>nativeBuildConfig('makeindex',[nestedMp],[...mpPaths,reserved],'book/main.tex'),/预加载/);
+}
+assert.throws(()=>nativeBuildConfig('makeindex',[{tool:'metapost',source:'plain.mp'}],['main.tex','plain.mp'],'main.tex'),/预加载/);
+const nestedMpArchive=extra=>bigZip([...mpPaths.map(p=>[p,enc.encode('source')]),...extra.map(p=>[p,enc.encode('untrusted')]),['rhmath-native-build.json',enc.encode(JSON.stringify({schema:1,graphics:[nestedMp]}))]]);
+assert.equal((await prepareNativeArchive(nestedMpArchive([]),'book/main.tex','xelatex',hash)).expected.main,'book/main.tex');
+await assert.rejects(()=>prepareNativeArchive(nestedMpArchive(['book/plain.mp']),'book/main.tex','xelatex',hash),/预加载/);
 const lockHash='a'.repeat(64);
 const manifest=enc.encode(JSON.stringify({schema:1,minted:true,tlpdbSha256:lockHash}));
 const largeLocked=await prepareNativeArchive(bigZip([...largeEntries,['rhmath-native-build.json',manifest]]),'main.tex','xelatex',hash);
