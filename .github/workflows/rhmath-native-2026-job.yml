@@ -7,6 +7,8 @@ on:
       - 'cloudflare-rh/latex-workbench/native_bridge.py'
       - 'cloudflare-rh/latex-workbench/native_environment.py'
       - 'cloudflare-rh/latex-workbench/native_candidate.py'
+      - 'cloudflare-rh/latex-workbench/native_update.py'
+      - 'cloudflare-rh/latex-workbench/test_native_update.py'
       - 'cloudflare-rh/latex-workbench/test_native_candidate.py'
       - 'cloudflare-rh/latex-workbench/native_service.py'
       - 'cloudflare-rh/latex-workbench/test_native_service.py'
@@ -37,10 +39,24 @@ jobs:
         run: python3 -m unittest discover -s cloudflare-rh/latex-workbench -p test_native_service.py -v
       - name: Candidate environment review policy
         run: python3 -m unittest discover -s cloudflare-rh/latex-workbench -p test_native_candidate.py -v
+      - name: Administrator update policy
+        run: python3 -m unittest discover -s cloudflare-rh/latex-workbench -p test_native_update.py -v
       - name: Build native full TeX Live 2026 container and audit installed tools
         run: |
           docker build -f cloudflare-rh/latex-workbench/Dockerfile.native -t rhmath-native-2026 cloudflare-rh/latex-workbench
           docker image inspect rhmath-native-2026 --format '{{.Id}}'
+      - name: Actual immutable update plan without networked update
+        run: |
+          python3 cloudflare-rh/latex-workbench/native_update.py --previous rhmath-native-2026 > /tmp/rhmath-update-plan.json
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          r = json.loads(Path('/tmp/rhmath-update-plan.json').read_text())
+          assert r['previousImageId'].startswith('sha256:')
+          assert not r['executed'] and not r['activated']
+          assert r['command'][-3:] == ['update', '--self', '--all']
+          assert '--verify-repo=all' in r['command']
+          PY
       - name: Actual native environment lock export and verification
         run: |
           python3 cloudflare-rh/latex-workbench/native_environment.py --image rhmath-native-2026 > /tmp/rhmath-environment.json
