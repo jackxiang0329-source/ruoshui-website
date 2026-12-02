@@ -53,6 +53,23 @@ jobs:
             echo "::error::Altered environment lock was accepted"
             exit 1
           fi
+      - name: Actual installed package catalog and environment identity
+        run: |
+          python3 cloudflare-rh/latex-workbench/native_environment.py --image rhmath-native-2026 --packages > /tmp/rhmath-packages.json
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          report = json.loads(Path('/tmp/rhmath-packages.json').read_text())
+          lock = json.loads(Path('/tmp/rhmath-environment.json').read_text())
+          assert report['imageId'] == lock['imageId']
+          assert report['tlpdbSha256'] == lock['tlpdbSha256']
+          assert report['scheme'] == 'scheme-full' and report['release'] == '2026'
+          packages = {p['name']: p for p in report['packages']}
+          assert len(packages) == len(report['packages'])
+          assert packages['scheme-full']['category'] == 'Scheme'
+          assert {'amsmath', 'ctex', 'biblatex', 'pgf', 'fontspec'} <= packages.keys()
+          print('Actual installed database package records:', len(packages))
+          PY
       - name: Actual installed font catalog from isolated TeX Live 2026
         run: |
           python3 cloudflare-rh/latex-workbench/native_environment.py --image rhmath-native-2026 --fonts > /tmp/rhmath-fonts.json
