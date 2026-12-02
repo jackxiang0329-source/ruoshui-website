@@ -309,3 +309,39 @@ export async function privateNativeRequest(origin,fetcher,token,jobId,action,sig
  if(action==='submit'&&(r.status!==202||data?.job!==jobId||data.status!=='accepted'))throw Error('任务提交未确认。');
  return data;
 }
+
+
+// Administrator-generated offline catalog; no project files, network or font binaries.
+const fontProbes=new Set(['FandolSong-Regular.otf','FandolSong-Bold.otf','FandolHei-Regular.otf','FandolHei-Bold.otf','FandolKai-Regular.otf','FandolFang-Regular.otf','latinmodern-math.otf','texgyretermes-math.otf','texgyretermes-regular.otf','texgyretermes-bold.otf','texgyretermes-italic.otf','texgyretermes-bolditalic.otf','texgyreheros-regular.otf','texgyreheros-bold.otf','texgyreheros-italic.otf','texgyreheros-bolditalic.otf']);
+export const FONT_CATALOG_MAX_BYTES=32*MiB;
+export function parseNativeFontCatalog(bytes){
+ if(!(bytes instanceof Uint8Array)||bytes.length>FONT_CATALOG_MAX_BYTES)throw Error('字体目录超出 32 MiB 限额。');
+ let r;try{r=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes))}catch{throw Error('字体目录 JSON 无效。')}
+ const count=x=>Number.isSafeInteger(x)&&x>=0;
+ const text=(x,required=false)=>typeof x==='string'&&(!required||x.length>0)&&encoder.encode(x).length<=512&&!/[\x00-\x1f\x7f]/.test(x);
+ if(!r||r.schema!==1||r.release!=='2026'||typeof r.imageId!=='string'||!/^sha256:[a-f0-9]{64}$/.test(r.imageId)||!Array.isArray(r.texliveFiles)||r.texliveFiles.length>32768||!Array.isArray(r.fontconfigFaces)||r.fontconfigFaces.length>8192||!count(r.texliveOmitted)||!count(r.fontconfigOmitted))throw Error('字体目录版本、镜像或容量无效。');
+ const files=new Set();
+ for(const p of r.texliveFiles){
+  if(!dependencyPath(p)||!/^fonts\/(?:opentype|truetype|type1)\//.test(p)||!/\.(?:otf|ttf|ttc|otc|pfb|pfa)$/i.test(p)||files.has(p))throw Error('字体目录文件路径无效或重复。');
+  files.add(p);
+ }
+ const faces=new Set();
+ for(const f of r.fontconfigFaces){
+  if(!f||!text(f.family,true)||!text(f.style)||!dependencyPath(f.file)||f.file.includes('/')||!count(f.index)||f.index>999999999)throw Error('字体目录字体面无效。');
+  const k=JSON.stringify([f.family,f.style,f.file,f.index]);if(faces.has(k))throw Error('字体目录字体面重复。');faces.add(k);
+ }
+ const probes=r.fontProbes??[];
+ if(!Array.isArray(probes)||(r.fontProbes!==undefined&&probes.length!==fontProbes.size))throw Error('字体目录探针数量无效。');
+ const seen=new Set();
+ for(const p of probes){if(!p||!fontProbes.has(p.file)||seen.has(p.file)||!['texlive','other-tree','missing','unavailable'].includes(p.status))throw Error('字体目录探针无效。');seen.add(p.file);}
+ return {imageId:r.imageId,texliveFiles:r.texliveFiles,fontconfigFaces:r.fontconfigFaces,texliveOmitted:r.texliveOmitted,fontconfigOmitted:r.fontconfigOmitted,fontProbes:probes};
+}
+export function searchNativeFonts(catalog,query,scope='all',offset=0){
+ if(!['all','texlive','fontconfig','probes'].includes(scope)||!Number.isSafeInteger(offset)||offset<0)throw Error('字体搜索参数无效。');
+ const q=String(query).trim().toLowerCase().slice(0,256),rows=[];let total=0;
+ const add=(kind,name,detail)=>{if(q&&!(name+' '+detail).toLowerCase().includes(q))return;if(total>=offset&&rows.length<100)rows.push({kind,name,detail});total++;};
+ if(scope==='all'||scope==='probes')for(const p of catalog.fontProbes)add('probe',p.file,p.status);
+ if(scope==='all'||scope==='texlive')for(const p of catalog.texliveFiles)add('texlive',p.split('/').at(-1),p);
+ if(scope==='all'||scope==='fontconfig')for(const f of catalog.fontconfigFaces)add('fontconfig',f.family,f.style+' · '+f.file+' · face '+f.index);
+ return {rows,total};
+}
