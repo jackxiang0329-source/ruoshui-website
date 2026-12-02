@@ -437,3 +437,16 @@ python3 cloudflare-rh/latex-workbench/native_environment.py --image rhmath-nativ
 ### 原生字体质量诊断
 
 依赖 JSON 新增可选 fontDiagnostics：最后一轮 TeX 日志（缺失时回退构建日志）的缺字、字体错误标记及字体替代警告计数，去重记录最多 64 个 Unicode 码位和 32 个明确缺失字体名称。不输出任意路径或日志片段到结构化字段；名称允许普通字母、数字、空格和有限标点。计数是诊断匹配次数，不是独立问题数；同一字体错误可能出现多个标记。存在任何上述告警的成功 PDF 保留但标记 review，网页拒绝矛盾的 compiled 状态；编译失败仍不提供 PDF。旧报告兼容。正常 NFSS 字形替代亦可能触发待复核，需根据稿件字体要求检查，不擅自替换字体。新增 Python/Node 规则测试、真实 XeLaTeX 缺字及缺字体两组验收，待 CI。日志诊断不等于系统字体完整盘点、字体字形覆盖审计或自动安装；生产尚未部署。
+
+
+### 管理员字体目录与实际搜索探针
+
+新增独立的原生字体审计，不读取用户稿件、不修改字体、不安装宏包：
+
+```sh
+python3 cloudflare-rh/latex-workbench/native_environment.py --image rhmath-native-2026 --fonts > rhmath-fonts.json
+```
+
+报告绑定当前本地镜像 ID，分别列出 TeX Live 发行树 OpenType、TrueType、Type 1 文件（最多 32768 项；包含有效文件链接，不递归链接目录）、Fontconfig 可见字体面（最多 8192 项；字体族、样式、文件基名和面索引）及 16 项固定 XeLaTeX kpsewhich 搜索探针。探针区分发行树、其他字体树、未找到和查询失败；覆盖 Fandol 六个常用字体、Latin Modern Math、TeX Gyre Termes Math 及 Elegant 常用 Heros/Termes 八个字形。不会把发行树中未找到的字体直接认定为系统缺失。目录记录并非字体字形覆盖或实际排版证明；Fontconfig 相同基名、字体族、样式和面索引可能合并；报告不返回绝对路径。目录与探针在原生隔离容器执行，管理员离线导出，尚未提供网页字体管理中心或用户上传字体安装。
+
+本地仅有 TeX Live 2025/dev/Debian，抽取目录扫描逻辑的合成测试通过；本机实际扫描得到发行树字体文件 8950 项、Fontconfig 去重记录 2589 项、过滤 6 行。Latin Modern Math 不在主发行树内，但真实 kpsewhich 可从其他字体树找到；六个 Fandol 字体均可找到，9 个 TeX Gyre 探针未找到。2026 镜像新增真实目录及 Fandol/Latin Modern Math 搜索验收，尚未确认 CI 通过。本地结果不能替代 2026 实编。
