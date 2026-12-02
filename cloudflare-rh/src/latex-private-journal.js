@@ -10,6 +10,18 @@ export function nativeMainPath(value){
  return parts.length<20&&/^[A-Za-z0-9_][A-Za-z0-9_.-]{0,230}\.tex$/.test(file)&&
  parts.every(p=>p.length<=240&&/^[A-Za-z0-9_][A-Za-z0-9_.-]*$/.test(p)&&!p.endsWith('.'));
 }
+// Store compact source basenames rather than repeated long directory paths.
+export function nativeGraphicsSources(value,main){
+ if(!Array.isArray(value)||value.length>12||!nativeMainPath(main))throw Error('原生绘图构建记录格式无效。');
+ const mainStem=main.split('/').at(-1).slice(0,-4).toLowerCase(),seen=new Set();
+ return value.map(source=>{
+  if(typeof source!=='string'||/[^A-Za-z0-9_.-]/.test(source)||!/^[A-Za-z0-9_][A-Za-z0-9_-]{0,79}\.(mp|asy|svg|eps)$/.test(source))throw Error('原生绘图构建记录格式无效。');
+  const stem=source.split('.')[0].toLowerCase();
+  if(stem===mainStem||seen.has(stem))throw Error('原生绘图构建记录格式无效。');
+  seen.add(stem);
+  return source;
+ });
+}
 export function validatePrivateJournal(value){
  const v=value,e=v?.expected;
  if(!v||v.schema!==1||typeof v.jobId!=='string'||!/^[a-f0-9]{32}$/.test(v.jobId)||
@@ -27,6 +39,7 @@ export function validatePrivateJournal(value){
    ...(e.minted!==undefined?{minted:e.minted}:{}),
    ...(e.index!==undefined?{index:e.index}:{}),
    ...(e.glossaries!==undefined?{glossaries:e.glossaries}:{}),
+   ...(e.graphics!==undefined?{graphics:nativeGraphicsSources(e.graphics,e.main)}:{}),
    ...(e.tlpdbSha256!==undefined?{tlpdbSha256:e.tlpdbSha256}:{})}};
  if(v.upload!==undefined){
   const u=v.upload;
