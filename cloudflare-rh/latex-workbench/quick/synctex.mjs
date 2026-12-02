@@ -39,7 +39,7 @@ export function parseSync(text,paths,main,scope='project'){
  for(const [id,p] of tags){
   let relative=null;
   if(p.startsWith('/')){
-   if(root&&p.startsWith(root)&&!p.split('/').includes('..'))relative=p.slice(root.length);
+   if(root&&p.startsWith(root))relative=relativeInProject(p.slice(root.length),'');
   }else relative=relativeInProject(p,prefix);
   if(relative!==null&&known.has(relative))inputs.set(id,relative);
  }
