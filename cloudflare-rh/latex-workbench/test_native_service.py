@@ -1,3 +1,4 @@
+import hashlib
 import http.client
 import json
 import threading
@@ -35,7 +36,7 @@ class ServiceTests(unittest.TestCase):
         self.server.server_close()
         self.thread.join(2)
 
-    def request(self, action, **changes):
+    def request(self, action, body=None, **changes):
         headers = {"Host":"latex.example.test", "Origin":ORIGIN, "Authorization":"Bearer "+TOKEN,
                    "X-RHMath-Job":"a"*32, "X-RHMath-Engine":"xelatex",
                    "X-RHMath-Main":"main.tex", "Content-Type":"application/zip"}
@@ -43,7 +44,7 @@ class ServiceTests(unittest.TestCase):
         c = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=3)
         try:
             c.request("GET" if action=="health" else "POST", PREFIX+action,
-                      BODY if action=="submit" else None, headers)
+                      BODY if action=="submit" and body is None else body, headers)
             r=c.getresponse()
             return r.status,r.read(),dict(r.getheaders())
         finally:
@@ -127,6 +128,65 @@ class ServiceTests(unittest.TestCase):
         with self.server.lock:
             self.server.quarantined = True
         self.assertEqual(self.request("cache-identity")[0], 409)
+
+    def test_chunk_upload_lifecycle(self):
+        digest = hashlib.sha256(BODY).hexdigest()
+        meta = {"X-RHMath-Upload-Size": str(len(BODY)), "X-RHMath-Upload-Sha256": digest}
+        commit = {"X-RHMath-Upload-Sha256": digest}
+        wrong = {"X-RHMath-Job": "b"*32}
+        self.assertEqual(self.request("upload-start", Authorization="Bearer wrong", **meta)[0], 403)
+        self.assertEqual(self.request("upload-start", **meta)[0], 201)
+        self.assertEqual(self.request("upload-start", **meta)[0], 200)
+        self.assertEqual(self.request("upload-start", **meta, **wrong)[0], 409)
+        self.assertEqual(self.request("upload-status", **wrong)[0], 404)
+        self.assertEqual(self.request("submit")[0], 409)
+        self.assertEqual(self.request("cache-identity")[0], 409)
+        self.assertEqual(self.request("upload-commit", **commit)[0], 409)
+        self.assertFalse(self.started.is_set())
+
+        def send(offset, part, sha=None):
+            return self.request("upload-chunk", body=part, **{
+                "Content-Type": "application/octet-stream", "X-RHMath-Offset": str(offset),
+                "X-RHMath-Chunk-Sha256": sha or hashlib.sha256(part).hexdigest()})
+        first = BODY[:22]
+        self.assertEqual(send(1, first)[0], 409)
+        self.assertEqual(send(0, first, "0"*64)[0], 400)
+        self.assertEqual(json.loads(send(0, first)[1])["offset"], 22)
+        self.assertEqual(json.loads(send(0, first)[1])["offset"], 22)
+        self.assertEqual(send(0, b"y"*22)[0], 409)
+        self.assertEqual(json.loads(self.request("upload-status")[1])["offset"], 22)
+        self.assertEqual(json.loads(send(22, BODY[22:])[1])["offset"], len(BODY))
+        self.assertEqual(self.request("upload-commit", **{"X-RHMath-Upload-Sha256": "0"*64})[0], 409)
+        self.assertEqual(self.request("upload-commit", **commit)[0], 202)
+        self.assertTrue(self.started.wait(2))
+        thread = self.server.worker_thread
+        self.assertEqual(self.request("upload-commit", **commit)[0], 202)
+        self.assertIs(self.server.worker_thread, thread)
+        self.assertEqual(self.request("upload-abort")[0], 404)
+        self.finish.set()
+        self.wait("ready")
+        self.assertEqual(self.request("upload-commit", **commit)[0], 202)
+        self.assertEqual(self.request("result")[:2], (200, BODY))
+        self.assertEqual(self.request("release")[0], 200)
+        self.assertEqual(self.request("upload-commit", **commit)[0], 404)
+
+    def test_chunk_abort_and_expiry(self):
+        meta = {"X-RHMath-Upload-Size": str(len(BODY)),
+                "X-RHMath-Upload-Sha256": hashlib.sha256(BODY).hexdigest()}
+        self.assertEqual(self.request("upload-start", **meta)[0], 201)
+        self.assertEqual(self.request("upload-abort", **{"X-RHMath-Job": "b"*32})[0], 404)
+        self.assertEqual(self.request("upload-abort")[0], 200)
+        self.assertEqual(self.request("upload-status")[0], 404)
+        self.assertEqual(self.request("upload-start", **meta)[0], 201)
+        with self.server.lock:
+            self.server.upload.touched = time.monotonic() - 601
+        self.assertEqual(self.request("upload-status")[0], 404)
+        self.assertFalse(self.started.is_set())
+        self.assertEqual(self.request("cache-identity")[0], 200)
+        self.assertEqual(self.request("upload-start", **meta)[0], 201)
+        self.server.stop_jobs()
+        self.assertIsNone(self.server.upload)
+        self.assertEqual(self.request("upload-start", **meta)[0], 503)
 
     def test_expiry(self):
         self.assertEqual(self.request("submit")[0],202)
