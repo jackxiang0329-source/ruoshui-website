@@ -311,14 +311,14 @@ http {{
                 with page.expect_download() as log_download:
                     page.locator("#nativeLargeLogExport").click()
                 with zipfile.ZipFile(large_download.value.path()) as z:
-                    assert json.loads(Path(dep_download.value.path()).read_bytes()) == json.loads(z.read("dependencies.json"))
+                    assert json.loads(pathlib.Path(dep_download.value.path()).read_bytes()) == json.loads(z.read("dependencies.json"))
                     expected_logs = []
                     for member, title in (("main.log", "[TeX 日志]"), ("build.log", "[构建日志]")):
                         if member in z.namelist():
                             log = z.read(member).decode("utf-8", errors="replace")
                             if log:
                                 expected_logs.append(title + "\n" + log)
-                    assert Path(log_download.value.path()).read_bytes().decode("utf-8") == "\n\n".join(expected_logs)
+                    assert pathlib.Path(log_download.value.path()).read_bytes().decode("utf-8") == "\n\n".join(expected_logs)
                 assert page.locator("#nativeResultDownload").get_attribute("href") == full_url
                 print("PASS independent large dependency and complete returned log exports", flush=True)
                 # The large result owns a separate PDF canvas and read-only compiled source.
