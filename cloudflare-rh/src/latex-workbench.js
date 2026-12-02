@@ -1218,7 +1218,7 @@ $('nativeLargeInspect').onclick=async()=>{
   const catalog=openNativeArchive(new Uint8Array(await file.arrayBuffer()));
   if(epoch!==largeCatalogEpoch||file!==largeSelectedFile())return;
   largeCatalog=catalog;
-  $('nativeLargeCatalogInfo').textContent='目录 '+catalog.files.length+' 个文件，声明解压 '+(catalog.total/1048576).toFixed(2)+' MiB；根目录 ASCII .tex 候选 '+catalog.mainCandidates.length+' 项。尚未逐文件核验全部内容。';
+  $('nativeLargeCatalogInfo').textContent='目录 '+catalog.files.length+' 个文件，声明解压 '+(catalog.total/1048576).toFixed(2)+' MiB；ASCII 相对路径 .tex 候选 '+catalog.mainCandidates.length+' 项。尚未逐文件核验全部内容。';
   renderLargeCatalog();
  }catch(e){$('nativeLargeCatalogInfo').textContent='目录读取失败：'+e.message}
  finally{ioBusy=false;setBusy(false)}
