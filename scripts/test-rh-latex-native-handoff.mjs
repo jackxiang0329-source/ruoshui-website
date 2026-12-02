@@ -55,3 +55,8 @@ assert.deepEqual(await nativeLocalStatus(origin,async(url,opts)=>{
 },token,jobId,signal),live);
 assert.equal(await nativeLocalStatus(origin,async()=>new Response(null,{status:404}),token,jobId,signal),null);
 await assert.rejects(()=>nativeLocalStatus(origin,async()=>new Response(liveJSON,{headers:{'Content-Type':'application/json','Content-Length':'999999'}}),token,jobId,signal),/超限/);
+
+const syncBytes=new Uint8Array([31,139,8,0,0]);
+assert.deepEqual(validateNativeResult([...result(),['main.synctex.gz',syncBytes]],expected).sync,syncBytes);
+assert.equal(validateNativeResult(result(),expected).sync,null);
+assert.throws(()=>validateNativeResult([...result(),['main.synctex.gz',new Uint8Array([1,2])]],expected),/SyncTeX/);

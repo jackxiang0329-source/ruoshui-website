@@ -35,7 +35,7 @@ export function validateNativeResult(entries,expected){
  }else if(pdf||r.pdfBytes!==0||r.status==='timeout'&&r.exitCode!==-1)throw Error('失败结果不应包含 PDF。');
  const sync=files.get('main.synctex.gz');if(sync&&(!success||sync[0]!==31||sync[1]!==139))throw Error('原生 SyncTeX 格式无效。');
  const text=name=>new TextDecoder().decode(files.get(name)||new Uint8Array());
- return {status:r.status,exitCode:r.exitCode,pdf:pdf||null,log:text('main.log'),buildLog:text('build.log'),hasSync:!!sync};
+ return {status:r.status,exitCode:r.exitCode,pdf:pdf||null,log:text('main.log'),buildLog:text('build.log'),hasSync:!!sync,sync:sync||null};
 }
 export async function readNativeResult(bytes,expected){
  const archive=inspectArchive(bytes,{maxArchive:114*MiB,maxBytes:112*MiB+65536,maxFiles:5,pathOf:name=>{

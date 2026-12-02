@@ -44,6 +44,15 @@ try:
                 text=subprocess.check_output(["pdftotext","-","-"],input=z.read("main.pdf")).decode("utf-8")
                 assert marker in text, text
             expect(page.locator("#pdfDownload")).to_be_visible()
+            # A native result should expose decoded SyncTeX independently of
+            # whether its coordinate convention is supported by the point reader.
+            if engine == "pdflatex":
+                expect(page.locator("#syncDownload")).to_be_enabled(timeout=10000)
+                with page.expect_download(timeout=10000, predicate=lambda item: item.suggested_filename.endswith(".synctex")) as sync_file:
+                    page.locator("#syncDownload").click()
+                sync_text = pathlib.Path(sync_file.value.path()).read_text(encoding="utf-8")
+                assert "SyncTeX Version:" in sync_text and "Input:" in sync_text
+                print("PASS native SyncTeX decoded download", flush=True)
             print("PASS native browser actual "+engine,flush=True)
         # Synthetic nonterminating TeX fixture, confined to CI's resource-limited
         # container. Wait until Docker reports a real running container before

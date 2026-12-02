@@ -310,3 +310,6 @@ worker 保留原始 build.log，通过独立读取句柄将实际 latexmk 输出
 
 ### 原生 2026 兼容矩阵（原版 Elegant 与千页压力样例）
 新增独立 rhmath-native-compatibility.yml，不受 WASM 或网页端到端失败阻断。按 elegant-versions.json 从固定上游提交读取原始 cls，并逐一核对 Git blob SHA-1；不执行上游脚本、不改写类、不替换原版字体。三类分别使用 XeLaTeX 编译原创中文定理、公式引用、TikZ 与 Biber 文献样例；另三引擎分别验收 PGFPlots/TikZ 和经典 BibTeX；100 个子章节、每章十页的合成 ctexbook 压力项目要求恰好 1000 页，检查首页、中间、末页文本标记。全部在原有 3 GiB、2 CPU、无网络的隔离容器执行，失败逐组报告；此为合成压力样例，不等同于真实千页竞赛书出版级质检。七组尚待实际 CI，未通过前不宣称原版兼容；Asymptote、Xindy、MetaPost、用户自定义构建和公网服务仍未开放。
+
+### 原生 SyncTeX 定位接入
+schema 2 结果中的 main.synctex.gz 仍原样保留在结果 ZIP；网页安全解压（24 MiB 上限），使用原有保守 SyncTeX v1 点解析器，仅当原始 TeX 编辑正文与实际编译主文件完全一致、工程摘要匹配、文件根目录唯一且坐标格式受支持时启用近似双向定位。Markdown 转换、生成前导、无法解析的 XDV/偏移坐标、损坏或超限数据不猜测定位，PDF 仍可使用；解压成功的原始文本可单独下载，gzip 留在 ZIP。现阶段不是完整 libsynctex 精确实现。新增 Node gzip 解压与回退测试、真实浏览器 pdfLaTeX SyncTeX 下载验收，实际运行待确认。

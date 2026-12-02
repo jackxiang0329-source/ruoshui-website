@@ -9,7 +9,7 @@ const $=id=>document.getElementById(id);
 import { MAX_MAIN, MAX_FILES, MAX_EXTRAS, MAX_ARCHIVE, safePath, checkPaths, pack, unpack, rootProject, preferredMain, diagnostics, lineRange, directoryEntries, stageDependencyEdit, stageDependencySwitch, mainFromPath, changeDependency, planReferenceMove, dependencyTree, pathMentions } from './latex-project.js';
 import {loadProject,saveProject,deleteProject,validateSnapshot,listCheckpoints,addCheckpoint,readCheckpoint,removeCheckpoint} from './latex-persistence.js';
 import {createPdfView} from './latex-pdf-view.js';
-import {boundedSync,locateSync,sourceLine} from './latex-sync.js';
+import {boundedSync,locateSync,sourceLine,nativeSyncText} from './latex-sync.js';
 import {bindEditor} from './latex-editor.js';
 import {starter,inspectProject,logWarnings,pdfValid,assessCompileLog} from './latex-starters.js';
 import {bindAdvanced} from './latex-advanced.js';
@@ -510,7 +510,7 @@ $('nativeExport').onclick=async()=>{
   status('已请求下载原生 TeX 工程 ZIP。');
  }catch(e){status('原生工程导出失败：'+e.message)}finally{ioBusy=false;setBusy(false)}
 };
-function publishNativeResult(result,p){
+function publishNativeResult(result,p,decoded={raw:null,warning:''}){
   clearResult();lastCompile=null;
   showLog(result.log,p.doc,result.pdf?'':'原生编译未生成有效 PDF；退出码 '+result.exitCode);
   showAdvice('',result.log);
@@ -519,9 +519,10 @@ function publishNativeResult(result,p){
   $('logDetails').open=true;
   if(result.pdf){
    const quality=assessCompileLog(result.log,'');
-   displayPdf(result.pdf,p.name);
+   displayPdf(result.pdf,p.name,decoded.raw,{name:p.name,doc:p.doc,files:new Map(files)});
+   if(decoded.warning)$('syncInfo').textContent=decoded.warning;
    status('已导入原生 TeX Live 2026 PDF（工程摘要匹配，未在浏览器重新编译）'+(result.status==='review'||!quality.reusable?'；日志待人工核验。':'。'));
-   $('nativeInfo').textContent='原生结果已匹配当前工程。'+(result.hasSync?'原始 SyncTeX 保留在结果 ZIP；本轮不接入原生双向定位。':'本次未返回 SyncTeX。')+' 此 PDF 不进入 WASM 编译缓存。';
+   $('nativeInfo').textContent='原生结果已匹配当前工程。'+(result.hasSync?'原始 SyncTeX 保留在结果 ZIP；仅对匹配源码和受支持坐标提供近似双向定位。':'本次未返回 SyncTeX。')+' 此 PDF 不进入 WASM 编译缓存。';
   }else{status('已导入原生编译失败记录：'+result.status+'，退出码 '+result.exitCode+'。');$('nativeInfo').textContent='原生失败记录已匹配当前工程；请核对日志后重新编译。'}
 }
 $('nativeImport').onchange=async()=>{
@@ -533,7 +534,8 @@ $('nativeImport').onchange=async()=>{
  try{
   const {p,expected}=await nativeSnapshot();
   const result=await readNativeResult(new Uint8Array(await file.arrayBuffer()),expected);
-  publishNativeResult(result,p);
+  const decoded=await nativeSyncText(result.sync);
+  publishNativeResult(result,p,decoded);
  }catch(e){status('原生结果导入失败：'+e.message)}finally{ioBusy=false;setBusy(false)}
 };
 
@@ -585,9 +587,10 @@ $('nativeRun').onclick=async()=>{
   finally{finished=true;clearTimeout(pollTimer);stop.disabled=true;$('nativeLivePhase').textContent='实时读取已结束；最终状态见编译结果。'}
 
   const result=await readNativeResult(bytes,expected);
+  const decoded=await nativeSyncText(result.sync);
   controller.signal.throwIfAborted();
   if(generation!==editGeneration)throw Error('工程已经修改，原生结果不覆盖当前稿件。');
-  publishNativeResult(result,p);
+  publishNativeResult(result,p,decoded);
   nativeResultUrl=URL.createObjectURL(new Blob([bytes],{type:'application/zip'}));
   $('nativeResultDownload').href=nativeResultUrl;$('nativeResultDownload').download=p.name.replace(/\.tex$/i,'')+'-native-result.zip';$('nativeResultDownload').hidden=false;
   $('nativeLocalStatus').textContent='已返回原生结果；可单独下载完整结果 ZIP。';

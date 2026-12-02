@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import {boundedSync,sourceLine,locateSync,SYNC_LIMIT} from '../cloudflare-rh/src/latex-sync.js';
+import {gzipSync} from 'node:zlib';
+import {boundedSync,sourceLine,locateSync,SYNC_LIMIT,nativeSyncText} from '../cloudflare-rh/src/latex-sync.js';
 const raw="SyncTeX Version:1\nInput:1:/tmp/rh/./main.tex\nInput:2:/tmp/rh/./sections/proof.tex\nOutput:pdf\nMagnification:1000\nUnit:1\nX Offset:0\nY Offset:0\nContent:\n{1\nx1,3:11162458,8865054\n}1\n{2\nx2,1:11785051,8865054\n}2\n";
 const identity={name:'main.tex',doc:'一\n二\n三',files:new Map([['sections/proof.tex',{}]])};
 assert.equal(sourceLine(identity.doc,0),1);
@@ -17,3 +18,17 @@ assert.equal(locateSync(raw,identity,'changed','tex').points.length,0);
 assert.equal(locateSync(raw.replace('Unit:1','Unit:2'),identity,identity.doc,'tex').points.length,0);
 assert.equal(locateSync(null,identity,identity.doc,'tex').points.length,0);
 console.log('Main SyncTeX source identity, bounded data, exact project paths and line selection passed.');
+
+const gzip=new Uint8Array(gzipSync(raw));
+const decoded=await nativeSyncText(gzip);
+assert.equal(decoded.raw,raw);
+assert.equal(decoded.warning,'');
+assert.equal(locateSync(decoded.raw,identity,identity.doc,'tex').points.length,2);
+assert.equal((await nativeSyncText(null)).raw,null);
+assert.equal((await nativeSyncText(new Uint8Array([1,2,3]))).raw,null);
+assert.equal((await nativeSyncText(new Uint8Array([31,139,0]))).raw,null);
+assert.equal((await nativeSyncText(new Uint8Array(gzipSync('x'.repeat(SYNC_LIMIT+1))))).raw,null);
+const unsupported=await nativeSyncText(new Uint8Array(gzipSync(raw.replace('Output:pdf','Output:xdv'))));
+assert.ok(unsupported.raw);
+assert.equal(locateSync(unsupported.raw,identity,identity.doc,'tex').points.length,0);
+console.log('Native gzip SyncTeX bounded decode, malformed data and coordinate fallback passed.');
