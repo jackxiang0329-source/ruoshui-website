@@ -474,6 +474,32 @@ print(json.dumps(package_inventory(db, [], ['article.cls', 'amsmath.sty',
     ):
         attempt(label, lambda label=label, source=source, expected=expected:
                 check_missing_dependency(image, label, source, expected))
+    def test_font_diagnostic(label, source, expected_status, field, example):
+        import secrets
+        name = "rhmath-font-" + secrets.token_hex(10)
+        try:
+            p = subprocess.run(docker_args(image, name, "xelatex", "main.tex"),
+                               input=archive({"main.tex": source}), stdout=subprocess.PIPE,
+                               stderr=subprocess.PIPE, timeout=780, check=False)
+            assert p.returncode == 0, p.stderr[-6000:]
+            with zipfile.ZipFile(io.BytesIO(p.stdout)) as z:
+                result = json.loads(z.read("result.json"))
+                d = json.loads(z.read("dependencies.json"))["fontDiagnostics"]
+                assert result["status"] == expected_status, result
+                assert d["status"] == "present" and example in d[field], (d, z.read("build.log")[-6000:])
+                assert ("main.pdf" in z.namelist()) == (expected_status == "review")
+            print("PASS", label, example, flush=True)
+        finally:
+            subprocess.run(["docker", "rm", "-f", name], stdout=subprocess.DEVNULL,
+                           stderr=subprocess.DEVNULL, timeout=20, check=False)
+    attempt("font-missing-glyph", lambda: test_font_diagnostic(
+        "font-missing-glyph",
+        r'\documentclass{article}\usepackage{fontspec}\setmainfont{Latin Modern Roman}\tracinglostchars=2\begin{document}RHMathGlyphMarker \char"1F984\end{document}',
+        "review", "codepoints", "U+1F984"))
+    attempt("font-missing-family", lambda: test_font_diagnostic(
+        "font-missing-family",
+        r'\documentclass{article}\usepackage{fontspec}\setmainfont{RHMath Absent Font Probe}\begin{document}x\end{document}',
+        "failed", "fontNames", "RHMath Absent Font Probe"))
     attempt("1000-page-book", lambda: compile_and_check(image, "1000-page-book", "xelatex", stress_fixture(),
             ("RHMathPage001-01", "RHMathPage050-05", "RHMathPage100-10"), pages=1000))
     if failures:
