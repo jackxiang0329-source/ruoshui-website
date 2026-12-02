@@ -160,6 +160,31 @@ class JobTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 validate_graphic(root / "curve.mp", "metapost")
 
+    def test_nested_graphics_plan(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = pathlib.Path(d)
+            work = root / "book"
+            work.mkdir()
+            main = work / "main.tex"
+            main.write_bytes(b"")
+            (root / "diagram.svg").write_bytes(b"root")
+            row = {"tool": "svg-pdf", "source": "diagram.svg"}
+            spec = {"graphics": [row]}
+            with self.assertRaises(ValueError):
+                graphics_plan(root, main, spec)
+            (work / "diagram.svg").write_bytes(b"nested")
+            self.assertEqual(graphics_plan(root, main, spec),
+                [("svg-pdf", ["inkscape", "--export-type=pdf",
+                  "--export-filename=diagram.pdf", "diagram.svg"], "book/diagram.pdf")])
+            (root / "diagram.pdf").write_bytes(b"other directory")
+            self.assertEqual(graphics_plan(root, main, spec)[0][2], "book/diagram.pdf")
+            (work / "DIAGRAM.PDF").mkdir()
+            with self.assertRaises(ValueError):
+                graphics_plan(root, main, spec)
+            for bad in ("../diagram.svg", "book/diagram.svg", "main.svg"):
+                with self.assertRaises(ValueError):
+                    graphics_plan(root, main, {"graphics": [{"tool": "svg-pdf", "source": bad}]})
+
     def test_private_texmf(self):
         with tempfile.TemporaryDirectory() as d:
             root = pathlib.Path(d)
