@@ -37,14 +37,14 @@ console.log('Native handoff: cross-language fingerprint, stale/invalid results, 
 
 const {nativeManifestConfig}=await import('../cloudflare-rh/src/latex-native-handoff.js');
 const explicitBuild=nativeManifestConfig(enc.encode(JSON.stringify({schema:1,index:'xindy-english',glossaries:true})),['main.tex'],'main.tex','xelatex');
-assert.deepEqual(explicitBuild,{index:'xindy-english',glossaries:true,minted:false,tlpdbSha256:undefined});
+assert.deepEqual(explicitBuild,{index:'xindy-english',graphics:[],glossaries:true,minted:false,tlpdbSha256:undefined});
 const defaultBuild=nativeManifestConfig(undefined,['main.tex'],'main.tex','xelatex');
 assert.equal(defaultBuild.index,'makeindex');assert.equal(defaultBuild.glossaries,false);
 for(const spec of [{schema:2},{schema:1,index:null},{schema:1,glossaries:'true'},{schema:1,graphics:null},{schema:1,unknown:true}]){
  assert.throws(()=>nativeManifestConfig(enc.encode(JSON.stringify(spec)),['main.tex'],'main.tex','xelatex'));
 }
 const buildExpected={...expected,...explicitBuild};
-const buildMeta={...meta,indexMode:'xindy-english',xindyVerified:true,glossariesEnabled:true,glossariesVerified:true,glossaryRuns:1};
+const buildMeta={...meta,graphicsPrebuild:[],indexMode:'xindy-english',xindyVerified:true,glossariesEnabled:true,glossariesVerified:true,glossaryRuns:1};
 assert.equal(validateNativeResult(result(buildMeta),buildExpected).xindyVerified,true);
 assert.equal(validateNativeResult(result(buildMeta),buildExpected).glossariesVerified,true);
 for(const changes of [{indexMode:'makeindex'},{indexMode:'xindy-german-duden'},{xindyVerified:false},{glossariesEnabled:false},{glossariesVerified:false},{glossaryRuns:0},{glossaryRuns:4},{glossaryRuns:1.5}]){
@@ -53,11 +53,32 @@ for(const changes of [{indexMode:'makeindex'},{indexMode:'xindy-german-duden'},{
 assert.throws(()=>validateNativeResult(result(),buildExpected),/索引/);
 assert.equal(validateNativeResult(result({...buildMeta,status:'review',xindyVerified:false,glossariesVerified:false}),buildExpected).status,'review');
 assert.equal(validateNativeResult(result({...buildMeta,status:'failed',exitCode:2,pdfBytes:0,xindyVerified:false,glossariesVerified:false,glossaryRuns:0},null),buildExpected).status,'failed');
-const defaultMeta={...meta,indexMode:'makeindex',xindyVerified:false,glossariesEnabled:false,glossariesVerified:false,glossaryRuns:0};
+const defaultMeta={...meta,graphicsPrebuild:[],indexMode:'makeindex',xindyVerified:false,glossariesEnabled:false,glossariesVerified:false,glossaryRuns:0};
 assert.equal(validateNativeResult(result(defaultMeta),{...expected,...defaultBuild}).status,'compiled');
 assert.throws(()=>validateNativeResult(result({...defaultMeta,glossaryRuns:1}),{...expected,...defaultBuild}),/术语表/);
 assert.throws(()=>validateNativeResult(result({...defaultMeta,xindyVerified:true}),{...expected,...defaultBuild}),/索引/);
 
+
+
+const graphicExpected={...expected,main:'book/main.tex',graphics:['curve.mp','diagram.svg','figure.asy','plot.eps']};
+const graphicRows=[{tool:'metapost',output:'book/curve-1.mps'},{tool:'svg-pdf',output:'book/diagram.pdf'},{tool:'asymptote',output:'book/figure.pdf'},{tool:'eps-pdf',output:'book/plot.pdf'}];
+const graphicMeta={...meta,main:graphicExpected.main,graphicsPrebuild:graphicRows};
+assert.deepEqual(validateNativeResult(result(graphicMeta),graphicExpected).graphicsPrebuild,graphicRows);
+assert.throws(()=>validateNativeResult(result({...graphicMeta,graphicsPrebuild:undefined}),graphicExpected),/绘图/);
+assert.throws(()=>validateNativeResult(result({...graphicMeta,graphicsPrebuild:graphicRows.slice(0,2)}),graphicExpected),/绘图/);
+assert.throws(()=>validateNativeResult(result({...graphicMeta,status:'review',graphicsPrebuild:graphicRows.slice(0,2)}),graphicExpected),/绘图/);
+for(const rows of [[...graphicRows].reverse(),[{...graphicRows[0],output:'book/../curve-1.mps'},...graphicRows.slice(1)],[{...graphicRows[0],tool:'svg-pdf'},...graphicRows.slice(1)],[{...graphicRows[0],output:'curve-1.mps'},...graphicRows.slice(1)],[{...graphicRows[0],extra:true},...graphicRows.slice(1)],[...graphicRows,graphicRows[0]]]){
+ assert.throws(()=>validateNativeResult(result({...graphicMeta,graphicsPrebuild:rows}),graphicExpected),/绘图/);
+}
+const graphicFailure={...graphicMeta,status:'failed',exitCode:2,pdfBytes:0,graphicsPrebuild:graphicRows.slice(0,2)};
+assert.deepEqual(validateNativeResult(result(graphicFailure,null),graphicExpected).graphicsPrebuild,graphicRows.slice(0,2));
+assert.throws(()=>validateNativeResult(result({...graphicFailure,graphicsPrebuild:graphicRows.slice(1)},null),graphicExpected),/绘图/);
+assert.throws(()=>validateNativeResult(result(graphicMeta),{...graphicExpected,graphics:[]}),/绘图/);
+const {graphics:ignoredGraphics,...legacyGraphicExpected}=graphicExpected;
+assert.deepEqual(validateNativeResult(result(graphicMeta),legacyGraphicExpected).graphicsPrebuild,graphicRows);
+assert.equal(validateNativeResult(result({...graphicMeta,graphicsPrebuild:undefined}),legacyGraphicExpected).graphicsPrebuild,null);
+const graphicSpec=enc.encode(JSON.stringify({schema:1,graphics:[{tool:'svg-pdf',source:'diagram.svg'}]}));
+assert.deepEqual(nativeManifestConfig(graphicSpec,['book/main.tex','book/diagram.svg'],'book/main.tex','xelatex').graphics,['diagram.svg']);
 
 const origin='http://127.0.0.1:4174',token='x'.repeat(43),signal=new AbortController().signal,jobId='a'.repeat(32);
 assert.equal(nativeLocalOrigin(origin),origin);
