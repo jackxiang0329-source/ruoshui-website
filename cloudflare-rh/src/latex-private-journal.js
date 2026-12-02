@@ -10,8 +10,15 @@ export function validatePrivateJournal(value){
     typeof e.main!=='string'||!/^[A-Za-z0-9_][A-Za-z0-9_.-]{0,230}\.tex$/.test(e.main)||
     !['pdflatex','xelatex','lualatex','latex-dvips'].includes(e.engine))
   throw Error('本机原生任务记录格式无效。');
- return {schema:1,jobId:v.jobId,createdAt:v.createdAt,releaseOnly:v.releaseOnly,
+ const record={schema:1,jobId:v.jobId,createdAt:v.createdAt,releaseOnly:v.releaseOnly,
   expected:{projectSha256:e.projectSha256,main:e.main,engine:e.engine}};
+ if(v.upload!==undefined){
+  const u=v.upload;
+  if(v.releaseOnly||!u||typeof u.sha256!=='string'||!/^[a-f0-9]{64}$/.test(u.sha256)||
+     !Number.isSafeInteger(u.size)||u.size<22||u.size>22*1024*1024)throw Error('本机分块恢复记录格式无效。');
+  record.upload={sha256:u.sha256,size:u.size};
+ }
+ return record;
 }
 export function createPrivateJournal(storage){
  function decode(raw){
