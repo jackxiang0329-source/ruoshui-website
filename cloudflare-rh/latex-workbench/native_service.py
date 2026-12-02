@@ -8,6 +8,7 @@ import hmac
 import json
 import os
 import re
+import secrets
 import stat
 import signal
 import subprocess
@@ -45,6 +46,7 @@ class PrivateServer(ThreadingHTTPServer):
             raise ValueError("Invalid private service configuration")
         self.origin, self.host = origin, urlsplit(origin).netloc
         self.image, self.token, self.worker = image, token, worker
+        self.cache_instance = secrets.token_hex(16)
         self.lock = threading.Lock()
         self.connections = threading.BoundedSemaphore(8)
         self.current = None
@@ -153,6 +155,16 @@ class Handler(BaseHTTPRequestHandler):
                 self.headers.get_all("Transfer-Encoding") is not None):
             return self.reply(403, {"error": "private authorization required"})
         action = self.path.removeprefix(PREFIX) if self.path.startswith(PREFIX) else ""
+        if action == "cache-identity":
+            if self.headers.get_all("Content-Length") not in (None, ["0"]):
+                return self.reply(400, {"error": "unexpected body"})
+            with s.lock:
+                s.prune()
+                if s.stopping or s.quarantined or s.current is not None:
+                    response = (409, {"error": "service unavailable for reuse"})
+                else:
+                    response = (200, {"schema": 1, "instance": s.cache_instance, "imageId": s.image})
+            return self.reply(*response)
         if action not in ("submit", "status", "result", "cancel", "release"):
             return self.reply(404, {"error": "not found"})
         job_id = self.single("X-RHMath-Job") or ""
@@ -197,6 +209,9 @@ class Handler(BaseHTTPRequestHandler):
             s.prune()
             if s.stopping or s.quarantined:
                 denied = (503, {"error": "container cleanup unconfirmed"})
+            elif (self.headers.get_all("X-RHMath-Cache-Instance") is not None and
+                  self.single("X-RHMath-Cache-Instance") != s.cache_instance):
+                denied = (409, {"error": "service instance changed; retry fresh"})
             elif s.current is not None:
                 denied = (409, {"error": "another job exists; release or wait for expiry"})
             else:
