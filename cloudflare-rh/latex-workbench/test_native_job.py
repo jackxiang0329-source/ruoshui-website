@@ -477,6 +477,34 @@ runfiles size=20
         self.assertEqual(missing_file_names(b"File \x60foo.sty' not found.\nFile \x60foo.sty' not found.\nFile \x60/etc/a' not found."),
                          ["foo.sty"])
 
+    def test_font_catalog(self):
+        from native_job import font_catalog
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            fonts = root / "fonts" / "opentype" / "public" / "probe"
+            fonts.mkdir(parents=True)
+            (fonts / "Probe.otf").write_bytes(b"fixture only")
+            (fonts / "readme.txt").write_bytes(b"not a font")
+            (fonts / "alias.otf").symlink_to(fonts / "Probe.otf")
+            raw = ("/private/system/Probe.ttf\t0\tProbe Family\tRegular\n"
+                   "/private/system/Probe.ttf\t1\tProbe Family\tBold\n"
+                   "/private/system/Probe.ttf\t0\tProbe Family\tRegular\n"
+                   "/private/system/中文.otf\t0\t中文字体\tRegular\n"
+                   "/private/system/Bad.otf\tbad\tBad\tRegular\n"
+                   "invalid\n").encode("utf-8")
+            report = font_catalog(str(root), raw)
+            self.assertEqual(report["texliveFiles"], ["fonts/opentype/public/probe/Probe.otf"])
+            self.assertEqual(report["texliveOmitted"], 0)
+            self.assertEqual(report["fontconfigOmitted"], 2)
+            self.assertEqual(len(report["fontconfigFaces"]), 3)
+            self.assertEqual({row["index"] for row in report["fontconfigFaces"]}, {0, 1})
+            self.assertNotIn("/private/", str(report))
+            self.assertIn("中文字体", str(report))
+            with self.assertRaises(ValueError):
+                font_catalog(str(root / "absent"), raw)
+            with self.assertRaises(UnicodeDecodeError):
+                font_catalog(str(root), b"\xff")
+
     def test_font_diagnostics(self):
         from native_job import font_diagnostics
         log = ('Missing character: There is no 数 (U+6570) in font Latin Modern Roman!\n'
