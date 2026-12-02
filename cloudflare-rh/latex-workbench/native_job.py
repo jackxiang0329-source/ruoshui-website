@@ -701,6 +701,59 @@ def missing_file_names(*logs):
     return sorted(names)
 
 
+# Fixed diagnostic categories; do not export arbitrary font paths or source
+# snippets. Examples are bounded and are observations, not font inventory.
+FONT_MISSING = re.compile(
+    r'\bThe font\s+"([^"\r\n]{1,160})"\s*(?:\r?\n(?:\(fontspec\)\s*)?)?'
+    r'(?:cannot be found|was not found)', re.I)
+FONT_ERROR = re.compile(
+    r'(?:Package\s+fontspec\s+Error:|fontspec\s+error:|'
+    r'Font\s+[^\r\n]{0,240}not loadable|'
+    r'The font\s+"[^"\r\n]{1,160}"\s*(?:\r?\n(?:\(fontspec\)\s*)?)?'
+    r'(?:cannot be found|was not found))', re.I)
+FONT_SUBSTITUTION = re.compile(
+    r'(?:LaTeX Font Warning:\s*Font shape[^\r\n]*undefined|'
+    r'LaTeX Font Warning:\s*Some font shapes were not available|'
+    r'LaTeX Font Warning:\s*Size substitutions with differences)', re.I)
+GLYPH_MISSING = re.compile(r'Missing character:[^\r\n]*', re.I)
+
+
+def font_diagnostics(log):
+    if not log:
+        return {"status": "unavailable", "missingGlyphs": 0, "fontErrors": 0,
+                "substitutions": 0, "codepoints": [], "fontNames": []}
+    text = log.decode("utf-8", "replace")
+    glyphs = 0
+    points = set()
+    for match in GLYPH_MISSING.finditer(text):
+        glyphs += 1
+        line = match.group()
+        value = re.search(r'\bU\+([0-9A-Fa-f]{4,6})\b', line)
+        if value:
+            point = int(value.group(1), 16)
+        else:
+            char = re.search(r'There is no (.)\s+in font\b', line)
+            point = ord(char.group(1)) if char else -1
+        if 32 <= point <= 0x10ffff and not 0xd800 <= point <= 0xdfff and point != 0xfffd:
+            points.add(point)
+            if len(points) > 64:
+                points.remove(max(points))
+    names = set()
+    for match in FONT_MISSING.finditer(text):
+        name = match.group(1).strip()
+        if (name and len(name.encode("utf-8")) <= 160
+                and all(c.isalnum() or c in " ._+-()" for c in name)
+                and name not in (".", "..")):
+            names.add(name)
+            if len(names) > 32:
+                names.remove(max(names))
+    return {"status": "present", "missingGlyphs": glyphs,
+            "fontErrors": sum(1 for _ in FONT_ERROR.finditer(text)),
+            "substitutions": sum(1 for _ in FONT_SUBSTITUTION.finditer(text)),
+            "codepoints": ["U+%04X" % p for p in sorted(points)],
+            "fontNames": sorted(names)}
+
+
 # Examine only the FINAL TeX log: earlier passes normally have missing
 # references, citations and rerun notices. Keep layout-only warnings separate.
 FINAL_REVIEW = re.compile(
@@ -838,7 +891,8 @@ def compile_job(data, main, engine, timeout, versions, root, env):
     pipeline_verified = engine == "latex-dvips" and valid and classic_pipeline_verified(entry, build)
     if engine == "latex-dvips" and valid and not pipeline_verified:
         valid, code = False, 2
-    review = needs_final_review(log)
+    fonts = font_diagnostics(log if log else build)
+    review = needs_final_review(log) or bool(fonts["missingGlyphs"] or fonts["fontErrors"] or fonts["substitutions"])
     index_verified = False
     if index_args and valid:
         ind = read_regular(entry.with_suffix(".ind"), 4 * 1024 * 1024)
@@ -862,6 +916,7 @@ def compile_job(data, main, engine, timeout, versions, root, env):
     dependencies["missing"] = missing_file_names(log, build if status in ("failed", "timeout") else None)
     inventory = package_inventory(tlpdb, dependencies["entries"], dependencies["missing"])
     dependencies["packageInventory"] = inventory
+    dependencies["fontDiagnostics"] = fonts
     dependency_bytes = json.dumps(dependencies, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
     if len(dependency_bytes) > 1024 * 1024:
         raise RuntimeError("Dependency report exceeds limit")
