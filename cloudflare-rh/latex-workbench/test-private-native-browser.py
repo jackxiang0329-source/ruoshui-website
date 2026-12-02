@@ -1,6 +1,7 @@
 """Real browser -> local TLS nginx -> private task gateway -> Docker TeX Live.
 
-Temporary certificate is explicitly accepted ONLY by this isolated CI browser.
+Temporary server certificate is explicitly accepted ONLY by this isolated CI browser.
+A separate CA enforces mutual TLS; missing/untrusted client certs must fail.
 No production credentials, no public listener, no mocked engine or PDF.
 """
 import json
@@ -12,6 +13,7 @@ import subprocess
 import tempfile
 import threading
 import time
+import urllib.error
 import urllib.request
 import zipfile
 
@@ -53,6 +55,27 @@ def main():
                 "-addext", "subjectAltName=IP:127.0.0.1",
                 "-keyout", str(d/"key.pem"), "-out", str(d/"cert.pem")],
                 check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            # A dedicated operator CA signs only the trusted client certificate.
+            def openssl(*args):
+                subprocess.run(["openssl", *args], check=True,
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            openssl("req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1",
+                    "-subj", "/CN=RHMath CI operator CA", "-addext", "basicConstraints=critical,CA:TRUE",
+                    "-addext", "keyUsage=critical,keyCertSign,cRLSign",
+                    "-keyout", str(d/"ca-key.pem"), "-out", str(d/"ca.pem"))
+            (d/"client.ext").write_text("basicConstraints=critical,CA:FALSE\n"
+                                       "keyUsage=critical,digitalSignature\n"
+                                       "extendedKeyUsage=clientAuth\n")
+            openssl("req", "-new", "-newkey", "rsa:2048", "-nodes",
+                    "-subj", "/CN=RHMath CI operator",
+                    "-keyout", str(d/"client-key.pem"), "-out", str(d/"client.csr"))
+            openssl("x509", "-req", "-in", str(d/"client.csr"), "-CA", str(d/"ca.pem"),
+                    "-CAkey", str(d/"ca-key.pem"), "-CAcreateserial", "-days", "1",
+                    "-extfile", str(d/"client.ext"), "-out", str(d/"client.pem"))
+            openssl("req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1",
+                    "-subj", "/CN=Untrusted operator",
+                    "-addext", "extendedKeyUsage=clientAuth",
+                    "-keyout", str(d/"rogue-key.pem"), "-out", str(d/"rogue.pem"))
             # Test exact production proxy path and header forwarding; do not
             # grant this temporary listener any public network exposure.
             config = f"""
@@ -73,6 +96,8 @@ http {{
         ssl_certificate {d}/cert.pem;
         ssl_certificate_key {d}/key.pem;
         ssl_protocols TLSv1.2 TLSv1.3;
+        ssl_client_certificate {d}/ca.pem;
+        ssl_verify_client on;
         root {ROOT};
         location ^~ /rhmath-private-native/ {{
             client_max_body_size 22m;
@@ -99,19 +124,40 @@ http {{
             nginx = subprocess.Popen(args + ["-g", "daemon off;"])
             # Trust only the freshly generated test certificate in this probe.
             ctx = ssl.create_default_context(cafile=str(d/"cert.pem"))
+            ctx.load_cert_chain(str(d/"client.pem"), str(d/"client-key.pem"))
             for _ in range(100):
                 try:
                     with urllib.request.urlopen(origin+PREFIX+"health", context=ctx, timeout=2) as response:
                         assert json.load(response)["mode"] == "private-operator"
                     break
+                except urllib.error.HTTPError:
+                    raise
                 except OSError:
                     time.sleep(.1)
             else:
                 raise AssertionError("HTTPS gateway not ready")
+            # Verify the reverse proxy denies BOTH unauthenticated and rogue
+            # clients before the gateway can accept a job. Verify server TLS
+            # normally here; do not treat arbitrary connectivity errors as success.
+            for label, cert, key in (("no client certificate", None, None),
+                                     ("untrusted client certificate", "rogue.pem", "rogue-key.pem")):
+                denied_ctx = ssl.create_default_context(cafile=str(d/"cert.pem"))
+                if cert:
+                    denied_ctx.load_cert_chain(str(d/cert), str(d/key))
+                try:
+                    with urllib.request.urlopen(origin+PREFIX+"health", context=denied_ctx, timeout=5):
+                        raise AssertionError("mTLS accepted "+label)
+                except urllib.error.HTTPError as exc:
+                    assert exc.code == 400, (label, exc.code)
+                assert containers() == before
+                print("PASS mTLS denied "+label, flush=True)
             with sync_playwright() as p:
                 browser = p.chromium.launch()
                 context = browser.new_context(ignore_https_errors=True, accept_downloads=True,
-                                              service_workers="block")
+                                              service_workers="block",
+                                              client_certificates=[{"origin": origin,
+                                                  "certPath": str(d/"client.pem"),
+                                                  "keyPath": str(d/"client-key.pem")}])
                 context.route("**/*", lambda route: route.continue_() if
                               route.request.url.startswith(origin+"/") else route.abort())
                 page = context.new_page()
