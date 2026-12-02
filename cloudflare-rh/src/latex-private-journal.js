@@ -8,10 +8,14 @@ export function validatePrivateJournal(value){
     !Number.isSafeInteger(v.createdAt)||v.createdAt<=0||typeof v.releaseOnly!=='boolean'||
     !e||typeof e.projectSha256!=='string'||!/^[a-f0-9]{64}$/.test(e.projectSha256)||
     typeof e.main!=='string'||!/^[A-Za-z0-9_][A-Za-z0-9_.-]{0,230}\.tex$/.test(e.main)||
-    !['pdflatex','xelatex','lualatex','latex-dvips'].includes(e.engine))
+    !['pdflatex','xelatex','lualatex','latex-dvips'].includes(e.engine)||
+    (e.minted!==undefined&&(typeof e.minted!=='boolean'||e.minted&&e.engine==='latex-dvips'))||
+    (e.tlpdbSha256!==undefined&&(typeof e.tlpdbSha256!=='string'||!/^[a-f0-9]{64}$/.test(e.tlpdbSha256))))
   throw Error('本机原生任务记录格式无效。');
  const record={schema:1,jobId:v.jobId,createdAt:v.createdAt,releaseOnly:v.releaseOnly,
-  expected:{projectSha256:e.projectSha256,main:e.main,engine:e.engine}};
+  expected:{projectSha256:e.projectSha256,main:e.main,engine:e.engine,
+   ...(e.minted!==undefined?{minted:e.minted}:{}),
+   ...(e.tlpdbSha256!==undefined?{tlpdbSha256:e.tlpdbSha256}:{})}};
  if(v.upload!==undefined){
   const u=v.upload;
   if(v.releaseOnly||!u||typeof u.sha256!=='string'||!/^[a-f0-9]{64}$/.test(u.sha256)||
