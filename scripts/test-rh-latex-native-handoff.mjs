@@ -365,6 +365,17 @@ assert.equal(nestedPlan.expected.main,'chapters/chapter0.tex');
 assert.equal(nestedPlan.expected.projectSha256,await nativeFingerprint(largeEntries,hash));
 await assert.rejects(()=>prepareNativeArchive(bigZip([...largeEntries,['chapters/chapter0.pdf',enc.encode('old')]]),'chapters/chapter0.tex','xelatex',hash),/陈旧/);
 await assert.rejects(()=>prepareNativeArchive(bigZip(largeEntries),'chapters/../main.tex','xelatex',hash));
+
+const nestedGraphics=[['book/main.tex',enc.encode('source')],['book/diagram.svg',enc.encode('<svg/>')]];
+const nestedGraphicRow={tool:'svg-pdf',source:'diagram.svg'};
+const nestedGraphicsZip=spec=>bigZip([...nestedGraphics,['rhmath-native-build.json',enc.encode(JSON.stringify({schema:1,...spec}))]]);
+assert.equal((await prepareNativeArchive(nestedGraphicsZip({graphics:[nestedGraphicRow]}),'book/main.tex','xelatex',hash)).expected.main,'book/main.tex');
+for(const spec of [{graphics:null},{graphics:[{...nestedGraphicRow,source:'../diagram.svg'}]},{graphics:[{...nestedGraphicRow,tool:'eps-pdf'}]},{graphics:[nestedGraphicRow,nestedGraphicRow]},{glossaries:'yes'},{index:'xindy-english'},{minted:true},{index:null}]){
+ await assert.rejects(()=>prepareNativeArchive(nestedGraphicsZip(spec),'book/main.tex','xelatex',hash));
+}
+assert.deepEqual(nativeBuildConfig('makeindex',[nestedGraphicRow],['book/main.tex','book/diagram.svg','diagram.pdf'],'book/main.tex').graphics,[nestedGraphicRow]);
+assert.throws(()=>nativeBuildConfig('makeindex',[nestedGraphicRow],['book/main.tex','book/diagram.svg','book/DIAGRAM.PDF/child'],'book/main.tex'),/生成图/);
+assert.throws(()=>nativeBuildConfig('makeindex',[nestedGraphicRow],['book/main.tex','diagram.svg'],'book/main.tex'),/绘图源/);
 const lockHash='a'.repeat(64);
 const manifest=enc.encode(JSON.stringify({schema:1,minted:true,tlpdbSha256:lockHash}));
 const largeLocked=await prepareNativeArchive(bigZip([...largeEntries,['rhmath-native-build.json',manifest]]),'main.tex','xelatex',hash);
