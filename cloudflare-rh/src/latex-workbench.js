@@ -884,7 +884,6 @@ async function runPrivateNative(chapterMode=false,largeMode=false){
  $('privateNativeLog').textContent='';
  try{
   let p,entries,expected,archive;
-  const generation=editGeneration;
   if(largeMode){
    const file=$('nativeLargeZip').files?.[0];
    if(!file||file.size>NATIVE_ARCHIVE_LIMIT)throw Error('请选择 22 MiB 内的大型工程 ZIP。');
@@ -894,6 +893,7 @@ async function runPrivateNative(chapterMode=false,largeMode=false){
    expected=info.expected;signal.throwIfAborted();
    $('nativeLargeInfo').textContent='已核验 '+info.files+' 个文件，解压 '+(info.bytes/1048576).toFixed(2)+' MiB；工程 SHA-256 '+expected.projectSha256+'。';
   }else{({p,entries,expected}=await nativeSnapshot());}
+  const generation=editGeneration;
   let draft=null;
   if(chapterMode){
    draft=nativeChapterPreview(entries,expected.main,expected.engine,$('nativeChapterPath').value.trim());
