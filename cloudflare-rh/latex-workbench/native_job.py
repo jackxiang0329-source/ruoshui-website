@@ -1,5 +1,6 @@
 """Native TeX Live job worker. Run only inside a disposable, isolated container."""
 import argparse
+from contextlib import contextmanager
 import io
 import hashlib
 import json
@@ -190,6 +191,7 @@ def project_fingerprint(root):
 
 GRAPHICS_MANIFEST = "rhmath-native-build.json"
 GRAPHICS_SOURCE = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_-]{0,79}\.(mp|asy|svg|eps)\Z")
+METAPOST_PRELOADS = ("mpost.mp", "plain.mp")
 
 
 INDEX_COMMANDS = {
@@ -255,8 +257,10 @@ def graphics_plan(project, entry, spec=None):
         used.add(stem.lower())
         if tool == "metapost" and source.endswith(".mp"):
             # Fixture and user source must produce stem-1.mps using outputtemplate.
+            if any(p.name.lower() in METAPOST_PRELOADS for p in work.iterdir()):
+                raise ValueError("Remove project copies of reserved MetaPost preload files")
             output = stem + "-1.mps"
-            args = ["mpost", "--restricted", "-interaction=nonstopmode", "-halt-on-error", source]
+            args = ["mpost", "--restricted", "--mem=mpost", "-interaction=nonstopmode", "-halt-on-error", source]
         elif tool == "asymptote" and source.endswith(".asy"):
             output = stem + ".pdf"
             args = ["asy", "-safe", "-noV", "-f", "pdf", "-o", stem, source]
@@ -273,6 +277,33 @@ def graphics_plan(project, entry, spec=None):
             raise ValueError("Remove existing generated graphic: " + output)
         steps.append((tool, args, (work / output).relative_to(project).as_posix()))
     return steps
+
+
+@contextmanager
+def metapost_preloads(texdist, work):
+    """Stage two fixed distribution files only, without relaxing TeX read policy."""
+    if not texdist or not Path(texdist).is_absolute():
+        raise ValueError("Installed MetaPost preload directory unavailable")
+    if any(p.name.lower() in METAPOST_PRELOADS for p in work.iterdir()):
+        raise ValueError("Remove project copies of reserved MetaPost preload files")
+    base = Path(texdist) / "metapost" / "base"
+    files = []
+    for name in METAPOST_PRELOADS:
+        data = read_regular(base / name, 1024 * 1024)
+        if not data:
+            raise ValueError("Installed MetaPost preload unavailable: " + name)
+        files.append((name, data))
+    created = []
+    try:
+        for name, data in files:
+            target = work / name
+            with target.open("xb") as stream:
+                created.append(target)
+                stream.write(data)
+        yield
+    finally:
+        for target in reversed(created):
+            target.unlink(missing_ok=True)
 
 
 def index_options(project, entry, spec):
@@ -925,7 +956,11 @@ def compile_job(data, main, engine, timeout, versions, root, env, *, internal_se
             output.write(("\n[RHMath native prebuild: " + tool + " " + generated + "]\n").encode("utf-8"))
             output.flush()
             try:
-                code, timed_out = measured_step("graphics", command)
+                if tool == "metapost":
+                    with metapost_preloads(texdist, entry.parent):
+                        code, timed_out = measured_step("graphics", command)
+                else:
+                    code, timed_out = measured_step("graphics", command)
                 if code != 0:
                     break
                 validate_graphic(project / generated, tool)
