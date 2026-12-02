@@ -166,6 +166,21 @@ jobs:
           assert r['command'][-3:] == ['update', '--self', '--all']
           assert '--verify-repo=all' in r['command']
           PY
+      - name: Offline individual package installation plan
+        run: |
+          python3 cloudflare-rh/latex-workbench/native_update.py --previous rhmath-native-2026 --install amsmath --install ctex > /tmp/rhmath-install-plan.json
+          python3 - <<'PY'
+          import json
+          r = json.load(open('/tmp/rhmath-install-plan.json'))
+          assert r['operation'] == 'install' and r['requestedPackages'] == ['amsmath', 'ctex']
+          assert r['command'][-3:] == ['install', 'amsmath', 'ctex']
+          assert '--verify-repo=all' in r['command']
+          assert not r['executed'] and not r['activated']
+          PY
+          if python3 cloudflare-rh/latex-workbench/native_update.py --previous rhmath-native-2026 --install=--reinstall; then
+            echo "::error::Invalid package argument was accepted"
+            exit 1
+          fi
       - name: Actual native environment lock export and verification
         run: |
           python3 cloudflare-rh/latex-workbench/native_environment.py --image rhmath-native-2026 > /tmp/rhmath-environment.json
