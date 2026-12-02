@@ -148,6 +148,20 @@ def private_texmf_fixture(image):
                     "texmf/fonts/opentype/rhmath/rhmath-test.otf": font_data})
 
 
+def xindy_fixture(mode):
+    tex = r"""\documentclass{article}
+\usepackage{makeidx}
+\makeindex
+\begin{document}
+RHMathXindyMarker.
+\index{ZetaRhmath}\index{AlphaRhmath}\index{BetaRhmath}
+\printindex
+\end{document}
+"""
+    return archive({"main.tex": tex, "rhmath-native-build.json":
+                    json.dumps({"schema": 1, "index": mode})})
+
+
 def stress_fixture():
     entries = {}
     chapters = []
@@ -188,12 +202,16 @@ def compile_and_check(image, label, engine, data, tokens, pages=None):
                 assert result["privateTexmfFiles"] == 3, result
                 log = z.read("main.log").decode("utf-8", "replace")
                 assert "rhmath-private-probe.sty" in log and "rhmath-test" in log, log[-5000:]
+            if label.startswith("index-"):
+                assert result["indexMode"] == label.removeprefix("index-") and result["xindyVerified"], result
             pdf = z.read("main.pdf")
             text = subprocess.check_output(["pdftotext", "-enc", "UTF-8", "-", "-"], input=pdf, timeout=90).decode("utf-8")
             compact = "".join(text.split())
             for token in tokens:
                 if token not in compact:
                     raise AssertionError("PDF text missing: " + token)
+            if label.startswith("index-"):
+                assert compact.index("AlphaRhmath") < compact.index("BetaRhmath") < compact.index("ZetaRhmath"), compact
             info = subprocess.check_output(["pdfinfo", "-"], input=pdf, timeout=30).decode("utf-8", "replace")
             count = int(re.search(r"^Pages:\s+(\d+)", info, re.M).group(1))
             if pages is not None and count != pages:
@@ -236,6 +254,10 @@ def main():
         attempt("private-texmf-"+engine, lambda engine=engine: compile_and_check(
             image, "private-texmf-"+engine, engine, private_texmf_fixture(image),
             ("RHMathPrivatePackageFontMarker", "TheTeXbook")))
+    for mode, engine in (("xindy-english", "xelatex"), ("xindy-german-duden", "lualatex")):
+        attempt("index-"+mode, lambda mode=mode, engine=engine: compile_and_check(
+            image, "index-"+mode, engine, xindy_fixture(mode),
+            ("RHMathXindyMarker", "AlphaRhmath", "BetaRhmath", "ZetaRhmath")))
     attempt("1000-page-book", lambda: compile_and_check(image, "1000-page-book", "xelatex", stress_fixture(),
             ("RHMathPage001-01", "RHMathPage050-05", "RHMathPage100-10"), pages=1000))
     if failures:

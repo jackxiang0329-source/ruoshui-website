@@ -7,7 +7,7 @@ import stat
 import tempfile
 import unittest
 import zipfile
-from native_job import unpack_project, safe_path, read_regular, job_environment, project_fingerprint, graphics_plan, validate_graphic, tds_file, configure_project_texmf
+from native_job import unpack_project, safe_path, read_regular, job_environment, project_fingerprint, graphics_plan, validate_graphic, tds_file, configure_project_texmf, read_build_spec, index_options
 
 def bundle(entries):
     out = io.BytesIO()
@@ -134,6 +134,37 @@ class JobTests(unittest.TestCase):
             bad.write_text("stale", encoding="ascii")
             with self.assertRaises(ValueError):
                 configure_project_texmf(root, env)
+
+    def test_index_options(self):
+        import json
+        with tempfile.TemporaryDirectory() as d:
+            root = pathlib.Path(d)
+            main = root / "main.tex"
+            main.write_bytes(b"")
+            manifest = root / "rhmath-native-build.json"
+            self.assertEqual(index_options(root, main, read_build_spec(root)), [])
+            for mode in ("xindy-english", "xindy-german-duden"):
+                manifest.write_text(json.dumps({"schema": 1, "index": mode}), encoding="utf-8")
+                spec = read_build_spec(root)
+                self.assertEqual(graphics_plan(root, main, spec), [])
+                opts = index_options(root, main, spec)
+                self.assertEqual(opts[0], "-e")
+                self.assertIn("texindy -L " + mode[6:] + " -C utf8", opts[1])
+                stale = root / "main.ind"
+                stale.write_bytes(b"old")
+                with self.assertRaises(ValueError):
+                    index_options(root, main, spec)
+                stale.unlink()
+            for spec in ({"schema": 1, "index": "xindy; sh"},
+                         {"schema": 1, "index": ["xindy-english"]},
+                         {"schema": 1, "command": "texindy"},
+                         {"schema": 2, "index": "makeindex"}):
+                manifest.write_text(json.dumps(spec), encoding="utf-8")
+                with self.assertRaises(ValueError):
+                    read_build_spec(root)
+            manifest.write_text('{"schema":1,"index":"makeindex","index":"xindy-english"}', encoding="utf-8")
+            with self.assertRaises(ValueError):
+                read_build_spec(root)
 
     def test_read_regular(self):
         with tempfile.TemporaryDirectory() as d:

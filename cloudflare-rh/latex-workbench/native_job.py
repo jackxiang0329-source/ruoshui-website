@@ -168,12 +168,18 @@ GRAPHICS_MANIFEST = "rhmath-native-build.json"
 GRAPHICS_SOURCE = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_-]{0,79}\.(mp|asy)\Z")
 
 
-def graphics_plan(project, entry):
-    """Explicit opt-in prebuild, no arbitrary arguments or shell command."""
+INDEX_COMMANDS = {
+    "xindy-english": "texindy -L english -C utf8 -o %D %S",
+    "xindy-german-duden": "texindy -L german-duden -C utf8 -o %D %S",
+}
+
+
+def read_build_spec(project):
+    """Only fixed tools and predefined index modes are accepted."""
     manifest = project / GRAPHICS_MANIFEST
     raw = read_regular(manifest, 16 * 1024)
     if raw is None:
-        return []
+        return {"schema": 1, "graphics": [], "index": "makeindex"}
     def unique_pairs(pairs):
         obj = {}
         for key, value in pairs:
@@ -182,11 +188,23 @@ def graphics_plan(project, entry):
             obj[key] = value
         return obj
     spec = json.loads(raw.decode("utf-8"), object_pairs_hook=unique_pairs)
-    if (not isinstance(spec, dict) or set(spec) != {"schema", "graphics"}
-            or type(spec["schema"]) is not int or spec["schema"] != 1
-            or not isinstance(spec["graphics"], list) or len(spec["graphics"]) > 12):
-        raise ValueError("Invalid native graphics manifest schema")
-    if entry.parent != project:
+    if (not isinstance(spec, dict) or not {"schema"} <= set(spec)
+            or set(spec) - {"schema", "graphics", "index"}
+            or type(spec["schema"]) is not int or spec["schema"] != 1):
+        raise ValueError("Invalid native build manifest schema")
+    spec.setdefault("graphics", [])
+    spec.setdefault("index", "makeindex")
+    if not isinstance(spec["graphics"], list) or len(spec["graphics"]) > 12:
+        raise ValueError("Invalid native graphics list")
+    if not isinstance(spec["index"], str) or spec["index"] not in ("makeindex", *INDEX_COMMANDS):
+        raise ValueError("Unsupported native index mode")
+    return spec
+
+
+def graphics_plan(project, entry, spec=None):
+    """Explicit opt-in prebuild, no arbitrary arguments or shell command."""
+    spec = read_build_spec(project) if spec is None else spec
+    if spec["graphics"] and entry.parent != project:
         raise ValueError("Graphics prebuild requires root main file")
     steps, used = [], set()
     for row in spec["graphics"]:
@@ -212,6 +230,18 @@ def graphics_plan(project, entry):
             raise ValueError("Remove existing generated graphic: " + output)
         steps.append((tool, args, output))
     return steps
+
+
+def index_options(project, entry, spec):
+    mode = spec["index"]
+    if mode == "makeindex":
+        return []
+    if entry.parent != project:
+        raise ValueError("Xindy mode requires a root main file")
+    if any(p.suffix.lower() in {".idx", ".ind", ".ilg"} for p in project.rglob("*") if p.is_file()):
+        raise ValueError("Remove existing generated index files before Xindy compilation")
+    # The Perl expression is a constant from the server allowlist, never user code.
+    return ["-e", "$makeindex = '" + INDEX_COMMANDS[mode] + "';"]
 
 
 def validate_graphic(path, tool):
@@ -269,10 +299,12 @@ def compile_job(data, main, engine, timeout, versions, root, env):
     entry = unpack_project(data, project, main)
     fingerprint = project_fingerprint(project)
     texmf_count = configure_project_texmf(project, env)
-    steps = graphics_plan(project, entry)
+    spec = read_build_spec(project)
+    steps = graphics_plan(project, entry, spec)
+    index_args = index_options(project, entry, spec)
     # No host or user latexmk configuration, no shell escape, no network.
     # Native Lua and helpers still require a container isolation boundary.
-    args = ["latexmk", "-norc", ENGINES[engine], "-interaction=nonstopmode",
+    args = ["latexmk", "-norc", *index_args, ENGINES[engine], "-interaction=nonstopmode",
             "-halt-on-error", "-file-line-error", "-no-shell-escape",
             "-synctex=1", entry.name]
     capture = root / "build.log"
@@ -347,10 +379,18 @@ def compile_job(data, main, engine, timeout, versions, root, env):
     valid = bool(pdf and pdf.startswith(b"%PDF-") and b"%%EOF" in pdf[-2048:])
     text = (log or b"").decode("utf-8", "replace")
     review = not log or bool(re.search(r"Missing character:|undefined references|undefined citations|Citation[^\r\n]*undefined|Label\(s\) may have changed|Please (?:\(re\)run|rerun) Biber|Undefined control sequence|LaTeX Error:", text, re.I))
+    index_verified = False
+    if index_args and valid:
+        ind = read_regular(entry.with_suffix(".ind"), 4 * 1024 * 1024)
+        index_verified = bool(ind and b"\\begin{theindex}" in ind and b"\\item" in ind
+                              and build and re.search(rb"Running ['\"]texindy ", build))
+        if not index_verified:
+            review = True
     status = "timeout" if timed_out else "failed" if code != 0 or not valid else "review" if review else "compiled"
     result = {"schema": 2, "projectSha256": fingerprint, "engine": engine, "main": main, "status": status,
               "exitCode": code, "versions": versions, "pdfBytes": len(pdf) if valid else 0,
               "graphicsPrebuild": completed_tools, "privateTexmfFiles": texmf_count,
+              "indexMode": spec["index"], "xindyVerified": index_verified,
               "note": "Native compilation only; visual layout and mathematical correctness are not certified."}
     out = io.BytesIO()
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as archive:
