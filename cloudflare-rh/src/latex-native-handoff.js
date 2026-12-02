@@ -288,7 +288,7 @@ export const NATIVE_INDEX_MODES=['makeindex','xindy-english','xindy-german-duden
 const graphicSource=/^[A-Za-z0-9_][A-Za-z0-9_-]{0,79}\.(mp|asy|svg|eps)$/;
 const graphicTools=new Map([['mp','metapost'],['asy','asymptote'],['svg','svg-pdf'],['eps','eps-pdf']]);
 export function nativeGraphicRow(source){
- if(typeof source!=='string'||!graphicSource.test(source))throw Error('绘图源须为根目录 .mp/.asy/.svg/.eps 文件。');
+ if(typeof source!=='string'||!graphicSource.test(source))throw Error('绘图源须为主文件所在目录的 .mp/.asy/.svg/.eps 文件名。');
  return {source,tool:graphicTools.get(source.split('.').at(-1))};
 }
 export function nativeMintedReserved(name){return name.toLowerCase().split('/').some(p=>p==='.latexminted_config'||p.startsWith('_minted')||p.endsWith('.minted'))}
@@ -300,14 +300,20 @@ export function nativeEnvironmentLock(value){
 export function nativeBuildConfig(index,graphics,paths,main,glossaries=false,minted=false,tlpdbSha256=undefined){
  nativeEnvironmentLock(tlpdbSha256);
  if(typeof glossaries!=='boolean'||typeof minted!=='boolean'||!NATIVE_INDEX_MODES.includes(index)||!Array.isArray(graphics)||graphics.length>12)throw Error('原生构建配置不合法。');
+ if(!nativeMainPath(main))throw Error('原生构建主文件路径无效。');
+ const prefix=main.includes('/')?main.slice(0,main.lastIndexOf('/')+1):'';
+ const mainStem=main.split('/').at(-1).slice(0,-4).toLowerCase();
+ if(prefix&&index!=='makeindex')throw Error('Xindy 模式仍要求根目录主文件。');
+ if(prefix&&minted)throw Error('Minted 模式仍要求根目录主文件。');
  const known=new Set(paths),lower=new Set(paths.map(x=>x.toLowerCase())),stems=new Set();
  const rows=graphics.map(row=>{
-  if(!row||Object.keys(row).sort().join(',')!=='source,tool'||typeof row.source!=='string'||!graphicSource.test(row.source)||!known.has(row.source))throw Error('绘图源文件不存在或不合法。');
+  if(!row||Object.keys(row).sort().join(',')!=='source,tool'||typeof row.source!=='string'||!graphicSource.test(row.source)||!known.has(prefix+row.source))throw Error('绘图源文件不存在或不合法。');
   const [stem]=row.source.split('.'),{tool}=nativeGraphicRow(row.source);
-  if(!tool||row.tool!==tool||stems.has(stem.toLowerCase())||stem.toLowerCase()===main.replace(/\.tex$/i,'').toLowerCase())throw Error('绘图工具或文件名冲突：'+row.source);
+  if(!tool||row.tool!==tool||stems.has(stem.toLowerCase())||stem.toLowerCase()===mainStem)throw Error('绘图工具或文件名冲突：'+row.source);
   stems.add(stem.toLowerCase());
   const output=tool==='metapost'?stem+'-1.mps':stem+'.pdf';
-  if(lower.has(output.toLowerCase()))throw Error('请先移除已有生成图：'+output);
+  const target=(prefix+output).toLowerCase();
+  if(lower.has(target)||paths.some(p=>p.toLowerCase().startsWith(target+'/')))throw Error('请先移除已有生成图：'+prefix+output);
   return {tool,source:row.source};
  });
  if(index!=='makeindex'&&paths.some(x=>/\.(idx|ind|ilg)$/i.test(x)))throw Error('Xindy 模式要求先移除旧索引产物。');
@@ -762,6 +768,7 @@ export async function prepareNativeArchive(bytes,main,engine,hash=digest){
  const archive=inspectNativeLargeZip(bytes);
  const empty=new Uint8Array();
  nativeProjectCheck(archive.map(e=>[e.name,empty]),main,engine);
+ const paths=archive.map(e=>e.name);
  const rows=[];let total=0,minted=false,tlpdbSha256;
  for(const e of archive){
   const [[name,data]]=await extractArchive([e]);
@@ -770,7 +777,8 @@ export async function prepareNativeArchive(bytes,main,engine,hash=digest){
   if(name===NATIVE_MANIFEST){
    const spec=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(data));
    if(!spec||spec.schema!==1||Object.keys(spec).some(k=>!['schema','graphics','index','glossaries','minted','tlpdbSha256'].includes(k))||spec.minted!==undefined&&typeof spec.minted!=='boolean')throw Error('大型原生 ZIP 构建清单无效。');
-   minted=spec.minted===true;tlpdbSha256=nativeEnvironmentLock(spec.tlpdbSha256);
+   const config=nativeBuildConfig(Object.hasOwn(spec,'index')?spec.index:'makeindex',Object.hasOwn(spec,'graphics')?spec.graphics:[],paths,main,Object.hasOwn(spec,'glossaries')?spec.glossaries:false,Object.hasOwn(spec,'minted')?spec.minted:false,spec.tlpdbSha256);
+   minted=config.minted===true;tlpdbSha256=config.tlpdbSha256;
   }
  }
  if(minted&&engine==='latex-dvips')throw Error('原生 Minted 不支持传统 DVI 编译。');
