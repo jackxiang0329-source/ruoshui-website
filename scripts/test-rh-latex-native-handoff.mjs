@@ -492,3 +492,48 @@ for(const level of [0,6]){
  ])assert.throws(()=>move(fixture,op));
 }
 console.log('Large native structural file operations passed.');
+
+
+const {planNativeAttachments,appendNativeAttachments}=await import('../cloudflare-rh/src/latex-native-handoff.js');
+const attachmentFile=(name,data)=>({name,size:data.length,arrayBuffer:async()=>data.slice().buffer});
+const attachmentA=Uint8Array.from([0,255,13,42,128]);
+const attachmentB=enc.encode('中文附件\n');
+for(const level of [0,6]){
+ const baseZip=zipSync(Object.fromEntries(editEntries),{level});
+ const batch=[attachmentFile('图.pdf',attachmentA),attachmentFile('notes.txt',attachmentB)];
+ const plan=planNativeAttachments(baseZip,'main.tex','xelatex',batch,'appendix');
+ assert.deepEqual(plan.paths,['appendix/图.pdf','appendix/notes.txt']);
+ assert.equal(plan.addedSize,attachmentA.length+attachmentB.length);
+ const appended=await appendNativeAttachments(baseZip,'main.tex','xelatex',batch,'appendix');
+ assert.equal(appended.length,plan.zipSize);
+ const resultRows=new Map(await extractEditedZip(getZipRows(appended)));
+ assert.deepEqual(resultRows.get('appendix/图.pdf'),attachmentA);
+ assert.deepEqual(resultRows.get('appendix/notes.txt'),attachmentB);
+ for(const [name,data] of editEntries)assert.deepEqual(resultRows.get(name),data);
+ const sourceRows=new Map(getZipRows(baseZip).map(e=>[e.name,e]));
+ for(const e of getZipRows(appended))if(sourceRows.has(e.name))assert.deepEqual(e.compressed,sourceRows.get(e.name).compressed);
+ const expectedRows=[...editEntries,['appendix/图.pdf',attachmentA],['appendix/notes.txt',attachmentB]];
+ assert.equal((await prepareNativeArchive(appended,'main.tex','xelatex',hash)).expected.projectSha256,await nativeFingerprint(expectedRows,hash));
+ assert.equal(openNativeArchive(baseZip).files.length,editEntries.length);
+ for(const [files,prefix] of [
+  [[attachmentFile('main.tex',attachmentB)],''],
+  [[attachmentFile('MAIN.tex',attachmentB)],''],
+  [[attachmentFile('main.pdf',attachmentA)],''],
+  [[attachmentFile('rhmath-native-build.json',attachmentB)],''],
+  [[attachmentFile('x.aux',attachmentB)],''],
+  [[attachmentFile('../x',attachmentB)],''],
+  [[attachmentFile('x.pdf',attachmentA)],'../figures'],
+  [[attachmentFile('x.pdf',attachmentA)],'main.tex'],
+  [[attachmentFile('a.pdf',attachmentA),attachmentFile('A.pdf',attachmentA)],'figures'],
+  [[attachmentFile('x.pdf',attachmentA)],'texmf/fonts/opentype/local'],
+  [[{name:'oversized.bin',size:64*1024*1024+1}],''],
+  [[{name:'large.bin',size:22*1024*1024}],'']
+ ])assert.throws(()=>planNativeAttachments(baseZip,'main.tex','xelatex',files,prefix));
+ await assert.rejects(()=>appendNativeAttachments(baseZip,'main.tex','xelatex',[
+  batch[0],{name:'bad.bin',size:5,arrayBuffer:async()=>new Uint8Array(1).buffer}
+ ],'appendix'),/大小/);
+ await assert.rejects(()=>appendNativeAttachments(baseZip,'main.tex','xelatex',[
+  batch[0],{name:'bad.bin',size:5,arrayBuffer:async()=>{throw Error('read failed')}}
+ ],'appendix'),/read failed/);
+}
+console.log('Large native attachment batch admission and preservation passed.');
