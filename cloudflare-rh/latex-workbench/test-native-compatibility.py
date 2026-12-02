@@ -305,6 +305,9 @@ def compile_and_check(image, label, engine, data, tokens, pages=None, main="main
             if label.startswith("prebuild-"):
                 tool = label.removeprefix("prebuild-").removeprefix("nested-")
                 assert [x["tool"] for x in result["graphicsPrebuild"]] == [tool], result
+                if tool == "metapost":
+                    assert not any(x["path"].rsplit("/", 1)[-1].lower() in ("mpost.mp", "plain.mp")
+                                   and x["kind"] in ("project", "generated") for x in deps["entries"]), deps
                 if label.startswith("prebuild-nested-"):
                     outputs = {"svg-pdf": "book/diagram.pdf", "eps-pdf": "book/curve.pdf", "asymptote": "book/curve.pdf", "metapost": "book/curve-1.mps"}
                     assert result["graphicsPrebuild"][0]["output"] == outputs[tool], result
