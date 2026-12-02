@@ -486,6 +486,7 @@ runfiles size=20
             (fonts / "Probe.otf").write_bytes(b"fixture only")
             (fonts / "readme.txt").write_bytes(b"not a font")
             (fonts / "alias.otf").symlink_to(fonts / "Probe.otf")
+            (fonts / "broken.otf").symlink_to(fonts / "absent.otf")
             raw = ("/private/system/Probe.ttf\t0\tProbe Family\tRegular\n"
                    "/private/system/Probe.ttf\t1\tProbe Family\tBold\n"
                    "/private/system/Probe.ttf\t0\tProbe Family\tRegular\n"
@@ -493,7 +494,8 @@ runfiles size=20
                    "/private/system/Bad.otf\tbad\tBad\tRegular\n"
                    "invalid\n").encode("utf-8")
             report = font_catalog(str(root), raw)
-            self.assertEqual(report["texliveFiles"], ["fonts/opentype/public/probe/Probe.otf"])
+            self.assertEqual(report["texliveFiles"], ["fonts/opentype/public/probe/Probe.otf",
+                                                      "fonts/opentype/public/probe/alias.otf"])
             self.assertEqual(report["texliveOmitted"], 0)
             self.assertEqual(report["fontconfigOmitted"], 2)
             self.assertEqual(len(report["fontconfigFaces"]), 3)
