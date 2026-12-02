@@ -15,6 +15,7 @@ on:
       - 'cloudflare-rh/latex-workbench/test_native_bridge.py'
       - 'cloudflare-rh/latex-workbench/test-native-browser.py'
       - 'cloudflare-rh/src/latex-native-handoff.js'
+      - 'scripts/test-rh-latex-native-handoff.mjs'
       - 'cloudflare-rh/latex-workbench/test_native_job.py'
       - 'cloudflare-rh/latex-workbench/Dockerfile.native'
       - '.github/workflows/rhmath-native-2026-job.yml'
@@ -131,6 +132,7 @@ jobs:
         with:
           version: 10
       - run: pnpm install --frozen-lockfile
+      - run: node scripts/test-rh-latex-native-handoff.mjs
       - run: node scripts/build-rh-latex.mjs dist-rh-latex
       - name: Real local browser to native container acceptance
         run: |
