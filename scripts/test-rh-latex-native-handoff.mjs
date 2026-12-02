@@ -602,3 +602,42 @@ assert.equal(sourceLineRange('x',2),null);
 assert.equal(sourceLineRange('x',0),null);
 assert.equal(largeReversePoint(largeSyncLocations.points,1,0,0),null);
 console.log('Large project snapshot SyncTeX mapping passed.');
+
+
+const {createSyncIndex}=await import('../cloudflare-rh/latex-workbench/quick/synctex.mjs');
+const stressSyncPoints=Array.from({length:150000},(_,i)=>({
+ path:'chapters/c'+Math.floor(i/750)+'.tex',line:Math.floor((i%750)/3)+1,
+ page:Math.floor(i/150)+1,x:40+(i%15)*36,y:80+Math.floor((i%150)/15)*48,kind:['h','g','x'][i%3]
+}));
+const stressSyncIndex=createSyncIndex(stressSyncPoints);
+assert.equal(stressSyncIndex.size,150000);
+assert.equal(stressSyncIndex.fileCount,200);
+assert.equal(stressSyncIndex.pageCount,1000);
+for(let i=0;i<1000;i++){
+ const p=stressSyncPoints[(i*7919)%stressSyncPoints.length];
+ assert.equal(stressSyncIndex.forward(p.path,p.line),largeForwardPoint(stressSyncPoints,p.path,p.line));
+}
+for(let i=0;i<1000;i++){
+ const p=stressSyncPoints[(i*7907)%stressSyncPoints.length],x=p.x+(i%11)-5,y=p.y+(i%9)-4,r=[1,12,26,32,80,500][i%6];
+ assert.equal(stressSyncIndex.reverse(p.page,x,y,r),largeReversePoint(stressSyncPoints,p.page,x,y,r));
+}
+const tieSyncPoints=[
+ {path:'a.tex',line:1,page:1,x:33,y:32,kind:'h'},
+ {path:'a.tex',line:1,page:1,x:31,y:32,kind:'g'},
+ {path:'a.tex',line:1,page:2,x:32,y:32,kind:'x'},
+ {path:'a.tex',line:1,page:3,x:32,y:32,kind:'x'}
+];
+const tieSyncIndex=createSyncIndex(tieSyncPoints);
+assert.equal(tieSyncIndex.forward('a.tex',1),tieSyncPoints[2]);
+assert.equal(tieSyncIndex.reverse(1,32,32),tieSyncPoints[0]);
+assert.equal(tieSyncIndex.reverse(1,32,32,1),null);
+assert.equal(tieSyncIndex.reverse(4,32,32),null);
+assert.equal(tieSyncIndex.reverse(1,32,32,0),null);
+assert.equal(tieSyncIndex.forward('a.tex',2),null);
+assert.equal(tieSyncIndex.reverse(1,32,32,Infinity),tieSyncPoints[0]);
+assert.equal(createSyncIndex([]).size,0);
+assert.throws(()=>createSyncIndex([...stressSyncPoints,stressSyncPoints[0]]),/超限/);
+assert.throws(()=>createSyncIndex([{...tieSyncPoints[0],x:NaN}]),/无效/);
+const parsedLargeIndex=createSyncIndex(largeSyncLocations.points);
+for(const path of largeSyncLocations.paths)assert.equal(parsedLargeIndex.forward(path,2),largeForwardPoint(largeSyncLocations.points,path,2));
+console.log('SyncTeX indexed query parity: 150000 points, 1000 pages, 200 files.');
