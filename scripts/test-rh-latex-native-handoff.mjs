@@ -176,6 +176,12 @@ assert.throws(()=>validateNativeResult(depEntries(depReport,{...depInfo,entries:
 for(const path of ['../a.sty','/etc/passwd','a:b','a//b'])assert.throws(()=>validateNativeResult(depEntries({...depReport,entries:[{kind:'project',path},depReport.entries[1]]}),expected),/依赖记录/);
 assert.throws(()=>validateNativeResult(depEntries({...depReport,entries:[depReport.entries[0],depReport.entries[0]]}),expected),/依赖记录/);
 assert.throws(()=>validateNativeResult(depEntries({...depReport,missing:['/secret']}),expected),/缺失文件/);
+for(const path of ['../secret','chapters/../secret','C:/secret','chapters//a.tex','a\\b','a/','a/.','/secret'])
+ assert.throws(()=>validateNativeResult(depEntries({...depReport,missing:[path]}),expected),/缺失文件/);
+const nestedMissing=['bib/refs.bib','chapters/缺失.tex','figures/chart.pdf'];
+assert.deepEqual(validateNativeResult(depEntries({...depReport,missing:nestedMissing},{...depInfo,missing:3}),expected).dependencies.missing,nestedMissing);
+assert.throws(()=>validateNativeResult(depEntries({...depReport,missing:['bib/refs.bib','bib/refs.bib']},{...depInfo,missing:2}),expected),/缺失文件/);
+
 console.log('Native recorder dependency evidence validation passed.');
 
 
