@@ -502,3 +502,16 @@ python3 cloudflare-rh/latex-workbench/native_environment.py --image rhmath-nativ
 在原生宏包管理与版本比较面板导入 JSON（8 MiB 上限，最多 32768 个记录），查询名称、修订号和分类，每页 100 项。先将旧镜像目录设为比较基准，再导入候选镜像报告；比较新增、移除、修订号升高/降低及仅分类变化，显示镜像 ID 与数据库 SHA-256 是否相同，明细最多 100 项。包含 Scheme、Collection 等元数据条目，并非纯宏包数量。修订号不是 CTAN 语义版本，目录不证明文件存在、完整性或实际排版兼容。仅内存查询，不上传、不进入工程 ZIP、无自动安装、更新、回滚或服务器管理权限。旧报告的比较不能替代独立实编验收与管理员环境锁。
 
 本轮本机 Python 手工复制已提交的 package_catalog 函数并执行 9 项合成断言通过；从仓库直接提取网页目录函数，在隔离 JavaScript 执行环境使用 ASCII 编码替代实现及合成数据执行 12 项断言通过（不验证真实 UTF-8 解码、浏览器或整仓测试）。本机 Debian TeX 环境未找到官方安装 TLPDB，且无 Docker，无法实编 2026。CI 新增真实镜像目录导出、与环境锁指纹对照、核心宏包存在性及浏览器导入、搜索、比较基准与清除测试，尚待运行确认。生产未更新。
+
+### 候选宏包环境验收与人工回退
+
+保留现役镜像和其环境锁，以不同本地标签构建候选镜像；原生 Dockerfile 支持管理员指定已审查的不可变 TeX Live 基础镜像摘要。不要在正在服务的容器内运行 tlmgr，也不要覆盖现役标签。以下命令只审查已存在的本地镜像，不下载、不安装、不切换：
+
+```sh
+python3 cloudflare-rh/latex-workbench/native_candidate.py --previous rhmath-native-previous --candidate rhmath-native-candidate > candidate-plan.json
+python3 cloudflare-rh/latex-workbench/native_candidate.py --previous rhmath-native-previous --candidate rhmath-native-candidate --run-matrix > candidate-acceptance.json
+```
+
+退出码 3 表示仅生成未运行矩阵的比较计划；2 表示宏包移除、修订号降低或分类变化阻断；0 表示实际兼容矩阵通过、两份环境锁复核一致，可进入人工审查（并不激活）。其他审计异常或矩阵失败返回非零，不输出通过报告。工具保留两份完整环境锁、变化计数及每类最多 100 个名称。校验目录与镜像 ID、TLPDB SHA-256 一致，要求数学、中文、字体、文献与绘图核心包记录。分类变化和修订变化可同时计数。兼容矩阵现在支持 --image，固定使用不可变本地 ID；通过后仍须独立核验浏览器、生产网络、安全及实际稿件，并由管理员保存 candidate 锁后人工启动对应镜像。回退使用 previous 锁及 retained image ID 启动原服务，切换前必须结束任务并确认容器清理。报告不是签名或自动部署授权。
+
+CI 增加候选审查策略单测、真实镜像自比较（只读计划），兼容矩阵 workflow 通过后保留环境验收 JSON 30 天。CI 自比较不是两个不同版本之间的升级验证。本轮实际执行本机 Python 独立复现核心函数的 8 个模拟测试方法通过（含子场景）；未执行整仓测试。当前环境无 Docker，真实 2026 容器验收、不同镜像之间的升级验证与生产部署尚未完成。没有自动安装、更新、回退或服务重启。
