@@ -7,7 +7,7 @@ import stat
 import tempfile
 import unittest
 import zipfile
-from native_job import unpack_project, safe_path, read_regular, job_environment, project_fingerprint, graphics_plan, validate_graphic
+from native_job import unpack_project, safe_path, read_regular, job_environment, project_fingerprint, graphics_plan, validate_graphic, tds_file, configure_project_texmf
 
 def bundle(entries):
     out = io.BytesIO()
@@ -46,7 +46,7 @@ class JobTests(unittest.TestCase):
                 self.unpack([("main.tex", b"a"), *entries])
 
     def test_stale_outputs(self):
-        for name in ("main.pdf", "main.aux", "main.log", "main.fdb_latexmk", "main.synctex.gz"):
+        for name in ("main.pdf", "main.aux", "main.log", "main.fdb_latexmk", "main.synctex.gz", "main.run.xml", "main.SYNCTEX.GZ"):
             with self.assertRaises(ValueError):
                 self.unpack([("main.tex", b"a"), (name, b"old")])
 
@@ -110,6 +110,30 @@ class JobTests(unittest.TestCase):
             validate_graphic(root / "diagram.pdf", "asymptote")
             with self.assertRaises(ValueError):
                 validate_graphic(root / "curve.mp", "metapost")
+
+    def test_private_texmf(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = pathlib.Path(d)
+            env = {"TEXMFHOME": "/private/home"}
+            self.assertEqual(configure_project_texmf(root, env), 0)
+            self.assertEqual(env["TEXMFHOME"], "/private/home")
+            for name in ("texmf/tex/latex/rhmath/rhmathprobe.sty",
+                         "texmf/bibtex/bib/rhmath/refs.bib",
+                         "texmf/fonts/opentype/rhmath/probe.otf"):
+                path = root / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(b"test")
+                self.assertTrue(tds_file(name))
+            self.assertEqual(configure_project_texmf(root, env), 3)
+            self.assertEqual(env["TEXMFHOME"], str(root / "texmf"))
+            for name in ("texmf/ls-R", "texmf/web2c/texmf.cnf", "texmf/scripts/run.py",
+                         "texmf/tex/latex/run.sh", "texmf/fonts/opentype/a.exe"):
+                with self.assertRaises(ValueError):
+                    tds_file(name)
+            bad = root / "texmf" / "ls-R"
+            bad.write_text("stale", encoding="ascii")
+            with self.assertRaises(ValueError):
+                configure_project_texmf(root, env)
 
     def test_read_regular(self):
         with tempfile.TemporaryDirectory() as d:

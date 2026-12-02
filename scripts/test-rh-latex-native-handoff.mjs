@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {zipSync} from 'fflate';
-import {nativeProjectCheck,nativeFingerprint,validateNativeResult,readNativeResult,nativeLocalOrigin,probeNativeLocal,compileNativeLocal,cancelNativeLocal,nativeLocalStatus,nativeCacheScope,createNativeCache} from '../cloudflare-rh/src/latex-native-handoff.js';
+import {nativeTdsFile,nativeProjectCheck,nativeFingerprint,validateNativeResult,readNativeResult,nativeLocalOrigin,probeNativeLocal,compileNativeLocal,cancelNativeLocal,nativeLocalStatus,nativeCacheScope,createNativeCache} from '../cloudflare-rh/src/latex-native-handoff.js';
 const enc=new TextEncoder(),hash=async bytes=>createHash('sha256').update(bytes).digest('hex');
 const main=['main.tex',enc.encode('abc')],entries=[main,['章节.tex',enc.encode('x')]];
 assert.equal(await nativeFingerprint([main],hash),await hash(enc.encode('RHMath-native-project-v1\n6d61696e2e746578:3:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad\n')));
@@ -77,3 +77,9 @@ assert.equal(createNativeCache(22).store(scope,expected,zipped,validateNativeRes
 assert.equal(cache.store(scope,expected,zipped,validateNativeResult(result({...meta,status:'review'}),expected),{reusable:true,warnings:[]}),false);
 assert.throws(()=>nativeProjectCheck([...entries,['main.run.xml',enc.encode('x')]],'main.tex','xelatex'));
 console.log('Native exact-result session cache, force, scope and quality gate passed.');
+
+for(const name of ['texmf/tex/latex/rhmath/p.sty','texmf/bibtex/bst/rhmath/p.bst','texmf/fonts/opentype/rhmath/p.otf'])assert.equal(nativeTdsFile(name),true);
+assert.equal(nativeTdsFile('figures/p.pdf'),false);
+for(const name of ['texmf','texmf/ls-R','texmf/web2c/texmf.cnf','texmf/scripts/p.py','texmf/tex/latex/p.sh'])assert.throws(()=>nativeTdsFile(name));
+nativeProjectCheck([...entries,['texmf/tex/latex/rhmath/p.sty',enc.encode('test')]],'main.tex','xelatex');
+assert.throws(()=>nativeProjectCheck([...entries,['texmf/web2c/texmf.cnf',enc.encode('test')]],'main.tex','xelatex'));

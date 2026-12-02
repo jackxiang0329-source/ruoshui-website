@@ -118,6 +118,36 @@ end.
                     "rhmath-native-build.json": json.dumps({"schema": 1, "graphics": [{"tool": tool, "source": name}]})})
 
 
+
+def private_texmf_fixture(image):
+    # Use font bytes from the already audited image, not an external download.
+    font = subprocess.check_output(["docker", "run", "--rm", "--network", "none",
+                                    "--entrypoint", "kpsewhich", image, "texgyretermes-regular.otf"],
+                                   text=True, timeout=30).strip()
+    if not font.startswith("/usr/local/texlive/2026/") or not font.endswith("/texgyretermes-regular.otf"):
+        raise RuntimeError("Expected installed TeX Gyre font in TeX Live 2026")
+    font_data = subprocess.check_output(["docker", "run", "--rm", "--network", "none",
+                                         "--entrypoint", "cat", image, font], timeout=30)
+    if not font_data.startswith(b"OTTO") or len(font_data) > 8 * 1024 * 1024:
+        raise RuntimeError("Invalid OTF fixture")
+    tex = r"""\documentclass{article}
+\usepackage{fontspec}
+\usepackage{rhmath-private-probe}
+\setmainfont[Path=texmf/fonts/opentype/rhmath/]{rhmath-test.otf}
+\begin{document}
+\RHMathPrivateMarker
+\cite{knuth}
+\bibliographystyle{plain}
+\bibliography{rhmath-private-refs}
+\end{document}
+"""
+    style = r"\ProvidesPackage{rhmath-private-probe}\newcommand{\RHMathPrivateMarker}{RHMathPrivatePackageFontMarker}"
+    return archive({"main.tex": tex,
+                    "texmf/tex/latex/rhmath/rhmath-private-probe.sty": style,
+                    "texmf/bibtex/bib/rhmath/rhmath-private-refs.bib": REFS,
+                    "texmf/fonts/opentype/rhmath/rhmath-test.otf": font_data})
+
+
 def stress_fixture():
     entries = {}
     chapters = []
@@ -154,6 +184,10 @@ def compile_and_check(image, label, engine, data, tokens, pages=None):
                 raise RuntimeError(str(result) + "\n" + log[:6000] + "\n...\n" + log[-6000:])
             if label.startswith("prebuild-"):
                 assert [x["tool"] for x in result["graphicsPrebuild"]] == [label.removeprefix("prebuild-")], result
+            if label.startswith("private-texmf-"):
+                assert result["privateTexmfFiles"] == 3, result
+                log = z.read("main.log").decode("utf-8", "replace")
+                assert "rhmath-private-probe.sty" in log and "rhmath-test" in log, log[-5000:]
             pdf = z.read("main.pdf")
             text = subprocess.check_output(["pdftotext", "-enc", "UTF-8", "-", "-"], input=pdf, timeout=90).decode("utf-8")
             compact = "".join(text.split())
@@ -198,6 +232,10 @@ def main():
     for tool in ("metapost", "asymptote"):
         attempt("prebuild-"+tool, lambda tool=tool: compile_and_check(
             image, "prebuild-"+tool, "pdflatex", prebuild_fixture(tool), ("RHMathPrebuildMarker",)))
+    for engine in ("xelatex", "lualatex"):
+        attempt("private-texmf-"+engine, lambda engine=engine: compile_and_check(
+            image, "private-texmf-"+engine, engine, private_texmf_fixture(image),
+            ("RHMathPrivatePackageFontMarker", "TheTeXbook")))
     attempt("1000-page-book", lambda: compile_and_check(image, "1000-page-book", "xelatex", stress_fixture(),
             ("RHMathPage001-01", "RHMathPage050-05", "RHMathPage100-10"), pages=1000))
     if failures:

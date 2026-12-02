@@ -67,7 +67,7 @@ def unpack_project(data, root, main):
             if entry.file_size > MAX_FILE or total + entry.file_size > MAX_TOTAL:
                 raise ValueError("ZIP expansion limit exceeded")
             # Never trust a supplied PDF/log or build state as evidence of a fresh compile.
-            if Path(name).suffix.lower() in {".aux", ".log", ".fls", ".fdb_latexmk", ".synctex", ".toc", ".xdv", ".bcf", ".run.xml"} or name.endswith(".synctex.gz"):
+            if Path(name).suffix.lower() in {".aux", ".log", ".fls", ".fdb_latexmk", ".synctex", ".toc", ".xdv", ".bcf", ".run.xml"} or name.lower().endswith((".synctex.gz", ".run.xml")):
                 raise ValueError("Remove generated build state before compiling: " + name)
             target = root / name
             target.parent.mkdir(parents=True, exist_ok=True)
@@ -220,11 +220,55 @@ def validate_graphic(path, tool):
         raise ValueError("Native graphic missing or wrong format: " + path.name)
 
 
+
+# Limited project-owned TeX Directory Structure. No global install or tlmgr
+# changes, scripts directory, generated filename database or web2c config.
+TDS_RULES = {
+    "tex": {".tex", ".sty", ".cls", ".def", ".cfg", ".clo", ".fd", ".ldf", ".bbx", ".cbx", ".lbx", ".tikz", ".lua"},
+    "bibtex/bib": {".bib"},
+    "bibtex/bst": {".bst"},
+    "fonts/opentype": {".otf"},
+    "fonts/truetype": {".ttf", ".ttc"},
+    "fonts/type1": {".pfb", ".pfa"},
+    "fonts/tfm": {".tfm"},
+    "fonts/vf": {".vf"},
+    "fonts/enc": {".enc"},
+    "fonts/map": {".map"},
+}
+
+
+def tds_file(name):
+    if not name.startswith("texmf/"):
+        return False
+    relative = name[len("texmf/"):]
+    for prefix, suffixes in TDS_RULES.items():
+        if relative.startswith(prefix + "/") and Path(relative).suffix.lower() in suffixes:
+            return True
+    raise ValueError("Unsupported private TEXMF file: " + name)
+
+
+def configure_project_texmf(project, env):
+    tree = project / "texmf"
+    if not tree.exists():
+        return 0
+    if not tree.is_dir():
+        raise ValueError("texmf must be a directory")
+    count = 0
+    for path in tree.rglob("*"):
+        if path.is_file():
+            tds_file(path.relative_to(project).as_posix())
+            count += 1
+    if count:
+        env["TEXMFHOME"] = str(tree)
+    return count
+
+
 def compile_job(data, main, engine, timeout, versions, root, env):
     project = root / "project"
     project.mkdir()
     entry = unpack_project(data, project, main)
     fingerprint = project_fingerprint(project)
+    texmf_count = configure_project_texmf(project, env)
     steps = graphics_plan(project, entry)
     # No host or user latexmk configuration, no shell escape, no network.
     # Native Lua and helpers still require a container isolation boundary.
@@ -236,6 +280,9 @@ def compile_job(data, main, engine, timeout, versions, root, env):
     completed_tools = []
     deadline = time.monotonic() + timeout
     with capture.open("wb") as output, capture.open("rb") as live:
+        if texmf_count:
+            output.write(f"[RHMath private TEXMF: {texmf_count} project files]\n".encode("ascii"))
+            output.flush()
         emitted = 0
         limit = 2 * 1024 * 1024
         def mirror():
@@ -303,7 +350,7 @@ def compile_job(data, main, engine, timeout, versions, root, env):
     status = "timeout" if timed_out else "failed" if code != 0 or not valid else "review" if review else "compiled"
     result = {"schema": 2, "projectSha256": fingerprint, "engine": engine, "main": main, "status": status,
               "exitCode": code, "versions": versions, "pdfBytes": len(pdf) if valid else 0,
-              "graphicsPrebuild": completed_tools,
+              "graphicsPrebuild": completed_tools, "privateTexmfFiles": texmf_count,
               "note": "Native compilation only; visual layout and mathematical correctness are not certified."}
     out = io.BytesIO()
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as archive:

@@ -70,7 +70,7 @@ jobs:
       - name: Start isolated loopback service
         run: |
           docker compose up -d latex
-          curl --fail --silent --show-error --retry 30 --retry-delay 2 --retry-connrefused --max-time 10 "$LATEX_TEST_ORIGIN/texlyre/rhmath-quick/" >/dev/null
+          curl --fail --silent --show-error --retry 30 --retry-delay 2 --retry-all-errors --retry-connrefused --max-time 10 "$LATEX_TEST_ORIGIN/texlyre/rhmath-quick/" >/dev/null
       - name: Verify HTTP runtime assets
         run: python3 test-browser.py --mode assets
       - name: Install browser test dependencies

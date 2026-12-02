@@ -325,3 +325,6 @@ schema 2 结果中的 main.synctex.gz 仍原样保留在结果 ZIP；网页安�
 受信任本机工程根目录可显式添加 rhmath-native-build.json，例如：
     {"schema":1,"graphics":[{"tool":"metapost","source":"curve.mp"},{"tool":"asymptote","source":"diagram.asy"}]}
 预处理在 latexmk 前执行，同一隔离容器、同一 600 秒编译总预算，仍禁用 TeX shell escape；不允许自定义命令/参数，不接收路径穿越或既有生成图覆盖。最多 12 个步骤，根目录 ASCII 文件名；MetaPost 使用 --restricted，源稿需设置 outputtemplate := "%j-%c.mps"; 并生成 stem-1.mps；Asymptote 使用 -safe -noV -f pdf，生成 stem.pdf。LaTeX 源码通过 graphicx 引用明确输出名。图形文件在本次容器内生成，原工程不被修改；manifest 和源码均纳入工程摘要，步骤输出写入真实构建日志与结果清单 graphicsPrebuild。若工具未安装、返回错误或没有生成对应格式则失败，不将旧图误作结果。图形能力需新镜像/新版 worker，不能在 WASM 或公网直接调用；不是完整的内联 asymptote/自动 mpost 依赖发现，也不开放任意脚本。新增两个真实绘图预编译样例与 manifest 策略测试，原生兼容矩阵由 7 增至 9 组，实际测试待确认。修复此前分阶段工作流 run 标量 YAML 语法错误；仍需 Actions 实际验证。
+
+### 工程私有 TEXMF 与字体依赖
+原生编译接受根目录 texmf/ 私有 TDS 子树，编译前按允许目录与扩展名检查，成功时仅为当前隔离任务设置 TEXMFHOME；不修改 TeX Live 全局目录，不运行 tlmgr 或生成全局字体缓存。支持 tex/ 中的宏包/类/定义/TeX 及 Lua 源、bibtex/bib 与 bst、fonts/opentype、truetype、type1、tfm、vf、enc、map；拒绝 web2c、scripts、ls-R、任意可执行文件等非允许结构。自定义字体优先用 fontspec 的明确 Path 和文件名，不承诺系统字体注册或自动安装缺失字体。输入仍全量哈希，结果记录 privateTexmfFiles。新增 XeLaTeX/LuaLaTeX 使用独立 .sty、BibTeX 数据与从审计镜像取出的 OTF 文件联合实编验收，未分发字体或新增外部下载。此前九组（含 MetaPost、Asymptote）运行 46789467628 全部通过，本轮扩大为十一组，新增两组尚待 CI。修复 staged 启动 curl 在连接重置时不重试的问题。

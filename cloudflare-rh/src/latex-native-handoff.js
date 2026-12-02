@@ -5,6 +5,20 @@ const engines=new Set(['pdflatex','xelatex','lualatex']);
 const limits=new Map([['result.json',64*1024],['main.log',16*MiB],['build.log',16*MiB],['main.pdf',64*MiB],['main.synctex.gz',16*MiB]]);
 const hex=bytes=>Array.from(bytes,x=>x.toString(16).padStart(2,'0')).join('');
 const digest=async bytes=>hex(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)));
+const tdsRules=new Map([
+ ['tex',new Set(['tex','sty','cls','def','cfg','clo','fd','ldf','bbx','cbx','lbx','tikz','lua'])],
+ ['bibtex/bib',new Set(['bib'])],['bibtex/bst',new Set(['bst'])],
+ ['fonts/opentype',new Set(['otf'])],['fonts/truetype',new Set(['ttf','ttc'])],
+ ['fonts/type1',new Set(['pfb','pfa'])],['fonts/tfm',new Set(['tfm'])],
+ ['fonts/vf',new Set(['vf'])],['fonts/enc',new Set(['enc'])],['fonts/map',new Set(['map'])]
+]);
+export function nativeTdsFile(name){
+ if(name==='texmf')throw Error('texmf 必须是目录。');
+ if(!name.startsWith('texmf/'))return false;
+ const relative=name.slice(6),extension=relative.split('.').at(-1).toLowerCase();
+ for(const [prefix,extensions] of tdsRules)if(relative.startsWith(prefix+'/')&&extensions.has(extension))return true;
+ throw Error('不支持的工程私有 TEXMF 文件：'+name);
+}
 export function nativeProjectCheck(entries,main,engine){
  if(!engines.has(engine)||!/^[A-Za-z0-9_][A-Za-z0-9_.-]{0,230}\.tex$/.test(main))throw Error('原生编译需明确引擎及 ASCII 根目录 .tex 主文件。');
  if(!entries.some(([name])=>name===main))throw Error('原生工程缺少主文件。');
@@ -12,6 +26,7 @@ export function nativeProjectCheck(entries,main,engine){
  for(const [name,bytes] of entries){
   if(typeof name!=='string'||name.normalize('NFC')!==name||!(bytes instanceof Uint8Array)||names.has(name.toLowerCase()))throw Error('原生工程文件无效或重名。');
   names.add(name.toLowerCase());
+  nativeTdsFile(name);
   if(!name||name.startsWith('/')||/[\x00-\x1f\x7f\\:*?"<>|]/.test(name)||encoder.encode(name).length>512||name.split('/').length>20||name.split('/').some(p=>!p||p==='.'||p==='..'||/[. ]$/.test(p)||encoder.encode(p).length>240))throw Error('原生工程路径无效：'+name);
   if(/\.(?:aux|log|fls|fdb_latexmk|synctex|toc|xdv|bcf)$/i.test(name)||/\.(?:synctex\.gz|run\.xml)$/i.test(name)||name===main.replace(/\.tex$/,'.pdf'))throw Error('请先移除陈旧编译产物：'+name);
  }
