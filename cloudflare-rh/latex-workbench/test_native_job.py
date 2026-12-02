@@ -8,7 +8,7 @@ import stat
 import tempfile
 import unittest
 import zipfile
-from native_job import unpack_project, safe_path, read_regular, job_environment, project_fingerprint, graphics_plan, validate_graphic, tds_file, configure_project_texmf, read_build_spec, index_options, auxiliary_record, glossary_preflight, glossary_inputs, glossary_outputs, classic_pipeline_options, classic_pipeline_verified, minted_reserved, minted_options, minted_verified, configure_engine_read_policy, dependency_record, missing_file_names
+from native_job import unpack_project, safe_path, read_regular, job_environment, project_fingerprint, graphics_plan, validate_graphic, tds_file, configure_project_texmf, read_build_spec, index_options, auxiliary_record, glossary_preflight, glossary_inputs, glossary_outputs, classic_pipeline_options, classic_pipeline_verified, minted_reserved, minted_options, minted_verified, configure_engine_read_policy, dependency_record, missing_file_names, package_inventory, installed_tlpdb
 
 def bundle(entries):
     out = io.BytesIO()
@@ -330,6 +330,49 @@ class JobTests(unittest.TestCase):
             manifest.write_text('{"schema":1,"glossaries":"yes"}', encoding="utf-8")
             with self.assertRaises(ValueError):
                 read_build_spec(root)
+
+    def test_package_inventory(self):
+        entries = [
+            {"kind": "project", "path": "main.tex"},
+            {"kind": "texlive", "path": "tex/latex/base/article.cls"},
+            {"kind": "texlive", "path": "tex/latex/amsmath/amsmath.sty"},
+            {"kind": "texlive", "path": "tex/latex/common.sty"},
+            {"kind": "texlive", "path": "tex/latex/unknown.sty"},
+        ]
+        db = b"""name scheme-full
+category Scheme
+revision 80000
+
+name latex
+category Package
+revision 80101
+runfiles size=10
+ texmf-dist/tex/latex/base/article.cls
+ texmf-dist/tex/latex/common.sty
+
+name amsmath
+category Package
+revision 80202
+docfiles size=1
+ texmf-dist/tex/latex/unknown.sty
+runfiles size=20
+ texmf-dist/tex/latex/amsmath/amsmath.sty
+ texmf-dist/tex/latex/common.sty
+"""
+        inv = package_inventory(db, entries)
+        self.assertEqual(inv["status"], "available")
+        self.assertEqual(inv["packages"], [
+            {"name": "amsmath", "revision": 80202, "files": [2]},
+            {"name": "latex", "revision": 80101, "files": [1]}])
+        self.assertEqual(inv["unmapped"], 1)
+        self.assertEqual(inv["ambiguous"], 1)
+        self.assertEqual(len(inv["tlpdbSha256"]), 64)
+        self.assertNotEqual(package_inventory(db.replace(b"80202", b"80203"), entries)["tlpdbSha256"], inv["tlpdbSha256"])
+        for invalid in (None, b"\xff", b"name latex\nrevision 2\n", db + b"\nname latex\nrevision 2\n"):
+            unavailable = package_inventory(invalid, entries)
+            self.assertEqual(unavailable["status"], "unavailable")
+            self.assertEqual(unavailable["unmapped"], 4)
+            self.assertIsNone(unavailable["tlpdbSha256"])
 
     def test_dependency_record(self):
         project = pathlib.Path("/work/example/project")

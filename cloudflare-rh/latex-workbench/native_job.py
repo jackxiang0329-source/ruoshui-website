@@ -530,6 +530,101 @@ def texdist_path(root, env):
     return None
 
 
+TLPDB_LIMIT = 64 * 1024 * 1024
+PACKAGE_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.+-]{0,127}\Z")
+
+
+def installed_tlpdb(root, env):
+    # Snapshot the trusted local database before any project files are extracted.
+    # No remote repository query, no tlmgr install, no access to user paths.
+    try:
+        p = subprocess.run(["kpsewhich", "-var-value=TEXMFROOT"], cwd=root, env=env,
+                           stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=15, check=True)
+        name = p.stdout.decode("utf-8").strip()
+        if not name.startswith("/") or name == "/" or any(ord(ch) < 32 for ch in name):
+            return None
+        return read_regular(Path(name) / "tlpkg" / "texlive.tlpdb", TLPDB_LIMIT)
+    except (OSError, ValueError, UnicodeError, subprocess.SubprocessError):
+        return None
+
+
+def package_inventory(raw, entries):
+    """Map recorder paths to exact installed TLPDB runfile ownership.
+    Revision numbers identify TeX Live package revisions, not CTAN versions.
+    Ambiguous paths are retained as ambiguous, never guessed.
+    """
+    wanted = {"texmf-dist/" + e["path"]: i for i, e in enumerate(entries) if e["kind"] == "texlive"}
+    result = {"status": "unavailable", "tlpdbSha256": None, "packages": [],
+              "unmapped": len(wanted), "ambiguous": 0}
+    if not raw or len(raw) > TLPDB_LIMIT:
+        return result
+    try:
+        text = raw.decode("utf-8")
+    except UnicodeDecodeError:
+        return result
+    owners = {}
+    known_revisions = {}
+    name = revision = None
+    runfiles = False
+    matches = set()
+    def finish():
+        if name is None or revision is None:
+            return
+        if name in known_revisions and known_revisions[name] != revision:
+            raise ValueError("Conflicting package revisions")
+        known_revisions[name] = revision
+        for index in matches:
+            owners.setdefault(index, set()).add((name, revision))
+    try:
+        for line in io.StringIO(text):
+            line = line.rstrip("\r\n")
+            if not line:
+                finish()
+                name = revision = None
+                runfiles = False
+                matches.clear()
+                continue
+            if line.startswith("name "):
+                finish()
+                name = line[5:]
+                revision = None
+                runfiles = False
+                matches.clear()
+                if not PACKAGE_NAME.fullmatch(name):
+                    raise ValueError("Invalid package name")
+            elif line.startswith("revision "):
+                value = line[9:]
+                if not re.fullmatch(r"[0-9]{1,9}", value):
+                    raise ValueError("Invalid package revision")
+                revision = int(value)
+            elif line.startswith(" "):
+                if runfiles:
+                    # Runfiles use the full distribution-relative path.
+                    path = line[1:]
+                    if path in wanted:
+                        matches.add(wanted[path])
+            else:
+                runfiles = line == "runfiles" or line.startswith("runfiles ")
+        finish()
+    except ValueError:
+        return result
+    if "scheme-full" not in known_revisions:
+        return result
+    grouped = {}
+    ambiguous = 0
+    for index, choices in owners.items():
+        if len(choices) != 1:
+            ambiguous += 1
+            continue
+        owner = next(iter(choices))
+        grouped.setdefault(owner, []).append(index)
+    result.update(status="available", tlpdbSha256=hashlib.sha256(raw).hexdigest(),
+                  packages=[{"name": n, "revision": r, "files": sorted(indices)}
+                            for (n, r), indices in sorted(grouped.items())],
+                  ambiguous=ambiguous, unmapped=len(wanted) - len(owners))
+    return result
+
+
 def missing_file_names(log):
     names = set()
     for match in re.finditer(r"File [\x60']([^'\r\n]{1,240})' not found", (log or b"").decode("utf-8", "replace")):
@@ -545,6 +640,7 @@ def missing_file_names(log):
 
 def compile_job(data, main, engine, timeout, versions, root, env):
     texdist = texdist_path(root, env)
+    tlpdb = installed_tlpdb(root, env)
     project = root / "project"
     project.mkdir()
     entry = unpack_project(data, project, main)
@@ -684,12 +780,16 @@ def compile_job(data, main, engine, timeout, versions, root, env):
         recorder = None
     dependencies = dependency_record(recorder, project, entry.parent, texdist, original_paths)
     dependencies["missing"] = missing_file_names(log)
+    inventory = package_inventory(tlpdb, dependencies["entries"])
+    dependencies["packageInventory"] = inventory
     dependency_bytes = json.dumps(dependencies, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
     if len(dependency_bytes) > 1024 * 1024:
         raise RuntimeError("Dependency report exceeds limit")
     dependency_info = {"entries": len(dependencies["entries"]), "recorder": dependencies["recorder"],
                        "externalInputs": dependencies["externalInputs"], "omitted": dependencies["omitted"],
-                       "missing": len(dependencies["missing"])}
+                       "missing": len(dependencies["missing"]),
+                       "packages": len(inventory["packages"]), "packageStatus": inventory["status"],
+                       "tlpdbSha256": inventory["tlpdbSha256"]}
     result = {"schema": 2, "projectSha256": fingerprint, "engine": engine, "main": main, "status": status,
               "exitCode": code, "versions": versions, "pdfBytes": len(pdf) if valid else 0,
               "classicPipelineVerified": bool(pipeline_verified),

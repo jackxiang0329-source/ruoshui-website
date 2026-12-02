@@ -369,3 +369,8 @@ schema 2 结果中的 main.synctex.gz 仍原样保留在结果 ZIP；网页安�
 ## 原生 TeX 实际依赖记录
 
 所有原生引擎显式开启 recorder。结果 ZIP 新增 dependencies.json：从最后一轮 `.fls` 的 INPUT 行去重、区分上传工程、工程内生成文件及 TeX Live texmf-dist 相对路径；其他绝对路径仅计数，不读取记录指向的文件。最多 1024 项、源记录 2 MiB、报告 1 MiB；无记录/解码失败标为 unavailable；日志中符合固定 File ... not found 格式的安全文件名最多 64 项。浏览器校验报告、计数、路径和重复项并支持直接下载，旧结果仍可导入。不是包名/版本锁定清单，不能覆盖 Biber、外部工具、早期编译轮次或真实系统访问的全部记录；原生原始日志仍可能含绝对路径。本机实际 TeX Live 2025/dev pdfLaTeX 多文件样例的 recorder 解析出 17 项、4 个外部路径计数、0 项省略，核对 article.cls、amsmath.sty、主文件、章节文件及 main.aux；另验证路径脱敏、去重、非法编码和上限。2026 完整容器与浏览器仍待验收。
+
+
+## 安装宏包修订号与环境指纹
+
+原生任务在解包前从官方安装版 TEXMFROOT/tlpkg/texlive.tlpdb 只读快照（64 MiB 上限），将最后一轮 recorder 中的 texmf-dist 文件与安装数据库 runfiles 精确关联。dependencies.json 的 packageInventory 记录 TeX Live 宏包名、revision、关联的依赖条目索引、无法归属/多重归属数量及原始安装数据库 SHA-256。不是 CTAN 版本号，也不是可恢复的锁文件；不安装或更新宏包、不联网查询、不哈希所有宏包文件。无可信安装数据库或不含 scheme-full 时明确 unavailable，保留文件级依赖。旧协议兼容。浏览器核验索引、归属数量、修订号和摘要一致性。真实 2026 兼容矩阵要求安装数据库存在并核对已加载宏包；本机 Debian 2025/dev 无官方 TLPDB，故仅能验证模拟数据库及前端逻辑，不能声称已完成正式 2026 实编。

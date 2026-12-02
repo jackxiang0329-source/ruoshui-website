@@ -272,6 +272,14 @@ def compile_and_check(image, label, engine, data, tokens, pages=None):
             assert {"kind": "project", "path": "main.tex"} in deps["entries"], deps
             assert any(x["kind"] == "texlive" and x["path"].endswith(".cls") for x in deps["entries"]), deps
             assert all(not x["path"].startswith("/") for x in deps["entries"]), deps
+            inventory = deps["packageInventory"]
+            assert inventory["status"] == "available", inventory
+            assert re.fullmatch(r"[a-f0-9]{64}", inventory["tlpdbSha256"]), inventory
+            assert result["dependencyRecord"]["tlpdbSha256"] == inventory["tlpdbSha256"], result
+            assert inventory["packages"], inventory
+            assert all(x["revision"] > 0 for x in inventory["packages"]), inventory
+            if label.startswith("graphics-bibtex-"):
+                assert {"latex", "amsmath"} <= {x["name"] for x in inventory["packages"]}, inventory
             if label == "1000-page-book":
                 assert {"kind": "project", "path": "chapters/chapter100.tex"} in deps["entries"], deps
             if label == "classic-pstricks-eps":

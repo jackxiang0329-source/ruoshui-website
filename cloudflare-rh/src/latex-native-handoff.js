@@ -46,6 +46,23 @@ export async function nativeFingerprint(entries,hash=digest){
 function dependencyPath(path){
  return typeof path==='string'&&path.length>0&&path.normalize('NFC')===path&&!path.startsWith('/')&&!/[\x00-\x1f\x7f\\:*?"<>|]/.test(path)&&encoder.encode(path).length<=512&&path.split('/').length<=20&&path.split('/').every(p=>p&&p!=='.'&&p!=='..'&&!/[. ]$/.test(p)&&encoder.encode(p).length<=240);
 }
+export function validatePackageInventory(r,info){
+ const inv=r.packageInventory,hasInfo=['packages','packageStatus','tlpdbSha256'].some(k=>Object.hasOwn(info,k));
+ if(inv===undefined&&!hasInfo)return null;
+ const n=r.entries.filter(e=>e.kind==='texlive').length;
+ const count=x=>Number.isSafeInteger(x)&&x>=0&&x<=n;
+ if(!inv||!['available','unavailable'].includes(inv.status)||!Array.isArray(inv.packages)||inv.packages.length>n||!count(inv.unmapped)||!count(inv.ambiguous))throw Error('原生宏包归属记录无效。');
+ const names=new Set(),indices=new Set();
+ for(const p of inv.packages){
+  if(!p||typeof p.name!=='string'||!/^[A-Za-z0-9][A-Za-z0-9_.+-]{0,127}$/.test(p.name)||names.has(p.name)||!Number.isSafeInteger(p.revision)||p.revision<0||p.revision>999999999||!Array.isArray(p.files)||!p.files.length||p.files.length>n)throw Error('原生宏包修订记录无效。');
+  names.add(p.name);
+  for(const i of p.files){if(!Number.isSafeInteger(i)||i<0||i>=r.entries.length||r.entries[i].kind!=='texlive'||indices.has(i))throw Error('原生宏包文件关联无效。');indices.add(i);}
+ }
+ if(indices.size+inv.unmapped+inv.ambiguous!==n)throw Error('原生宏包归属数量不一致。');
+ if(inv.status==='available'?(typeof inv.tlpdbSha256!=='string'||!(/^[a-f0-9]{64}$/).test(inv.tlpdbSha256)):(inv.tlpdbSha256!==null||inv.packages.length||inv.ambiguous||inv.unmapped!==n))throw Error('原生安装数据库指纹无效。');
+ if(info.packages!==inv.packages.length||info.packageStatus!==inv.status||info.tlpdbSha256!==inv.tlpdbSha256)throw Error('原生宏包清单与结果不一致。');
+ return inv;
+}
 export function validateDependencyReport(bytes,info){
  if(!bytes||!info||typeof info!=='object'||bytes.length>MiB)throw Error('原生依赖记录缺少清单或数据。');
  let r;try{r=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes))}catch{throw Error('原生依赖记录 JSON 无效。')}
@@ -59,6 +76,7 @@ export function validateDependencyReport(bytes,info){
  if(r.missing.some(x=>!dependencyPath(x)||x.includes('/'))||new Set(r.missing).size!==r.missing.length)throw Error('原生缺失文件记录无效。');
  if(r.recorder==='unavailable'&&(r.entries.length||r.externalInputs||r.omitted))throw Error('原生依赖记录状态矛盾。');
  if(info.entries!==r.entries.length||info.recorder!==r.recorder||info.externalInputs!==r.externalInputs||info.omitted!==r.omitted||info.missing!==r.missing.length)throw Error('原生依赖记录与清单不一致。');
+ validatePackageInventory(r,info);
  return r;
 }
 export function validateNativeResult(entries,expected){

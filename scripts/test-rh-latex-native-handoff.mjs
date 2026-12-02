@@ -169,3 +169,19 @@ for(const path of ['../a.sty','/etc/passwd','a:b','a//b'])assert.throws(()=>vali
 assert.throws(()=>validateNativeResult(depEntries({...depReport,entries:[depReport.entries[0],depReport.entries[0]]}),expected),/依赖记录/);
 assert.throws(()=>validateNativeResult(depEntries({...depReport,missing:['/secret']}),expected),/缺失文件/);
 console.log('Native recorder dependency evidence validation passed.');
+
+
+const packageReport={...depReport,packageInventory:{status:'available',tlpdbSha256:'a'.repeat(64),packages:[{name:'latex',revision:80101,files:[1]}],unmapped:0,ambiguous:0}};
+const packageInfo={...depInfo,packages:1,packageStatus:'available',tlpdbSha256:'a'.repeat(64)};
+assert.equal(validateNativeResult(depEntries(packageReport,packageInfo),expected).dependencies.packageInventory.packages[0].revision,80101);
+for(const changed of [
+ {...packageReport.packageInventory,tlpdbSha256:'bad'},
+ {...packageReport.packageInventory,packages:[{name:'latex',revision:80101,files:[0]}]},
+ {...packageReport.packageInventory,packages:[{name:'latex',revision:80101,files:[1,1]}]},
+ {...packageReport.packageInventory,unmapped:1},
+ {...packageReport.packageInventory,packages:[{name:'../latex',revision:80101,files:[1]}]},
+])assert.throws(()=>validateNativeResult(depEntries({...packageReport,packageInventory:changed},packageInfo),expected),/原生/);
+assert.throws(()=>validateNativeResult(depEntries(packageReport,depInfo),expected),/宏包/);
+const unavailableInventory={status:'unavailable',tlpdbSha256:null,packages:[],unmapped:1,ambiguous:0};
+assert.equal(validateNativeResult(depEntries({...depReport,packageInventory:unavailableInventory},{...depInfo,packages:0,packageStatus:'unavailable',tlpdbSha256:null}),expected).dependencies.packageInventory.status,'unavailable');
+console.log('Native installed package revision evidence passed.');
