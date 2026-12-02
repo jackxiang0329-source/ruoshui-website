@@ -17,7 +17,8 @@ from urllib.parse import urlsplit
 MAX_INPUT = 22 * 1024 * 1024
 MAX_OUTPUT = 124 * 1024 * 1024
 ENGINES = {"pdflatex", "xelatex", "lualatex", "latex-dvips"}
-MAIN = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,230}\.tex\Z")
+# Same ASCII relative entry policy as browser nativeMainPath; bounded header.
+MAIN = re.compile(r"(?=.{1,512}\Z)(?:[A-Za-z0-9_](?:[A-Za-z0-9_.-]{0,238}[A-Za-z0-9_-])?/){0,19}[A-Za-z0-9_][A-Za-z0-9_.-]{0,230}\.tex\Z")
 IMAGE = re.compile(r"sha256:[a-f0-9]{64}\Z")
 API = "/rhmath-native/compile"
 JOB_ID = re.compile(r"[a-f0-9]{32}\Z")
