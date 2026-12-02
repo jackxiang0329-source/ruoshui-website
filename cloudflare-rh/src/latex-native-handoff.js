@@ -1,5 +1,5 @@
 // Local native-job handoff. SHA-256 binds content, not the identity of the producer.
-import {inspectArchive,extractArchive} from './latex-zip-safe.js';
+import {inspectArchive,extractArchive,zipCrc32} from './latex-zip-safe.js';
 const MiB=1024*1024,encoder=new TextEncoder();
 const engines=new Set(['pdflatex','xelatex','lualatex','latex-dvips']);
 const limits=new Map([['result.json',64*1024],['main.log',16*MiB],['build.log',16*MiB],['main.pdf',64*MiB],['main.synctex.gz',16*MiB],['auxiliary.zip',9*MiB],['dependencies.json',MiB]]);
@@ -595,4 +595,69 @@ export async function prepareNativeArchive(bytes,main,engine,hash=digest){
  if(minted&&engine==='latex-dvips')throw Error('原生 Minted 不支持传统 DVI 编译。');
  const projectSha256=await hash(encoder.encode('RHMath-native-project-v1\n'+rows.sort().join('')));
  return {expected:{main,engine,projectSha256,minted,tlpdbSha256},files:archive.length,bytes:total};
+}
+
+
+// Edits are bounded, in-memory overlays. Rebuilding keeps the original
+// compressed streams for unchanged files, without inflating the whole project.
+export const NATIVE_LARGE_EDIT_LIMIT=8*MiB;
+function largeEditable(path,size){
+ return path!==NATIVE_MANIFEST&&nativeLargeTextPath.test(path)&&size<=NATIVE_LARGE_TEXT_LIMIT;
+}
+const normalizedLargeText=s=>s.replace(/\r\n?/g,'\n');
+function checkLargePatches(archive,patches){
+ if(!(patches instanceof Map)||patches.size>NATIVE_ARCHIVE_FILES)throw Error('大型工程修改集合无效。');
+ const entries=new Map(archive.map(e=>[e.name,e]));
+ let total=0,expanded=archive.reduce((n,e)=>n+e.size,0);
+ for(const [path,data] of patches){
+  const e=entries.get(path);
+  if(!e||!largeEditable(path,e.size)||!(data instanceof Uint8Array)||data.length>NATIVE_LARGE_TEXT_LIMIT)throw Error('大型工程修改路径或大小无效。');
+  new TextDecoder('utf-8',{fatal:true}).decode(data);
+  total+=data.length;expanded+=data.length-e.size;
+ }
+ if(total>NATIVE_LARGE_EDIT_LIMIT||expanded>100*MiB)throw Error('大型工程修改超过 8 MiB 或解压总量超过 100 MiB。');
+}
+export async function stageNativeArchiveText(catalog,patches,path,text){
+ const file=catalog.files.find(f=>f.path===path);
+ if(!file||!largeEditable(path,file.size)||typeof text!=='string'||text.length>NATIVE_LARGE_TEXT_LIMIT)throw Error('仅可修改 1 MiB 内的现有 UTF-8 源码（构建清单除外）。');
+ const original=await catalog.readText(path),data=encoder.encode(normalizedLargeText(text));
+ if(data.length>NATIVE_LARGE_TEXT_LIMIT)throw Error('修改后源码超过 1 MiB。');
+ const next=new Map(patches);
+ if(normalizedLargeText(original)===normalizedLargeText(text))next.delete(path);
+ else next.set(path,data);
+ let size=0,total=catalog.total;
+ for(const [name,value] of next){
+  const f=catalog.files.find(row=>row.path===name);
+  if(!f||!largeEditable(name,f.size)||!(value instanceof Uint8Array)||value.length>NATIVE_LARGE_TEXT_LIMIT)throw Error('大型工程修改集合无效。');
+  size+=value.length;total+=value.length-f.size;
+ }
+ if(size>NATIVE_LARGE_EDIT_LIMIT||total>100*MiB)throw Error('大型工程修改超过 8 MiB 或解压总量超过 100 MiB。');
+ return next;
+}
+export function rebuildNativeArchive(bytes,patches){
+ const archive=inspectNativeLargeZip(bytes);
+ checkLargePatches(archive,patches);
+ if(!patches.size)return bytes;
+ const rows=archive.map(e=>{
+  const modified=patches.get(e.name),name=encoder.encode(e.name);
+  return {name,method:modified?0:e.method,data:modified??e.compressed,
+   size:modified?modified.length:e.size,crc:modified?zipCrc32(modified):e.crc};
+ });
+ const localSize=rows.reduce((n,r)=>n+30+r.name.length+r.data.length,0);
+ const centralSize=rows.reduce((n,r)=>n+46+r.name.length,0);
+ if(localSize+centralSize+22>NATIVE_ARCHIVE_LIMIT)throw Error('修改后 ZIP 超过 22 MiB；请减少修改或附件。');
+ const out=new Uint8Array(localSize+centralSize+22),view=new DataView(out.buffer);
+ const w16=(p,n)=>view.setUint16(p,n,true),w32=(p,n)=>view.setUint32(p,n,true);
+ let l=0,c=localSize;
+ for(const r of rows){
+  w32(l,0x04034b50);w16(l+4,20);w16(l+6,0x800);w16(l+8,r.method);w16(l+12,33);
+  w32(l+14,r.crc);w32(l+18,r.data.length);w32(l+22,r.size);w16(l+26,r.name.length);
+  out.set(r.name,l+30);out.set(r.data,l+30+r.name.length);
+  w32(c,0x02014b50);w16(c+4,20);w16(c+6,20);w16(c+8,0x800);w16(c+10,r.method);w16(c+14,33);
+  w32(c+16,r.crc);w32(c+20,r.data.length);w32(c+24,r.size);w16(c+28,r.name.length);w32(c+42,l);
+  out.set(r.name,c+46);
+  l+=30+r.name.length+r.data.length;c+=46+r.name.length;
+ }
+ w32(c,0x06054b50);w16(c+8,rows.length);w16(c+10,rows.length);w32(c+12,centralSize);w32(c+16,localSize);
+ return out;
 }
