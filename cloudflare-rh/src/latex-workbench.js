@@ -50,7 +50,7 @@ const example=String.raw`\documentclass[11pt,a4paper]{article}
 const mdExample='# 数学研究札记\n\n对于任意实数 $a,b$，有\n\n$$\n2ab\\le a^2+b^2.\n$$\n\n**证明：** 由 $(a-b)^2\\ge0$ 展开即得。';
 let nativeResultUrl=null;
 const nativeCache=createNativeCache();
-let nativeBaseline=null;
+let nativeBaseline=null,chapterPdf=null,chapterArchive=null;
 let files=new Map(),active=null,pdfUrl=null,pdfFile=null,logText='',logDownloadText='',editing=null,pendingZip=null,pendingProfile=null,ioBusy=false,handoff=null;
 const projectHistory=createProjectHistory();let historyCurrent=null,historyRestoring=false;
 const controls=['mode','engine','template','mainFile','source','example','saveDraft','restoreDraft','clearDraft','openMain','extras','directory','clearFiles','compile','downloadSource','downloadTex','importZip','zipMain','applyZip','discardZip','exportZip','exportCompileZip','exportAdvancedZip','newFile','newPath','dependencyText','saveDependency','closeDependency','autoSave','previewMode','findQuery','replaceQuery','findNext','replaceAll','snippetChoice','insertSnippet','outlineList','goLine','goLineButton','starterChoice','loadStarter','projectCheck','checkpointName','checkpointList','checkpointSave','checkpointLoad','checkpointCompare','checkpointDelete','checkpointRefresh','syntaxEnabled','runtimeCheck','runtimeDeepCheck','assistEnabled','assistList','assistApply','assistClose','lintButton','projectQuery','projectFind','projectIndex','projectReplacement','projectReplace','projectUndo','historyUndo','historyRedo','autoCompile','forceCompile','importFolder','folderKeepRoot','folderPrefix','fileFilter','fileTarget','fileNewPath','fileMove','fileCopy','fileMoveRefs','downloadRuntimeReport','liveHighlight','includeProfile','restoreProfile','clearHandoff','isolatedCompile','nativeExport','nativeImport','nativeToken','nativeRun','nativeChapterRun','nativeChapterPath','nativeEngine','nativeReuse','nativeForce','nativeClearCache','nativeConfigLoad','nativeConfigSave','nativeIndexMode','nativeGraphics','nativeGlossaries','nativeMinted','nativeEnvironmentLock','privateNativeRun','privateNativeToken'];
@@ -103,7 +103,7 @@ function clearResult(){
  if(pdfUrl)URL.revokeObjectURL(pdfUrl);pdfUrl=null;pdfFile=null;
  logText='';logDownloadText='';$('retryReport').textContent='';$('engineTrace').textContent='';$('nativeBuildLog').textContent='';$('logLimitInfo').textContent='';$('compileAdvice').replaceChildren();$('diagnostics').replaceChildren();$('diagnosticSummary').textContent='';$('log').textContent='暂无日志。';$('downloadLog').disabled=true;
 }
-function invalidate(group=null){trackProjectHistory(group);$('checkpointDiff').textContent='';clearReplacementUndo();editGeneration++;idleCompile.cancel();clearIndex();$('projectNotes').replaceChildren();clearResult();status(active&&!active.probe?'正在编译旧快照；当前稿件有新修改，旧结果不会覆盖新稿件。':'稿件或项目已更新，请重新编译。旧 PDF 仅可在上次成功结果区下载。');scheduleSave();editor?.refresh()}
+function invalidate(group=null){resetChapterPreview();trackProjectHistory(group);$('checkpointDiff').textContent='';clearReplacementUndo();editGeneration++;idleCompile.cancel();clearIndex();$('projectNotes').replaceChildren();clearResult();status(active&&!active.probe?'正在编译旧快照；当前稿件有新修改，旧结果不会覆盖新稿件。':'稿件或项目已更新，请重新编译。旧 PDF 仅可在上次成功结果区下载。');scheduleSave();editor?.refresh()}
 function showAdvice(error,log,engineTrace=''){const root=$('compileAdvice');root.replaceChildren();for(const item of compileAdvice(error,log,engineTrace)){const li=document.createElement('li');li.textContent=item.text;root.append(li)}}
 function showLog(s,compiledDoc,error=''){
  const output=engineReport(error,s);logText=output.log;logDownloadText=output.download;$('log').textContent=output.preview;$('downloadLog').disabled=!logDownloadText;
@@ -702,11 +702,10 @@ function showNativeChanges(scope,expected,snapshot){
  for(const row of diff.rows){const li=document.createElement('li');li.textContent=({added:'新增',modified:'修改',removed:'删除'}[row.change])+' '+row.path+'（'+(row.observed?'上次 TeX 已记录':'上次未记录')+'）';fragment.append(li)}
  $('nativeChangeRows').replaceChildren(fragment);
 }
-$('nativeEngine').onchange=()=>{nativeCache.clear();clearNativeBaseline();clearResult();$('nativeCacheInfo').textContent='原生引擎已修改，已清除复用记录。';status('原生引擎已更新，请重新编译。')};
+$('nativeEngine').onchange=()=>{resetChapterPreview();nativeCache.clear();clearNativeBaseline();clearResult();$('nativeCacheInfo').textContent='原生引擎已修改，已清除复用记录。';status('原生引擎已更新，请重新编译。')};
 $('nativeToken').addEventListener('input',()=>{nativeCache.clear();clearNativeBaseline();$('nativeCacheInfo').textContent='本机会话已变更，已清除复用记录。'});
 $('nativeReuse').onchange=()=>{if(!$('nativeReuse').checked){nativeCache.clear();clearNativeBaseline();}$('nativeCacheInfo').textContent=$('nativeReuse').checked?'已开启相同输入复用（仅当前页面）。':'已关闭并清除复用记录。'};
 $('nativeClearCache').onclick=()=>{nativeCache.clear();clearNativeBaseline();$('nativeCacheInfo').textContent='已清除原生复用记录；当前 PDF 不受影响。'};
-let chapterPdf=null,chapterArchive=null;
 function resetChapterPreview(){
  chapterPdf=null;chapterArchive=null;
  $('nativeChapterPdf').disabled=true;$('nativeChapterArchive').disabled=true;
