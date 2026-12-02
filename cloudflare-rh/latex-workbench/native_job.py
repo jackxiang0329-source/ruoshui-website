@@ -379,8 +379,10 @@ GLOSSARY_SUFFIXES = {".glo", ".gls", ".glg", ".acn", ".acr", ".alg", ".ist", ".x
 def glossary_preflight(project, entry, enabled):
     if not enabled:
         return
-    if entry.parent != project:
-        raise ValueError("Glossaries mode requires a root main file")
+    # makeglossaries and latexmk both run in entry.parent. Keep the
+    # whole-project stale-state check even for a nested main file.
+    if not entry.is_relative_to(project):
+        raise ValueError("Glossaries entry must remain inside project")
     if any(p.suffix.lower() in GLOSSARY_SUFFIXES for p in project.rglob("*") if p.is_file()):
         raise ValueError("Remove existing glossary outputs and generated styles before compiling")
 
