@@ -20,7 +20,7 @@ import {runtimeProbe,runRuntimeCases,probeWasm,PINNED_MANIFEST_SHA256} from './l
 import {extractProbePdfText} from './latex-probe-pdf.js';
 import {compileAdvice,needsArphic,runCompileAttempts} from './latex-diagnose.js';
 import {engineReport,logExcerpt} from './latex-log.js';
-import {nativeProjectCheck,nativeFingerprint,nativeFileSnapshot,compareNativeSnapshots,readNativeResult,nativeLocalOrigin,probeNativeLocal,compileNativeLocal,cancelNativeLocal,nativeLocalStatus,nativeCacheIdentity,nativeCacheScope,createNativeCache,NATIVE_MANIFEST,nativeBuildConfig,nativeDependencySummary,nativeGraphicRow,nativeEnvironmentLock,privateNativeOrigin,probePrivateNative,privateNativeRequest,probePrivateChunks,privateUploadMetadata,privateUploadRequest,sendPrivateChunks,retryPrivateNative,submitPrivateNativeOnce,PrivateNativeHttpError,privateNativeCacheIdentity,privateNativeCacheScope,parseNativeFontCatalog,searchNativeFonts,FONT_CATALOG_MAX_BYTES,nativeFontSample,nativeFontCoverage,nativeChapterPreview,nativeChapterEvidence,PACKAGE_CATALOG_MAX_BYTES,parseNativePackageCatalog,nativeMissingPackageReview,searchNativePackages,compareNativePackageCatalogs,prepareNativeArchive,NATIVE_ARCHIVE_LIMIT,openNativeArchive,searchNativeArchiveFiles,stageNativeArchiveText,rebuildNativeArchive,mutateNativeArchive,planNativeAttachments,appendNativeAttachments,planNativeReferenceMove} from './latex-native-handoff.js';
+import {nativeProjectCheck,nativeFingerprint,nativeFileSnapshot,compareNativeSnapshots,readNativeResult,nativeLocalOrigin,probeNativeLocal,compileNativeLocal,cancelNativeLocal,nativeLocalStatus,nativeCacheIdentity,nativeCacheScope,createNativeCache,NATIVE_MANIFEST,nativeBuildConfig,nativeManifestConfig,nativeDependencySummary,nativeGraphicRow,nativeEnvironmentLock,privateNativeOrigin,probePrivateNative,privateNativeRequest,probePrivateChunks,privateUploadMetadata,privateUploadRequest,sendPrivateChunks,retryPrivateNative,submitPrivateNativeOnce,PrivateNativeHttpError,privateNativeCacheIdentity,privateNativeCacheScope,parseNativeFontCatalog,searchNativeFonts,FONT_CATALOG_MAX_BYTES,nativeFontSample,nativeFontCoverage,nativeChapterPreview,nativeChapterEvidence,PACKAGE_CATALOG_MAX_BYTES,parseNativePackageCatalog,nativeMissingPackageReview,searchNativePackages,compareNativePackageCatalogs,prepareNativeArchive,NATIVE_ARCHIVE_LIMIT,openNativeArchive,searchNativeArchiveFiles,stageNativeArchiveText,rebuildNativeArchive,mutateNativeArchive,planNativeAttachments,appendNativeAttachments,planNativeReferenceMove} from './latex-native-handoff.js';
 import {searchProject,indexProject,planLiteralReplacement,canUndoProjectReplacement} from './latex-index.js';
 import {planTeX,linkedEngineInfo} from './latex-source-plan.js';
 import {importCandidates,importSelection} from './latex-import-plan.js';
@@ -672,11 +672,9 @@ async function nativeSnapshot(){
  const entries=[[p.name,enc.encode(p.doc)],...await Promise.all([...files].map(async([name,file])=>[name,new Uint8Array(await file.arrayBuffer())]))];
  nativeProjectCheck(entries,p.name,p.engine);
  const manifest=entries.find(([name])=>name===NATIVE_MANIFEST)?.[1];
- let minted=false,tlpdbSha256;
- if(manifest){if(manifest.length>16384)throw Error('构建清单超过 16 KiB。');const spec=JSON.parse(decoder.decode(manifest));if(spec?.minted!==undefined&&typeof spec.minted!=='boolean')throw Error('Minted 构建选项必须为布尔值。');minted=spec?.minted===true;tlpdbSha256=nativeEnvironmentLock(spec?.tlpdbSha256);}
- if(minted){if(!['pdflatex','xelatex','lualatex'].includes(p.engine))throw Error('原生 Minted 支持 pdfLaTeX / XeLaTeX / LuaLaTeX，请明确选择。');nativeBuildConfig('makeindex',[],entries.map(([name])=>name),p.name,false,true);}
+ const config=nativeManifestConfig(manifest,entries.map(([name])=>name),p.name,p.engine);
  const snapshot=await nativeFileSnapshot(entries);
- return {p,entries,snapshot,expected:{main:p.name,engine:p.engine,projectSha256:snapshot.projectSha256,minted,tlpdbSha256}};
+ return {p,entries,snapshot,expected:{main:p.name,engine:p.engine,projectSha256:snapshot.projectSha256,...config}};
 }
 $('nativeExport').onclick=async()=>{
  if(active||ioBusy)return;ioBusy=true;setBusy(true);
@@ -1032,7 +1030,7 @@ $('privateNativeRecover').onclick=()=>void privateJournalAction(async()=>{
     signal.throwIfAborted();
     download(bytes,'rhmath-recovered-'+pending.jobId.slice(0,12)+'.zip','application/zip');
     releaseAllowed=true;
-    $('privateNativeInfo').textContent='原任务结果已核验并独立下载；当前编辑器不变。'+(pending.expected.minted===undefined?' 旧版记录未保存 Minted 配置或环境锁定条件；请保留原稿并重新核验，不能视为完整环境复核。':'');
+    $('privateNativeInfo').textContent='原任务结果已核验并独立下载；当前编辑器不变。'+((pending.expected.minted===undefined||pending.expected.index===undefined||pending.expected.glossaries===undefined)?' 旧版记录可能缺少构建配置或环境锁定条件；请保留原稿并重新核验，不能视为完整构建复核。':'');
    }
   }else releaseAllowed=true;
  }catch(e){
