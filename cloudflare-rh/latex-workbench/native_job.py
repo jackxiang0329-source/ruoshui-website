@@ -816,7 +816,7 @@ def needs_final_review(log):
     return not log or bool(FINAL_REVIEW.search(log.decode("utf-8", "replace")))
 
 
-def compile_job(data, main, engine, timeout, versions, root, env):
+def compile_job(data, main, engine, timeout, versions, root, env, *, internal_seed=None):
     # Relative monotonic time only. Startup audit, upload, and ZIP compression
     # are outside this measurement; no timestamps or host paths are exported.
     started = time.monotonic_ns()
@@ -835,6 +835,22 @@ def compile_job(data, main, engine, timeout, versions, root, env):
     glossary_preflight(project, entry, spec["glossaries"])
     read_policy = configure_engine_read_policy(engine, entry.parent, env)
     shell_options = minted_options(project, entry, engine, spec["minted"], env)
+    # Only the administrator-only comparison mode passes state generated in
+    # this disposable container; normal network jobs always use None.
+    if internal_seed:
+        from native_seed import seed_from_result, seed_fingerprint
+        # Revalidate allowed paths and byte limits at the point of use.
+        seed_zip = io.BytesIO()
+        with zipfile.ZipFile(seed_zip, "w", zipfile.ZIP_STORED) as archive:
+            for name, data in internal_seed.items():
+                archive.writestr(name, data)
+        checked = seed_from_result(seed_zip.getvalue(), original_paths, main)
+        if checked != internal_seed:
+            raise ValueError("Unexpected internal seed path")
+        for name, data in checked.items():
+            target = project / safe_path(name)
+            with target.open("xb") as stream:
+                stream.write(data)
     # No project latexmk rc, unrestricted shell escape or network. Minted is
     # explicit and restricted to latexminted. Container isolation is mandatory.
     args = ["latexmk", "-norc", *index_args, *classic_pipeline_options(entry, engine), ENGINES[engine], "-interaction=nonstopmode",
@@ -1002,6 +1018,11 @@ def compile_job(data, main, engine, timeout, versions, root, env):
               "indexMode": spec["index"], "xindyVerified": index_verified, "auxiliaryRecord": aux_info,
               "glossariesEnabled": spec["glossaries"], "glossariesVerified": glossary_verified, "glossaryRuns": glossary_runs,
               "note": "Native compilation only; visual layout and mathematical correctness are not certified."}
+    if internal_seed is not None:
+        from native_seed import seed_fingerprint
+        result["experimentalSeed"] = {"files": len(internal_seed),
+                                      "bytes": sum(map(len, internal_seed.values())),
+                                      "sha256": seed_fingerprint(internal_seed)}
     out = io.BytesIO()
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as archive:
         archive.writestr("result.json", json.dumps(result, ensure_ascii=False, indent=2))
@@ -1124,6 +1145,7 @@ def main():
     mode.add_argument("--environment-report", action="store_true")
     mode.add_argument("--font-catalog", action="store_true")
     mode.add_argument("--package-catalog", action="store_true")
+    mode.add_argument("--compare-incremental", action="store_true", help="Administrator-only cold/warm/cold experiment")
     parser.add_argument("--engine", choices=ENGINES, default="xelatex")
     parser.add_argument("--main", default="main.tex")
     parser.add_argument("--timeout", type=int, default=180)
@@ -1158,6 +1180,12 @@ def main():
         data = sys.stdin.buffer.read(MAX_ARCHIVE + 1)
         if len(data) > MAX_ARCHIVE:
             raise ValueError("Compressed ZIP exceeds 100 MiB")
+        if args.compare_incremental:
+            from native_incremental import compare_incremental
+            report = compare_incremental(data, args.main, args.engine, args.timeout,
+                                         versions, root, Path(cache))
+            sys.stdout.buffer.write(json.dumps(report, ensure_ascii=False, indent=2).encode("utf-8"))
+            return
         sys.stdout.buffer.write(compile_job(data, args.main, args.engine, args.timeout, versions, root, env))
 
 
