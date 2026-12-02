@@ -341,6 +341,28 @@ def compile_and_check(image, label, engine, data, tokens, pages=None):
                        stderr=subprocess.DEVNULL, timeout=20, check=False)
 
 
+def check_missing_dependency(image, label, source, expected):
+    """Compile a genuinely broken project, not fabricated compiler output."""
+    import secrets
+    name = "rhmath-missing-" + secrets.token_hex(10)
+    try:
+        p = subprocess.run(docker_args(image, name, "pdflatex", "main.tex"),
+                           input=archive({"main.tex": source}), stdout=subprocess.PIPE,
+                           stderr=subprocess.PIPE, timeout=780, check=False)
+        assert p.returncode == 0, p.stderr[-6000:]
+        with zipfile.ZipFile(io.BytesIO(p.stdout)) as z:
+            result = json.loads(z.read("result.json"))
+            deps = json.loads(z.read("dependencies.json"))
+            assert result["status"] == "failed" and result["exitCode"] != 0, result
+            assert "main.pdf" not in z.namelist(), z.namelist()
+            assert expected in deps["missing"], (deps["missing"], z.read("build.log")[-6000:])
+            assert result["dependencyRecord"]["missing"] == len(deps["missing"]), result
+        print("PASS", label, "missing="+expected, flush=True)
+    finally:
+        subprocess.run(["docker", "rm", "-f", name], stdout=subprocess.DEVNULL,
+                       stderr=subprocess.DEVNULL, timeout=20, check=False)
+
+
 def main():
     image = subprocess.check_output(["docker", "image", "inspect", "--format", "{{.Id}}",
                                      "rhmath-native-2026"], text=True).strip()
@@ -417,6 +439,16 @@ def main():
             subprocess.run(["docker", "rm", "-f", name], stdout=subprocess.DEVNULL,
                            stderr=subprocess.DEVNULL, timeout=20, check=False)
     attempt("environment-lock", test_environment_lock)
+    for label, source, expected in (
+        ("missing-class", r"\documentclass{rhmath-absent-probe}\begin{document}x\end{document}",
+         "rhmath-absent-probe.cls"),
+        ("missing-chapter", r"\documentclass{article}\begin{document}\input{chapters/rhmath-absent.tex}\end{document}",
+         "chapters/rhmath-absent.tex"),
+        ("missing-graphic", r"\documentclass{article}\usepackage{graphicx}\begin{document}\includegraphics{figures/rhmath-absent.pdf}\end{document}",
+         "figures/rhmath-absent.pdf"),
+    ):
+        attempt(label, lambda label=label, source=source, expected=expected:
+                check_missing_dependency(image, label, source, expected))
     attempt("1000-page-book", lambda: compile_and_check(image, "1000-page-book", "xelatex", stress_fixture(),
             ("RHMathPage001-01", "RHMathPage050-05", "RHMathPage100-10"), pages=1000))
     if failures:
