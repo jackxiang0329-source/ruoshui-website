@@ -1,0 +1,46 @@
+// Local native-job handoff. SHA-256 binds content, not the identity of the producer.
+import {inspectArchive,extractArchive} from './latex-zip-safe.js';
+const MiB=1024*1024,encoder=new TextEncoder();
+const engines=new Set(['pdflatex','xelatex','lualatex']);
+const limits=new Map([['result.json',64*1024],['main.log',16*MiB],['build.log',16*MiB],['main.pdf',64*MiB],['main.synctex.gz',16*MiB]]);
+const hex=bytes=>Array.from(bytes,x=>x.toString(16).padStart(2,'0')).join('');
+const digest=async bytes=>hex(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)));
+export function nativeProjectCheck(entries,main,engine){
+ if(!engines.has(engine)||!/^[A-Za-z0-9_][A-Za-z0-9_.-]*\.tex$/.test(main))throw Error('原生编译需明确引擎及 ASCII 根目录 .tex 主文件。');
+ if(!entries.some(([name])=>name===main))throw Error('原生工程缺少主文件。');
+ const names=new Set();
+ for(const [name,bytes] of entries){
+  if(typeof name!=='string'||name.normalize('NFC')!==name||!(bytes instanceof Uint8Array)||names.has(name.toLowerCase()))throw Error('原生工程文件无效或重名。');
+  names.add(name.toLowerCase());
+  if(!name||name.startsWith('/')||/[\x00-\x1f\x7f\\:*?"<>|]/.test(name)||encoder.encode(name).length>512||name.split('/').length>20||name.split('/').some(p=>!p||p==='.'||p==='..'||/[. ]$/.test(p)||encoder.encode(p).length>240))throw Error('原生工程路径无效：'+name);
+  if(/\.(?:aux|log|fls|fdb_latexmk|synctex|toc|xdv|bcf)$/i.test(name)||name.endsWith('.synctex.gz')||name===main.replace(/\.tex$/,'.pdf'))throw Error('请先移除陈旧编译产物：'+name);
+ }
+}
+export async function nativeFingerprint(entries,hash=digest){
+ const rows=[];
+ for(const [name,bytes] of entries)rows.push(hex(encoder.encode(name))+':'+bytes.byteLength+':'+await hash(bytes)+'\n');
+ return hash(encoder.encode('RHMath-native-project-v1\n'+rows.sort().join('')));
+}
+export function validateNativeResult(entries,expected){
+ const files=new Map(entries),metadata=files.get('result.json');
+ if(files.size!==entries.length||!metadata)throw Error('原生结果缺少清单或存在重名。');
+ for(const [name,bytes] of entries)if(!limits.has(name)||!(bytes instanceof Uint8Array)||bytes.length>limits.get(name))throw Error('原生结果文件无效：'+name);
+ let r;try{r=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(metadata))}catch{throw Error('原生结果清单无效。')}
+ if(!r||r.schema!==2||!/^([a-f0-9]{64})$/.test(r.projectSha256||'')||!engines.has(r.engine)||typeof r.main!=='string'||!['compiled','review','failed','timeout'].includes(r.status)||!Number.isSafeInteger(r.exitCode)||!Number.isSafeInteger(r.pdfBytes)||r.pdfBytes<0)throw Error('原生结果协议不兼容，需要 schema 2。');
+ if(r.projectSha256!==expected.projectSha256||r.engine!==expected.engine||r.main!==expected.main)throw Error('原生结果与当前工程内容、主文件或引擎不一致；请重新编译当前工程。');
+ if(!r.versions||!['pdflatex','xelatex','lualatex'].every(x=>typeof r.versions[x]==='string'&&/\bTeX Live 2026\b/.test(r.versions[x])))throw Error('原生结果未声明完整的 TeX Live 2026 引擎版本。');
+ const pdf=files.get('main.pdf'),success=['compiled','review'].includes(r.status);
+ if(success){
+  if(r.exitCode!==0||!pdf||r.pdfBytes!==pdf.length||pdf.length<100||String.fromCharCode(...pdf.subarray(0,5))!=='%PDF-'||!/%%EOF\s*$/.test(String.fromCharCode(...pdf.subarray(-2048))))throw Error('原生 PDF 长度或结构无效。');
+ }else if(pdf||r.pdfBytes!==0||r.status==='timeout'&&r.exitCode!==-1)throw Error('失败结果不应包含 PDF。');
+ const sync=files.get('main.synctex.gz');if(sync&&(!success||sync[0]!==31||sync[1]!==139))throw Error('原生 SyncTeX 格式无效。');
+ const text=name=>new TextDecoder().decode(files.get(name)||new Uint8Array());
+ return {status:r.status,exitCode:r.exitCode,pdf:pdf||null,log:text('main.log'),buildLog:text('build.log'),hasSync:!!sync};
+}
+export async function readNativeResult(bytes,expected){
+ const archive=inspectArchive(bytes,{maxArchive:114*MiB,maxBytes:112*MiB+65536,maxFiles:5,pathOf:name=>{
+  if(!limits.has(name))throw Error('原生结果含非预期文件：'+name);return name;
+ }});
+ for(const e of archive)if(e.size>limits.get(e.name))throw Error('原生结果文件超限：'+e.name);
+ return validateNativeResult(await extractArchive(archive),expected);
+}

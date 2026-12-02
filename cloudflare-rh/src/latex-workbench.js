@@ -17,7 +17,8 @@ import {suggestProjectProfile} from '../latex-workbench/quick/policy.mjs';
 import {runtimeProbe,runRuntimeCases,probeWasm,PINNED_MANIFEST_SHA256} from './latex-health.js';
 import {extractProbePdfText} from './latex-probe-pdf.js';
 import {compileAdvice,needsArphic,runCompileAttempts} from './latex-diagnose.js';
-import {engineReport} from './latex-log.js';
+import {engineReport,logExcerpt} from './latex-log.js';
+import {nativeProjectCheck,nativeFingerprint,readNativeResult} from './latex-native-handoff.js';
 import {searchProject,indexProject,planLiteralReplacement,canUndoProjectReplacement} from './latex-index.js';
 import {planTeX,linkedEngineInfo} from './latex-source-plan.js';
 import {importCandidates,importSelection} from './latex-import-plan.js';
@@ -49,7 +50,7 @@ const example=String.raw`\documentclass[11pt,a4paper]{article}
 const mdExample='# 数学研究札记\n\n对于任意实数 $a,b$，有\n\n$$\n2ab\\le a^2+b^2.\n$$\n\n**证明：** 由 $(a-b)^2\\ge0$ 展开即得。';
 let files=new Map(),active=null,pdfUrl=null,pdfFile=null,logText='',logDownloadText='',editing=null,pendingZip=null,pendingProfile=null,ioBusy=false,handoff=null;
 const projectHistory=createProjectHistory();let historyCurrent=null,historyRestoring=false;
-const controls=['mode','engine','template','mainFile','source','example','saveDraft','restoreDraft','clearDraft','openMain','extras','directory','clearFiles','compile','downloadSource','downloadTex','importZip','zipMain','applyZip','discardZip','exportZip','exportCompileZip','exportAdvancedZip','newFile','newPath','dependencyText','saveDependency','closeDependency','autoSave','previewMode','findQuery','replaceQuery','findNext','replaceAll','snippetChoice','insertSnippet','outlineList','goLine','goLineButton','starterChoice','loadStarter','projectCheck','checkpointName','checkpointList','checkpointSave','checkpointLoad','checkpointCompare','checkpointDelete','checkpointRefresh','syntaxEnabled','runtimeCheck','runtimeDeepCheck','assistEnabled','assistList','assistApply','assistClose','lintButton','projectQuery','projectFind','projectIndex','projectReplacement','projectReplace','projectUndo','historyUndo','historyRedo','autoCompile','forceCompile','importFolder','folderKeepRoot','folderPrefix','fileFilter','fileTarget','fileNewPath','fileMove','fileCopy','fileMoveRefs','downloadRuntimeReport','liveHighlight','includeProfile','restoreProfile','clearHandoff','isolatedCompile'];
+const controls=['mode','engine','template','mainFile','source','example','saveDraft','restoreDraft','clearDraft','openMain','extras','directory','clearFiles','compile','downloadSource','downloadTex','importZip','zipMain','applyZip','discardZip','exportZip','exportCompileZip','exportAdvancedZip','newFile','newPath','dependencyText','saveDependency','closeDependency','autoSave','previewMode','findQuery','replaceQuery','findNext','replaceAll','snippetChoice','insertSnippet','outlineList','goLine','goLineButton','starterChoice','loadStarter','projectCheck','checkpointName','checkpointList','checkpointSave','checkpointLoad','checkpointCompare','checkpointDelete','checkpointRefresh','syntaxEnabled','runtimeCheck','runtimeDeepCheck','assistEnabled','assistList','assistApply','assistClose','lintButton','projectQuery','projectFind','projectIndex','projectReplacement','projectReplace','projectUndo','historyUndo','historyRedo','autoCompile','forceCompile','importFolder','folderKeepRoot','folderPrefix','fileFilter','fileTarget','fileNewPath','fileMove','fileCopy','fileMoveRefs','downloadRuntimeReport','liveHighlight','includeProfile','restoreProfile','clearHandoff','isolatedCompile','nativeExport','nativeImport'];
 function status(message){$('status').textContent=message}
 const engineGate=createEngineGate(busy=>{if(!active)$('engineProgress').textContent=busy?'上一引擎仍在执行或清理。':'旧引擎已清理，可以重新编译。';});
 const SingleOperationCompiler=singleOperationCompiler(SiglumCompiler);
@@ -94,7 +95,7 @@ function clearResult(){
  $('preview').hidden=true;$('preview').removeAttribute('src');$('pdfActions').hidden=true;
  $('pdfDownload').removeAttribute('href');$('pdfOpen').removeAttribute('href');
  if(pdfUrl)URL.revokeObjectURL(pdfUrl);pdfUrl=null;pdfFile=null;
- logText='';logDownloadText='';$('retryReport').textContent='';$('engineTrace').textContent='';$('logLimitInfo').textContent='';$('compileAdvice').replaceChildren();$('diagnostics').replaceChildren();$('diagnosticSummary').textContent='';$('log').textContent='暂无日志。';$('downloadLog').disabled=true;
+ logText='';logDownloadText='';$('retryReport').textContent='';$('engineTrace').textContent='';$('nativeBuildLog').textContent='';$('logLimitInfo').textContent='';$('compileAdvice').replaceChildren();$('diagnostics').replaceChildren();$('diagnosticSummary').textContent='';$('log').textContent='暂无日志。';$('downloadLog').disabled=true;
 }
 function invalidate(group=null){trackProjectHistory(group);$('checkpointDiff').textContent='';clearReplacementUndo();editGeneration++;idleCompile.cancel();clearIndex();$('projectNotes').replaceChildren();clearResult();status(active&&!active.probe?'正在编译旧快照；当前稿件有新修改，旧结果不会覆盖新稿件。':'稿件或项目已更新，请重新编译。旧 PDF 仅可在上次成功结果区下载。');scheduleSave();editor?.refresh()}
 function showAdvice(error,log,engineTrace=''){const root=$('compileAdvice');root.replaceChildren();for(const item of compileAdvice(error,log,engineTrace)){const li=document.createElement('li');li.textContent=item.text;root.append(li)}}
@@ -487,6 +488,49 @@ async function exportCompileProject(advanced=false){
 }
 $('exportCompileZip').onclick=()=>void exportCompileProject(false);
 $('exportAdvancedZip').onclick=()=>void exportCompileProject(true);
+
+async function nativeSnapshot(){
+ if(composingSource||composingChild)throw Error('请先完成中文输入。');
+ if(editing)await commitDependencyBuffer();
+ checkProject(files);const p=await prepare(true);
+ const entries=[[p.name,enc.encode(p.doc)],...await Promise.all([...files].map(async([name,file])=>[name,new Uint8Array(await file.arrayBuffer())]))];
+ nativeProjectCheck(entries,p.name,p.engine);
+ const projectSha256=await nativeFingerprint(entries);
+ return {p,entries,expected:{main:p.name,engine:p.engine,projectSha256}};
+}
+$('nativeExport').onclick=async()=>{
+ if(active||ioBusy)return;ioBusy=true;setBusy(true);
+ try{
+  const {p,entries,expected}=await nativeSnapshot();
+  download(pack(entries),p.name.replace(/\.tex$/i,'')+'-native.zip','application/zip');
+  $('nativeInfo').textContent='原生编译参数：--engine '+expected.engine+' --main '+expected.main+'。工程摘要：'+expected.projectSha256+'。请使用 schema 2 原生容器编译并导入结果 ZIP。未上传工程。';
+  status('已请求下载原生 TeX 工程 ZIP。');
+ }catch(e){status('原生工程导出失败：'+e.message)}finally{ioBusy=false;setBusy(false)}
+};
+$('nativeImport').onchange=async()=>{
+ const file=$('nativeImport').files?.[0];$('nativeImport').value='';
+ if(!file||active||ioBusy)return;
+ if(file.size>114*1024*1024){status('原生结果 ZIP 超限。');return}
+ if(!confirm('仅导入来自您信任的本机原生编译器的结果 ZIP。工程摘要能核对输入一致性，但不是签名，也不能证明文件来源。继续？'))return;
+ ioBusy=true;setBusy(true);
+ try{
+  const {p,expected}=await nativeSnapshot();
+  const result=await readNativeResult(new Uint8Array(await file.arrayBuffer()),expected);
+  clearResult();lastCompile=null;
+  showLog(result.log,p.doc,result.pdf?'':'原生编译未生成有效 PDF；退出码 '+result.exitCode);
+  showAdvice('',result.log);
+  const build=logExcerpt(result.buildLog,400000).text;
+  if(build){$('nativeBuildLog').textContent='[原生 latexmk 构建日志（独立节选）]\n'+build;logDownloadText+='\n\n'+$('nativeBuildLog').textContent;$('downloadLog').disabled=false}
+  $('logDetails').open=true;
+  if(result.pdf){
+   const quality=assessCompileLog(result.log,'');
+   displayPdf(result.pdf,p.name);
+   status('已导入原生 TeX Live 2026 PDF（工程摘要匹配，未在浏览器重新编译）'+(result.status==='review'||!quality.reusable?'；日志待人工核验。':'。'));
+   $('nativeInfo').textContent='原生结果已匹配当前工程。'+(result.hasSync?'原始 SyncTeX 保留在结果 ZIP；本轮不接入原生双向定位。':'本次未返回 SyncTeX。')+' 此 PDF 不进入 WASM 编译缓存。';
+  }else{status('已导入原生编译失败记录：'+result.status+'，退出码 '+result.exitCode+'。');$('nativeInfo').textContent='原生失败记录已匹配当前工程；请核对日志后重新编译。'}
+ }catch(e){status('原生结果导入失败：'+e.message)}finally{ioBusy=false;setBusy(false)}
+};
+
 $('downloadSource').onclick=()=>{try{const s=settings();download(s.source,s.mode==='markdown'?s.mainFile.replace(/\.tex$/i,'.md'):s.mainFile,'text/plain;charset=utf-8')}catch(e){status(e.message)}};
 $('downloadTex').onclick=async()=>{if(active||ioBusy)return;ioBusy=true;setBusy(true);try{const p=await prepare(true);download(p.doc,p.name,'application/x-tex')}catch(e){status(e.message)}finally{ioBusy=false;setBusy(false)}};
 $('downloadLog').onclick=()=>download(logDownloadText,'compile.log','text/plain;charset=utf-8');
