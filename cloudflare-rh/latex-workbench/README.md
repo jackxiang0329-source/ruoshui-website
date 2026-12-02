@@ -413,3 +413,8 @@ schema 2 结果中的 main.synctex.gz 仍原样保留在结果 ZIP；网页安�
 ### 原生缺失依赖诊断扩展
 
 结果 dependencies.json 的 missing 数组允许安全 UTF-8 相对路径（含子目录），保持 schema 1 与原有 64 项上限。识别 LaTeX 缺文件、TeX I can't find file、BibTeX 缺数据库/样式、Biber Cannot find 等明确诊断；不解析首轮正常 No file main.aux，不读取日志提及的路径，不提供自动安装。拒绝绝对路径、盘符、路径穿越、非法字符和无法解码的名称。成功或待复核时只检查最后一轮 TeX 日志，失败或超时时追加实际 build.log，因此失败记录可能包含较早轮次的缺失提示，不能视为完整依赖图。旧浏览器不接受含子目录的 missing，需要同步更新工作台与原生镜像。新增 Python/Node 断言和三组真实缺类/缺章节/缺图片容器验收，尚待 CI；Biber/BibTeX 新增诊断模式目前为合成日志测试，不宣称实际缺文献失败链路已通过。宏包安装、字体诊断、源码路径自动修复及生产部署仍未完成。
+
+
+### 已安装宏包候选查询
+
+原生依赖报告在安装数据库可核验且存在不含目录的缺失名称时，新增可选 packageInventory.missingCandidates（旧 schema 兼容）。仅从编译前可信本地 TLPDB 的 texmf-dist runfiles 按文件名大小写精确匹配，返回宏包名称及 TeX Live 修订号；每文件最多八个排序候选，超限标记 truncated，不猜测归属。无同名项明确显示未登记；子目录缺失资源不作宏包推断；数据库不可用不返回候选。网页校验报告与缺失列表的一致性并展示，JSON 可下载。此为安装数据库登记证据，不等于文件实际存在、引擎搜索可达或远程 CTAN 包不存在；不联网、不运行 tlmgr install、不修改镜像。新增 Python/Node 规则测试及真实 2026 容器查询 article.cls/amsmath.sty 的验收，待 CI。生产宏包管理还需管理员受控构建、固定镜像、测试和版本切换/回滚机制。
