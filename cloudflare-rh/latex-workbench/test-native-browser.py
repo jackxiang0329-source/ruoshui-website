@@ -133,6 +133,17 @@ try:
                 expect(page.locator("#status")).to_contain_text("已导入原生 TeX Live 2026 PDF", timeout=180000)
                 assert len(compile_requests) == before_requests + 1, "Force did not issue a new compile request"
                 print("PASS native exact reuse and forced actual compile", flush=True)
+                # Rotate the authenticated instance while retaining the same
+                # token and input. A fresh compile, not an old hit, is required.
+                previous_instance = server.cache_instance
+                server.cache_instance = secrets.token_hex(16)
+                assert server.cache_instance != previous_instance
+                before_requests = len(compile_requests)
+                page.locator("#nativeRun").click()
+                expect(page.locator("#nativeCacheInfo")).to_contain_text("已保留无警告成功结果", timeout=180000)
+                assert len(compile_requests) == before_requests + 1, "Changed bridge instance reused stale result"
+                print("PASS native cache instance rotation triggers actual compile", flush=True)
+
         # Synthetic nonterminating TeX fixture, confined to CI's resource-limited
         # container. Wait until Docker reports a real running container before
         # clicking cancel, so an upload-only cancellation cannot pass.
