@@ -375,6 +375,36 @@ http {{
                     assert "chapters/new.tex" not in updated.namelist()
                     assert all(updated.read(n) == baseline.read(n) for n in baseline.namelist()
                                if n != "chapters/chapter148.tex")
+                # Append a batch of real binary and text bytes without uploading.
+                import base64
+                pixel = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jf2sAAAAASUVORK5CYII=")
+                bib_bytes = b"@book{probe,title={RHMath Attachment},author={Tester},year={2026}}\n"
+                restored.locator("#nativeLargeAttach").evaluate(
+                    "(node)=>{for(let p=node.parentElement;p;p=p.parentElement)if(p.tagName==='DETAILS')p.open=true}")
+                restored.locator("#nativeLargeAttachPrefix").fill("assets")
+                restored.locator("#nativeLargeAttachments").set_input_files([
+                    {"name":"pixel.png","mimeType":"image/png","buffer":pixel},
+                    {"name":"refs.bib","mimeType":"text/plain","buffer":bib_bytes},
+                ])
+                restored.locator("#nativeLargeAttach").click()
+                expect(restored.locator("#nativeLargeAttachInfo")).to_contain_text("已导入 2 个附件", timeout=30000)
+                expect(restored.locator("#nativeLargeCatalogInfo")).to_contain_text("153 个文件")
+                restored.locator("#nativeLargeAttachments").set_input_files([
+                    {"name":"pixel.png","mimeType":"image/png","buffer":b"duplicate"},
+                    {"name":"new.txt","mimeType":"text/plain","buffer":b"must not append"},
+                ])
+                restored.locator("#nativeLargeAttach").click()
+                expect(restored.locator("#nativeLargeAttachInfo")).to_contain_text("原工程保持不变", timeout=30000)
+                with restored.expect_download() as attachment_download:
+                    restored.locator("#nativeLargeExport").click()
+                with zipfile.ZipFile(attachment_download.value.path()) as appended, zipfile.ZipFile(structural_download.value.path()) as baseline:
+                    assert set(appended.namelist()) == set(baseline.namelist()) | {"assets/pixel.png","assets/refs.bib"}
+                    assert appended.read("assets/pixel.png") == pixel
+                    assert appended.read("assets/refs.bib") == bib_bytes
+                    assert all(appended.read(n) == baseline.read(n) for n in baseline.namelist())
+                with gateway.lock:
+                    assert gateway.current is None
+                print("PASS large attachment batch byte preservation and atomic conflict", flush=True)
                 restored.locator("#nativeLargeClose").click()
                 expect(restored.locator("#nativeLargeStructureInfo")).to_contain_text("当前大型工程已关闭")
                 expect(restored.locator("#nativeLargeZip")).to_be_enabled()
