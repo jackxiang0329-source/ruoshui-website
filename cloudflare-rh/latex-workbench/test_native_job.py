@@ -8,7 +8,7 @@ import stat
 import tempfile
 import unittest
 import zipfile
-from native_job import unpack_project, safe_path, read_regular, job_environment, project_fingerprint, graphics_plan, validate_graphic, tds_file, configure_project_texmf, read_build_spec, index_options, auxiliary_record, glossary_preflight, glossary_inputs, glossary_outputs, classic_pipeline_options, classic_pipeline_verified, minted_reserved, minted_options, minted_verified, configure_engine_read_policy, dependency_record, missing_file_names, package_inventory, installed_tlpdb, verify_environment_lock, needs_final_review
+from native_job import metapost_preloads, unpack_project, safe_path, read_regular, job_environment, project_fingerprint, graphics_plan, validate_graphic, tds_file, configure_project_texmf, read_build_spec, index_options, auxiliary_record, glossary_preflight, glossary_inputs, glossary_outputs, classic_pipeline_options, classic_pipeline_verified, minted_reserved, minted_options, minted_verified, configure_engine_read_policy, dependency_record, missing_file_names, package_inventory, installed_tlpdb, verify_environment_lock, needs_final_review
 
 def bundle(entries):
     out = io.BytesIO()
@@ -159,6 +159,60 @@ class JobTests(unittest.TestCase):
             validate_graphic(root / "diagram.pdf", "asymptote")
             with self.assertRaises(ValueError):
                 validate_graphic(root / "curve.mp", "metapost")
+
+    def test_metapost_preloads(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = pathlib.Path(d)
+            dist = root / "dist"
+            base = dist / "metapost" / "base"
+            base.mkdir(parents=True)
+            work = root / "book"
+            work.mkdir()
+            for name in ("mpost.mp", "plain.mp"):
+                (base / name).write_bytes(name.encode("ascii"))
+            with metapost_preloads(str(dist), work):
+                for name in ("mpost.mp", "plain.mp"):
+                    self.assertEqual((work / name).read_bytes(), name.encode("ascii"))
+            self.assertEqual(list(work.iterdir()), [])
+            with self.assertRaisesRegex(RuntimeError, "compile failed"):
+                with metapost_preloads(str(dist), work):
+                    raise RuntimeError("compile failed")
+            self.assertEqual(list(work.iterdir()), [])
+            for name in ("MPOST.MP", "plain.mp"):
+                target = work / name
+                target.mkdir()
+                with self.assertRaises(ValueError):
+                    with metapost_preloads(str(dist), work):
+                        self.fail("collision accepted")
+                self.assertTrue(target.is_dir())
+                target.rmdir()
+            (base / "plain.mp").unlink()
+            with self.assertRaises(ValueError):
+                with metapost_preloads(str(dist), work):
+                    self.fail("missing preload accepted")
+            self.assertEqual(list(work.iterdir()), [])
+            (base / "plain.mp").symlink_to(base / "mpost.mp")
+            with self.assertRaises(OSError):
+                with metapost_preloads(str(dist), work):
+                    self.fail("symlink accepted")
+            self.assertEqual(list(work.iterdir()), [])
+
+    def test_metapost_reserved_source(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = pathlib.Path(d)
+            work = root / "book"
+            work.mkdir()
+            main = work / "main.tex"
+            main.write_bytes(b"")
+            (work / "curve.mp").write_bytes(b"")
+            spec = {"graphics": [{"tool": "metapost", "source": "curve.mp"}]}
+            plan = graphics_plan(root, main, spec)
+            self.assertIn("--mem=mpost", plan[0][1])
+            self.assertIn("--restricted", plan[0][1])
+            self.assertEqual(plan[0][2], "book/curve-1.mps")
+            (work / "PLAIN.MP").mkdir()
+            with self.assertRaises(ValueError):
+                graphics_plan(root, main, spec)
 
     def test_nested_graphics_plan(self):
         with tempfile.TemporaryDirectory() as d:
