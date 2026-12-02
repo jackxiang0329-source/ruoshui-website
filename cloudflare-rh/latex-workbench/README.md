@@ -450,3 +450,8 @@ python3 cloudflare-rh/latex-workbench/native_environment.py --image rhmath-nativ
 报告绑定当前本地镜像 ID，分别列出 TeX Live 发行树 OpenType、TrueType、Type 1 文件（最多 32768 项；包含有效文件链接，不递归链接目录）、Fontconfig 可见字体面（最多 8192 项；字体族、样式、文件基名和面索引）及 16 项固定 XeLaTeX kpsewhich 搜索探针。探针区分发行树、其他字体树、未找到和查询失败；覆盖 Fandol 六个常用字体、Latin Modern Math、TeX Gyre Termes Math 及 Elegant 常用 Heros/Termes 八个字形。不会把发行树中未找到的字体直接认定为系统缺失。目录记录并非字体字形覆盖或实际排版证明；Fontconfig 相同基名、字体族、样式和面索引可能合并；报告不返回绝对路径。目录与探针在原生隔离容器执行，管理员离线导出，尚未提供网页字体管理中心或用户上传字体安装。
 
 本地仅有 TeX Live 2025/dev/Debian，抽取目录扫描逻辑的合成测试通过；本机实际扫描得到发行树字体文件 8950 项、Fontconfig 去重记录 2589 项、过滤 6 行。Latin Modern Math 不在主发行树内，但真实 kpsewhich 可从其他字体树找到；六个 Fandol 字体均可找到，9 个 TeX Gyre 探针未找到。2026 镜像新增真实目录及 Fandol/Latin Modern Math 搜索验收，尚未确认 CI 通过。本地结果不能替代 2026 实编。
+
+
+### 在线工作台离线字体目录查询
+
+原生 TeX Live 2026 本地往返区新增字体目录面板，可导入管理员 CLI --fonts 输出的 JSON（32 MiB 上限），验证 2026 版本、镜像 ID、发行树路径、字体面、去重、固定探针及容量；兼容无探针的早期目录。提供字体名称、样式、文件名搜索、三类范围筛选与每页 100 条结果，查询及清除仅在当前页面内存执行，不进入工程 ZIP、自动保存或编译输入；失败导入保留原目录。所有报告文本以 textContent 展示。此目录不验证签名、当前服务镜像、真实字体覆盖或字体可用性，不提供字体预览、安装或自动插入源码。新增 Node 规则测试和使用同一 CI 实际镜像报告的浏览器导入、搜索、无结果、清除及无编译请求验收，尚待 CI 运行确认。生产尚未更新。
