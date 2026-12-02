@@ -466,3 +466,8 @@ python3 cloudflare-rh/latex-workbench/native_environment.py --image rhmath-nativ
 ### 原生编译阶段耗时基准
 
 schema 2 原生 result.json 新增可选 timing（schema 1）。使用 monotonic_ns 相对计时，elapsedMs 精确等于 prepareMs + buildMs + reviewMs，分别覆盖工程解包及环境准备、实际构建、结果和依赖核验；不含容器启动、工具启动审计、输入传输、最终 ZIP 压缩、下载。commands 固定 graphics/latexmk/glossary 三组，记录调用尝试次数及等待耗时（含进程启动、轮询和输出镜像；不是 CPU 时间），即使失败或超时也计入已尝试命令。工具时间之和不得超过构建阶段。旧结果无 timing 时保持兼容；网页原生结果区显示，完整数据保留在结果 ZIP 中的 result.json。复用结果显示原始构建耗时，不当作当前缓存命中时间。新增 Node 回归和真实兼容矩阵逐工程输出 TIMING（含千页书稿、绘图和术语表），尚待 CI；目前没有可信 2026 性能测量，未承诺加速比例，未启用跨工程辅助文件复用或增量编译，生产尚未更新。
+
+
+### 原生相同输入缓存身份 v2
+
+本机桥接新增受 Origin 与 Bearer 令牌保护的 POST /rhmath-native/cache-identity，返回每次服务实例随机 ID 和不可变镜像 ID；清理失败时拒绝身份查询。浏览器每次尝试复用前查询当前身份，缓存摘要绑定 origin、令牌、实例、镜像，并仍核对完整工程摘要、主文件及引擎。编译请求携带所查实例，服务端拒绝实例不匹配。旧桥接或查询失败时继续允许正常编译但禁止缓存复用。不持久化令牌、身份或结果；仍为单条、24 MiB、无警告成功结果的页面内存缓存，不是跨编辑增量编译。缓存命中展示查询及恢复调用耗时，原始编译阶段耗时保持不变。新增 Python/Node 测试及真实浏览器实例轮换后必须重新编译验收，尚待 CI 确认。私有远程服务未启用结果缓存；生产尚未更新。
