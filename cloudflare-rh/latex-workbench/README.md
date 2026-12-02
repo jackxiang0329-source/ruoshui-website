@@ -787,3 +787,10 @@ TeX Live 2026 容器兼容矩阵新增三引擎嵌套术语表及 XeLaTeX 嵌套
 普通编辑器和大型 ZIP 的统一构建预检返回有序 graphics 源文件名列表，任务日志 schema 1 向后兼容保存该列表；最多 12 个文件名，不重复保存目录路径，拒绝非法名称及同名源。结果核验根据主文件目录及源扩展名推导对应工具和输出路径，拒绝不一致、重名、乱序、越界和漏项；compiled/review 要求全部完成，failed/timeout 可以保留按原计划完成的前缀。旧记录仍兼容，但缺失原始绘图配置时提示不能完整复核。普通及大型结果界面展示预处理记录，不把声明的路径当作可下载的图形文件，也不将结果记录当作密码学签名。
 
 实际本机 TeX Live 2025/dev/Debian（XeTeX 0.999996，MetaPost 2.10）：在单一 book/ 目录、openin_any=p/openout_any=p 下运行 MetaPost restricted（临时预加载并清理）、Asymptote safe、Inkscape SVG、Ghostscript SAFER EPS 四种固定命令；latexmk -norc -xelatex -no-shell-escape -recorder -synctex=1 将四图合成为一页 PDF，pdftotext 验证正文、SVG、EPS 三个标记，fls 实际记录 curve-1.mps、fig.pdf、diagram.pdf、plot.pdf 四个图形，SyncTeX 存在，两临时预加载已删除。此为独立工具组合实编而非 Docker worker。2026 兼容矩阵加入同一工程验收，核对 4 次 graphics 构建、完整有序产物、生成依赖和 SyncTeX。实际从 GitHub 重读 journal、handoff 及测试脚本，在隔离 JavaScript 中使用断言替代实现运行完整 journal 测试 125 项、相关构建结果片段 40 项（ASCII 测试编解码），共 165 项通过；工作台 JS 静态语法检查通过。完整 Node ZIP 测试、真实 2026 容器、浏览器和生产部署尚未验收；Xindy 未实编且仍保留根目录限制。
+
+
+### 指定宏包安装与修复的离线运行文件审计
+
+管理员可执行 native_environment.py --image rhmath-native-2026 --audit-package amsmath --audit-package ctex。审计使用原有离线、只读、非 root 的隔离容器，根据安装数据库精确选择最多 32 个已登记独立 Package、最多 20000 个 runfiles；仅核验 texmf-dist 内登记文件是否存在、解析后是否仍在发行树内、是否普通文件和可读。每包最多输出 20 条问题相对路径，其余计数省略。非发行树运行文件明确标记未覆盖；没有发行树运行文件不算通过。报告绑定不可变镜像和 TLPDB SHA-256，核对包名、修订号、计数和问题路径。指定安装/重装候选须通过该门禁，未通过时添加 selected-runfile-audit 阻断，不进入自动 CI 兼容矩阵，不激活镜像、不删除镜像。全量 update 保持已有候选审核流程；独立 native_candidate.py 的一般镜像比较不等价于指定安装/重装修复审核。该审计不是内容哈希校验，不审计文档/源码/所有二进制文件，不保证任意稿件编译成功。
+
+本轮本机 Python 3.13.5：按仓库实际 package_file_audit、package_catalog、safe_path 函数复制到隔离临时测试模块，运行 2 组 unittest 通过，包含发行树内链接、越界链接、目录、缺失文件、非法选择、重复路径及示例容量；使用合成数据库映射 kpsewhich 实际定位到本机 amsmath.sty、ctex.sty、fontspec.sty、unicode-math.sty 四个文件，均判定 present。以 nobody 实际执行权限 000 文件测试，正确报告 unreadable=1。模块 py_compile 通过。本机没有 Docker 或官方 2026 完整安装数据库，未执行真实 CTAN 更新/修复、候选镜像审计或完整仓库 unittest；新增候选阻断和报告验证单测、真实 2026 amsmath/ctex 审计 workflow 均待 CI 执行。最近原生验收 46894010127 失败；未完成浏览器及生产部署。不将合成数据库测试视为真实安装数据库审计。
