@@ -44,3 +44,36 @@ export async function readNativeResult(bytes,expected){
  for(const e of archive)if(e.size>limits.get(e.name))throw Error('原生结果文件超限：'+e.name);
  return validateNativeResult(await extractArchive(archive),expected);
 }
+
+
+// Only a local staged workbench can contact the trusted-local bridge. The public
+// Pages site never discovers a local service or forwards source/token cross-origin.
+export function nativeLocalOrigin(origin){
+ return typeof origin==='string'&&/^http:\/\/127\.0\.0\.1:[1-9][0-9]{0,4}$/.test(origin)&&Number(origin.split(':').at(-1))<=65535?origin:null;
+}
+export async function probeNativeLocal(origin,fetcher,signal){
+ if(!nativeLocalOrigin(origin))return false;
+ try{
+  const r=await fetcher(origin+'/rhmath-native/health',{cache:'no-store',credentials:'omit',redirect:'error',signal});
+  if(!r.ok||!/^application\/json(?:;|$)/i.test(r.headers.get('Content-Type')||''))return false;
+  const text=await r.text();if(text.length>1024)return false;
+  const value=JSON.parse(text);
+  return value.protocol===1&&value.mode==='trusted-local'&&value.release==='2026';
+ }catch{return false}
+}
+export async function compileNativeLocal(origin,fetcher,token,archive,expected,signal){
+ if(!nativeLocalOrigin(origin)||!(/^[A-Za-z0-9_-]{32,128}$/).test(token))throw Error('需要本机编译桥接及启动时生成的访问令牌。');
+ if(!(archive instanceof Uint8Array)||archive.length>22*MiB||archive.length<22)throw Error('原生工程 ZIP 超限。');
+ if(!engines.has(expected.engine)||!/^[A-Za-z0-9_][A-Za-z0-9_.-]*\.tex$/.test(expected.main))throw Error('原生编译参数无效。');
+ const response=await fetcher(origin+'/rhmath-native/compile',{method:'POST',cache:'no-store',credentials:'omit',redirect:'error',signal,
+  headers:{'Content-Type':'application/zip','Authorization':'Bearer '+token,'X-RHMath-Engine':expected.engine,'X-RHMath-Main':expected.main},body:archive});
+ if(!response.ok)throw Error('本机编译服务 HTTP '+response.status+(response.status===409?'：已有任务正在编译，请等待该任务结束。':response.status===403?'：请核对本机访问令牌。':'：请检查本机服务终端及原生容器配置。'));
+ const declared=response.headers.get('Content-Length')||'';
+ if(!/^application\/zip(?:;|$)/i.test(response.headers.get('Content-Type')||'')||!/^[0-9]{1,9}$/.test(declared)||Number(declared)<22||Number(declared)>114*MiB||!response.body)throw Error('原生结果响应格式或长度无效。');
+ const result=new Uint8Array(Number(declared)),reader=response.body.getReader();let offset=0;
+ try{
+  for(;;){const part=await reader.read();if(part.done)break;if(offset+part.value.byteLength>result.length){await reader.cancel();throw Error('原生结果响应超出声明长度。')}result.set(part.value,offset);offset+=part.value.byteLength}
+ }finally{reader.releaseLock()}
+ if(offset!==result.length)throw Error('原生结果响应长度不一致。');
+ return result;
+}

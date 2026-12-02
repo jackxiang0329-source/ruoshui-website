@@ -287,3 +287,13 @@ XeLaTeX/LuaLaTeX 按需编译在原健康接口和 article.cls 检查之后，�
 
 ### 原生编译结果本地往返（schema 2）
 原生实际验收 46783158792 已通过五组 PDF/文本验收（pdfLaTeX、XeLaTeX、LuaLaTeX 基础和 Xe/Lua 中文联合书稿，Biber/MakeIndex）；本轮提升结果协议至 schema 2，在执行 TeX 前按 UTF-8 路径十六进制、文件字节数、逐文件 SHA-256 生成排序清单，前缀 RHMath-native-project-v1 LF，再计算 SHA-256。网页新增独立原生 ZIP 导出和结果导入，重新计算当前完整编译输入的摘要并核对引擎/主文件，拒绝旧工程、损坏 ZIP、额外产物、超限数据和不一致 PDF。使用现有主站工程限额；结果上限约 114 MiB。导入不上传源码、不启动远程任务、不证明结果生产者身份（摘要不是签名），仅用于信任的本机容器。当前子文件草稿先保存；失败导入不替换已有 PDF（保存新草稿本身会失效旧预览）。独立展示 native latexmk 日志、PDF 及失败状态，不把外部 PDF 加入 WASM 缓存；SyncTeX 仍保留于原始结果 ZIP，不接入定位。旧 schema 1 结果需重新编译。真正在线原生任务服务仍需隔离执行、认证、配额与部署验收。
+
+
+### 本机原生一键编译桥接（仅受信任工程）
+在仓库根目录先安装锁定依赖、构建静态工作台及原生镜像：
+    pnpm install --frozen-lockfile
+    node scripts/build-rh-latex.mjs dist-rh-latex
+    docker build -f cloudflare-rh/latex-workbench/Dockerfile.native -t rhmath-native-2026 cloudflare-rh/latex-workbench
+    python3 cloudflare-rh/latex-workbench/native_bridge.py --dist dist-rh-latex
+然后打开终端显示的 http://127.0.0.1:4174/latex.html，在 ZIP 工程管理的原生区输入本机随机访问令牌，确认并点击本机原生编译 PDF。令牌不持久化、不跨域发送。服务仅绑定 127.0.0.1，校验 Host、Origin、Authorization，拒绝跨域、非 ZIP、超限、非法主文件、未知引擎和并行任务。固定本地镜像 ID、固定 Docker 参数，无宿主挂载、无网络、非 root、只读根及临时文件系统。不开放代理、不允许公共互联网接入，宿主需要 Docker 权限；并非敌对多租户安全沙箱。静态资源限定为已构建的 LaTeX 工作台及资源目录。
+本地页面收到结果后核对 schema 2、工程摘要及主文件/引擎，再预览及下载完整结果 ZIP；错误记录可导入，独立于 WASM 缓存。当前同步请求只提供开始与完成状态，不提供真实逐行实时日志。停止等待仅中止浏览器请求，后台容器可能继续至超时，单任务门禁仍保留。健康接口仅表明本机桥接协议可访问，不证明原生镜像版本或实际编译成功。公网 Pages 不探测本机端口，仍使用原有导出/导入功能。新增 HTTP 策略单元测试与浏览器客户端逻辑测试，实际 Docker/浏览器端到端尚待验收。

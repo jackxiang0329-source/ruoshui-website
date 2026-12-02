@@ -18,7 +18,7 @@ import {runtimeProbe,runRuntimeCases,probeWasm,PINNED_MANIFEST_SHA256} from './l
 import {extractProbePdfText} from './latex-probe-pdf.js';
 import {compileAdvice,needsArphic,runCompileAttempts} from './latex-diagnose.js';
 import {engineReport,logExcerpt} from './latex-log.js';
-import {nativeProjectCheck,nativeFingerprint,readNativeResult} from './latex-native-handoff.js';
+import {nativeProjectCheck,nativeFingerprint,readNativeResult,nativeLocalOrigin,probeNativeLocal,compileNativeLocal} from './latex-native-handoff.js';
 import {searchProject,indexProject,planLiteralReplacement,canUndoProjectReplacement} from './latex-index.js';
 import {planTeX,linkedEngineInfo} from './latex-source-plan.js';
 import {importCandidates,importSelection} from './latex-import-plan.js';
@@ -50,7 +50,7 @@ const example=String.raw`\documentclass[11pt,a4paper]{article}
 const mdExample='# 数学研究札记\n\n对于任意实数 $a,b$，有\n\n$$\n2ab\\le a^2+b^2.\n$$\n\n**证明：** 由 $(a-b)^2\\ge0$ 展开即得。';
 let files=new Map(),active=null,pdfUrl=null,pdfFile=null,logText='',logDownloadText='',editing=null,pendingZip=null,pendingProfile=null,ioBusy=false,handoff=null;
 const projectHistory=createProjectHistory();let historyCurrent=null,historyRestoring=false;
-const controls=['mode','engine','template','mainFile','source','example','saveDraft','restoreDraft','clearDraft','openMain','extras','directory','clearFiles','compile','downloadSource','downloadTex','importZip','zipMain','applyZip','discardZip','exportZip','exportCompileZip','exportAdvancedZip','newFile','newPath','dependencyText','saveDependency','closeDependency','autoSave','previewMode','findQuery','replaceQuery','findNext','replaceAll','snippetChoice','insertSnippet','outlineList','goLine','goLineButton','starterChoice','loadStarter','projectCheck','checkpointName','checkpointList','checkpointSave','checkpointLoad','checkpointCompare','checkpointDelete','checkpointRefresh','syntaxEnabled','runtimeCheck','runtimeDeepCheck','assistEnabled','assistList','assistApply','assistClose','lintButton','projectQuery','projectFind','projectIndex','projectReplacement','projectReplace','projectUndo','historyUndo','historyRedo','autoCompile','forceCompile','importFolder','folderKeepRoot','folderPrefix','fileFilter','fileTarget','fileNewPath','fileMove','fileCopy','fileMoveRefs','downloadRuntimeReport','liveHighlight','includeProfile','restoreProfile','clearHandoff','isolatedCompile','nativeExport','nativeImport'];
+const controls=['mode','engine','template','mainFile','source','example','saveDraft','restoreDraft','clearDraft','openMain','extras','directory','clearFiles','compile','downloadSource','downloadTex','importZip','zipMain','applyZip','discardZip','exportZip','exportCompileZip','exportAdvancedZip','newFile','newPath','dependencyText','saveDependency','closeDependency','autoSave','previewMode','findQuery','replaceQuery','findNext','replaceAll','snippetChoice','insertSnippet','outlineList','goLine','goLineButton','starterChoice','loadStarter','projectCheck','checkpointName','checkpointList','checkpointSave','checkpointLoad','checkpointCompare','checkpointDelete','checkpointRefresh','syntaxEnabled','runtimeCheck','runtimeDeepCheck','assistEnabled','assistList','assistApply','assistClose','lintButton','projectQuery','projectFind','projectIndex','projectReplacement','projectReplace','projectUndo','historyUndo','historyRedo','autoCompile','forceCompile','importFolder','folderKeepRoot','folderPrefix','fileFilter','fileTarget','fileNewPath','fileMove','fileCopy','fileMoveRefs','downloadRuntimeReport','liveHighlight','includeProfile','restoreProfile','clearHandoff','isolatedCompile','nativeExport','nativeImport','nativeToken','nativeRun'];
 function status(message){$('status').textContent=message}
 const engineGate=createEngineGate(busy=>{if(!active)$('engineProgress').textContent=busy?'上一引擎仍在执行或清理。':'旧引擎已清理，可以重新编译。';});
 const SingleOperationCompiler=singleOperationCompiler(SiglumCompiler);
@@ -507,15 +507,7 @@ $('nativeExport').onclick=async()=>{
   status('已请求下载原生 TeX 工程 ZIP。');
  }catch(e){status('原生工程导出失败：'+e.message)}finally{ioBusy=false;setBusy(false)}
 };
-$('nativeImport').onchange=async()=>{
- const file=$('nativeImport').files?.[0];$('nativeImport').value='';
- if(!file||active||ioBusy)return;
- if(file.size>114*1024*1024){status('原生结果 ZIP 超限。');return}
- if(!confirm('仅导入来自您信任的本机原生编译器的结果 ZIP。工程摘要能核对输入一致性，但不是签名，也不能证明文件来源。继续？'))return;
- ioBusy=true;setBusy(true);
- try{
-  const {p,expected}=await nativeSnapshot();
-  const result=await readNativeResult(new Uint8Array(await file.arrayBuffer()),expected);
+function publishNativeResult(result,p){
   clearResult();lastCompile=null;
   showLog(result.log,p.doc,result.pdf?'':'原生编译未生成有效 PDF；退出码 '+result.exitCode);
   showAdvice('',result.log);
@@ -528,7 +520,55 @@ $('nativeImport').onchange=async()=>{
    status('已导入原生 TeX Live 2026 PDF（工程摘要匹配，未在浏览器重新编译）'+(result.status==='review'||!quality.reusable?'；日志待人工核验。':'。'));
    $('nativeInfo').textContent='原生结果已匹配当前工程。'+(result.hasSync?'原始 SyncTeX 保留在结果 ZIP；本轮不接入原生双向定位。':'本次未返回 SyncTeX。')+' 此 PDF 不进入 WASM 编译缓存。';
   }else{status('已导入原生编译失败记录：'+result.status+'，退出码 '+result.exitCode+'。');$('nativeInfo').textContent='原生失败记录已匹配当前工程；请核对日志后重新编译。'}
+}
+$('nativeImport').onchange=async()=>{
+ const file=$('nativeImport').files?.[0];$('nativeImport').value='';
+ if(!file||active||ioBusy)return;
+ if(file.size>114*1024*1024){status('原生结果 ZIP 超限。');return}
+ if(!confirm('仅导入来自您信任的本机原生编译器的结果 ZIP。工程摘要能核对输入一致性，但不是签名，也不能证明文件来源。继续？'))return;
+ ioBusy=true;setBusy(true);
+ try{
+  const {p,expected}=await nativeSnapshot();
+  const result=await readNativeResult(new Uint8Array(await file.arrayBuffer()),expected);
+  publishNativeResult(result,p);
  }catch(e){status('原生结果导入失败：'+e.message)}finally{ioBusy=false;setBusy(false)}
+};
+
+
+const localNativeOrigin=nativeLocalOrigin(location.origin);
+if(localNativeOrigin){
+ void probeNativeLocal(localNativeOrigin,fetch,AbortSignal.timeout(3000)).then(ready=>{
+  $('nativeLocalPanel').hidden=!ready;
+  if(ready)$('nativeLocalStatus').textContent='本机桥接可访问；实际版本与工程摘要在编译结果中复核。';
+ });
+}
+$('nativeRun').onclick=async()=>{
+ if(!localNativeOrigin||$('nativeLocalPanel').hidden||active||ioBusy)return;
+ const token=$('nativeToken').value.trim();
+ if(!/^[A-Za-z0-9_-]{32,128}$/.test(token)){status('请输入本机桥接启动时显示的访问令牌。');return}
+ if(!confirm('将当前完整编译工程发送至本机隔离容器。仅用于您信任的稿件，不适用于未知来源项目。继续？'))return;
+ ioBusy=true;setBusy(true);
+ const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),810000);
+ $('nativeStopWaiting').hidden=false;
+ $('nativeStopWaiting').onclick=()=>controller.abort();
+ try{
+  const {p,entries,expected}=await nativeSnapshot(),generation=editGeneration;
+  status('原生 TeX Live 2026 正在编译；本机容器执行 latexmk，等待结果。');
+  $('nativeLocalStatus').textContent='原生任务执行中（暂不提供实时逐行日志）；等待结束后核对结果。';
+  const bytes=await compileNativeLocal(localNativeOrigin,fetch,token,pack(entries),expected,controller.signal);
+  const result=await readNativeResult(bytes,expected);
+  controller.signal.throwIfAborted();
+  if(generation!==editGeneration)throw Error('工程已经修改，原生结果不覆盖当前稿件。');
+  publishNativeResult(result,p);
+  download(bytes,p.name.replace(/\.tex$/i,'')+'-native-result.zip','application/zip');
+  $('nativeLocalStatus').textContent='已返回原生结果，已请求下载完整结果 ZIP。';
+ }catch(e){
+  status(controller.signal.aborted?'已停止等待本机结果；容器可能仍在执行，不能视为已经取消。':'本机原生编译失败：'+e.message);
+  $('nativeLocalStatus').textContent=controller.signal.aborted?'本机任务可能仍在运行；稍后再尝试，服务端单任务限制仍生效。':'请检查本机编译服务及容器日志。';
+ }finally{
+  clearTimeout(timer);$('nativeStopWaiting').hidden=true;$('nativeStopWaiting').onclick=null;
+  ioBusy=false;setBusy(false);
+ }
 };
 
 $('downloadSource').onclick=()=>{try{const s=settings();download(s.source,s.mode==='markdown'?s.mainFile.replace(/\.tex$/i,'.md'):s.mainFile,'text/plain;charset=utf-8')}catch(e){status(e.message)}};
