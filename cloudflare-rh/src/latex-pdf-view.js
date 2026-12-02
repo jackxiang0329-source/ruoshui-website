@@ -1,13 +1,13 @@
-import {createSyncIndex} from '../latex-workbench/quick/synctex.mjs';
+import {createSyncIndex,nextForwardHit} from '../latex-workbench/quick/synctex.mjs';
 import {standardPage,previewGeometry} from '../latex-workbench/quick/busytex-contract.mjs';
 // Canvas preview of a real compiled PDF, with local assets and one page rendered at a time.
 import {validPage} from './latex-diagnose.js';
 import {bindPdfNavigation} from '../latex-workbench/quick/pdf-navigation.mjs';
 import {pointOnPage} from './latex-preview-navigation.js';
 export function createPdfView({root,canvas,prev,next,pageInfo,pageInput,pageButton,zoom,message,syncInfo,onSource,navigationControls}){
- let generation=0,renderGeneration=0,loading=null,doc=null,task=null,page=1,scale=1,syncIndex=null,marker=null,pending=null;
+ let generation=0,renderGeneration=0,loading=null,doc=null,task=null,page=1,scale=1,syncIndex=null,marker=null,pending=null,match=null;
  const navigation=navigationControls?bindPdfNavigation({...navigationControls,go:n=>navigate(n)}):{reset(){},attach(){},invalidateJump(){}};
- function navigate(n){if(!doc||validPage(n,doc.numPages)===null)return;navigation.invalidateJump();pending=null;marker=null;page=n;void render()}
+ function navigate(n){if(!doc||validPage(n,doc.numPages)===null)return;navigation.invalidateJump();pending=null;marker=null;match=null;page=n;void render()}
  function controls(){
   prev.disabled=!doc||page<=1;next.disabled=!doc||page>=doc.numPages;zoom.disabled=!doc;
   pageInfo.textContent=doc?page+' / '+doc.numPages:'—';pageInput.disabled=!doc;pageButton.disabled=!doc;pageInput.value=doc?String(page):'';pageInput.max=doc?String(doc.numPages):'1';
@@ -15,7 +15,7 @@ export function createPdfView({root,canvas,prev,next,pageInfo,pageInput,pageButt
  function cancelRender(){try{task?.cancel()}catch{}task=null}
  function close(){
   navigation.reset();pending=null;generation++;renderGeneration++;cancelRender();
-  const old=loading;loading=null;doc=null;page=1;scale=1;syncIndex=null;marker=null;zoom.value='1';
+  const old=loading;loading=null;doc=null;page=1;scale=1;syncIndex=null;marker=null;match=null;zoom.value='1';
   root.hidden=true;canvas.replaceChildren();controls();message.textContent='';
   if(old)void old.destroy().catch(()=>{});
  }
@@ -37,7 +37,7 @@ export function createPdfView({root,canvas,prev,next,pageInfo,pageInput,pageButt
    if(marked){const ctx=sheet.getContext('2d');ctx.strokeStyle='#d12626';ctx.lineWidth=2;ctx.beginPath();ctx.arc(marker.x*pixelScale,marker.y*pixelScale,8,0,2*Math.PI);ctx.stroke()}
    sheet.ondblclick=e=>{if(!supported||g!==generation||r!==renderGeneration)return;const rect=sheet.getBoundingClientRect();if(!rect.width||!rect.height)return;const hit=syncIndex.reverse(n,(e.clientX-rect.left)*native.width/rect.width,(e.clientY-rect.top)*native.height/rect.height);if(hit&&pointOnPage(hit,native.width,native.height))onSource(hit);else syncInfo.textContent='附近没有可识别的源码点，请尝试双击文字基线。'};
    canvas.replaceChildren(sheet);message.textContent='';
-   if(marker?.page===n)syncInfo.textContent=marked?'已定位 '+marker.path+':'+marker.line+' · 第 '+n+' 页':'该页坐标格式或定位点超出页面，不显示错误标记。';
+   if(marker?.page===n)syncInfo.textContent=marked?'已定位 '+marker.path+':'+marker.line+' · 第 '+n+' 页'+(match?.total>1?'（命中 '+match.ordinal+'/'+match.total+'；再次点击源码定位查看下一页）':''):'该页坐标格式或定位点超出页面，不显示错误标记。';
   }catch(e){if(g===generation&&r===renderGeneration)message.textContent='页面渲染失败，请尝试其他缩放或下载 PDF：'+(e?.message||String(e))}
   finally{if(task===localTask)task=null;try{p?.cleanup()}catch{}}
  }
@@ -62,9 +62,9 @@ export function createPdfView({root,canvas,prev,next,pageInfo,pageInput,pageButt
  function forward(path,line){
   if(!doc){if(!root.hidden){pending={path,line};syncInfo.textContent='正在加载 PDF，完成后自动定位。'}else syncInfo.textContent='内置 PDF 预览尚未开启。';return}
   navigation.invalidateJump();
-  const hit=syncIndex?.forward(path,line);
-  if(!hit||hit.page>doc.numPages){marker=null;syncInfo.textContent='当前行没有可识别的 SyncTeX 点。';void render();return}
-  marker=hit;page=hit.page;void render();
+  const hit=nextForwardHit(syncIndex,path,line,marker,doc.numPages);
+  if(!hit){marker=null;match=null;syncInfo.textContent='当前行没有可识别的 SyncTeX 点。';void render();return}
+  match=hit;marker=hit.point;page=marker.page;void render();
  }
  return {open,close,forward};
 }
