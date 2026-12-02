@@ -299,6 +299,49 @@ http {{
                     assert gateway.current is None
                 assert containers() == before
                 print("PASS real mTLS 151-file native-only ZIP and editor isolation", flush=True)
+                # Actual IndexedDB persistence across fresh tabs and conflict checks.
+                page.locator("#nativeLargeDraftSave").click()
+                expect(page.locator("#nativeLargeDraftInfo")).to_contain_text("已保存本机草稿", timeout=30000)
+                restored = context.new_page()
+                restored.on("dialog", lambda dialog: dialog.accept())
+                restored.goto(origin+"/latex.html", wait_until="domcontentloaded")
+                restored.locator("#nativeLargeDraftRestore").evaluate(
+                    "(node)=>{for(let p=node.parentElement;p;p=p.parentElement)if(p.tagName==='DETAILS')p.open=true}")
+                expect(restored.locator("#privateNativePanel")).to_be_visible(timeout=10000)
+                restored.locator("#nativeLargeDraftRestore").click()
+                expect(restored.locator("#nativeLargeDraftInfo")).to_contain_text("已恢复", timeout=30000)
+                expect(restored.locator("#nativeLargeCatalogInfo")).to_contain_text("151 个文件")
+                expect(restored.locator("#nativeLargeEngine")).to_have_value("xelatex")
+                expect(restored.locator("#privateNativeToken")).to_have_value("")
+                restored.locator("#nativeLargeQuery").fill("chapter149")
+                restored.locator("#nativeLargeRead").click()
+                expect(restored.locator("#nativeLargeText")).to_have_value("RHMathEditedChapter149\\par\n")
+                with restored.expect_download() as recovered_zip:
+                    restored.locator("#nativeLargeExport").click()
+                with zipfile.ZipFile(recovered_zip.value.path()) as recovered, zipfile.ZipFile(edited_download.value.path()) as edited:
+                    assert set(recovered.namelist()) == set(edited.namelist())
+                    assert all(recovered.read(n) == edited.read(n) for n in edited.namelist())
+                restored.locator("#nativeLargeEngine").select_option("lualatex")
+                restored.locator("#nativeLargeDraftSave").click()
+                expect(restored.locator("#nativeLargeDraftInfo")).to_contain_text("已保存本机草稿", timeout=30000)
+                page.locator("#nativeLargeDraftSave").click()
+                expect(page.locator("#nativeLargeDraftInfo")).to_contain_text("其他标签页", timeout=30000)
+                assert page.locator("#nativeResultDownload").get_attribute("href") == full_url
+                restored.reload(wait_until="domcontentloaded")
+                restored.locator("#nativeLargeDraftRestore").evaluate(
+                    "(node)=>{for(let p=node.parentElement;p;p=p.parentElement)if(p.tagName==='DETAILS')p.open=true}")
+                expect(restored.locator("#privateNativePanel")).to_be_visible(timeout=10000)
+                restored.locator("#nativeLargeDraftRestore").click()
+                expect(restored.locator("#nativeLargeDraftInfo")).to_contain_text("已恢复", timeout=30000)
+                expect(restored.locator("#nativeLargeEngine")).to_have_value("lualatex")
+                restored.locator("#nativeLargeDraftDelete").click()
+                expect(restored.locator("#nativeLargeDraftInfo")).to_contain_text("已删除本机大型草稿")
+                expect(restored.locator("#nativeLargeRun")).to_be_enabled()
+                restored.close()
+                with gateway.lock:
+                    assert gateway.current is None
+                print("PASS actual IndexedDB large draft reload, byte equality, cross-tab conflict and deletion", flush=True)
+
 
                 page.locator("#clearFiles").click()
                 expect(page.locator("#nativeChapterPdf")).to_be_disabled()
