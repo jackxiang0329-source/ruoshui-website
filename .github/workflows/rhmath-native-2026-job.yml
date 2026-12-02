@@ -1,6 +1,12 @@
 name: RHMath native TeX Live 2026 isolated job acceptance
 on:
   workflow_dispatch:
+    inputs:
+      export_delivery:
+        description: After all real acceptance tests, export a large private offline Docker and workbench delivery artifact
+        type: boolean
+        required: true
+        default: false
   push:
     paths:
       - 'cloudflare-rh/latex-workbench/native_job.py'
@@ -8,6 +14,8 @@ on:
       - 'cloudflare-rh/latex-workbench/native_environment.py'
       - 'cloudflare-rh/latex-workbench/native_candidate.py'
       - 'cloudflare-rh/latex-workbench/native_update.py'
+      - 'cloudflare-rh/latex-workbench/native_delivery.py'
+      - 'cloudflare-rh/latex-workbench/test_native_delivery.py'
       - 'cloudflare-rh/latex-workbench/test_native_update.py'
       - 'cloudflare-rh/latex-workbench/test_native_candidate.py'
       - 'cloudflare-rh/latex-workbench/native_service.py'
@@ -28,7 +36,7 @@ permissions:
 jobs:
   native:
     runs-on: ubuntu-24.04
-    timeout-minutes: 70
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4
       - name: Validate ZIP intake and result file policy
@@ -41,6 +49,8 @@ jobs:
         run: python3 -m unittest discover -s cloudflare-rh/latex-workbench -p test_native_candidate.py -v
       - name: Administrator update policy
         run: python3 -m unittest discover -s cloudflare-rh/latex-workbench -p test_native_update.py -v
+      - name: Private delivery integrity policy
+        run: python3 -m unittest discover -s cloudflare-rh/latex-workbench -p test_native_delivery.py -v
       - name: Build native full TeX Live 2026 container and audit installed tools
         run: |
           docker build -f cloudflare-rh/latex-workbench/Dockerfile.native -t rhmath-native-2026 cloudflare-rh/latex-workbench
@@ -195,3 +205,32 @@ jobs:
         run: |
           sudo apt-get install -y nginx openssl
           /tmp/rhmath-native-e2e/bin/python -u cloudflare-rh/latex-workbench/test-private-native-browser.py
+
+      - name: Run full compatibility matrix on the exact tested image for delivery
+        if: github.event_name == 'workflow_dispatch' && inputs.export_delivery == true
+        run: |
+          image="$(python3 -c 'import json; print(json.load(open("/tmp/rhmath-environment.json"))["imageId"])')"
+          python3 -u cloudflare-rh/latex-workbench/native_candidate.py --previous "$image" --candidate "$image" --run-matrix > /tmp/rhmath-delivery-acceptance.json
+      - name: Seal private offline delivery (no registry push or deployment)
+        if: github.event_name == 'workflow_dispatch' && inputs.export_delivery == true
+        run: |
+          set -euo pipefail
+          image="$(python3 -c 'import json; print(json.load(open("/tmp/rhmath-environment.json"))["imageId"])')"
+          root=/tmp/rhmath-delivery
+          mkdir -p "$root/gateway"
+          cp -a dist-rh-latex "$root/site"
+          cp cloudflare-rh/latex-workbench/{native_bridge.py,native_service.py,native_delivery.py,private-nginx.conf.example} "$root/gateway/"
+          cp /tmp/rhmath-environment.json "$root/environment.json"
+          cp /tmp/rhmath-delivery-acceptance.json "$root/acceptance.json"
+          docker save "$image" | gzip -1 > "$root/native-image.tar.gz"
+          python3 cloudflare-rh/latex-workbench/native_delivery.py "$root" --seal --commit "$GITHUB_SHA" --run-id "$GITHUB_RUN_ID"
+          python3 cloudflare-rh/latex-workbench/native_delivery.py "$root" --verify
+      - name: Retain private verified deployment bundle
+        if: github.event_name == 'workflow_dispatch' && inputs.export_delivery == true
+        uses: actions/upload-artifact@v4
+        with:
+          name: rhmath-native-2026-delivery-${{ github.run_id }}
+          path: /tmp/rhmath-delivery/
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 7
