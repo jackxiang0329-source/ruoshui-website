@@ -61,6 +61,20 @@ export function validatePackageInventory(r,info){
  if(indices.size+inv.unmapped+inv.ambiguous!==n)throw Error('原生宏包归属数量不一致。');
  if(inv.status==='available'?(typeof inv.tlpdbSha256!=='string'||!(/^[a-f0-9]{64}$/).test(inv.tlpdbSha256)):(inv.tlpdbSha256!==null||inv.packages.length||inv.ambiguous||inv.unmapped!==n))throw Error('原生安装数据库指纹无效。');
  if(info.packages!==inv.packages.length||info.packageStatus!==inv.status||info.tlpdbSha256!==inv.tlpdbSha256)throw Error('原生宏包清单与结果不一致。');
+ if(inv.missingCandidates!==undefined){
+  const lookup=new Set(r.missing.filter(x=>!x.includes('/')));
+  if(inv.status!=='available'||!Array.isArray(inv.missingCandidates)||inv.missingCandidates.length!==lookup.size)throw Error('原生缺失宏包候选清单无效。');
+  const seen=new Set();
+  for(const row of inv.missingCandidates){
+   if(!row||!lookup.has(row.file)||seen.has(row.file)||typeof row.truncated!=='boolean'||!Array.isArray(row.packages)||row.packages.length>8||(row.truncated&&row.packages.length!==8))throw Error('原生缺失宏包候选记录无效。');
+   seen.add(row.file);
+   const pkgs=new Set();
+   for(const pkg of row.packages){
+    if(!pkg||typeof pkg.name!=='string'||!/^[A-Za-z0-9][A-Za-z0-9_.+-]{0,127}$/.test(pkg.name)||pkgs.has(pkg.name)||!Number.isSafeInteger(pkg.revision)||pkg.revision<0||pkg.revision>999999999)throw Error('原生缺失宏包修订记录无效。');
+    pkgs.add(pkg.name);
+   }
+  }
+ }
  return inv;
 }
 export function validateDependencyReport(bytes,info){
