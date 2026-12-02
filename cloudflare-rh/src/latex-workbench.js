@@ -1030,7 +1030,7 @@ $('privateNativeRecover').onclick=()=>void privateJournalAction(async()=>{
     signal.throwIfAborted();
     download(bytes,'rhmath-recovered-'+pending.jobId.slice(0,12)+'.zip','application/zip');
     releaseAllowed=true;
-    $('privateNativeInfo').textContent='原任务结果已核验并独立下载；当前编辑器不变。'+((pending.expected.minted===undefined||pending.expected.index===undefined||pending.expected.glossaries===undefined)?' 旧版记录可能缺少构建配置或环境锁定条件；请保留原稿并重新核验，不能视为完整构建复核。':'');
+    $('privateNativeInfo').textContent='原任务结果已核验并独立下载；当前编辑器不变。'+((pending.expected.minted===undefined||pending.expected.index===undefined||pending.expected.glossaries===undefined||pending.expected.graphics===undefined)?' 旧版记录可能缺少构建配置或环境锁定条件；请保留原稿并重新核验，不能视为完整构建复核。':'');
    }
   }else releaseAllowed=true;
  }catch(e){
@@ -1116,6 +1116,7 @@ function resetLargeDiagnostics(){
 }
 function nativeBuildEvidence(result){
  const parts=[];
+ if(result.graphicsPrebuild?.length)parts.push('已记录绘图预处理 '+result.graphicsPrebuild.map(row=>row.tool+' → '+row.output).join('、')+'。');
  if(result.indexMode)parts.push(result.indexMode==='makeindex'?'索引模式 MakeIndex（按需构建，不代表已生成索引）。':'索引模式 '+result.indexMode+'：'+(result.xindyVerified?'已取得构建证据。':'未取得完整构建证据。'));
  if(result.glossariesEnabled)parts.push('术语表：'+(result.glossariesVerified?'已取得构建证据':'需复核')+'；执行 '+result.glossaryRuns+' 轮。');
  return parts.join(' ');
