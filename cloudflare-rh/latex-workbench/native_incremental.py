@@ -13,7 +13,7 @@ import subprocess
 import zipfile
 
 from native_job import unpack_project, read_build_spec, compile_job, job_environment, read_regular, project_fingerprint
-from native_seed import eligible_changes, seed_from_result, seed_fingerprint
+from native_seed import eligible_changes, seed_from_result, seed_fingerprint, check_experiment_evidence
 from native_visual import raster_pages, compare_pages
 
 MIB = 1024 * 1024
@@ -52,15 +52,7 @@ def snapshot(data, main, root):
 def summarize(raw, paths, main, root, env, *, visual=False, expected_digest, input_seed):
     with zipfile.ZipFile(io.BytesIO(raw)) as z:
         meta = json.loads(z.read("result.json"))
-        if meta.get("projectSha256") != expected_digest:
-            raise ValueError("Experiment output does not match original source fingerprint")
-        seed_record = meta.get("experimentalSeed")
-        if input_seed is None:
-            if "experimentalSeed" in meta:
-                raise ValueError("Clean experiment unexpectedly contains seed metadata")
-        elif seed_record != {"files": len(input_seed), "bytes": sum(map(len, input_seed.values())),
-                            "sha256": seed_fingerprint(input_seed)}:
-            raise ValueError("Warm experiment seed evidence mismatch")
+        check_experiment_evidence(meta, expected_digest, input_seed)
         if meta["status"] != "compiled" or "main.pdf" not in z.namelist():
             raise ValueError("Experiment requires successful reviewed-free compilation: " + meta["status"])
         if meta["auxiliaryRecord"]["omitted"]:
