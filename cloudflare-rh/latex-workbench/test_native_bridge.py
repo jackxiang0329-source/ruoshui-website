@@ -131,5 +131,53 @@ class BridgeTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             docker_args(IMAGE, "test", "xelatex", "--privileged.tex")
 
+class EnvironmentTests(unittest.TestCase):
+    def setUp(self):
+        self.report = {"schema": 1, "release": "2026", "scheme": "scheme-full",
+                       "tlpdbSha256": "b" * 64,
+                       "versions": {k: "TeX Live 2026" for k in ("pdflatex", "xelatex", "lualatex")}}
+
+    def test_report_validation(self):
+        from native_bridge import validate_environment_report
+        self.assertEqual(validate_environment_report(self.report), self.report)
+        for changes in ({"schema": True}, {"release": "2025"}, {"scheme": "scheme-small"},
+                        {"tlpdbSha256": "bad"}, {"versions": {}}, {"unexpected": 1}):
+            with self.subTest(changes=changes), self.assertRaises(ValueError):
+                validate_environment_report({**self.report, **changes})
+
+    def test_environment_command_and_cleanup(self):
+        import json
+        from unittest.mock import patch
+        from native_bridge import native_environment_lock
+        with patch("native_bridge.subprocess.check_output", return_value=json.dumps(self.report).encode()) as run, \
+             patch("native_bridge.subprocess.run") as cleanup:
+            self.assertEqual(native_environment_lock(IMAGE), {"imageId": IMAGE, **self.report})
+            cmd = run.call_args.args[0]
+            self.assertEqual(cmd[-2:], [IMAGE, "--environment-report"])
+            self.assertIn("--pull=never", cmd)
+            self.assertIn("--read-only", cmd)
+            self.assertIn("--user", cmd)
+            self.assertNotIn("-v", cmd)
+            self.assertEqual(cleanup.call_args.args[0], ["docker", "rm", "-f", cmd[cmd.index("--name") + 1]])
+
+    def test_lock_mismatch(self):
+        import json
+        from unittest.mock import patch
+        from native_bridge import verify_native_environment
+        lock = {"imageId": IMAGE, **self.report}
+        with tempfile.TemporaryDirectory() as tmp:
+            path = pathlib.Path(tmp) / "lock.json"
+            path.write_text(json.dumps(lock))
+            with patch("native_bridge.native_environment_lock", return_value=lock) as audit:
+                verify_native_environment(IMAGE, path)
+                with self.assertRaisesRegex(ValueError, "image ID"):
+                    verify_native_environment("sha256:" + "c"*64, path)
+                self.assertEqual(audit.call_count, 1)
+            with patch("native_bridge.native_environment_lock",
+                       return_value={**lock, "tlpdbSha256": "c"*64}):
+                with self.assertRaisesRegex(ValueError, "differs"):
+                    verify_native_environment(IMAGE, path)
+
+
 if __name__ == "__main__":
     unittest.main()
