@@ -736,3 +736,10 @@ python3 cloudflare-rh/latex-workbench/native_candidate.py --previous rhmath-nati
 本机恢复日志 schema 1 向后兼容新增 expected.minted（显式 true/false）及 expected.tlpdbSha256（可选 64 位小写 SHA-256），在正常提交、分块续传、跨标签页读取和仅释放记录阶段均保留。拒绝非法布尔值、传统 DVI 启用 Minted、无效数据库指纹；继续按白名单过滤令牌、源码、PDF、归档数据等。恢复下载仍通过原有 readNativeResult 核验工程、主文件、引擎，新增字段使明确启用/禁用 Minted 和锁定数据库的工程恢复时采用与首次编译相同的校验条件。明确禁用 Minted 的结果不得意外启用；旧版未知配置保持兼容且显示历史核验条件不足的提示。旧记录已遗失字段不可恢复，需以原稿重新核验。原有单任务、分块校验与释放机制不变；未扩大网关根目录 ASCII 主文件限制。
 
 本轮从 GitHub 重读 journal 模块和测试脚本，隔离 JavaScript 运行完整日志测试脚本（替代 Node assert 实现），67 项断言通过；重读实际结果核验器和 journal 源码，以 ASCII 测试编解码及合成结果执行 7 项断言，通过匹配锁、缺少/错误锁、Minted 双向不一致及历史兼容门禁。工作台 JS 静态语法检查通过。未运行完整 Node ZIP 测试套件、实际浏览器刷新、真实 TeX Live 2026 编译或生产部署。
+
+
+### 大型原生工程的子目录主文件
+
+大型 ZIP 工作台、原生整包/分块提交、本机草稿、私有任务恢复及本机/私有网关统一允许安全 ASCII 相对 .tex 入口，例如 book/main.tex。路径总长最多 512 字符，最多 20 个分量，目录分量最多 240 字符；拒绝绝对路径、空分量、点/上级分量、目录尾点、非 ASCII、选项式前缀、换行及超限。主文件本身沿用原 ASCII 文件名规则；保留完整相对路径，不移动或改写源码。大型目录可选择任意符合规则的 .tex 文件，候选不代表该文件是完整文档。普通编辑器主文件仍为根目录文件名。原生引擎在入口目录编译；现有绘图预处理、自定义索引、术语表、Minted 根目录限制不变；pdfLaTeX/XeLaTeX 的 openin_any=p 仍限制 ../ 上级引用，不降低安全策略。
+
+本轮从 GitHub 重读实际 journal 模块及测试脚本，隔离 JS 执行 105 项断言通过（原测试及新增 19 类路径的双断言），原生 handoff 及大型持久化模块语法检查通过。独立执行网关相同 Python 正则，19/19 路径测试通过；新增网关完整测试及大型 ZIP 回归未运行完整套件。实际本机 XeLaTeX（TeX Live 2025/dev/Debian）与 latexmk 在 openin_any=p/openout_any=p、禁用 shell escape 下编译 book/main.tex 引用两个下级章节，PDF 两页，pdftotext 两个标记、recorder 与 SyncTeX 输入记录通过。默认本机读取策略下 ../shared 可编译，但生产相同 p 策略下实测拒绝，故不宣称支持上级共享文件。2026 容器兼容矩阵新增真实双页嵌套入口验收，尚未运行；未核验真实网页、网关容器或生产部署。
