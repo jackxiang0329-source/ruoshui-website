@@ -266,6 +266,14 @@ def compile_and_check(image, label, engine, data, tokens, pages=None):
             if result["status"] != "compiled" or result["exitCode"] != 0 or result["engine"] != engine:
                 log = z.read("build.log").decode("utf-8", "replace") if "build.log" in z.namelist() else ""
                 raise RuntimeError(str(result) + "\n" + log[:6000] + "\n...\n" + log[-6000:])
+            deps = json.loads(z.read("dependencies.json"))
+            assert deps["recorder"] == "present", deps
+            assert result["dependencyRecord"]["entries"] == len(deps["entries"]), result
+            assert {"kind": "project", "path": "main.tex"} in deps["entries"], deps
+            assert any(x["kind"] == "texlive" and x["path"].endswith(".cls") for x in deps["entries"]), deps
+            assert all(not x["path"].startswith("/") for x in deps["entries"]), deps
+            if label == "1000-page-book":
+                assert {"kind": "project", "path": "chapters/chapter100.tex"} in deps["entries"], deps
             if label == "classic-pstricks-eps":
                 assert result["classicPipelineVerified"] is True, result
             if label.startswith("prebuild-"):

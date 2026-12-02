@@ -8,7 +8,7 @@ import stat
 import tempfile
 import unittest
 import zipfile
-from native_job import unpack_project, safe_path, read_regular, job_environment, project_fingerprint, graphics_plan, validate_graphic, tds_file, configure_project_texmf, read_build_spec, index_options, auxiliary_record, glossary_preflight, glossary_inputs, glossary_outputs, classic_pipeline_options, classic_pipeline_verified, minted_reserved, minted_options, minted_verified, configure_engine_read_policy
+from native_job import unpack_project, safe_path, read_regular, job_environment, project_fingerprint, graphics_plan, validate_graphic, tds_file, configure_project_texmf, read_build_spec, index_options, auxiliary_record, glossary_preflight, glossary_inputs, glossary_outputs, classic_pipeline_options, classic_pipeline_verified, minted_reserved, minted_options, minted_verified, configure_engine_read_policy, dependency_record, missing_file_names
 
 def bundle(entries):
     out = io.BytesIO()
@@ -330,6 +330,31 @@ class JobTests(unittest.TestCase):
             manifest.write_text('{"schema":1,"glossaries":"yes"}', encoding="utf-8")
             with self.assertRaises(ValueError):
                 read_build_spec(root)
+
+    def test_dependency_record(self):
+        project = pathlib.Path("/work/example/project")
+        texdist = "/usr/local/texlive/2026/texmf-dist"
+        raw = (f"PWD {project}\nINPUT main.tex\nINPUT ./main.tex\n"
+               f"INPUT {project}/chapters/a.tex\nINPUT main.aux\n"
+               f"INPUT {texdist}/tex/latex/base/article.cls\n"
+               f"INPUT /etc/passwd\nINPUT ../outside.txt\nINPUT {project}/bad:name\n"
+               "PWD /outside\nINPUT secret.txt\nOUTPUT main.pdf\n").encode("utf-8")
+        result = dependency_record(raw, project, project, texdist, {"main.tex", "chapters/a.tex"})
+        self.assertEqual(result["recorder"], "present")
+        self.assertEqual(result["externalInputs"], 2)
+        self.assertEqual(result["omitted"], 2)
+        self.assertEqual(result["entries"], [
+            {"kind": "generated", "path": "main.aux"},
+            {"kind": "project", "path": "chapters/a.tex"},
+            {"kind": "project", "path": "main.tex"},
+            {"kind": "texlive", "path": "tex/latex/base/article.cls"}])
+        self.assertEqual(dependency_record(b"\xff", project, project, texdist, set())["recorder"], "unavailable")
+        raw = "\n".join(f"INPUT file{i}.tex" for i in range(1030)).encode("ascii")
+        bounded = dependency_record(raw, project, project, texdist, set())
+        self.assertEqual(len(bounded["entries"]), 1024)
+        self.assertEqual(bounded["omitted"], 6)
+        self.assertEqual(missing_file_names(b"File \x60foo.sty' not found.\nFile \x60foo.sty' not found.\nFile \x60/etc/a' not found."),
+                         ["foo.sty"])
 
     def test_auxiliary_record(self):
         with tempfile.TemporaryDirectory() as d:

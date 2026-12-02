@@ -364,3 +364,8 @@ schema 2 结果中的 main.synctex.gz 仍原样保留在结果 ZIP；网页安�
 ## LuaLaTeX 字体冷启动与 Minted 三引擎兼容
 
 本机 TeX Live 2025/dev 复现：`openin_any=p` 时 luaotfload multiscript 通过绝对路径读取已安装的 ScriptExtensions.txt 失败。仅原生 LuaLaTeX 改用 `openin_any=r`，其他引擎维持 p，全部保留 `openout_any=p`；启动前通过对应 progname 的 kpsewhich 核对两个值。r 允许读取容器内可见绝对路径，不是保密沙箱；只能用于无宿主机挂载、无秘密、无网络的独立容器，不可据此开放公网不可信多租户。结果记录 fileReadPolicy/fileWritePolicy，旧结果缺省兼容但不作为新策略证据。LuaLaTeX Minted 开启仅允许 latexminted 的受限 shell，仍拒绝缓存和自定义 lexer 配置；新增真实三引擎验收及 Lua 冷字体缓存中文夹数学公式测试。2025/dev 本机新 HOME/TEXMFVAR 下实测：中文 Fandol 文档 39893 字节，pdftotext 提取中文及公式(1)，pdffonts 核验 FandolSong-Regular 嵌入；Minted Lua 7264 字节，PDF 提取内嵌及外部 Python 标记，生成两个新高亮缓存，kpsewhich/echo 均被 Lua 受限模式拒绝。2026 镜像、浏览器和生产部署仍待实测。
+
+
+## 原生 TeX 实际依赖记录
+
+所有原生引擎显式开启 recorder。结果 ZIP 新增 dependencies.json：从最后一轮 `.fls` 的 INPUT 行去重、区分上传工程、工程内生成文件及 TeX Live texmf-dist 相对路径；其他绝对路径仅计数，不读取记录指向的文件。最多 1024 项、源记录 2 MiB、报告 1 MiB；无记录/解码失败标为 unavailable；日志中符合固定 File ... not found 格式的安全文件名最多 64 项。浏览器校验报告、计数、路径和重复项并支持直接下载，旧结果仍可导入。不是包名/版本锁定清单，不能覆盖 Biber、外部工具、早期编译轮次或真实系统访问的全部记录；原生原始日志仍可能含绝对路径。本机实际 TeX Live 2025/dev pdfLaTeX 多文件样例的 recorder 解析出 17 项、4 个外部路径计数、0 项省略，核对 article.cls、amsmath.sty、主文件、章节文件及 main.aux；另验证路径脱敏、去重、非法编码和上限。2026 完整容器与浏览器仍待验收。

@@ -4,6 +4,7 @@ import io
 import hashlib
 import json
 import os
+import posixpath
 from pathlib import Path
 import re
 import resource
@@ -466,7 +467,84 @@ def minted_verified(entry, log):
         return False
 
 
+DEPENDENCY_LIMIT = 1024
+
+
+def dependency_record(raw, project, cwd, texdist, originals):
+    """Recorder observations only; never open a path named by an FLS line."""
+    result = {"schema": 1, "recorder": "unavailable", "entries": [], "externalInputs": 0, "omitted": 0}
+    if not raw:
+        return result
+    try:
+        lines = raw.decode("utf-8").splitlines()
+    except UnicodeDecodeError:
+        return result
+    project, current = str(project), str(cwd)
+    records, external = set(), set()
+    skipped = 0
+    for line in lines:
+        if line.startswith("PWD "):
+            candidate = posixpath.normpath(line[4:])
+            current = candidate if candidate == project or candidate.startswith(project + "/") else None
+            continue
+        if not line.startswith("INPUT "):
+            continue
+        name = line[6:]
+        if not name or any(ord(ch) < 32 or ord(ch) == 127 for ch in name):
+            skipped += 1
+            continue
+        if not name.startswith("/") and current is None:
+            skipped += 1
+            continue
+        absolute = posixpath.normpath(name if name.startswith("/") else posixpath.join(current, name))
+        if absolute.startswith(project + "/"):
+            relative = absolute[len(project) + 1:]
+            kind = "project" if relative in originals else "generated"
+        elif texdist and absolute.startswith(texdist + "/"):
+            relative, kind = absolute[len(texdist) + 1:], "texlive"
+        else:
+            external.add(absolute)
+            continue
+        try:
+            safe_path(relative)
+        except ValueError:
+            skipped += 1
+            continue
+        records.add((kind, relative))
+    ordered = sorted(records)
+    result.update(recorder="present", entries=[{"kind": k, "path": p} for k, p in ordered[:DEPENDENCY_LIMIT]],
+                  externalInputs=len(external), omitted=skipped + max(0, len(ordered) - DEPENDENCY_LIMIT))
+    return result
+
+
+def texdist_path(root, env):
+    # Query the installed distribution before unpacking the untrusted project.
+    try:
+        p = subprocess.run(["kpsewhich", "-var-value=TEXMFDIST"], cwd=root, env=env,
+                           stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=15, check=True)
+        name = p.stdout.decode("utf-8").strip()
+        if name.startswith("/") and name != "/" and not any(ord(ch) < 32 for ch in name):
+            return posixpath.normpath(name)
+    except (OSError, UnicodeError, subprocess.SubprocessError):
+        pass
+    return None
+
+
+def missing_file_names(log):
+    names = set()
+    for match in re.finditer(r"File [\x60']([^'\r\n]{1,240})' not found", (log or b"").decode("utf-8", "replace")):
+        name = match.group(1)
+        if "/" in name or "\\" in name:
+            continue
+        try:
+            names.add(safe_path(name))
+        except ValueError:
+            continue
+    return sorted(names)[:64]
+
+
 def compile_job(data, main, engine, timeout, versions, root, env):
+    texdist = texdist_path(root, env)
     project = root / "project"
     project.mkdir()
     entry = unpack_project(data, project, main)
@@ -483,7 +561,7 @@ def compile_job(data, main, engine, timeout, versions, root, env):
     # explicit and restricted to latexminted. Container isolation is mandatory.
     args = ["latexmk", "-norc", *index_args, *classic_pipeline_options(entry, engine), ENGINES[engine], "-interaction=nonstopmode",
             "-halt-on-error", "-file-line-error", *shell_options,
-            "-synctex=1", entry.name]
+            "-recorder", "-synctex=1", entry.name]
     capture = root / "build.log"
     # Preserve raw build.log and reserve stdout for ZIP; mirror actual output to stderr.
     completed_tools = []
@@ -600,11 +678,24 @@ def compile_job(data, main, engine, timeout, versions, root, env):
         review = True
     status = "timeout" if timed_out else "failed" if code != 0 or not valid else "review" if review else "compiled"
     aux, aux_info = auxiliary_record(project, original_paths) if valid else (None, {"files": 0, "bytes": 0, "omitted": 0})
+    try:
+        recorder = read_regular(entry.with_suffix(".fls"), 2 * 1024 * 1024)
+    except (ValueError, OSError):
+        recorder = None
+    dependencies = dependency_record(recorder, project, entry.parent, texdist, original_paths)
+    dependencies["missing"] = missing_file_names(log)
+    dependency_bytes = json.dumps(dependencies, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    if len(dependency_bytes) > 1024 * 1024:
+        raise RuntimeError("Dependency report exceeds limit")
+    dependency_info = {"entries": len(dependencies["entries"]), "recorder": dependencies["recorder"],
+                       "externalInputs": dependencies["externalInputs"], "omitted": dependencies["omitted"],
+                       "missing": len(dependencies["missing"])}
     result = {"schema": 2, "projectSha256": fingerprint, "engine": engine, "main": main, "status": status,
               "exitCode": code, "versions": versions, "pdfBytes": len(pdf) if valid else 0,
               "classicPipelineVerified": bool(pipeline_verified),
               "mintedEnabled": spec["minted"], "mintedVerified": minted_ok,
               "fileReadPolicy": read_policy, "fileWritePolicy": "p",
+              "dependencyRecord": dependency_info,
               "graphicsPrebuild": completed_tools, "privateTexmfFiles": texmf_count,
               "indexMode": spec["index"], "xindyVerified": index_verified, "auxiliaryRecord": aux_info,
               "glossariesEnabled": spec["glossaries"], "glossariesVerified": glossary_verified, "glossaryRuns": glossary_runs,
@@ -612,6 +703,7 @@ def compile_job(data, main, engine, timeout, versions, root, env):
     out = io.BytesIO()
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as archive:
         archive.writestr("result.json", json.dumps(result, ensure_ascii=False, indent=2))
+        archive.writestr("dependencies.json", dependency_bytes)
         if log is not None:
             archive.writestr("main.log", log)
         if build is not None:

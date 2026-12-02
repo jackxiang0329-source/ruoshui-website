@@ -156,3 +156,16 @@ for(const engine of ['pdflatex','xelatex','lualatex','latex-dvips']){
  assert.throws(()=>validateNativeResult(result({...m,fileWritePolicy:'a'}),e),/访问策略/);
 }
 console.log('Native engine file policy validation passed.');
+
+
+const depReport={schema:1,recorder:'present',entries:[{kind:'project',path:'main.tex'},{kind:'texlive',path:'tex/latex/base/article.cls'}],externalInputs:3,omitted:0,missing:['missing.sty']};
+const depInfo={entries:2,recorder:'present',externalInputs:3,omitted:0,missing:1};
+const depEntries=(report=depReport,info=depInfo)=>[...result({...meta,dependencyRecord:info}),['dependencies.json',enc.encode(JSON.stringify(report))]];
+assert.deepEqual(validateNativeResult(depEntries(),expected).dependencies,depReport);
+assert.deepEqual((await readNativeResult(zipSync(Object.fromEntries(depEntries()),{level:0}),expected)).dependencies,depReport);
+assert.throws(()=>validateNativeResult(result({...meta,dependencyRecord:depInfo}),expected),/依赖记录/);
+assert.throws(()=>validateNativeResult(depEntries(depReport,{...depInfo,entries:3}),expected),/依赖记录/);
+for(const path of ['../a.sty','/etc/passwd','a:b','a//b'])assert.throws(()=>validateNativeResult(depEntries({...depReport,entries:[{kind:'project',path},depReport.entries[1]]}),expected),/依赖记录/);
+assert.throws(()=>validateNativeResult(depEntries({...depReport,entries:[depReport.entries[0],depReport.entries[0]]}),expected),/依赖记录/);
+assert.throws(()=>validateNativeResult(depEntries({...depReport,missing:['/secret']}),expected),/缺失文件/);
+console.log('Native recorder dependency evidence validation passed.');

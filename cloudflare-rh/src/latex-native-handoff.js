@@ -2,7 +2,7 @@
 import {inspectArchive,extractArchive} from './latex-zip-safe.js';
 const MiB=1024*1024,encoder=new TextEncoder();
 const engines=new Set(['pdflatex','xelatex','lualatex','latex-dvips']);
-const limits=new Map([['result.json',64*1024],['main.log',16*MiB],['build.log',16*MiB],['main.pdf',64*MiB],['main.synctex.gz',16*MiB],['auxiliary.zip',9*MiB]]);
+const limits=new Map([['result.json',64*1024],['main.log',16*MiB],['build.log',16*MiB],['main.pdf',64*MiB],['main.synctex.gz',16*MiB],['auxiliary.zip',9*MiB],['dependencies.json',MiB]]);
 const hex=bytes=>Array.from(bytes,x=>x.toString(16).padStart(2,'0')).join('');
 const digest=async bytes=>hex(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)));
 const tdsRules=new Map([
@@ -43,6 +43,24 @@ export async function nativeFingerprint(entries,hash=digest){
  for(const [name,bytes] of entries)rows.push(hex(encoder.encode(name))+':'+bytes.byteLength+':'+await hash(bytes)+'\n');
  return hash(encoder.encode('RHMath-native-project-v1\n'+rows.sort().join('')));
 }
+function dependencyPath(path){
+ return typeof path==='string'&&path.length>0&&path.normalize('NFC')===path&&!path.startsWith('/')&&!/[\x00-\x1f\x7f\\:*?"<>|]/.test(path)&&encoder.encode(path).length<=512&&path.split('/').length<=20&&path.split('/').every(p=>p&&p!=='.'&&p!=='..'&&!/[. ]$/.test(p)&&encoder.encode(p).length<=240);
+}
+export function validateDependencyReport(bytes,info){
+ if(!bytes||!info||typeof info!=='object'||bytes.length>MiB)throw Error('原生依赖记录缺少清单或数据。');
+ let r;try{r=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes))}catch{throw Error('原生依赖记录 JSON 无效。')}
+ const count=n=>Number.isSafeInteger(n)&&n>=0&&n<=2*MiB;
+ if(!r||r.schema!==1||!['present','unavailable'].includes(r.recorder)||!Array.isArray(r.entries)||r.entries.length>1024||!count(r.externalInputs)||!count(r.omitted)||!Array.isArray(r.missing)||r.missing.length>64)throw Error('原生依赖记录格式无效。');
+ const seen=new Set();
+ for(const item of r.entries){
+  if(!item||Object.keys(item).length!==2||!['project','generated','texlive'].includes(item.kind)||!dependencyPath(item.path))throw Error('原生依赖记录路径无效。');
+  const key=item.kind+'\n'+item.path;if(seen.has(key))throw Error('原生依赖记录重复。');seen.add(key);
+ }
+ if(r.missing.some(x=>!dependencyPath(x)||x.includes('/'))||new Set(r.missing).size!==r.missing.length)throw Error('原生缺失文件记录无效。');
+ if(r.recorder==='unavailable'&&(r.entries.length||r.externalInputs||r.omitted))throw Error('原生依赖记录状态矛盾。');
+ if(info.entries!==r.entries.length||info.recorder!==r.recorder||info.externalInputs!==r.externalInputs||info.omitted!==r.omitted||info.missing!==r.missing.length)throw Error('原生依赖记录与清单不一致。');
+ return r;
+}
 export function validateNativeResult(entries,expected){
  const files=new Map(entries),metadata=files.get('result.json');
  if(files.size!==entries.length||!metadata)throw Error('原生结果缺少清单或存在重名。');
@@ -63,11 +81,13 @@ export function validateNativeResult(entries,expected){
  const auxiliary=files.get('auxiliary.zip'),info=r.auxiliaryRecord;
  if(info!==undefined&&(!info||!Number.isSafeInteger(info.files)||info.files<0||info.files>256||!Number.isSafeInteger(info.bytes)||info.bytes<0||info.bytes>8*MiB||!Number.isSafeInteger(info.omitted)||info.omitted<0||Boolean(info.files)!==Boolean(auxiliary)))throw Error('原生辅助文件记录无效。');
  if(auxiliary&&(!success||!info))throw Error('原生辅助文件与结果状态不一致。');
+ const dependencyBytes=files.get('dependencies.json');
+ const dependencies=dependencyBytes||r.dependencyRecord!==undefined?validateDependencyReport(dependencyBytes,r.dependencyRecord):null;
  const text=name=>new TextDecoder().decode(files.get(name)||new Uint8Array());
- return {status:r.status,exitCode:r.exitCode,classicPipelineVerified:r.classicPipelineVerified===true,fileReadPolicy:r.fileReadPolicy??null,mintedEnabled:r.mintedEnabled===true,mintedVerified:r.mintedVerified===true,pdf:pdf||null,log:text('main.log'),buildLog:text('build.log'),hasSync:!!sync,sync:sync||null,auxiliary:auxiliary||null,auxiliaryInfo:info||null};
+ return {status:r.status,exitCode:r.exitCode,classicPipelineVerified:r.classicPipelineVerified===true,fileReadPolicy:r.fileReadPolicy??null,mintedEnabled:r.mintedEnabled===true,mintedVerified:r.mintedVerified===true,pdf:pdf||null,log:text('main.log'),buildLog:text('build.log'),hasSync:!!sync,sync:sync||null,auxiliary:auxiliary||null,auxiliaryInfo:info||null,dependencies};
 }
 export async function readNativeResult(bytes,expected){
- const archive=inspectArchive(bytes,{maxArchive:124*MiB,maxBytes:121*MiB+65536,maxFiles:6,pathOf:name=>{
+ const archive=inspectArchive(bytes,{maxArchive:124*MiB,maxBytes:122*MiB+65536,maxFiles:7,pathOf:name=>{
   if(!limits.has(name))throw Error('原生结果含非预期文件：'+name);return name;
  }});
  for(const e of archive)if(e.size>limits.get(e.name))throw Error('原生结果文件超限：'+e.name);

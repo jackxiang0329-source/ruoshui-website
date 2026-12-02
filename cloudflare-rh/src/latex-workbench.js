@@ -95,6 +95,7 @@ const pdfView=createPdfView({root:$('canvasPreview'),canvas:$('pdfCanvas'),prev:
 function clearResult(){
  if(nativeResultUrl)URL.revokeObjectURL(nativeResultUrl);nativeResultUrl=null;
  $('nativeResultDownload').hidden=true;$('nativeResultDownload').removeAttribute('href');
+ $('nativeDependencyReport').hidden=true;$('nativeDependencyReport').onclick=null;$('nativeDependencyReportInfo').textContent='';
  pdfView.close();currentSync=null;syncPoints=[];syncGeneration=-1;$('syncInfo').textContent='';$('syncDownload').disabled=true;$('syncMain').disabled=true;$('syncChild').disabled=true;
  $('preview').hidden=true;$('preview').removeAttribute('src');$('pdfActions').hidden=true;
  $('pdfDownload').removeAttribute('href');$('pdfOpen').removeAttribute('href');
@@ -568,6 +569,14 @@ function publishNativeResult(result,p,decoded={raw:null,warning:''}){
   const build=logExcerpt(result.buildLog,400000).text;
   if(build){$('nativeBuildLog').textContent='[原生 latexmk 构建日志（独立节选）]\n'+build;logDownloadText+='\n\n'+$('nativeBuildLog').textContent;$('downloadLog').disabled=false}
   $('logDetails').open=true;
+  const deps=result.dependencies;
+  if(deps){
+   const counts={project:0,generated:0,texlive:0};
+   for(const e of deps.entries)counts[e.kind]++;
+   $('nativeDependencyReportInfo').textContent=(deps.recorder==='present'?'TeX 最后一轮文件访问记录：工程 '+counts.project+' 项，生成文件 '+counts.generated+' 项，TeX Live '+counts.texlive+' 项，外部路径仅计数 '+deps.externalInputs+' 项，省略 '+deps.omitted+' 项。':'本次无可读取的 TeX recorder 记录。')+(deps.missing.length?' 日志提示缺失文件：'+deps.missing.join('、')+'。':'')+' 不包含外部工具的完整依赖，也不是版本锁定文件。';
+   $('nativeDependencyReport').hidden=false;
+   $('nativeDependencyReport').onclick=()=>download(JSON.stringify(deps,null,2),p.name.replace(/\.tex$/i,'')+'-dependencies.json','application/json');
+  }
   if(result.pdf){
    const quality=assessCompileLog(result.log,'');
    displayPdf(result.pdf,p.name,p.engine==='latex-dvips'?null:decoded.raw,{name:p.name,doc:p.doc,files:new Map(files)});
