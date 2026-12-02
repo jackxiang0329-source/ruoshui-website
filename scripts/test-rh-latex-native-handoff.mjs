@@ -335,3 +335,26 @@ assert.equal(searchNativePackages(pkgLarge,'probe').rows.length,100);
 assert.equal(searchNativePackages(pkgLarge,'probe','',100).rows.length,50);
 for(const bad of [{...pkgFixture,packages:[pkg('amsmath',1)]},{...pkgFixture,packages:[...pkgFixture.packages,pkg('amsmath',2)]},{...pkgFixture,packages:[...pkgFixture.packages,pkg('../invalid',1)]},{...pkgFixture,packages:[...pkgFixture.packages,pkg('bad',-1)]},{...pkgFixture,tlpdbSha256:'bad'}])assert.throws(()=>loadPkg(bad),/宏包/);
 console.log('Native installed package catalog and revision comparison passed.');
+
+
+const {prepareNativeArchive}=await import('../cloudflare-rh/src/latex-native-handoff.js');
+const largeEntries=[['main.tex',enc.encode('\\documentclass{article}\\begin{document}Test\\end{document}')],...Array.from({length:150},(_,i)=>['chapters/chapter'+i+'.tex',enc.encode('Chapter '+i)])];
+for(const level of [0,6]){
+ const archive=zipSync(Object.fromEntries(largeEntries),{level});
+ const plan=await prepareNativeArchive(archive,'main.tex','xelatex',hash);
+ assert.equal(plan.files,151);
+ assert.equal(plan.bytes,largeEntries.reduce((n,[,b])=>n+b.length,0));
+ assert.equal(plan.expected.projectSha256,await nativeFingerprint(largeEntries,hash));
+}
+const bigZip=items=>zipSync(Object.fromEntries(items),{level:0});
+for(const bad of [[...largeEntries,['main.aux',enc.encode('old')]], [...largeEntries,['../bad.tex',enc.encode('bad')]],largeEntries.slice(1)]){
+ await assert.rejects(()=>prepareNativeArchive(bigZip(bad),'main.tex','xelatex',hash));
+}
+await assert.rejects(()=>prepareNativeArchive(bigZip(largeEntries),'chapters/chapter0.tex','xelatex',hash));
+const lockHash='a'.repeat(64);
+const manifest=enc.encode(JSON.stringify({schema:1,minted:true,tlpdbSha256:lockHash}));
+const locked=await prepareNativeArchive(bigZip([...largeEntries,['rhmath-native-build.json',manifest]]),'main.tex','xelatex',hash);
+assert.equal(locked.expected.minted,true);assert.equal(locked.expected.tlpdbSha256,lockHash);
+await assert.rejects(()=>prepareNativeArchive(bigZip([...largeEntries,['rhmath-native-build.json',manifest]]),'main.tex','latex-dvips',hash));
+await assert.rejects(()=>prepareNativeArchive(bigZip([largeEntries[0],...Array.from({length:2048},(_,i)=>['f'+i+'.tex',enc.encode('x')])]),'main.tex','xelatex',hash));
+console.log('Large native ZIP direct acceptance passed.');
