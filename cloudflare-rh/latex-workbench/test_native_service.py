@@ -1,0 +1,106 @@
+import http.client
+import json
+import threading
+import time
+import unittest
+from native_service import PrivateServer, PREFIX
+from native_bridge import JobCancelled, CleanupFailed
+
+ORIGIN = "https://latex.example.test"
+TOKEN = "t" * 48
+BODY = b"PK\x03\x04" + b"x" * 40
+
+
+class ServiceTests(unittest.TestCase):
+    def setUp(self):
+        self.started = threading.Event()
+        self.finish = threading.Event()
+        self.server = PrivateServer(0, ORIGIN, "sha256:" + "a"*64, TOKEN, self.worker)
+        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+        self.thread.start()
+
+    def worker(self, image, engine, main, body, cancel):
+        cancel.set_phase("running")
+        cancel.append(b"actual worker log")
+        self.started.set()
+        while not self.finish.wait(.01):
+            if cancel.is_set():
+                raise JobCancelled()
+        return BODY
+
+    def tearDown(self):
+        self.finish.set()
+        self.server.shutdown()
+        self.server.server_close()
+        self.thread.join(2)
+
+    def request(self, action, **changes):
+        headers = {"Host":"latex.example.test", "Origin":ORIGIN, "Authorization":"Bearer "+TOKEN,
+                   "X-RHMath-Job":"a"*32, "X-RHMath-Engine":"xelatex",
+                   "X-RHMath-Main":"main.tex", "Content-Type":"application/zip"}
+        headers.update(changes)
+        c = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=3)
+        try:
+            c.request("GET" if action=="health" else "POST", PREFIX+action,
+                      BODY if action=="submit" else None, headers)
+            r=c.getresponse()
+            return r.status,r.read(),dict(r.getheaders())
+        finally:
+            c.close()
+
+    def wait(self, status):
+        for _ in range(100):
+            code, raw, _ = self.request("status")
+            if code==200 and json.loads(raw)["status"]==status:
+                return
+            time.sleep(.02)
+        self.fail("job did not reach "+status)
+
+    def test_lifecycle(self):
+        self.assertEqual(self.request("health")[0],200)
+        self.assertEqual(self.request("submit")[0],202)
+        self.assertTrue(self.started.wait(2))
+        self.assertEqual(self.request("submit")[0],409)
+        self.assertEqual(self.request("result")[0],409)
+        self.assertEqual(self.request("release")[0],409)
+        self.assertEqual(json.loads(self.request("status")[1])["log"],"actual worker log")
+        self.finish.set()
+        self.wait("ready")
+        self.assertEqual(self.request("result")[:2],(200,BODY))
+        self.assertEqual(self.request("release")[0],200)
+        self.assertEqual(self.request("result")[0],404)
+
+    def test_auth_and_job_isolation(self):
+        for changes in ({"Origin":"https://evil.test"},{"Host":"evil.test"},
+                        {"Authorization":"Bearer wrong"},{"Transfer-Encoding":"chunked"},
+                        {"X-RHMath-Main":"../main.tex"},{"X-RHMath-Engine":"--privileged"}):
+            self.assertIn(self.request("submit",**changes)[0],(400,403))
+        self.assertFalse(self.started.is_set())
+        self.assertEqual(self.request("submit")[0],202)
+        self.assertTrue(self.started.wait(2))
+        self.assertEqual(self.request("status",**{"X-RHMath-Job":"b"*32})[0],404)
+        self.assertEqual(self.request("cancel",Authorization="Bearer wrong")[0],403)
+        self.assertEqual(self.request("cancel")[0],202)
+        self.wait("cancelled")
+        self.assertEqual(self.request("release")[0],200)
+
+    def test_quarantine(self):
+        def fail(*args):
+            raise CleanupFailed()
+        self.server.worker=fail
+        self.assertEqual(self.request("submit")[0],202)
+        self.wait("quarantined")
+        self.assertEqual(self.request("release")[0],200)
+        self.assertEqual(self.request("submit")[0],503)
+
+    def test_expiry(self):
+        self.assertEqual(self.request("submit")[0],202)
+        self.finish.set()
+        self.wait("ready")
+        with self.server.lock:
+            self.server.current.expires=0
+        self.assertEqual(self.request("result")[0],404)
+
+
+if __name__=="__main__":
+    unittest.main()

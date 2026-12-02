@@ -250,3 +250,41 @@ export function nativeDependencySummary(paths){
  for(const list of Object.values(categories))list.sort();
  return categories;
 }
+
+
+// Private operator gateway, same-origin HTTPS only. Never accept project-supplied URLs.
+export function privateNativeOrigin(origin){
+ return typeof origin==='string'&&/^https:\/\/[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?(?::[0-9]{1,5})?$/.test(origin)?origin:null;
+}
+export async function probePrivateNative(origin,fetcher,signal){
+ if(!privateNativeOrigin(origin))return false;
+ try{
+  const r=await fetcher(origin+'/rhmath-private-native/health',{cache:'no-store',credentials:'omit',redirect:'error',signal});
+  if(!r.ok||!/^application\/json(?:;|$)/i.test(r.headers.get('Content-Type')||''))return false;
+  const t=await r.text();if(t.length>1024)return false;
+  const x=JSON.parse(t);return x.protocol===1&&x.mode==='private-operator'&&x.release==='2026';
+ }catch{return false}
+}
+export async function privateNativeRequest(origin,fetcher,token,jobId,action,signal,archive,expected){
+ if(!privateNativeOrigin(origin)||!/^[A-Za-z0-9_-]{32,128}$/.test(token)||!/^[a-f0-9]{32}$/.test(jobId)||!['submit','status','result','cancel','release'].includes(action))throw Error('私有原生服务请求无效。');
+ const headers={'Authorization':'Bearer '+token,'X-RHMath-Job':jobId};
+ if(action==='submit'){
+  if(!(archive instanceof Uint8Array)||archive.length<22||archive.length>22*MiB||!engines.has(expected?.engine)||!/^[A-Za-z0-9_][A-Za-z0-9_.-]{0,230}\.tex$/.test(expected?.main||''))throw Error('私有原生工程或编译参数无效。');
+  Object.assign(headers,{'Content-Type':'application/zip','X-RHMath-Engine':expected.engine,'X-RHMath-Main':expected.main});
+ }
+ const r=await fetcher(origin+'/rhmath-private-native/'+action,{method:'POST',headers,body:action==='submit'?archive:undefined,cache:'no-store',credentials:'omit',redirect:'error',signal});
+ if(!r.ok)throw Error('私有原生服务 HTTP '+r.status+(r.status===409?'：已有任务或任务状态不允许。':r.status===403?'：访问令牌或服务来源无效。':''));
+ if(action==='result'){
+  const size=r.headers.get('Content-Length')||'';
+  if(!/^application\/zip(?:;|$)/i.test(r.headers.get('Content-Type')||'')||!/^[0-9]{1,9}$/.test(size)||Number(size)<22||Number(size)>124*MiB||!r.body)throw Error('私有结果格式或长度无效。');
+  const out=new Uint8Array(Number(size)),reader=r.body.getReader();let offset=0;
+  try{for(;;){const p=await reader.read();if(p.done)break;if(offset+p.value.length>out.length){await reader.cancel();throw Error('结果超限。')}out.set(p.value,offset);offset+=p.value.length}}finally{reader.releaseLock()}
+  if(offset!==out.length)throw Error('结果长度不一致。');return out;
+ }
+ const size=r.headers.get('Content-Length')||'';
+ if(!/^application\/json(?:;|$)/i.test(r.headers.get('Content-Type')||'')||!/^[0-9]{1,6}$/.test(size)||Number(size)>240000)throw Error('私有服务状态格式无效。');
+ const data=await r.json();
+ if(action==='status'&&(!['active','ready','failed','cancelled','quarantined'].includes(data?.status)||typeof data.log!=='string'||data.log.length>32768))throw Error('私有任务状态无效。');
+ if(action==='submit'&&(r.status!==202||data?.job!==jobId||data.status!=='accepted'))throw Error('任务提交未确认。');
+ return data;
+}

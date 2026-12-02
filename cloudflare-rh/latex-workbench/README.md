@@ -384,3 +384,10 @@ schema 2 结果中的 main.synctex.gz 仍原样保留在结果 ZIP；网页安�
 ## WASM 中文覆盖与 PDF.js 资源门禁
 
 2026-12-02 提交 a51cca23 原生兼容矩阵 24 条 PASS（含环境锁、三引擎 Minted、千页逐页），原生浏览器 30 项 Python 测试及真实三引擎均通过。独立 WASM 编辑器验收通过，全文验收新失败点为 PDF canvas 不出现；中文联合样例 ctexbook.cls 缺失。固定上游 BusyTeX 构建 d45c17bf9e9cff60b1092024730561b51777d453 的 Makefile recommended/extra profile 中 collection-langchinese 均被注释，Extra 并非全量。新增中文缺失专用建议，未补齐中文资源。独立 nginx 显式配置 mjs MIME，构建后生成实际 PDF.js worker 文件清单，HTTP 验收 HEAD 检查类型、长度及准确 URL；canvas 失败时保留诊断并展示原始 PDF iframe，全文验收仍要求真实 canvas。MIME 是待实测的潜在原因，非已确定根因。主站 WASM 字体内部错误仍待解决，公网服务未部署，Cloudflare token 缺失。
+
+
+## 私有 HTTPS 原生异步任务网关（实验，未部署）
+
+新增 native_service.py 独立于本机桥接；只绑定 127.0.0.1，面向单个受信任管理员，绝非公开多租户执行服务。需在独立受控主机上使用固定已验收 Docker 镜像、无秘密/宿主挂载的编译容器、外部身份验证及 HTTPS 反代。令牌文件由管理员生成并设 0600；例如 `umask 077; python3 -c 'import secrets; print(secrets.token_urlsafe(48))' > private-token`，再执行 `python3 native_service.py --origin https://latex.example.org --token-file private-token`。不得将令牌提交 GitHub。反代只转发同源 `/rhmath-private-native/`，保留 Host、Origin 和 Authorization，禁止跨域、记录请求正文/令牌、缓存及任意路径代理，限制请求体 22 MiB、请求速率、连接数量；配置管理员访问限制。网页静态工作台同一 HTTPS origin 部署后探测 health，只有成功才显示私有入口；每次上传前明确确认，不自动降级或跨域上传。
+
+协议：submit 返回 202，status 轮询实际 JobState，result 下载 ZIP，cancel 请求取消，release 清除已完成任务；单任务、8 连接、完成后 600 秒内存结果过期，不保存用户项目。浏览器复核工程 SHA-256、引擎、环境锁；取消需服务端终态确认。任务提交响应丢失或浏览器断开可能导致任务继续，非持久队列，进程崩溃需管理员检查容器；当前不适合不可信多租户、没有公网自动部署、没有跨页任务恢复。Cloudflare 静态 Pages 本身无法运行 Docker。新增 HTTP 模拟 worker 回归与原生 CI 门禁，尚未进行真实 HTTPS/公网端到端验收。

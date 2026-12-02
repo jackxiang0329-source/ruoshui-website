@@ -5,6 +5,8 @@ on:
     paths:
       - 'cloudflare-rh/latex-workbench/native_job.py'
       - 'cloudflare-rh/latex-workbench/native_bridge.py'
+      - 'cloudflare-rh/latex-workbench/native_service.py'
+      - 'cloudflare-rh/latex-workbench/test_native_service.py'
       - 'cloudflare-rh/latex-workbench/test_native_bridge.py'
       - 'cloudflare-rh/latex-workbench/test-native-browser.py'
       - 'cloudflare-rh/src/latex-native-handoff.js'
@@ -23,6 +25,8 @@ jobs:
         run: python3 -m unittest discover -s cloudflare-rh/latex-workbench -p test_native_job.py -v
       - name: Trusted-local HTTP bridge policy tests
         run: python3 -m unittest discover -s cloudflare-rh/latex-workbench -p test_native_bridge.py -v
+      - name: Private operator task protocol policy tests
+        run: python3 -m unittest discover -s cloudflare-rh/latex-workbench -p test_native_service.py -v
       - name: Build native full TeX Live 2026 container and audit installed tools
         run: |
           docker build -f cloudflare-rh/latex-workbench/Dockerfile.native -t rhmath-native-2026 cloudflare-rh/latex-workbench

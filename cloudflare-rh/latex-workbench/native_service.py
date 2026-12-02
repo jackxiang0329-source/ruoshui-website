@@ -1,0 +1,238 @@
+"""Private single-operator native compilation gateway; NOT a public multi-tenant sandbox.
+
+Bind loopback only. Put behind a dedicated authenticated HTTPS reverse proxy.
+No cookies, arbitrary CORS, host volumes, persistent projects or user commands.
+"""
+import argparse
+import hmac
+import json
+import os
+import re
+import stat
+import subprocess
+import threading
+import time
+from dataclasses import dataclass
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import urlsplit
+from native_bridge import (MAX_INPUT, MAX_OUTPUT, ENGINES, MAIN, IMAGE, JOB_ID,
+                           JobState, JobCancelled, CleanupFailed, run_job)
+
+PREFIX = "/rhmath-private-native/"
+TTL = 600
+ORIGIN = re.compile(r"https://[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?(?::[0-9]{1,5})?\Z")
+TOKEN = re.compile(r"[A-Za-z0-9_-]{32,128}\Z")
+
+
+@dataclass
+class Job:
+    id: str
+    state: JobState
+    phase: str = "active"
+    result: bytes = None
+    expires: float = 0
+
+
+class PrivateServer(ThreadingHTTPServer):
+    daemon_threads = True
+    request_queue_size = 8
+
+    def __init__(self, port, origin, image, token, worker=run_job):
+        if not ORIGIN.fullmatch(origin) or not IMAGE.fullmatch(image) or not TOKEN.fullmatch(token):
+            raise ValueError("Invalid private service configuration")
+        self.origin, self.host = origin, urlsplit(origin).netloc
+        self.image, self.token, self.worker = image, token, worker
+        self.lock = threading.Lock()
+        self.connections = threading.BoundedSemaphore(8)
+        self.current = None
+        self.quarantined = False
+        super().__init__(("127.0.0.1", port), Handler)
+
+    def process_request(self, request, address):
+        if not self.connections.acquire(False):
+            self.shutdown_request(request)
+            return
+        try:
+            super().process_request(request, address)
+        except BaseException:
+            self.connections.release()
+            raise
+
+    def process_request_thread(self, request, address):
+        try:
+            super().process_request_thread(request, address)
+        finally:
+            self.connections.release()
+
+    def prune(self):
+        # Caller owns lock. Never expire a running container.
+        if self.current and self.current.phase != "active" and self.current.expires <= time.monotonic():
+            self.current = None
+
+    def service_actions(self):
+        with self.lock:
+            self.prune()
+
+    def execute(self, job, engine, main, body):
+        phase, result = "failed", None
+        try:
+            data = self.worker(self.image, engine, main, body, job.state)
+            if job.state.is_set():
+                phase = "cancelled"
+            elif isinstance(data, bytes) and 22 <= len(data) <= MAX_OUTPUT and data.startswith(b"PK\x03\x04"):
+                phase, result = "ready", data
+        except JobCancelled:
+            phase = "cancelled"
+        except CleanupFailed:
+            with self.lock:
+                self.quarantined = True
+            phase = "quarantined"
+        except Exception:
+            # Do not leak host exception details. Bounded engine logs remain available.
+            pass
+        finally:
+            with self.lock:
+                job.phase, job.result, job.expires = phase, result, time.monotonic() + TTL
+
+
+class Handler(BaseHTTPRequestHandler):
+    def setup(self):
+        super().setup()
+        self.connection.settimeout(30)
+
+    def log_message(self, *_):
+        pass
+
+    def single(self, key):
+        values = self.headers.get_all(key) or []
+        return values[0] if len(values) == 1 else None
+
+    def reply(self, status, data, mime="application/json"):
+        if not isinstance(data, bytes):
+            data = json.dumps(data, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", mime)
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("Connection", "close")
+        self.end_headers()
+        self.close_connection = True
+        try:
+            self.wfile.write(data)
+        except (OSError, TimeoutError):
+            pass
+
+    def do_GET(self):
+        if self.path != PREFIX + "health" or self.single("Host") != self.server.host:
+            return self.reply(404, {"error": "not found"})
+        return self.reply(200, {"protocol": 1, "mode": "private-operator", "release": "2026"})
+
+    def do_POST(self):
+        s = self.server
+        auth = self.single("Authorization") or ""
+        if (self.single("Host") != s.host or self.single("Origin") != s.origin or
+                not hmac.compare_digest(auth.encode("utf-8"), ("Bearer " + s.token).encode("ascii")) or
+                self.headers.get_all("Transfer-Encoding") is not None):
+            return self.reply(403, {"error": "private authorization required"})
+        action = self.path.removeprefix(PREFIX) if self.path.startswith(PREFIX) else ""
+        if action not in ("submit", "status", "result", "cancel", "release"):
+            return self.reply(404, {"error": "not found"})
+        job_id = self.single("X-RHMath-Job") or ""
+        if not JOB_ID.fullmatch(job_id):
+            return self.reply(400, {"error": "invalid job ID"})
+        if action == "submit":
+            return self.submit(job_id)
+        if self.headers.get_all("Content-Length") not in (None, ["0"]):
+            return self.reply(400, {"error": "unexpected body"})
+        with s.lock:
+            s.prune()
+            job = s.current
+            if job is None or job.id != job_id:
+                response = (404, {"error": "job not found"})
+            elif action == "status":
+                response = (200, {"status": job.phase, **job.state.snapshot()})
+            elif action == "cancel":
+                if job.phase == "active":
+                    job.state.set()
+                    response = (202, {"status": "cancelling"})
+                else:
+                    response = (409, {"status": job.phase})
+            elif action == "release":
+                if job.phase == "active":
+                    response = (409, {"error": "job active"})
+                else:
+                    s.current = None
+                    response = (200, {"status": "released"})
+            else:
+                response = (200, job.result) if job.phase == "ready" else (409, {"status": job.phase})
+        return self.reply(*response, mime="application/zip" if isinstance(response[1], bytes) else "application/json")
+
+    def submit(self, job_id):
+        s = self.server
+        engine, main = self.single("X-RHMath-Engine"), self.single("X-RHMath-Main") or ""
+        length = self.single("Content-Length") or ""
+        if engine not in ENGINES or not MAIN.fullmatch(main) or self.single("Content-Type") != "application/zip":
+            return self.reply(400, {"error": "invalid compile parameters"})
+        if not re.fullmatch(r"[0-9]{1,9}", length) or not 22 <= int(length) <= MAX_INPUT:
+            return self.reply(413, {"error": "invalid archive size"})
+        with s.lock:
+            s.prune()
+            if s.quarantined:
+                denied = (503, {"error": "container cleanup unconfirmed"})
+            elif s.current is not None:
+                denied = (409, {"error": "another job exists; release or wait for expiry"})
+            else:
+                denied = None
+                job = Job(job_id, JobState())
+                s.current = job
+        if denied:
+            return self.reply(*denied)
+        launched = False
+        try:
+            body = self.rfile.read(int(length))
+            if len(body) != int(length) or not body.startswith(b"PK\x03\x04"):
+                return self.reply(400, {"error": "invalid archive"})
+            thread = threading.Thread(target=s.execute, args=(job, engine, main, body), daemon=True)
+            thread.start()
+            launched = True
+            return self.reply(202, {"status": "accepted", "job": job_id})
+        except (OSError, TimeoutError):
+            return self.reply(408, {"error": "upload interrupted"})
+        finally:
+            if not launched:
+                with s.lock:
+                    if s.current is job:
+                        s.current = None
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--origin", required=True)
+    p.add_argument("--token-file", required=True, type=Path)
+    p.add_argument("--image", default="rhmath-native-2026")
+    p.add_argument("--port", type=int, default=4175)
+    a = p.parse_args()
+    st = a.token_file.stat()
+    if not stat.S_ISREG(st.st_mode) or st.st_mode & 0o077 or st.st_uid != os.getuid() or st.st_size > 256:
+        p.error("Token file must be private, owned by service user, and bounded")
+    token = a.token_file.read_text(encoding="ascii").strip()
+    image = subprocess.check_output(["docker", "image", "inspect", "--format", "{{.Id}}", a.image],
+                                    text=True, timeout=15).strip()
+    server = PrivateServer(a.port, a.origin, image, token)
+    print("Private operator gateway on loopback; HTTPS proxy required.", flush=True)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        with server.lock:
+            if server.current and server.current.phase == "active":
+                server.current.state.set()
+        server.server_close()
+
+
+if __name__ == "__main__":
+    main()

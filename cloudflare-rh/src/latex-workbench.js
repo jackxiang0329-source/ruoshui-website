@@ -18,7 +18,7 @@ import {runtimeProbe,runRuntimeCases,probeWasm,PINNED_MANIFEST_SHA256} from './l
 import {extractProbePdfText} from './latex-probe-pdf.js';
 import {compileAdvice,needsArphic,runCompileAttempts} from './latex-diagnose.js';
 import {engineReport,logExcerpt} from './latex-log.js';
-import {nativeProjectCheck,nativeFingerprint,readNativeResult,nativeLocalOrigin,probeNativeLocal,compileNativeLocal,cancelNativeLocal,nativeLocalStatus,nativeCacheScope,createNativeCache,NATIVE_MANIFEST,nativeBuildConfig,nativeDependencySummary,nativeGraphicRow,nativeEnvironmentLock} from './latex-native-handoff.js';
+import {nativeProjectCheck,nativeFingerprint,readNativeResult,nativeLocalOrigin,probeNativeLocal,compileNativeLocal,cancelNativeLocal,nativeLocalStatus,nativeCacheScope,createNativeCache,NATIVE_MANIFEST,nativeBuildConfig,nativeDependencySummary,nativeGraphicRow,nativeEnvironmentLock,privateNativeOrigin,probePrivateNative,privateNativeRequest} from './latex-native-handoff.js';
 import {searchProject,indexProject,planLiteralReplacement,canUndoProjectReplacement} from './latex-index.js';
 import {planTeX,linkedEngineInfo} from './latex-source-plan.js';
 import {importCandidates,importSelection} from './latex-import-plan.js';
@@ -52,7 +52,7 @@ let nativeResultUrl=null;
 const nativeCache=createNativeCache();
 let files=new Map(),active=null,pdfUrl=null,pdfFile=null,logText='',logDownloadText='',editing=null,pendingZip=null,pendingProfile=null,ioBusy=false,handoff=null;
 const projectHistory=createProjectHistory();let historyCurrent=null,historyRestoring=false;
-const controls=['mode','engine','template','mainFile','source','example','saveDraft','restoreDraft','clearDraft','openMain','extras','directory','clearFiles','compile','downloadSource','downloadTex','importZip','zipMain','applyZip','discardZip','exportZip','exportCompileZip','exportAdvancedZip','newFile','newPath','dependencyText','saveDependency','closeDependency','autoSave','previewMode','findQuery','replaceQuery','findNext','replaceAll','snippetChoice','insertSnippet','outlineList','goLine','goLineButton','starterChoice','loadStarter','projectCheck','checkpointName','checkpointList','checkpointSave','checkpointLoad','checkpointCompare','checkpointDelete','checkpointRefresh','syntaxEnabled','runtimeCheck','runtimeDeepCheck','assistEnabled','assistList','assistApply','assistClose','lintButton','projectQuery','projectFind','projectIndex','projectReplacement','projectReplace','projectUndo','historyUndo','historyRedo','autoCompile','forceCompile','importFolder','folderKeepRoot','folderPrefix','fileFilter','fileTarget','fileNewPath','fileMove','fileCopy','fileMoveRefs','downloadRuntimeReport','liveHighlight','includeProfile','restoreProfile','clearHandoff','isolatedCompile','nativeExport','nativeImport','nativeToken','nativeRun','nativeEngine','nativeReuse','nativeForce','nativeClearCache','nativeConfigLoad','nativeConfigSave','nativeIndexMode','nativeGraphics','nativeGlossaries','nativeMinted','nativeEnvironmentLock'];
+const controls=['mode','engine','template','mainFile','source','example','saveDraft','restoreDraft','clearDraft','openMain','extras','directory','clearFiles','compile','downloadSource','downloadTex','importZip','zipMain','applyZip','discardZip','exportZip','exportCompileZip','exportAdvancedZip','newFile','newPath','dependencyText','saveDependency','closeDependency','autoSave','previewMode','findQuery','replaceQuery','findNext','replaceAll','snippetChoice','insertSnippet','outlineList','goLine','goLineButton','starterChoice','loadStarter','projectCheck','checkpointName','checkpointList','checkpointSave','checkpointLoad','checkpointCompare','checkpointDelete','checkpointRefresh','syntaxEnabled','runtimeCheck','runtimeDeepCheck','assistEnabled','assistList','assistApply','assistClose','lintButton','projectQuery','projectFind','projectIndex','projectReplacement','projectReplace','projectUndo','historyUndo','historyRedo','autoCompile','forceCompile','importFolder','folderKeepRoot','folderPrefix','fileFilter','fileTarget','fileNewPath','fileMove','fileCopy','fileMoveRefs','downloadRuntimeReport','liveHighlight','includeProfile','restoreProfile','clearHandoff','isolatedCompile','nativeExport','nativeImport','nativeToken','nativeRun','nativeEngine','nativeReuse','nativeForce','nativeClearCache','nativeConfigLoad','nativeConfigSave','nativeIndexMode','nativeGraphics','nativeGlossaries','nativeMinted','nativeEnvironmentLock','privateNativeRun','privateNativeToken'];
 function status(message){$('status').textContent=message}
 const engineGate=createEngineGate(busy=>{if(!active)$('engineProgress').textContent=busy?'上一引擎仍在执行或清理。':'旧引擎已清理，可以重新编译。';});
 const SingleOperationCompiler=singleOperationCompiler(SiglumCompiler);
@@ -687,6 +687,45 @@ function publishNativeArchive(bytes,p){
  nativeResultUrl=URL.createObjectURL(new Blob([bytes],{type:'application/zip'}));
  $('nativeResultDownload').href=nativeResultUrl;$('nativeResultDownload').download=p.name.replace(/\.tex$/i,'')+'-native-result.zip';$('nativeResultDownload').hidden=false;
 }
+const privateOrigin=privateNativeOrigin(location.origin);
+if(privateOrigin)void probePrivateNative(privateOrigin,fetch,AbortSignal.timeout(3000)).then(ok=>{$('privateNativePanel').hidden=!ok});
+$('privateNativeRun').onclick=async()=>{
+ if(!privateOrigin||$('privateNativePanel').hidden||active||ioBusy)return;
+ const token=$('privateNativeToken').value.trim();
+ if(!/^[A-Za-z0-9_-]{32,128}$/.test(token)){status('请输入私有原生服务令牌。');return}
+ if(!confirm('将完整工程上传至本站管理员配置的私有原生服务。仅适用于受信任稿件；请确认服务器及其数据处理方式。继续？'))return;
+ ioBusy=true;setBusy(true);const jobId=crypto.randomUUID().replaceAll('-',''),stop=$('privateNativeCancel');
+ const signal=AbortSignal.timeout(870000),request=(action,s=signal,archive,expected)=>privateNativeRequest(privateOrigin,fetch,token,jobId,action,s,archive,expected);
+ let terminal=false,submitted=false;
+ stop.hidden=false;stop.disabled=true;
+ $('privateNativeLog').textContent='';
+ try{
+  const {p,entries,expected}=await nativeSnapshot(),generation=editGeneration;
+  $('privateNativeInfo').textContent='正在提交完整工程…';
+  await request('submit',signal,pack(entries),expected);submitted=true;
+  stop.disabled=false;stop.onclick=async()=>{stop.disabled=true;try{await request('cancel',AbortSignal.timeout(5000));$('privateNativeInfo').textContent='已请求取消，等待清理确认。'}catch(e){$('privateNativeInfo').textContent=e.message;stop.disabled=false}};
+  for(;;){
+   signal.throwIfAborted();
+   const data=await request('status',AbortSignal.timeout(10000));
+   $('privateNativeInfo').textContent='原生任务：'+data.status+' / '+data.phase;
+   $('privateNativeLog').textContent=data.log;
+   if(data.status!=='active'){
+    terminal=true;
+    if(data.status!=='ready')throw Error(data.status==='cancelled'?'服务已确认取消。':'原生任务未成功：'+data.status);
+    break;
+   }
+   await new Promise(resolve=>setTimeout(resolve,1500));
+  }
+  const bytes=await request('result'),result=await readNativeResult(bytes,expected),decoded=await nativeSyncText(result.sync);
+  signal.throwIfAborted();if(generation!==editGeneration)throw Error('工程已修改，结果不覆盖当前稿件。');
+  publishNativeResult(result,p,decoded);publishNativeArchive(bytes,p);
+  $('privateNativeInfo').textContent='结果已核对工程摘要，可下载 ZIP。';
+ }catch(e){status('私有原生任务：'+e.message);$('privateNativeInfo').textContent=e.message+(submitted&&!terminal?'；任务可能仍在运行，服务端限制仍有效。':'')}
+ finally{
+  if(terminal)try{await request('release',AbortSignal.timeout(5000))}catch{$('privateNativeInfo').textContent+='；服务端结果未确认释放，将按服务策略过期。'}
+  stop.hidden=true;stop.onclick=null;ioBusy=false;setBusy(false);
+ }
+};
 $('nativeRun').onclick=()=>void runNative(false);
 $('nativeForce').onclick=()=>void runNative(true);
 
