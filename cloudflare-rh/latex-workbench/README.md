@@ -515,3 +515,16 @@ python3 cloudflare-rh/latex-workbench/native_candidate.py --previous rhmath-nati
 退出码 3 表示仅生成未运行矩阵的比较计划；2 表示宏包移除、修订号降低或分类变化阻断；0 表示实际兼容矩阵通过、两份环境锁复核一致，可进入人工审查（并不激活）。其他审计异常或矩阵失败返回非零，不输出通过报告。工具保留两份完整环境锁、变化计数及每类最多 100 个名称。校验目录与镜像 ID、TLPDB SHA-256 一致，要求数学、中文、字体、文献与绘图核心包记录。分类变化和修订变化可同时计数。兼容矩阵现在支持 --image，固定使用不可变本地 ID；通过后仍须独立核验浏览器、生产网络、安全及实际稿件，并由管理员保存 candidate 锁后人工启动对应镜像。回退使用 previous 锁及 retained image ID 启动原服务，切换前必须结束任务并确认容器清理。报告不是签名或自动部署授权。
 
 CI 增加候选审查策略单测、真实镜像自比较（只读计划），兼容矩阵 workflow 通过后保留环境验收 JSON 30 天。CI 自比较不是两个不同版本之间的升级验证。本轮实际执行本机 Python 独立复现核心函数的 8 个模拟测试方法通过（含子场景）；未执行整仓测试。当前环境无 Docker，真实 2026 容器验收、不同镜像之间的升级验证与生产部署尚未完成。没有自动安装、更新、回退或服务重启。
+
+### 管理员独立候选镜像实际宏包更新
+
+仅在可信管理员维护主机执行，不接受网页用户的宏包更新请求。默认只解析现有本地镜像 ID 并打印计划；必须显式指定 --apply 才执行联网更新：
+
+```sh
+python3 cloudflare-rh/latex-workbench/native_update.py --previous rhmath-native-2026
+python3 cloudflare-rh/latex-workbench/native_update.py --previous rhmath-native-2026 --apply > update-review.json
+```
+
+工具从不可变旧镜像创建无宿主挂载、无特权模式的独立维护容器，以 root 执行官方 CTAN 镜像入口的 tlmgr --verify-repo=all update --self --all；签名验证失败或跨年度不兼容应停止，不降级验证要求。维护容器允许网络，和日常离线非 root 编译容器不同；网络并非仅限 CTAN 的强制出口隔离，故必须信任基础镜像与官方更新源。拒绝声明 Docker volumes 的基础镜像，以免提交镜像遗漏数据。成功后提交新镜像，核对非 root 用户、固定工作器入口及空 CMD，检查旧环境锁未变化，执行只读候选差异审查；临时容器清理后返回候选镜像 ID。退出码 3 表示候选已构建但仍待实际兼容矩阵，2 表示有阻断项，其他非零代表失败。任何情况均不删除旧镜像、不改动现役标签、不启动服务；失败候选镜像可能仍留在维护主机，由管理员处理。继续使用 native_candidate.py --previous 旧镜像ID --candidate 新镜像ID --run-matrix 做实际验收；通过仍须人工审批及部署，保存旧锁与镜像供回退。
+
+新增独立手动 workflow RHMath administrator native candidate update，只有显式选择 confirm_update 才联网更新 CI 独立基线并运行兼容矩阵，保留 JSON 审查报告 30 天，不发布镜像，不部署生产。常规推送仅执行模拟策略测试及只读更新计划验收。本轮在无 Docker 的本机临时目录复制已提交核心函数与测试，使用模拟依赖执行 6 项 unittest 全部通过；未运行实际 CTAN 更新、Docker commit、2026 容器或端到端生产部署。手动 CI 尚未触发，真实升级兼容性待验证。
