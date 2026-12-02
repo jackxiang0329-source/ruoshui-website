@@ -7,7 +7,7 @@ import { latexRuntimeOrigin, latexRuntimeRelease } from '../../src/services/late
 
 const $=id=>document.getElementById(id);
 import { MAX_MAIN, MAX_FILES, MAX_EXTRAS, MAX_ARCHIVE, safePath, checkPaths, pack, unpack, rootProject, preferredMain, diagnostics, lineRange, directoryEntries, stageDependencyEdit, stageDependencySwitch, mainFromPath, changeDependency, planReferenceMove, dependencyTree, pathMentions } from './latex-project.js';
-import {loadLargeDraft,saveLargeDraft,deleteLargeDraft} from './latex-large-persistence.js';
+import {loadLargeDraft,saveLargeDraft,deleteLargeDraft,createLargeAutosave} from './latex-large-persistence.js';
 import {loadProject,saveProject,deleteProject,validateSnapshot,listCheckpoints,addCheckpoint,readCheckpoint,removeCheckpoint} from './latex-persistence.js';
 import {createPdfView} from './latex-pdf-view.js';
 import {boundedSync,locateSync,sourceLine,nativeSyncText} from './latex-sync.js';
@@ -54,8 +54,8 @@ const nativeCache=createNativeCache();
 let nativeBaseline=null,chapterPdf=null,chapterArchive=null;
 let files=new Map(),active=null,pdfUrl=null,pdfFile=null,logText='',logDownloadText='',editing=null,pendingZip=null,pendingProfile=null,ioBusy=false,handoff=null;
 const projectHistory=createProjectHistory();let historyCurrent=null,historyRestoring=false;
-let largeCatalog=null,largeOffset=0,largeCatalogEpoch=0,largeReadEpoch=0,largePageRows=[],largeEdits=new Map(),largeOpened=null,largeLoaded='',largeDirty=false,largeRestoredFile=null,largeDraftRevision=null;
-const controls=['mode','engine','template','mainFile','source','example','saveDraft','restoreDraft','clearDraft','openMain','extras','directory','clearFiles','compile','downloadSource','downloadTex','importZip','zipMain','applyZip','discardZip','exportZip','exportCompileZip','exportAdvancedZip','newFile','newPath','dependencyText','saveDependency','closeDependency','autoSave','previewMode','findQuery','replaceQuery','findNext','replaceAll','snippetChoice','insertSnippet','outlineList','goLine','goLineButton','starterChoice','loadStarter','projectCheck','checkpointName','checkpointList','checkpointSave','checkpointLoad','checkpointCompare','checkpointDelete','checkpointRefresh','syntaxEnabled','runtimeCheck','runtimeDeepCheck','assistEnabled','assistList','assistApply','assistClose','lintButton','projectQuery','projectFind','projectIndex','projectReplacement','projectReplace','projectUndo','historyUndo','historyRedo','autoCompile','forceCompile','importFolder','folderKeepRoot','folderPrefix','fileFilter','fileTarget','fileNewPath','fileMove','fileCopy','fileMoveRefs','downloadRuntimeReport','liveHighlight','includeProfile','restoreProfile','clearHandoff','isolatedCompile','nativeExport','nativeImport','nativeToken','nativeRun','nativeChapterRun','privateChapterRun','nativeChapterPath','nativeEngine','nativeReuse','nativeForce','nativeClearCache','nativeConfigLoad','nativeConfigSave','nativeIndexMode','nativeGraphics','nativeGlossaries','nativeMinted','nativeEnvironmentLock','privateNativeRun','privateNativeToken','nativeLargeRun','nativeLargeZip','nativeLargeMain','nativeLargeEngine','nativeLargeInspect','nativeLargeForget','nativeLargeQuery','nativeLargeScope','nativeLargeFiles','nativeLargePrev','nativeLargeNext','nativeLargeChooseMain','nativeLargeRead','nativeLargeText','nativeLargeApply','nativeLargeDiscard','nativeLargeResetEdits','nativeLargeExport','nativeLargeDraftSave','nativeLargeDraftRestore','nativeLargeDraftDelete'];
+let largeCatalog=null,largeOffset=0,largeCatalogEpoch=0,largeReadEpoch=0,largePageRows=[],largeEdits=new Map(),largeOpened=null,largeLoaded='',largeDirty=false,largeRestoredFile=null,largeDraftRevision=null,largeSavedFile=null,largeUnsaved=false,largeAutosave=null;
+const controls=['mode','engine','template','mainFile','source','example','saveDraft','restoreDraft','clearDraft','openMain','extras','directory','clearFiles','compile','downloadSource','downloadTex','importZip','zipMain','applyZip','discardZip','exportZip','exportCompileZip','exportAdvancedZip','newFile','newPath','dependencyText','saveDependency','closeDependency','autoSave','previewMode','findQuery','replaceQuery','findNext','replaceAll','snippetChoice','insertSnippet','outlineList','goLine','goLineButton','starterChoice','loadStarter','projectCheck','checkpointName','checkpointList','checkpointSave','checkpointLoad','checkpointCompare','checkpointDelete','checkpointRefresh','syntaxEnabled','runtimeCheck','runtimeDeepCheck','assistEnabled','assistList','assistApply','assistClose','lintButton','projectQuery','projectFind','projectIndex','projectReplacement','projectReplace','projectUndo','historyUndo','historyRedo','autoCompile','forceCompile','importFolder','folderKeepRoot','folderPrefix','fileFilter','fileTarget','fileNewPath','fileMove','fileCopy','fileMoveRefs','downloadRuntimeReport','liveHighlight','includeProfile','restoreProfile','clearHandoff','isolatedCompile','nativeExport','nativeImport','nativeToken','nativeRun','nativeChapterRun','privateChapterRun','nativeChapterPath','nativeEngine','nativeReuse','nativeForce','nativeClearCache','nativeConfigLoad','nativeConfigSave','nativeIndexMode','nativeGraphics','nativeGlossaries','nativeMinted','nativeEnvironmentLock','privateNativeRun','privateNativeToken','nativeLargeRun','nativeLargeZip','nativeLargeMain','nativeLargeEngine','nativeLargeInspect','nativeLargeForget','nativeLargeQuery','nativeLargeScope','nativeLargeFiles','nativeLargePrev','nativeLargeNext','nativeLargeChooseMain','nativeLargeRead','nativeLargeText','nativeLargeApply','nativeLargeDiscard','nativeLargeResetEdits','nativeLargeExport','nativeLargeDraftSave','nativeLargeDraftRestore','nativeLargeDraftDelete','nativeLargeAutoSave'];
 function status(message){$('status').textContent=message}
 const engineGate=createEngineGate(busy=>{if(!active)$('engineProgress').textContent=busy?'上一引擎仍在执行或清理。':'旧引擎已清理，可以重新编译。';});
 const SingleOperationCompiler=singleOperationCompiler(SiglumCompiler);
@@ -78,7 +78,7 @@ function trackProjectHistory(group=null){
  historyCurrent=after;updateHistoryControls();
  if(result.reason==='too-large')$('historyInfo').textContent='工程较大，超过 64 MiB 历史预算；为避免占用过多内存，撤销历史已清空。请使用“另存新副本”保留版本。';
 }
-function setBusy(b){if(b)idleCompile.cancel();const editable=b&&active&&!active.probe&&!ioBusy;for(const id of controls)$(id).disabled=b&&!(editable&&['source','dependencyText','saveDraft','autoCompile'].includes(id));$('cancel').disabled=!active;$('projectUndo').disabled=b||!canUndoProjectReplacement(replacementUndo,editGeneration,editing);if(!b)$('template').disabled=$('mode').value!=='markdown';for(const b of $('files').querySelectorAll('button'))b.disabled=!!active||ioBusy;if(!b){refreshLargeCatalogControls();$('applyZip').disabled=!pendingZip;for(const id of ['fileTarget','fileMove','fileCopy','fileMoveRefs'])$(id).disabled=!files.size}updateHistoryControls()}
+function setBusy(b){if(b)idleCompile.cancel();const editable=b&&active&&!active.probe&&!ioBusy;for(const id of controls)$(id).disabled=b&&!(editable&&['source','dependencyText','saveDraft','autoCompile'].includes(id));$('cancel').disabled=!active;$('projectUndo').disabled=b||!canUndoProjectReplacement(replacementUndo,editGeneration,editing);if(!b)$('template').disabled=$('mode').value!=='markdown';for(const b of $('files').querySelectorAll('button'))b.disabled=!!active||ioBusy;if(!b){refreshLargeCatalogControls();queueLargeAutosave();$('applyZip').disabled=!pendingZip;for(const id of ['fileTarget','fileMove','fileCopy','fileMoveRefs'])$(id).disabled=!files.size}updateHistoryControls()}
 function mainName(){const p=safePath($('mainFile').value.trim());if(p.includes('/')||!p.toLowerCase().endsWith('.tex'))throw Error('主文件名必须为不带目录的 .tex 文件');return p}
 let currentSync=null,syncPoints=[],syncGeneration=-1;
 let editor=null,lastGood=null,lastGoodUrl=null,lastCompile=null,composingSource=false,composingChild=false,editGeneration=0;
@@ -868,6 +868,11 @@ function resetLargeResult(){
 }
 
 function largeSelectedFile(){return largeRestoredFile||$('nativeLargeZip').files?.[0]||null}
+function largeAutoReady(){return !!largeDraftRevision&&!!largeSavedFile&&largeSavedFile===largeSelectedFile()}
+function largeAutoEligible(){return $('nativeLargeAutoSave').checked&&largeAutoReady()&&largeUnsaved&&!largeDirty&&!active&&!ioBusy}
+function queueLargeAutosave(){if(largeAutosave?.schedule())$('nativeLargeAutoInfo').textContent='已应用修改，空闲 5 秒后自动保存。'}
+function stopLargeAutosave(message){largeAutosave?.cancel();$('nativeLargeAutoSave').checked=false;$('nativeLargeAutoInfo').textContent=message}
+function markLargeUnsaved(){largeUnsaved=true;resetLargeResult();queueLargeAutosave();refreshLargeCatalogControls()}
 function refreshLargeCatalogControls(){
  const busy=!!active||ioBusy,enabled=!!largeCatalog&&!busy&&!largeDirty,selected=largePageRows.find(f=>f.path===$('nativeLargeFiles').value);
  for(const id of ['nativeLargeQuery','nativeLargeScope','nativeLargeFiles'])$(id).disabled=!enabled;
@@ -886,6 +891,7 @@ function refreshLargeCatalogControls(){
  $('nativeLargeDraftSave').disabled=busy||largeDirty||!largeSelectedFile();
  $('nativeLargeDraftRestore').disabled=busy||largeDirty;
  $('nativeLargeDraftDelete').disabled=busy;
+ $('nativeLargeAutoSave').disabled=busy||!largeAutoReady();
  $('nativeLargeEditInfo').textContent='已应用 '+largeEdits.size+' 个文件修改（当前页面内存）。'+(largeDirty?' 当前源码尚未应用，请先应用或放弃。':'')+(largeEdits.size?' 请下载 ZIP 备份；清除修改后才能更换原工程。':'');
 }
 function clearLargeSource(){
@@ -906,7 +912,11 @@ function forgetLargeCatalog(){
  $('nativeLargeQuery').value='';$('nativeLargeScope').value='all';
  $('nativeLargeCatalogInfo').textContent='尚未读取目录。';renderLargeCatalog();
 }
-$('nativeLargeZip').onchange=()=>{largeRestoredFile=null;forgetLargeCatalog();resetLargeResult()};
+$('nativeLargeZip').onchange=()=>{
+ stopLargeAutosave('已更换 ZIP；请先手动保存或恢复当前工程。');
+ largeRestoredFile=null;largeSavedFile=null;largeDraftRevision=null;largeUnsaved=false;
+ forgetLargeCatalog();resetLargeResult();
+};
 $('nativeLargeForget').onclick=forgetLargeCatalog;
 $('nativeLargeInspect').onclick=async()=>{
  if(active||ioBusy||largeDirty||largeEdits.size)return;
@@ -930,7 +940,7 @@ $('nativeLargeFiles').onchange=()=>{clearLargeSource();refreshLargeCatalogContro
 $('nativeLargeChooseMain').onclick=()=>{
  const f=largePageRows.find(row=>row.path===$('nativeLargeFiles').value);
  if(!f?.mainCandidate||active||ioBusy)return;
- $('nativeLargeMain').value=f.path;resetLargeResult();
+ if($('nativeLargeMain').value!==f.path){$('nativeLargeMain').value=f.path;markLargeUnsaved()}
 };
 $('nativeLargeRead').onclick=async()=>{
  const f=largePageRows.find(row=>row.path===$('nativeLargeFiles').value),catalog=largeCatalog;
@@ -949,12 +959,13 @@ $('nativeLargeRead').onclick=async()=>{
 $('nativeLargeText').oninput=()=>{
  if(!largeOpened||largeOpened===NATIVE_MANIFEST||ioBusy||active)return;
  largeDirty=$('nativeLargeText').value!==largeLoaded;
- if(largeDirty)resetLargeResult();
+ if(largeDirty){resetLargeResult();largeAutosave?.cancel();if($('nativeLargeAutoSave').checked)$('nativeLargeAutoInfo').textContent='源码尚未应用，自动保存暂停。'}
+ else queueLargeAutosave();
  refreshLargeCatalogControls();
 };
 $('nativeLargeDiscard').onclick=()=>{
  if(ioBusy||active||!largeDirty)return;
- $('nativeLargeText').value=largeLoaded;largeDirty=false;refreshLargeCatalogControls();
+ $('nativeLargeText').value=largeLoaded;largeDirty=false;refreshLargeCatalogControls();queueLargeAutosave();
 };
 $('nativeLargeApply').onclick=async()=>{
  if(ioBusy||active||!largeDirty||!largeOpened||!largeCatalog)return;
@@ -962,7 +973,7 @@ $('nativeLargeApply').onclick=async()=>{
  ioBusy=true;setBusy(true);
  try{
   largeEdits=await stageNativeArchiveText(largeCatalog,largeEdits,path,text);
-  largeLoaded=$('nativeLargeText').value;largeDirty=false;resetLargeResult();
+  largeLoaded=$('nativeLargeText').value;largeDirty=false;markLargeUnsaved();
   const option=[...$('nativeLargeFiles').options].find(o=>o.value===path),file=largeCatalog.files.find(f=>f.path===path);
   if(option)option.textContent=path+' · '+(largeEdits.get(path)?.length??file.size)+' B'+(largeEdits.has(path)?' · 已修改':'');
   $('nativeLargeReadInfo').textContent=path+' · '+(largeEdits.has(path)?'修改已应用到内存副本。':'已恢复原文件内容。');
@@ -971,7 +982,7 @@ $('nativeLargeApply').onclick=async()=>{
 };
 $('nativeLargeResetEdits').onclick=()=>{
  if(ioBusy||active||largeDirty||!largeEdits.size||!confirm('清除全部已应用的内存修改？原 ZIP 不会改变。'))return;
- largeEdits.clear();resetLargeResult();renderLargeCatalog();
+ largeEdits.clear();markLargeUnsaved();renderLargeCatalog();
 };
 async function largeArchiveForRun(){
  const file=largeSelectedFile();
@@ -990,20 +1001,29 @@ $('nativeLargeExport').onclick=async()=>{
  }catch(e){$('nativeLargeInfo').textContent='导出失败：'+e.message}
  finally{ioBusy=false;setBusy(false)}
 };
-$('nativeLargeDraftSave').onclick=async()=>{
- if(ioBusy||active||largeDirty||!largeSelectedFile())return;
+async function saveLargeCheckpoint(automatic=false){
+ if(ioBusy||active||largeDirty||!largeSelectedFile()||automatic&&!largeAutoEligible())return;
+ largeAutosave?.cancel();
  ioBusy=true;setBusy(true);
  const info=$('nativeLargeDraftInfo');
  try{
-  info.textContent='正在完整核验并保存本机草稿…';
+  info.textContent=automatic?'正在自动核验并保存本机草稿…':'正在完整核验并保存本机草稿…';
   const archive=await largeArchiveForRun();
   const main=$('nativeLargeMain').value.trim(),engine=$('nativeLargeEngine').value;
   const prepared=await prepareNativeArchive(archive,main,engine);
   const saved=await saveLargeDraft({schema:1,archive:new Blob([archive],{type:'application/zip'}),name:'rhmath-large-draft.zip',main,engine,projectSha256:prepared.expected.projectSha256},largeDraftRevision);
-  largeDraftRevision=saved.revision;
+  largeDraftRevision=saved.revision;largeSavedFile=largeSelectedFile();largeUnsaved=false;
+  $('nativeLargeAutoInfo').textContent=$('nativeLargeAutoSave').checked?'已保存；等待下一次已应用修改。':'本机草稿已保存，可选择启用自动保存。';
   info.textContent='已保存本机草稿 '+saved.savedAt+'；'+prepared.files+' 个文件，工程 SHA-256 '+prepared.expected.projectSha256+'。不代表云端同步。';
- }catch(e){info.textContent='本机保存失败：'+e.message+'；当前稿件仍保留在页面内存，请下载 ZIP 备份。'}
+ }catch(e){stopLargeAutosave('保存失败，已关闭自动保存；请核对冲突或下载 ZIP 备份。');info.textContent='本机保存失败：'+e.message+'；当前稿件仍保留在页面内存，请下载 ZIP 备份。'}
  finally{ioBusy=false;setBusy(false)}
+}
+$('nativeLargeDraftSave').onclick=()=>void saveLargeCheckpoint();
+largeAutosave=createLargeAutosave({eligible:largeAutoEligible,save:()=>saveLargeCheckpoint(true)});
+$('nativeLargeAutoSave').onchange=()=>{
+ if(!$('nativeLargeAutoSave').checked){stopLargeAutosave('自动保存已关闭。');return}
+ if(!largeAutoReady()){stopLargeAutosave('请先手动保存或恢复当前工程。');return}
+ $('nativeLargeAutoInfo').textContent='自动保存已开启；仅保存已应用修改。';queueLargeAutosave();
 };
 $('nativeLargeDraftRestore').onclick=async()=>{
  if(ioBusy||active||largeDirty)return;
@@ -1012,16 +1032,16 @@ $('nativeLargeDraftRestore').onclick=async()=>{
  const info=$('nativeLargeDraftInfo');
  try{
   const saved=await loadLargeDraft();
-  if(!saved){largeDraftRevision=null;info.textContent='尚无本机大型草稿。';return}
+  if(!saved){largeDraftRevision=null;largeSavedFile=null;stopLargeAutosave('没有可用草稿，请先手动保存。');info.textContent='尚无本机大型草稿。';return}
   const bytes=new Uint8Array(await saved.archive.arrayBuffer());
   const prepared=await prepareNativeArchive(bytes,saved.main,saved.engine);
   if(prepared.expected.projectSha256!==saved.projectSha256)throw Error('保存的工程摘要不一致。');
   const catalog=openNativeArchive(bytes),file=new File([saved.archive],saved.name,{type:'application/zip'});
   // Do not replace the active state until all bytes and settings are verified.
-  largeEdits.clear();forgetLargeCatalog();resetLargeResult();
+  stopLargeAutosave('已恢复草稿；可重新选择启用自动保存。');largeEdits.clear();forgetLargeCatalog();resetLargeResult();
   $('nativeLargeZip').value='';largeRestoredFile=file;largeCatalog=catalog;
   $('nativeLargeMain').value=saved.main;$('nativeLargeEngine').value=saved.engine;
-  largeDraftRevision=saved.revision;
+  largeDraftRevision=saved.revision;largeSavedFile=file;largeUnsaved=false;
   $('nativeLargeCatalogInfo').textContent='已恢复本机 ZIP：'+saved.name+'；'+catalog.files.length+' 个文件，全部内容及摘要已核验。';
   renderLargeCatalog();
   info.textContent='已恢复 '+saved.savedAt+' 的本机草稿；保存时的修改已成为新基准。';
@@ -1036,17 +1056,18 @@ $('nativeLargeDraftDelete').onclick=async()=>{
   const saved=await loadLargeDraft();
   if(!saved){largeDraftRevision=null;info.textContent='尚无本机大型草稿。';return}
   if(!confirm('删除 '+saved.savedAt+' 的本机大型草稿？当前打开的工程不会删除。'))return;
-  await deleteLargeDraft(saved.revision);largeDraftRevision=null;
+  await deleteLargeDraft(saved.revision);largeDraftRevision=null;largeSavedFile=null;stopLargeAutosave('本机草稿已删除；自动保存已关闭。');if(largeEdits.size)largeUnsaved=true;
   info.textContent='已删除本机大型草稿；当前打开工程不变。';
  }catch(e){info.textContent='本机删除失败：'+e.message}
  finally{ioBusy=false;setBusy(false)}
 };
 refreshLargeCatalogControls();
-$('nativeLargeMain').oninput=resetLargeResult;
+$('nativeLargeMain').oninput=markLargeUnsaved;
 $('nativeLargePdf').onclick=()=>{if(largePdf)download(largePdf,'rhmath-large-native.pdf','application/pdf')};
 $('nativeLargeResult').onclick=()=>{if(largeResult)download(largeResult,'rhmath-large-native-result.zip','application/zip')};
 $('nativeLargeRun').onclick=()=>void runPrivateNative(false,true);
-$('nativeLargeEngine').addEventListener('change',resetLargeResult);
+$('nativeLargeEngine').addEventListener('change',markLargeUnsaved);
+window.addEventListener('beforeunload',e=>{if(largeDirty||largeUnsaved){e.preventDefault();e.returnValue=''}});
 async function runPrivateNative(chapterMode=false,largeMode=false){
  if(!privateOrigin||$('privateNativePanel').hidden||active||ioBusy||largeMode&&largeDirty)return;
  const token=$('privateNativeToken').value.trim();
