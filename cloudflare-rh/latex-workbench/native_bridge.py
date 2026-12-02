@@ -292,7 +292,10 @@ class Handler(BaseHTTPRequestHandler):
                 raise JobCancelled()
             self.reply(200, result, "application/zip")
         except JobCancelled:
-            self.reject(410, "Native job cancelled and container cleaned")
+            try:
+                self.reject(410, "Native job cancelled and container cleaned")
+            except (BrokenPipeError, ConnectionResetError):
+                pass
         except CleanupFailed as exc:
             self.server.cleanup_failed = True
             self.reject(503, str(exc))

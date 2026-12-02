@@ -65,7 +65,7 @@ try:
             return set(subprocess.check_output(args, text=True, timeout=15).splitlines())
         before = native_containers()
         page.locator("#engine").select_option("pdflatex")
-        page.locator("#source").fill(r"\documentclass{article}\begin{document}\newcount\probe\probe=0\loop\typeout{RHMathLiveMarker}\advance\probe by1\ifnum\probe<200\repeat\loop\iftrue\repeat\end{document}")
+        page.locator("#source").fill(r"\documentclass{article}\begin{document}\newcount\probe\probe=0\loop\typeout{RHMathLiveMarker}\advance\probe by1\ifnum\probe<1024\repeat\loop\iftrue\repeat\end{document}")
         page.locator("#nativeRun").click()
         expect(page.locator("#nativeStopWaiting")).to_be_visible(timeout=10000)
         deadline = time.monotonic() + 45
@@ -76,8 +76,14 @@ try:
                 break
             page.wait_for_timeout(200)
         assert len(running) == 1, "Expected one real running native container"
-        expect(page.locator("#nativeLiveLog")).to_contain_text("RHMathLiveMarker", timeout=90000)
-        print("PASS live native build output before completion", flush=True)
+        live_failure = None
+        try:
+            expect(page.locator("#nativeLiveLog")).to_contain_text("RHMathLiveMarker", timeout=90000)
+            print("PASS live native build output before completion", flush=True)
+        except AssertionError as exc:
+            live_failure = exc
+            print("FAIL live marker: " + page.locator("#nativeLiveLog").inner_text()[-4000:], flush=True)
+        # Keep cancellation independently testable even if the marker is buffered.
         page.locator("#nativeStopWaiting").click()
         expect(page.locator("#status")).to_contain_text("原生任务已取消，容器已清理", timeout=60000)
         assert not (native_containers() - before), "Cancelled native container was not removed"
@@ -92,6 +98,8 @@ try:
             assert "NativeAfterCancel" in text
         print("PASS real running container cancellation and recompilation", flush=True)
         browser.close()
+        if live_failure is not None:
+            raise live_failure
 finally:
     # Ensure a failed test also requests cancellation before shutting down.
     with server.job_lock:
