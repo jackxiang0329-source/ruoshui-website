@@ -73,6 +73,7 @@ with sync_playwright() as p:
     context.route("**/*",lambda r:r.continue_() if r.request.url.startswith(base+"/") else r.abort())
     page=context.new_page()
     page.on("dialog",lambda d:d.accept())
+    page.on("pageerror",lambda error: print("Page error: "+str(error)[:1200],flush=True))
     page.goto(url,wait_until="domcontentloaded")
     expect(page.locator("#status")).to_have_text("样例就绪",timeout=10000)
     if args.mode=="smoke":
@@ -90,8 +91,13 @@ with sync_playwright() as p:
         browser.close()
         raise SystemExit(0)
     page.check("#professionalToggle")
-    expect(page.locator("#professionalHost .cm-content")).to_be_visible(timeout=30000)
-    expect(page.locator("#source")).to_be_hidden()
+    try:
+        expect(page.locator("#professionalHost .cm-content")).to_be_visible(timeout=30000)
+        expect(page.locator("#source")).to_be_hidden()
+    except Exception:
+        print("Professional editor initialization failed:",page.locator("#editorInfo").inner_text()[:1800],flush=True)
+        print("Editor toggle checked:",page.locator("#professionalToggle").is_checked(),flush=True)
+        raise
     editor=page.locator("#professionalHost .cm-content")
     editor.fill("\\fr")
     editor.press("End")

@@ -30,5 +30,7 @@ export function timeoutPlugin(ms,readVersion){
 export default function config(){
  const ms=buildCompileMs(process.env.RHMATH_LONG_COMPILE??'0');
  const readVersion=()=>JSON.parse(readFileSync(new URL('../node_modules/texlyre-busytex/package.json',import.meta.url),'utf8')).version;
- return {define:{__RHMATH_COMPILE_MS__:JSON.stringify(ms)},plugins:ms===600000?[timeoutPlugin(ms,readVersion)]:[]};
+ // CodeMirror extensions require shared class/facet identities.
+ const dedupe=['codemirror','@codemirror/state','@codemirror/view','@codemirror/language','@codemirror/autocomplete','@codemirror/commands','@codemirror/lint','@codemirror/search','@lezer/common','@lezer/lr','@lezer/highlight'];
+ return {resolve:{dedupe},define:{__RHMATH_COMPILE_MS__:JSON.stringify(ms)},plugins:ms===600000?[timeoutPlugin(ms,readVersion)]:[]};
 }

@@ -98,7 +98,7 @@ async function refreshProfessional(){
   professional=createProfessionalEditor({getCompletionIndex,parent:$("professionalHost"),source:$("source"),path:editing,onCompile:()=>{if(!$("compile").disabled)$("compile").click()},onSave:()=>{if(!$("saveLocal").disabled)$("saveLocal").click()}});
   $("professionalHost").hidden=false;$("source").hidden=true;$("snippetTools").hidden=!/\.(tex|ltx|cls|sty|tikz)$/i.test(editing);$("snippetInfo").textContent="插入后用 Tab 切换参数；数学片段须放在相应数学环境。";if(restoreFocus&&!$("source").disabled)professional.focus();
   editorNotice("CodeMirror 6 · 行号、语法高亮、查找替换、工程内补全（Ctrl+Space）、数学片段及环境静态提示；明确未闭合的独立 begin 行按 Enter 可补齐。切换文件时重置撤销历史。")
- }catch(e){if(epoch===professionalEpoch){closeProfessional();$("professionalToggle").checked=false;editorNotice("专业编辑器加载失败，已保留普通编辑器和源码。")}}
+ }catch(e){if(epoch===professionalEpoch){closeProfessional();$("professionalHost").replaceChildren();$("professionalToggle").checked=false;const reason=String(e?.message||e||"未知错误").replace(/[\r\n\t]+/g," ").slice(0,600);editorNotice("专业编辑器加载失败，已保留普通编辑器和源码。原因："+reason)}}
 }
 $("professionalToggle").onchange=()=>{if(job||loading)return;void refreshProfessional()};
 function focusSource(from,to=from){if(professional)professional.focusRange(from,to);else{$("source").focus();$("source").setSelectionRange(from,to)}}

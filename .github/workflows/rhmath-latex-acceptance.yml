@@ -20,7 +20,7 @@ jobs:
   wasm:
     # 固定 Playwright 1.56/1.57 支持的系统，避免 ubuntu-latest 漂移至 26.04。
     runs-on: ubuntu-24.04
-    timeout-minutes: 50
+    timeout-minutes: 100
     steps:
       - name: Verify browser runner OS
         run: |
@@ -45,15 +45,22 @@ jobs:
         working-directory: cloudflare-rh/latex-workbench
         run: docker compose up --build -d
       - name: Install browser test environment
+        id: install_browser
         run: |
           sudo apt-get update && sudo apt-get install -y poppler-utils
           python3 -m venv /tmp/latex-e2e
           /tmp/latex-e2e/bin/pip install playwright==1.56.0
           /tmp/latex-e2e/bin/playwright install --with-deps chromium
-      - name: Real WASM PDF acceptance
+      - name: Independent three-engine WASM smoke acceptance
         run: |
           curl --fail --retry 15 --retry-connrefused --retry-delay 2 http://127.0.0.1:4173/texlyre/rhmath-quick/
-          /tmp/latex-e2e/bin/python cloudflare-rh/latex-workbench/test-browser.py
+          /tmp/latex-e2e/bin/python -u cloudflare-rh/latex-workbench/test-browser.py --mode smoke
+      - name: Independent editor acceptance
+        if: ${{ !cancelled() && steps.install_browser.outcome == 'success' }}
+        run: /tmp/latex-e2e/bin/python -u cloudflare-rh/latex-workbench/test-browser.py --mode editor
+      - name: Full WASM PDF acceptance
+        if: ${{ !cancelled() && steps.install_browser.outcome == 'success' }}
+        run: /tmp/latex-e2e/bin/python -u cloudflare-rh/latex-workbench/test-browser.py --mode full
       - name: Stop isolated compiler
         if: always()
         working-directory: cloudflare-rh/latex-workbench
