@@ -99,6 +99,20 @@ export function validateDependencyReport(bytes,info){
  }
  return r;
 }
+export function validateNativeTiming(t){
+ if(t===undefined)return null;
+ const count=n=>Number.isSafeInteger(n)&&n>=0&&n<=86400000;
+ const kinds={graphics:12,latexmk:4,glossary:3};
+ if(!t||t.schema!==1||!['elapsedMs','prepareMs','buildMs','reviewMs'].every(k=>count(t[k]))||t.elapsedMs!==t.prepareMs+t.buildMs+t.reviewMs||!t.commands||Object.keys(t.commands).length!==3)throw Error('原生编译耗时报告无效。');
+ let sum=0;
+ for(const [key,max] of Object.entries(kinds)){
+  const row=t.commands[key];
+  if(!row||!Number.isSafeInteger(row.runs)||row.runs<0||row.runs>max||!count(row.ms)||(!row.runs&&row.ms))throw Error('原生编译工具耗时无效。');
+  sum+=row.ms;
+ }
+ if(sum>t.buildMs)throw Error('原生编译工具耗时超过构建阶段。');
+ return t;
+}
 export function validateNativeResult(entries,expected){
  const files=new Map(entries),metadata=files.get('result.json');
  if(files.size!==entries.length||!metadata)throw Error('原生结果缺少清单或存在重名。');
@@ -123,8 +137,9 @@ export function validateNativeResult(entries,expected){
  const dependencies=dependencyBytes||r.dependencyRecord!==undefined?validateDependencyReport(dependencyBytes,r.dependencyRecord):null;
  if(expected.tlpdbSha256!==undefined&&(dependencies?.packageInventory?.status!=='available'||dependencies.packageInventory.tlpdbSha256!==nativeEnvironmentLock(expected.tlpdbSha256)))throw Error('原生结果的 TeX Live 环境与锁定指纹不一致。');
  if(r.status==='compiled'&&dependencies?.fontDiagnostics&&['missingGlyphs','fontErrors','substitutions'].some(k=>dependencies.fontDiagnostics[k]>0))throw Error('原生字体诊断与成功状态矛盾。');
+ const timing=validateNativeTiming(r.timing);
  const text=name=>new TextDecoder().decode(files.get(name)||new Uint8Array());
- return {status:r.status,exitCode:r.exitCode,classicPipelineVerified:r.classicPipelineVerified===true,fileReadPolicy:r.fileReadPolicy??null,mintedEnabled:r.mintedEnabled===true,mintedVerified:r.mintedVerified===true,pdf:pdf||null,log:text('main.log'),buildLog:text('build.log'),hasSync:!!sync,sync:sync||null,auxiliary:auxiliary||null,auxiliaryInfo:info||null,dependencies};
+ return {status:r.status,exitCode:r.exitCode,timing,classicPipelineVerified:r.classicPipelineVerified===true,fileReadPolicy:r.fileReadPolicy??null,mintedEnabled:r.mintedEnabled===true,mintedVerified:r.mintedVerified===true,pdf:pdf||null,log:text('main.log'),buildLog:text('build.log'),hasSync:!!sync,sync:sync||null,auxiliary:auxiliary||null,auxiliaryInfo:info||null,dependencies};
 }
 export async function readNativeResult(bytes,expected){
  const archive=inspectArchive(bytes,{maxArchive:124*MiB,maxBytes:122*MiB+65536,maxFiles:7,pathOf:name=>{
