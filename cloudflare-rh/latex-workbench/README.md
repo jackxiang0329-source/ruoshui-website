@@ -461,3 +461,8 @@ python3 cloudflare-rh/latex-workbench/native_environment.py --image rhmath-nativ
 
 工作台新增独立 XeLaTeX 样张，固定 Fandol 宋体/黑体、Latin Modern Math、TeX Gyre Termes Math 四种配置。附加字符仅接受 U+XXXX 码位，去重后最多 64 个 Unicode 标量；不插入任意 TeX 或字体路径。使用实际选定字体面的 `\iffontchar`检查并记录 RHMathFontCoverage 日志标记，存在时打印该字符，缺失时显示 MISSING 而不是自动字体回退。数学配置另用 unicode-math 排版积分和求和样例。独立 ZIP 导出与结果导入不修改当前工程，按 main.tex 原始内容摘要及引擎绑定，拒绝重复、未知码位；未取得标记显示未验证，PDF 可独立下载。报告不证明来源签名、字形塑形、全部字体变体或出版质量。当前需管理员使用受信任原生容器往返，不是自动在线样张服务。
 本机 TeX Live 2025/dev/Debian XeLaTeX 按生成模板手工复现两份源码，真实编译均退出 0，各一页：FandolSong-Regular.otf 7 个中文字形存在，U+10FFFF 缺失，PDF 16421 字节；latinmodern-math.otf 8 个数学码位存在，积分和求和可提取，PDF 16562 字节。此为本机模板复现，不是浏览器端到端验证或 2026 验收。新增 Node 回归及真实浏览器导出 ZIP → 2026 原生 XeLaTeX → 导入覆盖结果验收，尚待 CI；生产未部署。
+
+
+### 原生编译阶段耗时基准
+
+schema 2 原生 result.json 新增可选 timing（schema 1）。使用 monotonic_ns 相对计时，elapsedMs 精确等于 prepareMs + buildMs + reviewMs，分别覆盖工程解包及环境准备、实际构建、结果和依赖核验；不含容器启动、工具启动审计、输入传输、最终 ZIP 压缩、下载。commands 固定 graphics/latexmk/glossary 三组，记录调用尝试次数及等待耗时（含进程启动、轮询和输出镜像；不是 CPU 时间），即使失败或超时也计入已尝试命令。工具时间之和不得超过构建阶段。旧结果无 timing 时保持兼容；网页原生结果区显示，完整数据保留在结果 ZIP 中的 result.json。复用结果显示原始构建耗时，不当作当前缓存命中时间。新增 Node 回归和真实兼容矩阵逐工程输出 TIMING（含千页书稿、绘图和术语表），尚待 CI；目前没有可信 2026 性能测量，未承诺加速比例，未启用跨工程辅助文件复用或增量编译，生产尚未更新。
