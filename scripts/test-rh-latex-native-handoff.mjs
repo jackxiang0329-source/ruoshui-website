@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {zipSync} from 'fflate';
-import {nativeTdsFile,nativeProjectCheck,nativeFingerprint,validateNativeResult,readNativeResult,nativeLocalOrigin,probeNativeLocal,compileNativeLocal,cancelNativeLocal,nativeLocalStatus,nativeCacheScope,createNativeCache} from '../cloudflare-rh/src/latex-native-handoff.js';
+import {nativeTdsFile,nativeBuildConfig,nativeDependencySummary,nativeProjectCheck,nativeFingerprint,validateNativeResult,readNativeResult,nativeLocalOrigin,probeNativeLocal,compileNativeLocal,cancelNativeLocal,nativeLocalStatus,nativeCacheScope,createNativeCache} from '../cloudflare-rh/src/latex-native-handoff.js';
 const enc=new TextEncoder(),hash=async bytes=>createHash('sha256').update(bytes).digest('hex');
 const main=['main.tex',enc.encode('abc')],entries=[main,['章节.tex',enc.encode('x')]];
 assert.equal(await nativeFingerprint([main],hash),await hash(enc.encode('RHMath-native-project-v1\n6d61696e2e746578:3:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad\n')));
@@ -83,3 +83,16 @@ assert.equal(nativeTdsFile('figures/p.pdf'),false);
 for(const name of ['texmf','texmf/ls-R','texmf/web2c/texmf.cnf','texmf/scripts/p.py','texmf/tex/latex/p.sh'])assert.throws(()=>nativeTdsFile(name));
 nativeProjectCheck([...entries,['texmf/tex/latex/rhmath/p.sty',enc.encode('test')]],'main.tex','xelatex');
 assert.throws(()=>nativeProjectCheck([...entries,['texmf/web2c/texmf.cnf',enc.encode('test')]],'main.tex','xelatex'));
+
+const dep=nativeDependencySummary(['texmf/tex/latex/a.sty','texmf/fonts/opentype/f.otf','texmf/bibtex/bib/a.bib','texmf/web2c/texmf.cnf','plot.mp','sub/plot.asy']);
+assert.deepEqual(Object.values(dep).map(x=>x.length),[1,1,1,1,1]);
+const gp=[{source:'plot.mp',tool:'metapost'},{source:'diagram.asy',tool:'asymptote'}],pp=['plot.mp','diagram.asy'];
+assert.deepEqual(nativeBuildConfig('makeindex',gp,pp,'main.tex'),{schema:1,index:'makeindex',graphics:gp.map(({tool,source})=>({tool,source}))});
+assert.throws(()=>nativeBuildConfig('bad',gp,pp,'main.tex'));
+assert.throws(()=>nativeBuildConfig('makeindex',gp,[...pp,'PLOT-1.MPS'],'main.tex'));
+assert.throws(()=>nativeBuildConfig('makeindex',gp.slice(0,1),[],'main.tex'));
+assert.throws(()=>nativeBuildConfig('makeindex',[{...gp[0],tool:'asymptote'}],pp,'main.tex'));
+assert.throws(()=>nativeBuildConfig('makeindex',[gp[0],gp[0]],pp,'main.tex'));
+assert.throws(()=>nativeBuildConfig('xindy-english',[],['main.ind'],'main.tex'));
+assert.throws(()=>nativeBuildConfig('makeindex',[{...gp[0],args:['x']}],pp,'main.tex'));
+console.log('Native visual build manifest and private dependency inventory passed.');

@@ -332,3 +332,6 @@ schema 2 结果中的 main.synctex.gz 仍原样保留在结果 ZIP；网页安�
 
 ### 原生 Xindy 索引（实验）
 在工程根目录 rhmath-native-build.json 可使用 {"schema":1,"index":"xindy-english"} 或 "xindy-german-duden"，亦可与 graphics 数组共同配置。不配置时保留 MakeIndex。只允许固定语言/UTF-8 命令，由 latexmk 的固定 -e 配置参与多轮编译；不读用户 latexmkrc、不启用 shell escape、不执行自定义命令。Xindy 模式需要根目录主文件，拒绝已有 idx/ind/ilg，以防旧索引冒充新结果。仅在实际构建日志显示 texindy 执行且主 .ind 包含索引条目时标记 xindyVerified，未核验则结果进入 review。当前先支持标准 makeidx 单主索引，不承诺中文排序、任意语言、自定义 xdy、多索引或术语表工具。新增 XeLaTeX 英语/LuaLaTeX 德语排序验收与严格参数策略测试，兼容矩阵从 11 扩为 13 组；新测试尚待实跑。参考 texindy 手册和 latexmk 的 %D/%S 命令替换约定。
+
+### 原生构建配置可视化
+主站原生区新增工程私有宏包、文献、字体、绘图源及不支持的 TEXMF 文件分类清单；可读取现有 rhmath-native-build.json，选择固定索引模式、按行填写根目录绘图源并保存为真正的工程文件。客户端校验工具/源文件、数量、旧图及 Xindy 旧索引冲突；保存既有清单前须确认，遵循主站文件容量限制、工程历史和摘要，不启动编译、不自动覆盖未识别配置。此清单为路径分类而非宏包安装器，不证明文件可用性；服务端仍为最终权限与格式校验。新增逻辑测试及真实浏览器保存配置验收，待 CI。此前私有 TEXMF 两组实编及完整 11 组矩阵 46790279797 均通过。

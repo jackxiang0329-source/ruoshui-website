@@ -140,3 +140,37 @@ export function createNativeCache(limit=NATIVE_CACHE_LIMIT){
  }
  return {clear,store,lookup};
 }
+
+
+export const NATIVE_MANIFEST='rhmath-native-build.json';
+export const NATIVE_INDEX_MODES=['makeindex','xindy-english','xindy-german-duden'];
+const graphicSource=/^[A-Za-z0-9_][A-Za-z0-9_-]{0,79}\.(mp|asy)$/;
+export function nativeBuildConfig(index,graphics,paths,main){
+ if(!NATIVE_INDEX_MODES.includes(index)||!Array.isArray(graphics)||graphics.length>12)throw Error('原生构建配置不合法。');
+ const known=new Set(paths),lower=new Set(paths.map(x=>x.toLowerCase())),stems=new Set();
+ const rows=graphics.map(row=>{
+  if(!row||Object.keys(row).sort().join(',')!=='source,tool'||typeof row.source!=='string'||!graphicSource.test(row.source)||!known.has(row.source))throw Error('绘图源文件不存在或不合法。');
+  const [stem,ext]=row.source.split('.'),tool=ext==='mp'?'metapost':ext==='asy'?'asymptote':null;
+  if(!tool||row.tool!==tool||stems.has(stem.toLowerCase())||stem.toLowerCase()===main.replace(/\.tex$/i,'').toLowerCase())throw Error('绘图工具或文件名冲突：'+row.source);
+  stems.add(stem.toLowerCase());
+  const output=tool==='metapost'?stem+'-1.mps':stem+'.pdf';
+  if(lower.has(output.toLowerCase()))throw Error('请先移除已有生成图：'+output);
+  return {tool,source:row.source};
+ });
+ if(index!=='makeindex'&&paths.some(x=>/\.(idx|ind|ilg)$/i.test(x)))throw Error('Xindy 模式要求先移除旧索引产物。');
+ return {schema:1,index,graphics:rows};
+}
+export function nativeDependencySummary(paths){
+ const categories={packages:[],bibliography:[],fonts:[],graphics:[],invalid:[]};
+ for(const path of paths){
+  if(graphicSource.test(path))categories.graphics.push(path);
+  if(!path.startsWith('texmf/')&&path!=='texmf')continue;
+  try{nativeTdsFile(path);
+   if(path.startsWith('texmf/tex/'))categories.packages.push(path);
+   else if(path.startsWith('texmf/bibtex/'))categories.bibliography.push(path);
+   else categories.fonts.push(path);
+  }catch{categories.invalid.push(path)}
+ }
+ for(const list of Object.values(categories))list.sort();
+ return categories;
+}

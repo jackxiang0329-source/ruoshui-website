@@ -27,6 +27,12 @@ try:
         compile_requests = []
         page.on("request", lambda request: compile_requests.append(request.url) if request.url.endswith("/rhmath-native/compile") else None)
         page.locator("#nativeReuse").check()
+        page.locator("#nativeConfigLoad").evaluate("(node) => { for(let p=node.parentElement;p;p=p.parentElement) if(p.tagName==='DETAILS') p.open=true; }")
+        page.locator("#nativeConfigLoad").click()
+        expect(page.locator("#nativeIndexMode")).to_have_value("makeindex")
+        page.locator("#nativeConfigSave").click()
+        expect(page.locator("#nativeConfigInfo")).to_contain_text("构建配置已保存")
+        expect(page.locator("#nativeManifestState")).to_contain_text("已有构建清单")
         for engine in ("pdflatex", "xelatex", "lualatex"):
             # Lua can be selected through a TeX magic comment even if the main-site
             # WASM engine selector lacks a Lua option.
@@ -45,6 +51,7 @@ try:
                 import json
                 result=json.loads(z.read("result.json"))
                 assert result["engine"]==engine and result["status"]=="compiled", result
+                assert result["indexMode"]=="makeindex", result
                 text=subprocess.check_output(["pdftotext","-","-"],input=z.read("main.pdf")).decode("utf-8")
                 assert marker in text, text
             expect(page.locator("#pdfDownload")).to_be_visible()
