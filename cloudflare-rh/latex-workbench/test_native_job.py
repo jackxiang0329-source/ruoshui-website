@@ -477,6 +477,26 @@ runfiles size=20
         self.assertEqual(missing_file_names(b"File \x60foo.sty' not found.\nFile \x60foo.sty' not found.\nFile \x60/etc/a' not found."),
                          ["foo.sty"])
 
+    def test_package_catalog(self):
+        import hashlib
+        from native_job import package_catalog
+        raw = (b"name scheme-full\ncategory Scheme\nrevision 1\n\n"
+               b"name amsmath\ncategory Package\nrevision 76543\n"
+               b"runfiles size=1\n texmf-dist/tex/latex/amsmath/amsmath.sty\n\n"
+               b"name collection-latex\ncategory Collection\nrevision 2\n")
+        r = package_catalog(raw)
+        self.assertEqual(r["tlpdbSha256"], hashlib.sha256(raw).hexdigest())
+        self.assertEqual(r["packages"], [
+            {"name": "amsmath", "revision": 76543, "category": "Package"},
+            {"name": "collection-latex", "revision": 2, "category": "Collection"},
+            {"name": "scheme-full", "revision": 1, "category": "Scheme"}])
+        for bad in (b"", b"name amsmath\ncategory Package\nrevision 1\n",
+                    raw + b"\nname amsmath\ncategory Package\nrevision 3\n",
+                    raw + b"\nname bad\nrevision 2\n",
+                    raw + b"\nname bad\ncategory Package\nrevision -1\n"):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                package_catalog(bad)
+
     def test_font_catalog(self):
         from native_job import font_catalog
         with tempfile.TemporaryDirectory() as tmp:
