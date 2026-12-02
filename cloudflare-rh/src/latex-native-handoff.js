@@ -463,3 +463,24 @@ export function nativeFontCoverage(source,log){
  }
  return {complete:found.size===expected.length,rows:expected.map(codepoint=>({codepoint,status:found.get(codepoint)||'UNVERIFIED'}))};
 }
+
+
+// Only explicit, literal \include lines in a conventional main file are
+// eligible. This is a partial draft, never a publication or cache result.
+export function nativeChapterPreview(entries,main,engine,chapter){
+ nativeProjectCheck(entries,main,engine);
+ if(typeof chapter!=='string'||!(/^[A-Za-z0-9_][A-Za-z0-9_.-]*(?:\/[A-Za-z0-9_][A-Za-z0-9_.-]*)*$/).test(chapter)||chapter.endsWith('.tex')||!dependencyPath(chapter+'.tex')||chapter+'.tex'===main)throw Error('章节须为工程内 ASCII 路径，不含 .tex 后缀。');
+ if(!entries.some(([name])=>name===chapter+'.tex'))throw Error('工程内没有该章节文件。');
+ let source;
+ try{source=new TextDecoder('utf-8',{fatal:true}).decode(entries.find(([name])=>name===main)[1])}catch{throw Error('章节试编主文件必须为 UTF-8。')}
+ if(/\\includeonly\b/.test(source))throw Error('主文件已有 includeonly，不能自动插入章节试编设置。');
+ const lines=source.split('\n');
+ const begins=lines.map((line,i)=>/^\s*\\begin\{document\}\s*(?:%[^\r\n]*)?\r?$/.test(line)?i:-1).filter(i=>i>=0);
+ if(begins.length!==1)throw Error('章节试编要求独立一行的 begin{document}。');
+ const includes=lines.slice(begins[0]+1).map(line=>line.match(/^\s*\\include\{([A-Za-z0-9_][A-Za-z0-9_.\/-]*)\}\s*(?:%[^\r\n]*)?\r?$/)?.[1]).filter(Boolean);
+ if(includes.filter(x=>x===chapter).length!==1)throw Error('仅支持主文件中恰好一次独立的字面 include{章节路径}。');
+ lines.splice(begins[0],0,'\\includeonly{'+chapter+'}');
+ const doc=lines.join('\n'),preview=entries.map(([name,bytes])=>[name,name===main?encoder.encode(doc):bytes]);
+ nativeProjectCheck(preview,main,engine);
+ return {entries:preview,doc,chapter};
+}
