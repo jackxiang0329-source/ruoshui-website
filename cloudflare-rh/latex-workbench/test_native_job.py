@@ -427,6 +427,31 @@ runfiles size=20
             self.assertEqual(unavailable["unmapped"], 4)
             self.assertIsNone(unavailable["tlpdbSha256"])
 
+    def test_missing_package_candidates(self):
+        db = b"name scheme-full\nrevision 1\n\n"
+        for i in range(10, 0, -1):
+            db += (f"name pkg{i:02d}\nrevision {i}\n"
+                   "runfiles size=2\n texmf-dist/tex/latex/example/shared.sty\n"
+                   " texmf-dist/tex/latex/example/unique.cls\n"
+                   "docfiles size=1\n texmf-dist/doc/doconly.sty\n\n").encode("ascii")
+        db += (b"name special\nrevision 42\nrunfiles size=1\n"
+               b" texmf-dist/tex/latex/special/only.sty\n")
+        inv = package_inventory(db, [], ["shared.sty", "only.sty", "doconly.sty",
+                                         "chapters/unique.cls", "Shared.sty"])
+        self.assertEqual(inv["status"], "available")
+        rows = {row["file"]: row for row in inv["missingCandidates"]}
+        self.assertEqual(set(rows), {"shared.sty", "only.sty", "doconly.sty", "Shared.sty"})
+        self.assertEqual(rows["only.sty"]["packages"], [{"name": "special", "revision": 42}])
+        self.assertEqual(rows["doconly.sty"]["packages"], [])
+        self.assertEqual(rows["Shared.sty"]["packages"], [])
+        self.assertEqual(rows["shared.sty"]["packages"],
+                         [{"name": f"pkg{i:02d}", "revision": i} for i in range(1, 9)])
+        self.assertTrue(rows["shared.sty"]["truncated"])
+        self.assertFalse(rows["only.sty"]["truncated"])
+        self.assertNotIn("missingCandidates", package_inventory(None, [], ["only.sty"]))
+        self.assertNotIn("missingCandidates", package_inventory(db, [], ["chapters/unique.cls"]))
+        self.assertNotIn("missingCandidates", package_inventory(db, []))
+
     def test_dependency_record(self):
         project = pathlib.Path("/work/example/project")
         texdist = "/usr/local/texlive/2026/texmf-dist"
