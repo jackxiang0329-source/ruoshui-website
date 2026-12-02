@@ -14,6 +14,7 @@ import zipfile
 
 from native_job import unpack_project, read_build_spec, compile_job, job_environment, read_regular
 from native_seed import eligible_changes, seed_from_result, seed_fingerprint
+from native_visual import raster_pages, compare_pages
 
 MIB = 1024 * 1024
 
@@ -48,7 +49,7 @@ def snapshot(data, main, root):
         shutil.rmtree(root)
 
 
-def summarize(raw, paths, main, root, env):
+def summarize(raw, paths, main, root, env, *, visual=False):
     with zipfile.ZipFile(io.BytesIO(raw)) as z:
         meta = json.loads(z.read("result.json"))
         if meta["status"] != "compiled" or "main.pdf" not in z.namelist():
@@ -74,7 +75,7 @@ def summarize(raw, paths, main, root, env):
                 "texPasses": len(re.findall(rb"Run number \d+ of rule ['\"](?:pdf|xe|lua)latex['\"]", log)),
                 "pdfTextSha256": hashlib.sha256(content).hexdigest(),
                 "pdfBytes": pdf.stat().st_size, "seedSha256": seed_fingerprint(seed),
-                "seedFiles": len(seed)}, seed
+                "seedFiles": len(seed)}, seed, raster_pages(pdf, root, env) if visual else None
 
 
 def compare_incremental(data, main, engine, timeout, versions, root, cache):
@@ -93,18 +94,20 @@ def compare_incremental(data, main, engine, timeout, versions, root, cache):
         try:
             env = job_environment(work, biber)
             result = compile_job(body, main, engine, timeout, versions, work, env, internal_seed=seed)
-            return summarize(result, paths, main, work, env)
+            return summarize(result, paths, main, work, env, visual=label != "baseline-cold")
         finally:
             shutil.rmtree(work)
             shutil.rmtree(biber)
 
-    old, seed = run("baseline-cold", baseline, before)
-    warm, _ = run("edited-warm", edited, after, seed)
-    clean, _ = run("edited-cold", edited, after)
+    old, seed, _ = run("baseline-cold", baseline, before)
+    warm, _, warm_pages = run("edited-warm", edited, after, seed)
+    clean, _, clean_pages = run("edited-cold", edited, after)
+    visual = compare_pages(warm_pages, clean_pages)
     return {"schema": 1, "mode": "experimental-only", "engine": engine, "main": main,
             "changed": changed, "baseline": old, "warm": warm, "clean": clean,
             "seededFiles": len(seed), "seededBytes": sum(map(len, seed.values())),
             "sameEditedInput": warm["projectSha256"] == clean["projectSha256"],
             "sameExtractedText": warm["pdfTextSha256"] == clean["pdfTextSha256"],
             "sameSelectedAux": warm["seedSha256"] == clean["seedSha256"],
-            "note": "Not visual or mathematical equivalence; never publish the warm result as final."}
+            "visual": visual,
+            "note": "Raster evidence at 72 DPI is not complete visual or mathematical equivalence; never publish the warm result as final."}
