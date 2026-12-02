@@ -766,3 +766,10 @@ TeX Live 2026 容器兼容矩阵新增三引擎嵌套术语表及 XeLaTeX 嵌套
 本轮解决本机实测的 mpost.mp/plain.mp 绝对路径读取失败：原生任务只从解包前取得的发行树路径中的 metapost/base 读取两个固定文件，单文件限 1 MiB、拒绝符号链接及非普通文件，在主文件目录独占创建临时副本。调用固定 mpost --restricted --mem=mpost 命令后立即清理，异常亦清理；拒绝工程自带同名文件或目录（不分大小写），浏览器预检同步拒绝。没有改动 openin_any/openout_any 或 shell-escape 权限，不安装宏包、不联网。支持根目录及子目录主文件，仍只验证约定的 stem-1.mps 输出，不宣称任意 MetaPost 程序均可运行。此前 MetaPost 实编失败的记录保留为历史。
 
 本机实际 MetaPost 2.10 / TeX Live 2025/dev/Debian：原固定命令在 p 策略下失败；临时放置发行树预加载文件后，book/curve.mp 使用 --restricted --mem=mpost 成功生成 463 字节 MPS，清理预加载文件后，latexmk -norc -xelatex -no-shell-escape 实际生成 3991 字节单页 PDF；pdftotext 正文标记、fls 图形依赖核对通过。该实验采用与代码一致的固定命令和临时副本流程，但没有运行完整 Docker worker。按仓库函数逻辑复现的独立 Python 单测 7 组通过；从 GitHub 重读 handoff blob fb358377e679730c82be2b84204e8f7a8ec91f52 实际执行配置函数 7 项断言及语法检查通过。新增仓库 Python、ZIP 回归及现有根目录/嵌套 2026 MetaPost 兼容矩阵检查尚待完整运行。生产部署、真实 TeX Live 2026 容器及浏览器未验收。
+
+
+### 子目录 Minted 三引擎构建
+
+解除显式启用 Minted 的根目录入口限制：大型 ZIP 的根目录构建清单可设置 {"schema":1,"minted":true}，主文件如 book/main.tex，外部代码文件如 book/sample.py。latexmk、latexminted 在主文件目录执行；保持全工程保留缓存/配置扫描、仅 latexminted 的 shell_escape_commands 白名单、-shell-restricted、原有 PDF 引擎读取策略（pdfLaTeX/XeLaTeX 为 p，LuaLaTeX 为 r）和 openout_any=p。仍拒绝传统 DVI 模式、导入 _minted、.latexminted_config、*.minted 文件/目录；不支持任意 shell 命令。正常结果与恢复任务继续使用已有 Minted 结果门禁。Xindy 根目录限制不变。
+
+本机真实测试：TeX Live 2025/dev/Debian、latexminted 0.5.0，分别在独立临时目录编译 book/main.tex，使用 minted 环境和 inputminted 引用 sample.py，pdfLaTeX/XeLaTeX/LuaLaTeX 均生成单页 PDF，pdftotext 核对三个正文/代码标记，均生成两个 highlight.minted（187/179 字节），日志明确拒绝 echo RHMathForbiddenMarker，未启用 unrestricted shell escape。按仓库读取的四个 Python 函数逻辑复现，实际 kpsewhich 白名单、工程外/DVI/三种缓存拒绝、模拟错误白名单、实际三份日志缓存检查等共 22 项断言通过；从 GitHub 读取 handoff blob cd542283a651bf0e37e9dd62a6008c7d8da99356，直接执行配置函数 9 项断言及静态 JS 语法检查通过。新增三引擎 2026 兼容矩阵和 Python/ZIP 测试，尚未执行完整 Docker worker、完整测试套件、真实浏览器和生产部署。本机测试不能替代 2026 容器正式验收；Xindy 本机无可执行程序，不宣称支持嵌套入口。
