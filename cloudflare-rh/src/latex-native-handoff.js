@@ -685,3 +685,40 @@ export function mutateNativeArchive(bytes,main,engine,operation){
  nativeProjectCheck(rows.map(r=>[r.path,empty]),main,engine);
  return writeNativeLargeRows(rows.map(r=>({...r,name:encoder.encode(r.path)})));
 }
+
+
+// Batch append only. File bytes are stored verbatim; existing compressed
+// streams are retained. Check all names and declared sizes before reading files.
+export function planNativeAttachments(bytes,main,engine,files,prefix=''){
+ const archive=inspectNativeLargeZip(bytes),empty=new Uint8Array();
+ if(!Array.isArray(files)||!files.length||files.length>NATIVE_ARCHIVE_FILES||
+    typeof prefix!=='string'||(prefix!==''&&!dependencyPath(prefix)))throw Error('附件批次或目标目录无效。');
+ if(archive.length+files.length>NATIVE_ARCHIVE_FILES)throw Error('大型工程文件数量超过 2048。');
+ const known=new Set(archive.map(e=>e.name));
+ const paths=[],names=[],totalSize=archive.reduce((n,e)=>n+e.size,0);
+ let addedSize=0,zipSize=22+archive.reduce((n,e)=>n+76+2*encoder.encode(e.name).length+e.compressed.length,0);
+ for(const file of files){
+  if(!file||typeof file.name!=='string'||file.name.includes('/')||!dependencyPath(file.name)||
+     !Number.isSafeInteger(file.size)||file.size<0||file.size>64*MiB)throw Error('附件名称或单文件大小无效。');
+  const path=prefix?prefix+'/'+file.name:file.name;
+  if(!dependencyPath(path)||path.toLowerCase()===NATIVE_MANIFEST.toLowerCase()||known.has(path))throw Error('附件目标路径冲突或受保护：'+path);
+  known.add(path);paths.push(path);names.push([path,empty]);
+  addedSize+=file.size;zipSize+=76+2*encoder.encode(path).length+file.size;
+  if(totalSize+addedSize>100*MiB||zipSize>NATIVE_ARCHIVE_LIMIT)throw Error('附件导入后将超过 100 MiB 解压或 22 MiB ZIP 上限。');
+ }
+ nativeProjectCheck([...archive.map(e=>[e.name,empty]),...names],main,engine);
+ return {paths,addedSize,zipSize};
+}
+export async function appendNativeAttachments(bytes,main,engine,files,prefix=''){
+ const plan=planNativeAttachments(bytes,main,engine,files,prefix);
+ const archive=inspectNativeLargeZip(bytes);
+ const rows=archive.map(e=>({name:encoder.encode(e.name),method:e.method,data:e.compressed,size:e.size,crc:e.crc}));
+ for(let i=0;i<files.length;i++){
+  const file=files[i];
+  if(typeof file.arrayBuffer!=='function')throw Error('附件无法读取。');
+  const data=new Uint8Array(await file.arrayBuffer());
+  if(data.length!==file.size)throw Error('附件大小与预检不一致。');
+  rows.push({name:encoder.encode(plan.paths[i]),method:0,data,size:data.length,crc:zipCrc32(data)});
+ }
+ return writeNativeLargeRows(rows);
+}
