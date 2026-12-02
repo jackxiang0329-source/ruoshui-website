@@ -154,6 +154,20 @@ export function validateNativeResult(entries,expected){
  if(r.fileReadPolicy!==undefined||r.fileWritePolicy!==undefined){if(r.fileReadPolicy!==(r.engine==='lualatex'?'r':'p')||r.fileWritePolicy!=='p')throw Error('原生文件访问策略与引擎不一致。');}
  if(expected.minted===true&&r.mintedEnabled!==true||expected.minted===false&&r.mintedEnabled===true||r.mintedVerified===true&&r.mintedEnabled!==true||r.mintedEnabled===true&&typeof r.mintedVerified!=='boolean')throw Error('原生 Minted 结果与构建配置不一致。');
  if(r.mintedEnabled===true&&r.status==='compiled'&&(r.mintedVerified!==true||typeof r.versions.latexminted!=='string'||!r.versions.latexminted.trim()))throw Error('原生 Minted 成功结果缺少实编证据。');
+ const indexKnown=r.indexMode!==undefined||r.xindyVerified!==undefined;
+ if(indexKnown||expected.index!==undefined){
+  if(!NATIVE_INDEX_MODES.includes(r.indexMode)||typeof r.xindyVerified!=='boolean'||expected.index!==undefined&&expected.index!==r.indexMode||
+     r.indexMode==='makeindex'&&r.xindyVerified||r.status==='compiled'&&r.indexMode!=='makeindex'&&!r.xindyVerified)
+   throw Error('原生索引结果与构建配置或实编证据不一致。');
+ }
+ const glossaryKnown=['glossariesEnabled','glossariesVerified','glossaryRuns'].some(k=>r[k]!==undefined);
+ if(glossaryKnown||expected.glossaries!==undefined){
+  if(typeof r.glossariesEnabled!=='boolean'||typeof r.glossariesVerified!=='boolean'||!Number.isSafeInteger(r.glossaryRuns)||r.glossaryRuns<0||r.glossaryRuns>3||
+     expected.glossaries!==undefined&&r.glossariesEnabled!==expected.glossaries||
+     !r.glossariesEnabled&&(r.glossariesVerified||r.glossaryRuns!==0)||r.glossariesVerified&&r.glossaryRuns===0||
+     r.status==='compiled'&&r.glossariesEnabled&&!r.glossariesVerified)
+   throw Error('原生术语表结果与构建配置或实编证据不一致。');
+ }
  if(success){
   if(r.engine==='latex-dvips'&&(r.classicPipelineVerified!==true||!['latex','dvips'].every(x=>typeof r.versions[x]==='string'&&/\bTeX Live 2026\b/.test(r.versions[x]))||typeof r.versions.gs!=='string'||!r.versions.gs.trim()))throw Error('传统 DVI/PostScript 构建链缺少实编证据。');
   if(r.exitCode!==0||!pdf||r.pdfBytes!==pdf.length||pdf.length<100||String.fromCharCode(...pdf.subarray(0,5))!=='%PDF-'||!/%%EOF\s*$/.test(String.fromCharCode(...pdf.subarray(-2048))))throw Error('原生 PDF 长度或结构无效。');
@@ -168,7 +182,7 @@ export function validateNativeResult(entries,expected){
  if(r.status==='compiled'&&dependencies?.fontDiagnostics&&['missingGlyphs','fontErrors','substitutions'].some(k=>dependencies.fontDiagnostics[k]>0))throw Error('原生字体诊断与成功状态矛盾。');
  const timing=validateNativeTiming(r.timing);
  const text=name=>new TextDecoder().decode(files.get(name)||new Uint8Array());
- return {status:r.status,exitCode:r.exitCode,timing,classicPipelineVerified:r.classicPipelineVerified===true,fileReadPolicy:r.fileReadPolicy??null,mintedEnabled:r.mintedEnabled===true,mintedVerified:r.mintedVerified===true,pdf:pdf||null,log:text('main.log'),buildLog:text('build.log'),hasSync:!!sync,sync:sync||null,auxiliary:auxiliary||null,auxiliaryInfo:info||null,dependencies};
+ return {status:r.status,exitCode:r.exitCode,timing,classicPipelineVerified:r.classicPipelineVerified===true,fileReadPolicy:r.fileReadPolicy??null,mintedEnabled:r.mintedEnabled===true,mintedVerified:r.mintedVerified===true,indexMode:r.indexMode??null,xindyVerified:r.xindyVerified===true,glossariesEnabled:r.glossariesEnabled===true,glossariesVerified:r.glossariesVerified===true,glossaryRuns:r.glossaryRuns??null,pdf:pdf||null,log:text('main.log'),buildLog:text('build.log'),hasSync:!!sync,sync:sync||null,auxiliary:auxiliary||null,auxiliaryInfo:info||null,dependencies};
 }
 export async function readNativeResult(bytes,expected){
  const archive=inspectArchive(bytes,{maxArchive:124*MiB,maxBytes:122*MiB+65536,maxFiles:7,pathOf:name=>{
@@ -323,6 +337,18 @@ export function nativeBuildConfig(index,graphics,paths,main,glossaries=false,min
  if(glossaries&&paths.some(x=>/\.(glo|gls|glg|acn|acr|alg|ist|xdy)$/i.test(x)))throw Error('术语表模式要求先移除旧术语表及生成样式。');
  if(minted&&paths.some(nativeMintedReserved))throw Error('Minted 模式要求先移除旧缓存和配置文件。');
  return {schema:1,index,graphics:rows,...(glossaries?{glossaries:true}:{}),...(minted?{minted:true}:{}),...(tlpdbSha256!==undefined?{tlpdbSha256}:{})};
+}
+// Both editor snapshots and ZIP preflight use the same manifest checks.
+export function nativeManifestConfig(data,paths,main,engine){
+ let spec={schema:1};
+ if(data!==undefined){
+  if(!(data instanceof Uint8Array)||data.length>16384)throw Error('原生构建清单超过 16 KiB 或格式无效。');
+  try{spec=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(data))}catch{throw Error('原生构建清单 JSON 无效。')}
+  if(!spec||spec.schema!==1||Object.keys(spec).some(k=>!['schema','graphics','index','glossaries','minted','tlpdbSha256'].includes(k)))throw Error('原生构建清单无效。');
+ }
+ const config=nativeBuildConfig(Object.hasOwn(spec,'index')?spec.index:'makeindex',Object.hasOwn(spec,'graphics')?spec.graphics:[],paths,main,Object.hasOwn(spec,'glossaries')?spec.glossaries:false,Object.hasOwn(spec,'minted')?spec.minted:false,spec.tlpdbSha256);
+ if(config.minted&&engine==='latex-dvips')throw Error('原生 Minted 不支持传统 DVI 编译。');
+ return {index:config.index,glossaries:config.glossaries===true,minted:config.minted===true,tlpdbSha256:config.tlpdbSha256};
 }
 export function nativeDependencySummary(paths){
  const categories={packages:[],bibliography:[],fonts:[],graphics:[],invalid:[]};
@@ -772,21 +798,16 @@ export async function prepareNativeArchive(bytes,main,engine,hash=digest){
  const empty=new Uint8Array();
  nativeProjectCheck(archive.map(e=>[e.name,empty]),main,engine);
  const paths=archive.map(e=>e.name);
- const rows=[];let total=0,minted=false,tlpdbSha256;
+ const rows=[];let total=0,manifest;
  for(const e of archive){
   const [[name,data]]=await extractArchive([e]);
   total+=data.byteLength;
   rows.push(hex(encoder.encode(name))+':'+data.byteLength+':'+await hash(data)+'\n');
-  if(name===NATIVE_MANIFEST){
-   const spec=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(data));
-   if(!spec||spec.schema!==1||Object.keys(spec).some(k=>!['schema','graphics','index','glossaries','minted','tlpdbSha256'].includes(k))||spec.minted!==undefined&&typeof spec.minted!=='boolean')throw Error('大型原生 ZIP 构建清单无效。');
-   const config=nativeBuildConfig(Object.hasOwn(spec,'index')?spec.index:'makeindex',Object.hasOwn(spec,'graphics')?spec.graphics:[],paths,main,Object.hasOwn(spec,'glossaries')?spec.glossaries:false,Object.hasOwn(spec,'minted')?spec.minted:false,spec.tlpdbSha256);
-   minted=config.minted===true;tlpdbSha256=config.tlpdbSha256;
-  }
+  if(name===NATIVE_MANIFEST)manifest=data;
  }
- if(minted&&engine==='latex-dvips')throw Error('原生 Minted 不支持传统 DVI 编译。');
+ const config=nativeManifestConfig(manifest,paths,main,engine);
  const projectSha256=await hash(encoder.encode('RHMath-native-project-v1\n'+rows.sort().join('')));
- return {expected:{main,engine,projectSha256,minted,tlpdbSha256},files:archive.length,bytes:total};
+ return {expected:{main,engine,projectSha256,...config},files:archive.length,bytes:total};
 }
 
 
