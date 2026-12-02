@@ -432,3 +432,8 @@ python3 cloudflare-rh/latex-workbench/native_environment.py --image rhmath-nativ
 ```
 
 审核后为 native_bridge.py 或 native_service.py 的既有启动命令追加 --environment-lock reviewed-environment.json，并建议 --image 使用锁内不可变 imageId。升级时另构建候选镜像、运行兼容矩阵、导出新锁，审核后由管理员切换并重启；回退须保留旧本地镜像及其对应锁，重新指定旧 ID 和锁。锁不是签名，不证明所有字体或宏包文件内容完整，不保证 PDF 字节可复现。CLI 不自动下载镜像、安装宏包、切换标签或启动服务；不提供公开管理接口。新增模拟规则测试和真实镜像导出/核验/篡改拒绝 CI 步骤，尚待实际 CI。生产未部署。
+
+
+### 原生字体质量诊断
+
+依赖 JSON 新增可选 fontDiagnostics：最后一轮 TeX 日志（缺失时回退构建日志）的缺字、字体错误标记及字体替代警告计数，去重记录最多 64 个 Unicode 码位和 32 个明确缺失字体名称。不输出任意路径或日志片段到结构化字段；名称允许普通字母、数字、空格和有限标点。计数是诊断匹配次数，不是独立问题数；同一字体错误可能出现多个标记。存在任何上述告警的成功 PDF 保留但标记 review，网页拒绝矛盾的 compiled 状态；编译失败仍不提供 PDF。旧报告兼容。正常 NFSS 字形替代亦可能触发待复核，需根据稿件字体要求检查，不擅自替换字体。新增 Python/Node 规则测试、真实 XeLaTeX 缺字及缺字体两组验收，待 CI。日志诊断不等于系统字体完整盘点、字体字形覆盖审计或自动安装；生产尚未部署。
