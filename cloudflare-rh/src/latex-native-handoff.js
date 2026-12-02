@@ -304,7 +304,6 @@ export function nativeBuildConfig(index,graphics,paths,main,glossaries=false,min
  const prefix=main.includes('/')?main.slice(0,main.lastIndexOf('/')+1):'';
  const mainStem=main.split('/').at(-1).slice(0,-4).toLowerCase();
  if(prefix&&index!=='makeindex')throw Error('Xindy 模式仍要求根目录主文件。');
- if(prefix&&minted)throw Error('Minted 模式仍要求根目录主文件。');
  const known=new Set(paths),lower=new Set(paths.map(x=>x.toLowerCase())),stems=new Set();
  const rows=graphics.map(row=>{
   if(!row||Object.keys(row).sort().join(',')!=='source,tool'||typeof row.source!=='string'||!graphicSource.test(row.source)||!known.has(prefix+row.source))throw Error('绘图源文件不存在或不合法。');
