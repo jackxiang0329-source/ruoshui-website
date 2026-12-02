@@ -539,16 +539,50 @@ export function compareNativePackageCatalogs(previous,current){
 // Server remains authoritative for full input and build policy.
 export const NATIVE_ARCHIVE_LIMIT=22*MiB;
 export const NATIVE_ARCHIVE_FILES=2048;
-export async function prepareNativeArchive(bytes,main,engine,hash=digest){
+function inspectNativeLargeZip(bytes){
  const archive=inspectArchive(bytes,{maxArchive:NATIVE_ARCHIVE_LIMIT,maxBytes:100*MiB,maxFiles:NATIVE_ARCHIVE_FILES,pathOf:name=>{
   if(!dependencyPath(name))throw Error('大型原生 ZIP 路径无效。');
   return name;
  }});
+ for(const e of archive)if(e.size>64*MiB||e.name===NATIVE_MANIFEST&&e.size>16384)throw Error('大型原生 ZIP 单文件超限。');
+ return archive;
+}
+const nativeLargeMainPath=/^[A-Za-z0-9_][A-Za-z0-9_.-]{0,230}\.tex$/;
+const nativeLargeTextPath=/\.(?:tex|ltx|sty|cls|def|cfg|clo|fd|ldf|bib|bst|bbx|cbx|lbx|tikz|lua|mp|asy|ist|xdy|txt|md|json|csv|svg)$/i;
+export const NATIVE_LARGE_TEXT_LIMIT=MiB;
+export function openNativeArchive(bytes){
+ const archive=inspectNativeLargeZip(bytes);
+ const entries=new Map(archive.map(e=>[e.name,e]));
+ const files=archive.map(e=>({path:e.name,size:e.size,packed:e.compressed.length,
+  mainCandidate:nativeLargeMainPath.test(e.name),
+  readable:e.size<=NATIVE_LARGE_TEXT_LIMIT&&nativeLargeTextPath.test(e.name)}))
+  .sort((a,b)=>a.path<b.path?-1:a.path>b.path?1:0);
+ const mainCandidates=files.filter(f=>f.mainCandidate).map(f=>f.path);
+ const total=files.reduce((n,f)=>n+f.size,0);
+ return {files,mainCandidates,total,async readText(path){
+  const e=entries.get(path);
+  if(!e||e.size>NATIVE_LARGE_TEXT_LIMIT||!nativeLargeTextPath.test(path))throw Error('仅支持按需读取 1 MiB 内的文本源码。');
+  const [[,data]]=await extractArchive([e]);
+  try{return new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(data)}
+  catch{throw Error('该文件不是有效 UTF-8 文本。')}
+ }};
+}
+export function searchNativeArchiveFiles(catalog,query,scope='all',offset=0){
+ if(!['all','main','text'].includes(scope)||!Number.isSafeInteger(offset)||offset<0)throw Error('大型工程查询参数无效。');
+ const q=String(query).trim().toLowerCase().slice(0,256),rows=[];let total=0;
+ for(const f of catalog.files){
+  if(scope==='main'&&!f.mainCandidate||scope==='text'&&!f.readable||q&&!f.path.toLowerCase().includes(q))continue;
+  if(total>=offset&&rows.length<100)rows.push(f);
+  total++;
+ }
+ return {rows,total};
+}
+export async function prepareNativeArchive(bytes,main,engine,hash=digest){
+ const archive=inspectNativeLargeZip(bytes);
  const empty=new Uint8Array();
  nativeProjectCheck(archive.map(e=>[e.name,empty]),main,engine);
  const rows=[];let total=0,minted=false,tlpdbSha256;
  for(const e of archive){
-  if(e.size>64*MiB||e.name===NATIVE_MANIFEST&&e.size>16384)throw Error('大型原生 ZIP 单文件超限。');
   const [[name,data]]=await extractArchive([e]);
   total+=data.byteLength;
   rows.push(hex(encoder.encode(name))+':'+data.byteLength+':'+await hash(data)+'\n');
