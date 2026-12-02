@@ -94,3 +94,16 @@ for(const extra of [{index:'custom'},{index:null},{index:['makeindex']},{glossar
  assert.throws(()=>validatePrivateJournal({...record,expected:{...record.expected,...extra}}),/格式无效/);
 }
 assert.equal(validatePrivateJournal({...record,expected:{...record.expected,index:'makeindex',glossaries:false}}).expected.glossaries,false);
+
+const graphicRecord={...record,expected:{...record.expected,main:'book/main.tex',graphics:['curve.mp','diagram.svg','figure.asy','plot.eps']}};
+assert.deepEqual(first.write(graphicRecord,null),graphicRecord);
+assert.deepEqual(second.read(),graphicRecord);
+first.remove(record.jobId);
+for(const graphics of [null,'curve.mp',['../curve.mp'],['curve.mp\n'],['curve.mp','CURVE.svg'],['main.svg'],Array.from({length:13},(_,i)=>'f'+i+'.mp')]){
+ assert.throws(()=>validatePrivateJournal({...graphicRecord,expected:{...graphicRecord.expected,graphics}}),/绘图/);
+}
+const maxPath='a'.repeat(240)+'/'+'b'.repeat(240)+'/main.tex';
+const maxRecord={...record,expected:{...record.expected,main:maxPath,minted:true,index:'makeindex',glossaries:true,tlpdbSha256:'c'.repeat(64),graphics:Array.from({length:12},(_,i)=>String(i).padStart(2,'0')+'a'.repeat(78)+'.svg')},upload:{size:1024,sha256:'d'.repeat(64)}};
+assert.deepEqual(first.write(maxRecord,null),maxRecord);
+assert.deepEqual(second.read(),maxRecord);
+first.remove(record.jobId);
