@@ -1,0 +1,183 @@
+"""Native TeX Live 2026 compatibility acceptance. Original RHMath fixtures only."""
+import hashlib
+import io
+import json
+from pathlib import Path
+import re
+import subprocess
+import tempfile
+import zipfile
+from native_bridge import docker_args
+
+ROOT = Path(__file__).resolve().parent
+MANIFEST = ROOT / "elegant-versions.json"
+REFS = b"@book{knuth,author={Donald E. Knuth},title={The TeXbook},year={1984},publisher={Addison-Wesley}}\n"
+
+
+def command(args, **kwargs):
+    return subprocess.run(args, check=True, **kwargs)
+
+
+def git_blob(data):
+    return hashlib.sha1(b"blob " + str(len(data)).encode("ascii") + b"\0" + data).hexdigest()
+
+
+def original_class(spec, root):
+    name = spec["name"]
+    if name not in ("ElegantBook", "ElegantNote", "ElegantPaper"):
+        raise ValueError("Unexpected template")
+    if spec["repository"] != "https://github.com/ElegantLaTeX/" + name:
+        raise ValueError("Unexpected upstream repository")
+    if not re.fullmatch("[a-f0-9]{40}", spec["commit"]) or spec["classFile"] != name.lower() + ".cls":
+        raise ValueError("Invalid template pin")
+    # Fetch only the pinned commit. Do not check out or execute upstream scripts.
+    directory = root / name
+    directory.mkdir()
+    command(["git", "init", "--bare", "-q", str(directory)], timeout=15)
+    command(["git", "-C", str(directory), "fetch", "--no-tags", "--depth=1",
+             spec["repository"], spec["commit"]], timeout=120)
+    commit = subprocess.check_output(["git", "-C", str(directory), "rev-parse", "FETCH_HEAD"], text=True).strip()
+    if commit != spec["commit"]:
+        raise RuntimeError("Upstream commit does not match")
+    data = subprocess.check_output(["git", "-C", str(directory), "show", commit + ":" + spec["classFile"]], timeout=15)
+    if git_blob(data) != spec["classBlob"]:
+        raise RuntimeError("Upstream class bytes do not match pinned blob")
+    print(name, spec["tag"], "verified original blob", git_blob(data), flush=True)
+    return data
+
+
+def archive(entries):
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+        for name, data in entries.items():
+            z.writestr(name, data.encode("utf-8") if isinstance(data, str) else data)
+    return out.getvalue()
+
+
+def elegant_fixture(spec, cls):
+    name = spec["name"]
+    section = r"\chapter{数学章节验收}" if name == "ElegantBook" else r"\section{数学章节验收}"
+    body = r"""
+\begin{theorem}[数学定理验收]
+For real numbers \(a,b\), \((a-b)^2\geq 0\).
+\begin{equation}\label{eq:probe}
+ a^2+b^2\geq 2ab.
+\end{equation}
+\end{theorem}
+由公式 \eqref{eq:probe} 可知不等式成立。
+\begin{tikzpicture}
+\draw[->] (-1,0)--(2,0);
+\draw[blue,domain=0:1,samples=20] plot (\x,{\x*\x});
+\end{tikzpicture}
+\par RHMathElegantMarker. \cite{knuth}.
+\printbibliography
+\end{document}
+"""
+    source = (r"\documentclass[lang=cn,chinesefont=ctexfont,bibend=biber]{" + name.lower() + "}\n"
+              + r"\usepackage{tikz}" + "\n"
+              + r"\addbibresource{refs.bib}" + "\n"
+              + r"\title{中文数学模板验收}\author{RHMath}\date{2026}" + "\n"
+              + r"\begin{document}\maketitle" + "\n" + section + "\n" + body)
+    return archive({"main.tex": source, spec["classFile"]: cls, "refs.bib": REFS})
+
+
+GRAPHICS = r"""\documentclass{article}
+\usepackage{amsmath,tikz,pgfplots}
+\pgfplotsset{compat=1.18}
+\begin{document}
+RHMathGraphicsMarker.
+\begin{tikzpicture}
+\begin{axis}[xlabel={$x$},ylabel={$f(x)$},domain=-2:2]
+\addplot[blue,samples=41]{x^2};
+\end{axis}
+\end{tikzpicture}
+\cite{knuth}
+\bibliographystyle{plain}
+\bibliography{refs}
+\end{document}
+"""
+
+
+def stress_fixture():
+    entries = {}
+    chapters = []
+    for i in range(1, 101):
+        name = f"chapters/chapter{i:03d}.tex"
+        chapters.append(r"\input{" + name + "}")
+        lines = [r"\chapter{数学教材压力验收 " + str(i) + "}"]
+        for j in range(1, 11):
+            lines += [f"RHMathPage{i:03d}-{j:02d}.",
+                      r"\begin{equation} \int_0^1 x^2\,dx=\frac{1}{3} \end{equation}",
+                      r"\clearpage"]
+        entries[name] = "\n".join(lines)
+    entries["main.tex"] = (r"\documentclass[UTF8,openany,fontset=fandol]{ctexbook}" + "\n"
+                           + r"\usepackage{amsmath}\begin{document}" + "\n"
+                           + "\n".join(chapters) + "\n" + r"\end{document}")
+    return archive(entries)
+
+
+def compile_and_check(image, label, engine, data, tokens, pages=None):
+    import secrets
+    name = "rhmath-compat-" + secrets.token_hex(10)
+    args = docker_args(image, name, engine, "main.tex")
+    # Keep all original isolation flags, including the single-job memory limit.
+    try:
+        p = subprocess.run(args, input=data, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                           timeout=780, check=False)
+        if p.returncode:
+            raise RuntimeError("Native worker exit " + str(p.returncode) + ": " +
+                               p.stderr[-6000:].decode("utf-8", "replace"))
+        with zipfile.ZipFile(io.BytesIO(p.stdout)) as z:
+            result = json.loads(z.read("result.json"))
+            if result["status"] != "compiled" or result["exitCode"] != 0 or result["engine"] != engine:
+                log = z.read("build.log").decode("utf-8", "replace") if "build.log" in z.namelist() else ""
+                raise RuntimeError(str(result) + "\n" + log[:6000] + "\n...\n" + log[-6000:])
+            pdf = z.read("main.pdf")
+            text = subprocess.check_output(["pdftotext", "-enc", "UTF-8", "-", "-"], input=pdf, timeout=90).decode("utf-8")
+            compact = "".join(text.split())
+            for token in tokens:
+                if token not in compact:
+                    raise AssertionError("PDF text missing: " + token)
+            info = subprocess.check_output(["pdfinfo", "-"], input=pdf, timeout=30).decode("utf-8", "replace")
+            count = int(re.search(r"^Pages:\s+(\d+)", info, re.M).group(1))
+            if pages is not None and count != pages:
+                raise AssertionError(f"Expected {pages} pages, got {count}")
+            print("PASS", label, "engine="+engine, "pages="+str(count), "pdfBytes="+str(len(pdf)), flush=True)
+    finally:
+        subprocess.run(["docker", "rm", "-f", name], stdout=subprocess.DEVNULL,
+                       stderr=subprocess.DEVNULL, timeout=20, check=False)
+
+
+def main():
+    image = subprocess.check_output(["docker", "image", "inspect", "--format", "{{.Id}}",
+                                     "rhmath-native-2026"], text=True).strip()
+    specs = json.loads(MANIFEST.read_text(encoding="utf-8"))["templates"]
+    if {s["name"] for s in specs} != {"ElegantBook", "ElegantNote", "ElegantPaper"} or len(specs) != 3:
+        raise ValueError("Incomplete template manifest")
+    failures = []
+    def attempt(label, fn):
+        try:
+            fn()
+        except Exception as exc:
+            failures.append(label)
+            print("FAIL", label, str(exc)[:15000], flush=True)
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        for spec in specs:
+            def test_elegant(spec=spec):
+                cls = original_class(spec, root)
+                compile_and_check(image, spec["name"], "xelatex", elegant_fixture(spec, cls),
+                                  ("中文数学模板验收", "数学章节验收", "RHMathElegantMarker", "TheTeXbook"))
+            attempt(spec["name"], test_elegant)
+    for engine in ("pdflatex", "xelatex", "lualatex"):
+        attempt("graphics-bibtex-"+engine, lambda engine=engine: compile_and_check(
+            image, "graphics-bibtex-"+engine, engine, archive({"main.tex": GRAPHICS, "refs.bib": REFS}),
+            ("RHMathGraphicsMarker", "TheTeXbook")))
+    attempt("1000-page-book", lambda: compile_and_check(image, "1000-page-book", "xelatex", stress_fixture(),
+            ("RHMathPage001-01", "RHMathPage050-05", "RHMathPage100-10"), pages=1000))
+    if failures:
+        raise SystemExit("Native compatibility failures: " + ", ".join(failures))
+
+
+if __name__ == "__main__":
+    main()

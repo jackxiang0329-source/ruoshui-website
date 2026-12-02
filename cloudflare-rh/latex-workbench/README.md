@@ -307,3 +307,6 @@ XeLaTeX/LuaLaTeX 按需编译在原健康接口和 article.cls 检查之后，�
 worker 保留原始 build.log，通过独立读取句柄将实际 latexmk 输出同步到 stderr（最多 2 MiB），stdout 仍只返回结果 ZIP；桥接独立读取 stderr，当前任务只保留最近 32 KiB。授权同源 POST /rhmath-native/status 以随机任务 ID 匹配，返回真实阶段、累计接收字节和有界尾部；网页每 1.5 秒轮询，不跨域，不持久化，任务结束停止轮询。不推测进度百分比，输出受底层缓冲限制，完整日志以结果 ZIP 为准。健康接口新增 liveLog:true，须升级本机镜像和桥接。新增策略、尾部限制与浏览器真实 typeout 标记验收；CI 尚待运行。仍仅受信任本机项目，不开放公网。
 
 2026-12-02 前两次真实网页原生测试 46785846281 / 46786019241 的原生五组编译和主站构建均通过，浏览器已显示原生 PDF 导入成功，但首个 download 事件被当作 ZIP 打开时 BadZipFile。为隔离预览自动下载和归档下载，改为明确的结果 ZIP 下载链接，只在当前工程验证后显示，稿件变更/结果清理时回收 URL；验收使用内置 canvas 及指定文件名的下载事件，后续取消测试另行验证实时输出。不把前次失败视作端到端通过。
+
+### 原生 2026 兼容矩阵（原版 Elegant 与千页压力样例）
+新增独立 rhmath-native-compatibility.yml，不受 WASM 或网页端到端失败阻断。按 elegant-versions.json 从固定上游提交读取原始 cls，并逐一核对 Git blob SHA-1；不执行上游脚本、不改写类、不替换原版字体。三类分别使用 XeLaTeX 编译原创中文定理、公式引用、TikZ 与 Biber 文献样例；另三引擎分别验收 PGFPlots/TikZ 和经典 BibTeX；100 个子章节、每章十页的合成 ctexbook 压力项目要求恰好 1000 页，检查首页、中间、末页文本标记。全部在原有 3 GiB、2 CPU、无网络的隔离容器执行，失败逐组报告；此为合成压力样例，不等同于真实千页竞赛书出版级质检。七组尚待实际 CI，未通过前不宣称原版兼容；Asymptote、Xindy、MetaPost、用户自定义构建和公网服务仍未开放。
