@@ -18,7 +18,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
 from native_bridge import (MAX_INPUT, MAX_OUTPUT, ENGINES, MAIN, IMAGE, JOB_ID,
-                           JobState, JobCancelled, CleanupFailed, run_job)
+                           JobState, JobCancelled, CleanupFailed, run_job,
+                           resolve_image, verify_native_environment)
 
 PREFIX = "/rhmath-private-native/"
 TTL = 600
@@ -235,14 +236,16 @@ def main():
     p.add_argument("--origin", required=True)
     p.add_argument("--token-file", required=True, type=Path)
     p.add_argument("--image", default="rhmath-native-2026")
+    p.add_argument("--environment-lock", type=Path, help="Verify reviewed immutable environment before listening")
     p.add_argument("--port", type=int, default=4175)
     a = p.parse_args()
     st = a.token_file.stat()
     if not stat.S_ISREG(st.st_mode) or st.st_mode & 0o077 or st.st_uid != os.getuid() or st.st_size > 256:
         p.error("Token file must be private, owned by service user, and bounded")
     token = a.token_file.read_text(encoding="ascii").strip()
-    image = subprocess.check_output(["docker", "image", "inspect", "--format", "{{.Id}}", a.image],
-                                    text=True, timeout=15).strip()
+    image = resolve_image(a.image)
+    if a.environment_lock:
+        verify_native_environment(image, a.environment_lock)
     server = PrivateServer(a.port, a.origin, image, token)
     print("Private operator gateway on loopback; HTTPS proxy required.", flush=True)
     # Do not call shutdown() from the serve_forever thread's signal handler.
