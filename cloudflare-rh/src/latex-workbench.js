@@ -18,7 +18,7 @@ import {runtimeProbe,runRuntimeCases,probeWasm,PINNED_MANIFEST_SHA256} from './l
 import {extractProbePdfText} from './latex-probe-pdf.js';
 import {compileAdvice,needsArphic,runCompileAttempts} from './latex-diagnose.js';
 import {engineReport,logExcerpt} from './latex-log.js';
-import {nativeProjectCheck,nativeFingerprint,nativeFileSnapshot,compareNativeSnapshots,readNativeResult,nativeLocalOrigin,probeNativeLocal,compileNativeLocal,cancelNativeLocal,nativeLocalStatus,nativeCacheIdentity,nativeCacheScope,createNativeCache,NATIVE_MANIFEST,nativeBuildConfig,nativeDependencySummary,nativeGraphicRow,nativeEnvironmentLock,privateNativeOrigin,probePrivateNative,privateNativeRequest,parseNativeFontCatalog,searchNativeFonts,FONT_CATALOG_MAX_BYTES,nativeFontSample,nativeFontCoverage,nativeChapterPreview,nativeChapterEvidence,PACKAGE_CATALOG_MAX_BYTES,parseNativePackageCatalog,searchNativePackages,compareNativePackageCatalogs,prepareNativeArchive,NATIVE_ARCHIVE_LIMIT} from './latex-native-handoff.js';
+import {nativeProjectCheck,nativeFingerprint,nativeFileSnapshot,compareNativeSnapshots,readNativeResult,nativeLocalOrigin,probeNativeLocal,compileNativeLocal,cancelNativeLocal,nativeLocalStatus,nativeCacheIdentity,nativeCacheScope,createNativeCache,NATIVE_MANIFEST,nativeBuildConfig,nativeDependencySummary,nativeGraphicRow,nativeEnvironmentLock,privateNativeOrigin,probePrivateNative,privateNativeRequest,parseNativeFontCatalog,searchNativeFonts,FONT_CATALOG_MAX_BYTES,nativeFontSample,nativeFontCoverage,nativeChapterPreview,nativeChapterEvidence,PACKAGE_CATALOG_MAX_BYTES,parseNativePackageCatalog,searchNativePackages,compareNativePackageCatalogs,prepareNativeArchive,NATIVE_ARCHIVE_LIMIT,openNativeArchive,searchNativeArchiveFiles} from './latex-native-handoff.js';
 import {searchProject,indexProject,planLiteralReplacement,canUndoProjectReplacement} from './latex-index.js';
 import {planTeX,linkedEngineInfo} from './latex-source-plan.js';
 import {importCandidates,importSelection} from './latex-import-plan.js';
@@ -53,7 +53,7 @@ const nativeCache=createNativeCache();
 let nativeBaseline=null,chapterPdf=null,chapterArchive=null;
 let files=new Map(),active=null,pdfUrl=null,pdfFile=null,logText='',logDownloadText='',editing=null,pendingZip=null,pendingProfile=null,ioBusy=false,handoff=null;
 const projectHistory=createProjectHistory();let historyCurrent=null,historyRestoring=false;
-const controls=['mode','engine','template','mainFile','source','example','saveDraft','restoreDraft','clearDraft','openMain','extras','directory','clearFiles','compile','downloadSource','downloadTex','importZip','zipMain','applyZip','discardZip','exportZip','exportCompileZip','exportAdvancedZip','newFile','newPath','dependencyText','saveDependency','closeDependency','autoSave','previewMode','findQuery','replaceQuery','findNext','replaceAll','snippetChoice','insertSnippet','outlineList','goLine','goLineButton','starterChoice','loadStarter','projectCheck','checkpointName','checkpointList','checkpointSave','checkpointLoad','checkpointCompare','checkpointDelete','checkpointRefresh','syntaxEnabled','runtimeCheck','runtimeDeepCheck','assistEnabled','assistList','assistApply','assistClose','lintButton','projectQuery','projectFind','projectIndex','projectReplacement','projectReplace','projectUndo','historyUndo','historyRedo','autoCompile','forceCompile','importFolder','folderKeepRoot','folderPrefix','fileFilter','fileTarget','fileNewPath','fileMove','fileCopy','fileMoveRefs','downloadRuntimeReport','liveHighlight','includeProfile','restoreProfile','clearHandoff','isolatedCompile','nativeExport','nativeImport','nativeToken','nativeRun','nativeChapterRun','privateChapterRun','nativeChapterPath','nativeEngine','nativeReuse','nativeForce','nativeClearCache','nativeConfigLoad','nativeConfigSave','nativeIndexMode','nativeGraphics','nativeGlossaries','nativeMinted','nativeEnvironmentLock','privateNativeRun','privateNativeToken','nativeLargeRun','nativeLargeZip','nativeLargeMain'];
+const controls=['mode','engine','template','mainFile','source','example','saveDraft','restoreDraft','clearDraft','openMain','extras','directory','clearFiles','compile','downloadSource','downloadTex','importZip','zipMain','applyZip','discardZip','exportZip','exportCompileZip','exportAdvancedZip','newFile','newPath','dependencyText','saveDependency','closeDependency','autoSave','previewMode','findQuery','replaceQuery','findNext','replaceAll','snippetChoice','insertSnippet','outlineList','goLine','goLineButton','starterChoice','loadStarter','projectCheck','checkpointName','checkpointList','checkpointSave','checkpointLoad','checkpointCompare','checkpointDelete','checkpointRefresh','syntaxEnabled','runtimeCheck','runtimeDeepCheck','assistEnabled','assistList','assistApply','assistClose','lintButton','projectQuery','projectFind','projectIndex','projectReplacement','projectReplace','projectUndo','historyUndo','historyRedo','autoCompile','forceCompile','importFolder','folderKeepRoot','folderPrefix','fileFilter','fileTarget','fileNewPath','fileMove','fileCopy','fileMoveRefs','downloadRuntimeReport','liveHighlight','includeProfile','restoreProfile','clearHandoff','isolatedCompile','nativeExport','nativeImport','nativeToken','nativeRun','nativeChapterRun','privateChapterRun','nativeChapterPath','nativeEngine','nativeReuse','nativeForce','nativeClearCache','nativeConfigLoad','nativeConfigSave','nativeIndexMode','nativeGraphics','nativeGlossaries','nativeMinted','nativeEnvironmentLock','privateNativeRun','privateNativeToken','nativeLargeRun','nativeLargeZip','nativeLargeMain','nativeLargeInspect','nativeLargeForget','nativeLargeQuery','nativeLargeScope','nativeLargeFiles','nativeLargePrev','nativeLargeNext','nativeLargeChooseMain','nativeLargeRead'];
 function status(message){$('status').textContent=message}
 const engineGate=createEngineGate(busy=>{if(!active)$('engineProgress').textContent=busy?'上一引擎仍在执行或清理。':'旧引擎已清理，可以重新编译。';});
 const SingleOperationCompiler=singleOperationCompiler(SiglumCompiler);
@@ -76,7 +76,7 @@ function trackProjectHistory(group=null){
  historyCurrent=after;updateHistoryControls();
  if(result.reason==='too-large')$('historyInfo').textContent='工程较大，超过 64 MiB 历史预算；为避免占用过多内存，撤销历史已清空。请使用“另存新副本”保留版本。';
 }
-function setBusy(b){if(b)idleCompile.cancel();const editable=b&&active&&!active.probe&&!ioBusy;for(const id of controls)$(id).disabled=b&&!(editable&&['source','dependencyText','saveDraft','autoCompile'].includes(id));$('cancel').disabled=!active;$('projectUndo').disabled=b||!canUndoProjectReplacement(replacementUndo,editGeneration,editing);if(!b)$('template').disabled=$('mode').value!=='markdown';for(const b of $('files').querySelectorAll('button'))b.disabled=!!active||ioBusy;if(!b){$('applyZip').disabled=!pendingZip;for(const id of ['fileTarget','fileMove','fileCopy','fileMoveRefs'])$(id).disabled=!files.size}updateHistoryControls()}
+function setBusy(b){if(b)idleCompile.cancel();const editable=b&&active&&!active.probe&&!ioBusy;for(const id of controls)$(id).disabled=b&&!(editable&&['source','dependencyText','saveDraft','autoCompile'].includes(id));$('cancel').disabled=!active;$('projectUndo').disabled=b||!canUndoProjectReplacement(replacementUndo,editGeneration,editing);if(!b)$('template').disabled=$('mode').value!=='markdown';for(const b of $('files').querySelectorAll('button'))b.disabled=!!active||ioBusy;if(!b){if(typeof refreshLargeCatalogControls==='function')refreshLargeCatalogControls();$('applyZip').disabled=!pendingZip;for(const id of ['fileTarget','fileMove','fileCopy','fileMoveRefs'])$(id).disabled=!files.size}updateHistoryControls()}
 function mainName(){const p=safePath($('mainFile').value.trim());if(p.includes('/')||!p.toLowerCase().endsWith('.tex'))throw Error('主文件名必须为不带目录的 .tex 文件');return p}
 let currentSync=null,syncPoints=[],syncGeneration=-1;
 let editor=null,lastGood=null,lastGoodUrl=null,lastCompile=null,composingSource=false,composingChild=false,editGeneration=0;
@@ -864,7 +864,73 @@ function resetLargeResult(){
  largePdf=null;largeResult=null;$('nativeLargePdf').disabled=true;$('nativeLargeResult').disabled=true;
  $('nativeLargeInfo').textContent='尚未提交当前大型工程。';
 }
-$('nativeLargeZip').onchange=resetLargeResult;
+let largeCatalog=null,largeCatalogFile=null,largeOffset=0,largeCatalogEpoch=0,largeReadEpoch=0,largePageRows=[];
+function refreshLargeCatalogControls(){
+ const busy=!!active||ioBusy,enabled=!!largeCatalog&&!busy,selected=largePageRows.find(f=>f.path===$('nativeLargeFiles').value);
+ for(const id of ['nativeLargeQuery','nativeLargeScope','nativeLargeFiles'])$(id).disabled=!enabled;
+ $('nativeLargePrev').disabled=!enabled||largeOffset===0;
+ $('nativeLargeNext').disabled=!enabled||largeOffset+100>= (largeCatalog?searchNativeArchiveFiles(largeCatalog,$('nativeLargeQuery').value,$('nativeLargeScope').value,largeOffset).total:0);
+ $('nativeLargeChooseMain').disabled=!enabled||!selected?.mainCandidate;
+ $('nativeLargeRead').disabled=!enabled||!selected?.readable;
+ $('nativeLargeForget').disabled=busy||!largeCatalog;
+}
+function clearLargeSource(){
+ largeReadEpoch++;$('nativeLargeText').value='';$('nativeLargeReadInfo').textContent='';
+}
+function renderLargeCatalog(){
+ clearLargeSource();
+ const result=largeCatalog?searchNativeArchiveFiles(largeCatalog,$('nativeLargeQuery').value,$('nativeLargeScope').value,largeOffset):{rows:[],total:0};
+ largePageRows=result.rows;
+ const select=$('nativeLargeFiles');select.replaceChildren();
+ for(const f of result.rows)select.add(new Option(f.path+' · '+f.size+' B',f.path));
+ if(result.rows.length)select.selectedIndex=0;
+ $('nativeLargePage').textContent=result.total?'显示 '+(largeOffset+1)+'–'+(largeOffset+result.rows.length)+' / '+result.total+' 项':'无匹配文件';
+ refreshLargeCatalogControls();
+}
+function forgetLargeCatalog(){
+ largeCatalogEpoch++;largeCatalog=null;largeCatalogFile=null;largeOffset=0;
+ $('nativeLargeQuery').value='';$('nativeLargeScope').value='all';
+ $('nativeLargeCatalogInfo').textContent='尚未读取目录。';renderLargeCatalog();
+}
+$('nativeLargeZip').onchange=()=>{forgetLargeCatalog();resetLargeResult()};
+$('nativeLargeForget').onclick=forgetLargeCatalog;
+$('nativeLargeInspect').onclick=async()=>{
+ if(active||ioBusy)return;
+ const file=$('nativeLargeZip').files?.[0];
+ if(!file||file.size>NATIVE_ARCHIVE_LIMIT){$('nativeLargeCatalogInfo').textContent='请选择 22 MiB 内的工程 ZIP。';return}
+ forgetLargeCatalog();const epoch=largeCatalogEpoch;
+ ioBusy=true;setBusy(true);
+ try{
+  const catalog=openNativeArchive(new Uint8Array(await file.arrayBuffer()));
+  if(epoch!==largeCatalogEpoch||file!==$('nativeLargeZip').files?.[0])return;
+  largeCatalog=catalog;largeCatalogFile=file;
+  $('nativeLargeCatalogInfo').textContent='目录 '+catalog.files.length+' 个文件，声明解压 '+(catalog.total/1048576).toFixed(2)+' MiB；根目录 ASCII .tex 候选 '+catalog.mainCandidates.length+' 项。尚未逐文件核验全部内容。';
+  renderLargeCatalog();
+ }catch(e){$('nativeLargeCatalogInfo').textContent='目录读取失败：'+e.message}
+ finally{ioBusy=false;setBusy(false)}
+};
+for(const id of ['nativeLargeQuery','nativeLargeScope'])$(id).addEventListener(id==='nativeLargeQuery'?'input':'change',()=>{largeOffset=0;renderLargeCatalog()});
+$('nativeLargePrev').onclick=()=>{largeOffset=Math.max(0,largeOffset-100);renderLargeCatalog()};
+$('nativeLargeNext').onclick=()=>{largeOffset+=100;renderLargeCatalog()};
+$('nativeLargeFiles').onchange=()=>{clearLargeSource();refreshLargeCatalogControls()};
+$('nativeLargeChooseMain').onclick=()=>{
+ const f=largePageRows.find(row=>row.path===$('nativeLargeFiles').value);
+ if(!f?.mainCandidate||active||ioBusy)return;
+ $('nativeLargeMain').value=f.path;resetLargeResult();
+};
+$('nativeLargeRead').onclick=async()=>{
+ const f=largePageRows.find(row=>row.path===$('nativeLargeFiles').value),catalog=largeCatalog;
+ if(!f?.readable||!catalog||active||ioBusy)return;
+ clearLargeSource();const epoch=largeReadEpoch;
+ $('nativeLargeReadInfo').textContent='正在解压及校验 '+f.path+'…';
+ try{
+  const source=await catalog.readText(f.path);
+  if(epoch!==largeReadEpoch||catalog!==largeCatalog||active||ioBusy)return;
+  $('nativeLargeText').value=source;
+  $('nativeLargeReadInfo').textContent=f.path+' · 已核验 CRC；UTF-8 只读预览。';
+ }catch(e){if(epoch===largeReadEpoch&&catalog===largeCatalog)$('nativeLargeReadInfo').textContent='读取失败：'+e.message}
+};
+refreshLargeCatalogControls();
 $('nativeLargeMain').oninput=resetLargeResult;
 $('nativeLargePdf').onclick=()=>{if(largePdf)download(largePdf,'rhmath-large-native.pdf','application/pdf')};
 $('nativeLargeResult').onclick=()=>{if(largeResult)download(largeResult,'rhmath-large-native-result.zip','application/zip')};
