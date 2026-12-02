@@ -752,3 +752,10 @@ python3 cloudflare-rh/latex-workbench/native_candidate.py --previous rhmath-nati
 本机 TeX Live 2025/dev/Debian 使用真实 latexmk、XeLaTeX 和 pdfLaTeX，在 openin_any=p、openout_any=p、禁用 shell escape 条件下，分别编译 book/main.tex 引用 book/chapters/one.tex 的术语表及缩略语工程；makeglossaries 后重编译，两类输入 SHA-256 保持一致，PDF 均为一页、文本标记正确，recorder 与 SyncTeX 均存在。LuaLaTeX 测试在本次 25 秒执行窗口内未完成，不计为通过。另以实际 XeLaTeX/latexmk 编译嵌套 biblatex/Biber 与 MakeIndex 组合工程，日志确认两个工具均被调用，得到两页 PDF，引用、The TeXbook 文献及 Alpha/Beta/Zeta 索引排序通过，生成 bbl、ind、fls、synctex.gz。Biber 与 MakeIndex 原有构建链无需更改；本轮新增验收覆盖。Xindy/texindy 本机不可用，不宣称实测支持。复现执行从仓库读取的四个 Python 函数逻辑和新增预检单测，1 组 unittest 通过（含 3 种陈旧文件拒绝、工程外入口及双产物门禁），不是完整 worker 套件。
 
 TeX Live 2026 容器兼容矩阵新增三引擎嵌套术语表及 XeLaTeX 嵌套 Biber/MakeIndex 验收，并核对项目相对路径的辅助文件。未执行真实 2026 容器、私有网关或生产部署；本机实编不等于完整替代 2026。无正式本地交付文件。
+
+
+### 子目录绘图预处理与大型 ZIP 构建预检
+
+固定绘图工具运行目录与所选 TeX 主文件目录统一。工程根目录 rhmath-native-build.json 中 graphics.source 仍为无路径的 ASCII 文件名，例如 book/main.tex 对应 book/diagram.svg 时配置 source="diagram.svg"。生成图必须位于该目录，报告记录完整工程相对路径，例如 book/diagram.pdf。保留工具白名单、固定命令参数、原有容器隔离和全工程路径检查；不允许任意 shell 参数、上级源文件或覆盖已有同名图形/目录。大型 ZIP 预检现在调用 nativeBuildConfig 校验绘图、索引、术语表、Minted 与环境锁配置，尽早拒绝不支持的嵌套 Xindy/Minted 或非法配置；服务端仍为最终验证者，JSON 重复键仍由服务端拒绝。
+
+本机真实 TeX Live 2025/dev/Debian 测试在 book/ 目录采用固定预处理命令：Inkscape SVG PDF 6389 字节、Ghostscript EPS PDF 2901 字节、Asymptote PDF 2872 字节；三种图成功被 XeLaTeX/latexmk 合成一页 PDF，pdftotext 核对 SVG、EPS 和正文标记，fls 核对三种图形文件。测试设置 openin_any=p、openout_any=p，LaTeX 禁用 shell escape。MetaPost 在本机 p 策略下拒绝读取发行版 mpost.mp/plain.mp，未通过，不降低读取限制；2026 环境是否同样失败待验收。本机测试是独立工具实编，不是完整 Docker worker 实测。重读 GitHub handoff blob 8bbfc632a3773e4c936d2b0d7dd65a7821c30d9f，实际执行配置函数 14 项断言通过，JS 语法检查通过；新增 Python、ZIP 和四组 2026 嵌套绘图矩阵测试尚未运行完整套件。上次原生兼容矩阵任务 46876285774 失败且没有 runner 或步骤记录，真实 2026 容器、浏览器与生产部署未验收。
