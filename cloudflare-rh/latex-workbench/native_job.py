@@ -558,7 +558,7 @@ def installed_tlpdb(root, env):
         return None
 
 
-def package_inventory(raw, entries):
+def package_inventory(raw, entries, missing=()):
     """Map recorder paths to exact installed TLPDB runfile ownership.
     Revision numbers identify TeX Live package revisions, not CTAN versions.
     Ambiguous paths are retained as ambiguous, never guessed.
@@ -573,6 +573,12 @@ def package_inventory(raw, entries):
     except UnicodeDecodeError:
         return result
     owners = {}
+    # Only exact basenames reported missing. Do not guess a package for a
+    # user project-relative path (e.g. chapters/intro.tex).
+    lookup = {name for name in missing if "/" not in name}
+    candidates = {name: set() for name in lookup}
+    truncated = set()
+    candidate_matches = set()
     known_revisions = {}
     name = revision = None
     runfiles = False
@@ -585,6 +591,12 @@ def package_inventory(raw, entries):
         known_revisions[name] = revision
         for index in matches:
             owners.setdefault(index, set()).add((name, revision))
+        for filename in candidate_matches:
+            choices = candidates[filename]
+            choices.add((name, revision))
+            if len(choices) > 8:
+                choices.remove(max(choices))
+                truncated.add(filename)
     try:
         for line in io.StringIO(text):
             line = line.rstrip("\r\n")
@@ -593,6 +605,7 @@ def package_inventory(raw, entries):
                 name = revision = None
                 runfiles = False
                 matches.clear()
+                candidate_matches.clear()
                 continue
             if line.startswith("name "):
                 finish()
@@ -600,6 +613,7 @@ def package_inventory(raw, entries):
                 revision = None
                 runfiles = False
                 matches.clear()
+                candidate_matches.clear()
                 if not PACKAGE_NAME.fullmatch(name):
                     raise ValueError("Invalid package name")
             elif line.startswith("revision "):
@@ -613,6 +627,10 @@ def package_inventory(raw, entries):
                     path = line[1:]
                     if path in wanted:
                         matches.add(wanted[path])
+                    if lookup and path.startswith("texmf-dist/"):
+                        filename = posixpath.basename(path)
+                        if filename in lookup:
+                            candidate_matches.add(filename)
             else:
                 runfiles = line == "runfiles" or line.startswith("runfiles ")
         finish()
@@ -632,6 +650,12 @@ def package_inventory(raw, entries):
                   packages=[{"name": n, "revision": r, "files": sorted(indices)}
                             for (n, r), indices in sorted(grouped.items())],
                   ambiguous=ambiguous, unmapped=len(wanted) - len(owners))
+    if lookup:
+        result["missingCandidates"] = [
+            {"file": filename, "packages": [{"name": n, "revision": r}
+                                            for n, r in sorted(candidates[filename])],
+             "truncated": filename in truncated}
+            for filename in sorted(lookup)]
     return result
 
 
@@ -836,7 +860,7 @@ def compile_job(data, main, engine, timeout, versions, root, env):
     dependencies = dependency_record(recorder, project, entry.parent, texdist, original_paths)
     # Earlier passes may recover; consult build output only on failure.
     dependencies["missing"] = missing_file_names(log, build if status in ("failed", "timeout") else None)
-    inventory = package_inventory(tlpdb, dependencies["entries"])
+    inventory = package_inventory(tlpdb, dependencies["entries"], dependencies["missing"])
     dependencies["packageInventory"] = inventory
     dependency_bytes = json.dumps(dependencies, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
     if len(dependency_bytes) > 1024 * 1024:
