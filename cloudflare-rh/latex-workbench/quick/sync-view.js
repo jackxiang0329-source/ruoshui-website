@@ -4,7 +4,7 @@ import {standardPage,previewGeometry,previewPage} from './busytex-contract.mjs';
 import {bindPdfNavigation} from './pdf-navigation.mjs';
 import {restoreCompilePaths} from './compile-root.mjs';
 import workerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url';
-export function bindSyncView({root,canvas,info,prev,next,forward,pageInput,pageGo,zoom,pointInfo,navigationControls,onSource,currentSource}){
+export function bindSyncView({root,canvas,info,prev,next,forward,pageInput,pageGo,zoom,pointInfo,navigationControls,onSource,currentSource,onPreviewFailure=()=>{}}){
  let generation=0,renderSeq=0,loading=null,doc=null,rendering=null,points=[],page=1,marker=null,zoomLevel=1;
  const navigation=bindPdfNavigation({...navigationControls,go:n=>{if(doc&&previewPage(n,doc.numPages)!==null){page=n;marker=null;void draw()}}});
  function buttons(){prev.disabled=!doc||page<=1;next.disabled=!doc||page>=doc.numPages;forward.disabled=!doc||!points.length;pageInput.disabled=!doc;pageGo.disabled=!doc;zoom.disabled=!doc;pageInput.value=doc?String(page):'';pageInput.max=doc?String(doc.numPages):'1'}
@@ -22,7 +22,7 @@ export function bindSyncView({root,canvas,info,prev,next,forward,pageInput,pageG
    if(supported&&marker?.page===n){const ctx=sheet.getContext('2d');ctx.strokeStyle='#d12626';ctx.lineWidth=2;ctx.beginPath();ctx.arc(marker.x*scale,marker.y*scale,8,0,2*Math.PI);ctx.stroke()}
    sheet.ondblclick=e=>{if(!supported||g!==generation||r!==renderSeq)return;const rect=sheet.getBoundingClientRect();if(!rect.width||!rect.height)return;const x=(e.clientX-rect.left)*sheet.width/rect.width/scale,y=(e.clientY-rect.top)*sheet.height/rect.height/scale;const p=reversePoint(points,n,x,y);if(!p){info.textContent='附近没有可识别的源码点，请尝试双击文字基线附近。';return}onSource(p);info.textContent='近似定位：'+p.path+':'+p.line+' · PDF 第 '+n+' 页'};
    canvas.replaceChildren(sheet);info.textContent='PDF 预览：第 '+n+' / '+current.numPages+' 页';if(marker?.page===n&&supported)info.textContent+=' · 已定位 '+marker.path+':'+marker.line;if(points.length&&!supported)info.textContent+='（此页非标准坐标，定位已关闭）';
-  }catch(e){if(g===generation&&r===renderSeq)info.textContent='定位预览失败：'+e.message}finally{if(rendering===localTask)rendering=null;try{pdfPage?.cleanup()}catch{}}
+  }catch(e){if(g===generation&&r===renderSeq){info.textContent='定位预览失败：'+e.message;onPreviewFailure();}}finally{if(rendering===localTask)rendering=null;try{pdfPage?.cleanup()}catch{}}
  }
  async function open(pdf,sync,plan){
   clear();const g=generation;root.hidden=false;info.textContent='正在读取真实 PDF…';
@@ -34,7 +34,7 @@ export function bindSyncView({root,canvas,info,prev,next,forward,pageInput,pageG
    if(!sync){pointInfo.textContent='未返回 SyncTeX；分页、缩放及下载不受影响。';return}
    try{const text=await decodeSync(sync);if(g!==generation)return;points=restoreCompilePaths(parseSync(text,plan.enginePaths,plan.engineMain),plan).filter(p=>p.page<=doc.numPages);if(!points.length)throw Error('没有匹配 PDF 页码的定位记录。');pointInfo.textContent='已解析 SyncTeX 定位记录（近似点定位）。';buttons();await draw()}
    catch(e){if(g===generation){points=[];buttons();pointInfo.textContent='SyncTeX 定位不可用：'+e.message+'；PDF 预览及原文件下载不受影响。'}}
-  }catch(e){if(g===generation){info.textContent='PDF 内置预览不可用：'+e.message+'；可打开浏览器预览或下载。';doc=null;const failed=loading;loading=null;if(failed)void failed.destroy().catch(()=>{});buttons()}}
+  }catch(e){if(g===generation){info.textContent='PDF 内置预览不可用：'+e.message+'；已提供浏览器原生预览及下载。';onPreviewFailure();doc=null;const failed=loading;loading=null;if(failed)void failed.destroy().catch(()=>{});buttons()}}
  }
 
  prev.onclick=()=>{if(doc&&page>1){marker=null;page--;void draw()}};

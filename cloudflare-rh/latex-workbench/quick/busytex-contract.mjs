@@ -189,6 +189,7 @@ export function missingFonts(log){
  ]);
 }
 function resourceAdvice(name){
+ if(/^(?:ctex(?:art|book|rep|beamer)?\.(?:cls|sty)|xeCJK\.sty|Fandol[^/]*\.otf)$/i.test(name))return '固定上游 WASM 预置资源不保证中文语言集合完整；请使用经实编验证的同源资源服务或原生 TeX Live 2026。仅切换 Extra 不保证修复。';
  if(/\.(?:sty|cls|def|clo|ldf|bbx|cbx|lbx|bst)$/i.test(name))return '请核对工程自带的类或宏包文件、宏包集，或已配置的同源按需资源服务。';
  if(/\.(?:otf|ttf|ttc|pfb|tfm|vf|map)$/i.test(name))return '请核对实际字体文件及字体配置；浏览器不自动使用操作系统字体。';
  if(/\.(?:bib|bbl)$/i.test(name))return '请核对文献数据库路径及所选 BibTeX/Biber 后端。';

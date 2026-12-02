@@ -1,6 +1,7 @@
 """Actual browser WASM acceptance; fails on missing assets, invalid PDF, or false success."""
 import argparse, io, os, re, subprocess, zipfile
 from urllib.request import Request, urlopen
+import json
 from pathlib import Path
 parser=argparse.ArgumentParser(description="RHMath staged real browser acceptance")
 parser.add_argument("--mode", choices=("assets","editor","smoke","book","full"), default="full")
@@ -40,6 +41,16 @@ def verify_runtime_assets():
                     assert prefix==bytes([0,97,115,109,1,0,0,0]), "Invalid WASM magic: "+name
         print("Runtime asset",name,size,"bytes",flush=True)
 verify_runtime_assets()
+with urlopen(url+"pdf-preview-assets.json",timeout=30) as response:
+    manifest=json.load(response)
+assert manifest["schema"]==1
+worker=manifest["worker"]
+assert re.fullmatch(r"assets/pdf\.worker[0-9A-Za-z._-]*\.(?:mjs|js)",worker),worker
+with urlopen(Request(url+worker,method="HEAD"),timeout=30) as response:
+    assert response.status==200 and response.geturl()==url+worker
+    assert response.headers.get_content_type() in ("application/javascript","text/javascript"),response.headers
+    assert int(response.headers.get("Content-Length","0"))>0
+print("PASS: PDF.js actual module worker HTTP MIME",worker,flush=True)
 print("PASS: runtime HTTP assets (not a WASM compile)",flush=True)
 if args.mode=="assets":
     raise SystemExit(0)
@@ -216,7 +227,11 @@ with sync_playwright() as p:
     page.click("#reset")
     page.fill("#source",r"\documentclass{article}\usepackage{hyperref}\begin{document}\section{FirstPage}\newpage\section{SecondPage}\end{document}")
     compile_pdf(page,"xe","basic",("FirstPage","SecondPage"))
-    expect(page.locator("#syncCanvas canvas")).to_have_count(1,timeout=30000)
+    try:
+        expect(page.locator("#syncCanvas canvas")).to_have_count(1,timeout=30000)
+    except AssertionError as exc:
+        raise AssertionError("PDF.js canvas failed: "+page.locator("#syncInfo").inner_text()+
+                             " | "+page.locator("#pointInfo").inner_text()) from exc
     page.fill("#pdfPage","2")
     page.click("#pdfGo")
     expect(page.locator("#syncCanvas canvas")).to_have_attribute("aria-label","PDF 第 2 页",timeout=30000)

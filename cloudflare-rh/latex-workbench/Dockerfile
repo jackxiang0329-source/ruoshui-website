@@ -16,6 +16,7 @@ COPY quick/ /src/rhmath-quick/
 ARG RHMATH_LONG_COMPILE=0
 RUN node /src/rhmath-quick/test-policy.mjs && node /src/rhmath-quick/test-zip.mjs && node /src/rhmath-quick/test-project-import.mjs && node /src/rhmath-quick/test-compile-root.mjs && node /src/rhmath-quick/test-persistence.mjs && node /src/rhmath-quick/test-synctex.mjs && node /src/rhmath-quick/test-busytex-contract.mjs && node /src/rhmath-quick/test-compile-cache.mjs && node /src/rhmath-quick/test-pdf-navigation.mjs && node /src/rhmath-quick/test-project-profile.mjs && node /src/rhmath-quick/test-project-search.mjs && RHMATH_LONG_COMPILE="$RHMATH_LONG_COMPILE" npx --no-install vite build rhmath-quick --config /src/rhmath-quick/vite.config.mjs --base=/texlyre/rhmath-quick/ --outDir=/src/dist/rhmath-quick && test -f /src/dist/rhmath-quick/index.html
 RUN mkdir -p /src/dist/rhmath-quick/pdf-assets && cp -r node_modules/pdfjs-dist/cmaps node_modules/pdfjs-dist/iccs node_modules/pdfjs-dist/standard_fonts node_modules/pdfjs-dist/wasm /src/dist/rhmath-quick/pdf-assets/ && cp node_modules/pdfjs-dist/LICENSE /src/dist/rhmath-quick/pdf-assets/LICENSE
+RUN node /src/rhmath-quick/test-preview-assets.mjs && node /src/rhmath-quick/preview-assets.mjs /src/dist/rhmath-quick
 RUN tar -czf /tmp/rhmath-quick-source.tar.gz -C /src rhmath-quick
 # Preserve upstream corresponding source and license rather than copying AGPL code into RHMath.
 RUN git archive --format=tar.gz --prefix=texlyre-0.14.1/ HEAD > /tmp/texlyre-source.tar.gz && cp LICENSE /tmp/texlyre-LICENSE

@@ -379,3 +379,8 @@ schema 2 结果中的 main.synctex.gz 仍原样保留在结果 ZIP；网页安�
 ## 安装环境锁定与浏览器验收修正
 
 工程构建清单可选 `tlpdbSha256`（64 位小写 SHA-256）；网页可从上次依赖记录复制摘要并保存，原生 worker 在执行任何工程构建步骤前拒绝缺失/不匹配/无效安装数据库，导入端也核对依赖清单中的指纹。仅锁定安装数据库字节，不锁定每个宏包文件、字体或外部工具，不负责自动安装与恢复。新增实际 Docker 相符/不符验收、纯 Python 和 JS 断言。独立编辑器增加显式静态诊断按钮，强制刷新 lint 后打开面板，避免浏览器快捷键冲突；验收仍要求实际警告内容出现。主站 WASM XeLaTeX 字体内部错误及独立 WASM ctexbook 缺失仍未修复；Cloudflare 发布日志明确缺少 CLOUDFLARE_API_TOKEN，未绕过部署权限。
+
+
+## WASM 中文覆盖与 PDF.js 资源门禁
+
+2026-12-02 提交 a51cca23 原生兼容矩阵 24 条 PASS（含环境锁、三引擎 Minted、千页逐页），原生浏览器 30 项 Python 测试及真实三引擎均通过。独立 WASM 编辑器验收通过，全文验收新失败点为 PDF canvas 不出现；中文联合样例 ctexbook.cls 缺失。固定上游 BusyTeX 构建 d45c17bf9e9cff60b1092024730561b51777d453 的 Makefile recommended/extra profile 中 collection-langchinese 均被注释，Extra 并非全量。新增中文缺失专用建议，未补齐中文资源。独立 nginx 显式配置 mjs MIME，构建后生成实际 PDF.js worker 文件清单，HTTP 验收 HEAD 检查类型、长度及准确 URL；canvas 失败时保留诊断并展示原始 PDF iframe，全文验收仍要求真实 canvas。MIME 是待实测的潜在原因，非已确定根因。主站 WASM 字体内部错误仍待解决，公网服务未部署，Cloudflare token 缺失。

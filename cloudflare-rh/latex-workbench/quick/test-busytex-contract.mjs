@@ -181,3 +181,9 @@ assert.ok(!faultReport.includes('kdebug:'));
 assert.equal(failureSummary({log:clean}), '');
 assert.ok(failureSummary({log:'ERROR - Cannot find "refs.bib"!'}).includes('refs.bib'));
 assert.ok(failureSummary({log:Array.from({length:100},(_,i)=>'! '+i+' '+ 'a'.repeat(2000)).join('\n')}).length<8000);
+
+
+const ctexFailure=resultQualityWarnings({log:"! LaTeX Error: File \x60ctexbook.cls' not found."});
+assert.ok(ctexFailure.some(w=>w.code==='missing-resource'&&w.message.includes('原生 TeX Live 2026')&&w.message.includes('仅切换 Extra')));
+assert.ok(resultQualityWarnings({log:"! LaTeX Error: File \x60other.sty' not found."}).some(w=>w.code==='missing-resource'&&!w.message.includes('中文语言集合')));
+console.log('CTeX missing-resource advice passed.');
