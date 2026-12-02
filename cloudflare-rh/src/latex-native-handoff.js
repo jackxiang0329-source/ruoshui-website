@@ -364,8 +364,9 @@ export class PrivateNativeHttpError extends Error{
 export class PrivateNativeTransportError extends Error{
  constructor(message,cause){super(message,{cause});this.name='PrivateNativeTransportError'}
 }
+export class PrivateNativeAmbiguousSubmitError extends Error{}
 function retryablePrivateNative(error){
- return error instanceof PrivateNativeTransportError||error instanceof PrivateNativeHttpError&&[408,429,502,503,504].includes(error.status);
+ return error instanceof PrivateNativeTransportError||error instanceof PrivateNativeHttpError&&[408,429,500,502,503,504].includes(error.status);
 }
 // A bounded delay tied to the enclosing job deadline. No new upload on retry.
 function privateRetryDelay(ms,signal){
@@ -401,8 +402,9 @@ export async function submitPrivateNativeOnce(request,signal,archive,expected,op
   await request('submit',AbortSignal.any([signal,AbortSignal.timeout(120000)]),archive,expected);
   return null;
  }catch(e){
+  if(!(retryablePrivateNative(e)||e instanceof PrivateNativeAmbiguousSubmitError))throw e;
+  options.onUnconfirmed?.(e);
   signal.throwIfAborted();
-  if(!retryablePrivateNative(e))throw e;
   // The gateway may already own this ID. Never repeat the POST with project bytes.
   options.onRetry?.('submit',1,e);
   return retryPrivateNative(request,'status',signal,{...options,recoverSubmit:true});
@@ -426,10 +428,13 @@ export async function privateNativeRequest(origin,fetcher,token,jobId,action,sig
   if(offset!==out.length)throw new PrivateNativeTransportError('结果下载未达到声明长度。');return out;
  }
  const size=r.headers.get('Content-Length')||'';
- if(!/^application\/json(?:;|$)/i.test(r.headers.get('Content-Type')||'')||!/^[0-9]{1,6}$/.test(size)||Number(size)>240000)throw Error('私有服务状态格式无效。');
- let data;try{data=await r.json()}catch(e){if(e?.name==='SyntaxError')throw Error('私有服务 JSON 格式无效。');throw new PrivateNativeTransportError('私有服务响应读取中断。',e)}
+ const invalidResponse=message=>action==='submit'?new PrivateNativeAmbiguousSubmitError(message):Error(message);
+ if(!/^application\/json(?:;|$)/i.test(r.headers.get('Content-Type')||'')||!/^[0-9]{1,6}$/.test(size)||Number(size)>240000)throw invalidResponse('私有服务状态格式无效。');
+ let data;try{data=await r.json()}catch(e){if(e?.name==='SyntaxError')throw invalidResponse('私有服务 JSON 格式无效。');throw new PrivateNativeTransportError('私有服务响应读取中断。',e)}
  if(action==='status'&&(!['active','ready','failed','cancelled','quarantined'].includes(data?.status)||typeof data.log!=='string'||data.log.length>32768))throw Error('私有任务状态无效。');
- if(action==='submit'&&(r.status!==202||data?.job!==jobId||data.status!=='accepted'))throw Error('任务提交未确认。');
+ if(action==='submit'&&(r.status!==202||data?.job!==jobId||data.status!=='accepted'))throw invalidResponse('任务提交未确认。');
+ if(action==='cancel'&&(r.status!==202||data?.status!=='cancelling'))throw Error('取消请求未获有效确认。');
+ if(action==='release'&&(r.status!==200||data?.status!=='released'))throw Error('释放请求未获有效确认。');
  return data;
 }
 
