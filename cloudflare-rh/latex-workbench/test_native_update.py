@@ -4,7 +4,7 @@ import subprocess
 import unittest
 from unittest.mock import patch
 
-from native_update import build_candidate, update_command, REPOSITORY
+from native_update import build_candidate, update_command, REPOSITORY, operation_command, package_selection
 
 OLD = "sha256:" + "a" * 64
 NEW = "sha256:" + "b" * 64
@@ -78,6 +78,50 @@ class UpdateTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "configuration"):
                 build_candidate(OLD)
             review.assert_not_called()
+
+
+    def test_selected_install_command_and_validation(self):
+        args = update_command(OLD, "rhmath-update-test", ["zeta", "alpha"])
+        self.assertEqual(args[-7:], [OLD, "--repository", REPOSITORY,
+                                     "--verify-repo=all", "install", "alpha", "zeta"])
+        self.assertEqual(operation_command(), ["tlmgr", "--repository", REPOSITORY,
+                         "--verify-repo=all", "update", "--self", "--all"])
+        for invalid in (["--reinstall"], ["a/b"], ["x;id"], ["a b"], ["x", "x"],
+                        ["scheme-full"], ["collection-basic"], ["00texlive.installation"],
+                        ["x"*129], list(map(str, range(33))), [None], "alpha"):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                package_selection(invalid)
+
+    def test_selected_install_already_present_rejected(self):
+        with patch("native_update.native_environment_lock", return_value={"imageId": OLD}), \
+             patch("native_update.native_package_catalog"), \
+             patch("native_update.package_map", return_value={"alpha": (1, "Package")}), \
+             patch("native_update.subprocess.run") as run:
+            with self.assertRaisesRegex(ValueError, "already installed"):
+                build_candidate(OLD, ["alpha"])
+            run.assert_not_called()
+
+    def test_selected_install_candidate_verified(self):
+        lock = {"imageId": OLD}
+        new_lock = {"imageId": NEW}
+        for installed in (True, False):
+            with self.subTest(installed=installed), \
+                 patch("native_update.native_environment_lock", return_value=lock), \
+                 patch("native_update.native_package_catalog"), \
+                 patch("native_update.package_map", side_effect=[{}, {"alpha": (1, "Package")} if installed else {}]), \
+                 patch("native_update.subprocess.check_output", side_effect=["null", GOOD_STATE, NEW, GOOD_CONFIG]), \
+                 patch("native_update.subprocess.run") as run, \
+                 patch("native_update.review_candidate", return_value={"blockers": [], "candidate": new_lock}):
+                if installed:
+                    result = build_candidate(OLD, ["alpha"])
+                    self.assertEqual(result["requestedPackages"], ["alpha"])
+                    self.assertEqual(result["operation"], "install")
+                    self.assertFalse(result["activated"])
+                else:
+                    with self.assertRaisesRegex(ValueError, "missing from candidate"):
+                        build_candidate(OLD, ["alpha"])
+                self.assertEqual(run.call_args_list[0].args[0][-2:], ["install", "alpha"])
+                self.assertEqual(run.call_args_list[-1].args[0][:3], ["docker", "rm", "-f"])
 
 
 if __name__ == "__main__":
