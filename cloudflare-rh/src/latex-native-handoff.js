@@ -493,3 +493,43 @@ export function nativeChapterEvidence(draft,dependencies){
  if(draft.otherIncludes.some(path=>paths.has(path+'.tex')))return 'other-chapter-observed';
  return dependencies.omitted||dependencies.externalInputs?'partial':'observed';
 }
+
+
+export const PACKAGE_CATALOG_MAX_BYTES=8*MiB;
+export function parseNativePackageCatalog(bytes){
+ if(!(bytes instanceof Uint8Array)||bytes.length>PACKAGE_CATALOG_MAX_BYTES)throw Error('宏包目录超过 8 MiB。');
+ let r;try{r=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes))}catch{throw Error('宏包目录 JSON 无效。')}
+ if(!r||r.schema!==1||r.release!=='2026'||r.scheme!=='scheme-full'||typeof r.imageId!=='string'||!/^sha256:[a-f0-9]{64}$/.test(r.imageId)||typeof r.tlpdbSha256!=='string'||!/^[a-f0-9]{64}$/.test(r.tlpdbSha256)||!Array.isArray(r.packages)||!r.packages.length||r.packages.length>32768)throw Error('宏包目录环境或容量无效。');
+ const seen=new Set(),packages=[];
+ for(const p of r.packages){
+  if(!p||typeof p.name!=='string'||!/^[A-Za-z0-9][A-Za-z0-9_.+-]{0,127}$/.test(p.name)||seen.has(p.name)||!Number.isSafeInteger(p.revision)||p.revision<0||p.revision>999999999||typeof p.category!=='string'||!/^[A-Za-z][A-Za-z0-9_-]{0,31}$/.test(p.category))throw Error('宏包名称、修订号或分类无效。');
+  seen.add(p.name);packages.push({name:p.name,revision:p.revision,category:p.category});
+ }
+ if(!packages.some(p=>p.name==='scheme-full'&&p.category==='Scheme'))throw Error('宏包目录未登记完整安装方案。');
+ packages.sort((a,b)=>a.name<b.name?-1:a.name>b.name?1:0);
+ return {schema:1,release:'2026',scheme:'scheme-full',imageId:r.imageId,tlpdbSha256:r.tlpdbSha256,packages};
+}
+export function searchNativePackages(catalog,query,category='',offset=0){
+ if(typeof category!=='string'||!Number.isSafeInteger(offset)||offset<0)throw Error('宏包查询参数无效。');
+ const q=String(query).trim().toLowerCase().slice(0,256);
+ const rows=[];let total=0;
+ for(const p of catalog.packages){
+  if(category&&p.category!==category)continue;
+  if(q&&!(p.name+' '+p.revision+' '+p.category).toLowerCase().includes(q))continue;
+  if(total>=offset&&rows.length<100)rows.push(p);
+  total++;
+ }
+ return {rows,total};
+}
+export function compareNativePackageCatalogs(previous,current){
+ const old=new Map(previous.packages.map(p=>[p.name,p])),next=new Map(current.packages.map(p=>[p.name,p]));
+ const counts={added:0,removed:0,updated:0,downgraded:0,categoryChanged:0},rows=[];
+ for(const name of [...new Set([...old.keys(),...next.keys()])].sort()){
+  const a=old.get(name),b=next.get(name);
+  const change=!a?'added':!b?'removed':a.revision<b.revision?'updated':a.revision>b.revision?'downgraded':a.category!==b.category?'categoryChanged':null;
+  if(!change)continue;
+  counts[change]++;
+  if(rows.length<100)rows.push({name,change,previous:a??null,current:b??null});
+ }
+ return {counts,rows,omitted:Object.values(counts).reduce((a,b)=>a+b,0)-rows.length,sameDatabase:previous.tlpdbSha256===current.tlpdbSha256,sameImage:previous.imageId===current.imageId};
+}
