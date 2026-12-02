@@ -477,6 +477,30 @@ runfiles size=20
         self.assertEqual(missing_file_names(b"File \x60foo.sty' not found.\nFile \x60foo.sty' not found.\nFile \x60/etc/a' not found."),
                          ["foo.sty"])
 
+    def test_font_diagnostics(self):
+        from native_job import font_diagnostics
+        log = ('Missing character: There is no 数 (U+6570) in font Latin Modern Roman!\n'
+               'Missing character: There is no x in font Probe!\n'
+               'Missing character: There is no 数 (U+6570) in font Probe!\n'
+               'Package fontspec Error: The font "RHMath Absent Font" cannot be found.\n'
+               'The font "FandolSong Probe"\n(fontspec) cannot be found.\n'
+               'The font "/private/font.otf" cannot be found.\n'
+               'LaTeX Font Warning: Font shape \x60TU/probe/bx/n\x27 undefined\n'
+               'LaTeX Font Warning: Some font shapes were not available, defaults substituted.\n'
+               'LaTeX Font Info: Checking defaults for TU/cmr/m/n\n').encode("utf-8")
+        d = font_diagnostics(log)
+        self.assertEqual(d["status"], "present")
+        self.assertEqual(d["missingGlyphs"], 3)
+        self.assertEqual(d["codepoints"], ["U+0078", "U+6570"])
+        self.assertEqual(d["fontNames"], ["FandolSong Probe", "RHMath Absent Font"])
+        self.assertGreaterEqual(d["fontErrors"], 2)
+        self.assertEqual(d["substitutions"], 2)
+        self.assertEqual(font_diagnostics(None)["status"], "unavailable")
+        self.assertEqual(font_diagnostics(b"Normal compilation")["missingGlyphs"], 0)
+        bounded = "\n".join("Missing character: There is no ? (U+%04X) in font Probe!" % n
+                            for n in range(1000, 1100)).encode("ascii")
+        self.assertEqual(len(font_diagnostics(bounded)["codepoints"]), 64)
+
     def test_missing_dependency_diagnostics(self):
         final = ("! LaTeX Error: File \x60chapters/缺失.tex' not found.\n"
                  "No file main.aux.\n"
