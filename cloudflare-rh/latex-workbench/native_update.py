@@ -8,7 +8,7 @@ import sys
 
 from native_bridge import IMAGE, resolve_image, native_environment_lock
 from native_candidate import review_candidate, package_map
-from native_environment import native_package_catalog
+from native_environment import native_package_catalog, native_package_file_audit
 
 REPOSITORY = "https://mirror.ctan.org/systems/texlive/tlnet"
 UPDATE = ["tlmgr", "--repository", REPOSITORY, "--verify-repo=all", "update", "--self", "--all"]
@@ -94,13 +94,21 @@ def build_candidate(image, packages=(), *, reinstall=False):
         if native_environment_lock(image) != previous:
             raise ValueError("Retained previous environment changed")
         report = review_candidate(image, candidate, False)
+        file_audit = None
         if names:
             installed = package_map(native_package_catalog(candidate), report["candidate"])
             if not set(names) <= installed.keys():
                 raise ValueError("Requested packages missing from candidate catalog")
+            file_audit = native_package_file_audit(candidate, names, report["candidate"])
+            if any(row["revision"] != installed[row["name"]][0] for row in file_audit["packages"]):
+                raise ValueError("Candidate runfile audit revision mismatch")
+            if any(row["status"] != "present" or row["otherRunfiles"] for row in file_audit["packages"]):
+                report["blockers"].append("selected-runfile-audit")
+                report["eligibleForManualReview"] = False
         return {"schema": 1, "repository": REPOSITORY, "review": report,
                 "candidateImageId": candidate, "activated": False,
-                "operation": "reinstall" if reinstall else "install" if names else "update", "requestedPackages": list(names)}
+                "operation": "reinstall" if reinstall else "install" if names else "update", "requestedPackages": list(names),
+                "selectedRunfileAudit": file_audit}
     finally:
         # Also remove a partially created container if the create command
         # times out. Never remove or retag any images.
