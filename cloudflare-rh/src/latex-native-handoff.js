@@ -35,7 +35,7 @@ export function nativeProjectCheck(entries,main,engine){
    if(previous&&(previous.prefix!==prefix||previous.directory!==directory))throw Error('原生工程路径大小写或文件目录冲突：'+prefix);
    portable.set(key,{prefix,directory});
   }
-  if(/\.(?:aux|log|fls|fdb_latexmk|synctex|toc|xdv|bcf)$/i.test(name)||/\.(?:synctex\.gz|run\.xml)$/i.test(name)||name===main.replace(/\.tex$/,'.pdf'))throw Error('请先移除陈旧编译产物：'+name);
+  if(/\.(?:aux|log|fls|fdb_latexmk|synctex|toc|xdv|bcf|lof|lot|out|idx|ind|ilg|blg|glo|gls|glg|acn|acr|alg)$/i.test(name)||/\.(?:synctex\.gz|run\.xml)$/i.test(name)||name.toLowerCase()===main.replace(/\.tex$/,'.pdf').toLowerCase())throw Error('请先移除陈旧编译产物：'+name);
  }
 }
 export async function nativeFingerprint(entries,hash=digest){
