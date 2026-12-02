@@ -1032,7 +1032,7 @@ $('privateNativeRecover').onclick=()=>void privateJournalAction(async()=>{
     signal.throwIfAborted();
     download(bytes,'rhmath-recovered-'+pending.jobId.slice(0,12)+'.zip','application/zip');
     releaseAllowed=true;
-    $('privateNativeInfo').textContent='原任务结果已核验并独立下载；当前编辑器不变。';
+    $('privateNativeInfo').textContent='原任务结果已核验并独立下载；当前编辑器不变。'+(pending.expected.minted===undefined?' 旧版记录未保存 Minted 配置或环境锁定条件；请保留原稿并重新核验，不能视为完整环境复核。':'');
    }
   }else releaseAllowed=true;
  }catch(e){
