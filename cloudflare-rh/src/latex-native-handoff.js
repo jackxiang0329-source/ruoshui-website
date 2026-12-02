@@ -1,4 +1,4 @@
-import {nativeMainPath} from './latex-private-journal.js';
+import {nativeMainPath,nativeGraphicsSources} from './latex-private-journal.js';
 // Local native-job handoff. SHA-256 binds content, not the identity of the producer.
 import {rewriteLiteralPaths} from './latex-project.js';
 import {inspectArchive,extractArchive,zipCrc32} from './latex-zip-safe.js';
@@ -142,6 +142,27 @@ export function validateNativeTiming(t){
  if(sum>t.buildMs)throw Error('原生编译工具耗时超过构建阶段。');
  return t;
 }
+function validateGraphicsEvidence(rows,expected,success){
+ if(rows===undefined&&expected.graphics===undefined)return null;
+ if(!Array.isArray(rows)||rows.length>12||!nativeMainPath(expected.main))throw Error('原生绘图结果记录无效。');
+ const prefix=expected.main.slice(0,expected.main.lastIndexOf('/')+1),seen=new Set();
+ const sources=expected.graphics===undefined?null:nativeGraphicsSources(expected.graphics,expected.main);
+ const planned=sources?.map(source=>{
+  const {tool}=nativeGraphicRow(source),stem=source.split('.')[0];
+  return {tool,output:prefix+stem+(tool==='metapost'?'-1.mps':'.pdf')};
+ });
+ if(planned&&(rows.length>planned.length||success&&rows.length!==planned.length))throw Error('原生绘图结果数量与构建配置不一致。');
+ return rows.map((row,i)=>{
+  if(!row||Object.keys(row).sort().join(',')!=='output,tool'||!['metapost','asymptote','svg-pdf','eps-pdf'].includes(row.tool)||typeof row.output!=='string'||!row.output.startsWith(prefix))throw Error('原生绘图结果记录无效。');
+  const name=row.output.slice(prefix.length),suffix=row.tool==='metapost'?'-1.mps':'.pdf';
+  if(!name.endsWith(suffix))throw Error('原生绘图产物类型不一致。');
+  const stem=name.slice(0,-suffix.length),key=name.toLowerCase();
+  if(/[^A-Za-z0-9_-]/.test(stem)||!/^[A-Za-z0-9_][A-Za-z0-9_-]{0,79}$/.test(stem)||seen.has(key)||stem.toLowerCase()===expected.main.split('/').at(-1).slice(0,-4).toLowerCase())throw Error('原生绘图产物路径或重名无效。');
+  seen.add(key);
+  if(planned&&(row.tool!==planned[i].tool||row.output!==planned[i].output))throw Error('原生绘图结果与构建配置或顺序不一致。');
+  return {tool:row.tool,output:row.output};
+ });
+}
 export function validateNativeResult(entries,expected){
  const files=new Map(entries),metadata=files.get('result.json');
  if(files.size!==entries.length||!metadata)throw Error('原生结果缺少清单或存在重名。');
@@ -151,6 +172,7 @@ export function validateNativeResult(entries,expected){
  if(r.projectSha256!==expected.projectSha256||r.engine!==expected.engine||r.main!==expected.main)throw Error('原生结果与当前工程内容、主文件或引擎不一致；请重新编译当前工程。');
  if(!r.versions||!['pdflatex','xelatex','lualatex'].every(x=>typeof r.versions[x]==='string'&&/\bTeX Live 2026\b/.test(r.versions[x])))throw Error('原生结果未声明完整的 TeX Live 2026 引擎版本。');
  const pdf=files.get('main.pdf'),success=['compiled','review'].includes(r.status);
+ const graphicsPrebuild=validateGraphicsEvidence(r.graphicsPrebuild,expected,success);
  if(r.fileReadPolicy!==undefined||r.fileWritePolicy!==undefined){if(r.fileReadPolicy!==(r.engine==='lualatex'?'r':'p')||r.fileWritePolicy!=='p')throw Error('原生文件访问策略与引擎不一致。');}
  if(expected.minted===true&&r.mintedEnabled!==true||expected.minted===false&&r.mintedEnabled===true||r.mintedVerified===true&&r.mintedEnabled!==true||r.mintedEnabled===true&&typeof r.mintedVerified!=='boolean')throw Error('原生 Minted 结果与构建配置不一致。');
  if(r.mintedEnabled===true&&r.status==='compiled'&&(r.mintedVerified!==true||typeof r.versions.latexminted!=='string'||!r.versions.latexminted.trim()))throw Error('原生 Minted 成功结果缺少实编证据。');
@@ -182,7 +204,7 @@ export function validateNativeResult(entries,expected){
  if(r.status==='compiled'&&dependencies?.fontDiagnostics&&['missingGlyphs','fontErrors','substitutions'].some(k=>dependencies.fontDiagnostics[k]>0))throw Error('原生字体诊断与成功状态矛盾。');
  const timing=validateNativeTiming(r.timing);
  const text=name=>new TextDecoder().decode(files.get(name)||new Uint8Array());
- return {status:r.status,exitCode:r.exitCode,timing,classicPipelineVerified:r.classicPipelineVerified===true,fileReadPolicy:r.fileReadPolicy??null,mintedEnabled:r.mintedEnabled===true,mintedVerified:r.mintedVerified===true,indexMode:r.indexMode??null,xindyVerified:r.xindyVerified===true,glossariesEnabled:r.glossariesEnabled===true,glossariesVerified:r.glossariesVerified===true,glossaryRuns:r.glossaryRuns??null,pdf:pdf||null,log:text('main.log'),buildLog:text('build.log'),hasSync:!!sync,sync:sync||null,auxiliary:auxiliary||null,auxiliaryInfo:info||null,dependencies};
+ return {status:r.status,exitCode:r.exitCode,timing,classicPipelineVerified:r.classicPipelineVerified===true,fileReadPolicy:r.fileReadPolicy??null,mintedEnabled:r.mintedEnabled===true,mintedVerified:r.mintedVerified===true,indexMode:r.indexMode??null,xindyVerified:r.xindyVerified===true,glossariesEnabled:r.glossariesEnabled===true,glossariesVerified:r.glossariesVerified===true,glossaryRuns:r.glossaryRuns??null,graphicsPrebuild,pdf:pdf||null,log:text('main.log'),buildLog:text('build.log'),hasSync:!!sync,sync:sync||null,auxiliary:auxiliary||null,auxiliaryInfo:info||null,dependencies};
 }
 export async function readNativeResult(bytes,expected){
  const archive=inspectArchive(bytes,{maxArchive:124*MiB,maxBytes:122*MiB+65536,maxFiles:7,pathOf:name=>{
@@ -348,7 +370,7 @@ export function nativeManifestConfig(data,paths,main,engine){
  }
  const config=nativeBuildConfig(Object.hasOwn(spec,'index')?spec.index:'makeindex',Object.hasOwn(spec,'graphics')?spec.graphics:[],paths,main,Object.hasOwn(spec,'glossaries')?spec.glossaries:false,Object.hasOwn(spec,'minted')?spec.minted:false,spec.tlpdbSha256);
  if(config.minted&&engine==='latex-dvips')throw Error('原生 Minted 不支持传统 DVI 编译。');
- return {index:config.index,glossaries:config.glossaries===true,minted:config.minted===true,tlpdbSha256:config.tlpdbSha256};
+ return {index:config.index,graphics:nativeGraphicsSources(config.graphics.map(row=>row.source),main),glossaries:config.glossaries===true,minted:config.minted===true,tlpdbSha256:config.tlpdbSha256};
 }
 export function nativeDependencySummary(paths){
  const categories={packages:[],bibliography:[],fonts:[],graphics:[],invalid:[]};
