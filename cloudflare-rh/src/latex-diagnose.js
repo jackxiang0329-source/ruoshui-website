@@ -18,9 +18,12 @@ const rules=[
  ['resource',/failed to fetch|network error|failed to (?:load|download|decompress)|WebAssembly\.(?:CompileError|LinkError)|worker (?:init|error)|未能下载/i,()=> '先运行“在线编译环境自检”，排除网络、部署资源和 WebAssembly 初始化问题；不要反复改动原稿。'],
  ['capacity',/TeX capacity exceeded|out of memory|memory access out of bounds|allocation failed/i,()=> '浏览器内存或 TeX 容量不足；按章节分拆或转入独立高级编译器/原生 TeX Live。']
 ];
-export function compileAdvice(error,log){
+export function compileAdvice(error,log,engineTrace=''){
  const input=logExcerpt(error,12000).text+'\n'+logExcerpt(log,400000).text,out=[];
  const resources=missingResources(input),fonts=missingFonts(input);
+ if(/internal error; cannot read font names/i.test(input+'\n'+logExcerpt(engineTrace,56000).text)){
+  out.push({code:'native-font-runtime',text:'引擎底层报告无法读取字体名称。这是当前主站 XeTeX 原生字体初始化故障的已知表现；不代表源文件语法错误。请保留原稿，导出完整 TeX 工程 ZIP，在独立高级编译器中选择 XeLaTeX 或 LuaLaTeX（按原稿需求）；主站修复仍需实编验证。'});
+ }
  if(resources.length){
   const names=resources.slice(0,12).join('、')+(resources.length>12?' 等 '+resources.length+' 项':'');
   out.push({code:'missing',text:'缺少文件：'+names+'。核对相对路径、大小写、工程附件及宏包；.bib/.bst 请核对文献后端，Elegant 类文件请导入原版及依赖。'});
@@ -45,6 +48,7 @@ export function validPage(value,total){
 export function retryableResourceFailure(result){
  if(!result||result.success)return false;
  const error=logExcerpt(result.error,12000).text,log=logExcerpt(result.log,400000).text,input=error+'\n'+log;
+ if(/internal error; cannot read font names/i.test(input+'\n'+logExcerpt(result.engineTrace,56000).text))return false;
  if(missingResources(input).length||missingFonts(input).length||
  /Undefined control sequence|LaTeX Error:|(?:Package|Class) [^\r\n]+ Error:|Emergency stop|Runaway argument|Missing character:|TeX capacity exceeded|out of memory|memory access out of bounds|allocation failed|fontspec Error|requires (?:either |only )?(?:xe|lua)tex/i.test(input))return false;
  const transport=/failed to fetch|fetch failed|network error|network request failed|failed to (?:load|download|decompress)|WebAssembly\.(?:CompileError|LinkError)|worker (?:init|error)|未能下载|中文字体下载失败|HTTP\s+(?:408|429|50[0234])\b/i;

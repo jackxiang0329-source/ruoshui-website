@@ -60,3 +60,9 @@ await assert.rejects(()=>runCompileAttempts(async()=>{cancelled.abort();return f
 let current=true;attempts=0;
 const superseded=await runCompileAttempts(async()=>{attempts++;return failure('Failed to fetch')},{signal,isCurrent:()=>current,onRetry:()=>{current=false}});
 assert.equal(attempts,1);assert.equal(superseded.firstFailure,null);
+
+const nativeFault='[TeX ERR] internal error; cannot read font names';
+assert.equal(compileAdvice('exit code 3','',nativeFault)[0].code,'native-font-runtime');
+assert.ok(!compileAdvice('exit code 3','').some(x=>x.code==='native-font-runtime'));
+assert.equal(retryableResourceFailure({success:false,error:'Failed to fetch',log:'',engineTrace:nativeFault}),false);
+assert.equal(retryableResourceFailure({success:false,error:'Failed to fetch',log:'',engineTrace:'[TeX ERR] other failure'}),true);

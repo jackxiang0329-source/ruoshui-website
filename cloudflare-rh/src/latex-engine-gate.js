@@ -41,12 +41,11 @@ export function engineStage(stage){
  }
 }
 
-// XeTeX native font discovery reads font bytes through the mounted filesystem.
-// Use the public Siglum 0.2.2 full-mount mode for XeLaTeX only. This is a
-// compatibility measure, not a claim that lazy mounting caused every failure.
+// Full mounting was tested in the real browser; it did not resolve the native
+// font-name failure. Retain the upstream lazy mode to avoid extra memory use.
 export function engineMountOptions(engine){
  if(!['pdflatex','xelatex'].includes(engine))throw Error('不支持的主站编译引擎');
- return {enableLazyFS:engine!=='xelatex'};
+ return {enableLazyFS:true};
 }
 // The worker's onLog contains diagnostics not always written to the TeX .log.
 // Keep a bounded tail and a separate tail of stderr records. No network upload.

@@ -97,7 +97,7 @@ function clearResult(){
  logText='';logDownloadText='';$('retryReport').textContent='';$('engineTrace').textContent='';$('logLimitInfo').textContent='';$('compileAdvice').replaceChildren();$('diagnostics').replaceChildren();$('diagnosticSummary').textContent='';$('log').textContent='暂无日志。';$('downloadLog').disabled=true;
 }
 function invalidate(group=null){trackProjectHistory(group);$('checkpointDiff').textContent='';clearReplacementUndo();editGeneration++;idleCompile.cancel();clearIndex();$('projectNotes').replaceChildren();clearResult();status(active&&!active.probe?'正在编译旧快照；当前稿件有新修改，旧结果不会覆盖新稿件。':'稿件或项目已更新，请重新编译。旧 PDF 仅可在上次成功结果区下载。');scheduleSave();editor?.refresh()}
-function showAdvice(error,log){const root=$('compileAdvice');root.replaceChildren();for(const item of compileAdvice(error,log)){const li=document.createElement('li');li.textContent=item.text;root.append(li)}}
+function showAdvice(error,log,engineTrace=''){const root=$('compileAdvice');root.replaceChildren();for(const item of compileAdvice(error,log,engineTrace)){const li=document.createElement('li');li.textContent=item.text;root.append(li)}}
 function showLog(s,compiledDoc,error=''){
  const output=engineReport(error,s);logText=output.log;logDownloadText=output.download;$('log').textContent=output.preview;$('downloadLog').disabled=!logDownloadText;
  $('logLimitInfo').textContent=output.truncated?'引擎返回信息过长，已保留首尾（日志最多约 4 Mi 字符，错误最多约 1.2 万字符）；下载也为节选。':output.previewTruncated?'页面仅显示日志首尾；下载可获取本次完整保留日志。':'';
@@ -575,7 +575,7 @@ async function compileProject(force=false){
    else status(result.success&&pdfValid(result.pdf)?'旧快照生成 PDF，但日志仍需核验；不覆盖上次成功结果。':'旧快照编译失败；当前稿件已变化，不展示旧错误定位。');
    return;
   }
-  showLog(result.log,p.doc,result.error);showAdvice(result.error,result.log);
+  showLog(result.log,p.doc,result.error);showAdvice(result.error,result.log,result.engineTrace);
   if(!result.success&&result.engineTrace){const trace=String(result.engineTrace).slice(0,56000);$('engineTrace').textContent=trace;logDownloadText+='\n\n'+trace;$('downloadLog').disabled=false}
   if(firstFailure){const text='第一次编译的资源故障（独立节选，不用于最终日志质量判定）：\n'+(firstFailure.error||'未返回错误信息')+'\n'+firstFailure.log;$('retryReport').textContent=text;logDownloadText+='\n\n'+text;$('logDetails').open=true}
   if(!result.success){$('logDetails').open=true;status('编译失败：'+latexProblem(result.error,result.log||''));return}

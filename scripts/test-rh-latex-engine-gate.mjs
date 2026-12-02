@@ -49,7 +49,7 @@ assert.equal(engineStage('__proto__'),'引擎正在处理资源…');
 console.log('Engine operation gate: delayed initialization/compile, cancellation, async cleanup, retry and background format guard passed.');
 
 assert.deepEqual(engineMountOptions('pdflatex'),{enableLazyFS:true});
-assert.deepEqual(engineMountOptions('xelatex'),{enableLazyFS:false});
+assert.deepEqual(engineMountOptions('xelatex'),{enableLazyFS:true});
 assert.throws(()=>engineMountOptions('lualatex'));
 const trace=createEngineTrace();
 assert.equal(trace.read(),'');
