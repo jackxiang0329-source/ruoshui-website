@@ -15,7 +15,7 @@ from urllib.parse import urlsplit
 
 MAX_INPUT = 22 * 1024 * 1024
 MAX_OUTPUT = 124 * 1024 * 1024
-ENGINES = {"pdflatex", "xelatex", "lualatex"}
+ENGINES = {"pdflatex", "xelatex", "lualatex", "latex-dvips"}
 MAIN = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,230}\.tex\Z")
 IMAGE = re.compile(r"sha256:[a-f0-9]{64}\Z")
 API = "/rhmath-native/compile"
@@ -93,12 +93,18 @@ def docker_args(image, name, engine, main):
             image, "--engine", engine, "--main", main, "--timeout", "600"]
 
 
+def docker_create_args(image, name, engine, main):
+    # Explicit cleanup is the single owner of container removal; --rm would
+    # race the final docker rm and falsely quarantine a successful bridge.
+    run = docker_args(image, name, engine, main)
+    return ["docker", "create", *run[3:]]
+
+
 def run_job(image, engine, main, body, cancel):
     name = "rhmath-native-" + secrets.token_hex(12)
-    args = docker_args(image, name, engine, main)
     # Create first, then start. Cancellation during create is checked before
     # start; remove the named container only after the attached client exits.
-    create = ["docker", "create", *args[3:]]
+    create = docker_create_args(image, name, engine, main)
     created = False
     attempted = False
     try:

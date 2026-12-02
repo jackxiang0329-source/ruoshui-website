@@ -98,6 +98,25 @@ RHMathGraphicsMarker.
 """
 
 
+CLASSIC_TEX = r"""\documentclass{article}
+\usepackage{graphicx,pstricks}
+\begin{document}
+RHMathPSTricksMarker.
+\begin{pspicture}(0,0)(3,2)
+\psline[linecolor=blue](0,0)(1,1)(3,0)
+\pscircle[linecolor=red](1,1){0.3}
+\end{pspicture}
+\includegraphics{curve.eps}
+\end{document}
+"""
+CLASSIC_EPS = """%!PS-Adobe-3.0 EPSF-3.0
+%%BoundingBox: 0 0 180 40
+/Helvetica findfont 12 scalefont setfont
+5 15 moveto (RHMathEPSMarker) show
+%%EOF
+"""
+
+
 def prebuild_fixture(tool):
     if tool == "metapost":
         name, output = "curve.mp", "curve-1.mps"
@@ -211,6 +230,8 @@ def compile_and_check(image, label, engine, data, tokens, pages=None):
             if result["status"] != "compiled" or result["exitCode"] != 0 or result["engine"] != engine:
                 log = z.read("build.log").decode("utf-8", "replace") if "build.log" in z.namelist() else ""
                 raise RuntimeError(str(result) + "\n" + log[:6000] + "\n...\n" + log[-6000:])
+            if label == "classic-pstricks-eps":
+                assert result["classicPipelineVerified"] is True, result
             if label.startswith("prebuild-"):
                 assert [x["tool"] for x in result["graphicsPrebuild"]] == [label.removeprefix("prebuild-")], result
             if label.startswith("private-texmf-"):
@@ -285,6 +306,9 @@ def main():
         attempt("graphics-bibtex-"+engine, lambda engine=engine: compile_and_check(
             image, "graphics-bibtex-"+engine, engine, archive({"main.tex": GRAPHICS, "refs.bib": REFS}),
             ("RHMathGraphicsMarker", "TheTeXbook")))
+    attempt("classic-pstricks-eps", lambda: compile_and_check(image, "classic-pstricks-eps", "latex-dvips",
+            archive({"main.tex": CLASSIC_TEX, "curve.eps": CLASSIC_EPS}),
+            ("RHMathPSTricksMarker", "RHMathEPSMarker"), pages=1))
     for tool in ("metapost", "asymptote"):
         attempt("prebuild-"+tool, lambda tool=tool: compile_and_check(
             image, "prebuild-"+tool, "pdflatex", prebuild_fixture(tool), ("RHMathPrebuildMarker",)))

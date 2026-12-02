@@ -8,6 +8,7 @@ from pathlib import Path
 import re
 import resource
 import signal
+import shutil
 import stat
 import subprocess
 import sys
@@ -20,7 +21,7 @@ MAX_ARCHIVE = 100 * 1024 * 1024
 MAX_TOTAL = 250 * 1024 * 1024
 MAX_FILE = 64 * 1024 * 1024
 MAX_ENTRIES = 4096
-ENGINES = {"pdflatex": "-pdf", "xelatex": "-xelatex", "lualatex": "-lualatex"}
+ENGINES = {"pdflatex": "-pdf", "xelatex": "-xelatex", "lualatex": "-lualatex", "latex-dvips": "-pdfps"}
 NAMES = re.compile(r"[^\x00-\x1f\x7f\\:*?\"<>|]+")
 MAIN = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]*(?:/[A-Za-z0-9_][A-Za-z0-9_.-]*)*\.tex\Z")
 
@@ -134,7 +135,7 @@ def job_environment(root, cache):
 
 def version_audit(env, cwd):
     versions = {}
-    for cmd in ("pdflatex", "xelatex", "lualatex", "latexmk", "bibtex", "biber", "makeindex", "kpsewhich"):
+    for cmd in ("pdflatex", "xelatex", "lualatex", "latexmk", "bibtex", "biber", "makeindex", "kpsewhich", "latex", "dvips", "gs"):
         if cmd == "makeindex":
             # -v is not a valid MakeIndex version option. Exercise its actual output.
             (cwd / "audit.idx").write_text("\\indexentry{RHMathAudit}{1}\n", encoding="ascii")
@@ -150,8 +151,10 @@ def version_audit(env, cwd):
         if cmd == "makeindex" and r"\item RHMathAudit, 1" not in (cwd / "audit.ind").read_text(encoding="ascii"):
             raise RuntimeError("MakeIndex startup output did not contain expected entry")
         versions[cmd] = lines[0][:300]
-        if cmd in ENGINES and not re.search(r"TeX Live 2026\b", p.stdout.decode("utf-8", "replace")):
+        if cmd in ("pdflatex", "xelatex", "lualatex", "latex", "dvips") and not re.search(r"TeX Live 2026\b", p.stdout.decode("utf-8", "replace")):
             raise RuntimeError("Native TeX Live 2026 required: " + cmd)
+    if not shutil.which("ps2pdf", path=env.get("PATH")):
+        raise RuntimeError("Native ps2pdf executable required")
     p = subprocess.run(["tlmgr", "info", "--only-installed", "--data", "name", "scheme-full"],
                        cwd=cwd, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=30, check=True)
     if "scheme-full" not in p.stdout.decode("utf-8", "replace").splitlines():
@@ -378,6 +381,24 @@ def glossary_outputs(entry, inputs):
     return True
 
 
+def classic_pipeline_options(entry, engine):
+    if engine != "latex-dvips":
+        return []
+    stale = {entry.stem.lower() + suffix for suffix in (".dvi", ".ps")}
+    if any(p.name.lower() in stale for p in entry.parent.iterdir()):
+        raise ValueError("Remove stale main DVI/PostScript before classic compilation")
+    # No project rc or arbitrary shell-escape. Keep Ghostscript SAFER explicit.
+    return ["-e", '$ps2pdf = "ps2pdf -dSAFER -dALLOWPSTRANSPARENCY %O %S %D";']
+
+
+def classic_pipeline_verified(entry, build):
+    dvi = read_regular(entry.with_suffix(".dvi"), MAX_FILE)
+    ps = read_regular(entry.with_suffix(".ps"), MAX_FILE)
+    return bool(dvi and dvi.startswith(b"\xf7") and ps and ps.startswith(b"%!PS")
+                and build and re.search(rb"Running ['\"]dvips ", build)
+                and re.search(rb"Running ['\"]ps2pdf -dSAFER ", build))
+
+
 def compile_job(data, main, engine, timeout, versions, root, env):
     project = root / "project"
     project.mkdir()
@@ -391,7 +412,7 @@ def compile_job(data, main, engine, timeout, versions, root, env):
     glossary_preflight(project, entry, spec["glossaries"])
     # No host or user latexmk configuration, no shell escape, no network.
     # Native Lua and helpers still require a container isolation boundary.
-    args = ["latexmk", "-norc", *index_args, ENGINES[engine], "-interaction=nonstopmode",
+    args = ["latexmk", "-norc", *index_args, *classic_pipeline_options(entry, engine), ENGINES[engine], "-interaction=nonstopmode",
             "-halt-on-error", "-file-line-error", "-no-shell-escape",
             "-synctex=1", entry.name]
     capture = root / "build.log"
@@ -491,6 +512,9 @@ def compile_job(data, main, engine, timeout, versions, root, env):
     build = read_regular(capture, 16 * 1024 * 1024)
     pdf = read_regular(entry.with_suffix(".pdf"), MAX_FILE) if code == 0 else None
     valid = bool(pdf and pdf.startswith(b"%PDF-") and b"%%EOF" in pdf[-2048:])
+    pipeline_verified = engine == "latex-dvips" and valid and classic_pipeline_verified(entry, build)
+    if engine == "latex-dvips" and valid and not pipeline_verified:
+        valid, code = False, 2
     text = (log or b"").decode("utf-8", "replace")
     review = not log or bool(re.search(r"Missing character:|undefined references|undefined citations|Citation[^\r\n]*undefined|Label\(s\) may have changed|Please (?:\(re\)run|rerun) Biber|Undefined control sequence|LaTeX Error:", text, re.I))
     index_verified = False
@@ -506,6 +530,7 @@ def compile_job(data, main, engine, timeout, versions, root, env):
     aux, aux_info = auxiliary_record(project, original_paths) if valid else (None, {"files": 0, "bytes": 0, "omitted": 0})
     result = {"schema": 2, "projectSha256": fingerprint, "engine": engine, "main": main, "status": status,
               "exitCode": code, "versions": versions, "pdfBytes": len(pdf) if valid else 0,
+              "classicPipelineVerified": bool(pipeline_verified),
               "graphicsPrebuild": completed_tools, "privateTexmfFiles": texmf_count,
               "indexMode": spec["index"], "xindyVerified": index_verified, "auxiliaryRecord": aux_info,
               "glossariesEnabled": spec["glossaries"], "glossariesVerified": glossary_verified, "glossaryRuns": glossary_runs,

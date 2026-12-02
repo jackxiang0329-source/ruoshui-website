@@ -7,7 +7,7 @@ import stat
 import tempfile
 import unittest
 import zipfile
-from native_job import unpack_project, safe_path, read_regular, job_environment, project_fingerprint, graphics_plan, validate_graphic, tds_file, configure_project_texmf, read_build_spec, index_options, auxiliary_record, glossary_preflight, glossary_inputs, glossary_outputs
+from native_job import unpack_project, safe_path, read_regular, job_environment, project_fingerprint, graphics_plan, validate_graphic, tds_file, configure_project_texmf, read_build_spec, index_options, auxiliary_record, glossary_preflight, glossary_inputs, glossary_outputs, classic_pipeline_options, classic_pipeline_verified
 
 def bundle(entries):
     out = io.BytesIO()
@@ -183,6 +183,27 @@ class JobTests(unittest.TestCase):
             manifest.write_text('{"schema":1,"index":"makeindex","index":"xindy-english"}', encoding="utf-8")
             with self.assertRaises(ValueError):
                 read_build_spec(root)
+
+    def test_classic_pipeline_policy(self):
+        with tempfile.TemporaryDirectory() as d:
+            entry = pathlib.Path(d) / "main.tex"
+            entry.write_bytes(b"source")
+            self.assertEqual(classic_pipeline_options(entry, "xelatex"), [])
+            self.assertIn("-dSAFER", classic_pipeline_options(entry, "latex-dvips")[1])
+            for suffix in (".dvi", ".PS"):
+                stale = entry.with_suffix(suffix)
+                stale.write_bytes(b"old")
+                with self.assertRaises(ValueError):
+                    classic_pipeline_options(entry, "latex-dvips")
+                stale.unlink()
+            build = b"Running 'dvips main.dvi'\nRunning 'ps2pdf -dSAFER main.ps main.pdf'\n"
+            self.assertFalse(classic_pipeline_verified(entry, build))
+            entry.with_suffix(".dvi").write_bytes(b"\xf7\x02")
+            entry.with_suffix(".ps").write_bytes(b"%!PS-Adobe")
+            self.assertTrue(classic_pipeline_verified(entry, build))
+            self.assertFalse(classic_pipeline_verified(entry, b"no tool run"))
+            entry.with_suffix(".dvi").write_bytes(b"invalid")
+            self.assertFalse(classic_pipeline_verified(entry, build))
 
     def test_glossary_policy(self):
         import json

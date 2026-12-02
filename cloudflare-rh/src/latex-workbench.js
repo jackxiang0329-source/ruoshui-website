@@ -565,10 +565,11 @@ function publishNativeResult(result,p,decoded={raw:null,warning:''}){
   $('logDetails').open=true;
   if(result.pdf){
    const quality=assessCompileLog(result.log,'');
-   displayPdf(result.pdf,p.name,decoded.raw,{name:p.name,doc:p.doc,files:new Map(files)});
-   if(decoded.warning)$('syncInfo').textContent=decoded.warning;
+   displayPdf(result.pdf,p.name,p.engine==='latex-dvips'?null:decoded.raw,{name:p.name,doc:p.doc,files:new Map(files)});
+   if(p.engine==='latex-dvips')$('syncInfo').textContent='传统 DVI/PostScript 流程的坐标未经 PDF 验证，暂不启用双向定位；原始 SyncTeX 保留在结果 ZIP。';
+   else if(decoded.warning)$('syncInfo').textContent=decoded.warning;
    status('已导入原生 TeX Live 2026 PDF（工程摘要匹配，未在浏览器重新编译）'+(result.status==='review'||!quality.reusable?'；日志待人工核验。':'。'));
-   $('nativeInfo').textContent='原生结果已匹配当前工程。'+(result.hasSync?'原始 SyncTeX 保留在结果 ZIP；仅对匹配源码和受支持坐标提供近似双向定位。':'本次未返回 SyncTeX。')+(result.auxiliaryInfo?' 构建辅助记录 '+result.auxiliaryInfo.files+' 个文件，省略 '+result.auxiliaryInfo.omitted+' 个；仅供检查，不可作为编译输入。':'')+' 此 PDF 不进入 WASM 编译缓存。';
+   $('nativeInfo').textContent='原生结果已匹配当前工程。'+(result.classicPipelineVerified?'LaTeX → DVI → PostScript → PDF 链路已核验。':'')+(p.engine==='latex-dvips'?'传统流程仅保留原始 SyncTeX，不启用双向定位。':result.hasSync?'原始 SyncTeX 保留在结果 ZIP；仅对匹配源码和受支持坐标提供近似双向定位。':'本次未返回 SyncTeX。')+(result.auxiliaryInfo?' 构建辅助记录 '+result.auxiliaryInfo.files+' 个文件，省略 '+result.auxiliaryInfo.omitted+' 个；仅供检查，不可作为编译输入。':'')+' 此 PDF 不进入 WASM 编译缓存。';
   }else{status('已导入原生编译失败记录：'+result.status+'，退出码 '+result.exitCode+'。');$('nativeInfo').textContent='原生失败记录已匹配当前工程；请核对日志后重新编译。'}
 }
 $('nativeImport').onchange=async()=>{

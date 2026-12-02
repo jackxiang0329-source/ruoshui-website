@@ -3,7 +3,7 @@ import pathlib
 import tempfile
 import threading
 import unittest
-from native_bridge import LocalServer, docker_args, static_file, JobCancelled, JobState, LIVE_LIMIT
+from native_bridge import LocalServer, docker_args, docker_create_args, static_file, JobCancelled, JobState, LIVE_LIMIT
 
 IMAGE = "sha256:" + "a" * 64
 TOKEN = "local-test-token"
@@ -118,6 +118,11 @@ class BridgeTests(unittest.TestCase):
     def test_fixed_container(self):
         args = docker_args(IMAGE, "test", "xelatex", "main.tex")
         self.assertIn("--read-only", args)
+        create = docker_create_args(IMAGE, "test", "latex-dvips", "main.tex")
+        self.assertEqual(create[:2], ["docker", "create"])
+        self.assertNotIn("--rm", create)
+        self.assertIn("--read-only", create)
+        self.assertIn("latex-dvips", create)
         self.assertIn("--network", args)
         self.assertIn("none", args)
         self.assertIn("--pull=never", args)

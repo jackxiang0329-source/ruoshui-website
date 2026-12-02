@@ -2,6 +2,9 @@
 # Administrators may override with a reviewed immutable image digest.
 ARG TEXLIVE_IMAGE=texlive/texlive:latest
 FROM ${TEXLIVE_IMAGE}
+# Ghostscript provides ps2pdf; install only if absent from the base image.
+USER root
+RUN if ! command -v gs >/dev/null || ! command -v ps2pdf >/dev/null; then apt-get update && apt-get install -y --no-install-recommends ghostscript && rm -rf /var/lib/apt/lists/*; fi
 COPY native_job.py /opt/rhmath/native_job.py
 RUN mkdir -p /work /biber-cache && chmod 1777 /work /biber-cache
 WORKDIR /work

@@ -60,6 +60,14 @@ assert.deepEqual(await nativeLocalStatus(origin,async(url,opts)=>{
 assert.equal(await nativeLocalStatus(origin,async()=>new Response(null,{status:404}),token,jobId,signal),null);
 await assert.rejects(()=>nativeLocalStatus(origin,async()=>new Response(liveJSON,{headers:{'Content-Type':'application/json','Content-Length':'999999'}}),token,jobId,signal),/超限/);
 
+const classicExpected={...expected,engine:'latex-dvips'};
+nativeProjectCheck(entries,'main.tex','latex-dvips');
+for(const name of ['main.dvi','MAIN.PS'])assert.throws(()=>nativeProjectCheck([...entries,[name,enc.encode('stale')]],'main.tex','latex-dvips'),/陈旧/);
+nativeProjectCheck([...entries,['curve.eps',enc.encode('eps')]],'main.tex','latex-dvips');
+const classicMeta={...meta,engine:'latex-dvips',versions:{...versions,latex:'TeX Live 2026',dvips:'TeX Live 2026',gs:'10.05.1'},classicPipelineVerified:true};
+assert.equal(validateNativeResult(result(classicMeta),classicExpected).classicPipelineVerified,true);
+assert.throws(()=>validateNativeResult(result({...classicMeta,classicPipelineVerified:false}),classicExpected),/构建链/);
+assert.throws(()=>validateNativeResult(result({...classicMeta,versions}),classicExpected),/构建链/);
 const syncBytes=new Uint8Array([31,139,8,0,0]);
 assert.deepEqual(validateNativeResult([...result(),['main.synctex.gz',syncBytes]],expected).sync,syncBytes);
 assert.equal(validateNativeResult(result(),expected).sync,null);

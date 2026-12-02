@@ -344,3 +344,8 @@ schema 2 结果中的 main.synctex.gz 仍原样保留在结果 ZIP；网页安�
 
 ### Glossaries 术语表与缩写表（实验）
 构建清单新增可选布尔字段 glossaries，默认关闭；网页构建配置中可勾选。启用时先执行 latexmk，收集标准 .glo/.acn 输入摘要，固定调用 makeglossaries 主文件基名，再用 latexmk -g 实编；最多三轮、共享原有总时间预算，校验 .gls/.acr 实际内容并要求输入摘要稳定。未核验或未收敛进入 review，工具失败则失败。拒绝旧术语表和生成样式，不开放自定义脚本/参数或 shell escape。辅助归档增加术语表产物；仍仅用于受信任本机工程，不承诺 glossaries-extra 的 bib2gls、多自定义术语类型、中文排序。新增 Xe/Lua 实编测试核对术语定义、缩写及真实产物，矩阵从 13 扩为 15 组，尚待 CI；既有 13 组在 46790794619 全部通过。此不是跨编辑增量编译。
+
+
+## 传统 LaTeX / DVI / PostScript 编译链
+
+原生引擎新增 `latex-dvips`（`latexmk -pdfps`），用于 PSTricks、EPS 等传统工程；不改变默认引擎选择。编译配置禁止用户 rc 与 shell escape，Ghostscript 显式 SAFER，仍必须在无网络、非 root、只读根的隔离容器内执行。要求新生成 DVI、PS 头及真实 dvips/ps2pdf 调用日志；结果清单 `classicPipelineVerified` 必须通过。原始 SyncTeX 保留在结果 ZIP，不启用未核验的 DVI 到 PDF 坐标定位。新增 PSTricks 和 EPS 独有文字的 1 页兼容性验收。DVI/PS 为中间产物，暂不单独导出。当前实编证据为本机 TeX Live 2025/dev；2026 容器、浏览器及生产上线尚待验证。

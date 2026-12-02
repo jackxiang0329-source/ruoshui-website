@@ -1,7 +1,7 @@
 // Local native-job handoff. SHA-256 binds content, not the identity of the producer.
 import {inspectArchive,extractArchive} from './latex-zip-safe.js';
 const MiB=1024*1024,encoder=new TextEncoder();
-const engines=new Set(['pdflatex','xelatex','lualatex']);
+const engines=new Set(['pdflatex','xelatex','lualatex','latex-dvips']);
 const limits=new Map([['result.json',64*1024],['main.log',16*MiB],['build.log',16*MiB],['main.pdf',64*MiB],['main.synctex.gz',16*MiB],['auxiliary.zip',9*MiB]]);
 const hex=bytes=>Array.from(bytes,x=>x.toString(16).padStart(2,'0')).join('');
 const digest=async bytes=>hex(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)));
@@ -26,6 +26,7 @@ export function nativeProjectCheck(entries,main,engine){
  for(const [name,bytes] of entries){
   if(typeof name!=='string'||name.normalize('NFC')!==name||!(bytes instanceof Uint8Array)||names.has(name.toLowerCase()))throw Error('原生工程文件无效或重名。');
   names.add(name.toLowerCase());
+  if(engine==='latex-dvips'&&['.dvi','.ps'].some(s=>name.toLowerCase()===main.slice(0,-4).toLowerCase()+s))throw Error('请先移除陈旧主文件 DVI/PostScript：'+name);
   nativeTdsFile(name);
   if(!name||name.startsWith('/')||/[\x00-\x1f\x7f\\:*?"<>|]/.test(name)||encoder.encode(name).length>512||name.split('/').length>20||name.split('/').some(p=>!p||p==='.'||p==='..'||/[. ]$/.test(p)||encoder.encode(p).length>240))throw Error('原生工程路径无效：'+name);
   const parts=name.split('/');
@@ -52,6 +53,7 @@ export function validateNativeResult(entries,expected){
  if(!r.versions||!['pdflatex','xelatex','lualatex'].every(x=>typeof r.versions[x]==='string'&&/\bTeX Live 2026\b/.test(r.versions[x])))throw Error('原生结果未声明完整的 TeX Live 2026 引擎版本。');
  const pdf=files.get('main.pdf'),success=['compiled','review'].includes(r.status);
  if(success){
+  if(r.engine==='latex-dvips'&&(r.classicPipelineVerified!==true||!['latex','dvips'].every(x=>typeof r.versions[x]==='string'&&/\bTeX Live 2026\b/.test(r.versions[x]))||typeof r.versions.gs!=='string'||!r.versions.gs.trim()))throw Error('传统 DVI/PostScript 构建链缺少实编证据。');
   if(r.exitCode!==0||!pdf||r.pdfBytes!==pdf.length||pdf.length<100||String.fromCharCode(...pdf.subarray(0,5))!=='%PDF-'||!/%%EOF\s*$/.test(String.fromCharCode(...pdf.subarray(-2048))))throw Error('原生 PDF 长度或结构无效。');
  }else if(pdf||r.pdfBytes!==0||r.status==='timeout'&&r.exitCode!==-1)throw Error('失败结果不应包含 PDF。');
  const sync=files.get('main.synctex.gz');if(sync&&(!success||sync[0]!==31||sync[1]!==139))throw Error('原生 SyncTeX 格式无效。');
@@ -59,7 +61,7 @@ export function validateNativeResult(entries,expected){
  if(info!==undefined&&(!info||!Number.isSafeInteger(info.files)||info.files<0||info.files>256||!Number.isSafeInteger(info.bytes)||info.bytes<0||info.bytes>8*MiB||!Number.isSafeInteger(info.omitted)||info.omitted<0||Boolean(info.files)!==Boolean(auxiliary)))throw Error('原生辅助文件记录无效。');
  if(auxiliary&&(!success||!info))throw Error('原生辅助文件与结果状态不一致。');
  const text=name=>new TextDecoder().decode(files.get(name)||new Uint8Array());
- return {status:r.status,exitCode:r.exitCode,pdf:pdf||null,log:text('main.log'),buildLog:text('build.log'),hasSync:!!sync,sync:sync||null,auxiliary:auxiliary||null,auxiliaryInfo:info||null};
+ return {status:r.status,exitCode:r.exitCode,classicPipelineVerified:r.classicPipelineVerified===true,pdf:pdf||null,log:text('main.log'),buildLog:text('build.log'),hasSync:!!sync,sync:sync||null,auxiliary:auxiliary||null,auxiliaryInfo:info||null};
 }
 export async function readNativeResult(bytes,expected){
  const archive=inspectArchive(bytes,{maxArchive:124*MiB,maxBytes:121*MiB+65536,maxFiles:6,pathOf:name=>{
