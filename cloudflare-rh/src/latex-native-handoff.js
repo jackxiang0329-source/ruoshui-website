@@ -482,5 +482,14 @@ export function nativeChapterPreview(entries,main,engine,chapter){
  lines.splice(begins[0],0,'\\includeonly{'+chapter+'}');
  const doc=lines.join('\n'),preview=entries.map(([name,bytes])=>[name,name===main?encoder.encode(doc):bytes]);
  nativeProjectCheck(preview,main,engine);
- return {entries:preview,doc,chapter};
+ return {entries:preview,doc,chapter,otherIncludes:[...new Set(includes.filter(x=>x!==chapter))]};
+}
+
+
+export function nativeChapterEvidence(draft,dependencies){
+ if(dependencies?.recorder!=='present')return 'unverified';
+ const paths=new Set(dependencies.entries.filter(e=>e.kind==='project').map(e=>e.path));
+ if(!paths.has(draft.chapter+'.tex'))return 'unverified';
+ if(draft.otherIncludes.some(path=>paths.has(path+'.tex')))return 'other-chapter-observed';
+ return dependencies.omitted||dependencies.externalInputs?'partial':'observed';
 }
