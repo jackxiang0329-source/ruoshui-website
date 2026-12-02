@@ -162,6 +162,8 @@ assert.throws(()=>nativeBuildConfig('makeindex',[],[],'main.tex',false,'yes'));
 const mintedExpected={...expected,minted:true};
 const mintedMeta={...meta,mintedEnabled:true,mintedVerified:true,versions:{...versions,latexminted:'latexminted 0.5.0'}};
 assert.equal(validateNativeResult(result(mintedMeta),mintedExpected).mintedVerified,true);
+assert.throws(()=>validateNativeResult(result(mintedMeta),{...expected,minted:false}),/Minted/);
+assert.equal(validateNativeResult(result(mintedMeta),expected).mintedVerified,true); // legacy unknown
 assert.throws(()=>validateNativeResult(result(),mintedExpected),/Minted/);
 assert.throws(()=>validateNativeResult(result({...mintedMeta,mintedVerified:false}),mintedExpected),/Minted/);
 assert.throws(()=>validateNativeResult(result({...mintedMeta,versions}),mintedExpected),/Minted/);
@@ -228,6 +230,14 @@ console.log('Native installed package revision evidence passed.');
 
 
 const locked={...expected,tlpdbSha256:'a'.repeat(64)};
+const {validatePrivateJournal:validateRecoveryRecord}=await import('../cloudflare-rh/src/latex-private-journal.js');
+const recoveredLocked=validateRecoveryRecord({schema:1,jobId:'a'.repeat(32),createdAt:1,releaseOnly:false,expected:{...locked,minted:false}}).expected;
+assert.equal(recoveredLocked.tlpdbSha256,locked.tlpdbSha256);
+assert.equal(recoveredLocked.minted,false);
+assert.equal(validateNativeResult(depEntries(packageReport,packageInfo),recoveredLocked).dependencies.packageInventory.tlpdbSha256,locked.tlpdbSha256);
+assert.throws(()=>validateNativeResult(result(),recoveredLocked),/锁定/);
+assert.throws(()=>validateNativeResult(result(mintedMeta),recoveredLocked),/Minted/);
+
 assert.equal(nativeBuildConfig('makeindex',[],[],'main.tex',false,false,locked.tlpdbSha256).tlpdbSha256,locked.tlpdbSha256);
 for(const x of [null,'','A'.repeat(64),'a'.repeat(63),123])assert.throws(()=>nativeBuildConfig('makeindex',[],[],'main.tex',false,false,x),/环境锁定/);
 assert.equal(validateNativeResult(depEntries(packageReport,packageInfo),locked).status,'compiled');
