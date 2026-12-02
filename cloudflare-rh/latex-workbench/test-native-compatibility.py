@@ -439,6 +439,31 @@ def main():
             subprocess.run(["docker", "rm", "-f", name], stdout=subprocess.DEVNULL,
                            stderr=subprocess.DEVNULL, timeout=20, check=False)
     attempt("environment-lock", test_environment_lock)
+    def test_installed_candidates():
+        # Query the actual immutable image database with no project mounted.
+        code = """
+import sys, json
+from pathlib import Path
+sys.path.insert(0, '/opt/rhmath')
+from native_job import installed_tlpdb, package_inventory
+import os
+db = installed_tlpdb(Path('/work'), dict(os.environ))
+print(json.dumps(package_inventory(db, [], ['article.cls', 'amsmath.sty',
+    'rhmath-absent-probe.cls', 'chapters/article.cls'])))
+"""
+        output = subprocess.check_output(["docker", "run", "--rm", "--network", "none",
+            "--read-only", "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
+            "--entrypoint", "python3", image, "-B", "-c", code], timeout=90)
+        inv = json.loads(output)
+        assert inv["status"] == "available", inv
+        rows = {row["file"]: row for row in inv["missingCandidates"]}
+        assert set(rows) == {"article.cls", "amsmath.sty", "rhmath-absent-probe.cls"}, rows
+        assert "latex" in {p["name"] for p in rows["article.cls"]["packages"]}, rows
+        assert "amsmath" in {p["name"] for p in rows["amsmath.sty"]["packages"]}, rows
+        assert not rows["rhmath-absent-probe.cls"]["packages"], rows
+        print("PASS actual installed TLPDB candidate lookup", flush=True)
+    attempt("installed-package-candidates", test_installed_candidates)
+
     for label, source, expected in (
         ("missing-class", r"\documentclass{rhmath-absent-probe}\begin{document}x\end{document}",
          "rhmath-absent-probe.cls"),
