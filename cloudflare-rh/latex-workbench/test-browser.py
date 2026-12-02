@@ -627,6 +627,25 @@ with sync_playwright() as p:
         compile_pdf(warm_page,"pdf","basic",("RHMathColdThird",))
         assert new_workers,"Expected a fresh Worker after disabling warm mode"
         print("Real changed-source warm compile and explicit cold restart verified",flush=True)
+        # Repeated inputs: one source line on three real PDF pages.
+        repeat_zip=io.BytesIO()
+        with zipfile.ZipFile(repeat_zip,"w",zipfile.ZIP_DEFLATED) as z:
+            z.writestr("main.tex",r"\documentclass{article}\begin{document}\input{part}\newpage\input{part}\newpage\input{part}\end{document}")
+            z.writestr("part.tex","Repeated chapter.\n\\par\nRHMathRepeatMarker.\n")
+        warm_page.locator("#zip").set_input_files({"name":"repeated.zip","mimeType":"application/zip","buffer":repeat_zip.getvalue()})
+        expect(warm_page.locator("#status")).to_have_text("ZIP 工程已导入：2 个文件",timeout=20000)
+        compile_pdf(warm_page,"pdf","basic",("RHMathRepeatMarker",))
+        expect(warm_page.locator("#syncCanvas canvas")).to_have_count(1,timeout=30000)
+        warm_page.select_option("#edit","part.tex")
+        warm_page.locator("#source").evaluate("(el)=>{const p=el.value.split('\\n').slice(0,2).join('\\n').length+1;el.setSelectionRange(p,p)}")
+        expect(warm_page.locator("#syncForward")).to_be_enabled(timeout=30000)
+        seen=[]
+        for ordinal in (1,2,3,1):
+            warm_page.click("#syncForward")
+            expect(warm_page.locator("#syncInfo")).to_contain_text("命中 "+str(ordinal)+"/3",timeout=30000)
+            seen.append(int(re.search(r"第 (\d+) / 3 页",warm_page.locator("#syncInfo").inner_text()).group(1)))
+        assert len(set(seen[:3]))==3 and seen[0]==seen[3],seen
+        print("Real repeated source line PDF page cycle verified",flush=True)
     finally:
         warm_context.close()
 
