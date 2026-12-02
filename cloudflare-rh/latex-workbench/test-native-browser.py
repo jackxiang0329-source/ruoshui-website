@@ -43,6 +43,22 @@ try:
         expect(page.locator("#nativeFontQuery")).to_be_disabled()
         assert not compile_requests, compile_requests
         print("PASS native browser actual font catalog import and search", flush=True)
+        package_path = pathlib.Path("/tmp/rhmath-packages.json")
+        assert package_path.is_file(), "Actual package catalog missing"
+        page.locator("#nativePackageImport").evaluate("(node) => { for(let p=node.parentElement;p;p=p.parentElement) if(p.tagName==='DETAILS') p.open=true; }")
+        page.locator("#nativePackageImport").set_input_files(str(package_path))
+        expect(page.locator("#nativePackageInfo")).to_contain_text("安装数据库 SHA-256")
+        page.locator("#nativePackageQuery").fill("amsmath")
+        expect(page.locator("#nativePackageRows")).to_contain_text("amsmath")
+        page.locator("#nativePackageBaseline").click()
+        expect(page.locator("#nativePackageDiffInfo")).to_contain_text("新增 0，移除 0，修订号升高 0，降低 0")
+        page.locator("#nativePackageQuery").fill("rhmath-absent-package-probe")
+        expect(page.locator("#nativePackagePage")).to_have_text("无匹配宏包")
+        page.locator("#nativePackageClear").click()
+        expect(page.locator("#nativePackageQuery")).to_be_disabled()
+        assert not compile_requests
+        print("PASS native browser actual package catalog search and baseline", flush=True)
+
         # Exercise the actual browser-generated standalone project, then import
         # the isolated native result without replacing the active manuscript.
         from native_bridge import docker_args
