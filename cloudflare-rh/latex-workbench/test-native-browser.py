@@ -3,6 +3,7 @@ import pathlib
 import secrets
 import subprocess
 import threading
+import time
 import zipfile
 from playwright.sync_api import sync_playwright, expect
 from native_bridge import LocalServer
@@ -41,8 +42,45 @@ try:
                 assert marker in text, text
             expect(page.locator("#pdfDownload")).to_be_visible()
             print("PASS native browser actual "+engine,flush=True)
+        # Synthetic nonterminating TeX fixture, confined to CI's resource-limited
+        # container. Wait until Docker reports a real running container before
+        # clicking cancel, so an upload-only cancellation cannot pass.
+        def native_containers(running=False):
+            args = ["docker", "ps"]
+            if not running:
+                args.append("-a")
+            args += ["--filter", "name=rhmath-native-", "--format", "{{.Names}}"]
+            return set(subprocess.check_output(args, text=True, timeout=15).splitlines())
+        before = native_containers()
+        page.locator("#engine").select_option("pdflatex")
+        page.locator("#source").fill(r"\documentclass{article}\begin{document}\loop\iftrue\repeat\end{document}")
+        page.locator("#nativeRun").click()
+        expect(page.locator("#nativeStopWaiting")).to_be_visible(timeout=10000)
+        deadline = time.monotonic() + 45
+        running = set()
+        while time.monotonic() < deadline:
+            running = native_containers(True) - before
+            if running:
+                break
+            page.wait_for_timeout(200)
+        assert len(running) == 1, "Expected one real running native container"
+        page.locator("#nativeStopWaiting").click()
+        expect(page.locator("#status")).to_contain_text("原生任务已取消，容器已清理", timeout=60000)
+        assert not (native_containers() - before), "Cancelled native container was not removed"
+        # The gate must be reusable after cancellation.
+        page.locator("#source").fill(r"\documentclass{article}\begin{document}NativeAfterCancel\end{document}")
+        with page.expect_download(timeout=180000) as again:
+            page.locator("#nativeRun").click()
+        with zipfile.ZipFile(again.value.path()) as z:
+            text=subprocess.check_output(["pdftotext","-","-"],input=z.read("main.pdf")).decode("utf-8")
+            assert "NativeAfterCancel" in text
+        print("PASS real running container cancellation and recompilation", flush=True)
         browser.close()
 finally:
+    # Ensure a failed test also requests cancellation before shutting down.
+    with server.job_lock:
+        if server.current:
+            server.current[1].set()
     server.shutdown()
     server.server_close()
     thread.join()

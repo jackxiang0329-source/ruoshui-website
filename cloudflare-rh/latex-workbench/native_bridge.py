@@ -223,10 +223,13 @@ class Handler(BaseHTTPRequestHandler):
         job_id = self.headers.get("X-RHMath-Job", "")
         if not JOB_ID.fullmatch(job_id):
             return self.reject(400, "Invalid job ID")
-        if self.server.cleanup_failed:
-            return self.reject(503, "Previous container cleanup unconfirmed; administrator intervention required")
         if not self.server.gate.acquire(blocking=False):
             return self.reject(409, "Native compiler already busy")
+        # Recheck only after holding the gate: an earlier job may have failed
+        # its cleanup immediately before releasing the gate.
+        if self.server.cleanup_failed:
+            self.server.gate.release()
+            return self.reject(503, "Previous container cleanup unconfirmed; administrator intervention required")
         cancel = threading.Event()
         with self.server.job_lock:
             self.server.current = (job_id, cancel)
