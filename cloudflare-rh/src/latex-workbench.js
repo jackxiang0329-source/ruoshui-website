@@ -881,7 +881,8 @@ function refreshLargeCatalogControls(){
  $('nativeLargeChooseMain').disabled=!enabled||!selected?.mainCandidate;
  $('nativeLargeRead').disabled=!enabled||!selected?.readable;
  $('nativeLargeForget').disabled=busy||!largeCatalog||largeDirty||!!largeEdits.size;
- for(const id of ['nativeLargeZip','nativeLargeInspect'])$(id).disabled=busy||largeDirty||!!largeEdits.size||largeUnsaved;
+ $('nativeLargeZip').disabled=busy||largeDirty||!!largeEdits.size||largeUnsaved;
+ $('nativeLargeInspect').disabled=busy||largeDirty||!!largeEdits.size;
  $('nativeLargeTarget').disabled=!enabled;
  $('nativeLargeAdd').disabled=!enabled;
  const protectedFile=!selected||selected.path===$('nativeLargeMain').value.trim()||selected.path.toLowerCase()===NATIVE_MANIFEST.toLowerCase();
@@ -925,7 +926,7 @@ $('nativeLargeZip').onchange=()=>{
 };
 $('nativeLargeForget').onclick=forgetLargeCatalog;
 $('nativeLargeInspect').onclick=async()=>{
- if(active||ioBusy||largeDirty||largeEdits.size||largeUnsaved)return;
+ if(active||ioBusy||largeDirty||largeEdits.size)return;
  const file=largeSelectedFile();
  if(!file||file.size>NATIVE_ARCHIVE_LIMIT){$('nativeLargeCatalogInfo').textContent='请选择 22 MiB 内的工程 ZIP。';return}
  forgetLargeCatalog();const epoch=largeCatalogEpoch;
