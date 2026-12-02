@@ -773,3 +773,10 @@ TeX Live 2026 容器兼容矩阵新增三引擎嵌套术语表及 XeLaTeX 嵌套
 解除显式启用 Minted 的根目录入口限制：大型 ZIP 的根目录构建清单可设置 {"schema":1,"minted":true}，主文件如 book/main.tex，外部代码文件如 book/sample.py。latexmk、latexminted 在主文件目录执行；保持全工程保留缓存/配置扫描、仅 latexminted 的 shell_escape_commands 白名单、-shell-restricted、原有 PDF 引擎读取策略（pdfLaTeX/XeLaTeX 为 p，LuaLaTeX 为 r）和 openout_any=p。仍拒绝传统 DVI 模式、导入 _minted、.latexminted_config、*.minted 文件/目录；不支持任意 shell 命令。正常结果与恢复任务继续使用已有 Minted 结果门禁。Xindy 根目录限制不变。
 
 本机真实测试：TeX Live 2025/dev/Debian、latexminted 0.5.0，分别在独立临时目录编译 book/main.tex，使用 minted 环境和 inputminted 引用 sample.py，pdfLaTeX/XeLaTeX/LuaLaTeX 均生成单页 PDF，pdftotext 核对三个正文/代码标记，均生成两个 highlight.minted（187/179 字节），日志明确拒绝 echo RHMathForbiddenMarker，未启用 unrestricted shell escape。按仓库读取的四个 Python 函数逻辑复现，实际 kpsewhich 白名单、工程外/DVI/三种缓存拒绝、模拟错误白名单、实际三份日志缓存检查等共 22 项断言通过；从 GitHub 读取 handoff blob cd542283a651bf0e37e9dd62a6008c7d8da99356，直接执行配置函数 9 项断言及静态 JS 语法检查通过。新增三引擎 2026 兼容矩阵和 Python/ZIP 测试，尚未执行完整 Docker worker、完整测试套件、真实浏览器和生产部署。本机测试不能替代 2026 容器正式验收；Xindy 本机无可执行程序，不宣称支持嵌套入口。
+
+
+### 原生索引与术语表构建结果一致性
+
+普通编辑器和大型 ZIP 统一调用 nativeManifestConfig 校验根目录构建清单，显式记录 index（默认 makeindex）、glossaries（默认 false）、minted 及可选 TeX Live 数据库锁。私有任务日志 schema 1 继续向后兼容，新增 index/glossaries 的白名单字段，跨刷新和仅释放阶段保留；旧版记录可能缺少原始构建选项，恢复下载显示复核提示。原生结果须与选定索引模式及术语表开关匹配：Xindy 的 compiled 必须取得 xindyVerified，启用术语表的 compiled 必须取得 glossariesVerified，术语表执行次数须为 0–3 的整数，未启用时不得报告执行或成功，成功证据不能对应零轮。review/failed 可保留真实的未验证状态；普通和大型结果界面显示索引模式与术语表证据，默认 MakeIndex 模式不等于实际生成索引。未新增 Xindy 子目录支持；旧结果缺少上述字段时仅能用于未指定相应预期的历史核验。结果声明不是密码学签名，也不代替人工出版质检。
+
+从 GitHub 回读真实 journal、handoff 及两个测试脚本，在隔离 JavaScript 中使用断言替代实现，完整 journal 脚本 114 项断言通过，新增构建测试片段使用 ASCII 测试编解码 24 项断言通过，共 138 项。真实工作台 JS 语法检查通过。未运行完整 Node ZIP/真实浏览器/TeX Live 2026 容器；本轮没有进行真实 Xindy 编译（本机无 texindy/xindy）。CI 检查发现失败任务的 check-run 报告存在注解，但当前连接拒绝读取 annotations 端点；此前原生任务无 runner 与执行步骤，无法认定故障原因。生产部署仍失败。 
