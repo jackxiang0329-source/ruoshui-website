@@ -200,6 +200,48 @@ http {{
                     assert gateway.current is None, "completed job not released"
                 assert containers() == before
                 print("PASS real HTTPS Chinese mathematical PDF and dependencies", flush=True)
+                # Real HTTPS chapter preview: first compile an entire two-part book.
+                page.locator("#extras").set_input_files([
+                    {"name": "one.tex", "mimeType": "text/plain", "buffer": b"RHMathPrivateChapterOne\n"},
+                    {"name": "two.tex", "mimeType": "text/plain", "buffer": b"RHMathPrivateChapterTwo\n"},
+                ])
+                book = "\n".join([r"\documentclass{book}", r"\begin{document}",
+                                  r"\include{one}", r"\include{two}", r"\end{document}"])
+                page.locator("#source").fill(book)
+                page.locator("#privateNativeRun").click()
+                expect(page.locator("#nativeResultDownload")).to_be_visible(timeout=240000)
+                expect(page.locator("#privateNativeRun")).to_be_enabled(timeout=10000)
+                full_url = page.locator("#nativeResultDownload").get_attribute("href")
+                with page.expect_download() as full_download:
+                    page.locator("#nativeResultDownload").click()
+                with zipfile.ZipFile(full_download.value.path()) as z:
+                    full_text = subprocess.check_output(["pdftotext", "-", "-"], input=z.read("main.pdf")).decode("utf-8")
+                    assert "RHMathPrivateChapterOne" in full_text and "RHMathPrivateChapterTwo" in full_text
+                page.locator("#nativeChapterPanel").evaluate("(node)=>{node.open=true}")
+                expect(page.locator("#privateChapterRun")).to_be_visible()
+                expect(page.locator("#nativeChapterRun")).to_be_hidden()
+                page.locator("#nativeChapterPath").fill("two")
+                page.locator("#privateChapterRun").click()
+                expect(page.locator("#nativeChapterPdf")).to_be_enabled(timeout=240000)
+                expect(page.locator("#privateChapterRun")).to_be_enabled(timeout=10000)
+                expect(page.locator("#nativeChapterInfo")).to_contain_text("私有 HTTPS 章节试编 two")
+                assert page.locator("#source").input_value() == book
+                assert page.locator("#nativeResultDownload").get_attribute("href") == full_url
+                with page.expect_download() as draft:
+                    page.locator("#nativeChapterArchive").click()
+                with zipfile.ZipFile(draft.value.path()) as z:
+                    draft_text = subprocess.check_output(["pdftotext", "-", "-"], input=z.read("main.pdf")).decode("utf-8")
+                    assert "RHMathPrivateChapterTwo" in draft_text and "RHMathPrivateChapterOne" not in draft_text
+                    deps = json.loads(z.read("dependencies.json"))
+                    observed = {e["path"] for e in deps["entries"] if e["kind"] == "project"}
+                    assert "two.tex" in observed and "one.tex" not in observed, observed
+                with gateway.lock:
+                    assert gateway.current is None, "chapter task not released"
+                assert containers() == before
+                print("PASS real mTLS chapter draft, recorder, full PDF isolation and release", flush=True)
+                page.locator("#clearFiles").click()
+                expect(page.locator("#nativeChapterPdf")).to_be_disabled()
+
                 # Confined synthetic fixture: wait for a real running container
                 # and actual TeX log, then cancel via the browser.
                 page.locator("#nativeEngine").select_option("pdflatex")
