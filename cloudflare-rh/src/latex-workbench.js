@@ -10,7 +10,7 @@ import { MAX_MAIN, MAX_FILES, MAX_EXTRAS, MAX_ARCHIVE, safePath, checkPaths, pac
 import {loadLargeDraft,saveLargeDraft,deleteLargeDraft,createLargeAutosave} from './latex-large-persistence.js';
 import {loadProject,saveProject,deleteProject,validateSnapshot,listCheckpoints,addCheckpoint,readCheckpoint,removeCheckpoint} from './latex-persistence.js';
 import {createPdfView} from './latex-pdf-view.js';
-import {boundedSync,locateSync,sourceLine,nativeSyncText} from './latex-sync.js';
+import {boundedSync,locateSync,sourceLine,nativeSyncText,locateLargeSync,sourceLineRange} from './latex-sync.js';
 import {bindEditor} from './latex-editor.js';
 import {starter,inspectProject,logWarnings,pdfValid,assessCompileLog} from './latex-starters.js';
 import {bindAdvanced} from './latex-advanced.js';
@@ -861,8 +861,57 @@ const privateOrigin=privateNativeOrigin(location.origin);
 if(privateOrigin)void probePrivateNative(privateOrigin,fetch,AbortSignal.timeout(3000)).then(ok=>{$('privateNativePanel').hidden=!ok;$('privateChapterRun').hidden=!ok;updateChapterPanel()});
 $('privateNativeRun').onclick=()=>void runPrivateNative(false);
 $('privateChapterRun').onclick=()=>void runPrivateNative(true);
-let largePdf=null,largeResult=null;
+let largePdf=null,largeResult=null,largeSyncRaw=null,largeSyncSnapshot=null,largeSyncPoints=[],largeSyncPdf=null,largeSyncOpened=null,largeSyncEpoch=0,largeSyncReadEpoch=0,largeSyncViewOpen=false;
+const largePdfView=createPdfView({root:$('nativeLargeCanvasPreview'),canvas:$('nativeLargeCanvas'),prev:$('nativeLargePagePrev'),next:$('nativeLargePageNext'),pageInfo:$('nativeLargePageInfo'),pageInput:$('nativeLargePageJump'),pageButton:$('nativeLargePageGo'),zoom:$('nativeLargePageZoom'),message:$('nativeLargePdfMessage'),syncInfo:$('nativeLargeSyncInfo'),onSource:point=>{if(!largeSyncSnapshot)return;void readLargeSyncSource(point.path,point.line)}});
+function clearLargeSyncSource(){
+ largeSyncReadEpoch++;largeSyncOpened=null;$('nativeLargeSyncSource').value='';$('nativeLargeSyncSourceInfo').textContent='';$('nativeLargeSyncForward').disabled=true;
+}
+function resetLargeSync(){
+ largeSyncEpoch++;largeSyncRaw=null;largeSyncSnapshot=null;largeSyncPoints=[];largeSyncPdf=null;largeSyncViewOpen=false;
+ clearLargeSyncSource();largePdfView.close();$('nativeLargeSyncPanel').hidden=true;$('nativeLargeSyncPanel').open=false;
+ $('nativeLargeSyncInfo').textContent='';$('nativeLargeSyncPath').replaceChildren();$('nativeLargeSyncPath').disabled=true;$('nativeLargeSyncRead').disabled=true;$('nativeLargeSyncDownload').disabled=true;
+}
+async function readLargeSyncSource(path,line=null){
+ const snapshot=largeSyncSnapshot,epoch=largeSyncEpoch;
+ if(!snapshot||![...$('nativeLargeSyncPath').options].some(o=>o.value===path))return;
+ clearLargeSyncSource();const readEpoch=largeSyncReadEpoch;
+ $('nativeLargeSyncPath').value=path;$('nativeLargeSyncSourceInfo').textContent='正在读取编译快照源码…';
+ try{
+  const text=await snapshot.readText(path);
+  if(epoch!==largeSyncEpoch||readEpoch!==largeSyncReadEpoch||snapshot!==largeSyncSnapshot)return;
+  const field=$('nativeLargeSyncSource');
+  field.value=text;largeSyncOpened=path;$('nativeLargeSyncForward').disabled=false;
+  const range=line===null?null:sourceLineRange(field.value,line);
+  $('nativeLargeSyncSourceInfo').textContent=path+(line===null?' · 编译快照只读':range?':'+line+' · 近似定位（编译快照）':' · 定位行超出源码范围');
+  if(range){field.focus();field.setSelectionRange(range.start,range.end)}
+ }catch(e){if(epoch===largeSyncEpoch&&readEpoch===largeSyncReadEpoch)$('nativeLargeSyncSourceInfo').textContent='读取失败：'+e.message}
+}
+$('nativeLargeSyncPath').onchange=clearLargeSyncSource;
+$('nativeLargeSyncRead').onclick=()=>void readLargeSyncSource($('nativeLargeSyncPath').value);
+$('nativeLargeSyncForward').onclick=()=>{
+ if(!largeSyncOpened||!largeSyncSnapshot||!largeSyncViewOpen)return;
+ const field=$('nativeLargeSyncSource');largePdfView.forward(largeSyncOpened,sourceLine(field.value,field.selectionStart));
+};
+$('nativeLargeSyncDownload').onclick=()=>{if(largeSyncRaw)download(largeSyncRaw,'rhmath-large.synctex','text/plain;charset=utf-8')};
+$('nativeLargeSyncPanel').addEventListener('toggle',()=>{
+ if($('nativeLargeSyncPanel').open&&largeSyncPdf&&!largeSyncViewOpen){largeSyncViewOpen=true;void largePdfView.open(largeSyncPdf,largeSyncPoints)}
+});
+function publishLargeSync(archive,expected,pdf,decoded){
+ if(!pdf)return;
+ largeSyncPdf=new Blob([pdf],{type:'application/pdf'});
+ largeSyncRaw=boundedSync(decoded?.raw);
+ let location={points:[],paths:[],message:decoded?.warning||'本次未返回可用 SyncTeX。'};
+ if(largeSyncRaw){
+  try{largeSyncSnapshot=openNativeArchive(archive);location=locateLargeSync(largeSyncRaw,largeSyncSnapshot,expected.main,expected.engine)}
+  catch(e){location={points:[],paths:[],message:'无法建立快照定位：'+e.message}}
+ }
+ largeSyncPoints=location.points;
+ for(const path of location.paths)$('nativeLargeSyncPath').add(new Option(path,path));
+ $('nativeLargeSyncPath').disabled=!location.paths.length;$('nativeLargeSyncRead').disabled=!location.paths.length;$('nativeLargeSyncDownload').disabled=!largeSyncRaw;
+ $('nativeLargeSyncInfo').textContent=location.message;$('nativeLargeSyncPanel').hidden=false;
+}
 function resetLargeResult(){
+ resetLargeSync();
  largePdf=null;largeResult=null;$('nativeLargePdf').disabled=true;$('nativeLargeResult').disabled=true;
  $('nativeLargeInfo').textContent='尚未提交当前大型工程。';
 }
@@ -1215,10 +1264,11 @@ async function runPrivateNative(chapterMode=false,largeMode=false){
    }
    await new Promise(resolve=>setTimeout(resolve,1500));
   }
-  const bytes=await request('result'),result=await readNativeResult(bytes,expected),decoded=chapterMode||largeMode?null:await nativeSyncText(result.sync);
+  const bytes=await request('result'),result=await readNativeResult(bytes,expected),decoded=chapterMode?null:await nativeSyncText(result.sync);
   signal.throwIfAborted();if(!largeMode&&generation!==editGeneration)throw Error('工程已修改，结果不覆盖当前稿件。');
   if(largeMode){
    largePdf=result.pdf;largeResult=bytes;$('nativeLargePdf').disabled=!largePdf;$('nativeLargeResult').disabled=false;
+   publishLargeSync(archive,expected,largePdf,decoded);
    $('nativeLargeInfo').textContent+=' 原生结果 '+result.status+'；'+(largePdf?'PDF 已返回。':'无 PDF，请下载结果 ZIP 查看日志。');
    $('privateNativeInfo').textContent='大型工程结果已核对摘要，可独立下载。';
   }else if(chapterMode){publishChapterDraft(draft,result,bytes,'私有 HTTPS');status('私有 HTTPS 章节试编已返回；整书 PDF 与缓存未替换。');$('privateNativeInfo').textContent='章节试编结果已核对摘要，可独立下载。';}
