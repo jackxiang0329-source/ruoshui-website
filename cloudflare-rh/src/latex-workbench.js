@@ -18,7 +18,7 @@ import {runtimeProbe,runRuntimeCases,probeWasm,PINNED_MANIFEST_SHA256} from './l
 import {extractProbePdfText} from './latex-probe-pdf.js';
 import {compileAdvice,needsArphic,runCompileAttempts} from './latex-diagnose.js';
 import {engineReport,logExcerpt} from './latex-log.js';
-import {nativeProjectCheck,nativeFingerprint,readNativeResult,nativeLocalOrigin,probeNativeLocal,compileNativeLocal,cancelNativeLocal,nativeLocalStatus,nativeCacheScope,createNativeCache,NATIVE_MANIFEST,nativeBuildConfig,nativeDependencySummary,nativeGraphicRow,nativeEnvironmentLock,privateNativeOrigin,probePrivateNative,privateNativeRequest,parseNativeFontCatalog,searchNativeFonts,FONT_CATALOG_MAX_BYTES,nativeFontSample,nativeFontCoverage} from './latex-native-handoff.js';
+import {nativeProjectCheck,nativeFingerprint,readNativeResult,nativeLocalOrigin,probeNativeLocal,compileNativeLocal,cancelNativeLocal,nativeLocalStatus,nativeCacheIdentity,nativeCacheScope,createNativeCache,NATIVE_MANIFEST,nativeBuildConfig,nativeDependencySummary,nativeGraphicRow,nativeEnvironmentLock,privateNativeOrigin,probePrivateNative,privateNativeRequest,parseNativeFontCatalog,searchNativeFonts,FONT_CATALOG_MAX_BYTES,nativeFontSample,nativeFontCoverage} from './latex-native-handoff.js';
 import {searchProject,indexProject,planLiteralReplacement,canUndoProjectReplacement} from './latex-index.js';
 import {planTeX,linkedEngineInfo} from './latex-source-plan.js';
 import {importCandidates,importSelection} from './latex-import-plan.js';
@@ -704,8 +704,10 @@ async function runNative(force=false){
  $('nativeLiveLog').textContent='';$('nativeLivePhase').textContent='正在准备工程…';
  try{
   const {p,entries,expected}=await nativeSnapshot(),generation=editGeneration;
-  const scope=await nativeCacheScope(localNativeOrigin,token);
-  const cached=$('nativeReuse').checked?nativeCache.lookup(scope,expected,force):null;
+  const lookupStarted=performance.now();
+  const identity=$('nativeReuse').checked?await nativeCacheIdentity(localNativeOrigin,fetch,token,AbortSignal.timeout(4000)):null;
+  const scope=identity?await nativeCacheScope(localNativeOrigin,token,identity):null;
+  const cached=scope?nativeCache.lookup(scope,expected,force):null;
   if(cached){
    const result=await readNativeResult(cached,expected),decoded=await nativeSyncText(result.sync);
    controller.signal.throwIfAborted();
@@ -714,7 +716,7 @@ async function runNative(force=false){
    status('原生 PDF 已生成（复用本次会话完全相同的成功输入；未重新运行 TeX）。');
    $('nativeLocalStatus').textContent='相同输入复用；没有向编译服务提交新任务。';
    $('nativeLivePhase').textContent='本次未运行 TeX。';
-   $('nativeCacheInfo').textContent='命中完整工程、主文件、引擎及本机会话摘要。';
+   $('nativeCacheInfo').textContent='命中完整工程、主文件、引擎、服务实例及不可变镜像；查询与结果恢复耗时 '+((performance.now()-lookupStarted)/1000).toFixed(2)+' 秒（含身份查询及结果展示调用）。';
    return;
   }
   nativeCache.clear();$('nativeCacheInfo').textContent=force?'强制重新编译；旧复用记录已清除。':'未命中可复用结果；正在实际编译。';
@@ -743,7 +745,7 @@ async function runNative(force=false){
    }catch(e){if(!finished){$('nativeLocalStatus').textContent=e.message+'；可重试取消。';stop.disabled=false}}
   };
   let bytes;
-  try{bytes=await compileNativeLocal(localNativeOrigin,fetch,token,pack(entries),expected,controller.signal,jobId)}
+  try{bytes=await compileNativeLocal(localNativeOrigin,fetch,token,pack(entries),expected,controller.signal,jobId,identity)}
   finally{finished=true;clearTimeout(pollTimer);stop.disabled=true;$('nativeLivePhase').textContent='实时读取已结束；最终状态见编译结果。'}
 
   const result=await readNativeResult(bytes,expected);
@@ -752,8 +754,8 @@ async function runNative(force=false){
   if(generation!==editGeneration)throw Error('工程已经修改，原生结果不覆盖当前稿件。');
   publishNativeResult(result,p,decoded);
   publishNativeArchive(bytes,p);
-  const kept=$('nativeReuse').checked&&nativeCache.store(scope,expected,bytes,result,assessCompileLog(result.log,''));
-  $('nativeCacheInfo').textContent=kept?'已保留无警告成功结果；相同输入可直接复用。':$('nativeReuse').checked?'本次结果未达到复用条件（失败、警告或归档超过 24 MiB）。':'未开启复用。';
+  const kept=!!scope&&$('nativeReuse').checked&&nativeCache.store(scope,expected,bytes,result,assessCompileLog(result.log,''));
+  $('nativeCacheInfo').textContent=kept?'已保留无警告成功结果；相同输入可直接复用。':$('nativeReuse').checked?(!identity?'无法核验本机服务实例与镜像；不保留缓存。':'本次结果未达到复用条件（失败、警告或归档超过 24 MiB）。'):'未开启复用。';
   $('nativeLocalStatus').textContent='已返回原生结果；可单独下载完整结果 ZIP。';
  }catch(e){
   status(e.nativeCancelled?'原生任务已取消，容器已清理。':controller.signal.aborted?'已停止等待本机结果；容器可能仍在执行，不能视为已经取消。':'本机原生编译失败：'+e.message);
