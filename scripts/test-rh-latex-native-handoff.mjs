@@ -275,3 +275,21 @@ assert.deepEqual(validateNativeResult(result({...meta,timing}),expected).timing,
 for(const bad of [{...timing,elapsedMs:1509},{...timing,prepareMs:-1},{...timing,commands:{...timing.commands,latexmk:{runs:5,ms:800}}},{...timing,commands:{...timing.commands,graphics:{runs:0,ms:300}}},{...timing,commands:{...timing.commands,latexmk:{runs:2,ms:1200}}},{...timing,commands:{...timing.commands,other:{runs:1,ms:0}}}])
  assert.throws(()=>validateNativeTiming(bad),/耗时/);
 console.log('Native monotonic timing protocol validation passed.');
+
+const {nativeFileSnapshot,compareNativeSnapshots}=await import('../cloudflare-rh/src/latex-native-handoff.js');
+const beforeFiles=[['main.tex',enc.encode('main')],['chapters/one.tex',enc.encode('old')],['refs.bib',enc.encode('old bib')],['unused.tex',enc.encode('unchanged')]];
+const afterFiles=[['main.tex',enc.encode('main')],['chapters/one.tex',enc.encode('new')],['figures/new.pdf',enc.encode('new figure')],['unused.tex',enc.encode('unchanged')]];
+const beforeSnapshot=await nativeFileSnapshot(beforeFiles,hash),afterSnapshot=await nativeFileSnapshot(afterFiles,hash);
+assert.equal(beforeSnapshot.projectSha256,await nativeFingerprint(beforeFiles,hash));
+assert.equal((await nativeFileSnapshot([...beforeFiles].reverse(),hash)).projectSha256,beforeSnapshot.projectSha256);
+const recorder={recorder:'present',omitted:0,externalInputs:1,entries:[{kind:'project',path:'chapters/one.tex'},{kind:'generated',path:'refs.bib'}]};
+const changeReport=compareNativeSnapshots(beforeSnapshot,afterSnapshot,recorder);
+assert.equal(changeReport.coverage,'partial');
+assert.deepEqual(changeReport.counts,{added:1,modified:1,removed:1,observed:1,unobserved:2});
+assert.deepEqual(changeReport.rows,[{path:'chapters/one.tex',change:'modified',observed:true},{path:'figures/new.pdf',change:'added',observed:false},{path:'refs.bib',change:'removed',observed:false}]);
+assert.equal(compareNativeSnapshots(beforeSnapshot,afterSnapshot,null).coverage,'unavailable');
+assert.deepEqual(compareNativeSnapshots(beforeSnapshot,beforeSnapshot,recorder).rows,[]);
+const many=await nativeFileSnapshot(Array.from({length:150},(_,i)=>['new'+i+'.tex',enc.encode('x')]),hash);
+const largeDiff=compareNativeSnapshots(await nativeFileSnapshot([],hash),many,null);
+assert.equal(largeDiff.counts.added,150);assert.equal(largeDiff.rows.length,100);assert.equal(largeDiff.omitted,50);
+console.log('Native per-file snapshot and conservative recorder change report passed.');
