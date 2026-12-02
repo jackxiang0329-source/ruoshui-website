@@ -2,12 +2,20 @@
 export const PRIVATE_JOURNAL_KEY='rhmath-private-task-v1';
 export const PRIVATE_JOURNAL_LOCK='rhmath-private-task-v1';
 export const PRIVATE_JOURNAL_MAX_AGE=25*60*1000;
+// Shared browser boundary for native ASCII relative TeX entry paths.
+// Match the gateway's bounded path rule; no normalization or path rewriting.
+export function nativeMainPath(value){
+ if(typeof value!=='string'||value.length>512||/[^A-Za-z0-9_./-]/.test(value))return false;
+ const parts=value.split('/'),file=parts.pop();
+ return parts.length<20&&/^[A-Za-z0-9_][A-Za-z0-9_.-]{0,230}\.tex$/.test(file)&&
+ parts.every(p=>p.length<=240&&/^[A-Za-z0-9_][A-Za-z0-9_.-]*$/.test(p)&&!p.endsWith('.'));
+}
 export function validatePrivateJournal(value){
  const v=value,e=v?.expected;
  if(!v||v.schema!==1||typeof v.jobId!=='string'||!/^[a-f0-9]{32}$/.test(v.jobId)||
     !Number.isSafeInteger(v.createdAt)||v.createdAt<=0||typeof v.releaseOnly!=='boolean'||
     !e||typeof e.projectSha256!=='string'||!/^[a-f0-9]{64}$/.test(e.projectSha256)||
-    typeof e.main!=='string'||!/^[A-Za-z0-9_][A-Za-z0-9_.-]{0,230}\.tex$/.test(e.main)||
+    !nativeMainPath(e.main)||
     !['pdflatex','xelatex','lualatex','latex-dvips'].includes(e.engine)||
     (e.minted!==undefined&&(typeof e.minted!=='boolean'||e.minted&&e.engine==='latex-dvips'))||
     (e.tlpdbSha256!==undefined&&(typeof e.tlpdbSha256!=='string'||!/^[a-f0-9]{64}$/.test(e.tlpdbSha256))))
