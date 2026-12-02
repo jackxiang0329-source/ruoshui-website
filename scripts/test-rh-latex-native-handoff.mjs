@@ -8,6 +8,14 @@ assert.equal(await nativeFingerprint([main],hash),await hash(enc.encode('RHMath-
 assert.equal(await nativeFingerprint(entries,hash),await nativeFingerprint([...entries].reverse(),hash));
 assert.notEqual(await nativeFingerprint(entries,hash),await nativeFingerprint([main,['章节.tex',enc.encode('y')]],hash));
 nativeProjectCheck(entries,'main.tex','xelatex');
+for(const ext of ['lof','lot','out','idx','ind','ilg','blg','glo','gls','glg','acn','acr','alg']){
+ for(const name of ['main.'+ext,'chapters/part.'+ext.toUpperCase()]){
+  assert.throws(()=>nativeProjectCheck([...entries,[name,enc.encode('old')]],'main.tex','xelatex'),/陈旧/);
+ }
+}
+assert.throws(()=>nativeProjectCheck([...entries,['MAIN.PDF',enc.encode('old')]],'main.tex','xelatex'),/陈旧/);
+nativeProjectCheck([...entries,...['main.bbl','custom.ist','custom.xdy','figures/example.pdf'].map(name=>[name,enc.encode('source')])],'main.tex','xelatex');
+
 for(const name of ['../x.tex','main.aux','main.pdf','MAIN.TEX','a:b'])assert.throws(()=>nativeProjectCheck([...entries,[name,enc.encode('x')]],'main.tex','xelatex'));
 for(const paths of [['chapters/a.tex','Chapters/b.tex'],['chapter','Chapter/part.tex'],['chapter/part.tex','CHAPTER'],['chapter','chapter/part.tex']]){
  assert.throws(()=>nativeProjectCheck([...entries,...paths.map(name=>[name,enc.encode('x')])],'main.tex','xelatex'),/冲突/);
