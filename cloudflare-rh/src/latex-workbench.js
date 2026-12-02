@@ -52,7 +52,7 @@ let nativeResultUrl=null;
 const nativeCache=createNativeCache();
 let files=new Map(),active=null,pdfUrl=null,pdfFile=null,logText='',logDownloadText='',editing=null,pendingZip=null,pendingProfile=null,ioBusy=false,handoff=null;
 const projectHistory=createProjectHistory();let historyCurrent=null,historyRestoring=false;
-const controls=['mode','engine','template','mainFile','source','example','saveDraft','restoreDraft','clearDraft','openMain','extras','directory','clearFiles','compile','downloadSource','downloadTex','importZip','zipMain','applyZip','discardZip','exportZip','exportCompileZip','exportAdvancedZip','newFile','newPath','dependencyText','saveDependency','closeDependency','autoSave','previewMode','findQuery','replaceQuery','findNext','replaceAll','snippetChoice','insertSnippet','outlineList','goLine','goLineButton','starterChoice','loadStarter','projectCheck','checkpointName','checkpointList','checkpointSave','checkpointLoad','checkpointCompare','checkpointDelete','checkpointRefresh','syntaxEnabled','runtimeCheck','runtimeDeepCheck','assistEnabled','assistList','assistApply','assistClose','lintButton','projectQuery','projectFind','projectIndex','projectReplacement','projectReplace','projectUndo','historyUndo','historyRedo','autoCompile','forceCompile','importFolder','folderKeepRoot','folderPrefix','fileFilter','fileTarget','fileNewPath','fileMove','fileCopy','fileMoveRefs','downloadRuntimeReport','liveHighlight','includeProfile','restoreProfile','clearHandoff','isolatedCompile','nativeExport','nativeImport','nativeToken','nativeRun','nativeEngine','nativeReuse','nativeForce','nativeClearCache','nativeConfigLoad','nativeConfigSave','nativeIndexMode','nativeGraphics','nativeGlossaries'];
+const controls=['mode','engine','template','mainFile','source','example','saveDraft','restoreDraft','clearDraft','openMain','extras','directory','clearFiles','compile','downloadSource','downloadTex','importZip','zipMain','applyZip','discardZip','exportZip','exportCompileZip','exportAdvancedZip','newFile','newPath','dependencyText','saveDependency','closeDependency','autoSave','previewMode','findQuery','replaceQuery','findNext','replaceAll','snippetChoice','insertSnippet','outlineList','goLine','goLineButton','starterChoice','loadStarter','projectCheck','checkpointName','checkpointList','checkpointSave','checkpointLoad','checkpointCompare','checkpointDelete','checkpointRefresh','syntaxEnabled','runtimeCheck','runtimeDeepCheck','assistEnabled','assistList','assistApply','assistClose','lintButton','projectQuery','projectFind','projectIndex','projectReplacement','projectReplace','projectUndo','historyUndo','historyRedo','autoCompile','forceCompile','importFolder','folderKeepRoot','folderPrefix','fileFilter','fileTarget','fileNewPath','fileMove','fileCopy','fileMoveRefs','downloadRuntimeReport','liveHighlight','includeProfile','restoreProfile','clearHandoff','isolatedCompile','nativeExport','nativeImport','nativeToken','nativeRun','nativeEngine','nativeReuse','nativeForce','nativeClearCache','nativeConfigLoad','nativeConfigSave','nativeIndexMode','nativeGraphics','nativeGlossaries','nativeMinted'];
 function status(message){$('status').textContent=message}
 const engineGate=createEngineGate(busy=>{if(!active)$('engineProgress').textContent=busy?'上一引擎仍在执行或清理。':'旧引擎已清理，可以重新编译。';});
 const SingleOperationCompiler=singleOperationCompiler(SiglumCompiler);
@@ -513,11 +513,12 @@ $('nativeConfigLoad').onclick=async()=>{
   if(file){
    if(file.size>16384)throw Error('构建清单超过 16 KiB。');
    const parsed=JSON.parse(decoder.decode(await file.arrayBuffer()));
-   if(!parsed||parsed.schema!==1||Object.keys(parsed).some(k=>!['schema','index','graphics','glossaries'].includes(k)))throw Error('现有清单格式不支持；请在子文件编辑器中核对，不自动覆盖。');
-   spec=nativeBuildConfig(parsed.index??'makeindex',parsed.graphics??[],[...files.keys()],mainName(),parsed.glossaries??false);
+   if(!parsed||parsed.schema!==1||Object.keys(parsed).some(k=>!['schema','index','graphics','glossaries','minted'].includes(k)))throw Error('现有清单格式不支持；请在子文件编辑器中核对，不自动覆盖。');
+   spec=nativeBuildConfig(parsed.index??'makeindex',parsed.graphics??[],[...files.keys()],mainName(),parsed.glossaries??false,parsed.minted??false);
   }
   $('nativeIndexMode').value=spec.index;
   $('nativeGlossaries').checked=spec.glossaries===true;
+  $('nativeMinted').checked=spec.minted===true;
   $('nativeGraphics').value=spec.graphics.map(x=>x.source).join('\n');
   $('nativeConfigInfo').textContent='已读取配置；修改后须点击保存，尚未变更工程。';
  }catch(e){$('nativeConfigInfo').textContent=e.message}finally{ioBusy=false;setBusy(false)}
@@ -527,7 +528,7 @@ $('nativeConfigSave').onclick=async()=>{
  try{
   if(editing)await commitDependencyBuffer();
   const rows=$('nativeGraphics').value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean).map(nativeGraphicRow);
-  const spec=nativeBuildConfig($('nativeIndexMode').value,rows,[...files.keys()],mainName(),$('nativeGlossaries').checked);
+  const spec=nativeBuildConfig($('nativeIndexMode').value,rows,[...files.keys()],mainName(),$('nativeGlossaries').checked,$('nativeMinted').checked);
   if(files.has(NATIVE_MANIFEST)&&!confirm('替换已有 rhmath-native-build.json？建议先导出工程备份。'))return;
   const next=new Map(files);
   next.set(NATIVE_MANIFEST,new File([JSON.stringify(spec,null,2)+'\n'],NATIVE_MANIFEST,{type:'application/json'}));
@@ -544,8 +545,12 @@ async function nativeSnapshot(){
  checkProject(files);const p=await prepare(true,$('nativeEngine').value);
  const entries=[[p.name,enc.encode(p.doc)],...await Promise.all([...files].map(async([name,file])=>[name,new Uint8Array(await file.arrayBuffer())]))];
  nativeProjectCheck(entries,p.name,p.engine);
+ const manifest=entries.find(([name])=>name===NATIVE_MANIFEST)?.[1];
+ let minted=false;
+ if(manifest){if(manifest.length>16384)throw Error('构建清单超过 16 KiB。');const spec=JSON.parse(decoder.decode(manifest));if(spec?.minted!==undefined&&typeof spec.minted!=='boolean')throw Error('Minted 构建选项必须为布尔值。');minted=spec?.minted===true;}
+ if(minted){if(!['pdflatex','xelatex'].includes(p.engine))throw Error('原生 Minted 暂支持 pdfLaTeX / XeLaTeX，请明确选择。');nativeBuildConfig('makeindex',[],entries.map(([name])=>name),p.name,false,true);}
  const projectSha256=await nativeFingerprint(entries);
- return {p,entries,expected:{main:p.name,engine:p.engine,projectSha256}};
+ return {p,entries,expected:{main:p.name,engine:p.engine,projectSha256,minted}};
 }
 $('nativeExport').onclick=async()=>{
  if(active||ioBusy)return;ioBusy=true;setBusy(true);
@@ -569,7 +574,7 @@ function publishNativeResult(result,p,decoded={raw:null,warning:''}){
    if(p.engine==='latex-dvips')$('syncInfo').textContent='传统 DVI/PostScript 流程的坐标未经 PDF 验证，暂不启用双向定位；原始 SyncTeX 保留在结果 ZIP。';
    else if(decoded.warning)$('syncInfo').textContent=decoded.warning;
    status('已导入原生 TeX Live 2026 PDF（工程摘要匹配，未在浏览器重新编译）'+(result.status==='review'||!quality.reusable?'；日志待人工核验。':'。'));
-   $('nativeInfo').textContent='原生结果已匹配当前工程。'+(result.classicPipelineVerified?'LaTeX → DVI → PostScript → PDF 链路已核验。':'')+(p.engine==='latex-dvips'?'传统流程仅保留原始 SyncTeX，不启用双向定位。':result.hasSync?'原始 SyncTeX 保留在结果 ZIP；仅对匹配源码和受支持坐标提供近似双向定位。':'本次未返回 SyncTeX。')+(result.auxiliaryInfo?' 构建辅助记录 '+result.auxiliaryInfo.files+' 个文件，省略 '+result.auxiliaryInfo.omitted+' 个；仅供检查，不可作为编译输入。':'')+' 此 PDF 不进入 WASM 编译缓存。';
+   $('nativeInfo').textContent='原生结果已匹配当前工程。'+(result.classicPipelineVerified?'LaTeX → DVI → PostScript → PDF 链路已核验。':'')+(result.mintedEnabled?(result.mintedVerified?'Minted 受限高亮及新缓存已核验。':'Minted 未取得默认新高亮缓存，需人工核验。'):'')+(p.engine==='latex-dvips'?'传统流程仅保留原始 SyncTeX，不启用双向定位。':result.hasSync?'原始 SyncTeX 保留在结果 ZIP；仅对匹配源码和受支持坐标提供近似双向定位。':'本次未返回 SyncTeX。')+(result.auxiliaryInfo?' 构建辅助记录 '+result.auxiliaryInfo.files+' 个文件，省略 '+result.auxiliaryInfo.omitted+' 个；仅供检查，不可作为编译输入。':'')+' 此 PDF 不进入 WASM 编译缓存。';
   }else{status('已导入原生编译失败记录：'+result.status+'，退出码 '+result.exitCode+'。');$('nativeInfo').textContent='原生失败记录已匹配当前工程；请核对日志后重新编译。'}
 }
 $('nativeImport').onchange=async()=>{

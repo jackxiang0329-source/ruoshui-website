@@ -7,7 +7,7 @@ import stat
 import tempfile
 import unittest
 import zipfile
-from native_job import unpack_project, safe_path, read_regular, job_environment, project_fingerprint, graphics_plan, validate_graphic, tds_file, configure_project_texmf, read_build_spec, index_options, auxiliary_record, glossary_preflight, glossary_inputs, glossary_outputs, classic_pipeline_options, classic_pipeline_verified
+from native_job import unpack_project, safe_path, read_regular, job_environment, project_fingerprint, graphics_plan, validate_graphic, tds_file, configure_project_texmf, read_build_spec, index_options, auxiliary_record, glossary_preflight, glossary_inputs, glossary_outputs, classic_pipeline_options, classic_pipeline_verified, minted_reserved, minted_options, minted_verified
 
 def bundle(entries):
     out = io.BytesIO()
@@ -181,6 +181,49 @@ class JobTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     read_build_spec(root)
             manifest.write_text('{"schema":1,"index":"makeindex","index":"xindy-english"}', encoding="utf-8")
+            with self.assertRaises(ValueError):
+                read_build_spec(root)
+
+    def test_minted_policy(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = pathlib.Path(d)
+            main = root / "main.tex"
+            main.write_text("source", encoding="utf-8")
+            env = {}
+            self.assertEqual(minted_options(root, main, "pdflatex", False, env), ["-no-shell-escape"])
+            self.assertEqual(env, {})
+            for name in (".latexminted_config", "texmf/.latexminted_config",
+                         "_minted/x.highlight.minted", "main.data.minted"):
+                self.assertTrue(minted_reserved(name))
+            self.assertFalse(minted_reserved("sample.py"))
+            with self.assertRaises(ValueError):
+                minted_options(root, main, "lualatex", True, env)
+            for name in (".latexminted_config", "_minted", "old.highlight.minted"):
+                p = root / name
+                p.touch()
+                with self.assertRaises(ValueError):
+                    minted_options(root, main, "pdflatex", True, env)
+                p.unlink()
+            with patch("native_job.subprocess.run") as run:
+                run.return_value.stdout = b"latexminted\n"
+                self.assertEqual(minted_options(root, main, "xelatex", True, env), ["-shell-restricted"])
+                self.assertEqual(env["shell_escape_commands"], "latexminted")
+                self.assertIn("--progname=xelatex", run.call_args.args[0])
+                run.return_value.stdout = b"latexminted,kpsewhich\n"
+                with self.assertRaises(RuntimeError):
+                    minted_options(root, main, "xelatex", True, env)
+            log = b"runsystem(latexminted config ...)...executed safely (allowed)."
+            self.assertFalse(minted_verified(main, log))
+            cache = root / "_minted"
+            cache.mkdir()
+            (cache / "a.highlight.minted").write_bytes(b"highlight")
+            self.assertTrue(minted_verified(main, log))
+            self.assertFalse(minted_verified(main, b"no minted call"))
+            manifest = root / "rhmath-native-build.json"
+            self.assertFalse(read_build_spec(root)["minted"])
+            manifest.write_text('{"schema":1,"minted":true}', encoding="ascii")
+            self.assertTrue(read_build_spec(root)["minted"])
+            manifest.write_text('{"schema":1,"minted":"yes"}', encoding="ascii")
             with self.assertRaises(ValueError):
                 read_build_spec(root)
 

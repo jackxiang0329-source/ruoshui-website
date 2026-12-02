@@ -52,6 +52,8 @@ export function validateNativeResult(entries,expected){
  if(r.projectSha256!==expected.projectSha256||r.engine!==expected.engine||r.main!==expected.main)throw Error('原生结果与当前工程内容、主文件或引擎不一致；请重新编译当前工程。');
  if(!r.versions||!['pdflatex','xelatex','lualatex'].every(x=>typeof r.versions[x]==='string'&&/\bTeX Live 2026\b/.test(r.versions[x])))throw Error('原生结果未声明完整的 TeX Live 2026 引擎版本。');
  const pdf=files.get('main.pdf'),success=['compiled','review'].includes(r.status);
+ if(expected.minted===true&&r.mintedEnabled!==true||r.mintedVerified===true&&r.mintedEnabled!==true||r.mintedEnabled===true&&typeof r.mintedVerified!=='boolean')throw Error('原生 Minted 结果与构建配置不一致。');
+ if(r.mintedEnabled===true&&r.status==='compiled'&&(r.mintedVerified!==true||typeof r.versions.latexminted!=='string'||!r.versions.latexminted.trim()))throw Error('原生 Minted 成功结果缺少实编证据。');
  if(success){
   if(r.engine==='latex-dvips'&&(r.classicPipelineVerified!==true||!['latex','dvips'].every(x=>typeof r.versions[x]==='string'&&/\bTeX Live 2026\b/.test(r.versions[x]))||typeof r.versions.gs!=='string'||!r.versions.gs.trim()))throw Error('传统 DVI/PostScript 构建链缺少实编证据。');
   if(r.exitCode!==0||!pdf||r.pdfBytes!==pdf.length||pdf.length<100||String.fromCharCode(...pdf.subarray(0,5))!=='%PDF-'||!/%%EOF\s*$/.test(String.fromCharCode(...pdf.subarray(-2048))))throw Error('原生 PDF 长度或结构无效。');
@@ -61,7 +63,7 @@ export function validateNativeResult(entries,expected){
  if(info!==undefined&&(!info||!Number.isSafeInteger(info.files)||info.files<0||info.files>256||!Number.isSafeInteger(info.bytes)||info.bytes<0||info.bytes>8*MiB||!Number.isSafeInteger(info.omitted)||info.omitted<0||Boolean(info.files)!==Boolean(auxiliary)))throw Error('原生辅助文件记录无效。');
  if(auxiliary&&(!success||!info))throw Error('原生辅助文件与结果状态不一致。');
  const text=name=>new TextDecoder().decode(files.get(name)||new Uint8Array());
- return {status:r.status,exitCode:r.exitCode,classicPipelineVerified:r.classicPipelineVerified===true,pdf:pdf||null,log:text('main.log'),buildLog:text('build.log'),hasSync:!!sync,sync:sync||null,auxiliary:auxiliary||null,auxiliaryInfo:info||null};
+ return {status:r.status,exitCode:r.exitCode,classicPipelineVerified:r.classicPipelineVerified===true,mintedEnabled:r.mintedEnabled===true,mintedVerified:r.mintedVerified===true,pdf:pdf||null,log:text('main.log'),buildLog:text('build.log'),hasSync:!!sync,sync:sync||null,auxiliary:auxiliary||null,auxiliaryInfo:info||null};
 }
 export async function readNativeResult(bytes,expected){
  const archive=inspectArchive(bytes,{maxArchive:124*MiB,maxBytes:121*MiB+65536,maxFiles:6,pathOf:name=>{
@@ -170,8 +172,9 @@ export function nativeGraphicRow(source){
  if(typeof source!=='string'||!graphicSource.test(source))throw Error('绘图源须为根目录 .mp/.asy/.svg/.eps 文件。');
  return {source,tool:graphicTools.get(source.split('.').at(-1))};
 }
-export function nativeBuildConfig(index,graphics,paths,main,glossaries=false){
- if(typeof glossaries!=='boolean'||!NATIVE_INDEX_MODES.includes(index)||!Array.isArray(graphics)||graphics.length>12)throw Error('原生构建配置不合法。');
+export function nativeMintedReserved(name){return name.toLowerCase().split('/').some(p=>p==='.latexminted_config'||p.startsWith('_minted')||p.endsWith('.minted'))}
+export function nativeBuildConfig(index,graphics,paths,main,glossaries=false,minted=false){
+ if(typeof glossaries!=='boolean'||typeof minted!=='boolean'||!NATIVE_INDEX_MODES.includes(index)||!Array.isArray(graphics)||graphics.length>12)throw Error('原生构建配置不合法。');
  const known=new Set(paths),lower=new Set(paths.map(x=>x.toLowerCase())),stems=new Set();
  const rows=graphics.map(row=>{
   if(!row||Object.keys(row).sort().join(',')!=='source,tool'||typeof row.source!=='string'||!graphicSource.test(row.source)||!known.has(row.source))throw Error('绘图源文件不存在或不合法。');
@@ -184,7 +187,8 @@ export function nativeBuildConfig(index,graphics,paths,main,glossaries=false){
  });
  if(index!=='makeindex'&&paths.some(x=>/\.(idx|ind|ilg)$/i.test(x)))throw Error('Xindy 模式要求先移除旧索引产物。');
  if(glossaries&&paths.some(x=>/\.(glo|gls|glg|acn|acr|alg|ist|xdy)$/i.test(x)))throw Error('术语表模式要求先移除旧术语表及生成样式。');
- return {schema:1,index,graphics:rows,...(glossaries?{glossaries:true}:{})};
+ if(minted&&paths.some(nativeMintedReserved))throw Error('Minted 模式要求先移除旧缓存和配置文件。');
+ return {schema:1,index,graphics:rows,...(glossaries?{glossaries:true}:{}),...(minted?{minted:true}:{})};
 }
 export function nativeDependencySummary(paths){
  const categories={packages:[],bibliography:[],fonts:[],graphics:[],invalid:[]};

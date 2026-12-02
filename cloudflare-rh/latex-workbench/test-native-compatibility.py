@@ -189,6 +189,23 @@ RHMathXindyMarker.
                     json.dumps({"schema": 1, "index": mode})})
 
 
+def minted_fixture():
+    tex = r"""\documentclass{article}
+\usepackage{minted}
+\begin{document}
+RHMathMintedMarker.
+\begin{minted}{python}
+print("RHMathCodeMarker")
+\end{minted}
+\inputminted{python}{sample.py}
+\immediate\write18{kpsewhich article.cls}
+\immediate\write18{echo RHMathForbiddenMarker}
+\end{document}
+"""
+    return archive({"main.tex": tex, "sample.py": 'print("RHMathExternalCodeMarker")\n',
+                    "rhmath-native-build.json": json.dumps({"schema": 1, "minted": True})})
+
+
 def glossary_fixture():
     tex = r"""\documentclass{article}
 \usepackage[acronym]{glossaries}
@@ -248,6 +265,11 @@ def compile_and_check(image, label, engine, data, tokens, pages=None):
                 assert "rhmath-private-probe.sty" in log and "rhmath-test" in log, log[-5000:]
             if label.startswith("index-"):
                 assert result["indexMode"] == label.removeprefix("index-") and result["xindyVerified"], result
+            if label.startswith("minted-"):
+                assert result["mintedEnabled"] and result["mintedVerified"], result
+                log = z.read("main.log").decode("utf-8", "replace")
+                for cmd in ("kpsewhich article.cls", "echo RHMathForbiddenMarker"):
+                    assert re.search(r"runsystem\(" + re.escape(cmd) + r"\)\.\.\.disabled \(restricted\)", log), log[-8000:]
             if label.startswith("glossary-"):
                 assert result["glossariesVerified"] and 1 <= result["glossaryRuns"] <= 3, result
             with zipfile.ZipFile(io.BytesIO(z.read("auxiliary.zip"))) as auxiliary:
@@ -335,6 +357,10 @@ def main():
         attempt("glossary-"+engine, lambda engine=engine: compile_and_check(
             image, "glossary-"+engine, engine, glossary_fixture(),
             ("RhmathGlossaryMarker", "RhmathGlossaryDefinition", "RhmathAcronymExpansion")))
+    for engine in ("pdflatex", "xelatex"):
+        attempt("minted-"+engine, lambda engine=engine: compile_and_check(
+            image, "minted-"+engine, engine, minted_fixture(),
+            ("RHMathMintedMarker", "RHMathCodeMarker", "RHMathExternalCodeMarker"), pages=1))
     attempt("1000-page-book", lambda: compile_and_check(image, "1000-page-book", "xelatex", stress_fixture(),
             ("RHMathPage001-01", "RHMathPage050-05", "RHMathPage100-10"), pages=1000))
     if failures:

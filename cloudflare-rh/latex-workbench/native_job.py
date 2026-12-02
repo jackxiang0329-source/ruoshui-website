@@ -135,7 +135,7 @@ def job_environment(root, cache):
 
 def version_audit(env, cwd):
     versions = {}
-    for cmd in ("pdflatex", "xelatex", "lualatex", "latexmk", "bibtex", "biber", "makeindex", "kpsewhich", "latex", "dvips", "gs", "inkscape"):
+    for cmd in ("pdflatex", "xelatex", "lualatex", "latexmk", "bibtex", "biber", "makeindex", "kpsewhich", "latex", "dvips", "gs", "inkscape", "latexminted"):
         if cmd == "makeindex":
             # -v is not a valid MakeIndex version option. Exercise its actual output.
             (cwd / "audit.idx").write_text("\\indexentry{RHMathAudit}{1}\n", encoding="ascii")
@@ -195,7 +195,7 @@ def read_build_spec(project):
     manifest = project / GRAPHICS_MANIFEST
     raw = read_regular(manifest, 16 * 1024)
     if raw is None:
-        return {"schema": 1, "graphics": [], "index": "makeindex", "glossaries": False}
+        return {"schema": 1, "graphics": [], "index": "makeindex", "glossaries": False, "minted": False}
     def unique_pairs(pairs):
         obj = {}
         for key, value in pairs:
@@ -205,12 +205,15 @@ def read_build_spec(project):
         return obj
     spec = json.loads(raw.decode("utf-8"), object_pairs_hook=unique_pairs)
     if (not isinstance(spec, dict) or not {"schema"} <= set(spec)
-            or set(spec) - {"schema", "graphics", "index", "glossaries"}
+            or set(spec) - {"schema", "graphics", "index", "glossaries", "minted"}
             or type(spec["schema"]) is not int or spec["schema"] != 1):
         raise ValueError("Invalid native build manifest schema")
     spec.setdefault("graphics", [])
     spec.setdefault("index", "makeindex")
     spec.setdefault("glossaries", False)
+    spec.setdefault("minted", False)
+    if type(spec["minted"]) is not bool:
+        raise ValueError("Invalid native minted option")
     if type(spec["glossaries"]) is not bool:
         raise ValueError("Invalid native glossaries option")
     if not isinstance(spec["graphics"], list) or len(spec["graphics"]) > 12:
@@ -409,6 +412,42 @@ def classic_pipeline_verified(entry, build):
                 and re.search(rb"Running ['\"]ps2pdf -dSAFER ", build))
 
 
+def minted_reserved(name):
+    parts = name.lower().split("/")
+    return any(p == ".latexminted_config" or p.startswith("_minted") or
+               p.endswith(".minted") for p in parts)
+
+
+def minted_options(project, entry, engine, enabled, env):
+    if not enabled:
+        return ["-no-shell-escape"]
+    if entry.parent != project or engine not in ("pdflatex", "xelatex"):
+        raise ValueError("Minted mode currently requires root main and pdfLaTeX or XeLaTeX")
+    if any(minted_reserved(p.relative_to(project).as_posix()) for p in project.rglob("*")):
+        raise ValueError("Remove imported minted caches and configuration before compilation")
+    env["shell_escape_commands"] = "latexminted"
+    p = subprocess.run(["kpsewhich", "--progname=" + engine, "-var-value=shell_escape_commands"],
+                       cwd=entry.parent, env=env, stdout=subprocess.PIPE,
+                       stderr=subprocess.PIPE, timeout=15, check=True)
+    if p.stdout.strip() != b"latexminted":
+        raise RuntimeError("Restricted shell allowlist could not be verified")
+    return ["-shell-restricted"]
+
+
+def minted_verified(entry, log):
+    # Default Minted 3 cache, newly created in this isolated job. Do not
+    # accept a user-supplied cache or just the existence of a successful PDF.
+    cache = entry.parent / "_minted"
+    if cache.is_symlink() or not cache.is_dir() or not log:
+        return False
+    if not re.search(rb"runsystem\(latexminted\s", log):
+        return False
+    try:
+        return any(read_regular(p, 2 * 1024 * 1024) for p in cache.glob("*.highlight.minted"))
+    except (OSError, ValueError):
+        return False
+
+
 def compile_job(data, main, engine, timeout, versions, root, env):
     project = root / "project"
     project.mkdir()
@@ -420,10 +459,11 @@ def compile_job(data, main, engine, timeout, versions, root, env):
     steps = graphics_plan(project, entry, spec)
     index_args = index_options(project, entry, spec)
     glossary_preflight(project, entry, spec["glossaries"])
-    # No host or user latexmk configuration, no shell escape, no network.
-    # Native Lua and helpers still require a container isolation boundary.
+    shell_options = minted_options(project, entry, engine, spec["minted"], env)
+    # No project latexmk rc, unrestricted shell escape or network. Minted is
+    # explicit and restricted to latexminted. Container isolation is mandatory.
     args = ["latexmk", "-norc", *index_args, *classic_pipeline_options(entry, engine), ENGINES[engine], "-interaction=nonstopmode",
-            "-halt-on-error", "-file-line-error", "-no-shell-escape",
+            "-halt-on-error", "-file-line-error", *shell_options,
             "-synctex=1", entry.name]
     capture = root / "build.log"
     # Preserve raw build.log and reserve stdout for ZIP; mirror actual output to stderr.
@@ -536,11 +576,15 @@ def compile_job(data, main, engine, timeout, versions, root, env):
             review = True
     if spec["glossaries"] and not glossary_verified:
         review = True
+    minted_ok = bool(spec["minted"] and valid and minted_verified(entry, log))
+    if spec["minted"] and not minted_ok:
+        review = True
     status = "timeout" if timed_out else "failed" if code != 0 or not valid else "review" if review else "compiled"
     aux, aux_info = auxiliary_record(project, original_paths) if valid else (None, {"files": 0, "bytes": 0, "omitted": 0})
     result = {"schema": 2, "projectSha256": fingerprint, "engine": engine, "main": main, "status": status,
               "exitCode": code, "versions": versions, "pdfBytes": len(pdf) if valid else 0,
               "classicPipelineVerified": bool(pipeline_verified),
+              "mintedEnabled": spec["minted"], "mintedVerified": minted_ok,
               "graphicsPrebuild": completed_tools, "privateTexmfFiles": texmf_count,
               "indexMode": spec["index"], "xindyVerified": index_verified, "auxiliaryRecord": aux_info,
               "glossariesEnabled": spec["glossaries"], "glossariesVerified": glossary_verified, "glossaryRuns": glossary_runs,

@@ -131,3 +131,16 @@ console.log('Native auxiliary inspection archive and bounds passed.');
 assert.equal(nativeBuildConfig('makeindex',[],[],'main.tex',true).glossaries,true);
 assert.throws(()=>nativeBuildConfig('makeindex',[],['main.gls'],'main.tex',true));
 assert.throws(()=>nativeBuildConfig('makeindex',[],[],'main.tex','yes'));
+
+
+assert.equal(nativeBuildConfig('makeindex',[],['sample.py'],'main.tex',false,true).minted,true);
+for(const name of ['_minted/a.highlight.minted','.latexminted_config','texmf/.latexminted_config','main.data.minted'])assert.throws(()=>nativeBuildConfig('makeindex',[],[name],'main.tex',false,true),/Minted/);
+assert.throws(()=>nativeBuildConfig('makeindex',[],[],'main.tex',false,'yes'));
+const mintedExpected={...expected,minted:true};
+const mintedMeta={...meta,mintedEnabled:true,mintedVerified:true,versions:{...versions,latexminted:'latexminted 0.5.0'}};
+assert.equal(validateNativeResult(result(mintedMeta),mintedExpected).mintedVerified,true);
+assert.throws(()=>validateNativeResult(result(),mintedExpected),/Minted/);
+assert.throws(()=>validateNativeResult(result({...mintedMeta,mintedVerified:false}),mintedExpected),/Minted/);
+assert.throws(()=>validateNativeResult(result({...mintedMeta,versions}),mintedExpected),/Minted/);
+assert.equal(validateNativeResult(result({...mintedMeta,status:'review',mintedVerified:false}),mintedExpected).status,'review');
+console.log('Native restricted Minted manifest and evidence gate passed.');

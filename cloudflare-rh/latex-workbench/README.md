@@ -354,3 +354,8 @@ schema 2 结果中的 main.synctex.gz 仍原样保留在结果 ZIP；网页安�
 ## SVG 与 EPS 矢量图预转换
 
 原生构建清单 graphics 新增 `svg-pdf`（Inkscape）和 `eps-pdf`（Ghostscript SAFER + EPSCrop）。网页配置按根目录 ASCII 文件扩展名确定固定工具，每行一个源文件；生成同名 PDF 后，正文可通过 `\\includegraphics{diagram.pdf}` 引用。拒绝任意参数、路径穿越、同名源冲突、主文件名冲突和已有同名 PDF，不修改原始图形。新转换输出需有 PDF 文件头与 EOF 标记；仍在非 root、无网络、只读根的独立容器内执行。不是自动解析 `\\includesvg` 或任意 shell escape。Docker 增加 Inkscape 依赖及启动版本审计。兼容性矩阵分别核对 SVG/EPS 图中文字与正文，不把存在 PDF 文件当作通过。当前真实本机验证为 Inkscape 1.4、Ghostscript 10.05.1、TeX Live 2025/dev，TeX Live 2026 镜像和公网部署待验收。
+
+
+## Minted 3 受限代码高亮（实验）
+
+原生构建清单新增布尔 `minted`，默认 false；网页可显式开启。仅根目录主文件的 pdfLaTeX / XeLaTeX 支持该模式，固定 `-shell-restricted`，通过环境与 kpsewhich 确认唯一允许的外部工具为 latexminted。拒绝导入 `_minted*`、`.minted` 缓存及 `.latexminted_config`；不允许任意命令、项目 latexmk rc 或自定义 lexer 配置。默认无 shell escape。必须在已有非 root、无网络、只读根的独立容器执行；不据此宣称适合不可信公网多租户。结果增加 mintedEnabled/mintedVerified；默认 `_minted` 中新生成的高亮文件与真实调用日志共同作为证据，未取得证据时标记 review。自定义缓存目录暂不验收。兼容性新增内嵌和外部 Python 源码高亮、PDF 文字核验与拒绝其他外部命令测试。本机 TeX Live 2025/dev、Minted 3.6.0、latexminted 0.5.0 实际验证 pdfLaTeX 26724 字节、XeLaTeX 6748 字节 PDF，均提取三个标记并生成两个高亮缓存；kpsewhich 和 echo 均被受限模式拒绝。LuaLaTeX 在本机 openin_any=p 下连普通文档亦因 luaotfload 读取 ScriptExtensions.txt 失败，保持原安全限制；该 Minted 模式未开放 LuaLaTeX。完整 2026 容器及浏览器尚未运行。
