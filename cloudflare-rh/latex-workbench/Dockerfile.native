@@ -9,7 +9,7 @@ RUN if ! command -v gs >/dev/null || ! command -v ps2pdf >/dev/null; then apt-ge
 RUN if ! command -v inkscape >/dev/null; then apt-get update && apt-get install -y --no-install-recommends inkscape && rm -rf /var/lib/apt/lists/*; fi
 # Fontconfig inspection is read-only at runtime; its directory is distinct from TEXMF.
 RUN if ! command -v fc-list >/dev/null; then apt-get update && apt-get install -y --no-install-recommends fontconfig && rm -rf /var/lib/apt/lists/*; fi
-COPY native_job.py /opt/rhmath/native_job.py
+COPY native_job.py native_seed.py native_incremental.py /opt/rhmath/
 RUN mkdir -p /work /biber-cache && chmod 1777 /work /biber-cache
 WORKDIR /work
 USER 65534:65534
