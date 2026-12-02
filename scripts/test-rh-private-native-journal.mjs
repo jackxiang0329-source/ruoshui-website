@@ -51,3 +51,25 @@ await assert.rejects(()=>withPrivateJournalLock(locks,()=>{throw Error('failed')
 assert.equal((await withPrivateJournalLock(locks,()=>true)).acquired,true);
 assert.deepEqual(await withPrivateJournalLock(null,()=>1),{acquired:true,persistent:false,value:1});
 console.log('Private task journal: validation, cross-page state, privacy, quota, corruption and exclusive lock tests passed.');
+
+const locked={...record,expected:{...record.expected,minted:true,tlpdbSha256:'d'.repeat(64)}};
+assert.deepEqual(first.write(locked,null),locked);
+assert.deepEqual(createPrivateJournal(storage).read(),locked);
+const lockedRelease={...locked,releaseOnly:true};
+assert.deepEqual(second.write(lockedRelease,locked.jobId),lockedRelease);
+assert.deepEqual(first.read(),lockedRelease);
+first.remove(locked.jobId);
+const disabled={...record,expected:{...record.expected,minted:false}};
+assert.deepEqual(first.write(disabled,null),disabled);
+assert.equal(second.read().expected.minted,false);
+first.remove(disabled.jobId);
+const chunked={...locked,upload:{sha256:'e'.repeat(64),size:1024}};
+assert.deepEqual(first.write(chunked,null),chunked);
+assert.deepEqual(second.read(),chunked);
+first.remove(chunked.jobId);
+for(const extra of [
+ {minted:'true'},{minted:0},{minted:null},{minted:true,engine:'latex-dvips'},
+ {tlpdbSha256:'bad'},{tlpdbSha256:'A'.repeat(64)},{tlpdbSha256:null},{tlpdbSha256:['d'.repeat(64)]}
+])assert.throws(()=>validatePrivateJournal({...record,expected:{...record.expected,...extra}}),/格式无效/);
+assert.deepEqual(validatePrivateJournal(record),record); // legacy schema 1 stays readable
+console.log('Private recovery preserves explicit Minted and environment lock constraints.');
