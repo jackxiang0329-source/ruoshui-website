@@ -334,6 +334,74 @@ export function nativeDependencySummary(paths){
 export function privateNativeOrigin(origin){
  return typeof origin==='string'&&/^https:\/\/[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?(?::[0-9]{1,5})?$/.test(origin)?origin:null;
 }
+export const PRIVATE_CHUNK_LIMIT=1024*1024;
+export async function probePrivateChunks(origin,fetcher,signal){
+ if(!privateNativeOrigin(origin))return false;
+ try{
+  const r=await fetcher(origin+'/rhmath-private-native/health',{cache:'no-store',credentials:'omit',redirect:'error',signal});
+  if(!r.ok||!/^application\/json(?:;|$)/i.test(r.headers.get('Content-Type')||''))return false;
+  const t=await r.text();if(t.length>1024)return false;
+  const x=JSON.parse(t);
+  return x.protocol===1&&x.mode==='private-operator'&&x.release==='2026'&&x.chunkUpload===1&&x.chunkLimit===PRIVATE_CHUNK_LIMIT&&x.archiveLimit===22*MiB;
+ }catch{return false}
+}
+export async function privateUploadMetadata(archive,hash=digest){
+ if(!(archive instanceof Uint8Array)||archive.length<22||archive.length>22*MiB)throw Error('分块 ZIP 容量无效。');
+ return {size:archive.length,sha256:await hash(archive)};
+}
+export async function privateUploadRequest(origin,fetcher,token,jobId,action,signal,meta,expected,part=null,identity=null){
+ if(!privateNativeOrigin(origin)||!/^[A-Za-z0-9_-]{32,128}$/.test(token)||!/^[a-f0-9]{32}$/.test(jobId)||
+    !['upload-start','upload-status','upload-chunk','upload-commit','upload-abort'].includes(action)||
+    !meta||!Number.isSafeInteger(meta.size)||meta.size<22||meta.size>22*MiB||!/^[a-f0-9]{64}$/.test(meta.sha256))throw Error('分块请求参数无效。');
+ const headers={'Authorization':'Bearer '+token,'X-RHMath-Job':jobId};
+ if(action==='upload-start'){
+  if(!engines.has(expected?.engine)||!/^[A-Za-z0-9_][A-Za-z0-9_.-]{0,230}\.tex$/.test(expected?.main||''))throw Error('分块编译参数无效。');
+  Object.assign(headers,{'X-RHMath-Engine':expected.engine,'X-RHMath-Main':expected.main,'X-RHMath-Upload-Size':String(meta.size),'X-RHMath-Upload-Sha256':meta.sha256});
+  if(identity!==null){if(!validNativeCacheIdentity(identity))throw Error('私有原生缓存身份无效。');headers['X-RHMath-Cache-Instance']=identity.instance;}
+ }
+ if(action==='upload-commit')headers['X-RHMath-Upload-Sha256']=meta.sha256;
+ if(action==='upload-chunk'){
+  if(!part||!(part.bytes instanceof Uint8Array)||!Number.isSafeInteger(part.offset)||part.offset<0||part.bytes.length<1||part.bytes.length>PRIVATE_CHUNK_LIMIT||part.offset+part.bytes.length>meta.size||!/^[a-f0-9]{64}$/.test(part.sha256))throw Error('分块数据无效。');
+  Object.assign(headers,{'Content-Type':'application/octet-stream','X-RHMath-Offset':String(part.offset),'X-RHMath-Chunk-Sha256':part.sha256});
+ }
+ let r;
+ try{r=await fetcher(origin+'/rhmath-private-native/'+action,{method:'POST',headers,body:action==='upload-chunk'?part.bytes:undefined,cache:'no-store',credentials:'omit',redirect:'error',signal})}
+ catch(e){throw new PrivateNativeTransportError('分块网络连接中断。',e)}
+ if(!r.ok)throw new PrivateNativeHttpError(r.status,'分块服务 HTTP '+r.status);
+ const length=r.headers.get('Content-Length')||'';
+ if(!/^application\/json(?:;|$)/i.test(r.headers.get('Content-Type')||'')||!/^[0-9]{1,4}$/.test(length)||Number(length)>1024)throw Error('分块响应格式无效。');
+ let x;try{x=await r.json()}catch(e){if(e?.name==='SyntaxError')throw Error('分块响应 JSON 无效。');throw new PrivateNativeTransportError('分块响应中断。',e)}
+ if(action==='upload-commit'){
+  if(r.status!==202||x?.status!=='accepted'||x.job!==jobId)throw Error('分块提交确认无效。');
+ }else if(action==='upload-abort'){
+  if(r.status!==200||x?.status!=='aborted'||x.job!==jobId)throw Error('分块放弃确认无效。');
+ }else if(![200,201].includes(r.status)||x?.status!=='uploading'||x.job!==jobId||x.size!==meta.size||x.sha256!==meta.sha256||x.chunkLimit!==PRIVATE_CHUNK_LIMIT||!Number.isSafeInteger(x.offset)||x.offset<0||x.offset>meta.size)throw Error('分块状态或归档身份不一致。');
+ return x;
+}
+// Start, chunk and commit are replay-safe only with the same task and bytes.
+// Resume never starts a new staging session automatically.
+export async function sendPrivateChunks(request,archive,meta,signal,{resume=false,onProgress=()=>{},onRetry=()=>{},hash=digest,delay=privateRetryDelay,timeoutSignal=ms=>AbortSignal.timeout(ms)}={}){
+ const actual=await privateUploadMetadata(archive,hash);
+ if(actual.size!==meta.size||actual.sha256!==meta.sha256)throw Error('所选 ZIP 与原上传归档不完全一致。');
+ async function call(action,part=null){
+  const backoff=[500,1000,2000,4000];
+  for(let attempt=0;;attempt++){
+   signal.throwIfAborted();
+   try{const x=await request(action,AbortSignal.any([signal,timeoutSignal(35000)]),part);signal.throwIfAborted();return x}
+   catch(e){signal.throwIfAborted();if(attempt>=backoff.length||!retryablePrivateNative(e))throw e;onRetry(action,attempt+1);await delay(backoff[attempt],signal)}
+  }
+ }
+ let state=await call(resume?'upload-status':'upload-start'),offset=state.offset;
+ onProgress(offset,meta.size);
+ while(offset<meta.size){
+  const bytes=archive.subarray(offset,Math.min(meta.size,offset+PRIVATE_CHUNK_LIMIT));
+  const end=offset+bytes.length,sha256=await hash(bytes);
+  state=await call('upload-chunk',{offset,bytes,sha256});
+  if(state.offset!==end)throw Error('服务器分块确认偏移不一致。');
+  offset=end;onProgress(offset,meta.size);
+ }
+ await call('upload-commit');
+}
 export async function probePrivateNative(origin,fetcher,signal){
  if(!privateNativeOrigin(origin))return false;
  try{
