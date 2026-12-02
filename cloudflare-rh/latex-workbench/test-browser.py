@@ -56,7 +56,10 @@ def compile_pdf(page,engine,collection="basic",tokens=(),allow_review=False):
     # Wait for task completion rather than wait the full budget for a success string on known failure.
     expect(page.locator("#compile")).to_be_enabled(timeout=950000)
     actual=page.locator("#status").inner_text()
-    assert re.fullmatch(pattern,actual), f"{engine}/{collection}: {actual}\n{page.locator('#log').inner_text()[-8000:]}"
+    if not re.fullmatch(pattern,actual):
+        log=page.locator("#log").inner_text()
+        passes=page.locator("#passInfo").inner_text()
+        raise AssertionError(f"{engine}/{collection}: {actual}\n[pass list]\n{passes[:8000]}\n[log head]\n{log[:12000]}\n[log tail]\n{log[-8000:]}")
     with page.expect_download() as d:
         page.click("#download")
     pdf=Path(d.value.path()).read_bytes()
@@ -144,7 +147,10 @@ with sync_playwright() as p:
     editor.press("Enter")
     expect(page.locator("#source")).to_have_value("\\begin{align}\n  \n\\end{align}")
     editor.fill("\\end{proof}")
-    expect(page.locator("#professionalHost .cm-lintRange-warning")).to_be_visible(timeout=5000)
+    # Verify the actual diagnostic in the lint panel, not just CSS decoration.
+    editor.press("Control+Shift+m")
+    expect(page.locator("#professionalHost .cm-panel-lint")).to_contain_text("静态提示：未在当前文件找到对应的 begin",timeout=10000)
+    editor.press("Escape")
     page.locator("#professionalHost .cm-content").fill(r"\documentclass{article}\begin{document}ProfessionalEditorMarker\end{document}")
     assert "ProfessionalEditorMarker" in page.locator("#source").input_value()
     # Project search reads the live CodeMirror buffer and selects the match in-place.

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {runnerOptions,compileOptions,progressText,syncArtifact,standardPage,previewGeometry,previewPage,resultWarnings,boundedLog,resultReport,reusableResult,passReport,resultQualityWarnings,packageEndpoint,permitsLocalCache,REMOTE_PACKAGE_PATH,probePackageService,missingResources,missingFonts,elegantAuditSummary} from './busytex-contract.mjs';
+import {runnerOptions,compileOptions,progressText,syncArtifact,standardPage,previewGeometry,previewPage,resultWarnings,boundedLog,resultReport,failureSummary,reusableResult,passReport,resultQualityWarnings,packageEndpoint,permitsLocalCache,REMOTE_PACKAGE_PATH,probePackageService,missingResources,missingFonts,elegantAuditSummary} from './busytex-contract.mjs';
 const progress=()=>{},r=runnerOptions('extra',progress);
 assert.equal(r.engineMode,'combined');assert.deepEqual(r.preloadDataPackages,['/texlyre/core/busytex/texlive-extra.js']);assert.equal(r.onDownloadProgress,progress);assert.deepEqual(r.catalogDataPackages,[]);
 assert.throws(()=>runnerOptions('../bad',progress));
@@ -169,3 +169,15 @@ assert.ok(crReport.text.includes('Output written on main.pdf'));
 assert.equal(resultWarnings('first\r[RHMath：中间日志已省略]\rlast').some(x=>x.code==='truncated'),true);
 for(const limit of [0,1,10,40,100,150])assert.ok(boundedLog('x\r\n'.repeat(200),limit).text.length<=limit);
 assert.equal(boundedLog('a\r\nb',100).text,'a\r\nb');
+
+const xdvi='xdvipdfmx:fatal: Could not open specified DVI (or XDV) file: main.xdv';
+const early='! LaTeX Error: File \x60ctexbook.cls\' not found.';
+const faultReport=failureSummary({log:xdvi,logs:[{cmd:'xelatex main.tex',exit_code:1,log:'kdebug: search\n'+early+'\n'+ 'kdebug: noise\n'.repeat(30000)},{cmd:'xdvipdfmx main.xdv',exit_code:1,log:xdvi}]});
+assert.ok(faultReport.includes('第 1 轮：xelatex main.tex'));
+assert.ok(faultReport.includes(early));
+assert.ok(faultReport.includes(xdvi));
+assert.equal(faultReport.split(xdvi).length,2);
+assert.ok(!faultReport.includes('kdebug:'));
+assert.equal(failureSummary({log:clean}), '');
+assert.ok(failureSummary({log:'ERROR - Cannot find "refs.bib"!'}).includes('refs.bib'));
+assert.ok(failureSummary({log:Array.from({length:100},(_,i)=>'! '+i+' '+ 'a'.repeat(2000)).join('\n')}).length<8000);

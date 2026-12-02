@@ -100,6 +100,34 @@ export function resultReport(result){
  const prefix=error.text?'[引擎返回错误]\n'+error.text+'\n\n[TeX 日志]\n':'';
  return {log:log.text,download:prefix+log.text,preview:prefix+(preview.text||'引擎未返回日志。'),truncated:log.truncated||error.truncated,previewTruncated:preview.truncated};
 }
+
+// Preserve actual diagnostics before long kpathsea traces drown out the first fault.
+// This is a display summary, never synthetic TeX output or a replacement for pass logs.
+export function failureSummary(result){
+ const entries=Array.isArray(result?.logs)?result.logs.slice(0,64):[];
+ const sections=[],seen=new Set();
+ const important=/^\s*(?:!\s*\S|(?:Package|Class|LaTeX|fontspec)[^\r\n]{0,150}Error:|[^:\r\n]{1,240}:\d+:\s*(?:LaTeX Error:|Package [^\r\n]+ Error:|Undefined control sequence|Emergency stop|Fatal error|Missing [^\r\n]+ inserted)|(?:x?dvipdfmx|biber|bibtex|makeindex|luahbtex|xetex|pdftex):\s*(?:fatal|error)|ERROR\s+-|Missing character:|Emergency stop|Fatal error|No output PDF file written|I couldn't open (?:database|style) file|I can't find file)/i;
+ let total=0;
+ for(const [i,entry] of [...entries,{cmd:'汇总日志',log:result?.log}].entries()){
+  if(typeof entry?.log!=='string'||!entry.log.trim()||total>=48)continue;
+  const matches=[];
+  // Match line-by-line without splitting a potentially huge log into an array.
+  for(const row of boundedLog(entry.log).text.matchAll(/[^\r\n]+/g)){
+   const line=row[0].trim();
+   if(!important.test(line))continue;
+   const clipped=line.slice(0,600);
+   if(seen.has(clipped))continue;
+   seen.add(clipped);matches.push(clipped);total++;
+   if(matches.length>=12||total>=48)break;
+  }
+  if(matches.length){
+   const cmd=String(entry.cmd||'未知命令').replace(/[\r\n\t]+/g,' ').slice(0,240);
+   sections.push('['+(i<entries.length?'第 '+(i+1)+' 轮：':'')+cmd+']\n'+matches.join('\n'));
+  }
+ }
+ return sections.join('\n\n');
+}
+
 export function resultWarnings(log,error=''){
  const bounded=boundedLog(log),text=bounded.text;
  const rules=[

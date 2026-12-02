@@ -8,7 +8,7 @@ import {loadProject,saveProject,clearProject,revisionOf,autoPreference,hasUnsave
 import "./style.css";
 import {searchProject,isProjectTextPath,planProjectReplacement} from "./project-search.mjs";
 import {bindSyncView} from "./sync-view.js";
-import {runnerOptions,compileOptions,progressText,syncArtifact,resultQualityWarnings,passReport,resultReport,reusableResult,permitsLocalCache,probePackageService} from "./busytex-contract.mjs";
+import {runnerOptions,compileOptions,progressText,syncArtifact,resultQualityWarnings,passReport,resultReport,failureSummary,reusableResult,permitsLocalCache,probePackageService} from "./busytex-contract.mjs";
 import {rememberResult,cachedResult,lastFullPdf,idleScheduler,needsFollowup,phaseDeadline,compileFailure,COMPILE_MS,auxSeed,auxResultOK,retainAux,trialAux,applyTrialAux,recommendChangedChapter,warmKey,warmPool} from "./compile-session.mjs";
 const $=id=>document.getElementById(id),enc=new TextEncoder(),dec=new TextDecoder();
 $("compileBudget").textContent=String(COMPILE_MS/60000);
@@ -248,10 +248,11 @@ function terminate(runner){try{runner?.terminate()}catch{}}
 function abortJob(current,message){if(!current||current.cancelled)return;current.cancelled=true;current.deadline?.stop();current.probe?.abort();terminate(current.runner);current.reject(Error(message))}
 $("cancel").onclick=()=>{auto.cancel();$("autoCompile").checked=false;$("compileInfo").textContent="已停止并关闭自动编译。";abortJob(job,"已停止编译")};
 function publishResult(result,plan,reused=false,chapter="",auxUsed=false){
- const report=resultReport(result),log=report.log,passes=passReport(result.logs);
+ const report=resultReport(result),log=report.log,passes=passReport(result.logs),faults=failureSummary(result);
+ const summary=faults?"[实际错误摘要（按返回轮次）]\n"+faults+"\n\n":"";
  $("passInfo").textContent=reused?(result.passSummary||"缓存未包含逐轮记录。"):(passes.text||"引擎未返回逐轮记录。");
- $("log").textContent=(report.truncated?"日志或错误信息过长，下载亦为节选。\n":report.previewTruncated?"页面显示日志首尾，下载获取完整保留日志。\n":"")+report.preview;
- if(report.download||passes.text)blobLink("logDownload",report.download+(passes.text?"\n\n[编译轮次]\n"+passes.text:""),"text/plain;charset=utf-8");renderDiagnostics(log,plan,result.logs);
+ $("log").textContent=(report.truncated?"日志或错误信息过长，下载亦为节选。\n":report.previewTruncated?"页面显示日志首尾，下载获取完整保留日志。\n":"")+summary+report.preview;
+ if(report.download||passes.text||summary)blobLink("logDownload",summary+report.download+(passes.text?"\n\n[编译轮次]\n"+passes.text:""),"text/plain;charset=utf-8");renderDiagnostics(log,plan,result.logs);
  const warnings=resultQualityWarnings(result);
  for(const warning of warnings){const li=document.createElement("li");li.textContent=warning.message;$("warningList").append(li)}
  if(!pdfOK(result)){const missing=warnings.filter(w=>w.code==="missing-resource"),fonts=warnings.filter(w=>w.code==="missing-font");$("compileInfo").textContent=missing.length||fonts.length?"检测到 "+missing.length+" 个缺失文件、"+fonts.length+" 个缺失字体；请查看编译警告，不自动替换字体或安装宏包。":"编译未生成有效 PDF；请查看实际引擎日志。";throw Error("编译失败，退出码："+(result?.exitCode??"未知")+"；请检查日志")}
