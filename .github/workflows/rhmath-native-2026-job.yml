@@ -93,6 +93,7 @@ jobs:
           print(r)
           assert r['mode'] == 'experimental-only' and r['changed'] == ['chapters/two.tex']
           assert r['seededFiles'] >= 4 and r['seededBytes'] > 0
+          assert r['comparisonPassed'] and not r['blockers']
           assert r['sameEditedInput'] and r['sameExtractedText'] and r['sameSelectedAux']
           assert r['visual']['sameRaster'] and r['visual']['differentPages'] == 0
           assert r['visual']['warm'] == r['visual']['clean'] and r['visual']['warm']['pages'] > 0
@@ -109,6 +110,7 @@ jobs:
           print(r)
           assert r['changed'] == ['chapters/ch099.tex']
           assert r['seededFiles'] >= 102
+          assert r['comparisonPassed'] and not r['blockers']
           assert r['sameEditedInput'] and r['sameExtractedText'] and r['sameSelectedAux']
           assert r['visual']['sameRaster'] and r['visual']['differentPages'] == 0
           assert r['visual']['warm'] == r['visual']['clean'] and r['visual']['warm']['pages'] > 0
@@ -129,6 +131,7 @@ jobs:
               r = json.load(open('/tmp/rhmath-matrix-'+case+'.json'))
               print(case, r, flush=True)
               assert r['changed'] == ['chapters/second.tex'], case
+              assert r['comparisonPassed'] and not r['blockers'], case
               assert r['sameEditedInput'] and r['sameExtractedText'] and r['sameSelectedAux'], case
               assert r['visual']['sameRaster'] and r['visual']['differentPages'] == 0, case
               assert r['visual']['warm'] == r['visual']['clean'], case
