@@ -55,3 +55,22 @@ export function saveLargeDraft(snapshot,expected){
 export function deleteLargeDraft(expected){
  return transact('readwrite',(store,current)=>{checkLargeRevision(current,expected);store.delete(KEY);return null});
 }
+
+/** Debounced opt-in checkpoint scheduler. Busy/dirty state is checked again
+ * at execution; callers re-arm on unlock/apply, never retry a failed write. */
+export function createLargeAutosave({eligible,save,delay=5000,setTimer=setTimeout,clearTimer=clearTimeout}){
+ let timer=null,generation=0;
+ function cancel(){generation++;if(timer!==null){clearTimer(timer);timer=null}}
+ function schedule(){
+  cancel();
+  if(!eligible())return false;
+  const current=generation;
+  timer=setTimer(()=>{
+   if(current!==generation)return;
+   timer=null;
+   if(eligible())void save();
+  },delay);
+  return true;
+ }
+ return {cancel,schedule};
+}
