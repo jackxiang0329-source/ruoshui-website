@@ -359,3 +359,8 @@ schema 2 结果中的 main.synctex.gz 仍原样保留在结果 ZIP；网页安�
 ## Minted 3 受限代码高亮（实验）
 
 原生构建清单新增布尔 `minted`，默认 false；网页可显式开启。仅根目录主文件的 pdfLaTeX / XeLaTeX 支持该模式，固定 `-shell-restricted`，通过环境与 kpsewhich 确认唯一允许的外部工具为 latexminted。拒绝导入 `_minted*`、`.minted` 缓存及 `.latexminted_config`；不允许任意命令、项目 latexmk rc 或自定义 lexer 配置。默认无 shell escape。必须在已有非 root、无网络、只读根的独立容器执行；不据此宣称适合不可信公网多租户。结果增加 mintedEnabled/mintedVerified；默认 `_minted` 中新生成的高亮文件与真实调用日志共同作为证据，未取得证据时标记 review。自定义缓存目录暂不验收。兼容性新增内嵌和外部 Python 源码高亮、PDF 文字核验与拒绝其他外部命令测试。本机 TeX Live 2025/dev、Minted 3.6.0、latexminted 0.5.0 实际验证 pdfLaTeX 26724 字节、XeLaTeX 6748 字节 PDF，均提取三个标记并生成两个高亮缓存；kpsewhich 和 echo 均被受限模式拒绝。LuaLaTeX 在本机 openin_any=p 下连普通文档亦因 luaotfload 读取 ScriptExtensions.txt 失败，保持原安全限制；该 Minted 模式未开放 LuaLaTeX。完整 2026 容器及浏览器尚未运行。
+
+
+## LuaLaTeX 字体冷启动与 Minted 三引擎兼容
+
+本机 TeX Live 2025/dev 复现：`openin_any=p` 时 luaotfload multiscript 通过绝对路径读取已安装的 ScriptExtensions.txt 失败。仅原生 LuaLaTeX 改用 `openin_any=r`，其他引擎维持 p，全部保留 `openout_any=p`；启动前通过对应 progname 的 kpsewhich 核对两个值。r 允许读取容器内可见绝对路径，不是保密沙箱；只能用于无宿主机挂载、无秘密、无网络的独立容器，不可据此开放公网不可信多租户。结果记录 fileReadPolicy/fileWritePolicy，旧结果缺省兼容但不作为新策略证据。LuaLaTeX Minted 开启仅允许 latexminted 的受限 shell，仍拒绝缓存和自定义 lexer 配置；新增真实三引擎验收及 Lua 冷字体缓存中文夹数学公式测试。2025/dev 本机新 HOME/TEXMFVAR 下实测：中文 Fandol 文档 39893 字节，pdftotext 提取中文及公式(1)，pdffonts 核验 FandolSong-Regular 嵌入；Minted Lua 7264 字节，PDF 提取内嵌及外部 Python 标记，生成两个新高亮缓存，kpsewhich/echo 均被 Lua 受限模式拒绝。2026 镜像、浏览器和生产部署仍待实测。

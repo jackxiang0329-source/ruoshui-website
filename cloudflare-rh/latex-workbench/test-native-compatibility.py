@@ -189,6 +189,17 @@ RHMathXindyMarker.
                     json.dumps({"schema": 1, "index": mode})})
 
 
+def lua_font_fixture():
+    return archive({"main.tex": r"""\documentclass[UTF8,fontset=fandol]{ctexart}
+\usepackage{amsmath,fontspec}
+\begin{document}
+中文数学字体验收 RHMathLuaFontMarker
+\begin{equation}\label{eq:one}\int_0^1 x^2\,dx=\frac13\end{equation}
+公式\eqref{eq:one}。
+\end{document}
+"""})
+
+
 def minted_fixture():
     tex = r"""\documentclass{article}
 \usepackage{minted}
@@ -269,7 +280,10 @@ def compile_and_check(image, label, engine, data, tokens, pages=None):
                 assert result["mintedEnabled"] and result["mintedVerified"], result
                 log = z.read("main.log").decode("utf-8", "replace")
                 for cmd in ("kpsewhich article.cls", "echo RHMathForbiddenMarker"):
-                    assert re.search(r"runsystem\(" + re.escape(cmd) + r"\)\.\.\.disabled \(restricted\)", log), log[-8000:]
+                    compact = re.sub(r"\s+", "", log)
+                    command = re.sub(r"\s+", "", cmd)
+                    assert ("runsystem(" + command + ")...disabled(restricted)" in compact or
+                            "runsystem(" + command + ")...(Commandexecutiondisabledviashell_escape='p')" in compact), log[-8000:]
             if label.startswith("glossary-"):
                 assert result["glossariesVerified"] and 1 <= result["glossaryRuns"] <= 3, result
             with zipfile.ZipFile(io.BytesIO(z.read("auxiliary.zip"))) as auxiliary:
@@ -357,10 +371,12 @@ def main():
         attempt("glossary-"+engine, lambda engine=engine: compile_and_check(
             image, "glossary-"+engine, engine, glossary_fixture(),
             ("RhmathGlossaryMarker", "RhmathGlossaryDefinition", "RhmathAcronymExpansion")))
-    for engine in ("pdflatex", "xelatex"):
+    for engine in ("pdflatex", "xelatex", "lualatex"):
         attempt("minted-"+engine, lambda engine=engine: compile_and_check(
             image, "minted-"+engine, engine, minted_fixture(),
             ("RHMathMintedMarker", "RHMathCodeMarker", "RHMathExternalCodeMarker"), pages=1))
+    attempt("lua-font-cold-cache", lambda: compile_and_check(image, "lua-font-cold-cache", "lualatex",
+            lua_font_fixture(), ("中文数学字体验收", "RHMathLuaFontMarker"), pages=1))
     attempt("1000-page-book", lambda: compile_and_check(image, "1000-page-book", "xelatex", stress_fixture(),
             ("RHMathPage001-01", "RHMathPage050-05", "RHMathPage100-10"), pages=1000))
     if failures:

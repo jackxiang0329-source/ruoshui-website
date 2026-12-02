@@ -548,7 +548,7 @@ async function nativeSnapshot(){
  const manifest=entries.find(([name])=>name===NATIVE_MANIFEST)?.[1];
  let minted=false;
  if(manifest){if(manifest.length>16384)throw Error('构建清单超过 16 KiB。');const spec=JSON.parse(decoder.decode(manifest));if(spec?.minted!==undefined&&typeof spec.minted!=='boolean')throw Error('Minted 构建选项必须为布尔值。');minted=spec?.minted===true;}
- if(minted){if(!['pdflatex','xelatex'].includes(p.engine))throw Error('原生 Minted 暂支持 pdfLaTeX / XeLaTeX，请明确选择。');nativeBuildConfig('makeindex',[],entries.map(([name])=>name),p.name,false,true);}
+ if(minted){if(!['pdflatex','xelatex','lualatex'].includes(p.engine))throw Error('原生 Minted 支持 pdfLaTeX / XeLaTeX / LuaLaTeX，请明确选择。');nativeBuildConfig('makeindex',[],entries.map(([name])=>name),p.name,false,true);}
  const projectSha256=await nativeFingerprint(entries);
  return {p,entries,expected:{main:p.name,engine:p.engine,projectSha256,minted}};
 }
@@ -574,7 +574,7 @@ function publishNativeResult(result,p,decoded={raw:null,warning:''}){
    if(p.engine==='latex-dvips')$('syncInfo').textContent='传统 DVI/PostScript 流程的坐标未经 PDF 验证，暂不启用双向定位；原始 SyncTeX 保留在结果 ZIP。';
    else if(decoded.warning)$('syncInfo').textContent=decoded.warning;
    status('已导入原生 TeX Live 2026 PDF（工程摘要匹配，未在浏览器重新编译）'+(result.status==='review'||!quality.reusable?'；日志待人工核验。':'。'));
-   $('nativeInfo').textContent='原生结果已匹配当前工程。'+(result.classicPipelineVerified?'LaTeX → DVI → PostScript → PDF 链路已核验。':'')+(result.mintedEnabled?(result.mintedVerified?'Minted 受限高亮及新缓存已核验。':'Minted 未取得默认新高亮缓存，需人工核验。'):'')+(p.engine==='latex-dvips'?'传统流程仅保留原始 SyncTeX，不启用双向定位。':result.hasSync?'原始 SyncTeX 保留在结果 ZIP；仅对匹配源码和受支持坐标提供近似双向定位。':'本次未返回 SyncTeX。')+(result.auxiliaryInfo?' 构建辅助记录 '+result.auxiliaryInfo.files+' 个文件，省略 '+result.auxiliaryInfo.omitted+' 个；仅供检查，不可作为编译输入。':'')+' 此 PDF 不进入 WASM 编译缓存。';
+   $('nativeInfo').textContent='原生结果已匹配当前工程。'+(result.fileReadPolicy==='r'?'LuaLaTeX 已启用隔离容器内字体绝对路径读取兼容策略。':'')+(result.classicPipelineVerified?'LaTeX → DVI → PostScript → PDF 链路已核验。':'')+(result.mintedEnabled?(result.mintedVerified?'Minted 受限高亮及新缓存已核验。':'Minted 未取得默认新高亮缓存，需人工核验。'):'')+(p.engine==='latex-dvips'?'传统流程仅保留原始 SyncTeX，不启用双向定位。':result.hasSync?'原始 SyncTeX 保留在结果 ZIP；仅对匹配源码和受支持坐标提供近似双向定位。':'本次未返回 SyncTeX。')+(result.auxiliaryInfo?' 构建辅助记录 '+result.auxiliaryInfo.files+' 个文件，省略 '+result.auxiliaryInfo.omitted+' 个；仅供检查，不可作为编译输入。':'')+' 此 PDF 不进入 WASM 编译缓存。';
   }else{status('已导入原生编译失败记录：'+result.status+'，退出码 '+result.exitCode+'。');$('nativeInfo').textContent='原生失败记录已匹配当前工程；请核对日志后重新编译。'}
 }
 $('nativeImport').onchange=async()=>{

@@ -1,13 +1,14 @@
 """Pure ZIP validation tests; these do not invoke the native compiler."""
 import io
 import os
+import subprocess
 from unittest.mock import patch
 import pathlib
 import stat
 import tempfile
 import unittest
 import zipfile
-from native_job import unpack_project, safe_path, read_regular, job_environment, project_fingerprint, graphics_plan, validate_graphic, tds_file, configure_project_texmf, read_build_spec, index_options, auxiliary_record, glossary_preflight, glossary_inputs, glossary_outputs, classic_pipeline_options, classic_pipeline_verified, minted_reserved, minted_options, minted_verified
+from native_job import unpack_project, safe_path, read_regular, job_environment, project_fingerprint, graphics_plan, validate_graphic, tds_file, configure_project_texmf, read_build_spec, index_options, auxiliary_record, glossary_preflight, glossary_inputs, glossary_outputs, classic_pipeline_options, classic_pipeline_verified, minted_reserved, minted_options, minted_verified, configure_engine_read_policy
 
 def bundle(entries):
     out = io.BytesIO()
@@ -184,6 +185,26 @@ class JobTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 read_build_spec(root)
 
+    def test_engine_read_policy(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = pathlib.Path(d)
+            for engine in ("pdflatex", "xelatex", "lualatex", "latex-dvips"):
+                env = {"openin_any": "a", "openout_any": "a"}
+                expected = "r" if engine == "lualatex" else "p"
+                with patch("native_job.subprocess.run") as run:
+                    def query(args, **kwargs):
+                        key = args[-1].split("=")[-1]
+                        return subprocess.CompletedProcess(args, 0, stdout=(kwargs["env"][key] + "\n").encode("ascii"))
+                    run.side_effect = query
+                    self.assertEqual(configure_engine_read_policy(engine, root, env), expected)
+                    self.assertEqual(env["openin_any"], expected)
+                    self.assertEqual(env["openout_any"], "p")
+                    self.assertEqual(run.call_count, 2)
+                with patch("native_job.subprocess.run") as run:
+                    run.return_value.stdout = b"a"
+                    with self.assertRaises(RuntimeError):
+                        configure_engine_read_policy(engine, root, env)
+
     def test_minted_policy(self):
         with tempfile.TemporaryDirectory() as d:
             root = pathlib.Path(d)
@@ -197,7 +218,7 @@ class JobTests(unittest.TestCase):
                 self.assertTrue(minted_reserved(name))
             self.assertFalse(minted_reserved("sample.py"))
             with self.assertRaises(ValueError):
-                minted_options(root, main, "lualatex", True, env)
+                minted_options(root, main, "latex-dvips", True, env)
             for name in (".latexminted_config", "_minted", "old.highlight.minted"):
                 p = root / name
                 p.touch()

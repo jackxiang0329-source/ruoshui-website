@@ -144,3 +144,15 @@ assert.throws(()=>validateNativeResult(result({...mintedMeta,mintedVerified:fals
 assert.throws(()=>validateNativeResult(result({...mintedMeta,versions}),mintedExpected),/Minted/);
 assert.equal(validateNativeResult(result({...mintedMeta,status:'review',mintedVerified:false}),mintedExpected).status,'review');
 console.log('Native restricted Minted manifest and evidence gate passed.');
+
+
+for(const engine of ['pdflatex','xelatex','lualatex','latex-dvips']){
+ const policy=engine==='lualatex'?'r':'p';
+ const e={...expected,engine};
+ const m={...meta,engine,fileReadPolicy:policy,fileWritePolicy:'p'};
+ if(engine==='latex-dvips')continue; // classic chain has additional version/verification gates
+ assert.equal(validateNativeResult(result(m),e).fileReadPolicy,policy);
+ assert.throws(()=>validateNativeResult(result({...m,fileReadPolicy:'a'}),e),/访问策略/);
+ assert.throws(()=>validateNativeResult(result({...m,fileWritePolicy:'a'}),e),/访问策略/);
+}
+console.log('Native engine file policy validation passed.');

@@ -52,6 +52,7 @@ export function validateNativeResult(entries,expected){
  if(r.projectSha256!==expected.projectSha256||r.engine!==expected.engine||r.main!==expected.main)throw Error('原生结果与当前工程内容、主文件或引擎不一致；请重新编译当前工程。');
  if(!r.versions||!['pdflatex','xelatex','lualatex'].every(x=>typeof r.versions[x]==='string'&&/\bTeX Live 2026\b/.test(r.versions[x])))throw Error('原生结果未声明完整的 TeX Live 2026 引擎版本。');
  const pdf=files.get('main.pdf'),success=['compiled','review'].includes(r.status);
+ if(r.fileReadPolicy!==undefined||r.fileWritePolicy!==undefined){if(r.fileReadPolicy!==(r.engine==='lualatex'?'r':'p')||r.fileWritePolicy!=='p')throw Error('原生文件访问策略与引擎不一致。');}
  if(expected.minted===true&&r.mintedEnabled!==true||r.mintedVerified===true&&r.mintedEnabled!==true||r.mintedEnabled===true&&typeof r.mintedVerified!=='boolean')throw Error('原生 Minted 结果与构建配置不一致。');
  if(r.mintedEnabled===true&&r.status==='compiled'&&(r.mintedVerified!==true||typeof r.versions.latexminted!=='string'||!r.versions.latexminted.trim()))throw Error('原生 Minted 成功结果缺少实编证据。');
  if(success){
@@ -63,7 +64,7 @@ export function validateNativeResult(entries,expected){
  if(info!==undefined&&(!info||!Number.isSafeInteger(info.files)||info.files<0||info.files>256||!Number.isSafeInteger(info.bytes)||info.bytes<0||info.bytes>8*MiB||!Number.isSafeInteger(info.omitted)||info.omitted<0||Boolean(info.files)!==Boolean(auxiliary)))throw Error('原生辅助文件记录无效。');
  if(auxiliary&&(!success||!info))throw Error('原生辅助文件与结果状态不一致。');
  const text=name=>new TextDecoder().decode(files.get(name)||new Uint8Array());
- return {status:r.status,exitCode:r.exitCode,classicPipelineVerified:r.classicPipelineVerified===true,mintedEnabled:r.mintedEnabled===true,mintedVerified:r.mintedVerified===true,pdf:pdf||null,log:text('main.log'),buildLog:text('build.log'),hasSync:!!sync,sync:sync||null,auxiliary:auxiliary||null,auxiliaryInfo:info||null};
+ return {status:r.status,exitCode:r.exitCode,classicPipelineVerified:r.classicPipelineVerified===true,fileReadPolicy:r.fileReadPolicy??null,mintedEnabled:r.mintedEnabled===true,mintedVerified:r.mintedVerified===true,pdf:pdf||null,log:text('main.log'),buildLog:text('build.log'),hasSync:!!sync,sync:sync||null,auxiliary:auxiliary||null,auxiliaryInfo:info||null};
 }
 export async function readNativeResult(bytes,expected){
  const archive=inspectArchive(bytes,{maxArchive:124*MiB,maxBytes:121*MiB+65536,maxFiles:6,pathOf:name=>{

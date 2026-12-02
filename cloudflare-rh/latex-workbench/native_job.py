@@ -418,11 +418,29 @@ def minted_reserved(name):
                p.endswith(".minted") for p in parts)
 
 
+def configure_engine_read_policy(engine, cwd, env):
+    """Lua font loading opens absolute installed resource paths.
+    Only inside a disposable container with no host mounts or secrets.
+    This is not a security boundary for public multi-tenant execution.
+    """
+    policy = "r" if engine == "lualatex" else "p"
+    env["openin_any"] = policy
+    env["openout_any"] = "p"
+    prog = "latex" if engine == "latex-dvips" else engine
+    for key, value in (("openin_any", policy), ("openout_any", "p")):
+        p = subprocess.run(["kpsewhich", "--progname=" + prog, "-var-value=" + key],
+                           cwd=cwd, env=env, stdout=subprocess.PIPE,
+                           stderr=subprocess.PIPE, timeout=15, check=True)
+        if p.stdout.strip() != value.encode("ascii"):
+            raise RuntimeError("Native TeX file policy could not be verified: " + key)
+    return policy
+
+
 def minted_options(project, entry, engine, enabled, env):
     if not enabled:
         return ["-no-shell-escape"]
-    if entry.parent != project or engine not in ("pdflatex", "xelatex"):
-        raise ValueError("Minted mode currently requires root main and pdfLaTeX or XeLaTeX")
+    if entry.parent != project or engine not in ("pdflatex", "xelatex", "lualatex"):
+        raise ValueError("Minted mode requires root main and pdfLaTeX, XeLaTeX or LuaLaTeX")
     if any(minted_reserved(p.relative_to(project).as_posix()) for p in project.rglob("*")):
         raise ValueError("Remove imported minted caches and configuration before compilation")
     env["shell_escape_commands"] = "latexminted"
@@ -459,6 +477,7 @@ def compile_job(data, main, engine, timeout, versions, root, env):
     steps = graphics_plan(project, entry, spec)
     index_args = index_options(project, entry, spec)
     glossary_preflight(project, entry, spec["glossaries"])
+    read_policy = configure_engine_read_policy(engine, entry.parent, env)
     shell_options = minted_options(project, entry, engine, spec["minted"], env)
     # No project latexmk rc, unrestricted shell escape or network. Minted is
     # explicit and restricted to latexminted. Container isolation is mandatory.
@@ -585,6 +604,7 @@ def compile_job(data, main, engine, timeout, versions, root, env):
               "exitCode": code, "versions": versions, "pdfBytes": len(pdf) if valid else 0,
               "classicPipelineVerified": bool(pipeline_verified),
               "mintedEnabled": spec["minted"], "mintedVerified": minted_ok,
+              "fileReadPolicy": read_policy, "fileWritePolicy": "p",
               "graphicsPrebuild": completed_tools, "privateTexmfFiles": texmf_count,
               "indexMode": spec["index"], "xindyVerified": index_verified, "auxiliaryRecord": aux_info,
               "glossariesEnabled": spec["glossaries"], "glossariesVerified": glossary_verified, "glossaryRuns": glossary_runs,
