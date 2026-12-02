@@ -48,6 +48,25 @@ class BridgeTests(unittest.TestCase):
         self.assertEqual((status, content), (200, BODY))
         self.assertEqual(self.calls, [(IMAGE, "xelatex", "main.tex", BODY)])
 
+    def test_cache_identity(self):
+        import json
+        status, raw, _ = self.request("POST", "/rhmath-native/cache-identity")
+        self.assertEqual(status, 200)
+        identity = json.loads(raw)
+        self.assertEqual(identity, {"schema": 1, "instance": self.server.cache_instance,
+                                    "imageId": IMAGE})
+        self.assertEqual(self.request("POST", "/rhmath-native/cache-identity",
+                         Authorization="Bearer wrong")[0], 403)
+        self.assertEqual(self.request("POST", "/rhmath-native/cache-identity",
+                         Origin="https://evil.test")[0], 403)
+        self.assertEqual(self.request("POST", "/rhmath-native/compile",
+                         **{"X-RHMath-Cache-Instance": "b" * 32})[0], 409)
+        self.assertEqual(self.calls, [])
+        self.assertEqual(self.request("POST", "/rhmath-native/compile",
+                         **{"X-RHMath-Cache-Instance": identity["instance"]})[0], 200)
+        self.server.cleanup_failed = True
+        self.assertEqual(self.request("POST", "/rhmath-native/cache-identity")[0], 503)
+
     def test_security_rejections(self):
         for changes in [{"Host": "evil.test"}, {"Origin": "https://evil.test"},
                         {"Authorization": "Bearer wrong"}, {"Content-Type": "text/plain"},
