@@ -8,7 +8,7 @@ import {latex} from 'codemirror-lang-latex';
 import {bibtex} from 'codemirror-lang-bib';
 import {oneDark} from '@codemirror/theme-one-dark';
 import {autocompletion,snippet,completionStatus} from '@codemirror/autocomplete';
-import {linter,lintGutter} from '@codemirror/lint';
+import {linter,lintGutter,lintKeymap} from '@codemirror/lint';
 import {Prec} from '@codemirror/state';
 import {latexCompletion,MATH_SNIPPETS,environmentHints,environmentCloseEdit} from './policy.mjs';
 export function createProfessionalEditor({parent,source,path,onCompile,onSave,getCompletionIndex}){
@@ -29,7 +29,7 @@ export function createProfessionalEditor({parent,source,path,onCompile,onSave,ge
  };
  const state=EditorState.create({doc:source.value,selection:{anchor,head},extensions:[
   basicSetup,lang,EditorView.lineWrapping,editable.of(access(source.disabled)),
-  ...(lintTex?[lintGutter(),linter(editor=>environmentHints(editor.state.doc.toString()).map(x=>({from:x.from,to:x.to,severity:'warning',message:x.message})),{delay:750}),Prec.high(keymap.of([{key:'Enter',run:closeEnvironment}]))]:[]),
+  ...(lintTex?[lintGutter(),keymap.of(lintKeymap),linter(editor=>environmentHints(editor.state.doc.toString()).map(x=>({from:x.from,to:x.to,severity:'warning',message:x.message})),{delay:750}),Prec.high(keymap.of([{key:'Enter',run:closeEnvironment}]))]:[]),
   ...(/\.(tex|ltx|cls|sty|tikz)$/i.test(path)?[autocompletion({override:[context=>{
    if(context.state.readOnly||context.state.doc.length>1024*1024)return null;
    const text=context.state.doc.toString(),index=getCompletionIndex(text),match=latexCompletion(text,context.pos,index);

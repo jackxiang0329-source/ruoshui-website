@@ -147,7 +147,8 @@ with sync_playwright() as p:
     editor.press("Enter")
     expect(page.locator("#source")).to_have_value("\\begin{align}\n  \n\\end{align}")
     editor.fill("\\end{proof}")
-    # Verify the actual diagnostic in the lint panel, not just CSS decoration.
+    # The linter runs after a debounce. Wait for the warning marker before opening the panel.
+    expect(page.locator("#professionalHost .cm-lint-marker-warning")).to_be_visible(timeout=10000)
     editor.press("Control+Shift+m")
     expect(page.locator("#professionalHost .cm-panel-lint")).to_contain_text("静态提示：未在当前文件找到对应的 begin",timeout=10000)
     editor.press("Escape")
