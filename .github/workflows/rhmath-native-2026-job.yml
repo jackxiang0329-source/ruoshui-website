@@ -64,7 +64,13 @@ jobs:
           files = data['texliveFiles']
           names = {PurePosixPath(p).name for p in files}
           assert 'FandolSong-Regular.otf' in names, 'Missing Fandol font file'
-          assert 'latinmodern-math.otf' in names, 'Missing Latin Modern Math font file'
+          probes = {p['file']: p['status'] for p in data['fontProbes']}
+          assert len(probes) == 16
+          assert all(probes[name] in ('texlive', 'other-tree') for name in (
+              'FandolSong-Regular.otf', 'FandolSong-Bold.otf', 'FandolHei-Regular.otf',
+              'FandolHei-Bold.otf', 'FandolKai-Regular.otf', 'FandolFang-Regular.otf',
+              'latinmodern-math.otf')), probes
+          print('XeLaTeX font file lookup:', probes)
           assert len(files) == len(set(files)) and all(p.startswith('fonts/') for p in files)
           assert all('/' not in f['file'] and f['family'] and isinstance(f['index'], int)
                      for f in data['fontconfigFaces'])
