@@ -26,6 +26,23 @@ try:
         page.locator("#previewMode").select_option("canvas")
         compile_requests = []
         page.on("request", lambda request: compile_requests.append(request.url) if request.url.endswith("/rhmath-native/compile") else None)
+        # Import the actual catalog exported by the preceding CI step.
+        catalog = pathlib.Path("/tmp/rhmath-fonts.json")
+        if not catalog.is_file():
+            raise AssertionError("Actual native font catalog not exported")
+        page.locator("#nativeFontImport").evaluate("(node) => { for(let p=node.parentElement;p;p=p.parentElement) if(p.tagName==='DETAILS') p.open=true; }")
+        page.locator("#nativeFontImport").set_input_files(str(catalog))
+        expect(page.locator("#nativeFontInfo")).to_contain_text("目录镜像：sha256:")
+        page.locator("#nativeFontScope").select_option("probes")
+        page.locator("#nativeFontQuery").fill("FandolSong-Regular")
+        expect(page.locator("#nativeFontRows")).to_contain_text("FandolSong-Regular.otf")
+        expect(page.locator("#nativeFontPage")).to_have_text("显示 1–1 / 1 项")
+        page.locator("#nativeFontQuery").fill("rhmath-no-such-font")
+        expect(page.locator("#nativeFontPage")).to_have_text("无匹配结果")
+        page.locator("#nativeFontClear").click()
+        expect(page.locator("#nativeFontQuery")).to_be_disabled()
+        assert not compile_requests, compile_requests
+        print("PASS native browser actual font catalog import and search", flush=True)
         page.locator("#nativeReuse").check()
         page.locator("#nativeConfigLoad").evaluate("(node) => { for(let p=node.parentElement;p;p=p.parentElement) if(p.tagName==='DETAILS') p.open=true; }")
         page.locator("#nativeConfigLoad").click()
