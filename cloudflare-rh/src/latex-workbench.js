@@ -18,7 +18,7 @@ import {runtimeProbe,runRuntimeCases,probeWasm,PINNED_MANIFEST_SHA256} from './l
 import {extractProbePdfText} from './latex-probe-pdf.js';
 import {compileAdvice,needsArphic,runCompileAttempts} from './latex-diagnose.js';
 import {engineReport,logExcerpt} from './latex-log.js';
-import {nativeProjectCheck,nativeFingerprint,readNativeResult,nativeLocalOrigin,probeNativeLocal,compileNativeLocal,cancelNativeLocal,nativeLocalStatus,nativeCacheScope,createNativeCache,NATIVE_MANIFEST,nativeBuildConfig,nativeDependencySummary,nativeGraphicRow,nativeEnvironmentLock,privateNativeOrigin,probePrivateNative,privateNativeRequest} from './latex-native-handoff.js';
+import {nativeProjectCheck,nativeFingerprint,readNativeResult,nativeLocalOrigin,probeNativeLocal,compileNativeLocal,cancelNativeLocal,nativeLocalStatus,nativeCacheScope,createNativeCache,NATIVE_MANIFEST,nativeBuildConfig,nativeDependencySummary,nativeGraphicRow,nativeEnvironmentLock,privateNativeOrigin,probePrivateNative,privateNativeRequest,parseNativeFontCatalog,searchNativeFonts,FONT_CATALOG_MAX_BYTES} from './latex-native-handoff.js';
 import {searchProject,indexProject,planLiteralReplacement,canUndoProjectReplacement} from './latex-index.js';
 import {planTeX,linkedEngineInfo} from './latex-source-plan.js';
 import {importCandidates,importSelection} from './latex-import-plan.js';
@@ -505,6 +505,43 @@ function refreshNativeDependencies(){
  }
  $('nativeManifestState').textContent=files.has(NATIVE_MANIFEST)?'已有构建清单：先读取再修改；保存时会明确确认替换。':'尚无构建清单；可生成并保存到当前工程。';
 }
+let nativeFontCatalog=null,nativeFontOffset=0,nativeFontGeneration=0;
+const nativeFontProbeLabels={texlive:'TeX Live 发行树中找到', 'other-tree':'其他字体树中找到',missing:'未找到',unavailable:'查询失败'};
+function renderNativeFonts(){
+ const enabled=!!nativeFontCatalog;
+ for(const id of ['nativeFontQuery','nativeFontScope','nativeFontClear'])$(id).disabled=!enabled;
+ $('nativeFontRows').replaceChildren();
+ if(!enabled){$('nativeFontPage').textContent='';$('nativeFontPrev').disabled=true;$('nativeFontNext').disabled=true;return}
+ const result=searchNativeFonts(nativeFontCatalog,$('nativeFontQuery').value,$('nativeFontScope').value,nativeFontOffset);
+ const fragment=document.createDocumentFragment();
+ for(const row of result.rows){
+  const item=document.createElement('li');
+  item.textContent=row.kind==='probe'?row.name+' — '+nativeFontProbeLabels[row.detail]:row.name+' — '+row.detail;
+  fragment.append(item);
+ }
+ $('nativeFontRows').append(fragment);
+ $('nativeFontPage').textContent=result.total?'显示 '+(nativeFontOffset+1)+'–'+(nativeFontOffset+result.rows.length)+' / '+result.total+' 项':'无匹配结果';
+ $('nativeFontPrev').disabled=nativeFontOffset===0;
+ $('nativeFontNext').disabled=nativeFontOffset+100>=result.total;
+}
+$('nativeFontImport').onchange=async()=>{
+ const generation=++nativeFontGeneration,file=$('nativeFontImport').files?.[0];
+ $('nativeFontImport').value='';
+ if(!file)return;
+ try{
+  if(file.size>FONT_CATALOG_MAX_BYTES)throw Error('字体目录超出 32 MiB 限额。');
+  const catalog=parseNativeFontCatalog(new Uint8Array(await file.arrayBuffer()));
+  if(generation!==nativeFontGeneration)return;
+  nativeFontCatalog=catalog;nativeFontOffset=0;$('nativeFontQuery').value='';$('nativeFontScope').value='all';
+  $('nativeFontInfo').textContent='目录镜像：'+catalog.imageId+'；TeX Live 文件 '+catalog.texliveFiles.length+' 项（省略 '+catalog.texliveOmitted+'）；Fontconfig 字体面 '+catalog.fontconfigFaces.length+' 项（省略 '+catalog.fontconfigOmitted+'）；探针 '+catalog.fontProbes.length+' 项。仅为导入的离线报告，不验证来源或当前服务。';
+  renderNativeFonts();
+ }catch(e){if(generation===nativeFontGeneration)$('nativeFontInfo').textContent='导入失败：'+e.message+(nativeFontCatalog?'；保留之前已导入的目录。':'');}
+};
+for(const id of ['nativeFontQuery','nativeFontScope'])$(id).addEventListener(id==='nativeFontQuery'?'input':'change',()=>{nativeFontOffset=0;renderNativeFonts()});
+$('nativeFontPrev').onclick=()=>{nativeFontOffset=Math.max(0,nativeFontOffset-100);renderNativeFonts()};
+$('nativeFontNext').onclick=()=>{nativeFontOffset+=100;renderNativeFonts()};
+$('nativeFontClear').onclick=()=>{nativeFontGeneration++;nativeFontCatalog=null;nativeFontOffset=0;$('nativeFontQuery').value='';$('nativeFontScope').value='all';$('nativeFontInfo').textContent='尚未导入字体目录。';renderNativeFonts()};
+
 $('nativeConfigLoad').onclick=async()=>{
  if(active||ioBusy)return;ioBusy=true;setBusy(true);
  try{
