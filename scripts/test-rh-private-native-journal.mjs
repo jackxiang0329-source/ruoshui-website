@@ -83,3 +83,14 @@ for(const path of ['/main.tex','../main.tex','book/../main.tex','./main.tex','bo
  assert.equal(nativeMainPath(path),false,path);
  assert.throws(()=>validatePrivateJournal({...record,expected:{...record.expected,main:path}}),/格式无效/);
 }
+
+const indexGlossaryRecord={...record,expected:{...record.expected,index:'xindy-german-duden',glossaries:true}};
+assert.deepEqual(first.write(indexGlossaryRecord,null),indexGlossaryRecord);
+assert.deepEqual(second.read(),indexGlossaryRecord);
+const indexGlossaryRelease={...indexGlossaryRecord,releaseOnly:true};
+assert.deepEqual(second.write(indexGlossaryRelease,record.jobId),indexGlossaryRelease);
+first.remove(record.jobId);
+for(const extra of [{index:'custom'},{index:null},{index:['makeindex']},{glossaries:'yes'},{glossaries:null}]){
+ assert.throws(()=>validatePrivateJournal({...record,expected:{...record.expected,...extra}}),/格式无效/);
+}
+assert.equal(validatePrivateJournal({...record,expected:{...record.expected,index:'makeindex',glossaries:false}}).expected.glossaries,false);
