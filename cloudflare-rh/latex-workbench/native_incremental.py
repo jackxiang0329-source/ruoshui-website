@@ -12,7 +12,7 @@ import shutil
 import subprocess
 import zipfile
 
-from native_job import unpack_project, read_build_spec, compile_job, job_environment, read_regular
+from native_job import unpack_project, read_build_spec, compile_job, job_environment, read_regular, project_fingerprint
 from native_seed import eligible_changes, seed_from_result, seed_fingerprint
 from native_visual import raster_pages, compare_pages
 
@@ -44,14 +44,23 @@ def snapshot(data, main, root):
         for name, path in files.items():
             with path.open("rb") as stream:
                 hashes[name] = hashlib.file_digest(stream, "sha256").hexdigest()
-        return hashes
+        return hashes, project_fingerprint(root)
     finally:
         shutil.rmtree(root)
 
 
-def summarize(raw, paths, main, root, env, *, visual=False):
+def summarize(raw, paths, main, root, env, *, visual=False, expected_digest, input_seed):
     with zipfile.ZipFile(io.BytesIO(raw)) as z:
         meta = json.loads(z.read("result.json"))
+        if meta.get("projectSha256") != expected_digest:
+            raise ValueError("Experiment output does not match original source fingerprint")
+        seed_record = meta.get("experimentalSeed")
+        if input_seed is None:
+            if "experimentalSeed" in meta:
+                raise ValueError("Clean experiment unexpectedly contains seed metadata")
+        elif seed_record != {"files": len(input_seed), "bytes": sum(map(len, input_seed.values())),
+                            "sha256": seed_fingerprint(input_seed)}:
+            raise ValueError("Warm experiment seed evidence mismatch")
         if meta["status"] != "compiled" or "main.pdf" not in z.namelist():
             raise ValueError("Experiment requires successful reviewed-free compilation: " + meta["status"])
         if meta["auxiliaryRecord"]["omitted"]:
@@ -80,13 +89,13 @@ def summarize(raw, paths, main, root, env, *, visual=False):
 
 def compare_incremental(data, main, engine, timeout, versions, root, cache):
     baseline, edited = read_pair(data)
-    before = snapshot(baseline, main, root / "baseline-input")
-    after = snapshot(edited, main, root / "edited-input")
+    before, before_digest = snapshot(baseline, main, root / "baseline-input")
+    after, after_digest = snapshot(edited, main, root / "edited-input")
     if not eligible_changes(before, after, main, engine):
         raise ValueError("Only existing .tex content edits with identical remaining inputs are eligible")
     changed = sorted(name for name in before if before[name] != after[name])
 
-    def run(label, body, paths, seed=None):
+    def run(label, body, paths, expected_digest, seed=None):
         work = root / label
         biber = cache / label
         work.mkdir()
@@ -94,20 +103,25 @@ def compare_incremental(data, main, engine, timeout, versions, root, cache):
         try:
             env = job_environment(work, biber)
             result = compile_job(body, main, engine, timeout, versions, work, env, internal_seed=seed)
-            return summarize(result, paths, main, work, env, visual=label != "baseline-cold")
+            return summarize(result, paths, main, work, env, visual=label != "baseline-cold",
+                             expected_digest=expected_digest, input_seed=seed)
         finally:
             shutil.rmtree(work)
             shutil.rmtree(biber)
 
-    old, seed, _ = run("baseline-cold", baseline, before)
-    warm, _, warm_pages = run("edited-warm", edited, after, seed)
-    clean, _, clean_pages = run("edited-cold", edited, after)
+    old, seed, _ = run("baseline-cold", baseline, before, before_digest)
+    warm, _, warm_pages = run("edited-warm", edited, after, after_digest, seed)
+    clean, _, clean_pages = run("edited-cold", edited, after, after_digest)
     visual = compare_pages(warm_pages, clean_pages)
+    checks = {"sameEditedInput": warm["projectSha256"] == clean["projectSha256"] == after_digest,
+              "sameExtractedText": warm["pdfTextSha256"] == clean["pdfTextSha256"],
+              "sameSelectedAux": warm["seedSha256"] == clean["seedSha256"],
+              "sameRaster": visual["sameRaster"],
+              "observedTeXPasses": all(row["texPasses"] > 0 for row in (old, warm, clean))}
     return {"schema": 1, "mode": "experimental-only", "engine": engine, "main": main,
             "changed": changed, "baseline": old, "warm": warm, "clean": clean,
             "seededFiles": len(seed), "seededBytes": sum(map(len, seed.values())),
-            "sameEditedInput": warm["projectSha256"] == clean["projectSha256"],
-            "sameExtractedText": warm["pdfTextSha256"] == clean["pdfTextSha256"],
-            "sameSelectedAux": warm["seedSha256"] == clean["seedSha256"],
+            **checks, "comparisonPassed": all(checks.values()),
+            "blockers": [name for name, passed in checks.items() if not passed],
             "visual": visual,
             "note": "Raster evidence at 72 DPI is not complete visual or mathematical equivalence; never publish the warm result as final."}
