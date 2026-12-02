@@ -18,7 +18,7 @@ import {runtimeProbe,runRuntimeCases,probeWasm,PINNED_MANIFEST_SHA256} from './l
 import {extractProbePdfText} from './latex-probe-pdf.js';
 import {compileAdvice,needsArphic,runCompileAttempts} from './latex-diagnose.js';
 import {engineReport,logExcerpt} from './latex-log.js';
-import {nativeProjectCheck,nativeFingerprint,nativeFileSnapshot,compareNativeSnapshots,readNativeResult,nativeLocalOrigin,probeNativeLocal,compileNativeLocal,cancelNativeLocal,nativeLocalStatus,nativeCacheIdentity,nativeCacheScope,createNativeCache,NATIVE_MANIFEST,nativeBuildConfig,nativeDependencySummary,nativeGraphicRow,nativeEnvironmentLock,privateNativeOrigin,probePrivateNative,privateNativeRequest,parseNativeFontCatalog,searchNativeFonts,FONT_CATALOG_MAX_BYTES,nativeFontSample,nativeFontCoverage} from './latex-native-handoff.js';
+import {nativeProjectCheck,nativeFingerprint,nativeFileSnapshot,compareNativeSnapshots,readNativeResult,nativeLocalOrigin,probeNativeLocal,compileNativeLocal,cancelNativeLocal,nativeLocalStatus,nativeCacheIdentity,nativeCacheScope,createNativeCache,NATIVE_MANIFEST,nativeBuildConfig,nativeDependencySummary,nativeGraphicRow,nativeEnvironmentLock,privateNativeOrigin,probePrivateNative,privateNativeRequest,parseNativeFontCatalog,searchNativeFonts,FONT_CATALOG_MAX_BYTES,nativeFontSample,nativeFontCoverage,nativeChapterPreview} from './latex-native-handoff.js';
 import {searchProject,indexProject,planLiteralReplacement,canUndoProjectReplacement} from './latex-index.js';
 import {planTeX,linkedEngineInfo} from './latex-source-plan.js';
 import {importCandidates,importSelection} from './latex-import-plan.js';
@@ -53,7 +53,7 @@ const nativeCache=createNativeCache();
 let nativeBaseline=null;
 let files=new Map(),active=null,pdfUrl=null,pdfFile=null,logText='',logDownloadText='',editing=null,pendingZip=null,pendingProfile=null,ioBusy=false,handoff=null;
 const projectHistory=createProjectHistory();let historyCurrent=null,historyRestoring=false;
-const controls=['mode','engine','template','mainFile','source','example','saveDraft','restoreDraft','clearDraft','openMain','extras','directory','clearFiles','compile','downloadSource','downloadTex','importZip','zipMain','applyZip','discardZip','exportZip','exportCompileZip','exportAdvancedZip','newFile','newPath','dependencyText','saveDependency','closeDependency','autoSave','previewMode','findQuery','replaceQuery','findNext','replaceAll','snippetChoice','insertSnippet','outlineList','goLine','goLineButton','starterChoice','loadStarter','projectCheck','checkpointName','checkpointList','checkpointSave','checkpointLoad','checkpointCompare','checkpointDelete','checkpointRefresh','syntaxEnabled','runtimeCheck','runtimeDeepCheck','assistEnabled','assistList','assistApply','assistClose','lintButton','projectQuery','projectFind','projectIndex','projectReplacement','projectReplace','projectUndo','historyUndo','historyRedo','autoCompile','forceCompile','importFolder','folderKeepRoot','folderPrefix','fileFilter','fileTarget','fileNewPath','fileMove','fileCopy','fileMoveRefs','downloadRuntimeReport','liveHighlight','includeProfile','restoreProfile','clearHandoff','isolatedCompile','nativeExport','nativeImport','nativeToken','nativeRun','nativeEngine','nativeReuse','nativeForce','nativeClearCache','nativeConfigLoad','nativeConfigSave','nativeIndexMode','nativeGraphics','nativeGlossaries','nativeMinted','nativeEnvironmentLock','privateNativeRun','privateNativeToken'];
+const controls=['mode','engine','template','mainFile','source','example','saveDraft','restoreDraft','clearDraft','openMain','extras','directory','clearFiles','compile','downloadSource','downloadTex','importZip','zipMain','applyZip','discardZip','exportZip','exportCompileZip','exportAdvancedZip','newFile','newPath','dependencyText','saveDependency','closeDependency','autoSave','previewMode','findQuery','replaceQuery','findNext','replaceAll','snippetChoice','insertSnippet','outlineList','goLine','goLineButton','starterChoice','loadStarter','projectCheck','checkpointName','checkpointList','checkpointSave','checkpointLoad','checkpointCompare','checkpointDelete','checkpointRefresh','syntaxEnabled','runtimeCheck','runtimeDeepCheck','assistEnabled','assistList','assistApply','assistClose','lintButton','projectQuery','projectFind','projectIndex','projectReplacement','projectReplace','projectUndo','historyUndo','historyRedo','autoCompile','forceCompile','importFolder','folderKeepRoot','folderPrefix','fileFilter','fileTarget','fileNewPath','fileMove','fileCopy','fileMoveRefs','downloadRuntimeReport','liveHighlight','includeProfile','restoreProfile','clearHandoff','isolatedCompile','nativeExport','nativeImport','nativeToken','nativeRun','nativeChapterRun','nativeChapterPath','nativeEngine','nativeReuse','nativeForce','nativeClearCache','nativeConfigLoad','nativeConfigSave','nativeIndexMode','nativeGraphics','nativeGlossaries','nativeMinted','nativeEnvironmentLock','privateNativeRun','privateNativeToken'];
 function status(message){$('status').textContent=message}
 const engineGate=createEngineGate(busy=>{if(!active)$('engineProgress').textContent=busy?'上一引擎仍在执行或清理。':'旧引擎已清理，可以重新编译。';});
 const SingleOperationCompiler=singleOperationCompiler(SiglumCompiler);
@@ -706,21 +706,38 @@ $('nativeEngine').onchange=()=>{nativeCache.clear();clearNativeBaseline();clearR
 $('nativeToken').addEventListener('input',()=>{nativeCache.clear();clearNativeBaseline();$('nativeCacheInfo').textContent='本机会话已变更，已清除复用记录。'});
 $('nativeReuse').onchange=()=>{if(!$('nativeReuse').checked){nativeCache.clear();clearNativeBaseline();}$('nativeCacheInfo').textContent=$('nativeReuse').checked?'已开启相同输入复用（仅当前页面）。':'已关闭并清除复用记录。'};
 $('nativeClearCache').onclick=()=>{nativeCache.clear();clearNativeBaseline();$('nativeCacheInfo').textContent='已清除原生复用记录；当前 PDF 不受影响。'};
-async function runNative(force=false){
+let chapterPdf=null,chapterArchive=null;
+function resetChapterPreview(){
+ chapterPdf=null;chapterArchive=null;
+ $('nativeChapterPdf').disabled=true;$('nativeChapterArchive').disabled=true;
+ $('nativeChapterInfo').textContent='尚未试编。';
+}
+$('nativeChapterPath').oninput=resetChapterPreview;
+$('nativeChapterPdf').onclick=()=>{if(chapterPdf)download(chapterPdf,'rhmath-chapter-draft.pdf','application/pdf')};
+$('nativeChapterArchive').onclick=()=>{if(chapterArchive)download(chapterArchive,'rhmath-chapter-draft-result.zip','application/zip')};
+$('nativeChapterRun').onclick=()=>void runNative(false,true);
+async function runNative(force=false,chapterMode=false){
  if(!localNativeOrigin||$('nativeLocalPanel').hidden||active||ioBusy)return;
  const token=$('nativeToken').value.trim();
  if(!/^[A-Za-z0-9_-]{32,128}$/.test(token)){status('请输入本机桥接启动时显示的访问令牌。');return}
- if(!confirm('将当前完整编译工程发送至本机隔离容器。仅用于您信任的稿件，不适用于未知来源项目。继续？'))return;
+ if(!confirm(chapterMode?'将完整工程的独立章节试编副本发送至本机隔离容器；不会替换整书 PDF。继续？':'将当前完整编译工程发送至本机隔离容器。仅用于您信任的稿件，不适用于未知来源项目。继续？'))return;
+ if(chapterMode)resetChapterPreview();
  ioBusy=true;setBusy(true);
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),870000),jobId=crypto.randomUUID().replaceAll('-','');
  const stop=$('nativeStopWaiting');stop.disabled=false;
  $('nativeLiveLog').textContent='';$('nativeLivePhase').textContent='正在准备工程…';
  try{
-  const {p,entries,expected,snapshot}=await nativeSnapshot(),generation=editGeneration;
+  let {p,entries,expected,snapshot}=await nativeSnapshot();const generation=editGeneration;
+  const chapter=chapterMode?$('nativeChapterPath').value.trim():null;
+  if(chapterMode){
+   const draft=nativeChapterPreview(entries,expected.main,expected.engine,chapter);
+   entries=draft.entries;expected={...expected,projectSha256:await nativeFingerprint(entries)};
+   $('nativeChapterInfo').textContent='正在试编 '+chapter+'；独立草稿，不用于整书出版。';
+  }
   const lookupStarted=performance.now();
-  const identity=$('nativeReuse').checked?await nativeCacheIdentity(localNativeOrigin,fetch,token,AbortSignal.timeout(4000)):null;
+  const identity=!chapterMode&&$('nativeReuse').checked?await nativeCacheIdentity(localNativeOrigin,fetch,token,AbortSignal.timeout(4000)):null;
   const scope=identity?await nativeCacheScope(localNativeOrigin,token,identity):null;
-  showNativeChanges(scope,expected,snapshot);
+  if(!chapterMode)showNativeChanges(scope,expected,snapshot);
   const cached=scope?nativeCache.lookup(scope,expected,force):null;
   if(cached){
    const result=await readNativeResult(cached,expected),decoded=await nativeSyncText(result.sync);
@@ -733,7 +750,7 @@ async function runNative(force=false){
    $('nativeCacheInfo').textContent='命中完整工程、主文件、引擎、服务实例及不可变镜像；查询与结果恢复耗时 '+((performance.now()-lookupStarted)/1000).toFixed(2)+' 秒（含身份查询及结果展示调用）。';
    return;
   }
-  nativeCache.clear();$('nativeCacheInfo').textContent=force?'强制重新编译；旧复用记录已清除。':'未命中可复用结果；正在实际编译。';
+  if(!chapterMode){nativeCache.clear();$('nativeCacheInfo').textContent=force?'强制重新编译；旧复用记录已清除。':'未命中可复用结果；正在实际编译。';}
   status('原生 TeX Live 2026 正在编译；本机容器执行 latexmk，等待结果。');
   $('nativeLocalStatus').textContent='原生任务执行中；下方显示真实构建日志尾部，等待结束后核对结果。';
   stop.hidden=false;
@@ -763,9 +780,16 @@ async function runNative(force=false){
   finally{finished=true;clearTimeout(pollTimer);stop.disabled=true;$('nativeLivePhase').textContent='实时读取已结束；最终状态见编译结果。'}
 
   const result=await readNativeResult(bytes,expected);
-  const decoded=await nativeSyncText(result.sync);
+  const decoded=chapterMode?null:await nativeSyncText(result.sync);
   controller.signal.throwIfAborted();
   if(generation!==editGeneration)throw Error('工程已经修改，原生结果不覆盖当前稿件。');
+  if(chapterMode){
+   chapterPdf=result.pdf;chapterArchive=bytes;
+   $('nativeChapterPdf').disabled=!chapterPdf;$('nativeChapterArchive').disabled=false;
+   $('nativeChapterInfo').textContent='章节试编 '+chapter+'：'+result.status+'；'+(chapterPdf?'已生成独立草稿 PDF。':'未生成 PDF，请检查结果 ZIP 日志。')+' 不代表整书编号、引用、目录或出版质量。';
+   status('独立章节试编已返回；整书 PDF 与缓存未替换。');
+   $('nativeLocalStatus').textContent='章节试编结果已返回。';return;
+  }
   publishNativeResult(result,p,decoded);
   publishNativeArchive(bytes,p);
   if(scope&&$('nativeReuse').checked&&result.status==='compiled'&&result.pdf)nativeBaseline={scope,main:expected.main,engine:expected.engine,snapshot,dependencies:result.dependencies};
@@ -773,6 +797,7 @@ async function runNative(force=false){
   $('nativeCacheInfo').textContent=kept?'已保留无警告成功结果；相同输入可直接复用。':$('nativeReuse').checked?(!identity?'无法核验本机服务实例与镜像；不保留缓存。':'本次结果未达到复用条件（失败、警告或归档超过 24 MiB）。'):'未开启复用。';
   $('nativeLocalStatus').textContent='已返回原生结果；可单独下载完整结果 ZIP。';
  }catch(e){
+  if(chapterMode)$('nativeChapterInfo').textContent='章节试编未完成：'+e.message;
   status(e.nativeCancelled?'原生任务已取消，容器已清理。':controller.signal.aborted?'已停止等待本机结果；容器可能仍在执行，不能视为已经取消。':'本机原生编译失败：'+e.message);
   $('nativeLocalStatus').textContent=e.nativeCancelled?'服务端已确认取消；可以重新编译。':controller.signal.aborted?'本机任务可能仍在运行；稍后再尝试，服务端单任务限制仍生效。':'请检查本机编译服务及容器日志。';
  }finally{
