@@ -533,3 +533,32 @@ export function compareNativePackageCatalogs(previous,current){
  }
  return {counts,rows,omitted:Object.values(counts).reduce((a,b)=>a+b,0)-rows.length,sameDatabase:previous.tlpdbSha256===current.tlpdbSha256,sameImage:previous.imageId===current.imageId};
 }
+
+
+// Large native-only archive: retain the compressed bytes, not every unpacked file.
+// Server remains authoritative for full input and build policy.
+export const NATIVE_ARCHIVE_LIMIT=22*MiB;
+export const NATIVE_ARCHIVE_FILES=2048;
+export async function prepareNativeArchive(bytes,main,engine,hash=digest){
+ const archive=inspectArchive(bytes,{maxArchive:NATIVE_ARCHIVE_LIMIT,maxBytes:100*MiB,maxFiles:NATIVE_ARCHIVE_FILES,pathOf:name=>{
+  if(!dependencyPath(name))throw Error('大型原生 ZIP 路径无效。');
+  return name;
+ }});
+ const empty=new Uint8Array();
+ nativeProjectCheck(archive.map(e=>[e.name,empty]),main,engine);
+ const rows=[];let total=0,minted=false,tlpdbSha256;
+ for(const e of archive){
+  if(e.size>64*MiB||e.name===NATIVE_MANIFEST&&e.size>16384)throw Error('大型原生 ZIP 单文件超限。');
+  const [[name,data]]=await extractArchive([e]);
+  total+=data.byteLength;
+  rows.push(hex(encoder.encode(name))+':'+data.byteLength+':'+await hash(data)+'\n');
+  if(name===NATIVE_MANIFEST){
+   const spec=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(data));
+   if(!spec||spec.schema!==1||Object.keys(spec).some(k=>!['schema','graphics','index','glossaries','minted','tlpdbSha256'].includes(k))||spec.minted!==undefined&&typeof spec.minted!=='boolean')throw Error('大型原生 ZIP 构建清单无效。');
+   minted=spec.minted===true;tlpdbSha256=nativeEnvironmentLock(spec.tlpdbSha256);
+  }
+ }
+ if(minted&&engine==='latex-dvips')throw Error('原生 Minted 不支持传统 DVI 编译。');
+ const projectSha256=await hash(encoder.encode('RHMath-native-project-v1\n'+rows.sort().join('')));
+ return {expected:{main,engine,projectSha256,minted,tlpdbSha256},files:archive.length,bytes:total};
+}
