@@ -91,6 +91,12 @@ export function validateDependencyReport(bytes,info){
  if(r.recorder==='unavailable'&&(r.entries.length||r.externalInputs||r.omitted))throw Error('原生依赖记录状态矛盾。');
  if(info.entries!==r.entries.length||info.recorder!==r.recorder||info.externalInputs!==r.externalInputs||info.omitted!==r.omitted||info.missing!==r.missing.length)throw Error('原生依赖记录与清单不一致。');
  validatePackageInventory(r,info);
+ if(r.fontDiagnostics!==undefined){
+  const d=r.fontDiagnostics,counts=['missingGlyphs','fontErrors','substitutions'];
+  if(!d||!['present','unavailable'].includes(d.status)||counts.some(k=>!Number.isSafeInteger(d[k])||d[k]<0||d[k]>16*MiB)||!Array.isArray(d.codepoints)||d.codepoints.length>64||d.codepoints.length>d.missingGlyphs||!Array.isArray(d.fontNames)||d.fontNames.length>32||d.fontNames.length>d.fontErrors)throw Error('原生字体诊断格式无效。');
+  const validPoint=x=>{if(typeof x!=='string'||!/^U\+[0-9A-F]{4,6}$/.test(x))return false;const n=parseInt(x.slice(2),16);return n>=32&&n<=0x10ffff&&!(n>=0xd800&&n<=0xdfff)&&n!==0xfffd&&x==='U+'+n.toString(16).toUpperCase().padStart(4,'0')};
+  if(d.codepoints.some(x=>!validPoint(x))||new Set(d.codepoints).size!==d.codepoints.length||d.fontNames.some(x=>typeof x!=='string'||!x||x!==x.trim()||encoder.encode(x).length>160||!/^[\p{L}\p{N} ._+()\-]+$/u.test(x)||x==='.'||x==='..')||new Set(d.fontNames).size!==d.fontNames.length||d.status==='unavailable'&&(counts.some(k=>d[k]!==0)||d.codepoints.length||d.fontNames.length))throw Error('原生字体诊断内容无效。');
+ }
  return r;
 }
 export function validateNativeResult(entries,expected){
@@ -116,6 +122,7 @@ export function validateNativeResult(entries,expected){
  const dependencyBytes=files.get('dependencies.json');
  const dependencies=dependencyBytes||r.dependencyRecord!==undefined?validateDependencyReport(dependencyBytes,r.dependencyRecord):null;
  if(expected.tlpdbSha256!==undefined&&(dependencies?.packageInventory?.status!=='available'||dependencies.packageInventory.tlpdbSha256!==nativeEnvironmentLock(expected.tlpdbSha256)))throw Error('原生结果的 TeX Live 环境与锁定指纹不一致。');
+ if(r.status==='compiled'&&dependencies?.fontDiagnostics&&['missingGlyphs','fontErrors','substitutions'].some(k=>dependencies.fontDiagnostics[k]>0))throw Error('原生字体诊断与成功状态矛盾。');
  const text=name=>new TextDecoder().decode(files.get(name)||new Uint8Array());
  return {status:r.status,exitCode:r.exitCode,classicPipelineVerified:r.classicPipelineVerified===true,fileReadPolicy:r.fileReadPolicy??null,mintedEnabled:r.mintedEnabled===true,mintedVerified:r.mintedVerified===true,pdf:pdf||null,log:text('main.log'),buildLog:text('build.log'),hasSync:!!sync,sync:sync||null,auxiliary:auxiliary||null,auxiliaryInfo:info||null,dependencies};
 }
