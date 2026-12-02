@@ -73,3 +73,13 @@ for(const extra of [
 ])assert.throws(()=>validatePrivateJournal({...record,expected:{...record.expected,...extra}}),/格式无效/);
 assert.deepEqual(validatePrivateJournal(record),record); // legacy schema 1 stays readable
 console.log('Private recovery preserves explicit Minted and environment lock constraints.');
+
+const {nativeMainPath}=await import('../cloudflare-rh/src/latex-private-journal.js');
+for(const path of ['main.tex','book/main.tex','vol-1/chapter_2/main.tex','a'.repeat(240)+'/main.tex',Array(19).fill('a').join('/')+'/main.tex']){
+ assert.equal(nativeMainPath(path),true,path);
+ assert.equal(validatePrivateJournal({...record,expected:{...record.expected,main:path}}).expected.main,path);
+}
+for(const path of ['/main.tex','../main.tex','book/../main.tex','./main.tex','book//main.tex','book./main.tex','-book/main.tex','book/-main.tex','book\\main.tex','中文/main.tex','book/main.tex\n','a'.repeat(241)+'/main.tex',Array(20).fill('a').join('/')+'/main.tex',Array(3).fill('a'.repeat(200)).join('/')+'/main.tex']){
+ assert.equal(nativeMainPath(path),false,path);
+ assert.throws(()=>validatePrivateJournal({...record,expected:{...record.expected,main:path}}),/格式无效/);
+}
