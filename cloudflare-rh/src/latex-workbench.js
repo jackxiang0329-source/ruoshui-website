@@ -56,7 +56,7 @@ let nativeBaseline=null,chapterPdf=null,chapterArchive=null;
 let files=new Map(),active=null,pdfUrl=null,pdfFile=null,logText='',logDownloadText='',editing=null,pendingZip=null,pendingProfile=null,ioBusy=false,handoff=null;
 const projectHistory=createProjectHistory();let historyCurrent=null,historyRestoring=false;
 let largeCatalog=null,largeOffset=0,largeCatalogEpoch=0,largeReadEpoch=0,largePageRows=[],largeEdits=new Map(),largeOpened=null,largeLoaded='',largeDirty=false,largeRestoredFile=null,largeDraftRevision=null,largeSavedFile=null,largeUnsaved=false,largeAutosave=null;
-const controls=['mode','engine','template','mainFile','source','example','saveDraft','restoreDraft','clearDraft','openMain','extras','directory','clearFiles','compile','downloadSource','downloadTex','importZip','zipMain','applyZip','discardZip','exportZip','exportCompileZip','exportAdvancedZip','newFile','newPath','dependencyText','saveDependency','closeDependency','autoSave','previewMode','findQuery','replaceQuery','findNext','replaceAll','snippetChoice','insertSnippet','outlineList','goLine','goLineButton','starterChoice','loadStarter','projectCheck','checkpointName','checkpointList','checkpointSave','checkpointLoad','checkpointCompare','checkpointDelete','checkpointRefresh','syntaxEnabled','runtimeCheck','runtimeDeepCheck','assistEnabled','assistList','assistApply','assistClose','lintButton','projectQuery','projectFind','projectIndex','projectReplacement','projectReplace','projectUndo','historyUndo','historyRedo','autoCompile','forceCompile','importFolder','folderKeepRoot','folderPrefix','fileFilter','fileTarget','fileNewPath','fileMove','fileCopy','fileMoveRefs','downloadRuntimeReport','liveHighlight','includeProfile','restoreProfile','clearHandoff','isolatedCompile','nativeExport','nativeImport','nativeToken','nativeRun','nativeChapterRun','privateChapterRun','nativeChapterPath','nativeEngine','nativeReuse','nativeForce','nativeClearCache','nativeConfigLoad','nativeConfigSave','nativeIndexMode','nativeGraphics','nativeGlossaries','nativeMinted','nativeEnvironmentLock','privateNativeRun','privateNativeToken','privateNativeReuse','privateNativeClearCache','privateNativeRecover','privateNativeForget','nativeLargeRun','nativeLargeZip','nativeLargeMain','nativeLargeEngine','nativeLargeInspect','nativeLargeForget','nativeLargeQuery','nativeLargeScope','nativeLargeFiles','nativeLargePrev','nativeLargeNext','nativeLargeChooseMain','nativeLargeRead','nativeLargeText','nativeLargeApply','nativeLargeDiscard','nativeLargeResetEdits','nativeLargeExport','nativeLargeDraftSave','nativeLargeDraftRestore','nativeLargeDraftDelete','nativeLargeAutoSave','nativeLargeTarget','nativeLargeAdd','nativeLargeRename','nativeLargeRemove','nativeLargeClose','nativeLargeAttachPrefix','nativeLargeAttachments','nativeLargeAttach','nativeLargeRewriteRefs'];
+const controls=['mode','engine','template','mainFile','source','example','saveDraft','restoreDraft','clearDraft','openMain','extras','directory','clearFiles','compile','downloadSource','downloadTex','importZip','zipMain','applyZip','discardZip','exportZip','exportCompileZip','exportAdvancedZip','newFile','newPath','dependencyText','saveDependency','closeDependency','autoSave','previewMode','findQuery','replaceQuery','findNext','replaceAll','snippetChoice','insertSnippet','outlineList','goLine','goLineButton','starterChoice','loadStarter','projectCheck','checkpointName','checkpointList','checkpointSave','checkpointLoad','checkpointCompare','checkpointDelete','checkpointRefresh','syntaxEnabled','runtimeCheck','runtimeDeepCheck','assistEnabled','assistList','assistApply','assistClose','lintButton','projectQuery','projectFind','projectIndex','projectReplacement','projectReplace','projectUndo','historyUndo','historyRedo','autoCompile','forceCompile','importFolder','folderKeepRoot','folderPrefix','fileFilter','fileTarget','fileNewPath','fileMove','fileCopy','fileMoveRefs','downloadRuntimeReport','liveHighlight','includeProfile','restoreProfile','clearHandoff','isolatedCompile','nativeExport','nativeImport','nativeToken','nativeRun','nativeChapterRun','privateChapterRun','nativeChapterPath','nativeEngine','nativeReuse','nativeForce','nativeClearCache','nativeConfigLoad','nativeConfigSave','nativeIndexMode','nativeGraphics','nativeGlossaries','nativeMinted','nativeEnvironmentLock','privateNativeRun','privateNativeToken','privateNativeReuse','privateNativeClearCache','privateNativeRecover','privateNativeForget','privateNativeJournalReset','nativeLargeRun','nativeLargeZip','nativeLargeMain','nativeLargeEngine','nativeLargeInspect','nativeLargeForget','nativeLargeQuery','nativeLargeScope','nativeLargeFiles','nativeLargePrev','nativeLargeNext','nativeLargeChooseMain','nativeLargeRead','nativeLargeText','nativeLargeApply','nativeLargeDiscard','nativeLargeResetEdits','nativeLargeExport','nativeLargeDraftSave','nativeLargeDraftRestore','nativeLargeDraftDelete','nativeLargeAutoSave','nativeLargeTarget','nativeLargeAdd','nativeLargeRename','nativeLargeRemove','nativeLargeClose','nativeLargeAttachPrefix','nativeLargeAttachments','nativeLargeAttach','nativeLargeRewriteRefs'];
 function status(message){$('status').textContent=message}
 const engineGate=createEngineGate(busy=>{if(!active)$('engineProgress').textContent=busy?'上一引擎仍在执行或清理。':'旧引擎已清理，可以重新编译。';});
 const SingleOperationCompiler=singleOperationCompiler(SiglumCompiler);
@@ -859,15 +859,15 @@ function publishNativeArchive(bytes,p){
  $('nativeResultDownload').href=nativeResultUrl;$('nativeResultDownload').download=p.name.replace(/\.tex$/i,'')+'-native-result.zip';$('nativeResultDownload').hidden=false;
 }
 const privateResultCache=createNativeCache();
-let privateRecovery=null,privateJournal=null,privateJournalWarning='',privateJournalBusy=false;
+let privateRecovery=null,privateJournal=null,privateJournalWarning='',privateJournalBusy=false,privateJournalInvalid=false,privateServiceReady=false;
 try{
  if(navigator.locks?.request)privateJournal=createPrivateJournal(localStorage);
  else privateJournalWarning='浏览器不支持跨标签页锁，恢复仅限当前页面。';
 }catch{privateJournalWarning='本机存储不可用，恢复仅限当前页面。'}
 function refreshPrivateJournal(){
  if(!privateJournal)return;
- try{privateRecovery=privateJournal.read();privateJournalWarning=''}
- catch(e){privateJournalWarning='无法读取本机任务记录：'+e.message;throw e}
+ try{privateRecovery=privateJournal.read();privateJournalWarning='';privateJournalInvalid=false}
+ catch(e){privateJournalInvalid=true;privateJournalWarning='无法读取本机任务记录：'+e.message;throw e}
 }
 function writePrivateJournal(value,expectedId){
  if(privateJournal)privateRecovery=privateJournal.write(value,expectedId);
@@ -877,12 +877,13 @@ function clearPrivateJournal(){
  if(privateJournal&&privateRecovery)privateJournal.remove(privateRecovery.jobId);
  privateRecovery=null;
 }
-async function privateJournalAction(action){
+async function privateJournalAction(action,allowInvalid=false){
  if(privateJournalBusy||ioBusy||active)return;
  privateJournalBusy=true;
  try{
   const result=await withPrivateJournalLock(privateJournal?navigator.locks:null,async()=>{
-   refreshPrivateJournal();showPrivateRecovery();return action();
+   try{refreshPrivateJournal()}catch(e){if(!allowInvalid)throw e}
+   showPrivateRecovery();return action();
   });
   if(!result.acquired)$('privateNativeInfo').textContent='其他标签页正在操作私有原生任务，请在原页面处理或关闭后恢复。';
  }catch(e){$('privateNativeInfo').textContent='本机任务记录操作失败：'+e.message}
@@ -894,9 +895,13 @@ window.addEventListener('storage',event=>{
  showPrivateRecovery();
 });
 function showPrivateRecovery(){
- $('privateNativeRecovery').hidden=!privateRecovery&&!privateJournalWarning;
- $('privateNativeRecover').disabled=!privateRecovery||privateJournalBusy||ioBusy||!!active;
- $('privateNativeForget').disabled=!privateRecovery||privateJournalBusy||ioBusy||!!active;
+ $('privateNativeRecovery').hidden=!privateRecovery&&!privateJournalInvalid;
+ $('privateNativeJournalWarning').textContent=privateJournalWarning;
+ $('privateNativeJournalReset').hidden=!privateJournalInvalid;
+ $('privateNativeJournalReset').disabled=privateJournalBusy||ioBusy||!!active;
+ if(privateOrigin)$('privateNativePanel').hidden=!privateServiceReady&&!privateRecovery&&!privateJournalInvalid;
+ $('privateNativeRecover').disabled=!privateRecovery||privateJournalInvalid||privateJournalBusy||ioBusy||!!active;
+ $('privateNativeForget').disabled=!privateRecovery||privateJournalInvalid||privateJournalBusy||ioBusy||!!active;
  $('privateNativeRecoveryInfo').textContent=(privateRecovery?'未确认任务 '+privateRecovery.jobId+'；工程 SHA-256 '+privateRecovery.expected.projectSha256+(privateRecovery.releaseOnly?'。结果已处理，仅重试释放。':'。可恢复查询，不重新上传。')+(Date.now()-privateRecovery.createdAt>PRIVATE_JOURNAL_MAX_AGE?' 已超过预计恢复窗口，服务端结果可能过期。':''):'')+(privateJournalWarning?' '+privateJournalWarning:'');
  $('privateNativeRecover').textContent=privateRecovery?.releaseOnly?'重试释放原任务':'恢复原任务并下载核验结果 ZIP';
 }
@@ -928,6 +933,11 @@ async function waitPrivateJob(request,signal,stop,first=null){
 async function releasePrivateJob(request){
  return retryPrivateNative(request,'release',AbortSignal.timeout(30000));
 }
+$('privateNativeJournalReset').onclick=()=>void privateJournalAction(()=>{
+ if(!privateJournalInvalid||!privateJournal)return;
+ if(!confirm('删除无法读取的本机任务记录？不会取消服务器任务。'))return;
+ privateJournal.removeInvalid();refreshPrivateJournal();
+},true);
 $('privateNativeForget').onclick=()=>void privateJournalAction(()=>{
  if(ioBusy||active||!privateRecovery)return;
  if(!confirm('放弃本机恢复记录？不会取消服务器任务或立即释放结果；活动任务仍可能运行。'))return;
@@ -979,7 +989,7 @@ function clearPrivateResultCache(message='私有原生复用记录已清除。')
 $('privateNativeClearCache').onclick=()=>clearPrivateResultCache();
 $('privateNativeToken').addEventListener('input',()=>clearPrivateResultCache('令牌已修改，旧复用记录已清除。'));
 $('privateNativeReuse').onchange=()=>clearPrivateResultCache($('privateNativeReuse').checked?'复用已开启；仅缓存完整相同且无警告的成功结果。':'复用已关闭；下一次实际编译。');
-if(privateOrigin)void probePrivateNative(privateOrigin,fetch,AbortSignal.timeout(3000)).then(ok=>{$('privateNativePanel').hidden=!ok;$('privateChapterRun').hidden=!ok;updateChapterPanel()});
+if(privateOrigin)void probePrivateNative(privateOrigin,fetch,AbortSignal.timeout(3000)).then(ok=>{privateServiceReady=ok;$('privateChapterRun').hidden=!ok;showPrivateRecovery();updateChapterPanel()});
 $('privateNativeRun').onclick=()=>void runPrivateNative(false);
 $('privateChapterRun').onclick=()=>void runPrivateNative(true);
 let largePdf=null,largeResult=null,largeSyncRaw=null,largeSyncSnapshot=null,largeSyncPoints=[],largeSyncPdf=null,largeSyncOpened=null,largeSyncEpoch=0,largeSyncReadEpoch=0,largeSyncViewOpen=false;
@@ -1340,7 +1350,8 @@ $('nativeLargeEngine').addEventListener('change',markLargeUnsaved);
 window.addEventListener('beforeunload',e=>{if(largeDirty||largeUnsaved){e.preventDefault();e.returnValue=''}});
 function runPrivateNative(chapterMode=false,largeMode=false){return privateJournalAction(()=>runPrivateNativeLocked(chapterMode,largeMode))}
 async function runPrivateNativeLocked(chapterMode=false,largeMode=false){
- if(!privateOrigin||$('privateNativePanel').hidden||active||ioBusy||largeMode&&largeDirty)return;
+ if(!privateOrigin||active||ioBusy||largeMode&&largeDirty)return;
+ if(!privateServiceReady){$('privateNativeInfo').textContent='原生服务尚未通过健康检查；请恢复原任务或重新加载页面。';return}
  if(privateRecovery){$('privateNativeInfo').textContent='仍有未确认原任务，请先恢复或明确放弃记录。';return}
  const token=$('privateNativeToken').value.trim();
  if(!/^[A-Za-z0-9_-]{32,128}$/.test(token)){status('请输入私有原生服务令牌。');return}
