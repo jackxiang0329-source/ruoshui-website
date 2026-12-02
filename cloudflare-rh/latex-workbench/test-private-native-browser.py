@@ -258,6 +258,23 @@ http {{
                 expect(page.locator("#nativeLargeText")).to_have_value("RHMathLargeChapter149\\par\n")
                 expect(page.locator("#nativeLargeReadInfo")).to_contain_text("已核验 CRC")
                 expect(page.locator("#nativeLargeChooseMain")).to_be_disabled()
+                page.locator("#nativeLargeText").fill("RHMathEditedChapter149\\par\n")
+                expect(page.locator("#nativeLargeRun")).to_be_disabled()
+                expect(page.locator("#nativeLargeQuery")).to_be_disabled()
+                page.locator("#nativeLargeDiscard").click()
+                expect(page.locator("#nativeLargeText")).to_have_value("RHMathLargeChapter149\\par\n")
+                page.locator("#nativeLargeText").fill("RHMathEditedChapter149\\par\n")
+                page.locator("#nativeLargeApply").click()
+                expect(page.locator("#nativeLargeEditInfo")).to_contain_text("已应用 1 个文件修改")
+                expect(page.locator("#nativeLargeZip")).to_be_disabled()
+                with page.expect_download() as edited_download:
+                    page.locator("#nativeLargeExport").click()
+                with zipfile.ZipFile(edited_download.value.path()) as edited, zipfile.ZipFile(io.BytesIO(payload.getvalue())) as original:
+                    assert set(edited.namelist()) == set(original.namelist())
+                    assert edited.read("chapters/chapter149.tex") == b"RHMathEditedChapter149\\par\n"
+                    for filename in original.namelist():
+                        if filename != "chapters/chapter149.tex":
+                            assert edited.read(filename) == original.read(filename), filename
                 page.locator("#nativeLargeQuery").fill("")
                 page.locator("#nativeLargeScope").select_option("main")
                 page.locator("#nativeLargeFiles").select_option("main.tex")
@@ -276,7 +293,8 @@ http {{
                     page.locator("#nativeLargeResult").click()
                 with zipfile.ZipFile(large_download.value.path()) as z:
                     text = subprocess.check_output(["pdftotext", "-", "-"],input=z.read("main.pdf")).decode("utf-8")
-                    assert all("RHMathLargeChapter%03d" % i in text for i in range(150))
+                    assert all("RHMathLargeChapter%03d" % i in text for i in range(149))
+                    assert "RHMathEditedChapter149" in text and "RHMathLargeChapter149" not in text
                 with gateway.lock:
                     assert gateway.current is None
                 assert containers() == before
