@@ -1,29 +1,56 @@
 """Administrator-only TeX Live 2026 candidate updater; never activates a service."""
 import argparse
 import json
+import re
 import secrets
 import subprocess
 import sys
 
 from native_bridge import IMAGE, resolve_image, native_environment_lock
-from native_candidate import review_candidate
+from native_candidate import review_candidate, package_map
+from native_environment import native_package_catalog
 
 REPOSITORY = "https://mirror.ctan.org/systems/texlive/tlnet"
 UPDATE = ["tlmgr", "--repository", REPOSITORY, "--verify-repo=all", "update", "--self", "--all"]
 ENTRYPOINT = 'ENTRYPOINT ["python3","-B","/opt/rhmath/native_job.py"]'
 
 
-def update_command(image, name):
+def package_selection(packages):
+    if not isinstance(packages, (list, tuple)) or len(packages) > 32:
+        raise ValueError("Select at most 32 explicit package names")
+    if any(not isinstance(p, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.+-]{0,127}", p)
+           or p.lower().startswith(("scheme-", "collection-", "00texlive"))
+           for p in packages):
+        raise ValueError("Invalid individual TeX Live package name")
+    if len(set(packages)) != len(packages):
+        raise ValueError("Duplicate package selection")
+    return tuple(sorted(packages))
+
+
+def operation_command(packages=()):
+    names = package_selection(packages)
+    if not names:
+        return list(UPDATE)
+    return ["tlmgr", "--repository", REPOSITORY, "--verify-repo=all",
+            "install", *names]
+
+
+def update_command(image, name, packages=()):
     if not IMAGE.fullmatch(image):
         raise ValueError("Immutable local image ID required")
     return ["docker", "create", "--pull=never", "--name", name, "--user", "0:0",
             "--network", "bridge", "--security-opt", "no-new-privileges",
             "--pids-limit", "256", "--memory", "4g", "--cpus", "2",
-            "--entrypoint", "tlmgr", image, *UPDATE[1:]]
+            "--entrypoint", "tlmgr", image, *operation_command(packages)[1:]]
 
 
-def build_candidate(image):
+def build_candidate(image, packages=()):
+    names = package_selection(packages)
     previous = native_environment_lock(image)
+    if names:
+        old = package_map(native_package_catalog(image), previous)
+        if any(p in old for p in names):
+            raise ValueError('Selected package already installed; use the full updater for upgrades')
     # Docker commit omits mounted volume data. Refuse images with declared
     # volumes instead of silently producing an incomplete candidate.
     volumes = json.loads(subprocess.check_output(
@@ -34,7 +61,7 @@ def build_candidate(image):
     name = "rhmath-update-" + secrets.token_hex(12)
     created = False
     try:
-        subprocess.run(update_command(image, name), check=True, timeout=60,
+        subprocess.run(update_command(image, name, names), check=True, timeout=60,
                        stdout=sys.stderr, stderr=sys.stderr)
         created = True
         subprocess.run(["docker", "start", "-a", name], check=True, timeout=7200,
@@ -61,8 +88,13 @@ def build_candidate(image):
         if native_environment_lock(image) != previous:
             raise ValueError("Retained previous environment changed")
         report = review_candidate(image, candidate, False)
+        if names:
+            installed = package_map(native_package_catalog(candidate), report["candidate"])
+            if not set(names) <= installed.keys():
+                raise ValueError("Requested packages missing from candidate catalog")
         return {"schema": 1, "repository": REPOSITORY, "review": report,
-                "candidateImageId": candidate, "activated": False}
+                "candidateImageId": candidate, "activated": False,
+                "operation": "install" if names else "update", "requestedPackages": list(names)}
     finally:
         # Also remove a partially created container if the create command
         # times out. Never remove or retag any images.
@@ -78,14 +110,21 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--previous", required=True, help="Retained trusted local image")
     parser.add_argument("--apply", action="store_true", help="Explicitly allow networked CTAN update in a disposable container")
+    parser.add_argument("--install", action="append", default=[], metavar="PACKAGE",
+                        help="Select individual missing package; repeat up to 32 times")
     args = parser.parse_args()
+    try:
+        names = package_selection(args.install)
+    except ValueError as exc:
+        parser.error(str(exc))
     image = resolve_image(args.previous)
     if not args.apply:
         print(json.dumps({"schema": 1, "previousImageId": image,
-                          "repository": REPOSITORY, "command": UPDATE,
+                          "repository": REPOSITORY, "command": operation_command(names),
+                          "operation": "install" if names else "update", "requestedPackages": list(names),
                           "executed": False, "activated": False}, indent=2))
         return 0
-    report = build_candidate(image)
+    report = build_candidate(image, names)
     print(json.dumps(report, indent=2, sort_keys=True))
     # A successfully built image is not approved; review matrix is separate.
     return 2 if report["review"]["blockers"] else 3
