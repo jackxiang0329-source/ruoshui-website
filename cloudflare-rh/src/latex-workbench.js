@@ -861,7 +861,8 @@ const privateResultCache=createNativeCache();
 let privateRecovery=null;
 function showPrivateRecovery(){
  $('privateNativeRecovery').hidden=!privateRecovery;
- $('privateNativeRecoveryInfo').textContent=privateRecovery?'未确认任务 '+privateRecovery.jobId+'；工程 SHA-256 '+privateRecovery.expected.projectSha256+'。可恢复查询，不重新上传。':'';
+ $('privateNativeRecoveryInfo').textContent=privateRecovery?'未确认任务 '+privateRecovery.jobId+'；工程 SHA-256 '+privateRecovery.expected.projectSha256+(privateRecovery.releaseOnly?'。结果已处理，仅重试释放。':'。可恢复查询，不重新上传。'):'';
+ $('privateNativeRecover').textContent=privateRecovery?.releaseOnly?'重试释放原任务':'恢复原任务并下载核验结果 ZIP';
 }
 function privateRetryNotice(action,attempt){
  $('privateNativeInfo').textContent='原任务连接中断：'+action+'；正在第 '+attempt+' 次恢复查询或下载，不重新上传。';
@@ -908,6 +909,7 @@ $('privateNativeRecover').onclick=async()=>{
   if(!pending.releaseOnly){
    enablePrivateCancel(request,signal,stop,()=>finished);
    const data=await waitPrivateJob(request,signal,stop);
+   finished=true;
    if(data.status!=='ready'){
     releaseAllowed=true;
     $('privateNativeInfo').textContent=data.status==='cancelled'?'服务已确认取消。':'原任务已结束：'+data.status;
@@ -1349,9 +1351,7 @@ async function runPrivateNative(chapterMode=false,largeMode=false){
   // query it, never resend the archive. Explicit rejection keeps no record.
   if(!largeMode)archive=pack(entries);submitted=true;
   const remember=()=>{privateRecovery={jobId,expected:{...expected},releaseOnly:false}};
-  const first=await submitPrivateNativeOnce(request,signal,archive,expected,{onRetry:(action,attempt)=>{
-   if(action==='submit')remember();privateRetryNotice(action,attempt)
-  }});
+  const first=await submitPrivateNativeOnce(request,signal,archive,expected,{onUnconfirmed:remember,onRetry:privateRetryNotice});
   remember();
   enablePrivateCancel(request,signal,stop,()=>finished||terminal);
   const data=await waitPrivateJob(request,signal,stop,first);
