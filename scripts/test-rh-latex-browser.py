@@ -1,5 +1,8 @@
 """Real-browser gate: requires the staged workbench and network access to the pinned TeX resources."""
-import os, pathlib, subprocess, threading, zipfile, io, json
+import argparse, os, pathlib, subprocess, threading, zipfile, io, json
+parser=argparse.ArgumentParser(description='RHMath main-site real browser acceptance')
+parser.add_argument('--smoke', action='store_true', help='independent cold and engine-switch probes')
+args=parser.parse_args()
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from functools import partial
 from playwright.sync_api import sync_playwright, expect
@@ -16,19 +19,67 @@ def compile_pdf(page,source,engine="auto"):
     page.locator("#source").fill(source)
     page.locator("#engine").select_option(engine)
     page.locator("#compile").click()
-    expect(page.locator("#compile")).to_be_enabled(timeout=270000)
-    expect(page.locator("#status")).to_contain_text("PDF 已生成",timeout=10000)
+    try:
+        expect(page.locator("#compile")).to_be_enabled(timeout=270000)
+        actual=page.locator("#status").inner_text()
+        assert "PDF 已生成" in actual, actual
+    except Exception:
+        print("FAIL compile engine="+engine,flush=True)
+        for field in ("status","engineProgress","projectNotes","compileAdvice","log","retryReport"):
+            try:
+                value=page.locator("#"+field).text_content(timeout=2000) or ""
+                print("["+field+"] "+value[:6000]+("\n…\n"+value[-12000:] if len(value)>6000 else ""),flush=True)
+            except Exception as exc:
+                print("["+field+"] unavailable: "+str(exc)[:300],flush=True)
+        raise
     with page.expect_download() as event:
         page.locator("#pdfDownload").click()
     data=pathlib.Path(event.value.path()).read_bytes()
     assert data.startswith(b"%PDF-") and data.rstrip().endswith(b"%%EOF"), "Invalid PDF bytes"
+    print("PASS compile engine="+engine+" PDF bytes="+str(len(data)),flush=True)
     return event.value.path()
 def check_text(path,marker):
     text=subprocess.check_output(["pdftotext",str(path),"-"],text=True)
     assert marker in text,text
+def smoke_matrix(browser):
+    # Each row starts with fresh browser storage. Switch rows share exactly one context.
+    # Fixtures contain public original test text only; never upload or test user manuscripts.
+    rows=[("shared-pdf-cold",False,("pdflatex",)),
+          ("shared-xe-cold",False,("xelatex",)),
+          ("isolated-pdf-cold",True,("pdflatex",)),
+          ("isolated-xe-cold",True,("xelatex",)),
+          ("shared-pdf-to-xe",False,("pdflatex","xelatex")),
+          ("shared-xe-to-pdf",False,("xelatex","pdflatex"))]
+    failures=[]
+    for label,isolated,engines in rows:
+        print("START "+label,flush=True)
+        context=browser.new_context(accept_downloads=True,service_workers="block")
+        page=context.new_page()
+        page.on("pageerror",lambda error:print("Page error: "+str(error)[:1000],flush=True))
+        try:
+            page.goto(url,wait_until="domcontentloaded")
+            expect(page.locator("#compile")).to_be_enabled(timeout=30000)
+            if isolated:
+                page.locator("#isolatedCompile").check()
+            for i,engine in enumerate(engines):
+                marker="RHMathProbe"+str(i)+engine
+                source=r"\documentclass{article}\begin{document}"+marker+r"\end{document}"
+                result=compile_pdf(page,source,engine)
+                check_text(result,marker)
+            print("PASS "+label,flush=True)
+        except Exception as exc:
+            failures.append(label)
+            print("FAIL "+label+": "+str(exc)[:1500],flush=True)
+        finally:
+            context.close()
+    assert not failures, "Failed real compiler probes: "+", ".join(failures)
 try:
     with sync_playwright() as p:
         browser=p.chromium.launch()
+        if args.smoke:
+            smoke_matrix(browser)
+            browser.close()
+            raise SystemExit(0)
         page=browser.new_page(accept_downloads=True,viewport={"width":390,"height":844},is_mobile=True,has_touch=True)
         page.on("dialog",lambda d:d.accept())
         page.goto(url,wait_until="domcontentloaded")

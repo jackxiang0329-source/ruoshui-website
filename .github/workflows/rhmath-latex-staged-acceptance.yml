@@ -50,11 +50,12 @@ jobs:
       run:
         working-directory: cloudflare-rh/latex-workbench
     env:
-      MODE: ${{ inputs.mode || 'smoke' }}
+      MODE: ${{ github.event.inputs.mode || 'smoke' }}
       RHMATH_LONG_COMPILE: "0"
       LATEX_TEST_ORIGIN: http://127.0.0.1:4173
     steps:
       - name: Verify browser runner OS
+        working-directory: ${{ github.workspace }}
         run: |
           . /etc/os-release
           test "$ID" = ubuntu && test "$VERSION_ID" = 24.04
@@ -78,6 +79,7 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/rhmath-latex-venv"
           "$RUNNER_TEMP/rhmath-latex-venv/bin/pip" install playwright==1.57.0
           "$RUNNER_TEMP/rhmath-latex-venv/bin/python" -m playwright install --with-deps chromium
+          sudo apt-get update
           sudo apt-get install -y poppler-utils
       - name: Run editor UI acceptance alongside the default smoke stage
         if: ${{ env.MODE == 'smoke' }}

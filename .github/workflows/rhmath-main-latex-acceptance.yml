@@ -25,7 +25,7 @@ jobs:
   browser:
     # 固定 Playwright 1.56/1.57 支持的系统，避免 ubuntu-latest 漂移至 26.04。
     runs-on: ubuntu-24.04
-    timeout-minutes: 35
+    timeout-minutes: 60
     steps:
       - name: Verify browser runner OS
         run: |
@@ -54,10 +54,14 @@ jobs:
           RHMATH_LATEX_ASSET_CACHE: ${{ runner.temp }}/rhmath-latex-assets
         run: node scripts/build-rh-latex.mjs dist-rh-latex
       - name: Install browser and PDF text validation tools
+        id: install_browser
         run: |
           sudo apt-get update && sudo apt-get install -y poppler-utils
           python3 -m venv /tmp/rhmath-latex-e2e
           /tmp/rhmath-latex-e2e/bin/pip install playwright==1.56.0
           /tmp/rhmath-latex-e2e/bin/playwright install --with-deps chromium
+      - name: Independent engine and lifecycle probes (no production credentials)
+        run: /tmp/rhmath-latex-e2e/bin/python -u scripts/test-rh-latex-browser.py --smoke
       - name: Real browser PDF and project acceptance (no production credentials)
-        run: /tmp/rhmath-latex-e2e/bin/python scripts/test-rh-latex-browser.py
+        if: ${{ !cancelled() && steps.install_browser.outcome == 'success' }}
+        run: /tmp/rhmath-latex-e2e/bin/python -u scripts/test-rh-latex-browser.py
