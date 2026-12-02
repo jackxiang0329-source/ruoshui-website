@@ -1,0 +1,46 @@
+# Administrator-reviewed EXAMPLE only. Replace hostname, paths and TLS trust.
+# Dedicated trusted operator host, not a public multi-tenant compiler.
+# Install at the http context (e.g. conf.d). No token embedded here.
+limit_req_zone $binary_remote_addr zone=rhmath_private:10m rate=5r/s;
+limit_conn_zone $binary_remote_addr zone=rhmath_private_conn:10m;
+server {
+    listen 443 ssl;
+    server_name latex.example.org;
+    ssl_certificate /etc/rhmath/server-fullchain.pem;
+    ssl_certificate_key /etc/rhmath/server-key.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    # Dedicated administrator CA; browser must present a trusted client cert.
+    ssl_client_certificate /etc/rhmath/operator-ca.pem;
+    ssl_verify_client on;
+    root /srv/rhmath/dist-rh-latex;
+    access_log off;
+    error_log /var/log/nginx/rhmath-private-error.log crit;
+    add_header Referrer-Policy no-referrer always;
+    add_header X-Content-Type-Options nosniff always;
+    location ^~ /rhmath-private-native/ {
+        limit_req zone=rhmath_private burst=10 nodelay;
+        limit_conn rhmath_private_conn 8;
+        client_max_body_size 22m;
+        client_body_timeout 30s;
+        proxy_pass http://127.0.0.1:4175;
+        proxy_http_version 1.1;
+        proxy_set_header Host $http_host;
+        proxy_set_header Origin $http_origin;
+        proxy_set_header Authorization $http_authorization;
+        proxy_set_header Cookie "";
+        proxy_request_buffering on;
+        proxy_buffering off;
+        proxy_cache off;
+        proxy_read_timeout 60s;
+        proxy_send_timeout 30s;
+    }
+    location ~ \.mjs$ {
+        types { application/javascript mjs; }
+        try_files $uri =404;
+    }
+    location ~ \.wasm$ {
+        types { application/wasm wasm; }
+        try_files $uri =404;
+    }
+    location / { try_files $uri =404; }
+}

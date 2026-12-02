@@ -1,0 +1,188 @@
+"""Real browser -> local TLS nginx -> private task gateway -> Docker TeX Live.
+
+Temporary certificate is explicitly accepted ONLY by this isolated CI browser.
+No production credentials, no public listener, no mocked engine or PDF.
+"""
+import json
+import pathlib
+import secrets
+import socket
+import ssl
+import subprocess
+import tempfile
+import threading
+import time
+import urllib.request
+import zipfile
+
+from playwright.sync_api import sync_playwright, expect
+from native_service import PrivateServer
+
+ROOT = pathlib.Path("dist-rh-latex").resolve(strict=True)
+IMAGE = subprocess.check_output(["docker", "image", "inspect", "--format", "{{.Id}}",
+                                 "rhmath-native-2026"], text=True).strip()
+TOKEN = secrets.token_urlsafe(48)
+PREFIX = "/rhmath-private-native/"
+
+
+def free_port():
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+def containers(running=False):
+    args = ["docker", "ps"] + ([] if running else ["-a"])
+    return set(subprocess.check_output(args + ["--filter", "name=rhmath-native-",
+               "--format", "{{.Names}}"], text=True, timeout=15).splitlines())
+
+
+def main():
+    port = free_port()
+    origin = "https://127.0.0.1:" + str(port)
+    gateway = PrivateServer(0, origin, IMAGE, TOKEN)
+    thread = threading.Thread(target=gateway.serve_forever, daemon=True)
+    thread.start()
+    nginx = None
+    before = containers()
+    try:
+        with tempfile.TemporaryDirectory(prefix="rhmath-tls-") as tmp:
+            d = pathlib.Path(tmp)
+            subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048",
+                "-nodes", "-days", "1", "-subj", "/CN=127.0.0.1",
+                "-addext", "subjectAltName=IP:127.0.0.1",
+                "-keyout", str(d/"key.pem"), "-out", str(d/"cert.pem")],
+                check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            # Test exact production proxy path and header forwarding; do not
+            # grant this temporary listener any public network exposure.
+            config = f"""
+pid {d}/nginx.pid;
+error_log {d}/error.log warn;
+events {{ worker_connections 64; }}
+http {{
+    include /etc/nginx/mime.types;
+    access_log off;
+    client_body_temp_path {d}/client;
+    proxy_temp_path {d}/proxy;
+    fastcgi_temp_path {d}/fastcgi;
+    uwsgi_temp_path {d}/uwsgi;
+    scgi_temp_path {d}/scgi;
+    server {{
+        listen 127.0.0.1:{port} ssl;
+        server_name 127.0.0.1;
+        ssl_certificate {d}/cert.pem;
+        ssl_certificate_key {d}/key.pem;
+        ssl_protocols TLSv1.2 TLSv1.3;
+        root {ROOT};
+        location ^~ /rhmath-private-native/ {{
+            client_max_body_size 22m;
+            proxy_pass http://127.0.0.1:{gateway.server_port};
+            proxy_http_version 1.1;
+            proxy_set_header Host $http_host;
+            proxy_set_header Origin $http_origin;
+            proxy_set_header Authorization $http_authorization;
+            proxy_set_header Cookie "";
+            proxy_request_buffering on;
+            proxy_buffering off;
+            proxy_cache off;
+            proxy_read_timeout 60s;
+        }}
+        location ~ \\.mjs$ {{ types {{ application/javascript mjs; }} try_files $uri =404; }}
+        location ~ \\.wasm$ {{ types {{ application/wasm wasm; }} try_files $uri =404; }}
+        location / {{ try_files $uri =404; }}
+    }}
+}}
+"""
+            (d/"nginx.conf").write_text(config)
+            args = ["nginx", "-p", str(d)+"/", "-c", str(d/"nginx.conf")]
+            subprocess.run(args + ["-t"], check=True)
+            nginx = subprocess.Popen(args + ["-g", "daemon off;"])
+            # Trust only the freshly generated test certificate in this probe.
+            ctx = ssl.create_default_context(cafile=str(d/"cert.pem"))
+            for _ in range(100):
+                try:
+                    with urllib.request.urlopen(origin+PREFIX+"health", context=ctx, timeout=2) as response:
+                        assert json.load(response)["mode"] == "private-operator"
+                    break
+                except OSError:
+                    time.sleep(.1)
+            else:
+                raise AssertionError("HTTPS gateway not ready")
+            with sync_playwright() as p:
+                browser = p.chromium.launch()
+                context = browser.new_context(ignore_https_errors=True, accept_downloads=True,
+                                              service_workers="block")
+                context.route("**/*", lambda route: route.continue_() if
+                              route.request.url.startswith(origin+"/") else route.abort())
+                page = context.new_page()
+                page.on("dialog", lambda dialog: dialog.accept())
+                page.goto(origin+"/latex.html", wait_until="domcontentloaded")
+                page.locator("#privateNativePanel").evaluate(
+                    "(node)=>{for(let p=node.parentElement;p;p=p.parentElement)if(p.tagName==='DETAILS')p.open=true}")
+                expect(page.locator("#privateNativePanel")).to_be_visible(timeout=10000)
+                expect(page.locator("#nativeLocalPanel")).to_be_hidden()
+                page.locator("#mode").select_option("tex")
+                page.locator("#mainFile").fill("main.tex")
+                page.locator("#nativeEngine").select_option("xelatex")
+                source = (r"\documentclass[UTF8,fontset=fandol]{ctexart}\usepackage{amsmath}"
+                          r"\begin{document}私有原生数学验收 PrivateTLSMarker"
+                          r"\[ \int_0^1 x^2\,dx=\frac13 \]\end{document}")
+                page.locator("#source").fill(source)
+                page.locator("#privateNativeToken").fill("x"*48)
+                with page.expect_response(lambda r: r.url.endswith(PREFIX+"submit")) as denied:
+                    page.locator("#privateNativeRun").click()
+                assert denied.value.status == 403
+                expect(page.locator("#privateNativeRun")).to_be_enabled(timeout=10000)
+                assert containers() == before
+                print("PASS HTTPS wrong token rejected before Docker", flush=True)
+                page.locator("#privateNativeToken").fill(TOKEN)
+                page.locator("#privateNativeRun").click()
+                expect(page.locator("#nativeResultDownload")).to_be_visible(timeout=240000)
+                expect(page.locator("#privateNativeRun")).to_be_enabled(timeout=10000)
+                with page.expect_download() as download:
+                    page.locator("#nativeResultDownload").click()
+                with zipfile.ZipFile(download.value.path()) as z:
+                    result = json.loads(z.read("result.json"))
+                    assert result["status"] == "compiled" and result["engine"] == "xelatex", result
+                    assert len(result["projectSha256"]) == 64
+                    deps = json.loads(z.read("dependencies.json"))
+                    assert deps["packageInventory"]["status"] == "available"
+                    text = subprocess.check_output(["pdftotext", "-enc", "UTF-8", "-", "-"],
+                                                   input=z.read("main.pdf")).decode("utf-8")
+                    assert "私有原生数学验收" in "".join(text.split()) and "PrivateTLSMarker" in text, text
+                with gateway.lock:
+                    assert gateway.current is None, "completed job not released"
+                assert containers() == before
+                print("PASS real HTTPS Chinese mathematical PDF and dependencies", flush=True)
+                # Confined synthetic fixture: wait for a real running container
+                # and actual TeX log, then cancel via the browser.
+                page.locator("#nativeEngine").select_option("pdflatex")
+                page.locator("#source").fill(r"\documentclass{article}\begin{document}\loop\typeout{PrivateTLSLiveMarker}\iftrue\repeat\end{document}")
+                page.locator("#privateNativeRun").click()
+                expect(page.locator("#privateNativeCancel")).to_be_enabled(timeout=30000)
+                deadline = time.monotonic() + 45
+                while time.monotonic() < deadline and not (containers(True)-before):
+                    time.sleep(.2)
+                assert len(containers(True)-before) == 1
+                expect(page.locator("#privateNativeLog")).to_contain_text("PrivateTLSLiveMarker",timeout=90000)
+                page.locator("#privateNativeCancel").click()
+                expect(page.locator("#privateNativeInfo")).to_contain_text("服务已确认取消",timeout=60000)
+                expect(page.locator("#privateNativeRun")).to_be_enabled(timeout=10000)
+                assert containers() == before
+                with gateway.lock:
+                    assert gateway.current is None
+                print("PASS real HTTPS running container cancellation and release", flush=True)
+                browser.close()
+    finally:
+        gateway.shutdown()
+        gateway.stop_jobs()
+        gateway.server_close()
+        thread.join(5)
+        if nginx:
+            nginx.terminate()
+            nginx.wait(timeout=10)
+    assert containers() == before
+
+
+if __name__ == "__main__":
+    main()

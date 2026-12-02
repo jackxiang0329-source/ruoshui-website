@@ -9,6 +9,7 @@ import json
 import os
 import re
 import stat
+import signal
 import subprocess
 import threading
 import time
@@ -244,6 +245,10 @@ def main():
                                     text=True, timeout=15).strip()
     server = PrivateServer(a.port, a.origin, image, token)
     print("Private operator gateway on loopback; HTTPS proxy required.", flush=True)
+    # Do not call shutdown() from the serve_forever thread's signal handler.
+    def terminate(signum, frame):
+        raise KeyboardInterrupt()
+    signal.signal(signal.SIGTERM, terminate)
     try:
         server.serve_forever()
     except KeyboardInterrupt:

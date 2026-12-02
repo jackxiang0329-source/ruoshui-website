@@ -702,7 +702,9 @@ $('privateNativeRun').onclick=async()=>{
  try{
   const {p,entries,expected}=await nativeSnapshot(),generation=editGeneration;
   $('privateNativeInfo').textContent='正在提交完整工程…';
-  await request('submit',signal,pack(entries),expected);submitted=true;
+  // The server may accept the upload even if its response is lost.
+  const archive=pack(entries);submitted=true;
+  await request('submit',signal,archive,expected);
   stop.disabled=false;stop.onclick=async()=>{stop.disabled=true;try{await request('cancel',AbortSignal.timeout(5000));$('privateNativeInfo').textContent='已请求取消，等待清理确认。'}catch(e){$('privateNativeInfo').textContent=e.message;stop.disabled=false}};
   for(;;){
    signal.throwIfAborted();
