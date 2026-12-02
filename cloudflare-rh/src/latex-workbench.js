@@ -1,3 +1,4 @@
+import {createPrivateJournal,validatePrivateJournal,withPrivateJournalLock,PRIVATE_JOURNAL_KEY,PRIVATE_JOURNAL_MAX_AGE} from './latex-private-journal.js';
 import { SiglumCompiler } from '@siglum/engine/compiler';
 import {createEngineGate,singleOperationCompiler,engineStage,engineMountOptions,createEngineTrace} from './latex-engine-gate.js';
 import {compileInSession} from './latex-session-client.js';
@@ -19,7 +20,7 @@ import {runtimeProbe,runRuntimeCases,probeWasm,PINNED_MANIFEST_SHA256} from './l
 import {extractProbePdfText} from './latex-probe-pdf.js';
 import {compileAdvice,needsArphic,runCompileAttempts} from './latex-diagnose.js';
 import {engineReport,logExcerpt} from './latex-log.js';
-import {nativeProjectCheck,nativeFingerprint,nativeFileSnapshot,compareNativeSnapshots,readNativeResult,nativeLocalOrigin,probeNativeLocal,compileNativeLocal,cancelNativeLocal,nativeLocalStatus,nativeCacheIdentity,nativeCacheScope,createNativeCache,NATIVE_MANIFEST,nativeBuildConfig,nativeDependencySummary,nativeGraphicRow,nativeEnvironmentLock,privateNativeOrigin,probePrivateNative,privateNativeRequest,retryPrivateNative,submitPrivateNativeOnce,privateNativeCacheIdentity,privateNativeCacheScope,parseNativeFontCatalog,searchNativeFonts,FONT_CATALOG_MAX_BYTES,nativeFontSample,nativeFontCoverage,nativeChapterPreview,nativeChapterEvidence,PACKAGE_CATALOG_MAX_BYTES,parseNativePackageCatalog,searchNativePackages,compareNativePackageCatalogs,prepareNativeArchive,NATIVE_ARCHIVE_LIMIT,openNativeArchive,searchNativeArchiveFiles,stageNativeArchiveText,rebuildNativeArchive,mutateNativeArchive,planNativeAttachments,appendNativeAttachments,planNativeReferenceMove} from './latex-native-handoff.js';
+import {nativeProjectCheck,nativeFingerprint,nativeFileSnapshot,compareNativeSnapshots,readNativeResult,nativeLocalOrigin,probeNativeLocal,compileNativeLocal,cancelNativeLocal,nativeLocalStatus,nativeCacheIdentity,nativeCacheScope,createNativeCache,NATIVE_MANIFEST,nativeBuildConfig,nativeDependencySummary,nativeGraphicRow,nativeEnvironmentLock,privateNativeOrigin,probePrivateNative,privateNativeRequest,retryPrivateNative,submitPrivateNativeOnce,PrivateNativeHttpError,privateNativeCacheIdentity,privateNativeCacheScope,parseNativeFontCatalog,searchNativeFonts,FONT_CATALOG_MAX_BYTES,nativeFontSample,nativeFontCoverage,nativeChapterPreview,nativeChapterEvidence,PACKAGE_CATALOG_MAX_BYTES,parseNativePackageCatalog,searchNativePackages,compareNativePackageCatalogs,prepareNativeArchive,NATIVE_ARCHIVE_LIMIT,openNativeArchive,searchNativeArchiveFiles,stageNativeArchiveText,rebuildNativeArchive,mutateNativeArchive,planNativeAttachments,appendNativeAttachments,planNativeReferenceMove} from './latex-native-handoff.js';
 import {searchProject,indexProject,planLiteralReplacement,canUndoProjectReplacement} from './latex-index.js';
 import {planTeX,linkedEngineInfo} from './latex-source-plan.js';
 import {importCandidates,importSelection} from './latex-import-plan.js';
@@ -858,10 +859,45 @@ function publishNativeArchive(bytes,p){
  $('nativeResultDownload').href=nativeResultUrl;$('nativeResultDownload').download=p.name.replace(/\.tex$/i,'')+'-native-result.zip';$('nativeResultDownload').hidden=false;
 }
 const privateResultCache=createNativeCache();
-let privateRecovery=null;
+let privateRecovery=null,privateJournal=null,privateJournalWarning='',privateJournalBusy=false;
+try{
+ if(navigator.locks?.request)privateJournal=createPrivateJournal(localStorage);
+ else privateJournalWarning='浏览器不支持跨标签页锁，恢复仅限当前页面。';
+}catch{privateJournalWarning='本机存储不可用，恢复仅限当前页面。'}
+function refreshPrivateJournal(){
+ if(!privateJournal)return;
+ try{privateRecovery=privateJournal.read();privateJournalWarning=''}
+ catch(e){privateJournalWarning='无法读取本机任务记录：'+e.message;throw e}
+}
+function writePrivateJournal(value,expectedId){
+ if(privateJournal)privateRecovery=privateJournal.write(value,expectedId);
+ else privateRecovery=validatePrivateJournal(value);
+}
+function clearPrivateJournal(){
+ if(privateJournal&&privateRecovery)privateJournal.remove(privateRecovery.jobId);
+ privateRecovery=null;
+}
+async function privateJournalAction(action){
+ if(privateJournalBusy||ioBusy||active)return;
+ privateJournalBusy=true;
+ try{
+  const result=await withPrivateJournalLock(privateJournal?navigator.locks:null,async()=>{
+   refreshPrivateJournal();showPrivateRecovery();return action();
+  });
+  if(!result.acquired)$('privateNativeInfo').textContent='其他标签页正在操作私有原生任务，请在原页面处理或关闭后恢复。';
+ }catch(e){$('privateNativeInfo').textContent='本机任务记录操作失败：'+e.message}
+ finally{privateJournalBusy=false;showPrivateRecovery()}
+}
+window.addEventListener('storage',event=>{
+ if(event.key!==PRIVATE_JOURNAL_KEY&&event.key!==null||privateJournalBusy)return;
+ try{refreshPrivateJournal()}catch{}
+ showPrivateRecovery();
+});
 function showPrivateRecovery(){
- $('privateNativeRecovery').hidden=!privateRecovery;
- $('privateNativeRecoveryInfo').textContent=privateRecovery?'未确认任务 '+privateRecovery.jobId+'；工程 SHA-256 '+privateRecovery.expected.projectSha256+(privateRecovery.releaseOnly?'。结果已处理，仅重试释放。':'。可恢复查询，不重新上传。'):'';
+ $('privateNativeRecovery').hidden=!privateRecovery&&!privateJournalWarning;
+ $('privateNativeRecover').disabled=!privateRecovery||privateJournalBusy||ioBusy||!!active;
+ $('privateNativeForget').disabled=!privateRecovery||privateJournalBusy||ioBusy||!!active;
+ $('privateNativeRecoveryInfo').textContent=(privateRecovery?'未确认任务 '+privateRecovery.jobId+'；工程 SHA-256 '+privateRecovery.expected.projectSha256+(privateRecovery.releaseOnly?'。结果已处理，仅重试释放。':'。可恢复查询，不重新上传。')+(Date.now()-privateRecovery.createdAt>PRIVATE_JOURNAL_MAX_AGE?' 已超过预计恢复窗口，服务端结果可能过期。':''):'')+(privateJournalWarning?' '+privateJournalWarning:'');
  $('privateNativeRecover').textContent=privateRecovery?.releaseOnly?'重试释放原任务':'恢复原任务并下载核验结果 ZIP';
 }
 function privateRetryNotice(action,attempt){
@@ -892,12 +928,12 @@ async function waitPrivateJob(request,signal,stop,first=null){
 async function releasePrivateJob(request){
  return retryPrivateNative(request,'release',AbortSignal.timeout(30000));
 }
-$('privateNativeForget').onclick=()=>{
+$('privateNativeForget').onclick=()=>void privateJournalAction(()=>{
  if(ioBusy||active||!privateRecovery)return;
- if(!confirm('放弃本页面恢复记录？不会取消服务器任务或立即释放结果；活动任务仍可能运行。'))return;
- privateRecovery=null;showPrivateRecovery();
-};
-$('privateNativeRecover').onclick=async()=>{
+ if(!confirm('放弃本机恢复记录？不会取消服务器任务或立即释放结果；活动任务仍可能运行。'))return;
+ clearPrivateJournal();showPrivateRecovery();
+});
+$('privateNativeRecover').onclick=()=>void privateJournalAction(async()=>{
  if(ioBusy||active||!privateRecovery)return;
  const token=$('privateNativeToken').value.trim();
  if(!/^[A-Za-z0-9_-]{32,128}$/.test(token)){status('请填写原任务对应的私有服务令牌。');return}
@@ -929,14 +965,14 @@ $('privateNativeRecover').onclick=async()=>{
  }finally{
   finished=true;stop.disabled=true;
   if(releaseAllowed){
-   pending.releaseOnly=true;
-   try{await releasePrivateJob(request);privateRecovery=null;$('privateNativeInfo').textContent+='；服务端任务已释放或不存在。'}
+   try{writePrivateJournal({...pending,releaseOnly:true},pending.jobId);await releasePrivateJob(request);clearPrivateJournal();$('privateNativeInfo').textContent+='；服务端任务已释放或不存在。'}
    catch{$('privateNativeInfo').textContent+='；未确认释放，可再次恢复。'}
   }
   stop.hidden=true;stop.onclick=null;ioBusy=false;setBusy(false);showPrivateRecovery();
  }
-};
+});
 const privateOrigin=privateNativeOrigin(location.origin);
+if(privateOrigin){try{refreshPrivateJournal()}catch{}showPrivateRecovery()}
 function clearPrivateResultCache(message='私有原生复用记录已清除。'){
  privateResultCache.clear();$('privateNativeCacheInfo').textContent=message;
 }
@@ -1302,7 +1338,8 @@ $('nativeLargeResult').onclick=()=>{if(largeResult)download(largeResult,'rhmath-
 $('nativeLargeRun').onclick=()=>void runPrivateNative(false,true);
 $('nativeLargeEngine').addEventListener('change',markLargeUnsaved);
 window.addEventListener('beforeunload',e=>{if(largeDirty||largeUnsaved){e.preventDefault();e.returnValue=''}});
-async function runPrivateNative(chapterMode=false,largeMode=false){
+function runPrivateNative(chapterMode=false,largeMode=false){return privateJournalAction(()=>runPrivateNativeLocked(chapterMode,largeMode))}
+async function runPrivateNativeLocked(chapterMode=false,largeMode=false){
  if(!privateOrigin||$('privateNativePanel').hidden||active||ioBusy||largeMode&&largeDirty)return;
  if(privateRecovery){$('privateNativeInfo').textContent='仍有未确认原任务，请先恢复或明确放弃记录。';return}
  const token=$('privateNativeToken').value.trim();
@@ -1350,9 +1387,16 @@ async function runPrivateNative(chapterMode=false,largeMode=false){
   // A lost submit acknowledgement is ambiguous; keep this exact ID and
   // query it, never resend the archive. Explicit rejection keeps no record.
   if(!largeMode)archive=pack(entries);
-  const remember=()=>{privateRecovery={jobId,expected:{...expected},releaseOnly:false}};
-  const first=await submitPrivateNativeOnce(request,signal,archive,expected,{onUnconfirmed:remember,onRetry:privateRetryNotice});
-  remember();
+  signal.throwIfAborted();
+  // 在实际上传前落盘，刷新或关闭页面也不会丢失任务 ID。
+  writePrivateJournal({schema:1,jobId,expected,createdAt:Date.now(),releaseOnly:false},null);
+  let unconfirmed=false,first;
+  try{
+   first=await submitPrivateNativeOnce(request,signal,archive,expected,{onUnconfirmed:()=>{unconfirmed=true},onRetry:privateRetryNotice});
+  }catch(e){
+   if(!unconfirmed&&e instanceof PrivateNativeHttpError&&[400,403,409,410,413].includes(e.status))clearPrivateJournal();
+   throw e;
+  }
   enablePrivateCancel(request,signal,stop,()=>finished||terminal);
   const data=await waitPrivateJob(request,signal,stop,first);
   terminal=true;
@@ -1381,8 +1425,7 @@ async function runPrivateNative(chapterMode=false,largeMode=false){
  finally{
   finished=true;stop.disabled=true;
   if(releaseAllowed&&privateRecovery){
-   privateRecovery.releaseOnly=true;
-   try{await releasePrivateJob(request);privateRecovery=null}catch{$('privateNativeInfo').textContent+='；服务端结果未确认释放，可再次恢复。'}
+   try{writePrivateJournal({...privateRecovery,releaseOnly:true},privateRecovery.jobId);await releasePrivateJob(request);clearPrivateJournal()}catch{$('privateNativeInfo').textContent+='；服务端结果未确认释放，可再次恢复。'}
   }
   stop.hidden=true;stop.onclick=null;ioBusy=false;setBusy(false);showPrivateRecovery();
  }
