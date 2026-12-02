@@ -224,7 +224,9 @@ jobs:
           cp /tmp/rhmath-delivery-acceptance.json "$root/acceptance.json"
           docker save "$image" | gzip -1 > "$root/native-image.tar.gz"
           python3 cloudflare-rh/latex-workbench/native_delivery.py "$root" --seal --commit "$GITHUB_SHA" --run-id "$GITHUB_RUN_ID"
-          python3 cloudflare-rh/latex-workbench/native_delivery.py "$root" --verify
+          python3 -B cloudflare-rh/latex-workbench/native_delivery.py "$root" --verify
+          docker load --input "$root/native-image.tar.gz"
+          python3 -B cloudflare-rh/latex-workbench/native_delivery.py "$root" --verify-image
       - name: Retain private verified deployment bundle
         if: github.event_name == 'workflow_dispatch' && inputs.export_delivery == true
         uses: actions/upload-artifact@v4
