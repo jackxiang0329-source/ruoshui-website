@@ -198,6 +198,11 @@ for(const changed of [
 assert.throws(()=>validateNativeResult(depEntries(packageReport,depInfo),expected),/宏包/);
 const unavailableInventory={status:'unavailable',tlpdbSha256:null,packages:[],unmapped:1,ambiguous:0};
 assert.equal(validateNativeResult(depEntries({...depReport,packageInventory:unavailableInventory},{...depInfo,packages:0,packageStatus:'unavailable',tlpdbSha256:null}),expected).dependencies.packageInventory.status,'unavailable');
+const candidate={file:'missing.sty',packages:[{name:'example',revision:123}],truncated:false};
+const candidateReport=rows=>({...packageReport,packageInventory:{...packageReport.packageInventory,missingCandidates:rows}});
+assert.deepEqual(validateNativeResult(depEntries(candidateReport([candidate]),packageInfo),expected).dependencies.packageInventory.missingCandidates,[candidate]);
+for(const rows of [[],[candidate,candidate],[{...candidate,file:'other.sty'}],[{...candidate,truncated:true}],[{...candidate,packages:[{name:'../evil',revision:1}]}],[{...candidate,packages:[{name:'example',revision:-1}]}],[{...candidate,packages:[...candidate.packages,...candidate.packages]}]])
+ assert.throws(()=>validateNativeResult(depEntries(candidateReport(rows),packageInfo),expected),/宏包/);
 console.log('Native installed package revision evidence passed.');
 
 
