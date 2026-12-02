@@ -244,6 +244,7 @@ class LocalServer(ThreadingHTTPServer):
 
     def __init__(self, root, port, image, token, worker=run_job):
         self.root, self.image, self.token, self.worker = root, image, token, worker
+        self.cache_instance = secrets.token_hex(16)
         self.gate = threading.BoundedSemaphore(1)
         self.job_lock = threading.Lock()
         self.current = None
@@ -309,6 +310,13 @@ class Handler(BaseHTTPRequestHandler):
     do_HEAD = do_GET
 
     def do_POST(self):
+        if self.path == "/rhmath-native/cache-identity":
+            if not authorized(self.headers, self.server.host, self.server.token) or self.headers.get_all("Content-Length") not in (None, ["0"]):
+                return self.reject(403, "Local origin and session token required")
+            if self.server.cleanup_failed:
+                return self.reject(503, "Previous container cleanup unconfirmed")
+            return self.reply(200, json.dumps({"schema": 1, "instance": self.server.cache_instance,
+                                               "imageId": self.server.image}).encode("ascii"))
         if self.path in (CANCEL, STATUS):
             if not authorized(self.headers, self.server.host, self.server.token) or self.headers.get_all("Content-Length") not in (None, ["0"]):
                 return self.reject(403, "Local origin and session token required")
@@ -330,6 +338,9 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(202, b'{"status":"cancelling"}')
         if self.path != API or not valid_request(self.headers, self.server.host, self.server.token):
             return self.reject(403, "Local origin and session token required")
+        identities = self.headers.get_all("X-RHMath-Cache-Instance")
+        if identities is not None and identities != [self.server.cache_instance]:
+            return self.reject(409, "Native cache instance changed; retry with fresh identity")
         engine, main = self.headers.get("X-RHMath-Engine"), self.headers.get("X-RHMath-Main")
         if engine not in ENGINES or not MAIN.fullmatch(main or ""):
             return self.reject(400, "Invalid engine or main file")
