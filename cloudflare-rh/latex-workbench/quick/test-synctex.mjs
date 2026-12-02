@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {gzipSync} from 'node:zlib';
-import {parseSync,decodeSync,forwardPoint,reversePoint} from './synctex.mjs';
+import {parseSync,decodeSync,forwardPoint,reversePoint,createSyncIndex,nextForwardHit} from './synctex.mjs';
 const fixture="SyncTeX Version:1\nInput:1:/tmp/rh/./main.tex\nInput:2:/usr/share/texlive/texmf-dist/tex/latex/base/article.cls\nOutput:pdf\nMagnification:1000\nUnit:1\nX Offset:0\nY Offset:0\nContent:\n{1\nh1,3:8799518,8865054:983040,0,0\nx1,3:11162458,8865054\n}1\nInput:5:/tmp/rh/./chapters/part.tex\n{2\nh5,1:8799518,8865054:983040,0,0\nx5,1:11785051,8865054\ng5,1:12003504,8865054\nx5,2:19454600,8865054\nx2,1:11785051,8865054\n}2\nPostamble:\nCount:58\n";
 const paths=['main.tex','chapters/part.tex'];
 const points=parseSync(fixture,paths,'main.tex');
@@ -36,3 +36,40 @@ assert.throws(()=>parseSync(relative,nestedPaths,'book/main.tex','unknown'));
 const mixed=nested('Input:1:/tmp/job/book/main.tex\nInput:2:./main.tex\nInput:3:C:/shared.tex\nInput:4:/tmp/job-other/shared.tex');
 assert.deepEqual(parseSync(mixed,nestedPaths,'book/main.tex','main').map(p=>p.path),['book/main.tex','book/main.tex']);
 console.log('Nested native compilation scope, path collisions, safe parents and ambiguous tag regression passed.');
+
+
+// Representative records from a real XeLaTeX three-page project with
+// \input{part} repeated three times; each occurrence receives a new tag.
+const repeatedRaw='SyncTeX Version:1\nInput:1:/tmp/job/./main.tex\nInput:5:/tmp/job/./part.tex\nOutput:pdf\nMagnification:1000\nUnit:1\nX Offset:0\nY Offset:0\nContent:\n{1\nh5,3:8799519,9651487:983040,0,0\ng5,3:12685804,9651487\ng5,3:15165031,9651487\n}1\nInput:6:/tmp/job/./part.tex\n{2\nh6,3:8799519,9651487:983040,0,0\ng6,3:12685804,9651487\ng6,3:15165031,9651487\n}2\nInput:7:/tmp/job/./part.tex\n{3\nh7,3:8799519,9651487:983040,0,0\ng7,3:12685804,9651487\ng7,3:15165031,9651487\n}3\n';
+const repeatPoints=parseSync(repeatedRaw,['main.tex','part.tex'],'main.tex');
+const repeatIndex=createSyncIndex(repeatPoints);
+assert.equal(repeatPoints.length,9);
+assert.deepEqual(repeatIndex.forwardPages('part.tex',3).map(p=>p.page),[1,2,3]);
+assert.ok(repeatIndex.forwardPages('part.tex',3).every(p=>p.kind==='g'));
+let previous=null;
+for(const page of [1,2,3,1]){
+ const hit=nextForwardHit(repeatIndex,'part.tex',3,previous,3);
+ assert.equal(hit.point.page,page);
+ assert.equal(hit.ordinal,page);
+ assert.equal(hit.total,3);
+ previous=hit.point;
+}
+assert.equal(nextForwardHit(repeatIndex,'part.tex',3,previous,1).point.page,1);
+assert.equal(nextForwardHit(repeatIndex,'part.tex',3,{...previous,line:2},3).point.page,1);
+assert.equal(nextForwardHit(repeatIndex,'part.tex',2,previous,3),null);
+assert.equal(nextForwardHit(null,'part.tex',3,null,3),null);
+assert.equal(nextForwardHit(repeatIndex,'part.tex',3,null,0),null);
+const mixedPriority=createSyncIndex([
+ {path:'part.tex',line:3,page:2,x:1,y:2,kind:'h'},
+ {path:'part.tex',line:3,page:1,x:1,y:2,kind:'g'},
+ {path:'part.tex',line:3,page:3,x:1,y:2,kind:'x'},
+ {path:'part.tex',line:3,page:2,x:3,y:4,kind:'x'},
+ {path:'part.tex',line:3,page:2,x:5,y:6,kind:'x'},
+ {path:'other.tex',line:3,page:1,x:5,y:6,kind:'x'}
+]);
+assert.equal(mixedPriority.forward('part.tex',3).page,3);
+assert.deepEqual(mixedPriority.forwardPages('part.tex',3).map(p=>p.page),[3,1,2]);
+assert.equal(mixedPriority.forwardPages('part.tex',3)[2].x,3);
+assert.equal(nextForwardHit(mixedPriority,'part.tex',3,null,2).point.page,1);
+assert.equal(nextForwardHit(mixedPriority,'other.tex',3,previous,3).point.path,'other.tex');
+console.log('Repeated source line, per-page priority, cycle, reset and PDF bounds regression passed.');
