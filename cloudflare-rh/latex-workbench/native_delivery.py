@@ -13,7 +13,7 @@ LIMIT_BYTES = 32 * 1024 ** 3
 REQUIRED = {
     IMAGE_ARCHIVE, "environment.json", "acceptance.json",
     "site/latex.html", "site/static/latex/workbench.js",
-    "gateway/native_bridge.py", "gateway/native_service.py",
+    "gateway/native_bridge.py", "gateway/native_service.py", "gateway/native_upload.py",
     "gateway/native_delivery.py", "gateway/private-nginx.conf.example",
 }
 
