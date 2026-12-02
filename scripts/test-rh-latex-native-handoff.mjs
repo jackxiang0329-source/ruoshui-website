@@ -537,3 +537,33 @@ for(const level of [0,6]){
  ],'appendix'),/read failed/);
 }
 console.log('Large native attachment batch admission and preservation passed.');
+
+
+const {planNativeReferenceMove}=await import('../cloudflare-rh/src/latex-native-handoff.js');
+const refMoveSource="\\input{chapters/old}\n\\input{./chapters/old.tex}\n% \\input{chapters/old}\n\\verb|\\input{chapters/old}|\n\\begin{verbatim}\n\\input{chapters/old}\n\\end{verbatim}\n\\input{\\chapterpath}\n";
+const refMoveFixture=[['main.tex',enc.encode(refMoveSource)],['chapters/old.tex',enc.encode('Original chapter')],['more.tex',enc.encode('\uFEFF\\include{chapters/old}\r\n')],['figures/raw.pdf',new Uint8Array([0,255,2,3])]];
+for(const level of [0,6]){
+ const beforeZip=zipSync(Object.fromEntries(refMoveFixture),{level});
+ const plan=await planNativeReferenceMove(beforeZip,'main.tex','xelatex','chapters/old.tex','appendix/new.tex');
+ assert.equal(plan.count,3);assert.equal(plan.scanned,3);assert.equal(plan.details.length,2);
+ const catalog=openNativeArchive(plan.bytes);
+ const expectedMain=refMoveSource.replace('\\input{chapters/old}','\\input{appendix/new}').replace('\\input{./chapters/old.tex}','\\input{./appendix/new.tex}');
+ assert.equal(await catalog.readText('main.tex'),expectedMain);
+ assert.equal(await catalog.readText('more.tex'),'\uFEFF\\include{appendix/new}\r\n');
+ assert.equal(await catalog.readText('appendix/new.tex'),'Original chapter');
+ assert.ok(!catalog.files.some(f=>f.path==='chapters/old.tex'));
+ const expectedRows=[['main.tex',enc.encode(expectedMain)],['appendix/new.tex',refMoveFixture[1][1]],['more.tex',enc.encode('\uFEFF\\include{appendix/new}\r\n')],refMoveFixture[3]];
+ assert.equal((await prepareNativeArchive(plan.bytes,'main.tex','xelatex',hash)).expected.projectSha256,await nativeFingerprint(expectedRows,hash));
+ const oldRows=new Map(getZipRows(beforeZip).map(e=>[e.name,e]));
+ const newRows=new Map(getZipRows(plan.bytes).map(e=>[e.name,e]));
+ assert.deepEqual(newRows.get('figures/raw.pdf').compressed,oldRows.get('figures/raw.pdf').compressed);
+ assert.deepEqual(newRows.get('appendix/new.tex').compressed,oldRows.get('chapters/old.tex').compressed);
+ assert.equal(await openNativeArchive(beforeZip).readText('main.tex'),refMoveSource);
+ assert.equal(plan.details.find(d=>d.path==='main.tex').examples[0].line,1);
+ for(const [from,to] of [['main.tex','other.tex'],['chapters/old.tex','x/other.pdf'],['chapters/old.tex','中文/other.tex'],['chapters/old.tex','more.tex']])await assert.rejects(()=>planNativeReferenceMove(beforeZip,'main.tex','xelatex',from,to));
+}
+const refMoveBadUtf8=zipSync(Object.fromEntries([...refMoveFixture,['bad.sty',new Uint8Array([255])]]),{level:0});
+await assert.rejects(()=>planNativeReferenceMove(refMoveBadUtf8,'main.tex','xelatex','chapters/old.tex','new.tex'),/非 UTF-8/);
+const refMoveTooMany=zipSync(Object.fromEntries([['main.tex',enc.encode('\\input{chapters/old}\n'.repeat(501))],...refMoveFixture.slice(1)]),{level:0});
+await assert.rejects(()=>planNativeReferenceMove(refMoveTooMany,'main.tex','xelatex','chapters/old.tex','new.tex'),/500/);
+console.log('Large archive literal reference move plan passed.');
