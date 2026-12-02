@@ -33,7 +33,7 @@ export function locateLargeSync(raw,catalog,main,engine){
  if(!boundedSync(raw))return {points:[],paths:[],message:'本次未返回可用 SyncTeX。'};
  try{
   const readable=new Set(catalog.files.filter(f=>f.readable).map(f=>f.path));
-  const points=parseSync(raw,catalog.files.map(f=>f.path),main).filter(p=>readable.has(p.path));
+  const points=parseSync(raw,catalog.files.map(f=>f.path),main,'main').filter(p=>readable.has(p.path));
   const paths=[...new Set(points.map(p=>p.path))].sort();
   return {points,paths,message:points.length?'已匹配 '+paths.length+' 个源码文件、'+points.length+' 个定位点；仅支持标准页面的近似双向定位。':'没有可读取源码对应的定位点。'};
  }catch(e){return {points:[],paths:[],message:e.message}}
