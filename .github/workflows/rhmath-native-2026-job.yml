@@ -52,6 +52,24 @@ jobs:
             echo "::error::Altered environment lock was accepted"
             exit 1
           fi
+      - name: Actual installed font catalog from isolated TeX Live 2026
+        run: |
+          python3 cloudflare-rh/latex-workbench/native_environment.py --image rhmath-native-2026 --fonts > /tmp/rhmath-fonts.json
+          python3 - <<'PY'
+          import json
+          from pathlib import PurePosixPath, Path
+          data = json.loads(Path('/tmp/rhmath-fonts.json').read_text())
+          assert data['schema'] == 1 and data['release'] == '2026'
+          assert data['imageId'].startswith('sha256:')
+          files = data['texliveFiles']
+          names = {PurePosixPath(p).name for p in files}
+          assert 'FandolSong-Regular.otf' in names, 'Missing Fandol font file'
+          assert 'latinmodern-math.otf' in names, 'Missing Latin Modern Math font file'
+          assert len(files) == len(set(files)) and all(p.startswith('fonts/') for p in files)
+          assert all('/' not in f['file'] and f['family'] and isinstance(f['index'], int)
+                     for f in data['fontconfigFaces'])
+          print('Actual font catalog:', len(files), 'TeX Live files,', len(data['fontconfigFaces']), 'Fontconfig-visible faces')
+          PY
       - name: Prepare original mathematical acceptance inputs
         run: |
           python3 - <<'PY'
