@@ -38,17 +38,20 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y poppler-utils
+          failures=0
           for engine in pdflatex xelatex lualatex; do
-            docker run --rm -i --network none --read-only --cap-drop ALL --security-opt no-new-privileges --pids-limit 128 --memory 3g --cpus 2 --tmpfs /work:rw,nosuid,nodev,noexec,size=1g,mode=1777 --tmpfs /tmp:rw,nosuid,nodev,noexec,size=256m,mode=1777 rhmath-native-2026 --engine "$engine" --timeout 180 < /tmp/rhmath-basic.zip > "/tmp/$engine.zip"
+            docker run --rm -i --network none --read-only --cap-drop ALL --security-opt no-new-privileges --pids-limit 128 --memory 3g --cpus 2 --tmpfs /work:rw,nosuid,nodev,noexec,size=1g,mode=1777 --tmpfs /tmp:rw,nosuid,nodev,noexec,size=256m,mode=1777 --tmpfs /biber-cache:rw,nosuid,nodev,exec,size=512m,mode=1777 rhmath-native-2026 --engine "$engine" --timeout 180 < /tmp/rhmath-basic.zip > "/tmp/$engine.zip" || { echo "::error::Native startup/compile failed for $engine"; failures=1; }
           done
           for engine in xelatex lualatex; do
-            docker run --rm -i --network none --read-only --cap-drop ALL --security-opt no-new-privileges --pids-limit 128 --memory 3g --cpus 2 --tmpfs /work:rw,nosuid,nodev,noexec,size=1g,mode=1777 --tmpfs /tmp:rw,nosuid,nodev,noexec,size=256m,mode=1777 rhmath-native-2026 --engine "$engine" --timeout 600 < /tmp/rhmath-book.zip > "/tmp/book-$engine.zip"
+            docker run --rm -i --network none --read-only --cap-drop ALL --security-opt no-new-privileges --pids-limit 128 --memory 3g --cpus 2 --tmpfs /work:rw,nosuid,nodev,noexec,size=1g,mode=1777 --tmpfs /tmp:rw,nosuid,nodev,noexec,size=256m,mode=1777 --tmpfs /biber-cache:rw,nosuid,nodev,exec,size=512m,mode=1777 rhmath-native-2026 --engine "$engine" --timeout 600 < /tmp/rhmath-book.zip > "/tmp/book-$engine.zip" || { echo "::error::Native book startup/compile failed for $engine"; failures=1; }
           done
-          python3 - <<'PY'
+          python3 - <<'PY' || failures=1
           import json, subprocess, zipfile
           from pathlib import Path
+          failures=[]
           for p in [Path('/tmp/'+x+'.zip') for x in ('pdflatex','xelatex','lualatex','book-xelatex','book-lualatex')]:
-              with zipfile.ZipFile(p) as z:
+              try:
+                with zipfile.ZipFile(p) as z:
                   r=json.loads(z.read('result.json'))
                   print(p.name,r,flush=True)
                   assert r['status']=='compiled', z.read('build.log')[-8000:]
@@ -57,4 +60,9 @@ jobs:
                   tokens=('中文数学联合验收','基本不等式','定理1.1','由式(1.1)得到结论','参见文献[1]','TheTeXbook','RHMathInequality,2','RHMathIntegral,3') if p.name.startswith('book-') else ('NativeFull2026Marker',)
                   for token in tokens:
                       assert token in text, (p.name,token)
+              except Exception as exc:
+                  failures.append(p.name)
+                  print('FAIL',p.name,str(exc)[:8000],flush=True)
+          assert not failures, failures
           PY
+          exit "$failures"

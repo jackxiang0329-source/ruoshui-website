@@ -1,11 +1,13 @@
 """Pure ZIP validation tests; these do not invoke the native compiler."""
 import io
+import os
+from unittest.mock import patch
 import pathlib
 import stat
 import tempfile
 import unittest
 import zipfile
-from native_job import unpack_project, safe_path, read_regular
+from native_job import unpack_project, safe_path, read_regular, job_environment
 
 def bundle(entries):
     out = io.BytesIO()
@@ -51,6 +53,16 @@ class JobTests(unittest.TestCase):
     def test_missing(self):
         with self.assertRaises(ValueError):
             self.unpack([("other.tex", b"x")])
+
+    def test_private_job_environment(self):
+        with tempfile.TemporaryDirectory() as d, tempfile.TemporaryDirectory() as c:
+            with patch.dict(os.environ, {"PAR_GLOBAL_TEMP": "/bad", "HOME": "/bad"}):
+                env = job_environment(pathlib.Path(d), pathlib.Path(c))
+            self.assertEqual(env["PAR_GLOBAL_TMPDIR"], c)
+            self.assertNotIn("PAR_GLOBAL_TEMP", env)
+            self.assertEqual(env["HOME"], str(pathlib.Path(d) / "home"))
+            self.assertEqual(env["openout_any"], "p")
+            self.assertEqual((pathlib.Path(d) / "home").stat().st_mode & 0o777, 0o700)
 
     def test_read_regular(self):
         with tempfile.TemporaryDirectory() as d:

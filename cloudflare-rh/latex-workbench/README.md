@@ -274,6 +274,9 @@ XeLaTeX/LuaLaTeX 按需编译在原健康接口和 article.cls 检查之后，�
 仅限受信任的本机稿件；不提供 HTTP API、不绑定端口、不挂载 Docker socket、宿主项目或密钥。输入为 ZIP stdin，输出为独立结果 ZIP stdout。编译禁用 shell escape 与用户 latexmkrc，容器禁用网络、非 root、只读根文件系统、临时工作区、资源限制。Docker 不是敌对多租户的绝对隔离边界，LuaTeX 等仍能执行代码；开放上传前需要专门沙箱、认证、配额、清理、审计及独立安全测试。主文件使用 ASCII 安全相对路径，支持 UTF-8 附件名；压缩 ZIP 100 MiB、展开 250 MiB、单文件 64 MiB、4096 项；拒绝遍历、符号链接、重复和陈旧辅助文件。超时 1–600 秒，编译 PDF、最终 log、构建 log、SyncTeX 和结果 JSON 分离，不仅以 PDF 存在判定。未解析引用/缺字等标记 review；不认证数学正确性或版式。外部程序、shell escape、其他格式、系统字体与任意自定义构建尚未开放。
 运行（在本目录）：
     docker build -f Dockerfile.native -t rhmath-native-2026 .
-    docker run --rm -i --network none --read-only --cap-drop ALL --security-opt no-new-privileges --pids-limit 128 --memory 3g --cpus 2 --tmpfs /work:rw,nosuid,nodev,noexec,size=1g,mode=1777 --tmpfs /tmp:rw,nosuid,nodev,noexec,size=256m,mode=1777 rhmath-native-2026 --engine xelatex --main main.tex --timeout 600 < project.zip > result.zip
+    docker run --rm -i --network none --read-only --cap-drop ALL --security-opt no-new-privileges --pids-limit 128 --memory 3g --cpus 2 --tmpfs /work:rw,nosuid,nodev,noexec,size=1g,mode=1777 --tmpfs /tmp:rw,nosuid,nodev,noexec,size=256m,mode=1777 --tmpfs /biber-cache:rw,nosuid,nodev,exec,size=512m,mode=1777 rhmath-native-2026 --engine xelatex --main main.tex --timeout 600 < project.zip > result.zip
 
 新的原生 CI 独立于 WASM/生产凭据，验证三引擎实际 PDF 与中文联合书稿、Biber、MakeIndex 文本；未通过前不宣称 2026 原生验收成功。暂未接入网页，下一步依据实测结果设计受控服务协议。
+
+### 原生 2026 实际启动故障修复
+运行 46782339580：8 项 ZIP 策略测试通过、全量镜像构建与 TeX Live 2026 版本审计通过（pdfTeX 1.40.29、XeTeX 0.999998、LuaHBTeX 1.24.0、latexmk 4.90、BibTeX 0.99e、Biber 2.22）；运行时 Biber 启动失败，尚未生成实编证据。参考 Biber 官方 README 的 PAR_GLOBAL_TMPDIR 说明，独立提供仅单任务使用的 512 MiB 可执行 tmpfs，清除继承 PAR_*、先建立私有 HOME/TEXMFVAR，再以同一非 root 环境审计和编译。保留无网络、只读根、项目与普通 tmp noexec；额外可执行缓存是明确的隔离权衡，仅限受信任本机项目。构建期也改为非 root 审计；MakeIndex 不再把无效 -v 当作版本证据，实际执行小型索引并检查 .ind。CI 汇总所有五项独立结果，失败不吞掉；新运行尚未证明修复 Biber。禁止直接用于公开多租户服务。

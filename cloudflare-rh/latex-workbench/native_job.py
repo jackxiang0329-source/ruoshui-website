@@ -104,74 +104,89 @@ def read_regular(path, limit):
         return data
 
 
-def version_audit():
+def job_environment(root, cache):
+    home = root / "home"
+    home.mkdir(mode=0o700)
+    # Biber's PAR binary extracts its own executable/shared libraries. Keep that
+    # cache separate from the noexec project filesystem and unique to this job.
+    env = {k: v for k, v in os.environ.items() if not k.startswith("PAR_")}
+    env.update(HOME=str(home), TEXMFHOME=str(home / "texmf"),
+               TEXMFVAR=str(home / "texmf-var"), TEXMFCONFIG=str(home / "texmf-config"),
+               XDG_CACHE_HOME=str(home / ".cache"), PAR_GLOBAL_TMPDIR=str(cache),
+               openout_any="p", openin_any="p", TZ="UTC")
+    return env
+
+
+def version_audit(env, cwd):
     versions = {}
     for cmd in ("pdflatex", "xelatex", "lualatex", "latexmk", "bibtex", "biber", "makeindex", "kpsewhich"):
-        args = [cmd, "--version"] if cmd != "makeindex" else [cmd, "-v"]
-        p = subprocess.run(args, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=15, check=False)
+        if cmd == "makeindex":
+            # -v is not a valid MakeIndex version option. Exercise its actual output.
+            (cwd / "audit.idx").write_text("\\indexentry{RHMathAudit}{1}\n", encoding="ascii")
+            args = [cmd, "audit.idx"]
+        else:
+            args = [cmd, "--version"]
+        p = subprocess.run(args, cwd=cwd, env=env, stdout=subprocess.PIPE,
+                           stderr=subprocess.STDOUT, timeout=90 if cmd == "biber" else 20, check=False)
         lines = p.stdout.decode("utf-8", "replace").splitlines()
-        if not lines or (p.returncode != 0 and cmd != "makeindex"):
-            raise RuntimeError("Missing native tool: " + cmd)
+        if not lines or p.returncode != 0:
+            raise RuntimeError("Native tool startup failed: " + cmd + " (exit " +
+                               str(p.returncode) + "): " + "\n".join(lines)[-1800:])
+        if cmd == "makeindex" and r"\item RHMathAudit, 1" not in (cwd / "audit.ind").read_text(encoding="ascii"):
+            raise RuntimeError("MakeIndex startup output did not contain expected entry")
         versions[cmd] = lines[0][:300]
         if cmd in ENGINES and not re.search(r"TeX Live 2026\b", p.stdout.decode("utf-8", "replace")):
             raise RuntimeError("Native TeX Live 2026 required: " + cmd)
     p = subprocess.run(["tlmgr", "info", "--only-installed", "--data", "name", "scheme-full"],
-                       stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=30, check=True)
+                       cwd=cwd, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=30, check=True)
     if "scheme-full" not in p.stdout.decode("utf-8", "replace").splitlines():
         raise RuntimeError("Installed scheme-full marker required")
     return versions
 
 
-def compile_job(data, main, engine, timeout, versions):
-    with tempfile.TemporaryDirectory(prefix="rhmath-", dir="/work") as temp:
-        root = Path(temp)
-        project = root / "project"
-        project.mkdir()
-        entry = unpack_project(data, project, main)
-        home = root / "home"
-        home.mkdir()
-        # No host or user latexmk configuration, no shell escape, no network.
-        # Native Lua and helpers still require a container isolation boundary.
-        env = dict(os.environ, HOME=str(home), TEXMFHOME=str(home / "texmf"),
-                   TEXMFVAR=str(home / "texmf-var"), TEXMFCONFIG=str(home / "texmf-config"),
-                   openout_any="p", openin_any="p", TZ="UTC")
-        args = ["latexmk", "-norc", ENGINES[engine], "-interaction=nonstopmode",
-                "-halt-on-error", "-file-line-error", "-no-shell-escape",
-                "-synctex=1", entry.name]
-        capture = root / "build.log"
-        with capture.open("wb") as output:
-            p = subprocess.Popen(args, cwd=entry.parent, env=env, stdout=output,
-                                 stderr=subprocess.STDOUT, start_new_session=True)
-            try:
-                code = p.wait(timeout=timeout)
-                timed_out = False
-            except subprocess.TimeoutExpired:
-                os.killpg(p.pid, signal.SIGKILL)
-                p.wait()
-                code, timed_out = -1, True
-        log = read_regular(entry.with_suffix(".log"), 16 * 1024 * 1024)
-        build = read_regular(capture, 16 * 1024 * 1024)
-        pdf = read_regular(entry.with_suffix(".pdf"), MAX_FILE) if code == 0 else None
-        valid = bool(pdf and pdf.startswith(b"%PDF-") and b"%%EOF" in pdf[-2048:])
-        text = (log or b"").decode("utf-8", "replace")
-        review = not log or bool(re.search(r"Missing character:|undefined references|undefined citations|Citation[^\r\n]*undefined|Label\(s\) may have changed|Please (?:\(re\)run|rerun) Biber|Undefined control sequence|LaTeX Error:", text, re.I))
-        status = "timeout" if timed_out else "failed" if code != 0 or not valid else "review" if review else "compiled"
-        result = {"schema": 1, "engine": engine, "main": main, "status": status,
-                  "exitCode": code, "versions": versions, "pdfBytes": len(pdf) if valid else 0,
-                  "note": "Native compilation only; visual layout and mathematical correctness are not certified."}
-        out = io.BytesIO()
-        with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as archive:
-            archive.writestr("result.json", json.dumps(result, ensure_ascii=False, indent=2))
-            if log is not None:
-                archive.writestr("main.log", log)
-            if build is not None:
-                archive.writestr("build.log", build)
-            if valid:
-                archive.writestr("main.pdf", pdf)
-                sync = read_regular(entry.with_suffix(".synctex.gz"), 16 * 1024 * 1024)
-                if sync:
-                    archive.writestr("main.synctex.gz", sync)
-        return out.getvalue()
+def compile_job(data, main, engine, timeout, versions, root, env):
+    project = root / "project"
+    project.mkdir()
+    entry = unpack_project(data, project, main)
+    # No host or user latexmk configuration, no shell escape, no network.
+    # Native Lua and helpers still require a container isolation boundary.
+    args = ["latexmk", "-norc", ENGINES[engine], "-interaction=nonstopmode",
+            "-halt-on-error", "-file-line-error", "-no-shell-escape",
+            "-synctex=1", entry.name]
+    capture = root / "build.log"
+    with capture.open("wb") as output:
+        p = subprocess.Popen(args, cwd=entry.parent, env=env, stdout=output,
+                             stderr=subprocess.STDOUT, start_new_session=True)
+        try:
+            code = p.wait(timeout=timeout)
+            timed_out = False
+        except subprocess.TimeoutExpired:
+            os.killpg(p.pid, signal.SIGKILL)
+            p.wait()
+            code, timed_out = -1, True
+    log = read_regular(entry.with_suffix(".log"), 16 * 1024 * 1024)
+    build = read_regular(capture, 16 * 1024 * 1024)
+    pdf = read_regular(entry.with_suffix(".pdf"), MAX_FILE) if code == 0 else None
+    valid = bool(pdf and pdf.startswith(b"%PDF-") and b"%%EOF" in pdf[-2048:])
+    text = (log or b"").decode("utf-8", "replace")
+    review = not log or bool(re.search(r"Missing character:|undefined references|undefined citations|Citation[^\r\n]*undefined|Label\(s\) may have changed|Please (?:\(re\)run|rerun) Biber|Undefined control sequence|LaTeX Error:", text, re.I))
+    status = "timeout" if timed_out else "failed" if code != 0 or not valid else "review" if review else "compiled"
+    result = {"schema": 1, "engine": engine, "main": main, "status": status,
+              "exitCode": code, "versions": versions, "pdfBytes": len(pdf) if valid else 0,
+              "note": "Native compilation only; visual layout and mathematical correctness are not certified."}
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr("result.json", json.dumps(result, ensure_ascii=False, indent=2))
+        if log is not None:
+            archive.writestr("main.log", log)
+        if build is not None:
+            archive.writestr("build.log", build)
+        if valid:
+            archive.writestr("main.pdf", pdf)
+            sync = read_regular(entry.with_suffix(".synctex.gz"), 16 * 1024 * 1024)
+            if sync:
+                archive.writestr("main.synctex.gz", sync)
+    return out.getvalue()
 
 
 def main():
@@ -184,14 +199,20 @@ def main():
     if not 1 <= args.timeout <= 600:
         parser.error("timeout must be 1–600 seconds")
     resource.setrlimit(resource.RLIMIT_FSIZE, (MAX_FILE, MAX_FILE))
-    versions = version_audit()
-    if args.audit:
-        print(json.dumps(versions, ensure_ascii=False))
-        return
-    data = sys.stdin.buffer.read(MAX_ARCHIVE + 1)
-    if len(data) > MAX_ARCHIVE:
-        raise ValueError("Compressed ZIP exceeds 100 MiB")
-    sys.stdout.buffer.write(compile_job(data, args.main, args.engine, args.timeout, versions))
+    with tempfile.TemporaryDirectory(prefix="rhmath-", dir="/work") as temp, \
+         tempfile.TemporaryDirectory(prefix="rhmath-biber-", dir="/biber-cache") as cache:
+        root = Path(temp)
+        env = job_environment(root, Path(cache))
+        audit = root / "audit"
+        audit.mkdir()
+        versions = version_audit(env, audit)
+        if args.audit:
+            print(json.dumps(versions, ensure_ascii=False))
+            return
+        data = sys.stdin.buffer.read(MAX_ARCHIVE + 1)
+        if len(data) > MAX_ARCHIVE:
+            raise ValueError("Compressed ZIP exceeds 100 MiB")
+        sys.stdout.buffer.write(compile_job(data, args.main, args.engine, args.timeout, versions, root, env))
 
 
 if __name__ == "__main__":

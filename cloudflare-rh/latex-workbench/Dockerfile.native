@@ -3,7 +3,8 @@
 ARG TEXLIVE_IMAGE=texlive/texlive:latest
 FROM ${TEXLIVE_IMAGE}
 COPY native_job.py /opt/rhmath/native_job.py
-RUN python3 /opt/rhmath/native_job.py --audit
+RUN mkdir -p /work /biber-cache && chmod 1777 /work /biber-cache
 WORKDIR /work
 USER 65534:65534
+RUN python3 -B /opt/rhmath/native_job.py --audit
 ENTRYPOINT ["python3","-B","/opt/rhmath/native_job.py"]
