@@ -7,6 +7,8 @@ USER root
 RUN if ! command -v gs >/dev/null || ! command -v ps2pdf >/dev/null; then apt-get update && apt-get install -y --no-install-recommends ghostscript && rm -rf /var/lib/apt/lists/*; fi
 # Inkscape is used only in explicit, isolated SVG-to-PDF prebuilds.
 RUN if ! command -v inkscape >/dev/null; then apt-get update && apt-get install -y --no-install-recommends inkscape && rm -rf /var/lib/apt/lists/*; fi
+# Fontconfig inspection is read-only at runtime; its directory is distinct from TEXMF.
+RUN if ! command -v fc-list >/dev/null; then apt-get update && apt-get install -y --no-install-recommends fontconfig && rm -rf /var/lib/apt/lists/*; fi
 COPY native_job.py /opt/rhmath/native_job.py
 RUN mkdir -p /work /biber-cache && chmod 1777 /work /biber-cache
 WORKDIR /work
