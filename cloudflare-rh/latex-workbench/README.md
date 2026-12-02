@@ -695,3 +695,21 @@ docker run --rm -i --network none --read-only --cap-drop ALL \
 普通及大型工程共用 PDF.js 预览、独立轻量工作台均使用扩展定位索引。每个文件、行号及页码保留一个代表点，仍按 x > g > 其他及同优先级首记录选择；原始全局首选点保持不变，其余页按页码递增。重复点击同一源码行的定位按钮在匹配的不同 PDF 页之间循环，显示命中序号/总数。改变文件或行、手动翻页、切换结果时重新开始；不跳转到实际 PDF 页数之外；无匹配清除旧标记。仍限制 150000 点，额外索引增加内存占用，未测真实浏览器峰值。仅代表点而非页内全部出现位置；仍不是完整 libsynctex 或精确列定位。
 
 实际本机 XeLaTeX 2025/dev/Debian 使用 \input{part} 重复三次生成三页 PDF，实际 gzip SyncTeX 为 part.tex 三次输入分配编号 5/6/7，三页均记录第 3 行。将实际代表记录写入回归脚本（路径替换为测试目录），从 GitHub 重新读取模块执行原有及新增非 gzip 断言和 150000 点合成压力数据，共 448 项通过；检验首选点兼容、分页优先级、重复行循环、页数限制和换文件/行。实际代码为隔离 JS 执行，不是完整 Node gzip 测试或浏览器。两个预览 JS 语法解析通过，轻量工作台 CI 新增真实三页编译和循环点击验收；尚未确认 CI、2026 Docker 或生产部署。
+
+
+### 管理员指定缺失宏包的候选安装
+
+native_update.py 新增可重复的 --install PACKAGE，最多 32 个不同的独立宏包名。默认仅输出计划，不下载、不启动安装；显式 --apply 才允许在临时容器联网安装。固定官方 CTAN 镜像入口和 --verify-repo=all；拒绝路径、命令选项、空格、重复、scheme/collection 和 00texlive 内部记录。按安装数据库核验缺失状态，已登记安装的宏包拒绝此模式（升级使用既有全量更新；登记存在但文件损坏的修复不是本功能）。安装后的不可变候选镜像恢复非 root 编译入口，核对请求宏包均进入候选安装数据库、旧镜像环境未变化；不等于逐文件或编译验收。沿用 candidate 审查，必须另跑完整兼容矩阵，管理员审核后才可手工切换。绝不在普通编译任务中联网安装，不接受用户源码或日志自动触发管理员操作，旧服务和镜像不修改。
+
+```sh
+# 先输出安装计划（以已审核的本地镜像及实际缺失的官方包名为准）
+python3 cloudflare-rh/latex-workbench/native_update.py --previous rhmath-native-2026 --install PACKAGE
+# 审核后显式执行同一计划
+python3 cloudflare-rh/latex-workbench/native_update.py --previous rhmath-native-2026 --install PACKAGE --apply
+# 候选镜像通过完整兼容矩阵后才进入手工审核
+python3 cloudflare-rh/latex-workbench/native_candidate.py --previous rhmath-native-2026 --candidate sha256:实际候选镜像ID --run-matrix
+```
+
+其中 PACKAGE 与候选镜像 ID 为占位符，不可直接执行。管理员手动 GitHub Actions 更新工作流新增 package_names 单行空格分隔输入；仍须 confirm_update=true，空输入保留全量更新，非空输入不使用 shell 展开执行，参数由 Python 再验证。原生 CI 新增离线计划检查及非法选项拒绝。
+
+本轮本机 Python 3.13.5 实际执行 native_update.py，Git blob SHA 6713c8ea2de5c2796ba24488776cb309bc762f88 与仓库完全一致。使用模拟 Docker、安装清单和候选审查，验证原全量更新命令、指定安装命令、12 类非法输入、已安装拒绝、候选请求宏包存在/缺失、清理和不激活。仓库增加三组 unittest 和 CI 计划验收；未执行完整 unittest 套件、真实 Docker 或联网 CTAN 安装，也未验证候选宏包实际参与 LaTeX 编译。未新增网页安装接口、自动安装或生产部署。
