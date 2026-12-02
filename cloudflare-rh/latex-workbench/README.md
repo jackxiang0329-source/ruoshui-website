@@ -780,3 +780,10 @@ TeX Live 2026 容器兼容矩阵新增三引擎嵌套术语表及 XeLaTeX 嵌套
 普通编辑器和大型 ZIP 统一调用 nativeManifestConfig 校验根目录构建清单，显式记录 index（默认 makeindex）、glossaries（默认 false）、minted 及可选 TeX Live 数据库锁。私有任务日志 schema 1 继续向后兼容，新增 index/glossaries 的白名单字段，跨刷新和仅释放阶段保留；旧版记录可能缺少原始构建选项，恢复下载显示复核提示。原生结果须与选定索引模式及术语表开关匹配：Xindy 的 compiled 必须取得 xindyVerified，启用术语表的 compiled 必须取得 glossariesVerified，术语表执行次数须为 0–3 的整数，未启用时不得报告执行或成功，成功证据不能对应零轮。review/failed 可保留真实的未验证状态；普通和大型结果界面显示索引模式与术语表证据，默认 MakeIndex 模式不等于实际生成索引。未新增 Xindy 子目录支持；旧结果缺少上述字段时仅能用于未指定相应预期的历史核验。结果声明不是密码学签名，也不代替人工出版质检。
 
 从 GitHub 回读真实 journal、handoff 及两个测试脚本，在隔离 JavaScript 中使用断言替代实现，完整 journal 脚本 114 项断言通过，新增构建测试片段使用 ASCII 测试编解码 24 项断言通过，共 138 项。真实工作台 JS 语法检查通过。未运行完整 Node ZIP/真实浏览器/TeX Live 2026 容器；本轮没有进行真实 Xindy 编译（本机无 texindy/xindy）。CI 检查发现失败任务的 check-run 报告存在注解，但当前连接拒绝读取 annotations 端点；此前原生任务无 runner 与执行步骤，无法认定故障原因。生产部署仍失败。 
+
+
+### 四类绘图组合构建及结果顺序核验
+
+普通编辑器和大型 ZIP 的统一构建预检返回有序 graphics 源文件名列表，任务日志 schema 1 向后兼容保存该列表；最多 12 个文件名，不重复保存目录路径，拒绝非法名称及同名源。结果核验根据主文件目录及源扩展名推导对应工具和输出路径，拒绝不一致、重名、乱序、越界和漏项；compiled/review 要求全部完成，failed/timeout 可以保留按原计划完成的前缀。旧记录仍兼容，但缺失原始绘图配置时提示不能完整复核。普通及大型结果界面展示预处理记录，不把声明的路径当作可下载的图形文件，也不将结果记录当作密码学签名。
+
+实际本机 TeX Live 2025/dev/Debian（XeTeX 0.999996，MetaPost 2.10）：在单一 book/ 目录、openin_any=p/openout_any=p 下运行 MetaPost restricted（临时预加载并清理）、Asymptote safe、Inkscape SVG、Ghostscript SAFER EPS 四种固定命令；latexmk -norc -xelatex -no-shell-escape -recorder -synctex=1 将四图合成为一页 PDF，pdftotext 验证正文、SVG、EPS 三个标记，fls 实际记录 curve-1.mps、fig.pdf、diagram.pdf、plot.pdf 四个图形，SyncTeX 存在，两临时预加载已删除。此为独立工具组合实编而非 Docker worker。2026 兼容矩阵加入同一工程验收，核对 4 次 graphics 构建、完整有序产物、生成依赖和 SyncTeX。实际从 GitHub 重读 journal、handoff 及测试脚本，在隔离 JavaScript 中使用断言替代实现运行完整 journal 测试 125 项、相关构建结果片段 40 项（ASCII 测试编解码），共 165 项通过；工作台 JS 静态语法检查通过。完整 Node ZIP 测试、真实 2026 容器、浏览器和生产部署尚未验收；Xindy 未实编且仍保留根目录限制。
