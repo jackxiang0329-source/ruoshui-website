@@ -293,3 +293,27 @@ const many=await nativeFileSnapshot(Array.from({length:150},(_,i)=>['new'+i+'.te
 const largeDiff=compareNativeSnapshots(await nativeFileSnapshot([],hash),many,null);
 assert.equal(largeDiff.counts.added,150);assert.equal(largeDiff.rows.length,100);assert.equal(largeDiff.omitted,50);
 console.log('Native per-file snapshot and conservative recorder change report passed.');
+
+
+const {nativeChapterPreview,nativeChapterEvidence}=await import('../cloudflare-rh/src/latex-native-handoff.js');
+const chapterMain=String.raw`\documentclass{book}
+\begin{document}
+\include{chapters/one}
+\include{chapters/two}
+\end{document}`;
+const chapterEntries=[['main.tex',enc.encode(chapterMain)],['chapters/one.tex',enc.encode('One')],['chapters/two.tex',enc.encode('Two')]];
+const draft=nativeChapterPreview(chapterEntries,'main.tex','xelatex','chapters/two');
+assert.ok(draft.doc.includes('\\includeonly{chapters/two}\n\\begin{document}'));
+assert.equal(new TextDecoder().decode(chapterEntries[0][1]),chapterMain);
+assert.equal(draft.entries.length,chapterEntries.length);
+assert.notEqual(await nativeFingerprint(draft.entries,hash),await nativeFingerprint(chapterEntries,hash));
+assert.deepEqual(draft.otherIncludes,['chapters/one']);
+for(const path of ['../one','chapters/two.tex','chapters/absent','chapters/two}\\input{x}'])assert.throws(()=>nativeChapterPreview(chapterEntries,'main.tex','xelatex',path),/章节/);
+const conflict=[['main.tex',enc.encode('\\includeonly{chapters/one}\n'+chapterMain)],...chapterEntries.slice(1)];
+assert.throws(()=>nativeChapterPreview(conflict,'main.tex','xelatex','chapters/two'),/includeonly/);
+const record={recorder:'present',entries:[{kind:'project',path:'chapters/two.tex'}],omitted:0,externalInputs:0};
+assert.equal(nativeChapterEvidence(draft,record),'observed');
+assert.equal(nativeChapterEvidence(draft,{...record,omitted:1}),'partial');
+assert.equal(nativeChapterEvidence(draft,{...record,entries:[...record.entries,{kind:'project',path:'chapters/one.tex'}]}),'other-chapter-observed');
+assert.equal(nativeChapterEvidence(draft,null),'unverified');
+console.log('Native independent chapter draft and recorder evidence passed.');
