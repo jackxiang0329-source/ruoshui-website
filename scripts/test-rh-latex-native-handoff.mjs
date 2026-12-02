@@ -9,6 +9,10 @@ assert.equal(await nativeFingerprint(entries,hash),await nativeFingerprint([...e
 assert.notEqual(await nativeFingerprint(entries,hash),await nativeFingerprint([main,['章节.tex',enc.encode('y')]],hash));
 nativeProjectCheck(entries,'main.tex','xelatex');
 for(const name of ['../x.tex','main.aux','main.pdf','MAIN.TEX','a:b'])assert.throws(()=>nativeProjectCheck([...entries,[name,enc.encode('x')]],'main.tex','xelatex'));
+for(const paths of [['chapters/a.tex','Chapters/b.tex'],['chapter','Chapter/part.tex'],['chapter/part.tex','CHAPTER'],['chapter','chapter/part.tex']]){
+ assert.throws(()=>nativeProjectCheck([...entries,...paths.map(name=>[name,enc.encode('x')])],'main.tex','xelatex'),/冲突/);
+}
+nativeProjectCheck([...entries,['chapters/a.tex',enc.encode('x')],['chapters/b.tex',enc.encode('y')]],'main.tex','xelatex');
 const expected={main:'main.tex',engine:'xelatex',projectSha256:await nativeFingerprint(entries,hash)};
 const versions=Object.fromEntries(['pdflatex','xelatex','lualatex'].map(x=>[x,'TeX Live 2026']));
 const pdf=enc.encode('%PDF-1.7\n'+' '.repeat(100)+'\n%%EOF\n');

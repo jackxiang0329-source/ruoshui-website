@@ -43,6 +43,8 @@ def unpack_project(data, root, main):
     total = 0
     files = set()
     dirs = set()
+    portable = {}
+    explicit = set()
     with zipfile.ZipFile(io.BytesIO(data)) as archive:
         infos = archive.infolist()
         if len(infos) > MAX_ENTRIES:
@@ -55,6 +57,17 @@ def unpack_project(data, root, main):
             kind = stat.S_IFMT(mode)
             if kind not in (0, stat.S_IFDIR if entry.is_dir() else stat.S_IFREG):
                 raise ValueError("Non-regular ZIP entry")
+            # Reject case aliases and file/directory conflicts at every prefix.
+            parts = name.split("/")
+            for i in range(1, len(parts) + 1):
+                prefix = "/".join(parts[:i])
+                directory = i < len(parts) or entry.is_dir()
+                previous = portable.setdefault(prefix.lower(), (prefix, directory))
+                if previous != (prefix, directory):
+                    raise ValueError("Case or file/directory path collision: " + prefix)
+            if name in explicit:
+                raise ValueError("Duplicate ZIP entry: " + name)
+            explicit.add(name)
             parents = list(Path(name).parents)[:-1]
             if any(str(p) in files for p in parents) or name in files:
                 raise ValueError("Duplicate or conflicting ZIP entry")

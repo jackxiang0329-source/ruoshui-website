@@ -33,6 +33,24 @@ class JobTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.unpack([("main.tex", b"a"), ("main.tex", b"b")])
 
+    def test_portable_directory_namespace(self):
+        for entries in (
+            [("Main.tex", b"x")],
+            [("chapters/a.tex", b"x"), ("Chapters/b.tex", b"y")],
+            [("chapter", b"x"), ("Chapter/part.tex", b"y")],
+            [("chapter/part.tex", b"x"), ("CHAPTER", b"y")],
+            [("chapters/", b""), ("CHAPTERS/", b"")],
+            [("chapters/", b""), ("chapters/", b"")],
+        ):
+            with self.subTest(entries=entries), self.assertRaises(ValueError):
+                self.unpack([("main.tex", b"a"), *entries])
+        for entries in (
+            [("chapters/", b""), ("chapters/a.tex", b"x")],
+            [("chapters/a.tex", b"x"), ("chapters/", b"")],
+            [("chapters/a.tex", b"x"), ("chapters/b.tex", b"y")],
+        ):
+            self.assertEqual(self.unpack([("main.tex", b"a"), *entries]), b"a")
+
     def test_symlink(self):
         entry = zipfile.ZipInfo("evil.tex")
         entry.create_system = 3

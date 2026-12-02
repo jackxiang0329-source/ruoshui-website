@@ -22,12 +22,18 @@ export function nativeTdsFile(name){
 export function nativeProjectCheck(entries,main,engine){
  if(!engines.has(engine)||!/^[A-Za-z0-9_][A-Za-z0-9_.-]{0,230}\.tex$/.test(main))throw Error('原生编译需明确引擎及 ASCII 根目录 .tex 主文件。');
  if(!entries.some(([name])=>name===main))throw Error('原生工程缺少主文件。');
- const names=new Set();
+ const names=new Set(),portable=new Map();
  for(const [name,bytes] of entries){
   if(typeof name!=='string'||name.normalize('NFC')!==name||!(bytes instanceof Uint8Array)||names.has(name.toLowerCase()))throw Error('原生工程文件无效或重名。');
   names.add(name.toLowerCase());
   nativeTdsFile(name);
   if(!name||name.startsWith('/')||/[\x00-\x1f\x7f\\:*?"<>|]/.test(name)||encoder.encode(name).length>512||name.split('/').length>20||name.split('/').some(p=>!p||p==='.'||p==='..'||/[. ]$/.test(p)||encoder.encode(p).length>240))throw Error('原生工程路径无效：'+name);
+  const parts=name.split('/');
+  for(let i=1;i<=parts.length;i++){
+   const prefix=parts.slice(0,i).join('/'),directory=i<parts.length,key=prefix.toLowerCase(),previous=portable.get(key);
+   if(previous&&(previous.prefix!==prefix||previous.directory!==directory))throw Error('原生工程路径大小写或文件目录冲突：'+prefix);
+   portable.set(key,{prefix,directory});
+  }
   if(/\.(?:aux|log|fls|fdb_latexmk|synctex|toc|xdv|bcf)$/i.test(name)||/\.(?:synctex\.gz|run\.xml)$/i.test(name)||name===main.replace(/\.tex$/,'.pdf'))throw Error('请先移除陈旧编译产物：'+name);
  }
 }

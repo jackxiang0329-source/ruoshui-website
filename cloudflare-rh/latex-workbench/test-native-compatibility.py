@@ -241,6 +241,19 @@ def compile_and_check(image, label, engine, data, tokens, pages=None):
             count = int(re.search(r"^Pages:\s+(\d+)", info, re.M).group(1))
             if pages is not None and count != pages:
                 raise AssertionError(f"Expected {pages} pages, got {count}")
+            if label == "1000-page-book":
+                # Validate the entire book, not just three sampled markers.
+                extracted_pages = text.split("\f")
+                if extracted_pages[-1] == "":
+                    extracted_pages.pop()
+                if len(extracted_pages) != 1000:
+                    raise AssertionError("PDF text extraction did not return 1000 pages")
+                for page_number, page in enumerate(extracted_pages, 1):
+                    chapter, within = divmod(page_number - 1, 10)
+                    marker = f"RHMathPage{chapter + 1:03d}-{within + 1:02d}."
+                    markers = re.findall(r"RHMathPage\d{3}-\d{2}\.", "".join(page.split()))
+                    if markers != [marker]:
+                        raise AssertionError(f"Page {page_number}: expected {marker}, got {markers}")
             print("PASS", label, "engine="+engine, "pages="+str(count), "pdfBytes="+str(len(pdf)), flush=True)
     finally:
         subprocess.run(["docker", "rm", "-f", name], stdout=subprocess.DEVNULL,
