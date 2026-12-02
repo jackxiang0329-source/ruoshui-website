@@ -18,7 +18,7 @@ import {runtimeProbe,runRuntimeCases,probeWasm,PINNED_MANIFEST_SHA256} from './l
 import {extractProbePdfText} from './latex-probe-pdf.js';
 import {compileAdvice,needsArphic,runCompileAttempts} from './latex-diagnose.js';
 import {engineReport,logExcerpt} from './latex-log.js';
-import {nativeProjectCheck,nativeFingerprint,readNativeResult,nativeLocalOrigin,probeNativeLocal,compileNativeLocal,cancelNativeLocal,nativeLocalStatus,nativeCacheScope,createNativeCache,NATIVE_MANIFEST,nativeBuildConfig,nativeDependencySummary,nativeGraphicRow,nativeEnvironmentLock,privateNativeOrigin,probePrivateNative,privateNativeRequest,parseNativeFontCatalog,searchNativeFonts,FONT_CATALOG_MAX_BYTES} from './latex-native-handoff.js';
+import {nativeProjectCheck,nativeFingerprint,readNativeResult,nativeLocalOrigin,probeNativeLocal,compileNativeLocal,cancelNativeLocal,nativeLocalStatus,nativeCacheScope,createNativeCache,NATIVE_MANIFEST,nativeBuildConfig,nativeDependencySummary,nativeGraphicRow,nativeEnvironmentLock,privateNativeOrigin,probePrivateNative,privateNativeRequest,parseNativeFontCatalog,searchNativeFonts,FONT_CATALOG_MAX_BYTES,nativeFontSample,nativeFontCoverage} from './latex-native-handoff.js';
 import {searchProject,indexProject,planLiteralReplacement,canUndoProjectReplacement} from './latex-index.js';
 import {planTeX,linkedEngineInfo} from './latex-source-plan.js';
 import {importCandidates,importSelection} from './latex-import-plan.js';
@@ -541,6 +541,36 @@ for(const id of ['nativeFontQuery','nativeFontScope'])$(id).addEventListener(id=
 $('nativeFontPrev').onclick=()=>{nativeFontOffset=Math.max(0,nativeFontOffset-100);renderNativeFonts()};
 $('nativeFontNext').onclick=()=>{nativeFontOffset+=100;renderNativeFonts()};
 $('nativeFontClear').onclick=()=>{nativeFontGeneration++;nativeFontCatalog=null;nativeFontOffset=0;$('nativeFontQuery').value='';$('nativeFontScope').value='all';$('nativeFontInfo').textContent='尚未导入字体目录。';renderNativeFonts()};
+
+let fontSampleGeneration=0,fontSamplePdf=null;
+function resetFontSample(){
+ fontSampleGeneration++;fontSamplePdf=null;$('nativeFontSamplePdf').disabled=true;
+ $('nativeFontSampleRows').replaceChildren();$('nativeFontSampleInfo').textContent='尚未检查当前样张。';
+}
+$('nativeFontSampleProfile').onchange=resetFontSample;
+$('nativeFontSampleExtra').oninput=resetFontSample;
+function fontSampleSource(){return nativeFontSample($('nativeFontSampleProfile').value,$('nativeFontSampleExtra').value)}
+$('nativeFontSampleExport').onclick=()=>{
+ try{const source=fontSampleSource();download(pack([['main.tex',enc.encode(source)]]),'rhmath-font-sample.zip','application/zip');$('nativeFontSampleInfo').textContent='已请求下载独立样张工程；使用 XeLaTeX 原生编译后导入结果。';}
+ catch(e){$('nativeFontSampleInfo').textContent=e.message}
+};
+$('nativeFontSampleImport').onchange=async()=>{
+ const file=$('nativeFontSampleImport').files?.[0];$('nativeFontSampleImport').value='';if(!file)return;
+ resetFontSample();const generation=fontSampleGeneration;
+ try{
+  if(file.size>124*1024*1024)throw Error('样张结果超限。');
+  const source=fontSampleSource(),projectSha256=await nativeFingerprint([['main.tex',enc.encode(source)]]);
+  const result=await readNativeResult(new Uint8Array(await file.arrayBuffer()),{main:'main.tex',engine:'xelatex',projectSha256});
+  if(generation!==fontSampleGeneration)return;
+  const coverage=nativeFontCoverage(source,result.log);
+  const fragment=document.createDocumentFragment();
+  for(const row of coverage.rows){const li=document.createElement('li');li.textContent=row.codepoint+' — '+({PRESENT:'字体面存在该字形',MISSING:'字体面缺少该字形',UNVERIFIED:'未取得证据'}[row.status]);fragment.append(li)}
+  $('nativeFontSampleRows').append(fragment);
+  fontSamplePdf=result.pdf;$('nativeFontSamplePdf').disabled=!fontSamplePdf;
+  $('nativeFontSampleInfo').textContent='原生结果：'+result.status+'；'+(coverage.complete?'已取得全部码位日志标记。':'检测不完整，请检查原始编译日志。')+' 仅接受信任的结果来源；摘要匹配不等于签名。';
+ }catch(e){if(generation===fontSampleGeneration)$('nativeFontSampleInfo').textContent='样张结果导入失败：'+e.message}
+};
+$('nativeFontSamplePdf').onclick=()=>{if(fontSamplePdf)download(fontSamplePdf,'rhmath-font-sample.pdf','application/pdf')};
 
 $('nativeConfigLoad').onclick=async()=>{
  if(active||ioBusy)return;ioBusy=true;setBusy(true);
