@@ -18,7 +18,7 @@ import {runtimeProbe,runRuntimeCases,probeWasm,PINNED_MANIFEST_SHA256} from './l
 import {extractProbePdfText} from './latex-probe-pdf.js';
 import {compileAdvice,needsArphic,runCompileAttempts} from './latex-diagnose.js';
 import {engineReport,logExcerpt} from './latex-log.js';
-import {nativeProjectCheck,nativeFingerprint,readNativeResult,nativeLocalOrigin,probeNativeLocal,compileNativeLocal,cancelNativeLocal,nativeLocalStatus,nativeCacheIdentity,nativeCacheScope,createNativeCache,NATIVE_MANIFEST,nativeBuildConfig,nativeDependencySummary,nativeGraphicRow,nativeEnvironmentLock,privateNativeOrigin,probePrivateNative,privateNativeRequest,parseNativeFontCatalog,searchNativeFonts,FONT_CATALOG_MAX_BYTES,nativeFontSample,nativeFontCoverage} from './latex-native-handoff.js';
+import {nativeProjectCheck,nativeFingerprint,nativeFileSnapshot,compareNativeSnapshots,readNativeResult,nativeLocalOrigin,probeNativeLocal,compileNativeLocal,cancelNativeLocal,nativeLocalStatus,nativeCacheIdentity,nativeCacheScope,createNativeCache,NATIVE_MANIFEST,nativeBuildConfig,nativeDependencySummary,nativeGraphicRow,nativeEnvironmentLock,privateNativeOrigin,probePrivateNative,privateNativeRequest,parseNativeFontCatalog,searchNativeFonts,FONT_CATALOG_MAX_BYTES,nativeFontSample,nativeFontCoverage} from './latex-native-handoff.js';
 import {searchProject,indexProject,planLiteralReplacement,canUndoProjectReplacement} from './latex-index.js';
 import {planTeX,linkedEngineInfo} from './latex-source-plan.js';
 import {importCandidates,importSelection} from './latex-import-plan.js';
@@ -50,6 +50,7 @@ const example=String.raw`\documentclass[11pt,a4paper]{article}
 const mdExample='# 数学研究札记\n\n对于任意实数 $a,b$，有\n\n$$\n2ab\\le a^2+b^2.\n$$\n\n**证明：** 由 $(a-b)^2\\ge0$ 展开即得。';
 let nativeResultUrl=null;
 const nativeCache=createNativeCache();
+let nativeBaseline=null;
 let files=new Map(),active=null,pdfUrl=null,pdfFile=null,logText='',logDownloadText='',editing=null,pendingZip=null,pendingProfile=null,ioBusy=false,handoff=null;
 const projectHistory=createProjectHistory();let historyCurrent=null,historyRestoring=false;
 const controls=['mode','engine','template','mainFile','source','example','saveDraft','restoreDraft','clearDraft','openMain','extras','directory','clearFiles','compile','downloadSource','downloadTex','importZip','zipMain','applyZip','discardZip','exportZip','exportCompileZip','exportAdvancedZip','newFile','newPath','dependencyText','saveDependency','closeDependency','autoSave','previewMode','findQuery','replaceQuery','findNext','replaceAll','snippetChoice','insertSnippet','outlineList','goLine','goLineButton','starterChoice','loadStarter','projectCheck','checkpointName','checkpointList','checkpointSave','checkpointLoad','checkpointCompare','checkpointDelete','checkpointRefresh','syntaxEnabled','runtimeCheck','runtimeDeepCheck','assistEnabled','assistList','assistApply','assistClose','lintButton','projectQuery','projectFind','projectIndex','projectReplacement','projectReplace','projectUndo','historyUndo','historyRedo','autoCompile','forceCompile','importFolder','folderKeepRoot','folderPrefix','fileFilter','fileTarget','fileNewPath','fileMove','fileCopy','fileMoveRefs','downloadRuntimeReport','liveHighlight','includeProfile','restoreProfile','clearHandoff','isolatedCompile','nativeExport','nativeImport','nativeToken','nativeRun','nativeEngine','nativeReuse','nativeForce','nativeClearCache','nativeConfigLoad','nativeConfigSave','nativeIndexMode','nativeGraphics','nativeGlossaries','nativeMinted','nativeEnvironmentLock','privateNativeRun','privateNativeToken'];
@@ -618,8 +619,8 @@ async function nativeSnapshot(){
  let minted=false,tlpdbSha256;
  if(manifest){if(manifest.length>16384)throw Error('构建清单超过 16 KiB。');const spec=JSON.parse(decoder.decode(manifest));if(spec?.minted!==undefined&&typeof spec.minted!=='boolean')throw Error('Minted 构建选项必须为布尔值。');minted=spec?.minted===true;tlpdbSha256=nativeEnvironmentLock(spec?.tlpdbSha256);}
  if(minted){if(!['pdflatex','xelatex','lualatex'].includes(p.engine))throw Error('原生 Minted 支持 pdfLaTeX / XeLaTeX / LuaLaTeX，请明确选择。');nativeBuildConfig('makeindex',[],entries.map(([name])=>name),p.name,false,true);}
- const projectSha256=await nativeFingerprint(entries);
- return {p,entries,expected:{main:p.name,engine:p.engine,projectSha256,minted,tlpdbSha256}};
+ const snapshot=await nativeFileSnapshot(entries);
+ return {p,entries,snapshot,expected:{main:p.name,engine:p.engine,projectSha256:snapshot.projectSha256,minted,tlpdbSha256}};
 }
 $('nativeExport').onclick=async()=>{
  if(active||ioBusy)return;ioBusy=true;setBusy(true);
@@ -689,10 +690,22 @@ if(localNativeOrigin){
   if(ready)$('nativeLocalStatus').textContent='本机桥接可访问；实际版本与工程摘要在编译结果中复核。';
  });
 }
-$('nativeEngine').onchange=()=>{nativeCache.clear();clearResult();$('nativeCacheInfo').textContent='原生引擎已修改，已清除复用记录。';status('原生引擎已更新，请重新编译。')};
-$('nativeToken').addEventListener('input',()=>{nativeCache.clear();$('nativeCacheInfo').textContent='本机会话已变更，已清除复用记录。'});
-$('nativeReuse').onchange=()=>{if(!$('nativeReuse').checked)nativeCache.clear();$('nativeCacheInfo').textContent=$('nativeReuse').checked?'已开启相同输入复用（仅当前页面）。':'已关闭并清除复用记录。'};
-$('nativeClearCache').onclick=()=>{nativeCache.clear();$('nativeCacheInfo').textContent='已清除原生复用记录；当前 PDF 不受影响。'};
+function clearNativeBaseline(){
+ nativeBaseline=null;$('nativeChangeInfo').textContent='尚无同一会话的成功编译比较基准。';$('nativeChangeRows').replaceChildren();
+}
+function showNativeChanges(scope,expected,snapshot){
+ if(!scope||!nativeBaseline||nativeBaseline.scope!==scope||nativeBaseline.main!==expected.main||nativeBaseline.engine!==expected.engine){clearNativeBaseline();return}
+ const diff=compareNativeSnapshots(nativeBaseline.snapshot,snapshot,nativeBaseline.dependencies);
+ const c=diff.counts;
+ $('nativeChangeInfo').textContent='与上次同会话成功编译比较：新增 '+c.added+'，修改 '+c.modified+'，删除 '+c.removed+'；上次 TeX 记录到 '+c.observed+' 个变更文件，未记录到 '+c.unobserved+' 个。'+(diff.omitted?'仅显示前 100 项，另有 '+diff.omitted+' 项。':'')+' 记录范围：'+({observed:'最后一轮文件访问',partial:'最后一轮文件访问（不完整）',unavailable:'无 recorder 证据'}[diff.coverage])+'。未记录不代表未使用，任何内容变化仍完整编译。';
+ const fragment=document.createDocumentFragment();
+ for(const row of diff.rows){const li=document.createElement('li');li.textContent=({added:'新增',modified:'修改',removed:'删除'}[row.change])+' '+row.path+'（'+(row.observed?'上次 TeX 已记录':'上次未记录')+'）';fragment.append(li)}
+ $('nativeChangeRows').replaceChildren(fragment);
+}
+$('nativeEngine').onchange=()=>{nativeCache.clear();clearNativeBaseline();clearResult();$('nativeCacheInfo').textContent='原生引擎已修改，已清除复用记录。';status('原生引擎已更新，请重新编译。')};
+$('nativeToken').addEventListener('input',()=>{nativeCache.clear();clearNativeBaseline();$('nativeCacheInfo').textContent='本机会话已变更，已清除复用记录。'});
+$('nativeReuse').onchange=()=>{if(!$('nativeReuse').checked){nativeCache.clear();clearNativeBaseline();}$('nativeCacheInfo').textContent=$('nativeReuse').checked?'已开启相同输入复用（仅当前页面）。':'已关闭并清除复用记录。'};
+$('nativeClearCache').onclick=()=>{nativeCache.clear();clearNativeBaseline();$('nativeCacheInfo').textContent='已清除原生复用记录；当前 PDF 不受影响。'};
 async function runNative(force=false){
  if(!localNativeOrigin||$('nativeLocalPanel').hidden||active||ioBusy)return;
  const token=$('nativeToken').value.trim();
@@ -703,10 +716,11 @@ async function runNative(force=false){
  const stop=$('nativeStopWaiting');stop.disabled=false;
  $('nativeLiveLog').textContent='';$('nativeLivePhase').textContent='正在准备工程…';
  try{
-  const {p,entries,expected}=await nativeSnapshot(),generation=editGeneration;
+  const {p,entries,expected,snapshot}=await nativeSnapshot(),generation=editGeneration;
   const lookupStarted=performance.now();
   const identity=$('nativeReuse').checked?await nativeCacheIdentity(localNativeOrigin,fetch,token,AbortSignal.timeout(4000)):null;
   const scope=identity?await nativeCacheScope(localNativeOrigin,token,identity):null;
+  showNativeChanges(scope,expected,snapshot);
   const cached=scope?nativeCache.lookup(scope,expected,force):null;
   if(cached){
    const result=await readNativeResult(cached,expected),decoded=await nativeSyncText(result.sync);
@@ -754,6 +768,7 @@ async function runNative(force=false){
   if(generation!==editGeneration)throw Error('工程已经修改，原生结果不覆盖当前稿件。');
   publishNativeResult(result,p,decoded);
   publishNativeArchive(bytes,p);
+  if(scope&&$('nativeReuse').checked&&result.status==='compiled'&&result.pdf)nativeBaseline={scope,main:expected.main,engine:expected.engine,snapshot,dependencies:result.dependencies};
   const kept=!!scope&&$('nativeReuse').checked&&nativeCache.store(scope,expected,bytes,result,assessCompileLog(result.log,''));
   $('nativeCacheInfo').textContent=kept?'已保留无警告成功结果；相同输入可直接复用。':$('nativeReuse').checked?(!identity?'无法核验本机服务实例与镜像；不保留缓存。':'本次结果未达到复用条件（失败、警告或归档超过 24 MiB）。'):'未开启复用。';
   $('nativeLocalStatus').textContent='已返回原生结果；可单独下载完整结果 ZIP。';
