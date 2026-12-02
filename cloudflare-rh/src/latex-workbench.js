@@ -650,6 +650,11 @@ function publishNativeResult(result,p,decoded={raw:null,warning:''}){
    if(font){
     $('nativeDependencyReportInfo').textContent+=font.status==='unavailable'?' 本次无可读取的字体诊断日志。':' 字体诊断：缺字警告 '+font.missingGlyphs+' 次，字体错误标记 '+font.fontErrors+' 次，字体替代警告 '+font.substitutions+' 次。'+(font.codepoints.length?' 缺字码位（最多 64 项）：'+font.codepoints.join('、')+'。':'')+(font.fontNames.length?' 未找到的字体名称（最多 32 项）：'+font.fontNames.join('、')+'。':'')+' 仅为日志证据，零警告不保证字体覆盖完整。';
    }
+   if(result.timing){
+    const v=result.timing,sec=n=>(n/1000).toFixed(2)+' 秒';
+    const names={graphics:'绘图预处理',latexmk:'latexmk',glossary:'术语表'};
+    $('nativeDependencyReportInfo').textContent+=' 原生阶段耗时：合计 '+sec(v.elapsedMs)+'；准备 '+sec(v.prepareMs)+'，构建 '+sec(v.buildMs)+'，结果核验 '+sec(v.reviewMs)+'。'+Object.entries(v.commands).map(([k,row])=>names[k]+' '+row.runs+' 次（'+sec(row.ms)+'）').join('；')+'。不含容器启动、工具启动审计、上传、ZIP 打包及下载；缓存复用时为原编译耗时。';
+   }
    $('nativeDependencyReport').hidden=false;
    $('nativeDependencyReport').onclick=()=>download(JSON.stringify(deps,null,2),p.name.replace(/\.tex$/i,'')+'-dependencies.json','application/json');
   }
