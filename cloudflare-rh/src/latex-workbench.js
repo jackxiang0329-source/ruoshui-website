@@ -50,7 +50,7 @@ const example=String.raw`\documentclass[11pt,a4paper]{article}
 \end{document}
 `;
 const mdExample='# 数学研究札记\n\n对于任意实数 $a,b$，有\n\n$$\n2ab\\le a^2+b^2.\n$$\n\n**证明：** 由 $(a-b)^2\\ge0$ 展开即得。';
-let nativeResultUrl=null,nativeMissingDeps=null;
+let nativeResultUrl=null,nativeMissingDeps=null,largeMissingDeps=null,largeDiagnosticIdentity=null;
 const nativeCache=createNativeCache();
 let nativeBaseline=null,chapterPdf=null,chapterArchive=null;
 let files=new Map(),active=null,pdfUrl=null,pdfFile=null,logText='',logDownloadText='',editing=null,pendingZip=null,pendingProfile=null,ioBusy=false,handoff=null;
@@ -511,20 +511,23 @@ function refreshNativeDependencies(){
  $('nativeManifestState').textContent=files.has(NATIVE_MANIFEST)?'已有构建清单：先读取再修改；保存时会明确确认替换。':'尚无构建清单；可生成并保存到当前工程。';
 }
 let packageCatalog=null,packageBaseline=null,packageOffset=0,packageGeneration=0;
-function renderNativeMissingReview(){
- const panel=$('nativeMissingReview'),root=$('nativeMissingReviewRows'),button=$('nativeMissingReviewExport');
- root.replaceChildren();button.disabled=true;button.onclick=null;panel.hidden=!nativeMissingDeps?.missing?.length;
- if(panel.hidden){$('nativeMissingReviewInfo').textContent='';return}
- const review=nativeMissingPackageReview(nativeMissingDeps,packageCatalog);
+function renderMissingReview(prefix,deps,identity=null){
+ const panel=$(prefix),root=$(prefix+'Rows'),button=$(prefix+'Export'),info=$(prefix+'Info');
+ root.replaceChildren();button.disabled=true;button.onclick=null;panel.hidden=!deps?.missing?.length;
+ if(panel.hidden){panel.open=false;info.textContent='';return}
+ const review=nativeMissingPackageReview(deps,packageCatalog);
  const states={matched:'已匹配安装数据库指纹。',unavailable:'编译结果未提供可用安装数据库。','catalog-required':'请导入本次编译对应的已安装宏包目录。','different-database':'已导入目录与编译时数据库指纹不同，不提出修复候选。'};
- $('nativeMissingReviewInfo').textContent=(states[review.status]||'')+' 日志缺失 '+nativeMissingDeps.missing.length+' 项，已登记单一修复候选 '+review.repairCandidates.length+' 个；不代表文件一定损坏。';
+ info.textContent=(states[review.status]||'')+' 日志缺失 '+deps.missing.length+' 项，已登记单一修复候选 '+review.repairCandidates.length+' 个；不代表文件一定损坏。';
  const labels={'project-path':'检查工程路径或附件','no-evidence':'未提供归属记录','unmapped':'安装数据库无同名记录','ambiguous':'归属不唯一或已截断','catalog-required':'需要同数据库目录','catalog-conflict':'目录与记录不一致','not-individual':'不是可独立修复的宏包','registered-candidate':'已登记修复候选（仍须人工核查）'};
  for(const row of review.rows){const li=document.createElement('li');li.textContent=row.file+'：'+labels[row.status]+(row.packages.length?' · '+row.packages.map(p=>p.name+' r'+p.revision).join('、'):'');root.append(li)}
- if(!review.rows.length)for(const file of nativeMissingDeps.missing){const li=document.createElement('li');li.textContent=file+'：无法核验宏包归属';root.append(li)}
- button.disabled=false;button.onclick=()=>download(JSON.stringify({schema:1,mode:'manual-review-only',tlpdbSha256:nativeMissingDeps.packageInventory?.tlpdbSha256??null,catalogStatus:review.status,missing:[...nativeMissingDeps.missing],rows:review.rows,repairCandidates:review.repairCandidates,executed:false},null,2),'rhmath-missing-package-review.json','application/json');
+ if(!review.rows.length)for(const file of deps.missing){const li=document.createElement('li');li.textContent=file+'：无法核验宏包归属';root.append(li)}
+ button.disabled=false;
+ button.onclick=()=>download(JSON.stringify({schema:1,mode:'manual-review-only',...(identity?{project:identity}:{}),tlpdbSha256:deps.packageInventory?.tlpdbSha256??null,catalogStatus:review.status,missing:[...deps.missing],rows:review.rows,repairCandidates:review.repairCandidates,executed:false},null,2),prefix==='nativeLargeMissingReview'?'rhmath-large-missing-package-review.json':'rhmath-missing-package-review.json','application/json');
 }
+function renderNativeMissingReview(){renderMissingReview('nativeMissingReview',nativeMissingDeps)}
+function renderLargeMissingReview(){renderMissingReview('nativeLargeMissingReview',largeMissingDeps,largeDiagnosticIdentity)}
 function renderPackageCatalog(){
- renderNativeMissingReview();
+ renderNativeMissingReview();renderLargeMissingReview();
  const enabled=!!packageCatalog;
  for(const id of ['nativePackageQuery','nativePackageCategory','nativePackageBaseline'])$(id).disabled=!enabled;
  $('nativePackageRows').replaceChildren();$('nativePackageDiffRows').replaceChildren();
@@ -1106,8 +1109,37 @@ function publishLargeSync(archive,expected,pdf,decoded){
  $('nativeLargeSyncPath').disabled=!location.paths.length;$('nativeLargeSyncRead').disabled=!location.paths.length;$('nativeLargeSyncDownload').disabled=!largeSyncRaw;
  $('nativeLargeSyncInfo').textContent=location.message;$('nativeLargeSyncPanel').hidden=false;
 }
+function resetLargeDiagnostics(){
+ largeMissingDeps=null;largeDiagnosticIdentity=null;
+ $('nativeLargeDiagnostics').hidden=true;$('nativeLargeDiagnostics').open=false;
+ $('nativeLargeDiagnosticInfo').textContent='';$('nativeLargeLog').textContent='';
+ for(const id of ['nativeLargeDependencyExport','nativeLargeLogExport']){$(id).disabled=true;$(id).onclick=null}
+ renderLargeMissingReview();
+}
+function publishLargeDiagnostics(result,expected){
+ resetLargeDiagnostics();
+ const deps=result.dependencies,fonts=deps?.fontDiagnostics,timing=result.timing;
+ largeDiagnosticIdentity={projectSha256:expected.projectSha256,main:expected.main,engine:expected.engine};
+ largeMissingDeps=deps;
+ $('nativeLargeDiagnostics').hidden=false;
+ $('nativeLargeDiagnostics').open=!result.pdf||result.status==='review';
+ const parts=['编译状态 '+result.status+'，退出码 '+result.exitCode+'。','主文件 '+expected.main+'；引擎 '+expected.engine+'。','工程 SHA-256：'+expected.projectSha256+'。'];
+ if(deps)parts.push('已核验依赖记录 '+deps.entries.length+' 项，缺失 '+deps.missing.length+' 项；安装数据库 '+(deps.packageInventory?.tlpdbSha256||'未提供')+'。');
+ else parts.push('本次结果未提供依赖记录。');
+ if(fonts)parts.push(fonts.status==='present'?'字体警告：缺字 '+fonts.missingGlyphs+'，错误 '+fonts.fontErrors+'，替代 '+fonts.substitutions+'。':'未取得可核验字体诊断。');
+ if(timing)parts.push('构建耗时 '+(timing.buildMs/1000).toFixed(2)+' 秒；不含排队与网络传输。');
+ $('nativeLargeDiagnosticInfo').textContent=parts.join(' ');
+ const logs=[result.log?'[TeX 日志]\n'+result.log:'',result.buildLog?'[构建日志]\n'+result.buildLog:''].filter(Boolean).join('\n\n');
+ const limit=160000;
+ $('nativeLargeLog').textContent=logs.length>limit?'[仅预览最后 '+limit+' 字符；下载日志可查看完整内容]\n'+logs.slice(-limit):logs||'未返回编译日志。';
+ $('nativeLargeLogExport').disabled=!logs;
+ if(logs)$('nativeLargeLogExport').onclick=()=>download(logs,'rhmath-large-build.log','text/plain;charset=utf-8');
+ $('nativeLargeDependencyExport').disabled=!deps;
+ if(deps)$('nativeLargeDependencyExport').onclick=()=>download(JSON.stringify(deps,null,2),'rhmath-large-dependencies.json','application/json');
+ renderLargeMissingReview();
+}
 function resetLargeResult(){
- resetLargeSync();
+ resetLargeSync();resetLargeDiagnostics();
  largePdf=null;largeResult=null;$('nativeLargePdf').disabled=true;$('nativeLargeResult').disabled=true;
  $('nativeLargeInfo').textContent='尚未提交当前大型工程。';
 }
@@ -1495,7 +1527,7 @@ async function runPrivateNativeLocked(chapterMode=false,largeMode=false){
   signal.throwIfAborted();if(!largeMode&&generation!==editGeneration)throw Error('工程已修改，结果不覆盖当前稿件。');
   if(largeMode){
    largePdf=result.pdf;largeResult=bytes;$('nativeLargePdf').disabled=!largePdf;$('nativeLargeResult').disabled=false;
-   publishLargeSync(archive,expected,largePdf,decoded);
+   publishLargeSync(archive,expected,largePdf,decoded);publishLargeDiagnostics(result,expected);
    $('nativeLargeInfo').textContent+=' 原生结果 '+result.status+'；'+(largePdf?'PDF 已返回。':'无 PDF，请下载结果 ZIP 查看日志。');
    $('privateNativeInfo').textContent=cached?'大型工程同输入结果已复用；未运行 TeX。':'大型工程结果已核对摘要，可独立下载。';
   }else if(chapterMode){publishChapterDraft(draft,result,bytes,'私有 HTTPS');status('私有 HTTPS 章节试编已返回；整书 PDF 与缓存未替换。');$('privateNativeInfo').textContent='章节试编结果已核对摘要，可独立下载。';}
