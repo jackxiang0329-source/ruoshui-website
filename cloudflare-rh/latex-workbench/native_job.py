@@ -954,7 +954,8 @@ def compile_job(data, main, engine, timeout, versions, root, env):
 
 
 FONT_FILE_SUFFIXES = {".otf", ".ttf", ".ttc", ".otc", ".pfb", ".pfa"}
-FONT_CATALOG_LIMIT = 8192
+FONT_FILE_CATALOG_LIMIT = 32768
+FONT_FACE_CATALOG_LIMIT = 8192
 
 
 def font_catalog(texdist, raw):
@@ -968,7 +969,7 @@ def font_catalog(texdist, raw):
             dirs[:] = sorted(d for d in dirs if not (Path(folder) / d).is_symlink())
             for name in names:
                 p = Path(folder) / name
-                if p.suffix.lower() not in FONT_FILE_SUFFIXES or p.is_symlink() or not p.is_file():
+                if p.suffix.lower() not in FONT_FILE_SUFFIXES or not p.is_file():
                     continue
                 relative = p.relative_to(texdist).as_posix()
                 try:
@@ -999,11 +1000,11 @@ def font_catalog(texdist, raw):
         # Fontconfig reports absolute paths; return only basename and face index.
         faces.add((family, style, filename, int(index)))
     return {"schema": 1, "release": "2026",
-            "texliveFiles": sorted(files)[:FONT_CATALOG_LIMIT],
-            "texliveOmitted": max(0, len(files) - FONT_CATALOG_LIMIT),
+            "texliveFiles": sorted(files)[:FONT_FILE_CATALOG_LIMIT],
+            "texliveOmitted": max(0, len(files) - FONT_FILE_CATALOG_LIMIT),
             "fontconfigFaces": [{"family": f, "style": s, "file": n, "index": i}
-                                for f, s, n, i in sorted(faces)[:FONT_CATALOG_LIMIT]],
-            "fontconfigOmitted": omitted_rows + max(0, len(faces) - FONT_CATALOG_LIMIT)}
+                                for f, s, n, i in sorted(faces)[:FONT_FACE_CATALOG_LIMIT]],
+            "fontconfigOmitted": omitted_rows + max(0, len(faces) - FONT_FACE_CATALOG_LIMIT)}
 
 
 def installed_font_catalog(root, env):
