@@ -458,3 +458,37 @@ assert.equal(autoLargeCalls,1);assert.equal(autoLargeTimers.size,0);
 autoLargeScheduler.schedule();currentLargeCallback=autoLargeTimers.get(autoLargeSeq);
 autoLargeScheduler.cancel();assert.equal(autoLargeTimers.size,0);currentLargeCallback();assert.equal(autoLargeCalls,1);
 console.log('Large archive debounced autosave scheduler passed.');
+
+
+const {mutateNativeArchive}=await import('../cloudflare-rh/src/latex-native-handoff.js');
+for(const level of [0,6]){
+ const fixture=zipSync(Object.fromEntries(editEntries),{level});
+ const move=(bytes,op)=>mutateNativeArchive(bytes,'main.tex','xelatex',op);
+ const added=move(fixture,{kind:'add',path:'chapters/new.tex'});
+ assert.equal(await openNativeArchive(added).readText('chapters/new.tex'),'');
+ const moved=move(added,{kind:'rename',path:'chapters/chapter149.tex',target:'appendix/final.tex'});
+ assert.equal(await openNativeArchive(moved).readText('appendix/final.tex'),'Chapter 149');
+ const removed=move(moved,{kind:'delete',path:'chapters/chapter148.tex'});
+ const catalog=openNativeArchive(removed);
+ assert.equal(catalog.files.length,editEntries.length);
+ assert.ok(!catalog.files.some(f=>['chapters/chapter148.tex','chapters/chapter149.tex'].includes(f.path)));
+ assert.equal(await openNativeArchive(fixture).readText('chapters/chapter149.tex'),'Chapter 149');
+ const expectedRows=editEntries.filter(([name])=>name!=='chapters/chapter148.tex').map(([name,data])=>[name==='chapters/chapter149.tex'?'appendix/final.tex':name,data]);
+ expectedRows.push(['chapters/new.tex',new Uint8Array()]);
+ assert.equal((await prepareNativeArchive(removed,'main.tex','xelatex',hash)).expected.projectSha256,await nativeFingerprint(expectedRows,hash));
+ const beforeRows=new Map(getZipRows(fixture).map(e=>[e.name,e]));
+ for(const e of getZipRows(removed))if(e.name!=='chapters/new.tex'){
+  const old=beforeRows.get(e.name==='appendix/final.tex'?'chapters/chapter149.tex':e.name);
+  assert.deepEqual(e.compressed,old.compressed);assert.equal(e.crc,old.crc);assert.equal(e.method,old.method);
+ }
+ for(const op of [
+  {kind:'delete',path:'main.tex'},{kind:'rename',path:'main.tex',target:'newmain.tex'},
+  {kind:'delete',path:'rhmath-native-build.json'},{kind:'add',path:'RHMath-native-build.json'},
+  {kind:'rename',path:'chapters/chapter149.tex',target:'../escape.tex'},
+  {kind:'rename',path:'chapters/chapter149.tex',target:'main.tex'},
+  {kind:'add',path:'MAIN.tex'},{kind:'add',path:'chapters/chapter149.tex/sub.tex'},
+  {kind:'add',path:'new.pdf'},{kind:'delete',path:'absent.tex'},
+  {kind:'add',path:'main.aux'}
+ ])assert.throws(()=>move(fixture,op));
+}
+console.log('Large native structural file operations passed.');
