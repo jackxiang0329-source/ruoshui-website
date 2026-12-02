@@ -437,3 +437,24 @@ assert.doesNotThrow(()=>checkLargeRevision({revision:'a'},'a'));
 for(const [current,expected] of [[{revision:'a'},null],[{revision:'a'},'b'],[null,'a']])assert.throws(()=>checkLargeRevision(current,expected),/其他标签页/);
 if(!globalThis.indexedDB)await assert.rejects(()=>loadLargeDraft(),/IndexedDB/);
 console.log('Large draft storage schema and revision policy passed.');
+
+
+const {createLargeAutosave}=await import('../cloudflare-rh/src/latex-large-persistence.js');
+let autoLargeReady=false,autoLargeCalls=0,autoLargeSeq=0;
+const autoLargeTimers=new Map();
+const autoLargeScheduler=createLargeAutosave({eligible:()=>autoLargeReady,save:()=>{autoLargeCalls++},
+ setTimer:(fn,ms)=>{assert.equal(ms,5000);autoLargeTimers.set(++autoLargeSeq,fn);return autoLargeSeq},
+ clearTimer:id=>autoLargeTimers.delete(id)});
+assert.equal(autoLargeScheduler.schedule(),false);assert.equal(autoLargeTimers.size,0);
+autoLargeReady=true;assert.equal(autoLargeScheduler.schedule(),true);
+const staleLargeCallback=autoLargeTimers.get(autoLargeSeq);
+assert.equal(autoLargeScheduler.schedule(),true);assert.equal(autoLargeTimers.size,1);
+staleLargeCallback();assert.equal(autoLargeCalls,0);
+let currentLargeCallback=autoLargeTimers.get(autoLargeSeq);autoLargeTimers.delete(autoLargeSeq);
+autoLargeReady=false;currentLargeCallback();assert.equal(autoLargeCalls,0);
+autoLargeReady=true;autoLargeScheduler.schedule();currentLargeCallback=autoLargeTimers.get(autoLargeSeq);
+autoLargeTimers.delete(autoLargeSeq);currentLargeCallback();
+assert.equal(autoLargeCalls,1);assert.equal(autoLargeTimers.size,0);
+autoLargeScheduler.schedule();currentLargeCallback=autoLargeTimers.get(autoLargeSeq);
+autoLargeScheduler.cancel();assert.equal(autoLargeTimers.size,0);currentLargeCallback();assert.equal(autoLargeCalls,1);
+console.log('Large archive debounced autosave scheduler passed.');
