@@ -63,7 +63,7 @@ export async function readNativeResult(bytes,expected){
  const result=validateNativeResult(await extractArchive(archive),expected);
  if(result.auxiliary){
   const nested=inspectArchive(result.auxiliary,{maxArchive:9*MiB,maxBytes:8*MiB,maxFiles:256,pathOf:name=>{
-   if(!name||name.startsWith('/')||name.normalize('NFC')!==name||/[\x00-\x1f\x7f\\:*?"<>|]/.test(name)||encoder.encode(name).length>512||name.split('/').length>20||name.split('/').some(p=>!p||p==='.'||p==='..'||/[. ]$/.test(p)||encoder.encode(p).length>240)||!/\.(?:aux|toc|lof|lot|out|bbl|bcf|idx|ind|ilg|blg|fls|fdb_latexmk|run\.xml)$/i.test(name))throw Error('不支持的原生辅助文件路径。');
+   if(!name||name.startsWith('/')||name.normalize('NFC')!==name||/[\x00-\x1f\x7f\\:*?"<>|]/.test(name)||encoder.encode(name).length>512||name.split('/').length>20||name.split('/').some(p=>!p||p==='.'||p==='..'||/[. ]$/.test(p)||encoder.encode(p).length>240)||!/\.(?:aux|toc|lof|lot|out|bbl|bcf|idx|ind|ilg|blg|fls|fdb_latexmk|glo|gls|glg|acn|acr|alg|ist|xdy|run\.xml)$/i.test(name))throw Error('不支持的原生辅助文件路径。');
    return name;
   }});
   if(nested.length!==result.auxiliaryInfo.files||nested.some(e=>e.size>2*MiB)||nested.reduce((sum,e)=>sum+e.size,0)!==result.auxiliaryInfo.bytes)throw Error('辅助文件记录与归档不一致。');
@@ -157,8 +157,8 @@ export function createNativeCache(limit=NATIVE_CACHE_LIMIT){
 export const NATIVE_MANIFEST='rhmath-native-build.json';
 export const NATIVE_INDEX_MODES=['makeindex','xindy-english','xindy-german-duden'];
 const graphicSource=/^[A-Za-z0-9_][A-Za-z0-9_-]{0,79}\.(mp|asy)$/;
-export function nativeBuildConfig(index,graphics,paths,main){
- if(!NATIVE_INDEX_MODES.includes(index)||!Array.isArray(graphics)||graphics.length>12)throw Error('原生构建配置不合法。');
+export function nativeBuildConfig(index,graphics,paths,main,glossaries=false){
+ if(typeof glossaries!=='boolean'||!NATIVE_INDEX_MODES.includes(index)||!Array.isArray(graphics)||graphics.length>12)throw Error('原生构建配置不合法。');
  const known=new Set(paths),lower=new Set(paths.map(x=>x.toLowerCase())),stems=new Set();
  const rows=graphics.map(row=>{
   if(!row||Object.keys(row).sort().join(',')!=='source,tool'||typeof row.source!=='string'||!graphicSource.test(row.source)||!known.has(row.source))throw Error('绘图源文件不存在或不合法。');
@@ -170,7 +170,8 @@ export function nativeBuildConfig(index,graphics,paths,main){
   return {tool,source:row.source};
  });
  if(index!=='makeindex'&&paths.some(x=>/\.(idx|ind|ilg)$/i.test(x)))throw Error('Xindy 模式要求先移除旧索引产物。');
- return {schema:1,index,graphics:rows};
+ if(glossaries&&paths.some(x=>/\.(glo|gls|glg|acn|acr|alg|ist|xdy)$/i.test(x)))throw Error('术语表模式要求先移除旧术语表及生成样式。');
+ return {schema:1,index,graphics:rows,...(glossaries?{glossaries:true}:{})};
 }
 export function nativeDependencySummary(paths){
  const categories={packages:[],bibliography:[],fonts:[],graphics:[],invalid:[]};

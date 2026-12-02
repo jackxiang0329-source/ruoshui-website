@@ -162,6 +162,21 @@ RHMathXindyMarker.
                     json.dumps({"schema": 1, "index": mode})})
 
 
+def glossary_fixture():
+    tex = r"""\documentclass{article}
+\usepackage[acronym]{glossaries}
+\makeglossaries
+\newglossaryentry{probe}{name={RhmathTerm},description={RhmathGlossaryDefinition}}
+\newacronym{rh}{RHM}{RhmathAcronymExpansion}
+\begin{document}
+RhmathGlossaryMarker. \gls{probe}. \gls{rh}.
+\printglossaries
+\end{document}
+"""
+    return archive({"main.tex": tex, "rhmath-native-build.json":
+                    json.dumps({"schema": 1, "glossaries": True})})
+
+
 def stress_fixture():
     entries = {}
     chapters = []
@@ -204,12 +219,16 @@ def compile_and_check(image, label, engine, data, tokens, pages=None):
                 assert "rhmath-private-probe.sty" in log and "rhmath-test" in log, log[-5000:]
             if label.startswith("index-"):
                 assert result["indexMode"] == label.removeprefix("index-") and result["xindyVerified"], result
+            if label.startswith("glossary-"):
+                assert result["glossariesVerified"] and 1 <= result["glossaryRuns"] <= 3, result
             with zipfile.ZipFile(io.BytesIO(z.read("auxiliary.zip"))) as auxiliary:
                 assert "main.aux" in auxiliary.namelist(), auxiliary.namelist()
                 assert result["auxiliaryRecord"]["files"] == len(auxiliary.namelist()), result
                 assert not any(name.endswith(".tex") for name in auxiliary.namelist())
                 if label.startswith("index-"):
                     assert "main.ind" in auxiliary.namelist()
+                if label.startswith("glossary-"):
+                    assert {"main.gls", "main.acr"} <= set(auxiliary.namelist())
             pdf = z.read("main.pdf")
             text = subprocess.check_output(["pdftotext", "-enc", "UTF-8", "-", "-"], input=pdf, timeout=90).decode("utf-8")
             compact = "".join(text.split())
@@ -264,6 +283,10 @@ def main():
         attempt("index-"+mode, lambda mode=mode, engine=engine: compile_and_check(
             image, "index-"+mode, engine, xindy_fixture(mode),
             ("RHMathXindyMarker", "AlphaRhmath", "BetaRhmath", "ZetaRhmath")))
+    for engine in ("xelatex", "lualatex"):
+        attempt("glossary-"+engine, lambda engine=engine: compile_and_check(
+            image, "glossary-"+engine, engine, glossary_fixture(),
+            ("RhmathGlossaryMarker", "RhmathGlossaryDefinition", "RhmathAcronymExpansion")))
     attempt("1000-page-book", lambda: compile_and_check(image, "1000-page-book", "xelatex", stress_fixture(),
             ("RHMathPage001-01", "RHMathPage050-05", "RHMathPage100-10"), pages=1000))
     if failures:

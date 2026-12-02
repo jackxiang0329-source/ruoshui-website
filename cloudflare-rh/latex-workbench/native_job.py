@@ -179,7 +179,7 @@ def read_build_spec(project):
     manifest = project / GRAPHICS_MANIFEST
     raw = read_regular(manifest, 16 * 1024)
     if raw is None:
-        return {"schema": 1, "graphics": [], "index": "makeindex"}
+        return {"schema": 1, "graphics": [], "index": "makeindex", "glossaries": False}
     def unique_pairs(pairs):
         obj = {}
         for key, value in pairs:
@@ -189,11 +189,14 @@ def read_build_spec(project):
         return obj
     spec = json.loads(raw.decode("utf-8"), object_pairs_hook=unique_pairs)
     if (not isinstance(spec, dict) or not {"schema"} <= set(spec)
-            or set(spec) - {"schema", "graphics", "index"}
+            or set(spec) - {"schema", "graphics", "index", "glossaries"}
             or type(spec["schema"]) is not int or spec["schema"] != 1):
         raise ValueError("Invalid native build manifest schema")
     spec.setdefault("graphics", [])
     spec.setdefault("index", "makeindex")
+    spec.setdefault("glossaries", False)
+    if type(spec["glossaries"]) is not bool:
+        raise ValueError("Invalid native glossaries option")
     if not isinstance(spec["graphics"], list) or len(spec["graphics"]) > 12:
         raise ValueError("Invalid native graphics list")
     if not isinstance(spec["index"], str) or spec["index"] not in ("makeindex", *INDEX_COMMANDS):
@@ -295,7 +298,7 @@ def configure_project_texmf(project, env):
 
 
 # Generated auxiliary state is inspection evidence, never an input cache.
-AUX_SUFFIXES = {".aux", ".toc", ".lof", ".lot", ".out", ".bbl", ".bcf", ".idx", ".ind", ".ilg", ".blg", ".fls", ".fdb_latexmk"}
+AUX_SUFFIXES = {".aux", ".toc", ".lof", ".lot", ".out", ".bbl", ".bcf", ".idx", ".ind", ".ilg", ".blg", ".fls", ".fdb_latexmk", ".glo", ".gls", ".glg", ".acn", ".acr", ".alg", ".ist", ".xdy"}
 AUX_LIMIT = 8 * 1024 * 1024
 AUX_COUNT = 256
 
@@ -329,6 +332,39 @@ def auxiliary_record(project, originals):
     return out.getvalue() if files else None, {"files": len(files), "bytes": total, "omitted": omitted}
 
 
+
+GLOSSARY_SUFFIXES = {".glo", ".gls", ".glg", ".acn", ".acr", ".alg", ".ist", ".xdy"}
+
+
+def glossary_preflight(project, entry, enabled):
+    if not enabled:
+        return
+    if entry.parent != project:
+        raise ValueError("Glossaries mode requires a root main file")
+    if any(p.suffix.lower() in GLOSSARY_SUFFIXES for p in project.rglob("*") if p.is_file()):
+        raise ValueError("Remove existing glossary outputs and generated styles before compiling")
+
+
+def glossary_inputs(entry):
+    # Standard main glossary and acronym list only.
+    result = {}
+    for source, target in ((".glo", ".gls"), (".acn", ".acr")):
+        data = read_regular(entry.with_suffix(source), 2 * 1024 * 1024)
+        if data and data.strip():
+            result[target] = hashlib.sha256(data).hexdigest()
+    return result
+
+
+def glossary_outputs(entry, inputs):
+    if not inputs:
+        return False
+    for suffix in inputs:
+        data = read_regular(entry.with_suffix(suffix), 2 * 1024 * 1024)
+        if not data or not re.search(rb"\\(?:glossentry|glossaryentryfield)\s*\{", data):
+            return False
+    return True
+
+
 def compile_job(data, main, engine, timeout, versions, root, env):
     project = root / "project"
     project.mkdir()
@@ -339,6 +375,7 @@ def compile_job(data, main, engine, timeout, versions, root, env):
     spec = read_build_spec(project)
     steps = graphics_plan(project, entry, spec)
     index_args = index_options(project, entry, spec)
+    glossary_preflight(project, entry, spec["glossaries"])
     # No host or user latexmk configuration, no shell escape, no network.
     # Native Lua and helpers still require a container isolation boundary.
     args = ["latexmk", "-norc", *index_args, ENGINES[engine], "-interaction=nonstopmode",
@@ -347,6 +384,8 @@ def compile_job(data, main, engine, timeout, versions, root, env):
     capture = root / "build.log"
     # Preserve raw build.log and reserve stdout for ZIP; mirror actual output to stderr.
     completed_tools = []
+    glossary_verified = False
+    glossary_runs = 0
     deadline = time.monotonic() + timeout
     with capture.open("wb") as output, capture.open("rb") as live:
         if texmf_count:
@@ -408,8 +447,33 @@ def compile_job(data, main, engine, timeout, versions, root, env):
                 break
         if code == 0:
             code, timed_out = run_step(args)
-        else:
-            mirror()
+        if code == 0 and spec["glossaries"]:
+            # First TeX pass creates .glo/.acn; makeglossaries generates lists.
+            # Re-run TeX and require the generated input digest to stabilize.
+            try:
+                for _ in range(3):
+                    inputs = glossary_inputs(entry)
+                    if not inputs:
+                        break
+                    output.write(b"\n[RHMath native glossary pass]\n")
+                    output.flush()
+                    code, timed_out = run_step(["makeglossaries", entry.stem])
+                    glossary_runs += 1
+                    if code != 0:
+                        break
+                    if not glossary_outputs(entry, inputs):
+                        raise ValueError("Missing or invalid glossary output")
+                    code, timed_out = run_step([*args[:-1], "-g", args[-1]])
+                    if code != 0:
+                        break
+                    if glossary_inputs(entry) == inputs and glossary_outputs(entry, inputs):
+                        glossary_verified = True
+                        break
+            except (OSError, ValueError) as exc:
+                output.write(("\n[RHMath glossary failed: " + str(exc)[:500] + "]\n").encode("utf-8"))
+                output.flush()
+                code = 2
+        mirror()
     log = read_regular(entry.with_suffix(".log"), 16 * 1024 * 1024)
     build = read_regular(capture, 16 * 1024 * 1024)
     pdf = read_regular(entry.with_suffix(".pdf"), MAX_FILE) if code == 0 else None
@@ -423,12 +487,15 @@ def compile_job(data, main, engine, timeout, versions, root, env):
                               and build and re.search(rb"Running ['\"]texindy ", build))
         if not index_verified:
             review = True
+    if spec["glossaries"] and not glossary_verified:
+        review = True
     status = "timeout" if timed_out else "failed" if code != 0 or not valid else "review" if review else "compiled"
     aux, aux_info = auxiliary_record(project, original_paths) if valid else (None, {"files": 0, "bytes": 0, "omitted": 0})
     result = {"schema": 2, "projectSha256": fingerprint, "engine": engine, "main": main, "status": status,
               "exitCode": code, "versions": versions, "pdfBytes": len(pdf) if valid else 0,
               "graphicsPrebuild": completed_tools, "privateTexmfFiles": texmf_count,
               "indexMode": spec["index"], "xindyVerified": index_verified, "auxiliaryRecord": aux_info,
+              "glossariesEnabled": spec["glossaries"], "glossariesVerified": glossary_verified, "glossaryRuns": glossary_runs,
               "note": "Native compilation only; visual layout and mathematical correctness are not certified."}
     out = io.BytesIO()
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as archive:

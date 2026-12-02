@@ -52,7 +52,7 @@ let nativeResultUrl=null;
 const nativeCache=createNativeCache();
 let files=new Map(),active=null,pdfUrl=null,pdfFile=null,logText='',logDownloadText='',editing=null,pendingZip=null,pendingProfile=null,ioBusy=false,handoff=null;
 const projectHistory=createProjectHistory();let historyCurrent=null,historyRestoring=false;
-const controls=['mode','engine','template','mainFile','source','example','saveDraft','restoreDraft','clearDraft','openMain','extras','directory','clearFiles','compile','downloadSource','downloadTex','importZip','zipMain','applyZip','discardZip','exportZip','exportCompileZip','exportAdvancedZip','newFile','newPath','dependencyText','saveDependency','closeDependency','autoSave','previewMode','findQuery','replaceQuery','findNext','replaceAll','snippetChoice','insertSnippet','outlineList','goLine','goLineButton','starterChoice','loadStarter','projectCheck','checkpointName','checkpointList','checkpointSave','checkpointLoad','checkpointCompare','checkpointDelete','checkpointRefresh','syntaxEnabled','runtimeCheck','runtimeDeepCheck','assistEnabled','assistList','assistApply','assistClose','lintButton','projectQuery','projectFind','projectIndex','projectReplacement','projectReplace','projectUndo','historyUndo','historyRedo','autoCompile','forceCompile','importFolder','folderKeepRoot','folderPrefix','fileFilter','fileTarget','fileNewPath','fileMove','fileCopy','fileMoveRefs','downloadRuntimeReport','liveHighlight','includeProfile','restoreProfile','clearHandoff','isolatedCompile','nativeExport','nativeImport','nativeToken','nativeRun','nativeEngine','nativeReuse','nativeForce','nativeClearCache','nativeConfigLoad','nativeConfigSave','nativeIndexMode','nativeGraphics'];
+const controls=['mode','engine','template','mainFile','source','example','saveDraft','restoreDraft','clearDraft','openMain','extras','directory','clearFiles','compile','downloadSource','downloadTex','importZip','zipMain','applyZip','discardZip','exportZip','exportCompileZip','exportAdvancedZip','newFile','newPath','dependencyText','saveDependency','closeDependency','autoSave','previewMode','findQuery','replaceQuery','findNext','replaceAll','snippetChoice','insertSnippet','outlineList','goLine','goLineButton','starterChoice','loadStarter','projectCheck','checkpointName','checkpointList','checkpointSave','checkpointLoad','checkpointCompare','checkpointDelete','checkpointRefresh','syntaxEnabled','runtimeCheck','runtimeDeepCheck','assistEnabled','assistList','assistApply','assistClose','lintButton','projectQuery','projectFind','projectIndex','projectReplacement','projectReplace','projectUndo','historyUndo','historyRedo','autoCompile','forceCompile','importFolder','folderKeepRoot','folderPrefix','fileFilter','fileTarget','fileNewPath','fileMove','fileCopy','fileMoveRefs','downloadRuntimeReport','liveHighlight','includeProfile','restoreProfile','clearHandoff','isolatedCompile','nativeExport','nativeImport','nativeToken','nativeRun','nativeEngine','nativeReuse','nativeForce','nativeClearCache','nativeConfigLoad','nativeConfigSave','nativeIndexMode','nativeGraphics','nativeGlossaries'];
 function status(message){$('status').textContent=message}
 const engineGate=createEngineGate(busy=>{if(!active)$('engineProgress').textContent=busy?'上一引擎仍在执行或清理。':'旧引擎已清理，可以重新编译。';});
 const SingleOperationCompiler=singleOperationCompiler(SiglumCompiler);
@@ -513,10 +513,11 @@ $('nativeConfigLoad').onclick=async()=>{
   if(file){
    if(file.size>16384)throw Error('构建清单超过 16 KiB。');
    const parsed=JSON.parse(decoder.decode(await file.arrayBuffer()));
-   if(!parsed||parsed.schema!==1||Object.keys(parsed).some(k=>!['schema','index','graphics'].includes(k)))throw Error('现有清单格式不支持；请在子文件编辑器中核对，不自动覆盖。');
-   spec=nativeBuildConfig(parsed.index??'makeindex',parsed.graphics??[],[...files.keys()],mainName());
+   if(!parsed||parsed.schema!==1||Object.keys(parsed).some(k=>!['schema','index','graphics','glossaries'].includes(k)))throw Error('现有清单格式不支持；请在子文件编辑器中核对，不自动覆盖。');
+   spec=nativeBuildConfig(parsed.index??'makeindex',parsed.graphics??[],[...files.keys()],mainName(),parsed.glossaries??false);
   }
   $('nativeIndexMode').value=spec.index;
+  $('nativeGlossaries').checked=spec.glossaries===true;
   $('nativeGraphics').value=spec.graphics.map(x=>x.source).join('\n');
   $('nativeConfigInfo').textContent='已读取配置；修改后须点击保存，尚未变更工程。';
  }catch(e){$('nativeConfigInfo').textContent=e.message}finally{ioBusy=false;setBusy(false)}
@@ -526,7 +527,7 @@ $('nativeConfigSave').onclick=async()=>{
  try{
   if(editing)await commitDependencyBuffer();
   const rows=$('nativeGraphics').value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean).map(source=>({source,tool:source.endsWith('.mp')?'metapost':'asymptote'}));
-  const spec=nativeBuildConfig($('nativeIndexMode').value,rows,[...files.keys()],mainName());
+  const spec=nativeBuildConfig($('nativeIndexMode').value,rows,[...files.keys()],mainName(),$('nativeGlossaries').checked);
   if(files.has(NATIVE_MANIFEST)&&!confirm('替换已有 rhmath-native-build.json？建议先导出工程备份。'))return;
   const next=new Map(files);
   next.set(NATIVE_MANIFEST,new File([JSON.stringify(spec,null,2)+'\n'],NATIVE_MANIFEST,{type:'application/json'}));

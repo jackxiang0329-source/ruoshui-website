@@ -7,7 +7,7 @@ import stat
 import tempfile
 import unittest
 import zipfile
-from native_job import unpack_project, safe_path, read_regular, job_environment, project_fingerprint, graphics_plan, validate_graphic, tds_file, configure_project_texmf, read_build_spec, index_options, auxiliary_record
+from native_job import unpack_project, safe_path, read_regular, job_environment, project_fingerprint, graphics_plan, validate_graphic, tds_file, configure_project_texmf, read_build_spec, index_options, auxiliary_record, glossary_preflight, glossary_inputs, glossary_outputs
 
 def bundle(entries):
     out = io.BytesIO()
@@ -163,6 +163,30 @@ class JobTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     read_build_spec(root)
             manifest.write_text('{"schema":1,"index":"makeindex","index":"xindy-english"}', encoding="utf-8")
+            with self.assertRaises(ValueError):
+                read_build_spec(root)
+
+    def test_glossary_policy(self):
+        import json
+        with tempfile.TemporaryDirectory() as d:
+            root = pathlib.Path(d)
+            main = root / "main.tex"
+            main.write_bytes(b"")
+            manifest = root / "rhmath-native-build.json"
+            self.assertFalse(read_build_spec(root)["glossaries"])
+            manifest.write_text(json.dumps({"schema": 1, "glossaries": True}), encoding="utf-8")
+            self.assertTrue(read_build_spec(root)["glossaries"])
+            glossary_preflight(root, main, True)
+            self.assertEqual(glossary_inputs(main), {})
+            main.with_suffix(".glo").write_bytes(b"entry")
+            inputs = glossary_inputs(main)
+            self.assertIn(".gls", inputs)
+            self.assertFalse(glossary_outputs(main, inputs))
+            main.with_suffix(".gls").write_bytes(b"\\glossentry{probe}{1}")
+            self.assertTrue(glossary_outputs(main, inputs))
+            with self.assertRaises(ValueError):
+                glossary_preflight(root, main, True)
+            manifest.write_text('{"schema":1,"glossaries":"yes"}', encoding="utf-8")
             with self.assertRaises(ValueError):
                 read_build_spec(root)
 

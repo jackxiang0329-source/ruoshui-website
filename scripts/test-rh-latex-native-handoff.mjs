@@ -106,3 +106,7 @@ const badAux=zipSync({'main.tex':enc.encode('new')},{level:0});
 await assert.rejects(()=>readNativeResult(zipSync(Object.fromEntries([...result(auxMeta),['auxiliary.zip',badAux]]),{level:0}),expected));
 await assert.rejects(()=>readNativeResult(zipSync(Object.fromEntries([...result({...auxMeta,auxiliaryRecord:{files:1,bytes:4,omitted:0}}),['auxiliary.zip',auxBytes]]),{level:0}),expected));
 console.log('Native auxiliary inspection archive and bounds passed.');
+
+assert.equal(nativeBuildConfig('makeindex',[],[],'main.tex',true).glossaries,true);
+assert.throws(()=>nativeBuildConfig('makeindex',[],['main.gls'],'main.tex',true));
+assert.throws(()=>nativeBuildConfig('makeindex',[],[],'main.tex','yes'));
