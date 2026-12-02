@@ -151,7 +151,7 @@ export function validateNativeResult(entries,expected){
  if(!r.versions||!['pdflatex','xelatex','lualatex'].every(x=>typeof r.versions[x]==='string'&&/\bTeX Live 2026\b/.test(r.versions[x])))throw Error('原生结果未声明完整的 TeX Live 2026 引擎版本。');
  const pdf=files.get('main.pdf'),success=['compiled','review'].includes(r.status);
  if(r.fileReadPolicy!==undefined||r.fileWritePolicy!==undefined){if(r.fileReadPolicy!==(r.engine==='lualatex'?'r':'p')||r.fileWritePolicy!=='p')throw Error('原生文件访问策略与引擎不一致。');}
- if(expected.minted===true&&r.mintedEnabled!==true||r.mintedVerified===true&&r.mintedEnabled!==true||r.mintedEnabled===true&&typeof r.mintedVerified!=='boolean')throw Error('原生 Minted 结果与构建配置不一致。');
+ if(expected.minted===true&&r.mintedEnabled!==true||expected.minted===false&&r.mintedEnabled===true||r.mintedVerified===true&&r.mintedEnabled!==true||r.mintedEnabled===true&&typeof r.mintedVerified!=='boolean')throw Error('原生 Minted 结果与构建配置不一致。');
  if(r.mintedEnabled===true&&r.status==='compiled'&&(r.mintedVerified!==true||typeof r.versions.latexminted!=='string'||!r.versions.latexminted.trim()))throw Error('原生 Minted 成功结果缺少实编证据。');
  if(success){
   if(r.engine==='latex-dvips'&&(r.classicPipelineVerified!==true||!['latex','dvips'].every(x=>typeof r.versions[x]==='string'&&/\bTeX Live 2026\b/.test(r.versions[x]))||typeof r.versions.gs!=='string'||!r.versions.gs.trim()))throw Error('传统 DVI/PostScript 构建链缺少实编证据。');
