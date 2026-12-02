@@ -645,17 +645,36 @@ def verify_environment_lock(spec, tlpdb):
         raise ValueError("TeX Live environment lock requires a valid full installation database")
 
 
-def missing_file_names(log):
+# Only explicit missing-file diagnostics; do not parse ordinary first-pass
+# "No file main.aux" notices or read paths named by compiler output.
+MISSING_PATTERNS = (
+    r"File [\x60'\u2018]([^'\u2019\r\n]{1,512})['\u2019] not found",
+    r"""I can't find file [\x60'"]([^'"\r\n]{1,512})['"]""",
+    r"""I couldn't open (?:database|style) file ([^\s\r\n]{1,512})""",
+    r"""ERROR\s*-\s*Cannot find ['"]([^'"\r\n]{1,512})['"]""",
+)
+
+
+def missing_file_names(*logs):
+    """Bounded, safe relative paths observed in explicit compiler diagnostics."""
     names = set()
-    for match in re.finditer(r"File [\x60']([^'\r\n]{1,240})' not found", (log or b"").decode("utf-8", "replace")):
-        name = match.group(1)
-        if "/" in name or "\\" in name:
+    for log in logs:
+        if not log:
             continue
-        try:
-            names.add(safe_path(name))
-        except ValueError:
-            continue
-    return sorted(names)[:64]
+        text = log.decode("utf-8", "replace")
+        for pattern in MISSING_PATTERNS:
+            for match in re.finditer(pattern, text):
+                name = match.group(1)
+                if "\ufffd" in name:
+                    continue
+                try:
+                    names.add(safe_path(name))
+                except ValueError:
+                    continue
+                # Keep bounded deterministic output even for hostile logs.
+                if len(names) > 64:
+                    names.remove(max(names))
+    return sorted(names)
 
 
 # Examine only the FINAL TeX log: earlier passes normally have missing
@@ -815,7 +834,8 @@ def compile_job(data, main, engine, timeout, versions, root, env):
     except (ValueError, OSError):
         recorder = None
     dependencies = dependency_record(recorder, project, entry.parent, texdist, original_paths)
-    dependencies["missing"] = missing_file_names(log)
+    # Earlier passes may recover; consult build output only on failure.
+    dependencies["missing"] = missing_file_names(log, build if status in ("failed", "timeout") else None)
     inventory = package_inventory(tlpdb, dependencies["entries"])
     dependencies["packageInventory"] = inventory
     dependency_bytes = json.dumps(dependencies, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
