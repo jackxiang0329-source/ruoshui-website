@@ -787,17 +787,21 @@ export async function matchNativePublicationAudit(report,pdf,hash=digest){
  return report;
 }
 
-export const PACKAGE_AUDIT_MAX_BYTES=1024*1024;
+export const PACKAGE_AUDIT_MAX_BYTES=32*1024*1024;
+const SELECTED_AUDIT_MAX_BYTES=1024*1024;
+const distributionScope='installed-individual-package-distribution-runfile-presence';
 const auditReasons=['missing','outside','nonregular','unreadable'];
 export function parseNativePackageFileAudit(bytes){
- if(!(bytes instanceof Uint8Array)||bytes.length>PACKAGE_AUDIT_MAX_BYTES)throw Error('宏包文件审计报告超过 1 MiB。');
+ if(!(bytes instanceof Uint8Array)||bytes.length>PACKAGE_AUDIT_MAX_BYTES)throw Error('宏包文件审计报告超过 32 MiB。');
  let r;try{r=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes))}catch{throw Error('宏包文件审计 JSON 无效。')}
- if(!r||r.schema!==1||r.release!=='2026'||r.scope!=='distribution-runfile-presence'||typeof r.imageId!=='string'||r.imageId.length!==71||!/^sha256:[a-f0-9]{64}$/.test(r.imageId)||typeof r.tlpdbSha256!=='string'||r.tlpdbSha256.length!==64||!/^[a-f0-9]{64}$/.test(r.tlpdbSha256)||!Array.isArray(r.packages)||!r.packages.length||r.packages.length>32)throw Error('宏包文件审计身份或容量无效。');
+ const full=r?.scope===distributionScope;
+ if(!full&&bytes.length>SELECTED_AUDIT_MAX_BYTES)throw Error('指定宏包审计报告超过 1 MiB。');
+ if(!r||r.schema!==1||r.release!=='2026'||(!full&&r.scope!=='distribution-runfile-presence')||typeof r.imageId!=='string'||r.imageId.length!==71||!/^sha256:[a-f0-9]{64}$/.test(r.imageId)||typeof r.tlpdbSha256!=='string'||r.tlpdbSha256.length!==64||!/^[a-f0-9]{64}$/.test(r.tlpdbSha256)||!Array.isArray(r.packages)||(!full&&!r.packages.length)||r.packages.length>(full?32768:32))throw Error('宏包文件审计身份或容量无效。');
  let total=0;const seen=new Set(),packages=[];
  for(const p of r.packages){
   if(!p||typeof p.name!=='string'||/[^A-Za-z0-9_.+-]/.test(p.name)||!/^[A-Za-z0-9][A-Za-z0-9_.+-]{0,127}$/.test(p.name)||seen.has(p.name)||['revision','distributionRunfiles','otherRunfiles','present','omitted'].some(k=>!Number.isSafeInteger(p[k])||p[k]<0)||p.revision>999999999)throw Error('宏包文件审计包名或计数无效。');
   seen.add(p.name);total+=p.distributionRunfiles+p.otherRunfiles;
-  if(total>20000||!p.problems||Object.keys(p.problems).sort().join(',')!==auditReasons.slice().sort().join(',')||auditReasons.some(k=>!Number.isSafeInteger(p.problems[k])||p.problems[k]<0||p.problems[k]>20000)||!Array.isArray(p.examples)||p.examples.length>20)throw Error('宏包文件审计问题或容量无效。');
+  if(p.distributionRunfiles+p.otherRunfiles>20000||total>(full?32768*20000:20000)||!p.problems||Object.keys(p.problems).sort().join(',')!==auditReasons.slice().sort().join(',')||auditReasons.some(k=>!Number.isSafeInteger(p.problems[k])||p.problems[k]<0||p.problems[k]>20000)||!Array.isArray(p.examples)||p.examples.length>20)throw Error('宏包文件审计问题或容量无效。');
   const problems=Object.fromEntries(auditReasons.map(k=>[k,p.problems[k]])),bad=Object.values(problems).reduce((a,b)=>a+b,0);
   if(p.present+bad!==p.distributionRunfiles||p.omitted+p.examples.length!==bad||p.status!==(bad?'issues':p.distributionRunfiles?'present':'not-covered'))throw Error('宏包文件审计状态与计数矛盾。');
   const paths=new Set(),exampleCounts=Object.fromEntries(auditReasons.map(k=>[k,0]));
@@ -807,19 +811,36 @@ export function parseNativePackageFileAudit(bytes){
   });
   packages.push({name:p.name,revision:p.revision,distributionRunfiles:p.distributionRunfiles,otherRunfiles:p.otherRunfiles,present:p.present,omitted:p.omitted,problems,examples,status:p.status});
  }
- return {schema:1,release:'2026',scope:r.scope,imageId:r.imageId,tlpdbSha256:r.tlpdbSha256,packages:packages.sort((a,b)=>a.name<b.name?-1:a.name>b.name?1:0)};
+ const base={schema:1,release:'2026',scope:r.scope,imageId:r.imageId,tlpdbSha256:r.tlpdbSha256,packages:packages.sort((a,b)=>a.name<b.name?-1:a.name>b.name?1:0)};
+ if(!full)return base;
+ if(!Array.isArray(r.failedPackages)||r.failedPackages.length+packages.length>32768||!r.failedPackages.length&&!packages.length)throw Error('全发行版审计覆盖范围无效。');
+ const failedPackages=[];
+ for(const name of r.failedPackages){
+  if(typeof name!=='string'||!/^[A-Za-z0-9][A-Za-z0-9_.+-]{0,127}$/.test(name)||seen.has(name))throw Error('全发行版审计失败包名重复或无效。');
+  seen.add(name);failedPackages.push(name);
+ }
+ const counts={packages:seen.size,audited:packages.length,failed:failedPackages.length,distributionRunfiles:0,present:0,otherRunfiles:0,packagesWithIssues:0,packagesWithoutDistributionRunfiles:0};
+ for(const p of packages){counts.distributionRunfiles+=p.distributionRunfiles;counts.present+=p.present;counts.otherRunfiles+=p.otherRunfiles;counts.packagesWithIssues+=Number(p.status==='issues');counts.packagesWithoutDistributionRunfiles+=Number(p.status==='not-covered');}
+ const complete=!failedPackages.length,distributionPresencePassed=complete&&counts.distributionRunfiles>0&&counts.present===counts.distributionRunfiles&&!counts.packagesWithIssues;
+ if(!r.counts||Object.keys(r.counts).length!==Object.keys(counts).length||Object.keys(counts).some(k=>r.counts[k]!==counts[k])||r.complete!==complete||r.distributionPresencePassed!==distributionPresencePassed)throw Error('全发行版审计汇总与证据矛盾。');
+ return {...base,failedPackages:failedPackages.sort(),counts,complete,distributionPresencePassed};
 }
 export function matchNativePackageFileAudit(audit,catalog){
  if(!audit)return {status:'empty',rows:[],counts:{present:0,issues:0,uncovered:0}};
  if(!catalog||audit.imageId!==catalog.imageId||audit.tlpdbSha256!==catalog.tlpdbSha256)return {status:catalog?'different-environment':'catalog-required',rows:[],counts:{present:0,issues:0,uncovered:0}};
  const installed=new Map(catalog.packages.map(p=>[p.name,p])),counts={present:0,issues:0,uncovered:0};
  if(audit.packages.some(p=>installed.get(p.name)?.category!=='Package'||installed.get(p.name)?.revision!==p.revision))return {status:'catalog-conflict',rows:[],counts};
+ if(audit.scope===distributionScope){
+  const all=new Set([...audit.packages.map(p=>p.name),...audit.failedPackages]);
+  const individual=catalog.packages.filter(p=>p.category==='Package');
+  if(individual.length!==all.size||individual.some(p=>!all.has(p.name)))return {status:'catalog-conflict',rows:[],counts};
+ }
  const rows=audit.packages.map(p=>{
   const coverage=p.status==='issues'?'issues':p.status!=='present'||p.otherRunfiles?'uncovered':'present';
   counts[coverage]++;
   return {...p,coverage};
  });
- return {status:'matched',rows,counts};
+ return {status:'matched',rows,counts,failedPackages:audit.failedPackages||[],distribution:audit.scope===distributionScope?{counts:audit.counts,complete:audit.complete,distributionPresencePassed:audit.distributionPresencePassed}:null};
 }
 
 // A missing file can already belong to a registered package. Only the
