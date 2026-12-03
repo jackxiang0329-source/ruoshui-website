@@ -949,3 +949,10 @@ python3 native_distribution_audit.py --image rhmath-native-2026 > distribution-a
 主站编辑器新增“工程键补全”：在 TeX 主/子文件的 ref、eqref、cref、cite、footcite 等字面引用参数内放置光标，点击后从当前本机工程（含正在编辑的草稿）构建既有索引，按命名空间、区分大小写的前缀筛选定义，去重并最多显示 30 个候选。多键参数保留前面的键及逗号、空白；插入仅替换当前完整字面 token，不自动补右花括号，不修改其他文件，不处理宏展开、自定义引用命令或任意 TeX 语义。注释、转义命令、inline verb、已知逐字环境和 label 定义不提供此类补全。Markdown 主稿不当作 TeX 参与子文件补全索引；未读取文件与索引截断明确提示不完整。异步扫描期间若请求、文件身份、光标、源文本、模式或工程世代变化，丢弃候选；插入前再次核对工程世代、文件及光标。复用已有输入事件和历史记录，不自动替换正文。
 
 回读实际 assist 模块 Git blob bd0f6180aff5ad9e96562432d9b1dc1a565f6e04，隔离 JS 运行原命令辅助和新增补全测试，合计 50 项断言通过；编辑器及工作台剥离 import/export 后静态语法检查通过，新 HTML ID 唯一，忙碌控制、回调绑定及既有构建门禁存在。未执行真实 DOM/IME 交互、完整 Node 套件或真实浏览器；相关 browser run 47025524204、Pages deploy run 47025524250 仍失败，未确认上线或完整替代 TeX Live 2026。
+
+
+### 统一工程资源补全
+
+主站“工程资源补全”复用原按需引用键补全入口，扩展 usepackage/RequirePackage、documentclass/LoadClass、input/include/subfile、bibliography/addbibresource/bibliographystyle、includegraphics 的字面参数。实际工程文件候选优先，按项目根相对路径提供（支持常见中文文件名，不支持空格、动态路径、上级引用或任意 TeX 搜索路径）；include、bibliography、类、宏包及 bst 去除对应后缀，input、addbibresource 和图形保留后缀。图形候选不保证所选引擎可直接处理。常用标准/中文文档类为未核验建议；已导入原生宏包目录的独立 Package ID 为提示，不证明存在同名 sty，不代表当前编译器安装状态，不安装宏包。列表至多 30 项，保留逗号、前置键、原有右括号及后续正文；工程世代、目录导入世代及镜像/数据库指纹参与过期保护。目录不上传，资源扫描不读取二进制内容。引用补全逻辑仍保留。
+
+实际回读 assist blob 9c25316b4464814a3270011c315f4fb74cf019b9，隔离 JS 运行新旧辅助测试合计 73 项断言通过（其中本次新增 23 项），含中文路径、宏包目录分类、根路径拒绝、注释/逐字环境、参数后缀及中途替换。编辑器与工作台去除 import/export 后的静态语法检查、HTML ID 唯一、回调与构建门禁检查通过。未执行完整 Node 构建、真实 DOM 交互及 TeX Live 2026 实编；浏览器验收 47025991724、Pages 部署 47025991705 均 failure，生产上线未确认。
