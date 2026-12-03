@@ -1,5 +1,5 @@
 import clsx from 'clsx'
-import { memo, useCallback, useEffect, useId, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import {
   IconGlobeLanguageOutline14,
   IconDownloadOutline16,
@@ -66,6 +66,7 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
   const t = useTranslate()
   const draft = useDrafts((state) => state.drafts.get(sessionId) ?? EMPTY_DRAFT)
   const { text, attachments } = draft
+  const publicationFiles = useMemo(() => attachments.map(({ file }) => file), [attachments])
   const setText = (value: string) => setDraftText(sessionId, value)
   const draftReady = text.trim().length > 0 || attachments.length > 0
   const routes = useProviders((state) => state.routes)
@@ -421,9 +422,9 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
           )}
         </div>
       </div>
-      {__PRIVATE_CHAT__ && canSend && text.trim() && attachments.length === 0 ? (
+      {__PRIVATE_CHAT__ && canSend && draftReady ? (
         <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, padding: '0 8px 8px' }}>
-          <RhmathPublicationButton text={text} intent="task" />
+          <RhmathPublicationButton text={text} intent="task" files={publicationFiles} />
         </div>
       ) : null}
       {isMobile ? fileControls : null}
