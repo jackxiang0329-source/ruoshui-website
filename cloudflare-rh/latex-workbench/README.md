@@ -841,3 +841,10 @@ python3 native_pdf_audit.py main.pdf --require-unicode-maps
 普通原生编译结果与大型 ZIP 原生结果分别新增独立出版预检面板。下载对应 PDF 后，在可信管理员环境运行 native_pdf_audit.py，再导入其 JSON（上限 4 MiB）。解析器严格核对页数、字体记录、嵌入/显式 Unicode 映射计数、文本标记序号与阻断状态；浏览器使用当前 PDF 原始字节的 Web Crypto SHA-256 核对报告指纹，拒绝其他 PDF 的报告。普通和大型面板独立保存当前 PDF 引用与报告，工程编辑、结果替换、清除及失败结果使相关面板失效，异步读取和摘要计算均使用世代号防止旧报告覆盖新结果。只显示前 100 个字体记录，完整报告仍由管理员保存。报告仅在页面内存处理，不上传、不运行 Poppler、不自动批准出版，不验证报告签名，不改变编译成功状态或缓存策略。文本标记为零时明确提示未检查指定文本；没有显式 Unicode 映射不等于文本不可提取。
 
 本轮实际回读 GitHub handoff blob 775f040e76d68ea3f769af0d325a90c77ae0fc8c、测试 blob b9177299cf9560a3c7f4534d8b97b54e3116fba0，隔离 JavaScript 执行新增片段 31 项断言通过（ASCII 测试编解码、确定性哈希替身，非真实 Web Crypto）。回读 workbench blob 4442602000f4382afa1936ece30ad610f0ebea97，执行真实面板函数和异步回调的模拟 DOM 测试 15 项通过，包含报告错误匹配、清除、两个面板隔离、异步摘要/文件读取期间更换或清除 PDF；模拟 DOM 测试未另存为仓库测试文件。JS 静态语法和 10 个 HTML ID 唯一性检查通过。仓库 Node 测试使用真实 SHA-256，HTTPS 浏览器验收新增 Poppler 实际报告导入、跨 PDF 拒绝及大型结果失效隔离用例，尚未运行完整 Node、真实浏览器、2026 容器或生产部署。工作台首次写入返回 404，回读确认未更新，随后重试成功。
+
+
+### 原生编译后自动 PDF 结构预检
+
+原生 worker 在生成有效 PDF 后，在既有离线隔离容器内调用固定 Poppler pdfinfo / pdffonts 命令，共享 12 秒检查预算，临时输出文件受原容器文件及磁盘资源限制，读取上限每项 1 MiB。Dockerfile 增加 Poppler 依赖；不运行用户提供的命令，不提取全文。可选 publicationPreflight 摘要写入原 schema 2 result.json，不新增 ZIP 成员、不扩大结果归档容量限制。记录 PDF SHA-256、页数、字体记录数、嵌入数、缺少显式 Unicode 映射数及字体嵌入状态。检查超时、工具不可用或无效输出均保留有效 PDF 并报告 unavailable；不因此改变编译成功状态、缓存策略或数学正确性结论。旧版无该字段的结果仍可读取。浏览器检查计数、状态，并在 readNativeResult 中使用当前 PDF 字节的 SHA-256 核验。普通和大型工程分别显示自动预检；清除管理员离线报告不删除同一 PDF 的自动摘要，工程失效时两种证据均清除。未验证 PDF/A、书稿全文内容、期望页数、指定文本、全部字形映射或出版版面。
+
+本轮本机 Python 文件与 Git blob 5929565d48a4acd1dce08f7ba16596e49bdfdad4、370cb361eacb2d2abe434b08a98c7f71544aa5f7 一致，7 组 unittest 全部通过（含原有 4 组及新增 3 组）。上一轮真实 XeLaTeX 2025/dev 中文六页书稿 PDF 实际运行自动预检，9/9 字体记录嵌入，3 个记录无显式 Unicode 映射，耗时约 0.033 秒（单次本机测量），SHA-256 与 PDF 一致；真实 PATH 缺失工具及无效 PDF 返回 unavailable。并非本轮完整 Docker worker 实编。实际回读 handoff 和 workbench，执行隔离 JS 协议/匹配检查及 2 个 HTML ID 检查共 20 项通过（ASCII 测试编解码、确定性摘要替身），JS 静态语法通过。已增加仓库真实 SHA-256 ZIP 测试、2026 兼容矩阵摘要核对、HTTPS 浏览器独立面板验收；完整 Node ZIP 测试、真实浏览器、完整 2026 容器及生产部署尚未通过验收。
