@@ -12,6 +12,7 @@
 
 ## 快速入口
 
+- [RHMath 综合智能工作平台开发需求](docs/RHMATH-REQUIREMENTS.zh-CN.md)：长期产品目标、P0/P1/P2 优先级、开源复用、实际开发与严格验收规范；每轮 RHMath 迭代以此为准。
 - [统一部署与技术手册](docs/DEPLOY.zh-CN.md)：三站部署、Cloudflare 配置、模型接入、D1、工具、历史归档格式与版本说明。
 - [数学难题观测站 v3.3.0 完整部署包](releases/rhmath-local-v3.3.0.zip)（Windows 解压后运行 DEPLOY-RHMATH.cmd）。
 - [数学难题观测站 v3.3.0 Pages 直传包](releases/rhmath-pages-v3.3.0.zip)（上传至既有 rhmath 生产项目）。
