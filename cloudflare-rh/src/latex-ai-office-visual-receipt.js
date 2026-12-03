@@ -20,7 +20,7 @@ function audit(v){
   if(!object(p)||!integer(p.width,64,16000000)||!integer(p.height,64,16000000)||p.width*p.height>16000000||!number(p.coverage,0,1)||!number(p.edgeRatio,0,1)||typeof p.blank!=='boolean'||typeof p.edgeRisk!=='boolean'||typeof p.backgroundRisk!=='boolean')throw Error('视觉报告页面指标无效。');
   if(p.blank!==(p.coverage<.0002)||p.backgroundRisk!==(p.coverage>.80))throw Error('视觉报告页面指标不一致。');
   const pixels=p.width*p.height,ink=p.coverage*pixels,edge=p.edgeRatio*Math.max(1,ink);
-  if(Math.abs(ink-Math.round(ink))>1e-5||Math.abs(edge-Math.round(edge))>1e-5||p.edgeRisk!==(Math.round(edge)>=12&&p.edgeRatio>.025))throw Error('视觉报告边缘指标不一致。');
+  if(Math.abs(ink-Math.round(ink))>1e-5||Math.abs(edge-Math.round(edge))>1e-5||Math.round(edge)>Math.round(ink)||p.edgeRisk!==(Math.round(edge)>=12&&p.edgeRatio>.025))throw Error('视觉报告边缘指标不一致。');
   const b=p.bounds;
   if(ink===0?b!==null:(!object(b)||!integer(b.left,0,p.width-1)||!integer(b.right,b.left,p.width-1)||!integer(b.top,0,p.height-1)||!integer(b.bottom,b.top,p.height-1)))throw Error('视觉报告墨迹范围无效。');
   return {width:p.width,height:p.height,coverage:p.coverage,edgeRatio:p.edgeRatio,blank:p.blank,edgeRisk:p.edgeRisk,backgroundRisk:p.backgroundRisk,bounds:b===null?null:{left:b.left,top:b.top,right:b.right,bottom:b.bottom}};
@@ -52,4 +52,21 @@ export function officeManifestWithReceipt(manifest,receipt){
  if(receipt?.schema!=='rhmath-office-visual-import-v1'||receipt.trust!=='user-supplied-unverified'||!manifest?.artifacts?.some(f=>f.target===receipt.source?.target&&f.bytes===receipt.source.bytes&&f.sha256===receipt.source.sha256))throw Error('视觉报告与当前成果不匹配。');
  const reports=(manifest.visualReports||[]).filter(r=>r.source.target!==receipt.source.target);
  return {...manifest,visualReports:[...reports,receipt],verification:{...manifest.verification,visual:'not-verified'},review:{...manifest.review,required:true}};
+}
+
+
+// Match bytes only. An imported report and its candidate are not authenticated,
+// and matching a hash does not validate the Office package or its content.
+export async function matchOfficeVisualCandidate(file,receipt,{digest=async b=>new Uint8Array(await crypto.subtle.digest('SHA-256',b)),assertCurrent=()=>{}}={}){
+ const expected=receipt?.trial?.candidateIdentity;
+ if(receipt?.schema!=='rhmath-office-visual-import-v1'||receipt.trust!=='user-supplied-unverified'||receipt.source?.target!=='pptx'||receipt.trial?.accepted!==true||!expected)throw Error('请先导入当前 PPTX 的试修报告。');
+ const id=identity(expected);
+ if(id.target!=='pptx'||!file||typeof file.name!=='string'||!/\.pptx$/i.test(file.name)||file.size!==id.bytes||typeof file.arrayBuffer!=='function')throw Error('候选文件格式或字节数不匹配。');
+ assertCurrent();
+ const bytes=new Uint8Array(await file.arrayBuffer());
+ assertCurrent();
+ if(bytes.length!==id.bytes||bytes.length<4||bytes[0]!==80||bytes[1]!==75||bytes[2]!==3||bytes[3]!==4)throw Error('候选文件字节无效。');
+ const hash=await digest(bytes);assertCurrent();
+ if(!(hash instanceof Uint8Array)||hash.length!==32||Array.from(hash,v=>v.toString(16).padStart(2,'0')).join('')!==id.sha256)throw Error('候选文件 SHA-256 与报告不匹配。');
+ return {...receipt,trial:{...receipt.trial,candidateFileVerified:true,candidateVerification:'byte-identity-only',candidateContent:'not-verified'}};
 }
