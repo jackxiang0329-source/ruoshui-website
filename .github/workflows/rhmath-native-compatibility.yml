@@ -5,6 +5,8 @@ on:
     branches: [main]
     paths:
       - 'cloudflare-rh/latex-workbench/native_job.py'
+      - 'cloudflare-rh/latex-workbench/native_pdf_audit.py'
+      - 'cloudflare-rh/latex-workbench/test_native_pdf_audit.py'
       - 'cloudflare-rh/latex-workbench/native_bridge.py'
       - 'cloudflare-rh/latex-workbench/Dockerfile.native'
       - 'cloudflare-rh/latex-workbench/elegant-versions.json'
@@ -21,6 +23,8 @@ jobs:
     timeout-minutes: 100
     steps:
       - uses: actions/checkout@v4
+      - name: Publication PDF preflight policy
+        run: python3 -m unittest discover -s cloudflare-rh/latex-workbench -p test_native_pdf_audit.py -v
       - name: Build and audit native full TeX Live 2026
         run: |
           docker build -f cloudflare-rh/latex-workbench/Dockerfile.native -t rhmath-native-2026 cloudflare-rh/latex-workbench
