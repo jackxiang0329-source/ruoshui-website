@@ -164,3 +164,15 @@ assert.throws(()=>parseVisualReview(vr,[1,6]));
 assert.throws(()=>parseVisualReview(vr,[1,5,9]));
 assert.throws(()=>parseVisualReview(JSON.stringify({pages:[{page:1,status:'ok',note:'a'},{page:1,status:'ok',note:'b'}]}),[1,5]));
 console.log('RHMath PDF visual sampling and report validation regression passed.');
+
+import {parseBookPlan,parseBookChapter,generateStagedBook} from '../cloudflare-rh/src/latex-ai-book.js';
+const bookPlan={title:'数学讲义',root:'\\documentclass{ctexbook}\\begin{document}\\input{chapters/chapter-1.tex}\\input{chapters/chapter-2.tex}\\end{document}',chapters:[{title:'第一章',scope:'定义'},{title:'第二章',scope:'例题'}]};
+assert.equal(parseBookPlan(JSON.stringify(bookPlan)).chapters[1].path,'chapters/chapter-2.tex');
+assert.throws(()=>parseBookPlan(JSON.stringify({...bookPlan,root:bookPlan.root.replace('chapter-2','chapter-1')})));
+assert.throws(()=>parseBookChapter(JSON.stringify({path:'wrong.tex',content:'x',summary:'x'}),'chapters/chapter-1.tex'));
+assert.throws(()=>parseBookChapter(JSON.stringify({path:'chapters/chapter-1.tex',content:'\\documentclass{article}',summary:'x'}),'chapters/chapter-1.tex'));
+let bookCalls=0;
+const bookCandidate=await generateStagedBook({config:{},prompt:'写数学讲义',materials:[],images:[],signal:new AbortController().signal,request:async()=>{bookCalls++;return bookCalls===1?JSON.stringify(bookPlan):JSON.stringify({path:'chapters/chapter-'+(bookCalls-1)+'.tex',content:'\\chapter{数学}',summary:'章节'})}});
+assert.equal(bookCalls,3);assert.equal(bookCandidate.entries.length,3);
+await assert.rejects(generateStagedBook({config:{},prompt:'任务',materials:[],images:[],request:async()=>JSON.stringify(bookPlan)}));
+console.log('RHMath bounded staged book generation regression passed.');
