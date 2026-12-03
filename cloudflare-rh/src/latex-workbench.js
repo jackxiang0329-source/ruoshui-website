@@ -534,6 +534,8 @@ function renderMissingReview(prefix,deps,identity=null){
   const li=document.createElement('li'),audit=row.status==='registered-candidate'?auditByPackage.get(row.packages[0].name):null;
   li.textContent=row.file+'：'+labels[row.status]+(row.packages.length?' · '+row.packages.map(p=>p.name+' r'+p.revision).join('、'):'');
   if(audit)li.textContent+='；目录对应的离线文件审计：'+({present:'发行树文件存在且可读',issues:'发现文件问题',uncovered:'未完整覆盖'})[audit.coverage]+'（不证明本次编译使用该镜像）。';
+  const lookup=review.status==='matched'?packageCatalog?.publicationLookup?.rows.find(x=>x.name===row.file):null;
+  if(lookup)li.textContent+='；同数据库离线资源探针：'+({resolved:'解析到登记文件','not-found':'未找到','outside-distribution':'发行树外',unreadable:'不可读',unregistered:'未匹配登记',ambiguous:'归属歧义',error:'探针异常'})[lookup.status]+'（不证明本次编译使用该镜像）。';
   root.append(li);
  }
  if(!review.rows.length)for(const file of deps.missing){const li=document.createElement('li');li.textContent=file+'：无法核验宏包归属';root.append(li)}
@@ -582,7 +584,22 @@ $('nativePackageAuditImport').onchange=async()=>{
  }catch(e){if(epoch===packageAuditGeneration)$('nativePackageAuditInfo').textContent='导入失败：'+e.message+(packageFileAudit?'；保留之前的审计报告。':'')}
 };
 $('nativePackageAuditClear').onclick=()=>{packageAuditGeneration++;packageFileAudit=null;renderPackageCatalog()};
+function renderPublicationLookup(){
+ const info=$('nativePublicationLookupInfo'),root=$('nativePublicationLookupRows');
+ root.replaceChildren();
+ const lookup=packageCatalog?.publicationLookup;
+ if(!lookup){info.textContent='尚未导入中文数学出版资源解析报告。';return}
+ const rows=lookup.rows,passed=rows.filter(x=>x.status==='resolved').length;
+ info.textContent='XeLaTeX / BibTeX 固定资源探针：'+passed+'/'+rows.length+' 项匹配发行树登记且可读文件。各模板为可选方案，不要求同时安装；此证据仅属于导入的离线镜像，不代表当前编译服务或整篇文稿通过。';
+ const labels={resolved:'解析到登记文件','not-found':'未找到','outside-distribution':'发行树外','unreadable':'不可读','unregistered':'未匹配登记文件',ambiguous:'归属歧义',error:'探针异常'};
+ for(const row of rows){
+  const li=document.createElement('li');
+  li.textContent=row.name+' · '+row.program+' · '+labels[row.status]+(row.status==='resolved'?' · '+row.package+' r'+row.revision+' · '+row.path:'');
+  root.append(li);
+ }
+}
 function renderPackageCatalog(){
+ renderPublicationLookup();
  renderPackageFileAudit();
  renderNativeMissingReview();renderLargeMissingReview();
  const enabled=!!packageCatalog;
