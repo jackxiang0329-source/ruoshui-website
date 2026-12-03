@@ -360,6 +360,32 @@ try:
         for marker in ("RHMathChineseBookMarker","中文数学证明","基本不等式","由式(1.1)得到基本不等式"):
             assert marker in ctex_text,ctex_text
         assert "Missing character:" not in page.locator("#log").inner_text()
+        # A fresh edition session must not replace the existing project or PDF.
+        original_source=page.locator("#source").input_value()
+        original_pdf=page.locator("#pdfDownload").get_attribute("href")
+        original_files=page.locator("#files").inner_text()
+        page.locator("#examTitle").evaluate("(el)=>{for(let p=el.parentElement;p;p=p.parentElement)if(p.tagName==='DETAILS')p.open=true}")
+        page.locator("#examTitle").fill("数学出版验收")
+        page.locator("#examQuestions").fill(r"试题标记 RHMathQuestionMarker。求 $\int_0^1 x\,dx$。")
+        page.locator("#examSolutions").fill(r"解析标记 RHMathAnswerMarker。由原函数得 $\frac12$。")
+        for edition, button, expected_label in (("questions","examQuestionsCompile","试题版"),
+                                                ("solutions","examSolutionsCompile","解析版")):
+            page.locator("#"+button).click()
+            expect(page.locator("#"+button)).to_be_enabled(timeout=270000)
+            expect(page.locator("#examCompileInfo")).to_contain_text(expected_label+" PDF 已生成")
+            with page.expect_download() as exam_event:
+                page.locator("#examPdfDownload").click()
+            exam_path=exam_event.value.path()
+            exam_pdf=pathlib.Path(exam_path).read_bytes()
+            assert exam_pdf.startswith(b"%PDF-") and exam_pdf.rstrip().endswith(b"%%EOF")
+            exam_text="".join(subprocess.check_output(["pdftotext",str(exam_path),"-"],text=True).split())
+            assert expected_label in exam_text and "RHMathQuestionMarker" in exam_text,exam_text
+            assert ("RHMathAnswerMarker" in exam_text)==(edition=="solutions"),exam_text
+            assert page.locator("#source").input_value()==original_source
+            assert page.locator("#pdfDownload").get_attribute("href")==original_pdf
+            assert page.locator("#files").inner_text()==original_files
+        page.locator("#examQuestions").fill("已修改")
+        expect(page.locator("#examPdfDownload")).to_be_disabled()
         page.locator("#starterChoice").select_option("book")
         page.locator("#loadStarter").click()
         expect(page.locator("#files")).to_contain_text("chapters/chapter01.tex")
