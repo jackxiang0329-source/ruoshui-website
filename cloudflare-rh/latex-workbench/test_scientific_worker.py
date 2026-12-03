@@ -36,3 +36,29 @@ for bad in [
 ]:
     assert "error" in call(bad), bad
 print("13 numerical subprocess cases passed")
+
+ode = call({"op":"linear_ode","a":-1,"b":2,"y0":0,"start":0,"end":2,"samples":5})
+assert ode["status"] == "computed"
+for t, v in zip(ode["result"]["times"], ode["result"]["values"]):
+    close(v, 2 * (1-math.exp(-t)))
+zero = call({"op":"linear_ode","a":0,"b":3,"y0":2,"start":-1,"end":1,"samples":3})["result"]
+assert zero["times"] == [-1,0,1]
+for got, expected in zip(zero["values"], [2,5,8]):
+    close(got, expected)
+q = call({"op":"quadratic_minimum","a":2,"b":-8,"c":9,"lower":0,"upper":3})["result"]
+close(q["x"],2); close(q["value"],1); assert q["location"] == "interior"
+q = call({"op":"quadratic_minimum","a":1,"b":-6,"c":0,"lower":0,"upper":1})["result"]
+close(q["x"],1); close(q["value"],-5); assert q["location"] == "upper"
+stats = call({"op":"descriptive_statistics","values":[1,2,3,4]})["result"]
+assert stats["count"] == 4
+close(stats["mean"],2.5); close(stats["median"],2.5); close(stats["sampleVariance"],5/3)
+close(stats["minimum"],1); close(stats["maximum"],4)
+for bad in [
+    {"op":"linear_ode","a":100,"b":0,"y0":1,"start":0,"end":1,"samples":3},
+    {"op":"linear_ode","a":0,"b":0,"y0":1,"start":0,"end":1,"samples":True},
+    {"op":"quadratic_minimum","a":-1,"b":0,"c":0,"lower":-1,"upper":1},
+    {"op":"descriptive_statistics","values":[1]},
+    {"op":"descriptive_statistics","values":[1,True]},
+]:
+    assert "error" in call(bad), bad
+print("10 additional ODE, optimization and statistics subprocess cases passed")
