@@ -13,7 +13,7 @@ import {loadProject,saveProject,deleteProject,validateSnapshot,listCheckpoints,a
 import {createPdfView} from './latex-pdf-view.js';
 import {boundedSync,locateSync,sourceLine,nativeSyncText,locateLargeSync,sourceLineRange} from './latex-sync.js';
 import {bindEditor} from './latex-editor.js';
-import {bibliographyLibrary,planBibFieldEdit} from './latex-bib-library.mjs';
+import {bibliographyLibrary,planBibFieldEdit,planBibAppend} from './latex-bib-library.mjs';
 import {createFileTabs} from './latex-file-tabs.mjs';
 import {examEditionEntries,compileExamEdition,createExamResultStore} from './latex-exam-editions.mjs';
 import {starter,inspectProject,logWarnings,pdfValid,assessCompileLog} from './latex-starters.js';
@@ -62,7 +62,7 @@ let fileTabsRenderKey=null;
 let files=new Map(),active=null,pdfUrl=null,pdfFile=null,logText='',logDownloadText='',editing=null,pendingZip=null,pendingProfile=null,ioBusy=false,handoff=null;
 const projectHistory=createProjectHistory();let historyCurrent=null,historyRestoring=false;
 let largeCatalog=null,largeOffset=0,largeCatalogEpoch=0,largeReadEpoch=0,largePageRows=[],largeEdits=new Map(),largeOpened=null,largeLoaded='',largeDirty=false,largeRestoredFile=null,largeDraftRevision=null,largeSavedFile=null,largeUnsaved=false,largeAutosave=null;
-const controls=['mode','engine','template','mainFile','source','example','saveDraft','restoreDraft','clearDraft','openMain','extras','directory','clearFiles','compile','downloadSource','downloadTex','importZip','zipMain','applyZip','discardZip','exportZip','exportCompileZip','exportAdvancedZip','examTitle','examQuestions','examSolutions','examQuestionsZip','examSolutionsZip','examQuestionsCompile','examSolutionsCompile','newFile','newPath','dependencyText','saveDependency','closeDependency','autoSave','previewMode','findQuery','replaceQuery','findNext','replaceAll','snippetChoice','insertSnippet','outlineList','goLine','goLineButton','starterChoice','loadStarter','projectCheck','checkpointName','checkpointList','checkpointSave','checkpointLoad','checkpointCompare','checkpointDelete','checkpointRefresh','syntaxEnabled','runtimeCheck','runtimeDeepCheck','assistEnabled','assistList','assistApply','assistClose','projectKeyButton','lintButton','projectQuery','projectFind','projectKeyLookup','projectIndex','projectBibSearch','projectBibDuplicates','bibEditField','bibEditValue','bibEditApply','projectReplacement','projectReplace','projectUndo','historyUndo','historyRedo','autoCompile','forceCompile','importFolder','folderKeepRoot','folderPrefix','fileFilter','fileTarget','fileNewPath','fileMove','fileCopy','fileMoveRefs','downloadRuntimeReport','liveHighlight','includeProfile','restoreProfile','clearHandoff','isolatedCompile','nativeExport','nativeImport','nativeToken','nativeRun','nativeChapterRun','privateChapterRun','nativeChapterPath','nativeEngine','nativeReuse','nativeForce','nativeClearCache','nativeConfigLoad','nativeConfigSave','nativeIndexMode','nativeGraphics','nativeGlossaries','nativeMinted','nativeEnvironmentLock','privateNativeRun','privateNativeToken','privateNativeKeepSync','privateNativeReuse','privateNativeClearCache','privateNativeRecover','privateNativeForget','privateNativeJournalReset','privateNativeChunks','privateNativeResumeZip','privateNativeAbortUpload','nativeLargeRun','nativeLargeZip','nativeLargeMain','nativeLargeKeepSync','nativeLargeEngine','nativeLargeInspect','nativeLargeForget','nativeLargeQuery','nativeLargeScope','nativeLargeFiles','nativeLargePrev','nativeLargeNext','nativeLargeChooseMain','nativeLargeRead','nativeLargeText','nativeLargeApply','nativeLargeDiscard','nativeLargeResetEdits','nativeLargeExport','nativeLargeDraftSave','nativeLargeDraftRestore','nativeLargeDraftDelete','nativeLargeAutoSave','nativeLargeTarget','nativeLargeAdd','nativeLargeRename','nativeLargeRemove','nativeLargeClose','nativeLargeAttachPrefix','nativeLargeAttachments','nativeLargeAttach','nativeLargeRewriteRefs'];
+const controls=['mode','engine','template','mainFile','source','example','saveDraft','restoreDraft','clearDraft','openMain','extras','directory','clearFiles','compile','downloadSource','downloadTex','importZip','zipMain','applyZip','discardZip','exportZip','exportCompileZip','exportAdvancedZip','examTitle','examQuestions','examSolutions','examQuestionsZip','examSolutionsZip','examQuestionsCompile','examSolutionsCompile','newFile','newPath','dependencyText','saveDependency','closeDependency','autoSave','previewMode','findQuery','replaceQuery','findNext','replaceAll','snippetChoice','insertSnippet','outlineList','goLine','goLineButton','starterChoice','loadStarter','projectCheck','checkpointName','checkpointList','checkpointSave','checkpointLoad','checkpointCompare','checkpointDelete','checkpointRefresh','syntaxEnabled','runtimeCheck','runtimeDeepCheck','assistEnabled','assistList','assistApply','assistClose','projectKeyButton','lintButton','projectQuery','projectFind','projectKeyLookup','projectIndex','projectBibSearch','projectBibDuplicates','bibEditField','bibEditValue','bibEditApply','bibAppendPath','bibAppendType','bibAppendKey','bibAppendAuthor','bibAppendTitle','bibAppendYear','bibAppendJournal','bibAppendBooktitle','bibAppendPublisher','bibAppendSchool','bibAppendVolume','bibAppendNumber','bibAppendPages','bibAppendDoi','bibAppendApply','projectReplacement','projectReplace','projectUndo','historyUndo','historyRedo','autoCompile','forceCompile','importFolder','folderKeepRoot','folderPrefix','fileFilter','fileTarget','fileNewPath','fileMove','fileCopy','fileMoveRefs','downloadRuntimeReport','liveHighlight','includeProfile','restoreProfile','clearHandoff','isolatedCompile','nativeExport','nativeImport','nativeToken','nativeRun','nativeChapterRun','privateChapterRun','nativeChapterPath','nativeEngine','nativeReuse','nativeForce','nativeClearCache','nativeConfigLoad','nativeConfigSave','nativeIndexMode','nativeGraphics','nativeGlossaries','nativeMinted','nativeEnvironmentLock','privateNativeRun','privateNativeToken','privateNativeKeepSync','privateNativeReuse','privateNativeClearCache','privateNativeRecover','privateNativeForget','privateNativeJournalReset','privateNativeChunks','privateNativeResumeZip','privateNativeAbortUpload','nativeLargeRun','nativeLargeZip','nativeLargeMain','nativeLargeKeepSync','nativeLargeEngine','nativeLargeInspect','nativeLargeForget','nativeLargeQuery','nativeLargeScope','nativeLargeFiles','nativeLargePrev','nativeLargeNext','nativeLargeChooseMain','nativeLargeRead','nativeLargeText','nativeLargeApply','nativeLargeDiscard','nativeLargeResetEdits','nativeLargeExport','nativeLargeDraftSave','nativeLargeDraftRestore','nativeLargeDraftDelete','nativeLargeAutoSave','nativeLargeTarget','nativeLargeAdd','nativeLargeRename','nativeLargeRemove','nativeLargeClose','nativeLargeAttachPrefix','nativeLargeAttachments','nativeLargeAttach','nativeLargeRewriteRefs'];
 function status(message){$('status').textContent=message}
 const engineGate=createEngineGate(busy=>{if(!active)$('engineProgress').textContent=busy?'上一引擎仍在执行或清理。':'旧引擎已清理，可以重新编译。';});
 const SingleOperationCompiler=singleOperationCompiler(SiglumCompiler);
@@ -354,6 +354,15 @@ $('projectKeyLookup').onclick=()=>void runProjectIndex('key');
 $('projectIndex').onclick=()=>void runProjectIndex('index');
 $('projectBibSearch').onclick=()=>void runProjectIndex('bib');
 $('projectBibDuplicates').onclick=()=>void runProjectIndex('bib-duplicates');
+async function readBibFilesStrict(){
+ const inputs=[],strict=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true});
+ for(const [path,file] of files){
+  if(!/\.bib$/i.test(path))continue;
+  if(file.size>MAX_MAIN)throw Error('文献文件超过 1 MiB：'+path);
+  inputs.push([path,strict.decode(await file.arrayBuffer())]);
+ }
+ return inputs;
+}
 $('bibEditApply').onclick=async()=>{
  if(active||ioBusy||composingSource||composingChild)return;
  const target=bibEditTarget;
@@ -361,12 +370,7 @@ $('bibEditApply').onclick=async()=>{
  if(editing){$('projectIndexStatus').textContent='请先保存并关闭当前子文件，然后重新检索文献。';return}
  ioBusy=true;setBusy(true);
  try{
-  const inputs=[],strict=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true});
-  for(const [path,file] of files){
-   if(!/\.bib$/i.test(path))continue;
-   if(file.size>MAX_MAIN)throw Error('文献文件超过 1 MiB：'+path);
-   inputs.push([path,strict.decode(await file.arrayBuffer())]);
-  }
+  const inputs=await readBibFilesStrict();
   if(target.epoch!==indexEpoch)throw Error('工程已变化，请重新检索。');
   const plan=planBibFieldEdit(inputs,{...target,field:$('bibEditField').value,value:$('bibEditValue').value});
   if(!plan.changed){$('projectIndexStatus').textContent='字段未变化；原文件保持不变。';return}
@@ -380,6 +384,29 @@ $('bibEditApply').onclick=async()=>{
  finally{ioBusy=false;setBusy(false)}
 };
 
+$('bibAppendApply').onclick=async()=>{
+ if(active||ioBusy||composingSource||composingChild)return;
+ if(editing){$('projectIndexStatus').textContent='请先保存并关闭当前子文件，再新增文献。';return}
+ const fields={};
+ for(const name of ['author','title','year','journal','booktitle','publisher','school','volume','number','pages','doi']){
+  fields[name]=$('bibAppend'+name[0].toUpperCase()+name.slice(1)).value;
+ }
+ const draft={path:$('bibAppendPath').value.trim(),type:$('bibAppendType').value,key:$('bibAppendKey').value.trim(),fields};
+ const epoch=indexEpoch;
+ ioBusy=true;setBusy(true);
+ try{
+  draft.path=safePath(draft.path);
+  const inputs=await readBibFilesStrict();
+  if(epoch!==indexEpoch)throw Error('工程已变化，请重试。');
+  const plan=planBibAppend(inputs,draft),bytes=enc.encode(plan.source);
+  if(bytes.length>MAX_MAIN)throw Error('追加后文献文件超过 1 MiB。');
+  const next=new Map(files);next.set(plan.path,new File([bytes],plan.path.split('/').at(-1),{type:'text/plain'}));checkProject(next);
+  if(!confirm((plan.created?'新建文献文件 ':'追加到文献文件 ')+plan.path+'？\n'+plan.entry+'\n不会自动修改主文件的文献配置或引用命令。可使用工程撤销。'))return;
+  projectHistory.breakGroup();files=next;drawFiles();invalidate();
+  $('projectIndexStatus').textContent='已新增 '+plan.key+' 至 '+plan.path+'。原有文献源码保持原样；请核对文献配置并重新编译。可使用工程撤销。';
+ }catch(e){$('projectIndexStatus').textContent='新增文献未执行：'+(e?.message||String(e))}
+ finally{ioBusy=false;setBusy(false)}
+};
 $('projectReplace').onclick=async()=>{
  if(active||ioBusy||composingSource||composingChild)return;
  ioBusy=true;setBusy(true);
