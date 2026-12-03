@@ -816,3 +816,37 @@ assert.throws(()=>createLayoutCandidateManifest({...layoutEvidenceInput,project:
 assert.equal(await prepareProjectLayoutTrial({...projectTrialIdentity,files:new Map([['MAIN.TEX',trialBlob('x')]])},layoutTrialBefore),null);
 assert.equal(await prepareProjectLayoutTrial({...projectTrialIdentity,files:new Map([['chapter.tex',trialBlob('x')],['chapter.tex/a.tex',trialBlob('y')]])},layoutTrialBefore),null);
 assert.equal(await prepareProjectLayoutTrial({...projectTrialIdentity,files:new Map([['chapters/A.tex',trialBlob('x')],['chapters/a.tex',trialBlob('y')]])},layoutTrialBefore),null);
+
+/* SciPy 独立一致性检查：检测不相容结果，不声称严格数学证明。 */
+import {verifyScientificResult} from '../cloudflare-rh/src/latex-ai-symbolic.js';
+const numericCheck=(task,result)=>verifyScientificResult(task,{engine:'SciPy',status:'computed',result}).status;
+const numericEigen={op:'eigenvalues',matrix:[[0,-1],[1,0]]};
+assert.equal(numericCheck(numericEigen,{eigenvalues:[[0,1],[0,-1]]}),'consistent');
+assert.equal(numericCheck(numericEigen,{eigenvalues:[[1,0],[-1,0]]}),'inconsistent');
+assert.equal(numericCheck(numericEigen,{eigenvalues:[[0,1]]}),'inconsistent');
+const numericSvd={op:'svd',matrix:[[3,0],[0,4]]};
+assert.equal(numericCheck(numericSvd,{singularValues:[4,3]}),'consistent');
+assert.equal(numericCheck(numericSvd,{singularValues:[3,4]}),'inconsistent');
+assert.equal(numericCheck(numericSvd,{singularValues:[4,2]}),'inconsistent');
+const numericLs={op:'least_squares',matrix:[[1],[1]],rhs:[1,3]};
+assert.equal(numericCheck(numericLs,{solution:[2],rank:1,residualNorm:Math.sqrt(2),singularValues:[Math.sqrt(2)]}),'consistent');
+assert.equal(numericCheck(numericLs,{solution:[1],rank:1,residualNorm:2,singularValues:[Math.sqrt(2)]}),'inconsistent');
+assert.equal(numericCheck(numericLs,{solution:[2],rank:2,residualNorm:Math.sqrt(2),singularValues:[Math.sqrt(2)]}),'inconsistent');
+const numericRoot={op:'polynomial_root',coefficients:[-2,0,1],lower:1,upper:2};
+assert.equal(numericCheck(numericRoot,{root:Math.sqrt(2),residual:0,converged:true}),'consistent');
+assert.equal(numericCheck(numericRoot,{root:1.5,residual:0,converged:true}),'inconsistent');
+assert.equal(numericCheck(numericRoot,{root:-Math.sqrt(2),residual:0,converged:true}),'inconsistent');
+const numericIntegral={op:'sample_integral',x:[0,1,2],y:[0,1,4]};
+assert.equal(numericCheck(numericIntegral,{trapezoid:3,simpson:8/3,samples:3}),'consistent');
+assert.equal(numericCheck(numericIntegral,{trapezoid:2,simpson:8/3,samples:3}),'inconsistent');
+assert.equal(verifyScientificResult(numericRoot,{status:'unresolved'}).status,'not-checked');
+let numericPlanCalls=0;
+const numericReport=await runUnifiedMath({config:{},prompt:'核验根',scientific:true,exact:true,privateConfig:{},recover:true,request:async()=>JSON.stringify({tasks:++numericPlanCalls===1?[{tool:'scientific',task:numericRoot}]:[{tool:'exact',task:{op:'rational',operator:'add',a:'1',b:'1'}}]}),computeScientific:async({task})=>({engine:'SciPy',status:'computed',input:task,result:{root:1.5,residual:0,converged:true}})});
+assert.equal(numericPlanCalls,2);
+assert.equal(numericReport.records[0].status,'failed');
+assert.equal(numericReport.records[0].result,undefined);
+assert.equal(numericReport.records[0].verification.status,'inconsistent');
+assert.equal(numericReport.records[1].result,'2');
+assert.equal(summarizeToolReport(numericReport).numericInconsistent,1);
+assert.equal(deliveryNeedsReview({...cleanDelivery,trace:{tools:summarizeToolReport(numericReport)}}),true);
+assert.equal(createDeliveryManifest({...deliveryInput,trace:{tools:summarizeToolReport(numericReport)}}).tools.numericConsistency.inconsistent,1);
