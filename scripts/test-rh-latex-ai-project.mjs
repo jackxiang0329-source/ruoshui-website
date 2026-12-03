@@ -82,7 +82,7 @@ assert.match(aiPublicationRequest('实验','physics'),/不确定度/);
 assert.match(aiPublicationRequest('演讲','slides'),/Beamer/);
 console.log('RHMath native protocols, generic conversation and publication style regression passed.');
 
-import {calculateExact,runExactPlan,plotCoordinates} from '../cloudflare-rh/src/latex-ai-exact.js';
+import {calculateExact,runExactPlan,plotCoordinates,plotAssetName} from '../cloudflare-rh/src/latex-ai-exact.js';
 assert.equal(calculateExact({op:'rational',operator:'add',a:'1/3',b:'1/6'}).result,'1/2');
 assert.throws(()=>calculateExact({op:'rational',operator:'divide',a:'1',b:'0'}));
 assert.deepEqual(calculateExact({op:'differentiate',coefficients:['1','-2','3/4']}).result.coefficients,['-2','3/2']);
@@ -113,3 +113,11 @@ assert.throws(()=>exact('sample',{coefficients:['1'],lower:'2',upper:'1'}));
 assert.throws(()=>exact('sample',{coefficients:['1'],lower:'0',upper:'1',samples:100}));
 assert.throws(()=>exact('solve',{matrix:[['1','2'],['3']],rhs:['1','2']}));
 console.log('RHMath linear algebra, definite integration and polynomial plotting regression passed.');
+
+assert.equal(plotAssetName([]),'rhmath-plot-1.png');
+assert.equal(plotAssetName(['RHMATH-PLOT-1.PNG','rhmath-plot-2.png/child.tex']),'rhmath-plot-3.png');
+assert.throws(()=>plotAssetName(Array.from({length:101},(_,i)=>'rhmath-plot-'+(i+1)+'.png')));
+const plotPng=new Uint8Array([137,80,78,71,13,10,26,10]);
+const withPlot=parseAiProject(JSON.stringify(good),{existing:[['rhmath-plot-1.png',plotPng]]});
+assert.equal(withPlot.entries.find(([p])=>p==='rhmath-plot-1.png')[1],plotPng);
+assert.throws(()=>parseAiProject(JSON.stringify({...good,files:[...good.files,{path:'rhmath-plot-1.png',content:'fake'}]}),{existing:[['rhmath-plot-1.png',plotPng]]}));

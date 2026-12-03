@@ -1,7 +1,7 @@
 import {aiEndpoint,aiMessages,parseAiProject,requestAiProject,aiRepairable,aiRepairPrompt,aiPublicationRequest,aiTaskPrompt,AI_INPUT_LIMIT,AI_MAX_IMAGES,AI_IMAGE_LIMIT} from './latex-ai-project.js';
 import {readAiAttachment} from './latex-ai-attachments.js';
 import {auditAiPdf} from './latex-ai-pdf-audit.js';
-import {calculateExact,runExactPlan,plotCoordinates,EXACT_PLAN_PROMPT} from './latex-ai-exact.js';
+import {calculateExact,runExactPlan,plotCoordinates,plotAssetName,EXACT_PLAN_PROMPT} from './latex-ai-exact.js';
 import {renderAiReply} from './latex-ai-render.js';
 let aiReplyRaw='',aiExactEvidence='';
 import aiProviderPresets from '../../src/services/deviceApiPresets.json';
@@ -2235,6 +2235,24 @@ function showExactPlot(records){
   const caption=document.createElement('p');caption.className='muted';caption.textContent='精确采样点连线预览；非连续函数的完整证明。';root.append(svg,caption);root.hidden=false;
  }catch(e){const msg=document.createElement('p');msg.textContent='无法绘图：'+e.message;root.append(msg);root.hidden=false}
 }
+async function makeExactPlotAsset(record,signal){
+ signal.throwIfAborted();
+ const p=plotCoordinates(record.result),canvas=document.createElement('canvas');canvas.width=1200;canvas.height=600;
+ try{
+  const ctx=canvas.getContext('2d');if(!ctx)throw Error('浏览器无法创建绘图画布。');
+  ctx.fillStyle='#ffffff';ctx.fillRect(0,0,1200,600);ctx.scale(3,3);
+  ctx.strokeStyle='#c4ccd1';ctx.lineWidth=.7;ctx.strokeRect(42,28,340,144);
+  function line(x1,y1,x2,y2){ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.stroke()}
+  ctx.strokeStyle='#56616b';line(42,p.xAxis,382,p.xAxis);if(p.yAxis!==null)line(p.yAxis,28,p.yAxis,172);
+  ctx.strokeStyle='#245a75';ctx.lineWidth=1.5;ctx.lineJoin='round';ctx.stroke(new Path2D(p.path));
+  ctx.fillStyle='#24313b';ctx.font='10px sans-serif';ctx.textAlign='left';ctx.fillText(Number(p.xmin.toPrecision(5)).toString(),42,189);
+  ctx.textAlign='right';ctx.fillText(Number(p.xmax.toPrecision(5)).toString(),382,189);ctx.font='8px sans-serif';ctx.fillText(Number(p.ymax.toPrecision(3)).toString(),38,29,38);ctx.fillText(Number(p.ymin.toPrecision(3)).toString(),38,172,38);
+  ctx.textAlign='left';ctx.font='12px sans-serif';ctx.fillText('Polynomial / exact sample points',42,17);
+  const blob=await new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(Error('生成PNG失败')),'image/png'));
+  signal.throwIfAborted();if(blob.size>1024*1024)throw Error('绘图文件超过1 MiB。');
+  return new Uint8Array(await blob.arrayBuffer());
+ }finally{canvas.width=canvas.height=0}
+}
 const exactExamples={
  solve:{op:'solve',matrix:[['2','1'],['1','-1']],rhs:['5','1']},
  inverse:{op:'inverse',matrix:[['2','1'],['1','1']]},
@@ -2324,15 +2342,29 @@ $('aiGenerate').onclick=async()=>{
    add('参考附件/'+file.name,material.text);images.push(...material.images);
    if(images.reduce((n,img)=>n+img.url.length,0)>AI_IMAGE_LIMIT)throw Error('视觉资料合计超过 6 MiB。');
   }
-  if(manualEvidence)add('用户选择的本机计算记录',manualEvidence);
+  const plotRecords=[];
+  if(manualEvidence){add('用户选择的本机计算记录',manualEvidence);plotRecords.push(JSON.parse(manualEvidence))}
   if(exact){
    aiNotice('正在请求精确计算规划（额外一次模型调用）…');
    const plan=aiMessages(prompt,materials,[],images,'chat');plan[0]={role:'system',content:EXACT_PLAN_PROMPT};
    const raw=await requestAiProject({endpoint,key,model,protocol,messages:plan,signal:abort.signal});abort.signal.throwIfAborted();
    const results=runExactPlan(raw);
-   if(results.length)add('本机精确计算记录（仅核验所列输入）',JSON.stringify(results));
+   if(results.length){add('本机精确计算记录（仅核验所列输入）',JSON.stringify(results));plotRecords.push(...results)}
    $('aiExactOutput').textContent=results.length?JSON.stringify(results,null,2):'未提出受支持的精确计算任务。';showExactPlot(results);
   }
+  if(mode==='publish'){
+   const plots=plotRecords.filter(r=>r?.result?.kind==='polynomial-samples').slice(0,4);
+   for(const record of plots){
+    abort.signal.throwIfAborted();
+    const path=plotAssetName(existing.map(([p])=>p));
+    const bytes=await makeExactPlotAsset(record,abort.signal);
+    existing.push([path,bytes]);
+    add('本机已生成的工程图像/'+path,JSON.stringify({path,input:record.input,description:'该 PNG 已实际生成并会随工程保留。若任务需要此图，使用 \\includegraphics{'+path+'}（graphicx），不重新猜测采样数据。图为有限精确点连线近似。'}));
+   }
+  }
+  // Planning and image preparation may take time; never send a second request with stale credentials.
+  abort.signal.throwIfAborted();
+  if(generation!==editGeneration||child!==editing||pendingZip||composingSource||composingChild||active||ioBusy||$('aiProtocol').value!==protocol||$('aiMode').value!==mode||$('aiEndpoint').value!==endpoint||$('aiKey').value!==key||$('aiModel').value!==model)throw Error('准备资料期间工程或配置发生变化，请重新生成。');
   const messages=aiMessages(mode==='chat'?prompt:aiPublicationRequest(prompt,style),materials,aiHistory,images,mode);
   aiNotice(mode==='chat'?'正在请求所选模型回答…':'正在请求所选模型生成工程…');
   const reply=await requestAiProject({endpoint,key,model,protocol,messages,signal:abort.signal});

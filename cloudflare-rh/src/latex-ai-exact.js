@@ -93,3 +93,13 @@ export function plotCoordinates(result){
  const x=v=>42+(v-xmin)/(xmax-xmin)*340,y=v=>172-(v-ymin)/(ymax-ymin)*144;
  return {path:points.map(([a,b],i)=>(i?'L':'M')+x(a).toFixed(3)+' '+y(b).toFixed(3)).join(' '),xAxis:y(0),yAxis:xmin<=0&&xmax>=0?x(0):null,xmin,xmax,ymin,ymax};
 }
+
+// Names are allocated independently from model text, preserving case-insensitive project paths.
+export function plotAssetName(paths){
+ const used=paths.map(p=>String(p).toLowerCase());
+ for(let i=1;i<=101;i++){
+  const name='rhmath-plot-'+i+'.png';
+  if(!used.some(p=>p===name||p.startsWith(name+'/')||name.startsWith(p+'/')))return name;
+ }
+ throw Error('没有可用的绘图文件名。');
+}
