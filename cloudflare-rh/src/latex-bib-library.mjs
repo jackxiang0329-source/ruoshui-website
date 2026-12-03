@@ -5,13 +5,14 @@ const validKey=key=>key.length>0&&key.length<=240&&!/[\s,{}()%"\\#\x00-\x1f\x7f]
 const compact=s=>s.replace(/\s+/g,' ').trim().slice(0,240);
 const fieldsOf=new Set(['title','author','year','journaltitle','journal','publisher','doi']);
 function parseFields(text,start,end){
- const fields=Object.create(null);let i=start,limited=false;
+ const fields=Object.create(null),spans=Object.create(null),seen=new Set();let i=start,limited=false,editable=true;
  const ws=()=>{while(i<end&&/\s/.test(text[i]))i++};
  while(i<end){
   ws();if(text[i]===','){i++;continue}if(i>=end)break;
   const name=text.slice(i,i+160).match(/^([A-Za-z][A-Za-z0-9_-]*)\s*=\s*/);
   if(!name){limited=true;break}i+=name[0].length;
   const key=name[1].toLowerCase(),begin=i,op=text[i];let value=null;
+  if(seen.has(key))editable=false;seen.add(key);
   if(op==='{'||op==='"'){
    i++;const from=i;let depth=0,closed=false;
    while(i<end){
@@ -27,28 +28,29 @@ function parseFields(text,start,end){
    while(i<end&&text[i]!==','&&text[i]!=='#'&&!/\s/.test(text[i]))i++;
    const token=text.slice(begin,i);if(/^\d+$/.test(token))value=token;
   }
+  const finish=i;
   ws();
   // Macro values and concatenations are deliberately not displayed as resolved.
   if(i<end&&text[i]!==','){limited=true;break}
-  if(value!==null&&fieldsOf.has(key)&&!Object.hasOwn(fields,key))fields[key]=compact(value);
+  if(value===null)editable=false;
+  if(value!==null&&fieldsOf.has(key)&&!Object.hasOwn(fields,key)){fields[key]=compact(value);spans[key]={start:begin,end:finish,value,op};}
   else if(value===null&&fieldsOf.has(key))limited=true;
   if(i<end)i++;
  }
- return {fields,limited};
+ return {fields,limited,editable:editable&&!limited,spans};
 }
-export function bibliographyLibrary(sources,{query='',duplicatesOnly=false}={}){
- if(typeof query!=='string'||query.length>240||/[\x00-\x1f\x7f]/.test(query))throw Error('文献检索词最多 240 个单行字符。');
- const needle=query.trim().toLowerCase(),entries=[],issues=[];let scanned=0,files=0,truncated=false,unparsed=0;
+function scanBibliography(sources){
+ const entries=[],issues=[];let scanned=0,files=0,truncated=false,unparsed=0;
  const issue=(path,line,reason)=>{unparsed++;if(issues.length<30)issues.push({path,line,reason})};
  outer:for(const [path,raw] of sources){
   if(!/\.bib$/i.test(path))continue;
-  const text=String(raw).replace(/\r\n|\r/g,'\n');
+  const text=String(raw);
   if(scanned+text.length>MAX_CHARS){truncated=true;break}
   scanned+=text.length;files++;
   let i=0,line=1;
-  const advance=()=>{if(text[i++]==='\n')line++};
+  const advance=()=>{const c=text[i++];if(c==='\r'||c==='\n'&&text[i-2]!=='\r')line++};
   while(i<text.length){
-   if(text[i]==='%'){while(i<text.length&&text[i]!=='\n')advance();continue}
+   if(text[i]==='%'){while(i<text.length&&text[i]!=='\n'&&text[i]!=='\r')advance();continue}
    if(text[i]!=='@'){advance();continue}
    const at=i,atLine=line,head=text.slice(i,i+512).match(/^@([A-Za-z][A-Za-z0-9_-]*)\s*([{(])/);
    if(!head){issue(path,line,'无法识别条目头');break}
@@ -71,12 +73,41 @@ export function bibliographyLibrary(sources,{query='',duplicatesOnly=false}={}){
    const key=comma<0?'':text.slice(start,comma).trim();
    if(!validKey(key)){issue(path,atLine,'无法识别字面文献键');continue}
    if(entries.length>=MAX_ENTRIES){truncated=true;break outer}
-   const {fields,limited}=parseFields(text,comma+1,end);
-   entries.push({path,line:atLine,key,type,fields,metadataLimited:limited});
+   const {fields,limited,editable,spans}=parseFields(text,comma+1,end);
+   entries.push({path,line:atLine,key,type,fields,metadataLimited:limited,editable,spans});
   }
  }
+ return {files,entries,truncated,unparsed,issues};
+}
+export function bibliographyLibrary(sources,{query='',duplicatesOnly=false}={}){
+ if(typeof query!=='string'||query.length>240||/[\x00-\x1f\x7f]/.test(query))throw Error('文献检索词最多 240 个单行字符。');
+ const needle=query.trim().toLowerCase(),{files,entries,truncated,unparsed,issues}=scanBibliography(sources);
  const counts=new Map();for(const row of entries)counts.set(row.key,(counts.get(row.key)||0)+1);
  const duplicateKeys=[...counts.values()].filter(n=>n>1).length;
  const matches=entries.filter(row=>(!duplicatesOnly||counts.get(row.key)>1)&&(!needle||[row.key,row.type,...Object.values(row.fields)].some(v=>v.toLowerCase().includes(needle))));
- return {files,entries:entries.length,duplicateKeys,matched:matches.length,results:matches.slice(0,MAX_RESULTS).map(row=>({...row,duplicateCount:counts.get(row.key)})),truncated,resultsTruncated:matches.length>MAX_RESULTS,unparsed,issues};
+ return {files,entries:entries.length,duplicateKeys,matched:matches.length,results:matches.slice(0,MAX_RESULTS).map(({editable,spans,...row})=>({...row,duplicateCount:counts.get(row.key)})),truncated,resultsTruncated:matches.length>MAX_RESULTS,unparsed,issues};
+}
+
+// Existing simple literal fields only. No key rename, field insertion, macro
+// rewriting, or normalization of the rest of the original source.
+export function planBibFieldEdit(sources,{path,key,line,field,value}){
+ if(!fieldsOf.has(field)||typeof key!=='string'||!validKey(key)||typeof path!=='string'||!Number.isSafeInteger(line))throw Error('无效的文献编辑目标。');
+ if(typeof value!=='string'||!value.trim()||value.length>240||/[\\{}%"#$&_^\x00-\x1f\x7f~]/.test(value))throw Error('新字段须为 1—240 个普通单行字符，不含 TeX 特殊字符。');
+ const scan=scanBibliography(sources);
+ if(scan.truncated||scan.unparsed)throw Error('文献扫描不完整，拒绝修改。');
+ const hits=scan.entries.filter(row=>row.key===key);
+ if(hits.length!==1)throw Error('文献键不存在或重复，拒绝修改。');
+ const row=hits[0];
+ if(row.path!==path||row.line!==line)throw Error('文献位置已变化，请重新检索。');
+ const span=row.spans[field];
+ if(!row.editable||!span||/[\\{}%"#$&_^\x00-\x1f\x7f~]/.test(span.value)||span.value.length>240)throw Error('仅支持已有简单字面字段；复杂表达式或重复字段请编辑源码。');
+ const matches=sources.filter(([p])=>p===path);
+ if(matches.length!==1)throw Error('文献文件身份不明确。');
+ const original=String(matches[0][1]);
+ let replacement;
+ if(span.op==='{')replacement='{'+value+'}';
+ else if(span.op==='"')replacement='"'+value+'"';
+ else{if(!/^\d+$/.test(value))throw Error('数值字段只接受数字。');replacement=value;}
+ const next=original.slice(0,span.start)+replacement+original.slice(span.end);
+ return {path,key,field,before:span.value,after:value,source:next,changed:next!==original};
 }
