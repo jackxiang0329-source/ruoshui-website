@@ -8,7 +8,7 @@ import stat
 import tempfile
 import unittest
 import zipfile
-from native_job import resource_catalog, package_file_audit, metapost_preloads, unpack_project, safe_path, read_regular, job_environment, project_fingerprint, graphics_plan, validate_graphic, tds_file, configure_project_texmf, read_build_spec, index_options, auxiliary_record, glossary_preflight, glossary_inputs, glossary_outputs, classic_pipeline_options, classic_pipeline_verified, minted_reserved, minted_options, minted_verified, configure_engine_read_policy, dependency_record, missing_file_names, package_inventory, installed_tlpdb, verify_environment_lock, needs_final_review
+from native_job import publication_resource_lookup, resource_catalog, package_file_audit, metapost_preloads, unpack_project, safe_path, read_regular, job_environment, project_fingerprint, graphics_plan, validate_graphic, tds_file, configure_project_texmf, read_build_spec, index_options, auxiliary_record, glossary_preflight, glossary_inputs, glossary_outputs, classic_pipeline_options, classic_pipeline_verified, minted_reserved, minted_options, minted_verified, configure_engine_read_policy, dependency_record, missing_file_names, package_inventory, installed_tlpdb, verify_environment_lock, needs_final_review
 
 def bundle(entries):
     out = io.BytesIO()
@@ -844,6 +844,45 @@ runfiles size=1
                 resource_catalog(raw.replace(b"texmf-dist/tex/latex/ctex/missing.sty", b"texmf-dist/../outside.sty"), dist)
             with self.assertRaises(ValueError):
                 resource_catalog(raw.replace(b"texmf-dist/tex/latex/ctex/missing.sty", b"texmf-dist/tex/latex/ctex/ctexbook.cls"), dist)
+
+
+    def test_publication_resource_lookup(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory) / "dist"
+            root.mkdir()
+            for name in ("ctexart.cls", "ctexbook.cls", "elegantnote.cls"):
+                (root / name).write_text("fixture")
+            outside = root.parent / "outside.sty"
+            outside.write_text("fixture")
+            (root / "elegantpaper.cls").mkdir()
+
+            def record(name, package):
+                return {"name": name, "path": name, "package": package, "revision": 1, "present": True}
+
+            catalog = {"resources": [record("ctexart.cls", "ctex"),
+                                     record("ctexbook.cls", "one"), record("ctexbook.cls", "two")]}
+
+            def fake(cmd, **kwargs):
+                name = cmd[-1]
+                if name == "elegantbook.cls":
+                    return subprocess.CompletedProcess(cmd, 0, str(outside).encode() + b"\n", b"")
+                if name == "amsthm.sty":
+                    raise subprocess.TimeoutExpired(cmd, 5)
+                if (root / name).exists():
+                    return subprocess.CompletedProcess(cmd, 0, str(root / name).encode() + b"\n", b"")
+                return subprocess.CompletedProcess(cmd, 1, b"", b"")
+
+            with patch("native_job.subprocess.run", side_effect=fake):
+                report = publication_resource_lookup(catalog, root, directory, {})
+            rows = {r["name"]: r for r in report["rows"]}
+            expected = {"ctexart.cls": "resolved", "ctexbook.cls": "ambiguous",
+                        "elegantbook.cls": "outside-distribution", "elegantnote.cls": "unregistered",
+                        "elegantpaper.cls": "unreadable", "amsthm.sty": "error", "plain.bst": "not-found"}
+            for name, status in expected.items():
+                self.assertEqual(rows[name]["status"], status)
+            self.assertEqual(len(rows), 19)
+            self.assertEqual(rows["plain.bst"]["program"], "bibtex")
+            self.assertEqual(rows["ctexart.cls"]["path"], "ctexart.cls")
 
 if __name__ == "__main__":
     unittest.main()
