@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {aiEndpoint,aiMessages,parseAiProject,requestAiProject} from '../cloudflare-rh/src/latex-ai-project.js';
+import {aiEndpoint,aiMessages,parseAiProject,requestAiProject,aiRepairable,aiRepairPrompt} from '../cloudflare-rh/src/latex-ai-project.js';
 const tex='\\documentclass{ctexart}\n\\begin{document}中文数学\\end{document}';
 const good={main:'main.tex',files:[{path:'main.tex',content:tex},{path:'chapters/a.tex',content:'例题'}],summary:'中文稿件'};
 assert.equal(aiEndpoint('https://api.example.com/v1/chat/completions'),'https://api.example.com/v1/chat/completions');
@@ -17,3 +17,14 @@ assert.throws(()=>parseAiProject(JSON.stringify({...good,main:'other.tex'}),{mai
 let called=false;const response=await requestAiProject({endpoint:'https://example.com/v1/chat/completions',model:'test',key:'test-key',messages:aiMessages('任务'),fetcher:async(url,init)=>{called=true;assert.equal(init.redirect,'error');assert.equal(init.credentials,'omit');assert.equal(init.headers.Authorization,'Bearer test-key');return new Response(JSON.stringify({choices:[{finish_reason:'stop',message:{content:JSON.stringify(good)}}]}))}});assert.ok(called);assert.equal(parseAiProject(response).main,'main.tex');
 await assert.rejects(requestAiProject({endpoint:'https://example.com/chat/completions',model:'test',key:'test',messages:aiMessages('任务'),fetcher:async()=>new Response(JSON.stringify({choices:[{finish_reason:'length',message:{content:'partial'}}]}))}));
 console.log('RHMath AI project protocol and mock API regression passed.');
+
+const visual=aiMessages('识别图像',[],[],[{label:'试卷.png',url:'data:image/png;base64,AAAA'}]);
+assert.equal(visual.at(-1).content[2].type,'image_url');
+assert.throws(()=>aiMessages('任务',[],[],[{label:'恶意',url:'https://example.com/a.png'}]));
+assert.throws(()=>aiMessages('任务',[],[],Array.from({length:9},()=>({label:'图',url:'data:image/png;base64,AAAA'}))));
+assert.equal(aiRepairable('', '! Undefined control sequence.'),true);
+assert.equal(aiRepairable('failed to fetch','Undefined control sequence'),false);
+assert.equal(aiRepairable('','Font X not found'),false);
+assert.equal(aiRepairable('','Overfull \\hbox'),false);
+assert.throws(()=>aiRepairPrompt(3));
+assert.match(aiRepairPrompt(2),/第 2 轮/);

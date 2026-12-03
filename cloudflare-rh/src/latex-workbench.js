@@ -1,4 +1,5 @@
-import {aiEndpoint,aiMessages,parseAiProject,requestAiProject,AI_INPUT_LIMIT} from './latex-ai-project.js';
+import {aiEndpoint,aiMessages,parseAiProject,requestAiProject,aiRepairable,aiRepairPrompt,AI_INPUT_LIMIT,AI_MAX_IMAGES,AI_IMAGE_LIMIT} from './latex-ai-project.js';
+import {readAiAttachment} from './latex-ai-attachments.js';
 import {isProjectTextPath} from '../latex-workbench/quick/project-search.mjs';
 import {createPrivateJournal,validatePrivateJournal,withPrivateJournalLock,PRIVATE_JOURNAL_KEY,PRIVATE_JOURNAL_MAX_AGE} from './latex-private-journal.js';
 import { SiglumCompiler } from '@siglum/engine/compiler';
@@ -62,7 +63,7 @@ const nativeCache=createNativeCache();
 let nativeBaseline=null,chapterPdf=null,chapterArchive=null;
 const fileTabs=createFileTabs(12);
 let fileTabsRenderKey=null;
-let aiPending=null,aiPendingGeneration=-1,aiAbort=null,aiHistory=[],aiScope='';
+let aiPending=null,aiPendingGeneration=-1,aiAbort=null,aiHistory=[],aiScope='',aiRepairConfig=null;
 let files=new Map(),active=null,pdfUrl=null,pdfFile=null,logText='',logDownloadText='',editing=null,pendingZip=null,pendingProfile=null,ioBusy=false,handoff=null;
 const projectHistory=createProjectHistory();let historyCurrent=null,historyRestoring=false;
 let largeCatalog=null,largeOffset=0,largeCatalogEpoch=0,largeReadEpoch=0,largePageRows=[],largeEdits=new Map(),largeOpened=null,largeLoaded='',largeDirty=false,largeRestoredFile=null,largeDraftRevision=null,largeSavedFile=null,largeUnsaved=false,largeAutosave=null;
@@ -623,7 +624,7 @@ async function commitDependencyBuffer(){
  return staged.changed;
 }
 $('saveDependency').onclick=async()=>{if(active||ioBusy)return;if(composingSource||composingChild){status('请先完成中文输入。');return}ioBusy=true;setBusy(true);try{if(!editing)throw Error('未选择子文件');const path=editing,view=captureChildView();const changed=await commitDependencyBuffer();rememberChildView(path,view);closeEdit();status(changed?'子文件已保存至当前工程。':'子文件内容未变，保留原始文件字节（含 BOM/CRLF）。')}catch(e){status(e.message)}finally{ioBusy=false;setBusy(false)}};
-function clearZip(){aiPending=null;aiPendingGeneration=-1;pendingZip=null;pendingProfile=null;$('zipProfileInfo').textContent='';$('restoreProfile').checked=false;$('profileRestoreRow').hidden=true;$('zipPicker').hidden=true;$('zipMain').replaceChildren();$('applyZip').disabled=true}
+function clearZip(){aiPending=null;aiPendingGeneration=-1;aiRepairConfig=null;pendingZip=null;pendingProfile=null;$('zipProfileInfo').textContent='';$('restoreProfile').checked=false;$('profileRestoreRow').hidden=true;$('zipPicker').hidden=true;$('zipMain').replaceChildren();$('applyZip').disabled=true}
 $('discardZip').onclick=clearZip;
 function stageImport(entries,label){
  const data=readProfile(entries);requireRootProfile(data.profile);entries=data.entries;pendingProfile=data.profile;
@@ -653,8 +654,9 @@ $('applyZip').onclick=()=>{
   checkPaths([name,...next.keys()]);if(next.size>MAX_FILES||[...next.values()].reduce((s,f)=>s+f.size,0)>MAX_EXTRAS)throw Error('工程依赖超限');
   if(!confirm('替换当前主文件及全部依赖？请先备份重要稿件。'+(path!==name?'\n主文件编辑入口将使用 '+name+'，请核对依赖中的原文件名引用。':'')))return;
   const aiCompile=aiPending===pendingZip&&$('aiAutoCompile').checked;
+  const repair=aiCompile?aiRepairConfig:null;
   const restored=selection.restore?mainProfile(pendingProfile,path):null;
-  closeEdit();fileTabs.clear();files=next;$('source').value=source;$('mainFile').value=name;$('mode').value=selection.mode;setHandoff(restored?handoffFromProfile(pendingProfile):null);$('engine').value=restored?.engine??'auto';$('template').value=restored?.template??'paper';clearZip();drawFiles();setBusy(false);invalidate();status('工程已导入。'+(restored?'已恢复主站支持的配置。'+restored.warning:'已重置为自动引擎与默认模板，请核对设置。'));if(aiCompile)void compileProject(false);
+  closeEdit();fileTabs.clear();files=next;$('source').value=source;$('mainFile').value=name;$('mode').value=selection.mode;setHandoff(restored?handoffFromProfile(pendingProfile):null);$('engine').value=restored?.engine??'auto';$('template').value=restored?.template??'paper';clearZip();drawFiles();setBusy(false);invalidate();status('工程已导入。'+(restored?'已恢复主站支持的配置。'+restored.warning:'已重置为自动引擎与默认模板，请核对设置。'));if(aiCompile){$('aiUseCurrent').checked=true;if(repair)void aiCompileWithRepair(repair);else void compileProject(false);}
  }catch(e){status('无法导入：'+e.message)}
 };
 $('exportZip').onclick=async()=>{
@@ -2145,7 +2147,7 @@ async function compileProject(force=false){
   showLog(result.log,p.doc,result.error);showAdvice(result.error,result.log,result.engineTrace);
   if(!result.success&&result.engineTrace){const trace=String(result.engineTrace).slice(0,56000);$('engineTrace').textContent=trace;logDownloadText+='\n\n'+trace;$('downloadLog').disabled=false}
   if(firstFailure){const text='第一次编译的资源故障（独立节选，不用于最终日志质量判定）：\n'+(firstFailure.error||'未返回错误信息')+'\n'+firstFailure.log;$('retryReport').textContent=text;logDownloadText+='\n\n'+text;$('logDetails').open=true}
-  if(!result.success){$('logDetails').open=true;status('编译失败：'+latexProblem(result.error,result.log||''));return}
+  if(!result.success){$('logDetails').open=true;status('编译失败：'+latexProblem(result.error,result.log||''));return {kind:'tex-failure',error:result.error||'',log:result.log||''}}
   const bytes=result.pdf;if(!pdfValid(bytes))throw Error('引擎未返回完整 PDF 文件。');
   displayPdf(bytes,p.name,result.syncTexData,identity);
   if(quality.reusable){rememberLastGood(pdfFile,p.name,p.engine);if(lastGood)lastCompile=boundedCompileRecord(identity,lastGood,logText,currentSync)}
@@ -2156,13 +2158,52 @@ async function compileProject(force=false){
 }
 // AI requests stage validated projects through the existing import/confirmation pipeline.
 const aiNotice=message=>$('aiStatus').textContent=message;
+async function aiCompileWithRepair(config){
+ if(aiAbort||active||ioBusy)return;
+ const abort=new AbortController();aiAbort=abort;$('aiGenerate').disabled=true;$('aiCancel').disabled=false;
+ try{
+  for(let round=0;round<=2;round++){
+   abort.signal.throwIfAborted();const generation=editGeneration;
+   aiNotice(round?'正在验证第 '+round+' 轮修复…':'正在编译 AI 工程…');
+   const failure=await compileProject(true);
+   abort.signal.throwIfAborted();
+   if(generation!==editGeneration||active||ioBusy||pendingZip||composingSource||composingChild)throw Error('编译期间工程或任务已变化，停止自动修复。');
+   if(pdfFile){aiNotice('已生成真实 PDF；请核对日志、数学内容及视觉排版。');return}
+   if(round===2||failure?.kind!=='tex-failure'||!aiRepairable(failure.error,failure.log)){aiNotice('未生成 PDF：已达到两轮修复上限，或错误不适合自动改稿。请查看编译日志。');return}
+   if($('aiEndpoint').value!==config.endpoint||$('aiKey').value!==config.key||$('aiModel').value!==config.model)throw Error('模型配置已变化，停止自动修复。');
+   const main=mainName(),existing=[[main,enc.encode($('source').value)]],materials=[{path:main,content:$('source').value}];
+   for(const [path,file] of files){
+    const bytes=new Uint8Array(await file.arrayBuffer());existing.push([path,bytes]);
+    if(/\.(?:tex|bib|sty|cls|bst|txt|md|ltx)$/i.test(path))materials.push({path,content:decoder.decode(bytes)});
+   }
+   materials.push({path:'编译错误与日志节选',content:String(failure.error).slice(0,2000)+'\n'+String(failure.log).slice(-14000)});
+   const messages=aiMessages(aiRepairPrompt(round+1),materials);
+   aiNotice('明确的 TeX 语法错误：正在请求第 '+(round+1)+' / 2 轮修复…');
+   const timeout=setTimeout(()=>abort.abort(),180000);
+   let reply;try{reply=await requestAiProject({...config,messages,signal:abort.signal})}finally{clearTimeout(timeout)}
+   abort.signal.throwIfAborted();
+   if(generation!==editGeneration||active||ioBusy||pendingZip||composingSource||composingChild||$('aiEndpoint').value!==config.endpoint||$('aiKey').value!==config.key||$('aiModel').value!==config.model)throw Error('等待期间工程或模型配置发生变化，停止自动修复。');
+   const candidate=parseAiProject(reply,{existing,main});
+   // Never delete or silently rename files; preserve binary resources and current compiler settings.
+   const old=new Map(existing);
+   if(candidate.entries.every(([p,b])=>old.has(p)&&old.get(p).length===b.length&&b.every((v,i)=>v===old.get(p)[i])))throw Error('模型没有产生实际变更，停止重复修复。');
+   const next=new Map(candidate.entries.filter(([p])=>p!==main).map(([p,b])=>[p,new File([b],p.split('/').at(-1))]));
+   checkPaths([main,...next.keys()]);
+   if(next.size>MAX_FILES||[...next.values()].reduce((n,f)=>n+f.size,0)>MAX_EXTRAS)throw Error('修复候选超出工程容量。');
+   // Full-project history is captured by invalidate; old successful PDFs stay in their separate area.
+   closeEdit();files=next;$('source').value=decoder.decode(candidate.entries.find(([p])=>p===main)[1]);drawFiles();invalidate();
+   $('aiTranscript').hidden=false;$('aiTranscript').textContent+='\n\nRHMath 自动修复 '+(round+1)+'：'+candidate.changed.join('、')+'\n'+candidate.summary;
+  }
+ }catch(e){aiNotice(abort.signal.aborted?'已停止自动修复；已应用的修改可在工程历史中撤销。':'自动修复停止：'+(e?.message||String(e)))}
+ finally{aiAbort=null;$('aiGenerate').disabled=false;$('aiCancel').disabled=true}
+}
 $('aiClear').onclick=()=>{aiAbort?.abort();aiHistory=[];aiScope='';$('aiKey').value='';$('aiPrompt').value='';$('aiMaterials').value='';$('aiTranscript').textContent='';$('aiTranscript').hidden=true;if(aiPending&&aiPending===pendingZip)clearZip();aiPending=null;aiNotice('已清空本页 AI 对话和密钥。')};
 $('aiCancel').onclick=()=>aiAbort?.abort();
 $('aiGenerate').onclick=async()=>{
  if(aiAbort||active||ioBusy||composingSource||composingChild){aiNotice('请先完成当前编译、导入或编辑。');return}
  if(pendingZip){aiNotice('请先确认或取消上一候选工程。');return}
  const endpoint=$('aiEndpoint').value,key=$('aiKey').value,model=$('aiModel').value,prompt=$('aiPrompt').value;
- const useCurrent=$('aiUseCurrent').checked,useLog=$('aiUseLog').checked,attachments=Array.from($('aiMaterials').files||[]);
+ const useCurrent=$('aiUseCurrent').checked,useLog=$('aiUseLog').checked,vision=$('aiVision').checked,autoRepair=$('aiAutoRepair').checked,attachments=Array.from($('aiMaterials').files||[]);
  const abort=new AbortController();aiAbort=abort;$('aiGenerate').disabled=true;$('aiCancel').disabled=false;
  const timer=setTimeout(()=>abort.abort(),180000);
  try{
@@ -2171,9 +2212,9 @@ $('aiGenerate').onclick=async()=>{
   if(scope!==aiScope){aiHistory=[];aiScope=scope;$('aiTranscript').textContent='';$('aiTranscript').hidden=true}
   if(!prompt.trim()||!key.trim()||!model.trim())throw Error('请填写任务、接口、模型和 API Key。');
   if(useCurrent&&$('mode').value!=='tex')throw Error('修改当前工程仅支持 LaTeX 模式，请先转换为 TeX。');
-  if(!confirm('将任务、对话上下文及选定资料发送到 '+new URL(target).origin+'？请确认你有权传输这些资料。'))return;
+  if(!confirm('将任务、对话上下文及选定资料发送到 '+new URL(target).origin+'？'+(vision?'视觉模式会发送 PDF 页面图像及图片。':'')+(autoRepair?'确认导入并自动编译后，最多再发送两次当前文本工程及错误日志，可能产生额外 API 费用。':'')+' 请确认你有权传输这些资料。'))return;
   const generation=editGeneration,child=editing,main=useCurrent?mainName():null;
-  const materials=[],existing=[];
+  const materials=[],existing=[],images=[];
   if(attachments.length>100)throw Error('参考附件数量超过 100 个。');
   let size=0;
   const add=(path,content)=>{size+=enc.encode(content).length;if(size>AI_INPUT_LIMIT)throw Error('资料超过 120 KB；请减少选材。');materials.push({path,content})};
@@ -2187,16 +2228,18 @@ $('aiGenerate').onclick=async()=>{
   }
   if(useLog){if(!logText)throw Error('当前没有可用编译日志。');add('编译日志节选',logText.slice(-14000))}
   for(const file of attachments){
-   if(!/\.(?:txt|md|tex|bib|csv)$/i.test(file.name)||file.size>AI_INPUT_LIMIT)throw Error('附件格式或大小不受支持：'+file.name);
-   add('参考附件/'+file.name,await file.text());
+   aiNotice('正在本机提取参考资料：'+file.name);
+   const material=await readAiAttachment(file,{vision,remainingImages:AI_MAX_IMAGES-images.length,signal:abort.signal});
+   add('参考附件/'+file.name,material.text);images.push(...material.images);
+   if(images.reduce((n,img)=>n+img.url.length,0)>AI_IMAGE_LIMIT)throw Error('视觉资料合计超过 6 MiB。');
   }
-  const messages=aiMessages(prompt,materials,aiHistory);
+  const messages=aiMessages(prompt,materials,aiHistory,images);
   aiNotice('正在请求所选模型生成工程…');
   const reply=await requestAiProject({endpoint,key,model,messages,signal:abort.signal});
   abort.signal.throwIfAborted();
   if(active||ioBusy||generation!==editGeneration||child!==editing||pendingZip||composingSource||composingChild)throw Error('等待模型期间工程已改变，请重新生成，避免覆盖新修改。');
   const candidate=parseAiProject(reply,{existing,main});
-  clearZip();try{stageImport(candidate.entries,'AI 候选工程');$('zipMain').value=candidate.main;aiPending=pendingZip;aiPendingGeneration=generation;setBusy(false)}catch(e){clearZip();throw e}
+  clearZip();try{stageImport(candidate.entries,'AI 候选工程');$('zipMain').value=candidate.main;aiPending=pendingZip;aiPendingGeneration=generation;aiRepairConfig=autoRepair?{endpoint,key,model}:null;setBusy(false)}catch(e){clearZip();throw e}
   const brief='候选主文件：'+candidate.main+'\n变更文件：'+candidate.changed.join('、')+'\n'+candidate.summary;
   aiHistory=[...aiHistory,{role:'user',content:prompt},{role:'assistant',content:brief}].slice(-4);
   $('aiTranscript').hidden=false;$('aiTranscript').textContent=aiHistory.map(m=>(m.role==='user'?'你：':'RHMath：')+m.content).join('\n\n');
