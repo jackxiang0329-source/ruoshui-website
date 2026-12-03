@@ -1,5 +1,7 @@
 # RHMath 在线 LaTeX 工作台（独立部署）
 
+长期建设目标、优先级及验收标准以 [RHMath 综合智能工作平台开发需求](../../docs/RHMATH-REQUIREMENTS.zh-CN.md) 为准。本文记录当前实现与运行限制，不将规划视为已完成能力。
+
 RHMath Pages 主站 `/latex.html` 保留双引擎工作台，并提供独立高级编译器入口。公开入口直达 TeXlyre 官方在线编辑器；不自动传文件或密钥，不宣称外部服务是本站自建服务。真正自建编辑器使用本目录独立 Docker 配置，保持 RHMath Pages、D1、Agent、Lean 完全不变。
 
 ## 构建与运行
