@@ -1,3 +1,4 @@
+import {createDeferredAction} from '../latex-workbench/quick/persistence.mjs';
 // Exact input comparison, not an incremental TeX engine. File/Blob objects are immutable.
 // Re-imported identical files intentionally miss the cache; no filename-only or timestamp-only matches.
 export function compileIdentity(prepared,files){
@@ -13,12 +14,7 @@ export function idleCompileEligible({enabled,active,engineBusy,ioBusy,pendingZip
  return !!enabled&&!active&&!engineBusy&&!ioBusy&&!pendingZip&&!composingSource&&!composingChild&&!hidden&&typeof source==='string'&&source.trim().length>0;
 }
 // Inject timer functions to allow deterministic regression tests.
-export function createIdleCompile({delay=4000,eligible,run,setTimer=setTimeout,clearTimer=clearTimeout}){
- let timer=null,epoch=0;
- function cancel(){epoch++;if(timer!==null)clearTimer(timer);timer=null}
- function schedule(){cancel();if(!eligible())return false;const current=epoch;timer=setTimer(()=>{if(current!==epoch)return;timer=null;if(eligible())run()},delay);return true}
- return {schedule,cancel};
-}
+export function createIdleCompile({delay=4000,eligible,run,setTimer=setTimeout,clearTimer=clearTimeout}){return createDeferredAction({delay,eligible,run,setTimer,clearTimer})}
 
 // An edit generation distinguishes the visible draft from the immutable running job.
 export function resultIsCurrent(job,active,generation){return job===active&&!job.abort.signal.aborted&&job.generation===generation}

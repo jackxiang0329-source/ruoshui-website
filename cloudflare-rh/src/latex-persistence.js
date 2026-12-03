@@ -1,3 +1,4 @@
+import {openProjectDatabase,projectTransaction} from '../latex-workbench/quick/persistence.mjs';
 // Entire project stays in IndexedDB. A compare-and-swap revision prevents silent cross-tab overwrites.
 import {MAX_MAIN,MAX_FILES,MAX_EXTRAS,safePath,checkPaths} from './latex-project.js';
 import {validateHandoff} from '../latex-workbench/quick/project-profile.mjs';
@@ -18,32 +19,8 @@ export function validateSnapshot(s){
 export function checkRevision(actual,expected){
  if((actual?.revision??null)!==expected)throw Error('另一标签页已修改本机工程。请导出当前 ZIP，再恢复或刷新核对，避免覆盖。');
 }
-function open(){
- return new Promise((resolve,reject)=>{
-  if(!globalThis.indexedDB){reject(Error('当前浏览器不支持 IndexedDB。'));return}
-  let done=false;
-  const request=indexedDB.open(DB,1);
-  request.onupgradeneeded=()=>{if(!request.result.objectStoreNames.contains(STORE))request.result.createObjectStore(STORE)};
-  request.onsuccess=()=>{const db=request.result;if(done){db.close();return}done=true;db.onversionchange=()=>db.close();resolve(db)};
-  request.onerror=()=>{if(!done){done=true;reject(request.error||Error('无法打开本机数据库。'))}};
-  request.onblocked=()=>{if(!done){done=true;reject(Error('本机数据库被其他标签页阻塞。'))}};
- });
-}
-async function transact(mode,action){
- const db=await open();
- return new Promise((resolve,reject)=>{
-  let tx,output,error;
-  try{
-   tx=db.transaction(STORE,mode);
-   const store=tx.objectStore(STORE),request=store.get(KEY);
-   request.onsuccess=()=>{try{output=action(store,request.result)}catch(e){error=e;tx.abort()}};
-   request.onerror=()=>{error=request.error};
-   tx.oncomplete=()=>{db.close();resolve(output)};
-   tx.onabort=()=>{db.close();reject(error||tx.error||Error('本机事务已中止。'))};
-   tx.onerror=()=>{};
-  }catch(e){db.close();reject(e)}
- });
-}
+function open(){return openProjectDatabase(DB,STORE,{unsupported:'当前浏览器不支持 IndexedDB。',failed:'无法打开本机数据库。',blocked:'本机数据库被其他标签页阻塞。'})}
+function transact(mode,action){return projectTransaction(open,STORE,mode,store=>store.get(KEY),action,'本机事务已中止。')}
 export function loadProject(){return transact('readonly',(_store,current)=>current||null)}
 export function saveProject(snapshot,expected){
  validateSnapshot(snapshot);
@@ -69,19 +46,7 @@ function copyKey(id){
  if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id))throw Error('无效的本机工程编号。');
  return COPY_PREFIX+id;
 }
-function copies(mode,fn){
- return open().then(db=>new Promise((resolve,reject)=>{
-  let tx,output,error;
-  try{
-   tx=db.transaction(STORE,mode);const store=tx.objectStore(STORE);
-   const req=store.getAll(IDBKeyRange.bound(COPY_PREFIX,COPY_PREFIX+'\uffff'));
-   req.onsuccess=()=>{try{output=fn(store,req.result)}catch(e){error=e;tx.abort()}};
-   req.onerror=()=>{error=req.error};
-   tx.oncomplete=()=>{db.close();resolve(output)};
-   tx.onabort=()=>{db.close();reject(error||tx.error||Error('本机工程库事务失败。'))};
-  }catch(e){db.close();reject(e)}
- }));
-}
+function copies(mode,fn){return projectTransaction(open,STORE,mode,store=>store.getAll(IDBKeyRange.bound(COPY_PREFIX,COPY_PREFIX+'\uffff')),fn,'本机工程库事务失败。')}
 export function listCheckpoints(){return copies('readonly',(_store,rows)=>rows.map(({id,name,bytes,createdAt})=>({id,name,bytes,createdAt})).sort((a,b)=>b.createdAt.localeCompare(a.createdAt)))}
 export function addCheckpoint(name,snapshot){
  name=checkpointName(name);const bytes=snapshotBytes(snapshot),id=crypto.randomUUID(),createdAt=new Date().toISOString();

@@ -1,3 +1,4 @@
+import {createDeferredAction} from './persistence.mjs';
 import {reusableResult,passReport,resultQualityWarnings,resultWarnings,missingResources} from './busytex-contract.mjs';
 import {chapterCandidates,classicBibSnapshot,biberSnapshot,indexSnapshot,hasLiteralToc} from './policy.mjs';
 // Conservative one-result cache, invalidated by any project generation change.
@@ -29,12 +30,7 @@ export function lastFullPdf(revoke){
  function previous(){return record?{...record}:null}
  return {remember,clear,previous};
 }
-export function idleScheduler({eligible,generation,run,setTimer=setTimeout,clearTimer=clearTimeout,delay=5000}){
- let timer=null,epoch=0;
- function cancel(){epoch++;if(timer!==null)clearTimer(timer);timer=null}
- function schedule(){cancel();if(!eligible())return false;const token=epoch,g=generation();timer=setTimer(()=>{if(token!==epoch)return;timer=null;if(eligible()&&generation()===g)run()},delay);return true}
- return {cancel,schedule};
-}
+export function idleScheduler({eligible,generation,run,setTimer=setTimeout,clearTimer=clearTimeout,delay=5000}){return createDeferredAction({eligible,generation,run,setTimer,clearTimer,delay})}
 export function needsFollowup(job,generation,enabled){return !!enabled&&!!job&&!job.cancelled&&job.snapshot.generation!==generation}
 
 // BusyTeX 1.4.1 has a 120 s initialization inactivity timeout and 180 s compile timeout.

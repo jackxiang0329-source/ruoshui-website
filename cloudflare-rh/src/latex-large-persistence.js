@@ -1,3 +1,4 @@
+import {openProjectDatabase,projectTransaction,createDeferredAction} from '../latex-workbench/quick/persistence.mjs';
 import {nativeMainPath} from './latex-private-journal.js';
 // One explicit native ZIP checkpoint per browser origin. No credentials or PDFs.
 const DB='rhmath-latex-large-v1',STORE='drafts',KEY='active';
@@ -20,30 +21,8 @@ function checkedRecord(s){
 export function checkLargeRevision(current,expected){
  if((current?.revision??null)!==expected)throw Error('本机大型草稿已存在或被其他标签页更新。请先恢复核对，或确认删除旧草稿。');
 }
-function open(){
- return new Promise((resolve,reject)=>{
-  if(!globalThis.indexedDB){reject(Error('当前浏览器不支持 IndexedDB。'));return}
-  const request=indexedDB.open(DB,1);let done=false;
-  request.onupgradeneeded=()=>{if(!request.result.objectStoreNames.contains(STORE))request.result.createObjectStore(STORE)};
-  request.onsuccess=()=>{const db=request.result;if(done){db.close();return}done=true;db.onversionchange=()=>db.close();resolve(db)};
-  request.onerror=()=>{if(!done){done=true;reject(request.error||Error('大型工程本机数据库无法打开。'))}};
-  request.onblocked=()=>{if(!done){done=true;reject(Error('大型工程本机数据库被其他标签页阻塞。'))}};
- });
-}
-async function transact(mode,action){
- const db=await open();
- return new Promise((resolve,reject)=>{
-  let tx,output,error;
-  try{
-   tx=db.transaction(STORE,mode);
-   const store=tx.objectStore(STORE),request=store.get(KEY);
-   tx.oncomplete=()=>{db.close();resolve(output)};
-   tx.onabort=()=>{db.close();reject(error||tx.error||Error('大型工程草稿事务失败。'))};
-   request.onsuccess=()=>{try{output=action(store,request.result)}catch(e){error=e;tx.abort()}};
-   request.onerror=()=>{error=request.error};
-  }catch(e){db.close();reject(e)}
- });
-}
+function open(){return openProjectDatabase(DB,STORE,{unsupported:'当前浏览器不支持 IndexedDB。',failed:'大型工程本机数据库无法打开。',blocked:'大型工程本机数据库被其他标签页阻塞。'})}
+function transact(mode,action){return projectTransaction(open,STORE,mode,store=>store.get(KEY),action,'大型工程草稿事务失败。')}
 export function loadLargeDraft(){return transact('readonly',(_store,current)=>checkedRecord(current))}
 export function saveLargeDraft(snapshot,expected){
  const draft=validateLargeDraft(snapshot),revision=crypto.randomUUID(),savedAt=new Date().toISOString();
@@ -59,19 +38,4 @@ export function deleteLargeDraft(expected){
 
 /** Debounced opt-in checkpoint scheduler. Busy/dirty state is checked again
  * at execution; callers re-arm on unlock/apply, never retry a failed write. */
-export function createLargeAutosave({eligible,save,delay=5000,setTimer=setTimeout,clearTimer=clearTimeout}){
- let timer=null,generation=0;
- function cancel(){generation++;if(timer!==null){clearTimer(timer);timer=null}}
- function schedule(){
-  cancel();
-  if(!eligible())return false;
-  const current=generation;
-  timer=setTimer(()=>{
-   if(current!==generation)return;
-   timer=null;
-   if(eligible())void save();
-  },delay);
-  return true;
- }
- return {cancel,schedule};
-}
+export function createLargeAutosave({eligible,save,delay=5000,setTimer=setTimeout,clearTimer=clearTimeout}){return createDeferredAction({eligible,run:()=>void save(),delay,setTimer,clearTimer})}
