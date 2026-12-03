@@ -1,7 +1,7 @@
 import {aiEndpoint,aiMessages,parseAiProject,requestAiProject,requestAiChatStream,aiRepairable,aiRepairPrompt,aiPublicationRequest,aiTaskPrompt,resolveAiMode,attachmentVisionPolicy,AI_INPUT_LIMIT,AI_MAX_IMAGES,AI_IMAGE_LIMIT} from './latex-ai-project.js';
 import {readAiAttachment,aiAttachmentKind} from './latex-ai-attachments.js';
 import {auditAiPdf,renderVisualReview,parseVisualReview,VISUAL_REVIEW_PROMPT} from './latex-ai-pdf-audit.js';
-import {calculateExact,runExactPlan,plotCoordinates,plotAssetName,analyzeExperimentCsv,experimentPlotCoordinates,EXACT_PLAN_PROMPT} from './latex-ai-exact.js';
+import {calculateExact,runExactPlan,plotCoordinates,plotAssetName,analyzeExperimentCsv,autoAnalyzeExperimentCsv,experimentPlotCoordinates,EXACT_PLAN_PROMPT} from './latex-ai-exact.js';
 import {renderAiReply} from './latex-ai-render.js';
 import {requestSymbolic,parseSymbolicPlan,SYMBOLIC_PLAN_PROMPT} from './latex-ai-symbolic.js';
 import {CHAT_ORIGIN,RHMATH_ORIGIN,handoffNonce,readHandoffPacket} from '../../src/services/rhmathHandoff.mjs';
@@ -2248,7 +2248,7 @@ for(const [id,preset] of Object.entries(aiProviderPresets)){
  const option=document.createElement('option');option.value=id;option.textContent=preset.label;$('aiProvider').append(option);
 }
 function resetAiModelContext(){
- clearAiBookCheckpoint();
+ clearAiBookCheckpoint();aiExactEvidence='';aiExperimentRecord=null;$('aiExactInclude').checked=false;$('aiExperimentInclude').checked=false;$('aiExactOutput').textContent='';$('aiSymbolicOutput').textContent='';$('aiSymbolicFormula').replaceChildren();$('aiExperimentOutput').textContent='';$('aiExperimentPreview').replaceChildren();showExactPlot([]);
  aiPreviousMode='';
  $('aiConnection').textContent='尚未验证当前配置。';$('aiStreamPreview').hidden=true;$('aiStreamPreview').textContent='';
  aiAbort?.abort();aiHistory=[];aiScope='';$('aiTranscript').textContent='';$('aiTranscript').hidden=true;
@@ -2415,7 +2415,8 @@ $('aiGenerate').onclick=async()=>{
  const endpoint=$('aiEndpoint').value,key=$('aiKey').value,model=$('aiModel').value,protocol=$('aiProtocol').value,selection=$('aiMode').value,rawPrompt=$('aiPrompt').value,style=$('aiStyle').value;
  const attachments=[...(aiHandoffDraft?[aiHandoffDraft]:[]),...Array.from($('aiMaterials').files||[])];
  const useCurrent=$('aiUseCurrent').checked,useLog=$('aiUseLog').checked,visionPreference=$('aiVisionMode').value,capability=$('aiVisionCapability').value,autoRepair=$('aiAutoRepair').checked,visualReview=$('aiAutoVisualReview').checked&&capability!=='no',oneClick=$('aiOneClick').checked,exact=$('aiExactAuto').checked,casAuto=$('aiSymbolicAuto').checked,casToken=$('privateNativeToken').value.trim(),manualEvidence=$('aiExactInclude').checked?aiExactEvidence:'',experimentEvidence=$('aiExperimentInclude').checked?aiExperimentRecord:null;
- const mode=resolveAiMode(selection,rawPrompt,attachments.length,{hasProject:useCurrent,previousMode:aiPreviousMode});
+ const evidenceCount=attachments.length+(experimentEvidence?1:0)+(manualEvidence?1:0);
+ const mode=resolveAiMode(selection,rawPrompt,evidenceCount,{hasProject:useCurrent,previousMode:aiPreviousMode});
  const streamChat=mode==='chat'&&protocol==='openai'&&$('aiStreamChat').checked;
  const stagedBook=mode==='publish'&&$('aiStagedBook').checked;
  const resumeBook=stagedBook&&!!aiBookCheckpoint;
@@ -2423,7 +2424,7 @@ $('aiGenerate').onclick=async()=>{
  const timer=setTimeout(()=>abort.abort(),stagedBook?720000:180000);
  let authorizedCandidate=null;
  try{
-  const prompt=aiTaskPrompt(rawPrompt,attachments.length,mode);
+  const prompt=aiTaskPrompt(rawPrompt,evidenceCount,mode);
   const target=aiEndpoint(endpoint,protocol,model);
   const scope=protocol+'\n'+target+'\n'+model.trim()+'\n'+mode;
   if(scope!==aiScope){aiHistory=[];aiScope=scope;$('aiTranscript').textContent='';$('aiTranscript').hidden=true}
@@ -2433,11 +2434,12 @@ $('aiGenerate').onclick=async()=>{
   if(resumeBook&&exact)throw Error('恢复分章时请关闭自动计算规划；其模型输出可能变化。若原任务依赖自动计算结果，请清除旧进度后重新生成。');
   if(casAuto&&(!privateOrigin||!casToken))throw Error('自动符号计算需要已启用的同源私有 SymPy 服务与令牌。');
   if(resumeBook&&casAuto)throw Error('恢复分章时请关闭自动符号计算，避免改变已校验的输入。');
+  const autoCsv=$('aiAutoCsv').checked;
   const attachmentPolicies=attachments.map(file=>attachmentVisionPolicy(aiAttachmentKind(file.name),visionPreference,capability));
   $('aiRouteInfo').textContent=(selection==='auto'?'自动判断：':'手动选择：')+(mode==='publish'?'生成 / 修改文档与 PDF':'普通对话 / 数理问答')+'。';
-  if(!confirm('本次任务：'+(mode==='publish'?'文档出版':'普通对话')+'。将任务、对话上下文及选定资料发送到 '+new URL(target).origin+'？'+(attachmentPolicies.some(p=>p!=='text')?'根据识别设置可能发送 PDF 页面图像及图片。':'')+(mode==='publish'&&oneClick?' 本次授权还包括：候选工程验证后直接替换当前工程并编译，不再二次确认；请先导出重要原稿。':'')+(mode==='publish'&&autoRepair?' 确认导入并自动编译后，最多再发送两次当前文本工程及错误日志，可能产生额外 API 费用。':'')+(mode==='publish'&&visualReview?' 编译成功后向同一模型发送最多6页PDF图像进行视觉抽查（额外一次请求）。':'')+(stagedBook?(resumeBook?' 若资料与设置完全一致，将恢复已有分章进度；否则停止并要求明确清除旧进度。':' 分阶段生成最多7次模型请求（1次规划及2–6章），会重复发送选定资料，可能显著增加费用。仅全部章节验证后才生成候选。'):'')+(casAuto?' 自动符号计算会额外请求一次模型规划，并把最多4项表达式发送给同源私有 SymPy 服务；计算结果返回模型。':'')+(exact?' 将额外请求一次计算规划，本机运算并发送结果。':'')+(experimentEvidence?' 将发送已选实验统计记录及拟合数据。':'')+(manualEvidence?' 将发送本机计算记录。':'')+' 请确认你有权传输这些资料。'))return;
+  if(!confirm('本次任务：'+(mode==='publish'?'文档出版':'普通对话')+'。将任务、对话上下文及选定资料发送到 '+new URL(target).origin+'？'+(attachmentPolicies.some(p=>p!=='text')?'根据识别设置可能发送 PDF 页面图像及图片。':'')+(mode==='publish'&&oneClick?' 本次授权还包括：候选工程验证后直接替换当前工程并编译，不再二次确认；请先导出重要原稿。':'')+(mode==='publish'&&autoRepair?' 确认导入并自动编译后，最多再发送两次当前文本工程及错误日志，可能产生额外 API 费用。':'')+(mode==='publish'&&visualReview?' 编译成功后向同一模型发送最多6页PDF图像进行视觉抽查（额外一次请求）。':'')+(stagedBook?(resumeBook?' 若资料与设置完全一致，将恢复已有分章进度；否则停止并要求明确清除旧进度。':' 分阶段生成最多7次模型请求（1次规划及2–6章），会重复发送选定资料，可能显著增加费用。仅全部章节验证后才生成候选。'):'')+(casAuto?' 自动符号计算会额外请求一次模型规划，并把最多4项表达式发送给同源私有 SymPy 服务；计算结果返回模型。':'')+(exact?' 将额外请求一次计算规划，本机运算并发送结果。':'')+(autoCsv&&attachments.some(f=>/\.csv$/i.test(f.name))?' CSV 将在本机自动统计，并发送计算记录；请求拟合且仅有两列完整数值时按列顺序计算，其他情况不猜测列关系。':'')+(experimentEvidence?' 将发送已选实验统计记录及拟合数据。':'')+(manualEvidence?' 将发送本机计算记录。':'')+' 请确认你有权传输这些资料。'))return;
   const generation=editGeneration,child=editing,main=useCurrent?mainName():null;
-  const materials=[],existing=[],images=[];
+  const materials=[],existing=[],images=[],autoCsvPlots=[],autoCsvReports=[];
   if(attachments.length>100)throw Error('参考附件数量超过 100 个。');
   let size=0;
   const add=(path,content)=>{size+=enc.encode(content).length;if(size>AI_INPUT_LIMIT)throw Error('资料超过 120 KB；请减少选材。');materials.push({path,content})};
@@ -2455,8 +2457,15 @@ $('aiGenerate').onclick=async()=>{
    const policy=attachmentPolicies[i];
    const material=await readAiAttachment(file,{vision:policy==='visual',autoVision:policy==='auto',remainingImages:AI_MAX_IMAGES-images.length,signal:abort.signal});
    add('参考附件/'+file.name,material.text);images.push(...material.images);
+   if(autoCsv&&/\.csv$/i.test(file.name)&&autoCsvReports.length<4){
+    let record;try{record=autoAnalyzeExperimentCsv(material.text,prompt)}catch(e){record={status:'not computed',reason:e.message}}
+    autoCsvReports.push({file:file.name,record});
+    add('本机CSV分析/'+file.name,JSON.stringify(record));
+    if(record.result?.regression)autoCsvPlots.push({input:{file:file.name,...record.input},result:record.result.regression});
+   }
    if(images.reduce((n,img)=>n+img.url.length,0)>AI_IMAGE_LIMIT)throw Error('视觉资料合计超过 6 MiB。');
   }
+  if(autoCsvReports.length)$('aiExperimentOutput').textContent=JSON.stringify(autoCsvReports,null,2);
   if(casAuto){
    abort.signal.throwIfAborted();
    if($('aiProtocol').value!==protocol||$('aiEndpoint').value!==endpoint||$('aiKey').value!==key||$('aiModel').value!==model||$('privateNativeToken').value.trim()!==casToken||generation!==editGeneration)throw Error('配置或工程已变化。');
@@ -2472,10 +2481,11 @@ $('aiGenerate').onclick=async()=>{
    $('aiSymbolicOutput').textContent=records.length?JSON.stringify(records,null,2):'没有需要独立符号计算的任务。';
    $('aiSymbolicFormula').replaceChildren();
   }
-  const plotRecords=[];
+  const plotRecords=[...autoCsvPlots];
   if(experimentEvidence){add('本机实验统计记录（仅依据完整数值列）',JSON.stringify(experimentEvidence));if(experimentEvidence.result.regression)plotRecords.push({input:experimentEvidence.input,result:experimentEvidence.result.regression})}
   if(manualEvidence){add('用户选择的本机计算记录',manualEvidence);plotRecords.push(JSON.parse(manualEvidence))}
   if(exact){
+   abort.signal.throwIfAborted();if(generation!==editGeneration||$('aiProtocol').value!==protocol||$('aiEndpoint').value!==endpoint||$('aiKey').value!==key||$('aiModel').value!==model)throw Error('配置或工程已变化。');
    aiNotice('正在请求精确计算规划（额外一次模型调用）…');
    const plan=aiMessages(prompt,materials,[],images,'chat');plan[0]={role:'system',content:EXACT_PLAN_PROMPT};
    const raw=await requestAiProject({endpoint,key,model,protocol,messages:plan,signal:abort.signal});abort.signal.throwIfAborted();

@@ -4,8 +4,8 @@ import {join,resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
 export const MAX_ASSET=25*1024*1024;
 const release='tl2026-0cc2592f50103429';
-const required=['latex.html','static/latex/workbench.js','static/latex/session.js','static/latex/worker.js','static/latex/busytex.js','static/latex/xzwasm.js','static/latex/runtime-status.json','static/pdf/pdf.mjs','static/pdf/pdf.worker.mjs','static/pdf/LICENSE'];
-const dirs=['static/pdf/cmaps','static/pdf/iccs','static/pdf/standard_fonts','static/pdf/wasm'];
+const required=['latex.html','static/latex/workbench.js','static/latex/session.js','static/latex/worker.js','static/latex/busytex.js','static/latex/xzwasm.js','static/latex/runtime-status.json','static/latex/katex/katex.min.css','static/latex/katex/LICENSE','static/pdf/pdf.mjs','static/pdf/pdf.worker.mjs','static/pdf/LICENSE'];
+const dirs=['static/latex/katex/fonts','static/pdf/cmaps','static/pdf/iccs','static/pdf/standard_fonts','static/pdf/wasm'];
 export async function verifyLatexDist(root){
  const assets=new Map();
  async function file(path){const stat=await lstat(join(root,path));if(!stat.isFile()||stat.size<1||stat.size>MAX_ASSET)throw Error('Invalid or oversized LaTeX asset: '+path);assets.set(path,stat.size)}
@@ -15,7 +15,7 @@ export async function verifyLatexDist(root){
  const manifest=JSON.parse(await readFile(join(root,'static/latex/runtime-status.json'),'utf8'));
  if(manifest.schema!==1||manifest.release!==release||manifest.upstreamManifestSha256!=='ad16c58e79097e14a148a913adadca9797f6228b7468426ad18b032193f79198')throw Error('Unexpected TeX runtime manifest');
  for(const name of ['worker.js','busytex.js','xzwasm.js']){const path='static/latex/'+name,meta=manifest.assets?.[name],data=await readFile(join(root,path));if(meta?.bytes!==data.length||meta.sha256!==createHash('sha256').update(data).digest('hex'))throw Error('Runtime asset integrity mismatch: '+path)}
- const html=await readFile(join(root,'latex.html'),'utf8');if(!html.includes('/static/latex/workbench.js'))throw Error('LaTeX page missing workbench entry');
+ const html=await readFile(join(root,'latex.html'),'utf8');if(!html.includes('/static/latex/workbench.js'))throw Error('LaTeX page missing workbench entry');if(!html.includes('/static/latex/katex/katex.min.css'))throw Error('LaTeX page missing KaTeX CSS');
  return {files:assets.size,bytes:[...assets.values()].reduce((a,b)=>a+b,0)};
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(resolve(process.argv[1])).href){const result=await verifyLatexDist(resolve(process.argv[2]||'dist-rh'));console.log('LaTeX static asset verification passed:',JSON.stringify(result))}

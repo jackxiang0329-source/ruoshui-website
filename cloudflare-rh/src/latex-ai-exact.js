@@ -89,35 +89,38 @@ export function parsePolynomial(expression){
  function sum(){let p=product();while(tokens[pos]==='+'||tokens[pos]==='-'){const op=tokens[pos++],q=product();p=pAdd(p,op==='-'?q.map(neg):q)}return p}
  const p=sum();if(pos!==tokens.length)throw Error('表达式存在未解析部分。');return trimPoly(p).map(fmt);
 }
-export function polynomialLatex(coefficients){
- const p=readPoly(coefficients),parts=[];
+function formatPolyRat(p){
+ const parts=[];
  for(let i=p.length-1;i>=0;i--){const [n,d]=p[i];if(n===0n)continue;const mag=abs(n),coef=d===1n?String(mag):'\\frac{'+mag+'}{'+d+'}';const variable=i===0?'':i===1?'x':'x^{'+i+'}';parts.push((n<0n?'-':parts.length?'+':'')+(i>0&&mag===d?'':coef)+variable)}
  return parts.join('')||'0';
 }
+export function polynomialLatex(coefficients){return formatPolyRat(readPoly(coefficients))}
 
-export function calculateExact(task){
+export function calculateExact(task){return calculateExactInternal(task,false)}
+function calculateExactInternal(task,normalized){
+ const readCoefficients=values=>{if(!normalized)return readPoly(values);return trimPoly(values.map(v=>{const [n,d='1']=v.split('/');return rat(BigInt(n),BigInt(d))}))};
  if(!task||typeof task!=='object'||Array.isArray(task))throw Error('计算任务须为JSON对象。');const {op}=task;let result;
  if(Object.hasOwn(task,'expression')){
   if(!['expand','differentiate','integrate','evaluate','definite_integral','sample'].includes(op))throw Error('该运算不支持表达式输入。');
   if(Object.hasOwn(task,'coefficients'))throw Error('表达式与系数只能提供一种。');
   const coefficients=parsePolynomial(task.expression);
-  if(op==='expand')return {engine:'RHMath 本机多项式符号计算 v3',input:task,result:{coefficients,latex:polynomialLatex(coefficients)},scope:'仅核验受支持的有理系数多项式表达式。'};
-  const {expression,...rest}=task;const calculated=calculateExact({...rest,coefficients});return {...calculated,input:task,normalizedCoefficients:coefficients};
+  if(op==='expand')return {engine:'RHMath 本机多项式符号计算 v3',input:task,result:{coefficients,latex:formatPolyRat(coefficients.map(v=>{const [n,d='1']=v.split('/');return rat(BigInt(n),BigInt(d))}))},scope:'仅核验受支持的有理系数多项式表达式。'};
+  const {expression,...rest}=task;const calculated=calculateExactInternal({...rest,coefficients},true);return {...calculated,input:task,normalizedCoefficients:coefficients};
  }
  if(op==='rational'){const a=read(task.a),b=read(task.b);if(!['add','subtract','multiply','divide'].includes(task.operator))throw Error('未知有理数运算。');result=fmt(({add,subtract:(a,b)=>add(a,neg(b)),multiply:mul,divide:div})[task.operator](a,b))}
  else if(op==='determinant')result=fmt(determinant(task.matrix));
  else if(['solve','inverse','rref','rank'].includes(op))result=linearAlgebra(task);
  else if(['definite_integral','sample'].includes(op)){
-  const p=readPoly(task.coefficients);
+  const p=readCoefficients(task.coefficients);
   if(op==='sample')result=samplePoly(task,p);
   else{const q=[zero(),...p.map((v,i)=>div(v,rat(BigInt(i+1))))];result=fmt(add(evaluatePoly(q,read(task.upper)),neg(evaluatePoly(q,read(task.lower)))))}
  }
  else if(op==='expand'){const coefficients=readPoly(task.coefficients).map(fmt);result={coefficients,latex:polynomialLatex(coefficients)}}
  else if(['differentiate','integrate','evaluate'].includes(op)){
   if(!Array.isArray(task.coefficients)||!task.coefficients.length||task.coefficients.length>33)throw Error('多项式须提供1–33个系数，常数项在前。');
-  const p=task.coefficients.map(read);while(p.length>1&&!p.at(-1)[0])p.pop();
+  const p=readCoefficients(task.coefficients);
   if(op==='evaluate'){const x=read(task.x);let v=zero();for(let i=p.length-1;i>=0;i--)v=add(mul(v,x),p[i]);result=fmt(v)}
-  else{const q=op==='differentiate'?(p.length===1?[zero()]:p.slice(1).map((a,i)=>mul(a,rat(BigInt(i+1))))):[zero(),...p.map((a,i)=>div(a,rat(BigInt(i+1))))];result={coefficients:q.map(fmt),latex:polynomialLatex(q.map(fmt))+(op==='integrate'?'+C':''),variable:'x',order:'常数项到最高次',...(op==='integrate'?{constant:'另加任意积分常数 C'}:{})}}
+  else{const q=op==='differentiate'?(p.length===1?[zero()]:p.slice(1).map((a,i)=>mul(a,rat(BigInt(i+1))))):[zero(),...p.map((a,i)=>div(a,rat(BigInt(i+1))))];result={coefficients:q.map(fmt),latex:formatPolyRat(q)+(op==='integrate'?'+C':''),variable:'x',order:'常数项到最高次',...(op==='integrate'?{constant:'另加任意积分常数 C'}:{})}}
  }else throw Error('不支持该计算操作。');
  return {engine:'RHMath 本机精确有理数运算 v2',input:task,result,scope:'仅核验给定表达式，不验证建模、定义域或完整证明。'};
 }
@@ -202,4 +205,16 @@ export function experimentPlotCoordinates(result){
  const bounds=values=>{let lo=Math.min(...values),hi=Math.max(...values);const d=lo===hi?Math.max(Math.abs(lo)*.1,1):(hi-lo)*.08;lo-=d;hi+=d;if(!(hi>lo))throw Error('绘图坐标无法分辨。');return [lo,hi]};
  const [xmin,xmax]=bounds(all.map(p=>p[0])),[ymin,ymax]=bounds(all.map(p=>p[1])),map=([x,y])=>[42+(x-xmin)/(xmax-xmin)*340,172-(y-ymin)/(ymax-ymin)*144],f=fit.map(map);
  return {points:points.map(map),path:'M'+f[0].join(' ')+' L'+f[1].join(' '),xmin,xmax,ymin,ymax,xAxis:null,yAxis:null};
+}
+
+// Automatically summarize the uploaded CSV without inventing a regression pairing.
+export function autoAnalyzeExperimentCsv(raw,prompt=''){
+ const record=analyzeExperimentCsv(raw);
+ const cols=record.result.columns.map(c=>c.name);
+ const wantsFit=/(?:回归|拟合|最小二乘|regression|least.squares|linear.fit)/i.test(prompt)&&!/(?:不要|无需|不必|不需要|不用|禁止)\s*(?:进行|做|计算)?\s*(?:线性)?(?:回归|拟合|最小二乘)/.test(prompt);
+ if(!wantsFit)return {...record,automaticFit:'not requested'};
+ if(cols.length===2){
+  return {...analyzeExperimentCsv(raw,{xColumn:cols[0],yColumn:cols[1]}),automaticFit:'first complete numeric column is x; second is y; verify against user intent'};
+ }
+ return {...record,automaticFit:'not run: requires explicit selection of two numeric columns'};
 }

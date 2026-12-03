@@ -245,3 +245,12 @@ assert.throws(()=>parseExperimentCsv('a,b\n1,2\n3'));
 assert.throws(()=>parseExperimentCsv('a,a\n1,2\n3,4'));
 assert.throws(()=>analyzeExperimentCsv('a,b\n1,2\n1,3',{xColumn:'a',yColumn:'b'}));
 assert.throws(()=>analyzeExperimentCsv('a,b\n1,2\n,3',{xColumn:'a',yColumn:'b'}));
+
+import {autoAnalyzeExperimentCsv} from '../cloudflare-rh/src/latex-ai-exact.js';
+assert.equal(autoAnalyzeExperimentCsv('a,b\n0,1\n1,3','描述统计').result.regression,null);
+assert.equal(autoAnalyzeExperimentCsv('a,b\n0,1\n1,3','线性拟合').result.regression.slope,'2');
+assert.equal(autoAnalyzeExperimentCsv('a,b,c\n0,1,2\n1,3,5','拟合').result.regression,null);
+assert.equal(autoAnalyzeExperimentCsv('a,b\n0,1\n1,3','不要回归').result.regression,null);
+assert.equal(calculateExact({op:'integrate',expression:'x^32'}).result.latex,'\\frac{1}{33}x^{33}+C');
+assert.equal(calculateExact({op:'differentiate',expression:'('+'1'+'0'.repeat(59)+'*x)^2'}).result.coefficients[1],'2'+'0'.repeat(118));
+assert.throws(()=>parseAiProject(JSON.stringify({...good,files:[{path:'main.tex',content:'\\documentclass{article}\\end{document}'}]})));

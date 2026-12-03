@@ -128,7 +128,7 @@ export function parseAiProject(raw,{existing=[],main=null}={}){
  for(const p of out.keys())reservePath(all,p);
  if(out.size>101||[...out.values()].reduce((n,b)=>n+b.byteLength,0)>21*1024*1024)throw Error('合并工程超出工作台限制。');
  const body=out.get(root);
- if(!body||body.byteLength>1024*1024||! /\\documentclass\b/.test(new TextDecoder().decode(body))||! /\\end\s*\{document\}/.test(new TextDecoder().decode(body)))throw Error('主文件必须包含完整 LaTeX 文档。');
+ if(!body||body.byteLength>1024*1024||! /\\documentclass\b/.test(new TextDecoder().decode(body))||! /\\begin\s*\{document\}/.test(new TextDecoder().decode(body))||! /\\end\s*\{document\}/.test(new TextDecoder().decode(body)))throw Error('主文件必须包含完整 LaTeX 文档。');
  return {main:root,entries:[...out],changed,summary:data.summary.slice(0,3000)};
 }
 export async function requestAiProject({endpoint,key,model,messages,protocol='openai',signal,fetcher=fetch,onMetadata=null}){
