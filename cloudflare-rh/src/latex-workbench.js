@@ -1,7 +1,7 @@
 import {aiEndpoint,aiMessages,parseAiProject,requestAiProject,aiRepairable,aiRepairPrompt,aiPublicationRequest,aiTaskPrompt,AI_INPUT_LIMIT,AI_MAX_IMAGES,AI_IMAGE_LIMIT} from './latex-ai-project.js';
 import {readAiAttachment} from './latex-ai-attachments.js';
 import {auditAiPdf} from './latex-ai-pdf-audit.js';
-import {calculateExact,runExactPlan,EXACT_PLAN_PROMPT} from './latex-ai-exact.js';
+import {calculateExact,runExactPlan,plotCoordinates,EXACT_PLAN_PROMPT} from './latex-ai-exact.js';
 import {renderAiReply} from './latex-ai-render.js';
 let aiReplyRaw='',aiExactEvidence='';
 import aiProviderPresets from '../../src/services/deviceApiPresets.json';
@@ -2218,7 +2218,32 @@ $('aiProvider').onchange=()=>{
  $('aiProtocol').value=preset.protocol;$('aiEndpoint').value=preset.endpoint;$('aiModel').value=preset.model||'';$('aiKey').value='';aiHistory=[];aiScope='';$('aiTranscript').textContent='';$('aiTranscript').hidden=true;
  aiNotice('已填入服务地址；请填写实际模型 ID 与 API Key。图像能力须以所选模型为准。');
 };
-$('aiExactRun').onclick=()=>{aiExactEvidence='';$('aiExactInclude').checked=false;try{const raw=$('aiExactInput').value;if(raw.length>12000)throw Error('输入过长');const r=calculateExact(JSON.parse(raw));aiExactEvidence=JSON.stringify(r);$('aiExactOutput').textContent=JSON.stringify(r,null,2)}catch(e){$('aiExactOutput').textContent='计算失败：'+e.message}};
+function showExactPlot(records){
+ const root=$('aiExactPlot');root.replaceChildren();root.hidden=true;
+ const result=records.find(r=>r?.result?.kind==='polynomial-samples')?.result;if(!result)return;
+ try{
+  const p=plotCoordinates(result),ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');svg.setAttribute('viewBox','0 0 400 200');svg.setAttribute('role','img');svg.setAttribute('aria-label','多项式有理数采样折线图');svg.style.width='100%';svg.style.maxWidth='600px';
+  const add=(tag,attrs,body)=>{const el=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))el.setAttribute(k,String(v));if(body!==undefined)el.textContent=body;svg.append(el)};
+  add('rect',{x:42,y:28,width:340,height:144,fill:'none',stroke:'currentColor',opacity:.25});
+  add('line',{x1:42,x2:382,y1:p.xAxis,y2:p.xAxis,stroke:'currentColor',opacity:.5});
+  if(p.yAxis!==null)add('line',{x1:p.yAxis,x2:p.yAxis,y1:28,y2:172,stroke:'currentColor',opacity:.5});
+  add('path',{d:p.path,fill:'none',stroke:'var(--accent)', 'stroke-width':2,'stroke-linejoin':'round'});
+  add('text',{x:42,y:189,fill:'currentColor','font-size':10},Number(p.xmin.toPrecision(5)).toString());
+  add('text',{x:382,y:189,fill:'currentColor','font-size':10,'text-anchor':'end'},Number(p.xmax.toPrecision(5)).toString());
+  add('text',{x:38,y:29,fill:'currentColor','font-size':9,'text-anchor':'end'},Number(p.ymax.toPrecision(4)).toString());
+  add('text',{x:38,y:172,fill:'currentColor','font-size':9,'text-anchor':'end'},Number(p.ymin.toPrecision(4)).toString());
+  const caption=document.createElement('p');caption.className='muted';caption.textContent='精确采样点连线预览；非连续函数的完整证明。';root.append(svg,caption);root.hidden=false;
+ }catch(e){const msg=document.createElement('p');msg.textContent='无法绘图：'+e.message;root.append(msg);root.hidden=false}
+}
+const exactExamples={
+ solve:{op:'solve',matrix:[['2','1'],['1','-1']],rhs:['5','1']},
+ inverse:{op:'inverse',matrix:[['2','1'],['1','1']]},
+ rank:{op:'rank',matrix:[['1','2','3'],['2','4','6']]},
+ sample:{op:'sample',coefficients:['0','-1','0','1'],lower:'-2',upper:'2',samples:33},
+ definite_integral:{op:'definite_integral',coefficients:['0','0','1'],lower:'0',upper:'1'}
+};
+$('aiExactExample').onchange=()=>{const task=exactExamples[$('aiExactExample').value];if(task)$('aiExactInput').value=JSON.stringify(task,null,2)};
+$('aiExactRun').onclick=()=>{aiExactEvidence='';$('aiExactInclude').checked=false;showExactPlot([]);try{const raw=$('aiExactInput').value;if(raw.length>12000)throw Error('输入过长');const r=calculateExact(JSON.parse(raw));aiExactEvidence=JSON.stringify(r);$('aiExactOutput').textContent=JSON.stringify(r,null,2);showExactPlot([r])}catch(e){$('aiExactOutput').textContent='计算失败：'+e.message}};
 $('aiApply').onclick=()=>{if(aiPending&&aiPending===pendingZip&&!$('applyZip').disabled)$('applyZip').click()};
 $('aiCopyReply').onclick=async()=>{try{await navigator.clipboard.writeText(aiReplyRaw);aiNotice('已复制对话回复。')}catch{aiNotice('无法自动复制，请手动选中回复。')}};
 $('aiReplyToPrompt').onclick=()=>{const reply=aiReplyRaw;if(!reply||aiAbort)return;$('aiMode').value='publish';$('aiPrompt').value='请将以下内容整理为专业文档并生成 PDF：\n\n'+reply;$('aiPrompt').focus()};
@@ -2261,7 +2286,7 @@ async function aiCompileWithRepair(config){
  }catch(e){aiNotice(abort.signal.aborted?'已停止自动修复；已应用的修改可在工程历史中撤销。':'自动修复停止：'+(e?.message||String(e)))}
  finally{aiAbort=null;$('aiGenerate').disabled=false;$('aiCancel').disabled=true}
 }
-$('aiClear').onclick=()=>{aiAbort?.abort();aiHistory=[];aiScope='';$('aiKey').value='';$('aiPrompt').value='';$('aiMaterials').value='';aiReplyRaw='';$('aiReply').replaceChildren();$('aiReplyArea').hidden=true;$('aiTranscript').textContent='';$('aiTranscript').hidden=true;if(aiPending&&aiPending===pendingZip)clearZip();aiPending=null;aiNotice('已清空本页 AI 对话和密钥。')};
+$('aiClear').onclick=()=>{aiAbort?.abort();aiHistory=[];aiScope='';$('aiKey').value='';$('aiPrompt').value='';$('aiMaterials').value='';aiExactEvidence='';$('aiExactInclude').checked=false;$('aiExactOutput').textContent='';showExactPlot([]);aiReplyRaw='';$('aiReply').replaceChildren();$('aiReplyArea').hidden=true;$('aiTranscript').textContent='';$('aiTranscript').hidden=true;if(aiPending&&aiPending===pendingZip)clearZip();aiPending=null;aiNotice('已清空本页 AI 对话和密钥。')};
 $('aiCancel').onclick=()=>aiAbort?.abort();
 $('aiGenerate').onclick=async()=>{
  if(aiAbort||active||ioBusy||composingSource||composingChild){aiNotice('请先完成当前编译、导入或编辑。');return}
@@ -2306,7 +2331,7 @@ $('aiGenerate').onclick=async()=>{
    const raw=await requestAiProject({endpoint,key,model,protocol,messages:plan,signal:abort.signal});abort.signal.throwIfAborted();
    const results=runExactPlan(raw);
    if(results.length)add('本机精确计算记录（仅核验所列输入）',JSON.stringify(results));
-   $('aiExactOutput').textContent=results.length?JSON.stringify(results,null,2):'未提出受支持的精确计算任务。';
+   $('aiExactOutput').textContent=results.length?JSON.stringify(results,null,2):'未提出受支持的精确计算任务。';showExactPlot(results);
   }
   const messages=aiMessages(mode==='chat'?prompt:aiPublicationRequest(prompt,style),materials,aiHistory,images,mode);
   aiNotice(mode==='chat'?'正在请求所选模型回答…':'正在请求所选模型生成工程…');

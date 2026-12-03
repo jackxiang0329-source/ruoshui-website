@@ -82,7 +82,7 @@ assert.match(aiPublicationRequest('实验','physics'),/不确定度/);
 assert.match(aiPublicationRequest('演讲','slides'),/Beamer/);
 console.log('RHMath native protocols, generic conversation and publication style regression passed.');
 
-import {calculateExact,runExactPlan} from '../cloudflare-rh/src/latex-ai-exact.js';
+import {calculateExact,runExactPlan,plotCoordinates} from '../cloudflare-rh/src/latex-ai-exact.js';
 assert.equal(calculateExact({op:'rational',operator:'add',a:'1/3',b:'1/6'}).result,'1/2');
 assert.throws(()=>calculateExact({op:'rational',operator:'divide',a:'1',b:'0'}));
 assert.deepEqual(calculateExact({op:'differentiate',coefficients:['1','-2','3/4']}).result.coefficients,['-2','3/2']);
@@ -93,3 +93,23 @@ assert.equal(calculateExact({op:'determinant',matrix:[['1','2'],['2','4']]}).res
 assert.throws(()=>calculateExact({op:'evaluate',coefficients:['alert(1)'],x:'2'}));
 assert.throws(()=>runExactPlan('{"tasks":[1,2,3,4,5,6,7,8,9]}'));
 console.log('RHMath exact arithmetic regression passed.');
+
+const exact=(op,extra)=>calculateExact({op,...extra}).result;
+assert.deepEqual(exact('solve',{matrix:[['2','1'],['1','-1']],rhs:['5','1']}).particular,['2','1']);
+assert.equal(exact('solve',{matrix:[['1','2'],['2','4']],rhs:['3','7']}).kind,'inconsistent');
+const family=exact('solve',{matrix:[['1','2'],['2','4']],rhs:['3','6']});
+assert.equal(family.kind,'infinite');assert.deepEqual(family.particular,['3','0']);assert.deepEqual(family.nullspaceBasis,[['-2','1']]);
+assert.deepEqual(exact('solve',{matrix:[['0','0']],rhs:['0']}).nullspaceBasis,[['1','0'],['0','1']]);
+assert.deepEqual(exact('inverse',{matrix:[['2','1'],['1','1']]}).inverse,[['1','-1'],['-1','2']]);
+assert.equal(exact('inverse',{matrix:[['1','2'],['2','4']]}).kind,'singular');
+assert.equal(exact('rank',{matrix:[['1','2','3'],['2','4','6']]}).rank,1);
+assert.deepEqual(exact('rref',{matrix:[['0','2'],['3','4']]}).rref,[['1','0'],['0','1']]);
+assert.equal(exact('definite_integral',{coefficients:['0','0','1'],lower:'0',upper:'1'}),'1/3');
+assert.equal(exact('definite_integral',{coefficients:['0','0','1'],lower:'1',upper:'0'}),'-1/3');
+const sampled=exact('sample',{coefficients:['0','0','1'],lower:'-1',upper:'1',samples:3});
+assert.deepEqual(sampled.points,[['-1','1'],['0','0'],['1','1']]);
+assert.match(plotCoordinates(sampled).path,/^M/);
+assert.throws(()=>exact('sample',{coefficients:['1'],lower:'2',upper:'1'}));
+assert.throws(()=>exact('sample',{coefficients:['1'],lower:'0',upper:'1',samples:100}));
+assert.throws(()=>exact('solve',{matrix:[['1','2'],['3']],rhs:['1','2']}));
+console.log('RHMath linear algebra, definite integration and polynomial plotting regression passed.');
