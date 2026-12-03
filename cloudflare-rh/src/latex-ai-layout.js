@@ -36,3 +36,27 @@ export function layoutLogReport(log){
  if(limited)findings.push('溢出分析仅基于保留日志，证据不完整');
  return {groups,findings,limited,scope:'日志记录数不等于独立问题数；行号不等于PDF页码。10pt为人工复核阈值，不是TeX标准。'};
 }
+
+// A bounded, deterministic paragraph-linebreaking trial, not a general layout repair.
+// Never alter the mathematical body or silently replace the original PDF.
+export function paragraphLayoutTrial(identity,log){
+ if(!identity||!(identity.files instanceof Map)||identity.files.size||typeof identity.doc!=='string'||!['xelatex','pdflatex'].includes(identity.engine))return null;
+ const report=layoutLogReport(log);
+ if(report.limited||!report.groups.h.count)return null;
+ const source=identity.doc;
+ if(source.length>500000||/\\(?:emergencystretch|sloppy|fussy|input|include|subfile|directlua|catcode|endlinechar)\b/.test(source))return null;
+ if(!/^[ \t]*\\documentclass(?:\[[^\]\r\n]*\])?\{(?:article|report|book|ctexart|ctexrep|ctexbook)\}[ \t]*\r?$/m.test(source))return null;
+ const starts=[...source.matchAll(/^[ \t]*\\begin\{document\}[ \t]*\r?$/gm)];
+ if(starts.length!==1||!source.includes('\\end{document}'))return null;
+ const pos=starts[0].index,eol=source.includes('\r\n')?'\r\n':'\n';
+ return {source:source.slice(0,pos)+'\\setlength{\\emergencystretch}{2em}'+eol+source.slice(pos),rule:'paragraph-emergency-stretch'};
+}
+export function compareLayoutTrial(beforeLog,afterLog,beforeAudit,afterAudit,beforeWarnings=[],afterWarnings=[]){
+ const a=layoutLogReport(beforeLog),b=layoutLogReport(afterLog);
+ if(a.limited||b.limited||!a.groups.h.count||!beforeAudit||!afterAudit)return false;
+ const valid=r=>Number.isSafeInteger(r.totalPages)&&r.totalPages>0&&r.checkedPages===r.totalPages;
+ if(!valid(beforeAudit)||!valid(afterAudit)||beforeAudit.totalPages!==afterAudit.totalPages)return false;
+ if(!Array.isArray(beforeWarnings)||!Array.isArray(afterWarnings)||afterWarnings.some(w=>!beforeWarnings.includes(w)))return false;
+ for(const k of ['h','v'])for(const field of ['count','maxPt','severe'])if(b.groups[k][field]>a.groups[k][field])return false;
+ return b.groups.h.count<a.groups.h.count||b.groups.h.maxPt<a.groups.h.maxPt;
+}
