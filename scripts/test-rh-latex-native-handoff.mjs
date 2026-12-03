@@ -27,6 +27,23 @@ const pdf=enc.encode('%PDF-1.7\n'+' '.repeat(100)+'\n%%EOF\n');
 const meta={...expected,schema:2,status:'compiled',exitCode:0,pdfBytes:pdf.length,versions};
 const result=(r=meta,p=pdf)=>[['result.json',enc.encode(JSON.stringify(r))],['main.log',enc.encode('Output written on main.pdf')],...(p?[['main.pdf',p]]:[])];
 assert.deepEqual(validateNativeResult(result(),expected).pdf,pdf);
+
+const automatic={schema:1,scope:'automatic-pdf-preflight',pdfSha256:await hash(pdf),status:'checked',pages:6,fontRecords:9,embeddedFonts:9,fontsWithoutExplicitUnicodeMap:3,embeddingPassed:true};
+const automaticEntries=(report,p=pdf)=>result({...meta,publicationPreflight:report},p);
+assert.deepEqual(validateNativeResult(automaticEntries(automatic),expected).publicationPreflight,automatic);
+assert.equal(validateNativeResult(result(),expected).publicationPreflight,null);
+const unavailableAutomatic={schema:1,scope:automatic.scope,pdfSha256:automatic.pdfSha256,status:'unavailable',reason:'timeout'};
+assert.deepEqual((await readNativeResult(zipSync(Object.fromEntries(automaticEntries(unavailableAutomatic)),{level:0}),expected)).publicationPreflight,unavailableAutomatic);
+assert.deepEqual((await readNativeResult(zipSync(Object.fromEntries(automaticEntries(automatic)),{level:0}),expected)).publicationPreflight,automatic);
+for(const update of [{pages:0},{pages:10001},{fontRecords:4097},{embeddedFonts:10},{fontsWithoutExplicitUnicodeMap:10},{embeddingPassed:false},{schema:2},{scope:'other'},{pdfSha256:'f'.repeat(64)+'\n'},{extra:1}]){
+ assert.throws(()=>validateNativeResult(automaticEntries({...automatic,...update}),expected),/自动 PDF 预检/);
+}
+assert.throws(()=>validateNativeResult(automaticEntries({...unavailableAutomatic,reason:'unknown'}),expected),/自动 PDF 预检/);
+assert.throws(()=>validateNativeResult(result({...meta,status:'failed',exitCode:2,pdfBytes:0,publicationPreflight:automatic},null),expected),/自动 PDF 预检/);
+await assert.rejects(()=>readNativeResult(zipSync(Object.fromEntries(automaticEntries({...automatic,pdfSha256:'f'.repeat(64)})),{level:0}),expected),/SHA-256/);
+const automaticUnembedded={...automatic,embeddedFonts:8,embeddingPassed:false};
+assert.deepEqual(validateNativeResult(automaticEntries(automaticUnembedded),expected).publicationPreflight,automaticUnembedded);
+
 assert.equal((await readNativeResult(zipSync(Object.fromEntries(result()),{level:0}),expected)).status,'compiled');
 for(const update of [{schema:1},{projectSha256:'0'.repeat(64)},{engine:'pdflatex'},{main:'a.tex'},{pdfBytes:1},{versions:{}},{exitCode:1},{status:'failed'}])assert.throws(()=>validateNativeResult(result({...meta,...update}),expected));
 assert.throws(()=>validateNativeResult(result(meta,enc.encode('not a pdf')),expected));
