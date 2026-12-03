@@ -956,3 +956,12 @@ python3 native_distribution_audit.py --image rhmath-native-2026 > distribution-a
 主站“工程资源补全”复用原按需引用键补全入口，扩展 usepackage/RequirePackage、documentclass/LoadClass、input/include/subfile、bibliography/addbibresource/bibliographystyle、includegraphics 的字面参数。实际工程文件候选优先，按项目根相对路径提供（支持常见中文文件名，不支持空格、动态路径、上级引用或任意 TeX 搜索路径）；include、bibliography、类、宏包及 bst 去除对应后缀，input、addbibresource 和图形保留后缀。图形候选不保证所选引擎可直接处理。常用标准/中文文档类为未核验建议；已导入原生宏包目录的独立 Package ID 为提示，不证明存在同名 sty，不代表当前编译器安装状态，不安装宏包。列表至多 30 项，保留逗号、前置键、原有右括号及后续正文；工程世代、目录导入世代及镜像/数据库指纹参与过期保护。目录不上传，资源扫描不读取二进制内容。引用补全逻辑仍保留。
 
 实际回读 assist blob 9c25316b4464814a3270011c315f4fb74cf019b9，隔离 JS 运行新旧辅助测试合计 73 项断言通过（其中本次新增 23 项），含中文路径、宏包目录分类、根路径拒绝、注释/逐字环境、参数后缀及中途替换。编辑器与工作台去除 import/export 后的静态语法检查、HTML ID 唯一、回调与构建门禁检查通过。未执行完整 Node 构建、真实 DOM 交互及 TeX Live 2026 实编；浏览器验收 47025991724、Pages 部署 47025991705 均 failure，生产上线未确认。
+
+
+### 实际发行树资源索引与补全
+
+管理员在本目录执行 `python3 native_environment.py --image rhmath-native-2026 --resources > resources.json`，使用已存在的审核镜像、离线容器、安装数据库与只读发行树。输出兼容原宏包目录的可选 resources 数组（最多 65536 项、32 MiB；普通目录仍为 8 MiB），记录登记的 ASCII 文件名 .sty/.cls/.bst、发行树相对路径、独立包名、修订号和存在/可读性。非普通文件、越界符号链接、缺失记录均不可读；不索引所有字体、文档、二进制或任意 TeX 文件，不验证内容哈希、kpsewhich 搜索优先级、真实引擎可用性或报告签名。
+
+网页在原宏包目录入口导入 resources.json，逐项校验归属、修订号、路径及重复记录。工程文件优先；有实际索引时仅建议发行树内唯一、可读的文件基名，排除同名歧义与缺失，不再以包 ID 或通用类代替实际索引。原目录仍支持旧提示模式。目录变更和同镜像报告替换均使旧补全候选失效。无自动安装、联网或生产部署行为。
+
+隔离 JavaScript 执行新旧编辑辅助 81 项断言（新增 8 项）、索引解析专项 12 项断言通过，编辑器和工作台去除 import/export 后静态语法检查通过。Python 3.13.5 本机以回读函数片段及合成 TLPDB/真实临时文件树执行 8 项断言，包含存在、缺失、非普通文件、越界链接及重复路径；仓库新增原生测试但未执行完整 worker 测试套件。本机无 Docker，未生成实际 TeX Live 2026 资源报告。原生验收 47026714295、浏览器验收 47026714315、Pages 部署 47026714254 均失败，未确认上线。
