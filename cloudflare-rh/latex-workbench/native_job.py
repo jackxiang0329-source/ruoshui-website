@@ -931,17 +931,33 @@ def needs_final_review(log):
     return not log or bool(FINAL_REVIEW.search(log.decode("utf-8", "replace")))
 
 
-def compile_job(data, main, engine, timeout, versions, root, env, *, internal_seed=None):
+def compile_job(data, main, engine, timeout, versions, root, env, *, internal_seed=None, internal_resume=None):
     # Relative monotonic time only. Startup audit, upload, and ZIP compression
     # are outside this measurement; no timestamps or host paths are exported.
     started = time.monotonic_ns()
     texdist = texdist_path(root, env)
     tlpdb = installed_tlpdb(root, env)
     project = root / "project"
-    project.mkdir()
-    entry = unpack_project(data, project, main)
-    fingerprint = project_fingerprint(project)
-    original_paths = {p.relative_to(project).as_posix() for p in project.rglob('*') if p.is_file()}
+    resume_evidence = None
+    if internal_resume is None:
+        project.mkdir()
+        entry = unpack_project(data, project, main)
+        fingerprint = project_fingerprint(project)
+        original_paths = {p.relative_to(project).as_posix() for p in project.rglob('*') if p.is_file()}
+    else:
+        if internal_seed is not None:
+            raise ValueError("Persistent experiment cannot import auxiliary seeds")
+        from native_resume import resume_sources
+        staged = root / "resume-input"
+        staged.mkdir()
+        try:
+            unpack_project(data, staged, main)
+            fingerprint = project_fingerprint(staged)
+            resume_evidence = resume_sources(project, staged, internal_resume, main, engine)
+        finally:
+            shutil.rmtree(staged)
+        entry = project / main
+        original_paths = set(internal_resume)
     texmf_count = configure_project_texmf(project, env)
     spec = read_build_spec(project)
     verify_environment_lock(spec, tlpdb)
@@ -1145,6 +1161,8 @@ def compile_job(data, main, engine, timeout, versions, root, env, *, internal_se
               "note": "Native compilation only; visual layout and mathematical correctness are not certified."}
     if publication is not None:
         result["publicationPreflight"] = publication
+    if resume_evidence is not None:
+        result["experimentalResume"] = resume_evidence
     if internal_seed is not None:
         from native_seed import seed_fingerprint
         result["experimentalSeed"] = {"files": len(internal_seed),
@@ -1274,6 +1292,7 @@ def main():
     mode.add_argument("--package-catalog", action="store_true")
     mode.add_argument("--audit-package", action="append", metavar="PACKAGE", help="Offline selected distribution runfile audit")
     mode.add_argument("--compare-incremental", action="store_true", help="Administrator-only cold/warm/cold experiment")
+    mode.add_argument("--compare-persistent", action="store_true", help="Administrator-only same-workspace comparison")
     parser.add_argument("--incremental-seed-policy", choices=("full", "prefix-only"), help="Experimental auxiliary selection policy")
     parser.add_argument("--incremental-repeats", type=int, choices=range(1, 4), help="Experimental alternating warm/cold trials, maximum three")
     mode.add_argument("--sync-query", action="store_true", help="Administrator-only native SyncTeX query on a result ZIP")
@@ -1334,6 +1353,11 @@ def main():
         data = sys.stdin.buffer.read(MAX_ARCHIVE + 1)
         if len(data) > MAX_ARCHIVE:
             raise ValueError("Compressed ZIP exceeds 100 MiB")
+        if args.compare_persistent:
+            from native_incremental import compare_persistent
+            report = compare_persistent(data, args.main, args.engine, args.timeout, versions, root, Path(cache))
+            sys.stdout.buffer.write(json.dumps(report, ensure_ascii=False, indent=2).encode("utf-8"))
+            return
         if args.compare_incremental:
             from native_incremental import compare_incremental
             report = compare_incremental(data, args.main, args.engine, args.timeout,
