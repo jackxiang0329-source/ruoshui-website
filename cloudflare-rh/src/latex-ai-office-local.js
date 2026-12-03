@@ -2,6 +2,7 @@
 // No model-supplied XML, macros, external relationships or executable code.
 import {zipSync,strToU8,unzipSync,strFromU8} from 'fflate';
 import {presentationParts} from './latex-ai-office-pptx.js';
+import {latexToOmml} from './latex-ai-office-math.js';
 const W='http://schemas.openxmlformats.org/wordprocessingml/2006/main',M='http://schemas.openxmlformats.org/officeDocument/2006/math',S='http://schemas.openxmlformats.org/spreadsheetml/2006/main',R='http://schemas.openxmlformats.org/officeDocument/2006/relationships',P='http://schemas.openxmlformats.org/package/2006/relationships',C='http://schemas.openxmlformats.org/package/2006/content-types';
 const xml='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
 function shape(v,required,optional=[]){if(!v||typeof v!=='object'||Array.isArray(v)||required.some(k=>!Object.hasOwn(v,k))||Object.keys(v).some(k=>!required.includes(k)&&!optional.includes(k)))throw Error('Office 文稿字段无效。')}
@@ -35,7 +36,7 @@ function word(spec){
  if(spec.toc)body+=wp(wtext('目录'),'Title')+wp('<w:fldSimple w:instr=" TOC \\o &quot;1-1&quot; \\h \\z \\u "><w:r><w:t>请在 Word 中更新目录字段</w:t></w:r></w:fldSimple>');
  for(const b of arr(spec.blocks,1,150)){
   if(b?.kind==='paragraph'||b?.kind==='heading'){shape(b,['kind','text']);body+=wp(wtext(txt(b.text)),b.kind==='heading'?'Heading1':'')}
-  else if(b?.kind==='equation'){shape(b,['kind','math']);body+=wp('<m:oMath>'+mathNode(b.math)+'</m:oMath>')}
+  else if(b?.kind==='equation'){if(Object.hasOwn(b,'latex')){shape(b,['kind','latex']);body+=wp(latexToOmml(b.latex))}else{shape(b,['kind','math']);body+=wp('<m:oMath>'+mathNode(b.math)+'</m:oMath>')}}
   else if(b?.kind==='table'){
    shape(b,['kind','rows']);const rows=arr(b.rows,2,50),width=arr(rows[0],1,8).length;
    body+='<w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/><w:tblBorders>'+['top','left','bottom','right','insideH','insideV'].map(k=>'<w:'+k+' w:val="single" w:sz="4" w:color="D4DEE5"/>').join('')+'</w:tblBorders></w:tblPr><w:tblGrid>'+Array.from({length:width},()=>'<w:gridCol w:w="'+Math.floor(9000/width)+'"/>').join('')+'</w:tblGrid>'+rows.map((row,i)=>'<w:tr>'+(i===0?'<w:trPr><w:tblHeader/></w:trPr>':'')+arr(row,width,width).map(v=>'<w:tc><w:tcPr><w:tcW w:w="'+Math.floor(9000/width)+'" w:type="dxa"/>'+(i===0?'<w:shd w:fill="E5EEF4"/>':'')+'</w:tcPr>'+wp(wtext(txt(v,250)))+'</w:tc>').join('')+'</w:tr>').join('')+'</w:tbl>';
