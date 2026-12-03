@@ -163,6 +163,18 @@ function validateGraphicsEvidence(rows,expected,success){
   return {tool:row.tool,output:row.output};
  });
 }
+export function validateAutomaticPublication(r,hasPdf){
+ if(r===undefined)return null;
+ if(!hasPdf||!r||r.schema!==1||r.scope!=='automatic-pdf-preflight'||typeof r.pdfSha256!=='string'||r.pdfSha256.length!==64||!/^[a-f0-9]{64}$/.test(r.pdfSha256))throw Error('原生自动 PDF 预检身份无效。');
+ const base={schema:1,scope:r.scope,pdfSha256:r.pdfSha256};
+ if(r.status==='unavailable'){
+  if(Object.keys(r).length!==5||!['timeout','tool-unavailable','invalid-output'].includes(r.reason))throw Error('原生自动 PDF 预检失败状态无效。');
+  return {...base,status:r.status,reason:r.reason};
+ }
+ const count=(n,min,max)=>Number.isSafeInteger(n)&&n>=min&&n<=max;
+ if(r.status!=='checked'||Object.keys(r).length!==9||!count(r.pages,1,10000)||!count(r.fontRecords,0,4096)||!count(r.embeddedFonts,0,r.fontRecords)||!count(r.fontsWithoutExplicitUnicodeMap,0,r.fontRecords)||r.embeddingPassed!==(r.fontRecords>0&&r.embeddedFonts===r.fontRecords))throw Error('原生自动 PDF 预检计数或状态无效。');
+ return {...base,status:r.status,pages:r.pages,fontRecords:r.fontRecords,embeddedFonts:r.embeddedFonts,fontsWithoutExplicitUnicodeMap:r.fontsWithoutExplicitUnicodeMap,embeddingPassed:r.embeddingPassed};
+}
 export function validateNativeResult(entries,expected){
  const files=new Map(entries),metadata=files.get('result.json');
  if(files.size!==entries.length||!metadata)throw Error('原生结果缺少清单或存在重名。');
@@ -203,8 +215,9 @@ export function validateNativeResult(entries,expected){
  if(expected.tlpdbSha256!==undefined&&(dependencies?.packageInventory?.status!=='available'||dependencies.packageInventory.tlpdbSha256!==nativeEnvironmentLock(expected.tlpdbSha256)))throw Error('原生结果的 TeX Live 环境与锁定指纹不一致。');
  if(r.status==='compiled'&&dependencies?.fontDiagnostics&&['missingGlyphs','fontErrors','substitutions'].some(k=>dependencies.fontDiagnostics[k]>0))throw Error('原生字体诊断与成功状态矛盾。');
  const timing=validateNativeTiming(r.timing);
+ const publicationPreflight=validateAutomaticPublication(r.publicationPreflight,!!pdf);
  const text=name=>new TextDecoder().decode(files.get(name)||new Uint8Array());
- return {status:r.status,exitCode:r.exitCode,timing,classicPipelineVerified:r.classicPipelineVerified===true,fileReadPolicy:r.fileReadPolicy??null,mintedEnabled:r.mintedEnabled===true,mintedVerified:r.mintedVerified===true,indexMode:r.indexMode??null,xindyVerified:r.xindyVerified===true,glossariesEnabled:r.glossariesEnabled===true,glossariesVerified:r.glossariesVerified===true,glossaryRuns:r.glossaryRuns??null,graphicsPrebuild,pdf:pdf||null,log:text('main.log'),buildLog:text('build.log'),hasSync:!!sync,sync:sync||null,auxiliary:auxiliary||null,auxiliaryInfo:info||null,dependencies};
+ return {status:r.status,exitCode:r.exitCode,timing,publicationPreflight,classicPipelineVerified:r.classicPipelineVerified===true,fileReadPolicy:r.fileReadPolicy??null,mintedEnabled:r.mintedEnabled===true,mintedVerified:r.mintedVerified===true,indexMode:r.indexMode??null,xindyVerified:r.xindyVerified===true,glossariesEnabled:r.glossariesEnabled===true,glossariesVerified:r.glossariesVerified===true,glossaryRuns:r.glossaryRuns??null,graphicsPrebuild,pdf:pdf||null,log:text('main.log'),buildLog:text('build.log'),hasSync:!!sync,sync:sync||null,auxiliary:auxiliary||null,auxiliaryInfo:info||null,dependencies};
 }
 export async function readNativeResult(bytes,expected){
  const archive=inspectArchive(bytes,{maxArchive:124*MiB,maxBytes:122*MiB+65536,maxFiles:7,pathOf:name=>{
@@ -212,6 +225,7 @@ export async function readNativeResult(bytes,expected){
  }});
  for(const e of archive)if(e.size>limits.get(e.name))throw Error('原生结果文件超限：'+e.name);
  const result=validateNativeResult(await extractArchive(archive),expected);
+ if(result.publicationPreflight)await matchNativePublicationAudit(result.publicationPreflight,result.pdf);
  if(result.auxiliary){
   const nested=inspectArchive(result.auxiliary,{maxArchive:9*MiB,maxBytes:8*MiB,maxFiles:256,pathOf:name=>{
    if(!name||name.startsWith('/')||name.normalize('NFC')!==name||/[\x00-\x1f\x7f\\:*?"<>|]/.test(name)||encoder.encode(name).length>512||name.split('/').length>20||name.split('/').some(p=>!p||p==='.'||p==='..'||/[. ]$/.test(p)||encoder.encode(p).length>240)||!/\.(?:aux|toc|lof|lot|out|bbl|bcf|idx|ind|ilg|blg|fls|fdb_latexmk|glo|gls|glg|acn|acr|alg|ist|xdy|run\.xml)$/i.test(name))throw Error('不支持的原生辅助文件路径。');
