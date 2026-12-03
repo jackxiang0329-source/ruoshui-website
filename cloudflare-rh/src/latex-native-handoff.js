@@ -474,13 +474,13 @@ export async function sendPrivateChunks(request,archive,meta,signal,{resume=fals
  }
  await call('upload-commit');
 }
-export async function probePrivateNative(origin,fetcher,signal){
+export async function probePrivateNative(origin,fetcher,signal,requireReadySync=false){
  if(!privateNativeOrigin(origin))return false;
  try{
   const r=await fetcher(origin+'/rhmath-private-native/health',{cache:'no-store',credentials:'omit',redirect:'error',signal});
   if(!r.ok||!/^application\/json(?:;|$)/i.test(r.headers.get('Content-Type')||''))return false;
   const t=await r.text();if(t.length>1024)return false;
-  const x=JSON.parse(t);return x.protocol===1&&x.mode==='private-operator'&&x.release==='2026';
+  const x=JSON.parse(t);return x.protocol===1&&x.mode==='private-operator'&&x.release==='2026'&&(!requireReadySync||x.readySyncQuery===1);
  }catch{return false}
 }
 export async function privateNativeCacheIdentity(origin,fetcher,token,signal){
