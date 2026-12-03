@@ -391,6 +391,43 @@ assert.equal(searchNativePackages(pkgLarge,'probe','',100).rows.length,50);
 for(const bad of [{...pkgFixture,packages:[pkg('amsmath',1)]},{...pkgFixture,packages:[...pkgFixture.packages,pkg('amsmath',2)]},{...pkgFixture,packages:[...pkgFixture.packages,pkg('../invalid',1)]},{...pkgFixture,packages:[...pkgFixture.packages,pkg('bad',-1)]},{...pkgFixture,tlpdbSha256:'bad'}])assert.throws(()=>loadPkg(bad),/宏包/);
 console.log('Native installed package catalog and revision comparison passed.');
 
+const {parseNativePackageFileAudit,matchNativePackageFileAudit}=await import('../cloudflare-rh/src/latex-native-handoff.js');
+const auditImage='sha256:'+'b'.repeat(64),auditHash='c'.repeat(64);
+const auditCatalog={imageId:auditImage,tlpdbSha256:auditHash,packages:['alpha','beta','gamma','delta'].map(name=>({name,revision:7,category:'Package'}))};
+const auditZero={missing:0,outside:0,nonregular:0,unreadable:0};
+const auditBase={name:'alpha',revision:7,distributionRunfiles:2,otherRunfiles:0,present:2,omitted:0,problems:auditZero,examples:[],status:'present'};
+const auditIssue={...auditBase,name:'beta',present:0,problems:{...auditZero,missing:1,unreadable:1},examples:[{path:'tex/latex/beta/beta.sty',reason:'missing'}],omitted:1,status:'issues'};
+const auditOther={...auditBase,name:'gamma',otherRunfiles:1};
+const auditNone={...auditBase,name:'delta',distributionRunfiles:0,present:0,status:'not-covered'};
+const auditFixture={schema:1,release:'2026',scope:'distribution-runfile-presence',imageId:auditImage,tlpdbSha256:auditHash,packages:[auditIssue,auditBase,auditOther,auditNone]};
+const parseAudit=r=>parseNativePackageFileAudit(enc.encode(JSON.stringify(r)));
+const auditParsed=parseAudit(auditFixture);
+assert.deepEqual(auditParsed.packages.map(p=>p.name),['alpha','beta','delta','gamma']);
+const auditMatched=matchNativePackageFileAudit(auditParsed,auditCatalog);
+assert.equal(auditMatched.status,'matched');
+assert.deepEqual(auditMatched.counts,{present:1,issues:1,uncovered:2});
+assert.deepEqual(auditMatched.rows.map(r=>r.coverage),['present','issues','uncovered','uncovered']);
+assert.equal(matchNativePackageFileAudit(null,auditCatalog).status,'empty');
+assert.equal(matchNativePackageFileAudit(auditParsed,null).status,'catalog-required');
+for(const changed of [{imageId:'sha256:'+'f'.repeat(64)},{tlpdbSha256:'f'.repeat(64)}]){
+ const mismatch=matchNativePackageFileAudit(auditParsed,{...auditCatalog,...changed});
+ assert.equal(mismatch.status,'different-environment');assert.deepEqual(mismatch.rows,[]);
+}
+for(const packages of [auditCatalog.packages.slice(1),auditCatalog.packages.map(p=>p.name==='alpha'?{...p,revision:8}:p),auditCatalog.packages.map(p=>p.name==='alpha'?{...p,category:'Collection'}:p)]){
+ assert.equal(matchNativePackageFileAudit(auditParsed,{...auditCatalog,packages}).status,'catalog-conflict');
+}
+for(const changed of [{release:'2025'},{scope:'all-files'},{imageId:auditImage+'\n'},{tlpdbSha256:auditHash+'\n'},{packages:[]},{packages:[auditBase,auditBase]},{packages:Array.from({length:33},(_,i)=>({...auditBase,name:'p'+i}))}]){
+ assert.throws(()=>parseAudit({...auditFixture,...changed}),/宏包文件审计/);
+}
+for(const changed of [{revision:-1},{name:'alpha\n'},{status:'issues'},{present:3},{distributionRunfiles:20001,present:20001},{otherRunfiles:20001},{omitted:1},{problems:{...auditZero,other:1}}]){
+ assert.throws(()=>parseAudit({...auditFixture,packages:[{...auditBase,...changed}]}),/宏包文件审计/);
+}
+for(const examples of [[{path:'../secret',reason:'missing'}],[{path:'/secret',reason:'missing'}],[{path:'a',reason:'outside'}],[{path:'a',reason:'missing'},{path:'b',reason:'missing'}],[{path:'a',reason:'missing'},{path:'a',reason:'unreadable'}]]){
+ assert.throws(()=>parseAudit({...auditFixture,packages:[{...auditIssue,examples,omitted:2-examples.length}]}),/宏包文件审计/);
+}
+assert.throws(()=>parseNativePackageFileAudit(new Uint8Array(1024*1024+1)),/1 MiB/);
+
+
 
 const {prepareNativeArchive}=await import('../cloudflare-rh/src/latex-native-handoff.js');
 const largeEntries=[['main.tex',enc.encode('\\documentclass{article}\\begin{document}Test\\end{document}')],...Array.from({length:150},(_,i)=>['chapters/chapter'+i+'.tex',enc.encode('Chapter '+i)])];
