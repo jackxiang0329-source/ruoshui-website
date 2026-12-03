@@ -1152,3 +1152,16 @@ python cloudflare-rh/latex-workbench/test_office_advanced.py
 浏览器原生 DOCX、XLSX、PPTX 在封装前新增固定 OOXML 部件核验：内容类型、唯一主文档关系、内部目标路径、关系标识、孤立部件、外部关系及嵌入工作簿类型。封装后继续逐字节重读对照。用户可独立下载 `office-delivery.json` 或包含成果及清单的 ZIP；清单记录各文件 SHA-256、字节数、部件数、关系数、资料/计算待复核计数，不导出原始提示词、密钥、会话历史或计算私有输入。视觉、Office 客户端、数学内容未验收时显式标记 not-verified，不将结构验证冒充终审。
 
 本轮实际回读仓库模块并执行 Office 本机专项84条、科研统计与视觉诊断专项62条断言，全部通过；原生透视工作簿固定样例的13个部件、8条关系通过结构核验。测试使用压缩与摘要替身，未运行锁定依赖的真实全量浏览器打包或新的 LibreOffice 渲染；完整构建及生产部署仍待验收。正式长期开发需求见 [RHMath 开发总需求](../../docs/RHMATH-REQUIREMENTS.zh-CN.md)。
+
+
+### 独立视觉报告与网页交付清单关联
+
+从仓库根目录对**受信任的本地生成文件**运行（需 LibreOffice、PyMuPDF、python-pptx 与 Node）：
+
+```sh
+python cloudflare-rh/latex-workbench/office_visual_audit.py document.pptx --candidate-dir ./review > office-visual.json
+```
+
+DOCX/XLSX 同样支持独立报告（无自动试修）。工具先读取最多8 MiB的原件字节快照，按实际渲染的同一快照计算 SHA-256；PPTX 通过有限边缘试修后才另存候选，报告记录候选字节数及摘要。网页成果区的“导入独立视觉报告（可选）”仅在本机读取 JSON，核对本次成果的格式、字节数、SHA-256、页数及像素指标，并将允许的字段合并到交付清单；其他版本报告被拒绝，重复导入同格式报告替换其记录，不保留候选绝对路径或任意附加字段。网页不上传原件、不要求额外 API Key，也不把外部报告视为经认证的视觉终审；候选文件本身未由网页读取或验收，原始成果不自动替换。该链路目前仍需要管理员或用户主动运行离线渲染与导入，尚不是网页自动调用 LibreOffice。
+
+本轮按 [RHMath 长期开发需求](../../docs/RHMATH-REQUIREMENTS.zh-CN.md) 推进。80 条科研统计、版式与视觉报告断言通过（其中新增18条）；实际回读 Git Blob 0ea4acd778f2fa1dab647ed78d64b595539c6d24、1f67ade5f58f18819d684bc97780de3739e9785b、b3311590fbebd98df4964223af41a25386b746f0 三份脚本，逐一核对字节摘要后在本机执行真实 LibreOffice 渲染与试修：固定单页 PPTX 边缘墨迹比例由3.33%降为0%，原件未修改、候选独立摘要、渲染文本指纹一致；实际报告经仓库新版导入模块核验通过，仍标记来源未认证和视觉未独立终审。未运行包含全部前端依赖的完整高级验收脚本。最近可核实的构建/部署失败，日志接口返回404 BlobNotFound，不能认定生产已上线。
