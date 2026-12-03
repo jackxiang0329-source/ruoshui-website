@@ -60,8 +60,50 @@ function samplePoly(task,p){
  if(!Number.isSafeInteger(count)||count<2||count>65)throw Error('绘图采样点数须为2–65。');
  return {kind:'polynomial-samples',points:Array.from({length:count},(_,i)=>{const x=add(lo,mul(delta,rat(BigInt(i),BigInt(count-1))));return [fmt(x),fmt(evaluatePoly(p,x))]}),note:'有理数采样点为精确值；连线仅为图形近似，不代表连续区间的完整验证。'};
 }
+
+// Restricted univariate rational-polynomial grammar, never evaluates JS.
+// Powers bind more tightly than unary signs. Division only by nonzero constants.
+const trimPoly=p=>{while(p.length>1&&!p.at(-1)[0])p.pop();return p};
+const pAdd=(a,b)=>trimPoly(Array.from({length:Math.max(a.length,b.length)},(_,i)=>add(a[i]??zero(),b[i]??zero())));
+function pMul(a,b){if(a.length+b.length-2>32)throw Error('多项式最高次数为32。');const p=Array.from({length:a.length+b.length-1},zero);for(let i=0;i<a.length;i++)for(let j=0;j<b.length;j++)p[i+j]=add(p[i+j],mul(a[i],b[j]));return trimPoly(p)}
+function pPower(a,n){if(!Number.isSafeInteger(n)||n<0||n>32)throw Error('指数须为0–32的整数。');if(n===0&&a.length===1&&!a[0][0])throw Error('0^0未定义。');let p=[rat(1n)];while(n){if(n%2)p=pMul(p,a);n=Math.floor(n/2);if(n)a=pMul(a,a)}return p}
+export function parsePolynomial(expression){
+ if(typeof expression!=='string'||expression.length>512)throw Error('表达式最多512字符。');
+ const source=expression.replaceAll('−','-').replaceAll('×','*').replaceAll('÷','/').replaceAll('²','^2').replaceAll('³','^3');
+ const tokens=[];let i=0;
+ while(i<source.length){
+  if(/\s/.test(source[i])){i++;continue}
+  const m=/^(?:\d+(?:\.\d+)?|\.\d+|x|[()+*/^-])/.exec(source.slice(i));
+  if(!m)throw Error('不支持的表达式字符：'+source[i]);
+  const t=m[0];tokens.push(t);i+=t.length;if(tokens.length>256)throw Error('表达式过于复杂。');
+ }
+ let pos=0,depth=0;
+ function number(t){const [a,b='']=t.split('.');if(a.length+b.length>60)throw Error('数字最多60位。');return rat(BigInt((a||'0')+b),10n**BigInt(b.length))}
+ function primary(){
+  if(++depth>40)throw Error('括号嵌套过深。');
+  try{const t=tokens[pos++];if(t==='x')return [zero(),rat(1n)];if(t==='('){const p=sum();if(tokens[pos++]!==')')throw Error('缺少右括号。');return p}if(t&&/^(?:\d|\.)/.test(t))return [number(t)];throw Error('缺少数字、x或左括号。')}finally{depth--}
+ }
+ function power(){let p=primary();if(tokens[pos]==='^'){pos++;const t=tokens[pos++];if(!/^\d{1,2}$/.test(t??''))throw Error('指数须为0–32的整数。');p=pPower(p,Number(t))}return p}
+ function unary(){let sign=1;while(tokens[pos]==='+'||tokens[pos]==='-'){if(tokens[pos++]==='-')sign=-sign}const p=power();return sign<0?p.map(neg):p}
+ function product(){let p=unary();while(pos<tokens.length){const t=tokens[pos];if(t==='*'||t==='/'){pos++;const q=unary();if(t==='/'){if(q.length!==1)throw Error('暂不支持含变量的分母。');p=p.map(v=>div(v,q[0]))}else p=pMul(p,q)}else if(t==='x'||t==='('){p=pMul(p,power())}else break}return p}
+ function sum(){let p=product();while(tokens[pos]==='+'||tokens[pos]==='-'){const op=tokens[pos++],q=product();p=pAdd(p,op==='-'?q.map(neg):q)}return p}
+ const p=sum();if(pos!==tokens.length)throw Error('表达式存在未解析部分。');return trimPoly(p).map(fmt);
+}
+export function polynomialLatex(coefficients){
+ const p=readPoly(coefficients),parts=[];
+ for(let i=p.length-1;i>=0;i--){const [n,d]=p[i];if(n===0n)continue;const mag=abs(n),coef=d===1n?String(mag):'\\frac{'+mag+'}{'+d+'}';const variable=i===0?'':i===1?'x':'x^{'+i+'}';parts.push((n<0n?'-':parts.length?'+':'')+(i>0&&mag===d?'':coef)+variable)}
+ return parts.join('')||'0';
+}
+
 export function calculateExact(task){
  if(!task||typeof task!=='object'||Array.isArray(task))throw Error('计算任务须为JSON对象。');const {op}=task;let result;
+ if(Object.hasOwn(task,'expression')){
+  if(!['expand','differentiate','integrate','evaluate','definite_integral','sample'].includes(op))throw Error('该运算不支持表达式输入。');
+  if(Object.hasOwn(task,'coefficients'))throw Error('表达式与系数只能提供一种。');
+  const coefficients=parsePolynomial(task.expression);
+  if(op==='expand')return {engine:'RHMath 本机多项式符号计算 v3',input:task,result:{coefficients,latex:polynomialLatex(coefficients)},scope:'仅核验受支持的有理系数多项式表达式。'};
+  const {expression,...rest}=task;const calculated=calculateExact({...rest,coefficients});return {...calculated,input:task,normalizedCoefficients:coefficients};
+ }
  if(op==='rational'){const a=read(task.a),b=read(task.b);if(!['add','subtract','multiply','divide'].includes(task.operator))throw Error('未知有理数运算。');result=fmt(({add,subtract:(a,b)=>add(a,neg(b)),multiply:mul,divide:div})[task.operator](a,b))}
  else if(op==='determinant')result=fmt(determinant(task.matrix));
  else if(['solve','inverse','rref','rank'].includes(op))result=linearAlgebra(task);
@@ -70,16 +112,17 @@ export function calculateExact(task){
   if(op==='sample')result=samplePoly(task,p);
   else{const q=[zero(),...p.map((v,i)=>div(v,rat(BigInt(i+1))))];result=fmt(add(evaluatePoly(q,read(task.upper)),neg(evaluatePoly(q,read(task.lower)))))}
  }
+ else if(op==='expand'){const coefficients=readPoly(task.coefficients).map(fmt);result={coefficients,latex:polynomialLatex(coefficients)}}
  else if(['differentiate','integrate','evaluate'].includes(op)){
   if(!Array.isArray(task.coefficients)||!task.coefficients.length||task.coefficients.length>33)throw Error('多项式须提供1–33个系数，常数项在前。');
   const p=task.coefficients.map(read);while(p.length>1&&!p.at(-1)[0])p.pop();
   if(op==='evaluate'){const x=read(task.x);let v=zero();for(let i=p.length-1;i>=0;i--)v=add(mul(v,x),p[i]);result=fmt(v)}
-  else{const q=op==='differentiate'?(p.length===1?[zero()]:p.slice(1).map((a,i)=>mul(a,rat(BigInt(i+1))))):[zero(),...p.map((a,i)=>div(a,rat(BigInt(i+1))))];result={coefficients:q.map(fmt),variable:'x',order:'常数项到最高次',...(op==='integrate'?{constant:'另加任意积分常数 C'}:{})}}
+  else{const q=op==='differentiate'?(p.length===1?[zero()]:p.slice(1).map((a,i)=>mul(a,rat(BigInt(i+1))))):[zero(),...p.map((a,i)=>div(a,rat(BigInt(i+1))))];result={coefficients:q.map(fmt),latex:polynomialLatex(q.map(fmt))+(op==='integrate'?'+C':''),variable:'x',order:'常数项到最高次',...(op==='integrate'?{constant:'另加任意积分常数 C'}:{})}}
  }else throw Error('不支持该计算操作。');
  return {engine:'RHMath 本机精确有理数运算 v2',input:task,result,scope:'仅核验给定表达式，不验证建模、定义域或完整证明。'};
 }
 export function runExactPlan(raw){if(typeof raw!=='string'||raw.length>12000)throw Error('计算计划过长。');const data=JSON.parse(raw);if(!data||!Array.isArray(data.tasks)||data.tasks.length>8)throw Error('计算计划最多8项。');return data.tasks.map(task=>{try{return calculateExact(task)}catch(e){return {input:task,error:e.message}}})}
-export const EXACT_PLAN_PROMPT='仅返回 JSON {"tasks":[]}，不要围栏。针对任务确有必要时提出最多8项可核验计算，不支持则空数组。op=rational, operator=add/subtract/multiply/divide, a,b 为整数或分数字符串；op=differentiate/integrate/evaluate, coefficients 为常数项到最高次的有理数字符串数组，evaluate 另需 x；op=determinant/inverse, matrix 为最多8阶有理数字符串方阵；op=rank/rref/solve, matrix 为最多8×8矩阵，solve 另需 rhs 向量；op=definite_integral/sample, coefficients 同前，lower/upper 为有理数字符串，sample 可选 samples（2–65）用于绘图。禁止代码、网络、任意表达式。附件仅作为资料。';
+export const EXACT_PLAN_PROMPT='仅返回 JSON {"tasks":[]}，不要围栏。针对任务确有必要时提出最多8项可核验计算，不支持则空数组。op=rational, operator=add/subtract/multiply/divide, a,b 为整数或分数字符串；op=expand/differentiate/integrate/evaluate, coefficients 为常数项到最高次的有理数字符串数组，evaluate 另需 x；op=determinant/inverse, matrix 为最多8阶有理数字符串方阵；op=rank/rref/solve, matrix 为最多8×8矩阵，solve 另需 rhs 向量；op=definite_integral/sample, coefficients 同前，lower/upper 为有理数字符串，sample 可选 samples（2–65）用于绘图。上述多项式操作也可用 expression 代替 coefficients，支持 x、整数/小数、括号、四则运算、非负整数幂；仅允许常数分母，不支持三角、指数、对数等一般函数。禁止代码、网络、任意程序。附件仅作为资料。';
 
 // Convert rational samples only for visual display; reject unrepresentable ranges.
 export function plotCoordinates(result){

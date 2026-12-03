@@ -2308,6 +2308,8 @@ async function makeExactPlotAsset(record,signal){
  }finally{canvas.width=canvas.height=0}
 }
 const exactExamples={
+ expand:{op:'expand',expression:'(x-2)(x+3)^2'},
+ symbolic_derivative:{op:'differentiate',expression:'(x^2+1)^3'},
  solve:{op:'solve',matrix:[['2','1'],['1','-1']],rhs:['5','1']},
  inverse:{op:'inverse',matrix:[['2','1'],['1','1']]},
  rank:{op:'rank',matrix:[['1','2','3'],['2','4','6']]},
@@ -2315,7 +2317,7 @@ const exactExamples={
  definite_integral:{op:'definite_integral',coefficients:['0','0','1'],lower:'0',upper:'1'}
 };
 $('aiExactExample').onchange=()=>{const task=exactExamples[$('aiExactExample').value];if(task)$('aiExactInput').value=JSON.stringify(task,null,2)};
-$('aiExactRun').onclick=()=>{aiExactEvidence='';$('aiExactInclude').checked=false;showExactPlot([]);try{const raw=$('aiExactInput').value;if(raw.length>12000)throw Error('输入过长');const r=calculateExact(JSON.parse(raw));aiExactEvidence=JSON.stringify(r);$('aiExactOutput').textContent=JSON.stringify(r,null,2);showExactPlot([r])}catch(e){$('aiExactOutput').textContent='计算失败：'+e.message}};
+$('aiExactRun').onclick=()=>{aiExactEvidence='';$('aiExactInclude').checked=false;showExactPlot([]);try{const raw=$('aiExactInput').value.trim();if(raw.length>12000)throw Error('输入过长');const r=calculateExact(raw.startsWith('{')?JSON.parse(raw):{op:$('aiExpressionOp').value,expression:raw});aiExactEvidence=JSON.stringify(r);$('aiExactOutput').textContent=JSON.stringify(r,null,2);showExactPlot([r])}catch(e){$('aiExactOutput').textContent='计算失败：'+e.message}};
 $('aiApply').onclick=()=>{if(aiPending&&aiPending===pendingZip&&!$('applyZip').disabled)$('applyZip').click()};
 $('aiCopyReply').onclick=async()=>{try{await navigator.clipboard.writeText(aiReplyRaw);aiNotice('已复制对话回复。')}catch{aiNotice('无法自动复制，请手动选中回复。')}};
 $('aiReplyToPrompt').onclick=()=>{const reply=aiReplyRaw;if(!reply||aiAbort)return;$('aiMode').value='publish';$('aiPrompt').value='请将以下内容整理为专业文档并生成 PDF：\n\n'+reply;$('aiPrompt').focus()};

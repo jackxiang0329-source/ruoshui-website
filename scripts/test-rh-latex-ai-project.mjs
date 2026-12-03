@@ -82,7 +82,7 @@ assert.match(aiPublicationRequest('实验','physics'),/不确定度/);
 assert.match(aiPublicationRequest('演讲','slides'),/Beamer/);
 console.log('RHMath native protocols, generic conversation and publication style regression passed.');
 
-import {calculateExact,runExactPlan,plotCoordinates,plotAssetName} from '../cloudflare-rh/src/latex-ai-exact.js';
+import {calculateExact,runExactPlan,plotCoordinates,plotAssetName,parsePolynomial,polynomialLatex} from '../cloudflare-rh/src/latex-ai-exact.js';
 assert.equal(calculateExact({op:'rational',operator:'add',a:'1/3',b:'1/6'}).result,'1/2');
 assert.throws(()=>calculateExact({op:'rational',operator:'divide',a:'1',b:'0'}));
 assert.deepEqual(calculateExact({op:'differentiate',coefficients:['1','-2','3/4']}).result.coefficients,['-2','3/2']);
@@ -176,3 +176,14 @@ const bookCandidate=await generateStagedBook({config:{},prompt:'写数学讲义'
 assert.equal(bookCalls,3);assert.equal(bookCandidate.entries.length,3);
 await assert.rejects(generateStagedBook({config:{},prompt:'任务',materials:[],images:[],request:async()=>JSON.stringify(bookPlan)}));
 console.log('RHMath bounded staged book generation regression passed.');
+
+assert.deepEqual(parsePolynomial('(x-2)(x+3)^2'),['-18','-3','4','1']);
+assert.deepEqual(parsePolynomial('-x^2+3/4x-0.5'),['-1/2','3/4','-1']);
+assert.deepEqual(parsePolynomial('2(x+1)^2/4'),['1/2','1','1/2']);
+assert.deepEqual(parsePolynomial('x-x'),['0']);
+assert.deepEqual(calculateExact({op:'differentiate',expression:'(x^2+1)^3'}).result.coefficients,['0','6','0','12','0','6']);
+assert.equal(calculateExact({op:'definite_integral',expression:'x^2',lower:'0',upper:'1'}).result,'1/3');
+assert.equal(polynomialLatex(['-1/2','3/4','-1']),'-x^{2}+\\frac{3}{4}x-\\frac{1}{2}');
+for(const bad of ['sin(x)','1/x','x^-1','x^33','0^0','alert(1)','(x+1','1 2','x^2^2','1/0'])assert.throws(()=>parsePolynomial(bad));
+assert.throws(()=>calculateExact({op:'expand',expression:'x',coefficients:['0']}));
+console.log('RHMath restricted symbolic polynomial regression passed.');
