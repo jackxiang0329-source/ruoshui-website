@@ -69,9 +69,38 @@ export async function readProfessionalOcr(file,{mode,origin,token,signal,assertC
  if(result?.engine!==engines[route.op]||result.filename!=='recognized.md'||typeof result.text!=='string'||!result.text.trim()||new TextEncoder().encode(result.text).length>119000)throw Error('专业 OCR 未返回有效转录。');
  return {text:'（'+result.engine+' OCR 转录，未经核验；图形、链接图像未保留，公式须与原件核对）\n'+result.text,images:[],engine:result.engine,needsReview:true};
 }
+// Companion exports always use the immutable source that actually produced the PDF.
+const companionFormats={docx:'docx',odt:'odt',epub:'epub',html:'html',markdown:'md'};
+export function companionTarget(prompt,setting='auto'){
+ if(setting==='off')return null;
+ if(Object.hasOwn(companionFormats,setting))return setting;
+ if(setting!=='auto'||typeof prompt!=='string')return null;
+ // Only affirmative, explicit export requests; never infer from an input file extension.
+ if(/(?:不要|无需|不用|不必|禁止|只要PDF|仅PDF|do not|don't|without)/i.test(prompt))return null;
+ const requested=prompt.match(/(?:导出|输出|交付|生成|制作|提供|转成|转换为|export|deliver|generate|convert to)\s*(?:一份|一个|可编辑的?|为|成|格式的?)?\s*(?:Word|DOCX|ODT|EPUB|HTML|Markdown)/gi)||[];
+ const targets=new Set(requested.map(s=>/word|docx/i.test(s)?'docx':/odt/i.test(s)?'odt':/epub/i.test(s)?'epub':/html/i.test(s)?'html':'markdown'));
+ return targets.size===1?[...targets][0]:null;
+}
+export function companionSource(identity,target){
+ if(!Object.hasOwn(companionFormats,target)||!identity||!(identity.files instanceof Map)||typeof identity.doc!=='string'||!identity.doc.trim())throw Error('缺少有效的实编快照或转换格式。');
+ // The existing private Pandoc endpoint accepts a single source, not a project archive.
+ if(identity.files.size)throw Error('暂不自动转换多文件工程，避免丢失章节、图表或参考文献。');
+ if(/\\(?:input|include|subfile|includegraphics|bibliography|addbibresource|includepdf|lstinputlisting|inputminted|includesvg|import|subimport|verbatiminput)\b/.test(identity.doc))throw Error('主稿含外部依赖命令；暂不自动转换。');
+ const bytes=new TextEncoder().encode(identity.doc);
+ if(bytes.length>4*1024*1024)throw Error('转换源码超过4 MiB。');
+ return bytes;
+}
+export async function convertCompanion(identity,{target,origin,token,signal,assertCurrent=()=>{},request=requestProfessional}){
+ const guard=()=>{signal?.throwIfAborted();assertCurrent()};
+ guard();const source=companionSource(identity,target);
+ const r=await request({origin,token,task:{op:'pandoc',source:'latex',target,data:bytesBase64(source)},signal});guard();
+ const name='document.'+companionFormats[target];
+ if(r?.engine!=='Pandoc'||r.filename!=='converted.'+companionFormats[target]||!(r.bytes instanceof Uint8Array)||!r.bytes.length||r.bytes.length>max)throw Error('配套文档响应无效。');
+ return {target,name,bytes:r.bytes,requiresReview:true};
+}
 export function createProfessionalPanel({mount,origin,getToken,busy,getSource,start,finish,download}){
  const panel=document.createElement('details');
- panel.innerHTML='<summary>专业开源工具（私有服务）</summary><p class="muted">须由管理员安装并启用。OCR 仅转录文字与公式，不随结果导出图像；Lean 仅核验系统生成的封闭整数等式；HTML 结果下载后独立打开。</p><label>自动资料识别 <select data-field="autoOcr"><option value="off">关闭（原有本机/视觉识别）</option><option value="auto">专业 OCR 自动选择</option><option value="mineru">MinerU（PDF）</option><option value="paddleocr">PaddleOCR（PDF/PNG/JPEG）</option></select></label><p class="muted">启用后，本次任务最多2份匹配附件发送私有 OCR；每份≤4 MiB、PDF≤10页。转录文字进入主模型，原件不会再发送主模型；图像及公式仍需核验。</p><label><input data-field="autoMath" type="checkbox"> 允许 AI 自动调用 SageMath / Lean 4（仅限下述有界运算）</label><div class="row"><label>工具 <select data-field="op"><option value="pandoc">Pandoc 文档转换</option><option value="mineru">MinerU PDF 识别</option><option value="paddleocr">PaddleOCR 公式与版面识别</option><option value="sage">SageMath Smith 标准形</option><option value="lean">Lean 4 整数等式核验</option><option value="plotly">Plotly 交互绘图</option></select></label><label>Pandoc 输入 <select data-field="source"><option value="markdown">Markdown</option><option value="latex">LaTeX</option><option value="html">HTML</option><option value="docx">DOCX</option><option value="odt">ODT</option></select></label><label>输出 <select data-field="target"><option value="latex">LaTeX</option><option value="docx">DOCX</option><option value="markdown">Markdown</option><option value="html">HTML</option><option value="odt">ODT</option><option value="epub">EPUB</option></select></label></div><label>资料文件（最大4 MiB）<input data-field="file" type="file" accept=".pdf,.png,.jpg,.jpeg,.docx,.odt,.md,.tex,.html"></label><button data-field="current" type="button">使用当前编辑稿转换</button><label>源文本 / 计算 JSON<textarea data-field="params" style="min-height:100px"></textarea></label><div class="row"><button data-field="run" type="button">运行所选工具</button><button data-field="download" type="button" disabled>下载真实结果</button><label><input data-field="include" type="checkbox" disabled> 将文本结果加入下次 AI 出版</label></div><pre data-field="output" role="status"></pre>';
+ panel.innerHTML='<summary>专业开源工具（私有服务）</summary><p class="muted">须由管理员安装并启用。OCR 仅转录文字与公式，不随结果导出图像；Lean 仅核验系统生成的封闭整数等式；HTML 结果下载后独立打开。</p><label>PDF 配套文档 <select data-field="companion"><option value="auto">按明确导出需求自动判断</option><option value="off">仅 PDF</option><option value="docx">Word（DOCX）</option><option value="odt">ODT</option><option value="epub">EPUB</option><option value="html">HTML</option><option value="markdown">Markdown</option></select></label><p class="muted">须授权私有 Pandoc；仅转换无依赖的单文件实编主稿，转换件需要核对公式和版式。</p><label>自动资料识别 <select data-field="autoOcr"><option value="off">关闭（原有本机/视觉识别）</option><option value="auto">专业 OCR 自动选择</option><option value="mineru">MinerU（PDF）</option><option value="paddleocr">PaddleOCR（PDF/PNG/JPEG）</option></select></label><p class="muted">启用后，本次任务最多2份匹配附件发送私有 OCR；每份≤4 MiB、PDF≤10页。转录文字进入主模型，原件不会再发送主模型；图像及公式仍需核验。</p><label><input data-field="autoMath" type="checkbox"> 允许 AI 自动调用 SageMath / Lean 4（仅限下述有界运算）</label><div class="row"><label>工具 <select data-field="op"><option value="pandoc">Pandoc 文档转换</option><option value="mineru">MinerU PDF 识别</option><option value="paddleocr">PaddleOCR 公式与版面识别</option><option value="sage">SageMath Smith 标准形</option><option value="lean">Lean 4 整数等式核验</option><option value="plotly">Plotly 交互绘图</option></select></label><label>Pandoc 输入 <select data-field="source"><option value="markdown">Markdown</option><option value="latex">LaTeX</option><option value="html">HTML</option><option value="docx">DOCX</option><option value="odt">ODT</option></select></label><label>输出 <select data-field="target"><option value="latex">LaTeX</option><option value="docx">DOCX</option><option value="markdown">Markdown</option><option value="html">HTML</option><option value="odt">ODT</option><option value="epub">EPUB</option></select></label></div><label>资料文件（最大4 MiB）<input data-field="file" type="file" accept=".pdf,.png,.jpg,.jpeg,.docx,.odt,.md,.tex,.html"></label><button data-field="current" type="button">使用当前编辑稿转换</button><label>源文本 / 计算 JSON<textarea data-field="params" style="min-height:100px"></textarea></label><div class="row"><button data-field="run" type="button">运行所选工具</button><button data-field="download" type="button" disabled>下载真实结果</button><label><input data-field="include" type="checkbox" disabled> 将文本结果加入下次 AI 出版</label></div><pre data-field="output" role="status"></pre>';
  const get=k=>panel.querySelector('[data-field="'+k+'"]');
  const fields=['op','source','target','file','params','current','run'];
  const examples={pandoc:'# 标题\n\n数学公式 $x^2$。',mineru:'请上传 PDF。',paddleocr:'请上传 PDF 或 PNG/JPEG。',sage:'{"matrix":[[2,4],[6,8]]}',lean:'{"operator":"multiply","a":2,"b":3,"c":6}',plotly:'{"x":[0,1,2],"y":[0,1,4],"kind":"line"}'};
@@ -115,7 +144,7 @@ export function createProfessionalPanel({mount,origin,getToken,busy,getSource,st
   finally{clearTimeout(timer);locked(false);finish(controller)}
  };
  mount.append(panel);
- return {clear,autoMath:()=>get('autoMath').checked,autoOcr:()=>get('autoOcr').value,attachment:()=>get('include').checked?draft:null};
+ return {clear,autoMath:()=>get('autoMath').checked,autoOcr:()=>get('autoOcr').value,companion:()=>get('companion').value,attachment:()=>get('include').checked?draft:null};
 }
 // Exact upstream classes and their license/provenance are staged with the project.
 const classes={custom:'elegantbook',elegantnote:'elegantnote',elegantpaper:'elegantpaper'};
