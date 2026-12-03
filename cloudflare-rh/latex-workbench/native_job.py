@@ -794,6 +794,64 @@ def resource_catalog(raw, texdist):
     return catalog
 
 
+# Fixed, bounded Chinese mathematical publishing profile. No user-controlled
+# command, search path, or filename; this is a lookup test, not a compilation.
+PUBLICATION_RESOURCES = ("ctexart.cls", "ctexbook.cls", "elegantbook.cls", "elegantnote.cls",
+                         "elegantpaper.cls", "amsmath.sty", "amsthm.sty", "amssymb.sty",
+                         "fontspec.sty", "xeCJK.sty", "unicode-math.sty", "hyperref.sty",
+                         "tikz.sty", "pgfplots.sty", "biblatex.sty", "imakeidx.sty",
+                         "geometry.sty", "fancyhdr.sty", "plain.bst")
+
+
+def publication_resource_lookup(catalog, texdist, cwd, env):
+    """Resolve fixed names in an empty trusted job before any project input."""
+    root = Path(texdist).resolve(strict=True)
+    if not root.is_dir():
+        raise ValueError("Invalid publication distribution directory")
+    registered = {}
+    for row in catalog["resources"]:
+        registered.setdefault(row["name"], []).append(row)
+    results = []
+    deadline = time.monotonic() + 60
+    for name in PUBLICATION_RESOURCES:
+        # The Unicode publishing profile uses XeLaTeX. The BibTeX style uses
+        # BibTeX's distinct search format. Do not infer LuaTeX/pdfTeX behavior.
+        program, fmt = ("bibtex", "bst") if name.endswith(".bst") else ("xelatex", "tex")
+        status, matches = "error", []
+        remaining = deadline - time.monotonic()
+        try:
+            if remaining <= 0:
+                raise subprocess.TimeoutExpired("kpsewhich", 60)
+            p = subprocess.run(["kpsewhich", "--progname=" + program, "--format=" + fmt, name],
+                               cwd=cwd, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                               timeout=min(5, remaining), check=False)
+            if p.returncode == 1 and not p.stdout.strip():
+                status = "not-found"
+            elif p.returncode == 0 and 0 < len(p.stdout) <= 4096:
+                lines = p.stdout.decode("utf-8", "strict").splitlines()
+                if len(lines) != 1 or not Path(lines[0]).is_absolute():
+                    raise ValueError("Invalid kpsewhich output")
+                candidate = Path(lines[0]).resolve(strict=True)
+                if not candidate.is_relative_to(root):
+                    status = "outside-distribution"
+                elif not stat.S_ISREG(candidate.stat().st_mode) or not os.access(candidate, os.R_OK):
+                    status = "unreadable"
+                else:
+                    # Match the returned path (before symlink resolution) to
+                    # exact registry entries; never export absolute paths.
+                    relative = Path(lines[0]).relative_to(root).as_posix()
+                    safe_path(relative)
+                    matches = [r for r in registered.get(name, []) if r["path"] == relative and r["present"]]
+                    status = "resolved" if len(matches) == 1 else "ambiguous" if len(matches) > 1 else "unregistered"
+        except (OSError, RuntimeError, ValueError, UnicodeError, subprocess.SubprocessError):
+            status, matches = "error", []
+        row = {"name": name, "program": program, "status": status}
+        if status == "resolved":
+            row.update(path=matches[0]["path"], package=matches[0]["package"], revision=matches[0]["revision"])
+        results.append(row)
+    return {"profile": "zh-math-xelatex-v1", "rows": results}
+
+
 def package_file_audit(raw, texdist, names):
     """Offline presence/readability audit of selected registered distribution runfiles."""
     if (not isinstance(names, (list, tuple)) or not 1 <= len(names) <= 32
@@ -1403,7 +1461,10 @@ def main():
             print(json.dumps(package_catalog(installed_tlpdb(root, env)), ensure_ascii=False, separators=(",", ":")))
             return
         if args.resource_catalog:
-            print(json.dumps(resource_catalog(installed_tlpdb(root, env), texdist_path(root, env)), ensure_ascii=False, separators=(",", ":")))
+            dist = texdist_path(root, env)
+            report = resource_catalog(installed_tlpdb(root, env), dist)
+            report["publicationLookup"] = publication_resource_lookup(report, dist, root, env)
+            print(json.dumps(report, ensure_ascii=False, separators=(",", ":")))
             return
         if args.audit_package:
             print(json.dumps(package_file_audit(installed_tlpdb(root, env), texdist_path(root, env),
