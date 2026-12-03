@@ -38,8 +38,7 @@ export function officeTargets(prompt,setting='auto'){
  if(setting!=='auto'||typeof prompt!=='string')return [];
  if(/^(?:office\s*三件套|办公三件套|office\s*全套)[。！!\s]*$/i.test(prompt.trim()))return [...OFFICE_TARGETS];
  const results=affirmativeOutputs(prompt);
- // Preserve the old PDF + Word companion route; other mixed native formats still require separate tasks.
- if(results.has('docx')&&results.has('pdf')&&!results.has('xlsx')&&!results.has('pptx'))return [];
+ // Native Office plus PDF is routed jointly by the workbench. Explicit Office off preserves the legacy companion converter.
  return OFFICE_TARGETS.filter(t=>results.has(t));
 }
 export function officeSystem(targets,{local=false}={}){
