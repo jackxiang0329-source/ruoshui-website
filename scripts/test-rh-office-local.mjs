@@ -82,6 +82,7 @@ const broken={...p};delete broken['ppt/theme/theme1.xml'];
 assert.throws(()=>validateGeneratedOfficeParts('pptx',broken));
 assert.throws(()=>validateGeneratedOfficeParts('xlsx',w));
 assert.throws(()=>validateGeneratedOfficeParts('docx',{...w,'word/ghost.xml':'<ghost/>'}));
+assert.throws(()=>validateGeneratedOfficeParts('pptx',{...p,'ppt/presentation.xml':p['ppt/presentation.xml'].replace('r:id="rId1"','r:id="rId999"')}));
 const rootRels=w['_rels/.rels'];
 assert.throws(()=>validateGeneratedOfficeParts('docx',{...w,'_rels/.rels':rootRels.replace('word/document.xml','../word/document.xml')}));
 assert.throws(()=>validateGeneratedOfficeParts('docx',{...w,'_rels/.rels':rootRels.replace('word/document.xml','https://example.org/document.xml')}));
