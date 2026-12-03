@@ -89,7 +89,7 @@ assert.throws(()=>localOfficeParts('xlsx',{...pivotSpec,pivots:[{...pivotSpec.pi
 assert.throws(()=>localOfficeParts('xlsx',{...pivotSpec,sheets:[{name:'Data',rows:[['Group','Value'],['A',null]]}]}));
 
 // Offline reports bind the exact original bytes and never certify the source.
-import {importOfficeVisualReceipt,officeManifestWithReceipt} from '../cloudflare-rh/src/latex-ai-office-visual-receipt.js';
+import {importOfficeVisualReceipt,officeManifestWithReceipt,matchOfficeVisualCandidate} from '../cloudflare-rh/src/latex-ai-office-visual-receipt.js';
 const receiptSource={target:'pptx',bytes:1234,sha256:'a'.repeat(64)};
 const receiptManifest={schema:'rhmath-office-delivery-v1',artifacts:[receiptSource],verification:{visual:'not-verified'},review:{required:true,reasons:['office-render-not-verified']}};
 const receiptBaseline={...report([edge]),totalPages:1};
@@ -115,6 +115,23 @@ const incompleteReceipt=importOfficeVisualReceipt(JSON.stringify({...rawReceipt,
 assert.equal(incompleteReceipt.baseline.complete,false);
 assert.equal(incompleteReceipt.baseline.totalPages,61);
 assert.throws(()=>officeManifestWithReceipt({...receiptManifest,artifacts:[]},receipt));
+const candidateBytes=new Uint8Array(2345);candidateBytes.set([80,75,3,4]);
+const candidateFixture={name:'layout.pptx',size:candidateBytes.length,arrayBuffer:async()=>candidateBytes.buffer.slice(0)};
+const candidateDigest=async()=>new Uint8Array(32).fill(0xbb);
+const matched=await matchOfficeVisualCandidate(candidateFixture,receipt,{digest:candidateDigest});
+assert.equal(matched.trial.candidateFileVerified,true);
+assert.equal(matched.trial.candidateVerification,'byte-identity-only');
+assert.equal(matched.trial.candidateContent,'not-verified');
+assert.equal(officeManifestWithReceipt(receiptManifest,matched).verification.visual,'not-verified');
+assert.equal(officeManifestWithReceipt(officeManifestWithReceipt(receiptManifest,matched),receipt).visualReports[0].trial.candidateFileVerified,false);
+await assert.rejects(matchOfficeVisualCandidate(candidateFixture,receipt,{digest:async()=>new Uint8Array(32)}));
+await assert.rejects(matchOfficeVisualCandidate({...candidateFixture,size:2344},receipt,{digest:candidateDigest}));
+await assert.rejects(matchOfficeVisualCandidate({...candidateFixture,name:'layout.docx'},receipt,{digest:candidateDigest}));
+await assert.rejects(matchOfficeVisualCandidate({...candidateFixture,arrayBuffer:async()=>new Uint8Array(2345).buffer},receipt,{digest:candidateDigest}));
+await assert.rejects(matchOfficeVisualCandidate(candidateFixture,incompleteReceipt,{digest:candidateDigest}));
+let candidateGuards=0;
+await assert.rejects(matchOfficeVisualCandidate(candidateFixture,receipt,{digest:candidateDigest,assertCurrent:()=>{if(++candidateGuards===3)throw Error('stale')}}));
+assert.throws(()=>importOfficeVisualReceipt(JSON.stringify({...rawReceipt,baseline:{...receiptBaseline,pages:[{...blank,edgeRatio:1}]}}),receiptManifest));
 if(process.argv.length===4&&process.argv[2]==='--fixtures-dir'){
  const {mkdir,writeFile}=await import('node:fs/promises');const {join}=await import('node:path');
  const dir=process.argv[3];await mkdir(dir,{recursive:true});
