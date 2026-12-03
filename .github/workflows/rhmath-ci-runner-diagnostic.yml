@@ -1,0 +1,60 @@
+name: RHMath CI runner diagnostic
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/rhmath-ci-runner-diagnostic.yml'
+permissions:
+  contents: read
+jobs:
+  runner:
+    name: Runner startup without checkout
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Verify shell and operating system
+        shell: bash
+        run: |
+          set -euo pipefail
+          . /etc/os-release
+          printf 'OS: %s %s\n' "$ID" "$VERSION_ID"
+          test "$ID" = ubuntu
+          test "$VERSION_ID" = 24.04
+          uname -m
+          df -h .
+          free -h
+          echo 'runner startup probe passed'
+  checkout:
+    name: Repository checkout and revision identity
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+      - name: Verify revision and source files
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test -s scripts/build-rh-latex.mjs
+          test -s cloudflare-rh/latex-workbench/Dockerfile
+          test -s cloudflare-rh/public/latex.html
+          git --version
+          echo 'checkout and source identity probe passed'
+  runtime:
+    name: Native tooling availability without image pulls
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Verify executable tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 --version
+          node --version
+          docker version --format 'client={{.Client.Version}} server={{.Server.Version}}'
+          docker compose version
+          echo 'native tooling probe passed'
