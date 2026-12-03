@@ -17,6 +17,7 @@ import zipfile
 from native_job import unpack_project, read_build_spec, compile_job, job_environment, read_regular, project_fingerprint
 from native_seed import eligible_changes, seed_from_result, seed_fingerprint, check_experiment_evidence, prefix_seed
 from native_visual import raster_pages, compare_pages
+from native_resume import permitted_sources, inspect_tree
 
 MIB = 1024 * 1024
 
@@ -51,10 +52,13 @@ def snapshot(data, main, root):
         shutil.rmtree(root)
 
 
-def summarize(raw, paths, main, root, env, *, visual=False, expected_digest, input_seed):
+def summarize(raw, paths, main, root, env, *, visual=False, expected_digest, input_seed, input_resume=None):
     with zipfile.ZipFile(io.BytesIO(raw)) as z:
         meta = json.loads(z.read("result.json"))
         check_experiment_evidence(meta, expected_digest, input_seed)
+        if (input_resume is None and "experimentalResume" in meta
+                or input_resume is not None and meta.get("experimentalResume") != input_resume):
+            raise ValueError("Persistent experiment state evidence mismatch")
         if meta["status"] != "compiled" or "main.pdf" not in z.namelist():
             raise ValueError("Experiment requires successful reviewed-free compilation: " + meta["status"])
         if meta["auxiliaryRecord"]["omitted"]:
@@ -188,3 +192,55 @@ def compare_incremental(data, main, engine, timeout, versions, root, cache, *, p
             "blockers": [name for name, passed in checks.items() if not passed],
             "visual": visual,
             "note": "Raster evidence at 72 DPI is not complete visual or mathematical equivalence; never publish the warm result as final."}
+
+
+def compare_persistent(data, main, engine, timeout, versions, root, cache):
+    """Keep actual latexmk state within one disposable administrator job only."""
+    baseline, edited = read_pair(data)
+    before, before_digest = snapshot(baseline, main, root / "baseline-input")
+    after, after_digest = snapshot(edited, main, root / "edited-input")
+    if not permitted_sources(before) or not eligible_changes(before, after, main, engine):
+        raise ValueError("Persistent experiment requires content edits of existing ASCII TeX-only inputs")
+    changed = sorted(name for name in before if before[name] != after[name])
+    work, clean_work = root / "persistent-work", root / "persistent-cold"
+    warm_cache, cold_cache = cache / "persistent-work", cache / "persistent-cold"
+    for directory in (work, clean_work, warm_cache, cold_cache):
+        directory.mkdir()
+    try:
+        env = job_environment(work, warm_cache)
+        clean_env = job_environment(clean_work, cold_cache)
+        old_result = compile_job(baseline, main, engine, timeout, versions, work, env)
+        old, _, _ = summarize(old_result, before, main, work, env,
+                              expected_digest=before_digest, input_seed=None)
+        state = inspect_tree(work / "project", before, main, require_state=True)
+        if any(state[name] != before[name] for name in before):
+            raise ValueError("Baseline changed original project inputs")
+        resume = {"schema": 1, "changed": changed,
+                  "baselineDatabaseSha256": state[main[:-4] + ".fdb_latexmk"]}
+        warm_result = compile_job(edited, main, engine, timeout, versions, work, env,
+                                  internal_resume=before)
+        warm, _, warm_pages = summarize(warm_result, after, main, work, env, visual=True,
+                                        expected_digest=after_digest, input_seed=None, input_resume=resume)
+        clean_result = compile_job(edited, main, engine, timeout, versions, clean_work, clean_env)
+        clean, _, clean_pages = summarize(clean_result, after, main, clean_work, clean_env, visual=True,
+                                           expected_digest=after_digest, input_seed=None)
+        for path in (work / "project", clean_work / "project"):
+            final = inspect_tree(path, after, main, require_state=True)
+            if any(final[name] != after[name] for name in after):
+                raise ValueError("Edited compilation changed original project inputs")
+        visual = compare_pages(warm_pages, clean_pages)
+        checks = {"sameEditedInput": warm["projectSha256"] == clean["projectSha256"] == after_digest,
+                  "sameExtractedText": warm["pdfTextSha256"] == clean["pdfTextSha256"],
+                  "sameSelectedAux": warm["seedSha256"] == clean["seedSha256"],
+                  "sameRaster": visual["sameRaster"],
+                  "observedTeXPasses": all(row["texPasses"] > 0 for row in (old, warm, clean))}
+        return {"schema": 1, "mode": "persistent-experiment-only", "main": main, "engine": engine,
+                "changed": changed, "resume": resume, "baseline": old, "warm": warm, "clean": clean,
+                **checks, "comparisonPassed": all(checks.values()),
+                "blockers": [name for name, passed in checks.items() if not passed],
+                "visual": visual, "texPassesSaved": clean["texPasses"] - warm["texPasses"],
+                "elapsedMsSaved": clean["timing"]["elapsedMs"] - warm["timing"]["elapsedMs"],
+                "note": "Same disposable workspace, no exported build cache or warm PDF. Cold comparison remains mandatory."}
+    finally:
+        for directory in (work, clean_work, warm_cache, cold_cache):
+            shutil.rmtree(directory)
