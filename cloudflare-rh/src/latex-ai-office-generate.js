@@ -1,6 +1,9 @@
 import {requestProfessional} from './latex-ai-professional.js';
 export const OFFICE_TARGETS=['docx','xlsx','pptx'];
 export const OFFICE_MIME={docx:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',xlsx:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',pptx:'application/vnd.openxmlformats-officedocument.presentationml.presentation'};
+export function requestsPdfOutput(prompt){
+ return typeof prompt==='string'&&/(?:生成|制作|创建|导出|输出|交付|提供|保存为|generate|export|deliver)[^。！？\n]{0,30}\bPDF\b/i.test(prompt);
+}
 export function officeTargets(prompt,setting='auto'){
  if(setting==='off')return [];
  if(setting==='all')return [...OFFICE_TARGETS];
@@ -17,7 +20,7 @@ export function officeTargets(prompt,setting='auto'){
   if(/\b(?:pptx?|powerpoint)\b/i.test(s)||/可编辑(?:的)?(?:幻灯片|课件|演示文稿)/i.test(s))results.add('pptx');
  }
  // Preserve existing PDF + Word companion path. Mixed PDF + native spreadsheets/slides is unsupported.
- if(results.size===1&&results.has('docx')&&/\bPDF\b/i.test(prompt))return [];
+ if(results.size===1&&results.has('docx')&&requestsPdfOutput(prompt))return [];
  return OFFICE_TARGETS.filter(t=>results.has(t));
 }
 export function officeSystem(targets){
