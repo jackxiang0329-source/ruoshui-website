@@ -14,6 +14,7 @@ import {requestSymbolic,decodeScientificPlot} from './latex-ai-symbolic.js';
 import {allowsSmartMath,needsMathTools,runUnifiedMath} from './latex-ai-tools.js';
 import {CHAT_ORIGIN,RHMATH_ORIGIN,handoffNonce,readHandoffEnvelope} from '../../src/services/rhmathHandoff.mjs';
 import {officeTargets,officeSystem,requestsPdfOutput,generateOfficeArtifacts} from './latex-ai-office-generate.js';
+import {jointPublicationSystem,parseJointPublication,prepareJointOffice,jointOfficeBundle} from './latex-ai-joint-publication.js';
 import {importOfficeVisualReceipt,officeManifestWithReceipt,matchOfficeVisualCandidate} from './latex-ai-office-visual-receipt.js';
 let aiHandoffDraft=null,aiHandoffFiles=[];
 import {generateStagedBook,bookInputFingerprint} from './latex-ai-book.js';
@@ -698,7 +699,7 @@ function applyPendingProject(authorizedAi=null){
   const preauthorized=authorizedAi!==null&&authorizedAi===aiPending&&authorizedAi===pendingZip&&aiPendingGeneration===editGeneration;
   if(!preauthorized&&!confirm('替换当前主文件及全部依赖？请先备份重要稿件。'+(path!==name?'\n主文件编辑入口将使用 '+name+'，请核对依赖中的原文件名引用。':'')))return;
   const wasAi=aiPending===pendingZip;
-  const aiCompile=wasAi&&!aiRepairConfig?.noCompile&&(preauthorized||$('aiAutoCompile').checked||!!aiRepairConfig?.companion);
+  const aiCompile=wasAi&&!aiRepairConfig?.noCompile&&(preauthorized||$('aiAutoCompile').checked||!!aiRepairConfig?.companion||!!aiPendingTrace?.jointOffice);
   const repair=aiCompile?aiRepairConfig:null,trace=wasAi?aiPendingTrace:null;
   const preserve=wasAi&&aiPreserveSettings&&name===mainName();
   const previous=preserve?{engine:$('engine').value,template:$('template').value,handoff}:null;
@@ -2229,7 +2230,7 @@ $('aiDeliveryZip').onclick=()=>void exportCompileProject(false);
 $('aiDeliveryBundle').onclick=async()=>{
  const record=aiDeliveryRecord;
  if(aiAbort||active||ioBusy||!record||record.file!==pdfFile||record.generation!==editGeneration||!record.identity)return;
- if(!confirm('下载本次实际编译快照、PDF 和质检清单？源码及工程依赖可能包含敏感内容。原始参考附件和聊天历史不会另行打包。'))return;
+ if(!confirm('下载本次实际编译快照、PDF、质检清单及同任务 Office 成果（如有）？源码及工程依赖可能包含敏感内容。原始参考附件和聊天历史不会另行打包。'))return;
  const includeLog=confirm('是否同时包含编译日志节选？日志可能含源码片段或路径。取消则仍导出交付包，但不含日志。');
  const current=()=>record===aiDeliveryRecord&&record.file===pdfFile&&record.generation===editGeneration&&record.identity===pdfCompileIdentity&&!composingSource&&!composingChild;
  ioBusy=true;setBusy(true);$('aiDeliveryBundle').disabled=true;
@@ -2239,16 +2240,18 @@ $('aiDeliveryBundle').onclick=async()=>{
   for(const [path,file] of identity.files){entries.push([path,new Uint8Array(await file.arrayBuffer())]);if(!current())throw Error('交付快照已经变化。')}
   const pdf=new Uint8Array(await record.file.arrayBuffer()),log=includeLog?enc.encode(record.log):null;
   const project=pack(entries);
-  if(pdf.length+project.length+(log?.length||0)+(record.companion?.bytes.length||0)>64*1024*1024)throw Error('完整交付包超过64 MiB，请分项下载。');
+  const joint=record.trace?.jointOffice?jointOfficeBundle(record.trace.jointOffice,{repairRounds:record.repairRounds}):null;
+  if(pdf.length+project.length+(log?.length||0)+(record.companion?.bytes.length||0)+(joint?.size||0)>64*1024*1024)throw Error('完整交付包超过64 MiB，请分项下载。');
   const hashes=[];for(const [path,bytes] of entries){hashes.push(await digestDeliveryFile(path,bytes));if(!current())throw Error('交付快照已经变化。')}
   const manifest=createDeliveryManifest({main:identity.name,engine:identity.engine,pdf:await digestDeliveryFile('document.pdf',pdf),files:hashes,trace:record.trace,preflight:record.preflight,audit:record.audit,visual:record.visual,visualRequested:record.visualRequested,compileEvidence:record.compileEvidence,layoutTrial:record.layoutTrial,companionRequested:record.companionRequested,companion:record.companion?await digestDeliveryFile(record.companion.name,record.companion.bytes):null,repairRounds:record.repairRounds,logIncluded:includeLog});
   if(!current())throw Error('交付快照已经变化。');
   const bundle={'document.pdf':pdf,'project.zip':project,'delivery.json':enc.encode(JSON.stringify(manifest,null,2))};
   if(log)bundle['compile.log']=log;
   if(record.companion)bundle[record.companion.name]=record.companion.bytes;
+  if(joint)Object.assign(bundle,joint.entries);
   const bytes=zipSync(bundle,{level:0});if(!current())throw Error('交付快照已经变化。');
   download(bytes,identity.name.replace(/\.tex$/i,'')+'-delivery.zip','application/zip');
-  aiNotice('已请求下载完整出版交付包。project.zip 为实际编译源码快照；交付清单不代表数学正确性或出版验收通过。');
+  aiNotice('已请求下载完整出版交付包。project.zip 为实际编译源码快照；'+(joint?'含同任务 Office 成果及独立清单，跨格式内容一致性尚未验证。':'')+'交付清单不代表数学正确性或出版验收通过。');
  }catch(e){aiNotice('交付包生成失败：'+(e?.message||String(e)))}
  finally{ioBusy=false;setBusy(false);$('aiDeliveryBundle').disabled=!aiDeliveryRecord}
 };
@@ -2617,10 +2620,11 @@ $('aiGenerate').onclick=async()=>{
  const useCurrent=$('aiUseCurrent').checked,useLog=$('aiUseLog').checked,visionPreference=$('aiVisionMode').value,capability=$('aiVisionCapability').value,requestedRepair=$('aiAutoRepair').checked,visualReview=$('aiAutoVisualReview').checked&&capability!=='no',requestedOneClick=$('aiOneClick').checked,forceExact=$('aiExactAuto').checked,casAuto=$('aiSymbolicAuto').checked&&allowsSmartMath(rawPrompt),scienceAuto=$('aiScientificAuto').checked&&allowsSmartMath(rawPrompt),professionalAuto=professionalPanel.autoMath()&&allowsSmartMath(rawPrompt),casToken=$('privateNativeToken').value.trim(),manualEvidence=$('aiExactInclude').checked?aiExactEvidence:'',experimentEvidence=$('aiExperimentInclude').checked?aiExperimentRecord:null;
  const evidenceCount=attachments.length+(experimentEvidence?1:0)+(manualEvidence?1:0);
  const officeSetting=$('aiOfficeTarget').value,office=selection==='chat'?[]:officeTargets(rawPrompt,officeSetting),nativeOffice=office.length>0;
+ const jointPublication=nativeOffice&&requestsPdfOutput(rawPrompt),officeOnly=nativeOffice&&!jointPublication;
  const mode=nativeOffice?'publish':resolveAiMode(selection,rawPrompt,evidenceCount,{hasProject:useCurrent,previousMode:aiPreviousMode});
  const workflowEnabled=$('aiAutoWorkflow').checked;
  const automation=resolvePublicationAutomation({selection,mode,prompt:rawPrompt,enabled:workflowEnabled,oneClick:requestedOneClick,repair:requestedRepair,compile:$('aiAutoCompile').checked});
- const oneClick=!nativeOffice&&automation.oneClick,autoRepair=!nativeOffice&&automation.repair;
+ const oneClick=!officeOnly&&automation.oneClick,autoRepair=!officeOnly&&automation.repair;
  const streamChat=mode==='chat'&&protocol==='openai'&&$('aiStreamChat').checked;
  const stagedBook=mode==='publish'&&!nativeOffice&&$('aiStagedBook').checked;
  const persistBook=stagedBook&&$('aiBookPersist').checked;
@@ -2629,7 +2633,7 @@ $('aiGenerate').onclick=async()=>{
  let exact=forceExact||(smartMath&&needsMathTools(rawPrompt));
  const potentialMath=smartMath&&attachments.length>0;
  const abort=new AbortController();aiAbort=abort;$('aiGenerate').disabled=true;$('aiCancel').disabled=false;
- const layoutTrial=mode==='publish'&&!nativeOffice&&layoutTrialToggle.checked;
+ const layoutTrial=mode==='publish'&&!officeOnly&&layoutTrialToggle.checked;
  const companionSetting=professionalPanel.companion(),companion=mode==='publish'&&!nativeOffice&&!automation.noCompile?companionTarget(rawPrompt,companionSetting):null;
  const ocrMode=professionalPanel.autoOcr(),ocrRoutes=attachments.map(file=>professionalOcrRoute(file,ocrMode)),ocrCount=ocrRoutes.filter(Boolean).length;
  const timer=setTimeout(()=>abort.abort(),stagedBook?720000:180000+Math.min(ocrCount,2)*185000+(nativeOffice?office.length*60000:0));
@@ -2651,7 +2655,7 @@ $('aiGenerate').onclick=async()=>{
   const autoCsv=$('aiAutoCsv').checked;
   const helperEnabled=$('aiVisionHelper').checked;
   const helperConfig={endpoint:$('aiVisionEndpoint').value,key:$('aiVisionKey').value,model:$('aiVisionModel').value,protocol:$('aiVisionProtocol').value};
-  if(nativeOffice&&requestsPdfOutput(rawPrompt))throw Error('原生 Office 与 PDF 联合生成暂不支持；请分别提交，或仅使用既有 PDF + Word 转换。');
+  if(jointPublication&&(automation.noCompile||automation.sourceOnly))throw Error('联合 PDF 交付需要实际编译，请取消仅源码或不编译要求，或分别生成 Office。');
   if(nativeOffice&&$('aiStagedBook').checked)throw Error('原生 Office 暂不支持分章模式，请关闭分章后生成。');
   if(companion&&(!privateOrigin||!casToken))throw Error('PDF 配套文档需要启用同源私有 Pandoc 服务及令牌。');
   if(ocrCount>2)throw Error('每次任务最多2份专业 OCR 资料，请拆分。');
@@ -2664,8 +2668,8 @@ $('aiGenerate').onclick=async()=>{
   if(helperPotential&&(!helperConfig.key.trim()||!helperConfig.model.trim()))throw Error('请填写独立视觉模型 ID 和 API Key。');
   if(resumeBook&&helperPotential)throw Error('恢复分章时独立视觉识别可能改变输入；请清除旧进度重新生成，或改用同一份已转录的文字资料。');
   const assertHelperCurrent=()=>{if(generation!==editGeneration||$('aiVisionHelper').checked!==helperEnabled||$('aiVisionEndpoint').value!==helperConfig.endpoint||$('aiVisionKey').value!==helperConfig.key||$('aiVisionModel').value!==helperConfig.model||$('aiVisionProtocol').value!==helperConfig.protocol||$('aiEndpoint').value!==endpoint||$('aiKey').value!==key||$('aiModel').value!==model||$('aiProtocol').value!==protocol)throw Error('识别期间工程或模型配置发生变化。')};
-  $('aiRouteInfo').textContent=(selection==='auto'?'自动判断：':'手动选择：')+(nativeOffice?'原生 Office '+office.join(' / '):mode==='publish'?'生成 / 修改文档与 PDF':'普通对话 / 数理问答')+'。';
-  if(!confirm('本次任务：'+(nativeOffice?'原生 Office '+office.join(' / '):mode==='publish'?'文档出版':'普通对话')+'。将任务、对话上下文及选定资料发送到 '+new URL(target).origin+'？'+(helperPotential?' 图片与需要识别的PDF页将仅发送到独立视觉服务 '+new URL(helperTarget).origin+'（最多8张，一次额外API请求）；转录文字将发送到主模型，原图不发送给主模型。':attachmentPolicies.some(p=>p!=='text'&&p!=='professional-ocr')?'根据识别设置可能发送 PDF 页面图像及图片。':'')+(nativeOffice?' Word、Excel、PPTX 文稿在本机浏览器生成，不发送文稿至独立 Office 服务，不修改或编译当前 TeX 工程。':'')+(layoutTrial?' 对符合条件的小型单文件或多文件工程，发现横向溢出时自动进行一次本机排版试编，原稿及PDF不替换。':'')+(companion?' 实编成功后将单文件 LaTeX 主稿发送至同源私有 Pandoc '+privateOrigin+'，生成 '+companion+' 配套文件；多文件工程不自动转换，转换件须复核。':'')+(ocrCount?' '+ocrCount+' 份匹配原件将发送同源私有 OCR '+privateOrigin+'，仅转录文字返回主模型，不保留图形；失败时停止，不自动改用其他服务。':'')+(automation.noCompile&&!nativeOffice?' 本次仅生成源码候选，应用后也不自动编译。':'')+(mode==='publish'&&oneClick?' 本次授权还包括：候选工程验证后直接替换当前工程并编译，不再二次确认；请先导出重要原稿。':'')+(mode==='publish'&&autoRepair?' 确认导入并自动编译后，最多再发送两次当前文本工程及错误日志，可能产生额外 API 费用。':'')+(mode==='publish'&&!nativeOffice&&visualReview?' 编译成功后向同一模型发送最多6页PDF图像进行视觉抽查（额外一次请求）。':'')+(stagedBook?(resumeBook?' 若资料与设置完全一致，将恢复已有分章进度；否则停止并要求明确清除旧进度。':' 分阶段生成最多7次模型请求（1次规划及2–6章），会重复发送选定资料，可能显著增加费用。仅全部章节验证后才生成候选。'):'')+(exact||potentialMath||casAuto||scienceAuto||professionalAuto?' 如需计算，先请求一次统一计算规划；规划无效或计算失败时允许再请求一次恢复规划（最多两次额外模型请求，可能增加 API 费用），两轮合计最多8项；'+(exact?'本机精确计算已启用。':potentialMath?'根据附件文字或视觉资料判断是否调用本机精确计算。':'')+(casAuto||scienceAuto||professionalAuto?'最多4项计算参数将发送同源私有计算服务。':'')+(professionalAuto?'已授权 SageMath Smith 标准形及 Lean 封闭整数等式核验，不发送任意代码。':'')+'计算记录将返回主模型。':'')+(autoCsv&&attachments.some(f=>/\.csv$/i.test(f.name))?' CSV 将在本机自动统计，并发送计算记录；请求拟合且仅有两列完整数值时按列顺序计算，其他情况不猜测列关系。':'')+(experimentEvidence?' 将发送已选实验统计记录及拟合数据。':'')+(manualEvidence?' 将发送本机计算记录。':'')+(persistBook?' 本机数据库将保存模型生成的章节正文与校验摘要，可能含敏感内容；不另存密钥、原附件或聊天历史。记录保留到明确清除。':'')+' 请确认你有权传输这些资料。')){taskEnd('cancelled','未授权发送资料。');return}
+  $('aiRouteInfo').textContent=(selection==='auto'?'自动判断：':'手动选择：')+(jointPublication?'PDF + 原生 Office '+office.join(' / '):nativeOffice?'原生 Office '+office.join(' / '):mode==='publish'?'生成 / 修改文档与 PDF':'普通对话 / 数理问答')+'。';
+  if(!confirm('本次任务：'+(jointPublication?'PDF + 原生 Office '+office.join(' / '):nativeOffice?'原生 Office '+office.join(' / '):mode==='publish'?'文档出版':'普通对话')+'。将任务、对话上下文及选定资料发送到 '+new URL(target).origin+'？'+(helperPotential?' 图片与需要识别的PDF页将仅发送到独立视觉服务 '+new URL(helperTarget).origin+'（最多8张，一次额外API请求）；转录文字将发送到主模型，原图不发送给主模型。':attachmentPolicies.some(p=>p!=='text'&&p!=='professional-ocr')?'根据识别设置可能发送 PDF 页面图像及图片。':'')+(jointPublication?' 同一模型响应生成 TeX 工程与 Office 文稿；Office 在本机生成，候选工程确认应用后实编 PDF，跨格式内容一致性仍需复核。':officeOnly?' Word、Excel、PPTX 文稿在本机浏览器生成，不发送文稿至独立 Office 服务，不修改或编译当前 TeX 工程。':'')+(layoutTrial?' 对符合条件的小型单文件或多文件工程，发现横向溢出时自动进行一次本机排版试编，原稿及PDF不替换。':'')+(companion?' 实编成功后将单文件 LaTeX 主稿发送至同源私有 Pandoc '+privateOrigin+'，生成 '+companion+' 配套文件；多文件工程不自动转换，转换件须复核。':'')+(ocrCount?' '+ocrCount+' 份匹配原件将发送同源私有 OCR '+privateOrigin+'，仅转录文字返回主模型，不保留图形；失败时停止，不自动改用其他服务。':'')+(automation.noCompile&&!nativeOffice?' 本次仅生成源码候选，应用后也不自动编译。':'')+(mode==='publish'&&oneClick?' 本次授权还包括：候选工程验证后直接替换当前工程并编译，不再二次确认；请先导出重要原稿。':'')+(mode==='publish'&&autoRepair?' 确认导入并自动编译后，最多再发送两次当前文本工程及错误日志，可能产生额外 API 费用。':'')+(mode==='publish'&&!officeOnly&&visualReview?' 编译成功后向同一模型发送最多6页PDF图像进行视觉抽查（额外一次请求）。':'')+(stagedBook?(resumeBook?' 若资料与设置完全一致，将恢复已有分章进度；否则停止并要求明确清除旧进度。':' 分阶段生成最多7次模型请求（1次规划及2–6章），会重复发送选定资料，可能显著增加费用。仅全部章节验证后才生成候选。'):'')+(exact||potentialMath||casAuto||scienceAuto||professionalAuto?' 如需计算，先请求一次统一计算规划；规划无效或计算失败时允许再请求一次恢复规划（最多两次额外模型请求，可能增加 API 费用），两轮合计最多8项；'+(exact?'本机精确计算已启用。':potentialMath?'根据附件文字或视觉资料判断是否调用本机精确计算。':'')+(casAuto||scienceAuto||professionalAuto?'最多4项计算参数将发送同源私有计算服务。':'')+(professionalAuto?'已授权 SageMath Smith 标准形及 Lean 封闭整数等式核验，不发送任意代码。':'')+'计算记录将返回主模型。':'')+(autoCsv&&attachments.some(f=>/\.csv$/i.test(f.name))?' CSV 将在本机自动统计，并发送计算记录；请求拟合且仅有两列完整数值时按列顺序计算，其他情况不猜测列关系。':'')+(experimentEvidence?' 将发送已选实验统计记录及拟合数据。':'')+(manualEvidence?' 将发送本机计算记录。':'')+(persistBook?' 本机数据库将保存模型生成的章节正文与校验摘要，可能含敏感内容；不另存密钥、原附件或聊天历史。记录保留到明确清除。':'')+' 请确认你有权传输这些资料。')){taskEnd('cancelled','未授权发送资料。');return}
   if(nativeOffice)clearOfficeDelivery();
   const generation=editGeneration,child=editing,main=useCurrent?mainName():null;
   if(persistBook){const stored=await loadStoredBook();abort.signal.throwIfAborted();if((stored?.revision??null)!==aiBookRevision)throw Error('本机已有未载入或更新的分章进度，请先载入或清除，避免覆盖。')}
@@ -2733,7 +2737,7 @@ $('aiGenerate').onclick=async()=>{
     const url=URL.createObjectURL(new Blob([bytes],{type:'image/png'})),img=document.createElement('img');
     img.alt='Matplotlib 数值采样图';img.style.maxWidth='100%';img.onload=img.onerror=()=>URL.revokeObjectURL(url);img.src=url;$('aiScientificPlots').append(img);
     record.result=metadata;
-    if(mode==='publish'&&!nativeOffice){
+    if(mode==='publish'&&!officeOnly){
      const path=plotAssetName(existing.map(([p])=>p));existing.push([path,bytes]);
      record.result={...metadata,path,description:'真实 Matplotlib PNG 已保留在工程；需要时用 \\includegraphics{'+path+'}，不得捏造图像或把有限采样视作证明。'};
     }
@@ -2745,7 +2749,7 @@ $('aiGenerate').onclick=async()=>{
    if(exact){$('aiExactOutput').textContent=local.length?JSON.stringify(local,null,2):report.note||'没有执行本机计算。';showExactPlot(local)}
    if(casAuto||scienceAuto||professionalAuto){$('aiSymbolicOutput').textContent=symbolic.length?JSON.stringify(symbolic,null,2):report.note||'没有执行高级符号或专业计算。';$('aiSymbolicFormula').replaceChildren()}
   }
-  if(mode==='publish'&&!nativeOffice){
+  if(mode==='publish'&&!officeOnly){
    const plots=plotRecords.filter(r=>['polynomial-samples','experiment-scatter'].includes(r?.result?.kind)).slice(0,4);
    for(const record of plots){
     abort.signal.throwIfAborted();
@@ -2758,8 +2762,8 @@ $('aiGenerate').onclick=async()=>{
   // Planning and image preparation may take time; never send a second request with stale credentials.
   abort.signal.throwIfAborted();
   if(generation!==editGeneration||child!==editing||pendingZip||composingSource||composingChild||active||ioBusy||$('aiProtocol').value!==protocol||$('aiMode').value!==selection||$('aiEndpoint').value!==endpoint||$('aiKey').value!==key||$('aiModel').value!==model)throw Error('准备资料期间工程或配置发生变化，请重新生成。');
-  const messages=aiMessages(nativeOffice?prompt:mode==='chat'?prompt:aiPublicationRequest(prompt,style),materials,nativeOffice?[]:aiHistory,images,mode);
-  if(nativeOffice)messages[0]={role:'system',content:officeSystem(office,{local:true})};
+  const messages=aiMessages(officeOnly?prompt:mode==='chat'?prompt:aiPublicationRequest(prompt,style),materials,nativeOffice?[]:aiHistory,images,mode);
+  if(nativeOffice)messages[0]={role:'system',content:jointPublication?jointPublicationSystem(office):officeSystem(office,{local:true})};
   taskStep('generate',mode==='chat'?'请求模型回答':'请求模型生成工程');
   aiNotice(mode==='chat'?'正在请求所选模型回答…':'正在请求所选模型生成工程…');
   let reply,stagedCandidate=null;
@@ -2783,7 +2787,16 @@ $('aiGenerate').onclick=async()=>{
   }else reply=await requestAiProject({endpoint,key,model,protocol,messages,signal:abort.signal});
   abort.signal.throwIfAborted();
   if(active||ioBusy||generation!==editGeneration||child!==editing||pendingZip||composingSource||composingChild||$('aiProtocol').value!==protocol||$('aiMode').value!==selection||$('aiEndpoint').value!==endpoint||$('aiKey').value!==key||$('aiModel').value!==model)throw Error('等待模型期间工程或配置已改变，请重新生成，避免覆盖新修改。');
-  if(nativeOffice){
+  let jointCandidate=null;
+  if(jointPublication){
+   const guard=()=>{if(generation!==editGeneration||child!==editing||active||ioBusy||pendingZip||composingSource||composingChild||$('aiOfficeTarget').value!==officeSetting||$('aiMode').value!==selection||$('aiEndpoint').value!==endpoint||$('aiModel').value!==model||$('aiKey').value!==key||$('aiProtocol').value!==protocol)throw Error('联合生成期间工程或配置已变化。')};
+   guard();const parsed=parseJointPublication(reply,office,{existing,main});
+   const check=preflightAiProject(parsed.project,style);showAiPreflight(check);if(check.blocked)throw Error('联合工程静态检查未通过。');
+   taskStep('preflight','生成并核验联合 Office 成果');
+   deliveryTrace.jointOffice=await prepareJointOffice(parsed.officeRaw,office,deliveryTrace,{signal:abort.signal,assertCurrent:guard,onProgress:message=>aiNotice(message)});
+   guard();jointCandidate=parsed.project;
+  }
+  if(officeOnly){
    taskStep('preflight','生成并重新读取原生 Office 文件');
    const guard=()=>{if(generation!==editGeneration||child!==editing||active||ioBusy||pendingZip||$('aiOfficeTarget').value!==officeSetting||$('aiMode').value!==selection||$('aiEndpoint').value!==endpoint||$('aiModel').value!==model||$('aiKey').value!==key||$('aiProtocol').value!==protocol)throw Error('Office 生成期间工程或配置已变化。')};
    const outputs=await generateOfficeArtifacts(reply,office,{origin:privateOrigin,token:casToken,signal:abort.signal,assertCurrent:guard,local:true,onProgress:message=>aiNotice(message)});
@@ -2825,7 +2838,7 @@ $('aiGenerate').onclick=async()=>{
    aiPreviousMode='chat';aiReplyRaw=reply;renderAiReply($('aiReply'),reply);$('aiReplyArea').hidden=false;aiHistory=[...aiHistory,{role:'user',content:prompt},{role:'assistant',content:reply}].slice(-6);$('aiTranscript').hidden=false;$('aiTranscript').textContent=aiHistory.map(m=>(m.role==='user'?'你：':'RHMath：')+m.content).join('\n\n');const toolSummary=deliveryTrace.tools,toolReview=ocrReports.length>0||toolSummary?.planning==='invalid'||toolSummary?.failed>0||toolSummary?.unresolved>0;taskEnd(toolReview?'review':'done',toolReview?'对话已生成；资料识别或独立计算存在待核对项。':'对话已完成；未修改工程。');aiNotice(toolReview?'对话已生成，但资料转录或计算存在待复核项；请勿将未完成的计算或转录视为已验证。':'对话已完成，未修改工程；可将回复转为出版需求。');return;
   }
   taskStep('preflight','检查工程结构与引用');
-  const candidate=stagedCandidate??parseAiProject(reply,{existing,main});
+  const candidate=jointCandidate??stagedCandidate??parseAiProject(reply,{existing,main});
   const preflight=preflightAiProject(candidate,style);showAiPreflight(preflight);
   if(preflight.blocked)throw Error('候选存在静态阻断项，未导入工程；请查看编译前检查报告。');
   clearZip();try{stageImport(candidate.entries,'AI 候选工程');$('zipMain').value=candidate.main;aiPending=pendingZip;aiCandidateMain=candidate.main;aiPendingTrace={...deliveryTrace,preflight};aiPendingGeneration=generation;aiRepairConfig=autoRepair||visualReview||companion||layoutTrial||automation.noCompile?{endpoint,key,model,protocol,repair:autoRepair,visualReview,layoutTrial,noCompile:automation.noCompile,companion:companion?{target:companion,token:casToken,setting:companionSetting}:null}:null;aiPreserveSettings=useCurrent;setBusy(false);$('aiApply').disabled=false}catch(e){clearZip();throw e}
