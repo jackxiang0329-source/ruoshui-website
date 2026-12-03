@@ -19,6 +19,8 @@ on:
       - 'cloudflare-rh/latex-workbench/test_native_sync_query.py'
       - 'cloudflare-rh/latex-workbench/native_seed.py'
       - 'cloudflare-rh/latex-workbench/native_incremental.py'
+      - 'cloudflare-rh/latex-workbench/native_resume.py'
+      - 'cloudflare-rh/latex-workbench/test_native_resume.py'
       - 'cloudflare-rh/latex-workbench/native_visual.py'
       - 'cloudflare-rh/latex-workbench/test_native_visual.py'
       - 'cloudflare-rh/latex-workbench/test_native_seed.py'
@@ -75,6 +77,8 @@ jobs:
         run: python3 -m unittest discover -s cloudflare-rh/latex-workbench -p test_native_pdf_audit.py -v
       - name: Validate ZIP intake and result file policy
         run: python3 -m unittest discover -s cloudflare-rh/latex-workbench -p test_native_job.py -v
+      - name: Same-workspace source replacement policy
+        run: python3 -m unittest discover -s cloudflare-rh/latex-workbench -p test_native_resume.py -v
       - name: Repeated incremental benchmark policy tests
         run: python3 -m unittest discover -s cloudflare-rh/latex-workbench -p test_native_incremental.py -v
       - name: Experimental auxiliary seed policy tests
@@ -214,6 +218,24 @@ jobs:
           assert r['visual']['warm'] == r['visual']['clean'] and r['visual']['warm']['pages'] > 0
           assert r['baseline']['pdfTextSha256'] != r['clean']['pdfTextSha256']
           assert all(r[k]['texPasses'] >= 1 for k in ('baseline', 'warm', 'clean'))
+          PY
+      - name: Actual same-workspace latexmk state experiment
+        run: |
+          python3 cloudflare-rh/latex-workbench/make_incremental_fixture.py /tmp/rhmath-persistent-pair.zip --chapters 6 --pages 3
+          docker run --rm -i --network none --read-only --cap-drop ALL --security-opt no-new-privileges --pids-limit 128 --memory 3g --cpus 2 --tmpfs /work:rw,nosuid,nodev,noexec,size=1g,mode=1777 --tmpfs /tmp:rw,nosuid,nodev,noexec,size=256m,mode=1777 --tmpfs /biber-cache:rw,nosuid,nodev,exec,size=512m,mode=1777 rhmath-native-2026 --compare-persistent --engine xelatex --timeout 180 < /tmp/rhmath-persistent-pair.zip > /tmp/rhmath-persistent-report.json
+          python3 - <<'PY'
+          import json, re
+          r = json.load(open('/tmp/rhmath-persistent-report.json'))
+          print(r)
+          assert r['mode'] == 'persistent-experiment-only'
+          assert r['changed'] == r['resume']['changed'] == ['chapters/ch005.tex']
+          assert re.fullmatch('[0-9a-f]{64}', r['resume']['baselineDatabaseSha256'])
+          assert r['comparisonPassed'] and not r['blockers']
+          assert r['sameEditedInput'] and r['sameExtractedText'] and r['sameSelectedAux'] and r['sameRaster']
+          assert r['visual']['warm'] == r['visual']['clean'] and r['visual']['warm']['pages'] == 19
+          assert r['baseline']['pdfTextSha256'] != r['clean']['pdfTextSha256']
+          assert r['texPassesSaved'] == r['clean']['texPasses'] - r['warm']['texPasses']
+          assert r['elapsedMsSaved'] == r['clean']['timing']['elapsedMs'] - r['warm']['timing']['elapsedMs']
           PY
       - name: Actual selective chapter-prefix auxiliary experiment
         run: |
