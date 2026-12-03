@@ -1274,6 +1274,13 @@ def main():
     mode.add_argument("--package-catalog", action="store_true")
     mode.add_argument("--audit-package", action="append", metavar="PACKAGE", help="Offline selected distribution runfile audit")
     mode.add_argument("--compare-incremental", action="store_true", help="Administrator-only cold/warm/cold experiment")
+    mode.add_argument("--sync-query", action="store_true", help="Administrator-only native SyncTeX query on a result ZIP")
+    parser.add_argument("--sync-project-sha256")
+    parser.add_argument("--sync-source")
+    parser.add_argument("--sync-line", type=int)
+    parser.add_argument("--sync-page", type=int)
+    parser.add_argument("--sync-x", type=float)
+    parser.add_argument("--sync-y", type=float)
     parser.add_argument("--engine", choices=ENGINES, default="xelatex")
     parser.add_argument("--main", default="main.tex")
     parser.add_argument("--timeout", type=int, default=180)
@@ -1285,6 +1292,17 @@ def main():
          tempfile.TemporaryDirectory(prefix="rhmath-biber-", dir="/biber-cache") as cache:
         root = Path(temp)
         env = job_environment(root, Path(cache))
+        if args.sync_query:
+            from native_sync_query import query_snapshot, MAX_RESULT
+            data = sys.stdin.buffer.read(MAX_RESULT + 1)
+            report = query_snapshot(data, args.main, args.engine, args.sync_project_sha256,
+                                    root=root, env=env, source=args.sync_source, line=args.sync_line,
+                                    page=args.sync_page, x=args.sync_x, y=args.sync_y)
+            print(json.dumps(report, ensure_ascii=False, separators=(",", ":")))
+            return
+        if any(value is not None for value in (args.sync_project_sha256, args.sync_source, args.sync_line,
+                                                args.sync_page, args.sync_x, args.sync_y)):
+            parser.error("SyncTeX query arguments require --sync-query")
         audit = root / "audit"
         audit.mkdir()
         versions = version_audit(env, audit)
