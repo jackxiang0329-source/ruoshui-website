@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {bibliographyLibrary} from '../cloudflare-rh/src/latex-bib-library.mjs';
+import {bibliographyLibrary,planBibFieldEdit} from '../cloudflare-rh/src/latex-bib-library.mjs';
 const sources=[
  ['main.tex','@book{notbib,title={Ignored}}'],
  ['refs/a.bib',String.raw`% @book{fake,title={ignored}}
@@ -57,3 +57,36 @@ assert.equal(bibliographyLibrary([['many.bib',cap]]).truncated,true);
 assert.equal(bibliographyLibrary([['huge.bib',' '.repeat(8*1024*1024+1)]]).truncated,true);
 assert.throws(()=>bibliographyLibrary(sources,{query:'a\nb'}),/检索词/);
 console.log('34 bibliography library assertions passed.');
+
+
+const raw='\uFEFF% untouched\r\n@article{unique,\r\n  title = {旧题名},\n  author = "Old Author",\r  year = 2024,\r\n  doi = {10.1234/a},\r\n  note = {保留 {嵌套} 字段},\r\n}\r\n@book{other,title={旧题名}}\r\n';
+const editSources=[['refs.bib',raw],['other.bib','@book{Unique,title={Case sensitive}}']];
+const target={path:'refs.bib',key:'unique',line:2,field:'title',value:'新题名'};
+const plan=planBibFieldEdit(editSources,target);
+assert.equal(plan.source,raw.replace('title = {旧题名}','title = {新题名}'));
+assert.equal(plan.before,'旧题名');
+assert.equal(plan.after,'新题名');
+assert.equal(plan.changed,true);
+assert.equal(plan.path,'refs.bib');
+assert.equal(plan.source.charCodeAt(0),0xfeff);
+assert.equal(editSources[0][1],raw);
+assert.equal(planBibFieldEdit(editSources,{...target,value:'旧题名'}).changed,false);
+assert.equal(planBibFieldEdit(editSources,{...target,field:'author',value:'新作者'}).source,raw.replace('"Old Author"','"新作者"'));
+assert.equal(planBibFieldEdit(editSources,{...target,field:'year',value:'2026'}).source,raw.replace('year = 2024','year = 2026'));
+assert.throws(()=>planBibFieldEdit(editSources,{...target,field:'year',value:'not numeric'}),/数值/);
+assert.throws(()=>planBibFieldEdit(editSources,{...target,field:'publisher'}),/简单字面|新字段/);
+assert.throws(()=>planBibFieldEdit(editSources,{...target,field:'publisher',value:'出版社'}),/简单字面/);
+assert.throws(()=>planBibFieldEdit(editSources,{...target,field:'key'}),/无效/);
+assert.throws(()=>planBibFieldEdit(editSources,{...target,line:3}),/位置/);
+assert.throws(()=>planBibFieldEdit(editSources,{...target,path:'other.bib'}),/位置/);
+assert.throws(()=>planBibFieldEdit(editSources,{...target,key:'missing'}),/不存在/);
+assert.throws(()=>planBibFieldEdit([...editSources,['dup.bib','@book{unique,title={Duplicate}}']],target),/重复/);
+assert.throws(()=>planBibFieldEdit([...editSources,['broken.bib','@book{broken,title={X}']],target),/不完整/);
+assert.throws(()=>planBibFieldEdit([['refs.bib','\n@book{unique,title={A},TITLE={B}}']],target),/简单字面/);
+assert.throws(()=>planBibFieldEdit([['refs.bib','\n@book{unique,title={A},note=macro}']],target),/简单字面/);
+assert.throws(()=>planBibFieldEdit([['refs.bib','\n@book{unique,title={A} # "B"}']],target),/简单字面/);
+assert.throws(()=>planBibFieldEdit([['refs.bib','\n@book{unique,title={A {B}}}']],target),/简单字面/);
+for(const value of ['','   ','a\nb','a{b}','a\\b','a#b','a%b','a"b','x'.repeat(241)])assert.throws(()=>planBibFieldEdit(editSources,{...target,value}),/新字段/);
+assert.equal(planBibFieldEdit([['refs.bib','\n@book(unique,title="Old",year=2026)']],target).source,'\n@book(unique,title="新题名",year=2026)');
+assert.equal(bibliographyLibrary([['refs.bib',plan.source]]).results[0].fields.title,'新题名');
+console.log('34 bibliography field editing assertions passed.');
