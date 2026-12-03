@@ -7,6 +7,7 @@ for(const url of ['http://api.example.com/v1/chat/completions','https://u:p@exam
 assert.equal(aiMessages('制作讲义',[{path:'a.txt',content:'资料'}]).at(-1).role,'user');
 assert.throws(()=>aiMessages('x'.repeat(130000)));
 const result=parseAiProject(JSON.stringify(good));assert.equal(result.entries.length,2);assert.equal(result.main,'main.tex');
+const mixed=parseAiProject(JSON.stringify({...good,files:[good.files[0],{path:'Chapters/A.tex',content:'章节'}]}));assert.deepEqual(mixed.changed,['main.tex','Chapters/A.tex']);
 for(const path of ['../evil.tex','/root.tex','main.pdf','main.tex/child.tex','chapters/a.tex'])assert.throws(()=>parseAiProject(JSON.stringify({...good,files:[...good.files,{path,content:'bad'}]})));
 assert.throws(()=>parseAiProject('{"main":'));
 assert.throws(()=>parseAiProject(JSON.stringify({...good,main:'other.tex'})));

@@ -22,13 +22,13 @@ export function parseAiProject(raw,{existing=[],main=null}={}){
  if(!data||!Array.isArray(data.files)||!data.files.length||data.files.length>100||typeof data.main!=='string'||typeof data.summary!=='string')throw Error('模型工程结构无效。');
  const root=portableProjectPath(data.main);
  if(root!==data.main||root.includes('/')||!/\.tex$/i.test(root)||main&&root!==main)throw Error('主文件必须为现有或根目录 .tex 文件。');
- const existingMap=new Map(existing),out=new Map(existing),seen=new Set();
+ const out=new Map(existing),seen=new Set(),changed=[];
  for(const item of data.files){
   if(!item||typeof item.path!=='string'||typeof item.content!=='string')throw Error('文件结构无效。');
   const p=portableProjectPath(item.path);
   if(p!==item.path||!/\.(?:tex|bib|sty|cls|bst|txt|md|ltx)$/i.test(p))throw Error('AI 只能生成规范路径的文本工程文件。');
   reservePath(seen,p);
-  if(existingMap.has(p)&&!/\.(?:tex|bib|sty|cls|bst|txt|md|ltx)$/i.test(p))throw Error('不能覆盖二进制资源。');
+  changed.push(p);
   const bytes=encoder.encode(item.content);
   if(!bytes.length||bytes.length>1024*1024)throw Error('AI 文件为空或超过 1 MiB。');
   out.set(p,bytes);
@@ -38,7 +38,7 @@ export function parseAiProject(raw,{existing=[],main=null}={}){
  if(out.size>101||[...out.values()].reduce((n,b)=>n+b.byteLength,0)>21*1024*1024)throw Error('合并工程超出工作台限制。');
  const body=out.get(root);
  if(!body||body.byteLength>1024*1024||! /\\documentclass\b/.test(new TextDecoder().decode(body))||! /\\end\s*\{document\}/.test(new TextDecoder().decode(body)))throw Error('主文件必须包含完整 LaTeX 文档。');
- return {main:root,entries:[...out],changed:[...seen],summary:data.summary.slice(0,3000)};
+ return {main:root,entries:[...out],changed,summary:data.summary.slice(0,3000)};
 }
 export async function requestAiProject({endpoint,key,model,messages,signal,fetcher=fetch}){
  if(!key.trim()||!model.trim())throw Error('请填写 API Key 与模型 ID。');
