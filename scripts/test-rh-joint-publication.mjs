@@ -26,16 +26,21 @@ const joint=await prepareJointOffice(parsed.officeRaw,targets,{attachmentCount:2
 assert.equal(calls,1);
 assert.deepEqual(joint.files.map(f=>f.target),targets);
 assert.equal(joint.manifest.artifacts[0].sha256,'ab'.repeat(32));
-const result=jointOfficeBundle(joint,{repairRounds:1});
+const result=await jointOfficeBundle(joint,{repairRounds:1,digest});
 assert.deepEqual(Object.keys(result.entries),['document.docx','document.xlsx','office-delivery.json']);
 const report=JSON.parse(new TextDecoder().decode(result.entries['office-delivery.json']));
 assert.equal(report.jointPublication.texRepairRounds,1);
 assert.equal(report.jointPublication.crossFormatConsistency,'not-verified');
 assert.equal(report.jointPublication.requiresReview,true);
 assert.equal(result.size,Object.values(result.entries).reduce((s,b)=>s+b.length,0));
-assert.throws(()=>jointOfficeBundle({...joint,files:[joint.files[0],joint.files[0]]}));
-assert.throws(()=>jointOfficeBundle({...joint,files:[{...joint.files[0],bytes:new Uint8Array(9)},joint.files[1]]}));
-assert.throws(()=>jointOfficeBundle({...joint,manifest:{...joint.manifest,artifacts:[]}}));
+assert.notEqual(result.entries['document.docx'],joint.files[0].bytes);
+await assert.rejects(jointOfficeBundle(joint,{digest:async()=>new Uint8Array(32)}));
+let bundleGuards=0;
+await assert.rejects(jointOfficeBundle(joint,{digest,assertCurrent:()=>{if(++bundleGuards===2)throw Error('stale')}}));
+
+await assert.rejects(jointOfficeBundle({...joint,files:[joint.files[0],joint.files[0]]},{digest}));
+await assert.rejects(jointOfficeBundle({...joint,files:[{...joint.files[0],bytes:new Uint8Array(9)},joint.files[1]]},{digest}));
+await assert.rejects(jointOfficeBundle({...joint,manifest:{...joint.manifest,artifacts:[]}},{digest}));
 await assert.rejects(prepareJointOffice(parsed.officeRaw,targets,{}, {generate:async()=>makeFiles(['docx']),manifest}));
 let guards=0;
 await assert.rejects(prepareJointOffice(parsed.officeRaw,targets,{}, {generate:mockGenerate,manifest,assertCurrent:()=>{if(++guards>1)throw Error('stale')}}));
