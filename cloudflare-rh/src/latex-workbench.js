@@ -310,7 +310,7 @@ function addIndexRow(result,label,epoch,bibEdit=false){
  const li=document.createElement('li'),button=document.createElement('button');button.type='button';button.textContent=result.path+':'+result.line+' · '+label;
  button.onclick=()=>{if(active||ioBusy||epoch!==indexEpoch)return;if(result.path===mainName())jump($('source'),result.line);else if(result.path===editing)jump($('dependencyText'),result.line);else void openDependency(result.path,result.line)};
  li.append(button);
- if(bibEdit){const select=document.createElement('button');select.type='button';select.textContent='选择编辑 '+result.key;select.onclick=()=>{if(active||ioBusy||epoch!==indexEpoch||composingSource||composingChild)return;bibEditTarget={path:result.path,key:result.key,line:result.line,epoch};$('bibEditTarget').textContent=result.path+':'+result.line+' · '+result.key;$('bibEditValue').value='';$('bibEditValue').focus()};li.append(select)}
+ if(bibEdit){const select=document.createElement('button');select.type='button';select.textContent='选择编辑 '+result.key;select.onclick=()=>{if(active||ioBusy||epoch!==indexEpoch||composingSource||composingChild)return;bibEditTarget={path:result.path,key:result.key,line:result.line,epoch};$('bibEditTarget').textContent=result.path+':'+result.line+' · '+result.key;$('bibEditValue').value='';$('bibEditValue').closest('details').open=true;$('bibEditValue').focus()};li.append(select)}
  $('projectResults').append(li)
 }
 async function runProjectIndex(kind){
