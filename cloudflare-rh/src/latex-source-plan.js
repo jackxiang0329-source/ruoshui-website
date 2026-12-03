@@ -1,36 +1,8 @@
 // A complete TeX document belongs to its author. Never inject CJK environments or change
 // its preamble merely because it contains Chinese. This is lexical guidance, not a TeX parser.
-export function visibleTex(source){
- let opaque='',out=[];
- for(const row of String(source).split(/\r\n|\r|\n/)){
-  if(opaque){if(row.trim()==='\\end{'+opaque+'}')opaque='';continue}
-  let line='';
-  for(let i=0;i<row.length;i++){
-   const c=row[i];if(c==='%')break;
-   if(c==='\\'){
-    const v=row.slice(i).match(/^\\verb\*?([^A-Za-z\s])/);
-    if(v){const end=row.indexOf(v[1],i+v[0].length);if(end<0)break;i=end;line+=' ';continue}
-    line+=c;if(i+1<row.length)line+=row[++i];continue;
-   }
-   line+=c;
-  }
-  const env=line.match(/\\begin\s*\{(verbatim\*?|Verbatim|lstlisting|minted)\}/);
-  if(env){out.push(line.slice(0,env.index));if(!line.includes('\\end{'+env[1]+'}'))opaque=env[1];continue}
-  out.push(line);
- }
- return out.join('\n');
-}
-export function declaredEngine(source){
- const lines=String(source).replace(/^\uFEFF/,'').split(/\r\n|\r|\n/).slice(0,40);
- for(const row of lines){
-  if(row.trim()&&!row.trimStart().startsWith('%'))break;
-  const m=row.match(/^\s*%\s*!\s*tex\s+program\s*=\s*(pdf|xe|lua)latex\b/i);
-  if(m)return m[1].toLowerCase()+'latex';
- }
- return null;
-}
+import {activeTex,declaredEngine,literalReferences,sourceReferenceCandidates} from '../latex-workbench/quick/project-search.mjs';
+export {visibleTex,declaredEngine,activeTex,literalReferences} from '../latex-workbench/quick/project-search.mjs';
 // A doubled backslash is a control symbol, not the start of a second command.
-export function activeTex(source){return visibleTex(source).replace(/\\\\/g,'  ')}
 export function documentInfo(source){
  const visible=activeTex(source);
  const className=visible.match(/\\documentclass\s*(?:\[[^\]]*\]\s*)?\{([^{}]+)\}/)?.[1]?.trim()||null;
@@ -64,19 +36,6 @@ export function planTeX({source,mode,engine,template},convert,wrap,fallback,{all
 
 // Shared literal references from already filtered active TeX. No macro expansion,
 // conditional execution, search paths or implicit image extension selection.
-export function* literalReferences(visible){
- const pattern=/\\(input|include|subfile|usepackage|RequirePackageWithOptions|RequirePackage|documentclass|LoadClassWithOptions|LoadClass|bibliography|addbibresource|bibliographystyle|includegraphics)(?![A-Za-z@])\*?\s*(?:\[[^\]]*\]\s*)?\{([^{}]+)\}|\\(input)\s+([^\s\\{}%#"']+)(?=\s|$)/g;
- const listCommands=new Set(['usepackage','RequirePackage','RequirePackageWithOptions','bibliography']);
- for(const m of visible.matchAll(pattern)){
-  const command=m[1]||m[3],argument=m[2]||m[4];
-  for(const raw of listCommands.has(command)?argument.split(','):[argument]){
-   const name=raw.trim().replace(/^(?:\.\/)+/,'');
-   if(!name||/[\\#{}:*?%"'\x00-\x1f\x7f]/.test(name)||name.startsWith('/')||name.split('/').some(x=>!x||x==='..'||x==='.'))continue;
-   yield {command,name};
-  }
- }
-}
-const SOURCE_EXT={input:'.tex',include:'.tex',subfile:'.tex',documentclass:'.cls',LoadClass:'.cls',LoadClassWithOptions:'.cls',usepackage:'.sty',RequirePackage:'.sty',RequirePackageWithOptions:'.sty'};
 // Only follow explicit root-relative references; ignore unreferenced alternative chapters,
 // external packages, dynamic names and magic comments in child files.
 export async function linkedEngineInfo(main,source,files,{limit=100,maxBytes=1024*1024,maxTotalBytes=8*1024*1024,signal}={}){
@@ -86,10 +45,7 @@ export async function linkedEngineInfo(main,source,files,{limit=100,maxBytes=102
   signal?.throwIfAborted();
   const [,body]=queue.shift();
   for(const {command,name} of literalReferences(activeTex(body))){
-   const ext=SOURCE_EXT[command];if(!ext)continue;
-   // A class/package name without its suffix must resolve to the class/package,
-   // not an unrelated extensionless file. For input prefer an explicit filename.
-   const candidates=ext==='.tex'||name.endsWith(ext)?[name,name+ext]:[name+ext];
+   const candidates=sourceReferenceCandidates(command,name);if(!candidates.length)continue;
    const path=candidates.find(x=>files.has(x));if(!path||seen.has(path))continue;
    if(seen.size>=limit+1)throw Error('静态工程依赖扫描超过上限');
    seen.add(path);const blob=files.get(path);

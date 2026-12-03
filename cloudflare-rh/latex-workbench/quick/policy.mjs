@@ -1,5 +1,5 @@
 import {boundedLogParts,explicitLogLocation} from './busytex-contract.mjs';
-import {isProjectTextPath} from "./project-search.mjs";
+import {isProjectTextPath,activeTex as visibleSource,declaredEngine,literalReferences,sourceReferenceCandidates} from "./project-search.mjs";
 import {compilePathPlan} from './compile-root.mjs';
 export const LIMIT=64*1024*1024;
 import {portableProjectPath} from './project-import.mjs';
@@ -70,50 +70,22 @@ export function chooseMain(rows){
  return ranked[0].path;
 }
 // Main-file magic comments only. A child file's editor hint cannot override its parent.
-function engineHint(source){
- for(const row of String(source).replace(/^\uFEFF/,'').split(/\r?\n/).slice(0,40)){
-  if(row.trim()&&!row.trimStart().startsWith('%'))break;
-  const m=row.match(/^\s*%\s*!\s*TeX\s+program\s*=\s*(pdf|xe|lua)latex\b/i);
-  if(m)return m[1].toLowerCase();
- }
- return null;
-}
-function visibleSource(source){
- let blocked='',out=[];
- for(const row of String(source).split(/\r?\n/)){
-  if(blocked){if(row.trim()==='\\end{'+blocked+'}')blocked='';continue}
-  let line='';
-  for(let i=0;i<row.length;i++){
-   if(row[i]==='%')break;
-   if(row[i]==='\\'){
-    const v=row.slice(i).match(/^\\verb\*?([^A-Za-z\s])/);
-    if(v){const end=row.indexOf(v[1],i+v[0].length);if(end<0)break;i=end;line+=' ';continue}
-    line+=row[i];if(i+1<row.length)line+=row[++i];continue
-   }
-   line+=row[i];
-  }
-  line=line.replace(/\\\\/g,'  ');
-  const v=line.match(/\\begin\s*\{(verbatim\*?|Verbatim|lstlisting|minted)\}/);
-  if(v){out.push(line.slice(0,v.index));if(!line.includes('\\end{'+v[1]+'}'))blocked=v[1];continue}
-  out.push(line);
- }
- return out.join('\n');
-}
+function engineHint(source){return declaredEngine(source)?.slice(0,-5)||null}
 function sourceNeeds(source){
  const s=visibleSource(source);
  const cls=s.match(/\\documentclass\s*(?:\[([^\]]*)\]\s*)?\{(elegantbook|elegantnote|elegantpaper)\}/i);
  const elegant=cls?.[2]?.toLowerCase()||null;
- const unicode=!!elegant||/\\documentclass\s*(?:\[[^\]]*\]\s*)?\{ctex(?:art|book|rep)\}|\\(?:usepackage|RequirePackage)\s*(?:\[[^\]]*\]\s*)?\{[^{}]*\b(?:fontspec|xeCJK|ctex)\b[^{}]*\}|\\(?:setmainfont|setCJKmainfont)\b/.test(s);
- const lua=/\\(?:directlua|luadirect)\b|\\(?:usepackage|RequirePackage)\s*(?:\[[^\]]*\]\s*)?\{[^{}]*\bluatexja\b[^{}]*\}/.test(s);
- const cjk=/\\(?:usepackage|RequirePackage)\s*(?:\[[^\]]*\]\s*)?\{[^{}]*\bCJKutf8\b[^{}]*\}|\\begin\s*\{CJK\*?\}/.test(s);
+ const unicode=!!elegant||/\\documentclass\s*(?:\[[^\]]*\]\s*)?\{ctex(?:art|book|rep)\}|\\(?:usepackage|RequirePackage|RequirePackageWithOptions)\s*(?:\[[^\]]*\]\s*)?\{[^{}]*\b(?:fontspec|xeCJK|ctex)\b[^{}]*\}|\\(?:setmainfont|setCJKmainfont)\b/.test(s);
+ const lua=/\\(?:directlua|luadirect)\b|\\(?:usepackage|RequirePackage|RequirePackageWithOptions)\s*(?:\[[^\]]*\]\s*)?\{[^{}]*\bluatexja\b[^{}]*\}/.test(s);
+ const cjk=/\\(?:usepackage|RequirePackage|RequirePackageWithOptions)\s*(?:\[[^\]]*\]\s*)?\{[^{}]*\bCJKutf8\b[^{}]*\}|\\begin\s*\{CJK\*?\}/.test(s);
  const han=/\p{Script=Han}/u.test(s);
- const hasBiblatex=!!elegant||/\\(?:addbibresource|printbibliography)\b|\\(?:usepackage|RequirePackage)\s*(?:\[[^\]]*\]\s*)?\{[^{}]*\bbiblatex\b[^{}]*\}/.test(s);
+ const hasBiblatex=!!elegant||/\\(?:addbibresource|printbibliography)\b|\\(?:usepackage|RequirePackage|RequirePackageWithOptions)\s*(?:\[[^\]]*\]\s*)?\{[^{}]*\bbiblatex\b[^{}]*\}/.test(s);
  const backends=[];
  const options=value=>{for(const x of value.split(',')){const m=x.trim().match(/^backend\s*=\s*(.+)$/);if(m)backends.push(m[1].trim())}};
- for(const m of s.matchAll(/\\(?:usepackage|RequirePackage)\s*(?:\[([^\]]*)\]\s*)?\{([^{}]+)\}/g))if(m[2].split(',').some(x=>x.trim()==='biblatex'))options(m[1]||'');
+ for(const m of s.matchAll(/\\(?:usepackage|RequirePackage|RequirePackageWithOptions)\s*(?:\[([^\]]*)\]\s*)?\{([^{}]+)\}/g))if(m[2].split(',').some(x=>x.trim()==='biblatex'))options(m[1]||'');
  for(const m of s.matchAll(/\\PassOptionsToPackage\s*\{([^{}]+)\}\s*\{biblatex\}/g))options(m[1]);
  if(elegant){const m=(cls[1]||'').split(',').map(x=>x.trim()).filter(x=>/^(?:biber|bibtex|bibend\s*=)/.test(x)).at(-1);if(m)backends.push(m.replace(/^bibend\s*=\s*/,'').trim())}
- return {elegant,unicode,lua,cjk,han,hasBiblatex,backends,legacyBib:/\\bibliography\s*\{/.test(s),index:/\\(?:makeindex|printindex)\b/.test(s),extra:!!elegant||unicode||lua||hasBiblatex||/\\(?:usepackage|RequirePackage)\s*(?:\[[^\]]*\]\s*)?\{[^{}]*\b(?:tikz|pgfplots)\b[^{}]*\}/.test(s)};
+ return {elegant,unicode,lua,cjk,han,hasBiblatex,backends,legacyBib:/\\bibliography\s*\{/.test(s),index:/\\(?:makeindex|printindex)\b/.test(s),extra:!!elegant||unicode||lua||hasBiblatex||/\\(?:usepackage|RequirePackage|RequirePackageWithOptions)\s*(?:\[[^\]]*\]\s*)?\{[^{}]*\b(?:tikz|pgfplots)\b[^{}]*\}/.test(s)};
 }
 export function suggestProfile(source){return suggestProjectProfile(source)}
 // Static guidance only; callers must confirm settings before running the compiler.
@@ -131,12 +103,11 @@ export function scanProjectProfile(files,main,scope='project'){
  if(!(files instanceof Map))throw Error('工程数据无效');
  const plan=compilePathPlan([...files.keys()],main,scope),lookup=new Map(plan.pairs),pending=[plan.engineMain],queued=new Set(pending),children=[],decoder=new TextDecoder('utf-8',{fatal:true});
  let source='',scanned=0,skipped=0,dynamic=false,remaining=8*1024*1024;
- function enqueue(raw,suffix){
-  const name=raw.trim().replace(/^(?:\.\/)+/,'').normalize('NFC');
-  if(!name||/[\\#{}%]/.test(name)||name.split('/').some(p=>!p||p==='.'||p==='..')){dynamic=true;return}
-  const path=lookup.has(name)?name:lookup.has(name+suffix)?name+suffix:null;
+ function enqueue(command,name){
+  const candidates=sourceReferenceCandidates(command,name);if(!candidates.length)return;
+  const path=candidates.find(p=>lookup.has(p));
   if(path&&!queued.has(path)){queued.add(path);pending.push(path)}
-  else if(!path&&suffix==='.tex')dynamic=true;
+  else if(!path&&['input','include','subfile'].includes(command))dynamic=true;
  }
  for(let i=0;i<pending.length;i++){
   const path=pending[i],bytes=files.get(lookup.get(path));
@@ -145,11 +116,11 @@ export function scanProjectProfile(files,main,scope='project'){
   remaining-=bytes.byteLength;scanned++;
   if(path===plan.engineMain)source=text;else children.push(text);
   const visible=visibleSource(text);
-  for(const match of visible.matchAll(/\\(input|include|subfile|documentclass|LoadClass|LoadClassWithOptions|usepackage|RequirePackage|RequirePackageWithOptions)\s*(?:\[[^\]]*\]\s*)?\{([^{}]+)\}/g)){
-   const cmd=match[1],suffix=/^(?:input|include|subfile)$/.test(cmd)?'.tex':/^(?:documentclass|LoadClass)/.test(cmd)?'.cls':'.sty';
-   for(const name of suffix==='.sty'?match[2].split(','):[match[2]])enqueue(name,suffix);
-  }
-  if(/\\(?:import|subimport|inputfrom|includefrom|InputIfFileExists)\b|\\(?:input|include|subfile)\s*(?!\s*\{[^{}]+\})\S/.test(visible))dynamic=true;
+  const refs=[...literalReferences(visible)];
+  for(const {command,name} of refs)enqueue(command,name);
+  const inputCount=[...visible.matchAll(/\\(?:input|include|subfile)(?![A-Za-z@])/g)].length;
+  const recognized=refs.filter(r=>['input','include','subfile'].includes(r.command)).length;
+  if(/\\(?:import|subimport|inputfrom|includefrom|InputIfFileExists)\b/.test(visible)||inputCount>recognized)dynamic=true;;
  }
  return {suggestion:suggestProjectProfile(source,children),scanned,skipped,dynamic,excluded:plan.excluded.length};
 }

@@ -213,3 +213,24 @@ assert.equal(diagnostics('章节/é.tex:3: error',['章节/e\u0301.tex'])[0].pat
 assert.equal(diagnostics('章节/é.tex:3: error',['章节/e\u0301.tex','章节/é.tex']).length,0);
 assert.equal(diagnostics('"字体/中文.fd":2: error',['字体/中文.fd'])[0].line,2);
 assert.equal(diagnostics('x'.repeat(4*1024*1024+1)+'main.tex:4: fake',['main.tex']).length,0);
+
+// Shared lexer: legacy newlines, root-relative input, package and class inheritance.
+assert.equal(suggestProfile('% first\r% !TeX program = lualatex\r\\documentclass{article}').engine,'lua');
+assert.equal(suggestProfile('\\RequirePackageWithOptions{fontspec}').engine,'xe');
+assert.equal(suggestProfile('\\RequirePackageWithOptions{luatexja}').engine,'lua');
+const legacySource=new Map([
+ ['main.tex',profileBytes('\\documentclass{localbook}\r% \\input{unused}\r\\input 章节/证明\r\\begin{document}\r正文\r\\end{document}')],
+ ['localbook.cls',profileBytes('\\LoadClassWithOptions{basebook}\\RequirePackageWithOptions{localfont}')],
+ ['basebook.cls',profileBytes('\\LoadClass{book}')],
+ ['localfont.sty',profileBytes('\\RequirePackageWithOptions{fontspec}')],
+ ['localfont',profileBytes('\\directlua{not selected}')],
+ ['章节/证明.tex',profileBytes('中文证明')],
+ ['unused.tex',profileBytes('\\directlua{not selected}')]
+]);
+const legacyProfile=scanProjectProfile(legacySource,'main.tex');
+assert.equal(legacyProfile.scanned,5);
+assert.equal(legacyProfile.dynamic,false);
+assert.equal(legacyProfile.suggestion.engine,'xe');
+for(const input of ['\\input \\macro','\\input{../outside}','\\input "quoted"','\\input{missing}'])assert.equal(scanProjectProfile(new Map([['main.tex',profileBytes(input)]]),'main.tex').dynamic,true);
+assert.equal(suggestProfile('\\\\begin{verbatim}\r\\directlua{print(1)}').engine,'lua');
+assert.equal(scanProjectProfile(new Map([['main.tex',profileBytes('\\input{章节/e\u0301}')],['章节/é.tex',profileBytes('中文')]]),'main.tex').scanned,2);

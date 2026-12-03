@@ -85,3 +85,9 @@ const capped=await linkedEngineInfo('main.tex','\\input{a}\\input{b}',new Map([[
 assert.deepEqual(capped.linked.map(x=>x.path),['a.tex']);assert.deepEqual(capped.skipped,['b.tex']);
 assert.equal((await linkedEngineInfo('main.tex','\\input{bad}',new Map([['bad.tex',new Blob([Uint8Array.of(255)])]]))).skipped[0],'bad.tex');
 assert.equal((await linkedEngineInfo('main.tex','\\input{bad}',new Map([['bad.tex',{size:1,arrayBuffer:async()=>new Uint8Array(2).buffer}]]))).skipped[0],'bad.tex');
+
+assert.equal(documentInfo('\\\\begin{verbatim}\r\\directlua{print(1)}').lua,true);
+assert.equal(documentInfo('\\begin{verbatim}\r\\directlua{print(1)}\r\\end{verbatim}').lua,false);
+assert.equal(documentInfo('\\verb|\\directlua{print(1)}|').lua,false);
+assert.deepEqual((await linkedEngineInfo('main.tex','\\input{章节/e\u0301}',new Map([['章节/é.tex',new Blob(['中文'])]]))).linked.map(x=>x.path),['章节/é.tex']);
+assert.deepEqual((await linkedEngineInfo('main.tex','\\RequirePackage{local.sty}',new Map([['local.sty.sty',new Blob(['\\directlua{wrong}'])]]))).linked,[]);

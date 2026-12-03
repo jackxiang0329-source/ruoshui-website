@@ -113,3 +113,60 @@ export function lineRange(source,line){
  for(let n=1;n<line;n++){if(!breaks.exec(s))return null;start=breaks.lastIndex;}
  const next=breaks.exec(s);return [start,next?next.index:s.length];
 }
+
+// Shared static TeX source scanning; no macro expansion or execution.
+export function visibleTex(source){
+ let opaque='',out=[];
+ for(const row of String(source).split(/\r\n|\r|\n/)){
+  if(opaque){if(row.trim()==='\\end{'+opaque+'}')opaque='';continue}
+  let line='';
+  for(let i=0;i<row.length;i++){
+   const c=row[i];if(c==='%')break;
+   if(c==='\\'){
+    const v=row.slice(i).match(/^\\verb\*?([^A-Za-z\s])/);
+    if(v){const end=row.indexOf(v[1],i+v[0].length);if(end<0)break;i=end;line+=' ';continue}
+    line+=c;if(i+1<row.length)line+=row[++i];continue;
+   }
+   line+=c;
+  }
+  const env=line.replace(/\\\\/g,'  ').match(/\\begin\s*\{(verbatim\*?|Verbatim|lstlisting|minted)\}/);
+  if(env){out.push(line.slice(0,env.index));if(!line.includes('\\end{'+env[1]+'}'))opaque=env[1];continue}
+  out.push(line);
+ }
+ return out.join('\n');
+}
+
+export function declaredEngine(source){
+ const lines=String(source).replace(/^\uFEFF/,'').split(/\r\n|\r|\n/).slice(0,40);
+ for(const row of lines){
+  if(row.trim()&&!row.trimStart().startsWith('%'))break;
+  const m=row.match(/^\s*%\s*!\s*tex\s+program\s*=\s*(pdf|xe|lua)latex\b/i);
+  if(m)return m[1].toLowerCase()+'latex';
+ }
+ return null;
+}
+
+export function activeTex(source){return visibleTex(source).replace(/\\\\/g,'  ')}
+
+export function* literalReferences(visible){
+ const pattern=/\\(input|include|subfile|usepackage|RequirePackageWithOptions|RequirePackage|documentclass|LoadClassWithOptions|LoadClass|bibliography|addbibresource|bibliographystyle|includegraphics)(?![A-Za-z@])\*?\s*(?:\[[^\]]*\]\s*)?\{([^{}]+)\}|\\(input)\s+([^\s\\{}%#"']+)(?=\s|$)/g;
+ const listCommands=new Set(['usepackage','RequirePackage','RequirePackageWithOptions','bibliography']);
+ for(const m of visible.matchAll(pattern)){
+  const command=m[1]||m[3],argument=m[2]||m[4];
+  for(const raw of listCommands.has(command)?argument.split(','):[argument]){
+   const name=raw.trim().replace(/^(?:\.\/)+/,'');
+   if(!name||/[\\#{}:*?%"'\x00-\x1f\x7f]/.test(name)||name.startsWith('/')||name.split('/').some(x=>!x||x==='..'||x==='.'))continue;
+   yield {command,name};
+  }
+ }
+}
+
+const SOURCE_EXT={input:'.tex',include:'.tex',subfile:'.tex',documentclass:'.cls',LoadClass:'.cls',LoadClassWithOptions:'.cls',usepackage:'.sty',RequirePackage:'.sty',RequirePackageWithOptions:'.sty'};
+
+
+export function sourceReferenceCandidates(command,name){
+ const suffix=SOURCE_EXT[command];if(!suffix)return [];
+ const path=name.normalize('NFC');
+ if(path.endsWith(suffix))return [path];
+ return suffix==='.tex'?[path,path+suffix]:[path+suffix];
+}
