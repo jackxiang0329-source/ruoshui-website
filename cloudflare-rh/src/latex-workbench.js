@@ -2221,7 +2221,7 @@ function taskStep(id,note=''){aiTaskProgress=advanceTask(aiTaskProgress,id,note)
 function taskEnd(status,note=''){aiTaskProgress=markTask(aiTaskProgress,status,note);renderTaskProgress()}
 const layoutTrialOption=document.createElement('label'),layoutTrialToggle=document.createElement('input');layoutTrialToggle.type='checkbox';layoutTrialToggle.checked=true;layoutTrialOption.append(layoutTrialToggle,document.createTextNode(' 自动试编段落溢出优化（保留原 PDF，不额外调用模型）'));$('aiSettings').append(layoutTrialOption);
 function clearAiDelivery(){
- aiDeliveryRecord=null;$('aiDeliveryBundle').disabled=true;document.getElementById('aiCompanionDownload')?.remove();document.getElementById('aiCompanionInfo')?.remove();document.getElementById('aiLayoutTrialInfo')?.remove();document.getElementById('aiLayoutTrialDownload')?.remove();
+ aiDeliveryRecord=null;$('aiDeliveryBundle').disabled=true;document.getElementById('aiJointOfficeInfo')?.remove();document.getElementById('aiCompanionDownload')?.remove();document.getElementById('aiCompanionInfo')?.remove();document.getElementById('aiLayoutTrialInfo')?.remove();document.getElementById('aiLayoutTrialDownload')?.remove();
  aiVisualFindings=null;$('aiVisualRevise').disabled=true;
  const root=$('aiDelivery');root.hidden=true;
  $('aiVisualReviewInfo').textContent='';$('aiVisualReviewRows').replaceChildren();$('aiDeliveryInfo').textContent='';$('aiDeliveryPdf').removeAttribute('href');$('aiDeliveryPdf').removeAttribute('download');
@@ -2355,6 +2355,8 @@ async function deliverAiPdf(signal,{trace=null,preflight=null,repairRounds=0,com
  const layout=layoutLogReport(logText),warnings=[...new Set([...compileEvidence.warnings,...logWarnings(logText),...layout.findings,...(compileEvidence.requiresReview&&!compileEvidence.warnings.length?['编译引擎质量检查仍需核验']:[]),...(preflight?.requiresReview?['工程预检存在待核对项']:[])])];
  const record={file,generation,identity:pdfCompileIdentity,trace,preflight,repairRounds,compileEvidence,visualRequested,companionRequested,companion:null,log:logDownloadText,audit:null,visual:null};
  aiDeliveryRecord=record;$('aiDeliveryBundle').disabled=!record.identity;
+ document.getElementById('aiJointOfficeInfo')?.remove();
+ if(trace?.jointOffice){const note=document.createElement('p');note.id='aiJointOfficeInfo';note.className='muted';note.textContent='同任务原生 '+trace.jointOffice.files.map(f=>f.target.toUpperCase()).join(' / ')+' 已生成，可随完整出版交付 ZIP 下载。'+(repairRounds?'TeX 已进行编译纠错，Office 仍为原始联合文稿。':'')+'跨格式内容一致性未独立验证，请复核。';$('aiDelivery').append(note)}
  $('aiDeliveryInfo').textContent='真实 PDF 已生成：'+file.name+' · '+(file.size/1048576).toFixed(2)+' MiB。正在本机检查页数、文本层和编译日志。';
  aiNotice('真实 PDF 已生成，正在进行本机结构质检…');
  const local=new AbortController(),cancel=()=>local.abort();signal.addEventListener('abort',cancel,{once:true});
@@ -2763,7 +2765,10 @@ $('aiGenerate').onclick=async()=>{
   abort.signal.throwIfAborted();
   if(generation!==editGeneration||child!==editing||pendingZip||composingSource||composingChild||active||ioBusy||$('aiProtocol').value!==protocol||$('aiMode').value!==selection||$('aiEndpoint').value!==endpoint||$('aiKey').value!==key||$('aiModel').value!==model)throw Error('准备资料期间工程或配置发生变化，请重新生成。');
   const messages=aiMessages(officeOnly?prompt:mode==='chat'?prompt:aiPublicationRequest(prompt,style),materials,nativeOffice?[]:aiHistory,images,mode);
-  if(nativeOffice)messages[0]={role:'system',content:jointPublication?jointPublicationSystem(office):officeSystem(office,{local:true})};
+  if(nativeOffice){messages[0]={role:'system',content:jointPublication?jointPublicationSystem(office):officeSystem(office,{local:true})};
+   const textual=messages.map(m=>({...m,content:Array.isArray(m.content)?m.content.filter(p=>p.type==='text'):m.content}));
+   if(enc.encode(JSON.stringify(textual)).length>AI_INPUT_LIMIT)throw Error('联合或 Office 任务规范与资料超过输入上限，请减少选材。');
+  }
   taskStep('generate',mode==='chat'?'请求模型回答':'请求模型生成工程');
   aiNotice(mode==='chat'?'正在请求所选模型回答…':'正在请求所选模型生成工程…');
   let reply,stagedCandidate=null;
