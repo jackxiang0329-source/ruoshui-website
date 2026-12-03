@@ -13,7 +13,7 @@ import {loadProject,saveProject,deleteProject,validateSnapshot,listCheckpoints,a
 import {createPdfView} from './latex-pdf-view.js';
 import {boundedSync,locateSync,sourceLine,nativeSyncText,locateLargeSync,sourceLineRange} from './latex-sync.js';
 import {bindEditor} from './latex-editor.js';
-import {bibliographyLibrary} from './latex-bib-library.mjs';
+import {bibliographyLibrary,planBibFieldEdit} from './latex-bib-library.mjs';
 import {createFileTabs} from './latex-file-tabs.mjs';
 import {examEditionEntries,compileExamEdition,createExamResultStore} from './latex-exam-editions.mjs';
 import {starter,inspectProject,logWarnings,pdfValid,assessCompileLog} from './latex-starters.js';
@@ -62,7 +62,7 @@ let fileTabsRenderKey=null;
 let files=new Map(),active=null,pdfUrl=null,pdfFile=null,logText='',logDownloadText='',editing=null,pendingZip=null,pendingProfile=null,ioBusy=false,handoff=null;
 const projectHistory=createProjectHistory();let historyCurrent=null,historyRestoring=false;
 let largeCatalog=null,largeOffset=0,largeCatalogEpoch=0,largeReadEpoch=0,largePageRows=[],largeEdits=new Map(),largeOpened=null,largeLoaded='',largeDirty=false,largeRestoredFile=null,largeDraftRevision=null,largeSavedFile=null,largeUnsaved=false,largeAutosave=null;
-const controls=['mode','engine','template','mainFile','source','example','saveDraft','restoreDraft','clearDraft','openMain','extras','directory','clearFiles','compile','downloadSource','downloadTex','importZip','zipMain','applyZip','discardZip','exportZip','exportCompileZip','exportAdvancedZip','examTitle','examQuestions','examSolutions','examQuestionsZip','examSolutionsZip','examQuestionsCompile','examSolutionsCompile','newFile','newPath','dependencyText','saveDependency','closeDependency','autoSave','previewMode','findQuery','replaceQuery','findNext','replaceAll','snippetChoice','insertSnippet','outlineList','goLine','goLineButton','starterChoice','loadStarter','projectCheck','checkpointName','checkpointList','checkpointSave','checkpointLoad','checkpointCompare','checkpointDelete','checkpointRefresh','syntaxEnabled','runtimeCheck','runtimeDeepCheck','assistEnabled','assistList','assistApply','assistClose','projectKeyButton','lintButton','projectQuery','projectFind','projectKeyLookup','projectIndex','projectBibSearch','projectBibDuplicates','projectReplacement','projectReplace','projectUndo','historyUndo','historyRedo','autoCompile','forceCompile','importFolder','folderKeepRoot','folderPrefix','fileFilter','fileTarget','fileNewPath','fileMove','fileCopy','fileMoveRefs','downloadRuntimeReport','liveHighlight','includeProfile','restoreProfile','clearHandoff','isolatedCompile','nativeExport','nativeImport','nativeToken','nativeRun','nativeChapterRun','privateChapterRun','nativeChapterPath','nativeEngine','nativeReuse','nativeForce','nativeClearCache','nativeConfigLoad','nativeConfigSave','nativeIndexMode','nativeGraphics','nativeGlossaries','nativeMinted','nativeEnvironmentLock','privateNativeRun','privateNativeToken','privateNativeKeepSync','privateNativeReuse','privateNativeClearCache','privateNativeRecover','privateNativeForget','privateNativeJournalReset','privateNativeChunks','privateNativeResumeZip','privateNativeAbortUpload','nativeLargeRun','nativeLargeZip','nativeLargeMain','nativeLargeKeepSync','nativeLargeEngine','nativeLargeInspect','nativeLargeForget','nativeLargeQuery','nativeLargeScope','nativeLargeFiles','nativeLargePrev','nativeLargeNext','nativeLargeChooseMain','nativeLargeRead','nativeLargeText','nativeLargeApply','nativeLargeDiscard','nativeLargeResetEdits','nativeLargeExport','nativeLargeDraftSave','nativeLargeDraftRestore','nativeLargeDraftDelete','nativeLargeAutoSave','nativeLargeTarget','nativeLargeAdd','nativeLargeRename','nativeLargeRemove','nativeLargeClose','nativeLargeAttachPrefix','nativeLargeAttachments','nativeLargeAttach','nativeLargeRewriteRefs'];
+const controls=['mode','engine','template','mainFile','source','example','saveDraft','restoreDraft','clearDraft','openMain','extras','directory','clearFiles','compile','downloadSource','downloadTex','importZip','zipMain','applyZip','discardZip','exportZip','exportCompileZip','exportAdvancedZip','examTitle','examQuestions','examSolutions','examQuestionsZip','examSolutionsZip','examQuestionsCompile','examSolutionsCompile','newFile','newPath','dependencyText','saveDependency','closeDependency','autoSave','previewMode','findQuery','replaceQuery','findNext','replaceAll','snippetChoice','insertSnippet','outlineList','goLine','goLineButton','starterChoice','loadStarter','projectCheck','checkpointName','checkpointList','checkpointSave','checkpointLoad','checkpointCompare','checkpointDelete','checkpointRefresh','syntaxEnabled','runtimeCheck','runtimeDeepCheck','assistEnabled','assistList','assistApply','assistClose','projectKeyButton','lintButton','projectQuery','projectFind','projectKeyLookup','projectIndex','projectBibSearch','projectBibDuplicates','bibEditField','bibEditValue','bibEditApply','projectReplacement','projectReplace','projectUndo','historyUndo','historyRedo','autoCompile','forceCompile','importFolder','folderKeepRoot','folderPrefix','fileFilter','fileTarget','fileNewPath','fileMove','fileCopy','fileMoveRefs','downloadRuntimeReport','liveHighlight','includeProfile','restoreProfile','clearHandoff','isolatedCompile','nativeExport','nativeImport','nativeToken','nativeRun','nativeChapterRun','privateChapterRun','nativeChapterPath','nativeEngine','nativeReuse','nativeForce','nativeClearCache','nativeConfigLoad','nativeConfigSave','nativeIndexMode','nativeGraphics','nativeGlossaries','nativeMinted','nativeEnvironmentLock','privateNativeRun','privateNativeToken','privateNativeKeepSync','privateNativeReuse','privateNativeClearCache','privateNativeRecover','privateNativeForget','privateNativeJournalReset','privateNativeChunks','privateNativeResumeZip','privateNativeAbortUpload','nativeLargeRun','nativeLargeZip','nativeLargeMain','nativeLargeKeepSync','nativeLargeEngine','nativeLargeInspect','nativeLargeForget','nativeLargeQuery','nativeLargeScope','nativeLargeFiles','nativeLargePrev','nativeLargeNext','nativeLargeChooseMain','nativeLargeRead','nativeLargeText','nativeLargeApply','nativeLargeDiscard','nativeLargeResetEdits','nativeLargeExport','nativeLargeDraftSave','nativeLargeDraftRestore','nativeLargeDraftDelete','nativeLargeAutoSave','nativeLargeTarget','nativeLargeAdd','nativeLargeRename','nativeLargeRemove','nativeLargeClose','nativeLargeAttachPrefix','nativeLargeAttachments','nativeLargeAttach','nativeLargeRewriteRefs'];
 function status(message){$('status').textContent=message}
 const engineGate=createEngineGate(busy=>{if(!active)$('engineProgress').textContent=busy?'上一引擎仍在执行或清理。':'旧引擎已清理，可以重新编译。';});
 const SingleOperationCompiler=singleOperationCompiler(SiglumCompiler);
@@ -293,9 +293,9 @@ function addFiles(list,directory){
  }catch(e){status(e.message)}
 }
 
-let indexEpoch=0,replacementUndo=null;
+let indexEpoch=0,replacementUndo=null,bibEditTarget=null;
 function clearReplacementUndo(){replacementUndo=null;$('projectUndo').disabled=true}
-function clearIndex(){indexEpoch++;$('projectResults').replaceChildren();$('projectIndexStatus').textContent=''}
+function clearIndex(){bibEditTarget=null;$('bibEditTarget').textContent='尚未选择文献';$('bibEditValue').value='';indexEpoch++;$('projectResults').replaceChildren();$('projectIndexStatus').textContent=''}
 async function projectSources(bibOnly=false){
  const main=mainName(),items=[[main,$('source').value]],skipped=[];
  for(const [path,file] of files){
@@ -306,10 +306,12 @@ async function projectSources(bibOnly=false){
  if(!bibOnly&&enc.encode(items[0][1]).length>MAX_MAIN)throw Error('主文件超过 1 MiB。');
  return {items,skipped};
 }
-function addIndexRow(result,label,epoch){
+function addIndexRow(result,label,epoch,bibEdit=false){
  const li=document.createElement('li'),button=document.createElement('button');button.type='button';button.textContent=result.path+':'+result.line+' · '+label;
  button.onclick=()=>{if(active||ioBusy||epoch!==indexEpoch)return;if(result.path===mainName())jump($('source'),result.line);else if(result.path===editing)jump($('dependencyText'),result.line);else void openDependency(result.path,result.line)};
- li.append(button);$('projectResults').append(li)
+ li.append(button);
+ if(bibEdit){const select=document.createElement('button');select.type='button';select.textContent='选择编辑 '+result.key;select.onclick=()=>{if(active||ioBusy||epoch!==indexEpoch||composingSource||composingChild)return;bibEditTarget={path:result.path,key:result.key,line:result.line,epoch};$('bibEditTarget').textContent=result.path+':'+result.line+' · '+result.key;$('bibEditValue').value='';$('bibEditValue').focus()};li.append(select)}
+ $('projectResults').append(li)
 }
 async function runProjectIndex(kind){
  if(active||ioBusy||composingSource||composingChild)return;
@@ -328,7 +330,7 @@ async function runProjectIndex(kind){
     const details=['@'+item.type,item.key,item.fields.title,item.fields.author,item.fields.year,item.fields.journaltitle||item.fields.journal,item.fields.publisher,item.fields.doi].filter(Boolean);
     if(item.duplicateCount>1)details.push('可能重复 ×'+item.duplicateCount);
     if(item.metadataLimited)details.push('字段仅部分识别');
-    addIndexRow(item,details.join(' · '),epoch);
+    addIndexRow(item,details.join(' · '),epoch,item.duplicateCount===1&&!r.truncated&&!r.unparsed&&!skipped.length);
    }
    for(const item of r.issues.slice(0,Math.max(0,200-r.results.length)))addIndexRow(item,item.reason,epoch);
    const incomplete=r.truncated||r.unparsed||skipped.length;
@@ -352,6 +354,31 @@ $('projectKeyLookup').onclick=()=>void runProjectIndex('key');
 $('projectIndex').onclick=()=>void runProjectIndex('index');
 $('projectBibSearch').onclick=()=>void runProjectIndex('bib');
 $('projectBibDuplicates').onclick=()=>void runProjectIndex('bib-duplicates');
+$('bibEditApply').onclick=async()=>{
+ if(active||ioBusy||composingSource||composingChild)return;
+ const target=bibEditTarget;
+ if(!target||target.epoch!==indexEpoch){$('projectIndexStatus').textContent='请先检索并选择唯一文献。';return}
+ if(editing){$('projectIndexStatus').textContent='请先保存并关闭当前子文件，然后重新检索文献。';return}
+ ioBusy=true;setBusy(true);
+ try{
+  const inputs=[],strict=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true});
+  for(const [path,file] of files){
+   if(!/\.bib$/i.test(path))continue;
+   if(file.size>MAX_MAIN)throw Error('文献文件超过 1 MiB：'+path);
+   inputs.push([path,strict.decode(await file.arrayBuffer())]);
+  }
+  if(target.epoch!==indexEpoch)throw Error('工程已变化，请重新检索。');
+  const plan=planBibFieldEdit(inputs,{...target,field:$('bibEditField').value,value:$('bibEditValue').value});
+  if(!plan.changed){$('projectIndexStatus').textContent='字段未变化；原文件保持不变。';return}
+  const bytes=enc.encode(plan.source);
+  if(bytes.length>MAX_MAIN)throw Error('修改后文献文件超过 1 MiB。');
+  const next=new Map(files);next.set(plan.path,new File([bytes],plan.path.split('/').at(-1),{type:'text/plain'}));checkProject(next);
+  if(!confirm('修改 '+plan.path+' 中 '+plan.key+' 的 '+plan.field+' 字段？\n原值：'+plan.before+'\n新值：'+plan.after+'\n不修改文献键或其他字段。可使用工程撤销。'))return;
+  projectHistory.breakGroup();files=next;drawFiles();invalidate();
+  $('projectIndexStatus').textContent='已精确修改文献字段，其他源码保持原样。请重新检索和编译核对；可使用工程撤销。';
+ }catch(e){$('projectIndexStatus').textContent='文献修改未执行：'+(e?.message||String(e))}
+ finally{ioBusy=false;setBusy(false)}
+};
 
 $('projectReplace').onclick=async()=>{
  if(active||ioBusy||composingSource||composingChild)return;
