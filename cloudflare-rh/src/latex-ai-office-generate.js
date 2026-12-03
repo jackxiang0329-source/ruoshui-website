@@ -2,26 +2,43 @@ import {requestProfessional} from './latex-ai-professional.js';
 import {generateLocalOffice} from './latex-ai-office-local.js';
 export const OFFICE_TARGETS=['docx','xlsx','pptx'];
 export const OFFICE_MIME={docx:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',xlsx:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',pptx:'application/vnd.openxmlformats-officedocument.presentationml.presentation'};
-export function requestsPdfOutput(prompt){
- return typeof prompt==='string'&&/(?:生成|制作|创建|导出|输出|交付|提供|保存为|generate|export|deliver)[^。！？\n]{0,30}\bPDF\b/i.test(prompt);
+// Recognize affirmative output clauses separately from source formats and negations.
+// Ambiguous mixed requests remain conservative; explicit format selection still takes precedence.
+const outputAction=/(?:生成|制作|创建|导出|输出|交付|提供|转换为|转成|做成|写成|整理成|保存为|generate|create|export|deliver|convert\s+to)/i;
+const negativeOutput=/(?:不要|无需|不需要|不用|不必|禁止|别|暂不|不生成|不制作|不导出|不输出|不交付|不提供|do\s+not|don't|no\s+need\s+to|without)/i;
+function outputClauses(prompt){
+ if(typeof prompt!=='string')return [];
+ return prompt.split(/[。！？；;\n]|[，,](?=\s*(?:不要|无需|不需要|不用|不必|禁止|别|暂不|不生成|不制作|不导出|不输出|不交付|生成|制作|创建|导出|输出|交付|提供|根据|请|do\s+not|don't|without|generate|create|export|deliver))/i).flatMap(s=>s.split(/(?:但是|但|而是|只需|仅需|只要|instead\s+of)/i)).map(s=>s.trim()).filter(Boolean);
 }
+function affirmativeOutputs(prompt){
+ const result=new Set(),negated=new Set();
+ const formatPatterns={docx:/(?:\b(?:word|docx)\b|Word文档)/i,xlsx:/(?:\b(?:excel|xlsx)\b|电子表格)/i,pptx:/(?:\b(?:pptx?|powerpoint)\b|可编辑(?:的)?(?:幻灯片|课件|演示文稿))/i,pdf:/\bPDF\b/i};
+ for(const clause of outputClauses(prompt)){
+  const negative=negativeOutput.exec(clause);
+  if(negative){
+   // In a mixed clause, keep only the explicitly affirmative prefix before the negation.
+   const blocked=clause.slice(negative.index);
+   for(const [t,p] of Object.entries(formatPatterns))if(p.test(blocked))negated.add(t);
+   if(/(?:office\s*三件套|办公三件套|office\s*全套|三件套)/i.test(blocked))for(const t of OFFICE_TARGETS)negated.add(t);
+  }
+  const positive=negative?clause.slice(0,negative.index):clause,act=outputAction.exec(positive);
+  if(!act)continue;
+  const out=positive.slice(act.index+act[0].length);
+  if(/(?:office\s*三件套|办公三件套|office\s*全套)/i.test(out))for(const t of OFFICE_TARGETS)result.add(t);
+  for(const [t,p] of Object.entries(formatPatterns))if(p.test(out))result.add(t);
+ }
+ for(const t of negated)result.delete(t);
+ return result;
+}
+export function requestsPdfOutput(prompt){return affirmativeOutputs(prompt).has('pdf')}
 export function officeTargets(prompt,setting='auto'){
  if(setting==='off')return [];
  if(setting==='all')return [...OFFICE_TARGETS];
  if(OFFICE_TARGETS.includes(setting))return [setting];
  if(setting!=='auto'||typeof prompt!=='string')return [];
- if(/(?:不要|无需|不用|不必|禁止|别|暂不)\s*(?:生成|制作|导出|输出|提供|交付)?\s*(?:office|word|docx|excel|xlsx|pptx|ppt|powerpoint|三件套)/i.test(prompt))return [];
- if(/(?:office\s*三件套|办公三件套|office\s*全套|word\s*[、,，+和与及]\s*excel\s*[、,，+和与及]\s*(?:pptx?|powerpoint))/i.test(prompt))return [...OFFICE_TARGETS];
- const action=/(?:生成|制作|创建|导出|输出|交付|提供|转换为|转成|做成|写成|整理成|保存为|generate|create|export|deliver)[^。！？\n]{0,42}/gi;
- const results=new Set();
- for(const m of prompt.matchAll(action)){
-  const s=m[0];
-  if(/\b(?:word|docx)\b/i.test(s)||/(?:Word|DOCX)文档/i.test(s))results.add('docx');
-  if(/\b(?:excel|xlsx)\b/i.test(s)||/(?:Excel|XLSX)表格|电子表格/i.test(s))results.add('xlsx');
-  if(/\b(?:pptx?|powerpoint)\b/i.test(s)||/可编辑(?:的)?(?:幻灯片|课件|演示文稿)/i.test(s))results.add('pptx');
- }
- // Preserve existing PDF + Word companion path. Mixed PDF + native spreadsheets/slides is unsupported.
- if(results.size===1&&results.has('docx')&&requestsPdfOutput(prompt))return [];
+ const results=affirmativeOutputs(prompt);
+ // Preserve the old PDF + Word companion route; other mixed native formats still require separate tasks.
+ if(results.has('docx')&&results.has('pdf')&&!results.has('xlsx')&&!results.has('pptx'))return [];
  return OFFICE_TARGETS.filter(t=>results.has(t));
 }
 export function officeSystem(targets,{local=false}={}){
