@@ -801,3 +801,20 @@ TeX Live 2026 容器兼容矩阵新增三引擎嵌套术语表及 XeLaTeX 嵌套
 在原生宏包管理面板导入管理员 native_environment.py --audit-package 导出的 JSON（1 MiB 上限，最多 32 包、20000 条运行文件记录计数）。浏览器检查报告版本、范围、镜像 ID、数据库 SHA-256、包名/修订号、计数、问题示例及安全相对路径；必须与已导入宏包目录的镜像 ID 和数据库指纹均一致，且每个包均为同修订号的独立 Package，才显示对应审计证据。目录搜索同步标记已检查、发现问题和未完整覆盖；无发行树文件或存在发行树外未覆盖文件不会显示为完整检查通过。普通和大型工程缺失文件诊断可显示对应目录的离线审计状态，但不能证明该次编译使用了该镜像，不改变原修复候选或导出内容。清除/更换目录及审计报告即时取消不匹配的标记。报告仅保留在页面内存，不上传、不执行 tlmgr、不自动修复，也不验证签名或文件内容。
 
 从 GitHub 回读 handoff blob cfcc921993e7bf4976974af147c6a13c32e88d55 及新增测试脚本片段，使用隔离 JavaScript 断言替代实现与 ASCII 测试编解码运行 34 项断言通过。回读 workbench blob 176606a7b42a6610d2d6e8fb664b245af90593d1，运行实际渲染函数及按钮回调的模拟 DOM 专项 15 项断言通过（含目录切换、清除、缺失诊断及修复候选不变）；JS 静态语法和 4 个 HTML ID 唯一性检查通过。模拟 DOM 测试未写入独立仓库测试文件，尚未运行完整 Node ZIP、真实浏览器、2026 容器或线上部署。原生验收 46894363683 的 job 143506646050 返回 failure、steps=null，专用日志接口返回 404 BlobNotFound，不能确定 CI 失败原因。
+
+
+### 原稿冷编译复验与候选镜像最终审核
+
+管理员可在可信本机执行：
+
+```bash
+python3 native_replay.py --previous OLD_IMAGE --candidate NEW_IMAGE \
+  --project original.zip --main book/main.tex --engine xelatex
+python3 native_candidate.py --previous OLD_IMAGE --candidate NEW_IMAGE \
+  --audit-package ctex --project original.zip --main book/main.tex \
+  --engine xelatex --run-matrix
+```
+
+OLD_IMAGE/NEW_IMAGE 为本机实际镜像引用，解析后使用不可变 ID。原稿复验只接受既有 22 MiB 压缩包限额，两镜像收到完全相同的原始 ZIP 字节，使用既有隔离 run_job 冷编译、无辅助缓存。宿主预检复用 ZIP 安全验证、工程摘要和构建清单读取；不修改原稿，不自动解除 TLPDB 锁。如固定锁与任一镜像不一致，拒绝复验。检查返回 ZIP 成员、工程摘要、主文件、引擎、版本、安装数据库、绘图顺序及启用的辅助工具证据。报告只保存摘要、环境身份和状态、PDF 字节数/哈希及缺失数，不包含源码、PDF、日志正文或缺失文件名；异常仍可能通过管理员终端显示原生运行诊断。candidateProjectPassed 要求 compiled 且缺失文件计数为零；reproducedFailureResolved 仅表明原失败且出现缺失诊断、候选复编通过，不证明某个具体宏包是唯一原因。review、timeout、依赖缺失均不算通过。PDF 哈希不等于版面或数学正确性验收。候选最终审核可选复审指定宏包及原稿，任何阻断都不运行兼容矩阵，不激活镜像。更新 CI 自动再次审计所选宏包；私人原稿复验只能由管理员显式提交本机文件，不自动上传至 CI。
+
+本机 Python 3.13.5 实际复制并核对 native_replay.py blob 7f295e2b1e6bc4650eafd0173de63b5029f0e27a、test_native_replay.py blob 0a9333a2e736745ba39aa6793f8c64ec5a60ddda，py_compile 通过；隔离模块复用仓库 ZIP 验证与摘要逻辑、采用测试用清单读取替身及模拟 Docker/环境锁，6 组 unittest 全部通过。另实际 XeLaTeX TeX Live 2025/dev/Debian 在 openin_any=p/openout_any=p、禁用 shell escape 下对相同 SHA-256 的两份主文件执行 latexmk：缺少自制测试包 rhmathreplayprobe.sty 时退出码 12，补充相对 TEXINPUTS 搜索目录后退出码 0、一页 PDF，pdftotext 正文和恢复包标记、fls 文件依赖核对通过。此实验是本机搜索目录模拟缺包与恢复，不是 CTAN 重装、完整 worker 或双 2026 镜像实测。新增候选审核单测及 CI 步骤尚未真实执行，完整 2026 容器、真实浏览器、生产部署仍待验收。
