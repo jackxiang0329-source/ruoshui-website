@@ -5,7 +5,7 @@ import {routedVisionPolicy,transcribeVisionImages} from './latex-ai-vision.js';
 import {auditAiPdf,renderVisualReview,parseVisualReview,VISUAL_REVIEW_PROMPT} from './latex-ai-pdf-audit.js';
 import {calculateExact,runExactPlan,plotCoordinates,plotAssetName,analyzeExperimentCsv,autoAnalyzeExperimentCsv,experimentPlotCoordinates} from './latex-ai-exact.js';
 import {renderAiReply} from './latex-ai-render.js';
-import {requestSymbolic} from './latex-ai-symbolic.js';
+import {requestSymbolic,decodeScientificPlot} from './latex-ai-symbolic.js';
 import {needsMathTools,runUnifiedMath} from './latex-ai-tools.js';
 import {CHAT_ORIGIN,RHMATH_ORIGIN,handoffNonce,readHandoffPacket} from '../../src/services/rhmathHandoff.mjs';
 let aiHandoffDraft=null;
@@ -2252,6 +2252,7 @@ for(const [id,preset] of Object.entries(aiProviderPresets)){
  const option=document.createElement('option');option.value=id;option.textContent=preset.label;$('aiProvider').append(option);
 }
 function resetAiModelContext(){
+ $('aiScientificPlots').replaceChildren();
  $('aiPreflight').hidden=true;$('aiPreflight').textContent='';
  $('aiVisionReport').textContent='';
  clearAiBookCheckpoint();aiExactEvidence='';aiExperimentRecord=null;$('aiExactInclude').checked=false;$('aiExperimentInclude').checked=false;$('aiExactOutput').textContent='';$('aiSymbolicOutput').textContent='';$('aiSymbolicFormula').replaceChildren();$('aiExperimentOutput').textContent='';$('aiExperimentPreview').replaceChildren();showExactPlot([]);
@@ -2422,7 +2423,7 @@ async function aiCompileWithRepair(config){
  finally{aiAbort=null;$('aiGenerate').disabled=false;$('aiCancel').disabled=true}
 }
 $('aiBookDiscard').onclick=()=>{if(!aiAbort)clearAiBookCheckpoint()};
-$('aiClear').onclick=()=>{$('aiPreflight').hidden=true;$('aiPreflight').textContent='';$('aiVisionKey').value='';$('aiVisionReport').textContent='';aiExperimentRecord=null;$('aiExperimentInclude').checked=false;$('aiExperimentFile').value='';$('aiExperimentOutput').textContent='';$('aiExperimentPreview').replaceChildren();clearChatHandoff();clearAiBookCheckpoint();aiPreviousMode='';$('aiRouteInfo').textContent='根据任务自动判断，也可手动选择。';aiAbort?.abort();aiHistory=[];aiScope='';$('aiKey').value='';$('aiPrompt').value='';$('aiMaterials').value='';$('aiStreamPreview').hidden=true;$('aiStreamPreview').textContent='';$('aiConnection').textContent='尚未验证当前配置。';aiExactEvidence='';$('aiExactInclude').checked=false;$('aiExactOutput').textContent='';$('aiSymbolicOutput').textContent='';$('aiSymbolicFormula').replaceChildren();showExactPlot([]);aiReplyRaw='';$('aiReply').replaceChildren();$('aiReplyArea').hidden=true;$('aiTranscript').textContent='';$('aiTranscript').hidden=true;if(aiPending&&aiPending===pendingZip)clearZip();aiPending=null;aiNotice('已清空本页 AI 对话和密钥。')};
+$('aiClear').onclick=()=>{$('aiScientificPlots').replaceChildren();$('aiPreflight').hidden=true;$('aiPreflight').textContent='';$('aiVisionKey').value='';$('aiVisionReport').textContent='';aiExperimentRecord=null;$('aiExperimentInclude').checked=false;$('aiExperimentFile').value='';$('aiExperimentOutput').textContent='';$('aiExperimentPreview').replaceChildren();clearChatHandoff();clearAiBookCheckpoint();aiPreviousMode='';$('aiRouteInfo').textContent='根据任务自动判断，也可手动选择。';aiAbort?.abort();aiHistory=[];aiScope='';$('aiKey').value='';$('aiPrompt').value='';$('aiMaterials').value='';$('aiStreamPreview').hidden=true;$('aiStreamPreview').textContent='';$('aiConnection').textContent='尚未验证当前配置。';aiExactEvidence='';$('aiExactInclude').checked=false;$('aiExactOutput').textContent='';$('aiSymbolicOutput').textContent='';$('aiSymbolicFormula').replaceChildren();showExactPlot([]);aiReplyRaw='';$('aiReply').replaceChildren();$('aiReplyArea').hidden=true;$('aiTranscript').textContent='';$('aiTranscript').hidden=true;if(aiPending&&aiPending===pendingZip)clearZip();aiPending=null;aiNotice('已清空本页 AI 对话和密钥。')};
 $('aiCancel').onclick=()=>aiAbort?.abort();
 $('aiGenerate').onclick=async()=>{
  if(aiAbort||active||ioBusy||composingSource||composingChild){aiNotice('请先完成当前编译、导入或编辑。');return}
@@ -2500,12 +2501,26 @@ $('aiGenerate').onclick=async()=>{
   }
   if(autoCsvReports.length)$('aiExperimentOutput').textContent=JSON.stringify(autoCsvReports,null,2);
   const plotRecords=[...autoCsvPlots];
+  $('aiScientificPlots').replaceChildren();
   if(experimentEvidence){add('本机实验统计记录（仅依据完整数值列）',JSON.stringify(experimentEvidence));if(experimentEvidence.result.regression)plotRecords.push({input:experimentEvidence.input,result:experimentEvidence.result.regression})}
   if(manualEvidence){add('用户选择的本机计算记录',manualEvidence);plotRecords.push(JSON.parse(manualEvidence))}
   if(exact||casAuto||scienceAuto){
    const assertMathCurrent=()=>{if(generation!==editGeneration||child!==editing||pendingZip||active||ioBusy||$('aiProtocol').value!==protocol||$('aiEndpoint').value!==endpoint||$('aiKey').value!==key||$('aiModel').value!==model||$('aiMode').value!==selection||(casAuto||scienceAuto)&&$('privateNativeToken').value.trim()!==casToken)throw Error('计算期间配置或工程已变化。')};
    aiNotice('正在统一规划独立数理计算（一次额外模型请求）…');
    const report=await runUnifiedMath({config:{endpoint,key,model,protocol},prompt,materials,images,exact,symbolic:casAuto,scientific:scienceAuto,privateConfig:casAuto||scienceAuto?{origin:privateOrigin,token:casToken}:null,signal:abort.signal,assertCurrent:assertMathCurrent,onProgress:aiNotice});
+   for(const record of report.records){
+    if(record.engine!=='Matplotlib'||record.result?.kind!=='scientific-plot')continue;
+    assertMathCurrent();abort.signal.throwIfAborted();
+    const bytes=decodeScientificPlot(record);
+    const {pngBase64,...metadata}=record.result;
+    const url=URL.createObjectURL(new Blob([bytes],{type:'image/png'})),img=document.createElement('img');
+    img.alt='Matplotlib 数值采样图';img.style.maxWidth='100%';img.onload=img.onerror=()=>URL.revokeObjectURL(url);img.src=url;$('aiScientificPlots').append(img);
+    record.result=metadata;
+    if(mode==='publish'){
+     const path=plotAssetName(existing.map(([p])=>p));existing.push([path,bytes]);
+     record.result={...metadata,path,description:'真实 Matplotlib PNG 已保留在工程；需要时用 \\includegraphics{'+path+'}，不得捏造图像或把有限采样视作证明。'};
+    }
+   }
    add('统一数理工具执行记录',JSON.stringify(report));
    const local=report.records.filter(r=>r.tool==='exact'),symbolic=report.records.filter(r=>r.tool==='symbolic'||r.tool==='scientific');
    plotRecords.push(...local.filter(r=>!r.error));

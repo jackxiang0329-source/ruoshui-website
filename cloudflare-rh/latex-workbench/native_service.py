@@ -233,18 +233,22 @@ class Handler(BaseHTTPRequestHandler):
             raw = self.rfile.read(int(length))
             if len(raw) != int(length):
                 return self.reply(408, {"error": "symbolic body interrupted"})
-            worker = Path(__file__).resolve().with_name("scientific_worker.py" if scientific else "symbolic_worker.py")
+            task = json.loads(raw)
+            if not isinstance(task, dict):
+                raise ValueError("invalid compute task")
+            plot = scientific and task.get("op") in ("plot_function", "plot_surface")
+            worker = Path(__file__).resolve().with_name("plot_worker.py" if plot else "scientific_worker.py" if scientific else "symbolic_worker.py")
             proc = subprocess.run([sys.executable, "-I", "-B", str(worker)], input=raw,
                                   stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                                   timeout=15, check=True, cwd="/",
                                   env={"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8", "OPENBLAS_NUM_THREADS": "1", "OMP_NUM_THREADS": "1", "MKL_NUM_THREADS": "1"})
-            if not 1 <= len(proc.stdout) <= 32768:
+            if not 1 <= len(proc.stdout) <= (710000 if plot else 32768):
                 raise ValueError("invalid symbolic response")
             result = json.loads(proc.stdout)
-            if not isinstance(result, dict) or "error" in result or result.get("engine") != ("SciPy" if scientific else "SymPy"):
+            if not isinstance(result, dict) or "error" in result or result.get("engine") != ("Matplotlib" if plot else "SciPy" if scientific else "SymPy"):
                 return self.reply(422, {"error": "symbolic computation unavailable"})
             return self.reply(200, proc.stdout)
-        except (ValueError, OSError, subprocess.SubprocessError):
+        except (ValueError, OSError, RecursionError, subprocess.SubprocessError):
             return self.reply(422, {"error": "symbolic computation failed or timed out"})
         finally:
             s.symbolic_lock.release()

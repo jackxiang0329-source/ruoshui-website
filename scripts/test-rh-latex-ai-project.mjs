@@ -349,3 +349,13 @@ assert.throws(()=>parseUnifiedPlan(sciencePlan,{exact:true}));
 assert.equal(parseUnifiedPlan(sciencePlan,{scientific:true}).length,1);
 const scienceReport=await runUnifiedMath({config:{},prompt:'特征值',scientific:true,privateConfig:{},request:async()=>sciencePlan,computeScientific:async({task})=>({engine:'SciPy',input:task,status:'computed',result:{eigenvalues:[[0,1],[0,-1]]}})});
 assert.equal(scienceReport.records[0].engine,'SciPy');
+
+import {decodeScientificPlot} from '../cloudflare-rh/src/latex-ai-symbolic.js';
+const plotTask={op:'plot_function',expression:'sin(x)',lower:-2,upper:2};
+assert.equal(validateScientificTask(plotTask),plotTask);
+assert.equal(validateScientificTask({op:'plot_surface',expression:'x*y',lower:-2,upper:2,yLower:-1,yUpper:1}).op,'plot_surface');
+assert.throws(()=>validateScientificTask({...plotTask,upper:-3}));
+assert.throws(()=>validateScientificTask({...plotTask,code:'bad'}));
+assert.throws(()=>validateScientificTask({...plotTask,expression:'x'.repeat(513)}));
+assert.throws(()=>decodeScientificPlot({engine:'Matplotlib',input:plotTask,result:{kind:'scientific-plot',samples:801,validSamples:801,pngBase64:'AAAA'}}));
+assert.equal(parseUnifiedPlan(JSON.stringify({tasks:[{tool:'scientific',task:plotTask}]}),{scientific:true}).length,1);

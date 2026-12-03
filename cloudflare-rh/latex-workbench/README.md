@@ -1080,3 +1080,8 @@ python3 native_distribution_audit.py --image rhmath-native-2026 > distribution-a
 ## 可选 NumPy / SciPy 数值计算
 
 沿用 `--enable-symbolic` 私有可信操作者服务开关与令牌。另在专用虚拟环境安装 `numpy==2.3.5 scipy==1.17.0`，运行 `python test_scientific_worker.py` 后重启服务。计算端只接收有限数值矩阵、向量及区间，不接收可执行代码；限制单个进程 CPU 8 秒、地址空间 768 MiB、单线程 BLAS 和网关 15 秒超时，与 SymPy 共用并发锁。数值结果不是严格数学证明，采样积分没有认证误差界。公开 Pages 不自动获得这些依赖。
+
+
+## 可选 Matplotlib 科研绘图
+
+在同一私有计算虚拟环境安装 `matplotlib==3.10.8`，运行 `python test_plot_worker.py` 后重启私有服务。统一 scientific 工具支持 `plot_function` 和 `plot_surface`（白名单数学表达式、有限区间）。使用 Agg 非交互渲染，二维801点、三维41×41网格，单次 PNG 不超过512 KiB，限制CPU、内存和并发；不执行模型生成的 Python 程序。浏览器验证图像尺寸及签名，移除 base64 后只把计算记录交给模型，真实 PNG 随出版工程保留。有限采样无法证明函数连续性或精确重建曲面。
