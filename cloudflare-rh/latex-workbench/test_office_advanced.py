@@ -8,7 +8,7 @@ from pathlib import Path
 from openpyxl import load_workbook
 from pptx import Presentation
 from pptx.util import Inches, Pt
-from office_visual_audit import inspect
+from office_visual_audit import inspect, inset_positions, make_inset_trial
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -26,9 +26,24 @@ def check_pivot(path):
     finally:
         wb.close()
 
+def test_inset_geometry(tmp):
+    assert inset_positions([(0,20,30,50)], [0], 200, 100, 10) == [(10,20,40,50)]
+    blocked = [(0,20,30,50), (31,20,50,50)]
+    assert inset_positions(blocked, [0], 200, 100, 10) == blocked
+    assert inset_positions([(0,0,195,95)], [0], 200, 100, 10) == [(0,0,195,95)]
+    deck = Presentation()
+    slide = deck.slides.add_slide(deck.slide_layouts[6])
+    slide.shapes.add_textbox(0, Inches(1), Inches(2), Inches(1)).text = "edge"
+    slide.shapes.add_textbox(Inches(2.1), Inches(1), Inches(2), Inches(1)).text = "neighbor"
+    original = tmp / "collision.pptx"
+    target = tmp / "collision-candidate.pptx"
+    deck.save(original)
+    assert make_inset_trial(original, target) == 0 and not target.exists()
+
 def main():
     with tempfile.TemporaryDirectory(prefix="rh-office-advanced-qa-") as d:
         tmp = Path(d)
+        test_inset_geometry(tmp)
         run(["node", "scripts/test-rh-office-research.mjs", "--fixtures-dir", d])
         pivot = tmp / "sample-pivot.xlsx"
         check_pivot(pivot)
