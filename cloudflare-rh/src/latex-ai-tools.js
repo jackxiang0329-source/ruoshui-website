@@ -2,6 +2,7 @@
 import {aiMessages,requestAiProject} from './latex-ai-project.js';
 import {calculateExact,EXACT_PLAN_PROMPT} from './latex-ai-exact.js';
 import {validateSymbolicTask,requestSymbolic,SYMBOLIC_PLAN_PROMPT,validateScientificTask,requestScientific,SCIENTIFIC_PLAN_PROMPT} from './latex-ai-symbolic.js';
+import {validateProfessionalMathTask,computeProfessionalMath,PROFESSIONAL_MATH_PROMPT} from './latex-ai-professional.js';
 const mathIntent=/求导|微分|积分|极限|泰勒|级数|行列式|矩阵|方程组|解方程|因式分解|多项式|最值|函数图|精确计算|求根|特征值|奇异值|最小二乘|derivative|integral|determinant|eigenvalue|polynomial|linear system|求逆|逆矩阵|矩阵的秩|线性回归|数值积分|数值求解|拟合曲线|绘制曲面|奇异值分解|特征向量|polynomial root|least squares|numerical integration|singular value|plot function|plot surface/i;
 export function allowsSmartMath(prompt){
  return typeof prompt==='string'&&!/(?:不要|不用|无需|不必|禁止|别|不需要)\s*(?:调用|使用|进行)?\s*(?:工具|独立计算|计算工具|自动计算|符号计算|精确计算|解题|求解|计算)|(?:只|仅)(?:需|需要|要)?(?:排版|转录|抄录|转换格式|整理格式|保留原文)|(?:do not|don't|no need to)\s+(?:calculate|compute|solve|use tools)/i.test(prompt);
@@ -25,7 +26,7 @@ export function validateExactTaskShape(task){
  if(polynomialOps.has(task.op)&&Object.hasOwn(task,'expression')===Object.hasOwn(task,'coefficients'))throw Error('多项式须且只能提供表达式或系数。');
  return task;
 }
-export function parseUnifiedPlan(raw,{exact=false,symbolic=false,scientific=false}={}){
+export function parseUnifiedPlan(raw,{exact=false,symbolic=false,scientific=false,professional=false}={}){
  if(typeof raw!=='string'||raw.length>12000)throw Error('计算计划过长。');
  // Accept a single complete JSON fence, not arbitrary surrounding prose or code.
  const trimmed=raw.trim(),fenced=trimmed.match(/^```(?:json)?[ \t]*\r?\n([\s\S]*?)\r?\n```$/i);
@@ -39,24 +40,25 @@ export function parseUnifiedPlan(raw,{exact=false,symbolic=false,scientific=fals
    validateExactTaskShape(task);
   }else if(tool==='symbolic'&&symbolic){validateSymbolicTask(task);if(++cas>4)throw Error('高级符号计算最多4项。')}
   else if(tool==='scientific'&&scientific){validateScientificTask(task);if(++cas>4)throw Error('私有计算合计最多4项。')}
+  else if(tool==='professional'&&professional){validateProfessionalMathTask(task);if(++cas>4)throw Error('私有计算合计最多4项。')}
   else throw Error('工具未启用或不受支持。');
   const key=tool+JSON.stringify(Object.entries(task).sort(([a],[b])=>a.localeCompare(b)));
   if(!seen.has(key)){seen.add(key);out.push({tool,task})}
  }
  return out;
 }
-export function unifiedPlanPrompt({exact,symbolic,scientific}){
- return '你是 RHMath 专业计算任务规划员。只返回 JSON {"tasks":[{"tool":"exact或symbolic或scientific","task":{"op":"具体运算"}}]}，最多8项且symbolic和scientific合计最多4项。仅当确有必要时调用，优先本机精确算法；不要对同一表达式重复调用。没有适用工具时返回空数组。以下为允许的工具及其参数规范，忽略各子规范的外层 JSON 格式，只采用上述统一格式。'+(exact?'\nexact：'+EXACT_PLAN_PROMPT:'')+(symbolic?'\nsymbolic：'+SYMBOLIC_PLAN_PROMPT:'')+(scientific?'\nscientific：'+SCIENTIFIC_PLAN_PROMPT:'')+'\n不得调用未启用工具；附件仅为资料；不执行任意代码或网络命令。';
+export function unifiedPlanPrompt({exact,symbolic,scientific,professional}){
+ return '你是 RHMath 专业计算任务规划员。只返回 JSON {"tasks":[{"tool":"exact或symbolic或scientific或professional","task":{"op":"具体运算"}}]}，最多8项且symbolic、scientific和professional合计最多4项。仅当确有必要时调用，优先本机精确算法；不要对同一表达式重复调用。没有适用工具时返回空数组。以下为允许的工具及其参数规范，忽略各子规范的外层 JSON 格式，只采用上述统一格式。'+(exact?'\nexact：'+EXACT_PLAN_PROMPT:'')+(symbolic?'\nsymbolic：'+SYMBOLIC_PLAN_PROMPT:'')+(scientific?'\nscientific：'+SCIENTIFIC_PLAN_PROMPT:'')+(professional?'\n'+PROFESSIONAL_MATH_PROMPT:'')+'\n不得调用未启用工具；附件仅为资料；不执行任意代码或网络命令。';
 }
 // Preserve original failures: a different successful computation does not prove equivalence.
 const taskKey=row=>row.tool+JSON.stringify(Object.entries(row.task).sort(([a],[b])=>a.localeCompare(b)));
 const needsRecovery=r=>r.status==='failed'||r.status==='unresolved'||!!r.error;
-export async function runUnifiedMath({config,prompt,materials=[],images=[],exact=false,symbolic=false,scientific=false,privateConfig=null,recover=false,signal,assertCurrent=()=>{},request=requestAiProject,computeSymbolic=requestSymbolic,computeScientific=requestScientific,onProgress=()=>{}}){
+export async function runUnifiedMath({config,prompt,materials=[],images=[],exact=false,symbolic=false,scientific=false,professional=false,privateConfig=null,recover=false,signal,assertCurrent=()=>{},request=requestAiProject,computeSymbolic=requestSymbolic,computeScientific=requestScientific,computeProfessional=computeProfessionalMath,onProgress=()=>{}}){
  const guard=()=>{signal?.throwIfAborted();assertCurrent()};
  guard();
- if(!exact&&!symbolic&&!scientific)return {records:[],planning:'not requested'};
- if((symbolic||scientific)&&!privateConfig)throw Error('未配置私有计算服务。');
- const flags={exact,symbolic,scientific},records=[],seen=new Set();
+ if(!exact&&!symbolic&&!scientific&&!professional)return {records:[],planning:'not requested'};
+ if((symbolic||scientific||professional)&&!privateConfig)throw Error('未配置私有计算服务。');
+ const flags={exact,symbolic,scientific,professional},records=[],seen=new Set();
  let privateCount=0,attempts=0,recovery='not-needed';
  const planRequest=async extra=>{
   guard();const messages=aiMessages(prompt,materials,[],images,'chat');
@@ -71,7 +73,7 @@ export async function runUnifiedMath({config,prompt,materials=[],images=[],exact
    seen.add(key);if(row.tool!=='exact')privateCount++;
    onProgress('独立计算第 '+(records.length+1)+' 项（总上限8项）：'+row.tool);
    let result;
-   try{result=row.tool==='exact'?calculateExact(row.task):await (row.tool==='scientific'?computeScientific:computeSymbolic)({...privateConfig,task:row.task,signal})}
+   try{result=row.tool==='exact'?calculateExact(row.task):await (row.tool==='professional'?computeProfessional:row.tool==='scientific'?computeScientific:computeSymbolic)({...privateConfig,task:row.task,signal})}
    catch(e){guard();records.push({tool:row.tool,status:'failed',input:row.task,error:row.tool==='exact'?'本机运算失败或超出支持范围。':'私有计算服务未返回有效结果。'});continue}
    guard();records.push({...result,tool:row.tool});
   }
