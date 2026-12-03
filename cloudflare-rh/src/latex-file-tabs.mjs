@@ -13,6 +13,7 @@ export function createFileTabs(limit=12){
  function remove(path){paths=paths.filter(p=>p!==path);recent=recent.filter(p=>p!==path);views.delete(path)}
  return {touch,remove,list:()=>paths.slice(),clear(){paths=[];recent=[];views.clear()},
   clearViews(){views.clear()},
+  forgetView(path){views.delete(path)},
   saveView(path,file,view){
    if(!paths.includes(path)||!file||!view)return false;
    const {length,start,end,direction,top,left}=view;
