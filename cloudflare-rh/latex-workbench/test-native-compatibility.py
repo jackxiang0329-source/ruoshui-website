@@ -439,8 +439,23 @@ def compile_and_check(image, label, engine, data, tokens, pages=None, main="main
             count = int(re.search(r"^Pages:\s+(\d+)", info, re.M).group(1))
             if pages is not None and count != pages:
                 raise AssertionError(f"Expected {pages} pages, got {count}")
+            automatic = result.get("publicationPreflight")
+            assert automatic and automatic["schema"] == 1 and automatic["scope"] == "automatic-pdf-preflight", result
+            assert automatic["pdfSha256"] == hashlib.sha256(pdf).hexdigest(), automatic
+            if automatic["status"] == "checked":
+                assert automatic["pages"] == count, automatic
+                assert 0 <= automatic["embeddedFonts"] <= automatic["fontRecords"] <= 4096, automatic
+                assert 0 <= automatic["fontsWithoutExplicitUnicodeMap"] <= automatic["fontRecords"], automatic
+                assert automatic["embeddingPassed"] == (automatic["fontRecords"] > 0 and automatic["embeddedFonts"] == automatic["fontRecords"]), automatic
+            else:
+                assert automatic["status"] == "unavailable" and automatic["reason"] in ("timeout", "tool-unavailable", "invalid-output"), automatic
             if label == "chinese-publication":
                 audit = publication_audit(pdf, expected_pages=6, markers=tokens)
+                assert automatic["status"] == "checked", automatic
+                assert automatic["fontRecords"] == len(audit["fonts"]), automatic
+                assert automatic["embeddedFonts"] == sum(row["embedded"] for row in audit["fonts"]), automatic
+                assert automatic["fontsWithoutExplicitUnicodeMap"] == audit["fontsWithoutExplicitUnicodeMap"], automatic
+                assert automatic["embeddingPassed"], automatic
                 assert audit["passed"], audit
                 assert any("Fandol" in row["name"] for row in audit["fonts"]), audit
                 assert any("Asana" in row["name"] for row in audit["fonts"]), audit
