@@ -23,7 +23,7 @@ def main():
         d = Path(tmp)
         fixtures = d / "fixtures"
         run(["node", "scripts/test-rh-office-local.mjs", "--fixtures-dir", str(fixtures)])
-        run([sys.executable, "cloudflare-rh/latex-workbench/test_office_worker.py", "--fixtures-dir", str(fixtures)])
+        run([sys.executable, "cloudflare-rh/latex-workbench/test_office_worker.py"])
         doc = Document(fixtures / "sample.docx")
         assert len(doc._element.xpath(".//m:oMath")) == 2 and len(doc.tables) == 1
         book = load_workbook(fixtures / "sample.xlsx")
