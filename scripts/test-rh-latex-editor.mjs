@@ -40,4 +40,4 @@ assert.deepEqual(highlightTokens('a%{b}','bib').tokens,[{type:'text',value:'a%{b
 assert.deepEqual(highlightTokens('a%{b}','plain',3),{tokens:[{type:'text',value:'a%{'}],truncated:true});
 assert.deepEqual(highlightTokens('','plain'),{tokens:[],truncated:false});
 assert.equal(outline(Array.from({length:205},(_,i)=>'@book{k'+i+',').join('\n'),'bib').length,200);
-console.log('17 dependency mode and BibTeX outline assertions passed.');
+console.log('18 dependency mode and BibTeX outline assertions passed.');
