@@ -190,6 +190,7 @@ export function assessCompileLog(log,error=''){
  if(bibliography.counts.backendError)out.push('文献后端错误');
  if(bibliography.counts.backendWarning)out.push('文献后端警告');
  if(bibliography.counts.rerun&&!out.includes('建议再次编译或运行文献工具'))out.push('建议再次编译或运行文献工具');
+ if(bibliography.requiresReview&&bibliography.evidenceLimited&&!out.includes('日志截断，无法完整核验'))out.push('文献日志证据不完整，需人工核验');
  const blocking=out.length>0||bibliography.requiresReview;
  if(/Overfull \\[hv]box/i.test(s))out.push('版面溢出');
  return {warnings:out,reusable:!blocking};
