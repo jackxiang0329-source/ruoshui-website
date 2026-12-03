@@ -20,6 +20,7 @@ import zipfile
 
 from playwright.sync_api import sync_playwright, expect
 from native_service import PrivateServer
+from native_pdf_audit import publication_audit
 
 ROOT = pathlib.Path("dist-rh-latex").resolve(strict=True)
 IMAGE = subprocess.check_output(["docker", "image", "inspect", "--format", "{{.Id}}",
@@ -218,6 +219,14 @@ http {{
                 with zipfile.ZipFile(full_download.value.path()) as z:
                     full_text = subprocess.check_output(["pdftotext", "-", "-"], input=z.read("main.pdf")).decode("utf-8")
                     assert "RHMathPrivateChapterOne" in full_text and "RHMathPrivateChapterTwo" in full_text
+                    full_publication = publication_audit(z.read("main.pdf"), markers=["RHMathPrivateChapterOne", "RHMathPrivateChapterTwo"])
+                    assert full_publication["missingMarkerPositions"] == []
+                page.locator("#nativePublication").evaluate("(node)=>{for(let p=node;p;p=p.parentElement)if(p.tagName==='DETAILS')p.open=true}")
+                full_report = {"name": "publication.json", "mimeType": "application/json",
+                               "buffer": json.dumps(full_publication).encode("utf-8")}
+                page.locator("#nativePublicationImport").set_input_files(full_report)
+                expect(page.locator("#nativePublicationInfo")).to_contain_text("SHA-256 已匹配")
+                expect(page.locator("#nativePublicationInfo")).to_contain_text("文本标记 2/2")
                 page.locator("#nativeChapterPanel").evaluate("(node)=>{node.open=true}")
                 expect(page.locator("#privateChapterRun")).to_be_visible()
                 expect(page.locator("#nativeChapterRun")).to_be_hidden()
@@ -296,6 +305,17 @@ http {{
                     text = subprocess.check_output(["pdftotext", "-", "-"],input=z.read("main.pdf")).decode("utf-8")
                     assert all("RHMathLargeChapter%03d" % i in text for i in range(149))
                     assert "RHMathEditedChapter149" in text and "RHMathLargeChapter149" not in text
+                    large_publication = publication_audit(z.read("main.pdf"), markers=["RHMathLargeChapter000", "RHMathEditedChapter149"])
+                    assert large_publication["missingMarkerPositions"] == []
+                page.locator("#nativeLargePublication").evaluate("(node)=>{for(let p=node;p;p=p.parentElement)if(p.tagName==='DETAILS')p.open=true}")
+                page.locator("#nativeLargePublicationImport").set_input_files(full_report)
+                expect(page.locator("#nativeLargePublicationInfo")).to_contain_text("SHA-256 不一致")
+                page.locator("#nativeLargePublicationImport").set_input_files(
+                    {"name": "large-publication.json", "mimeType": "application/json",
+                     "buffer": json.dumps(large_publication).encode("utf-8")})
+                expect(page.locator("#nativeLargePublicationInfo")).to_contain_text("SHA-256 已匹配")
+                expect(page.locator("#nativeLargePublicationInfo")).to_contain_text("文本标记 2/2")
+                expect(page.locator("#nativePublicationInfo")).to_contain_text("SHA-256 已匹配")
                 with gateway.lock:
                     assert gateway.current is None
                 assert containers() == before
@@ -356,6 +376,9 @@ http {{
                 expect(page.locator("#nativeLargeSyncPanel")).to_be_hidden()
                 expect(page.locator("#nativeLargePdf")).to_be_disabled()
                 expect(page.locator("#nativeLargeDiagnostics")).to_be_hidden()
+                expect(page.locator("#nativeLargePublication")).to_be_hidden()
+                expect(page.locator("#nativeLargePublicationRows")).to_be_empty()
+                expect(page.locator("#nativePublicationInfo")).to_contain_text("SHA-256 已匹配")
                 expect(page.locator("#nativeLargeDependencyExport")).to_be_disabled()
                 expect(page.locator("#nativeLargeLogExport")).to_be_disabled()
                 expect(page.locator("#nativeLargeMissingReview")).to_be_hidden()
