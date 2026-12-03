@@ -15,6 +15,7 @@ REQUIRED = {
     "site/latex.html", "site/static/latex/workbench.js",
     "gateway/native_bridge.py", "gateway/native_service.py", "gateway/native_upload.py",
     "gateway/native_delivery.py", "gateway/private-nginx.conf.example",
+    "gateway/native_sync_gateway.py", "gateway/native_sync_query.py",
 }
 
 
