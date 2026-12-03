@@ -37,3 +37,22 @@ export function examEditionEntries({title,questions,solutions},edition){
  if(answerBytes)entries.push(['sections/solutions.tex',answerBytes]);
  return entries;
 }
+
+// The caller supplies a fresh compile session; never use the current project's
+// files, output cache, or SyncTeX state. A late result cannot be published.
+export async function compileExamEdition(input,edition,{run,signal,isCurrent,validPdf,assessLog}){
+ const current=()=>{signal.throwIfAborted();if(!isCurrent())throw Error('试卷快照已失效。')};
+ current();
+ const entries=examEditionEntries(input,edition);
+ const source=new TextDecoder('utf-8',{fatal:true}).decode(entries[0][1]);
+ const additionalFiles=Object.fromEntries(entries.slice(1));
+ const result=await run({source,engine:'xelatex',mainFile:'main.tex',additionalFiles,arphic:false});
+ current();
+ const log=String(result?.log||'');
+ const quality=assessLog(log,result?.error);
+ if(!result?.success||!(result.pdf instanceof Uint8Array)||!validPdf(result.pdf)){
+  return {edition,outcome:'failed',error:String(result?.error||'引擎未返回有效 PDF').slice(0,2000),log:log.slice(-16000),warnings:quality.warnings};
+ }
+ if(result.pdf.byteLength>30*1024*1024)throw Error('试卷 PDF 超过 30 MiB 下载上限。');
+ return {edition,outcome:quality.warnings.length?'review':'compiled',pdf:new Uint8Array(result.pdf),log:log.slice(-16000),warnings:quality.warnings};
+}
