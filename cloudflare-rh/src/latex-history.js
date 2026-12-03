@@ -1,3 +1,4 @@
+import {isProjectTextPath} from '../latex-workbench/quick/project-search.mjs';
 // Bounded, in-memory whole-project undo/redo. File/Blob values are immutable and shared by reference.
 function stateWeight(state){
  if(!state)return 0;
@@ -83,7 +84,7 @@ export async function compareProjectSnapshots(previous,current){
   const x=new Uint8Array(await old.arrayBuffer()),y=new Uint8Array(await next.arrayBuffer());
   if(x.length===y.length&&x.every((v,i)=>v===y[i]))continue;
   let firstLine=null;
-  if(/\.(?:tex|ltx|sty|cls|bib|bst|tikz|txt|md|csv|json|cfg|def|fd)$/i.test(path)&&x.length<=1048576&&y.length<=1048576){
+  if(isProjectTextPath(path)&&x.length<=1048576&&y.length<=1048576){
    try{const decoder=new TextDecoder('utf-8',{fatal:true});firstLine=firstChangedLine(decoder.decode(x),decoder.decode(y))}catch{}
   }
   changes.push({path,kind:'modified',firstLine});

@@ -1,3 +1,4 @@
+import {readdirSync,readFileSync,existsSync} from 'node:fs';
 import assert from 'node:assert/strict';
 import {folderPaths,wrapperRoot,unwrapRows,chooseImportedMain,incomingPaths,portableProjectPath,importCandidates,importSelection,compilePathPlan,restoreCompilePaths,rankProjectMain} from './project-import.mjs';
 import {pathOf,chooseMain,compileSnapshot,diagnostics} from './policy.mjs';
@@ -97,3 +98,14 @@ assert.throws(()=>compilePathPlan(['main.tex','e\u0301.tex'],'main.tex'));
 const chinesePlan=compilePathPlan(['书稿/主文件.tex','书稿/章节/证明.tex','外部.tex'],'书稿/主文件.tex','main');
 assert.deepEqual(chinesePlan.enginePaths,['主文件.tex','章节/证明.tex']);
 assert.deepEqual(restoreCompilePaths([{path:'章节/证明.tex',line:3}],chinesePlan),[{path:'书稿/章节/证明.tex',line:3}]);
+
+
+// Check relative static imports after historical file consolidation.
+const directory=new URL("./",import.meta.url);
+for(const name of readdirSync(directory).filter(n=>/\.(?:js|mjs)$/.test(n))){
+ const source=readFileSync(new URL(name,directory),"utf8");
+ for(const match of source.matchAll(/^\s*(?:import|export)\s+[^;\r\n]*?\sfrom\s*['"](\.[^'"]+)['"]/gm)){
+  const path=match[1].split("?")[0];
+  assert.ok(existsSync(new URL(path,directory)),name+" imports missing "+path);
+ }
+}

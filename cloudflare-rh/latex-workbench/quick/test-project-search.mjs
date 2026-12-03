@@ -88,3 +88,11 @@ assert.throws(()=>planProjectReplacement(new Map([["main.tex",bytes("x ".repeat(
 assert.throws(()=>planProjectReplacement(replacementInput,"old","a\nb"),/240/);
 assert.throws(()=>planProjectReplacement(replacementInput,"old","x".repeat(241)),/240/);
 assert.throws(()=>planProjectReplacement(new Map([["main.tex",bytes("x".repeat(PROJECT_SEARCH_MAX_FILE_BYTES))]]),"x".repeat(120),"a"),/500/);
+
+
+// Publication source files are editable; actual binary fonts remain untouched.
+for(const path of ["字体/中文.fd","settings.json","refs.bbx","language.lbx","class.clo","local.ldf","refs.dbx"])assert.equal(isProjectTextPath(path),true);
+for(const path of ["font.otf","font.ttf","font.woff2","image.pdf","font.fd/image.png"])assert.equal(isProjectTextPath(path),false);
+const fonts=new Map([["字体/中文.fd",bytes("第一行\r字体设置")],["font.otf",bytes("字体设置")],["refs.bbx",bytes("字体设置")]]);
+assert.deepEqual(searchProject(fonts,"","","字体设置").results.map(r=>r.path).sort(),["refs.bbx","字体/中文.fd"].sort());
+assert.equal(planProjectReplacement(fonts,"字体设置","字体定义").changes.has("font.otf"),false);

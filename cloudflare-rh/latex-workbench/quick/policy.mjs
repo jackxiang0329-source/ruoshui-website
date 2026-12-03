@@ -15,7 +15,7 @@ function diagnosticRows(log,limit){
 }
 export function diagnostics(log,paths,passes=[]){
  const known=new Map(),out=[],seen=new Set();
- for(const p of paths.filter(p=>isProjectTextPath(p)||/\.fd$/i.test(p))){const name=p.normalize('NFC');if(known.has(name)&&known.get(name)!==p)known.set(name,null);else known.set(name,p)}
+ for(const p of paths.filter(isProjectTextPath)){const name=p.normalize('NFC');if(known.has(name)&&known.get(name)!==p)known.set(name,null);else known.set(name,p)}
  function scan(raw,limit,pass=null){
   for(const row of diagnosticRows(raw,limit)){
    const hit=explicitLogLocation(row);if(!hit)continue;

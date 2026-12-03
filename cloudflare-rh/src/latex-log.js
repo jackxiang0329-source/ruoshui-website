@@ -1,3 +1,4 @@
+import {isProjectTextPath} from '../latex-workbench/quick/project-search.mjs';
 import {boundedLogParts,explicitLogLocation} from '../latex-workbench/quick/busytex-contract.mjs';
 // Keep actual engine errors separate from TeX output; never fabricate file:line records.
 // Bound both display and retained/downloadable logs. Cut at line boundaries where possible.
@@ -25,7 +26,7 @@ export function parseDiagnostics(log,paths){
  let pending=null;
  for(const row of text.split(/\r\n|\r|\n/)){
   const explicit=explicitLogLocation(row);
-  if(explicit&&/\.(?:tex|ltx|sty|cls|bib|bst|tikz|cfg|def|fd)$/i.test(explicit.name)){
+  if(explicit&&isProjectTextPath(explicit.name)){
    const {line}=explicit,path=known.get(explicit.name),message=explicit.message.slice(0,260),kind=severity(message);
    if(path&&Number.isSafeInteger(line)&&line>=1&&line<=1000000)append(located,{path,line,message,kind});
    else append(unlocated,{message,kind});

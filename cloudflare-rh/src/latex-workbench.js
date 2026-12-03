@@ -1,3 +1,4 @@
+import {isProjectTextPath} from '../latex-workbench/quick/project-search.mjs';
 import {createPrivateJournal,validatePrivateJournal,withPrivateJournalLock,PRIVATE_JOURNAL_KEY,PRIVATE_JOURNAL_MAX_AGE} from './latex-private-journal.js';
 import { SiglumCompiler } from '@siglum/engine/compiler';
 import {createEngineGate,singleOperationCompiler,engineStage,engineMountOptions,createEngineTrace} from './latex-engine-gate.js';
@@ -154,7 +155,7 @@ async function prepare(allowLua=false,engineOverride='auto'){
  return {...p,name:s.mainFile,linkedPaths:linked.map(item=>item.path)}
 }
 const enc=new TextEncoder();const decoder=new TextDecoder('utf-8',{fatal:true});
-const textFile=p=>/\.(?:tex|ltx|sty|cls|bib|bst|tikz|txt|md|csv|json|cfg|def|fd)$/i.test(p);
+const textFile=isProjectTextPath;
 function jump(field,line){const r=lineRange(field.value,line);field.focus();if(r)field.setSelectionRange(...r);else status('日志行号超出当前文件。')}
 function renderFileTabs(){
  const root=$('fileTabs'),locked=!!active||ioBusy||composingSource||composingChild;

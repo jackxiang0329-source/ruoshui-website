@@ -2,7 +2,7 @@
 import {decodeSync,parseSync,createSyncIndex,nextForwardHit} from './synctex.mjs';
 import {standardPage,previewGeometry,previewPage} from './busytex-contract.mjs';
 import {bindPdfNavigation} from './pdf-navigation.mjs';
-import {restoreCompilePaths} from './compile-root.mjs';
+import {restoreCompilePaths} from './project-import.mjs';
 import workerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url';
 export function bindSyncView({root,canvas,info,prev,next,forward,pageInput,pageGo,zoom,pointInfo,navigationControls,onSource,currentSource,onPreviewFailure=()=>{}}){
  let generation=0,renderSeq=0,loading=null,doc=null,rendering=null,points=[],index=null,match=null,page=1,marker=null,zoomLevel=1;

@@ -3,7 +3,7 @@
 export const PROJECT_SEARCH_MAX_FILE_BYTES = 1024 * 1024;
 export const PROJECT_SEARCH_MAX_TOTAL_BYTES = 16 * 1024 * 1024;
 export const PROJECT_SEARCH_MAX_RESULTS = 500;
-const TEXT_EXTENSIONS = new Set(["tex","ltx","cls","sty","bib","bst","tikz","txt","md","csv","cfg","def","clo","ldf","bbx","cbx","lbx","dbx"]);
+const TEXT_EXTENSIONS = new Set(["tex","ltx","cls","sty","bib","bst","tikz","txt","md","csv","cfg","def","clo","ldf","bbx","cbx","lbx","dbx","fd","json"]);
 export function isProjectTextPath(path) {
   return typeof path === "string" && /\.[^.\/]+$/.test(path) && TEXT_EXTENSIONS.has(path.slice(path.lastIndexOf(".")+1).toLowerCase());
 }
