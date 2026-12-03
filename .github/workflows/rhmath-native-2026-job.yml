@@ -290,6 +290,23 @@ jobs:
           assert r['visual']['warm']['pages'] >= 1000
           # Timing is evidence, not a pass/fail threshold on shared runners.
           PY
+      - name: Actual thousand-page same-workspace latexmk state experiment
+        run: |
+          docker run --rm -i --network none --read-only --cap-drop ALL --security-opt no-new-privileges --pids-limit 128 --memory 3g --cpus 2 --tmpfs /work:rw,nosuid,nodev,noexec,size=1g,mode=1777 --tmpfs /tmp:rw,nosuid,nodev,noexec,size=256m,mode=1777 --tmpfs /biber-cache:rw,nosuid,nodev,exec,size=512m,mode=1777 rhmath-native-2026 --compare-persistent --engine xelatex --timeout 180 < /tmp/rhmath-stress-pair.zip > /tmp/rhmath-persistent-stress-report.json
+          python3 - <<'PY'
+          import json, re
+          r = json.load(open('/tmp/rhmath-persistent-stress-report.json'))
+          print(r)
+          assert r['mode'] == 'persistent-experiment-only'
+          assert r['changed'] == r['resume']['changed'] == ['chapters/ch099.tex']
+          assert re.fullmatch('[0-9a-f]{64}', r['resume']['baselineDatabaseSha256'])
+          assert r['comparisonPassed'] and not r['blockers']
+          assert r['sameEditedInput'] and r['sameExtractedText'] and r['sameSelectedAux'] and r['sameRaster']
+          assert r['visual']['warm'] == r['visual']['clean'] and r['visual']['warm']['pages'] >= 1000
+          assert r['baseline']['pdfTextSha256'] != r['clean']['pdfTextSha256']
+          assert r['texPassesSaved'] == r['clean']['texPasses'] - r['warm']['texPasses']
+          # Performance evidence, not a guaranteed speedup on arbitrary manuscripts.
+          PY
       - name: Actual Chinese mathematics, graphics and bibliography incremental matrix
         run: |
           set -euo pipefail
