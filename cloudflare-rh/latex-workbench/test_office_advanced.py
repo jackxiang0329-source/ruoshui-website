@@ -1,5 +1,6 @@
 """Opt-in real LibreOffice render and native pivot acceptance on fixed fixtures."""
 import hashlib
+import json
 import subprocess
 import tempfile
 from pathlib import Path
@@ -59,11 +60,30 @@ def main():
         # Font substitution may change detection; acceptance must remain fail-closed.
         assert report["baseline"]["complete"]
         assert hashlib.sha256(source.read_bytes()).digest() == digest
+        assert report["schema"] == "rhmath-office-visual-v1"
+        assert report["source"] == {"target": "pptx", "bytes": source.stat().st_size, "sha256": digest.hex()}
+        # The browser's import code checks the same real report, not only synthetic fixtures.
+        bridge = """
+import fs from 'node:fs';
+import {importOfficeVisualReceipt,officeManifestWithReceipt} from './cloudflare-rh/src/latex-ai-office-visual-receipt.js';
+const r=JSON.parse(fs.readFileSync(0,'utf8'));
+const m={schema:'rhmath-office-delivery-v1',artifacts:[r.source],verification:{visual:'not-verified'},review:{required:true}};
+const receipt=importOfficeVisualReceipt(JSON.stringify(r),m);
+const merged=officeManifestWithReceipt(m,receipt);
+if(merged.verification.visual!=='not-verified'||receipt.trial.accepted!==r.trial.accepted||receipt.trial.candidateFileVerified!==false)throw Error('unexpected receipt');
+"""
+        subprocess.run(["node", "--input-type=module", "-e", bridge], cwd=ROOT,
+                       input=json.dumps(report).encode(), check=True, timeout=15)
         if report["trial"]["accepted"]:
             assert report["baseline"]["pages"][0]["edgeRisk"]
             assert not report["trial"]["after"]["pages"][0]["edgeRisk"]
             assert report["baseline"]["textSha256"] == report["trial"]["after"]["textSha256"]
-            assert Path(report["trial"]["candidate"]).is_file()
+            candidate = Path(report["trial"]["candidate"])
+            assert candidate.is_file()
+            assert report["trial"]["candidateIdentity"] == {
+                "target": "pptx", "bytes": candidate.stat().st_size,
+                "sha256": hashlib.sha256(candidate.read_bytes()).hexdigest()
+            }
         print("Native pivot and research workbook accepted; edge trial:", report["trial"]["reason"])
         print("A rejected or untriggered edge trial is not evidence of successful correction.")
 if __name__ == "__main__":
