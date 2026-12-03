@@ -13,10 +13,28 @@ export function verifiedCompileDelivery(outcome,{file,identity,generation,previo
  if(outcome?.kind!=='pdf-produced'||!file||file===previousFile||outcome.file!==file||!identity||outcome.identity!==identity||outcome.generation!==generation||!Array.isArray(outcome.quality?.warnings))return null;
  return {warnings:[...new Set(outcome.quality.warnings.map(String))],requiresReview:outcome.quality.reusable!==true||outcome.quality.warnings.length>0};
 }
+// Review reasons are stable, allowlisted codes shared by the UI and delivery manifest.
+function validAudit(audit){
+ return !!audit&&Number.isSafeInteger(audit.totalPages)&&audit.totalPages>0&&Number.isSafeInteger(audit.checkedPages)&&audit.checkedPages>0&&audit.checkedPages<=audit.totalPages;
+}
+export function deliveryReviewReasons(record,visualRequested=false){
+ const reasons=[];
+ const evidence=record?.compileEvidence,audit=record?.audit,tools=record?.trace?.tools;
+ if(!evidence||evidence.requiresReview!==false||!Array.isArray(evidence.warnings)||evidence.warnings.length)reasons.push('compile-review');
+ if(record?.preflight?.requiresReview||record?.preflight?.truncated)reasons.push('preflight-review');
+ if(tools?.failed>0)reasons.push('tool-failed');
+ if(tools?.unresolved>0)reasons.push('tool-unresolved');
+ if(!validAudit(audit))reasons.push('structural-incomplete');
+ else if(audit.needsReview!==false||audit.checkedPages!==audit.totalPages)reasons.push('structural-review');
+ if(visualRequested||record?.visual){
+  const visual=record?.visual,rows=visual?.rows;
+  if(!validAudit(audit)||visual?.totalPages!==audit.totalPages||!Array.isArray(rows)||!rows.length||rows.some(r=>!Number.isSafeInteger(r?.page)||r.page<1||r.page>audit.totalPages)||new Set(rows.map(r=>r.page)).size!==rows.length)reasons.push('visual-incomplete');
+  else if(rows.some(r=>r.status!=='ok'))reasons.push('visual-review');
+ }
+ return reasons;
+}
 export function deliveryNeedsReview(record,visualRequested=false){
- if(!record?.compileEvidence||record.compileEvidence.requiresReview||record.preflight?.requiresReview||!record.audit||record.audit.needsReview||record.audit.checkedPages!==record.audit.totalPages)return true;
- if(visualRequested&&(!record.visual?.rows?.length||record.visual.rows.some(r=>r.status!=='ok')))return true;
- return false;
+ return deliveryReviewReasons(record,visualRequested).length>0;
 }
 export function createDeliveryManifest({main,engine,pdf,files,trace={},preflight=null,audit=null,visual=null,compileEvidence=null,repairRounds=0,logIncluded=false}){
  trace=trace??{};
@@ -27,7 +45,7 @@ export function createDeliveryManifest({main,engine,pdf,files,trace={},preflight
   return {path:v.path,bytes:v.bytes,sha256:v.sha256};
  };
  if(typeof main!=='string'||!['xelatex','pdflatex','lualatex'].includes(engine)||!Array.isArray(files)||!files.some(f=>f.path===main))throw Error('编译快照无效。');
- const checked=audit&&Number.isSafeInteger(audit.totalPages)&&audit.totalPages>0&&Number.isSafeInteger(audit.checkedPages)&&audit.checkedPages>0&&audit.checkedPages<=audit.totalPages;
+ const checked=validAudit(audit);
  const visualRows=visual?.rows||[];
  return {schema:'rhmath-delivery-v1',main,engine,pdf:entry(pdf),files:files.map(entry),compile:{status:'pdf-produced',repairRounds:integer(repairRounds),logIncluded:!!logIncluded,logReview:compileEvidence?(compileEvidence.requiresReview?'review':'checked'):'not-verified',warningCount:integer(compileEvidence?.warnings?.length)},
   materials:{attachmentCount:integer(trace.attachmentCount),visionImages:integer(trace.visionImages),csvAnalyzed:integer(trace.csvAnalyzed)},
@@ -35,6 +53,7 @@ export function createDeliveryManifest({main,engine,pdf,files,trace={},preflight
   preflight:preflight?{scannedFiles:integer(preflight.scannedFiles),findings:integer(preflight.findings?.length),requiresReview:!!preflight.requiresReview,truncated:!!preflight.truncated}:null,
   structuralAudit:checked?{status:audit.needsReview||audit.checkedPages<audit.totalPages?'review':'checked',totalPages:audit.totalPages,checkedPages:audit.checkedPages,findings:integer(audit.findings?.length)}:{status:'not-completed'},
   visualAudit:visualRows.length?{status:'sampled',totalPages:integer(visual.totalPages),pages:visualRows.map(r=>({page:integer(r.page),status:['ok','review','uncertain'].includes(r.status)?r.status:'uncertain'}))}:{status:'not-completed'},
+  review:{reasons:deliveryReviewReasons({compileEvidence,preflight,audit,visual,trace})},
   verification:{mathematicalCorrectness:'not-verified',contentCompleteness:'not-verified',publicationApproval:'not-verified'},
   scope:'PDF produced from the identified compilation snapshot. Structural and sampled visual checks do not establish mathematical correctness or publication approval. No credentials, chat history, raw reference attachments or tool parameters included in this manifest.'};
 }
