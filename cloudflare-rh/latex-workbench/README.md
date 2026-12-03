@@ -1116,3 +1116,12 @@ python cloudflare-rh/latex-workbench/test_office_render.py
 ```
 
 该命令生成固定样例、独立重新读取 OMML、图表与文件，分别渲染三种格式为 PDF，检查页数，重新保存 XLSX 并核对三项统计结果。使用临时目录和独立 LibreOffice profile，不读取用户文档、不提供公开转换接口、不自动回传资料、不声称一般视觉终审。开发环境实测回读 GitHub blob 4c9d4011196359020845915169a5fce2e660cfb8 输出的14,684字节 OOXML部件 JSON（FNV32 4137590451），经 Python ZIP 封装后由 python-docx/openpyxl 重读；实际 LibreOffice Writer、Calc 渲染分别1页、2页，重算中位数、样本方差、样本标准差为4、4、2。Excel 图表位于另一打印页。实际回读 PPTX 生成函数和辅助函数共4,396字节（FNV32 3273174688，blob 6d8a5384eaeb1d51a86aa49d79937386b80b0747），python-pptx 生成并重读2页和2张原生图表、拒绝3种不安全图表标签；LibreOffice Impress 渲染2页。上述为固定样例，未在本环境执行 fflate 实际打包或整套新增验收命令；未完成公开部署或任意文档逐页视觉优化。
+
+
+### Office 三件套全浏览器生成与 LaTeX→OMML（实验）
+
+新版工作台将 DOCX、XLSX、PPTX 三种原生生成均路由至本机，不再为基础 Office 创作强制配置私有服务或令牌。模型 API 负责结构化文稿，浏览器负责固定 OOXML 结构、转义、fflate 封装和逐字节重读验证。PPTX 采用宽屏固定母版、学术/商务主题、可编辑文本、图文双栏与原生折线/柱状图；图表复用 Excel 生成器建立内部工作簿。私有专业服务仍保留原兼容接口；独立 OCR、私有数理工具和既有 PDF+Word Pandoc 路径仍有独立依赖。未完成任意高级母版、全面自适应布局或 Office 客户端兼容性验收。
+
+Word equation 块可选结构化 math 或 latex（互斥）。后者复用已锁定的 KaTeX，以 MathML 经浏览器 DOMParser 转换成 OMML，允许分式、上下标、根式、极限、重音、常见数学字体及有界矩阵。输入最多4000字符，MathML 最多20万字符，转换深度24、节点预算800；拒绝宏定义、外部资源、任意 XML 及不支持的数学结构，不将转换失败的公式悄悄变成文本或截图。此为常见 LaTeX 数学子集，非任意 TeX 文档转换器，不保证数学样式、编号及版式完全一致。
+
+构建门禁增加 `scripts/test-rh-office-math.mjs`，本机 Office 回归扩展到三种格式，独立固定样例渲染脚本改为使用本机 PPTX 样例，保留私有引擎回归。开发环境回读实际远端模块后，57 条 Office 断言（压缩接口替身）及30条数学转换断言（MathML 节点替身和 KaTeX 输出样例）通过；未执行项目锁定版本的 fflate 实际打包、完整浏览器转换、当前本机 PPTX LibreOffice 渲染或完整 Node 构建。最新浏览器验收 47110065928 与 Pages 部署 47110066184 均失败，作业步骤缺失，日志返回 404 BlobNotFound；不降低部署门禁，不确认生产上线。固定样例渲染成功不等于任意文档逐页视觉终审。
