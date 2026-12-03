@@ -1103,3 +1103,16 @@ python test_office_worker.py
 更新 `office_worker.py` 与 `professional_worker.py`，按已有同源 HTTPS、令牌及可信操作者部署方式重启 `native_service.py`（启用 `--enable-professional`）。不得把私有服务令牌嵌入公开前端。仅将模型生成的有界 JSON 文稿发送至私有服务，不传模型密钥。每份文稿最多12万字符、UTF-8 350000字节，单文件8 MiB，独立子进程超时45秒。现有专业服务并发锁及资源限制仍适用。
 
 DOCX 支持中文标题、段落、节标题与基本表格；公式暂为纯文本，不是 OMML。XLSX 支持1–6张工作表，每表2–200行、1–20列，原生数值及限定的 SUM、AVERAGE、MIN、MAX、COUNT 公式（仅引用本表前面行，普通文本不会执行为公式），不保证公式缓存或重算结果。PPTX 支持16:9可编辑文本型演示文稿，1–30页，每页标题及1–5条要点，尚无图表、母版编辑或原生数学公式。三类文件通过生成库重新读取，禁止执行任意模型代码、宏或外部网络公式。未完成 Office 客户端兼容性、数学真实性、视觉质量及生产环境端到端验收。
+
+
+### Office 本机生成与独立质检升级
+
+上述私有 Office 路径仍保留；新版工作台优先调用本机 `latex-ai-office-local.js`，使用项目既有 fflate 压缩库与固定 Open XML 结构生成 DOCX、XLSX，无需为这两个格式配置私有服务令牌。PPTX 及含 PPTX 的组合仍需私有服务；独立 OCR、科学计算等可选工具仍按原授权要求运行。无新的运行时网络依赖。Word 新增有界 OMML 分式、幂、下标、根式与组合结构，以及可更新目录字段、页眉页脚、页码、两种基础主题；目录和页码需要客户端更新。不是任意 LaTeX 转 OMML。Excel 新增 PRODUCT、MEDIAN、STDEV、VAR 等限定公式、数值缓存、单表一张可编辑折线图或柱状图（引用同表有效数据）。不执行任意公式，不支持完整透视表。PPTX 私有引擎新增可编辑柱状/折线图、两种主题与有图时的固定双栏布局，嵌入数据拒绝公式和外部超链接标签，尚非任意智能母版或数学公式排版。
+
+构建门禁增加 `node scripts/test-rh-office-local.mjs`，包含真实 fflate 往返；另提供独立固定样例验收（从仓库根目录运行，需安装 LibreOffice、Poppler、Node 依赖和上述 Python Office 库）：
+
+```sh
+python cloudflare-rh/latex-workbench/test_office_render.py
+```
+
+该命令生成固定样例、独立重新读取 OMML、图表与文件，分别渲染三种格式为 PDF，检查页数，重新保存 XLSX 并核对三项统计结果。使用临时目录和独立 LibreOffice profile，不读取用户文档、不提供公开转换接口、不自动回传资料、不声称一般视觉终审。开发环境实测回读 GitHub blob 4c9d4011196359020845915169a5fce2e660cfb8 输出的14,684字节 OOXML部件 JSON（FNV32 4137590451），经 Python ZIP 封装后由 python-docx/openpyxl 重读；实际 LibreOffice Writer、Calc 渲染分别1页、2页，重算中位数、样本方差、样本标准差为4、4、2。Excel 图表位于另一打印页。实际回读 PPTX 生成函数和辅助函数共4,396字节（FNV32 3273174688，blob 6d8a5384eaeb1d51a86aa49d79937386b80b0747），python-pptx 生成并重读2页和2张原生图表、拒绝3种不安全图表标签；LibreOffice Impress 渲染2页。上述为固定样例，未在本环境执行 fflate 实际打包或整套新增验收命令；未完成公开部署或任意文档逐页视觉优化。
