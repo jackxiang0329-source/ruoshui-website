@@ -31,7 +31,7 @@ server {
         proxy_request_buffering on;
         proxy_buffering off;
         proxy_cache off;
-        proxy_read_timeout 60s;
+        proxy_read_timeout 120s; # bounded native query plus cleanup
         proxy_send_timeout 30s;
     }
     location ~ \.mjs$ {
