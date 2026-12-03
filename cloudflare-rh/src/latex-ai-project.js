@@ -1,4 +1,5 @@
 // Browser-side BYOK AI project drafting. No credentials persisted or sent to RHMath.
+import {createChatStream} from './latex-ai-stream.js';
 import {portableProjectPath,reservePath} from '../latex-workbench/quick/project-import.mjs';
 const encoder=new TextEncoder();
 export const AI_INPUT_LIMIT=120000, AI_OUTPUT_LIMIT=1500000, AI_IMAGE_LIMIT=6*1024*1024, AI_MAX_IMAGES=8;
@@ -130,7 +131,7 @@ export function parseAiProject(raw,{existing=[],main=null}={}){
  if(!body||body.byteLength>1024*1024||! /\\documentclass\b/.test(new TextDecoder().decode(body))||! /\\end\s*\{document\}/.test(new TextDecoder().decode(body)))throw Error('主文件必须包含完整 LaTeX 文档。');
  return {main:root,entries:[...out],changed,summary:data.summary.slice(0,3000)};
 }
-export async function requestAiProject({endpoint,key,model,messages,protocol='openai',signal,fetcher=fetch}){
+export async function requestAiProject({endpoint,key,model,messages,protocol='openai',signal,fetcher=fetch,onMetadata=null}){
  const {url,headers,body}=aiProtocolRequest({endpoint,key,model,messages,protocol});
  const res=await fetcher(url,{method:'POST',headers,body:JSON.stringify(body),signal,redirect:'error',credentials:'omit',referrerPolicy:'no-referrer'});
  if(!res.ok)throw Error('模型接口请求失败（HTTP '+res.status+'）；请核对地址、模型、密钥与额度。');
@@ -139,7 +140,9 @@ export async function requestAiProject({endpoint,key,model,messages,protocol='op
  const decode=new TextDecoder();let text='',size=0;
  try{while(true){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>AI_OUTPUT_LIMIT*2)throw Error('模型响应超过限制。');text+=decode.decode(value,{stream:true})}text+=decode.decode()}finally{await reader.cancel().catch(()=>{});reader.releaseLock()}
  let result;try{result=JSON.parse(text)}catch{throw Error('模型接口没有返回 JSON。')}
- return aiProtocolText(result,protocol);
+ const reply=aiProtocolText(result,protocol);
+ if(onMetadata)onMetadata({model:typeof result.model==='string'?result.model.slice(0,200):typeof result.modelVersion==='string'?result.modelVersion.slice(0,200):''});
+ return reply;
 }
 
 export function aiTaskPrompt(text,attachmentCount,mode='publish'){
@@ -158,4 +161,17 @@ export function aiPdfSummary({totalPages,checkedPages,textlessPages,replacementP
  if(geometryPages.length)findings.push('页幅与首页不一致：'+geometryPages.join('、'));
  if(checkedPages<totalPages)findings.push('仅检查前 '+checkedPages+' 页，其余页面未检查');
  return {totalPages,checkedPages,findings,needsReview:findings.length>0};
+}
+
+export async function requestAiChatStream({endpoint,key,model,messages,signal,fetcher=fetch,onText=()=>{},onMetadata=null}){
+ const {url,headers,body}=aiProtocolRequest({endpoint,key,model,messages,protocol:'openai'});
+ const res=await fetcher(url,{method:'POST',headers:{...headers,Accept:'text/event-stream'},body:JSON.stringify({...body,stream:true}),signal,redirect:'error',credentials:'omit',referrerPolicy:'no-referrer'});
+ if(!res.ok)throw Error('流式接口请求失败（HTTP '+res.status+'）。');
+ if(!/text\/event-stream/i.test(res.headers.get('content-type')||'')){await res.body?.cancel().catch(()=>{});throw Error('接口未返回 SSE；请关闭流式输出后手动重试，不会自动重复计费。')}
+ const reader=res.body?.getReader();if(!reader)throw Error('接口没有返回正文。');
+ const decoder=new TextDecoder(),parser=createChatStream(onText,AI_OUTPUT_LIMIT);let size=0;
+ try{
+  for(;;){signal?.throwIfAborted();const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>AI_OUTPUT_LIMIT*4)throw Error('流响应超过限制。');parser.feed(decoder.decode(value,{stream:true}))}
+  signal?.throwIfAborted();parser.feed(decoder.decode());const result=parser.finish();onMetadata?.({model:result.model});return result.text;
+ }finally{await reader.cancel().catch(()=>{});reader.releaseLock()}
 }

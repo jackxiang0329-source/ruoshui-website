@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {aiEndpoint,aiMessages,parseAiProject,requestAiProject,aiRepairable,aiRepairPrompt,aiPublicationRequest,aiTaskPrompt,aiPdfSummary,aiProtocolRequest,aiProtocolText} from '../cloudflare-rh/src/latex-ai-project.js';
+import {aiEndpoint,aiMessages,parseAiProject,requestAiProject,requestAiChatStream,aiRepairable,aiRepairPrompt,aiPublicationRequest,aiTaskPrompt,aiPdfSummary,aiProtocolRequest,aiProtocolText} from '../cloudflare-rh/src/latex-ai-project.js';
 const tex='\\documentclass{ctexart}\n\\begin{document}中文数学\\end{document}';
 const good={main:'main.tex',files:[{path:'main.tex',content:tex},{path:'chapters/a.tex',content:'例题'}],summary:'中文稿件'};
 assert.equal(aiEndpoint('https://api.example.com/v1/chat/completions'),'https://api.example.com/v1/chat/completions');
@@ -121,3 +121,17 @@ const plotPng=new Uint8Array([137,80,78,71,13,10,26,10]);
 const withPlot=parseAiProject(JSON.stringify(good),{existing:[['rhmath-plot-1.png',plotPng]]});
 assert.equal(withPlot.entries.find(([p])=>p==='rhmath-plot-1.png')[1],plotPng);
 assert.throws(()=>parseAiProject(JSON.stringify({...good,files:[...good.files,{path:'rhmath-plot-1.png',content:'fake'}]}),{existing:[['rhmath-plot-1.png',plotPng]]}));
+
+import {createChatStream} from '../cloudflare-rh/src/latex-ai-stream.js';
+const sseData=['data: {"model":"mock","choices":[{"index":0,"delta":{"content":"你"}}]}\r\n\r\n','data: {"choices":[{"index":0,"delta":{"reasoning_content":"private","content":"好"}}]}\n\n','data: {"choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}\n\n','data: [DONE]\n\n'].join('');
+const updates=[],parser=createChatStream(v=>updates.push(v));
+for(const c of sseData)parser.feed(c);
+assert.deepEqual(parser.finish(),{text:'你好',model:'mock'});assert.deepEqual(updates,['你','你好']);
+const truncated=createChatStream();truncated.feed('data: {"choices":[{"delta":{"content":"partial"}}]}\n\n');assert.throws(()=>truncated.finish());
+const bad=createChatStream();assert.throws(()=>bad.feed('data: {"choices":[{"finish_reason":"length"}]}\n\n'));
+const reasoning=createChatStream();reasoning.feed('data: {"choices":[{"delta":{"reasoning_content":"hidden"},"finish_reason":"stop"}]}\n\n');assert.throws(()=>reasoning.finish());
+let streamCalls=0;
+assert.equal(await requestAiChatStream({endpoint:'https://example.com/chat/completions',key:'test',model:'mock',messages:aiMessages('任务'),fetcher:async(url,init)=>{streamCalls++;assert.equal(JSON.parse(init.body).stream,true);return new Response(sseData,{headers:{'content-type':'text/event-stream'}})}}),'你好');
+assert.equal(streamCalls,1);
+await assert.rejects(requestAiChatStream({endpoint:'https://example.com/chat/completions',key:'test',model:'mock',messages:aiMessages('任务'),fetcher:async()=>new Response('{}',{headers:{'content-type':'application/json'}})}),/未返回 SSE/);
+console.log('RHMath stream parsing and completion guards passed.');
