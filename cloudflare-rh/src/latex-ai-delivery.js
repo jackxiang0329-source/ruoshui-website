@@ -1,0 +1,35 @@
+// Delivery metadata is an allowlist, not a dump of runtime settings or model requests.
+export function summarizeToolReport(report){
+ const counts={exact:0,symbolic:0,scientific:0,failed:0,unresolved:0};
+ for(const r of report?.records||[]){
+  if(['exact','symbolic','scientific'].includes(r.tool))counts[r.tool]++;
+  if(r.status==='failed'||r.error)counts.failed++;
+  else if(r.status==='unresolved')counts.unresolved++;
+ }
+ return counts;
+}
+export function createDeliveryManifest({main,engine,pdf,files,trace={},preflight=null,audit=null,visual=null,repairRounds=0,logIncluded=false}){
+ const integer=n=>Number.isSafeInteger(n)&&n>=0?n:0;
+ const hash=s=>typeof s==='string'&&/^[a-f0-9]{64}$/.test(s);
+ const entry=v=>{
+  if(!v||typeof v.path!=='string'||!Number.isSafeInteger(v.bytes)||v.bytes<0||!hash(v.sha256))throw Error('交付文件摘要无效。');
+  return {path:v.path,bytes:v.bytes,sha256:v.sha256};
+ };
+ if(typeof main!=='string'||!['xelatex','pdflatex','lualatex'].includes(engine)||!Array.isArray(files)||!files.some(f=>f.path===main))throw Error('编译快照无效。');
+ const checked=audit&&Number.isSafeInteger(audit.totalPages)&&audit.totalPages>0&&Number.isSafeInteger(audit.checkedPages)&&audit.checkedPages>0&&audit.checkedPages<=audit.totalPages;
+ const visualRows=visual?.rows||[];
+ return {schema:'rhmath-delivery-v1',main,engine,pdf:entry(pdf),files:files.map(entry),compile:{status:'pdf-produced',repairRounds:integer(repairRounds),logIncluded:!!logIncluded},
+  materials:{attachmentCount:integer(trace.attachmentCount),visionImages:integer(trace.visionImages),csvAnalyzed:integer(trace.csvAnalyzed)},
+  tools:{exact:integer(trace.tools?.exact),symbolic:integer(trace.tools?.symbolic),scientific:integer(trace.tools?.scientific),failed:integer(trace.tools?.failed),unresolved:integer(trace.tools?.unresolved)},
+  preflight:preflight?{scannedFiles:integer(preflight.scannedFiles),findings:integer(preflight.findings?.length),requiresReview:!!preflight.requiresReview,truncated:!!preflight.truncated}:null,
+  structuralAudit:checked?{status:audit.needsReview?'review':'checked',totalPages:audit.totalPages,checkedPages:audit.checkedPages,findings:integer(audit.findings?.length)}:{status:'not-completed'},
+  visualAudit:visualRows.length?{status:'sampled',totalPages:integer(visual.totalPages),pages:visualRows.map(r=>({page:integer(r.page),status:['ok','review','uncertain'].includes(r.status)?r.status:'uncertain'}))}:{status:'not-completed'},
+  verification:{mathematicalCorrectness:'not-verified',contentCompleteness:'not-verified',publicationApproval:'not-verified'},
+  scope:'PDF produced from the identified compilation snapshot. Structural and sampled visual checks do not establish mathematical correctness or publication approval. No credentials, chat history, raw reference attachments or tool parameters included in this manifest.'};
+}
+export async function digestDeliveryFile(path,bytes,digest=async b=>new Uint8Array(await crypto.subtle.digest('SHA-256',b))){
+ if(!(bytes instanceof Uint8Array))throw Error('交付文件字节无效。');
+ const hash=await digest(bytes);
+ if(!(hash instanceof Uint8Array)||hash.length!==32)throw Error('SHA-256 摘要无效。');
+ return {path,bytes:bytes.byteLength,sha256:Array.from(hash,b=>b.toString(16).padStart(2,'0')).join('')};
+}

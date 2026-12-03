@@ -359,3 +359,18 @@ assert.throws(()=>validateScientificTask({...plotTask,code:'bad'}));
 assert.throws(()=>validateScientificTask({...plotTask,expression:'x'.repeat(513)}));
 assert.throws(()=>decodeScientificPlot({engine:'Matplotlib',input:plotTask,result:{kind:'scientific-plot',samples:801,validSamples:801,pngBase64:'AAAA'}}));
 assert.equal(parseUnifiedPlan(JSON.stringify({tasks:[{tool:'scientific',task:plotTask}]}),{scientific:true}).length,1);
+
+import {createDeliveryManifest,digestDeliveryFile,summarizeToolReport} from '../cloudflare-rh/src/latex-ai-delivery.js';
+const artifactDigest=await digestDeliveryFile('main.tex',new Uint8Array([1,2,3]),async()=>new Uint8Array(32).fill(1));
+assert.equal(artifactDigest.sha256,'01'.repeat(32));
+assert.equal(artifactDigest.bytes,3);
+const deliveryInput={main:'main.tex',engine:'xelatex',pdf:{...artifactDigest,path:'document.pdf'},files:[artifactDigest],trace:{attachmentCount:2,key:'private-key',tools:{exact:2,failed:1}},audit:{totalPages:80,checkedPages:60,needsReview:true,findings:['warning']},visual:{totalPages:80,rows:[{page:1,status:'ok',note:'private-note'}]},repairRounds:1};
+const deliveryManifest=createDeliveryManifest(deliveryInput);
+assert.equal(deliveryManifest.structuralAudit.status,'review');
+assert.equal(deliveryManifest.visualAudit.pages.length,1);
+assert.equal(deliveryManifest.verification.mathematicalCorrectness,'not-verified');
+assert.equal(JSON.stringify(deliveryManifest).includes('private-key'),false);
+assert.equal(JSON.stringify(deliveryManifest).includes('private-note'),false);
+assert.equal(createDeliveryManifest({...deliveryInput,audit:null,visual:null}).structuralAudit.status,'not-completed');
+assert.throws(()=>createDeliveryManifest({...deliveryInput,files:[]}));
+assert.deepEqual(summarizeToolReport({records:[{tool:'exact'},{tool:'scientific',status:'failed'},{tool:'symbolic',status:'unresolved'}]}),{exact:1,symbolic:1,scientific:1,failed:1,unresolved:1});
