@@ -1,5 +1,5 @@
 // Lightweight editor helpers: no CDN, no executable TeX, no source uploaded.
-import {suggestions,closeEnvironment,lintTex,projectKeyContext,projectKeySuggestions} from './latex-assist.js';
+import {suggestions,closeEnvironment,lintTex,projectKeyContext,projectKeySuggestions,projectResourceContext,projectResourceSuggestions} from './latex-assist.js';
 import {bindLiveSource} from './latex-live-source.js';
 export function cursorPosition(source,index){
  const offset=Math.max(0,Math.min(source.length,index)),before=source.slice(0,offset),last=before.lastIndexOf('\n');
@@ -73,17 +73,18 @@ export function bindEditor({source,dependency,mode,position,outlineList,query,re
  if(projectKeyButton)projectKeyButton.onclick=async()=>{
   if(!projectKeys||field.disabled||composing||currentMode()!=='tex'||field.selectionStart!==field.selectionEnd)return;
   const target=field,value=field.value,cursor=field.selectionStart,key=identity(field),revision=projectRevision();
-  if(!projectKeyContext(value,cursor)){notice('请将光标放在 ref、eqref、cite 等命令的字面键内。');return}
+  const resource=projectResourceContext(value,cursor),reference=projectKeyContext(value,cursor);
+  if(!resource&&!reference){notice('请将光标放在引用键、宏包、文档类或工程资源的字面参数内。');return}
   clearTimeout(timer);const request=++keyRequest;
   choices=[];choiceField=null;choiceProject=false;assistList.replaceChildren();assistApply.disabled=true;
   try{
-   const result=await projectKeys();
+   const result=await projectKeys(resource?'resource':'reference');
    if(request!==keyRequest||target!==field||target.disabled||composing||currentMode()!=='tex'||key!==identity(field)||value!==field.value||cursor!==field.selectionStart||cursor!==field.selectionEnd||revision!==projectRevision())return;
-   choices=projectKeySuggestions(value,cursor,result.entries);
+   choices=resource?projectResourceSuggestions(value,cursor,result.paths,result.catalog):projectKeySuggestions(value,cursor,result.entries);
    choiceProject=true;choiceRevision=revision;choiceField=field;choiceKey=key;choiceValue=value;choiceCursor=cursor;
    for(const item of choices){const option=document.createElement('option');option.value=String(assistList.options.length);option.textContent=item.label+' · '+item.description;assistList.append(option)}
    assistApply.disabled=!choices.length;
-   notice((choices.length?'找到 '+choices.length+' 个候选（最多 30 个），请选择后插入。':'未找到匹配的字面定义。')+(result.truncated||result.skipped?' 索引不完整，不代表定义不存在。':' 静态索引不代表真实编译可解析。'));
+   notice((choices.length?'找到 '+choices.length+' 个候选（最多 30 个），请选择后插入。':'未找到匹配的工程候选。')+(result.truncated||result.skipped?' 索引不完整，不代表定义不存在。':(resource?' 路径按工程根目录建议，目录包 ID 不等于实际 sty 文件。':' 静态索引不代表真实编译可解析。')));
   }catch(e){if(request===keyRequest)notice('工程键补全失败：'+e.message)}
  };
  if(assistClose)assistClose.onclick=()=>{if(field.disabled||composing||currentMode()!=='tex'||field.selectionStart!==field.selectionEnd)return;const at=field.selectionStart,item=closeEnvironment(field.value,at);if(!item){notice('请将光标放在尚未闭合的 begin 命令后。');return}field.setRangeText(item.insert,at,at,'end');select(at+item.caret,at+item.caret);changed()};
