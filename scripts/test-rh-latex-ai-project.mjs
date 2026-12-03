@@ -1,0 +1,18 @@
+import assert from 'node:assert/strict';
+import {aiEndpoint,aiMessages,parseAiProject,requestAiProject} from '../cloudflare-rh/src/latex-ai-project.js';
+const tex='\\documentclass{ctexart}\n\\begin{document}中文数学\\end{document}';
+const good={main:'main.tex',files:[{path:'main.tex',content:tex},{path:'chapters/a.tex',content:'例题'}],summary:'中文稿件'};
+assert.equal(aiEndpoint('https://api.example.com/v1/chat/completions'),'https://api.example.com/v1/chat/completions');
+for(const url of ['http://api.example.com/v1/chat/completions','https://u:p@example.com/chat/completions','https://example.com/chat/completions?token=x','https://example.com/v1'])assert.throws(()=>aiEndpoint(url));
+assert.equal(aiMessages('制作讲义',[{path:'a.txt',content:'资料'}]).at(-1).role,'user');
+assert.throws(()=>aiMessages('x'.repeat(130000)));
+const result=parseAiProject(JSON.stringify(good));assert.equal(result.entries.length,2);assert.equal(result.main,'main.tex');
+for(const path of ['../evil.tex','/root.tex','main.pdf','main.tex/child.tex','chapters/a.tex'])assert.throws(()=>parseAiProject(JSON.stringify({...good,files:[...good.files,{path,content:'bad'}]})));
+assert.throws(()=>parseAiProject('{"main":'));
+assert.throws(()=>parseAiProject(JSON.stringify({...good,main:'other.tex'})));
+const bin=new Uint8Array([0,255,4]);const existing=[...result.entries,['figures/test.png',bin]];
+const edited=parseAiProject(JSON.stringify({main:'main.tex',files:[{path:'chapters/a.tex',content:'修订'}],summary:'修订'}),{main:'main.tex',existing});assert.equal(edited.entries.length,3);assert.equal(edited.entries.find(([p])=>p==='figures/test.png')[1],bin);
+assert.throws(()=>parseAiProject(JSON.stringify({...good,main:'other.tex'}),{main:'main.tex',existing}));
+let called=false;const response=await requestAiProject({endpoint:'https://example.com/v1/chat/completions',model:'test',key:'test-key',messages:aiMessages('任务'),fetcher:async(url,init)=>{called=true;assert.equal(init.redirect,'error');assert.equal(init.credentials,'omit');assert.equal(init.headers.Authorization,'Bearer test-key');return new Response(JSON.stringify({choices:[{finish_reason:'stop',message:{content:JSON.stringify(good)}}]}))}});assert.ok(called);assert.equal(parseAiProject(response).main,'main.tex');
+await assert.rejects(requestAiProject({endpoint:'https://example.com/chat/completions',model:'test',key:'test',messages:aiMessages('任务'),fetcher:async()=>new Response(JSON.stringify({choices:[{finish_reason:'length',message:{content:'partial'}}]}))}));
+console.log('RHMath AI project protocol and mock API regression passed.');
