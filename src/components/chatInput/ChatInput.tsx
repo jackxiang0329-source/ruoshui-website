@@ -38,6 +38,7 @@ import {
   resolveMimeType,
 } from '../../services/attachments.js'
 import { DraftAttachments } from './DraftAttachments.js'
+import { RhmathPublicationButton } from '../messages/RhmathPublicationButton.js'
 import { useVoiceInput } from './useVoiceInput.js'
 import { VoiceButton } from './VoiceButton.js'
 import { Spectrum } from './Spectrum.js'
@@ -420,6 +421,11 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
           )}
         </div>
       </div>
+      {__PRIVATE_CHAT__ && canSend && text.trim() && attachments.length === 0 ? (
+        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, padding: '0 8px 8px' }}>
+          <RhmathPublicationButton text={text} intent="task" />
+        </div>
+      ) : null}
       {isMobile ? fileControls : null}
       {dragging ? <DragMask /> : null}
     </div>
