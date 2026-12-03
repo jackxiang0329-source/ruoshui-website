@@ -11,6 +11,8 @@ on:
       - 'cloudflare-rh/latex-workbench/Dockerfile.native'
       - 'cloudflare-rh/latex-workbench/elegant-versions.json'
       - 'cloudflare-rh/latex-workbench/test-native-compatibility.py'
+      - 'cloudflare-rh/latex-workbench/exam_publication_fixture.py'
+      - 'cloudflare-rh/latex-workbench/test_exam_publication_fixture.py'
       - 'cloudflare-rh/latex-workbench/native_environment.py'
       - 'cloudflare-rh/latex-workbench/native_candidate.py'
       - 'cloudflare-rh/latex-workbench/test_native_candidate.py'
@@ -25,12 +27,14 @@ jobs:
       - uses: actions/checkout@v4
       - name: Publication PDF preflight policy
         run: python3 -m unittest discover -s cloudflare-rh/latex-workbench -p test_native_pdf_audit.py -v
+      - name: Exam edition isolation and page policy
+        run: python3 -m unittest discover -s cloudflare-rh/latex-workbench -p test_exam_publication_fixture.py -v
       - name: Build and audit native full TeX Live 2026
         run: |
           docker build -f cloudflare-rh/latex-workbench/Dockerfile.native -t rhmath-native-2026 cloudflare-rh/latex-workbench
           sudo apt-get update
           sudo apt-get install -y poppler-utils
-      - name: Original Elegant classes, graphics, classic BibTeX and 1000-page stress acceptance
+      - name: Original Elegant classes, Chinese exam editions, graphics, bibliography and 1000-page stress acceptance
         run: |
           python3 -u cloudflare-rh/latex-workbench/native_candidate.py --previous rhmath-native-2026 --candidate rhmath-native-2026 --run-matrix > /tmp/rhmath-candidate-acceptance.json
           cat /tmp/rhmath-candidate-acceptance.json
