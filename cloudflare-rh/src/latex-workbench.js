@@ -1894,8 +1894,9 @@ async function compileProject(force=false){
 $('compile').onclick=()=>void compileProject(false);
 $('forceCompile').onclick=()=>void compileProject(true);
 $('previewMode').value=matchMedia('(max-width: 800px), (pointer: coarse)').matches?'canvas':'native';
-editor=bindEditor({fileKey:()=>editing,source:$('source'),dependency:$('dependencyText'),mode:$('mode'),position:$('cursorPosition'),outlineList:$('outlineList'),query:$('findQuery'),replacement:$('replaceQuery'),findButton:$('findNext'),replaceButton:$('replaceAll'),snippet:$('snippetChoice'),insertButton:$('insertSnippet'),goLine:$('goLine'),goButton:$('goLineButton'),syntaxEnabled:$('syntaxEnabled'),syntaxPreview:$('syntaxPreview'),assistEnabled:$('assistEnabled'),assistList:$('assistList'),assistApply:$('assistApply'),assistClose:$('assistClose'),projectKeyButton:$('projectKeyButton'),projectRevision:()=>editGeneration,projectKeys:async()=>{
+editor=bindEditor({fileKey:()=>editing,source:$('source'),dependency:$('dependencyText'),mode:$('mode'),position:$('cursorPosition'),outlineList:$('outlineList'),query:$('findQuery'),replacement:$('replaceQuery'),findButton:$('findNext'),replaceButton:$('replaceAll'),snippet:$('snippetChoice'),insertButton:$('insertSnippet'),goLine:$('goLine'),goButton:$('goLineButton'),syntaxEnabled:$('syntaxEnabled'),syntaxPreview:$('syntaxPreview'),assistEnabled:$('assistEnabled'),assistList:$('assistList'),assistApply:$('assistApply'),assistClose:$('assistClose'),projectKeyButton:$('projectKeyButton'),projectRevision:()=>[editGeneration,packageGeneration,packageCatalog?.imageId||'',packageCatalog?.tlpdbSha256||''].join(':'),projectKeys:async(kind)=>{
  if(active||ioBusy||composingSource||composingChild)throw Error('请在空闲且完成输入后补全。');
+ if(kind==='resource')return {paths:[...files.keys()].filter(path=>path!==editing),catalog:packageCatalog?.packages||[],truncated:false,skipped:0};
  const generation=editGeneration,child=editing,mode=$('mode').value;
  const {items,skipped}=await projectSources();
  if(active||ioBusy||generation!==editGeneration||child!==editing||mode!==$('mode').value)throw Error('工程已变化，请重新补全。');
