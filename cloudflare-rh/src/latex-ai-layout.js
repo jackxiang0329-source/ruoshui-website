@@ -56,6 +56,8 @@ export function compareLayoutTrial(beforeLog,afterLog,beforeAudit,afterAudit,bef
  if(a.limited||b.limited||!a.groups.h.count||!beforeAudit||!afterAudit)return false;
  const valid=r=>Number.isSafeInteger(r.totalPages)&&r.totalPages>0&&r.checkedPages===r.totalPages;
  if(!valid(beforeAudit)||!valid(afterAudit)||beforeAudit.totalPages!==afterAudit.totalPages)return false;
+ const structural=/^(?:无可提取文本|文本层出现替换字符|页幅与首页不一致)/;
+ if(!Array.isArray(beforeAudit.findings)||!Array.isArray(afterAudit.findings)||afterAudit.findings.filter(s=>structural.test(s)).some(s=>!beforeAudit.findings.includes(s)))return false;
  if(!Array.isArray(beforeWarnings)||!Array.isArray(afterWarnings)||afterWarnings.some(w=>!beforeWarnings.includes(w)))return false;
  for(const k of ['h','v'])for(const field of ['count','maxPt','severe'])if(b.groups[k][field]>a.groups[k][field])return false;
  return b.groups.h.count<a.groups.h.count||b.groups.h.maxPt<a.groups.h.maxPt;
