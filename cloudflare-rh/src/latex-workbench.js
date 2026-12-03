@@ -512,7 +512,8 @@ $('exportCompileZip').onclick=()=>void exportCompileProject(false);
 $('exportAdvancedZip').onclick=()=>void exportCompileProject(true);
 
 function exportExamEdition(edition){
- if(active||ioBusy||composingSource||composingChild)return;
+ if(active||ioBusy)return;
+ if(composingSource||composingChild||examComposing){$('examExportInfo').textContent='请先完成中文输入。';return}
  try{
   const title=$('examTitle').value,questions=$('examQuestions').value;
   // Deliberately do not read the answer textarea for a question-only export.
@@ -537,7 +538,9 @@ for(const id of ['examTitle','examQuestions','examSolutions']){
  field.addEventListener('input',()=>{examRevision++;clearExamPdf();$('examCompileInfo').textContent='试卷内容已更新，请重新编译。'});
 }
 async function compileExam(edition){
- if(active||ioBusy||engineGate.busy||composingSource||composingChild||examComposing)return;
+ if(active||ioBusy)return;
+ if(engineGate.busy){$('examCompileInfo').textContent='上一引擎仍在清理，请稍后重试。';return}
+ if(composingSource||composingChild||examComposing){$('examCompileInfo').textContent='请先完成中文输入。';return}
  clearExamPdf();
  const input={title:$('examTitle').value,questions:$('examQuestions').value};
  if(edition==='solutions')input.solutions=$('examSolutions').value;
