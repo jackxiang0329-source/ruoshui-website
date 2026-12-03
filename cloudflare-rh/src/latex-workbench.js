@@ -2203,14 +2203,21 @@ for(const [id,preset] of Object.entries(aiProviderPresets)){
  if(!['openai','responses','anthropic','gemini'].includes(preset.protocol))continue;
  const option=document.createElement('option');option.value=id;option.textContent=preset.label;$('aiProvider').append(option);
 }
+function resetAiModelContext(){
+ aiAbort?.abort();aiHistory=[];aiScope='';$('aiTranscript').textContent='';$('aiTranscript').hidden=true;
+ $('aiReply').textContent='';$('aiReplyArea').hidden=true;
+ if(aiPending&&aiPending===pendingZip)clearZip();
+}
+for(const id of ['aiProtocol','aiEndpoint','aiModel','aiKey'])$(id).addEventListener('input',resetAiModelContext);
 $('aiProvider').onchange=()=>{
+ resetAiModelContext();
  const preset=aiProviderPresets[$('aiProvider').value];if(!preset||!['openai','responses','anthropic','gemini'].includes(preset.protocol))return;
  $('aiProtocol').value=preset.protocol;$('aiEndpoint').value=preset.endpoint;$('aiModel').value=preset.model||'';$('aiKey').value='';aiHistory=[];aiScope='';$('aiTranscript').textContent='';$('aiTranscript').hidden=true;
  aiNotice('已填入服务地址；请填写实际模型 ID 与 API Key。图像能力须以所选模型为准。');
 };
 $('aiApply').onclick=()=>{if(aiPending&&aiPending===pendingZip&&!$('applyZip').disabled)$('applyZip').click()};
 $('aiCopyReply').onclick=async()=>{try{await navigator.clipboard.writeText($('aiReply').textContent);aiNotice('已复制对话回复。')}catch{aiNotice('无法自动复制，请手动选中回复。')}};
-$('aiReplyToPrompt').onclick=()=>{const reply=$('aiReply').textContent;if(!reply)return;$('aiMode').value='publish';$('aiPrompt').value='请将以下内容整理为专业文档并生成 PDF：\n\n'+reply;$('aiPrompt').focus()};
+$('aiReplyToPrompt').onclick=()=>{const reply=$('aiReply').textContent;if(!reply||aiAbort)return;$('aiMode').value='publish';$('aiPrompt').value='请将以下内容整理为专业文档并生成 PDF：\n\n'+reply;$('aiPrompt').focus()};
 async function aiCompileWithRepair(config){
  if(aiAbort||active||ioBusy)return;
  const abort=new AbortController();aiAbort=abort;$('aiGenerate').disabled=true;$('aiCancel').disabled=false;
