@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {examEditionEntries} from '../cloudflare-rh/src/latex-exam-editions.mjs';
+import {examEditionEntries,compileExamEdition} from '../cloudflare-rh/src/latex-exam-editions.mjs';
 const fixture={title:'数学模拟试卷',questions:String.raw`\section*{第1题} 求 $\int_0^1 x\,dx$。`,solutions:String.raw`\subsection*{第1题解析} 由原函数可得 $\int_0^1 x\,dx=\frac12$。`};
 const q=new Map(examEditionEntries(fixture,'questions')),a=new Map(examEditionEntries(fixture,'solutions')),decode=x=>new TextDecoder().decode(x);
 assert.deepEqual([...q.keys()],['main.tex','sections/questions.tex']);
@@ -18,3 +18,37 @@ assert.throws(()=>examEditionEntries({...fixture,questions:'汉'.repeat(180000)}
 assert.throws(()=>examEditionEntries(fixture,'unknown'),/版本/);
 assert.throws(()=>examEditionEntries({...fixture,solutions:'x'.repeat(524289)},'solutions'),/512/);
 console.log('15 exam edition assertions passed.');
+
+
+const abort={aborted:false,throwIfAborted(){if(this.aborted)throw Error('cancelled')}};
+const goodPdf=new Uint8Array([1,2,3]);
+let captured,passes=0,alive=true;
+const options={signal:abort,isCurrent:()=>alive,run:async payload=>{passes++;captured=payload;return {success:true,pdf:goodPdf,log:'clean'}},validPdf:bytes=>bytes===goodPdf,assessLog:()=>({warnings:[]})};
+const compiledQ=await compileExamEdition(fixture,'questions',options);
+assert.equal(compiledQ.outcome,'compiled');
+assert.equal(compiledQ.edition,'questions');
+assert.deepEqual(Object.keys(captured.additionalFiles),['sections/questions.tex']);
+assert.equal(captured.engine,'xelatex');
+assert.equal(captured.mainFile,'main.tex');
+assert.equal(captured.arphic,false);
+assert.ok(!captured.source.includes('solutions.tex'));
+assert.deepEqual(compiledQ.pdf,goodPdf);
+assert.ok(compiledQ.pdf!==goodPdf);
+const compiledA=await compileExamEdition(fixture,'solutions',options);
+assert.deepEqual(Object.keys(captured.additionalFiles),['sections/questions.tex','sections/solutions.tex']);
+assert.equal(compiledA.edition,'solutions');
+assert.ok(captured.source.includes('sections/solutions.tex'));
+assert.equal((await compileExamEdition(fixture,'questions',{...options,assessLog:()=>({warnings:['字体缺字']})})).outcome,'review');
+const failed=await compileExamEdition(fixture,'questions',{...options,run:async()=>({success:false,error:'failure',log:'x'.repeat(17000)})});
+assert.equal(failed.outcome,'failed');assert.equal(failed.pdf,undefined);assert.equal(failed.log.length,16000);
+assert.equal((await compileExamEdition(fixture,'questions',{...options,validPdf:()=>false})).outcome,'failed');
+await assert.rejects(()=>compileExamEdition(fixture,'questions',{...options,run:async()=>({success:true,pdf:new Uint8Array(30*1024*1024+1),log:'ok'}),validPdf:()=>true}),/30 MiB/);
+alive=false;const before=passes;
+await assert.rejects(()=>compileExamEdition(fixture,'questions',options),/失效/);
+assert.equal(passes,before);
+alive=true;
+await assert.rejects(()=>compileExamEdition(fixture,'questions',{...options,run:async()=>{alive=false;return {success:true,pdf:goodPdf}}}),/失效/);
+alive=true;
+await assert.rejects(()=>compileExamEdition(fixture,'questions',{...options,run:async()=>{abort.aborted=true;return {success:true,pdf:goodPdf}}}),/cancelled/);
+abort.aborted=false;
+console.log('22 independent exam compile result and cancellation assertions passed.');
