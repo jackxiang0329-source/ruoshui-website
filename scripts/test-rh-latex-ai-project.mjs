@@ -560,3 +560,6 @@ for(const visual of [
 assert.deepEqual(deliveryReviewReasons({...cleanDelivery,visual:{totalPages:2,rows:[{page:1,status:'uncertain'}]}},true),['visual-review']);
 assert.deepEqual(createDeliveryManifest({...deliveryInput,...cleanDelivery,visual:null,trace:{tools:{failed:1,unresolved:2}}}).review.reasons,['tool-failed','tool-unresolved']);
 assert.equal(createDeliveryManifest({...deliveryInput,...cleanDelivery,visual:null,trace:{tools:{exact:1}}}).review.reasons.length,0);
+
+assert.deepEqual(createDeliveryManifest({...deliveryInput,...cleanDelivery,trace:{},visual:null,visualRequested:true}).review.reasons,['visual-incomplete']);
+assert.deepEqual(createDeliveryManifest({...deliveryInput,...cleanDelivery,trace:{},visual:{totalPages:2,rows:[{page:1,status:'ok'}]},visualRequested:true}).review.reasons,[]);
