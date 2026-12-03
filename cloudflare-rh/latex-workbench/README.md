@@ -988,3 +988,10 @@ python3 native_distribution_audit.py --image rhmath-native-2026 > distribution-a
 主站 ZIP 工程管理新增独立试卷出版表单：普通文本标题（最多 80 UTF-16 单元，拒绝 TeX 特殊字符）、试题与解析 LaTeX 正文片段（各至多 512 KiB）。生成根目录 main.tex 与 sections/questions.tex；解析版才读取解析输入并增加 sections/solutions.tex，在新页开始参考解析。使用 CTeX/Fandol、AMS、A4、fancyhdr 与 TikZ；试题正文在两个版本完全相同。不读取当前工程附件、不替换稿件、不执行 TeX、不上传、不持久化表单。试题版不读取解析输入框，不包含解析文件或该文件的 input 命令；不保证试题正文中没有作者误填的答案，不是通用删密工具。导出后使用既有 ZIP 导入入口选择 main.tex，建议 XeLaTeX 编译；暂不直接生成 PDF、不支持任意自定义导言区或附件复用。独立按钮和输入受现有忙碌控制约束。
 
 本机 Node v22.16.0 执行 15 项断言通过，生成器 Git blob 5229df18ae221d009cd7bb8561e7b434528b2706 与实际运行文件相同；测试脚本仅调整本地 import 路径后 Git blob 8dba8b269e60ce7f04bc2606c80a3f5b8477dfc5 相同。以原创积分和矩阵特征值两题及解析，从该生成器输出真实源文件，在本机 XeLaTeX TeX Live 2025/dev/Debian、openin_any=p/openout_any=p、禁用 shell escape 下编译两版成功：试题版 1 页、20167 字节、8/8 字体记录嵌入，解析版 2 页、27948 字节、9/9 字体记录嵌入。两版均有 2 个 Fandol 字体记录未提供显式 Unicode 映射；pdftotext 检测标题、题号、版别及答案标记隔离通过，无 Missing character 或 Overfull hbox 日志；两版题目源字节一致。PDF SHA-256 分别 f1e5a5bba76ef4bd348add56da8d9cc6f55fba53bcb7f5505c45cf099e567fea / 1e432d1d660cace7be3a354ccbebd3aeffdac15dce6676c5287d940e92963a43（仅本次测试产物指纹）。新增构建前测试；工作台静态语法（剥除 import/export 后）、6 个 HTML ID 唯一及忙碌控制检查通过。未实际执行浏览器下载、完整 Node 构建、逐页人工视觉校验或 2026 Docker；浏览器验收 47029011229 与 Pages 部署 47029011179 均 failure，线上发布仍未确认。
+
+
+### 网页试卷独立 XeLaTeX 编译及 PDF 下载
+
+在双版本 ZIP 出版表单增加“独立编译试题版”“独立编译解析版”“取消试卷编译”“下载本次试卷 PDF”，复用现有浏览器 XeLaTeX 与每次新建的同源 iframe 会话（生命周期隔离，不是安全沙箱）。不读取当前工程、附件或上次编译缓存，不修改主稿、现有 PDF、SyncTeX、撤销历史。每次只编译一个版本，试题版不读取解析字段且请求不包含解析文件；不保证作者没有在试题正文内误填答案。使用独立日志节选及质量警告，校验 PDF 文件头尾，限制 PDF 30 MiB，单次任务 240 秒。新编译、输入更新、取消或页面离开清除本次结果；任务身份、输入世代及 AbortSignal 防止迟到结果进入下载入口。保留 ZIP 往返作为完整原生环境的备选。没有自动上传、自动保存表单、双任务并行或 PDF 出版终审；实际字体与宏包兼容依赖部署的引擎。
+
+本轮回读实际模块并在隔离 JS 环境使用 UTF-8 编解码与断言替身执行 37 项断言（原 15 项、新增 22 项；编译器为模拟回调），覆盖请求文件、引擎、PDF 结果复制、质量警告、无效 PDF、大小限制、过期及取消。工作台剥除 import/export 后静态语法检查通过，6 个新增 HTML ID 唯一。新增 Playwright 真实浏览器验收：两版 PDF 下载并提取试题/解析标记，核对主工程正文、附件列表和原 PDF URL 保持不变，编辑后旧下载失效；尚未执行此用例。浏览器 workflow 增加 .mjs 触发路径。此前浏览器 47029488909 与 Pages 47029488887 均 failure；本轮未运行完整 Node 套件、真实浏览器/WASM 编译、2026 原生容器或确认生产部署，不重复计入上一轮本机 XeLaTeX 实编证据。
