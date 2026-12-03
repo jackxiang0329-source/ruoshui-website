@@ -46,3 +46,9 @@ const results=await generateOfficeArtifacts(JSON.stringify({docx:doc,xlsx:excel,
 assert.deepEqual(calls,['pptx']);
 assert.deepEqual(results.map(r=>r.local),[true,true,false]);
 console.log('RHMath local Office structural and ZIP regression passed.');
+
+if(process.argv.length===4&&process.argv[2]==='--fixtures-dir'){
+ const {mkdir,writeFile}=await import('node:fs/promises');const {join}=await import('node:path');
+ const dir=process.argv[3];await mkdir(dir,{recursive:true});
+ for(const [target,spec] of [['docx',doc],['xlsx',excel]])await writeFile(join(dir,'sample.'+target),generateLocalOffice(target,spec).bytes);
+}
