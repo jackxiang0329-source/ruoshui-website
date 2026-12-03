@@ -227,3 +227,21 @@ const casResult={engine:'SymPy',version:'1.14.0',status:'computed',input:casTask
 const casBody=JSON.stringify(casResult);
 const casResponse=await requestSymbolic({origin:'https://latex.example.org',token:'a'.repeat(32),task:casTask,fetcher:async(url,init)=>{assert.equal(url,'https://latex.example.org/rhmath-private-native/symbolic');assert.equal(init.headers.Authorization,'Bearer '+'a'.repeat(32));assert.equal(init.credentials,'omit');return new Response(casBody,{headers:{'Content-Type':'application/json','Content-Length':String(new TextEncoder().encode(casBody).length)}})}});
 assert.deepEqual(casResponse,casResult);
+
+import {parseExperimentCsv,analyzeExperimentCsv,experimentPlotCoordinates} from '../cloudflare-rh/src/latex-ai-exact.js';
+const expCsv='time,position,notes\r\n0,1,"first, sample"\r\n1,3,second\r\n2,5,third\r\n';
+const expResult=analyzeExperimentCsv(expCsv,{xColumn:'time',yColumn:'position'}).result;
+assert.equal(expResult.columns[0].mean,'1');
+assert.equal(expResult.columns[1].sampleVariance,'4');
+assert.equal(expResult.regression.slope,'2');
+assert.equal(expResult.regression.intercept,'1');
+assert.equal(expResult.regression.rSquared,'1');
+assert.equal(expResult.regression.residualSumSquares,'0');
+assert.equal(expResult.nonNumeric[0].column,'notes');
+assert.equal(experimentPlotCoordinates(expResult.regression).points.length,3);
+assert.equal(analyzeExperimentCsv('a,b\n1,2\n2,2',{xColumn:'a',yColumn:'b'}).result.regression.rSquared,null);
+assert.equal(analyzeExperimentCsv('a\n1.2e-2\n0.018').result.columns[0].mean,'3/200');
+assert.throws(()=>parseExperimentCsv('a,b\n1,2\n3'));
+assert.throws(()=>parseExperimentCsv('a,a\n1,2\n3,4'));
+assert.throws(()=>analyzeExperimentCsv('a,b\n1,2\n1,3',{xColumn:'a',yColumn:'b'}));
+assert.throws(()=>analyzeExperimentCsv('a,b\n1,2\n,3',{xColumn:'a',yColumn:'b'}));

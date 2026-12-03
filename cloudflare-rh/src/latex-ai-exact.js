@@ -146,3 +146,60 @@ export function plotAssetName(paths){
  }
  throw Error('没有可用的绘图文件名。');
 }
+
+// Bounded UTF-8 experimental CSV. No silent row dropping or missing-value imputation.
+export function parseExperimentCsv(raw){
+ if(typeof raw!=='string'||raw.length>65536)throw Error('CSV 超过64 KiB字符上限。');
+ const text=raw.replace(/^\uFEFF/,''),rows=[];let row=[],field='',state=0;
+ const push=()=>{if(field.length>256||row.length>=12)throw Error('单元格或列数超限。');row.push(field);field='';state=0};
+ const end=()=>{push();if(rows.length>=501)throw Error('最多500数据行。');rows.push(row);row=[]};
+ for(let i=0;i<text.length;i++){
+  const c=text[i];if(state===1){if(c==='"'){if(text[i+1]==='"'){field+='"';i++}else state=2}else field+=c;continue}
+  if(c===','){push();continue}if(c==='\r'||c==='\n'){if(c==='\r'&&text[i+1]==='\n')i++;end();continue}
+  if(state===2)throw Error('CSV 引号后存在多余字符。');
+  if(c==='"'){if(field)throw Error('CSV 引号位置无效。');state=1}else field+=c;
+ }
+ if(state===1)throw Error('CSV 引号未闭合。');if(row.length||field||state===2)end();
+ if(rows.length<3||rows.some(r=>r.length!==rows[0].length))throw Error('须有表头及至少两行等宽数据。');
+ const headers=rows.shift().map(v=>v.trim());if(headers.some(v=>!v||v.length>80)||new Set(headers).size!==headers.length)throw Error('表头为空、重复或过长。');
+ return {headers,rows};
+}
+function decimalRat(value){
+ const m=/^([+-]?)(\d{1,24})(?:\.(\d{1,24}))?(?:[eE]([+-]?\d{1,2}))?$/.exec(value.trim());if(!m)throw Error('非有限十进制数据。');
+ const d=m[3]||'',shift=Number(m[4]||0)-d.length,n=BigInt((m[1]==='-'?'-':'')+m[2]+d);
+ return shift>=0?rat(n*10n**BigInt(shift)):rat(n,10n**BigInt(-shift));
+}
+const cmpRat=(a,b)=>{const d=a[0]*b[1]-b[0]*a[1];return d<0n?-1:d>0n?1:0};
+const sumRat=values=>values.reduce(add,zero());
+function summarizeMeasurements(values){
+ const n=rat(BigInt(values.length)),mean=div(sumRat(values),n),ordered=values.slice().sort(cmpRat),mid=Math.floor(values.length/2);
+ const median=values.length%2?ordered[mid]:div(add(ordered[mid-1],ordered[mid]),rat(2n));
+ const ss=sumRat(values.map(v=>{const d=add(v,neg(mean));return mul(d,d)}));
+ return {count:values.length,min:fmt(ordered[0]),max:fmt(ordered.at(-1)),mean:fmt(mean),median:fmt(median),sampleVariance:fmt(div(ss,rat(BigInt(values.length-1)))),populationVariance:fmt(div(ss,n))};
+}
+export function analyzeExperimentCsv(raw,{xColumn=null,yColumn=null}={}){
+ const {headers,rows}=parseExperimentCsv(raw),columns=[],nonNumeric=[];
+ for(let j=0;j<headers.length;j++){const values=[];let failure=null;for(let i=0;i<rows.length;i++){try{values.push(decimalRat(rows[i][j]))}catch{failure=i+2;break}}
+ if(failure!==null)nonNumeric.push({column:headers[j],firstNonNumericRecord:failure});else columns.push({name:headers[j],values,stats:summarizeMeasurements(values)})}
+ if(!columns.length)throw Error('未发现完整数值列。');let regression=null;
+ if(xColumn!==null||yColumn!==null){
+  const xc=columns.find(c=>c.name===xColumn),yc=columns.find(c=>c.name===yColumn);
+  if(!xc||!yc||xc===yc)throw Error('须指定两个不同的完整数值列。');
+  const x=xc.values,y=yc.values,n=rat(BigInt(rows.length)),mx=div(sumRat(x),n),my=div(sumRat(y),n);
+  const dx=x.map(v=>add(v,neg(mx))),dy=y.map(v=>add(v,neg(my))),xx=sumRat(dx.map(v=>mul(v,v))),yy=sumRat(dy.map(v=>mul(v,v))),xy=sumRat(dx.map((v,i)=>mul(v,dy[i])));
+  if(!xx[0])throw Error('自变量没有变化。');
+  const slope=div(xy,xx),intercept=add(my,neg(mul(slope,mx))),predicted=x.map(v=>add(intercept,mul(slope,v)));
+  const sse=sumRat(y.map((v,i)=>{const d=add(v,neg(predicted[i]));return mul(d,d)})),sorted=x.slice().sort(cmpRat);
+  regression={kind:'experiment-scatter',xColumn,yColumn,slope:fmt(slope),intercept:fmt(intercept),rSquared:yy[0]?fmt(add(rat(1n),neg(div(sse,yy)))):null,residualSumSquares:fmt(sse),points:x.map((v,i)=>[fmt(v),fmt(y[i])]),fitEndpoints:[sorted[0],sorted.at(-1)].map(v=>[fmt(v),fmt(add(intercept,mul(slope,v)))])};
+ }
+ return {engine:'RHMath exact experimental statistics v1',input:{rows:rows.length,headers,xColumn,yColumn},result:{columns:columns.map(c=>({name:c.name,...c.stats})),nonNumeric,regression},scope:'所有纳入列均使用完整数据行；非数值列明确排除，不补值。最小二乘描述样本，不证明因果或模型假设。'};
+}
+export function experimentPlotCoordinates(result){
+ if(result?.kind!=='experiment-scatter'||!Array.isArray(result.points)||result.points.length<2||result.points.length>500||!Array.isArray(result.fitEndpoints)||result.fitEndpoints.length!==2)throw Error('实验图数据无效。');
+ const convert=v=>{const [a,b='1']=String(v).split('/'),n=Number(a),d=Number(b),r=n/d;if(!Number.isFinite(r)||Math.abs(r)>1e100||(r===0&&n!==0))throw Error('超出可绘图范围。');return r};
+ const point=p=>{if(!Array.isArray(p)||p.length!==2)throw Error('数据点无效。');return p.map(convert)};
+ const points=result.points.map(point),fit=result.fitEndpoints.map(point),all=[...points,...fit];
+ const bounds=values=>{let lo=Math.min(...values),hi=Math.max(...values);const d=lo===hi?Math.max(Math.abs(lo)*.1,1):(hi-lo)*.08;lo-=d;hi+=d;if(!(hi>lo))throw Error('绘图坐标无法分辨。');return [lo,hi]};
+ const [xmin,xmax]=bounds(all.map(p=>p[0])),[ymin,ymax]=bounds(all.map(p=>p[1])),map=([x,y])=>[42+(x-xmin)/(xmax-xmin)*340,172-(y-ymin)/(ymax-ymin)*144],f=fit.map(map);
+ return {points:points.map(map),path:'M'+f[0].join(' ')+' L'+f[1].join(' '),xmin,xmax,ymin,ymax,xAxis:null,yAxis:null};
+}

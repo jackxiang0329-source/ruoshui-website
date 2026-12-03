@@ -1,7 +1,7 @@
 import {aiEndpoint,aiMessages,parseAiProject,requestAiProject,requestAiChatStream,aiRepairable,aiRepairPrompt,aiPublicationRequest,aiTaskPrompt,resolveAiMode,attachmentVisionPolicy,AI_INPUT_LIMIT,AI_MAX_IMAGES,AI_IMAGE_LIMIT} from './latex-ai-project.js';
 import {readAiAttachment,aiAttachmentKind} from './latex-ai-attachments.js';
 import {auditAiPdf,renderVisualReview,parseVisualReview,VISUAL_REVIEW_PROMPT} from './latex-ai-pdf-audit.js';
-import {calculateExact,runExactPlan,plotCoordinates,plotAssetName,EXACT_PLAN_PROMPT} from './latex-ai-exact.js';
+import {calculateExact,runExactPlan,plotCoordinates,plotAssetName,analyzeExperimentCsv,experimentPlotCoordinates,EXACT_PLAN_PROMPT} from './latex-ai-exact.js';
 import {renderAiReply} from './latex-ai-render.js';
 import {requestSymbolic,parseSymbolicPlan,SYMBOLIC_PLAN_PROMPT} from './latex-ai-symbolic.js';
 import {CHAT_ORIGIN,RHMATH_ORIGIN,handoffNonce,readHandoffPacket} from '../../src/services/rhmathHandoff.mjs';
@@ -2278,6 +2278,27 @@ $('aiTestConnection').onclick=async()=>{
  }catch(e){if(current())$('aiConnection').textContent='连接测试失败：'+(e?.message||String(e));else if($('aiEndpoint').value===endpoint&&$('aiModel').value===model&&$('aiProtocol').value===protocol&&$('aiKey').value===key)$('aiConnection').textContent='连接测试已取消或超时。'}
  finally{clearTimeout(timer);aiAbort=null;$('aiGenerate').disabled=false;$('aiTestConnection').disabled=false;$('aiCancel').disabled=true}
 };
+let aiExperimentRecord=null;
+$('aiExperimentRun').onclick=async()=>{
+ if(aiAbort||active||ioBusy)return;
+ aiExperimentRecord=null;$('aiExperimentOutput').textContent='';$('aiExperimentPreview').replaceChildren();$('aiExperimentInclude').checked=false;
+ const file=$('aiExperimentFile').files?.[0],x=$('aiExperimentX').value.trim(),y=$('aiExperimentY').value.trim();
+ const abort=new AbortController();aiAbort=abort;$('aiExperimentRun').disabled=true;$('aiGenerate').disabled=true;$('aiCancel').disabled=false;
+ try{
+  if(!file||file.size>65536)throw Error('请选择不超过64 KiB的 UTF-8 CSV。');
+  const raw=new TextDecoder('utf-8',{fatal:true}).decode(await file.arrayBuffer());abort.signal.throwIfAborted();
+  const record=analyzeExperimentCsv(raw,{xColumn:x||null,yColumn:y||null});
+  if(record.result.regression){
+   const bytes=await makeExactPlotAsset({result:record.result.regression},abort.signal);abort.signal.throwIfAborted();
+   const url=URL.createObjectURL(new Blob([bytes],{type:'image/png'})),img=document.createElement('img');
+   img.alt='实验数据散点与最小二乘拟合';img.style.maxWidth='100%';img.onload=img.onerror=()=>URL.revokeObjectURL(url);img.src=url;$('aiExperimentPreview').append(img);
+  }
+  if($('aiExperimentFile').files?.[0]!==file||$('aiExperimentX').value.trim()!==x||$('aiExperimentY').value.trim()!==y)throw Error('分析期间输入发生变化，请重试。');
+  aiExperimentRecord=record;$('aiExperimentOutput').textContent=JSON.stringify(record,null,2);
+ }catch(e){aiExperimentRecord=null;$('aiExperimentPreview').replaceChildren();$('aiExperimentOutput').textContent='统计未完成：'+(e?.message||String(e))}
+ finally{aiAbort=null;$('aiExperimentRun').disabled=false;$('aiGenerate').disabled=false;$('aiCancel').disabled=true}
+};
+for(const id of ['aiExperimentFile','aiExperimentX','aiExperimentY'])$(id).addEventListener('input',()=>{aiExperimentRecord=null;$('aiExperimentInclude').checked=false;$('aiExperimentOutput').textContent='输入已修改，请重新计算。';$('aiExperimentPreview').replaceChildren()});
 function showExactPlot(records){
  const root=$('aiExactPlot');root.replaceChildren();root.hidden=true;
  const result=records.find(r=>r?.result?.kind==='polynomial-samples')?.result;if(!result)return;
@@ -2297,17 +2318,19 @@ function showExactPlot(records){
 }
 async function makeExactPlotAsset(record,signal){
  signal.throwIfAborted();
- const p=plotCoordinates(record.result),canvas=document.createElement('canvas');canvas.width=1200;canvas.height=600;
+ const scatter=record.result?.kind==='experiment-scatter';
+ const p=scatter?experimentPlotCoordinates(record.result):plotCoordinates(record.result),canvas=document.createElement('canvas');canvas.width=1200;canvas.height=600;
  try{
   const ctx=canvas.getContext('2d');if(!ctx)throw Error('浏览器无法创建绘图画布。');
   ctx.fillStyle='#ffffff';ctx.fillRect(0,0,1200,600);ctx.scale(3,3);
   ctx.strokeStyle='#c4ccd1';ctx.lineWidth=.7;ctx.strokeRect(42,28,340,144);
   function line(x1,y1,x2,y2){ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.stroke()}
-  ctx.strokeStyle='#56616b';line(42,p.xAxis,382,p.xAxis);if(p.yAxis!==null)line(p.yAxis,28,p.yAxis,172);
+  ctx.strokeStyle='#56616b';if(p.xAxis!==null)line(42,p.xAxis,382,p.xAxis);if(p.yAxis!==null)line(p.yAxis,28,p.yAxis,172);
   ctx.strokeStyle='#245a75';ctx.lineWidth=1.5;ctx.lineJoin='round';ctx.stroke(new Path2D(p.path));
+  if(scatter){ctx.fillStyle='#A34F32';for(const [x,y] of p.points){ctx.beginPath();ctx.arc(x,y,2.1,0,Math.PI*2);ctx.fill()}}
   ctx.fillStyle='#24313b';ctx.font='10px sans-serif';ctx.textAlign='left';ctx.fillText(Number(p.xmin.toPrecision(5)).toString(),42,189);
   ctx.textAlign='right';ctx.fillText(Number(p.xmax.toPrecision(5)).toString(),382,189);ctx.font='8px sans-serif';ctx.fillText(Number(p.ymax.toPrecision(3)).toString(),38,29,38);ctx.fillText(Number(p.ymin.toPrecision(3)).toString(),38,172,38);
-  ctx.textAlign='left';ctx.font='12px sans-serif';ctx.fillText('Polynomial / exact sample points',42,17);
+  ctx.textAlign='left';ctx.font='12px sans-serif';ctx.fillText(scatter?'Experimental data / least squares':'Polynomial / exact sample points',42,17);
   const blob=await new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(Error('生成PNG失败')),'image/png'));
   signal.throwIfAborted();if(blob.size>1024*1024)throw Error('绘图文件超过1 MiB。');
   return new Uint8Array(await blob.arrayBuffer());
@@ -2384,14 +2407,14 @@ async function aiCompileWithRepair(config){
  finally{aiAbort=null;$('aiGenerate').disabled=false;$('aiCancel').disabled=true}
 }
 $('aiBookDiscard').onclick=()=>{if(!aiAbort)clearAiBookCheckpoint()};
-$('aiClear').onclick=()=>{clearChatHandoff();clearAiBookCheckpoint();aiPreviousMode='';$('aiRouteInfo').textContent='根据任务自动判断，也可手动选择。';aiAbort?.abort();aiHistory=[];aiScope='';$('aiKey').value='';$('aiPrompt').value='';$('aiMaterials').value='';$('aiStreamPreview').hidden=true;$('aiStreamPreview').textContent='';$('aiConnection').textContent='尚未验证当前配置。';aiExactEvidence='';$('aiExactInclude').checked=false;$('aiExactOutput').textContent='';$('aiSymbolicOutput').textContent='';$('aiSymbolicFormula').replaceChildren();showExactPlot([]);aiReplyRaw='';$('aiReply').replaceChildren();$('aiReplyArea').hidden=true;$('aiTranscript').textContent='';$('aiTranscript').hidden=true;if(aiPending&&aiPending===pendingZip)clearZip();aiPending=null;aiNotice('已清空本页 AI 对话和密钥。')};
+$('aiClear').onclick=()=>{aiExperimentRecord=null;$('aiExperimentInclude').checked=false;$('aiExperimentFile').value='';$('aiExperimentOutput').textContent='';$('aiExperimentPreview').replaceChildren();clearChatHandoff();clearAiBookCheckpoint();aiPreviousMode='';$('aiRouteInfo').textContent='根据任务自动判断，也可手动选择。';aiAbort?.abort();aiHistory=[];aiScope='';$('aiKey').value='';$('aiPrompt').value='';$('aiMaterials').value='';$('aiStreamPreview').hidden=true;$('aiStreamPreview').textContent='';$('aiConnection').textContent='尚未验证当前配置。';aiExactEvidence='';$('aiExactInclude').checked=false;$('aiExactOutput').textContent='';$('aiSymbolicOutput').textContent='';$('aiSymbolicFormula').replaceChildren();showExactPlot([]);aiReplyRaw='';$('aiReply').replaceChildren();$('aiReplyArea').hidden=true;$('aiTranscript').textContent='';$('aiTranscript').hidden=true;if(aiPending&&aiPending===pendingZip)clearZip();aiPending=null;aiNotice('已清空本页 AI 对话和密钥。')};
 $('aiCancel').onclick=()=>aiAbort?.abort();
 $('aiGenerate').onclick=async()=>{
  if(aiAbort||active||ioBusy||composingSource||composingChild){aiNotice('请先完成当前编译、导入或编辑。');return}
  if(pendingZip){aiNotice('请先确认或取消上一候选工程。');return}
  const endpoint=$('aiEndpoint').value,key=$('aiKey').value,model=$('aiModel').value,protocol=$('aiProtocol').value,selection=$('aiMode').value,rawPrompt=$('aiPrompt').value,style=$('aiStyle').value;
  const attachments=[...(aiHandoffDraft?[aiHandoffDraft]:[]),...Array.from($('aiMaterials').files||[])];
- const useCurrent=$('aiUseCurrent').checked,useLog=$('aiUseLog').checked,visionPreference=$('aiVisionMode').value,capability=$('aiVisionCapability').value,autoRepair=$('aiAutoRepair').checked,visualReview=$('aiAutoVisualReview').checked&&capability!=='no',oneClick=$('aiOneClick').checked,exact=$('aiExactAuto').checked,casAuto=$('aiSymbolicAuto').checked,casToken=$('privateNativeToken').value.trim(),manualEvidence=$('aiExactInclude').checked?aiExactEvidence:'';
+ const useCurrent=$('aiUseCurrent').checked,useLog=$('aiUseLog').checked,visionPreference=$('aiVisionMode').value,capability=$('aiVisionCapability').value,autoRepair=$('aiAutoRepair').checked,visualReview=$('aiAutoVisualReview').checked&&capability!=='no',oneClick=$('aiOneClick').checked,exact=$('aiExactAuto').checked,casAuto=$('aiSymbolicAuto').checked,casToken=$('privateNativeToken').value.trim(),manualEvidence=$('aiExactInclude').checked?aiExactEvidence:'',experimentEvidence=$('aiExperimentInclude').checked?aiExperimentRecord:null;
  const mode=resolveAiMode(selection,rawPrompt,attachments.length,{hasProject:useCurrent,previousMode:aiPreviousMode});
  const streamChat=mode==='chat'&&protocol==='openai'&&$('aiStreamChat').checked;
  const stagedBook=mode==='publish'&&$('aiStagedBook').checked;
@@ -2412,7 +2435,7 @@ $('aiGenerate').onclick=async()=>{
   if(resumeBook&&casAuto)throw Error('恢复分章时请关闭自动符号计算，避免改变已校验的输入。');
   const attachmentPolicies=attachments.map(file=>attachmentVisionPolicy(aiAttachmentKind(file.name),visionPreference,capability));
   $('aiRouteInfo').textContent=(selection==='auto'?'自动判断：':'手动选择：')+(mode==='publish'?'生成 / 修改文档与 PDF':'普通对话 / 数理问答')+'。';
-  if(!confirm('本次任务：'+(mode==='publish'?'文档出版':'普通对话')+'。将任务、对话上下文及选定资料发送到 '+new URL(target).origin+'？'+(attachmentPolicies.some(p=>p!=='text')?'根据识别设置可能发送 PDF 页面图像及图片。':'')+(mode==='publish'&&oneClick?' 本次授权还包括：候选工程验证后直接替换当前工程并编译，不再二次确认；请先导出重要原稿。':'')+(mode==='publish'&&autoRepair?' 确认导入并自动编译后，最多再发送两次当前文本工程及错误日志，可能产生额外 API 费用。':'')+(mode==='publish'&&visualReview?' 编译成功后向同一模型发送最多6页PDF图像进行视觉抽查（额外一次请求）。':'')+(stagedBook?(resumeBook?' 若资料与设置完全一致，将恢复已有分章进度；否则停止并要求明确清除旧进度。':' 分阶段生成最多7次模型请求（1次规划及2–6章），会重复发送选定资料，可能显著增加费用。仅全部章节验证后才生成候选。'):'')+(casAuto?' 自动符号计算会额外请求一次模型规划，并把最多4项表达式发送给同源私有 SymPy 服务；计算结果返回模型。':'')+(exact?' 将额外请求一次计算规划，本机运算并发送结果。':'')+(manualEvidence?' 将发送本机计算记录。':'')+' 请确认你有权传输这些资料。'))return;
+  if(!confirm('本次任务：'+(mode==='publish'?'文档出版':'普通对话')+'。将任务、对话上下文及选定资料发送到 '+new URL(target).origin+'？'+(attachmentPolicies.some(p=>p!=='text')?'根据识别设置可能发送 PDF 页面图像及图片。':'')+(mode==='publish'&&oneClick?' 本次授权还包括：候选工程验证后直接替换当前工程并编译，不再二次确认；请先导出重要原稿。':'')+(mode==='publish'&&autoRepair?' 确认导入并自动编译后，最多再发送两次当前文本工程及错误日志，可能产生额外 API 费用。':'')+(mode==='publish'&&visualReview?' 编译成功后向同一模型发送最多6页PDF图像进行视觉抽查（额外一次请求）。':'')+(stagedBook?(resumeBook?' 若资料与设置完全一致，将恢复已有分章进度；否则停止并要求明确清除旧进度。':' 分阶段生成最多7次模型请求（1次规划及2–6章），会重复发送选定资料，可能显著增加费用。仅全部章节验证后才生成候选。'):'')+(casAuto?' 自动符号计算会额外请求一次模型规划，并把最多4项表达式发送给同源私有 SymPy 服务；计算结果返回模型。':'')+(exact?' 将额外请求一次计算规划，本机运算并发送结果。':'')+(experimentEvidence?' 将发送已选实验统计记录及拟合数据。':'')+(manualEvidence?' 将发送本机计算记录。':'')+' 请确认你有权传输这些资料。'))return;
   const generation=editGeneration,child=editing,main=useCurrent?mainName():null;
   const materials=[],existing=[],images=[];
   if(attachments.length>100)throw Error('参考附件数量超过 100 个。');
@@ -2450,6 +2473,7 @@ $('aiGenerate').onclick=async()=>{
    $('aiSymbolicFormula').replaceChildren();
   }
   const plotRecords=[];
+  if(experimentEvidence){add('本机实验统计记录（仅依据完整数值列）',JSON.stringify(experimentEvidence));if(experimentEvidence.result.regression)plotRecords.push({input:experimentEvidence.input,result:experimentEvidence.result.regression})}
   if(manualEvidence){add('用户选择的本机计算记录',manualEvidence);plotRecords.push(JSON.parse(manualEvidence))}
   if(exact){
    aiNotice('正在请求精确计算规划（额外一次模型调用）…');
@@ -2460,13 +2484,13 @@ $('aiGenerate').onclick=async()=>{
    $('aiExactOutput').textContent=results.length?JSON.stringify(results,null,2):'未提出受支持的精确计算任务。';showExactPlot(results);
   }
   if(mode==='publish'){
-   const plots=plotRecords.filter(r=>r?.result?.kind==='polynomial-samples').slice(0,4);
+   const plots=plotRecords.filter(r=>['polynomial-samples','experiment-scatter'].includes(r?.result?.kind)).slice(0,4);
    for(const record of plots){
     abort.signal.throwIfAborted();
     const path=plotAssetName(existing.map(([p])=>p));
     const bytes=await makeExactPlotAsset(record,abort.signal);
     existing.push([path,bytes]);
-    add('本机已生成的工程图像/'+path,JSON.stringify({path,input:record.input,description:'该 PNG 已实际生成并会随工程保留。若任务需要此图，使用 \\includegraphics{'+path+'}（graphicx），不重新猜测采样数据。图为有限精确点连线近似。'}));
+    add('本机已生成的工程图像/'+path,JSON.stringify({path,input:record.input,description:'该 PNG 已实际生成并会随工程保留。若任务需要此图，使用 \\includegraphics{'+path+'}（graphicx），不重新猜测采样数据。多项式图为有限采样连线；实验图为原始测量散点与最小二乘拟合，不代表因果。'}));
    }
   }
   // Planning and image preparation may take time; never send a second request with stale credentials.
