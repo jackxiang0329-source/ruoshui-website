@@ -212,6 +212,28 @@ jobs:
           assert r['baseline']['pdfTextSha256'] != r['clean']['pdfTextSha256']
           assert all(r[k]['texPasses'] >= 1 for k in ('baseline', 'warm', 'clean'))
           PY
+      - name: Actual selective chapter-prefix auxiliary experiment
+        run: |
+          python3 cloudflare-rh/latex-workbench/make_incremental_fixture.py /tmp/rhmath-prefix-pair.zip --chapters 6 --pages 3
+          docker run --rm -i --network none --read-only --cap-drop ALL --security-opt no-new-privileges --pids-limit 128 --memory 3g --cpus 2 --tmpfs /work:rw,nosuid,nodev,noexec,size=1g,mode=1777 --tmpfs /tmp:rw,nosuid,nodev,noexec,size=256m,mode=1777 --tmpfs /biber-cache:rw,nosuid,nodev,exec,size=512m,mode=1777 rhmath-native-2026 --compare-incremental --incremental-seed-policy prefix-only --engine xelatex --timeout 180 < /tmp/rhmath-prefix-pair.zip > /tmp/rhmath-prefix-report.json
+          python3 - <<'PY'
+          import json
+          r = json.load(open('/tmp/rhmath-prefix-report.json'))
+          print(r)
+          assert r['changed'] == ['chapters/ch005.tex']
+          assert r['seedSelection']['policy'] == 'prefix-only'
+          assert r['seedSelection']['reason'] == 'unchanged-prefix'
+          assert r['seedSelection']['retained'] == ['chapters/ch%03d.aux' % i for i in range(5)]
+          assert set(r['seedSelection']['discarded']) >= {'chapters/ch005.aux','main.aux','main.toc'}
+          assert r['seededFiles'] == 5 and r['seededAuxiliary'] and r['seededBytes'] > 0
+          assert r['availableSeedFiles'] == r['seededFiles'] + len(r['seedSelection']['discarded'])
+          assert r['comparisonPassed'] and not r['blockers']
+          assert r['sameEditedInput'] and r['sameExtractedText'] and r['sameSelectedAux'] and r['sameRaster']
+          assert r['visual']['warm'] == r['visual']['clean'] and r['visual']['warm']['pages'] >= 19
+          assert r['baseline']['pdfTextSha256'] != r['clean']['pdfTextSha256']
+          assert r['texPassesSaved'] == r['clean']['texPasses'] - r['warm']['texPasses']
+          assert r['elapsedMsSaved'] == r['clean']['timing']['elapsedMs'] - r['warm']['timing']['elapsedMs']
+          PY
       - name: Actual thousand-page cold-warm-cold comparison
         run: |
           python3 cloudflare-rh/latex-workbench/make_incremental_fixture.py /tmp/rhmath-stress-pair.zip
