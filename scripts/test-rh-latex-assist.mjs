@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {suggestions,closeEnvironment,lintTex} from '../cloudflare-rh/src/latex-assist.js';
+import {suggestions,closeEnvironment,lintTex,projectKeyContext,projectKeySuggestions} from '../cloudflare-rh/src/latex-assist.js';
 const f=suggestions('\\fr',3).find(x=>x.label==='\\frac');
 assert.equal(f.insert,'frac{}{}');assert.equal(f.from,1);assert.equal(f.caret,5);
 assert.equal(suggestions('\\fr{x}',3)[0].insert,'frac');
@@ -46,3 +46,34 @@ assert.ok(closeEnvironment('\\begin{proof}\n% \\end{proof}',13));
 const nested='\\begin{proof}\n\\begin{lemma}\n\\end{lemma}\n\\end{proof}';
 assert.equal(closeEnvironment(nested,13),null);
 console.log('Full-token completion and literal-context environment regression passed.');
+
+const keyRows=[
+ {kind:'label',key:'thm:main',path:'chapters/a.tex',line:3},
+ {kind:'label',key:'thm:main',path:'chapters/b.tex',line:7},
+ {kind:'label',key:'thm:next',path:'main.tex',line:9},
+ {kind:'bib',key:'thm:main',path:'refs.bib',line:1},
+ {kind:'bib',key:'knuth1984',path:'refs.bib',line:5},
+ {kind:'reference',key:'thm:missing',path:'main.tex',line:10}
+];
+const incomplete='\\eqref{thm:';
+assert.deepEqual(projectKeySuggestions(incomplete,incomplete.length,keyRows).map(x=>x.label),['thm:main','thm:next']);
+const middle='\\ref{thm:old} after';
+assert.equal(apply(middle,projectKeySuggestions(middle,9,keyRows)[0]),'\\ref{thm:main} after');
+const citeSlot='\\cite[see][p. 1]{knuth1984, thm:}';
+const citeChoices=projectKeySuggestions(citeSlot,citeSlot.length-1,keyRows);
+assert.equal(citeChoices.length,1);
+assert.equal(apply(citeSlot,citeChoices[0]),'\\cite[see][p. 1]{knuth1984, thm:main}');
+const crefSlot='\\cref{thm:main, thm:';
+assert.deepEqual(projectKeySuggestions(crefSlot,crefSlot.length,keyRows).map(x=>x.label),['thm:next']);
+const cites='\\cite{knuth1984, ';
+assert.deepEqual(projectKeySuggestions(cites,cites.length,keyRows).map(x=>x.label),['thm:main']);
+for(const s of ['% \\ref{thm:','\\\\ref{thm:','\\verb|\\ref{thm:','\\begin{minted}{tex}\n\\ref{thm:','\\label{thm:','\\ref{a,b','\\ref{a b','\\ref{'+ 'a'.repeat(241)]){
+ assert.equal(projectKeyContext(s,s.length),null);
+}
+const cr='% old comment\r\\ref{thm:';
+assert.equal(projectKeyContext(cr,cr.length).kind,'label');
+assert.equal(projectKeyContext(incomplete,-1),null);
+assert.equal(projectKeyContext(incomplete,incomplete.length+1),null);
+assert.equal(projectKeySuggestions('\\ref{',5,Array.from({length:100},(_,i)=>({kind:'label',key:'k'+i,path:'a.tex',line:1}))).length,30);
+assert.deepEqual(projectKeySuggestions('\\cite{',6,[{kind:'bib',key:'x%y'}]),[]);
+console.log('Project reference and citation key completion regression passed.');
