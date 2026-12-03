@@ -15,10 +15,23 @@ export function literalReplace(source,query,replacement){
  const parts=source.split(query),count=parts.length-1;
  return {text:parts.join(replacement),count};
 }
+// Classify the actual active file rather than assuming every dependency is TeX.
+export function dependencyEditorMode(path){
+ if(typeof path!=='string')return 'plain';
+ if(/\.(?:tex|ltx|sty|cls|tikz|cfg|def|fd)$/i.test(path))return 'tex';
+ if(/\.bib$/i.test(path))return 'bib';
+ if(/\.md$/i.test(path))return 'markdown';
+ return 'plain';
+}
 export function outline(source,mode='tex'){
  const out=[];let verbatim=null;
- for(const [i,row] of source.split(/\r?\n/).entries()){
-  if(mode==='markdown'){
+ for(const [i,row] of source.split(/\r\n|\r|\n/).entries()){
+  if(mode==='plain')break;
+  if(mode==='bib'){
+   // Conservative line-start entry headers only, not a complete BibTeX parser.
+   const m=row.match(/^\s*@([a-z][a-z0-9_-]*)\s*[{(]\s*([^,\s{}()%"\\#]{1,160})\s*,/i);
+   if(m&&!/^(?:comment|string|preamble)$/i.test(m[1]))out.push({line:i+1,level:1,title:('@'+m[1]+' '+m[2]).slice(0,180)});
+  }else if(mode==='markdown'){
    const fence=row.match(/^\s{0,3}(\x60{3,}|~{3,})/);
    if(fence){if(!verbatim)verbatim=fence[1];else if(fence[1][0]===verbatim[0]&&fence[1].length>=verbatim.length)verbatim=null;continue}
    if(verbatim)continue;
@@ -45,6 +58,7 @@ export const snippets={
  section:['\\section{','}']
 };
 export function snippetEdit(source,start,end,key,mode='tex'){
+ if(mode!=='tex'&&mode!=='markdown')throw Error('当前文件不支持 LaTeX 模板插入。');
  const pair=Object.hasOwn(snippets,key)?snippets[key]:null;if(!pair||start<0||end<start||end>source.length)throw Error('无效的插入位置');
  const selected=source.slice(start,end);
  let [left,right]=pair;
@@ -54,14 +68,15 @@ export function snippetEdit(source,start,end,key,mode='tex'){
 export function bindEditor({source,dependency,mode,position,outlineList,query,replacement,findButton,replaceButton,snippet,insertButton,goLine,goButton,syntaxEnabled,syntaxPreview,assistEnabled,assistList,assistApply,assistClose,projectKeyButton,projectKeys=null,projectRevision=()=>null,lintButton,lintList,notice,onCompile,onSave,live=null,fileKey=()=>null}){
  let field=source,timer=null,choices=[],composing=false,choiceField=null,choiceValue='',choiceCursor=-1,choiceKey=null,choiceRevision=null,choiceProject=false,keyRequest=0;
  const identity=el=>el===dependency?fileKey():null;
- const currentMode=()=>field===dependency?'tex':mode.value;
- const liveEditors=live?[bindLiveSource({field:source,...live.main,toggle:live.toggle,mode:()=>mode.value,highlight:highlightTokens}),bindLiveSource({field:dependency,...live.child,toggle:live.toggle,mode:()=> 'tex',highlight:highlightTokens})]:[];
+ const childMode=()=>dependencyEditorMode(fileKey());
+ const currentMode=()=>field===dependency?childMode():mode.value;
+ const liveEditors=live?[bindLiveSource({field:source,...live.main,toggle:live.toggle,mode:()=>mode.value,highlight:highlightTokens}),bindLiveSource({field:dependency,...live.child,toggle:live.toggle,mode:childMode,highlight:highlightTokens})]:[];
  function update(){
   keyRequest++;
   if(choiceProject){choices=[];choiceField=null;choiceProject=false;assistList?.replaceChildren();if(assistApply)assistApply.disabled=true;}
   if(field===dependency&&dependency.closest('[hidden]'))field=source;
   const p=cursorPosition(field.value,field.selectionStart);
-  position.textContent=(field===source?'主文件':'子文件')+' · 行 '+p.line+' · 列 '+p.column;
+  position.textContent=(field===source?'主文件':'子文件')+' · '+({tex:'LaTeX',markdown:'Markdown',bib:'BibTeX',plain:'纯文本'}[currentMode()]||'文本')+' · 行 '+p.line+' · 列 '+p.column;
   clearTimeout(timer);timer=setTimeout(()=>{drawOutline();drawHighlight();drawSuggestions()},180);
  }
  function drawHighlight(){if(!syntaxEnabled||!syntaxPreview)return;syntaxPreview.hidden=!syntaxEnabled.checked;if(!syntaxEnabled.checked){syntaxPreview.replaceChildren();return}const result=highlightTokens(field.value,currentMode());const frag=document.createDocumentFragment();for(const token of result.tokens){if(token.type==='text')frag.append(document.createTextNode(token.value));else{const span=document.createElement('span');span.className='lx-'+token.type;span.textContent=token.value;frag.append(span)}}if(result.truncated)frag.append(document.createTextNode('\n… 仅高亮前 48000 个字符；原始源码保持完整。'));syntaxPreview.replaceChildren(frag)}
@@ -88,7 +103,7 @@ export function bindEditor({source,dependency,mode,position,outlineList,query,re
   }catch(e){if(request===keyRequest)notice('工程键补全失败：'+e.message)}
  };
  if(assistClose)assistClose.onclick=()=>{if(field.disabled||composing||currentMode()!=='tex'||field.selectionStart!==field.selectionEnd)return;const at=field.selectionStart,item=closeEnvironment(field.value,at);if(!item){notice('请将光标放在尚未闭合的 begin 命令后。');return}field.setRangeText(item.insert,at,at,'end');select(at+item.caret,at+item.caret);changed()};
- if(lintButton)lintButton.onclick=()=>{lintList.replaceChildren();if(field.disabled||currentMode()!=='tex'){notice('此检查适用于 LaTeX 当前文件。');return}const checked=field,original=field.value,key=identity(field),checkedMode=currentMode(),issues=lintTex(original);for(const issue of issues){const li=document.createElement('li'),button=document.createElement('button');button.type='button';button.textContent='第 '+issue.line+' 行：'+issue.message;button.onclick=()=>{if(checked.disabled||identity(checked)!==key||(checked===source?mode.value:'tex')!==checkedMode||checked.value!==original){notice('源码或文件已变化，请重新检查。');return}if(checked===dependency&&dependency.closest('[hidden]')){notice('请先打开对应子文件。');return}field=checked;jump(issue.line)};li.append(button);lintList.append(li)}notice(issues.length?'发现 '+issues.length+' 处静态提示（最多 30 处），需结合真实日志复核。':'未发现显式括号或环境配对异常；不代表编译通过。')};
+ if(lintButton)lintButton.onclick=()=>{lintList.replaceChildren();if(field.disabled||currentMode()!=='tex'){notice('此检查适用于 LaTeX 当前文件。');return}const checked=field,original=field.value,key=identity(field),checkedMode=currentMode(),issues=lintTex(original);for(const issue of issues){const li=document.createElement('li'),button=document.createElement('button');button.type='button';button.textContent='第 '+issue.line+' 行：'+issue.message;button.onclick=()=>{if(checked.disabled||identity(checked)!==key||(checked===source?mode.value:childMode())!==checkedMode||checked.value!==original){notice('源码或文件已变化，请重新检查。');return}if(checked===dependency&&dependency.closest('[hidden]')){notice('请先打开对应子文件。');return}field=checked;jump(issue.line)};li.append(button);lintList.append(li)}notice(issues.length?'发现 '+issues.length+' 处静态提示（最多 30 处），需结合真实日志复核。':'未发现显式括号或环境配对异常；不代表编译通过。')};
  function drawOutline(){
   outlineList.replaceChildren();
   for(const item of outline(field.value,currentMode())){
@@ -126,6 +141,7 @@ export function bindEditor({source,dependency,mode,position,outlineList,query,re
 
 export function highlightTokens(source,mode='tex',limit=48000){
  const input=String(source),s=input.slice(0,limit),tokens=[];
+ if(mode==='plain'||mode==='bib')return {tokens:s?[{type:'text',value:s}]:[],truncated:input.length>s.length};
  const re=mode==='markdown'?/^(?:#{1,6})[ \t]+[^\r\n]*|\\[a-zA-Z@]+\*?|\\[^\r\n]|\$\$?|\{|\}/gm:/\\[a-zA-Z@]+\*?|\\[^\r\n]|%[^\r\n]*|\$\$?|\{|\}|\[|\]/g;
  let at=0;
  for(const m of s.matchAll(re)){
