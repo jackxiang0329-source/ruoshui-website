@@ -374,3 +374,18 @@ assert.equal(JSON.stringify(deliveryManifest).includes('private-note'),false);
 assert.equal(createDeliveryManifest({...deliveryInput,audit:null,visual:null}).structuralAudit.status,'not-completed');
 assert.throws(()=>createDeliveryManifest({...deliveryInput,files:[]}));
 assert.deepEqual(summarizeToolReport({records:[{tool:'exact'},{tool:'scientific',status:'failed'},{tool:'symbolic',status:'unresolved'}]}),{exact:1,symbolic:1,scientific:1,failed:1,unresolved:1});
+
+import {createTaskProgress,advanceTask,markTask} from '../cloudflare-rh/src/latex-ai-progress.js';
+
+const p0=createTaskProgress('publish'),p1=advanceTask(p0,'extract'),p2=advanceTask(p1,'generate'),p3=advanceTask(p2,'preflight'),p4=markTask(advanceTask(p3,'apply'),'waiting'),p5=advanceTask(p4,'apply'),p6=advanceTask(p5,'compile');
+assert.equal(p2.rows.find(r=>r.id==='compute').status,'skipped');
+assert.equal(p4.status,'waiting');
+assert.equal(p6.rows.find(r=>r.id==='apply').status,'done');
+assert.equal(markTask(p6,'failed').rows.find(r=>r.id==='audit').status,'pending');
+assert.equal(markTask(p6,'cancelled').status,'cancelled');
+assert.equal(advanceTask(markTask(p6,'failed'),'audit').stage,'compile');
+assert.throws(()=>advanceTask(p6,'generate'));
+assert.equal(createTaskProgress('chat').rows.length,4);
+assert.equal(markTask(advanceTask(p6,'audit'),'review').status,'review');
+
+assert.equal(createDeliveryManifest({...deliveryInput,trace:null}).materials.attachmentCount,0);

@@ -9,6 +9,7 @@ export function summarizeToolReport(report){
  return counts;
 }
 export function createDeliveryManifest({main,engine,pdf,files,trace={},preflight=null,audit=null,visual=null,repairRounds=0,logIncluded=false}){
+ trace=trace??{};
  const integer=n=>Number.isSafeInteger(n)&&n>=0?n:0;
  const hash=s=>typeof s==='string'&&/^[a-f0-9]{64}$/.test(s);
  const entry=v=>{
