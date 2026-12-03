@@ -23,6 +23,7 @@ import {runtimeProbe,runRuntimeCases,probeWasm,PINNED_MANIFEST_SHA256} from './l
 import {extractProbePdfText} from './latex-probe-pdf.js';
 import {compileAdvice,needsArphic,runCompileAttempts} from './latex-diagnose.js';
 import {engineReport,logExcerpt} from './latex-log.js';
+import {bibliographyLogReport} from './latex-bib-log.mjs';
 import {nativeProjectCheck,nativeFingerprint,nativeFileSnapshot,compareNativeSnapshots,readNativeResult,nativeLocalOrigin,probeNativeLocal,compileNativeLocal,cancelNativeLocal,nativeLocalStatus,nativeCacheIdentity,nativeCacheScope,createNativeCache,NATIVE_MANIFEST,nativeBuildConfig,nativeManifestConfig,nativeDependencySummary,nativeGraphicRow,nativeEnvironmentLock,privateNativeOrigin,probePrivateNative,privateNativeRequest,privateReadySyncQuery,probePrivateChunks,privateUploadMetadata,privateUploadRequest,sendPrivateChunks,retryPrivateNative,submitPrivateNativeOnce,PrivateNativeHttpError,privateNativeCacheIdentity,privateNativeCacheScope,parseNativeFontCatalog,searchNativeFonts,FONT_CATALOG_MAX_BYTES,nativeFontSample,nativeFontCoverage,nativeChapterPreview,nativeChapterEvidence,PACKAGE_CATALOG_MAX_BYTES,parseNativePackageCatalog,parseNativePackageFileAudit,matchNativePackageFileAudit,PACKAGE_AUDIT_MAX_BYTES,parseNativePublicationAudit,matchNativePublicationAudit,PUBLICATION_AUDIT_MAX_BYTES,nativeMissingPackageReview,searchNativePackages,compareNativePackageCatalogs,prepareNativeArchive,NATIVE_ARCHIVE_LIMIT,openNativeArchive,searchNativeArchiveFiles,stageNativeArchiveText,rebuildNativeArchive,mutateNativeArchive,planNativeAttachments,appendNativeAttachments,planNativeReferenceMove} from './latex-native-handoff.js';
 import {searchProject,indexProject,lookupProjectKey,planLiteralReplacement,canUndoProjectReplacement,citationInventory} from './latex-index.js';
 import {planTeX,linkedEngineInfo} from './latex-source-plan.js';
@@ -113,13 +114,17 @@ function clearResult(){
  $('preview').hidden=true;$('preview').removeAttribute('src');$('pdfActions').hidden=true;
  $('pdfDownload').removeAttribute('href');$('pdfOpen').removeAttribute('href');
  if(pdfUrl)URL.revokeObjectURL(pdfUrl);pdfUrl=null;pdfFile=null;
- logText='';logDownloadText='';$('retryReport').textContent='';$('engineTrace').textContent='';$('nativeBuildLog').textContent='';$('logLimitInfo').textContent='';$('compileAdvice').replaceChildren();$('diagnostics').replaceChildren();$('diagnosticSummary').textContent='';$('log').textContent='暂无日志。';$('downloadLog').disabled=true;
+ logText='';logDownloadText='';$('retryReport').textContent='';$('engineTrace').textContent='';$('nativeBuildLog').textContent='';$('logLimitInfo').textContent='';$('compileAdvice').replaceChildren();$('diagnostics').replaceChildren();$('diagnosticSummary').textContent='';$('bibLogSummary').textContent='';$('bibLogRows').replaceChildren();$('log').textContent='暂无日志。';$('downloadLog').disabled=true;
 }
 function invalidate(group=null){resetChapterPreview();trackProjectHistory(group);$('checkpointDiff').textContent='';clearReplacementUndo();editGeneration++;idleCompile.cancel();renderFileTabs();clearIndex();$('projectNotes').replaceChildren();clearResult();status(active&&!active.probe?'正在编译旧快照；当前稿件有新修改，旧结果不会覆盖新稿件。':'稿件或项目已更新，请重新编译。旧 PDF 仅可在上次成功结果区下载。');scheduleSave();editor?.refresh()}
 function showAdvice(error,log,engineTrace=''){const root=$('compileAdvice');root.replaceChildren();for(const item of compileAdvice(error,log,engineTrace)){const li=document.createElement('li');li.textContent=item.text;root.append(li)}}
 function showLog(s,compiledDoc,error=''){
  const output=engineReport(error,s);logText=output.log;logDownloadText=output.download;$('log').textContent=output.preview;$('downloadLog').disabled=!logDownloadText;
  $('logLimitInfo').textContent=output.truncated?'引擎返回信息过长，已保留首尾（日志最多约 4 Mi 字符，错误最多约 1.2 万字符）；下载也为节选。':output.previewTruncated?'页面仅显示日志首尾；下载可获取本次完整保留日志。':'';
+ const bib=bibliographyLogReport(logText),bibRoot=$('bibLogRows');bibRoot.replaceChildren();
+ const c=bib.counts;
+ $('bibLogSummary').textContent='本次保留日志：缺失文献提示 '+c.missing+'，重复 '+c.duplicate+'，后端错误 '+c.backendError+'，后端警告 '+c.backendWarning+'，重跑提示 '+c.rerun+'。'+(bib.tools.length?'观察到工具标记：'+bib.tools.join('、')+'。':'未观察到明确的文献工具标记。')+(bib.evidenceLimited?' 日志或结果节选，证据不完整。':'')+' 不代表文献后端执行成功；多轮日志中的早期警告也需复核。';
+ for(const item of bib.rows){const li=document.createElement('li');li.textContent=item.tool+(item.key?' · '+item.key:'')+' · '+item.message;bibRoot.append(li)}
  const root=$('diagnostics');root.replaceChildren();const p=mainName(),generation=editGeneration;
  const report=diagnostics(logText,[p,...files.keys()]);
  $('diagnosticSummary').textContent='可定位 '+report.located.length+' 条；未定位 '+report.unlocated.length+' 条（各最多 40 条）。'+(report.truncated?'日志过长，分析首尾各 20 万字符。':'')+' 未定位错误请查阅保留的日志，不猜测源码行。';
