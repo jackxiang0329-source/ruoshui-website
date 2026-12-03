@@ -22,6 +22,30 @@ function theme(accent){
  const ph='<a:solidFill><a:schemeClr val="phClr"/></a:solidFill>';
  return head+'<a:theme xmlns:a="'+A+'" name="RHMath"><a:themeElements><a:clrScheme name="RHMath">'+Object.entries(cs).map(([k,v])=>'<a:'+k+'><a:srgbClr val="'+v+'"/></a:'+k+'>').join('')+'</a:clrScheme><a:fontScheme name="RHMath">'+font('majorFont')+font('minorFont')+'</a:fontScheme><a:fmtScheme name="RHMath"><a:fillStyleLst>'+ph.repeat(3)+'</a:fillStyleLst><a:lnStyleLst>'+[9525,19050,28575].map(w=>'<a:ln w="'+w+'">'+ph+'<a:prstDash val="solid"/></a:ln>').join('')+'</a:lnStyleLst><a:effectStyleLst>'+'<a:effectStyle><a:effectLst/></a:effectStyle>'.repeat(3)+'</a:effectStyleLst><a:bgFillStyleLst>'+ph.repeat(3)+'</a:bgFillStyleLst></a:fmtScheme></a:themeElements></a:theme>';
 }
+// Conservative typography estimate, not a substitute for rendering with the installed font.
+export function estimateTextLines(value,width,size){
+ let units=0,lines=1;const capacity=width*72/size*.90;
+ for(const ch of value){const u=/[\u0020-\u007e]/.test(ch)?(/[MW@%]/.test(ch)?.95:.62):1.08;if(units+u>capacity){lines++;units=0}units+=u}
+ return lines;
+}
+export function fitSlideText(value,width,height,preferred,minimum){
+ for(let size=preferred;size>=minimum;size--){const lines=estimateTextLines(value,width,size);if(lines*size*1.28<=height*72)return {size,lines,adjusted:size!==preferred}}
+ throw Error('幻灯片文本超过安全排版容量，请拆页，不能删除文字或无限缩小字体。');
+}
+export function planSlideLayout(slide){
+ shape(slide,['title','bullets'],['chart','layout']);
+ const has=Object.hasOwn(slide,'chart'),bullets=list(slide.bullets,1,has?4:5).map(b=>text(b,has?42:65));
+ const requested=slide.layout??'auto';
+ if(!['auto','standard','two-column','focus','chart'].includes(requested))throw Error('未知幻灯片版式。');
+ const layout=requested==='auto'?(has?'chart':bullets.length===1?'focus':bullets.length>=4?'two-column':'standard'):requested;
+ if(has!==(layout==='chart')||layout==='focus'&&bullets.length!==1||layout==='two-column'&&bullets.length<2)throw Error('幻灯片内容与版式不匹配。');
+ const positions=bullets.map((b,i)=>{
+  const box=layout==='chart'?[.85,2.25+i*1.08,5.3,1.02,18,16]:layout==='two-column'?[.85+(i%2)*6.10,2.30+Math.floor(i/2)*1.44,5.65,1.25,21,17]:layout==='focus'?[1.25,2.65,10.8,2.6,32,24]:[.85,2.25+i*.88,11.7,.83,20,16];
+  const value=layout==='focus'?b:'• '+b;
+  return {value,x:box[0],y:box[1],w:box[2],h:box[3],...fitSlideText(value,box[2],box[3],box[4],box[5])};
+ });
+ return {layout,positions};
+}
 export function presentationParts(spec,{chartWorkbook}){
  shape(spec,['title','slides'],['theme']);const title=text(spec.title,80),slides=list(spec.slides,1,30),style=spec.theme??'academic';
  if(!['academic','business'].includes(style))throw Error('未知 PPTX 主题。');
@@ -35,10 +59,10 @@ export function presentationParts(spec,{chartWorkbook}){
  files['ppt/slideLayouts/_rels/slideLayout1.xml.rels']=rels([rel('rId1','slideMaster','../slideMasters/slideMaster1.xml')]);
  const presRels=[rel('rId1','slideMaster','slideMasters/slideMaster1.xml')],ids=[];
  for(const [i,slide] of slides.entries()){
-  shape(slide,['title','bullets'],['chart']);const n=i+1,has=Object.hasOwn(slide,'chart'),links=[rel('rId1','slideLayout','../slideLayouts/slideLayout1.xml')];
-  const bullets=list(slide.bullets,1,has?4:5);
-  let body=textbox(2,title,.65,.32,12,.5,16,'56738A')+textbox(3,text(slide.title,60),.65,.95,12,1.22,30,accent,true);
-  for(const [j,b] of bullets.entries())body+=textbox(4+j,'• '+text(b,has?42:65),.85,2.25+j*(has?1.08:.88),has?5.3:11.7,has?1.02:.83,has?18:20,'243746');
+  const n=i+1,has=Object.hasOwn(slide,'chart'),plan=planSlideLayout(slide),links=[rel('rId1','slideLayout','../slideLayouts/slideLayout1.xml')];
+  const heading=text(slide.title,60);
+  let body=textbox(2,title,.65,.32,12,.5,fitSlideText(title,12,.5,16,12).size,'56738A')+textbox(3,heading,.65,.95,12,1.22,fitSlideText(heading,12,1.22,30,22).size,accent,true);
+  for(const [j,b] of plan.positions.entries())body+=textbox(4+j,b.value,b.x,b.y,b.w,b.h,b.size,'243746',plan.layout==='focus');
   if(has){
    const ch=slide.chart;shape(ch,['kind','title','categories','values']);
    if(!['column','line'].includes(ch.kind))throw Error('PPTX 图表类型无效。');
