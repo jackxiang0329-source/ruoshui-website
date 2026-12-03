@@ -1274,6 +1274,7 @@ def main():
     mode.add_argument("--package-catalog", action="store_true")
     mode.add_argument("--audit-package", action="append", metavar="PACKAGE", help="Offline selected distribution runfile audit")
     mode.add_argument("--compare-incremental", action="store_true", help="Administrator-only cold/warm/cold experiment")
+    parser.add_argument("--incremental-seed-policy", choices=("full", "prefix-only"), help="Experimental auxiliary selection policy")
     mode.add_argument("--sync-query", action="store_true", help="Administrator-only native SyncTeX query on a result ZIP")
     parser.add_argument("--sync-project-sha256")
     parser.add_argument("--sync-source")
@@ -1330,10 +1331,12 @@ def main():
         data = sys.stdin.buffer.read(MAX_ARCHIVE + 1)
         if len(data) > MAX_ARCHIVE:
             raise ValueError("Compressed ZIP exceeds 100 MiB")
+        if args.incremental_seed_policy and not args.compare_incremental:
+            parser.error("--incremental-seed-policy requires --compare-incremental")
         if args.compare_incremental:
             from native_incremental import compare_incremental
             report = compare_incremental(data, args.main, args.engine, args.timeout,
-                                         versions, root, Path(cache))
+                                         versions, root, Path(cache), policy=args.incremental_seed_policy or "full")
             sys.stdout.buffer.write(json.dumps(report, ensure_ascii=False, indent=2).encode("utf-8"))
             return
         sys.stdout.buffer.write(compile_job(data, args.main, args.engine, args.timeout, versions, root, env))
