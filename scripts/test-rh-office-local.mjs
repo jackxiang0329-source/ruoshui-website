@@ -69,6 +69,38 @@ assert.deepEqual(reopened['ppt/embeddings/Microsoft_Excel_Worksheet1.xlsx'],p['p
 const results=await generateOfficeArtifacts(JSON.stringify({docx:doc,xlsx:excel,pptx:ppt}),['docx','xlsx','pptx'],{local:true,request:async()=>{throw Error('unexpected private service request')}});
 assert.deepEqual(results.map(r=>r.target),['docx','xlsx','pptx']);
 assert.deepEqual(results.map(r=>r.local),[true,true,true]);
+// Package graph checks cover missing targets, duplicate IDs, external targets and unreachable parts.
+import {validateGeneratedOfficeParts} from '../cloudflare-rh/src/latex-ai-office-package.js';
+import {createOfficeDeliveryManifest} from '../cloudflare-rh/src/latex-ai-delivery.js';
+for(const [target,parts] of [['docx',w],['xlsx',x],['pptx',p]]){
+ const verified=validateGeneratedOfficeParts(target,parts);
+ assert.equal(verified.parts,Object.keys(parts).length);
+ assert.ok(verified.relationships>0);
+ assert.equal(verified.scope,'generated-parts-relationships');
+}
+const broken={...p};delete broken['ppt/theme/theme1.xml'];
+assert.throws(()=>validateGeneratedOfficeParts('pptx',broken));
+assert.throws(()=>validateGeneratedOfficeParts('xlsx',w));
+assert.throws(()=>validateGeneratedOfficeParts('docx',{...w,'word/ghost.xml':'<ghost/>'}));
+const rootRels=w['_rels/.rels'];
+assert.throws(()=>validateGeneratedOfficeParts('docx',{...w,'_rels/.rels':rootRels.replace('word/document.xml','../word/document.xml')}));
+assert.throws(()=>validateGeneratedOfficeParts('docx',{...w,'_rels/.rels':rootRels.replace('word/document.xml','https://example.org/document.xml')}));
+assert.throws(()=>validateGeneratedOfficeParts('docx',{...w,'_rels/.rels':rootRels.replace('/>',' TargetMode="External"/>')}));
+assert.throws(()=>validateGeneratedOfficeParts('docx',{...w,'_rels/.rels':rootRels.replace('</Relationships>',rootRels.match(/<Relationship [^>]+\/>/)[0]+'</Relationships>')}));
+const manifest=await createOfficeDeliveryManifest(results,{attachmentCount:2,ocr:[{}],tools:{planning:'invalid',failed:1,unresolved:2},apiKey:'secret'},{
+ digest:async()=>new Uint8Array(32).fill(7)
+});
+assert.equal(manifest.schema,'rhmath-office-delivery-v1');
+assert.equal(manifest.artifacts.length,3);
+assert.equal(manifest.artifacts[0].sha256,'07'.repeat(32));
+assert.equal(manifest.verification.visual,'not-verified');
+assert.equal(manifest.review.required,true);
+assert.deepEqual(manifest.review.reasons,['office-render-not-verified','office-content-not-verified','ocr-transcription-review','tool-planning-invalid','tool-failed','tool-unresolved']);
+assert.equal(JSON.stringify(manifest).includes('secret'),false);
+await assert.rejects(createOfficeDeliveryManifest([results[0],results[0]],{}, {digest:async()=>new Uint8Array(32)}));
+await assert.rejects(createOfficeDeliveryManifest([{...results[0],evidence:null}]));
+let guarded=0;
+await assert.rejects(createOfficeDeliveryManifest(results,{}, {digest:async()=>new Uint8Array(32),assertCurrent:()=>{if(++guarded>1)throw Error('stale')}}));
 console.log('RHMath local Office structural and ZIP regression passed.');
 
 if(process.argv.length===4&&process.argv[2]==='--fixtures-dir'){
