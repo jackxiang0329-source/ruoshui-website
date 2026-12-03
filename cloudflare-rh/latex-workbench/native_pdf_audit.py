@@ -76,6 +76,50 @@ def publication_audit(pdf, *, expected_pages=None, markers=(), require_unicode_m
             "blockers": blockers, "passed": not blockers}
 
 
+def automatic_pdf_preflight(pdf, *, cwd, env):
+    """Small optional structural report, without extracting document text.
+
+    Run only on fresh worker PDF bytes inside the existing isolated container.
+    A failed or unavailable inspection must not discard a successful build.
+    """
+    digest = hashlib.sha256(pdf).hexdigest()
+    base = {"schema": 1, "scope": "automatic-pdf-preflight", "pdfSha256": digest}
+    try:
+        # A shared budget for the two fixed commands. Output goes to a bounded
+        # temporary file on the container filesystem instead of an unbounded pipe.
+        import tempfile
+        import time
+        deadline = time.monotonic() + 12
+        def inspect(args):
+            with tempfile.TemporaryFile(dir=cwd) as out:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    raise subprocess.TimeoutExpired(args, 12)
+                subprocess.run(args, input=pdf, stdout=out, stderr=subprocess.DEVNULL,
+                               cwd=cwd, env=env, timeout=remaining, check=True)
+                if out.tell() > 1024 * 1024:
+                    raise ValueError("Inspection output exceeds limit")
+                out.seek(0)
+                return out.read(1024 * 1024 + 1).decode("utf-8", "strict")
+        info = inspect(["pdfinfo", "-"])
+        match = re.search(r"^Pages:\s+([0-9]+)\s*$", info, re.M)
+        if not match or not 1 <= int(match.group(1)) <= 10000:
+            raise ValueError("Invalid page count")
+        fonts = font_rows(inspect(["pdffonts", "-"]))
+        embedded = sum(row["embedded"] for row in fonts)
+        return {**base, "status": "checked", "pages": int(match.group(1)),
+                "fontRecords": len(fonts), "embeddedFonts": embedded,
+                "fontsWithoutExplicitUnicodeMap": sum(not row["explicitUnicodeMap"] for row in fonts),
+                "embeddingPassed": bool(fonts) and embedded == len(fonts)}
+    except subprocess.TimeoutExpired:
+        reason = "timeout"
+    except (OSError, subprocess.SubprocessError):
+        reason = "tool-unavailable"
+    except (UnicodeError, ValueError):
+        reason = "invalid-output"
+    return {**base, "status": "unavailable", "reason": reason}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("pdf", type=Path)
