@@ -987,6 +987,10 @@ def compile_job(data, main, engine, timeout, versions, root, env, *, internal_se
     args = ["latexmk", "-norc", *index_args, *classic_pipeline_options(entry, engine), ENGINES[engine], "-interaction=nonstopmode",
             "-halt-on-error", "-file-line-error", *shell_options,
             "-recorder", "-synctex=1", entry.name]
+    if internal_resume is not None:
+        # Force at least one rule evaluation even for same-size edits on a
+        # coarse-mtime filesystem. Retain the real dependency database.
+        args.insert(-1, "-g")
     capture = root / "build.log"
     # Preserve raw build.log and reserve stdout for ZIP; mirror actual output to stderr.
     completed_tools = []
