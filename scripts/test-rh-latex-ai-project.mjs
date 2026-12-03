@@ -467,3 +467,21 @@ const inline=wd('document',[wd('p',[wd('r',[wd('t',[],'设 ')]),formulaRoot(mr('
 assert.equal(extractWordMathParagraphs(inline).paragraphs[0],'设 \\(x\\) 为实数');
 assert.equal(extractWordMathParagraphs(inline).formulaCount,1);
 assert.throws(()=>extractWordMathParagraphs(wd('document',[formulaRoot(mr('x'))])));
+
+
+const pr=(k,val)=>mathNode(k,[],'',{[OM+':val']:val});
+const nary=(chr,lo,hi,body,extra=[])=>arg('nary',arg('naryPr',pr('chr',chr),...extra),arg('sub',mr(lo)),arg('sup',mr(hi)),arg('e',mr(body)));
+assert.equal(ommlToLatex(formulaRoot(nary('∫','0','1','x'))),'\\int_{0}^{1} { x }');
+assert.equal(ommlToLatex(formulaRoot(nary('∑','i=1','n','i',[pr('limLoc','undOvr')]))),'\\sum\\limits_{i=1}^{n} { i }');
+assert.equal(ommlToLatex(formulaRoot(nary('∬','','','x'))),'\\iint { x }');
+assert.throws(()=>ommlToLatex(formulaRoot(nary('∑','0','1','x',[pr('subHide','1')]))));
+assert.throws(()=>ommlToLatex(formulaRoot(nary('?', '0','1','x'))));
+assert.equal(ommlToLatex(formulaRoot(arg('limLow',arg('e',mr('lim')),arg('lim',mr('x→0'))))),'\\lim_{x\\to 0}');
+assert.equal(ommlToLatex(formulaRoot(arg('func',arg('fName',mr('sin')),arg('e',mr('x'))))),'\\sin { x }');
+assert.equal(ommlToLatex(formulaRoot(arg('eqArr',arg('e',mr('x&=1')),arg('e',mr('y&=2'))))),'\\begin{aligned}x & =1 \\\\ y & =2\\end{aligned}');
+assert.equal(ommlToLatex(formulaRoot(arg('eqArr',arg('e',mr('x=1')),arg('e',mr('y=2'))))),'\\begin{gathered}x=1 \\\\ y=2\\end{gathered}');
+assert.throws(()=>ommlToLatex(formulaRoot(arg('eqArr',arg('e',mr('x&=1&y')),arg('e',mr('z&=2'))))));
+assert.throws(()=>ommlToLatex(formulaRoot(arg('eqArr',arg('e',mr('x&=1')),arg('e',mr('y=2'))))));
+assert.equal(ommlToLatex(formulaRoot(arg('acc',arg('accPr',pr('chr','⃗')),arg('e',mr('v'))))),'\\vec{v}');
+assert.equal(ommlToLatex(formulaRoot(arg('r',arg('rPr',pr('sty','p')),mathNode('t',[],'d')))),'\\mathrm{d}');
+assert.throws(()=>ommlToLatex(formulaRoot(mr('^'))));
