@@ -122,7 +122,7 @@ def compare_incremental(data, main, engine, timeout, versions, root, cache, *, p
             "changed": changed, "baseline": old, "warm": warm, "clean": clean,
             "seededFiles": len(seed), "seededBytes": sum(map(len, seed.values())),
             "availableSeedFiles": len(original_seed), "seedSelection": selection,
-            "reusedAuxiliary": bool(seed),
+            "seededAuxiliary": bool(seed),
             "texPassesSaved": clean["texPasses"] - warm["texPasses"],
             "elapsedMsSaved": clean["timing"]["elapsedMs"] - warm["timing"]["elapsedMs"],
             **checks, "comparisonPassed": all(checks.values()),
