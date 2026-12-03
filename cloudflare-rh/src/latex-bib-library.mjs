@@ -153,10 +153,10 @@ export function planBibAppend(sources,{path,key,type,fields}){
 const renameKey=/^[A-Za-z0-9][A-Za-z0-9:._+-]{0,119}$/;
 const keyChar=c=>!!c&&/[A-Za-z0-9:._+-]/.test(c);
 function occurrences(text,key){
- const hits=[];let i=0;
- while((i=text.indexOf(key,i))!==-1){
+ const hits=[],pattern=new RegExp(key.replace(/[.+]/g,'\\$&'),'gi');
+ for(const match of text.matchAll(pattern)){
+  const i=match.index;
   if(!keyChar(text[i-1])&&!keyChar(text[i+key.length]))hits.push(i);
-  i+=key.length;
   if(hits.length>500)throw Error('字面键出现超过 500 处。');
  }
  return hits;
