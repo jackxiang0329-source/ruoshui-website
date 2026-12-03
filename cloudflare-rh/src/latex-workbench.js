@@ -57,6 +57,7 @@ const publicationStates=new Map(['nativePublication','nativeLargePublication'].m
 const nativeCache=createNativeCache();
 let nativeBaseline=null,chapterPdf=null,chapterArchive=null;
 const fileTabs=createFileTabs(12);
+let fileTabsRenderKey=null;
 let files=new Map(),active=null,pdfUrl=null,pdfFile=null,logText='',logDownloadText='',editing=null,pendingZip=null,pendingProfile=null,ioBusy=false,handoff=null;
 const projectHistory=createProjectHistory();let historyCurrent=null,historyRestoring=false;
 let largeCatalog=null,largeOffset=0,largeCatalogEpoch=0,largeReadEpoch=0,largePageRows=[],largeEdits=new Map(),largeOpened=null,largeLoaded='',largeDirty=false,largeRestoredFile=null,largeDraftRevision=null,largeSavedFile=null,largeUnsaved=false,largeAutosave=null;
@@ -152,7 +153,10 @@ function jump(field,line){const r=lineRange(field.value,line);field.focus();if(r
 function renderFileTabs(){
  const root=$('fileTabs'),locked=!!active||ioBusy||composingSource||composingChild;
  fileTabs.reconcile([...files].filter(([path,file])=>textFile(path)&&file.size<=MAX_MAIN).map(([path])=>path),editing);
- root.replaceChildren();
+ const paths=fileTabs.list(),mainLabel=($('mainFile').value||'main.tex')+'（主文件）';
+ const signature=JSON.stringify([locked,editing,mainLabel,paths]);
+ if(signature===fileTabsRenderKey)return;
+ fileTabsRenderKey=signature;root.replaceChildren();
  const add=(path,label)=>{
   const row=document.createElement('span'),button=document.createElement('button');
   button.type='button';button.textContent=label;button.title=path||'主文件';
@@ -165,22 +169,22 @@ function renderFileTabs(){
   }
   root.append(row);
  };
- add(null,($('mainFile').value||'main.tex')+'（主文件）');
- for(const path of fileTabs.list())add(path,path);
- $('fileTabsInfo').textContent='已打开 '+fileTabs.list().length+' / 12 个子文件标签；主文件始终可用。';
+ add(null,mainLabel);
+ for(const path of paths)add(path,path);
+ $('fileTabsInfo').textContent='已打开 '+paths.length+' / 12 个子文件标签；主文件始终可用。';
 }
 async function activateMainTab(closePath=null){
  if(active||ioBusy||composingSource||composingChild)return;
  if(!editing){$('source').focus();return}
- ioBusy=true;setBusy(true);
+ ioBusy=true;setBusy(true);let switched=false;
  try{
   await commitDependencyBuffer();
   closeEdit();
   if(closePath)fileTabs.remove(closePath);
-  $('source').focus();
+  switched=true;
   status('已保存当前子文件，返回主文件。');
  }catch(e){status('未切换，当前草稿保留：'+e.message)}
- finally{ioBusy=false;setBusy(false)}
+ finally{ioBusy=false;setBusy(false);if(switched)$('source').focus()}
 }
 async function closeFileTab(path){
  if(active||ioBusy||composingSource||composingChild)return;
