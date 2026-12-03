@@ -812,3 +812,7 @@ assert.equal(JSON.stringify(projectTrialManifest).includes('not-exported'),false
 assert.throws(()=>createLayoutCandidateManifest({...layoutEvidenceInput,project:{...projectTrialEvidence,dependencies:[{...projectTrialEvidence.dependencies[0],path:'../x.tex'}]}}));
 assert.throws(()=>createLayoutCandidateManifest({...layoutEvidenceInput,project:{...projectTrialEvidence,dependencies:[projectTrialEvidence.dependencies[0],{...projectTrialEvidence.dependencies[0],path:'CHAPTERS/ONE.TEX'}]}}));
 assert.throws(()=>createLayoutCandidateManifest({...layoutEvidenceInput,project:{...projectTrialEvidence,archive:{...projectTrialEvidence.archive,path:'other.zip'}}}));
+
+assert.equal(await prepareProjectLayoutTrial({...projectTrialIdentity,files:new Map([['MAIN.TEX',trialBlob('x')]])},layoutTrialBefore),null);
+assert.equal(await prepareProjectLayoutTrial({...projectTrialIdentity,files:new Map([['chapter.tex',trialBlob('x')],['chapter.tex/a.tex',trialBlob('y')]])},layoutTrialBefore),null);
+assert.equal(await prepareProjectLayoutTrial({...projectTrialIdentity,files:new Map([['chapters/A.tex',trialBlob('x')],['chapters/a.tex',trialBlob('y')]])},layoutTrialBefore),null);
