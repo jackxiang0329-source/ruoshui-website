@@ -4,6 +4,7 @@ import {zipSync,strToU8,unzipSync} from 'fflate';
 import {presentationParts} from './latex-ai-office-pptx.js';
 import {latexToOmml} from './latex-ai-office-math.js';
 import {expandResearchSheets} from './latex-ai-office-statistics.js';
+import {planNativePivots,nativePivotParts} from './latex-ai-office-pivot.js';
 const W='http://schemas.openxmlformats.org/wordprocessingml/2006/main',M='http://schemas.openxmlformats.org/officeDocument/2006/math',S='http://schemas.openxmlformats.org/spreadsheetml/2006/main',R='http://schemas.openxmlformats.org/officeDocument/2006/relationships',P='http://schemas.openxmlformats.org/package/2006/relationships',C='http://schemas.openxmlformats.org/package/2006/content-types';
 const xml='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
 function shape(v,required,optional=[]){if(!v||typeof v!=='object'||Array.isArray(v)||required.some(k=>!Object.hasOwn(v,k))||Object.keys(v).some(k=>!required.includes(k)&&!optional.includes(k)))throw Error('Office 文稿字段无效。')}
@@ -81,9 +82,10 @@ function addExcelChart(files,over,sheet,id,width,values){
  return '<drawing r:id="rId1"/>';
 }
 function excel(spec){
- const sheets=arr(expandResearchSheets(spec),1,6),seen=new Set(),files={},over=[['xl/workbook.xml','spreadsheetml.sheet.main'],['xl/styles.xml','spreadsheetml.styles']],links=[];
+ if(!spec||typeof spec!=='object'||Array.isArray(spec))throw Error('工作簿规范无效。');
+ const {pivots,...base}=spec,planned=planNativePivots(base.sheets,expandResearchSheets(base),pivots),sheets=arr(planned.sheets,1,6),seen=new Set(),files={},over=[['xl/workbook.xml','spreadsheetml.sheet.main'],['xl/styles.xml','spreadsheetml.styles']],links=[];
  const col=i=>String.fromCharCode(65+i);
- let book='';
+ let book='',cacheElements='';
  for(const [index,sheet] of sheets.entries()){
   shape(sheet,['name','rows'],['chart']);const name=txt(sheet.name,31);
   if(/[\[\]:*?/\\\r\n\t]/.test(name)||name.startsWith("'")||name.endsWith("'")||seen.has(name.toLowerCase()))throw Error('工作表名称无效。');seen.add(name.toLowerCase());
@@ -107,10 +109,12 @@ function excel(spec){
   const id=index+1,path='xl/worksheets/sheet'+id+'.xml';
   book+='<sheet name="'+esc(name)+'" sheetId="'+id+'" r:id="rId'+id+'"/>';links.push(rel('rId'+id,'worksheet','worksheets/sheet'+id+'.xml'));over.push([path,'spreadsheetml.worksheet']);
   const drawing=Object.hasOwn(sheet,'chart')?addExcelChart(files,over,sheet,id,width,values):'';
-  files[path]=xml+'<worksheet xmlns="'+S+'" xmlns:r="'+R+'"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols><col min="1" max="'+width+'" width="18" customWidth="1"/></cols><sheetData>'+cells+'</sheetData><autoFilter ref="A1:'+col(width-1)+rows.length+'"/><pageMargins left="0.35" right="0.35" top="0.5" bottom="0.5" header="0.2" footer="0.2"/><pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"/>'+drawing+'</worksheet>';
+  const pivot=planned.pivots.find(p=>p.name===sheet.name);
+  if(pivot){const part=nativePivotParts(pivot,id,'rId'+(sheets.length+1+pivot.id));Object.assign(files,part.files);over.push(...part.over);links.push(part.cacheLink);cacheElements+=part.cacheElement;}
+  files[path]=xml+'<worksheet xmlns="'+S+'" xmlns:r="'+R+'"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols><col min="1" max="'+width+'" width="18" customWidth="1"/></cols><sheetData>'+cells+'</sheetData>'+(pivot?'':'<autoFilter ref="A1:'+col(width-1)+rows.length+'"/>')+'<pageMargins left="0.35" right="0.35" top="0.5" bottom="0.5" header="0.2" footer="0.2"/><pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"/>'+drawing+'</worksheet>';
  }
  links.push(rel('rId'+(sheets.length+1),'styles','styles.xml'));files['xl/_rels/workbook.xml.rels']=rels(links);
- files['xl/workbook.xml']=xml+'<workbook xmlns="'+S+'" xmlns:r="'+R+'"><bookViews><workbookView/></bookViews><sheets>'+book+'</sheets><calcPr calcId="191029" fullCalcOnLoad="1"/></workbook>';
+ files['xl/workbook.xml']=xml+'<workbook xmlns="'+S+'" xmlns:r="'+R+'"><bookViews><workbookView/></bookViews><sheets>'+book+'</sheets><calcPr calcId="191029" fullCalcOnLoad="1"/>'+(cacheElements?'<pivotCaches>'+cacheElements+'</pivotCaches>':'')+'</workbook>';
  files['xl/styles.xml']=xml+'<styleSheet xmlns="'+S+'"><fonts count="2"><font><sz val="11"/><name val="Arial"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Arial"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF234E70"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment wrapText="1" vertical="top"/></xf><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyAlignment="1"><alignment wrapText="1" vertical="top"/></xf></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
  files['_rels/.rels']=rels([rel('rId1','officeDocument','xl/workbook.xml')]);files['[Content_Types].xml']=types(over);return files;
 }
