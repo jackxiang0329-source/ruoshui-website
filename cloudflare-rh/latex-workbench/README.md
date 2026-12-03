@@ -877,3 +877,12 @@ print(subprocess.check_output(args, input=Path("result.zip").read_bytes(), timeo
 浏览器新增 privateReadySyncQuery 请求函数，调用者须提供已核验的工程摘要、PDF SHA-256 和 ASCII 编译快照路径列表；检查返回身份、页数、坐标、命中路径与数量，拒绝失配，读取时限制响应字节数。它尚未绑定工作台点击事件：现有工作台下载后自动释放任务，不改变这一生命周期，不自动保留额外稿件或 PDF。普通网页仍采用近似定位；连续在线定位须另行设计显式保留/释放机制。结果摘要匹配不是来源签名，原生 CLI 可能返回邻近匹配，不保证列级精度。
 
 本机实际复制 native_sync_gateway.py blob ad70397831a8fc57712a343fef4b88084ebe5368、test_native_sync_gateway.py blob aa3c657bcc3c8c002bd769ed69e18bb8683e4cd3，git hash-object 核对一致；使用摘录的实际 bridge 参数函数与模拟 subprocess，4 组 unittest 通过。实际回读 handoff blob 4317c7560435ab5b4dc55db809dada236524fa55 及测试 blob bb9ed467604a00b2f45c4f3478c2743b63d74288，隔离 JS 执行新增客户端测试片段 76 项断言通过，使用模拟 HTTP 响应、ASCII 编解码和确定性测试摘要，不是浏览器/Web Crypto 或真实 HTTPS 实测。新增服务认证、并发、TTL、释放及清理失败策略测试，2026 CI 加入真实编译结果 ZIP 经私有网关 HTTP 双向查询和释放后拒绝验收（回环 HTTP 模拟 Host/Origin，不等于 mTLS 浏览器测试）；完整服务测试、Docker、真实 HTTPS 浏览器及生产部署尚未运行成功。
+
+
+### 大型 ZIP 网页原生 SyncTeX 定位（显式单次保留）
+
+大型私有 HTTPS 工程新增默认关闭的“本次保留服务器结果用于原生双向定位”选项。勾选后先核对 readySyncQuery:1 能力，并绕过同输入结果复用，确保获得真实就绪任务；选项在开始本次编译时自动取消。仅当返回可用 PDF、SyncTeX 与可读的编译快照时保留任务，否则沿用自动释放。原服务的 ready 结果 TTL 不续期，原有 600 秒窗口内可查询；已开始的查询须完成容器清理后才会清除结果。由于是单操作者服务，保留期间不能提交另一私有任务。
+
+页面内保存任务 ID、工程/实际 PDF SHA-256、可读 ASCII 路径及快照世代号，令牌不复制到新会话对象或持久化记录。持久化恢复记录转换为 releaseOnly，刷新后只能确认释放，不恢复定位会话。大型源码光标按钮和标准 PDF 页双击使用 privateReadySyncQuery，核对服务返回身份及页数，只展示第一个原生命中并说明可能为邻近行；不保证列精度。反向查询只打开编译快照源码，不修改原工程。锁保护查询与释放，过期/404 恢复近似定位，保留释放记录；编辑工程、切换结果、跨标签页记录变化停止旧会话，异步回复不覆盖新的源码或页面。切换/编辑后请在恢复面板释放尚存的任务（不自动延长 TTL）；主动结束可通过定位面板的释放按钮使用既有恢复协议。普通工程及默认大型编译仍沿用自动释放和近似定位。
+
+本轮回读 workbench blob 733bf56665a8d767d8de13cb742d1e5add50e28b、PDF view blob c226d55ad5b6c4ea0037c21796462180ee4bce72、handoff blob 6da0f52e57837c1a57f0494efc670fb04fb28d6c，在隔离 JS 环境执行实际会话函数，模拟 DOM、网络、摘要和任务日志，25 项断言通过（含 3 个 HTML ID 唯一性检查）；另执行新增能力协商测试片段 4 项通过，JS 静态语法通过。新增真实 mTLS 浏览器验收，覆盖显式勾选、原生双向定位、TTL 不变、释放及 PDF 保留，尚未执行成功。未运行完整 Node 套件、真实 Web Crypto 浏览器、Docker 2026 或生产部署。最新原生验收 47011899432、浏览器验收 47011899445 与 Pages 部署 47011899491 均报告 failure；不能据此宣布完整替代 TeX Live 2026。
