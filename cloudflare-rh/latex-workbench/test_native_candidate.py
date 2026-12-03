@@ -86,5 +86,39 @@ class CandidateTests(unittest.TestCase):
                 review_candidate(OLD, NEW, True)
 
 
+    def test_original_project_gate(self):
+        for passed in (True, False):
+            replay = {"previous": lock(OLD), "candidate": lock(NEW),
+                      "candidateProjectPassed": passed}
+            with self.subTest(passed=passed), \
+                 patch("native_candidate.native_environment_lock", side_effect=lock), \
+                 patch("native_candidate.native_package_catalog", side_effect=catalog), \
+                 patch("native_candidate.replay_project", return_value=replay) as check, \
+                 patch("native_candidate.subprocess.run") as run:
+                report = review_candidate(OLD, NEW, True, project_data=b"original",
+                                          main="book/main.tex", engine="xelatex")
+                check.assert_called_once_with(OLD, NEW, b"original", "book/main.tex", "xelatex")
+                self.assertEqual(report["eligibleForManualReview"], passed)
+                self.assertEqual("original-project-replay" in report["blockers"], not passed)
+                self.assertEqual(run.called, passed)
+                self.assertFalse(report["activated"])
+
+    def test_selected_file_audit_blocks_replay_and_matrix(self):
+        for status, other in (("issues", 0), ("not-covered", 0), ("present", 1)):
+            audit = {"packages": [{"name": "amsmath", "revision": 1,
+                                   "status": status, "otherRunfiles": other}]}
+            with self.subTest(status=status, other=other), \
+                 patch("native_candidate.native_environment_lock", side_effect=lock), \
+                 patch("native_candidate.native_package_catalog", side_effect=catalog), \
+                 patch("native_candidate.native_package_file_audit", return_value=audit), \
+                 patch("native_candidate.replay_project") as replay, \
+                 patch("native_candidate.subprocess.run") as run:
+                report = review_candidate(OLD, NEW, True, project_data=b"original",
+                                          audit_packages=["amsmath"])
+                self.assertIn("selected-runfile-audit", report["blockers"])
+                self.assertFalse(report["eligibleForManualReview"])
+                replay.assert_not_called()
+                run.assert_not_called()
+
 if __name__ == "__main__":
     unittest.main()
