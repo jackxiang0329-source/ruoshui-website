@@ -13,7 +13,7 @@ import {loadProject,saveProject,deleteProject,validateSnapshot,listCheckpoints,a
 import {createPdfView} from './latex-pdf-view.js';
 import {boundedSync,locateSync,sourceLine,nativeSyncText,locateLargeSync,sourceLineRange} from './latex-sync.js';
 import {bindEditor} from './latex-editor.js';
-import {examEditionEntries,compileExamEdition} from './latex-exam-editions.mjs';
+import {examEditionEntries,compileExamEdition,createExamResultStore} from './latex-exam-editions.mjs';
 import {starter,inspectProject,logWarnings,pdfValid,assessCompileLog} from './latex-starters.js';
 import {bindAdvanced} from './latex-advanced.js';
 import {suggestProjectProfile} from '../latex-workbench/quick/policy.mjs';
@@ -81,7 +81,7 @@ function trackProjectHistory(group=null){
  historyCurrent=after;updateHistoryControls();
  if(result.reason==='too-large')$('historyInfo').textContent='工程较大，超过 64 MiB 历史预算；为避免占用过多内存，撤销历史已清空。请使用“另存新副本”保留版本。';
 }
-function setBusy(b){if(b)idleCompile.cancel();const editable=b&&active&&!active.probe&&!active.exam&&!ioBusy;for(const id of controls)$(id).disabled=b&&!(editable&&['source','dependencyText','saveDraft','autoCompile'].includes(id));if(!b)$('privateNativeChunks').disabled=$('privateNativeChunks').dataset.supported!=='1';$('cancel').disabled=!active;$('examCancel').disabled=!active?.exam;$('examPdfDownload').disabled=b||!examPdf;$('projectUndo').disabled=b||!canUndoProjectReplacement(replacementUndo,editGeneration,editing);if(!b)$('template').disabled=$('mode').value!=='markdown';for(const b of $('files').querySelectorAll('button'))b.disabled=!!active||ioBusy;if(!b){refreshLargeCatalogControls();queueLargeAutosave();$('applyZip').disabled=!pendingZip;for(const id of ['fileTarget','fileMove','fileCopy','fileMoveRefs'])$(id).disabled=!files.size}updateHistoryControls()}
+function setBusy(b){if(b)idleCompile.cancel();const editable=b&&active&&!active.probe&&!active.exam&&!ioBusy;for(const id of controls)$(id).disabled=b&&!(editable&&['source','dependencyText','saveDraft','autoCompile'].includes(id));if(!b)$('privateNativeChunks').disabled=$('privateNativeChunks').dataset.supported!=='1';$('cancel').disabled=!active;$('examCancel').disabled=!active?.exam;renderExamResults();$('projectUndo').disabled=b||!canUndoProjectReplacement(replacementUndo,editGeneration,editing);if(!b)$('template').disabled=$('mode').value!=='markdown';for(const b of $('files').querySelectorAll('button'))b.disabled=!!active||ioBusy;if(!b){refreshLargeCatalogControls();queueLargeAutosave();$('applyZip').disabled=!pendingZip;for(const id of ['fileTarget','fileMove','fileCopy','fileMoveRefs'])$(id).disabled=!files.size}updateHistoryControls()}
 function mainName(){const p=safePath($('mainFile').value.trim());if(p.includes('/')||!p.toLowerCase().endsWith('.tex'))throw Error('主文件名必须为不带目录的 .tex 文件');return p}
 let currentSync=null,syncPoints=[],syncGeneration=-1,ordinaryExactSession=null;
 let editor=null,lastGood=null,lastGoodUrl=null,lastCompile=null,composingSource=false,composingChild=false,editGeneration=0;
@@ -527,47 +527,57 @@ function exportExamEdition(edition){
 $('examQuestionsZip').onclick=()=>exportExamEdition('questions');
 $('examSolutionsZip').onclick=()=>exportExamEdition('solutions');
 
-let examPdf=null,examRevision=0,examComposing=false;
-function clearExamPdf(){
- examPdf=null;$('examPdfDownload').disabled=true;$('examCompileLog').textContent='';
+const examResults=createExamResultStore();
+let examComposing=false;
+function renderExamResults(){
+ for(const [edition,prefix] of [['questions','examQuestions'],['solutions','examSolutions']]){
+  const result=examResults.get(edition);
+  $(prefix+'Pdf').disabled=!!active||ioBusy||!result;
+  $(prefix+'Result').textContent=result?((result.outcome==='review'?'待复核':'已生成')+' · '+result.bytes.byteLength+' 字节'+(result.warnings.length?' · '+result.warnings.join('、'):'')):'暂无当前版本 PDF';
+ }
 }
-for(const id of ['examTitle','examQuestions','examSolutions']){
- const field=$(id);
- field.addEventListener('compositionstart',()=>{examComposing=true;examRevision++;clearExamPdf()});
- field.addEventListener('compositionend',()=>{examComposing=false;examRevision++;clearExamPdf()});
- field.addEventListener('input',()=>{examRevision++;clearExamPdf();$('examCompileInfo').textContent='试卷内容已更新，请重新编译。'});
+function clearExamPdf(){examResults.clearAll();renderExamResults();$('examCompileLog').textContent=''}
+for(const [id,field] of [['examTitle','title'],['examQuestions','questions'],['examSolutions','solutions']]){
+ const invalidateExam=()=>{
+  examResults.invalidate(field);renderExamResults();$('examCompileLog').textContent='';
+  $('examCompileInfo').textContent=field==='solutions'?'解析已更新，试题版结果仍有效。':'标题或试题已更新，请重新编译两版。';
+ };
+ $(id).addEventListener('compositionstart',()=>{examComposing=true;invalidateExam()});
+ $(id).addEventListener('compositionend',()=>{examComposing=false;invalidateExam()});
+ $(id).addEventListener('input',invalidateExam);
 }
 async function compileExam(edition){
  if(active||ioBusy)return;
  if(engineGate.busy){$('examCompileInfo').textContent='上一引擎仍在清理，请稍后重试。';return}
  if(composingSource||composingChild||examComposing){$('examCompileInfo').textContent='请先完成中文输入。';return}
- clearExamPdf();
  const input={title:$('examTitle').value,questions:$('examQuestions').value};
  if(edition==='solutions')input.solutions=$('examSolutions').value;
- const revision=examRevision,label=edition==='questions'?'试题版':'解析版';
- const job={abort:new AbortController(),timer:null,exam:true,isolated:true};
+ const token=examResults.begin(edition),label=edition==='questions'?'试题版':'解析版';
+ $('examCompileLog').textContent='';
+ const job={abort:new AbortController(),timer:null,exam:true,edition,isolated:true};
  active=job;setBusy(true);
- $('examCompileInfo').textContent='正在独立编译'+label+'（XeLaTeX），当前工程保持不变…';
+ $('examCompileInfo').textContent='正在独立编译'+label+'（XeLaTeX），当前工程及另一版本 PDF 保持不变…';
  job.timer=setTimeout(()=>{if(active===job)stop('试卷编译超时（240 秒）。')},240000);
  try{
-  const result=await compileExamEdition(input,edition,{signal:job.abort.signal,isCurrent:()=>active===job&&revision===examRevision,run:payload=>runEngine(job,payload),validPdf:pdfValid,assessLog:assessCompileLog});
-  if(active!==job||revision!==examRevision)return;
+  const result=await compileExamEdition(input,edition,{signal:job.abort.signal,isCurrent:()=>active===job&&examResults.current(token),run:payload=>runEngine(job,payload),validPdf:pdfValid,assessLog:assessCompileLog});
+  if(active!==job||!examResults.current(token))return;
   $('examCompileLog').textContent=result.log;
-  if(result.outcome==='failed'){$('examCompileInfo').textContent='编译失败：'+result.error+(result.warnings.length?'；'+result.warnings.join('、'):'');return}
-  examPdf={edition,revision,bytes:result.pdf};
-  $('examCompileInfo').textContent=label+' PDF 已生成（'+result.pdf.byteLength+' 字节）。'+(result.warnings.length?'需复核：'+result.warnings.join('、')+'。':'请核对数学内容、版面及答案隔离。');
- }catch(e){if(active===job)$('examCompileInfo').textContent='试卷编译未完成：'+(e?.message||String(e))}
+  if(result.outcome==='failed'){examResults.clear(edition);$('examCompileInfo').textContent=label+'编译失败：'+result.error+(result.warnings.length?'；'+result.warnings.join('、'):'');return}
+  if(!examResults.publish(token,result))return;
+  $('examCompileInfo').textContent=label+' PDF 已生成。'+(result.warnings.length?'需复核：'+result.warnings.join('、')+'。':'请核对数学内容、版面及答案隔离。');
+ }catch(e){if(active===job){examResults.clear(edition);$('examCompileInfo').textContent='试卷编译未完成：'+(e?.message||String(e))}}
  finally{release(job);if(active===job){active=null;$('engineProgress').textContent='';setBusy(false)}}
 }
 $('examQuestionsCompile').onclick=()=>void compileExam('questions');
 $('examSolutionsCompile').onclick=()=>void compileExam('solutions');
 $('examCancel').onclick=()=>{if(active?.exam)stop('试卷编译已取消。')};
-$('examPdfDownload').onclick=()=>{
- if(active||ioBusy||!examPdf||examPdf.revision!==examRevision)return;
- download(examPdf.bytes,'RHMath-数学试卷-'+(examPdf.edition==='questions'?'试题版':'解析版')+'.pdf','application/pdf');
-};
-
-
+for(const [edition,id,label] of [['questions','examQuestionsPdf','试题版'],['solutions','examSolutionsPdf','解析版']]){
+ $(id).onclick=()=>{
+  const result=examResults.get(edition);
+  if(active||ioBusy||!result||examComposing)return;
+  download(result.bytes,'RHMath-数学试卷-'+label+'.pdf','application/pdf');
+ };
+}
 
 function refreshNativeDependencies(){
  const paths=[...files.keys()],summary=nativeDependencySummary(paths),root=$('nativeDependencyList');
@@ -1902,7 +1912,7 @@ async function runHealthCheck(suite='basic'){
 $('runtimeCheck').onclick=()=>void runHealthCheck('basic');
 $('runtimeDeepCheck').onclick=()=>void runHealthCheck('extended');
 $('downloadRuntimeReport').onclick=()=>download($('runtimeReport').textContent,'rhmath-runtime-check.txt','text/plain;charset=utf-8');
-function stop(message){const job=active;if(!job)return;idleCompile.cancel();active=null;job.abort.abort();release(job);if(job.exam){clearExamPdf();$('examCompileInfo').textContent=message}else if(job.probe)$('runtimeReport').textContent+='\n自检已停止。';setBusy(false);$('engineProgress').textContent=job.isolated?'已移除独立编译会话，旧结果不会返回。':engineGate.busy?'已取消当前任务；旧引擎操作尚未结束，结果将丢弃；可继续编辑或保存。若长时间未恢复，请保存后刷新。':'';status(message)}
+function stop(message){const job=active;if(!job)return;idleCompile.cancel();active=null;job.abort.abort();release(job);if(job.exam){examResults.clear(job.edition);$('examCompileLog').textContent='';$('examCompileInfo').textContent=message}else if(job.probe)$('runtimeReport').textContent+='\n自检已停止。';setBusy(false);$('engineProgress').textContent=job.isolated?'已移除独立编译会话，旧结果不会返回。':engineGate.busy?'已取消当前任务；旧引擎操作尚未结束，结果将丢弃；可继续编辑或保存。若长时间未恢复，请保存后刷新。':'';status(message)}
 $('cancel').onclick=()=>{if(active?.exam){stop('试卷编译已取消。');return}idleCompile.cancel();$('autoCompile').checked=false;$('autoCompileInfo').textContent='已取消编译并关闭自动编译。';stop('编译已取消。')};
 function switchPreview(){if(!pdfFile)return;const useCanvas=$('previewMode').value==='canvas';$('preview').hidden=useCanvas;if(useCanvas){$('preview').removeAttribute('src');void pdfView.open(pdfFile,syncPoints)}else{pdfView.close();$('preview').src=pdfUrl}}
 $('previewMode').onchange=switchPreview;
