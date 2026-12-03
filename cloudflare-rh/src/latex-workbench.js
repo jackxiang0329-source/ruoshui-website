@@ -731,10 +731,12 @@ $('nativeExport').onclick=async()=>{
  }catch(e){status('原生工程导出失败：'+e.message)}finally{ioBusy=false;setBusy(false)}
 };
 // Ordinary and large results have independent evidence and import epochs.
-function resetPublication(prefix,pdf=null){
+function resetPublication(prefix,pdf=null,automatic=null){
  const state=publicationStates.get(prefix);
- state.epoch++;state.pdf=pdf;state.report=null;
- const panel=$(prefix);panel.hidden=!pdf;panel.open=false;
+ state.epoch++;state.pdf=pdf;state.report=null;state.automatic=automatic;
+ const panel=$(prefix);panel.hidden=!pdf;panel.open=!!pdf&&!!automatic;
+ const reasons={timeout:'检查超时','tool-unavailable':'工具不可用或执行失败','invalid-output':'工具返回内容无效'};
+ $(prefix+'AutoInfo').textContent=!pdf?'':!automatic?'旧版结果未提供自动预检。':automatic.status==='unavailable'?'原生自动预检未完成：'+reasons[automatic.reason]+'。PDF 仍可下载，不能视为出版预检通过。':'原生自动预检（PDF 指纹匹配）：'+automatic.pages+' 页；字体嵌入 '+automatic.embeddedFonts+'/'+automatic.fontRecords+'；'+automatic.fontsWithoutExplicitUnicodeMap+' 个字体记录无显式 Unicode 映射。'+(automatic.embeddingPassed?'已发现字体均嵌入。':'字体嵌入需复核。')+' 未检查指定文本、数学正确性或完整版面。';
  $(prefix+'Import').value='';$(prefix+'Clear').disabled=true;
  $(prefix+'Rows').replaceChildren();
  $(prefix+'Info').textContent=pdf?'请导入针对当前下载 PDF 生成的离线预检报告。':'';
@@ -771,7 +773,7 @@ for(const prefix of publicationStates.keys()){
  };
  $(prefix+'Clear').onclick=()=>{
   const state=publicationStates.get(prefix);
-  resetPublication(prefix,state.pdf);
+  resetPublication(prefix,state.pdf,state.automatic);
   if(state.pdf)$(prefix).open=true;
  };
 }
@@ -807,7 +809,7 @@ function publishNativeResult(result,p,decoded={raw:null,warning:''}){
   if(result.pdf){
    const quality=assessCompileLog(result.log,'');
    displayPdf(result.pdf,p.name,p.engine==='latex-dvips'?null:decoded.raw,{name:p.name,doc:p.doc,files:new Map(files)});
-   resetPublication('nativePublication',result.pdf);
+   resetPublication('nativePublication',result.pdf,result.publicationPreflight);
    if(p.engine==='latex-dvips')$('syncInfo').textContent='传统 DVI/PostScript 流程的坐标未经 PDF 验证，暂不启用双向定位；原始 SyncTeX 保留在结果 ZIP。';
    else if(decoded.warning)$('syncInfo').textContent=decoded.warning;
    status('已导入原生 TeX Live 2026 PDF（工程摘要匹配，未在浏览器重新编译）'+(result.status==='review'||!quality.reusable?'；日志待人工核验。':'。'));
@@ -1627,7 +1629,7 @@ async function runPrivateNativeLocked(chapterMode=false,largeMode=false){
   if(largeMode){
    largePdf=result.pdf;largeResult=bytes;$('nativeLargePdf').disabled=!largePdf;$('nativeLargeResult').disabled=false;
    publishLargeSync(archive,expected,largePdf,decoded);publishLargeDiagnostics(result,expected);
-   resetPublication('nativeLargePublication',largePdf);
+   resetPublication('nativeLargePublication',largePdf,result.publicationPreflight);
    $('nativeLargeInfo').textContent+=' 原生结果 '+result.status+'；'+(largePdf?'PDF 已返回。':'无 PDF，请下载结果 ZIP 查看日志。');
    $('privateNativeInfo').textContent=cached?'大型工程同输入结果已复用；未运行 TeX。':'大型工程结果已核对摘要，可独立下载。';
   }else if(chapterMode){publishChapterDraft(draft,result,bytes,'私有 HTTPS');status('私有 HTTPS 章节试编已返回；整书 PDF 与缓存未替换。');$('privateNativeInfo').textContent='章节试编结果已核对摘要，可独立下载。';}
