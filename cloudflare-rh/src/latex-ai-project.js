@@ -182,8 +182,9 @@ export function resolveAiMode(selection,prompt,attachmentCount,{hasProject=false
  if(selection!=='auto')return selection;
  const p=prompt.trim();
  if(!p)return attachmentCount?'publish':'chat';
- if(/(?:不要|无需|不用|不必|先不|暂不|不需要|别|禁止)(?:直接|自动|现在|再|立即)?(?:生成|制作|导出|编译|输出|创建|提供)?\s*(?:pdf|文档|文件|工程|讲义|报告|试卷|排版|出版|编译)|(?:只|仅)(?:需|需要|要)?(?:回答|解释|分析|解题|讨论|对话|给出思路)|先(?:解释|讨论|分析|解题)/i.test(p))return 'chat';
- if(/(?:生成|制作|创建|导出|编译|输出|交付|排版|整理成|写成|转换成|做成|改成|保存为|下载|排成)[^\n。！？]{0,24}(?:pdf|latex|tex|文档|文件|工程|讲义|报告|试卷|书稿|教材|论文|简历|演示文稿|通知|信函|幻灯片)|(?:pdf|latex|tex)\s*(?:成品|工程|源码|文件|排版)|(?:出版|排版)(?:为|成|一下|这份|当前)/i.test(p))return 'publish';
+ if(/(?:不要|无需|不用|不必|先不|暂不|不需要|别|禁止)(?:直接|自动|现在|再|立即)?(?:生成|制作|导出|编译|输出|创建|提供)?\s*(?:pdf|docx|word|odt|epub|html|markdown|文档|文件|工程|讲义|报告|试卷|排版|出版|编译)|(?:只|仅)(?:需|需要|要)?(?:回答|解释|分析|解题|讨论|对话|给出思路)|先(?:解释|讨论|分析|解题)/i.test(p))return 'chat';
+ if(/(?:生成|制作|创建|导出|编译|输出|交付|排版|整理成|写成|转换成|做成|改成|保存为|下载|排成)[^\n。！？]{0,24}(?:pdf|latex|tex|docx|word|odt|epub|html|markdown|文档|文件|工程|讲义|报告|试卷|书稿|教材|论文|简历|演示文稿|通知|信函|幻灯片)|(?:pdf|latex|tex)\s*(?:成品|工程|源码|文件|排版)|(?:出版|排版)(?:为|成|一下|这份|当前)/i.test(p))return 'publish';
+ if(/^(?:请|帮我|麻烦)?\s*(?:把|将)?(?:这份|这些|上述|上传的?)?(?:资料|内容|材料|原稿|文稿)?\s*(?:直接)?(?:专业排版|排版一下|排版|出版)(?:[，。！!\s]*$)/.test(p))return 'publish';
  if(hasProject&&/^(?:继续修改|修改|调整|补充|修正|修复|更改|改一下|增加|删除|完善|润色|重排)/.test(p)&&previousMode==='publish')return 'publish';
  if(/^(?:继续|接着|按上次|同样处理)[\s，。！!]*$/.test(p)&&previousMode==='publish'&&hasProject)return 'publish';
  return 'chat';
