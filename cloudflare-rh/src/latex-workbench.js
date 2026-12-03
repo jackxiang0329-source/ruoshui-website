@@ -546,8 +546,15 @@ function renderPackageFileAudit(){
  }
  const counts=match.counts;
  info.textContent='镜像及数据库已匹配；发行树文件存在且可读 '+counts.present+' 包，发现问题 '+counts.issues+' 包，未完整覆盖 '+counts.uncovered+' 包。仅为离线导入报告，不验证文件内容或当前服务。';
+ if(match.distribution){
+  const d=match.distribution,c=d.counts;
+  info.textContent+=' 全发行版巡检：已审计 '+c.audited+'/'+c.packages+' 包，失败 '+c.failed+' 包；发行树文件 '+c.present+'/'+c.distributionRunfiles+'，范围外 '+c.otherRunfiles+'；'+(d.distributionPresencePassed?'已覆盖的发行树文件存在性通过（不等于完整兼容）':'未通过或未完成')+'。';
+  if(match.failedPackages.length){const li=document.createElement('li');li.textContent='未成功审计：'+match.failedPackages.slice(0,30).join('、')+(match.failedPackages.length>30?'（仅显示前 30 包）':'');root.append(li)}
+ }
  const reasonLabels={missing:'缺失',outside:'越界',nonregular:'非普通文件',unreadable:'不可读'};
- for(const row of match.rows){
+ const ordered=match.distribution?[...match.rows].sort((a,b)=>({issues:0,uncovered:1,present:2})[a.coverage]-({issues:0,uncovered:1,present:2})[b.coverage]):match.rows;
+ if(ordered.length>100){const li=document.createElement('li');li.textContent='详情仅显示前 100 包（问题优先）；其余包请通过宏包目录搜索。';root.append(li)}
+ for(const row of ordered.slice(0,100)){
   const item=document.createElement('li');
   item.textContent=row.name+' r'+row.revision+'：'+({present:'发行树运行文件存在且可读',issues:'存在文件问题',uncovered:'未完整覆盖'})[row.coverage]+' · '+row.present+'/'+row.distributionRunfiles+' 个发行树运行文件'+(row.otherRunfiles?'；发行树外未覆盖 '+row.otherRunfiles+' 个':'')+'；'+Object.entries(row.problems).filter(([,n])=>n).map(([k,n])=>reasonLabels[k]+' '+n).join('、');
   if(row.examples.length||row.omitted){
@@ -562,7 +569,7 @@ function renderPackageFileAudit(){
 $('nativePackageAuditImport').onchange=async()=>{
  const epoch=++packageAuditGeneration,file=$('nativePackageAuditImport').files?.[0];$('nativePackageAuditImport').value='';if(!file)return;
  try{
-  if(file.size>PACKAGE_AUDIT_MAX_BYTES)throw Error('宏包文件审计报告超过 1 MiB。');
+  if(file.size>PACKAGE_AUDIT_MAX_BYTES)throw Error('宏包文件审计报告超过 32 MiB。');
   const report=parseNativePackageFileAudit(new Uint8Array(await file.arrayBuffer()));
   if(epoch!==packageAuditGeneration)return;
   packageFileAudit=report;renderPackageCatalog();
@@ -579,8 +586,10 @@ function renderPackageCatalog(){
   $('nativePackagePage').textContent='';$('nativePackagePrev').disabled=true;$('nativePackageNext').disabled=true;$('nativePackageDiffInfo').textContent='尚无比较基准。';return;
  }
  const r=searchNativePackages(packageCatalog,$('nativePackageQuery').value,$('nativePackageCategory').value,packageOffset);
- const audited=new Map(matchNativePackageFileAudit(packageFileAudit,packageCatalog).rows.map(row=>[row.name,row.coverage]));
- const auditLabels={present:'离线文件检查通过',issues:'离线文件检查有问题',uncovered:'离线文件检查未完整覆盖'};
+ const matchedAudit=matchNativePackageFileAudit(packageFileAudit,packageCatalog);
+ const audited=new Map(matchedAudit.rows.map(row=>[row.name,row.coverage]));
+ for(const name of matchedAudit.failedPackages||[])audited.set(name,'failed');
+ const auditLabels={present:'离线文件检查通过',issues:'离线文件检查有问题',uncovered:'离线文件检查未完整覆盖',failed:'巡检未成功'};
  for(const row of r.rows){const li=document.createElement('li');li.textContent=row.name+' · r'+row.revision+' · '+row.category+(audited.has(row.name)?' · '+auditLabels[audited.get(row.name)]:'');$('nativePackageRows').append(li)}
  $('nativePackagePage').textContent=r.total?'显示 '+(packageOffset+1)+'–'+(packageOffset+r.rows.length)+' / '+r.total+' 项':'无匹配宏包';
  $('nativePackagePrev').disabled=packageOffset===0;$('nativePackageNext').disabled=packageOffset+100>=r.total;
