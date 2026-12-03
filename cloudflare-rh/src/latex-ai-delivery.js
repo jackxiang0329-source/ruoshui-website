@@ -99,3 +99,25 @@ export async function digestDeliveryFile(path,bytes,digest=async b=>new Uint8Arr
  if(!(hash instanceof Uint8Array)||hash.length!==32)throw Error('SHA-256 摘要无效。');
  return {path,bytes:bytes.byteLength,sha256:Array.from(hash,b=>b.toString(16).padStart(2,'0')).join('')};
 }
+
+
+// Browser Office evidence does not certify visual rendering or mathematical correctness.
+export async function createOfficeDeliveryManifest(files,trace={},options={}){
+ if(!Array.isArray(files)||files.length<1||files.length>3)throw Error('Office 交付数量无效。');
+ const seen=new Set(),artifacts=[],guard=()=>{options.signal?.throwIfAborted();options.assertCurrent?.()};
+ for(const file of files){
+  guard();
+  const t=file?.target,e=file?.evidence;
+  if(!['docx','xlsx','pptx'].includes(t)||seen.has(t)||file.local!==true||file.name!=='document.'+t||!(file.bytes instanceof Uint8Array)||file.bytes.length<4||file.bytes.length>8*1024*1024||e?.scope!=='generated-parts-relationships'||e.roundTrip!==true||!Number.isSafeInteger(e.parts)||e.parts<3||e.parts>500||!Number.isSafeInteger(e.relationships)||e.relationships<1||e.relationships>3000)throw Error('Office 交付证据不完整。');
+  seen.add(t);
+  artifacts.push({target:t,...await digestDeliveryFile(file.name,file.bytes,options.digest),package:{parts:e.parts,relationships:e.relationships,roundTrip:true,scope:e.scope}});
+ }
+ guard();
+ const count=n=>Number.isSafeInteger(n)&&n>=0&&n<=10000?n:0,tools=trace.tools||{},ocr=count(Array.isArray(trace.ocr)?trace.ocr.length:0);
+ const reasons=['office-render-not-verified','office-content-not-verified'];
+ if(ocr)reasons.push('ocr-transcription-review');
+ if(tools.planning==='invalid')reasons.push('tool-planning-invalid');
+ if(count(tools.failed))reasons.push('tool-failed');
+ if(count(tools.unresolved))reasons.push('tool-unresolved');
+ return {schema:'rhmath-office-delivery-v1',generation:'browser',artifacts,materials:{attachments:count(trace.attachmentCount),ocr},tools:{failed:count(tools.failed),unresolved:count(tools.unresolved),numericConsistent:count(tools.numericConsistent),numericInconsistent:count(tools.numericInconsistent),numericNotChecked:count(tools.numericNotChecked)},verification:{package:'generated-relationships-and-byte-roundtrip',visual:'not-verified',officeClient:'not-verified',mathematics:'not-verified'},review:{required:true,reasons}};
+}
