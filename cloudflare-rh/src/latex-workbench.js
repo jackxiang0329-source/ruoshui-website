@@ -46,6 +46,7 @@ import {bibliographyLibrary,planBibFieldEdit,planBibAppend,planBibKeyRename,audi
 import {createFileTabs} from './latex-file-tabs.mjs';
 import {examEditionEntries,compileExamEdition,createExamResultStore} from './latex-exam-editions.mjs';
 import {starter,inspectProject,logWarnings,pdfValid,assessCompileLog} from './latex-starters.js';
+import {createProfessionalPanel,loadElegantAssets} from './latex-ai-professional.js';
 import {bindAdvanced} from './latex-advanced.js';
 import {suggestProjectProfile} from '../latex-workbench/quick/policy.mjs';
 import {runtimeProbe,runRuntimeCases,probeWasm,PINNED_MANIFEST_SHA256} from './latex-health.js';
@@ -522,7 +523,18 @@ $('projectUndo').onclick=()=>{
 
 
 $('source').value=example;resetProjectHistory();
-$('loadStarter').onclick=()=>{if(active||ioBusy)return;try{const s=starter($('starterChoice').value);if(!confirm('载入新模板会替换当前正文及全部依赖。请先导出重要工程，是否继续？'))return;closeEdit();fileTabs.clear();setHandoff(null);files=new Map(s.files.map(([path,source])=>[path,new File([source],path.split('/').at(-1),{type:'text/plain'})]));$('source').value=s.main;$('mainFile').value='main.tex';$('mode').value='tex';$('engine').value=s.engine;$('template').disabled=true;clearZip();drawFiles();invalidate();status('已载入模板。请检查依赖并实际编译。')}catch(e){status(e.message)}};
+$('loadStarter').onclick=async()=>{if(active||ioBusy||aiAbort||pendingZip)return;
+ const key=$('starterChoice').value;
+ if(!confirm('载入新模板会替换当前正文及全部依赖。请先导出重要工程，是否继续？'))return;
+ const generation=editGeneration;ioBusy=true;setBusy(true);
+ try{
+  const s=starter(key),assets=await loadElegantAssets(key);
+  if(generation!==editGeneration||composingSource||composingChild)throw Error('模板加载期间工程已变化。');
+  const next=new Map([...s.files,...assets].map(([path,source])=>[path,new File([source],path.split('/').at(-1),{type:'text/plain'})]));
+  checkProject(next,'main.tex');closeEdit();fileTabs.clear();setHandoff(null);files=next;$('source').value=s.main;$('mainFile').value='main.tex';$('mode').value='tex';$('engine').value=s.engine;$('template').disabled=true;clearZip();drawFiles();invalidate();
+  status(assets.length?'已载入原版 Elegant 类文件及许可。仍需真实引擎宏包与字体；请实际编译。':'已载入模板。请检查依赖并实际编译。');
+ }catch(e){status(e.message)}finally{ioBusy=false;setBusy(false)}
+};
 async function checkReferences(plan,job=null){
  const main=plan.name,snapshotFiles=new Map(job?.identity?.files||files),sources=[[main,plan.doc]],unreadable=[];
  for(const path of plan.linkedPaths){
@@ -2306,7 +2318,7 @@ for(const [id,preset] of Object.entries(aiProviderPresets)){
  const option=document.createElement('option');option.value=id;option.textContent=preset.label;$('aiProvider').append(option);
 }
 function resetAiModelContext(){
- $('aiScientificPlots').replaceChildren();
+ professionalPanel.clear();$('aiScientificPlots').replaceChildren();
  $('aiPreflight').hidden=true;$('aiPreflight').textContent='';
  $('aiVisionReport').textContent='';
  showBookCheckpoint();aiExactEvidence='';aiExperimentRecord=null;$('aiExactInclude').checked=false;$('aiExperimentInclude').checked=false;$('aiExactOutput').textContent='';$('aiSymbolicOutput').textContent='';$('aiSymbolicFormula').replaceChildren();$('aiExperimentOutput').textContent='';$('aiExperimentPreview').replaceChildren();showExactPlot([]);
@@ -2414,6 +2426,16 @@ const exactExamples={
  definite_integral:{op:'definite_integral',coefficients:['0','0','1'],lower:'0',upper:'1'}
 };
 $('aiExactExample').onchange=()=>{const task=exactExamples[$('aiExactExample').value];if(task)$('aiExactInput').value=JSON.stringify(task,null,2)};
+const professionalPanel=createProfessionalPanel({
+ mount:$('aiSettings'),origin:privateOrigin,getToken:()=>$('privateNativeToken').value.trim(),
+ busy:()=>!!aiAbort||!!active||ioBusy||!!pendingZip||aiBookStorageBusy,
+ getSource:()=>({mode:$('mode').value,source:$('source').value}),
+ start:()=>{if(aiAbort||active||ioBusy||pendingZip)return null;const controller=new AbortController();aiAbort=controller;$('aiGenerate').disabled=true;$('aiCancel').disabled=false;return controller},
+ finish:controller=>{if(aiAbort===controller){aiAbort=null;$('aiGenerate').disabled=false;$('aiCancel').disabled=true}},
+ download
+});
+$('privateNativeToken').addEventListener('input',()=>{professionalPanel.clear();if(aiAbort)aiAbort.abort()});
+for(const option of $('starterChoice').options)if(['custom','elegantnote','elegantpaper'].includes(option.value))option.textContent=option.textContent.replace('新建入口（BibTeX，需自备依赖）','原版模板（含类文件，需引擎宏包与字体）');
 $('aiSymbolicRun').onclick=async()=>{
  if(aiAbort||active||ioBusy)return;
  const token=$('privateNativeToken').value.trim();
@@ -2503,7 +2525,7 @@ $('aiBookDiscard').onclick=async()=>{
  catch(e){showBookCheckpoint('未清除记录：'+e.message)}
  finally{aiBookStorageBusy=false;$('aiBookDiscard').disabled=false;$('aiBookLoad').disabled=false}
 };
-$('aiClear').onclick=()=>{if(aiBookStorageBusy)return;if(aiAbort){aiAbort.abort();aiNotice('已请求停止当前任务；任务结束后可清空对话。');return}aiTaskProgress=null;renderTaskProgress();$('aiScientificPlots').replaceChildren();$('aiPreflight').hidden=true;$('aiPreflight').textContent='';$('aiVisionKey').value='';$('aiVisionReport').textContent='';aiExperimentRecord=null;$('aiExperimentInclude').checked=false;$('aiExperimentFile').value='';$('aiExperimentOutput').textContent='';$('aiExperimentPreview').replaceChildren();clearChatHandoff();clearAiBookCheckpoint();aiPreviousMode='';$('aiRouteInfo').textContent='根据任务自动判断，也可手动选择。';aiAbort?.abort();aiHistory=[];aiScope='';$('aiKey').value='';$('aiPrompt').value='';$('aiMaterials').value='';$('aiStreamPreview').hidden=true;$('aiStreamPreview').textContent='';$('aiConnection').textContent='尚未验证当前配置。';aiExactEvidence='';$('aiExactInclude').checked=false;$('aiExactOutput').textContent='';$('aiSymbolicOutput').textContent='';$('aiSymbolicFormula').replaceChildren();showExactPlot([]);aiReplyRaw='';$('aiReply').replaceChildren();$('aiReplyArea').hidden=true;$('aiTranscript').textContent='';$('aiTranscript').hidden=true;if(aiPending&&aiPending===pendingZip)clearZip();aiPending=null;$('aiKey').type='password';$('aiKeyVisibility').textContent='显示密钥';$('aiKeyVisibility').setAttribute('aria-pressed','false');$('aiModelBrief').textContent='请配置模型';refreshTaskOptions();aiNotice('已清空本页 AI 对话和密钥。')};
+$('aiClear').onclick=()=>{if(aiBookStorageBusy)return;if(aiAbort){aiAbort.abort();aiNotice('已请求停止当前任务；任务结束后可清空对话。');return}professionalPanel.clear();aiTaskProgress=null;renderTaskProgress();$('aiScientificPlots').replaceChildren();$('aiPreflight').hidden=true;$('aiPreflight').textContent='';$('aiVisionKey').value='';$('aiVisionReport').textContent='';aiExperimentRecord=null;$('aiExperimentInclude').checked=false;$('aiExperimentFile').value='';$('aiExperimentOutput').textContent='';$('aiExperimentPreview').replaceChildren();clearChatHandoff();clearAiBookCheckpoint();aiPreviousMode='';$('aiRouteInfo').textContent='根据任务自动判断，也可手动选择。';aiAbort?.abort();aiHistory=[];aiScope='';$('aiKey').value='';$('aiPrompt').value='';$('aiMaterials').value='';$('aiStreamPreview').hidden=true;$('aiStreamPreview').textContent='';$('aiConnection').textContent='尚未验证当前配置。';aiExactEvidence='';$('aiExactInclude').checked=false;$('aiExactOutput').textContent='';$('aiSymbolicOutput').textContent='';$('aiSymbolicFormula').replaceChildren();showExactPlot([]);aiReplyRaw='';$('aiReply').replaceChildren();$('aiReplyArea').hidden=true;$('aiTranscript').textContent='';$('aiTranscript').hidden=true;if(aiPending&&aiPending===pendingZip)clearZip();aiPending=null;$('aiKey').type='password';$('aiKeyVisibility').textContent='显示密钥';$('aiKeyVisibility').setAttribute('aria-pressed','false');$('aiModelBrief').textContent='请配置模型';refreshTaskOptions();aiNotice('已清空本页 AI 对话和密钥。')};
 $('aiCancel').onclick=()=>aiAbort?.abort();
 function refreshTaskOptions(){
  const ids=['aiMode','aiUseCurrent','aiUseLog','aiStagedBook','aiBookPersist','aiOneClick','aiAutoRepair','aiAutoVisualReview','aiVisionHelper','aiSymbolicAuto','aiScientificAuto','aiExactInclude','aiExperimentInclude'];
@@ -2531,7 +2553,8 @@ $('aiGenerate').onclick=async()=>{
  refreshTaskOptions();
  if(!$('aiEndpoint').value.trim()||!$('aiModel').value.trim()||!$('aiKey').value.trim()){$('aiModelSettings').open=true;aiNotice('请先配置 API 地址、实际模型 ID 和密钥。');$('aiKey').focus();return}
  const endpoint=$('aiEndpoint').value,key=$('aiKey').value,model=$('aiModel').value,protocol=$('aiProtocol').value,selection=$('aiMode').value,rawPrompt=$('aiPrompt').value,style=$('aiStyle').value;
- const attachments=[...(aiHandoffDraft?[aiHandoffDraft]:[]),...Array.from($('aiMaterials').files||[])];
+ const professionalAttachment=professionalPanel.attachment();
+ const attachments=[...(aiHandoffDraft?[aiHandoffDraft]:[]),...(professionalAttachment?[professionalAttachment]:[]),...Array.from($('aiMaterials').files||[])];
  const useCurrent=$('aiUseCurrent').checked,useLog=$('aiUseLog').checked,visionPreference=$('aiVisionMode').value,capability=$('aiVisionCapability').value,autoRepair=$('aiAutoRepair').checked,visualReview=$('aiAutoVisualReview').checked&&capability!=='no',oneClick=$('aiOneClick').checked,forceExact=$('aiExactAuto').checked,casAuto=$('aiSymbolicAuto').checked,scienceAuto=$('aiScientificAuto').checked,casToken=$('privateNativeToken').value.trim(),manualEvidence=$('aiExactInclude').checked?aiExactEvidence:'',experimentEvidence=$('aiExperimentInclude').checked?aiExperimentRecord:null;
  const evidenceCount=attachments.length+(experimentEvidence?1:0)+(manualEvidence?1:0);
  const mode=resolveAiMode(selection,rawPrompt,evidenceCount,{hasProject:useCurrent,previousMode:aiPreviousMode});
