@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {aiEndpoint,aiMessages,parseAiProject,requestAiProject,aiRepairable,aiRepairPrompt,aiPublicationRequest} from '../cloudflare-rh/src/latex-ai-project.js';
+import {aiEndpoint,aiMessages,parseAiProject,requestAiProject,aiRepairable,aiRepairPrompt,aiPublicationRequest,aiTaskPrompt,aiPdfSummary} from '../cloudflare-rh/src/latex-ai-project.js';
 const tex='\\documentclass{ctexart}\n\\begin{document}中文数学\\end{document}';
 const good={main:'main.tex',files:[{path:'main.tex',content:tex},{path:'chapters/a.tex',content:'例题'}],summary:'中文稿件'};
 assert.equal(aiEndpoint('https://api.example.com/v1/chat/completions'),'https://api.example.com/v1/chat/completions');
@@ -47,3 +47,17 @@ await assert.rejects(readAiAttachment(fakeImage,{vision:false,signal:controller.
 controller.abort();
 await assert.rejects(readAiAttachment(textFile,{signal:controller.signal}));
 console.log('RHMath publication styles, attachment routing and visual request guards passed.');
+
+assert.equal(aiTaskPrompt('  修改第三章  ',0),'修改第三章');
+assert.match(aiTaskPrompt('',1),/忠实保留/);
+assert.throws(()=>aiTaskPrompt(' ',0));
+assert.throws(()=>aiTaskPrompt('',-1));
+const auditBase={totalPages:3,checkedPages:3,textlessPages:[],replacementPages:[],geometryPages:[]};
+assert.equal(aiPdfSummary(auditBase).needsReview,false);
+const auditWarn=aiPdfSummary({...auditBase,textlessPages:[1],replacementPages:[2],geometryPages:[3],warnings:['版面溢出','版面溢出']});
+assert.equal(auditWarn.findings.length,4);assert.equal(auditWarn.needsReview,true);
+assert.match(auditWarn.findings[1],/不一定为空白页/);
+assert.equal(aiPdfSummary({...auditBase,totalPages:10}).needsReview,true);
+assert.throws(()=>aiPdfSummary({...auditBase,checkedPages:4}));
+assert.throws(()=>aiPdfSummary({...auditBase,textlessPages:[4]}));
+console.log('RHMath upload-only tasks and evidence-limited PDF delivery report passed.');

@@ -88,3 +88,21 @@ export async function requestAiProject({endpoint,key,model,messages,signal,fetch
  if(choice?.finish_reason==='length'||choice?.finish_reason==='content_filter'||typeof choice?.message?.content!=='string')throw Error('模型未返回完整工程；请缩小任务或检查模型能力。');
  return choice.message.content;
 }
+
+export function aiTaskPrompt(text,attachmentCount){
+ if(typeof text!=='string'||!Number.isSafeInteger(attachmentCount)||attachmentCount<0)throw Error('任务参数无效。');
+ if(text.trim())return text.trim();
+ if(attachmentCount>0)return '根据所上传的资料制作完整、清晰、专业的中文数学 LaTeX 文档。忠实保留原文数学内容、公式、条件和结论；不要自行补造缺失内容。根据资料类型选择适合打印的版式，无法可靠识别的内容明确标注待核对。';
+ throw Error('请输入需求或上传参考资料。');
+}
+// Audit is deliberately evidence-based: no text is not proof of a blank page.
+export function aiPdfSummary({totalPages,checkedPages,textlessPages,replacementPages,geometryPages,warnings=[]}){
+ if(!Number.isSafeInteger(totalPages)||totalPages<1||!Number.isSafeInteger(checkedPages)||checkedPages<1||checkedPages>totalPages)throw Error('PDF 页数证据无效。');
+ for(const rows of [textlessPages,replacementPages,geometryPages])if(!Array.isArray(rows)||rows.some(n=>!Number.isSafeInteger(n)||n<1||n>checkedPages))throw Error('PDF 检查页码无效。');
+ const findings=[...new Set(warnings.map(String))];
+ if(textlessPages.length)findings.push('无可提取文本（不一定为空白页）：'+textlessPages.join('、'));
+ if(replacementPages.length)findings.push('文本层出现替换字符：'+replacementPages.join('、'));
+ if(geometryPages.length)findings.push('页幅与首页不一致：'+geometryPages.join('、'));
+ if(checkedPages<totalPages)findings.push('仅检查前 '+checkedPages+' 页，其余页面未检查');
+ return {totalPages,checkedPages,findings,needsReview:findings.length>0};
+}
