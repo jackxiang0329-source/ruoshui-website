@@ -14,7 +14,7 @@ import {requestSymbolic,decodeScientificPlot} from './latex-ai-symbolic.js';
 import {allowsSmartMath,needsMathTools,runUnifiedMath} from './latex-ai-tools.js';
 import {CHAT_ORIGIN,RHMATH_ORIGIN,handoffNonce,readHandoffEnvelope} from '../../src/services/rhmathHandoff.mjs';
 import {officeTargets,officeSystem,requestsPdfOutput,generateOfficeArtifacts} from './latex-ai-office-generate.js';
-import {importOfficeVisualReceipt,officeManifestWithReceipt} from './latex-ai-office-visual-receipt.js';
+import {importOfficeVisualReceipt,officeManifestWithReceipt,matchOfficeVisualCandidate} from './latex-ai-office-visual-receipt.js';
 let aiHandoffDraft=null,aiHandoffFiles=[];
 import {generateStagedBook,bookInputFingerprint} from './latex-ai-book.js';
 import {loadStoredBook,saveStoredBook,deleteStoredBook,bookScopeHash} from './latex-ai-book-storage.js';
@@ -2796,13 +2796,24 @@ $('aiGenerate').onclick=async()=>{
    const auditLabel=document.createElement('label');auditLabel.textContent='导入独立视觉报告（可选）';
    const auditInput=document.createElement('input');auditInput.type='file';auditInput.accept='.json,application/json';auditLabel.append(auditInput);
    const auditStatus=document.createElement('p');auditStatus.className='muted';auditStatus.setAttribute('role','status');auditStatus.textContent='报告须由独立质检工具生成；本机只核对原件指纹与指标，不上传文件、不认证报告来源。';
-   root.append(auditLabel,auditStatus);let receiptGeneration=0;
+   const candidateLabel=document.createElement('label');candidateLabel.textContent='核对试修候选 PPTX（可选）';candidateLabel.hidden=true;
+   const candidateInput=document.createElement('input');candidateInput.type='file';candidateInput.accept='.pptx';candidateLabel.append(candidateInput);
+   const candidateStatus=document.createElement('p');candidateStatus.className='muted';candidateStatus.setAttribute('role','status');
+   root.append(auditLabel,auditStatus,candidateLabel,candidateStatus);let receiptGeneration=0,candidateGeneration=0;
+   candidateInput.onchange=async()=>{const selected=candidateInput.files?.[0],revision=++candidateGeneration;if(!selected)return;
+    const prior=manifest.visualReports?.find(r=>r.source.target==='pptx');
+    const current=()=>revision===candidateGeneration&&root.contains(candidateInput)&&manifest.visualReports?.find(r=>r.source.target==='pptx')===prior;
+    try{const matched=await matchOfficeVisualCandidate(selected,prior,{assertCurrent:()=>{if(!current())throw Error('成果或报告已变化。')}});if(!current())return;
+     manifest=officeManifestWithReceipt(manifest,matched);candidateStatus.textContent='候选文件字节及 SHA-256 与报告一致。仅验证文件身份，不验证来源、内容或视觉质量；原稿不替换，候选文件不纳入下载包。质检清单已更新。';
+    }catch(error){if(current())candidateStatus.textContent='候选未核对：'+String(error?.message||'文件无效。')}finally{if(root.contains(candidateInput)&&revision===candidateGeneration)candidateInput.value=''}
+   };
    auditInput.onchange=async()=>{const selected=auditInput.files?.[0],revision=++receiptGeneration;if(!selected)return;const current=()=>revision===receiptGeneration&&root.contains(auditInput);
     try{
      if(selected.size<1||selected.size>800000)throw Error('视觉报告文件超限。');
      const raw=await selected.text();if(!current())return;
      const receipt=importOfficeVisualReceipt(raw,manifest);
      manifest=officeManifestWithReceipt(manifest,receipt);
+     if(receipt.source.target==='pptx'){candidateGeneration++;candidateInput.value='';candidateLabel.hidden=!receipt.trial.accepted;candidateStatus.textContent=receipt.trial.accepted?'可选择本地试修候选，仅核对文件身份，不会替换或上传。':'';}
      const pages=receipt.baseline.pages,risk=pages.filter(p=>p.blank||p.edgeRisk||p.backgroundRisk).length;
      auditStatus.textContent='已匹配 '+receipt.source.target.toUpperCase()+' 原件 SHA-256；报告 '+(receipt.baseline.complete?'覆盖 '+pages.length+' 页，'+risk+' 页需关注':'未完整覆盖页面')+'。'+(receipt.trial.accepted?'报告记录候选指标改善，候选文件本身未核验。':'')+' 报告来源未认证，仍需人工复核；下载清单已更新。';
     }catch(error){if(current())auditStatus.textContent='未导入：'+String(error?.message||'报告无效。')}finally{if(current())auditInput.value=''}
