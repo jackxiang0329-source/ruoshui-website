@@ -608,7 +608,7 @@ function renderPackageCatalog(){
 $('nativePackageImport').onchange=async()=>{
  const epoch=++packageGeneration,file=$('nativePackageImport').files?.[0];$('nativePackageImport').value='';if(!file)return;
  try{
-  if(file.size>PACKAGE_CATALOG_MAX_BYTES)throw Error('宏包目录超过 8 MiB。');
+  if(file.size>PACKAGE_CATALOG_MAX_BYTES)throw Error('宏包目录超过 32 MiB。');
   const r=parseNativePackageCatalog(new Uint8Array(await file.arrayBuffer()));if(epoch!==packageGeneration)return;
   packageCatalog=r;packageOffset=0;$('nativePackageQuery').value='';
   const select=$('nativePackageCategory');select.replaceChildren(new Option('全部',''));
@@ -1896,7 +1896,7 @@ $('forceCompile').onclick=()=>void compileProject(true);
 $('previewMode').value=matchMedia('(max-width: 800px), (pointer: coarse)').matches?'canvas':'native';
 editor=bindEditor({fileKey:()=>editing,source:$('source'),dependency:$('dependencyText'),mode:$('mode'),position:$('cursorPosition'),outlineList:$('outlineList'),query:$('findQuery'),replacement:$('replaceQuery'),findButton:$('findNext'),replaceButton:$('replaceAll'),snippet:$('snippetChoice'),insertButton:$('insertSnippet'),goLine:$('goLine'),goButton:$('goLineButton'),syntaxEnabled:$('syntaxEnabled'),syntaxPreview:$('syntaxPreview'),assistEnabled:$('assistEnabled'),assistList:$('assistList'),assistApply:$('assistApply'),assistClose:$('assistClose'),projectKeyButton:$('projectKeyButton'),projectRevision:()=>[editGeneration,packageGeneration,packageCatalog?.imageId||'',packageCatalog?.tlpdbSha256||''].join(':'),projectKeys:async(kind)=>{
  if(active||ioBusy||composingSource||composingChild)throw Error('请在空闲且完成输入后补全。');
- if(kind==='resource')return {paths:[...files.keys()].filter(path=>path!==editing),catalog:packageCatalog?.packages||[],truncated:false,skipped:0};
+ if(kind==='resource')return {paths:[...files.keys()].filter(path=>path!==editing),catalog:packageCatalog?.packages||[],resources:packageCatalog?.resources??null,truncated:false,skipped:0};
  const generation=editGeneration,child=editing,mode=$('mode').value;
  const {items,skipped}=await projectSources();
  if(active||ioBusy||generation!==editGeneration||child!==editing||mode!==$('mode').value)throw Error('工程已变化，请重新补全。');
