@@ -347,6 +347,32 @@ try:
             page.locator("#exportZip").click()
         with zipfile.ZipFile(restored_bib_zip.value.path()) as z:
             assert z.read("safe-edit.bib")==original_bib
+        # Structured new bibliography file: inspect actual ZIP bytes and undo.
+        page.locator("#bibAppendPath").evaluate("el=>el.closest('details').open=true")
+        page.locator("#bibAppendPath").fill("structured-new.bib")
+        page.locator("#bibAppendType").select_option("book")
+        page.locator("#bibAppendKey").fill("structuredProbe")
+        page.locator("#bibAppendAuthor").fill("Test Author")
+        page.locator("#bibAppendTitle").fill("中文数学出版")
+        page.locator("#bibAppendYear").fill("2026")
+        page.locator("#bibAppendPublisher").fill("Test Press")
+        page.locator("#bibAppendApply").click()
+        expect(page.locator("#projectIndexStatus")).to_contain_text("已新增 structuredProbe")
+        with page.expect_download() as new_bib_zip:
+            page.locator("#exportZip").click()
+        with zipfile.ZipFile(new_bib_zip.value.path()) as z:
+            structured=z.read("structured-new.bib")
+            assert b"@book{structuredProbe," in structured
+            assert "中文数学出版".encode("utf-8") in structured
+            assert z.read("safe-edit.bib")==original_bib
+        page.locator("#bibAppendApply").click()
+        expect(page.locator("#projectIndexStatus")).to_contain_text("文献键已存在")
+        page.locator("#historyUndo").click()
+        with page.expect_download() as undo_new_bib:
+            page.locator("#exportZip").click()
+        with zipfile.ZipFile(undo_new_bib.value.path()) as z:
+            assert "structured-new.bib" not in z.namelist()
+            assert z.read("safe-edit.bib")==original_bib
         page.locator("#extras").set_input_files({"name":"duplicate-probe.bib","mimeType":"text/plain","buffer":b"@book{probeKey,title={Another entry}}"})
         page.locator("#projectBibDuplicates").click()
         expect(page.locator("#projectIndexStatus")).to_contain_text("发现 1 个可能重复键")
