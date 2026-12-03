@@ -22,9 +22,11 @@ export async function prepareJointOffice(officeRaw,targets,trace,{signal,assertC
  if(files.length!==targets.length||files.some((f,i)=>f.target!==targets[i]))throw Error('联合成果缺少请求的 Office 格式。');
  return {files,manifest:evidence};
 }
-// Called only with the successfully compiled PDF delivery record; no global stale Office cache.
-export async function jointOfficeBundle(joint,{repairRounds=0,digest,assertCurrent=()=>{}}={}){
+// The caller provides a task-bound snapshot, never a global or unrelated Office cache.
+// Partial delivery explicitly records that no PDF was produced.
+export async function jointOfficeBundle(joint,{repairRounds=0,pdfStatus='produced',digest,assertCurrent=()=>{}}={}){
  assertCurrent();
+ if(!['produced','not-produced'].includes(pdfStatus))throw Error('联合出版 PDF 状态无效。');
  if(!joint||!Array.isArray(joint.files)||joint.files.length<1||joint.files.length>3||joint.manifest?.schema!=='rhmath-office-delivery-v1'||!Array.isArray(joint.manifest.artifacts)||joint.manifest.artifacts.length!==joint.files.length)throw Error('联合成果交付记录无效。');
  const seen=new Set(),entries={};let size=0;
  for(const f of joint.files){
@@ -35,7 +37,7 @@ export async function jointOfficeBundle(joint,{repairRounds=0,digest,assertCurre
   if(actual.sha256!==artifact.sha256||actual.bytes!==artifact.bytes)throw Error('联合 Office 成果摘要已变化。');
   seen.add(f.target);entries[f.name]=bytes;size+=bytes.length;
  }
- const report={...joint.manifest,jointPublication:{sameModelResponse:true,texRepairRounds:Number.isSafeInteger(repairRounds)&&repairRounds>=0&&repairRounds<=2?repairRounds:0,crossFormatConsistency:'not-verified',requiresReview:true}};
+ const report={...joint.manifest,jointPublication:{sameModelResponse:true,pdfStatus,partial:pdfStatus==='not-produced',texRepairRounds:Number.isSafeInteger(repairRounds)&&repairRounds>=0&&repairRounds<=2?repairRounds:0,crossFormatConsistency:'not-verified',requiresReview:true}};
  entries['office-delivery.json']=new TextEncoder().encode(JSON.stringify(report,null,2)+'\n');size+=entries['office-delivery.json'].length;
  assertCurrent();return {entries,size};
 }
