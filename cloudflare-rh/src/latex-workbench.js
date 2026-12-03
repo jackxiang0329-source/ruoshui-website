@@ -1207,7 +1207,8 @@ function clearLargeSyncSource(){
  largeSyncReadEpoch++;largeSyncOpened=null;$('nativeLargeSyncSource').value='';$('nativeLargeSyncSourceInfo').textContent='';$('nativeLargeSyncForward').disabled=true;
 }
 function resetLargeSync(){
- dropLargeExact('工程已变化，原生定位停止；如仍有任务，请在恢复面板释放。');
+ if(largeExactSession)dropLargeExact('工程已变化，原生定位停止；如仍有任务，请在恢复面板释放。');
+ else dropLargeExact();
  largeSyncEpoch++;largeSyncRaw=null;largeSyncSnapshot=null;largeSyncPoints=[];largeSyncPdf=null;largeSyncViewOpen=false;
  clearLargeSyncSource();largePdfView.close();$('nativeLargeSyncPanel').hidden=true;$('nativeLargeSyncPanel').open=false;
  $('nativeLargeSyncInfo').textContent='';$('nativeLargeSyncPath').replaceChildren();$('nativeLargeSyncPath').disabled=true;$('nativeLargeSyncRead').disabled=true;$('nativeLargeSyncDownload').disabled=true;
@@ -1232,7 +1233,7 @@ $('nativeLargeSyncRead').onclick=()=>void readLargeSyncSource($('nativeLargeSync
 $('nativeLargeSyncForward').onclick=()=>{
  if(!largeSyncOpened||!largeSyncSnapshot||!largeSyncViewOpen)return;
  const field=$('nativeLargeSyncSource'),source=largeSyncOpened,line=sourceLine(field.value,field.selectionStart);
- if(largeExactSession){const epoch=largeSyncReadEpoch;void queryLargeExact({direction:'forward',source,line},()=>largeSyncReadEpoch===epoch&&largeSyncOpened===source);return}
+ if(largeExactSession){const epoch=largeSyncReadEpoch;void queryLargeExact({direction:'forward',source,line},()=>largeSyncReadEpoch===epoch&&largeSyncOpened===source&&sourceLine(field.value,field.selectionStart)===line);return}
  largePdfView.forward(source,line);
 };
 $('nativeLargeSyncDownload').onclick=()=>{if(largeSyncRaw)download(largeSyncRaw,'rhmath-large.synctex','text/plain;charset=utf-8')};
@@ -1608,6 +1609,7 @@ async function runPrivateNativeLocked(chapterMode=false,largeMode=false){
  if(!/^[A-Za-z0-9_-]{32,128}$/.test(token)){status('请输入私有原生服务令牌。');return}
  if(!confirm(largeMode?'将所选完整大型 ZIP（包含已应用修改）上传至管理员配置的私有 HTTPS 服务，仅用于受信任稿件。独立结果不替换当前编辑器。继续？':chapterMode?'将完整工程的章节试编副本上传至管理员配置的私有 HTTPS 原生服务；仅适用于受信任稿件，且不会替换整书 PDF。请确认服务器及数据处理方式。继续？':'将完整工程上传至本站管理员配置的私有原生服务。仅适用于受信任稿件；请确认服务器及其数据处理方式。继续？'))return;
  const keepSync=largeMode&&$('nativeLargeKeepSync').checked;
+ if(largeMode)$('nativeLargeKeepSync').checked=false;
  if(chapterMode)resetChapterPreview();
  if(largeMode)resetLargeResult();
  ioBusy=true;setBusy(true);const jobId=crypto.randomUUID().replaceAll('-',''),stop=$('privateNativeCancel');
