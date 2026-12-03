@@ -8,6 +8,19 @@ export function aiEndpoint(raw){
  if(u.protocol!=='https:'||u.username||u.password||u.search||u.hash||!u.pathname.endsWith('/chat/completions'))throw Error('请输入 HTTPS 完整 Chat Completions 接口地址，不能包含账户、查询参数或片段。');
  return u.href;
 }
+const publicationStyles={
+ auto:'',
+ paper:'采用适合中文数学论文的 A4 版式、摘要、关键词、编号定理与证明、统一参考文献及交叉引用。',
+ book:'采用中文书稿版式，封面、目录、章节、定理、例题、习题与证明统一编号，优先 ctexbook；若工程已提供原版 ElegantBook 与完整依赖则可按要求使用，不冒充 Elegant。',
+ notes:'采用中文数学讲义版式，简明标题、目录、分层标题、例题与解析、定理和证明，保持字号及页边距舒适。',
+ exam:'采用正式数学试卷版式，题号、分值、题型、作答空间与解析分区清晰，避免题干和公式被截断。',
+ handout:'采用适合打印的简洁数学资料版式，清晰标题、分节、公式、表格和页码，控制色彩与留白。'
+};
+export function aiPublicationRequest(prompt,style='auto'){
+ if(typeof prompt!=='string'||!prompt.trim())throw Error('请输入任务描述。');
+ if(!Object.hasOwn(publicationStyles,style))throw Error('未知出版版式。');
+ return publicationStyles[style]?prompt+'\n\n出版版式要求：'+publicationStyles[style]:prompt;
+}
 export function aiMessages(prompt,materials=[],history=[],images=[]){
  if(typeof prompt!=='string'||!prompt.trim())throw Error('请输入任务描述。');
  const user=JSON.stringify({request:prompt,materials});
