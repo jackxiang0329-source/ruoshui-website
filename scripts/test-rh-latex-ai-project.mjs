@@ -886,3 +886,23 @@ const expandedScienceReport=await runUnifiedMath({config:{},prompt:'求初值问
 assert.equal(expandedScienceReport.records.length,3);
 assert.equal(summarizeToolReport(expandedScienceReport).numericConsistent,3);
 assert.equal(summarizeToolReport(expandedScienceReport).failed,0);
+
+/* 一次授权的自动出版：保留显式任务模式、人工确认及不计算要求。 */
+import {resolvePublicationAutomation} from '../cloudflare-rh/src/latex-ai-presets.js';
+const workflowCase={selection:'auto',mode:'publish',prompt:'生成专业数学讲义 PDF',enabled:true};
+assert.equal(resolveAiMode('auto','导出 Word',0),'publish');
+assert.equal(resolveAiMode('auto','生成 EPUB',0),'publish');
+assert.equal(resolveAiMode('auto','请把资料专业排版',1),'publish');
+assert.equal(resolveAiMode('auto','排版一下',1),'publish');
+assert.equal(resolveAiMode('auto','解释什么是 Word',0),'chat');
+assert.equal(resolveAiMode('auto','不要生成 Word',1),'chat');
+assert.deepEqual(resolvePublicationAutomation(workflowCase),{oneClick:true,repair:true,automatic:true,sourceOnly:false});
+assert.deepEqual(resolvePublicationAutomation({...workflowCase,mode:'chat'}),{oneClick:false,repair:false,automatic:false,sourceOnly:false});
+assert.equal(resolvePublicationAutomation({...workflowCase,enabled:false}).oneClick,false);
+assert.equal(resolvePublicationAutomation({...workflowCase,compile:false}).automatic,false);
+assert.equal(resolvePublicationAutomation({...workflowCase,selection:'publish'}).automatic,false);
+assert.equal(resolvePublicationAutomation({...workflowCase,selection:'publish',oneClick:true}).oneClick,true);
+assert.equal(resolvePublicationAutomation({...workflowCase,prompt:'生成PDF，但不要自动修复'}).repair,false);
+assert.equal(resolvePublicationAutomation({...workflowCase,prompt:'生成讲义，仅提供源码',oneClick:true,repair:true}).oneClick,false);
+assert.equal(resolvePublicationAutomation({...workflowCase,prompt:'先确认候选再编译'}).sourceOnly,true);
+assert.equal(resolvePublicationAutomation({...workflowCase,prompt:'不要自动编译'}).oneClick,false);
