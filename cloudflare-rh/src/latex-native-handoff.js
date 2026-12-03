@@ -718,6 +718,33 @@ export function parseNativePackageCatalog(bytes){
  packages.sort((a,b)=>a.name<b.name?-1:a.name>b.name?1:0);
  return {schema:1,release:'2026',scheme:'scheme-full',imageId:r.imageId,tlpdbSha256:r.tlpdbSha256,packages};
 }
+// Publication report is imported, never executed or treated as a signature.
+export const PUBLICATION_AUDIT_MAX_BYTES=4*MiB;
+export function parseNativePublicationAudit(bytes){
+ if(!(bytes instanceof Uint8Array)||bytes.length>PUBLICATION_AUDIT_MAX_BYTES)throw Error('PDF 出版预检报告超过 4 MiB。');
+ let r;try{r=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes))}catch{throw Error('PDF 出版预检 JSON 无效。')}
+ const count=(n,min,max)=>Number.isSafeInteger(n)&&n>=min&&n<=max;
+ if(!r||r.schema!==1||r.scope!=='pdf-publication-preflight'||typeof r.pdfSha256!=='string'||r.pdfSha256.length!==64||!/^[a-f0-9]{64}$/.test(r.pdfSha256)||!count(r.pages,1,10000)||r.expectedPages!==null&&!count(r.expectedPages,1,10000)||!Array.isArray(r.fonts)||r.fonts.length>4096||!count(r.markersChecked,0,64)||!Array.isArray(r.missingMarkerPositions)||r.missingMarkerPositions.length>r.markersChecked||typeof r.requireExplicitUnicodeMaps!=='boolean'||typeof r.passed!=='boolean'||!Array.isArray(r.blockers))throw Error('PDF 出版预检报告格式无效。');
+ const fonts=r.fonts.map(f=>{
+  if(!f||typeof f.name!=='string'||!f.name||f.name.length>512||/[\s\x00-\x1f\x7f]/u.test(f.name)||['embedded','subset','explicitUnicodeMap'].some(k=>typeof f[k]!=='boolean')||!count(f.object,0,Number.MAX_SAFE_INTEGER)||!count(f.generation,0,65535))throw Error('PDF 出版预检字体记录无效。');
+  return {name:f.name,embedded:f.embedded,subset:f.subset,explicitUnicodeMap:f.explicitUnicodeMap,object:f.object,generation:f.generation};
+ });
+ const missing=r.missingMarkerPositions;
+ if(missing.some((n,i)=>!count(n,1,r.markersChecked)||i>0&&n<=missing[i-1]))throw Error('PDF 出版预检文本标记位置无效。');
+ const withoutMaps=fonts.filter(f=>!f.explicitUnicodeMap).length,blockers=[];
+ if(r.expectedPages!==null&&r.pages!==r.expectedPages)blockers.push('page-count');
+ if(!fonts.length||fonts.some(f=>!f.embedded))blockers.push('font-embedding');
+ if(missing.length)blockers.push('text-markers');
+ if(r.requireExplicitUnicodeMaps&&withoutMaps)blockers.push('explicit-unicode-maps');
+ if(r.fontsWithoutExplicitUnicodeMap!==withoutMaps||r.blockers.length!==blockers.length||r.blockers.some((b,i)=>b!==blockers[i])||r.passed!==(blockers.length===0))throw Error('PDF 出版预检状态与证据矛盾。');
+ return {schema:1,scope:r.scope,pdfSha256:r.pdfSha256,pages:r.pages,expectedPages:r.expectedPages,fonts,fontsWithoutExplicitUnicodeMap:withoutMaps,markersChecked:r.markersChecked,missingMarkerPositions:[...missing],requireExplicitUnicodeMaps:r.requireExplicitUnicodeMaps,blockers,passed:r.passed};
+}
+export async function matchNativePublicationAudit(report,pdf,hash=digest){
+ if(!report||!(pdf instanceof Uint8Array)||pdf.length<100||pdf.length>64*MiB)throw Error('缺少有效的当前原生 PDF。');
+ if(await hash(pdf)!==report.pdfSha256)throw Error('出版预检报告与当前 PDF 的 SHA-256 不一致。');
+ return report;
+}
+
 export const PACKAGE_AUDIT_MAX_BYTES=1024*1024;
 const auditReasons=['missing','outside','nonregular','unreadable'];
 export function parseNativePackageFileAudit(bytes){
