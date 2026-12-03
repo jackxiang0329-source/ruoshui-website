@@ -2530,13 +2530,13 @@ async function offerPartialJointOffice(joint,{generation,signal,repairRounds}){
  const root=$('aiOfficeDownloads');const marker=document.createElement('span');marker.id='aiPartialJointMarker';marker.hidden=true;root.append(marker);
  for(const file of joint.files){
   const button=document.createElement('button');button.type='button';button.textContent='下载 '+file.target.toUpperCase();
-  button.onclick=()=>{if(generation!==editGeneration||!root.contains(button)){clearOfficeDelivery();return}download(partial.entries[file.name],file.name,file.type)};
+  button.onclick=()=>{if(!root.contains(button))return;if(generation!==editGeneration){clearOfficeDelivery();return}download(partial.entries[file.name],file.name,file.type)};
   root.append(button);
  }
  const report=document.createElement('button');report.type='button';report.textContent='下载部分交付清单';
- report.onclick=()=>{if(generation!==editGeneration||!root.contains(report)){clearOfficeDelivery();return}download(partial.entries['office-delivery.json'],'office-delivery.json','application/json')};root.append(report);
+ report.onclick=()=>{if(!root.contains(report))return;if(generation!==editGeneration){clearOfficeDelivery();return}download(partial.entries['office-delivery.json'],'office-delivery.json','application/json')};root.append(report);
  const bundle=document.createElement('button');bundle.type='button';bundle.textContent='下载已生成 Office（不含 PDF）';
- bundle.onclick=()=>{if(generation!==editGeneration||!root.contains(bundle)){clearOfficeDelivery();return}download(zipSync(partial.entries,{level:0}),'rhmath-office-partial.zip','application/zip')};root.append(bundle);
+ bundle.onclick=()=>{if(!root.contains(bundle))return;if(generation!==editGeneration){clearOfficeDelivery();return}download(zipSync(partial.entries,{level:0}),'rhmath-office-partial.zip','application/zip')};root.append(bundle);
  $('aiOfficeDelivery').hidden=false;
  $('aiOfficeInfo').textContent='本次联合任务未生成 PDF；已独立核验 '+joint.files.length+' 份原生 Office 文件的字节及摘要，可下载部分成果。清单明确标记 PDF 未生成；Office 内容、视觉及跨格式一致性仍需复核。';
 }
