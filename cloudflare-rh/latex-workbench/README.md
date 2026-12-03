@@ -848,3 +848,23 @@ python3 native_pdf_audit.py main.pdf --require-unicode-maps
 原生 worker 在生成有效 PDF 后，在既有离线隔离容器内调用固定 Poppler pdfinfo / pdffonts 命令，共享 12 秒检查预算，临时输出文件受原容器文件及磁盘资源限制，读取上限每项 1 MiB。Dockerfile 增加 Poppler 依赖；不运行用户提供的命令，不提取全文。可选 publicationPreflight 摘要写入原 schema 2 result.json，不新增 ZIP 成员、不扩大结果归档容量限制。记录 PDF SHA-256、页数、字体记录数、嵌入数、缺少显式 Unicode 映射数及字体嵌入状态。检查超时、工具不可用或无效输出均保留有效 PDF 并报告 unavailable；不因此改变编译成功状态、缓存策略或数学正确性结论。旧版无该字段的结果仍可读取。浏览器检查计数、状态，并在 readNativeResult 中使用当前 PDF 字节的 SHA-256 核验。普通和大型工程分别显示自动预检；清除管理员离线报告不删除同一 PDF 的自动摘要，工程失效时两种证据均清除。未验证 PDF/A、书稿全文内容、期望页数、指定文本、全部字形映射或出版版面。
 
 本轮本机 Python 文件与 Git blob 5929565d48a4acd1dce08f7ba16596e49bdfdad4、370cb361eacb2d2abe434b08a98c7f71544aa5f7 一致，7 组 unittest 全部通过（含原有 4 组及新增 3 组）。上一轮真实 XeLaTeX 2025/dev 中文六页书稿 PDF 实际运行自动预检，9/9 字体记录嵌入，3 个记录无显式 Unicode 映射，耗时约 0.033 秒（单次本机测量），SHA-256 与 PDF 一致；真实 PATH 缺失工具及无效 PDF 返回 unavailable。并非本轮完整 Docker worker 实编。实际回读 handoff 和 workbench，执行隔离 JS 协议/匹配检查及 2 个 HTML ID 检查共 20 项通过（ASCII 测试编解码、确定性摘要替身），JS 静态语法通过。已增加仓库真实 SHA-256 ZIP 测试、2026 兼容矩阵摘要核对、HTTPS 浏览器独立面板验收；完整 Node ZIP 测试、真实浏览器、完整 2026 容器及生产部署尚未通过验收。
+
+
+### 原生 SyncTeX 查询模式（管理员，非 HTTP）
+
+新增 native_sync_query.py 和原生 worker 的 --sync-query 模式：将已核验的原生结果 ZIP 作为 stdin，指定原工程摘要、主文件、PDF 引擎，进行单次正向或反向查询。复用 docker_args 的离线、只读、非 root、资源限额隔离，不把源码路径直接暴露给宿主或浏览器。管理员调用示例（在仓库 workbench 目录，替换实际镜像和工程摘要）：
+
+```python
+import subprocess, secrets
+from pathlib import Path
+from native_bridge import docker_args, resolve_image
+image = resolve_image("rhmath-native-2026")
+args = docker_args(image, "rhmath-sync-" + secrets.token_hex(8), "xelatex", "book/main.tex")
+args += ["--sync-query", "--sync-project-sha256", "<已核对的64位工程SHA-256>",
+         "--sync-source", "book/chapters/one.tex", "--sync-line", "3"]
+print(subprocess.check_output(args, input=Path("result.zip").read_bytes(), timeout=90).decode())
+```
+
+反向查询改为 --sync-page 1 --sync-x 173.0112 --sync-y 146.719803（示例坐标，仅用于说明格式，实际使用正向返回的页码坐标或已验证的 PDF 页面坐标）。输入 ZIP 上限 124 MiB，SyncTeX 压缩 16 MiB、解压 24 MiB，最多 20000 输入标签、4 个同源别名、256 个定位命中；单次固定工具命令 10 秒，输出读取限 1 MiB，容器原有文件/磁盘及内存限制不变。只允许依赖记录与 SyncTeX 中均出现的 ASCII 工程相对路径，识别跨页动态 Input 标签，拒绝多工程根、冲突标签、越界路径、传统 DVI 模式和错误摘要。查询不需要恢复原始源码，实际文件仅在隔离临时目录写入 PDF/SyncTeX，返回 JSON 不包含绝对输入路径或 CLI 原始正文。工程摘要与结果清单匹配不是来源签名，也不重新证明原始源码；须先核验原始结果 ZIP。libsynctex 自身可能返回邻近匹配，本模式不保证任意行、列或任意页面坐标均有精确匹配。当前未开放 HTTP 查询及网页调用，网页仍为现有近似定位。
+
+本机实际复制并用 git hash-object 核对模块 blob 95088cfd1b1b7f300679642ca44f28f4531dfad2、测试 blob 9d25d4981ff04c0b80bac39372ac5b5d5e6931b3，py_compile 通过，5 组 unittest 全部通过（0.849 秒）。实际 XeLaTeX 2025/dev 在原有 p 读取/写入策略和禁用 shell escape 下生成两页 PDF；删除原始源码目录后，实际 native_sync_query.py 使用结果 ZIP 和原生 synctex view/edit 完成两章第 3 行至对应页面再返回原路径与第 3 行的往返，报告 PDF SHA-256 匹配，临时文件清理通过。测试 ZIP 使用合成的 2026 版本声明与工程摘要，不是 2026 容器真实构建。2026 CI 新增真实 worker 编译结果 ZIP 与两个独立原生查询容器往返验收，尚未执行成功。未完成公网/私有 HTTPS 在线查询接口、真实浏览器坐标联动、生产部署。
