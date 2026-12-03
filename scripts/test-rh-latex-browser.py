@@ -326,6 +326,27 @@ try:
         expect(page.locator("#dependencyText")).to_be_focused()
         page.locator("#saveDependency").click()
         expect(page.locator("#dependencyEditor")).to_be_hidden()
+        # Edit one literal field, preserving BOM, CRLF and untouched fields.
+        original_bib="\ufeff% keep comment\r\n@book{safeEdit,\r\n title={Old title},\r\n year=2026,\r\n note={Keep {nested} value}\r\n}\r\n".encode("utf-8")
+        page.locator("#extras").set_input_files({"name":"safe-edit.bib","mimeType":"text/plain","buffer":original_bib})
+        page.locator("#projectQuery").fill("safeEdit")
+        page.locator("#projectBibSearch").click()
+        expect(page.locator("#projectIndexStatus")).to_contain_text("匹配 1 条")
+        page.locator("#projectResults").get_by_role("button",name="选择编辑 safeEdit",exact=True).click()
+        expect(page.locator("#bibEditValue")).to_be_focused()
+        page.locator("#bibEditField").select_option("title")
+        page.locator("#bibEditValue").fill("新文献题名")
+        page.locator("#bibEditApply").click()
+        expect(page.locator("#projectIndexStatus")).to_contain_text("已精确修改文献字段")
+        with page.expect_download() as edited_bib_zip:
+            page.locator("#exportZip").click()
+        with zipfile.ZipFile(edited_bib_zip.value.path()) as z:
+            assert z.read("safe-edit.bib")==original_bib.replace(b"Old title","新文献题名".encode("utf-8"))
+        page.locator("#historyUndo").click()
+        with page.expect_download() as restored_bib_zip:
+            page.locator("#exportZip").click()
+        with zipfile.ZipFile(restored_bib_zip.value.path()) as z:
+            assert z.read("safe-edit.bib")==original_bib
         page.locator("#extras").set_input_files({"name":"duplicate-probe.bib","mimeType":"text/plain","buffer":b"@book{probeKey,title={Another entry}}"})
         page.locator("#projectBibDuplicates").click()
         expect(page.locator("#projectIndexStatus")).to_contain_text("发现 1 个可能重复键")
