@@ -203,3 +203,16 @@ const fpInput={prompt:'任务',materials:[{path:'a.txt',content:'甲'}],images:[
 assert.equal(await bookInputFingerprint(fpInput),await bookInputFingerprint(fpInput));
 assert.notEqual(await bookInputFingerprint(fpInput),await bookInputFingerprint({...fpInput,materials:[{path:'a.txt',content:'乙'}]}));
 console.log('RHMath in-session checkpoint and resume regression passed.');
+
+import {handoffUrl,handoffNonce,handoffPacket,readHandoffPacket,isHandoffSignal,validateHandoffText} from '../src/services/rhmathHandoff.mjs';
+const nonce='a'.repeat(32),other='b'.repeat(32);
+assert.equal(handoffNonce(new URL(handoffUrl(nonce)).hash),nonce);
+assert.equal(handoffNonce('#chat-handoff='+nonce+'&x=1'),null);
+assert.equal(readHandoffPacket(handoffPacket(nonce,'中文 $x^2$'),nonce),'中文 $x^2$');
+assert.throws(()=>readHandoffPacket(handoffPacket(nonce,'正文'),other));
+assert.throws(()=>readHandoffPacket({...handoffPacket(nonce,'正文'),key:'not allowed'},nonce));
+assert.throws(()=>validateHandoffText('中'.repeat(32001)));
+assert.throws(()=>validateHandoffText(' '));
+assert.equal(isHandoffSignal({kind:'rhmath:ready',version:1,nonce},'rhmath:ready',nonce),true);
+assert.equal(isHandoffSignal({kind:'rhmath:ready',version:1,nonce:other},'rhmath:ready',nonce),false);
+console.log('RHMath chat-demo handoff packet validation passed.');

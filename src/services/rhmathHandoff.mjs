@@ -1,0 +1,32 @@
+// One-way, opt-in handoff from the existing chat application. No API keys or history.
+export const CHAT_ORIGIN='https://sqrs.pages.dev';
+export const RHMATH_ORIGIN='https://rhmath.pages.dev';
+export const RHMATH_HANDOFF_LIMIT=96000;
+export const validHandoffNonce=v=>typeof v==='string'&&/^[a-f0-9]{32}$/.test(v);
+export function handoffUrl(nonce){
+ if(!validHandoffNonce(nonce))throw Error('无效交接标识。');
+ return RHMATH_ORIGIN+'/latex.html#chat-handoff='+nonce;
+}
+export function handoffNonce(hash){
+ const m=/^#chat-handoff=([a-f0-9]{32})$/.exec(hash);
+ return m?.[1]??null;
+}
+export function validateHandoffText(value){
+ if(typeof value!=='string'||!value.trim())throw Error('没有可交接的正文。');
+ if(value.length>RHMATH_HANDOFF_LIMIT)throw Error('正文超过96 KB交接上限，请下载后按章节导入。');
+ // Count UTF-8 bytes without a browser API dependency.
+ let size=0;for(const c of value){const n=c.codePointAt(0);size+=n<=127?1:n<=2047?2:n<=65535?3:4}
+ if(size>RHMATH_HANDOFF_LIMIT)throw Error('正文超过96 KB交接上限，请下载后按章节导入。');
+ return value;
+}
+export function handoffPacket(nonce,text){
+ if(!validHandoffNonce(nonce))throw Error('无效交接标识。');
+ return {kind:'rhmath:document',version:1,nonce,text:validateHandoffText(text)};
+}
+export function readHandoffPacket(value,nonce){
+ if(!value||typeof value!=='object'||value.kind!=='rhmath:document'||value.version!==1||!validHandoffNonce(nonce)||value.nonce!==nonce||Object.keys(value).some(k=>!['kind','version','nonce','text'].includes(k)))throw Error('无效或不匹配的交接数据。');
+ return validateHandoffText(value.text);
+}
+export function isHandoffSignal(value,kind,nonce){
+ return !!value&&typeof value==='object'&&value.kind===kind&&value.version===1&&validHandoffNonce(nonce)&&value.nonce===nonce;
+}

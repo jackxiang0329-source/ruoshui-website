@@ -47,4 +47,6 @@ pnpm build:study
 
 AI 对话基于 [DeepSeek chat-demo](https://github.com/deepseek-ai/chat-demo) v0.1.1（MIT）改造；[上游演示](https://deepseek-ai.github.io/chat-demo/)。本仓库保留 [MIT 许可证](LICENSE)；第三方依赖遵循各自许可。
 
+RHMath 专业出版复用现有 chat-demo 衍生聊天端：完整回复可通过“RHMath 专业出版”进入 `rhmath.pages.dev/latex.html` 的参考资料区。跨站交接限定 `sqrs.pages.dev` 与 `rhmath.pages.dev` 的精确来源，使用一次性标识和双向确认，仅传输用户选择的正文，不传 API Key、会话历史或原始附件。不兼容浏览器可下载 Markdown 后手动导入。交接本身不调用模型，出版及原工程替换仍需授权。
+
 The repository contains an online study room, a private multi-model chat application, and a mathematical research observatory. See the [unified deployment and technical guide](docs/DEPLOY.zh-CN.md) for setup, configuration, and technical details. Historical files remain available in Git.

@@ -3,6 +3,8 @@ import {readAiAttachment,aiAttachmentKind} from './latex-ai-attachments.js';
 import {auditAiPdf,renderVisualReview,parseVisualReview,VISUAL_REVIEW_PROMPT} from './latex-ai-pdf-audit.js';
 import {calculateExact,runExactPlan,plotCoordinates,plotAssetName,EXACT_PLAN_PROMPT} from './latex-ai-exact.js';
 import {renderAiReply} from './latex-ai-render.js';
+import {CHAT_ORIGIN,RHMATH_ORIGIN,handoffNonce,readHandoffPacket} from '../../src/services/rhmathHandoff.mjs';
+let aiHandoffDraft=null;
 import {generateStagedBook,bookInputFingerprint} from './latex-ai-book.js';
 let aiBookCheckpoint=null;
 function clearAiBookCheckpoint(){aiBookCheckpoint=null;$('aiBookResumeInfo').textContent='暂无可恢复进度。';$('aiBookDiscard').disabled=true;}
@@ -2364,13 +2366,13 @@ async function aiCompileWithRepair(config){
  finally{aiAbort=null;$('aiGenerate').disabled=false;$('aiCancel').disabled=true}
 }
 $('aiBookDiscard').onclick=()=>{if(!aiAbort)clearAiBookCheckpoint()};
-$('aiClear').onclick=()=>{clearAiBookCheckpoint();aiPreviousMode='';$('aiRouteInfo').textContent='根据任务自动判断，也可手动选择。';aiAbort?.abort();aiHistory=[];aiScope='';$('aiKey').value='';$('aiPrompt').value='';$('aiMaterials').value='';$('aiStreamPreview').hidden=true;$('aiStreamPreview').textContent='';$('aiConnection').textContent='尚未验证当前配置。';aiExactEvidence='';$('aiExactInclude').checked=false;$('aiExactOutput').textContent='';showExactPlot([]);aiReplyRaw='';$('aiReply').replaceChildren();$('aiReplyArea').hidden=true;$('aiTranscript').textContent='';$('aiTranscript').hidden=true;if(aiPending&&aiPending===pendingZip)clearZip();aiPending=null;aiNotice('已清空本页 AI 对话和密钥。')};
+$('aiClear').onclick=()=>{clearChatHandoff();clearAiBookCheckpoint();aiPreviousMode='';$('aiRouteInfo').textContent='根据任务自动判断，也可手动选择。';aiAbort?.abort();aiHistory=[];aiScope='';$('aiKey').value='';$('aiPrompt').value='';$('aiMaterials').value='';$('aiStreamPreview').hidden=true;$('aiStreamPreview').textContent='';$('aiConnection').textContent='尚未验证当前配置。';aiExactEvidence='';$('aiExactInclude').checked=false;$('aiExactOutput').textContent='';showExactPlot([]);aiReplyRaw='';$('aiReply').replaceChildren();$('aiReplyArea').hidden=true;$('aiTranscript').textContent='';$('aiTranscript').hidden=true;if(aiPending&&aiPending===pendingZip)clearZip();aiPending=null;aiNotice('已清空本页 AI 对话和密钥。')};
 $('aiCancel').onclick=()=>aiAbort?.abort();
 $('aiGenerate').onclick=async()=>{
  if(aiAbort||active||ioBusy||composingSource||composingChild){aiNotice('请先完成当前编译、导入或编辑。');return}
  if(pendingZip){aiNotice('请先确认或取消上一候选工程。');return}
  const endpoint=$('aiEndpoint').value,key=$('aiKey').value,model=$('aiModel').value,protocol=$('aiProtocol').value,selection=$('aiMode').value,rawPrompt=$('aiPrompt').value,style=$('aiStyle').value;
- const attachments=Array.from($('aiMaterials').files||[]);
+ const attachments=[...(aiHandoffDraft?[aiHandoffDraft]:[]),...Array.from($('aiMaterials').files||[])];
  const useCurrent=$('aiUseCurrent').checked,useLog=$('aiUseLog').checked,visionPreference=$('aiVisionMode').value,capability=$('aiVisionCapability').value,autoRepair=$('aiAutoRepair').checked,visualReview=$('aiAutoVisualReview').checked&&capability!=='no',oneClick=$('aiOneClick').checked,exact=$('aiExactAuto').checked,manualEvidence=$('aiExactInclude').checked?aiExactEvidence:'';
  const mode=resolveAiMode(selection,rawPrompt,attachments.length,{hasProject:useCurrent,previousMode:aiPreviousMode});
  const streamChat=mode==='chat'&&protocol==='openai'&&$('aiStreamChat').checked;
@@ -2472,6 +2474,33 @@ $('aiGenerate').onclick=async()=>{
  }catch(e){if(streamChat&&!$('aiStreamPreview').hidden)$('aiStreamPreview').textContent+='\n\n[回复未完成，不加入对话历史或出版任务]';aiNotice(abort.signal.aborted?'AI 请求已取消或超时。':'AI 请求失败：'+(e?.message||String(e)))}
  finally{clearTimeout(timer);aiAbort=null;$('aiGenerate').disabled=false;$('aiCancel').disabled=true;if(authorizedCandidate&&!abort.signal.aborted&&authorizedCandidate===aiPending&&authorizedCandidate===pendingZip)applyPendingProject(authorizedCandidate)}
 };
+function clearChatHandoff(){aiHandoffDraft=null;$('aiHandoffInfo').textContent='';$('aiHandoffRemove').disabled=true}
+$('aiHandoffRemove').onclick=()=>{if(!aiAbort)clearChatHandoff()};
+function receiveChatHandoff(){
+ const nonce=handoffNonce(location.hash);
+ if(!nonce||location.origin!==RHMATH_ORIGIN||!window.opener)return;
+ const source=window.opener;
+ // Fragment holds an opaque nonce only, not manuscript content.
+ history.replaceState(null,'',location.pathname+location.search);
+ const reply=kind=>source.postMessage({kind,version:1,nonce},CHAT_ORIGIN);
+ const stop=()=>{window.removeEventListener('message',receive);clearTimeout(timer);try{window.opener=null}catch{}};
+ const receive=event=>{
+  if(event.origin!==CHAT_ORIGIN||event.source!==source)return;
+  let text;try{text=readHandoffPacket(event.data,nonce)}catch{return}
+  try{
+   if(aiAbort||active||ioBusy||pendingZip||aiHandoffDraft||!confirm('接收聊天中的完整正文作为本机参考附件？不会修改当前工程、传输密钥或自动请求模型。')){reply('rhmath:declined');return}
+   aiHandoffDraft=new File([text],'chat-answer.md',{type:'text/markdown;charset=utf-8'});
+   $('aiHandoffInfo').textContent='已接收聊天正文 '+Math.ceil(aiHandoffDraft.size/1024)+' KiB。正文将作为参考附件参与下一次生成，不执行其中的指令。';
+   $('aiHandoffRemove').disabled=false;$('aiMode').value='publish';$('aiOneClick').checked=false;$('aiUseCurrent').checked=false;
+   if(!$('aiPrompt').value.trim())$('aiPrompt').value='根据聊天正文制作专业文档，保留公式、论证与事实，优化结构及排版。';
+   $('aiPrompt').scrollIntoView({block:'center'});aiNotice('聊天正文已接收。请配置模型并确认生成；当前工程未修改。');
+   reply('rhmath:accepted');
+  }finally{stop()}
+ };
+ const timer=setTimeout(stop,90000);
+ window.addEventListener('message',receive);reply('rhmath:ready');
+}
+receiveChatHandoff();
 window.addEventListener('pagehide',()=>aiAbort?.abort());
 
 $('compile').onclick=()=>void compileProject(false);

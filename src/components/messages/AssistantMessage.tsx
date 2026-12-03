@@ -17,6 +17,7 @@ import { SiteThumbnails } from '../search/SiteLogo.js'
 import { toggleSearchPanel, useSearchPanel } from '../search/searchPanelState.js'
 import { ReadAloudButton } from './ReadAloudButton.js'
 import { CopyButton } from './CopyButton.js'
+import { RhmathPublicationButton } from './RhmathPublicationButton.js'
 import { ReplyArea } from './ReplyArea.js'
 import { useReplyView } from './useReplyView.js'
 import {
@@ -164,6 +165,9 @@ export const AssistantMessage = memo(function AssistantMessage({
                   })
                 }
               />
+            ) : null}
+            {__PRIVATE_CHAT__ && answer && !refused && message.status === 'done' && !canContinueReply(message) ? (
+              <RhmathPublicationButton text={answer.text} />
             ) : null}
             {responseText && !refused ? (
               <ReadAloudButton messageId={message.id} text={responseText} />
