@@ -550,6 +550,34 @@ export async function submitPrivateNativeOnce(request,signal,archive,expected,op
   return retryPrivateNative(request,'status',signal,{...options,recoverSubmit:true});
  }
 }
+const syncSource=p=>typeof p==='string'&&p.length<=512&&!/[^A-Za-z0-9_./-]/.test(p)&&p.split('/').every(s=>s&&s!=='.'&&s!=='..'&&!s.endsWith('.'));
+const syncInteger=(v,max)=>Number.isSafeInteger(v)&&v>=1&&v<=max;
+const syncCoordinate=v=>typeof v==='number'&&Number.isFinite(v)&&v>=0&&v<=20000;
+const syncHash=v=>typeof v==='string'&&v.length===64&&/^[a-f0-9]{64}$/.test(v);
+export async function privateReadySyncQuery(origin,fetcher,token,jobId,expected,query,signal){
+ if(!privateNativeOrigin(origin)||typeof token!=='string'||token.length<32||token.length>128||/[^A-Za-z0-9_-]/.test(token)||typeof jobId!=='string'||jobId.length!==32||!/^[a-f0-9]{32}$/.test(jobId)||!nativeMainPath(expected?.main)||!['pdflatex','xelatex','lualatex'].includes(expected.engine)||!syncHash(expected.projectSha256)||!syncHash(expected.pdfSha256)||!Array.isArray(expected.paths)||expected.paths.length>4096||!expected.paths.includes(expected.main)||!expected.paths.every(syncSource))throw Error('原生定位快照身份无效。');
+ const paths=new Set(expected.paths);
+ let request={main:expected.main,engine:expected.engine,projectSha256:expected.projectSha256,direction:query?.direction};
+ if(query?.direction==='forward'&&syncSource(query.source)&&paths.has(query.source)&&syncInteger(query.line,1000000))Object.assign(request,{source:query.source,line:query.line});
+ else if(query?.direction==='reverse'&&syncInteger(query.page,10000)&&syncCoordinate(query.x)&&syncCoordinate(query.y))Object.assign(request,{page:query.page,x:query.x,y:query.y});
+ else throw Error('原生定位查询参数无效。');
+ const response=await fetcher(origin+'/rhmath-private-native/sync-query',{method:'POST',headers:{Authorization:'Bearer '+token,'X-RHMath-Job':jobId,'Content-Type':'application/json'},body:JSON.stringify(request),signal,cache:'no-store',credentials:'omit',redirect:'error'});
+ if(!response.ok)throw new PrivateNativeHttpError(response.status,'原生定位 HTTP '+response.status);
+ const size=response.headers.get('Content-Length')||'';
+ if(!/^application\/json(?:;|$)/i.test(response.headers.get('Content-Type')||'')||!/^[0-9]{1,5}$/.test(size)||Number(size)<1||Number(size)>65536||!response.body)throw Error('原生定位响应格式或容量无效。');
+ const out=new Uint8Array(Number(size)),reader=response.body.getReader();let offset=0;
+ try{for(;;){const part=await reader.read();if(part.done)break;if(offset+part.value.length>out.length){await reader.cancel();throw Error('原生定位响应超限。')}out.set(part.value,offset);offset+=part.value.length}}finally{reader.releaseLock()}
+ if(offset!==out.length)throw Error('原生定位响应长度不一致。');
+ const report=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(out));
+ if(!report||report.schema!==1||report.scope!=='native-synctex-cli-query'||report.projectSha256!==expected.projectSha256||report.pdfSha256!==expected.pdfSha256||report.main!==expected.main||report.engine!==expected.engine||report.direction!==request.direction||!syncInteger(report.pages,10000)||request.direction==='reverse'&&request.page>report.pages||!Array.isArray(report.hits)||report.hits.length>256)throw Error('原生定位响应与编译快照不一致。');
+ const hits=report.hits.map(hit=>{
+  if(request.direction==='forward'&&hit&&syncInteger(hit.page,report.pages)&&syncCoordinate(hit.x)&&syncCoordinate(hit.y))return {page:hit.page,x:hit.x,y:hit.y};
+  if(request.direction==='reverse'&&hit&&paths.has(hit.source)&&syncInteger(hit.line,1000000))return {source:hit.source,line:hit.line};
+  throw Error('原生定位命中超出编译快照范围。');
+ });
+ return {direction:report.direction,pages:report.pages,hits};
+}
+
 export async function privateNativeRequest(origin,fetcher,token,jobId,action,signal,archive,expected,identity=null){
  if(!privateNativeOrigin(origin)||!/^[A-Za-z0-9_-]{32,128}$/.test(token)||!/^[a-f0-9]{32}$/.test(jobId)||!['submit','status','result','cancel','release'].includes(action))throw Error('私有原生服务请求无效。');
  const headers={'Authorization':'Bearer '+token,'X-RHMath-Job':jobId};
