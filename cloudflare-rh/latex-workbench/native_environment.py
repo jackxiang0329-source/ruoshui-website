@@ -32,13 +32,13 @@ def native_font_catalog(image):
                        stderr=subprocess.DEVNULL, timeout=20, check=False)
 
 
-def native_package_catalog(image):
+def native_package_catalog(image, resources=False):
     name = "rhmath-package-catalog-" + secrets.token_hex(12)
     command = docker_args(image, name, "xelatex", "main.tex")
-    command[-6:] = ["--package-catalog"]
+    command[-6:] = ["--resource-catalog" if resources else "--package-catalog"]
     try:
         raw = subprocess.check_output(command, stdin=subprocess.DEVNULL, timeout=300)
-        if len(raw) > 8 * 1024 * 1024:
+        if len(raw) > (32 if resources else 8) * 1024 * 1024:
             raise ValueError("Oversized native package catalog")
         report = json.loads(raw)
         if (not isinstance(report, dict) or report.get("schema") != 1
@@ -46,6 +46,11 @@ def native_package_catalog(image):
                 or not isinstance(report.get("packages"), list)
                 or not 1 <= len(report["packages"]) <= 32768):
             raise ValueError("Invalid native package catalog")
+        if resources:
+            if not isinstance(report.get("resources"), list) or len(report["resources"]) > 65536:
+                raise ValueError("Invalid resource catalog")
+            if report.get("tlpdbSha256") != native_environment_lock(image).get("tlpdbSha256"):
+                raise ValueError("Resource catalog environment mismatch")
         return {**report, "imageId": image}
     finally:
         subprocess.run(["docker", "rm", "-f", name], stdout=subprocess.DEVNULL,
@@ -121,6 +126,7 @@ def main():
     mode.add_argument("--verify", type=Path, help="Verify an existing reviewed environment lock")
     mode.add_argument("--fonts", action="store_true", help="Export installed font catalog")
     mode.add_argument("--packages", action="store_true", help="Export installed package catalog")
+    mode.add_argument("--resources", action="store_true", help="Export package catalog with registered runtime resource files")
     mode.add_argument("--audit-package", action="append", metavar="PACKAGE", help="Audit selected installed distribution runfiles")
     args = parser.parse_args()
     image = resolve_image(args.image)
@@ -132,8 +138,8 @@ def main():
         print(json.dumps(report, ensure_ascii=False, indent=2, sort_keys=True))
         if any(row["status"] != "present" or row["otherRunfiles"] for row in report["packages"]):
             raise SystemExit(2)
-    elif args.packages:
-        print(json.dumps(native_package_catalog(image), ensure_ascii=False, separators=(",", ":")))
+    elif args.packages or args.resources:
+        print(json.dumps(native_package_catalog(image, resources=args.resources), ensure_ascii=False, separators=(",", ":")))
     elif args.fonts:
         print(json.dumps(native_font_catalog(image), ensure_ascii=False, indent=2, sort_keys=True))
     else:
