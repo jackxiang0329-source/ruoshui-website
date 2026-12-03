@@ -23,6 +23,7 @@ from native_bridge import (MAX_INPUT, MAX_OUTPUT, ENGINES, MAIN, IMAGE, JOB_ID,
                            resolve_image, verify_native_environment)
 
 from native_upload import Upload, UploadConflict, CHUNK, SHA256
+from native_sync_gateway import run_sync_query, query_options, MAX_QUERY
 
 PREFIX = "/rhmath-private-native/"
 TTL = 600
@@ -57,6 +58,9 @@ class PrivateServer(ThreadingHTTPServer):
         self.quarantined = False
         self.stopping = False
         self.worker_thread = None
+        self.query_worker = run_sync_query
+        self.query_done = threading.Event()
+        self.query_done.set()
         super().__init__(("127.0.0.1", port), Handler)
 
     def process_request(self, request, address):
@@ -79,7 +83,7 @@ class PrivateServer(ThreadingHTTPServer):
         # Caller owns lock. Never expire a running container.
         if self.upload and self.upload.expired():
             self.upload = None
-        if self.current and self.current.phase != "active" and self.current.expires <= time.monotonic():
+        if self.current and self.current.phase != "active" and self.query_done.is_set() and self.current.expires <= time.monotonic():
             self.current = None
 
     def service_actions(self):
@@ -97,6 +101,8 @@ class PrivateServer(ThreadingHTTPServer):
             thread.join(timeout=850)
             if thread.is_alive():
                 raise RuntimeError("Worker cleanup not confirmed; administrator inspection required")
+        if not self.query_done.wait(timeout=115):
+            raise RuntimeError("SyncTeX query cleanup not confirmed; administrator inspection required")
 
     def execute(self, job, engine, main, body):
         phase, result = "failed", None
@@ -152,7 +158,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path != PREFIX + "health" or self.single("Host") != self.server.host:
             return self.reply(404, {"error": "not found"})
-        return self.reply(200, {"protocol": 1, "mode": "private-operator", "release": "2026", "chunkUpload": 1, "chunkLimit": CHUNK, "archiveLimit": MAX_INPUT})
+        return self.reply(200, {"protocol": 1, "mode": "private-operator", "release": "2026", "chunkUpload": 1, "chunkLimit": CHUNK, "archiveLimit": MAX_INPUT, "readySyncQuery": 1})
 
     def do_POST(self):
         s = self.server
@@ -172,7 +178,7 @@ class Handler(BaseHTTPRequestHandler):
                 else:
                     response = (200, {"schema": 1, "instance": s.cache_instance, "imageId": s.image})
             return self.reply(*response)
-        if action not in ("submit", "status", "result", "cancel", "release",
+        if action not in ("submit", "status", "result", "cancel", "release", "sync-query",
                           "upload-start", "upload-chunk", "upload-status", "upload-commit", "upload-abort"):
             return self.reply(404, {"error": "not found"})
         job_id = self.single("X-RHMath-Job") or ""
@@ -182,6 +188,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.upload_action(action, job_id)
         if action == "submit":
             return self.submit(job_id)
+        if action == "sync-query":
+            return self.sync_query(job_id)
         if self.headers.get_all("Content-Length") not in (None, ["0"]):
             return self.reply(400, {"error": "unexpected body"})
         with s.lock:
@@ -198,14 +206,64 @@ class Handler(BaseHTTPRequestHandler):
                 else:
                     response = (409, {"status": job.phase})
             elif action == "release":
-                if job.phase == "active":
-                    response = (409, {"error": "job active"})
+                if job.phase == "active" or not s.query_done.is_set():
+                    response = (409, {"error": "job or query active"})
                 else:
                     s.current = None
                     response = (200, {"status": "released"})
             else:
                 response = (200, job.result) if job.phase == "ready" else (409, {"status": job.phase})
         return self.reply(*response, mime="application/zip" if isinstance(response[1], bytes) else "application/json")
+
+    def sync_query(self, job_id):
+        s = self.server
+        length = self.single("Content-Length") or ""
+        if (self.single("Content-Type") != "application/json"
+                or not re.fullmatch(r"[0-9]{1,4}", length)
+                or not 1 <= int(length) <= MAX_QUERY):
+            return self.reply(400, {"error": "invalid query body"})
+        try:
+            raw = self.rfile.read(int(length))
+            if len(raw) != int(length):
+                return self.reply(408, {"error": "query interrupted"})
+            def unique(pairs):
+                obj = dict(pairs)
+                if len(obj) != len(pairs):
+                    raise ValueError("duplicate query field")
+                return obj
+            request = json.loads(raw.decode("utf-8", "strict"), object_pairs_hook=unique)
+            query_options(request)
+        except (ValueError, TypeError, RecursionError):
+            return self.reply(400, {"error": "invalid query"})
+        except (OSError, TimeoutError):
+            return self.reply(408, {"error": "query interrupted"})
+        with s.lock:
+            s.prune()
+            job = s.current
+            if s.stopping or s.quarantined:
+                denied = (503, {"error": "service unavailable"})
+            elif job is None or job.id != job_id:
+                denied = (404, {"error": "job not found"})
+            elif job.phase != "ready" or not s.query_done.is_set():
+                denied = (409, {"error": "query requires an idle ready job"})
+            else:
+                denied = None
+                s.query_done.clear()
+        if denied:
+            return self.reply(*denied)
+        try:
+            response = (200, s.query_worker(s.image, job.result, request))
+        except CleanupFailed:
+            with s.lock:
+                s.quarantined = True
+            response = (503, {"error": "query container cleanup unconfirmed"})
+        except Exception:
+            response = (422, {"error": "native query unavailable"})
+        finally:
+            with s.lock:
+                # Do not extend the original result TTL.
+                s.query_done.set()
+        return self.reply(*response)
 
     def upload_action(self, action, job_id):
         s = self.server
