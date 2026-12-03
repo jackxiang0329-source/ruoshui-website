@@ -1,7 +1,8 @@
 """Administrator-only experiment. No network API; no persisted build state.
 
 Run in the existing disposable native container, with trusted manuscripts.
-Three independent workspaces are used, not a new security boundary.
+A fresh baseline and independent workspaces for each paired trial are used,
+not a new security boundary.
 """
 import hashlib
 import io
@@ -103,7 +104,13 @@ def benchmark_summary(pairs):
                         "elapsedMsSaved": clean["timing"]["elapsedMs"] - warm["timing"]["elapsedMs"],
                         "texPassesSaved": clean["texPasses"] - warm["texPasses"],
                         "comparisonPassed": all(pair["checks"].values()),
-                        "blockers": [key for key, passed in pair["checks"].items() if not passed]})
+                        "blockers": [key for key, passed in pair["checks"].items() if not passed],
+                        "evidence": {kind: {
+                            "projectSha256": pair[kind]["projectSha256"],
+                            "pdfTextSha256": pair[kind]["pdfTextSha256"],
+                            "seedSha256": pair[kind]["seedSha256"],
+                            "raster": pair["visual"][kind]}
+                            for kind in ("warm", "clean")}})
     return checks, {
         "trials": len(samples), "samples": samples,
         "medianWarmMs": median(s["warmMs"] for s in samples),
