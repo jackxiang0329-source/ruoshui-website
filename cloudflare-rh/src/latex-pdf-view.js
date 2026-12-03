@@ -70,5 +70,11 @@ export function createPdfView({root,canvas,prev,next,pageInfo,pageInput,pageButt
   if(!doc||doc.numPages!==pages||validPage(point?.page,doc.numPages)===null||!Number.isFinite(point.x)||!Number.isFinite(point.y)||typeof point.path!=='string'||!Number.isSafeInteger(point.line))return false;
   navigation.invalidateJump();pending=null;match=null;marker={...point,native:true};page=point.page;void render();return true;
  }
- return {open,close,forward,place};
+ // A pending remote hit must not overwrite a later page or zoom choice.
+ function capture(){
+  if(!doc||root.hidden)return null;
+  const g=generation,r=renderGeneration,current=doc;
+  return ()=>g===generation&&r===renderGeneration&&doc===current&&!root.hidden;
+ }
+ return {open,close,forward,place,capture};
 }
