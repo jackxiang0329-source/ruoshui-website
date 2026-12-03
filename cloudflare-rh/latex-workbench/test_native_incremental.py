@@ -14,7 +14,7 @@ def trial(order, warm_ms, cold_ms, warm_passes=2, cold_passes=2):
                 "texPasses": passes}
     return {"order": order, "warm": result(warm_ms, warm_passes),
             "clean": result(cold_ms, cold_passes),
-            "visual": {"clean": {"pages": 19, "sha256": "d" * 64}},
+            "visual": {kind: {"pages": 19, "sha256": "d" * 64} for kind in ("warm", "clean")},
             "checks": {"sameEditedInput": True, "sameExtractedText": True,
                        "sameSelectedAux": True, "sameRaster": True,
                        "observedTeXPasses": True}}
@@ -36,6 +36,8 @@ class IncrementalBenchmarkTests(unittest.TestCase):
         self.assertEqual(report["fewerPassTrials"], 1)
         self.assertEqual([s["elapsedMsSaved"] for s in report["samples"]], [200, -200, 0])
         self.assertEqual(report["samples"][1]["order"], ["clean", "warm"])
+        self.assertEqual(report["samples"][0]["evidence"]["warm"], report["samples"][0]["evidence"]["clean"])
+        self.assertEqual(report["samples"][0]["evidence"]["clean"]["raster"]["pages"], 19)
 
     def test_single_pair_and_failed_pair(self):
         pair = trial(["warm", "clean"], 800, 700)
