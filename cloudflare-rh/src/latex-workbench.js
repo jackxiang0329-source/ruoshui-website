@@ -516,10 +516,17 @@ function renderMissingReview(prefix,deps,identity=null){
  root.replaceChildren();button.disabled=true;button.onclick=null;panel.hidden=!deps?.missing?.length;
  if(panel.hidden){panel.open=false;info.textContent='';return}
  const review=nativeMissingPackageReview(deps,packageCatalog);
+ const auditByPackage=new Map(matchNativePackageFileAudit(packageFileAudit,packageCatalog).rows.map(row=>[row.name,row]));
+
  const states={matched:'已匹配安装数据库指纹。',unavailable:'编译结果未提供可用安装数据库。','catalog-required':'请导入本次编译对应的已安装宏包目录。','different-database':'已导入目录与编译时数据库指纹不同，不提出修复候选。'};
  info.textContent=(states[review.status]||'')+' 日志缺失 '+deps.missing.length+' 项，已登记单一修复候选 '+review.repairCandidates.length+' 个；不代表文件一定损坏。';
  const labels={'project-path':'检查工程路径或附件','no-evidence':'未提供归属记录','unmapped':'安装数据库无同名记录','ambiguous':'归属不唯一或已截断','catalog-required':'需要同数据库目录','catalog-conflict':'目录与记录不一致','not-individual':'不是可独立修复的宏包','registered-candidate':'已登记修复候选（仍须人工核查）'};
- for(const row of review.rows){const li=document.createElement('li');li.textContent=row.file+'：'+labels[row.status]+(row.packages.length?' · '+row.packages.map(p=>p.name+' r'+p.revision).join('、'):'');root.append(li)}
+ for(const row of review.rows){
+  const li=document.createElement('li'),audit=row.status==='registered-candidate'?auditByPackage.get(row.packages[0].name):null;
+  li.textContent=row.file+'：'+labels[row.status]+(row.packages.length?' · '+row.packages.map(p=>p.name+' r'+p.revision).join('、'):'');
+  if(audit)li.textContent+='；目录对应的离线文件审计：'+({present:'发行树文件存在且可读',issues:'发现文件问题',uncovered:'未完整覆盖'})[audit.coverage]+'（不证明本次编译使用该镜像）。';
+  root.append(li);
+ }
  if(!review.rows.length)for(const file of deps.missing){const li=document.createElement('li');li.textContent=file+'：无法核验宏包归属';root.append(li)}
  button.disabled=false;
  button.onclick=()=>download(JSON.stringify({schema:1,mode:'manual-review-only',...(identity?{project:identity}:{}),tlpdbSha256:deps.packageInventory?.tlpdbSha256??null,catalogStatus:review.status,missing:[...deps.missing],rows:review.rows,repairCandidates:review.repairCandidates,executed:false},null,2),prefix==='nativeLargeMissingReview'?'rhmath-large-missing-package-review.json':'rhmath-missing-package-review.json','application/json');
@@ -540,7 +547,7 @@ function renderPackageFileAudit(){
  for(const row of match.rows){
   const item=document.createElement('li');
   item.textContent=row.name+' r'+row.revision+'：'+({present:'发行树运行文件存在且可读',issues:'存在文件问题',uncovered:'未完整覆盖'})[row.coverage]+' · '+row.present+'/'+row.distributionRunfiles+' 个发行树运行文件'+(row.otherRunfiles?'；发行树外未覆盖 '+row.otherRunfiles+' 个':'')+'；'+Object.entries(row.problems).filter(([,n])=>n).map(([k,n])=>reasonLabels[k]+' '+n).join('、');
-  if(row.examples.length){
+  if(row.examples.length||row.omitted){
    const examples=document.createElement('ul');
    for(const example of row.examples){const li=document.createElement('li');li.textContent=reasonLabels[example.reason]+'：'+example.path;examples.append(li)}
    if(row.omitted){const li=document.createElement('li');li.textContent='另有 '+row.omitted+' 个问题未列出。';examples.append(li)}
@@ -569,7 +576,9 @@ function renderPackageCatalog(){
   $('nativePackagePage').textContent='';$('nativePackagePrev').disabled=true;$('nativePackageNext').disabled=true;$('nativePackageDiffInfo').textContent='尚无比较基准。';return;
  }
  const r=searchNativePackages(packageCatalog,$('nativePackageQuery').value,$('nativePackageCategory').value,packageOffset);
- for(const row of r.rows){const li=document.createElement('li');li.textContent=row.name+' · r'+row.revision+' · '+row.category;$('nativePackageRows').append(li)}
+ const audited=new Map(matchNativePackageFileAudit(packageFileAudit,packageCatalog).rows.map(row=>[row.name,row.coverage]));
+ const auditLabels={present:'离线文件检查通过',issues:'离线文件检查有问题',uncovered:'离线文件检查未完整覆盖'};
+ for(const row of r.rows){const li=document.createElement('li');li.textContent=row.name+' · r'+row.revision+' · '+row.category+(audited.has(row.name)?' · '+auditLabels[audited.get(row.name)]:'');$('nativePackageRows').append(li)}
  $('nativePackagePage').textContent=r.total?'显示 '+(packageOffset+1)+'–'+(packageOffset+r.rows.length)+' / '+r.total+' 项':'无匹配宏包';
  $('nativePackagePrev').disabled=packageOffset===0;$('nativePackageNext').disabled=packageOffset+100>=r.total;
  if(!packageBaseline){$('nativePackageDiffInfo').textContent='尚无比较基准。';return}
