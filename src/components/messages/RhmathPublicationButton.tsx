@@ -1,18 +1,23 @@
 import { useEffect, useRef, useState } from 'react'
 import { Button } from '../base/Button.js'
-import { CHAT_ORIGIN, RHMATH_ORIGIN, handoffPacket, handoffUrl, isHandoffSignal } from '../../services/rhmathHandoff.mjs'
+import { CHAT_ORIGIN, RHMATH_ORIGIN, handoffPacket, handoffTaskPacket, handoffUrl, isHandoffSignal } from '../../services/rhmathHandoff.mjs'
 
-/** Only the explicitly chosen final reply is transferred. No credentials, attachments or entire session. */
-export function RhmathPublicationButton({ text }: { text: string }) {
+/** Only the explicitly chosen reply or task text is transferred. No credentials, attachments or entire session. */
+export function RhmathPublicationButton({ text, intent = 'reference' }: { text: string; intent?: 'reference' | 'task' }) {
+  const task = intent === 'task'
   const [status, setStatus] = useState('')
   const [busy, setBusy] = useState(false)
   const cleanup = useRef<(() => void) | null>(null)
-  useEffect(() => () => cleanup.current?.(), [text])
+  useEffect(() => {
+    setBusy(false)
+    setStatus('')
+    return () => cleanup.current?.()
+  }, [text, intent])
   const download = () => {
     const url = URL.createObjectURL(new Blob([text], { type: 'text/markdown;charset=utf-8' }))
     const link = document.createElement('a')
     link.href = url
-    link.download = 'chat-answer.md'
+    link.download = task ? 'publication-task.md' : 'chat-answer.md'
     link.click()
     window.setTimeout(() => URL.revokeObjectURL(url), 30000)
   }
@@ -27,12 +32,12 @@ export function RhmathPublicationButton({ text }: { text: string }) {
     let packet: ReturnType<typeof handoffPacket>
     try {
       nonce = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('')
-      packet = handoffPacket(nonce, text)
+      packet = task ? handoffTaskPacket(nonce, text) : handoffPacket(nonce, text)
     } catch (cause) {
       setStatus(cause instanceof Error ? cause.message : '无法准备交接。')
       return
     }
-    if (!window.confirm('将本条完整回答发送到 RHMath 出版工作台？不会发送 API Key、其他聊天或原始附件，也不会自动调用模型。')) return
+    if (!window.confirm(task ? '将这条需求直接交给 RHMath 出版工作台？仅发送需求文字，不发送 API Key、聊天历史或附件，不在聊天端调用模型。' : '将本条完整回答发送到 RHMath 出版工作台？不会发送 API Key、其他聊天或原始附件，也不会自动调用模型。')) return
     const child = window.open(handoffUrl(nonce), '_blank')
     if (!child) {
       setStatus('新窗口被阻止，请下载正文后导入。')
@@ -56,7 +61,7 @@ export function RhmathPublicationButton({ text }: { text: string }) {
         sent = true
         child.postMessage(packet, RHMATH_ORIGIN)
       } else if (sent && isHandoffSignal(event.data, 'rhmath:accepted', nonce)) {
-        finish('正文已进入 RHMath 参考资料；请在工作台确认生成。')
+        finish(task ? '出版需求已进入 RHMath 输入框；请确认生成。' : '正文已进入 RHMath 参考资料；请在工作台确认生成。')
       } else if (isHandoffSignal(event.data, 'rhmath:declined', nonce)) {
         finish('工作台未接收正文，可下载后手动导入。')
       }
@@ -68,7 +73,7 @@ export function RhmathPublicationButton({ text }: { text: string }) {
   }
   return (
     <>
-      <Button size="s" variant="outlined" disabled={busy} onClick={start}>RHMath 专业出版</Button>
+      <Button size="s" variant="outlined" disabled={busy} onClick={start}>{task ? '直接出版需求' : 'RHMath 专业出版'}</Button>
       {status ? (
         <span role="status" style={{ fontSize: 12, maxWidth: '100%', overflowWrap: 'anywhere' }}>
           {status}{' '}
