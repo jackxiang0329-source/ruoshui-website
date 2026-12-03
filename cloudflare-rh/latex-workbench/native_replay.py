@@ -53,6 +53,20 @@ def summarize_result(raw, digest, main, engine, lock, spec):
         if status not in ("compiled", "review", "failed", "timeout") or type(code) is not int:
             raise ValueError("Invalid replay status")
         success = status in ("compiled", "review")
+        prefix = main.rpartition("/")[0]
+        prefix = prefix + "/" if prefix else ""
+        planned = [{"tool": row["tool"], "output": prefix + Path(row["source"]).stem +
+                    ("-1.mps" if row["tool"] == "metapost" else ".pdf")} for row in spec["graphics"]]
+        actual = meta.get("graphicsPrebuild")
+        if (not isinstance(actual, list) or actual != planned[:len(actual)]
+                or success and actual != planned):
+            raise ValueError("Replay graphics evidence mismatch")
+        if status == "compiled" and (
+                spec["minted"] and meta.get("mintedVerified") is not True
+                or spec["glossaries"] and meta.get("glossariesVerified") is not True
+                or spec["index"] != "makeindex" and meta.get("xindyVerified") is not True
+                or engine == "latex-dvips" and meta.get("classicPipelineVerified") is not True):
+            raise ValueError("Replay auxiliary build evidence incomplete")
         pdf = archive.read("main.pdf") if "main.pdf" in names else None
         if success:
             if code != 0 or not pdf or meta.get("pdfBytes") != len(pdf) or not pdf.startswith(b"%PDF-") or b"%%EOF" not in pdf[-2048:]:
