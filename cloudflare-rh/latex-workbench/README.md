@@ -1066,3 +1066,7 @@ python3 native_distribution_audit.py --image rhmath-native-2026 > distribution-a
 本机另以原创中文 CTeX+BibLaTeX/Biber 样例验证普通引用和 nocite 通配符两版，每版实际 XeLaTeX 三次、Biber 一次，均生成一页 PDF；使用 TeX Live 2025/dev/Debian，非 2026 完整发行版。文献库含 alpha、manual、unused，正文 cite alpha 与故意缺失的 missing，另 nocite manual。普通版 Biber 输出 alpha、manual 两条，并报告 missing 缺失；通配版输出全部三条。两版最终 LaTeX 日志均保留故意设置的 missing 未定义引用警告。对同一源码输入执行实际远端静态审计函数，普通版统计未发现定义 1、未发现引用 1、观察到定义与引用 2；通配版统计未发现定义 1、未发现引用 0、观察到定义与引用 2、未确定 1。与本次受控编译的关键行为一致，不证明任意文档语义一致，未进行 PDF 逐页视觉检查或完整 Node 构建。
 
 浏览器 CI 47039042341 与 Pages CI 47039042374 均 failure；未完成真实浏览器、TeX Live 2026 原生全量验收或生产部署。
+
+### PDF 出版质检模块归并
+
+原 `native_visual.py` 及 `test_native_visual.py` 的实现和全部测试分别归入 `native_pdf_audit.py`、`test_native_pdf_audit.py`。历史记录中的旧路径指归并前版本，仍可通过 Git 历史追溯。固定 72 DPI 逐页像素摘要与 Poppler 字体、文本、页数预检保持独立判据；两者均不能替代出版级人工校样。Docker 原生镜像与 CI 已改用归并后的入口，未删除历史实编证据 JSON。

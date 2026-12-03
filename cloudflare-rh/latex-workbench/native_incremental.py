@@ -16,7 +16,7 @@ import zipfile
 
 from native_job import unpack_project, read_build_spec, compile_job, job_environment, read_regular, project_fingerprint
 from native_seed import eligible_changes, seed_from_result, seed_fingerprint, check_experiment_evidence, prefix_seed
-from native_visual import raster_pages, compare_pages
+from native_pdf_audit import raster_pages, compare_pages
 from native_resume import permitted_sources, inspect_tree
 
 MIB = 1024 * 1024

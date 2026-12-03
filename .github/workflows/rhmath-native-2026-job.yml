@@ -21,8 +21,6 @@ on:
       - 'cloudflare-rh/latex-workbench/native_incremental.py'
       - 'cloudflare-rh/latex-workbench/native_resume.py'
       - 'cloudflare-rh/latex-workbench/test_native_resume.py'
-      - 'cloudflare-rh/latex-workbench/native_visual.py'
-      - 'cloudflare-rh/latex-workbench/test_native_visual.py'
       - 'cloudflare-rh/latex-workbench/test_native_seed.py'
       - 'cloudflare-rh/latex-workbench/test_native_incremental.py'
       - 'cloudflare-rh/latex-workbench/test_native_evidence.py'
@@ -85,8 +83,6 @@ jobs:
         run: python3 -m unittest discover -s cloudflare-rh/latex-workbench -p test_native_seed.py -v
       - name: Incremental evidence and change admission tests
         run: python3 -m unittest discover -s cloudflare-rh/latex-workbench -p test_native_evidence.py -v
-      - name: Streaming visual comparison policy tests
-        run: python3 -m unittest discover -s cloudflare-rh/latex-workbench -p test_native_visual.py -v
       - name: Trusted-local HTTP bridge policy tests
         run: python3 -m unittest discover -s cloudflare-rh/latex-workbench -p test_native_bridge.py -v
       - name: Bounded chunk upload policy tests
