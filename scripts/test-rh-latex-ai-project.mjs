@@ -485,3 +485,33 @@ assert.throws(()=>ommlToLatex(formulaRoot(arg('eqArr',arg('e',mr('x&=1')),arg('e
 assert.equal(ommlToLatex(formulaRoot(arg('acc',arg('accPr',pr('chr','⃗')),arg('e',mr('v'))))),'\\vec{v}');
 assert.equal(ommlToLatex(formulaRoot(arg('r',arg('rPr',pr('sty','p')),mathNode('t',[],'d')))),'\\mathrm{d}');
 assert.throws(()=>ommlToLatex(formulaRoot(mr('^'))));
+
+
+assert.equal(needsMathTools('整理这份资料',['求矩阵的行列式']),true);
+assert.equal(needsMathTools('', ['\\frac{1}{2}+\\frac{1}{3}']),true);
+assert.equal(needsMathTools('', ['普通商务材料']),false);
+assert.equal(needsMathTools('', [],1),true);
+assert.equal(needsMathTools('仅排版，不改内容',['求积分'],1),false);
+assert.equal(needsMathTools('不要解题',['矩阵'],1),false);
+assert.equal(needsMathTools('不要调用工具，解释积分',['积分'],1),false);
+assert.equal(needsMathTools('只回答这道题',['求导']),true);
+assert.equal(needsMathTools('分析材料',['求特征值']),true);
+const engineCases=[
+ [{op:'rational',operator:'add',a:'1/2',b:'1/3'},r=>r==='5/6'],
+ [{op:'expand',expression:'(x+1)^2'},r=>r.coefficients.join(',')==='1,2,1'],
+ [{op:'differentiate',expression:'x^3'},r=>r.coefficients.join(',')==='0,0,3'],
+ [{op:'integrate',coefficients:['0','2']},r=>r.coefficients.join(',')==='0,0,1'],
+ [{op:'evaluate',expression:'x^2+1',x:'3'},r=>r==='10'],
+ [{op:'definite_integral',expression:'x^2',lower:'0',upper:'1'},r=>r==='1/3'],
+ [{op:'sample',expression:'x^2',lower:'0',upper:'1',samples:3},r=>r.points[1].join(',')==='1/2,1/4'],
+ [{op:'determinant',matrix:[['1','2'],['3','4']]},r=>r==='-2'],
+ [{op:'inverse',matrix:[['2']]},r=>r.inverse[0][0]==='1/2'],
+ [{op:'rank',matrix:[['1','2'],['2','4']]},r=>r.rank===1],
+ [{op:'rref',matrix:[['1','2'],['2','4']]},r=>r.rref[1].join(',')==='0,0'],
+ [{op:'solve',matrix:[['2']],rhs:['4']},r=>r.particular[0]==='2']
+];
+for(const [task,check] of engineCases){
+ const plan=parseUnifiedPlan(JSON.stringify({tasks:[{tool:'exact',task}]}),{exact:true});
+ assert.equal(check(calculateExact(plan[0].task).result),true);
+}
+for(const task of [{op:'evaluate',expression:'x'},{op:'solve',matrix:[['1']]},{op:'expand'},{op:'sample',expression:'x',coefficients:['0','1'],lower:'0',upper:'1'},{op:'rational',a:'1',b:'2'}])assert.throws(()=>parseUnifiedPlan(JSON.stringify({tasks:[{tool:'exact',task}]}),{exact:true}));

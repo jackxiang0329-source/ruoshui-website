@@ -11,7 +11,7 @@ import {auditAiPdf,renderVisualReview,parseVisualReview,VISUAL_REVIEW_PROMPT} fr
 import {calculateExact,runExactPlan,plotCoordinates,plotAssetName,analyzeExperimentCsv,autoAnalyzeExperimentCsv,experimentPlotCoordinates} from './latex-ai-exact.js';
 import {renderAiReply} from './latex-ai-render.js';
 import {requestSymbolic,decodeScientificPlot} from './latex-ai-symbolic.js';
-import {needsMathTools,runUnifiedMath} from './latex-ai-tools.js';
+import {allowsSmartMath,needsMathTools,runUnifiedMath} from './latex-ai-tools.js';
 import {CHAT_ORIGIN,RHMATH_ORIGIN,handoffNonce,readHandoffPacket} from '../../src/services/rhmathHandoff.mjs';
 let aiHandoffDraft=null;
 import {generateStagedBook,bookInputFingerprint} from './latex-ai-book.js';
@@ -2536,7 +2536,9 @@ $('aiGenerate').onclick=async()=>{
  const stagedBook=mode==='publish'&&$('aiStagedBook').checked;
  const persistBook=stagedBook&&$('aiBookPersist').checked;
  const resumeBook=stagedBook&&!!aiBookCheckpoint;
- const exact=forceExact||(!stagedBook&&$('aiSmartCompute').checked&&needsMathTools(rawPrompt));
+ const smartMath=!stagedBook&&$('aiSmartCompute').checked&&allowsSmartMath(rawPrompt);
+ let exact=forceExact||(smartMath&&needsMathTools(rawPrompt));
+ const potentialMath=smartMath&&attachments.length>0;
  const abort=new AbortController();aiAbort=abort;$('aiGenerate').disabled=true;$('aiCancel').disabled=false;
  const timer=setTimeout(()=>abort.abort(),stagedBook?720000:180000);
  let authorizedCandidate=null;
@@ -2565,11 +2567,11 @@ $('aiGenerate').onclick=async()=>{
   if(resumeBook&&helperPotential)throw Error('恢复分章时独立视觉识别可能改变输入；请清除旧进度重新生成，或改用同一份已转录的文字资料。');
   const assertHelperCurrent=()=>{if(generation!==editGeneration||$('aiVisionHelper').checked!==helperEnabled||$('aiVisionEndpoint').value!==helperConfig.endpoint||$('aiVisionKey').value!==helperConfig.key||$('aiVisionModel').value!==helperConfig.model||$('aiVisionProtocol').value!==helperConfig.protocol||$('aiEndpoint').value!==endpoint||$('aiKey').value!==key||$('aiModel').value!==model||$('aiProtocol').value!==protocol)throw Error('识别期间工程或模型配置发生变化。')};
   $('aiRouteInfo').textContent=(selection==='auto'?'自动判断：':'手动选择：')+(mode==='publish'?'生成 / 修改文档与 PDF':'普通对话 / 数理问答')+'。';
-  if(!confirm('本次任务：'+(mode==='publish'?'文档出版':'普通对话')+'。将任务、对话上下文及选定资料发送到 '+new URL(target).origin+'？'+(helperPotential?' 图片与需要识别的PDF页将仅发送到独立视觉服务 '+new URL(helperTarget).origin+'（最多8张，一次额外API请求）；转录文字将发送到主模型，原图不发送给主模型。':attachmentPolicies.some(p=>p!=='text')?'根据识别设置可能发送 PDF 页面图像及图片。':'')+(mode==='publish'&&oneClick?' 本次授权还包括：候选工程验证后直接替换当前工程并编译，不再二次确认；请先导出重要原稿。':'')+(mode==='publish'&&autoRepair?' 确认导入并自动编译后，最多再发送两次当前文本工程及错误日志，可能产生额外 API 费用。':'')+(mode==='publish'&&visualReview?' 编译成功后向同一模型发送最多6页PDF图像进行视觉抽查（额外一次请求）。':'')+(stagedBook?(resumeBook?' 若资料与设置完全一致，将恢复已有分章进度；否则停止并要求明确清除旧进度。':' 分阶段生成最多7次模型请求（1次规划及2–6章），会重复发送选定资料，可能显著增加费用。仅全部章节验证后才生成候选。'):'')+(exact||casAuto||scienceAuto?' 将额外请求一次统一计算规划，最多8项；'+(exact?'本机精确计算已启用。':'')+(casAuto||scienceAuto?'最多4项计算参数将发送同源私有计算服务。':'')+'计算记录将返回主模型。':'')+(autoCsv&&attachments.some(f=>/\.csv$/i.test(f.name))?' CSV 将在本机自动统计，并发送计算记录；请求拟合且仅有两列完整数值时按列顺序计算，其他情况不猜测列关系。':'')+(experimentEvidence?' 将发送已选实验统计记录及拟合数据。':'')+(manualEvidence?' 将发送本机计算记录。':'')+(persistBook?' 本机数据库将保存模型生成的章节正文与校验摘要，可能含敏感内容；不另存密钥、原附件或聊天历史。记录保留到明确清除。':'')+' 请确认你有权传输这些资料。')){taskEnd('cancelled','未授权发送资料。');return}
+  if(!confirm('本次任务：'+(mode==='publish'?'文档出版':'普通对话')+'。将任务、对话上下文及选定资料发送到 '+new URL(target).origin+'？'+(helperPotential?' 图片与需要识别的PDF页将仅发送到独立视觉服务 '+new URL(helperTarget).origin+'（最多8张，一次额外API请求）；转录文字将发送到主模型，原图不发送给主模型。':attachmentPolicies.some(p=>p!=='text')?'根据识别设置可能发送 PDF 页面图像及图片。':'')+(mode==='publish'&&oneClick?' 本次授权还包括：候选工程验证后直接替换当前工程并编译，不再二次确认；请先导出重要原稿。':'')+(mode==='publish'&&autoRepair?' 确认导入并自动编译后，最多再发送两次当前文本工程及错误日志，可能产生额外 API 费用。':'')+(mode==='publish'&&visualReview?' 编译成功后向同一模型发送最多6页PDF图像进行视觉抽查（额外一次请求）。':'')+(stagedBook?(resumeBook?' 若资料与设置完全一致，将恢复已有分章进度；否则停止并要求明确清除旧进度。':' 分阶段生成最多7次模型请求（1次规划及2–6章），会重复发送选定资料，可能显著增加费用。仅全部章节验证后才生成候选。'):'')+(exact||potentialMath||casAuto||scienceAuto?' 如需计算，最多额外请求一次统一计算规划，最多8项；'+(exact?'本机精确计算已启用。':potentialMath?'根据附件文字或视觉资料判断是否调用本机精确计算。':'')+(casAuto||scienceAuto?'最多4项计算参数将发送同源私有计算服务。':'')+'计算记录将返回主模型。':'')+(autoCsv&&attachments.some(f=>/\.csv$/i.test(f.name))?' CSV 将在本机自动统计，并发送计算记录；请求拟合且仅有两列完整数值时按列顺序计算，其他情况不猜测列关系。':'')+(experimentEvidence?' 将发送已选实验统计记录及拟合数据。':'')+(manualEvidence?' 将发送本机计算记录。':'')+(persistBook?' 本机数据库将保存模型生成的章节正文与校验摘要，可能含敏感内容；不另存密钥、原附件或聊天历史。记录保留到明确清除。':'')+' 请确认你有权传输这些资料。')){taskEnd('cancelled','未授权发送资料。');return}
   const generation=editGeneration,child=editing,main=useCurrent?mainName():null;
   if(persistBook){const stored=await loadStoredBook();abort.signal.throwIfAborted();if((stored?.revision??null)!==aiBookRevision)throw Error('本机已有未载入或更新的分章进度，请先载入或清除，避免覆盖。')}
   taskStep('extract','本机提取及可选视觉转录');
-  const materials=[],existing=[],images=[],autoCsvPlots=[],autoCsvReports=[];
+  const materials=[],existing=[],images=[],autoCsvPlots=[],autoCsvReports=[],mathAttachmentTexts=[];
   if(attachments.length>100)throw Error('参考附件数量超过 100 个。');
   let size=0;
   const add=(path,content)=>{size+=enc.encode(content).length;if(size>AI_INPUT_LIMIT)throw Error('资料超过 120 KB；请减少选材。');materials.push({path,content})};
@@ -2587,6 +2589,7 @@ $('aiGenerate').onclick=async()=>{
    const policy=attachmentPolicies[i];
    const material=await readAiAttachment(file,{vision:policy==='visual',autoVision:policy==='auto',remainingImages:AI_MAX_IMAGES-images.length,signal:abort.signal});
    add('参考附件/'+file.name,material.text);images.push(...material.images);
+   if(potentialMath)mathAttachmentTexts.push(material.text);
    if(autoCsv&&/\.csv$/i.test(file.name)&&autoCsvReports.length<4){
     let record;try{record=autoAnalyzeExperimentCsv(material.text,prompt)}catch(e){record={status:'not computed',reason:e.message}}
     autoCsvReports.push({file:file.name,record});
@@ -2601,10 +2604,12 @@ $('aiGenerate').onclick=async()=>{
    aiNotice('正在由独立视觉模型转录 '+images.length+' 张图像…');
    const result=await transcribeVisionImages({config:helperConfig,images,signal:abort.signal,assertCurrent:assertHelperCurrent});
    add('独立视觉转录记录（未经人工核验）',JSON.stringify(result));
+   if(potentialMath)mathAttachmentTexts.push(...result.pages.map(p=>p.text));
    $('aiVisionReport').textContent=JSON.stringify(result,null,2);
    if(result.needsReview)aiNotice('视觉转录含无法辨认的内容，出版时必须明确标记待核对。');
    images.length=0;
   }
+  if(potentialMath&&!exact)exact=needsMathTools(rawPrompt,mathAttachmentTexts,images.length);
   if(autoCsvReports.length)$('aiExperimentOutput').textContent=JSON.stringify(autoCsvReports,null,2);
   const plotRecords=[...autoCsvPlots];
   $('aiScientificPlots').replaceChildren();

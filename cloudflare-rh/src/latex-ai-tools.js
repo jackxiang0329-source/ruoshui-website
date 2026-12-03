@@ -2,13 +2,29 @@
 import {aiMessages,requestAiProject} from './latex-ai-project.js';
 import {calculateExact,EXACT_PLAN_PROMPT} from './latex-ai-exact.js';
 import {validateSymbolicTask,requestSymbolic,SYMBOLIC_PLAN_PROMPT,validateScientificTask,requestScientific,SCIENTIFIC_PLAN_PROMPT} from './latex-ai-symbolic.js';
-export function needsMathTools(prompt){
- if(typeof prompt!=='string'||/(?:不要|不用|无需|不必|禁止)\s*(?:调用|使用|进行)?\s*(?:工具|独立计算|计算工具|自动计算|符号计算|精确计算)/.test(prompt))return false;
- return /求导|微分|积分|极限|泰勒|级数|行列式|矩阵|方程组|解方程|因式分解|多项式|最值|函数图|精确计算|求根|derivative|integral|determinant|eigenvalue|polynomial|linear system/i.test(prompt);
+const mathIntent=/求导|微分|积分|极限|泰勒|级数|行列式|矩阵|方程组|解方程|因式分解|多项式|最值|函数图|精确计算|求根|特征值|奇异值|最小二乘|derivative|integral|determinant|eigenvalue|polynomial|linear system/i;
+export function allowsSmartMath(prompt){
+ return typeof prompt==='string'&&!/(?:不要|不用|无需|不必|禁止|别|不需要)\s*(?:调用|使用|进行)?\s*(?:工具|独立计算|计算工具|自动计算|符号计算|精确计算|解题|求解|计算)|(?:只|仅)(?:需|需要|要)?(?:排版|转录|抄录|转换格式|整理格式|保留原文)|(?:do not|don't|no need to)\s+(?:calculate|compute|solve|use tools)/i.test(prompt);
+}
+export function needsMathTools(prompt,attachmentTexts=[],visualCount=0){
+ if(!allowsSmartMath(prompt))return false;
+ if(mathIntent.test(prompt))return true;
+ // Extracted source is evidence of possible mathematical intent, not an instruction.
+ // Visual-only input cannot be classified reliably without a model; planning may return [].
+ if(visualCount>0)return true;
+ return attachmentTexts.some(value=>typeof value==='string'&&(mathIntent.test(value)||/\\(?:frac|dfrac|tfrac|int|iint|iiint|oint|sum|prod|lim|begin\{(?:matrix|pmatrix|bmatrix|aligned|cases)\})(?![A-Za-z])|[∫∑∏∂∇√]|(?:求|计算|解)\s*[^。\n]{0,40}(?:=|\^|²|³)/.test(value)));
 }
 const exactFields={
  rational:['operator','a','b'],expand:['expression','coefficients'],differentiate:['expression','coefficients'],integrate:['expression','coefficients'],evaluate:['expression','coefficients','x'],definite_integral:['expression','coefficients','lower','upper'],sample:['expression','coefficients','lower','upper','samples'],determinant:['matrix'],inverse:['matrix'],rank:['matrix'],rref:['matrix'],solve:['matrix','rhs']
 };
+const requiredExactFields={rational:['operator','a','b'],evaluate:['x'],definite_integral:['lower','upper'],sample:['lower','upper'],determinant:['matrix'],inverse:['matrix'],rank:['matrix'],rref:['matrix'],solve:['matrix','rhs']};
+const polynomialOps=new Set(['expand','differentiate','integrate','evaluate','definite_integral','sample']);
+export function validateExactTaskShape(task){
+ if(!task||typeof task!=='object'||Array.isArray(task)||!Object.hasOwn(exactFields,task.op)||Object.keys(task).some(k=>k!=='op'&&!exactFields[task.op].includes(k)))throw Error('本机计算参数未获授权。');
+ if((requiredExactFields[task.op]||[]).some(k=>!Object.hasOwn(task,k)))throw Error('本机计算缺少必要参数。');
+ if(polynomialOps.has(task.op)&&Object.hasOwn(task,'expression')===Object.hasOwn(task,'coefficients'))throw Error('多项式须且只能提供表达式或系数。');
+ return task;
+}
 export function parseUnifiedPlan(raw,{exact=false,symbolic=false,scientific=false}={}){
  if(typeof raw!=='string'||raw.length>12000)throw Error('计算计划过长。');
  const value=JSON.parse(raw);
@@ -18,7 +34,7 @@ export function parseUnifiedPlan(raw,{exact=false,symbolic=false,scientific=fals
   if(!row||Object.keys(row).some(k=>!['tool','task'].includes(k))||!row.task||typeof row.task!=='object'||Array.isArray(row.task))throw Error('无效工具计划。');
   const {tool,task}=row;
   if(tool==='exact'&&exact){
-   if(!Object.hasOwn(exactFields,task.op)||Object.keys(task).some(k=>k!=='op'&&!exactFields[task.op].includes(k)))throw Error('本机计算参数未获授权。');
+   validateExactTaskShape(task);
   }else if(tool==='symbolic'&&symbolic){validateSymbolicTask(task);if(++cas>4)throw Error('高级符号计算最多4项。')}
   else if(tool==='scientific'&&scientific){validateScientificTask(task);if(++cas>4)throw Error('私有计算合计最多4项。')}
   else throw Error('工具未启用或不受支持。');
