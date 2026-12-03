@@ -80,12 +80,17 @@ def main():
         # The browser's import code checks the same real report, not only synthetic fixtures.
         bridge = """
 import fs from 'node:fs';
-import {importOfficeVisualReceipt,officeManifestWithReceipt} from './cloudflare-rh/src/latex-ai-office-visual-receipt.js';
+import {importOfficeVisualReceipt,officeManifestWithReceipt,matchOfficeVisualCandidate} from './cloudflare-rh/src/latex-ai-office-visual-receipt.js';
 const r=JSON.parse(fs.readFileSync(0,'utf8'));
 const m={schema:'rhmath-office-delivery-v1',artifacts:[r.source],verification:{visual:'not-verified'},review:{required:true}};
 const receipt=importOfficeVisualReceipt(JSON.stringify(r),m);
 const merged=officeManifestWithReceipt(m,receipt);
 if(merged.verification.visual!=='not-verified'||receipt.trial.accepted!==r.trial.accepted||receipt.trial.candidateFileVerified!==false)throw Error('unexpected receipt');
+if(r.trial.accepted){
+ const file=new File([fs.readFileSync(r.trial.candidate)],'layout-candidate.pptx');
+ const matched=await matchOfficeVisualCandidate(file,receipt);
+ if(matched.trial.candidateVerification!=='byte-identity-only'||matched.trial.candidateContent!=='not-verified'||officeManifestWithReceipt(m,matched).verification.visual!=='not-verified')throw Error('candidate identity mismatch');
+}
 """
         subprocess.run(["node", "--input-type=module", "-e", bridge], cwd=ROOT,
                        input=json.dumps(report).encode(), check=True, timeout=15)
