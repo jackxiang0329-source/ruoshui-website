@@ -1,5 +1,6 @@
 import {chineseBook} from './latex-chinese-starter.js';
 import {logExcerpt,LOG_LIMIT} from './latex-log.js';
+import {bibliographyLogReport} from './latex-bib-log.mjs';
 import {activeTex,literalReferences} from './latex-source-plan.js';
 import {missingResources,missingFonts} from '../latex-workbench/quick/busytex-contract.mjs';
 // Original starter projects, not distributions of third-party Elegant classes.
@@ -151,7 +152,13 @@ export function assessCompileLog(log,error=''){
  if(/Rerun to get cross-references right|Label\(s\) may have changed|Please \(re\)run|Please rerun|Rerun LaTeX|Please run (?:Biber|BibTeX|MakeIndex)|(?:BibTeX|Biber|MakeIndex) (?:failed|did not produce)|No file [^\r\n]+\.(?:bbl|ind)\./i.test(s))out.push('建议再次编译或运行文献工具');
  if(missingResources(s).length)out.push('存在缺失文件或文献资源');
  if(missingFonts(s).length&&!out.includes('字体加载或替换问题'))out.push('字体加载或替换问题');
- const blocking=out.length>0;
+ const bibliography=bibliographyLogReport(s);
+ if(bibliography.counts.missing&&!out.includes('未解析的引用或文献'))out.push('未解析的引用或文献');
+ if(bibliography.counts.duplicate)out.push('文献键重复');
+ if(bibliography.counts.backendError)out.push('文献后端错误');
+ if(bibliography.counts.backendWarning)out.push('文献后端警告');
+ if(bibliography.counts.rerun&&!out.includes('建议再次编译或运行文献工具'))out.push('建议再次编译或运行文献工具');
+ const blocking=out.length>0||bibliography.requiresReview;
  if(/Overfull \\[hv]box/i.test(s))out.push('版面溢出');
  return {warnings:out,reusable:!blocking};
 }
