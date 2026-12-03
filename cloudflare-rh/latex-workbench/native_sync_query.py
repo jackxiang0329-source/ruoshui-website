@@ -29,12 +29,9 @@ def source_aliases(raw, main, known):
     roots = set()
     prefix = posixpath.dirname(main)
     relative_main = False
-    for row in raw.splitlines():
-        if row == "Content:":
-            break
-        m = re.fullmatch(r"Input:([0-9]+):(.+)", row)
-        if not m:
-            continue
+    # Native engines may introduce new input tags between page records.
+    for match in re.finditer(r"^Input:([0-9]+):([^\r\n]+)\r?$", raw, re.M):
+        m = match
         tag, path = m.groups()
         if len(tag) > 10 or len(path) > 2048 or any(ord(c) < 32 or ord(c) == 127 or c in ":\\"
                                                      for c in path):
