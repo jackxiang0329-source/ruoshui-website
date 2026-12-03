@@ -22,6 +22,7 @@ on:
       - 'cloudflare-rh/latex-workbench/native_visual.py'
       - 'cloudflare-rh/latex-workbench/test_native_visual.py'
       - 'cloudflare-rh/latex-workbench/test_native_seed.py'
+      - 'cloudflare-rh/latex-workbench/test_native_incremental.py'
       - 'cloudflare-rh/latex-workbench/test_native_evidence.py'
       - 'cloudflare-rh/latex-workbench/make_incremental_fixture.py'
       - 'cloudflare-rh/latex-workbench/make_incremental_matrix.py'
@@ -74,6 +75,8 @@ jobs:
         run: python3 -m unittest discover -s cloudflare-rh/latex-workbench -p test_native_pdf_audit.py -v
       - name: Validate ZIP intake and result file policy
         run: python3 -m unittest discover -s cloudflare-rh/latex-workbench -p test_native_job.py -v
+      - name: Repeated incremental benchmark policy tests
+        run: python3 -m unittest discover -s cloudflare-rh/latex-workbench -p test_native_incremental.py -v
       - name: Experimental auxiliary seed policy tests
         run: python3 -m unittest discover -s cloudflare-rh/latex-workbench -p test_native_seed.py -v
       - name: Incremental evidence and change admission tests
@@ -215,7 +218,7 @@ jobs:
       - name: Actual selective chapter-prefix auxiliary experiment
         run: |
           python3 cloudflare-rh/latex-workbench/make_incremental_fixture.py /tmp/rhmath-prefix-pair.zip --chapters 6 --pages 3
-          docker run --rm -i --network none --read-only --cap-drop ALL --security-opt no-new-privileges --pids-limit 128 --memory 3g --cpus 2 --tmpfs /work:rw,nosuid,nodev,noexec,size=1g,mode=1777 --tmpfs /tmp:rw,nosuid,nodev,noexec,size=256m,mode=1777 --tmpfs /biber-cache:rw,nosuid,nodev,exec,size=512m,mode=1777 rhmath-native-2026 --compare-incremental --incremental-seed-policy prefix-only --engine xelatex --timeout 180 < /tmp/rhmath-prefix-pair.zip > /tmp/rhmath-prefix-report.json
+          docker run --rm -i --network none --read-only --cap-drop ALL --security-opt no-new-privileges --pids-limit 128 --memory 3g --cpus 2 --tmpfs /work:rw,nosuid,nodev,noexec,size=1g,mode=1777 --tmpfs /tmp:rw,nosuid,nodev,noexec,size=256m,mode=1777 --tmpfs /biber-cache:rw,nosuid,nodev,exec,size=512m,mode=1777 rhmath-native-2026 --compare-incremental --incremental-seed-policy prefix-only --incremental-repeats 3 --engine xelatex --timeout 180 < /tmp/rhmath-prefix-pair.zip > /tmp/rhmath-prefix-report.json
           python3 - <<'PY'
           import json
           r = json.load(open('/tmp/rhmath-prefix-report.json'))
@@ -233,6 +236,13 @@ jobs:
           assert r['baseline']['pdfTextSha256'] != r['clean']['pdfTextSha256']
           assert r['texPassesSaved'] == r['clean']['texPasses'] - r['warm']['texPasses']
           assert r['elapsedMsSaved'] == r['clean']['timing']['elapsedMs'] - r['warm']['timing']['elapsedMs']
+          b = r['benchmark']
+          assert b['trials'] == 3 and b['allComparisonsPassed'] and r['repeatableColdEvidence']
+          assert [s['order'] for s in b['samples']] == [['warm','clean'],['clean','warm'],['warm','clean']]
+          assert all(s['comparisonPassed'] and not s['blockers'] for s in b['samples'])
+          from statistics import median
+          assert b['medianPairedMsSaved'] == median(s['coldMs'] - s['warmMs'] for s in b['samples'])
+          assert b['medianTeXPassesSaved'] == median(s['coldTeXPasses'] - s['warmTeXPasses'] for s in b['samples'])
           PY
       - name: Actual thousand-page selective-prefix cold-warm-cold comparison
         run: |
