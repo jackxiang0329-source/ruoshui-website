@@ -56,3 +56,26 @@ export async function compileExamEdition(input,edition,{run,signal,isCurrent,val
  if(result.pdf.byteLength>30*1024*1024)throw Error('试卷 PDF 超过 30 MiB 下载上限。');
  return {edition,outcome:quality.warnings.length?'review':'compiled',pdf:new Uint8Array(result.pdf),log:log.slice(-16000),warnings:quality.warnings};
 }
+
+// Two independent, page-local result slots. Title/questions changes invalidate
+// both; an answer-only edit invalidates only the solutions edition.
+export function createExamResultStore(){
+ const editions=['questions','solutions'];
+ const slots=new Map(editions.map(edition=>[edition,{token:null,result:null}]));
+ function slot(edition){if(!slots.has(edition))throw Error('无效的出版版本。');return slots.get(edition)}
+ function clear(edition){const s=slot(edition);s.token=null;s.result=null}
+ function begin(edition){const s=slot(edition);const token=Object.freeze({edition});s.token=token;s.result=null;return token}
+ function current(token){return !!token&&slots.has(token.edition)&&slot(token.edition).token===token}
+ function publish(token,result){
+  if(!current(token))return false;
+  if(!result||result.edition!==token.edition||!['compiled','review'].includes(result.outcome)||!(result.pdf instanceof Uint8Array)||!result.pdf.length||result.pdf.byteLength>30*1024*1024)throw Error('无效的试卷结果。');
+  const s=slot(token.edition);
+  s.result={edition:result.edition,outcome:result.outcome,bytes:result.pdf,warnings:[...result.warnings]};
+  // A completed token is single-use, even if a result is delivered twice.
+  s.token=null;
+  return true;
+ }
+ return {begin,current,publish,get:edition=>slot(edition).result,clear,
+  invalidate(field){if(field==='solutions')clear('solutions');else if(field==='title'||field==='questions')for(const edition of editions)clear(edition);else throw Error('未知试卷输入。')},
+  clearAll(){for(const edition of editions)clear(edition)}};
+}
