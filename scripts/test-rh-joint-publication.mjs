@@ -32,6 +32,19 @@ const report=JSON.parse(new TextDecoder().decode(result.entries['office-delivery
 assert.equal(report.jointPublication.texRepairRounds,1);
 assert.equal(report.jointPublication.crossFormatConsistency,'not-verified');
 assert.equal(report.jointPublication.requiresReview,true);
+assert.equal(report.jointPublication.pdfStatus,'produced');
+assert.equal(report.jointPublication.partial,false);
+const partial=await jointOfficeBundle(joint,{pdfStatus:'not-produced',repairRounds:2,digest});
+const partialReport=JSON.parse(new TextDecoder().decode(partial.entries['office-delivery.json']));
+assert.equal(partialReport.jointPublication.pdfStatus,'not-produced');
+assert.equal(partialReport.jointPublication.partial,true);
+assert.equal(partialReport.jointPublication.texRepairRounds,2);
+assert.equal(partialReport.jointPublication.crossFormatConsistency,'not-verified');
+assert.equal(partialReport.review.required,true);
+assert.deepEqual(Object.keys(partial.entries),['document.docx','document.xlsx','office-delivery.json']);
+assert.equal(Object.hasOwn(partial.entries,'document.pdf'),false);
+await assert.rejects(jointOfficeBundle(joint,{pdfStatus:'unknown',digest}));
+
 assert.equal(result.size,Object.values(result.entries).reduce((s,b)=>s+b.length,0));
 assert.notEqual(result.entries['document.docx'],joint.files[0].bytes);
 await assert.rejects(jointOfficeBundle(joint,{digest:async()=>new Uint8Array(32)}));
