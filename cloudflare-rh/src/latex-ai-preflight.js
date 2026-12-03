@@ -20,7 +20,7 @@ export function auditAiSources(sources,paths,main,style='auto'){
  }
  for(const [path,source] of sources){
   const visible=activeTex(source),edges=new Set();graph.set(path,edges);
-  if(path===main)for(const f of literalLayoutFindings(visible,style))add('review',f.code,path,f.message);
+  if(path===main||/\.(?:tex|ltx)$/i.test(path))for(const f of literalLayoutFindings(visible,style))add('review',f.code,path,f.message);
   if(/\\(?:immediate\s*)?\\?write\s*18\b|\\(?:ShellEscape|shellescape|directlua|latelua|luaexec)(?![A-Za-z@])/.test(visible))add('block','external-execution',path,'发现显式外部执行或 Lua 执行命令；AI 候选不接受此类命令。');
   if(/\\(?:usepackage|RequirePackage)\s*(?:\[[^\]]*\]\s*)?\{[^{}]*\bminted\b[^{}]*\}|\\includesvg\b/.test(visible))add('review','external-package',path,'可能依赖外部程序或特殊编译环境，请人工核对。');
   for(const m of visible.matchAll(/\\(input|include|subfile|includegraphics|bibliography|addbibresource)\*?\s*(?:\[[^\]]*\]\s*)?\{([^{}]+)\}/g)){
