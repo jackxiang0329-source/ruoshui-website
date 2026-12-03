@@ -22,6 +22,8 @@ on:
       - 'cloudflare-rh/latex-workbench/native_bridge.py'
       - 'cloudflare-rh/latex-workbench/native_environment.py'
       - 'cloudflare-rh/latex-workbench/native_candidate.py'
+      - 'cloudflare-rh/latex-workbench/native_replay.py'
+      - 'cloudflare-rh/latex-workbench/test_native_replay.py'
       - 'cloudflare-rh/latex-workbench/native_update.py'
       - 'cloudflare-rh/latex-workbench/native_delivery.py'
       - 'cloudflare-rh/latex-workbench/test_native_delivery.py'
@@ -74,6 +76,8 @@ jobs:
         run: python3 -m unittest discover -s cloudflare-rh/latex-workbench -p test_native_service.py -v
       - name: Candidate environment review policy
         run: python3 -m unittest discover -s cloudflare-rh/latex-workbench -p test_native_candidate.py -v
+      - name: Original project cold replay policy
+        run: python3 -m unittest discover -s cloudflare-rh/latex-workbench -p test_native_replay.py -v
       - name: Administrator update policy
         run: python3 -m unittest discover -s cloudflare-rh/latex-workbench -p test_native_update.py -v
       - name: Private delivery integrity policy
