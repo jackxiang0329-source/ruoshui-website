@@ -373,6 +373,27 @@ try:
         with zipfile.ZipFile(undo_new_bib.value.path()) as z:
             assert "structured-new.bib" not in z.namelist()
             assert z.read("safe-edit.bib")==original_bib
+        # Rename only the literal citation and unique bibliography definition.
+        rename_source=chinese.replace(r"\end{document}",r"\cite{safeEdit}"+"\n"+r"\end{document}")
+        assert rename_source!=chinese
+        page.locator("#source").fill(rename_source)
+        page.locator("#bibRenameOld").evaluate("el=>el.closest('details').open=true")
+        page.locator("#bibRenameOld").fill("safeEdit")
+        page.locator("#bibRenameNew").fill("renamedSafeEdit")
+        page.locator("#bibRenameApply").click()
+        expect(page.locator("#projectIndexStatus")).to_contain_text("同步 1 处字面引用")
+        expect(page.locator("#source")).to_have_value(rename_source.replace(r"\cite{safeEdit}",r"\cite{renamedSafeEdit}"))
+        with page.expect_download() as rename_bib_zip:
+            page.locator("#exportZip").click()
+        with zipfile.ZipFile(rename_bib_zip.value.path()) as z:
+            assert z.read("safe-edit.bib")==original_bib.replace(b"@book{safeEdit,",b"@book{renamedSafeEdit,")
+        page.locator("#historyUndo").click()
+        expect(page.locator("#source")).to_have_value(rename_source)
+        with page.expect_download() as undo_rename_zip:
+            page.locator("#exportZip").click()
+        with zipfile.ZipFile(undo_rename_zip.value.path()) as z:
+            assert z.read("safe-edit.bib")==original_bib
+        page.locator("#source").fill(chinese)
         page.locator("#extras").set_input_files({"name":"duplicate-probe.bib","mimeType":"text/plain","buffer":b"@book{probeKey,title={Another entry}}"})
         page.locator("#projectBibDuplicates").click()
         expect(page.locator("#projectIndexStatus")).to_contain_text("发现 1 个可能重复键")
