@@ -69,6 +69,18 @@ export function createDeliveryManifest({main,engine,pdf,files,trace={},preflight
   verification:{mathematicalCorrectness:'not-verified',contentCompleteness:'not-verified',publicationApproval:'not-verified'},
   scope:'PDF produced from the identified compilation snapshot. Structural and sampled visual checks do not establish mathematical correctness or publication approval. No credentials, chat history, raw reference attachments or tool parameters included in this manifest.'};
 }
+// Separate candidate evidence; do not confuse with the original delivery manifest.
+export function createLayoutCandidateManifest({rule,engine,baselinePdf,baselineSource,candidatePdf,candidateSource,beforeAudit,afterAudit}){
+ if(rule!=='paragraph-emergency-stretch'||!['xelatex','pdflatex'].includes(engine))throw Error('排版候选策略无效。');
+ const entry=(v,path)=>{
+  if(!v||v.path!==path||!Number.isSafeInteger(v.bytes)||v.bytes<1||typeof v.sha256!=='string'||!/^[a-f0-9]{64}$/.test(v.sha256))throw Error('排版候选摘要无效。');
+  return {path,bytes:v.bytes,sha256:v.sha256};
+ };
+ const a=beforeAudit?.textFingerprint,b=afterAudit?.textFingerprint;
+ const valid=(v,r)=>v?.algorithm==='sha256-pdf-text-nonwhitespace-v1'&&typeof v.sha256==='string'&&/^[a-f0-9]{64}$/.test(v.sha256)&&Number.isSafeInteger(v.characters)&&v.characters>0&&Number.isSafeInteger(r.totalPages)&&r.totalPages>0&&v.pages===r.totalPages&&r.checkedPages===r.totalPages;
+ if(!valid(a,beforeAudit)||!valid(b,afterAudit)||a.sha256!==b.sha256||a.characters!==b.characters||a.pages!==b.pages)throw Error('缺少完整一致的文本层证据。');
+ return {schema:'rhmath-layout-candidate-v1',rule,engine,applied:false,baseline:{pdf:entry(baselinePdf,'document.pdf'),source:entry(baselineSource,'baseline.tex')},candidate:{pdf:entry(candidatePdf,'layout-candidate.pdf'),source:entry(candidateSource,'layout-candidate.tex')},textComparison:{algorithm:a.algorithm,sha256:a.sha256,characters:a.characters,pages:a.pages},verification:{visualQuality:'not-verified',mathematicalCorrectness:'not-verified',publicationApproval:'not-verified'},scope:'Ordered extractable non-whitespace PDF characters match; this does not establish semantic, formula, image, whitespace or visual equivalence.'};
+}
 export async function digestDeliveryFile(path,bytes,digest=async b=>new Uint8Array(await crypto.subtle.digest('SHA-256',b))){
  if(!(bytes instanceof Uint8Array))throw Error('交付文件字节无效。');
  const hash=await digest(bytes);
