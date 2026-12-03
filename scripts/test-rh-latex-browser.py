@@ -374,7 +374,7 @@ try:
             expect(page.locator("#"+button)).to_be_enabled(timeout=270000)
             expect(page.locator("#examCompileInfo")).to_contain_text(expected_label+" PDF 已生成")
             with page.expect_download() as exam_event:
-                page.locator("#examPdfDownload").click()
+                page.locator("#examQuestionsPdf" if edition=="questions" else "#examSolutionsPdf").click()
             exam_path=exam_event.value.path()
             exam_pdf=pathlib.Path(exam_path).read_bytes()
             assert exam_pdf.startswith(b"%PDF-") and exam_pdf.rstrip().endswith(b"%%EOF")
@@ -384,8 +384,20 @@ try:
             assert page.locator("#source").input_value()==original_source
             assert page.locator("#pdfDownload").get_attribute("href")==original_pdf
             assert page.locator("#files").inner_text()==original_files
+        # Both editions remain independently downloadable. Editing answers
+        # must not invalidate the question PDF or allow an old solution download.
+        expect(page.locator("#examQuestionsPdf")).to_be_enabled()
+        expect(page.locator("#examSolutionsPdf")).to_be_enabled()
+        with page.expect_download() as retained_questions:
+            page.locator("#examQuestionsPdf").click()
+        retained_text="".join(subprocess.check_output(["pdftotext",str(retained_questions.value.path()),"-"],text=True).split())
+        assert "RHMathQuestionMarker" in retained_text and "RHMathAnswerMarker" not in retained_text
+        page.locator("#examSolutions").fill("解析已修改")
+        expect(page.locator("#examQuestionsPdf")).to_be_enabled()
+        expect(page.locator("#examSolutionsPdf")).to_be_disabled()
         page.locator("#examQuestions").fill("已修改")
-        expect(page.locator("#examPdfDownload")).to_be_disabled()
+        expect(page.locator("#examQuestionsPdf")).to_be_disabled()
+        expect(page.locator("#examSolutionsPdf")).to_be_disabled()
         page.locator("#starterChoice").select_option("book")
         page.locator("#loadStarter").click()
         expect(page.locator("#files")).to_contain_text("chapters/chapter01.tex")
