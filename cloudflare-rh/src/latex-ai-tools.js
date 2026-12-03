@@ -2,7 +2,7 @@
 import {aiMessages,requestAiProject} from './latex-ai-project.js';
 import {calculateExact,EXACT_PLAN_PROMPT} from './latex-ai-exact.js';
 import {validateSymbolicTask,requestSymbolic,SYMBOLIC_PLAN_PROMPT,validateScientificTask,requestScientific,SCIENTIFIC_PLAN_PROMPT} from './latex-ai-symbolic.js';
-const mathIntent=/求导|微分|积分|极限|泰勒|级数|行列式|矩阵|方程组|解方程|因式分解|多项式|最值|函数图|精确计算|求根|特征值|奇异值|最小二乘|derivative|integral|determinant|eigenvalue|polynomial|linear system/i;
+const mathIntent=/求导|微分|积分|极限|泰勒|级数|行列式|矩阵|方程组|解方程|因式分解|多项式|最值|函数图|精确计算|求根|特征值|奇异值|最小二乘|derivative|integral|determinant|eigenvalue|polynomial|linear system|求逆|逆矩阵|矩阵的秩|线性回归|数值积分|数值求解|拟合曲线|绘制曲面|奇异值分解|特征向量|polynomial root|least squares|numerical integration|singular value|plot function|plot surface/i;
 export function allowsSmartMath(prompt){
  return typeof prompt==='string'&&!/(?:不要|不用|无需|不必|禁止|别|不需要)\s*(?:调用|使用|进行)?\s*(?:工具|独立计算|计算工具|自动计算|符号计算|精确计算|解题|求解|计算)|(?:只|仅)(?:需|需要|要)?(?:排版|转录|抄录|转换格式|整理格式|保留原文)|(?:do not|don't|no need to)\s+(?:calculate|compute|solve|use tools)/i.test(prompt);
 }
@@ -27,11 +27,13 @@ export function validateExactTaskShape(task){
 }
 export function parseUnifiedPlan(raw,{exact=false,symbolic=false,scientific=false}={}){
  if(typeof raw!=='string'||raw.length>12000)throw Error('计算计划过长。');
- const value=JSON.parse(raw);
- if(!value||Object.keys(value).some(k=>k!=='tasks')||!Array.isArray(value.tasks)||value.tasks.length>8)throw Error('统一计算计划最多8项。');
+ // Accept a single complete JSON fence, not arbitrary surrounding prose or code.
+ const trimmed=raw.trim(),fenced=trimmed.match(/^```(?:json)?[ \t]*\r?\n([\s\S]*?)\r?\n```$/i);
+ const value=JSON.parse(fenced?fenced[1]:trimmed);
+ if(!value||typeof value!=='object'||Array.isArray(value)||Object.keys(value).some(k=>k!=='tasks')||!Array.isArray(value.tasks)||value.tasks.length>8)throw Error('统一计算计划最多8项。');
  const seen=new Set(),out=[];let cas=0;
  for(const row of value.tasks){
-  if(!row||Object.keys(row).some(k=>!['tool','task'].includes(k))||!row.task||typeof row.task!=='object'||Array.isArray(row.task))throw Error('无效工具计划。');
+  if(!row||typeof row!=='object'||Array.isArray(row)||Object.keys(row).some(k=>!['tool','task'].includes(k))||!row.task||typeof row.task!=='object'||Array.isArray(row.task))throw Error('无效工具计划。');
   const {tool,task}=row;
   if(tool==='exact'&&exact){
    validateExactTaskShape(task);
@@ -62,5 +64,5 @@ export async function runUnifiedMath({config,prompt,materials=[],images=[],exact
   catch(e){guard();records.push({tool:row.tool,status:'failed',input:row.task,error:row.tool==='exact'?'本机运算失败或超出支持范围。':'私有计算服务未返回有效结果。'});continue}
   guard();records.push({tool:row.tool,...result});
  }
- return {records,planning:'completed',scope:'仅核验所列输入；失败、未求解与未调用的任务均不视为已验证。'};
+ return {records,planning:plan.length?'completed':'empty',scope:'仅核验所列输入；失败、未求解与未调用的任务均不视为已验证。'};
 }
