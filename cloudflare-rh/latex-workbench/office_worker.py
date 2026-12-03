@@ -128,16 +128,24 @@ def powerpoint(spec):
     from pptx import Presentation
     from pptx.util import Inches, Pt
     from pptx.dml.color import RGBColor
-    shape(spec, "title slides")
+    from pptx.chart.data import CategoryChartData
+    from pptx.enum.chart import XL_CHART_TYPE
+    if type(spec) is not dict or not {"title", "slides"} <= set(spec) <= {"title", "slides", "theme"}:
+        raise ValueError("invalid presentation fields")
+    theme = spec.get("theme", "academic")
+    if theme not in ("academic", "business"):
+        raise ValueError("invalid presentation theme")
+    background, accent = ("F5F8FB", "173A52") if theme == "academic" else ("F5FAF8", "264653")
     prs = Presentation()
     prs.slide_width, prs.slide_height = Inches(13.333), Inches(7.5)
     title = text(spec["title"], 80)
     slides = array(spec["slides"], 1, 30)
     for index, item in enumerate(slides, 1):
-        shape(item, "title bullets")
+        if type(item) is not dict or not {"title", "bullets"} <= set(item) <= {"title", "bullets", "chart"}:
+            raise ValueError("invalid slide fields")
         slide = prs.slides.add_slide(prs.slide_layouts[6])
         slide.background.fill.solid()
-        slide.background.fill.fore_color.rgb = RGBColor.from_string("F5F8FB")
+        slide.background.fill.fore_color.rgb = RGBColor.from_string(background)
         def box(x, y, w, h, value, size, color, bold=False):
             tf = slide.shapes.add_textbox(Inches(x), Inches(y), Inches(w), Inches(h)).text_frame
             tf.word_wrap = True
@@ -147,9 +155,25 @@ def powerpoint(spec):
             p.font.bold = bold
             p.font.color.rgb = RGBColor.from_string(color)
         box(.65,.35,12,.45,title,16,"56738A")
-        box(.65,.95,12,1.25,text(item["title"],60),30,"173A52",True)
-        for i, bullet in enumerate(array(item["bullets"], 1, 5)):
-            box(.85,2.25+i*.88,11.7,.83,"• "+text(bullet,65),20,"243746")
+        box(.65,.95,12,1.25,text(item["title"],60),30,accent,True)
+        has_chart = "chart" in item
+        for i, bullet in enumerate(array(item["bullets"], 1, 4 if has_chart else 5)):
+            box(.85,2.25+i*(1.08 if has_chart else .88),5.3 if has_chart else 11.7,1.02 if has_chart else .83,"• "+text(bullet,42 if has_chart else 65),18 if has_chart else 20,"243746")
+        if has_chart:
+            chart = item["chart"]
+            shape(chart, "kind title categories values")
+            if chart["kind"] not in ("column", "line"):
+                raise ValueError("unsupported chart type")
+            categories = [text(v, 30) for v in array(chart["categories"], 2, 10)]
+            values = array(chart["values"], len(categories), len(categories))
+            if any(type(v) not in (int, float) or not math.isfinite(v) or abs(v) > 1e12 for v in values):
+                raise ValueError("invalid chart values")
+            data = CategoryChartData()
+            data.categories = categories
+            data.add_series(text(chart["title"], 60), values)
+            native = slide.shapes.add_chart(XL_CHART_TYPE.COLUMN_CLUSTERED if chart["kind"] == "column" else XL_CHART_TYPE.LINE, Inches(6.35), Inches(2.25), Inches(6.25), Inches(4.35), data).chart
+            native.has_title = True
+            native.chart_title.text_frame.text = chart["title"]
         box(.65,7.02,12,.35,str(index)+" / "+str(len(slides)),12,"56738A")
     result = io.BytesIO()
     prs.save(result)
