@@ -1,7 +1,10 @@
 """Publication preflight policy; Poppler output fixtures plus actual PDF CLI in CI."""
 import unittest
+import subprocess
+import tempfile
+from pathlib import Path
 from unittest.mock import patch
-from native_pdf_audit import font_rows, publication_audit
+from native_pdf_audit import font_rows, publication_audit, automatic_pdf_preflight
 
 PDF = b"%PDF-1.7\n" + b" " * 100 + b"\n%%EOF\n"
 HEADER = "name                                 type              encoding         emb sub uni object ID\n" + "-" * 100 + "\n"
@@ -52,6 +55,44 @@ class PublicationAuditTests(unittest.TestCase):
                 publication_audit(PDF, **options)
         with self.assertRaises(ValueError):
             publication_audit(b"not pdf")
+
+
+class AutomaticPreflightTests(unittest.TestCase):
+    def test_checked_and_nonembedded(self):
+        for rows, expected in ((FONT + MATH, True), (FONT.replace("yes yes no", "no no no"), False), ("", False)):
+            def inspect(args, **kwargs):
+                self.assertEqual(kwargs["input"], PDF)
+                self.assertLessEqual(kwargs["timeout"], 12)
+                self.assertGreater(kwargs["timeout"], 0)
+                kwargs["stdout"].write((("Pages: 6\n" if args[0] == "pdfinfo" else HEADER + rows)).encode())
+            with self.subTest(rows=rows), tempfile.TemporaryDirectory() as d, \
+                 patch("native_pdf_audit.subprocess.run", side_effect=inspect) as run:
+                report = automatic_pdf_preflight(PDF, cwd=Path(d), env={})
+                self.assertEqual(report["status"], "checked")
+                self.assertEqual(report["pages"], 6)
+                self.assertEqual(report["embeddingPassed"], expected)
+                self.assertEqual([c.args[0] for c in run.call_args_list], [["pdfinfo", "-"], ["pdffonts", "-"]])
+                self.assertEqual(list(Path(d).iterdir()), [])
+
+    def test_unavailable_does_not_raise(self):
+        for error, reason in ((FileNotFoundError("missing"), "tool-unavailable"),
+                              (subprocess.CalledProcessError(1, ["pdfinfo"]), "tool-unavailable"),
+                              (subprocess.TimeoutExpired(["pdfinfo"], 12), "timeout")):
+            with self.subTest(reason=reason), tempfile.TemporaryDirectory() as d, \
+                 patch("native_pdf_audit.subprocess.run", side_effect=error):
+                report = automatic_pdf_preflight(PDF, cwd=Path(d), env={})
+                self.assertEqual(report["status"], "unavailable")
+                self.assertEqual(report["reason"], reason)
+                self.assertEqual(list(Path(d).iterdir()), [])
+
+    def test_invalid_and_oversized_output(self):
+        for payload in (b"Pages: 0\n", b"Pages: 10001\n", b"x" * (1024 * 1024 + 1)):
+            def inspect(args, **kwargs):
+                kwargs["stdout"].write(payload)
+            with self.subTest(size=len(payload)), tempfile.TemporaryDirectory() as d, \
+                 patch("native_pdf_audit.subprocess.run", side_effect=inspect) as run:
+                self.assertEqual(automatic_pdf_preflight(PDF, cwd=Path(d), env={})["reason"], "invalid-output")
+                self.assertEqual(run.call_count, 1)
 
 
 if __name__ == "__main__":
