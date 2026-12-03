@@ -14,6 +14,7 @@ import {requestSymbolic,decodeScientificPlot} from './latex-ai-symbolic.js';
 import {allowsSmartMath,needsMathTools,runUnifiedMath} from './latex-ai-tools.js';
 import {CHAT_ORIGIN,RHMATH_ORIGIN,handoffNonce,readHandoffEnvelope} from '../../src/services/rhmathHandoff.mjs';
 import {officeTargets,officeSystem,requestsPdfOutput,generateOfficeArtifacts} from './latex-ai-office-generate.js';
+import {importOfficeVisualReceipt,officeManifestWithReceipt} from './latex-ai-office-visual-receipt.js';
 let aiHandoffDraft=null,aiHandoffFiles=[];
 import {generateStagedBook,bookInputFingerprint} from './latex-ai-book.js';
 import {loadStoredBook,saveStoredBook,deleteStoredBook,bookScopeHash} from './latex-ai-book-storage.js';
@@ -2786,12 +2787,26 @@ $('aiGenerate').onclick=async()=>{
    taskStep('preflight','生成并重新读取原生 Office 文件');
    const guard=()=>{if(generation!==editGeneration||child!==editing||active||ioBusy||pendingZip||$('aiOfficeTarget').value!==officeSetting||$('aiMode').value!==selection||$('aiEndpoint').value!==endpoint||$('aiModel').value!==model||$('aiKey').value!==key||$('aiProtocol').value!==protocol)throw Error('Office 生成期间工程或配置已变化。')};
    const outputs=await generateOfficeArtifacts(reply,office,{origin:privateOrigin,token:casToken,signal:abort.signal,assertCurrent:guard,local:true,onProgress:message=>aiNotice(message)});
-   const manifest=await createOfficeDeliveryManifest(outputs,deliveryTrace,{signal:abort.signal,assertCurrent:guard});
-   const manifestBytes=new TextEncoder().encode(JSON.stringify(manifest,null,2)+'\n');
+   let manifest=await createOfficeDeliveryManifest(outputs,deliveryTrace,{signal:abort.signal,assertCurrent:guard});
+   const manifestBytes=()=>new TextEncoder().encode(JSON.stringify(manifest,null,2)+'\n');
    abort.signal.throwIfAborted();guard();clearOfficeDelivery();
    const root=$('aiOfficeDownloads');for(const file of outputs){const button=document.createElement('button');button.type='button';button.textContent='下载 '+file.target.toUpperCase();button.onclick=()=>download(file.bytes,file.name,file.type);root.append(button)}
-   const reportButton=document.createElement('button');reportButton.type='button';reportButton.textContent='下载交付质检清单';reportButton.onclick=()=>download(manifestBytes,'office-delivery.json','application/json');root.append(reportButton);
-   const bundleButton=document.createElement('button');bundleButton.type='button';bundleButton.textContent='下载 Office 成果及质检清单 ZIP';bundleButton.onclick=()=>download(zipSync(Object.fromEntries([...outputs.map(f=>[f.name,f.bytes]),['office-delivery.json',manifestBytes]]),{level:0}),'rhmath-office.zip','application/zip');root.append(bundleButton);
+   const reportButton=document.createElement('button');reportButton.type='button';reportButton.textContent='下载交付质检清单';reportButton.onclick=()=>download(manifestBytes(),'office-delivery.json','application/json');root.append(reportButton);
+   const bundleButton=document.createElement('button');bundleButton.type='button';bundleButton.textContent='下载 Office 成果及质检清单 ZIP';bundleButton.onclick=()=>download(zipSync(Object.fromEntries([...outputs.map(f=>[f.name,f.bytes]),['office-delivery.json',manifestBytes()]]),{level:0}),'rhmath-office.zip','application/zip');root.append(bundleButton);
+   const auditLabel=document.createElement('label');auditLabel.textContent='导入独立视觉报告（可选）';
+   const auditInput=document.createElement('input');auditInput.type='file';auditInput.accept='.json,application/json';auditLabel.append(auditInput);
+   const auditStatus=document.createElement('p');auditStatus.className='muted';auditStatus.setAttribute('role','status');auditStatus.textContent='报告须由独立质检工具生成；本机只核对原件指纹与指标，不上传文件、不认证报告来源。';
+   root.append(auditLabel,auditStatus);let receiptGeneration=0;
+   auditInput.onchange=async()=>{const selected=auditInput.files?.[0],revision=++receiptGeneration;if(!selected)return;const current=()=>revision===receiptGeneration&&root.contains(auditInput);
+    try{
+     if(selected.size<1||selected.size>800000)throw Error('视觉报告文件超限。');
+     const raw=await selected.text();if(!current())return;
+     const receipt=importOfficeVisualReceipt(raw,manifest);
+     manifest=officeManifestWithReceipt(manifest,receipt);
+     const pages=receipt.baseline.pages,risk=pages.filter(p=>p.blank||p.edgeRisk||p.backgroundRisk).length;
+     auditStatus.textContent='已匹配 '+receipt.source.target.toUpperCase()+' 原件 SHA-256；报告 '+(receipt.baseline.complete?'覆盖 '+pages.length+' 页，'+risk+' 页需关注':'未完整覆盖页面')+'。'+(receipt.trial.accepted?'报告记录候选指标改善，候选文件本身未核验。':'')+' 报告来源未认证，仍需人工复核；下载清单已更新。';
+    }catch(error){if(current())auditStatus.textContent='未导入：'+String(error?.message||'报告无效。')}finally{if(current())auditInput.value=''}
+   };
    $('aiOfficeDelivery').hidden=false;$('aiOfficeInfo').textContent='已生成 '+outputs.length+' 份可编辑原生文件，其中 '+outputs.filter(f=>f.local).length+' 份在浏览器生成；已核验生成部件关系、压缩包逐字节重读及文件 SHA256；客户端重算、数学内容及视觉版式仍需复核，详见质检清单。当前 TeX 工程未改动。';
    taskStep('deliver','已完成原生文件生成与重新读取；跳过 TeX 编译。');taskEnd('review','原生 Office 文件已生成；内容及视觉需复核。');aiNotice('Office 成果已生成，可直接下载，无需 PDF 编译。');return;
   }
