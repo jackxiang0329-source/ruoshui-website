@@ -818,3 +818,19 @@ python3 native_candidate.py --previous OLD_IMAGE --candidate NEW_IMAGE \
 OLD_IMAGE/NEW_IMAGE 为本机实际镜像引用，解析后使用不可变 ID。原稿复验只接受既有 22 MiB 压缩包限额，两镜像收到完全相同的原始 ZIP 字节，使用既有隔离 run_job 冷编译、无辅助缓存。宿主预检复用 ZIP 安全验证、工程摘要和构建清单读取；不修改原稿，不自动解除 TLPDB 锁。如固定锁与任一镜像不一致，拒绝复验。检查返回 ZIP 成员、工程摘要、主文件、引擎、版本、安装数据库、绘图顺序及启用的辅助工具证据。报告只保存摘要、环境身份和状态、PDF 字节数/哈希及缺失数，不包含源码、PDF、日志正文或缺失文件名；异常仍可能通过管理员终端显示原生运行诊断。candidateProjectPassed 要求 compiled 且缺失文件计数为零；reproducedFailureResolved 仅表明原失败且出现缺失诊断、候选复编通过，不证明某个具体宏包是唯一原因。review、timeout、依赖缺失均不算通过。PDF 哈希不等于版面或数学正确性验收。候选最终审核可选复审指定宏包及原稿，任何阻断都不运行兼容矩阵，不激活镜像。更新 CI 自动再次审计所选宏包；私人原稿复验只能由管理员显式提交本机文件，不自动上传至 CI。
 
 本机 Python 3.13.5 实际复制并核对 native_replay.py blob 7f295e2b1e6bc4650eafd0173de63b5029f0e27a、test_native_replay.py blob 0a9333a2e736745ba39aa6793f8c64ec5a60ddda，py_compile 通过；隔离模块复用仓库 ZIP 验证与摘要逻辑、采用测试用清单读取替身及模拟 Docker/环境锁，6 组 unittest 全部通过。另实际 XeLaTeX TeX Live 2025/dev/Debian 在 openin_any=p/openout_any=p、禁用 shell escape 下对相同 SHA-256 的两份主文件执行 latexmk：缺少自制测试包 rhmathreplayprobe.sty 时退出码 12，补充相对 TEXINPUTS 搜索目录后退出码 0、一页 PDF，pdftotext 正文和恢复包标记、fls 文件依赖核对通过。此实验是本机搜索目录模拟缺包与恢复，不是 CTAN 重装、完整 worker 或双 2026 镜像实测。新增候选审核单测及 CI 步骤尚未真实执行，完整 2026 容器、真实浏览器、生产部署仍待验收。
+
+
+### 中文出版工程与 PDF 预检
+
+新增管理员工具 native_pdf_audit.py，针对可信编译产物使用本机 Poppler（pdfinfo、pdffonts、pdftotext），核对 PDF 页数、字体是否嵌入、明确指定的文本标记及显式 ToUnicode 映射。示例：
+
+```bash
+python3 native_pdf_audit.py main.pdf --pages 6 --marker 数学出版验收
+python3 native_pdf_audit.py main.pdf --require-unicode-maps
+```
+
+输入 PDF 上限 64 MiB；仅用于可信产物和隔离管理员环境，不直接处理任意网页上传文件。报告不包含全文或标记原文，记录 PDF SHA-256、页数、字体属性及未找到标记的序号。默认要求所有已发现字体嵌入且至少存在一个字体；显式 Unicode 映射可选为严格门禁。没有显式 ToUnicode 不等同于实际不可提取，反之文本标记通过也不证明所有字形映射正确。不是 PDF/A 标准验证、全文排版或数学证明终审。
+
+2026 兼容矩阵新增原创 ctexbook 六页嵌套中文数学书稿（Fandol 中文字体、Asana-Math.otf、unicode-math、amsmath/amsthm、hyperref、Biber、MakeIndex、两个 include 章节）。验证封面目录、中文标题、定理/公式交叉引用、文献索引排序、13 个文本标记、字体嵌入、章节依赖、辅助文件及 SyncTeX。新增 4 组预检策略单测，两个原生 CI 工作流纳入测试及变更触发路径。
+
+本机实际 XeLaTeX TeX Live 2025/dev/Debian：Latin Modern Math 的族名解析失败，改用发行树内明确的 Asana-Math.otf 文件名后，在 openin_any=p/openout_any=p、禁用 shell escape 下通过 latexmk 实编，得到 6 页、41806 字节 PDF，日志确认 Biber 和 MakeIndex 调用，无 Missing character 或未定义引用警告；pdftotext 13/13 标记通过，pdffonts 9/9 嵌入，3 个 Fandol 字体记录无显式 Unicode 映射。实际运行预检默认通过，严格映射选项退出码 2；第三页渲染抽查显示中文、公式编号、定理证明正常，不代表全书视觉审核。复制回读的 native_pdf_audit.py blob acc531912190828e23e7eccbb818c3b688e7b0b4 和 test_native_pdf_audit.py blob fbfd86609500837ea90f2a1b7543429fa176c859，git hash-object 核对一致，4 组 unittest 通过。未使用 Elegant 原版类实编，未运行完整 2026 Docker worker、浏览器或生产部署。测试文件为临时文件，正式交付仅为仓库代码。
