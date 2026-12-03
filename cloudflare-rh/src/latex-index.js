@@ -20,7 +20,7 @@ export function searchProject(sources,query){
 // Ignore comments, escaped control symbols, \verb and known verbatim environments.
 // Retain line numbers; avoid interpreting braces containing macro expansions as literal keys.
 function* texCommands(source){
- const text=String(source);let i=0,line=1,opaque='';
+ const text=String(source).replace(/\r\n|\r/g,'\n');let i=0,line=1,opaque='';
  const opaqueNames=new Set(['verbatim','verbatim*','Verbatim','lstlisting','minted']);
  while(i<text.length){
   if(text[i]==='\n'){line++;i++;continue}
@@ -32,7 +32,7 @@ function* texCommands(source){
   if(begin&&opaqueNames.has(begin[1])){opaque=begin[1];line+=(begin[0].match(/\n/g)||[]).length;i+=begin[0].length;continue}
   const verb=rest.match(/^\\verb\*?([^a-zA-Z\s])/);
   if(verb){const end=text.indexOf(verb[1],i+verb[0].length),nl=text.indexOf('\n',i);i=end>=0&&(nl<0||end<nl)?end+1:nl>=0?nl:text.length;continue}
-  const m=rest.match(/^\\(label|eqref|ref|pageref|autoref|cref|Cref|cite|citep|citet|parencite|textcite|autocite|nocite|bibitem)(?![A-Za-z@])\*?[ \t]*(?:\[[^\]\r\n]*\][ \t]*){0,2}\{([^{}\r\n\\%#]{1,240})\}/);
+  const m=rest.match(/^\\(label|eqref|ref|pageref|autoref|cref|Cref|vref|Vref|nameref|cite|citep|citet|parencite|textcite|autocite|footcite|citeauthor|citeyear|citeyearpar|nocite|bibitem)(?![A-Za-z@])\*?[ \t]*(?:\[[^\]\r\n]*\][ \t]*){0,2}\{([^{}\r\n\\%#]{1,240})\}/);
   if(m){yield {command:m[1],value:m[2],line};i+=m[0].length;continue}
   if(/[a-zA-Z@]/.test(text[i+1]||'')){i+=2;while(/[a-zA-Z@]/.test(text[i]||''))i++}else i+=Math.min(2,text.length-i);
  }
@@ -48,14 +48,14 @@ export function indexProject(sources){
  }
  outer:for(const [path,raw] of sources){
   if(/\.bib$/i.test(path)){
-   for(const [i,row] of String(raw).split('\n').entries()){
+   for(const [i,row] of String(raw).split(/\r\n|\r|\n/).entries()){
     const m=row.match(/^\s*@([a-zA-Z]+)\s*[{(]\s*([^,\s{}()]+)\s*,/);
     if(m&&!/^(comment|string|preamble)$/i.test(m[1]))add('bib',m[2],path,i+1);
     if(truncated)break outer;
    }
   }else if(/\.(tex|ltx|sty|cls)$/i.test(path)){
    for(const x of texCommands(raw)){
-    const kind=x.command==='label'?'label':x.command==='bibitem'?'bib':/^(?:cite|citep|citet|parencite|textcite|autocite|nocite)$/.test(x.command)?'citation':'reference';
+    const kind=x.command==='label'?'label':x.command==='bibitem'?'bib':/^(?:cite|citep|citet|parencite|textcite|autocite|footcite|citeauthor|citeyear|citeyearpar|nocite)$/.test(x.command)?'citation':'reference';
     for(const key of (['citation','reference'].includes(kind)?x.value.split(','):[x.value]))if(!(kind==='citation'&&key.trim()==='*'))add(kind,key,path,x.line);
     if(truncated)break outer;
    }
@@ -68,6 +68,25 @@ export function indexProject(sources){
   if((x.kind==='label'||x.kind==='bib')&&definitions.get(x.key).length>1)warnings.push({...x,issue:'可能重复定义'});
  }
  return {entries,warnings: warnings.slice(0,LIMIT),truncated,warningsTruncated:warnings.length>LIMIT};
+}
+
+// Exact, case-sensitive key navigation. Definitions precede references, and
+// label and bibliography namespaces remain separate even when keys coincide.
+export function lookupProjectKey(sources,query){
+ const key=String(query).trim();
+ if(!key||key.length>240||/[\s{}\\%#,\x00-\x1f\x7f]/.test(key))throw Error('请输入单个完整标签或文献键（不含逗号、空白或 TeX 命令）。');
+ const {entries,truncated}=indexProject(sources);
+ const groups={label:[],bib:[],reference:[],citation:[]};
+ for(const entry of entries)if(entry.key===key)groups[entry.kind].push(entry);
+ const counts=Object.fromEntries(Object.entries(groups).map(([kind,rows])=>[kind,rows.length]));
+ // Allocate a bounded share to each nonempty kind before filling remaining
+ // space. Large reference lists must not hide bibliography definitions.
+ const kinds=['label','bib','reference','citation'];
+ const initial=Math.floor(LIMIT/kinds.length),selected=Object.fromEntries(kinds.map(k=>[k,groups[k].slice(0,initial)]));
+ let remaining=LIMIT-kinds.reduce((n,k)=>n+selected[k].length,0);
+ for(const k of kinds){const extra=groups[k].slice(initial,initial+remaining);selected[k].push(...extra);remaining-=extra.length}
+ const results=kinds.flatMap(k=>selected[k]);
+ return {key,results,counts,indexTruncated:truncated,resultsTruncated:kinds.some(k=>selected[k].length<counts[k])};
 }
 
 // Plan a complete literal replacement without mutating any input. Retain original BOM and line endings.
