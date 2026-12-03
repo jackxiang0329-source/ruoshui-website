@@ -1,6 +1,13 @@
 // Conservative publication checks: no macro expansion or proof of visual quality.
 export function publicationLayoutGuide(style){
- return style==='slides'?'按主题拆分幻灯片，长推导分步分帧；不以极小字号替代拆页。':'长公式使用 align/aligned/split 合理断行并对齐；表格按实际列宽换行，图像按可用宽度缩放。正文及页边距应清晰易读，不通过删除内容、全局极小字号或压制溢出警告掩盖问题。不得捏造分值、数据、文献。';
+ const common='保留用户指定的文档类型、原有数学条件及结论；修订工程时只调整任务要求的部分。长公式使用 align/aligned/split 或 multline 按等号、加减号及逻辑层级合理断行，保留编号、标签及对应引用；不得把公式作为截图或用全局极小字号、无条件缩放、隐藏溢出警告掩盖问题。表格优先使用 booktabs、tabularx 的可换行列或 longtable 跨页重复表头（仅非浮动场景），确保单位、数值与表头对应；图片按可用宽度等比缩放。不得删减数学内容或捏造分值、数据、文献。';
+ const specific={
+ slides:'按主题拆分幻灯片，长推导分步分帧；不以极小字号替代拆页。幻灯片内不使用 longtable，按逻辑拆为多帧表格。',
+ exam:'正式试卷按题型及题号分组，题干和短选项尽量同页；保留实际分值与作答空间，题目与答案解析分区，避免大段不可分页容器。不得自行添加未获授权的题目、分值或考试时间。',
+ book:'教材及长篇书稿使用分章工程、统一计数器、可引用的定理及例题环境、目录与文献。每章起止清晰，长表跨页，避免孤立标题或为控制分页而删除正文。',
+ notes:'讲义以可读性为先，保留连续推导、定理和证明、例题及解析的对应关系。'
+ };
+ return common+(Object.hasOwn(specific,style)?' '+specific[style]:'');
 }
 export function literalLayoutFindings(source,style='auto'){
  const out=[],add=(code,message)=>out.push({code,message});
