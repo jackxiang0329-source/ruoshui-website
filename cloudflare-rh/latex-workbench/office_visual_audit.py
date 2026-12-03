@@ -53,23 +53,43 @@ def audit(source, work):
         fingerprint = hashlib.sha256(json.dumps(text, ensure_ascii=False).encode()).hexdigest()
     return {"complete": True, "totalPages": total, "pages": pages, "textSha256": fingerprint}
 
+def overlap_area(a, b):
+    return max(0, min(a[2], b[2]) - max(a[0], b[0])) * max(0, min(a[3], b[3]) - max(a[1], b[1]))
+
+def inset_positions(rectangles, movable, width, height, margin):
+    """Conservative rectangle-only trial; never increase overlap with another object."""
+    result = list(rectangles)
+    for i in movable:
+        a = result[i]
+        w, h = a[2] - a[0], a[3] - a[1]
+        if w <= 0 or h <= 0 or w > width - 2*margin or h > height - 2*margin:
+            continue
+        x = min(max(a[0], margin), width - margin - w)
+        y = min(max(a[1], margin), height - margin - h)
+        candidate = (x, y, x+w, y+h)
+        if any(overlap_area(candidate, other) > overlap_area(a, other)
+               for j, other in enumerate(result) if j != i):
+            continue
+        result[i] = candidate
+    return result
+
 def make_inset_trial(source, target):
-    """Translate protruding top-level text shapes inward, without scaling or rewriting content."""
+    """Translate eligible text boxes without scaling, rewriting or increasing rectangle overlap."""
     deck = Presentation(source)
     margin = 182880  # 0.2 inch
     changed = 0
     for slide in deck.slides:
-        for shape in slide.shapes:
-            # No groups, charts, images, placeholders, or rotated objects are altered.
-            if shape.shape_type != MSO_SHAPE_TYPE.TEXT_BOX or shape.rotation != 0:
-                continue
-            w, h = shape.width, shape.height
-            if w > deck.slide_width - 2*margin or h > deck.slide_height - 2*margin:
-                continue
-            x = min(max(shape.left, margin), deck.slide_width - margin - w)
-            y = min(max(shape.top, margin), deck.slide_height - margin - h)
-            if (x, y) != (shape.left, shape.top):
-                shape.left, shape.top = x, y
+        shapes = list(slide.shapes)
+        # Rotated objects and groups may extend beyond their nominal bounding rectangles.
+        # Skip the entire slide rather than pretending their geometry is known.
+        if any(shape.rotation != 0 or shape.shape_type == MSO_SHAPE_TYPE.GROUP for shape in shapes):
+            continue
+        rectangles = [(s.left, s.top, s.left+s.width, s.top+s.height) for s in shapes]
+        movable = [i for i, shape in enumerate(shapes) if shape.shape_type == MSO_SHAPE_TYPE.TEXT_BOX]
+        positions = inset_positions(rectangles, movable, deck.slide_width, deck.slide_height, margin)
+        for i in movable:
+            if rectangles[i] != positions[i]:
+                shapes[i].left, shapes[i].top = positions[i][:2]
                 changed += 1
     if changed:
         deck.save(target)
