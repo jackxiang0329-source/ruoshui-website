@@ -442,3 +442,28 @@ assert.match(publicationLayoutGuide('slides'),/拆分幻灯片/);
 
 assert.equal(auditAiSources(new Map([['main.tex','\\documentclass[8pt]{article}']]),['main.tex'],'main.tex','notes').requiresReview,true);
 assert.equal(auditAiSources(new Map([['main.tex','% \\geometry{margin=1mm}\n\\documentclass{article}']]),['main.tex'],'main.tex','paper').requiresReview,false);
+
+import {ommlToLatex,extractWordMathParagraphs} from '../cloudflare-rh/src/latex-ai-omml.js';
+
+const OM='http://schemas.openxmlformats.org/officeDocument/2006/math',OW='http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+const mathNode=(k,c=[],v='',attrs={})=>mockElement(OM,k,attrs,c,v);
+const mr=v=>mathNode('r',[mathNode('t',[],v)]);
+const arg=(k,...c)=>mathNode(k,c);
+const formulaRoot=(...c)=>mathNode('oMath',c);
+assert.equal(ommlToLatex(formulaRoot(arg('f',arg('num',mr('1')),arg('den',mr('2'))))),'\\frac{1}{2}');
+assert.equal(ommlToLatex(formulaRoot(arg('sSubSup',arg('e',mr('x')),arg('sub',mr('i')),arg('sup',mr('2'))))),'{x}_{i}^{2}');
+assert.equal(ommlToLatex(formulaRoot(arg('rad',arg('deg',mr('3')),arg('e',mr('x'))))),'\\sqrt[{3}]{x}');
+assert.equal(ommlToLatex(formulaRoot(arg('rad',arg('deg'),arg('e',mr('α'))))),'\\sqrt{\\alpha }');
+assert.equal(ommlToLatex(formulaRoot(arg('m',arg('mr',arg('e',mr('1')),arg('e',mr('2'))),arg('mr',arg('e',mr('3')),arg('e',mr('4')))))),'\\begin{matrix}1 & 2 \\\\ 3 & 4\\end{matrix}');
+assert.equal(ommlToLatex(formulaRoot(arg('d',arg('e',mr('x'))))),'\\left( x\\right) ');
+assert.equal(ommlToLatex(formulaRoot(mr('α≤β'))),'\\alpha \\le \\beta ');
+assert.throws(()=>ommlToLatex(formulaRoot(arg('nary',arg('e',mr('x'))))));
+assert.throws(()=>ommlToLatex(formulaRoot(arg('f',arg('num',mr('1'))))));
+assert.throws(()=>ommlToLatex(formulaRoot(arg('f',arg('fPr',mathNode('type',[],'',{[OM+':val']:'noBar'})),arg('num',mr('1')),arg('den',mr('2'))))));
+assert.throws(()=>ommlToLatex(formulaRoot(mr('𝔸'))));
+assert.throws(()=>ommlToLatex(formulaRoot(arg('m',arg('mr',arg('e',mr('1'))),arg('mr',arg('e',mr('2')),arg('e',mr('3')))))));
+const wd=(k,c=[],v='')=>mockElement(OW,k,{},c,v);
+const inline=wd('document',[wd('p',[wd('r',[wd('t',[],'设 ')]),formulaRoot(mr('x')),wd('r',[wd('t',[],' 为实数')])])]);
+assert.equal(extractWordMathParagraphs(inline).paragraphs[0],'设 \\(x\\) 为实数');
+assert.equal(extractWordMathParagraphs(inline).formulaCount,1);
+assert.throws(()=>extractWordMathParagraphs(wd('document',[formulaRoot(mr('x'))])));

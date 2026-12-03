@@ -2,9 +2,10 @@
 import {inspectArchive,extractArchive} from '../latex-workbench/quick/zip-reader.mjs';
 import {portableProjectPath} from '../latex-workbench/quick/project-import.mjs';
 import {extractOfficeText} from './latex-ai-office.js';
+import {extractWordMathParagraphs} from './latex-ai-omml.js';
 import {AI_INPUT_LIMIT,AI_IMAGE_LIMIT,AI_MAX_IMAGES} from './latex-ai-project.js';
 const LIMIT=20*1024*1024,encoder=new TextEncoder(),decoder=new TextDecoder('utf-8',{fatal:true});
-const WORD='http://schemas.openxmlformats.org/wordprocessingml/2006/main',MATH='http://schemas.openxmlformats.org/officeDocument/2006/math';
+const WORD='http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 export function aiAttachmentKind(name){
  if(/\.(?:txt|md|tex|bib|csv)$/i.test(name))return 'text';
  if(/\.pdf$/i.test(name))return 'pdf';
@@ -40,10 +41,10 @@ async function docxText(file,signal){
  const text=decoder.decode(xml);if(/<!DOCTYPE|<!ENTITY/i.test(text))throw Error('DOCX XML 含不受支持的声明。');
  const doc=new DOMParser().parseFromString(text,'application/xml');
  if(doc.getElementsByTagName('parsererror').length)throw Error('DOCX 正文 XML 无效。');
- if(doc.getElementsByTagNameNS(MATH,'oMath').length||doc.getElementsByTagNameNS(WORD,'drawing').length||doc.getElementsByTagNameNS(WORD,'pict').length||doc.getElementsByTagNameNS(WORD,'object').length)throw Error('DOCX 含公式、图片或嵌入对象；请另存 PDF 后启用视觉资料，避免数学内容丢失。');
- const paragraphs=[...doc.getElementsByTagNameNS(WORD,'p')].map(p=>[...p.getElementsByTagNameNS(WORD,'t')].map(t=>t.textContent).join(''));
+ if(doc.getElementsByTagNameNS(WORD,'drawing').length||doc.getElementsByTagNameNS(WORD,'pict').length||doc.getElementsByTagNameNS(WORD,'object').length)throw Error('DOCX 含图片或嵌入对象；请另存 PDF 后启用视觉资料，避免数学内容丢失。');
+ const {paragraphs,formulaCount}=extractWordMathParagraphs(doc);
  if(!paragraphs.some(p=>p.trim()))throw Error('DOCX 没有可提取的正文。');
- return checkAttachmentText('（DOCX 正文文本，未保留样式、页眉脚注及表格布局）\n'+paragraphs.join('\n'));
+ return checkAttachmentText('（DOCX 正文与原生公式结构转录：'+formulaCount+' 个公式；未保留字体样式、页眉脚注及表格布局，公式语义仍需核对）\n'+paragraphs.join('\n'));
 }
 async function pdfMaterial(file,{vision,autoVision=false,remainingImages,signal}){
  const pdfjs=await import('/static/pdf/pdf.mjs');signal.throwIfAborted();
