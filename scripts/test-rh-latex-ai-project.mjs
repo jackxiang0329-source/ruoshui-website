@@ -782,3 +782,33 @@ assert.equal(layoutEvidence.verification.mathematicalCorrectness,'not-verified')
 assert.throws(()=>createLayoutCandidateManifest({...layoutEvidenceInput,afterAudit:{...layoutTrialAudit,textFingerprint:null}}));
 assert.throws(()=>createLayoutCandidateManifest({...layoutEvidenceInput,candidatePdf:{...layoutEvidenceInput.candidatePdf,path:'document.pdf'}}));
 assert.throws(()=>createLayoutCandidateManifest({...layoutEvidenceInput,candidateSource:{...layoutEvidenceInput.candidateSource,sha256:'wrong'}}));
+
+/* 多文件试编：完整复制实编依赖，不允许静默丢失或改写子文件。 */
+import {prepareProjectLayoutTrial} from '../cloudflare-rh/src/latex-ai-layout.js';
+const trialBlob=value=>{const bytes=new TextEncoder().encode(value);return {size:bytes.length,arrayBuffer:async()=>bytes.slice().buffer}};
+const projectTrialMain=layoutTrialSource.replace('$x^2+1$','\\input{chapters/one}');
+const projectTrialIdentity={...layoutTrialIdentity,name:'main.tex',doc:projectTrialMain,files:new Map([['chapters/one.tex',trialBlob('$x^2+1$')],['refs.bib',trialBlob('@article{a,title={Example}}')],['figures/a.png',trialBlob('sample bytes')]])};
+const projectTrial=await prepareProjectLayoutTrial(projectTrialIdentity,layoutTrialBefore);
+assert.equal(projectTrial.main,'main.tex');
+assert.equal(projectTrial.source.replace('\\setlength{\\emergencystretch}{2em}\n',''),projectTrialMain);
+assert.equal(projectTrial.dependencies.length,3);
+assert.equal(new TextDecoder().decode(projectTrial.dependencies[0][1]),'$x^2+1$');
+assert.equal(new TextDecoder().decode(projectTrial.dependencies[1][1]),'@article{a,title={Example}}');
+assert.equal(new TextDecoder().decode(projectTrial.dependencies[2][1]),'sample bytes');
+assert.equal(await prepareProjectLayoutTrial({...projectTrialIdentity,files:new Map([['private.sty',trialBlob('x')]])},layoutTrialBefore),null);
+assert.equal(await prepareProjectLayoutTrial({...projectTrialIdentity,files:new Map([['../chapter.tex',trialBlob('x')]])},layoutTrialBefore),null);
+assert.equal(await prepareProjectLayoutTrial({...projectTrialIdentity,files:new Map([['chapter.tex',trialBlob('\\setlength{\\emergencystretch}{1em}')]])},layoutTrialBefore),null);
+assert.equal(await prepareProjectLayoutTrial({...projectTrialIdentity,files:new Map([['chapter.tex',{size:9000000,arrayBuffer:async()=>{throw Error('should not read')}}]])},layoutTrialBefore),null);
+assert.equal(await prepareProjectLayoutTrial({...projectTrialIdentity,files:new Map([['chapter.tex',{size:3,arrayBuffer:async()=>new Uint8Array(2).buffer}]])},layoutTrialBefore),null);
+await assert.rejects(prepareProjectLayoutTrial(projectTrialIdentity,layoutTrialBefore,{assertCurrent:()=>{throw Error('changed')}}));
+await assert.rejects(prepareProjectLayoutTrial(projectTrialIdentity,layoutTrialBefore,{validatePaths:()=>{throw Error('collision')}}));
+const projectTrialAbort=new AbortController();projectTrialAbort.abort();
+await assert.rejects(prepareProjectLayoutTrial(projectTrialIdentity,layoutTrialBefore,{signal:projectTrialAbort.signal}));
+const projectTrialEvidence={main:'main.tex',archive:{path:'layout-project.zip',bytes:600,sha256:'05'.repeat(32)},dependencies:[{path:'chapters/one.tex',bytes:7,sha256:'06'.repeat(32),secret:'not-exported'}]};
+const projectTrialManifest=createLayoutCandidateManifest({...layoutEvidenceInput,project:projectTrialEvidence});
+assert.equal(projectTrialManifest.project.archive.sha256,'05'.repeat(32));
+assert.equal(projectTrialManifest.project.dependencies[0].path,'chapters/one.tex');
+assert.equal(JSON.stringify(projectTrialManifest).includes('not-exported'),false);
+assert.throws(()=>createLayoutCandidateManifest({...layoutEvidenceInput,project:{...projectTrialEvidence,dependencies:[{...projectTrialEvidence.dependencies[0],path:'../x.tex'}]}}));
+assert.throws(()=>createLayoutCandidateManifest({...layoutEvidenceInput,project:{...projectTrialEvidence,dependencies:[projectTrialEvidence.dependencies[0],{...projectTrialEvidence.dependencies[0],path:'CHAPTERS/ONE.TEX'}]}}));
+assert.throws(()=>createLayoutCandidateManifest({...layoutEvidenceInput,project:{...projectTrialEvidence,archive:{...projectTrialEvidence.archive,path:'other.zip'}}}));
