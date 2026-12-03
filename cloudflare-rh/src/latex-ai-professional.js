@@ -28,9 +28,29 @@ export async function requestProfessional({origin,token,task,signal,fetcher=fetc
  signal?.throwIfAborted();if(total!==size)throw Error('响应不完整。');
  return decodeProfessionalResult(JSON.parse(text),task);
 }
+// The automatic math route accepts only bounded data, never arbitrary Sage or Lean programs.
+export const PROFESSIONAL_MATH_PROMPT='professional 工具只支持 sage（整数矩阵 Smith 标准形，matrix 为1–8行及1–8列，每项绝对值≤1000000的整数）和 lean（封闭整数等式核验，operator 为 add/subtract/multiply，a、b、c 为绝对值≤1000000的整数）。不支持任意代码、定理源码、文件转换或网络操作。Lean 结果仅验证指定整数等式。';
+export function validateProfessionalMathTask(task){
+ if(!task||typeof task!=='object'||Array.isArray(task))throw Error('专业计算参数无效。');
+ const integer=v=>Number.isSafeInteger(v)&&Math.abs(v)<=1000000;
+ const fields=task.op==='sage'?['op','matrix']:task.op==='lean'?['op','operator','a','b','c']:null;
+ if(!fields||Object.keys(task).length!==fields.length||!fields.every(k=>Object.hasOwn(task,k)))throw Error('专业计算字段未获授权。');
+ if(task.op==='sage'){
+  const a=task.matrix;
+  if(!Array.isArray(a)||a.length<1||a.length>8||!Array.isArray(a[0])||a[0].length<1||a[0].length>8||!a.every(r=>Array.isArray(r)&&r.length===a[0].length&&r.every(integer)))throw Error('Smith 标准形矩阵无效。');
+ }else if(!['add','subtract','multiply'].includes(task.operator)||![task.a,task.b,task.c].every(integer))throw Error('Lean 整数等式参数无效。');
+ return task;
+}
+export async function computeProfessionalMath({task,signal,request=requestProfessional,...config}){
+ validateProfessionalMathTask(task);signal?.throwIfAborted();
+ const result=await request({...config,task,signal});signal?.throwIfAborted();
+ const expected=task.op==='sage'?'smith-form.txt':'lean-proof.txt';
+ if(result?.engine!==engines[task.op]||result.filename!==expected||typeof result.text!=='string'||!result.text.trim()||result.text.length>16000||typeof result.scope!=='string'||!result.scope.trim()||result.scope.length>2000)throw Error('专业计算证据无效或超限。');
+ return {engine:result.engine,status:'computed',input:task,result:result.text,scope:result.scope};
+}
 export function createProfessionalPanel({mount,origin,getToken,busy,getSource,start,finish,download}){
  const panel=document.createElement('details');
- panel.innerHTML='<summary>专业开源工具（私有服务）</summary><p class="muted">须由管理员安装并启用。OCR 仅转录文字与公式，不随结果导出图像；Lean 仅核验系统生成的封闭整数等式；HTML 结果下载后独立打开。</p><div class="row"><label>工具 <select data-field="op"><option value="pandoc">Pandoc 文档转换</option><option value="mineru">MinerU PDF 识别</option><option value="paddleocr">PaddleOCR 公式与版面识别</option><option value="sage">SageMath Smith 标准形</option><option value="lean">Lean 4 整数等式核验</option><option value="plotly">Plotly 交互绘图</option></select></label><label>Pandoc 输入 <select data-field="source"><option value="markdown">Markdown</option><option value="latex">LaTeX</option><option value="html">HTML</option><option value="docx">DOCX</option><option value="odt">ODT</option></select></label><label>输出 <select data-field="target"><option value="latex">LaTeX</option><option value="docx">DOCX</option><option value="markdown">Markdown</option><option value="html">HTML</option><option value="odt">ODT</option><option value="epub">EPUB</option></select></label></div><label>资料文件（最大4 MiB）<input data-field="file" type="file" accept=".pdf,.png,.jpg,.jpeg,.docx,.odt,.md,.tex,.html"></label><button data-field="current" type="button">使用当前编辑稿转换</button><label>源文本 / 计算 JSON<textarea data-field="params" style="min-height:100px"></textarea></label><div class="row"><button data-field="run" type="button">运行所选工具</button><button data-field="download" type="button" disabled>下载真实结果</button><label><input data-field="include" type="checkbox" disabled> 将文本结果加入下次 AI 出版</label></div><pre data-field="output" role="status"></pre>';
+ panel.innerHTML='<summary>专业开源工具（私有服务）</summary><p class="muted">须由管理员安装并启用。OCR 仅转录文字与公式，不随结果导出图像；Lean 仅核验系统生成的封闭整数等式；HTML 结果下载后独立打开。</p><label><input data-field="autoMath" type="checkbox"> 允许 AI 自动调用 SageMath / Lean 4（仅限下述有界运算）</label><div class="row"><label>工具 <select data-field="op"><option value="pandoc">Pandoc 文档转换</option><option value="mineru">MinerU PDF 识别</option><option value="paddleocr">PaddleOCR 公式与版面识别</option><option value="sage">SageMath Smith 标准形</option><option value="lean">Lean 4 整数等式核验</option><option value="plotly">Plotly 交互绘图</option></select></label><label>Pandoc 输入 <select data-field="source"><option value="markdown">Markdown</option><option value="latex">LaTeX</option><option value="html">HTML</option><option value="docx">DOCX</option><option value="odt">ODT</option></select></label><label>输出 <select data-field="target"><option value="latex">LaTeX</option><option value="docx">DOCX</option><option value="markdown">Markdown</option><option value="html">HTML</option><option value="odt">ODT</option><option value="epub">EPUB</option></select></label></div><label>资料文件（最大4 MiB）<input data-field="file" type="file" accept=".pdf,.png,.jpg,.jpeg,.docx,.odt,.md,.tex,.html"></label><button data-field="current" type="button">使用当前编辑稿转换</button><label>源文本 / 计算 JSON<textarea data-field="params" style="min-height:100px"></textarea></label><div class="row"><button data-field="run" type="button">运行所选工具</button><button data-field="download" type="button" disabled>下载真实结果</button><label><input data-field="include" type="checkbox" disabled> 将文本结果加入下次 AI 出版</label></div><pre data-field="output" role="status"></pre>';
  const get=k=>panel.querySelector('[data-field="'+k+'"]');
  const fields=['op','source','target','file','params','current','run'];
  const examples={pandoc:'# 标题\n\n数学公式 $x^2$。',mineru:'请上传 PDF。',paddleocr:'请上传 PDF 或 PNG/JPEG。',sage:'{"matrix":[[2,4],[6,8]]}',lean:'{"operator":"multiply","a":2,"b":3,"c":6}',plotly:'{"x":[0,1,2],"y":[0,1,4],"kind":"line"}'};
@@ -74,7 +94,7 @@ export function createProfessionalPanel({mount,origin,getToken,busy,getSource,st
   finally{clearTimeout(timer);locked(false);finish(controller)}
  };
  mount.append(panel);
- return {clear,attachment:()=>get('include').checked?draft:null};
+ return {clear,autoMath:()=>get('autoMath').checked,attachment:()=>get('include').checked?draft:null};
 }
 // Exact upstream classes and their license/provenance are staged with the project.
 const classes={custom:'elegantbook',elegantnote:'elegantnote',elegantpaper:'elegantpaper'};
