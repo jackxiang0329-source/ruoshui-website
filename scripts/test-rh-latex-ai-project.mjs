@@ -694,3 +694,35 @@ assert.deepEqual(deliveryReviewReasons({...cleanDelivery,trace:ocrTrace}),['ocr-
 const ocrManifest=createDeliveryManifest({...deliveryInput,...cleanDelivery,visual:null,trace:ocrTrace});
 assert.deepEqual(ocrManifest.materials.ocr,{mineru:1,paddleocr:1,requiresReview:true});
 assert.equal(JSON.stringify(ocrManifest).includes('private'),false);
+
+/* 配套出版：按用户授权转换实际编译主稿，不静默遗漏依赖。 */
+import {companionTarget,companionSource,convertCompanion} from '../cloudflare-rh/src/latex-ai-professional.js';
+assert.equal(companionTarget('请生成 PDF 并导出 Word'),'docx');
+assert.equal(companionTarget('整理上传的 Word 文件'),null);
+assert.equal(companionTarget('不要导出 Word'),null);
+assert.equal(companionTarget('导出 Word 和导出 HTML'),null);
+assert.equal(companionTarget('导出 Word','off'),null);
+assert.equal(companionTarget('整理材料','odt'),'odt');
+assert.equal(companionTarget('生成 Markdown'),'markdown');
+const companionIdentity={doc:'\\documentclass{article}\n\\begin{document}x\\end{document}',files:new Map(),name:'main.tex',engine:'xelatex'};
+assert.equal(new TextDecoder().decode(companionSource(companionIdentity,'docx')),companionIdentity.doc);
+assert.throws(()=>companionSource({...companionIdentity,files:new Map([['chapter.tex',{}]])},'docx'));
+assert.throws(()=>companionSource({...companionIdentity,doc:'\\input{chapter}'},'docx'));
+assert.throws(()=>companionSource(companionIdentity,'exe'));
+let companionCalls=0;
+const companionMock=async({task})=>{companionCalls++;assert.equal(task.op,'pandoc');assert.equal(task.source,'latex');assert.equal(task.target,'docx');assert.equal(new TextDecoder().decode(Uint8Array.from(atob(task.data),c=>c.charCodeAt(0))),companionIdentity.doc);return {engine:'Pandoc',filename:'converted.docx',bytes:new Uint8Array([80,75,3,4])}};
+const companionResult=await convertCompanion(companionIdentity,{target:'docx',request:companionMock});
+assert.equal(companionResult.name,'document.docx');
+assert.equal(companionResult.requiresReview,true);
+await assert.rejects(convertCompanion({...companionIdentity,files:new Map([['x.tex',{}]])},{target:'docx',request:companionMock}));
+assert.equal(companionCalls,1);
+await assert.rejects(convertCompanion(companionIdentity,{target:'docx',request:async()=>({engine:'Pandoc',filename:'wrong.docx',bytes:new Uint8Array([1])})}));
+await assert.rejects(convertCompanion(companionIdentity,{target:'docx',assertCurrent:()=>{throw Error('changed')},request:companionMock}));
+assert.deepEqual(deliveryReviewReasons({...cleanDelivery,companionRequested:'docx'}),['companion-not-produced']);
+assert.deepEqual(deliveryReviewReasons({...cleanDelivery,companionRequested:'docx',companion:companionResult}),['companion-conversion-review']);
+const companionDigest={path:'document.docx',bytes:4,sha256:'ab'.repeat(32)};
+const companionManifest=createDeliveryManifest({...deliveryInput,...cleanDelivery,visual:null,trace:{},companionRequested:'docx',companion:companionDigest});
+assert.deepEqual(companionManifest.companion,{target:'docx',status:'produced-review',artifact:companionDigest});
+assert.equal(createDeliveryManifest({...deliveryInput,companionRequested:'docx'}).companion.status,'not-produced');
+assert.throws(()=>createDeliveryManifest({...deliveryInput,companionRequested:'odt',companion:companionDigest}));
+assert.throws(()=>createDeliveryManifest({...deliveryInput,companion:companionDigest}));
