@@ -152,3 +152,15 @@ assert.equal(attachmentVisionPolicy('pdf','visual','yes'),'visual');
 assert.throws(()=>attachmentVisionPolicy('image','auto','no'));
 assert.throws(()=>attachmentVisionPolicy('image','text','yes'));
 console.log('RHMath automatic task and attachment routing regression passed.');
+
+import {visualReviewPages,parseVisualReview} from '../cloudflare-rh/src/latex-ai-pdf-audit.js';
+assert.deepEqual(visualReviewPages(1),[1]);
+assert.deepEqual(visualReviewPages(4),[1,2,3,4]);
+assert.deepEqual(visualReviewPages(21),[1,5,9,13,17,21]);
+assert.throws(()=>visualReviewPages(0));
+const vr=JSON.stringify({pages:[{page:5,status:'review',note:'边缘公式可能被截断'},{page:1,status:'ok',note:'未观察到明显异常'}]});
+assert.equal(parseVisualReview(vr,[1,5])[0].page,1);
+assert.throws(()=>parseVisualReview(vr,[1,6]));
+assert.throws(()=>parseVisualReview(vr,[1,5,9]));
+assert.throws(()=>parseVisualReview(JSON.stringify({pages:[{page:1,status:'ok',note:'a'},{page:1,status:'ok',note:'b'}]}),[1,5]));
+console.log('RHMath PDF visual sampling and report validation regression passed.');
