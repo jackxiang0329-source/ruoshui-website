@@ -936,3 +936,15 @@ assert.equal(reviewMissing(reviewDeps,{...reviewCatalog,packages:[{...reviewPkg,
 assert.equal(reviewMissing({...reviewDeps,packageInventory:{status:'unavailable'}},reviewCatalog).status,'unavailable');
 assert.equal(reviewMissing({missing:[]},reviewCatalog).status,'empty');
 console.log('Native missing package review: database matching, ambiguity, project paths, revisions and candidate deduplication passed.');
+
+const resourceParser=(await import('../cloudflare-rh/src/latex-native-handoff.js')).parseNativePackageCatalog;
+const resourceIdentity={schema:1,release:'2026',scheme:'scheme-full',imageId:'sha256:'+'a'.repeat(64),tlpdbSha256:'b'.repeat(64),packages:[{name:'scheme-full',revision:1,category:'Scheme'},{name:'ctex',revision:5,category:'Package'}]};
+const resourceRow={name:'ctexbook.cls',path:'tex/latex/ctex/ctexbook.cls',package:'ctex',revision:5,present:true};
+const resourceEncode=new TextEncoder();
+const readResources=report=>resourceParser(resourceEncode.encode(JSON.stringify(report)));
+assert.equal(readResources(resourceIdentity).resources,undefined);
+assert.deepEqual(readResources({...resourceIdentity,resources:[resourceRow]}).resources,[resourceRow]);
+assert.equal(readResources({...resourceIdentity,resources:[{...resourceRow,present:false}]}).resources[0].present,false);
+for(const row of [{...resourceRow,revision:6},{...resourceRow,package:'scheme-full'},{...resourceRow,package:'unknown'},{...resourceRow,path:'../ctexbook.cls'},{...resourceRow,name:'different.cls'},{...resourceRow,present:1},{...resourceRow,name:'bad.exe',path:'tex/bad.exe'}])assert.throws(()=>readResources({...resourceIdentity,resources:[row]}),/资源文件索引/);
+assert.throws(()=>readResources({...resourceIdentity,resources:[resourceRow,resourceRow]}),/重复/);
+assert.deepEqual(readResources({...resourceIdentity,resources:[]}).resources,[]);
