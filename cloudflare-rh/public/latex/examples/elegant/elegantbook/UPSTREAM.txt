@@ -1,0 +1,2 @@
+Unmodified upstream source: https://github.com/ElegantLaTeX/ElegantBook/tree/8b90c11e4a5ffd9d1e07174011303c133093d09c
+License: see bundled License.

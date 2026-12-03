@@ -1,0 +1,2 @@
+Unmodified upstream source: https://github.com/ElegantLaTeX/ElegantNote/tree/e45cde75e4d265f72042097cd10be03a961440c3
+License: see bundled License.
