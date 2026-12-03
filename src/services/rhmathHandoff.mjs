@@ -64,7 +64,7 @@ export function validateHandoffFiles(files){
  return [...files];
 }
 function validateHandoffTaskText(text,files){
- if(typeof text!=='string')throw Error('无效任务文字。');
+ if(typeof text!=='string'||text.length>RHMATH_HANDOFF_LIMIT)throw Error('无效或过长的任务文字。');
  return !text.trim()&&files.length?'':validateHandoffText(text);
 }
 export function handoffFilesPacket(nonce,text,files){
