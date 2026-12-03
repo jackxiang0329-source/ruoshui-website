@@ -398,6 +398,23 @@ try:
         page.locator("#projectBibDuplicates").click()
         expect(page.locator("#projectIndexStatus")).to_contain_text("发现 1 个可能重复键")
         expect(page.locator("#projectResults button")).to_have_count(2)
+        # Static relationship audit must keep duplicate, missing and uncited
+        # observations separate and suppress the latter with nocite wildcard.
+        audit_source=chinese.replace(r"\end{document}",r"\cite{auditMissing}"+"\n"+r"\end{document}")
+        page.locator("#source").fill(audit_source)
+        page.locator("#bibAuditFilter").select_option("missing")
+        page.locator("#projectBibAudit").click()
+        expect(page.locator("#projectResults")).to_contain_text("auditMissing")
+        page.locator("#bibAuditFilter").select_option("duplicate")
+        page.locator("#projectBibAudit").click()
+        expect(page.locator("#projectResults")).to_contain_text("probeKey")
+        page.locator("#source").fill(audit_source.replace(r"\end{document}",r"\nocite{*}"+"\n"+r"\end{document}"))
+        page.locator("#bibAuditFilter").select_option("unreferenced")
+        page.locator("#projectBibAudit").click()
+        expect(page.locator("#projectIndexStatus")).to_contain_text("未引用判断已抑制")
+        expect(page.locator("#projectResults button")).to_have_count(0)
+        page.locator("#source").fill(chinese)
+
         page.locator("#saveDraft").click()
         expect(page.locator("#saveStatus")).to_contain_text("本机工程已保存",timeout=30000)
         page.reload(wait_until="domcontentloaded")
