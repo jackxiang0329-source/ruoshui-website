@@ -20,7 +20,7 @@ import {runtimeProbe,runRuntimeCases,probeWasm,PINNED_MANIFEST_SHA256} from './l
 import {extractProbePdfText} from './latex-probe-pdf.js';
 import {compileAdvice,needsArphic,runCompileAttempts} from './latex-diagnose.js';
 import {engineReport,logExcerpt} from './latex-log.js';
-import {nativeProjectCheck,nativeFingerprint,nativeFileSnapshot,compareNativeSnapshots,readNativeResult,nativeLocalOrigin,probeNativeLocal,compileNativeLocal,cancelNativeLocal,nativeLocalStatus,nativeCacheIdentity,nativeCacheScope,createNativeCache,NATIVE_MANIFEST,nativeBuildConfig,nativeManifestConfig,nativeDependencySummary,nativeGraphicRow,nativeEnvironmentLock,privateNativeOrigin,probePrivateNative,privateNativeRequest,probePrivateChunks,privateUploadMetadata,privateUploadRequest,sendPrivateChunks,retryPrivateNative,submitPrivateNativeOnce,PrivateNativeHttpError,privateNativeCacheIdentity,privateNativeCacheScope,parseNativeFontCatalog,searchNativeFonts,FONT_CATALOG_MAX_BYTES,nativeFontSample,nativeFontCoverage,nativeChapterPreview,nativeChapterEvidence,PACKAGE_CATALOG_MAX_BYTES,parseNativePackageCatalog,parseNativePackageFileAudit,matchNativePackageFileAudit,PACKAGE_AUDIT_MAX_BYTES,nativeMissingPackageReview,searchNativePackages,compareNativePackageCatalogs,prepareNativeArchive,NATIVE_ARCHIVE_LIMIT,openNativeArchive,searchNativeArchiveFiles,stageNativeArchiveText,rebuildNativeArchive,mutateNativeArchive,planNativeAttachments,appendNativeAttachments,planNativeReferenceMove} from './latex-native-handoff.js';
+import {nativeProjectCheck,nativeFingerprint,nativeFileSnapshot,compareNativeSnapshots,readNativeResult,nativeLocalOrigin,probeNativeLocal,compileNativeLocal,cancelNativeLocal,nativeLocalStatus,nativeCacheIdentity,nativeCacheScope,createNativeCache,NATIVE_MANIFEST,nativeBuildConfig,nativeManifestConfig,nativeDependencySummary,nativeGraphicRow,nativeEnvironmentLock,privateNativeOrigin,probePrivateNative,privateNativeRequest,probePrivateChunks,privateUploadMetadata,privateUploadRequest,sendPrivateChunks,retryPrivateNative,submitPrivateNativeOnce,PrivateNativeHttpError,privateNativeCacheIdentity,privateNativeCacheScope,parseNativeFontCatalog,searchNativeFonts,FONT_CATALOG_MAX_BYTES,nativeFontSample,nativeFontCoverage,nativeChapterPreview,nativeChapterEvidence,PACKAGE_CATALOG_MAX_BYTES,parseNativePackageCatalog,parseNativePackageFileAudit,matchNativePackageFileAudit,PACKAGE_AUDIT_MAX_BYTES,parseNativePublicationAudit,matchNativePublicationAudit,PUBLICATION_AUDIT_MAX_BYTES,nativeMissingPackageReview,searchNativePackages,compareNativePackageCatalogs,prepareNativeArchive,NATIVE_ARCHIVE_LIMIT,openNativeArchive,searchNativeArchiveFiles,stageNativeArchiveText,rebuildNativeArchive,mutateNativeArchive,planNativeAttachments,appendNativeAttachments,planNativeReferenceMove} from './latex-native-handoff.js';
 import {searchProject,indexProject,planLiteralReplacement,canUndoProjectReplacement} from './latex-index.js';
 import {planTeX,linkedEngineInfo} from './latex-source-plan.js';
 import {importCandidates,importSelection} from './latex-import-plan.js';
@@ -51,6 +51,7 @@ const example=String.raw`\documentclass[11pt,a4paper]{article}
 `;
 const mdExample='# 数学研究札记\n\n对于任意实数 $a,b$，有\n\n$$\n2ab\\le a^2+b^2.\n$$\n\n**证明：** 由 $(a-b)^2\\ge0$ 展开即得。';
 let nativeResultUrl=null,nativeMissingDeps=null,largeMissingDeps=null,largeDiagnosticIdentity=null;
+const publicationStates=new Map(['nativePublication','nativeLargePublication'].map(prefix=>[prefix,{epoch:0,pdf:null,report:null}]));
 const nativeCache=createNativeCache();
 let nativeBaseline=null,chapterPdf=null,chapterArchive=null;
 let files=new Map(),active=null,pdfUrl=null,pdfFile=null,logText='',logDownloadText='',editing=null,pendingZip=null,pendingProfile=null,ioBusy=false,handoff=null;
@@ -97,6 +98,7 @@ function rememberLastGood(file,name,engine){discardLastGood();if(file.size>LAST_
 $('clearLastGood').onclick=discardLastGood;
 const pdfView=createPdfView({root:$('canvasPreview'),canvas:$('pdfCanvas'),prev:$('pagePrev'),next:$('pageNext'),pageInfo:$('pageInfo'),pageInput:$('pageJump'),pageButton:$('pageGo'),zoom:$('pageZoom'),message:$('pdfMessage'),navigationControls:{outlineButton:$('pdfOutlineLoad'),outlineList:$('pdfOutline'),outlineInfo:$('pdfOutlineInfo'),query:$('pdfQuery'),first:$('pdfFirst'),last:$('pdfLast'),searchButton:$('pdfSearch'),cancelButton:$('pdfSearchCancel'),results:$('pdfResults'),searchInfo:$('pdfSearchInfo')},syncInfo:$('syncInfo'),onSource:point=>{if(active||ioBusy||syncGeneration!==editGeneration||!syncPoints.length)return;if(point.path===mainName()){jump($('source'),point.line);$('syncInfo').textContent='近似源码定位：'+point.path+':'+point.line}else{void openDependency(point.path,point.line);$('syncInfo').textContent='请求近似源码定位：'+point.path+':'+point.line}}});
 function clearResult(){
+ resetPublication('nativePublication');
  if(nativeResultUrl)URL.revokeObjectURL(nativeResultUrl);nativeResultUrl=null;
  $('nativeResultDownload').hidden=true;$('nativeResultDownload').removeAttribute('href');
  $('nativeDependencyReport').hidden=true;$('nativeDependencyReport').onclick=null;$('nativeDependencyReportInfo').textContent='';
@@ -728,6 +730,51 @@ $('nativeExport').onclick=async()=>{
   status('已请求下载原生 TeX 工程 ZIP。');
  }catch(e){status('原生工程导出失败：'+e.message)}finally{ioBusy=false;setBusy(false)}
 };
+// Ordinary and large results have independent evidence and import epochs.
+function resetPublication(prefix,pdf=null){
+ const state=publicationStates.get(prefix);
+ state.epoch++;state.pdf=pdf;state.report=null;
+ const panel=$(prefix);panel.hidden=!pdf;panel.open=false;
+ $(prefix+'Import').value='';$(prefix+'Clear').disabled=true;
+ $(prefix+'Rows').replaceChildren();
+ $(prefix+'Info').textContent=pdf?'请导入针对当前下载 PDF 生成的离线预检报告。':'';
+}
+function renderPublication(prefix){
+ const state=publicationStates.get(prefix),r=state.report,root=$(prefix+'Rows');
+ root.replaceChildren();$(prefix+'Clear').disabled=!r;
+ if(!r)return;
+ const labels={'page-count':'页数不符','font-embedding':'字体未全部嵌入或未发现字体','text-markers':'指定文本标记缺失','explicit-unicode-maps':'显式 Unicode 映射不足'};
+ const embedded=r.fonts.filter(f=>f.embedded).length;
+ $(prefix+'Info').textContent='当前 PDF SHA-256 已匹配；报告'+(r.passed?'通过所选预检':'未通过所选预检')+'。'+r.pages+' 页'+(r.expectedPages!==null?'（预期 '+r.expectedPages+' 页）':'')+'；字体嵌入 '+embedded+'/'+r.fonts.length+'；'+r.fontsWithoutExplicitUnicodeMap+' 个字体记录无显式 Unicode 映射（'+(r.requireExplicitUnicodeMaps?'严格要求':'非强制')+'）；文本标记 '+(r.markersChecked-r.missingMarkerPositions.length)+'/'+r.markersChecked+'。仅为离线报告，不保证全文内容或版面正确。';
+ const append=text=>{const li=document.createElement('li');li.textContent=text;root.append(li)};
+ if(r.blockers.length)append('未通过项：'+r.blockers.map(k=>labels[k]).join('、'));
+ if(r.missingMarkerPositions.length)append('缺失标记序号：'+r.missingMarkerPositions.join('、'));
+ if(!r.markersChecked)append('未指定文本标记，不能据此判断文本提取质量。');
+ for(const f of r.fonts.slice(0,100))append(f.name+'：'+(f.embedded?'已嵌入':'未嵌入')+'；'+(f.subset?'子集':'非子集')+'；'+(f.explicitUnicodeMap?'有显式 Unicode 映射':'无显式 Unicode 映射'));
+ if(r.fonts.length>100)append('仅展示前 100 个字体记录，其余 '+(r.fonts.length-100)+' 个请查看原始报告。');
+}
+for(const prefix of publicationStates.keys()){
+ $(prefix+'Import').onchange=async()=>{
+  const state=publicationStates.get(prefix),pdf=state.pdf,epoch=++state.epoch,file=$(prefix+'Import').files?.[0];
+  $(prefix+'Import').value='';
+  if(!file||!pdf)return;
+  try{
+   if(file.size>PUBLICATION_AUDIT_MAX_BYTES)throw Error('PDF 出版预检报告超过 4 MiB。');
+   const report=parseNativePublicationAudit(new Uint8Array(await file.arrayBuffer()));
+   if(state.epoch!==epoch||state.pdf!==pdf)return;
+   await matchNativePublicationAudit(report,pdf);
+   if(state.epoch!==epoch||state.pdf!==pdf)return;
+   state.report=report;renderPublication(prefix);
+  }catch(e){
+   if(state.epoch===epoch&&state.pdf===pdf)$(prefix+'Info').textContent='预检报告导入失败：'+e.message+(state.report?'；保留上次匹配报告及列表。':'');
+  }
+ };
+ $(prefix+'Clear').onclick=()=>{
+  const state=publicationStates.get(prefix);
+  resetPublication(prefix,state.pdf);
+  if(state.pdf)$(prefix).open=true;
+ };
+}
 function publishNativeResult(result,p,decoded={raw:null,warning:''}){
   clearResult();lastCompile=null;
   showLog(result.log,p.doc,result.pdf?'':'原生编译未生成有效 PDF；退出码 '+result.exitCode);
@@ -760,6 +807,7 @@ function publishNativeResult(result,p,decoded={raw:null,warning:''}){
   if(result.pdf){
    const quality=assessCompileLog(result.log,'');
    displayPdf(result.pdf,p.name,p.engine==='latex-dvips'?null:decoded.raw,{name:p.name,doc:p.doc,files:new Map(files)});
+   resetPublication('nativePublication',result.pdf);
    if(p.engine==='latex-dvips')$('syncInfo').textContent='传统 DVI/PostScript 流程的坐标未经 PDF 验证，暂不启用双向定位；原始 SyncTeX 保留在结果 ZIP。';
    else if(decoded.warning)$('syncInfo').textContent=decoded.warning;
    status('已导入原生 TeX Live 2026 PDF（工程摘要匹配，未在浏览器重新编译）'+(result.status==='review'||!quality.reusable?'；日志待人工核验。':'。'));
@@ -1189,6 +1237,7 @@ function publishLargeDiagnostics(result,expected){
  renderLargeMissingReview();
 }
 function resetLargeResult(){
+ resetPublication('nativeLargePublication');
  resetLargeSync();resetLargeDiagnostics();
  largePdf=null;largeResult=null;$('nativeLargePdf').disabled=true;$('nativeLargeResult').disabled=true;
  $('nativeLargeInfo').textContent='尚未提交当前大型工程。';
@@ -1578,6 +1627,7 @@ async function runPrivateNativeLocked(chapterMode=false,largeMode=false){
   if(largeMode){
    largePdf=result.pdf;largeResult=bytes;$('nativeLargePdf').disabled=!largePdf;$('nativeLargeResult').disabled=false;
    publishLargeSync(archive,expected,largePdf,decoded);publishLargeDiagnostics(result,expected);
+   resetPublication('nativeLargePublication',largePdf);
    $('nativeLargeInfo').textContent+=' 原生结果 '+result.status+'；'+(largePdf?'PDF 已返回。':'无 PDF，请下载结果 ZIP 查看日志。');
    $('privateNativeInfo').textContent=cached?'大型工程同输入结果已复用；未运行 TeX。':'大型工程结果已核对摘要，可独立下载。';
   }else if(chapterMode){publishChapterDraft(draft,result,bytes,'私有 HTTPS');status('私有 HTTPS 章节试编已返回；整书 PDF 与缓存未替换。');$('privateNativeInfo').textContent='章节试编结果已核对摘要，可独立下载。';}
