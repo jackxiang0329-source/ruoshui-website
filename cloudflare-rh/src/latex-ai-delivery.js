@@ -1,6 +1,7 @@
 // Delivery metadata is an allowlist, not a dump of runtime settings or model requests.
 export function summarizeToolReport(report){
  const counts={exact:0,symbolic:0,scientific:0,failed:0,unresolved:0};
+ if(['completed','empty','invalid','not requested'].includes(report?.planning))counts.planning=report.planning;
  for(const r of report?.records||[]){
   if(['exact','symbolic','scientific'].includes(r.tool))counts[r.tool]++;
   if(r.status==='failed'||r.error)counts.failed++;
@@ -22,6 +23,7 @@ export function deliveryReviewReasons(record,visualRequested=false){
  const evidence=record?.compileEvidence,audit=record?.audit,tools=record?.trace?.tools;
  if(!evidence||evidence.requiresReview!==false||!Array.isArray(evidence.warnings)||evidence.warnings.length)reasons.push('compile-review');
  if(record?.preflight?.requiresReview||record?.preflight?.truncated)reasons.push('preflight-review');
+ if(tools?.planning==='invalid')reasons.push('tool-planning-invalid');
  if(tools?.failed>0)reasons.push('tool-failed');
  if(tools?.unresolved>0)reasons.push('tool-unresolved');
  if(!validAudit(audit))reasons.push('structural-incomplete');
@@ -49,7 +51,7 @@ export function createDeliveryManifest({main,engine,pdf,files,trace={},preflight
  const visualRows=visual?.rows||[];
  return {schema:'rhmath-delivery-v1',main,engine,pdf:entry(pdf),files:files.map(entry),compile:{status:'pdf-produced',repairRounds:integer(repairRounds),logIncluded:!!logIncluded,logReview:compileEvidence?(compileEvidence.requiresReview?'review':'checked'):'not-verified',warningCount:integer(compileEvidence?.warnings?.length)},
   materials:{attachmentCount:integer(trace.attachmentCount),visionImages:integer(trace.visionImages),csvAnalyzed:integer(trace.csvAnalyzed)},
-  tools:{exact:integer(trace.tools?.exact),symbolic:integer(trace.tools?.symbolic),scientific:integer(trace.tools?.scientific),failed:integer(trace.tools?.failed),unresolved:integer(trace.tools?.unresolved)},
+  tools:{exact:integer(trace.tools?.exact),symbolic:integer(trace.tools?.symbolic),scientific:integer(trace.tools?.scientific),failed:integer(trace.tools?.failed),unresolved:integer(trace.tools?.unresolved),planning:['completed','empty','invalid','not requested'].includes(trace.tools?.planning)?trace.tools.planning:'not-recorded'},
   preflight:preflight?{scannedFiles:integer(preflight.scannedFiles),findings:integer(preflight.findings?.length),requiresReview:!!preflight.requiresReview,truncated:!!preflight.truncated}:null,
   structuralAudit:checked?{status:audit.needsReview||audit.checkedPages<audit.totalPages?'review':'checked',totalPages:audit.totalPages,checkedPages:audit.checkedPages,findings:integer(audit.findings?.length)}:{status:'not-completed'},
   visualAudit:visualRows.length?{status:'sampled',totalPages:integer(visual.totalPages),pages:visualRows.map(r=>({page:integer(r.page),status:['ok','review','uncertain'].includes(r.status)?r.status:'uncertain'}))}:{status:'not-completed'},
