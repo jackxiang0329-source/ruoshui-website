@@ -9,6 +9,7 @@ import subprocess
 import tempfile
 import zipfile
 from native_bridge import docker_args, resolve_image
+from native_pdf_audit import publication_audit
 
 ROOT = Path(__file__).resolve().parent
 MANIFEST = ROOT / "elegant-versions.json"
@@ -222,6 +223,47 @@ RHMathXindyMarker.
                     json.dumps({"schema": 1, "index": mode})})
 
 
+def chinese_publication_fixture():
+    return archive({
+        "book/main.tex": r"""\documentclass[UTF8,fontset=fandol,openany]{ctexbook}
+\usepackage{amsmath,amsthm,unicode-math}
+\setmathfont{Asana-Math.otf}
+\usepackage[backend=biber]{biblatex}
+\addbibresource{bib/refs.bib}
+\usepackage{makeidx}
+\makeindex
+\usepackage[unicode]{hyperref}
+\newtheorem{theorem}{定理}[chapter]
+\title{数学出版验收}\author{RHMath}\date{2026}
+\begin{document}
+\frontmatter\maketitle\tableofcontents
+\mainmatter
+\include{chapters/one}
+\include{chapters/two}
+\backmatter\printbibliography\printindex
+\end{document}
+""",
+        "book/chapters/one.tex": r"""\chapter{数学分析}\label{ch:analysis}
+中文数学正文甲。RHMathChineseFirst.
+\begin{theorem}\label{thm:probe}
+对任意实数 $a,b$，有
+\begin{equation}\label{eq:probe}
+(a-b)^2\geq 0.
+\end{equation}
+\end{theorem}
+\begin{proof}由平方的非负性即得结论。\end{proof}
+\index{ZetaRhmath}\index{AlphaRhmath}
+""",
+        "book/chapters/two.tex": r"""\chapter{线性代数}
+中文数学正文乙。RHMathChineseSecond.
+由第\ref{ch:analysis}章定理\ref{thm:probe}和公式\eqref{eq:probe}可得结论。
+RHMathReferenceMarker \cite{knuth}.
+\index{BetaRhmath}
+""",
+        "book/bib/refs.bib": REFS,
+    })
+
+
 def lua_font_fixture():
     return archive({"main.tex": r"""\documentclass[UTF8,fontset=fandol]{ctexart}
 \usepackage{amsmath,fontspec}
@@ -397,6 +439,21 @@ def compile_and_check(image, label, engine, data, tokens, pages=None, main="main
             count = int(re.search(r"^Pages:\s+(\d+)", info, re.M).group(1))
             if pages is not None and count != pages:
                 raise AssertionError(f"Expected {pages} pages, got {count}")
+            if label == "chinese-publication":
+                audit = publication_audit(pdf, expected_pages=6, markers=tokens)
+                assert audit["passed"], audit
+                assert any("Fandol" in row["name"] for row in audit["fonts"]), audit
+                assert any("Asana" in row["name"] for row in audit["fonts"]), audit
+                assert compact.index("AlphaRhmath") < compact.index("BetaRhmath") < compact.index("ZetaRhmath"), compact
+                for chapter in ("book/chapters/one.tex", "book/chapters/two.tex", "book/bib/refs.bib"):
+                    # Biber input need not be visible in the last TeX recorder.
+                    if chapter.endswith(".tex"):
+                        assert {"kind": "project", "path": chapter} in deps["entries"], deps
+                with zipfile.ZipFile(io.BytesIO(z.read("auxiliary.zip"))) as auxiliary:
+                    assert {"book/main.toc", "book/main.bbl", "book/main.ind", "book/main.out",
+                            "book/chapters/one.aux", "book/chapters/two.aux"} <= set(auxiliary.namelist())
+                assert "main.synctex.gz" in z.namelist()
+                print("PUBLICATION", json.dumps(audit, ensure_ascii=False), flush=True)
             if label == "1000-page-book":
                 # Validate the entire book, not just three sampled markers.
                 extracted_pages = text.split("\f")
@@ -490,6 +547,12 @@ RhmathCitationMarker \cite{knuth}.
         image, "nested-biber-makeindex", "xelatex", nested_bib_index,
         ("RhmathCitationMarker[1]", "TheTeXbook", "AlphaRhmath", "BetaRhmath", "ZetaRhmath"),
         pages=2, main="book/main.tex"))
+    attempt("chinese-publication", lambda: compile_and_check(
+        image, "chinese-publication", "xelatex", chinese_publication_fixture(),
+        ("数学出版验收", "目录", "数学分析", "线性代数", "中文数学正文甲",
+         "中文数学正文乙", "定理1.1", "公式(1.1)", "RHMathReferenceMarker[1]",
+         "TheTeXbook", "AlphaRhmath", "BetaRhmath", "ZetaRhmath"),
+        pages=6, main="book/main.tex"))
     attempt("classic-pstricks-eps", lambda: compile_and_check(image, "classic-pstricks-eps", "latex-dvips",
             archive({"main.tex": CLASSIC_TEX, "curve.eps": CLASSIC_EPS}),
             ("RHMathPSTricksMarker", "RHMathEPSMarker"), pages=1))
