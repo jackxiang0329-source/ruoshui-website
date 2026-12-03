@@ -287,3 +287,18 @@ assert.equal(failureResult.records[0].result,'1/2');assert.equal(failureResult.r
 const invalidResult=await runUnifiedMath({config:{},prompt:'计算',exact:true,request:async()=>JSON.stringify(combinedPlan)});
 assert.equal(invalidResult.planning,'invalid');assert.equal(invalidResult.records.length,0);
 console.log('RHMath unified computation planning regression passed.');
+
+import {auditAiSources,preflightAiProject} from '../cloudflare-rh/src/latex-ai-preflight.js';
+const audit=(source,extras={})=>auditAiSources(new Map([['main.tex',source],...Object.entries(extras)]),['main.tex',...Object.keys(extras),'plot.png'],'main.tex');
+assert.equal(audit('\\input{chapters/a}\\includegraphics{plot}\\ref{x}',{'chapters/a.tex':'\\label{x}'}).requiresReview,false);
+assert.equal(audit('% \\write18{not run}\n\\begin{verbatim}\n\\directlua{example}\n\\end{verbatim}').blocked,false);
+assert.equal(audit('\\immediate\\write18{external}').blocked,true);
+assert.equal(audit('\\input{../outside.tex}').blocked,true);
+assert.equal(audit('\\input|external').blocked,true);
+assert.equal(audit('\\input{chapters/missing}').findings[0].code,'unresolved-file');
+assert.equal(audit('\\includegraphics{PLOT.png}').findings[0].code,'case-mismatch');
+assert.equal(audit('\\input{a}',{'a.tex':'\\input{main}'}).findings.some(f=>f.code==='input-cycle'),true);
+assert.equal(audit('\\label{x}\\label{x}\\ref{missing}').findings.length,2);
+assert.equal(audit('\\usepackage{amsmath}').requiresReview,false);
+assert.equal(preflightAiProject(parseAiProject(JSON.stringify(good))).blocked,false);
+console.log('RHMath AI static publication preflight regression passed.');
