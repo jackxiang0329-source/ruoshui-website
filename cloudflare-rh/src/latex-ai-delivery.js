@@ -29,6 +29,7 @@ export function deliveryReviewReasons(record,visualRequested=false){
  if(record?.preflight?.requiresReview||record?.preflight?.truncated)reasons.push('preflight-review');
  if(Array.isArray(record?.trace?.ocr)&&record.trace.ocr.length)reasons.push('ocr-transcription-review');
  if(record?.companionRequested)reasons.push(record.companion?'companion-conversion-review':'companion-not-produced');
+ if(record?.trace?.jointOffice)reasons.push('cross-format-consistency-not-verified');
  if(tools?.planning==='invalid')reasons.push('tool-planning-invalid');
  if(tools?.failed>0)reasons.push('tool-failed');
  if(tools?.unresolved>0)reasons.push('tool-unresolved');
@@ -66,6 +67,7 @@ export function createDeliveryManifest({main,engine,pdf,files,trace={},preflight
   visualAudit:visualRows.length?{status:'sampled',totalPages:integer(visual.totalPages),pages:visualRows.map(r=>({page:integer(r.page),status:['ok','review','uncertain'].includes(r.status)?r.status:'uncertain'}))}:{status:'not-completed'},
   layoutTrial:['candidate-produced','not-improved','not-completed'].includes(layoutTrial?.status)?{rule:'paragraph-emergency-stretch',status:layoutTrial.status,applied:false,requiresReview:true}:null,
   companion:companionRequested?{target:companionRequested,status:companion?'produced-review':'not-produced',artifact:companion?entry(companion):null}:null,
+  jointOffice:trace.jointOffice?{artifacts:trace.jointOffice.manifest.artifacts.map(f=>({target:f.target,...entry(f)})),sameModelResponse:true,crossFormatConsistency:'not-verified',requiresReview:true}:null,
   review:{reasons:deliveryReviewReasons({compileEvidence,preflight,audit,visual,trace,companionRequested,companion},visualRequested)},
   verification:{mathematicalCorrectness:'not-verified',contentCompleteness:'not-verified',publicationApproval:'not-verified'},
   scope:'PDF produced from the identified compilation snapshot. Structural and sampled visual checks do not establish mathematical correctness or publication approval. No credentials, chat history, raw reference attachments or tool parameters included in this manifest.'};
