@@ -2809,8 +2809,8 @@ function receiveChatHandoff(){
    if(aiAbort||active||ioBusy||pendingZip||aiHandoffDraft||task&&$('aiPrompt').value.trim()||!confirm(task?'接收这条出版需求并填入输入框？不会修改当前工程、传输密钥或自动请求模型。':'接收聊天中的完整正文作为本机参考附件？不会修改当前工程、传输密钥或自动请求模型。')){reply('rhmath:declined');return}
    if(task){
     // The chosen task is a user request, never interpreted as an attachment or hidden instruction.
-    $('aiPrompt').value=text;$('aiMode').value='auto';$('aiUseCurrent').checked=false;
-    $('aiOneClick').checked=false;$('aiStagedBook').checked=false;$('aiBookPersist').checked=false;
+    $('aiPrompt').value=text;$('aiMode').value='publish';$('aiUseCurrent').checked=false;$('aiUseLog').checked=false;
+    $('aiOneClick').checked=$('aiAutoWorkflow').checked;$('aiAutoRepair').checked=$('aiAutoWorkflow').checked;$('aiStagedBook').checked=false;$('aiBookPersist').checked=false;
     refreshTaskOptions();
     $('aiPrompt').scrollIntoView({block:'center'});aiNotice('出版需求已接收。请配置模型并确认生成；当前工程未修改。');
    }else{
