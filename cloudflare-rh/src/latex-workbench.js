@@ -2544,6 +2544,7 @@ async function aiCompileWithRepair(config,trace=null){
  if(aiAbort||active||ioBusy)return;
  const abort=new AbortController();aiAbort=abort;$('aiGenerate').disabled=true;$('aiCancel').disabled=false;
  let finalPreflight=trace?.preflight??null;
+ let lastFailed=null,partialAttempted=false;
  try{
   for(let round=0;round<=2;round++){
    abort.signal.throwIfAborted();const generation=editGeneration;
@@ -2554,9 +2555,11 @@ async function aiCompileWithRepair(config,trace=null){
    abort.signal.throwIfAborted();
    if(generation!==editGeneration||active||ioBusy||pendingZip||composingSource||composingChild)throw Error('编译期间工程或任务已变化，停止自动修复。');
    const compileEvidence=verifiedCompileDelivery(failure,{file:pdfFile,identity:pdfCompileIdentity,generation,previousFile:beforePdf});
+   if(compileEvidence)lastFailed=null;else lastFailed={generation,round};
    if(compileEvidence){taskStep('audit','检查实际 PDF');await deliverAiPdf(abort.signal,{trace,preflight:finalPreflight,repairRounds:round,compileEvidence,visualRequested:!!config?.visualReview,companionRequested:config?.companion?.target??null});if(config?.visualReview&&$('aiEndpoint').value===config.endpoint&&$('aiKey').value===config.key&&$('aiModel').value===config.model&&$('aiProtocol').value===config.protocol){const timer=setTimeout(()=>abort.abort(),120000);try{await reviewCurrentPdf(config,abort.signal)}catch(e){if(!$('aiDelivery').hidden)$('aiVisualReviewInfo').textContent='视觉抽查未完成：'+(abort.signal.aborted?'取消或超时':(e?.message||String(e)))}finally{clearTimeout(timer)}}if(config?.layoutTrial&&layoutTrialToggle.checked&&!abort.signal.aborted&&aiDeliveryRecord?.file===pdfFile)await deliverLayoutTrial(aiDeliveryRecord,abort.signal);if(config?.companion&&!abort.signal.aborted&&aiDeliveryRecord?.file===pdfFile)await deliverCompanion(aiDeliveryRecord,config.companion,abort.signal);if(aiDeliveryRecord?.file===pdfFile&&!abort.signal.aborted){const review=deliveryNeedsReview(aiDeliveryRecord,!!config?.visualReview);taskStep('deliver');taskEnd(review?'review':'done',review?'PDF 可下载；质检有待核对项。':'PDF 可下载；数学与内容仍需核验。')}else taskEnd('cancelled','质检中断；已生成的当前 PDF 仍可下载。');return}
    if(!config?.repair||round===2||failure?.kind!=='tex-failure'||!aiRepairable(failure.error,failure.log)){
     if(trace?.jointOffice){
+     partialAttempted=true;
      await offerPartialJointOffice(trace.jointOffice,{generation,signal:abort.signal,repairRounds:round});
      taskEnd('review','PDF 未生成；同任务 Office 部分成果及源码可下载。');
      aiNotice('PDF 编译未完成，已保留并核验本次 Office 部分成果；请查看编译日志。');
@@ -2591,7 +2594,14 @@ async function aiCompileWithRepair(config,trace=null){
    closeEdit();files=next;$('source').value=decoder.decode(candidate.entries.find(([p])=>p===main)[1]);drawFiles();invalidate();
    $('aiTranscript').hidden=false;$('aiTranscript').textContent+='\n\nRHMath 自动修复 '+(round+1)+'：'+candidate.changed.join('、')+'\n'+candidate.summary;
   }
- }catch(e){taskEnd(abort.signal.aborted?'cancelled':'failed','已停止；保留当前工程，请查看任务提示。');aiNotice(abort.signal.aborted?'已停止自动修复；已应用的修改可在工程历史中撤销。':'自动修复停止：'+(e?.message||String(e)))}
+ }catch(e){
+  // A repair request or candidate may fail after a real failed compile. Do not salvage on
+  // cancellation, changed project/configuration or after a successful compile.
+  if(trace?.jointOffice&&lastFailed&&!partialAttempted&&!abort.signal.aborted&&lastFailed.generation===editGeneration&&config&&$('aiProtocol').value===config.protocol&&$('aiEndpoint').value===config.endpoint&&$('aiKey').value===config.key&&$('aiModel').value===config.model){
+   try{await offerPartialJointOffice(trace.jointOffice,{generation:lastFailed.generation,signal:abort.signal,repairRounds:lastFailed.round});taskEnd('review','自动修复未完成；Office 部分成果及源码可下载。');aiNotice('自动修复停止：'+(e?.message||String(e))+'。已保留本次 Office 部分成果。');return}catch{}
+  }
+  taskEnd(abort.signal.aborted?'cancelled':'failed','已停止；保留当前工程，请查看任务提示。');aiNotice(abort.signal.aborted?'已停止自动修复；已应用的修改可在工程历史中撤销。':'自动修复停止：'+(e?.message||String(e)))
+ }
  finally{aiAbort=null;$('aiGenerate').disabled=false;$('aiCancel').disabled=true}
 }
 $('aiBookLoad').onclick=async()=>{
@@ -2699,7 +2709,7 @@ $('aiGenerate').onclick=async()=>{
   const assertHelperCurrent=()=>{if(generation!==editGeneration||$('aiVisionHelper').checked!==helperEnabled||$('aiVisionEndpoint').value!==helperConfig.endpoint||$('aiVisionKey').value!==helperConfig.key||$('aiVisionModel').value!==helperConfig.model||$('aiVisionProtocol').value!==helperConfig.protocol||$('aiEndpoint').value!==endpoint||$('aiKey').value!==key||$('aiModel').value!==model||$('aiProtocol').value!==protocol)throw Error('识别期间工程或模型配置发生变化。')};
   $('aiRouteInfo').textContent=(selection==='auto'?'自动判断：':'手动选择：')+(jointPublication?'PDF + 原生 Office '+office.join(' / '):nativeOffice?'原生 Office '+office.join(' / '):mode==='publish'?'生成 / 修改文档与 PDF':'普通对话 / 数理问答')+'。';
   if(!confirm('本次任务：'+(jointPublication?'PDF + 原生 Office '+office.join(' / '):nativeOffice?'原生 Office '+office.join(' / '):mode==='publish'?'文档出版':'普通对话')+'。将任务、对话上下文及选定资料发送到 '+new URL(target).origin+'？'+(helperPotential?' 图片与需要识别的PDF页将仅发送到独立视觉服务 '+new URL(helperTarget).origin+'（最多8张，一次额外API请求）；转录文字将发送到主模型，原图不发送给主模型。':attachmentPolicies.some(p=>p!=='text'&&p!=='professional-ocr')?'根据识别设置可能发送 PDF 页面图像及图片。':'')+(jointPublication?' 同一模型响应生成 TeX 工程与 Office 文稿；Office 在本机生成，候选工程确认应用后实编 PDF，跨格式内容一致性仍需复核。':officeOnly?' Word、Excel、PPTX 文稿在本机浏览器生成，不发送文稿至独立 Office 服务，不修改或编译当前 TeX 工程。':'')+(layoutTrial?' 对符合条件的小型单文件或多文件工程，发现横向溢出时自动进行一次本机排版试编，原稿及PDF不替换。':'')+(companion?' 实编成功后将单文件 LaTeX 主稿发送至同源私有 Pandoc '+privateOrigin+'，生成 '+companion+' 配套文件；多文件工程不自动转换，转换件须复核。':'')+(ocrCount?' '+ocrCount+' 份匹配原件将发送同源私有 OCR '+privateOrigin+'，仅转录文字返回主模型，不保留图形；失败时停止，不自动改用其他服务。':'')+(automation.noCompile&&!nativeOffice?' 本次仅生成源码候选，应用后也不自动编译。':'')+(mode==='publish'&&oneClick?' 本次授权还包括：候选工程验证后直接替换当前工程并编译，不再二次确认；请先导出重要原稿。':'')+(mode==='publish'&&autoRepair?' 确认导入并自动编译后，最多再发送两次当前文本工程及错误日志，可能产生额外 API 费用。':'')+(mode==='publish'&&!officeOnly&&visualReview?' 编译成功后向同一模型发送最多6页PDF图像进行视觉抽查（额外一次请求）。':'')+(stagedBook?(resumeBook?' 若资料与设置完全一致，将恢复已有分章进度；否则停止并要求明确清除旧进度。':' 分阶段生成最多7次模型请求（1次规划及2–6章），会重复发送选定资料，可能显著增加费用。仅全部章节验证后才生成候选。'):'')+(exact||potentialMath||casAuto||scienceAuto||professionalAuto?' 如需计算，先请求一次统一计算规划；规划无效或计算失败时允许再请求一次恢复规划（最多两次额外模型请求，可能增加 API 费用），两轮合计最多8项；'+(exact?'本机精确计算已启用。':potentialMath?'根据附件文字或视觉资料判断是否调用本机精确计算。':'')+(casAuto||scienceAuto||professionalAuto?'最多4项计算参数将发送同源私有计算服务。':'')+(professionalAuto?'已授权 SageMath Smith 标准形及 Lean 封闭整数等式核验，不发送任意代码。':'')+'计算记录将返回主模型。':'')+(autoCsv&&attachments.some(f=>/\.csv$/i.test(f.name))?' CSV 将在本机自动统计，并发送计算记录；请求拟合且仅有两列完整数值时按列顺序计算，其他情况不猜测列关系。':'')+(experimentEvidence?' 将发送已选实验统计记录及拟合数据。':'')+(manualEvidence?' 将发送本机计算记录。':'')+(persistBook?' 本机数据库将保存模型生成的章节正文与校验摘要，可能含敏感内容；不另存密钥、原附件或聊天历史。记录保留到明确清除。':'')+' 请确认你有权传输这些资料。')){taskEnd('cancelled','未授权发送资料。');return}
-  if(nativeOffice)clearOfficeDelivery();
+  if(nativeOffice||document.getElementById('aiPartialJointMarker'))clearOfficeDelivery();
   const generation=editGeneration,child=editing,main=useCurrent?mainName():null;
   if(persistBook){const stored=await loadStoredBook();abort.signal.throwIfAborted();if((stored?.revision??null)!==aiBookRevision)throw Error('本机已有未载入或更新的分章进度，请先载入或清除，避免覆盖。')}
   taskStep('extract','本机提取及可选视觉转录');
