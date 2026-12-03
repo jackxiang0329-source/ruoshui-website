@@ -60,7 +60,7 @@ export function validateGeneratedOfficeParts(target,parts){
  }
  const typeOf=path=>overrides.get(path)||defaults.get(path.split('.').at(-1));
  if(typeOf(roots[target])!==prefix+mainTypes[target]+'+xml'||!set.has(roots[target]))throw Error('Office 主文档类型不匹配。');
- const edges=new Map();
+ const edges=new Map(),relationshipIds=new Map();
  let mainCount=0,relationshipCount=0;
  for(const name of names){
   if(name==='[Content_Types].xml')continue;
@@ -91,7 +91,12 @@ export function validateGeneratedOfficeParts(target,parts){
    if(kind==='package'&&!dest.endsWith('.xlsx'))throw Error('Office 嵌入文件类型无效。');
    targets.push(dest);relationshipCount++;
   }
-  edges.set(source,targets);
+  edges.set(source,targets);relationshipIds.set(source,ids);
+ }
+ for(const name of names){
+  if(!name.endsWith('.xml')||name==='[Content_Types].xml')continue;
+  // RHMath emits these exact namespace prefixes; user text is escaped before inclusion.
+  for(const m of parts[name].matchAll(/\sr:(?:id|embed|link)="([^"]+)"/g))if(!relationshipIds.get(name)?.has(m[1]))throw Error('Office XML 引用了不存在的关系标识。');
  }
  if(mainCount!==1)throw Error('Office 必须包含唯一主文档关系。');
  const reached=new Set(),queue=[''];
