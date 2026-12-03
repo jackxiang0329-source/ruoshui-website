@@ -80,6 +80,8 @@ export async function prepareProjectLayoutTrial(identity,log,{signal,assertCurre
  let size=0;const dependencies=[];
  const paths=[identity.name,...identity.files.keys()];
  if(paths.some(p=>typeof p!=='string'||!allowed.test(p)||p.split('/').some(s=>!s||s==='.'||s==='..')))return null;
+ const seen=new Set();
+ for(const path of paths){const key=path.normalize('NFC').toLowerCase();if([...seen].some(p=>p===key||p.startsWith(key+'/')||key.startsWith(p+'/')))return null;seen.add(key)}
  validatePaths(paths);
  for(const [path,file] of identity.files){
   guard();if(!Number.isSafeInteger(file?.size)||file.size<0||file.size>8*1024*1024||size+file.size>12*1024*1024||typeof file.arrayBuffer!=='function')return null;
