@@ -1,6 +1,6 @@
 // Bounded browser OOXML authoring using the existing fflate dependency.
 // No model-supplied XML, macros, external relationships or executable code.
-import {zipSync,strToU8,unzipSync,strFromU8} from 'fflate';
+import {zipSync,strToU8,unzipSync} from 'fflate';
 import {presentationParts} from './latex-ai-office-pptx.js';
 import {latexToOmml} from './latex-ai-office-math.js';
 const W='http://schemas.openxmlformats.org/wordprocessingml/2006/main',M='http://schemas.openxmlformats.org/officeDocument/2006/math',S='http://schemas.openxmlformats.org/spreadsheetml/2006/main',R='http://schemas.openxmlformats.org/officeDocument/2006/relationships',P='http://schemas.openxmlformats.org/package/2006/relationships',C='http://schemas.openxmlformats.org/package/2006/content-types';
@@ -127,7 +127,7 @@ export function localOfficeParts(target,spec){
 }
 export function generateLocalOffice(target,spec){
  const parts=localOfficeParts(target,spec),entries=Object.fromEntries(Object.entries(parts).map(([p,s])=>[p,typeof s==='string'?strToU8(s):s]));
- const bytes=zipSync(entries,{level:6});
+ const bytes=zipSync(entries,{level:6,mtime:new Date('2000-01-01T00:00:00Z')});
  if(!bytes.length||bytes.length>8*1024*1024)throw Error('Office 成果超限。');
  const reopened=unzipSync(bytes);
  if(Object.keys(reopened).length!==Object.keys(parts).length||Object.entries(entries).some(([p,s])=>!reopened[p]||reopened[p].length!==s.length||s.some((v,i)=>v!==reopened[p][i])))throw Error('Office 包重读不一致。');
