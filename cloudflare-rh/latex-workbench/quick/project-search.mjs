@@ -116,6 +116,8 @@ export function lineRange(source,line){
 
 // A verbatim/comment block is opaque until a standalone closing delimiter.
 // An example containing an embedded \end{...} must not expose subsequent code.
+const opaqueNames=new Set(['verbatim','verbatim*','Verbatim','lstlisting','minted','comment']);
+export function isOpaqueEnvironment(name){return opaqueNames.has(name)}
 export function opaqueEndLine(row,environment){
  return row.trim()==='\\end{'+environment+'}';
 }
@@ -146,7 +148,7 @@ export function visibleTex(source){
    }
    line+=c;
   }
-  const env=line.replace(/\\\\/g,'  ').match(/\\begin\s*\{(verbatim\*?|Verbatim|lstlisting|minted|comment)\}/);
+  const env=[...line.replace(/\\\\/g,'  ').matchAll(/\\begin\s*\{([A-Za-z][A-Za-z0-9*@-]*)\}/g)].find(m=>isOpaqueEnvironment(m[1]));
   if(env){out.push(line.slice(0,env.index));opaque=env[1];continue}
   out.push(line);
  }

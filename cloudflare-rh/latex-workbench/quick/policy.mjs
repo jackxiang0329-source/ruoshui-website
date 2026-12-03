@@ -1,5 +1,5 @@
 import {boundedLogParts,explicitLogLocation} from './busytex-contract.mjs';
-import {isProjectTextPath,activeTex as visibleSource,declaredEngine,literalReferences,sourceReferenceCandidates} from "./project-search.mjs";
+import {isProjectTextPath,activeTex as visibleSource,declaredEngine,literalReferences,sourceReferenceCandidates,isOpaqueEnvironment,opaqueEndLine} from "./project-search.mjs";
 export const LIMIT=64*1024*1024;
 import {portableProjectPath,compilePathPlan,rankProjectMain,reservePath} from './project-import.mjs';
 export {portableProjectPath as pathOf} from './project-import.mjs';
@@ -249,7 +249,7 @@ export function latexCompletion(source,pos,index){
 export const MATH_SNIPPETS=Object.freeze([{"id":"frac","label":"分式（数学模式）","template":"\\frac{${a}}{${b}}"},{"id":"sqrt","label":"根式（数学模式）","template":"\\sqrt{${x}}"},{"id":"integral","label":"定积分（数学模式）","template":"\\int_{${a}}^{${b}} ${f(x)}\\,d${x}"},{"id":"sum","label":"求和（数学模式）","template":"\\sum_{${k}=1}^{${n}} ${a_k}"},{"id":"limit","label":"极限（数学模式）","template":"\\lim_{${x}\\to ${0}} ${f(x)}"},{"id":"equation","label":"独立公式","template":"\\begin{equation}\n\t${a=b}\n\\end{equation}"},{"id":"align","label":"多行对齐（amsmath）","template":"\\begin{align}\n\t${a} &= ${b} \\\\\n\t${c} &= ${d}\n\\end{align}"},{"id":"matrix","label":"矩阵（数学模式，amsmath）","template":"\\begin{pmatrix}\n\t${a} & ${b} \\\\\n\t${c} & ${d}\n\\end{pmatrix}"},{"id":"cases","label":"分段函数（数学模式，amsmath）","template":"\\begin{cases}\n\t${x}, & x\\ge 0 \\\\\n\t${-x}, & x<0\n\\end{cases}"},{"id":"theorem","label":"定理（须定义 theorem）","template":"\\begin{theorem}\n\t${Statement}\n\\end{theorem}"},{"id":"proof","label":"证明（amsthm）","template":"\\begin{proof}\n\t${Proof.}\n\\end{proof}"},{"id":"itemize","label":"项目列表","template":"\\begin{itemize}\n\t\\item ${Item}\n\\end{itemize}"}].map(Object.freeze));
 
 const STRUCTURAL_LIMIT=256*1024;
-const opaqueEnvs=new Set(['verbatim','verbatim*','Verbatim','lstlisting','minted','comment']);
+
 function structuralLine(line){
  let out='';
  for(let i=0;i<line.length;i++){
@@ -271,13 +271,13 @@ export function environmentHints(source){
  const add=(kind,item,message)=>{if(warnings.length<100)warnings.push({kind,name:item.name,from:item.from,to:item.to,message})};
  for(const raw of source.split('\n')){
   const line=structuralLine(raw);
-  if(opaque){if(raw.trim()==='\\end{'+opaque+'}')opaque='';offset+=raw.length+1;continue}
-  const opaqueStart=line.match(/\\begin\s*\{(verbatim\*?|Verbatim|lstlisting|minted|comment)\}/);
-  if(opaqueStart){if(!line.includes('\\end{'+opaqueStart[1]+'}'))opaque=opaqueStart[1];offset+=raw.length+1;continue}
+  if(opaque){if(opaqueEndLine(raw,opaque))opaque='';offset+=raw.length+1;continue}
+  const opaqueStart=[...line.replace(/\\\\/g,'  ').matchAll(/\\begin\s*\{([A-Za-z][A-Za-z0-9*@-]*)\}/g)].find(m=>isOpaqueEnvironment(m[1]));
+  if(opaqueStart){opaque=opaqueStart[1];offset+=raw.length+1;continue}
   const match=line.match(/^([ \t]*)\\(begin|end)\{([A-Za-z][A-Za-z0-9*_-]*)\}[ \t\r]*$/);
   // Inline delimiters may be paired with standalone ones; avoid false positives.
   if(!match&&/\\(?:begin|end)\s*\{/.test(line))return [];
-  if(match&&!opaqueEnvs.has(match[3])){
+  if(match&&!isOpaqueEnvironment(match[3])){
    const item={name:match[3],from:offset+match[1].length,to:offset+line.trimEnd().length};
    if(match[2]==='begin')stack.push(item);
    else{
@@ -294,7 +294,7 @@ export function environmentHints(source){
 export function environmentCloseEdit(source,pos){
  if(typeof source!=='string'||source.length>STRUCTURAL_LIMIT||!Number.isInteger(pos)||pos<0||pos>source.length)return null;
  const start=source.lastIndexOf('\n',pos-1)+1,line=source.slice(start,pos),m=line.match(/^([ \t]*)\\begin\{([A-Za-z][A-Za-z0-9*_-]*)\}$/);
- if(!m||opaqueEnvs.has(m[2])||['array','tabular','tabularx','minipage','document','tikzpicture'].includes(m[2]))return null;
+ if(!m||isOpaqueEnvironment(m[2])||['array','tabular','tabularx','minipage','document','tikzpicture'].includes(m[2]))return null;
  const after=source.slice(pos);
  if(!/^[ \t\r]*(?:\n|$)/.test(after))return null;
  const rest=after.trim();

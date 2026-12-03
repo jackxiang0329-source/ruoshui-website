@@ -234,3 +234,9 @@ assert.equal(legacyProfile.suggestion.engine,'xe');
 for(const input of ['\\input \\macro','\\input{../outside}','\\input "quoted"','\\input{missing}'])assert.equal(scanProjectProfile(new Map([['main.tex',profileBytes(input)]]),'main.tex').dynamic,true);
 assert.equal(suggestProfile('\\\\begin{verbatim}\r\\directlua{print(1)}').engine,'lua');
 assert.equal(scanProjectProfile(new Map([['main.tex',profileBytes('\\input{章节/e\u0301}')],['章节/é.tex',profileBytes('中文')]]),'main.tex').scanned,2);
+
+
+const hiddenStructure='\\begin{comment} example \\end{comment}\n\\begin{align}\n\\end{comment}\n\\begin{proof}';
+assert.deepEqual(environmentHints(hiddenStructure).map(x=>x.name),['proof']);
+const hiddenCompletion='\\begin{comment}\n\\fr';
+assert.equal(latexCompletion(hiddenCompletion,hiddenCompletion.length,{labels:[],cites:[],commands:[],envs:[],paths:[]}),null);

@@ -1,11 +1,13 @@
+import {isOpaqueEnvironment,opaqueEndLine} from '../latex-workbench/quick/project-search.mjs';
 // Conservative, local-only TeX lexical assistance. Not a TeX interpreter.
 const commands=[
  ['frac','分式','frac{}{}'],['dfrac','行间分式','dfrac{}{}'],['sqrt','根式','sqrt{}'],['sum','求和','sum_{k=1}^{n} '],['prod','连乘','prod_{k=1}^{n} '],['int','积分','int_{a}^{b} '],['iint','二重积分','iint '],['lim','极限','lim_{n\\to\\infty} '],['infty','无穷','infty'],['alpha','希腊字母','alpha'],['beta','希腊字母','beta'],['gamma','希腊字母','gamma'],['epsilon','希腊字母','epsilon'],['varepsilon','希腊字母','varepsilon'],['lambda','希腊字母','lambda'],['theta','希腊字母','theta'],['pi','希腊字母','pi'],['sigma','希腊字母','sigma'],['Delta','大写希腊字母','Delta'],['partial','偏导','partial'],['nabla','梯度','nabla'],['mathbb','黑板粗体','mathbb{}'],['mathbf','粗体','mathbf{}'],['mathrm','正体','mathrm{}'],['mathcal','花体','mathcal{}'],['operatorname','算子','operatorname{}'],['text','数学环境内文本','text{}'],['left','左定界符','left('],['right','右定界符','right)'],['leq','小于等于','leq'],['geq','大于等于','geq'],['neq','不等','neq'],['subseteq','子集','subseteq'],['in','属于','in'],['forall','全称量词','forall'],['exists','存在量词','exists'],['to','趋向','to'],['implies','推出','implies'],['iff','当且仅当','iff'],['cdot','乘积','cdot'],['times','乘号','times'],['pm','正负号','pm'],['infty','无穷','infty'],['overline','上横线','overline{}'],['underbrace','下括号','underbrace{}'],['begin','环境开始','begin{}'],['end','环境结束','end{}'],['label','标签','label{}'],['ref','交叉引用','ref{}'],['eqref','公式引用','eqref{}'],['cite','文献引用','cite{}'],['input','导入子文件','input{}'],['include','包含章节','include{}'],['includegraphics','插入图片','includegraphics{}'],['section','节','section{}'],['subsection','小节','subsection{}'],['chapter','章','chapter{}'],['usepackage','宏包','usepackage{}'],['newcommand','自定义命令','newcommand{}{}'],['newtheorem','定理声明','newtheorem{}{}'],['documentclass','文档类','documentclass{}']
 ];
 const envs=['equation','equation*','align','align*','aligned','gather','gather*','cases','matrix','pmatrix','bmatrix','vmatrix','theorem','lemma','proposition','corollary','definition','remark','proof','enumerate','itemize','figure','table','tabular','tikzpicture','abstract','document'];
-const skipEnvs=new Set(['verbatim','verbatim*','lstlisting','minted','Verbatim']);
+
 // Conservative literal scanner; no macro expansion or catcode interpretation.
 function literalContext(source,limit,onEnvironment=()=>{}){
+ source=source.replace(/\r(?!\n)/g,'\n');
  let i=0,opaque=null;
  while(i<limit){
   if(opaque){
@@ -15,7 +17,7 @@ function literalContext(source,limit,onEnvironment=()=>{}){
    const before=source.slice(source.lastIndexOf('\n',at-1)+1,at);
    const after=source.slice(at+end.length,nl<0?source.length:nl);
    i=at+end.length;
-   if(/^[ \t]*$/.test(before)&&/^[ \t\r]*$/.test(after))opaque=null;
+   if(opaqueEndLine(before+end+after,opaque))opaque=null;
    continue;
   }
   if(source[i]==='%'){const nl=source.indexOf('\n',i);if(nl<0||nl>=limit)return false;i=nl+1;continue}
@@ -24,7 +26,7 @@ function literalContext(source,limit,onEnvironment=()=>{}){
   if(env){
    const end=i+env[0].length;if(end>limit)return false;
    onEnvironment(env[1],env[2],i);
-   if(env[1]==='begin'&&skipEnvs.has(env[2]))opaque=env[2];
+   if(env[1]==='begin'&&isOpaqueEnvironment(env[2]))opaque=env[2];
    i=end;continue;
   }
   const verb=source.slice(i,i+12).match(/^\\verb\*?([^A-Za-z\s])/);
@@ -41,6 +43,7 @@ function literalContext(source,limit,onEnvironment=()=>{}){
 }
 function tokenEnd(source,cursor,re){let end=cursor;while(end<source.length&&re.test(source[end]))end++;return end}
 export function suggestions(source,cursor){
+ source=String(source).replace(/\r(?!\n)/g,'\n');
  if(!Number.isSafeInteger(cursor)||cursor<0||cursor>source.length)return [];
  const start=source.lastIndexOf('\n',cursor-1)+1,pre=source.slice(start,cursor);
  const env=pre.match(/\\(begin|end)\{([A-Za-z0-9*@-]*)$/);
@@ -57,9 +60,10 @@ export function suggestions(source,cursor){
  });
 }
 export function closeEnvironment(source,cursor){
+ source=String(source).replace(/\r(?!\n)/g,'\n');
  if(!Number.isSafeInteger(cursor)||cursor<0||cursor>source.length)return null;
  const m=source.slice(Math.max(0,cursor-160),cursor).match(/\\begin\{([A-Za-z][A-Za-z0-9*@-]{0,60})\}$/);
- if(!m||skipEnvs.has(m[1]))return null;
+ if(!m||isOpaqueEnvironment(m[1]))return null;
  const start=cursor-m[0].length;
  if(!literalContext(source,start))return null;
  const lineEnd=source.indexOf('\n',cursor);
@@ -75,20 +79,21 @@ export function closeEnvironment(source,cursor){
 // Scan explicit braces and environments. Ignore comments, escaped characters,
 // inline verb and recognized verbatim environments; macro expansion/catcodes are out of scope.
 export function lintTex(source){
- const text=String(source),groups=[],env=[],issues=[];let line=1,i=0,opaque=null;
+ const text=String(source).replace(/\r\n|\r/g,'\n'),groups=[],env=[],issues=[];let line=1,i=0,opaque=null;
  const add=(at,message)=>{if(issues.length<30)issues.push({line:at,message})};
  while(i<text.length&&issues.length<30){
   const c=text[i];
   if(c==='\n'){line++;i++;continue}
   if(opaque){
    const closing='\\end{'+opaque+'}';
-   if(text.startsWith(closing,i)){env.pop();opaque=null;i+=closing.length}else i++;
+   const start=text.lastIndexOf('\n',i-1)+1,stop=text.indexOf('\n',i);
+   if(text.startsWith(closing,i)&&opaqueEndLine(text.slice(start,stop<0?text.length:stop),opaque)){env.pop();opaque=null;i+=closing.length}else i++;
    continue;
   }
   if(c==='%'){while(i<text.length&&text[i]!=='\n')i++;continue}
   if(c==='\\'){
    const m=text.slice(i,i+160).match(/^\\(begin|end)[ \t]*\{([A-Za-z][A-Za-z0-9*@-]{0,60})\}/);
-   if(m){const [,kind,name]=m;if(kind==='begin'){env.push({name,line});if(skipEnvs.has(name))opaque=name}else{const top=env.at(-1);if(top?.name===name)env.pop();else add(line,'环境结束 '+name+' 与 '+(top?.name||'无对应开始')+' 不匹配。')}i+=m[0].length;continue}
+   if(m){const [,kind,name]=m;if(kind==='begin'){env.push({name,line});if(isOpaqueEnvironment(name))opaque=name}else{const top=env.at(-1);if(top?.name===name)env.pop();else add(line,'环境结束 '+name+' 与 '+(top?.name||'无对应开始')+' 不匹配。')}i+=m[0].length;continue}
    const verb=text.slice(i,i+12).match(/^\\verb\*?([^a-zA-Z\s])/);
    if(verb){const stop=text.indexOf(verb[1],i+verb[0].length),nl=text.indexOf('\n',i);if(stop>=0&&(nl<0||stop<nl))i=stop+1;else{add(line,'行内 verb 定界符可能未闭合。');i=nl<0?text.length:nl}continue}
    if(/[A-Za-z@]/.test(text[i+1]||'')){i+=2;while(i<text.length&&/[A-Za-z@]/.test(text[i]))i++}else i+=Math.min(2,text.length-i);

@@ -1,3 +1,4 @@
+import {isOpaqueEnvironment,opaqueEndLine} from '../latex-workbench/quick/project-search.mjs';
 // Bounded, local project search and a conservative index of literal TeX/BibTeX keys.
 // This is not a TeX interpreter: files may be unused, generated labels and custom macros are not resolved.
 const LIMIT=200,KEY_LIMIT=4000;
@@ -21,15 +22,14 @@ export function searchProject(sources,query){
 // Retain line numbers; avoid interpreting braces containing macro expansions as literal keys.
 function* texCommands(source){
  const text=String(source).replace(/\r\n|\r/g,'\n');let i=0,line=1,opaque='';
- const opaqueNames=new Set(['verbatim','verbatim*','Verbatim','lstlisting','minted']);
  while(i<text.length){
   if(text[i]==='\n'){line++;i++;continue}
-  if(opaque){const end='\\end{'+opaque+'}';if(text.startsWith(end,i)&&/^[ \t]*$/.test(text.slice(text.lastIndexOf('\n',i-1)+1,i))&&/^[ \t]*(?:\n|$)/.test(text.slice(i+end.length))){opaque='';i+=end.length}else i++;continue}
+  if(opaque){const end='\\end{'+opaque+'}';if(text.startsWith(end,i)){const start=text.lastIndexOf('\n',i-1)+1,stop=text.indexOf('\n',i);if(opaqueEndLine(text.slice(start,stop<0?text.length:stop),opaque)){opaque='';i+=end.length;continue}}i++;continue}
   if(text[i]==='%'){while(i<text.length&&text[i]!=='\n')i++;continue}
   if(text[i]!=='\\'){i++;continue}
   const rest=text.slice(i,i+400);
-  const begin=rest.match(/^\\begin\s*\{(verbatim\*?|Verbatim|lstlisting|minted)\}/);
-  if(begin&&opaqueNames.has(begin[1])){opaque=begin[1];line+=(begin[0].match(/\n/g)||[]).length;i+=begin[0].length;continue}
+  const begin=rest.match(/^\\begin\s*\{([A-Za-z][A-Za-z0-9*@-]*)\}/);
+  if(begin&&isOpaqueEnvironment(begin[1])){opaque=begin[1];line+=(begin[0].match(/\n/g)||[]).length;i+=begin[0].length;continue}
   const verb=rest.match(/^\\verb\*?([^a-zA-Z\s])/);
   if(verb){const end=text.indexOf(verb[1],i+verb[0].length),nl=text.indexOf('\n',i);i=end>=0&&(nl<0||end<nl)?end+1:nl>=0?nl:text.length;continue}
   const m=rest.match(/^\\(label|eqref|ref|pageref|autoref|cref|Cref|vref|Vref|nameref|cite|citep|citet|parencite|textcite|autocite|footcite|citeauthor|citeyear|citeyearpar|nocite|bibitem)(?![A-Za-z@])\*?[ \t]*(?:\[[^\]\r\n]*\][ \t]*){0,2}\{([^{}\r\n\\%#]{1,240})\}/);

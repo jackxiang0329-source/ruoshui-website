@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {searchProject,indexProject,lookupProjectKey,planLiteralReplacement,canUndoProjectReplacement} from '../cloudflare-rh/src/latex-index.js';
+import {searchProject,indexProject,citationInventory,lookupProjectKey,planLiteralReplacement,canUndoProjectReplacement} from '../cloudflare-rh/src/latex-index.js';
 const files=[['main.tex','\\label{thm:a}\n\\ref{thm:a}\n\\eqref{missing}\n\\cite[see]{book,absent}\n% \\label{comment}\n\\verb|\\label{ignored}|\n\\begin{verbatim}\n\\label{ignored2}\n\\end{verbatim}'],['chapters/a.tex','\\label{thm:a}\n\\bibitem{manual}'],['refs.bib','@book{book,\n title={Test}\n}\n@string{ignored="x"}']];
 const idx=indexProject(files);
 assert.equal(idx.entries.length,8);
@@ -64,3 +64,8 @@ assert.ok(many.results.some(x=>x.kind==='citation'));
 assert.equal(lookupProjectKey([['main.tex','\\ref{a}\n'.repeat(4001)]],'a').indexTruncated,true);
 assert.equal(lookupProjectKey([['main.tex','\\ref{a}\n'.repeat(4001)]],'a').counts.reference,4000);
 console.log('Project key navigation, namespace separation, newline and limits passed.');
+
+
+const commented=[['main.tex','\\begin{comment}\r\\label{hidden}\r\\end{comment} example\r\\cite{hidden}\r\\end{comment}\r\\label{visible}\r\\cite{shown}']];
+assert.deepEqual(indexProject(commented).entries.map(x=>[x.key,x.line]),[['visible',6],['shown',7]]);
+assert.deepEqual(citationInventory(commented).records.map(x=>[x.key,x.line]),[['shown',7]]);

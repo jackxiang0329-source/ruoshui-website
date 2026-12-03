@@ -116,3 +116,15 @@ assert.deepEqual(fileHint('\\usepackage{amb'),[]);
 assert.deepEqual(fileHint('\\documentclass{').map(x=>x.label),['ctexbook']);
 assert.deepEqual(fileHint('\\bibliographystyle{').map(x=>x.label),['plain']);
 assert.deepEqual(projectResourceSuggestions('\\usepackage{',12,[],resourceCatalog,[]),[]);
+
+
+// A fake inline closing marker does not terminate opaque content.
+const hidden='\\begin{comment}\r\\end{comment} example\r\\fr';
+assert.deepEqual(suggestions(hidden,hidden.length),[]);
+assert.equal(closeEnvironment('\\begin{comment}\n\\begin{proof}',29),null);
+const afterOpaque='\\begin{comment}\r\\end{comment}\r\\fr';
+assert.ok(suggestions(afterOpaque,afterOpaque.length).some(x=>x.label==='\\frac'));
+assert.deepEqual(lintTex('\\begin{verbatim}\r\\end{verbatim} example { }\r}\r\\end{verbatim}'),[]);
+assert.equal(lintTex('甲\r乙\r\n}')[0].line,3);
+const hiddenKey='\\begin{comment}\n\\ref{thm:';
+assert.equal(projectKeyContext(hiddenKey,hiddenKey.length),null);
