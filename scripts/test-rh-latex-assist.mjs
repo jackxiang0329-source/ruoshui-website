@@ -98,3 +98,21 @@ for(const s of ['% \\input{chapters/','\\\\input{chapters/','\\verb|\\input{chap
 assert.equal(projectResourceSuggestions('\\usepackage{',12,[],Array.from({length:100},(_,i)=>({category:'Package',name:'pkg'+i}))).length,30);
 assert.equal(projectResourceSuggestions('\\input{',7,['../bad.tex','/bad.tex','a//b.tex','a/../b.tex','bad name.tex']).length,0);
 console.log('Project resource completion, catalog hints and path safety regression passed.');
+
+const installedFiles=[
+ {name:'amsmath.sty',package:'amsmath',revision:2,present:true},
+ {name:'ctexbook.cls',package:'ctex',revision:3,present:true},
+ {name:'missing.sty',package:'missing',revision:1,present:false},
+ {name:'ambiguous.sty',package:'one',revision:1,present:true},
+ {name:'ambiguous.sty',package:'two',revision:1,present:false},
+ {name:'plain.bst',package:'bibtex',revision:4,present:true}
+];
+const fileHint=(s,paths=[])=>projectResourceSuggestions(s,s.length,paths,resourceCatalog,installedFiles);
+assert.deepEqual(fileHint('\\usepackage{').map(x=>x.label),['amsmath']);
+assert.ok(fileHint('\\usepackage{ams')[0].description.includes('离线报告'));
+assert.equal(fileHint('\\usepackage{ams',['amsmath.sty'])[0].description,'工程文件 · amsmath.sty');
+assert.deepEqual(fileHint('\\usepackage{missing'),[]);
+assert.deepEqual(fileHint('\\usepackage{amb'),[]);
+assert.deepEqual(fileHint('\\documentclass{').map(x=>x.label),['ctexbook']);
+assert.deepEqual(fileHint('\\bibliographystyle{').map(x=>x.label),['plain']);
+assert.deepEqual(projectResourceSuggestions('\\usepackage{',12,[],resourceCatalog,[]),[]);
