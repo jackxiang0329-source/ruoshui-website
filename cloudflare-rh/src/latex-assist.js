@@ -102,3 +102,36 @@ export function lintTex(source){
  for(const x of env.slice(-10))add(x.line,'环境 '+x.name+' 可能未闭合。');
  return issues.sort((a,b)=>a.line-b.line);
 }
+
+// A literal key slot only; do not complete definitions or opaque text.
+export function projectKeyContext(source,cursor){
+ if(typeof source!=='string'||!Number.isSafeInteger(cursor)||cursor<0||cursor>source.length)return null;
+ const start=Math.max(source.lastIndexOf('\n',cursor-1),source.lastIndexOf('\r',cursor-1))+1;
+ const pre=source.slice(start,cursor);
+ const m=pre.match(/\\(eqref|ref|pageref|autoref|cref|Cref|vref|Vref|nameref|cite|citep|citet|parencite|textcite|autocite|footcite|citeauthor|citeyear|citeyearpar|nocite)\*?[ \t]*(?:\[[^\]\r\n]*\][ \t]*){0,2}\{([^{}\r\n\\%#]{0,240})$/);
+ if(!m||!literalContext(source.replace(/\r\n|\r/g,v=>v.length===2?'\r\n':'\n'),start+m.index))return null;
+ const kind=/^(?:cite|citep|citet|parencite|textcite|autocite|footcite|citeauthor|citeyear|citeyearpar|nocite)$/.test(m[1])?'bib':'label';
+ const multi=kind==='bib'||['cref','Cref'].includes(m[1]);
+ const raw=m[2].split(',');
+ if(!multi&&raw.length>1)return null;
+ const tail=raw.at(-1),prefix=tail.trimStart();
+ if(/[\s{}\\%#,\x00-\x1f\x7f]/.test(prefix))return null;
+ const from=cursor-prefix.length;
+ let to=cursor;
+ while(to<source.length&&to-from<240&&!/[\s{}\\%#,\x00-\x1f\x7f]/.test(source[to]))to++;
+ if(to<source.length&&!/[\s{},]/.test(source[to]))return null;
+ // Only replace a literal token; do not swallow subsequent arguments or
+ // manufacture a closing brace. An unfinished argument can remain unfinished.
+ return {kind,prefix,from,to,existing:raw.slice(0,-1).map(x=>x.trim())};
+}
+export function projectKeySuggestions(source,cursor,entries){
+ const context=projectKeyContext(source,cursor);
+ if(!context||!Array.isArray(entries))return [];
+ const {kind,prefix,from,to,existing}=context,seen=new Map();
+ for(const entry of entries){
+  const key=entry?.key;
+  if(entry?.kind!==kind||typeof key!=='string'||!key||key.length>240||/[\s{}\\%#,\x00-\x1f\x7f]/.test(key)||!key.startsWith(prefix)||existing.includes(key))continue;
+  if(!seen.has(key))seen.set(key,{label:key,description:(kind==='label'?'工程标签':'工程文献')+' · '+entry.path+':'+entry.line,from,to,insert:key,caret:key.length});
+ }
+ return [...seen.values()].sort((a,b)=>a.label<b.label?-1:a.label>b.label?1:0).slice(0,30);
+}
