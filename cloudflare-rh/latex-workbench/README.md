@@ -1125,3 +1125,21 @@ python cloudflare-rh/latex-workbench/test_office_render.py
 Word equation 块可选结构化 math 或 latex（互斥）。后者复用已锁定的 KaTeX，以 MathML 经浏览器 DOMParser 转换成 OMML，允许分式、上下标、根式、极限、重音、常见数学字体及有界矩阵。输入最多4000字符，MathML 最多20万字符，转换深度24、节点预算800；拒绝宏定义、外部资源、任意 XML 及不支持的数学结构，不将转换失败的公式悄悄变成文本或截图。此为常见 LaTeX 数学子集，非任意 TeX 文档转换器，不保证数学样式、编号及版式完全一致。
 
 构建门禁增加 `scripts/test-rh-office-math.mjs`，本机 Office 回归扩展到三种格式，独立固定样例渲染脚本改为使用本机 PPTX 样例，保留私有引擎回归。开发环境回读实际远端模块后，57 条 Office 断言（压缩接口替身）及30条数学转换断言（MathML 节点替身和 KaTeX 输出样例）通过；未执行项目锁定版本的 fflate 实际打包、完整浏览器转换、当前本机 PPTX LibreOffice 渲染或完整 Node 构建。最新浏览器验收 47110065928 与 Pages 部署 47110066184 均失败，作业步骤缺失，日志返回 404 BlobNotFound；不降低部署门禁，不确认生产上线。固定样例渲染成功不等于任意文档逐页视觉终审。
+
+
+### 科研统计、原生透视、智能版式与视觉试修
+
+浏览器 XLSX 生成新增根字段 `analyses`（source/name/task），对原始工作表进行完整数值样本的描述统计（线性插值四分位数、样本方差、标准误）、Pearson 相关、样本协方差、含截距一元 OLS、最多三因素的静态分组汇总。所有数值由固定本机代码复算，拒绝缺失值、公式对象和不合法样本，不自动删行；统计输出为独立结果表，不自动随源数据刷新，不提供显著性检验或因果结论。根字段 `pivots`（source/name/row/value/aggregation）另生成真正的原生透视定义、缓存记录、工作簿关系和预计算汇总：单文本行字段、单数值度量，sum/mean/count，最多3张透视表、源/结果总计6表。只接收同质非空原始列，无外部连接；多字段原生透视、切片器和 Microsoft Excel 交互刷新尚未验收。
+
+PPTX 每页新增 layout（auto/standard/two-column/focus/chart），自动依据要点数量、图表选择版式。固定几何区域与保守字体容量估算，有限字号调整，超限拒绝而非删减文字。沿用现有学术/商务母版主题；不是任意智能母版或真实字体逐字测量。
+
+独立视觉质检（受信任的本地生成文件，管理员/开发环境；不作为公共上传转换服务）：
+
+```sh
+python cloudflare-rh/latex-workbench/office_visual_audit.py sample.pptx --candidate-dir ./review
+python cloudflare-rh/latex-workbench/test_office_advanced.py
+```
+
+需要 LibreOffice、PyMuPDF、python-pptx、openpyxl、Node 和仓库依赖。第一条也支持 DOCX/XLSX（只诊断），PPTX 可选文本框边缘风险试修。逐页真实 PDF 像素检查最多60页、8 MiB输入/30 MiB PDF；识别空白与边缘裁切风险，深色/高覆盖背景不参与候选验收。只平移靠近边缘的顶层未旋转文本框，不更改图表、图片或公式；重新渲染后，页数、尺寸、逐页去空白文本 SHA256 必须一致，覆盖率和边缘指标不得超限，至少一页边缘风险消除才保留独立候选。原稿不覆盖，候选仍需人工复核，像素指标不是内容完整性、遮挡或数学正确性证明。暂未接入网页自动渲染/修复链，也未实现 Word/Excel 自动改稿。
+
+本轮62条专项断言通过（实际仓库 JS 模块，工作簿 XML 部件、统计值、版式规划及合成像素；非 fflate 全量构建）。回读实际工作簿生成模块 blob b4eb9f1ba590f169344d41acd174db87c1b3f61c 产生的10,378字节部件 JSON（FNV32 567691351），用 Python ZIP 封装；openpyxl 独立读取原生透视表及3条缓存记录，LibreOffice 重新保存后仍保留透视表、源 A1:B4 和总计8。独立视觉模块、CLI、Python 脚本经 Git Blob SHA 核对一致，实际构造单页 PPTX 边缘文本框，LibreOffice 渲染试修前后边缘像素占墨迹比例从3.33%降为0，覆盖率和渲染文本指纹一致，保留候选。尚未执行新增整套真实 fflate 验收脚本或生产浏览器验收。
