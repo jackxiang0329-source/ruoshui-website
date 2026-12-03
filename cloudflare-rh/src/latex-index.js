@@ -24,7 +24,7 @@ function* texCommands(source){
  const opaqueNames=new Set(['verbatim','verbatim*','Verbatim','lstlisting','minted']);
  while(i<text.length){
   if(text[i]==='\n'){line++;i++;continue}
-  if(opaque){const end='\\end{'+opaque+'}';if(text.startsWith(end,i)){opaque='';i+=end.length}else i++;continue}
+  if(opaque){const end='\\end{'+opaque+'}';if(text.startsWith(end,i)&&/^[ \t]*$/.test(text.slice(text.lastIndexOf('\n',i-1)+1,i))&&/^[ \t]*(?:\n|$)/.test(text.slice(i+end.length))){opaque='';i+=end.length}else i++;continue}
   if(text[i]==='%'){while(i<text.length&&text[i]!=='\n')i++;continue}
   if(text[i]!=='\\'){i++;continue}
   const rest=text.slice(i,i+400);
@@ -36,6 +36,29 @@ function* texCommands(source){
   if(m){yield {command:m[1],value:m[2],line};i+=m[0].length;continue}
   if(/[a-zA-Z@]/.test(text[i+1]||'')){i+=2;while(/[a-zA-Z@]/.test(text[i]||''))i++}else i+=Math.min(2,text.length-i);
  }
+}
+// Independent bibliography inventory: label-heavy projects do not consume
+// the citation budget. A wildcard is a separate observation, not a key.
+export function citationInventory(sources){
+ const records=[];let wildcard=false,truncated=false,invalid=0,scanned=0,files=0;
+ outer:for(const [path,raw] of sources){
+  if(!/\.(?:tex|ltx|sty|cls|tikz|cfg|def|fd)$/i.test(path))continue;
+  const text=String(raw);
+  if(scanned+text.length>8*1024*1024){truncated=true;break}
+  scanned+=text.length;files++;
+  for(const item of texCommands(text)){
+   const definition=item.command==='bibitem';
+   if(!definition&&!/^(?:cite|citep|citet|parencite|textcite|autocite|footcite|citeauthor|citeyear|citeyearpar|nocite)$/.test(item.command))continue;
+   for(const rawKey of definition?[item.value]:item.value.split(',')){
+    const key=rawKey.trim();
+    if(!definition&&item.command==='nocite'&&key==='*'){wildcard=true;continue}
+    if(!key||key.length>240||/[\s,{}()%"\\#\x00-\x1f\x7f]/.test(key)||key==='*'){invalid++;continue}
+    if(records.length>=10000){truncated=true;break outer}
+    records.push({path,line:item.line,key,kind:definition?'bibitem':'citation',command:item.command});
+   }
+  }
+ }
+ return {records,wildcard,truncated,invalid,files};
 }
 export function indexProject(sources){
  const entries=[],labels=new Map(),bib=new Map();let truncated=false;
