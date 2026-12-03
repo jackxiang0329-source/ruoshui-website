@@ -14,6 +14,7 @@ on:
       - 'cloudflare-rh/latex-workbench/test_native_pdf_audit.py'
       - 'cloudflare-rh/latex-workbench/test-native-synctex-cli.py'
       - 'cloudflare-rh/latex-workbench/native_sync_query.py'
+      - 'cloudflare-rh/latex-workbench/native_sync_gateway.py'
       - 'cloudflare-rh/latex-workbench/test_native_sync_query.py'
       - 'cloudflare-rh/latex-workbench/native_seed.py'
       - 'cloudflare-rh/latex-workbench/native_incremental.py'
@@ -416,7 +417,7 @@ jobs:
           root=/tmp/rhmath-delivery
           mkdir -p "$root/gateway"
           cp -a dist-rh-latex "$root/site"
-          cp cloudflare-rh/latex-workbench/{native_bridge.py,native_service.py,native_upload.py,native_delivery.py,private-nginx.conf.example} "$root/gateway/"
+          cp cloudflare-rh/latex-workbench/{native_bridge.py,native_service.py,native_upload.py,native_delivery.py,native_sync_gateway.py,native_sync_query.py,private-nginx.conf.example} "$root/gateway/"
           cp /tmp/rhmath-environment.json "$root/environment.json"
           cp /tmp/rhmath-delivery-acceptance.json "$root/acceptance.json"
           docker save "$image" | gzip -1 > "$root/native-image.tar.gz"
