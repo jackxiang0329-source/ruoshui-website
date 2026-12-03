@@ -1,8 +1,7 @@
 import {boundedLogParts,explicitLogLocation} from './busytex-contract.mjs';
 import {isProjectTextPath,activeTex as visibleSource,declaredEngine,literalReferences,sourceReferenceCandidates} from "./project-search.mjs";
-import {compilePathPlan} from './compile-root.mjs';
 export const LIMIT=64*1024*1024;
-import {portableProjectPath} from './project-import.mjs';
+import {portableProjectPath,compilePathPlan,rankProjectMain} from './project-import.mjs';
 export {portableProjectPath as pathOf} from './project-import.mjs';
 const pathOf=portableProjectPath;
 export function validate(files,main){if(!Array.isArray(files)||files.length<1||files.length>512)throw Error("工程文件数须为1至512");let bytes=0;const seen=new Set();for(const f of files){const p=pathOf(f.path);if(p!==f.path||seen.has(p.toLowerCase())||!(f.content instanceof Uint8Array))throw Error("重复路径或无效文件");const key=p.toLowerCase();for(const other of seen)if(key.startsWith(other+"/")||other.startsWith(key+"/"))throw Error("文件与目录路径冲突");seen.add(key);bytes+=f.content.byteLength;if(bytes>LIMIT)throw Error("工程超过64 MiB")}if(!/\.tex$/i.test(main)||!files.some(x=>x.path===main))throw Error("请选择主 .tex 文件");return bytes}
@@ -57,17 +56,8 @@ export function editChanged(baseline,current){return baseline!==current;}
 
 export function chooseMain(rows){
  const candidates=rows.filter(x=>/\.tex$/i.test(x.path));
- if(!candidates.length)throw Error("工程没有 .tex 文件");
- const decoder=new TextDecoder("utf-8",{fatal:true});
- const ranked=candidates.map(row=>{
-  let text="";try{text=decoder.decode(row.content)}catch{return {path:row.path,score:-100}}
-  const source=text.replace(/(^|[^\\])(?:\\\\)*%.*/gm,"$1");
-  const full=/\\documentclass\s*(?:\[[^\]]*\]\s*)?\{[^{}]+\}/.test(source)&&/\\begin\s*\{document\}/.test(source);
-  const score=(full?100:0)+(/^main\.tex$/i.test(row.path)?30:0)+(row.path.includes("/")?0:10);
-  return {path:row.path,score};
- }).sort((a,b)=>b.score-a.score||a.path.localeCompare(b.path));
- if(ranked[0].score<0)throw Error("没有可解码的 UTF-8 主文件");
- return ranked[0].path;
+ if(!candidates.length)throw Error('工程没有 .tex 文件');
+ return rankProjectMain(candidates,path=>(/^main\.tex$/i.test(path)?30:0)+(path.includes('/')?0:10));
 }
 // Main-file magic comments only. A child file's editor hint cannot override its parent.
 function engineHint(source){return declaredEngine(source)?.slice(0,-5)||null}

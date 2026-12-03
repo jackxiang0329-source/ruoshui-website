@@ -37,7 +37,6 @@ jobs:
           node cloudflare-rh/latex-workbench/quick/test-persistence.mjs
           node cloudflare-rh/latex-workbench/quick/test-synctex.mjs
           node cloudflare-rh/latex-workbench/quick/test-project-import.mjs
-          node cloudflare-rh/latex-workbench/quick/test-compile-root.mjs
           node cloudflare-rh/latex-workbench/quick/test-busytex-contract.mjs
           node cloudflare-rh/latex-workbench/quick/test-pdf-navigation.mjs
           node cloudflare-rh/latex-workbench/quick/test-project-profile.mjs

@@ -118,3 +118,7 @@ assert.throws(()=>checkPaths(['章节/e\u0301.tex','章节/é.tex']));
 assert.equal(rootProject([['书稿/章节/证明.tex',entries[1][1]]])[0][1],entries[1][1]);
 assert.equal(rootProject(entries),entries);
 assert.throws(()=>directoryEntries([{name:'章',webkitRelativePath:'book/章'},{name:'proof.tex',webkitRelativePath:'book/章/proof.tex'}]),/冲突/);
+
+// A complete manuscript outranks a verbatim code sample or blank file.
+assert.equal(preferredMain([['main.tex',e.encode('\\begin{verbatim}\n\\documentclass{book}\\begin{document}\n\\end{verbatim}')],['书稿.tex',e.encode('\\documentclass{ctexbook}\\begin{document}正文')]]),'书稿.tex');
+assert.throws(()=>preferredMain([['main.tex',e.encode(' \r\n')]]));

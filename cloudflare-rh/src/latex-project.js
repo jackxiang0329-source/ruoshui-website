@@ -1,6 +1,6 @@
 import {zipSync} from 'fflate';
 import {inspectArchive,extractArchive} from '../latex-workbench/quick/zip-reader.mjs';
-import {portableProjectPath,folderPaths,wrapperRoot,unwrapRows} from '../latex-workbench/quick/project-import.mjs';
+import {portableProjectPath,folderPaths,wrapperRoot,unwrapRows,rankProjectMain} from '../latex-workbench/quick/project-import.mjs';
 export const MAX_MAIN=1024*1024, MAX_FILES=100, MAX_EXTRAS=20*1024*1024, MAX_ARCHIVE=22*1024*1024;
 export function safePath(value){
  try{return portableProjectPath(value)}catch{throw Error('项目路径无效：'+value)}
@@ -28,12 +28,7 @@ export async function unpack(bytes){
  const entries=await extractArchive(files);checkSizes(entries);return entries;
 }
 export function preferredMain(candidates){
- const dec=new TextDecoder('utf-8',{fatal:true});
- const ranked=candidates.map(([path,bytes])=>{
-  try{const text=dec.decode(bytes).replace(/(^|[^\\])(?:\\\\)*%.*/gm,'$1');const full=/\\documentclass\s*(?:\[[^\]]*\]\s*)?\{[^{}]+\}/.test(text)&&/\\begin\s*\{document\}/.test(text);return {path,score:(full?100:0)+(/^main\.tex$/i.test(path)?20:0)+(/\.tex$/i.test(path)?5:0)}}catch{return {path,score:-1}}
- }).filter(x=>x.score>=0).sort((a,b)=>b.score-a.score||a.path.localeCompare(b.path));
- if(!ranked.length)throw Error('没有可读取的 UTF-8 主文件。');
- return ranked[0].path;
+ return rankProjectMain(candidates.map(([path,content])=>({path,content})),path=>(/^main\.tex$/i.test(path)?20:0)+(/\.tex$/i.test(path)?5:0));
 }
 export function rootProject(entries){
  // Preserve the main site's existing single-wrapper import behavior.

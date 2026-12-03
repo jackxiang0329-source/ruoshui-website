@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
-import {folderPaths,wrapperRoot,unwrapRows,chooseImportedMain,incomingPaths,portableProjectPath,importCandidates,importSelection} from './project-import.mjs';
-import {pathOf,chooseMain} from './policy.mjs';
+import {folderPaths,wrapperRoot,unwrapRows,chooseImportedMain,incomingPaths,portableProjectPath,importCandidates,importSelection,compilePathPlan,restoreCompilePaths,rankProjectMain} from './project-import.mjs';
+import {pathOf,chooseMain,compileSnapshot,diagnostics} from './policy.mjs';
+import {compileOptions} from './busytex-contract.mjs';
 const file=(name,webkitRelativePath)=>({name,webkitRelativePath});
 const a=file('主文件.tex','教材/主文件.tex'),b=file('证明.tex','教材/章节/证明.tex');
 assert.deepEqual(folderPaths([a,b],pathOf).map(x=>x.path),['主文件.tex','章节/证明.tex']);
@@ -58,3 +59,41 @@ assert.throws(()=>folderPaths([a,b],pathOf,{prefix:'../outside'}));
 assert.throws(()=>folderPaths([file('章','book/章'),file('证明.tex','book/章/证明.tex')],pathOf),/冲突/);
 assert.throws(()=>folderPaths([file('证明.tex','book/章/证明.tex'),file('章','book/章')],pathOf),/冲突/);
 assert.throws(()=>folderPaths([file('a','book/a'),file('b','book/A/b')],pathOf),/冲突/);
+
+// Historical compile-root regression suite, retained in the common project tests.
+{
+const paths=['book/main.tex','book/sections/proof.tex','README.txt','other/main.tex'];
+const plan=compilePathPlan(paths,paths[0],'main');
+assert.equal(plan.prefix,'book/');assert.equal(plan.engineMain,'main.tex');
+assert.deepEqual(plan.enginePaths,['main.tex','sections/proof.tex']);
+assert.deepEqual(plan.excluded,['README.txt','other/main.tex']);
+assert.deepEqual(restoreCompilePaths([{path:'sections/proof.tex',line:2},{path:'unknown.tex',line:1}],plan),[{path:'book/sections/proof.tex',line:2}]);
+assert.equal(compilePathPlan(paths,paths[0]).engineMain,'book/main.tex');
+assert.deepEqual(compilePathPlan(paths,paths[0]).excluded,[]);
+assert.throws(()=>compilePathPlan(paths,'missing.tex','main'));
+assert.throws(()=>compilePathPlan(paths,paths[0],'other'));
+assert.equal(compilePathPlan(['main.tex'],'main.tex','main').prefix,'');
+const enc=new TextEncoder(),files=new Map(paths.map(p=>[p,enc.encode(p)]));
+const snapshot=compileSnapshot(files,paths[0],{scope:'main',engine:'xe',collection:'basic',biber:false,bibtex:false,index:false},1);
+assert.equal(snapshot.main,paths[0]);assert.equal(compileOptions(snapshot).mainTexPath,'main.tex');
+assert.deepEqual(snapshot.additionalFiles.map(f=>f.path),['sections/proof.tex']);
+assert.deepEqual(snapshot.additionalFiles[0].content,files.get(paths[1]));
+assert.notEqual(snapshot.additionalFiles[0].content,files.get(paths[1]));
+assert.deepEqual(restoreCompilePaths(diagnostics('./sections/proof.tex:2: Error',plan.enginePaths),plan),[{path:paths[1],line:2,message:'Error'}]);
+console.log('Compile root selection, file isolation and original diagnostic path mapping passed.');
+}
+
+const enc=new TextEncoder();
+const fake=enc.encode('\\begin{verbatim}\n\\documentclass{book}\n\\begin{document}\n\\end{verbatim}');
+const genuine=enc.encode('\\documentclass{ctexbook}\r\\begin{document}\r中文书稿');
+assert.equal(chooseMain([{path:'main.tex',content:fake},{path:'书稿.tex',content:genuine}]),'书稿.tex');
+assert.equal(chooseMain([{path:'main.tex',content:enc.encode(' \r\n')},{path:'书稿.tex',content:genuine}]),'书稿.tex');
+assert.throws(()=>chooseMain([{path:'main.tex',content:enc.encode(' \r\n')}]));
+assert.equal(rankProjectMain([{path:'main.tex',content:Uint8Array.of(255)},{path:'书稿.tex',content:genuine}],()=>0),'书稿.tex');
+assert.throws(()=>compilePathPlan(['main.tex','../bad.tex'],'main.tex'));
+assert.throws(()=>compilePathPlan(['main.tex','MAIN.tex'],'main.tex'));
+assert.throws(()=>compilePathPlan(['main.tex','chapters','chapters/proof.tex'],'main.tex'));
+assert.throws(()=>compilePathPlan(['main.tex','e\u0301.tex'],'main.tex'));
+const chinesePlan=compilePathPlan(['书稿/主文件.tex','书稿/章节/证明.tex','外部.tex'],'书稿/主文件.tex','main');
+assert.deepEqual(chinesePlan.enginePaths,['主文件.tex','章节/证明.tex']);
+assert.deepEqual(restoreCompilePaths([{path:'章节/证明.tex',line:3}],chinesePlan),[{path:'书稿/章节/证明.tex',line:3}]);

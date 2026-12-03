@@ -1,8 +1,7 @@
 import {BusyTexRunner,XeLatex,PdfLatex,LuaLatex} from "texlyre-busytex";
 import {pathOf,validate,pdfOK,LIMIT,diagnostics,lineRange,checkNewPath,editChanged,chooseMain,scanProjectProfile,importedSettings,compileSnapshot,currentCompile,chapterCandidates,completionIndex,MATH_SNIPPETS} from "./policy.mjs";
 import {packZip,unpackZip} from "./zip.mjs";
-import {compilePathPlan,restoreCompilePaths} from "./compile-root.mjs";
-import {incomingPaths,wrapperRoot,unwrapRows,chooseImportedMain} from "./project-import.mjs";
+import {incomingPaths,wrapperRoot,unwrapRows,chooseImportedMain,compilePathPlan,restoreCompilePaths} from "./project-import.mjs";
 import {addProfile,readProfile} from "./project-profile.mjs";
 import {loadProject,saveProject,clearProject,revisionOf,autoPreference,hasUnsavedChanges} from "./persistence.mjs";
 import "./style.css";

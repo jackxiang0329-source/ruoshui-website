@@ -1,3 +1,4 @@
+import {activeTex} from './project-search.mjs';
 // Import decisions are separate from the archive reader and never rewrite TeX source.
 // Reject duplicate names and file/directory collisions before any project is changed.
 function reservePath(seen,path){
@@ -58,4 +59,41 @@ export function importSelection(entries,profile,path,restore,maxMain,decode){
  if(restore&&profile?.main!==path)throw Error('编译配置不属于当前选中的主文件，请取消恢复配置。');
  const mode=/\.(?:md|txt)$/i.test(path)?'markdown':'tex';
  return {source:decode(entry[1]),mode,restore:!!restore&&profile?.main===path};
+}
+
+// Rank readable, non-empty sources; a literal document beats a chapter or sample.
+// The two front ends retain their historical filename and root preferences.
+export function rankProjectMain(rows,bonus){
+ const decoder=new TextDecoder('utf-8',{fatal:true});
+ const ranked=[];
+ for(const {path,content} of rows){
+  try{
+   const text=decoder.decode(content);
+   if(!text.trim())continue;
+   const visible=activeTex(text);
+   const full=/\\documentclass\s*(?:\[[^\]]*\]\s*)?\{[^{}]+\}/.test(visible)&&/\\begin\s*\{document\}/.test(visible);
+   ranked.push({path,score:(full?100:0)+bonus(path)});
+  }catch{}
+ }
+ ranked.sort((a,b)=>b.score-a.score||a.path.localeCompare(b.path));
+ if(!ranked.length)throw Error('没有可读取的非空 UTF-8 主文件。');
+ return ranked[0].path;
+}
+
+// A compile-only virtual root. Never move files or rewrite TeX references.
+export function compilePathPlan(paths,main,scope='project'){
+ if(!Array.isArray(paths)||!['project','main'].includes(scope)||!paths.includes(main))throw Error('无效编译根目录或主文件');
+ const seen=new Set();
+ for(const path of paths){
+  if(typeof path!=='string'||portableProjectPath(path)!==path)throw Error('编译路径未规范化');
+  reservePath(seen,path);
+ }
+ const prefix=scope==='main'&&main.includes('/')?main.slice(0,main.lastIndexOf('/')+1):'';
+ const pairs=paths.filter(p=>p.startsWith(prefix)).map(p=>[p.slice(prefix.length),p]);
+ const excluded=paths.filter(p=>!p.startsWith(prefix));
+ return {prefix,engineMain:main.slice(prefix.length),enginePaths:pairs.map(([p])=>p),pairs,excluded};
+}
+export function restoreCompilePaths(records,plan){
+ const lookup=new Map(plan.pairs);
+ return records.flatMap(r=>lookup.has(r.path)?[{...r,path:lookup.get(r.path)}]:[]);
 }
