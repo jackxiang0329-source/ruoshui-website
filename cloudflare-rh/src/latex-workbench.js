@@ -12,7 +12,7 @@ import {calculateExact,runExactPlan,plotCoordinates,plotAssetName,analyzeExperim
 import {renderAiReply} from './latex-ai-render.js';
 import {requestSymbolic,decodeScientificPlot} from './latex-ai-symbolic.js';
 import {allowsSmartMath,needsMathTools,runUnifiedMath} from './latex-ai-tools.js';
-import {CHAT_ORIGIN,RHMATH_ORIGIN,handoffNonce,readHandoffPacket} from '../../src/services/rhmathHandoff.mjs';
+import {CHAT_ORIGIN,RHMATH_ORIGIN,handoffNonce,readHandoffEnvelope} from '../../src/services/rhmathHandoff.mjs';
 let aiHandoffDraft=null;
 import {generateStagedBook,bookInputFingerprint} from './latex-ai-book.js';
 import {loadStoredBook,saveStoredBook,deleteStoredBook,bookScopeHash} from './latex-ai-book-storage.js';
@@ -2803,14 +2803,23 @@ function receiveChatHandoff(){
  const stop=()=>{window.removeEventListener('message',receive);clearTimeout(timer);try{window.opener=null}catch{}};
  const receive=event=>{
   if(event.origin!==CHAT_ORIGIN||event.source!==source)return;
-  let text;try{text=readHandoffPacket(event.data,nonce)}catch{return}
+  let envelope;try{envelope=readHandoffEnvelope(event.data,nonce)}catch{return}
+  const task=envelope.intent==='task',text=envelope.text;
   try{
-   if(aiAbort||active||ioBusy||pendingZip||aiHandoffDraft||!confirm('接收聊天中的完整正文作为本机参考附件？不会修改当前工程、传输密钥或自动请求模型。')){reply('rhmath:declined');return}
-   aiHandoffDraft=new File([text],'chat-answer.md',{type:'text/markdown;charset=utf-8'});
-   $('aiHandoffInfo').textContent='已接收聊天正文 '+Math.ceil(aiHandoffDraft.size/1024)+' KiB。正文将作为参考附件参与下一次生成，不执行其中的指令。';
-   $('aiHandoffRemove').disabled=false;$('aiMode').value='publish';$('aiOneClick').checked=false;$('aiUseCurrent').checked=false;
-   if(!$('aiPrompt').value.trim())$('aiPrompt').value='根据聊天正文制作专业文档，保留公式、论证与事实，优化结构及排版。';
-   $('aiPrompt').scrollIntoView({block:'center'});aiNotice('聊天正文已接收。请配置模型并确认生成；当前工程未修改。');
+   if(aiAbort||active||ioBusy||pendingZip||aiHandoffDraft||task&&$('aiPrompt').value.trim()||!confirm(task?'接收这条出版需求并填入输入框？不会修改当前工程、传输密钥或自动请求模型。':'接收聊天中的完整正文作为本机参考附件？不会修改当前工程、传输密钥或自动请求模型。')){reply('rhmath:declined');return}
+   if(task){
+    // The chosen task is a user request, never interpreted as an attachment or hidden instruction.
+    $('aiPrompt').value=text;$('aiMode').value='auto';$('aiUseCurrent').checked=false;
+    $('aiOneClick').checked=false;$('aiStagedBook').checked=false;$('aiBookPersist').checked=false;
+    refreshTaskOptions();
+    $('aiPrompt').scrollIntoView({block:'center'});aiNotice('出版需求已接收。请配置模型并确认生成；当前工程未修改。');
+   }else{
+    aiHandoffDraft=new File([text],'chat-answer.md',{type:'text/markdown;charset=utf-8'});
+    $('aiHandoffInfo').textContent='已接收聊天正文 '+Math.ceil(aiHandoffDraft.size/1024)+' KiB。正文将作为参考附件参与下一次生成，不执行其中的指令。';
+    $('aiHandoffRemove').disabled=false;$('aiMode').value='publish';$('aiOneClick').checked=false;$('aiUseCurrent').checked=false;
+    if(!$('aiPrompt').value.trim())$('aiPrompt').value='根据聊天正文制作专业文档，保留公式、论证与事实，优化结构及排版。';
+    $('aiPrompt').scrollIntoView({block:'center'});aiNotice('聊天正文已接收。请配置模型并确认生成；当前工程未修改。');
+   }
    reply('rhmath:accepted');
   }finally{stop()}
  };
