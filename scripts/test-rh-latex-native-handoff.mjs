@@ -948,3 +948,19 @@ assert.equal(readResources({...resourceIdentity,resources:[{...resourceRow,prese
 for(const row of [{...resourceRow,revision:6},{...resourceRow,package:'scheme-full'},{...resourceRow,package:'unknown'},{...resourceRow,path:'../ctexbook.cls'},{...resourceRow,name:'different.cls'},{...resourceRow,present:1},{...resourceRow,name:'bad.exe',path:'tex/bad.exe'}])assert.throws(()=>readResources({...resourceIdentity,resources:[row]}),/资源文件索引/);
 assert.throws(()=>readResources({...resourceIdentity,resources:[resourceRow,resourceRow]}),/重复/);
 assert.deepEqual(readResources({...resourceIdentity,resources:[]}).resources,[]);
+
+const publicationNames=['ctexart.cls','ctexbook.cls','elegantbook.cls','elegantnote.cls','elegantpaper.cls','amsmath.sty','amsthm.sty','amssymb.sty','fontspec.sty','xeCJK.sty','unicode-math.sty','hyperref.sty','tikz.sty','pgfplots.sty','biblatex.sty','imakeidx.sty','geometry.sty','fancyhdr.sty','plain.bst'];
+const publicationRows=publicationNames.map(name=>name==='ctexbook.cls'?{...resourceRow,program:'xelatex',status:'resolved',present:undefined}:{name,program:name.endsWith('.bst')?'bibtex':'xelatex',status:'not-found'});
+delete publicationRows[1].present;
+const publicationReport={...resourceIdentity,resources:[resourceRow],publicationLookup:{profile:'zh-math-xelatex-v1',rows:publicationRows}};
+assert.equal(readResources(publicationReport).publicationLookup.rows.length,19);
+assert.equal(readResources(publicationReport).publicationLookup.rows[1].package,'ctex');
+assert.equal(readResources(publicationReport).publicationLookup.rows[18].program,'bibtex');
+for(const change of [{status:'resolved'},{program:'lualatex'},{name:'unexpected.cls'},{status:'unknown'},{path:'/secret'}]){
+ const rows=publicationRows.map((row,i)=>i===0?{...row,...change}:row);
+ assert.throws(()=>readResources({...publicationReport,publicationLookup:{...publicationReport.publicationLookup,rows}}),/中文出版资源解析/);
+}
+assert.throws(()=>readResources({...publicationReport,resources:[]}),/归属/);
+assert.throws(()=>readResources({...publicationReport,resources:[{...resourceRow,present:false}]}),/归属/);
+assert.throws(()=>readResources({...publicationReport,resources:undefined}),/缺少资源目录/);
+assert.throws(()=>readResources({...publicationReport,publicationLookup:{profile:'zh-math-xelatex-v1',rows:publicationRows.slice(1)}}),/格式/);
