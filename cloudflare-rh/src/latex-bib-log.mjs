@@ -5,7 +5,7 @@ export function bibliographyLogReport(log){
  const incomplete=raw.length>limit||raw.includes('[RHMath：中间日志已省略]');
  const text=raw.length>limit?raw.slice(0,limit/2).replace(/[^\r\n]*$/,'')+'\n'+raw.slice(-limit/2).replace(/^[^\r\n]*/,''):raw;
  const counts={missing:0,duplicate:0,backendError:0,backendWarning:0,rerun:0},rows=[],keys=new Set(),seen=new Set(),tools=new Set();
- let omitted=0,keyOverflow=false;
+ let omitted=0,keyOverflow=false,longLine=false;
  function add(kind,tool,message,key=null){
   if(key&&!/^[^\s{}(),%#"\\\x00-\x1f\x7f]{1,240}$/.test(key))key=null;
   const signature=kind+'\0'+tool+'\0'+message;
@@ -17,7 +17,8 @@ export function bibliographyLogReport(log){
  }
  for(const line of text.split(/\r\n|\r|\n/)){
   const row=line.trim();
-  if(!row||row.length>12000)continue;
+  if(row.length>12000){longLine=true;continue}
+  if(!row)continue;
   if(/^(?:This is Biber\b|(?:\[\d+\]\s+\S+:\d+>\s*)?INFO - This is Biber\b)/i.test(row))tools.add('Biber');
   if(/^This is BibTeX\b/i.test(row))tools.add('BibTeX');
   let m=row.match(/^LaTeX Warning: Citation ['\x60]([^'\x60]+)['\x60].*\bundefined\b/i);
@@ -37,6 +38,6 @@ export function bibliographyLogReport(log){
   if(/^Package biblatex Warning: The following entry could not be found/i.test(row)){add('missing','biblatex',row);continue}
   if(/^(?:Package biblatex Warning:\s*)?Please (?:\(re\)run|rerun|run) (?:Biber|BibTeX)\b|^No file [^\r\n]+\.bbl\./i.test(row)){add('rerun','LaTeX',row);continue}
  }
- const evidenceLimited=incomplete||omitted>0||keyOverflow||seen.size>rows.length;
- return {counts,rows,keys:[...keys],tools:[...tools],evidenceLimited,requiresReview:Object.values(counts).some(Boolean)||incomplete||omitted>0};
+ const evidenceLimited=incomplete||longLine||omitted>0||keyOverflow||seen.size>rows.length;
+ return {counts,rows,keys:[...keys],tools:[...tools],evidenceLimited,requiresReview:Object.values(counts).some(Boolean)||incomplete||longLine||omitted>0};
 }
