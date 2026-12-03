@@ -112,7 +112,7 @@ http {{
             proxy_request_buffering on;
             proxy_buffering off;
             proxy_cache off;
-            proxy_read_timeout 60s;
+            proxy_read_timeout 120s;
         }}
         location ~ \\.mjs$ {{ types {{ application/javascript mjs; }} try_files $uri =404; }}
         location ~ \\.wasm$ {{ types {{ application/wasm wasm; }} try_files $uri =404; }}
@@ -375,6 +375,50 @@ http {{
                 canvas.dblclick(position=marker)
                 expect(page.locator("#nativeLargeSyncSourceInfo")).to_contain_text("chapters/chapter149.tex:1", timeout=30000)
                 expect(page.locator("#nativeLargeSyncSource")).to_have_value("RHMathEditedChapter149\\par\n")
+                # Explicit one-run opt-in keeps the existing ready result for native queries.
+                expect(page.locator("#nativeLargeKeepSync")).not_to_be_checked()
+                page.locator("#nativeLargeKeepSync").check()
+                page.locator("#nativeLargeRun").click()
+                expect(page.locator("#nativeLargeExactRelease")).to_be_enabled(timeout=240000)
+                expect(page.locator("#nativeLargeKeepSync")).not_to_be_checked()
+                expect(page.locator("#privateNativeRecoveryInfo")).to_contain_text("仅重试释放")
+                with gateway.lock:
+                    assert gateway.current is not None and gateway.current.phase == "ready"
+                    original_expiry = gateway.current.expires
+                page.locator("#nativeLargeSyncPanel").evaluate("(node)=>{node.open=true}")
+                expect(page.locator("#nativeLargeCanvas canvas")).to_be_visible(timeout=30000)
+                page.locator("#nativeLargeSyncPath").select_option("chapters/chapter149.tex")
+                page.locator("#nativeLargeSyncRead").click()
+                expect(page.locator("#nativeLargeSyncSource")).to_have_value("RHMathEditedChapter149\\par\n")
+                page.locator("#nativeLargeSyncSource").evaluate("(node)=>node.setSelectionRange(0,0)")
+                page.locator("#nativeLargeSyncForward").click()
+                expect(page.locator("#nativeLargeExactInfo")).to_contain_text("原生查询返回", timeout=120000)
+                expect(page.locator("#nativeLargeSyncInfo")).to_contain_text("原生 SyncTeX 命中", timeout=30000)
+                canvas = page.locator("#nativeLargeCanvas canvas")
+                native_marker = canvas.evaluate("""node=>{
+                  const {width:w,height:h}=node, data=node.getContext('2d').getImageData(0,0,w,h).data;
+                  let minX=w,minY=h,maxX=-1,maxY=-1;
+                  for(let i=0;i<data.length;i+=4)if(data[i]>140&&data[i+1]<90&&data[i+2]<90&&data[i]>2*data[i+1]){
+                    const p=i/4,x=p%w,y=Math.floor(p/w);
+                    minX=Math.min(minX,x);maxX=Math.max(maxX,x);minY=Math.min(minY,y);maxY=Math.max(maxY,y)
+                  }
+                  return maxX<0?null:{x:(minX+maxX)/2*node.clientWidth/w,y:(minY+maxY)/2*node.clientHeight/h}
+                }""")
+                assert native_marker is not None
+                page.locator("#nativeLargeSyncPath").select_option("chapters/chapter000.tex")
+                canvas.dblclick(position=native_marker)
+                expect(page.locator("#nativeLargeSyncSourceInfo")).to_contain_text("原生 SyncTeX 命中", timeout=120000)
+                expect(page.locator("#nativeLargeSyncSource")).to_have_value("RHMathEditedChapter149\\par\n")
+                with gateway.lock:
+                    assert gateway.current.expires == original_expiry
+                page.locator("#nativeLargeExactRelease").click()
+                expect(page.locator("#privateNativeRecovery")).to_be_hidden(timeout=30000)
+                expect(page.locator("#nativeLargeExactRelease")).to_be_disabled()
+                expect(page.locator("#nativeLargePdf")).to_be_enabled()
+                with gateway.lock:
+                    assert gateway.current is None
+                assert containers() == before
+                print("PASS explicit native SyncTeX UI opt-in, round trip, unchanged TTL and release", flush=True)
                 # Settings changes invalidate only this large result.
                 page.locator("#nativeLargeEngine").select_option("pdflatex")
                 expect(page.locator("#nativeLargeSyncPanel")).to_be_hidden()
