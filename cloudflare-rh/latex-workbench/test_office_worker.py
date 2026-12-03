@@ -48,3 +48,24 @@ for target, spec in [
 ]:
     call(target,spec,False)
 print("Office native subprocess: 3 real packages reopened, 8 invalid specs rejected")
+
+# Editable chart and two-column presentation layouts.
+import copy
+chart_spec = {"title":"数据报告","theme":"business","slides":[
+    {"title":"实验结果","bullets":["样本比较","根据真实数据绘图"],"chart":{"kind":"column","title":"测量值","categories":["甲","乙","丙"],"values":[2,4,6]}},
+    {"title":"变化趋势","bullets":["样本趋势"],"chart":{"kind":"line","title":"趋势","categories":["甲","乙","丙"],"values":[2,4,6]}}
+]}
+chart_bytes = call("pptx", chart_spec)
+chart_deck = Presentation(io.BytesIO(chart_bytes))
+charts = [shape.chart for slide in chart_deck.slides for shape in slide.shapes if shape.has_chart]
+assert len(charts) == 2 and all(tuple(c.series[0].values) == (2,4,6) for c in charts)
+for bad in ['=WEBSERVICE("https://example.com")','https://example.com','@SUM(A1)']:
+    bad_spec = copy.deepcopy(chart_spec)
+    bad_spec["slides"][0]["chart"]["title"] = bad
+    call("pptx", bad_spec, False)
+print("Office native charts: two editable charts; three unsafe chart labels rejected")
+# Optional fixed fixture export for an administrator's independent LibreOffice acceptance.
+if len(sys.argv) == 3 and sys.argv[1] == "--fixtures-dir":
+    fixture_dir = Path(sys.argv[2])
+    fixture_dir.mkdir(parents=True, exist_ok=True)
+    (fixture_dir / "sample.pptx").write_bytes(chart_bytes)
