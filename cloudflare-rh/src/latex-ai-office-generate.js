@@ -52,7 +52,9 @@ export async function generateOfficeArtifacts(raw,targets,{origin,token,signal,a
   guard();
   const b=result?.bytes;
   if(result?.engine!=='Office'||result.filename!=='document.'+target||!(b instanceof Uint8Array)||b.length<4||b.length>8*1024*1024||b[0]!==80||b[1]!==75||b[2]!==3||b[3]!==4)throw Error('Office 文件生成响应无效。');
-  out.push({target,name:result.filename,bytes:b,type:OFFICE_MIME[target],local:local===true});
+  const evidence=result.evidence;
+  if(local&&(evidence?.scope!=='generated-parts-relationships'||evidence.roundTrip!==true||!Number.isSafeInteger(evidence.parts)||evidence.parts<3||evidence.parts>500||!Number.isSafeInteger(evidence.relationships)||evidence.relationships<1||evidence.relationships>3000))throw Error('Office 本机成果缺少有效结构核验记录。');
+  out.push({target,name:result.filename,bytes:b,type:OFFICE_MIME[target],local:local===true,...(local?{evidence:{parts:evidence.parts,relationships:evidence.relationships,roundTrip:true,scope:'generated-parts-relationships'}}:{})});
  }
  guard();return out;
 }
