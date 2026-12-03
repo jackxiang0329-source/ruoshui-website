@@ -16,7 +16,7 @@ def close(a, b):
 e = call({"op":"eigenvalues","matrix":[[0,-1],[1,0]]})
 assert sorted(round(z[1]) for z in e["result"]["eigenvalues"]) == [-1,1]
 s = call({"op":"svd","matrix":[[3,0],[0,2],[0,0]]})
-assert s["result"]["singularValues"] == [3.0,2.0]
+assert len(s["result"]["singularValues"]) == 2; close(s["result"]["singularValues"][0],3); close(s["result"]["singularValues"][1],2)
 l = call({"op":"least_squares","matrix":[[1,0],[1,1],[1,2]],"rhs":[1,3,5]})["result"]
 close(l["solution"][0],1); close(l["solution"][1],2); close(l["residualNorm"],0)
 d = call({"op":"least_squares","matrix":[[1,1],[2,2]],"rhs":[2,4]})["result"]
