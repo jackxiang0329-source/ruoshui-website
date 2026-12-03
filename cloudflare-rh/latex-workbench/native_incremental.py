@@ -7,6 +7,7 @@ import hashlib
 import io
 import json
 from pathlib import Path
+from statistics import median
 import re
 import shutil
 import subprocess
@@ -79,9 +80,47 @@ def summarize(raw, paths, main, root, env, *, visual=False, expected_digest, inp
                 "seedFiles": len(seed)}, seed, raster_pages(pdf, root, env) if visual else None
 
 
-def compare_incremental(data, main, engine, timeout, versions, root, cache, *, policy='full'):
+def benchmark_summary(pairs):
+    """Aggregate completed paired trials; timings are observations, not gates."""
+    if not 1 <= len(pairs) <= 3:
+        raise ValueError("Expected one to three benchmark pairs")
+    first = pairs[0]
+    checks = {key: all(pair["checks"][key] for pair in pairs)
+              for key in first["checks"]}
+    # A pair can match internally while both outputs vary across runs.
+    def identity(pair):
+        clean = pair["clean"]
+        return (clean["projectSha256"], clean["pdfTextSha256"], clean["seedSha256"],
+                pair["visual"]["clean"]["pages"], pair["visual"]["clean"]["sha256"])
+    checks["repeatableColdEvidence"] = all(identity(pair) == identity(first) for pair in pairs)
+    samples = []
+    for i, pair in enumerate(pairs, 1):
+        warm, clean = pair["warm"], pair["clean"]
+        samples.append({"trial": i, "order": pair["order"],
+                        "warmMs": warm["timing"]["elapsedMs"],
+                        "coldMs": clean["timing"]["elapsedMs"],
+                        "warmTeXPasses": warm["texPasses"], "coldTeXPasses": clean["texPasses"],
+                        "elapsedMsSaved": clean["timing"]["elapsedMs"] - warm["timing"]["elapsedMs"],
+                        "texPassesSaved": clean["texPasses"] - warm["texPasses"],
+                        "comparisonPassed": all(pair["checks"].values()),
+                        "blockers": [key for key, passed in pair["checks"].items() if not passed]})
+    return checks, {
+        "trials": len(samples), "samples": samples,
+        "medianWarmMs": median(s["warmMs"] for s in samples),
+        "medianColdMs": median(s["coldMs"] for s in samples),
+        "medianPairedMsSaved": median(s["elapsedMsSaved"] for s in samples),
+        "medianTeXPassesSaved": median(s["texPassesSaved"] for s in samples),
+        "fasterTrials": sum(s["elapsedMsSaved"] > 0 for s in samples),
+        "fewerPassTrials": sum(s["texPassesSaved"] > 0 for s in samples),
+        "allComparisonsPassed": all(checks.values()),
+        "note": "Small paired sample; no statistical speedup claim. Baseline, text extraction and raster checks are excluded from compile timing."}
+
+
+def compare_incremental(data, main, engine, timeout, versions, root, cache, *, policy='full', repeats=1):
     if policy not in ('full', 'prefix-only'):
         raise ValueError('Unknown experimental seed policy')
+    if type(repeats) is not int or not 1 <= repeats <= 3:
+        raise ValueError("Expected one to three incremental trials")
     baseline, edited = read_pair(data)
     before, before_digest = snapshot(baseline, main, root / "baseline-input")
     after, after_digest = snapshot(edited, main, root / "edited-input")
@@ -110,14 +149,26 @@ def compare_incremental(data, main, engine, timeout, versions, root, cache, *, p
     else:
         selection = {"policy": "full", "reason": "legacy-experiment",
                      "retained": sorted(seed), "discarded": []}
-    warm, _, warm_pages = run("edited-warm", edited, after, after_digest, seed if seed else None)
-    clean, _, clean_pages = run("edited-cold", edited, after, after_digest)
-    visual = compare_pages(warm_pages, clean_pages)
-    checks = {"sameEditedInput": warm["projectSha256"] == clean["projectSha256"] == after_digest,
-              "sameExtractedText": warm["pdfTextSha256"] == clean["pdfTextSha256"],
-              "sameSelectedAux": warm["seedSha256"] == clean["seedSha256"],
-              "sameRaster": visual["sameRaster"],
-              "observedTeXPasses": all(row["texPasses"] > 0 for row in (old, warm, clean))}
+    pairs = []
+    for i in range(repeats):
+        order = ["warm", "clean"] if i % 2 == 0 else ["clean", "warm"]
+        trial = {}
+        rasters = {}
+        for kind in order:
+            trial[kind], _, rasters[kind] = run(
+                f"edited-{kind}-{i+1}", edited, after, after_digest,
+                seed if kind == "warm" and seed else None)
+        warm, clean = trial["warm"], trial["clean"]
+        visual = compare_pages(rasters["warm"], rasters["clean"])
+        checks = {"sameEditedInput": warm["projectSha256"] == clean["projectSha256"] == after_digest,
+                  "sameExtractedText": warm["pdfTextSha256"] == clean["pdfTextSha256"],
+                  "sameSelectedAux": warm["seedSha256"] == clean["seedSha256"],
+                  "sameRaster": visual["sameRaster"],
+                  "observedTeXPasses": all(row["texPasses"] > 0 for row in (old, warm, clean))}
+        pairs.append({"order": order, "warm": warm, "clean": clean, "visual": visual, "checks": checks})
+    checks, benchmark = benchmark_summary(pairs)
+    # Preserve the historical first-pair fields for existing CI consumers.
+    warm, clean, visual = pairs[0]["warm"], pairs[0]["clean"], pairs[0]["visual"]
     return {"schema": 1, "mode": "experimental-only", "engine": engine, "main": main,
             "changed": changed, "baseline": old, "warm": warm, "clean": clean,
             "seededFiles": len(seed), "seededBytes": sum(map(len, seed.values())),
@@ -125,6 +176,7 @@ def compare_incremental(data, main, engine, timeout, versions, root, cache, *, p
             "seededAuxiliary": bool(seed),
             "texPassesSaved": clean["texPasses"] - warm["texPasses"],
             "elapsedMsSaved": clean["timing"]["elapsedMs"] - warm["timing"]["elapsedMs"],
+            "benchmark": benchmark,
             **checks, "comparisonPassed": all(checks.values()),
             "blockers": [name for name, passed in checks.items() if not passed],
             "visual": visual,
