@@ -1087,3 +1087,19 @@ python3 native_distribution_audit.py --image rhmath-native-2026 > distribution-a
 ## 可选 Matplotlib 科研绘图
 
 在同一私有计算虚拟环境安装 `matplotlib==3.10.8`，运行 `python test_plot_worker.py` 后重启私有服务。统一 scientific 工具支持 `plot_function` 和 `plot_surface`（白名单数学表达式、有限区间）。使用 Agg 非交互渲染，二维801点、三维41×41网格，单次 PNG 不超过512 KiB，限制CPU、内存和并发；不执行模型生成的 Python 程序。浏览器验证图像尺寸及签名，移除 base64 后只把计算记录交给模型，真实 PNG 随出版工程保留。有限采样无法证明函数连续性或精确重建曲面。
+
+
+## 原生 Office 三件套（私有专业服务）
+
+不经过 PDF 或 LaTeX 中间稿：自然语言明确要求 Word、Excel、PowerPoint 或“Office 三件套”时，出版工作台复用现有资料提取和计算记录，请求模型返回结构化文稿规范，经同源私有专业服务的 `office` 操作生成可编辑 DOCX、XLSX、PPTX。也可从“Office 输出”选项显式选择格式。三件套全部生成成功后才显示本次文件及 ZIP 下载，不替换当前 TeX 工程。既有 PDF + Word 配套 Pandoc 路径保持独立；原生 Office 与 PDF 的联合交付暂不支持。
+
+管理员在原有私有服务虚拟环境安装已测试版本：
+
+```sh
+python -m pip install python-docx==1.2.0 openpyxl==3.1.5 python-pptx==1.0.2
+python test_office_worker.py
+```
+
+更新 `office_worker.py` 与 `professional_worker.py`，按已有同源 HTTPS、令牌及可信操作者部署方式重启 `native_service.py`（启用 `--enable-professional`）。不得把私有服务令牌嵌入公开前端。仅将模型生成的有界 JSON 文稿发送至私有服务，不传模型密钥。每份文稿最多12万字符、UTF-8 350000字节，单文件8 MiB，独立子进程超时45秒。现有专业服务并发锁及资源限制仍适用。
+
+DOCX 支持中文标题、段落、节标题与基本表格；公式暂为纯文本，不是 OMML。XLSX 支持1–6张工作表，每表2–200行、1–20列，原生数值及限定的 SUM、AVERAGE、MIN、MAX、COUNT 公式（仅引用本表前面行，普通文本不会执行为公式），不保证公式缓存或重算结果。PPTX 支持16:9可编辑文本型演示文稿，1–30页，每页标题及1–5条要点，尚无图表、母版编辑或原生数学公式。三类文件通过生成库重新读取，禁止执行任意模型代码、宏或外部网络公式。未完成 Office 客户端兼容性、数学真实性、视觉质量及生产环境端到端验收。
