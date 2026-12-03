@@ -1,0 +1,157 @@
+"""Bounded adapters for a trusted private operator, not a public sandbox."""
+import base64
+import contextlib
+import json
+import math
+import re
+import resource
+import subprocess
+import sys
+import tempfile
+import zipfile
+from pathlib import Path
+
+LIMIT = 4 * 1024 * 1024
+OUT = 8 * 1024 * 1024
+FORMATS = {"markdown": ("md", "markdown-raw_html-raw_tex"), "latex": ("tex", "latex"), "html": ("html", "html"), "docx": ("docx", "docx"), "odt": ("odt", "odt"), "epub": ("epub", "epub3")}
+SAGE = """import json,sys
+from sage.all import matrix,ZZ
+A=matrix(ZZ,json.load(sys.stdin))
+D,U,V=A.smith_form()
+assert U*A*V==D and abs(U.det())==1 and abs(V.det())==1
+print(json.dumps({k:[[str(x) for x in r] for r in m.rows()] for k,m in [('D',D),('U',U),('V',V)]}))
+"""
+
+def fields(t, *names):
+    if set(t) != {"op", *names}:
+        raise ValueError("unexpected fields")
+
+def run(args, root, data=None, timeout=35):
+    p = subprocess.run(args, input=data, cwd=root, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=timeout, check=True)
+    if len(p.stdout) > OUT:
+        raise ValueError("output limit")
+    return p.stdout
+
+def input_file(t, ext, root):
+    value = t["data"]
+    if not isinstance(value, str) or len(value) > 4 * ((LIMIT + 2) // 3):
+        raise ValueError("input limit")
+    data = base64.b64decode(value, validate=True)
+    if not 0 < len(data) <= LIMIT:
+        raise ValueError("input limit")
+    path = root / ("input." + ext)
+    path.write_bytes(data)
+    if ext in ("docx", "odt"):
+        with zipfile.ZipFile(path) as z:
+            rows = z.infolist()
+            if len(rows) > 512 or sum(i.file_size for i in rows) > 64 * 1024 * 1024 or any(i.flag_bits & 1 or "vbaproject" in i.filename.lower() for i in rows):
+                raise ValueError("archive limit")
+    return path
+
+def artifact(engine, filename, data, scope):
+    if not 0 < len(data) <= OUT:
+        raise ValueError("output limit")
+    return {"engine": engine, "filename": filename, "data": base64.b64encode(data).decode("ascii"), "scope": scope}
+
+def perform(t, root):
+    if not isinstance(t, dict):
+        raise ValueError("invalid request")
+    op = t.get("op")
+    if op == "pandoc":
+        fields(t, "source", "target", "data")
+        a, b = t["source"], t["target"]
+        if a not in ("markdown", "latex", "html", "docx", "odt") or b not in FORMATS or a == b:
+            raise ValueError("unsupported conversion")
+        src = input_file(t, FORMATS[a][0], root)
+        dest = root / ("converted." + FORMATS[b][0])
+        run(["pandoc", "--sandbox", "--from=" + FORMATS[a][1], "--to=" + ("markdown" if b == "markdown" else FORMATS[b][1]), "--standalone", "--output=" + str(dest), str(src)], root)
+        return artifact("Pandoc", dest.name, dest.read_bytes(), "Conversion is not lossless; linked media, macros, equations and layout require review. No unsandboxed fallback.")
+    if op in ("mineru", "paddleocr"):
+        fields(t, "format", "data")
+        ext = t["format"]
+        if ext not in ("pdf", "png", "jpg") or op == "mineru" and ext != "pdf":
+            raise ValueError("unsupported scan format")
+        src = input_file(t, ext, root)
+        if ext == "pdf":
+            if not src.read_bytes().startswith(b"%PDF-"):
+                raise ValueError("invalid PDF")
+            info = run(["pdfinfo", str(src)], root, timeout=10).decode("utf-8", "replace")
+            match = re.search(r"^Pages:\s+(\d+)\s*$", info, re.M)
+            if not match or not 1 <= int(match[1]) <= 10:
+                raise ValueError("page limit")
+        else:
+            from PIL import Image
+            with Image.open(src) as im:
+                if im.format != ("PNG" if ext == "png" else "JPEG") or im.width * im.height > 16000000:
+                    raise ValueError("image limit")
+                im.verify()
+        if op == "mineru":
+            dest = root / "ocr"
+            dest.mkdir()
+            run(["mineru", "-p", str(src), "-o", str(dest), "-b", "pipeline"], root, timeout=150)
+            files = [p for p in dest.rglob("*.md") if p.is_file() and not p.is_symlink() and p.resolve().is_relative_to(dest.resolve())]
+            if len(files) != 1 or files[0].stat().st_size > 119000:
+                raise ValueError("invalid OCR output")
+            text = files[0].read_text(encoding="utf-8")
+        else:
+            from paddleocr import PPStructureV3
+            pipeline = PPStructureV3(use_formula_recognition=True, use_table_recognition=True, use_chart_recognition=False)
+            pages = []
+            for result in pipeline.predict(input=str(src)):
+                if len(pages) >= 10:
+                    raise ValueError("page limit")
+                text = result.markdown.get("markdown_texts")
+                if not isinstance(text, str):
+                    raise ValueError("invalid OCR output")
+                pages.append("## Page " + str(len(pages) + 1) + "\n\n" + text)
+            text = "\n\n".join(pages)
+        if not text.strip() or len(text.encode("utf-8")) > 119000:
+            raise ValueError("OCR output limit")
+        return artifact("MinerU" if op == "mineru" else "PaddleOCR", "recognized.md", text.encode("utf-8"), "Unverified OCR transcription; figures and linked images are not included. Check formulas against the original.")
+    if op == "sage":
+        fields(t, "matrix")
+        a = t["matrix"]
+        if not isinstance(a, list) or not 1 <= len(a) <= 8 or any(not isinstance(row, list) or not 1 <= len(row) <= 8 for row in a) or any(len(row) != len(a[0]) or any(type(v) is not int or abs(v) > 1000000 for v in row) for row in a):
+            raise ValueError("matrix limit")
+        result = json.loads(run(["sage", "-python", "-c", SAGE], root, json.dumps(a).encode(), timeout=45))
+        return artifact("SageMath", "smith-form.txt", json.dumps({"input": a, "result": result, "check": "U*A*V=D; U,V unimodular"}, indent=2).encode(), "Exact integer Smith normal form, not general theorem verification.")
+    if op == "lean":
+        fields(t, "operator", "a", "b", "c")
+        if t["operator"] not in ("add", "subtract", "multiply") or any(type(t[k]) is not int or abs(t[k]) > 1000000 for k in ("a", "b", "c")):
+            raise ValueError("arithmetic limit")
+        symbol = {"add": "+", "subtract": "-", "multiply": "*"}[t["operator"]]
+        source = f"theorem rhmath_check : (({t['a']} : Int) {symbol} ({t['b']} : Int)) = ({t['c']} : Int) := by decide\n#print axioms rhmath_check\n"
+        src = root / "Check.lean"
+        src.write_text(source, encoding="utf-8")
+        evidence = run(["lean", str(src)], root, timeout=30)
+        return artifact("Lean 4", "lean-proof.txt", source.encode() + b"\nLean exit status: 0\n" + evidence, "Only the generated closed integer proposition was accepted. No arbitrary Lean source or tactics.")
+    if op == "plotly":
+        fields(t, "x", "y", "kind")
+        x, y = t["x"], t["y"]
+        if t["kind"] not in ("scatter", "line") or not isinstance(x, list) or not isinstance(y, list) or not 2 <= len(x) == len(y) <= 2000 or any(type(v) not in (int, float) or not math.isfinite(v) or abs(v) > 1e12 for v in x + y):
+            raise ValueError("plot limit")
+        import plotly.graph_objects as go
+        import plotly.io as pio
+        fig = go.Figure(go.Scatter(x=x, y=y, mode="markers" if t["kind"] == "scatter" else "lines+markers"))
+        fig.update_layout(template="plotly_white", xaxis_title="x", yaxis_title="y")
+        data = pio.to_html(fig, full_html=True, include_plotlyjs=True, include_mathjax=False, validate=True).encode()
+        return artifact("Plotly", "interactive-chart.html", data, "Offline interactive chart of supplied samples; not a mathematical proof.")
+    raise ValueError("unsupported operation")
+
+def main():
+    resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
+    resource.setrlimit(resource.RLIMIT_FSIZE, (16 * 1024 * 1024,) * 2)
+    resource.setrlimit(resource.RLIMIT_CPU, (175, 180))
+    raw = sys.stdin.buffer.read(5600001)
+    dest = Path(sys.argv[1])
+    try:
+        if len(raw) > 5600000:
+            raise ValueError("input limit")
+        with tempfile.TemporaryDirectory(prefix="rhmath-prof-") as tmp, contextlib.redirect_stdout(sys.stderr):
+            result = perform(json.loads(raw), Path(tmp))
+        dest.write_text(json.dumps(result, ensure_ascii=False, allow_nan=False), encoding="utf-8")
+    except Exception:
+        dest.write_text('{"error":"tool unavailable, invalid input, resource limit or unsupported conversion"}', encoding="utf-8")
+
+if __name__ == "__main__":
+    main()
