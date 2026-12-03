@@ -13,6 +13,8 @@ on:
       - 'cloudflare-rh/latex-workbench/native_pdf_audit.py'
       - 'cloudflare-rh/latex-workbench/test_native_pdf_audit.py'
       - 'cloudflare-rh/latex-workbench/test-native-synctex-cli.py'
+      - 'cloudflare-rh/latex-workbench/native_sync_query.py'
+      - 'cloudflare-rh/latex-workbench/test_native_sync_query.py'
       - 'cloudflare-rh/latex-workbench/native_seed.py'
       - 'cloudflare-rh/latex-workbench/native_incremental.py'
       - 'cloudflare-rh/latex-workbench/native_visual.py'
@@ -62,6 +64,8 @@ jobs:
     timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4
+      - name: Native SyncTeX query policy
+        run: python3 -m unittest discover -s cloudflare-rh/latex-workbench -p test_native_sync_query.py -v
       - name: Publication PDF preflight policy
         run: python3 -m unittest discover -s cloudflare-rh/latex-workbench -p test_native_pdf_audit.py -v
       - name: Validate ZIP intake and result file policy
@@ -90,6 +94,43 @@ jobs:
         run: |
           docker build -f cloudflare-rh/latex-workbench/Dockerfile.native -t rhmath-native-2026 cloudflare-rh/latex-workbench
           docker image inspect rhmath-native-2026 --format '{{.Id}}'
+      - name: Actual native result ZIP SyncTeX query mode
+        run: |
+          python3 - <<'PY'
+          import io, json, secrets, subprocess, sys, zipfile
+          sys.path.insert(0, "cloudflare-rh/latex-workbench")
+          from native_bridge import docker_args, resolve_image, run_job, JobState
+          image = resolve_image("rhmath-native-2026")
+          main = "book/main.tex"
+          body = io.BytesIO()
+          with zipfile.ZipFile(body, "w", zipfile.ZIP_DEFLATED) as z:
+              z.writestr(main, "\\documentclass{article}\n\\begin{document}\n\\input{chapters/one}\n\\newpage\n\\input{chapters/two}\n\\end{document}\n")
+              for name in ("one", "two"):
+                  z.writestr("book/chapters/" + name + ".tex", "Chapter heading.\n\\par\nUnique " + name + " marker.\n")
+          result = run_job(image, "xelatex", main, body.getvalue(), JobState())
+          with zipfile.ZipFile(io.BytesIO(result)) as z:
+              meta = json.loads(z.read("result.json"))
+          assert meta["status"] == "compiled", meta
+          def query(*options):
+              name = "rhmath-sync-accept-" + secrets.token_hex(8)
+              args = docker_args(image, name, "xelatex", main)
+              args.extend(["--sync-query", "--sync-project-sha256", meta["projectSha256"], *options])
+              try:
+                  output = subprocess.check_output(args, input=result, timeout=90)
+                  return json.loads(output)
+              finally:
+                  subprocess.run(["docker", "rm", "-f", name], stdout=subprocess.DEVNULL,
+                                 stderr=subprocess.DEVNULL, timeout=20, check=False)
+          for filename, page in (("one", 1), ("two", 2)):
+              source = "book/chapters/" + filename + ".tex"
+              forward = query("--sync-source", source, "--sync-line", "3")
+              assert forward["pages"] == 2 and forward["projectSha256"] == meta["projectSha256"], forward
+              hit = next(h for h in forward["hits"] if h["page"] == page)
+              backward = query("--sync-page", str(page), "--sync-x", str(hit["x"]), "--sync-y", str(hit["y"]))
+              assert backward["pdfSha256"] == forward["pdfSha256"], backward
+              assert {"source": source, "line": 3} in backward["hits"], backward
+          print("PASS actual native result ZIP forward/reverse query")
+          PY
       - name: Actual native SyncTeX CLI source-line round trips (three engines)
         run: |
           docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --pids-limit 128 --memory 3g --cpus 2 --tmpfs /tmp:rw,nosuid,nodev,noexec,size=512m,mode=1777 --tmpfs /work:rw,nosuid,nodev,noexec,size=1g,mode=1777 -e HOME=/tmp -e TEXMFVAR=/tmp/texmf-var -e TEXMFCONFIG=/tmp/texmf-config -v "$PWD/cloudflare-rh/latex-workbench/test-native-synctex-cli.py:/opt/rhmath/test-native-synctex-cli.py:ro" --entrypoint python3 rhmath-native-2026 -B /opt/rhmath/test-native-synctex-cli.py --require-2026
