@@ -1286,6 +1286,8 @@ def main():
     parser.add_argument("--main", default="main.tex")
     parser.add_argument("--timeout", type=int, default=180)
     args = parser.parse_args()
+    if args.incremental_seed_policy and not args.compare_incremental:
+        parser.error("--incremental-seed-policy requires --compare-incremental")
     if not 1 <= args.timeout <= 600:
         parser.error("timeout must be 1–600 seconds")
     resource.setrlimit(resource.RLIMIT_FSIZE, (MAX_FILE, MAX_FILE))
@@ -1331,8 +1333,6 @@ def main():
         data = sys.stdin.buffer.read(MAX_ARCHIVE + 1)
         if len(data) > MAX_ARCHIVE:
             raise ValueError("Compressed ZIP exceeds 100 MiB")
-        if args.incremental_seed_policy and not args.compare_incremental:
-            parser.error("--incremental-seed-policy requires --compare-incremental")
         if args.compare_incremental:
             from native_incremental import compare_incremental
             report = compare_incremental(data, args.main, args.engine, args.timeout,
