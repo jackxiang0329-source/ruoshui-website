@@ -868,3 +868,12 @@ print(subprocess.check_output(args, input=Path("result.zip").read_bytes(), timeo
 反向查询改为 --sync-page 1 --sync-x 173.0112 --sync-y 146.719803（示例坐标，仅用于说明格式，实际使用正向返回的页码坐标或已验证的 PDF 页面坐标）。输入 ZIP 上限 124 MiB，SyncTeX 压缩 16 MiB、解压 24 MiB，最多 20000 输入标签、4 个同源别名、256 个定位命中；单次固定工具命令 10 秒，输出读取限 1 MiB，容器原有文件/磁盘及内存限制不变。只允许依赖记录与 SyncTeX 中均出现的 ASCII 工程相对路径，识别跨页动态 Input 标签，拒绝多工程根、冲突标签、越界路径、传统 DVI 模式和错误摘要。查询不需要恢复原始源码，实际文件仅在隔离临时目录写入 PDF/SyncTeX，返回 JSON 不包含绝对输入路径或 CLI 原始正文。工程摘要与结果清单匹配不是来源签名，也不重新证明原始源码；须先核验原始结果 ZIP。libsynctex 自身可能返回邻近匹配，本模式不保证任意行、列或任意页面坐标均有精确匹配。当前未开放 HTTP 查询及网页调用，网页仍为现有近似定位。
 
 本机实际复制并用 git hash-object 核对模块 blob 95088cfd1b1b7f300679642ca44f28f4531dfad2、测试 blob 9d25d4981ff04c0b80bac39372ac5b5d5e6931b3，py_compile 通过，5 组 unittest 全部通过（0.849 秒）。实际 XeLaTeX 2025/dev 在原有 p 读取/写入策略和禁用 shell escape 下生成两页 PDF；删除原始源码目录后，实际 native_sync_query.py 使用结果 ZIP 和原生 synctex view/edit 完成两章第 3 行至对应页面再返回原路径与第 3 行的往返，报告 PDF SHA-256 匹配，临时文件清理通过。测试 ZIP 使用合成的 2026 版本声明与工程摘要，不是 2026 容器真实构建。2026 CI 新增真实 worker 编译结果 ZIP 与两个独立原生查询容器往返验收，尚未执行成功。未完成公网/私有 HTTPS 在线查询接口、真实浏览器坐标联动、生产部署。
+
+
+### 私有网关就绪任务的原生 SyncTeX 查询
+
+私有单操作者服务新增 POST /rhmath-private-native/sync-query，仅在原任务 ready、未释放、服务未隔离时使用同一 X-RHMath-Job、Bearer 令牌、严格 Host/Origin 认证。health 增加 readySyncQuery:1。请求为不超过 4096 字节 JSON，包含 main、engine、projectSha256、direction；forward 另含 source、line，reverse 另含 page、x、y。拒绝重复字段、额外字段、非有限坐标及非法项目路径。查询只读取服务已经生成的结果 ZIP，不接受浏览器上传查询用归档；复用原离线、只读、非 root 容器参数，无 shell 命令输入。独占查询期间拒绝第二次查询及 release，原编译任务保持 ready；不延长原 TTL，正在执行的查询结束后才允许过期清理。查询容器清理不确认则隔离服务，终止时等待清理。启动/执行/清理分别限 20/65/20 秒，响应至多 65536 字节；查询失败不修改原结果。部署归档必须包含 native_sync_gateway.py 和 native_sync_query.py，示例反代读取超时调整至 120 秒。
+
+浏览器新增 privateReadySyncQuery 请求函数，调用者须提供已核验的工程摘要、PDF SHA-256 和 ASCII 编译快照路径列表；检查返回身份、页数、坐标、命中路径与数量，拒绝失配，读取时限制响应字节数。它尚未绑定工作台点击事件：现有工作台下载后自动释放任务，不改变这一生命周期，不自动保留额外稿件或 PDF。普通网页仍采用近似定位；连续在线定位须另行设计显式保留/释放机制。结果摘要匹配不是来源签名，原生 CLI 可能返回邻近匹配，不保证列级精度。
+
+本机实际复制 native_sync_gateway.py blob ad70397831a8fc57712a343fef4b88084ebe5368、test_native_sync_gateway.py blob aa3c657bcc3c8c002bd769ed69e18bb8683e4cd3，git hash-object 核对一致；使用摘录的实际 bridge 参数函数与模拟 subprocess，4 组 unittest 通过。实际回读 handoff blob 4317c7560435ab5b4dc55db809dada236524fa55 及测试 blob bb9ed467604a00b2f45c4f3478c2743b63d74288，隔离 JS 执行新增客户端测试片段 76 项断言通过，使用模拟 HTTP 响应、ASCII 编解码和确定性测试摘要，不是浏览器/Web Crypto 或真实 HTTPS 实测。新增服务认证、并发、TTL、释放及清理失败策略测试，2026 CI 加入真实编译结果 ZIP 经私有网关 HTTP 双向查询和释放后拒绝验收（回环 HTTP 模拟 Host/Origin，不等于 mTLS 浏览器测试）；完整服务测试、Docker、真实 HTTPS 浏览器及生产部署尚未运行成功。
