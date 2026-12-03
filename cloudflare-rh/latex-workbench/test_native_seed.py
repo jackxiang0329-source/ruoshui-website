@@ -4,7 +4,7 @@ import stat
 import unittest
 import warnings
 import zipfile
-from native_seed import eligible_changes, seed_from_result, seed_fingerprint
+from native_seed import eligible_changes, seed_from_result, seed_fingerprint, prefix_seed
 
 
 def archive(entries):
@@ -58,6 +58,52 @@ class SeedTests(unittest.TestCase):
                     seed_from_result(archive(entries), {"main.tex"}, "main.tex")
         with self.assertRaises(ValueError):
             seed_from_result(archive([("main.aux", b"x")]), {"main.tex", "main.aux"}, "main.tex")
+
+    def test_prefix_seed_preserves_document_order(self):
+        main = "book/main.tex"
+        old = hashes({main: b"main", "book/z.tex": b"z", "book/a.tex": b"a",
+                      "book/m.tex": b"m", "book/refs.bib": b"refs"})
+        seed = {"book/main.aux": b"\\relax\n\\@input{z.aux}\n\\@input{a.aux}\n\\@input{m.aux}\n",
+                "book/z.aux": b"z aux", "book/a.aux": b"a aux", "book/m.aux": b"m aux",
+                "book/main.toc": b"toc", "book/main.lof": b"lof"}
+        edited = {**old, "book/m.tex": "f" * 64}
+        selected, report = prefix_seed(seed, old, edited, main, "xelatex")
+        self.assertEqual(selected, {"book/z.aux": b"z aux", "book/a.aux": b"a aux"})
+        self.assertEqual(report["retained"], ["book/z.aux", "book/a.aux"])
+        self.assertEqual(report["discarded"], ["book/m.aux", "book/main.aux", "book/main.lof", "book/main.toc"])
+        self.assertEqual(report["reason"], "unchanged-prefix")
+        selected, report = prefix_seed(seed, old, {**edited, "book/a.tex": "e" * 64}, main, "xelatex")
+        self.assertEqual(set(selected), {"book/z.aux"})
+        selected, report = prefix_seed(seed, old, {**edited, "book/z.tex": "e" * 64}, main, "xelatex")
+        self.assertEqual(selected, {})
+        self.assertEqual(report["reason"], "first-chapter-changed")
+        selected, report = prefix_seed(seed, old, {**edited, main: "e" * 64}, main, "xelatex")
+        self.assertEqual(selected, {})
+        self.assertEqual(report["reason"], "main-changed")
+
+    def test_prefix_seed_fails_closed(self):
+        main = "main.tex"
+        old = hashes({main: b"main", "a.tex": b"a", "b.tex": b"b", "inline.tex": b"inline"})
+        new = {**old, "b.tex": "f" * 64}
+        seed = {"main.aux": b"\\@input{a.aux}\n\\@input{b.aux}\n",
+                "a.aux": b"a aux", "b.aux": b"b aux"}
+        cases = [
+            ({k: v for k, v in seed.items() if k != "main.aux"}, new, "main-aux-missing"),
+            ({**seed, "main.aux": b"\\@input{a.aux}\n\\@input{a.aux}\n"}, new, "ambiguous-include-order"),
+            ({**seed, "main.aux": b"\\@input{../a.aux}\n\\@input{b.aux}\n"}, new, "ambiguous-include-order"),
+            ({**seed, "main.aux": b"\\@input{a.aux} % comment\n\\@input{b.aux}\n"}, new, "ambiguous-include-order"),
+            ({**seed, "a.aux": b"\\@input{nested.aux}"}, new, "nested-aux-input"),
+            (seed, {**new, "inline.tex": "e" * 64}, "unmapped-source-change"),
+            ({**seed, "inline.aux": b"orphan"}, new, "ambiguous-include-order"),
+        ]
+        for candidate, edited, reason in cases:
+            with self.subTest(reason=reason):
+                selected, report = prefix_seed(candidate, old, edited, main, "xelatex")
+                self.assertEqual(selected, {})
+                self.assertEqual(report["reason"], reason)
+                self.assertEqual(report["discarded"], sorted(candidate))
+        with self.assertRaises(ValueError):
+            prefix_seed(seed, old, {**new, "added.tex": "f" * 64}, main, "xelatex")
 
     def test_fingerprint(self):
         seed = {"main.aux": b"a", "main.toc": b"b"}
