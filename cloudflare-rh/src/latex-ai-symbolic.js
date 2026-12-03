@@ -37,6 +37,57 @@ export function validateScientificTask(task){
  return task;
 }
 export const SCIENTIFIC_PLAN_PROMPT='可选 scientific 工具（数值近似）：eigenvalues/svd 使用 matrix（最多32×32有限实数）；least_squares 使用 matrix 和 rhs；polynomial_root 使用 coefficients（升幂排列，2–17项）、lower、upper，需连续且端点异号或端点为根；sample_integral 使用 x、y（3–256点，x严格递增）。只提交数值，不提交代码。不得将近似结果当作精确证明。另支持 Matplotlib 绘图：plot_function 使用 expression、lower、upper；plot_surface 另需 yLower、yUpper。expression 只支持显式四则运算、x（曲面可用 y）、常数 pi/E、有界常数幂以及 sin cos tan exp log sqrt abs sinh cosh tanh，不使用任意代码；坐标范围绝对值不超过1000。真实生成 PNG，采样图并非严格证明。';
+// Independent bounded arithmetic invariants, not a second eigensolver or a proof.
+export function verifyScientificResult(task,record){
+ validateScientificTask(task);
+ const out=(status,checks)=>({status,checks,scope:'独立浮点一致性检查，不证明唯一性、完整性或严格误差界。'});
+ if(record?.status==='unresolved'||['plot_function','plot_surface'].includes(task.op))return out('not-checked',[]);
+ const r=record?.result;
+ if(record?.status!=='computed'||record?.engine!=='SciPy'||!r||typeof r!=='object'||Array.isArray(r))return out('inconsistent',['response-shape']);
+ const finite=Number.isFinite, sum=a=>a.reduce((s,v)=>s+v,0), close=(a,b,scale=1)=>finite(a)&&finite(b)&&finite(scale)&&Math.abs(a-b)<=1e-7*Math.max(Math.abs(a),Math.abs(b),Math.abs(scale),Number.MIN_VALUE);
+ const vec=(a,n)=>Array.isArray(a)&&a.length===n&&a.every(finite);
+ const checks=[];
+ const check=(name,ok)=>{checks.push({name,ok:!!ok})};
+ if(task.op==='polynomial_root'){
+  const {root,residual,converged}=r,c=task.coefficients;
+  const evaluate=x=>{let value=0,bound=0;for(let i=c.length-1;i>=0;i--){value=value*x+c[i];bound=bound*Math.abs(x)+Math.abs(c[i])}return [value,bound]};
+  const [v,bound]=evaluate(root),[lo]=evaluate(task.lower),[hi]=evaluate(task.upper);
+  check('bracket',finite(root)&&root>=task.lower&&root<=task.upper&&finite(lo)&&finite(hi)&&(lo===0||hi===0||Math.sign(lo)!==Math.sign(hi)));
+  check('root-residual',converged===true&&close(v,0,bound)&&close(residual,v,bound));
+ }else if(task.op==='sample_integral'){
+  const {x,y}=task;
+  const terms=x.slice(1).map((v,i)=>(v-x[i])*(y[i]+y[i+1])/2);
+  check('trapezoid',r.samples===x.length&&finite(r.simpson)&&close(r.trapezoid,sum(terms),sum(terms.map(Math.abs))));
+ }else{
+  const a=task.matrix,m=a.length,n=a[0].length,k=Math.min(m,n),scale=Math.max(...a.flat().map(Math.abs))||1;
+  const b=a.map(row=>row.map(v=>v/scale)),frob=sum(b.flat().map(v=>v*v));
+  if(task.op==='eigenvalues'){
+   const values=r.eigenvalues,ok=Array.isArray(values)&&values.length===n&&values.every(v=>vec(v,2));
+   check('eigenvalue-shape',ok);
+   if(ok){
+    const z=values.map(v=>v.map(x=>x/scale)),trace=sum(b.map((row,i)=>row[i])),trace2=sum(b.flatMap((row,i)=>row.map((v,j)=>v*b[j][i])));
+    check('trace',close(sum(z.map(v=>v[0])),trace,n)&&close(sum(z.map(v=>v[1])),0,n));
+    check('trace-square',close(sum(z.map(([x,y])=>x*x-y*y)),trace2,n*n)&&close(sum(z.map(([x,y])=>2*x*y)),0,n*n));
+   }
+  }else{
+   const values=r.singularValues,ok=vec(values,k)&&values.every((v,i)=>v>=0&&(!i||v<=values[i-1]));
+   check('singular-values-shape',ok);
+   if(ok)check('frobenius-norm',close(sum(values.map(v=>(v/scale)**2)),frob,m*n));
+   if(task.op==='least_squares'){
+    const good=vec(r.solution,n)&&Number.isSafeInteger(r.rank)&&r.rank>=0&&r.rank<=k&&finite(r.residualNorm)&&r.residualNorm>=0;
+    check('least-squares-shape',good);
+    if(good){
+     const residual=a.map((row,i)=>sum(row.map((v,j)=>v*r.solution[j]))-task.rhs[i]);
+     const residualNorm=Math.hypot(...residual),rhsNorm=Math.hypot(...task.rhs),solutionNorm=Math.hypot(...r.solution);
+     const magnitude=scale*Math.sqrt(frob)*solutionNorm+rhsNorm;
+     check('residual-norm',close(r.residualNorm,residualNorm,magnitude));
+     check('normal-equations',Array.from({length:n},(_,j)=>sum(b.map((row,i)=>row[j]*residual[i]))).every(v=>close(v,0,Math.sqrt(frob)*magnitude)));
+    }
+   }
+  }
+ }
+ return out(checks.length&&checks.every(c=>c.ok)?'consistent':'inconsistent',checks);
+}
 export async function requestScientific(args){return requestPrivateCompute(args,true)}
 export async function requestSymbolic(args){return requestPrivateCompute(args,false)}
 async function requestPrivateCompute({origin,token,task,signal,fetcher=fetch},scientific){
