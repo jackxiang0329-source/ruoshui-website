@@ -111,3 +111,38 @@ export function planBibFieldEdit(sources,{path,key,line,field,value}){
  const next=original.slice(0,span.start)+replacement+original.slice(span.end);
  return {path,key,field,before:span.value,after:value,source:next,changed:next!==original};
 }
+
+// Append only: preserve all existing code units, including BOM and mixed EOL.
+// Required fields follow a small classic BibTeX-oriented template set.
+const requiredFields={article:['author','title','journal','year'],book:['author','title','publisher','year'],inproceedings:['author','title','booktitle','year'],phdthesis:['author','title','school','year'],misc:['title']};
+const appendFields=['author','title','year','journal','booktitle','publisher','school','volume','number','pages','doi'];
+export function planBibAppend(sources,{path,key,type,fields}){
+ if(typeof path!=='string'||!path||!/\.bib$/i.test(path))throw Error('请选择 .bib 目标文件。');
+ if(typeof key!=='string'||!/^[A-Za-z0-9][A-Za-z0-9:._+-]{0,119}$/.test(key))throw Error('新文献键须为 1—120 个安全 ASCII 字符。');
+ if(!Object.hasOwn(requiredFields,type)||!fields||typeof fields!=='object'||Array.isArray(fields))throw Error('无效文献类型或字段。');
+ const values=Object.create(null);
+ for(const [name,raw] of Object.entries(fields)){
+  if(!appendFields.includes(name)||typeof raw!=='string')throw Error('不支持的文献字段。');
+  const value=raw.trim();if(!value)continue;
+  if(value.length>240||/[\\{}%"#$&_^~\x00-\x1f\x7f]/.test(raw))throw Error('字段须为普通单行文字，最多 240 字符，不含 TeX 特殊字符。');
+  if(name==='year'&&!/^\d{4}$/.test(value))throw Error('年份须为四位数字。');
+  values[name]=value;
+ }
+ for(const name of requiredFields[type])if(!values[name])throw Error('缺少必填字段：'+name);
+ const seen=new Set();
+ for(const [name] of sources){if(seen.has(name))throw Error('文献文件身份不明确。');seen.add(name)}
+ const scan=scanBibliography(sources);
+ if(scan.truncated||scan.unparsed)throw Error('文献扫描不完整，拒绝新增。');
+ if(scan.entries.length>=MAX_ENTRIES)throw Error('文献条目已达到上限。');
+ if(scan.entries.some(row=>row.key===key))throw Error('文献键已存在，拒绝新增。');
+ const original=sources.find(([name])=>name===path);
+ const before=original?String(original[1]):'';
+ const eol=before.match(/\r\n|\r|\n/)?.[0]||'\n';
+ const prefix=before&&before!=='\uFEFF'?eol+eol:'';
+ const entry=['@'+type+'{'+key+',',...appendFields.filter(name=>Object.hasOwn(values,name)).map(name=>'  '+name+' = {'+values[name]+'},'),'}'].join(eol)+eol;
+ const source=before+prefix+entry;
+ const next=sources.filter(([name])=>name!==path).concat([[path,source]]);
+ const verify=scanBibliography(next);
+ if(verify.truncated||verify.unparsed||verify.entries.length!==scan.entries.length+1||verify.entries.filter(row=>row.path===path&&row.key===key&&row.type===type).length!==1)throw Error('追加后文献校验失败。');
+ return {path,key,type,entry,source,created:!original};
+}
