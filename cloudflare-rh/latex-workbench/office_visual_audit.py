@@ -79,14 +79,24 @@ def inspect(source, candidate_dir=None):
     source = source.resolve(strict=True)
     if source.suffix.lower() not in (".docx", ".xlsx", ".pptx") or not 0 < source.stat().st_size <= MAX_BYTES:
         raise ValueError("expected a bounded trusted Office file")
+    # Render a byte-exact snapshot, not a path that could change between hashing and rendering.
+    with source.open("rb") as f:
+        original = f.read(MAX_BYTES + 1)
+    if not 0 < len(original) <= MAX_BYTES:
+        raise ValueError("invalid snapshot size")
+    identity = {"target": source.suffix.lower()[1:], "bytes": len(original),
+                "sha256": hashlib.sha256(original).hexdigest()}
     with tempfile.TemporaryDirectory(prefix="rh-office-visual-") as tmp:
         root = Path(tmp)
-        before = audit(source, root / "before")
-        result = {"baseline": before, "trial": {"accepted": False, "reason": "not-attempted"}}
+        snapshot = root / ("original" + source.suffix.lower())
+        snapshot.write_bytes(original)
+        before = audit(snapshot, root / "before")
+        result = {"schema": "rhmath-office-visual-v1", "source": identity,
+                  "baseline": before, "trial": {"accepted": False, "reason": "not-attempted"}}
         if candidate_dir is None or source.suffix.lower() != ".pptx" or not before.get("complete") or not any(p["edgeRisk"] for p in before["pages"]):
             return result
         trial = root / "layout-candidate.pptx"
-        if not make_inset_trial(source, trial):
+        if not make_inset_trial(snapshot, trial):
             result["trial"]["reason"] = "no-eligible-text-shape"
             return result
         after = audit(trial, root / "after")
@@ -96,9 +106,15 @@ def inspect(source, candidate_dir=None):
             candidate_dir.mkdir(parents=True, exist_ok=True)
             target = candidate_dir / (source.stem + "-layout-candidate.pptx")
             # Exclusive create: never replace user files or an earlier candidate.
+            data = trial.read_bytes()
+            if not 0 < len(data) <= MAX_BYTES:
+                result["trial"] = {"accepted": False, "reason": "candidate-size-limit", "after": after}
+                return result
             with target.open("xb") as f:
-                f.write(trial.read_bytes())
+                f.write(data)
             result["trial"]["candidate"] = str(target)
+            result["trial"]["candidateIdentity"] = {"target": "pptx", "bytes": len(data),
+                                                    "sha256": hashlib.sha256(data).hexdigest()}
         return result
 
 if __name__ == "__main__":
