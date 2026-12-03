@@ -29,3 +29,10 @@ assert.equal(parseDiagnostics('Class book Warning: test',paths).unlocated[0].kin
 assert.equal(parseDiagnostics('x'.repeat(410000)+'main.tex:4: fake',paths).located.length,0);
 assert.equal(logExcerpt('x'.repeat(500),20).truncated,true);
 console.log('Engine-only failure export, bounded preview and conservative log boundaries passed.');
+
+// NFC matching keeps the actual source path; ambiguous names are never guessed.
+assert.equal(parseDiagnostics('章节/é.tex:3: error',['章节/e\u0301.tex']).located[0].path,'章节/e\u0301.tex');
+assert.equal(parseDiagnostics('章节/é.tex:3: error',['章节/e\u0301.tex','章节/é.tex']).located.length,0);
+assert.equal(parseDiagnostics('"字体/中文.fd":2: error',['字体/中文.fd']).located[0].line,2);
+assert.equal(parseDiagnostics('章节/é.tex:3: error\r\n章节/é.tex:4: error',['章节/é.tex']).located.length,2);
+assert.equal(parseDiagnostics('x'.repeat(410000)+'main.tex:4: fake',['main.tex']).located.length,0);

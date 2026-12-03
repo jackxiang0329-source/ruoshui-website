@@ -1,3 +1,4 @@
+import {boundedLogParts,explicitLogLocation} from './busytex-contract.mjs';
 import {isProjectTextPath} from "./project-search.mjs";
 import {compilePathPlan} from './compile-root.mjs';
 export const LIMIT=64*1024*1024;
@@ -10,21 +11,18 @@ export function pdfOK(r){return r?.success===true&&r.exitCode===0&&r.pdf instanc
 // 仅定位实际工程文件；保留首尾完整日志行，不从截断残片猜测路径。
 const DIAGNOSTIC_LIMIT=4*1024*1024,DIAGNOSTIC_PASS_LIMIT=256*1024;
 function diagnosticRows(log,limit){
- const raw=String(log??"");
- if(raw.length<=limit)return raw.split(/\r\n|\r|\n/);
- const half=Math.floor(limit/2),head=raw.slice(0,half),tail=raw.slice(-half);
- const a=Math.max(head.lastIndexOf("\n"),head.lastIndexOf("\r")),b=tail.search(/[\r\n]/);
- return [...(a<0?[]:head.slice(0,a).split(/\r\n|\r|\n/)),...(b<0?[]:tail.slice(b+1).split(/\r\n|\r|\n/))];
+ const {head,tail,truncated}=boundedLogParts(log,limit);
+ return truncated?[...head.split(/\r\n|\r|\n/),...tail.split(/\r\n|\r|\n/)]:head.split(/\r\n|\r|\n/);
 }
 export function diagnostics(log,paths,passes=[]){
- const known=new Map(paths.filter(isProjectTextPath).map(p=>[p.normalize("NFC"),p])),out=[],seen=new Set();
+ const known=new Map(),out=[],seen=new Set();
+ for(const p of paths.filter(p=>isProjectTextPath(p)||/\.fd$/i.test(p))){const name=p.normalize('NFC');if(known.has(name)&&known.get(name)!==p)known.set(name,null);else known.set(name,p)}
  function scan(raw,limit,pass=null){
   for(const row of diagnosticRows(raw,limit)){
-   const m=row.match(/^\s*(?:"([^"\r\n]+)"|([^:\r\n]+)):(\d+):\s*(.+)$/);
-   if(!m)continue;
-   const name=(m[1]??m[2]).replace(/^\.\//,"").normalize("NFC"),path=known.get(name),line=Number(m[3]);
+   const hit=explicitLogLocation(row);if(!hit)continue;
+   const {line}=hit,path=known.get(hit.name);
    if(!path||!Number.isSafeInteger(line)||line<1||line>1000000)continue;
-   const message=m[4].trim().slice(0,300),key=path+":"+line+":"+message;
+   const message=hit.message.slice(0,300),key=path+":"+line+":"+message;
    if(!message||seen.has(key))continue;
    seen.add(key);out.push({path,line,message,...(pass===null?{}:{pass})});
    if(out.length>=50)return;

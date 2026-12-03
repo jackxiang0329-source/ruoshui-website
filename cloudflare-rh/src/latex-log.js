@@ -1,13 +1,10 @@
+import {boundedLogParts,explicitLogLocation} from '../latex-workbench/quick/busytex-contract.mjs';
 // Keep actual engine errors separate from TeX output; never fabricate file:line records.
 // Bound both display and retained/downloadable logs. Cut at line boundaries where possible.
 export const LOG_LIMIT=4*1024*1024,DISPLAY_LIMIT=160000;
 export function logExcerpt(value,limit=400000){
- const raw=String(value||'');
- if(raw.length<=limit)return {text:raw,truncated:false};
- const half=Math.floor(limit/2),head=raw.slice(0,half),tail=raw.slice(-half);
- const end=Math.max(head.lastIndexOf('\n'),head.lastIndexOf('\r')),start=tail.search(/[\r\n]/);
- // Drop partial boundary lines. A single giant line has no reliable diagnostic boundary.
- return {text:(end<0?'':head.slice(0,end))+'\n[RHMath：中间日志已省略]\n'+(start<0?'':tail.slice(start+1)),truncated:true};
+ const {head,tail,truncated}=boundedLogParts(String(value||''),limit);
+ return {text:truncated?head+'\n[RHMath：中间日志已省略]\n'+tail:head,truncated};
 }
 export function engineReport(error,log){
  const message=logExcerpt(error,12000),retained=logExcerpt(log,LOG_LIMIT),preview=logExcerpt(retained.text,DISPLAY_LIMIT);
@@ -17,7 +14,8 @@ export function engineReport(error,log){
 // Only explicit project-relative file:line diagnostics are navigable.
 // TeX's parenthesis stack and unqualified l.N records cannot reliably identify a file.
 export function parseDiagnostics(log,paths){
- const known=new Set(paths),located=[],unlocated=[],seen=new Set();
+ const known=new Map(),located=[],unlocated=[],seen=new Set();
+ for(const p of paths){const name=p.normalize('NFC');if(known.has(name)&&known.get(name)!==p)known.set(name,null);else known.set(name,p)}
  const {text,truncated}=logExcerpt(log);
  function append(list,item){
   const key=JSON.stringify(item);if(seen.has(key)||list.length>=40)return;
@@ -26,10 +24,10 @@ export function parseDiagnostics(log,paths){
  const severity=message=>/^(?:LaTeX(?: Font)? Warning:|Package .* Warning:|Class .* Warning:|Overfull|Underfull|Missing character:)/i.test(message)?'warning':'error';
  let pending=null;
  for(const row of text.split(/\r\n|\r|\n/)){
-  const explicit=row.match(/^\s*(?:"([^"]+\.(?:tex|ltx|sty|cls|bib|bst|tikz|cfg|def|fd))"|([^:\r\n]+\.(?:tex|ltx|sty|cls|bib|bst|tikz|cfg|def|fd))):(\d+):\s*(.+)$/i);
-  if(explicit){
-   const path=(explicit[1]||explicit[2]).replace(/^\.\//,'').normalize('NFC'),line=Number(explicit[3]),message=explicit[4].trim().slice(0,260),kind=severity(message);
-   if(known.has(path)&&Number.isSafeInteger(line)&&line>=1&&line<=1000000)append(located,{path,line,message,kind});
+  const explicit=explicitLogLocation(row);
+  if(explicit&&/\.(?:tex|ltx|sty|cls|bib|bst|tikz|cfg|def|fd)$/i.test(explicit.name)){
+   const {line}=explicit,path=known.get(explicit.name),message=explicit.message.slice(0,260),kind=severity(message);
+   if(path&&Number.isSafeInteger(line)&&line>=1&&line<=1000000)append(located,{path,line,message,kind});
    else append(unlocated,{message,kind});
    pending=null;continue;
   }

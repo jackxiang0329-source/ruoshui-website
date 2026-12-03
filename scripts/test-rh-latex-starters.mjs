@@ -72,3 +72,11 @@ assert.equal(inspectProject([['main.tex','\\subfile{chapters/a}\\includegraphics
 assert.ok(inspectProject([['main.tex','\\RequirePackageWithOptions{biblatex}\\PassOptionsToPackage{backend=bibtex}{biblatex}\\printbibliography']],['main.tex']).some(x=>x.text.includes('BibTeX 后端')));
 assert.ok(inspectProject([['main.tex','% ignored\r\\subfile{missing}']],['main.tex']).some(x=>x.kind==='dependency'));
 assert.equal(assessCompileLog(clean+'\r[RHMath：中间日志已省略]\r'+clean).reusable,false);
+
+// The original CTeX starter is now maintained in the common template module.
+assert.match(chinese.main,/\\tableofcontents/);
+assert.match(chinese.main,/\\input\{chapters\/chapter01\}/);
+assert.match(chinese.files[0][1],/RHMathChineseBookMarker/);
+assert.match(chinese.files[0][1],/\\label\{eq:basic\}/);
+assert.match(chinese.main,/\\eqref\{eq:basic\}/);
+assert.notEqual(starter('ctexbook').files,chinese.files);

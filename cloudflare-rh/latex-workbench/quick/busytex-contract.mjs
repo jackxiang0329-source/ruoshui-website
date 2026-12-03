@@ -230,3 +230,17 @@ export function resultQualityWarnings(result){
 export function reusableResult(result){
  return !resultQualityWarnings(result).some(w=>w.code!=='layout');
 }
+
+// Shared log primitives. Preserve complete lines and never infer a source path from l.N.
+export function boundedLogParts(value,limit){
+ const raw=String(value??'');
+ if(raw.length<=limit)return {head:raw,tail:'',truncated:false};
+ const half=Math.floor(limit/2),head=raw.slice(0,half),tail=raw.slice(-half);
+ const a=Math.max(head.lastIndexOf('\n'),head.lastIndexOf('\r')),b=tail.search(/[\r\n]/);
+ return {head:a<0?'':head.slice(0,a),tail:b<0?'':tail.slice(b+1),truncated:true};
+}
+export function explicitLogLocation(row){
+ const m=String(row).match(/^\s*(?:"([^"\r\n]+)"|([^:\r\n]+)):(\d+):\s*(.+)$/);
+ if(!m)return null;
+ return {name:(m[1]??m[2]).replace(/^\.\//,'').normalize('NFC'),line:Number(m[3]),message:m[4].trim()};
+}

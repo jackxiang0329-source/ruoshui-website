@@ -207,3 +207,9 @@ assert.equal(scanProjectProfile(new Map([["main.tex",profileBytes("\\input{absen
 assert.equal(scanProjectProfile(new Map([["main.tex",profileBytes("\\input{bad}")],["bad.tex",Uint8Array.of(255)]]),"main.tex").skipped,1);
 assert.equal(scanProjectProfile(new Map([["main.tex",profileBytes("% \\input{bad}\n\\begin{verbatim}\n\\input{bad}\n\\end{verbatim}")],["bad.tex",profileBytes("\\directlua{print(1)}")]]),"main.tex").scanned,1);
 assert.equal(scanProjectProfile(new Map([["main.tex",profileBytes("\\input{huge}")],["huge.tex",new Uint8Array(2*1024*1024+1)]]),"main.tex").skipped,1);
+
+// Shared diagnostics: normalize only for lookup, keep actual paths and fail closed on ambiguity.
+assert.equal(diagnostics('章节/é.tex:3: error',['章节/e\u0301.tex'])[0].path,'章节/e\u0301.tex');
+assert.equal(diagnostics('章节/é.tex:3: error',['章节/e\u0301.tex','章节/é.tex']).length,0);
+assert.equal(diagnostics('"字体/中文.fd":2: error',['字体/中文.fd'])[0].line,2);
+assert.equal(diagnostics('x'.repeat(4*1024*1024+1)+'main.tex:4: fake',['main.tex']).length,0);
