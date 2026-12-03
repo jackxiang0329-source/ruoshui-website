@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - 'cloudflare-rh/src/latex-*.js'
+      - 'cloudflare-rh/src/latex-*.mjs'
       - 'cloudflare-rh/public/latex.html'
       - 'cloudflare-rh/latex-workbench/quick/**'
       - 'cloudflare-rh/public/latex/examples/**'
