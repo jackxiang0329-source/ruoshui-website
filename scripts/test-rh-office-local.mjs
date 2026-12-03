@@ -4,6 +4,7 @@ import {localOfficeParts,generateLocalOffice} from '../cloudflare-rh/src/latex-a
 import {officeSystem,generateOfficeArtifacts} from '../cloudflare-rh/src/latex-ai-office-generate.js';
 const doc={title:'数学报告 & <测试>',toc:true,pageNumbers:true,header:'研究报告',footer:'研究组',theme:'business',blocks:[{kind:'heading',text:'定理'},{kind:'equation',math:{kind:'fraction',numerator:{kind:'power',base:'x',exponent:'2'},denominator:{kind:'sqrt',body:'y'}}},{kind:'equation',math:{kind:'subscript',base:'a',index:'n'}},{kind:'table',rows:[['项目','值'],['A','12']]}]};
 const excel={sheets:[{name:'科研数据',rows:[['项目','数值'],['甲',2],['乙',4],['丙',6],['中位数',{formula:'MEDIAN(B2:B4)'}],['方差',{formula:'VAR(B2:B4)'}],['标准差',{formula:'STDEV(B2:B4)'}],['=HYPERLINK("https://example.com")',null]],chart:{kind:'column',title:'样本',categoryColumn:1,valueColumn:2,startRow:2,endRow:4}}]};
+const ppt={title:'数据报告',theme:'business',slides:[{title:'实验结果',bullets:['比较样本','保留原始数值'],chart:{kind:'column',title:'测量值',categories:['甲','乙','丙'],values:[2,4,6]}},{title:'变化趋势',bullets:['分析趋势'],chart:{kind:'line',title:'趋势',categories:['甲','乙','丙'],values:[2,4,6]}}]};
 const w=localOfficeParts('docx',doc),x=localOfficeParts('xlsx',excel);
 const d=w['word/document.xml'],s=x['xl/worksheets/sheet1.xml'],chart=x['xl/charts/chart1.xml'];
 assert.match(d,/数学报告 &amp; &lt;测试&gt;/);
@@ -44,14 +45,34 @@ for(const [target,spec,parts] of [['docx',doc,w],['xlsx',excel,x]]){
  assert.equal(strFromU8(unzipped['[Content_Types].xml']),parts['[Content_Types].xml']);
  assert.equal(Object.keys(unzipped).length,Object.keys(parts).length);
 }
-const calls=[];
-const results=await generateOfficeArtifacts(JSON.stringify({docx:doc,xlsx:excel,pptx:{title:'课件',slides:[]}}),['docx','xlsx','pptx'],{local:true,request:async({task})=>{calls.push(task.target);return {engine:'Office',filename:'document.pptx',bytes:new Uint8Array([80,75,3,4])}}});
-assert.deepEqual(calls,['pptx']);
-assert.deepEqual(results.map(r=>r.local),[true,true,false]);
+const p=localOfficeParts('pptx',ppt);
+assert.match(p['ppt/presentation.xml'],/<p:sldMasterId/);
+assert.match(p['ppt/slideMasters/slideMaster1.xml'],/<p:sldLayoutId/);
+assert.match(p['ppt/theme/theme1.xml'],/264653/);
+assert.match(p['ppt/slides/slide1.xml'],/比较样本/);
+assert.match(p['ppt/slides/slide1.xml'],/<p:graphicFrame>/);
+assert.match(p['ppt/charts/chart1.xml'],/<c:barChart>/);
+assert.match(p['ppt/charts/chart2.xml'],/<c:lineChart>/);
+assert.match(p['ppt/charts/chart1.xml'],/<c:externalData/);
+assert.match(p['ppt/charts/_rels/chart1.xml.rels'],/Microsoft_Excel_Worksheet1.xlsx/);
+const embedded=unzipSync(p['ppt/embeddings/Microsoft_Excel_Worksheet1.xlsx']);
+assert.match(strFromU8(embedded['xl/worksheets/sheet1.xml']),/<v>6<\/v>/);
+assert.match(strFromU8(embedded['xl/worksheets/sheet1.xml']),/测量值/);
+assert.throws(()=>localOfficeParts('pptx',{...ppt,slides:[]}));
+assert.throws(()=>localOfficeParts('pptx',{...ppt,theme:'custom'}));
+assert.throws(()=>localOfficeParts('pptx',{...ppt,slides:[{...ppt.slides[0],chart:{...ppt.slides[0].chart,values:[2,4]}}]}));
+assert.throws(()=>localOfficeParts('pptx',{...ppt,slides:[{...ppt.slides[0],chart:{...ppt.slides[0].chart,values:[2,4,Infinity]}}]}));
+const native=generateLocalOffice('pptx',ppt),reopened=unzipSync(native.bytes);
+assert.equal(native.filename,'document.pptx');
+assert.equal(Object.keys(reopened).length,Object.keys(p).length);
+assert.deepEqual(reopened['ppt/embeddings/Microsoft_Excel_Worksheet1.xlsx'],p['ppt/embeddings/Microsoft_Excel_Worksheet1.xlsx']);
+const results=await generateOfficeArtifacts(JSON.stringify({docx:doc,xlsx:excel,pptx:ppt}),['docx','xlsx','pptx'],{local:true,request:async()=>{throw Error('unexpected private service request')}});
+assert.deepEqual(results.map(r=>r.target),['docx','xlsx','pptx']);
+assert.deepEqual(results.map(r=>r.local),[true,true,true]);
 console.log('RHMath local Office structural and ZIP regression passed.');
 
 if(process.argv.length===4&&process.argv[2]==='--fixtures-dir'){
  const {mkdir,writeFile}=await import('node:fs/promises');const {join}=await import('node:path');
  const dir=process.argv[3];await mkdir(dir,{recursive:true});
- for(const [target,spec] of [['docx',doc],['xlsx',excel]])await writeFile(join(dir,'sample.'+target),generateLocalOffice(target,spec).bytes);
+ for(const [target,spec] of [['docx',doc],['xlsx',excel],['pptx',ppt]])await writeFile(join(dir,'sample.'+target),generateLocalOffice(target,spec).bytes);
 }
