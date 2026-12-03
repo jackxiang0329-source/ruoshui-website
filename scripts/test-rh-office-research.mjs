@@ -68,3 +68,22 @@ assert.equal(compareOfficeVisualTrial(report([edge]),{...report([safe]),textSha2
 assert.equal(compareOfficeVisualTrial(report([edge]),{...report([safe]),complete:false}).accepted,false);
 assert.throws(()=>inspectOfficeRaster({width:200,height:100,rgba:new Uint8Array(4)}));
 console.log('RHMath research, slide layout and visual diagnostics passed.');
+
+import {planNativePivots} from '../cloudflare-rh/src/latex-ai-office-pivot.js';
+const pivotSpec={sheets:[{name:'Data',rows:[['Group','Value'],['A',1],['A',3],['B',4]]}],pivots:[{source:'Data',name:'Pivot',row:1,value:2,aggregation:'sum'}]};
+const pivotPlan=planNativePivots(pivotSpec.sheets,pivotSpec.sheets,pivotSpec.pivots);
+assert.deepEqual(pivotPlan.sheets[1].rows,[['Group','合计 · Value'],['A',4],['B',4],['总计',8]]);
+assert.equal(planNativePivots(pivotSpec.sheets,pivotSpec.sheets,[{...pivotSpec.pivots[0],aggregation:'mean'}]).sheets[1].rows.at(-1)[1],8/3);
+assert.equal(planNativePivots(pivotSpec.sheets,pivotSpec.sheets,[{...pivotSpec.pivots[0],aggregation:'count'}]).sheets[1].rows.at(-1)[1],3);
+const nativePivot=localOfficeParts('xlsx',pivotSpec);
+assert.match(nativePivot['xl/pivotTables/pivotTable1.xml'],/cacheId="1"/);
+assert.match(nativePivot['xl/pivotTables/pivotTable1.xml'],/dataField name="合计 · Value" fld="1" subtotal="sum"/);
+assert.match(nativePivot['xl/pivotCache/pivotCacheDefinition1.xml'],/recordCount="3"/);
+assert.match(nativePivot['xl/pivotCache/pivotCacheRecords1.xml'],/<pivotCacheRecords[^>]+count="3"/);
+assert.match(nativePivot['xl/workbook.xml'],/<pivotCaches><pivotCache cacheId="1" r:id="rId4"/);
+assert.match(nativePivot['xl/_rels/workbook.xml.rels'],/Id="rId4"[^>]+pivotCacheDefinition1.xml/);
+assert.match(nativePivot['xl/worksheets/_rels/sheet2.xml.rels'],/pivotTable1.xml/);
+assert.throws(()=>localOfficeParts('xlsx',{...pivotSpec,pivots:[{...pivotSpec.pivots[0],row:2,value:1}]}));
+assert.throws(()=>localOfficeParts('xlsx',{...pivotSpec,pivots:[{...pivotSpec.pivots[0],name:'Data'}]}));
+assert.throws(()=>localOfficeParts('xlsx',{...pivotSpec,pivots:[{...pivotSpec.pivots[0],aggregation:'median'}]}));
+assert.throws(()=>localOfficeParts('xlsx',{...pivotSpec,sheets:[{name:'Data',rows:[['Group','Value'],['A',null]]}]}));
