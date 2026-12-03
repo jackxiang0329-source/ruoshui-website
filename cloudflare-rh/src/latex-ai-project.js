@@ -188,8 +188,8 @@ export function resolveAiMode(selection,prompt,attachmentCount,{hasProject=false
  return 'chat';
 }
 export function attachmentVisionPolicy(kind,preference,capability='unknown'){
- if(!['text','pdf','docx','image'].includes(kind)||!['auto','text','visual'].includes(preference)||!['yes','no','unknown'].includes(capability))throw Error('无效资料识别设置。');
- if(kind==='text'||kind==='docx')return 'text';
+ if(!['text','pdf','docx','xlsx','pptx','image'].includes(kind)||!['auto','text','visual'].includes(preference)||!['yes','no','unknown'].includes(capability))throw Error('无效资料识别设置。');
+ if(['text','docx','xlsx','pptx'].includes(kind))return 'text';
  if(preference==='text'){if(kind==='image')throw Error('图片不能使用纯文本模式。');return 'text'}
  if(capability==='no'){if(kind==='image'||preference==='visual')throw Error('当前配置标明不支持视觉输入，请更换视觉模型或提供文字。');return 'text'}
  if(kind==='image'||preference==='visual')return 'visual';

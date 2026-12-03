@@ -302,3 +302,38 @@ assert.equal(audit('\\label{x}\\label{x}\\ref{missing}').findings.length,2);
 assert.equal(audit('\\usepackage{amsmath}').requiresReview,false);
 assert.equal(preflightAiProject(parseAiProject(JSON.stringify(good))).blocked,false);
 console.log('RHMath AI static publication preflight regression passed.');
+
+import {officePartPath,workbookCell,orderedWorkbookParts,orderedSlideParts,slideText} from '../cloudflare-rh/src/latex-ai-office.js';
+
+const SS='http://schemas.openxmlformats.org/spreadsheetml/2006/main',PP='http://schemas.openxmlformats.org/presentationml/2006/main',AA='http://schemas.openxmlformats.org/drawingml/2006/main',RR='http://schemas.openxmlformats.org/officeDocument/2006/relationships',RL='http://schemas.openxmlformats.org/package/2006/relationships';
+function mockElement(ns,name,attrs={},children=[],value=''){
+ return {namespaceURI:ns,localName:name,children,textContent:value||children.map(n=>n.textContent).join(''),getAttribute:k=>attrs[k]??null,getAttributeNS:(n,k)=>attrs[n+':'+k]??null,getElementsByTagNameNS(n,k){return children.flatMap(c=>[...(c.namespaceURI===n&&c.localName===k?[c]:[]),...c.getElementsByTagNameNS(n,k)])}};
+}
+const node=mockElement;
+const cell=(attrs,children)=>node(SS,'c',attrs,children);
+const val=v=>node(SS,'v',{},[],v);
+const formula=(v,attrs={})=>node(SS,'f',attrs,[],v);
+assert.equal(officePartPath('xl','/xl/worksheets/sheet2.xml'),'xl/worksheets/sheet2.xml');
+assert.throws(()=>officePartPath('xl','../outside.xml'));
+assert.throws(()=>officePartPath('xl','https://example.com/a.xml'));
+assert.equal(workbookCell(cell({r:'B2',t:'s'},[val('0')]),['中文']).value,'中文');
+assert.equal(workbookCell(cell({r:'A1',t:'b'},[val('0')])).value,false);
+assert.equal(workbookCell(cell({r:'A1'},[formula('SUM(B1:B2)'),val('42')])).cached,true);
+assert.equal(workbookCell(cell({r:'A1'},[formula('SUM(B1:B2)')])).cached,false);
+assert.equal(workbookCell(cell({r:'A1'},[formula('',{t:'shared',si:'0'}),val('2')])).sharedFormulaIndex,'0');
+assert.throws(()=>workbookCell(cell({r:'A1',t:'s'},[val('2')]),['甲']));
+const sheet=id=>node(SS,'sheet',{[RR+':id']:id});
+const rel=(id,target,type='worksheet',extra={})=>node(RL,'Relationship',{Id:id,Target:target,Type:RR+'/'+type,...extra});
+const book=node(SS,'workbook',{},[sheet('rId2'),sheet('rId1')]);
+const relationships=node(RL,'Relationships',{},[rel('rId1','worksheets/sheet1.xml'),rel('rId2','worksheets/sheet2.xml')]);
+assert.equal(orderedWorkbookParts(book,relationships)[0].path,'xl/worksheets/sheet2.xml');
+assert.throws(()=>orderedWorkbookParts(book,node(RL,'Relationships',{},[rel('rId2','worksheets/sheet2.xml','worksheet',{TargetMode:'External'}),rel('rId1','worksheets/sheet1.xml')])));
+const slides=node(PP,'presentation',{},[node(PP,'sldId',{[RR+':id']:'rId3'}),node(PP,'sldId',{[RR+':id']:'rId1'})]);
+assert.equal(orderedSlideParts(slides,node(RL,'Relationships',{},[rel('rId1','slides/slide1.xml','slide'),rel('rId3','slides/slide3.xml','slide')]))[0].path,'ppt/slides/slide3.xml');
+const parsedSlide=slideText(node(PP,'sld',{},[node(AA,'p',{},[node(AA,'t',{},[],'报告')]),node(PP,'pic')]));
+assert.equal(parsedSlide.paragraphs[0],'报告');
+assert.equal(parsedSlide.needsReview,true);
+assert.equal(aiAttachmentKind('data.XLSX'),'xlsx');
+assert.equal(aiAttachmentKind('slides.PPTX'),'pptx');
+assert.equal(attachmentVisionPolicy('xlsx','auto','no'),'text');
+assert.equal(attachmentVisionPolicy('pptx','visual','yes'),'text');

@@ -1,6 +1,7 @@
 // Bounded, local-first reference extraction. No provider request is made here.
 import {inspectArchive,extractArchive} from '../latex-workbench/quick/zip-reader.mjs';
 import {portableProjectPath} from '../latex-workbench/quick/project-import.mjs';
+import {extractOfficeText} from './latex-ai-office.js';
 import {AI_INPUT_LIMIT,AI_IMAGE_LIMIT,AI_MAX_IMAGES} from './latex-ai-project.js';
 const LIMIT=20*1024*1024,encoder=new TextEncoder(),decoder=new TextDecoder('utf-8',{fatal:true});
 const WORD='http://schemas.openxmlformats.org/wordprocessingml/2006/main',MATH='http://schemas.openxmlformats.org/officeDocument/2006/math';
@@ -8,6 +9,8 @@ export function aiAttachmentKind(name){
  if(/\.(?:txt|md|tex|bib|csv)$/i.test(name))return 'text';
  if(/\.pdf$/i.test(name))return 'pdf';
  if(/\.docx$/i.test(name))return 'docx';
+ if(/\.xlsx$/i.test(name))return 'xlsx';
+ if(/\.pptx$/i.test(name))return 'pptx';
  if(/\.(?:png|jpe?g|webp)$/i.test(name))return 'image';
  throw Error('不支持的附件格式：'+name);
 }
@@ -88,6 +91,7 @@ export async function readAiAttachment(file,{vision=false,autoVision=false,remai
  const kind=aiAttachmentKind(file.name);
  if(kind==='pdf')return pdfMaterial(file,{vision,autoVision,remainingImages,signal});
  if(kind==='docx')return {text:await docxText(file,signal),images:[]};
+ if(kind==='xlsx'||kind==='pptx')return {text:checkAttachmentText(await extractOfficeText(file,kind,signal)),images:[]};
  if(kind==='image'){
   if(!vision||remainingImages<1)throw Error('图片需要启用视觉资料，且总数最多 8 张。');
   const mime=/\.png$/i.test(file.name)?'image/png':/\.webp$/i.test(file.name)?'image/webp':'image/jpeg';
