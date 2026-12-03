@@ -66,7 +66,7 @@ function status(message){$('status').textContent=message}
 const engineGate=createEngineGate(busy=>{if(!active)$('engineProgress').textContent=busy?'上一引擎仍在执行或清理。':'旧引擎已清理，可以重新编译。';});
 const SingleOperationCompiler=singleOperationCompiler(SiglumCompiler);
 function updateHistoryControls(){
- const locked=!!active||ioBusy;
+ const locked=!!active||ioBusy||composingSource||composingChild;
  $('historyUndo').disabled=locked||!projectHistory.canUndo();
  $('historyRedo').disabled=locked||!projectHistory.canRedo();
  const u=projectHistory.undoCount,r=projectHistory.redoCount;
@@ -91,10 +91,10 @@ let editor=null,lastGood=null,lastGoodUrl=null,lastCompile=null,composingSource=
 const idleCompile=createIdleCompile({eligible:()=>idleCompileEligible({enabled:$('autoCompile').checked,active,engineBusy:engineGate.busy,ioBusy,pendingZip,composingSource,composingChild,hidden:document.hidden,source:$('source').value}),run:()=>{ $('autoCompileInfo').textContent='正在执行空闲自动编译…';void compileProject(false)}});
 function queueAutoCompile(){if(active&&!active.probe&&$('autoCompile').checked){$('autoCompileInfo').textContent='当前快照正在编译；结束后将合并最新主文件及子文件修改。';return}if(idleCompile.schedule())$('autoCompileInfo').textContent='停止输入 4 秒后编译完整工程，可继续编辑主文件或当前子文件。'}
 $('autoCompile').onchange=()=>{idleCompile.cancel();$('autoCompileInfo').textContent=$('autoCompile').checked?'已开启：主文件及当前子文件输入后触发，不会在载入工程时自动编译。':'已关闭自动编译。'};
-$('source').addEventListener('compositionstart',()=>{composingSource=true;idleCompile.cancel();renderFileTabs()});
-$('source').addEventListener('compositionend',()=>{composingSource=false;renderFileTabs();queueAutoCompile()});
-$('dependencyText').addEventListener('compositionstart',()=>{composingChild=true;idleCompile.cancel();renderFileTabs()});
-$('dependencyText').addEventListener('compositionend',()=>{composingChild=false;renderFileTabs();if(editing)queueAutoCompile()});
+$('source').addEventListener('compositionstart',()=>{composingSource=true;idleCompile.cancel();renderFileTabs();updateHistoryControls()});
+$('source').addEventListener('compositionend',()=>{composingSource=false;renderFileTabs();updateHistoryControls();queueAutoCompile()});
+$('dependencyText').addEventListener('compositionstart',()=>{composingChild=true;idleCompile.cancel();renderFileTabs();updateHistoryControls()});
+$('dependencyText').addEventListener('compositionend',()=>{composingChild=false;renderFileTabs();updateHistoryControls();if(editing)queueAutoCompile()});
 document.addEventListener('visibilitychange',()=>{if(document.hidden)idleCompile.cancel()});
 const LAST_PDF_LIMIT=30*1024*1024;
 function discardLastGood(){lastCompile=null;if(lastGoodUrl)URL.revokeObjectURL(lastGoodUrl);lastGoodUrl=null;lastGood=null;$('lastGoodActions').hidden=true;$('lastGoodDownload').removeAttribute('href');$('lastGoodInfo').textContent='';}
@@ -357,8 +357,8 @@ $('projectReplace').onclick=async()=>{
  }catch(e){$('projectIndexStatus').textContent='替换未执行：'+e.message}
  finally{ioBusy=false;setBusy(false)}
 };
-$('historyUndo').onclick=()=>{if(active||ioBusy)return;const state=projectHistory.undo();if(state)restoreProjectHistory(state,'已撤销最近一次工程修改。')};
-$('historyRedo').onclick=()=>{if(active||ioBusy)return;const state=projectHistory.redo();if(state)restoreProjectHistory(state,'已重做工程修改。')};
+$('historyUndo').onclick=()=>{if(active||ioBusy||composingSource||composingChild)return;const state=projectHistory.undo();if(state)restoreProjectHistory(state,'已撤销最近一次工程修改。')};
+$('historyRedo').onclick=()=>{if(active||ioBusy||composingSource||composingChild)return;const state=projectHistory.redo();if(state)restoreProjectHistory(state,'已重做工程修改。')};
 function restoreProjectHistory(state,message){
  historyRestoring=true;
  try{
