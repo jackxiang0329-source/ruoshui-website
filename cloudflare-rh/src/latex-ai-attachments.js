@@ -42,7 +42,7 @@ async function docxText(file,signal){
  if(!paragraphs.some(p=>p.trim()))throw Error('DOCX 没有可提取的正文。');
  return checkAttachmentText('（DOCX 正文文本，未保留样式、页眉脚注及表格布局）\n'+paragraphs.join('\n'));
 }
-async function pdfMaterial(file,{vision,remainingImages,signal}){
+async function pdfMaterial(file,{vision,autoVision=false,remainingImages,signal}){
  const pdfjs=await import('/static/pdf/pdf.mjs');signal.throwIfAborted();
  pdfjs.GlobalWorkerOptions.workerSrc='/static/pdf/pdf.worker.mjs';
  const assets=new URL('/static/pdf/',location.origin);
@@ -54,16 +54,19 @@ async function pdfMaterial(file,{vision,remainingImages,signal}){
   const doc=await task.promise;signal.throwIfAborted();
   if(!doc.numPages||doc.numPages>30)throw Error('PDF 每份最多 30 页，请先拆分。');
   if(vision&&doc.numPages>remainingImages)throw Error('视觉模式会发送每页图像；请将 PDF 拆分到剩余视觉页数 '+remainingImages+' 以内。');
-  const pages=[],images=[];
+  const pages=[],images=[],visualPages=[];
   for(let n=1;n<=doc.numPages;n++){
    signal.throwIfAborted();const page=await doc.getPage(n);
    try{
     const content=await page.getTextContent();signal.throwIfAborted();
     const text=content.items.map(x=>typeof x.str==='string'?x.str+(x.hasEOL?'\n':' '):'').join('').trim();
-    if(!text&&!vision)throw Error('PDF 第 '+n+' 页没有可提取文字；请启用支持图像的模型并选择视觉资料。');
+    const needsImage=vision||(autoVision&&(!text||text.length<32||text.includes('\uFFFD')));
+    if(!text&&!needsImage)throw Error('PDF 第 '+n+' 页没有可提取文字；请启用支持图像的模型并选择视觉资料。');
     pages.push('[第 '+n+' 页]\n'+(text||'（无文本层，请依据对应图像）'));
     checkAttachmentText(pages.join('\n\n'));
-    if(vision){
+    if(needsImage){
+     if(images.length>=remainingImages)throw Error('需要识别的 PDF 页面超过剩余视觉页数，请拆分资料。');
+     visualPages.push(n);
      const native=page.getViewport({scale:1});
      const viewport=page.getViewport({scale:Math.min(1600/Math.max(native.width,native.height),3)});
      const canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.ceil(viewport.width));canvas.height=Math.max(1,Math.ceil(viewport.height));
@@ -77,13 +80,13 @@ async function pdfMaterial(file,{vision,remainingImages,signal}){
     }
    }finally{page.cleanup()}
   }
-  return {text:checkAttachmentText('（PDF 文本提取可能无法保留公式顺序、图形和布局；'+(vision?'同时附有页面图像':'未发送页面图像')+'）\n'+pages.join('\n\n')),images};
+  return {text:checkAttachmentText('（PDF 文本提取可能无法保留公式顺序、图形和布局；'+(visualPages.length?'同时附有第 '+visualPages.join('、')+' 页图像':'未发送页面图像')+'）\n'+pages.join('\n\n')),images};
  }finally{signal.removeEventListener('abort',abort);await destroy()}
 }
-export async function readAiAttachment(file,{vision=false,remainingImages=AI_MAX_IMAGES,signal}){
+export async function readAiAttachment(file,{vision=false,autoVision=false,remainingImages=AI_MAX_IMAGES,signal}){
  signal.throwIfAborted();if(!file.size||file.size>LIMIT)throw Error('附件为空或超过 20 MiB：'+file.name);
  const kind=aiAttachmentKind(file.name);
- if(kind==='pdf')return pdfMaterial(file,{vision,remainingImages,signal});
+ if(kind==='pdf')return pdfMaterial(file,{vision,autoVision,remainingImages,signal});
  if(kind==='docx')return {text:await docxText(file,signal),images:[]};
  if(kind==='image'){
   if(!vision||remainingImages<1)throw Error('图片需要启用视觉资料，且总数最多 8 张。');

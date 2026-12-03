@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {aiEndpoint,aiMessages,parseAiProject,requestAiProject,requestAiChatStream,aiRepairable,aiRepairPrompt,aiPublicationRequest,aiTaskPrompt,aiPdfSummary,aiProtocolRequest,aiProtocolText} from '../cloudflare-rh/src/latex-ai-project.js';
+import {aiEndpoint,aiMessages,parseAiProject,requestAiProject,requestAiChatStream,aiRepairable,aiRepairPrompt,aiPublicationRequest,aiTaskPrompt,aiPdfSummary,aiProtocolRequest,aiProtocolText,resolveAiMode,attachmentVisionPolicy} from '../cloudflare-rh/src/latex-ai-project.js';
 const tex='\\documentclass{ctexart}\n\\begin{document}中文数学\\end{document}';
 const good={main:'main.tex',files:[{path:'main.tex',content:tex},{path:'chapters/a.tex',content:'例题'}],summary:'中文稿件'};
 assert.equal(aiEndpoint('https://api.example.com/v1/chat/completions'),'https://api.example.com/v1/chat/completions');
@@ -135,3 +135,20 @@ assert.equal(await requestAiChatStream({endpoint:'https://example.com/chat/compl
 assert.equal(streamCalls,1);
 await assert.rejects(requestAiChatStream({endpoint:'https://example.com/chat/completions',key:'test',model:'mock',messages:aiMessages('任务'),fetcher:async()=>new Response('{}',{headers:{'content-type':'application/json'}})}),/未返回 SSE/);
 console.log('RHMath stream parsing and completion guards passed.');
+
+assert.equal(resolveAiMode('auto','',1),'publish');
+assert.equal(resolveAiMode('auto','解释一下傅里叶变换',0),'chat');
+assert.equal(resolveAiMode('auto','生成一份数学讲义 PDF',0),'publish');
+assert.equal(resolveAiMode('auto','先分析，不要生成PDF',1),'chat');
+assert.equal(resolveAiMode('auto','只回答问题，别生成文档',0),'chat');
+assert.equal(resolveAiMode('auto','调整第三章的排版',0,{hasProject:true,previousMode:'publish'}),'publish');
+assert.equal(resolveAiMode('auto','继续',0,{hasProject:true,previousMode:'publish'}),'publish');
+assert.equal(resolveAiMode('chat','生成 PDF',1),'chat');
+assert.equal(resolveAiMode('publish','解释数学问题',0),'publish');
+assert.equal(attachmentVisionPolicy('image','auto','unknown'),'visual');
+assert.equal(attachmentVisionPolicy('pdf','auto','yes'),'auto');
+assert.equal(attachmentVisionPolicy('pdf','auto','unknown'),'text');
+assert.equal(attachmentVisionPolicy('pdf','visual','yes'),'visual');
+assert.throws(()=>attachmentVisionPolicy('image','auto','no'));
+assert.throws(()=>attachmentVisionPolicy('image','text','yes'));
+console.log('RHMath automatic task and attachment routing regression passed.');
