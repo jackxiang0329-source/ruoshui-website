@@ -80,7 +80,7 @@ export function previewGeometry(width,height,available,zoom,dpr=1){
  return {scale,cssWidth:Math.min(cssWidth,width*scale*2)};
 }
 export function previewPage(input,total){
- if(!/^\d+$/.test(String(input)))return null;
+ if(!/^\d+$/.test(String(input).trim())||!Number.isSafeInteger(total)||total<1)return null;
  const n=Number(input);return Number.isSafeInteger(n)&&n>=1&&n<=total?n:null;
 }
 // Keep the first failure and final passes. Never invent file:line records.

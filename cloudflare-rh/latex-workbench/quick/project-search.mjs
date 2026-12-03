@@ -170,3 +170,12 @@ export function sourceReferenceCandidates(command,name){
  if(path.endsWith(suffix))return [path];
  return suffix==='.tex'?[path,path+suffix]:[path+suffix];
 }
+
+// Logical line of a UTF-16 caret; a CRLF pair is one newline and an offset
+// inside that pair still belongs to the preceding line.
+export function sourceLineAt(text,offset){
+ if(typeof text!=='string'||!Number.isSafeInteger(offset)||offset<0||offset>text.length)return null;
+ const breaks=/\r\n|\r|\n/g;let line=1;
+ while(breaks.exec(text)){if(breaks.lastIndex>offset)break;line++}
+ return line;
+}

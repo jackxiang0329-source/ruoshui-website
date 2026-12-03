@@ -39,10 +39,7 @@ export function compileAdvice(error,log,engineTrace=''){
 export function needsArphic(sources){
  return sources.some(source=>/\\begin\s*\{CJK\*?\}\s*\{UTF8\}\s*\{(?:gbsn|gkai|bsmi|bkai)\}/ .test(activeTex(source)));
 }
-export function validPage(value,total){
- if(!/^\d+$/.test(String(value).trim()))return null;
- const n=Number(value);return Number.isSafeInteger(n)&&n>=1&&n<=total?n:null;
-}
+export {previewPage as validPage} from '../latex-workbench/quick/busytex-contract.mjs';
 
 // Retry only a known transport/initialization failure, never a known TeX or capacity error.
 export function retryableResourceFailure(result){

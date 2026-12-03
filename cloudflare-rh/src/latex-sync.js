@@ -1,11 +1,8 @@
+import {lineRange,sourceLineAt} from '../latex-workbench/quick/project-search.mjs';
 import {parseSync,decodeSync} from '../latex-workbench/quick/synctex.mjs';
 export const SYNC_LIMIT=24*1024*1024;
 export function boundedSync(value){return typeof value==='string'&&value.length>0&&value.length<=SYNC_LIMIT?value:null}
-export function sourceLine(text,offset){
- if(!Number.isSafeInteger(offset)||offset<0||offset>text.length)return null;
- let line=1;for(let i=0;i<offset;i++)if(text.charCodeAt(i)===10)line++;
- return line;
-}
+export const sourceLine=sourceLineAt;
 export function locateSync(raw,identity,visibleSource,mode){
  if(!boundedSync(raw))return {points:[],message:'引擎未返回可用 SyncTeX（或超过 24 Mi 字符上限）。'};
  if(mode!=='tex'||identity.doc!==visibleSource)return {points:[],message:'编译源码与编辑正文不完全相同；仅可下载原始 SyncTeX 和生成的 TeX，不猜测行号。'};
@@ -39,11 +36,7 @@ export function locateLargeSync(raw,catalog,main,engine){
  }catch(e){return {points:[],paths:[],message:e.message}}
 }
 export function sourceLineRange(text,line){
- if(typeof text!=='string'||!Number.isSafeInteger(line)||line<1)return null;
- let start=0;
- for(let n=1;n<line;n++){const at=text.indexOf('\n',start);if(at<0)return null;start=at+1}
- const at=text.indexOf('\n',start);
- let end=at<0?text.length:at;
- if(end>start&&text.charCodeAt(end-1)===13)end--;
- return {start,end};
+ if(typeof text!=='string')return null;
+ const range=lineRange(text,line);
+ return range?{start:range[0],end:range[1]}:null;
 }

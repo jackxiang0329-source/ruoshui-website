@@ -66,3 +66,7 @@ assert.equal(compileAdvice('exit code 3','',nativeFault)[0].code,'native-font-ru
 assert.ok(!compileAdvice('exit code 3','').some(x=>x.code==='native-font-runtime'));
 assert.equal(retryableResourceFailure({success:false,error:'Failed to fetch',log:'',engineTrace:nativeFault}),false);
 assert.equal(retryableResourceFailure({success:false,error:'Failed to fetch',log:'',engineTrace:'[TeX ERR] other failure'}),true);
+
+
+assert.equal(validPage(' 12 ',12),12);
+for(const total of [NaN,Infinity,0,-1,2.5,'12'])assert.equal(validPage('1',total),null);

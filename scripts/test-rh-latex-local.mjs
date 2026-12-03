@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {readFile} from 'node:fs/promises';
+import {readFile,readdir,access} from 'node:fs/promises';
 import {validateSnapshot,checkRevision} from '../cloudflare-rh/src/latex-persistence.js';
 const good={schema:1,settings:{source:'中文数学文稿',mainFile:'main.tex',mode:'tex',engine:'auto',template:'paper'},files:[{path:'chapters/a.tex',blob:new Blob(['original'])},{path:'figures/a.png',blob:new Blob([Uint8Array.of(0,255,1)])}],edit:{path:'chapters/a.tex',text:'unsaved'}};
 assert.equal(validateSnapshot(good),good);
@@ -24,3 +24,15 @@ const handoff={lua:true,advanced:{collection:'extra',biber:true,bibtex:false,ind
 assert.equal(validateSnapshot({...good,handoff}).handoff,handoff);
 assert.throws(()=>validateSnapshot({...good,handoff:{lua:true,advanced:{collection:'extra',biber:true,bibtex:true,index:false}}}));
 assert.throws(()=>validateSnapshot({...good,handoff:{lua:true,execute:'bad'}}));
+
+
+// Historical module merges must leave no dangling relative imports in the main site.
+const sourceDir=new URL('../cloudflare-rh/src/',import.meta.url);
+for(const name of (await readdir(sourceDir)).filter(n=>/^latex-.*\.(?:js|mjs)$/.test(n))){
+ const source=await readFile(new URL(name,sourceDir),'utf8');
+ for(const match of source.matchAll(/(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s*)['"](\.[^'"]+)['"]/g)){
+  const dependency=match[1].split('?')[0];
+  try{await access(new URL(dependency,sourceDir))}
+  catch{assert.fail(name+' imports missing '+dependency)}
+ }
+}

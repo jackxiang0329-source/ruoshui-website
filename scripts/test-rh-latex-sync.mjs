@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {gzipSync} from 'node:zlib';
-import {boundedSync,sourceLine,locateSync,SYNC_LIMIT,nativeSyncText,locateLargeSync} from '../cloudflare-rh/src/latex-sync.js';
+import {boundedSync,sourceLine,locateSync,SYNC_LIMIT,nativeSyncText,locateLargeSync,sourceLineRange} from '../cloudflare-rh/src/latex-sync.js';
 const raw="SyncTeX Version:1\nInput:1:/tmp/rh/./main.tex\nInput:2:/tmp/rh/./sections/proof.tex\nOutput:pdf\nMagnification:1000\nUnit:1\nX Offset:0\nY Offset:0\nContent:\n{1\nx1,3:11162458,8865054\n}1\n{2\nx2,1:11785051,8865054\n}2\n";
 const identity={name:'main.tex',doc:'一\n二\n三',files:new Map([['sections/proof.tex',{}]])};
 assert.equal(sourceLine(identity.doc,0),1);
@@ -50,3 +50,12 @@ assert.equal(locateLargeSync(nestedRaw,archive,'book/main.tex','latex-dvips').po
 const filtered=locateLargeSync(nestedRaw,{files:archive.files.map(f=>({...f,readable:f.path!=='sections/proof.tex'}))},'book/main.tex','xelatex');
 assert.deepEqual(filtered.paths,['book/main.tex']);
 console.log('Verified large ZIP snapshot, nested native scope and readable-path filter passed.');
+
+
+const mixedLines='甲\r乙\r\n丙\n丁\r';
+for(const [offset,line] of [[0,1],[1,1],[2,2],[3,2],[4,2],[5,3],[6,3],[7,4],[8,4],[9,5]])assert.equal(sourceLine(mixedLines,offset),line);
+for(const [line,start,end] of [[1,0,1],[2,2,3],[3,5,6],[4,7,8],[5,9,9]])assert.deepEqual(sourceLineRange(mixedLines,line),{start,end});
+assert.equal(sourceLineRange(mixedLines,6),null);
+assert.equal(sourceLineRange(mixedLines,0),null);
+assert.equal(sourceLine(null,0),null);
+assert.equal(sourceLineRange(null,1),null);

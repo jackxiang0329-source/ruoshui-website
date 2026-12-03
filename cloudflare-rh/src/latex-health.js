@@ -1,5 +1,4 @@
-import {assessCompileLog} from './latex-starters.js';
-import {chineseBook} from './latex-chinese-starter.js';
+import {assessCompileLog,starter} from './latex-starters.js';
 // Self-test uses a fixed, non-user document. The runtime probe never uploads project data.
 export const smokeSource=String.raw`\documentclass{article}
 \usepackage{amsmath}
@@ -118,7 +117,7 @@ const tikzSource=String.raw`\documentclass{article}
 `;
 export function runtimeCases(suite='basic'){
  if(suite==='extended'){
- const book=chineseBook();
+ const book=starter('ctexbook');
  const bookSource=book.main.replace('\\end{document}','RHMathBookReference \\ref{eq:basic}.\n\\end{document}');
  return [
   {id:'pdf-reference',label:'pdfLaTeX 多轮公式交叉引用',engine:'pdflatex',source:referenceSource,files:{},arphic:false},
