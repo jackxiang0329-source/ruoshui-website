@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {bibliographyLibrary,planBibFieldEdit,planBibAppend} from '../cloudflare-rh/src/latex-bib-library.mjs';
+import {bibliographyLibrary,planBibFieldEdit,planBibAppend,planBibKeyRename} from '../cloudflare-rh/src/latex-bib-library.mjs';
 const sources=[
  ['main.tex','@book{notbib,title={Ignored}}'],
  ['refs/a.bib',String.raw`% @book{fake,title={ignored}}
@@ -131,3 +131,36 @@ assert.throws(()=>planBibAppend([], {...appendDraft,fields:{...appendDraft.field
 assert.throws(()=>planBibAppend([], {...appendDraft,fields:{...appendDraft.fields,title:'A\nB'}}),/普通单行/);
 assert.throws(()=>planBibAppend([], {...appendDraft,fields:{...appendDraft.fields,title:'x'.repeat(241)}}),/普通单行/);
 console.log('40 bibliography append assertions passed.');
+
+
+const oldKey='math.old+2026',newKey='math.new+2026';
+const bibRenameRaw='\uFEFF% keep\r\n@article \r\n{  '+oldKey+' ,\r title = {Title},\n year = 2026\r\n}\r\n@book{'+oldKey+'-suffix,title={Other}}';
+const texRenameRaw='\\cite[see][p. 2]{ '+oldKey+' , another }\\r\\n'.replace('\\r\\n','\r\n')+'\\parencite*{'+oldKey+'}\n\\cite{'+oldKey+'-suffix}\r\\nocite{'+oldKey+'}';
+const renameSources=[['main.tex',texRenameRaw],['refs.bib',bibRenameRaw],['chapter.tex','\\textcite{'+oldKey+'}'],['notes.txt','untouched']];
+const rename=planBibKeyRename(renameSources,{oldKey,newKey});
+assert.equal(rename.citations,4);
+assert.equal(rename.definitionPath,'refs.bib');
+assert.equal(rename.changes.length,3);
+assert.equal(rename.changes[0].source,texRenameRaw.replace(' '+oldKey+' ',' '+newKey+' ').replace('\\parencite*{'+oldKey+'}','\\parencite*{'+newKey+'}').replace('\\nocite{'+oldKey+'}','\\nocite{'+newKey+'}'));
+assert.equal(rename.changes[1].source,bibRenameRaw.replace('{  '+oldKey+' ,','{  '+newKey+' ,'));
+assert.equal(rename.changes[1].source.charCodeAt(0),0xfeff);
+assert.equal(rename.changes[2].source,'\\textcite{'+newKey+'}');
+assert.equal(renameSources[0][1],texRenameRaw);
+assert.equal(planBibKeyRename([['refs.bib',bibRenameRaw]],{oldKey,newKey}).citations,0);
+assert.equal(bibliographyLibrary([['refs.bib',rename.changes[1].source]],{query:newKey}).matched,1);
+for(const text of ['% \\cite{'+oldKey+'}','\\verb|\\cite{'+oldKey+'}|','\\begin{verbatim}\n\\cite{'+oldKey+'}\n\\end{verbatim}','\\\\cite{'+oldKey+'}','\\cites{'+oldKey+'}{other}','\\cite{'+oldKey+',\\foo}','\\cite{\n'+oldKey+'}','\\bibitem{'+oldKey+'}','\\ref{'+oldKey+'}','\\cite{'+oldKey.toUpperCase()+'}','\\cite{'+oldKey+',*}','\\cite[see '+oldKey+']{another}']){
+ assert.throws(()=>planBibKeyRename([['refs.bib',bibRenameRaw],['main.tex',text]],{oldKey,newKey}),/未支持/);
+}
+assert.throws(()=>planBibKeyRename([['refs.bib',bibRenameRaw],['main.tex','\\cite{'+newKey.toUpperCase()+'}']],{oldKey,newKey}),/新键/);
+assert.throws(()=>planBibKeyRename([['refs.bib',bibRenameRaw],['cross.bib','@book{other,crossref={'+oldKey+'}}']],{oldKey,newKey}),/未支持/);
+assert.throws(()=>planBibKeyRename([['refs.bib',bibRenameRaw],['notes.txt',oldKey]],{oldKey,newKey}),/未支持/);
+assert.throws(()=>planBibKeyRename([['refs.bib',bibRenameRaw],['dup.bib','@book{'+oldKey.toUpperCase()+',title={A}}']],{oldKey,newKey}),/重复/);
+assert.throws(()=>planBibKeyRename([['refs.bib',bibRenameRaw],['dup.bib','@book{'+newKey+',title={A}}']],{oldKey,newKey}),/已存在/);
+assert.throws(()=>planBibKeyRename([['refs.bib',bibRenameRaw],['bad.bib','@book{bad,title={A}']],{oldKey,newKey}),/不完整/);
+assert.throws(()=>planBibKeyRename([['refs.bib',bibRenameRaw],['refs.bib','']],{oldKey,newKey}),/身份/);
+assert.throws(()=>planBibKeyRename(renameSources,{oldKey,newKey:oldKey.toUpperCase()}),/不同/);
+assert.throws(()=>planBibKeyRename(renameSources,{oldKey,newKey:'bad key'}),/安全/);
+assert.throws(()=>planBibKeyRename(renameSources,{oldKey:'missing',newKey}),/不存在/);
+assert.throws(()=>planBibKeyRename([['refs.bib',bibRenameRaw],['main.tex',('\\cite{'+oldKey+'}\n').repeat(500)]],{oldKey,newKey}),/499/);
+assert.throws(()=>planBibKeyRename([['refs.bib',bibRenameRaw],['main.tex',' '.repeat(1024*1024+1)]],{oldKey,newKey}),/容量/);
+console.log('Bibliography key rename assertions passed.');
