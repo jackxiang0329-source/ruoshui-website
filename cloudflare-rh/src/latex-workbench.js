@@ -1,7 +1,7 @@
 import {aiEndpoint,aiMessages,parseAiProject,requestAiProject,requestAiChatStream,aiRepairable,aiRepairPrompt,aiPublicationRequest,aiTaskPrompt,resolveAiMode,attachmentVisionPolicy,AI_INPUT_LIMIT,AI_MAX_IMAGES,AI_IMAGE_LIMIT} from './latex-ai-project.js';
 import {readAiAttachment,aiAttachmentKind} from './latex-ai-attachments.js';
 import {preflightAiProject} from './latex-ai-preflight.js';
-import {layoutLogReport,paragraphLayoutTrial,compareLayoutTrial} from './latex-ai-layout.js';
+import {layoutLogReport,prepareProjectLayoutTrial,compareLayoutTrial} from './latex-ai-layout.js';
 import {createDeliveryManifest,createLayoutCandidateManifest,digestDeliveryFile,summarizeToolReport,verifiedCompileDelivery,deliveryNeedsReview} from './latex-ai-delivery.js';
 import {createTaskProgress,advanceTask,markTask,TASK_LABELS} from './latex-ai-progress.js';
 import {taskPreset,describeTaskOptions} from './latex-ai-presets.js';
@@ -2256,8 +2256,8 @@ $('aiDeliveryPreview').onclick=()=>{$('pdfActions').scrollIntoView({block:'start
 async function deliverLayoutTrial(record,signal){
  const current=()=>record===aiDeliveryRecord&&record.file===pdfFile&&record.generation===editGeneration&&record.identity===pdfCompileIdentity&&!composingSource&&!composingChild;
  if(!current()||active||ioBusy||engineGate.busy||signal.aborted)return;
- const baselineLog=logText,trial=paragraphLayoutTrial(record.identity,baselineLog);
- if(!trial||!record.audit?.textFingerprint)return;
+ const baselineLog=logText;
+ if(!record.audit?.textFingerprint)return;
  const info=document.createElement('p');info.id='aiLayoutTrialInfo';info.className='muted';$('aiDelivery').append(info);
  const job={abort:new AbortController(),timer:null,generation:editGeneration,identity:record.identity,isolated:true};
  const cancel=()=>{job.abort.abort();if(active===job)stop('排版试编已取消；原 PDF 保留。')};
@@ -2266,7 +2266,11 @@ async function deliverLayoutTrial(record,signal){
  try{
   info.textContent='正在独立试编段落换行优化候选；原 PDF 保留。';
   const identity=record.identity;
-  const result=await runEngine(job,{source:trial.source,engine:identity.engine,mainFile:identity.name,additionalFiles:{},arphic:identity.engine==='pdflatex'&&needsArphic([trial.source])});
+  const guard=()=>{if(active!==job||!current())throw Error('原稿已变化。')};
+  const trial=await prepareProjectLayoutTrial(identity,baselineLog,{signal:job.abort.signal,assertCurrent:guard,validatePaths:checkPaths});
+  if(!trial){delete record.layoutTrial;info.remove();return}
+  const additionalFiles=Object.fromEntries(trial.dependencies);
+  const result=await runEngine(job,{source:trial.source,engine:identity.engine,mainFile:identity.name,additionalFiles,arphic:identity.engine==='pdflatex'&&needsArphic([trial.source,...trial.dependencies.filter(([p])=>/\.(?:tex|ltx)$/i.test(p)).map(([,b])=>decoder.decode(b))])});
   job.abort.signal.throwIfAborted();signal.throwIfAborted();if(active!==job||!current())throw Error('原稿已变化。');
   if(!result.success||!pdfValid(result.pdf))throw Error('排版候选未生成有效 PDF。');
   const quality=assessCompileLog(result.log,result.error);
@@ -2275,12 +2279,15 @@ async function deliverLayoutTrial(record,signal){
   job.abort.signal.throwIfAborted();signal.throwIfAborted();if(active!==job||!current())throw Error('原稿已变化。');
   if(!compareLayoutTrial(baselineLog,result.log,record.audit,audit,record.compileEvidence.warnings,quality.warnings)){info.textContent='排版试编未通过改善门槛，继续交付原 PDF。';return}
   const candidateBytes=new Uint8Array(await pdf.arrayBuffer()),candidateSource=enc.encode(trial.source);
-  const manifest=createLayoutCandidateManifest({rule:trial.rule,engine:identity.engine,baselinePdf:await digestDeliveryFile('document.pdf',new Uint8Array(await record.file.arrayBuffer())),baselineSource:await digestDeliveryFile('baseline.tex',enc.encode(identity.doc)),candidatePdf:await digestDeliveryFile('layout-candidate.pdf',candidateBytes),candidateSource:await digestDeliveryFile('layout-candidate.tex',candidateSource),beforeAudit:record.audit,afterAudit:audit});
+  const projectBytes=pack([[identity.name,candidateSource],...trial.dependencies]);
+  const dependencyDigests=[];for(const [path,bytes] of trial.dependencies){dependencyDigests.push(await digestDeliveryFile(path,bytes));job.abort.signal.throwIfAborted();guard()}
+  const project={main:identity.name,archive:await digestDeliveryFile('layout-project.zip',projectBytes),dependencies:dependencyDigests};
+  const manifest=createLayoutCandidateManifest({project,rule:trial.rule,engine:identity.engine,baselinePdf:await digestDeliveryFile('document.pdf',new Uint8Array(await record.file.arrayBuffer())),baselineSource:await digestDeliveryFile('baseline.tex',enc.encode(identity.doc)),candidatePdf:await digestDeliveryFile('layout-candidate.pdf',candidateBytes),candidateSource:await digestDeliveryFile('layout-candidate.tex',candidateSource),beforeAudit:record.audit,afterAudit:audit});
   job.abort.signal.throwIfAborted();signal.throwIfAborted();if(active!==job||!current())throw Error('原稿已变化。');
   record.layoutTrial={status:'candidate-produced'};
   info.textContent='独立候选横向溢出日志有所改善，页数与完整可提取非空白字符序列一致，未发现新增可检测结构异常。原稿未替换；候选仍需视觉、空白及数学内容核验。';
-  const button=document.createElement('button');button.type='button';button.id='aiLayoutTrialDownload';button.textContent='下载排版优化候选（PDF + TeX + 证据清单）';
-  button.onclick=()=>{if(!current()||active||ioBusy||aiAbort)return;download(zipSync({'layout-candidate.pdf':candidateBytes,'layout-candidate.tex':candidateSource,'layout-candidate.json':enc.encode(JSON.stringify(manifest,null,2))},{level:0}),'rhmath-layout-candidate.zip','application/zip')};
+  const button=document.createElement('button');button.type='button';button.id='aiLayoutTrialDownload';button.textContent='下载排版优化候选（PDF + 完整工程 + 证据清单）';
+  button.onclick=()=>{if(!current()||active||ioBusy||aiAbort)return;download(zipSync({'layout-candidate.pdf':candidateBytes,'layout-candidate.tex':candidateSource,'layout-project.zip':projectBytes,'layout-candidate.json':enc.encode(JSON.stringify(manifest,null,2))},{level:0}),'rhmath-layout-candidate.zip','application/zip')};
   $('aiDelivery').append(button);
  }catch(e){if(current()){record.layoutTrial={status:'not-completed'};info.textContent='排版试编未完成；原 PDF 和源码仍可下载。'}}
  finally{signal.removeEventListener('abort',cancel);release(job);if(active===job){active=null;$('engineProgress').textContent='';setBusy(false)}}
@@ -2647,7 +2654,7 @@ $('aiGenerate').onclick=async()=>{
   if(resumeBook&&helperPotential)throw Error('恢复分章时独立视觉识别可能改变输入；请清除旧进度重新生成，或改用同一份已转录的文字资料。');
   const assertHelperCurrent=()=>{if(generation!==editGeneration||$('aiVisionHelper').checked!==helperEnabled||$('aiVisionEndpoint').value!==helperConfig.endpoint||$('aiVisionKey').value!==helperConfig.key||$('aiVisionModel').value!==helperConfig.model||$('aiVisionProtocol').value!==helperConfig.protocol||$('aiEndpoint').value!==endpoint||$('aiKey').value!==key||$('aiModel').value!==model||$('aiProtocol').value!==protocol)throw Error('识别期间工程或模型配置发生变化。')};
   $('aiRouteInfo').textContent=(selection==='auto'?'自动判断：':'手动选择：')+(mode==='publish'?'生成 / 修改文档与 PDF':'普通对话 / 数理问答')+'。';
-  if(!confirm('本次任务：'+(mode==='publish'?'文档出版':'普通对话')+'。将任务、对话上下文及选定资料发送到 '+new URL(target).origin+'？'+(helperPotential?' 图片与需要识别的PDF页将仅发送到独立视觉服务 '+new URL(helperTarget).origin+'（最多8张，一次额外API请求）；转录文字将发送到主模型，原图不发送给主模型。':attachmentPolicies.some(p=>p!=='text'&&p!=='professional-ocr')?'根据识别设置可能发送 PDF 页面图像及图片。':'')+(layoutTrial?' 对符合条件的单文件主稿，发现横向溢出时自动进行一次本机排版试编，原稿及PDF不替换。':'')+(companion?' 实编成功后将单文件 LaTeX 主稿发送至同源私有 Pandoc '+privateOrigin+'，生成 '+companion+' 配套文件；多文件工程不自动转换，转换件须复核。':'')+(ocrCount?' '+ocrCount+' 份匹配原件将发送同源私有 OCR '+privateOrigin+'，仅转录文字返回主模型，不保留图形；失败时停止，不自动改用其他服务。':'')+(mode==='publish'&&oneClick?' 本次授权还包括：候选工程验证后直接替换当前工程并编译，不再二次确认；请先导出重要原稿。':'')+(mode==='publish'&&autoRepair?' 确认导入并自动编译后，最多再发送两次当前文本工程及错误日志，可能产生额外 API 费用。':'')+(mode==='publish'&&visualReview?' 编译成功后向同一模型发送最多6页PDF图像进行视觉抽查（额外一次请求）。':'')+(stagedBook?(resumeBook?' 若资料与设置完全一致，将恢复已有分章进度；否则停止并要求明确清除旧进度。':' 分阶段生成最多7次模型请求（1次规划及2–6章），会重复发送选定资料，可能显著增加费用。仅全部章节验证后才生成候选。'):'')+(exact||potentialMath||casAuto||scienceAuto||professionalAuto?' 如需计算，先请求一次统一计算规划；规划无效或计算失败时允许再请求一次恢复规划（最多两次额外模型请求，可能增加 API 费用），两轮合计最多8项；'+(exact?'本机精确计算已启用。':potentialMath?'根据附件文字或视觉资料判断是否调用本机精确计算。':'')+(casAuto||scienceAuto||professionalAuto?'最多4项计算参数将发送同源私有计算服务。':'')+(professionalAuto?'已授权 SageMath Smith 标准形及 Lean 封闭整数等式核验，不发送任意代码。':'')+'计算记录将返回主模型。':'')+(autoCsv&&attachments.some(f=>/\.csv$/i.test(f.name))?' CSV 将在本机自动统计，并发送计算记录；请求拟合且仅有两列完整数值时按列顺序计算，其他情况不猜测列关系。':'')+(experimentEvidence?' 将发送已选实验统计记录及拟合数据。':'')+(manualEvidence?' 将发送本机计算记录。':'')+(persistBook?' 本机数据库将保存模型生成的章节正文与校验摘要，可能含敏感内容；不另存密钥、原附件或聊天历史。记录保留到明确清除。':'')+' 请确认你有权传输这些资料。')){taskEnd('cancelled','未授权发送资料。');return}
+  if(!confirm('本次任务：'+(mode==='publish'?'文档出版':'普通对话')+'。将任务、对话上下文及选定资料发送到 '+new URL(target).origin+'？'+(helperPotential?' 图片与需要识别的PDF页将仅发送到独立视觉服务 '+new URL(helperTarget).origin+'（最多8张，一次额外API请求）；转录文字将发送到主模型，原图不发送给主模型。':attachmentPolicies.some(p=>p!=='text'&&p!=='professional-ocr')?'根据识别设置可能发送 PDF 页面图像及图片。':'')+(layoutTrial?' 对符合条件的小型单文件或多文件工程，发现横向溢出时自动进行一次本机排版试编，原稿及PDF不替换。':'')+(companion?' 实编成功后将单文件 LaTeX 主稿发送至同源私有 Pandoc '+privateOrigin+'，生成 '+companion+' 配套文件；多文件工程不自动转换，转换件须复核。':'')+(ocrCount?' '+ocrCount+' 份匹配原件将发送同源私有 OCR '+privateOrigin+'，仅转录文字返回主模型，不保留图形；失败时停止，不自动改用其他服务。':'')+(mode==='publish'&&oneClick?' 本次授权还包括：候选工程验证后直接替换当前工程并编译，不再二次确认；请先导出重要原稿。':'')+(mode==='publish'&&autoRepair?' 确认导入并自动编译后，最多再发送两次当前文本工程及错误日志，可能产生额外 API 费用。':'')+(mode==='publish'&&visualReview?' 编译成功后向同一模型发送最多6页PDF图像进行视觉抽查（额外一次请求）。':'')+(stagedBook?(resumeBook?' 若资料与设置完全一致，将恢复已有分章进度；否则停止并要求明确清除旧进度。':' 分阶段生成最多7次模型请求（1次规划及2–6章），会重复发送选定资料，可能显著增加费用。仅全部章节验证后才生成候选。'):'')+(exact||potentialMath||casAuto||scienceAuto||professionalAuto?' 如需计算，先请求一次统一计算规划；规划无效或计算失败时允许再请求一次恢复规划（最多两次额外模型请求，可能增加 API 费用），两轮合计最多8项；'+(exact?'本机精确计算已启用。':potentialMath?'根据附件文字或视觉资料判断是否调用本机精确计算。':'')+(casAuto||scienceAuto||professionalAuto?'最多4项计算参数将发送同源私有计算服务。':'')+(professionalAuto?'已授权 SageMath Smith 标准形及 Lean 封闭整数等式核验，不发送任意代码。':'')+'计算记录将返回主模型。':'')+(autoCsv&&attachments.some(f=>/\.csv$/i.test(f.name))?' CSV 将在本机自动统计，并发送计算记录；请求拟合且仅有两列完整数值时按列顺序计算，其他情况不猜测列关系。':'')+(experimentEvidence?' 将发送已选实验统计记录及拟合数据。':'')+(manualEvidence?' 将发送本机计算记录。':'')+(persistBook?' 本机数据库将保存模型生成的章节正文与校验摘要，可能含敏感内容；不另存密钥、原附件或聊天历史。记录保留到明确清除。':'')+' 请确认你有权传输这些资料。')){taskEnd('cancelled','未授权发送资料。');return}
   const generation=editGeneration,child=editing,main=useCurrent?mainName():null;
   if(persistBook){const stored=await loadStoredBook();abort.signal.throwIfAborted();if((stored?.revision??null)!==aiBookRevision)throw Error('本机已有未载入或更新的分章进度，请先载入或清除，避免覆盖。')}
   taskStep('extract','本机提取及可选视觉转录');
