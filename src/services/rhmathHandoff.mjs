@@ -30,3 +30,14 @@ export function readHandoffPacket(value,nonce){
 export function isHandoffSignal(value,kind,nonce){
  return !!value&&typeof value==='object'&&value.kind===kind&&value.version===1&&validHandoffNonce(nonce)&&value.nonce===nonce;
 }
+
+// Separate task packets from reference documents; legacy document packets remain unchanged.
+export function handoffTaskPacket(nonce,text){
+ if(!validHandoffNonce(nonce))throw Error('无效交接标识。');
+ return {kind:'rhmath:task',version:1,nonce,text:validateHandoffText(text)};
+}
+export function readHandoffEnvelope(value,nonce){
+ if(value?.kind==='rhmath:document')return {intent:'reference',text:readHandoffPacket(value,nonce)};
+ if(!value||typeof value!=='object'||Array.isArray(value)||value.kind!=='rhmath:task'||value.version!==1||!validHandoffNonce(nonce)||value.nonce!==nonce||Object.keys(value).some(k=>!['kind','version','nonce','text'].includes(k)))throw Error('无效或不匹配的任务交接数据。');
+ return {intent:'task',text:validateHandoffText(value.text)};
+}
