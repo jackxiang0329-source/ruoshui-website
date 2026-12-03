@@ -1192,3 +1192,10 @@ Excel analyses 新增 multiple-regression（predictors 为2–5个不同原始�
 本次成功实编的 PDF 交付记录绑定同任务 Office 字节与 SHA-256 清单，完整出版 ZIP 包含 document.pdf、project.zip、delivery.json、请求的 document.docx/xlsx/pptx、office-delivery.json，以及用户选择的日志（如有）。下载前复制并重新计算各 Office 成果摘要，与生成时的清单匹配，并核对当前编译快照未变化；总文件包64 MiB限制涵盖 Office 文件。候选取消或失效不会与其他任务的 PDF 混用；编译失败不会显示完整联合交付，当前版本也不单独交付该失败任务的 Office 部分。联合任务不使用历史 Office 下载缓存，不自动上传 Office 文件至独立服务。跨格式事实、数学内容与视觉一致性尚未独立验证；即使 TeX 自动纠错成功，Office 仍为原始联合模型文稿，两份清单明确标记待复核。
 
 构建门禁增加 `scripts/test-rh-joint-publication.mjs`。本轮实际回读仓库模块执行37条联合出版断言、29条输出路由/规范断言，全部通过；工作台与构建脚本语法通过。专项测试采用模拟 Office 生成及 SHA-256 接口，未执行真实联合模型请求、完整 fflate 浏览器生成或 TeX 联合实编。最新可核实主站浏览器验收47129286783、Pages部署47129286629均失败，作业步骤为空，日志404 BlobNotFound；本机 GitHub 域名解析失败，尚未确认生产部署。不降低构建门禁。
+
+
+### 联合出版失败时的 Office 部分成果保全
+
+此前联合生成一旦 PDF 编译失败，已生成的 Office 文件无法独立下载。本轮在已应用的同任务工程编译失败（不可修复、未开启修复或已达两轮修复上限），以及已确认编译失败后非取消、非过期的修复异常时，新增部分交付区。复用同任务 Office 成果摘要核验，下载前复制及校验实际字节；单项可下载，或打包 rhmath-office-partial.zip 与 office-delivery.json。清单 jointPublication.pdfStatus 为 not-produced、partial 为 true；成功联合包为 produced、partial 为 false。部分包不包含 PDF，不绑定历史或后续任务 PDF。清单仍标记数学内容、视觉及跨格式一致性未独立验收。取消、工程或配置变化时不从过期任务补发成果；工程修改、新获授权任务或清空对话会清除旧部分交付，已移除按钮不能清除新任务成果。本功能不改变原 TeX 候选确认及质量门禁。
+
+本轮执行47条联合清单与快照专项断言（含新增10条部分交付断言，使用模拟 Office 生成与摘要接口），另对实际提取的工作台函数执行15条模拟 DOM 交互断言；工作台 JS 语法通过。尚未执行真实浏览器或联合编译端到端测试。最近可核实 Pages 47129433493、浏览器 47129433410、原生 TeX Live 47129433399 均失败，作业步骤缺失且日志404 BlobNotFound；生产部署未确认，不降低构建门禁。
