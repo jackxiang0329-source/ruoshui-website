@@ -746,10 +746,11 @@ export function nativeChapterEvidence(draft,dependencies){
 }
 
 
-export const PACKAGE_CATALOG_MAX_BYTES=8*MiB;
+export const PACKAGE_CATALOG_MAX_BYTES=32*MiB;
 export function parseNativePackageCatalog(bytes){
- if(!(bytes instanceof Uint8Array)||bytes.length>PACKAGE_CATALOG_MAX_BYTES)throw Error('宏包目录超过 8 MiB。');
+ if(!(bytes instanceof Uint8Array)||bytes.length>PACKAGE_CATALOG_MAX_BYTES)throw Error('宏包目录超过 32 MiB。');
  let r;try{r=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes))}catch{throw Error('宏包目录 JSON 无效。')}
+ if(r?.resources===undefined&&bytes.length>8*MiB)throw Error('普通宏包目录超过 8 MiB。');
  if(!r||r.schema!==1||r.release!=='2026'||r.scheme!=='scheme-full'||typeof r.imageId!=='string'||!/^sha256:[a-f0-9]{64}$/.test(r.imageId)||typeof r.tlpdbSha256!=='string'||!/^[a-f0-9]{64}$/.test(r.tlpdbSha256)||!Array.isArray(r.packages)||!r.packages.length||r.packages.length>32768)throw Error('宏包目录环境或容量无效。');
  const seen=new Set(),packages=[];
  for(const p of r.packages){
@@ -758,7 +759,17 @@ export function parseNativePackageCatalog(bytes){
  }
  if(!packages.some(p=>p.name==='scheme-full'&&p.category==='Scheme'))throw Error('宏包目录未登记完整安装方案。');
  packages.sort((a,b)=>a.name<b.name?-1:a.name>b.name?1:0);
- return {schema:1,release:'2026',scheme:'scheme-full',imageId:r.imageId,tlpdbSha256:r.tlpdbSha256,packages};
+ const result={schema:1,release:'2026',scheme:'scheme-full',imageId:r.imageId,tlpdbSha256:r.tlpdbSha256,packages};
+ if(r.resources===undefined)return result;
+ if(!Array.isArray(r.resources)||r.resources.length>65536)throw Error('资源文件索引容量无效。');
+ const owners=new Map(packages.filter(p=>p.category==='Package').map(p=>[p.name,p.revision])),paths=new Set(),resources=[];
+ for(const row of r.resources){
+  if(!row||typeof row.name!=='string'||!/^[A-Za-z0-9][A-Za-z0-9_.+-]{0,235}\.(?:sty|cls|bst)$/.test(row.name)||!dependencyPath(row.path)||row.path.split('/').at(-1)!==row.name||!owners.has(row.package)||owners.get(row.package)!==row.revision||typeof row.present!=='boolean')throw Error('资源文件索引路径、归属或修订号无效。');
+  const key=row.package+'\0'+row.path;
+  if(paths.has(key))throw Error('资源文件索引重复。');
+  paths.add(key);resources.push({name:row.name,path:row.path,package:row.package,revision:row.revision,present:row.present});
+ }
+ return {...result,resources};
 }
 // Publication report is imported, never executed or treated as a signature.
 export const PUBLICATION_AUDIT_MAX_BYTES=4*MiB;
