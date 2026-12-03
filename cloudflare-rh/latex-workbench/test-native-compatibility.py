@@ -10,6 +10,7 @@ import tempfile
 import zipfile
 from native_bridge import docker_args, resolve_image
 from native_pdf_audit import publication_audit
+from exam_publication_fixture import exam_fixture, check_exam_text
 
 ROOT = Path(__file__).resolve().parent
 MANIFEST = ROOT / "elegant-versions.json"
@@ -449,6 +450,22 @@ def compile_and_check(image, label, engine, data, tokens, pages=None, main="main
                 assert automatic["embeddingPassed"] == (automatic["fontRecords"] > 0 and automatic["embeddedFonts"] == automatic["fontRecords"]), automatic
             else:
                 assert automatic["status"] == "unavailable" and automatic["reason"] in ("timeout", "tool-unavailable", "invalid-output"), automatic
+            if label in ("chinese-exam-questions", "chinese-exam-solutions"):
+                solutions = label == "chinese-exam-solutions"
+                check_exam_text(text, solutions)
+                with zipfile.ZipFile(io.BytesIO(data)) as project:
+                    paths = set(project.namelist())
+                    expected_answers = {"exam/answers/one.tex", "exam/answers/two.tex"} if solutions else set()
+                    assert {p for p in paths if p.startswith("exam/answers/")} == expected_answers
+                recorded = {x["path"] for x in deps["entries"] if x["kind"] == "project"}
+                assert {"exam/common.tex", "exam/sections/one.tex", "exam/sections/two.tex"} <= recorded, deps
+                assert {p for p in recorded if p.startswith("exam/answers/")} == expected_answers, deps
+                audit = publication_audit(pdf, expected_pages=2, markers=tokens)
+                assert audit["passed"], audit
+                assert automatic["status"] == "checked" and automatic["embeddingPassed"], automatic
+                assert automatic["fontRecords"] == len(audit["fonts"]), automatic
+                assert "main.synctex.gz" in z.namelist()
+                print("EXAM PUBLICATION", label, json.dumps(audit, ensure_ascii=False), flush=True)
             if label == "chinese-publication":
                 audit = publication_audit(pdf, expected_pages=6, markers=tokens)
                 assert automatic["status"] == "checked", automatic
@@ -568,6 +585,12 @@ RhmathCitationMarker \cite{knuth}.
          "中文数学正文乙", "定理1.1", "公式(1.1)", "RHMathReferenceMarker[1]",
          "TheTeXbook", "AlphaRhmath", "BetaRhmath", "ZetaRhmath"),
         pages=6, main="book/main.tex"))
+    for solutions in (False, True):
+        label = "chinese-exam-solutions" if solutions else "chinese-exam-questions"
+        tokens = ("数学模拟试卷", "第一部分微积分", "第二部分线性代数", "第1题", "第2题", "第3题")
+        tokens += ("解析版", "微积分参考解析", "线性代数参考解析") if solutions else ("试题版",)
+        attempt(label, lambda label=label, solutions=solutions, tokens=tokens: compile_and_check(
+            image, label, "xelatex", exam_fixture(solutions), tokens, pages=2, main="exam/main.tex"))
     attempt("classic-pstricks-eps", lambda: compile_and_check(image, "classic-pstricks-eps", "latex-dvips",
             archive({"main.tex": CLASSIC_TEX, "curve.eps": CLASSIC_EPS}),
             ("RHMathPSTricksMarker", "RHMathEPSMarker"), pages=1))
