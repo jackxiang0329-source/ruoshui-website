@@ -563,3 +563,28 @@ assert.equal(createDeliveryManifest({...deliveryInput,...cleanDelivery,visual:nu
 
 assert.deepEqual(createDeliveryManifest({...deliveryInput,...cleanDelivery,trace:{},visual:null,visualRequested:true}).review.reasons,['visual-incomplete']);
 assert.deepEqual(createDeliveryManifest({...deliveryInput,...cleanDelivery,trace:{},visual:{totalPages:2,rows:[{page:1,status:'ok'}]},visualRequested:true}).review.reasons,[]);
+
+/* 统一计算计划：兼容完整 JSON 围栏，不接受混合正文或任意代码。 */
+const singleExactPlan=JSON.stringify({tasks:[combinedPlan.tasks[0]]});
+assert.equal(parseUnifiedPlan('\x60\x60\x60json\n'+singleExactPlan+'\n\x60\x60\x60',{exact:true}).length,1);
+assert.equal(parseUnifiedPlan(' \x60\x60\x60\r\n'+singleExactPlan+'\r\n\x60\x60\x60 ',{exact:true}).length,1);
+assert.throws(()=>parseUnifiedPlan('说明\n\x60\x60\x60json\n'+singleExactPlan+'\n\x60\x60\x60',{exact:true}));
+assert.throws(()=>parseUnifiedPlan('\x60\x60\x60python\n'+singleExactPlan+'\n\x60\x60\x60',{exact:true}));
+assert.throws(()=>parseUnifiedPlan('\x60\x60\x60json\n'+JSON.stringify(combinedPlan)+'\n\x60\x60\x60',{exact:true}));
+assert.throws(()=>parseUnifiedPlan('null',{exact:true}));
+assert.throws(()=>parseUnifiedPlan('[]',{exact:true}));
+assert.equal(needsMathTools('对这组数据做线性回归'),true);
+assert.equal(needsMathTools('仅排版',['求逆矩阵']),false);
+assert.equal(needsMathTools('处理附件',['绘制曲面']),true);
+assert.equal(needsMathTools('plot surface'),true);
+const emptyUnified=await runUnifiedMath({config:{},prompt:'普通任务',exact:true,request:async()=>JSON.stringify({tasks:[]})});
+assert.equal(emptyUnified.planning,'empty');
+assert.equal(emptyUnified.records.length,0);
+assert.equal(summarizeToolReport(emptyUnified).planning,'empty');
+assert.equal(summarizeToolReport(invalidResult).planning,'invalid');
+assert.equal(summarizeToolReport(combinedResult).planning,'completed');
+assert.deepEqual(deliveryReviewReasons({...cleanDelivery,trace:{tools:summarizeToolReport(invalidResult)}}),['tool-planning-invalid']);
+assert.deepEqual(deliveryReviewReasons({...cleanDelivery,trace:{tools:summarizeToolReport(emptyUnified)}}),[]);
+assert.equal(createDeliveryManifest({...deliveryInput,...cleanDelivery,visual:null,trace:{tools:summarizeToolReport(invalidResult)}}).tools.planning,'invalid');
+assert.equal(createDeliveryManifest({...deliveryInput,...cleanDelivery,visual:null,trace:{tools:summarizeToolReport(emptyUnified)}}).tools.planning,'empty');
+assert.equal(createDeliveryManifest({...deliveryInput,trace:{tools:{planning:'private value'}}}).tools.planning,'not-recorded');
