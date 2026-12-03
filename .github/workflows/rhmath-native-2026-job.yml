@@ -15,6 +15,7 @@ on:
       - 'cloudflare-rh/latex-workbench/test-native-synctex-cli.py'
       - 'cloudflare-rh/latex-workbench/native_sync_query.py'
       - 'cloudflare-rh/latex-workbench/native_sync_gateway.py'
+      - 'cloudflare-rh/latex-workbench/test_native_sync_gateway.py'
       - 'cloudflare-rh/latex-workbench/test_native_sync_query.py'
       - 'cloudflare-rh/latex-workbench/native_seed.py'
       - 'cloudflare-rh/latex-workbench/native_incremental.py'
@@ -65,6 +66,8 @@ jobs:
     timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4
+      - name: Private SyncTeX query launcher policy
+        run: python3 -m unittest discover -s cloudflare-rh/latex-workbench -p test_native_sync_gateway.py -v
       - name: Native SyncTeX query policy
         run: python3 -m unittest discover -s cloudflare-rh/latex-workbench -p test_native_sync_query.py -v
       - name: Publication PDF preflight policy
