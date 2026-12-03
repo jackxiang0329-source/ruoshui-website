@@ -956,3 +956,20 @@ assert.throws(()=>readHandoffEnvelope({...fileHandoff,history:[]},fileHandoffNon
 assert.throws(()=>readHandoffEnvelope(fileHandoff,'78'.repeat(16)));
 assert.throws(()=>readHandoffEnvelope({...fileHandoff,version:2},fileHandoffNonce));
 assert.throws(()=>readHandoffEnvelope({...fileHandoff,files:[new File(['x'],'bad.exe')]},fileHandoffNonce));
+
+/* 长公式与复杂表格：不将极小缩放或不可分页容器当作专业排版。 */
+assert.match(publicationLayoutGuide('auto'),/multline/);
+assert.match(publicationLayoutGuide('auto'),/tabularx/);
+assert.match(publicationLayoutGuide('exam'),/作答空间/);
+assert.match(publicationLayoutGuide('book'),/分章工程/);
+assert.match(publicationLayoutGuide('slides'),/拆分幻灯片/);
+assert.equal(literalLayoutFindings('\\begin{table}\\begin{longtable}{cc} a&b \\\\ \\end{longtable}\\end{table}').some(f=>f.code==='longtable-container'),true);
+assert.equal(literalLayoutFindings('\\begin{minipage}{.9\\textwidth}\\begin{longtable}{c}a\\\\\\end{longtable}\\end{minipage}').some(f=>f.code==='longtable-container'),true);
+assert.equal(literalLayoutFindings('\\begin{longtable}{cc} a&b \\\\ \\end{longtable}').length,0);
+assert.equal(literalLayoutFindings('\\begin{longtable}{cc} a&b \\\\ \\end{longtable}','slides').some(f=>f.code==='longtable-container'),true);
+assert.equal(literalLayoutFindings('\\scalebox{0.5}{$x^2+y^2$}').some(f=>f.code==='content-extreme-scale'),true);
+assert.equal(literalLayoutFindings('\\scalebox{.6}{\\begin{tabular}{c}x\\end{tabular}}').some(f=>f.code==='content-extreme-scale'),true);
+assert.equal(literalLayoutFindings('\\scalebox{0.8}{$x^2+y^2$}').length,0);
+assert.equal(literalLayoutFindings('\\scalebox{0.3}{图例}').length,0);
+const layoutChildSources=new Map([['main.tex','\\documentclass{ctexbook}\\begin{document}\\input{chapter}\\end{document}'],['chapter.tex','\\scalebox{0.5}{$x+y$}']]);
+assert.equal(auditAiSources(layoutChildSources,[...layoutChildSources.keys()],'main.tex','book').findings.some(f=>f.path==='chapter.tex'&&f.code==='content-extreme-scale'),true);
