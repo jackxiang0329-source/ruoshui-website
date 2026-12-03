@@ -6,7 +6,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 from unittest.mock import patch
-from native_pdf_audit import font_rows, publication_audit, automatic_pdf_preflight, ppm_pages, compare_pages
+from native_pdf_audit import font_rows, publication_audit, automatic_pdf_preflight, ppm_pages, compare_pages, pdf_page_count, inspect_pdf_command
 
 PDF = b"%PDF-1.7\n" + b" " * 100 + b"\n%%EOF\n"
 HEADER = "name                                 type              encoding         emb sub uni object ID\n" + "-" * 100 + "\n"
@@ -27,8 +27,12 @@ class PublicationAuditTests(unittest.TestCase):
             font_rows("invalid\n")
 
     def audit(self, *, fonts=FONT + MATH, text="中文 数学\n验收", **options):
-        with patch("native_pdf_audit.subprocess.check_output", side_effect=[
-                b"Pages:           6\n", (HEADER + fonts).encode(), text.encode()]) as run:
+        outputs = iter([b"Pages:           6\n", (HEADER + fonts).encode(), text.encode()])
+        def inspect(args, **kwargs):
+            self.assertGreater(kwargs["timeout"], 0)
+            self.assertLessEqual(kwargs["timeout"], 90)
+            kwargs["stdout"].write(next(outputs))
+        with patch("native_pdf_audit.subprocess.run", side_effect=inspect) as run:
             report = publication_audit(PDF, **options)
         self.assertEqual(run.call_count, 3)
         self.assertTrue(all(call.kwargs["input"] == PDF for call in run.call_args_list))
@@ -147,6 +151,38 @@ class VisualTests(unittest.TestCase):
         self.assertEqual(result["warm"]["pages"], 30)
         self.assertEqual(result["clean"]["pages"], 1)
 
+
+
+class SharedInspectionTests(unittest.TestCase):
+    def test_page_counts(self):
+        self.assertEqual(pdf_page_count("Pages: 10000\r\n"), 10000)
+        for value in ("Pages: 0", "Pages: 10001", "Pages:\n6", "Pages: 123456789", "no page count"):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                pdf_page_count(value)
+
+    def test_font_record_bounds(self):
+        for row in (FONT.replace("4 0", "9007199254740992 0"),
+                    FONT.replace("4 0", "4 65536"),
+                    FONT.replace("ABCDEF+FandolSong-Regular", "x" * 513)):
+            with self.subTest(row=row), self.assertRaises(ValueError):
+                font_rows(HEADER + row)
+
+    def test_spool_limits_and_shared_deadline(self):
+        import time
+        def oversized(args, **kwargs):
+            kwargs["stdout"].write(b"x" * 33)
+        with patch("native_pdf_audit.subprocess.run", side_effect=oversized) as run:
+            with self.assertRaises(ValueError):
+                inspect_pdf_command(["pdfinfo", "-"], PDF, 32, time.monotonic() + 10)
+            with self.assertRaises(subprocess.TimeoutExpired):
+                inspect_pdf_command(["pdfinfo", "-"], PDF, 32, time.monotonic() - 1)
+            self.assertEqual(run.call_count, 1)
+
+    def test_truncated_document(self):
+        with patch("native_pdf_audit.subprocess.run") as run:
+            with self.assertRaises(ValueError):
+                publication_audit(PDF[:-7])
+            run.assert_not_called()
 
 
 if __name__ == "__main__":

@@ -10,9 +10,13 @@ from pathlib import Path
 import re
 import subprocess
 import threading
+import tempfile
+import time
 
 MAX_PDF = 64 * 1024 * 1024
 MAX_TEXT = 16 * 1024 * 1024
+MAX_METADATA = 1024 * 1024
+MAX_PDF_PAGES = 10000
 FONT_ROW = re.compile(r"^(\S+)\s+.+?\s+(yes|no)\s+(yes|no)\s+(yes|no)\s+(\d+)\s+(\d+)\s*$")
 
 
@@ -28,33 +32,56 @@ def font_rows(text):
         if not match:
             raise ValueError("Unrecognized pdffonts row")
         name, embedded, subset, unicode_map, number, generation = match.groups()
+        if (len(name.encode("utf-16-le")) // 2 > 512
+                or any(ord(ch) < 32 or ord(ch) == 127 for ch in name)
+                or len(number) > 16 or len(generation) > 5
+                or int(number) > 9007199254740991 or int(generation) > 65535):
+            raise ValueError("Invalid PDF font record")
         rows.append({"name": name, "embedded": embedded == "yes",
                      "subset": subset == "yes", "explicitUnicodeMap": unicode_map == "yes",
                      "object": int(number), "generation": int(generation)})
-    if len(rows) > 4096:
-        raise ValueError("Too many PDF font records")
+        if len(rows) > 4096:
+            raise ValueError("Too many PDF font records")
     return rows
 
 
+
+def pdf_page_count(text):
+    match = re.search(r"^Pages:[ \t]+([0-9]{1,5})[ \t]*\r?$", text, re.M)
+    if not match or not 1 <= int(match.group(1)) <= MAX_PDF_PAGES:
+        raise ValueError("Invalid PDF page count")
+    return int(match.group(1))
+
+
+def inspect_pdf_command(args, pdf, limit, deadline, *, cwd=None, env=None):
+    """Spool tool output to disk; read at most the approved size into memory."""
+    with tempfile.TemporaryFile(dir=cwd) as out:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise subprocess.TimeoutExpired(args, 0)
+        subprocess.run(args, input=pdf, stdout=out, stderr=subprocess.DEVNULL,
+                       cwd=cwd, env=env, timeout=remaining, check=True)
+        if out.tell() > limit:
+            raise ValueError("PDF inspection output exceeds limit")
+        out.seek(0)
+        return out.read(limit + 1).decode("utf-8", "strict")
+
+
 def publication_audit(pdf, *, expected_pages=None, markers=(), require_unicode_maps=False):
-    if not isinstance(pdf, bytes) or not 100 <= len(pdf) <= MAX_PDF or not pdf.startswith(b"%PDF-"):
+    if (not isinstance(pdf, bytes) or not 100 <= len(pdf) <= MAX_PDF
+            or not pdf.startswith(b"%PDF-") or not pdf[-2048:].rstrip().endswith(b"%%EOF")):
         raise ValueError("Invalid or oversized PDF")
-    if expected_pages is not None and (type(expected_pages) is not int or not 1 <= expected_pages <= 10000):
+    if expected_pages is not None and (type(expected_pages) is not int or not 1 <= expected_pages <= MAX_PDF_PAGES):
         raise ValueError("Invalid expected page count")
     if (not isinstance(markers, (tuple, list)) or len(markers) > 64
             or any(not isinstance(m, str) or not m.strip() or len(m) > 256 for m in markers)):
         raise ValueError("Invalid text markers")
+    # A single deadline covers all three administrator commands.
+    deadline = time.monotonic() + 90
     def run(args, limit):
-        output = subprocess.check_output(args, input=pdf, timeout=90)
-        if len(output) > limit:
-            raise ValueError("PDF inspection output exceeds limit")
-        return output.decode("utf-8", "strict")
-    info = run(["pdfinfo", "-"], 1024 * 1024)
-    count = re.search(r"^Pages:\s+([0-9]+)\s*$", info, re.M)
-    if not count or not 1 <= int(count.group(1)) <= 10000:
-        raise ValueError("Invalid PDF page count")
-    pages = int(count.group(1))
-    fonts = font_rows(run(["pdffonts", "-"], 1024 * 1024))
+        return inspect_pdf_command(args, pdf, limit, deadline)
+    pages = pdf_page_count(run(["pdfinfo", "-"], MAX_METADATA))
+    fonts = font_rows(run(["pdffonts", "-"], MAX_METADATA))
     extracted = run(["pdftotext", "-enc", "UTF-8", "-", "-"], MAX_TEXT)
     compact = "".join(extracted.split())
     missing = [i + 1 for i, m in enumerate(markers) if "".join(m.split()) not in compact]
@@ -86,29 +113,13 @@ def automatic_pdf_preflight(pdf, *, cwd, env):
     digest = hashlib.sha256(pdf).hexdigest()
     base = {"schema": 1, "scope": "automatic-pdf-preflight", "pdfSha256": digest}
     try:
-        # A shared budget for the two fixed commands. Output goes to a bounded
-        # temporary file on the container filesystem instead of an unbounded pipe.
-        import tempfile
-        import time
         deadline = time.monotonic() + 12
         def inspect(args):
-            with tempfile.TemporaryFile(dir=cwd) as out:
-                remaining = deadline - time.monotonic()
-                if remaining <= 0:
-                    raise subprocess.TimeoutExpired(args, 12)
-                subprocess.run(args, input=pdf, stdout=out, stderr=subprocess.DEVNULL,
-                               cwd=cwd, env=env, timeout=remaining, check=True)
-                if out.tell() > 1024 * 1024:
-                    raise ValueError("Inspection output exceeds limit")
-                out.seek(0)
-                return out.read(1024 * 1024 + 1).decode("utf-8", "strict")
-        info = inspect(["pdfinfo", "-"])
-        match = re.search(r"^Pages:\s+([0-9]+)\s*$", info, re.M)
-        if not match or not 1 <= int(match.group(1)) <= 10000:
-            raise ValueError("Invalid page count")
+            return inspect_pdf_command(args, pdf, MAX_METADATA, deadline, cwd=cwd, env=env)
+        pages = pdf_page_count(inspect(["pdfinfo", "-"]))
         fonts = font_rows(inspect(["pdffonts", "-"]))
         embedded = sum(row["embedded"] for row in fonts)
-        return {**base, "status": "checked", "pages": int(match.group(1)),
+        return {**base, "status": "checked", "pages": pages,
                 "fontRecords": len(fonts), "embeddedFonts": embedded,
                 "fontsWithoutExplicitUnicodeMap": sum(not row["explicitUnicodeMap"] for row in fonts),
                 "embeddingPassed": bool(fonts) and embedded == len(fonts)}
