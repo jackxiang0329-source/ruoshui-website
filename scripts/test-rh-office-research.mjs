@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {researchRows,expandResearchSheets} from '../cloudflare-rh/src/latex-ai-office-statistics.js';
 import {planSlideLayout,fitSlideText,estimateTextLines} from '../cloudflare-rh/src/latex-ai-office-pptx.js';
 import {inspectOfficeRaster,compareOfficeVisualTrial} from '../cloudflare-rh/src/latex-ai-office-visual.js';
-import {localOfficeParts} from '../cloudflare-rh/src/latex-ai-office-local.js';
+import {localOfficeParts,generateLocalOffice} from '../cloudflare-rh/src/latex-ai-office-local.js';
 const rows=[['组别','批次','X','Y'],['A','甲',1,3],['A','甲',2,5],['B','乙',3,7],['B','乙',4,9]];
 const summary=researchRows(rows,{kind:'summary',columns:[3,4]});
 assert.equal(summary[1][1],4);
@@ -87,3 +87,10 @@ assert.throws(()=>localOfficeParts('xlsx',{...pivotSpec,pivots:[{...pivotSpec.pi
 assert.throws(()=>localOfficeParts('xlsx',{...pivotSpec,pivots:[{...pivotSpec.pivots[0],name:'Data'}]}));
 assert.throws(()=>localOfficeParts('xlsx',{...pivotSpec,pivots:[{...pivotSpec.pivots[0],aggregation:'median'}]}));
 assert.throws(()=>localOfficeParts('xlsx',{...pivotSpec,sheets:[{name:'Data',rows:[['Group','Value'],['A',null]]}]}));
+
+if(process.argv.length===4&&process.argv[2]==='--fixtures-dir'){
+ const {mkdir,writeFile}=await import('node:fs/promises');const {join}=await import('node:path');
+ const dir=process.argv[3];await mkdir(dir,{recursive:true});
+ await writeFile(join(dir,'sample-pivot.xlsx'),generateLocalOffice('xlsx',pivotSpec).bytes);
+ await writeFile(join(dir,'sample-research.xlsx'),generateLocalOffice('xlsx',spec).bytes);
+}
