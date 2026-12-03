@@ -14,6 +14,7 @@ import signal
 import subprocess
 import sys
 import threading
+import tempfile
 import time
 from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -58,6 +59,7 @@ class PrivateServer(ThreadingHTTPServer):
         self.upload = None
         self.quarantined = False
         self.stopping = False
+        self.professional_enabled = False
         self.symbolic_enabled = False
         self.symbolic_lock = threading.Lock()
         self.worker_thread = None
@@ -106,6 +108,9 @@ class PrivateServer(ThreadingHTTPServer):
                 raise RuntimeError("Worker cleanup not confirmed; administrator inspection required")
         if not self.query_done.wait(timeout=115):
             raise RuntimeError("SyncTeX query cleanup not confirmed; administrator inspection required")
+        if not self.symbolic_lock.acquire(timeout=190):
+            raise RuntimeError("Private tool cleanup not confirmed; administrator inspection required")
+        self.symbolic_lock.release()
 
     def execute(self, job, engine, main, body):
         phase, result = "failed", None
@@ -173,6 +178,8 @@ class Handler(BaseHTTPRequestHandler):
         action = self.path.removeprefix(PREFIX) if self.path.startswith(PREFIX) else ""
         if action in ("symbolic", "scientific"):
             return self.symbolic(scientific=action == "scientific")
+        if action == "professional":
+            return self.professional()
         if action == "cache-identity":
             if self.headers.get_all("Content-Length") not in (None, ["0"]):
                 return self.reply(400, {"error": "unexpected body"})
@@ -219,6 +226,48 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 response = (200, job.result) if job.phase == "ready" else (409, {"status": job.phase})
         return self.reply(*response, mime="application/zip" if isinstance(response[1], bytes) else "application/json")
+
+    def professional(self):
+        s = self.server
+        if not s.professional_enabled or s.stopping:
+            return self.reply(503, {"error": "professional tools disabled"})
+        length = self.single("Content-Length") or ""
+        if self.single("Content-Type") != "application/json" or not re.fullmatch(r"[0-9]{1,7}", length) or not 1 <= int(length) <= 5600000:
+            return self.reply(400, {"error": "invalid professional body"})
+        if not s.symbolic_lock.acquire(False):
+            return self.reply(409, {"error": "private computation busy"})
+        try:
+            raw = self.rfile.read(int(length))
+            if len(raw) != int(length):
+                return self.reply(408, {"error": "body interrupted"})
+            with tempfile.TemporaryDirectory(prefix="rhmath-prof-gateway-") as tmp:
+                output = Path(tmp) / "result.json"
+                worker = Path(__file__).resolve().with_name("professional_worker.py")
+                env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": os.path.expanduser("~"), "LANG": "C.UTF-8",
+                       "MINERU_MODEL_SOURCE": "local", "HF_HUB_OFFLINE": "1", "TRANSFORMERS_OFFLINE": "1",
+                       "OPENBLAS_NUM_THREADS": "1", "OMP_NUM_THREADS": "1", "MKL_NUM_THREADS": "1"}
+                proc = subprocess.Popen([sys.executable, "-I", "-B", str(worker), str(output)],
+                                        stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                        cwd=tmp, env=env, start_new_session=True)
+                try:
+                    proc.communicate(raw, timeout=180)
+                finally:
+                    try:
+                        os.killpg(proc.pid, signal.SIGKILL)
+                    except ProcessLookupError:
+                        pass
+                    proc.wait()
+                if proc.returncode != 0 or not output.is_file() or not 1 <= output.stat().st_size <= 11300000:
+                    raise ValueError("professional result unavailable")
+                data = output.read_bytes()
+                result = json.loads(data)
+                if not isinstance(result, dict) or "error" in result:
+                    return self.reply(422, {"error": "professional tool unavailable or unsupported input"})
+                return self.reply(200, data)
+        except (ValueError, OSError, RecursionError, subprocess.SubprocessError):
+            return self.reply(422, {"error": "professional tool failed or timed out"})
+        finally:
+            s.symbolic_lock.release()
 
     def symbolic(self, scientific=False):
         s = self.server
@@ -448,6 +497,7 @@ def main():
     p.add_argument("--environment-lock", type=Path, help="Verify reviewed immutable environment before listening")
     p.add_argument("--port", type=int, default=4175)
     p.add_argument("--enable-symbolic", action="store_true", help="Enable bounded SymPy worker for the trusted operator; install sympy==1.14.0 first")
+    p.add_argument("--enable-professional", action="store_true", help="Enable optional trusted-operator Pandoc, OCR, SageMath, Lean and Plotly adapters")
     a = p.parse_args()
     st = a.token_file.stat()
     if not stat.S_ISREG(st.st_mode) or st.st_mode & 0o077 or st.st_uid != os.getuid() or st.st_size > 256:
@@ -458,6 +508,7 @@ def main():
         verify_native_environment(image, a.environment_lock)
     server = PrivateServer(a.port, a.origin, image, token)
     server.symbolic_enabled = a.enable_symbolic
+    server.professional_enabled = a.enable_professional
     print("Private operator gateway on loopback; HTTPS proxy required.", flush=True)
     # Do not call shutdown() from the serve_forever thread's signal handler.
     def terminate(signum, frame):
