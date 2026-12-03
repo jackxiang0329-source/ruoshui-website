@@ -70,7 +70,7 @@ export function createDeliveryManifest({main,engine,pdf,files,trace={},preflight
   scope:'PDF produced from the identified compilation snapshot. Structural and sampled visual checks do not establish mathematical correctness or publication approval. No credentials, chat history, raw reference attachments or tool parameters included in this manifest.'};
 }
 // Separate candidate evidence; do not confuse with the original delivery manifest.
-export function createLayoutCandidateManifest({rule,engine,baselinePdf,baselineSource,candidatePdf,candidateSource,beforeAudit,afterAudit}){
+export function createLayoutCandidateManifest({rule,engine,baselinePdf,baselineSource,candidatePdf,candidateSource,beforeAudit,afterAudit,project=null}){
  if(rule!=='paragraph-emergency-stretch'||!['xelatex','pdflatex'].includes(engine))throw Error('排版候选策略无效。');
  const entry=(v,path)=>{
   if(!v||v.path!==path||!Number.isSafeInteger(v.bytes)||v.bytes<1||typeof v.sha256!=='string'||!/^[a-f0-9]{64}$/.test(v.sha256))throw Error('排版候选摘要无效。');
@@ -79,7 +79,18 @@ export function createLayoutCandidateManifest({rule,engine,baselinePdf,baselineS
  const a=beforeAudit?.textFingerprint,b=afterAudit?.textFingerprint;
  const valid=(v,r)=>v?.algorithm==='sha256-pdf-text-nonwhitespace-v1'&&typeof v.sha256==='string'&&/^[a-f0-9]{64}$/.test(v.sha256)&&Number.isSafeInteger(v.characters)&&v.characters>0&&Number.isSafeInteger(r.totalPages)&&r.totalPages>0&&v.pages===r.totalPages&&r.checkedPages===r.totalPages;
  if(!valid(a,beforeAudit)||!valid(b,afterAudit)||a.sha256!==b.sha256||a.characters!==b.characters||a.pages!==b.pages)throw Error('缺少完整一致的文本层证据。');
- return {schema:'rhmath-layout-candidate-v1',rule,engine,applied:false,baseline:{pdf:entry(baselinePdf,'document.pdf'),source:entry(baselineSource,'baseline.tex')},candidate:{pdf:entry(candidatePdf,'layout-candidate.pdf'),source:entry(candidateSource,'layout-candidate.tex')},textComparison:{algorithm:a.algorithm,sha256:a.sha256,characters:a.characters,pages:a.pages},verification:{visualQuality:'not-verified',mathematicalCorrectness:'not-verified',publicationApproval:'not-verified'},scope:'Ordered extractable non-whitespace PDF characters match; this does not establish semantic, formula, image, whitespace or visual equivalence.'};
+ let projectEvidence=null;
+ if(project!==null){
+  if(typeof project.main!=='string'||!/^[\p{L}\p{N}_-]+\.tex$/u.test(project.main)||!Array.isArray(project.dependencies)||project.dependencies.length>40)throw Error('排版工程证据无效。');
+  const seen=new Set([project.main.toLowerCase()]);
+  const dependencies=project.dependencies.map(v=>{
+   if(typeof v?.path!=='string'||!/^[\p{L}\p{M}\p{N}_./-]+\.(?:tex|ltx|bib|png|jpe?g|pdf)$/iu.test(v.path)||v.path.split('/').some(p=>!p||p==='.'||p==='..')||seen.has(v.path.toLowerCase())||!Number.isSafeInteger(v.bytes)||v.bytes<0||v.bytes>8*1024*1024||typeof v.sha256!=='string'||!/^[a-f0-9]{64}$/.test(v.sha256))throw Error('排版依赖摘要无效。');
+   seen.add(v.path.toLowerCase());return {path:v.path,bytes:v.bytes,sha256:v.sha256};
+  });
+  if(dependencies.reduce((n,v)=>n+v.bytes,0)>12*1024*1024)throw Error('排版工程依赖超限。');
+  projectEvidence={main:project.main,archive:entry(project.archive,'layout-project.zip'),dependencies};
+ }
+ return {schema:'rhmath-layout-candidate-v1',rule,engine,applied:false,baseline:{pdf:entry(baselinePdf,'document.pdf'),source:entry(baselineSource,'baseline.tex')},candidate:{pdf:entry(candidatePdf,'layout-candidate.pdf'),source:entry(candidateSource,'layout-candidate.tex')},...(projectEvidence?{project:projectEvidence}:{}),textComparison:{algorithm:a.algorithm,sha256:a.sha256,characters:a.characters,pages:a.pages},verification:{visualQuality:'not-verified',mathematicalCorrectness:'not-verified',publicationApproval:'not-verified'},scope:'Ordered extractable non-whitespace PDF characters match; this does not establish semantic, formula, image, whitespace or visual equivalence.'};
 }
 export async function digestDeliveryFile(path,bytes,digest=async b=>new Uint8Array(await crypto.subtle.digest('SHA-256',b))){
  if(!(bytes instanceof Uint8Array))throw Error('交付文件字节无效。');
