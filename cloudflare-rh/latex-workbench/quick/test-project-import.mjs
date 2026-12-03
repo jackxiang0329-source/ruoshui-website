@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {folderPaths,wrapperRoot,unwrapRows,chooseImportedMain,incomingPaths} from './project-import.mjs';
+import {folderPaths,wrapperRoot,unwrapRows,chooseImportedMain,incomingPaths,portableProjectPath} from './project-import.mjs';
 import {pathOf,chooseMain} from './policy.mjs';
 const file=(name,webkitRelativePath)=>({name,webkitRelativePath});
 const a=file('主文件.tex','教材/主文件.tex'),b=file('证明.tex','教材/章节/证明.tex');
@@ -23,3 +23,8 @@ assert.equal(chooseImportedMain(imported,'z.tex',false,chooseMain),'z.tex');
 assert.equal(chooseImportedMain(imported,'z.tex',true,chooseMain),'main.tex');
 assert.equal(chooseImportedMain(imported,'gone.tex',false,chooseMain),'main.tex');
 console.log('Project import paths, wrapped ZIP, attachment bytes and main selection passed.');
+
+// Both front ends now share the same policy; folder imports retain exact file objects.
+assert.equal(pathOf,portableProjectPath);
+for(const path of ['章节/证明.tex','e\u0301.tex','a/b.png'])assert.equal(portableProjectPath(path),path.normalize('NFC'));
+for(const path of ['', '../main.tex','a//b','CON.tex','a.','__proto__','a\\b','a:b'])assert.throws(()=>portableProjectPath(path));

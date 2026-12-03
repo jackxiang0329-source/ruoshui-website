@@ -105,3 +105,11 @@ assert.deepEqual([...new Uint8Array(await movePlan.files.get('setup.tex').arrayB
 assert.equal(moveFiles.get('setup.tex'),moveSource);assert.equal(moveFiles.has('chapters/a.tex'),true);
 await assert.rejects(()=>planReferenceMove(moveFiles,'main.tex','\\input{chapters/a}','chapters/a.tex','setup.tex',()=>true,makeMove));
 await assert.rejects(()=>planReferenceMove(new Map([...moveFiles,['bad.tex',moveImage]]),'main.tex','\\input{chapters/a}','chapters/a.tex','chapters/b.tex',()=>true,makeMove),/UTF-8/);
+
+// Source diagnostics must locate logical lines in legacy CR and mixed-newline manuscripts.
+assert.deepEqual(lineRange('甲\r\n乙\r丙\n',2),[3,4]);
+assert.deepEqual(lineRange('甲\r\n乙\r丙\n',3),[5,6]);
+assert.deepEqual(lineRange('甲\r\n乙\r丙\n',4),[7,7]);
+assert.equal(lineRange('甲\r\n乙\r丙\n',5),null);
+assert.equal(safePath('章节/e\u0301.tex'),'章节/é.tex');
+assert.throws(()=>checkPaths(['章节/e\u0301.tex','章节/é.tex']));

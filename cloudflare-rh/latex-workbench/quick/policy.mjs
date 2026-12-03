@@ -1,7 +1,9 @@
 import {isProjectTextPath} from "./project-search.mjs";
 import {compilePathPlan} from './compile-root.mjs';
 export const LIMIT=64*1024*1024;
-export function pathOf(raw){const p=String(raw).normalize("NFC");if(p.length>240||p.startsWith("/")||p.includes("\\")||/[\x00-\x1f\x7f:]/.test(p)||p.split("/").some(x=>!x||x==="."||x===".."||/[. ]$/.test(x)||["__proto__","prototype","constructor"].includes(x.toLowerCase())||/^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(x)))throw Error("不安全的工程路径");return p}
+import {portableProjectPath} from './project-import.mjs';
+export {portableProjectPath as pathOf} from './project-import.mjs';
+const pathOf=portableProjectPath;
 export function validate(files,main){if(!Array.isArray(files)||files.length<1||files.length>512)throw Error("工程文件数须为1至512");let bytes=0;const seen=new Set();for(const f of files){const p=pathOf(f.path);if(p!==f.path||seen.has(p.toLowerCase())||!(f.content instanceof Uint8Array))throw Error("重复路径或无效文件");const key=p.toLowerCase();for(const other of seen)if(key.startsWith(other+"/")||other.startsWith(key+"/"))throw Error("文件与目录路径冲突");seen.add(key);bytes+=f.content.byteLength;if(bytes>LIMIT)throw Error("工程超过64 MiB")}if(!/\.tex$/i.test(main)||!files.some(x=>x.path===main))throw Error("请选择主 .tex 文件");return bytes}
 export function pdfOK(r){return r?.success===true&&r.exitCode===0&&r.pdf instanceof Uint8Array&&r.pdf.length>1000&&String.fromCharCode(...r.pdf.subarray(0,5))==="%PDF-"&&String.fromCharCode(...r.pdf.subarray(-2048)).trimEnd().endsWith("%%EOF")}
 
@@ -41,12 +43,7 @@ export function diagnostics(log,paths,passes=[]){
  }
  return out;
 }
-export function lineRange(source,line){
- const s=String(source);if(!Number.isSafeInteger(line)||line<1)return null;
- const breaks=/\r\n|\r|\n/g;let start=0;
- for(let n=1;n<line;n++){if(!breaks.exec(s))return null;start=breaks.lastIndex;}
- const next=breaks.exec(s);return [start,next?next.index:s.length];
-}
+export {lineRange} from './project-search.mjs';
 
 // 文件名必须是规范化相对路径；拒绝大小写碰撞和文件/目录前缀冲突。
 export function checkNewPath(raw,paths){

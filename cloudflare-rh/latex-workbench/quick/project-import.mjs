@@ -28,3 +28,6 @@ export function incomingPaths(list,folder,pathOf){
  const seen=new Set();
  return Array.from(list,file=>{const path=pathOf(file.name),key=path.toLowerCase();if(seen.has(key))throw Error('本次添加包含重复文件：'+path);seen.add(key);return {file,path}});
 }
+
+// Shared NFC relative-path policy for both workbenches, independent of project size limits.
+export function portableProjectPath(raw){const p=String(raw).normalize("NFC");if(p.length>240||p.startsWith("/")||p.includes("\\")||/[\x00-\x1f\x7f:]/.test(p)||p.split("/").some(x=>!x||x==="."||x===".."||/[. ]$/.test(x)||["__proto__","prototype","constructor"].includes(x.toLowerCase())||/^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(x)))throw Error("不安全的工程路径");return p}

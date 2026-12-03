@@ -1,7 +1,7 @@
 import {nativeMainPath,nativeGraphicsSources} from './latex-private-journal.js';
 // Local native-job handoff. SHA-256 binds content, not the identity of the producer.
 import {rewriteLiteralPaths} from './latex-project.js';
-import {inspectArchive,extractArchive,zipCrc32} from './latex-zip-safe.js';
+import {inspectArchive,extractArchive,zipCrc32} from '../latex-workbench/quick/zip-reader.mjs';
 const MiB=1024*1024,encoder=new TextEncoder();
 const engines=new Set(['pdflatex','xelatex','lualatex','latex-dvips']);
 const limits=new Map([['result.json',64*1024],['main.log',16*MiB],['build.log',16*MiB],['main.pdf',64*MiB],['main.synctex.gz',16*MiB],['auxiliary.zip',9*MiB],['dependencies.json',MiB]]);

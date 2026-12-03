@@ -1,10 +1,9 @@
 import {zipSync} from 'fflate';
-import {inspectArchive,extractArchive} from './latex-zip-safe.js';
+import {inspectArchive,extractArchive} from '../latex-workbench/quick/zip-reader.mjs';
+import {portableProjectPath} from '../latex-workbench/quick/project-import.mjs';
 export const MAX_MAIN=1024*1024, MAX_FILES=100, MAX_EXTRAS=20*1024*1024, MAX_ARCHIVE=22*1024*1024;
 export function safePath(value){
- const p=String(value).normalize('NFC');
- if(!p||p.length>240||p.startsWith('/')||/[\\:\x00-\x1f\x7f]/.test(p)||p.split('/').some(x=>!x||x==='.'||x==='..'||['__proto__','prototype','constructor'].includes(x.toLowerCase())||/[. ]$/.test(x)||/^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(x)))throw Error('项目路径无效：'+value);
- return p;
+ try{return portableProjectPath(value)}catch{throw Error('项目路径无效：'+value)}
 }
 export function checkPaths(paths){
  const seen=new Set();
@@ -43,11 +42,7 @@ export function rootProject(entries){
  return entries;
 }
 export {parseDiagnostics as diagnostics} from './latex-log.js';
-export function lineRange(source,line){
- if(!Number.isSafeInteger(line)||line<1)return null;
- let start=0;for(let n=1;n<line;n++){const i=source.indexOf('\n',start);if(i<0)return null;start=i+1}
- const end=source.indexOf('\n',start);return [start,end<0?source.length:end];
-}
+export {lineRange} from '../latex-workbench/quick/project-search.mjs';
 
 // Browser directory selection contains the top-level directory name. Keep or drop it explicitly.
 export function directoryEntries(list,{keepRoot=false,prefix=''}={}){

@@ -105,3 +105,11 @@ export function planProjectReplacement(files,rawQuery,rawReplacement){
   }
   return {changes,count:found.results.length};
 }
+
+// Original UTF-16 offsets; CRLF, lone CR and LF are each one logical newline.
+export function lineRange(source,line){
+ const s=String(source);if(!Number.isSafeInteger(line)||line<1)return null;
+ const breaks=/\r\n|\r|\n/g;let start=0;
+ for(let n=1;n<line;n++){if(!breaks.exec(s))return null;start=breaks.lastIndex;}
+ const next=breaks.exec(s);return [start,next?next.index:s.length];
+}

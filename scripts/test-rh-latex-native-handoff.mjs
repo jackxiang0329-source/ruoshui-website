@@ -601,7 +601,7 @@ console.log('Large native ZIP directory browsing and lazy verified text read pas
 
 
 const {stageNativeArchiveText,rebuildNativeArchive}=await import('../cloudflare-rh/src/latex-native-handoff.js');
-const {inspectArchive:inspectEditedZip,extractArchive:extractEditedZip}=await import('../cloudflare-rh/src/latex-zip-safe.js');
+const {inspectArchive:inspectEditedZip,extractArchive:extractEditedZip}=await import('../cloudflare-rh/latex-workbench/quick/zip-reader.mjs');
 const editEntries=[...largeEntries,['中文.tex',enc.encode('\uFEFF原文\r\n第二行\r\n')],['figures/binary.pdf',Uint8Array.from({length:2048},(_,i)=>i%256)],['rhmath-native-build.json',enc.encode('{"schema":1}')]];
 const getZipRows=b=>inspectEditedZip(b,{maxArchive:22*1024*1024,maxBytes:100*1024*1024,maxFiles:2048,pathOf:x=>x});
 for(const level of [0,6]){
