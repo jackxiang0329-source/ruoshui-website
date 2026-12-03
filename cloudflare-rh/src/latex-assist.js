@@ -160,7 +160,7 @@ export function projectResourceContext(source,cursor){
  if(to<source.length&&!/[\s},]/.test(source[to]))return null;
  return {command,kind:resourceCommands[command],prefix,from,to,existing:parts.slice(0,-1).map(x=>x.trim())};
 }
-export function projectResourceSuggestions(source,cursor,paths,catalog=[]){
+export function projectResourceSuggestions(source,cursor,paths,catalog=[],resources=null){
  const c=projectResourceContext(source,cursor);
  if(!c||!Array.isArray(paths))return [];
  const {kind,command,prefix,from,to,existing}=c,seen=new Map();
@@ -178,8 +178,20 @@ export function projectResourceSuggestions(source,cursor,paths,catalog=[]){
   const remove=['sty','cls','bst'].includes(kind)||['include','bibliography'].includes(command);
   add(remove?path.slice(0,-kind.length-1):path,'工程文件 · '+path,0);
  }
- if(kind==='cls')for(const name of ['article','report','book','letter','beamer','ctexart','ctexrep','ctexbook'])add(name,'常用文档类（未核验当前环境）',1);
- if(kind==='sty'&&Array.isArray(catalog))for(const p of catalog){
+ if(Array.isArray(resources)&&['sty','cls','bst'].includes(kind)){
+  // An ambiguous basename may resolve differently under actual kpathsea.
+  const grouped=new Map();
+  for(const row of resources){
+   if(!row?.name?.endsWith('.'+kind))continue;
+   const list=grouped.get(row.name)||[];list.push(row);grouped.set(row.name,list);
+  }
+  for(const [name,rows] of grouped){
+   if(rows.length!==1||rows[0].present!==true)continue;
+   add(name.slice(0,-kind.length-1),'发行树登记且可读 · '+rows[0].package+' r'+rows[0].revision+'（离线报告）',1);
+  }
+ }
+ if(kind==='cls'&&!Array.isArray(resources))for(const name of ['article','report','book','letter','beamer','ctexart','ctexrep','ctexbook'])add(name,'常用文档类（未核验当前环境）',1);
+ if(kind==='sty'&&!Array.isArray(resources)&&Array.isArray(catalog))for(const p of catalog){
   if(p?.category==='Package'&&typeof p.name==='string'&&/^[A-Za-z0-9][A-Za-z0-9_.+-]{0,127}$/.test(p.name))add(p.name,'目录包 ID（不保证同名 sty 或当前环境可用）',2);
  }
  return [...seen.values()].sort((a,b)=>a.rank-b.rank||(a.label<b.label?-1:a.label>b.label?1:0)).slice(0,30).map(({rank,...item})=>item);
