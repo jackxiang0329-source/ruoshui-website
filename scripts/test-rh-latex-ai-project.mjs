@@ -165,7 +165,7 @@ assert.throws(()=>parseVisualReview(vr,[1,5,9]));
 assert.throws(()=>parseVisualReview(JSON.stringify({pages:[{page:1,status:'ok',note:'a'},{page:1,status:'ok',note:'b'}]}),[1,5]));
 console.log('RHMath PDF visual sampling and report validation regression passed.');
 
-import {parseBookPlan,parseBookChapter,generateStagedBook} from '../cloudflare-rh/src/latex-ai-book.js';
+import {parseBookPlan,parseBookChapter,generateStagedBook,validateBookCheckpoint,bookInputFingerprint} from '../cloudflare-rh/src/latex-ai-book.js';
 const bookPlan={title:'数学讲义',root:'\\documentclass{ctexbook}\\begin{document}\\input{chapters/chapter-1.tex}\\input{chapters/chapter-2.tex}\\end{document}',chapters:[{title:'第一章',scope:'定义'},{title:'第二章',scope:'例题'}]};
 assert.equal(parseBookPlan(JSON.stringify(bookPlan)).chapters[1].path,'chapters/chapter-2.tex');
 assert.throws(()=>parseBookPlan(JSON.stringify({...bookPlan,root:bookPlan.root.replace('chapter-2','chapter-1')})));
@@ -187,3 +187,19 @@ assert.equal(polynomialLatex(['-1/2','3/4','-1']),'-x^{2}+\\frac{3}{4}x-\\frac{1
 for(const bad of ['sin(x)','1/x','x^-1','x^33','0^0','alert(1)','(x+1','1 2','x^2^2','1/0'])assert.throws(()=>parsePolynomial(bad));
 assert.throws(()=>calculateExact({op:'expand',expression:'x',coefficients:['0']}));
 console.log('RHMath restricted symbolic polynomial regression passed.');
+
+const bp=parseBookPlan(JSON.stringify(bookPlan));
+const savedChapter={path:'chapters/chapter-1.tex',content:'\\chapter{第一章}',summary:'定义'};
+const checkpoint={version:1,plan:bp,completed:[savedChapter]};
+assert.equal(validateBookCheckpoint(checkpoint).completed.length,1);
+assert.throws(()=>validateBookCheckpoint({...checkpoint,completed:[{...savedChapter,path:'chapters/chapter-2.tex'}]}));
+let resumeCalls=0,emitted=[];
+const resumed=await generateStagedBook({config:{},prompt:'写数学讲义',materials:[],images:[],checkpoint,onCheckpoint:c=>emitted.push(c.completed.length),request:async()=>{resumeCalls++;return JSON.stringify({path:'chapters/chapter-2.tex',content:'\\chapter{第二章}',summary:'例题'})}});
+assert.equal(resumeCalls,1);assert.deepEqual(emitted,[1,2]);assert.equal(resumed.entries.length,3);
+let interrupted=null,attempt=0;
+await assert.rejects(generateStagedBook({config:{},prompt:'写数学讲义',materials:[],images:[],onCheckpoint:c=>interrupted=c,request:async()=>{attempt++;if(attempt===1)return JSON.stringify(bookPlan);if(attempt===2)return JSON.stringify(savedChapter);throw Error('mock disconnect')}}));
+assert.equal(interrupted.completed.length,1);
+const fpInput={prompt:'任务',materials:[{path:'a.txt',content:'甲'}],images:[],existing:[]};
+assert.equal(await bookInputFingerprint(fpInput),await bookInputFingerprint(fpInput));
+assert.notEqual(await bookInputFingerprint(fpInput),await bookInputFingerprint({...fpInput,materials:[{path:'a.txt',content:'乙'}]}));
+console.log('RHMath in-session checkpoint and resume regression passed.');
