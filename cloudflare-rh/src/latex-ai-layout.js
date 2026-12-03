@@ -24,6 +24,19 @@ export function literalLayoutFindings(source,style='auto'){
    if(narrow){add('narrow-margin','显式纸面边距小于12mm，需核对目标版式。');break}
   }
  }
+ // Literal environment nesting only: advisory findings, not macro expansion.
+ const stack=[];let badLongtable=false;
+ for(const m of source.matchAll(/\\(begin|end)\s*\{([A-Za-z*]+)\}/g)){
+  const [,kind,env]=m;
+  if(kind==='begin'){
+   if(env==='longtable'&&(slide||stack.some(x=>['table','table*','figure','figure*','minipage','frame','multicols','multicols*'].includes(x))))badLongtable=true;
+   stack.push(env);
+  }else if(stack.at(-1)===env)stack.pop();
+ }
+ if(badLongtable)add('longtable-container','longtable 位于不可正常跨页的环境中；请改用可分页正文表格或按逻辑拆表。');
+ for(const m of source.matchAll(/\\scalebox\s*\{(\d+(?:\.\d+)?|\.\d+)\}\s*\{\s*(?:\$|\\\[|\\begin\s*\{(?:align\*?|aligned|equation\*?|tabular\*?|tabularx)\})/g)){
+  if(Number(m[1])<=0.6){add('content-extreme-scale','公式或表格被显式缩放至原大小的60%或以下，需核对可读性；优先断行或换列。');break}
+ }
  return out;
 }
 export function layoutLogReport(log){
