@@ -389,3 +389,19 @@ assert.equal(createTaskProgress('chat').rows.length,4);
 assert.equal(markTask(advanceTask(p6,'audit'),'review').status,'review');
 
 assert.equal(createDeliveryManifest({...deliveryInput,trace:null}).materials.attachmentCount,0);
+
+import {validateStoredBook,requireBookRevision} from '../cloudflare-rh/src/latex-ai-book-storage.js';
+
+const storedRow={version:1,revision:'12345678-1234-1234-1234-123456789abc',fingerprint:'a'.repeat(64),scopeHash:'b'.repeat(64),checkpoint,apiKey:'secret'};
+assert.equal(validateStoredBook(storedRow).checkpoint.completed.length,1);
+assert.equal(Object.hasOwn(validateStoredBook(storedRow),'apiKey'),false);
+assert.throws(()=>validateStoredBook({...storedRow,fingerprint:'bad'}));
+assert.throws(()=>validateStoredBook({...storedRow,checkpoint:{...checkpoint,completed:[{...savedChapter,path:'wrong.tex'}]}}));
+assert.throws(()=>requireBookRevision(storedRow,null));
+assert.doesNotThrow(()=>requireBookRevision(storedRow,storedRow.revision));
+assert.doesNotThrow(()=>requireBookRevision(null,null));
+
+let savedCount=0,continuedCalls=0;
+await generateStagedBook({config:{},prompt:'任务',materials:[],images:[],checkpoint,onCheckpoint:async c=>{await Promise.resolve();savedCount=c.completed.length},request:async()=>{assert.equal(savedCount,1);continuedCalls++;return JSON.stringify({path:'chapters/chapter-2.tex',content:'\\chapter{第二章}',summary:'例题'})}});
+assert.equal(continuedCalls,1);assert.equal(savedCount,2);
+await assert.rejects(generateStagedBook({config:{},prompt:'任务',materials:[],images:[],checkpoint,onCheckpoint:async()=>{throw Error('storage conflict')},request:async()=>{throw Error('must not send')}}),/storage conflict/);

@@ -53,14 +53,14 @@ export async function generateStagedBook({config,prompt,materials,images,existin
   saved={version:1,plan:parseBookPlan(await ask(BOOK_PLAN_PROMPT,prompt)),completed:[]};
  }
  const {plan}=saved,completed=saved.completed.slice();
- const emit=()=>{signal?.throwIfAborted();assertCurrent();onCheckpoint({version:1,plan,completed:completed.slice()})};
- emit();
+ const emit=async()=>{signal?.throwIfAborted();assertCurrent();await onCheckpoint({version:1,plan,completed:completed.slice()});signal?.throwIfAborted();assertCurrent()};
+ await emit();
  const files=[{path:'main.tex',content:plan.root},...completed.map(({path,content})=>({path,content}))],summaries=completed.map(({path,summary})=>({path,summary}));
  for(let i=completed.length;i<plan.chapters.length;i++){
   const ch=plan.chapters[i];
   onProgress('正在生成第 '+(i+1)+' / '+plan.chapters.length+' 章：'+ch.title);
   const chapter=parseBookChapter(await ask(BOOK_CHAPTER_PROMPT,JSON.stringify({request:prompt,title:plan.title,root:plan.root,outline:plan.chapters,target:ch,previousChapterSummaries:summaries})),ch.path);
-  files.push({path:chapter.path,content:chapter.content});summaries.push({path:chapter.path,summary:chapter.summary});completed.push(chapter);emit();
+  files.push({path:chapter.path,content:chapter.content});summaries.push({path:chapter.path,summary:chapter.summary});completed.push(chapter);await emit();
  }
  // Shared project parser enforces path, binary preservation and total size limits.
  const candidate=parseAiProject(JSON.stringify({main:'main.tex',files,summary:'分阶段生成 '+plan.chapters.length+' 章：'+plan.title}),{existing});

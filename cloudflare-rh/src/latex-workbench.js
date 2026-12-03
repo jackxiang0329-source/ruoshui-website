@@ -13,8 +13,15 @@ import {needsMathTools,runUnifiedMath} from './latex-ai-tools.js';
 import {CHAT_ORIGIN,RHMATH_ORIGIN,handoffNonce,readHandoffPacket} from '../../src/services/rhmathHandoff.mjs';
 let aiHandoffDraft=null;
 import {generateStagedBook,bookInputFingerprint} from './latex-ai-book.js';
-let aiBookCheckpoint=null;
-function clearAiBookCheckpoint(){aiBookCheckpoint=null;$('aiBookResumeInfo').textContent='暂无可恢复进度。';$('aiBookDiscard').disabled=true;}
+import {loadStoredBook,saveStoredBook,deleteStoredBook,bookScopeHash} from './latex-ai-book-storage.js';
+let aiBookCheckpoint=null,aiBookRevision=null,aiBookStorageBusy=false;
+function showBookCheckpoint(message=''){
+ const c=aiBookCheckpoint?.checkpoint;
+ $('aiBookResumeInfo').textContent=message||(c?'已保留 '+c.completed.length+' / '+c.plan.chapters.length+' 章。'+(aiBookRevision?'存在本机保存记录；刷新后点击载入进度。':'仅本页内存保留。'):'暂无已载入进度；可检查本机保存记录。');
+ $('aiBookDiscard').disabled=aiBookStorageBusy;
+ $('aiBookLoad').disabled=aiBookStorageBusy;
+}
+function clearAiBookCheckpoint(){aiBookCheckpoint=null;aiBookRevision=null;showBookCheckpoint()}
 let aiReplyRaw='',aiExactEvidence='',aiPreviousMode='',aiVisualFindings=null;
 import aiProviderPresets from '../../src/services/deviceApiPresets.json';
 import {isProjectTextPath} from '../latex-workbench/quick/project-search.mjs';
@@ -2298,7 +2305,7 @@ function resetAiModelContext(){
  $('aiScientificPlots').replaceChildren();
  $('aiPreflight').hidden=true;$('aiPreflight').textContent='';
  $('aiVisionReport').textContent='';
- clearAiBookCheckpoint();aiExactEvidence='';aiExperimentRecord=null;$('aiExactInclude').checked=false;$('aiExperimentInclude').checked=false;$('aiExactOutput').textContent='';$('aiSymbolicOutput').textContent='';$('aiSymbolicFormula').replaceChildren();$('aiExperimentOutput').textContent='';$('aiExperimentPreview').replaceChildren();showExactPlot([]);
+ showBookCheckpoint();aiExactEvidence='';aiExperimentRecord=null;$('aiExactInclude').checked=false;$('aiExperimentInclude').checked=false;$('aiExactOutput').textContent='';$('aiSymbolicOutput').textContent='';$('aiSymbolicFormula').replaceChildren();$('aiExperimentOutput').textContent='';$('aiExperimentPreview').replaceChildren();showExactPlot([]);
  aiPreviousMode='';
  $('aiConnection').textContent='尚未验证当前配置。';$('aiStreamPreview').hidden=true;$('aiStreamPreview').textContent='';
  aiAbort?.abort();aiHistory=[];aiScope='';$('aiTranscript').textContent='';$('aiTranscript').hidden=true;
@@ -2306,9 +2313,9 @@ function resetAiModelContext(){
  if(aiPending&&aiPending===pendingZip)clearZip();
 }
 for(const id of ['aiProtocol','aiEndpoint','aiModel','aiKey'])$(id).addEventListener('input',resetAiModelContext);
-for(const id of ['aiVisionHelper','aiVisionProtocol','aiVisionEndpoint','aiVisionModel','aiVisionKey'])$(id).addEventListener('input',()=>{aiAbort?.abort();$('aiVisionReport').textContent='';clearAiBookCheckpoint();if(aiPending&&aiPending===pendingZip)clearZip()});
+for(const id of ['aiVisionHelper','aiVisionProtocol','aiVisionEndpoint','aiVisionModel','aiVisionKey'])$(id).addEventListener('input',()=>{aiAbort?.abort();$('aiVisionReport').textContent='';showBookCheckpoint();if(aiPending&&aiPending===pendingZip)clearZip()});
 $('aiVisionProvider').onchange=()=>{
- aiAbort?.abort();$('aiVisionReport').textContent='';clearAiBookCheckpoint();if(aiPending&&aiPending===pendingZip)clearZip();
+ aiAbort?.abort();$('aiVisionReport').textContent='';showBookCheckpoint();if(aiPending&&aiPending===pendingZip)clearZip();
  const preset=aiProviderPresets[$('aiVisionProvider').value];
  if(!preset)return;
  $('aiVisionProtocol').value=preset.protocol;$('aiVisionEndpoint').value=preset.endpoint;$('aiVisionModel').value=preset.model||'';$('aiVisionKey').value='';
@@ -2470,11 +2477,31 @@ async function aiCompileWithRepair(config,trace=null){
  }catch(e){taskEnd(abort.signal.aborted?'cancelled':'failed','已停止；保留当前工程，请查看任务提示。');aiNotice(abort.signal.aborted?'已停止自动修复；已应用的修改可在工程历史中撤销。':'自动修复停止：'+(e?.message||String(e)))}
  finally{aiAbort=null;$('aiGenerate').disabled=false;$('aiCancel').disabled=true}
 }
-$('aiBookDiscard').onclick=()=>{if(!aiAbort)clearAiBookCheckpoint()};
-$('aiClear').onclick=()=>{aiTaskProgress=null;renderTaskProgress();$('aiScientificPlots').replaceChildren();$('aiPreflight').hidden=true;$('aiPreflight').textContent='';$('aiVisionKey').value='';$('aiVisionReport').textContent='';aiExperimentRecord=null;$('aiExperimentInclude').checked=false;$('aiExperimentFile').value='';$('aiExperimentOutput').textContent='';$('aiExperimentPreview').replaceChildren();clearChatHandoff();clearAiBookCheckpoint();aiPreviousMode='';$('aiRouteInfo').textContent='根据任务自动判断，也可手动选择。';aiAbort?.abort();aiHistory=[];aiScope='';$('aiKey').value='';$('aiPrompt').value='';$('aiMaterials').value='';$('aiStreamPreview').hidden=true;$('aiStreamPreview').textContent='';$('aiConnection').textContent='尚未验证当前配置。';aiExactEvidence='';$('aiExactInclude').checked=false;$('aiExactOutput').textContent='';$('aiSymbolicOutput').textContent='';$('aiSymbolicFormula').replaceChildren();showExactPlot([]);aiReplyRaw='';$('aiReply').replaceChildren();$('aiReplyArea').hidden=true;$('aiTranscript').textContent='';$('aiTranscript').hidden=true;if(aiPending&&aiPending===pendingZip)clearZip();aiPending=null;aiNotice('已清空本页 AI 对话和密钥。')};
+$('aiBookLoad').onclick=async()=>{
+ if(aiAbort||active||ioBusy||pendingZip||aiBookStorageBusy)return;
+ if(aiBookCheckpoint&&!confirm('用本机保存的分章记录替换当前内存进度？'))return;
+ aiBookStorageBusy=true;showBookCheckpoint('正在读取本机分章记录…');
+ try{
+  const row=await loadStoredBook();
+  if(!row){showBookCheckpoint('没有本机保存记录；当前内存进度未修改。');return}
+  aiBookCheckpoint={fingerprint:row.fingerprint,scopeHash:row.scopeHash,generation:null,checkpoint:row.checkpoint};
+  aiBookRevision=row.revision;$('aiStagedBook').checked=true;$('aiBookPersist').checked=true;$('aiMode').value='publish';$('aiUseCurrent').checked=false;
+  showBookCheckpoint();
+ }catch(e){showBookCheckpoint('读取本机进度失败：'+e.message)}
+ finally{aiBookStorageBusy=false;$('aiBookDiscard').disabled=false;$('aiBookLoad').disabled=false}
+};
+$('aiBookDiscard').onclick=async()=>{
+ if(aiAbort||active||ioBusy||pendingZip||aiBookStorageBusy)return;
+ if(!confirm('清除当前内存及本机保存的分章记录？已导入工程不受影响。'))return;
+ aiBookStorageBusy=true;showBookCheckpoint('正在清除本机进度…');
+ try{const row=await loadStoredBook();if(row)await deleteStoredBook(row.revision);clearAiBookCheckpoint()}
+ catch(e){showBookCheckpoint('未清除记录：'+e.message)}
+ finally{aiBookStorageBusy=false;$('aiBookDiscard').disabled=false;$('aiBookLoad').disabled=false}
+};
+$('aiClear').onclick=()=>{if(aiBookStorageBusy)return;if(aiAbort){aiAbort.abort();aiNotice('已请求停止当前任务；任务结束后可清空对话。');return}aiTaskProgress=null;renderTaskProgress();$('aiScientificPlots').replaceChildren();$('aiPreflight').hidden=true;$('aiPreflight').textContent='';$('aiVisionKey').value='';$('aiVisionReport').textContent='';aiExperimentRecord=null;$('aiExperimentInclude').checked=false;$('aiExperimentFile').value='';$('aiExperimentOutput').textContent='';$('aiExperimentPreview').replaceChildren();clearChatHandoff();clearAiBookCheckpoint();aiPreviousMode='';$('aiRouteInfo').textContent='根据任务自动判断，也可手动选择。';aiAbort?.abort();aiHistory=[];aiScope='';$('aiKey').value='';$('aiPrompt').value='';$('aiMaterials').value='';$('aiStreamPreview').hidden=true;$('aiStreamPreview').textContent='';$('aiConnection').textContent='尚未验证当前配置。';aiExactEvidence='';$('aiExactInclude').checked=false;$('aiExactOutput').textContent='';$('aiSymbolicOutput').textContent='';$('aiSymbolicFormula').replaceChildren();showExactPlot([]);aiReplyRaw='';$('aiReply').replaceChildren();$('aiReplyArea').hidden=true;$('aiTranscript').textContent='';$('aiTranscript').hidden=true;if(aiPending&&aiPending===pendingZip)clearZip();aiPending=null;aiNotice('已清空本页 AI 对话和密钥。')};
 $('aiCancel').onclick=()=>aiAbort?.abort();
 $('aiGenerate').onclick=async()=>{
- if(aiAbort||active||ioBusy||composingSource||composingChild){aiNotice('请先完成当前编译、导入或编辑。');return}
+ if(aiAbort||active||ioBusy||aiBookStorageBusy||composingSource||composingChild){aiNotice('请先完成当前编译、导入、存储或编辑。');return}
  if(pendingZip){aiNotice('请先确认或取消上一候选工程。');return}
  const endpoint=$('aiEndpoint').value,key=$('aiKey').value,model=$('aiModel').value,protocol=$('aiProtocol').value,selection=$('aiMode').value,rawPrompt=$('aiPrompt').value,style=$('aiStyle').value;
  const attachments=[...(aiHandoffDraft?[aiHandoffDraft]:[]),...Array.from($('aiMaterials').files||[])];
@@ -2483,6 +2510,7 @@ $('aiGenerate').onclick=async()=>{
  const mode=resolveAiMode(selection,rawPrompt,evidenceCount,{hasProject:useCurrent,previousMode:aiPreviousMode});
  const streamChat=mode==='chat'&&protocol==='openai'&&$('aiStreamChat').checked;
  const stagedBook=mode==='publish'&&$('aiStagedBook').checked;
+ const persistBook=stagedBook&&$('aiBookPersist').checked;
  const resumeBook=stagedBook&&!!aiBookCheckpoint;
  const exact=forceExact||(!stagedBook&&$('aiSmartCompute').checked&&needsMathTools(rawPrompt));
  const abort=new AbortController();aiAbort=abort;$('aiGenerate').disabled=true;$('aiCancel').disabled=false;
@@ -2498,6 +2526,7 @@ $('aiGenerate').onclick=async()=>{
   if(!key.trim()||!model.trim())throw Error('请填写接口、模型和 API Key。');
   if(useCurrent&&$('mode').value!=='tex')throw Error('修改当前工程仅支持 LaTeX 模式，请先转换为 TeX。');
   if(stagedBook&&useCurrent)throw Error('分阶段书稿模式仅用于新建工程；修改原稿请关闭该模式。');
+  if(persistBook&&(exact||casAuto||scienceAuto))throw Error('持久化分章暂不支持自动计算规划；请先完成独立计算并使用相同的手动记录。');
   if(resumeBook&&exact)throw Error('恢复分章时请关闭自动计算规划；其模型输出可能变化。若原任务依赖自动计算结果，请清除旧进度后重新生成。');
   if((casAuto||scienceAuto)&&(!privateOrigin||!casToken))throw Error('自动符号计算需要已启用的同源私有 SymPy 服务与令牌。');
   if(resumeBook&&(casAuto||scienceAuto))throw Error('恢复分章时请关闭自动符号计算，避免改变已校验的输入。');
@@ -2506,13 +2535,15 @@ $('aiGenerate').onclick=async()=>{
   const helperConfig={endpoint:$('aiVisionEndpoint').value,key:$('aiVisionKey').value,model:$('aiVisionModel').value,protocol:$('aiVisionProtocol').value};
   const attachmentPolicies=attachments.map(file=>routedVisionPolicy(aiAttachmentKind(file.name),visionPreference,capability,helperEnabled));
   const helperPotential=helperEnabled&&attachmentPolicies.some(p=>p!=='text');
+  if(persistBook&&helperPotential)throw Error('持久化分章请使用已转录的文字资料，避免视觉输出变化造成无法恢复。');
   const helperTarget=helperPotential?aiEndpoint(helperConfig.endpoint,helperConfig.protocol,helperConfig.model):null;
   if(helperPotential&&(!helperConfig.key.trim()||!helperConfig.model.trim()))throw Error('请填写独立视觉模型 ID 和 API Key。');
   if(resumeBook&&helperPotential)throw Error('恢复分章时独立视觉识别可能改变输入；请清除旧进度重新生成，或改用同一份已转录的文字资料。');
   const assertHelperCurrent=()=>{if(generation!==editGeneration||$('aiVisionHelper').checked!==helperEnabled||$('aiVisionEndpoint').value!==helperConfig.endpoint||$('aiVisionKey').value!==helperConfig.key||$('aiVisionModel').value!==helperConfig.model||$('aiVisionProtocol').value!==helperConfig.protocol||$('aiEndpoint').value!==endpoint||$('aiKey').value!==key||$('aiModel').value!==model||$('aiProtocol').value!==protocol)throw Error('识别期间工程或模型配置发生变化。')};
   $('aiRouteInfo').textContent=(selection==='auto'?'自动判断：':'手动选择：')+(mode==='publish'?'生成 / 修改文档与 PDF':'普通对话 / 数理问答')+'。';
-  if(!confirm('本次任务：'+(mode==='publish'?'文档出版':'普通对话')+'。将任务、对话上下文及选定资料发送到 '+new URL(target).origin+'？'+(helperPotential?' 图片与需要识别的PDF页将仅发送到独立视觉服务 '+new URL(helperTarget).origin+'（最多8张，一次额外API请求）；转录文字将发送到主模型，原图不发送给主模型。':attachmentPolicies.some(p=>p!=='text')?'根据识别设置可能发送 PDF 页面图像及图片。':'')+(mode==='publish'&&oneClick?' 本次授权还包括：候选工程验证后直接替换当前工程并编译，不再二次确认；请先导出重要原稿。':'')+(mode==='publish'&&autoRepair?' 确认导入并自动编译后，最多再发送两次当前文本工程及错误日志，可能产生额外 API 费用。':'')+(mode==='publish'&&visualReview?' 编译成功后向同一模型发送最多6页PDF图像进行视觉抽查（额外一次请求）。':'')+(stagedBook?(resumeBook?' 若资料与设置完全一致，将恢复已有分章进度；否则停止并要求明确清除旧进度。':' 分阶段生成最多7次模型请求（1次规划及2–6章），会重复发送选定资料，可能显著增加费用。仅全部章节验证后才生成候选。'):'')+(exact||casAuto||scienceAuto?' 将额外请求一次统一计算规划，最多8项；'+(exact?'本机精确计算已启用。':'')+(casAuto||scienceAuto?'最多4项计算参数将发送同源私有计算服务。':'')+'计算记录将返回主模型。':'')+(autoCsv&&attachments.some(f=>/\.csv$/i.test(f.name))?' CSV 将在本机自动统计，并发送计算记录；请求拟合且仅有两列完整数值时按列顺序计算，其他情况不猜测列关系。':'')+(experimentEvidence?' 将发送已选实验统计记录及拟合数据。':'')+(manualEvidence?' 将发送本机计算记录。':'')+' 请确认你有权传输这些资料。')){taskEnd('cancelled','未授权发送资料。');return}
+  if(!confirm('本次任务：'+(mode==='publish'?'文档出版':'普通对话')+'。将任务、对话上下文及选定资料发送到 '+new URL(target).origin+'？'+(helperPotential?' 图片与需要识别的PDF页将仅发送到独立视觉服务 '+new URL(helperTarget).origin+'（最多8张，一次额外API请求）；转录文字将发送到主模型，原图不发送给主模型。':attachmentPolicies.some(p=>p!=='text')?'根据识别设置可能发送 PDF 页面图像及图片。':'')+(mode==='publish'&&oneClick?' 本次授权还包括：候选工程验证后直接替换当前工程并编译，不再二次确认；请先导出重要原稿。':'')+(mode==='publish'&&autoRepair?' 确认导入并自动编译后，最多再发送两次当前文本工程及错误日志，可能产生额外 API 费用。':'')+(mode==='publish'&&visualReview?' 编译成功后向同一模型发送最多6页PDF图像进行视觉抽查（额外一次请求）。':'')+(stagedBook?(resumeBook?' 若资料与设置完全一致，将恢复已有分章进度；否则停止并要求明确清除旧进度。':' 分阶段生成最多7次模型请求（1次规划及2–6章），会重复发送选定资料，可能显著增加费用。仅全部章节验证后才生成候选。'):'')+(exact||casAuto||scienceAuto?' 将额外请求一次统一计算规划，最多8项；'+(exact?'本机精确计算已启用。':'')+(casAuto||scienceAuto?'最多4项计算参数将发送同源私有计算服务。':'')+'计算记录将返回主模型。':'')+(autoCsv&&attachments.some(f=>/\.csv$/i.test(f.name))?' CSV 将在本机自动统计，并发送计算记录；请求拟合且仅有两列完整数值时按列顺序计算，其他情况不猜测列关系。':'')+(experimentEvidence?' 将发送已选实验统计记录及拟合数据。':'')+(manualEvidence?' 将发送本机计算记录。':'')+(persistBook?' 本机数据库将保存模型生成的章节正文与校验摘要，可能含敏感内容；不另存密钥、原附件或聊天历史。记录保留到明确清除。':'')+' 请确认你有权传输这些资料。')){taskEnd('cancelled','未授权发送资料。');return}
   const generation=editGeneration,child=editing,main=useCurrent?mainName():null;
+  if(persistBook){const stored=await loadStoredBook();abort.signal.throwIfAborted();if((stored?.revision??null)!==aiBookRevision)throw Error('本机已有未载入或更新的分章进度，请先载入或清除，避免覆盖。')}
   taskStep('extract','本机提取及可选视觉转录');
   const materials=[],existing=[],images=[],autoCsvPlots=[],autoCsvReports=[];
   if(attachments.length>100)throw Error('参考附件数量超过 100 个。');
@@ -2600,13 +2631,13 @@ $('aiGenerate').onclick=async()=>{
   if(stagedBook){
    const assertCurrent=()=>{if(generation!==editGeneration||child!==editing||pendingZip||composingSource||composingChild||active||ioBusy||$('aiProtocol').value!==protocol||$('aiMode').value!==selection||$('aiEndpoint').value!==endpoint||$('aiKey').value!==key||$('aiModel').value!==model)throw Error('分阶段生成期间工程或模型配置已变化。')};
    const bookPrompt=aiPublicationRequest(prompt,style);
-   const fingerprint=await bookInputFingerprint({prompt:bookPrompt,materials,images,existing});abort.signal.throwIfAborted();assertCurrent();
-   if(aiBookCheckpoint&&(aiBookCheckpoint.fingerprint!==fingerprint||aiBookCheckpoint.scope!==scope||aiBookCheckpoint.generation!==generation))throw Error('现有分章进度属于不同资料、任务或工程版本；请先恢复原输入，或明确清除旧进度。');
+   const fingerprint=await bookInputFingerprint({prompt:bookPrompt,materials,images,existing}),scopeHash=await bookScopeHash(scope);abort.signal.throwIfAborted();assertCurrent();
+   if(aiBookCheckpoint&&(aiBookCheckpoint.fingerprint!==fingerprint||aiBookCheckpoint.scopeHash!==scopeHash||aiBookCheckpoint.generation!==null&&aiBookCheckpoint.generation!==generation))throw Error('现有分章进度属于不同资料、任务或工程版本；请先恢复原输入，或明确清除旧进度。');
    const checkpoint=aiBookCheckpoint?.checkpoint??null;
-   stagedCandidate=await generateStagedBook({config:{endpoint,key,model,protocol},prompt:bookPrompt,materials,images,existing,signal:abort.signal,assertCurrent,onProgress:message=>{aiNotice(message);taskStep('generate',message)},checkpoint,onCheckpoint:checkpoint=>{
-    aiBookCheckpoint={fingerprint,scope,generation,checkpoint};
-    $('aiBookResumeInfo').textContent='已保留 '+checkpoint.completed.length+' / '+checkpoint.plan.chapters.length+' 章；中断后可在本页以相同输入继续。刷新页面或切换模型将清除。';
-    $('aiBookDiscard').disabled=false;
+   stagedCandidate=await generateStagedBook({config:{endpoint,key,model,protocol},prompt:bookPrompt,materials,images,existing,signal:abort.signal,assertCurrent,onProgress:message=>{aiNotice(message);taskStep('generate',message)},checkpoint,onCheckpoint:async checkpoint=>{
+    aiBookCheckpoint={fingerprint,scopeHash,generation,checkpoint};
+    if(persistBook){try{aiBookRevision=await saveStoredBook({fingerprint,scopeHash,checkpoint},aiBookRevision)}catch(e){showBookCheckpoint('保存失败；最新章节仍在本页内存，旧持久化记录未覆盖：'+e.message);throw e}}
+    showBookCheckpoint();
    }});
 
   }else if(streamChat){
@@ -2625,7 +2656,7 @@ $('aiGenerate').onclick=async()=>{
   const preflight=preflightAiProject(candidate);showAiPreflight(preflight);
   if(preflight.blocked)throw Error('候选存在静态阻断项，未导入工程；请查看编译前检查报告。');
   clearZip();try{stageImport(candidate.entries,'AI 候选工程');$('zipMain').value=candidate.main;aiPending=pendingZip;aiCandidateMain=candidate.main;aiPendingTrace={...deliveryTrace,preflight};aiPendingGeneration=generation;aiRepairConfig=autoRepair||visualReview?{endpoint,key,model,protocol,repair:autoRepair,visualReview}:null;aiPreserveSettings=useCurrent;setBusy(false);$('aiApply').disabled=false}catch(e){clearZip();throw e}
-  if(stagedBook)clearAiBookCheckpoint();
+  if(stagedBook&&!persistBook)clearAiBookCheckpoint();
   aiPreviousMode='publish';
   const brief='候选主文件：'+candidate.main+'\n变更文件：'+candidate.changed.join('、')+'\n'+candidate.summary;
   aiHistory=[...aiHistory,{role:'user',content:prompt},{role:'assistant',content:brief}].slice(-4);
