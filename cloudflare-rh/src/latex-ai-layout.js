@@ -39,12 +39,13 @@ export function layoutLogReport(log){
 
 // A bounded, deterministic paragraph-linebreaking trial, not a general layout repair.
 // Never alter the mathematical body or silently replace the original PDF.
-export function paragraphLayoutTrial(identity,log){
- if(!identity||!(identity.files instanceof Map)||identity.files.size||typeof identity.doc!=='string'||!['xelatex','pdflatex'].includes(identity.engine))return null;
+export function paragraphLayoutTrial(identity,log){return paragraphTrial(identity,log,false)}
+function paragraphTrial(identity,log,project){
+ if(!identity||!(identity.files instanceof Map)||(!project&&identity.files.size)||typeof identity.doc!=='string'||!['xelatex','pdflatex'].includes(identity.engine))return null;
  const report=layoutLogReport(log);
  if(report.limited||!report.groups.h.count)return null;
  const source=identity.doc;
- if(source.length>500000||/\\(?:emergencystretch|sloppy|fussy|input|include|subfile|directlua|catcode|endlinechar)\b/.test(source))return null;
+ if(source.length>500000||/\\(?:emergencystretch|sloppy|fussy|directlua|catcode|endlinechar)\b/.test(source)||(!project&&/\\(?:input|include|subfile)\b/.test(source)))return null;
  if(!/^[ \t]*\\documentclass(?:\[[^\]\r\n]*\])?\{(?:article|report|book|ctexart|ctexrep|ctexbook)\}[ \t]*\r?$/m.test(source))return null;
  const starts=[...source.matchAll(/^[ \t]*\\begin\{document\}[ \t]*\r?$/gm)];
  if(starts.length!==1||!source.includes('\\end{document}'))return null;
@@ -64,4 +65,32 @@ export function compareLayoutTrial(beforeLog,afterLog,beforeAudit,afterAudit,bef
  if(!Array.isArray(beforeWarnings)||!Array.isArray(afterWarnings)||afterWarnings.some(w=>!beforeWarnings.includes(w)))return false;
  for(const k of ['h','v'])for(const field of ['count','maxPt','severe'])if(b.groups[k][field]>a.groups[k][field])return false;
  return b.groups.h.count<a.groups.h.count||b.groups.h.maxPt<a.groups.h.maxPt;
+}
+
+// Read the original immutable compile snapshot, never the current editor buffer.
+// Only small conventional chapter/bibliography/image projects are eligible.
+export async function prepareProjectLayoutTrial(identity,log,{signal,assertCurrent=()=>{},validatePaths=()=>{}}={}){
+ const guard=()=>{signal?.throwIfAborted();assertCurrent()};
+ guard();
+ const trial=paragraphTrial(identity,log,true);
+ if(!trial||identity.files.size>40||typeof identity.name!=='string'||!/^[\p{L}\p{N}_-]+\.tex$/u.test(identity.name))return null;
+ const allowed=/^[\p{L}\p{M}\p{N}_./-]+\.(?:tex|ltx|bib|png|jpe?g|pdf)$/iu;
+ const unsafe=/\\(?:emergencystretch|sloppy|fussy|directlua|catcode|endlinechar|write18|ShellEscape|openout|read|inputminted|includesvg)\b/;
+ if(unsafe.test(identity.doc))return null;
+ let size=0;const dependencies=[];
+ const paths=[identity.name,...identity.files.keys()];
+ if(paths.some(p=>typeof p!=='string'||!allowed.test(p)||p.split('/').some(s=>!s||s==='.'||s==='..')))return null;
+ validatePaths(paths);
+ for(const [path,file] of identity.files){
+  guard();if(!Number.isSafeInteger(file?.size)||file.size<0||file.size>8*1024*1024||size+file.size>12*1024*1024||typeof file.arrayBuffer!=='function')return null;
+  size+=file.size;const bytes=new Uint8Array(await file.arrayBuffer());guard();
+  if(bytes.length!==file.size)return null;
+  if(/\.(?:tex|ltx|bib)$/i.test(path)){
+   if(bytes.length>500000)return null;
+   let text;try{text=new TextDecoder('utf-8',{fatal:true}).decode(bytes)}catch{return null}
+   if(unsafe.test(text))return null;
+  }
+  dependencies.push([path,bytes]);
+ }
+ guard();return {...trial,dependencies,main:identity.name};
 }
