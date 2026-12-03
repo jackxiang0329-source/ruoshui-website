@@ -220,3 +220,30 @@ export function planBibKeyRename(sources,{oldKey,newKey}){
  if(verify.truncated||verify.unparsed||verify.entries.length!==scan.entries.length||verify.entries.some(row=>row.key===oldKey)||verify.entries.filter(row=>row.key===newKey).length!==1)throw Error('重命名后文献校验失败。');
  return {oldKey,newKey,definitionPath:definition.path,citations,changes};
 }
+
+// Read-only cross-file audit of observed literal keys. Unknown or incomplete
+// input suppresses absence-based categories; no result authorizes deletion.
+export function auditBibliography(sources,inventory,{skipped=0,filter='all'}={}){
+ if(!['all','missing','duplicate','unreferenced','resolved'].includes(filter)||!Number.isSafeInteger(skipped)||skipped<0)throw Error('无效文献审计参数。');
+ const scan=scanBibliography(sources),groups=new Map();
+ const group=key=>{if(!groups.has(key))groups.set(key,{key,definitions:0,citations:0,definition:null,citation:null});return groups.get(key)};
+ for(const row of scan.entries){
+  const g=group(row.key);g.definitions++;g.definition??={path:row.path,line:row.line,kind:'bib'};
+ }
+ for(const row of inventory.records){
+  const g=group(row.key);
+  if(row.kind==='bibitem'){g.definitions++;g.definition??={path:row.path,line:row.line,kind:'bibitem'}}
+  else{g.citations++;g.citation??={path:row.path,line:row.line,kind:'citation'}}
+ }
+ const incomplete=Boolean(skipped||scan.truncated||scan.unparsed||inventory.truncated||inventory.invalid);
+ const counts={missing:0,duplicate:0,unreferenced:0,resolved:0,unknown:0};
+ const rows=[];
+ for(const g of groups.values()){
+  const status=g.definitions>1?'duplicate':g.definitions===0?(incomplete?'unknown':'missing'):g.citations>0?'resolved':incomplete||inventory.wildcard?'unknown':'unreferenced';
+  counts[status]++;
+  if(filter==='all'||filter===status)rows.push({...g,status,location:g.citation&&status==='missing'?g.citation:g.definition??g.citation});
+ }
+ const rank={duplicate:0,missing:1,unreferenced:2,unknown:3,resolved:4};
+ rows.sort((a,b)=>rank[a.status]-rank[b.status]||(a.key<b.key?-1:a.key>b.key?1:0));
+ return {counts,keys:groups.size,bibEntries:scan.entries.length,texFiles:inventory.files,bibFiles:scan.files,incomplete,wildcard:inventory.wildcard,unparsed:scan.unparsed,invalid:inventory.invalid,skipped,matched:rows.length,results:rows.slice(0,200),resultsTruncated:rows.length>200};
+}
