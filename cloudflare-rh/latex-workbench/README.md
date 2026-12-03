@@ -914,3 +914,17 @@ print(subprocess.check_output(args, input=Path("result.zip").read_bytes(), timeo
 管理员可在原生容器使用 --compare-persistent --engine xelatex --timeout 180，stdin 仍是包含 baseline.zip 和 edited.zip 的实验归档。与仅复制 .aux 的 --compare-incremental 不同，本模式在同一次隔离任务中保留实际基线工作目录与 latexmk 的 .fdb_latexmk、.fls、PDF、辅助文件等生成状态，先核验原始输入，再用经过 ZIP 预检的暂存目录替换发生内容变化的既有 TeX 源文件，随后使用固定 latexmk 命令加 -g 强制至少重新评估编译规则，避免同尺寸、粗时间戳编辑被判定无变化。仅接受安全 ASCII 相对路径的 .tex 输入，不允许源文件增删、外来辅助状态、项目私有 TEXMF、链接或超限/非白名单生成文件。该窄实验不涵盖外部图片、文献、字体与特殊工具的工程。记录真实基线依赖数据库 SHA-256，检查前后原稿摘要，使用独立工作区冷编译修改稿，对照全文提取、选定辅助状态及 72 DPI 栅格证据，且要求修改后热编译至少有一次真实 TeX 运行；计时和节省轮次只作为观察值。实验不返回热编译 PDF，不跨任务持久化，不开放 HTTP/浏览器，不改变正常网络编译行为和隔离边界。
 
 本轮回读 native_resume.py blob a8b9a763b269cdfcb96f71b67dc5849b5635bf8f 和 test_native_resume.py blob 30370c26964b417a9deced56ad86b84e2a226143，复制到本机后 git hash-object 完全一致，py_compile 通过，4组 unittest 全部通过。实际本机 TeX Live 2025/dev/Debian XeLaTeX、latexmk 4.86，在 openin_any=p/openout_any=p、禁用 shell escape 下，对上一轮两份 synthetic book 基线/修改稿使用实际 resume_sources、inspect_tree 函数及独立驱动执行同目录基线、未改重跑、修改后强制重跑、独立冷编译。19页：基线1232ms/2轮、未改72ms/0轮、修改热510ms/1轮、修改冷726ms/2轮；8个最终辅助文件摘要、全文提取及 Ghostscript 72 DPI 栅格流摘要一致。1005页：基线5183ms/3轮、未改85ms/0轮、修改热1875ms/1轮、修改冷5298ms/3轮；102个最终辅助文件摘要、全文提取摘要 fc80b5278bf6ee0c7da0826d8fb76dbdcc041453aeb1c6860483aa41285ad580、栅格流摘要 c3301bf08f04a51c746ced56d9acf45d677f2a7e902663cdd053b90f808bde21 均一致，修改标记存在，前后输入哈希复核通过。此为本机一次测量，不是完整 native worker 实跑或真实2026环境；未证明任意工程的稳定加速，未完成全文数学与版面终审。2026 CI 增加六章及千页同目录实验的真实容器验收（不以耗时为门禁），未执行成功。最新原生验收 run 47021297455 job 143963375013 返回 failure、steps=null，浏览器和生产部署也未恢复。正式交付仅为 GitHub 代码。
+
+
+### 全发行版宏包运行文件巡检（管理员）
+
+在本目录使用已存在的、经过审查的原生镜像：
+
+```bash
+python3 native_distribution_audit.py --self-test
+python3 native_distribution_audit.py --image rhmath-native-2026 > distribution-audit.json
+```
+
+脚本先解析不可变镜像 ID、环境锁和本地安装目录，再对安装数据库内所有 category=Package 的独立包按名称排序，每批最多 32 包调用已有离线隔离审计。每批校验同一镜像、TeX Live 2026、TLPDB SHA-256、包名、修订号；保留已审计记录和失败批次的包名，不把失败批次计为通过。可通过 --batch-size 1–32 减少单批规模；现有单批 20000 个运行文件上限仍有效，单个超限包不能通过本工具审计。输出为管理员本地 JSON，进度写入 stderr；不安装、不修复、不联网、不改变生产配置。退出码 0 仅表示本次所有批次完成且已覆盖的 texmf-dist 登记运行文件存在并可读；2 表示不完整、缺失或无实际覆盖。otherRunfiles 和 packagesWithoutDistributionRunfiles 明确列出范围外计数，不能据 distributionPresencePassed 推断二进制、文档、源码、内容哈希、CTAN 全量或任意稿件编译已经通过。完整巡检可能需要大量短期容器启动；本版不提供断点恢复或自动部署。
+
+2026-12-03 本轮 Python 3.13.5 实际执行 py_compile 与 --self-test，四组 unittest 通过（分批、排序、范围外计数、超时、身份不一致、缺失文件、空覆盖、目录重复及批次限制）。本机测试源码 Git blob e2f0a2126473defd33a5c74b969b4e0722d47414 与远端回读一致。测试使用模拟审计回调，不是实际全发行版巡检。本机无 Docker，未运行真实 TeX Live 2026 镜像、完整浏览器或生产部署；不声称在线服务已具备全量宏包兼容性。
