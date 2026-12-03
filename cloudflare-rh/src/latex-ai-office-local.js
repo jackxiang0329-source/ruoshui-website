@@ -3,6 +3,7 @@
 import {zipSync,strToU8,unzipSync} from 'fflate';
 import {presentationParts} from './latex-ai-office-pptx.js';
 import {latexToOmml} from './latex-ai-office-math.js';
+import {expandResearchSheets} from './latex-ai-office-statistics.js';
 const W='http://schemas.openxmlformats.org/wordprocessingml/2006/main',M='http://schemas.openxmlformats.org/officeDocument/2006/math',S='http://schemas.openxmlformats.org/spreadsheetml/2006/main',R='http://schemas.openxmlformats.org/officeDocument/2006/relationships',P='http://schemas.openxmlformats.org/package/2006/relationships',C='http://schemas.openxmlformats.org/package/2006/content-types';
 const xml='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
 function shape(v,required,optional=[]){if(!v||typeof v!=='object'||Array.isArray(v)||required.some(k=>!Object.hasOwn(v,k))||Object.keys(v).some(k=>!required.includes(k)&&!optional.includes(k)))throw Error('Office 文稿字段无效。')}
@@ -80,7 +81,7 @@ function addExcelChart(files,over,sheet,id,width,values){
  return '<drawing r:id="rId1"/>';
 }
 function excel(spec){
- shape(spec,['sheets']);const sheets=arr(spec.sheets,1,6),seen=new Set(),files={},over=[['xl/workbook.xml','spreadsheetml.sheet.main'],['xl/styles.xml','spreadsheetml.styles']],links=[];
+ const sheets=arr(expandResearchSheets(spec),1,6),seen=new Set(),files={},over=[['xl/workbook.xml','spreadsheetml.sheet.main'],['xl/styles.xml','spreadsheetml.styles']],links=[];
  const col=i=>String.fromCharCode(65+i);
  let book='';
  for(const [index,sheet] of sheets.entries()){
