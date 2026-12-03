@@ -733,7 +733,8 @@ const layoutTrialSource='\\documentclass{article}\n\\begin{document}\n$x^2+1$\n\
 const layoutTrialIdentity={doc:layoutTrialSource,engine:'xelatex',files:new Map()};
 const layoutTrialBefore='Overfull \\hbox (12.5pt too wide) in paragraph at lines 3--4';
 const layoutTrialAfter='Overfull \\hbox (2.5pt too wide) in paragraph at lines 4--5';
-const layoutTrialAudit={totalPages:2,checkedPages:2,findings:[]};
+const layoutTrialFingerprint={algorithm:'sha256-pdf-text-nonwhitespace-v1',sha256:'ab'.repeat(32),characters:6,pages:2};
+const layoutTrialAudit={totalPages:2,checkedPages:2,findings:[],textFingerprint:layoutTrialFingerprint};
 const layoutTrialCandidate=paragraphLayoutTrial(layoutTrialIdentity,layoutTrialBefore);
 assert.equal(layoutTrialCandidate.source.replace('\\setlength{\\emergencystretch}{2em}\n',''),layoutTrialSource);
 assert.equal(layoutTrialCandidate.rule,'paragraph-emergency-stretch');
@@ -752,3 +753,32 @@ assert.equal(compareLayoutTrial(layoutTrialBefore,layoutTrialAfter,layoutTrialAu
 assert.equal(compareLayoutTrial(layoutTrialBefore,layoutTrialAfter+'\n[RHMath：中间日志已省略]',layoutTrialAudit,layoutTrialAudit),false);
 assert.deepEqual(createDeliveryManifest({...deliveryInput,layoutTrial:{status:'candidate-produced',secret:'private'}}).layoutTrial,{rule:'paragraph-emergency-stretch',status:'candidate-produced',applied:false,requiresReview:true});
 assert.equal(createDeliveryManifest({...deliveryInput,layoutTrial:{status:'unknown'}}).layoutTrial,null);
+
+/* 排版候选文本层保真及证据摘要：不因空白换行变化误判，拒绝缺字或部分抽查。 */
+import {createPdfTextFingerprint} from '../cloudflare-rh/src/latex-ai-pdf-audit.js';
+import {createLayoutCandidateManifest} from '../cloudflare-rh/src/latex-ai-delivery.js';
+const fpDigest=async bytes=>{const out=new Uint8Array(32);for(let i=0;i<bytes.length;i++)out[i%32]=(out[i%32]*31+bytes[i])%256;return out};
+const fpOf=async (pages,total=pages.length)=>{const fp=createPdfTextFingerprint({digest:fpDigest});for(const text of pages)fp.add(text);return fp.finish(total)};
+const fpA=await fpOf(['甲 x +',' y = 2']);
+const fpB=await fpOf(['甲x+ y',' =2']);
+assert.deepEqual(fpA,fpB);
+assert.notEqual((await fpOf(['甲 x +',' y = 3'])).sha256,fpA.sha256);
+assert.notEqual((await fpOf(['甲 y +',' x = 2'])).sha256,fpA.sha256);
+assert.equal(await fpOf(['甲',' ']),null);
+assert.equal(await fpOf(['甲\ufffd']),null);
+assert.equal(await fpOf(['甲'],2),null);
+assert.equal(await fpOf(['x'.repeat(2000001)]),null);
+assert.equal(await fpOf([],0),null);
+assert.equal(compareLayoutTrial(layoutTrialBefore,layoutTrialAfter,layoutTrialAudit,{...layoutTrialAudit,textFingerprint:null}),false);
+assert.equal(compareLayoutTrial(layoutTrialBefore,layoutTrialAfter,layoutTrialAudit,{...layoutTrialAudit,textFingerprint:{...layoutTrialFingerprint,sha256:'cd'.repeat(32)}}),false);
+assert.equal(compareLayoutTrial(layoutTrialBefore,layoutTrialAfter,layoutTrialAudit,{...layoutTrialAudit,textFingerprint:{...layoutTrialFingerprint,characters:5}}),false);
+assert.equal(compareLayoutTrial(layoutTrialBefore,layoutTrialAfter,layoutTrialAudit,{...layoutTrialAudit,textFingerprint:{...layoutTrialFingerprint,pages:1}}),false);
+const layoutEvidenceInput={rule:'paragraph-emergency-stretch',engine:'xelatex',baselinePdf:{path:'document.pdf',bytes:100,sha256:'01'.repeat(32)},baselineSource:{path:'baseline.tex',bytes:80,sha256:'02'.repeat(32)},candidatePdf:{path:'layout-candidate.pdf',bytes:110,sha256:'03'.repeat(32)},candidateSource:{path:'layout-candidate.tex',bytes:100,sha256:'04'.repeat(32)},beforeAudit:layoutTrialAudit,afterAudit:layoutTrialAudit};
+const layoutEvidence=createLayoutCandidateManifest(layoutEvidenceInput);
+assert.equal(layoutEvidence.applied,false);
+assert.equal(layoutEvidence.candidate.pdf.sha256,'03'.repeat(32));
+assert.equal(layoutEvidence.textComparison.sha256,layoutTrialFingerprint.sha256);
+assert.equal(layoutEvidence.verification.mathematicalCorrectness,'not-verified');
+assert.throws(()=>createLayoutCandidateManifest({...layoutEvidenceInput,afterAudit:{...layoutTrialAudit,textFingerprint:null}}));
+assert.throws(()=>createLayoutCandidateManifest({...layoutEvidenceInput,candidatePdf:{...layoutEvidenceInput.candidatePdf,path:'document.pdf'}}));
+assert.throws(()=>createLayoutCandidateManifest({...layoutEvidenceInput,candidateSource:{...layoutEvidenceInput.candidateSource,sha256:'wrong'}}));
