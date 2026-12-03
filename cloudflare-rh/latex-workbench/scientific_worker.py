@@ -13,6 +13,9 @@ def calculate(task):
         "least_squares": {"matrix", "rhs"},
         "polynomial_root": {"coefficients", "lower", "upper"},
         "sample_integral": {"x", "y"},
+        "linear_ode": {"a", "b", "y0", "start", "end", "samples"},
+        "quadratic_minimum": {"a", "b", "c", "lower", "upper"},
+        "descriptive_statistics": {"values"},
     }
     if not isinstance(task, dict) or task.get("op") not in fields:
         raise ValueError("unsupported operation")
@@ -70,6 +73,32 @@ def calculate(task):
         status = "computed" if info.converged else "unresolved"
         result = {"root": float(root), "residual": f(root), "converged": bool(info.converged)}
         scope += " One bracketed root only; not all roots. Coefficients in ascending order."
+    elif op == "linear_ode":
+        a, b, y0 = (scalar(task[k]) for k in ("a", "b", "y0"))
+        start, end = scalar(task["start"]), scalar(task["end"])
+        n = task["samples"]
+        duration = end - start
+        if type(n) is not int or not 2 <= n <= 41 or not 0 < duration <= 100 or max(abs(start), abs(end)) > 1000 or abs(a) * duration > 10 or max(abs(b), abs(y0)) > 1e6:
+            raise ValueError("ODE domain exceeds bounds")
+        ts = np.linspace(0, duration, n)
+        solution = integrate.solve_ivp(lambda t, y: a * y + b, (0, duration), [y0], t_eval=ts, rtol=1e-10, atol=1e-10)
+        if not solution.success or len(solution.t) != n:
+            raise ValueError("ODE integration incomplete")
+        result = {"times": (ts + start).tolist(), "values": solution.y[0].tolist(), "samples": n}
+        scope += " Scalar constant-coefficient initial value problem y'=a*y+b, y(start)=y0; sampled numerical solution."
+    elif op == "quadratic_minimum":
+        a, b, c = (scalar(task[k]) for k in ("a", "b", "c"))
+        lo, hi = scalar(task["lower"]), scalar(task["upper"])
+        if not 0 < a <= 1e6 or abs(b) > 1e6 or abs(c) > 1e6 or not lo < hi or max(abs(lo), abs(hi)) > 1000 or hi - lo < 1e-6:
+            raise ValueError("invalid convex quadratic bounds")
+        # Minimize the derivative-root equation on the interval; endpoints are exact candidates.
+        x = min(hi, max(lo, -b / (2 * a)))
+        result = {"x": x, "value": (a*x+b)*x+c, "location": "lower" if x == lo else "upper" if x == hi else "interior"}
+        scope += " Closed interval strictly convex quadratic; analytic stationary point clipped to the interval."
+    elif op == "descriptive_statistics":
+        values = vector(task["values"], 256, 2)
+        result = {"count": len(values), "mean": float(np.mean(values)), "median": float(np.median(values)), "sampleVariance": float(np.var(values, ddof=1)), "minimum": float(np.min(values)), "maximum": float(np.max(values))}
+        scope += " Descriptive sample statistics; sample variance uses n-1, no inferential claim."
     else:
         x, y = vector(task["x"], 256, 3), vector(task["y"], 256, 3)
         if len(x) != len(y) or not np.all(np.diff(x) > 0):
