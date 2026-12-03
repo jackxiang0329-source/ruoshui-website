@@ -1167,7 +1167,7 @@ function dropOrdinaryExact(message='默认近似定位。'){
 async function keepOrdinaryExact(jobId,expected,pdf,p,entries){
  // Generated Markdown, transformed sources and unsupported input modes do
  // not have a guaranteed editor-to-TeX line mapping.
- if(!pdf||!currentSync||expected.engine==='latex-dvips'||$('mode').value!=='latex'||p.doc!==$('source').value||!pdfFile||p.name!==mainName()||syncGeneration!==editGeneration)return false;
+ if(!pdf||!currentSync||expected.engine==='latex-dvips'||$('mode').value!=='tex'||p.doc!==$('source').value||!pdfFile||p.name!==mainName()||syncGeneration!==editGeneration)return false;
  const epoch=editGeneration,displayed=pdfFile;
  const paths=entries.filter(([path,data])=>textFile(path)&&data.length<=MAX_MAIN&&path.length<=512&&!/[^A-Za-z0-9_./-]/.test(path)&&path.split('/').every(part=>part&&part!=='.'&&part!=='..'&&!part.endsWith('.'))).map(([path])=>path);
  if(!paths.includes(expected.main)||paths.length>4096)return false;
