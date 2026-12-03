@@ -129,6 +129,83 @@ class ServiceTests(unittest.TestCase):
             self.server.quarantined = True
         self.assertEqual(self.request("cache-identity")[0], 409)
 
+    def test_ready_sync_query_exclusive_lifecycle(self):
+        query = {"main": "main.tex", "engine": "xelatex", "projectSha256": "c" * 64,
+                 "direction": "forward", "source": "main.tex", "line": 3}
+        def request(**headers):
+            return self.request("sync-query", json.dumps(query).encode(), **{"Content-Type": "application/json", **headers})
+        entered, leave = threading.Event(), threading.Event()
+        def worker(image, snapshot, received):
+            self.assertEqual(snapshot, BODY)
+            self.assertEqual(received, query)
+            entered.set()
+            if not leave.wait(3):
+                raise RuntimeError("fixture timed out")
+            return {"hits": [{"page": 1, "x": 20, "y": 30}]}
+        self.server.query_worker = worker
+        self.assertEqual(request(Authorization="Bearer wrong")[0], 403)
+        self.assertEqual(request()[0], 404)
+        self.assertEqual(self.request("submit")[0], 202)
+        self.assertTrue(self.started.wait(2))
+        self.assertEqual(request()[0], 409)
+        self.finish.set()
+        self.wait("ready")
+        self.assertEqual(request(**{"X-RHMath-Job": "b" * 32})[0], 404)
+        with self.server.lock:
+            expires = self.server.current.expires
+        responses = []
+        thread = threading.Thread(target=lambda: responses.append(request()))
+        thread.start()
+        try:
+            self.assertTrue(entered.wait(2))
+            self.assertEqual(request()[0], 409)
+            self.assertEqual(self.request("release")[0], 409)
+            self.assertEqual(self.request("submit")[0], 409)
+            self.assertEqual(self.request("result")[:2], (200, BODY))
+            with self.server.lock:
+                self.assertEqual(self.server.current.expires, expires)
+                self.server.current.expires = time.monotonic() - 1
+                self.server.prune()
+                self.assertIsNotNone(self.server.current)
+                self.server.current.expires = expires
+        finally:
+            leave.set()
+            thread.join(4)
+        self.assertEqual(responses[0][0], 200)
+        self.assertTrue(self.server.query_done.is_set())
+        with self.server.lock:
+            self.assertEqual(self.server.current.expires, expires)
+        self.assertEqual(self.request("release")[0], 200)
+        self.assertEqual(request()[0], 404)
+
+    def test_sync_query_rejects_bad_body_and_quarantines_cleanup_failure(self):
+        query = {"main": "main.tex", "engine": "xelatex", "projectSha256": "c" * 64,
+                 "direction": "reverse", "page": 1, "x": 1, "y": 1}
+        def request(body):
+            return self.request("sync-query", body, **{"Content-Type": "application/json"})
+        for bad in (b"{}", b'{"main":"a","main":"b"}', b"x" * 4097,
+                    json.dumps({**query, "page": True}).encode(),
+                    json.dumps({**query, "x": float("nan")}).encode(),
+                    json.dumps({**query, "source": "../secret"}).encode()):
+            self.assertEqual(request(bad)[0], 400)
+        self.assertEqual(self.request("submit")[0], 202)
+        self.finish.set()
+        self.wait("ready")
+        def unavailable(*args):
+            raise ValueError("private host detail")
+        self.server.query_worker = unavailable
+        code, raw, _ = request(json.dumps(query).encode())
+        self.assertEqual(code, 422)
+        self.assertNotIn(b"private host detail", raw)
+        self.assertTrue(self.server.query_done.is_set())
+        def failed_cleanup(*args):
+            raise CleanupFailed()
+        self.server.query_worker = failed_cleanup
+        self.assertEqual(request(json.dumps(query).encode())[0], 503)
+        self.assertTrue(self.server.quarantined)
+        self.assertEqual(self.request("release")[0], 200)
+        self.assertEqual(self.request("submit")[0], 503)
+
     def test_chunk_upload_lifecycle(self):
         digest = hashlib.sha256(BODY).hexdigest()
         meta = {"X-RHMath-Upload-Size": str(len(BODY)), "X-RHMath-Upload-Sha256": digest}
