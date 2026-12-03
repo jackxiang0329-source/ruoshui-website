@@ -17,6 +17,9 @@ await cp('cloudflare-rh/public/_headers',destination+'/_headers');
 await build({entryPoints:['cloudflare-rh/src/latex-workbench.js'],outfile:destination+'/static/latex/workbench.js',bundle:true,format:'esm',platform:'browser',target:'es2022',alias:{'blake3-wasm/browser.js':'./src/components/tools/siglumHash.ts'},external:['/static/pdf/pdf.mjs']});
 await build({entryPoints:['cloudflare-rh/src/latex-session.js'],outfile:destination+'/static/latex/session.js',bundle:true,format:'esm',platform:'browser',target:'es2022',alias:{'blake3-wasm/browser.js':'./src/components/tools/siglumHash.ts'}});
 await stageLatex(destination+'/static/latex');
+await mkdir(destination+'/static/latex/katex',{recursive:true});
+for(const name of ['katex.min.css','fonts'])await cp('node_modules/katex/dist/'+name,destination+'/static/latex/katex/'+name,{recursive:true});
+await cp('node_modules/katex/LICENSE',destination+'/static/latex/katex/LICENSE');
 await mkdir(destination+'/static/pdf',{recursive:true});
 for(const [from,to] of [['legacy/build/pdf.mjs','pdf.mjs'],['legacy/build/pdf.worker.min.mjs','pdf.worker.mjs'],...['cmaps','iccs','standard_fonts','wasm','LICENSE'].map(x=>[x,x])])await cp('node_modules/pdfjs-dist/'+from,destination+'/static/pdf/'+to,{recursive:true});
 

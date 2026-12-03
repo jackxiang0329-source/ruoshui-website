@@ -81,3 +81,15 @@ assert.match(aiPublicationRequest('制作简历','resume'),/不虚构/);
 assert.match(aiPublicationRequest('实验','physics'),/不确定度/);
 assert.match(aiPublicationRequest('演讲','slides'),/Beamer/);
 console.log('RHMath native protocols, generic conversation and publication style regression passed.');
+
+import {calculateExact,runExactPlan} from '../cloudflare-rh/src/latex-ai-exact.js';
+assert.equal(calculateExact({op:'rational',operator:'add',a:'1/3',b:'1/6'}).result,'1/2');
+assert.throws(()=>calculateExact({op:'rational',operator:'divide',a:'1',b:'0'}));
+assert.deepEqual(calculateExact({op:'differentiate',coefficients:['1','-2','3/4']}).result.coefficients,['-2','3/2']);
+assert.deepEqual(calculateExact({op:'integrate',coefficients:['1','-2','3/4']}).result.coefficients,['0','1','-1','1/4']);
+assert.equal(calculateExact({op:'evaluate',coefficients:['1','-2','3/4'],x:'2'}).result,'0');
+assert.equal(calculateExact({op:'determinant',matrix:[['0','2'],['3','4']]}).result,'-6');
+assert.equal(calculateExact({op:'determinant',matrix:[['1','2'],['2','4']]}).result,'0');
+assert.throws(()=>calculateExact({op:'evaluate',coefficients:['alert(1)'],x:'2'}));
+assert.throws(()=>runExactPlan('{"tasks":[1,2,3,4,5,6,7,8,9]}'));
+console.log('RHMath exact arithmetic regression passed.');
