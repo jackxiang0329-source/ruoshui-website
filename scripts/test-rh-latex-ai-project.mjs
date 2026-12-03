@@ -405,3 +405,17 @@ let savedCount=0,continuedCalls=0;
 await generateStagedBook({config:{},prompt:'任务',materials:[],images:[],checkpoint,onCheckpoint:async c=>{await Promise.resolve();savedCount=c.completed.length},request:async()=>{assert.equal(savedCount,1);continuedCalls++;return JSON.stringify({path:'chapters/chapter-2.tex',content:'\\chapter{第二章}',summary:'例题'})}});
 assert.equal(continuedCalls,1);assert.equal(savedCount,2);
 await assert.rejects(generateStagedBook({config:{},prompt:'任务',materials:[],images:[],checkpoint,onCheckpoint:async()=>{throw Error('storage conflict')},request:async()=>{throw Error('must not send')}}),/storage conflict/);
+
+import {taskPreset,describeTaskOptions} from '../cloudflare-rh/src/latex-ai-presets.js';
+
+assert.equal(taskPreset('chat').aiMode,'chat');
+assert.equal(taskPreset('pdf').aiOneClick,true);
+assert.equal(taskPreset('pdf').aiAutoRepair,true);
+assert.equal(taskPreset('pdf').aiUseCurrent,false);
+assert.equal(taskPreset('book').aiStagedBook,true);
+assert.equal(taskPreset('book').aiBookPersist,false);
+assert.equal(taskPreset('revise').aiUseCurrent,true);
+assert.equal(taskPreset('auto').aiUseLog,false);
+assert.equal(Object.hasOwn(taskPreset('auto'),'aiKey'),false);
+assert.throws(()=>taskPreset('unknown'));
+assert.equal(describeTaskOptions({...taskPreset('pdf'),aiScientificAuto:true}).includes('私有计算服务'),true);
