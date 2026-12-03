@@ -3,7 +3,7 @@ import {aiMessages,requestAiProject} from './latex-ai-project.js';
 import {calculateExact,EXACT_PLAN_PROMPT} from './latex-ai-exact.js';
 import {validateSymbolicTask,requestSymbolic,SYMBOLIC_PLAN_PROMPT,validateScientificTask,requestScientific,SCIENTIFIC_PLAN_PROMPT,verifyScientificResult} from './latex-ai-symbolic.js';
 import {validateProfessionalMathTask,computeProfessionalMath,PROFESSIONAL_MATH_PROMPT} from './latex-ai-professional.js';
-const mathIntent=/求导|微分|积分|极限|泰勒|级数|行列式|矩阵|方程组|解方程|因式分解|多项式|最值|函数图|精确计算|求根|特征值|奇异值|最小二乘|derivative|integral|determinant|eigenvalue|polynomial|linear system|求逆|逆矩阵|矩阵的秩|线性回归|数值积分|数值求解|拟合曲线|绘制曲面|奇异值分解|特征向量|polynomial root|least squares|numerical integration|singular value|plot function|plot surface/i;
+const mathIntent=/求导|微分|积分|极限|泰勒|级数|行列式|矩阵|方程组|解方程|因式分解|多项式|最值|函数图|精确计算|求根|特征值|奇异值|最小二乘|derivative|integral|determinant|eigenvalue|polynomial|linear system|求逆|逆矩阵|矩阵的秩|线性回归|数值积分|数值求解|拟合曲线|绘制曲面|奇异值分解|特征向量|polynomial root|least squares|numerical integration|singular value|plot function|plot surface|初值问题|常微分方程|二次函数|最小值|优化问题|描述统计|样本方差|样本均值|中位数|ordinary differential equation|initial value problem|quadratic minimum|descriptive statistics|sample variance/i;
 export function allowsSmartMath(prompt){
  return typeof prompt==='string'&&!/(?:不要|不用|无需|不必|禁止|别|不需要)\s*(?:调用|使用|进行)?\s*(?:工具|独立计算|计算工具|自动计算|符号计算|精确计算|解题|求解|计算)|(?:只|仅)(?:需|需要|要)?(?:排版|转录|抄录|转换格式|整理格式|保留原文)|(?:do not|don't|no need to)\s+(?:calculate|compute|solve|use tools)/i.test(prompt);
 }
