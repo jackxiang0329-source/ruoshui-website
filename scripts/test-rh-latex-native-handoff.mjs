@@ -28,6 +28,35 @@ const meta={...expected,schema:2,status:'compiled',exitCode:0,pdfBytes:pdf.lengt
 const result=(r=meta,p=pdf)=>[['result.json',enc.encode(JSON.stringify(r))],['main.log',enc.encode('Output written on main.pdf')],...(p?[['main.pdf',p]]:[])];
 assert.deepEqual(validateNativeResult(result(),expected).pdf,pdf);
 
+const {privateReadySyncQuery}=await import('../cloudflare-rh/src/latex-native-handoff.js');
+const readyExpected={...expected,pdfSha256:await hash(pdf),paths:['main.tex','chapter/one.tex']};
+const readyOrigin='https://latex.example.test',readyToken='t'.repeat(48),readyJob='a'.repeat(32);
+const readyForward={direction:'forward',source:'chapter/one.tex',line:3};
+const readyReverse={direction:'reverse',page:1,x:42,y:51};
+const readyReport={schema:1,scope:'native-synctex-cli-query',main:expected.main,engine:expected.engine,projectSha256:expected.projectSha256,pdfSha256:readyExpected.pdfSha256,direction:'forward',pages:2,hits:[{page:1,x:42,y:51}]};
+const readyFetch=report=>async(url,options)=>{
+ assert.equal(url,readyOrigin+'/rhmath-private-native/sync-query');
+ assert.equal(options.headers.Authorization,'Bearer '+readyToken);
+ assert.equal(options.headers['X-RHMath-Job'],readyJob);
+ assert.equal(options.credentials,'omit');
+ assert.equal(options.redirect,'error');
+ const req=JSON.parse(options.body);
+ assert.equal(req.projectSha256,expected.projectSha256);
+ assert.equal(req.direction,report.direction);
+ const text=JSON.stringify(report);
+ return new Response(text,{headers:{'Content-Type':'application/json','Content-Length':String(enc.encode(text).length)}});
+};
+const readyRequest=(report,query=readyForward)=>privateReadySyncQuery(readyOrigin,readyFetch(report),readyToken,readyJob,readyExpected,query);
+assert.deepEqual(await readyRequest(readyReport),{direction:'forward',pages:2,hits:readyReport.hits});
+assert.deepEqual(await readyRequest({...readyReport,direction:'reverse',hits:[{source:'chapter/one.tex',line:3}]},readyReverse),{direction:'reverse',pages:2,hits:[{source:'chapter/one.tex',line:3}]});
+for(const delta of [{pdfSha256:'f'.repeat(64)},{projectSha256:'f'.repeat(64)},{pages:0},{hits:[{page:3,x:42,y:51}]},{hits:[{page:1,x:-1,y:51}]},{hits:Array.from({length:257},()=>({page:1,x:42,y:51}))}]){
+ await assert.rejects(()=>readyRequest({...readyReport,...delta}),/原生定位/);
+}
+await assert.rejects(()=>readyRequest({...readyReport,direction:'reverse',hits:[{source:'../secret',line:1}]},readyReverse),/原生定位/);
+await assert.rejects(()=>readyRequest(readyReport,{direction:'forward',source:'other.tex',line:1}),/原生定位/);
+await assert.rejects(()=>readyRequest(readyReport,{direction:'reverse',page:1,x:NaN,y:1}),/原生定位/);
+await assert.rejects(()=>privateReadySyncQuery(readyOrigin,async()=>new Response(null,{status:404}),readyToken,readyJob,readyExpected,readyForward),/HTTP 404/);
+await assert.rejects(()=>privateReadySyncQuery(readyOrigin,async()=>new Response('{}',{headers:{'Content-Type':'application/json','Content-Length':'65537'}}),readyToken,readyJob,readyExpected,readyForward),/容量/);
 const automatic={schema:1,scope:'automatic-pdf-preflight',pdfSha256:await hash(pdf),status:'checked',pages:6,fontRecords:9,embeddedFonts:9,fontsWithoutExplicitUnicodeMap:3,embeddingPassed:true};
 const automaticEntries=(report,p=pdf)=>result({...meta,publicationPreflight:report},p);
 assert.deepEqual(validateNativeResult(automaticEntries(automatic),expected).publicationPreflight,automatic);
