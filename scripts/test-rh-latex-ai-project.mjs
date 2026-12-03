@@ -337,3 +337,15 @@ assert.equal(aiAttachmentKind('data.XLSX'),'xlsx');
 assert.equal(aiAttachmentKind('slides.PPTX'),'pptx');
 assert.equal(attachmentVisionPolicy('xlsx','auto','no'),'text');
 assert.equal(attachmentVisionPolicy('pptx','visual','yes'),'text');
+
+import {validateScientificTask} from '../cloudflare-rh/src/latex-ai-symbolic.js';
+const scientificTask={op:'eigenvalues',matrix:[[0,-1],[1,0]]};
+assert.equal(validateScientificTask(scientificTask),scientificTask);
+assert.throws(()=>validateScientificTask({op:'eigenvalues',matrix:[[1,2]]}));
+assert.throws(()=>validateScientificTask({op:'svd',matrix:[[1]],code:'no'}));
+assert.throws(()=>validateScientificTask({op:'sample_integral',x:[0,0,1],y:[0,1,2]}));
+const sciencePlan=JSON.stringify({tasks:[{tool:'scientific',task:scientificTask}]});
+assert.throws(()=>parseUnifiedPlan(sciencePlan,{exact:true}));
+assert.equal(parseUnifiedPlan(sciencePlan,{scientific:true}).length,1);
+const scienceReport=await runUnifiedMath({config:{},prompt:'特征值',scientific:true,privateConfig:{},request:async()=>sciencePlan,computeScientific:async({task})=>({engine:'SciPy',input:task,status:'computed',result:{eigenvalues:[[0,1],[0,-1]]}})});
+assert.equal(scienceReport.records[0].engine,'SciPy');

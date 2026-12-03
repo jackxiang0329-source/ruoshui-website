@@ -1075,3 +1075,8 @@ python3 native_distribution_audit.py --image rhmath-native-2026 > distribution-a
 ## 可选 SymPy 符号计算（私有可信操作者）
 
 复用 `native_service.py` 的同源 HTTPS 认证网关，不向公开 Pages 暴露计算服务。Linux 管理员在私有服务的专用虚拟环境中安装 `sympy==1.14.0`（BSD 许可，见 https://github.com/sympy/sympy），执行 `python test_symbolic_worker.py`，然后按原有私有原生服务启动方式增加 `--enable-symbolic`。页面使用现有私有服务令牌，可手动或经明确授权自动规划计算。仅发送计算 JSON，不传模型密钥或完整文档。工作进程限制 512 MiB 地址空间、8 秒 CPU、15 秒网关超时，每次最多一个符号任务。只解析白名单数学语法，不执行任意 Python；这不是面向公众的多租户沙箱。关闭开关或未安装依赖时仍保留原有本机精确计算。定义域、收敛性、数学证明正确性需要单独审核。自动规划最多4项，另消耗一次模型请求。
+
+
+## 可选 NumPy / SciPy 数值计算
+
+沿用 `--enable-symbolic` 私有可信操作者服务开关与令牌。另在专用虚拟环境安装 `numpy==2.3.5 scipy==1.17.0`，运行 `python test_scientific_worker.py` 后重启服务。计算端只接收有限数值矩阵、向量及区间，不接收可执行代码；限制单个进程 CPU 8 秒、地址空间 768 MiB、单线程 BLAS 和网关 15 秒超时，与 SymPy 共用并发锁。数值结果不是严格数学证明，采样积分没有认证误差界。公开 Pages 不自动获得这些依赖。

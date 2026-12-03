@@ -171,8 +171,8 @@ class Handler(BaseHTTPRequestHandler):
                 self.headers.get_all("Transfer-Encoding") is not None):
             return self.reply(403, {"error": "private authorization required"})
         action = self.path.removeprefix(PREFIX) if self.path.startswith(PREFIX) else ""
-        if action == "symbolic":
-            return self.symbolic()
+        if action in ("symbolic", "scientific"):
+            return self.symbolic(scientific=action == "scientific")
         if action == "cache-identity":
             if self.headers.get_all("Content-Length") not in (None, ["0"]):
                 return self.reply(400, {"error": "unexpected body"})
@@ -220,7 +220,7 @@ class Handler(BaseHTTPRequestHandler):
                 response = (200, job.result) if job.phase == "ready" else (409, {"status": job.phase})
         return self.reply(*response, mime="application/zip" if isinstance(response[1], bytes) else "application/json")
 
-    def symbolic(self):
+    def symbolic(self, scientific=False):
         s = self.server
         if not s.symbolic_enabled or s.stopping:
             return self.reply(503, {"error": "symbolic service disabled"})
@@ -233,15 +233,15 @@ class Handler(BaseHTTPRequestHandler):
             raw = self.rfile.read(int(length))
             if len(raw) != int(length):
                 return self.reply(408, {"error": "symbolic body interrupted"})
-            worker = Path(__file__).resolve().with_name("symbolic_worker.py")
+            worker = Path(__file__).resolve().with_name("scientific_worker.py" if scientific else "symbolic_worker.py")
             proc = subprocess.run([sys.executable, "-I", "-B", str(worker)], input=raw,
                                   stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                                   timeout=15, check=True, cwd="/",
-                                  env={"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8"})
+                                  env={"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8", "OPENBLAS_NUM_THREADS": "1", "OMP_NUM_THREADS": "1", "MKL_NUM_THREADS": "1"})
             if not 1 <= len(proc.stdout) <= 32768:
                 raise ValueError("invalid symbolic response")
             result = json.loads(proc.stdout)
-            if not isinstance(result, dict) or "error" in result or result.get("engine") != "SymPy":
+            if not isinstance(result, dict) or "error" in result or result.get("engine") != ("SciPy" if scientific else "SymPy"):
                 return self.reply(422, {"error": "symbolic computation unavailable"})
             return self.reply(200, proc.stdout)
         except (ValueError, OSError, subprocess.SubprocessError):
