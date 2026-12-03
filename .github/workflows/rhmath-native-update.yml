@@ -62,11 +62,12 @@ jobs:
       - name: Actual candidate compatibility acceptance
         run: |
           candidate="$(python3 -c 'import json; print(json.load(open("/tmp/rhmath-native-update.json"))["candidateImageId"])')"
-          mapfile -t selected < <(python3 -c 'import json; print("\n".join(json.load(open("/tmp/rhmath-native-update.json"))["requestedPackages"]))')
+          set -euo pipefail
+          selected="$(python3 -c 'import json; print("\n".join(json.load(open("/tmp/rhmath-native-update.json"))["requestedPackages"]))')"
           audit=()
-          for package in "${selected[@]}"; do
+          while IFS= read -r package; do
             if [[ -n "$package" ]]; then audit+=("--audit-package=$package"); fi
-          done
+          done <<< "$selected"
           python3 cloudflare-rh/latex-workbench/native_candidate.py --previous rhmath-native-update-baseline --candidate "$candidate" --run-matrix "${audit[@]}" > /tmp/rhmath-native-update-acceptance.json
       - name: Retain review reports (not deployable images)
         if: always()
