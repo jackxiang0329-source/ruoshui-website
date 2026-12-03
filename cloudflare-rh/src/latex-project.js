@@ -1,3 +1,4 @@
+import {opaqueBlockEnd} from '../latex-workbench/quick/project-search.mjs';
 import {zipSync} from 'fflate';
 import {inspectArchive,extractArchive} from '../latex-workbench/quick/zip-reader.mjs';
 import {portableProjectPath,folderPaths,wrapperRoot,unwrapRows,rankProjectMain,reservePath} from '../latex-workbench/quick/project-import.mjs';
@@ -118,10 +119,10 @@ export function rewriteLiteralPaths(source,from,to){
  const suffixless=new Set(['input','include','subfile','bibliography','bibliographystyle']);
  const stem=from.slice(0,-extension.length),newStem=to.slice(0,-extension.length);
  let out='',cursor=0,count=0;
- const pattern=/\\verb\*?([^A-Za-z\s])|\\begin[ \t]*\{(verbatim\*?|Verbatim|lstlisting|minted)\}|%[^\r\n]*|\\(input|include|subfile|includegraphics|addbibresource|bibliography|bibliographystyle)(?![A-Za-z@])(\*?[ \t]*(?:\[[^\[\]{}\r\n\\%]*\][ \t]*)?\{)([^{}\r\n\\%#]+)\}|\\[A-Za-z@]+|\\[^\r\n]/g;
+ const pattern=/\\verb\*?([^A-Za-z\s])|\\begin[ \t]*\{(verbatim\*?|Verbatim|lstlisting|minted|comment)\}|%[^\r\n]*|\\(input|include|subfile|includegraphics|addbibresource|bibliography|bibliographystyle)(?![A-Za-z@])(\*?[ \t]*(?:\[[^\[\]{}\r\n\\%]*\][ \t]*)?\{)([^{}\r\n\\%#]+)\}|\\[A-Za-z@]+|\\[^\r\n]/g;
  for(let match;(match=pattern.exec(source));){
   if(match[1]){const end=source.indexOf(match[1],pattern.lastIndex),line=source.slice(pattern.lastIndex).search(/[\r\n]/);pattern.lastIndex=end>=0&&(line<0||end<pattern.lastIndex+line)?end+1:line<0?source.length:pattern.lastIndex+line;continue}
-  if(match[2]){const end='\\end{'+match[2]+'}',at=source.indexOf(end,pattern.lastIndex);pattern.lastIndex=at<0?source.length:at+end.length;continue}
+  if(match[2]){pattern.lastIndex=opaqueBlockEnd(source,pattern.lastIndex,match[2]);continue}
   const command=match[3];if(!command||!allowed[command].includes(extension))continue;
   const parts=command==='bibliography'?match[5].split(','):[match[5]];
   const updated=parts.map(part=>{

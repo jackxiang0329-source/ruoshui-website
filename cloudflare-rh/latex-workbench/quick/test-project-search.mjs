@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import {isProjectTextPath,searchProject,planProjectReplacement,PROJECT_SEARCH_MAX_FILE_BYTES,PROJECT_SEARCH_MAX_TOTAL_BYTES,PROJECT_SEARCH_MAX_RESULTS} from "./project-search.mjs";
+import {opaqueBlockEnd,isProjectTextPath,searchProject,planProjectReplacement,PROJECT_SEARCH_MAX_FILE_BYTES,PROJECT_SEARCH_MAX_TOTAL_BYTES,PROJECT_SEARCH_MAX_RESULTS} from "./project-search.mjs";
 const enc = new TextEncoder();
 const bytes = text => enc.encode(text);
 
@@ -96,3 +96,10 @@ for(const path of ["font.otf","font.ttf","font.woff2","image.pdf","font.fd/image
 const fonts=new Map([["字体/中文.fd",bytes("第一行\r字体设置")],["font.otf",bytes("字体设置")],["refs.bbx",bytes("字体设置")]]);
 assert.deepEqual(searchProject(fonts,"","","字体设置").results.map(r=>r.path).sort(),["refs.bbx","字体/中文.fd"].sort());
 assert.equal(planProjectReplacement(fonts,"字体设置","字体定义").changes.has("font.otf"),false);
+
+
+for(const sep of ['\r','\r\n','\n']){
+ const src='\\begin{verbatim}'+sep+'example \\end{verbatim}'+sep+'\\end{verbatim}'+sep+'after';
+ assert.equal(src.slice(opaqueBlockEnd(src,'\\begin{verbatim}'.length,'verbatim')),'after');
+}
+assert.equal(opaqueBlockEnd('opening\nnot closed',7,'comment'),18);

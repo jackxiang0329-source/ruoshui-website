@@ -91,3 +91,10 @@ assert.equal(documentInfo('\\begin{verbatim}\r\\directlua{print(1)}\r\\end{verba
 assert.equal(documentInfo('\\verb|\\directlua{print(1)}|').lua,false);
 assert.deepEqual((await linkedEngineInfo('main.tex','\\input{章节/e\u0301}',new Map([['章节/é.tex',new Blob(['中文'])]]))).linked.map(x=>x.path),['章节/é.tex']);
 assert.deepEqual((await linkedEngineInfo('main.tex','\\RequirePackage{local.sty}',new Map([['local.sty.sty',new Blob(['\\directlua{wrong}'])]]))).linked,[]);
+
+
+const opaqueSample='\\begin{verbatim} example \\end{verbatim}\r\\directlua{print(1)}\r\n\\end{verbatim}\n\\input{章节/证明}';
+assert.equal(documentInfo(opaqueSample).lua,false);
+assert.deepEqual([...literalReferences(activeTex(opaqueSample))],[{command:'input',name:'章节/证明'}]);
+assert.equal(documentInfo('\\begin{comment}\n\\directlua{print(1)}\n\\end{comment}').lua,false);
+assert.equal(documentInfo('\\begin{verbatim}\nexample \\end{verbatim}\n\\directlua{print(1)}').lua,false);

@@ -137,3 +137,11 @@ assert.equal(chineseMove.source,'\\input{章节/é}');
 assert.equal(chineseMove.files.get('章节/é.tex'),moveChild);
 assert.equal(chineseMove.files.has('章节/e\u0301.tex'),false);
 assert.equal(chineseFiles.has('章节/证明.tex'),true);
+
+
+// Inline examples of a closing delimiter must never expose hidden references.
+const opaqueRename='\\begin{verbatim}\r\nexample \\end{verbatim} \\input{章节/证明}\r\\input{章节/证明}\n\\end{verbatim}\n\\input{章节/证明}';
+assert.deepEqual(rewriteLiteralPaths(opaqueRename,'章节/证明.tex','章节/新章.tex'),{text:opaqueRename.slice(0,opaqueRename.lastIndexOf('\\input'))+'\\input{章节/新章}',count:1});
+const commentedRename='\\begin{comment}\n\\input{章节/证明}\n\\end{comment}\n\\input{章节/证明}';
+assert.equal(rewriteLiteralPaths(commentedRename,'章节/证明.tex','章节/新章.tex').count,1);
+assert.equal(rewriteLiteralPaths('\\begin{verbatim}\n\\input{章节/证明}','章节/证明.tex','章节/新章.tex').count,0);

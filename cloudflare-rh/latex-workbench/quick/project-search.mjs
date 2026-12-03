@@ -114,11 +114,28 @@ export function lineRange(source,line){
  const next=breaks.exec(s);return [start,next?next.index:s.length];
 }
 
+// A verbatim/comment block is opaque until a standalone closing delimiter.
+// An example containing an embedded \end{...} must not expose subsequent code.
+export function opaqueEndLine(row,environment){
+ return row.trim()==='\\end{'+environment+'}';
+}
+export function opaqueBlockEnd(source,offset,environment){
+ const lines=/[^\r\n]*(?:\r\n|\r|\n|$)/g;
+ lines.lastIndex=offset;
+ // The opening line may contain literal examples; only later lines can close.
+ const opening=lines.exec(source);
+ if(!opening||!opening[0].length)return source.length;
+ for(let m;(m=lines.exec(source))&&m[0].length;){
+  if(opaqueEndLine(m[0],environment))return lines.lastIndex;
+ }
+ return source.length;
+}
+
 // Shared static TeX source scanning; no macro expansion or execution.
 export function visibleTex(source){
  let opaque='',out=[];
  for(const row of String(source).split(/\r\n|\r|\n/)){
-  if(opaque){if(row.trim()==='\\end{'+opaque+'}')opaque='';continue}
+  if(opaque){if(opaqueEndLine(row,opaque))opaque='';continue}
   let line='';
   for(let i=0;i<row.length;i++){
    const c=row[i];if(c==='%')break;
@@ -129,8 +146,8 @@ export function visibleTex(source){
    }
    line+=c;
   }
-  const env=line.replace(/\\\\/g,'  ').match(/\\begin\s*\{(verbatim\*?|Verbatim|lstlisting|minted)\}/);
-  if(env){out.push(line.slice(0,env.index));if(!line.includes('\\end{'+env[1]+'}'))opaque=env[1];continue}
+  const env=line.replace(/\\\\/g,'  ').match(/\\begin\s*\{(verbatim\*?|Verbatim|lstlisting|minted|comment)\}/);
+  if(env){out.push(line.slice(0,env.index));opaque=env[1];continue}
   out.push(line);
  }
  return out.join('\n');
