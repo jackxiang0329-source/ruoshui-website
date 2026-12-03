@@ -57,6 +57,14 @@ def perform(t, root):
     if not isinstance(t, dict):
         raise ValueError("invalid request")
     op = t.get("op")
+    if op == "office":
+        fields(t, "target", "spec")
+        target = t["target"]
+        if target not in ("docx", "xlsx", "pptx"):
+            raise ValueError("unsupported Office target")
+        worker = Path(__file__).resolve().with_name("office_worker.py")
+        data = run([sys.executable, "-I", "-B", str(worker), target], root, json.dumps(t["spec"], ensure_ascii=False, allow_nan=False).encode("utf-8"), timeout=45)
+        return artifact("Office", "document." + target, data, "Native editable Office package reopened by its generation library. Formula recalculation, mathematical correctness and visual compatibility are not verified.")
     if op == "pandoc":
         fields(t, "source", "target", "data")
         a, b = t["source"], t["target"]
