@@ -1081,6 +1081,8 @@ python3 native_distribution_audit.py --image rhmath-native-2026 > distribution-a
 
 沿用 `--enable-symbolic` 私有可信操作者服务开关与令牌。另在专用虚拟环境安装 `numpy==2.3.5 scipy==1.17.0`，运行 `python test_scientific_worker.py` 后重启服务。计算端只接收有限数值矩阵、向量及区间，不接收可执行代码；限制单个进程 CPU 8 秒、地址空间 768 MiB、单线程 BLAS 和网关 15 秒超时，与 SymPy 共用并发锁。数值结果不是严格数学证明，采样积分没有认证误差界。公开 Pages 不自动获得这些依赖。
 
+新增 `linear_ode`（一阶常系数标量初值问题，2–41个采样点，时间跨度≤100，指数增长尺度≤10）、`quadratic_minimum`（闭区间严格凸二次函数最小值）、`descriptive_statistics`（2–256个样本的均值、中位数、样本方差与极值）。浏览器分别使用解析解、驻点/端点公式和独立复算核对结果，不相容结果进入既有失败恢复机制；不增加核验所需的模型 API 请求。这里只支持上述有界任务，不支持任意微分方程、任意目标函数或统计推断。部署须更新私有服务工作进程并通过 `test_scientific_worker.py`，不能仅更新 Pages 前端。
+
 
 ## 可选 Matplotlib 科研绘图
 
