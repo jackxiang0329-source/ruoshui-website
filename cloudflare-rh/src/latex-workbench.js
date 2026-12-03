@@ -211,8 +211,8 @@ async function closeFileTab(path){
 function closeEdit(){projectHistory.breakGroup();clearReplacementUndo();idleCompile.cancel();composingChild=false;clearIndex();editing=null;$('dependencyEditor').hidden=true;$('dependencyText').value='';renderFileTabs();scheduleSave();editor?.refresh();if(historyCurrent){historyCurrent=captureHistoryState();updateHistoryControls()}}
 async function openDependency(path,line){
  if(ioBusy||active)return;
- if(editing===path){fileTabs.touch(path);renderFileTabs();$('dependencyEditor').closest('details').open=true;if(line)jump($('dependencyText'),line);else $('dependencyText').focus();return}
  if(composingSource||composingChild){status('请先完成中文输入。');return}
+ if(editing===path){fileTabs.touch(path);renderFileTabs();$('dependencyEditor').closest('details').open=true;if(line)jump($('dependencyText'),line);else $('dependencyText').focus();return}
  const f=files.get(path);
  if(!f||!textFile(path)||f.size>MAX_MAIN){status('仅支持编辑 1 MiB 内的 UTF-8 文本依赖。');return}
  const previous=editing,view=previous?captureChildView():null;
@@ -502,14 +502,14 @@ $('openMain').onchange=async e=>{const f=e.target.files?.[0];e.target.value='';i
 for(const id of ['extras','directory'])$(id).onchange=e=>{addFiles(e.target.files,id==='directory');e.target.value=''};
 $('clearFiles').onclick=()=>{if(!confirm('清除所有项目依赖？'))return;closeEdit();files.clear();drawFiles();invalidate()};
 $('newFile').onclick=()=>{try{if(editing)throw Error('请先保存或关闭当前子文件，再新建。');const path=safePath($('newPath').value.trim());if(!textFile(path))throw Error('请输入受支持的文本文件名，例如 sections/proof.tex。');const next=new Map(files);checkPaths([mainName(),...next.keys(),path]);next.set(path,new File([''],path.split('/').at(-1),{type:'text/plain'}));checkProject(next);files=next;$('newPath').value='';drawFiles();invalidate();openDependency(path)}catch(e){status(e.message)}};
-$('closeDependency').onclick=()=>{if(confirm('关闭子文件编辑？未保存修改会丢失。')){fileTabs.forgetView(editing);closeEdit()}};
+$('closeDependency').onclick=()=>{if(active||ioBusy||composingSource||composingChild)return;if(confirm('关闭子文件编辑？未保存修改会丢失。')){fileTabs.forgetView(editing);closeEdit()}};
 async function commitDependencyBuffer(){
  if(!editing)return false;
  const staged=await stageDependencyEdit(files,editing,$('dependencyText').value,checkProject);
  if(staged.changed){files=staged.files;drawFiles();invalidate()}
  return staged.changed;
 }
-$('saveDependency').onclick=async()=>{if(active||ioBusy)return;ioBusy=true;setBusy(true);try{if(!editing)throw Error('未选择子文件');const path=editing,view=captureChildView();const changed=await commitDependencyBuffer();rememberChildView(path,view);closeEdit();status(changed?'子文件已保存至当前工程。':'子文件内容未变，保留原始文件字节（含 BOM/CRLF）。')}catch(e){status(e.message)}finally{ioBusy=false;setBusy(false)}};
+$('saveDependency').onclick=async()=>{if(active||ioBusy)return;if(composingSource||composingChild){status('请先完成中文输入。');return}ioBusy=true;setBusy(true);try{if(!editing)throw Error('未选择子文件');const path=editing,view=captureChildView();const changed=await commitDependencyBuffer();rememberChildView(path,view);closeEdit();status(changed?'子文件已保存至当前工程。':'子文件内容未变，保留原始文件字节（含 BOM/CRLF）。')}catch(e){status(e.message)}finally{ioBusy=false;setBusy(false)}};
 function clearZip(){pendingZip=null;pendingProfile=null;$('zipProfileInfo').textContent='';$('restoreProfile').checked=false;$('profileRestoreRow').hidden=true;$('zipPicker').hidden=true;$('zipMain').replaceChildren();$('applyZip').disabled=true}
 $('discardZip').onclick=clearZip;
 function stageImport(entries,label){
