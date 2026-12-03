@@ -74,7 +74,8 @@ function scanBibliography(sources){
    if(!validKey(key)){issue(path,atLine,'无法识别字面文献键');continue}
    if(entries.length>=MAX_ENTRIES){truncated=true;break outer}
    const {fields,limited,editable,spans}=parseFields(text,comma+1,end);
-   entries.push({path,line:atLine,key,type,fields,metadataLimited:limited,editable,spans});
+   const keyStart=start+text.slice(start,comma).search(/\S/);
+   entries.push({path,line:atLine,key,type,fields,metadataLimited:limited,editable,spans,keyStart});
   }
  }
  return {files,entries,truncated,unparsed,issues};
@@ -85,7 +86,7 @@ export function bibliographyLibrary(sources,{query='',duplicatesOnly=false}={}){
  const counts=new Map();for(const row of entries)counts.set(row.key,(counts.get(row.key)||0)+1);
  const duplicateKeys=[...counts.values()].filter(n=>n>1).length;
  const matches=entries.filter(row=>(!duplicatesOnly||counts.get(row.key)>1)&&(!needle||[row.key,row.type,...Object.values(row.fields)].some(v=>v.toLowerCase().includes(needle))));
- return {files,entries:entries.length,duplicateKeys,matched:matches.length,results:matches.slice(0,MAX_RESULTS).map(({editable,spans,...row})=>({...row,duplicateCount:counts.get(row.key)})),truncated,resultsTruncated:matches.length>MAX_RESULTS,unparsed,issues};
+ return {files,entries:entries.length,duplicateKeys,matched:matches.length,results:matches.slice(0,MAX_RESULTS).map(({editable,spans,keyStart,...row})=>({...row,duplicateCount:counts.get(row.key)})),truncated,resultsTruncated:matches.length>MAX_RESULTS,unparsed,issues};
 }
 
 // Existing simple literal fields only. No key rename, field insertion, macro
@@ -145,4 +146,77 @@ export function planBibAppend(sources,{path,key,type,fields}){
  const verify=scanBibliography(next);
  if(verify.truncated||verify.unparsed||verify.entries.length!==scan.entries.length+1||verify.entries.filter(row=>row.path===path&&row.key===key&&row.type===type).length!==1)throw Error('追加后文献校验失败。');
  return {path,key,type,entry,source,created:!original};
+}
+
+// Restricted rename: every literal old-key occurrence within scanned text
+// must be accounted for. Even comments or unrelated text cause refusal.
+const renameKey=/^[A-Za-z0-9][A-Za-z0-9:._+-]{0,119}$/;
+const keyChar=c=>!!c&&/[A-Za-z0-9:._+-]/.test(c);
+function occurrences(text,key){
+ const hits=[];let i=0;
+ while((i=text.indexOf(key,i))!==-1){
+  if(!keyChar(text[i-1])&&!keyChar(text[i+key.length]))hits.push(i);
+  i+=key.length;
+  if(hits.length>500)throw Error('字面键出现超过 500 处。');
+ }
+ return hits;
+}
+function citationOffsets(text,oldKey){
+ const offsets=[];
+ // Match whole control sequences, escaped symbols, comments and known
+ // opaque environments. Never normalize line endings or reconstruct lists.
+ const tokens=/\\verb\*?([^A-Za-z\s])|\\begin[ \t]*\{(verbatim\*?|Verbatim|lstlisting|minted)\}|%[^\r\n]*|\\(cite|citep|citet|parencite|textcite|autocite|footcite|citeauthor|citeyear|citeyearpar|nocite)(?![A-Za-z@])(\*?[ \t]*(?:\[[^\[\]{}\\%\r\n]*\][ \t]*){0,2}\{)([^{}\\%#\r\n]{1,240})\}|\\[A-Za-z@]+|\\[^\r\n]/g;
+ for(let m;(m=tokens.exec(text));){
+  if(m[1]){
+   const nl=text.slice(tokens.lastIndex).search(/[\r\n]/),end=text.indexOf(m[1],tokens.lastIndex);
+   tokens.lastIndex=end>=0&&(nl<0||end<tokens.lastIndex+nl)?end+1:nl<0?text.length:tokens.lastIndex+nl;
+   continue;
+  }
+  if(m[2]){
+   // Only an explicit closing line ends the opaque environment.
+   const endPattern=new RegExp('(?:^|\\r\\n|\\r|\\n)[ \\t]*\\\\end\\{'+m[2].replace('*','\\*')+'\\}[ \\t]*(?=\\r|\\n|$)','g');
+   endPattern.lastIndex=tokens.lastIndex;
+   const end=endPattern.exec(text);tokens.lastIndex=end?endPattern.lastIndex:text.length;continue;
+  }
+  if(!m[3])continue;
+  const list=m[5],base=m.index+1+m[3].length+m[4].length;
+  let at=0;const parts=list.split(',');
+  if(parts.some(part=>!renameKey.test(part.trim())))continue;
+  for(const part of parts){
+   if(part.trim()===oldKey)offsets.push(base+at+part.search(/\S/));
+   at+=part.length+1;
+  }
+ }
+ return offsets;
+}
+export function planBibKeyRename(sources,{oldKey,newKey}){
+ if(typeof oldKey!=='string'||typeof newKey!=='string'||!renameKey.test(oldKey)||!renameKey.test(newKey)||oldKey.toLowerCase()===newKey.toLowerCase())throw Error('请输入不同的安全 ASCII 文献键（不支持仅改变大小写）。');
+ const seen=new Set();let total=0;
+ for(const [path,source] of sources){
+  if(typeof path!=='string'||typeof source!=='string'||seen.has(path))throw Error('工程文本身份不明确。');
+  seen.add(path);total+=source.length;
+  if(source.length>1024*1024||total>16*1024*1024)throw Error('工程文本扫描超过容量上限。');
+ }
+ const scan=scanBibliography(sources);
+ if(scan.truncated||scan.unparsed)throw Error('文献扫描不完整，拒绝重命名。');
+ const definitions=scan.entries.filter(row=>row.key.toLowerCase()===oldKey.toLowerCase());
+ if(definitions.length!==1||definitions[0].key!==oldKey)throw Error('原文献键不存在、大小写不一致或重复。');
+ if(scan.entries.some(row=>row.key.toLowerCase()===newKey.toLowerCase()))throw Error('新文献键已存在。');
+ const definition=definitions[0],changes=[];let citations=0;
+ for(const [path,source] of sources){
+  if(occurrences(source,newKey).length)throw Error('新键已有字面内容，拒绝重命名：'+path);
+  const allowed=path===definition.path?[definition.keyStart]:/\.(?:tex|ltx)$/i.test(path)?citationOffsets(source,oldKey):[];
+  const all=occurrences(source,oldKey);
+  if(all.length!==allowed.length||all.some((at,i)=>at!==allowed[i]))throw Error('存在未支持的旧键位置（含注释、字段或复杂命令）：'+path);
+  if(!allowed.length)continue;
+  let next=source;
+  for(const at of allowed.slice().reverse())next=next.slice(0,at)+newKey+next.slice(at+oldKey.length);
+  const count=path===definition.path?0:allowed.length;
+  citations+=count;if(citations>499)throw Error('引用超过 499 处，拒绝整次重命名。');
+  changes.push({path,source:next,citations:count});
+ }
+ const next=new Map(changes.map(x=>[x.path,x.source]));
+ const verify=scanBibliography(sources.map(([path,source])=>[path,next.get(path)??source]));
+ if(verify.truncated||verify.unparsed||verify.entries.length!==scan.entries.length||verify.entries.some(row=>row.key===oldKey)||verify.entries.filter(row=>row.key===newKey).length!==1)throw Error('重命名后文献校验失败。');
+ return {oldKey,newKey,definitionPath:definition.path,citations,changes};
 }
