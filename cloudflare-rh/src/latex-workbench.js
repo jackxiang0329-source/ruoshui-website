@@ -2,9 +2,10 @@ import {aiEndpoint,aiMessages,parseAiProject,requestAiProject,requestAiChatStrea
 import {readAiAttachment,aiAttachmentKind} from './latex-ai-attachments.js';
 import {routedVisionPolicy,transcribeVisionImages} from './latex-ai-vision.js';
 import {auditAiPdf,renderVisualReview,parseVisualReview,VISUAL_REVIEW_PROMPT} from './latex-ai-pdf-audit.js';
-import {calculateExact,runExactPlan,plotCoordinates,plotAssetName,analyzeExperimentCsv,autoAnalyzeExperimentCsv,experimentPlotCoordinates,EXACT_PLAN_PROMPT} from './latex-ai-exact.js';
+import {calculateExact,runExactPlan,plotCoordinates,plotAssetName,analyzeExperimentCsv,autoAnalyzeExperimentCsv,experimentPlotCoordinates} from './latex-ai-exact.js';
 import {renderAiReply} from './latex-ai-render.js';
-import {requestSymbolic,parseSymbolicPlan,SYMBOLIC_PLAN_PROMPT} from './latex-ai-symbolic.js';
+import {requestSymbolic} from './latex-ai-symbolic.js';
+import {needsMathTools,runUnifiedMath} from './latex-ai-tools.js';
 import {CHAT_ORIGIN,RHMATH_ORIGIN,handoffNonce,readHandoffPacket} from '../../src/services/rhmathHandoff.mjs';
 let aiHandoffDraft=null;
 import {generateStagedBook,bookInputFingerprint} from './latex-ai-book.js';
@@ -2423,12 +2424,13 @@ $('aiGenerate').onclick=async()=>{
  if(pendingZip){aiNotice('请先确认或取消上一候选工程。');return}
  const endpoint=$('aiEndpoint').value,key=$('aiKey').value,model=$('aiModel').value,protocol=$('aiProtocol').value,selection=$('aiMode').value,rawPrompt=$('aiPrompt').value,style=$('aiStyle').value;
  const attachments=[...(aiHandoffDraft?[aiHandoffDraft]:[]),...Array.from($('aiMaterials').files||[])];
- const useCurrent=$('aiUseCurrent').checked,useLog=$('aiUseLog').checked,visionPreference=$('aiVisionMode').value,capability=$('aiVisionCapability').value,autoRepair=$('aiAutoRepair').checked,visualReview=$('aiAutoVisualReview').checked&&capability!=='no',oneClick=$('aiOneClick').checked,exact=$('aiExactAuto').checked,casAuto=$('aiSymbolicAuto').checked,casToken=$('privateNativeToken').value.trim(),manualEvidence=$('aiExactInclude').checked?aiExactEvidence:'',experimentEvidence=$('aiExperimentInclude').checked?aiExperimentRecord:null;
+ const useCurrent=$('aiUseCurrent').checked,useLog=$('aiUseLog').checked,visionPreference=$('aiVisionMode').value,capability=$('aiVisionCapability').value,autoRepair=$('aiAutoRepair').checked,visualReview=$('aiAutoVisualReview').checked&&capability!=='no',oneClick=$('aiOneClick').checked,forceExact=$('aiExactAuto').checked,casAuto=$('aiSymbolicAuto').checked,casToken=$('privateNativeToken').value.trim(),manualEvidence=$('aiExactInclude').checked?aiExactEvidence:'',experimentEvidence=$('aiExperimentInclude').checked?aiExperimentRecord:null;
  const evidenceCount=attachments.length+(experimentEvidence?1:0)+(manualEvidence?1:0);
  const mode=resolveAiMode(selection,rawPrompt,evidenceCount,{hasProject:useCurrent,previousMode:aiPreviousMode});
  const streamChat=mode==='chat'&&protocol==='openai'&&$('aiStreamChat').checked;
  const stagedBook=mode==='publish'&&$('aiStagedBook').checked;
  const resumeBook=stagedBook&&!!aiBookCheckpoint;
+ const exact=forceExact||(!stagedBook&&$('aiSmartCompute').checked&&needsMathTools(rawPrompt));
  const abort=new AbortController();aiAbort=abort;$('aiGenerate').disabled=true;$('aiCancel').disabled=false;
  const timer=setTimeout(()=>abort.abort(),stagedBook?720000:180000);
  let authorizedCandidate=null;
@@ -2453,7 +2455,7 @@ $('aiGenerate').onclick=async()=>{
   if(resumeBook&&helperPotential)throw Error('恢复分章时独立视觉识别可能改变输入；请清除旧进度重新生成，或改用同一份已转录的文字资料。');
   const assertHelperCurrent=()=>{if(generation!==editGeneration||$('aiVisionHelper').checked!==helperEnabled||$('aiVisionEndpoint').value!==helperConfig.endpoint||$('aiVisionKey').value!==helperConfig.key||$('aiVisionModel').value!==helperConfig.model||$('aiVisionProtocol').value!==helperConfig.protocol||$('aiEndpoint').value!==endpoint||$('aiKey').value!==key||$('aiModel').value!==model||$('aiProtocol').value!==protocol)throw Error('识别期间工程或模型配置发生变化。')};
   $('aiRouteInfo').textContent=(selection==='auto'?'自动判断：':'手动选择：')+(mode==='publish'?'生成 / 修改文档与 PDF':'普通对话 / 数理问答')+'。';
-  if(!confirm('本次任务：'+(mode==='publish'?'文档出版':'普通对话')+'。将任务、对话上下文及选定资料发送到 '+new URL(target).origin+'？'+(helperPotential?' 图片与需要识别的PDF页将仅发送到独立视觉服务 '+new URL(helperTarget).origin+'（最多8张，一次额外API请求）；转录文字将发送到主模型，原图不发送给主模型。':attachmentPolicies.some(p=>p!=='text')?'根据识别设置可能发送 PDF 页面图像及图片。':'')+(mode==='publish'&&oneClick?' 本次授权还包括：候选工程验证后直接替换当前工程并编译，不再二次确认；请先导出重要原稿。':'')+(mode==='publish'&&autoRepair?' 确认导入并自动编译后，最多再发送两次当前文本工程及错误日志，可能产生额外 API 费用。':'')+(mode==='publish'&&visualReview?' 编译成功后向同一模型发送最多6页PDF图像进行视觉抽查（额外一次请求）。':'')+(stagedBook?(resumeBook?' 若资料与设置完全一致，将恢复已有分章进度；否则停止并要求明确清除旧进度。':' 分阶段生成最多7次模型请求（1次规划及2–6章），会重复发送选定资料，可能显著增加费用。仅全部章节验证后才生成候选。'):'')+(casAuto?' 自动符号计算会额外请求一次模型规划，并把最多4项表达式发送给同源私有 SymPy 服务；计算结果返回模型。':'')+(exact?' 将额外请求一次计算规划，本机运算并发送结果。':'')+(autoCsv&&attachments.some(f=>/\.csv$/i.test(f.name))?' CSV 将在本机自动统计，并发送计算记录；请求拟合且仅有两列完整数值时按列顺序计算，其他情况不猜测列关系。':'')+(experimentEvidence?' 将发送已选实验统计记录及拟合数据。':'')+(manualEvidence?' 将发送本机计算记录。':'')+' 请确认你有权传输这些资料。'))return;
+  if(!confirm('本次任务：'+(mode==='publish'?'文档出版':'普通对话')+'。将任务、对话上下文及选定资料发送到 '+new URL(target).origin+'？'+(helperPotential?' 图片与需要识别的PDF页将仅发送到独立视觉服务 '+new URL(helperTarget).origin+'（最多8张，一次额外API请求）；转录文字将发送到主模型，原图不发送给主模型。':attachmentPolicies.some(p=>p!=='text')?'根据识别设置可能发送 PDF 页面图像及图片。':'')+(mode==='publish'&&oneClick?' 本次授权还包括：候选工程验证后直接替换当前工程并编译，不再二次确认；请先导出重要原稿。':'')+(mode==='publish'&&autoRepair?' 确认导入并自动编译后，最多再发送两次当前文本工程及错误日志，可能产生额外 API 费用。':'')+(mode==='publish'&&visualReview?' 编译成功后向同一模型发送最多6页PDF图像进行视觉抽查（额外一次请求）。':'')+(stagedBook?(resumeBook?' 若资料与设置完全一致，将恢复已有分章进度；否则停止并要求明确清除旧进度。':' 分阶段生成最多7次模型请求（1次规划及2–6章），会重复发送选定资料，可能显著增加费用。仅全部章节验证后才生成候选。'):'')+(exact||casAuto?' 将额外请求一次统一计算规划，最多8项；'+(exact?'本机精确计算已启用。':'')+(casAuto?'最多4项表达式将发送同源私有 SymPy 服务。':'')+'计算记录将返回主模型。':'')+(autoCsv&&attachments.some(f=>/\.csv$/i.test(f.name))?' CSV 将在本机自动统计，并发送计算记录；请求拟合且仅有两列完整数值时按列顺序计算，其他情况不猜测列关系。':'')+(experimentEvidence?' 将发送已选实验统计记录及拟合数据。':'')+(manualEvidence?' 将发送本机计算记录。':'')+' 请确认你有权传输这些资料。'))return;
   const generation=editGeneration,child=editing,main=useCurrent?mainName():null;
   const materials=[],existing=[],images=[],autoCsvPlots=[],autoCsvReports=[];
   if(attachments.length>100)throw Error('参考附件数量超过 100 个。');
@@ -2491,32 +2493,18 @@ $('aiGenerate').onclick=async()=>{
    images.length=0;
   }
   if(autoCsvReports.length)$('aiExperimentOutput').textContent=JSON.stringify(autoCsvReports,null,2);
-  if(casAuto){
-   abort.signal.throwIfAborted();
-   if($('aiProtocol').value!==protocol||$('aiEndpoint').value!==endpoint||$('aiKey').value!==key||$('aiModel').value!==model||$('privateNativeToken').value.trim()!==casToken||generation!==editGeneration)throw Error('配置或工程已变化。');
-   aiNotice('正在规划独立 SymPy 符号计算…');
-   const plan=aiMessages(prompt,materials,[],images,'chat');plan[0]={role:'system',content:SYMBOLIC_PLAN_PROMPT};
-   const tasks=parseSymbolicPlan(await requestAiProject({endpoint,key,model,protocol,messages:plan,signal:abort.signal}));
-   const records=[];
-   for(const task of tasks){
-    abort.signal.throwIfAborted();if($('privateNativeToken').value.trim()!==casToken||generation!==editGeneration)throw Error('私有令牌或工程已变化。');
-    const result=await requestSymbolic({origin:privateOrigin,token:casToken,task,signal:abort.signal});records.push(result);
-   }
-   if(records.length)add('私有 SymPy 计算记录（仅核验指定表达式）',JSON.stringify(records));
-   $('aiSymbolicOutput').textContent=records.length?JSON.stringify(records,null,2):'没有需要独立符号计算的任务。';
-   $('aiSymbolicFormula').replaceChildren();
-  }
   const plotRecords=[...autoCsvPlots];
   if(experimentEvidence){add('本机实验统计记录（仅依据完整数值列）',JSON.stringify(experimentEvidence));if(experimentEvidence.result.regression)plotRecords.push({input:experimentEvidence.input,result:experimentEvidence.result.regression})}
   if(manualEvidence){add('用户选择的本机计算记录',manualEvidence);plotRecords.push(JSON.parse(manualEvidence))}
-  if(exact){
-   abort.signal.throwIfAborted();if(generation!==editGeneration||$('aiProtocol').value!==protocol||$('aiEndpoint').value!==endpoint||$('aiKey').value!==key||$('aiModel').value!==model)throw Error('配置或工程已变化。');
-   aiNotice('正在请求精确计算规划（额外一次模型调用）…');
-   const plan=aiMessages(prompt,materials,[],images,'chat');plan[0]={role:'system',content:EXACT_PLAN_PROMPT};
-   const raw=await requestAiProject({endpoint,key,model,protocol,messages:plan,signal:abort.signal});abort.signal.throwIfAborted();
-   const results=runExactPlan(raw);
-   if(results.length){add('本机精确计算记录（仅核验所列输入）',JSON.stringify(results));plotRecords.push(...results)}
-   $('aiExactOutput').textContent=results.length?JSON.stringify(results,null,2):'未提出受支持的精确计算任务。';showExactPlot(results);
+  if(exact||casAuto){
+   const assertMathCurrent=()=>{if(generation!==editGeneration||child!==editing||pendingZip||active||ioBusy||$('aiProtocol').value!==protocol||$('aiEndpoint').value!==endpoint||$('aiKey').value!==key||$('aiModel').value!==model||$('aiMode').value!==selection||casAuto&&$('privateNativeToken').value.trim()!==casToken)throw Error('计算期间配置或工程已变化。')};
+   aiNotice('正在统一规划独立数理计算（一次额外模型请求）…');
+   const report=await runUnifiedMath({config:{endpoint,key,model,protocol},prompt,materials,images,exact,symbolic:casAuto,privateConfig:casAuto?{origin:privateOrigin,token:casToken}:null,signal:abort.signal,assertCurrent:assertMathCurrent,onProgress:aiNotice});
+   add('统一数理工具执行记录',JSON.stringify(report));
+   const local=report.records.filter(r=>r.tool==='exact'),symbolic=report.records.filter(r=>r.tool==='symbolic');
+   plotRecords.push(...local.filter(r=>!r.error));
+   if(exact){$('aiExactOutput').textContent=local.length?JSON.stringify(local,null,2):report.note||'没有执行本机计算。';showExactPlot(local)}
+   if(casAuto){$('aiSymbolicOutput').textContent=symbolic.length?JSON.stringify(symbolic,null,2):report.note||'没有执行高级符号计算。';$('aiSymbolicFormula').replaceChildren()}
   }
   if(mode==='publish'){
    const plots=plotRecords.filter(r=>['polynomial-samples','experiment-scatter'].includes(r?.result?.kind)).slice(0,4);
