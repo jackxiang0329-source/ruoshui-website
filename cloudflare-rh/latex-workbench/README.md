@@ -834,3 +834,10 @@ python3 native_pdf_audit.py main.pdf --require-unicode-maps
 2026 兼容矩阵新增原创 ctexbook 六页嵌套中文数学书稿（Fandol 中文字体、Asana-Math.otf、unicode-math、amsmath/amsthm、hyperref、Biber、MakeIndex、两个 include 章节）。验证封面目录、中文标题、定理/公式交叉引用、文献索引排序、13 个文本标记、字体嵌入、章节依赖、辅助文件及 SyncTeX。新增 4 组预检策略单测，两个原生 CI 工作流纳入测试及变更触发路径。
 
 本机实际 XeLaTeX TeX Live 2025/dev/Debian：Latin Modern Math 的族名解析失败，改用发行树内明确的 Asana-Math.otf 文件名后，在 openin_any=p/openout_any=p、禁用 shell escape 下通过 latexmk 实编，得到 6 页、41806 字节 PDF，日志确认 Biber 和 MakeIndex 调用，无 Missing character 或未定义引用警告；pdftotext 13/13 标记通过，pdffonts 9/9 嵌入，3 个 Fandol 字体记录无显式 Unicode 映射。实际运行预检默认通过，严格映射选项退出码 2；第三页渲染抽查显示中文、公式编号、定理证明正常，不代表全书视觉审核。复制回读的 native_pdf_audit.py blob acc531912190828e23e7eccbb818c3b688e7b0b4 和 test_native_pdf_audit.py blob fbfd86609500837ea90f2a1b7543429fa176c859，git hash-object 核对一致，4 组 unittest 通过。未使用 Elegant 原版类实编，未运行完整 2026 Docker worker、浏览器或生产部署。测试文件为临时文件，正式交付仅为仓库代码。
+
+
+### 在线工作台独立 PDF 出版预检报告绑定
+
+普通原生编译结果与大型 ZIP 原生结果分别新增独立出版预检面板。下载对应 PDF 后，在可信管理员环境运行 native_pdf_audit.py，再导入其 JSON（上限 4 MiB）。解析器严格核对页数、字体记录、嵌入/显式 Unicode 映射计数、文本标记序号与阻断状态；浏览器使用当前 PDF 原始字节的 Web Crypto SHA-256 核对报告指纹，拒绝其他 PDF 的报告。普通和大型面板独立保存当前 PDF 引用与报告，工程编辑、结果替换、清除及失败结果使相关面板失效，异步读取和摘要计算均使用世代号防止旧报告覆盖新结果。只显示前 100 个字体记录，完整报告仍由管理员保存。报告仅在页面内存处理，不上传、不运行 Poppler、不自动批准出版，不验证报告签名，不改变编译成功状态或缓存策略。文本标记为零时明确提示未检查指定文本；没有显式 Unicode 映射不等于文本不可提取。
+
+本轮实际回读 GitHub handoff blob 775f040e76d68ea3f769af0d325a90c77ae0fc8c、测试 blob b9177299cf9560a3c7f4534d8b97b54e3116fba0，隔离 JavaScript 执行新增片段 31 项断言通过（ASCII 测试编解码、确定性哈希替身，非真实 Web Crypto）。回读 workbench blob 4442602000f4382afa1936ece30ad610f0ebea97，执行真实面板函数和异步回调的模拟 DOM 测试 15 项通过，包含报告错误匹配、清除、两个面板隔离、异步摘要/文件读取期间更换或清除 PDF；模拟 DOM 测试未另存为仓库测试文件。JS 静态语法和 10 个 HTML ID 唯一性检查通过。仓库 Node 测试使用真实 SHA-256，HTTPS 浏览器验收新增 Poppler 实际报告导入、跨 PDF 拒绝及大型结果失效隔离用例，尚未运行完整 Node、真实浏览器、2026 容器或生产部署。工作台首次写入返回 404，回读确认未更新，随后重试成功。
