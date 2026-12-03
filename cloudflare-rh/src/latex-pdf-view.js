@@ -4,7 +4,7 @@ import {standardPage,previewGeometry} from '../latex-workbench/quick/busytex-con
 import {validPage} from './latex-diagnose.js';
 import {bindPdfNavigation} from '../latex-workbench/quick/pdf-navigation.mjs';
 import {pointOnPage} from './latex-preview-navigation.js';
-export function createPdfView({root,canvas,prev,next,pageInfo,pageInput,pageButton,zoom,message,syncInfo,onSource,navigationControls}){
+export function createPdfView({root,canvas,prev,next,pageInfo,pageInput,pageButton,zoom,message,syncInfo,onSource,onReverse,navigationControls}){
  let generation=0,renderGeneration=0,loading=null,doc=null,task=null,page=1,scale=1,syncIndex=null,marker=null,pending=null,match=null;
  const navigation=navigationControls?bindPdfNavigation({...navigationControls,go:n=>navigate(n)}):{reset(){},attach(){},invalidateJump(){}};
  function navigate(n){if(!doc||validPage(n,doc.numPages)===null)return;navigation.invalidateJump();pending=null;marker=null;match=null;page=n;void render()}
@@ -32,12 +32,12 @@ export function createPdfView({root,canvas,prev,next,pageInfo,pageInput,pageButt
    sheet.width=Math.max(1,Math.ceil(viewport.width));sheet.height=Math.max(1,Math.ceil(viewport.height));sheet.style.width=Math.round(geometry.cssWidth)+'px';sheet.style.maxWidth=scale===1?'100%':'none';sheet.style.height='auto';sheet.setAttribute('aria-label','PDF 第 '+n+' 页');
    task=localTask=p.render({canvas:sheet,viewport,background:'#fff'});
    await localTask.promise;if(g!==generation||r!==renderGeneration)return;
-   const supported=standardPage(p)&&!!syncIndex?.size;
-   const marked=supported&&marker?.page===n&&pointOnPage(marker,native.width,native.height);
+   const standard=standardPage(p),supported=standard&&!!syncIndex?.size;
+   const marked=standard&&marker?.page===n&&pointOnPage(marker,native.width,native.height);
    if(marked){const ctx=sheet.getContext('2d');ctx.strokeStyle='#d12626';ctx.lineWidth=2;ctx.beginPath();ctx.arc(marker.x*pixelScale,marker.y*pixelScale,8,0,2*Math.PI);ctx.stroke()}
-   sheet.ondblclick=e=>{if(!supported||g!==generation||r!==renderGeneration)return;const rect=sheet.getBoundingClientRect();if(!rect.width||!rect.height)return;const hit=syncIndex.reverse(n,(e.clientX-rect.left)*native.width/rect.width,(e.clientY-rect.top)*native.height/rect.height);if(hit&&pointOnPage(hit,native.width,native.height))onSource(hit);else syncInfo.textContent='附近没有可识别的源码点，请尝试双击文字基线。'};
+   sheet.ondblclick=e=>{if(!standard||g!==generation||r!==renderGeneration)return;const rect=sheet.getBoundingClientRect();if(!rect.width||!rect.height)return;const x=(e.clientX-rect.left)*native.width/rect.width,y=(e.clientY-rect.top)*native.height/rect.height;if(onReverse?.({page:n,x,y,pages:current.numPages},()=>g===generation&&r===renderGeneration))return;if(!supported)return;const hit=syncIndex.reverse(n,x,y);if(hit&&pointOnPage(hit,native.width,native.height))onSource(hit);else syncInfo.textContent='附近没有可识别的源码点，请尝试双击文字基线。'};
    canvas.replaceChildren(sheet);message.textContent='';
-   if(marker?.page===n)syncInfo.textContent=marked?'已定位 '+marker.path+':'+marker.line+' · 第 '+n+' 页'+(match?.total>1?'（命中 '+match.ordinal+'/'+match.total+'；再次点击源码定位查看下一页）':''):'该页坐标格式或定位点超出页面，不显示错误标记。';
+   if(marker?.page===n)syncInfo.textContent=marked?(marker.native?'原生 SyncTeX 命中（可能为邻近行） ':'已定位 ')+marker.path+':'+marker.line+' · 第 '+n+' 页'+(match?.total>1?'（命中 '+match.ordinal+'/'+match.total+'；再次点击源码定位查看下一页）':''):'该页坐标格式或定位点超出页面，不显示错误标记。';
   }catch(e){if(g===generation&&r===renderGeneration)message.textContent='页面渲染失败，请尝试其他缩放或下载 PDF：'+(e?.message||String(e))}
   finally{if(task===localTask)task=null;try{p?.cleanup()}catch{}}
  }
@@ -66,5 +66,9 @@ export function createPdfView({root,canvas,prev,next,pageInfo,pageInput,pageButt
   if(!hit){marker=null;match=null;syncInfo.textContent='当前行没有可识别的 SyncTeX 点。';void render();return}
   match=hit;marker=hit.point;page=marker.page;void render();
  }
- return {open,close,forward};
+ function place(point,pages){
+  if(!doc||doc.numPages!==pages||validPage(point?.page,doc.numPages)===null||!Number.isFinite(point.x)||!Number.isFinite(point.y)||typeof point.path!=='string'||!Number.isSafeInteger(point.line))return false;
+  navigation.invalidateJump();pending=null;match=null;marker={...point,native:true};page=point.page;void render();return true;
+ }
+ return {open,close,forward,place};
 }
