@@ -1,5 +1,5 @@
 import {logExcerpt,LOG_LIMIT} from './latex-log.js';
-import {bibliographyLogReport} from './latex-bib-log.mjs';
+import {bibliographyLogReport} from '../latex-workbench/quick/busytex-contract.mjs';
 import {activeTex,literalReferences} from './latex-source-plan.js';
 import {missingResources,missingFonts} from '../latex-workbench/quick/busytex-contract.mjs';
 // Original starter projects, not distributions of third-party Elegant classes.

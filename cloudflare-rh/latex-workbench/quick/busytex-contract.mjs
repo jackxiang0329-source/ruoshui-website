@@ -143,6 +143,14 @@ export function resultWarnings(log,error=''){
  if(!text.trim())warnings.push({code:'no-log',message:'引擎未返回日志，无法核验。'});
  if(bounded.truncated||text.split(/\r\n|\r|\n/).includes(omitted))warnings.push({code:'truncated',message:'日志截断，无法完整核验。'});
  if(String(error||'').trim())warnings.push({code:'engine-error',message:'引擎同时返回错误信息。'});
+ const bib=bibliographyLogReport(log);
+ const add=(code,message)=>{if(!warnings.some(w=>w.code===code))warnings.push({code,message})};
+ if(bib.counts.missing)add('citations','存在未定义文献引用。');
+ if(bib.counts.rerun)add('rerun','文献后端提示需要再次编译。');
+ if(bib.counts.duplicate)add('bib-duplicate','文献键重复，需核对定义。');
+ if(bib.counts.backendError)add('bib-error','文献后端报告错误。');
+ if(bib.counts.backendWarning)add('bib-warning','文献后端报告警告，需人工核验。');
+ if(bib.evidenceLimited&&bib.requiresReview)add('bib-incomplete','文献日志证据不完整，需人工核验。');
  return warnings;
 }
 // BusyTeX 1.4.1 LogEntry records carry real command and exit_code, not inferred phases.
@@ -209,11 +217,12 @@ export function resultQualityWarnings(result){
  // TeX may emit a PDF and exit 0 despite missing glyphs or other hard errors.
  // Inspect every returned pass for hard faults; early reference/rerun notices are not
  // hard faults on their own. An empty intermediate log is not evidence of failure.
- const hardCodes=new Set(['tex-error','font','missing-glyph','truncated']);
+ const hardCodes=new Set(['tex-error','font','missing-glyph','truncated','bib-duplicate','bib-error','bib-warning','bib-incomplete']);
  for(const entry of entries){
   if(typeof entry?.log!=='string'||!entry.log.trim())continue;
   for(const warning of resultWarnings(entry.log)){
-   if(hardCodes.has(warning.code)&&!seen.has(warning.code)){seen.add(warning.code);warnings.push(warning)}
+   const backend=/^(?:biber|bibtex8?|bibtexu)(?:\s|$)/i.test(entry.cmd||'');
+   if((hardCodes.has(warning.code)||backend&&warning.code==='citations')&&!seen.has(warning.code)){seen.add(warning.code);warnings.push(warning)}
   }
  }
  const sources=[result?.log,result?.error,...entries.map(x=>x?.log)];
@@ -243,4 +252,48 @@ export function explicitLogLocation(row){
  const m=String(row).match(/^\s*(?:"([^"\r\n]+)"|([^:\r\n]+)):(\d+):\s*(.+)$/);
  if(!m)return null;
  return {name:(m[1]??m[2]).replace(/^\.\//,'').normalize('NFC'),line:Number(m[3]),message:m[4].trim()};
+}
+
+// Evidence from the supplied log only, not an assertion that a backend ran.
+// Do not infer a source path from a TeX line number or Biber section number.
+export function bibliographyLogReport(log){
+ const raw=String(log||''),limit=4*1024*1024;
+ const bounded=boundedLog(raw,limit),text=bounded.text;
+ const incomplete=bounded.truncated||raw.includes('[RHMath：中间日志已省略]');
+ const counts={missing:0,duplicate:0,backendError:0,backendWarning:0,rerun:0},rows=[],keys=new Set(),seen=new Set(),tools=new Set();
+ let omitted=0,keyOverflow=false,longLine=false;
+ function add(kind,tool,message,key=null){
+  if(key&&!/^[^\s{}(),%#"\\\x00-\x1f\x7f]{1,240}$/.test(key))key=null;
+  const signature=kind+'\0'+tool+'\0'+message;
+  if(seen.has(signature))return;
+  if(seen.size>=2000){omitted++;return}
+  seen.add(signature);counts[kind]++;
+  if(key){if(keys.size<200||keys.has(key))keys.add(key);else keyOverflow=true}
+  if(rows.length<100)rows.push({kind,tool,key,message:message.slice(0,350)});
+ }
+ for(const line of text.split(/\r\n|\r|\n/)){
+  const row=line.trim();
+  if(row.length>12000){longLine=true;continue}
+  if(!row)continue;
+  if(/^(?:This is Biber\b|(?:\[\d+\]\s+\S+:\d+>\s*)?INFO - This is Biber\b)/i.test(row))tools.add('Biber');
+  if(/^This is BibTeX\b/i.test(row))tools.add('BibTeX');
+  let m=row.match(/^LaTeX Warning: Citation ['\x60]([^'\x60]+)['\x60].*\bundefined\b/i);
+  if(m){add('missing','LaTeX',row,m[1]);continue}
+  m=row.match(/^(?:\[\d+\]\s+\S+:\d+>\s*)?WARN - I didn't find a database entry for ['"]([^'"]+)['"]/i);
+  if(m){tools.add('Biber');add('missing','Biber',row,m[1]);continue}
+  m=row.match(/^Warning--I didn't find a database entry for ["']([^"']+)["']/i);
+  if(m){tools.add('BibTeX');add('missing','BibTeX',row,m[1]);continue}
+  m=row.match(/^(?:\[\d+\]\s+\S+:\d+>\s*)?WARN - Duplicate entry key: ['"]([^'"]+)['"]/i);
+  if(m){tools.add('Biber');add('duplicate','Biber',row,m[1]);continue}
+  if(/^Repeated entry---line\b/i.test(row)){tools.add('BibTeX');add('duplicate','BibTeX',row);continue}
+  if(/^(?:\[\d+\]\s+\S+:\d+>\s*)?ERROR - /i.test(row)){tools.add('Biber');add('backendError','Biber',row);continue}
+  if(/^(?:I couldn't open (?:database|style|auxiliary) file|I found no (?:\\citation|\\bibdata|\\bibstyle) command|I was expecting a .+---line|Illegal end of database file|There (?:was|were) \d+ error message)/i.test(row)){tools.add('BibTeX');add('backendError','BibTeX',row);continue}
+  if(/^(?:Biber|BibTeX) (?:failed|did not produce)/i.test(row)){add('backendError','文献工具',row);continue}
+  if(/^(?:\[\d+\]\s+\S+:\d+>\s*)?WARN - /i.test(row)){tools.add('Biber');add('backendWarning','Biber',row);continue}
+  if(/^Warning--/i.test(row)){tools.add('BibTeX');add('backendWarning','BibTeX',row);continue}
+  if(/^Package biblatex Warning: The following entry could not be found/i.test(row)){add('missing','biblatex',row);continue}
+  if(/^(?:Package biblatex Warning:\s*)?Please (?:\(re\)run|rerun|run) (?:Biber|BibTeX)\b|^No file [^\r\n]+\.bbl\./i.test(row)){add('rerun','LaTeX',row);continue}
+ }
+ const evidenceLimited=incomplete||longLine||omitted>0||keyOverflow||seen.size>rows.length;
+ return {counts,rows,keys:[...keys],tools:[...tools],evidenceLimited,requiresReview:Object.values(counts).some(Boolean)||incomplete||longLine||omitted>0};
 }

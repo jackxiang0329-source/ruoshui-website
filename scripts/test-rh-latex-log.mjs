@@ -36,3 +36,46 @@ assert.equal(parseDiagnostics('章节/é.tex:3: error',['章节/e\u0301.tex','�
 assert.equal(parseDiagnostics('"字体/中文.fd":2: error',['字体/中文.fd']).located[0].line,2);
 assert.equal(parseDiagnostics('章节/é.tex:3: error\r\n章节/é.tex:4: error',['章节/é.tex']).located.length,2);
 assert.equal(parseDiagnostics('x'.repeat(410000)+'main.tex:4: fake',['main.tex']).located.length,0);
+
+import {bibliographyLogReport as report} from '../cloudflare-rh/latex-workbench/quick/busytex-contract.mjs';
+import {assessCompileLog} from '../cloudflare-rh/src/latex-starters.js';
+{
+const biber="[342] Biber.pm:131> WARN - I didn't find a database entry for 'missing' (section 0)";
+const latex="LaTeX Warning: Citation 'missing' on page 1 undefined on input line 5.";
+const bibtex='Warning--I didn\'t find a database entry for "missing"';
+const r=report([biber,latex,bibtex,biber].join('\n'));
+assert.equal(r.counts.missing,3);
+assert.deepEqual(r.keys,['missing']);
+assert.deepEqual(r.tools,['Biber','BibTeX']);
+assert.equal(r.rows.length,3);
+assert.equal(r.requiresReview,true);
+assert.equal(r.evidenceLimited,false);
+assert.equal(report("LaTeX Warning: Citation '中文文献' undefined").keys[0],'中文文献');
+assert.equal(report("LaTeX Warning: Citation 'a b' undefined").rows[0].key,null);
+assert.equal(report("[10] Biber.pm:42> WARN - Duplicate entry key: 'foo' in file").counts.duplicate,1);
+assert.equal(report('Repeated entry---line 10 of file refs.bib').counts.duplicate,1);
+assert.equal(report("[12] Biber.pm:42> ERROR - Cannot find refs.bib").counts.backendError,1);
+assert.equal(report("I couldn't open database file refs.bib").counts.backendError,1);
+assert.equal(report('BibTeX failed').counts.backendError,1);
+assert.equal(report('Warning--empty year in foo').counts.backendWarning,1);
+assert.equal(report('[12] Biber.pm:42> WARN - Invalid field').counts.backendWarning,1);
+assert.equal(report('Package biblatex Warning: Please (re)run Biber on the file:').counts.rerun,1);
+assert.equal(report('No file main.bbl.').counts.rerun,1);
+assert.equal(report('Package biblatex Warning: The following entry could not be found').counts.missing,1);
+assert.equal(report('This is BibTeX, Version 0.99d').requiresReview,false);
+assert.deepEqual(report('This is BibTeX, Version 0.99d').tools,['BibTeX']);
+assert.equal(report('Output written on main.pdf (1 page).').requiresReview,false);
+assert.equal(report('foo\n[RHMath：中间日志已省略]\nbar').requiresReview,true);
+assert.equal(report('a'.repeat(12001)).evidenceLimited,true);
+assert.equal(report('a'.repeat(12001)).requiresReview,true);
+assert.equal(report(Array.from({length:101},(_,i)=>'Warning--test '+i).join('\n')).rows.length,100);
+assert.equal(report(Array.from({length:101},(_,i)=>'Warning--test '+i).join('\n')).evidenceLimited,true);
+assert.equal(report(Array.from({length:2001},(_,i)=>'Warning--test '+i).join('\n')).counts.backendWarning,2000);
+assert.equal(assessCompileLog(biber).reusable,false);
+assert.equal(assessCompileLog('Warning--empty year in foo').reusable,false);
+assert.equal(assessCompileLog('Repeated entry---line 1 of file refs.bib').reusable,false);
+assert.equal(assessCompileLog('Output written on main.pdf (1 page).').reusable,true);
+assert.equal(assessCompileLog('a'.repeat(12001)).reusable,false);
+assert.ok(assessCompileLog('a'.repeat(12001)).warnings.includes('文献日志证据不完整，需人工核验'));
+console.log('RHMath bibliography log: 33 assertions passed');
+}

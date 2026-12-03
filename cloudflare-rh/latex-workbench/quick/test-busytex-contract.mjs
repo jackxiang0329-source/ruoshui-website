@@ -187,3 +187,16 @@ const ctexFailure=resultQualityWarnings({log:"! LaTeX Error: File \x60ctexbook.c
 assert.ok(ctexFailure.some(w=>w.code==='missing-resource'&&w.message.includes('原生 TeX Live 2026')&&w.message.includes('仅切换 Extra')));
 assert.ok(resultQualityWarnings({log:"! LaTeX Error: File \x60other.sty' not found."}).some(w=>w.code==='missing-resource'&&!w.message.includes('中文语言集合')));
 console.log('CTeX missing-resource advice passed.');
+
+// Shared bibliography quality rules: backend faults remain blockers even after final TeX.
+for(const [log,code] of [
+ ["Repeated entry---line 1 of file refs.bib","bib-duplicate"],
+ ["Warning--empty year in foo","bib-warning"],
+ ["[12] Biber.pm:42> ERROR - Cannot find refs.bib","bib-error"],
+ ["x".repeat(12001),"bib-incomplete"]
+]){
+ assert.equal(reusableResult({log}),false);
+ assert.ok(resultQualityWarnings({log:clean,logs:[{cmd:'biber main',exit_code:0,log},{cmd:'xelatex main.tex',exit_code:0,log:clean}]}).some(w=>w.code===code));
+}
+assert.equal(reusableResult({log:clean,logs:[{cmd:'bibtex main',exit_code:0,log:"Warning--I didn't find a database entry for \"missing\""},{cmd:'xelatex main.tex',exit_code:0,log:clean}]}),false);
+assert.equal(reusableResult({log:clean,logs:[{cmd:'xelatex main.tex',exit_code:0,log:"LaTeX Warning: Citation 'missing' undefined"},{cmd:'xelatex main.tex',exit_code:0,log:clean}]}),true);
