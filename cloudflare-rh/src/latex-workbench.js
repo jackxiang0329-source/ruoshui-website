@@ -1197,9 +1197,12 @@ async function queryOrdinaryExact(query,current=()=>true,pages=null){
     if(!pdfView.place({...hit,path:query.source,line:query.line},report.pages))throw Error('PDF 尚未加载或页数不匹配。');
    }else{
     if(composingSource||composingChild)return;
-    if(hit.source===session.expected.main)jump($('source'),hit.line);
-    else await openDependency(hit.source,hit.line);
-    if(!stillCurrent()||hit.source!==session.expected.main&&editing!==hit.source)return;
+    const main=hit.source===session.expected.main;
+    if(!main)await openDependency(hit.source);
+    if(!stillCurrent()||!main&&editing!==hit.source)return;
+    const field=$(main?'source':'dependencyText');
+    if(!lineRange(field.value,hit.line))throw Error('返回的行号超出当前源码范围。');
+    jump(field,hit.line);
     $('syncInfo').textContent='原生 SyncTeX 命中：'+hit.source+':'+hit.line+'（可能为邻近行）';
    }
    if(ordinaryExactSession===session)$('nativeExactInfo').textContent='原生查询返回 '+report.hits.length+' 个命中，展示首个；可能是邻近行，非列级精确保证。';
