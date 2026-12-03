@@ -392,6 +392,37 @@ for(const bad of [{...pkgFixture,packages:[pkg('amsmath',1)]},{...pkgFixture,pac
 console.log('Native installed package catalog and revision comparison passed.');
 
 const {parseNativePackageFileAudit,matchNativePackageFileAudit}=await import('../cloudflare-rh/src/latex-native-handoff.js');
+const {parseNativePublicationAudit,matchNativePublicationAudit}=await import('../cloudflare-rh/src/latex-native-handoff.js');
+const pubFont={name:'ABCDEF+FandolSong-Regular',embedded:true,subset:true,explicitUnicodeMap:false,object:4,generation:0};
+const pubPdf=enc.encode('%PDF-1.7\n'+' '.repeat(110)+'\n%%EOF\n');
+const pubReport={schema:1,scope:'pdf-publication-preflight',pdfSha256:await hash(pubPdf),pages:6,expectedPages:6,fonts:[pubFont],fontsWithoutExplicitUnicodeMap:1,markersChecked:3,missingMarkerPositions:[],requireExplicitUnicodeMaps:false,blockers:[],passed:true};
+const parsePub=r=>parseNativePublicationAudit(enc.encode(JSON.stringify(r)));
+assert.deepEqual(parsePub(pubReport),pubReport);
+assert.deepEqual(await matchNativePublicationAudit(parsePub(pubReport),pubPdf,hash),pubReport);
+const changedPdf=pubPdf.slice();changedPdf[10]=33;
+await assert.rejects(()=>matchNativePublicationAudit(parsePub(pubReport),changedPdf,hash),/SHA-256/);
+await assert.rejects(()=>matchNativePublicationAudit(parsePub(pubReport),null,hash),/PDF/);
+const pubStrict={...pubReport,requireExplicitUnicodeMaps:true,blockers:['explicit-unicode-maps'],passed:false};
+assert.deepEqual(parsePub(pubStrict),pubStrict);
+const pubFailed={...pubStrict,pages:5,fonts:[{...pubFont,embedded:false}],missingMarkerPositions:[2,3],blockers:['page-count','font-embedding','text-markers','explicit-unicode-maps']};
+assert.deepEqual(parsePub(pubFailed).blockers,pubFailed.blockers);
+const pubNoFonts={...pubReport,fonts:[],fontsWithoutExplicitUnicodeMap:0,blockers:['font-embedding'],passed:false};
+assert.deepEqual(parsePub(pubNoFonts),pubNoFonts);
+assert.equal(parsePub({...pubReport,expectedPages:null,markersChecked:0}).markersChecked,0);
+for(const changed of [
+ {schema:2},{scope:'other'},{pdfSha256:'a'.repeat(64)+'\n'},
+ {pages:0},{pages:10001},{expectedPages:false},{expectedPages:undefined},
+ {fonts:[{...pubFont,name:'unsafe\nname'}]},{fonts:[{...pubFont,embedded:1}]},
+ {fonts:[{...pubFont,object:-1}]},{fonts:[{...pubFont,generation:65536}]},
+ {fontsWithoutExplicitUnicodeMap:0},{markersChecked:65},
+ {missingMarkerPositions:[0]},{missingMarkerPositions:[4]},{missingMarkerPositions:[2,2]},
+ {missingMarkerPositions:[3,2]},{requireExplicitUnicodeMaps:1},{blockers:['font-embedding']},
+ {passed:false},{requireExplicitUnicodeMaps:true},
+ {fonts:Array.from({length:4097},()=>pubFont)}]){
+ assert.throws(()=>parsePub({...pubReport,...changed}),/PDF 出版预检/);
+}
+assert.throws(()=>parseNativePublicationAudit(new Uint8Array(4*1024*1024+1)),/4 MiB/);
+
 const auditImage='sha256:'+'b'.repeat(64),auditHash='c'.repeat(64);
 const auditCatalog={imageId:auditImage,tlpdbSha256:auditHash,packages:['alpha','beta','gamma','delta'].map(name=>({name,revision:7,category:'Package'}))};
 const auditZero={missing:0,outside:0,nonregular:0,unreadable:0};
