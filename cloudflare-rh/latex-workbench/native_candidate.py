@@ -6,8 +6,9 @@ import subprocess
 import sys
 from pathlib import Path
 
-from native_bridge import resolve_image, native_environment_lock
-from native_environment import native_package_catalog
+from native_bridge import resolve_image, native_environment_lock, MAX_INPUT, ENGINES
+from native_environment import native_package_catalog, native_package_file_audit
+from native_replay import replay_project
 
 ROOT = Path(__file__).resolve().parent
 REQUIRED = {"amsmath", "ctex", "fontspec", "unicode-math", "biblatex", "pgf",
@@ -56,13 +57,29 @@ def compare_packages(old, new):
     return changes
 
 
-def review_candidate(previous, candidate, run_matrix):
+def review_candidate(previous, candidate, run_matrix, *, project_data=None, main="main.tex",
+                     engine="xelatex", audit_packages=()):
     old_lock = native_environment_lock(previous)
     new_lock = native_environment_lock(candidate)
     old = package_map(native_package_catalog(previous), old_lock)
     new = package_map(native_package_catalog(candidate), new_lock)
     changes = compare_packages(old, new)
     blockers = [k for k in ("removed", "downgraded", "categoryChanged") if changes[k]]
+    file_audit = None
+    if audit_packages:
+        file_audit = native_package_file_audit(candidate, audit_packages, new_lock)
+        if any(row["name"] not in new or new[row["name"]] != (row["revision"], "Package")
+               for row in file_audit["packages"]):
+            raise ValueError("Selected package file audit differs from candidate catalog")
+        if any(row["status"] != "present" or row["otherRunfiles"] for row in file_audit["packages"]):
+            blockers.append("selected-runfile-audit")
+    replay = None
+    if project_data is not None and not blockers:
+        replay = replay_project(previous, candidate, project_data, main, engine)
+        if replay["previous"] != old_lock or replay["candidate"] != new_lock:
+            raise ValueError("Original-project replay environment differs from candidate review")
+        if not replay["candidateProjectPassed"]:
+            blockers.append("original-project-replay")
     matrix = "not-run"
     if run_matrix and not blockers:
         subprocess.run([sys.executable, "-u", str(ROOT / "test-native-compatibility.py"),
@@ -76,6 +93,7 @@ def review_candidate(previous, candidate, run_matrix):
             "changes": {k: {"count": len(v), "names": v[:100],
                            "omitted": max(0, len(v) - 100)} for k, v in changes.items()},
             "blockers": blockers, "compatibilityMatrix": matrix,
+            "selectedRunfileAudit": file_audit, "originalProjectReplay": replay,
             "eligibleForManualReview": matrix == "passed" and not blockers,
             "activated": False}
 
@@ -85,8 +103,21 @@ def main():
     parser.add_argument("--previous", required=True, help="Retained local rollback image")
     parser.add_argument("--candidate", required=True, help="New local candidate image")
     parser.add_argument("--run-matrix", action="store_true", help="Run actual compatibility matrix")
+    parser.add_argument("--audit-package", action="append", default=[], metavar="PACKAGE",
+                        help="Recheck selected installed package files before the matrix")
+    parser.add_argument("--project", type=Path, help="Trusted original ZIP for cold replay before the matrix")
+    parser.add_argument("--main", default="main.tex")
+    parser.add_argument("--engine", choices=sorted(ENGINES), default="xelatex")
     args = parser.parse_args()
-    report = review_candidate(resolve_image(args.previous), resolve_image(args.candidate), args.run_matrix)
+    data = None
+    if args.project:
+        with args.project.open("rb") as stream:
+            data = stream.read(MAX_INPUT + 1)
+        if len(data) > MAX_INPUT:
+            parser.error("Original project exceeds replay size limit")
+    report = review_candidate(resolve_image(args.previous), resolve_image(args.candidate), args.run_matrix,
+                              project_data=data, main=args.main, engine=args.engine,
+                              audit_packages=args.audit_package)
     print(json.dumps(report, ensure_ascii=False, indent=2, sort_keys=True))
     if report["blockers"]:
         return 2
