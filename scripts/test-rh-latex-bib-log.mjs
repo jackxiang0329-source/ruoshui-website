@@ -36,4 +36,6 @@ assert.equal(assessCompileLog(biber).reusable,false);
 assert.equal(assessCompileLog('Warning--empty year in foo').reusable,false);
 assert.equal(assessCompileLog('Repeated entry---line 1 of file refs.bib').reusable,false);
 assert.equal(assessCompileLog('Output written on main.pdf (1 page).').reusable,true);
-console.log('RHMath bibliography log: 31 assertions passed');
+assert.equal(assessCompileLog('a'.repeat(12001)).reusable,false);
+assert.ok(assessCompileLog('a'.repeat(12001)).warnings.includes('文献日志证据不完整，需人工核验'));
+console.log('RHMath bibliography log: 33 assertions passed');
