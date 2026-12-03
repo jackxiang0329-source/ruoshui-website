@@ -1275,6 +1275,7 @@ def main():
     mode.add_argument("--audit-package", action="append", metavar="PACKAGE", help="Offline selected distribution runfile audit")
     mode.add_argument("--compare-incremental", action="store_true", help="Administrator-only cold/warm/cold experiment")
     parser.add_argument("--incremental-seed-policy", choices=("full", "prefix-only"), help="Experimental auxiliary selection policy")
+    parser.add_argument("--incremental-repeats", type=int, choices=range(1, 4), help="Experimental alternating warm/cold trials, maximum three")
     mode.add_argument("--sync-query", action="store_true", help="Administrator-only native SyncTeX query on a result ZIP")
     parser.add_argument("--sync-project-sha256")
     parser.add_argument("--sync-source")
@@ -1286,8 +1287,8 @@ def main():
     parser.add_argument("--main", default="main.tex")
     parser.add_argument("--timeout", type=int, default=180)
     args = parser.parse_args()
-    if args.incremental_seed_policy and not args.compare_incremental:
-        parser.error("--incremental-seed-policy requires --compare-incremental")
+    if (args.incremental_seed_policy or args.incremental_repeats is not None) and not args.compare_incremental:
+        parser.error("Incremental options require --compare-incremental")
     if not 1 <= args.timeout <= 600:
         parser.error("timeout must be 1–600 seconds")
     resource.setrlimit(resource.RLIMIT_FSIZE, (MAX_FILE, MAX_FILE))
@@ -1336,7 +1337,8 @@ def main():
         if args.compare_incremental:
             from native_incremental import compare_incremental
             report = compare_incremental(data, args.main, args.engine, args.timeout,
-                                         versions, root, Path(cache), policy=args.incremental_seed_policy or "full")
+                                         versions, root, Path(cache), policy=args.incremental_seed_policy or "full",
+                                         repeats=args.incremental_repeats or 1)
             sys.stdout.buffer.write(json.dumps(report, ensure_ascii=False, indent=2).encode("utf-8"))
             return
         sys.stdout.buffer.write(compile_job(data, args.main, args.engine, args.timeout, versions, root, env))
