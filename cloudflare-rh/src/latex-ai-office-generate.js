@@ -47,11 +47,11 @@ export async function generateOfficeArtifacts(raw,targets,{origin,token,signal,a
  const guard=()=>{signal?.throwIfAborted();assertCurrent()};
  for(const target of targets){
   guard();onProgress('正在生成可编辑 '+target.toUpperCase()+' 文件');
-  const result=local&&target!=='pptx'?await localGenerate(target,spec[target]):await request({origin,token,task:{op:'office',target,spec:spec[target]},signal});
+  const result=local?await localGenerate(target,spec[target]):await request({origin,token,task:{op:'office',target,spec:spec[target]},signal});
   guard();
   const b=result?.bytes;
   if(result?.engine!=='Office'||result.filename!=='document.'+target||!(b instanceof Uint8Array)||b.length<4||b.length>8*1024*1024||b[0]!==80||b[1]!==75||b[2]!==3||b[3]!==4)throw Error('Office 文件生成响应无效。');
-  out.push({target,name:result.filename,bytes:b,type:OFFICE_MIME[target],local:local&&target!=='pptx'});
+  out.push({target,name:result.filename,bytes:b,type:OFFICE_MIME[target],local:local===true});
  }
  guard();return out;
 }
