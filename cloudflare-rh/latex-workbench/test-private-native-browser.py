@@ -210,6 +210,49 @@ http {{
                 book = "\n".join([r"\documentclass{book}", r"\begin{document}",
                                   r"\include{one}", r"\include{two}", r"\end{document}"])
                 page.locator("#source").fill(book)
+                # Ordinary editor native SyncTeX is opt-in and must use unchanged TeX.
+                page.locator("#privateNativeKeepSync").check()
+                page.locator("#privateNativeRun").click()
+                expect(page.locator("#nativeExactRelease")).to_be_enabled(timeout=240000)
+                expect(page.locator("#privateNativeKeepSync")).not_to_be_checked()
+                with gateway.lock:
+                    assert gateway.current is not None and gateway.current.phase == "ready"
+                    ordinary_expiry = gateway.current.expires
+                page.locator("#previewMode").select_option("canvas")
+                expect(page.locator("#pdfCanvas canvas")).to_be_visible(timeout=30000)
+                page.locator("#files li").filter(has_text="two.tex").get_by_role("button", name="编辑", exact=True).click()
+                expect(page.locator("#dependencyText")).to_have_value("RHMathPrivateChapterTwo\n")
+                page.locator("#dependencyText").evaluate("(node)=>node.setSelectionRange(0,0)")
+                page.locator("#syncChild").click()
+                expect(page.locator("#nativeExactInfo")).to_contain_text("原生查询返回", timeout=120000)
+                expect(page.locator("#syncInfo")).to_contain_text("原生 SyncTeX 命中", timeout=30000)
+                canvas = page.locator("#pdfCanvas canvas")
+                marker = canvas.evaluate("""node=>{
+                  const {width:w,height:h}=node,data=node.getContext('2d').getImageData(0,0,w,h).data;
+                  let minX=w,minY=h,maxX=-1,maxY=-1;
+                  for(let i=0;i<data.length;i+=4)if(data[i]>140&&data[i+1]<90&&data[i+2]<90&&data[i]>2*data[i+1]){
+                    const p=i/4,x=p%w,y=Math.floor(p/w);
+                    minX=Math.min(minX,x);maxX=Math.max(maxX,x);minY=Math.min(minY,y);maxY=Math.max(maxY,y)
+                  }
+                  return maxX<0?null:{x:(minX+maxX)/2*node.clientWidth/w,y:(minY+maxY)/2*node.clientHeight/h}
+                }""")
+                assert marker is not None
+                page.locator("#files li").filter(has_text="one.tex").get_by_role("button", name="编辑", exact=True).click()
+                expect(page.locator("#dependencyText")).to_have_value("RHMathPrivateChapterOne\n")
+                canvas.dblclick(position=marker)
+                expect(page.locator("#syncInfo")).to_contain_text("原生 SyncTeX 命中：two.tex:1", timeout=120000)
+                expect(page.locator("#dependencyText")).to_have_value("RHMathPrivateChapterTwo\n")
+                with gateway.lock:
+                    assert gateway.current.expires == ordinary_expiry
+                page.locator("#nativeExactRelease").click()
+                expect(page.locator("#privateNativeRecovery")).to_be_hidden(timeout=30000)
+                expect(page.locator("#nativeExactRelease")).to_be_disabled()
+                expect(page.locator("#nativeResultDownload")).to_be_visible()
+                with gateway.lock:
+                    assert gateway.current is None
+                assert containers() == before
+                page.locator("#closeDependency").click()
+                print("PASS ordinary original-TeX native SyncTeX round trip and explicit release", flush=True)
                 page.locator("#privateNativeRun").click()
                 expect(page.locator("#nativeResultDownload")).to_be_visible(timeout=240000)
                 expect(page.locator("#privateNativeRun")).to_be_enabled(timeout=10000)
