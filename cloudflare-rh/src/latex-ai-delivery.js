@@ -36,7 +36,7 @@ export function deliveryReviewReasons(record,visualRequested=false){
 export function deliveryNeedsReview(record,visualRequested=false){
  return deliveryReviewReasons(record,visualRequested).length>0;
 }
-export function createDeliveryManifest({main,engine,pdf,files,trace={},preflight=null,audit=null,visual=null,compileEvidence=null,repairRounds=0,logIncluded=false}){
+export function createDeliveryManifest({main,engine,pdf,files,trace={},preflight=null,audit=null,visual=null,visualRequested=false,compileEvidence=null,repairRounds=0,logIncluded=false}){
  trace=trace??{};
  const integer=n=>Number.isSafeInteger(n)&&n>=0?n:0;
  const hash=s=>typeof s==='string'&&/^[a-f0-9]{64}$/.test(s);
@@ -53,7 +53,7 @@ export function createDeliveryManifest({main,engine,pdf,files,trace={},preflight
   preflight:preflight?{scannedFiles:integer(preflight.scannedFiles),findings:integer(preflight.findings?.length),requiresReview:!!preflight.requiresReview,truncated:!!preflight.truncated}:null,
   structuralAudit:checked?{status:audit.needsReview||audit.checkedPages<audit.totalPages?'review':'checked',totalPages:audit.totalPages,checkedPages:audit.checkedPages,findings:integer(audit.findings?.length)}:{status:'not-completed'},
   visualAudit:visualRows.length?{status:'sampled',totalPages:integer(visual.totalPages),pages:visualRows.map(r=>({page:integer(r.page),status:['ok','review','uncertain'].includes(r.status)?r.status:'uncertain'}))}:{status:'not-completed'},
-  review:{reasons:deliveryReviewReasons({compileEvidence,preflight,audit,visual,trace})},
+  review:{reasons:deliveryReviewReasons({compileEvidence,preflight,audit,visual,trace},visualRequested)},
   verification:{mathematicalCorrectness:'not-verified',contentCompleteness:'not-verified',publicationApproval:'not-verified'},
   scope:'PDF produced from the identified compilation snapshot. Structural and sampled visual checks do not establish mathematical correctness or publication approval. No credentials, chat history, raw reference attachments or tool parameters included in this manifest.'};
 }
