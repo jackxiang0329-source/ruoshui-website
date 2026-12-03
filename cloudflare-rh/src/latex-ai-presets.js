@@ -31,9 +31,10 @@ export function describeTaskOptions(o){
 // Manual mode, explicit requests for source-only output, and opt-outs keep their existing behavior.
 export function resolvePublicationAutomation({selection,mode,prompt,enabled,oneClick=false,repair=false,compile=true}){
  if(!['auto','chat','publish'].includes(selection)||!['chat','publish'].includes(mode)||typeof prompt!=='string')throw Error('任务自动化参数无效。');
- if(mode!=='publish')return {oneClick:false,repair:false,automatic:false,sourceOnly:false};
+ if(mode!=='publish')return {oneClick:false,repair:false,automatic:false,sourceOnly:false,noCompile:false};
  const sourceOnly=/(?:只|仅)(?:需|需要|要|输出|生成|提供)?\s*(?:latex|tex|源码|源代码|工程源码)|(?:不要|无需|不用|不必|禁止|别|暂不|先不)\s*(?:自动|直接|立即)?\s*(?:编译|应用|替换|生成\s*pdf)|(?:先|需要|要求)\s*(?:人工|手动|我来)?\s*(?:确认|审核|审阅|预览)\s*(?:候选|工程|源码|再编译)|(?:source only|do not compile|don't compile|no compilation)/i.test(prompt);
+ const noCompile=/(?:只|仅)(?:需|需要|要|输出|生成|提供)?\s*(?:latex|tex|源码|源代码|工程源码)|(?:不要|无需|不用|不必|禁止|别|暂不|先不)\s*(?:自动|直接|立即)?\s*(?:编译|生成\s*pdf)|(?:source only|do not compile|don't compile|no compilation)/i.test(prompt);
  const noRepair=/(?:不要|无需|不用|不必|禁止|别|不需要)\s*(?:自动)?\s*(?:纠错|修复|改稿)|(?:do not|don't)\s+(?:repair|fix)/i.test(prompt);
  const automatic=selection==='auto'&&enabled===true&&compile===true&&!sourceOnly;
- return {oneClick:!sourceOnly&&(oneClick===true||automatic),repair:!sourceOnly&&!noRepair&&(repair===true||automatic),automatic,sourceOnly};
+ return {oneClick:!sourceOnly&&(oneClick===true||automatic),repair:!sourceOnly&&!noRepair&&(repair===true||automatic),automatic,sourceOnly,noCompile};
 }
