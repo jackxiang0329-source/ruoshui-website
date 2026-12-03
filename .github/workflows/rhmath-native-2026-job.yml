@@ -134,6 +134,50 @@ jobs:
               assert backward["pdfSha256"] == forward["pdfSha256"], backward
               assert {"source": source, "line": 3} in backward["hits"], backward
           print("PASS actual native result ZIP forward/reverse query")
+          # Exercise the real private gateway and container launcher, using
+          # only the already produced result ZIP. Loopback HTTP here tests
+          # gateway authorization; TLS/mTLS remains a separate browser test.
+          import http.client, threading, time
+          from native_service import PrivateServer, Job, PREFIX
+          token = secrets.token_urlsafe(48)
+          job_id = secrets.token_hex(16)
+          origin = "https://latex.example.test"
+          server = PrivateServer(0, origin, image, token)
+          server.current = Job(job_id, JobState(), phase="ready", result=result,
+                               expires=time.monotonic() + 600)
+          thread = threading.Thread(target=server.serve_forever, daemon=True)
+          thread.start()
+          def post(action, payload=None):
+              connection = http.client.HTTPConnection("127.0.0.1", server.server_port, timeout=120)
+              try:
+                  headers = {"Host": "latex.example.test", "Origin": origin,
+                             "Authorization": "Bearer " + token, "X-RHMath-Job": job_id}
+                  if payload is not None:
+                      headers["Content-Type"] = "application/json"
+                  connection.request("POST", PREFIX + action,
+                                     json.dumps(payload).encode() if payload is not None else None, headers)
+                  response = connection.getresponse()
+                  return response.status, json.loads(response.read())
+              finally:
+                  connection.close()
+          try:
+              identity = {"main": main, "engine": "xelatex", "projectSha256": meta["projectSha256"]}
+              code, forward = post("sync-query", {**identity, "direction": "forward",
+                                                 "source": "book/chapters/two.tex", "line": 3})
+              assert code == 200 and forward["pages"] == 2, forward
+              hit = next(h for h in forward["hits"] if h["page"] == 2)
+              code, reverse = post("sync-query", {**identity, "direction": "reverse", **hit})
+              assert code == 200 and reverse["pdfSha256"] == forward["pdfSha256"], reverse
+              assert {"source": "book/chapters/two.tex", "line": 3} in reverse["hits"], reverse
+              assert post("release")[0] == 200
+              assert post("sync-query", {**identity, "direction": "forward",
+                                         "source": "book/chapters/two.tex", "line": 3})[0] == 404
+          finally:
+              server.shutdown()
+              server.stop_jobs()
+              server.server_close()
+              thread.join(2)
+          print("PASS private ready-result native SyncTeX HTTP query")
           PY
       - name: Actual native SyncTeX CLI source-line round trips (three engines)
         run: |
