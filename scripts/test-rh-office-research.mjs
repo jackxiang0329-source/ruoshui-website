@@ -88,6 +88,33 @@ assert.throws(()=>localOfficeParts('xlsx',{...pivotSpec,pivots:[{...pivotSpec.pi
 assert.throws(()=>localOfficeParts('xlsx',{...pivotSpec,pivots:[{...pivotSpec.pivots[0],aggregation:'median'}]}));
 assert.throws(()=>localOfficeParts('xlsx',{...pivotSpec,sheets:[{name:'Data',rows:[['Group','Value'],['A',null]]}]}));
 
+// Offline reports bind the exact original bytes and never certify the source.
+import {importOfficeVisualReceipt,officeManifestWithReceipt} from '../cloudflare-rh/src/latex-ai-office-visual-receipt.js';
+const receiptSource={target:'pptx',bytes:1234,sha256:'a'.repeat(64)};
+const receiptManifest={schema:'rhmath-office-delivery-v1',artifacts:[receiptSource],verification:{visual:'not-verified'},review:{required:true,reasons:['office-render-not-verified']}};
+const receiptBaseline={...report([edge]),totalPages:1};
+const receiptAfter={...report([safe]),totalPages:1};
+const rawReceipt={schema:'rhmath-office-visual-v1',source:receiptSource,baseline:receiptBaseline,trial:{accepted:true,reason:'edge-risk-reduced',after:receiptAfter,candidate:'/private/path/candidate.pptx',candidateIdentity:{target:'pptx',bytes:2345,sha256:'b'.repeat(64)}}};
+const receipt=importOfficeVisualReceipt(JSON.stringify(rawReceipt),receiptManifest);
+assert.equal(receipt.trust,'user-supplied-unverified');
+assert.equal(receipt.trial.accepted,true);
+assert.equal(receipt.trial.candidateFileVerified,false);
+assert.equal(JSON.stringify(receipt).includes('/private/path'),false);
+assert.equal(officeManifestWithReceipt(receiptManifest,receipt).verification.visual,'not-verified');
+assert.equal(officeManifestWithReceipt(receiptManifest,receipt).review.required,true);
+assert.equal(officeManifestWithReceipt(officeManifestWithReceipt(receiptManifest,receipt),receipt).visualReports.length,1);
+assert.throws(()=>importOfficeVisualReceipt(JSON.stringify({...rawReceipt,source:{...receiptSource,sha256:'c'.repeat(64)}}),receiptManifest));
+assert.throws(()=>importOfficeVisualReceipt(JSON.stringify({...rawReceipt,source:{...receiptSource,bytes:1235}}),receiptManifest));
+assert.throws(()=>importOfficeVisualReceipt(JSON.stringify({...rawReceipt,baseline:{...receiptBaseline,totalPages:2}}),receiptManifest));
+assert.throws(()=>importOfficeVisualReceipt(JSON.stringify({...rawReceipt,baseline:{...receiptBaseline,pages:[{...edge,edgeRisk:false}]}}),receiptManifest));
+assert.throws(()=>importOfficeVisualReceipt(JSON.stringify({...rawReceipt,trial:{...rawReceipt.trial,after:receiptBaseline}}),receiptManifest));
+assert.throws(()=>importOfficeVisualReceipt(JSON.stringify({...rawReceipt,trial:{...rawReceipt.trial,candidateIdentity:receiptSource}}),receiptManifest));
+assert.throws(()=>importOfficeVisualReceipt(JSON.stringify({...rawReceipt,trial:{...rawReceipt.trial,accepted:false}}),receiptManifest));
+assert.throws(()=>importOfficeVisualReceipt(' '.repeat(200001),receiptManifest));
+const incompleteReceipt=importOfficeVisualReceipt(JSON.stringify({...rawReceipt,baseline:{complete:false,totalPages:61,pages:[]},trial:{accepted:false,reason:'not-attempted'}}),receiptManifest);
+assert.equal(incompleteReceipt.baseline.complete,false);
+assert.equal(incompleteReceipt.baseline.totalPages,61);
+assert.throws(()=>officeManifestWithReceipt({...receiptManifest,artifacts:[]},receipt));
 if(process.argv.length===4&&process.argv[2]==='--fixtures-dir'){
  const {mkdir,writeFile}=await import('node:fs/promises');const {join}=await import('node:path');
  const dir=process.argv[3];await mkdir(dir,{recursive:true});
