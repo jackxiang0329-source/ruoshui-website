@@ -31,7 +31,7 @@ function word(spec){
  if(!['academic','business'].includes(theme))throw Error('未知 Word 模板。');
  const color=theme==='academic'?'234E70':'264653';
  let body=wp(wtext(title),'Title');
- if(spec.toc)body+=wp(wtext('目录'),'Heading1')+wp('<w:fldSimple w:instr=" TOC \\o &quot;1-1&quot; \\h \\z \\u "><w:r><w:t>请在 Word 中更新目录字段</w:t></w:r></w:fldSimple>');
+ if(spec.toc)body+=wp(wtext('目录'),'Title')+wp('<w:fldSimple w:instr=" TOC \\o &quot;1-1&quot; \\h \\z \\u "><w:r><w:t>请在 Word 中更新目录字段</w:t></w:r></w:fldSimple>');
  for(const b of arr(spec.blocks,1,150)){
   if(b?.kind==='paragraph'||b?.kind==='heading'){shape(b,['kind','text']);body+=wp(wtext(txt(b.text)),b.kind==='heading'?'Heading1':'')}
   else if(b?.kind==='equation'){shape(b,['kind','math']);body+=wp('<m:oMath>'+mathNode(b.math)+'</m:oMath>')}
@@ -83,7 +83,7 @@ function excel(spec){
  let book='';
  for(const [index,sheet] of sheets.entries()){
   shape(sheet,['name','rows'],['chart']);const name=txt(sheet.name,31);
-  if(/[\[\]:*?/\\]/.test(name)||name.startsWith("'")||name.endsWith("'")||seen.has(name.toLowerCase()))throw Error('工作表名称无效。');seen.add(name.toLowerCase());
+  if(/[\[\]:*?/\\\r\n\t]/.test(name)||name.startsWith("'")||name.endsWith("'")||seen.has(name.toLowerCase()))throw Error('工作表名称无效。');seen.add(name.toLowerCase());
   const rows=arr(sheet.rows,2,200),width=arr(rows[0],1,20).length,values=[];
   const cells=rows.map((row,i)=>{
    const computed=[];values.push(computed);
