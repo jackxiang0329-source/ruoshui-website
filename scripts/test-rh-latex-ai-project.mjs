@@ -910,3 +910,21 @@ assert.equal(resolvePublicationAutomation({...workflowCase,prompt:'不要自动�
 assert.equal(resolvePublicationAutomation({...workflowCase,prompt:'仅提供源码'}).noCompile,true);
 assert.equal(resolvePublicationAutomation({...workflowCase,prompt:'先确认候选再编译'}).noCompile,false);
 assert.equal(resolvePublicationAutomation({...workflowCase,prompt:'不要自动编译'}).noCompile,true);
+
+/* 直接出版任务与旧版正文交接保持隔离；不允许附带凭据或历史。 */
+import {handoffTaskPacket,readHandoffEnvelope} from '../src/services/rhmathHandoff.mjs';
+const taskHandoffNonce='12'.repeat(16),taskHandoffText='请生成中文数学讲义 PDF';
+const taskHandoff=handoffTaskPacket(taskHandoffNonce,taskHandoffText);
+assert.deepEqual(readHandoffEnvelope(taskHandoff,taskHandoffNonce),{intent:'task',text:taskHandoffText});
+assert.deepEqual(readHandoffEnvelope(handoffPacket(taskHandoffNonce,taskHandoffText),taskHandoffNonce),{intent:'reference',text:taskHandoffText});
+assert.throws(()=>readHandoffPacket(taskHandoff,taskHandoffNonce));
+assert.throws(()=>readHandoffEnvelope(taskHandoff,'34'.repeat(16)));
+assert.throws(()=>readHandoffEnvelope({...taskHandoff,key:'secret'},taskHandoffNonce));
+assert.throws(()=>readHandoffEnvelope({...taskHandoff,history:[]},taskHandoffNonce));
+assert.throws(()=>readHandoffEnvelope({...taskHandoff,attachments:[]},taskHandoffNonce));
+assert.throws(()=>readHandoffEnvelope({...taskHandoff,version:2},taskHandoffNonce));
+assert.throws(()=>handoffTaskPacket('bad',taskHandoffText));
+assert.throws(()=>handoffTaskPacket(taskHandoffNonce,' '));
+assert.throws(()=>handoffTaskPacket(taskHandoffNonce,'汉'.repeat(32001)));
+assert.equal(handoffTaskPacket(taskHandoffNonce,'汉'.repeat(32000)).text.length,32000);
+assert.equal(isHandoffSignal({kind:'rhmath:accepted',version:1,nonce:taskHandoffNonce},'rhmath:accepted',taskHandoffNonce),true);
