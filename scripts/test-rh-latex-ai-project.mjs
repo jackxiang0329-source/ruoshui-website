@@ -638,3 +638,27 @@ const recoveryPrivate=await runUnifiedMath({...recoveryBase,symbolic:true,privat
 assert.equal(recoveryPrivateCalls,4);
 assert.equal(recoveryPrivate.records.length,5);
 assert.equal(recoveryPrivate.records.at(-1).result,'5/6');
+
+/* 专业计算：仅 SageMath Smith 标准形与 Lean 封闭整数等式。 */
+import {validateProfessionalMathTask,computeProfessionalMath} from '../cloudflare-rh/src/latex-ai-professional.js';
+const sageTask={op:'sage',matrix:[[2,4],[6,8]]},leanTask={op:'lean',operator:'multiply',a:2,b:3,c:6};
+const professionalPlan=JSON.stringify({tasks:[{tool:'professional',task:sageTask},{tool:'professional',task:leanTask}]});
+assert.equal(parseUnifiedPlan(professionalPlan,{professional:true}).length,2);
+assert.throws(()=>parseUnifiedPlan(professionalPlan,{symbolic:true}));
+for(const bad of [{op:'lean',operator:'add',a:1,b:2,c:3,code:'example'}, {op:'lean',operator:'divide',a:1,b:2,c:3},{op:'lean',operator:'add',a:1.2,b:2,c:3},{op:'sage',matrix:[[1],[2,3]]},{op:'sage',matrix:[[1000001]]},{op:'sage',matrix:Array.from({length:9},()=>[1])},{op:'pandoc',source:'markdown',target:'html',data:'AAAA'}])assert.throws(()=>validateProfessionalMathTask(bad));
+const profFixture={engine:'Lean 4',filename:'lean-proof.txt',text:'Lean exit status: 0',scope:'Only the generated closed integer proposition was accepted.'};
+const proofResult=await computeProfessionalMath({task:leanTask,request:async()=>profFixture});
+assert.equal(proofResult.status,'computed');
+assert.equal(proofResult.result,'Lean exit status: 0');
+assert.equal(proofResult.scope,profFixture.scope);
+await assert.rejects(computeProfessionalMath({task:leanTask,request:async()=>({...profFixture,filename:'interactive-chart.html'})}));
+await assert.rejects(computeProfessionalMath({task:leanTask,request:async()=>({...profFixture,text:'x'.repeat(16001)})}));
+await assert.rejects(computeProfessionalMath({task:leanTask,request:async()=>({...profFixture,engine:'SageMath'})}));
+let profCalls=0;
+const profReport=await runUnifiedMath({config:{},prompt:'检查整数等式及Smith标准形',professional:true,privateConfig:{},request:async()=>professionalPlan,computeProfessional:async({task})=>{profCalls++;return {engine:task.op==='sage'?'SageMath':'Lean 4',status:'computed',input:task,result:'test evidence',scope:'bounded'}}});
+assert.equal(profCalls,2);
+assert.equal(profReport.records.every(r=>r.tool==='professional'),true);
+assert.equal(summarizeToolReport(profReport).professional,2);
+assert.equal(createDeliveryManifest({...deliveryInput,trace:{tools:summarizeToolReport(profReport)}}).tools.professional,2);
+await assert.rejects(runUnifiedMath({config:{},prompt:'计算',professional:true,request:async()=>professionalPlan}));
+assert.throws(()=>parseUnifiedPlan(JSON.stringify({tasks:Array.from({length:5},(_,i)=>({tool:'professional',task:{...leanTask,a:i}}))}),{professional:true}));
