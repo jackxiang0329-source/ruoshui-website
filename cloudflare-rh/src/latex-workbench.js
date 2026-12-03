@@ -4,7 +4,7 @@ import {preflightAiProject} from './latex-ai-preflight.js';
 import {layoutLogReport,prepareProjectLayoutTrial,compareLayoutTrial} from './latex-ai-layout.js';
 import {createDeliveryManifest,createLayoutCandidateManifest,digestDeliveryFile,summarizeToolReport,verifiedCompileDelivery,deliveryNeedsReview} from './latex-ai-delivery.js';
 import {createTaskProgress,advanceTask,markTask,TASK_LABELS} from './latex-ai-progress.js';
-import {taskPreset,describeTaskOptions} from './latex-ai-presets.js';
+import {taskPreset,describeTaskOptions,resolvePublicationAutomation} from './latex-ai-presets.js';
 import {zipSync} from 'fflate';
 import {routedVisionPolicy,transcribeVisionImages} from './latex-ai-vision.js';
 import {auditAiPdf,renderVisualReview,parseVisualReview,VISUAL_REVIEW_PROMPT} from './latex-ai-pdf-audit.js';
@@ -2582,9 +2582,9 @@ $('aiBookDiscard').onclick=async()=>{
 $('aiClear').onclick=()=>{if(aiBookStorageBusy)return;if(aiAbort){aiAbort.abort();aiNotice('已请求停止当前任务；任务结束后可清空对话。');return}professionalPanel.clear();aiTaskProgress=null;renderTaskProgress();$('aiScientificPlots').replaceChildren();$('aiPreflight').hidden=true;$('aiPreflight').textContent='';$('aiVisionKey').value='';$('aiVisionReport').textContent='';aiExperimentRecord=null;$('aiExperimentInclude').checked=false;$('aiExperimentFile').value='';$('aiExperimentOutput').textContent='';$('aiExperimentPreview').replaceChildren();clearChatHandoff();clearAiBookCheckpoint();aiPreviousMode='';$('aiRouteInfo').textContent='根据任务自动判断，也可手动选择。';aiAbort?.abort();aiHistory=[];aiScope='';$('aiKey').value='';$('aiPrompt').value='';$('aiMaterials').value='';$('aiStreamPreview').hidden=true;$('aiStreamPreview').textContent='';$('aiConnection').textContent='尚未验证当前配置。';aiExactEvidence='';$('aiExactInclude').checked=false;$('aiExactOutput').textContent='';$('aiSymbolicOutput').textContent='';$('aiSymbolicFormula').replaceChildren();showExactPlot([]);aiReplyRaw='';$('aiReply').replaceChildren();$('aiReplyArea').hidden=true;$('aiTranscript').textContent='';$('aiTranscript').hidden=true;if(aiPending&&aiPending===pendingZip)clearZip();aiPending=null;$('aiKey').type='password';$('aiKeyVisibility').textContent='显示密钥';$('aiKeyVisibility').setAttribute('aria-pressed','false');$('aiModelBrief').textContent='请配置模型';refreshTaskOptions();aiNotice('已清空本页 AI 对话和密钥。')};
 $('aiCancel').onclick=()=>aiAbort?.abort();
 function refreshTaskOptions(){
- const ids=['aiMode','aiUseCurrent','aiUseLog','aiStagedBook','aiBookPersist','aiOneClick','aiAutoRepair','aiAutoVisualReview','aiVisionHelper','aiSymbolicAuto','aiScientificAuto','aiExactInclude','aiExperimentInclude'];
+ const ids=['aiAutoWorkflow','aiMode','aiUseCurrent','aiUseLog','aiStagedBook','aiBookPersist','aiOneClick','aiAutoRepair','aiAutoVisualReview','aiVisionHelper','aiSymbolicAuto','aiScientificAuto','aiExactInclude','aiExperimentInclude'];
  const options=Object.fromEntries(ids.map(id=>[id,$(id).type==='checkbox'?$(id).checked:$(id).value]));
- $('aiQuickInfo').textContent=describeTaskOptions(options);
+ $('aiQuickInfo').textContent=describeTaskOptions(options)+(options.aiMode==='auto'&&options.aiAutoWorkflow?' · 自动出版任务经一次授权后直接编译及最多两轮纠错（源码或人工确认要求除外）':'');
 }
 $('aiQuickApply').onclick=()=>{
  if(aiAbort||active||ioBusy||aiBookStorageBusy||pendingZip){aiNotice('请先完成或取消当前任务及候选工程。');return}
@@ -2609,9 +2609,12 @@ $('aiGenerate').onclick=async()=>{
  const endpoint=$('aiEndpoint').value,key=$('aiKey').value,model=$('aiModel').value,protocol=$('aiProtocol').value,selection=$('aiMode').value,rawPrompt=$('aiPrompt').value,style=$('aiStyle').value;
  const professionalAttachment=professionalPanel.attachment();
  const attachments=[...(aiHandoffDraft?[aiHandoffDraft]:[]),...(professionalAttachment?[professionalAttachment]:[]),...Array.from($('aiMaterials').files||[])];
- const useCurrent=$('aiUseCurrent').checked,useLog=$('aiUseLog').checked,visionPreference=$('aiVisionMode').value,capability=$('aiVisionCapability').value,autoRepair=$('aiAutoRepair').checked,visualReview=$('aiAutoVisualReview').checked&&capability!=='no',oneClick=$('aiOneClick').checked,forceExact=$('aiExactAuto').checked,casAuto=$('aiSymbolicAuto').checked,scienceAuto=$('aiScientificAuto').checked,professionalAuto=professionalPanel.autoMath()&&allowsSmartMath(rawPrompt),casToken=$('privateNativeToken').value.trim(),manualEvidence=$('aiExactInclude').checked?aiExactEvidence:'',experimentEvidence=$('aiExperimentInclude').checked?aiExperimentRecord:null;
+ const useCurrent=$('aiUseCurrent').checked,useLog=$('aiUseLog').checked,visionPreference=$('aiVisionMode').value,capability=$('aiVisionCapability').value,requestedRepair=$('aiAutoRepair').checked,visualReview=$('aiAutoVisualReview').checked&&capability!=='no',requestedOneClick=$('aiOneClick').checked,forceExact=$('aiExactAuto').checked,casAuto=$('aiSymbolicAuto').checked&&allowsSmartMath(rawPrompt),scienceAuto=$('aiScientificAuto').checked&&allowsSmartMath(rawPrompt),professionalAuto=professionalPanel.autoMath()&&allowsSmartMath(rawPrompt),casToken=$('privateNativeToken').value.trim(),manualEvidence=$('aiExactInclude').checked?aiExactEvidence:'',experimentEvidence=$('aiExperimentInclude').checked?aiExperimentRecord:null;
  const evidenceCount=attachments.length+(experimentEvidence?1:0)+(manualEvidence?1:0);
  const mode=resolveAiMode(selection,rawPrompt,evidenceCount,{hasProject:useCurrent,previousMode:aiPreviousMode});
+ const workflowEnabled=$('aiAutoWorkflow').checked;
+ const automation=resolvePublicationAutomation({selection,mode,prompt:rawPrompt,enabled:workflowEnabled,oneClick:requestedOneClick,repair:requestedRepair,compile:$('aiAutoCompile').checked});
+ const {oneClick,repair:autoRepair}=automation;
  const streamChat=mode==='chat'&&protocol==='openai'&&$('aiStreamChat').checked;
  const stagedBook=mode==='publish'&&$('aiStagedBook').checked;
  const persistBook=stagedBook&&$('aiBookPersist').checked;
@@ -2784,7 +2787,7 @@ $('aiGenerate').onclick=async()=>{
   aiHistory=[...aiHistory,{role:'user',content:prompt},{role:'assistant',content:brief}].slice(-4);
   $('aiTranscript').hidden=false;$('aiTranscript').textContent=aiHistory.map(m=>(m.role==='user'?'你：':'RHMath：')+m.content).join('\n\n');
   taskStep('apply');taskEnd('waiting',preflight.requiresReview?'存在待复核项，需确认。':'候选已生成，等待应用。');
-  if(oneClick&&!preflight.requiresReview){authorizedCandidate=aiPending;aiNotice('候选结构检查完成，按本次授权自动导入并编译。')}else{aiNotice((preflight.requiresReview?'静态检查发现待复核项，已暂停一键应用，请查看报告。':'候选工程已通过结构检查。')+'请点击本区“应用候选并编译”或在 ZIP 工程管理区确认导入；结构检查不代表数学正确或编译成功。');$('aiApply').focus({preventScroll:true})}
+  if(oneClick&&!preflight.requiresReview&&(!automation.automatic||$('aiAutoWorkflow').checked)&&$('aiMode').value===selection){authorizedCandidate=aiPending;aiNotice('候选结构检查完成，按本次授权自动导入并编译。')}else{aiNotice((preflight.requiresReview?'静态检查发现待复核项，已暂停一键应用，请查看报告。':'候选工程已通过结构检查。')+'请点击本区“应用候选并编译”或在 ZIP 工程管理区确认导入；结构检查不代表数学正确或编译成功。');$('aiApply').focus({preventScroll:true})}
  }catch(e){taskEnd(abort.signal.aborted?'cancelled':'failed',abort.signal.aborted?'已取消或超时。':'当前阶段未完成，请查看任务提示。');if(streamChat&&!$('aiStreamPreview').hidden)$('aiStreamPreview').textContent+='\n\n[回复未完成，不加入对话历史或出版任务]';aiNotice(abort.signal.aborted?'AI 请求已取消或超时。':'AI 请求失败：'+(e?.message||String(e)))}
  finally{clearTimeout(timer);aiAbort=null;$('aiGenerate').disabled=false;$('aiCancel').disabled=true;if(authorizedCandidate&&!abort.signal.aborted&&authorizedCandidate===aiPending&&authorizedCandidate===pendingZip)applyPendingProject(authorizedCandidate)}
 };
