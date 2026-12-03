@@ -222,6 +222,8 @@ http {{
                     full_publication = publication_audit(z.read("main.pdf"), markers=["RHMathPrivateChapterOne", "RHMathPrivateChapterTwo"])
                     assert full_publication["missingMarkerPositions"] == []
                 page.locator("#nativePublication").evaluate("(node)=>{for(let p=node;p;p=p.parentElement)if(p.tagName==='DETAILS')p.open=true}")
+                expect(page.locator("#nativePublicationAutoInfo")).to_contain_text("PDF 指纹匹配")
+                expect(page.locator("#nativePublicationAutoInfo")).to_contain_text(str(full_publication["pages"]) + " 页")
                 full_report = {"name": "publication.json", "mimeType": "application/json",
                                "buffer": json.dumps(full_publication).encode("utf-8")}
                 page.locator("#nativePublicationImport").set_input_files(full_report)
@@ -308,6 +310,8 @@ http {{
                     large_publication = publication_audit(z.read("main.pdf"), markers=["RHMathLargeChapter000", "RHMathEditedChapter149"])
                     assert large_publication["missingMarkerPositions"] == []
                 page.locator("#nativeLargePublication").evaluate("(node)=>{for(let p=node;p;p=p.parentElement)if(p.tagName==='DETAILS')p.open=true}")
+                expect(page.locator("#nativeLargePublicationAutoInfo")).to_contain_text("PDF 指纹匹配")
+                expect(page.locator("#nativeLargePublicationAutoInfo")).to_contain_text(str(large_publication["pages"]) + " 页")
                 page.locator("#nativeLargePublicationImport").set_input_files(full_report)
                 expect(page.locator("#nativeLargePublicationInfo")).to_contain_text("SHA-256 不一致")
                 page.locator("#nativeLargePublicationImport").set_input_files(
@@ -378,6 +382,8 @@ http {{
                 expect(page.locator("#nativeLargeDiagnostics")).to_be_hidden()
                 expect(page.locator("#nativeLargePublication")).to_be_hidden()
                 expect(page.locator("#nativeLargePublicationRows")).to_be_empty()
+                expect(page.locator("#nativeLargePublicationAutoInfo")).to_be_empty()
+                expect(page.locator("#nativePublicationAutoInfo")).to_contain_text("PDF 指纹匹配")
                 expect(page.locator("#nativePublicationInfo")).to_contain_text("SHA-256 已匹配")
                 expect(page.locator("#nativeLargeDependencyExport")).to_be_disabled()
                 expect(page.locator("#nativeLargeLogExport")).to_be_disabled()
