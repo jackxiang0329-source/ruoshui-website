@@ -164,16 +164,22 @@ def powerpoint(spec):
             shape(chart, "kind title categories values")
             if chart["kind"] not in ("column", "line"):
                 raise ValueError("unsupported chart type")
-            categories = [text(v, 30) for v in array(chart["categories"], 2, 10)]
+            def chart_label(value, limit):
+                label = text(value, limit)
+                if re.match(r"^\s*(?:[=+@-]|(?:https?|ftp|file|mailto|internal|external):)", label, re.I):
+                    raise ValueError("chart label may not be a formula or hyperlink")
+                return label
+            categories = [chart_label(v, 30) for v in array(chart["categories"], 2, 10)]
+            chart_title = chart_label(chart["title"], 60)
             values = array(chart["values"], len(categories), len(categories))
             if any(type(v) not in (int, float) or not math.isfinite(v) or abs(v) > 1e12 for v in values):
                 raise ValueError("invalid chart values")
             data = CategoryChartData()
             data.categories = categories
-            data.add_series(text(chart["title"], 60), values)
+            data.add_series(chart_title, values)
             native = slide.shapes.add_chart(XL_CHART_TYPE.COLUMN_CLUSTERED if chart["kind"] == "column" else XL_CHART_TYPE.LINE, Inches(6.35), Inches(2.25), Inches(6.25), Inches(4.35), data).chart
             native.has_title = True
-            native.chart_title.text_frame.text = chart["title"]
+            native.chart_title.text_frame.text = chart_title
         box(.65,7.02,12,.35,str(index)+" / "+str(len(slides)),12,"56738A")
     result = io.BytesIO()
     prs.save(result)
