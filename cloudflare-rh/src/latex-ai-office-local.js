@@ -1,6 +1,7 @@
 // Bounded browser OOXML authoring using the existing fflate dependency.
 // No model-supplied XML, macros, external relationships or executable code.
 import {zipSync,strToU8,unzipSync,strFromU8} from 'fflate';
+import {presentationParts} from './latex-ai-office-pptx.js';
 const W='http://schemas.openxmlformats.org/wordprocessingml/2006/main',M='http://schemas.openxmlformats.org/officeDocument/2006/math',S='http://schemas.openxmlformats.org/spreadsheetml/2006/main',R='http://schemas.openxmlformats.org/officeDocument/2006/relationships',P='http://schemas.openxmlformats.org/package/2006/relationships',C='http://schemas.openxmlformats.org/package/2006/content-types';
 const xml='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
 function shape(v,required,optional=[]){if(!v||typeof v!=='object'||Array.isArray(v)||required.some(k=>!Object.hasOwn(v,k))||Object.keys(v).some(k=>!required.includes(k)&&!optional.includes(k)))throw Error('Office 文稿字段无效。')}
@@ -115,13 +116,19 @@ export function localOfficeParts(target,spec){
  const raw=JSON.stringify(spec);if(typeof raw!=='string'||raw.length>120000||strToU8(raw).length>350000)throw Error('Office 文稿超限。');
  if(target==='docx')return word(spec);
  if(target==='xlsx')return excel(spec);
+ if(target==='pptx')return presentationParts(spec,{chartWorkbook:({kind,title,categories,values})=>{
+  const rows=[['类别',title],...categories.map((v,i)=>[v,values[i]])];
+  const sheet={name:'数据',rows};
+  const chart=excel({sheets:[{...sheet,chart:{kind,title,categoryColumn:1,valueColumn:2,startRow:2,endRow:rows.length}}]})['xl/charts/chart1.xml'];
+  return {chart,bytes:generateLocalOffice('xlsx',{sheets:[sheet]}).bytes};
+ }});
  throw Error('本机暂不支持此 Office 格式。');
 }
 export function generateLocalOffice(target,spec){
- const parts=localOfficeParts(target,spec),entries=Object.fromEntries(Object.entries(parts).map(([p,s])=>[p,strToU8(s)]));
+ const parts=localOfficeParts(target,spec),entries=Object.fromEntries(Object.entries(parts).map(([p,s])=>[p,typeof s==='string'?strToU8(s):s]));
  const bytes=zipSync(entries,{level:6});
  if(!bytes.length||bytes.length>8*1024*1024)throw Error('Office 成果超限。');
  const reopened=unzipSync(bytes);
- if(Object.keys(reopened).length!==Object.keys(parts).length||Object.entries(parts).some(([p,s])=>!reopened[p]||strFromU8(reopened[p])!==s))throw Error('Office 包重读不一致。');
+ if(Object.keys(reopened).length!==Object.keys(parts).length||Object.entries(entries).some(([p,s])=>!reopened[p]||reopened[p].length!==s.length||s.some((v,i)=>v!==reopened[p][i])))throw Error('Office 包重读不一致。');
  return {engine:'Office',filename:'document.'+target,bytes,scope:'Browser OOXML package round-trip verified; client rendering and mathematical correctness not verified.'};
 }
