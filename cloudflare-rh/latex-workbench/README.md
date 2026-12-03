@@ -965,3 +965,12 @@ python3 native_distribution_audit.py --image rhmath-native-2026 > distribution-a
 网页在原宏包目录入口导入 resources.json，逐项校验归属、修订号、路径及重复记录。工程文件优先；有实际索引时仅建议发行树内唯一、可读的文件基名，排除同名歧义与缺失，不再以包 ID 或通用类代替实际索引。原目录仍支持旧提示模式。目录变更和同镜像报告替换均使旧补全候选失效。无自动安装、联网或生产部署行为。
 
 隔离 JavaScript 执行新旧编辑辅助 81 项断言（新增 8 项）、索引解析专项 12 项断言通过，编辑器和工作台去除 import/export 后静态语法检查通过。Python 3.13.5 本机以回读函数片段及合成 TLPDB/真实临时文件树执行 8 项断言，包含存在、缺失、非普通文件、越界链接及重复路径；仓库新增原生测试但未执行完整 worker 测试套件。本机无 Docker，未生成实际 TeX Live 2026 资源报告。原生验收 47026714295、浏览器验收 47026714315、Pages 部署 47026714254 均失败，未确认上线。
+
+
+### 中文数学出版关键资源 Kpathsea 查找验收
+
+管理员 `python3 native_environment.py --image rhmath-native-2026 --resources > resources.json` 的报告新增可选 publicationLookup（固定 zh-math-xelatex-v1）。在原离线、只读、非 root 容器中、解包任何工程之前，对 19 个固定名称调用 kpsewhich，使用 XeLaTeX 的 tex 查找格式及 BibTeX 的 bst 格式；单项最多 5 秒、共享 60 秒预算。记录 resolved、not-found、outside-distribution、unreadable、unregistered、ambiguous 或 error。仅当实际返回文件为发行树内可读普通文件且与唯一登记路径、归属及修订一致时标为 resolved；失败记录不泄露绝对路径或 stderr。没有用户可控的命令或搜索路径，不联网、不安装宏包，不改变编译配置。固定探针涵盖 CTeX、Elegant 三种文档类、AMS、Unicode 字体宏包、超链接、绘图、索引、文献及版面资源；各文档类是可选方案，不要求同时存在。
+
+主站原生宏包管理新增中文数学出版资源解析面板，校验固定名单、顺序、程序、状态、唯一归属及对应可读资源记录；缺少资源目录或身份不一致则拒绝。旧资源目录仍可导入。与缺包日志的同数据库诊断联动时显示离线探针状态，不推断本次编译使用同一镜像，不自动修复。此为环境查找诊断，不检查字体字形、宏包加载、宏展开、文档编译或 PDF 排版。
+
+本机 Python 3.13.5 使用手工复制的原生探针片段（与远端 blob 8266168a0831e41af3e8117b8c0d2786ce333a79 的 3425 字符片段长度和加权字符校验和 448526635 一致）执行 10 项模拟 subprocess/真实临时文件系统断言，均通过。实际本机 XeTeX TeX Live 2025/dev/Debian、Kpathsea 6.4.0/dev 执行全部 19 项固定查找，使用根据本机查找结果生成的合成归属目录，不是真实 TLPDB 归属验证；16 项匹配合成目录，elegantbook.cls、elegantnote.cls、elegantpaper.cls 三项未找到。不能推断 2026 镜像状态。隔离 JS 使用 ASCII 编解码替身回归资源协议共 24 项断言（新增 12 项）通过，工作台剥离 import/export 后静态语法检查通过，两个 HTML ID 唯一。仓库增加 Python/JS 回归用例，未执行完整测试套件、实际 Docker 2026 或真实浏览器。原生验收 47027460855、浏览器验收 47027460807、Pages 部署 47027460974 均 failure，生产上线未确认。
