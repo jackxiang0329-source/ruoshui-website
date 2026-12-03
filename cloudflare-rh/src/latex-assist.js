@@ -135,3 +135,52 @@ export function projectKeySuggestions(source,cursor,entries){
  }
  return [...seen.values()].sort((a,b)=>a.label<b.label?-1:a.label>b.label?1:0).slice(0,30);
 }
+
+
+// Conservative root-relative resource suggestions; catalog package IDs are
+// not proof of .sty filenames or the active compiler's installed resources.
+const resourceCommands={usepackage:'sty',RequirePackage:'sty',RequirePackageWithOptions:'sty',documentclass:'cls',LoadClass:'cls',LoadClassWithOptions:'cls',input:'tex',include:'tex',subfile:'tex',bibliography:'bib',addbibresource:'bib',bibliographystyle:'bst',includegraphics:'image'};
+const resourceLists=new Set(['usepackage','RequirePackage','RequirePackageWithOptions','bibliography']);
+const resourceChar=/[\p{L}\p{N}_.+/-]/u;
+function literalResourcePath(path){
+ return typeof path==='string'&&path.length>0&&path.length<=240&&/^[\p{L}\p{N}_.+/-]+$/u.test(path)&&!path.startsWith('/')&&path.split('/').every(p=>p&&p!=='.'&&p!=='..'&&!p.endsWith('.'));
+}
+export function projectResourceContext(source,cursor){
+ if(typeof source!=='string'||!Number.isSafeInteger(cursor)||cursor<0||cursor>source.length)return null;
+ const start=Math.max(source.lastIndexOf('\n',cursor-1),source.lastIndexOf('\r',cursor-1))+1;
+ const m=source.slice(start,cursor).match(/\\(usepackage|RequirePackage|RequirePackageWithOptions|documentclass|LoadClass|LoadClassWithOptions|input|include|subfile|bibliography|addbibresource|bibliographystyle|includegraphics)\*?[ \t]*(?:\[[^\]\r\n]*\][ \t]*)?\{([^{}\r\n\\%#]{0,240})$/);
+ if(!m||!literalContext(source.replace(/\r\n|\r/g,v=>v.length===2?'\r\n':'\n'),start+m.index))return null;
+ const command=m[1],parts=m[2].split(',');
+ if(!resourceLists.has(command)&&parts.length>1)return null;
+ const prefix=parts.at(-1).trimStart();
+ if(prefix&&(!/^[\p{L}\p{N}_.+/-]+$/u.test(prefix)||prefix.startsWith('/')||prefix.split('/').some(p=>p==='.'||p==='..')))return null;
+ const from=cursor-prefix.length;
+ let to=cursor;
+ while(to<source.length&&resourceChar.test(source[to])&&to-from<240)to++;
+ if(to<source.length&&!/[\s},]/.test(source[to]))return null;
+ return {command,kind:resourceCommands[command],prefix,from,to,existing:parts.slice(0,-1).map(x=>x.trim())};
+}
+export function projectResourceSuggestions(source,cursor,paths,catalog=[]){
+ const c=projectResourceContext(source,cursor);
+ if(!c||!Array.isArray(paths))return [];
+ const {kind,command,prefix,from,to,existing}=c,seen=new Map();
+ function add(key,description,rank){
+  if(!literalResourcePath(key)||!key.startsWith(prefix)||existing.includes(key)||seen.has(key))return;
+  seen.set(key,{label:key,description,from,to,insert:key,caret:key.length,rank});
+ }
+ for(const path of paths){
+  if(!literalResourcePath(path))continue;
+  if(kind==='image'){
+   if(/\.(?:pdf|png|jpg|jpeg|eps|mps)$/i.test(path))add(path,'工程图形文件',0);
+   continue;
+  }
+  if(!path.endsWith('.'+kind))continue;
+  const remove=['sty','cls','bst'].includes(kind)||['include','bibliography'].includes(command);
+  add(remove?path.slice(0,-kind.length-1):path,'工程文件 · '+path,0);
+ }
+ if(kind==='cls')for(const name of ['article','report','book','letter','beamer','ctexart','ctexrep','ctexbook'])add(name,'常用文档类（未核验当前环境）',1);
+ if(kind==='sty'&&Array.isArray(catalog))for(const p of catalog){
+  if(p?.category==='Package'&&typeof p.name==='string'&&/^[A-Za-z0-9][A-Za-z0-9_.+-]{0,127}$/.test(p.name))add(p.name,'目录包 ID（不保证同名 sty 或当前环境可用）',2);
+ }
+ return [...seen.values()].sort((a,b)=>a.rank-b.rank||(a.label<b.label?-1:a.label>b.label?1:0)).slice(0,30).map(({rank,...item})=>item);
+}
