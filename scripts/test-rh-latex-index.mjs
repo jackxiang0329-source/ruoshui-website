@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {searchProject,indexProject,planLiteralReplacement,canUndoProjectReplacement} from '../cloudflare-rh/src/latex-index.js';
+import {searchProject,indexProject,lookupProjectKey,planLiteralReplacement,canUndoProjectReplacement} from '../cloudflare-rh/src/latex-index.js';
 const files=[['main.tex','\\label{thm:a}\n\\ref{thm:a}\n\\eqref{missing}\n\\cite[see]{book,absent}\n% \\label{comment}\n\\verb|\\label{ignored}|\n\\begin{verbatim}\n\\label{ignored2}\n\\end{verbatim}'],['chapters/a.tex','\\label{thm:a}\n\\bibitem{manual}'],['refs.bib','@book{book,\n title={Test}\n}\n@string{ignored="x"}']];
 const idx=indexProject(files);
 assert.equal(idx.entries.length,8);
@@ -35,3 +35,32 @@ assert.equal(canUndoProjectReplacement({generation:2,editing:'a.tex'},2,'a.tex')
 assert.equal(canUndoProjectReplacement({generation:2,editing:'a.tex'},3,'a.tex'),false);
 assert.equal(canUndoProjectReplacement({generation:2,editing:'a.tex'},2,'b.tex'),false);
 assert.equal(canUndoProjectReplacement(null,2,null),false);
+
+const navFiles=[
+ ['main.tex','\\label{shared}\r\\eqref{shared}\r\n\\nameref{shared}\n\\vref{shared}\n\\citeauthor{shared}\n\\citeyearpar{shared}\n\\footcite[see]{shared}\n% \\cite{shared}\n\\verb|\\ref{shared}|'],
+ ['chapters/one.tex','\\Cref{shared,other}\n\\label{Shared}\n\\label{other}'],
+ ['refs.bib','@comment{ignored}\r@book{shared,\r title={Book}\r}']
+];
+const nav=lookupProjectKey(navFiles,'shared');
+assert.deepEqual(nav.counts,{label:1,bib:1,reference:4,citation:3});
+assert.deepEqual(nav.results.map(x=>x.kind),['label','bib','reference','reference','reference','reference','citation','citation','citation']);
+assert.equal(nav.results[1].line,2);
+assert.equal(nav.results.find(x=>x.kind==='reference').line,2);
+assert.equal(nav.indexTruncated,false);
+assert.equal(nav.resultsTruncated,false);
+assert.equal(lookupProjectKey(navFiles,'Shared').counts.label,1);
+assert.deepEqual(lookupProjectKey(navFiles,'absent').counts,{label:0,bib:0,reference:0,citation:0});
+assert.equal(lookupProjectKey(navFiles,' shared ').key,'shared');
+for(const key of ['', 'a,b','two keys','\\ref{a}','a%','x'.repeat(241)])assert.throws(()=>lookupProjectKey(navFiles,key),/完整标签/);
+const crowded=[['main.tex','\\ref{a}\n'.repeat(300)+'\\cite{a}\n'.repeat(300)],['refs.bib','@book{a,\n title={A}\n}'],['chapter.tex','\\label{a}']];
+const many=lookupProjectKey(crowded,'a');
+assert.equal(many.results.length,200);
+assert.equal(many.resultsTruncated,true);
+assert.equal(many.counts.reference,300);
+assert.equal(many.counts.citation,300);
+assert.equal(many.results.filter(x=>x.kind==='label').length,1);
+assert.equal(many.results.filter(x=>x.kind==='bib').length,1);
+assert.ok(many.results.some(x=>x.kind==='citation'));
+assert.equal(lookupProjectKey([['main.tex','\\ref{a}\n'.repeat(4001)]],'a').indexTruncated,true);
+assert.equal(lookupProjectKey([['main.tex','\\ref{a}\n'.repeat(4001)]],'a').counts.reference,4000);
+console.log('Project key navigation, namespace separation, newline and limits passed.');
