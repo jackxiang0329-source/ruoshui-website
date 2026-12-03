@@ -12,6 +12,7 @@ import secrets
 import stat
 import signal
 import subprocess
+import sys
 import threading
 import time
 from dataclasses import dataclass
@@ -57,6 +58,8 @@ class PrivateServer(ThreadingHTTPServer):
         self.upload = None
         self.quarantined = False
         self.stopping = False
+        self.symbolic_enabled = False
+        self.symbolic_lock = threading.Lock()
         self.worker_thread = None
         self.query_worker = run_sync_query
         self.query_done = threading.Event()
@@ -168,6 +171,8 @@ class Handler(BaseHTTPRequestHandler):
                 self.headers.get_all("Transfer-Encoding") is not None):
             return self.reply(403, {"error": "private authorization required"})
         action = self.path.removeprefix(PREFIX) if self.path.startswith(PREFIX) else ""
+        if action == "symbolic":
+            return self.symbolic()
         if action == "cache-identity":
             if self.headers.get_all("Content-Length") not in (None, ["0"]):
                 return self.reply(400, {"error": "unexpected body"})
@@ -214,6 +219,35 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 response = (200, job.result) if job.phase == "ready" else (409, {"status": job.phase})
         return self.reply(*response, mime="application/zip" if isinstance(response[1], bytes) else "application/json")
+
+    def symbolic(self):
+        s = self.server
+        if not s.symbolic_enabled or s.stopping:
+            return self.reply(503, {"error": "symbolic service disabled"})
+        length = self.single("Content-Length") or ""
+        if self.single("Content-Type") != "application/json" or not re.fullmatch(r"[0-9]{1,4}", length) or not 1 <= int(length) <= 8192:
+            return self.reply(400, {"error": "invalid symbolic body"})
+        if not s.symbolic_lock.acquire(False):
+            return self.reply(409, {"error": "symbolic worker busy"})
+        try:
+            raw = self.rfile.read(int(length))
+            if len(raw) != int(length):
+                return self.reply(408, {"error": "symbolic body interrupted"})
+            worker = Path(__file__).resolve().with_name("symbolic_worker.py")
+            proc = subprocess.run([sys.executable, "-I", "-B", str(worker)], input=raw,
+                                  stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                  timeout=15, check=True, cwd="/",
+                                  env={"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8"})
+            if not 1 <= len(proc.stdout) <= 32768:
+                raise ValueError("invalid symbolic response")
+            result = json.loads(proc.stdout)
+            if not isinstance(result, dict) or "error" in result or result.get("engine") != "SymPy":
+                return self.reply(422, {"error": "symbolic computation unavailable"})
+            return self.reply(200, proc.stdout)
+        except (ValueError, OSError, subprocess.SubprocessError):
+            return self.reply(422, {"error": "symbolic computation failed or timed out"})
+        finally:
+            s.symbolic_lock.release()
 
     def sync_query(self, job_id):
         s = self.server
@@ -409,6 +443,7 @@ def main():
     p.add_argument("--image", default="rhmath-native-2026")
     p.add_argument("--environment-lock", type=Path, help="Verify reviewed immutable environment before listening")
     p.add_argument("--port", type=int, default=4175)
+    p.add_argument("--enable-symbolic", action="store_true", help="Enable bounded SymPy worker for the trusted operator; install sympy==1.14.0 first")
     a = p.parse_args()
     st = a.token_file.stat()
     if not stat.S_ISREG(st.st_mode) or st.st_mode & 0o077 or st.st_uid != os.getuid() or st.st_size > 256:
@@ -418,6 +453,7 @@ def main():
     if a.environment_lock:
         verify_native_environment(image, a.environment_lock)
     server = PrivateServer(a.port, a.origin, image, token)
+    server.symbolic_enabled = a.enable_symbolic
     print("Private operator gateway on loopback; HTTPS proxy required.", flush=True)
     # Do not call shutdown() from the serve_forever thread's signal handler.
     def terminate(signum, frame):

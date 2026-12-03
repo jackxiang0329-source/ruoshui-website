@@ -216,3 +216,14 @@ assert.throws(()=>validateHandoffText(' '));
 assert.equal(isHandoffSignal({kind:'rhmath:ready',version:1,nonce},'rhmath:ready',nonce),true);
 assert.equal(isHandoffSignal({kind:'rhmath:ready',version:1,nonce:other},'rhmath:ready',nonce),false);
 console.log('RHMath chat-demo handoff packet validation passed.');
+
+import {validateSymbolicTask,parseSymbolicPlan,requestSymbolic} from '../cloudflare-rh/src/latex-ai-symbolic.js';
+const casTask={op:'limit',expression:'sin(x)/x',point:'0'};
+assert.deepEqual(parseSymbolicPlan(JSON.stringify({tasks:[casTask]})),[casTask]);
+assert.throws(()=>validateSymbolicTask({...casTask,code:'bad'}));
+assert.throws(()=>parseSymbolicPlan(JSON.stringify({tasks:Array(5).fill(casTask)})));
+assert.throws(()=>validateSymbolicTask({...casTask,order:99}));
+const casResult={engine:'SymPy',version:'1.14.0',status:'computed',input:casTask,result:'1',latex:'1',scope:'real'};
+const casBody=JSON.stringify(casResult);
+const casResponse=await requestSymbolic({origin:'https://latex.example.org',token:'a'.repeat(32),task:casTask,fetcher:async(url,init)=>{assert.equal(url,'https://latex.example.org/rhmath-private-native/symbolic');assert.equal(init.headers.Authorization,'Bearer '+'a'.repeat(32));assert.equal(init.credentials,'omit');return new Response(casBody,{headers:{'Content-Type':'application/json','Content-Length':String(new TextEncoder().encode(casBody).length)}})}});
+assert.deepEqual(casResponse,casResult);

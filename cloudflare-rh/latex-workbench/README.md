@@ -1070,3 +1070,8 @@ python3 native_distribution_audit.py --image rhmath-native-2026 > distribution-a
 ### PDF 出版质检模块归并
 
 原 `native_visual.py` 及 `test_native_visual.py` 的实现和全部测试分别归入 `native_pdf_audit.py`、`test_native_pdf_audit.py`。历史记录中的旧路径指归并前版本，仍可通过 Git 历史追溯。固定 72 DPI 逐页像素摘要与 Poppler 字体、文本、页数预检保持独立判据；两者均不能替代出版级人工校样。Docker 原生镜像与 CI 已改用归并后的入口，未删除历史实编证据 JSON。
+
+
+## 可选 SymPy 符号计算（私有可信操作者）
+
+复用 `native_service.py` 的同源 HTTPS 认证网关，不向公开 Pages 暴露计算服务。Linux 管理员在私有服务的专用虚拟环境中安装 `sympy==1.14.0`（BSD 许可，见 https://github.com/sympy/sympy），执行 `python test_symbolic_worker.py`，然后按原有私有原生服务启动方式增加 `--enable-symbolic`。页面使用现有私有服务令牌，可手动或经明确授权自动规划计算。仅发送计算 JSON，不传模型密钥或完整文档。工作进程限制 512 MiB 地址空间、8 秒 CPU、15 秒网关超时，每次最多一个符号任务。只解析白名单数学语法，不执行任意 Python；这不是面向公众的多租户沙箱。关闭开关或未安装依赖时仍保留原有本机精确计算。定义域、收敛性、数学证明正确性需要单独审核。自动规划最多4项，另消耗一次模型请求。

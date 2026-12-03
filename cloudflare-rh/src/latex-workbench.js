@@ -3,6 +3,7 @@ import {readAiAttachment,aiAttachmentKind} from './latex-ai-attachments.js';
 import {auditAiPdf,renderVisualReview,parseVisualReview,VISUAL_REVIEW_PROMPT} from './latex-ai-pdf-audit.js';
 import {calculateExact,runExactPlan,plotCoordinates,plotAssetName,EXACT_PLAN_PROMPT} from './latex-ai-exact.js';
 import {renderAiReply} from './latex-ai-render.js';
+import {requestSymbolic,parseSymbolicPlan,SYMBOLIC_PLAN_PROMPT} from './latex-ai-symbolic.js';
 import {CHAT_ORIGIN,RHMATH_ORIGIN,handoffNonce,readHandoffPacket} from '../../src/services/rhmathHandoff.mjs';
 let aiHandoffDraft=null;
 import {generateStagedBook,bookInputFingerprint} from './latex-ai-book.js';
@@ -2322,6 +2323,23 @@ const exactExamples={
  definite_integral:{op:'definite_integral',coefficients:['0','0','1'],lower:'0',upper:'1'}
 };
 $('aiExactExample').onchange=()=>{const task=exactExamples[$('aiExactExample').value];if(task)$('aiExactInput').value=JSON.stringify(task,null,2)};
+$('aiSymbolicRun').onclick=async()=>{
+ if(aiAbort||active||ioBusy)return;
+ const token=$('privateNativeToken').value.trim();
+ const abort=new AbortController();aiAbort=abort;$('aiGenerate').disabled=true;$('aiCancel').disabled=false;$('aiSymbolicRun').disabled=true;
+ const timeout=setTimeout(()=>abort.abort(),20000);
+ try{
+  const task=JSON.parse($('aiSymbolicInput').value);
+  if(!privateOrigin||!token)throw Error('需要在私有原生编译区配置令牌，并启用 SymPy 服务。');
+  if(!confirm('将该计算表达式发送至同源私有 SymPy 服务？不会发送模型密钥、正文或附件。'))return;
+  const result=await requestSymbolic({origin:privateOrigin,token,task,signal:abort.signal});abort.signal.throwIfAborted();
+  if($('privateNativeToken').value.trim()!==token)throw Error('计算期间令牌已变化。');
+  aiExactEvidence=JSON.stringify(result);$('aiExactInclude').checked=false;
+  $('aiSymbolicOutput').textContent=JSON.stringify(result,null,2);
+  renderAiReply($('aiSymbolicFormula'),'$$\n'+result.latex+'\n$$');
+ }catch(e){$('aiSymbolicOutput').textContent='符号计算未完成：'+(e?.message||String(e));$('aiSymbolicFormula').replaceChildren()}
+ finally{clearTimeout(timeout);aiAbort=null;$('aiGenerate').disabled=false;$('aiCancel').disabled=true;$('aiSymbolicRun').disabled=false}
+};
 $('aiExactRun').onclick=()=>{aiExactEvidence='';$('aiExactInclude').checked=false;showExactPlot([]);try{const raw=$('aiExactInput').value.trim();if(raw.length>12000)throw Error('输入过长');const r=calculateExact(raw.startsWith('{')?JSON.parse(raw):{op:$('aiExpressionOp').value,expression:raw});aiExactEvidence=JSON.stringify(r);$('aiExactOutput').textContent=JSON.stringify(r,null,2);showExactPlot([r])}catch(e){$('aiExactOutput').textContent='计算失败：'+e.message}};
 $('aiApply').onclick=()=>{if(aiPending&&aiPending===pendingZip&&!$('applyZip').disabled)$('applyZip').click()};
 $('aiCopyReply').onclick=async()=>{try{await navigator.clipboard.writeText(aiReplyRaw);aiNotice('已复制对话回复。')}catch{aiNotice('无法自动复制，请手动选中回复。')}};
@@ -2366,14 +2384,14 @@ async function aiCompileWithRepair(config){
  finally{aiAbort=null;$('aiGenerate').disabled=false;$('aiCancel').disabled=true}
 }
 $('aiBookDiscard').onclick=()=>{if(!aiAbort)clearAiBookCheckpoint()};
-$('aiClear').onclick=()=>{clearChatHandoff();clearAiBookCheckpoint();aiPreviousMode='';$('aiRouteInfo').textContent='根据任务自动判断，也可手动选择。';aiAbort?.abort();aiHistory=[];aiScope='';$('aiKey').value='';$('aiPrompt').value='';$('aiMaterials').value='';$('aiStreamPreview').hidden=true;$('aiStreamPreview').textContent='';$('aiConnection').textContent='尚未验证当前配置。';aiExactEvidence='';$('aiExactInclude').checked=false;$('aiExactOutput').textContent='';showExactPlot([]);aiReplyRaw='';$('aiReply').replaceChildren();$('aiReplyArea').hidden=true;$('aiTranscript').textContent='';$('aiTranscript').hidden=true;if(aiPending&&aiPending===pendingZip)clearZip();aiPending=null;aiNotice('已清空本页 AI 对话和密钥。')};
+$('aiClear').onclick=()=>{clearChatHandoff();clearAiBookCheckpoint();aiPreviousMode='';$('aiRouteInfo').textContent='根据任务自动判断，也可手动选择。';aiAbort?.abort();aiHistory=[];aiScope='';$('aiKey').value='';$('aiPrompt').value='';$('aiMaterials').value='';$('aiStreamPreview').hidden=true;$('aiStreamPreview').textContent='';$('aiConnection').textContent='尚未验证当前配置。';aiExactEvidence='';$('aiExactInclude').checked=false;$('aiExactOutput').textContent='';$('aiSymbolicOutput').textContent='';$('aiSymbolicFormula').replaceChildren();showExactPlot([]);aiReplyRaw='';$('aiReply').replaceChildren();$('aiReplyArea').hidden=true;$('aiTranscript').textContent='';$('aiTranscript').hidden=true;if(aiPending&&aiPending===pendingZip)clearZip();aiPending=null;aiNotice('已清空本页 AI 对话和密钥。')};
 $('aiCancel').onclick=()=>aiAbort?.abort();
 $('aiGenerate').onclick=async()=>{
  if(aiAbort||active||ioBusy||composingSource||composingChild){aiNotice('请先完成当前编译、导入或编辑。');return}
  if(pendingZip){aiNotice('请先确认或取消上一候选工程。');return}
  const endpoint=$('aiEndpoint').value,key=$('aiKey').value,model=$('aiModel').value,protocol=$('aiProtocol').value,selection=$('aiMode').value,rawPrompt=$('aiPrompt').value,style=$('aiStyle').value;
  const attachments=[...(aiHandoffDraft?[aiHandoffDraft]:[]),...Array.from($('aiMaterials').files||[])];
- const useCurrent=$('aiUseCurrent').checked,useLog=$('aiUseLog').checked,visionPreference=$('aiVisionMode').value,capability=$('aiVisionCapability').value,autoRepair=$('aiAutoRepair').checked,visualReview=$('aiAutoVisualReview').checked&&capability!=='no',oneClick=$('aiOneClick').checked,exact=$('aiExactAuto').checked,manualEvidence=$('aiExactInclude').checked?aiExactEvidence:'';
+ const useCurrent=$('aiUseCurrent').checked,useLog=$('aiUseLog').checked,visionPreference=$('aiVisionMode').value,capability=$('aiVisionCapability').value,autoRepair=$('aiAutoRepair').checked,visualReview=$('aiAutoVisualReview').checked&&capability!=='no',oneClick=$('aiOneClick').checked,exact=$('aiExactAuto').checked,casAuto=$('aiSymbolicAuto').checked,casToken=$('privateNativeToken').value.trim(),manualEvidence=$('aiExactInclude').checked?aiExactEvidence:'';
  const mode=resolveAiMode(selection,rawPrompt,attachments.length,{hasProject:useCurrent,previousMode:aiPreviousMode});
  const streamChat=mode==='chat'&&protocol==='openai'&&$('aiStreamChat').checked;
  const stagedBook=mode==='publish'&&$('aiStagedBook').checked;
@@ -2390,9 +2408,11 @@ $('aiGenerate').onclick=async()=>{
   if(useCurrent&&$('mode').value!=='tex')throw Error('修改当前工程仅支持 LaTeX 模式，请先转换为 TeX。');
   if(stagedBook&&useCurrent)throw Error('分阶段书稿模式仅用于新建工程；修改原稿请关闭该模式。');
   if(resumeBook&&exact)throw Error('恢复分章时请关闭自动计算规划；其模型输出可能变化。若原任务依赖自动计算结果，请清除旧进度后重新生成。');
+  if(casAuto&&(!privateOrigin||!casToken))throw Error('自动符号计算需要已启用的同源私有 SymPy 服务与令牌。');
+  if(resumeBook&&casAuto)throw Error('恢复分章时请关闭自动符号计算，避免改变已校验的输入。');
   const attachmentPolicies=attachments.map(file=>attachmentVisionPolicy(aiAttachmentKind(file.name),visionPreference,capability));
   $('aiRouteInfo').textContent=(selection==='auto'?'自动判断：':'手动选择：')+(mode==='publish'?'生成 / 修改文档与 PDF':'普通对话 / 数理问答')+'。';
-  if(!confirm('本次任务：'+(mode==='publish'?'文档出版':'普通对话')+'。将任务、对话上下文及选定资料发送到 '+new URL(target).origin+'？'+(attachmentPolicies.some(p=>p!=='text')?'根据识别设置可能发送 PDF 页面图像及图片。':'')+(mode==='publish'&&oneClick?' 本次授权还包括：候选工程验证后直接替换当前工程并编译，不再二次确认；请先导出重要原稿。':'')+(mode==='publish'&&autoRepair?' 确认导入并自动编译后，最多再发送两次当前文本工程及错误日志，可能产生额外 API 费用。':'')+(mode==='publish'&&visualReview?' 编译成功后向同一模型发送最多6页PDF图像进行视觉抽查（额外一次请求）。':'')+(stagedBook?(resumeBook?' 若资料与设置完全一致，将恢复已有分章进度；否则停止并要求明确清除旧进度。':' 分阶段生成最多7次模型请求（1次规划及2–6章），会重复发送选定资料，可能显著增加费用。仅全部章节验证后才生成候选。'):'')+(exact?' 将额外请求一次计算规划，本机运算并发送结果。':'')+(manualEvidence?' 将发送本机计算记录。':'')+' 请确认你有权传输这些资料。'))return;
+  if(!confirm('本次任务：'+(mode==='publish'?'文档出版':'普通对话')+'。将任务、对话上下文及选定资料发送到 '+new URL(target).origin+'？'+(attachmentPolicies.some(p=>p!=='text')?'根据识别设置可能发送 PDF 页面图像及图片。':'')+(mode==='publish'&&oneClick?' 本次授权还包括：候选工程验证后直接替换当前工程并编译，不再二次确认；请先导出重要原稿。':'')+(mode==='publish'&&autoRepair?' 确认导入并自动编译后，最多再发送两次当前文本工程及错误日志，可能产生额外 API 费用。':'')+(mode==='publish'&&visualReview?' 编译成功后向同一模型发送最多6页PDF图像进行视觉抽查（额外一次请求）。':'')+(stagedBook?(resumeBook?' 若资料与设置完全一致，将恢复已有分章进度；否则停止并要求明确清除旧进度。':' 分阶段生成最多7次模型请求（1次规划及2–6章），会重复发送选定资料，可能显著增加费用。仅全部章节验证后才生成候选。'):'')+(casAuto?' 自动符号计算会额外请求一次模型规划，并把最多4项表达式发送给同源私有 SymPy 服务；计算结果返回模型。':'')+(exact?' 将额外请求一次计算规划，本机运算并发送结果。':'')+(manualEvidence?' 将发送本机计算记录。':'')+' 请确认你有权传输这些资料。'))return;
   const generation=editGeneration,child=editing,main=useCurrent?mainName():null;
   const materials=[],existing=[],images=[];
   if(attachments.length>100)throw Error('参考附件数量超过 100 个。');
@@ -2413,6 +2433,21 @@ $('aiGenerate').onclick=async()=>{
    const material=await readAiAttachment(file,{vision:policy==='visual',autoVision:policy==='auto',remainingImages:AI_MAX_IMAGES-images.length,signal:abort.signal});
    add('参考附件/'+file.name,material.text);images.push(...material.images);
    if(images.reduce((n,img)=>n+img.url.length,0)>AI_IMAGE_LIMIT)throw Error('视觉资料合计超过 6 MiB。');
+  }
+  if(casAuto){
+   abort.signal.throwIfAborted();
+   if($('aiProtocol').value!==protocol||$('aiEndpoint').value!==endpoint||$('aiKey').value!==key||$('aiModel').value!==model||$('privateNativeToken').value.trim()!==casToken||generation!==editGeneration)throw Error('配置或工程已变化。');
+   aiNotice('正在规划独立 SymPy 符号计算…');
+   const plan=aiMessages(prompt,materials,[],images,'chat');plan[0]={role:'system',content:SYMBOLIC_PLAN_PROMPT};
+   const tasks=parseSymbolicPlan(await requestAiProject({endpoint,key,model,protocol,messages:plan,signal:abort.signal}));
+   const records=[];
+   for(const task of tasks){
+    abort.signal.throwIfAborted();if($('privateNativeToken').value.trim()!==casToken||generation!==editGeneration)throw Error('私有令牌或工程已变化。');
+    const result=await requestSymbolic({origin:privateOrigin,token:casToken,task,signal:abort.signal});records.push(result);
+   }
+   if(records.length)add('私有 SymPy 计算记录（仅核验指定表达式）',JSON.stringify(records));
+   $('aiSymbolicOutput').textContent=records.length?JSON.stringify(records,null,2):'没有需要独立符号计算的任务。';
+   $('aiSymbolicFormula').replaceChildren();
   }
   const plotRecords=[];
   if(manualEvidence){add('用户选择的本机计算记录',manualEvidence);plotRecords.push(JSON.parse(manualEvidence))}
