@@ -304,6 +304,18 @@ try:
         expect(page.locator("#dependencyEditor")).to_be_hidden(timeout=30000)
         expect(page.locator("#status")).to_contain_text("保留原始文件字节")
         assert "Missing character:" not in page.locator("#log").inner_text(),"Font missing characters"
+        # BibTeX and ordinary text use their own editor modes, not TeX snippets.
+        page.locator("#extras").set_input_files({"name":"editor-mode.bib","mimeType":"text/plain","buffer":b"@article{probeKey,\n title={Probe title}\n}\n"})
+        page.locator("#files li").filter(has_text="editor-mode.bib").get_by_role("button",name="编辑").click()
+        expect(page.locator("#cursorPosition")).to_contain_text("BibTeX")
+        expect(page.locator("#outlineList option").filter(has_text="@article probeKey")).to_have_count(1)
+        expect(page.locator("#assistApply")).to_be_disabled()
+        page.locator("#dependencyText").evaluate("el=>el.dispatchEvent(new CompositionEvent('compositionstart',{bubbles:true}))")
+        expect(page.locator("#historyUndo")).to_be_disabled()
+        expect(page.locator("#historyRedo")).to_be_disabled()
+        page.locator("#dependencyText").evaluate("el=>el.dispatchEvent(new CompositionEvent('compositionend',{bubbles:true}))")
+        page.locator("#saveDependency").click()
+        expect(page.locator("#dependencyEditor")).to_be_hidden()
         page.locator("#saveDraft").click()
         expect(page.locator("#saveStatus")).to_contain_text("本机工程已保存",timeout=30000)
         page.reload(wait_until="domcontentloaded")
