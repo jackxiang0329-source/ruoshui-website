@@ -275,14 +275,23 @@ try:
         tabs = page.locator("#fileTabs")
         expect(tabs.get_by_role("button", name="chapters/proof.tex", exact=True)).to_be_visible()
         expect(tabs.get_by_role("button", name="switch-target.txt", exact=True)).to_have_attribute("aria-pressed", "true")
-        page.locator("#dependencyText").fill("destination saved by tabs")
+        view_text="destination saved by tabs\n"+"\n".join("Editor viewport line "+str(i) for i in range(100))
+        page.locator("#dependencyText").fill(view_text)
+        saved_view=page.locator("#dependencyText").evaluate("""el=>{
+            el.setSelectionRange(4,16,'backward');el.scrollTop=250;
+            return [el.selectionStart,el.selectionEnd,el.selectionDirection,el.scrollTop]
+        }""")
+        assert saved_view[3]>0,saved_view
         tabs.get_by_role("button", name="chapters/proof.tex", exact=True).click()
         expect(page.locator("#dependencyText")).to_have_value("ProofMarker SwitchDraftMarker")
         tabs.get_by_role("button", name="main.tex（主文件）", exact=True).click()
         expect(page.locator("#dependencyEditor")).to_be_hidden()
         expect(page.locator("#source")).to_be_focused()
         tabs.get_by_role("button", name="switch-target.txt", exact=True).click()
-        expect(page.locator("#dependencyText")).to_have_value("destination saved by tabs")
+        expect(page.locator("#dependencyText")).to_have_value(view_text)
+        restored_view=page.locator("#dependencyText").evaluate("el=>[el.selectionStart,el.selectionEnd,el.selectionDirection,el.scrollTop]")
+        assert restored_view[:3]==saved_view[:3],(saved_view,restored_view)
+        assert abs(restored_view[3]-saved_view[3])<=1,(saved_view,restored_view)
         tabs.get_by_role("button", name="关闭标签 chapters/proof.tex", exact=True).click()
         expect(tabs.get_by_role("button", name="chapters/proof.tex", exact=True)).to_have_count(0)
         expect(page.locator("#files")).to_contain_text("chapters/proof.tex")
@@ -290,7 +299,7 @@ try:
             page.locator("#exportZip").click()
         with zipfile.ZipFile(switch_zip.value.path()) as z:
             assert z.read("chapters/proof.tex")==b"ProofMarker SwitchDraftMarker"
-            assert z.read("switch-target.txt")==b"destination saved by tabs"
+            assert z.read("switch-target.txt")==view_text.encode("utf-8")
         page.locator("#saveDependency").click()
         expect(page.locator("#dependencyEditor")).to_be_hidden(timeout=30000)
         expect(page.locator("#status")).to_contain_text("保留原始文件字节")
