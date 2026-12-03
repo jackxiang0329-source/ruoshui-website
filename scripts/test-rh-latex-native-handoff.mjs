@@ -28,7 +28,13 @@ const meta={...expected,schema:2,status:'compiled',exitCode:0,pdfBytes:pdf.lengt
 const result=(r=meta,p=pdf)=>[['result.json',enc.encode(JSON.stringify(r))],['main.log',enc.encode('Output written on main.pdf')],...(p?[['main.pdf',p]]:[])];
 assert.deepEqual(validateNativeResult(result(),expected).pdf,pdf);
 
-const {privateReadySyncQuery}=await import('../cloudflare-rh/src/latex-native-handoff.js');
+const {privateReadySyncQuery,probePrivateNative:probeReadyNative}=await import('../cloudflare-rh/src/latex-native-handoff.js');
+const readyHealth={protocol:1,mode:'private-operator',release:'2026',readySyncQuery:1};
+const readyHealthFetch=health=>async()=>new Response(JSON.stringify(health),{headers:{'Content-Type':'application/json'}});
+assert.equal(await probeReadyNative('https://latex.example.test',readyHealthFetch(readyHealth),undefined,true),true);
+assert.equal(await probeReadyNative('https://latex.example.test',readyHealthFetch({...readyHealth,readySyncQuery:undefined}),undefined,true),false);
+assert.equal(await probeReadyNative('https://latex.example.test',readyHealthFetch({...readyHealth,readySyncQuery:undefined})),true);
+assert.equal(await probeReadyNative('https://latex.example.test',readyHealthFetch({...readyHealth,release:'2025'}),undefined,true),false);
 const readyExpected={...expected,pdfSha256:await hash(pdf),paths:['main.tex','chapter/one.tex']};
 const readyOrigin='https://latex.example.test',readyToken='t'.repeat(48),readyJob='a'.repeat(32);
 const readyForward={direction:'forward',source:'chapter/one.tex',line:3};
