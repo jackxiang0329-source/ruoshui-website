@@ -13,7 +13,7 @@ import subprocess
 import zipfile
 
 from native_job import unpack_project, read_build_spec, compile_job, job_environment, read_regular, project_fingerprint
-from native_seed import eligible_changes, seed_from_result, seed_fingerprint, check_experiment_evidence
+from native_seed import eligible_changes, seed_from_result, seed_fingerprint, check_experiment_evidence, prefix_seed
 from native_visual import raster_pages, compare_pages
 
 MIB = 1024 * 1024
@@ -79,7 +79,9 @@ def summarize(raw, paths, main, root, env, *, visual=False, expected_digest, inp
                 "seedFiles": len(seed)}, seed, raster_pages(pdf, root, env) if visual else None
 
 
-def compare_incremental(data, main, engine, timeout, versions, root, cache):
+def compare_incremental(data, main, engine, timeout, versions, root, cache, *, policy='full'):
+    if policy not in ('full', 'prefix-only'):
+        raise ValueError('Unknown experimental seed policy')
     baseline, edited = read_pair(data)
     before, before_digest = snapshot(baseline, main, root / "baseline-input")
     after, after_digest = snapshot(edited, main, root / "edited-input")
@@ -102,7 +104,13 @@ def compare_incremental(data, main, engine, timeout, versions, root, cache):
             shutil.rmtree(biber)
 
     old, seed, _ = run("baseline-cold", baseline, before, before_digest)
-    warm, _, warm_pages = run("edited-warm", edited, after, after_digest, seed)
+    original_seed = seed
+    if policy == "prefix-only":
+        seed, selection = prefix_seed(seed, before, after, main, engine)
+    else:
+        selection = {"policy": "full", "reason": "legacy-experiment",
+                     "retained": sorted(seed), "discarded": []}
+    warm, _, warm_pages = run("edited-warm", edited, after, after_digest, seed if seed else None)
     clean, _, clean_pages = run("edited-cold", edited, after, after_digest)
     visual = compare_pages(warm_pages, clean_pages)
     checks = {"sameEditedInput": warm["projectSha256"] == clean["projectSha256"] == after_digest,
@@ -113,6 +121,10 @@ def compare_incremental(data, main, engine, timeout, versions, root, cache):
     return {"schema": 1, "mode": "experimental-only", "engine": engine, "main": main,
             "changed": changed, "baseline": old, "warm": warm, "clean": clean,
             "seededFiles": len(seed), "seededBytes": sum(map(len, seed.values())),
+            "availableSeedFiles": len(original_seed), "seedSelection": selection,
+            "reusedAuxiliary": bool(seed),
+            "texPassesSaved": clean["texPasses"] - warm["texPasses"],
+            "elapsedMsSaved": clean["timing"]["elapsedMs"] - warm["timing"]["elapsedMs"],
             **checks, "comparisonPassed": all(checks.values()),
             "blockers": [name for name, passed in checks.items() if not passed],
             "visual": visual,
