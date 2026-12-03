@@ -2,7 +2,7 @@ import {aiEndpoint,aiMessages,parseAiProject,requestAiProject,requestAiChatStrea
 import {readAiAttachment,aiAttachmentKind} from './latex-ai-attachments.js';
 import {preflightAiProject} from './latex-ai-preflight.js';
 import {layoutLogReport,paragraphLayoutTrial,compareLayoutTrial} from './latex-ai-layout.js';
-import {createDeliveryManifest,digestDeliveryFile,summarizeToolReport,verifiedCompileDelivery,deliveryNeedsReview} from './latex-ai-delivery.js';
+import {createDeliveryManifest,createLayoutCandidateManifest,digestDeliveryFile,summarizeToolReport,verifiedCompileDelivery,deliveryNeedsReview} from './latex-ai-delivery.js';
 import {createTaskProgress,advanceTask,markTask,TASK_LABELS} from './latex-ai-progress.js';
 import {taskPreset,describeTaskOptions} from './latex-ai-presets.js';
 import {zipSync} from 'fflate';
@@ -2257,7 +2257,7 @@ async function deliverLayoutTrial(record,signal){
  const current=()=>record===aiDeliveryRecord&&record.file===pdfFile&&record.generation===editGeneration&&record.identity===pdfCompileIdentity&&!composingSource&&!composingChild;
  if(!current()||active||ioBusy||engineGate.busy||signal.aborted)return;
  const baselineLog=logText,trial=paragraphLayoutTrial(record.identity,baselineLog);
- if(!trial||!record.audit)return;
+ if(!trial||!record.audit?.textFingerprint)return;
  const info=document.createElement('p');info.id='aiLayoutTrialInfo';info.className='muted';$('aiDelivery').append(info);
  const job={abort:new AbortController(),timer:null,generation:editGeneration,identity:record.identity,isolated:true};
  const cancel=()=>{job.abort.abort();if(active===job)stop('排版试编已取消；原 PDF 保留。')};
@@ -2274,10 +2274,13 @@ async function deliverLayoutTrial(record,signal){
   const audit=await auditAiPdf(pdf,{signal:job.abort.signal,warnings:quality.warnings});
   job.abort.signal.throwIfAborted();signal.throwIfAborted();if(active!==job||!current())throw Error('原稿已变化。');
   if(!compareLayoutTrial(baselineLog,result.log,record.audit,audit,record.compileEvidence.warnings,quality.warnings)){info.textContent='排版试编未通过改善门槛，继续交付原 PDF。';return}
+  const candidateBytes=new Uint8Array(await pdf.arrayBuffer()),candidateSource=enc.encode(trial.source);
+  const manifest=createLayoutCandidateManifest({rule:trial.rule,engine:identity.engine,baselinePdf:await digestDeliveryFile('document.pdf',new Uint8Array(await record.file.arrayBuffer())),baselineSource:await digestDeliveryFile('baseline.tex',enc.encode(identity.doc)),candidatePdf:await digestDeliveryFile('layout-candidate.pdf',candidateBytes),candidateSource:await digestDeliveryFile('layout-candidate.tex',candidateSource),beforeAudit:record.audit,afterAudit:audit});
+  job.abort.signal.throwIfAborted();signal.throwIfAborted();if(active!==job||!current())throw Error('原稿已变化。');
   record.layoutTrial={status:'candidate-produced'};
-  info.textContent='独立候选横向溢出日志有所改善，页数未变，未发现新增可检测结构异常。原稿未替换；候选仍需视觉和数学内容核验。';
-  const button=document.createElement('button');button.type='button';button.id='aiLayoutTrialDownload';button.textContent='下载排版优化候选（PDF + TeX）';
-  button.onclick=async()=>{if(!current()||active||ioBusy||aiAbort)return;const bytes=new Uint8Array(await pdf.arrayBuffer());if(!current())return;download(zipSync({'layout-candidate.pdf':bytes,'layout-candidate.tex':enc.encode(trial.source)},{level:0}),'rhmath-layout-candidate.zip','application/zip')};
+  info.textContent='独立候选横向溢出日志有所改善，页数与完整可提取非空白字符序列一致，未发现新增可检测结构异常。原稿未替换；候选仍需视觉、空白及数学内容核验。';
+  const button=document.createElement('button');button.type='button';button.id='aiLayoutTrialDownload';button.textContent='下载排版优化候选（PDF + TeX + 证据清单）';
+  button.onclick=()=>{if(!current()||active||ioBusy||aiAbort)return;download(zipSync({'layout-candidate.pdf':candidateBytes,'layout-candidate.tex':candidateSource,'layout-candidate.json':enc.encode(JSON.stringify(manifest,null,2))},{level:0}),'rhmath-layout-candidate.zip','application/zip')};
   $('aiDelivery').append(button);
  }catch(e){if(current()){record.layoutTrial={status:'not-completed'};info.textContent='排版试编未完成；原 PDF 和源码仍可下载。'}}
  finally{signal.removeEventListener('abort',cancel);release(job);if(active===job){active=null;$('engineProgress').textContent='';setBusy(false)}}
