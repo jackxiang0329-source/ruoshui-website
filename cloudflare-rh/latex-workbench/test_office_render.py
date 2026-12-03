@@ -1,7 +1,6 @@
 """Independent LibreOffice acceptance of fixed generated Office fixtures only.
 Run from repository root. Does not accept arbitrary user documents or enable a public conversion service.
 """
-import os
 import re
 import subprocess
 import sys
@@ -11,7 +10,7 @@ from docx import Document
 from openpyxl import load_workbook
 from pptx import Presentation
 
-ROOT = Path(__file__).resolve().parents[2].parent
+ROOT = Path(__file__).resolve().parents[2]
 
 def run(args, timeout=90):
     result = subprocess.run(args, cwd=ROOT, capture_output=True, text=True, timeout=timeout)
