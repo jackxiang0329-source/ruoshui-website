@@ -977,6 +977,9 @@ assert.equal(auditAiSources(layoutChildSources,[...layoutChildSources.keys()],'m
 /* 原生 Office：识别格式、结构化请求、真实文件响应、原子交付及取消。 */
 import {officeTargets,officeSystem,requestsPdfOutput,parseOfficeSpec,generateOfficeArtifacts} from '../cloudflare-rh/src/latex-ai-office-generate.js';
 assert.deepEqual(officeTargets('制作 Office 三件套'),['docx','xlsx','pptx']);
+assert.deepEqual(officeTargets('Office 三件套'),['docx','xlsx','pptx']);
+assert.match(officeSystem(['xlsx'],{local:true}),/multiple-regression/);
+assert.match(officeSystem(['xlsx'],{local:true}),/anova-one-way/);
 assert.deepEqual(officeTargets('根据 PDF 生成 Word'),['docx']);
 assert.deepEqual(officeTargets('制作实验数据 Excel 表格'),['xlsx']);
 assert.deepEqual(officeTargets('生成答辩 PPT'),['pptx']);
