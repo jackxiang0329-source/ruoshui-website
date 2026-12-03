@@ -8,7 +8,17 @@ export function summarizeToolReport(report){
  }
  return counts;
 }
-export function createDeliveryManifest({main,engine,pdf,files,trace={},preflight=null,audit=null,visual=null,repairRounds=0,logIncluded=false}){
+// A PDF must come from this real compile, not from a retained previous result.
+export function verifiedCompileDelivery(outcome,{file,identity,generation,previousFile}){
+ if(outcome?.kind!=='pdf-produced'||!file||file===previousFile||outcome.file!==file||!identity||outcome.identity!==identity||outcome.generation!==generation||!Array.isArray(outcome.quality?.warnings))return null;
+ return {warnings:[...new Set(outcome.quality.warnings.map(String))],requiresReview:outcome.quality.reusable!==true||outcome.quality.warnings.length>0};
+}
+export function deliveryNeedsReview(record,visualRequested=false){
+ if(!record?.compileEvidence||record.compileEvidence.requiresReview||record.preflight?.requiresReview||!record.audit||record.audit.needsReview||record.audit.checkedPages!==record.audit.totalPages)return true;
+ if(visualRequested&&(!record.visual?.rows?.length||record.visual.rows.some(r=>r.status!=='ok')))return true;
+ return false;
+}
+export function createDeliveryManifest({main,engine,pdf,files,trace={},preflight=null,audit=null,visual=null,compileEvidence=null,repairRounds=0,logIncluded=false}){
  trace=trace??{};
  const integer=n=>Number.isSafeInteger(n)&&n>=0?n:0;
  const hash=s=>typeof s==='string'&&/^[a-f0-9]{64}$/.test(s);
@@ -19,11 +29,11 @@ export function createDeliveryManifest({main,engine,pdf,files,trace={},preflight
  if(typeof main!=='string'||!['xelatex','pdflatex','lualatex'].includes(engine)||!Array.isArray(files)||!files.some(f=>f.path===main))throw Error('编译快照无效。');
  const checked=audit&&Number.isSafeInteger(audit.totalPages)&&audit.totalPages>0&&Number.isSafeInteger(audit.checkedPages)&&audit.checkedPages>0&&audit.checkedPages<=audit.totalPages;
  const visualRows=visual?.rows||[];
- return {schema:'rhmath-delivery-v1',main,engine,pdf:entry(pdf),files:files.map(entry),compile:{status:'pdf-produced',repairRounds:integer(repairRounds),logIncluded:!!logIncluded},
+ return {schema:'rhmath-delivery-v1',main,engine,pdf:entry(pdf),files:files.map(entry),compile:{status:'pdf-produced',repairRounds:integer(repairRounds),logIncluded:!!logIncluded,logReview:compileEvidence?(compileEvidence.requiresReview?'review':'checked'):'not-verified',warningCount:integer(compileEvidence?.warnings?.length)},
   materials:{attachmentCount:integer(trace.attachmentCount),visionImages:integer(trace.visionImages),csvAnalyzed:integer(trace.csvAnalyzed)},
   tools:{exact:integer(trace.tools?.exact),symbolic:integer(trace.tools?.symbolic),scientific:integer(trace.tools?.scientific),failed:integer(trace.tools?.failed),unresolved:integer(trace.tools?.unresolved)},
   preflight:preflight?{scannedFiles:integer(preflight.scannedFiles),findings:integer(preflight.findings?.length),requiresReview:!!preflight.requiresReview,truncated:!!preflight.truncated}:null,
-  structuralAudit:checked?{status:audit.needsReview?'review':'checked',totalPages:audit.totalPages,checkedPages:audit.checkedPages,findings:integer(audit.findings?.length)}:{status:'not-completed'},
+  structuralAudit:checked?{status:audit.needsReview||audit.checkedPages<audit.totalPages?'review':'checked',totalPages:audit.totalPages,checkedPages:audit.checkedPages,findings:integer(audit.findings?.length)}:{status:'not-completed'},
   visualAudit:visualRows.length?{status:'sampled',totalPages:integer(visual.totalPages),pages:visualRows.map(r=>({page:integer(r.page),status:['ok','review','uncertain'].includes(r.status)?r.status:'uncertain'}))}:{status:'not-completed'},
   verification:{mathematicalCorrectness:'not-verified',contentCompleteness:'not-verified',publicationApproval:'not-verified'},
   scope:'PDF produced from the identified compilation snapshot. Structural and sampled visual checks do not establish mathematical correctness or publication approval. No credentials, chat history, raw reference attachments or tool parameters included in this manifest.'};

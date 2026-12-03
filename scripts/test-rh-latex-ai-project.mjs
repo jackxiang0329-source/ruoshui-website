@@ -515,3 +515,30 @@ for(const [task,check] of engineCases){
  assert.equal(check(calculateExact(plan[0].task).result),true);
 }
 for(const task of [{op:'evaluate',expression:'x'},{op:'solve',matrix:[['1']]},{op:'expand'},{op:'sample',expression:'x',coefficients:['0','1'],lower:'0',upper:'1'},{op:'rational',a:'1',b:'2'}])assert.throws(()=>parseUnifiedPlan(JSON.stringify({tasks:[{tool:'exact',task}]}),{exact:true}));
+
+import {verifiedCompileDelivery,deliveryNeedsReview} from '../cloudflare-rh/src/latex-ai-delivery.js';
+
+const compiledFile={},compiledIdentity={},oldCompiledFile={};
+const compileOutcome={kind:'pdf-produced',file:compiledFile,identity:compiledIdentity,generation:9,quality:{reusable:true,warnings:[]}};
+const deliveryCurrent={file:compiledFile,identity:compiledIdentity,generation:9,previousFile:oldCompiledFile};
+assert.deepEqual(verifiedCompileDelivery(compileOutcome,deliveryCurrent),{warnings:[],requiresReview:false});
+assert.equal(verifiedCompileDelivery(undefined,deliveryCurrent),null);
+assert.equal(verifiedCompileDelivery(compileOutcome,{...deliveryCurrent,generation:10}),null);
+assert.equal(verifiedCompileDelivery(compileOutcome,{...deliveryCurrent,previousFile:compiledFile}),null);
+assert.equal(verifiedCompileDelivery(compileOutcome,{...deliveryCurrent,identity:{}}),null);
+assert.equal(verifiedCompileDelivery(compileOutcome,{...deliveryCurrent,file:{}}),null);
+const warnedCompile=verifiedCompileDelivery({...compileOutcome,quality:{reusable:false,warnings:['引擎同时返回错误信息','引擎同时返回错误信息']}},deliveryCurrent);
+assert.deepEqual(warnedCompile,{warnings:['引擎同时返回错误信息'],requiresReview:true});
+const cleanDelivery={compileEvidence:{warnings:[],requiresReview:false},audit:{totalPages:2,checkedPages:2,needsReview:false}};
+assert.equal(deliveryNeedsReview(cleanDelivery),false);
+assert.equal(deliveryNeedsReview({...cleanDelivery,compileEvidence:warnedCompile}),true);
+assert.equal(deliveryNeedsReview({...cleanDelivery,preflight:{requiresReview:true}}),true);
+assert.equal(deliveryNeedsReview({...cleanDelivery,audit:null}),true);
+assert.equal(deliveryNeedsReview({...cleanDelivery,audit:{totalPages:2,checkedPages:1,needsReview:false}}),true);
+assert.equal(deliveryNeedsReview(cleanDelivery,true),true);
+assert.equal(deliveryNeedsReview({...cleanDelivery,visual:{rows:[{page:1,status:'ok'}]}},true),false);
+assert.equal(deliveryNeedsReview({...cleanDelivery,visual:{rows:[{page:1,status:'uncertain'}]}},true),true);
+assert.equal(deliveryNeedsReview({...cleanDelivery,compileEvidence:null}),true);
+
+assert.equal(createDeliveryManifest({...deliveryInput,compileEvidence:warnedCompile}).compile.logReview,'review');
+assert.equal(createDeliveryManifest({...deliveryInput,compileEvidence:warnedCompile}).compile.warningCount,1);
