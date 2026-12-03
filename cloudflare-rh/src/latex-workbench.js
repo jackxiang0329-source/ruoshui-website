@@ -13,7 +13,7 @@ import {loadProject,saveProject,deleteProject,validateSnapshot,listCheckpoints,a
 import {createPdfView} from './latex-pdf-view.js';
 import {boundedSync,locateSync,sourceLine,nativeSyncText,locateLargeSync,sourceLineRange} from './latex-sync.js';
 import {bindEditor} from './latex-editor.js';
-import {examEditionEntries} from './latex-exam-editions.mjs';
+import {examEditionEntries,compileExamEdition} from './latex-exam-editions.mjs';
 import {starter,inspectProject,logWarnings,pdfValid,assessCompileLog} from './latex-starters.js';
 import {bindAdvanced} from './latex-advanced.js';
 import {suggestProjectProfile} from '../latex-workbench/quick/policy.mjs';
@@ -58,7 +58,7 @@ let nativeBaseline=null,chapterPdf=null,chapterArchive=null;
 let files=new Map(),active=null,pdfUrl=null,pdfFile=null,logText='',logDownloadText='',editing=null,pendingZip=null,pendingProfile=null,ioBusy=false,handoff=null;
 const projectHistory=createProjectHistory();let historyCurrent=null,historyRestoring=false;
 let largeCatalog=null,largeOffset=0,largeCatalogEpoch=0,largeReadEpoch=0,largePageRows=[],largeEdits=new Map(),largeOpened=null,largeLoaded='',largeDirty=false,largeRestoredFile=null,largeDraftRevision=null,largeSavedFile=null,largeUnsaved=false,largeAutosave=null;
-const controls=['mode','engine','template','mainFile','source','example','saveDraft','restoreDraft','clearDraft','openMain','extras','directory','clearFiles','compile','downloadSource','downloadTex','importZip','zipMain','applyZip','discardZip','exportZip','exportCompileZip','exportAdvancedZip','examTitle','examQuestions','examSolutions','examQuestionsZip','examSolutionsZip','newFile','newPath','dependencyText','saveDependency','closeDependency','autoSave','previewMode','findQuery','replaceQuery','findNext','replaceAll','snippetChoice','insertSnippet','outlineList','goLine','goLineButton','starterChoice','loadStarter','projectCheck','checkpointName','checkpointList','checkpointSave','checkpointLoad','checkpointCompare','checkpointDelete','checkpointRefresh','syntaxEnabled','runtimeCheck','runtimeDeepCheck','assistEnabled','assistList','assistApply','assistClose','projectKeyButton','lintButton','projectQuery','projectFind','projectKeyLookup','projectIndex','projectReplacement','projectReplace','projectUndo','historyUndo','historyRedo','autoCompile','forceCompile','importFolder','folderKeepRoot','folderPrefix','fileFilter','fileTarget','fileNewPath','fileMove','fileCopy','fileMoveRefs','downloadRuntimeReport','liveHighlight','includeProfile','restoreProfile','clearHandoff','isolatedCompile','nativeExport','nativeImport','nativeToken','nativeRun','nativeChapterRun','privateChapterRun','nativeChapterPath','nativeEngine','nativeReuse','nativeForce','nativeClearCache','nativeConfigLoad','nativeConfigSave','nativeIndexMode','nativeGraphics','nativeGlossaries','nativeMinted','nativeEnvironmentLock','privateNativeRun','privateNativeToken','privateNativeKeepSync','privateNativeReuse','privateNativeClearCache','privateNativeRecover','privateNativeForget','privateNativeJournalReset','privateNativeChunks','privateNativeResumeZip','privateNativeAbortUpload','nativeLargeRun','nativeLargeZip','nativeLargeMain','nativeLargeKeepSync','nativeLargeEngine','nativeLargeInspect','nativeLargeForget','nativeLargeQuery','nativeLargeScope','nativeLargeFiles','nativeLargePrev','nativeLargeNext','nativeLargeChooseMain','nativeLargeRead','nativeLargeText','nativeLargeApply','nativeLargeDiscard','nativeLargeResetEdits','nativeLargeExport','nativeLargeDraftSave','nativeLargeDraftRestore','nativeLargeDraftDelete','nativeLargeAutoSave','nativeLargeTarget','nativeLargeAdd','nativeLargeRename','nativeLargeRemove','nativeLargeClose','nativeLargeAttachPrefix','nativeLargeAttachments','nativeLargeAttach','nativeLargeRewriteRefs'];
+const controls=['mode','engine','template','mainFile','source','example','saveDraft','restoreDraft','clearDraft','openMain','extras','directory','clearFiles','compile','downloadSource','downloadTex','importZip','zipMain','applyZip','discardZip','exportZip','exportCompileZip','exportAdvancedZip','examTitle','examQuestions','examSolutions','examQuestionsZip','examSolutionsZip','examQuestionsCompile','examSolutionsCompile','newFile','newPath','dependencyText','saveDependency','closeDependency','autoSave','previewMode','findQuery','replaceQuery','findNext','replaceAll','snippetChoice','insertSnippet','outlineList','goLine','goLineButton','starterChoice','loadStarter','projectCheck','checkpointName','checkpointList','checkpointSave','checkpointLoad','checkpointCompare','checkpointDelete','checkpointRefresh','syntaxEnabled','runtimeCheck','runtimeDeepCheck','assistEnabled','assistList','assistApply','assistClose','projectKeyButton','lintButton','projectQuery','projectFind','projectKeyLookup','projectIndex','projectReplacement','projectReplace','projectUndo','historyUndo','historyRedo','autoCompile','forceCompile','importFolder','folderKeepRoot','folderPrefix','fileFilter','fileTarget','fileNewPath','fileMove','fileCopy','fileMoveRefs','downloadRuntimeReport','liveHighlight','includeProfile','restoreProfile','clearHandoff','isolatedCompile','nativeExport','nativeImport','nativeToken','nativeRun','nativeChapterRun','privateChapterRun','nativeChapterPath','nativeEngine','nativeReuse','nativeForce','nativeClearCache','nativeConfigLoad','nativeConfigSave','nativeIndexMode','nativeGraphics','nativeGlossaries','nativeMinted','nativeEnvironmentLock','privateNativeRun','privateNativeToken','privateNativeKeepSync','privateNativeReuse','privateNativeClearCache','privateNativeRecover','privateNativeForget','privateNativeJournalReset','privateNativeChunks','privateNativeResumeZip','privateNativeAbortUpload','nativeLargeRun','nativeLargeZip','nativeLargeMain','nativeLargeKeepSync','nativeLargeEngine','nativeLargeInspect','nativeLargeForget','nativeLargeQuery','nativeLargeScope','nativeLargeFiles','nativeLargePrev','nativeLargeNext','nativeLargeChooseMain','nativeLargeRead','nativeLargeText','nativeLargeApply','nativeLargeDiscard','nativeLargeResetEdits','nativeLargeExport','nativeLargeDraftSave','nativeLargeDraftRestore','nativeLargeDraftDelete','nativeLargeAutoSave','nativeLargeTarget','nativeLargeAdd','nativeLargeRename','nativeLargeRemove','nativeLargeClose','nativeLargeAttachPrefix','nativeLargeAttachments','nativeLargeAttach','nativeLargeRewriteRefs'];
 function status(message){$('status').textContent=message}
 const engineGate=createEngineGate(busy=>{if(!active)$('engineProgress').textContent=busy?'上一引擎仍在执行或清理。':'旧引擎已清理，可以重新编译。';});
 const SingleOperationCompiler=singleOperationCompiler(SiglumCompiler);
@@ -81,7 +81,7 @@ function trackProjectHistory(group=null){
  historyCurrent=after;updateHistoryControls();
  if(result.reason==='too-large')$('historyInfo').textContent='工程较大，超过 64 MiB 历史预算；为避免占用过多内存，撤销历史已清空。请使用“另存新副本”保留版本。';
 }
-function setBusy(b){if(b)idleCompile.cancel();const editable=b&&active&&!active.probe&&!ioBusy;for(const id of controls)$(id).disabled=b&&!(editable&&['source','dependencyText','saveDraft','autoCompile'].includes(id));if(!b)$('privateNativeChunks').disabled=$('privateNativeChunks').dataset.supported!=='1';$('cancel').disabled=!active;$('projectUndo').disabled=b||!canUndoProjectReplacement(replacementUndo,editGeneration,editing);if(!b)$('template').disabled=$('mode').value!=='markdown';for(const b of $('files').querySelectorAll('button'))b.disabled=!!active||ioBusy;if(!b){refreshLargeCatalogControls();queueLargeAutosave();$('applyZip').disabled=!pendingZip;for(const id of ['fileTarget','fileMove','fileCopy','fileMoveRefs'])$(id).disabled=!files.size}updateHistoryControls()}
+function setBusy(b){if(b)idleCompile.cancel();const editable=b&&active&&!active.probe&&!active.exam&&!ioBusy;for(const id of controls)$(id).disabled=b&&!(editable&&['source','dependencyText','saveDraft','autoCompile'].includes(id));if(!b)$('privateNativeChunks').disabled=$('privateNativeChunks').dataset.supported!=='1';$('cancel').disabled=!active;$('examCancel').disabled=!active?.exam;$('examPdfDownload').disabled=b||!examPdf;$('projectUndo').disabled=b||!canUndoProjectReplacement(replacementUndo,editGeneration,editing);if(!b)$('template').disabled=$('mode').value!=='markdown';for(const b of $('files').querySelectorAll('button'))b.disabled=!!active||ioBusy;if(!b){refreshLargeCatalogControls();queueLargeAutosave();$('applyZip').disabled=!pendingZip;for(const id of ['fileTarget','fileMove','fileCopy','fileMoveRefs'])$(id).disabled=!files.size}updateHistoryControls()}
 function mainName(){const p=safePath($('mainFile').value.trim());if(p.includes('/')||!p.toLowerCase().endsWith('.tex'))throw Error('主文件名必须为不带目录的 .tex 文件');return p}
 let currentSync=null,syncPoints=[],syncGeneration=-1,ordinaryExactSession=null;
 let editor=null,lastGood=null,lastGoodUrl=null,lastCompile=null,composingSource=false,composingChild=false,editGeneration=0;
@@ -525,6 +525,45 @@ function exportExamEdition(edition){
 }
 $('examQuestionsZip').onclick=()=>exportExamEdition('questions');
 $('examSolutionsZip').onclick=()=>exportExamEdition('solutions');
+
+let examPdf=null,examRevision=0,examComposing=false;
+function clearExamPdf(){
+ examPdf=null;$('examPdfDownload').disabled=true;$('examCompileLog').textContent='';
+}
+for(const id of ['examTitle','examQuestions','examSolutions']){
+ const field=$(id);
+ field.addEventListener('compositionstart',()=>{examComposing=true;examRevision++;clearExamPdf()});
+ field.addEventListener('compositionend',()=>{examComposing=false;examRevision++;clearExamPdf()});
+ field.addEventListener('input',()=>{examRevision++;clearExamPdf();$('examCompileInfo').textContent='试卷内容已更新，请重新编译。'});
+}
+async function compileExam(edition){
+ if(active||ioBusy||engineGate.busy||composingSource||composingChild||examComposing)return;
+ clearExamPdf();
+ const input={title:$('examTitle').value,questions:$('examQuestions').value};
+ if(edition==='solutions')input.solutions=$('examSolutions').value;
+ const revision=examRevision,label=edition==='questions'?'试题版':'解析版';
+ const job={abort:new AbortController(),timer:null,exam:true,isolated:true};
+ active=job;setBusy(true);
+ $('examCompileInfo').textContent='正在独立编译'+label+'（XeLaTeX），当前工程保持不变…';
+ job.timer=setTimeout(()=>{if(active===job)stop('试卷编译超时（240 秒）。')},240000);
+ try{
+  const result=await compileExamEdition(input,edition,{signal:job.abort.signal,isCurrent:()=>active===job&&revision===examRevision,run:payload=>runEngine(job,payload),validPdf:pdfValid,assessLog:assessCompileLog});
+  if(active!==job||revision!==examRevision)return;
+  $('examCompileLog').textContent=result.log;
+  if(result.outcome==='failed'){$('examCompileInfo').textContent='编译失败：'+result.error+(result.warnings.length?'；'+result.warnings.join('、'):'');return}
+  examPdf={edition,revision,bytes:result.pdf};
+  $('examCompileInfo').textContent=label+' PDF 已生成（'+result.pdf.byteLength+' 字节）。'+(result.warnings.length?'需复核：'+result.warnings.join('、')+'。':'请核对数学内容、版面及答案隔离。');
+ }catch(e){if(active===job)$('examCompileInfo').textContent='试卷编译未完成：'+(e?.message||String(e))}
+ finally{release(job);if(active===job){active=null;$('engineProgress').textContent='';setBusy(false)}}
+}
+$('examQuestionsCompile').onclick=()=>void compileExam('questions');
+$('examSolutionsCompile').onclick=()=>void compileExam('solutions');
+$('examCancel').onclick=()=>{if(active?.exam)stop('试卷编译已取消。')};
+$('examPdfDownload').onclick=()=>{
+ if(active||ioBusy||!examPdf||examPdf.revision!==examRevision)return;
+ download(examPdf.bytes,'RHMath-数学试卷-'+(examPdf.edition==='questions'?'试题版':'解析版')+'.pdf','application/pdf');
+};
+
 
 
 function refreshNativeDependencies(){
@@ -1860,8 +1899,8 @@ async function runHealthCheck(suite='basic'){
 $('runtimeCheck').onclick=()=>void runHealthCheck('basic');
 $('runtimeDeepCheck').onclick=()=>void runHealthCheck('extended');
 $('downloadRuntimeReport').onclick=()=>download($('runtimeReport').textContent,'rhmath-runtime-check.txt','text/plain;charset=utf-8');
-function stop(message){const job=active;if(!job)return;idleCompile.cancel();active=null;job.abort.abort();release(job);if(job.probe)$('runtimeReport').textContent+='\n自检已停止。';setBusy(false);$('engineProgress').textContent=job.isolated?'已移除独立编译会话，旧结果不会返回。':engineGate.busy?'已取消当前任务；旧引擎操作尚未结束，结果将丢弃；可继续编辑或保存。若长时间未恢复，请保存后刷新。':'';status(message)}
-$('cancel').onclick=()=>{idleCompile.cancel();$('autoCompile').checked=false;$('autoCompileInfo').textContent='已取消编译并关闭自动编译。';stop('编译已取消。')};
+function stop(message){const job=active;if(!job)return;idleCompile.cancel();active=null;job.abort.abort();release(job);if(job.exam){clearExamPdf();$('examCompileInfo').textContent=message}else if(job.probe)$('runtimeReport').textContent+='\n自检已停止。';setBusy(false);$('engineProgress').textContent=job.isolated?'已移除独立编译会话，旧结果不会返回。':engineGate.busy?'已取消当前任务；旧引擎操作尚未结束，结果将丢弃；可继续编辑或保存。若长时间未恢复，请保存后刷新。':'';status(message)}
+$('cancel').onclick=()=>{if(active?.exam){stop('试卷编译已取消。');return}idleCompile.cancel();$('autoCompile').checked=false;$('autoCompileInfo').textContent='已取消编译并关闭自动编译。';stop('编译已取消。')};
 function switchPreview(){if(!pdfFile)return;const useCanvas=$('previewMode').value==='canvas';$('preview').hidden=useCanvas;if(useCanvas){$('preview').removeAttribute('src');void pdfView.open(pdfFile,syncPoints)}else{pdfView.close();$('preview').src=pdfUrl}}
 $('previewMode').onchange=switchPreview;
 $('syncDownload').onclick=()=>{if(currentSync&&syncGeneration===editGeneration)download(currentSync,mainName().replace(/.tex$/i,'.synctex'),'text/plain;charset=utf-8')};
@@ -1938,4 +1977,4 @@ editor=bindEditor({fileKey:()=>editing,source:$('source'),dependency:$('dependen
 },lintButton:$('lintButton'),lintList:$('lintList'),live:{toggle:$('liveHighlight'),main:{host:$('sourceHost'),gutter:$('sourceLines'),mirror:$('sourceMirror'),info:$('sourceLiveInfo')},child:{host:$('dependencyHost'),gutter:$('dependencyLines'),mirror:$('dependencyMirror'),info:$('dependencyLiveInfo')}},notice:status,onCompile:()=>{if(!$('compile').disabled)$('compile').click()},onSave:()=>{if(!$('saveDraft').disabled)$('saveDraft').click()}});
 bindAdvanced({url:$('advancedUrl'),open:$('openAdvanced'),status:$('advancedStatus')});
 void initializeStorage();
-window.addEventListener('pagehide',()=>{idleCompile.cancel();if(dirty&&$('autoSave').checked)void persist(false);if(active)stop('页面离开，编译已停止。');clearResult();discardLastGood()});
+window.addEventListener('pagehide',()=>{idleCompile.cancel();if(dirty&&$('autoSave').checked)void persist(false);if(active)stop('页面离开，编译已停止。');clearExamPdf();clearResult();discardLastGood()});
