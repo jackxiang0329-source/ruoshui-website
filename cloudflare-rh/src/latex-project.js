@@ -1,18 +1,13 @@
 import {zipSync} from 'fflate';
 import {inspectArchive,extractArchive} from '../latex-workbench/quick/zip-reader.mjs';
-import {portableProjectPath,folderPaths,wrapperRoot,unwrapRows,rankProjectMain} from '../latex-workbench/quick/project-import.mjs';
+import {portableProjectPath,folderPaths,wrapperRoot,unwrapRows,rankProjectMain,reservePath} from '../latex-workbench/quick/project-import.mjs';
 export const MAX_MAIN=1024*1024, MAX_FILES=100, MAX_EXTRAS=20*1024*1024, MAX_ARCHIVE=22*1024*1024;
 export function safePath(value){
  try{return portableProjectPath(value)}catch{throw Error('项目路径无效：'+value)}
 }
 export function checkPaths(paths){
  const seen=new Set();
- for(const raw of paths){
-  const p=safePath(raw),key=p.toLowerCase();
-  if(seen.has(key))throw Error('项目路径重复：'+p);
-  for(const other of seen)if(key.startsWith(other+'/')||other.startsWith(key+'/'))throw Error('文件与目录路径冲突：'+p);
-  seen.add(key);
- }
+ for(const raw of paths)reservePath(seen,safePath(raw),{duplicate:'项目路径重复：'});
 }
 export function checkSizes(entries,max=MAX_MAIN+MAX_EXTRAS){
  if(entries.length>MAX_FILES+1||entries.reduce((n,x)=>n+x[1].byteLength,0)>max)throw Error('项目超过文件数量或大小限制。');
@@ -104,7 +99,7 @@ export function pathMentions(sources,path){
  const stem=path.replace(/\.(?:tex|ltx|bib|bst|sty|cls|pdf|png|jpe?g|eps)$/i,'');
  const variants=[path,...(stem===path?[]:[stem])],hits=[];
  outer:for(const [name,text] of sources){
-  const rows=String(text).split(/\r?\n/);
+  const rows=String(text).split(/\r\n|\r|\n/);
   for(let i=0;i<rows.length;i++){
    if(variants.some(v=>rows[i].includes(v))){hits.push({path:name,line:i+1});if(hits.length>=20)break outer}
   }
@@ -114,8 +109,11 @@ export function pathMentions(sources,path){
 
 // Only rewrite explicit root-relative braced arguments. No macro expansion or graphics-path inference.
 export function rewriteLiteralPaths(source,from,to){
+ from=safePath(from);to=safePath(to);
  const extension=from.match(/\.[A-Za-z0-9]+$/)?.[0];
- if(!extension||!to.endsWith(extension)||![from,to].every(path=>/^[A-Za-z0-9_./-]+$/.test(path)))throw Error('同步引用仅支持相同扩展名的 ASCII 安全路径');
+ // Letters, marks and digits support Chinese and other Unicode manuscripts.
+ // TeX-special characters, whitespace, punctuation and macro paths stay excluded.
+ if(!extension||!to.endsWith(extension)||![from,to].every(path=>/^[\p{L}\p{M}\p{N}_./-]+$/u.test(path)))throw Error('同步引用仅支持相同扩展名的安全字面路径');
  const allowed={input:['.tex','.ltx'],include:['.tex'],subfile:['.tex'],includegraphics:['.pdf','.png','.jpg','.jpeg','.eps','.svg'],addbibresource:['.bib'],bibliography:['.bib'],bibliographystyle:['.bst']};
  const suffixless=new Set(['input','include','subfile','bibliography','bibliographystyle']);
  const stem=from.slice(0,-extension.length),newStem=to.slice(0,-extension.length);
@@ -128,15 +126,17 @@ export function rewriteLiteralPaths(source,from,to){
   const parts=command==='bibliography'?match[5].split(','):[match[5]];
   const updated=parts.map(part=>{
    const value=part.trim(),prefix=value.startsWith('./')?'./':'',name=value.slice(prefix.length);
-   const target=name===from?to:suffixless.has(command)&&name===stem?newStem:null;
+   const canonical=name.normalize('NFC');
+   const target=canonical===from?to:suffixless.has(command)&&canonical===stem?newStem:null;
    if(target===null)return part;
-   count++;return part.replace(value,prefix+target);
+   count++;return part.replace(value,()=>prefix+target);
   }).join(',');
   if(updated!==match[5]){out+=source.slice(cursor,match.index)+'\\'+command+match[4]+updated+'}';cursor=pattern.lastIndex}
  }
  return {text:out+source.slice(cursor),count};
 }
 export async function planReferenceMove(files,main,source,from,to,isText,makeFile=(bytes,name)=>new File([bytes],name,{type:'text/plain'})){
+ to=safePath(to);
  const next=changeDependency(files,main,from,to),encoder=new TextEncoder(),decoder=new TextDecoder('utf-8',{fatal:true});
  let total=0,count=0;const changedPaths=[];
  function scan(path,text,size){

@@ -1,6 +1,6 @@
 import {readdirSync,readFileSync,existsSync} from 'node:fs';
 import assert from 'node:assert/strict';
-import {folderPaths,wrapperRoot,unwrapRows,chooseImportedMain,incomingPaths,portableProjectPath,importCandidates,importSelection,compilePathPlan,restoreCompilePaths,rankProjectMain} from './project-import.mjs';
+import {reservePath,folderPaths,wrapperRoot,unwrapRows,chooseImportedMain,incomingPaths,portableProjectPath,importCandidates,importSelection,compilePathPlan,restoreCompilePaths,rankProjectMain} from './project-import.mjs';
 import {pathOf,chooseMain,compileSnapshot,diagnostics} from './policy.mjs';
 import {compileOptions} from './busytex-contract.mjs';
 const file=(name,webkitRelativePath)=>({name,webkitRelativePath});
@@ -109,3 +109,11 @@ for(const name of readdirSync(directory).filter(n=>/\.(?:js|mjs)$/.test(n))){
   assert.ok(existsSync(new URL(path,directory)),name+" imports missing "+path);
  }
 }
+
+
+const reservedPaths=new Set();
+reservePath(reservedPaths,'章节/证明.tex');
+assert.throws(()=>reservePath(reservedPaths,'章节/证明.tex'),/重复/);
+assert.throws(()=>reservePath(reservedPaths,'章节'),/冲突/);
+assert.throws(()=>reservePath(reservedPaths,'章节/证明.tex/子.tex'),/冲突/);
+assert.equal(reservedPaths.size,1);

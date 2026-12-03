@@ -1,10 +1,10 @@
 import {activeTex} from './project-search.mjs';
 // Import decisions are separate from the archive reader and never rewrite TeX source.
 // Reject duplicate names and file/directory collisions before any project is changed.
-function reservePath(seen,path){
+export function reservePath(seen,path,{duplicate='本次导入包含重复路径：',collision='文件与目录路径冲突：'}={}){
  const key=path.toLowerCase();
- if(seen.has(key))throw Error('本次导入包含重复路径：'+path);
- for(const other of seen)if(key.startsWith(other+'/')||other.startsWith(key+'/'))throw Error('文件与目录路径冲突：'+path);
+ if(seen.has(key))throw Error(duplicate+path);
+ for(const other of seen)if(key.startsWith(other+'/')||other.startsWith(key+'/'))throw Error(collision+path);
  seen.add(key);
 }
 export function folderPaths(list,pathOf,{keepRoot=false,prefix=''}={}){

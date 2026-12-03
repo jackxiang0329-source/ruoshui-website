@@ -122,3 +122,18 @@ assert.throws(()=>directoryEntries([{name:'章',webkitRelativePath:'book/章'},{
 // A complete manuscript outranks a verbatim code sample or blank file.
 assert.equal(preferredMain([['main.tex',e.encode('\\begin{verbatim}\n\\documentclass{book}\\begin{document}\n\\end{verbatim}')],['书稿.tex',e.encode('\\documentclass{ctexbook}\\begin{document}正文')]]),'书稿.tex');
 assert.throws(()=>preferredMain([['main.tex',e.encode(' \r\n')]]));
+
+
+// Chinese paths and NFC references are rewritten literally, never macro-expanded.
+const chineseSource='\\input{章节/证明}\r\n\\include{./章节/证明.tex}\n% \\input{章节/证明}\n\\verb|\\input{章节/证明}|\n\\input{章节/证明附录}';
+assert.deepEqual(rewriteLiteralPaths(chineseSource,'章节/证明.tex','章节/定理.tex'),{text:chineseSource.replace('\\input{章节/证明}','\\input{章节/定理}').replace('\\include{./章节/证明.tex}','\\include{./章节/定理.tex}'),count:2});
+assert.deepEqual(rewriteLiteralPaths('\\input{章节/e\u0301}','章节/é.tex','章节/新章.tex'),{text:'\\input{章节/新章}',count:1});
+assert.deepEqual(rewriteLiteralPaths('\\bibliography{文献/数学, refs/other}','文献/数学.bib','文献/代数.bib'),{text:'\\bibliography{文献/代数, refs/other}',count:1});
+for(const bad of ['章节/含 空格.tex','章节/宏#名.tex','章节/百分%.tex','../新章.tex'])assert.throws(()=>rewriteLiteralPaths('','章节/证明.tex',bad));
+assert.deepEqual(pathMentions([['main.tex','第一行\r\\input{章节/证明}']],'章节/证明.tex'),[{path:'main.tex',line:2}]);
+const chineseFiles=new Map([['章节/证明.tex',moveChild],['setup.tex',makeMove(e.encode('\\uFEFF\\input{章节/证明}\\r\\n'.replace('\\uFEFF','\uFEFF').replace('\\r','\r').replace('\\n','\n')),'setup.tex')]]);
+const chineseMove=await planReferenceMove(chineseFiles,'main.tex','\\input{章节/证明}','章节/证明.tex','章节/e\u0301.tex',()=>true,makeMove);
+assert.equal(chineseMove.source,'\\input{章节/é}');
+assert.equal(chineseMove.files.get('章节/é.tex'),moveChild);
+assert.equal(chineseMove.files.has('章节/e\u0301.tex'),false);
+assert.equal(chineseFiles.has('章节/证明.tex'),true);

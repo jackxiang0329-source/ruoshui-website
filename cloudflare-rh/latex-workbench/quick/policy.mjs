@@ -1,10 +1,10 @@
 import {boundedLogParts,explicitLogLocation} from './busytex-contract.mjs';
 import {isProjectTextPath,activeTex as visibleSource,declaredEngine,literalReferences,sourceReferenceCandidates} from "./project-search.mjs";
 export const LIMIT=64*1024*1024;
-import {portableProjectPath,compilePathPlan,rankProjectMain} from './project-import.mjs';
+import {portableProjectPath,compilePathPlan,rankProjectMain,reservePath} from './project-import.mjs';
 export {portableProjectPath as pathOf} from './project-import.mjs';
 const pathOf=portableProjectPath;
-export function validate(files,main){if(!Array.isArray(files)||files.length<1||files.length>512)throw Error("工程文件数须为1至512");let bytes=0;const seen=new Set();for(const f of files){const p=pathOf(f.path);if(p!==f.path||seen.has(p.toLowerCase())||!(f.content instanceof Uint8Array))throw Error("重复路径或无效文件");const key=p.toLowerCase();for(const other of seen)if(key.startsWith(other+"/")||other.startsWith(key+"/"))throw Error("文件与目录路径冲突");seen.add(key);bytes+=f.content.byteLength;if(bytes>LIMIT)throw Error("工程超过64 MiB")}if(!/\.tex$/i.test(main)||!files.some(x=>x.path===main))throw Error("请选择主 .tex 文件");return bytes}
+export function validate(files,main){if(!Array.isArray(files)||files.length<1||files.length>512)throw Error("工程文件数须为1至512");let bytes=0;const seen=new Set();for(const f of files){const p=pathOf(f.path);if(p!==f.path||!(f.content instanceof Uint8Array))throw Error("重复路径或无效文件");reservePath(seen,p,{duplicate:'重复路径或无效文件：'});bytes+=f.content.byteLength;if(bytes>LIMIT)throw Error("工程超过64 MiB")}if(!/\.tex$/i.test(main)||!files.some(x=>x.path===main))throw Error("请选择主 .tex 文件");return bytes}
 export function pdfOK(r){return r?.success===true&&r.exitCode===0&&r.pdf instanceof Uint8Array&&r.pdf.length>1000&&String.fromCharCode(...r.pdf.subarray(0,5))==="%PDF-"&&String.fromCharCode(...r.pdf.subarray(-2048)).trimEnd().endsWith("%%EOF")}
 
 // 仅定位实际工程文件；保留首尾完整日志行，不从截断残片猜测路径。
@@ -44,13 +44,11 @@ export {lineRange} from './project-search.mjs';
 
 // 文件名必须是规范化相对路径；拒绝大小写碰撞和文件/目录前缀冲突。
 export function checkNewPath(raw,paths){
-  const path=pathOf(raw),key=path.toLowerCase();
-  if(!isProjectTextPath(path))throw Error("新建文件须为支持的文本类型");
-  for(const existing of paths){
-    const other=pathOf(existing).toLowerCase();
-    if(key===other||key.startsWith(other+"/")||other.startsWith(key+"/"))throw Error("文件路径与现有工程冲突");
-  }
-  return path;
+ const path=pathOf(raw),seen=new Set();
+ if(!isProjectTextPath(path))throw Error("新建文件须为支持的文本类型");
+ for(const existing of paths)reservePath(seen,pathOf(existing));
+ reservePath(seen,path,{duplicate:'文件路径与现有工程冲突：',collision:'文件路径与现有工程冲突：'});
+ return path;
 }
 export function editChanged(baseline,current){return baseline!==current;}
 
