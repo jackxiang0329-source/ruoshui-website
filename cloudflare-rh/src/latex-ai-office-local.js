@@ -25,11 +25,13 @@ function mathNode(node,depth=0,budget={n:0}){
  throw Error('仅支持有界结构化数学公式。');
 }
 function word(spec){
- shape(spec,['title','blocks'],['header','footer','theme']);
+ shape(spec,['title','blocks'],['header','footer','theme','toc','pageNumbers']);
+ if(['toc','pageNumbers'].some(k=>Object.hasOwn(spec,k)&&typeof spec[k]!=='boolean'))throw Error('Word 目录或页码参数无效。');
  const title=txt(spec.title,120),theme=spec.theme??'academic';
  if(!['academic','business'].includes(theme))throw Error('未知 Word 模板。');
  const color=theme==='academic'?'234E70':'264653';
  let body=wp(wtext(title),'Title');
+ if(spec.toc)body+=wp(wtext('目录'),'Heading1')+wp('<w:fldSimple w:instr=" TOC \\o &quot;1-1&quot; \\h \\z \\u "><w:r><w:t>请在 Word 中更新目录字段</w:t></w:r></w:fldSimple>');
  for(const b of arr(spec.blocks,1,150)){
   if(b?.kind==='paragraph'||b?.kind==='heading'){shape(b,['kind','text']);body+=wp(wtext(txt(b.text)),b.kind==='heading'?'Heading1':'')}
   else if(b?.kind==='equation'){shape(b,['kind','math']);body+=wp('<m:oMath>'+mathNode(b.math)+'</m:oMath>')}
@@ -41,12 +43,12 @@ function word(spec){
  const files={},over=[['word/document.xml','wordprocessingml.document.main'],['word/styles.xml','wordprocessingml.styles']],links=[rel('rId1','styles','styles.xml')];
  let sect='';
  for(const [key,id] of [['header','rId2'],['footer','rId3']]){
-  if(!Object.hasOwn(spec,key))continue;
+  if(!Object.hasOwn(spec,key)&&!(key==='footer'&&spec.pageNumbers))continue;
   const p='word/'+key+'1.xml',root=key==='header'?'hdr':'ftr';
-  files[p]=xml+'<w:'+root+' xmlns:w="'+W+'">'+wp(wtext(txt(spec[key],160)))+'</w:'+root+'>';
+  files[p]=xml+'<w:'+root+' xmlns:w="'+W+'">'+wp((Object.hasOwn(spec,key)?wtext(txt(spec[key],160)):'')+(key==='footer'&&spec.pageNumbers?wtext('  第 ' )+'<w:fldSimple w:instr=" PAGE "><w:r><w:t>1</w:t></w:r></w:fldSimple>'+wtext(' 页'):''))+'</w:'+root+'>';
   links.push(rel(id,key,key+'1.xml'));over.push([p,'wordprocessingml.'+key]);sect+='<w:'+key+'Reference w:type="default" r:id="'+id+'"/>';
  }
- const style=(id,name,size,extra='')=>'<w:style w:type="paragraph" w:styleId="'+id+'"><w:name w:val="'+name+'"/>'+(id==='Normal'?'':'<w:basedOn w:val="Normal"/>')+'<w:pPr><w:spacing w:after="120"/>'+(id==='Heading1'?'<w:keepNext/><w:outlineLvl w:val="0"/>':'')+'</w:pPr><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:eastAsia="宋体"/><w:sz w:val="'+size+'"/>'+extra+'</w:rPr></w:style>';
+ const style=(id,name,size,extra='')=>'<w:style w:type="paragraph" w:styleId="'+id+'"><w:name w:val="'+name+'"/>'+(id==='Normal'?'':'<w:basedOn w:val="Normal"/>')+'<w:pPr>'+(id==='Heading1'?'<w:keepNext/>':'')+'<w:spacing w:after="120"/>'+(id==='Heading1'?'<w:outlineLvl w:val="0"/>':'')+'</w:pPr><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:eastAsia="宋体"/><w:sz w:val="'+size+'"/>'+extra+'</w:rPr></w:style>';
  files['word/styles.xml']=xml+'<w:styles xmlns:w="'+W+'">'+style('Normal','Normal',22)+style('Title','Title',44,'<w:b/><w:color w:val="'+color+'"/>')+style('Heading1','heading 1',30,'<w:b/><w:color w:val="'+color+'"/>')+'</w:styles>';
  files['word/document.xml']=xml+'<w:document xmlns:w="'+W+'" xmlns:m="'+M+'" xmlns:r="'+R+'"><w:body>'+body+'<w:sectPr>'+sect+'<w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1417" w:right="1417" w:bottom="1417" w:left="1417" w:header="708" w:footer="708" w:gutter="0"/></w:sectPr></w:body></w:document>';
  files['word/_rels/document.xml.rels']=rels(links);files['_rels/.rels']=rels([rel('rId1','officeDocument','word/document.xml')]);files['[Content_Types].xml']=types(over);
@@ -81,7 +83,7 @@ function excel(spec){
   files[path]=xml+'<worksheet xmlns="'+S+'"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols><col min="1" max="'+width+'" width="18" customWidth="1"/></cols><sheetData>'+cells+'</sheetData><autoFilter ref="A1:'+col(width-1)+rows.length+'"/></worksheet>';
  }
  links.push(rel('rId'+(sheets.length+1),'styles','styles.xml'));files['xl/_rels/workbook.xml.rels']=rels(links);
- files['xl/workbook.xml']=xml+'<workbook xmlns="'+S+'" xmlns:r="'+R+'"><sheets>'+book+'</sheets><calcPr calcId="191029" fullCalcOnLoad="1"/></workbook>';
+ files['xl/workbook.xml']=xml+'<workbook xmlns="'+S+'" xmlns:r="'+R+'"><bookViews><workbookView/></bookViews><sheets>'+book+'</sheets><calcPr calcId="191029" fullCalcOnLoad="1"/></workbook>';
  files['xl/styles.xml']=xml+'<styleSheet xmlns="'+S+'"><fonts count="2"><font><sz val="11"/><name val="Arial"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Arial"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF234E70"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment wrapText="1" vertical="top"/></xf><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyAlignment="1"><alignment wrapText="1" vertical="top"/></xf></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
  files['_rels/.rels']=rels([rel('rId1','officeDocument','xl/workbook.xml')]);files['[Content_Types].xml']=types(over);return files;
 }
