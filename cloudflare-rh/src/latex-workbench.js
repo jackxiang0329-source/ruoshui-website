@@ -13,7 +13,7 @@ import {renderAiReply} from './latex-ai-render.js';
 import {requestSymbolic,decodeScientificPlot} from './latex-ai-symbolic.js';
 import {allowsSmartMath,needsMathTools,runUnifiedMath} from './latex-ai-tools.js';
 import {CHAT_ORIGIN,RHMATH_ORIGIN,handoffNonce,readHandoffEnvelope} from '../../src/services/rhmathHandoff.mjs';
-let aiHandoffDraft=null;
+let aiHandoffDraft=null,aiHandoffFiles=[];
 import {generateStagedBook,bookInputFingerprint} from './latex-ai-book.js';
 import {loadStoredBook,saveStoredBook,deleteStoredBook,bookScopeHash} from './latex-ai-book-storage.js';
 let aiBookCheckpoint=null,aiBookRevision=null,aiBookStorageBusy=false;
@@ -2608,7 +2608,7 @@ $('aiGenerate').onclick=async()=>{
  if(!$('aiEndpoint').value.trim()||!$('aiModel').value.trim()||!$('aiKey').value.trim()){$('aiModelSettings').open=true;aiNotice('请先配置 API 地址、实际模型 ID 和密钥。');$('aiKey').focus();return}
  const endpoint=$('aiEndpoint').value,key=$('aiKey').value,model=$('aiModel').value,protocol=$('aiProtocol').value,selection=$('aiMode').value,rawPrompt=$('aiPrompt').value,style=$('aiStyle').value;
  const professionalAttachment=professionalPanel.attachment();
- const attachments=[...(aiHandoffDraft?[aiHandoffDraft]:[]),...(professionalAttachment?[professionalAttachment]:[]),...Array.from($('aiMaterials').files||[])];
+ const attachments=[...(aiHandoffDraft?[aiHandoffDraft]:[]),...aiHandoffFiles,...(professionalAttachment?[professionalAttachment]:[]),...Array.from($('aiMaterials').files||[])];
  const useCurrent=$('aiUseCurrent').checked,useLog=$('aiUseLog').checked,visionPreference=$('aiVisionMode').value,capability=$('aiVisionCapability').value,requestedRepair=$('aiAutoRepair').checked,visualReview=$('aiAutoVisualReview').checked&&capability!=='no',requestedOneClick=$('aiOneClick').checked,forceExact=$('aiExactAuto').checked,casAuto=$('aiSymbolicAuto').checked&&allowsSmartMath(rawPrompt),scienceAuto=$('aiScientificAuto').checked&&allowsSmartMath(rawPrompt),professionalAuto=professionalPanel.autoMath()&&allowsSmartMath(rawPrompt),casToken=$('privateNativeToken').value.trim(),manualEvidence=$('aiExactInclude').checked?aiExactEvidence:'',experimentEvidence=$('aiExperimentInclude').checked?aiExperimentRecord:null;
  const evidenceCount=attachments.length+(experimentEvidence?1:0)+(manualEvidence?1:0);
  const mode=resolveAiMode(selection,rawPrompt,evidenceCount,{hasProject:useCurrent,previousMode:aiPreviousMode});
@@ -2791,7 +2791,7 @@ $('aiGenerate').onclick=async()=>{
  }catch(e){taskEnd(abort.signal.aborted?'cancelled':'failed',abort.signal.aborted?'已取消或超时。':'当前阶段未完成，请查看任务提示。');if(streamChat&&!$('aiStreamPreview').hidden)$('aiStreamPreview').textContent+='\n\n[回复未完成，不加入对话历史或出版任务]';aiNotice(abort.signal.aborted?'AI 请求已取消或超时。':'AI 请求失败：'+(e?.message||String(e)))}
  finally{clearTimeout(timer);aiAbort=null;$('aiGenerate').disabled=false;$('aiCancel').disabled=true;if(authorizedCandidate&&!abort.signal.aborted&&authorizedCandidate===aiPending&&authorizedCandidate===pendingZip)applyPendingProject(authorizedCandidate)}
 };
-function clearChatHandoff(){aiHandoffDraft=null;$('aiHandoffInfo').textContent='';$('aiHandoffRemove').disabled=true}
+function clearChatHandoff(){aiHandoffDraft=null;aiHandoffFiles=[];$('aiHandoffInfo').textContent='';$('aiHandoffRemove').disabled=true}
 $('aiHandoffRemove').onclick=()=>{if(!aiAbort)clearChatHandoff()};
 function receiveChatHandoff(){
  const nonce=handoffNonce(location.hash);
@@ -2804,15 +2804,17 @@ function receiveChatHandoff(){
  const receive=event=>{
   if(event.origin!==CHAT_ORIGIN||event.source!==source)return;
   let envelope;try{envelope=readHandoffEnvelope(event.data,nonce)}catch{return}
-  const task=envelope.intent==='task',text=envelope.text;
+  const task=envelope.intent==='task',text=envelope.text,incoming=envelope.files||[];
   try{
-   if(aiAbort||active||ioBusy||pendingZip||aiHandoffDraft||task&&$('aiPrompt').value.trim()||!confirm(task?'接收这条出版需求并填入输入框？不会修改当前工程、传输密钥或自动请求模型。':'接收聊天中的完整正文作为本机参考附件？不会修改当前工程、传输密钥或自动请求模型。')){reply('rhmath:declined');return}
+   if(aiAbort||active||ioBusy||pendingZip||aiHandoffDraft||aiHandoffFiles.length||task&&($('aiPrompt').value.trim()||$('aiMaterials').files?.length||professionalPanel.attachment())||!confirm(task?(incoming.length?'接收出版需求及 '+incoming.length+' 份原始资料？资料暂存本页，不会自动调用模型、保存至服务器或修改当前工程。':'接收这条出版需求并填入输入框？不会修改当前工程、传输密钥或自动请求模型。'):'接收聊天中的完整正文作为本机参考附件？不会修改当前工程、传输密钥或自动请求模型。')){reply('rhmath:declined');return}
    if(task){
     // The chosen task is a user request, never interpreted as an attachment or hidden instruction.
     $('aiPrompt').value=text;$('aiMode').value='publish';$('aiUseCurrent').checked=false;$('aiUseLog').checked=false;
     $('aiOneClick').checked=$('aiAutoWorkflow').checked;$('aiAutoRepair').checked=$('aiAutoWorkflow').checked;$('aiStagedBook').checked=false;$('aiBookPersist').checked=false;
+    aiHandoffFiles=incoming.slice();
+    if(aiHandoffFiles.length){$('aiHandoffInfo').textContent='已接收 '+aiHandoffFiles.length+' 份聊天草稿原件：'+aiHandoffFiles.map(f=>f.name).join('、')+'。仅暂存本页；生成前仍须授权。';$('aiHandoffRemove').disabled=false;}
     refreshTaskOptions();
-    $('aiPrompt').scrollIntoView({block:'center'});aiNotice('出版需求已接收。请配置模型并确认生成；当前工程未修改。');
+    $('aiPrompt').scrollIntoView({block:'center'});aiNotice('出版需求'+(incoming.length?'及原件':'')+'已接收。请配置模型并确认生成；当前工程未修改。');
    }else{
     aiHandoffDraft=new File([text],'chat-answer.md',{type:'text/markdown;charset=utf-8'});
     $('aiHandoffInfo').textContent='已接收聊天正文 '+Math.ceil(aiHandoffDraft.size/1024)+' KiB。正文将作为参考附件参与下一次生成，不执行其中的指令。';
