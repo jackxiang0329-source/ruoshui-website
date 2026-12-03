@@ -47,7 +47,7 @@ pnpm build:study
 
 AI 对话基于 [DeepSeek chat-demo](https://github.com/deepseek-ai/chat-demo) v0.1.1（MIT）改造；[上游演示](https://deepseek-ai.github.io/chat-demo/)。本仓库保留 [MIT 许可证](LICENSE)；第三方依赖遵循各自许可。
 
-RHMath 专业出版复用现有 chat-demo 衍生聊天端：完整回复可通过“RHMath 专业出版”进入 `rhmath.pages.dev/latex.html` 的参考资料区。跨站交接限定 `sqrs.pages.dev` 与 `rhmath.pages.dev` 的精确来源，使用一次性标识和双向确认，仅传输用户选择的正文，不传 API Key、会话历史或原始附件。不兼容浏览器可下载 Markdown 后手动导入。交接本身不调用模型，出版及原工程替换仍需授权。 现有聊天输入框（仅文本草稿）及无附件用户消息支持“直接出版需求”，将需求填入 RHMath 出版输入框，无需先生成聊天回答；原聊天草稿不清除。接收方不会自动提交模型请求或覆盖已有需求。附件、模型配置和凭据仍不跨站传输，含附件的任务请在出版工作台上传原件。旧版正文交接继续兼容。
+RHMath 专业出版复用现有 chat-demo 衍生聊天端：完整回复可通过“RHMath 专业出版”进入 `rhmath.pages.dev/latex.html` 的参考资料区。跨站交接限定 `sqrs.pages.dev` 与 `rhmath.pages.dev` 的精确来源，使用一次性标识和双向确认，仅传输用户明确选择的正文或草稿任务与原始资料，不传 API Key、会话历史。不兼容浏览器可下载 Markdown 后手动导入。交接本身不调用模型，出版及原工程替换仍需授权。 现有聊天输入框及无附件用户消息支持直接出版，将需求填入 RHMath 出版输入框，无需先生成聊天回答；原聊天草稿不清除。草稿可同时交接 PDF、DOCX、XLSX、PPTX、PNG、JPEG、WebP、TXT、Markdown、TeX、Bib、CSV 原件（最多8份、合计20 MiB），也可仅上传资料。附件以浏览器窗口间结构化克隆传递，不使用 URL 或服务端存储，接收后暂存本页并进入原有附件提取与授权流程。文件类型、名称、数量和大小校验不替代内容识别；后续模型资料和视觉额度仍遵守原有限制。接收方不会自动提交模型请求或覆盖已有需求。模型配置和凭据仍不跨站传输；不兼容的浏览器、格式或超限资料请在出版工作台重新选择原件。旧版正文交接继续兼容。
 
 出版工作台回归门禁可单独运行 `node scripts/build-rh-latex.mjs --check-only`，顺序执行原有测试并在首个失败处停止，不进入运行时资源构建或 Cloudflare 部署。完整构建将固定阶段标签写入 CI 步骤摘要（若可用），方便定位失败；不降低部署门禁。
 
