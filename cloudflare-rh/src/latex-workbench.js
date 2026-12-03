@@ -20,7 +20,7 @@ import {runtimeProbe,runRuntimeCases,probeWasm,PINNED_MANIFEST_SHA256} from './l
 import {extractProbePdfText} from './latex-probe-pdf.js';
 import {compileAdvice,needsArphic,runCompileAttempts} from './latex-diagnose.js';
 import {engineReport,logExcerpt} from './latex-log.js';
-import {nativeProjectCheck,nativeFingerprint,nativeFileSnapshot,compareNativeSnapshots,readNativeResult,nativeLocalOrigin,probeNativeLocal,compileNativeLocal,cancelNativeLocal,nativeLocalStatus,nativeCacheIdentity,nativeCacheScope,createNativeCache,NATIVE_MANIFEST,nativeBuildConfig,nativeManifestConfig,nativeDependencySummary,nativeGraphicRow,nativeEnvironmentLock,privateNativeOrigin,probePrivateNative,privateNativeRequest,probePrivateChunks,privateUploadMetadata,privateUploadRequest,sendPrivateChunks,retryPrivateNative,submitPrivateNativeOnce,PrivateNativeHttpError,privateNativeCacheIdentity,privateNativeCacheScope,parseNativeFontCatalog,searchNativeFonts,FONT_CATALOG_MAX_BYTES,nativeFontSample,nativeFontCoverage,nativeChapterPreview,nativeChapterEvidence,PACKAGE_CATALOG_MAX_BYTES,parseNativePackageCatalog,nativeMissingPackageReview,searchNativePackages,compareNativePackageCatalogs,prepareNativeArchive,NATIVE_ARCHIVE_LIMIT,openNativeArchive,searchNativeArchiveFiles,stageNativeArchiveText,rebuildNativeArchive,mutateNativeArchive,planNativeAttachments,appendNativeAttachments,planNativeReferenceMove} from './latex-native-handoff.js';
+import {nativeProjectCheck,nativeFingerprint,nativeFileSnapshot,compareNativeSnapshots,readNativeResult,nativeLocalOrigin,probeNativeLocal,compileNativeLocal,cancelNativeLocal,nativeLocalStatus,nativeCacheIdentity,nativeCacheScope,createNativeCache,NATIVE_MANIFEST,nativeBuildConfig,nativeManifestConfig,nativeDependencySummary,nativeGraphicRow,nativeEnvironmentLock,privateNativeOrigin,probePrivateNative,privateNativeRequest,probePrivateChunks,privateUploadMetadata,privateUploadRequest,sendPrivateChunks,retryPrivateNative,submitPrivateNativeOnce,PrivateNativeHttpError,privateNativeCacheIdentity,privateNativeCacheScope,parseNativeFontCatalog,searchNativeFonts,FONT_CATALOG_MAX_BYTES,nativeFontSample,nativeFontCoverage,nativeChapterPreview,nativeChapterEvidence,PACKAGE_CATALOG_MAX_BYTES,parseNativePackageCatalog,parseNativePackageFileAudit,matchNativePackageFileAudit,PACKAGE_AUDIT_MAX_BYTES,nativeMissingPackageReview,searchNativePackages,compareNativePackageCatalogs,prepareNativeArchive,NATIVE_ARCHIVE_LIMIT,openNativeArchive,searchNativeArchiveFiles,stageNativeArchiveText,rebuildNativeArchive,mutateNativeArchive,planNativeAttachments,appendNativeAttachments,planNativeReferenceMove} from './latex-native-handoff.js';
 import {searchProject,indexProject,planLiteralReplacement,canUndoProjectReplacement} from './latex-index.js';
 import {planTeX,linkedEngineInfo} from './latex-source-plan.js';
 import {importCandidates,importSelection} from './latex-import-plan.js';
@@ -526,7 +526,41 @@ function renderMissingReview(prefix,deps,identity=null){
 }
 function renderNativeMissingReview(){renderMissingReview('nativeMissingReview',nativeMissingDeps)}
 function renderLargeMissingReview(){renderMissingReview('nativeLargeMissingReview',largeMissingDeps,largeDiagnosticIdentity)}
+let packageFileAudit=null,packageAuditGeneration=0;
+function renderPackageFileAudit(){
+ const root=$('nativePackageAuditRows'),info=$('nativePackageAuditInfo');
+ root.replaceChildren();$('nativePackageAuditClear').disabled=!packageFileAudit;
+ const match=matchNativePackageFileAudit(packageFileAudit,packageCatalog);
+ if(match.status!=='matched'){
+  info.textContent=({empty:'尚未导入运行文件审计。','catalog-required':'请导入与审计报告对应的宏包目录。','different-environment':'审计与当前目录镜像或数据库指纹不同；不显示为当前目录的证据。','catalog-conflict':'审计包名、分类或修订号与当前目录不一致。'})[match.status];return;
+ }
+ const counts=match.counts;
+ info.textContent='镜像及数据库已匹配；发行树文件存在且可读 '+counts.present+' 包，发现问题 '+counts.issues+' 包，未完整覆盖 '+counts.uncovered+' 包。仅为离线导入报告，不验证文件内容或当前服务。';
+ const reasonLabels={missing:'缺失',outside:'越界',nonregular:'非普通文件',unreadable:'不可读'};
+ for(const row of match.rows){
+  const item=document.createElement('li');
+  item.textContent=row.name+' r'+row.revision+'：'+({present:'发行树运行文件存在且可读',issues:'存在文件问题',uncovered:'未完整覆盖'})[row.coverage]+' · '+row.present+'/'+row.distributionRunfiles+' 个发行树运行文件'+(row.otherRunfiles?'；发行树外未覆盖 '+row.otherRunfiles+' 个':'')+'；'+Object.entries(row.problems).filter(([,n])=>n).map(([k,n])=>reasonLabels[k]+' '+n).join('、');
+  if(row.examples.length){
+   const examples=document.createElement('ul');
+   for(const example of row.examples){const li=document.createElement('li');li.textContent=reasonLabels[example.reason]+'：'+example.path;examples.append(li)}
+   if(row.omitted){const li=document.createElement('li');li.textContent='另有 '+row.omitted+' 个问题未列出。';examples.append(li)}
+   item.append(examples);
+  }
+  root.append(item);
+ }
+}
+$('nativePackageAuditImport').onchange=async()=>{
+ const epoch=++packageAuditGeneration,file=$('nativePackageAuditImport').files?.[0];$('nativePackageAuditImport').value='';if(!file)return;
+ try{
+  if(file.size>PACKAGE_AUDIT_MAX_BYTES)throw Error('宏包文件审计报告超过 1 MiB。');
+  const report=parseNativePackageFileAudit(new Uint8Array(await file.arrayBuffer()));
+  if(epoch!==packageAuditGeneration)return;
+  packageFileAudit=report;renderPackageCatalog();
+ }catch(e){if(epoch===packageAuditGeneration)$('nativePackageAuditInfo').textContent='导入失败：'+e.message+(packageFileAudit?'；保留之前的审计报告。':'')}
+};
+$('nativePackageAuditClear').onclick=()=>{packageAuditGeneration++;packageFileAudit=null;renderPackageCatalog()};
 function renderPackageCatalog(){
+ renderPackageFileAudit();
  renderNativeMissingReview();renderLargeMissingReview();
  const enabled=!!packageCatalog;
  for(const id of ['nativePackageQuery','nativePackageCategory','nativePackageBaseline'])$(id).disabled=!enabled;
