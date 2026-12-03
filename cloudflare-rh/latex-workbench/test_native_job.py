@@ -8,7 +8,7 @@ import stat
 import tempfile
 import unittest
 import zipfile
-from native_job import package_file_audit, metapost_preloads, unpack_project, safe_path, read_regular, job_environment, project_fingerprint, graphics_plan, validate_graphic, tds_file, configure_project_texmf, read_build_spec, index_options, auxiliary_record, glossary_preflight, glossary_inputs, glossary_outputs, classic_pipeline_options, classic_pipeline_verified, minted_reserved, minted_options, minted_verified, configure_engine_read_policy, dependency_record, missing_file_names, package_inventory, installed_tlpdb, verify_environment_lock, needs_final_review
+from native_job import resource_catalog, package_file_audit, metapost_preloads, unpack_project, safe_path, read_regular, job_environment, project_fingerprint, graphics_plan, validate_graphic, tds_file, configure_project_texmf, read_build_spec, index_options, auxiliary_record, glossary_preflight, glossary_inputs, glossary_outputs, classic_pipeline_options, classic_pipeline_verified, minted_reserved, minted_options, minted_verified, configure_engine_read_policy, dependency_record, missing_file_names, package_inventory, installed_tlpdb, verify_environment_lock, needs_final_review
 
 def bundle(entries):
     out = io.BytesIO()
@@ -798,6 +798,52 @@ runfiles size=20
             s.symlink_to(p)
             with self.assertRaises(OSError):
                 read_regular(s, 10)
+
+
+    def test_resource_catalog(self):
+        raw = b"""name scheme-full
+category Scheme
+revision 1
+
+name ctex
+category Package
+revision 5
+runfiles size=3
+ texmf-dist/tex/latex/ctex/ctexbook.cls
+ texmf-dist/tex/latex/ctex/missing.sty
+ texmf-dist/tex/latex/ctex/outside.sty
+ texmf-dist/doc/latex/ctex/guide.pdf
+
+name another
+category Package
+revision 8
+runfiles size=1
+ texmf-dist/tex/latex/another/ctexbook.cls
+"""
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            dist = root / "texmf-dist"
+            ctex = dist / "tex/latex/ctex"
+            ctex.mkdir(parents=True)
+            (ctex / "ctexbook.cls").write_text("test")
+            outside = root / "outside.sty"
+            outside.write_text("outside")
+            (ctex / "outside.sty").symlink_to(outside)
+            another = dist / "tex/latex/another"
+            another.mkdir(parents=True)
+            (another / "ctexbook.cls").mkdir()
+            report = resource_catalog(raw, dist)
+            rows = {(x["package"], x["name"]): x for x in report["resources"]}
+            self.assertEqual(len(rows), 4)
+            self.assertTrue(rows["ctex", "ctexbook.cls"]["present"])
+            self.assertEqual(rows["ctex", "ctexbook.cls"]["revision"], 5)
+            self.assertFalse(rows["ctex", "missing.sty"]["present"])
+            self.assertFalse(rows["ctex", "outside.sty"]["present"])
+            self.assertFalse(rows["another", "ctexbook.cls"]["present"])
+            with self.assertRaises(ValueError):
+                resource_catalog(raw.replace(b"texmf-dist/tex/latex/ctex/missing.sty", b"texmf-dist/../outside.sty"), dist)
+            with self.assertRaises(ValueError):
+                resource_catalog(raw.replace(b"texmf-dist/tex/latex/ctex/missing.sty", b"texmf-dist/tex/latex/ctex/ctexbook.cls"), dist)
 
 if __name__ == "__main__":
     unittest.main()
