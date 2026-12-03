@@ -760,7 +760,7 @@ export function parseNativePackageCatalog(bytes){
  if(!packages.some(p=>p.name==='scheme-full'&&p.category==='Scheme'))throw Error('宏包目录未登记完整安装方案。');
  packages.sort((a,b)=>a.name<b.name?-1:a.name>b.name?1:0);
  const result={schema:1,release:'2026',scheme:'scheme-full',imageId:r.imageId,tlpdbSha256:r.tlpdbSha256,packages};
- if(r.resources===undefined)return result;
+ if(r.resources===undefined){if(r.publicationLookup!==undefined)throw Error('中文出版资源解析报告缺少资源目录。');return result;}
  if(!Array.isArray(r.resources)||r.resources.length>65536)throw Error('资源文件索引容量无效。');
  const owners=new Map(packages.filter(p=>p.category==='Package').map(p=>[p.name,p.revision])),paths=new Set(),resources=[];
  for(const row of r.resources){
@@ -769,7 +769,22 @@ export function parseNativePackageCatalog(bytes){
   if(paths.has(key))throw Error('资源文件索引重复。');
   paths.add(key);resources.push({name:row.name,path:row.path,package:row.package,revision:row.revision,present:row.present});
  }
- return {...result,resources};
+ const withResources={...result,resources};
+ if(r.publicationLookup===undefined)return withResources;
+ const profileNames=['ctexart.cls','ctexbook.cls','elegantbook.cls','elegantnote.cls','elegantpaper.cls','amsmath.sty','amsthm.sty','amssymb.sty','fontspec.sty','xeCJK.sty','unicode-math.sty','hyperref.sty','tikz.sty','pgfplots.sty','biblatex.sty','imakeidx.sty','geometry.sty','fancyhdr.sty','plain.bst'];
+ const lookup=r.publicationLookup, statuses=['resolved','not-found','outside-distribution','unreadable','unregistered','ambiguous','error'];
+ if(!lookup||lookup.profile!=='zh-math-xelatex-v1'||!Array.isArray(lookup.rows)||lookup.rows.length!==profileNames.length)throw Error('中文出版资源解析报告格式无效。');
+ const rows=lookup.rows.map((row,i)=>{
+  const name=profileNames[i],program=name.endsWith('.bst')?'bibtex':'xelatex';
+  if(!row||row.name!==name||row.program!==program||!statuses.includes(row.status))throw Error('中文出版资源解析身份无效。');
+  if(row.status!=='resolved'){
+   if(Object.keys(row).sort().join(',')!=='name,program,status')throw Error('中文出版资源解析失败记录无效。');
+   return {name,program,status:row.status};
+  }
+  if(Object.keys(row).sort().join(',')!=='name,package,path,program,revision,status'||!resources.some(x=>x.name===name&&x.path===row.path&&x.package===row.package&&x.revision===row.revision&&x.present)||resources.filter(x=>x.name===name&&x.path===row.path&&x.present).length!==1)throw Error('中文出版资源解析归属与目录不一致。');
+  return {name,program,status:row.status,path:row.path,package:row.package,revision:row.revision};
+ });
+ return {...withResources,publicationLookup:{profile:lookup.profile,rows}};
 }
 // Publication report is imported, never executed or treated as a signature.
 export const PUBLICATION_AUDIT_MAX_BYTES=4*MiB;
