@@ -1120,6 +1120,12 @@ def compile_job(data, main, engine, timeout, versions, root, env, *, internal_se
                        "missing": len(dependencies["missing"]),
                        "packages": len(inventory["packages"]), "packageStatus": inventory["status"],
                        "tlpdbSha256": inventory["tlpdbSha256"]}
+    # Optional structural evidence is obtained inside this isolated job,
+    # never from a user-supplied report or stale PDF.
+    publication = None
+    if valid:
+        from native_pdf_audit import automatic_pdf_preflight
+        publication = automatic_pdf_preflight(pdf, cwd=root, env=env)
     # Use cumulative integer boundaries so phase durations sum exactly.
     prepare_ms = (prepared - started) // 1000000
     built_ms = (built - started) // 1000000
@@ -1137,6 +1143,8 @@ def compile_job(data, main, engine, timeout, versions, root, env, *, internal_se
               "indexMode": spec["index"], "xindyVerified": index_verified, "auxiliaryRecord": aux_info,
               "glossariesEnabled": spec["glossaries"], "glossariesVerified": glossary_verified, "glossaryRuns": glossary_runs,
               "note": "Native compilation only; visual layout and mathematical correctness are not certified."}
+    if publication is not None:
+        result["publicationPreflight"] = publication
     if internal_seed is not None:
         from native_seed import seed_fingerprint
         result["experimentalSeed"] = {"files": len(internal_seed),
