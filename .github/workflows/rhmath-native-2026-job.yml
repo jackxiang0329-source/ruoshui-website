@@ -10,6 +10,8 @@ on:
   push:
     paths:
       - 'cloudflare-rh/latex-workbench/native_job.py'
+      - 'cloudflare-rh/latex-workbench/native_pdf_audit.py'
+      - 'cloudflare-rh/latex-workbench/test_native_pdf_audit.py'
       - 'cloudflare-rh/latex-workbench/test-native-synctex-cli.py'
       - 'cloudflare-rh/latex-workbench/native_seed.py'
       - 'cloudflare-rh/latex-workbench/native_incremental.py'
@@ -60,6 +62,8 @@ jobs:
     timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4
+      - name: Publication PDF preflight policy
+        run: python3 -m unittest discover -s cloudflare-rh/latex-workbench -p test_native_pdf_audit.py -v
       - name: Validate ZIP intake and result file policy
         run: python3 -m unittest discover -s cloudflare-rh/latex-workbench -p test_native_job.py -v
       - name: Experimental auxiliary seed policy tests
