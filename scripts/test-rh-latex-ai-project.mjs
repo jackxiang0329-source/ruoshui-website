@@ -726,3 +726,29 @@ assert.deepEqual(companionManifest.companion,{target:'docx',status:'produced-rev
 assert.equal(createDeliveryManifest({...deliveryInput,companionRequested:'docx'}).companion.status,'not-produced');
 assert.throws(()=>createDeliveryManifest({...deliveryInput,companionRequested:'odt',companion:companionDigest}));
 assert.throws(()=>createDeliveryManifest({...deliveryInput,companion:companionDigest}));
+
+/* 独立排版试编：仅增补一条段落设置，不改变原数学正文。 */
+import {paragraphLayoutTrial,compareLayoutTrial} from '../cloudflare-rh/src/latex-ai-layout.js';
+const layoutTrialSource='\\documentclass{article}\n\\begin{document}\n$x^2+1$\n\\end{document}';
+const layoutTrialIdentity={doc:layoutTrialSource,engine:'xelatex',files:new Map()};
+const layoutTrialBefore='Overfull \\hbox (12.5pt too wide) in paragraph at lines 3--4';
+const layoutTrialAfter='Overfull \\hbox (2.5pt too wide) in paragraph at lines 4--5';
+const layoutTrialAudit={totalPages:2,checkedPages:2,findings:[]};
+const layoutTrialCandidate=paragraphLayoutTrial(layoutTrialIdentity,layoutTrialBefore);
+assert.equal(layoutTrialCandidate.source.replace('\\setlength{\\emergencystretch}{2em}\n',''),layoutTrialSource);
+assert.equal(layoutTrialCandidate.rule,'paragraph-emergency-stretch');
+assert.equal(paragraphLayoutTrial(layoutTrialIdentity,'no overflow'),null);
+assert.equal(paragraphLayoutTrial({...layoutTrialIdentity,files:new Map([['chapter.tex',{}]])},layoutTrialBefore),null);
+assert.equal(paragraphLayoutTrial({...layoutTrialIdentity,doc:layoutTrialCandidate.source},layoutTrialBefore),null);
+assert.equal(paragraphLayoutTrial({...layoutTrialIdentity,doc:layoutTrialSource.replace('article','beamer')},layoutTrialBefore),null);
+assert.equal(paragraphLayoutTrial(layoutTrialIdentity,layoutTrialBefore+'\n[RHMath：中间日志已省略]'),null);
+assert.equal(compareLayoutTrial(layoutTrialBefore,layoutTrialAfter,layoutTrialAudit,layoutTrialAudit),true);
+assert.equal(compareLayoutTrial(layoutTrialBefore,layoutTrialBefore,layoutTrialAudit,layoutTrialAudit),false);
+assert.equal(compareLayoutTrial(layoutTrialBefore,layoutTrialAfter+'\nOverfull \\vbox (1pt too high)',layoutTrialAudit,layoutTrialAudit),false);
+assert.equal(compareLayoutTrial(layoutTrialBefore,layoutTrialAfter,layoutTrialAudit,{...layoutTrialAudit,totalPages:3,checkedPages:3}),false);
+assert.equal(compareLayoutTrial(layoutTrialBefore,layoutTrialAfter,layoutTrialAudit,{...layoutTrialAudit,checkedPages:1}),false);
+assert.equal(compareLayoutTrial(layoutTrialBefore,layoutTrialAfter,layoutTrialAudit,{...layoutTrialAudit,findings:['文本层出现替换字符：1']}),false);
+assert.equal(compareLayoutTrial(layoutTrialBefore,layoutTrialAfter,layoutTrialAudit,layoutTrialAudit,[],['字体缺字']),false);
+assert.equal(compareLayoutTrial(layoutTrialBefore,layoutTrialAfter+'\n[RHMath：中间日志已省略]',layoutTrialAudit,layoutTrialAudit),false);
+assert.deepEqual(createDeliveryManifest({...deliveryInput,layoutTrial:{status:'candidate-produced',secret:'private'}}).layoutTrial,{rule:'paragraph-emergency-stretch',status:'candidate-produced',applied:false,requiresReview:true});
+assert.equal(createDeliveryManifest({...deliveryInput,layoutTrial:{status:'unknown'}}).layoutTrial,null);
