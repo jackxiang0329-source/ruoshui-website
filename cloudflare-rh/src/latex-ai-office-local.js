@@ -54,12 +54,35 @@ function word(spec){
  files['word/_rels/document.xml.rels']=rels(links);files['_rels/.rels']=rels([rel('rId1','officeDocument','word/document.xml')]);files['[Content_Types].xml']=types(over);
  return files;
 }
+// Native chart with a single data series and no external references.
+function addExcelChart(files,over,sheet,id,width,values){
+ const chart=sheet.chart;shape(chart,['kind','title','categoryColumn','valueColumn','startRow','endRow']);
+ const {kind,categoryColumn:cat,valueColumn:val,startRow:a,endRow:b}=chart;
+ if(!['column','line'].includes(kind)||![cat,val,a,b].every(Number.isSafeInteger)||cat<1||cat>width||val<1||val>width||cat===val||a<2||b<a+1||b>sheet.rows.length||b-a>49)throw Error('Excel 图表数据范围无效。');
+ const title=txt(chart.title,80),range=col=>"'"+sheet.name.replace(/'/g,"''")+"'!$"+String.fromCharCode(64+col)+'$'+a+':$'+String.fromCharCode(64+col)+'$'+b;
+ const categories=sheet.rows.slice(a-1,b).map(row=>{const v=row[cat-1];if(typeof v==='string')return txt(v,120);if(typeof v==='number'&&Number.isFinite(v))return String(v);throw Error('图表类别须为文本或数值。')});
+ const numbers=values.slice(a-1,b).map(row=>row[val-1]);if(numbers.some(v=>typeof v!=='number'||!Number.isFinite(v)))throw Error('图表数值列含非数值。');
+ const CH='http://schemas.openxmlformats.org/drawingml/2006/chart',A='http://schemas.openxmlformats.org/drawingml/2006/main',D='http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing';
+ const cache=(tag,rows)=>'<c:'+tag+'>'+(tag==='numCache'?'<c:formatCode>General</c:formatCode>':'')+'<c:ptCount val="'+rows.length+'"/>'+rows.map((v,i)=>'<c:pt idx="'+i+'"><c:v>'+esc(v)+'</c:v></c:pt>').join('')+'</c:'+tag+'>';
+ const series='<c:ser><c:idx val="0"/><c:order val="0"/><c:tx><c:v>'+esc(typeof sheet.rows[0][val-1]==='string'?sheet.rows[0][val-1]:'数值')+'</c:v></c:tx><c:cat><c:strRef><c:f>'+esc(range(cat))+'</c:f>'+cache('strCache',categories)+'</c:strRef></c:cat><c:val><c:numRef><c:f>'+esc(range(val))+'</c:f>'+cache('numCache',numbers)+'</c:numRef></c:val></c:ser>';
+ const axes='<c:axId val="10"/><c:axId val="20"/>';
+ const graph=kind==='column'?'<c:barChart><c:barDir val="col"/><c:grouping val="clustered"/>'+series+axes+'</c:barChart>':'<c:lineChart><c:grouping val="standard"/>'+series+axes+'</c:lineChart>';
+ const axis=(type,n,other,pos)=>'<c:'+type+'><c:axId val="'+n+'"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:axPos val="'+pos+'"/><c:tickLblPos val="nextTo"/><c:crossAx val="'+other+'"/><c:crosses val="autoZero"/>'+(type==='catAx'?'<c:auto val="1"/><c:lblAlgn val="ctr"/><c:lblOffset val="100"/>':'<c:crossBetween val="between"/>')+'</c:'+type+'>';
+ const cp='xl/charts/chart'+id+'.xml',dp='xl/drawings/drawing'+id+'.xml';
+ files[cp]=xml+'<c:chartSpace xmlns:c="'+CH+'" xmlns:a="'+A+'"><c:chart><c:title><c:tx><c:rich><a:bodyPr/><a:lstStyle/><a:p><a:r><a:t>'+esc(title)+'</a:t></a:r></a:p></c:rich></c:tx><c:overlay val="0"/></c:title><c:plotArea><c:layout/>'+graph+axis('catAx',10,20,'b')+axis('valAx',20,10,'l')+'</c:plotArea><c:plotVisOnly val="1"/></c:chart></c:chartSpace>';
+ const marker=(tag,c,r)=>'<xdr:'+tag+'><xdr:col>'+c+'</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>'+r+'</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:'+tag+'>';
+ files[dp]=xml+'<xdr:wsDr xmlns:xdr="'+D+'" xmlns:a="'+A+'" xmlns:c="'+CH+'" xmlns:r="'+R+'"><xdr:twoCellAnchor>'+marker('from',width+1,1)+marker('to',width+9,16)+'<xdr:graphicFrame><xdr:nvGraphicFramePr><xdr:cNvPr id="1" name="数据图表"/><xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr><xdr:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/></xdr:xfrm><a:graphic><a:graphicData uri="'+CH+'"><c:chart r:id="rId1"/></a:graphicData></a:graphic></xdr:graphicFrame><xdr:clientData/></xdr:twoCellAnchor></xdr:wsDr>';
+ files['xl/drawings/_rels/drawing'+id+'.xml.rels']=rels([rel('rId1','chart','../charts/chart'+id+'.xml')]);
+ files['xl/worksheets/_rels/sheet'+id+'.xml.rels']=rels([rel('rId1','drawing','../drawings/drawing'+id+'.xml')]);
+ over.push([cp,'drawingml.chart'],[dp,'drawing']);
+ return '<drawing r:id="rId1"/>';
+}
 function excel(spec){
  shape(spec,['sheets']);const sheets=arr(spec.sheets,1,6),seen=new Set(),files={},over=[['xl/workbook.xml','spreadsheetml.sheet.main'],['xl/styles.xml','spreadsheetml.styles']],links=[];
  const col=i=>String.fromCharCode(65+i);
  let book='';
  for(const [index,sheet] of sheets.entries()){
-  shape(sheet,['name','rows']);const name=txt(sheet.name,31);
+  shape(sheet,['name','rows'],['chart']);const name=txt(sheet.name,31);
   if(/[\[\]:*?/\\]/.test(name)||name.startsWith("'")||name.endsWith("'")||seen.has(name.toLowerCase()))throw Error('工作表名称无效。');seen.add(name.toLowerCase());
   const rows=arr(sheet.rows,2,200),width=arr(rows[0],1,20).length,values=[];
   const cells=rows.map((row,i)=>{
@@ -80,7 +103,8 @@ function excel(spec){
   }).join('');
   const id=index+1,path='xl/worksheets/sheet'+id+'.xml';
   book+='<sheet name="'+esc(name)+'" sheetId="'+id+'" r:id="rId'+id+'"/>';links.push(rel('rId'+id,'worksheet','worksheets/sheet'+id+'.xml'));over.push([path,'spreadsheetml.worksheet']);
-  files[path]=xml+'<worksheet xmlns="'+S+'"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols><col min="1" max="'+width+'" width="18" customWidth="1"/></cols><sheetData>'+cells+'</sheetData><autoFilter ref="A1:'+col(width-1)+rows.length+'"/></worksheet>';
+  const drawing=Object.hasOwn(sheet,'chart')?addExcelChart(files,over,sheet,id,width,values):'';
+  files[path]=xml+'<worksheet xmlns="'+S+'" xmlns:r="'+R+'"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols><col min="1" max="'+width+'" width="18" customWidth="1"/></cols><sheetData>'+cells+'</sheetData><autoFilter ref="A1:'+col(width-1)+rows.length+'"/>'+drawing+'</worksheet>';
  }
  links.push(rel('rId'+(sheets.length+1),'styles','styles.xml'));files['xl/_rels/workbook.xml.rels']=rels(links);
  files['xl/workbook.xml']=xml+'<workbook xmlns="'+S+'" xmlns:r="'+R+'"><bookViews><workbookView/></bookViews><sheets>'+book+'</sheets><calcPr calcId="191029" fullCalcOnLoad="1"/></workbook>';
