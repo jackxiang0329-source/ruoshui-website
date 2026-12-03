@@ -974,3 +974,10 @@ python3 native_distribution_audit.py --image rhmath-native-2026 > distribution-a
 主站原生宏包管理新增中文数学出版资源解析面板，校验固定名单、顺序、程序、状态、唯一归属及对应可读资源记录；缺少资源目录或身份不一致则拒绝。旧资源目录仍可导入。与缺包日志的同数据库诊断联动时显示离线探针状态，不推断本次编译使用同一镜像，不自动修复。此为环境查找诊断，不检查字体字形、宏包加载、宏展开、文档编译或 PDF 排版。
 
 本机 Python 3.13.5 使用手工复制的原生探针片段（与远端 blob 8266168a0831e41af3e8117b8c0d2786ce333a79 的 3425 字符片段长度和加权字符校验和 448526635 一致）执行 10 项模拟 subprocess/真实临时文件系统断言，均通过。实际本机 XeTeX TeX Live 2025/dev/Debian、Kpathsea 6.4.0/dev 执行全部 19 项固定查找，使用根据本机查找结果生成的合成归属目录，不是真实 TLPDB 归属验证；16 项匹配合成目录，elegantbook.cls、elegantnote.cls、elegantpaper.cls 三项未找到。不能推断 2026 镜像状态。隔离 JS 使用 ASCII 编解码替身回归资源协议共 24 项断言（新增 12 项）通过，工作台剥离 import/export 后静态语法检查通过，两个 HTML ID 唯一。仓库增加 Python/JS 回归用例，未执行完整测试套件、实际 Docker 2026 或真实浏览器。原生验收 47027460855、浏览器验收 47027460807、Pages 部署 47027460974 均 failure，生产上线未确认。
+
+
+### 中文数学试卷双版本出版验收
+
+新增 exam_publication_fixture.py，使用原创三题（积分、极值、矩阵特征值）最小多文件样例，CTeX/Fandol、AMS、A4 页边距、页眉页脚及 TikZ 函数图像。试题版与解析版共享完全相同的 common 和两份题目源文件；试题版 ZIP 从结构上不包含两份答案文件，解析版才包含并加载。不是正式考研模拟套卷，也不是任意工程的安全删密工具。兼容矩阵分别使用隔离原生 XeLaTeX worker 编译 exam/main.tex，检查两页版面、题号和章节位置、版别、答案文本、工程 ZIP 和实际 recorder 的答案路径、SyncTeX 以及 PDF 字体嵌入与出版预检。新增独立 unittest 门禁，检验源文件隔离、共享题目、错误页数、错版、缺题和答案标记泄露。检查仅覆盖本固定样例，不宣称任意数学公式或 PDF 隐藏数据不存在泄露。
+
+本机真实 TeX Live 2025/dev/Debian 的 latexmk + XeLaTeX，在 openin_any=p/openout_any=p、禁用 shell escape 下分别完成两版编译，pdftotext 逐页文本检查通过，两份 PDF 均恰好 2 页；试题版 36064 字节，10/10 字体嵌入，解析版 49009 字节，12/12 字体嵌入。各有 2 个字体记录无显式 Unicode 映射；最终日志无 Missing character 或 Overfull hbox。PDF SHA-256 为 e85e9be53820e6dce2088941d476748c59084179e90077724f7df66db84304b9 和 da9a2841ec44b67801923ea70942415bb604acdadbf4d15864007b48d2a8878e，仅本次产物指纹。两组 unittest 本机运行通过，样例及测试 Git blob 与本机文件完全一致（b181f6f2924af6a5433c2ffb34b2428b3123b12c / c4102bd4f990df96dc2fb24d722666433dde4297）。未进行逐页人工视觉审校、实际 Docker 2026 worker 验收、浏览器实编或生产部署；本轮新增的是验收样例和自动化门禁，不是已经上线的试卷双版本生成按钮。
