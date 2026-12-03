@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {cursorPosition,findNext,literalReplace,outline,snippetEdit} from '../cloudflare-rh/src/latex-editor.js';
+import {cursorPosition,findNext,literalReplace,outline,snippetEdit,dependencyEditorMode,highlightTokens} from '../cloudflare-rh/src/latex-editor.js';
 assert.deepEqual(cursorPosition('ab\ncd',4),{line:2,column:2});
 assert.deepEqual(cursorPosition('',0),{line:1,column:1});
 assert.deepEqual(findNext('x x','x',1),[2,3]);
@@ -27,3 +27,17 @@ assert.equal(liveLayout('x'.repeat(LIVE_LIMIT+1),true,false).active,false);
 assert.equal(liveLayout('\n'.repeat(LINE_LIMIT),true,false).active,false);
 assert.equal(liveLayout('x'.repeat(LIVE_LIMIT),true,false).active,true);
 console.log('Live source fallback and line boundaries passed.');
+
+
+for(const [path,mode] of [['chapters/第一章.tex','tex'],['local.cls','tex'],['refs.BIB','bib'],['notes.md','markdown'],['data.csv','plain'],['settings.json','plain'],['style.bst','plain'],[null,'plain']])assert.equal(dependencyEditorMode(path),mode);
+const bib='@article{alpha,\r\n title={A}\r\n}\r\n% @book{ignored,\r\n@String{abbrev = "A"}\r\n@Comment{skip,\r\n@Preamble{skip,\r\n@book(beta,\r\n title={B}\r\n)';
+assert.deepEqual(outline(bib,'bib').map(x=>[x.line,x.title]),[[1,'@article alpha'],[8,'@book beta']]);
+assert.deepEqual(outline('\\section{not TeX}','plain'),[]);
+assert.deepEqual(outline('# 小节\r## 二级','markdown').map(x=>x.title),['小节','二级']);
+assert.throws(()=>snippetEdit('',0,0,'fraction','bib'),/不支持/);
+assert.throws(()=>snippetEdit('',0,0,'section','plain'),/不支持/);
+assert.deepEqual(highlightTokens('a%{b}','bib').tokens,[{type:'text',value:'a%{b}'}]);
+assert.deepEqual(highlightTokens('a%{b}','plain',3),{tokens:[{type:'text',value:'a%{'}],truncated:true});
+assert.deepEqual(highlightTokens('','plain'),{tokens:[],truncated:false});
+assert.equal(outline(Array.from({length:205},(_,i)=>'@book{k'+i+',').join('\n'),'bib').length,200);
+console.log('17 dependency mode and BibTeX outline assertions passed.');
