@@ -1,5 +1,28 @@
 // Local PDF structural audit; no provider call, no visual or mathematical correctness claim.
 import {aiPdfSummary} from './latex-ai-project.js';
+// Compare only ordered extractable non-whitespace characters; no OCR or semantic proof.
+// Bound memory, reject partial/empty/replacement-character extraction, and retain no raw text.
+export function createPdfTextFingerprint({digest=async b=>new Uint8Array(await crypto.subtle.digest('SHA-256',b))}={}){
+ const chunks=[];let size=0,invalid=false,pages=0,closed=false;
+ return {add(text){
+  if(closed)throw Error('文本指纹已结束。');
+  pages++;
+  if(invalid)return;
+  if(typeof text!=='string'||text.includes('\uFFFD')||text.length>2000000-size){invalid=true;chunks.length=0;return}
+  size+=text.length;
+  const normalized=text.replace(/\s/gu,'');
+  if(!normalized){invalid=true;chunks.length=0;return}
+  chunks.push(normalized);
+ },async finish(totalPages){
+  if(closed)throw Error('文本指纹已结束。');
+  closed=true;
+  if(invalid||!Number.isSafeInteger(totalPages)||totalPages<1||pages!==totalPages||!chunks.length){chunks.length=0;return null}
+  const joined=chunks.join('');chunks.length=0;
+  const hash=await digest(new TextEncoder().encode(joined));
+  if(!(hash instanceof Uint8Array)||hash.length!==32)return null;
+  return {algorithm:'sha256-pdf-text-nonwhitespace-v1',sha256:Array.from(hash,b=>b.toString(16).padStart(2,'0')).join(''),characters:joined.length,pages};
+ }};
+}
 export async function auditAiPdf(file,{signal,warnings=[],maxPages=60}){
  signal.throwIfAborted();
  if(!file||file.size>30*1024*1024)throw Error('PDF 超过本机 30 MiB 自动检查限制。');
@@ -13,7 +36,7 @@ export async function auditAiPdf(file,{signal,warnings=[],maxPages=60}){
  try{
   const doc=await task.promise;signal.throwIfAborted();
   const checkedPages=Math.min(doc.numPages,maxPages),textlessPages=[],replacementPages=[],geometryPages=[];
-  let first=null;
+  let first=null;const fingerprint=createPdfTextFingerprint();
   for(let n=1;n<=checkedPages;n++){
    signal.throwIfAborted();
    const page=await doc.getPage(n);
@@ -24,11 +47,14 @@ export async function auditAiPdf(file,{signal,warnings=[],maxPages=60}){
     else if(Math.abs(viewport.width-first.width)>2||Math.abs(viewport.height-first.height)>2)geometryPages.push(n);
     const content=await page.getTextContent();signal.throwIfAborted();
     const text=content.items.map(x=>typeof x.str==='string'?x.str:'').join('');
+    fingerprint.add(text);
     if(!text.trim())textlessPages.push(n);
     if(text.includes('\uFFFD'))replacementPages.push(n);
    }finally{page.cleanup()}
   }
-  return aiPdfSummary({totalPages:doc.numPages,checkedPages,textlessPages,replacementPages,geometryPages,warnings});
+  const summary=aiPdfSummary({totalPages:doc.numPages,checkedPages,textlessPages,replacementPages,geometryPages,warnings});
+  let textFingerprint=null;try{textFingerprint=await fingerprint.finish(doc.numPages)}catch{}
+  signal.throwIfAborted();return {...summary,textFingerprint};
  }finally{signal.removeEventListener('abort',abort);await destroy()}
 }
 
