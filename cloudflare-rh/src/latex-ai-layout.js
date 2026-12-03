@@ -56,6 +56,9 @@ export function compareLayoutTrial(beforeLog,afterLog,beforeAudit,afterAudit,bef
  if(a.limited||b.limited||!a.groups.h.count||!beforeAudit||!afterAudit)return false;
  const valid=r=>Number.isSafeInteger(r.totalPages)&&r.totalPages>0&&r.checkedPages===r.totalPages;
  if(!valid(beforeAudit)||!valid(afterAudit)||beforeAudit.totalPages!==afterAudit.totalPages)return false;
+ const before=beforeAudit.textFingerprint,after=afterAudit.textFingerprint;
+ const fingerprintValid=(v,audit)=>v?.algorithm==='sha256-pdf-text-nonwhitespace-v1'&&typeof v.sha256==='string'&&/^[a-f0-9]{64}$/.test(v.sha256)&&Number.isSafeInteger(v.characters)&&v.characters>0&&v.pages===audit.totalPages;
+ if(!fingerprintValid(before,beforeAudit)||!fingerprintValid(after,afterAudit)||before.sha256!==after.sha256||before.characters!==after.characters)return false;
  const structural=/^(?:无可提取文本|文本层出现替换字符|页幅与首页不一致)/;
  if(!Array.isArray(beforeAudit.findings)||!Array.isArray(afterAudit.findings)||afterAudit.findings.filter(s=>structural.test(s)).some(s=>!beforeAudit.findings.includes(s)))return false;
  if(!Array.isArray(beforeWarnings)||!Array.isArray(afterWarnings)||afterWarnings.some(w=>!beforeWarnings.includes(w)))return false;
