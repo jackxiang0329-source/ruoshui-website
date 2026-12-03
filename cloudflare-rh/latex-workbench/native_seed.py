@@ -59,6 +59,55 @@ def seed_from_result(auxiliary, source_paths, main):
     return seed
 
 
+def prefix_seed(seed, before, after, main, engine):
+    """Conservative experimental prefix reuse, not a TeX dependency proof.
+
+    Only recognize literal, flat \\@input records in the generated main aux.
+    All aggregate lists and main aux are dropped; no generated TeX is rewritten.
+    The caller must still perform an independent cold compilation and compare.
+    """
+    if not eligible_changes(before, after, main, engine):
+        raise ValueError("Ineligible prefix seed inputs")
+    changed = {name for name in before if before[name] != after[name]}
+    main_aux = main[:-4] + ".aux"
+    def cold(reason):
+        return {}, {"policy": "prefix-only", "reason": reason, "retained": [],
+                    "discarded": sorted(seed)}
+    if main in changed:
+        return cold("main-changed")
+    if main_aux not in seed:
+        return cold("main-aux-missing")
+    prefix = main.rpartition("/")[0]
+    prefix = prefix + "/" if prefix else ""
+    order = []
+    for line in seed[main_aux].splitlines():
+        if b"\\@input" not in line:
+            continue
+        match = re.fullmatch(rb"[ \t]*\\@input\{([A-Za-z0-9_-][A-Za-z0-9_./-]*\.aux)\}[ \t]*", line)
+        if not match:
+            return cold("ambiguous-include-order")
+        relative = match.group(1).decode("ascii")
+        if any(part in ("", ".", "..") or part.endswith(".") for part in relative.split("/")):
+            return cold("ambiguous-include-order")
+        name = prefix + relative
+        if name == main_aux or name in order or name not in seed or name[:-4] + ".tex" not in before:
+            return cold("ambiguous-include-order")
+        order.append(name)
+    if not order or set(order) != {name for name in seed if name.endswith(".aux") and name != main_aux}:
+        return cold("ambiguous-include-order")
+    changed_aux = {name[:-4] + ".aux" for name in changed}
+    if not changed_aux <= set(order):
+        return cold("unmapped-source-change")
+    # Nested includes are not supported by this narrow policy.
+    if any(b"\\@input" in seed[name] for name in order):
+        return cold("nested-aux-input")
+    first = min(order.index(name) for name in changed_aux)
+    retained = order[:first]
+    selected = {name: seed[name] for name in retained}
+    return selected, {"policy": "prefix-only", "reason": "unchanged-prefix" if retained else "first-chapter-changed",
+                      "retained": retained, "discarded": sorted(set(seed) - set(selected))}
+
+
 def seed_fingerprint(seed):
     rows = [name.encode("utf-8").hex() + ":" + hashlib.sha256(data).hexdigest()
             for name, data in sorted(seed.items())]
