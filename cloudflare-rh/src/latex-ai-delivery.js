@@ -26,6 +26,7 @@ export function deliveryReviewReasons(record,visualRequested=false){
  const evidence=record?.compileEvidence,audit=record?.audit,tools=record?.trace?.tools;
  if(!evidence||evidence.requiresReview!==false||!Array.isArray(evidence.warnings)||evidence.warnings.length)reasons.push('compile-review');
  if(record?.preflight?.requiresReview||record?.preflight?.truncated)reasons.push('preflight-review');
+ if(Array.isArray(record?.trace?.ocr)&&record.trace.ocr.length)reasons.push('ocr-transcription-review');
  if(tools?.planning==='invalid')reasons.push('tool-planning-invalid');
  if(tools?.failed>0)reasons.push('tool-failed');
  if(tools?.unresolved>0)reasons.push('tool-unresolved');
@@ -53,7 +54,7 @@ export function createDeliveryManifest({main,engine,pdf,files,trace={},preflight
  const checked=validAudit(audit);
  const visualRows=visual?.rows||[];
  return {schema:'rhmath-delivery-v1',main,engine,pdf:entry(pdf),files:files.map(entry),compile:{status:'pdf-produced',repairRounds:integer(repairRounds),logIncluded:!!logIncluded,logReview:compileEvidence?(compileEvidence.requiresReview?'review':'checked'):'not-verified',warningCount:integer(compileEvidence?.warnings?.length)},
-  materials:{attachmentCount:integer(trace.attachmentCount),visionImages:integer(trace.visionImages),csvAnalyzed:integer(trace.csvAnalyzed)},
+  materials:{attachmentCount:integer(trace.attachmentCount),visionImages:integer(trace.visionImages),csvAnalyzed:integer(trace.csvAnalyzed),ocr:{mineru:Array.isArray(trace.ocr)?trace.ocr.filter(r=>r?.engine==='MinerU').length:0,paddleocr:Array.isArray(trace.ocr)?trace.ocr.filter(r=>r?.engine==='PaddleOCR').length:0,requiresReview:Array.isArray(trace.ocr)&&trace.ocr.length>0}},
   tools:{exact:integer(trace.tools?.exact),symbolic:integer(trace.tools?.symbolic),scientific:integer(trace.tools?.scientific),professional:integer(trace.tools?.professional),failed:integer(trace.tools?.failed),unresolved:integer(trace.tools?.unresolved),planning:['completed','empty','invalid','not requested'].includes(trace.tools?.planning)?trace.tools.planning:'not-recorded',attempts:Math.min(2,integer(trace.tools?.attempts)),recovery:['not-needed','request-failed','invalid','executed','no-new-task'].includes(trace.tools?.recovery)?trace.tools.recovery:'not-recorded'},
   preflight:preflight?{scannedFiles:integer(preflight.scannedFiles),findings:integer(preflight.findings?.length),requiresReview:!!preflight.requiresReview,truncated:!!preflight.truncated}:null,
   structuralAudit:checked?{status:audit.needsReview||audit.checkedPages<audit.totalPages?'review':'checked',totalPages:audit.totalPages,checkedPages:audit.checkedPages,findings:integer(audit.findings?.length)}:{status:'not-completed'},
