@@ -774,11 +774,11 @@ assert.equal(compareLayoutTrial(layoutTrialBefore,layoutTrialAfter,layoutTrialAu
 assert.equal(compareLayoutTrial(layoutTrialBefore,layoutTrialAfter,layoutTrialAudit,{...layoutTrialAudit,textFingerprint:{...layoutTrialFingerprint,characters:5}}),false);
 assert.equal(compareLayoutTrial(layoutTrialBefore,layoutTrialAfter,layoutTrialAudit,{...layoutTrialAudit,textFingerprint:{...layoutTrialFingerprint,pages:1}}),false);
 const layoutEvidenceInput={rule:'paragraph-emergency-stretch',engine:'xelatex',baselinePdf:{path:'document.pdf',bytes:100,sha256:'01'.repeat(32)},baselineSource:{path:'baseline.tex',bytes:80,sha256:'02'.repeat(32)},candidatePdf:{path:'layout-candidate.pdf',bytes:110,sha256:'03'.repeat(32)},candidateSource:{path:'layout-candidate.tex',bytes:100,sha256:'04'.repeat(32)},beforeAudit:layoutTrialAudit,afterAudit:layoutTrialAudit};
-const layoutEvidence=createLayoutCandidateManifest(layoutEvidenceInput);
-assert.equal(layoutEvidence.applied,false);
-assert.equal(layoutEvidence.candidate.pdf.sha256,'03'.repeat(32));
-assert.equal(layoutEvidence.textComparison.sha256,layoutTrialFingerprint.sha256);
-assert.equal(layoutEvidence.verification.mathematicalCorrectness,'not-verified');
+const layoutCandidateEvidence=createLayoutCandidateManifest(layoutEvidenceInput);
+assert.equal(layoutCandidateEvidence.applied,false);
+assert.equal(layoutCandidateEvidence.candidate.pdf.sha256,'03'.repeat(32));
+assert.equal(layoutCandidateEvidence.textComparison.sha256,layoutTrialFingerprint.sha256);
+assert.equal(layoutCandidateEvidence.verification.mathematicalCorrectness,'not-verified');
 assert.throws(()=>createLayoutCandidateManifest({...layoutEvidenceInput,afterAudit:{...layoutTrialAudit,textFingerprint:null}}));
 assert.throws(()=>createLayoutCandidateManifest({...layoutEvidenceInput,candidatePdf:{...layoutEvidenceInput.candidatePdf,path:'document.pdf'}}));
 assert.throws(()=>createLayoutCandidateManifest({...layoutEvidenceInput,candidateSource:{...layoutEvidenceInput.candidateSource,sha256:'wrong'}}));
