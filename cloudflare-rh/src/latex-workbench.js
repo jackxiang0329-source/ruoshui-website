@@ -519,7 +519,7 @@ function refreshNativeDependencies(){
  }
  $('nativeManifestState').textContent=files.has(NATIVE_MANIFEST)?'已有构建清单：先读取再修改；保存时会明确确认替换。':'尚无构建清单；可生成并保存到当前工程。';
 }
-let packageCatalog=null,packageBaseline=null,packageOffset=0,packageGeneration=0;
+let packageCatalog=null,packageBaseline=null,packageOffset=0,packageGeneration=0,packageCatalogRevision=0;
 function renderMissingReview(prefix,deps,identity=null){
  const panel=$(prefix),root=$(prefix+'Rows'),button=$(prefix+'Export'),info=$(prefix+'Info');
  root.replaceChildren();button.disabled=true;button.onclick=null;panel.hidden=!deps?.missing?.length;
@@ -610,10 +610,10 @@ $('nativePackageImport').onchange=async()=>{
  try{
   if(file.size>PACKAGE_CATALOG_MAX_BYTES)throw Error('宏包目录超过 32 MiB。');
   const r=parseNativePackageCatalog(new Uint8Array(await file.arrayBuffer()));if(epoch!==packageGeneration)return;
-  packageCatalog=r;packageOffset=0;$('nativePackageQuery').value='';
+  packageCatalog=r;packageCatalogRevision++;packageOffset=0;$('nativePackageQuery').value='';
   const select=$('nativePackageCategory');select.replaceChildren(new Option('全部',''));
   for(const category of [...new Set(r.packages.map(p=>p.category))].sort())select.add(new Option(category,category));
-  $('nativePackageInfo').textContent='镜像 '+r.imageId+'；安装数据库 SHA-256：'+r.tlpdbSha256+'；登记 '+r.packages.length+' 项（含集合与方案）。仅为导入报告。';
+  $('nativePackageInfo').textContent='镜像 '+r.imageId+'；安装数据库 SHA-256：'+r.tlpdbSha256+'；登记 '+r.packages.length+' 项（含集合与方案）。'+(r.resources?'发行树资源 '+r.resources.length+' 项，其中可读 '+r.resources.filter(x=>x.present).length+' 项。':'未导入实际资源索引。')+'仅为导入报告。';
   renderPackageCatalog();
  }catch(e){if(epoch===packageGeneration)$('nativePackageInfo').textContent='导入失败：'+e.message+(packageCatalog?'；保留之前的目录。':'')}
 };
@@ -621,7 +621,7 @@ for(const id of ['nativePackageQuery','nativePackageCategory'])$(id).addEventLis
 $('nativePackagePrev').onclick=()=>{packageOffset=Math.max(0,packageOffset-100);renderPackageCatalog()};
 $('nativePackageNext').onclick=()=>{packageOffset+=100;renderPackageCatalog()};
 $('nativePackageBaseline').onclick=()=>{if(packageCatalog){packageBaseline=packageCatalog;renderPackageCatalog()}};
-$('nativePackageClear').onclick=()=>{packageGeneration++;packageCatalog=null;packageBaseline=null;packageOffset=0;$('nativePackageQuery').value='';$('nativePackageCategory').replaceChildren(new Option('全部',''));$('nativePackageInfo').textContent='尚未导入宏包目录。';renderPackageCatalog()};
+$('nativePackageClear').onclick=()=>{packageGeneration++;packageCatalogRevision++;packageCatalog=null;packageBaseline=null;packageOffset=0;$('nativePackageQuery').value='';$('nativePackageCategory').replaceChildren(new Option('全部',''));$('nativePackageInfo').textContent='尚未导入宏包目录。';renderPackageCatalog()};
 
 let nativeFontCatalog=null,nativeFontOffset=0,nativeFontGeneration=0;
 const nativeFontProbeLabels={texlive:'TeX Live 发行树中找到', 'other-tree':'其他字体树中找到',missing:'未找到',unavailable:'查询失败'};
@@ -1894,7 +1894,7 @@ async function compileProject(force=false){
 $('compile').onclick=()=>void compileProject(false);
 $('forceCompile').onclick=()=>void compileProject(true);
 $('previewMode').value=matchMedia('(max-width: 800px), (pointer: coarse)').matches?'canvas':'native';
-editor=bindEditor({fileKey:()=>editing,source:$('source'),dependency:$('dependencyText'),mode:$('mode'),position:$('cursorPosition'),outlineList:$('outlineList'),query:$('findQuery'),replacement:$('replaceQuery'),findButton:$('findNext'),replaceButton:$('replaceAll'),snippet:$('snippetChoice'),insertButton:$('insertSnippet'),goLine:$('goLine'),goButton:$('goLineButton'),syntaxEnabled:$('syntaxEnabled'),syntaxPreview:$('syntaxPreview'),assistEnabled:$('assistEnabled'),assistList:$('assistList'),assistApply:$('assistApply'),assistClose:$('assistClose'),projectKeyButton:$('projectKeyButton'),projectRevision:()=>[editGeneration,packageGeneration,packageCatalog?.imageId||'',packageCatalog?.tlpdbSha256||''].join(':'),projectKeys:async(kind)=>{
+editor=bindEditor({fileKey:()=>editing,source:$('source'),dependency:$('dependencyText'),mode:$('mode'),position:$('cursorPosition'),outlineList:$('outlineList'),query:$('findQuery'),replacement:$('replaceQuery'),findButton:$('findNext'),replaceButton:$('replaceAll'),snippet:$('snippetChoice'),insertButton:$('insertSnippet'),goLine:$('goLine'),goButton:$('goLineButton'),syntaxEnabled:$('syntaxEnabled'),syntaxPreview:$('syntaxPreview'),assistEnabled:$('assistEnabled'),assistList:$('assistList'),assistApply:$('assistApply'),assistClose:$('assistClose'),projectKeyButton:$('projectKeyButton'),projectRevision:()=>[editGeneration,packageGeneration,packageCatalogRevision,packageCatalog?.imageId||'',packageCatalog?.tlpdbSha256||''].join(':'),projectKeys:async(kind)=>{
  if(active||ioBusy||composingSource||composingChild)throw Error('请在空闲且完成输入后补全。');
  if(kind==='resource')return {paths:[...files.keys()].filter(path=>path!==editing),catalog:packageCatalog?.packages||[],resources:packageCatalog?.resources??null,truncated:false,skipped:0};
  const generation=editGeneration,child=editing,mode=$('mode').value;
