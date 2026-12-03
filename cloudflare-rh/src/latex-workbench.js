@@ -2,7 +2,7 @@ import {aiEndpoint,aiMessages,parseAiProject,requestAiProject,requestAiChatStrea
 import {readAiAttachment,aiAttachmentKind} from './latex-ai-attachments.js';
 import {preflightAiProject} from './latex-ai-preflight.js';
 import {layoutLogReport,prepareProjectLayoutTrial,compareLayoutTrial} from './latex-ai-layout.js';
-import {createDeliveryManifest,createLayoutCandidateManifest,digestDeliveryFile,summarizeToolReport,verifiedCompileDelivery,deliveryNeedsReview} from './latex-ai-delivery.js';
+import {createDeliveryManifest,createLayoutCandidateManifest,createOfficeDeliveryManifest,digestDeliveryFile,summarizeToolReport,verifiedCompileDelivery,deliveryNeedsReview} from './latex-ai-delivery.js';
 import {createTaskProgress,advanceTask,markTask,TASK_LABELS} from './latex-ai-progress.js';
 import {taskPreset,describeTaskOptions,resolvePublicationAutomation} from './latex-ai-presets.js';
 import {zipSync} from 'fflate';
@@ -2786,10 +2786,13 @@ $('aiGenerate').onclick=async()=>{
    taskStep('preflight','生成并重新读取原生 Office 文件');
    const guard=()=>{if(generation!==editGeneration||child!==editing||active||ioBusy||pendingZip||$('aiOfficeTarget').value!==officeSetting||$('aiMode').value!==selection||$('aiEndpoint').value!==endpoint||$('aiModel').value!==model||$('aiKey').value!==key||$('aiProtocol').value!==protocol)throw Error('Office 生成期间工程或配置已变化。')};
    const outputs=await generateOfficeArtifacts(reply,office,{origin:privateOrigin,token:casToken,signal:abort.signal,assertCurrent:guard,local:true,onProgress:message=>aiNotice(message)});
+   const manifest=await createOfficeDeliveryManifest(outputs,deliveryTrace,{signal:abort.signal,assertCurrent:guard});
+   const manifestBytes=new TextEncoder().encode(JSON.stringify(manifest,null,2)+'\n');
    abort.signal.throwIfAborted();guard();clearOfficeDelivery();
    const root=$('aiOfficeDownloads');for(const file of outputs){const button=document.createElement('button');button.type='button';button.textContent='下载 '+file.target.toUpperCase();button.onclick=()=>download(file.bytes,file.name,file.type);root.append(button)}
-   if(outputs.length>1){const button=document.createElement('button');button.type='button';button.textContent='下载 Office 三件套 / 文件包';button.onclick=()=>download(zipSync(Object.fromEntries(outputs.map(f=>[f.name,f.bytes])),{level:0}),'rhmath-office.zip','application/zip');root.append(button)}
-   $('aiOfficeDelivery').hidden=false;$('aiOfficeInfo').textContent='已生成 '+outputs.length+' 份可编辑原生文件，其中 '+outputs.filter(f=>f.local).length+' 份在浏览器生成；已完成包重读或生成库重读。Excel 限定统计公式已本机复算缓存，客户端重算、数学内容及视觉版式仍需复核；当前 TeX 工程未改动。';
+   const reportButton=document.createElement('button');reportButton.type='button';reportButton.textContent='下载交付质检清单';reportButton.onclick=()=>download(manifestBytes,'office-delivery.json','application/json');root.append(reportButton);
+   const bundleButton=document.createElement('button');bundleButton.type='button';bundleButton.textContent='下载 Office 成果及质检清单 ZIP';bundleButton.onclick=()=>download(zipSync(Object.fromEntries([...outputs.map(f=>[f.name,f.bytes]),['office-delivery.json',manifestBytes]]),{level:0}),'rhmath-office.zip','application/zip');root.append(bundleButton);
+   $('aiOfficeDelivery').hidden=false;$('aiOfficeInfo').textContent='已生成 '+outputs.length+' 份可编辑原生文件，其中 '+outputs.filter(f=>f.local).length+' 份在浏览器生成；已核验生成部件关系、压缩包逐字节重读及文件 SHA256；客户端重算、数学内容及视觉版式仍需复核，详见质检清单。当前 TeX 工程未改动。';
    taskStep('deliver','已完成原生文件生成与重新读取；跳过 TeX 编译。');taskEnd('review','原生 Office 文件已生成；内容及视觉需复核。');aiNotice('Office 成果已生成，可直接下载，无需 PDF 编译。');return;
   }
   if(mode==='chat'){
