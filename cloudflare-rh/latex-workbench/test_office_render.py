@@ -43,7 +43,7 @@ def main():
             m = re.search(r"^Pages:\s+(\d+)\s*$", info, re.M)
             assert m and int(m[1]) > 0
             pages[ext] = int(m[1])
-        assert pages["pptx"] == 2
+        assert pages == {"docx": 1, "xlsx": 1, "pptx": 2}
         recalc = d / "recalc"
         recalc.mkdir()
         run(lo + ["--convert-to", "xlsx", "--outdir", str(recalc), str(fixtures / "sample.xlsx")])
