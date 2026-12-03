@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {bibliographyLibrary,planBibFieldEdit} from '../cloudflare-rh/src/latex-bib-library.mjs';
+import {bibliographyLibrary,planBibFieldEdit,planBibAppend} from '../cloudflare-rh/src/latex-bib-library.mjs';
 const sources=[
  ['main.tex','@book{notbib,title={Ignored}}'],
  ['refs/a.bib',String.raw`% @book{fake,title={ignored}}
@@ -90,3 +90,44 @@ for(const value of ['','   ','a\nb','a{b}','a\\b','a#b','a%b','a"b','x'.repeat(2
 assert.equal(planBibFieldEdit([['refs.bib','\n@book(unique,title="Old",year=2026)']],target).source,'\n@book(unique,title="新题名",year=2026)');
 assert.equal(bibliographyLibrary([['refs.bib',plan.source]]).results[0].fields.title,'新题名');
 console.log('34 bibliography field editing assertions passed.');
+
+
+const appendDraft={path:'refs.bib',key:'new2026',type:'article',fields:{author:'王明 and Zhang, A.',title:'数学分析研究',journal:'数学学报',year:'2026',volume:'12',number:'2',pages:'1--20',doi:'10.1234/example'}};
+const appended=planBibAppend(editSources,appendDraft);
+assert.equal(appended.created,false);
+assert.equal(appended.path,'refs.bib');
+assert.equal(appended.key,'new2026');
+assert.equal(appended.type,'article');
+assert.ok(appended.source.startsWith(raw+'\r\n\r\n'));
+assert.equal(appended.source,raw+'\r\n\r\n'+appended.entry);
+assert.ok(appended.entry.includes('  author = {王明 and Zhang, A.},\r\n'));
+assert.ok(appended.entry.includes('  pages = {1--20},\r\n'));
+assert.equal(editSources[0][1],raw);
+assert.equal(bibliographyLibrary([['refs.bib',appended.source]],{query:'数学分析研究'}).matched,1);
+const fresh=planBibAppend([],{...appendDraft,path:'new.bib'});
+assert.equal(fresh.created,true);
+assert.equal(fresh.source,fresh.entry);
+assert.ok(fresh.entry.startsWith('@article{new2026,\n'));
+assert.equal(planBibAppend([['refs.bib','\uFEFF']],appendDraft).source,'\uFEFF'+fresh.entry);
+assert.ok(planBibAppend([['refs.bib','% comment without newline']],appendDraft).source.startsWith('% comment without newline\n\n@article'));
+assert.ok(planBibAppend([['refs.bib','@book{a,title={A}}\r']],appendDraft).entry.includes('\r  title'));
+assert.equal(planBibAppend([], {...appendDraft,type:'book',fields:{author:'A',title:'T',publisher:'P',year:'2026'}}).type,'book');
+assert.equal(planBibAppend([], {...appendDraft,type:'inproceedings',fields:{author:'A',title:'T',booktitle:'C',year:'2026'}}).type,'inproceedings');
+assert.equal(planBibAppend([], {...appendDraft,type:'phdthesis',fields:{author:'A',title:'T',school:'S',year:'2026'}}).type,'phdthesis');
+assert.equal(planBibAppend([], {...appendDraft,type:'misc',fields:{title:'T'}}).type,'misc');
+assert.throws(()=>planBibAppend(editSources,{...appendDraft,key:'unique'}),/已存在/);
+assert.throws(()=>planBibAppend([...editSources,['refs.bib','']],appendDraft),/身份/);
+assert.throws(()=>planBibAppend([['broken.bib','@book{bad,title={A}']],appendDraft),/不完整/);
+assert.throws(()=>planBibAppend([['large.bib',cap]],appendDraft),/不完整/);
+assert.throws(()=>planBibAppend([['full.bib',cap.slice(0,cap.lastIndexOf('\n'))]],appendDraft),/上限/);
+assert.throws(()=>planBibAppend([['large.bib',' '.repeat(8*1024*1024)]],appendDraft),/追加后/);
+assert.throws(()=>planBibAppend([], {...appendDraft,path:'main.tex'}),/目标文件/);
+assert.throws(()=>planBibAppend([], {...appendDraft,type:'constructor'}),/类型/);
+for(const key of ['','中文键','a b','a,b','a{b}','x'.repeat(121)])assert.throws(()=>planBibAppend([], {...appendDraft,key}),/文献键/);
+assert.throws(()=>planBibAppend([], {...appendDraft,fields:{title:'T'}}),/必填/);
+assert.throws(()=>planBibAppend([], {...appendDraft,fields:{...appendDraft.fields,year:'26'}}),/四位/);
+assert.throws(()=>planBibAppend([], {...appendDraft,fields:{...appendDraft.fields,unknown:'X'}}),/不支持/);
+assert.throws(()=>planBibAppend([], {...appendDraft,fields:{...appendDraft.fields,title:'A\\textbf{B}'}}),/普通单行/);
+assert.throws(()=>planBibAppend([], {...appendDraft,fields:{...appendDraft.fields,title:'A\nB'}}),/普通单行/);
+assert.throws(()=>planBibAppend([], {...appendDraft,fields:{...appendDraft.fields,title:'x'.repeat(241)}}),/普通单行/);
+console.log('40 bibliography append assertions passed.');
