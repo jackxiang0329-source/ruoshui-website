@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {searchTerm,scanRange,outlineRows,destinationPage,scanPdf,MAX_PAGE_TEXT} from './pdf-navigation.mjs';
+import {searchTerm,scanRange,outlineRows,destinationPage,scanPdf,MAX_PAGE_TEXT,pointOnPage,bindPdfNavigation} from './pdf-navigation.mjs';
 assert.equal(searchTerm(' Ａ Ｂ 中文 '),'ab中文');
 assert.throws(()=>searchTerm(' '));assert.throws(()=>searchTerm('x'.repeat(121)));
 assert.deepEqual(scanRange('1','100',200),[1,100]);
@@ -23,3 +23,31 @@ let deep={dest:[0],title:'last'};for(let i=0;i<14;i++)deep={dest:[0],items:[deep
 assert.equal(outlineRows([deep]).truncated,true);
 const exact={async getPage(){return {streamTextContent(){return new ReadableStream({start(c){c.enqueue({items:[{str:'x'.repeat(MAX_PAGE_TEXT)}]});c.close()}})},cleanup(){}}}};
 assert.deepEqual(await scanPdf(exact,'x',[1,1],{signal:new AbortController().signal}),{pages:[],skipped:[1]});
+
+// Main workbench SyncTeX bounds and stale outline navigation regressions.
+{
+assert.ok(pointOnPage({x:0,y:0},595,842));
+assert.ok(pointOnPage({x:595,y:842},595,842));
+for(const p of [{x:-1,y:0},{x:596,y:0},{x:0,y:843},{x:NaN,y:0},null])assert.equal(pointOnPage(p,595,842),false);
+function node(){return {children:[],style:{},textContent:'',disabled:false,replaceChildren(){this.children=[]},append(n){this.children.push(n)},addEventListener(){},click(){return this.onclick?.()}}}
+globalThis.document={createElement:node};
+const keys=['outlineButton','outlineList','outlineInfo','query','first','last','searchButton','cancelButton','results','searchInfo'];
+const controls=Object.fromEntries(keys.map(k=>[k,node()])),jumps=[];
+let complete;
+const pdf={numPages:4,getOutline:async()=>[{title:'Slow',dest:'slow'},{title:'Fast',dest:[2]}],getDestination:()=>new Promise(r=>complete=r)};
+const nav=bindPdfNavigation({...controls,go:n=>jumps.push(n)});
+nav.attach(pdf);await controls.outlineButton.click();
+const [slow,fast]=controls.outlineList.children.map(li=>li.children[0]);
+const first=slow.click();await fast.click();complete([0]);await first;
+assert.deepEqual(jumps,[3]);
+const second=slow.click();nav.invalidateJump();complete([0]);await second;assert.deepEqual(jumps,[3]);
+const third=slow.click();nav.reset();complete([0]);await third;assert.deepEqual(jumps,[3]);
+assert.equal(controls.outlineList.children.length,0);assert.equal(controls.searchButton.disabled,true);
+console.log('PDF page bounds and stale outline navigation regression passed.');
+}
+
+assert.equal(searchTerm('中\u200b文 soft\u00adhyphen'),'中文softhyphen');
+assert.throws(()=>searchTerm('\u00ad\u200b'));
+const artifactPdf={async getPage(){return {streamTextContent(){return new ReadableStream({start(c){c.enqueue({items:[{str:'中\u200b文'},{str:'soft\u00adhyphen'}]});c.close()}})},cleanup(){}}}};
+assert.deepEqual(await scanPdf(artifactPdf,searchTerm('中文 softhyphen'),[1,1],{signal:new AbortController().signal}),{pages:[1],skipped:[]});
+for(const [w,h] of [[0,1],[1,0],[Infinity,1],[1,NaN],[-1,1]])assert.equal(pointOnPage({x:0,y:0},w,h),false);

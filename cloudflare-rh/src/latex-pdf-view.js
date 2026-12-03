@@ -2,8 +2,7 @@ import {createSyncIndex,nextForwardHit} from '../latex-workbench/quick/synctex.m
 import {standardPage,previewGeometry} from '../latex-workbench/quick/busytex-contract.mjs';
 // Canvas preview of a real compiled PDF, with local assets and one page rendered at a time.
 import {validPage} from './latex-diagnose.js';
-import {bindPdfNavigation} from '../latex-workbench/quick/pdf-navigation.mjs';
-import {pointOnPage} from './latex-preview-navigation.js';
+import {bindPdfNavigation,pointOnPage} from '../latex-workbench/quick/pdf-navigation.mjs';
 export function createPdfView({root,canvas,prev,next,pageInfo,pageInput,pageButton,zoom,message,syncInfo,onSource,onReverse,navigationControls}){
  let generation=0,renderGeneration=0,loading=null,doc=null,task=null,page=1,scale=1,syncIndex=null,marker=null,pending=null,match=null;
  const navigation=navigationControls?bindPdfNavigation({...navigationControls,go:n=>navigate(n)}):{reset(){},attach(){},invalidateJump(){}};

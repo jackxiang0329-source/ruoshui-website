@@ -1,7 +1,9 @@
 // Local PDF text/outline navigation. No external destinations, OCR, or uploads.
 export const MAX_SCAN_PAGES=100,MAX_PAGE_TEXT=262144,MAX_OUTLINE=300;
+// PDF text extraction may insert discretionary soft hyphens and zero-width spaces.
+function normalizeSearchText(value){return String(value).normalize('NFKC').replace(/[\s\u00ad\u200b]+/gu,'').toLowerCase()}
 export function searchTerm(value){
- const term=String(value).normalize('NFKC').replace(/\s+/gu,'').toLowerCase();
+ const term=normalizeSearchText(value);
  if(!term||term.length>120)throw Error('请输入 1—120 个有效搜索字符');
  return term;
 }
@@ -52,7 +54,7 @@ export async function scanPdf(doc,term,range,{signal,onPage=()=>{}}){
     }
     if(limited){await reader.cancel();break}
    }
-   if(text.normalize('NFKC').replace(/\s+/gu,'').toLowerCase().includes(term))pages.push(n);
+   if(normalizeSearchText(text).includes(term))pages.push(n);
    if(limited)skipped.push(n);
   }catch(e){signal.throwIfAborted();skipped.push(n)}
   finally{if(abort)signal.removeEventListener('abort',abort);try{reader?.releaseLock()}catch{}try{page?.cleanup()}catch{}}
@@ -89,4 +91,9 @@ export function bindPdfNavigation({outlineButton,outlineList,outlineInfo,query,f
  };
  query.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();if(!searchButton.disabled)searchButton.click()}});
  reset();return {attach,reset,invalidateJump};
+}
+
+// SyncTeX points are in standard PDF points, measured from the top-left.
+export function pointOnPage(point,width,height){
+ return !!point&&[point.x,point.y,width,height].every(Number.isFinite)&&width>0&&height>0&&point.x>=0&&point.y>=0&&point.x<=width&&point.y<=height;
 }
