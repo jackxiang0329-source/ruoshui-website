@@ -1,6 +1,7 @@
 import {aiEndpoint,aiMessages,parseAiProject,requestAiProject,requestAiChatStream,aiRepairable,aiRepairPrompt,aiPublicationRequest,aiTaskPrompt,resolveAiMode,attachmentVisionPolicy,AI_INPUT_LIMIT,AI_MAX_IMAGES,AI_IMAGE_LIMIT} from './latex-ai-project.js';
 import {readAiAttachment,aiAttachmentKind} from './latex-ai-attachments.js';
 import {preflightAiProject} from './latex-ai-preflight.js';
+import {layoutLogReport} from './latex-ai-layout.js';
 import {createDeliveryManifest,digestDeliveryFile,summarizeToolReport} from './latex-ai-delivery.js';
 import {createTaskProgress,advanceTask,markTask,TASK_LABELS} from './latex-ai-progress.js';
 import {taskPreset,describeTaskOptions} from './latex-ai-presets.js';
@@ -2278,7 +2279,7 @@ async function deliverAiPdf(signal,{trace=null,preflight=null,repairRounds=0}={}
  if(!file||!url)throw Error('当前工程没有可交付 PDF。');
  const current=()=>file===pdfFile&&url===pdfUrl&&generation===editGeneration;
  $('aiDeliveryPdf').href=url;$('aiDeliveryPdf').download=file.name;$('aiDelivery').hidden=false;
- const warnings=logWarnings(logText);
+ const layout=layoutLogReport(logText),warnings=[...logWarnings(logText),...layout.findings];
  const record={file,generation,identity:pdfCompileIdentity,trace,preflight,repairRounds,log:logDownloadText,audit:null,visual:null};
  aiDeliveryRecord=record;$('aiDeliveryBundle').disabled=!record.identity;
  $('aiDeliveryInfo').textContent='真实 PDF 已生成：'+file.name+' · '+(file.size/1048576).toFixed(2)+' MiB。正在本机检查页数、文本层和编译日志。';
@@ -2462,7 +2463,7 @@ async function aiCompileWithRepair(config,trace=null){
    abort.signal.throwIfAborted();
    if(generation!==editGeneration||active||ioBusy||pendingZip||composingSource||composingChild||$('aiProtocol').value!==config.protocol||$('aiEndpoint').value!==config.endpoint||$('aiKey').value!==config.key||$('aiModel').value!==config.model)throw Error('等待期间工程或模型配置发生变化，停止自动修复。');
    const candidate=parseAiProject(reply,{existing,main});
-   const preflight=preflightAiProject(candidate);showAiPreflight(preflight);
+   const preflight=preflightAiProject(candidate,trace?.style??'auto');showAiPreflight(preflight);
    if(preflight.requiresReview)throw Error('自动修复候选存在静态待核对项，未修改当前工程；请查看报告。');
    finalPreflight=preflight;
    // Never delete or silently rename files; preserve binary resources and current compiler settings.
@@ -2594,7 +2595,7 @@ $('aiGenerate').onclick=async()=>{
    }
    if(images.reduce((n,img)=>n+img.url.length,0)>AI_IMAGE_LIMIT)throw Error('视觉资料合计超过 6 MiB。');
   }
-  const deliveryTrace={attachmentCount:attachments.length,visionImages:images.length,csvAnalyzed:autoCsvReports.filter(r=>r.record?.result).length,tools:null};
+  const deliveryTrace={style,attachmentCount:attachments.length,visionImages:images.length,csvAnalyzed:autoCsvReports.filter(r=>r.record?.result).length,tools:null};
   $('aiVisionReport').textContent='';
   if(helperPotential&&images.length){
    aiNotice('正在由独立视觉模型转录 '+images.length+' 张图像…');
@@ -2676,7 +2677,7 @@ $('aiGenerate').onclick=async()=>{
   }
   taskStep('preflight','检查工程结构与引用');
   const candidate=stagedCandidate??parseAiProject(reply,{existing,main});
-  const preflight=preflightAiProject(candidate);showAiPreflight(preflight);
+  const preflight=preflightAiProject(candidate,style);showAiPreflight(preflight);
   if(preflight.blocked)throw Error('候选存在静态阻断项，未导入工程；请查看编译前检查报告。');
   clearZip();try{stageImport(candidate.entries,'AI 候选工程');$('zipMain').value=candidate.main;aiPending=pendingZip;aiCandidateMain=candidate.main;aiPendingTrace={...deliveryTrace,preflight};aiPendingGeneration=generation;aiRepairConfig=autoRepair||visualReview?{endpoint,key,model,protocol,repair:autoRepair,visualReview}:null;aiPreserveSettings=useCurrent;setBusy(false);$('aiApply').disabled=false}catch(e){clearZip();throw e}
   if(stagedBook&&!persistBook)clearAiBookCheckpoint();

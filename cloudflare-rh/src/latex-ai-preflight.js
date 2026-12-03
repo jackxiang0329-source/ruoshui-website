@@ -1,10 +1,11 @@
 // Conservative local preflight. Static findings are not a TeX sandbox or compilation proof.
 import {activeTex,literalReferences,sourceReferenceCandidates} from '../latex-workbench/quick/project-search.mjs';
+import {literalLayoutFindings} from './latex-ai-layout.js';
 const texPath=/\.(?:tex|ltx|sty|cls|bst)$/i;
 const localCommands=new Set(['input','include','subfile','includegraphics','bibliography','addbibresource']);
 const suffixes=['.pdf','.png','.jpg','.jpeg','.eps','.svg'];
 const maxFindings=100;
-export function auditAiSources(sources,paths,main){
+export function auditAiSources(sources,paths,main,style='auto'){
  const files=new Set(paths),folded=new Map(paths.map(p=>[p.toLowerCase(),p])),findings=[],graph=new Map(),dedup=new Set(),labels=new Map(),refs=[];
  let truncated=false,blocked=false,review=false;
  function add(level,code,path,message){
@@ -19,6 +20,7 @@ export function auditAiSources(sources,paths,main){
  }
  for(const [path,source] of sources){
   const visible=activeTex(source),edges=new Set();graph.set(path,edges);
+  if(path===main)for(const f of literalLayoutFindings(visible,style))add('review',f.code,path,f.message);
   if(/\\(?:immediate\s*)?\\?write\s*18\b|\\(?:ShellEscape|shellescape|directlua|latelua|luaexec)(?![A-Za-z@])/.test(visible))add('block','external-execution',path,'发现显式外部执行或 Lua 执行命令；AI 候选不接受此类命令。');
   if(/\\(?:usepackage|RequirePackage)\s*(?:\[[^\]]*\]\s*)?\{[^{}]*\bminted\b[^{}]*\}|\\includesvg\b/.test(visible))add('review','external-package',path,'可能依赖外部程序或特殊编译环境，请人工核对。');
   for(const m of visible.matchAll(/\\(input|include|subfile|includegraphics|bibliography|addbibresource)\*?\s*(?:\[[^\]]*\]\s*)?\{([^{}]+)\}/g)){
@@ -50,10 +52,10 @@ export function auditAiSources(sources,paths,main){
  if(!sources.has(main))add('block','missing-main',main,'无法读取候选主文件。');
  return {scannedFiles:sources.size,findings,truncated,blocked,requiresReview:blocked||review||truncated,scope:'仅检查字面 TeX 引用与已知命令；不展开宏，不保证沙箱安全、编译成功或数学正确。'};
 }
-export function preflightAiProject(candidate){
+export function preflightAiProject(candidate,style='auto'){
  const sources=new Map(),decoder=new TextDecoder('utf-8',{fatal:true}),paths=candidate.entries.map(([p])=>p);
  for(const [p,bytes] of candidate.entries)if(texPath.test(p)){
   try{sources.set(p,decoder.decode(bytes))}catch{throw Error('无法读取候选 TeX 文件：'+p)}
  }
- return auditAiSources(sources,paths,candidate.main);
+ return auditAiSources(sources,paths,candidate.main,style);
 }

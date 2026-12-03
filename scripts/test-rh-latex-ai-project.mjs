@@ -419,3 +419,26 @@ assert.equal(taskPreset('auto').aiUseLog,false);
 assert.equal(Object.hasOwn(taskPreset('auto'),'aiKey'),false);
 assert.throws(()=>taskPreset('unknown'));
 assert.equal(describeTaskOptions({...taskPreset('pdf'),aiScientificAuto:true}).includes('私有计算服务'),true);
+
+import {literalLayoutFindings,layoutLogReport,publicationLayoutGuide} from '../cloudflare-rh/src/latex-ai-layout.js';
+
+assert.equal(literalLayoutFindings('\\documentclass[11pt]{ctexart}\\usepackage[a4paper,margin=25mm]{geometry}','paper').length,0);
+assert.equal(literalLayoutFindings('\\documentclass[8pt]{ctexart}','notes')[0].code,'small-body-font');
+assert.equal(literalLayoutFindings('\\documentclass[8pt]{beamer}','slides').length,0);
+assert.equal(literalLayoutFindings('\\documentclass{article}','slides')[0].code,'slide-class');
+assert.equal(literalLayoutFindings('\\geometry{left=.3in,right=20mm}','paper')[0].code,'narrow-margin');
+assert.equal(literalLayoutFindings('\\usepackage[margin=1.5cm]{geometry}','exam').length,0);
+const layoutEvidence=layoutLogReport('Overfull \\hbox (12.5pt too wide) in paragraph at lines 8--9\nOverfull \\hbox (2.0pt too wide)\nOverfull \\vbox (10pt too high) has occurred while \\output is active');
+assert.equal(layoutEvidence.groups.h.count,2);
+assert.equal(layoutEvidence.groups.h.maxPt,12.5);
+assert.equal(layoutEvidence.groups.h.severe,1);
+assert.deepEqual(layoutEvidence.groups.h.rows[0].sourceLines,[8,9]);
+assert.equal(layoutEvidence.groups.v.severe,1);
+assert.equal(layoutEvidence.groups.v.rows[0].sourceLines,null);
+assert.equal(layoutLogReport('Underfull \\hbox (badness 10000)').findings.length,0);
+assert.equal(layoutLogReport('[RHMath：中间日志已省略]').limited,true);
+assert.match(publicationLayoutGuide('notes'),/align/);
+assert.match(publicationLayoutGuide('slides'),/拆分幻灯片/);
+
+assert.equal(auditAiSources(new Map([['main.tex','\\documentclass[8pt]{article}']]),['main.tex'],'main.tex','notes').requiresReview,true);
+assert.equal(auditAiSources(new Map([['main.tex','% \\geometry{margin=1mm}\n\\documentclass{article}']]),['main.tex'],'main.tex','paper').requiresReview,false);
