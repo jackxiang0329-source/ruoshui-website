@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {folderPaths,wrapperRoot,unwrapRows,chooseImportedMain,incomingPaths,portableProjectPath} from './project-import.mjs';
+import {folderPaths,wrapperRoot,unwrapRows,chooseImportedMain,incomingPaths,portableProjectPath,importCandidates,importSelection} from './project-import.mjs';
 import {pathOf,chooseMain} from './policy.mjs';
 const file=(name,webkitRelativePath)=>({name,webkitRelativePath});
 const a=file('主文件.tex','教材/主文件.tex'),b=file('证明.tex','教材/章节/证明.tex');
@@ -28,3 +28,33 @@ console.log('Project import paths, wrapped ZIP, attachment bytes and main select
 assert.equal(pathOf,portableProjectPath);
 for(const path of ['章节/证明.tex','e\u0301.tex','a/b.png'])assert.equal(portableProjectPath(path),path.normalize('NFC'));
 for(const path of ['', '../main.tex','a//b','CON.tex','a.','__proto__','a\\b','a:b'])assert.throws(()=>portableProjectPath(path));
+
+// Main-site import and configuration ownership regressions (merged from historical test).
+{
+const enc=new TextEncoder(),decode=bytes=>new TextDecoder('utf-8',{fatal:true}).decode(bytes);
+const valid=enc.encode('中文数学'),other=enc.encode('other'),bad=Uint8Array.of(255,254),blank=enc.encode(' \n');
+const profile={main:'main.tex',mode:'tex'};
+const rows=[['main.tex',valid],['other.tex',other],['sections/a.tex',valid]];
+assert.deepEqual(importCandidates(rows,profile,1024,decode).map(x=>x[0]),['main.tex','other.tex']);
+for(const bytes of [bad,blank,new Uint8Array(1025)])assert.throws(()=>importCandidates([['main.tex',bytes],['other.tex',other]],profile,1024,decode),/不会自动改选/);
+assert.throws(()=>importCandidates([['sections/a.tex',valid]],null,1024,decode),/根目录/);
+assert.throws(()=>importSelection(rows,profile,'other.tex',true,1024,decode),/不属于/);
+assert.throws(()=>importSelection(rows,profile,'sections/a.tex',false,1024,decode),/有效主文件/);
+assert.deepEqual(importSelection(rows,profile,'main.tex',true,1024,decode),{source:'中文数学',mode:'tex',restore:true});
+assert.deepEqual(importSelection(rows,profile,'other.tex',false,1024,decode),{source:'other',mode:'tex',restore:false});
+const txt=[['notes.txt',valid]];
+assert.throws(()=>importCandidates(txt,null,1024,decode));
+assert.equal(importSelection(txt,{main:'notes.txt',mode:'markdown'},'notes.txt',true,1024,decode).mode,'markdown');
+assert.throws(()=>importSelection(rows,null,'main.tex',true,1024,decode));
+console.log('Strict main-file import and configuration ownership regression passed.');
+}
+
+// Keep the source object and exact directory structure when selecting a prefix.
+const retained=folderPaths([a,b],pathOf,{keepRoot:true,prefix:'数学著作'});
+assert.deepEqual(retained.map(x=>x.path),['数学著作/教材/主文件.tex','数学著作/教材/章节/证明.tex']);
+assert.equal(retained[0].file,a);assert.equal(retained[1].file,b);
+assert.deepEqual(folderPaths([a,b],pathOf,{prefix:'资料'}).map(x=>x.path),['资料/主文件.tex','资料/章节/证明.tex']);
+assert.throws(()=>folderPaths([a,b],pathOf,{prefix:'../outside'}));
+assert.throws(()=>folderPaths([file('章','book/章'),file('证明.tex','book/章/证明.tex')],pathOf),/冲突/);
+assert.throws(()=>folderPaths([file('证明.tex','book/章/证明.tex'),file('章','book/章')],pathOf),/冲突/);
+assert.throws(()=>folderPaths([file('a','book/a'),file('b','book/A/b')],pathOf),/冲突/);

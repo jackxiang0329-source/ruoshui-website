@@ -1,6 +1,6 @@
 import {zipSync} from 'fflate';
 import {inspectArchive,extractArchive} from '../latex-workbench/quick/zip-reader.mjs';
-import {portableProjectPath} from '../latex-workbench/quick/project-import.mjs';
+import {portableProjectPath,folderPaths,wrapperRoot,unwrapRows} from '../latex-workbench/quick/project-import.mjs';
 export const MAX_MAIN=1024*1024, MAX_FILES=100, MAX_EXTRAS=20*1024*1024, MAX_ARCHIVE=22*1024*1024;
 export function safePath(value){
  try{return portableProjectPath(value)}catch{throw Error('项目路径无效：'+value)}
@@ -36,25 +36,16 @@ export function preferredMain(candidates){
  return ranked[0].path;
 }
 export function rootProject(entries){
- // Strip exactly one shared wrapper directory (common for downloaded projects).
- const first=entries[0]?.[0].split('/')[0];
- if(first&&entries.every(([name])=>name.startsWith(first+'/')))return entries.map(([name,bytes])=>[name.slice(first.length+1),bytes]);
- return entries;
+ // Preserve the main site's existing single-wrapper import behavior.
+ const rows=entries.map(([path,content])=>({path,content})),root=wrapperRoot(rows);
+ return root?unwrapRows(rows,root,safePath).map(({path,content})=>[path,content]):entries;
 }
 export {parseDiagnostics as diagnostics} from './latex-log.js';
 export {lineRange} from '../latex-workbench/quick/project-search.mjs';
 
 // Browser directory selection contains the top-level directory name. Keep or drop it explicitly.
-export function directoryEntries(list,{keepRoot=false,prefix=''}={}){
- const files=Array.from(list),base=prefix?safePath(prefix)+'/':'';
- let root=null;
- const entries=files.map(file=>{
-  const relative=safePath(file.webkitRelativePath||'');
-  const parts=relative.split('/');
-  if(parts.length<2||parts.at(-1)!==String(file.name).normalize('NFC'))throw Error('浏览器未提供完整目录相对路径。');
-  if(root===null)root=parts[0];else if(root!==parts[0])throw Error('请选择单一根目录。');
-  return [safePath(base+(keepRoot?relative:parts.slice(1).join('/'))),file];
- });
+export function directoryEntries(list,options={}){
+ const entries=folderPaths(list,safePath,options).map(({file,path})=>[path,file]);
  checkPaths(entries.map(([path])=>path));return entries;
 }
 export function normalizedEditorText(text){return String(text).replace(/\r\n?/g,'\n')}

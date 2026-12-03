@@ -113,3 +113,8 @@ assert.deepEqual(lineRange('甲\r\n乙\r丙\n',4),[7,7]);
 assert.equal(lineRange('甲\r\n乙\r丙\n',5),null);
 assert.equal(safePath('章节/e\u0301.tex'),'章节/é.tex');
 assert.throws(()=>checkPaths(['章节/e\u0301.tex','章节/é.tex']));
+
+// Shared importer preserves resource identity and rejects path conflicts before mutation.
+assert.equal(rootProject([['书稿/章节/证明.tex',entries[1][1]]])[0][1],entries[1][1]);
+assert.equal(rootProject(entries),entries);
+assert.throws(()=>directoryEntries([{name:'章',webkitRelativePath:'book/章'},{name:'proof.tex',webkitRelativePath:'book/章/proof.tex'}]),/冲突/);
