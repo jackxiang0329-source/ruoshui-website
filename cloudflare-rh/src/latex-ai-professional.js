@@ -1,0 +1,92 @@
+// Private tool artifacts are handled as bytes and text, never inserted as executable HTML.
+const engines={pandoc:'Pandoc',mineru:'MinerU',paddleocr:'PaddleOCR',sage:'SageMath',lean:'Lean 4',plotly:'Plotly'};
+const extensions={markdown:'md',latex:'tex',html:'html',docx:'docx',odt:'odt',epub:'epub'};
+const max=8*1024*1024;
+export function bytesBase64(bytes){
+ let raw='';for(let i=0;i<bytes.length;i+=8192)raw+=String.fromCharCode(...bytes.subarray(i,i+8192));
+ return btoa(raw);
+}
+export function decodeProfessionalResult(value,task){
+ const op=task?.op;
+ if(!Object.hasOwn(engines,op)||value?.engine!==engines[op]||typeof value.scope!=='string'||value.scope.length>2000||typeof value.data!=='string'||value.data.length>4*Math.ceil(max/3)||value.data.length%4||!/^[A-Za-z0-9+/]+={0,2}$/.test(value.data))throw Error('专业工具返回无效结果。');
+ const expected={pandoc:'converted.'+extensions[task.target],mineru:'recognized.md',paddleocr:'recognized.md',sage:'smith-form.txt',lean:'lean-proof.txt',plotly:'interactive-chart.html'};
+ if(value.filename!==expected[op])throw Error('专业工具返回文件类型不一致。');
+ const bytes=Uint8Array.from(atob(value.data),c=>c.charCodeAt(0));
+ if(!bytes.length||bytes.length>max)throw Error('专业工具结果超限。');
+ const ext=value.filename.split('.').at(-1),text=['md','tex','txt'].includes(ext)?new TextDecoder('utf-8',{fatal:true}).decode(bytes):null;
+ if(['docx','odt','epub'].includes(ext)&&!(bytes[0]===80&&bytes[1]===75&&bytes[2]===3&&bytes[3]===4))throw Error('文档 ZIP 签名无效。');
+ return {engine:value.engine,filename:value.filename,scope:value.scope,bytes,text};
+}
+export async function requestProfessional({origin,token,task,signal,fetcher=fetch}){
+ if(!Object.hasOwn(engines,task?.op)||typeof origin!=='string'||!/^https:\/\/[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?(?::[0-9]{1,5})?$/.test(origin)||!/^[A-Za-z0-9_-]{32,128}$/.test(token))throw Error('需要已配置的同源私有服务令牌。');
+ const body=JSON.stringify(task);if(new TextEncoder().encode(body).length>5600000)throw Error('输入超限。');
+ const res=await fetcher(origin+'/rhmath-private-native/professional',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body,cache:'no-store',credentials:'omit',redirect:'error',signal});
+ if(!res.ok)throw Error('专业工具 HTTP '+res.status+'：核对服务开关、依赖、输入及运行环境。');
+ const size=Number(res.headers.get('Content-Length'));if(!Number.isSafeInteger(size)||size<1||size>11300000||!/^application\/json(?:;|$)/i.test(res.headers.get('Content-Type')||'')||!res.body)throw Error('专业工具响应无效。');
+ const reader=res.body.getReader(),decoder=new TextDecoder('utf-8',{fatal:true});let total=0,text='';
+ try{for(;;){signal?.throwIfAborted();const {done,value}=await reader.read();if(done)break;total+=value.byteLength;if(total>size)throw Error('响应超限。');text+=decoder.decode(value,{stream:true})}text+=decoder.decode()}finally{await reader.cancel().catch(()=>{});reader.releaseLock()}
+ signal?.throwIfAborted();if(total!==size)throw Error('响应不完整。');
+ return decodeProfessionalResult(JSON.parse(text),task);
+}
+export function createProfessionalPanel({mount,origin,getToken,busy,getSource,start,finish,download}){
+ const panel=document.createElement('details');
+ panel.innerHTML='<summary>专业开源工具（私有服务）</summary><p class="muted">须由管理员安装并启用。OCR 仅转录文字与公式，不随结果导出图像；Lean 仅核验系统生成的封闭整数等式；HTML 结果下载后独立打开。</p><div class="row"><label>工具 <select data-field="op"><option value="pandoc">Pandoc 文档转换</option><option value="mineru">MinerU PDF 识别</option><option value="paddleocr">PaddleOCR 公式与版面识别</option><option value="sage">SageMath Smith 标准形</option><option value="lean">Lean 4 整数等式核验</option><option value="plotly">Plotly 交互绘图</option></select></label><label>Pandoc 输入 <select data-field="source"><option value="markdown">Markdown</option><option value="latex">LaTeX</option><option value="html">HTML</option><option value="docx">DOCX</option><option value="odt">ODT</option></select></label><label>输出 <select data-field="target"><option value="latex">LaTeX</option><option value="docx">DOCX</option><option value="markdown">Markdown</option><option value="html">HTML</option><option value="odt">ODT</option><option value="epub">EPUB</option></select></label></div><label>资料文件（最大4 MiB）<input data-field="file" type="file" accept=".pdf,.png,.jpg,.jpeg,.docx,.odt,.md,.tex,.html"></label><button data-field="current" type="button">使用当前编辑稿转换</button><label>源文本 / 计算 JSON<textarea data-field="params" style="min-height:100px"></textarea></label><div class="row"><button data-field="run" type="button">运行所选工具</button><button data-field="download" type="button" disabled>下载真实结果</button><label><input data-field="include" type="checkbox" disabled> 将文本结果加入下次 AI 出版</label></div><pre data-field="output" role="status"></pre>';
+ const get=k=>panel.querySelector('[data-field="'+k+'"]');
+ const fields=['op','source','target','file','params','current','run'];
+ const examples={pandoc:'# 标题\n\n数学公式 $x^2$。',mineru:'请上传 PDF。',paddleocr:'请上传 PDF 或 PNG/JPEG。',sage:'{"matrix":[[2,4],[6,8]]}',lean:'{"operator":"multiply","a":2,"b":3,"c":6}',plotly:'{"x":[0,1,2],"y":[0,1,4],"kind":"line"}'};
+ let result=null,draft=null,running=false;
+ function clear(){result=null;draft=null;get('include').checked=false;get('include').disabled=true;get('download').disabled=true;get('output').textContent=''}
+ function locked(value){running=value;for(const k of fields)get(k).disabled=value}
+ get('params').value=examples.pandoc;
+ for(const k of ['op','source','target','file','params'])get(k).addEventListener('input',clear);
+ get('op').addEventListener('change',()=>{clear();get('params').value=examples[get('op').value]});
+ get('current').onclick=()=>{if(busy()||running)return;clear();const s=getSource();get('op').value='pandoc';get('source').value=s.mode==='markdown'?'markdown':'latex';get('file').value='';get('params').value=s.source;get('output').textContent='只使用当前编辑稿正文，不发送工程依赖。'};
+ get('download').onclick=()=>{if(result)download(result.bytes,result.filename,'application/octet-stream')};
+ get('run').onclick=async()=>{
+  if(busy()||running)return;clear();
+  const token=getToken(),op=get('op').value;
+  if(!origin||!token){get('output').textContent='需要私有原生服务及令牌；公开站点不会直接运行这些程序。';return}
+  if(!confirm('将本次资料或计算参数发送至同源私有服务 '+origin+'？不会发送模型密钥。请确认有权处理资料。'))return;
+  const controller=start();if(!controller)return;
+  locked(true);const timer=setTimeout(()=>controller.abort(),185000);
+  try{
+   let task;
+   if(['pandoc','mineru','paddleocr'].includes(op)){
+    const file=get('file').files?.[0];let bytes;
+    if(file){if(!file.size||file.size>4*1024*1024)throw Error('单份资料最多4 MiB。');bytes=new Uint8Array(await file.arrayBuffer())}
+    else if(op==='pandoc'&&['markdown','latex','html'].includes(get('source').value))bytes=new TextEncoder().encode(get('params').value);
+    else throw Error('请上传相应格式的文件。');
+    if(!bytes.length||bytes.length>4*1024*1024)throw Error('资料为空或超限。');
+    task=op==='pandoc'?{op,source:get('source').value,target:get('target').value,data:bytesBase64(bytes)}:{op,format:file.name.split('.').at(-1).toLowerCase().replace(/^jpeg$/,'jpg'),data:bytesBase64(bytes)};
+   }else{
+    const data=JSON.parse(get('params').value);if(!data||typeof data!=='object'||Array.isArray(data)||Object.hasOwn(data,'op'))throw Error('请输入工具参数 JSON，不包含 op。');
+    task={...data,op};
+   }
+   get('output').textContent='正在执行 '+engines[op]+'…';
+   const r=await requestProfessional({origin,token,task,signal:controller.signal});controller.signal.throwIfAborted();
+   if(token!==getToken())throw Error('令牌已变化。');
+   result=r;get('download').disabled=false;
+   if(r.text!==null&&r.bytes.length<=119000){
+    draft=new File([r.scope+'\n\n'+r.text],r.filename,{type:'text/plain'});get('include').disabled=false;
+   }
+   get('output').textContent=r.engine+' · '+r.filename+'\n'+r.scope+(r.text!==null?'\n\n'+r.text.slice(0,12000):'\n二进制或交互式 HTML 成果请下载，不在本页执行。');
+  }catch(e){get('output').textContent=controller.signal.aborted?'已停止等待；服务端可能运行至超时。':e.message}
+  finally{clearTimeout(timer);locked(false);finish(controller)}
+ };
+ mount.append(panel);
+ return {clear,attachment:()=>get('include').checked?draft:null};
+}
+// Exact upstream classes and their license/provenance are staged with the project.
+const classes={custom:'elegantbook',elegantnote:'elegantnote',elegantpaper:'elegantpaper'};
+export async function loadElegantAssets(key,fetcher=fetch){
+ if(!Object.hasOwn(classes,key))return [];
+ const name=classes[key],base='/latex/examples/elegant/'+name+'/';
+ const files=[[name+'.cls',name+'.cls'],['License','LICENSE-'+name+'.txt'],['UPSTREAM.txt','UPSTREAM-'+name+'.txt']];
+ return Promise.all(files.map(async([path,dest])=>{
+  const res=await fetcher(base+path,{cache:'no-cache',credentials:'same-origin',redirect:'error'});if(!res.ok)throw Error('无法加载原版 Elegant 资源：'+path);
+  const data=new Uint8Array(await res.arrayBuffer());if(!data.length||data.length>250000)throw Error('Elegant 资源容量无效。');
+  const text=new TextDecoder('utf-8',{fatal:true}).decode(data);
+  if(path.endsWith('.cls')&&!text.includes('\\ProvidesClass{'+name+'}'))throw Error('Elegant 文档类不匹配。');
+  return [dest,data];
+ }));
+}
