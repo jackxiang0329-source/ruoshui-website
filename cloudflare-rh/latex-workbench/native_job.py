@@ -743,6 +743,57 @@ def package_catalog(raw):
             "packages": [records[name] for name in sorted(records)]}
 
 
+def resource_catalog(raw, texdist):
+    """Installed TLPDB runtime file ownership and read-only presence, not kpse lookup."""
+    catalog = package_catalog(raw)
+    individual = {p["name"]: p["revision"] for p in catalog["packages"] if p["category"] == "Package"}
+    root = Path(texdist).resolve(strict=True) if texdist and Path(texdist).is_absolute() else None
+    if root is None or not root.is_dir():
+        raise ValueError("Installed distribution directory unavailable")
+    rows = []
+    seen = set()
+    current = None
+    runfiles = False
+    for line in io.StringIO(raw.decode("utf-8", "strict")):
+        line = line.rstrip("\r\n")
+        if line.startswith("name "):
+            current = line[5:]
+            runfiles = False
+        elif not line:
+            current = None
+            runfiles = False
+        elif not line.startswith(" "):
+            runfiles = line == "runfiles" or line.startswith("runfiles ")
+        elif runfiles and current in individual:
+            path = line[1:]
+            if not path.startswith("texmf-dist/"):
+                continue
+            relative = path[len("texmf-dist/"):]
+            suffix = Path(relative).suffix
+            if suffix not in (".sty", ".cls", ".bst"):
+                continue
+            safe_path(relative)
+            name = Path(relative).name
+            if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.+-]{0,235}\.(?:sty|cls|bst)", name):
+                continue
+            if (current, relative) in seen:
+                raise ValueError("Duplicate registered resource path")
+            seen.add((current, relative))
+            if len(rows) >= 65536:
+                raise ValueError("Resource catalog exceeds entry limit")
+            present = False
+            try:
+                resolved = (root / relative).resolve(strict=True)
+                present = (resolved.is_relative_to(root) and stat.S_ISREG(resolved.stat().st_mode)
+                           and os.access(resolved, os.R_OK))
+            except (OSError, RuntimeError):
+                pass
+            rows.append({"name": name, "path": relative, "package": current,
+                         "revision": individual[current], "present": present})
+    catalog["resources"] = sorted(rows, key=lambda row: (row["name"], row["package"], row["path"]))
+    return catalog
+
+
 def package_file_audit(raw, texdist, names):
     """Offline presence/readability audit of selected registered distribution runfiles."""
     if (not isinstance(names, (list, tuple)) or not 1 <= len(names) <= 32
@@ -1294,6 +1345,7 @@ def main():
     mode.add_argument("--environment-report", action="store_true")
     mode.add_argument("--font-catalog", action="store_true")
     mode.add_argument("--package-catalog", action="store_true")
+    mode.add_argument("--resource-catalog", action="store_true")
     mode.add_argument("--audit-package", action="append", metavar="PACKAGE", help="Offline selected distribution runfile audit")
     mode.add_argument("--compare-incremental", action="store_true", help="Administrator-only cold/warm/cold experiment")
     mode.add_argument("--compare-persistent", action="store_true", help="Administrator-only same-workspace comparison")
@@ -1349,6 +1401,9 @@ def main():
             return
         if args.package_catalog:
             print(json.dumps(package_catalog(installed_tlpdb(root, env)), ensure_ascii=False, separators=(",", ":")))
+            return
+        if args.resource_catalog:
+            print(json.dumps(resource_catalog(installed_tlpdb(root, env), texdist_path(root, env)), ensure_ascii=False, separators=(",", ":")))
             return
         if args.audit_package:
             print(json.dumps(package_file_audit(installed_tlpdb(root, env), texdist_path(root, env),
