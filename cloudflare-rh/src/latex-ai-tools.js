@@ -1,7 +1,7 @@
 // Unified, bounded numerical/symbolic planning: at most one authorized recovery request.
 import {aiMessages,requestAiProject} from './latex-ai-project.js';
 import {calculateExact,EXACT_PLAN_PROMPT} from './latex-ai-exact.js';
-import {validateSymbolicTask,requestSymbolic,SYMBOLIC_PLAN_PROMPT,validateScientificTask,requestScientific,SCIENTIFIC_PLAN_PROMPT} from './latex-ai-symbolic.js';
+import {validateSymbolicTask,requestSymbolic,SYMBOLIC_PLAN_PROMPT,validateScientificTask,requestScientific,SCIENTIFIC_PLAN_PROMPT,verifyScientificResult} from './latex-ai-symbolic.js';
 import {validateProfessionalMathTask,computeProfessionalMath,PROFESSIONAL_MATH_PROMPT} from './latex-ai-professional.js';
 const mathIntent=/求导|微分|积分|极限|泰勒|级数|行列式|矩阵|方程组|解方程|因式分解|多项式|最值|函数图|精确计算|求根|特征值|奇异值|最小二乘|derivative|integral|determinant|eigenvalue|polynomial|linear system|求逆|逆矩阵|矩阵的秩|线性回归|数值积分|数值求解|拟合曲线|绘制曲面|奇异值分解|特征向量|polynomial root|least squares|numerical integration|singular value|plot function|plot surface/i;
 export function allowsSmartMath(prompt){
@@ -75,7 +75,13 @@ export async function runUnifiedMath({config,prompt,materials=[],images=[],exact
    let result;
    try{result=row.tool==='exact'?calculateExact(row.task):await (row.tool==='professional'?computeProfessional:row.tool==='scientific'?computeScientific:computeSymbolic)({...privateConfig,task:row.task,signal})}
    catch(e){guard();records.push({tool:row.tool,status:'failed',input:row.task,error:row.tool==='exact'?'本机运算失败或超出支持范围。':'私有计算服务未返回有效结果。'});continue}
-   guard();records.push({...result,tool:row.tool});
+   guard();
+   if(row.tool==='scientific'){
+    const verification=verifyScientificResult(row.task,result);
+    if(verification.status==='inconsistent'){records.push({tool:row.tool,status:'failed',input:row.task,verification,error:'数值结果未通过独立一致性检查，不得使用该结果。'});continue}
+    result={...result,verification};
+   }
+   records.push({...result,tool:row.tool});
   }
  };
  let plan=await planRequest('');
