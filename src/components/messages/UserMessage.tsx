@@ -16,6 +16,7 @@ import {
 } from './BranchSwitcher.js'
 import { MessageFile } from './MessageFile.js'
 import { CopyButton } from './CopyButton.js'
+import { RhmathPublicationButton } from './RhmathPublicationButton.js'
 import styles from './UserMessage.module.css'
 
 export const UserMessage = memo(function UserMessage({
@@ -105,6 +106,9 @@ export const UserMessage = memo(function UserMessage({
             <Button size="s" variant="outlined" onClick={() => setEditing(false)}>
               {t('cancel')}
             </Button>
+            {__PRIVATE_CHAT__ && !busy && draft.trim() && message.files.length === 0 ? (
+              <RhmathPublicationButton text={draft} intent="task" />
+            ) : null}
             <Button size="s" disabled={!canSend} onClick={sendEdit}>
               {t('send')}
             </Button>
@@ -116,6 +120,9 @@ export const UserMessage = memo(function UserMessage({
           <div className={styles.bottom}>
             <div className={clsx(styles.actions, isLast && styles.alwaysShow)}>
               {message.content ? <CopyButton text={message.content} /> : null}
+              {__PRIVATE_CHAT__ && !busy && message.content.trim() && message.files.length === 0 ? (
+                <RhmathPublicationButton text={message.content} intent="task" />
+              ) : null}
               <IconButton
                 icon={<IconEditOutline16 />}
                 tooltip={t('editMessage')}
