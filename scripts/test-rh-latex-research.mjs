@@ -4,7 +4,7 @@ import {createHash} from 'node:crypto';
 import {parseResearchCSV,computeResearch,balanceReaction} from '../cloudflare-rh/src/latex-research-engine.js';
 import {RESEARCH_PRESETS,makeResearchTask,researchSummary,buildResearchPlot,createResearchRecord,verifyResearchRecord} from '../cloudflare-rh/src/latex-research-console.js';
 import {executeResearchWorkerMessage} from '../cloudflare-rh/src/latex-research-worker.js';
-const csv="time,x,y,group,binary,event\n1,1,2.2,A,0,1\n2,2,4.1,A,1,0\n3,3,5.8,A,0,1\n4,4,8.2,B,1,1\n5,5,10.1,B,1,0\n6,6,11.9,B,0,1",base={csv,delimiter:','},near=(a,b,t=1e-9)=>assert.ok(Math.abs(a-b)<=t,`${a} != ${b}`);
+const csv="time,x,y,group,binary,event,sample,before,after,followup,item1,item2,item3,methodA,methodB,score,condition,targetCt,referenceCt\n1,1,2.2,A,0,1,S1,3,4,5,1,2,3,2.1,2.2,.1,control,25,20\n2,2,4.1,A,1,0,S2,4,5,6,2,3,4,3.9,4.1,.8,control,26,20\n3,3,5.8,A,0,1,S3,5,6,7,3,4,5,5.7,5.8,.2,control,27,20\n4,4,8.2,B,1,1,S4,4,3,2,4,5,6,8.0,8.2,.9,treatment,22,20\n5,5,10.1,B,1,0,S5,5,4,3,5,6,7,10,10.1,.7,treatment,23,20\n6,6,11.9,B,0,1,S6,6,5,4,6,7,8,11.8,11.9,.6,treatment,24,20\n7,7,14.1,B,1,1,S7,7,6,5,7,8,9,14,14.1,.95,treatment,24.5,20\n8,8,16.2,B,0,1,S8,8,7,6,8,9,10,16,16.2,.3,control,28,20",base={csv,delimiter:','},near=(a,b,t=1e-9)=>assert.ok(Math.abs(a-b)<=t,`${a} != ${b}`);
 test('科研目录47项真实计算，CSV引号、缺失值及边界',()=>{
  assert.equal(RESEARCH_PRESETS.length,47);
  for(const p of RESEARCH_PRESETS){const fields=Object.fromEntries(Object.entries(p.params).map(([k,v])=>[k,typeof v==='object'?JSON.stringify(v):String(v)])),task=makeResearchTask(p,fields,csv,','),r=executeResearchWorkerMessage({id:1,task});assert.equal(r.ok,true,p.title+': '+r.error);assert.ok(r.result.scope);assert.ok(Array.isArray(researchSummary(r.result)))}
@@ -76,10 +76,10 @@ test('扩展统计学、数据质量、模型评估、贝叶斯、化学与qPCR'
  const missing=calc({op:'missingness_audit',csv:'a,b\n1,\n,2\n3,4',delimiter:','});assert.equal(missing.completeCases,1);assert.equal(missing.columns[0].missing,1);
  const outlier=calc({op:'outlier_screen',csv:'x\n1\n2\n2\n3\n100',delimiter:',',column:'x',method:'iqr',threshold:1.5});assert.equal(outlier.flaggedCount,1);assert.equal(outlier.flagged[0].value,100);
  const imputed=calc({op:'impute_numeric',csv:'x,y\n1,a\n,b\n3,c',delimiter:',',column:'x',method:'median',constant:0});assert.equal(imputed.imputed,1);assert.equal(imputed.value,2);
- const norm=calc({op:'normalize_columns',csv:'x,y\n1,2\n2,4\n3,6',delimiter:',',columns:['x'],method:'zscore'});near(norm.rows.reduce((s,r)=>s+Number(r[0]),0),0);
- const mw=calc({op:'nonparametric_test',csv:'a,b\n1,5\n2,6\n3,7\n4,8\n5,9',delimiter:',',left:'a',right:'b',method:'mann_whitney',alpha:.05});near(mw.statistic,0);assert.ok(mw.pValue>0&&mw.pValue<=1);
+ const norm=calc({op:'normalize_columns',csv:'x,y\n1,2\n2,4\n3,6',delimiter:',',columns:['x'],method:'zscore'});near(norm.rows.reduce((s,r)=>s+Number(r[0]),0),0);assert.throws(()=>calc({op:'normalize_columns',csv:'x\n2\n2\n2',delimiter:',',columns:['x'],method:'zscore'}));
+ const mw=calc({op:'nonparametric_test',csv:'a,b\n1,5\n2,6\n3,7\n4,8\n5,9',delimiter:',',left:'a',right:'b',method:'mann_whitney',alpha:.05});near(mw.statistic,.5);assert.ok(mw.pValue>0&&mw.pValue<=1);
  const wx=calc({op:'nonparametric_test',csv:'a,b\n2,1\n4,2\n6,3\n8,4',delimiter:',',left:'a',right:'b',method:'wilcoxon',alpha:.05});assert.ok(wx.statistic>=0&&wx.pValue>0);
- const kw=calc({op:'kruskal_wallis',csv:'g,v\nA,1\nA,2\nA,3\nB,7\nB,8\nB,9',delimiter:',',group:'g',response:'v'});near(kw.statistic,3.857142857142857);assert.ok(kw.pValue<.1);
+ const kw=calc({op:'kruskal_wallis',csv:'g,v\nA,1\nA,2\nA,3\nB,7\nB,8\nB,9',delimiter:',',group:'g',response:'v'});near(kw.statistic,3.857142857142857);assert.throws(()=>calc({op:'kruskal_wallis',csv:'g,v\nA,1\nB,2\nB,3\nB,4',delimiter:',',group:'g',response:'v'}));assert.ok(kw.pValue<.1);
  const fr=calc({op:'friedman',csv:'id,a,b,c\n1,1,2,3\n2,2,3,4\n3,3,4,5\n4,4,5,6',delimiter:',',subject:'id',conditions:['a','b','c']});near(fr.statistic,8);
  const ca=calc({op:'cronbach_alpha',csv:'a,b,c\n1,2,3\n2,3,4\n3,4,5\n4,5,6',delimiter:',',columns:['a','b','c']});near(ca.alpha,1);
  const ba=calc({op:'bland_altman',csv:'a,b\n1,2\n2,3\n3,4\n4,5',delimiter:',',methodA:'a',methodB:'b',alpha:.05});near(ba.bias,-1);
@@ -88,7 +88,7 @@ test('扩展统计学、数据质量、模型评估、贝叶斯、化学与qPCR'
  const ridge=calc({op:'ridge_regression',csv:'x,y\n1,2\n2,4\n3,6\n4,8',delimiter:',',response:'y',predictors:['x'],lambda:1});assert.ok(ridge.coefficients[1].estimate>0);
  const beta=calc({op:'beta_binomial',successes:12,failures:8,priorAlpha:1,priorBeta:1,credibleLevel:.95});near(beta.mean,13/22);assert.ok(beta.credibleInterval[0]<beta.mean&&beta.mean<beta.credibleInterval[1]);
  near(calc({op:'molar_mass',formula:'Ca(OH)2'}).molarMass,74.092,1e-9);
- near(calc({op:'molar_mass',formula:'CuSO4·5H2O'}).molarMass,249.682,1e-6);
+ near(calc({op:'molar_mass',formula:'CuSO4·5H2O'}).molarMass,249.677,1e-6);
  const qp=calc({op:'qpcr_ddct',csv:data,delimiter:',',sample:'sample',condition:'condition',targetCt:'targetCt',referenceCt:'referenceCt',control:'control',treatment:'treatment'});assert.ok(qp.relativeExpression>0);
  const lr=calc({op:'survival_logrank',csv:'t,e,g\n1,1,A\n2,1,A\n3,0,A\n1,0,B\n2,1,B\n4,1,B',delimiter:',',time:'t',event:'e',group:'g'});assert.ok(lr.pValue>0&&lr.pValue<=1);
 });
