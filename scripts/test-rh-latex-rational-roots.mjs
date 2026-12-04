@@ -55,3 +55,49 @@ check(report.planning==='completed'&&report.records.length===2&&report.records[0
 const partial=await runUnifiedMath({config:{},prompt:'Jordan 分解',exact:true,request:async()=>JSON.stringify({tasks:[{tool:'exact',task:{op:'jordan_auto',matrix:[['0','-1'],['1','0']]}},tasks[1]]})});
 check(partial.records[0].status==='unresolved'&&partial.records[1].result.fullySplit,'failure isolation');
 console.log(JSON.stringify({fixed,polynomials,identityChecks,matrices,dispatch:'passed'}));
+
+// Exercise the real candidate ceiling, not merely oversized coefficients.
+test('候选组合预算耗尽保持未解决状态',()=>{
+ const r=roots(['73513440','1','0','73513440']);
+ check(r.status==='unresolved'&&r.result.reason==='candidate-budget'&&r.result.candidatePairs===50000,'candidate ceiling');
+ check(!r.result.rationalSearchComplete&&!r.result.fullySplit,'no false completeness');
+ eq(r.result.remainingCoefficients,['73513440','1','0','73513440'],'unchanged residual');
+});
+test('高于输入位数的内部生成特征值可直接分解',()=>{
+ const a='9'.repeat(60),A=[[a,a],[a,a]],r=matrix('jordan_auto',A).result;
+ eq(r.spectrum.roots,[{value:'0',multiplicity:1},{value:String(2n*BigInt(a)),multiplicity:1}],'internally generated 61-digit root');
+ check(r.rankP===2&&r.diagonalizable,'complete Jordan');
+});
+test('32次多项式的重复根与剩余因子',()=>{
+ const r=roots('(x-2)^30(x^2+1)').result;
+ eq(r.roots,[{value:'2',multiplicity:30}],'degree 32 root');
+ eq(r.remainingCoefficients,['1','0','1'],'degree 32 residual');
+ check(r.rationalSearchComplete&&!r.fullySplit,'rational-only coverage');
+});
+// Brute force all small integer cubic coefficients; numerator and denominator
+// both bounded by the original endpoint magnitudes, independently of divisors.
+let exhaustive=0,rootChecks=0;
+const gcdRef=(a,b)=>{a=Math.abs(a);b=Math.abs(b);while(b)[a,b]=[b,a%b];return a};
+for(let a=-3;a<=3;a++)for(let b=-3;b<=3;b++)for(let c=-3;c<=3;c++)for(let d=1;d<=3;d++){
+ const p=[a,b,c,d],expected=[];
+ // For a zero constant, use the first nonzero coefficient of p/x^k.
+ const first=p.findIndex(v=>v!==0),constant=Math.abs(p[first]);
+ if(first)expected.push({value:'0',multiplicity:first});
+ for(let q=1;q<=d;q++)for(let n=-constant;n<=constant;n++){
+  if(!n||gcdRef(n,q)!==1)continue;
+  const x=[BigInt(n),BigInt(q)];
+  let coeff=p.map(v=>[BigInt(v),1n]),multiplicity=0;
+  while(coeff.length>1&&evalF(coeff,x)[0]===0n){
+   multiplicity++;
+   coeff=coeff.slice(1).map(([u,v],i)=>times([u,v],[BigInt(i+1),1n]));
+  }
+  if(multiplicity)expected.push({value:q===1?String(n):n+'/'+q,multiplicity});
+ }
+ expected.sort((a,b)=>{const [x,y]=fraction(a.value),[u,v]=fraction(b.value),z=x*v-u*y;return z<0n?-1:z>0n?1:0});
+ const r=roots(p.map(String)).result;
+ eq(r.roots,expected,'exhaustive cubic roots '+p.join(','));
+ check(r.rationalSearchComplete,'small cubic completeness');
+ check(r.remainingDegree===3-expected.reduce((s,v)=>s+v.multiplicity,0),'degree accounting');
+ exhaustive++;rootChecks+=expected.length;
+}
+console.log(JSON.stringify({totalFixed:fixed,exhaustiveCubics:exhaustive,rootMultiplicityChecks:rootChecks}));
