@@ -9,6 +9,20 @@ function identity(v){
  if(!object(v)||!['docx','xlsx','pptx'].includes(v.target)||!integer(v.bytes,1,8*1024*1024)||!hex(v.sha256))throw Error('视觉报告文件身份无效。');
  return {target:v.target,bytes:v.bytes,sha256:v.sha256};
 }
+// A receipt must identify exactly one current artifact. Do not carry stale reports
+// from another delivery or accept ambiguous duplicate formats.
+function boundArtifact(manifest,source){
+ if(manifest?.schema!=='rhmath-office-delivery-v1'||!Array.isArray(manifest.artifacts)||manifest.artifacts.length<1||manifest.artifacts.length>3)throw Error('视觉报告交付清单无效。');
+ const seen=new Set();let match=null;
+ for(const artifact of manifest.artifacts){
+  const id=identity(artifact);
+  if(seen.has(id.target)||(Object.hasOwn(artifact,'path')&&artifact.path!=='document.'+id.target))throw Error('视觉报告交付文件身份存在歧义。');
+  seen.add(id.target);
+  if(id.target===source.target&&id.bytes===source.bytes&&id.sha256===source.sha256)match=artifact;
+ }
+ if(!match)throw Error('视觉报告 SHA-256 与当前成果不匹配，请勿混用其他版本。');
+ return match;
+}
 function audit(v){
  if(!object(v)||typeof v.complete!=='boolean'||!integer(v.totalPages,0,100000)||!Array.isArray(v.pages))throw Error('视觉报告页数无效。');
  if(!v.complete){
@@ -50,8 +64,7 @@ export function importOfficeVisualReceipt(raw,manifest){
  let value;try{value=JSON.parse(raw)}catch{throw Error('视觉报告 JSON 无效。')}
  if(!object(value)||value.schema!=='rhmath-office-visual-v1'||manifest?.schema!=='rhmath-office-delivery-v1'||!Array.isArray(manifest.artifacts))throw Error('视觉报告版本或交付清单无效。');
  const source=identity(value.source);
- const file=manifest.artifacts.find(f=>f.target===source.target&&f.bytes===source.bytes&&f.sha256===source.sha256);
- if(!file)throw Error('视觉报告 SHA-256 与当前成果不匹配，请勿混用其他版本。');
+ boundArtifact(manifest,source);
  const baseline=audit(value.baseline);
  const trial=value.trial;
  if(!object(trial)||typeof trial.accepted!=='boolean')throw Error('视觉试修报告无效。');
@@ -67,8 +80,18 @@ export function importOfficeVisualReceipt(raw,manifest){
  return {schema:'rhmath-office-visual-import-v1',trust:'user-supplied-unverified',source,baseline,trial:{accepted:trial.accepted,reason:trial.reason,...(after?{after}:{}),...(candidate?{candidateIdentity:candidate}:{}),candidateFileVerified:false}};
 }
 export function officeManifestWithReceipt(manifest,receipt){
- if(receipt?.schema!=='rhmath-office-visual-import-v1'||receipt.trust!=='user-supplied-unverified'||!manifest?.artifacts?.some(f=>f.target===receipt.source?.target&&f.bytes===receipt.source.bytes&&f.sha256===receipt.source.sha256))throw Error('视觉报告与当前成果不匹配。');
- const reports=(manifest.visualReports||[]).filter(r=>r.source.target!==receipt.source.target);
+ if(receipt?.schema!=='rhmath-office-visual-import-v1'||receipt.trust!=='user-supplied-unverified')throw Error('视觉报告与当前成果不匹配。');
+ const source=identity(receipt.source);boundArtifact(manifest,source);
+ const prior=manifest.visualReports??[];
+ if(!Array.isArray(prior)||prior.length>3)throw Error('已有视觉报告清单无效。');
+ const seen=new Set();
+ for(const r of prior){
+  if(r?.schema!=='rhmath-office-visual-import-v1'||r.trust!=='user-supplied-unverified')throw Error('已有视觉报告无效。');
+  const id=identity(r.source);boundArtifact(manifest,id);
+  if(seen.has(id.target))throw Error('已有视觉报告格式重复。');
+  seen.add(id.target);
+ }
+ const reports=prior.filter(r=>r.source.target!==source.target);
  return {...manifest,visualReports:[...reports,receipt],verification:{...manifest.verification,visual:'not-verified'},review:{...manifest.review,required:true}};
 }
 
