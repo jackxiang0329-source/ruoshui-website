@@ -193,3 +193,5 @@ import './test-rh-latex-exact-ode.mjs';
 import './test-rh-latex-forced-ode.mjs';
 
 import './test-rh-latex-matrix-exponential.mjs';
+
+import './test-rh-latex-laplace.mjs';
