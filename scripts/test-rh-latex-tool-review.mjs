@@ -168,3 +168,5 @@ for(const target of ['docx','xlsx','pptx'])test('Office 客户端重算证据与
  assert.equal(report.review.reasons.includes('office-recalculation-not-verified'),target==='xlsx');
  assert.equal(report.review.required,true);
 });
+
+import './test-rh-latex-office-relationship-types.mjs';
