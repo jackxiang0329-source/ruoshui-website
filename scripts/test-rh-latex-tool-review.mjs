@@ -243,3 +243,5 @@ import './test-rh-latex-advanced-systems.mjs';
 import './test-rh-latex-approximation.mjs';
 
 import './test-rh-latex-math-input.mjs';
+
+import './test-rh-latex-research.mjs';

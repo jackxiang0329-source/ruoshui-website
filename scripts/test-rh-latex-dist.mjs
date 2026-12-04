@@ -9,13 +9,14 @@ try{
  const put=async(p,body)=>{await mkdir(dirname(join(root,p)),{recursive:true});await writeFile(join(root,p),body)};
  const data='test asset',sha256=createHash('sha256').update(data).digest('hex');
  const manifest={schema:1,release:'tl2026-0cc2592f50103429',upstreamManifestSha256:'ad16c58e79097e14a148a913adadca9797f6228b7468426ad18b032193f79198',assets:Object.fromEntries(['worker.js','busytex.js','xzwasm.js'].map(name=>[name,{bytes:Buffer.byteLength(data),sha256}]))};
- const page='<link rel="stylesheet" href="/static/latex/katex/katex.min.css"><script type="module" src="/static/latex/workbench.js"></script><script type="module" src="/static/latex/math-console.js"></script>';
+ const page='<link rel="stylesheet" href="/static/latex/katex/katex.min.css"><script type="module" src="/static/latex/workbench.js"></script><script type="module" src="/static/latex/math-console.js"></script><script type="module" src="/static/latex/research-console.js"></script>';
  await put('latex.html',page);
- for(const path of ['static/latex/workbench.js','static/latex/math-console.js','static/latex/math-worker.js','static/latex/session.js','static/latex/worker.js','static/latex/busytex.js','static/latex/xzwasm.js','static/pdf/pdf.mjs','static/pdf/pdf.worker.mjs','static/pdf/LICENSE','static/latex/katex/katex.min.css','static/latex/katex/LICENSE','static/latex/katex/fonts/sample.woff2','static/pdf/cmaps/sample.bcmap','static/pdf/iccs/sample.icc','static/pdf/standard_fonts/sample.pfb','static/pdf/wasm/sample.wasm'])await put(path,data);
+ for(const path of ['static/latex/workbench.js','static/latex/math-console.js','static/latex/math-worker.js','static/latex/research-console.js','static/latex/research-worker.js','static/latex/session.js','static/latex/worker.js','static/latex/busytex.js','static/latex/xzwasm.js','static/pdf/pdf.mjs','static/pdf/pdf.worker.mjs','static/pdf/LICENSE','static/latex/katex/katex.min.css','static/latex/katex/LICENSE','static/latex/katex/fonts/sample.woff2','static/pdf/cmaps/sample.bcmap','static/pdf/iccs/sample.icc','static/pdf/standard_fonts/sample.pfb','static/pdf/wasm/sample.wasm'])await put(path,data);
  await put('static/latex/runtime-status.json',JSON.stringify(manifest));
- assert.equal((await verifyLatexDist(root)).files,19);
+ assert.equal((await verifyLatexDist(root)).files,21);
  await put('static/latex/worker.js','wrong data');await assert.rejects(verifyLatexDist(root),/integrity mismatch/);await put('static/latex/worker.js',data);
  await rm(join(root,'static/latex/math-worker.js'));await assert.rejects(verifyLatexDist(root),/ENOENT/);await put('static/latex/math-worker.js',data);
+ await rm(join(root,'static/latex/research-worker.js'));await assert.rejects(verifyLatexDist(root),/ENOENT/);await put('static/latex/research-worker.js',data);
  await rm(join(root,'static/pdf/pdf.worker.mjs'));await assert.rejects(verifyLatexDist(root),/ENOENT/);await put('static/pdf/pdf.worker.mjs',data);
  await rm(join(root,'static/pdf/cmaps/sample.bcmap'));await assert.rejects(verifyLatexDist(root),/Empty asset directory/);await put('static/pdf/cmaps/sample.bcmap',data);
  await truncate(join(root,'static/pdf/wasm/sample.wasm'),MAX_ASSET+1);await assert.rejects(verifyLatexDist(root),/oversized/);await put('static/pdf/wasm/sample.wasm',data);
@@ -31,6 +32,6 @@ try{
  }
  const alias=root+'-link';await symlink(root,alias,'dir');
  try{await assert.rejects(verifyLatexDist(alias),/Expected asset directory/)}finally{await rm(alias)}
- assert.equal((await verifyLatexDist(root)).files,19);
- console.log('17 static release gate regression checks passed (synthetic assets, not WASM).');
+ assert.equal((await verifyLatexDist(root)).files,21);
+ console.log('18 static release gate regression checks passed (synthetic assets, not WASM).');
 }finally{await rm(root,{recursive:true,force:true})}

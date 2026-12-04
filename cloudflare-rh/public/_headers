@@ -45,3 +45,9 @@
 /static/latex/math-worker.js
   Cache-Control: no-cache
   Content-Security-Policy: default-src 'none'; script-src 'self'; connect-src 'none'
+
+/static/latex/research-console.js
+  Cache-Control: no-cache
+/static/latex/research-worker.js
+  Cache-Control: no-cache
+  Content-Security-Policy: default-src 'none'; script-src 'self'; connect-src 'none'
