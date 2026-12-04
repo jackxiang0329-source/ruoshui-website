@@ -5,8 +5,8 @@ import {parseResearchCSV,computeResearch,balanceReaction} from '../cloudflare-rh
 import {RESEARCH_PRESETS,makeResearchTask,researchSummary,buildResearchPlot,createResearchRecord,verifyResearchRecord} from '../cloudflare-rh/src/latex-research-console.js';
 import {executeResearchWorkerMessage} from '../cloudflare-rh/src/latex-research-worker.js';
 const csv="time,x,y,group,binary,event\n1,1,2.2,A,0,1\n2,2,4.1,A,1,0\n3,3,5.8,A,0,1\n4,4,8.2,B,1,1\n5,5,10.1,B,1,0\n6,6,11.9,B,0,1",base={csv,delimiter:','},near=(a,b,t=1e-9)=>assert.ok(Math.abs(a-b)<=t,`${a} != ${b}`);
-test('科研目录23项真实计算，CSV引号、缺失值及边界',()=>{
- assert.equal(RESEARCH_PRESETS.length,23);
+test('科研目录31项真实计算，CSV引号、缺失值及边界',()=>{
+ assert.equal(RESEARCH_PRESETS.length,31);
  for(const p of RESEARCH_PRESETS){const fields=Object.fromEntries(Object.entries(p.params).map(([k,v])=>[k,typeof v==='object'?JSON.stringify(v):String(v)])),task=makeResearchTask(p,fields,csv,','),r=executeResearchWorkerMessage({id:1,task});assert.equal(r.ok,true,p.title+': '+r.error);assert.ok(r.result.scope);assert.ok(Array.isArray(researchSummary(r.result)))}
  assert.deepEqual(parseResearchCSV('a,b\r\n"hello, world","a""b"\r\n').rows,[['hello, world','a"b']]);
  for(const s of ['a,a\n1,2','a,b\n1','a,b\n"unclosed,1','a,b\n"x"y,2'])assert.throws(()=>parseResearchCSV(s));
@@ -55,4 +55,16 @@ test('研究记录校验与篡改拒绝',async()=>{
  assert.deepEqual((await verifyResearchRecord(record,{digest})).task,task);
  await assert.rejects(verifyResearchRecord({...record,input:{...task,value:2}},{digest}),/指纹/);
  await assert.rejects(verifyResearchRecord({...record,result:{...result,result:0}},{digest}),/指纹/);
+});
+
+import {computeResearchDesign} from '../cloudflare-rh/src/latex-research-design.js';
+test('科研设计、效应量、Meta、模拟和文献审计',()=>{
+ const calc=computeResearchDesign;for(const d of [.2,.5,.8,1])for(const power of [.8,.9]){const r=calc({op:'sample_size',standardizedEffect:d,alpha:.05,power,allocationRatio:1});assert.equal(r.nGroup1,r.nGroup2);assert.ok(r.approximatePower>=power-1e-7);if(d===.5&&power===.8)assert.equal(r.nGroup1,63)}
+ for(let seed=1;seed<=20;seed++){const t={op:'randomized_blocks',blocks:[['a','b','c','d'],['e','f','g','h']],groups:['A','B'],seed},r=calc(t);assert.ok(r.counts.every(v=>v.n===4));assert.deepEqual(r,calc(t))}
+ for(let n=1;n<=7;n++){const r=calc({op:'factorial_design',factors:Array.from({length:n},(_,i)=>'F'+i),replicates:2,seed:5});assert.equal(r.n,2**n*2);assert.ok(r.certificate.mainEffectColumnsOrthogonal)}
+ const d=calc({op:'effect_size',groupA:[2,3,4],groupB:[1,2,3]});near(d.cohensD,1);near(d.hedgesG,.8);
+ for(const model of ['fixed','random-dl']){const r=calc({op:'meta_analysis',studies:[{name:'A',effect:1,se:1},{name:'B',effect:3,se:1}],model,alpha:.05});near(r.estimate,2);near(r.Q,2);near(r.tauSquared,1);near(r.I2,.5);assert.equal(buildResearchPlot(r).kind,'forest')}
+ for(const operation of ['sum','difference','product']){const r=calc({op:'monte_carlo',meanA:2,sdA:1,meanB:3,sdB:2,operation,samples:20000,seed:127});assert.ok(Math.abs(r.mean-r.theoreticalMean)<5*r.monteCarloSE);assert.ok(Math.abs(r.sd-r.theoreticalSD)<.15)}
+ const bib=calc({op:'bibliography_audit',records:[{title:'Test',authors:'A',year:2020,doi:'https://doi.org/10.1234/ABC'},{title:'Test',authors:'A',year:2020,doi:'doi:10.1234/abc'},{title:'Missing'}]});assert.equal(bib.duplicateGroups,2);assert.equal(bib.recordsWithIssues,1);
+ const scr=calc({op:'systematic_screening',records:[{id:'1',decision:'include'},{id:'2',decision:'exclude',reason:'Other topic'},{id:'3',decision:'exclude'},{id:'3',decision:'pending'}]});assert.equal(scr.n,3);assert.equal(scr.issueCount,2);assert.equal(scr.counts.exclude,2);
 });

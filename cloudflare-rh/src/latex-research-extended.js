@@ -2,7 +2,7 @@ export function computeResearchExtended(task,parseCSV){
  if(!task||typeof task!=="object"||Array.isArray(task))throw Error("无效科研任务。");
  const op=task.op,need=keys=>{if(Object.keys(task).some(k=>!["op",...keys].includes(k))||keys.some(k=>!Object.hasOwn(task,k)))throw Error("科研任务参数不匹配。")};
  const num=v=>{if(typeof v==="string"&&/^[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?$/.test(v.trim()))v=Number(v);if(typeof v!=="number"||!Number.isFinite(v)||Math.abs(v)>1e100)throw Error("无效数值。");return v};
- const sum=a=>a.reduce((s,v)=>s+v,0),mean=a=>sum(a.map(v=>v/a.length)),dot=(a,b)=>sum(a.map((v,i)=>v*b[i])),sd=a=>Math.sqrt(sum(a.map(v=>(v-mean(a))**2))/(a.length-1)),distance=(a,b)=>sum(a.map((v,i)=>(v-b[i])**2));
+ const sum=a=>a.reduce((s,v)=>s+v,0),mean=a=>sum(a.map(v=>v/a.length)),dot=(a,b)=>sum(a.map((v,i)=>v*b[i])),sd=a=>{const m=mean(a);return Math.sqrt(sum(a.map(v=>(v-m)**2))/(a.length-1))},distance=(a,b)=>sum(a.map((v,i)=>(v-b[i])**2));
  const data=()=>parseCSV(task.csv,task.delimiter),indices=(d,names)=>{if(!Array.isArray(names)||!names.length||names.length>32||new Set(names).size!==names.length)throw Error("列名无效。");return names.map(n=>{const i=d.headers.indexOf(n);if(i<0)throw Error("列不存在："+n);return i})};
  const select=(names,min=2)=>{const d=data(),ix=indices(d,names),rows=[];let omitted=0;for(const r of d.rows){const a=ix.map(i=>r[i].trim());if(a.some(v=>v==="")){omitted++;continue}rows.push(a.map(num))}if(rows.length<min)throw Error("完整数据不足。");return {rows,omitted}};
  const out=(kind,value,scope)=>({kind,...value,scope,precision:"IEEE-754 双精度数值近似；非严格误差证书。"});
@@ -45,7 +45,7 @@ export function computeResearchExtended(task,parseCSV){
   let b=Array(p).fill(0),converged=false,iter=0,gradientNorm=null;
   for(;iter<max;iter++){const prob=X.map(r=>sigmoid(dot(r,b))),g=Array.from({length:p},(_,j)=>sum(X.map((r,i)=>r[j]*(y[i]-prob[i])))),H=Array.from({length:p},(_,j)=>Array.from({length:p},(_,k)=>sum(X.map((r,i)=>r[j]*r[k]*prob[i]*(1-prob[i])))));gradientNorm=Math.max(...g.map(Math.abs));const step=solve(H,g);if(!step||Math.max(...b.map(Math.abs))>25)break;if(gradientNorm<1e-8&&Math.max(...step.map(Math.abs))<1e-7){converged=true;break}const old=loss(b);let factor=1,accepted=false;for(let j=0;j<25;j++,factor/=2){const q=b.map((v,i)=>v+factor*step[i]);if(loss(q)<=old){b=q;accepted=true;break}}if(!accepted)break}
   if(!converged)return {kind:"unresolved",iterations:iter,gradientNorm,scope:"无惩罚逻辑回归未收敛；可能存在完全/准完全分离或共线性，不输出有限MLE结论。"};
-  const slopes=b.slice(1).map((v,j)=>v/scales[j]),intercept=b[0]-dot(slopes,means),probabilities=X.map(r=>sigmoid(dot(r,b))),logLikelihood=-loss(b),nullLL=sum(y.map(v=>v*Math.log(mean(y))+(1-v)*Math.log1p(-mean(y))));
+  const slopes=b.slice(1).map((v,j)=>v/scales[j]),intercept=b[0]-dot(slopes,means),probabilities=X.map(r=>sigmoid(dot(r,b))),logLikelihood=-loss(b),yMean=mean(y),nullLL=sum(y.map(v=>v*Math.log(yMean)+(1-v)*Math.log1p(-yMean)));
   return out("binary-logistic-regression",{n,omitted,iterations:iter,coefficients:[{name:"intercept",estimate:intercept},...task.predictors.map((name,i)=>({name,estimate:slopes[i],oddsRatio:Math.exp(slopes[i])}))],logLikelihood,mcfaddenR2:1-logLikelihood/nullLL,trainingAccuracy:mean(probabilities.map((v,i)=>Number((v>=.5?1:0)===y[i]))),gradientNorm,probabilities:probabilities.slice(0,1000)},"无惩罚二元 Logistic MLE，阻尼 Newton；训练准确率不是泛化性能；不提供未核验的推断 p 值。")
  }
  if(op==="kaplan_meier"){

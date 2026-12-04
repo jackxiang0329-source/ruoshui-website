@@ -1,3 +1,5 @@
+import {computeResearchDesign} from './latex-research-design.js';
+const designOps=new Set(["sample_size","randomized_blocks","factorial_design","effect_size","meta_analysis","monte_carlo","bibliography_audit","systematic_screening"]);
 import {computeResearchExtended} from './latex-research-extended.js';
 const extendedOps=new Set(["data_clean","exploratory_plot","multiple_testing","kmeans","logistic_regression","kaplan_meier","signal_spectrum","experimental_integral","solution_dilution","sequence_alignment"]);
 import {parseResearchCSV,computeResearch,balanceReaction} from './latex-research-engine.js';
@@ -6,7 +8,7 @@ export function executeResearchWorkerMessage(message){
  try{
   if(!message||typeof message!=='object'||Array.isArray(message)||!Number.isSafeInteger(id)||id<1||Object.keys(message).length!==2||!Object.hasOwn(message,'task'))throw Error('科研任务消息无效。');
   const task=message.task;if(typeof JSON.stringify(task)!=='string'||JSON.stringify(task).length>1100000)throw Error('任务超出预算。');
-  const result=task?.op==='balance_reaction'?balanceReaction(task):extendedOps.has(task?.op)?computeResearchExtended(task,parseResearchCSV):computeResearch(task);
+  const result=task?.op==='balance_reaction'?balanceReaction(task):extendedOps.has(task?.op)?computeResearchExtended(task,parseResearchCSV):designOps.has(task?.op)?computeResearchDesign(task):computeResearch(task);
   const validate=v=>{if(typeof v==='number'&&!Number.isFinite(v))throw Error('中间数值溢出或不适定；未输出非有限数值。');if(v&&typeof v==='object')for(const x of Object.values(v))validate(x)};
   validate(result);if(JSON.stringify(result).length>3000000)throw Error('结果超出显示预算。');return {id,ok:true,result};
  }catch(e){return {id,ok:false,error:String(e?.message||'科研计算失败').slice(0,300)}}

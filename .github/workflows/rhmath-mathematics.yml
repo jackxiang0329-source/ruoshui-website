@@ -6,6 +6,7 @@ on:
     paths:
       - 'cloudflare-rh/src/latex-ai-*.js'
       - 'cloudflare-rh/src/latex-math-*.js'
+      - 'cloudflare-rh/src/latex-research-*.js'
       - 'scripts/test-rh-latex-*.mjs'
       - '.github/workflows/rhmath-mathematics.yml'
   push:
@@ -13,6 +14,7 @@ on:
     paths:
       - 'cloudflare-rh/src/latex-ai-*.js'
       - 'cloudflare-rh/src/latex-math-*.js'
+      - 'cloudflare-rh/src/latex-research-*.js'
       - 'scripts/test-rh-latex-*.mjs'
       - '.github/workflows/rhmath-mathematics.yml'
 permissions:
