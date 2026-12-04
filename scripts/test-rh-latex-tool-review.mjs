@@ -221,3 +221,5 @@ import './test-rh-latex-sign-analysis.mjs';
 import './test-rh-latex-rational-calculus.mjs';
 
 import './test-rh-latex-rational-integral.mjs';
+
+import './test-rh-latex-rational-analysis.mjs';
