@@ -143,7 +143,7 @@ import {jointOfficeBundle} from '../cloudflare-rh/src/latex-ai-joint-bundle.js';
  });
  test('重复或缺失 Office 摘要不得冒充完整成果',async()=>{
   const joint=await makeJoint();joint.manifest.artifacts[1]=joint.manifest.artifacts[0];
-  await assert.rejects(jointOfficeBundle(joint,{pdfStatus:'not-produced'}),/身份无效/);
+  await assert.rejects(jointOfficeBundle(joint,{pdfStatus:'not-produced'}),/清单与文件不匹配/);
  });
  test('Office 异步摘要期间 PDF 内容变化时拒绝交付',async()=>{
   const pdf=pdfBytes(),joint=await makeJoint();let calls=0;
@@ -172,3 +172,5 @@ for(const target of ['docx','xlsx','pptx'])test('Office 客户端重算证据与
 import './test-rh-latex-office-relationship-types.mjs';
 
 import './test-rh-latex-office-download.mjs';
+
+import './test-rh-latex-joint-download-snapshot.mjs';
