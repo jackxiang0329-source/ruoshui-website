@@ -16,6 +16,10 @@ on:
       - 'scripts/test-rh-professional.mjs'
       - 'scripts/test-rh-joint-publication.mjs'
       - 'scripts/test-rh-deploy-workflow.mjs'
+      - 'scripts/rh-deploy-identity.mjs'
+      - 'scripts/build-rh.mjs'
+      - 'scripts/sync-rh-*.mjs'
+      - 'scripts/audit-rh-*.mjs'
       - '.github/workflows/deploy-rh-observatory.yml'
       - 'scripts/stage-latex.mjs'
       - 'scripts/latex-asset-cache.mjs'
@@ -40,6 +44,10 @@ on:
       - 'scripts/test-rh-professional.mjs'
       - 'scripts/test-rh-joint-publication.mjs'
       - 'scripts/test-rh-deploy-workflow.mjs'
+      - 'scripts/rh-deploy-identity.mjs'
+      - 'scripts/build-rh.mjs'
+      - 'scripts/sync-rh-*.mjs'
+      - 'scripts/audit-rh-*.mjs'
       - '.github/workflows/deploy-rh-observatory.yml'
       - 'scripts/stage-latex.mjs'
       - 'scripts/latex-asset-cache.mjs'
@@ -64,6 +72,7 @@ jobs:
           node-version: '22'
       - name: Run dependency-free acceptance gates
         run: |
+          node scripts/rh-deploy-identity.mjs --self-test
           node scripts/test-rh-deploy-workflow.mjs --self-test
           node scripts/test-rh-deploy-workflow.mjs
           node scripts/test-rh-latex-asset-cache.mjs
@@ -111,3 +120,57 @@ jobs:
       - name: Real browser PDF and project acceptance (no production credentials)
         if: ${{ !cancelled() && steps.install_browser.outcome == 'success' }}
         run: /tmp/rhmath-latex-e2e/bin/python -u scripts/test-rh-latex-browser.py
+  full-site:
+    # PR 只构建及核验，不执行生产认证、数据库迁移或发布。
+    if: ${{ github.event_name == 'pull_request' }}
+    needs: preflight
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - name: Install locked frontend dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Verify production deployment safety contract
+        run: node scripts/test-rh-deploy-workflow.mjs
+      - name: Checkout licensed formal-conjecture snapshot
+        if: ${{ hashFiles('cloudflare-rh/vendor/formal-snapshot.json.gz') == '' }}
+        uses: actions/checkout@v4
+        with:
+          repository: google-deepmind/formal-conjectures
+          ref: f606af160664c5a10952e9a957b100a1cd45bbeb
+          path: .formal-conjectures-upstream
+          persist-credentials: false
+          fetch-depth: 1
+      - name: Download pinned UnsolvedMath metadata source
+        if: ${{ hashFiles('cloudflare-rh/public/open-math-unsolved-index.json') == '' }}
+        run: |
+          curl --fail --location --silent --show-error --retry 3 --max-time 240 --max-filesize 125829120 'https://huggingface.co/datasets/ulamai/UnsolvedMath/resolve/d371ee917ac9647fbb06cd6fc529deec6f3dda82/problems.json' -o "$RUNNER_TEMP/unsolvedmath-problems.json"
+      - name: Restore verified LaTeX resource cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/rhmath-latex-assets
+          key: rhmath-latex-tl2026-0cc2592f50103429-${{ hashFiles('scripts/stage-latex.mjs') }}
+      - name: Run dependency-free resource integrity regression
+        run: node scripts/test-rh-latex-asset-cache.mjs
+      - name: Build and validate website
+        env:
+          RHMATH_LATEX_ASSET_CACHE: ${{ runner.temp }}/rhmath-latex-assets
+          OM_UNSOLVED_SOURCE_JSON: ${{ hashFiles('cloudflare-rh/public/open-math-unsolved-index.json') == '' && format('{0}/unsolvedmath-problems.json', runner.temp) || '' }}
+          OM_FORMAL_SOURCE_ROOT: ${{ hashFiles('cloudflare-rh/vendor/formal-snapshot.json.gz') == '' && format('{0}/.formal-conjectures-upstream', github.workspace) || '' }}
+        run: node scripts/build-rh.mjs
+      - name: Verify independently bundled corpus
+        run: |
+          node -e 'const d=require("./dist-rh/open-math-formal-manifest.json");if(!d.complete||d.files.length!==2168||d.expectedFiles!==2168)throw Error("Full formal source snapshot not bundled");console.log("Formal source files:",d.files.length)'
+          node -e 'const d=require("./dist-rh/open-math-formal-declarations.json");if(!d.complete||d.sourceFiles!==2168||d.counts.researchOpen<1000||d.counts.total!==d.rows.length)throw Error("Declaration inventory incomplete");console.log(JSON.stringify(d.counts))'
+          node -e 'const d=require("./dist-rh/open-math-thesis-index.json");if(d.entries.length!==5035)throw Error("Thesis index incomplete")'
+          node -e 'const d=require("./dist-rh/open-math-unsolved-index.json");if(d.published!==17614||d.archived!==1417||d.rows.length+d.aliases.length!==17614)throw Error("UnsolvedMath metadata incomplete")'
+      - name: Verify LaTeX assets before production authorization
+        run: node scripts/verify-rh-latex-dist.mjs dist-rh
