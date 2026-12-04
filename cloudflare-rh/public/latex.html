@@ -36,7 +36,7 @@
 <h1>RHMath 智能工作台</h1><p class="muted">从一个想法或一份资料，到可编辑、可核验的专业成果。</p>
 <section id="rhResearchConsole" class="panel" aria-label="综合科研数据工作台" style="margin-top:16px">
 <h2>综合科研工作台 · 数据、实验与科学计算</h2>
-<p class="muted">本地数据分析、实验统计、回归、PCA、时间序列、物理测量、化学与生物计算。无需模型 API；计算结果附方法范围，统计推断须结合实验设计。</p>
+<p class="muted">本地数据清洗、实验统计、回归、PCA、聚类、生存分析、时间序列、频谱、物理测量、化学与生物计算。无需模型 API；计算结果附方法范围，统计推断须结合实验设计。</p>
 <div class="row"><label>科研工具 <select data-research="tool" aria-label="科研工具"></select></label></div>
 <div data-research="data-panel">
 <div class="row"><label>本地 CSV / TSV 文件（最多1 MB） <input type="file" accept=".csv,.tsv,.txt,text/csv,text/tab-separated-values" data-research="file"></label><label>分隔符 <select data-research="delimiter"><option value=",">逗号</option><option value="&#9;">Tab</option><option value=";">分号</option></select></label></div>
@@ -44,8 +44,8 @@
 <div data-research="preview" style="overflow:auto;max-height:220px" aria-label="数据预览"></div>
 </div>
 <div data-research="fields" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:10px"></div>
-<div class="row"><button type="button" data-research="run" class="primary">本机科研计算</button><button type="button" data-research="stop" disabled>取消</button><button type="button" data-research="copy" disabled>复制结果 JSON</button><button type="button" data-research="export" disabled>导出可复现研究记录</button></div>
-<p class="muted">研究记录包含完整输入数据、算法版本、时间和 SHA-256 指纹；请自行判断是否适合分享敏感数据。</p>
+<div class="row"><button type="button" data-research="run" class="primary">本机科研计算</button><button type="button" data-research="stop" disabled>取消</button><button type="button" data-research="copy" disabled>复制结果 JSON</button><button type="button" data-research="export" disabled>导出可复现研究记录</button><button type="button" data-research="export-plot" disabled>导出矢量图 SVG</button><button type="button" data-research="clean-use" disabled>载入清洗后的数据</button></div>
+<div class="row"><label>恢复研究记录（校验后重算）<input type="file" accept=".json,application/json" data-research="record-file"></label></div><p class="muted">研究记录包含完整输入数据、算法版本、时间和 SHA-256 指纹；请自行判断是否适合分享敏感数据。</p>
 <p data-research="status" class="muted" role="status" aria-live="polite">正在加载科研工具。</p>
 <div data-research="summary" aria-label="科研分析摘要"></div><div data-research="plot" aria-label="科研图表"></div><details><summary>完整结果 JSON</summary><pre data-research="output" tabindex="0"></pre></details><noscript>科研计算需要 JavaScript。</noscript>
 </section>

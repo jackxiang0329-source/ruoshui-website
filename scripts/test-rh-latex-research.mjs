@@ -2,11 +2,11 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {createHash} from 'node:crypto';
 import {parseResearchCSV,computeResearch,balanceReaction} from '../cloudflare-rh/src/latex-research-engine.js';
-import {RESEARCH_PRESETS,makeResearchTask,researchSummary,buildResearchPlot,createResearchRecord} from '../cloudflare-rh/src/latex-research-console.js';
+import {RESEARCH_PRESETS,makeResearchTask,researchSummary,buildResearchPlot,createResearchRecord,verifyResearchRecord} from '../cloudflare-rh/src/latex-research-console.js';
 import {executeResearchWorkerMessage} from '../cloudflare-rh/src/latex-research-worker.js';
-const csv="time,x,y,group\n1,1,2.2,A\n2,2,4.1,A\n3,3,5.8,A\n4,4,8.2,B\n5,5,10.1,B\n6,6,11.9,B",base={csv,delimiter:','},near=(a,b,t=1e-9)=>assert.ok(Math.abs(a-b)<=t,`${a} != ${b}`);
-test('科研目录13项真实计算，CSV引号、缺失值及边界',()=>{
- assert.equal(RESEARCH_PRESETS.length,13);
+const csv="time,x,y,group,binary,event\n1,1,2.2,A,0,1\n2,2,4.1,A,1,0\n3,3,5.8,A,0,1\n4,4,8.2,B,1,1\n5,5,10.1,B,1,0\n6,6,11.9,B,0,1",base={csv,delimiter:','},near=(a,b,t=1e-9)=>assert.ok(Math.abs(a-b)<=t,`${a} != ${b}`);
+test('科研目录23项真实计算，CSV引号、缺失值及边界',()=>{
+ assert.equal(RESEARCH_PRESETS.length,23);
  for(const p of RESEARCH_PRESETS){const fields=Object.fromEntries(Object.entries(p.params).map(([k,v])=>[k,typeof v==='object'?JSON.stringify(v):String(v)])),task=makeResearchTask(p,fields,csv,','),r=executeResearchWorkerMessage({id:1,task});assert.equal(r.ok,true,p.title+': '+r.error);assert.ok(r.result.scope);assert.ok(Array.isArray(researchSummary(r.result)))}
  assert.deepEqual(parseResearchCSV('a,b\r\n"hello, world","a""b"\r\n').rows,[['hello, world','a"b']]);
  for(const s of ['a,a\n1,2','a,b\n1','a,b\n"unclosed,1','a,b\n"x"y,2'])assert.throws(()=>parseResearchCSV(s));
@@ -33,4 +33,26 @@ test('科研任务拒绝任意操作、导出输入结果指纹',async()=>{
  for(const task of [{op:'exec'},{op:'unit_conversion',value:1,from:'kg',to:'s'},{op:'dna_sequence',sequence:'XYZ',frame:0},{op:'describe',...base,columns:['unknown']},{op:'balance_reaction',equation:'H2 + O2 -> H2O',extra:1}])assert.equal(executeResearchWorkerMessage({id:1,task}).ok,false);
  const task={op:'unit_conversion',value:1,from:'atm',to:'kPa'},result=computeResearch(task),digest=async s=>createHash('sha256').update(s).digest('hex'),record=await createResearchRecord(task,result,{digest,now:()=> '2026-01-01T00:00:00.000Z'});
  assert.equal(record.inputSha256,await digest(JSON.stringify(task)));assert.equal(record.resultSha256,await digest(JSON.stringify(result)));assert.deepEqual(record.input,task);
+});
+
+import {computeResearchExtended} from '../cloudflare-rh/src/latex-research-extended.js';
+test('扩展科研工具：清洗、FDR、聚类、回归、生存、频谱及实验积分',()=>{
+ const calc=t=>computeResearchExtended(t,parseResearchCSV),clean=calc({op:'data_clean',csv:'a,b\n1,2\n1,2\n,\n3,4',delimiter:',',columns:['a','b'],dropMissing:true,dropDuplicates:true});
+ assert.equal(clean.remainingRows,2);assert.equal(clean.missingRemoved,1);assert.equal(clean.duplicatesRemoved,1);
+ const a=calc({op:'multiple_testing',pValues:[.01,.04,.03,.002],method:'bh',alpha:.05});[.02,.04,.04,.008].forEach((v,i)=>near(a.tests[i].adjustedP,v));
+ const h=calc({op:'exploratory_plot',...base,columns:['x'],method:'histogram',bins:3});assert.equal(h.intervals.reduce((s,r)=>s+r[2],0),6);assert.equal(buildResearchPlot(h).kind,'bar');
+ for(let k=2;k<=6;k++){const csv='x,y\n'+Array.from({length:k*3},(_,i)=>`${Math.floor(i/3)*20+i%3},${Math.floor(i/3)*20}`).join('\n');const r=calc({op:'kmeans',csv,delimiter:',',columns:['x','y'],clusters:k,standardize:false,maxIterations:30});assert.ok(r.converged&&r.sizes.every(v=>v===3))}
+ const log=calc({op:'logistic_regression',csv:'x,y\n-2,0\n-1,0\n-1,1\n0,0\n0,1\n1,0\n1,1\n2,1',delimiter:',',response:'y',predictors:['x'],maxIterations:80});near(log.coefficients[0].estimate,0,1e-8);assert.ok(log.coefficients[1].estimate>0);assert.ok(researchSummary(log).length>0);
+ assert.equal(calc({op:'logistic_regression',csv:'x,y\n-3,0\n-2,0\n-1,0\n1,1\n2,1\n3,1',delimiter:',',response:'y',predictors:['x'],maxIterations:100}).kind,'unresolved');
+ const km=calc({op:'kaplan_meier',csv:'time,event\n1,1\n2,0\n3,1\n4,1',delimiter:',',time:'time',event:'event'});near(km.table[2].survival,.375);assert.equal(km.medianSurvival,3);
+ for(const n of [16,32,64])for(const k of [1,3,5]){const csv='v\n'+Array.from({length:n},(_,j)=>String(2*Math.cos(2*Math.PI*k*j/n))).join('\n'),r=calc({op:'signal_spectrum',csv,delimiter:',',column:'v',sampleRate:n,removeMean:true});near(r.peakFrequency,k);near(r.peakAmplitude,2)}
+ near(calc({op:'experimental_integral',csv:'x,y\n0,0\n1,2\n2,4',delimiter:',',x:'x',y:'y'}).integral,4);
+ for(let i=1;i<=20;i++)near(calc({op:'solution_dilution',stockConcentration:100,targetConcentration:i,finalVolume:200}).stockVolume,2*i);
+ for(const [a,b,score] of [['ACGT','ACGT',8],['ACGT','AGT',4],['A','T',-1],['A','AA',0],['NN','NN',-2]])assert.equal(calc({op:'sequence_alignment',sequenceA:a,sequenceB:b,match:2,mismatch:-1,gap:-2}).score,score);
+});
+test('研究记录校验与篡改拒绝',async()=>{
+ const task={op:'unit_conversion',value:1,from:'atm',to:'kPa'},result=computeResearch(task),digest=async s=>createHash('sha256').update(s).digest('hex'),record=await createResearchRecord(task,result,{digest});
+ assert.deepEqual((await verifyResearchRecord(record,{digest})).task,task);
+ await assert.rejects(verifyResearchRecord({...record,input:{...task,value:2}},{digest}),/指纹/);
+ await assert.rejects(verifyResearchRecord({...record,result:{...result,result:0}},{digest}),/指纹/);
 });
