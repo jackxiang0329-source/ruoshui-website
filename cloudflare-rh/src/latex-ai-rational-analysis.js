@@ -10,7 +10,19 @@ export function rationalAnalysis(task,N,D,h){
  const g=pGcd(N,D)[0],u=exactQuotient(N,g),v=exactQuotient(D,g),lead=v.at(-1),n=scale(u,div(rat(1n),lead)),d=scale(v,div(rat(1n),lead));
  if(!polyEqual(pMul(n,D),pMul(N,d)))throw Error('约分复核失败。');
  const base={original:{numerator:wire(N),denominator:wire(D)},reduced:{numerator:wire(n),denominator:wire(d)},domain:{excludedZerosOf:wire(D)}};
- const count=(p,a,b)=>p.length===1?0:realRoots({op:'polynomial_real_root_count',lower:a,upper:b},wire(p),true).rootsWithMultiplicity;
+ const count=(p,a,b)=>{
+  if(p.length===1)return 0;
+  if(p.length<=17)return realRoots({op:'polynomial_real_root_count',lower:a,upper:b},wire(p),true).rootsWithMultiplicity;
+  // Count multiplicity via square-free layers, not the potentially higher-degree derivative numerator.
+  let total=0,q=p;
+  while(q.length>1){
+   const g=pGcd(q,der(q))[0],sf=exactQuotient(q,g);
+   if(sf.length>17)throw Error('平方自由根计数次数超限。');
+   total+=realRoots({op:'polynomial_real_root_count',lower:a,upper:b},wire(sf),true).rootsWithMultiplicity;
+   q=g;
+  }
+  return total;
+ };
  if(task.op==='rational_function_analysis'){
   // f'=A/d²; f''=B/d³. The original denominator still controls the domain.
   const A=pAdd(pMul(der(n),d),scale(pMul(n,der(d)),rat(-1n)));
