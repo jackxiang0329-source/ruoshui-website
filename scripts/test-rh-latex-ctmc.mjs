@@ -62,3 +62,77 @@ for(let i=0;i<96;i++){
  check(tail<=bound+1e-14,'numeric tail lower sum');cases++;
 }
 console.log(JSON.stringify({fixed,cases,hittingChecks,conditionalChecks,ctmcChecks,uniformizationChecks}));
+
+// Reversible continuous-time chains constructed from symmetric conductances.
+// Expected stationary mass is proportional to the prescribed weights.
+let reversibleCases=0,reversibleChecks=0,cyclicCases=0,cyclicChecks=0;
+for(let i=0;i<80;i++){
+ const n=2+i%7,ids=Array.from({length:n},(_,j)=>j),weights=ids.map(()=>BigInt(1+next()%19)),conductance=ids.map(()=>ids.map(()=>0n));
+ for(let j=0;j<n;j++)for(let k=j+1;k<n;k++)conductance[j][k]=conductance[k][j]=k===j+1?BigInt(1+next()%5):BigInt(next()%4);
+ const Q=ids.map(j=>ids.map(k=>wire(norm(j===k?-conductance[j].reduce((s,v)=>s+v,0n):conductance[j][k],weights[j]))));
+ const r=cs(Q),total=weights.reduce((s,v)=>s+v,0n);
+ check(r.unique&&r.irreducible&&r.convergesForEveryInitial,'reversible connected');
+ ids.forEach(j=>{check(same(frac(r.stationaryExtremes[0].distribution[j]),norm(weights[j],total)),'reversible stationary');reversibleChecks++});
+ reversibleCases++;
+ // Cycle with target and competing failure at each step. At each transient
+ // state: continue around a cycle with probability a, hit with b, fail with c.
+ // Independent geometric waiting time (same hazard at all transient states).
+ const a=BigInt(i%7+1),b=BigInt(1+next()%Number(8n-a)),c=8n-a-b,m=Math.min(8,n+1);
+ const R=Array.from({length:m},()=>Array(m).fill('0'));
+ for(let j=0;j<m-2;j++){
+  R[j][(j+1)%(m-2)]=a+'/8';R[j][m-2]=b+'/8';R[j][m-1]=c+'/8';
+ }
+ R[m-2][m-2]='1';R[m-1][m-1]='1';
+ const h=hit(R,[m-1]),lambda=BigInt(1+i%4),G=R.map((row,j)=>row.map((v,k)=>{const [u,d]=frac(v);return wire(norm(lambda*(u-(j===k?d:0n)),d))})),chit=ch(G,[m-1]);
+ for(let j=0;j<m-2;j++){
+  const p=norm(b,8n-a),time=norm(8n,8n-a);
+  eq(h.hittingProbabilities[j],wire(p),'cyclic h');eq(h.conditionalExpectedTime[j],wire(time),'cyclic conditional');
+  eq(h.expectedTime[j],c?'infinity':wire(time),'cyclic unconditional');
+  eq(chit.hittingProbabilities[j],wire(p),'cyclic CT h');
+  eq(chit.conditionalExpectedTime[j],wire(div(time,[lambda,1n])),'cyclic CT time');cyclicChecks++;
+ }
+ cyclicCases++;
+}
+test('60位极小连续退出速率及条件时间',()=>{
+ const d=BigInt('9'.repeat(60)),q=[['-1/'+d,'1/'+d],['0','0']];
+ eq(ch(q,[2]).expectedTime,[String(d),'0'],'large expected time');
+});
+test('8状态及32阶均匀化精确 Poisson 尾界公式',()=>{
+ const n=8,Q=Array.from({length:n},(_,i)=>Array.from({length:n},(_,j)=>j===i?'-1':j===(i+1)%n?'1':'0'));
+ const r=ct(Q,['1',...Array(7).fill('0')],'1',32),expected=Array.from({length:n},z);let fact=1n;
+ for(let k=0;k<=32;k++){if(k)fact*=BigInt(k);expected[k%n]=add(expected[k%n],[1n,fact])}
+ eq(r.scaledDistribution,expected.map(wire),'cycle Poisson coefficients');
+ const first=[1n,fact*33n],bound=div(first,[33n,34n]);
+ check(same(frac(r.errorBound),bound),'strict rational tail');
+});
+console.log(JSON.stringify({reversibleCases,reversibleChecks,cyclicCases,cyclicChecks}));
+import {EXACT_PLAN_PROMPT} from '../cloudflare-rh/src/latex-ai-exact.js';
+import {parseUnifiedPlan,needsMathTools,runUnifiedMath} from '../cloudflare-rh/src/latex-ai-tools.js';
+const tasks=[
+ {tool:'exact',task:{op:'markov_hitting',matrix:P,targets:[2]}},
+ {tool:'exact',task:{op:'ctmc_stationary',matrix:[['-2','2'],['3','-3']]}},
+ {tool:'exact',task:{op:'ctmc_hitting',matrix:Q,targets:[2]}},
+ {tool:'exact',task:{op:'ctmc_transition',matrix:Q,initial:['1','0','0'],time:'1/2',order:2}}
+];
+test('四类首次命中与连续时间任务授权',()=>{
+ for(const {task} of tasks){
+  const raw=JSON.stringify({tasks:[{tool:'exact',task}]});
+  eq(parseUnifiedPlan(raw,{exact:true}),[{tool:'exact',task}],'plan');
+  rejects(()=>parseUnifiedPlan(raw,{}),'disabled');check(EXACT_PLAN_PROMPT.includes(task.op),'prompt');
+  rejects(()=>parseUnifiedPlan(JSON.stringify({tasks:[{tool:'exact',task:{op:task.op}}]}),{exact:true}),'missing');
+  rejects(()=>parseUnifiedPlan(JSON.stringify({tasks:[{tool:'exact',task:{...task,extra:1}}]}),{exact:true}),'extra');
+ }
+ for(const prompt of ['求首次命中时间','生成矩阵','CTMC','uniformization','first passage'])check(needsMathTools(prompt),'intent');
+ check(!needsMathTools('不要计算，只排版连续时间链'),'opt out');
+});
+let calls=0;
+const report=await runUnifiedMath({config:{},prompt:'计算首次命中概率与连续时间 Markov 链',exact:true,request:async({messages})=>{calls++;check(messages[0].content.includes('ctmc_transition'),'prompt');return JSON.stringify({tasks})}});
+check(calls===1&&report.planning==='completed'&&report.records.length===4,'dispatch');
+eq(report.records[0].result.expectedTime,['infinity','0','infinity'],'hitting');
+eq(report.records[1].result.stationaryExtremes[0].distribution,['3/5','2/5'],'stationary');
+eq(report.records[2].result.conditionalExpectedTime,['1/2','0',null],'conditional');
+eq(report.records[3].result.exponentialFactorExponent,'-1','scaled');
+const failed=await runUnifiedMath({config:{},prompt:'计算连续时间链',exact:true,request:async()=>JSON.stringify({tasks:[{...tasks[2],task:{...tasks[2].task,targets:[0]}},tasks[1]]})});
+check(failed.records[0].status==='failed'&&!Object.hasOwn(failed.records[0],'result'),'invalid target');
+eq(failed.records[1].result.stationaryExtremes[0].distribution,['3/5','2/5'],'subsequent');
+console.log(JSON.stringify({totalFixed:fixed,dispatch:'passed',failureIsolation:'passed'}));
