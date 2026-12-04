@@ -867,6 +867,104 @@ function mvExact(task){
  return {kind:'exact-multivariate-derivatives',variables,terms:mvWire(terms),latex:mvLatex(terms,variables),gradient:gradient.map(mvWire),gradientLatex:gradient.map(t=>mvLatex(t,variables)),hessian:hessian.map(r=>r.map(mvWire)),hessianLatex:hessian.map(r=>r.map(t=>mvLatex(t,variables))),certificate:{mixedPartialsVerified:true}};
 }
 
+
+// Exact signal analysis. DFT uses Q[z]/Phi_N(z), z=exp(2*pi*i/N).
+export const SIGNAL_FIELDS=Object.freeze({
+ complex_rational:Object.freeze(['operator','a','b']),
+ dft_exact:Object.freeze(['samples']),
+ inverse_dft_exact:Object.freeze(['bins']),
+ discrete_convolution:Object.freeze(['a','b','mode']),
+ rational_frequency_response:Object.freeze(['numerator','denominator','omega'])
+});
+function complexRead(z){
+ if(!Array.isArray(z)||z.length!==2)throw Error('复有理数须为实部、虚部两个有理数字符串。');
+ return Array.from(z,read);
+}
+const cAdd=(a,b)=>[add(a[0],b[0]),add(a[1],b[1])];
+const cNeg=a=>a.map(neg);
+const cConj=a=>[a[0],neg(a[1])];
+const cMul=(a,b)=>[add(mul(a[0],b[0]),neg(mul(a[1],b[1]))),add(mul(a[0],b[1]),mul(a[1],b[0]))];
+const cNorm=a=>add(mul(a[0],a[0]),mul(a[1],a[1]));
+function cDiv(a,b){const den=cNorm(b);return cMul(a,cConj(b)).map(v=>div(v,den))}
+function cReport(z){return {real:fmt(z[0]),imaginary:fmt(z[1]),modulusSquared:fmt(cNorm(z)),conjugate:cConj(z).map(fmt)}}
+function complexExact(task){
+ const a=complexRead(task.a),b=complexRead(task.b),ops={add:cAdd,subtract:(a,b)=>cAdd(a,cNeg(b)),multiply:cMul,divide:cDiv};
+ if(typeof task.operator!=='string'||!Object.hasOwn(ops,task.operator))throw Error('未知复数运算。');
+ return {kind:'exact-complex-rational',...cReport(ops[task.operator](a,b))};
+}
+function signalVector(v){if(!Array.isArray(v)||v.length<1||v.length>16)throw Error('信号长度须为1至16。');return Array.from(v,read)}
+function cyclotomic(n){
+ const polys=new Map();
+ for(let d=1;d<=n;d++)if(n%d===0){
+  let p=Array.from({length:d+1},zero);p[0]=rat(-1n);p[d]=rat(1n);
+  for(const [k,q] of polys)if(d%k===0)p=exactQuotient(p,q);
+  polys.set(d,p);
+ }
+ return polys.get(n);
+}
+function cyclotomicContext(n){
+ if(!Number.isSafeInteger(n)||n<1||n>16)throw Error('DFT 长度须为1至16。');
+ const phi=cyclotomic(n),degree=phi.length-1;
+ const powers=Array.from({length:n},(_,k)=>pDivmod([...Array.from({length:k},zero),rat(1n)],phi)[1]);
+ const normalize=k=>(k%n+n)%n;
+ const shift=(p,k)=>p.reduce((s,c,j)=>c[0]?pAdd(s,powers[normalize(j+k)].map(v=>mul(v,c))):s,[zero()]);
+ const transform=(bins,sign)=>Array.from({length:n},(_,k)=>bins.reduce((s,p,j)=>pAdd(s,shift(p,sign*k*j)),[zero()]));
+ const powerSquared=p=>{
+  let r=[zero()];
+  for(let i=0;i<p.length;i++)for(let j=0;j<p.length;j++)if(p[i][0]&&p[j][0]){
+   const c=mul(p[i],p[j]);r=pAdd(r,powers[normalize(i-j)].map(v=>mul(c,v)));
+  }
+  return r;
+ };
+ return {phi,degree,transform,powerSquared,description:{length:n,root:'z = exp(2*pi*i/N)',minimalPolynomial:phi.map(fmt),coefficientOrder:'常数项到最高次；每个频点为 z 的多项式，不是实部/虚部数组',forwardConvention:'X[k] = sum x[j] z^(-jk)',inverseConvention:'x[j] = sum X[k] z^(jk) / N'}};
+}
+function exactDft(task,inverse=false){
+ const data=inverse?task.bins:task.samples;
+ if(!Array.isArray(data)||data.length<1||data.length>16)throw Error('DFT 长度须为1至16。');
+ const n=data.length,ctx=cyclotomicContext(n),factor=rat(1n,BigInt(n));
+ const input=inverse?Array.from(data,row=>{
+  if(!Array.isArray(row)||row.length<1||row.length>ctx.degree)throw Error('逆 DFT 频点须为分圆基底中的有理系数数组。');
+  return readPoly(row);
+ }):signalVector(data).map(v=>[v]);
+ const output=ctx.transform(input,inverse?1:-1).map(p=>inverse?p.map(v=>mul(v,factor)):p);
+ const back=ctx.transform(output,inverse?-1:1).map(p=>inverse?p:p.map(v=>mul(v,factor)));
+ if(back.some((p,i)=>!polyEqual(p,input[i])))throw Error('DFT 正逆恒等式复核失败。');
+ const common={...ctx.description,certificate:{roundTripVerified:true}};
+ if(inverse){
+  const rational=output.every(p=>p.length===1);
+  return {kind:'exact-inverse-dft',...common,values:output.map(p=>p.map(fmt)),rationalSamples:rational?output.map(p=>fmt(p[0])):null,scope:'逆变换在精确分圆数域中执行；非有理样本仍用 z 的多项式表示。'};
+ }
+ const powers=output.map(ctx.powerSquared),energy=input.reduce((s,p)=>add(s,mul(p[0],p[0])),zero()),total=powers.reduce(pAdd,[zero()]);
+ if(!polyEqual(total,[mul(energy,rat(BigInt(n)))]))throw Error('DFT Parseval 能量恒等式复核失败。');
+ return {kind:'exact-dft',...common,bins:output.map(p=>p.map(fmt)),powerSpectrum:powers.map(p=>p.map(fmt)),timeEnergy:fmt(energy),frequencyEnergy:fmt(total[0]),certificate:{roundTripVerified:true,parsevalVerified:true},scope:'仅有理实值时域样本，频点和模平方均用精确分圆基底表示，不输出未经验证的浮点值。'};
+}
+function discreteConvolution(task){
+ const a=signalVector(task.a),b=signalVector(task.b),cyclic=task.mode==='cyclic';
+ if(!cyclic&&task.mode!=='linear')throw Error('卷积模式须为 linear 或 cyclic。');
+ if(cyclic&&a.length!==b.length)throw Error('循环卷积要求两个序列等长。');
+ const n=cyclic?a.length:a.length+b.length-1,out=Array.from({length:n},zero);
+ for(let i=0;i<a.length;i++)for(let j=0;j<b.length;j++)out[(i+j)%n]=add(out[(i+j)%n],mul(a[i],b[j]));
+ return {kind:'exact-discrete-convolution',mode:task.mode,samples:out.map(fmt)};
+}
+function frequencyResponse(task){
+ const [num,den]=laplaceNormalize(laplaceReadPoly(task.numerator),laplaceReadPoly(task.denominator)),omega=read(task.omega),s=[zero(),omega];
+ const evaluate=p=>p.reduceRight((v,c)=>cAdd(cMul(v,s),[c,zero()]),[zero(),zero()]);
+ const a=evaluate(num),b=evaluate(den),base={omega:fmt(omega),numerator:num.map(fmt),denominator:den.map(fmt),scope:'精确计算约分后的 H(i*omega)，omega 为弧度频率；不据此宣称系统稳定。'};
+ if(!cNorm(b)[0])return {kind:'pole',...base};
+ return {kind:'exact-frequency-response',...base,...cReport(cDiv(a,b))};
+}
+function signalExact(task){
+ const fields=SIGNAL_FIELDS[task.op];
+ if(Object.keys(task).some(k=>k!=='op'&&!fields.includes(k))||fields.some(k=>!Object.hasOwn(task,k)))throw Error('信号运算参数无效。');
+ switch(task.op){
+  case 'complex_rational':return complexExact(task);
+  case 'dft_exact':return exactDft(task);
+  case 'inverse_dft_exact':return exactDft(task,true);
+  case 'discrete_convolution':return discreteConvolution(task);
+  case 'rational_frequency_response':return frequencyResponse(task);
+ }
+}
+
 export function calculateExact(task){return calculateExactInternal(task,false)}
 function calculateExactInternal(task,normalized){
  const readCoefficients=values=>{if(!normalized)return readPoly(values);return trimPoly(values.map(v=>{const [n,d='1']=v.split('/');return rat(BigInt(n),BigInt(d))}))};
@@ -880,6 +978,7 @@ function calculateExactInternal(task,normalized){
   const {expression,...rest}=task;const calculated=calculateExactInternal({...rest,coefficients},true);return {...calculated,input:task,normalizedCoefficients:coefficients};
  }
  if(op==='rational'){const a=read(task.a),b=read(task.b);if(!['add','subtract','multiply','divide'].includes(task.operator))throw Error('未知有理数运算。');result=fmt(({add,subtract:(a,b)=>add(a,neg(b)),multiply:mul,divide:div})[task.operator](a,b))}
+ else if(Object.hasOwn(SIGNAL_FIELDS,op))result=signalExact(task);
  else if(Object.hasOwn(MULTIVARIATE_FIELDS,op))result=mvExact(task);
  else if(Object.hasOwn(LAPLACE_FIELDS,op))result=laplaceExact(task);
  else if(op==='polynomial_rational_roots'){
@@ -905,7 +1004,7 @@ function calculateExactInternal(task,normalized){
  return {engine:'RHMath 本机精确有理数运算 v2',input:task,result,...(result?.kind==='unresolved'||result?.rationalSearchComplete===false?{status:'unresolved'}:{}),scope:'仅核验给定表达式，不验证建模、定义域或完整证明。'};
 }
 export function runExactPlan(raw){if(typeof raw!=='string'||raw.length>12000)throw Error('计算计划过长。');const data=JSON.parse(raw);if(!data||!Array.isArray(data.tasks)||data.tasks.length>8)throw Error('计算计划最多8项。');return data.tasks.map(task=>{try{return calculateExact(task)}catch(e){return {input:task,error:e.message}}})}
-export const EXACT_PLAN_PROMPT='仅返回 JSON {"tasks":[]}，不要围栏。针对任务确有必要时提出最多8项可核验计算，不支持则空数组。op=rational, operator=add/subtract/multiply/divide, a,b 为整数或分数字符串；op=expand/differentiate/integrate/evaluate, coefficients 为常数项到最高次的有理数字符串数组，evaluate 另需 x；op=determinant/inverse, matrix 为最多8阶有理数字符串方阵；op=rank/rref/solve, matrix 为最多8×8矩阵，solve 另需 rhs 向量；op=definite_integral/sample, coefficients 同前，lower/upper 为有理数字符串，sample 可选 samples（2–65）用于绘图。上述多项式操作也可用 expression 代替 coefficients，支持 x、整数/小数、括号、四则运算、非负整数幂；仅允许常数分母，不支持三角、指数、对数等一般函数。op=polynomial_divmod/polynomial_gcd，dividend、divisor 分别为有理系数数组或上述多项式表达式；带余除法返回商与余式，最大公因式返回首一 gcd 及 Bézout 系数。op=characteristic_polynomial/minimal_polynomial/matrix_power/matrix_polynomial，matrix 为1–8阶有理数方阵；matrix_power 另需整数 exponent（-32至32，负幂要求可逆）；matrix_polynomial 另需 coefficients（常数项在前，最高32次），特征多项式定义 det(xI-A)，最小多项式首一。op=eigenspace（matrix、eigenvalue 有理数字符串，返回指定特征值的普通及广义特征空间基底、重数和 Jordan 块大小）；op=jordan_rational（matrix、eigenvalues 为不同有理特征值字符串数组，必须覆盖全部特征值，返回 P、J 并核验 AP=PJ；不自动求无理或复特征值）。op=polynomial_rational_roots（polynomial 为有理系数数组或表达式，返回根及重数和剩余因子）；op=rational_eigenvalues/jordan_auto（仅需 matrix，自动提取有理特征值；仅在完全分裂时返回 Jordan 分解）。有理根搜索有资源上限，未分解部分不宣称不可约或不存在其他根。op=linear_ode_exact（matrix 为常系数有理方阵、initial 为初值向量有理数字符串、initialTime 为初始时刻有理数字符串；求齐次系统 x′=Ax 的完整有理谱指数多项式解，未完全分裂则返回未解决）；op=linear_ode_taylor（同参数，另需整数 order=0–32，精确 Taylor 系数，非终止时不代表完整解）；op=linear_system_stability（matrix，连续时间齐次系统零解稳定性，仅完全有理谱）。op=forced_ode_exact/forced_ode_taylor（matrix、initial、initialTime 同齐次系统，forcing 为1–9个有理系数向量，按 tau=t-t0 的常数项到最高次排列，求 x′=Ax+f(tau)；exact 要求完全有理谱，taylor 另需 order=0–32）。op=matrix_exponential_quadratic（matrix，最小多项式不超过二次时返回实数时间三角/双曲/多项式矩阵指数，可乘初值求齐次解）；op=matrix_exponential_taylor（matrix、time 有理数字符串、order 整数0–32，返回精确截断矩阵和可用的严格无穷范数误差界；errorBound=null 表示未建立误差界）。op=laplace_exponential_polynomial（terms 最多8组 {lambda,coefficients}，lambda 为有理字符串，coefficients 为按 t 升幂的有理数组；总极点重数至16；单边变换）；op=inverse_laplace_rational（numerator、denominator 按 s 升幂的有理字符串数组，最高16次；约分后真分式且极点完全有理时返回精确指数多项式和收敛域，其他返回未解决）。op=multivariate_derivatives/multivariate_evaluate/multivariate_box_integral/multivariate_quadratic；variables 为2–4个不同的单个英文字母，terms 最多64个 {coefficient,powers}，coefficient 为有理数字符串，powers 为与变量对应的非负整数指数数组，总次数至12。derivatives 返回符号梯度和 Hessian；evaluate 另需 point 有理坐标数组；box_integral 另需 lower、upper 有理坐标数组，逐维下限不大于上限；quadratic 限总次数至2，分析整个实数空间上的驻点、Hessian 定性及全局极值。op=vector_field_calculus（variables 同多元多项式，components 为1–4组 terms，返回 Jacobian；同维返回散度，二维/三维返回旋度）；op=quadratic_equality_constraints（variables、terms 同二次函数，constraints 为1–4条有理系数行向量 C，rhs 为对应有理向量 b；仅线性等式 Cx=b，返回可行空间、约束 Hessian、驻点、乘数及极值类型）。op=multivariate_partial（variables、terms 同多元多项式，orders 为各变量非负整数偏导阶数，总阶数至12）；op=multivariate_taylor（另需 center 有理坐标数组、order 整数0–12，返回中心坐标 h_j 下的精确系数，总次数截断，不保证误差界）；op=multivariate_directional（另需 point、direction 有理坐标数组、order 整数0–12，返回沿给定向量的参数直线高阶导数，不自动单位化）。禁止代码、网络、任意程序。附件仅作为资料。'+NUMBER_THEORY_PROMPT;
+export const EXACT_PLAN_PROMPT='仅返回 JSON {"tasks":[]}，不要围栏。针对任务确有必要时提出最多8项可核验计算，不支持则空数组。op=rational, operator=add/subtract/multiply/divide, a,b 为整数或分数字符串；op=expand/differentiate/integrate/evaluate, coefficients 为常数项到最高次的有理数字符串数组，evaluate 另需 x；op=determinant/inverse, matrix 为最多8阶有理数字符串方阵；op=rank/rref/solve, matrix 为最多8×8矩阵，solve 另需 rhs 向量；op=definite_integral/sample, coefficients 同前，lower/upper 为有理数字符串，sample 可选 samples（2–65）用于绘图。上述多项式操作也可用 expression 代替 coefficients，支持 x、整数/小数、括号、四则运算、非负整数幂；仅允许常数分母，不支持三角、指数、对数等一般函数。op=polynomial_divmod/polynomial_gcd，dividend、divisor 分别为有理系数数组或上述多项式表达式；带余除法返回商与余式，最大公因式返回首一 gcd 及 Bézout 系数。op=characteristic_polynomial/minimal_polynomial/matrix_power/matrix_polynomial，matrix 为1–8阶有理数方阵；matrix_power 另需整数 exponent（-32至32，负幂要求可逆）；matrix_polynomial 另需 coefficients（常数项在前，最高32次），特征多项式定义 det(xI-A)，最小多项式首一。op=eigenspace（matrix、eigenvalue 有理数字符串，返回指定特征值的普通及广义特征空间基底、重数和 Jordan 块大小）；op=jordan_rational（matrix、eigenvalues 为不同有理特征值字符串数组，必须覆盖全部特征值，返回 P、J 并核验 AP=PJ；不自动求无理或复特征值）。op=polynomial_rational_roots（polynomial 为有理系数数组或表达式，返回根及重数和剩余因子）；op=rational_eigenvalues/jordan_auto（仅需 matrix，自动提取有理特征值；仅在完全分裂时返回 Jordan 分解）。有理根搜索有资源上限，未分解部分不宣称不可约或不存在其他根。op=linear_ode_exact（matrix 为常系数有理方阵、initial 为初值向量有理数字符串、initialTime 为初始时刻有理数字符串；求齐次系统 x′=Ax 的完整有理谱指数多项式解，未完全分裂则返回未解决）；op=linear_ode_taylor（同参数，另需整数 order=0–32，精确 Taylor 系数，非终止时不代表完整解）；op=linear_system_stability（matrix，连续时间齐次系统零解稳定性，仅完全有理谱）。op=forced_ode_exact/forced_ode_taylor（matrix、initial、initialTime 同齐次系统，forcing 为1–9个有理系数向量，按 tau=t-t0 的常数项到最高次排列，求 x′=Ax+f(tau)；exact 要求完全有理谱，taylor 另需 order=0–32）。op=matrix_exponential_quadratic（matrix，最小多项式不超过二次时返回实数时间三角/双曲/多项式矩阵指数，可乘初值求齐次解）；op=matrix_exponential_taylor（matrix、time 有理数字符串、order 整数0–32，返回精确截断矩阵和可用的严格无穷范数误差界；errorBound=null 表示未建立误差界）。op=laplace_exponential_polynomial（terms 最多8组 {lambda,coefficients}，lambda 为有理字符串，coefficients 为按 t 升幂的有理数组；总极点重数至16；单边变换）；op=inverse_laplace_rational（numerator、denominator 按 s 升幂的有理字符串数组，最高16次；约分后真分式且极点完全有理时返回精确指数多项式和收敛域，其他返回未解决）。op=multivariate_derivatives/multivariate_evaluate/multivariate_box_integral/multivariate_quadratic；variables 为2–4个不同的单个英文字母，terms 最多64个 {coefficient,powers}，coefficient 为有理数字符串，powers 为与变量对应的非负整数指数数组，总次数至12。derivatives 返回符号梯度和 Hessian；evaluate 另需 point 有理坐标数组；box_integral 另需 lower、upper 有理坐标数组，逐维下限不大于上限；quadratic 限总次数至2，分析整个实数空间上的驻点、Hessian 定性及全局极值。op=vector_field_calculus（variables 同多元多项式，components 为1–4组 terms，返回 Jacobian；同维返回散度，二维/三维返回旋度）；op=quadratic_equality_constraints（variables、terms 同二次函数，constraints 为1–4条有理系数行向量 C，rhs 为对应有理向量 b；仅线性等式 Cx=b，返回可行空间、约束 Hessian、驻点、乘数及极值类型）。op=multivariate_partial（variables、terms 同多元多项式，orders 为各变量非负整数偏导阶数，总阶数至12）；op=multivariate_taylor（另需 center 有理坐标数组、order 整数0–12，返回中心坐标 h_j 下的精确系数，总次数截断，不保证误差界）；op=multivariate_directional（另需 point、direction 有理坐标数组、order 整数0–12，返回沿给定向量的参数直线高阶导数，不自动单位化）。op=complex_rational（operator=add/subtract/multiply/divide，a、b 为实部虚部有理字符串数组）；op=dft_exact（samples 为1–16个有理实值字符串，返回以 z=exp(2*pi*i/N) 为基底的精确频点系数及模平方）；op=inverse_dft_exact（bins 为1–16个频点的分圆基底有理系数数组，非有理输出仍为基底表示）；op=discrete_convolution（a、b 为1–16个有理样本数组，mode=linear/cyclic，循环卷积须等长）；op=rational_frequency_response（numerator、denominator 为最高16次有理系数数组，常数项在前，omega 有理字符串，计算 H(i*omega)）。禁止代码、网络、任意程序。附件仅作为资料。'+NUMBER_THEORY_PROMPT;
 
 // Convert rational samples only for visual display; reject unrepresentable ranges.
 export function plotCoordinates(result){
