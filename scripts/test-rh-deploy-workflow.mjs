@@ -1,0 +1,100 @@
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { resolve } from 'node:path';
+
+export function verifyDeploymentWorkflow(source) {
+  assert.equal(typeof source, 'string');
+  assert.match(source, /^permissions:\s*\n\s+contents:\s*read\s*$/m,
+    '部署工作流必须遵循最小 contents:read 权限');
+  assert.match(source, /concurrency:\s*\n\s+group:\s*rhmath-pages-production\s*\n\s+cancel-in-progress:\s*false/,
+    '生产部署必须串行，不能取消正在执行的部署');
+
+  const authStart = source.indexOf('- name: Verify account authorization and production project');
+  const migrationStart = source.indexOf('- name: Verify and migrate explicitly bound production database');
+  const publishStart = source.indexOf('- name: Publish production');
+  assert.ok(authStart >= 0 && migrationStart > authStart && publishStart > migrationStart,
+    '生产项目授权、数据库核验、部署必须按顺序执行');
+  const auth = source.slice(authStart, migrationStart);
+  assert.match(auth, /test -n "\$CLOUDFLARE_API_TOKEN"/,
+    '部署前必须检查 Cloudflare API Token');
+  assert.match(auth, /test -n "\$CLOUDFLARE_ACCOUNT_ID"/,
+    '部署前必须检查 Cloudflare Account ID');
+  assert.match(auth, /pages\/projects\/rhmath/,
+    '必须查询既有 rhmath Pages 项目');
+  assert.match(auth, /200\)\s*;;/,
+    '只有已存在的项目才允许继续部署');
+  assert.match(auth, /404\)[\s\S]*?::error::[\s\S]*?exit 1/,
+    '项目不存在时必须明确失败并停止');
+  assert.doesNotMatch(auth, /pages project create/i,
+    '不得自动创建或替换用户的生产 Pages 项目');
+  assert.match(auth, /d\.result\?\.name!==\"rhmath\"/,
+    '必须核对精确项目名');
+  assert.match(auth, /d\.result\?\.production_branch!==\"main\"/,
+    '必须核对生产分支');
+  assert.match(auth, /d\.result\?\.subdomain!==\"rhmath\.pages\.dev\"/,
+    '必须核对正式站点域名');
+
+  const migration = source.slice(migrationStart, publishStart);
+  assert.match(migration, /ENABLE_OPEN_MATH_D1_MIGRATIONS/,
+    'D1 迁移必须显式启用');
+  assert.match(migration, /b\.id!==id/,
+    'D1 迁移必须核对既有生产数据库绑定');
+  for (const name of [
+    '0002_open_math.sql',
+    '0003_open_math_verification.sql',
+    '0004_open_math_collaboration.sql',
+    '0005_open_math_credits.sql',
+    '0006_open_math_targets.sql',
+  ]) assert.ok(migration.includes(name), `缺少迁移顺序项：${name}`);
+
+  const publish = source.slice(publishStart);
+  assert.match(publish, /wrangler@4 pages deploy dist-rh --project-name rhmath --branch main --commit-hash "\$GITHUB_SHA"/,
+    '只能向 rhmath/main 部署当前提交产物');
+  assert.match(publish, /https:\/\/rhmath\.pages\.dev/,
+    '部署后必须核验正式域名');
+  return { checks: 22, result: 'passed' };
+}
+
+if (process.argv.includes('--self-test')) {
+  const fixture = `permissions:
+  contents: read
+concurrency:
+  group: rhmath-pages-production
+  cancel-in-progress: false
+jobs:
+  deploy:
+    steps:
+      - name: Verify account authorization and production project
+        run: |
+          test -n "$CLOUDFLARE_API_TOKEN" || exit 1
+          test -n "$CLOUDFLARE_ACCOUNT_ID" || exit 1
+          endpoint="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/pages/projects/rhmath"
+          case "$code" in
+            200) ;;
+            404) echo "::error::Existing rhmath Pages project not found; refusing to create or replace it"; exit 1 ;;
+            *) exit 1 ;;
+          esac
+          node -e 'const d=require("/tmp/rhmath.json");if(!d.success||d.result?.name!=="rhmath"||d.result?.production_branch!=="main"){process.exit(1)};if(d.result?.subdomain!=="rhmath.pages.dev")process.exit(1}'
+      - name: Verify and migrate explicitly bound production database
+        run: |
+          if [ "$ENABLE_OPEN_MATH_D1_MIGRATIONS" != "true" ]; then exit 0; fi
+          node -e 'const b={id:process.env.RHMATH_D1_DATABASE_ID};const id=process.env.RHMATH_D1_DATABASE_ID;if(b.id!==id)process.exit(1)'
+          for file in cloudflare-rh/migrations/0002_open_math.sql cloudflare-rh/migrations/0003_open_math_verification.sql cloudflare-rh/migrations/0004_open_math_collaboration.sql cloudflare-rh/migrations/0005_open_math_credits.sql cloudflare-rh/migrations/0006_open_math_targets.sql; do :; done
+      - name: Publish production
+        run: npx --yes wrangler@4 pages deploy dist-rh --project-name rhmath --branch main --commit-hash "$GITHUB_SHA"
+        run: curl https://rhmath.pages.dev/
+`;
+  const result = verifyDeploymentWorkflow(fixture);
+  assert.equal(result.result, 'passed');
+  const unsafeCreate = fixture.replace('404) echo', '404) npx --yes wrangler@4 pages project create rhmath; echo');
+  assert.throws(() => verifyDeploymentWorkflow(unsafeCreate));
+  assert.throws(() => verifyDeploymentWorkflow(fixture.replace('--branch main --commit-hash', '--branch preview --commit-hash')));
+  assert.throws(() => verifyDeploymentWorkflow(fixture.replace('cancel-in-progress: false', 'cancel-in-progress: true')));
+  assert.throws(() => verifyDeploymentWorkflow(fixture.replace('b.id!==id', 'b.id===id')));
+  console.log('RHMath deployment workflow contract self-test passed:', result.checks, '+ 4 negative cases');
+} else {
+  const path = resolve(process.argv[2] || '.github/workflows/deploy-rh-observatory.yml');
+  const source = await readFile(path, 'utf8');
+  const result = verifyDeploymentWorkflow(source);
+  console.log('RHMath deployment workflow contract passed:', result.checks);
+}
