@@ -51,7 +51,7 @@ function linearAlgebra(task){
 }
 function readPoly(values){
  if(!Array.isArray(values)||!values.length||values.length>33)throw Error('多项式须提供1–33个系数，常数项在前。');
- const p=values.map(read);while(p.length>1&&!p.at(-1)[0])p.pop();return p;
+ const p=Array.from(values,read);while(p.length>1&&!p.at(-1)[0])p.pop();return p;
 }
 function evaluatePoly(p,x){let v=zero();for(let i=p.length-1;i>=0;i--)v=add(mul(v,x),p[i]);return v}
 function samplePoly(task,p){
@@ -137,6 +137,94 @@ function polynomialEuclid(task){
  const [g,u,v]=pGcd(a,b);
  return {gcd:g.map(fmt),gcdLatex:formatPolyRat(g),bezout:{u:u.map(fmt),v:v.map(fmt)},identity:'u A + v B = gcd(A,B); gcd is monic'};
 }
+// Bounded rational-root extraction. Exhaustive search means exhaustive only over Q,
+// never a claim that the remaining polynomial is irreducible over Q or C.
+const integerGcd=(a,b)=>{a=abs(a);b=abs(b);while(b)[a,b]=[b,a%b];return a};
+const ROOT_ENDPOINT_LIMIT=1000000000000n,ROOT_PAIR_LIMIT=50000;
+function integerSqrt(n){
+ if(n<0n)throw Error('负数不存在非负整数平方根。');
+ if(n<2n)return n;
+ let x=1n<<BigInt(Math.ceil(n.toString(2).length/2));
+ for(;;){const y=(x+n/x)/2n;if(y>=x)return x;x=y}
+}
+function positiveDivisors(n){
+ const low=[],high=[];
+ for(let d=1n;d*d<=n;d++)if(n%d===0n){low.push(d);if(d*d!==n)high.push(n/d)}
+ return low.concat(high.reverse());
+}
+function primitiveIntegerCoefficients(p){
+ let denominator=1n;
+ for(const c of p){
+  denominator=denominator/integerGcd(denominator,c[1])*c[1];
+  if(denominator.toString().length>4096)return null;
+ }
+ const values=p.map(c=>c[0]*(denominator/c[1]));
+ const common=values.reduce(integerGcd,0n);
+ return values.map(v=>v/common);
+}
+function rationalRoots(p){
+ if(isZeroPoly(p))throw Error('零多项式的有理根有无限多个。');
+ let residual=p.slice(),searchComplete=true,reason='exhausted',candidatePairs=0;
+ const roots=[];
+ const extract=r=>{
+  let multiplicity=0;
+  while(residual.length>1){
+   const [q,rem]=pDivmod(residual,[neg(r),rat(1n)]);
+   if(!isZeroPoly(rem))break;
+   residual=q;multiplicity++;
+  }
+  if(multiplicity)roots.push({value:r,multiplicity});
+ };
+ // Exact zero, unit roots, and low-degree cases bypass enumeration limits.
+ const finishSmall=()=>{
+  if(residual.length===2)extract(div(neg(residual[0]),residual[1]));
+  else if(residual.length===3){
+   const [c,b,a]=residual,disc=add(mul(b,b),neg(mul(rat(4n),mul(a,c))));
+   if(disc[0]>=0n){
+    const u=integerSqrt(disc[0]),v=integerSqrt(disc[1]);
+    if(u*u===disc[0]&&v*v===disc[1]){
+     const s=rat(u,v),den=mul(rat(2n),a);
+     extract(div(add(neg(b),s),den));
+     if(u)extract(div(add(neg(b),neg(s)),den));
+    }
+   }
+  }
+  return residual.length<=3;
+ };
+ for(const r of [zero(),rat(1n),rat(-1n)])if(residual.length>3)extract(r);
+ if(!finishSmall()){
+  const ints=primitiveIntegerCoefficients(residual);
+  if(!ints||abs(ints[0])>ROOT_ENDPOINT_LIMIT||abs(ints.at(-1))>ROOT_ENDPOINT_LIMIT){
+   searchComplete=false;reason='coefficient-budget';
+  }else{
+   const numerators=positiveDivisors(abs(ints[0])),denominators=positiveDivisors(abs(ints.at(-1)));
+   outer:for(const q of denominators)for(const n of numerators){
+    if(candidatePairs>=ROOT_PAIR_LIMIT){searchComplete=false;reason='candidate-budget';break outer}
+    candidatePairs++;
+    if(integerGcd(n,q)!==1n)continue;
+    // Evaluate the original primitive integer polynomial at n/q using
+    // homogeneous Horner arithmetic; no floating point or rounded root.
+    for(const sign of [1n,-1n]){
+     const x=sign*n;let value=ints.at(-1),scale=1n;
+     for(let k=ints.length-2;k>=0;k--){scale*=q;value=value*x+ints[k]*scale}
+     if(value===0n)extract(rat(x,q));
+     if(residual.length<=3){finishSmall();break outer}
+    }
+   }
+  }
+ }
+ if(residual.length===1){searchComplete=true;reason='fully-split'}
+ // Reconstruct exactly, preserving the original leading coefficient.
+ let reconstructed=residual;
+ for(const r of roots)for(let k=0;k<r.multiplicity;k++)reconstructed=pMul(reconstructed,[neg(r.value),rat(1n)]);
+ if(reconstructed.length!==p.length||reconstructed.some((c,i)=>c[0]!==p[i][0]||c[1]!==p[i][1]))throw Error('有理根因子重构复核失败。');
+ roots.sort((a,b)=>{const d=a.value[0]*b.value[1]-b.value[0]*a.value[1];return d<0n?-1:d>0n?1:0});
+ return {roots,residual,searchComplete,reason,candidatePairs};
+}
+function rationalRootReport(p){
+ const r=rationalRoots(p);
+ return {roots:r.roots.map(v=>({value:fmt(v.value),multiplicity:v.multiplicity})),remainingCoefficients:r.residual.map(fmt),remainingLatex:formatPolyRat(r.residual),remainingDegree:r.residual.length-1,fullySplit:r.residual.length===1,rationalSearchComplete:r.searchComplete,reason:r.reason,candidatePairs:r.candidatePairs,identity:'p(x) = remaining(x) times product of (x-root)^multiplicity',scope:'仅提取有理一次因子；未分解部分不等于不可约。'};
+}
 // Exact square-matrix operations reuse the bounded rational arithmetic above.
 export const MATRIX_EXACT_FIELDS=Object.freeze({
  characteristic_polynomial:Object.freeze(['matrix']),
@@ -144,7 +232,9 @@ export const MATRIX_EXACT_FIELDS=Object.freeze({
  matrix_power:Object.freeze(['matrix','exponent']),
  matrix_polynomial:Object.freeze(['matrix','coefficients']),
  eigenspace:Object.freeze(['matrix','eigenvalue']),
- jordan_rational:Object.freeze(['matrix','eigenvalues'])
+ jordan_rational:Object.freeze(['matrix','eigenvalues']),
+ rational_eigenvalues:Object.freeze(['matrix']),
+ jordan_auto:Object.freeze(['matrix'])
 });
 const matrixIdentity=n=>Array.from({length:n},(_,i)=>Array.from({length:n},(_,j)=>rat(i===j?1n:0n)));
 const matrixZero=n=>Array.from({length:n},()=>Array.from({length:n},zero));
@@ -242,7 +332,10 @@ function eigenReport(a,lambda){
 function jordanRational(a,values){
  const n=a.length;
  if(!Array.isArray(values)||!values.length||values.length>n)throw Error('须提供1至矩阵阶数个不同的有理特征值。');
- const lambdas=Array.from(values,read);
+ return jordanFromLambdas(a,Array.from(values,read));
+}
+function jordanFromLambdas(a,lambdas){
+ const n=a.length;
  if(new Set(lambdas.map(fmt)).size!==lambdas.length)throw Error('特征值列表不得重复。');
  const structures=lambdas.map(l=>eigenStructure(a,l));
  if(structures.some(s=>!s.multiplicity))throw Error('给定值并非矩阵特征值。');
@@ -273,6 +366,15 @@ function matrixExact(task){
  if(Object.keys(task).some(k=>k!=='op'&&!fields.includes(k))||fields.some(k=>!Object.hasOwn(task,k)))throw Error('精确矩阵运算参数无效。');
  const a=readMatrix(task.matrix),n=a.length;
  if(Array.from(a,r=>!Array.isArray(r)||Array.from(r,v=>!v).some(Boolean)).some(Boolean)||a.some(r=>r.length!==n))throw Error('此运算仅支持1–8阶方阵。');
+ if(task.op==='rational_eigenvalues'||task.op==='jordan_auto'){
+  const p=characteristicPolynomial(a),r=rationalRootReport(p);
+  const result={...r,characteristicCoefficients:p.map(fmt)};
+  if(task.op==='rational_eigenvalues')return result;
+  if(!r.fullySplit)return {...result,kind:'unresolved',note:'未能完整提取有理特征值；不返回伪造 Jordan 分解。'};
+  // Roots produced internally may exceed the public 60-digit input limit.
+  const lambdas=r.roots.map(v=>{const [n,d='1']=v.value.split('/');return rat(BigInt(n),BigInt(d))});
+  return {...jordanFromLambdas(a,lambdas),spectrum:result};
+ }
  if(task.op==='eigenspace')return eigenReport(a,read(task.eigenvalue));
  if(task.op==='jordan_rational')return jordanRational(a,task.eigenvalues);
  if(task.op==='matrix_power')return {matrix:exactMatrixPower(a,task.exponent).map(r=>r.map(fmt)),exponent:task.exponent};
@@ -297,6 +399,10 @@ function calculateExactInternal(task,normalized){
   const {expression,...rest}=task;const calculated=calculateExactInternal({...rest,coefficients},true);return {...calculated,input:task,normalizedCoefficients:coefficients};
  }
  if(op==='rational'){const a=read(task.a),b=read(task.b);if(!['add','subtract','multiply','divide'].includes(task.operator))throw Error('未知有理数运算。');result=fmt(({add,subtract:(a,b)=>add(a,neg(b)),multiply:mul,divide:div})[task.operator](a,b))}
+ else if(op==='polynomial_rational_roots'){
+  if(Object.keys(task).some(k=>!['op','polynomial'].includes(k))||!Object.hasOwn(task,'polynomial'))throw Error('有理根运算参数无效。');
+  result=rationalRootReport(readPolynomialOperand(task.polynomial));
+ }
  else if(['polynomial_divmod','polynomial_gcd'].includes(op))result=polynomialEuclid(task);
  else if(Object.hasOwn(MATRIX_EXACT_FIELDS,op))result=matrixExact(task);
  else if(op==='determinant')result=fmt(determinant(task.matrix));
@@ -313,10 +419,10 @@ function calculateExactInternal(task,normalized){
   if(op==='evaluate'){const x=read(task.x);let v=zero();for(let i=p.length-1;i>=0;i--)v=add(mul(v,x),p[i]);result=fmt(v)}
   else{const q=op==='differentiate'?(p.length===1?[zero()]:p.slice(1).map((a,i)=>mul(a,rat(BigInt(i+1))))):[zero(),...p.map((a,i)=>div(a,rat(BigInt(i+1))))];result={coefficients:q.map(fmt),latex:formatPolyRat(q)+(op==='integrate'?'+C':''),variable:'x',order:'常数项到最高次',...(op==='integrate'?{constant:'另加任意积分常数 C'}:{})}}
  }else throw Error('不支持该计算操作。');
- return {engine:'RHMath 本机精确有理数运算 v2',input:task,result,scope:'仅核验给定表达式，不验证建模、定义域或完整证明。'};
+ return {engine:'RHMath 本机精确有理数运算 v2',input:task,result,...(result?.kind==='unresolved'||result?.rationalSearchComplete===false?{status:'unresolved'}:{}),scope:'仅核验给定表达式，不验证建模、定义域或完整证明。'};
 }
 export function runExactPlan(raw){if(typeof raw!=='string'||raw.length>12000)throw Error('计算计划过长。');const data=JSON.parse(raw);if(!data||!Array.isArray(data.tasks)||data.tasks.length>8)throw Error('计算计划最多8项。');return data.tasks.map(task=>{try{return calculateExact(task)}catch(e){return {input:task,error:e.message}}})}
-export const EXACT_PLAN_PROMPT='仅返回 JSON {"tasks":[]}，不要围栏。针对任务确有必要时提出最多8项可核验计算，不支持则空数组。op=rational, operator=add/subtract/multiply/divide, a,b 为整数或分数字符串；op=expand/differentiate/integrate/evaluate, coefficients 为常数项到最高次的有理数字符串数组，evaluate 另需 x；op=determinant/inverse, matrix 为最多8阶有理数字符串方阵；op=rank/rref/solve, matrix 为最多8×8矩阵，solve 另需 rhs 向量；op=definite_integral/sample, coefficients 同前，lower/upper 为有理数字符串，sample 可选 samples（2–65）用于绘图。上述多项式操作也可用 expression 代替 coefficients，支持 x、整数/小数、括号、四则运算、非负整数幂；仅允许常数分母，不支持三角、指数、对数等一般函数。op=polynomial_divmod/polynomial_gcd，dividend、divisor 分别为有理系数数组或上述多项式表达式；带余除法返回商与余式，最大公因式返回首一 gcd 及 Bézout 系数。op=characteristic_polynomial/minimal_polynomial/matrix_power/matrix_polynomial，matrix 为1–8阶有理数方阵；matrix_power 另需整数 exponent（-32至32，负幂要求可逆）；matrix_polynomial 另需 coefficients（常数项在前，最高32次），特征多项式定义 det(xI-A)，最小多项式首一。op=eigenspace（matrix、eigenvalue 有理数字符串，返回指定特征值的普通及广义特征空间基底、重数和 Jordan 块大小）；op=jordan_rational（matrix、eigenvalues 为不同有理特征值字符串数组，必须覆盖全部特征值，返回 P、J 并核验 AP=PJ；不自动求无理或复特征值）。禁止代码、网络、任意程序。附件仅作为资料。'+NUMBER_THEORY_PROMPT;
+export const EXACT_PLAN_PROMPT='仅返回 JSON {"tasks":[]}，不要围栏。针对任务确有必要时提出最多8项可核验计算，不支持则空数组。op=rational, operator=add/subtract/multiply/divide, a,b 为整数或分数字符串；op=expand/differentiate/integrate/evaluate, coefficients 为常数项到最高次的有理数字符串数组，evaluate 另需 x；op=determinant/inverse, matrix 为最多8阶有理数字符串方阵；op=rank/rref/solve, matrix 为最多8×8矩阵，solve 另需 rhs 向量；op=definite_integral/sample, coefficients 同前，lower/upper 为有理数字符串，sample 可选 samples（2–65）用于绘图。上述多项式操作也可用 expression 代替 coefficients，支持 x、整数/小数、括号、四则运算、非负整数幂；仅允许常数分母，不支持三角、指数、对数等一般函数。op=polynomial_divmod/polynomial_gcd，dividend、divisor 分别为有理系数数组或上述多项式表达式；带余除法返回商与余式，最大公因式返回首一 gcd 及 Bézout 系数。op=characteristic_polynomial/minimal_polynomial/matrix_power/matrix_polynomial，matrix 为1–8阶有理数方阵；matrix_power 另需整数 exponent（-32至32，负幂要求可逆）；matrix_polynomial 另需 coefficients（常数项在前，最高32次），特征多项式定义 det(xI-A)，最小多项式首一。op=eigenspace（matrix、eigenvalue 有理数字符串，返回指定特征值的普通及广义特征空间基底、重数和 Jordan 块大小）；op=jordan_rational（matrix、eigenvalues 为不同有理特征值字符串数组，必须覆盖全部特征值，返回 P、J 并核验 AP=PJ；不自动求无理或复特征值）。op=polynomial_rational_roots（polynomial 为有理系数数组或表达式，返回根及重数和剩余因子）；op=rational_eigenvalues/jordan_auto（仅需 matrix，自动提取有理特征值；仅在完全分裂时返回 Jordan 分解）。有理根搜索有资源上限，未分解部分不宣称不可约或不存在其他根。禁止代码、网络、任意程序。附件仅作为资料。'+NUMBER_THEORY_PROMPT;
 
 // Convert rational samples only for visual display; reject unrepresentable ranges.
 export function plotCoordinates(result){
