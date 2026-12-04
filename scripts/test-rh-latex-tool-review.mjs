@@ -154,3 +154,5 @@ import {jointOfficeBundle} from '../cloudflare-rh/src/latex-ai-joint-bundle.js';
   await assert.rejects(jointOfficeBundle(joint,{pdfStatus:'produced',pdf:pdfBytes(),assertCurrent:()=>{if(++calls===3)throw Error('stale')}}),/stale/);
  });
 }
+
+import './test-rh-latex-office-statistics-stability.mjs';
