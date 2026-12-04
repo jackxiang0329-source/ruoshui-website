@@ -126,7 +126,8 @@ export async function createOfficeDeliveryManifest(files,trace={},options={}){
  guard();
  const count=n=>Number.isSafeInteger(n)&&n>=0&&n<=10000?n:0,tools=trace.tools||{},ocr=count(Array.isArray(trace.ocr)?trace.ocr.length:0);
  const reasons=['office-render-not-verified','office-content-not-verified'];
+ if(seen.has('xlsx'))reasons.push('office-recalculation-not-verified');
  if(ocr)reasons.push('ocr-transcription-review');
  reasons.push(...toolReviewReasons(tools));
- return {schema:'rhmath-office-delivery-v1',generation:'browser',artifacts,materials:{attachments:count(trace.attachmentCount),ocr},tools:{failed:count(tools.failed),unresolved:count(tools.unresolved),numericConsistent:count(tools.numericConsistent),numericInconsistent:count(tools.numericInconsistent),numericNotChecked:count(tools.numericNotChecked)},verification:{package:'generated-relationships-and-byte-roundtrip',visual:'not-verified',officeClient:'not-verified',mathematics:'not-verified'},review:{required:true,reasons}};
+ return {schema:'rhmath-office-delivery-v1',generation:'browser',artifacts,materials:{attachments:count(trace.attachmentCount),ocr},tools:{failed:count(tools.failed),unresolved:count(tools.unresolved),numericConsistent:count(tools.numericConsistent),numericInconsistent:count(tools.numericInconsistent),numericNotChecked:count(tools.numericNotChecked)},verification:{package:'generated-relationships-and-byte-roundtrip',visual:'not-verified',officeClient:'not-verified',spreadsheetRecalculation:seen.has('xlsx')?'not-verified':'not-applicable',mathematics:'not-verified'},review:{required:true,reasons}};
 }
