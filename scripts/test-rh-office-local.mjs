@@ -96,7 +96,7 @@ assert.equal(manifest.artifacts.length,3);
 assert.equal(manifest.artifacts[0].sha256,'07'.repeat(32));
 assert.equal(manifest.verification.visual,'not-verified');
 assert.equal(manifest.review.required,true);
-assert.deepEqual(manifest.review.reasons,['office-render-not-verified','office-content-not-verified','ocr-transcription-review','tool-planning-invalid','tool-failed','tool-unresolved']);
+assert.deepEqual(manifest.review.reasons,['office-render-not-verified','office-content-not-verified','office-recalculation-not-verified','ocr-transcription-review','tool-planning-invalid','tool-failed','tool-unresolved']);
 assert.equal(JSON.stringify(manifest).includes('secret'),false);
 await assert.rejects(createOfficeDeliveryManifest([results[0],results[0]],{}, {digest:async()=>new Uint8Array(32)}));
 await assert.rejects(createOfficeDeliveryManifest([{...results[0],evidence:null}]));
