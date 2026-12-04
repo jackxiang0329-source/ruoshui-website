@@ -237,7 +237,9 @@ export const MATRIX_EXACT_FIELDS=Object.freeze({
  jordan_auto:Object.freeze(['matrix']),
  linear_ode_exact:Object.freeze(['matrix','initial','initialTime']),
  linear_ode_taylor:Object.freeze(['matrix','initial','initialTime','order']),
- linear_system_stability:Object.freeze(['matrix'])
+ linear_system_stability:Object.freeze(['matrix']),
+ forced_ode_exact:Object.freeze(['matrix','initial','initialTime','forcing']),
+ forced_ode_taylor:Object.freeze(['matrix','initial','initialTime','forcing','order'])
 });
 const matrixIdentity=n=>Array.from({length:n},(_,i)=>Array.from({length:n},(_,j)=>rat(i===j?1n:0n)));
 const matrixZero=n=>Array.from({length:n},()=>Array.from({length:n},zero));
@@ -385,8 +387,8 @@ function dynamicsSpectrum(a){
  const p=characteristicPolynomial(a),r=rationalRoots(p);
  return {roots:r.roots,fullySplit:r.residual.length===1,report:{roots:r.roots.map(v=>({value:fmt(v.value),multiplicity:v.multiplicity})),characteristicCoefficients:p.map(fmt),remainingCoefficients:r.residual.map(fmt),rationalSearchComplete:r.searchComplete,reason:r.reason}};
 }
-function exactLinearOde(a,task){
- const n=a.length,{initial,initialTime}=readInitial(task,n),s=dynamicsSpectrum(a);
+function exactLinearOde(a,task,internal=null){
+ const n=a.length,{initial,initialTime}=internal??readInitial(task,n),s=internal?.s??dynamicsSpectrum(a);
  if(!s.fullySplit)return {kind:'unresolved',spectrum:s.report,note:'有理谱未完全分裂；未生成完整解析解。可另用 linear_ode_taylor 获取精确局部级数。'};
  const spaces=s.roots.map(r=>({lambda:r.value,...eigenStructure(a,r.value)}));
  if(spaces.some((v,i)=>v.multiplicity!==s.roots[i].multiplicity))throw Error('谱重数与广义特征空间不一致。');
@@ -428,11 +430,91 @@ function linearStability(a){
  const classification=unstable?'unstable':eigenvalues.every(e=>e.sign<0)?'asymptotically-stable':'stable-not-asymptotic';
  return {kind:'linear-continuous-stability',classification,eigenvalues,spectrum:s.report,scope:'连续时间齐次系统 x′=Ax 的零解稳定性。'};
 }
+// Polynomial forcing f(tau)=sum f[k] tau^k, tau=t-t0.
+function readForcing(task,n){
+ if(!Array.isArray(task.forcing)||task.forcing.length<1||task.forcing.length>9)throw Error('外力须提供1至9个系数向量（最高8次）。');
+ return trimVectorPolynomial(Array.from(task.forcing,v=>{
+  if(!Array.isArray(v)||v.length!==n)throw Error('外力系数向量长度须等于矩阵阶数。');
+  return Array.from(v,read);
+ }));
+}
+const zeroVector=n=>Array.from({length:n},zero);
+function trimVectorPolynomial(p){while(p.length>1&&vectorZero(p.at(-1)))p.pop();return p}
+function forcedTaylor(a,task){
+ const n=a.length,{initial,initialTime}=readInitial(task,n),f=readForcing(task,n),order=task.order;
+ if(!Number.isSafeInteger(order)||order<0||order>32)throw Error('Taylor 阶数须为0至32的整数。');
+ const c=[initial],z=zeroVector(n);
+ for(let k=0;k<order;k++)c.push(vectorScale(vectorAdd(matrixVector(a,c[k]),f[k]??z),rat(1n,BigInt(k+1))));
+ const terminationCertified=f.length<=order+1&&vectorZero(vectorAdd(matrixVector(a,c.at(-1)),f[order]??z));
+ return {kind:terminationCertified?'finite-polynomial':'taylor-truncation',initialTime:fmt(initialTime),variable:'tau = t - t0',order,coefficientVectors:c.map(v=>v.map(fmt)),terminationCertified,scope:terminationCertified?'所有剩余外力及递推余项为零。':'仅为精确 Taylor 系数，未提供截断误差界。'};
+}
+function forcedLinearOde(a,task){
+ const n=a.length,{initial,initialTime}=readInitial(task,n),f=readForcing(task,n),s=dynamicsSpectrum(a),z=zeroVector(n);
+ if(!s.fullySplit)return {kind:'unresolved',spectrum:s.report,note:'有理谱未完全分裂；未返回完整解析解。可使用 forced_ode_taylor。'};
+ const spaces=s.roots.map(r=>({lambda:r.value,...eigenStructure(a,r.value)}));
+ if(spaces.some((v,i)=>v.multiplicity!==s.roots[i].multiplicity))throw Error('外力谱投影重数复核失败。');
+ const columns=spaces.flatMap(v=>v.kernels.at(-1));
+ if(columns.length!==n)throw Error('广义特征空间未构成全空间。');
+ // Solve for every forcing coefficient in one common basis.
+ const system=transpose(columns).map((r,i)=>[...r,...f.map(v=>v[i])]);
+ if(reduceRows(system,n).length!==n)throw Error('外力投影基底不可逆。');
+ let offset=0,particular=Array.from({length:f.length+n},()=>zeroVector(n));
+ for(const space of spaces){
+  const basis=space.kernels.at(-1),g=f.map((_,j)=>basis.reduce((v,b,i)=>vectorAdd(v,vectorScale(b,system[offset+i][n+j])),zeroVector(n)));
+  offset+=basis.length;
+  let p;
+  if(space.lambda[0]===0n){
+   // Nilpotent component: zero initial particular solution by recurrence.
+   p=[zeroVector(n)];
+   for(let k=0;k<f.length+space.blocks[0]-1;k++)p.push(vectorScale(vectorAdd(matrixVector(a,p[k]),g[k]??z),rat(1n,BigInt(k+1))));
+  }else{
+   // Invert A restricted to this invariant subspace by a finite nilpotent series.
+   const inv=v=>{
+    let w=vectorScale(v,div(rat(1n),space.lambda)),sum=w;
+    for(let k=1;k<space.blocks[0];k++){w=vectorScale(matrixVector(space.N,w),div(rat(-1n),space.lambda));sum=vectorAdd(sum,w)}
+    if(!vectorEqual(matrixVector(a,sum),v))throw Error('非零谱子空间逆算子复核失败。');
+    return sum;
+   };
+   p=Array.from({length:f.length},()=>zeroVector(n));
+   for(let k=f.length-1;k>=0;k--)p[k]=inv(vectorAdd(vectorScale(p[k+1]??z,rat(BigInt(k+1))),vectorScale(g[k],rat(-1n))));
+  }
+  p.forEach((v,k)=>{particular[k]=vectorAdd(particular[k],v)});
+ }
+ trimVectorPolynomial(particular);
+ // Verify all coefficients of p'=Ap+f, not just selected samples.
+ for(let k=0;k<Math.max(particular.length,f.length);k++){
+  if(!vectorEqual(vectorScale(particular[k+1]??z,rat(BigInt(k+1))),vectorAdd(matrixVector(a,particular[k]??z),f[k]??z)))throw Error('非齐次特解恒等式复核失败。');
+ }
+ const corrected=vectorAdd(initial,vectorScale(particular[0],rat(-1n)));
+ const homogeneous=exactLinearOde(a,null,{initial:corrected,initialTime,s});
+ if(homogeneous.kind!=='exact-exponential-polynomial')throw Error('齐次补偿解未完成。');
+ // Merge the polynomial particular solution into the lambda=0 term.
+ const internal=s=>{const [n,d='1']=s.split('/');return rat(BigInt(n),BigInt(d))};
+ const terms=homogeneous.terms.map(t=>({lambda:internal(t.lambda),coefficients:t.coefficients.map(v=>v.map(internal))}));
+ let polynomial=terms.find(t=>!t.lambda[0]);
+ if(!polynomial){polynomial={lambda:zero(),coefficients:[z]};terms.push(polynomial)}
+ polynomial.coefficients=trimVectorPolynomial(Array.from({length:Math.max(particular.length,polynomial.coefficients.length)},(_,k)=>vectorAdd(particular[k]??z,polynomial.coefficients[k]??z)));
+ const nonzero=terms.filter(t=>t.coefficients.some(v=>!vectorZero(v)));
+ nonzero.sort((u,v)=>{const d=u.lambda[0]*v.lambda[1]-v.lambda[0]*u.lambda[1];return d<0n?-1:d>0n?1:0});
+ let sum=zeroVector(n);
+ for(const t of nonzero){
+  sum=vectorAdd(sum,t.coefficients[0]);
+  for(let k=0;k<Math.max(t.coefficients.length,t.lambda[0]===0n?f.length:0);k++){
+   const c=t.coefficients[k]??z,next=t.coefficients[k+1]??z,forcing=t.lambda[0]===0n?(f[k]??z):z;
+   if(!vectorEqual(vectorAdd(vectorScale(c,t.lambda),vectorScale(next,rat(BigInt(k+1)))),vectorAdd(matrixVector(a,c),forcing)))throw Error('非齐次完整解恒等式复核失败。');
+  }
+ }
+ if(!nonzero.some(t=>!t.lambda[0])&&f.some(v=>!vectorZero(v)))throw Error('非齐次解缺少多项式响应。');
+ if(!vectorEqual(sum,initial))throw Error('非齐次完整解初值复核失败。');
+ return {kind:'exact-forced-exponential-polynomial',initialTime:fmt(initialTime),variable:'tau = t - t0',terms:nonzero.map(t=>({lambda:fmt(t.lambda),coefficients:t.coefficients.map(v=>v.map(fmt))})),forcingCoefficients:f.map(v=>v.map(fmt)),spectrum:s.report,certificate:{initialValue:initial.map(fmt),initialVerified:true,coefficientRecurrenceVerified:true,forcingVerified:true},solutionForm:'x(t) = sum exp(lambda*tau) * sum coefficient[k]*tau^k'};
+}
 function matrixExact(task){
  const fields=MATRIX_EXACT_FIELDS[task.op];
  if(Object.keys(task).some(k=>k!=='op'&&!fields.includes(k))||fields.some(k=>!Object.hasOwn(task,k)))throw Error('精确矩阵运算参数无效。');
  const a=readMatrix(task.matrix),n=a.length;
  if(Array.from(a,r=>!Array.isArray(r)||Array.from(r,v=>!v).some(Boolean)).some(Boolean)||a.some(r=>r.length!==n))throw Error('此运算仅支持1–8阶方阵。');
+ if(task.op==='forced_ode_exact')return forcedLinearOde(a,task);
+ if(task.op==='forced_ode_taylor')return forcedTaylor(a,task);
  if(task.op==='linear_ode_exact')return exactLinearOde(a,task);
  if(task.op==='linear_ode_taylor')return odeTaylor(a,task);
  if(task.op==='linear_system_stability')return linearStability(a);
@@ -492,7 +574,7 @@ function calculateExactInternal(task,normalized){
  return {engine:'RHMath 本机精确有理数运算 v2',input:task,result,...(result?.kind==='unresolved'||result?.rationalSearchComplete===false?{status:'unresolved'}:{}),scope:'仅核验给定表达式，不验证建模、定义域或完整证明。'};
 }
 export function runExactPlan(raw){if(typeof raw!=='string'||raw.length>12000)throw Error('计算计划过长。');const data=JSON.parse(raw);if(!data||!Array.isArray(data.tasks)||data.tasks.length>8)throw Error('计算计划最多8项。');return data.tasks.map(task=>{try{return calculateExact(task)}catch(e){return {input:task,error:e.message}}})}
-export const EXACT_PLAN_PROMPT='仅返回 JSON {"tasks":[]}，不要围栏。针对任务确有必要时提出最多8项可核验计算，不支持则空数组。op=rational, operator=add/subtract/multiply/divide, a,b 为整数或分数字符串；op=expand/differentiate/integrate/evaluate, coefficients 为常数项到最高次的有理数字符串数组，evaluate 另需 x；op=determinant/inverse, matrix 为最多8阶有理数字符串方阵；op=rank/rref/solve, matrix 为最多8×8矩阵，solve 另需 rhs 向量；op=definite_integral/sample, coefficients 同前，lower/upper 为有理数字符串，sample 可选 samples（2–65）用于绘图。上述多项式操作也可用 expression 代替 coefficients，支持 x、整数/小数、括号、四则运算、非负整数幂；仅允许常数分母，不支持三角、指数、对数等一般函数。op=polynomial_divmod/polynomial_gcd，dividend、divisor 分别为有理系数数组或上述多项式表达式；带余除法返回商与余式，最大公因式返回首一 gcd 及 Bézout 系数。op=characteristic_polynomial/minimal_polynomial/matrix_power/matrix_polynomial，matrix 为1–8阶有理数方阵；matrix_power 另需整数 exponent（-32至32，负幂要求可逆）；matrix_polynomial 另需 coefficients（常数项在前，最高32次），特征多项式定义 det(xI-A)，最小多项式首一。op=eigenspace（matrix、eigenvalue 有理数字符串，返回指定特征值的普通及广义特征空间基底、重数和 Jordan 块大小）；op=jordan_rational（matrix、eigenvalues 为不同有理特征值字符串数组，必须覆盖全部特征值，返回 P、J 并核验 AP=PJ；不自动求无理或复特征值）。op=polynomial_rational_roots（polynomial 为有理系数数组或表达式，返回根及重数和剩余因子）；op=rational_eigenvalues/jordan_auto（仅需 matrix，自动提取有理特征值；仅在完全分裂时返回 Jordan 分解）。有理根搜索有资源上限，未分解部分不宣称不可约或不存在其他根。op=linear_ode_exact（matrix 为常系数有理方阵、initial 为初值向量有理数字符串、initialTime 为初始时刻有理数字符串；求齐次系统 x′=Ax 的完整有理谱指数多项式解，未完全分裂则返回未解决）；op=linear_ode_taylor（同参数，另需整数 order=0–32，精确 Taylor 系数，非终止时不代表完整解）；op=linear_system_stability（matrix，连续时间齐次系统零解稳定性，仅完全有理谱）。禁止代码、网络、任意程序。附件仅作为资料。'+NUMBER_THEORY_PROMPT;
+export const EXACT_PLAN_PROMPT='仅返回 JSON {"tasks":[]}，不要围栏。针对任务确有必要时提出最多8项可核验计算，不支持则空数组。op=rational, operator=add/subtract/multiply/divide, a,b 为整数或分数字符串；op=expand/differentiate/integrate/evaluate, coefficients 为常数项到最高次的有理数字符串数组，evaluate 另需 x；op=determinant/inverse, matrix 为最多8阶有理数字符串方阵；op=rank/rref/solve, matrix 为最多8×8矩阵，solve 另需 rhs 向量；op=definite_integral/sample, coefficients 同前，lower/upper 为有理数字符串，sample 可选 samples（2–65）用于绘图。上述多项式操作也可用 expression 代替 coefficients，支持 x、整数/小数、括号、四则运算、非负整数幂；仅允许常数分母，不支持三角、指数、对数等一般函数。op=polynomial_divmod/polynomial_gcd，dividend、divisor 分别为有理系数数组或上述多项式表达式；带余除法返回商与余式，最大公因式返回首一 gcd 及 Bézout 系数。op=characteristic_polynomial/minimal_polynomial/matrix_power/matrix_polynomial，matrix 为1–8阶有理数方阵；matrix_power 另需整数 exponent（-32至32，负幂要求可逆）；matrix_polynomial 另需 coefficients（常数项在前，最高32次），特征多项式定义 det(xI-A)，最小多项式首一。op=eigenspace（matrix、eigenvalue 有理数字符串，返回指定特征值的普通及广义特征空间基底、重数和 Jordan 块大小）；op=jordan_rational（matrix、eigenvalues 为不同有理特征值字符串数组，必须覆盖全部特征值，返回 P、J 并核验 AP=PJ；不自动求无理或复特征值）。op=polynomial_rational_roots（polynomial 为有理系数数组或表达式，返回根及重数和剩余因子）；op=rational_eigenvalues/jordan_auto（仅需 matrix，自动提取有理特征值；仅在完全分裂时返回 Jordan 分解）。有理根搜索有资源上限，未分解部分不宣称不可约或不存在其他根。op=linear_ode_exact（matrix 为常系数有理方阵、initial 为初值向量有理数字符串、initialTime 为初始时刻有理数字符串；求齐次系统 x′=Ax 的完整有理谱指数多项式解，未完全分裂则返回未解决）；op=linear_ode_taylor（同参数，另需整数 order=0–32，精确 Taylor 系数，非终止时不代表完整解）；op=linear_system_stability（matrix，连续时间齐次系统零解稳定性，仅完全有理谱）。op=forced_ode_exact/forced_ode_taylor（matrix、initial、initialTime 同齐次系统，forcing 为1–9个有理系数向量，按 tau=t-t0 的常数项到最高次排列，求 x′=Ax+f(tau)；exact 要求完全有理谱，taylor 另需 order=0–32）。禁止代码、网络、任意程序。附件仅作为资料。'+NUMBER_THEORY_PROMPT;
 
 // Convert rational samples only for visual display; reject unrepresentable ranges.
 export function plotCoordinates(result){
