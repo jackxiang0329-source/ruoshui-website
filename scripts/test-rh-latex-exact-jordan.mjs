@@ -59,3 +59,426 @@ check(report.planning==='completed'&&report.records.length===2&&report.records[1
 const failed=await runUnifiedMath({config:{},prompt:'Jordan 分解',exact:true,request:async()=>JSON.stringify({tasks:[{tool:'exact',task:{op:'jordan_rational',matrix:A,eigenvalues:['2']}},tasks[0]]})});
 check(failed.records[0].status==='failed'&&!Object.hasOwn(failed.records[0],'result')&&failed.records[1].result.geometricMultiplicity===1,'failure isolation');
 console.log('Jordan routing and failure isolation passed.');
+
+// SymPy 1.14.0 exact references: rational elementary similarity transforms
+// of Jordan blocks, seed 1204; jordan_form(), eigenvects() and rank of powers.
+const rationalOracle=[
+ {
+  "matrix": [
+   [
+    "29/40",
+    "1/400"
+   ],
+   [
+    "-49/36",
+    "73/120"
+   ]
+  ],
+  "eigen": [
+   {
+    "value": "2/3",
+    "algebraic": 2,
+    "geometric": 1,
+    "dims": [
+     1,
+     2
+    ]
+   }
+  ],
+  "blocks": [
+   {
+    "value": "2/3",
+    "size": 2
+   }
+  ]
+ },
+ {
+  "matrix": [
+   [
+    "563/750",
+    "49/25",
+    "-371/250"
+   ],
+   [
+    "3/50",
+    "31/15",
+    "-53/50"
+   ],
+   [
+    "21/250",
+    "49/25",
+    "-613/750"
+   ]
+  ],
+  "eigen": [
+   {
+    "value": "2/3",
+    "algebraic": 3,
+    "geometric": 2,
+    "dims": [
+     2,
+     3
+    ]
+   }
+  ],
+  "blocks": [
+   {
+    "value": "2/3",
+    "size": 2
+   },
+   {
+    "value": "2/3",
+    "size": 1
+   }
+  ]
+ },
+ {
+  "matrix": [
+   [
+    "9/5",
+    "524/675",
+    "-233/450",
+    "4/15"
+   ],
+   [
+    "-1/2",
+    "-62/45",
+    "13/15",
+    "1/2"
+   ],
+   [
+    "2/3",
+    "-376/135",
+    "71/45",
+    "4/3"
+   ],
+   [
+    "-31/15",
+    "-124/45",
+    "217/150",
+    "2/3"
+   ]
+  ],
+  "eigen": [
+   {
+    "value": "2/3",
+    "algebraic": 4,
+    "geometric": 2,
+    "dims": [
+     2,
+     4
+    ]
+   }
+  ],
+  "blocks": [
+   {
+    "value": "2/3",
+    "size": 2
+   },
+   {
+    "value": "2/3",
+    "size": 2
+   }
+  ]
+ },
+ {
+  "matrix": [
+   [
+    "17696/16875",
+    "3223/3375",
+    "-20642/84375",
+    "-301/2025",
+    "-14/675"
+   ],
+   [
+    "-4/25",
+    "4/15",
+    "133/125",
+    "-23/75",
+    "4/75"
+   ],
+   [
+    "-152/3375",
+    "-76/675",
+    "7679/16875",
+    "-83/405",
+    "38/135"
+   ],
+   [
+    "-152/1125",
+    "-76/225",
+    "-3571/5625",
+    "7/135",
+    "38/45"
+   ],
+   [
+    "76/1125",
+    "38/225",
+    "3571/11250",
+    "83/270",
+    "11/45"
+   ]
+  ],
+  "eigen": [
+   {
+    "value": "-3/5",
+    "algebraic": 1,
+    "geometric": 1,
+    "dims": [
+     1,
+     1
+    ]
+   },
+   {
+    "value": "2/3",
+    "algebraic": 4,
+    "geometric": 2,
+    "dims": [
+     2,
+     3,
+     4,
+     4
+    ]
+   }
+  ],
+  "blocks": [
+   {
+    "value": "-3/5",
+    "size": 1
+   },
+   {
+    "value": "2/3",
+    "size": 3
+   },
+   {
+    "value": "2/3",
+    "size": 1
+   }
+  ]
+ },
+ {
+  "matrix": [
+   [
+    "4/3",
+    "1",
+    "0",
+    "11/30",
+    "-5/9",
+    "53/225"
+   ],
+   [
+    "-4/9",
+    "-2/5",
+    "1",
+    "7/10",
+    "74/135",
+    "-44/225"
+   ],
+   [
+    "-8/45",
+    "-32/75",
+    "16/15",
+    "239/300",
+    "-1099/1350",
+    "49/250"
+   ],
+   [
+    "0",
+    "0",
+    "0",
+    "1/6",
+    "1",
+    "-1/5"
+   ],
+   [
+    "0",
+    "0",
+    "0",
+    "-1/4",
+    "7/6",
+    "-53/150"
+   ],
+   [
+    "0",
+    "0",
+    "0",
+    "0",
+    "0",
+    "-3/5"
+   ]
+  ],
+  "eigen": [
+   {
+    "value": "-3/5",
+    "algebraic": 1,
+    "geometric": 1,
+    "dims": [
+     1,
+     1
+    ]
+   },
+   {
+    "value": "2/3",
+    "algebraic": 5,
+    "geometric": 2,
+    "dims": [
+     2,
+     4,
+     5,
+     5
+    ]
+   }
+  ],
+  "blocks": [
+   {
+    "value": "-3/5",
+    "size": 1
+   },
+   {
+    "value": "2/3",
+    "size": 3
+   },
+   {
+    "value": "2/3",
+    "size": 2
+   }
+  ]
+ },
+ {
+  "matrix": [
+   [
+    "2/3",
+    "1",
+    "0",
+    "0",
+    "0",
+    "-1/10",
+    "-3/2",
+    "0"
+   ],
+   [
+    "3/2",
+    "13/10",
+    "3/2",
+    "0",
+    "-19/25",
+    "-8/5",
+    "-57/20",
+    "0"
+   ],
+   [
+    "0",
+    "-1",
+    "2/3",
+    "1",
+    "-1/5",
+    "1/10",
+    "3/2",
+    "0"
+   ],
+   [
+    "0",
+    "0",
+    "0",
+    "2/3",
+    "0",
+    "1/5",
+    "0",
+    "0"
+   ],
+   [
+    "0",
+    "0",
+    "0",
+    "0",
+    "2/3",
+    "1",
+    "0",
+    "0"
+   ],
+   [
+    "0",
+    "0",
+    "0",
+    "0",
+    "0",
+    "2/3",
+    "0",
+    "0"
+   ],
+   [
+    "1/3",
+    "19/45",
+    "1/3",
+    "0",
+    "-38/75",
+    "-28/45",
+    "-37/30",
+    "0"
+   ],
+   [
+    "0",
+    "0",
+    "0",
+    "0",
+    "0",
+    "1",
+    "0",
+    "2/3"
+   ]
+  ],
+  "eigen": [
+   {
+    "value": "-3/5",
+    "algebraic": 1,
+    "geometric": 1,
+    "dims": [
+     1,
+     1
+    ]
+   },
+   {
+    "value": "2/3",
+    "algebraic": 7,
+    "geometric": 3,
+    "dims": [
+     3,
+     5,
+     6,
+     7,
+     7
+    ]
+   }
+  ],
+  "blocks": [
+   {
+    "value": "-3/5",
+    "size": 1
+   },
+   {
+    "value": "2/3",
+    "size": 4
+   },
+   {
+    "value": "2/3",
+    "size": 2
+   },
+   {
+    "value": "2/3",
+    "size": 1
+   }
+  ]
+ }
+];
+let oracleChecks=0;
+for(const item of rationalOracle){
+ const result=jordan(item.matrix,item.eigen.map(e=>e.value));
+ const P=asFrac(result.P),J=asFrac(result.J),X=asFrac(item.matrix);
+ eq(result.blocks.map(b=>({value:b.eigenvalue,size:b.size})),item.blocks,'SymPy Jordan blocks');
+ check(matrixEqual(mm(X,P),mm(P,J)),'rational AP=PJ');check(rank(P)===P.length,'rational rank P');oracleChecks+=3;
+ for(const e of item.eigen){
+  const actual=eig(item.matrix,e.value);
+  eq(actual.algebraicMultiplicity,e.algebraic,'SymPy algebraic');eq(actual.geometricMultiplicity,e.geometric,'SymPy geometric');eq(actual.kernelDimensions,e.dims,'SymPy kernel dimensions');oracleChecks+=3;
+ }
+}
+console.log(JSON.stringify({sympyMatrices:rationalOracle.length,oracleChecks}));
