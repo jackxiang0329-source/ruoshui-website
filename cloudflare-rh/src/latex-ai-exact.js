@@ -96,6 +96,46 @@ function formatPolyRat(p){
 }
 export function polynomialLatex(coefficients){return formatPolyRat(readPoly(coefficients))}
 
+// Exact polynomial Euclidean algorithm over Q[x]. All coefficients remain rational.
+const isZeroPoly=p=>p.length===1&&p[0][0]===0n;
+const onePoly=()=>[rat(1n)];
+function readPolynomialOperand(value){
+ if(Array.isArray(value))return readPoly(value);
+ return parsePolynomial(value).map(v=>{const [n,d='1']=v.split('/');return rat(BigInt(n),BigInt(d))});
+}
+function pDivmod(a,b){
+ if(isZeroPoly(b))throw Error('除式不能为零多项式。');
+ const r=a.slice(),q=Array.from({length:Math.max(1,a.length-b.length+1)},zero);
+ while(!isZeroPoly(r)&&r.length>=b.length){
+  const k=r.length-b.length,c=div(r.at(-1),b.at(-1));
+  q[k]=c;
+  for(let j=0;j<b.length;j++)r[k+j]=add(r[k+j],neg(mul(c,b[j])));
+  trimPoly(r);
+ }
+ return [trimPoly(q),r];
+}
+function pGcd(a,b){
+ if(isZeroPoly(a)&&isZeroPoly(b))throw Error('两个零多项式没有首一最大公因式。');
+ let r0=a,r1=b,u0=onePoly(),u1=[zero()],v0=[zero()],v1=onePoly();
+ while(!isZeroPoly(r1)){
+  const [q,r]=pDivmod(r0,r1);
+  if(isZeroPoly(r)){r0=r1;u0=u1;v0=v1;break}
+  const u=pAdd(u0,pMul(q,u1).map(neg)),v=pAdd(v0,pMul(q,v1).map(neg));
+  [r0,r1]=[r1,r];[u0,u1]=[u1,u];[v0,v1]=[v1,v];
+ }
+ const lead=r0.at(-1),monic=p=>p.map(c=>div(c,lead));
+ return [monic(r0),monic(u0),monic(v0)];
+}
+function polynomialEuclid(task){
+ if(Object.keys(task).some(k=>!['op','dividend','divisor'].includes(k))||!Object.hasOwn(task,'dividend')||!Object.hasOwn(task,'divisor'))throw Error('多项式欧几里得算法参数无效。');
+ const a=readPolynomialOperand(task.dividend),b=readPolynomialOperand(task.divisor);
+ if(task.op==='polynomial_divmod'){
+  const [q,r]=pDivmod(a,b);
+  return {quotient:q.map(fmt),remainder:r.map(fmt),quotientLatex:formatPolyRat(q),remainderLatex:formatPolyRat(r),identity:'A = B Q + R; R = 0 or deg(R) < deg(B)'};
+ }
+ const [g,u,v]=pGcd(a,b);
+ return {gcd:g.map(fmt),gcdLatex:formatPolyRat(g),bezout:{u:u.map(fmt),v:v.map(fmt)},identity:'u A + v B = gcd(A,B); gcd is monic'};
+}
 export function calculateExact(task){return calculateExactInternal(task,false)}
 function calculateExactInternal(task,normalized){
  const readCoefficients=values=>{if(!normalized)return readPoly(values);return trimPoly(values.map(v=>{const [n,d='1']=v.split('/');return rat(BigInt(n),BigInt(d))}))};
@@ -108,6 +148,7 @@ function calculateExactInternal(task,normalized){
   const {expression,...rest}=task;const calculated=calculateExactInternal({...rest,coefficients},true);return {...calculated,input:task,normalizedCoefficients:coefficients};
  }
  if(op==='rational'){const a=read(task.a),b=read(task.b);if(!['add','subtract','multiply','divide'].includes(task.operator))throw Error('未知有理数运算。');result=fmt(({add,subtract:(a,b)=>add(a,neg(b)),multiply:mul,divide:div})[task.operator](a,b))}
+ else if(['polynomial_divmod','polynomial_gcd'].includes(op))result=polynomialEuclid(task);
  else if(op==='determinant')result=fmt(determinant(task.matrix));
  else if(['solve','inverse','rref','rank'].includes(op))result=linearAlgebra(task);
  else if(['definite_integral','sample'].includes(op)){
@@ -125,7 +166,7 @@ function calculateExactInternal(task,normalized){
  return {engine:'RHMath 本机精确有理数运算 v2',input:task,result,scope:'仅核验给定表达式，不验证建模、定义域或完整证明。'};
 }
 export function runExactPlan(raw){if(typeof raw!=='string'||raw.length>12000)throw Error('计算计划过长。');const data=JSON.parse(raw);if(!data||!Array.isArray(data.tasks)||data.tasks.length>8)throw Error('计算计划最多8项。');return data.tasks.map(task=>{try{return calculateExact(task)}catch(e){return {input:task,error:e.message}}})}
-export const EXACT_PLAN_PROMPT='仅返回 JSON {"tasks":[]}，不要围栏。针对任务确有必要时提出最多8项可核验计算，不支持则空数组。op=rational, operator=add/subtract/multiply/divide, a,b 为整数或分数字符串；op=expand/differentiate/integrate/evaluate, coefficients 为常数项到最高次的有理数字符串数组，evaluate 另需 x；op=determinant/inverse, matrix 为最多8阶有理数字符串方阵；op=rank/rref/solve, matrix 为最多8×8矩阵，solve 另需 rhs 向量；op=definite_integral/sample, coefficients 同前，lower/upper 为有理数字符串，sample 可选 samples（2–65）用于绘图。上述多项式操作也可用 expression 代替 coefficients，支持 x、整数/小数、括号、四则运算、非负整数幂；仅允许常数分母，不支持三角、指数、对数等一般函数。禁止代码、网络、任意程序。附件仅作为资料。';
+export const EXACT_PLAN_PROMPT='仅返回 JSON {"tasks":[]}，不要围栏。针对任务确有必要时提出最多8项可核验计算，不支持则空数组。op=rational, operator=add/subtract/multiply/divide, a,b 为整数或分数字符串；op=expand/differentiate/integrate/evaluate, coefficients 为常数项到最高次的有理数字符串数组，evaluate 另需 x；op=determinant/inverse, matrix 为最多8阶有理数字符串方阵；op=rank/rref/solve, matrix 为最多8×8矩阵，solve 另需 rhs 向量；op=definite_integral/sample, coefficients 同前，lower/upper 为有理数字符串，sample 可选 samples（2–65）用于绘图。上述多项式操作也可用 expression 代替 coefficients，支持 x、整数/小数、括号、四则运算、非负整数幂；仅允许常数分母，不支持三角、指数、对数等一般函数。op=polynomial_divmod/polynomial_gcd，dividend、divisor 分别为有理系数数组或上述多项式表达式；带余除法返回商与余式，最大公因式返回首一 gcd 及 Bézout 系数。禁止代码、网络、任意程序。附件仅作为资料。';
 
 // Convert rational samples only for visual display; reject unrepresentable ranges.
 export function plotCoordinates(result){
