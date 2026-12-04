@@ -211,3 +211,5 @@ import './test-rh-latex-markov.mjs';
 import './test-rh-latex-ctmc.mjs';
 
 import './test-rh-latex-continuous-probability.mjs';
+
+import './test-rh-latex-inference.mjs';
