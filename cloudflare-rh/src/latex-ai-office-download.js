@@ -22,3 +22,33 @@ export async function prepareOfficeDownload(files,manifest,{target=null,digest,a
  if(target===null)entries['office-delivery.json']=new TextEncoder().encode(report);
  return entries;
 }
+
+// Shared browser controls; keep the manifest lookup live and the download identity fixed.
+export function mountOfficeDownloadControls(root,files,{getManifest,download,zip}){
+ const status=document.createElement('p');status.className='muted';status.setAttribute('role','status');
+ let generation=0;
+ const add=(label,target,kind,name,type)=>{
+  const button=document.createElement('button');button.type='button';button.textContent=label;root.append(button);
+  button.onclick=async()=>{
+   if(button.disabled||!root.isConnected||!root.contains(button))return;
+   const revision=++generation,snapshot=getManifest();
+   const mounted=()=>root.isConnected&&root.contains(button);
+   const current=()=>revision===generation&&mounted()&&getManifest()===snapshot;
+   const assertCurrent=()=>{if(!current())throw Error('成果或质检清单已变化，请重新下载。')};
+   button.disabled=true;status.textContent='正在核对下载文件摘要…';
+   try{
+    const entries=await prepareOfficeDownload(files,snapshot,{target,assertCurrent});
+    assertCurrent();
+    const bytes=kind==='bundle'?zip(entries):entries[name];
+    assertCurrent();
+    download(bytes,name,type);
+    status.textContent='已核对本次下载文件及交付摘要，并请求下载。';
+   }catch(error){if(revision===generation&&mounted())status.textContent='未下载：'+String(error?.message||'文件核验失败。')}
+   finally{if(mounted())button.disabled=false}
+  };
+ };
+ for(const f of files)add('下载 '+f.target.toUpperCase(),f.target,'file',f.name,f.type);
+ add('下载交付质检清单',null,'report','office-delivery.json','application/json');
+ add('下载 Office 成果及质检清单 ZIP',null,'bundle','rhmath-office.zip','application/zip');
+ root.append(status);
+}
