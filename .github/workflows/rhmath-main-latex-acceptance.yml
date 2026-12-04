@@ -158,6 +158,16 @@ jobs:
           version: 10
       - name: Install locked frontend dependencies
         run: pnpm install --frozen-lockfile
+      - name: Install native Office render verification tools
+        timeout-minutes: 10
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libreoffice-writer libreoffice-calc libreoffice-impress python3-venv
+          python3 -m venv "$RUNNER_TEMP/rhmath-office-render"
+          "$RUNNER_TEMP/rhmath-office-render/bin/pip" install --disable-pip-version-check PyMuPDF==1.26.7 Pillow==12.3.0
+      - name: Generate and render RHMath native Office files
+        timeout-minutes: 6
+        run: '"$RUNNER_TEMP/rhmath-office-render/bin/python" scripts/test-rh-office-visual-render.py --native'
       - name: Verify production deployment safety contract
         run: node scripts/test-rh-deploy-workflow.mjs
       - name: Checkout licensed formal-conjecture snapshot
