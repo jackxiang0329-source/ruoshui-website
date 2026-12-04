@@ -66,3 +66,58 @@ for(let i=0;i<80;i++){
  massChecks+=compare(sum(d(a,da),d(b,db)),counts,da*db);sumCases++;
 }
 console.log(JSON.stringify({fixed,binCases,hyperCases,jointCases,sumCases,massChecks,conditionalChecks}));
+
+// Independent repeated Bernoulli convolution at the production size limit.
+test('64次 Bernoulli 与60位概率的精确尾部',()=>{
+ const n=64,den=BigInt('9'.repeat(60)),u=1n,v=den-u;
+ let counts=[1n];for(let i=0;i<n;i++){const next=Array(counts.length+1).fill(0n);counts.forEach((c,k)=>{next[k]+=v*c;next[k+1]+=u*c});counts=next}
+ const r=bin(n,'1/'+den);eq(compare(r,counts,den**64n),65,'all masses');
+});
+test('256总体64次抽样独立 Pascal 三角对照',()=>{
+ const table=[[1n]];for(let i=1;i<=256;i++)table.push(Array.from({length:i+1},(_,k)=>(table[i-1][k-1]??0n)+(table[i-1][k]??0n)));
+ const N=256,K=137,n=64,counts=Array.from({length:n+1},(_,k)=>table[K][k]*table[N-K][n-k]);
+ eq(compare(hyper(N,K,n),counts,table[N][n]),65,'large support');
+});
+test('分数支持集与不同分母的独立和',()=>{
+ const r=sum(dist(['-1/2','2/3'],['1/3','2/3']),dist(['1/2','-2/3'],['1/4','3/4']));
+ eq(r.support.map(t=>t.value),['-7/6','0','7/6'],'sorted rational support');
+ eq(masses(r),['1/4','7/12','1/6'],'merged mass');
+ eq(r.mean,'-7/72','mean');
+});
+test('256项支持上限及超额拒绝',()=>{
+ const d=(n,step)=>dist(Array.from({length:n},(_,i)=>String(i*step)),Array(n).fill('1/'+n));
+ const r=sum(d(16,1),d(16,16));eq(r.support.length,256,'support limit');eq(r.mean,'255/2','mean');
+ rejects(()=>sum(d(17,1),d(16,17)),'overflow');
+});
+test('16乘16独立联合分布及条件归一性',()=>{
+ const x=Array.from({length:16},(_,i)=>String(i)),p=x.map(()=>x.map(()=>'1/256')),r=joint(x,x,p);
+ check(r.independent&&r.covariance==='0','independent');eq(r.yGivenX[15],Array(16).fill('1/16'),'conditionals');eq(r.xMarginal.mean,'15/2','mean');
+});
+import {EXACT_PLAN_PROMPT} from '../cloudflare-rh/src/latex-ai-exact.js';
+import {parseUnifiedPlan,needsMathTools,runUnifiedMath} from '../cloudflare-rh/src/latex-ai-tools.js';
+const d=dist(['0','1'],['1/2','1/2']);
+const tasks=[
+ {tool:'exact',task:{op:'discrete_distribution',...d}},
+ {tool:'exact',task:{op:'binomial_distribution',n:3,p:'1/2'}},
+ {tool:'exact',task:{op:'hypergeometric_distribution',population:5,successes:2,draws:2}},
+ {tool:'exact',task:{op:'independent_sum_distribution',left:d,right:d}},
+ {tool:'exact',task:{op:'joint_distribution',x:['0','1'],y:['0','1'],probabilities:[['1/2','0'],['0','1/2']]}}
+];
+test('五类概率任务授权及用户不计算意图',()=>{
+ for(const {task} of tasks){
+  const raw=JSON.stringify({tasks:[{tool:'exact',task}]});
+  eq(parseUnifiedPlan(raw,{exact:true}),[{tool:'exact',task}],'plan');rejects(()=>parseUnifiedPlan(raw,{}),'disabled');
+  check(EXACT_PLAN_PROMPT.includes(task.op),'prompt');rejects(()=>parseUnifiedPlan(JSON.stringify({tasks:[{tool:'exact',task:{op:task.op}}]}),{exact:true}),'missing');
+  rejects(()=>parseUnifiedPlan(JSON.stringify({tasks:[{tool:'exact',task:{...task,extra:1}}]}),{exact:true}),'extra');
+ }
+ for(const prompt of ['求条件概率','计算二项分布','联合概率分布','covariance','hypergeometric','random variable'])check(needsMathTools(prompt),'intent '+prompt);
+ check(!needsMathTools('不要计算，只排版概率分布'),'opt out');
+});
+let calls=0;
+const report=await runUnifiedMath({config:{},prompt:'计算二项分布、条件概率与独立和',exact:true,request:async({messages})=>{calls++;check(messages[0].content.includes('joint_distribution'),'prompt');return JSON.stringify({tasks})}});
+check(calls===1&&report.planning==='completed'&&report.records.length===5,'dispatch');
+eq(report.records.map(r=>r.result.mean??r.result.covariance),['1/2','3/2','4/5','1','1/4'],'results');
+const bad=await runUnifiedMath({config:{},prompt:'求概率分布',exact:true,request:async()=>JSON.stringify({tasks:[{...tasks[0],task:{...tasks[0].task,probabilities:['1/4','1/4']}},tasks[1]]})});
+check(bad.records[0].status==='failed'&&!Object.hasOwn(bad.records[0],'result'),'invalid probability');
+eq(bad.records[1].result.mean,'3/2','subsequent');
+console.log(JSON.stringify({totalFixed:fixed,largeBinomialSupport:65,largeHypergeometricSupport:65,dispatch:'passed',failureIsolation:'passed'}));
