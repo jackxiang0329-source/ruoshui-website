@@ -156,3 +156,5 @@ import {jointOfficeBundle} from '../cloudflare-rh/src/latex-ai-joint-bundle.js';
 }
 
 import './test-rh-latex-office-statistics-stability.mjs';
+
+import './test-rh-latex-office-statistics-edges.mjs';
