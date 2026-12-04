@@ -650,6 +650,93 @@ function laplaceExact(task){
  if(Object.keys(task).some(k=>k!=='op'&&!fields.includes(k))||fields.some(k=>!Object.hasOwn(task,k)))throw Error('Laplace 参数无效。');
  return task.op==='laplace_exponential_polynomial'?laplaceForward(task):inverseLaplace(task);
 }
+
+// Sparse multivariate polynomials over Q, with bounded degrees and term counts.
+export const MULTIVARIATE_FIELDS=Object.freeze({
+ multivariate_derivatives:Object.freeze(['variables','terms']),
+ multivariate_evaluate:Object.freeze(['variables','terms','point']),
+ multivariate_box_integral:Object.freeze(['variables','terms','lower','upper']),
+ multivariate_quadratic:Object.freeze(['variables','terms'])
+});
+function mvRead(task){
+ const variables=task.variables;
+ if(!Array.isArray(variables)||variables.length<2||variables.length>4||Array.from(variables,v=>typeof v!=='string'||!/^[A-Za-z]$/.test(v)).some(Boolean)||new Set(variables).size!==variables.length)throw Error('须指定2至4个不同的单字母变量。');
+ const n=variables.length;
+ if(!Array.isArray(task.terms)||task.terms.length>64)throw Error('多元多项式最多64个输入单项式。');
+ const map=new Map();
+ for(const t of task.terms){
+  if(!t||typeof t!=='object'||Array.isArray(t)||Object.keys(t).length!==2||!Object.hasOwn(t,'coefficient')||!Object.hasOwn(t,'powers')||!Array.isArray(t.powers)||t.powers.length!==n)throw Error('多元单项式参数无效。');
+  const powers=Array.from(t.powers,p=>{if(!Number.isSafeInteger(p)||p<0||p>12)throw Error('单项式指数须为0至12的整数。');return p});
+  if(powers.reduce((s,p)=>s+p,0)>12)throw Error('多元多项式总次数最高12。');
+  const key=powers.join(','),coefficient=add(map.get(key)?.coefficient??zero(),read(t.coefficient));
+  map.set(key,{coefficient,powers});
+ }
+ const terms=[...map.values()].filter(t=>t.coefficient[0]!==0n);
+ terms.sort((a,b)=>{for(let i=0;i<n;i++)if(a.powers[i]!==b.powers[i])return b.powers[i]-a.powers[i];return 0});
+ return {variables:[...variables],n,terms};
+}
+const mvDiff=(terms,j)=>terms.filter(t=>t.powers[j]>0).map(t=>({coefficient:mul(t.coefficient,rat(BigInt(t.powers[j]))),powers:t.powers.map((p,k)=>p-(k===j?1:0))}));
+const mvWire=terms=>terms.map(t=>({coefficient:fmt(t.coefficient),powers:t.powers.slice()}));
+const mvPow=(v,k)=>rat(v[0]**BigInt(k),v[1]**BigInt(k));
+function mvEval(terms,x){return terms.reduce((s,t)=>add(s,t.powers.reduce((v,p,j)=>mul(v,mvPow(x[j],p)),t.coefficient)),zero())}
+function mvVector(value,n){if(!Array.isArray(value)||value.length!==n)throw Error('坐标维数须与变量个数一致。');return Array.from(value,read)}
+function mvLatex(terms,variables){
+ const parts=[];
+ for(const t of terms){
+  const [n,d]=t.coefficient,m=abs(n),v=t.powers.map((p,i)=>p===0?'':p===1?variables[i]:variables[i]+'^{'+p+'}').join('');
+  const c=v&&m===d?'':d===1n?String(m):'\\frac{'+m+'}{'+d+'}';
+  parts.push((n<0n?'-':parts.length?'+':'')+c+v);
+ }
+ return parts.join('')||'0';
+}
+function mvDerivatives(terms,n){
+ const gradient=Array.from({length:n},(_,i)=>mvDiff(terms,i)),hessian=gradient.map(t=>Array.from({length:n},(_,j)=>mvDiff(t,j)));
+ for(let i=0;i<n;i++)for(let j=0;j<i;j++)if(JSON.stringify(mvWire(hessian[i][j]))!==JSON.stringify(mvWire(hessian[j][i])))throw Error('混合偏导一致性复核失败。');
+ return {gradient,hessian};
+}
+function mvDet(a){
+ if(a.length===1)return a[0][0];
+ return a[0].reduce((v,c,j)=>add(v,mul(j%2?neg(c):c,mvDet(a.slice(1).map(r=>r.filter((_,k)=>k!==j))))),zero());
+}
+function mvQuadratic(p){
+ const {n,terms}=p;
+ if(terms.some(t=>t.powers.reduce((s,k)=>s+k,0)>2))throw Error('二次函数分析只接受总次数不超过2的多项式。');
+ const {gradient,hessian}=mvDerivatives(terms,n),origin=Array.from({length:n},zero),H=hessian.map(r=>r.map(t=>mvEval(t,origin))),g=gradient.map(t=>mvEval(t,origin));
+ let psd=true,nsd=true,pd=true,nd=true;const minors=[];
+ for(let mask=1;mask<(1<<n);mask++){
+  const indices=Array.from({length:n},(_,i)=>i).filter(i=>mask&(1<<i)),d=mvDet(indices.map(i=>indices.map(j=>H[i][j]))),signed=indices.length%2?neg(d):d;
+  psd&&=d[0]>=0n;nsd&&=signed[0]>=0n;pd&&=d[0]>0n;nd&&=signed[0]>0n;
+  minors.push({indices:indices.map(i=>i+1),determinant:fmt(d)});
+ }
+ const definiteness=pd?'positive-definite':nd?'negative-definite':psd&&nsd?'zero':psd?'positive-semidefinite':nsd?'negative-semidefinite':'indefinite';
+ const system=H.map((r,i)=>[...r,neg(g[i])]),pivots=reduceRows(system,n);
+ const base={kind:'exact-quadratic-analysis',variables:p.variables,hessian:H.map(r=>r.map(fmt)),linearGradient:g.map(fmt),definiteness,principalMinors:minors,rank:pivots.length};
+ if(system.some(r=>r.slice(0,n).every(v=>!v[0])&&r[n][0]))return {...base,stationary:{kind:'none'},classification:'no-stationary-point',scope:'定义域为整个实数空间；无驻点，因此没有全局极值。'};
+ const particular=origin.slice();pivots.forEach((c,i)=>{particular[c]=system[i][n]});
+ const basis=kernelBasis(H);
+ if(gradient.some(t=>mvEval(t,particular)[0]!==0n)||basis.length!==n-pivots.length)throw Error('二次函数驻点证书复核失败。');
+ const classification=definiteness==='zero'?'constant':psd?'global-minimum':nsd?'global-maximum':'saddle';
+ return {...base,stationary:{kind:basis.length?'affine':'unique',particular:particular.map(fmt),nullspaceBasis:basis.map(v=>v.map(fmt)),value:fmt(mvEval(terms,particular))},classification,certificate:{stationarityVerified:true,principalMinorCriterion:true},scope:'定义域为整个实数空间；驻点集合为 particular 加 nullspaceBasis 的任意实线性组合。'};
+}
+function mvExact(task){
+ const fields=MULTIVARIATE_FIELDS[task.op];
+ if(Object.keys(task).some(k=>k!=='op'&&!fields.includes(k))||fields.some(k=>!Object.hasOwn(task,k)))throw Error('多元运算参数无效。');
+ const p=mvRead(task),{variables,n,terms}=p;
+ if(task.op==='multivariate_quadratic')return mvQuadratic(p);
+ if(task.op==='multivariate_box_integral'){
+  const lower=mvVector(task.lower,n),upper=mvVector(task.upper,n);
+  if(lower.some((v,i)=>v[0]*upper[i][1]>upper[i][0]*v[1]))throw Error('每维积分下限不得高于上限。');
+  const value=terms.reduce((s,t)=>add(s,t.powers.reduce((v,k,i)=>mul(v,div(add(mvPow(upper[i],k+1),neg(mvPow(lower[i],k+1))),rat(BigInt(k+1)))),t.coefficient)),zero());
+  return {kind:'exact-box-integral',variables,lower:lower.map(fmt),upper:upper.map(fmt),value:fmt(value),scope:'仅为轴对齐长方体上的精确多项式重积分。'};
+ }
+ const {gradient,hessian}=mvDerivatives(terms,n);
+ if(task.op==='multivariate_evaluate'){
+  const point=mvVector(task.point,n);
+  return {kind:'exact-multivariate-evaluation',variables,point:point.map(fmt),value:fmt(mvEval(terms,point)),gradient:gradient.map(t=>fmt(mvEval(t,point))),hessian:hessian.map(r=>r.map(t=>fmt(mvEval(t,point))))};
+ }
+ return {kind:'exact-multivariate-derivatives',variables,terms:mvWire(terms),latex:mvLatex(terms,variables),gradient:gradient.map(mvWire),gradientLatex:gradient.map(t=>mvLatex(t,variables)),hessian:hessian.map(r=>r.map(mvWire)),hessianLatex:hessian.map(r=>r.map(t=>mvLatex(t,variables))),certificate:{mixedPartialsVerified:true}};
+}
+
 export function calculateExact(task){return calculateExactInternal(task,false)}
 function calculateExactInternal(task,normalized){
  const readCoefficients=values=>{if(!normalized)return readPoly(values);return trimPoly(values.map(v=>{const [n,d='1']=v.split('/');return rat(BigInt(n),BigInt(d))}))};
@@ -663,6 +750,7 @@ function calculateExactInternal(task,normalized){
   const {expression,...rest}=task;const calculated=calculateExactInternal({...rest,coefficients},true);return {...calculated,input:task,normalizedCoefficients:coefficients};
  }
  if(op==='rational'){const a=read(task.a),b=read(task.b);if(!['add','subtract','multiply','divide'].includes(task.operator))throw Error('未知有理数运算。');result=fmt(({add,subtract:(a,b)=>add(a,neg(b)),multiply:mul,divide:div})[task.operator](a,b))}
+ else if(Object.hasOwn(MULTIVARIATE_FIELDS,op))result=mvExact(task);
  else if(Object.hasOwn(LAPLACE_FIELDS,op))result=laplaceExact(task);
  else if(op==='polynomial_rational_roots'){
   if(Object.keys(task).some(k=>!['op','polynomial'].includes(k))||!Object.hasOwn(task,'polynomial'))throw Error('有理根运算参数无效。');
@@ -687,7 +775,7 @@ function calculateExactInternal(task,normalized){
  return {engine:'RHMath 本机精确有理数运算 v2',input:task,result,...(result?.kind==='unresolved'||result?.rationalSearchComplete===false?{status:'unresolved'}:{}),scope:'仅核验给定表达式，不验证建模、定义域或完整证明。'};
 }
 export function runExactPlan(raw){if(typeof raw!=='string'||raw.length>12000)throw Error('计算计划过长。');const data=JSON.parse(raw);if(!data||!Array.isArray(data.tasks)||data.tasks.length>8)throw Error('计算计划最多8项。');return data.tasks.map(task=>{try{return calculateExact(task)}catch(e){return {input:task,error:e.message}}})}
-export const EXACT_PLAN_PROMPT='仅返回 JSON {"tasks":[]}，不要围栏。针对任务确有必要时提出最多8项可核验计算，不支持则空数组。op=rational, operator=add/subtract/multiply/divide, a,b 为整数或分数字符串；op=expand/differentiate/integrate/evaluate, coefficients 为常数项到最高次的有理数字符串数组，evaluate 另需 x；op=determinant/inverse, matrix 为最多8阶有理数字符串方阵；op=rank/rref/solve, matrix 为最多8×8矩阵，solve 另需 rhs 向量；op=definite_integral/sample, coefficients 同前，lower/upper 为有理数字符串，sample 可选 samples（2–65）用于绘图。上述多项式操作也可用 expression 代替 coefficients，支持 x、整数/小数、括号、四则运算、非负整数幂；仅允许常数分母，不支持三角、指数、对数等一般函数。op=polynomial_divmod/polynomial_gcd，dividend、divisor 分别为有理系数数组或上述多项式表达式；带余除法返回商与余式，最大公因式返回首一 gcd 及 Bézout 系数。op=characteristic_polynomial/minimal_polynomial/matrix_power/matrix_polynomial，matrix 为1–8阶有理数方阵；matrix_power 另需整数 exponent（-32至32，负幂要求可逆）；matrix_polynomial 另需 coefficients（常数项在前，最高32次），特征多项式定义 det(xI-A)，最小多项式首一。op=eigenspace（matrix、eigenvalue 有理数字符串，返回指定特征值的普通及广义特征空间基底、重数和 Jordan 块大小）；op=jordan_rational（matrix、eigenvalues 为不同有理特征值字符串数组，必须覆盖全部特征值，返回 P、J 并核验 AP=PJ；不自动求无理或复特征值）。op=polynomial_rational_roots（polynomial 为有理系数数组或表达式，返回根及重数和剩余因子）；op=rational_eigenvalues/jordan_auto（仅需 matrix，自动提取有理特征值；仅在完全分裂时返回 Jordan 分解）。有理根搜索有资源上限，未分解部分不宣称不可约或不存在其他根。op=linear_ode_exact（matrix 为常系数有理方阵、initial 为初值向量有理数字符串、initialTime 为初始时刻有理数字符串；求齐次系统 x′=Ax 的完整有理谱指数多项式解，未完全分裂则返回未解决）；op=linear_ode_taylor（同参数，另需整数 order=0–32，精确 Taylor 系数，非终止时不代表完整解）；op=linear_system_stability（matrix，连续时间齐次系统零解稳定性，仅完全有理谱）。op=forced_ode_exact/forced_ode_taylor（matrix、initial、initialTime 同齐次系统，forcing 为1–9个有理系数向量，按 tau=t-t0 的常数项到最高次排列，求 x′=Ax+f(tau)；exact 要求完全有理谱，taylor 另需 order=0–32）。op=matrix_exponential_quadratic（matrix，最小多项式不超过二次时返回实数时间三角/双曲/多项式矩阵指数，可乘初值求齐次解）；op=matrix_exponential_taylor（matrix、time 有理数字符串、order 整数0–32，返回精确截断矩阵和可用的严格无穷范数误差界；errorBound=null 表示未建立误差界）。op=laplace_exponential_polynomial（terms 最多8组 {lambda,coefficients}，lambda 为有理字符串，coefficients 为按 t 升幂的有理数组；总极点重数至16；单边变换）；op=inverse_laplace_rational（numerator、denominator 按 s 升幂的有理字符串数组，最高16次；约分后真分式且极点完全有理时返回精确指数多项式和收敛域，其他返回未解决）。禁止代码、网络、任意程序。附件仅作为资料。'+NUMBER_THEORY_PROMPT;
+export const EXACT_PLAN_PROMPT='仅返回 JSON {"tasks":[]}，不要围栏。针对任务确有必要时提出最多8项可核验计算，不支持则空数组。op=rational, operator=add/subtract/multiply/divide, a,b 为整数或分数字符串；op=expand/differentiate/integrate/evaluate, coefficients 为常数项到最高次的有理数字符串数组，evaluate 另需 x；op=determinant/inverse, matrix 为最多8阶有理数字符串方阵；op=rank/rref/solve, matrix 为最多8×8矩阵，solve 另需 rhs 向量；op=definite_integral/sample, coefficients 同前，lower/upper 为有理数字符串，sample 可选 samples（2–65）用于绘图。上述多项式操作也可用 expression 代替 coefficients，支持 x、整数/小数、括号、四则运算、非负整数幂；仅允许常数分母，不支持三角、指数、对数等一般函数。op=polynomial_divmod/polynomial_gcd，dividend、divisor 分别为有理系数数组或上述多项式表达式；带余除法返回商与余式，最大公因式返回首一 gcd 及 Bézout 系数。op=characteristic_polynomial/minimal_polynomial/matrix_power/matrix_polynomial，matrix 为1–8阶有理数方阵；matrix_power 另需整数 exponent（-32至32，负幂要求可逆）；matrix_polynomial 另需 coefficients（常数项在前，最高32次），特征多项式定义 det(xI-A)，最小多项式首一。op=eigenspace（matrix、eigenvalue 有理数字符串，返回指定特征值的普通及广义特征空间基底、重数和 Jordan 块大小）；op=jordan_rational（matrix、eigenvalues 为不同有理特征值字符串数组，必须覆盖全部特征值，返回 P、J 并核验 AP=PJ；不自动求无理或复特征值）。op=polynomial_rational_roots（polynomial 为有理系数数组或表达式，返回根及重数和剩余因子）；op=rational_eigenvalues/jordan_auto（仅需 matrix，自动提取有理特征值；仅在完全分裂时返回 Jordan 分解）。有理根搜索有资源上限，未分解部分不宣称不可约或不存在其他根。op=linear_ode_exact（matrix 为常系数有理方阵、initial 为初值向量有理数字符串、initialTime 为初始时刻有理数字符串；求齐次系统 x′=Ax 的完整有理谱指数多项式解，未完全分裂则返回未解决）；op=linear_ode_taylor（同参数，另需整数 order=0–32，精确 Taylor 系数，非终止时不代表完整解）；op=linear_system_stability（matrix，连续时间齐次系统零解稳定性，仅完全有理谱）。op=forced_ode_exact/forced_ode_taylor（matrix、initial、initialTime 同齐次系统，forcing 为1–9个有理系数向量，按 tau=t-t0 的常数项到最高次排列，求 x′=Ax+f(tau)；exact 要求完全有理谱，taylor 另需 order=0–32）。op=matrix_exponential_quadratic（matrix，最小多项式不超过二次时返回实数时间三角/双曲/多项式矩阵指数，可乘初值求齐次解）；op=matrix_exponential_taylor（matrix、time 有理数字符串、order 整数0–32，返回精确截断矩阵和可用的严格无穷范数误差界；errorBound=null 表示未建立误差界）。op=laplace_exponential_polynomial（terms 最多8组 {lambda,coefficients}，lambda 为有理字符串，coefficients 为按 t 升幂的有理数组；总极点重数至16；单边变换）；op=inverse_laplace_rational（numerator、denominator 按 s 升幂的有理字符串数组，最高16次；约分后真分式且极点完全有理时返回精确指数多项式和收敛域，其他返回未解决）。op=multivariate_derivatives/multivariate_evaluate/multivariate_box_integral/multivariate_quadratic；variables 为2–4个不同的单个英文字母，terms 最多64个 {coefficient,powers}，coefficient 为有理数字符串，powers 为与变量对应的非负整数指数数组，总次数至12。derivatives 返回符号梯度和 Hessian；evaluate 另需 point 有理坐标数组；box_integral 另需 lower、upper 有理坐标数组，逐维下限不大于上限；quadratic 限总次数至2，分析整个实数空间上的驻点、Hessian 定性及全局极值。禁止代码、网络、任意程序。附件仅作为资料。'+NUMBER_THEORY_PROMPT;
 
 // Convert rational samples only for visual display; reject unrepresentable ranges.
 export function plotCoordinates(result){
