@@ -83,3 +83,30 @@ test('有限覆盖率变化的真实边缘改善仍可导入',()=>{
  const trial={accepted:true,reason:'edge-risk-reduced',after:baseline([after]),candidateIdentity:{target:'pptx',bytes:2345,sha256:'b'.repeat(64)}};
  assert.equal(receipt([before],trial).trial.accepted,true);
 });
+
+// A report is bound to one unique current artifact, even in multi-format delivery.
+const three={...manifest,generation:'browser',artifacts:[{target:'docx',bytes:10,sha256:'d'.repeat(64),path:'document.docx'},{target:'xlsx',bytes:20,sha256:'e'.repeat(64),path:'document.xlsx'},{...source,path:'document.pptx'}],verification:{visual:'not-verified',spreadsheetRecalculation:'not-verified'},review:{required:true,reasons:['office-render-not-verified','office-recalculation-not-verified']}};
+const makeReport=(s,m=three)=>importOfficeVisualReceipt(JSON.stringify({schema:'rhmath-office-visual-v1',source:s,baseline:baseline([safe]),trial:{accepted:false,reason:'not-attempted'}}),m);
+const currentReceipt=makeReport(source);
+test('重复同格式摘要不能绑定视觉报告',()=>assert.throws(()=>makeReport(source,{...three,artifacts:[source,source]})));
+test('不同摘要的同格式成果也不得产生歧义',()=>assert.throws(()=>makeReport(source,{...three,artifacts:[source,{...source,sha256:'b'.repeat(64)}]})));
+test('与文件类型不一致的交付路径拒绝视觉报告',()=>assert.throws(()=>makeReport(source,{...three,artifacts:[{...source,path:'document.docx'}]})));
+test('其他格式的无效身份不得进入当前视觉清单',()=>assert.throws(()=>makeReport(source,{...three,artifacts:[source,{target:'docx',bytes:0,sha256:'d'.repeat(64)}]})));
+test('重复格式清单不得通过已导入报告绕过绑定检查',()=>assert.throws(()=>officeManifestWithReceipt({...three,artifacts:[source,source]},currentReceipt)));
+test('其他文件的过期视觉报告不得随当前报告写入',()=>{
+ const old=makeReport(three.artifacts[0]);
+ assert.throws(()=>officeManifestWithReceipt({...three,visualReports:[{...old,source:{...old.source,sha256:'f'.repeat(64)}}]},currentReceipt));
+});
+test('已有重复视觉报告不得继续合并',()=>{
+ const old=makeReport(three.artifacts[0]);
+ assert.throws(()=>officeManifestWithReceipt({...three,visualReports:[old,old]},currentReceipt));
+});
+test('三格式报告累计合并并保留所有复核原因和文件身份',()=>{
+ const original=JSON.stringify(three);
+ let m=three;
+ for(const a of three.artifacts)m=officeManifestWithReceipt(m,makeReport(a,m));
+ assert.deepEqual(m.visualReports.map(r=>r.source.target),['docx','xlsx','pptx']);
+ assert.deepEqual(m.artifacts,three.artifacts);assert.deepEqual(m.review,three.review);assert.deepEqual(m.verification,three.verification);
+ m=officeManifestWithReceipt(m,currentReceipt);assert.equal(m.visualReports.length,3);
+ assert.equal(JSON.stringify(three),original);
+});
