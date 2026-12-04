@@ -32,5 +32,5 @@ try{
  const alias=root+'-link';await symlink(root,alias,'dir');
  try{await assert.rejects(verifyLatexDist(alias),/Expected asset directory/)}finally{await rm(alias)}
  assert.equal((await verifyLatexDist(root)).files,19);
- console.log('16 static release gate regression checks passed (synthetic assets, not WASM).');
+ console.log('17 static release gate regression checks passed (synthetic assets, not WASM).');
 }finally{await rm(root,{recursive:true,force:true})}
