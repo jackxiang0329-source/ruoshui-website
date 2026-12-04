@@ -174,3 +174,5 @@ import './test-rh-latex-office-relationship-types.mjs';
 import './test-rh-latex-office-download.mjs';
 
 import './test-rh-latex-joint-download-snapshot.mjs';
+
+import './test-rh-latex-office-download-controls.mjs';
