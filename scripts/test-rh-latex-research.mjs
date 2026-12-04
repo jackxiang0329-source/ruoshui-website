@@ -5,8 +5,8 @@ import {parseResearchCSV,computeResearch,balanceReaction} from '../cloudflare-rh
 import {RESEARCH_PRESETS,makeResearchTask,researchSummary,buildResearchPlot,createResearchRecord,verifyResearchRecord} from '../cloudflare-rh/src/latex-research-console.js';
 import {executeResearchWorkerMessage} from '../cloudflare-rh/src/latex-research-worker.js';
 const csv="time,x,y,group,binary,event,sample,before,after,followup,item1,item2,item3,methodA,methodB,score,condition,targetCt,referenceCt,factorA,factorB,response\n1,1,2.2,A,0,1,S1,3,4,5,1,2,3,2.1,2.2,.1,control,25,20,A,X,1\n2,2,4.1,A,1,0,S2,4,5,6,2,3,4,3.9,4.1,.8,control,26,20,A,X,2\n3,3,5.8,A,0,1,S3,5,6,7,3,4,5,5.7,5.8,.2,control,27,20,A,Y,4\n4,4,8.2,B,1,1,S4,4,3,2,4,5,6,8.0,8.2,.9,treatment,22,20,A,Y,5\n5,5,10.1,B,1,0,S5,5,4,3,5,6,7,10,10.1,.7,treatment,23,20,B,X,6\n6,6,11.9,B,0,1,S6,6,5,4,6,7,8,11.8,11.9,.6,treatment,24,20,B,X,7\n7,7,14.1,B,1,1,S7,7,6,5,7,8,9,14,14.1,.95,treatment,24.5,20,B,Y,9\n8,8,16.2,B,0,1,S8,8,7,6,8,9,10,16,16.2,.3,control,28,20,B,Y,10",base={csv,delimiter:','},near=(a,b,t=1e-9)=>assert.ok(Math.abs(a-b)<=t,`${a} != ${b}`);
-test('科研目录71项真实计算，CSV引号、缺失值及边界',()=>{
- assert.equal(RESEARCH_PRESETS.length,71);
+test('科研目录84项真实计算，CSV引号、缺失值及边界',()=>{
+ assert.equal(RESEARCH_PRESETS.length,84);
  for(const p of RESEARCH_PRESETS){const fields=Object.fromEntries(Object.entries(p.params).map(([k,v])=>[k,typeof v==='object'?JSON.stringify(v):String(v)])),task=makeResearchTask(p,fields,csv,','),r=executeResearchWorkerMessage({id:1,task});assert.equal(r.ok,true,p.title+': '+r.error);assert.ok(r.result.scope);assert.ok(Array.isArray(researchSummary(r.result)))}
  assert.deepEqual(parseResearchCSV('a,b\r\n"hello, world","a""b"\r\n').rows,[['hello, world','a"b']]);
  for(const s of ['a,a\n1,2','a,b\n1','a,b\n"unclosed,1','a,b\n"x"y,2'])assert.throws(()=>parseResearchCSV(s));
@@ -125,4 +125,24 @@ test('跨学科物理仿真、频谱、生物、生态与机器学习',()=>{
  near(run({op:'linear_regression_cv',csv:'x,y\n1,2\n2,4\n3,6\n4,8\n5,10\n6,12',delimiter:',',predictor:'x',response:'y',folds:3,seed:123}).rmse,0);
  const task={"op":"binary_neural_network","features":[[-9.5,-1],[-8.5,0],[-7.5,1],[-6.5,-1],[-5.5,0],[-4.5,1],[-3.5,-1],[-2.5,0],[-1.5,1],[-0.5,-1],[0.5,0],[1.5,1],[2.5,-1],[3.5,0],[4.5,1],[5.5,-1],[6.5,0],[7.5,1],[8.5,-1],[9.5,0]],"labels":[0,0,0,0,0,0,0,0,0,0,1,1,1,1,1,1,1,1,1,1],"hidden":4,"epochs":100,"learningRate":0.05,"seed":2026};const ml=run(task);assert.ok(ml.trainingLoss<ml.initialLoss);assert.deepEqual(run(task),ml);assert.equal(ml.trainSize+ml.testSize,20);
  assert.equal(run({op:'ris_bibliography_import',ris:'TY  - JOUR\nDO  - 10.1234/example\nER  -\nTY  - JOUR\nDO  - https://doi.org/10.1234/EXAMPLE\nER  -'}).duplicateRecords.length,1);
+});
+
+import {computeResearchApplied} from '../cloudflare-rh/src/latex-research-applied.js';
+test('跨学科应用科研与有界流水线',()=>{
+ const run=computeResearchApplied;
+ near(run({op:'ndvi_raster',red:[[.2,0]],nearInfrared:[[.6,0]]}).grid[0][0],.5);assert.equal(run({op:'ndvi_raster',red:[[.2,0]],nearInfrared:[[.6,0]]}).grid[0][1],null);
+ near(run({op:'moran_spatial_autocorrelation',values:[1,2,3],weights:[[0,1,0],[1,0,1],[0,1,0]]}).moranI,0);
+ near(run({op:'gini_lorenz',values:[1,1,1]}).gini,0);near(run({op:'gini_lorenz',values:[0,0,3]}).gini,2/3);
+ near(run({op:'difference_in_differences',treatedBefore:[1,2],treatedAfter:[4,5],controlBefore:[1,2],controlAfter:[2,3]}).estimate,2);
+ near(run({op:'cohen_kappa',ratingsA:['a','b'],ratingsB:['a','b']}).kappa,1);
+ near(run({op:'cohort_risk_comparison',exposedEvents:30,exposedTotal:100,controlEvents:15,controlTotal:100}).riskRatio,2);
+ near(run({op:'stress_strain_modulus',strain:[0,.001,.002],stress:[0,100,200],elasticPoints:3}).elasticModulus,100000,1e-6);
+ near(run({op:'weibull_reliability',shape:2,scale:100,times:[0,100]}).survival[1],Math.exp(-1));
+ near(run({op:'time_weighted_mean',times:[0,1,3],values:[0,1,3]}).mean,1.5);
+ const im=run({op:'raster_image_metrics',reference:[[1,2]],candidate:[[1,2]],peak:255});near(im.globalSSIM,1);assert.equal(im.psnr,null);
+ const cpm=run({op:'rna_cpm_normalization',geneIds:['a','b'],counts:[[1,3],[3,1]]});near(cpm.cpm[0][0],250000);near(cpm.cpm[1][0]+cpm.cpm[0][0],1e6);
+ near(run({op:'life_cycle_inventory',activities:[2,3],emissionFactors:[4,5]}).total,23);
+ const r=executeResearchWorkerMessage({id:1,task:{"op":"research_pipeline","tasks":[{"op":"data_clean","csv":"x,y\n1,2\n1,2\n2,4\n3,6","delimiter":",","columns":["x","y"],"dropMissing":true,"dropDuplicates":true},{"op":"describe","usePreviousCSV":true,"columns":["x","y"]}]}});assert.equal(r.ok,true);assert.equal(r.result.completedSteps,2);near(r.result.steps[1].result.columns[0].mean,2);
+ const fail=executeResearchWorkerMessage({id:2,task:{op:'research_pipeline',tasks:[{op:'describe',usePreviousCSV:true,columns:['x']},{op:'unit_conversion',value:1,from:'atm',to:'kPa'}]}});assert.equal(fail.result.failedStep,1);assert.equal(fail.result.steps.length,1);
+ assert.equal(executeResearchWorkerMessage({id:3,task:{op:'research_pipeline',tasks:[{op:'research_pipeline',tasks:[]}]}}).result.failedStep,1);
 });

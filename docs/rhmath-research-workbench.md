@@ -1,8 +1,8 @@
-# RHMath 综合科研工作台 · research-1.5.0
+# RHMath 综合科研工作台 · research-1.6.0
 
 本模块为浏览器本机 Worker 执行的科研计算工具集。它与专业数学计算引擎并列，不以 Office 文档作为核心交付。科研输入默认在本机处理，不要求模型 API；本地计算不意味着结论自动正确，也不代表已覆盖所有学科的专业软件。
 
-- 当前科研工具目录：**71 项**
+- 当前科研工具目录：**84 项**
 - 数学计算入口：沿用既有 RHMath 专业数学引擎
 - 数据导入：CSV / TSV，单文件最多 1 MB；表头唯一，最多 10,000 行、64 列
 - 结果输出：摘要、完整 JSON、适用范围、可用科研图表与 SVG 导出
@@ -177,3 +177,21 @@
 - 文献管理：RIS 文献导入与 DOI 去重（`ris_bibliography_import`）
 
 仿真为有界有限差分和 RK4，不是完整有限元/CFD；神经网络为小型本地二分类模型，不是 GPU 深度学习平台；RIS/FASTA 为本地基础解析。所有边界、稳定性与误差限制见各计算结果。
+
+## 1.6.0 应用科学与科研自动化
+
+- 遥感与地球科学：NDVI 栅格指数（`ndvi_raster`）
+- 空间统计：全局 Moran I（`moran_spatial_autocorrelation`）
+- 经济与社会科学：Gini 与 Lorenz 曲线（`gini_lorenz`）
+- 计量经济学：两组两期双重差分（`difference_in_differences`）
+- 量表与方法学：Cohen κ 评分者一致性（`cohen_kappa`）
+- 医学研究统计：队列风险比与风险差（`cohort_risk_comparison`）
+- 材料科学：应力–应变弹性模量（`stress_strain_modulus`）
+- 可靠性工程：Weibull 可靠度曲线（`weibull_reliability`）
+- 环境科学：不规则采样时间加权平均（`time_weighted_mean`）
+- 图像科学：灰度矩阵 MSE / PSNR / SSIM（`raster_image_metrics`）
+- 生物信息：RNA 计数 CPM 归一化（`rna_cpm_normalization`）
+- 环境科学：生命周期清单分项负荷（`life_cycle_inventory`）
+- 科研自动化：有界多任务科研流水线（`research_pipeline`）
+
+流水线支持 1–8 个登记任务，按序执行，显式继承上一结果 CSV，遇失败停止；不执行任意代码。NDVI/影像质量是矩阵级分析，不是完整 GIS 或医学影像软件；DID 只给点估计，RNA CPM 不等于完整组学；其余专业限制见结果。
