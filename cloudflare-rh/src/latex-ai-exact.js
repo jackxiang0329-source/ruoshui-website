@@ -965,6 +965,110 @@ function signalExact(task){
  }
 }
 
+
+// Bounded finite probability spaces over Q. No silently normalized weights.
+export const PROBABILITY_FIELDS=Object.freeze({
+ discrete_distribution:Object.freeze(['values','probabilities']),
+ binomial_distribution:Object.freeze(['n','p']),
+ hypergeometric_distribution:Object.freeze(['population','successes','draws']),
+ independent_sum_distribution:Object.freeze(['left','right']),
+ joint_distribution:Object.freeze(['x','y','probabilities'])
+});
+const probOne=()=>rat(1n);
+const probSum=values=>values.reduce(add,zero());
+const probCompare=(a,b)=>{const d=a[0]*b[1]-b[0]*a[1];return d<0n?-1:d>0n?1:0};
+const probEqual=(a,b)=>probCompare(a,b)===0;
+function probRead(v){const p=read(v);if(p[0]<0n||p[0]>p[1])throw Error('概率须在0与1之间。');return p}
+function probInt(v,min,max){if(!Number.isSafeInteger(v)||v<min||v>max)throw Error('整数参数超出概率模型范围。');return v}
+function probReadValues(v,max){if(!Array.isArray(v)||!v.length||v.length>max)throw Error('离散支持集长度超限。');return Array.from(v,read)}
+function probReadMass(v,n){if(!Array.isArray(v)||v.length!==n)throw Error('概率数量须与支持集一致。');return Array.from(v,probRead)}
+function probUnit(ps){if(!probEqual(probSum(ps),probOne()))throw Error('概率总和必须精确等于1，不自动归一化。')}
+function probAggregate(rows,max=256){
+ const map=new Map();
+ for(const [x,p] of rows){
+  if(!p[0])continue;
+  const key=fmt(x);map.set(key,[x,add(map.get(key)?.[1]??zero(),p)]);
+  if(map.size>max)throw Error('合并后的支持集超过资源上限。');
+ }
+ return [...map.values()].sort((a,b)=>probCompare(a[0],b[0]));
+}
+function probReadDistribution(obj,max=64){
+ if(!obj||typeof obj!=='object'||Array.isArray(obj)||Object.keys(obj).length!==2||!Object.hasOwn(obj,'values')||!Object.hasOwn(obj,'probabilities'))throw Error('分布须提供 values、probabilities。');
+ const x=probReadValues(obj.values,max),p=probReadMass(obj.probabilities,x.length);
+ probUnit(p);return probAggregate(x.map((v,i)=>[v,p[i]]));
+}
+function probReport(rows){
+ probUnit(rows.map(r=>r[1]));
+ const mean=probSum(rows.map(([x,p])=>mul(x,p))),secondMoment=probSum(rows.map(([x,p])=>mul(mul(x,x),p)));
+ const variance=probSum(rows.map(([x,p])=>{const d=add(x,neg(mean));return mul(mul(d,d),p)}));
+ if(!probEqual(variance,add(secondMoment,neg(mul(mean,mean))))||variance[0]<0n)throw Error('方差恒等式复核失败。');
+ let cdf=zero();
+ const support=rows.map(([x,p])=>{cdf=add(cdf,p);return {value:fmt(x),probability:fmt(p),cdf:fmt(cdf)}});
+ return {kind:'exact-finite-distribution',support,mean:fmt(mean),variance:fmt(variance),secondMoment:fmt(secondMoment),certificate:{unitMassVerified:true,varianceIdentityVerified:true},scope:'有限离散概率分布；CDF 为 P(X<=x)，相同取值合并，零质量项省略。'};
+}
+function probChoose(n,k){
+ if(k<0||k>n)return 0n;
+ k=Math.min(k,n-k);let r=1n;
+ for(let j=1;j<=k;j++)r=r*BigInt(n-j+1)/BigInt(j);
+ return r;
+}
+function probPow(p,k){return rat(p[0]**BigInt(k),p[1]**BigInt(k))}
+function binomialExact(task){
+ const n=probInt(task.n,0,64),p=probRead(task.p),q=add(probOne(),neg(p)),rows=[];
+ for(let k=0;k<=n;k++)rows.push([rat(BigInt(k)),mul(rat(probChoose(n,k)),mul(probPow(p,k),probPow(q,n-k)))]);
+ const result=probReport(probAggregate(rows));
+ if(result.mean!==fmt(mul(rat(BigInt(n)),p))||result.variance!==fmt(mul(rat(BigInt(n)),mul(p,q))))throw Error('二项分布矩公式复核失败。');
+ return {...result,model:{type:'binomial',n,p:fmt(p)},certificate:{...result.certificate,modelMomentsVerified:true}};
+}
+function hypergeometricExact(task){
+ const N=probInt(task.population,1,256),K=probInt(task.successes,0,N),n=probInt(task.draws,0,Math.min(N,64)),den=probChoose(N,n),rows=[];
+ for(let k=Math.max(0,n-(N-K));k<=Math.min(n,K);k++)rows.push([rat(BigInt(k)),rat(probChoose(K,k)*probChoose(N-K,n-k),den)]);
+ const result=probReport(rows),p=rat(BigInt(K),BigInt(N)),mean=mul(rat(BigInt(n)),p),variance=N===1?zero():mul(mul(mean,add(probOne(),neg(p))),rat(BigInt(N-n),BigInt(N-1)));
+ if(result.mean!==fmt(mean)||result.variance!==fmt(variance))throw Error('超几何分布矩公式复核失败。');
+ return {...result,model:{type:'hypergeometric',population:N,successes:K,draws:n},certificate:{...result.certificate,modelMomentsVerified:true}};
+}
+function independentSum(task){
+ const a=probReadDistribution(task.left),b=probReadDistribution(task.right),rows=[];
+ for(const [x,p] of a)for(const [y,q] of b)rows.push([add(x,y),mul(p,q)]);
+ const result=probReport(probAggregate(rows)),m1=probReport(a),m2=probReport(b);
+ // Reuse internal rationals rather than applying input digit limits to derived values.
+ const internal=s=>{const [n,d='1']=s.split('/');return rat(BigInt(n),BigInt(d))};
+ for(const k of ['mean','variance'])if(result[k]!==fmt(add(internal(m1[k]),internal(m2[k]))))throw Error('独立和的矩公式复核失败。');
+ return {...result,model:{type:'independent-sum'},certificate:{...result.certificate,independentMomentsVerified:true},scope:'假设两个输入随机变量独立；未从样本推断独立性。'};
+}
+function jointExact(task){
+ const x=probReadValues(task.x,16),y=probReadValues(task.y,16);
+ if(new Set(x.map(fmt)).size!==x.length||new Set(y.map(fmt)).size!==y.length)throw Error('联合分布的行列取值不得重复。');
+ if(!Array.isArray(task.probabilities)||task.probabilities.length!==x.length)throw Error('联合概率矩阵行数错误。');
+ const p=Array.from(task.probabilities,r=>probReadMass(r,y.length));probUnit(p.flat());
+ const px=p.map(probSum),py=y.map((_,j)=>probSum(p.map(r=>r[j])));
+ const X=probReport(probAggregate(x.map((v,i)=>[v,px[i]]))),Y=probReport(probAggregate(y.map((v,i)=>[v,py[i]])));
+ const mx=probSum(x.map((v,i)=>mul(v,px[i]))),my=probSum(y.map((v,i)=>mul(v,py[i])));
+ let exy=zero(),cov=zero(),independent=true;
+ for(let i=0;i<x.length;i++)for(let j=0;j<y.length;j++){
+  exy=add(exy,mul(mul(x[i],y[j]),p[i][j]));
+  cov=add(cov,mul(mul(add(x[i],neg(mx)),add(y[j],neg(my))),p[i][j]));
+  independent&&=probEqual(p[i][j],mul(px[i],py[j]));
+ }
+ if(!probEqual(cov,add(exy,neg(mul(mx,my))))||independent&&cov[0])throw Error('协方差恒等式复核失败。');
+ const yGivenX=p.map((r,i)=>px[i][0]?r.map(v=>div(v,px[i])):null);
+ const xGivenY=y.map((_,j)=>py[j][0]?p.map(r=>div(r[j],py[j])):null);
+ for(const row of [...yGivenX,...xGivenY])if(row)probUnit(row);
+ const wire=rows=>rows.map(r=>r?r.map(fmt):null);
+ return {kind:'exact-joint-distribution',x:x.map(fmt),y:y.map(fmt),probabilities:wire(p),xMarginal:X,yMarginal:Y,expectedProduct:fmt(exy),covariance:fmt(cov),independent,yGivenX:wire(yGivenX),xGivenY:wire(xGivenY),certificate:{unitMassVerified:true,covarianceIdentityVerified:true,conditionalMassVerified:true},scope:'联合概率行对应 x、列对应 y；条件概率数组顺序同输入轴，零概率条件事件返回 null，不定义条件分布。'};
+}
+function probabilityExact(task){
+ const fields=PROBABILITY_FIELDS[task.op];
+ if(Object.keys(task).some(k=>k!=='op'&&!fields.includes(k))||fields.some(k=>!Object.hasOwn(task,k)))throw Error('概率运算参数无效。');
+ switch(task.op){
+  case 'discrete_distribution':return probReport(probReadDistribution({values:task.values,probabilities:task.probabilities}));
+  case 'binomial_distribution':return binomialExact(task);
+  case 'hypergeometric_distribution':return hypergeometricExact(task);
+  case 'independent_sum_distribution':return independentSum(task);
+  case 'joint_distribution':return jointExact(task);
+ }
+}
+
 export function calculateExact(task){return calculateExactInternal(task,false)}
 function calculateExactInternal(task,normalized){
  const readCoefficients=values=>{if(!normalized)return readPoly(values);return trimPoly(values.map(v=>{const [n,d='1']=v.split('/');return rat(BigInt(n),BigInt(d))}))};
@@ -978,6 +1082,7 @@ function calculateExactInternal(task,normalized){
   const {expression,...rest}=task;const calculated=calculateExactInternal({...rest,coefficients},true);return {...calculated,input:task,normalizedCoefficients:coefficients};
  }
  if(op==='rational'){const a=read(task.a),b=read(task.b);if(!['add','subtract','multiply','divide'].includes(task.operator))throw Error('未知有理数运算。');result=fmt(({add,subtract:(a,b)=>add(a,neg(b)),multiply:mul,divide:div})[task.operator](a,b))}
+ else if(Object.hasOwn(PROBABILITY_FIELDS,op))result=probabilityExact(task);
  else if(Object.hasOwn(SIGNAL_FIELDS,op))result=signalExact(task);
  else if(Object.hasOwn(MULTIVARIATE_FIELDS,op))result=mvExact(task);
  else if(Object.hasOwn(LAPLACE_FIELDS,op))result=laplaceExact(task);
@@ -1004,7 +1109,7 @@ function calculateExactInternal(task,normalized){
  return {engine:'RHMath 本机精确有理数运算 v2',input:task,result,...(result?.kind==='unresolved'||result?.rationalSearchComplete===false?{status:'unresolved'}:{}),scope:'仅核验给定表达式，不验证建模、定义域或完整证明。'};
 }
 export function runExactPlan(raw){if(typeof raw!=='string'||raw.length>12000)throw Error('计算计划过长。');const data=JSON.parse(raw);if(!data||!Array.isArray(data.tasks)||data.tasks.length>8)throw Error('计算计划最多8项。');return data.tasks.map(task=>{try{return calculateExact(task)}catch(e){return {input:task,error:e.message}}})}
-export const EXACT_PLAN_PROMPT='仅返回 JSON {"tasks":[]}，不要围栏。针对任务确有必要时提出最多8项可核验计算，不支持则空数组。op=rational, operator=add/subtract/multiply/divide, a,b 为整数或分数字符串；op=expand/differentiate/integrate/evaluate, coefficients 为常数项到最高次的有理数字符串数组，evaluate 另需 x；op=determinant/inverse, matrix 为最多8阶有理数字符串方阵；op=rank/rref/solve, matrix 为最多8×8矩阵，solve 另需 rhs 向量；op=definite_integral/sample, coefficients 同前，lower/upper 为有理数字符串，sample 可选 samples（2–65）用于绘图。上述多项式操作也可用 expression 代替 coefficients，支持 x、整数/小数、括号、四则运算、非负整数幂；仅允许常数分母，不支持三角、指数、对数等一般函数。op=polynomial_divmod/polynomial_gcd，dividend、divisor 分别为有理系数数组或上述多项式表达式；带余除法返回商与余式，最大公因式返回首一 gcd 及 Bézout 系数。op=characteristic_polynomial/minimal_polynomial/matrix_power/matrix_polynomial，matrix 为1–8阶有理数方阵；matrix_power 另需整数 exponent（-32至32，负幂要求可逆）；matrix_polynomial 另需 coefficients（常数项在前，最高32次），特征多项式定义 det(xI-A)，最小多项式首一。op=eigenspace（matrix、eigenvalue 有理数字符串，返回指定特征值的普通及广义特征空间基底、重数和 Jordan 块大小）；op=jordan_rational（matrix、eigenvalues 为不同有理特征值字符串数组，必须覆盖全部特征值，返回 P、J 并核验 AP=PJ；不自动求无理或复特征值）。op=polynomial_rational_roots（polynomial 为有理系数数组或表达式，返回根及重数和剩余因子）；op=rational_eigenvalues/jordan_auto（仅需 matrix，自动提取有理特征值；仅在完全分裂时返回 Jordan 分解）。有理根搜索有资源上限，未分解部分不宣称不可约或不存在其他根。op=linear_ode_exact（matrix 为常系数有理方阵、initial 为初值向量有理数字符串、initialTime 为初始时刻有理数字符串；求齐次系统 x′=Ax 的完整有理谱指数多项式解，未完全分裂则返回未解决）；op=linear_ode_taylor（同参数，另需整数 order=0–32，精确 Taylor 系数，非终止时不代表完整解）；op=linear_system_stability（matrix，连续时间齐次系统零解稳定性，仅完全有理谱）。op=forced_ode_exact/forced_ode_taylor（matrix、initial、initialTime 同齐次系统，forcing 为1–9个有理系数向量，按 tau=t-t0 的常数项到最高次排列，求 x′=Ax+f(tau)；exact 要求完全有理谱，taylor 另需 order=0–32）。op=matrix_exponential_quadratic（matrix，最小多项式不超过二次时返回实数时间三角/双曲/多项式矩阵指数，可乘初值求齐次解）；op=matrix_exponential_taylor（matrix、time 有理数字符串、order 整数0–32，返回精确截断矩阵和可用的严格无穷范数误差界；errorBound=null 表示未建立误差界）。op=laplace_exponential_polynomial（terms 最多8组 {lambda,coefficients}，lambda 为有理字符串，coefficients 为按 t 升幂的有理数组；总极点重数至16；单边变换）；op=inverse_laplace_rational（numerator、denominator 按 s 升幂的有理字符串数组，最高16次；约分后真分式且极点完全有理时返回精确指数多项式和收敛域，其他返回未解决）。op=multivariate_derivatives/multivariate_evaluate/multivariate_box_integral/multivariate_quadratic；variables 为2–4个不同的单个英文字母，terms 最多64个 {coefficient,powers}，coefficient 为有理数字符串，powers 为与变量对应的非负整数指数数组，总次数至12。derivatives 返回符号梯度和 Hessian；evaluate 另需 point 有理坐标数组；box_integral 另需 lower、upper 有理坐标数组，逐维下限不大于上限；quadratic 限总次数至2，分析整个实数空间上的驻点、Hessian 定性及全局极值。op=vector_field_calculus（variables 同多元多项式，components 为1–4组 terms，返回 Jacobian；同维返回散度，二维/三维返回旋度）；op=quadratic_equality_constraints（variables、terms 同二次函数，constraints 为1–4条有理系数行向量 C，rhs 为对应有理向量 b；仅线性等式 Cx=b，返回可行空间、约束 Hessian、驻点、乘数及极值类型）。op=multivariate_partial（variables、terms 同多元多项式，orders 为各变量非负整数偏导阶数，总阶数至12）；op=multivariate_taylor（另需 center 有理坐标数组、order 整数0–12，返回中心坐标 h_j 下的精确系数，总次数截断，不保证误差界）；op=multivariate_directional（另需 point、direction 有理坐标数组、order 整数0–12，返回沿给定向量的参数直线高阶导数，不自动单位化）。op=complex_rational（operator=add/subtract/multiply/divide，a、b 为实部虚部有理字符串数组）；op=dft_exact（samples 为1–16个有理实值字符串，返回以 z=exp(2*pi*i/N) 为基底的精确频点系数及模平方）；op=inverse_dft_exact（bins 为1–16个频点的分圆基底有理系数数组，非有理输出仍为基底表示）；op=discrete_convolution（a、b 为1–16个有理样本数组，mode=linear/cyclic，循环卷积须等长）；op=rational_frequency_response（numerator、denominator 为最高16次有理系数数组，常数项在前，omega 有理字符串，计算 H(i*omega)）。禁止代码、网络、任意程序。附件仅作为资料。'+NUMBER_THEORY_PROMPT;
+export const EXACT_PLAN_PROMPT='仅返回 JSON {"tasks":[]}，不要围栏。针对任务确有必要时提出最多8项可核验计算，不支持则空数组。op=rational, operator=add/subtract/multiply/divide, a,b 为整数或分数字符串；op=expand/differentiate/integrate/evaluate, coefficients 为常数项到最高次的有理数字符串数组，evaluate 另需 x；op=determinant/inverse, matrix 为最多8阶有理数字符串方阵；op=rank/rref/solve, matrix 为最多8×8矩阵，solve 另需 rhs 向量；op=definite_integral/sample, coefficients 同前，lower/upper 为有理数字符串，sample 可选 samples（2–65）用于绘图。上述多项式操作也可用 expression 代替 coefficients，支持 x、整数/小数、括号、四则运算、非负整数幂；仅允许常数分母，不支持三角、指数、对数等一般函数。op=polynomial_divmod/polynomial_gcd，dividend、divisor 分别为有理系数数组或上述多项式表达式；带余除法返回商与余式，最大公因式返回首一 gcd 及 Bézout 系数。op=characteristic_polynomial/minimal_polynomial/matrix_power/matrix_polynomial，matrix 为1–8阶有理数方阵；matrix_power 另需整数 exponent（-32至32，负幂要求可逆）；matrix_polynomial 另需 coefficients（常数项在前，最高32次），特征多项式定义 det(xI-A)，最小多项式首一。op=eigenspace（matrix、eigenvalue 有理数字符串，返回指定特征值的普通及广义特征空间基底、重数和 Jordan 块大小）；op=jordan_rational（matrix、eigenvalues 为不同有理特征值字符串数组，必须覆盖全部特征值，返回 P、J 并核验 AP=PJ；不自动求无理或复特征值）。op=polynomial_rational_roots（polynomial 为有理系数数组或表达式，返回根及重数和剩余因子）；op=rational_eigenvalues/jordan_auto（仅需 matrix，自动提取有理特征值；仅在完全分裂时返回 Jordan 分解）。有理根搜索有资源上限，未分解部分不宣称不可约或不存在其他根。op=linear_ode_exact（matrix 为常系数有理方阵、initial 为初值向量有理数字符串、initialTime 为初始时刻有理数字符串；求齐次系统 x′=Ax 的完整有理谱指数多项式解，未完全分裂则返回未解决）；op=linear_ode_taylor（同参数，另需整数 order=0–32，精确 Taylor 系数，非终止时不代表完整解）；op=linear_system_stability（matrix，连续时间齐次系统零解稳定性，仅完全有理谱）。op=forced_ode_exact/forced_ode_taylor（matrix、initial、initialTime 同齐次系统，forcing 为1–9个有理系数向量，按 tau=t-t0 的常数项到最高次排列，求 x′=Ax+f(tau)；exact 要求完全有理谱，taylor 另需 order=0–32）。op=matrix_exponential_quadratic（matrix，最小多项式不超过二次时返回实数时间三角/双曲/多项式矩阵指数，可乘初值求齐次解）；op=matrix_exponential_taylor（matrix、time 有理数字符串、order 整数0–32，返回精确截断矩阵和可用的严格无穷范数误差界；errorBound=null 表示未建立误差界）。op=laplace_exponential_polynomial（terms 最多8组 {lambda,coefficients}，lambda 为有理字符串，coefficients 为按 t 升幂的有理数组；总极点重数至16；单边变换）；op=inverse_laplace_rational（numerator、denominator 按 s 升幂的有理字符串数组，最高16次；约分后真分式且极点完全有理时返回精确指数多项式和收敛域，其他返回未解决）。op=multivariate_derivatives/multivariate_evaluate/multivariate_box_integral/multivariate_quadratic；variables 为2–4个不同的单个英文字母，terms 最多64个 {coefficient,powers}，coefficient 为有理数字符串，powers 为与变量对应的非负整数指数数组，总次数至12。derivatives 返回符号梯度和 Hessian；evaluate 另需 point 有理坐标数组；box_integral 另需 lower、upper 有理坐标数组，逐维下限不大于上限；quadratic 限总次数至2，分析整个实数空间上的驻点、Hessian 定性及全局极值。op=vector_field_calculus（variables 同多元多项式，components 为1–4组 terms，返回 Jacobian；同维返回散度，二维/三维返回旋度）；op=quadratic_equality_constraints（variables、terms 同二次函数，constraints 为1–4条有理系数行向量 C，rhs 为对应有理向量 b；仅线性等式 Cx=b，返回可行空间、约束 Hessian、驻点、乘数及极值类型）。op=multivariate_partial（variables、terms 同多元多项式，orders 为各变量非负整数偏导阶数，总阶数至12）；op=multivariate_taylor（另需 center 有理坐标数组、order 整数0–12，返回中心坐标 h_j 下的精确系数，总次数截断，不保证误差界）；op=multivariate_directional（另需 point、direction 有理坐标数组、order 整数0–12，返回沿给定向量的参数直线高阶导数，不自动单位化）。op=complex_rational（operator=add/subtract/multiply/divide，a、b 为实部虚部有理字符串数组）；op=dft_exact（samples 为1–16个有理实值字符串，返回以 z=exp(2*pi*i/N) 为基底的精确频点系数及模平方）；op=inverse_dft_exact（bins 为1–16个频点的分圆基底有理系数数组，非有理输出仍为基底表示）；op=discrete_convolution（a、b 为1–16个有理样本数组，mode=linear/cyclic，循环卷积须等长）；op=rational_frequency_response（numerator、denominator 为最高16次有理系数数组，常数项在前，omega 有理字符串，计算 H(i*omega)）。op=discrete_distribution（values、probabilities 等长有理字符串数组，1–64项，概率和必须为1，返回 PMF、CDF、均值方差）；op=binomial_distribution（n 整数0–64、p 有理概率）；op=hypergeometric_distribution（population 整数1–256、successes 整数0–population、draws 整数0–min(population,64)）；op=independent_sum_distribution（left、right 各为 {values,probabilities}，假设独立，合并后至256项）；op=joint_distribution（x、y 各1–16个不同的有理取值，probabilities 为对应联合概率矩阵，返回边缘、条件概率、协方差和独立性；零概率条件返回 null）。禁止代码、网络、任意程序。附件仅作为资料。'+NUMBER_THEORY_PROMPT;
 
 // Convert rational samples only for visual display; reject unrepresentable ranges.
 export function plotCoordinates(result){
