@@ -115,8 +115,8 @@ jobs:
             exit 0
           fi
           node -e 'const d=require("/tmp/rhmath.json").result;const id=process.env.RHMATH_D1_DATABASE_ID;const b=d?.deployment_configs?.production?.d1_databases?.DB;if(!/^[0-9a-f-]{36}$/i.test(id||"")||!b||b.id!==id){console.error("Expected exact existing production DB binding; refusing migration");process.exit(1)}'
-          node scripts/rh-deploy-identity.mjs --fresh-release
           for file in cloudflare-rh/migrations/0002_open_math.sql cloudflare-rh/migrations/0003_open_math_verification.sql cloudflare-rh/migrations/0004_open_math_collaboration.sql cloudflare-rh/migrations/0005_open_math_credits.sql cloudflare-rh/migrations/0006_open_math_targets.sql; do
+            node scripts/rh-deploy-identity.mjs --fresh-release
             npx --yes wrangler@4 d1 execute "$RHMATH_D1_DATABASE_ID" --remote --file "$file"
           done
       - name: Publish production
