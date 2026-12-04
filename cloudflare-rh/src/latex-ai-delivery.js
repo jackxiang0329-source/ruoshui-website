@@ -1,3 +1,4 @@
+import {summarizeVisualEvidence} from './latex-ai-visual-coverage.js';
 import {toolReviewReasons} from './latex-ai-tool-review.js';
 // Delivery metadata is an allowlist, not a dump of runtime settings or model requests.
 export function summarizeToolReport(report){
@@ -34,11 +35,7 @@ export function deliveryReviewReasons(record,visualRequested=false){
  reasons.push(...toolReviewReasons(tools));
  if(!validAudit(audit))reasons.push('structural-incomplete');
  else if(audit.needsReview!==false||audit.checkedPages!==audit.totalPages)reasons.push('structural-review');
- if(visualRequested||record?.visual){
-  const visual=record?.visual,rows=visual?.rows;
-  if(!validAudit(audit)||visual?.totalPages!==audit.totalPages||!Array.isArray(rows)||!rows.length||rows.some(r=>!Number.isSafeInteger(r?.page)||r.page<1||r.page>audit.totalPages)||new Set(rows.map(r=>r.page)).size!==rows.length)reasons.push('visual-incomplete');
-  else if(rows.some(r=>r.status!=='ok'))reasons.push('visual-review');
- }
+ reasons.push(...summarizeVisualEvidence(audit,record?.visual,visualRequested).reasons);
  return reasons;
 }
 export function deliveryNeedsReview(record,visualRequested=false){
@@ -54,7 +51,7 @@ export function createDeliveryManifest({main,engine,pdf,files,trace={},preflight
  };
  if(typeof main!=='string'||!['xelatex','pdflatex','lualatex'].includes(engine)||!Array.isArray(files)||!files.some(f=>f.path===main))throw Error('编译快照无效。');
  const checked=validAudit(audit);
- const visualRows=visual?.rows||[];
+ const visualEvidence=summarizeVisualEvidence(audit,visual,visualRequested);
  const formats={docx:'docx',odt:'odt',epub:'epub',html:'html',markdown:'md'};
  if(companionRequested!==null&&!Object.hasOwn(formats,companionRequested))throw Error('配套转换格式无效。');
  if(companion&&(!companionRequested||companion.path!=='document.'+formats[companionRequested]||companion.bytes<1||companion.bytes>8*1024*1024))throw Error('配套文档摘要与请求不一致。');
@@ -63,7 +60,7 @@ export function createDeliveryManifest({main,engine,pdf,files,trace={},preflight
   tools:{exact:integer(trace.tools?.exact),symbolic:integer(trace.tools?.symbolic),scientific:integer(trace.tools?.scientific),professional:integer(trace.tools?.professional),numericConsistency:{consistent:integer(trace.tools?.numericConsistent),inconsistent:integer(trace.tools?.numericInconsistent),notChecked:integer(trace.tools?.numericNotChecked)},failed:integer(trace.tools?.failed),unresolved:integer(trace.tools?.unresolved),planning:['completed','empty','invalid','not requested'].includes(trace.tools?.planning)?trace.tools.planning:'not-recorded',attempts:Math.min(2,integer(trace.tools?.attempts)),recovery:['not-needed','request-failed','invalid','executed','no-new-task'].includes(trace.tools?.recovery)?trace.tools.recovery:'not-recorded'},
   preflight:preflight?{scannedFiles:integer(preflight.scannedFiles),findings:integer(preflight.findings?.length),requiresReview:!!preflight.requiresReview,truncated:!!preflight.truncated}:null,
   structuralAudit:checked?{status:audit.needsReview||audit.checkedPages<audit.totalPages?'review':'checked',totalPages:audit.totalPages,checkedPages:audit.checkedPages,findings:integer(audit.findings?.length)}:{status:'not-completed'},
-  visualAudit:visualRows.length?{status:'sampled',totalPages:integer(visual.totalPages),pages:visualRows.map(r=>({page:integer(r.page),status:['ok','review','uncertain'].includes(r.status)?r.status:'uncertain'}))}:{status:'not-completed'},
+  visualAudit:visualEvidence.manifest,
   layoutTrial:['candidate-produced','not-improved','not-completed'].includes(layoutTrial?.status)?{rule:'paragraph-emergency-stretch',status:layoutTrial.status,applied:false,requiresReview:true}:null,
   companion:companionRequested?{target:companionRequested,status:companion?'produced-review':'not-produced',artifact:companion?entry(companion):null}:null,
   jointOffice:trace.jointOffice?{artifacts:trace.jointOffice.manifest.artifacts.map(f=>({target:f.target,...entry(f)})),sameModelResponse:true,crossFormatConsistency:'not-verified',requiresReview:true}:null,
