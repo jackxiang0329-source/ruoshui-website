@@ -231,3 +231,5 @@ import './test-rh-latex-algebraic-systems.mjs';
 import './test-rh-latex-certified-numerics.mjs';
 
 import './test-rh-latex-advanced-math.mjs';
+
+import './test-rh-latex-polynomial-pde.mjs';
