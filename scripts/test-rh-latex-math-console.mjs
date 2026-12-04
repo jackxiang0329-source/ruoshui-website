@@ -34,3 +34,11 @@ test('完整目录与 JSON 可选参数、结果状态',()=>{
  assert.throws(()=>parseMathTaskJSON('{"op":"exec"}'));assert.throws(()=>parseMathTaskJSON('[]'));assert.throws(()=>parseMathTaskJSON('x'.repeat(12001)));
  assert.equal(mathResultSummary({result:{kind:'approximate-adaptive-ode'}}).state,'approximate');assert.equal(mathResultSummary({status:'unresolved',result:{kind:'unresolved'}}).state,'unresolved');assert.equal(mathResultSummary({result:'3/5'}).rows[0].value,'3/5');
 });
+
+test('批量数学任务独立核验、错误隔离和状态摘要',()=>{
+ const tasks=[{op:'rational',operator:'add',a:'1/3',b:'2/3'},{op:'certified_elementary',function:'sqrt',x:'-1',digits:10},{op:'determinant',matrix:[['1','2'],['3','4']]}];
+ assert.deepEqual(parseMathTaskJSON(JSON.stringify(tasks)),tasks);
+ const r=executeMathWorkerMessage({id:1,tasks});assert.equal(r.ok,true);assert.equal(r.value.result.records.length,3);assert.ok(r.value.result.records[1].error);assert.equal(r.value.result.records[2].result,'-2');assert.equal(mathResultSummary(r.value).state,'unresolved');
+ assert.equal(executeMathWorkerMessage({id:1,tasks:[]}).ok,false);assert.equal(executeMathWorkerMessage({id:1,tasks:Array(9).fill(tasks[0])}).ok,false);assert.equal(executeMathWorkerMessage({id:1,task:tasks[0],tasks}).ok,false);
+ assert.throws(()=>parseMathTaskJSON(JSON.stringify([tasks[0],{op:'exec'}])));
+});

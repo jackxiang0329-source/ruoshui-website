@@ -4,13 +4,19 @@ export const MATH_PRESETS=[{"category":"代数","title":"精确多项式展开",
 export function parseMathTaskJSON(raw){
  if(typeof raw!=='string'||raw.length>12000)throw Error('JSON 任务最多12000字符。');
  let task;try{task=JSON.parse(raw)}catch{throw Error('JSON 格式错误。')}
- if(!task||typeof task!=='object'||Array.isArray(task)||typeof task.op!=='string'||!MATH_PRESETS.some(p=>p.task.op===task.op))throw Error('仅允许已登记的本机数学任务对象。');
+ const valid=t=>t&&typeof t==='object'&&!Array.isArray(t)&&typeof t.op==='string'&&MATH_PRESETS.some(p=>p.task.op===t.op);
+ if(Array.isArray(task)){if(!task.length||task.length>8||!task.every(valid))throw Error('批量任务须为1–8个已登记的数学任务对象。');return task}
+ if(!valid(task))throw Error('仅允许已登记的本机数学任务对象。');
  return task;
 }
 export function mathResultSummary(record){
  const r=record?.result,rows=[];
  if(r===undefined)return {state:'error',title:'没有计算结果',rows,scope:''};
  const kind=typeof r==='object'&&r!==null?r.kind:null;
+ if(kind==='math-batch'){
+  const records=r.records,failed=records.filter(v=>v.error).length,states=records.map(v=>v.error?'error':mathResultSummary(v).state),pending=states.filter(v=>v==='unresolved').length,approx=states.filter(v=>v==='approximate').length;
+  return {state:failed||pending?'unresolved':approx?'approximate':'completed',title:'批量数学计算 · '+records.length+' 项',rows:[{label:'执行完成',value:String(records.length-failed)+'/'+records.length},{label:'失败 / 未解决 / 近似',value:[failed,pending,approx].join(' / ')},...records.map((v,i)=>({label:String(i+1)+'. '+(MATH_PRESETS.find(p=>p.task.op===v.input?.op)?.title??v.input?.op??'未知任务'),value:v.error?String(v.error):mathResultSummary(v).title}))],scope:r.scope};
+ }
  const unresolved=record.status==='unresolved'||kind==='unresolved',approximate=typeof kind==='string'&&kind.startsWith('approximate-');
  const state=unresolved?'unresolved':approximate?'approximate':'completed';
  const take=(label,v)=>{if(v===undefined||v===null)return;let s=typeof v==='object'?JSON.stringify(v):String(v);if(s.length>500)s=s.slice(0,500)+'…（完整内容见 JSON）';rows.push({label,value:s})};
@@ -71,11 +77,13 @@ function renderMathPlot(host,value){
 }
 export function mountMathConsole(root,{workerFactory=()=>new Worker('/static/latex/math-worker.js',{type:'module'}),timeoutMs=30000}={}){
  if(!root)return null;
- const get=id=>root.querySelector('[data-math="'+id+'"]'),select=get('preset'),fields=get('fields'),status=get('status'),out=get('output'),run=get('run'),stop=get('stop'),copy=get('copy'),plot=get('plot'),search=get('search'),raw=get('raw'),rawRun=get('raw-run'),rawFill=get('raw-fill'),download=get('download'),summary=get('summary');
+ const get=id=>root.querySelector('[data-math="'+id+'"]'),select=get('preset'),fields=get('fields'),status=get('status'),out=get('output'),run=get('run'),stop=get('stop'),copy=get('copy'),plot=get('plot'),search=get('search'),raw=get('raw'),rawRun=get('raw-run'),rawFill=get('raw-fill'),download=get('download'),summary=get('summary'),history=get('history'),restore=get('restore'),clearHistory=get('clear-history');
  const labels={expression:'多项式表达式',polynomial:'多项式',numerator:'分子',denominator:'分母',left:'左操作数 / 多项式',right:'右操作数 / 多项式',lower:'下界',upper:'上界',bits:'二进制精度',digits:'十进制精度',matrix:'矩阵（JSON）',variables:'变量（JSON）',generators:'生成元（JSON）',order:'阶数 / 单项式序',point:'极限点',relation:'比较关系 lt/le/eq/ne/ge/gt',maxPanels:'最大细分数（2 的幂）',name:'常数 pi/e/ln2',function:'函数 sqrt/exp/ln/sin/cos/atan',x:'自变量',target:'目标值',a:'参数 a',b:'参数 b',s:'Zeta 整数参数',prime:'素数',modulus:'模多项式（JSON）',exponent:'非负指数',operator:'运算 add/subtract/multiply/divide',components:'方程右侧（JSON）',initial:'初值',initialTime:'初始时间',diffusivity:'扩散率',velocity:'初始速度多项式',speed:'波速',diffusion:'扩散系数',nodes:'网格节点（JSON）',leftValue:'左边界值',rightValue:'右边界值',table:'列联表（JSON）',alternative:'备择假设',alpha:'显著性水平',n:'试验次数',successes:'成功次数',steps:'二分步数',samples:'采样点数（依算法限制）',start:'起始时间',end:'终止时间',tolerance:'局部误差容差（有理数）',maxSteps:'最大尝试步数',terms:'多元单项式（JSON）',rhs:'右端向量（JSON）',center:'展开中心（JSON）',direction:'方向向量（JSON）',orders:'偏导阶数（JSON）',eigenvalue:'特征值',eigenvalues:'特征值数组',coefficients:'升幂系数（JSON）',nx:'横向节点数（3–7）',ny:'纵向节点数（3–7）',boundaryValue:'常值 Dirichlet 边界',points:'数据点 [x,y]（JSON）',degree:'多项式次数',m:'分子次数',series:'Taylor 系数（JSON）',family:'正交族 legendre/chebyshev-t/chebyshev-u/hermite-probabilists',radius:'圆盘半径',count:'待认证根数',forcing:'外力系数 / 载荷',constraints:'等式约束矩阵（JSON）',bins:'分圆域频点（JSON）',omega:'角频率',targets:'目标状态（从1开始）',pieces:'分段密度（JSON）',quantile:'分位概率'};
- let active=null,serial=0,result='',inputs=new Map();
+ let active=null,serial=0,result='',inputs=new Map(),recent=[];
+ const refreshHistory=()=>{history.replaceChildren();for(const [i,v] of recent.entries()){const opt=document.createElement('option');opt.value=String(i);opt.textContent=v.label;history.append(opt)}restore.disabled=!recent.length||!!active;clearHistory.disabled=!recent.length||!!active;history.disabled=!!active};
+ const remember=task=>{const key=JSON.stringify(task);recent=recent.filter(v=>v.key!==key);const label=Array.isArray(task)?'批量 '+task.length+' 项':(MATH_PRESETS.find(p=>p.task.op===task.op)?.title??task.op);recent.unshift({key,label:label+' · '+new Date().toLocaleTimeString()});recent=recent.slice(0,12);refreshHistory()};
  const announce=s=>{status.textContent=s};
- const controls=busy=>{run.disabled=busy||select.value==='';stop.disabled=!busy;select.disabled=busy;search.disabled=busy;for(const el of inputs.values())el.disabled=busy;copy.disabled=busy||!result;download.disabled=busy||!result;raw.disabled=busy;rawRun.disabled=busy;rawFill.disabled=busy||select.value===''};
+ const controls=busy=>{run.disabled=busy||select.value==='';stop.disabled=!busy;select.disabled=busy;search.disabled=busy;for(const el of inputs.values())el.disabled=busy;copy.disabled=busy||!result;download.disabled=busy||!result;raw.disabled=busy;rawRun.disabled=busy;rawFill.disabled=busy||select.value==='';restore.disabled=busy||!recent.length;clearHistory.disabled=busy||!recent.length;history.disabled=busy};
  const end=()=>{if(active){clearTimeout(active.timer);active.worker.terminate();active=null}controls(false)};
  const reset=()=>{result='';out.textContent='';plot.replaceChildren();summary.replaceChildren();copy.disabled=true;download.disabled=true};
  const populate=()=>{
@@ -110,15 +118,16 @@ export function mountMathConsole(root,{workerFactory=()=>new Worker('/static/lat
   const finish=message=>{if(active?.id!==id)return;end();announce(message)};
   worker.onmessage=e=>{if(active?.id!==id||e.data?.id!==id)return;
    if(e.data.ok!==true){finish('计算失败：'+String(e.data.error||'参数或资源限制'));return}
-   try{result=JSON.stringify(e.data.value,null,2);out.textContent=result;renderMathSummary(summary,e.data.value);try{renderMathPlot(plot,e.data.value)}catch{plot.textContent='绘图不可用，原始计算结果仍可核验。'}const state=mathResultSummary(e.data.value).state;finish(state==='unresolved'?'计算未完全解决；已保留可用结果与证书。':state==='approximate'?'数值近似已返回；不是严格误差证明。':'计算完成；请核对结果的适用范围及证书。')}catch{finish('结果无法显示。')}
+   try{result=JSON.stringify(e.data.value,null,2);out.textContent=result;remember(task);renderMathSummary(summary,e.data.value);try{renderMathPlot(plot,e.data.value)}catch{plot.textContent='绘图不可用，原始计算结果仍可核验。'}const state=mathResultSummary(e.data.value).state;finish(state==='unresolved'?'计算未完全解决；已保留可用结果与证书。':state==='approximate'?'数值近似已返回；不是严格误差证明。':'计算完成；请核对结果的适用范围及证书。')}catch{finish('结果无法显示。')}
   };
   worker.onerror=()=>finish('本机计算线程加载或执行失败。');
   active.timer=setTimeout(()=>finish('计算超过时间预算，已停止；未返回未经核验的结果。'),timeoutMs);
-  try{worker.postMessage({id,task})}catch{finish('任务无法发送给本机线程。')}
+  try{worker.postMessage(Array.isArray(task)?{id,tasks:task}:{id,task})}catch{finish('任务无法发送给本机线程。')}
  };
  search.addEventListener('input',()=>{populate();show()});select.addEventListener('change',show);run.addEventListener('click',()=>start(false));rawRun.addEventListener('click',()=>start(true));rawFill.addEventListener('click',()=>{try{raw.value=JSON.stringify(formTask(),null,2);announce('已复制当前参数到 JSON 编辑器。')}catch(e){announce(e.message)}});stop.addEventListener('click',()=>{end();announce('计算已取消。')});
  copy.addEventListener('click',async()=>{if(!result)return;try{await navigator.clipboard.writeText(result);announce('结果已复制。')}catch{announce('复制权限不可用，可直接选中结果复制。')}});
  download.addEventListener('click',()=>{if(!result)return;const url=URL.createObjectURL(new Blob([result],{type:'application/json'})),a=document.createElement('a');a.href=url;a.download='rhmath-result.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000)});
- const close=()=>end();window.addEventListener('pagehide',close);populate();show();return {cancel:close};
+ restore.addEventListener('click',()=>{const entry=recent[Number(history.value)];if(!entry)return;raw.value=JSON.stringify(JSON.parse(entry.key),null,2);raw.closest('details').open=true;announce('已恢复计算参数，可修改后重新计算。')});clearHistory.addEventListener('click',()=>{recent=[];refreshHistory();announce('本页计算历史已清空。')});
+ const close=()=>end();window.addEventListener('pagehide',close);populate();refreshHistory();show();return {cancel:close};
 }
 if(typeof document!=='undefined')mountMathConsole(document.getElementById('rhMathConsole'));
