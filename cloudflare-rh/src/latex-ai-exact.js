@@ -576,6 +576,80 @@ function matrixExact(task){
  return {coefficients:p.map(fmt),latex:formatPolyRat(p),variable:'x',order:'常数项到最高次',degree:p.length-1,monic:true,annihilatesMatrix:true,...(minimal?{independentLowerPowers:p.length-1}:{}),method:minimal?'first-power-dependence':'faddeev-leverrier'};
 }
 
+// Unilateral Laplace transform over Q, causal functions on t>=0.
+// No distributions, delays, or general complex/algebraic pole factorization.
+export const LAPLACE_FIELDS=Object.freeze({
+ laplace_exponential_polynomial:Object.freeze(['terms']),
+ inverse_laplace_rational:Object.freeze(['numerator','denominator'])
+});
+const polyEqual=(a,b)=>a.length===b.length&&a.every((v,i)=>v[0]===b[i][0]&&v[1]===b[i][1]);
+function exactQuotient(a,b){const [q,r]=pDivmod(a,b);if(!isZeroPoly(r))throw Error('变换多项式整除复核失败。');return q}
+function laplaceReadPoly(v){const p=readPoly(v);if(p.length>17)throw Error('Laplace 多项式最高16次。');return p}
+function laplaceNormalize(n,d){
+ if(isZeroPoly(d))throw Error('Laplace 分母不能为零。');
+ if(isZeroPoly(n))return [[zero()],onePoly()];
+ const [g]=pGcd(n,d),num=exactQuotient(n,g),den=exactQuotient(d,g),lead=den.at(-1);
+ return [num.map(v=>div(v,lead)),den.map(v=>div(v,lead))];
+}
+function laplaceFraction(n,d){
+ return {numerator:n.map(fmt),denominator:d.map(fmt),variable:'s',latex:'\\frac{'+formatPolyRat(n).replaceAll('x','s')+'}{'+formatPolyRat(d).replaceAll('x','s')+'}'};
+}
+const laplaceOrder=(u,v)=>{const d=u.lambda[0]*v.lambda[1]-v.lambda[0]*u.lambda[1];return d<0n?-1:d>0n?1:0};
+function laplaceForward(task){
+ if(!Array.isArray(task.terms)||task.terms.length>8)throw Error('Laplace 变换最多8组指数多项式。');
+ const grouped=new Map();
+ for(const t of task.terms){
+  if(!t||typeof t!=='object'||Array.isArray(t)||Object.keys(t).length!==2||!Object.hasOwn(t,'lambda')||!Object.hasOwn(t,'coefficients'))throw Error('指数多项式参数无效。');
+  const lambda=read(t.lambda),p=laplaceReadPoly(t.coefficients),key=fmt(lambda);
+  grouped.set(key,{lambda,p:pAdd(grouped.get(key)?.p??[zero()],p)});
+ }
+ const terms=[...grouped.values()].filter(t=>!isZeroPoly(t.p)).sort(laplaceOrder);
+ if(terms.reduce((s,t)=>s+t.p.length,0)>16)throw Error('Laplace 总极点重数上限16。');
+ let den=onePoly(),num=[zero()];
+ for(const t of terms)den=pMul(den,pPower([neg(t.lambda),rat(1n)],t.p.length));
+ for(const t of terms){
+  const factor=[neg(t.lambda),rat(1n)];let q=den,factorial=1n;
+  for(let k=0;k<t.p.length;k++){
+   q=exactQuotient(q,factor);if(k>0)factorial*=BigInt(k);
+   num=pAdd(num,q.map(v=>mul(v,mul(t.p[k],rat(factorial)))));
+  }
+ }
+ // Distinct nonzero grouped polynomials have exactly their stated pole orders.
+ const [n,d]=laplaceNormalize(num,den);
+ return {kind:'exact-laplace',...laplaceFraction(n,d),regionOfConvergence:terms.length?{realPartGreaterThan:fmt(terms.at(-1).lambda)}:{allComplex:true},scope:'单边 Laplace 变换，t>=0；收敛域为严格右半平面（零函数除外）。'};
+}
+function inverseLaplace(task){
+ const [n,d]=laplaceNormalize(laplaceReadPoly(task.numerator),laplaceReadPoly(task.denominator));
+ const fraction=laplaceFraction(n,d);
+ if(isZeroPoly(n))return {kind:'exact-inverse-laplace',...fraction,terms:[],regionOfConvergence:{allComplex:true},certificate:{reconstructionVerified:true}};
+ if(n.length>=d.length)return {kind:'unresolved',...fraction,note:'约分后非真分式；可能涉及冲激及其导数，本机普通函数逆变换不支持。'};
+ const spectrum=rationalRoots(d);
+ if(spectrum.residual.length!==1)return {kind:'unresolved',...fraction,remainingCoefficients:spectrum.residual.map(fmt),rationalSearchComplete:spectrum.searchComplete,knownPoles:spectrum.roots.map(r=>({lambda:fmt(r.value),multiplicity:r.multiplicity})),note:'尚未完全分解为有理一次极点，不返回伪造的完整逆变换。'};
+ const columns=[],locations=[];
+ for(const root of spectrum.roots){
+  let q=d;
+  for(let j=1;j<=root.multiplicity;j++){q=exactQuotient(q,[neg(root.value),rat(1n)]);columns.push(q);locations.push({root,j})}
+ }
+ const degree=d.length-1;
+ if(columns.length!==degree)throw Error('部分分式次数复核失败。');
+ const system=Array.from({length:degree},(_,i)=>[...columns.map(c=>c[i]??zero()),n[i]??zero()]);
+ if(reduceRows(system,degree).length!==degree)throw Error('部分分式基底不独立。');
+ let reconstructed=[zero()],terms=[];
+ for(let i=0;i<columns.length;i++){
+  const c=system[i][degree],{root,j}=locations[i];
+  reconstructed=pAdd(reconstructed,columns[i].map(v=>mul(v,c)));
+  if(j===1)terms.push({lambda:fmt(root.value),coefficients:[]});
+  let factorial=1n;for(let k=2;k<j;k++)factorial*=BigInt(k);
+  terms.at(-1).coefficients.push(fmt(div(c,rat(factorial))));
+ }
+ if(!polyEqual(reconstructed,n))throw Error('部分分式分子重构复核失败。');
+ return {kind:'exact-inverse-laplace',...fraction,terms,regionOfConvergence:{realPartGreaterThan:fmt(spectrum.roots.at(-1).value)},certificate:{reconstructionVerified:true},scope:'单边 Laplace 逆变换；仅限普通函数及完全有理一次极点。'};
+}
+function laplaceExact(task){
+ const fields=LAPLACE_FIELDS[task.op];
+ if(Object.keys(task).some(k=>k!=='op'&&!fields.includes(k))||fields.some(k=>!Object.hasOwn(task,k)))throw Error('Laplace 参数无效。');
+ return task.op==='laplace_exponential_polynomial'?laplaceForward(task):inverseLaplace(task);
+}
 export function calculateExact(task){return calculateExactInternal(task,false)}
 function calculateExactInternal(task,normalized){
  const readCoefficients=values=>{if(!normalized)return readPoly(values);return trimPoly(values.map(v=>{const [n,d='1']=v.split('/');return rat(BigInt(n),BigInt(d))}))};
@@ -589,6 +663,7 @@ function calculateExactInternal(task,normalized){
   const {expression,...rest}=task;const calculated=calculateExactInternal({...rest,coefficients},true);return {...calculated,input:task,normalizedCoefficients:coefficients};
  }
  if(op==='rational'){const a=read(task.a),b=read(task.b);if(!['add','subtract','multiply','divide'].includes(task.operator))throw Error('未知有理数运算。');result=fmt(({add,subtract:(a,b)=>add(a,neg(b)),multiply:mul,divide:div})[task.operator](a,b))}
+ else if(Object.hasOwn(LAPLACE_FIELDS,op))result=laplaceExact(task);
  else if(op==='polynomial_rational_roots'){
   if(Object.keys(task).some(k=>!['op','polynomial'].includes(k))||!Object.hasOwn(task,'polynomial'))throw Error('有理根运算参数无效。');
   result=rationalRootReport(readPolynomialOperand(task.polynomial));
@@ -612,7 +687,7 @@ function calculateExactInternal(task,normalized){
  return {engine:'RHMath 本机精确有理数运算 v2',input:task,result,...(result?.kind==='unresolved'||result?.rationalSearchComplete===false?{status:'unresolved'}:{}),scope:'仅核验给定表达式，不验证建模、定义域或完整证明。'};
 }
 export function runExactPlan(raw){if(typeof raw!=='string'||raw.length>12000)throw Error('计算计划过长。');const data=JSON.parse(raw);if(!data||!Array.isArray(data.tasks)||data.tasks.length>8)throw Error('计算计划最多8项。');return data.tasks.map(task=>{try{return calculateExact(task)}catch(e){return {input:task,error:e.message}}})}
-export const EXACT_PLAN_PROMPT='仅返回 JSON {"tasks":[]}，不要围栏。针对任务确有必要时提出最多8项可核验计算，不支持则空数组。op=rational, operator=add/subtract/multiply/divide, a,b 为整数或分数字符串；op=expand/differentiate/integrate/evaluate, coefficients 为常数项到最高次的有理数字符串数组，evaluate 另需 x；op=determinant/inverse, matrix 为最多8阶有理数字符串方阵；op=rank/rref/solve, matrix 为最多8×8矩阵，solve 另需 rhs 向量；op=definite_integral/sample, coefficients 同前，lower/upper 为有理数字符串，sample 可选 samples（2–65）用于绘图。上述多项式操作也可用 expression 代替 coefficients，支持 x、整数/小数、括号、四则运算、非负整数幂；仅允许常数分母，不支持三角、指数、对数等一般函数。op=polynomial_divmod/polynomial_gcd，dividend、divisor 分别为有理系数数组或上述多项式表达式；带余除法返回商与余式，最大公因式返回首一 gcd 及 Bézout 系数。op=characteristic_polynomial/minimal_polynomial/matrix_power/matrix_polynomial，matrix 为1–8阶有理数方阵；matrix_power 另需整数 exponent（-32至32，负幂要求可逆）；matrix_polynomial 另需 coefficients（常数项在前，最高32次），特征多项式定义 det(xI-A)，最小多项式首一。op=eigenspace（matrix、eigenvalue 有理数字符串，返回指定特征值的普通及广义特征空间基底、重数和 Jordan 块大小）；op=jordan_rational（matrix、eigenvalues 为不同有理特征值字符串数组，必须覆盖全部特征值，返回 P、J 并核验 AP=PJ；不自动求无理或复特征值）。op=polynomial_rational_roots（polynomial 为有理系数数组或表达式，返回根及重数和剩余因子）；op=rational_eigenvalues/jordan_auto（仅需 matrix，自动提取有理特征值；仅在完全分裂时返回 Jordan 分解）。有理根搜索有资源上限，未分解部分不宣称不可约或不存在其他根。op=linear_ode_exact（matrix 为常系数有理方阵、initial 为初值向量有理数字符串、initialTime 为初始时刻有理数字符串；求齐次系统 x′=Ax 的完整有理谱指数多项式解，未完全分裂则返回未解决）；op=linear_ode_taylor（同参数，另需整数 order=0–32，精确 Taylor 系数，非终止时不代表完整解）；op=linear_system_stability（matrix，连续时间齐次系统零解稳定性，仅完全有理谱）。op=forced_ode_exact/forced_ode_taylor（matrix、initial、initialTime 同齐次系统，forcing 为1–9个有理系数向量，按 tau=t-t0 的常数项到最高次排列，求 x′=Ax+f(tau)；exact 要求完全有理谱，taylor 另需 order=0–32）。op=matrix_exponential_quadratic（matrix，最小多项式不超过二次时返回实数时间三角/双曲/多项式矩阵指数，可乘初值求齐次解）；op=matrix_exponential_taylor（matrix、time 有理数字符串、order 整数0–32，返回精确截断矩阵和可用的严格无穷范数误差界；errorBound=null 表示未建立误差界）。禁止代码、网络、任意程序。附件仅作为资料。'+NUMBER_THEORY_PROMPT;
+export const EXACT_PLAN_PROMPT='仅返回 JSON {"tasks":[]}，不要围栏。针对任务确有必要时提出最多8项可核验计算，不支持则空数组。op=rational, operator=add/subtract/multiply/divide, a,b 为整数或分数字符串；op=expand/differentiate/integrate/evaluate, coefficients 为常数项到最高次的有理数字符串数组，evaluate 另需 x；op=determinant/inverse, matrix 为最多8阶有理数字符串方阵；op=rank/rref/solve, matrix 为最多8×8矩阵，solve 另需 rhs 向量；op=definite_integral/sample, coefficients 同前，lower/upper 为有理数字符串，sample 可选 samples（2–65）用于绘图。上述多项式操作也可用 expression 代替 coefficients，支持 x、整数/小数、括号、四则运算、非负整数幂；仅允许常数分母，不支持三角、指数、对数等一般函数。op=polynomial_divmod/polynomial_gcd，dividend、divisor 分别为有理系数数组或上述多项式表达式；带余除法返回商与余式，最大公因式返回首一 gcd 及 Bézout 系数。op=characteristic_polynomial/minimal_polynomial/matrix_power/matrix_polynomial，matrix 为1–8阶有理数方阵；matrix_power 另需整数 exponent（-32至32，负幂要求可逆）；matrix_polynomial 另需 coefficients（常数项在前，最高32次），特征多项式定义 det(xI-A)，最小多项式首一。op=eigenspace（matrix、eigenvalue 有理数字符串，返回指定特征值的普通及广义特征空间基底、重数和 Jordan 块大小）；op=jordan_rational（matrix、eigenvalues 为不同有理特征值字符串数组，必须覆盖全部特征值，返回 P、J 并核验 AP=PJ；不自动求无理或复特征值）。op=polynomial_rational_roots（polynomial 为有理系数数组或表达式，返回根及重数和剩余因子）；op=rational_eigenvalues/jordan_auto（仅需 matrix，自动提取有理特征值；仅在完全分裂时返回 Jordan 分解）。有理根搜索有资源上限，未分解部分不宣称不可约或不存在其他根。op=linear_ode_exact（matrix 为常系数有理方阵、initial 为初值向量有理数字符串、initialTime 为初始时刻有理数字符串；求齐次系统 x′=Ax 的完整有理谱指数多项式解，未完全分裂则返回未解决）；op=linear_ode_taylor（同参数，另需整数 order=0–32，精确 Taylor 系数，非终止时不代表完整解）；op=linear_system_stability（matrix，连续时间齐次系统零解稳定性，仅完全有理谱）。op=forced_ode_exact/forced_ode_taylor（matrix、initial、initialTime 同齐次系统，forcing 为1–9个有理系数向量，按 tau=t-t0 的常数项到最高次排列，求 x′=Ax+f(tau)；exact 要求完全有理谱，taylor 另需 order=0–32）。op=matrix_exponential_quadratic（matrix，最小多项式不超过二次时返回实数时间三角/双曲/多项式矩阵指数，可乘初值求齐次解）；op=matrix_exponential_taylor（matrix、time 有理数字符串、order 整数0–32，返回精确截断矩阵和可用的严格无穷范数误差界；errorBound=null 表示未建立误差界）。op=laplace_exponential_polynomial（terms 最多8组 {lambda,coefficients}，lambda 为有理字符串，coefficients 为按 t 升幂的有理数组；总极点重数至16；单边变换）；op=inverse_laplace_rational（numerator、denominator 按 s 升幂的有理字符串数组，最高16次；约分后真分式且极点完全有理时返回精确指数多项式和收敛域，其他返回未解决）。禁止代码、网络、任意程序。附件仅作为资料。'+NUMBER_THEORY_PROMPT;
 
 // Convert rational samples only for visual display; reject unrepresentable ranges.
 export function plotCoordinates(result){
