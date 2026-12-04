@@ -70,3 +70,41 @@ for(const [name,change,logStatus,structureStatus,reasons] of cases)test(name,()=
  assert.equal(JSON.stringify(manifest).includes('secret'),false);
 });
 }
+
+
+import {createHash} from 'node:crypto';
+import {digestDeliveryFile,createOfficeDeliveryManifest} from '../cloudflare-rh/src/latex-ai-delivery.js';
+{
+ const sha256='a'.repeat(64),pdf={path:'document.pdf',bytes:100,sha256};
+ const source={path:'main.tex',bytes:20,sha256},base={main:'main.tex',engine:'xelatex',pdf,files:[source]};
+ const hash=b=>new Uint8Array(createHash('sha256').update(b).digest());
+ const hex=b=>createHash('sha256').update(b).digest('hex');
+ test('PDF 交付清单拒绝空文件',()=>assert.throws(()=>createDeliveryManifest({...base,pdf:{...pdf,bytes:0}}),/PDF/));
+ test('PDF 交付清单拒绝不对应的路径',()=>assert.throws(()=>createDeliveryManifest({...base,pdf:{...pdf,path:'old.pdf'}}),/PDF/));
+ test('PDF 交付清单拒绝缺少文件摘要',()=>assert.throws(()=>createDeliveryManifest({...base,pdf:null}),/PDF/));
+ test('PDF 交付清单保留正常文件身份',()=>assert.deepEqual(createDeliveryManifest(base).pdf,pdf));
+ test('摘要使用实际子数组而非整个底层缓冲区',async()=>{
+  const data=new Uint8Array([9,1,2,3,9]).subarray(1,4);
+  assert.deepEqual(await digestDeliveryFile('main.tex',data),{path:'main.tex',bytes:3,sha256:hex(data)});
+ });
+ test('摘要过程中原始字节被异步修改时拒绝',async()=>{
+  const data=new Uint8Array([1,2,3]);
+  await assert.rejects(digestDeliveryFile('main.tex',data,async snapshot=>{const result=hash(snapshot);await Promise.resolve();data[0]=9;return result}),/字节已变化/);
+ });
+ test('摘要过程中原始 Node Buffer 被修改时拒绝',async()=>{
+  const data=Buffer.from([1,2,3]);
+  await assert.rejects(digestDeliveryFile('main.tex',data,async snapshot=>{const result=hash(snapshot);data[0]=9;return result}),/字节已变化/);
+ });
+ test('摘要过程中原始缓冲区被转移时拒绝',async()=>{
+  const data=new Uint8Array([1,2,3]);
+  await assert.rejects(digestDeliveryFile('main.tex',data,async snapshot=>{const result=hash(snapshot);structuredClone(data.buffer,{transfer:[data.buffer]});return result}),/字节已变化/);
+ });
+ test('零长度依赖摘要仍合法',async()=>assert.equal((await digestDeliveryFile('empty.tex',new Uint8Array())).sha256,hex(new Uint8Array())));
+ const artifact={target:'docx',name:'document.docx',local:true,bytes:new Uint8Array([80,75,3,4,1]),evidence:{scope:'generated-parts-relationships',roundTrip:true,parts:3,relationships:1}};
+ test('Office 交付清单拒绝非 ZIP 文件伪装',async()=>assert.rejects(createOfficeDeliveryManifest([{...artifact,bytes:new Uint8Array([1,2,3,4,5])}]),/Office 交付证据/));
+ test('Office 交付清单保留原生 ZIP 头部的摘要',async()=>{
+  const r=await createOfficeDeliveryManifest([artifact]);
+  assert.equal(r.artifacts[0].sha256,hex(artifact.bytes));
+  assert.equal(r.verification.officeClient,'not-verified');
+ });
+}
