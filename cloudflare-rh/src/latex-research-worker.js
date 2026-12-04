@@ -1,3 +1,5 @@
+import {computeResearchAdvanced} from './latex-research-advanced.js';
+const advancedOps=new Set(["one_sample_ttest","pearson_test","fisher_exact","chi_square_gof","two_way_anova","chemical_stoichiometry"]);
 import {computeResearchStatistics} from './latex-research-statistics.js';
 const statisticsOps=new Set(["missingness_audit","outlier_screen","impute_numeric","normalize_columns","nonparametric_test","kruskal_wallis","friedman","cronbach_alpha","bland_altman","roc_analysis","knn_classification_cv","ridge_regression","beta_binomial","molar_mass","qpcr_ddct","survival_logrank"]);
 import {computeResearchDesign} from './latex-research-design.js';
@@ -10,7 +12,7 @@ export function executeResearchWorkerMessage(message){
  try{
   if(!message||typeof message!=='object'||Array.isArray(message)||!Number.isSafeInteger(id)||id<1||Object.keys(message).length!==2||!Object.hasOwn(message,'task'))throw Error('科研任务消息无效。');
   const task=message.task;if(typeof JSON.stringify(task)!=='string'||JSON.stringify(task).length>1100000)throw Error('任务超出预算。');
-  const result=task?.op==='balance_reaction'?balanceReaction(task):extendedOps.has(task?.op)?computeResearchExtended(task,parseResearchCSV):designOps.has(task?.op)?computeResearchDesign(task):statisticsOps.has(task?.op)?computeResearchStatistics(task,parseResearchCSV):computeResearch(task);
+  const result=task?.op==='balance_reaction'?balanceReaction(task):extendedOps.has(task?.op)?computeResearchExtended(task,parseResearchCSV):designOps.has(task?.op)?computeResearchDesign(task):statisticsOps.has(task?.op)?computeResearchStatistics(task,parseResearchCSV):advancedOps.has(task?.op)?computeResearchAdvanced(task,parseResearchCSV,balanceReaction):computeResearch(task);
   const validate=v=>{if(typeof v==='number'&&!Number.isFinite(v))throw Error('中间数值溢出或不适定；未输出非有限数值。');if(v&&typeof v==='object')for(const x of Object.values(v))validate(x)};
   validate(result);if(JSON.stringify(result).length>3000000)throw Error('结果超出显示预算。');return {id,ok:true,result};
  }catch(e){return {id,ok:false,error:String(e?.message||'科研计算失败').slice(0,300)}}

@@ -5,8 +5,8 @@ import {parseResearchCSV,computeResearch,balanceReaction} from '../cloudflare-rh
 import {RESEARCH_PRESETS,makeResearchTask,researchSummary,buildResearchPlot,createResearchRecord,verifyResearchRecord} from '../cloudflare-rh/src/latex-research-console.js';
 import {executeResearchWorkerMessage} from '../cloudflare-rh/src/latex-research-worker.js';
 const csv="time,x,y,group,binary,event,sample,before,after,followup,item1,item2,item3,methodA,methodB,score,condition,targetCt,referenceCt\n1,1,2.2,A,0,1,S1,3,4,5,1,2,3,2.1,2.2,.1,control,25,20\n2,2,4.1,A,1,0,S2,4,5,6,2,3,4,3.9,4.1,.8,control,26,20\n3,3,5.8,A,0,1,S3,5,6,7,3,4,5,5.7,5.8,.2,control,27,20\n4,4,8.2,B,1,1,S4,4,3,2,4,5,6,8.0,8.2,.9,treatment,22,20\n5,5,10.1,B,1,0,S5,5,4,3,5,6,7,10,10.1,.7,treatment,23,20\n6,6,11.9,B,0,1,S6,6,5,4,6,7,8,11.8,11.9,.6,treatment,24,20\n7,7,14.1,B,1,1,S7,7,6,5,7,8,9,14,14.1,.95,treatment,24.5,20\n8,8,16.2,B,0,1,S8,8,7,6,8,9,10,16,16.2,.3,control,28,20",base={csv,delimiter:','},near=(a,b,t=1e-9)=>assert.ok(Math.abs(a-b)<=t,`${a} != ${b}`);
-test('科研目录47项真实计算，CSV引号、缺失值及边界',()=>{
- assert.equal(RESEARCH_PRESETS.length,47);
+test('科研目录53项真实计算，CSV引号、缺失值及边界',()=>{
+ assert.equal(RESEARCH_PRESETS.length,53);
  for(const p of RESEARCH_PRESETS){const fields=Object.fromEntries(Object.entries(p.params).map(([k,v])=>[k,typeof v==='object'?JSON.stringify(v):String(v)])),task=makeResearchTask(p,fields,csv,','),r=executeResearchWorkerMessage({id:1,task});assert.equal(r.ok,true,p.title+': '+r.error);assert.ok(r.result.scope);assert.ok(Array.isArray(researchSummary(r.result)))}
  assert.deepEqual(parseResearchCSV('a,b\r\n"hello, world","a""b"\r\n').rows,[['hello, world','a"b']]);
  for(const s of ['a,a\n1,2','a,b\n1','a,b\n"unclosed,1','a,b\n"x"y,2'])assert.throws(()=>parseResearchCSV(s));
@@ -91,4 +91,15 @@ test('扩展统计学、数据质量、模型评估、贝叶斯、化学与qPCR'
  near(calc({op:'molar_mass',formula:'CuSO4·5H2O'}).molarMass,249.677,1e-6);
  const qp=calc({op:'qpcr_ddct',csv:data,delimiter:',',sample:'sample',condition:'condition',targetCt:'targetCt',referenceCt:'referenceCt',control:'control',treatment:'treatment'});assert.ok(qp.relativeExpression>0);
  const lr=calc({op:'survival_logrank',csv:'t,e,g\n1,1,A\n2,1,A\n3,0,A\n1,0,B\n2,1,B\n4,1,B',delimiter:',',time:'t',event:'e',group:'g'});assert.ok(lr.pValue>0&&lr.pValue<=1);
+});
+
+import {computeResearchAdvanced} from '../cloudflare-rh/src/latex-research-advanced.js';
+test('补齐推断统计、均衡双因素设计与化学计量',()=>{
+ const calc=t=>computeResearchAdvanced(t,parseResearchCSV,balanceReaction);
+ const one=calc({op:'one_sample_ttest',csv:'x\n2\n3\n4\n5',delimiter:',',column:'x',mu0:0,alpha:.05});near(one.mean,3.5);assert.ok(one.pValue<.01);
+ const pearson=calc({op:'pearson_test',csv:'x,y\n1,2\n2,4\n3,6\n4,8\n5,10',delimiter:',',left:'x',right:'y',alpha:.05});near(pearson.correlation,1);near(pearson.pValue,0);assert.equal(pearson.ci[0],1);
+ const fisher=calc({op:'fisher_exact',table:[[1,9],[11,3]]});assert.ok(fisher.pValue>0&&fisher.pValue<.01);
+ const gof=calc({op:'chi_square_gof',observed:[18,22,20],probabilities:[1/3,1/3,1/3]});near(gof.statistic,.4);assert.ok(gof.pValue>.8);
+ const tw=calc({op:'two_way_anova',csv:'a,b,y\nA,X,1\nA,X,2\nA,Y,4\nA,Y,5\nB,X,6\nB,X,7\nB,Y,9\nB,Y,10',delimiter:',',factorA:'a',factorB:'b',response:'y'});assert.equal(tw.replicatesPerCell,2);assert.ok(tw.terms.every(v=>Number.isFinite(v.f)));
+ const sto=calc({op:'chemical_stoichiometry',equation:'H2 + O2 -> H2O',reactantMoles:{H2:4,O2:1}});assert.equal(sto.limitingReactants[0],'O2');near(sto.products[0].theoreticalMoles,2);near(sto.remaining[0].remainingMoles,2);
 });
