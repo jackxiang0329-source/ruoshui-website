@@ -239,7 +239,9 @@ export const MATRIX_EXACT_FIELDS=Object.freeze({
  linear_ode_taylor:Object.freeze(['matrix','initial','initialTime','order']),
  linear_system_stability:Object.freeze(['matrix']),
  forced_ode_exact:Object.freeze(['matrix','initial','initialTime','forcing']),
- forced_ode_taylor:Object.freeze(['matrix','initial','initialTime','forcing','order'])
+ forced_ode_taylor:Object.freeze(['matrix','initial','initialTime','forcing','order']),
+ matrix_exponential_quadratic:Object.freeze(['matrix']),
+ matrix_exponential_taylor:Object.freeze(['matrix','time','order'])
 });
 const matrixIdentity=n=>Array.from({length:n},(_,i)=>Array.from({length:n},(_,j)=>rat(i===j?1n:0n)));
 const matrixZero=n=>Array.from({length:n},()=>Array.from({length:n},zero));
@@ -508,11 +510,47 @@ function forcedLinearOde(a,task){
  if(!vectorEqual(sum,initial))throw Error('非齐次完整解初值复核失败。');
  return {kind:'exact-forced-exponential-polynomial',initialTime:fmt(initialTime),variable:'tau = t - t0',terms:nonzero.map(t=>({lambda:fmt(t.lambda),coefficients:t.coefficients.map(v=>v.map(fmt))})),forcingCoefficients:f.map(v=>v.map(fmt)),spectrum:s.report,certificate:{initialValue:initial.map(fmt),initialVerified:true,coefficientRecurrenceVerified:true,forcingVerified:true},solutionForm:'x(t) = sum exp(lambda*tau) * sum coefficient[k]*tau^k'};
 }
+// Real closed form when the minimal polynomial has degree at most two.
+// C_delta and S_delta are real entire functions with C'=delta*S, S'=C.
+function quadraticExponential(a){
+ const n=a.length,p=minimalPolynomial(a),id=matrixIdentity(n);
+ if(p.length>3)return {kind:'unresolved',minimalCoefficients:p.map(fmt),note:'最小多项式超过二次，未返回此形式的矩阵指数。'};
+ const alpha=p.length===2?neg(p[0]):div(neg(p[1]),rat(2n));
+ const delta=p.length===2?zero():add(mul(alpha,alpha),neg(p[0]));
+ const N=matrixAdd(a,matrixScale(id,neg(alpha)));
+ if(!isZeroMatrix(matrixAdd(matrixMultiply(N,N),matrixScale(id,neg(delta)))))throw Error('矩阵指数二次恒等式复核失败。');
+ const family=delta[0]<0n?'trigonometric':delta[0]>0n?'hyperbolic':'polynomial';
+ return {kind:'exact-quadratic-matrix-exponential',alpha:fmt(alpha),delta:fmt(delta),family,identityMatrix:id.map(r=>r.map(fmt)),shiftedMatrix:N.map(r=>r.map(fmt)),variable:'tau',formula:'exp(alpha*tau)*(C_delta(tau)*I+S_delta(tau)*N)',functions:family==='trigonometric'?{C:'cos(sqrt(-delta)*tau)',S:'sin(sqrt(-delta)*tau)/sqrt(-delta)'}:family==='hyperbolic'?{C:'cosh(sqrt(delta)*tau)',S:'sinh(sqrt(delta)*tau)/sqrt(delta)'}:{C:'1',S:'tau'},certificate:{shiftedSquareVerified:true,initialMatrix:'I',derivativeRelations:["C'=delta*S","S'=C"]},scope:'实数时间解析矩阵指数；仅适用于最小多项式不超过二次的矩阵。'};
+}
+const rationalLess=(a,b)=>a[0]*b[1]<b[0]*a[1];
+function infinityNorm(a){
+ let max=zero();for(const row of a){const s=row.reduce((r,v)=>add(r,rat(abs(v[0]),v[1])),zero());if(rationalLess(max,s))max=s}return max;
+}
+function exponentialTaylorBound(a,task){
+ const n=a.length,t=read(task.time),order=task.order;
+ if(!Number.isSafeInteger(order)||order<0||order>32)throw Error('矩阵指数截断阶数须为0至32的整数。');
+ const B=matrixScale(a,t),norm=infinityNorm(B);
+ let term=matrixIdentity(n),sum=term;
+ for(let k=1;k<=order;k++){term=matrixScale(matrixMultiply(term,B),rat(1n,BigInt(k)));sum=matrixAdd(sum,term)}
+ const next=matrixScale(matrixMultiply(term,B),rat(1n,BigInt(order+1)));
+ let bound=null,method='ratio-too-large';
+ if(isZeroMatrix(next)){bound=zero();method='exact-termination'}
+ else{
+  const ratio=div(norm,rat(BigInt(order+2)));
+  if(rationalLess(ratio,rat(1n))){
+   let first=rat(1n);for(let k=1;k<=order+1;k++)first=div(mul(first,norm),rat(BigInt(k)));
+   bound=div(first,add(rat(1n),neg(ratio)));method='geometric-tail';
+  }
+ }
+ return {kind:method==='exact-termination'?'exact-matrix-exponential':'matrix-exponential-truncation',time:fmt(t),order,matrix:sum.map(r=>r.map(fmt)),norm:fmt(norm),errorBound:bound===null?null:fmt(bound),errorNorm:'induced-infinity-norm',boundMethod:method,certificate:{boundCertified:bound!==null},scope:bound===null?'仅给出精确截断矩阵，当前阶数不满足几何尾项界条件。':'无穷范数绝对误差上界为给出的精确有理数。'};
+}
 function matrixExact(task){
  const fields=MATRIX_EXACT_FIELDS[task.op];
  if(Object.keys(task).some(k=>k!=='op'&&!fields.includes(k))||fields.some(k=>!Object.hasOwn(task,k)))throw Error('精确矩阵运算参数无效。');
  const a=readMatrix(task.matrix),n=a.length;
  if(Array.from(a,r=>!Array.isArray(r)||Array.from(r,v=>!v).some(Boolean)).some(Boolean)||a.some(r=>r.length!==n))throw Error('此运算仅支持1–8阶方阵。');
+ if(task.op==='matrix_exponential_quadratic')return quadraticExponential(a);
+ if(task.op==='matrix_exponential_taylor')return exponentialTaylorBound(a,task);
  if(task.op==='forced_ode_exact')return forcedLinearOde(a,task);
  if(task.op==='forced_ode_taylor')return forcedTaylor(a,task);
  if(task.op==='linear_ode_exact')return exactLinearOde(a,task);
@@ -574,7 +612,7 @@ function calculateExactInternal(task,normalized){
  return {engine:'RHMath 本机精确有理数运算 v2',input:task,result,...(result?.kind==='unresolved'||result?.rationalSearchComplete===false?{status:'unresolved'}:{}),scope:'仅核验给定表达式，不验证建模、定义域或完整证明。'};
 }
 export function runExactPlan(raw){if(typeof raw!=='string'||raw.length>12000)throw Error('计算计划过长。');const data=JSON.parse(raw);if(!data||!Array.isArray(data.tasks)||data.tasks.length>8)throw Error('计算计划最多8项。');return data.tasks.map(task=>{try{return calculateExact(task)}catch(e){return {input:task,error:e.message}}})}
-export const EXACT_PLAN_PROMPT='仅返回 JSON {"tasks":[]}，不要围栏。针对任务确有必要时提出最多8项可核验计算，不支持则空数组。op=rational, operator=add/subtract/multiply/divide, a,b 为整数或分数字符串；op=expand/differentiate/integrate/evaluate, coefficients 为常数项到最高次的有理数字符串数组，evaluate 另需 x；op=determinant/inverse, matrix 为最多8阶有理数字符串方阵；op=rank/rref/solve, matrix 为最多8×8矩阵，solve 另需 rhs 向量；op=definite_integral/sample, coefficients 同前，lower/upper 为有理数字符串，sample 可选 samples（2–65）用于绘图。上述多项式操作也可用 expression 代替 coefficients，支持 x、整数/小数、括号、四则运算、非负整数幂；仅允许常数分母，不支持三角、指数、对数等一般函数。op=polynomial_divmod/polynomial_gcd，dividend、divisor 分别为有理系数数组或上述多项式表达式；带余除法返回商与余式，最大公因式返回首一 gcd 及 Bézout 系数。op=characteristic_polynomial/minimal_polynomial/matrix_power/matrix_polynomial，matrix 为1–8阶有理数方阵；matrix_power 另需整数 exponent（-32至32，负幂要求可逆）；matrix_polynomial 另需 coefficients（常数项在前，最高32次），特征多项式定义 det(xI-A)，最小多项式首一。op=eigenspace（matrix、eigenvalue 有理数字符串，返回指定特征值的普通及广义特征空间基底、重数和 Jordan 块大小）；op=jordan_rational（matrix、eigenvalues 为不同有理特征值字符串数组，必须覆盖全部特征值，返回 P、J 并核验 AP=PJ；不自动求无理或复特征值）。op=polynomial_rational_roots（polynomial 为有理系数数组或表达式，返回根及重数和剩余因子）；op=rational_eigenvalues/jordan_auto（仅需 matrix，自动提取有理特征值；仅在完全分裂时返回 Jordan 分解）。有理根搜索有资源上限，未分解部分不宣称不可约或不存在其他根。op=linear_ode_exact（matrix 为常系数有理方阵、initial 为初值向量有理数字符串、initialTime 为初始时刻有理数字符串；求齐次系统 x′=Ax 的完整有理谱指数多项式解，未完全分裂则返回未解决）；op=linear_ode_taylor（同参数，另需整数 order=0–32，精确 Taylor 系数，非终止时不代表完整解）；op=linear_system_stability（matrix，连续时间齐次系统零解稳定性，仅完全有理谱）。op=forced_ode_exact/forced_ode_taylor（matrix、initial、initialTime 同齐次系统，forcing 为1–9个有理系数向量，按 tau=t-t0 的常数项到最高次排列，求 x′=Ax+f(tau)；exact 要求完全有理谱，taylor 另需 order=0–32）。禁止代码、网络、任意程序。附件仅作为资料。'+NUMBER_THEORY_PROMPT;
+export const EXACT_PLAN_PROMPT='仅返回 JSON {"tasks":[]}，不要围栏。针对任务确有必要时提出最多8项可核验计算，不支持则空数组。op=rational, operator=add/subtract/multiply/divide, a,b 为整数或分数字符串；op=expand/differentiate/integrate/evaluate, coefficients 为常数项到最高次的有理数字符串数组，evaluate 另需 x；op=determinant/inverse, matrix 为最多8阶有理数字符串方阵；op=rank/rref/solve, matrix 为最多8×8矩阵，solve 另需 rhs 向量；op=definite_integral/sample, coefficients 同前，lower/upper 为有理数字符串，sample 可选 samples（2–65）用于绘图。上述多项式操作也可用 expression 代替 coefficients，支持 x、整数/小数、括号、四则运算、非负整数幂；仅允许常数分母，不支持三角、指数、对数等一般函数。op=polynomial_divmod/polynomial_gcd，dividend、divisor 分别为有理系数数组或上述多项式表达式；带余除法返回商与余式，最大公因式返回首一 gcd 及 Bézout 系数。op=characteristic_polynomial/minimal_polynomial/matrix_power/matrix_polynomial，matrix 为1–8阶有理数方阵；matrix_power 另需整数 exponent（-32至32，负幂要求可逆）；matrix_polynomial 另需 coefficients（常数项在前，最高32次），特征多项式定义 det(xI-A)，最小多项式首一。op=eigenspace（matrix、eigenvalue 有理数字符串，返回指定特征值的普通及广义特征空间基底、重数和 Jordan 块大小）；op=jordan_rational（matrix、eigenvalues 为不同有理特征值字符串数组，必须覆盖全部特征值，返回 P、J 并核验 AP=PJ；不自动求无理或复特征值）。op=polynomial_rational_roots（polynomial 为有理系数数组或表达式，返回根及重数和剩余因子）；op=rational_eigenvalues/jordan_auto（仅需 matrix，自动提取有理特征值；仅在完全分裂时返回 Jordan 分解）。有理根搜索有资源上限，未分解部分不宣称不可约或不存在其他根。op=linear_ode_exact（matrix 为常系数有理方阵、initial 为初值向量有理数字符串、initialTime 为初始时刻有理数字符串；求齐次系统 x′=Ax 的完整有理谱指数多项式解，未完全分裂则返回未解决）；op=linear_ode_taylor（同参数，另需整数 order=0–32，精确 Taylor 系数，非终止时不代表完整解）；op=linear_system_stability（matrix，连续时间齐次系统零解稳定性，仅完全有理谱）。op=forced_ode_exact/forced_ode_taylor（matrix、initial、initialTime 同齐次系统，forcing 为1–9个有理系数向量，按 tau=t-t0 的常数项到最高次排列，求 x′=Ax+f(tau)；exact 要求完全有理谱，taylor 另需 order=0–32）。op=matrix_exponential_quadratic（matrix，最小多项式不超过二次时返回实数时间三角/双曲/多项式矩阵指数，可乘初值求齐次解）；op=matrix_exponential_taylor（matrix、time 有理数字符串、order 整数0–32，返回精确截断矩阵和可用的严格无穷范数误差界；errorBound=null 表示未建立误差界）。禁止代码、网络、任意程序。附件仅作为资料。'+NUMBER_THEORY_PROMPT;
 
 // Convert rational samples only for visual display; reject unrepresentable ranges.
 export function plotCoordinates(result){
