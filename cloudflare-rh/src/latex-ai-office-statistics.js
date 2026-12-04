@@ -23,6 +23,34 @@ function moments(v,requireVariance=true){
  if(requireVariance&&v.some(x=>x!==v[0])&&ss/Math.max(1,n-1)<2**-1022)throw Error('样本方差低于正常浮点表示范围，请调整数据单位后重试。');
  return {n,mean:origin+offset,origin,offset,centered,ss};
 }
+// Shared cached Excel formula/pivot calculation; reference parsing stays in the caller.
+// Keep the original finite-result contract and empty-range semantics.
+export function officeNumericAggregate(kind,values){
+ if(!Array.isArray(values)||values.length>3980)throw Error('Excel 数值范围无效。');
+ for(const v of values)if(typeof v!=='number'||!Number.isFinite(v))throw Error('Excel 数值范围无效。');
+ const n=values.length;let result;
+ switch(kind){
+  case 'SUM':result=sum(values);break;
+  case 'COUNT':result=n;break;
+  case 'AVERAGE':result=sum(values)/n;break;
+  case 'MIN':result=n?Math.min(...values):0;break;
+  case 'MAX':result=n?Math.max(...values):0;break;
+  case 'PRODUCT':result=n?values.reduce((a,b)=>a*b,1):0;break;
+  case 'MEDIAN':{
+   const sorted=[...values].sort((a,b)=>a-b);
+   const a=sorted[(n-1)>>1],b=sorted[n>>1],s=a+b;
+   result=Number.isFinite(s)?s/2:a/2+b/2;break;
+  }
+  case 'VAR':case 'STDEV':{
+   if(n<2)throw Error('样本统计至少需要两个数值。');
+   const variance=moments(values).ss/(n-1);
+   result=kind==='VAR'?variance:Math.sqrt(variance);break;
+  }
+  default:throw Error('不支持的 Excel 公式。');
+ }
+ if(!Number.isFinite(result))throw Error('公式结果不可计算或超出范围。');
+ return result;
+}
 function quantile(sorted,p){const h=(sorted.length-1)*p,i=Math.floor(h);return sorted[i]+(sorted[Math.min(i+1,sorted.length-1)]-sorted[i])*(h-i)}
 function checked(rows){if(rows.length>200||rows.some(r=>r.some(v=>typeof v==='number'&&(!Number.isFinite(v)||Math.abs(v)>1e12))))throw Error('统计结果超出工作簿数值或行数范围。');return rows}
 // Centered, column-normalized QR with two-pass modified Gram-Schmidt.
