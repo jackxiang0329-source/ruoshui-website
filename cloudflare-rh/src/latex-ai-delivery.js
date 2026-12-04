@@ -1,3 +1,4 @@
+import {toolReviewReasons} from './latex-ai-tool-review.js';
 // Delivery metadata is an allowlist, not a dump of runtime settings or model requests.
 export function summarizeToolReport(report){
  const counts={exact:0,symbolic:0,scientific:0,failed:0,unresolved:0};
@@ -30,9 +31,7 @@ export function deliveryReviewReasons(record,visualRequested=false){
  if(Array.isArray(record?.trace?.ocr)&&record.trace.ocr.length)reasons.push('ocr-transcription-review');
  if(record?.companionRequested)reasons.push(record.companion?'companion-conversion-review':'companion-not-produced');
  if(record?.trace?.jointOffice)reasons.push('cross-format-consistency-not-verified');
- if(tools?.planning==='invalid')reasons.push('tool-planning-invalid');
- if(tools?.failed>0)reasons.push('tool-failed');
- if(tools?.unresolved>0)reasons.push('tool-unresolved');
+ reasons.push(...toolReviewReasons(tools));
  if(!validAudit(audit))reasons.push('structural-incomplete');
  else if(audit.needsReview!==false||audit.checkedPages!==audit.totalPages)reasons.push('structural-review');
  if(visualRequested||record?.visual){
@@ -118,8 +117,6 @@ export async function createOfficeDeliveryManifest(files,trace={},options={}){
  const count=n=>Number.isSafeInteger(n)&&n>=0&&n<=10000?n:0,tools=trace.tools||{},ocr=count(Array.isArray(trace.ocr)?trace.ocr.length:0);
  const reasons=['office-render-not-verified','office-content-not-verified'];
  if(ocr)reasons.push('ocr-transcription-review');
- if(tools.planning==='invalid')reasons.push('tool-planning-invalid');
- if(count(tools.failed))reasons.push('tool-failed');
- if(count(tools.unresolved))reasons.push('tool-unresolved');
+ reasons.push(...toolReviewReasons(tools));
  return {schema:'rhmath-office-delivery-v1',generation:'browser',artifacts,materials:{attachments:count(trace.attachmentCount),ocr},tools:{failed:count(tools.failed),unresolved:count(tools.unresolved),numericConsistent:count(tools.numericConsistent),numericInconsistent:count(tools.numericInconsistent),numericNotChecked:count(tools.numericNotChecked)},verification:{package:'generated-relationships-and-byte-roundtrip',visual:'not-verified',officeClient:'not-verified',mathematics:'not-verified'},review:{required:true,reasons}};
 }
