@@ -1,5 +1,5 @@
 import {calculateExact,parsePolynomial,EXACT_PLAN_PROMPT} from '../cloudflare-rh/src/latex-ai-exact.js';
-import {parseUnifiedPlan,needsMathTools,unifiedPlanPrompt} from '../cloudflare-rh/src/latex-ai-tools.js';
+import {parseUnifiedPlan,needsMathTools,unifiedPlanPrompt,runUnifiedMath} from '../cloudflare-rh/src/latex-ai-tools.js';
 let passed=0;
 const check=(condition,label)=>{if(!condition)throw Error(label)};
 const equal=(a,b,label)=>check(JSON.stringify(a)===JSON.stringify(b),label+': '+JSON.stringify(a)+' != '+JSON.stringify(b));
@@ -15,6 +15,7 @@ run('零除式拒绝',()=>throws(()=>dm('x','x-x'),'division by zero'));
 run('首一最大公因式',()=>equal(gcd('2(x-1)^2(x+2)','3(x-1)(x+3)').gcd,['-1','1'],'gcd'));
 run('互素多项式',()=>equal(gcd('x^2+1','x-1').gcd,['1'],'coprime'));
 run('零多项式单侧及双侧',()=>{equal(gcd('0','-2x+2').gcd,['-1','1'],'left zero');equal(gcd('3x-3','0').gcd,['-1','1'],'right zero');throws(()=>gcd('0','0'),'double zero')});
+run('非整数有理根的首一最大公因式',()=>equal(gcd('(x/2-1/4)^2(x+1/3)','(3x-3/2)(x-2/5)').gcd,['-1/2','1'],'rational gcd'));
 run('常数最大公因式',()=>equal(gcd('3/7','-4/5').gcd,['1'],'constants'));
 run('数组与表达式混合',()=>equal(gcd(['-2','0','2'],'x-1').gcd,['-1','1'],'mixed'));
 run('次数边界与无效操作数',()=>{equal(dm('x^32-1','x-1').quotient,Array(32).fill('1'),'degree 32');throws(()=>dm('x^33','x'),'degree');throws(()=>gcd('sin(x)','x'),'unsupported');throws(()=>dm([],['1']),'empty');throws(()=>dm('x',['1/0']),'zero denominator')});
@@ -31,8 +32,8 @@ const evalF=(p,x)=>p.reduceRight((v,s)=>{const [a,b=1n]=read(s);return addF(mulF
 const equalF=([a,b],[c,d])=>a*d===b*c;
 let state=1204,certificates=0;
 const next=()=>{state=(Math.imul(state,1664525)+1013904223)>>>0;return state};
-for(let i=0;i<120;i++){
- const common=linear(Array.from({length:i%5},()=>next()%9-4)),left=linear(Array.from({length:1+i%4},()=>-12-next()%5)),right=linear(Array.from({length:1+(i+1)%4},()=>12+next()%5));
+for(let i=0;i<124;i++){
+ const common=linear(Array.from({length:i<120?i%5:16},()=>next()%9-4)),left=linear(Array.from({length:i<120?1+i%4:16},()=>-12-next()%5)),right=linear(Array.from({length:i<120?1+(i+1)%4:16},()=>12+next()%5));
  const scale=BigInt(1+next()%5),A=multiply(common,left).map(v=>v*scale);
  const B=multiply(common,right).map(v=>v*(-2n));
  const a=A.map(String),b=B.map(String),d=dm(a,b),g=gcd(a,b);
@@ -47,4 +48,18 @@ for(let i=0;i<120;i++){
   certificates+=2;
  }
 }
-console.log('RHMath exact polynomial: '+passed+' fixed tests, 120 constructed polynomial pairs, '+certificates+' exact identity checks passed.');
+console.log('RHMath exact polynomial: '+passed+' fixed tests, 124 constructed polynomial pairs, '+certificates+' exact identity checks passed.');
+
+const task=(op,dividend,divisor)=>({tool:'exact',task:{op,dividend,divisor}});
+let modelCalls=0;
+const plan=[task('polynomial_divmod','x^4-1','x-1'),task('polynomial_gcd','(x-1)^2(x+3)','(x-1)(x+2)')];
+const report=await runUnifiedMath({config:{},prompt:'请计算多项式带余除法及最大公因式',exact:true,request:async({messages})=>{
+ modelCalls++;check(messages[0].content.includes('polynomial_gcd'),'planning prompt missing');return JSON.stringify({tasks:plan});
+}});
+check(modelCalls===1&&report.planning==='completed'&&report.records.length===2,'dispatch status');
+equal(report.records[0].result.quotient,['1','1','1','1'],'dispatch division');
+equal(report.records[1].result.gcd,['-1','1'],'dispatch gcd');
+const failed=await runUnifiedMath({config:{},prompt:'计算带余除法与公因式',exact:true,request:async()=>JSON.stringify({tasks:[task('polynomial_divmod','x','0'),plan[1]]})});
+check(failed.records.length===2&&failed.records[0].status==='failed'&&!Object.hasOwn(failed.records[0],'result'),'division failure status');
+equal(failed.records[1].result.gcd,['-1','1'],'subsequent successful task');
+console.log('RHMath exact polynomial unified dispatch: 2 successful operations; mixed failure/success preserved.');
