@@ -34,3 +34,28 @@ test('关系源类型错误，即使目标类型正确也拒绝',()=>{
  const path='word/_rels/header1.xml.rels';
  assert.throws(()=>validate('docx',{...word,[path]:rels([['styles','styles.xml']])}),/关系.*类型/);
 });
+
+
+// Valid relationship IDs may still point to the wrong type for the XML element.
+const refCases=[
+ ['docx',word,'word/document.xml','w:headerReference','rId2','rId3'],
+ ['docx',word,'word/document.xml','w:footerReference','rId3','rId2'],
+ ['xlsx',excel,'xl/workbook.xml','sheet','rId1','rId2'],
+ ['xlsx',excel,'xl/workbook.xml','pivotCache','rId3','rId1'],
+ ['xlsx',excel,'xl/worksheets/sheet1.xml','drawing','rId1','rId2'],
+ ['pptx',ppt,'ppt/presentation.xml','p:sldMasterId','rId1','rId2'],
+ ['pptx',ppt,'ppt/presentation.xml','p:sldId','rId2','rId1'],
+ ['pptx',ppt,'ppt/slideMasters/master.xml','p:sldLayoutId','rId1','rId2'],
+ ['pptx',ppt,'ppt/slides/slide1.xml','c:chart','rId2','rId1']
+];
+for(const [target,parts,path,tag,good,bad] of refCases)test(tag+' 引用须对应实际关系类型',()=>{
+ const xml=id=>'<part><'+tag+' r:id="'+id+'"/></part>';
+ assert.doesNotThrow(()=>validate(target,{...parts,[path]:xml(good)}));
+ assert.throws(()=>validate(target,{...parts,[path]:xml(bad)}),/XML.*关系类型/);
+});
+test('未知元素不能借用合法关系 ID',()=>assert.throws(()=>validate('docx',{...word,'word/document.xml':'<part><unknown r:id="rId1"/></part>'}),/XML.*关系类型/));
+test('固定 XML 关系不接受 embed 或 link 冒充 id',()=>assert.throws(()=>validate('pptx',{...ppt,'ppt/slides/slide1.xml':'<c:chart r:embed="rId2"/>'}),/XML.*关系类型/));
+test('含实际引用元素的透视缓存和内嵌工作簿关系保持兼容',()=>{
+ assert.doesNotThrow(()=>validate('xlsx',{...excel,'xl/pivotCache/cache.xml':'<pivotCacheDefinition r:id="rId1"/>','xl/pivotTables/table.xml':'<pivotTableDefinition r:id="rId1"/>'}));
+ assert.doesNotThrow(()=>validate('pptx',{...ppt,'ppt/charts/chart1.xml':'<c:externalData r:id="rId1"/>'}));
+});
