@@ -12,6 +12,35 @@ on:
       - 'scripts/build-rh-latex.mjs'
       - 'scripts/verify-rh-latex-dist.mjs'
       - 'scripts/test-rh-latex-*'
+      - 'scripts/test-rh-office-*'
+      - 'scripts/test-rh-professional.mjs'
+      - 'scripts/test-rh-joint-publication.mjs'
+      - 'scripts/test-rh-deploy-workflow.mjs'
+      - '.github/workflows/deploy-rh-observatory.yml'
+      - 'scripts/stage-latex.mjs'
+      - 'scripts/latex-asset-cache.mjs'
+      - 'src/services/markdown/**'
+      - 'src/services/latexRuntime.ts'
+      - 'src/components/tools/siglumHash.ts'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+      - '.github/workflows/rhmath-main-latex-acceptance.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'cloudflare-rh/src/latex-*.js'
+      - 'cloudflare-rh/src/latex-*.mjs'
+      - 'cloudflare-rh/public/latex.html'
+      - 'cloudflare-rh/latex-workbench/quick/**'
+      - 'cloudflare-rh/public/latex/examples/**'
+      - 'scripts/build-rh-latex.mjs'
+      - 'scripts/verify-rh-latex-dist.mjs'
+      - 'scripts/test-rh-latex-*'
+      - 'scripts/test-rh-office-*'
+      - 'scripts/test-rh-professional.mjs'
+      - 'scripts/test-rh-joint-publication.mjs'
+      - 'scripts/test-rh-deploy-workflow.mjs'
+      - '.github/workflows/deploy-rh-observatory.yml'
       - 'scripts/stage-latex.mjs'
       - 'scripts/latex-asset-cache.mjs'
       - 'src/services/markdown/**'
@@ -23,7 +52,25 @@ on:
 permissions:
   contents: read
 jobs:
+  preflight:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Run dependency-free acceptance gates
+        run: |
+          node scripts/test-rh-deploy-workflow.mjs --self-test
+          node scripts/test-rh-deploy-workflow.mjs
+          node scripts/test-rh-latex-asset-cache.mjs
+          node scripts/test-rh-latex-dist.mjs
+          node scripts/test-rh-latex-office-visual-geometry.mjs
   browser:
+    needs: preflight
     # 固定 Playwright 1.56/1.57 支持的系统，避免 ubuntu-latest 漂移至 26.04。
     runs-on: ubuntu-24.04
     timeout-minutes: 60
@@ -34,6 +81,8 @@ jobs:
           test "$ID" = ubuntu && test "$VERSION_ID" = 24.04
           echo "Browser runner: $PRETTY_NAME"
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -46,10 +95,6 @@ jobs:
         with:
           path: ${{ runner.temp }}/rhmath-latex-assets
           key: rhmath-latex-tl2026-0cc2592f50103429-${{ hashFiles('scripts/stage-latex.mjs') }}
-      - name: Run dependency-free resource integrity regression
-        run: |
-          node scripts/test-rh-latex-asset-cache.mjs
-          node scripts/test-rh-latex-dist.mjs
       - name: Stage only the main-site LaTeX compiler
         env:
           RHMATH_LATEX_ASSET_CACHE: ${{ runner.temp }}/rhmath-latex-assets
