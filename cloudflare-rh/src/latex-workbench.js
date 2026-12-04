@@ -2241,10 +2241,10 @@ $('aiDeliveryBundle').onclick=async()=>{
   for(const [path,file] of identity.files){entries.push([path,new Uint8Array(await file.arrayBuffer())]);if(!current())throw Error('交付快照已经变化。')}
   const pdf=new Uint8Array(await record.file.arrayBuffer()),log=includeLog?enc.encode(record.log):null;
   const project=pack(entries);
-  const joint=record.trace?.jointOffice?await jointOfficeBundle(record.trace.jointOffice,{repairRounds:record.repairRounds,assertCurrent:()=>{if(!current())throw Error('交付快照已经变化。')}}):null;
+  const joint=record.trace?.jointOffice?await jointOfficeBundle(record.trace.jointOffice,{pdfStatus:'produced',pdf,repairRounds:record.repairRounds,assertCurrent:()=>{if(!current())throw Error('交付快照已经变化。')}}):null;
   if(pdf.length+project.length+(log?.length||0)+(record.companion?.bytes.length||0)+(joint?.size||0)>64*1024*1024)throw Error('完整交付包超过64 MiB，请分项下载。');
   const hashes=[];for(const [path,bytes] of entries){hashes.push(await digestDeliveryFile(path,bytes));if(!current())throw Error('交付快照已经变化。')}
-  const manifest=createDeliveryManifest({main:identity.name,engine:identity.engine,pdf:await digestDeliveryFile('document.pdf',pdf),files:hashes,trace:record.trace,preflight:record.preflight,audit:record.audit,visual:record.visual,visualRequested:record.visualRequested,compileEvidence:record.compileEvidence,layoutTrial:record.layoutTrial,companionRequested:record.companionRequested,companion:record.companion?await digestDeliveryFile(record.companion.name,record.companion.bytes):null,repairRounds:record.repairRounds,logIncluded:includeLog});
+  const manifest=createDeliveryManifest({main:identity.name,engine:identity.engine,pdf:joint?.pdfArtifact??await digestDeliveryFile('document.pdf',pdf),files:hashes,trace:record.trace,preflight:record.preflight,audit:record.audit,visual:record.visual,visualRequested:record.visualRequested,compileEvidence:record.compileEvidence,layoutTrial:record.layoutTrial,companionRequested:record.companionRequested,companion:record.companion?await digestDeliveryFile(record.companion.name,record.companion.bytes):null,repairRounds:record.repairRounds,logIncluded:includeLog});
   if(!current())throw Error('交付快照已经变化。');
   const bundle={'document.pdf':pdf,'project.zip':project,'delivery.json':enc.encode(JSON.stringify(manifest,null,2))};
   if(log)bundle['compile.log']=log;
