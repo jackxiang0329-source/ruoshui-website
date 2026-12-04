@@ -183,3 +183,5 @@ import './test-rh-latex-number-theory.mjs';
 import './test-rh-latex-number-theory-routing.mjs';
 
 import './test-rh-latex-exact-matrix.mjs';
+
+import './test-rh-latex-exact-jordan.mjs';
