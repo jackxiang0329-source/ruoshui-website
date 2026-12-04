@@ -78,6 +78,7 @@ jobs:
           node scripts/test-rh-latex-asset-cache.mjs
           node scripts/test-rh-latex-dist.mjs
           node scripts/test-rh-latex-office-visual-geometry.mjs
+          node scripts/test-rh-latex-tool-review.mjs
   browser:
     needs: preflight
     # 固定 Playwright 1.56/1.57 支持的系统，避免 ubuntu-latest 漂移至 26.04。
