@@ -1,315 +1,156 @@
-# RHMath 综合科研计算工作台（research-1.2.0）
+# RHMath 综合科研工作台 · research-1.4.0
 
-本工作台是浏览器本地、独立 Worker 的有界科研工具集，不是通用科研软件或任意代码执行环境。与现有117项数学入口并存，不依赖模型 API 或私有科研服务。下列31项默认科研任务由科研线程处理。
+本模块为浏览器本机 Worker 执行的科研计算工具集。它与专业数学计算引擎并列，不以 Office 文档作为核心交付。科研输入默认在本机处理，不要求模型 API；本地计算不意味着结论自动正确，也不代表已覆盖所有学科的专业软件。
 
-## 计算目录
+- 当前科研工具目录：**53 项**
+- 数学计算入口：沿用既有 RHMath 专业数学引擎
+- 数据导入：CSV / TSV，单文件最多 1 MB；表头唯一，最多 10,000 行、64 列
+- 结果输出：摘要、完整 JSON、适用范围、可用科研图表与 SVG 导出
+- 研究记录：输入、结果、引擎版本、时间、SHA-256 指纹；恢复记录时校验后恢复输入，必须重新计算
 
-- **数据分析**：描述统计（`describe`）
-- **数据分析**：Pearson / Spearman 相关（`correlation`）
-- **数据建模**：多元线性回归 OLS（`regression`）
-- **实验统计**：Welch / 配对 t 检验（`ttest`）
-- **实验统计**：单因素方差分析（`anova`）
-- **实验统计**：卡方独立性检验（`chi_square`）
-- **数据建模**：主成分分析 PCA（`pca`）
-- **实验统计**：Bootstrap 均值置信区间（`bootstrap_mean`）
-- **时间序列**：移动平均与自相关（`time_series`）
-- **物理与工程**：测量不确定度传播（`measurement_uncertainty`）
-- **生物信息**：DNA 序列、GC 与翻译（`dna_sequence`）
-- **物理与工程**：科学单位换算（`unit_conversion`）
-- **化学**：化学方程式精确配平（`balance_reaction`）
-- **数据分析**：数据清洗与选列（`data_clean`）
-- **科研图表**：散点图 / 直方图（`exploratory_plot`）
-- **实验统计**：多重检验校正 BH / Holm（`multiple_testing`）
-- **机器学习**：K-means 聚类（`kmeans`）
-- **机器学习**：二元 Logistic 回归（`logistic_regression`）
-- **生存分析**：Kaplan–Meier 生存曲线（`kaplan_meier`）
-- **物理与工程**：实验信号单边频谱（`signal_spectrum`）
-- **物理与工程**：实验曲线数值积分（`experimental_integral`）
-- **化学**：溶液稀释守恒计算（`solution_dilution`）
-- **生物信息**：DNA 全局序列比对（`sequence_alignment`）
-- **实验设计**：双样本均值样本量与功效（`sample_size`）
-- **实验设计**：平衡区组随机分配（`randomized_blocks`）
-- **实验设计**：两水平全因子实验设计（`factorial_design`）
-- **实验统计**：Cohen d / Hedges g 效应量（`effect_size`）
-- **证据综合**：固定 / 随机效应 Meta 分析（`meta_analysis`）
-- **物理与工程**：Monte Carlo 不确定度模拟（`monte_carlo`）
-- **文献管理**：文献元数据与 DOI 去重审计（`bibliography_audit`）
-- **证据综合**：系统综述筛选与排除原因台账（`systematic_screening`）
+## 科研工具目录
 
-## 使用与可复现性
+### 数据分析
 
-- CSV/TSV 支持引号、转义、表头、明确缺失值及最多10000行、64列。分析工具各自声明缺失值策略。
-- 数据清洗保留记录；用户可显式载入清洗结果。所有运算在本地 Worker 执行，受消息、结果、算例和超时预算限制。
-- 图表提供散点、直方图、回归残差、PCA得分、聚类、生存曲线、频谱、累计积分、模拟直方图及Meta森林图；SVG可导出。
-- JSON研究记录包含输入、结果、版本、时间和SHA-256指纹。恢复时核对内部指纹并恢复参数，必须重新计算，不自动信任旧结果。指纹不提供签名或来源真实性。
-- 用户输入和记录可能包含敏感科研资料，导出文件含完整数据。科研线程配置不连接网络；其他既有AI服务独立使用其授权和配置。
+- **描述统计**（`describe`）
+- **Pearson / Spearman 相关**（`correlation`）
+- **数据清洗与选列**（`data_clean`）
 
-## 方法边界
+### 数据建模
 
-统计方法是有限范围的双精度计算，不是严格误差证书；样本量是正态近似，Meta分析使用固定逆方差或DL随机效应，逻辑回归未收敛/分离时返回未解决。实验区组随机分配为可复现伪随机，不支持正式分配隐藏。化学配平只验证中性化学式元素守恒，生物序列工具只进行有限DNA序列分析与比对。文献审计不联网验证DOI或文章存在性，系统综述台账记录用户判断而不进行自动质量评级。未实现通用分子模拟、医学影像、通用机器学习训练、高维仿真或任意脚本运行。
+- **多元线性回归 OLS**（`regression`）
+- **主成分分析 PCA**（`pca`）
+- **Ridge 岭回归**（`ridge_regression`）
+
+### 实验统计
+
+- **Welch / 配对 t 检验**（`ttest`）
+- **单因素方差分析**（`anova`）
+- **卡方独立性检验**（`chi_square`）
+- **Bootstrap 均值置信区间**（`bootstrap_mean`）
+- **多重检验校正 BH / Holm**（`multiple_testing`）
+- **Cohen d / Hedges g 效应量**（`effect_size`）
+- **单样本 t 检验与置信区间**（`one_sample_ttest`）
+- **Fisher 2×2 精确检验**（`fisher_exact`）
+- **卡方拟合优度检验**（`chi_square_gof`）
+- **双因素均衡 ANOVA 与交互效应**（`two_way_anova`）
+
+### 时间序列
+
+- **移动平均与自相关**（`time_series`）
+
+### 物理与工程
+
+- **测量不确定度传播**（`measurement_uncertainty`）
+- **科学单位换算**（`unit_conversion`）
+- **实验信号单边频谱**（`signal_spectrum`）
+- **实验曲线数值积分**（`experimental_integral`）
+- **Monte Carlo 不确定度模拟**（`monte_carlo`）
+
+### 生物信息
+
+- **DNA 序列、GC 与翻译**（`dna_sequence`）
+- **DNA 全局序列比对**（`sequence_alignment`）
+- **qPCR ΔΔCt 相对表达量**（`qpcr_ddct`）
+
+### 化学
+
+- **化学方程式精确配平**（`balance_reaction`）
+- **溶液稀释守恒计算**（`solution_dilution`）
+- **化学式摩尔质量**（`molar_mass`）
+- **限量试剂与理论产率摩尔计算**（`chemical_stoichiometry`）
+
+### 科研图表
+
+- **散点图 / 直方图**（`exploratory_plot`）
+
+### 机器学习
+
+- **K-means 聚类**（`kmeans`）
+- **二元 Logistic 回归**（`logistic_regression`）
+
+### 生存分析
+
+- **Kaplan–Meier 生存曲线**（`kaplan_meier`）
+- **两组 Log-rank 生存比较**（`survival_logrank`）
+
+### 实验设计
+
+- **双样本均值样本量与功效**（`sample_size`）
+- **平衡区组随机分配**（`randomized_blocks`）
+- **两水平全因子实验设计**（`factorial_design`）
+
+### 证据综合
+
+- **固定 / 随机效应 Meta 分析**（`meta_analysis`）
+- **系统综述筛选与排除原因台账**（`systematic_screening`）
+
+### 文献管理
+
+- **文献元数据与 DOI 去重审计**（`bibliography_audit`）
+
+### 数据质量
+
+- **缺失数据模式审计**（`missingness_audit`）
+- **异常值筛查 IQR / MAD / Z-score**（`outlier_screen`）
+- **数值缺失值插补**（`impute_numeric`）
+
+### 数据预处理
+
+- **Z-score / Min-Max / Robust 标准化**（`normalize_columns`）
+
+### 非参数统计
+
+- **Mann–Whitney U / Wilcoxon 符号秩检验**（`nonparametric_test`）
+- **Kruskal–Wallis 多组秩检验**（`kruskal_wallis`）
+- **Friedman 重复测量秩检验**（`friedman`）
+
+### 量表分析
+
+- **Cronbach α 内部一致性**（`cronbach_alpha`）
+
+### 方法学评价
+
+- **Bland–Altman 方法一致性**（`bland_altman`）
+
+### 机器学习评估
+
+- **ROC 曲线与 AUC**（`roc_analysis`）
+- **KNN 分类 K 折交叉验证**（`knn_classification_cv`）
+
+### 贝叶斯统计
+
+- **Beta–Binomial 后验与可信区间**（`beta_binomial`）
+
+### 相关分析
+
+- **Pearson 相关显著性与 Fisher 区间**（`pearson_test`）
+
+## 工作流能力
+
+1. 导入 CSV/TSV，预览字段和数据；逐工具选择变量、分组和方法。
+2. 执行缺失值审计、数据清洗、插补、异常值标记与标准化。原始数据不被自动覆盖。
+3. 进行描述统计、参数/非参数检验、效应量、实验设计、回归、分类、聚类、生存分析、贝叶斯后验、Meta 分析及不确定度模拟。
+4. 使用科研图表检查分布、拟合残差、PCA、聚类、生存曲线、ROC、频谱、积分、模拟分布与 Meta 森林图。
+5. 导出完整 JSON 或 SVG；研究记录可恢复、核验内部指纹并重新运行。
+
+## 方法与适用范围
+
+- 统计检验使用双精度近似或明确标注的精确方法；部分非参数检验使用渐近 p 值，小样本应使用精确或置换检验。
+- 双因素 ANOVA 当前仅支持均衡完全交叉设计；KNN 固定种子随机 K 折、不自动分层；模型评价仍须保留独立测试集。
+- 样本量使用正态近似；Meta 分析使用固定逆方差或 DerSimonian–Laird 随机效应；不自动评估发表偏倚或研究质量。
+- 生存分析中的 Log-rank 当前支持两组；Kaplan–Meier 与非信息性删失等假设有关。
+- qPCR ΔΔCt 假设扩增效率相近、参考基因稳定；DNA 序列工具不是临床诊断或功能预测。
+- 化学摩尔质量仅覆盖代码内明确列出的元素原子量；反应计量假设反应完全、无副反应。配平不判断反应可行性。
+- 文献 DOI 工具仅审计语法和重复，不联网核验文献真实性；系统综述台账记录人工筛选决定，不自动评估偏倚风险。
+- SHA-256 指纹只检测记录内容是否变化，不是数字签名，不证明作者、来源或科研结论正确。
+
+## 当前明确未覆盖的专业领域
+
+不能把本目录描述成“所有科研功能已经齐全”。目前仍未实现或未达到专业级的能力包括：通用深度学习训练与 GPU 计算、分子动力学与量子化学、有限元/CFD/多物理场仿真、医学影像处理、遥感/地理信息、专业蛋白结构预测、完整组学流程、自动联网文献检索及 DOI 元数据权威验证、复杂临床统计、多层/广义混合模型、贝叶斯 MCMC、因果推断、复杂抽样调查分析和学术期刊投稿工作流。这些应作为后续独立模块，不用简化公式冒充专业系统。
 
 ## 验收
 
-`node --test scripts/test-rh-latex-research.mjs` 为独立科研回归入口；原有数学专项回归也包含该文件。正式浏览器验收、GitHub Actions及Cloudflare部署须独立确认。
-
-## research-1.3.0：扩展统计、数据质量与跨学科方法
-
-新增16个科研任务：
-- **数据质量**：缺失数据模式审计（`missingness_audit`）
-- **数据质量**：异常值筛查 IQR / MAD / Z-score（`outlier_screen`）
-- **数据质量**：数值缺失值插补（`impute_numeric`）
-- **数据预处理**：Z-score / Min-Max / Robust 标准化（`normalize_columns`）
-- **非参数统计**：Mann–Whitney U / Wilcoxon 符号秩检验（`nonparametric_test`）
-- **非参数统计**：Kruskal–Wallis 多组秩检验（`kruskal_wallis`）
-- **非参数统计**：Friedman 重复测量秩检验（`friedman`）
-- **量表分析**：Cronbach α 内部一致性（`cronbach_alpha`）
-- **方法学评价**：Bland–Altman 方法一致性（`bland_altman`）
-- **机器学习评估**：ROC 曲线与 AUC（`roc_analysis`）
-- **机器学习评估**：KNN 分类 K 折交叉验证（`knn_classification_cv`）
-- **数据建模**：Ridge 岭回归（`ridge_regression`）
-- **贝叶斯统计**：Beta–Binomial 后验与可信区间（`beta_binomial`）
-- **化学**：化学式摩尔质量（`molar_mass`）
-- **生物信息**：qPCR ΔΔCt 相对表达量（`qpcr_ddct`）
-- **生存分析**：两组 Log-rank 生存比较（`survival_logrank`）
-- **数据质量**：缺失数据模式审计（`missingness_audit`）
-- **数据质量**：异常值筛查 IQR / MAD / Z-score（`outlier_screen`）
-- **数据质量**：数值缺失值插补（`impute_numeric`）
-- **数据预处理**：Z-score / Min-Max / Robust 标准化（`normalize_columns`）
-- **非参数统计**：Mann–Whitney U / Wilcoxon 符号秩检验（`nonparametric_test`）
-- **非参数统计**：Kruskal–Wallis 多组秩检验（`kruskal_wallis`）
-- **非参数统计**：Friedman 重复测量秩检验（`friedman`）
-- **量表分析**：Cronbach α 内部一致性（`cronbach_alpha`）
-- **方法学评价**：Bland–Altman 方法一致性（`bland_altman`）
-- **机器学习评估**：ROC 曲线与 AUC（`roc_analysis`）
-- **机器学习评估**：KNN 分类 K 折交叉验证（`knn_classification_cv`）
-- **数据建模**：Ridge 岭回归（`ridge_regression`）
-- **贝叶斯统计**：Beta–Binomial 后验与可信区间（`beta_binomial`）
-- **化学**：化学式摩尔质量（`molar_mass`）
-- **生物信息**：qPCR ΔΔCt 相对表达量（`qpcr_ddct`）
-- **生存分析**：两组 Log-rank 生存比较（`survival_logrank`）
-- **数据质量**：缺失数据模式审计（`missingness_audit`）
-- **数据质量**：异常值筛查 IQR / MAD / Z-score（`outlier_screen`）
-- **数据质量**：数值缺失值插补（`impute_numeric`）
-- **数据预处理**：Z-score / Min-Max / Robust 标准化（`normalize_columns`）
-- **非参数统计**：Mann–Whitney U / Wilcoxon 符号秩检验（`nonparametric_test`）
-- **非参数统计**：Kruskal–Wallis 多组秩检验（`kruskal_wallis`）
-- **非参数统计**：Friedman 重复测量秩检验（`friedman`）
-- **量表分析**：Cronbach α 内部一致性（`cronbach_alpha`）
-- **方法学评价**：Bland–Altman 方法一致性（`bland_altman`）
-- **机器学习评估**：ROC 曲线与 AUC（`roc_analysis`）
-- **机器学习评估**：KNN 分类 K 折交叉验证（`knn_classification_cv`）
-- **数据建模**：Ridge 岭回归（`ridge_regression`）
-- **贝叶斯统计**：Beta–Binomial 后验与可信区间（`beta_binomial`）
-- **化学**：化学式摩尔质量（`molar_mass`）
-- **生物信息**：qPCR ΔΔCt 相对表达量（`qpcr_ddct`）
-- **生存分析**：两组 Log-rank 生存比较（`survival_logrank`）
-- **数据质量**：缺失数据模式审计（`missingness_audit`）
-- **数据质量**：异常值筛查 IQR / MAD / Z-score（`outlier_screen`）
-- **数据质量**：数值缺失值插补（`impute_numeric`）
-- **数据预处理**：Z-score / Min-Max / Robust 标准化（`normalize_columns`）
-- **非参数统计**：Mann–Whitney U / Wilcoxon 符号秩检验（`nonparametric_test`）
-- **非参数统计**：Kruskal–Wallis 多组秩检验（`kruskal_wallis`）
-- **非参数统计**：Friedman 重复测量秩检验（`friedman`）
-- **量表分析**：Cronbach α 内部一致性（`cronbach_alpha`）
-- **方法学评价**：Bland–Altman 方法一致性（`bland_altman`）
-- **机器学习评估**：ROC 曲线与 AUC（`roc_analysis`）
-- **机器学习评估**：KNN 分类 K 折交叉验证（`knn_classification_cv`）
-- **数据建模**：Ridge 岭回归（`ridge_regression`）
-- **贝叶斯统计**：Beta–Binomial 后验与可信区间（`beta_binomial`）
-- **化学**：化学式摩尔质量（`molar_mass`）
-- **生物信息**：qPCR ΔΔCt 相对表达量（`qpcr_ddct`）
-- **生存分析**：两组 Log-rank 生存比较（`survival_logrank`）
-- **数据质量**：缺失数据模式审计（`missingness_audit`）
-- **数据质量**：异常值筛查 IQR / MAD / Z-score（`outlier_screen`）
-- **数据质量**：数值缺失值插补（`impute_numeric`）
-- **数据预处理**：Z-score / Min-Max / Robust 标准化（`normalize_columns`）
-- **非参数统计**：Mann–Whitney U / Wilcoxon 符号秩检验（`nonparametric_test`）
-- **非参数统计**：Kruskal–Wallis 多组秩检验（`kruskal_wallis`）
-- **非参数统计**：Friedman 重复测量秩检验（`friedman`）
-- **量表分析**：Cronbach α 内部一致性（`cronbach_alpha`）
-- **方法学评价**：Bland–Altman 方法一致性（`bland_altman`）
-- **机器学习评估**：ROC 曲线与 AUC（`roc_analysis`）
-- **机器学习评估**：KNN 分类 K 折交叉验证（`knn_classification_cv`）
-- **数据建模**：Ridge 岭回归（`ridge_regression`）
-- **贝叶斯统计**：Beta–Binomial 后验与可信区间（`beta_binomial`）
-- **化学**：化学式摩尔质量（`molar_mass`）
-- **生物信息**：qPCR ΔΔCt 相对表达量（`qpcr_ddct`）
-- **生存分析**：两组 Log-rank 生存比较（`survival_logrank`）
-- **数据质量**：缺失数据模式审计（`missingness_audit`）
-- **数据质量**：异常值筛查 IQR / MAD / Z-score（`outlier_screen`）
-- **数据质量**：数值缺失值插补（`impute_numeric`）
-- **数据预处理**：Z-score / Min-Max / Robust 标准化（`normalize_columns`）
-- **非参数统计**：Mann–Whitney U / Wilcoxon 符号秩检验（`nonparametric_test`）
-- **非参数统计**：Kruskal–Wallis 多组秩检验（`kruskal_wallis`）
-- **非参数统计**：Friedman 重复测量秩检验（`friedman`）
-- **量表分析**：Cronbach α 内部一致性（`cronbach_alpha`）
-- **方法学评价**：Bland–Altman 方法一致性（`bland_altman`）
-- **机器学习评估**：ROC 曲线与 AUC（`roc_analysis`）
-- **机器学习评估**：KNN 分类 K 折交叉验证（`knn_classification_cv`）
-- **数据建模**：Ridge 岭回归（`ridge_regression`）
-- **贝叶斯统计**：Beta–Binomial 后验与可信区间（`beta_binomial`）
-- **化学**：化学式摩尔质量（`molar_mass`）
-- **生物信息**：qPCR ΔΔCt 相对表达量（`qpcr_ddct`）
-- **生存分析**：两组 Log-rank 生存比较（`survival_logrank`）
-- **数据质量**：缺失数据模式审计（`missingness_audit`）
-- **数据质量**：异常值筛查 IQR / MAD / Z-score（`outlier_screen`）
-- **数据质量**：数值缺失值插补（`impute_numeric`）
-- **数据预处理**：Z-score / Min-Max / Robust 标准化（`normalize_columns`）
-- **非参数统计**：Mann–Whitney U / Wilcoxon 符号秩检验（`nonparametric_test`）
-- **非参数统计**：Kruskal–Wallis 多组秩检验（`kruskal_wallis`）
-- **非参数统计**：Friedman 重复测量秩检验（`friedman`）
-- **量表分析**：Cronbach α 内部一致性（`cronbach_alpha`）
-- **方法学评价**：Bland–Altman 方法一致性（`bland_altman`）
-- **机器学习评估**：ROC 曲线与 AUC（`roc_analysis`）
-- **机器学习评估**：KNN 分类 K 折交叉验证（`knn_classification_cv`）
-- **数据建模**：Ridge 岭回归（`ridge_regression`）
-- **贝叶斯统计**：Beta–Binomial 后验与可信区间（`beta_binomial`）
-- **化学**：化学式摩尔质量（`molar_mass`）
-- **生物信息**：qPCR ΔΔCt 相对表达量（`qpcr_ddct`）
-- **生存分析**：两组 Log-rank 生存比较（`survival_logrank`）
-- **数据质量**：缺失数据模式审计（`missingness_audit`）
-- **数据质量**：异常值筛查 IQR / MAD / Z-score（`outlier_screen`）
-- **数据质量**：数值缺失值插补（`impute_numeric`）
-- **数据预处理**：Z-score / Min-Max / Robust 标准化（`normalize_columns`）
-- **非参数统计**：Mann–Whitney U / Wilcoxon 符号秩检验（`nonparametric_test`）
-- **非参数统计**：Kruskal–Wallis 多组秩检验（`kruskal_wallis`）
-- **非参数统计**：Friedman 重复测量秩检验（`friedman`）
-- **量表分析**：Cronbach α 内部一致性（`cronbach_alpha`）
-- **方法学评价**：Bland–Altman 方法一致性（`bland_altman`）
-- **机器学习评估**：ROC 曲线与 AUC（`roc_analysis`）
-- **机器学习评估**：KNN 分类 K 折交叉验证（`knn_classification_cv`）
-- **数据建模**：Ridge 岭回归（`ridge_regression`）
-- **贝叶斯统计**：Beta–Binomial 后验与可信区间（`beta_binomial`）
-- **化学**：化学式摩尔质量（`molar_mass`）
-- **生物信息**：qPCR ΔΔCt 相对表达量（`qpcr_ddct`）
-- **生存分析**：两组 Log-rank 生存比较（`survival_logrank`）
-- **数据质量**：缺失数据模式审计（`missingness_audit`）
-- **数据质量**：异常值筛查 IQR / MAD / Z-score（`outlier_screen`）
-- **数据质量**：数值缺失值插补（`impute_numeric`）
-- **数据预处理**：Z-score / Min-Max / Robust 标准化（`normalize_columns`）
-- **非参数统计**：Mann–Whitney U / Wilcoxon 符号秩检验（`nonparametric_test`）
-- **非参数统计**：Kruskal–Wallis 多组秩检验（`kruskal_wallis`）
-- **非参数统计**：Friedman 重复测量秩检验（`friedman`）
-- **量表分析**：Cronbach α 内部一致性（`cronbach_alpha`）
-- **方法学评价**：Bland–Altman 方法一致性（`bland_altman`）
-- **机器学习评估**：ROC 曲线与 AUC（`roc_analysis`）
-- **机器学习评估**：KNN 分类 K 折交叉验证（`knn_classification_cv`）
-- **数据建模**：Ridge 岭回归（`ridge_regression`）
-- **贝叶斯统计**：Beta–Binomial 后验与可信区间（`beta_binomial`）
-- **化学**：化学式摩尔质量（`molar_mass`）
-- **生物信息**：qPCR ΔΔCt 相对表达量（`qpcr_ddct`）
-- **生存分析**：两组 Log-rank 生存比较（`survival_logrank`）
-- **数据质量**：缺失数据模式审计（`missingness_audit`）
-- **数据质量**：异常值筛查 IQR / MAD / Z-score（`outlier_screen`）
-- **数据质量**：数值缺失值插补（`impute_numeric`）
-- **数据预处理**：Z-score / Min-Max / Robust 标准化（`normalize_columns`）
-- **非参数统计**：Mann–Whitney U / Wilcoxon 符号秩检验（`nonparametric_test`）
-- **非参数统计**：Kruskal–Wallis 多组秩检验（`kruskal_wallis`）
-- **非参数统计**：Friedman 重复测量秩检验（`friedman`）
-- **量表分析**：Cronbach α 内部一致性（`cronbach_alpha`）
-- **方法学评价**：Bland–Altman 方法一致性（`bland_altman`）
-- **机器学习评估**：ROC 曲线与 AUC（`roc_analysis`）
-- **机器学习评估**：KNN 分类 K 折交叉验证（`knn_classification_cv`）
-- **数据建模**：Ridge 岭回归（`ridge_regression`）
-- **贝叶斯统计**：Beta–Binomial 后验与可信区间（`beta_binomial`）
-- **化学**：化学式摩尔质量（`molar_mass`）
-- **生物信息**：qPCR ΔΔCt 相对表达量（`qpcr_ddct`）
-- **生存分析**：两组 Log-rank 生存比较（`survival_logrank`）
-- **数据质量**：缺失数据模式审计（`missingness_audit`）
-- **数据质量**：异常值筛查 IQR / MAD / Z-score（`outlier_screen`）
-- **数据质量**：数值缺失值插补（`impute_numeric`）
-- **数据预处理**：Z-score / Min-Max / Robust 标准化（`normalize_columns`）
-- **非参数统计**：Mann–Whitney U / Wilcoxon 符号秩检验（`nonparametric_test`）
-- **非参数统计**：Kruskal–Wallis 多组秩检验（`kruskal_wallis`）
-- **非参数统计**：Friedman 重复测量秩检验（`friedman`）
-- **量表分析**：Cronbach α 内部一致性（`cronbach_alpha`）
-- **方法学评价**：Bland–Altman 方法一致性（`bland_altman`）
-- **机器学习评估**：ROC 曲线与 AUC（`roc_analysis`）
-- **机器学习评估**：KNN 分类 K 折交叉验证（`knn_classification_cv`）
-- **数据建模**：Ridge 岭回归（`ridge_regression`）
-- **贝叶斯统计**：Beta–Binomial 后验与可信区间（`beta_binomial`）
-- **化学**：化学式摩尔质量（`molar_mass`）
-- **生物信息**：qPCR ΔΔCt 相对表达量（`qpcr_ddct`）
-- **生存分析**：两组 Log-rank 生存比较（`survival_logrank`）
-- **数据质量**：缺失数据模式审计（`missingness_audit`）
-- **数据质量**：异常值筛查 IQR / MAD / Z-score（`outlier_screen`）
-- **数据质量**：数值缺失值插补（`impute_numeric`）
-- **数据预处理**：Z-score / Min-Max / Robust 标准化（`normalize_columns`）
-- **非参数统计**：Mann–Whitney U / Wilcoxon 符号秩检验（`nonparametric_test`）
-- **非参数统计**：Kruskal–Wallis 多组秩检验（`kruskal_wallis`）
-- **非参数统计**：Friedman 重复测量秩检验（`friedman`）
-- **量表分析**：Cronbach α 内部一致性（`cronbach_alpha`）
-- **方法学评价**：Bland–Altman 方法一致性（`bland_altman`）
-- **机器学习评估**：ROC 曲线与 AUC（`roc_analysis`）
-- **机器学习评估**：KNN 分类 K 折交叉验证（`knn_classification_cv`）
-- **数据建模**：Ridge 岭回归（`ridge_regression`）
-- **贝叶斯统计**：Beta–Binomial 后验与可信区间（`beta_binomial`）
-- **化学**：化学式摩尔质量（`molar_mass`）
-- **生物信息**：qPCR ΔΔCt 相对表达量（`qpcr_ddct`）
-- **生存分析**：两组 Log-rank 生存比较（`survival_logrank`）
-- **数据质量**：缺失数据模式审计（`missingness_audit`）
-- **数据质量**：异常值筛查 IQR / MAD / Z-score（`outlier_screen`）
-- **数据质量**：数值缺失值插补（`impute_numeric`）
-- **数据预处理**：Z-score / Min-Max / Robust 标准化（`normalize_columns`）
-- **非参数统计**：Mann–Whitney U / Wilcoxon 符号秩检验（`nonparametric_test`）
-- **非参数统计**：Kruskal–Wallis 多组秩检验（`kruskal_wallis`）
-- **非参数统计**：Friedman 重复测量秩检验（`friedman`）
-- **量表分析**：Cronbach α 内部一致性（`cronbach_alpha`）
-- **方法学评价**：Bland–Altman 方法一致性（`bland_altman`）
-- **机器学习评估**：ROC 曲线与 AUC（`roc_analysis`）
-- **机器学习评估**：KNN 分类 K 折交叉验证（`knn_classification_cv`）
-- **数据建模**：Ridge 岭回归（`ridge_regression`）
-- **贝叶斯统计**：Beta–Binomial 后验与可信区间（`beta_binomial`）
-- **化学**：化学式摩尔质量（`molar_mass`）
-- **生物信息**：qPCR ΔΔCt 相对表达量（`qpcr_ddct`）
-- **生存分析**：两组 Log-rank 生存比较（`survival_logrank`）
-- **数据质量**：缺失数据模式审计（`missingness_audit`）
-- **数据质量**：异常值筛查 IQR / MAD / Z-score（`outlier_screen`）
-- **数据质量**：数值缺失值插补（`impute_numeric`）
-- **数据预处理**：Z-score / Min-Max / Robust 标准化（`normalize_columns`）
-- **非参数统计**：Mann–Whitney U / Wilcoxon 符号秩检验（`nonparametric_test`）
-- **非参数统计**：Kruskal–Wallis 多组秩检验（`kruskal_wallis`）
-- **非参数统计**：Friedman 重复测量秩检验（`friedman`）
-- **量表分析**：Cronbach α 内部一致性（`cronbach_alpha`）
-- **方法学评价**：Bland–Altman 方法一致性（`bland_altman`）
-- **机器学习评估**：ROC 曲线与 AUC（`roc_analysis`）
-- **机器学习评估**：KNN 分类 K 折交叉验证（`knn_classification_cv`）
-- **数据建模**：Ridge 岭回归（`ridge_regression`）
-- **贝叶斯统计**：Beta–Binomial 后验与可信区间（`beta_binomial`）
-- **化学**：化学式摩尔质量（`molar_mass`）
-- **生物信息**：qPCR ΔΔCt 相对表达量（`qpcr_ddct`）
-- **生存分析**：两组 Log-rank 生存比较（`survival_logrank`）
-- **数据质量**：缺失数据模式审计（`missingness_audit`）
-- **数据质量**：异常值筛查 IQR / MAD / Z-score（`outlier_screen`）
-- **数据质量**：数值缺失值插补（`impute_numeric`）
-- **数据预处理**：Z-score / Min-Max / Robust 标准化（`normalize_columns`）
-- **非参数统计**：Mann–Whitney U / Wilcoxon 符号秩检验（`nonparametric_test`）
-- **非参数统计**：Kruskal–Wallis 多组秩检验（`kruskal_wallis`）
-- **非参数统计**：Friedman 重复测量秩检验（`friedman`）
-- **量表分析**：Cronbach α 内部一致性（`cronbach_alpha`）
-- **方法学评价**：Bland–Altman 方法一致性（`bland_altman`）
-- **机器学习评估**：ROC 曲线与 AUC（`roc_analysis`）
-- **机器学习评估**：KNN 分类 K 折交叉验证（`knn_classification_cv`）
-- **数据建模**：Ridge 岭回归（`ridge_regression`）
-- **贝叶斯统计**：Beta–Binomial 后验与可信区间（`beta_binomial`）
-- **化学**：化学式摩尔质量（`molar_mass`）
-- **生物信息**：qPCR ΔΔCt 相对表达量（`qpcr_ddct`）
-- **生存分析**：两组 Log-rank 生存比较（`survival_logrank`）
-- **数据质量**：缺失数据模式审计（`missingness_audit`）
-- **数据质量**：异常值筛查 IQR / MAD / Z-score（`outlier_screen`）
-- **数据质量**：数值缺失值插补（`impute_numeric`）
-- **数据预处理**：Z-score / Min-Max / Robust 标准化（`normalize_columns`）
-- **非参数统计**：Mann–Whitney U / Wilcoxon 符号秩检验（`nonparametric_test`）
-- **非参数统计**：Kruskal–Wallis 多组秩检验（`kruskal_wallis`）
-- **非参数统计**：Friedman 重复测量秩检验（`friedman`）
-- **量表分析**：Cronbach α 内部一致性（`cronbach_alpha`）
-- **方法学评价**：Bland–Altman 方法一致性（`bland_altman`）
-- **机器学习评估**：ROC 曲线与 AUC（`roc_analysis`）
-- **机器学习评估**：KNN 分类 K 折交叉验证（`knn_classification_cv`）
-- **数据建模**：Ridge 岭回归（`ridge_regression`）
-- **贝叶斯统计**：Beta–Binomial 后验与可信区间（`beta_binomial`）
-- **化学**：化学式摩尔质量（`molar_mass`）
-- **生物信息**：qPCR ΔΔCt 相对表达量（`qpcr_ddct`）
-- **生存分析**：两组 Log-rank 生存比较（`survival_logrank`）
-
-非参数检验提供并列秩修正与渐近 p 值；小样本需精确/置换检验。KNN 使用训练折内标准化，固定种子但不自动分层；Beta-Binomial 输出后验可信区间。ROC/AUC 需外部验证。qPCR ΔΔCt 假设扩增效率相当。摩尔质量工具只覆盖明示原子量表。缺失插补与异常值筛查不会覆盖原始数据。Log-rank 只支持两组，Cronbach α 不等于量表效度。
+- 独立科研回归：`node --test scripts/test-rh-latex-research.mjs`
+- 综合数学回归会包含科研回归入口。
+- 浏览器原生 SHA-256、实际静态构建、真机交互、Cloudflare 生产部署必须单独验收；代码级隔离测试不能替代这些验收。

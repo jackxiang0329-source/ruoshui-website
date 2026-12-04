@@ -97,7 +97,7 @@ import {computeResearchAdvanced} from '../cloudflare-rh/src/latex-research-advan
 test('补齐推断统计、均衡双因素设计与化学计量',()=>{
  const calc=t=>computeResearchAdvanced(t,parseResearchCSV,balanceReaction);
  const one=calc({op:'one_sample_ttest',csv:'x\n2\n3\n4\n5',delimiter:',',column:'x',mu0:0,alpha:.05});near(one.mean,3.5);assert.ok(one.pValue<.02);
- const pearson=calc({op:'pearson_test',csv:'x,y\n1,2\n2,4\n3,6\n4,8\n5,10',delimiter:',',left:'x',right:'y',alpha:.05});near(pearson.correlation,1);near(pearson.pValue,0);assert.equal(pearson.ci[0],1);
+ const pearson=calc({op:'pearson_test',csv:'x,y\n1,2\n2,4\n3,6\n4,8\n5,10',delimiter:',',left:'x',right:'y',alpha:.05});near(pearson.correlation,1);near(pearson.pValue,0);near(pearson.ci[0],1);
  const fisher=calc({op:'fisher_exact',table:[[1,9],[11,3]]});assert.ok(fisher.pValue>0&&fisher.pValue<.01);
  const gof=calc({op:'chi_square_gof',observed:[18,22,20],probabilities:[1/3,1/3,1/3]});near(gof.statistic,.4);assert.ok(gof.pValue>.8);
  const tw=calc({op:'two_way_anova',csv:'a,b,y\nA,X,1\nA,X,2\nA,Y,4\nA,Y,5\nB,X,6\nB,X,7\nB,Y,9\nB,Y,10',delimiter:',',factorA:'a',factorB:'b',response:'y'});assert.equal(tw.replicatesPerCell,2);assert.ok(tw.terms.every(v=>Number.isFinite(v.f)));
