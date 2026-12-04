@@ -225,3 +225,5 @@ import './test-rh-latex-rational-integral.mjs';
 import './test-rh-latex-rational-analysis.mjs';
 
 import './test-rh-latex-groebner.mjs';
+
+import './test-rh-latex-algebraic-systems.mjs';
