@@ -63,3 +63,23 @@ test('半像素边距舍入兼容两种实现，但不放行其他边距',()=>{
  const nonTie=block(4,20,1,1,751,760);
  assert.throws(()=>receipt([{...nonTie,edgeRatio:0}]),/墨迹/);
 });
+test('低覆盖率页面丢失大量墨迹不得被视为改善',()=>{
+ const before=block(0,20,10,30),after=block(20,20,5,10);
+ assert.equal(before.edgeRisk,true);assert.equal(after.edgeRisk,false);
+ assert.equal(before.blank,false);assert.equal(after.blank,false);
+ assert.ok(Math.abs(before.coverage-after.coverage)<.035);
+ const trial={accepted:true,reason:'edge-risk-reduced',after:baseline([after]),candidateIdentity:{target:'pptx',bytes:2345,sha256:'b'.repeat(64)}};
+ assert.throws(()=>receipt([before],trial),/视觉候选未通过指标复核/);
+});
+test('低覆盖率页面增加大量墨迹不得被视为改善',()=>{
+ const after=block(20,20,10,30);
+ const risky=block(0,20,2,25);
+ assert.equal(risky.edgeRisk,true);
+ const trial={accepted:true,reason:'edge-risk-reduced',after:baseline([after]),candidateIdentity:{target:'pptx',bytes:2345,sha256:'b'.repeat(64)}};
+ assert.throws(()=>receipt([risky],trial),/视觉候选未通过指标复核/);
+});
+test('有限覆盖率变化的真实边缘改善仍可导入',()=>{
+ const before=block(0,20,10,30),after=block(20,20,9,30);
+ const trial={accepted:true,reason:'edge-risk-reduced',after:baseline([after]),candidateIdentity:{target:'pptx',bytes:2345,sha256:'b'.repeat(64)}};
+ assert.equal(receipt([before],trial).trial.accepted,true);
+});
