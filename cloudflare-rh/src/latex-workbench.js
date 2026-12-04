@@ -1,3 +1,4 @@
+import {prepareOfficeDownload} from './latex-ai-office-download.js';
 import {toolReviewReasons} from './latex-ai-tool-review.js';
 import {aiEndpoint,aiMessages,parseAiProject,requestAiProject,requestAiChatStream,aiRepairable,aiRepairPrompt,aiPublicationRequest,aiTaskPrompt,resolveAiMode,attachmentVisionPolicy,AI_INPUT_LIMIT,AI_MAX_IMAGES,AI_IMAGE_LIMIT} from './latex-ai-project.js';
 import {readAiAttachment,aiAttachmentKind} from './latex-ai-attachments.js';
@@ -2844,11 +2845,28 @@ $('aiGenerate').onclick=async()=>{
    const guard=()=>{if(generation!==editGeneration||child!==editing||active||ioBusy||pendingZip||$('aiOfficeTarget').value!==officeSetting||$('aiMode').value!==selection||$('aiEndpoint').value!==endpoint||$('aiModel').value!==model||$('aiKey').value!==key||$('aiProtocol').value!==protocol)throw Error('Office 生成期间工程或配置已变化。')};
    const outputs=await generateOfficeArtifacts(reply,office,{origin:privateOrigin,token:casToken,signal:abort.signal,assertCurrent:guard,local:true,onProgress:message=>aiNotice(message)});
    let manifest=await createOfficeDeliveryManifest(outputs,deliveryTrace,{signal:abort.signal,assertCurrent:guard});
-   const manifestBytes=()=>new TextEncoder().encode(JSON.stringify(manifest,null,2)+'\n');
    abort.signal.throwIfAborted();guard();clearOfficeDelivery();
-   const root=$('aiOfficeDownloads');for(const file of outputs){const button=document.createElement('button');button.type='button';button.textContent='下载 '+file.target.toUpperCase();button.onclick=()=>download(file.bytes,file.name,file.type);root.append(button)}
-   const reportButton=document.createElement('button');reportButton.type='button';reportButton.textContent='下载交付质检清单';reportButton.onclick=()=>download(manifestBytes(),'office-delivery.json','application/json');root.append(reportButton);
-   const bundleButton=document.createElement('button');bundleButton.type='button';bundleButton.textContent='下载 Office 成果及质检清单 ZIP';bundleButton.onclick=()=>download(zipSync(Object.fromEntries([...outputs.map(f=>[f.name,f.bytes]),['office-delivery.json',manifestBytes()]]),{level:0}),'rhmath-office.zip','application/zip');root.append(bundleButton);
+   const root=$('aiOfficeDownloads'),downloadStatus=document.createElement('p');
+   downloadStatus.className='muted';downloadStatus.setAttribute('role','status');
+   let downloadGeneration=0;
+   const verifiedDownload=async(button,target,kind)=>{
+    const revision=++downloadGeneration,snapshot=manifest;
+    const current=()=>revision===downloadGeneration&&root.contains(button)&&manifest===snapshot;
+    const assertCurrent=()=>{if(!current())throw Error('成果或质检清单已变化，请重新下载。')};
+    button.disabled=true;downloadStatus.textContent='正在核对下载文件摘要…';
+    try{
+     const entries=await prepareOfficeDownload(outputs,snapshot,{target,assertCurrent});
+     assertCurrent();
+     if(kind==='bundle')download(zipSync(entries,{level:0}),'rhmath-office.zip','application/zip');
+     else if(kind==='report')download(entries['office-delivery.json'],'office-delivery.json','application/json');
+     else{const file=outputs.find(f=>f.target===target);download(entries[file.name],file.name,file.type)}
+     downloadStatus.textContent='已核对本次下载文件及交付摘要。';
+    }catch(error){if(revision===downloadGeneration&&root.contains(button))downloadStatus.textContent='未下载：'+String(error?.message||'文件核验失败。')}
+    finally{if(root.contains(button))button.disabled=false}
+   };
+   for(const file of outputs){const button=document.createElement('button');button.type='button';button.textContent='下载 '+file.target.toUpperCase();button.onclick=()=>verifiedDownload(button,file.target,'file');root.append(button)}
+   const reportButton=document.createElement('button');reportButton.type='button';reportButton.textContent='下载交付质检清单';reportButton.onclick=()=>verifiedDownload(reportButton,null,'report');root.append(reportButton);
+   const bundleButton=document.createElement('button');bundleButton.type='button';bundleButton.textContent='下载 Office 成果及质检清单 ZIP';bundleButton.onclick=()=>verifiedDownload(bundleButton,null,'bundle');root.append(bundleButton,downloadStatus);
    const auditLabel=document.createElement('label');auditLabel.textContent='导入独立视觉报告（可选）';
    const auditInput=document.createElement('input');auditInput.type='file';auditInput.accept='.json,application/json';auditLabel.append(auditInput);
    const auditStatus=document.createElement('p');auditStatus.className='muted';auditStatus.setAttribute('role','status');auditStatus.textContent='报告须由独立质检工具生成；本机只核对原件指纹与指标，不上传文件、不认证报告来源。';
