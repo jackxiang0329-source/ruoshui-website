@@ -23,6 +23,24 @@ function audit(v){
   if(Math.abs(ink-Math.round(ink))>1e-5||Math.abs(edge-Math.round(edge))>1e-5||Math.round(edge)>Math.round(ink)||p.edgeRisk!==(Math.round(edge)>=12&&p.edgeRatio>.025))throw Error('视觉报告边缘指标不一致。');
   const b=p.bounds;
   if(ink===0?b!==null:(!object(b)||!integer(b.left,0,p.width-1)||!integer(b.right,b.left,p.width-1)||!integer(b.top,0,p.height-1)||!integer(b.bottom,b.top,p.height-1)))throw Error('视觉报告墨迹范围无效。');
+  // Check necessary geometric constraints, not the truth or origin of the report.
+  const inkCount=Math.round(ink),edgeCount=Math.round(edge);
+  if(inkCount===0){
+   if(p.coverage!==0||p.edgeRatio!==0||b!==null)throw Error('零墨迹页面指标不一致。');
+  }else{
+   const area=(b.right-b.left+1)*(b.bottom-b.top+1);
+   if(inkCount>area||(inkCount===1&&area!==1))throw Error('视觉报告墨迹数量超出边界框约束。');
+   const fitsMargin=margin=>{
+    const insideWidth=Math.max(0,Math.min(b.right,p.width-margin-1)-Math.max(b.left,margin)+1);
+    const insideHeight=Math.max(0,Math.min(b.bottom,p.height-margin-1)-Math.max(b.top,margin)+1);
+    const inside=insideWidth*insideHeight,edgeArea=area-inside;
+    return edgeCount<=edgeArea&&inkCount-edgeCount<=inside&&(edgeArea===0||edgeCount>0);
+   };
+   const scaledMargin=Math.min(p.width,p.height)*6;
+   const margin=Math.max(2,Math.round(scaledMargin/1000));
+   // Accept both JS half-up and Python half-even rounding at exact half-pixel ties.
+   if(!fitsMargin(margin)&&!(scaledMargin%1000===500&&margin>2&&fitsMargin(margin-1)))throw Error('视觉报告墨迹与边缘区域不一致。');
+  }
   return {width:p.width,height:p.height,coverage:p.coverage,edgeRatio:p.edgeRatio,blank:p.blank,edgeRisk:p.edgeRisk,backgroundRisk:p.backgroundRisk,bounds:b===null?null:{left:b.left,top:b.top,right:b.right,bottom:b.bottom}};
  });
  return {complete:true,totalPages:v.totalPages,pages,textSha256:v.textSha256};
