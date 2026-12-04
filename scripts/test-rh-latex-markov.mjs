@@ -48,3 +48,102 @@ for(let i=0;i<80;i++){
  entryCases++;
 }
 console.log(JSON.stringify({fixed,transitionCases,powerChecks,distributionChecks,stationaryCases,entryCases}));
+
+// Independent reachability by Floyd-Warshall and period by simple cycle enumeration.
+function norm(a,b){let x=a<0n?-a:a,y=b;while(y){const t=x%y;x=y;y=t}return [a/x,b/x]}
+const qa=([a,b],[c,d])=>norm(a*d+b*c,b*d),qm=([a,b],[c,d])=>norm(a*c,b*d),qe=([a,b],[c,d])=>a*d===b*c;
+const gcd=(a,b)=>{while(b)[a,b]=[b,a%b];return a};
+let graphCases=0,classChecks=0,stationaryChecks=0,entryChecks=0;
+for(let i=0;i<96;i++){
+ const n=1+i%8,ids=Array.from({length:n},(_,j)=>j),weights=ids.map(j=>{
+  const r=Array(n).fill(0n),count=1+next()%4;
+  for(let k=0;k<count;k++)r[next()%n]++;
+  return r;
+ });
+ const den=weights.map(r=>r.reduce((s,v)=>s+v,0n)),P=weights.map((r,j)=>r.map(v=>v+'/'+den[j]));
+ const reach=weights.map((r,j)=>r.map((v,k)=>v>0n||j===k));
+ for(const k of ids)for(const j of ids)for(const l of ids)reach[j][l]||=reach[j][k]&&reach[k][l];
+ const classes=[],seen=new Set();
+ for(const j of ids)if(!seen.has(j)){
+  const members=ids.filter(k=>reach[j][k]&&reach[k][j]);members.forEach(k=>seen.add(k));
+  const closed=members.every(k=>ids.every(l=>!weights[k][l]||members.includes(l)));
+  let period=0;
+  // Enumerate simple directed cycles independently of distance-label gcd.
+  for(const start of members){
+   function visit(u,used,length){
+    for(const v of members)if(weights[u][v]){
+     if(v===start)period=gcd(period,length+1);
+     else if(!used.has(v)){used.add(v);visit(v,used,length+1);used.delete(v)}
+    }
+   }
+   visit(start,new Set([start]),0);
+  }
+  classes.push({states:members.map(k=>k+1),closed,period:period||null});
+ }
+ const r=stationary(P),h=entry(P),closed=classes.filter(c=>c.closed);
+ eq(r.classes,classes,'independent communicating classes');classChecks+=classes.length;
+ eq(h.closedClasses,closed,'closed classes');eq(r.unique,closed.length===1,'uniqueness');
+ eq(r.convergesForEveryInitial,closed.every(c=>c.period===1),'convergence');
+ const t=ids.filter(j=>!closed.some(c=>c.states.includes(j+1)));
+ eq(r.transientStates,t.map(j=>j+1),'transient');
+ const Q=P.map(row=>row.map(frac));
+ r.stationaryExtremes.forEach((e,k)=>{
+  const v=e.distribution.map(frac);
+  eq(e.states,closed[k].states,'extreme support');
+  check(qe(v.reduce(qa,[0n,1n]),[1n,1n]),'unit');
+  ids.forEach(j=>{
+   check((v[j][0]>0n)===e.states.includes(j+1),'positive support');
+   check(qe(v.reduce((s,c,l)=>qa(s,qm(c,Q[l][j])),[0n,1n]),v[j]),'stationary equation');stationaryChecks++;
+  });
+ });
+ const H=h.entryProbabilities.map(row=>row.map(frac)),T=h.expectedEntrySteps.map(frac);
+ ids.forEach(j=>{
+  check(qe(H[j].reduce(qa,[0n,1n]),[1n,1n]),'entry unit mass');
+  closed.forEach((c,k)=>{
+   const v=H[j][k];check(v[0]>=0n&&v[0]<=v[1],'entry range');
+   if(!t.includes(j))check(qe(v,[c.states.includes(j+1)?1n:0n,1n]),'boundary');
+   check(qe(Q[j].reduce((s,p,l)=>qa(s,qm(p,H[l][k])),[0n,1n]),v),'entry harmonic');entryChecks++;
+  });
+  if(t.includes(j))check(qe(T[j],Q[j].reduce((s,p,l)=>qa(s,qm(p,T[l])),[1n,1n])),'first entry time');
+  else check(T[j][0]===0n,'closed time zero');
+  entryChecks++;
+ });
+ graphCases++;
+}
+test('60位极小退出概率的精确等待时间',()=>{
+ const d=BigInt('9'.repeat(60)),P=[[(d-1n)+'/'+d,'1/'+d],['0','1']];
+ eq(entry(P).expectedEntrySteps,[String(d),'0'],'long waiting');
+});
+test('8状态确定性周期及32步转移',()=>{
+ const n=8,P=Array.from({length:n},(_,i)=>Array.from({length:n},(_,j)=>j===(i+1)%n?'1':'0'));
+ eq(stationary(P).classes[0].period,8,'period eight');
+ eq(transition(P,['1',...Array(7).fill('0')],32).distribution,['1',...Array(7).fill('0')],'32 steps');
+});
+console.log(JSON.stringify({graphCases,classChecks,stationaryChecks,entryChecks}));
+import {EXACT_PLAN_PROMPT} from '../cloudflare-rh/src/latex-ai-exact.js';
+import {parseUnifiedPlan,needsMathTools,runUnifiedMath} from '../cloudflare-rh/src/latex-ai-tools.js';
+const tasks=[
+ {tool:'exact',task:{op:'markov_transition',matrix:A,initial:['1','0'],steps:2}},
+ {tool:'exact',task:{op:'markov_stationary',matrix:A}},
+ {tool:'exact',task:{op:'markov_absorption',matrix:[['1/2','1/4','1/4'],['0','1','0'],['0','0','1']]}}
+];
+test('三类 Markov 任务授权及用户不计算意图',()=>{
+ for(const {task} of tasks){
+  const raw=JSON.stringify({tasks:[{tool:'exact',task}]});
+  eq(parseUnifiedPlan(raw,{exact:true}),[{tool:'exact',task}],'plan');
+  rejects(()=>parseUnifiedPlan(raw,{}),'disabled');check(EXACT_PLAN_PROMPT.includes(task.op),'prompt');
+  rejects(()=>parseUnifiedPlan(JSON.stringify({tasks:[{tool:'exact',task:{op:task.op}}]}),{exact:true}),'missing');
+  rejects(()=>parseUnifiedPlan(JSON.stringify({tasks:[{tool:'exact',task:{...task,extra:1}}]}),{exact:true}),'extra');
+ }
+ for(const prompt of ['求马尔可夫链平稳分布','吸收时间','Markov chain','stationary distribution'])check(needsMathTools(prompt),'intent');
+ check(!needsMathTools('不要计算，只排版马尔可夫链'),'opt out');
+});
+const report=await runUnifiedMath({config:{},prompt:'计算 Markov 链转移概率、平稳分布和吸收时间',exact:true,request:async({messages})=>{check(messages[0].content.includes('markov_absorption'),'prompt');return JSON.stringify({tasks})}});
+check(report.planning==='completed'&&report.records.length===3,'dispatch');
+eq(report.records[0].result.distribution,['11/16','5/16'],'transition');
+eq(report.records[1].result.stationaryExtremes[0].distribution,['2/3','1/3'],'stationary');
+eq(report.records[2].result.expectedEntrySteps,['2','0','0'],'entry');
+const failed=await runUnifiedMath({config:{},prompt:'求 Markov 链',exact:true,request:async()=>JSON.stringify({tasks:[{...tasks[0],task:{...tasks[0].task,initial:['1/4','1/4']}},tasks[1]]})});
+check(failed.records[0].status==='failed'&&!Object.hasOwn(failed.records[0],'result'),'invalid mass');
+eq(failed.records[1].result.stationaryExtremes[0].distribution,['2/3','1/3'],'subsequent');
+console.log(JSON.stringify({totalFixed:fixed,dispatch:'passed',failureIsolation:'passed'}));
