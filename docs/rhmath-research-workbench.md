@@ -1,8 +1,8 @@
-# RHMath 综合科研工作台 · research-1.4.0
+# RHMath 综合科研工作台 · research-1.5.0
 
 本模块为浏览器本机 Worker 执行的科研计算工具集。它与专业数学计算引擎并列，不以 Office 文档作为核心交付。科研输入默认在本机处理，不要求模型 API；本地计算不意味着结论自动正确，也不代表已覆盖所有学科的专业软件。
 
-- 当前科研工具目录：**53 项**
+- 当前科研工具目录：**71 项**
 - 数学计算入口：沿用既有 RHMath 专业数学引擎
 - 数据导入：CSV / TSV，单文件最多 1 MB；表头唯一，最多 10,000 行、64 列
 - 结果输出：摘要、完整 JSON、适用范围、可用科研图表与 SVG 导出
@@ -154,3 +154,26 @@
 - 独立科研回归：`node --test scripts/test-rh-latex-research.mjs`
 - 综合数学回归会包含科研回归入口。
 - 浏览器原生 SHA-256、实际静态构建、真机交互、Cloudflare 生产部署必须单独验收；代码级隔离测试不能替代这些验收。
+
+## 1.5.0 跨学科科研新增目录
+
+- 物理与工程：一维热方程 FTCS（`heat_equation_1d`）
+- 物理与工程：一维波动方程（`wave_equation_1d`）
+- 物理与工程：二维 Poisson 方程（`poisson_equation_2d`）
+- 物理与工程：阻尼振子 RK4（`damped_oscillator`）
+- 信号处理：Welch 功率谱密度（`welch_psd`）
+- 信号处理：滞后互相关（`cross_correlation`）
+- 分析化学：线性标准曲线与逆预测（`linear_calibration`）
+- 化学：一级反应动力学（`first_order_kinetics`）
+- 电化学：Nernst 平衡电势（`nernst_potential`）
+- 生态科学：Shannon / Simpson 多样性（`ecological_diversity`）
+- 生态科学：Bray–Curtis / Jaccard 差异（`community_dissimilarity`）
+- 生物信息：DNA FASTA 质控与 N50（`fasta_audit`）
+- 生物信息：DNA motif 双链扫描（`dna_motif_scan`）
+- 地球科学：Haversine 球面测地距离（`geodesic_distance`）
+- 机器学习评估：二分类混淆矩阵与 MCC（`binary_classifier_metrics`）
+- 机器学习评估：线性回归 K 折折外预测（`linear_regression_cv`）
+- 机器学习：小型神经网络二分类训练（`binary_neural_network`）
+- 文献管理：RIS 文献导入与 DOI 去重（`ris_bibliography_import`）
+
+仿真为有界有限差分和 RK4，不是完整有限元/CFD；神经网络为小型本地二分类模型，不是 GPU 深度学习平台；RIS/FASTA 为本地基础解析。所有边界、稳定性与误差限制见各计算结果。

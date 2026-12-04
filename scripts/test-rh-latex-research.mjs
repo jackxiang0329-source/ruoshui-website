@@ -5,8 +5,8 @@ import {parseResearchCSV,computeResearch,balanceReaction} from '../cloudflare-rh
 import {RESEARCH_PRESETS,makeResearchTask,researchSummary,buildResearchPlot,createResearchRecord,verifyResearchRecord} from '../cloudflare-rh/src/latex-research-console.js';
 import {executeResearchWorkerMessage} from '../cloudflare-rh/src/latex-research-worker.js';
 const csv="time,x,y,group,binary,event,sample,before,after,followup,item1,item2,item3,methodA,methodB,score,condition,targetCt,referenceCt,factorA,factorB,response\n1,1,2.2,A,0,1,S1,3,4,5,1,2,3,2.1,2.2,.1,control,25,20,A,X,1\n2,2,4.1,A,1,0,S2,4,5,6,2,3,4,3.9,4.1,.8,control,26,20,A,X,2\n3,3,5.8,A,0,1,S3,5,6,7,3,4,5,5.7,5.8,.2,control,27,20,A,Y,4\n4,4,8.2,B,1,1,S4,4,3,2,4,5,6,8.0,8.2,.9,treatment,22,20,A,Y,5\n5,5,10.1,B,1,0,S5,5,4,3,5,6,7,10,10.1,.7,treatment,23,20,B,X,6\n6,6,11.9,B,0,1,S6,6,5,4,6,7,8,11.8,11.9,.6,treatment,24,20,B,X,7\n7,7,14.1,B,1,1,S7,7,6,5,7,8,9,14,14.1,.95,treatment,24.5,20,B,Y,9\n8,8,16.2,B,0,1,S8,8,7,6,8,9,10,16,16.2,.3,control,28,20,B,Y,10",base={csv,delimiter:','},near=(a,b,t=1e-9)=>assert.ok(Math.abs(a-b)<=t,`${a} != ${b}`);
-test('科研目录53项真实计算，CSV引号、缺失值及边界',()=>{
- assert.equal(RESEARCH_PRESETS.length,53);
+test('科研目录71项真实计算，CSV引号、缺失值及边界',()=>{
+ assert.equal(RESEARCH_PRESETS.length,71);
  for(const p of RESEARCH_PRESETS){const fields=Object.fromEntries(Object.entries(p.params).map(([k,v])=>[k,typeof v==='object'?JSON.stringify(v):String(v)])),task=makeResearchTask(p,fields,csv,','),r=executeResearchWorkerMessage({id:1,task});assert.equal(r.ok,true,p.title+': '+r.error);assert.ok(r.result.scope);assert.ok(Array.isArray(researchSummary(r.result)))}
  assert.deepEqual(parseResearchCSV('a,b\r\n"hello, world","a""b"\r\n').rows,[['hello, world','a"b']]);
  for(const s of ['a,a\n1,2','a,b\n1','a,b\n"unclosed,1','a,b\n"x"y,2'])assert.throws(()=>parseResearchCSV(s));
@@ -102,4 +102,27 @@ test('补齐推断统计、均衡双因素设计与化学计量',()=>{
  const gof=calc({op:'chi_square_gof',observed:[18,22,20],probabilities:[1/3,1/3,1/3]});near(gof.statistic,.4);assert.ok(gof.pValue>.8);
  const tw=calc({op:'two_way_anova',csv:'a,b,y\nA,X,1\nA,X,2\nA,Y,4\nA,Y,5\nB,X,6\nB,X,7\nB,Y,9\nB,Y,10',delimiter:',',factorA:'a',factorB:'b',response:'y'});assert.equal(tw.replicatesPerCell,2);assert.ok(tw.terms.every(v=>Number.isFinite(v.f)));
  const sto=calc({op:'chemical_stoichiometry',equation:'H2 + O2 -> H2O',reactantMoles:{H2:4,O2:1}});assert.equal(sto.limitingReactants[0],'O2');near(sto.products[0].theoreticalMoles,2);near(sto.remaining[0].remainingMoles,2);
+});
+
+import {computeResearchScience} from '../cloudflare-rh/src/latex-research-science.js';
+test('跨学科物理仿真、频谱、生物、生态与机器学习',()=>{
+ const run=t=>computeResearchScience(t,parseResearchCSV);
+ for(let n=1;n<=20;n++)near(run({op:'heat_equation_1d',initial:[0,1,0],diffusivity:1,dx:1,dt:.25,steps:n}).values[1],.5**n);
+ assert.throws(()=>run({op:'heat_equation_1d',initial:[0,1,0],diffusivity:1,dx:1,dt:.6,steps:1}));
+ near(run({op:'wave_equation_1d',initial:[0,1,0],velocity:[0,0,0],speed:1,dx:1,dt:.5,steps:1}).values[1],.75);
+ near(run({op:'poisson_equation_2d',size:3,source:1,tolerance:1e-10,maxIterations:2}).center,.0625);
+ assert.equal(run({op:'poisson_equation_2d',size:9,source:1,tolerance:1e-12,maxIterations:1}).kind,'unresolved');
+ near(run({op:'damped_oscillator',mass:1,spring:1,damping:0,position:1,velocity:0,dt:.01,steps:100}).finalPosition,Math.cos(1),1e-8);
+ for(const k of [2,4,6,8]){const r=run({op:'welch_psd',values:Array.from({length:128},(_,i)=>Math.cos(2*Math.PI*k*i/32)),sampleRate:32,segmentLength:32});near(r.peakFrequency,k);near(r.integratedPower,.5)}
+ near(run({op:'first_order_kinetics',times:[0,1,2,3],concentrations:[1,.5,.25,.125]}).halfLife,1);
+ near(run({op:'nernst_potential',standardPotential:1,temperature:298.15,electrons:2,reactionQuotient:1}).potential,1);
+ near(run({op:'ecological_diversity',counts:[1,1]}).shannon,Math.LN2);
+ near(run({op:'community_dissimilarity',communityA:[1,0],communityB:[0,1]}).brayCurtis,1);
+ assert.equal(run({op:'fasta_audit',fasta:'>a\nACGT\n>b\nGG'}).n50,4);
+ assert.equal(run({op:'dna_motif_scan',sequence:'ACGT',motif:'ACG'}).count,2);
+ near(run({op:'geodesic_distance',latitudeA:0,longitudeA:0,latitudeB:0,longitudeB:90}).distanceKm,Math.PI*6371.0088/2);
+ near(run({op:'binary_classifier_metrics',labels:[1,0,1,0],predictions:[1,0,1,0]}).mcc,1);
+ near(run({op:'linear_regression_cv',csv:'x,y\n1,2\n2,4\n3,6\n4,8\n5,10\n6,12',delimiter:',',predictor:'x',response:'y',folds:3,seed:123}).rmse,0);
+ const task={"op":"binary_neural_network","features":[[-9.5,-1],[-8.5,0],[-7.5,1],[-6.5,-1],[-5.5,0],[-4.5,1],[-3.5,-1],[-2.5,0],[-1.5,1],[-0.5,-1],[0.5,0],[1.5,1],[2.5,-1],[3.5,0],[4.5,1],[5.5,-1],[6.5,0],[7.5,1],[8.5,-1],[9.5,0]],"labels":[0,0,0,0,0,0,0,0,0,0,1,1,1,1,1,1,1,1,1,1],"hidden":4,"epochs":100,"learningRate":0.05,"seed":2026};const ml=run(task);assert.ok(ml.trainingLoss<ml.initialLoss);assert.deepEqual(run(task),ml);assert.equal(ml.trainSize+ml.testSize,20);
+ assert.equal(run({op:'ris_bibliography_import',ris:'TY  - JOUR\nDO  - 10.1234/example\nER  -\nTY  - JOUR\nDO  - https://doi.org/10.1234/EXAMPLE\nER  -'}).duplicateRecords.length,1);
 });
