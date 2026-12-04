@@ -979,7 +979,10 @@ export const PROBABILITY_FIELDS=Object.freeze({
  markov_hitting:Object.freeze(['matrix','targets']),
  ctmc_stationary:Object.freeze(['matrix']),
  ctmc_hitting:Object.freeze(['matrix','targets']),
- ctmc_transition:Object.freeze(['matrix','initial','time','order'])
+ ctmc_transition:Object.freeze(['matrix','initial','time','order']),
+ piecewise_density:Object.freeze(['pieces','lower','upper','quantile','steps']),
+ beta_integer_distribution:Object.freeze(['alpha','beta','lower','upper','quantile','steps']),
+ exact_binomial_test:Object.freeze(['n','successes','p','alternative','alpha'])
 });
 const probOne=()=>rat(1n);
 const probSum=values=>values.reduce(add,zero());
@@ -1213,6 +1216,76 @@ function ctmcTransition({P,rate},task){
  return {kind:'ctmc-uniformization-truncation',time:fmt(t),order,uniformizationRate:fmt(rate),exponentialFactorExponent:fmt(neg(r)),scaledTransitionMatrix:markovWire(sum),scaledDistribution:distribution.map(fmt),scaledMass:fmt(mass),errorBound:fmt(bound),boundMethod:method,certificate:{scaledMassVerified:true,tailBoundCertified:true},scope:'实际近似值为 exp(exponentialFactorExponent) 乘 scaled 矩阵或向量；误差界适用于每行及分布的 L1 绝对误差，不把未乘指数因子的系数当作概率。'};
 }
 
+
+// Compactly supported continuous densities in the nonnegative Bernstein basis.
+// f(x)=sum b_j B_{j,d}(u), u=(x-lower)/(upper-lower).
+function densityPiece(lo,hi,b){
+ if(probCompare(lo,hi)>=0)throw Error('密度区间长度必须严格为正。');
+ if(b.some(v=>v[0]<0n))throw Error('Bernstein 系数必须非负，以保证全区间密度非负。');
+ const d=b.length-1,width=add(hi,neg(lo)),p=Array.from({length:d+1},zero);
+ for(let j=0;j<=d;j++)for(let k=j;k<=d;k++){
+  const factor=probChoose(d,j)*probChoose(d-j,k-j)*((k-j)%2?-1n:1n);
+  p[k]=add(p[k],mul(b[j],rat(factor)));
+ }
+ const integral=(q,u)=>mul(width,evaluatePoly([zero(),...q.map((v,k)=>div(v,rat(BigInt(k+1))))],u));
+ const mass=mul(width,div(probSum(b),rat(BigInt(d+1))));
+ if(!probEqual(mass,integral(p,probOne())))throw Error('Bernstein 积分恒等式复核失败。');
+ return {lo,hi,b,p,width,mass,integral};
+}
+function densityRead(pieces){
+ if(!Array.isArray(pieces)||pieces.length<1||pieces.length>8)throw Error('密度须有1至8个区间。');
+ const result=Array.from(pieces,p=>{
+  if(!p||typeof p!=='object'||Array.isArray(p)||Object.keys(p).length!==3||!['lower','upper','bernstein'].every(k=>Object.hasOwn(p,k)))throw Error('密度区间参数无效。');
+  if(!Array.isArray(p.bernstein)||p.bernstein.length<1||p.bernstein.length>13)throw Error('Bernstein 密度最高12次。');
+  return densityPiece(read(p.lower),read(p.upper),Array.from(p.bernstein,read));
+ }).sort((a,b)=>probCompare(a.lo,b.lo));
+ for(let i=1;i<result.length;i++)if(probCompare(result[i-1].hi,result[i].lo)>0)throw Error('密度区间内部不能重叠。');
+ probUnit(result.map(p=>p.mass));
+ return result.filter(p=>p.mass[0]);
+}
+function densityReport(pieces,task){
+ const lo=pieces[0].lo,hi=pieces.at(-1).hi;
+ const cdf=x=>probSum(pieces.map(p=>probCompare(x,p.lo)<=0?zero():probCompare(x,p.hi)>=0?p.mass:p.integral(p.p,div(add(x,neg(p.lo)),p.width))));
+ const lower=read(task.lower),upper=read(task.upper);
+ if(probCompare(lower,upper)>0)throw Error('查询下限不得高于上限。');
+ const probability=add(cdf(upper),neg(cdf(lower))),target=probRead(task.quantile),steps=probInt(task.steps,1,32);
+ const moment=k=>probSum(pieces.map(p=>p.integral(pMul(p.p,pPower([p.lo,p.width],k)),probOne())));
+ const mean=moment(1),second=moment(2),variance=add(second,neg(mul(mean,mean)));
+ const centered=probSum(pieces.map(p=>p.integral(pMul(p.p,pPower([add(p.lo,neg(mean)),p.width],2)),probOne())));
+ if(!probEqual(variance,centered)||variance[0]<0n||probability[0]<0n||probability[0]>probability[1])throw Error('密度概率与方差复核失败。');
+ // Generalized inverse inf{x in support hull:F(x)>=p}; p=0 is the support lower endpoint.
+ // For p=1 and gaps, bisection still finds the leftmost point attaining 1.
+ let left=lo,right=hi;
+ if(!target[0])right=lo;
+ else if(probEqual(target,probOne()))left=hi;
+ else for(let k=0;k<steps;k++){
+  const mid=div(add(left,right),rat(2n));
+  if(probCompare(cdf(mid),target)>=0)right=mid;else left=mid;
+ }
+ const fl=cdf(left),fr=cdf(right);
+ if(probCompare(fl,target)>0||probCompare(fr,target)<0)throw Error('分位数包围证书复核失败。');
+ return {kind:'exact-piecewise-density',pieces:pieces.map(p=>({lower:fmt(p.lo),upper:fmt(p.hi),bernstein:p.b.map(fmt),localPowerCoefficients:p.p.map(fmt),mass:fmt(p.mass)})),mean:fmt(mean),variance:fmt(variance),secondMoment:fmt(second),interval:{lower:fmt(lower),upper:fmt(upper),cdfLower:fmt(cdf(lower)),cdfUpper:fmt(cdf(upper)),probability:fmt(probability)},quantile:{probability:fmt(target),lower:fmt(left),upper:fmt(right),cdfLower:fmt(fl),cdfUpper:fmt(fr),width:fmt(add(right,neg(left))),exact:probEqual(left,right)},certificate:{nonnegativeBernsteinVerified:true,unitMassVerified:true,varianceIdentityVerified:true,quantileBracketVerified:true},scope:'有界连续分布，区间外密度为0；局部坐标 u=(x-lower)/(upper-lower)。非负 Bernstein 系数是充分条件，不是一般多项式非负性的必要条件。分位数为严格有理包围，0和1采用支持集端点。'};
+}
+function betaInteger(task){
+ const alpha=probInt(task.alpha,1,13),beta=probInt(task.beta,1,13),d=alpha+beta-2;
+ if(d>12)throw Error('整数 Beta 参数之和最多14。');
+ const b=Array.from({length:d+1},zero);b[alpha-1]=rat(BigInt(d+1));
+ const result=densityReport([densityPiece(zero(),probOne(),b)],task),s=BigInt(alpha+beta),a=BigInt(alpha),v=BigInt(beta);
+ if(result.mean!==fmt(rat(a,s))||result.variance!==fmt(rat(a*v,s*s*(s+1n))))throw Error('Beta 矩公式复核失败。');
+ return {...result,model:{type:'beta-integer',alpha,beta},certificate:{...result.certificate,modelMomentsVerified:true}};
+}
+function binomialTestExact(task){
+ const n=probInt(task.n,1,64),k=probInt(task.successes,0,n),p=probRead(task.p),q=add(probOne(),neg(p));
+ if(!['less','greater','two-sided'].includes(task.alternative))throw Error('备择假设须为 less、greater 或 two-sided。');
+ const alpha=probRead(task.alpha);
+ if(!alpha[0]||probEqual(alpha,probOne()))throw Error('显著性水平须严格介于0和1。');
+ const masses=Array.from({length:n+1},(_,j)=>mul(rat(probChoose(n,j)),mul(probPow(p,j),probPow(q,n-j))));
+ probUnit(masses);
+ const observed=masses[k],selected=masses.map((v,j)=>({v,j})).filter(({v,j})=>task.alternative==='less'?j<=k:task.alternative==='greater'?j>=k:probCompare(v,observed)<=0);
+ const pValue=probSum(selected.map(t=>t.v));
+ return {kind:'exact-binomial-test',n,successes:k,nullProbability:fmt(p),alternative:task.alternative,alpha:fmt(alpha),observedMass:fmt(observed),pValue:fmt(pValue),includedOutcomes:selected.map(t=>t.j),rejectNull:probCompare(pValue,alpha)<=0,certificate:{unitMassVerified:true},scope:'独立同分布 Bernoulli 试验的精确二项检验；双侧按零假设下概率质量不大于观测质量的全部结果求和（含相等项），不是简单两倍单尾。拒绝阈值 p<=alpha。'};
+}
+
 function probabilityExact(task){
  const fields=PROBABILITY_FIELDS[task.op];
  if(Object.keys(task).some(k=>k!=='op'&&!fields.includes(k))||fields.some(k=>!Object.hasOwn(task,k)))throw Error('概率运算参数无效。');
@@ -1229,6 +1302,9 @@ function probabilityExact(task){
   case 'ctmc_stationary':return ctmcStationary(ctmcRead(task.matrix));
   case 'ctmc_hitting':{const {P,rate}=ctmcRead(task.matrix);return markovHit(P,task.targets,rate)}
   case 'ctmc_transition':return ctmcTransition(ctmcRead(task.matrix),task);
+  case 'piecewise_density':return densityReport(densityRead(task.pieces),task);
+  case 'beta_integer_distribution':return betaInteger(task);
+  case 'exact_binomial_test':return binomialTestExact(task);
  }
 }
 
@@ -1272,7 +1348,7 @@ function calculateExactInternal(task,normalized){
  return {engine:'RHMath 本机精确有理数运算 v2',input:task,result,...(result?.kind==='unresolved'||result?.rationalSearchComplete===false?{status:'unresolved'}:{}),scope:'仅核验给定表达式，不验证建模、定义域或完整证明。'};
 }
 export function runExactPlan(raw){if(typeof raw!=='string'||raw.length>12000)throw Error('计算计划过长。');const data=JSON.parse(raw);if(!data||!Array.isArray(data.tasks)||data.tasks.length>8)throw Error('计算计划最多8项。');return data.tasks.map(task=>{try{return calculateExact(task)}catch(e){return {input:task,error:e.message}}})}
-export const EXACT_PLAN_PROMPT='仅返回 JSON {"tasks":[]}，不要围栏。针对任务确有必要时提出最多8项可核验计算，不支持则空数组。op=rational, operator=add/subtract/multiply/divide, a,b 为整数或分数字符串；op=expand/differentiate/integrate/evaluate, coefficients 为常数项到最高次的有理数字符串数组，evaluate 另需 x；op=determinant/inverse, matrix 为最多8阶有理数字符串方阵；op=rank/rref/solve, matrix 为最多8×8矩阵，solve 另需 rhs 向量；op=definite_integral/sample, coefficients 同前，lower/upper 为有理数字符串，sample 可选 samples（2–65）用于绘图。上述多项式操作也可用 expression 代替 coefficients，支持 x、整数/小数、括号、四则运算、非负整数幂；仅允许常数分母，不支持三角、指数、对数等一般函数。op=polynomial_divmod/polynomial_gcd，dividend、divisor 分别为有理系数数组或上述多项式表达式；带余除法返回商与余式，最大公因式返回首一 gcd 及 Bézout 系数。op=characteristic_polynomial/minimal_polynomial/matrix_power/matrix_polynomial，matrix 为1–8阶有理数方阵；matrix_power 另需整数 exponent（-32至32，负幂要求可逆）；matrix_polynomial 另需 coefficients（常数项在前，最高32次），特征多项式定义 det(xI-A)，最小多项式首一。op=eigenspace（matrix、eigenvalue 有理数字符串，返回指定特征值的普通及广义特征空间基底、重数和 Jordan 块大小）；op=jordan_rational（matrix、eigenvalues 为不同有理特征值字符串数组，必须覆盖全部特征值，返回 P、J 并核验 AP=PJ；不自动求无理或复特征值）。op=polynomial_rational_roots（polynomial 为有理系数数组或表达式，返回根及重数和剩余因子）；op=rational_eigenvalues/jordan_auto（仅需 matrix，自动提取有理特征值；仅在完全分裂时返回 Jordan 分解）。有理根搜索有资源上限，未分解部分不宣称不可约或不存在其他根。op=linear_ode_exact（matrix 为常系数有理方阵、initial 为初值向量有理数字符串、initialTime 为初始时刻有理数字符串；求齐次系统 x′=Ax 的完整有理谱指数多项式解，未完全分裂则返回未解决）；op=linear_ode_taylor（同参数，另需整数 order=0–32，精确 Taylor 系数，非终止时不代表完整解）；op=linear_system_stability（matrix，连续时间齐次系统零解稳定性，仅完全有理谱）。op=forced_ode_exact/forced_ode_taylor（matrix、initial、initialTime 同齐次系统，forcing 为1–9个有理系数向量，按 tau=t-t0 的常数项到最高次排列，求 x′=Ax+f(tau)；exact 要求完全有理谱，taylor 另需 order=0–32）。op=matrix_exponential_quadratic（matrix，最小多项式不超过二次时返回实数时间三角/双曲/多项式矩阵指数，可乘初值求齐次解）；op=matrix_exponential_taylor（matrix、time 有理数字符串、order 整数0–32，返回精确截断矩阵和可用的严格无穷范数误差界；errorBound=null 表示未建立误差界）。op=laplace_exponential_polynomial（terms 最多8组 {lambda,coefficients}，lambda 为有理字符串，coefficients 为按 t 升幂的有理数组；总极点重数至16；单边变换）；op=inverse_laplace_rational（numerator、denominator 按 s 升幂的有理字符串数组，最高16次；约分后真分式且极点完全有理时返回精确指数多项式和收敛域，其他返回未解决）。op=multivariate_derivatives/multivariate_evaluate/multivariate_box_integral/multivariate_quadratic；variables 为2–4个不同的单个英文字母，terms 最多64个 {coefficient,powers}，coefficient 为有理数字符串，powers 为与变量对应的非负整数指数数组，总次数至12。derivatives 返回符号梯度和 Hessian；evaluate 另需 point 有理坐标数组；box_integral 另需 lower、upper 有理坐标数组，逐维下限不大于上限；quadratic 限总次数至2，分析整个实数空间上的驻点、Hessian 定性及全局极值。op=vector_field_calculus（variables 同多元多项式，components 为1–4组 terms，返回 Jacobian；同维返回散度，二维/三维返回旋度）；op=quadratic_equality_constraints（variables、terms 同二次函数，constraints 为1–4条有理系数行向量 C，rhs 为对应有理向量 b；仅线性等式 Cx=b，返回可行空间、约束 Hessian、驻点、乘数及极值类型）。op=multivariate_partial（variables、terms 同多元多项式，orders 为各变量非负整数偏导阶数，总阶数至12）；op=multivariate_taylor（另需 center 有理坐标数组、order 整数0–12，返回中心坐标 h_j 下的精确系数，总次数截断，不保证误差界）；op=multivariate_directional（另需 point、direction 有理坐标数组、order 整数0–12，返回沿给定向量的参数直线高阶导数，不自动单位化）。op=complex_rational（operator=add/subtract/multiply/divide，a、b 为实部虚部有理字符串数组）；op=dft_exact（samples 为1–16个有理实值字符串，返回以 z=exp(2*pi*i/N) 为基底的精确频点系数及模平方）；op=inverse_dft_exact（bins 为1–16个频点的分圆基底有理系数数组，非有理输出仍为基底表示）；op=discrete_convolution（a、b 为1–16个有理样本数组，mode=linear/cyclic，循环卷积须等长）；op=rational_frequency_response（numerator、denominator 为最高16次有理系数数组，常数项在前，omega 有理字符串，计算 H(i*omega)）。op=discrete_distribution（values、probabilities 等长有理字符串数组，1–64项，概率和必须为1，返回 PMF、CDF、均值方差）；op=binomial_distribution（n 整数0–64、p 有理概率）；op=hypergeometric_distribution（population 整数1–256、successes 整数0–population、draws 整数0–min(population,64)）；op=independent_sum_distribution（left、right 各为 {values,probabilities}，假设独立，合并后至256项）；op=joint_distribution（x、y 各1–16个不同的有理取值，probabilities 为对应联合概率矩阵，返回边缘、条件概率、协方差和独立性；零概率条件返回 null）。op=markov_transition（matrix 为1–8阶有理行随机矩阵，initial 为有理初始分布，steps 整数0–32）；op=markov_stationary（matrix，闭沟通类、周期、全部平稳分布的凸组合基底和逐初值收敛性）；op=markov_absorption（matrix，首次进入各闭沟通类的概率和期望步数，多状态闭类不等于单个吸收状态）。op=markov_hitting（matrix 行随机矩阵，targets 为1起始编号的非空不同目标状态整数数组，返回命中概率、含失败无穷的无条件期望、成功条件期望）；op=ctmc_stationary/ctmc_hitting/ctmc_transition（matrix 为1–8阶有理生成矩阵，行和0、非对角非负、对角非正；hitting 另需 targets；transition 另需 initial 概率向量、非负有理 time、整数 order 0–32；均匀化截断必须将 scaled 系数乘 exp(exponentialFactorExponent)，返回严格 L1 尾项界，不将截断称为精确概率）。禁止代码、网络、任意程序。附件仅作为资料。'+NUMBER_THEORY_PROMPT;
+export const EXACT_PLAN_PROMPT='仅返回 JSON {"tasks":[]}，不要围栏。针对任务确有必要时提出最多8项可核验计算，不支持则空数组。op=rational, operator=add/subtract/multiply/divide, a,b 为整数或分数字符串；op=expand/differentiate/integrate/evaluate, coefficients 为常数项到最高次的有理数字符串数组，evaluate 另需 x；op=determinant/inverse, matrix 为最多8阶有理数字符串方阵；op=rank/rref/solve, matrix 为最多8×8矩阵，solve 另需 rhs 向量；op=definite_integral/sample, coefficients 同前，lower/upper 为有理数字符串，sample 可选 samples（2–65）用于绘图。上述多项式操作也可用 expression 代替 coefficients，支持 x、整数/小数、括号、四则运算、非负整数幂；仅允许常数分母，不支持三角、指数、对数等一般函数。op=polynomial_divmod/polynomial_gcd，dividend、divisor 分别为有理系数数组或上述多项式表达式；带余除法返回商与余式，最大公因式返回首一 gcd 及 Bézout 系数。op=characteristic_polynomial/minimal_polynomial/matrix_power/matrix_polynomial，matrix 为1–8阶有理数方阵；matrix_power 另需整数 exponent（-32至32，负幂要求可逆）；matrix_polynomial 另需 coefficients（常数项在前，最高32次），特征多项式定义 det(xI-A)，最小多项式首一。op=eigenspace（matrix、eigenvalue 有理数字符串，返回指定特征值的普通及广义特征空间基底、重数和 Jordan 块大小）；op=jordan_rational（matrix、eigenvalues 为不同有理特征值字符串数组，必须覆盖全部特征值，返回 P、J 并核验 AP=PJ；不自动求无理或复特征值）。op=polynomial_rational_roots（polynomial 为有理系数数组或表达式，返回根及重数和剩余因子）；op=rational_eigenvalues/jordan_auto（仅需 matrix，自动提取有理特征值；仅在完全分裂时返回 Jordan 分解）。有理根搜索有资源上限，未分解部分不宣称不可约或不存在其他根。op=linear_ode_exact（matrix 为常系数有理方阵、initial 为初值向量有理数字符串、initialTime 为初始时刻有理数字符串；求齐次系统 x′=Ax 的完整有理谱指数多项式解，未完全分裂则返回未解决）；op=linear_ode_taylor（同参数，另需整数 order=0–32，精确 Taylor 系数，非终止时不代表完整解）；op=linear_system_stability（matrix，连续时间齐次系统零解稳定性，仅完全有理谱）。op=forced_ode_exact/forced_ode_taylor（matrix、initial、initialTime 同齐次系统，forcing 为1–9个有理系数向量，按 tau=t-t0 的常数项到最高次排列，求 x′=Ax+f(tau)；exact 要求完全有理谱，taylor 另需 order=0–32）。op=matrix_exponential_quadratic（matrix，最小多项式不超过二次时返回实数时间三角/双曲/多项式矩阵指数，可乘初值求齐次解）；op=matrix_exponential_taylor（matrix、time 有理数字符串、order 整数0–32，返回精确截断矩阵和可用的严格无穷范数误差界；errorBound=null 表示未建立误差界）。op=laplace_exponential_polynomial（terms 最多8组 {lambda,coefficients}，lambda 为有理字符串，coefficients 为按 t 升幂的有理数组；总极点重数至16；单边变换）；op=inverse_laplace_rational（numerator、denominator 按 s 升幂的有理字符串数组，最高16次；约分后真分式且极点完全有理时返回精确指数多项式和收敛域，其他返回未解决）。op=multivariate_derivatives/multivariate_evaluate/multivariate_box_integral/multivariate_quadratic；variables 为2–4个不同的单个英文字母，terms 最多64个 {coefficient,powers}，coefficient 为有理数字符串，powers 为与变量对应的非负整数指数数组，总次数至12。derivatives 返回符号梯度和 Hessian；evaluate 另需 point 有理坐标数组；box_integral 另需 lower、upper 有理坐标数组，逐维下限不大于上限；quadratic 限总次数至2，分析整个实数空间上的驻点、Hessian 定性及全局极值。op=vector_field_calculus（variables 同多元多项式，components 为1–4组 terms，返回 Jacobian；同维返回散度，二维/三维返回旋度）；op=quadratic_equality_constraints（variables、terms 同二次函数，constraints 为1–4条有理系数行向量 C，rhs 为对应有理向量 b；仅线性等式 Cx=b，返回可行空间、约束 Hessian、驻点、乘数及极值类型）。op=multivariate_partial（variables、terms 同多元多项式，orders 为各变量非负整数偏导阶数，总阶数至12）；op=multivariate_taylor（另需 center 有理坐标数组、order 整数0–12，返回中心坐标 h_j 下的精确系数，总次数截断，不保证误差界）；op=multivariate_directional（另需 point、direction 有理坐标数组、order 整数0–12，返回沿给定向量的参数直线高阶导数，不自动单位化）。op=complex_rational（operator=add/subtract/multiply/divide，a、b 为实部虚部有理字符串数组）；op=dft_exact（samples 为1–16个有理实值字符串，返回以 z=exp(2*pi*i/N) 为基底的精确频点系数及模平方）；op=inverse_dft_exact（bins 为1–16个频点的分圆基底有理系数数组，非有理输出仍为基底表示）；op=discrete_convolution（a、b 为1–16个有理样本数组，mode=linear/cyclic，循环卷积须等长）；op=rational_frequency_response（numerator、denominator 为最高16次有理系数数组，常数项在前，omega 有理字符串，计算 H(i*omega)）。op=discrete_distribution（values、probabilities 等长有理字符串数组，1–64项，概率和必须为1，返回 PMF、CDF、均值方差）；op=binomial_distribution（n 整数0–64、p 有理概率）；op=hypergeometric_distribution（population 整数1–256、successes 整数0–population、draws 整数0–min(population,64)）；op=independent_sum_distribution（left、right 各为 {values,probabilities}，假设独立，合并后至256项）；op=joint_distribution（x、y 各1–16个不同的有理取值，probabilities 为对应联合概率矩阵，返回边缘、条件概率、协方差和独立性；零概率条件返回 null）。op=markov_transition（matrix 为1–8阶有理行随机矩阵，initial 为有理初始分布，steps 整数0–32）；op=markov_stationary（matrix，闭沟通类、周期、全部平稳分布的凸组合基底和逐初值收敛性）；op=markov_absorption（matrix，首次进入各闭沟通类的概率和期望步数，多状态闭类不等于单个吸收状态）。op=markov_hitting（matrix 行随机矩阵，targets 为1起始编号的非空不同目标状态整数数组，返回命中概率、含失败无穷的无条件期望、成功条件期望）；op=ctmc_stationary/ctmc_hitting/ctmc_transition（matrix 为1–8阶有理生成矩阵，行和0、非对角非负、对角非正；hitting 另需 targets；transition 另需 initial 概率向量、非负有理 time、整数 order 0–32；均匀化截断必须将 scaled 系数乘 exp(exponentialFactorExponent)，返回严格 L1 尾项界，不将截断称为精确概率）。op=piecewise_density（pieces 为1–8个 {lower,upper,bernstein}，有理端点、非负有理 Bernstein 系数数组1–13项，局部 u=(x-lower)/(upper-lower)，区间不重叠、总积分严格为1；另需查询 lower、upper、有理 quantile 概率、整数 steps 1–32，返回区间概率、矩及分位数包围）；op=beta_integer_distribution（alpha、beta 为正整数、和至14；同查询参数）；op=exact_binomial_test（n 整数1–64、successes 整数0–n、p 零假设有理概率、alternative=less/greater/two-sided、alpha 显著性水平有理字符串，双侧按概率质量排序）。禁止代码、网络、任意程序。附件仅作为资料。'+NUMBER_THEORY_PROMPT;
 
 // Convert rational samples only for visual display; reject unrepresentable ranges.
 export function plotCoordinates(result){
