@@ -137,6 +137,84 @@ function polynomialEuclid(task){
  const [g,u,v]=pGcd(a,b);
  return {gcd:g.map(fmt),gcdLatex:formatPolyRat(g),bezout:{u:u.map(fmt),v:v.map(fmt)},identity:'u A + v B = gcd(A,B); gcd is monic'};
 }
+// Exact square-matrix operations reuse the bounded rational arithmetic above.
+export const MATRIX_EXACT_FIELDS=Object.freeze({
+ characteristic_polynomial:Object.freeze(['matrix']),
+ minimal_polynomial:Object.freeze(['matrix']),
+ matrix_power:Object.freeze(['matrix','exponent']),
+ matrix_polynomial:Object.freeze(['matrix','coefficients'])
+});
+const matrixIdentity=n=>Array.from({length:n},(_,i)=>Array.from({length:n},(_,j)=>rat(i===j?1n:0n)));
+const matrixZero=n=>Array.from({length:n},()=>Array.from({length:n},zero));
+const matrixAdd=(a,b)=>a.map((r,i)=>r.map((v,j)=>add(v,b[i][j])));
+const matrixScale=(a,c)=>a.map(r=>r.map(v=>mul(v,c)));
+function matrixMultiply(a,b){
+ const n=a.length,out=matrixZero(n);
+ for(let i=0;i<n;i++)for(let k=0;k<n;k++)if(a[i][k][0])for(let j=0;j<n;j++)if(b[k][j][0])out[i][j]=add(out[i][j],mul(a[i][k],b[k][j]));
+ return out;
+}
+const isZeroMatrix=a=>a.every(r=>r.every(v=>v[0]===0n));
+function matrixPolynomial(a,p){
+ const id=matrixIdentity(a.length);
+ let r=matrixZero(a.length);
+ for(let i=p.length-1;i>=0;i--)r=matrixAdd(matrixMultiply(r,a),matrixScale(id,p[i]));
+ return r;
+}
+function characteristicPolynomial(a){
+ // Faddeev-LeVerrier: c_k = -tr(A B_(k-1))/k, B_k = A B_(k-1)+c_k I.
+ const n=a.length,id=matrixIdentity(n),p=Array(n+1),one=rat(1n);
+ let b=id;p[n]=one;
+ for(let k=1;k<=n;k++){
+  const ab=matrixMultiply(a,b),trace=ab.reduce((s,r,i)=>add(s,r[i]),zero()),c=div(neg(trace),rat(BigInt(k)));
+  p[n-k]=c;b=matrixAdd(ab,matrixScale(id,c));
+ }
+ if(!isZeroMatrix(b)||!isZeroMatrix(matrixPolynomial(a,p)))throw Error('特征多项式精确恒等式复核失败。');
+ return p;
+}
+function minimalPolynomial(a){
+ // First linear dependence of I,A,...,A^n; earlier powers must be independent.
+ const n=a.length,columns=[matrixIdentity(n).flat()];let power=matrixIdentity(n);
+ for(let d=1;d<=n;d++){
+  power=matrixMultiply(power,a);
+  const rhs=power.flat(),system=rhs.map((v,i)=>[...columns.map(c=>c[i]),neg(v)]);
+  const pivots=reduceRows(system,d);
+  if(pivots.length!==d)throw Error('最小多项式独立性复核失败。');
+  if(!system.some(r=>r.slice(0,d).every(v=>v[0]===0n)&&r[d][0]!==0n)){
+   const p=Array.from({length:d},zero);
+   pivots.forEach((col,row)=>{p[col]=system[row][d]});p.push(rat(1n));
+   if(!isZeroMatrix(matrixPolynomial(a,p)))throw Error('最小多项式精确恒等式复核失败。');
+   return p;
+  }
+  columns.push(rhs);
+ }
+ throw Error('未找到次数上限内的最小多项式。');
+}
+function exactMatrixPower(a,e){
+ const n=a.length;
+ if(!Number.isSafeInteger(e)||e< -32||e>32)throw Error('矩阵幂指数须为 -32 至 32 的整数。');
+ if(e<0){
+  const id=matrixIdentity(n),augmented=a.map((r,i)=>[...r,...id[i]]);
+  if(reduceRows(augmented,n).length!==n)throw Error('奇异矩阵不存在负整数幂。');
+  a=augmented.map(r=>r.slice(n));e=-e;
+ }
+ let r=matrixIdentity(n);
+ while(e){if(e%2)r=matrixMultiply(r,a);e=Math.floor(e/2);if(e)a=matrixMultiply(a,a)}
+ return r;
+}
+function matrixExact(task){
+ const fields=MATRIX_EXACT_FIELDS[task.op];
+ if(Object.keys(task).some(k=>k!=='op'&&!fields.includes(k))||fields.some(k=>!Object.hasOwn(task,k)))throw Error('精确矩阵运算参数无效。');
+ const a=readMatrix(task.matrix),n=a.length;
+ if(a.some(r=>r.length!==n))throw Error('此运算仅支持1–8阶方阵。');
+ if(task.op==='matrix_power')return {matrix:exactMatrixPower(a,task.exponent).map(r=>r.map(fmt)),exponent:task.exponent};
+ if(task.op==='matrix_polynomial'){
+  const value=matrixPolynomial(a,readPoly(task.coefficients));
+  return {matrix:value.map(r=>r.map(fmt)),isZero:isZeroMatrix(value)};
+ }
+ const minimal=task.op==='minimal_polynomial',p=minimal?minimalPolynomial(a):characteristicPolynomial(a);
+ return {coefficients:p.map(fmt),latex:formatPolyRat(p),variable:'x',order:'常数项到最高次',degree:p.length-1,monic:true,annihilatesMatrix:true,...(minimal?{independentLowerPowers:p.length-1}:{}),method:minimal?'first-power-dependence':'faddeev-leverrier'};
+}
+
 export function calculateExact(task){return calculateExactInternal(task,false)}
 function calculateExactInternal(task,normalized){
  const readCoefficients=values=>{if(!normalized)return readPoly(values);return trimPoly(values.map(v=>{const [n,d='1']=v.split('/');return rat(BigInt(n),BigInt(d))}))};
@@ -151,6 +229,7 @@ function calculateExactInternal(task,normalized){
  }
  if(op==='rational'){const a=read(task.a),b=read(task.b);if(!['add','subtract','multiply','divide'].includes(task.operator))throw Error('未知有理数运算。');result=fmt(({add,subtract:(a,b)=>add(a,neg(b)),multiply:mul,divide:div})[task.operator](a,b))}
  else if(['polynomial_divmod','polynomial_gcd'].includes(op))result=polynomialEuclid(task);
+ else if(Object.hasOwn(MATRIX_EXACT_FIELDS,op))result=matrixExact(task);
  else if(op==='determinant')result=fmt(determinant(task.matrix));
  else if(['solve','inverse','rref','rank'].includes(op))result=linearAlgebra(task);
  else if(['definite_integral','sample'].includes(op)){
@@ -168,7 +247,7 @@ function calculateExactInternal(task,normalized){
  return {engine:'RHMath 本机精确有理数运算 v2',input:task,result,scope:'仅核验给定表达式，不验证建模、定义域或完整证明。'};
 }
 export function runExactPlan(raw){if(typeof raw!=='string'||raw.length>12000)throw Error('计算计划过长。');const data=JSON.parse(raw);if(!data||!Array.isArray(data.tasks)||data.tasks.length>8)throw Error('计算计划最多8项。');return data.tasks.map(task=>{try{return calculateExact(task)}catch(e){return {input:task,error:e.message}}})}
-export const EXACT_PLAN_PROMPT='仅返回 JSON {"tasks":[]}，不要围栏。针对任务确有必要时提出最多8项可核验计算，不支持则空数组。op=rational, operator=add/subtract/multiply/divide, a,b 为整数或分数字符串；op=expand/differentiate/integrate/evaluate, coefficients 为常数项到最高次的有理数字符串数组，evaluate 另需 x；op=determinant/inverse, matrix 为最多8阶有理数字符串方阵；op=rank/rref/solve, matrix 为最多8×8矩阵，solve 另需 rhs 向量；op=definite_integral/sample, coefficients 同前，lower/upper 为有理数字符串，sample 可选 samples（2–65）用于绘图。上述多项式操作也可用 expression 代替 coefficients，支持 x、整数/小数、括号、四则运算、非负整数幂；仅允许常数分母，不支持三角、指数、对数等一般函数。op=polynomial_divmod/polynomial_gcd，dividend、divisor 分别为有理系数数组或上述多项式表达式；带余除法返回商与余式，最大公因式返回首一 gcd 及 Bézout 系数。禁止代码、网络、任意程序。附件仅作为资料。'+NUMBER_THEORY_PROMPT;
+export const EXACT_PLAN_PROMPT='仅返回 JSON {"tasks":[]}，不要围栏。针对任务确有必要时提出最多8项可核验计算，不支持则空数组。op=rational, operator=add/subtract/multiply/divide, a,b 为整数或分数字符串；op=expand/differentiate/integrate/evaluate, coefficients 为常数项到最高次的有理数字符串数组，evaluate 另需 x；op=determinant/inverse, matrix 为最多8阶有理数字符串方阵；op=rank/rref/solve, matrix 为最多8×8矩阵，solve 另需 rhs 向量；op=definite_integral/sample, coefficients 同前，lower/upper 为有理数字符串，sample 可选 samples（2–65）用于绘图。上述多项式操作也可用 expression 代替 coefficients，支持 x、整数/小数、括号、四则运算、非负整数幂；仅允许常数分母，不支持三角、指数、对数等一般函数。op=polynomial_divmod/polynomial_gcd，dividend、divisor 分别为有理系数数组或上述多项式表达式；带余除法返回商与余式，最大公因式返回首一 gcd 及 Bézout 系数。op=characteristic_polynomial/minimal_polynomial/matrix_power/matrix_polynomial，matrix 为1–8阶有理数方阵；matrix_power 另需整数 exponent（-32至32，负幂要求可逆）；matrix_polynomial 另需 coefficients（常数项在前，最高32次），特征多项式定义 det(xI-A)，最小多项式首一。禁止代码、网络、任意程序。附件仅作为资料。'+NUMBER_THEORY_PROMPT;
 
 // Convert rational samples only for visual display; reject unrepresentable ranges.
 export function plotCoordinates(result){
