@@ -187,3 +187,5 @@ import './test-rh-latex-exact-matrix.mjs';
 import './test-rh-latex-exact-jordan.mjs';
 
 import './test-rh-latex-rational-roots.mjs';
+
+import './test-rh-latex-exact-ode.mjs';
