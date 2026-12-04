@@ -11,6 +11,7 @@ on:
       - 'scripts/build-rh-latex.mjs'
       - 'scripts/verify-rh-latex-dist.mjs'
       - 'scripts/test-rh-latex-*'
+      - 'scripts/test-rh-deploy-workflow.mjs'
       - 'src/components/tools/siglumHash.ts'
       - 'src/services/markdown/**'
       - 'src/services/latexRuntime.ts'
@@ -38,6 +39,8 @@ jobs:
           version: 10
       - name: Install locked frontend dependencies
         run: pnpm install --frozen-lockfile
+      - name: Verify production deployment safety contract
+        run: node scripts/test-rh-deploy-workflow.mjs
       - name: Checkout licensed formal-conjecture snapshot
         if: ${{ hashFiles('cloudflare-rh/vendor/formal-snapshot.json.gz') == '' }}
         uses: actions/checkout@v4
@@ -84,8 +87,7 @@ jobs:
           code=$(curl -sS -o /tmp/rhmath.json -w '%{http_code}' -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$endpoint")
           case "$code" in
             200) ;;
-            404) npx --yes wrangler@4 pages project create rhmath --production-branch main
-                 curl -fsS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$endpoint" -o /tmp/rhmath.json ;;
+            404) echo "::error::Cloudflare returned 404 for the existing rhmath Pages project. Refusing to create or replace it; verify account ID, token scope, and project existence."; exit 1 ;;
             *) echo "::error::Cloudflare project lookup HTTP $code"; exit 1 ;;
           esac
           node -e 'const d=require("/tmp/rhmath.json");if(!d.success||d.result?.name!=="rhmath"||d.result?.production_branch!=="main"){console.error("Expected rhmath with production branch main; verify settings");process.exit(1)};if(d.result?.subdomain!=="rhmath.pages.dev"){console.error("Exact requested hostname not assigned");process.exit(1)}'
