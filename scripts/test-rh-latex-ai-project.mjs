@@ -536,7 +536,7 @@ assert.equal(deliveryNeedsReview({...cleanDelivery,preflight:{requiresReview:tru
 assert.equal(deliveryNeedsReview({...cleanDelivery,audit:null}),true);
 assert.equal(deliveryNeedsReview({...cleanDelivery,audit:{totalPages:2,checkedPages:1,needsReview:false}}),true);
 assert.equal(deliveryNeedsReview(cleanDelivery,true),true);
-assert.equal(deliveryNeedsReview({...cleanDelivery,visual:{totalPages:2,rows:[{page:1,status:'ok'}]}},true),false);
+assert.equal(deliveryNeedsReview({...cleanDelivery,visual:{totalPages:2,rows:[{page:1,status:'ok'}]}},true),true);
 assert.equal(deliveryNeedsReview({...cleanDelivery,visual:{totalPages:2,rows:[{page:1,status:'uncertain'}]}},true),true);
 assert.equal(deliveryNeedsReview({...cleanDelivery,compileEvidence:null}),true);
 
@@ -557,12 +557,19 @@ for(const visual of [
  {totalPages:2,rows:[{page:1,status:'ok'},{page:1,status:'ok'}]},
  {totalPages:2,rows:[]}
 ])assert.deepEqual(deliveryReviewReasons({...cleanDelivery,visual},true),['visual-incomplete']);
-assert.deepEqual(deliveryReviewReasons({...cleanDelivery,visual:{totalPages:2,rows:[{page:1,status:'uncertain'}]}},true),['visual-review']);
+assert.deepEqual(deliveryReviewReasons({...cleanDelivery,visual:{totalPages:2,rows:[{page:1,status:'uncertain'}]}},true),['visual-sampled','visual-review']);
 assert.deepEqual(createDeliveryManifest({...deliveryInput,...cleanDelivery,visual:null,trace:{tools:{failed:1,unresolved:2}}}).review.reasons,['tool-failed','tool-unresolved']);
 assert.equal(createDeliveryManifest({...deliveryInput,...cleanDelivery,visual:null,trace:{tools:{exact:1}}}).review.reasons.length,0);
 
 assert.deepEqual(createDeliveryManifest({...deliveryInput,...cleanDelivery,trace:{},visual:null,visualRequested:true}).review.reasons,['visual-incomplete']);
-assert.deepEqual(createDeliveryManifest({...deliveryInput,...cleanDelivery,trace:{},visual:{totalPages:2,rows:[{page:1,status:'ok'}]},visualRequested:true}).review.reasons,[]);
+assert.deepEqual(createDeliveryManifest({...deliveryInput,...cleanDelivery,trace:{},visual:{totalPages:2,rows:[{page:1,status:'ok'}]},visualRequested:true}).review.reasons,['visual-sampled']);
+const fullVisual={totalPages:2,rows:[{page:1,status:'ok'},{page:2,status:'ok'}]};
+const fullVisualManifest=createDeliveryManifest({...deliveryInput,...cleanDelivery,trace:{},visual:fullVisual,visualRequested:true});
+assert.equal(fullVisualManifest.visualAudit.coverage,'complete');
+assert.deepEqual(fullVisualManifest.review.reasons,[]);
+const invalidVisualManifest=createDeliveryManifest({...deliveryInput,...cleanDelivery,trace:{},visual:{totalPages:2,rows:[null]},visualRequested:true});
+assert.deepEqual(invalidVisualManifest.visualAudit,{status:'not-completed'});
+assert.deepEqual(invalidVisualManifest.review.reasons,['visual-incomplete']);
 
 /* 统一计算计划：兼容完整 JSON 围栏，不接受混合正文或任意代码。 */
 const singleExactPlan=JSON.stringify({tasks:[combinedPlan.tasks[0]]});
