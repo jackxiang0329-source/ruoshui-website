@@ -44,3 +44,73 @@ for(let n=1;n<=16;n++)for(let t=0;t<4;t++){
  cases++;
 }
 console.log(JSON.stringify({fixed,cases,binChecks,powerChecks,inverseChecks,convolutionChecks,frequencyChecks}));
+
+// Independent complex arithmetic checks by integer cross-products.
+const frac=s=>{const [a,b='1']=s.split('/');return [BigInt(a),BigInt(b)]};
+const qa=([a,b],[c,d])=>[a*d+b*c,b*d],qm=([a,b],[c,d])=>[a*c,b*d],qn=([a,b])=>[-a,b],qe=([a,b],[c,d])=>a*d===b*c;
+const sameComplex=(r,z)=>qe(frac(r.real),z[0])&&qe(frac(r.imaginary),z[1]);
+let complexChecks=0,responseChecks=0;
+for(let j=0;j<96;j++){
+ const a=[String(next()%101-50)+'/7',String(next()%101-50)+'/11'],b=[String(1+next()%53)+'/13',String(next()%61-30)+'/17'];
+ const [x,y]=a.map(frac),[u,v]=b.map(frac);
+ const expectedByOp={add:[qa(x,u),qa(y,v)],subtract:[qa(x,qn(u)),qa(y,qn(v))],multiply:[qa(qm(x,u),qn(qm(y,v))),qa(qm(x,v),qm(y,u))]};
+ for(const [op,expected] of Object.entries(expectedByOp)){
+  const r=complex(op,a,b);check(sameComplex(r,expected),'complex '+op);
+  check(qe(frac(r.modulusSquared),qa(qm(expected[0],expected[0]),qm(expected[1],expected[1]))),'modulus squared');complexChecks++;
+ }
+ const q=complex('divide',a,b),r=frac(q.real),t=frac(q.imaginary);
+ check(qe(qa(qm(r,u),qn(qm(t,v))),x)&&qe(qa(qm(r,v),qm(t,u)),y),'independent division certificate');complexChecks++;
+ const numerator=Array.from({length:1+j%7},()=>String(next()%13-6)+'/3');
+ const denominator=['1',...Array.from({length:j%6},()=>String(next()%9-4)+'/5')];
+ const omega=String(next()%11-5)+'/7',w=frac(omega);
+ const evalRef=p=>{let re=[0n,1n],im=[0n,1n];p.forEach((c,k)=>{const a=qm(frac(c),[w[0]**BigInt(k),w[1]**BigInt(k)]);if(k%2===0)re=qa(re,k%4===0?a:qn(a));else im=qa(im,k%4===1?a:qn(a))});return [re,im]};
+ const [ar,ai]=evalRef(numerator),[br,bi]=evalRef(denominator);
+ if(!br[0]&&!bi[0])continue;
+ const h=freq(numerator,denominator,omega),hr=frac(h.real),hi=frac(h.imaginary);
+ check(qe(qa(qm(hr,br),qn(qm(hi,bi))),ar)&&qe(qa(qm(hr,bi),qm(hi,br)),ai),'independent H(iw) certificate');
+ check(qe(frac(h.modulusSquared),qa(qm(hr,hr),qm(hi,hi))),'frequency power');responseChecks++;
+}
+test('60位有理数及不同分母的复数乘法',()=>{
+ const a='9'.repeat(60),r=complex('multiply',[a,'1/3'],['2','-1/7']);
+ check(qe(frac(r.real),[42n*BigInt(a)+1n,21n]),'large real');
+ check(qe(frac(r.imaginary),[14n-3n*BigInt(a),21n]),'large imag');
+});
+test('16点非有理逆频谱的精确往返',()=>{
+ const bins=Array.from({length:16},(_,i)=>['1/3',String(i-8)+'/7','2/11']);
+ const r=idft(bins);check(r.certificate.roundTripVerified,'certificate');check(r.rationalSamples===null,'non-rational');eq(r.minimalPolynomial,phi[16].map(String),'Phi16');
+});
+console.log(JSON.stringify({complexChecks,responseChecks}));
+import {EXACT_PLAN_PROMPT} from '../cloudflare-rh/src/latex-ai-exact.js';
+import {parseUnifiedPlan,needsMathTools,runUnifiedMath} from '../cloudflare-rh/src/latex-ai-tools.js';
+const tasks=[
+ {tool:'exact',task:{op:'complex_rational',operator:'divide',a:['1','2'],b:['3','-4']}},
+ {tool:'exact',task:{op:'dft_exact',samples:['1','2','3','4']}},
+ {tool:'exact',task:{op:'inverse_dft_exact',bins:[['10'],['-2','2'],['-2'],['-2','-2']]}},
+ {tool:'exact',task:{op:'discrete_convolution',a:['1','2','3'],b:['1','-1'],mode:'linear'}},
+ {tool:'exact',task:{op:'rational_frequency_response',numerator:['1'],denominator:['1','1'],omega:'2'}}
+];
+test('频域计算授权、缺失参数和用户不计算意图',()=>{
+ for(const {task} of tasks){
+  const raw=JSON.stringify({tasks:[{tool:'exact',task}]});
+  eq(parseUnifiedPlan(raw,{exact:true}),[{tool:'exact',task}],'plan');
+  rejects(()=>parseUnifiedPlan(raw,{}),'disabled');
+  check(EXACT_PLAN_PROMPT.includes(task.op),'prompt');
+  rejects(()=>parseUnifiedPlan(JSON.stringify({tasks:[{tool:'exact',task:{op:task.op}}]}),{exact:true}),'missing');
+  rejects(()=>parseUnifiedPlan(JSON.stringify({tasks:[{tool:'exact',task:{...task,extra:1}}]}),{exact:true}),'extra');
+ }
+ for(const prompt of ['求离散傅里叶变换','计算频率响应','DFT','IDFT','convolution','complex arithmetic'])check(needsMathTools(prompt),'intent '+prompt);
+ check(!needsMathTools('不要计算，只排版 Fourier 变换'),'opt out');
+});
+let calls=0;
+const report=await runUnifiedMath({config:{},prompt:'求精确频谱、逆变换、卷积与频率响应',exact:true,request:async({messages})=>{calls++;check(messages[0].content.includes('inverse_dft_exact'),'prompt');return JSON.stringify({tasks})}});
+check(calls===1&&report.planning==='completed'&&report.records.length===5,'dispatch');
+eq(report.records[0].result.real,'-1/5','complex');
+check(report.records[1].result.certificate.parsevalVerified,'parseval');
+eq(report.records[2].result.rationalSamples,['1','2','3','4'],'inverse');
+eq(report.records[3].result.samples,['1','1','1','-3'],'convolution');
+eq(report.records[4].result.modulusSquared,'1/5','frequency response');
+const failed=await runUnifiedMath({config:{},prompt:'计算傅里叶变换与频域极点',exact:true,request:async()=>JSON.stringify({tasks:[{...tasks[1],task:{...tasks[1].task,samples:Array(17).fill('1')}},{...tasks[4],task:{...tasks[4].task,denominator:['1','0','1'],omega:'1'}},tasks[2]]})});
+check(failed.records[0].status==='failed'&&!Object.hasOwn(failed.records[0],'result'),'failed input');
+check(failed.records[1].result.kind==='pole'&&!Object.hasOwn(failed.records[1].result,'real'),'pole no fake finite response');
+eq(failed.records[2].result.rationalSamples,['1','2','3','4'],'subsequent task');
+console.log(JSON.stringify({totalFixed:fixed,dispatch:'passed',failureIsolation:'passed'}));
