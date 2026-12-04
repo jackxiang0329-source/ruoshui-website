@@ -61,8 +61,34 @@ permissions:
   contents: read
 jobs:
   preflight:
+    name: preflight / ${{ matrix.check }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - check: deploy-identity
+            script: scripts/rh-deploy-identity.mjs
+            argument: '--self-test'
+          - check: deploy-contract-self
+            script: scripts/test-rh-deploy-workflow.mjs
+            argument: '--self-test'
+          - check: deploy-contract-real
+            script: scripts/test-rh-deploy-workflow.mjs
+            argument: ''
+          - check: asset-cache
+            script: scripts/test-rh-latex-asset-cache.mjs
+            argument: ''
+          - check: static-dist
+            script: scripts/test-rh-latex-dist.mjs
+            argument: ''
+          - check: office-visual
+            script: scripts/test-rh-latex-office-visual-geometry.mjs
+            argument: ''
+          - check: tool-review
+            script: scripts/test-rh-latex-tool-review.mjs
+            argument: ''
     steps:
       - uses: actions/checkout@v4
         with:
@@ -70,15 +96,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Run dependency-free acceptance gates
-        run: |
-          node scripts/rh-deploy-identity.mjs --self-test
-          node scripts/test-rh-deploy-workflow.mjs --self-test
-          node scripts/test-rh-deploy-workflow.mjs
-          node scripts/test-rh-latex-asset-cache.mjs
-          node scripts/test-rh-latex-dist.mjs
-          node scripts/test-rh-latex-office-visual-geometry.mjs
-          node scripts/test-rh-latex-tool-review.mjs
+      - name: Run dependency-free acceptance gate
+        run: node ${{ matrix.script }} ${{ matrix.argument }}
   browser:
     needs: preflight
     # 固定 Playwright 1.56/1.57 支持的系统，避免 ubuntu-latest 漂移至 26.04。
