@@ -1,3 +1,4 @@
+import {toolReviewReasons} from './latex-ai-tool-review.js';
 import {aiEndpoint,aiMessages,parseAiProject,requestAiProject,requestAiChatStream,aiRepairable,aiRepairPrompt,aiPublicationRequest,aiTaskPrompt,resolveAiMode,attachmentVisionPolicy,AI_INPUT_LIMIT,AI_MAX_IMAGES,AI_IMAGE_LIMIT} from './latex-ai-project.js';
 import {readAiAttachment,aiAttachmentKind} from './latex-ai-attachments.js';
 import {preflightAiProject} from './latex-ai-preflight.js';
@@ -2877,7 +2878,7 @@ $('aiGenerate').onclick=async()=>{
    taskStep('deliver','已完成原生文件生成与重新读取；跳过 TeX 编译。');taskEnd('review','原生 Office 文件已生成；内容及视觉需复核。');aiNotice('Office 成果已生成，可直接下载，无需 PDF 编译。');return;
   }
   if(mode==='chat'){
-   aiPreviousMode='chat';aiReplyRaw=reply;renderAiReply($('aiReply'),reply);$('aiReplyArea').hidden=false;aiHistory=[...aiHistory,{role:'user',content:prompt},{role:'assistant',content:reply}].slice(-6);$('aiTranscript').hidden=false;$('aiTranscript').textContent=aiHistory.map(m=>(m.role==='user'?'你：':'RHMath：')+m.content).join('\n\n');const toolSummary=deliveryTrace.tools,toolReview=ocrReports.length>0||toolSummary?.planning==='invalid'||toolSummary?.failed>0||toolSummary?.unresolved>0;taskEnd(toolReview?'review':'done',toolReview?'对话已生成；资料识别或独立计算存在待核对项。':'对话已完成；未修改工程。');aiNotice(toolReview?'对话已生成，但资料转录或计算存在待复核项；请勿将未完成的计算或转录视为已验证。':'对话已完成，未修改工程；可将回复转为出版需求。');return;
+   aiPreviousMode='chat';aiReplyRaw=reply;renderAiReply($('aiReply'),reply);$('aiReplyArea').hidden=false;aiHistory=[...aiHistory,{role:'user',content:prompt},{role:'assistant',content:reply}].slice(-6);$('aiTranscript').hidden=false;$('aiTranscript').textContent=aiHistory.map(m=>(m.role==='user'?'你：':'RHMath：')+m.content).join('\n\n');const toolSummary=deliveryTrace.tools,toolReview=ocrReports.length>0||toolReviewReasons(toolSummary).length>0;taskEnd(toolReview?'review':'done',toolReview?'对话已生成；资料识别或独立计算存在待核对项。':'对话已完成；未修改工程。');aiNotice(toolReview?'对话已生成，但资料转录或计算存在待复核项；请勿将未完成的计算或转录视为已验证。':'对话已完成，未修改工程；可将回复转为出版需求。');return;
   }
   taskStep('preflight','检查工程结构与引用');
   const candidate=jointCandidate??stagedCandidate??parseAiProject(reply,{existing,main});
