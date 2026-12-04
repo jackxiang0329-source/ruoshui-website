@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
-import {mkdtemp,mkdir,writeFile,rm,truncate,symlink} from 'node:fs/promises';
+import {mkdtemp,mkdir,writeFile,rm,truncate,symlink,rename} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join,dirname} from 'node:path';
 import {verifyLatexDist,MAX_ASSET} from './verify-rh-latex-dist.mjs';
@@ -22,5 +22,14 @@ try{
  await rm(join(root,'static/latex/katex/fonts/sample.woff2'));await assert.rejects(verifyLatexDist(root),/Empty asset directory/);await put('static/latex/katex/fonts/sample.woff2',data);
  await put('static/latex/runtime-status.json',JSON.stringify({...manifest,release:'wrong'}));await assert.rejects(verifyLatexDist(root),/Unexpected TeX runtime/);await put('static/latex/runtime-status.json',JSON.stringify(manifest));
  await rm(join(root,'static/pdf/LICENSE'));await symlink('pdf.mjs',join(root,'static/pdf/LICENSE'));await assert.rejects(verifyLatexDist(root),/Invalid or oversized/);
- console.log('10 static release gate regression checks passed (synthetic assets, not WASM).');
+ await rm(join(root,'static/pdf/LICENSE'));await put('static/pdf/LICENSE',data);
+ for(const dir of ['static','static/latex','static/latex/katex','static/pdf']){
+  const original=join(root,dir),backup=original+'.real';
+  await rename(original,backup);await symlink(backup,original,'dir');
+  try{await assert.rejects(verifyLatexDist(root),/Expected asset directory/)}finally{await rm(original);await rename(backup,original)}
+ }
+ const alias=root+'-link';await symlink(root,alias,'dir');
+ try{await assert.rejects(verifyLatexDist(alias),/Expected asset directory/)}finally{await rm(alias)}
+ assert.equal((await verifyLatexDist(root)).files,17);
+ console.log('16 static release gate regression checks passed (synthetic assets, not WASM).');
 }finally{await rm(root,{recursive:true,force:true})}
