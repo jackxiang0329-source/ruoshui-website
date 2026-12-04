@@ -40,3 +40,69 @@ for(let i=0;i<96;i++){
  cases++;
 }
 console.log(JSON.stringify({fixed,cases,kktChecks,directionChecks}));
+
+// Independent monomial evaluation using reduced fractions; no symbolic derivative reuse.
+const power=([a,b],k)=>[a**BigInt(k),b**BigInt(k)];
+function pointValue(terms,x,j=-1){
+ let sum=[0n,1n];
+ for(const t of terms){
+  if(j>=0&&!t.powers[j])continue;
+  let c=frac(t.coefficient);
+  if(j>=0)c=mul(c,[BigInt(t.powers[j]),1n]);
+  t.powers.forEach((p,k)=>{c=mul(c,power(x[k],p-(k===j?1:0)))});
+  sum=add(sum,c);
+ }
+ return sum;
+}
+let seed=1204;
+const next=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed>>>8};
+let vectorCases=0,jacobianChecks=0,divergenceChecks=0,curlChecks=0,curlGradientChecks=0;
+for(let i=0;i<96;i++){
+ const n=2+i%3,vars=['x','y','z','t'].slice(0,n),m=i%4===0?1:n,components=Array.from({length:m},()=>Array.from({length:1+i%16},()=>term(String(next()%13-6)+'/3',vars.map(()=>next()%4))));
+ const x=vars.map(()=>frac(String(next()%9-4)+'/5')),r=field(components,vars);
+ const expected=components.map(t=>vars.map((_,j)=>pointValue(t,x,j)));
+ for(let j=0;j<m;j++)for(let k=0;k<n;k++){
+  check(same(pointValue(r.jacobian[j][k],x),expected[j][k]),'Jacobian '+i);jacobianChecks++;
+ }
+ if(m===n){
+  const d=expected.reduce((v,row,j)=>add(v,row[j]),[0n,1n]);
+  check(same(pointValue(r.divergence,x),d),'divergence '+i);divergenceChecks++;
+  if(n<=3){
+   const pairs=n===2?[[1,0,0,1]]:[[2,1,1,2],[0,2,2,0],[1,0,0,1]];
+   pairs.forEach(([a,b,c,d],k)=>{check(same(pointValue(r.curl[k],x),add(expected[a][b],neg(expected[c][d]))),'curl '+i);curlChecks++});
+   const gradient=calc({op:'multivariate_derivatives',variables:vars,terms:components[0]}).result.gradient;
+   const curl=field(gradient,vars).curl;
+   check(curl.every(t=>t.length===0),'curl grad identity '+i);curlGradientChecks++;
+  }
+ }else check(!Object.hasOwn(r,'divergence')&&!Object.hasOwn(r,'curl'),'non-square');
+ vectorCases++;
+}
+console.log(JSON.stringify({vectorCases,jacobianChecks,divergenceChecks,curlChecks,curlGradientChecks}));
+import {EXACT_PLAN_PROMPT} from '../cloudflare-rh/src/latex-ai-exact.js';
+import {parseUnifiedPlan,needsMathTools,runUnifiedMath} from '../cloudflare-rh/src/latex-ai-tools.js';
+const tasks=[
+ {tool:'exact',task:{op:'vector_field_calculus',variables,components:[[term('-1',[0,1])],[term('1',[1,0])]]}},
+ {tool:'exact',task:{op:'quadratic_equality_constraints',variables,terms:square,constraints:[['1','1']],rhs:['1']}}
+];
+test('向量分析及约束优化任务授权',()=>{
+ for(const {task} of tasks){
+  const raw=JSON.stringify({tasks:[{tool:'exact',task}]});
+  eq(parseUnifiedPlan(raw,{exact:true}),[{tool:'exact',task}],'plan');
+  rejects(()=>parseUnifiedPlan(raw,{}),'disabled');
+  check(EXACT_PLAN_PROMPT.includes(task.op),'prompt');
+  const missing={...task};delete missing.variables;
+  rejects(()=>parseUnifiedPlan(JSON.stringify({tasks:[{tool:'exact',task:missing}]}),{exact:true}),'missing');
+  rejects(()=>parseUnifiedPlan(JSON.stringify({tasks:[{tool:'exact',task:{...task,extra:1}}]}),{exact:true}),'extra');
+ }
+ for(const s of ['求散度与旋度','拉格朗日乘数法','constrained optimization','curl','KKT'])check(needsMathTools(s),'intent '+s);
+ check(!needsMathTools('不要计算，只排版拉格朗日乘数'),'opt out');
+});
+let calls=0;
+const report=await runUnifiedMath({config:{},prompt:'求旋度和等式约束极值',exact:true,request:async({messages})=>{calls++;check(messages[0].content.includes('quadratic_equality_constraints'),'prompt');return JSON.stringify({tasks})}});
+check(calls===1&&report.planning==='completed'&&report.records.length===2,'dispatch');
+eq(report.records[0].result.curlLatex,['2'],'curl');
+eq(report.records[1].result.stationary.value,'1/2','optimum');
+const failed=await runUnifiedMath({config:{},prompt:'求旋度和约束优化',exact:true,request:async()=>JSON.stringify({tasks:[{...tasks[1],task:{...tasks[1].task,constraints:[['1','0']],rhs:[]}},tasks[0]]})});
+check(failed.records[0].status==='failed'&&!Object.hasOwn(failed.records[0],'result'),'invalid constraint failure');
+eq(failed.records[1].result.curlLatex,['2'],'subsequent result');
+console.log(JSON.stringify({totalFixed:fixed,dispatch:'passed',failureIsolation:'passed'}));
