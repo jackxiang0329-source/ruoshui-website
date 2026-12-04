@@ -38,3 +38,35 @@ test('未知视觉状态降级为不确定，不泄露原始状态',()=>{
 });
 for(const [name,bad] of [['重复页',visual([ok(1),ok(1)])],['越界页',visual([ok(3)])],['错误页数',{totalPages:3,rows:[ok(1)]}],['空列表',visual([])],['非数组',visual({0:ok(1),length:1})],['空条目',visual([null])],['稀疏数组',visual(Array(1))]])test(name+'不生成虚假视觉清单',()=>assert.deepEqual(summarizeVisualEvidence(audit,bad,true),{manifest:{status:'not-completed'},reasons:['visual-incomplete']}));
 test('结构页数无效时不接受视觉报告',()=>assert.deepEqual(summarizeVisualEvidence({totalPages:2,checkedPages:3},visual([ok(1)]),true).reasons,['visual-incomplete']));
+
+import {createDeliveryManifest,deliveryReviewReasons,deliveryNeedsReview} from '../cloudflare-rh/src/latex-ai-delivery.js';
+{
+const sha256='a'.repeat(64), compileEvidence={requiresReview:false,warnings:[]},audit={totalPages:2,checkedPages:2,needsReview:false};
+const base={main:'main.tex',engine:'xelatex',pdf:{path:'document.pdf',bytes:100,sha256},files:[{path:'main.tex',bytes:20,sha256}],compileEvidence,audit};
+const cases=[
+ ['正常编译与结构检查',{},'checked','checked',[]],
+ ['编译证据缺失',{compileEvidence:null},'not-verified','checked',['compile-review']],
+ ['编译警告不得标记已检查',{compileEvidence:{requiresReview:false,warnings:['overflow']}},'review','checked',['compile-review']],
+ ['编译复核状态缺失',{compileEvidence:{warnings:[]}},'review','checked',['compile-review']],
+ ['编译警告字段缺失',{compileEvidence:{requiresReview:false}},'review','checked',['compile-review']],
+ ['编译警告字段类型不合法',{compileEvidence:{requiresReview:false,warnings:'secret'}},'review','checked',['compile-review']],
+ ['编译明确要求复核',{compileEvidence:{requiresReview:true,warnings:[]}},'review','checked',['compile-review']],
+ ['结构检查缺失',{audit:null},'checked','not-completed',['structural-incomplete']],
+ ['结构复核状态缺失',{audit:{totalPages:2,checkedPages:2}},'checked','review',['structural-review']],
+ ['结构复核状态不是布尔值',{audit:{...audit,needsReview:0}},'checked','review',['structural-review']],
+ ['结构覆盖不全',{audit:{...audit,checkedPages:1}},'checked','review',['structural-review']],
+ ['结构页码统计不合法',{audit:{...audit,checkedPages:3}},'checked','not-completed',['structural-incomplete']],
+ ['多项证据同时异常',{compileEvidence:{requiresReview:false,warnings:['overflow']},audit:{totalPages:2,checkedPages:2}},'review','review',['compile-review','structural-review']]
+];
+for(const [name,change,logStatus,structureStatus,reasons] of cases)test(name,()=>{
+ const input={...base,...change},manifest=createDeliveryManifest(input);
+ assert.equal(manifest.compile.logReview,logStatus);
+ assert.equal(manifest.structuralAudit.status,structureStatus);
+ assert.equal(manifest.compile.warningCount,Array.isArray(input.compileEvidence?.warnings)?input.compileEvidence.warnings.length:0);
+ assert.deepEqual(manifest.review.reasons,reasons);
+ assert.deepEqual(deliveryReviewReasons(input),reasons);
+ assert.equal(deliveryNeedsReview(input),reasons.length>0);
+ assert.equal(manifest.verification.mathematicalCorrectness,'not-verified');
+ assert.equal(JSON.stringify(manifest).includes('secret'),false);
+});
+}
