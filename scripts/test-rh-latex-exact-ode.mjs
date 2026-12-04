@@ -52,3 +52,13 @@ for(let i=0;i<80;i++){
  eq(stability(matrix).result.classification,expected,'known Jordan stability '+i);stabilityChecks++;systems++;
 }
 console.log(JSON.stringify({fixed,systems,derivativeChecks,taylorChecks,stabilityChecks}));
+
+import {EXACT_PLAN_PROMPT} from '../cloudflare-rh/src/latex-ai-exact.js';
+import {parseUnifiedPlan,needsMathTools,runUnifiedMath} from '../cloudflare-rh/src/latex-ai-tools.js';
+test('智能规划及显式不计算意图',()=>{const tasks=[{op:'linear_ode_exact',matrix:A,initial:v,initialTime:'0'},{op:'linear_ode_taylor',matrix:A,initial:v,initialTime:'0',order:6},{op:'linear_system_stability',matrix:A}];for(const task of tasks){const raw=JSON.stringify({tasks:[{tool:'exact',task}]});eq(parseUnifiedPlan(raw,{exact:true}),[{tool:'exact',task}],'allowlist');rejects(()=>parseUnifiedPlan(raw,{}),'disabled');check(EXACT_PLAN_PROMPT.includes(task.op),'prompt');const missing={...task};delete missing.matrix;rejects(()=>parseUnifiedPlan(JSON.stringify({tasks:[{tool:'exact',task:missing}]}),{exact:true}),'missing')}check(needsMathTools('分析动力系统渐近稳定性')&&needsMathTools('matrix exponential'),'intent');check(!needsMathTools('不要计算，只排版常微分方程'),'opt out')});
+const tasks=[{tool:'exact',task:{op:'linear_ode_exact',matrix:A,initial:v,initialTime:'0'}},{tool:'exact',task:{op:'linear_ode_taylor',matrix:A,initial:v,initialTime:'0',order:4}},{tool:'exact',task:{op:'linear_system_stability',matrix:A}}];
+const result=await runUnifiedMath({config:{},prompt:'求常系数线性微分方程组并判断稳定性',exact:true,request:async()=>JSON.stringify({tasks})});
+check(result.planning==='completed'&&result.records.length===3&&result.records[0].result.certificate.initialVerified&&result.records[2].result.classification==='unstable','dispatch');
+const mixed=await runUnifiedMath({config:{},prompt:'求矩阵指数',exact:true,request:async()=>JSON.stringify({tasks:[{...tasks[0],task:{...tasks[0].task,matrix:[['0','-1'],['1','0']]}},tasks[1]]})});
+check(mixed.records[0].status==='unresolved'&&mixed.records[1].result.order===4,'unresolved isolation');
+console.log(JSON.stringify({totalFixed:fixed,dispatch:'passed',unresolvedIsolation:'passed'}));
