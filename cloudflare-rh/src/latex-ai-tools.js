@@ -1,10 +1,10 @@
 // Unified, bounded numerical/symbolic planning: at most one authorized recovery request.
 import {aiMessages,requestAiProject} from './latex-ai-project.js';
-import {calculateExact,EXACT_PLAN_PROMPT} from './latex-ai-exact.js';
+import {calculateExact,EXACT_PLAN_PROMPT,MATRIX_EXACT_FIELDS} from './latex-ai-exact.js';
 import {NUMBER_THEORY_FIELDS} from './latex-ai-number-theory.js';
 import {validateSymbolicTask,requestSymbolic,SYMBOLIC_PLAN_PROMPT,validateScientificTask,requestScientific,SCIENTIFIC_PLAN_PROMPT,verifyScientificResult} from './latex-ai-symbolic.js';
 import {validateProfessionalMathTask,computeProfessionalMath,PROFESSIONAL_MATH_PROMPT} from './latex-ai-professional.js';
-const mathIntent=/最大公约数|最小公倍数|模逆元|模幂|模指数|同余|中国剩余定理|孙子定理|素因数|质因数|素数|质数|欧拉函数|莫比乌斯函数|约数个数|数论|greatest common divisor|least common multiple|modular inverse|modular exponentiation|congruence|chinese remainder|prime factorization|\bCRT\b|\bgcd\b|\blcm\b|多项式除法|最大公因式|最大公约多项式|Bézout|Bezout|polynomial gcd|polynomial division|求导|微分|积分|极限|泰勒|级数|行列式|矩阵|方程组|解方程|因式分解|多项式|最值|函数图|精确计算|求根|特征值|奇异值|最小二乘|derivative|integral|determinant|eigenvalue|polynomial|linear system|求逆|逆矩阵|矩阵的秩|线性回归|数值积分|数值求解|拟合曲线|绘制曲面|奇异值分解|特征向量|polynomial root|least squares|numerical integration|singular value|plot function|plot surface|初值问题|常微分方程|二次函数|最小值|优化问题|描述统计|样本方差|样本均值|中位数|ordinary differential equation|initial value problem|quadratic minimum|descriptive statistics|sample variance/i;
+const mathIntent=/特征多项式|最小多项式|矩阵幂|矩阵多项式|凯莱[—－-]?哈密顿|Cayley[ -]Hamilton|characteristic polynomial|minimal polynomial|matrix power|matrix polynomial|最大公约数|最小公倍数|模逆元|模幂|模指数|同余|中国剩余定理|孙子定理|素因数|质因数|素数|质数|欧拉函数|莫比乌斯函数|约数个数|数论|greatest common divisor|least common multiple|modular inverse|modular exponentiation|congruence|chinese remainder|prime factorization|\bCRT\b|\bgcd\b|\blcm\b|多项式除法|最大公因式|最大公约多项式|Bézout|Bezout|polynomial gcd|polynomial division|求导|微分|积分|极限|泰勒|级数|行列式|矩阵|方程组|解方程|因式分解|多项式|最值|函数图|精确计算|求根|特征值|奇异值|最小二乘|derivative|integral|determinant|eigenvalue|polynomial|linear system|求逆|逆矩阵|矩阵的秩|线性回归|数值积分|数值求解|拟合曲线|绘制曲面|奇异值分解|特征向量|polynomial root|least squares|numerical integration|singular value|plot function|plot surface|初值问题|常微分方程|二次函数|最小值|优化问题|描述统计|样本方差|样本均值|中位数|ordinary differential equation|initial value problem|quadratic minimum|descriptive statistics|sample variance/i;
 export function allowsSmartMath(prompt){
  return typeof prompt==='string'&&!/(?:不要|不用|无需|不必|禁止|别|不需要)\s*(?:调用|使用|进行)?\s*(?:工具|独立计算|计算工具|自动计算|符号计算|精确计算|解题|求解|计算)|(?:只|仅)(?:需|需要|要)?(?:排版|转录|抄录|转换格式|整理格式|保留原文)|(?:do not|don't|no need to)\s+(?:calculate|compute|solve|use tools)/i.test(prompt);
 }
@@ -17,10 +17,10 @@ export function needsMathTools(prompt,attachmentTexts=[],visualCount=0){
  return attachmentTexts.some(value=>typeof value==='string'&&(mathIntent.test(value)||/\\(?:frac|dfrac|tfrac|int|iint|iiint|oint|sum|prod|lim|begin\{(?:matrix|pmatrix|bmatrix|aligned|cases)\})(?![A-Za-z])|[∫∑∏∂∇√]|(?:求|计算|解)\s*[^。\n]{0,40}(?:=|\^|²|³)/.test(value)));
 }
 const exactFields={
- ...NUMBER_THEORY_FIELDS,
+ ...NUMBER_THEORY_FIELDS,...MATRIX_EXACT_FIELDS,
  polynomial_divmod:['dividend','divisor'],polynomial_gcd:['dividend','divisor'],rational:['operator','a','b'],expand:['expression','coefficients'],differentiate:['expression','coefficients'],integrate:['expression','coefficients'],evaluate:['expression','coefficients','x'],definite_integral:['expression','coefficients','lower','upper'],sample:['expression','coefficients','lower','upper','samples'],determinant:['matrix'],inverse:['matrix'],rank:['matrix'],rref:['matrix'],solve:['matrix','rhs']
 };
-const requiredExactFields={...NUMBER_THEORY_FIELDS,polynomial_divmod:['dividend','divisor'],polynomial_gcd:['dividend','divisor'],rational:['operator','a','b'],evaluate:['x'],definite_integral:['lower','upper'],sample:['lower','upper'],determinant:['matrix'],inverse:['matrix'],rank:['matrix'],rref:['matrix'],solve:['matrix','rhs']};
+const requiredExactFields={...NUMBER_THEORY_FIELDS,...MATRIX_EXACT_FIELDS,polynomial_divmod:['dividend','divisor'],polynomial_gcd:['dividend','divisor'],rational:['operator','a','b'],evaluate:['x'],definite_integral:['lower','upper'],sample:['lower','upper'],determinant:['matrix'],inverse:['matrix'],rank:['matrix'],rref:['matrix'],solve:['matrix','rhs']};
 const polynomialOps=new Set(['expand','differentiate','integrate','evaluate','definite_integral','sample']);
 export function validateExactTaskShape(task){
  if(!task||typeof task!=='object'||Array.isArray(task)||!Object.hasOwn(exactFields,task.op)||Object.keys(task).some(k=>k!=='op'&&!exactFields[task.op].includes(k)))throw Error('本机计算参数未获授权。');
