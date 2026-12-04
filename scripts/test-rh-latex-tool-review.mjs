@@ -213,3 +213,5 @@ import './test-rh-latex-ctmc.mjs';
 import './test-rh-latex-continuous-probability.mjs';
 
 import './test-rh-latex-inference.mjs';
+
+import './test-rh-latex-real-roots.mjs';
