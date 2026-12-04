@@ -170,3 +170,5 @@ for(const target of ['docx','xlsx','pptx'])test('Office 客户端重算证据与
 });
 
 import './test-rh-latex-office-relationship-types.mjs';
+
+import './test-rh-latex-office-download.mjs';
