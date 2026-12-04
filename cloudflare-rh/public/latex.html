@@ -36,7 +36,7 @@
 <h1>RHMath 智能工作台</h1><p class="muted">从一个想法或一份资料，到可编辑、可核验的专业成果。</p>
 <section id="rhMathConsole" class="panel" aria-label="专业数学计算" style="margin-top:16px">
 <h2>专业数学计算 · 本机引擎</h2><p class="muted">无需模型 API。选择数学运算、修改参数后计算；严格结果附带证书，有限范围或未解决结果明确标注。系数数组按常数项到最高次排列，有理数使用整数或分数字符串。</p>
-<div class="row"><label>数学运算 <select data-math="preset" aria-label="数学运算"></select></label></div>
+<div class="row"><label>搜索数学工具 <input type="search" data-math="search" placeholder="例如：矩阵、积分、Newton" aria-label="搜索数学工具"></label><label>数学运算 <select data-math="preset" aria-label="数学运算"></select></label></div>
 <div data-math="fields" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:10px"></div>
 <div class="row" style="margin-top:10px"><button type="button" data-math="run">本机计算</button><button type="button" data-math="stop" disabled>取消</button><button type="button" data-math="copy" disabled>复制结果 JSON</button></div>
 <p data-math="status" class="muted" role="status" aria-live="polite">正在加载计算模块。</p><div data-math="plot" aria-label="数学绘图"></div><pre data-math="output" tabindex="0" aria-label="计算结果" style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:45vh;overflow:auto"></pre>

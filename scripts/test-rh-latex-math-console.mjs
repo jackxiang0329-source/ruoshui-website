@@ -9,7 +9,7 @@ test('本机数学台所有预设均真实计算且任务协议合法',()=>{
   const task=makeMathTask(p,values);assert.deepEqual(task,p.task);
   const r=executeMathWorkerMessage({id:++id,task});assert.equal(r.ok,true,p.title+': '+r.error);assert.equal(r.id,id);assert.ok(r.value.result!==undefined);
  }
- assert.ok(id>=34);
+ assert.ok(id>=80);
 });
 test('数学线程拒绝未授权操作、错误消息和任意代码',()=>{
  for(const message of [null,{id:0,task:{op:'rational'}},{id:1,task:{op:'exec',code:'alert(1)'}},{id:1,task:{op:'certified_constant',name:'pi',digits:5,extra:true}},{id:1,task:{op:'expand',expression:'x'.repeat(13000)}},{id:1,task:{op:'certified_constant',name:'pi',digits:5},extra:1}])assert.equal(executeMathWorkerMessage(message).ok,false);
@@ -20,4 +20,9 @@ test('绘图使用精确样本及有限元节点，拒绝非法坐标',()=>{
  const sample=executeMathWorkerMessage({id:1,task:MATH_PRESETS.find(p=>p.task.op==='sample').task});assert.equal(sample.ok,true);assert.equal(mathPlotSeries(sample.value).points.length,49);
  const fem=executeMathWorkerMessage({id:2,task:MATH_PRESETS.find(p=>p.task.op==='poisson_1d_fem').task});assert.equal(fem.ok,true);assert.deepEqual(mathPlotSeries(fem.value).points[2],[.5,.25]);
  assert.equal(mathPlotSeries({result:{kind:'polynomial-samples',points:[['0','0'],['0','1']]}}),null);
+});
+
+import {buildAdvancedPlot,projectSurface} from '../cloudflare-rh/src/latex-math-advanced-plot.js';
+test('曲面投影、向量场和 ODE 轨迹数据',()=>{
+ for(const op of ['surface_samples','vector_field_samples','adaptive_polynomial_ode']){const p=MATH_PRESETS.find(v=>v.task.op===op);const r=executeMathWorkerMessage({id:1,task:p.task});assert.equal(r.ok,true);const data=buildAdvancedPlot(r.value);assert.ok(data);if(op==='surface_samples'){const a=projectSurface(data,0,35),b=projectSurface(data,90,35);assert.equal(a.length,p.task.samples);assert.notDeepEqual(a,b)}}
 });
