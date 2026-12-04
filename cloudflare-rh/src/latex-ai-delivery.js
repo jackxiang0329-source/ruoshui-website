@@ -59,6 +59,7 @@ export function createDeliveryManifest({main,engine,pdf,files,trace={},preflight
   return {path:v.path,bytes:v.bytes,sha256:v.sha256};
  };
  if(typeof main!=='string'||!['xelatex','pdflatex','lualatex'].includes(engine)||!Array.isArray(files)||!files.some(f=>f.path===main))throw Error('编译快照无效。');
+ if(pdf?.path!=='document.pdf'||!Number.isSafeInteger(pdf.bytes)||pdf.bytes<1)throw Error('PDF 交付文件身份无效。');
  const structuralStatus=structuralReviewStatus(audit);
  const visualEvidence=summarizeVisualEvidence(audit,visual,visualRequested);
  const formats={docx:'docx',odt:'odt',epub:'epub',html:'html',markdown:'md'};
@@ -102,9 +103,12 @@ export function createLayoutCandidateManifest({rule,engine,baselinePdf,baselineS
 }
 export async function digestDeliveryFile(path,bytes,digest=async b=>new Uint8Array(await crypto.subtle.digest('SHA-256',b))){
  if(!(bytes instanceof Uint8Array))throw Error('交付文件字节无效。');
- const hash=await digest(bytes);
+ // Copy even Node Buffers (whose slice() aliases memory); reject changes during hashing.
+ const snapshot=new Uint8Array(bytes);
+ const hash=await digest(snapshot);
+ if(bytes.byteLength!==snapshot.byteLength||snapshot.some((value,i)=>bytes[i]!==value))throw Error('交付文件字节已变化。');
  if(!(hash instanceof Uint8Array)||hash.length!==32)throw Error('SHA-256 摘要无效。');
- return {path,bytes:bytes.byteLength,sha256:Array.from(hash,b=>b.toString(16).padStart(2,'0')).join('')};
+ return {path,bytes:snapshot.byteLength,sha256:Array.from(hash,b=>b.toString(16).padStart(2,'0')).join('')};
 }
 
 
@@ -115,7 +119,7 @@ export async function createOfficeDeliveryManifest(files,trace={},options={}){
  for(const file of files){
   guard();
   const t=file?.target,e=file?.evidence;
-  if(!['docx','xlsx','pptx'].includes(t)||seen.has(t)||file.local!==true||file.name!=='document.'+t||!(file.bytes instanceof Uint8Array)||file.bytes.length<4||file.bytes.length>8*1024*1024||e?.scope!=='generated-parts-relationships'||e.roundTrip!==true||!Number.isSafeInteger(e.parts)||e.parts<3||e.parts>500||!Number.isSafeInteger(e.relationships)||e.relationships<1||e.relationships>3000)throw Error('Office 交付证据不完整。');
+  if(!['docx','xlsx','pptx'].includes(t)||seen.has(t)||file.local!==true||file.name!=='document.'+t||!(file.bytes instanceof Uint8Array)||file.bytes.length<4||file.bytes.length>8*1024*1024||file.bytes[0]!==80||file.bytes[1]!==75||file.bytes[2]!==3||file.bytes[3]!==4||e?.scope!=='generated-parts-relationships'||e.roundTrip!==true||!Number.isSafeInteger(e.parts)||e.parts<3||e.parts>500||!Number.isSafeInteger(e.relationships)||e.relationships<1||e.relationships>3000)throw Error('Office 交付证据不完整。');
   seen.add(t);
   artifacts.push({target:t,...await digestDeliveryFile(file.name,file.bytes,options.digest),package:{parts:e.parts,relationships:e.relationships,roundTrip:true,scope:e.scope}});
  }
