@@ -3,7 +3,7 @@
 import {zipSync,strToU8,unzipSync} from 'fflate';
 import {presentationParts} from './latex-ai-office-pptx.js';
 import {latexToOmml} from './latex-ai-office-math.js';
-import {expandResearchSheets} from './latex-ai-office-statistics.js';
+import {expandResearchSheets,officeNumericAggregate} from './latex-ai-office-statistics.js';
 import {planNativePivots,nativePivotParts} from './latex-ai-office-pivot.js';
 import {validateGeneratedOfficeParts} from './latex-ai-office-package.js';
 const W='http://schemas.openxmlformats.org/wordprocessingml/2006/main',M='http://schemas.openxmlformats.org/officeDocument/2006/math',S='http://schemas.openxmlformats.org/spreadsheetml/2006/main',R='http://schemas.openxmlformats.org/officeDocument/2006/relationships',P='http://schemas.openxmlformats.org/package/2006/relationships',C='http://schemas.openxmlformats.org/package/2006/content-types';
@@ -102,8 +102,8 @@ function excel(spec){
     shape(v,['formula']);const f=txt(v.formula,60),m=/^(SUM|AVERAGE|MIN|MAX|COUNT|PRODUCT|MEDIAN|STDEV|VAR)\(([A-T])([1-9]\d{0,2}):([A-T])([1-9]\d{0,2})\)$/.exec(f);
     if(!m)throw Error('不支持的 Excel 公式。');const l=m[2].charCodeAt(0)-65,r=m[4].charCodeAt(0)-65,a=+m[3],b=+m[5];
     if(l>r||r>=width||a>b||b>i)throw Error('公式仅可引用本表前面行。');
-    const nums=values.slice(a-1,b).flatMap(row=>row.slice(l,r+1)).filter(x=>typeof x==='number'),n=nums.length,sum=nums.reduce((s,x)=>s+x,0),mean=sum/n,sorted=[...nums].sort((a,b)=>a-b);
-    let result;switch(m[1]){case 'SUM':result=sum;break;case 'COUNT':result=n;break;case 'AVERAGE':result=mean;break;case 'MIN':result=n?Math.min(...nums):0;break;case 'MAX':result=n?Math.max(...nums):0;break;case 'PRODUCT':result=n?nums.reduce((a,b)=>a*b,1):0;break;case 'MEDIAN':result=n?(sorted[(n-1)>>1]+sorted[n>>1])/2:NaN;break;default:result=n>1?nums.reduce((s,x)=>s+(x-mean)**2,0)/(n-1):NaN;if(m[1]==='STDEV')result=Math.sqrt(result)}
+    const nums=values.slice(a-1,b).flatMap(row=>row.slice(l,r+1)).filter(x=>typeof x==='number');
+    const result=officeNumericAggregate(m[1],nums);
     if(!Number.isFinite(result))throw Error('公式结果不可计算或超出范围。');computed.push(result);return start+'><f>'+esc(f)+'</f><v>'+result+'</v></c>';
    }).join('')+'</row>';
   }).join('');
