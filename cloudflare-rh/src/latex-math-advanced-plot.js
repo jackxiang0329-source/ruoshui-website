@@ -1,12 +1,12 @@
 export function buildAdvancedPlot(value){
  const r=value?.result,num=s=>{if(typeof s==='number')return Number.isFinite(s)?s:NaN;if(typeof s!=='string'||!/^[-+]?\d+(?:\/\d+)?$/.test(s))return NaN;const [a,b='1']=s.split('/');return Number(a)/Number(b)};
  const good=n=>Number.isFinite(n)&&Math.abs(n)<=1e100;
- if(r?.kind==='exact-surface-samples'||r?.kind==='exact-vector-field-samples'){
+ if(r?.kind==='exact-surface-samples'||r?.kind==='exact-vector-field-samples'||r?.kind==='exact-poisson-2d-grid'){
   const x=r.x.map(num),y=r.y.map(num),vector=r.kind==='exact-vector-field-samples';
   if(x.length<3||y.length<3||x.length>25||y.length>25||x.some((v,i)=>!good(v)||i&&v<=x[i-1])||y.some((v,i)=>!good(v)||i&&v<=y[i-1])||r.values.length!==y.length||r.values.some(a=>a.length!==x.length))return null;
   const values=r.values.map(row=>row.map(v=>vector?Array.isArray(v)&&v.length===2?v.map(num):[NaN,NaN]:num(v)));
   if(values.some(row=>row.some(v=>vector?v.some(a=>!good(a)):!good(v))))return null;
-  return {type:vector?'vector':'surface',x,y,values,variables:r.variables};
+  return {type:vector?'vector':'surface',x,y,values,variables:r.variables,discrete:r.kind==='exact-poisson-2d-grid'};
  }
  if(r?.kind==='approximate-adaptive-ode'||r?.kind==='unresolved'&&Array.isArray(r.points)&&Array.isArray(r.variables)){
   if(!Array.isArray(r.points)||r.points.length<2||r.points.length>8193||!Array.isArray(r.variables)||r.variables.length<1||r.variables.length>3||r.points.some(p=>!Array.isArray(p)||p.length!==r.variables.length+1||p.some(v=>!good(v))))return null;
@@ -33,7 +33,7 @@ export function renderAdvancedMathPlot(host,value){
    for(let j=0;j<p.length-1;j++)for(let i=0;i<p[j].length-1;i++){const v=[p[j][i],p[j][i+1],p[j+1][i+1],p[j+1][i]],depth=v.reduce((s,p)=>s+p[2],0)/4;cells.push({v,depth})}
    cells.sort((a,b)=>a.depth-b.depth);for(const {v,depth} of cells)svg.append(make('polygon',{points:v.map(p=>`${X(p[0])},${Y(p[1])}`).join(' '),fill:'#16867a','fill-opacity':Math.max(.15,Math.min(.75,.42+depth*.13)),stroke:'#25655c','stroke-width':.7}));
    text(300,328,'旋转投影 · z = f(x,y)');
-  };az.addEventListener('input',draw);el.addEventListener('input',draw);host.append(controls);draw();caption='精确有理网格采样；旋转和网格面片为近似投影，非网格间严格曲面证明。';
+  };az.addEventListener('input',draw);el.addEventListener('input',draw);host.append(controls);draw();caption=data.discrete?'二维 Poisson 精确离散网格值；旋转面片为近似展示，非连续 PDE 解。':'精确有理网格采样；旋转和网格面片为近似投影，非网格间严格曲面证明。';
  }else if(data.type==='vector'){
   const {x,y,values}=data,X=v=>52+(v-x[0])/(x.at(-1)-x[0])*510,Y=v=>300-(v-y[0])/(y.at(-1)-y[0])*270,m=Math.max(...values.flat().map(v=>Math.hypot(...v))),len=Math.min(510/(x.length-1),270/(y.length-1))*.42;
   if(x[0]<=0&&x.at(-1)>=0)line(X(0),30,X(0),300);if(y[0]<=0&&y.at(-1)>=0)line(52,Y(0),562,Y(0));
