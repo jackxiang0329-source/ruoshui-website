@@ -10,6 +10,7 @@ test('精确插值和最小二乘',()=>{
 });
 test('Padé 与正交多项式',()=>{
  const r=calc({op:'pade_approximant',m:1,n:1,series:['1','1','1/2']});assert.deepEqual(r.numerator.coefficients,['1','1/2']);assert.deepEqual(r.denominator.coefficients,['1','-1/2']);
+ let f=1n;const series=Array.from({length:25},(_,i)=>{if(i)f*=BigInt(i);return '1/'+f});assert.equal(calc({op:'pade_approximant',m:0,n:24,series}).certificate.seriesMatchedThroughDegree,24);
  for(const family of ['legendre','chebyshev-t','chebyshev-u','hermite-probabilists'])for(let degree=0;degree<=16;degree++)assert.equal(calc({op:'orthogonal_polynomial',family,degree}).certificate.differentialIdentityVerified,true);
  assert.deepEqual(calc({op:'orthogonal_polynomial',family:'legendre',degree:2}).coefficients,['-1/2','0','3/2']);
 });

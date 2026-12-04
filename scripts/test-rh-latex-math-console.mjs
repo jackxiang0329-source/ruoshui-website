@@ -8,7 +8,7 @@ test('本机数学台所有预设均真实计算且任务协议合法',()=>{
  for(const p of MATH_PRESETS){
   const values=Object.fromEntries(Object.entries(p.task).filter(([k])=>k!=='op').map(([k,v])=>[k,typeof v==='object'?JSON.stringify(v):String(v)]));
   const task=makeMathTask(p,values);assert.deepEqual(task,p.task);
-  const r=executeMathWorkerMessage({id:++id,task});assert.equal(r.ok,true,p.title+': '+r.error);assert.equal(r.id,id);assert.ok(r.value.result!==undefined);
+  const r=executeMathWorkerMessage({id:++id,task});assert.equal(r.ok,true,p.title+': '+r.error);assert.equal(r.id,id);assert.ok(r.value.result!==undefined);assert.notEqual(r.value.status,'unresolved',p.title);assert.notEqual(r.value.result?.kind,'unresolved',p.title);
  }
  assert.equal(id,117);
  assert.deepEqual([...new Set(MATH_PRESETS.map(p=>p.task.op))].sort(),listExactOperations());
