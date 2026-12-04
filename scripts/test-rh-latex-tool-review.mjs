@@ -108,3 +108,49 @@ import {digestDeliveryFile,createOfficeDeliveryManifest} from '../cloudflare-rh/
   assert.equal(r.verification.officeClient,'not-verified');
  });
 }
+
+import {jointOfficeBundle} from '../cloudflare-rh/src/latex-ai-joint-bundle.js';
+{
+ const hash=b=>createHash('sha256').update(b).digest('hex');
+ const makeJoint=async(buffer=false)=>{
+  const files=['docx','xlsx'].map((target,i)=>({target,name:'document.'+target,local:true,bytes:buffer?Buffer.from([80,75,3,4,i]):new Uint8Array([80,75,3,4,i]),evidence:{scope:'generated-parts-relationships',roundTrip:true,parts:3,relationships:1}}));
+  return {files,manifest:await createOfficeDeliveryManifest(files)};
+ };
+ const pdfBytes=()=>new TextEncoder().encode('%PDF-1.7\nfixture\n%%EOF\n');
+ const report=result=>JSON.parse(new TextDecoder().decode(result.entries['office-delivery.json'])).jointPublication;
+ test('联合交付必须明确 PDF 状态',async()=>assert.rejects(jointOfficeBundle(await makeJoint()),/PDF 状态/));
+ test('完整联合交付不得缺少 PDF 字节',async()=>assert.rejects(jointOfficeBundle(await makeJoint(),{pdfStatus:'produced'}),/PDF 字节/));
+ test('完整联合交付不得使用无效 PDF 头',async()=>assert.rejects(jointOfficeBundle(await makeJoint(),{pdfStatus:'produced',pdf:new Uint8Array(20)}),/PDF 字节/));
+ test('部分交付不得包含 PDF 字节',async()=>assert.rejects(jointOfficeBundle(await makeJoint(),{pdfStatus:'not-produced',pdf:pdfBytes()}),/部分交付/));
+ test('完整联合交付绑定实际 PDF 摘要及大小',async()=>{
+  const pdf=pdfBytes(),r=await jointOfficeBundle(await makeJoint(),{pdfStatus:'produced',pdf,repairRounds:1});
+  const expected={path:'document.pdf',bytes:pdf.length,sha256:hash(pdf)};
+  assert.deepEqual(r.pdfArtifact,expected);assert.deepEqual(report(r).pdfArtifact,expected);
+  assert.equal(report(r).partial,false);assert.equal(report(r).crossFormatConsistency,'not-verified');
+  assert.equal(r.size,Object.values(r.entries).reduce((n,b)=>n+b.length,0));assert.equal(Object.hasOwn(r.entries,'document.pdf'),false);
+ });
+ test('Office 部分交付明确记录不存在 PDF',async()=>{
+  const r=await jointOfficeBundle(await makeJoint(),{pdfStatus:'not-produced'});
+  assert.equal(r.pdfArtifact,null);assert.equal(report(r).pdfArtifact,null);assert.equal(report(r).partial,true);
+ });
+ test('Buffer 交付字节与原始缓冲区分离',async()=>{
+  const joint=await makeJoint(true),r=await jointOfficeBundle(joint,{pdfStatus:'not-produced'});
+  joint.files[0].bytes[4]=9;assert.equal(r.entries['document.docx'][4],0);
+ });
+ test('Office 文件内容已变时拒绝打包',async()=>{
+  const joint=await makeJoint();joint.files[0].bytes[4]=9;
+  await assert.rejects(jointOfficeBundle(joint,{pdfStatus:'not-produced'}),/摘要已变化/);
+ });
+ test('重复或缺失 Office 摘要不得冒充完整成果',async()=>{
+  const joint=await makeJoint();joint.manifest.artifacts[1]=joint.manifest.artifacts[0];
+  await assert.rejects(jointOfficeBundle(joint,{pdfStatus:'not-produced'}),/身份无效/);
+ });
+ test('Office 异步摘要期间 PDF 内容变化时拒绝交付',async()=>{
+  const pdf=pdfBytes(),joint=await makeJoint();let calls=0;
+  await assert.rejects(jointOfficeBundle(joint,{pdfStatus:'produced',pdf,digest:async b=>{const h=new Uint8Array(createHash('sha256').update(b).digest());if(++calls===2)pdf[10]=90;return h}}),/PDF 摘要已变化/);
+ });
+ test('任务快照失效时拒绝联合交付',async()=>{
+  const joint=await makeJoint();let calls=0;
+  await assert.rejects(jointOfficeBundle(joint,{pdfStatus:'produced',pdf:pdfBytes(),assertCurrent:()=>{if(++calls===3)throw Error('stale')}}),/stale/);
+ });
+}
