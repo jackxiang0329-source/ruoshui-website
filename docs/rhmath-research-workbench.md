@@ -51,3 +51,25 @@
 ## 验收
 
 `node --test scripts/test-rh-latex-research.mjs` 为独立科研回归入口；原有数学专项回归也包含该文件。正式浏览器验收、GitHub Actions及Cloudflare部署须独立确认。
+
+## research-1.3.0：扩展统计、数据质量与跨学科方法
+
+新增16个科研任务：
+- **undefined**：undefined（`undefined`）
+- **undefined**：undefined（`undefined`）
+- **undefined**：undefined（`undefined`）
+- **undefined**：undefined（`undefined`）
+- **undefined**：undefined（`undefined`）
+- **undefined**：undefined（`undefined`）
+- **undefined**：undefined（`undefined`）
+- **undefined**：undefined（`undefined`）
+- **undefined**：undefined（`undefined`）
+- **undefined**：undefined（`undefined`）
+- **undefined**：undefined（`undefined`）
+- **undefined**：undefined（`undefined`）
+- **undefined**：undefined（`undefined`）
+- **undefined**：undefined（`undefined`）
+- **undefined**：undefined（`undefined`）
+- **undefined**：undefined（`undefined`）
+
+非参数检验提供并列秩修正与渐近 p 值；小样本需精确/置换检验。KNN 使用训练折内标准化，固定种子但不自动分层；Beta-Binomial 输出后验可信区间。ROC/AUC 需外部验证。qPCR ΔΔCt 假设扩增效率相当。摩尔质量工具只覆盖明示原子量表。缺失插补与异常值筛查不会覆盖原始数据。Log-rank 只支持两组，Cronbach α 不等于量表效度。
