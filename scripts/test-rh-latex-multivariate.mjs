@@ -66,3 +66,69 @@ for(let i=0;i<120;i++){
  check(same(frac(integral(terms,lo,hi,vars).value),expected),'integral '+i);integralChecks++;cases++;
 }
 console.log(JSON.stringify({fixed,cases,valueChecks,gradientChecks,hessianChecks,integralChecks}));
+
+// Independent quadratic construction: f(x)=c+sum d_i (L(x-a))_i^2,
+// where L is nonsingular lower triangular. Inertia and extrema follow by
+// congruence, not by the production principal-minor criterion.
+let quadraticCases=0,stationaryChecks=0,basisChecks=0;
+const quadraticExpected=['positive-definite','negative-definite','positive-semidefinite','negative-semidefinite','indefinite','zero'];
+for(let i=0;i<96;i++){
+ const n=2+i%3,vars=['x','y','z','t'].slice(0,n),category=i%6,a=vars.map(()=>BigInt(next()%7-3));
+ const L=vars.map((_,j)=>vars.map((_,k)=>j===k?1n:k<j?BigInt(next()%5-2):0n));
+ const weights=vars.map((_,j)=>category===0?BigInt(j+1):category===1?-BigInt(j+1):category===2?(j===0?0n:BigInt(j+1)):category===3?(j===0?0n:-BigInt(j+1)):category===4?(j===0?-1n:BigInt(j+1)):0n);
+ const terms=[term('7/3',vars.map(()=>0))];
+ for(let j=0;j<n;j++){
+  const linear=L[j],constant=-linear.reduce((s,v,k)=>s+v*a[k],0n),pieces=[{coef:constant,powers:vars.map(()=>0)},...linear.map((coef,k)=>({coef,powers:vars.map((_,l)=>k===l?1:0)}))];
+  for(let k=0;k<pieces.length;k++)for(let l=k;l<pieces.length;l++){
+   const c=weights[j]*pieces[k].coef*pieces[l].coef*(k===l?1n:2n);
+   if(c)terms.push(term(String(c),pieces[k].powers.map((p,h)=>p+pieces[l].powers[h])));
+  }
+ }
+ const r=quadratic(terms,vars),rankExpected=weights.filter(v=>v!==0n).length;
+ eq(r.definiteness,quadraticExpected[category],'inertia '+i);
+ eq(r.classification,category===0||category===2?'global-minimum':category===1||category===3?'global-maximum':category===4?'saddle':'constant','classification '+i);
+ eq(r.rank,rankExpected,'rank '+i);
+ eq(r.stationary.kind,rankExpected===n?'unique':'affine','stationary kind');
+ eq(r.stationary.value,'7/3','stationary value');
+ const z=vars.map(()=>0),point=r.stationary.particular;
+ check(same(direct(terms,point,z),[7n,3n]),'independent value');stationaryChecks++;
+ for(let j=0;j<n;j++){const g=z.slice();g[j]=1;check(direct(terms,point,g)[0]===0n,'independent gradient');stationaryChecks++}
+ eq(r.stationary.nullspaceBasis.length,n-rankExpected,'nullity');
+ for(const v of r.stationary.nullspaceBasis){
+  for(let j=0;j<n;j++)if(weights[j]){const d=L[j].reduce((s,c,k)=>plus(s,mul([c,1n],frac(v[k]))),[0n,1n]);check(d[0]===0n,'independent nullspace');basisChecks++}
+ }
+ quadraticCases++;
+}
+console.log(JSON.stringify({quadraticCases,stationaryChecks,basisChecks}));
+import {EXACT_PLAN_PROMPT} from '../cloudflare-rh/src/latex-ai-exact.js';
+import {parseUnifiedPlan,needsMathTools,runUnifiedMath} from '../cloudflare-rh/src/latex-ai-tools.js';
+const tasks=[
+ {tool:'exact',task:{op:'multivariate_derivatives',variables,terms:p}},
+ {tool:'exact',task:{op:'multivariate_evaluate',variables,terms:p,point:['1/2','2/3']}},
+ {tool:'exact',task:{op:'multivariate_box_integral',variables,terms:p,lower:['0','0'],upper:['1','2']}},
+ {tool:'exact',task:{op:'multivariate_quadratic',variables,terms:[term('1',[2,0]),term('1',[0,2])]}}
+];
+test('多元计算任务白名单及用户不计算意图',()=>{
+ for(const {task} of tasks){
+  const raw=JSON.stringify({tasks:[{tool:'exact',task}]});
+  eq(parseUnifiedPlan(raw,{exact:true}),[{tool:'exact',task}],'plan');
+  rejects(()=>parseUnifiedPlan(raw,{}),'disabled');
+  check(EXACT_PLAN_PROMPT.includes(task.op),'prompt');
+  const missing={...task};delete missing.terms;
+  rejects(()=>parseUnifiedPlan(JSON.stringify({tasks:[{tool:'exact',task:missing}]}),{exact:true}),'missing');
+  rejects(()=>parseUnifiedPlan(JSON.stringify({tasks:[{tool:'exact',task:{...task,extra:1}}]}),{exact:true}),'extra');
+ }
+ check(needsMathTools('求梯度与 Hessian')&&needsMathTools('quadratic form')&&needsMathTools('求三重积分'),'intent');
+ check(!needsMathTools('不要计算，只排版 Hessian'),'opt out');
+});
+let calls=0;
+const report=await runUnifiedMath({config:{},prompt:'求多元函数梯度、Hessian、重积分及二次函数驻点',exact:true,request:async({messages})=>{calls++;check(messages[0].content.includes('multivariate_quadratic'),'prompt');return JSON.stringify({tasks})}});
+check(calls===1&&report.planning==='completed'&&report.records.length===4,'dispatch');
+eq(report.records[0].result.gradientLatex,['2xy','x^{2}+6y'],'derivative');
+eq(report.records[1].result.value,'7/2','point');
+eq(report.records[2].result.value,'38/3','integral');
+eq(report.records[3].result.classification,'global-minimum','quadratic');
+const failed=await runUnifiedMath({config:{},prompt:'求多元函数极值',exact:true,request:async()=>JSON.stringify({tasks:[{...tasks[3],task:{...tasks[3].task,terms:p}},tasks[1]]})});
+check(failed.records[0].status==='failed'&&!Object.hasOwn(failed.records[0],'result'),'reject nonquadratic');
+eq(failed.records[1].result.value,'7/2','subsequent result');
+console.log(JSON.stringify({totalFixed:fixed,dispatch:'passed',failureIsolation:'passed'}));
