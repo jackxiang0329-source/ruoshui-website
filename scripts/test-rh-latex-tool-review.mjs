@@ -219,3 +219,5 @@ import './test-rh-latex-real-roots.mjs';
 import './test-rh-latex-sign-analysis.mjs';
 
 import './test-rh-latex-rational-calculus.mjs';
+
+import './test-rh-latex-rational-integral.mjs';
