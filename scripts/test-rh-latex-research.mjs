@@ -40,7 +40,7 @@ test('扩展科研工具：清洗、FDR、聚类、回归、生存、频谱及�
  const calc=t=>computeResearchExtended(t,parseResearchCSV),clean=calc({op:'data_clean',csv:'a,b\n1,2\n1,2\n,\n3,4',delimiter:',',columns:['a','b'],dropMissing:true,dropDuplicates:true});
  assert.equal(clean.remainingRows,2);assert.equal(clean.missingRemoved,1);assert.equal(clean.duplicatesRemoved,1);
  const a=calc({op:'multiple_testing',pValues:[.01,.04,.03,.002],method:'bh',alpha:.05});[.02,.04,.04,.008].forEach((v,i)=>near(a.tests[i].adjustedP,v));
- const h=calc({op:'exploratory_plot',...base,columns:['x'],method:'histogram',bins:3});assert.equal(h.intervals.reduce((s,r)=>s+r[2],0),6);assert.equal(buildResearchPlot(h).kind,'bar');
+ const h=calc({op:'exploratory_plot',...base,columns:['x'],method:'histogram',bins:3});assert.equal(h.intervals.reduce((s,r)=>s+r[2],0),parseResearchCSV(base.csv,base.delimiter).rows.length);assert.equal(buildResearchPlot(h).kind,'bar');
  for(let k=2;k<=6;k++){const csv='x,y\n'+Array.from({length:k*3},(_,i)=>`${Math.floor(i/3)*20+i%3},${Math.floor(i/3)*20}`).join('\n');const r=calc({op:'kmeans',csv,delimiter:',',columns:['x','y'],clusters:k,standardize:false,maxIterations:30});assert.ok(r.converged&&r.sizes.every(v=>v===3))}
  const log=calc({op:'logistic_regression',csv:'x,y\n-2,0\n-1,0\n-1,1\n0,0\n0,1\n1,0\n1,1\n2,1',delimiter:',',response:'y',predictors:['x'],maxIterations:80});near(log.coefficients[0].estimate,0,1e-8);assert.ok(log.coefficients[1].estimate>0);assert.ok(researchSummary(log).length>0);
  assert.equal(calc({op:'logistic_regression',csv:'x,y\n-3,0\n-2,0\n-1,0\n1,1\n2,1\n3,1',delimiter:',',response:'y',predictors:['x'],maxIterations:100}).kind,'unresolved');
