@@ -22,6 +22,14 @@ const edgeTypes={
  slide:[['presentationml.presentation.main','presentationml.slide']],
  package:[['drawingml.chart','spreadsheetml.sheet']]
 };
+// The generator emits these exact element and attribute names, not arbitrary XML.
+const referenceTypes={
+ 'w:headerReference':'header','w:footerReference':'footer',
+ sheet:'worksheet',drawing:'drawing',pivotCache:'pivotCacheDefinition',
+ pivotCacheDefinition:'pivotCacheRecords',pivotTableDefinition:'pivotCacheDefinition',
+ 'c:chart':'chart','c:externalData':'package',
+ 'p:sldMasterId':'slideMaster','p:sldLayoutId':'slideLayout','p:sldId':'slide'
+};
 const pathPattern=/^[A-Za-z0-9_\[\].-]+(?:\/[A-Za-z0-9_\[\].-]+)*$/;
 function validPath(path){
  return typeof path==='string'&&path.length<=240&&pathPattern.test(path)&&!path.split('/').some(p=>p==='.'||p==='..');
@@ -98,12 +106,12 @@ export function validateGeneratedOfficeParts(target,parts){
    source=(m[1]?m[1]+'/':'')+m[2];
    if(!set.has(source)||source.endsWith('.rels'))throw Error('Office 关系源部件不存在。');
   }
-  const ids=new Set(),targets=[];
+  const ids=new Map(),targets=[];
   for(const {attrs:a} of fixedList(value,'Relationships','http://schemas.openxmlformats.org/package/2006/relationships',['Relationship'])){
    if(Object.keys(a).length!==3||!/^rId[1-9]\d*$/.test(a.Id||'')||ids.has(a.Id)||!a.Type?.startsWith(relationshipPrefix))throw Error('Office 关系标识或类型无效。');
    const kind=a.Type.slice(relationshipPrefix.length);
    if(!['officeDocument','styles','header','footer','worksheet','drawing','chart','pivotCacheDefinition','pivotCacheRecords','pivotTable','slideMaster','slideLayout','theme','slide','package'].includes(kind))throw Error('Office 关系不在允许范围。');
-   ids.add(a.Id);
+   ids.set(a.Id,kind);
    const dest=resolvePart(source,a.Target);
    if(!set.has(dest)||dest.endsWith('.rels')||dest==='[Content_Types].xml')throw Error('Office 文件关系目标不存在。');
    if(kind==='officeDocument'){if(source||dest!==roots[target])throw Error('Office 主文档关系不匹配。');mainCount++}
@@ -116,7 +124,13 @@ export function validateGeneratedOfficeParts(target,parts){
  for(const name of names){
   if(!name.endsWith('.xml')||name==='[Content_Types].xml')continue;
   // RHMath emits these exact namespace prefixes; user text is escaped before inclusion.
-  for(const m of parts[name].matchAll(/\sr:(?:id|embed|link)="([^"]+)"/g))if(!relationshipIds.get(name)?.has(m[1]))throw Error('Office XML 引用了不存在的关系标识。');
+  for(const tag of parts[name].matchAll(/<([A-Za-z][\w:.-]*)(?:\s[^<>]*?)?\s*\/?>/g)){
+   for(const m of tag[0].matchAll(/\sr:(id|embed|link)="([^"]+)"/g)){
+    const actual=relationshipIds.get(name)?.get(m[2]);
+    if(!actual)throw Error('Office XML 引用了不存在的关系标识。');
+    if(m[1]!=='id'||!Object.hasOwn(referenceTypes,tag[1])||referenceTypes[tag[1]]!==actual)throw Error('Office XML 元素与引用关系类型不匹配。');
+   }
+  }
  }
  if(mainCount!==1)throw Error('Office 必须包含唯一主文档关系。');
  const reached=new Set(),queue=[''];
