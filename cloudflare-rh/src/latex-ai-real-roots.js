@@ -1,9 +1,9 @@
 // Exact bounded Sturm root counting and isolation.
-export function realRoots(task,coefficients){
+export function realRoots(task,coefficients,internal=false){
  const abs=x=>x<0n?-x:x;
  const gcd=(a,b)=>{a=abs(a);b=abs(b);while(b)[a,b]=[b,a%b];return a};
  const guard=x=>{if(abs(x).toString().length>4096)throw Error('实根精确计算中间整数超限。');return x};
- const rational=s=>{if(typeof s!=='string'||!/^[-+]?\d{1,60}(?:\/[-+]?\d{1,60})?$/.test(s.trim()))throw Error('实根参数须为有理数字符串，每部分最多60位。');let [a,b='1']=s.trim().split('/').map(BigInt);b=BigInt(b);if(!b)throw Error('分母不能为零。');if(b<0n){a=-a;b=-b}const g=gcd(a,b);return [a/g,b/g]};
+ const rational=s=>{if(typeof s!=='string'||!(internal?/^[-+]?\d{1,4096}(?:\/[-+]?\d{1,4096})?$/:/^[-+]?\d{1,60}(?:\/[-+]?\d{1,60})?$/).test(s.trim()))throw Error('实根参数须为有理数字符串，输入每部分最多60位，内部派生值另受资源上限约束。');let [a,b='1']=s.trim().split('/').map(BigInt);b=BigInt(b);if(!b)throw Error('分母不能为零。');if(b<0n){a=-a;b=-b}const g=gcd(a,b);return [a/g,b/g]};
  const reduce=(a,b)=>{const g=gcd(a,b);return [a/g,b/g]};
  const fmt=([a,b])=>{const [n,d]=reduce(a,b);return d===1n?String(n):n+'/'+d};
  const trim=p=>{while(p.length&&p.at(-1)===0n)p.pop();return p};
