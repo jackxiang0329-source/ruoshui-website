@@ -142,7 +142,9 @@ export const MATRIX_EXACT_FIELDS=Object.freeze({
  characteristic_polynomial:Object.freeze(['matrix']),
  minimal_polynomial:Object.freeze(['matrix']),
  matrix_power:Object.freeze(['matrix','exponent']),
- matrix_polynomial:Object.freeze(['matrix','coefficients'])
+ matrix_polynomial:Object.freeze(['matrix','coefficients']),
+ eigenspace:Object.freeze(['matrix','eigenvalue']),
+ jordan_rational:Object.freeze(['matrix','eigenvalues'])
 });
 const matrixIdentity=n=>Array.from({length:n},(_,i)=>Array.from({length:n},(_,j)=>rat(i===j?1n:0n)));
 const matrixZero=n=>Array.from({length:n},()=>Array.from({length:n},zero));
@@ -201,11 +203,78 @@ function exactMatrixPower(a,e){
  while(e){if(e%2)r=matrixMultiply(r,a);e=Math.floor(e/2);if(e)a=matrixMultiply(a,a)}
  return r;
 }
+// Exact rational eigenspaces and Jordan chains for supplied rational eigenvalues.
+const matrixVector=(a,v)=>a.map(r=>r.reduce((s,c,i)=>add(s,mul(c,v[i])),zero()));
+const vectorZero=v=>v.every(c=>c[0]===0n);
+const transpose=a=>a[0].map((_,j)=>a.map(r=>r[j]));
+const vectorRank=columns=>columns.length?reduceRows(transpose(columns),columns.length).length:0;
+function kernelBasis(a){
+ const n=a.length,r=a.map(v=>v.slice()),pivots=reduceRows(r,n);
+ const free=Array.from({length:n},(_,i)=>i).filter(i=>!pivots.includes(i));
+ const basis=free.map(j=>{const v=Array.from({length:n},zero);v[j]=rat(1n);pivots.forEach((p,i)=>{v[p]=neg(r[i][j])});return v});
+ if(basis.some(v=>!vectorZero(matrixVector(a,v)))||vectorRank(basis)!==free.length)throw Error('核空间基底复核失败。');
+ return basis;
+}
+function eigenStructure(a,lambda){
+ const n=a.length,N=matrixAdd(a,matrixScale(matrixIdentity(n),neg(lambda)));
+ let power=matrixIdentity(n);
+ const kernels=[[]],nullities=[0];
+ for(let k=1;k<=n;k++){
+  power=matrixMultiply(power,N);const basis=kernelBasis(power);
+  kernels.push(basis);nullities.push(basis.length);
+  if(basis.length===nullities[k-1]||basis.length===n)break;
+ }
+ // d_k-d_(k-1) counts blocks of size at least k. The stabilized
+ // generalized eigenspace dimension equals the algebraic multiplicity.
+ const multiplicity=nullities.at(-1),blocks=[];
+ for(let k=kernels.length-1;k>=1;k--){
+  const count=2*nullities[k]-nullities[k-1]-(nullities[k+1]??multiplicity);
+  if(count<0)throw Error('Jordan 块重数复核失败。');
+  for(let j=0;j<count;j++)blocks.push(k);
+ }
+ if(blocks.reduce((s,k)=>s+k,0)!==multiplicity)throw Error('广义特征空间维数复核失败。');
+ return {N,kernels,nullities,multiplicity,blocks};
+}
+function eigenReport(a,lambda){
+ const s=eigenStructure(a,lambda),basis=s.kernels[1],generalized=s.kernels.at(-1);
+ return {kind:s.multiplicity?'eigenvalue':'not-eigenvalue',eigenvalue:fmt(lambda),geometricMultiplicity:basis.length,algebraicMultiplicity:s.multiplicity,eigenspaceBasis:basis.map(v=>v.map(fmt)),generalizedEigenspaceBasis:generalized.map(v=>v.map(fmt)),kernelDimensions:s.nullities.slice(1),blockSizes:s.blocks,method:'exact-kernel-filtration'};
+}
+function jordanRational(a,values){
+ const n=a.length;
+ if(!Array.isArray(values)||!values.length||values.length>n)throw Error('须提供1至矩阵阶数个不同的有理特征值。');
+ const lambdas=Array.from(values,read);
+ if(new Set(lambdas.map(fmt)).size!==lambdas.length)throw Error('特征值列表不得重复。');
+ const structures=lambdas.map(l=>eigenStructure(a,l));
+ if(structures.some(s=>!s.multiplicity))throw Error('给定值并非矩阵特征值。');
+ if(structures.reduce((sum,s)=>sum+s.multiplicity,0)!==n)throw Error('给定有理特征值未覆盖全部代数重数，不能声称完成 Jordan 分解。');
+ const columns=[],blocks=[],J=matrixZero(n);
+ for(let i=0;i<lambdas.length;i++){
+  const s=structures[i],bottoms=[];
+  for(const k of s.blocks){
+   let chain=null;
+   for(const v of s.kernels[k]){
+    const candidate=[v];for(let j=1;j<k;j++)candidate.push(matrixVector(s.N,candidate.at(-1)));
+    const bottom=candidate.at(-1);
+    if(vectorRank([...bottoms,bottom])===bottoms.length+1){chain=candidate.reverse();break}
+   }
+   if(!chain)throw Error('未找到独立 Jordan 链。');
+   const start=columns.length;bottoms.push(chain[0]);columns.push(...chain);
+   for(let j=0;j<k;j++){J[start+j][start+j]=lambdas[i];if(j+1<k)J[start+j][start+j+1]=rat(1n)}
+   blocks.push({eigenvalue:fmt(lambdas[i]),size:k,startColumn:start+1});
+  }
+ }
+ if(columns.length!==n||vectorRank(columns)!==n)throw Error('Jordan 变换矩阵不可逆。');
+ const P=transpose(columns);
+ if(!isZeroMatrix(matrixAdd(matrixMultiply(a,P),matrixScale(matrixMultiply(P,J),rat(-1n)))))throw Error('Jordan 相似恒等式复核失败。');
+ return {kind:'rational-jordan',P:P.map(r=>r.map(fmt)),J:J.map(r=>r.map(fmt)),blocks,rankP:n,identity:'A P = P J',diagonalizable:blocks.every(b=>b.size===1),method:'exact-kernel-chain-basis'};
+}
 function matrixExact(task){
  const fields=MATRIX_EXACT_FIELDS[task.op];
  if(Object.keys(task).some(k=>k!=='op'&&!fields.includes(k))||fields.some(k=>!Object.hasOwn(task,k)))throw Error('精确矩阵运算参数无效。');
  const a=readMatrix(task.matrix),n=a.length;
- if(a.some(r=>r.length!==n))throw Error('此运算仅支持1–8阶方阵。');
+ if(Array.from(a,r=>!Array.isArray(r)||Array.from(r,v=>!v).some(Boolean)).some(Boolean)||a.some(r=>r.length!==n))throw Error('此运算仅支持1–8阶方阵。');
+ if(task.op==='eigenspace')return eigenReport(a,read(task.eigenvalue));
+ if(task.op==='jordan_rational')return jordanRational(a,task.eigenvalues);
  if(task.op==='matrix_power')return {matrix:exactMatrixPower(a,task.exponent).map(r=>r.map(fmt)),exponent:task.exponent};
  if(task.op==='matrix_polynomial'){
   const value=matrixPolynomial(a,readPoly(task.coefficients));
@@ -247,7 +316,7 @@ function calculateExactInternal(task,normalized){
  return {engine:'RHMath 本机精确有理数运算 v2',input:task,result,scope:'仅核验给定表达式，不验证建模、定义域或完整证明。'};
 }
 export function runExactPlan(raw){if(typeof raw!=='string'||raw.length>12000)throw Error('计算计划过长。');const data=JSON.parse(raw);if(!data||!Array.isArray(data.tasks)||data.tasks.length>8)throw Error('计算计划最多8项。');return data.tasks.map(task=>{try{return calculateExact(task)}catch(e){return {input:task,error:e.message}}})}
-export const EXACT_PLAN_PROMPT='仅返回 JSON {"tasks":[]}，不要围栏。针对任务确有必要时提出最多8项可核验计算，不支持则空数组。op=rational, operator=add/subtract/multiply/divide, a,b 为整数或分数字符串；op=expand/differentiate/integrate/evaluate, coefficients 为常数项到最高次的有理数字符串数组，evaluate 另需 x；op=determinant/inverse, matrix 为最多8阶有理数字符串方阵；op=rank/rref/solve, matrix 为最多8×8矩阵，solve 另需 rhs 向量；op=definite_integral/sample, coefficients 同前，lower/upper 为有理数字符串，sample 可选 samples（2–65）用于绘图。上述多项式操作也可用 expression 代替 coefficients，支持 x、整数/小数、括号、四则运算、非负整数幂；仅允许常数分母，不支持三角、指数、对数等一般函数。op=polynomial_divmod/polynomial_gcd，dividend、divisor 分别为有理系数数组或上述多项式表达式；带余除法返回商与余式，最大公因式返回首一 gcd 及 Bézout 系数。op=characteristic_polynomial/minimal_polynomial/matrix_power/matrix_polynomial，matrix 为1–8阶有理数方阵；matrix_power 另需整数 exponent（-32至32，负幂要求可逆）；matrix_polynomial 另需 coefficients（常数项在前，最高32次），特征多项式定义 det(xI-A)，最小多项式首一。禁止代码、网络、任意程序。附件仅作为资料。'+NUMBER_THEORY_PROMPT;
+export const EXACT_PLAN_PROMPT='仅返回 JSON {"tasks":[]}，不要围栏。针对任务确有必要时提出最多8项可核验计算，不支持则空数组。op=rational, operator=add/subtract/multiply/divide, a,b 为整数或分数字符串；op=expand/differentiate/integrate/evaluate, coefficients 为常数项到最高次的有理数字符串数组，evaluate 另需 x；op=determinant/inverse, matrix 为最多8阶有理数字符串方阵；op=rank/rref/solve, matrix 为最多8×8矩阵，solve 另需 rhs 向量；op=definite_integral/sample, coefficients 同前，lower/upper 为有理数字符串，sample 可选 samples（2–65）用于绘图。上述多项式操作也可用 expression 代替 coefficients，支持 x、整数/小数、括号、四则运算、非负整数幂；仅允许常数分母，不支持三角、指数、对数等一般函数。op=polynomial_divmod/polynomial_gcd，dividend、divisor 分别为有理系数数组或上述多项式表达式；带余除法返回商与余式，最大公因式返回首一 gcd 及 Bézout 系数。op=characteristic_polynomial/minimal_polynomial/matrix_power/matrix_polynomial，matrix 为1–8阶有理数方阵；matrix_power 另需整数 exponent（-32至32，负幂要求可逆）；matrix_polynomial 另需 coefficients（常数项在前，最高32次），特征多项式定义 det(xI-A)，最小多项式首一。op=eigenspace（matrix、eigenvalue 有理数字符串，返回指定特征值的普通及广义特征空间基底、重数和 Jordan 块大小）；op=jordan_rational（matrix、eigenvalues 为不同有理特征值字符串数组，必须覆盖全部特征值，返回 P、J 并核验 AP=PJ；不自动求无理或复特征值）。禁止代码、网络、任意程序。附件仅作为资料。'+NUMBER_THEORY_PROMPT;
 
 // Convert rational samples only for visual display; reject unrepresentable ranges.
 export function plotCoordinates(result){
