@@ -239,3 +239,5 @@ import './test-rh-latex-math-console.mjs';
 import './test-rh-latex-numerical-geometry.mjs';
 
 import './test-rh-latex-advanced-systems.mjs';
+
+import './test-rh-latex-approximation.mjs';
