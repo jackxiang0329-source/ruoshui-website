@@ -43,3 +43,26 @@ for(let i=0;i<80;i++){
  systems++;
 }
 console.log(JSON.stringify({fixed,systems,derivativeChecks,taylorChecks}));
+
+import {EXACT_PLAN_PROMPT} from '../cloudflare-rh/src/latex-ai-exact.js';
+import {parseUnifiedPlan,needsMathTools,runUnifiedMath} from '../cloudflare-rh/src/latex-ai-tools.js';
+test('非齐次系统授权与参数白名单',()=>{
+ const tasks=[{op:'forced_ode_exact',matrix:A,initial:v,initialTime:'0',forcing:f},{op:'forced_ode_taylor',matrix:A,initial:v,initialTime:'0',forcing:f,order:4}];
+ for(const task of tasks){
+  const raw=JSON.stringify({tasks:[{tool:'exact',task}]});eq(parseUnifiedPlan(raw,{exact:true}),[{tool:'exact',task}],'plan');
+  rejects(()=>parseUnifiedPlan(raw,{}),'disabled');
+  check(EXACT_PLAN_PROMPT.includes(task.op),'prompt');
+  const missing={...task};delete missing.forcing;
+  rejects(()=>parseUnifiedPlan(JSON.stringify({tasks:[{tool:'exact',task:missing}]}),{exact:true}),'missing forcing');
+  rejects(()=>parseUnifiedPlan(JSON.stringify({tasks:[{tool:'exact',task:{...task,extra:'x'}}]}),{exact:true}),'extra');
+ }
+ check(needsMathTools('求受迫振动响应')&&needsMathTools('polynomial forcing'),'intent');
+ check(!needsMathTools('不要计算，只排版非齐次方程'),'opt out');
+});
+const tasks=[{tool:'exact',task:{op:'forced_ode_exact',matrix:A,initial:v,initialTime:'0',forcing:f}},{tool:'exact',task:{op:'forced_ode_taylor',matrix:A,initial:v,initialTime:'0',forcing:f,order:4}}];
+let calls=0;
+const report=await runUnifiedMath({config:{},prompt:'求非齐次线性系统外力响应',exact:true,request:async({messages})=>{calls++;check(messages[0].content.includes('forced_ode_exact'),'prompt');return JSON.stringify({tasks})}});
+check(calls===1&&report.planning==='completed'&&report.records.length===2&&report.records[0].result.certificate.forcingVerified&&report.records[1].result.order===4,'dispatch');
+const partial=await runUnifiedMath({config:{},prompt:'求外力响应',exact:true,request:async()=>JSON.stringify({tasks:[{...tasks[0],task:{...tasks[0].task,matrix:[['0','-1'],['1','0']]}},tasks[1]]})});
+check(partial.records[0].status==='unresolved'&&!Object.hasOwn(partial.records[0].result,'terms')&&partial.records[1].result.order===4,'unresolved isolation');
+console.log(JSON.stringify({totalFixed:fixed,dispatch:'passed',unresolvedIsolation:'passed'}));
