@@ -176,3 +176,5 @@ import './test-rh-latex-office-download.mjs';
 import './test-rh-latex-joint-download-snapshot.mjs';
 
 import './test-rh-latex-office-download-controls.mjs';
+
+import './test-rh-latex-exact-polynomial.mjs';
