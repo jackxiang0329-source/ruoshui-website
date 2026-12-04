@@ -34,7 +34,7 @@ export function approximation(task,h){
   if(!Array.isArray(task.series)||task.series.length!==m+n+1)throw Error('须提供恰好 m+n+1 项 Taylor 系数。');
   const c=task.series.map(read),at=i=>c[i]??zero();
   let q=[one()];if(n){const A=Array.from({length:n},(_,i)=>Array.from({length:n},(_,j)=>at(m+i-j))),b=Array.from({length:n},(_,i)=>neg(at(m+i+1))),r=solve(A,b);if(r.kind!=='unique')return {kind:'unresolved',reason:r.kind==='inconsistent'?'归一化 Q(0)=1 的 Padé 方程无解。':'归一化 Padé 系数不唯一；未选任意解。'};q.push(...r.x)}
-  const product=pMul(trimPoly(c.slice()),trimPoly(q.slice())),p=trimPoly(Array.from({length:m+1},(_,i)=>product[i]??zero()));
+  const product=Array.from({length:m+n+1},(_,i)=>q.reduce((s,v,j)=>add(s,mul(v,at(i-j))),zero())),p=trimPoly(product.slice(0,m+1));
   for(let i=0;i<=m+n;i++)if(!equal(product[i]??zero(),p[i]??zero()))throw Error('Padé 级数匹配复核失败。');
   return {kind:'exact-pade-approximant',numerator:polynomial(p),denominator:polynomial(trimPoly(q)),m,n,certificate:{normalizedDenominator:true,seriesMatchedThroughDegree:m+n},scope:'原点形式级数匹配；未证明解析延拓、收敛半径或区间误差。'};
  }

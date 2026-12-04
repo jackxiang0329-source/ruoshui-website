@@ -68,7 +68,7 @@ export function adaptiveODE(task,h){
   if(err<=tol){y=half.map((z,i)=>z+(z-full[i])/15);if(!valid(y))break;t=step===end-t?end:t+step;accepted++;maxEstimate=Math.max(maxEstimate,err);points.push([t,...y]);}
   else rejected++;
   step*=Math.min(2,Math.max(.2,err===0?2:.9*(tol/err)**.2));
- }}catch(e){return {kind:'unresolved',reason:'右端或积分轨迹超出数值范围。',points,accepted,rejected,scope:'浮点 RK4 步长加倍误差估计；不是严格误差界。'}}
+ }}catch(e){return {kind:'unresolved',reason:'右端或积分轨迹超出数值范围。',variables:vars.slice(1),points,accepted,rejected,scope:'浮点 RK4 步长加倍误差估计；不是严格误差界。'}}
  return {kind:t===end?'approximate-adaptive-ode':'unresolved',variables:vars.slice(1),points,final:y,accepted,rejected,attempts,maxLocalErrorEstimate:maxEstimate,tolerance:tol,scope:'浮点 RK4 步长加倍和 Richardson 修正；局部误差估计不是严格上界，不保证全局误差或解存在至终点。'};
 }
 export function visualSamples(task,h){
