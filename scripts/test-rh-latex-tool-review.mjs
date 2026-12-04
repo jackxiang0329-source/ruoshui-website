@@ -191,3 +191,5 @@ import './test-rh-latex-rational-roots.mjs';
 import './test-rh-latex-exact-ode.mjs';
 
 import './test-rh-latex-forced-ode.mjs';
+
+import './test-rh-latex-matrix-exponential.mjs';
