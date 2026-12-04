@@ -975,7 +975,11 @@ export const PROBABILITY_FIELDS=Object.freeze({
  joint_distribution:Object.freeze(['x','y','probabilities']),
  markov_transition:Object.freeze(['matrix','initial','steps']),
  markov_stationary:Object.freeze(['matrix']),
- markov_absorption:Object.freeze(['matrix'])
+ markov_absorption:Object.freeze(['matrix']),
+ markov_hitting:Object.freeze(['matrix','targets']),
+ ctmc_stationary:Object.freeze(['matrix']),
+ ctmc_hitting:Object.freeze(['matrix','targets']),
+ ctmc_transition:Object.freeze(['matrix','initial','time','order'])
 });
 const probOne=()=>rat(1n);
 const probSum=values=>values.reduce(add,zero());
@@ -1135,6 +1139,80 @@ function markovAbsorption(p){
  return {kind:'exact-markov-closed-class-entry',closedClasses:s.closed.map(markovClassWire),transientStates:t.map(i=>i+1),entryProbabilities:markovWire(h),expectedEntrySteps:time.map(fmt),certificate:{entryEquationsVerified:true,meanEntryTimeVerified:true},scope:'首次进入任意闭沟通类的概率及期望步数；已在闭类时为0步。多状态闭类不等于单个吸收状态。状态从1编号。'};
 }
 
+
+// First hitting of arbitrary targets, including events of probability below one.
+// g_i = E_i[T * 1_{T<infinity}] with the integrand zero on failure.
+function markovTargets(targets,n){
+ if(!Array.isArray(targets)||!targets.length||targets.length>n)throw Error('目标集合须包含1至n个不同状态。');
+ const ids=Array.from(targets,v=>probInt(v,1,n)-1);
+ if(new Set(ids).size!==ids.length)throw Error('目标状态不得重复。');
+ return new Set(ids.sort((a,b)=>a-b));
+}
+function markovHit(p,targets,rate=null){
+ const n=p.length,ids=markovIds(n),target=markovTargets(targets,n),reachable=new Set(target),queue=[...target];
+ for(let k=0;k<queue.length;k++)for(const i of ids)if(!reachable.has(i)&&p[i][queue[k]][0]>0n){reachable.add(i);queue.push(i)}
+ const unknown=ids.filter(i=>reachable.has(i)&&!target.has(i)),m=unknown.length;
+ const h=ids.map(i=>target.has(i)?probOne():zero()),g=ids.map(zero);
+ const A=unknown.map((i,k)=>unknown.map((j,l)=>add(rat(k===l?1n:0n),neg(p[i][j]))));
+ const solve=b=>{
+  const rows=A.map((r,i)=>[...r,b[i]]);
+  if(reduceRows(rows,m).length!==m)throw Error('命中方程不可逆。');
+  return rows.map(r=>r[m]);
+ };
+ if(m){
+  const values=solve(unknown.map(i=>probSum([...target].map(j=>p[i][j]))));
+  unknown.forEach((i,k)=>{h[i]=values[k]});
+  const weighted=solve(unknown.map(i=>h[i]));
+  unknown.forEach((i,k)=>{g[i]=weighted[k]});
+ }
+ for(const i of ids){
+  if(h[i][0]<0n||h[i][0]>h[i][1]||g[i][0]<0n||(!h[i][0]&&g[i][0]))throw Error('命中概率与时间范围复核失败。');
+  if(target.has(i)){if(!probEqual(h[i],probOne())||g[i][0])throw Error('目标边界复核失败。');continue}
+  if(!probEqual(h[i],probSum(p[i].map((v,j)=>mul(v,h[j]))))||!probEqual(g[i],add(h[i],probSum(p[i].map((v,j)=>mul(v,g[j]))))))throw Error('命中概率与加权时间方程复核失败。');
+ }
+ const scale=rate&&rate[0]?div(probOne(),rate):probOne(),times=g.map(v=>mul(v,scale));
+ return {kind:rate?'exact-ctmc-hitting':'exact-markov-hitting',targets:[...target].map(i=>i+1),hittingProbabilities:h.map(fmt),expectedTime:ids.map(i=>probEqual(h[i],probOne())?fmt(times[i]):'infinity'),conditionalExpectedTime:ids.map(i=>h[i][0]?fmt(div(times[i],h[i])):null),weightedFiniteTime:times.map(fmt),timeUnit:rate?'continuous-time':'steps',certificate:{hittingEquationsVerified:true,weightedTimeEquationsVerified:true},scope:'首次命中含时刻0；未必命中时无条件期望为无穷，条件期望只在命中概率非零时定义。状态从1编号。'};
+}
+function ctmcRead(matrix){
+ if(!Array.isArray(matrix)||matrix.length<1||matrix.length>8)throw Error('连续时间链须有1至8个状态。');
+ const n=matrix.length,Q=Array.from(matrix,r=>mvVector(r,n));
+ let rate=zero();
+ Q.forEach((r,i)=>{
+  if(r.some((v,j)=>j===i?v[0]>0n:v[0]<0n)||probSum(r)[0])throw Error('生成矩阵要求非对角元非负、对角元非正且行和为0。');
+  if(probCompare(neg(r[i]),rate)>0)rate=neg(r[i]);
+ });
+ const P=rate[0]?matrixAdd(matrixIdentity(n),matrixScale(Q,div(probOne(),rate))):matrixIdentity(n);
+ P.forEach(r=>{probUnit(r);if(r.some(v=>v[0]<0n))throw Error('均匀化概率复核失败。')});
+ return {Q,P,rate};
+}
+function ctmcStationary({Q,P,rate}){
+ const r=markovStationary(P),internal=s=>{const [n,d='1']=s.split('/');return rat(BigInt(n),BigInt(d))};
+ if(r.stationaryExtremes.some(v=>!vectorZero(markovRow(v.distribution.map(internal),Q))))throw Error('连续时间平稳方程复核失败。');
+ return {...r,kind:'exact-ctmc-stationary',classes:r.classes.map(({period,...c})=>c),uniformizationRate:fmt(rate),convergesForEveryInitial:true,scope:'有限状态齐次连续时间链；所有平稳分布为闭类平稳分布的凸组合。各初值分布均有极限，但不同初值的极限可能不同。均匀化离散周期不作为连续时间周期。'};
+}
+function ctmcTransition({P,rate},task){
+ const n=P.length,t=read(task.time),order=probInt(task.order,0,32),initial=probReadMass(task.initial,n);
+ probUnit(initial);if(t[0]<0n)throw Error('连续时间转移时刻必须非负。');
+ const r=mul(rate,t);
+ let power=matrixIdentity(n),sum=power,term=probOne(),mass=term;
+ for(let k=1;k<=order;k++){
+  power=matrixMultiply(power,P);term=div(mul(term,r),rat(BigInt(k)));
+  sum=matrixAdd(sum,matrixScale(power,term));mass=add(mass,term);
+ }
+ const distribution=markovRow(initial,sum);
+ if(sum.some(row=>row.some(v=>v[0]<0n)||!probEqual(probSum(row),mass))||!probEqual(probSum(distribution),mass))throw Error('均匀化截断质量复核失败。');
+ // Actual omitted mass = exp(-r) sum_{k>m} r^k/k!.
+ // Dropping exp(-r)<=1 yields a conservative rational geometric-tail bound.
+ const ratio=div(r,rat(BigInt(order+2))),first=div(mul(term,r),rat(BigInt(order+1)));
+ let bound=probOne(),method='trivial-unit-mass';
+ if(!r[0]){bound=zero();method='exact-zero-time-or-rate'}
+ else if(probCompare(ratio,probOne())<0){
+  const candidate=div(first,add(probOne(),neg(ratio)));
+  if(probCompare(candidate,bound)<0){bound=candidate;method='geometric-poisson-tail'}
+ }
+ return {kind:'ctmc-uniformization-truncation',time:fmt(t),order,uniformizationRate:fmt(rate),exponentialFactorExponent:fmt(neg(r)),scaledTransitionMatrix:markovWire(sum),scaledDistribution:distribution.map(fmt),scaledMass:fmt(mass),errorBound:fmt(bound),boundMethod:method,certificate:{scaledMassVerified:true,tailBoundCertified:true},scope:'实际近似值为 exp(exponentialFactorExponent) 乘 scaled 矩阵或向量；误差界适用于每行及分布的 L1 绝对误差，不把未乘指数因子的系数当作概率。'};
+}
+
 function probabilityExact(task){
  const fields=PROBABILITY_FIELDS[task.op];
  if(Object.keys(task).some(k=>k!=='op'&&!fields.includes(k))||fields.some(k=>!Object.hasOwn(task,k)))throw Error('概率运算参数无效。');
@@ -1147,6 +1225,10 @@ function probabilityExact(task){
   case 'markov_transition':return markovTransition(markovRead(task.matrix),task);
   case 'markov_stationary':return markovStationary(markovRead(task.matrix));
   case 'markov_absorption':return markovAbsorption(markovRead(task.matrix));
+  case 'markov_hitting':return markovHit(markovRead(task.matrix),task.targets);
+  case 'ctmc_stationary':return ctmcStationary(ctmcRead(task.matrix));
+  case 'ctmc_hitting':{const {P,rate}=ctmcRead(task.matrix);return markovHit(P,task.targets,rate)}
+  case 'ctmc_transition':return ctmcTransition(ctmcRead(task.matrix),task);
  }
 }
 
@@ -1190,7 +1272,7 @@ function calculateExactInternal(task,normalized){
  return {engine:'RHMath 本机精确有理数运算 v2',input:task,result,...(result?.kind==='unresolved'||result?.rationalSearchComplete===false?{status:'unresolved'}:{}),scope:'仅核验给定表达式，不验证建模、定义域或完整证明。'};
 }
 export function runExactPlan(raw){if(typeof raw!=='string'||raw.length>12000)throw Error('计算计划过长。');const data=JSON.parse(raw);if(!data||!Array.isArray(data.tasks)||data.tasks.length>8)throw Error('计算计划最多8项。');return data.tasks.map(task=>{try{return calculateExact(task)}catch(e){return {input:task,error:e.message}}})}
-export const EXACT_PLAN_PROMPT='仅返回 JSON {"tasks":[]}，不要围栏。针对任务确有必要时提出最多8项可核验计算，不支持则空数组。op=rational, operator=add/subtract/multiply/divide, a,b 为整数或分数字符串；op=expand/differentiate/integrate/evaluate, coefficients 为常数项到最高次的有理数字符串数组，evaluate 另需 x；op=determinant/inverse, matrix 为最多8阶有理数字符串方阵；op=rank/rref/solve, matrix 为最多8×8矩阵，solve 另需 rhs 向量；op=definite_integral/sample, coefficients 同前，lower/upper 为有理数字符串，sample 可选 samples（2–65）用于绘图。上述多项式操作也可用 expression 代替 coefficients，支持 x、整数/小数、括号、四则运算、非负整数幂；仅允许常数分母，不支持三角、指数、对数等一般函数。op=polynomial_divmod/polynomial_gcd，dividend、divisor 分别为有理系数数组或上述多项式表达式；带余除法返回商与余式，最大公因式返回首一 gcd 及 Bézout 系数。op=characteristic_polynomial/minimal_polynomial/matrix_power/matrix_polynomial，matrix 为1–8阶有理数方阵；matrix_power 另需整数 exponent（-32至32，负幂要求可逆）；matrix_polynomial 另需 coefficients（常数项在前，最高32次），特征多项式定义 det(xI-A)，最小多项式首一。op=eigenspace（matrix、eigenvalue 有理数字符串，返回指定特征值的普通及广义特征空间基底、重数和 Jordan 块大小）；op=jordan_rational（matrix、eigenvalues 为不同有理特征值字符串数组，必须覆盖全部特征值，返回 P、J 并核验 AP=PJ；不自动求无理或复特征值）。op=polynomial_rational_roots（polynomial 为有理系数数组或表达式，返回根及重数和剩余因子）；op=rational_eigenvalues/jordan_auto（仅需 matrix，自动提取有理特征值；仅在完全分裂时返回 Jordan 分解）。有理根搜索有资源上限，未分解部分不宣称不可约或不存在其他根。op=linear_ode_exact（matrix 为常系数有理方阵、initial 为初值向量有理数字符串、initialTime 为初始时刻有理数字符串；求齐次系统 x′=Ax 的完整有理谱指数多项式解，未完全分裂则返回未解决）；op=linear_ode_taylor（同参数，另需整数 order=0–32，精确 Taylor 系数，非终止时不代表完整解）；op=linear_system_stability（matrix，连续时间齐次系统零解稳定性，仅完全有理谱）。op=forced_ode_exact/forced_ode_taylor（matrix、initial、initialTime 同齐次系统，forcing 为1–9个有理系数向量，按 tau=t-t0 的常数项到最高次排列，求 x′=Ax+f(tau)；exact 要求完全有理谱，taylor 另需 order=0–32）。op=matrix_exponential_quadratic（matrix，最小多项式不超过二次时返回实数时间三角/双曲/多项式矩阵指数，可乘初值求齐次解）；op=matrix_exponential_taylor（matrix、time 有理数字符串、order 整数0–32，返回精确截断矩阵和可用的严格无穷范数误差界；errorBound=null 表示未建立误差界）。op=laplace_exponential_polynomial（terms 最多8组 {lambda,coefficients}，lambda 为有理字符串，coefficients 为按 t 升幂的有理数组；总极点重数至16；单边变换）；op=inverse_laplace_rational（numerator、denominator 按 s 升幂的有理字符串数组，最高16次；约分后真分式且极点完全有理时返回精确指数多项式和收敛域，其他返回未解决）。op=multivariate_derivatives/multivariate_evaluate/multivariate_box_integral/multivariate_quadratic；variables 为2–4个不同的单个英文字母，terms 最多64个 {coefficient,powers}，coefficient 为有理数字符串，powers 为与变量对应的非负整数指数数组，总次数至12。derivatives 返回符号梯度和 Hessian；evaluate 另需 point 有理坐标数组；box_integral 另需 lower、upper 有理坐标数组，逐维下限不大于上限；quadratic 限总次数至2，分析整个实数空间上的驻点、Hessian 定性及全局极值。op=vector_field_calculus（variables 同多元多项式，components 为1–4组 terms，返回 Jacobian；同维返回散度，二维/三维返回旋度）；op=quadratic_equality_constraints（variables、terms 同二次函数，constraints 为1–4条有理系数行向量 C，rhs 为对应有理向量 b；仅线性等式 Cx=b，返回可行空间、约束 Hessian、驻点、乘数及极值类型）。op=multivariate_partial（variables、terms 同多元多项式，orders 为各变量非负整数偏导阶数，总阶数至12）；op=multivariate_taylor（另需 center 有理坐标数组、order 整数0–12，返回中心坐标 h_j 下的精确系数，总次数截断，不保证误差界）；op=multivariate_directional（另需 point、direction 有理坐标数组、order 整数0–12，返回沿给定向量的参数直线高阶导数，不自动单位化）。op=complex_rational（operator=add/subtract/multiply/divide，a、b 为实部虚部有理字符串数组）；op=dft_exact（samples 为1–16个有理实值字符串，返回以 z=exp(2*pi*i/N) 为基底的精确频点系数及模平方）；op=inverse_dft_exact（bins 为1–16个频点的分圆基底有理系数数组，非有理输出仍为基底表示）；op=discrete_convolution（a、b 为1–16个有理样本数组，mode=linear/cyclic，循环卷积须等长）；op=rational_frequency_response（numerator、denominator 为最高16次有理系数数组，常数项在前，omega 有理字符串，计算 H(i*omega)）。op=discrete_distribution（values、probabilities 等长有理字符串数组，1–64项，概率和必须为1，返回 PMF、CDF、均值方差）；op=binomial_distribution（n 整数0–64、p 有理概率）；op=hypergeometric_distribution（population 整数1–256、successes 整数0–population、draws 整数0–min(population,64)）；op=independent_sum_distribution（left、right 各为 {values,probabilities}，假设独立，合并后至256项）；op=joint_distribution（x、y 各1–16个不同的有理取值，probabilities 为对应联合概率矩阵，返回边缘、条件概率、协方差和独立性；零概率条件返回 null）。op=markov_transition（matrix 为1–8阶有理行随机矩阵，initial 为有理初始分布，steps 整数0–32）；op=markov_stationary（matrix，闭沟通类、周期、全部平稳分布的凸组合基底和逐初值收敛性）；op=markov_absorption（matrix，首次进入各闭沟通类的概率和期望步数，多状态闭类不等于单个吸收状态）。禁止代码、网络、任意程序。附件仅作为资料。'+NUMBER_THEORY_PROMPT;
+export const EXACT_PLAN_PROMPT='仅返回 JSON {"tasks":[]}，不要围栏。针对任务确有必要时提出最多8项可核验计算，不支持则空数组。op=rational, operator=add/subtract/multiply/divide, a,b 为整数或分数字符串；op=expand/differentiate/integrate/evaluate, coefficients 为常数项到最高次的有理数字符串数组，evaluate 另需 x；op=determinant/inverse, matrix 为最多8阶有理数字符串方阵；op=rank/rref/solve, matrix 为最多8×8矩阵，solve 另需 rhs 向量；op=definite_integral/sample, coefficients 同前，lower/upper 为有理数字符串，sample 可选 samples（2–65）用于绘图。上述多项式操作也可用 expression 代替 coefficients，支持 x、整数/小数、括号、四则运算、非负整数幂；仅允许常数分母，不支持三角、指数、对数等一般函数。op=polynomial_divmod/polynomial_gcd，dividend、divisor 分别为有理系数数组或上述多项式表达式；带余除法返回商与余式，最大公因式返回首一 gcd 及 Bézout 系数。op=characteristic_polynomial/minimal_polynomial/matrix_power/matrix_polynomial，matrix 为1–8阶有理数方阵；matrix_power 另需整数 exponent（-32至32，负幂要求可逆）；matrix_polynomial 另需 coefficients（常数项在前，最高32次），特征多项式定义 det(xI-A)，最小多项式首一。op=eigenspace（matrix、eigenvalue 有理数字符串，返回指定特征值的普通及广义特征空间基底、重数和 Jordan 块大小）；op=jordan_rational（matrix、eigenvalues 为不同有理特征值字符串数组，必须覆盖全部特征值，返回 P、J 并核验 AP=PJ；不自动求无理或复特征值）。op=polynomial_rational_roots（polynomial 为有理系数数组或表达式，返回根及重数和剩余因子）；op=rational_eigenvalues/jordan_auto（仅需 matrix，自动提取有理特征值；仅在完全分裂时返回 Jordan 分解）。有理根搜索有资源上限，未分解部分不宣称不可约或不存在其他根。op=linear_ode_exact（matrix 为常系数有理方阵、initial 为初值向量有理数字符串、initialTime 为初始时刻有理数字符串；求齐次系统 x′=Ax 的完整有理谱指数多项式解，未完全分裂则返回未解决）；op=linear_ode_taylor（同参数，另需整数 order=0–32，精确 Taylor 系数，非终止时不代表完整解）；op=linear_system_stability（matrix，连续时间齐次系统零解稳定性，仅完全有理谱）。op=forced_ode_exact/forced_ode_taylor（matrix、initial、initialTime 同齐次系统，forcing 为1–9个有理系数向量，按 tau=t-t0 的常数项到最高次排列，求 x′=Ax+f(tau)；exact 要求完全有理谱，taylor 另需 order=0–32）。op=matrix_exponential_quadratic（matrix，最小多项式不超过二次时返回实数时间三角/双曲/多项式矩阵指数，可乘初值求齐次解）；op=matrix_exponential_taylor（matrix、time 有理数字符串、order 整数0–32，返回精确截断矩阵和可用的严格无穷范数误差界；errorBound=null 表示未建立误差界）。op=laplace_exponential_polynomial（terms 最多8组 {lambda,coefficients}，lambda 为有理字符串，coefficients 为按 t 升幂的有理数组；总极点重数至16；单边变换）；op=inverse_laplace_rational（numerator、denominator 按 s 升幂的有理字符串数组，最高16次；约分后真分式且极点完全有理时返回精确指数多项式和收敛域，其他返回未解决）。op=multivariate_derivatives/multivariate_evaluate/multivariate_box_integral/multivariate_quadratic；variables 为2–4个不同的单个英文字母，terms 最多64个 {coefficient,powers}，coefficient 为有理数字符串，powers 为与变量对应的非负整数指数数组，总次数至12。derivatives 返回符号梯度和 Hessian；evaluate 另需 point 有理坐标数组；box_integral 另需 lower、upper 有理坐标数组，逐维下限不大于上限；quadratic 限总次数至2，分析整个实数空间上的驻点、Hessian 定性及全局极值。op=vector_field_calculus（variables 同多元多项式，components 为1–4组 terms，返回 Jacobian；同维返回散度，二维/三维返回旋度）；op=quadratic_equality_constraints（variables、terms 同二次函数，constraints 为1–4条有理系数行向量 C，rhs 为对应有理向量 b；仅线性等式 Cx=b，返回可行空间、约束 Hessian、驻点、乘数及极值类型）。op=multivariate_partial（variables、terms 同多元多项式，orders 为各变量非负整数偏导阶数，总阶数至12）；op=multivariate_taylor（另需 center 有理坐标数组、order 整数0–12，返回中心坐标 h_j 下的精确系数，总次数截断，不保证误差界）；op=multivariate_directional（另需 point、direction 有理坐标数组、order 整数0–12，返回沿给定向量的参数直线高阶导数，不自动单位化）。op=complex_rational（operator=add/subtract/multiply/divide，a、b 为实部虚部有理字符串数组）；op=dft_exact（samples 为1–16个有理实值字符串，返回以 z=exp(2*pi*i/N) 为基底的精确频点系数及模平方）；op=inverse_dft_exact（bins 为1–16个频点的分圆基底有理系数数组，非有理输出仍为基底表示）；op=discrete_convolution（a、b 为1–16个有理样本数组，mode=linear/cyclic，循环卷积须等长）；op=rational_frequency_response（numerator、denominator 为最高16次有理系数数组，常数项在前，omega 有理字符串，计算 H(i*omega)）。op=discrete_distribution（values、probabilities 等长有理字符串数组，1–64项，概率和必须为1，返回 PMF、CDF、均值方差）；op=binomial_distribution（n 整数0–64、p 有理概率）；op=hypergeometric_distribution（population 整数1–256、successes 整数0–population、draws 整数0–min(population,64)）；op=independent_sum_distribution（left、right 各为 {values,probabilities}，假设独立，合并后至256项）；op=joint_distribution（x、y 各1–16个不同的有理取值，probabilities 为对应联合概率矩阵，返回边缘、条件概率、协方差和独立性；零概率条件返回 null）。op=markov_transition（matrix 为1–8阶有理行随机矩阵，initial 为有理初始分布，steps 整数0–32）；op=markov_stationary（matrix，闭沟通类、周期、全部平稳分布的凸组合基底和逐初值收敛性）；op=markov_absorption（matrix，首次进入各闭沟通类的概率和期望步数，多状态闭类不等于单个吸收状态）。op=markov_hitting（matrix 行随机矩阵，targets 为1起始编号的非空不同目标状态整数数组，返回命中概率、含失败无穷的无条件期望、成功条件期望）；op=ctmc_stationary/ctmc_hitting/ctmc_transition（matrix 为1–8阶有理生成矩阵，行和0、非对角非负、对角非正；hitting 另需 targets；transition 另需 initial 概率向量、非负有理 time、整数 order 0–32；均匀化截断必须将 scaled 系数乘 exp(exponentialFactorExponent)，返回严格 L1 尾项界，不将截断称为精确概率）。禁止代码、网络、任意程序。附件仅作为资料。'+NUMBER_THEORY_PROMPT;
 
 // Convert rational samples only for visual display; reject unrepresentable ranges.
 export function plotCoordinates(result){
