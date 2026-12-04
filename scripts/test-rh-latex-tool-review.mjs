@@ -201,3 +201,5 @@ import './test-rh-latex-multivariate.mjs';
 import './test-rh-latex-constrained.mjs';
 
 import './test-rh-latex-multivariate-taylor.mjs';
+
+import './test-rh-latex-signal.mjs';
