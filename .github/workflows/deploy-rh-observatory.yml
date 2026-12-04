@@ -12,6 +12,10 @@ on:
       - 'scripts/verify-rh-latex-dist.mjs'
       - 'scripts/test-rh-latex-*'
       - 'scripts/test-rh-deploy-workflow.mjs'
+      - 'scripts/rh-deploy-identity.mjs'
+      - 'scripts/test-rh-office-*'
+      - 'scripts/test-rh-professional.mjs'
+      - 'scripts/test-rh-joint-publication.mjs'
       - 'src/components/tools/siglumHash.ts'
       - 'src/services/markdown/**'
       - 'src/services/latexRuntime.ts'
@@ -27,13 +31,18 @@ concurrency:
   cancel-in-progress: false
 jobs:
   deploy:
-    runs-on: ubuntu-latest
+    if: ${{ github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Verify production checkout identity
+        run: |
+          node scripts/rh-deploy-identity.mjs --self-test
+          node scripts/rh-deploy-identity.mjs --checkout
       - uses: pnpm/action-setup@v4
         with:
           version: 10
@@ -75,6 +84,8 @@ jobs:
           node -e 'const d=require("./dist-rh/open-math-unsolved-index.json");if(d.published!==17614||d.archived!==1417||d.rows.length+d.aliases.length!==17614)throw Error("UnsolvedMath metadata incomplete")'
       - name: Verify LaTeX assets before production authorization
         run: node scripts/verify-rh-latex-dist.mjs dist-rh
+      - name: Verify build revision before production authorization
+        run: node scripts/rh-deploy-identity.mjs --release
       - name: Verify account authorization and production project
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
