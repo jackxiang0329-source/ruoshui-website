@@ -39,3 +39,9 @@
 
 /static/latex/session.js
   Cache-Control: no-cache
+
+/static/latex/math-console.js
+  Cache-Control: no-cache
+/static/latex/math-worker.js
+  Cache-Control: no-cache
+  Content-Security-Policy: default-src 'none'; script-src 'self'; connect-src 'none'
