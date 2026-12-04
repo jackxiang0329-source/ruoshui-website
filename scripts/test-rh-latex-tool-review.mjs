@@ -160,3 +160,11 @@ import './test-rh-latex-office-statistics-stability.mjs';
 import './test-rh-latex-office-statistics-edges.mjs';
 
 import './test-rh-latex-office-aggregate.mjs';
+
+for(const target of ['docx','xlsx','pptx'])test('Office 客户端重算证据与实际格式对应 '+target,async()=>{
+ const artifact={target,name:'document.'+target,local:true,bytes:new Uint8Array([80,75,3,4,1]),evidence:{scope:'generated-parts-relationships',roundTrip:true,parts:3,relationships:1}};
+ const report=await createOfficeDeliveryManifest([artifact]);
+ assert.equal(report.verification.spreadsheetRecalculation,target==='xlsx'?'not-verified':'not-applicable');
+ assert.equal(report.review.reasons.includes('office-recalculation-not-verified'),target==='xlsx');
+ assert.equal(report.review.required,true);
+});
