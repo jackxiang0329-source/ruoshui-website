@@ -7,9 +7,17 @@ const release='tl2026-0cc2592f50103429';
 const required=['latex.html','static/latex/workbench.js','static/latex/session.js','static/latex/worker.js','static/latex/busytex.js','static/latex/xzwasm.js','static/latex/runtime-status.json','static/latex/katex/katex.min.css','static/latex/katex/LICENSE','static/pdf/pdf.mjs','static/pdf/pdf.worker.mjs','static/pdf/LICENSE'];
 const dirs=['static/latex/katex/fonts','static/pdf/cmaps','static/pdf/iccs','static/pdf/standard_fonts','static/pdf/wasm'];
 export async function verifyLatexDist(root){
- const assets=new Map();
+ const assets=new Map(),checkedDirectories=new Set();
+ // lstat on a leaf follows intermediate symlinks; validate every directory below root.
+ async function directory(path){
+  if(checkedDirectories.has(path))return;
+  const stat=await lstat(join(root,path));if(!stat.isDirectory())throw Error('Expected asset directory: '+(path||'.'));
+  checkedDirectories.add(path);
+ }
+ await directory('');
+ for(const path of ['static','static/latex','static/latex/katex','static/pdf'])await directory(path);
  async function file(path){const stat=await lstat(join(root,path));if(!stat.isFile()||stat.size<1||stat.size>MAX_ASSET)throw Error('Invalid or oversized LaTeX asset: '+path);assets.set(path,stat.size)}
- async function walk(path){const stat=await lstat(join(root,path));if(!stat.isDirectory())throw Error('Expected asset directory: '+path);const names=await readdir(join(root,path));if(!names.length)throw Error('Empty asset directory: '+path);for(const name of names){const child=path+'/'+name;const entry=await lstat(join(root,child));if(entry.isDirectory())await walk(child);else await file(child)}}
+ async function walk(path){await directory(path);const names=await readdir(join(root,path));if(!names.length)throw Error('Empty asset directory: '+path);for(const name of names){const child=path+'/'+name;const entry=await lstat(join(root,child));if(entry.isDirectory())await walk(child);else await file(child)}}
  for(const path of required)await file(path);
  for(const path of dirs)await walk(path);
  const manifest=JSON.parse(await readFile(join(root,'static/latex/runtime-status.json'),'utf8'));
