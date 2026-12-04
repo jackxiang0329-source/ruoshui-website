@@ -207,3 +207,5 @@ import './test-rh-latex-signal.mjs';
 import './test-rh-latex-probability.mjs';
 
 import './test-rh-latex-markov.mjs';
+
+import './test-rh-latex-ctmc.mjs';
