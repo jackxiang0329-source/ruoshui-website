@@ -48,3 +48,29 @@ for(let i=0;i<72;i++){
  cases++;
 }
 console.log(JSON.stringify({fixed,cases,derivatives,tailChecks}));
+
+import {EXACT_PLAN_PROMPT} from '../cloudflare-rh/src/latex-ai-exact.js';
+import {parseUnifiedPlan,needsMathTools,runUnifiedMath} from '../cloudflare-rh/src/latex-ai-tools.js';
+test('矩阵指数规划白名单与明确拒绝计算',()=>{
+ const tasks=[{op:'matrix_exponential_quadratic',matrix:R},{op:'matrix_exponential_taylor',matrix:R,time:'1',order:12}];
+ for(const task of tasks){
+  const raw=JSON.stringify({tasks:[{tool:'exact',task}]});
+  eq(parseUnifiedPlan(raw,{exact:true}),[{tool:'exact',task}],'plan');
+  rejects(()=>parseUnifiedPlan(raw,{}),'disabled');
+  check(EXACT_PLAN_PROMPT.includes(task.op),'prompt');
+  const missing={...task};delete missing.matrix;
+  rejects(()=>parseUnifiedPlan(JSON.stringify({tasks:[{tool:'exact',task:missing}]}),{exact:true}),'missing');
+  rejects(()=>parseUnifiedPlan(JSON.stringify({tasks:[{tool:'exact',task:{...task,extra:1}}]}),{exact:true}),'extra');
+ }
+ check(needsMathTools('求简谐振动解析解')&&needsMathTools('state transition matrix'),'intent');
+ check(!needsMathTools('不要计算，仅排版状态转移矩阵'),'opt out');
+});
+const tasks=[{tool:'exact',task:{op:'matrix_exponential_quadratic',matrix:R}},{tool:'exact',task:{op:'matrix_exponential_taylor',matrix:R,time:'1',order:12}}];
+let calls=0;
+const report=await runUnifiedMath({config:{},prompt:'计算阻尼振荡与矩阵指数',exact:true,request:async({messages})=>{calls++;check(messages[0].content.includes('matrix_exponential_taylor'),'prompt');return JSON.stringify({tasks})}});
+check(calls===1&&report.planning==='completed'&&report.records.length===2&&report.records[0].result.family==='trigonometric'&&report.records[1].result.certificate.boundCertified,'dispatch');
+const mixed=await runUnifiedMath({config:{},prompt:'求矩阵指数',exact:true,request:async()=>JSON.stringify({tasks:[{...tasks[0],task:{...tasks[0].task,matrix:[['1','0','0'],['0','2','0'],['0','0','3']]}},{...tasks[1],task:{...tasks[1].task,time:'100'}},tasks[1]]})});
+check(mixed.records[0].status==='unresolved'&&!Object.hasOwn(mixed.records[0].result,'formula'),'unresolved isolation');
+check(mixed.records[1].result.errorBound===null&&!mixed.records[1].result.certificate.boundCertified,'uncertified tail');
+check(mixed.records[2].result.certificate.boundCertified,'subsequent task');
+console.log(JSON.stringify({totalFixed:fixed,dispatch:'passed',unresolvedIsolation:'passed'}));
