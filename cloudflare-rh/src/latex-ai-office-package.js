@@ -4,6 +4,24 @@ const roots={docx:'word/document.xml',xlsx:'xl/workbook.xml',pptx:'ppt/presentat
 const mainTypes={docx:'wordprocessingml.document.main',xlsx:'spreadsheetml.sheet.main',pptx:'presentationml.presentation.main'};
 const prefix='application/vnd.openxmlformats-officedocument.';
 const relationshipPrefix='http://schemas.openxmlformats.org/officeDocument/2006/relationships/';
+// Relationship MIME and endpoints must match the fixed RHMath authoring graph.
+const relationshipMime='application/vnd.openxmlformats-package.relationships+xml';
+const edgeTypes={
+ styles:[['wordprocessingml.document.main','wordprocessingml.styles'],['spreadsheetml.sheet.main','spreadsheetml.styles']],
+ header:[['wordprocessingml.document.main','wordprocessingml.header']],
+ footer:[['wordprocessingml.document.main','wordprocessingml.footer']],
+ worksheet:[['spreadsheetml.sheet.main','spreadsheetml.worksheet']],
+ drawing:[['spreadsheetml.worksheet','drawing']],
+ chart:[['drawing','drawingml.chart'],['presentationml.slide','drawingml.chart']],
+ pivotCacheDefinition:[['spreadsheetml.sheet.main','spreadsheetml.pivotCacheDefinition'],['spreadsheetml.pivotTable','spreadsheetml.pivotCacheDefinition']],
+ pivotCacheRecords:[['spreadsheetml.pivotCacheDefinition','spreadsheetml.pivotCacheRecords']],
+ pivotTable:[['spreadsheetml.worksheet','spreadsheetml.pivotTable']],
+ slideMaster:[['presentationml.presentation.main','presentationml.slideMaster'],['presentationml.slideLayout','presentationml.slideMaster']],
+ slideLayout:[['presentationml.slideMaster','presentationml.slideLayout'],['presentationml.slide','presentationml.slideLayout']],
+ theme:[['presentationml.slideMaster','theme']],
+ slide:[['presentationml.presentation.main','presentationml.slide']],
+ package:[['drawingml.chart','spreadsheetml.sheet']]
+};
 const pathPattern=/^[A-Za-z0-9_\[\].-]+(?:\/[A-Za-z0-9_\[\].-]+)*$/;
 function validPath(path){
  return typeof path==='string'&&path.length<=240&&pathPattern.test(path)&&!path.split('/').some(p=>p==='.'||p==='..');
@@ -72,6 +90,7 @@ export function validateGeneratedOfficeParts(target,parts){
   }
   if(typeof value!=='string'||!name.endsWith('.xml')&&!name.endsWith('.rels')||/<!DOCTYPE|<!ENTITY/i.test(value))throw Error('Office XML 部件无效。');
   if(!name.endsWith('.rels'))continue;
+  if(type!==relationshipMime)throw Error('Office 关系部件类型不匹配。');
   const m=/^(?:(.*)\/)?_rels\/([^/]+)\.rels$/.exec(name);
   let source='';
   if(name!=='_rels/.rels'){
@@ -88,6 +107,7 @@ export function validateGeneratedOfficeParts(target,parts){
    const dest=resolvePart(source,a.Target);
    if(!set.has(dest)||dest.endsWith('.rels')||dest==='[Content_Types].xml')throw Error('Office 文件关系目标不存在。');
    if(kind==='officeDocument'){if(source||dest!==roots[target])throw Error('Office 主文档关系不匹配。');mainCount++}
+   else if(!source||!edgeTypes[kind]?.some(([from,to])=>typeOf(source)===prefix+from+'+xml'&&typeOf(dest)===prefix+to+(kind==='package'?'':'+xml')))throw Error('Office 关系源或目标部件类型不匹配。');
    if(kind==='package'&&!dest.endsWith('.xlsx'))throw Error('Office 嵌入文件类型无效。');
    targets.push(dest);relationshipCount++;
   }
