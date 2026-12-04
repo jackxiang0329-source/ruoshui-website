@@ -18,6 +18,8 @@ export function compareOfficeVisualTrial(before,after){
  if(!before||!after||before.complete!==true||after.complete!==true||!Array.isArray(before.pages)||!Array.isArray(after.pages)||!before.pages.length||before.pages.length>60||before.pages.length!==after.pages.length||!(/^[a-f0-9]{64}$/.test(before.textSha256||''))||before.textSha256!==after.textSha256)return {accepted:false,reason:'incomplete-or-content-changed'};
  const valid=p=>p&&typeof p.blank==='boolean'&&typeof p.edgeRisk==='boolean'&&p.backgroundRisk===false&&Number.isFinite(p.coverage)&&p.coverage>=0&&p.coverage<=1&&Number.isFinite(p.edgeRatio)&&p.edgeRatio>=0&&p.edgeRatio<=1;
  if(!before.pages.every(valid)||!after.pages.every(valid))return {accepted:false,reason:'unsupported-raster'};
- if(after.pages.some((p,i)=>p.width!==before.pages[i].width||p.height!==before.pages[i].height||p.blank!==before.pages[i].blank||p.edgeRatio>before.pages[i].edgeRatio+.001||Math.abs(p.coverage-before.pages[i].coverage)>.035||p.edgeRisk&&!before.pages[i].edgeRisk))return {accepted:false,reason:'new-risk'};
+ // An absolute threshold alone permits severe loss on sparse pages. Require relative
+ // coverage stability for nonblank pages; this is a conservative heuristic, not semantic proof.
+ if(after.pages.some((p,i)=>p.width!==before.pages[i].width||p.height!==before.pages[i].height||p.blank!==before.pages[i].blank||p.edgeRatio>before.pages[i].edgeRatio+.001||Math.abs(p.coverage-before.pages[i].coverage)>.035||(!before.pages[i].blank&&Math.abs(p.coverage-before.pages[i].coverage)>before.pages[i].coverage*.25)||p.edgeRisk&&!before.pages[i].edgeRisk))return {accepted:false,reason:'new-risk'};
  return before.pages.some((p,i)=>p.edgeRisk&&!after.pages[i].edgeRisk)?{accepted:true,reason:'edge-risk-reduced',requiresReview:true}:{accepted:false,reason:'no-observed-improvement'};
 }
