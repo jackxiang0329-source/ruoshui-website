@@ -30,7 +30,7 @@ function audit(v){
   return {complete:false,totalPages:v.totalPages,pages:[],textSha256:null};
  }
  if(!integer(v.totalPages,1,60)||v.pages.length!==v.totalPages||v.textSha256!==null&&!hex(v.textSha256))throw Error('视觉报告页面范围无效。');
- const pages=v.pages.map(p=>{
+ const pages=Array.from(v.pages,p=>{
   if(!object(p)||!integer(p.width,64,16000000)||!integer(p.height,64,16000000)||p.width*p.height>16000000||!number(p.coverage,0,1)||!number(p.edgeRatio,0,1)||typeof p.blank!=='boolean'||typeof p.edgeRisk!=='boolean'||typeof p.backgroundRisk!=='boolean')throw Error('视觉报告页面指标无效。');
   if(p.blank!==(p.coverage<.0002)||p.backgroundRisk!==(p.coverage>.80))throw Error('视觉报告页面指标不一致。');
   const pixels=p.width*p.height,ink=p.coverage*pixels,edge=p.edgeRatio*Math.max(1,ink);
@@ -63,8 +63,11 @@ export function importOfficeVisualReceipt(raw,manifest){
  if(typeof raw!=='string'||raw.length>200000)throw Error('视觉报告超过大小限制。');
  let value;try{value=JSON.parse(raw)}catch{throw Error('视觉报告 JSON 无效。')}
  if(!object(value)||value.schema!=='rhmath-office-visual-v1'||manifest?.schema!=='rhmath-office-delivery-v1'||!Array.isArray(manifest.artifacts))throw Error('视觉报告版本或交付清单无效。');
+ return checkedImported(normalizeReceipt(value),manifest);
+}
+// Rebuild from allowed fields at every evidence boundary.
+function normalizeReceipt(value){
  const source=identity(value.source);
- boundArtifact(manifest,source);
  const baseline=audit(value.baseline);
  const trial=value.trial;
  if(!object(trial)||typeof trial.accepted!=='boolean')throw Error('视觉试修报告无效。');
@@ -79,27 +82,43 @@ export function importOfficeVisualReceipt(raw,manifest){
  }else if(trial.reason==='edge-risk-reduced'||Object.hasOwn(trial,'candidateIdentity'))throw Error('视觉候选状态冲突。');
  return {schema:'rhmath-office-visual-import-v1',trust:'user-supplied-unverified',source,baseline,trial:{accepted:trial.accepted,reason:trial.reason,...(after?{after}:{}),...(candidate?{candidateIdentity:candidate}:{}),candidateFileVerified:false}};
 }
-export function officeManifestWithReceipt(manifest,receipt){
+// Only an immutable receipt returned by the actual matcher can carry local byte evidence.
+// Serialized or cloned receipts must be matched again; never trust a supplied boolean.
+const matchedReceipts=new WeakSet();
+function freezeEvidence(value){
+ if(value&&typeof value==='object'){for(const v of Object.values(value))freezeEvidence(v);Object.freeze(value)}
+ return value;
+}
+function verifiedReceipt(value){
+ const result=freezeEvidence({...value,trial:{...value.trial,candidateFileVerified:true,candidateVerification:'byte-identity-only',candidateContent:'not-verified'}});
+ matchedReceipts.add(result);return result;
+}
+function checkedImported(receipt,manifest){
  if(receipt?.schema!=='rhmath-office-visual-import-v1'||receipt.trust!=='user-supplied-unverified')throw Error('视觉报告与当前成果不匹配。');
- const source=identity(receipt.source);boundArtifact(manifest,source);
+ const normalized=normalizeReceipt(receipt);
+ if(manifest!==undefined)boundArtifact(manifest,normalized.source);
+ return matchedReceipts.has(receipt)?verifiedReceipt(normalized):freezeEvidence(normalized);
+}
+export function officeManifestWithReceipt(manifest,receipt){
+ const normalized=checkedImported(receipt,manifest),source=normalized.source;
  const prior=manifest.visualReports??[];
  if(!Array.isArray(prior)||prior.length>3)throw Error('已有视觉报告清单无效。');
- const seen=new Set();
+ const seen=new Set(),reports=[];
  for(const r of prior){
-  if(r?.schema!=='rhmath-office-visual-import-v1'||r.trust!=='user-supplied-unverified')throw Error('已有视觉报告无效。');
-  const id=identity(r.source);boundArtifact(manifest,id);
+  const checked=checkedImported(r,manifest),id=checked.source;
   if(seen.has(id.target))throw Error('已有视觉报告格式重复。');
   seen.add(id.target);
+  if(id.target!==source.target)reports.push(checked);
  }
- const reports=prior.filter(r=>r.source.target!==source.target);
- return {...manifest,visualReports:[...reports,receipt],verification:{...manifest.verification,visual:'not-verified'},review:{...manifest.review,required:true}};
+ return {...manifest,visualReports:[...reports,normalized],verification:{...manifest.verification,visual:'not-verified'},review:{...manifest.review,required:true}};
 }
 
 
 // Match bytes only. An imported report and its candidate are not authenticated,
 // and matching a hash does not validate the Office package or its content.
 export async function matchOfficeVisualCandidate(file,receipt,{digest=async b=>new Uint8Array(await crypto.subtle.digest('SHA-256',b)),assertCurrent=()=>{}}={}){
- const expected=receipt?.trial?.candidateIdentity;
+ receipt=checkedImported(receipt);
+ const expected=receipt.trial.candidateIdentity;
  if(receipt?.schema!=='rhmath-office-visual-import-v1'||receipt.trust!=='user-supplied-unverified'||receipt.source?.target!=='pptx'||receipt.trial?.accepted!==true||!expected)throw Error('请先导入当前 PPTX 的试修报告。');
  const id=identity(expected);
  if(id.target!=='pptx'||!file||typeof file.name!=='string'||!/\.pptx$/i.test(file.name)||file.size!==id.bytes||typeof file.arrayBuffer!=='function')throw Error('候选文件格式或字节数不匹配。');
@@ -109,5 +128,5 @@ export async function matchOfficeVisualCandidate(file,receipt,{digest=async b=>n
  if(bytes.length!==id.bytes||bytes.length<4||bytes[0]!==80||bytes[1]!==75||bytes[2]!==3||bytes[3]!==4)throw Error('候选文件字节无效。');
  const hash=await digest(bytes);assertCurrent();
  if(!(hash instanceof Uint8Array)||hash.length!==32||Array.from(hash,v=>v.toString(16).padStart(2,'0')).join('')!==id.sha256)throw Error('候选文件 SHA-256 与报告不匹配。');
- return {...receipt,trial:{...receipt.trial,candidateFileVerified:true,candidateVerification:'byte-identity-only',candidateContent:'not-verified'}};
+ return verifiedReceipt(receipt);
 }
