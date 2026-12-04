@@ -17,7 +17,7 @@ from PIL import Image
 ROOT = Path(__file__).resolve().parents[1]
 NODE = r"""
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
+import {readFileSync,writeFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {inspectOfficeRaster} from './cloudflare-rh/src/latex-ai-office-visual.js';
 import {importOfficeVisualReceipt,officeManifestWithReceipt} from './cloudflare-rh/src/latex-ai-office-visual-receipt.js';
@@ -28,12 +28,37 @@ const source={target:input.target,bytes:bytes.length,sha256:sha(bytes)};
 const pages=input.pages.map(p=>inspectOfficeRaster({width:p.width,height:p.height,rgba:readFileSync(p.path)}));
 assert.ok(pages.length>0&&pages.length<=60);
 assert.ok(pages.every(p=>!p.blank),'reference fixture must have visible content');
-const manifest={schema:'rhmath-office-delivery-v1',artifacts:[source],verification:{visual:'not-verified'},review:{required:true}};
+const manifest=JSON.parse(readFileSync(input.manifest,'utf8'));
+assert.equal(manifest.schema,'rhmath-office-delivery-v1');
+assert.equal(manifest.generation,input.native?'browser':'independent-fixtures');
+assert.deepEqual(manifest.artifacts.map(f=>f.target).sort(),['docx','pptx','xlsx']);
+const artifact=manifest.artifacts.find(f=>f.target===source.target);
+assert.equal(artifact.path,'document.'+source.target);
+assert.equal(artifact.bytes,source.bytes);assert.equal(artifact.sha256,source.sha256);
+assert.equal(manifest.verification.visual,'not-verified');assert.equal(manifest.review.required,true);
+if(input.native){
+ assert.equal(artifact.package.roundTrip,true);
+ assert.equal(artifact.package.scope,'generated-parts-relationships');
+ assert.equal(manifest.verification.officeClient,'not-verified');
+ assert.equal(manifest.verification.spreadsheetRecalculation,'not-verified');
+ assert.ok(manifest.review.reasons.includes('office-recalculation-not-verified'));
+}
+const before=JSON.stringify(manifest);
 const report={schema:'rhmath-office-visual-v1',source,baseline:{complete:true,totalPages:pages.length,pages,textSha256:input.textSha256},trial:{accepted:false,reason:'not-attempted'}};
 const receipt=importOfficeVisualReceipt(JSON.stringify(report),manifest);
 assert.deepEqual(receipt.baseline.pages,pages);
 assert.equal(receipt.trust,'user-supplied-unverified');
-assert.equal(officeManifestWithReceipt(manifest,receipt).verification.visual,'not-verified');
+const updated=officeManifestWithReceipt(manifest,receipt);
+assert.equal(updated.verification.visual,'not-verified');
+assert.deepEqual(updated.verification,manifest.verification);
+assert.deepEqual(updated.review,manifest.review);
+assert.deepEqual(updated.artifacts,manifest.artifacts);
+assert.deepEqual(updated.visualReports.map(r=>r.source.target),input.completed);
+assert.deepEqual(updated.visualReports.slice(0,-1),manifest.visualReports||[]);
+assert.equal(JSON.stringify(manifest),before);
+assert.equal(officeManifestWithReceipt(updated,receipt).visualReports.length,input.completed.length);
+assert.throws(()=>importOfficeVisualReceipt(JSON.stringify(report),{...manifest,artifacts:[artifact,artifact]}));
+writeFileSync(input.manifest,JSON.stringify(updated));
 assert.throws(()=>importOfficeVisualReceipt(JSON.stringify({...report,source:{...source,sha256:'0'.repeat(64)}}),manifest));
 console.log(JSON.stringify({target:source.target,pages:pages.length,sha256:source.sha256,coverage:pages.map(p=>p.coverage)}));
 """
@@ -110,6 +135,17 @@ def main():
             subprocess.run([node, '--input-type=module', '-e', NATIVE, str(folder)], cwd=ROOT, check=True, timeout=60)
         else:
             create_fixtures(folder)
+        manifest = folder / 'visual-delivery.json'
+        if args.native:
+            shutil.copyfile(folder / 'native-delivery.json', manifest)
+        else:
+            # Only byte identity for independent fixtures; never claim native package evidence.
+            fixtures = []
+            for target in ('docx', 'xlsx', 'pptx'):
+                data = (folder / ('sample.' + target)).read_bytes()
+                fixtures.append({'target': target, 'path': 'document.' + target, 'bytes': len(data), 'sha256': hashlib.sha256(data).hexdigest()})
+            manifest.write_text(json.dumps({'schema': 'rhmath-office-delivery-v1', 'generation': 'independent-fixtures', 'artifacts': fixtures, 'verification': {'visual': 'not-verified'}, 'review': {'required': True, 'reasons': ['office-render-not-verified']}}), encoding='utf-8')
+        completed = []
         profile = (folder / 'lo-profile').as_uri()
         output = folder / 'pdf'
         output.mkdir()
@@ -143,9 +179,17 @@ def main():
             if hashlib.sha256(source.read_bytes()).hexdigest() != original_hash:
                 raise RuntimeError('Rendering modified the original source: ' + target)
             payload = folder / f'{target}.json'
-            payload.write_text(json.dumps({'target': target, 'office': str(source), 'pages': pages, 'textSha256': hashlib.sha256('\n'.join(texts).encode()).hexdigest()}), encoding='utf-8')
+            completed.append(target)
+            payload.write_text(json.dumps({'target': target, 'office': str(source), 'pages': pages, 'textSha256': hashlib.sha256('\n'.join(texts).encode()).hexdigest(), 'manifest': str(manifest), 'native': args.native, 'completed': completed}), encoding='utf-8')
             subprocess.run([node, '--input-type=module', '-e', NODE, str(payload)], cwd=ROOT, check=True, timeout=30)
             pdf_path.unlink()
+        final = json.loads(manifest.read_text(encoding='utf-8'))
+        if [r['source']['target'] for r in final['visualReports']] != completed or final['verification']['visual'] != 'not-verified' or final['review']['required'] is not True:
+            raise RuntimeError('Accumulated visual receipt manifest is inconsistent')
+        if args.native:
+            original = json.loads((folder / 'native-delivery.json').read_text(encoding='utf-8'))
+            if any(final[k] != original[k] for k in ('artifacts', 'review', 'verification')):
+                raise RuntimeError('Native receipt merge changed delivery evidence')
     print('Three RHMath-native Office format rendering and receipt checks passed.' if args.native else 'Three independent Office format rendering and receipt checks passed; RHMath generation not tested.')
 
 
