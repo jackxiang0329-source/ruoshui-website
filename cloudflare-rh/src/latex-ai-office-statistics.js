@@ -11,13 +11,16 @@ function sum(values){
  for(const x of values){const next=total+x;correction+=Math.abs(total)>=Math.abs(x)?(total-next)+x:(x-next)+total;total=next}
  return total+correction;
 }
-function moments(v){
+function moments(v,requireVariance=true){
  const n=v.length,origin=sum(v)/n,shifted=v.map(x=>x-origin);
  // Correct the rounded mean only when each subtraction is exact by Sterbenz's lemma
  // (or one operand is zero). With mixed signs the correction can invent a false mean.
  const exactShift=v.every(x=>x===0||origin===0||(Math.sign(x)===Math.sign(origin)&&Math.abs(x)>=Math.abs(origin)/2&&Math.abs(x)/2<=Math.abs(origin)));
  const offset=exactShift?sum(shifted)/n:0;
  const centered=shifted.map(x=>x-offset),ss=sum(centered.map(x=>x*x));
+ // Nonconstant samples must not silently become zero or severely rounded variance.
+ // Keep the current bounded binary64 contract; ask for rescaling instead of fabricating precision.
+ if(requireVariance&&v.some(x=>x!==v[0])&&ss/Math.max(1,n-1)<2**-1022)throw Error('样本方差低于正常浮点表示范围，请调整数据单位后重试。');
  return {n,mean:origin+offset,origin,offset,centered,ss};
 }
 function quantile(sorted,p){const h=(sorted.length-1)*p,i=Math.floor(h);return sorted[i]+(sorted[Math.min(i+1,sorted.length-1)]-sorted[i])*(h-i)}
@@ -31,7 +34,7 @@ function multipleRegression(data,task,width,label){
  if(cols.includes(yc)||n<p+2)throw Error('多元回归自由度不足或变量重复。');
  const y=sample(data.map(r=>r[yc]),p+2),my=moments(y),centerY=my.centered;
  if(my.ss===0)throw Error('因变量为常量，无法计算决定系数。');
- const dot=(a,b)=>a.reduce((s,x,i)=>s+x*b[i],0);
+ const dot=(a,b)=>sum(a.map((x,i)=>x*b[i]));
  const means=[],scales=[],xs=cols.map(c=>{
   const raw=sample(data.map(r=>r[c]),p+2),m=moments(raw),norm=Math.sqrt(m.ss);
   if(!(norm>0))throw Error('存在常量自变量。');
@@ -58,12 +61,15 @@ function multipleRegression(data,task,width,label){
  const normInv=Math.max(...Array.from({length:p},(_,i)=>inverse.reduce((s,col)=>s+Math.abs(col[i]),0)));
  const condition=normR*normInv;
  if(!Number.isFinite(condition)||condition>1e8)throw Error('回归设计矩阵数值条件过差。');
- const normalized=solve(q.map(v=>dot(v,centerY))),coeff=normalized.map((v,i)=>v/scales[i]);
+ const projected=q.map(v=>dot(v,centerY)),normalized=solve(projected),coeff=normalized.map((v,i)=>v/scales[i]);
  const intercept=my.mean-dot(coeff,means),residual=centerY.map((v,i)=>v-xs.reduce((s,col,j)=>s+col[i]*normalized[j],0));
  const sse=dot(residual,residual),df=n-p-1,ratio=sse/my.ss;
+ // Compute explained variation directly in the orthonormal basis, avoiding 1-SSE/SST cancellation.
+ const explained=sum(projected.map(v=>(v/Math.sqrt(my.ss))**2));
+ const r2=Math.min(1,explained);
  // Independently check normal-equation residuals of the solved least-squares system.
- if(xs.some(col=>Math.abs(dot(col,residual))>1e-7*Math.sqrt(my.ss))||ratio>1+1e-8)throw Error('回归残差一致性检查失败。');
- return checked([['指标','结果'],['因变量',label(yc)],['样本数',n],['自变量数',p],['截距',intercept],...cols.map((col,i)=>['系数 · '+label(col),coeff[i]]),['决定系数 R²',Math.max(0,1-ratio)],['调整 R²',1-ratio*(n-1)/df],['残差平方和',sse],['残差自由度',df],['残差标准误',Math.sqrt(sse/df)],['归一化设计条件估计',condition],['范围','含截距多元 OLS；不提供显著性或因果结论']]);
+ if(xs.some(col=>Math.abs(dot(col,residual))>1e-7*Math.sqrt(my.ss))||ratio>1+1e-8||Math.abs(explained+ratio-1)>1e-7)throw Error('回归残差一致性检查失败。');
+ return checked([['指标','结果'],['因变量',label(yc)],['样本数',n],['自变量数',p],['截距',intercept],...cols.map((col,i)=>['系数 · '+label(col),coeff[i]]),['决定系数 R²',r2],['调整 R²',(r2*(n-1)-p)/df],['残差平方和',sse],['残差自由度',df],['残差标准误',Math.sqrt(sse/df)],['归一化设计条件估计',condition],['范围','含截距多元 OLS；不提供显著性或因果结论']]);
 }
 function oneWayAnova(data,task,width,label){
  shape(task,['kind','group','value']);const g=column(task.group,width),v=column(task.value,width);
@@ -74,7 +80,7 @@ function oneWayAnova(data,task,width,label){
   if(!groups.has(k))groups.set(k,[]);groups.get(k).push(x);
  }
  const n=data.length,k=groups.size;if(k<2||k>20||[...groups.values()].some(v=>v.length<2))throw Error('方差分析需要2–20组，每组至少两个样本。');
- const all=moments(data.map(r=>r[v])),ms=[...groups.values()].map(moments);
+ const all=moments(data.map(r=>r[v])),ms=[...groups.values()].map(values=>moments(values));
  const within=ms.reduce((s,m)=>s+m.ss,0),between=ms.reduce((s,m)=>s+m.n*((m.origin-all.origin)+(m.offset-all.offset))**2,0),total=all.ss;
  if(!(within>0)||!(total>0)||Math.abs(total-within-between)>1e-8*total)throw Error('组内方差为零或平方和分解未通过核验。');
  const df1=k-1,df2=n-k,F=(between/df1)/(within/df2);
@@ -117,7 +123,7 @@ export function researchRows(rows,task){
   if(buckets.size>100)throw Error('分组结果超过100组。');
   const agg={sum:'合计',mean:'均值',count:'计数',min:'最小值',max:'最大值',std:'样本标准差'}[task.aggregation];
   return checked([[...groups.map(label),'样本数',label(vcol)+' · '+agg],...Array.from(buckets.values(),({key,values})=>{
-   const {n,mean,ss}=moments(values);let result;
+   const {n,mean,ss}=moments(values,task.aggregation==='std');let result;
    switch(task.aggregation){case 'sum':result=sum(values);break;case 'mean':result=mean;break;case 'count':result=n;break;case 'min':result=Math.min(...values);break;case 'max':result=Math.max(...values);break;default:if(n<2)throw Error('标准差需要每组至少两个样本。');result=Math.sqrt(ss/(n-1))}
    return [...key,n,result];
   })]);
