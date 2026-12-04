@@ -235,3 +235,5 @@ import './test-rh-latex-advanced-math.mjs';
 import './test-rh-latex-polynomial-pde.mjs';
 
 import './test-rh-latex-math-console.mjs';
+
+import './test-rh-latex-numerical-geometry.mjs';
