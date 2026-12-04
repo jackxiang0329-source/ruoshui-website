@@ -38,3 +38,30 @@ for(let i=0;i<120;i++){
  cases++;
 }
 console.log(JSON.stringify({fixed,cases,pointChecks}));
+
+import {EXACT_PLAN_PROMPT} from '../cloudflare-rh/src/latex-ai-exact.js';
+import {parseUnifiedPlan,needsMathTools,runUnifiedMath} from '../cloudflare-rh/src/latex-ai-tools.js';
+test('统一授权及显式不计算意图',()=>{
+ const tasks=[{op:'laplace_exponential_polynomial',terms:[term('2',['0','1'])]},{op:'inverse_laplace_rational',numerator:['1'],denominator:['4','-4','1']}];
+ for(const task of tasks){
+  const raw=JSON.stringify({tasks:[{tool:'exact',task}]});
+  eq(parseUnifiedPlan(raw,{exact:true}),[{tool:'exact',task}],'plan');
+  rejects(()=>parseUnifiedPlan(raw,{}),'disabled');
+  check(EXACT_PLAN_PROMPT.includes(task.op),'prompt');
+  const missing={op:task.op};
+  rejects(()=>parseUnifiedPlan(JSON.stringify({tasks:[{tool:'exact',task:missing}]}),{exact:true}),'missing');
+  rejects(()=>parseUnifiedPlan(JSON.stringify({tasks:[{tool:'exact',task:{...task,extra:1}}]}),{exact:true}),'extra');
+ }
+ check(needsMathTools('求拉普拉斯逆变换')&&needsMathTools('transfer function'),'intent');
+ check(!needsMathTools('不要计算，仅排版 Laplace 变换'),'opt out');
+});
+const tasks=[{tool:'exact',task:{op:'laplace_exponential_polynomial',terms:[term('2',['0','1'])]}},{tool:'exact',task:{op:'inverse_laplace_rational',numerator:['1'],denominator:['4','-4','1']}}];
+let calls=0;
+const report=await runUnifiedMath({config:{},prompt:'求拉普拉斯变换及逆变换',exact:true,request:async({messages})=>{calls++;check(messages[0].content.includes('inverse_laplace_rational'),'prompt');return JSON.stringify({tasks})}});
+check(calls===1&&report.planning==='completed'&&report.records.length===2,'dispatch');
+eq(report.records[0].result.denominator,['4','-4','1'],'forward');
+eq(report.records[1].result.terms,[term('2',['0','1'])],'inverse');
+const mixed=await runUnifiedMath({config:{},prompt:'求拉普拉斯逆变换',exact:true,request:async()=>JSON.stringify({tasks:[{...tasks[1],task:{...tasks[1].task,denominator:['1','0','1']}},tasks[0]]})});
+check(mixed.records[0].status==='unresolved'&&!Object.hasOwn(mixed.records[0].result,'terms'),'unresolved');
+eq(mixed.records[1].result.denominator,['4','-4','1'],'subsequent task');
+console.log(JSON.stringify({totalFixed:fixed,dispatch:'passed',unresolvedIsolation:'passed'}));
