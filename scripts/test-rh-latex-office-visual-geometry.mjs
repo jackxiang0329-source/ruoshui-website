@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {inspectOfficeRaster} from '../cloudflare-rh/src/latex-ai-office-visual.js';
-import {importOfficeVisualReceipt,officeManifestWithReceipt} from '../cloudflare-rh/src/latex-ai-office-visual-receipt.js';
+import {importOfficeVisualReceipt,officeManifestWithReceipt,matchOfficeVisualCandidate} from '../cloudflare-rh/src/latex-ai-office-visual-receipt.js';
 const source={target:'pptx',bytes:1234,sha256:'a'.repeat(64)};
 const manifest={schema:'rhmath-office-delivery-v1',artifacts:[source],verification:{visual:'not-verified'},review:{required:true}};
 const baseline=pages=>({complete:true,totalPages:pages.length,pages,textSha256:'c'.repeat(64)});
@@ -109,4 +109,62 @@ test('三格式报告累计合并并保留所有复核原因和文件身份',()=
  assert.deepEqual(m.artifacts,three.artifacts);assert.deepEqual(m.review,three.review);assert.deepEqual(m.verification,three.verification);
  m=officeManifestWithReceipt(m,currentReceipt);assert.equal(m.visualReports.length,3);
  assert.equal(JSON.stringify(three),original);
+});
+
+
+// Imported evidence must remain allowlisted even if passed through another caller.
+import {createHash} from 'node:crypto';
+const candidateBytes=new Uint8Array([80,75,3,4,9,8,7]);
+const candidateHash=createHash('sha256').update(candidateBytes).digest('hex');
+const candidateFile={name:'layout.pptx',size:candidateBytes.length,arrayBuffer:async()=>candidateBytes.buffer.slice(0)};
+const acceptedReceipt=()=>receipt([edge],{accepted:true,reason:'edge-risk-reduced',after:baseline([safe]),candidateIdentity:{target:'pptx',bytes:candidateBytes.length,sha256:candidateHash}});
+const verifiedFields={candidateFileVerified:true,candidateVerification:'byte-identity-only',candidateContent:'not-verified'};
+test('合并入口重新核验已导入报告的页面数据',()=>{
+ const r=structuredClone(currentReceipt);r.baseline.pages[0].coverage=1;
+ assert.throws(()=>officeManifestWithReceipt(three,r),/指标/);
+});
+test('合并入口拒绝稀疏页面数组',()=>{
+ const r=structuredClone(currentReceipt);delete r.baseline.pages[0];
+ assert.throws(()=>officeManifestWithReceipt(three,r),/指标/);
+});
+test('合并入口清除未经允许的本地路径与任意字段',()=>{
+ const r=structuredClone(currentReceipt);r.privatePath='/private/report';r.trial.secret='private-token';r.baseline.pages[0].rawText='private-text';
+ assert.deepEqual(officeManifestWithReceipt(three,r).visualReports[0],currentReceipt);
+});
+test('累计报告也重新执行字段白名单',()=>{
+ const prior=structuredClone(makeReport(three.artifacts[0]));prior.privatePath='/private/report';
+ const out=officeManifestWithReceipt({...three,visualReports:[prior]},currentReceipt);
+ assert.deepEqual(out.visualReports[0],makeReport(three.artifacts[0]));
+});
+test('未进行实际字节核验的候选标记不得进入清单',()=>{
+ const r=acceptedReceipt(),fake={...r,trial:{...r.trial,...verifiedFields}};
+ assert.equal(officeManifestWithReceipt(three,fake).visualReports[0].trial.candidateFileVerified,false);
+});
+test('真实 SHA256 候选匹配可以保留本次证据',async()=>{
+ const r=await matchOfficeVisualCandidate(candidateFile,acceptedReceipt());
+ const out=officeManifestWithReceipt(three,r);
+ assert.equal(out.visualReports[0].trial.candidateFileVerified,true);
+ assert.equal(out.visualReports[0].trial.candidateVerification,'byte-identity-only');
+ const merged=officeManifestWithReceipt(out,makeReport(three.artifacts[0]));
+ assert.equal(merged.visualReports.find(v=>v.source.target==='pptx').trial.candidateFileVerified,true);
+ assert.equal(merged.verification.visual,'not-verified');
+});
+test('序列化报告不继承当前会话的实际候选匹配证据',async()=>{
+ const r=await matchOfficeVisualCandidate(candidateFile,acceptedReceipt());
+ const clone=JSON.parse(JSON.stringify(r));
+ assert.equal(officeManifestWithReceipt(three,clone).visualReports[0].trial.candidateFileVerified,false);
+});
+test('实际候选核验后的报告及其嵌套内容不可修改',async()=>{
+ const r=await matchOfficeVisualCandidate(candidateFile,acceptedReceipt());
+ assert.throws(()=>{r.trial.candidateIdentity.sha256='f'.repeat(64)},TypeError);
+ assert.throws(()=>{r.baseline.pages[0].coverage=1},TypeError);
+});
+test('合并返回报告独立于调用者对象',()=>{
+ const r=structuredClone(currentReceipt);const out=officeManifestWithReceipt(three,r);
+ r.baseline.pages[0].coverage=1;
+ assert.equal(out.visualReports[0].baseline.pages[0].coverage,safe.coverage);
+});
+test('候选匹配入口拒绝不合法的试修报告',async()=>{
+ const r=structuredClone(acceptedReceipt());r.trial.after=r.baseline;
+ await assert.rejects(matchOfficeVisualCandidate(candidateFile,r),/视觉候选未通过/);
 });
