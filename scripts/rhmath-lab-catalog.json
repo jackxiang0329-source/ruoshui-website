@@ -4292,5 +4292,342 @@
         "device": "cpu"
       }
     }
+  },
+  {
+    "title": "三维 Poisson 场方程（快速正弦变换）",
+    "job": {
+      "schema": "rhmath-external-job/1",
+      "operation": "scipy_poisson_3d",
+      "engine": "scipy",
+      "parameters": {
+        "source": [
+          [
+            [
+              1,
+              1
+            ],
+            [
+              1,
+              1
+            ]
+          ],
+          [
+            [
+              1,
+              1
+            ],
+            [
+              1,
+              1
+            ]
+          ]
+        ],
+        "spacing": [
+          1,
+          1,
+          1
+        ]
+      }
+    }
+  },
+  {
+    "title": "Gray–Scott 二维反应扩散",
+    "job": {
+      "schema": "rhmath-external-job/1",
+      "operation": "numpy_gray_scott",
+      "engine": "numpy",
+      "parameters": {
+        "u": [
+          [
+            1,
+            1,
+            1
+          ],
+          [
+            1,
+            1,
+            1
+          ],
+          [
+            1,
+            1,
+            1
+          ]
+        ],
+        "v": [
+          [
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0
+          ]
+        ],
+        "diffusionU": 0.16,
+        "diffusionV": 0.08,
+        "feed": 0.035,
+        "kill": 0.06,
+        "dt": 0.1,
+        "steps": 10
+      }
+    }
+  },
+  {
+    "title": "地统计学普通克里金插值",
+    "job": {
+      "schema": "rhmath-external-job/1",
+      "operation": "scipy_ordinary_kriging",
+      "engine": "scipy",
+      "parameters": {
+        "coordinates": [
+          [
+            0,
+            0
+          ],
+          [
+            1,
+            0
+          ],
+          [
+            0,
+            1
+          ]
+        ],
+        "values": [
+          2,
+          3,
+          4
+        ],
+        "prediction": [
+          [
+            0,
+            0
+          ],
+          [
+            0.5,
+            0.5
+          ]
+        ],
+        "range": 1,
+        "sill": 1,
+        "nugget": 0
+      }
+    }
+  },
+  {
+    "title": "非负最小二乘光谱解混",
+    "job": {
+      "schema": "rhmath-external-job/1",
+      "operation": "scipy_spectral_unmix",
+      "engine": "scipy",
+      "parameters": {
+        "basis": [
+          [
+            1,
+            0
+          ],
+          [
+            0,
+            1
+          ],
+          [
+            1,
+            1
+          ]
+        ],
+        "spectra": [
+          [
+            2,
+            1
+          ],
+          [
+            3,
+            4
+          ],
+          [
+            5,
+            5
+          ]
+        ]
+      }
+    }
+  },
+  {
+    "title": "基因集超几何富集与 FDR",
+    "job": {
+      "schema": "rhmath-external-job/1",
+      "operation": "scipy_gene_set_enrichment",
+      "engine": "scipy",
+      "parameters": {
+        "universe": [
+          "a",
+          "b",
+          "c",
+          "d",
+          "e",
+          "f"
+        ],
+        "selected": [
+          "a",
+          "b"
+        ],
+        "geneSets": [
+          [
+            "a",
+            "b"
+          ],
+          [
+            "c",
+            "d"
+          ],
+          [
+            "a",
+            "c"
+          ]
+        ]
+      }
+    }
+  },
+  {
+    "title": "定量性状遗传关联（协变量校正）",
+    "job": {
+      "schema": "rhmath-external-job/1",
+      "operation": "scipy_variant_association",
+      "engine": "scipy",
+      "parameters": {
+        "dosage": [
+          [
+            0,
+            1
+          ],
+          [
+            1,
+            0
+          ],
+          [
+            2,
+            1
+          ],
+          [
+            0,
+            2
+          ],
+          [
+            1,
+            1
+          ],
+          [
+            2,
+            0
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            1,
+            2
+          ]
+        ],
+        "phenotype": [
+          1,
+          3,
+          4,
+          3,
+          4,
+          7,
+          1,
+          6
+        ],
+        "covariates": [
+          [
+            0
+          ],
+          [
+            0
+          ],
+          [
+            0
+          ],
+          [
+            1
+          ],
+          [
+            1
+          ],
+          [
+            1
+          ],
+          [
+            0
+          ],
+          [
+            1
+          ]
+        ]
+      }
+    }
+  },
+  {
+    "title": "周期材料结构邻居与配位数",
+    "job": {
+      "schema": "rhmath-external-job/1",
+      "operation": "numpy_periodic_neighbors",
+      "engine": "numpy",
+      "parameters": {
+        "fractional": [
+          [
+            0.05,
+            0.5,
+            0.5
+          ],
+          [
+            0.95,
+            0.5,
+            0.5
+          ],
+          [
+            0.5,
+            0.5,
+            0.5
+          ]
+        ],
+        "box": [
+          10,
+          10,
+          10
+        ],
+        "cutoff": 1.5
+      }
+    }
+  },
+  {
+    "title": "有限量子哈密顿量热平衡态",
+    "job": {
+      "schema": "rhmath-external-job/1",
+      "operation": "scipy_thermal_quantum",
+      "engine": "scipy",
+      "parameters": {
+        "hamiltonian": [
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            1
+          ]
+        ],
+        "thermalEnergy": 1
+      }
+    }
   }
 ]
