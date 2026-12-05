@@ -40,6 +40,7 @@ def validate(batch,templates,validate_project):
         need(len(encode(p).encode())<=1_100_000,'project exceeds budget')
         for j in p['jobs']:
             t=ops.get(j['operation']); need(t is not None and t['engine']==j['engine'] and set(t['parameters'])==set(j['parameters']),'unregistered operation or parameters')
+            need('device' not in j['parameters'] or j['parameters']['device']=='cpu','CPU-only Slurm bundle requires explicit cpu device; CUDA tasks must run in a GPU allocation outside this bundle')
             engines.add(j['engine'])
     need(total<=32 and len(encode(batch).encode())<=MAX_BATCH,'batch budget exceeded')
     return sorted(engines),total
