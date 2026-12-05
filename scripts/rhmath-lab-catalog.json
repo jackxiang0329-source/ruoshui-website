@@ -4179,5 +4179,118 @@
         "segmentLength": 32
       }
     }
+  },
+  {
+    "title": "CPU/CUDA 主成分分析",
+    "job": {
+      "schema": "rhmath-external-job/1",
+      "operation": "torch_device_pca",
+      "engine": "torch",
+      "parameters": {
+        "features": [
+          [
+            1,
+            0
+          ],
+          [
+            2,
+            0
+          ],
+          [
+            3,
+            0
+          ]
+        ],
+        "components": 1,
+        "device": "cpu"
+      }
+    }
+  },
+  {
+    "title": "CPU/CUDA 岭回归正则化路径",
+    "job": {
+      "schema": "rhmath-external-job/1",
+      "operation": "torch_device_ridge",
+      "engine": "torch",
+      "parameters": {
+        "features": [
+          [
+            0
+          ],
+          [
+            1
+          ],
+          [
+            2
+          ]
+        ],
+        "targets": [
+          1,
+          3,
+          5
+        ],
+        "penalties": [
+          1,
+          2
+        ],
+        "device": "cpu"
+      }
+    }
+  },
+  {
+    "title": "CPU/CUDA 高斯过程回归",
+    "job": {
+      "schema": "rhmath-external-job/1",
+      "operation": "torch_device_gp",
+      "engine": "torch",
+      "parameters": {
+        "features": [
+          [
+            0
+          ],
+          [
+            1
+          ]
+        ],
+        "targets": [
+          1,
+          2
+        ],
+        "prediction": [
+          [
+            0
+          ],
+          [
+            0.5
+          ]
+        ],
+        "lengthScale": 1,
+        "signalSD": 1,
+        "noiseSD": 0.1,
+        "device": "cpu"
+      }
+    }
+  },
+  {
+    "title": "CPU/CUDA 奇异值分解与低秩重构",
+    "job": {
+      "schema": "rhmath-external-job/1",
+      "operation": "torch_device_svd",
+      "engine": "torch",
+      "parameters": {
+        "matrix": [
+          [
+            3,
+            0
+          ],
+          [
+            0,
+            1
+          ]
+        ],
+        "rank": 1,
+        "device": "cpu"
+      }
+    }
   }
 ]
