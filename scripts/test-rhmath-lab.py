@@ -62,6 +62,21 @@ class LabTests(unittest.TestCase):
             with self.assertRaises(ValueError):lab.plan_project({'schema':'rhmath-scientific-project/1','jobs':p['jobs']})
         with self.assertRaisesRegex(ValueError,'mismatched'):
             lab.validate_engine_result(j,{'schema':'rhmath-external-result/1','status':'completed','engine':'wrong'})
+    def test_cancel_keeps_previous_result(self):
+        from unittest.mock import patch
+        j=EXAMPLES[0]['job'];s=lab.load('rhmath-project-control').Session('a'*32)
+        executed=[]
+        def execute(job):
+            executed.append(job)
+            r=lab.one(job);text=lab.encode(job);result=lab.encode(r);s.event.set()
+            return {'jobJson':text,'jobSha256':lab.digest(text),'resultJson':result,'resultSha256':lab.digest(result)}
+        p={'schema':'rhmath-scientific-project/1','jobs':[j,j,j]}
+        with patch.object(lab,'execution_environment',return_value={'schema':'rhmath-execution-environment/1'}):
+            r=lab._project(p,execute,False,s)
+        self.assertEqual(len(executed),1);self.assertEqual(r['completedSteps'],1);self.assertEqual(r['failedStep'],2)
+        self.assertIn('cancelled',r['steps'][1]['error'])
+        self.assertEqual(lab.load('rhmath-workspace').verify_result(r,lab.load('rhmath-workflow').resolve)['completedSteps'],1)
+        self.assertEqual(s.snapshot()['phase'],'finished')
     def test_old_engine(self):
         r=lab.project({'schema':'rhmath-external-job/1','engine':'scipy','operation':'scipy_poisson','parameters':{'size':3,'source':1}})
         self.assertEqual(r['completedSteps'],1)

@@ -5,6 +5,7 @@ import queue
 import subprocess
 import sys
 import threading
+import time
 
 MAX_INPUT=1_100_000
 MAX_OUTPUT=3_000_000
@@ -29,7 +30,8 @@ class WarmChild:
         p.wait(timeout=5)
         for f in (p.stdin,p.stdout):
             f.close()
-    def request(self,job):
+    def request(self,job,cancelled=None):
+        if cancelled is not None and cancelled():raise ValueError('scientific project cancelled by user')
         if self.used>=8:raise ValueError('warm project job budget exceeded')
         raw=(encode(job)+'\n').encode('utf-8')
         if len(raw)>MAX_INPUT+1:raise ValueError('job too large')
@@ -44,8 +46,14 @@ class WarmChild:
             except Exception as e:reply.put((False,str(e)))
         t=threading.Thread(target=exchange,daemon=True);t.start()
         try:
-            try:ok,line=reply.get(timeout=self.timeout)
-            except queue.Empty:raise TimeoutError('warm scientific task exceeded deadline') from None
+            deadline=time.monotonic()+self.timeout
+            while True:
+                if cancelled is not None and cancelled():raise ValueError('scientific project cancelled by user')
+                remaining=deadline-time.monotonic()
+                if remaining<=0:raise TimeoutError('warm scientific task exceeded deadline')
+                try:ok,line=reply.get(timeout=min(.2,remaining));break
+                except queue.Empty:continue
+            if cancelled is not None and cancelled():raise ValueError('scientific project cancelled by user')
             if not ok or not line or len(line)>MAX_OUTPUT+1 or not line.endswith(b'\n'):raise ValueError('warm child stopped or exceeded output budget')
             result=json.loads(line)
             if not isinstance(result,dict) or result.get('status')!='completed':raise ValueError(str(result.get('error','engine failed'))[:300] if isinstance(result,dict) else 'invalid child result')

@@ -30,6 +30,15 @@ class Tests(unittest.TestCase):
                 with self.assertRaises(ValueError):c.request(job(op))
                 self.assertIsNone(c.child)
                 with self.assertRaises(ValueError):c.request(job())
+    def test_cancel(self):
+        import threading
+        with m.WarmChild(self.script,timeout=15) as c:
+            event=threading.Event();timer=threading.Timer(.3,event.set);timer.start()
+            try:
+                start=time.monotonic()
+                with self.assertRaisesRegex(ValueError,'cancelled'):c.request(job('hang'),cancelled=event.is_set)
+                self.assertLess(time.monotonic()-start,4);self.assertIsNone(c.child)
+            finally:timer.cancel();timer.join()
     def test_timeout(self):
         with m.WarmChild(self.script,timeout=.25) as c:
             start=time.monotonic()
