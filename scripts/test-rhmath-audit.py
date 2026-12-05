@@ -53,4 +53,20 @@ class Tests(unittest.TestCase):
   r=m.audit_recipes(recipes,lambda _: {'steps':[{},{}]},verify,'b');self.assertEqual(r['total'],1);self.assertEqual(r['catalogTotal'],2);self.assertEqual(r['coverage'],'selected-recipe')
   with self.assertRaises(ValueError):m.audit_recipes(recipes,execute,verify,'unknown')
   with self.assertRaises(ValueError):m.audit_recipes([recipes[0],recipes[0]],execute,verify)
+ def test_recipe_parallel_and_budget(self):
+  recipes=[{'id':x,'title':x,'project':{'jobs':[{'parameters':{}}]}} for x in ('a','b')]
+  barrier=threading.Barrier(2,timeout=5)
+  def execute(p):
+   barrier.wait();return {'steps':[{}]}
+  def verify(r):return {'completedSteps':1,'plannedSteps':1,'failedStep':None}
+  r=m.audit_recipes(recipes,execute,verify,workers=2,max_recipe_seconds=10)
+  self.assertEqual([x['id'] for x in r['rows']],['a','b']);self.assertEqual(r['passed'],2);self.assertTrue(r['performance']['passed'])
+  from unittest.mock import patch
+  with patch.object(m.time,'monotonic',side_effect=[0,0,2,2,5,5]):
+   r=m.audit_recipes(recipes,lambda p:{'steps':[{}]},verify,max_recipe_seconds=1)
+  self.assertFalse(r['performance']['passed']);self.assertEqual(r['performance']['slowRecipes'],['a','b']);self.assertEqual(r['performance']['p95Seconds'],3)
+  for kw in ({'workers':0},{'workers':True},{'max_recipe_seconds':float('nan')}):
+   with self.assertRaises(ValueError):m.audit_recipes(recipes,execute,verify,**kw)
+  recipes[0]['project']['jobs'][0]['parameters']['device']='cuda'
+  with self.assertRaises(ValueError):m.audit_recipes(recipes,execute,verify,workers=2)
 if __name__=='__main__':unittest.main()

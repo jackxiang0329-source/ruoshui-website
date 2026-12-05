@@ -73,10 +73,10 @@ def run_stage(root,out,name,command,timeout,check=None):
     return row
 
 def main(argv=None):
-    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--output',required=True,type=Path);p.add_argument('--workers',type=int,choices=range(1,5),default=2);p.add_argument('--max-job-seconds',type=float,default=30)
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--output',required=True,type=Path);p.add_argument('--workers',type=int,choices=range(1,5),default=2);p.add_argument('--max-job-seconds',type=float,default=30);p.add_argument('--max-recipe-seconds',type=float,default=120)
     args=p.parse_args(argv)
     import math
-    need(math.isfinite(args.max_job_seconds) and args.max_job_seconds>0,'invalid time budget')
+    need(math.isfinite(args.max_job_seconds) and args.max_job_seconds>0 and math.isfinite(args.max_recipe_seconds) and args.max_recipe_seconds>0,'invalid time budget')
     root=Path(__file__).resolve().parent.parent;out=args.output.resolve();out.mkdir(parents=True,exist_ok=False)
     cat=read_json(root/'scripts/rhmath-lab-catalog.json');recipes_data=read_json(root/'scripts/rhmath-scientific-recipes.json')
     operations={x['job']['operation'] for x in cat};recipes={x['id']:len(x['project']['jobs']) for x in recipes_data}
@@ -99,7 +99,7 @@ def main(argv=None):
     for suite in JS_SUITES:stage('js-'+suite,['node','--test','scripts/test-'+suite+'.mjs'],300)
     stage('browser',['node','scripts/rhmath-browser-audit.mjs'],600,'browser')
     stage('catalog',[py,'scripts/rhmath-lab.py','--audit-catalog','--workers',str(args.workers),'--max-job-seconds',str(args.max_job_seconds)],7200,'catalog')
-    stage('recipes',[py,'scripts/rhmath-lab.py','--audit-recipes'],3600,'recipes')
+    stage('recipes',[py,'scripts/rhmath-lab.py','--audit-recipes','--workers',str(args.workers),'--max-recipe-seconds',str(args.max_recipe_seconds)],3600,'recipes')
     report['status']='passed' if all(s['status']=='passed' for s in report['stages']) else 'failed';save()
     print(json.dumps({'status':report['status'],'report':str(out/'acceptance.json'),'passed':sum(s['status']=='passed' for s in report['stages']),'failed':sum(s['status']=='failed' for s in report['stages'])},ensure_ascii=False))
     return 0 if report['status']=='passed' else 1

@@ -78,7 +78,7 @@ class LabTests(unittest.TestCase):
         self.assertEqual(lab.load('rhmath-workspace').verify_result(r,lab.load('rhmath-workflow').resolve)['completedSteps'],1)
         self.assertEqual(s.snapshot()['phase'],'finished')
     def test_scientific_recipes(self):
-        recipes=lab.scientific_recipes();self.assertEqual(len(recipes),17)
+        recipes=lab.scientific_recipes();self.assertGreaterEqual(len(recipes),25)
         for item in recipes:
             with self.subTest(recipe=item['id']):
                 p=item['project'];self.assertGreaterEqual(len(p['jobs']),2)

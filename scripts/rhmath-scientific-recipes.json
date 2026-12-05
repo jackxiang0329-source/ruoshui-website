@@ -1372,5 +1372,495 @@
         }
       ]
     }
+  },
+  {
+    "id": "measurement-resampling",
+    "title": "计量学：加权校准与重采样",
+    "scope": "已知独立标准差的校准示例；插值的是拟合值，不传播校准不确定性。",
+    "project": {
+      "schema": "rhmath-scientific-project/2",
+      "jobs": [
+        {
+          "schema": "rhmath-external-job/1",
+          "engine": "numpy",
+          "operation": "numpy_weighted_line",
+          "parameters": {
+            "x": [
+              0,
+              1,
+              2,
+              3
+            ],
+            "y": [
+              1,
+              3,
+              5,
+              7
+            ],
+            "sigma": [
+              1,
+              2,
+              1,
+              2
+            ]
+          }
+        },
+        {
+          "schema": "rhmath-external-job/1",
+          "engine": "scipy",
+          "operation": "scipy_pchip_resample",
+          "parameters": {
+            "x": [
+              0,
+              1,
+              2,
+              3
+            ],
+            "y": {
+              "$ref": {
+                "step": 1,
+                "path": [
+                  "fitted"
+                ]
+              }
+            },
+            "query": [
+              0.5,
+              1.5,
+              2.5
+            ]
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "image-components",
+    "title": "图像科学：连通域与邻接敏感性",
+    "scope": "同一示例二值影像采用四邻接与八邻接；不等同临床诊断或真实物体识别。",
+    "project": {
+      "schema": "rhmath-scientific-project/2",
+      "jobs": [
+        {
+          "schema": "rhmath-external-job/1",
+          "engine": "scipy",
+          "operation": "scipy_mask_components",
+          "parameters": {
+            "mask": [
+              [
+                1,
+                0,
+                0
+              ],
+              [
+                0,
+                1,
+                0
+              ],
+              [
+                0,
+                0,
+                1
+              ]
+            ],
+            "connectivity": 4
+          }
+        },
+        {
+          "schema": "rhmath-external-job/1",
+          "engine": "scipy",
+          "operation": "scipy_mask_components",
+          "parameters": {
+            "mask": [
+              [
+                1,
+                0,
+                0
+              ],
+              [
+                0,
+                1,
+                0
+              ],
+              [
+                0,
+                0,
+                1
+              ]
+            ],
+            "connectivity": 8
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "pointcloud-distance",
+    "title": "工程：点云距离与描述性比较",
+    "scope": "示例二维点云；第二步比较两套点云查询距离，仅为独立抽样假设下的方法示例，空间相关时不适用。",
+    "project": {
+      "schema": "rhmath-scientific-project/2",
+      "jobs": [
+        {
+          "schema": "rhmath-external-job/1",
+          "engine": "scipy",
+          "operation": "scipy_point_neighbors",
+          "parameters": {
+            "points": [
+              [
+                0,
+                0
+              ],
+              [
+                3,
+                0
+              ],
+              [
+                0,
+                4
+              ]
+            ],
+            "query": [
+              [
+                1,
+                0
+              ],
+              [
+                3,
+                2
+              ],
+              [
+                0,
+                1
+              ],
+              [
+                0,
+                2
+              ]
+            ]
+          }
+        },
+        {
+          "schema": "rhmath-external-job/1",
+          "engine": "scipy",
+          "operation": "scipy_point_neighbors",
+          "parameters": {
+            "points": [
+              [
+                0,
+                0
+              ],
+              [
+                3,
+                0
+              ],
+              [
+                0,
+                4
+              ]
+            ],
+            "query": [
+              [
+                2,
+                0
+              ],
+              [
+                3,
+                3
+              ],
+              [
+                1,
+                1
+              ],
+              [
+                2,
+                2
+              ]
+            ]
+          }
+        },
+        {
+          "schema": "rhmath-external-job/1",
+          "engine": "scipy",
+          "operation": "scipy_welch_interval",
+          "parameters": {
+            "a": {
+              "$ref": {
+                "step": 1,
+                "path": [
+                  "distances"
+                ]
+              }
+            },
+            "b": {
+              "$ref": {
+                "step": 2,
+                "path": [
+                  "distances"
+                ]
+              }
+            },
+            "confidence": 0.95
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "electrochem-diffusion",
+    "title": "电化学：扩散电流与线性拟合",
+    "scope": "理想 Cottrell 扩散模型；以 t 的负二分之一次幂作自变量，仅作模型数值自检，不是实验拟合证据。",
+    "project": {
+      "schema": "rhmath-scientific-project/2",
+      "jobs": [
+        {
+          "schema": "rhmath-external-job/1",
+          "engine": "numpy",
+          "operation": "numpy_cottrell_current",
+          "parameters": {
+            "electrons": 1,
+            "areaM2": 0.0001,
+            "diffusivityM2S": 1e-9,
+            "concentrationMolM3": 1,
+            "timesS": [
+              1,
+              4,
+              9,
+              16
+            ]
+          }
+        },
+        {
+          "schema": "rhmath-external-job/1",
+          "engine": "numpy",
+          "operation": "numpy_weighted_line",
+          "parameters": {
+            "x": [
+              1,
+              0.5,
+              0.3333333333333333,
+              0.25
+            ],
+            "y": {
+              "$ref": {
+                "step": 1,
+                "path": [
+                  "currentMagnitudeA"
+                ]
+              }
+            },
+            "sigma": [
+              1e-7,
+              1e-7,
+              1e-7,
+              1e-7
+            ]
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "climate-degree-days",
+    "title": "环境科学：温度趋势与采暖制冷度日",
+    "scope": "相同示例日均温序列；趋势检验依赖独立性，度日不等同能源消耗。",
+    "project": {
+      "schema": "rhmath-scientific-project/2",
+      "jobs": [
+        {
+          "schema": "rhmath-external-job/1",
+          "engine": "scipy",
+          "operation": "scipy_mann_kendall",
+          "parameters": {
+            "times": [
+              0,
+              1,
+              2,
+              3
+            ],
+            "values": [
+              10,
+              15,
+              20,
+              25
+            ]
+          }
+        },
+        {
+          "schema": "rhmath-external-job/1",
+          "engine": "numpy",
+          "operation": "numpy_degree_days",
+          "parameters": {
+            "dailyMeanC": [
+              10,
+              15,
+              20,
+              25
+            ],
+            "baseC": 18
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "classifier-validation",
+    "title": "机器学习：概率校准与AUC区间",
+    "scope": "固定示例二分类预测；校准与判别能力不同，样本仅用于演示，不构成独立验证。",
+    "project": {
+      "schema": "rhmath-scientific-project/2",
+      "jobs": [
+        {
+          "schema": "rhmath-external-job/1",
+          "engine": "numpy",
+          "operation": "numpy_probability_calibration",
+          "parameters": {
+            "probabilities": [
+              0.1,
+              0.2,
+              0.3,
+              0.4,
+              0.5,
+              0.6,
+              0.7,
+              0.8
+            ],
+            "labels": [
+              0,
+              0,
+              0,
+              0,
+              1,
+              1,
+              1,
+              1
+            ],
+            "bins": 5
+          }
+        },
+        {
+          "schema": "rhmath-external-job/1",
+          "engine": "scipy",
+          "operation": "scipy_auc_bootstrap",
+          "parameters": {
+            "labels": [
+              0,
+              0,
+              0,
+              0,
+              1,
+              1,
+              1,
+              1
+            ],
+            "scores": [
+              0.1,
+              0.2,
+              0.3,
+              0.4,
+              0.5,
+              0.6,
+              0.7,
+              0.8
+            ],
+            "replicates": 200,
+            "seed": 2026,
+            "confidence": 0.95
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "genetic-linkage",
+    "title": "遗传学：HWE筛查与单倍型LD",
+    "scope": "示例基因型计数与另行提供的已相位单倍型计数；不从HWE结果推断相位或群体结构。",
+    "project": {
+      "schema": "rhmath-scientific-project/2",
+      "jobs": [
+        {
+          "schema": "rhmath-external-job/1",
+          "engine": "scipy",
+          "operation": "scipy_hardy_weinberg",
+          "parameters": {
+            "genotypes": [
+              25,
+              50,
+              25
+            ]
+          }
+        },
+        {
+          "schema": "rhmath-external-job/1",
+          "engine": "numpy",
+          "operation": "numpy_haplotype_ld",
+          "parameters": {
+            "counts": [
+              50,
+              0,
+              0,
+              50
+            ]
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "astronomy-extinction",
+    "title": "天文：消光校正与相对通量插值",
+    "scope": "相同波段、固定消光系数的示例观测；插值不进行误差传播或物理光变建模。",
+    "project": {
+      "schema": "rhmath-scientific-project/2",
+      "jobs": [
+        {
+          "schema": "rhmath-external-job/1",
+          "engine": "numpy",
+          "operation": "numpy_magnitude_extinction",
+          "parameters": {
+            "magnitudes": [
+              10,
+              10.5,
+              11,
+              11.5
+            ],
+            "airmass": [
+              1,
+              1.1,
+              1.2,
+              1.3
+            ],
+            "extinctionPerAirmass": 0.2,
+            "referenceMagnitude": 9.8
+          }
+        },
+        {
+          "schema": "rhmath-external-job/1",
+          "engine": "scipy",
+          "operation": "scipy_pchip_resample",
+          "parameters": {
+            "x": [
+              0,
+              1,
+              2,
+              3
+            ],
+            "y": {
+              "$ref": {
+                "step": 1,
+                "path": [
+                  "relativeFlux"
+                ]
+              }
+            },
+            "query": [
+              0.5,
+              1.5,
+              2.5
+            ]
+          }
+        }
+      ]
+    }
   }
 ]

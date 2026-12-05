@@ -55,15 +55,18 @@ def audit(templates, execute, root, environment, workers=1,max_job_seconds=None,
     return {'schema':'rhmath-catalog-audit/1','passed':passed,'failed':len(rows)-passed,'total':len(rows),'catalogTotal':len(full_templates),'coverage':'full-catalog' if discipline is None and engine is None else 'selected-operations','selection':{'discipline':discipline,'engine':engine},'byDiscipline':by_discipline,'rows':rows,'workers':workers,'performance':performance,'wallSeconds':round(time.monotonic()-wall,3),'environment':environment(root,full_templates),'scope':'default-job execution and finite/schema checks, not numerical accuracy for all inputs; elapsed wall time excludes environment snapshot; per-job time includes concurrent resource contention'}
 
 
-def audit_recipes(recipes,execute,verify,recipe_id=None):
+def audit_recipes(recipes,execute,verify,recipe_id=None,workers=1,max_recipe_seconds=None):
     """Execute entire workflows, including actual reference resolution, not just individual defaults."""
     if not isinstance(recipes,list) or not recipes or len(recipes)>32:raise ValueError('invalid recipe catalog')
+    if type(workers) is not int or not 1<=workers<=4:raise ValueError('recipe workers must be 1–4')
+    if max_recipe_seconds is not None and (type(max_recipe_seconds) not in (int,float) or not math.isfinite(max_recipe_seconds) or max_recipe_seconds<=0):raise ValueError('invalid recipe time budget')
     ids=[r['id'] for r in recipes]
     if len(ids)!=len(set(ids)):raise ValueError('duplicate recipe id')
     selected=[r for r in recipes if recipe_id is None or r['id']==recipe_id]
     if not selected:raise ValueError('unknown recipe id')
-    rows=[];wall=time.monotonic()
-    for item in selected:
+    if workers>1 and any(j.get('parameters',{}).get('device')=='cuda' or isinstance(j.get('parameters',{}).get('device'),dict) for item in selected for j in item['project']['jobs'] if isinstance(j,dict)):raise ValueError('CUDA or dynamic device recipe audit requires one worker')
+    wall=time.monotonic()
+    def run(item):
         start=time.monotonic();project=item['project'];planned=len(project['jobs'])
         row={'id':item['id'],'title':item['title'],'plannedSteps':planned,'completedSteps':0}
         try:
@@ -74,6 +77,12 @@ def audit_recipes(recipes,execute,verify,recipe_id=None):
                 raise ValueError(error)
             row['status']='passed'
         except Exception as exc:row.update(status='failed',error=str(exc)[:300])
-        row['seconds']=round(time.monotonic()-start,3);rows.append(row)
+        row['seconds']=round(time.monotonic()-start,3);return row
+    if workers==1:rows=[run(item) for item in selected]
+    else:
+        with ThreadPoolExecutor(max_workers=workers) as pool:rows=list(pool.map(run,selected))
+    elapsed=sorted(r['seconds'] for r in rows)
+    slow=[r['id'] for r in rows if max_recipe_seconds is not None and r['seconds']>max_recipe_seconds]
+    performance={'budgetSeconds':max_recipe_seconds,'p50Seconds':elapsed[math.ceil(.5*len(elapsed))-1],'p95Seconds':elapsed[math.ceil(.95*len(elapsed))-1],'maxSeconds':elapsed[-1],'slowRecipes':slow,'passed':not slow if max_recipe_seconds is not None else None}
     passed=sum(r['status']=='passed' for r in rows)
-    return {'schema':'rhmath-recipe-audit/1','coverage':'all-recipes' if recipe_id is None else 'selected-recipe','catalogTotal':len(recipes),'total':len(rows),'passed':passed,'failed':len(rows)-passed,'rows':rows,'wallSeconds':round(time.monotonic()-wall,3),'scope':'executes complete example workflows and verifies result correspondence; not scientific validation for arbitrary inputs or UI performance'}
+    return {'schema':'rhmath-recipe-audit/1','coverage':'all-recipes' if recipe_id is None else 'selected-recipe','catalogTotal':len(recipes),'total':len(rows),'passed':passed,'failed':len(rows)-passed,'rows':rows,'workers':workers,'performance':performance,'wallSeconds':round(time.monotonic()-wall,3),'scope':'executes complete example workflows and verifies result correspondence; not scientific validation for arbitrary inputs or UI performance'}
