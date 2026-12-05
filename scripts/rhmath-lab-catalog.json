@@ -5574,5 +5574,140 @@
         "hopLength": 64
       }
     }
+  },
+  {
+    "title": "三维标量场等值面与三角网格",
+    "job": {
+      "schema": "rhmath-external-job/1",
+      "operation": "vtk_isosurface",
+      "engine": "vtk",
+      "parameters": {
+        "field": [
+          [
+            [
+              0,
+              1,
+              2
+            ],
+            [
+              0,
+              1,
+              2
+            ],
+            [
+              0,
+              1,
+              2
+            ]
+          ],
+          [
+            [
+              0,
+              1,
+              2
+            ],
+            [
+              0,
+              1,
+              2
+            ],
+            [
+              0,
+              1,
+              2
+            ]
+          ],
+          [
+            [
+              0,
+              1,
+              2
+            ],
+            [
+              0,
+              1,
+              2
+            ],
+            [
+              0,
+              1,
+              2
+            ]
+          ]
+        ],
+        "origin": [
+          10,
+          20,
+          30
+        ],
+        "spacing": [
+          2,
+          3,
+          4
+        ],
+        "level": 0.5
+      }
+    }
+  },
+  {
+    "title": "JAX Logistic 损失梯度与 Hessian",
+    "job": {
+      "schema": "rhmath-external-job/1",
+      "operation": "jax_logistic_derivatives",
+      "engine": "jax",
+      "parameters": {
+        "features": [
+          [
+            0
+          ],
+          [
+            1
+          ],
+          [
+            2
+          ]
+        ],
+        "labels": [
+          0,
+          0,
+          1
+        ],
+        "coefficients": [
+          0,
+          0
+        ],
+        "penalty": 0.5
+      }
+    }
+  },
+  {
+    "title": "JAX 指数衰减模型自动微分",
+    "job": {
+      "schema": "rhmath-external-job/1",
+      "operation": "jax_decay_derivatives",
+      "engine": "jax",
+      "parameters": {
+        "times": [
+          0,
+          1,
+          2
+        ],
+        "observations": [
+          3,
+          2,
+          1
+        ],
+        "weights": [
+          1,
+          2,
+          1
+        ],
+        "parameters": [
+          2,
+          0.5,
+          1
+        ]
+      }
+    }
   }
 ]
