@@ -13,7 +13,45 @@ def need(ok, message):
         raise ValueError(message)
 
 
-def run_batch(batch, execute, emit, workers=1):
+def read_checkpoint(path):
+    """Read only complete JSONL lines; an interrupted final line is discarded."""
+    rows=[]
+    with open(path,'rb') as f:
+        while True:
+            raw=f.readline(5_100_001)
+            if not raw: break
+            need(len(raw)<=5_100_000,'checkpoint line exceeds budget')
+            if not raw.endswith(b'\n'): break
+            need(len(rows)<17,'too many checkpoint rows')
+            row=json.loads(raw); need(isinstance(row,dict),'invalid checkpoint row')
+            rows.append(row)
+    return rows
+
+
+def resume_rows(rows, prepared, total, verify):
+    need(isinstance(rows,list) and len(rows)<=17 and callable(verify),'invalid checkpoint verifier or rows')
+    reused={}; good=0; failed=0; summary=False
+    for pos,row in enumerate(rows):
+        need(isinstance(row,dict) and not summary,'invalid checkpoint sequence')
+        if row.get('schema')=='rhmath-batch-summary/1':
+            need(pos==len(prepared) and row=={'schema':'rhmath-batch-summary/1','completedProjects':good,'failedProjects':failed,'totalProjects':len(prepared),'plannedJobs':total},'checkpoint summary mismatch')
+            summary=True; continue
+        need(pos<len(prepared),'checkpoint contains excess projects')
+        ident,project,digest=prepared[pos]
+        need(row.get('schema')=='rhmath-batch-project/1' and type(row.get('index')) is int and row['index']==pos+1 and row.get('id')==ident and row.get('projectSha256')==digest,'checkpoint does not match batch order or project')
+        if row.get('status')=='completed':
+            need(set(row)=={'schema','index','id','projectSha256','status','result'},'invalid completed checkpoint')
+            result=row['result']; need(isinstance(result,dict) and result.get('projectSha256')==digest and len(encode(result).encode('utf-8'))<=5_000_000,'checkpoint result digest or size mismatch')
+            report=verify(result)
+            need(report['failedStep'] is None and report['completedSteps']==report['plannedSteps']==len(project['jobs']),'checkpoint is not a completed verified project')
+            reused[pos+1]=row; good+=1
+        else:
+            need(row.get('status')=='failed','invalid checkpoint status')
+            failed+=1
+    return reused
+
+
+def run_batch(batch, execute, emit, workers=1, prior=None, verify=None):
     need(type(workers) is int and 1<=workers<=4, "workers must be an integer from 1 to 4")
     need(isinstance(batch,dict) and set(batch)=={'schema','projects'} and batch['schema']=='rhmath-scientific-batch/1', 'invalid batch schema')
     projects=batch['projects']; need(isinstance(projects,list) and 1<=len(projects)<=16, 'batch requires 1–16 projects')
@@ -24,8 +62,10 @@ def run_batch(batch, execute, emit, workers=1):
         p=entry['project']; need(isinstance(p,dict) and set(p)=={'schema','jobs'} and p['schema'] in ('rhmath-scientific-project/1','rhmath-scientific-project/2') and isinstance(p['jobs'],list) and 1<=len(p['jobs'])<=8, 'invalid project')
         total+=len(p['jobs']); text=encode(p); need(len(text.encode('utf-8'))<=1_100_000, 'project input exceeds budget'); prepared.append((ident,p,hashlib.sha256(text.encode('utf-8')).hexdigest()))
     need(total<=32 and len(encode(batch).encode('utf-8'))<=4_000_000, 'batch exceeds total input or job budget')
+    reused=resume_rows(prior,prepared,total,verify) if prior is not None else {}
     def run(entry):
         i,(ident,p,digest)=entry
+        if i in reused: return reused[i]
         row={'schema':'rhmath-batch-project/1','index':i,'id':ident,'projectSha256':digest}
         try:
             result=execute(p)
