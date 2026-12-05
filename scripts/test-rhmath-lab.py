@@ -152,6 +152,12 @@ class LabTests(unittest.TestCase):
             with post('/api/batch',{'batch':batch,'workers':2}) as response:
                 self.assertTrue(response.headers['Content-Type'].startswith('application/x-ndjson'));self.assertIn("default-src 'none'",response.headers['Content-Security-Policy']);rows=[json.loads(x) for x in response]
             self.assertEqual(rows[-1]['completedProjects'],2)
+            with post('/api/report',{'record':rows[0]['result'],'includeValues':False}) as response:
+                report=json.load(response);self.assertEqual(report['schema'],'rhmath-scientific-report/1');self.assertIn('RHMath 科研执行报告',report['html'])
+            with self.assertRaises(urllib.error.HTTPError) as e:post('/api/report',{'record':rows[0]['result'],'includeValues':False},False)
+            self.assertEqual(e.exception.code,403)
+            with opener.open(base+'/api/catalog',timeout=5) as response:
+                c=json.load(response);self.assertEqual(set(c['missingDependencies']),{x['job']['operation'] for x in c['templates']})
             for i,row in enumerate(rows[:-1]):
                 self.assertEqual(row['id'],str(i));record=row['result'];self.assertEqual(record['projectSha256'],lab.digest(lab.encode(batch['projects'][i]['project'])))
                 self.assertEqual(json.loads(record['steps'][0]['resultJson'])['result']['solution'],[['2','1']])
