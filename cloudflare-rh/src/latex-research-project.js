@@ -30,6 +30,12 @@ export function validateScientificProject(project,presets){
  need(bytes(project)<=1100000,"项目超过1.1 MB输入预算");
  return {project:JSON.parse(JSON.stringify(project)),plannedSteps:project.jobs.length,hasRefs,engines:[...new Set(project.jobs.map(j=>j.engine))]};
 }
+export function importScientificProject(raw,presets){
+ need(typeof raw==="string"&&raw.length<=1100000&&new TextEncoder().encode(raw).length<=1100000,"项目文件超过1.1 MB");
+ const value=JSON.parse(raw);
+ if(value?.schema==="rhmath-external-job/1")return validateScientificProject({schema:"rhmath-scientific-project/1",jobs:[value]},presets).project;
+ return validateScientificProject(value,presets).project;
+}
 export function appendScientificJob(project,job,presets){
  const jobs=project===null?[]:validateScientificProject(project,presets).project.jobs;
  const next=[...jobs,job],hasRefs=next.some(j=>plain(j?.parameters)&&Object.values(j.parameters).some(plain));
