@@ -1,0 +1,7 @@
+numpy
+scipy
+scikit-learn
+statsmodels
+rdkit
+biopython
+scikit-image
