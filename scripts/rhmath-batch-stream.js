@@ -24,5 +24,26 @@
    pending+=decoder.decode();need(pending.length===0&&summary!==null,"连接中断或缺少完整汇总；已接收的完整项目仍可保存");return summary;
   }finally{try{await reader.cancel()}catch{}reader.releaseLock()}
  }
- const api={consume};if(typeof module==="object"&&module.exports)module.exports=api;else root.RHMathBatchStream=api;
+ function metricPath(root,path){
+  let x=root;for(const k of path){if(typeof k==="number"){if(!Array.isArray(x)||k>=x.length)return undefined}else if(!plain(x)||!Object.hasOwn(x,k))return undefined;x=x[k]}return typeof x==="number"&&Number.isFinite(x)?x:undefined;
+ }
+ function csvCell(value){if(value===null||value===undefined)return "";if(typeof value==="number"&&Number.isFinite(value))return String(value);let s=String(value);if(/^[\s]*[=+@-]/.test(s)||/^[\t\r\n]/.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"'}
+ async function compare(batch,parts,step,path,parameters=[]){
+  need(batch?.schema==="rhmath-scientific-batch/1"&&Array.isArray(batch.projects)&&batch.projects.length>=1&&batch.projects.length<=16,"批次无效");
+  need(Number.isSafeInteger(step)&&step>=1&&step<=8&&Array.isArray(path)&&path.length>=1&&path.length<=12&&path.every(k=>Number.isSafeInteger(k)&&k>=0||typeof k==="string"&&k.length>=1&&k.length<=100&&!["__proto__","constructor","prototype"].includes(k)),"指标路径或步骤无效");
+  need(Array.isArray(parameters)&&parameters.length<=4&&new Set(parameters).size===parameters.length&&parameters.every(k=>typeof k==="string"&&k.length>0&&k.length<=100&&!["__proto__","constructor","prototype"].includes(k)),"参数列无效");
+  need(Array.isArray(parts)&&parts.length<=17,"结果行数超限");const rows=[];
+  for(const part of parts){need(part.size<=5100000,"结果行超过预算");const raw=await part.text(),record=JSON.parse(raw);if(record.schema==="rhmath-batch-summary/1")continue;
+   const p=batch.projects[rows.length];need(p&&record.schema==="rhmath-batch-project/1"&&record.index===rows.length+1&&record.id===p.id,"结果项目顺序不一致");
+   const planned=p.project.jobs[step-1],resultStep=record.result?.steps?.[step-1];let job=planned,r=null,status="not-run";
+   if(resultStep?.status==="completed"){const j=JSON.parse(resultStep.jobJson),result=JSON.parse(resultStep.resultJson);need(j.operation===planned?.operation&&j.engine===planned?.engine&&result.operation===j.operation&&result.engine===j.engine&&result.status==="completed","结果与计划不一致");job=j;r=result.result;status="missing-metric"}
+   else if(resultStep?.status==="failed"||record.status==="failed"&&!record.result)status="failed";
+   const metric=metricPath(r,path);if(metric!==undefined)status="completed";
+   const values=parameters.map(k=>{const v=job?.parameters&&Object.hasOwn(job.parameters,k)?job.parameters[k]:null;return typeof v==="string"||typeof v==="number"&&Number.isFinite(v)?v:null});rows.push({id:p.id,operation:job?.operation||"",values,metric:metric??null,status});
+  }
+  for(let i=rows.length;i<batch.projects.length;i++){const p=batch.projects[i],job=p.project.jobs[step-1];rows.push({id:p.id,operation:job?.operation||"",values:parameters.map(k=>{const v=job?.parameters&&Object.hasOwn(job.parameters,k)?job.parameters[k]:null;return typeof v==="string"||typeof v==="number"&&Number.isFinite(v)?v:null}),metric:null,status:"not-run"})}
+  const csv=[["project_id","operation",...parameters,"metric","status"],...rows.map(r=>[r.id,r.operation,...r.values,r.metric,r.status])].map(r=>r.map(csvCell).join(",")).join("\n")+"\n";
+  return {rows,csv,completed:rows.filter(r=>r.status==="completed").length};
+ }
+ const api={consume,compare};if(typeof module==="object"&&module.exports)module.exports=api;else root.RHMathBatchStream=api;
 })(globalThis);
