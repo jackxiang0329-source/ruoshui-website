@@ -4629,5 +4629,236 @@
         "thermalEnergy": 1
       }
     }
+  },
+  {
+    "title": "晶体衍射晶面间距与系统消光",
+    "job": {
+      "schema": "rhmath-external-job/1",
+      "operation": "gemmi_reflections",
+      "engine": "gemmi",
+      "parameters": {
+        "cell": [
+          5,
+          5,
+          5,
+          90,
+          90,
+          90
+        ],
+        "spaceGroup": "I m -3 m",
+        "hkl": [
+          [
+            1,
+            0,
+            0
+          ],
+          [
+            1,
+            1,
+            0
+          ]
+        ]
+      }
+    }
+  },
+  {
+    "title": "CIF 晶体结构与不对称单元",
+    "job": {
+      "schema": "rhmath-external-job/1",
+      "operation": "gemmi_cif_structure",
+      "engine": "gemmi",
+      "parameters": {
+        "cif": "data_test\n_cell_length_a 5\n_cell_length_b 5\n_cell_length_c 5\n_cell_angle_alpha 90\n_cell_angle_beta 90\n_cell_angle_gamma 90\n_space_group_name_H-M_alt 'P 1'\nloop_\n_atom_site_label\n_atom_site_type_symbol\n_atom_site_fract_x\n_atom_site_fract_y\n_atom_site_fract_z\n_atom_site_occupancy\nC1 C 0 0 0 1\nO1 O 0.5 0.5 0.5 1\n"
+      }
+    }
+  },
+  {
+    "title": "气候经纬网格面积加权时间序列",
+    "job": {
+      "schema": "rhmath-external-job/1",
+      "operation": "xarray_area_series",
+      "engine": "xarray",
+      "parameters": {
+        "values": [
+          [
+            [
+              1,
+              1
+            ],
+            [
+              3,
+              3
+            ]
+          ],
+          [
+            [
+              2,
+              2
+            ],
+            [
+              4,
+              -999
+            ]
+          ]
+        ],
+        "latitudes": [
+          0,
+          60
+        ],
+        "longitudes": [
+          0,
+          10
+        ],
+        "missing": -999
+      }
+    }
+  },
+  {
+    "title": "气候月平均与距平分析",
+    "job": {
+      "schema": "rhmath-external-job/1",
+      "operation": "xarray_month_anomaly",
+      "engine": "xarray",
+      "parameters": {
+        "values": [
+          [
+            1,
+            2
+          ],
+          [
+            3,
+            4
+          ],
+          [
+            5,
+            6
+          ],
+          [
+            7,
+            8
+          ]
+        ],
+        "months": [
+          1,
+          2,
+          1,
+          2
+        ]
+      }
+    }
+  },
+  {
+    "title": "GIS 多边形空间叠加与交并比",
+    "job": {
+      "schema": "rhmath-external-job/1",
+      "operation": "shapely_polygon_overlay",
+      "engine": "shapely",
+      "parameters": {
+        "polygonA": [
+          [
+            0,
+            0
+          ],
+          [
+            2,
+            0
+          ],
+          [
+            2,
+            2
+          ],
+          [
+            0,
+            2
+          ]
+        ],
+        "polygonB": [
+          [
+            1,
+            1
+          ],
+          [
+            3,
+            1
+          ],
+          [
+            3,
+            3
+          ],
+          [
+            1,
+            3
+          ]
+        ]
+      }
+    }
+  },
+  {
+    "title": "GIS 多边形栅格化掩膜",
+    "job": {
+      "schema": "rhmath-external-job/1",
+      "operation": "rasterio_polygon_mask",
+      "engine": "rasterio",
+      "parameters": {
+        "polygon": [
+          [
+            0,
+            0
+          ],
+          [
+            1,
+            0
+          ],
+          [
+            1,
+            2
+          ],
+          [
+            0,
+            2
+          ]
+        ],
+        "bounds": [
+          0,
+          0,
+          2,
+          2
+        ],
+        "rows": 2,
+        "columns": 2
+      }
+    }
+  },
+  {
+    "title": "EEG 诱发响应基线校正、平均与标准误",
+    "job": {
+      "schema": "rhmath-external-job/1",
+      "operation": "mne_evoked_average",
+      "engine": "mne",
+      "parameters": {
+        "epochs": [
+          [
+            [
+              1,
+              3,
+              5
+            ]
+          ],
+          [
+            [
+              2,
+              4,
+              8
+            ]
+          ]
+        ],
+        "sampleRate": 2,
+        "startTime": -0.5,
+        "baseline": [
+          -0.5,
+          0
+        ]
+      }
+    }
   }
 ]
