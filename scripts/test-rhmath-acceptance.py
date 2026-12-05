@@ -4,9 +4,9 @@ s=importlib.util.spec_from_file_location('acceptance',P);m=importlib.util.module
 class Tests(unittest.TestCase):
     def test_process_evidence_and_failure(self):
         with tempfile.TemporaryDirectory() as d:
-            p=pathlib.Path(d);cmd=[sys.executable,'-c','print("{\\"ok\\": true}")']
+            p=pathlib.Path(d);cmd=[sys.executable,'-c','import json,sys;print("warning",file=sys.stderr);print(json.dumps({"ok":True}))']
             r=m.run_stage(p,p,'good',cmd,5,lambda x:m.need(x['ok'],'invalid'))
-            self.assertEqual(r['status'],'passed')
+            self.assertEqual(r['status'],'passed');self.assertEqual((p/r['stderrLog']).read_text().strip(),'warning')
             r=m.run_stage(p,p,'bad',[sys.executable,'-c','raise SystemExit(7)'],5)
             self.assertEqual(r['status'],'failed');self.assertEqual(r['exitCode'],7)
             r=m.run_stage(p,p,'missing',[str(p/'missing')],5)

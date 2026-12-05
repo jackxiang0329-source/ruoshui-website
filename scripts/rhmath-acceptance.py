@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import signal
 import sys
 import time
 
@@ -24,7 +25,8 @@ def evidence(kind,r,operations,recipes):
         need(r.get('schema')=='rhmath-release-static/1' and r.get('status')=='passed' and r.get('operations')==len(operations) and r.get('recipes')==len(recipes),'static catalog gate failed')
     elif kind=='doctor':
         need(r.get('schema')=='rhmath-engine-health/1' and r.get('operations')==len(operations) and r.get('unavailableOperations')==0,'engine health gate failed')
-        need(all(x.get('probe',{}).get('imported') is True for x in r['engines'] if x['operations']>0 or x['engine'] in ('numpy','shapely','h5py','tifffile')),'required engine imports not verified')
+        required=[x for x in r['engines'] if x['operations']>0 or x['engine'] in ('numpy','shapely','h5py','tifffile')]
+        need(all(x.get('probe',{}).get('imported') is True and x['state']=='installed' for x in required),'required engine imports or pinned versions not verified')
     elif kind=='catalog':
         rows=r.get('rows',[])
         need(r.get('schema')=='rhmath-catalog-audit/1' and r.get('coverage')=='full-catalog' and r.get('total')==r.get('catalogTotal')==r.get('passed')==len(operations) and r.get('failed')==0 and r.get('performance',{}).get('passed') is True,'full scientific catalog or performance gate failed')
@@ -43,12 +45,22 @@ def evidence(kind,r,operations,recipes):
     else:raise ValueError('unknown evidence kind')
 
 def run_stage(root,out,name,command,timeout,check=None):
-    log=out/(name+'.log');start=time.monotonic()
-    row={'name':name,'command':list(command),'log':log.name}
+    log=out/(name+'.log');err=out/(name+'.stderr.log');start=time.monotonic()
+    row={'name':name,'command':list(command),'log':log.name,'stderrLog':err.name}
     env=dict(os.environ,OPENBLAS_NUM_THREADS='1',OMP_NUM_THREADS='1',MKL_NUM_THREADS='1',NUMEXPR_NUM_THREADS='1')
     try:
-        with log.open('wb') as stream:
-            p=subprocess.run(command,cwd=root,env=env,stdin=subprocess.DEVNULL,stdout=stream,stderr=subprocess.STDOUT,timeout=timeout,check=False)
+        with log.open('wb') as stream,err.open('wb') as errors:
+            p=subprocess.Popen(command,cwd=root,env=env,stdin=subprocess.DEVNULL,stdout=stream,stderr=errors,start_new_session=(os.name=='posix'))
+            try:
+                p.wait(timeout=timeout)
+            except BaseException:
+                # On POSIX, reap the entire dedicated test process group, including scientific children.
+                if os.name=='posix':
+                    try:os.killpg(p.pid,signal.SIGKILL)
+                    except ProcessLookupError:pass
+                elif p.poll() is None:p.kill()
+                p.wait()
+                raise
         row['exitCode']=p.returncode
         if p.returncode!=0:raise ValueError('nonzero exit code; inspect stage log')
         if check is not None:check(read_json(log))
