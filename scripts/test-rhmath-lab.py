@@ -62,6 +62,12 @@ class LabTests(unittest.TestCase):
             with self.assertRaises(ValueError):lab.plan_project({'schema':'rhmath-scientific-project/1','jobs':p['jobs']})
         with self.assertRaisesRegex(ValueError,'mismatched'):
             lab.validate_engine_result(j,{'schema':'rhmath-external-result/1','status':'completed','engine':'wrong'})
+    def test_strict_input_preflight(self):
+        j=EXAMPLES[0]['job'];p={'schema':'rhmath-scientific-project/1','jobs':[j]}
+        self.assertEqual(lab.validate_project_input(p),p)
+        for invalid in (dict(j,operation='bad'),dict(j,parameters={**j['parameters'],'rhs':[None]}),dict(j,parameters={**j['parameters'],'rhs':[0]*8193})):
+            with self.assertRaises(ValueError):lab.validate_project_input({'schema':'rhmath-scientific-project/1','jobs':[j,invalid]})
+        with self.assertRaises(ValueError):lab.one(dict(j,parameters={**j['parameters'],'rhs':[True,False]}))
     def test_cancel_keeps_previous_result(self):
         from unittest.mock import patch
         j=EXAMPLES[0]['job'];s=lab.load('rhmath-project-control').Session('a'*32)

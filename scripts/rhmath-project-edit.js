@@ -4,12 +4,19 @@ function createProjectEdit(){
  const plain=v=>v!==null&&typeof v==="object"&&!Array.isArray(v),need=(v,m)=>{if(!v)throw Error(m)},clone=v=>JSON.parse(JSON.stringify(v));
  const keys=(v,k)=>plain(v)&&Object.keys(v).length===k.length&&k.every(x=>Object.hasOwn(v,x));
  const safe=k=>typeof k==="string"&&k.length>0&&k.length<=100&&!["__proto__","constructor","prototype"].includes(k);
+ function validateValue(v,depth=0){
+  need(depth<=8,"参数嵌套过深");
+  if(typeof v==="number"&&Number.isFinite(v)&&Math.abs(v)<=1e30)return;
+  if(typeof v==="string"&&v.length<=100000)return;
+  if(Array.isArray(v)&&v.length<=8192){for(const x of v)validateValue(x,depth+1);return}
+  throw Error("参数必须为有界实数、字符串或数组");
+ }
  function inspect(jobs){
   need(Array.isArray(jobs)&&jobs.length<=8,"项目最多8项任务");const edges=[];
   for(const [i,j] of jobs.entries()){
    need(keys(j,["schema","engine","operation","parameters"])&&j.schema==="rhmath-external-job/1"&&typeof j.engine==="string"&&typeof j.operation==="string"&&plain(j.parameters),"任务结构无效");
    for(const [key,v] of Object.entries(j.parameters)){
-    if(!plain(v))continue;
+    if(!plain(v)){validateValue(v);continue}
     need(safe(key)&&keys(v,["$ref"])&&keys(v.$ref,["step","path"]),"引用结构无效");
     const {step,path}=v.$ref;
     need(Number.isSafeInteger(step)&&step>=1&&step<=i&&Array.isArray(path)&&path.length>=1&&path.length<=12&&path.every(k=>Number.isSafeInteger(k)&&k>=0||safe(k)),"引用必须指向前序任务");
@@ -46,6 +53,6 @@ function createProjectEdit(){
   const out=clone(jobs);out[index]=clone(job);inspect(out);return out;
  }
  function manifest(jobs){const edges=inspect(jobs);need(jobs.length>0,"项目不能为空");return {schema:edges.length?"rhmath-scientific-project/2":"rhmath-scientific-project/1",jobs:clone(jobs)}}
- return Object.freeze({inspect,move,remove,replace,manifest});
+ return Object.freeze({inspect,move,remove,replace,manifest,validateValue});
 }
 Object.defineProperty(globalThis,"RHMathProjectEdit",{value:createProjectEdit(),writable:false,configurable:false});

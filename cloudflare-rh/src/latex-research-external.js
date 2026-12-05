@@ -8,8 +8,8 @@ export function createExternalJob(task){
  if(!spec||job.engine!==spec.job.engine)throw Error("未登记的外部引擎或操作。");
  const fields=Object.keys(spec.job.parameters);
  if(Object.keys(job.parameters).length!==fields.length||fields.some(k=>!Object.hasOwn(job.parameters,k)))throw Error("外部引擎参数字段不匹配。");
- const visit=(v,depth=0)=>{if(depth>8)throw Error("参数嵌套过深。");if(typeof v==="number"&&Number.isFinite(v)&&Math.abs(v)<=1e30)return;if(typeof v==="string"&&v.length<=100000)return;if(Array.isArray(v)&&v.length<=4096){for(const x of v)visit(x,depth+1);return}throw Error("外部任务仅接受登记的数值、字符串和数组参数。")};
- if(JSON.stringify(job).length>1_100_000)throw Error("外部任务超出输入预算。");for(const v of Object.values(job.parameters))visit(v);
+ const visit=(v,depth=0)=>{if(depth>8)throw Error("参数嵌套过深。");if(typeof v==="number"&&Number.isFinite(v)&&Math.abs(v)<=1e30)return;if(typeof v==="string"&&v.length<=100000)return;if(Array.isArray(v)&&v.length<=8192){for(const x of v)visit(x,depth+1);return}throw Error("外部任务仅接受登记的数值、字符串和数组参数。")};
+ for(const v of Object.values(job.parameters))visit(v);if(new TextEncoder().encode(JSON.stringify(job)).length>1_100_000)throw Error("外部任务超出 UTF-8 输入预算。");
  return {kind:"external-job-manifest",status:"awaiting-external-execution",engine:job.engine,operation:job.operation,manifest:JSON.parse(JSON.stringify(job)),scope:"仅生成待执行任务，不在浏览器调用 Python，也不自动上传数据。导出 JSON 后由 scripts/rhmath-lab.py 在已安装对应依赖的本机环境执行。Python 端将重新验证参数及预算。"};
 }
 

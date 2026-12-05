@@ -22,3 +22,8 @@ test('edit same operation and preserve independent graph and project schema',()=
  assert.equal(q[2].parameters.x.$ref.step,2);assert.equal(q[3].parameters.x.$ref.step,3);assert.equal(p[2].parameters.x.$ref.step,1);
  assert.equal(a.manifest(q).schema,'rhmath-scientific-project/2');assert.equal(a.manifest([job('a',1)]).schema,'rhmath-scientific-project/1');
 });
+
+test('literal input bounds align with scientific project planner',()=>{
+ a.validateValue(Array(8192).fill(0));for(const value of [true,null,Infinity,[{}],Array(8193).fill(0),1e31,"😀".repeat(50001)])assert.throws(()=>a.validateValue(value));
+ assert.throws(()=>a.inspect([job('a',[{}])]));
+});
