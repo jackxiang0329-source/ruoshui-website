@@ -31,7 +31,8 @@ def inspect(root,templates,check_imports=False,gpu=False):
     for item in templates:
         j=item['job']; counts[j['engine']]=counts.get(j['engine'],0)+1
     rows=[]
-    for name in sorted(set(counts)|{'numpy','h5py','tifffile'}):
+    secondary={'shapely'} if any(item['job'].get('operation')=='rasterio_polygon_mask' for item in templates) else set()
+    for name in sorted(set(counts)|{'numpy','h5py','tifffile'}|secondary):
         try:v=metadata.version(name)
         except metadata.PackageNotFoundError:v=None
         expected=pins.get(name)
