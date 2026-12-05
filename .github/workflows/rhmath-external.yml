@@ -22,6 +22,8 @@ on:
       - 'scripts/test-rhmath-figures.mjs'
       - 'scripts/rhmath-bibliography.js'
       - 'scripts/test-rhmath-bibliography.mjs'
+      - 'scripts/rhmath-literature.py'
+      - 'scripts/test-rhmath-literature.py'
       - 'scripts/rhmath-replay.py'
       - 'scripts/test-rhmath-replay.py'
       - 'scripts/rhmath-science-file.py'
@@ -68,6 +70,7 @@ jobs:
       - run: python scripts/test-rhmath-science-file.py
       - run: python scripts/test-rhmath-batch.py
       - run: python scripts/test-rhmath-replay.py
+      - run: python scripts/test-rhmath-literature.py
       - uses: actions/setup-node@v4
         with:
           node-version: '22'

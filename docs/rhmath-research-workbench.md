@@ -331,3 +331,8 @@ python scripts/rhmath-science-file.py experiment.h5 /group/dataset --array-only 
 RIS和CSL JSON可直接导入、双向导出、按DOI及规范化题名审计重复，并填入可选本机资料库。转换保留六类基本题录字段（题名、作者、年份、DOI、期刊、URL），不保存原始条目类型、复杂作者结构、卷期页码等扩展字段；不联网核实文献。
 
 复现实验读取已完成的项目结果，先验证项目和逐步指纹，重新执行原始任务（含前序引用），按 `|a-b| <= atol+rtol*max(|a|,|b|)` 比较所有数值结果字段，非数值按类型及内容精确比较，列出最多30个差异路径/步骤，单独报告执行环境指纹变化。默认绝对容差1e-10、相对容差1e-8；用户可在本机网页调整。CLI `python scripts/rhmath-lab.py --replay < result.json > replay.json` 使用默认容差，差异或失败退出非零。报告包含新结果。算法的符号表达式、向量基、随机模型或顺序可能有等价但不同输出；数值重放不是独立科学验证、来源签名或统计等效性证明。保留本机同源与令牌保护，不提供云端自动重放。
+
+
+## 2.8.0 联网学术题录检索
+
+默认离线；只有显式执行 `python scripts/rhmath-lab.py --serve 8765 --literature` 才显示联网检索。每次检索须明确同意，仅发送本次检索词给 Crossref REST API 或 Europe PMC REST API，最多25条首屏题录，显示来源、时间、数据库报告总量及去重数；可导出完整检索记录，转入RIS/CSL与本机资料库。不抓取全文、不自动发送实验数据、不验证撤稿、不当作系统综述。固定HTTPS域名、拒绝重定向、不使用代理环境、限制响应及子进程25秒、复用同源令牌与并发限制。外部服务失效会明确报错；不返回伪造文献。接口参考 https://api.crossref.org/swagger-ui/index.html 和 https://europepmc.org/RestfulWebService 。
