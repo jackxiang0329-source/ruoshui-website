@@ -32,7 +32,7 @@ class LabTests(unittest.TestCase):
         c=lab.catalog(); self.assertGreaterEqual(len(c['templates']),63)
         self.assertEqual(len(c['templates']),len({x['job']['operation'] for x in c['templates']}))
         a=lab.load('rhmath-external-runner').OPERATIONS; b=lab.load('rhmath-professional').EXTRA; d=lab.load('rhmath-domains').OPS
-        expected={**a,**b,**d,**lab.load('rhmath-frontier').OPS,**lab.load('rhmath-advanced-science').OPS,**lab.load('rhmath-research-methods').OPS}; self.assertEqual(set(expected),{x['job']['operation'] for x in c['templates']})
+        expected={**a,**b,**d,**lab.load('rhmath-frontier').OPS,**lab.load('rhmath-advanced-science').OPS,**lab.load('rhmath-research-methods').OPS,**lab.load('rhmath-accelerated').OPS}; self.assertEqual(set(expected),{x['job']['operation'] for x in c['templates']})
         for x in c['templates']:
             j=x['job']; self.assertEqual((j['engine'],set(j['parameters'])),expected[j['operation']])
         j=EXAMPLES[0]['job']; r=lab.project({'schema':'rhmath-scientific-project/1','jobs':[j,dict(j,operation='bad'),j]})
