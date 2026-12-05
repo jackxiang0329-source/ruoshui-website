@@ -336,3 +336,8 @@ RIS和CSL JSON可直接导入、双向导出、按DOI及规范化题名审计重
 ## 2.8.0 联网学术题录检索
 
 默认离线；只有显式执行 `python scripts/rhmath-lab.py --serve 8765 --literature` 才显示联网检索。每次检索须明确同意，仅发送本次检索词给 Crossref REST API 或 Europe PMC REST API，最多25条首屏题录，显示来源、时间、数据库报告总量及去重数；可导出完整检索记录，转入RIS/CSL与本机资料库。不抓取全文、不自动发送实验数据、不验证撤稿、不当作系统综述。固定HTTPS域名、拒绝重定向、不使用代理环境、限制响应及子进程25秒、复用同源令牌与并发限制。外部服务失效会明确报错；不返回伪造文献。接口参考 https://api.crossref.org/swagger-ui/index.html 和 https://europepmc.org/RestfulWebService 。
+
+
+### 本机与 Slurm 科研批处理任务包
+
+`python scripts/rhmath-hpc.py prepare batch.json bundle --wall-minutes 60 --memory-mib 4096` 生成新目录（不覆盖现有文件），包含原始批次JSON、计算源文件指纹、依赖版本与固定的单CPU Slurm脚本。将任务包和相同代码版本移至科研服务器并安装依赖后，执行 `python scripts/rhmath-hpc.py check bundle`，检查原始任务、登记算法、源码一致性、必需依赖与版本差异；`python scripts/rhmath-hpc.py run bundle --strict-env` 可在本机或计算节点执行，严格模式拒绝版本差异。或进入任务包目录执行 `sbatch submit.slurm /absolute/path/to/checkout`。结果写入新的 `results.jsonl`，不覆盖已有结果。Slurm脚本不自动提交或获取服务器凭据，默认不要求版本完全一致（执行前自行check）。该机制沿用已有32任务上限和单线程子进程，不是并行MPI/GPU调度；集群账号、配额、环境、调度器及专业计算库须由使用者配置。
