@@ -1862,5 +1862,416 @@
         }
       ]
     }
+  },
+  {
+    "id": "morphology-chain",
+    "title": "影像科学：开运算与后续膨胀",
+    "scope": "示例二值影像，先开运算再膨胀；不等同于真实物体识别或临床诊断。",
+    "project": {
+      "schema": "rhmath-scientific-project/2",
+      "jobs": [
+        {
+          "schema": "rhmath-external-job/1",
+          "engine": "scipy",
+          "operation": "scipy_image_morphology",
+          "parameters": {
+            "mask": [
+              [
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              [
+                0,
+                0,
+                1,
+                0,
+                0
+              ],
+              [
+                0,
+                1,
+                1,
+                1,
+                0
+              ],
+              [
+                0,
+                0,
+                1,
+                0,
+                0
+              ],
+              [
+                0,
+                0,
+                0,
+                0,
+                0
+              ]
+            ],
+            "radius": 1,
+            "method": "opening"
+          }
+        },
+        {
+          "schema": "rhmath-external-job/1",
+          "engine": "scipy",
+          "operation": "scipy_image_morphology",
+          "parameters": {
+            "mask": {
+              "$ref": {
+                "step": 1,
+                "path": [
+                  "mask"
+                ]
+              }
+            },
+            "radius": 1,
+            "method": "dilation"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "spatial-profile",
+    "title": "空间科学：IDW剖面与局部数值微分",
+    "scope": "等间距示例剖面，IDW后估计空间变化率；不提供空间插值或微分的不确定性。",
+    "project": {
+      "schema": "rhmath-scientific-project/2",
+      "jobs": [
+        {
+          "schema": "rhmath-external-job/1",
+          "engine": "scipy",
+          "operation": "scipy_idw_interpolation",
+          "parameters": {
+            "points": [
+              [
+                0,
+                0
+              ],
+              [
+                2,
+                0
+              ],
+              [
+                4,
+                0
+              ],
+              [
+                6,
+                0
+              ]
+            ],
+            "values": [
+              0,
+              2,
+              4,
+              6
+            ],
+            "query": [
+              [
+                0,
+                0
+              ],
+              [
+                1,
+                0
+              ],
+              [
+                2,
+                0
+              ],
+              [
+                3,
+                0
+              ],
+              [
+                4,
+                0
+              ],
+              [
+                5,
+                0
+              ],
+              [
+                6,
+                0
+              ]
+            ],
+            "neighbors": 2,
+            "power": 2
+          }
+        },
+        {
+          "schema": "rhmath-external-job/1",
+          "engine": "scipy",
+          "operation": "scipy_savgol",
+          "parameters": {
+            "samples": {
+              "$ref": {
+                "step": 1,
+                "path": [
+                  "values"
+                ]
+              }
+            },
+            "window": 5,
+            "order": 2,
+            "derivative": 1,
+            "spacing": 1
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "enzyme-range",
+    "title": "生化：酶动力学浓度范围敏感性",
+    "scope": "由理想动力学生成的示例数据，比较两个浓度范围的拟合，不构成实验验证。",
+    "project": {
+      "schema": "rhmath-scientific-project/2",
+      "jobs": [
+        {
+          "schema": "rhmath-external-job/1",
+          "engine": "scipy",
+          "operation": "scipy_michaelis_menten",
+          "parameters": {
+            "substrate": [
+              1,
+              2,
+              3,
+              4,
+              8
+            ],
+            "velocity": [
+              2,
+              3,
+              3.6,
+              4,
+              4.8
+            ]
+          }
+        },
+        {
+          "schema": "rhmath-external-job/1",
+          "engine": "scipy",
+          "operation": "scipy_michaelis_menten",
+          "parameters": {
+            "substrate": [
+              1,
+              2,
+              3,
+              4,
+              8,
+              10
+            ],
+            "velocity": [
+              2,
+              3,
+              3.6,
+              4,
+              4.8,
+              5
+            ]
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "lqr-cost",
+    "title": "控制：LQR状态权重敏感性",
+    "scope": "离散标量系统，比较状态权重改变后的反馈增益；不含执行器约束或实际控制安全验证。",
+    "project": {
+      "schema": "rhmath-scientific-project/2",
+      "jobs": [
+        {
+          "schema": "rhmath-external-job/1",
+          "engine": "scipy",
+          "operation": "scipy_discrete_lqr",
+          "parameters": {
+            "A": [
+              [
+                1
+              ]
+            ],
+            "B": [
+              [
+                1
+              ]
+            ],
+            "Q": [
+              [
+                1
+              ]
+            ],
+            "R": [
+              [
+                1
+              ]
+            ]
+          }
+        },
+        {
+          "schema": "rhmath-external-job/1",
+          "engine": "scipy",
+          "operation": "scipy_discrete_lqr",
+          "parameters": {
+            "A": [
+              [
+                1
+              ]
+            ],
+            "B": [
+              [
+                1
+              ]
+            ],
+            "Q": [
+              [
+                4
+              ]
+            ],
+            "R": [
+              [
+                1
+              ]
+            ]
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "gc-scale",
+    "title": "基因组：GC窗口尺度敏感性",
+    "scope": "同一示例DNA使用两种窗口宽度，N不计入分母；不做基因注释或组间推断。",
+    "project": {
+      "schema": "rhmath-scientific-project/2",
+      "jobs": [
+        {
+          "schema": "rhmath-external-job/1",
+          "engine": "numpy",
+          "operation": "numpy_gc_windows",
+          "parameters": {
+            "sequence": "ACGTACGCGCGTATATNNACGT",
+            "window": 4,
+            "stride": 2
+          }
+        },
+        {
+          "schema": "rhmath-external-job/1",
+          "engine": "numpy",
+          "operation": "numpy_gc_windows",
+          "parameters": {
+            "sequence": "ACGTACGCGCGTATATNNACGT",
+            "window": 8,
+            "stride": 2
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "posterior-concentration",
+    "title": "贝叶斯与计量：后验平均份额集中度",
+    "scope": "先计算Dirichlet后验均值，再计算其HHI；后验均值的HHI不等于HHI后验期望。",
+    "project": {
+      "schema": "rhmath-scientific-project/2",
+      "jobs": [
+        {
+          "schema": "rhmath-external-job/1",
+          "engine": "scipy",
+          "operation": "scipy_dirichlet_marginals",
+          "parameters": {
+            "counts": [
+              20,
+              30,
+              50
+            ],
+            "prior": [
+              1,
+              1,
+              1
+            ],
+            "confidence": 0.95
+          }
+        },
+        {
+          "schema": "rhmath-external-job/1",
+          "engine": "numpy",
+          "operation": "numpy_hhi_concentration",
+          "parameters": {
+            "weights": {
+              "$ref": {
+                "step": 1,
+                "path": [
+                  "means"
+                ]
+              }
+            }
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "diffusion-gradient",
+    "title": "物理：扩散模态与空间梯度近似",
+    "scope": "零边界解析扩散模态，在指定时刻等距采样并估计空间梯度；边缘差异不视作精确导数。",
+    "project": {
+      "schema": "rhmath-scientific-project/2",
+      "jobs": [
+        {
+          "schema": "rhmath-external-job/1",
+          "engine": "numpy",
+          "operation": "numpy_diffusion_modes",
+          "parameters": {
+            "length": 1,
+            "diffusivity": 0.1,
+            "coefficients": [
+              2
+            ],
+            "positions": [
+              0,
+              0.16666666666666666,
+              0.3333333333333333,
+              0.5,
+              0.6666666666666666,
+              0.8333333333333334,
+              1
+            ],
+            "times": [
+              0,
+              1
+            ]
+          }
+        },
+        {
+          "schema": "rhmath-external-job/1",
+          "engine": "scipy",
+          "operation": "scipy_savgol",
+          "parameters": {
+            "samples": {
+              "$ref": {
+                "step": 1,
+                "path": [
+                  "values",
+                  1
+                ]
+              }
+            },
+            "window": 5,
+            "order": 2,
+            "derivative": 1,
+            "spacing": 0.16666666666666666
+          }
+        }
+      ]
+    }
   }
 ]
