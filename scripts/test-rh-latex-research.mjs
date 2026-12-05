@@ -165,8 +165,12 @@ test('专业引擎白名单任务协议及流水线待执行门禁',()=>{
  const r=executeResearchWorkerMessage({id:2,task:{op:'research_pipeline',tasks:[{op:'external_engine_job',job:EXTERNAL_ENGINE_PRESETS[0].job},{op:'unit_conversion',value:1,from:'atm',to:'kPa'}]}});assert.equal(r.ok,true);assert.equal(r.result.failedStep,1);assert.equal(r.result.completedSteps,0);assert.equal(r.result.steps[0].status,'awaiting-external-execution');
 });
 
-test('57个外部模板与跨语言结果完整性检查',async()=>{
- assert.equal(EXTERNAL_ENGINE_PRESETS.length,57);
+test('外部模板与本机目录逐项一致及跨语言结果完整性检查',async()=>{
+ const {readFile}=await import('node:fs/promises');
+ const local=JSON.parse(await readFile(new URL('./rhmath-lab-catalog.json',import.meta.url),'utf8'));
+ assert.ok(EXTERNAL_ENGINE_PRESETS.length>=63);
+ assert.equal(new Set(local.map(x=>x.job.operation)).size,local.length);
+ assert.deepEqual(EXTERNAL_ENGINE_PRESETS,local);
  for(const p of EXTERNAL_ENGINE_PRESETS)assert.equal(createExternalJob({op:'external_engine_job',job:p.job}).status,'awaiting-external-execution');
  const digest=async s=>createHash('sha256').update(s).digest('hex'),job=EXTERNAL_ENGINE_PRESETS.find(p=>p.job.operation==='sympy_exact_system').job;
  const result={schema:'rhmath-external-result/1',status:'completed',engine:job.engine,operation:job.operation,engineVersion:'1.14.0',pythonVersion:'3.13.0',result:{solution:[['2','1']],scope:'fixture'}},jobJson=JSON.stringify(job),resultJson=JSON.stringify(result);
