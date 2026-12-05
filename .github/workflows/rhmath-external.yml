@@ -39,6 +39,8 @@ on:
       - 'scripts/rhmath-exchange.js'
       - 'scripts/rhmath-mesh-view.js'
       - 'scripts/test-rhmath-mesh-view.mjs'
+      - 'scripts/rhmath-comprehensive.py'
+      - 'scripts/test-rhmath-comprehensive.py'
       - 'scripts/rhmath-coupled.py'
       - 'scripts/test-rhmath-coupled.py'
       - 'scripts/rhmath-figures.js'
@@ -131,7 +133,7 @@ jobs:
         run: |
           mkdir -p rhmath-test-logs
           failed=0
-          for suite in external lab domains frontier workspace advanced-science research-methods accelerated multiphysics specialist trajectory array-slice audit project-control warm visual-models coupled science-file batch batch-http doctor replay literature hpc; do
+          for suite in external lab domains frontier workspace advanced-science research-methods accelerated multiphysics specialist trajectory array-slice audit project-control warm visual-models coupled comprehensive science-file batch batch-http doctor replay literature hpc; do
             if python "scripts/test-rhmath-${suite}.py" > "rhmath-test-logs/${suite}.txt" 2>&1; then
               printf 'PASS %s\n' "$suite"
             else

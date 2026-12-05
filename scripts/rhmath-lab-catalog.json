@@ -6351,5 +6351,333 @@
         ]
       }
     }
+  },
+  {
+    "title": "控制工程：线性 Kalman 状态估计",
+    "job": {
+      "schema": "rhmath-external-job/1",
+      "engine": "numpy",
+      "operation": "numpy_kalman_1d",
+      "parameters": {
+        "observations": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "initial": [
+          0,
+          1
+        ],
+        "covariance": [
+          [
+            1,
+            0
+          ],
+          [
+            0,
+            1
+          ]
+        ],
+        "dt": 1,
+        "processVariance": 0.01,
+        "measurementVariance": 0.1
+      }
+    }
+  },
+  {
+    "title": "分析化学：一元弱酸强碱滴定",
+    "job": {
+      "schema": "rhmath-external-job/1",
+      "engine": "scipy",
+      "operation": "scipy_acid_titration",
+      "parameters": {
+        "acidMolarity": 0.1,
+        "acidVolumeL": 0.025,
+        "baseMolarity": 0.1,
+        "baseVolumesL": [
+          0,
+          0.0125,
+          0.025,
+          0.03
+        ],
+        "pKa": 4.76
+      }
+    }
+  },
+  {
+    "title": "微生物组：中心对数比变换",
+    "job": {
+      "schema": "rhmath-external-job/1",
+      "engine": "numpy",
+      "operation": "numpy_compositional_clr",
+      "parameters": {
+        "counts": [
+          [
+            1,
+            2,
+            4
+          ],
+          [
+            2,
+            4,
+            8
+          ],
+          [
+            0,
+            1,
+            2
+          ]
+        ],
+        "pseudocount": 0.5
+      }
+    }
+  },
+  {
+    "title": "群体遗传：两群体杂合度分化",
+    "job": {
+      "schema": "rhmath-external-job/1",
+      "engine": "numpy",
+      "operation": "numpy_heterozygosity_fst",
+      "parameters": {
+        "alleleFrequencies": [
+          [
+            0.2,
+            0.4,
+            0.5
+          ],
+          [
+            0.8,
+            0.6,
+            0.5
+          ]
+        ],
+        "weights": [
+          1,
+          1
+        ]
+      }
+    }
+  },
+  {
+    "title": "结构工程：均布载荷悬臂梁",
+    "job": {
+      "schema": "rhmath-external-job/1",
+      "engine": "numpy",
+      "operation": "numpy_cantilever_beam",
+      "parameters": {
+        "length": 2,
+        "young": 200000000000,
+        "inertia": 0.000001,
+        "loadPerLength": 1000,
+        "positions": [
+          0,
+          1,
+          2
+        ]
+      }
+    }
+  },
+  {
+    "title": "水文气候：Gumbel 极值重现水平",
+    "job": {
+      "schema": "rhmath-external-job/1",
+      "engine": "scipy",
+      "operation": "scipy_gumbel_return",
+      "parameters": {
+        "maxima": [
+          10,
+          12,
+          11,
+          14,
+          13,
+          16,
+          18,
+          12,
+          15,
+          17
+        ],
+        "periods": [
+          2,
+          10,
+          100
+        ]
+      }
+    }
+  },
+  {
+    "title": "环境气候：Mann–Kendall 与 Sen 趋势",
+    "job": {
+      "schema": "rhmath-external-job/1",
+      "engine": "scipy",
+      "operation": "scipy_mann_kendall",
+      "parameters": {
+        "times": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5
+        ],
+        "values": [
+          1,
+          3,
+          5,
+          7,
+          9,
+          11
+        ]
+      }
+    }
+  },
+  {
+    "title": "计量经济：平衡面板双向固定效应",
+    "job": {
+      "schema": "rhmath-external-job/1",
+      "engine": "numpy",
+      "operation": "numpy_panel_fixed_effects",
+      "parameters": {
+        "outcomes": [
+          [
+            3,
+            5,
+            4
+          ],
+          [
+            5,
+            9,
+            6
+          ],
+          [
+            6,
+            7,
+            10
+          ]
+        ],
+        "predictor": [
+          [
+            1,
+            2,
+            1
+          ],
+          [
+            2,
+            4,
+            2
+          ],
+          [
+            3,
+            3,
+            4
+          ]
+        ]
+      }
+    }
+  },
+  {
+    "title": "流行病学：确定性 SIR 模型",
+    "job": {
+      "schema": "rhmath-external-job/1",
+      "engine": "scipy",
+      "operation": "scipy_sir_model",
+      "parameters": {
+        "initial": [
+          990,
+          10,
+          0
+        ],
+        "beta": 0.3,
+        "gamma": 0.1,
+        "times": [
+          0,
+          5,
+          10,
+          20,
+          40
+        ]
+      }
+    }
+  },
+  {
+    "title": "信号与成像：一维周期 Wiener 反卷积",
+    "job": {
+      "schema": "rhmath-external-job/1",
+      "engine": "numpy",
+      "operation": "numpy_wiener_deconvolution",
+      "parameters": {
+        "observations": [
+          0,
+          1,
+          2,
+          1,
+          0,
+          0,
+          0,
+          0
+        ],
+        "kernel": [
+          0.25,
+          0.5,
+          0.25
+        ],
+        "regularization": 0.01
+      }
+    }
+  },
+  {
+    "title": "材料与反应动力学：Arrhenius 拟合",
+    "job": {
+      "schema": "rhmath-external-job/1",
+      "engine": "numpy",
+      "operation": "numpy_arrhenius_fit",
+      "parameters": {
+        "temperatureK": [
+          300,
+          350,
+          400,
+          450
+        ],
+        "rates": [
+          0.01,
+          0.05,
+          0.15,
+          0.35
+        ]
+      }
+    }
+  },
+  {
+    "title": "医学科研与机器学习：分层 Bootstrap AUC",
+    "job": {
+      "schema": "rhmath-external-job/1",
+      "engine": "scipy",
+      "operation": "scipy_auc_bootstrap",
+      "parameters": {
+        "labels": [
+          0,
+          0,
+          0,
+          0,
+          1,
+          1,
+          1,
+          1
+        ],
+        "scores": [
+          0.1,
+          0.2,
+          0.3,
+          0.4,
+          0.5,
+          0.6,
+          0.7,
+          0.8
+        ],
+        "replicates": 200,
+        "seed": 2026,
+        "confidence": 0.95
+      }
+    }
   }
 ]

@@ -47,7 +47,7 @@ def operation_index():
     from types import MappingProxyType
     return MappingProxyType(load('rhmath-release-check').operation_index(ROOT))
 
-@lru_cache(maxsize=12)
+@lru_cache(maxsize=13)
 def engine_adapter(module):
     # The module name comes exclusively from the fixed, trusted registry index.
     require(module in {entry[0] for entry in operation_index().values()},'unknown adapter')
