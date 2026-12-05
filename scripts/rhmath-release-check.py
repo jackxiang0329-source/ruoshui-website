@@ -26,6 +26,26 @@ def operation_index(scripts,trees=None):
             result[op]=(module,spec[0],frozenset(spec[1]))
     return result
 
+def check_recipes(recipes,registered):
+    need(isinstance(recipes,list) and 1<=len(recipes)<=32,'invalid recipe catalog')
+    ids=set();steps=0
+    for item in recipes:
+        need(isinstance(item,dict) and set(item)=={'id','title','scope','project'} and all(isinstance(item[k],str) and 0<len(item[k])<=300 for k in ('id','title','scope')) and item['id'] not in ids,'invalid recipe entry')
+        ids.add(item['id']);p=item['project']
+        need(isinstance(p,dict) and set(p)=={'schema','jobs'} and p['schema'] in ('rhmath-scientific-project/1','rhmath-scientific-project/2') and isinstance(p['jobs'],list) and 1<=len(p['jobs'])<=8,'invalid recipe project')
+        need(len(json.dumps(p,ensure_ascii=False,allow_nan=False).encode('utf-8'))<=1100000,'recipe exceeds input budget')
+        for i,j in enumerate(p['jobs'],1):
+            need(isinstance(j,dict) and set(j)=={'schema','engine','operation','parameters'} and j['schema']=='rhmath-external-job/1' and isinstance(j['operation'],str) and isinstance(j['parameters'],dict),'invalid recipe job')
+            need(j['operation'] in registered and (j['engine'],set(j['parameters']))==registered[j['operation']],'recipe operation mismatch')
+            for v in j['parameters'].values():
+                if not isinstance(v,dict):continue
+                need(p['schema'].endswith('/2') and set(v)=={'$ref'} and isinstance(v['$ref'],dict),'invalid recipe reference')
+                r=v['$ref']
+                need(set(r)=={'step','path'} and type(r['step']) is int and 1<=r['step']<i and isinstance(r['path'],list) and 1<=len(r['path'])<=12,'invalid recipe reference order')
+                need(all(type(k) is int and k>=0 or isinstance(k,str) and 1<=len(k)<=100 and k not in ('__proto__','constructor','prototype') for k in r['path']),'invalid recipe reference path')
+            steps+=1
+    return steps
+
 def check(root):
     scripts=root/'scripts';trees={}
     for p in sorted(scripts.glob('*rhmath*.py')):trees[p.name]=ast.parse(p.read_text(encoding='utf-8'),filename=p.name)
@@ -35,15 +55,12 @@ def check(root):
     for item in local:
         need(set(item)=={'title','job'} and isinstance(item['title'],str) and item['title'].strip(),'invalid catalog entry');j=item['job'];need(set(j)=={'schema','engine','operation','parameters'} and j['schema']=='rhmath-external-job/1' and isinstance(j['parameters'],dict),'invalid catalog manifest');op=j['operation'];need(op in registered and op not in seen and (j['engine'],set(j['parameters']))==registered[op],'registration mismatch '+str(op));seen.add(op)
     need(seen==set(registered),'missing catalog operation')
-    disciplines=json.loads((scripts/'rhmath-research-disciplines.json').read_text(encoding='utf-8'));dm=re.search(r'^export const EXTERNAL_RESEARCH_DISCIPLINES=(.*?);
-    return {'schema':'rhmath-release-static/1','status':'passed','pythonFiles':len(trees),'operations':len(seen),'engines':len({v[0] for v in registered.values()}),'scope':'Python syntax and literal catalog correspondence only; not runtime, browser or scientific validation'}
-
-if __name__=='__main__':
-    try: print(json.dumps(check(Path(__file__).resolve().parent.parent),ensure_ascii=False))
-    except Exception as e: print(json.dumps({'status':'failed','error':str(e)[:500]},ensure_ascii=False));sys.exit(1)
-,web,re.M)
+    disciplines=json.loads((scripts/'rhmath-research-disciplines.json').read_text(encoding='utf-8'))
+    dm=re.search(r'^export const EXTERNAL_RESEARCH_DISCIPLINES=(.*?);$',web,re.M)
     need(isinstance(disciplines,dict) and set(disciplines)==seen and all(isinstance(v,str) and 0<len(v)<=100 for v in disciplines.values()) and dm is not None and json.loads(dm.group(1))==disciplines,'discipline catalog mismatch')
-    return {'schema':'rhmath-release-static/1','status':'passed','pythonFiles':len(trees),'operations':len(seen),'engines':len({v[0] for v in registered.values()}),'scope':'Python syntax and literal catalog correspondence only; not runtime, browser or scientific validation'}
+    recipes=json.loads((scripts/'rhmath-scientific-recipes.json').read_text(encoding='utf-8'))
+    steps=check_recipes(recipes,registered)
+    return {'schema':'rhmath-release-static/1','status':'passed','pythonFiles':len(trees),'operations':len(seen),'engines':len({v[0] for v in registered.values()}),'disciplines':len(set(disciplines.values())),'recipes':len(recipes),'recipeSteps':steps,'scope':'Python syntax, literal catalog correspondence and recipe reference structure only; not runtime, browser or scientific validation'}
 
 if __name__=='__main__':
     try: print(json.dumps(check(Path(__file__).resolve().parent.parent),ensure_ascii=False))
