@@ -140,6 +140,31 @@ class Workspace:
         with self.connect() as db:
             rows=db.execute("SELECT id,kind,title,tags,summary,created FROM artifacts WHERE (?='' OR kind=?) AND (title LIKE ? ESCAPE '\\' OR tags LIKE ? ESCAPE '\\') ORDER BY created DESC LIMIT 200",(kind,kind,q,q)).fetchall()
         return [{'id':i,'kind':k,'title':t,'tags':json.loads(g),'summary':json.loads(s),'created':c} for i,k,t,g,s,c in rows]
+    def export_bundle(self,ids,bundle):
+        need(isinstance(ids,list) and 1<=len(ids)<=bundle.MAX_ITEMS and all(isinstance(i,str) and re.fullmatch(r'[0-9a-f]{64}',i) for i in ids) and len(set(ids))==len(ids),'select unique artifact IDs')
+        artifacts=[]
+        with self.connect() as db:
+            db.execute('BEGIN')
+            for ident in ids:
+                row=db.execute('SELECT id,kind,title,tags,payload,summary,created FROM artifacts WHERE id=?',(ident,)).fetchone()
+                need(row is not None,'artifact not found')
+                i,k,t,tags,p,s,c=row;payload=json.loads(p)
+                need(digest(encode({'kind':k,'payload':payload}))==i,'stored content digest mismatch')
+                artifacts.append({'id':i,'kind':k,'title':t,'tags':json.loads(tags),'summary':json.loads(s),'created':c,'payload':payload})
+                bundle.bounded(artifacts,bundle.MAX_BUNDLE)
+        result=bundle.make(artifacts)
+        bundle.prepare(result,lambda k,p:normalize(k,p,self.resolve),short)
+        return result
+    def inspect_bundle(self,value,bundle,write=False):
+        need(type(write) is bool,'invalid bundle action')
+        rows=bundle.prepare(value,lambda k,p:normalize(k,p,self.resolve),short)
+        with self.connect() as db:
+            if write:
+                db.execute('BEGIN IMMEDIATE')
+                return bundle.import_rows(db,rows)
+            ids=[r['id'] for r in rows]
+            found={r[0] for r in db.execute('SELECT id FROM artifacts WHERE id IN ('+','.join('?' for _ in ids)+')',ids)}
+            return bundle.preview(value,rows,found)
     def remove(self,ident):
         self.get(ident,False)
         with self.connect() as db: return db.execute('DELETE FROM artifacts WHERE id=?',(ident,)).rowcount==1

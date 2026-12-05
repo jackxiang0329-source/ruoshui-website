@@ -79,6 +79,8 @@ on:
       - 'scripts/rhmath-audit.py'
       - 'scripts/test-rhmath-audit.py'
       - 'scripts/test-rhmath-workspace.py'
+      - 'scripts/rhmath-bundle.py'
+      - 'scripts/test-rhmath-bundle.py'
       - 'scripts/test-rhmath-frontier.py'
       - 'scripts/rhmath-lab-catalog.json'
       - 'scripts/rhmath-research-disciplines.json'
@@ -152,7 +154,7 @@ jobs:
         run: |
           mkdir -p rhmath-test-logs
           failed=0
-          for suite in external lab domains frontier workspace advanced-science research-methods accelerated multiphysics specialist trajectory array-slice audit project-control warm visual-models coupled comprehensive science-file batch batch-http doctor replay resume literature hpc; do
+          for suite in external lab domains frontier workspace bundle advanced-science research-methods accelerated multiphysics specialist trajectory array-slice audit project-control warm visual-models coupled comprehensive science-file batch batch-http doctor replay resume literature hpc; do
             if python "scripts/test-rhmath-${suite}.py" > "rhmath-test-logs/${suite}.txt" 2>&1; then
               printf 'PASS %s\n' "$suite"
             else
