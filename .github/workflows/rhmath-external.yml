@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: ['rhmath/**']
-    paths: ['scripts/rhmath-*.py','scripts/test-rhmath-*.py','scripts/benchmark-rhmath-*.py','scripts/rhmath-experiments.js','scripts/test-rhmath-experiments.mjs','scripts/rhmath-batch-stream.js','scripts/test-rhmath-batch-stream.mjs','scripts/rhmath-exchange.js','scripts/test-rhmath-exchange.mjs','scripts/rhmath-figures.js','scripts/test-rhmath-figures.mjs','scripts/rhmath-result-explorer.js','scripts/test-rhmath-result-explorer.mjs','scripts/rhmath-mesh-view.js','scripts/test-rhmath-mesh-view.mjs','scripts/rhmath-bibliography.js','scripts/test-rhmath-bibliography.mjs','scripts/rhmath-lab-catalog.json','scripts/rhmath-research-disciplines.json','scripts/rhmath-scientific-recipes.json','cloudflare-rh/src/latex-research-project.js','scripts/test-rhmath-scientific-project.mjs','cloudflare-rh/src/latex-research-external.js','scripts/rhmath-external-requirements.txt','scripts/rhmath-file-requirements.txt','.github/workflows/rhmath-external.yml']
+    paths: ['scripts/rhmath-*.py','scripts/test-rhmath-*.py','scripts/benchmark-rhmath-*.py','scripts/rhmath-experiments.js','scripts/test-rhmath-experiments.mjs','scripts/rhmath-batch-stream.js','scripts/test-rhmath-batch-stream.mjs','scripts/rhmath-exchange.js','scripts/test-rhmath-exchange.mjs','scripts/rhmath-figures.js','scripts/test-rhmath-figures.mjs','scripts/rhmath-result-explorer.js','scripts/test-rhmath-result-explorer.mjs','scripts/rhmath-project-edit.js','scripts/test-rhmath-project-edit.mjs','scripts/rhmath-mesh-view.js','scripts/test-rhmath-mesh-view.mjs','scripts/rhmath-bibliography.js','scripts/test-rhmath-bibliography.mjs','scripts/rhmath-lab-catalog.json','scripts/rhmath-research-disciplines.json','scripts/rhmath-scientific-recipes.json','cloudflare-rh/src/latex-research-project.js','scripts/test-rhmath-scientific-project.mjs','cloudflare-rh/src/latex-research-external.js','scripts/rhmath-external-requirements.txt','scripts/rhmath-file-requirements.txt','.github/workflows/rhmath-external.yml']
   pull_request:
     branches: [main]
     paths:
@@ -43,6 +43,8 @@ on:
       - 'scripts/test-rhmath-comprehensive.py'
       - 'scripts/rhmath-coupled.py'
       - 'scripts/test-rhmath-coupled.py'
+      - 'scripts/rhmath-project-edit.js'
+      - 'scripts/test-rhmath-project-edit.mjs'
       - 'scripts/rhmath-result-explorer.js'
       - 'scripts/test-rhmath-result-explorer.mjs'
       - 'scripts/rhmath-figures.js'
@@ -162,7 +164,7 @@ jobs:
         run: |
           mkdir -p rhmath-test-logs
           set -o pipefail
-          node --test scripts/test-rhmath-scientific-project.mjs scripts/test-rhmath-experiments.mjs scripts/test-rhmath-batch-stream.mjs scripts/test-rhmath-exchange.mjs scripts/test-rhmath-figures.mjs scripts/test-rhmath-result-explorer.mjs scripts/test-rhmath-mesh-view.mjs scripts/test-rhmath-bibliography.mjs scripts/test-rh-latex-research.mjs | tee rhmath-test-logs/browser.txt
+          node --test scripts/test-rhmath-scientific-project.mjs scripts/test-rhmath-experiments.mjs scripts/test-rhmath-batch-stream.mjs scripts/test-rhmath-exchange.mjs scripts/test-rhmath-figures.mjs scripts/test-rhmath-result-explorer.mjs scripts/test-rhmath-project-edit.mjs scripts/test-rhmath-mesh-view.mjs scripts/test-rhmath-bibliography.mjs scripts/test-rh-latex-research.mjs | tee rhmath-test-logs/browser.txt
       - name: Run every registered engine and retain elapsed-time evidence
         if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
         shell: bash
