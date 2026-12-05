@@ -8,7 +8,7 @@ import signal
 import sys
 import time
 
-PY_SUITES=('release-check','external','lab','domains','frontier','fast-kernels','workspace','bundle','report','advanced-science','research-methods','accelerated','multiphysics','specialist','trajectory','array-slice','audit','project-control','warm','visual-models','coupled','comprehensive','integrated-science','science-file','batch','ordered-pool','batch-http','doctor','replay','resume','literature','hpc','acceptance')
+PY_SUITES=('release-check','external','lab','domains','frontier','fast-kernels','workspace','bundle','report','advanced-science','research-methods','accelerated','multiphysics','specialist','trajectory','array-slice','audit','project-control','warm','visual-models','coupled','comprehensive','integrated-science','ui-audit','science-file','batch','ordered-pool','batch-http','doctor','replay','resume','literature','hpc','acceptance')
 JS_SUITES=('rhmath-archive-wire','rhmath-research-worker-lease','rhmath-browser-audit','rhmath-research-ai-plan','rhmath-scientific-project','rhmath-experiments','rhmath-batch-stream','rhmath-exchange','rhmath-figures','rhmath-result-explorer','rhmath-project-edit','rhmath-research-finder','rhmath-mesh-view','rhmath-bibliography','rh-latex-research')
 MAX_REPORT=5_000_000
 
@@ -73,19 +73,20 @@ def run_stage(root,out,name,command,timeout,check=None):
     return row
 
 def main(argv=None):
-    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--output',required=True,type=Path);p.add_argument('--workers',type=int,choices=range(1,5),default=2);p.add_argument('--max-job-seconds',type=float,default=30);p.add_argument('--max-recipe-seconds',type=float,default=120)
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--output',required=True,type=Path);p.add_argument('--workers',type=int,choices=range(1,5),default=2);p.add_argument('--max-job-seconds',type=float,default=30);p.add_argument('--max-recipe-seconds',type=float,default=120);p.add_argument('--require-browser-ui',action='store_true');p.add_argument('--chromium')
     args=p.parse_args(argv)
     import math
     need(math.isfinite(args.max_job_seconds) and args.max_job_seconds>0 and math.isfinite(args.max_recipe_seconds) and args.max_recipe_seconds>0,'invalid time budget')
     root=Path(__file__).resolve().parent.parent;out=args.output.resolve();out.mkdir(parents=True,exist_ok=False)
     cat=read_json(root/'scripts/rhmath-lab-catalog.json');recipes_data=read_json(root/'scripts/rhmath-scientific-recipes.json')
+    disciplines=read_json(root/'scripts/rhmath-research-disciplines.json');
     operations={x['job']['operation'] for x in cat};recipes={x['id']:len(x['project']['jobs']) for x in recipes_data}
     need(len(operations)==len(cat) and len(recipes)==len(recipes_data),'duplicate catalog identifiers')
     def git(*args):
         try:return subprocess.check_output(['git',*args],cwd=root,stderr=subprocess.DEVNULL,encoding='utf-8',timeout=5).strip()
         except Exception:return None
     revision=git('rev-parse','HEAD');dirty=git('status','--porcelain','--untracked-files=no')
-    report={'schema':'rhmath-acceptance/1','status':'incomplete','revision':revision,'trackedFilesModified':None if dirty is None else bool(dirty),'operationCount':len(operations),'recipeCount':len(recipes),'recipeSteps':sum(recipes.values()),'stages':[],'scope':'offline checked-out scientific default workloads, regressions and timing; excludes live AI services, browser painting, GPU equivalence when absent, deployment and arbitrary scientific inputs'}
+    report={'schema':'rhmath-acceptance/1','status':'incomplete','revision':revision,'trackedFilesModified':None if dirty is None else bool(dirty),'operationCount':len(operations),'recipeCount':len(recipes),'recipeSteps':sum(recipes.values()),'browserUiRequired':args.require_browser_ui,'browserUiStatus':'not-requested','stages':[],'scope':'offline checked-out scientific default workloads, regressions and timing; excludes live AI services, GPU equivalence when absent, deployment and arbitrary scientific inputs; real browser UI is a separate explicit requirement'}
     def save():
         target=out/'acceptance.json';temp=out/'acceptance.tmp';temp.write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding='utf-8');temp.replace(target)
     def stage(name,command,timeout=1800,kind=None):
@@ -100,6 +101,13 @@ def main(argv=None):
     stage('browser',['node','scripts/rhmath-browser-audit.mjs'],600,'browser')
     stage('catalog',[py,'scripts/rhmath-lab.py','--audit-catalog','--workers',str(args.workers),'--max-job-seconds',str(args.max_job_seconds)],7200,'catalog')
     stage('recipes',[py,'scripts/rhmath-lab.py','--audit-recipes','--workers',str(args.workers),'--max-recipe-seconds',str(args.max_recipe_seconds)],3600,'recipes')
+    if args.require_browser_ui:
+        import importlib.util
+        spec=importlib.util.spec_from_file_location('rhmath_ui_audit',root/'scripts/rhmath-ui-audit.py');ui=importlib.util.module_from_spec(spec);spec.loader.exec_module(ui)
+        cmd=[py,'scripts/rhmath-ui-audit.py']+(['--chromium',args.chromium] if args.chromium else [])
+        row=run_stage(root,out,'real-browser-ui',cmd,300,lambda r:ui.verify_evidence(r,len(operations),len(set(disciplines.values()))))
+        report['stages'].append(row);report['browserUiStatus']=row['status'];save()
+        print('real-browser-ui: '+row['status'],flush=True)
     report['status']='passed' if all(s['status']=='passed' for s in report['stages']) else 'failed';save()
     print(json.dumps({'status':report['status'],'report':str(out/'acceptance.json'),'passed':sum(s['status']=='passed' for s in report['stages']),'failed':sum(s['status']=='failed' for s in report['stages'])},ensure_ascii=False))
     return 0 if report['status']=='passed' else 1
