@@ -88,15 +88,9 @@ def run(op,p):
         return {'zones':[{'id':int(i),'count':int(c),'mean':float(m),'sum':float(s)} for i,c,m,s in zip(ids,counts,means,sums)],'validPixels':int(mask.sum()),'scope':'equal-area pixel zonal summaries for aligned numeric rasters; zone 0 and nodata excluded; not georeferencing or area-weighted GIS analysis'}
     if op=='scipy_kaplan_meier':
         from scipy.stats import norm
-        t=vec(p['times'],2); e=vec(p['events'],len(t),len(t)); need(np.all(t>=0) and np.all(np.isin(e,[0,1])),'invalid survival observations'); s=1.; g=0.; rows=[]; median=None; z=float(norm.ppf(.975))
-        for x in sorted(set(t[e==1])):
-            at=int(sum(t>=x)); d=int(sum((t==x)&(e==1))); s*=1-d/at
-            if at>d: g+=d/(at*(at-d))
-            if 0<s<1:
-                h=math.log(-math.log(s)); se=math.sqrt(g)/abs(math.log(s)); lo=math.exp(-math.exp(h+z*se)); hi=math.exp(-math.exp(h-z*se))
-            else: lo=hi=s
-            rows.append({'time':float(x),'atRisk':at,'events':d,'survival':s,'confidence95':[lo,hi]})
-            if median is None and s<=.5: median=float(x)
+        from rhmath_fast_kernels import km_rows
+        t=vec(p['times'],2); e=vec(p['events'],len(t),len(t)); need(np.all(t>=0) and np.all(np.isin(e,[0,1])),'invalid survival observations')
+        rows,median=km_rows(t,e,float(norm.ppf(.975)))
         return {'rows':rows,'medianSurvival':median,'n':len(t),'scope':'Kaplan-Meier with Greenwood log-log pointwise intervals at event times; endpoint intervals degenerate by convention; independent right censoring; no individual prognosis'}
     if op=='scipy_rigid_registration':
         from scipy.linalg import svd

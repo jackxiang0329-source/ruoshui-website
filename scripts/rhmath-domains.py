@@ -63,12 +63,9 @@ def run(op,p):
         return {'energies':E.tolist(),'grid':(h*np.arange(1,n+1)).tolist(),'wavefunctions':U.T.tolist(),'residuals':residual,'scope':'1D stationary Schrodinger in dimensionless units hbar=mass=1; Dirichlet finite difference, not electronic structure chemistry'}
     if op=='scipy_lj_dynamics':
         X=mat(p['positions'],32,3); V=mat(p['velocities'],32,3); n,d=X.shape; dt=num(p['dt']); steps=integer(p['steps'],1,2000); need(n>=2 and d in (2,3) and V.shape==X.shape and 0<dt<=.005 and n*n*steps<=1_000_000,'MD budget exceeded')
-        def force(x):
-            F=np.zeros_like(x); energy=0.
-            for i in range(n):
-                for j in range(i):
-                    delta=x[i]-x[j]; r2=float(delta@delta); need(r2>=.64,'particle separation below stable limit'); s=r2**-3; a=24*s*(2*s-1)/r2*delta; F[i]+=a; F[j]-=a; energy+=4*s*(s-1)
-            return F,energy
+        from rhmath_fast_kernels import lj_force
+        pairs=np.tril_indices(n,-1)
+        def force(x):return lj_force(x,pairs)
         F,potential=force(X); initial=float(np.sum(V*V)/2+potential); curve=[[0,initial]]; drift=0.
         for i in range(1,steps+1):
             V+=.5*dt*F; X+=dt*V; F,potential=force(X); V+=.5*dt*F; E=float(np.sum(V*V)/2+potential); drift=max(drift,abs(E-initial))

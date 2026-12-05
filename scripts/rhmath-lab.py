@@ -99,7 +99,7 @@ def plan_project(obj,warm=False):
         device=job['parameters'].get('device','cpu')
         blockers=[f'missing dependency: {name}' for name in missing]
         warnings=[]
-        if warm and device!='cpu':blockers.append('warm mode supports CPU tasks only')
+        if warm and not isinstance(device,dict) and device!='cpu':blockers.append('warm mode supports CPU tasks only')
         if isinstance(device,dict):warnings.append('device resolved at runtime')
         elif device=='cuda':warnings.append('CUDA availability not probed; use doctor before running')
         if refs:warnings.append('reference values and result paths must be verified during execution')

@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: ['rhmath/**']
-    paths: ['scripts/rhmath-*.py','scripts/test-rhmath-*.py','scripts/benchmark-rhmath-*.py','scripts/rhmath-experiments.js','scripts/test-rhmath-experiments.mjs','scripts/rhmath-batch-stream.js','scripts/test-rhmath-batch-stream.mjs','scripts/rhmath-exchange.js','scripts/test-rhmath-exchange.mjs','scripts/rhmath-figures.js','scripts/test-rhmath-figures.mjs','scripts/rhmath-result-explorer.js','scripts/test-rhmath-result-explorer.mjs','scripts/rhmath-project-edit.js','scripts/test-rhmath-project-edit.mjs','scripts/rhmath-research-finder.js','scripts/test-rhmath-research-finder.mjs','scripts/rhmath-mesh-view.js','scripts/test-rhmath-mesh-view.mjs','scripts/rhmath-bibliography.js','scripts/test-rhmath-bibliography.mjs','scripts/rhmath-lab-catalog.json','scripts/rhmath-research-disciplines.json','scripts/rhmath-scientific-recipes.json','cloudflare-rh/src/latex-research-project.js','cloudflare-rh/src/latex-research-ai-plan.js','scripts/test-rhmath-research-ai-plan.mjs','scripts/test-rhmath-scientific-project.mjs','cloudflare-rh/src/latex-research-external.js','scripts/rhmath-external-requirements.txt','scripts/rhmath-file-requirements.txt','.github/workflows/rhmath-external.yml']
+    paths: ['scripts/rhmath-*.py','scripts/rhmath_fast_kernels.py','scripts/test-rhmath-*.py','scripts/benchmark-rhmath-*.py','scripts/rhmath-experiments.js','scripts/test-rhmath-experiments.mjs','scripts/rhmath-batch-stream.js','scripts/test-rhmath-batch-stream.mjs','scripts/rhmath-exchange.js','scripts/test-rhmath-exchange.mjs','scripts/rhmath-figures.js','scripts/test-rhmath-figures.mjs','scripts/rhmath-result-explorer.js','scripts/test-rhmath-result-explorer.mjs','scripts/rhmath-project-edit.js','scripts/test-rhmath-project-edit.mjs','scripts/rhmath-research-finder.js','scripts/test-rhmath-research-finder.mjs','scripts/rhmath-mesh-view.js','scripts/test-rhmath-mesh-view.mjs','scripts/rhmath-bibliography.js','scripts/test-rhmath-bibliography.mjs','scripts/rhmath-lab-catalog.json','scripts/rhmath-research-disciplines.json','scripts/rhmath-scientific-recipes.json','cloudflare-rh/src/latex-research-project.js','cloudflare-rh/src/latex-research-ai-plan.js','scripts/test-rhmath-research-ai-plan.mjs','scripts/test-rhmath-scientific-project.mjs','cloudflare-rh/src/latex-research-external.js','scripts/rhmath-external-requirements.txt','scripts/rhmath-file-requirements.txt','.github/workflows/rhmath-external.yml']
   pull_request:
     branches: [main]
     paths:
@@ -28,6 +28,8 @@ on:
       - 'scripts/rhmath-accelerated.py'
       - 'scripts/test-rhmath-accelerated.py'
       - 'scripts/rhmath-domains.py'
+      - 'scripts/rhmath_fast_kernels.py'
+      - 'scripts/test-rhmath-fast-kernels.py'
       - 'scripts/rhmath-frontier.py'
       - 'scripts/rhmath-workflow.py'
       - 'scripts/rhmath-doctor.py'
@@ -158,7 +160,7 @@ jobs:
         run: |
           mkdir -p rhmath-test-logs
           failed=0
-          for suite in external lab domains frontier workspace bundle advanced-science research-methods accelerated multiphysics specialist trajectory array-slice audit project-control warm visual-models coupled comprehensive science-file batch batch-http doctor replay resume literature hpc acceptance; do
+          for suite in external lab domains frontier fast-kernels workspace bundle advanced-science research-methods accelerated multiphysics specialist trajectory array-slice audit project-control warm visual-models coupled comprehensive science-file batch batch-http doctor replay resume literature hpc acceptance; do
             if python "scripts/test-rhmath-${suite}.py" > "rhmath-test-logs/${suite}.txt" 2>&1; then
               printf 'PASS %s\n' "$suite"
             else
