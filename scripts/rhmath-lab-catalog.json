@@ -6903,5 +6903,241 @@
         ]
       }
     }
+  },
+  {
+    "title": "离散 LQR 最优状态反馈",
+    "job": {
+      "schema": "rhmath-external-job/1",
+      "engine": "scipy",
+      "operation": "scipy_discrete_lqr",
+      "parameters": {
+        "A": [
+          [
+            1
+          ]
+        ],
+        "B": [
+          [
+            1
+          ]
+        ],
+        "Q": [
+          [
+            1
+          ]
+        ],
+        "R": [
+          [
+            1
+          ]
+        ]
+      }
+    }
+  },
+  {
+    "title": "Michaelis–Menten 酶动力学非线性拟合",
+    "job": {
+      "schema": "rhmath-external-job/1",
+      "engine": "scipy",
+      "operation": "scipy_michaelis_menten",
+      "parameters": {
+        "substrate": [
+          1,
+          2,
+          3,
+          4,
+          8
+        ],
+        "velocity": [
+          2,
+          3,
+          3.6,
+          4,
+          4.8
+        ]
+      }
+    }
+  },
+  {
+    "title": "KD 树反距离加权空间插值",
+    "job": {
+      "schema": "rhmath-external-job/1",
+      "engine": "scipy",
+      "operation": "scipy_idw_interpolation",
+      "parameters": {
+        "points": [
+          [
+            0,
+            0
+          ],
+          [
+            2,
+            0
+          ]
+        ],
+        "values": [
+          2,
+          4
+        ],
+        "query": [
+          [
+            0,
+            0
+          ],
+          [
+            1,
+            0
+          ]
+        ],
+        "neighbors": 2,
+        "power": 2
+      }
+    }
+  },
+  {
+    "title": "Savitzky–Golay 平滑与数值微分",
+    "job": {
+      "schema": "rhmath-external-job/1",
+      "engine": "scipy",
+      "operation": "scipy_savgol",
+      "parameters": {
+        "samples": [
+          0,
+          1,
+          4,
+          9,
+          16,
+          25,
+          36
+        ],
+        "window": 5,
+        "order": 2,
+        "derivative": 1,
+        "spacing": 1
+      }
+    }
+  },
+  {
+    "title": "双样本 Kolmogorov–Smirnov 分布比较",
+    "job": {
+      "schema": "rhmath-external-job/1",
+      "engine": "scipy",
+      "operation": "scipy_ks_two_sample",
+      "parameters": {
+        "a": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "b": [
+          0,
+          1,
+          2,
+          3
+        ]
+      }
+    }
+  },
+  {
+    "title": "DNA 滑动窗口 GC 含量",
+    "job": {
+      "schema": "rhmath-external-job/1",
+      "engine": "numpy",
+      "operation": "numpy_gc_windows",
+      "parameters": {
+        "sequence": "GCATNN",
+        "window": 2,
+        "stride": 2
+      }
+    }
+  },
+  {
+    "title": "HHI 集中度与有效类别数",
+    "job": {
+      "schema": "rhmath-external-job/1",
+      "engine": "numpy",
+      "operation": "numpy_hhi_concentration",
+      "parameters": {
+        "weights": [
+          1,
+          1,
+          1,
+          1
+        ]
+      }
+    }
+  },
+  {
+    "title": "二值科研影像形态学",
+    "job": {
+      "schema": "rhmath-external-job/1",
+      "engine": "scipy",
+      "operation": "scipy_image_morphology",
+      "parameters": {
+        "mask": [
+          [
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            1,
+            0
+          ],
+          [
+            0,
+            0,
+            0
+          ]
+        ],
+        "radius": 1,
+        "method": "dilation"
+      }
+    }
+  },
+  {
+    "title": "多类别贝叶斯 Dirichlet 后验区间",
+    "job": {
+      "schema": "rhmath-external-job/1",
+      "engine": "scipy",
+      "operation": "scipy_dirichlet_marginals",
+      "parameters": {
+        "counts": [
+          2,
+          3
+        ],
+        "prior": [
+          1,
+          1
+        ],
+        "confidence": 0.95
+      }
+    }
+  },
+  {
+    "title": "一维扩散方程正弦模态解析解",
+    "job": {
+      "schema": "rhmath-external-job/1",
+      "engine": "numpy",
+      "operation": "numpy_diffusion_modes",
+      "parameters": {
+        "length": 1,
+        "diffusivity": 0.1,
+        "coefficients": [
+          2
+        ],
+        "positions": [
+          0,
+          0.5,
+          1
+        ],
+        "times": [
+          0,
+          1
+        ]
+      }
+    }
   }
 ]

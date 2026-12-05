@@ -5,7 +5,7 @@ from pathlib import Path
 import re
 import sys
 
-REGISTRIES={'external-runner':'OPERATIONS','professional':'EXTRA','domains':'OPS','frontier':'OPS','advanced-science':'OPS','research-methods':'OPS','accelerated':'OPS','multiphysics':'OPS','specialist':'OPS','trajectory':'OPS','visual-models':'OPS','coupled':'OPS','comprehensive':'OPS'}
+REGISTRIES={'external-runner':'OPERATIONS','professional':'EXTRA','domains':'OPS','frontier':'OPS','advanced-science':'OPS','research-methods':'OPS','accelerated':'OPS','multiphysics':'OPS','specialist':'OPS','trajectory':'OPS','visual-models':'OPS','coupled':'OPS','comprehensive':'OPS','integrated-science':'OPS'}
 
 def need(ok,msg):
     if not ok:raise ValueError(msg)

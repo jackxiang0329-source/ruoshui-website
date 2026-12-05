@@ -140,5 +140,15 @@
   "numpy_cottrell_current": "化学、分子与电化学",
   "numpy_degree_days": "地球科学、环境、气候与生态",
   "numpy_magnitude_extinction": "天文学与轨道力学",
-  "numpy_haplotype_ld": "生物信息、遗传与微生物组"
+  "numpy_haplotype_ld": "生物信息、遗传与微生物组",
+  "scipy_discrete_lqr": "工程、控制与结构仿真",
+  "scipy_michaelis_menten": "化学、分子与电化学",
+  "scipy_idw_interpolation": "地球科学、环境、气候与生态",
+  "scipy_savgol": "信号、图像与科学可视化",
+  "scipy_ks_two_sample": "统计、实验设计与不确定性",
+  "numpy_gc_windows": "生物信息、遗传与微生物组",
+  "numpy_hhi_concentration": "经济、社会科学与计量",
+  "scipy_image_morphology": "信号、图像与科学可视化",
+  "scipy_dirichlet_marginals": "统计、实验设计与不确定性",
+  "numpy_diffusion_modes": "物理与多物理场"
 }
