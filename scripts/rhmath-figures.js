@@ -5,7 +5,21 @@ function createResearchFigures(){
  function vector(v){need(Array.isArray(v)&&v.length>=1&&v.length<=4096&&v.every(finite),"需要1–4096个有限数值");return v}
  function matrix(v){need(Array.isArray(v)&&v.length>=1&&v.length<=256&&Array.isArray(v[0])&&v[0].length>=1&&v[0].length<=256&&v.length*v[0].length<=16384&&v.every(r=>Array.isArray(r)&&r.length===v[0].length&&r.every(finite)),"矩阵必须规则、有限且不超过16384元素");return v}
  function bounds(v){let lo=Math.min(...v),hi=Math.max(...v);if(lo===hi){const d=Math.max(Math.abs(lo)*.05,1e-12);lo-=d;hi+=d}return [lo,hi]}
+ function mesh(data,title){
+  need(plain(data)&&Array.isArray(data.vertices)&&data.vertices.length>=3&&data.vertices.length<=10000&&data.vertices.every(v=>Array.isArray(v)&&v.length===3&&v.every(finite)),"三维顶点超限或无效");
+  const V=data.vertices,T=data.triangles;need(Array.isArray(T)&&T.length>=1&&T.length<=20000&&T.every(t=>Array.isArray(t)&&t.length===3&&t.every(i=>Number.isSafeInteger(i)&&i>=0&&i<V.length)&&new Set(t).size===3),"三角面索引超限或无效");
+  need(typeof title==="string"&&title.length<=120,"图题超长");const lo=[Infinity,Infinity,Infinity],hi=[-Infinity,-Infinity,-Infinity];
+  for(const v of V)for(let i=0;i<3;i++){lo[i]=Math.min(lo[i],v[i]);hi[i]=Math.max(hi[i],v[i])}const span=Math.max(...hi.map((x,i)=>x-lo[i]));need(span>0,"网格范围为零");
+  const center=lo.map((v,i)=>(v+hi[i])/2),projected=V.map(v=>{const [x,y,z]=v.map((a,i)=>(a-center[i])/span);return [(x-y)/Math.sqrt(2),(x+y-2*z)/Math.sqrt(6),(x+y+z)/Math.sqrt(3)]});
+  const bx=bounds(projected.map(v=>v[0])),by=bounds(projected.map(v=>v[1])),scale=Math.min(680/(bx[1]-bx[0]),350/(by[1]-by[0])),sx=v=>390+(v-(bx[0]+bx[1])/2)*scale,sy=v=>245+(v-(by[0]+by[1])/2)*scale;
+  const stride=Math.max(1,Math.ceil(T.length/1500)),faces=[];for(let i=0;i<T.length;i+=stride){const p=T[i].map(j=>projected[j]);faces.push({p,depth:p.reduce((s,v)=>s+v[2],0)/3})}faces.sort((a,b)=>a.depth-b.depth);
+  const shapes=faces.map(({p})=>'<polygon points="'+p.map(v=>coord(sx(v[0]))+','+coord(sy(v[1]))).join(' ')+'" fill="#91b6ce" fill-opacity=".76" stroke="#245c89" stroke-width=".65"/>').join("");
+  const svg='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 780 470" width="780" height="470" role="img" aria-label="'+esc(title||"三维网格正交投影")+'"><rect width="780" height="470" fill="white"/><g font-family="sans-serif"><text x="390" y="30" text-anchor="middle" font-size="18" fill="#263744">'+esc(title||"三维网格正交投影")+'</text>'+shapes+'<text x="390" y="455" text-anchor="middle" font-size="12" fill="#263744">正交投影 · '+faces.length+'/'+T.length+' 三角面 · 非交互预览</text></g></svg>';
+  const obj=["# RHMath scientific mesh; original xyz coordinate units",...V.map(v=>"v "+v.join(" ")),...T.map(t=>"f "+t.map(i=>i+1).join(" "))].join("\n")+"\n";
+  return {svg,obj,csv:"x,y,z\n"+V.map(v=>v.join(",")).join("\n")+"\n",summary:{vertices:V.length,triangles:T.length,previewTriangles:faces.length},scope:"固定视角、最多1500个抽样三角面预览；完整OBJ保留所有顶点及面，不保证隐藏面、拓扑或物理单位。CSV仅导出顶点。"};
+ }
  function build({kind,data,x=null,title="",xLabel="",yLabel=""}){
+  if(kind==="mesh")return mesh(data,title);
   need(["line","scatter","histogram","heatmap"].includes(kind),"未登记图表类型");for(const s of [title,xLabel,yLabel])need(typeof s==="string"&&s.length<=120,"图题或轴标题超长");
   const W=780,H=470,L=88,R=kind==="heatmap"?102:30,T=58,B=76,pw=W-L-R,ph=H-T-B;let parts=[],summary={},csv="",axisX=xLabel||"x",axisY=yLabel||"y";
   const line=(x1,y1,x2,y2,c="#cdd4da",width=1)=>`<line x1="${coord(x1)}" y1="${coord(y1)}" x2="${coord(x2)}" y2="${coord(y2)}" stroke="${c}" stroke-width="${width}"/>`;
