@@ -15,4 +15,31 @@ class Tests(unittest.TestCase):
    with self.subTest(op=op),self.assertRaises(ValueError):m.run(op,{**CASES[op],key:value})
   for op,p in CASES.items():
    with self.subTest(op=op),self.assertRaises(ValueError):m.run(op,{**p,'extra':0})
+ def test_cross_discipline_reference(self):
+  from scipy.stats import beta
+  a=m.run('scipy_exact_binomial_interval',{'successes':5,'trials':10,'confidence':.95})
+  self.assertTrue(np.allclose(a['interval'],[beta.ppf(.025,5,6),beta.ppf(.975,6,5)]))
+  self.assertEqual(m.run('scipy_exact_binomial_interval',{'successes':0,'trials':10,'confidence':.95})['interval'][0],0)
+  x=np.ones(64)*3
+  a=m.run('scipy_zero_phase_filter',{'samples':x.tolist(),'sampleRate':64,'cutoff':6,'order':3})
+  self.assertTrue(np.allclose(a['values'],x))
+  a=m.run('numpy_randles_impedance',{'frequencies':[1/(2*np.pi)],'seriesResistance':2,'chargeResistance':4,'capacitance':.25})
+  self.assertTrue(np.allclose([a['real'][0],a['imaginary'][0]],[4,-2]))
+  a=m.run('numpy_leslie_projection',{'fecundity':[0,2],'survival':[.5],'initial':[10,5],'steps':2})
+  self.assertTrue(np.allclose(a['populations'],[[10,5],[10,5],[10,5]]))
+  self.assertAlmostEqual(a['spectralRadius'],1)
+  a=m.run('numpy_spectral_angle',{'spectra':[[2,0],[0,3],[1,1]],'references':[[1,0],[0,1]],'maxAngleDegrees':10})
+  self.assertEqual(a['classIndices'],[0,1,-1])
+  a=m.run('numpy_seismic_convolution',{'impedance':[2,2,4,4],'wavelet':[1]})
+  self.assertTrue(np.allclose(a['trace'],[0,1/3,0]))
+ def test_cross_discipline_invalid(self):
+  cases=[
+   ('scipy_exact_binomial_interval',{'successes':11,'trials':10,'confidence':.95}),
+   ('scipy_zero_phase_filter',{'samples':[1]*64,'sampleRate':64,'cutoff':32,'order':3}),
+   ('numpy_randles_impedance',{'frequencies':[0],'seriesResistance':0,'chargeResistance':4,'capacitance':1}),
+   ('numpy_leslie_projection',{'fecundity':[0,2],'survival':[1.1],'initial':[1,1],'steps':2}),
+   ('numpy_spectral_angle',{'spectra':[[0,0]],'references':[[1,0]],'maxAngleDegrees':10}),
+   ('numpy_seismic_convolution',{'impedance':[2,0,4],'wavelet':[1]})]
+  for op,p in cases:
+   with self.subTest(op=op),self.assertRaises(ValueError):m.run(op,p)
 if __name__=='__main__':unittest.main()
