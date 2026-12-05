@@ -57,7 +57,7 @@ def audit(templates, execute, root, environment, workers=1,max_job_seconds=None,
 
 def audit_recipes(recipes,execute,verify,recipe_id=None,workers=1,max_recipe_seconds=None):
     """Execute entire workflows, including actual reference resolution, not just individual defaults."""
-    if not isinstance(recipes,list) or not recipes or len(recipes)>32:raise ValueError('invalid recipe catalog')
+    if not isinstance(recipes,list) or not recipes or len(recipes)>64:raise ValueError('invalid recipe catalog')
     if type(workers) is not int or not 1<=workers<=4:raise ValueError('recipe workers must be 1–4')
     if max_recipe_seconds is not None and (type(max_recipe_seconds) not in (int,float) or not math.isfinite(max_recipe_seconds) or max_recipe_seconds<=0):raise ValueError('invalid recipe time budget')
     ids=[r['id'] for r in recipes]

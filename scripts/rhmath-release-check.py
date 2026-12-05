@@ -27,7 +27,7 @@ def operation_index(scripts,trees=None):
     return result
 
 def check_recipes(recipes,registered):
-    need(isinstance(recipes,list) and 1<=len(recipes)<=32,'invalid recipe catalog')
+    need(isinstance(recipes,list) and 1<=len(recipes)<=64,'invalid recipe catalog')
     ids=set();steps=0
     for item in recipes:
         need(isinstance(item,dict) and set(item)=={'id','title','scope','project'} and all(isinstance(item[k],str) and 0<len(item[k])<=300 for k in ('id','title','scope')) and item['id'] not in ids,'invalid recipe entry')
