@@ -3,6 +3,16 @@
 function createResearchFinder(){
  const norm=v=>String(v??"").normalize("NFKC").toLowerCase().replace(/[‐‑–—−]/g,"-").replace(/[_-]+/g," ").replace(/\s+/g," ").trim();
  const terms={
+  "scipy_meta_paule_mandel":["meta分析","荟萃分析","随机效应","meta analysis","paule mandel"],
+  "numpy_bland_altman":["一致性","测量一致性","bland altman"],
+  "numpy_deming_regression":["测量误差","deming","误差变量回归"],
+  "numpy_fdr_bh":["多重检验","假发现率","fdr","benjamini hochberg"],
+  "scipy_fisher_exact_2x2":["列联表","精确检验","fisher exact"],
+  "numpy_shannon_diversity":["生物多样性","物种多样性","shannon","simpson"],
+  "numpy_multiclass_metrics":["混淆矩阵","多分类","macro f1","classification metrics"],
+  "numpy_thin_film_reflectance":["薄膜","反射率","thin film","reflectance"],
+  "scipy_signal_cross_correlation":["互相关","时延","cross correlation"],
+  "numpy_plane_stress":["主应力","平面应力","von mises"],
   "scipy_zero_phase_filter":["去噪","低通滤波","零相位","butterworth","low pass"],
   "scipy_welch":["功率谱","功率谱密度","psd","welch","power spectral density"],
   "scipy_lomb_scargle":["不等间隔","非均匀采样","lomb scargle","periodogram"],

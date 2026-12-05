@@ -78,3 +78,22 @@ export function parseResearchPlan(raw,presets,data){
  const project=validateScientificProject({schema:hasRefs?"rhmath-scientific-project/2":"rhmath-scientific-project/1",jobs},presets).project;
  return {...base,status:"ready-for-review",project};
 }
+
+// Offline planning never uses sample values from catalog or recipes.
+export function buildOfflineResearchPlan(selection,presets,recipes,data){
+ const source=readResearchInputs(JSON.stringify(data)),index=new Map(presets.map(x=>[x.job.operation,x.job]));
+ need(keys(selection,["type","id"])&&["operation","recipe"].includes(selection.type)&&safe(selection.id),"请选择明确的科研方法");
+ let jobs;
+ if(selection.type==="operation"){const job=index.get(selection.id);need(job,"未登记算法");jobs=[job]}
+ else{const recipe=recipes.find(r=>r.id===selection.id);need(recipe,"未登记流程");jobs=validateScientificProject(recipe.project,presets).project.jobs}
+ const counts=new Map();
+ for(const j of jobs)for(const [key,v] of Object.entries(j.parameters)){if(selection.type==="recipe"&&plain(v)&&Object.hasOwn(v,"$ref"))continue;counts.set(key,(counts.get(key)||0)+1)}
+ const compatible=(value,example)=>Array.isArray(example)?Array.isArray(value)&&(!example.length||!value.length||Array.isArray(example[0])===Array.isArray(value[0])):typeof value===typeof example;
+ const steps=jobs.map((job,i)=>({operation:job.operation,bindings:Object.fromEntries(Object.entries(job.parameters).map(([key,v])=>{
+  if(selection.type==="recipe"&&plain(v)&&Object.hasOwn(v,"$ref"))return [key,{ref:v.$ref}];
+  const specific="s"+(i+1)+"_"+key;
+  const possible=Object.hasOwn(source,specific)?specific:counts.get(key)===1&&Object.hasOwn(source,key)?key:null;
+  return [key,possible!==null&&compatible(source[possible],v)?{input:possible}:{missing:true}];
+ }))}));
+ return parseResearchPlan(JSON.stringify({schema:"rhmath-ai-research-plan/1",steps}),presets,source);
+}
