@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {createHash} from 'node:crypto';
 import {parseResearchCSV,computeResearch,balanceReaction} from '../cloudflare-rh/src/latex-research-engine.js';
-import {RESEARCH_PRESETS,makeResearchTask,researchSummary,buildResearchPlot,createResearchRecord,verifyResearchRecord} from '../cloudflare-rh/src/latex-research-console.js';
+import {RESEARCH_PRESETS,makeResearchTask,researchSummary,researchPreview,buildResearchPlot,createResearchRecord,verifyResearchRecord} from '../cloudflare-rh/src/latex-research-console.js';
 import {executeResearchWorkerMessage} from '../cloudflare-rh/src/latex-research-worker.js';
 const csv="time,x,y,group,binary,event,sample,before,after,followup,item1,item2,item3,methodA,methodB,score,condition,targetCt,referenceCt,factorA,factorB,response\n1,1,2.2,A,0,1,S1,3,4,5,1,2,3,2.1,2.2,.1,control,25,20,A,X,1\n2,2,4.1,A,1,0,S2,4,5,6,2,3,4,3.9,4.1,.8,control,26,20,A,X,2\n3,3,5.8,A,0,1,S3,5,6,7,3,4,5,5.7,5.8,.2,control,27,20,A,Y,4\n4,4,8.2,B,1,1,S4,4,3,2,4,5,6,8.0,8.2,.9,treatment,22,20,A,Y,5\n5,5,10.1,B,1,0,S5,5,4,3,5,6,7,10,10.1,.7,treatment,23,20,B,X,6\n6,6,11.9,B,0,1,S6,6,5,4,6,7,8,11.8,11.9,.6,treatment,24,20,B,X,7\n7,7,14.1,B,1,1,S7,7,6,5,7,8,9,14,14.1,.95,treatment,24.5,20,B,Y,9\n8,8,16.2,B,0,1,S8,8,7,6,8,9,10,16,16.2,.3,control,28,20,B,Y,10",base={csv,delimiter:','},near=(a,b,t=1e-9)=>assert.ok(Math.abs(a-b)<=t,`${a} != ${b}`);
 test('科研目录91项真实计算，CSV引号、缺失值及边界',()=>{
@@ -200,3 +200,10 @@ test('跨任务引用解析与环境清单核验',async()=>{
  await assert.rejects(verifyExternalProject({...record,environmentJson:environmentJson+' '},{digest}),/环境指纹/);
  const wrong=await bundle(2,{...resolved,parameters:{...resolved.parameters,values:[9]}},JSON.parse(b.resultJson));await assert.rejects(verifyExternalProject({...record,steps:[a,wrong]},{digest}),/不匹配/);
 });
+
+ test('有界结果预览保留原数据并避免遍历全部大型数组',()=>{
+  const a=Array.from({length:100000},(_,i)=>i), original={data:a,notes:'x'.repeat(100000)};
+  const r=researchPreview(original);assert.ok(r.truncated);assert.ok(r.text.length<25000);assert.equal(original.data.length,100000);assert.equal(original.notes.length,100000);
+  const small={kind:'fixture',data:[1,2,3]};assert.deepEqual(JSON.parse(researchPreview(small).text),small);assert.equal(researchPreview(small).truncated,false);
+  let reads=0;const p=new Proxy(a,{get(target,key,receiver){if(typeof key==='string'&&/^\\d+$/.test(key))reads++;return Reflect.get(target,key,receiver)}});researchPreview(p);assert.ok(reads<1501);
+ });
