@@ -10,6 +10,8 @@ on:
       - 'scripts/rhmath-external-*'
       - 'scripts/test-rhmath-external.py'
       - 'scripts/rhmath-professional.py'
+      - 'scripts/rhmath-accelerated.py'
+      - 'scripts/test-rhmath-accelerated.py'
       - 'scripts/rhmath-domains.py'
       - 'scripts/rhmath-frontier.py'
       - 'scripts/rhmath-workflow.py'
@@ -48,10 +50,13 @@ on:
       - '.github/workflows/rhmath-external.yml'
 permissions:
   contents: read
+concurrency:
+  group: rhmath-engines-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   scientific-engines:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
         with:
@@ -59,30 +64,52 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.13'
-      - run: python -m pip install -r scripts/rhmath-external-requirements.txt
-      - run: python -m pip install torch==2.10.0 --index-url https://download.pytorch.org/whl/cpu
-      - run: python scripts/test-rhmath-external.py
-      - run: python scripts/test-rhmath-lab.py
-      - run: python scripts/test-rhmath-domains.py
-      - run: python scripts/test-rhmath-frontier.py
-      - run: python scripts/test-rhmath-workspace.py
-      - run: python scripts/test-rhmath-advanced-science.py
-      - run: python scripts/test-rhmath-research-methods.py
-      - run: python -m pip install -r scripts/rhmath-file-requirements.txt
-      - run: python scripts/test-rhmath-science-file.py
-      - run: python scripts/test-rhmath-batch.py
-      - run: python scripts/test-rhmath-replay.py
-      - run: python scripts/test-rhmath-literature.py
-      - run: python scripts/test-rhmath-hpc.py
+      - name: Install pinned scientific engines
+        id: deps
+        run: |
+          python -m pip install -r scripts/rhmath-external-requirements.txt
+          python -m pip install torch==2.10.0 --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install -r scripts/rhmath-file-requirements.txt
+      - name: Run independent regression suites and retain all diagnostics
+        if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
+        shell: bash
+        run: |
+          mkdir -p rhmath-test-logs
+          failed=0
+          for suite in external lab domains frontier workspace advanced-science research-methods accelerated science-file batch replay literature hpc; do
+            if python "scripts/test-rhmath-${suite}.py" > "rhmath-test-logs/${suite}.txt" 2>&1; then
+              printf 'PASS %s\n' "$suite"
+            else
+              printf 'FAIL %s\n' "$suite"
+              cat "rhmath-test-logs/${suite}.txt"
+              failed=1
+            fi
+          done
+          exit "$failed"
       - uses: actions/setup-node@v4
+        if: ${{ !cancelled() }}
         with:
           node-version: '22'
-      - run: node --test scripts/test-rhmath-experiments.mjs scripts/test-rhmath-exchange.mjs scripts/test-rhmath-figures.mjs scripts/test-rhmath-bibliography.mjs
+      - name: Run independent browser-side and cross-language suites
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          mkdir -p rhmath-test-logs
+          set -o pipefail
+          node --test scripts/test-rhmath-experiments.mjs scripts/test-rhmath-exchange.mjs scripts/test-rhmath-figures.mjs scripts/test-rhmath-bibliography.mjs scripts/test-rh-latex-research.mjs | tee rhmath-test-logs/browser.txt
       - name: Run every registered engine and retain elapsed-time evidence
+        if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
         shell: bash
         run: |
           set -o pipefail
           python scripts/rhmath-lab.py --audit-catalog | tee rhmath-catalog-audit.json
+      - name: Upload independent regression logs
+        if: ${{ always() && hashFiles('rhmath-test-logs/*.txt') != '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: rhmath-regression-logs
+          path: rhmath-test-logs
+          retention-days: 14
       - name: Upload scientific engine audit
         if: ${{ always() && hashFiles('rhmath-catalog-audit.json') != '' }}
         uses: actions/upload-artifact@v4
