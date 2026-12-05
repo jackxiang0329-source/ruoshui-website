@@ -6,7 +6,7 @@ function createExperimentTools(){
   need(!Object.values(job.parameters).some(v=>plain(v)),"参数扫描仅支持无前序引用的独立任务");
   need(Number.isSafeInteger(existing)&&existing>=0&&existing<=6&&Array.isArray(values)&&values.length>=2&&values.length+existing<=8&&values.every(finite)&&new Set(values).size===values.length,"请输入2–8个不同有限数值，且项目总数不超过8");
   const jobs=values.map(v=>{const j=clone(job);Object.defineProperty(j.parameters,parameter,{value:v,enumerable:true,writable:true,configurable:true});return j});
-  need(JSON.stringify(jobs).length<=1_000_000,"扫描项目超出输入预算");return jobs;
+  need(Array.from(JSON.stringify({schema:"rhmath-scientific-project/1",jobs}),c=>c.codePointAt(0)).reduce((n,x)=>n+(x<=0x7f?1:x<=0x7ff?2:x<=0xffff?3:4),0)<=1_100_000,"扫描项目超出 UTF-8 输入预算");return jobs;
  }
  function compare(record,parameter,path){
   need(plain(record)&&record.schema==="rhmath-scientific-project-result/1"&&Array.isArray(record.steps)&&record.steps.length>=2&&record.steps.length<=8&&typeof record.projectJson==="string","需要至少两个已执行或失败的项目步骤");

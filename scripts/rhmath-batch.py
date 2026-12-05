@@ -6,6 +6,8 @@ from pathlib import Path
 
 _spec=importlib.util.spec_from_file_location('rhmath_ordered_pool',Path(__file__).with_name('rhmath-ordered-pool.py'))
 _pool=importlib.util.module_from_spec(_spec);_spec.loader.exec_module(_pool)
+_input_spec=importlib.util.spec_from_file_location('rhmath_input',Path(__file__).with_name('rhmath-input.py'))
+_input=importlib.util.module_from_spec(_input_spec);_input_spec.loader.exec_module(_input)
 
 
 def encode(value):
@@ -28,19 +30,14 @@ def parameter_sweep(plan, templates, validate):
     need(spec is not None and spec['engine']==job['engine'] and set(spec['parameters'])==set(job['parameters']),'unregistered sweep operation or fields')
     need(isinstance(grid,dict) and 1<=len(grid)<=4 and set(grid)<=set(job['parameters']),'invalid sweep parameters')
     keys=sorted(grid); size=1
-    def valid(v,depth=0):
-        need(depth<=8,'sweep parameter nesting exceeds budget')
-        if isinstance(v,list):
-            need(len(v)<=4096,'sweep parameter array exceeds budget')
-            for item in v: valid(item,depth+1)
-        else: need(type(v) in (int,float,str) and (not isinstance(v,str) or len(v)<=100000),'invalid sweep value')
+    valid=_input.validate_value
     for k in keys:
         values=grid[k]; need(isinstance(values,list) and 1<=len(values)<=16,'invalid sweep axis')
         size*=len(values); need(size<=16,'sweep exceeds 16 projects')
         for v in values: valid(v)
         need(len({encode(v) for v in values})==len(values),'duplicate sweep axis values')
     for v in job['parameters'].values(): valid(v)
-    need(len(encode(plan).encode('utf-8'))<=1_100_000,'sweep input exceeds budget')
+    _input.validate_bytes(plan)
     projects=[]
     for i,values in enumerate(itertools.product(*(grid[k] for k in keys)),1):
         j=copy.deepcopy(job); j['parameters'].update(dict(zip(keys,values)))

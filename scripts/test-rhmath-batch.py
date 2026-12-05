@@ -46,6 +46,14 @@ class BatchTests(unittest.TestCase):
         for grid in [{},{'bad':[1]},{'a':[]},{'a':[1,1]},{'a':list(range(5)),'b':list(range(4))},{'a':[True]},{'a':[{'$ref':{'step':1,'path':['x']}}]}]:
             with self.subTest(grid=grid), self.assertRaises(ValueError):
                 b.parameter_sweep(dict(p,grid=grid),[{'job':job}],lambda _:None)
+    def test_sweep_long_signal_and_rejections(self):
+        j={'schema':'rhmath-external-job/1','engine':'scipy','operation':'fixture','parameters':{'samples':[0]*8192,'spacing':1}}
+        plan={'schema':'rhmath-parameter-sweep/1','job':j,'grid':{'spacing':[1,2]}}
+        batch=b.parameter_sweep(plan,[{'job':j}],lambda p:None)
+        self.assertEqual(len(batch['projects']),2)
+        self.assertEqual(len(batch['projects'][0]['project']['jobs'][0]['parameters']['samples']),8192)
+        for value in ([0]*8193,[None],[True],1e31):
+            with self.assertRaises(ValueError):b.parameter_sweep({**plan,'grid':{'samples':[value]}},[{'job':j}],lambda p:None)
     def test_resume_completed_and_failed(self):
         import tempfile, json
         projects=[{'id':str(i),'project':{'schema':'rhmath-scientific-project/1','jobs':[{'i':i}]}} for i in range(4)]

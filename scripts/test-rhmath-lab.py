@@ -65,6 +65,9 @@ class LabTests(unittest.TestCase):
     def test_strict_input_preflight(self):
         j=EXAMPLES[0]['job'];p={'schema':'rhmath-scientific-project/1','jobs':[j]}
         self.assertEqual(lab.validate_project_input(p),p)
+        self.assertEqual(lab.validate_project_input({'kind':'external-job-manifest','manifest':j}),p)
+        self.assertEqual(lab.validate_project_input({'schema':'rhmath-research-record/1','input':{'job':j},'result':{'manifest':j}}),p)
+        with self.assertRaises(ValueError):lab.validate_project_input({'schema':'rhmath-research-record/1','input':{'job':j},'result':{'manifest':dict(j,operation='bad')}})
         for invalid in (dict(j,operation='bad'),dict(j,parameters={**j['parameters'],'rhs':[None]}),dict(j,parameters={**j['parameters'],'rhs':[0]*8193})):
             with self.assertRaises(ValueError):lab.validate_project_input({'schema':'rhmath-scientific-project/1','jobs':[j,invalid]})
         with self.assertRaises(ValueError):lab.one(dict(j,parameters={**j['parameters'],'rhs':[True,False]}))

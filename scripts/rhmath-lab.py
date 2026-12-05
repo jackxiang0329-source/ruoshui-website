@@ -76,9 +76,15 @@ def one(job):
     r=run(op,job['parameters'])
     return validate_engine_result(job,{'schema':'rhmath-external-result/1','status':'completed','engine':engine,'engineVersion':meta.version(engine),'operation':op,'pythonVersion':sys.version.split()[0],'result':r})
 
+def normalize_project(obj):
+    if isinstance(obj,dict) and obj.get('kind')=='external-job-manifest': obj=obj.get('manifest')
+    if isinstance(obj,dict) and obj.get('schema')=='rhmath-research-record/1':
+        job=obj.get('input',{}).get('job'); require(job==obj.get('result',{}).get('manifest'),'record manifest mismatch'); obj=job
+    if isinstance(obj,dict) and obj.get('schema')=='rhmath-external-job/1': obj={'schema':'rhmath-scientific-project/1','jobs':[obj]}
+    return obj
+
 def validate_project_input(obj):
-    if isinstance(obj,dict) and obj.get('schema')=='rhmath-external-job/1':
-        obj={'schema':'rhmath-scientific-project/1','jobs':[obj]}
+    obj=normalize_project(obj)
     load('rhmath-workspace').validate_project(obj)
     for job in obj['jobs']:
         registered_job(job); INPUT_BOUNDS.validate_parameters(job['parameters'],allow_refs=obj['schema'].endswith('/2'))
@@ -140,10 +146,7 @@ def resume_project(record,warm=False,session=None):
     return project(json.loads(record['projectJson']),warm=warm,session=session,prior=record)
 
 def _project(obj,execute,warm,session=None,prior=None):
-    if isinstance(obj,dict) and obj.get('kind')=='external-job-manifest': obj=obj.get('manifest')
-    if isinstance(obj,dict) and obj.get('schema')=='rhmath-research-record/1':
-        job=obj.get('input',{}).get('job'); require(job==obj.get('result',{}).get('manifest'),'record manifest mismatch'); obj=job
-    if isinstance(obj,dict) and obj.get('schema')=='rhmath-external-job/1': obj={'schema':'rhmath-scientific-project/1','jobs':[obj]}
+    obj=normalize_project(obj)
     require(isinstance(obj,dict) and set(obj)=={'schema','jobs'} and obj['schema'] in ('rhmath-scientific-project/1','rhmath-scientific-project/2') and isinstance(obj['jobs'],list) and 1<=len(obj['jobs'])<=8,'project requires 1–8 jobs')
     project_text=encode(obj); require(len(project_text.encode())<=MAX_INPUT,'project exceeds input budget')
     workflow=load('rhmath-workflow'); previous=[]
