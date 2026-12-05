@@ -3,6 +3,12 @@ import math
 import numpy as np
 
 OPS = {
+    'numpy_orbit_state': ('numpy', {'position','velocity','mu'}),
+    'scipy_monoprotic_acid': ('scipy', {'concentration','ka','kw'}),
+    'scipy_transfer_response': ('scipy', {'numerator','denominator','omega'}),
+    'scipy_rarefaction': ('scipy', {'counts','sizes'}),
+    'scipy_diagnostic_accuracy': ('scipy', {'tp','fp','tn','fn'}),
+    'numpy_williamson_hall': ('numpy', {'twoTheta','fwhm','wavelength','shapeFactor'}),
     'scipy_plane_stress_fem': ('scipy', {'nodes','triangles','young','poisson','thickness','loads','fixedDofs'}),
     'scipy_periodic_heat_2d': ('scipy', {'initial','diffusivity','duration'}),
     'scipy_sobol_uncertainty': ('scipy', {'lower','upper','linear','quadratic','power','seed'}),
@@ -83,4 +89,48 @@ def run(op,p):
         from scipy.fft import fft2,fftshift,fftfreq
         A=mat(p['aperture'],128,128); dx=num(p['spacing']); wave=num(p['wavelength']); z=num(p['distance']); need(min(A.shape)>=4 and np.all(A>=0) and np.any(A>0) and dx>0 and wave>0 and z>0,'invalid optical inputs'); extent=max(A.shape)*dx; fresnel=extent**2/(wave*z); need(fresnel<=.1,'far-field approximation fails Fresnel-number check'); I=abs(fftshift(fft2(A)))**2; I/=I.max(); x=fftshift(fftfreq(A.shape[1],dx))*wave*z; y=fftshift(fftfreq(A.shape[0],dx))*wave*z; need(np.max(abs(x))/z<=.2 and np.max(abs(y))/z<=.2,'paraxial screen grid exceeds limit')
         return {'intensity':I.tolist(),'screenX':x.tolist(),'screenY':y.tolist(),'fresnelNumber':fresnel,'scope':'sampled scalar Fraunhofer diffraction, normalized intensity, paraxial far-field grid; no vector electromagnetic or near-field solution'}
+    if op=='numpy_orbit_state':
+        r=vec(p['position'],3,3); v=vec(p['velocity'],3,3); mu=num(p['mu']); R=float(np.linalg.norm(r)); need(mu>0 and R>0,'positive gravitational parameter and radius required')
+        h=np.cross(r,v); energy=float(v@v/2-mu/R); e=np.cross(v,h)/mu-r/R; ecc=float(np.linalg.norm(e))
+        need(np.linalg.norm(h)>0 and np.all(np.isfinite(e)),'radial or invalid state')
+        a=-mu/(2*energy) if abs(energy)>1e-12*mu/R else None
+        return {'specificEnergy':energy,'angularMomentum':h.tolist(),'eccentricityVector':e.tolist(),'eccentricity':ecc,'semiMajorAxis':a,'inclinationRadians':float(np.arctan2(np.linalg.norm(h[:2]),h[2])),'scope':'Newtonian two-body instantaneous osculating state, consistent units, no perturbations; near-parabolic semimajor axis omitted'}
+    if op=='scipy_monoprotic_acid':
+        from scipy.optimize import brentq
+        c=num(p['concentration']); ka=num(p['ka']); kw=num(p['kw']); need(1e-15<=c<=10 and 1e-30<=ka<=1e6 and 1e-30<=kw<=1e-4,'concentration or equilibrium constant outside limits')
+        # Solve charge balance in log concentration, including water autoionization.
+        def balance(logh):
+            h=10**logh
+            return h-c*ka/(ka+h)-kw/h
+        logh=brentq(balance,-32,3,xtol=1e-13); h=10**logh; anion=c*ka/(ka+h)
+        return {'pH':-logh,'hydrogen':h,'anion':anion,'undissociated':c-anion,'hydroxide':kw/h,'chargeResidual':balance(logh),'scope':'ideal dilute monoprotic acid in water with user supplied Ka and Kw; no activity correction, buffers or polyprotic equilibria'}
+    if op=='scipy_transfer_response':
+        from scipy.signal import freqs
+        b=vec(p['numerator'],1,16); a=vec(p['denominator'],1,16); w=vec(p['omega'],1,2048)
+        need(a[0]!=0 and np.any(b!=0) and len(b)<=len(a) and np.all(w>0) and np.all(np.diff(w)>0),'proper nonzero transfer function and ascending positive frequencies required')
+        _, H=freqs(b,a,worN=w); mag=np.abs(H); need(np.all(np.isfinite(H)) and np.all(mag>0),'frequency response has poles, zeros or overflow on grid')
+        poles=np.roots(a)
+        return {'omega':w.tolist(),'magnitudeDb':(20*np.log10(mag)).tolist(),'phaseDegrees':np.rad2deg(np.unwrap(np.angle(H))).tolist(),'poles':[[float(x.real),float(x.imag)] for x in poles],'denominatorHurwitz':bool(np.all(poles.real<0)),'scope':'continuous-time proper rational SISO transfer function on supplied angular frequency grid; denominator roots only, no closed-loop or robust stability guarantee'}
+    if op=='scipy_rarefaction':
+        from scipy.stats import hypergeom
+        x=vec(p['counts'],1,512); need(np.all(x>=0) and np.all(x==np.floor(x)) and x.sum()>=1 and x.sum()<=1_000_000,'bounded integer abundance counts required')
+        N=int(x.sum()); x=x[x>0]; sizes=p['sizes']; need(isinstance(sizes,list) and 1<=len(sizes)<=256,'invalid sample sizes')
+        ns=[integer(k,1,N) for k in sizes]; need(all(a<b for a,b in zip(ns,ns[1:])),'sample sizes must increase')
+        y=[float(np.sum(hypergeom.sf(0,N,x,k))) for k in ns]
+        return {'sizes':ns,'expectedRichness':y,'observedRichness':len(x),'totalIndividuals':N,'scope':'individual-based rarefaction expected observed richness under sampling without replacement; no extrapolation or uncertainty interval'}
+    if op=='scipy_diagnostic_accuracy':
+        from scipy.stats import norm
+        tp,fp,tn,fn=[integer(p[k],0,1_000_000) for k in ('tp','fp','tn','fn')]
+        need(min(tp+fn,tn+fp,tp+fp,tn+fn)>0,'all metric denominators must be positive')
+        z=float(norm.ppf(.975))
+        def wilson(k,n):
+            v=k/n; d=1+z*z/n; center=(v+z*z/(2*n))/d; half=z*math.sqrt(v*(1-v)/n+z*z/(4*n*n))/d
+            return {'estimate':v,'confidence95':[max(0.,center-half),min(1.,center+half)],'denominator':n}
+        return {'sensitivity':wilson(tp,tp+fn),'specificity':wilson(tn,tn+fp),'ppv':wilson(tp,tp+fp),'npv':wilson(tn,tn+fn),'accuracy':wilson(tp+tn,tp+fp+tn+fn),'scope':'aggregate independent binary reference-test counts, Wilson intervals; predictive values depend on prevalence, no clinical diagnosis or decision'}
+    if op=='numpy_williamson_hall':
+        angles=vec(p['twoTheta'],3,512); widths=vec(p['fwhm'],len(angles),len(angles)); wave=num(p['wavelength']); K=num(p['shapeFactor'])
+        need(np.all((angles>0)&(angles<180)) and np.all((widths>0)&(widths<30)) and wave>0 and 0<K<=2,'invalid angles, corrected peak widths or scale')
+        theta=np.deg2rad(angles/2); x=4*np.sin(theta); y=np.deg2rad(widths)*np.cos(theta); A=np.column_stack((np.ones(len(x)),x)); need(np.linalg.cond(A)<1e8,'ill-conditioned angle grid')
+        fit=np.linalg.lstsq(A,y,rcond=None)[0]; intercept,strain=map(float,fit); need(intercept>0 and strain>=0,'nonphysical intercept or strain for model')
+        return {'crystalliteSize':K*wave/intercept,'microstrain':strain,'intercept':intercept,'rmse':float(np.sqrt(np.mean((y-A@fit)**2))),'scope':'unweighted isotropic Williamson–Hall fit, input instrument-corrected FWHM in degrees, size in wavelength units; no anisotropy or instrument correction'}
     raise ValueError('unknown operation')
