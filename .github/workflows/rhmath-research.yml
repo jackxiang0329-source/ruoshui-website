@@ -7,6 +7,7 @@ on:
       - 'cloudflare-rh/src/latex-research-*.js'
       - 'cloudflare-rh/public/latex.html'
       - 'scripts/test-rh-latex-research.mjs'
+      - 'scripts/rhmath-lab-catalog.json'
       - '.github/workflows/rhmath-research.yml'
   push:
     branches: ['rhmath/**', main]
@@ -14,6 +15,7 @@ on:
       - 'cloudflare-rh/src/latex-research-*.js'
       - 'cloudflare-rh/public/latex.html'
       - 'scripts/test-rh-latex-research.mjs'
+      - 'scripts/rhmath-lab-catalog.json'
       - '.github/workflows/rhmath-research.yml'
 permissions:
   contents: read
