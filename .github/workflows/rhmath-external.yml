@@ -215,6 +215,7 @@ jobs:
         run: |
           set -o pipefail
           python scripts/benchmark-rhmath-multiphysics.py | tee rhmath-kernel-benchmark.json
+          python scripts/benchmark-rhmath-integrated-science.py | tee rhmath-test-logs/integrated-kernel-benchmark.json
       - name: Upload kernel timing report
         if: ${{ always() && hashFiles('rhmath-kernel-benchmark.json') != '' }}
         uses: actions/upload-artifact@v4
