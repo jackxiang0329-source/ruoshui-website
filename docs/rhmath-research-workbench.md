@@ -317,3 +317,8 @@ python scripts/rhmath-science-file.py experiment.h5 /group/dataset --array-only 
 ```
 
 支持 HDF5 内部实数数据集、MAT v5 数值变量、经典 NetCDF 原始数值变量、单张灰度 TIFF 数值页（选择器为零起始页号）。仅可信本机文件、输入16 MB以内、数组至多65536元素；拒绝 HDF5 软/外部链接、虚拟/外部存储及不支持类型。默认输出数据、源文件SHA-256、选择器、形状及类型；`--array-only` 输出可在本机实验室导入的纯数组。不会自动解析单位、缩放、缺失标记、投影或时间轴；不支持 NetCDF4 的完整坐标语义、MAT v7.3 封装、完整 GeoTIFF 地理元数据、DICOM。原生库解析不面向不可信输入；不要将此CLI暴露为任意文件服务。
+
+
+### 多项目批量执行
+
+`python scripts/rhmath-lab.py --batch < batch.json > results.jsonl` 接受 `rhmath-scientific-batch/1` 清单（`projects` 为含 `id` 与 `project` 的对象数组，`project` 使用既有 `/1` 或 `/2` 项目结构）。最多16项目、总计32任务，每个项目仍按原有8任务限制与逐步骤失败停止规则执行；一个项目失败不阻塞后续项目。每个项目完成后立即输出并刷新一行 JSON，含项目 ID、原始计划指纹与原结果，最后输出汇总行；存在失败时退出非零。若进程中断，已有完整 JSONL 行可以保留，但不自动续跑、不支持并行或远程集群。建议输出至仓库外的私人目录，避免提交科研原始数据。

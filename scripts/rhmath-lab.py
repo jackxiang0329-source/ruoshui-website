@@ -139,9 +139,12 @@ if __name__=='__main__':
     try:
         if len(sys.argv)==3 and sys.argv[1]=='--serve': serve(int(sys.argv[2]))
         elif len(sys.argv)==5 and sys.argv[1]=='--serve' and sys.argv[3]=='--workspace': serve(int(sys.argv[2]),Path(sys.argv[4]))
+        elif sys.argv[1:]==['--batch']:
+            raw=sys.stdin.buffer.read(4_000_001); require(len(raw)<=4_000_000,'batch input exceeds budget'); obj=json.loads(raw)
+            ok=load('rhmath-batch').run_batch(obj,project,lambda row:print(encode(row),flush=True)); sys.exit(0 if ok else 1)
         elif sys.argv[1:]==['--audit-catalog']:
             report=load('rhmath-audit').audit(catalog()['templates'],execute_one,ROOT,load('rhmath-workflow').environment); print(encode(report)); sys.exit(0 if report['failed']==0 else 1)
         else:
-            require(sys.argv[1:] in ([],['--one']),'usage: rhmath-lab.py [--serve PORT [--workspace PATH] | --audit-catalog]'); raw=sys.stdin.buffer.read(MAX_INPUT+1); require(len(raw)<=MAX_INPUT,'input exceeds budget'); obj=json.loads(raw); print(encode(one(obj) if sys.argv[1:]==['--one'] else project(obj)))
+            require(sys.argv[1:] in ([],['--one']),'usage: rhmath-lab.py [--serve PORT [--workspace PATH] | --audit-catalog | --batch]'); raw=sys.stdin.buffer.read(MAX_INPUT+1); require(len(raw)<=MAX_INPUT,'input exceeds budget'); obj=json.loads(raw); print(encode(one(obj) if sys.argv[1:]==['--one'] else project(obj)))
     except Exception as e:
         print(encode({'status':'failed','error':str(e)[:300]})); sys.exit(1)

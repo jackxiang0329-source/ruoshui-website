@@ -19,6 +19,8 @@ on:
       - 'scripts/rhmath-experiments.js'
       - 'scripts/rhmath-exchange.js'
       - 'scripts/rhmath-science-file.py'
+      - 'scripts/rhmath-batch.py'
+      - 'scripts/test-rhmath-batch.py'
       - 'scripts/test-rhmath-science-file.py'
       - 'scripts/rhmath-file-requirements.txt'
       - 'scripts/test-rhmath-exchange.mjs'
@@ -58,6 +60,7 @@ jobs:
       - run: python scripts/test-rhmath-research-methods.py
       - run: python -m pip install -r scripts/rhmath-file-requirements.txt
       - run: python scripts/test-rhmath-science-file.py
+      - run: python scripts/test-rhmath-batch.py
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
