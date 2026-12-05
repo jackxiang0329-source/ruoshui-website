@@ -205,5 +205,5 @@ test('跨任务引用解析与环境清单核验',async()=>{
   const a=Array.from({length:100000},(_,i)=>i), original={data:a,notes:'x'.repeat(100000)};
   const r=researchPreview(original);assert.ok(r.truncated);assert.ok(r.text.length<25000);assert.equal(original.data.length,100000);assert.equal(original.notes.length,100000);
   const small={kind:'fixture',data:[1,2,3]};assert.deepEqual(JSON.parse(researchPreview(small).text),small);assert.equal(researchPreview(small).truncated,false);
-  let reads=0;const p=new Proxy(a,{get(target,key,receiver){if(typeof key==='string'&&/^\\d+$/.test(key))reads++;return Reflect.get(target,key,receiver)}});researchPreview(p);assert.ok(reads<1501);
+  let reads=0;const p=new Proxy(a,{get(target,key,receiver){if(typeof key==='string'&&/^[0-9]+$/.test(key))reads++;return Reflect.get(target,key,receiver)}});researchPreview(p);assert.ok(reads>0&&reads<1501);
  });
