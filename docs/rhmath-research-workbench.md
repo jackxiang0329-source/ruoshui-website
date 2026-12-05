@@ -1,8 +1,8 @@
-# RHMath 综合科研工作台 · research-2.0.0
+# RHMath 综合科研工作台 · research-2.1.0
 
 本模块为浏览器本机 Worker 执行的科研计算工具集。它与专业数学计算引擎并列，不以 Office 文档作为核心交付。科研输入默认在本机处理，不要求模型 API；本地计算不意味着结论自动正确，也不代表已覆盖所有学科的专业软件。
 
-- 当前科研工具目录：**90 项本地科研计算入口 + 1 项外部任务入口（8 种外部科研算法）**
+- 当前科研工具目录：**90 项本地科研计算入口 + 1 项外部任务入口（18 种外部科研算法）**
 - 数学计算入口：沿用既有 RHMath 专业数学引擎
 - 数据导入：CSV / TSV，单文件最多 1 MB；表头唯一，最多 10,000 行、64 列
 - 结果输出：摘要、完整 JSON、适用范围、可用科研图表与 SVG 导出
@@ -215,3 +215,9 @@ python scripts/test-rhmath-external.py
 ```
 
 支持 SciPy 稀疏 Poisson、非线性拟合、约束优化；scikit-learn 随机森林；statsmodels Cox；RDKit 描述符；Biopython 仿射缺口比对；scikit-image 滑窗 SSIM。结果含 Python/NumPy/引擎版本及 Python 规范化任务 SHA-256；不等同于浏览器记录哈希，不验证来源或记录签名。任务只读标准输入，输出标准输出，不访问网络或执行任意代码。运行前需用户安装依赖；未配置时不冒充完成。生产网页不具备 Python 服务端。有限元限一维扩散、二维线弹性桁架，不能替代通用 CFD/FEM；MCMC 仅正态均值模型，FFT 为有界基2变换。
+
+## 2.1.0 本机专业科研实验室
+
+新增10种专业算法：精确有理线性方程组（sympy_exact_system）、自适应线性微分方程（scipy_linear_ode）、HiGHS 线性规划（scipy_linear_program）、Welch 功率谱（scipy_welch）、SVM 分层交叉验证（sklearn_svm_cv）、Poisson 广义线性模型（statsmodels_poisson_glm）、PyTorch 神经网络回归（torch_mlp_regression）、三维分子构象（rdkit_conformer）、BLOSUM62 蛋白质序列比对（biopython_protein_alignment）、Otsu 分割与连通域（skimage_otsu）。
+
+安装既有依赖及 SymPy/PyTorch 后，在仓库根目录执行 `python scripts/rhmath-lab.py --serve 8765`，打开 `http://127.0.0.1:8765/`。粘贴科研任务 JSON 或项目清单 `{"schema":"rhmath-scientific-project/1","jobs":[...]}`，每个项目最多8个任务；支持失败停止、保留已经完成的任务。也可执行 `python scripts/rhmath-lab.py < job.json > result.json`。每个任务子进程90秒超时，结果包含原始规范化JSON字符串与SHA-256。仅本机回环服务，拒绝非本机Host、跨Origin及错误令牌，不提供公网服务或任意代码执行。指纹只能检查内容完整性，不能证明来源或正确性。旧8种算法继续通过原执行器；新增10种必须使用新lab入口。PyTorch为有界CPU回归示范，不是通用GPU训练；RDKit单构象不是动力学或量子化学。

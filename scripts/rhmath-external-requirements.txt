@@ -5,3 +5,5 @@ statsmodels==0.14.6
 rdkit==2025.9.4
 biopython==1.86
 scikit-image==0.26.0
+sympy
+torch

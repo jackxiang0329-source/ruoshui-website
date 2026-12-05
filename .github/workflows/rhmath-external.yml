@@ -6,6 +6,9 @@ on:
     paths:
       - 'scripts/rhmath-external-*'
       - 'scripts/test-rhmath-external.py'
+      - 'scripts/rhmath-professional.py'
+      - 'scripts/rhmath-lab.py'
+      - 'scripts/test-rhmath-lab.py'
       - 'cloudflare-rh/src/latex-research-external.js'
       - '.github/workflows/rhmath-external.yml'
 permissions:
@@ -23,3 +26,4 @@ jobs:
           python-version: '3.13'
       - run: python -m pip install -r scripts/rhmath-external-requirements.txt
       - run: python scripts/test-rhmath-external.py
+      - run: python scripts/test-rhmath-lab.py
