@@ -29,7 +29,8 @@ class LabTests(unittest.TestCase):
             self.assertEqual(hashlib.sha256(r['steps'][0][key+'Json'].encode()).hexdigest(),r['steps'][0][key+'Sha256'])
         self.assertEqual(json.loads(r['steps'][0]['resultJson'])['result']['solution'],[['2','1']])
     def test_catalog_and_project_manifest(self):
-        c=lab.catalog(); self.assertEqual(len(c['templates']),57)
+        c=lab.catalog(); self.assertGreaterEqual(len(c['templates']),63)
+        self.assertEqual(len(c['templates']),len({x['job']['operation'] for x in c['templates']}))
         a=lab.load('rhmath-external-runner').OPERATIONS; b=lab.load('rhmath-professional').EXTRA; d=lab.load('rhmath-domains').OPS
         expected={**a,**b,**d,**lab.load('rhmath-frontier').OPS,**lab.load('rhmath-advanced-science').OPS,**lab.load('rhmath-research-methods').OPS}; self.assertEqual(set(expected),{x['job']['operation'] for x in c['templates']})
         for x in c['templates']:
