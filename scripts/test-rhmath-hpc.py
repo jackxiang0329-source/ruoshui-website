@@ -47,6 +47,29 @@ class BundleTests(unittest.TestCase):
             m.validate(batch,[{'job':j}],lambda p:None)
         j['parameters']['device']='cpu'
         self.assertEqual(m.validate(batch,[{'job':j}],lambda p:None),(['numpy','torch'],1))
+    def test_gpu_bundle(self):
+        j={'schema':'rhmath-external-job/1','engine':'torch','operation':'test','parameters':{'device':'cuda'}}
+        p={'schema':'rhmath-scientific-project/1','jobs':[j]}
+        batch={'schema':'rhmath-scientific-batch/1','projects':[{'id':'A','project':p}]}
+        env={'sourceSha256':{'file.py':'0'*64},'packages':{'numpy':'1','torch':'2'}}
+        with tempfile.TemporaryDirectory() as d,patch.object(m,'context',return_value=([{'job':j}],lambda p:None,env)):
+            out=pathlib.Path(d)/'bundle'
+            with self.assertRaises(ValueError):m.prepare(batch,out,60,4096,workers=2,gpus=1)
+            with self.assertRaisesRegex(ValueError,'CPU-only'):m.prepare(batch,out,60,4096)
+            self.assertFalse(out.exists())
+            m.prepare(batch,out,60,4096,gpus=1)
+            self.assertIn('#SBATCH --gres=gpu:1',(out/'submit.slurm').read_text())
+            self.assertEqual(m.check(out)[0]['resources']['gpus'],1)
+            with patch.dict(m.os.environ,{'SLURM_CPUS_PER_TASK':'1'}),patch.object(m.subprocess,'run') as call:
+                call.return_value.returncode=1
+                with self.assertRaisesRegex(ValueError,'GPU is not visible'):m.run(out)
+                self.assertFalse((out/'results.jsonl').exists())
+                call.return_value.returncode=0
+                self.assertEqual(m.run(out),0)
+                self.assertIn('torch.cuda.is_available()',call.call_args_list[-2].args[0][-1])
+                self.assertEqual(call.call_args.args[0][-3:],['--batch','--workers','1'])
+        j['parameters']['device']='cpu'
+        with self.assertRaisesRegex(ValueError,'at least one'):m.validate(batch,[{'job':j}],lambda p:None,1)
     def test_rejections(self):
         j={'schema':'rhmath-external-job/1','engine':'scipy','operation':'test','parameters':{'a':1}}
         p={'schema':'rhmath-scientific-project/1','jobs':[j]}
