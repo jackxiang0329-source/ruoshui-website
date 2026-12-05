@@ -34,6 +34,18 @@ class BatchTests(unittest.TestCase):
         self.assertEqual(rows[-1]['completedProjects'],3)
         for bad in [0,5,True,1.5]:
             with self.assertRaises(ValueError): b.run_batch(q,execute,rows.append,workers=bad)
+    def test_parameter_sweep(self):
+        job={'schema':'rhmath-external-job/1','engine':'numpy','operation':'fixture','parameters':{'a':1,'b':[0,1]}}
+        p={'schema':'rhmath-parameter-sweep/1','job':job,'grid':{'b':[[0],[1]],'a':[1,2,3]}}
+        checks=[]
+        batch=b.parameter_sweep(p,[{'job':job}],checks.append)
+        self.assertEqual(len(checks),6)
+        self.assertEqual([x['id'] for x in batch['projects']],[f'sweep-{i:02d}' for i in range(1,7)])
+        self.assertEqual([x['jobs'][0]['parameters'] for x in checks],[{'a':a,'b':[v]} for a in (1,2,3) for v in (0,1)])
+        self.assertEqual(job['parameters'],{'a':1,'b':[0,1]})
+        for grid in [{},{'bad':[1]},{'a':[]},{'a':[1,1]},{'a':list(range(5)),'b':list(range(4))},{'a':[True]},{'a':[{'$ref':{'step':1,'path':['x']}}]}]:
+            with self.subTest(grid=grid), self.assertRaises(ValueError):
+                b.parameter_sweep(dict(p,grid=grid),[{'job':job}],lambda _:None)
     def test_resume_completed_and_failed(self):
         import tempfile, json
         projects=[{'id':str(i),'project':{'schema':'rhmath-scientific-project/1','jobs':[{'i':i}]}} for i in range(4)]
