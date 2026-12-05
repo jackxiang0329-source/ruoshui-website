@@ -23,4 +23,15 @@ class Tests(unittest.TestCase):
    self.assertLess(time.monotonic()-start,3)
   finally:timer.cancel();timer.join()
   with self.assertRaisesRegex(ValueError,'cancelled'):m.communicate(command,'',os.environ.copy(),lambda:True,5)
+ def test_output_budget(self):
+  command=[sys.executable,'-c','import sys;sys.stdout.buffer.write(bytes(100001))']
+  with self.assertRaisesRegex(ValueError,'result exceeds budget'):m.communicate(command,'',os.environ.copy(),lambda:False,5,100000)
+  command=[sys.executable,'-c','import sys;sys.stdout.buffer.write(bytes(100000));sys.stdout.flush();sys.stdin.buffer.read()']
+  code,out=m.communicate(command,'x'*200000,os.environ.copy(),lambda:False,5,100000)
+  self.assertEqual((code,len(out)),(0,100000))
+  command=[sys.executable,'-c','import sys;sys.stdout.buffer.write("科研".encode())']
+  self.assertEqual(m.communicate(command,'',os.environ.copy(),lambda:False,5,6),(0,'科研'))
+  with self.assertRaisesRegex(ValueError,'result exceeds budget'):m.communicate(command,'',os.environ.copy(),lambda:False,5,5)
+  command=[sys.executable,'-c','import sys;sys.stdout.buffer.write(b"\\xff")']
+  with self.assertRaises(UnicodeDecodeError):m.communicate(command,'',os.environ.copy(),lambda:False,5)
 if __name__=='__main__':unittest.main()

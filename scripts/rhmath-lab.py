@@ -34,11 +34,8 @@ def execute_one(job,session=None):
     text=encode(job); require(len(text.encode())<=MAX_INPUT,'job too large')
     env=dict(os.environ,OPENBLAS_NUM_THREADS='1',OMP_NUM_THREADS='1',MKL_NUM_THREADS='1',NUMEXPR_NUM_THREADS='1')
     command=[sys.executable,str(Path(__file__).resolve()),'--one']
-    if session is None:
-        p=subprocess.run(command,input=text,encoding='utf-8',stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=90,env=env); code,stdout=p.returncode,p.stdout
-    else:
-        code,stdout=load('rhmath-project-control').communicate(command,text,env,session.cancelled)
-    require(len(stdout.encode())<=MAX_OUTPUT,'result exceeds budget')
+    cancelled=session.cancelled if session is not None else lambda:False
+    code,stdout=load('rhmath-project-control').communicate(command,text,env,cancelled,max_output=MAX_OUTPUT)
     r=json.loads(stdout); require(code==0 and r.get('status')=='completed',str(r.get('error','engine failed'))[:300])
     result=encode(validate_engine_result(job,r)); return {'jobJson':text,'jobSha256':digest(text),'resultJson':result,'resultSha256':digest(result)}
 
@@ -47,7 +44,7 @@ def operation_index():
     from types import MappingProxyType
     return MappingProxyType(load('rhmath-release-check').operation_index(ROOT))
 
-@lru_cache(maxsize=13)
+@lru_cache(maxsize=14)
 def engine_adapter(module):
     # The module name comes exclusively from the fixed, trusted registry index.
     require(module in {entry[0] for entry in operation_index().values()},'unknown adapter')
@@ -339,6 +336,12 @@ if __name__=='__main__':
             parser=argparse.ArgumentParser(); parser.add_argument('--audit-catalog',action='store_true'); parser.add_argument('--workers',type=int,choices=range(1,5),default=1); parser.add_argument('--max-job-seconds',type=float,default=None); parser.add_argument('--discipline'); parser.add_argument('--engine')
             args=parser.parse_args(); c=catalog();report=load('rhmath-audit').audit(c['templates'],execute_one,ROOT,load('rhmath-workflow').environment,workers=args.workers,max_job_seconds=args.max_job_seconds,disciplines=c['disciplines'],discipline=args.discipline,engine=args.engine); print(encode(report)); sys.exit(0 if report['failed']==0 and report['performance']['passed'] is not False else 1)
         else:
-            require(sys.argv[1:] in ([],['--one'],['--warm']),'usage: rhmath-lab.py [--serve PORT [--workspace PATH] [--literature] [--warm] | --audit-catalog [--workers 1–4] [--discipline NAME] [--engine NAME] | --doctor [--imports] [--gpu] | --plan [--warm] | --sweep | --batch [--workers 1–4] [--resume FILE --output NEW_FILE] [--warm] | --replay [--warm] | --warm]'); raw=sys.stdin.buffer.read(MAX_INPUT+1); require(len(raw)<=MAX_INPUT,'input exceeds budget'); obj=json.loads(raw); print(encode(one(obj) if sys.argv[1:]==['--one'] else project(obj,warm='--warm' in sys.argv[1:])))
+            require(sys.argv[1:] in ([],['--one'],['--warm']),'usage: rhmath-lab.py [--serve PORT [--workspace PATH] [--literature] [--warm] | --audit-catalog [--workers 1–4] [--discipline NAME] [--engine NAME] | --doctor [--imports] [--gpu] | --plan [--warm] | --sweep | --batch [--workers 1–4] [--resume FILE --output NEW_FILE] [--warm] | --replay [--warm] | --warm]'); raw=sys.stdin.buffer.read(MAX_INPUT+1); require(len(raw)<=MAX_INPUT,'input exceeds budget'); obj=json.loads(raw)
+            if sys.argv[1:]==['--one']:
+                import contextlib
+                with contextlib.redirect_stdout(sys.stderr):result=one(obj)
+                data=encode(result).encode('utf-8'); require(len(data)+1<=MAX_OUTPUT,'result exceeds budget')
+                sys.stdout.buffer.write(data+b'\n');sys.stdout.buffer.flush()
+            else:print(encode(project(obj,warm='--warm' in sys.argv[1:])))
     except Exception as e:
         print(encode({'status':'failed','error':str(e)[:300]})); sys.exit(1)

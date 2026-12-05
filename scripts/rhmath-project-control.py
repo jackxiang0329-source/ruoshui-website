@@ -67,29 +67,50 @@ class Registry:
                 session.event.set()
             return session.snapshot()
 
-def communicate(command,text,env,cancelled,timeout=90):
-    """Poll an isolated scientific child and always reap it on timeout/cancellation."""
-    if cancelled():
-        raise ValueError(CANCEL_MESSAGE)
+def communicate(command,text,env,cancelled,timeout=90,max_output=3_000_000):
+    """Bound captured UTF-8 bytes while draining stdout and sending stdin concurrently."""
+    if cancelled():raise ValueError(CANCEL_MESSAGE)
+    if type(max_output) is not int or max_output<1:raise ValueError('invalid output budget')
+    import queue
+    result=queue.Queue(maxsize=2)
     deadline=time.monotonic()+timeout
-    with subprocess.Popen(command,stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,encoding='utf-8',env=env) as proc:
-        first=True
+    with subprocess.Popen(command,stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,env=env) as proc:
+        def send():
+            try:
+                with proc.stdin as stream:stream.write(text.encode('utf-8'))
+                result.put(('sent',None))
+            except BrokenPipeError:result.put(('sent',None))
+            except Exception as e:result.put(('error',e))
+        def receive():
+            try:
+                data=bytearray()
+                while True:
+                    chunk=proc.stdout.read1(min(65536,max_output+1-len(data)))
+                    if not chunk:break
+                    data.extend(chunk)
+                    if len(data)>max_output:raise ValueError('result exceeds budget')
+                result.put(('stdout',data))
+            except Exception as e:result.put(('error',e))
+        threads=[threading.Thread(target=fn,daemon=True) for fn in (send,receive)]
+        for t in threads:t.start()
+        output=None;sent=False
         try:
-            while True:
-                if cancelled():
-                    raise ValueError(CANCEL_MESSAGE)
+            while not sent or output is None or proc.poll() is None:
+                if cancelled():raise ValueError(CANCEL_MESSAGE)
                 remaining=deadline-time.monotonic()
-                if remaining<=0:
-                    raise TimeoutError('scientific task exceeded deadline')
-                try:
-                    stdout,_=proc.communicate(input=text if first else None,timeout=min(.2,remaining))
-                    if cancelled():
-                        raise ValueError(CANCEL_MESSAGE)
-                    return proc.returncode,stdout
-                except subprocess.TimeoutExpired:
-                    first=False
-        except BaseException:
-            if proc.poll() is None:
-                proc.kill()
-            proc.communicate()
-            raise
+                if remaining<=0:raise TimeoutError('scientific task exceeded deadline')
+                if sent and output is not None:
+                    try:proc.wait(timeout=min(.05,remaining))
+                    except subprocess.TimeoutExpired:pass
+                    continue
+                try:kind,value=result.get(timeout=min(.05,remaining))
+                except queue.Empty:continue
+                if kind=='error':raise value
+                if kind=='sent':sent=True
+                else:output=value
+            if cancelled():raise ValueError(CANCEL_MESSAGE)
+            return proc.returncode,output.decode('utf-8')
+        finally:
+            if proc.poll() is None:proc.kill()
+            proc.wait()
+            for t in threads:t.join()
