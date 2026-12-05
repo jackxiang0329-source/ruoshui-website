@@ -9,8 +9,7 @@ def stream_batch(request, batch_module, execute, validate_project, start, write)
     prepared,_=batch_module.prepare_batch(batch,workers)
     for _,project,_ in prepared:
         validate_project(project)
-        if workers>1 and any(j['parameters'].get('device')=='cuda' or isinstance(j['parameters'].get('device'),dict) for j in project['jobs']):
-            raise ValueError('GPU or dynamic device tasks require one worker')
+        # Device concurrency policy is checked by prepare_batch for both CLI and HTTP.
     start()
     def emit(row):
         data=(batch_module.encode(row)+'\n').encode('utf-8')

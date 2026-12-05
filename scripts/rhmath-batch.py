@@ -1,7 +1,11 @@
 """Bounded multi-project execution with line-oriented checkpoints."""
 import hashlib
 import json
-from concurrent.futures import ThreadPoolExecutor
+import importlib.util
+from pathlib import Path
+
+_spec=importlib.util.spec_from_file_location('rhmath_ordered_pool',Path(__file__).with_name('rhmath-ordered-pool.py'))
+_pool=importlib.util.module_from_spec(_spec);_spec.loader.exec_module(_pool)
 
 
 def encode(value):
@@ -95,6 +99,7 @@ def prepare_batch(batch, workers=1):
         need(isinstance(entry,dict) and set(entry)=={'id','project'}, 'invalid batch entry')
         ident=entry['id']; need(isinstance(ident,str) and 1<=len(ident)<=80 and all(c.isalnum() or c in '-_.' for c in ident) and ident not in ids, 'invalid or duplicate project id'); ids.add(ident)
         p=entry['project']; need(isinstance(p,dict) and set(p)=={'schema','jobs'} and p['schema'] in ('rhmath-scientific-project/1','rhmath-scientific-project/2') and isinstance(p['jobs'],list) and 1<=len(p['jobs'])<=8, 'invalid project')
+        _pool.validate_parallel_devices(p,workers)
         total+=len(p['jobs']); text=encode(p); need(len(text.encode('utf-8'))<=1_100_000, 'project input exceeds budget'); prepared.append((ident,p,hashlib.sha256(text.encode('utf-8')).hexdigest()))
     need(total<=32 and len(encode(batch).encode('utf-8'))<=4_000_000, 'batch exceeds total input or job budget')
     return prepared,total
@@ -117,25 +122,13 @@ def run_batch(batch, execute, emit, workers=1, prior=None, verify=None):
             row.update(status='failed',error=str(exc)[:300])
         return row
     # Each project retains sequential reference semantics. Only separate projects overlap.
-    # Commit output in input order, retaining at most workers project results in memory.
+    # Commit output in input order, buffering at most 2*workers outstanding projects.
     good=0; failed=0
     def publish(row):
         nonlocal good, failed
         if row['status']=='completed': good+=1
         else: failed+=1
         emit(row)
-    indexed=iter(enumerate(prepared,1))
-    if workers==1:
-        for entry in indexed: publish(run(entry))
-    else:
-        from collections import deque
-        with ThreadPoolExecutor(max_workers=workers) as pool:
-            pending=deque()
-            for _ in range(min(workers,len(prepared))):
-                pending.append(pool.submit(run,next(indexed)))
-            while pending:
-                publish(pending.popleft().result())
-                entry=next(indexed,None)
-                if entry is not None: pending.append(pool.submit(run,entry))
+    _pool.ordered_run(enumerate(prepared,1),run,publish,workers)
     emit({'schema':'rhmath-batch-summary/1','completedProjects':good,'failedProjects':failed,'totalProjects':len(prepared),'plannedJobs':total})
     return failed==0
