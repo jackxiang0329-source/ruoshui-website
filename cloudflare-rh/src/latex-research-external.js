@@ -15,17 +15,19 @@ export async function verifyExternalProject(record,{digest=async s=>Array.from(n
  const plain=v=>v!==null&&typeof v==="object"&&!Array.isArray(v),sha=v=>typeof v==="string"&&/^[a-f0-9]{64}$/.test(v),check=(ok,msg)=>{if(!ok)throw Error(msg)};
  check(plain(record)&&record.schema==="rhmath-scientific-project-result/1"&&Array.isArray(record.steps)&&record.steps.length>=1&&record.steps.length<=8,"科研项目结果格式无效。");
  check(JSON.stringify(record).length<=5_000_000,"科研项目结果超限。");
- let completedSteps=0,failedStep=null;const steps=[];
+ let completedSteps=0,failedStep=null;const steps=[];let originalProject=null;
+ if(Object.hasOwn(record,'projectJson')||Object.hasOwn(record,'projectSha256')){check(typeof record.projectJson==='string'&&record.projectJson.length<=1_100_000&&sha(record.projectSha256)&&await digest(record.projectJson)===record.projectSha256,'项目原始清单指纹不匹配。');originalProject=JSON.parse(record.projectJson);check(plain(originalProject)&&originalProject.schema==='rhmath-scientific-project/1'&&Array.isArray(originalProject.jobs)&&originalProject.jobs.length>=record.steps.length&&originalProject.jobs.length<=8,'项目原始清单结构无效。');}
  const validJson=(v,depth=0)=>{check(depth<=32,"结果嵌套过深。");if(v===null||typeof v==="string"||typeof v==="boolean"||typeof v==="number"&&Number.isFinite(v))return;check(typeof v==="object","无效结果数值。");for(const x of Object.values(v))validJson(x,depth+1)};
  for(const [i,s] of record.steps.entries()){
   check(plain(s)&&s.index===i+1&&failedStep===null,"科研项目步骤顺序无效。");
   if(s.status==="failed"){check(typeof s.error==="string"&&s.error.length<=300&&i===record.steps.length-1,"失败步骤无效。");failedStep=i+1;steps.push({index:i+1,status:"failed",error:s.error});continue}
   check(s.status==="completed"&&typeof s.jobJson==="string"&&s.jobJson.length<=1_100_000&&typeof s.resultJson==="string"&&s.resultJson.length<=3_000_000&&sha(s.jobSha256)&&sha(s.resultSha256),"科研结果字段无效。");
   check(await digest(s.jobJson)===s.jobSha256&&await digest(s.resultJson)===s.resultSha256,"科研项目指纹不匹配。");
-  const job=JSON.parse(s.jobJson),r=JSON.parse(s.resultJson);createExternalJob({op:"external_engine_job",job});
+  const job=JSON.parse(s.jobJson),r=JSON.parse(s.resultJson);createExternalJob({op:"external_engine_job",job});if(originalProject)check(JSON.stringify(originalProject.jobs[i])===JSON.stringify(job),'项目原始清单与已执行任务不匹配。');
   check(plain(r)&&r.schema==="rhmath-external-result/1"&&r.status==="completed"&&r.engine===job.engine&&r.operation===job.operation&&typeof r.engineVersion==="string"&&r.engineVersion.length<=100&&typeof r.pythonVersion==="string"&&r.pythonVersion.length<=100&&plain(r.result)&&typeof r.result.scope==="string","引擎结果与任务不匹配。");validJson(r.result);
   completedSteps++;steps.push({index:i+1,status:"completed",job,result:r,jobSha256:s.jobSha256,resultSha256:s.resultSha256});
  }
  check(record.completedSteps===completedSteps&&record.failedStep===failedStep,"科研项目统计不一致。");
- return {kind:"verified-external-project",completedSteps,failedStep,steps,scope:"仅核验任务/结果字节指纹及结构匹配，未重新计算或验证来源、签名及科学结论。"};
+ if(originalProject&&failedStep===null)check(originalProject.jobs.length===completedSteps,'项目原始清单与完成数不一致。');
+ return {kind:"verified-external-project",completedSteps,failedStep,steps,originalProjectVerified:originalProject!==null,plannedSteps:originalProject?.jobs.length??null,scope:"仅核验任务/结果字节指纹及结构匹配，未重新计算或验证来源、签名及科学结论。"};
 }

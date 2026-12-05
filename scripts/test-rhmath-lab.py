@@ -28,6 +28,15 @@ class LabTests(unittest.TestCase):
         for key in ('job','result'):
             self.assertEqual(hashlib.sha256(r['steps'][0][key+'Json'].encode()).hexdigest(),r['steps'][0][key+'Sha256'])
         self.assertEqual(json.loads(r['steps'][0]['resultJson'])['result']['solution'],[['2','1']])
+    def test_catalog_and_project_manifest(self):
+        c=lab.catalog(); self.assertEqual(len(c['templates']),29)
+        a=lab.load('rhmath-external-runner').OPERATIONS; b=lab.load('rhmath-professional').EXTRA; d=lab.load('rhmath-domains').OPS
+        expected={**a,**b,**d}; self.assertEqual(set(expected),{x['job']['operation'] for x in c['templates']})
+        for x in c['templates']:
+            j=x['job']; self.assertEqual((j['engine'],set(j['parameters'])),expected[j['operation']])
+        j=EXAMPLES[0]['job']; r=lab.project({'schema':'rhmath-scientific-project/1','jobs':[j,dict(j,operation='bad'),j]})
+        self.assertEqual(hashlib.sha256(r['projectJson'].encode()).hexdigest(),r['projectSha256']); self.assertEqual(len(json.loads(r['projectJson'])['jobs']),3)
+        self.assertEqual(r['failedStep'],2)
     def test_old_engine(self):
         r=lab.project({'schema':'rhmath-external-job/1','engine':'scipy','operation':'scipy_poisson','parameters':{'size':3,'source':1}})
         self.assertEqual(r['completedSteps'],1)

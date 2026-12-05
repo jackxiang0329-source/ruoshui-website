@@ -176,3 +176,11 @@ test('29个外部模板与跨语言结果完整性检查',async()=>{
  await assert.rejects(verifyExternalProject({...record,completedSteps:2},{digest}),/统计/);
  const wrong=JSON.stringify({...result,engine:'other'});await assert.rejects(verifyExternalProject({...record,steps:[{...step,resultJson:wrong,resultSha256:await digest(wrong)}]},{digest}),/不匹配/);
 });
+
+test('科研项目原始清单与执行任务对照核验',async()=>{
+ const digest=async s=>createHash('sha256').update(s).digest('hex'),job=EXTERNAL_ENGINE_PRESETS[0].job,jobJson=JSON.stringify(job),resultJson=JSON.stringify({schema:'rhmath-external-result/1',status:'completed',engine:job.engine,operation:job.operation,engineVersion:'test',pythonVersion:'test',result:{scope:'fixture'}}),step={index:1,status:'completed',jobJson,resultJson,jobSha256:await digest(jobJson),resultSha256:await digest(resultJson)},projectJson=JSON.stringify({schema:'rhmath-scientific-project/1',jobs:[job]}),r={schema:'rhmath-scientific-project-result/1',steps:[step],completedSteps:1,failedStep:null,projectJson,projectSha256:await digest(projectJson)};
+ assert.equal((await verifyExternalProject(r,{digest})).originalProjectVerified,true);
+ await assert.rejects(verifyExternalProject({...r,projectJson:projectJson+' '},{digest}),/指纹/);
+ const wrong=JSON.stringify({schema:'rhmath-scientific-project/1',jobs:[EXTERNAL_ENGINE_PRESETS[1].job]});await assert.rejects(verifyExternalProject({...r,projectJson:wrong,projectSha256:await digest(wrong)},{digest}),/不匹配/);
+ const incomplete=JSON.stringify({schema:'rhmath-scientific-project/1',jobs:[job,job]});await assert.rejects(verifyExternalProject({...r,projectJson:incomplete,projectSha256:await digest(incomplete)},{digest}),/完成数/);
+});
