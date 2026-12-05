@@ -13,3 +13,10 @@ function exercise(a,assert){
  const r=a.parseBinary("a.wav",w);eq(r.options[0].value,[-1,.5]);eq(r.options[1].value,8000);bad(()=>a.parseBinary("a.wav",w.slice(0,-1)));assert(a.fits([1],[2])&&!a.fits([1],[[2]])&&!a.fits([1],["a"]));eq(a.toCSV([[1,2],[3,4]]),"1,2\n3,4\n")
 }
 test('科研文件格式解析及错误拒绝',()=>exercise(ctx.RHMathExchange,v=>assert.ok(v)));
+
+test('CIF 原始文本保留多行并限制预检预算',()=>{
+ const a=ctx.RHMathExchange,cif="data_test\n_cell_length_a 5\n";
+ assert.equal(a.parseText("crystal.cif",cif).options[0].value,cif);
+ assert.equal(a.parseText("crystal.cif","\uFEFF"+cif).options[0].value,cif);
+ for(const bad of ["","not a CIF","data_test\n"+"x".repeat(100000)])assert.throws(()=>a.parseText("crystal.cif",bad));
+});
