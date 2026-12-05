@@ -47,6 +47,7 @@ def validate(batch,templates,validate_project,gpus=0):
                     need(gpus==1 and j['engine']=='torch','CPU-only bundle cannot execute CUDA tasks; request one GPU explicitly')
                     cuda_jobs+=1
             engines.add(j['engine'])
+            if j['operation']=='rasterio_polygon_mask': engines.add('shapely')
     need(total<=32 and len(encode(batch).encode())<=MAX_BATCH,'batch budget exceeded')
     need(not gpus or cuda_jobs>0,'GPU bundle requires at least one explicit CUDA job')
     return sorted(engines),total
