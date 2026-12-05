@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import api from './rhmath-batch-stream.js';
+import {readFileSync} from 'node:fs';
+import vm from 'node:vm';
+const context=vm.createContext({TextDecoder});
+vm.runInContext(readFileSync(new URL('./rhmath-batch-stream.js',import.meta.url),'utf8'),context);
+const api=context.RHMathBatchStream;
 const hash='a'.repeat(64),batch={schema:'rhmath-scientific-batch/1',projects:['实验一','实验二'].map(id=>({id,project:{jobs:[{}]}}))};
 const rows=[{schema:'rhmath-batch-project/1',index:1,id:'实验一',projectSha256:hash,status:'completed',result:{schema:'rhmath-scientific-project-result/1',projectSha256:hash,completedSteps:1,failedStep:null}},{schema:'rhmath-batch-project/1',index:2,id:'实验二',projectSha256:hash,status:'failed',error:'数值失败'},{schema:'rhmath-batch-summary/1',completedProjects:1,failedProjects:1,totalProjects:2,plannedJobs:2}];
 const text=values=>values.map(r=>JSON.stringify(r)+'\n').join('');
