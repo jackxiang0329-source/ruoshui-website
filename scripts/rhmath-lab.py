@@ -40,6 +40,11 @@ def one(job):
     import importlib.metadata as meta
     require(isinstance(job,dict) and set(job)=={'schema','engine','operation','parameters'} and job['schema']=='rhmath-external-job/1' and isinstance(job['engine'],str) and isinstance(job['operation'],str) and isinstance(job['parameters'],dict),'invalid job manifest')
     op=job.get('operation')
+    trajectory=load('rhmath-trajectory')
+    if op in trajectory.OPS:
+        engine,fields=trajectory.OPS[op]; require(job.get('engine')==engine and set(job['parameters'])==fields,'engine mismatch')
+        r=trajectory.run(op,job['parameters'])
+        return {'schema':'rhmath-external-result/1','status':'completed','engine':engine,'engineVersion':meta.version(engine),'operation':op,'pythonVersion':sys.version.split()[0],'result':r}
     specialist=load('rhmath-specialist')
     if op in specialist.OPS:
         engine,fields=specialist.OPS[op]; require(job.get('engine')==engine and set(job['parameters'])==fields,'engine mismatch')
