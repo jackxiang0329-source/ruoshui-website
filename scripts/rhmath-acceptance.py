@@ -33,7 +33,7 @@ def evidence(kind,r,operations,recipes):
         need(len(rows)==len(operations) and {x['operation'] for x in rows}==operations and all(x['status']=='passed' for x in rows),'catalog rows do not cover all registered operations')
     elif kind=='recipes':
         rows=r.get('rows',[])
-        need(r.get('schema')=='rhmath-recipe-audit/1' and r.get('coverage')=='all-recipes' and r.get('catalogTotal')==r.get('total')==r.get('passed')==len(recipes) and r.get('failed')==0,'full workflow gate failed')
+        need(r.get('schema')=='rhmath-recipe-audit/1' and r.get('coverage')=='all-recipes' and r.get('catalogTotal')==r.get('total')==r.get('passed')==len(recipes) and r.get('failed')==0 and r.get('performance',{}).get('passed') is True,'full workflow or performance gate failed')
         need(len(rows)==len(recipes) and {x['id'] for x in rows}==set(recipes) and all(x['status']=='passed' and x['completedSteps']==x['plannedSteps']==recipes[x['id']] and x['failedStep'] is None for x in rows),'workflow rows do not verify all steps')
     elif kind=='browser':
         need(r.get('schema')=='rhmath-browser-audit/1' and r.get('status')=='passed','browser computation gate failed')

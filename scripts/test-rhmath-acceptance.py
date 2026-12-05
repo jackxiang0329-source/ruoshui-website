@@ -21,8 +21,10 @@ class Tests(unittest.TestCase):
         m.evidence('catalog',r,ops,recipes)
         for change in ({'coverage':'selected-operations'},{'performance':{'passed':False}},{'rows':[r['rows'][0],r['rows'][0]]}):
             with self.assertRaises(ValueError):m.evidence('catalog',{**r,**change},ops,recipes)
-        v={'schema':'rhmath-recipe-audit/1','coverage':'all-recipes','total':1,'catalogTotal':1,'passed':1,'failed':0,'rows':[{'id':'r','status':'passed','completedSteps':2,'plannedSteps':2,'failedStep':None}]}
+        v={'schema':'rhmath-recipe-audit/1','coverage':'all-recipes','total':1,'catalogTotal':1,'passed':1,'failed':0,'performance':{'passed':True},'rows':[{'id':'r','status':'passed','completedSteps':2,'plannedSteps':2,'failedStep':None}]}
         m.evidence('recipes',v,ops,recipes)
+        for change in ({'performance':{'passed':False}},{'performance':{}},{'coverage':'selected-recipe'}):
+            with self.assertRaises(ValueError):m.evidence('recipes',{**v,**change},ops,recipes)
         v['rows'][0]['completedSteps']=1
         with self.assertRaises(ValueError):m.evidence('recipes',v,ops,recipes)
 if __name__=='__main__':unittest.main()
