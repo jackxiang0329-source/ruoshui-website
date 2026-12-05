@@ -18,6 +18,8 @@ on:
       - 'scripts/rhmath-domains.py'
       - 'scripts/rhmath-frontier.py'
       - 'scripts/rhmath-workflow.py'
+      - 'scripts/rhmath-doctor.py'
+      - 'scripts/test-rhmath-doctor.py'
       - 'scripts/rhmath-workspace.py'
       - 'scripts/rhmath-advanced-science.py'
       - 'scripts/rhmath-research-methods.py'
@@ -77,13 +79,20 @@ jobs:
           python -m pip install -r scripts/rhmath-external-requirements.txt
           python -m pip install torch==2.10.0 --index-url https://download.pytorch.org/whl/cpu
           python -m pip install -r scripts/rhmath-file-requirements.txt
+      - name: Check installed scientific engines and retain diagnostics
+        if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p rhmath-test-logs
+          python scripts/rhmath-lab.py --doctor --imports --gpu | tee rhmath-test-logs/environment.json
       - name: Run independent regression suites and retain all diagnostics
         if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
         shell: bash
         run: |
           mkdir -p rhmath-test-logs
           failed=0
-          for suite in external lab domains frontier workspace advanced-science research-methods accelerated multiphysics science-file batch batch-http replay literature hpc; do
+          for suite in external lab domains frontier workspace advanced-science research-methods accelerated multiphysics science-file batch batch-http doctor replay literature hpc; do
             if python "scripts/test-rhmath-${suite}.py" > "rhmath-test-logs/${suite}.txt" 2>&1; then
               printf 'PASS %s\n' "$suite"
             else
@@ -128,7 +137,7 @@ jobs:
           path: rhmath-kernel-benchmark.json
           retention-days: 14
       - name: Upload independent regression logs
-        if: ${{ always() && hashFiles('rhmath-test-logs/*.txt') != '' }}
+        if: ${{ always() && hashFiles('rhmath-test-logs/*') != '' }}
         uses: actions/upload-artifact@v4
         with:
           name: rhmath-regression-logs
