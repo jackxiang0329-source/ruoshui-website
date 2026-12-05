@@ -20,6 +20,25 @@ class BundleTests(unittest.TestCase):
                 with self.assertRaises(ValueError):m.check(out)
             (out/'batch.json').write_text('{}')
             with self.assertRaises(ValueError):m.check(out)
+    def test_parallel_resources(self):
+        j={'schema':'rhmath-external-job/1','engine':'scipy','operation':'test','parameters':{'a':1}}
+        batch={'schema':'rhmath-scientific-batch/1','projects':[{'id':'A','project':{'schema':'rhmath-scientific-project/1','jobs':[j]}}]}
+        env={'sourceSha256':{'file.py':'0'*64},'packages':{'numpy':'1','scipy':'2'}}
+        with tempfile.TemporaryDirectory() as d,patch.object(m,'context',return_value=([{'job':j}],lambda p:None,env)):
+            out=pathlib.Path(d)/'bundle'
+            with self.assertRaises(ValueError):m.prepare(batch,out,60,512,workers=4)
+            self.assertFalse(out.exists())
+            m.prepare(batch,out,60,4096,workers=4)
+            self.assertIn('#SBATCH --cpus-per-task=4',(out/'submit.slurm').read_text())
+            self.assertEqual(m.check(out)[0]['resources']['cpus'],4)
+            with patch.dict(m.os.environ,{'SLURM_CPUS_PER_TASK':'2'}):
+                with self.assertRaises(ValueError):m.run(out)
+            self.assertFalse((out/'results.jsonl').exists())
+            with patch.dict(m.os.environ,{'SLURM_CPUS_PER_TASK':'4'}),patch.object(m.subprocess,'run') as call:
+                call.return_value.returncode=0
+                self.assertEqual(m.run(out),0)
+                self.assertEqual(call.call_args.args[0][-3:],['--batch','--workers','4'])
+            with self.assertRaises(FileExistsError):m.run(out)
     def test_rejections(self):
         j={'schema':'rhmath-external-job/1','engine':'scipy','operation':'test','parameters':{'a':1}}
         p={'schema':'rhmath-scientific-project/1','jobs':[j]}
