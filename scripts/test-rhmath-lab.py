@@ -86,6 +86,23 @@ class LabTests(unittest.TestCase):
                 self.assertIsNone(r['failedStep'],r['steps'][-1].get('error'))
                 self.assertEqual(r['completedSteps'],len(p['jobs']))
                 self.assertEqual(lab.load('rhmath-workspace').verify_result(r,lab.load('rhmath-workflow').resolve)['completedSteps'],len(p['jobs']))
+    def test_resume_project_prefix(self):
+        from unittest.mock import patch
+        j=EXAMPLES[0]['job'];p={'schema':'rhmath-scientific-project/1','jobs':[j,j,j]}
+        session=lab.load('rhmath-project-control').Session('a'*32)
+        calls=[]
+        def execute(job):
+            calls.append(job);r=lab.one(job);text=lab.encode(job);result=lab.encode(r)
+            if len(calls)==1:session.event.set()
+            return {'jobJson':text,'jobSha256':lab.digest(text),'resultJson':result,'resultSha256':lab.digest(result)}
+        env={'schema':'rhmath-execution-environment/1','fixture':True}
+        with patch.object(lab,'execution_environment',return_value=env):
+            old=lab._project(p,execute,False,session);self.assertEqual(old['failedStep'],2)
+            new=lab._project(p,execute,False,prior=old)
+            self.assertEqual(new['completedSteps'],3);self.assertIsNone(new['failedStep']);self.assertEqual(new['steps'][0],old['steps'][0]);self.assertEqual(len(calls),3)
+            self.assertEqual(lab.load('rhmath-workspace').verify_result(new,lab.load('rhmath-workflow').resolve)['completedSteps'],3)
+        with patch.object(lab,'execution_environment',return_value={**env,'fixture':False}):
+            with self.assertRaisesRegex(ValueError,'environment differs'):lab._project(p,execute,False,prior=old)
     def test_old_engine(self):
         r=lab.project({'schema':'rhmath-external-job/1','engine':'scipy','operation':'scipy_poisson','parameters':{'size':3,'source':1}})
         self.assertEqual(r['completedSteps'],1)
