@@ -11,6 +11,8 @@ function handoffTests(api,catalog,recipes){
  bad(()=>api.make(id,"result","x".repeat(5000001)),"result limit");
  ok(api.make(id,"project",JSON.stringify(p)).type==="project","project message");
  for(const r of recipes){const q=r.project;ok(api.sameProject(q,JSON.parse(JSON.stringify(q))),"recipe roundtrip");const reordered={jobs:q.jobs.map(j=>({parameters:j.parameters,operation:j.operation,engine:j.engine,schema:j.schema})),schema:q.schema};ok(api.sameProject(q,reordered),"order-independent comparison")}
+ for(const r of recipes){const p=r.project,refs=p.jobs.some(j=>Object.values(j.parameters).some(v=>v&&typeof v==="object"&&!Array.isArray(v)&&Object.hasOwn(v,"$ref")));const normalized={...p,schema:refs?"rhmath-scientific-project/2":"rhmath-scientific-project/1"};ok(api.resultFor({schema:"rhmath-scientific-project-result/1",projectJson:JSON.stringify(normalized)},p),"local canonical schema");if(refs)ok(!api.sameProject(p,{...p,schema:"rhmath-scientific-project/1"}),"do not downgrade references")}
+ ok(!api.resultFor({schema:"rhmath-scientific-project-result/1",projectJson:"{"},recipes[0].project),"invalid project JSON");
  for(const x of catalog){const q={schema:"rhmath-scientific-project/1",jobs:[x.job]};ok(api.resultFor({schema:"rhmath-scientific-project-result/1",projectJson:JSON.stringify(q)},q),"actual catalog project identity")}
  ok(!api.sameProject(p,{...p,jobs:[]}),"reject altered plan");ok(!api.resultFor({schema:"rhmath-scientific-project-result/1",projectJson:JSON.stringify({...p,jobs:[]})},p),"reject mismatched result");
  const start=Date.now();for(let i=0;i<100;i++)api.read(event(api.make(id,"project",JSON.stringify(p))),source,origin,id,["project"]);return {assertions:count,meanMs:(Date.now()-start)/100};
