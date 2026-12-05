@@ -19,6 +19,27 @@ export function readResearchInputs(raw){
  for(const v of Object.values(data))dataValue(v);
  return data;
 }
+// Convert only explicitly selected complete columns; preserve row order and reject missing cells.
+export function bindResearchTable(table,selection,existing){
+ need(plain(table)&&Array.isArray(table.headers)&&Array.isArray(table.rows)&&table.headers.length>=1&&table.headers.length<=64&&new Set(table.headers).size===table.headers.length&&table.headers.every(safe),"表头无效");
+ need(table.rows.length>=1&&table.rows.length<=8192&&table.rows.every(r=>Array.isArray(r)&&r.length===table.headers.length),"表格超过8192行或行列结构不一致");
+ need(Array.isArray(selection)&&selection.length>=1&&selection.length<=64,"请选择数据列");
+ const out=Object.assign(Object.create(null),readResearchInputs(JSON.stringify(existing))),names=new Set();
+ for(const item of selection){
+  need(keys(item,["column","name","type"])&&safe(item.column)&&safe(item.name)&&["number","string"].includes(item.type),"列绑定无效");
+  const i=table.headers.indexOf(item.column);
+  need(i>=0&&!names.has(item.name)&&!Object.hasOwn(out,item.name),"列不存在或命名字段冲突："+item.name);
+  names.add(item.name);
+  out[item.name]=table.rows.map((row,n)=>{
+   const raw=row[i];need(typeof raw==="string"&&raw.trim().length>0,"第"+(n+1)+"行 "+item.column+" 存在缺失值");
+   if(item.type==="string")return raw;
+   const s=raw.trim();need(/^[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?$/.test(s),"第"+(n+1)+"行 "+item.column+" 不是十进制数值");
+   const v=Number(s);need(Number.isFinite(v)&&Math.abs(v)<=1e30,"数值超限");
+   return v;
+  });
+ }
+ return readResearchInputs(JSON.stringify(out));
+}
 const describe=v=>Array.isArray(v)?{type:"array",length:v.length,firstItemType:Array.isArray(v[0])?"array":typeof v[0],firstRowLength:Array.isArray(v[0])?v[0].length:null}:typeof v==="string"?{type:"string",length:v.length}:{type:"number"};
 export function researchPlanningMessages(query,data,presets,disciplines,recipes){
  need(typeof query==="string"&&query.trim()&&size(query)<=8000,"请输入科研目标（最多8 KB）");
