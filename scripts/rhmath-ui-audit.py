@@ -1,5 +1,6 @@
 """Real Chromium local-lab acceptance: desktop/mobile, actual UI and scientific execution."""
 import argparse
+import hashlib
 import importlib.util
 import json
 import math
@@ -15,7 +16,7 @@ import urllib.request
 ROOT=Path(__file__).resolve().parent
 OPERATIONS=('sympy_exact_system','scipy_image_morphology','numpy_diffusion_modes')
 PROFILES={'desktop':{'width':1440,'height':900},'mobile':{'width':390,'height':844}}
-CHECKS=('catalog','disciplineSearch','plan','project','resultExplorer','figure','report','layout')
+CHECKS=('catalog','disciplineSearch','dataQuality','plan','project','resultExplorer','figure','report','batch','layout')
 
 def need(ok,message):
     if not ok:raise ValueError(message)
@@ -34,7 +35,7 @@ def verify_evidence(report,operations,disciplines):
     need(isinstance(rows,list) and len(rows)==len(PROFILES) and {x.get('profile') for x in rows}==set(PROFILES),'both viewport profiles required')
     for row in rows:
         need(row.get('status')=='passed' and row.get('checks')==list(CHECKS) and row.get('operations')==list(OPERATIONS) and row.get('pageErrors')==[],'browser scenario incomplete')
-        for k,b in [('catalogMs','uiBudgetMs'),('searchMaxMs','uiBudgetMs'),('planMs','uiBudgetMs'),('projectMs','projectBudgetMs'),('figureMs','uiBudgetMs'),('reportMs','uiBudgetMs')]:
+        for k,b in [('catalogMs','uiBudgetMs'),('searchMaxMs','uiBudgetMs'),('dataQualityMs','uiBudgetMs'),('planMs','uiBudgetMs'),('projectMs','projectBudgetMs'),('figureMs','uiBudgetMs'),('reportMs','uiBudgetMs'),('batchMs','projectBudgetMs')]:
             finite_limit(report.get(b));v=row.get(k);need(type(v) in (int,float) and math.isfinite(v) and 0<=v<=report[b],'browser time budget exceeded: '+k)
 
 def open_parent(locator):
@@ -75,6 +76,32 @@ def scenario(browser,base,profile,templates,disciplines,ui_ms,project_ms):
             times.append(elapsed(t))
         row['searchMaxMs']=max(times);row['checks'].append('disciplineSearch')
         page.locator('#search').fill('')
+        t=time.monotonic()
+        page.locator('#tool').select_option('numpy_weighted_line')
+        open_parent(page.locator('#science-file'))
+        data=b'x,y,id\n1,2,a\n2,,b\n3,6,c\n3,6,c\n4,8,d\n'
+        page.locator('#science-file').set_input_files({'name':'quality.csv','mimeType':'text/csv','buffer':data})
+        open_parent(page.locator('#qc-columns'))
+        expect(page.locator('#qc-run')).to_be_enabled(timeout=int(ui_ms))
+        page.locator('#qc-columns').fill('["x","y"]')
+        page.locator('#qc-run').click()
+        expect(page.locator('#qc-status')).to_contain_text('"status": "blocked"')
+        expect(page.locator('#qc-apply')).to_be_disabled()
+        page.locator('#qc-missing').select_option('median')
+        page.locator('#qc-duplicates').select_option('drop')
+        page.locator('#qc-run').click()
+        expect(page.locator('#qc-status')).to_contain_text('"status": "ready"')
+        d=download(page,'#qc-export')
+        qc=json.loads(Path(d.path()).read_text(encoding='utf-8'))
+        need(qc['sourceSha256']==hashlib.sha256(data).hexdigest() and qc['data']==[[1,2],[2,6],[3,6],[4,8]] and qc['retainedRows']==[1,2,3,5] and qc['imputed']==[{'row':2,'column':'y'}],'data quality reference mismatch')
+        page.locator('#qc-apply').click()
+        page.locator('#science-value').select_option('0')
+        page.locator('#science-target').select_option('x')
+        page.locator('#science-apply').click()
+        need(json.loads(page.locator('#params [aria-label="x"]').input_value())==[1,2,3,4],'cleaned data mapping mismatch')
+        page.locator('#qc-reset').click()
+        need(page.locator('#science-value option').first.text_content()=='原始文本','raw mapping restore failed')
+        row['dataQualityMs']=elapsed(t);row['checks'].append('dataQuality')
         for op in OPERATIONS:
             page.locator('#tool').select_option(op);page.locator('#add').click()
         need(page.locator('#queue li').count()==len(OPERATIONS),'project UI queue mismatch')
@@ -109,6 +136,23 @@ def scenario(browser,base,profile,templates,disciplines,ui_ms,project_ms):
         report=Path(d.path()).read_text(encoding='utf-8')
         need('RHMath 科研执行报告' in report and record['projectSha256'] in report,'report provenance mismatch')
         row['reportMs']=elapsed(t);row['checks'].append('report')
+        t=time.monotonic()
+        batch={'schema':'rhmath-scientific-batch/1','projects':[{'id':'case-'+str(i),'project':{'schema':'rhmath-scientific-project/1','jobs':[templates['numpy_hhi_concentration']]}} for i in (1,2)]}
+        open_parent(page.locator('#batch-file'))
+        page.locator('#batch-file').set_input_files({'name':'batch.json','mimeType':'application/json','buffer':json.dumps(batch).encode('utf-8')})
+        expect(page.locator('#batch-run')).to_be_enabled(timeout=int(ui_ms))
+        page.locator('#batch-workers').select_option('2')
+        page.locator('#batch-run').click()
+        expect(page.locator('#batch-status')).to_contain_text('批次结束：完成 2，失败 0',timeout=int(project_ms))
+        d=download(page,'#batch-result-save')
+        lines=[json.loads(line) for line in Path(d.path()).read_text(encoding='utf-8').splitlines()]
+        need(len(lines)==3 and [x['id'] for x in lines[:2]]==['case-1','case-2'] and lines[-1]['completedProjects']==2,'batch export mismatch')
+        for line in lines[:2]:
+            v=workspace.verify_result(line['result'],workflow.resolve)
+            need(v['completedSteps']==1 and v['failedStep'] is None,'batch result integrity failed')
+            value=json.loads(line['result']['steps'][0]['resultJson'])['result']['effectiveNumber']
+            need(abs(value-4)<1e-10,'batch reference mismatch')
+        row['batchMs']=elapsed(t);row['checks'].append('batch')
         layout=page.evaluate("()=>({scroll:document.documentElement.scrollWidth,width:document.documentElement.clientWidth})")
         need(layout['scroll']<=layout['width']+2,'document horizontal overflow')
         row['checks'].append('layout')
@@ -128,7 +172,7 @@ def main(argv=None):
     a=p.parse_args(argv);finite_limit(a.max_ui_ms);finite_limit(a.max_project_ms)
     templates={x['job']['operation']:x['job'] for x in json.loads((ROOT/'rhmath-lab-catalog.json').read_text(encoding='utf-8'))}
     disciplines=json.loads((ROOT/'rhmath-research-disciplines.json').read_text(encoding='utf-8'))
-    report={'schema':'rhmath-ui-audit/1','status':'failed','catalogCount':len(templates),'disciplineCount':len(set(disciplines.values())),'uiBudgetMs':a.max_ui_ms,'projectBudgetMs':a.max_project_ms,'profiles':[],'scope':'real Chromium desktop/mobile viewport smoke scenarios; all catalog navigation, three scientific operations, preflight, result preview, chart and report; not full scientific execution, physical mobile devices, live APIs or production network'}
+    report={'schema':'rhmath-ui-audit/1','status':'failed','catalogCount':len(templates),'disciplineCount':len(set(disciplines.values())),'uiBudgetMs':a.max_ui_ms,'projectBudgetMs':a.max_project_ms,'profiles':[],'scope':'real Chromium desktop/mobile viewport smoke scenarios; all catalog navigation, data quality import and mapping, three scientific operations, two-project batch, preflight, result preview, chart and report; not full scientific execution, physical mobile devices, live APIs or production network'}
     server=None
     try:
         from playwright.sync_api import sync_playwright
