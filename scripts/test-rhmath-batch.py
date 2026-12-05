@@ -34,4 +34,33 @@ class BatchTests(unittest.TestCase):
         self.assertEqual(rows[-1]['completedProjects'],3)
         for bad in [0,5,True,1.5]:
             with self.assertRaises(ValueError): b.run_batch(q,execute,rows.append,workers=bad)
+    def test_resume_completed_and_failed(self):
+        import tempfile, json
+        projects=[{'id':str(i),'project':{'schema':'rhmath-scientific-project/1','jobs':[{'i':i}]}} for i in range(4)]
+        batch={'schema':'rhmath-scientific-batch/1','projects':projects}
+        calls=[]; rows=[]
+        def execute(p):
+            i=p['jobs'][0]['i']; calls.append(i)
+            if i==1: raise ValueError('fixture failure')
+            return {'schema':'rhmath-scientific-project-result/1','projectSha256':hashlib.sha256(b.encode(p).encode()).hexdigest(),'completedSteps':1,'failedStep':None,'verified':True}
+        def verify(result):
+            if not result.get('verified'): raise ValueError('invalid result')
+            return {'completedSteps':1,'plannedSteps':1,'failedStep':None}
+        self.assertFalse(b.run_batch(batch,execute,rows.append)); self.assertEqual(calls,[0,1,2,3])
+        prior=rows[:3]; calls.clear(); out=[]
+        self.assertFalse(b.run_batch(batch,execute,out.append,prior=prior,verify=verify))
+        self.assertEqual(calls,[1,3]); self.assertEqual(out[0],rows[0]); self.assertEqual(out[2],rows[2]); self.assertEqual(out[-1],rows[-1])
+        calls.clear(); out=[]
+        self.assertFalse(b.run_batch(batch,execute,out.append,workers=2,prior=rows,verify=verify))
+        self.assertEqual(calls,[1]); self.assertEqual([r['id'] for r in out[:-1]],['0','1','2','3'])
+        for corrupted in [[dict(prior[0],id='wrong')],[dict(prior[0],result=dict(prior[0]['result'],verified=False))],[dict(prior[0],projectSha256='0'*64)],rows[:-1]+[dict(rows[-1],completedProjects=4)]]:
+            calls.clear()
+            with self.assertRaises(ValueError):b.run_batch(batch,execute,lambda _:None,prior=corrupted,verify=verify)
+            self.assertEqual(calls,[])
+        with tempfile.TemporaryDirectory() as tmp:
+            file=pathlib.Path(tmp)/'previous.jsonl'
+            file.write_bytes((''.join(json.dumps(row)+'\n' for row in prior)+'{"partial":').encode())
+            self.assertEqual(b.read_checkpoint(file),prior)
+            file.write_text('not json\n',encoding='utf-8')
+            with self.assertRaises(ValueError):b.read_checkpoint(file)
 if __name__=='__main__':unittest.main()
