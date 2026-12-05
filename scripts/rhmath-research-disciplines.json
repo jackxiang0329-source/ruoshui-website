@@ -130,5 +130,15 @@
   "numpy_probability_calibration": "人工智能、数据科学与加速计算",
   "numpy_orbit_state": "天文学与轨道力学",
   "numpy_ab_photometry": "天文学与轨道力学",
-  "scipy_kepler_elliptic": "天文学与轨道力学"
+  "scipy_kepler_elliptic": "天文学与轨道力学",
+  "scipy_welch_interval": "统计、实验设计与不确定性",
+  "scipy_mcnemar_exact": "医学、生物统计与流行病学",
+  "numpy_weighted_line": "数学与数值计算",
+  "scipy_pchip_resample": "数学与数值计算",
+  "scipy_point_neighbors": "工程、控制与结构仿真",
+  "scipy_mask_components": "信号、图像与科学可视化",
+  "numpy_cottrell_current": "化学、分子与电化学",
+  "numpy_degree_days": "地球科学、环境、气候与生态",
+  "numpy_magnitude_extinction": "天文学与轨道力学",
+  "numpy_haplotype_ld": "生物信息、遗传与微生物组"
 }

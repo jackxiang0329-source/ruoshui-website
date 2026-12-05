@@ -15,6 +15,16 @@ OPS={
     'numpy_wiener_deconvolution':('numpy',{'observations','kernel','regularization'}),
     'numpy_arrhenius_fit':('numpy',{'temperatureK','rates'}),
     'scipy_auc_bootstrap':('scipy',{'labels','scores','replicates','seed','confidence'}),
+    'scipy_welch_interval':('scipy',{'a','b','confidence'}),
+    'scipy_mcnemar_exact':('scipy',{'discordantAB','discordantBA'}),
+    'numpy_weighted_line':('numpy',{'x','y','sigma'}),
+    'scipy_pchip_resample':('scipy',{'x','y','query'}),
+    'scipy_point_neighbors':('scipy',{'points','query'}),
+    'scipy_mask_components':('scipy',{'mask','connectivity'}),
+    'numpy_cottrell_current':('numpy',{'electrons','areaM2','diffusivityM2S','concentrationMolM3','timesS'}),
+    'numpy_degree_days':('numpy',{'dailyMeanC','baseC'}),
+    'numpy_magnitude_extinction':('numpy',{'magnitudes','airmass','extinctionPerAirmass','referenceMagnitude'}),
+    'numpy_haplotype_ld':('numpy',{'counts'}),
 }
 
 def need(ok,msg):
@@ -114,4 +124,61 @@ def run(op,p):
             ranks=rankdata(np.r_[a,b]);return float((ranks[:len(a)].sum()-len(a)*(len(a)+1)/2)/(len(a)*len(b)))
         rng=np.random.default_rng(seed);z=[auc(rng.choice(a,len(a)),rng.choice(b,len(b))) for _ in range(n)];ci=np.quantile(z,[(1-c)/2,(1+c)/2])
         return {'auc':auc(a,b),'interval':ci.tolist(),'replicates':n,'confidence':c,'scope':'Mann-Whitney AUC with half credit for ties and independent stratified percentile bootstrap; no clustered observations, external validation or clinical decision threshold'}
+
+    if op=='scipy_welch_interval':
+        from scipy.stats import t
+        a=vec(p['a'],2,4096);b=vec(p['b'],2,4096);c=num(p['confidence'])
+        need(.001<=c<=.9999,'invalid confidence')
+        u=float(a.var(ddof=1)/len(a));v=float(b.var(ddof=1)/len(b));s=u+v
+        need(s>0,'nonzero sampling variance required')
+        df=s*s/(u*u/(len(a)-1)+v*v/(len(b)-1));delta=float(a.mean()-b.mean());se=math.sqrt(s);q=float(t.ppf((1+c)/2,df))
+        return {'difference':delta,'standardError':se,'degreesOfFreedom':df,'interval':[delta-q*se,delta+q*se],'pValue':float(2*t.sf(abs(delta/se),df)),'scope':'independent samples, Welch-Satterthwaite approximate t interval; no paired, clustered or multiplicity adjustment'}
+    if op=='scipy_mcnemar_exact':
+        from scipy.stats import binomtest
+        a=integer(p['discordantAB'],0,1000000);b=integer(p['discordantBA'],0,1000000);n=a+b
+        return {'discordantPairs':n,'pValue':float(binomtest(a,n,.5).pvalue) if n else 1.,'scope':'two-sided exact conditional McNemar test on independent matched pairs; no effect size or multiple-test adjustment'}
+    if op=='numpy_weighted_line':
+        x=vec(p['x'],3,4096);y=vec(p['y'],len(x),len(x));s=vec(p['sigma'],len(x),len(x))
+        need(np.all((s>=1e-12)&(s<=1e12)),'positive bounded known uncertainties required')
+        A=np.column_stack((np.ones(len(x)),x))/s[:,None];z=y/s
+        need(np.linalg.cond(A)<1e8,'ill-conditioned design')
+        U,d,Vt=np.linalg.svd(A,full_matrices=False);coef=Vt.T@((U.T@z)/d);cov=(Vt.T/d**2)@Vt;fit=coef[0]+coef[1]*x
+        return {'intercept':float(coef[0]),'slope':float(coef[1]),'covariance':cov.tolist(),'fitted':fit.tolist(),'chiSquare':float(np.sum(((y-fit)/s)**2)),'degreesOfFreedom':len(x)-2,'scope':'weighted least squares with independent known absolute standard deviations, not errors in x or estimated variance rescaling'}
+    if op=='scipy_pchip_resample':
+        from scipy.interpolate import PchipInterpolator
+        x=vec(p['x'],2,4096);y=vec(p['y'],len(x),len(x));q=vec(p['query'],1,4096)
+        need(np.all(np.diff(x)>0) and np.all((q>=x[0])&(q<=x[-1])),'strictly increasing grid and in-range queries required')
+        f=PchipInterpolator(x,y,extrapolate=False);z=f(q);need(np.isfinite(z).all(),'nonfinite interpolation')
+        return {'query':q.tolist(),'values':z.tolist(),'scope':'piecewise cubic Hermite shape-preserving interpolation; no extrapolation, smoothing or uncertainty'}
+    if op=='scipy_point_neighbors':
+        from scipy.spatial import cKDTree
+        a=mat(p['points'],4096,3);q=mat(p['query'],4096,3)
+        need(a.shape[1] in (2,3) and q.shape[1]==a.shape[1],'matching 2D or 3D coordinates required')
+        d,i=cKDTree(a).query(q,k=1,workers=1);need(np.isfinite(d).all(),'nonfinite distances')
+        return {'distances':d.tolist(),'indices':i.tolist(),'scope':'Euclidean nearest point in supplied common Cartesian coordinates; zero-based indices, ties may return any nearest point; no CRS conversion or registration'}
+    if op=='scipy_mask_components':
+        from scipy.ndimage import label,generate_binary_structure
+        a=mat(p['mask'],256,256);k=integer(p['connectivity'],4,8);need(k in (4,8) and np.all((a==0)|(a==1)),'binary mask and 4 or 8 connectivity required')
+        labels,n=label(a,structure=generate_binary_structure(2,1 if k==4 else 2));counts=np.bincount(labels.ravel(),minlength=n+1)
+        return {'componentCount':int(n),'areasPixels':counts[1:].tolist(),'foregroundPixels':int(counts[1:].sum()),'labels':labels.tolist(),'scope':'2D binary connected components; background label zero, no threshold estimation, physical area calibration or clinical interpretation'}
+    if op=='numpy_cottrell_current':
+        n=integer(p['electrons'],1,20);a=num(p['areaM2']);d=num(p['diffusivityM2S']);c=num(p['concentrationMolM3']);t=vec(p['timesS'],1,4096)
+        need(0<a<=1 and 0<d<=1 and 0<=c<=1e6 and np.all(t>=1e-12),'invalid diffusion inputs')
+        i=n*96485.33212*a*c*np.sqrt(d/(math.pi*t))
+        return {'timesS':t.tolist(),'currentMagnitudeA':i.tolist(),'scope':'ideal planar semi-infinite diffusion-limited potential step, consistent SI units; excludes kinetics, convection and double-layer current'}
+    if op=='numpy_degree_days':
+        t=vec(p['dailyMeanC'],1,4096);b=num(p['baseC']);need(-100<=b<=100 and np.all((t>=-100)&(t<=100)),'temperature outside bounds')
+        h=np.maximum(b-t,0);c=np.maximum(t-b,0)
+        return {'heatingDegreeDays':float(h.sum()),'coolingDegreeDays':float(c.sum()),'dailyHeating':h.tolist(),'dailyCooling':c.tolist(),'scope':'daily mean temperatures in Celsius, one value per equally weighted day, base supplied by user; no missing-day correction or energy demand model'}
+    if op=='numpy_magnitude_extinction':
+        m=vec(p['magnitudes'],1,4096);x=vec(p['airmass'],len(m),len(m));k=num(p['extinctionPerAirmass']);r=num(p['referenceMagnitude'])
+        need(np.all(abs(m)<=100) and abs(r)<=100 and 0<=k<=5 and np.all((x>=1)&(x<=10)),'invalid magnitude or extinction inputs')
+        corrected=m-k*x;flux=10**(-.4*(corrected-r))
+        return {'correctedMagnitudes':corrected.tolist(),'relativeFlux':flux.tolist(),'scope':'first-order atmospheric extinction correction m0=m-kX and relative flux in one consistent photometric band; no color term or absolute calibration'}
+    if op=='numpy_haplotype_ld':
+        raw=p['counts'];need(isinstance(raw,list) and len(raw)==4,'four AB, Ab, aB, ab counts required')
+        a=np.array([integer(v,0,100000000) for v in raw],dtype=float);n=float(a.sum());need(n>0,'positive total count required');f=a/n
+        pa=float(f[0]+f[1]);pb=float(f[0]+f[2]);den=pa*(1-pa)*pb*(1-pb);need(den>0,'both loci must be polymorphic')
+        D=float(f[0]-pa*pb);r2=D*D/den
+        return {'haplotypeFrequencies':f.tolist(),'D':D,'rSquared':min(1.,max(0.,r2)),'scope':'descriptive LD from phased biallelic haplotype counts in AB, Ab, aB, ab order; no phasing inference, sampling correction or association test'}
     raise ValueError('unregistered operation')

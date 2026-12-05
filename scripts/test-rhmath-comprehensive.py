@@ -29,4 +29,20 @@ class Tests(unittest.TestCase):
   cases=[('numpy_kalman_1d',{'observations':[1],'initial':[0,1],'covariance':[[1,0],[0,-1]],'dt':1,'processVariance':1,'measurementVariance':1}),('numpy_panel_fixed_effects',{'outcomes':[[1,2],[3,4]],'predictor':[[1,2],[2,3]]}),('scipy_mann_kendall',{'times':[0,0,1],'values':[1,2,3]}),('numpy_compositional_clr',{'counts':[[0,0]],'pseudocount':1}),('scipy_auc_bootstrap',{'labels':[0,0,0,1],'scores':[1,2,3,4],'replicates':100,'seed':1,'confidence':.95})]
   for op,p in cases:
    with self.subTest(op=op),self.assertRaises(ValueError):m.run(op,p)
+
+ def test_cross_discipline_references(self):
+  r=m.run('scipy_welch_interval',{'a':[1,2,3,4],'b':[2,3,4,5],'confidence':.95});self.assertAlmostEqual(r['difference'],-1);self.assertAlmostEqual(r['degreesOfFreedom'],6);self.assertAlmostEqual(sum(r['interval'])/2,-1)
+  r=m.run('scipy_mcnemar_exact',{'discordantAB':0,'discordantBA':5});self.assertAlmostEqual(r['pValue'],.0625)
+  r=m.run('numpy_weighted_line',{'x':[0,1,2,3],'y':[1,3,5,7],'sigma':[1,2,1,2]});self.assertAlmostEqual(r['slope'],2);self.assertAlmostEqual(r['intercept'],1);self.assertLess(r['chiSquare'],1e-20)
+  r=m.run('scipy_pchip_resample',{'x':[0,1,2,3],'y':[0,2,4,6],'query':[.5,1.5,2.5]});self.assertTrue(np.allclose(r['values'],[1,3,5]))
+  r=m.run('scipy_point_neighbors',{'points':[[0,0],[3,0],[0,4]],'query':[[1,0],[3,2]]});self.assertEqual(r['indices'],[0,1]);self.assertEqual(r['distances'],[1,2])
+  r=m.run('scipy_mask_components',{'mask':[[1,0,1],[1,0,1],[0,0,1]],'connectivity':4});self.assertEqual(r['areasPixels'],[2,3])
+  r=m.run('numpy_cottrell_current',{'electrons':1,'areaM2':.0001,'diffusivityM2S':1e-9,'concentrationMolM3':1,'timesS':[1,4,9]});self.assertTrue(np.allclose(np.array(r['currentMagnitudeA'])/r['currentMagnitudeA'][0],[1,.5,1/3]))
+  r=m.run('numpy_degree_days',{'dailyMeanC':[10,15,20,25],'baseC':18});self.assertEqual((r['heatingDegreeDays'],r['coolingDegreeDays']),(11,9))
+  r=m.run('numpy_magnitude_extinction',{'magnitudes':[10,12.5],'airmass':[1,1],'extinctionPerAirmass':.2,'referenceMagnitude':9.8});self.assertTrue(np.allclose(r['relativeFlux'],[1,.1]))
+  r=m.run('numpy_haplotype_ld',{'counts':[50,0,0,50]});self.assertEqual(r['rSquared'],1)
+ def test_cross_discipline_rejections(self):
+  cases=[('scipy_welch_interval',{'a':[1,1],'b':[2,2],'confidence':.95}),('scipy_mcnemar_exact',{'discordantAB':-1,'discordantBA':3}),('numpy_weighted_line',{'x':[1,1,1],'y':[1,2,3],'sigma':[1,1,1]}),('scipy_pchip_resample',{'x':[0,1],'y':[0,1],'query':[2]}),('scipy_point_neighbors',{'points':[[0,0]],'query':[[0,0,0]]}),('scipy_mask_components',{'mask':[[2]],'connectivity':4}),('numpy_cottrell_current',{'electrons':1,'areaM2':.1,'diffusivityM2S':1e-9,'concentrationMolM3':1,'timesS':[0]}),('numpy_degree_days',{'dailyMeanC':[101],'baseC':18}),('numpy_magnitude_extinction',{'magnitudes':[10],'airmass':[0],'extinctionPerAirmass':.2,'referenceMagnitude':10}),('numpy_haplotype_ld',{'counts':[10,0,0,0]})]
+  for op,p in cases:
+   with self.subTest(op=op),self.assertRaises(ValueError):m.run(op,p)
 if __name__=='__main__':unittest.main()

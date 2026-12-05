@@ -6679,5 +6679,229 @@
         "confidence": 0.95
       }
     }
+  },
+  {
+    "title": "Welch 两独立样本均值差区间",
+    "job": {
+      "schema": "rhmath-external-job/1",
+      "engine": "scipy",
+      "operation": "scipy_welch_interval",
+      "parameters": {
+        "a": [
+          1,
+          2,
+          3,
+          4
+        ],
+        "b": [
+          2,
+          3,
+          4,
+          5
+        ],
+        "confidence": 0.95
+      }
+    }
+  },
+  {
+    "title": "配对二分类 McNemar 精确检验",
+    "job": {
+      "schema": "rhmath-external-job/1",
+      "engine": "scipy",
+      "operation": "scipy_mcnemar_exact",
+      "parameters": {
+        "discordantAB": 2,
+        "discordantBA": 8
+      }
+    }
+  },
+  {
+    "title": "异方差加权直线拟合",
+    "job": {
+      "schema": "rhmath-external-job/1",
+      "engine": "numpy",
+      "operation": "numpy_weighted_line",
+      "parameters": {
+        "x": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "y": [
+          1,
+          3,
+          5,
+          7
+        ],
+        "sigma": [
+          1,
+          2,
+          1,
+          2
+        ]
+      }
+    }
+  },
+  {
+    "title": "保形三次插值与重采样",
+    "job": {
+      "schema": "rhmath-external-job/1",
+      "engine": "scipy",
+      "operation": "scipy_pchip_resample",
+      "parameters": {
+        "x": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "y": [
+          0,
+          2,
+          4,
+          6
+        ],
+        "query": [
+          0.5,
+          1.5,
+          2.5
+        ]
+      }
+    }
+  },
+  {
+    "title": "二维三维点云最近邻距离",
+    "job": {
+      "schema": "rhmath-external-job/1",
+      "engine": "scipy",
+      "operation": "scipy_point_neighbors",
+      "parameters": {
+        "points": [
+          [
+            0,
+            0
+          ],
+          [
+            3,
+            0
+          ],
+          [
+            0,
+            4
+          ]
+        ],
+        "query": [
+          [
+            1,
+            0
+          ],
+          [
+            3,
+            2
+          ]
+        ]
+      }
+    }
+  },
+  {
+    "title": "二值科研影像连通域统计",
+    "job": {
+      "schema": "rhmath-external-job/1",
+      "engine": "scipy",
+      "operation": "scipy_mask_components",
+      "parameters": {
+        "mask": [
+          [
+            1,
+            0,
+            1
+          ],
+          [
+            1,
+            0,
+            1
+          ],
+          [
+            0,
+            0,
+            1
+          ]
+        ],
+        "connectivity": 4
+      }
+    }
+  },
+  {
+    "title": "Cottrell 平面扩散电流",
+    "job": {
+      "schema": "rhmath-external-job/1",
+      "engine": "numpy",
+      "operation": "numpy_cottrell_current",
+      "parameters": {
+        "electrons": 1,
+        "areaM2": 0.0001,
+        "diffusivityM2S": 1e-9,
+        "concentrationMolM3": 1,
+        "timesS": [
+          1,
+          4,
+          9
+        ]
+      }
+    }
+  },
+  {
+    "title": "采暖制冷度日",
+    "job": {
+      "schema": "rhmath-external-job/1",
+      "engine": "numpy",
+      "operation": "numpy_degree_days",
+      "parameters": {
+        "dailyMeanC": [
+          10,
+          15,
+          20,
+          25
+        ],
+        "baseC": 18
+      }
+    }
+  },
+  {
+    "title": "天文消光改正与相对通量",
+    "job": {
+      "schema": "rhmath-external-job/1",
+      "engine": "numpy",
+      "operation": "numpy_magnitude_extinction",
+      "parameters": {
+        "magnitudes": [
+          10,
+          12.5
+        ],
+        "airmass": [
+          1,
+          1
+        ],
+        "extinctionPerAirmass": 0.2,
+        "referenceMagnitude": 9.8
+      }
+    }
+  },
+  {
+    "title": "双位点单倍型连锁不平衡",
+    "job": {
+      "schema": "rhmath-external-job/1",
+      "engine": "numpy",
+      "operation": "numpy_haplotype_ld",
+      "parameters": {
+        "counts": [
+          50,
+          0,
+          0,
+          50
+        ]
+      }
+    }
   }
 ]
