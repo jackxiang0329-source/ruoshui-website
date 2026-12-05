@@ -14,6 +14,8 @@ on:
       - 'scripts/rhmath-frontier.py'
       - 'scripts/rhmath-workflow.py'
       - 'scripts/rhmath-workspace.py'
+      - 'scripts/rhmath-advanced-science.py'
+      - 'scripts/test-rhmath-advanced-science.py'
       - 'scripts/rhmath-audit.py'
       - 'scripts/test-rhmath-workspace.py'
       - 'scripts/test-rhmath-frontier.py'
@@ -43,4 +45,5 @@ jobs:
       - run: python scripts/test-rhmath-domains.py
       - run: python scripts/test-rhmath-frontier.py
       - run: python scripts/test-rhmath-workspace.py
+      - run: python scripts/test-rhmath-advanced-science.py
       - run: python scripts/rhmath-lab.py --audit-catalog

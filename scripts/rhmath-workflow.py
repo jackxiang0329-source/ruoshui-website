@@ -40,5 +40,5 @@ def environment(root, templates):
             versions[engine] = meta.version(engine)
         except meta.PackageNotFoundError:
             versions[engine] = None
-    files = ('rhmath-lab.py', 'rhmath-workflow.py', 'rhmath-workspace.py', 'rhmath-audit.py', 'rhmath-frontier.py', 'rhmath-domains.py', 'rhmath-professional.py', 'rhmath-external-runner.py', 'rhmath-lab-catalog.json', 'rhmath-external-requirements.txt')
+    files = ('rhmath-lab.py', 'rhmath-workflow.py', 'rhmath-workspace.py', 'rhmath-audit.py', 'rhmath-advanced-science.py', 'rhmath-frontier.py', 'rhmath-domains.py', 'rhmath-professional.py', 'rhmath-external-runner.py', 'rhmath-lab-catalog.json', 'rhmath-external-requirements.txt')
     return {'schema': 'rhmath-execution-environment/1', 'python': sys.version.split()[0], 'platform': platform.system(), 'architecture': platform.machine(), 'packages': versions, 'sourceSha256': {f: hashlib.sha256((root / f).read_bytes()).hexdigest() for f in files}}

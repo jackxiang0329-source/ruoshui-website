@@ -2639,5 +2639,367 @@
         ]
       }
     }
+  },
+  {
+    "title": "二维周期不可压缩 Navier–Stokes 谱方法",
+    "job": {
+      "schema": "rhmath-external-job/1",
+      "operation": "scipy_periodic_navier_stokes",
+      "engine": "scipy",
+      "parameters": {
+        "vorticity": [
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0.4999999999999999,
+            0.7071067811865475,
+            0.5,
+            8.659560562354932e-17,
+            -0.4999999999999999,
+            -0.7071067811865475,
+            -0.5000000000000001
+          ],
+          [
+            0,
+            0.7071067811865475,
+            1,
+            0.7071067811865476,
+            1.2246467991473532e-16,
+            -0.7071067811865475,
+            -1,
+            -0.7071067811865477
+          ],
+          [
+            0,
+            0.5,
+            0.7071067811865476,
+            0.5000000000000001,
+            8.659560562354934e-17,
+            -0.5,
+            -0.7071067811865476,
+            -0.5000000000000001
+          ],
+          [
+            0,
+            8.659560562354932e-17,
+            1.2246467991473532e-16,
+            8.659560562354934e-17,
+            1.4997597826618576e-32,
+            -8.659560562354932e-17,
+            -1.2246467991473532e-16,
+            -8.659560562354935e-17
+          ],
+          [
+            0,
+            -0.4999999999999999,
+            -0.7071067811865475,
+            -0.5,
+            -8.659560562354932e-17,
+            0.4999999999999999,
+            0.7071067811865475,
+            0.5000000000000001
+          ],
+          [
+            0,
+            -0.7071067811865475,
+            -1,
+            -0.7071067811865476,
+            -1.2246467991473532e-16,
+            0.7071067811865475,
+            1,
+            0.7071067811865477
+          ],
+          [
+            0,
+            -0.5000000000000001,
+            -0.7071067811865477,
+            -0.5000000000000001,
+            -8.659560562354935e-17,
+            0.5000000000000001,
+            0.7071067811865477,
+            0.5000000000000002
+          ]
+        ],
+        "viscosity": 0.1,
+        "dt": 0.01,
+        "steps": 10
+      }
+    }
+  },
+  {
+    "title": "竞争风险 Aalen–Johansen 累积发生率",
+    "job": {
+      "schema": "rhmath-external-job/1",
+      "operation": "scipy_competing_risks",
+      "engine": "scipy",
+      "parameters": {
+        "times": [
+          1,
+          2,
+          3,
+          4
+        ],
+        "events": [
+          1,
+          2,
+          0,
+          1
+        ]
+      }
+    }
+  },
+  {
+    "title": "Paule–Mandel 随机效应 Meta 分析",
+    "job": {
+      "schema": "rhmath-external-job/1",
+      "operation": "scipy_meta_paule_mandel",
+      "engine": "scipy",
+      "parameters": {
+        "effects": [
+          1,
+          2,
+          3
+        ],
+        "variances": [
+          1,
+          1,
+          1
+        ]
+      }
+    }
+  },
+  {
+    "title": "嵌套交叉验证与 Logistic 超参数选择",
+    "job": {
+      "schema": "rhmath-external-job/1",
+      "operation": "sklearn_nested_logistic",
+      "engine": "scikit-learn",
+      "parameters": {
+        "features": [
+          [
+            0
+          ],
+          [
+            1
+          ],
+          [
+            2
+          ],
+          [
+            3
+          ],
+          [
+            4
+          ],
+          [
+            5
+          ],
+          [
+            6
+          ],
+          [
+            7
+          ],
+          [
+            8
+          ],
+          [
+            9
+          ],
+          [
+            10
+          ],
+          [
+            11
+          ],
+          [
+            12
+          ],
+          [
+            13
+          ],
+          [
+            14
+          ],
+          [
+            15
+          ],
+          [
+            16
+          ],
+          [
+            17
+          ],
+          [
+            18
+          ],
+          [
+            19
+          ],
+          [
+            20
+          ],
+          [
+            21
+          ],
+          [
+            22
+          ],
+          [
+            23
+          ]
+        ],
+        "labels": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1
+        ],
+        "folds": 3,
+        "seed": 7
+      }
+    }
+  },
+  {
+    "title": "DNA 邻接法系统发育树",
+    "job": {
+      "schema": "rhmath-external-job/1",
+      "operation": "biopython_neighbor_joining",
+      "engine": "biopython",
+      "parameters": {
+        "names": [
+          "a",
+          "b",
+          "c"
+        ],
+        "sequences": [
+          "AAAA",
+          "AAAT",
+          "TTTT"
+        ]
+      }
+    }
+  },
+  {
+    "title": "Morgan 分子指纹相似度矩阵",
+    "job": {
+      "schema": "rhmath-external-job/1",
+      "operation": "rdkit_morgan_similarity",
+      "engine": "rdkit",
+      "parameters": {
+        "smiles": [
+          "CCO",
+          "CCO",
+          "CC"
+        ],
+        "radius": 2
+      }
+    }
+  },
+  {
+    "title": "Louvain 社区识别与模块度",
+    "job": {
+      "schema": "rhmath-external-job/1",
+      "operation": "networkx_louvain",
+      "engine": "networkx",
+      "parameters": {
+        "nodeCount": 6,
+        "edges": [
+          [
+            0,
+            1
+          ],
+          [
+            1,
+            2
+          ],
+          [
+            0,
+            2
+          ],
+          [
+            3,
+            4
+          ],
+          [
+            4,
+            5
+          ],
+          [
+            3,
+            5
+          ]
+        ],
+        "seed": 7
+      }
+    }
+  },
+  {
+    "title": "GIS 栅格投影转换与最近邻重采样",
+    "job": {
+      "schema": "rhmath-external-job/1",
+      "operation": "pyproj_raster_resample",
+      "engine": "pyproj",
+      "parameters": {
+        "raster": [
+          [
+            1,
+            2
+          ],
+          [
+            3,
+            4
+          ]
+        ],
+        "sourceBounds": [
+          0,
+          0,
+          2,
+          2
+        ],
+        "targetBounds": [
+          0,
+          0,
+          2,
+          2
+        ],
+        "sourceEPSG": 4326,
+        "targetEPSG": 4326,
+        "targetShape": [
+          2,
+          2
+        ],
+        "nodata": -9999
+      }
+    }
   }
 ]

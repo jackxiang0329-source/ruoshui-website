@@ -41,6 +41,11 @@ def one(job):
     require(isinstance(job,dict) and set(job)=={'schema','engine','operation','parameters'} and job['schema']=='rhmath-external-job/1' and isinstance(job['engine'],str) and isinstance(job['operation'],str) and isinstance(job['parameters'],dict),'invalid job manifest')
     extra=load('rhmath-professional')
     op=job.get('operation')
+    advanced=load('rhmath-advanced-science')
+    if op in advanced.OPS:
+        engine,fields=advanced.OPS[op]; require(job.get('engine')==engine and set(job['parameters'])==fields,'engine mismatch')
+        r=advanced.run(op,job['parameters'])
+        return {'schema':'rhmath-external-result/1','status':'completed','engine':engine,'engineVersion':meta.version(engine),'operation':op,'pythonVersion':sys.version.split()[0],'result':r}
     frontier=load('rhmath-frontier')
     if op in frontier.OPS:
         engine,fields=frontier.OPS[op]; require(job.get('engine')==engine and set(job['parameters'])==fields,'engine mismatch')
@@ -94,9 +99,9 @@ def serve(port, workspace_path=None):
     require(1024<=port<=65535,'invalid port'); host=f'127.0.0.1:{port}'; token=secrets.token_urlsafe(32); slot=BoundedSemaphore(1)
     class Handler(BaseHTTPRequestHandler):
         def reply(self,status,body,kind='application/json; charset=utf-8'):
-            data=body.encode('utf-8'); self.send_response(status); self.send_header('Content-Type',kind); self.send_header('Content-Length',str(len(data))); self.send_header('Cache-Control','no-store'); self.send_header('X-Content-Type-Options','nosniff'); self.send_header('Content-Security-Policy',"default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"); self.end_headers(); self.wfile.write(data)
+            data=body.encode('utf-8'); self.send_response(status); self.send_header('Content-Type',kind); self.send_header('Content-Length',str(len(data))); self.send_header('Cache-Control','no-store'); self.send_header('X-Content-Type-Options','nosniff'); self.send_header('Cross-Origin-Resource-Policy','same-origin'); self.send_header('Content-Security-Policy',"default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"); self.end_headers(); self.wfile.write(data)
         def do_GET(self):
-            if self.headers.get('Host')!=host: return self.reply(403,'{}')
+            if self.headers.get('Host')!=host or self.headers.get('Sec-Fetch-Site') in ('cross-site','same-site'): return self.reply(403,'{}')
             if self.path=='/': return self.reply(200,PAGE,'text/html; charset=utf-8')
             if self.path=='/api/catalog': return self.reply(200,encode({**catalog(),'workspaceEnabled':archive is not None}))
             if self.path=='/lab.js': return self.reply(200,'const TOKEN='+json.dumps(token)+';'+JS,'text/javascript; charset=utf-8')
@@ -129,6 +134,6 @@ if __name__=='__main__':
         elif sys.argv[1:]==['--audit-catalog']:
             report=load('rhmath-audit').audit(catalog()['templates'],execute_one,ROOT,load('rhmath-workflow').environment); print(encode(report)); sys.exit(0 if report['failed']==0 else 1)
         else:
-            require(sys.argv[1:] in ([],['--one']),'usage: rhmath-lab.py [--serve PORT]'); raw=sys.stdin.buffer.read(MAX_INPUT+1); require(len(raw)<=MAX_INPUT,'input exceeds budget'); obj=json.loads(raw); print(encode(one(obj) if sys.argv[1:]==['--one'] else project(obj)))
+            require(sys.argv[1:] in ([],['--one']),'usage: rhmath-lab.py [--serve PORT [--workspace PATH] | --audit-catalog]'); raw=sys.stdin.buffer.read(MAX_INPUT+1); require(len(raw)<=MAX_INPUT,'input exceeds budget'); obj=json.loads(raw); print(encode(one(obj) if sys.argv[1:]==['--one'] else project(obj)))
     except Exception as e:
         print(encode({'status':'failed','error':str(e)[:300]})); sys.exit(1)

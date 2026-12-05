@@ -19,3 +19,9 @@ dist-study/
 
 # Generated RH math observatory builds
 /dist-rh/
+
+# Local RHMath research data (never commit these databases)
+research.sqlite3
+research.sqlite3-*
+*.rhmath.sqlite3
+*.rhmath.sqlite3-*

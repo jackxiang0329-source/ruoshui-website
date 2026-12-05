@@ -2,7 +2,7 @@
 
 本模块为浏览器本机 Worker 执行的科研计算工具集。它与专业数学计算引擎并列，不以 Office 文档作为核心交付。科研输入默认在本机处理，不要求模型 API；本地计算不意味着结论自动正确，也不代表已覆盖所有学科的专业软件。
 
-- 当前科研工具目录：**90 项本地科研计算入口 + 1 项外部任务入口（39 种外部科研算法）**
+- 当前科研工具目录：**90 项本地科研计算入口 + 1 项外部任务入口（47 种外部科研算法）**
 - 数学计算入口：沿用既有 RHMath 专业数学引擎
 - 数据导入：CSV / TSV，单文件最多 1 MB；表头唯一，最多 10,000 行、64 列
 - 结果输出：摘要、完整 JSON、适用范围、可用科研图表与 SVG 导出
@@ -267,3 +267,19 @@ PyTorch 在 CPU 环境单独安装：`python -m pip install torch==2.10.0 --inde
 默认不保存科研数据。显式启动 `python scripts/rhmath-lab.py --serve 8765 --workspace research.sqlite3` 后，本机界面显示 SQLite 资料库，可保存科研项目、计算结果、原始 CSV、文献元数据和笔记，按标题或标签查找、导出及删除、恢复项目。内容 SHA-256 去重，重复内容保留首次标题标签。CSV 统计缺失单元格和重复行；文献元数据核验 DOI 语法、重复 DOI 与标准化题名，不连接学术数据库。结果核验项目、输入输出与环境清单指纹并重新解析前序引用。资料库不加密；删除不是安全擦除，敏感数据由用户自行授权及管理。仅回环地址及既有同源令牌保护；不得暴露公网。
 
 运行 `python scripts/rhmath-lab.py --audit-catalog` 可执行全部登记默认任务，逐项报告失败、耗时、版本和执行环境。退出码非零表示失败。该命令纳入专业科研 CI；它检查默认算例执行与输出结构，不等同于所有数值算法的误差证明。
+
+
+## 2.4.0 高级跨学科专业方法
+
+- 二维周期不可压缩 Navier–Stokes 谱方法（`scipy_periodic_navier_stokes`）
+- 竞争风险 Aalen–Johansen 累积发生率（`scipy_competing_risks`）
+- Paule–Mandel 随机效应 Meta 分析（`scipy_meta_paule_mandel`）
+- 嵌套交叉验证与 Logistic 超参数选择（`sklearn_nested_logistic`）
+- DNA 邻接法系统发育树（`biopython_neighbor_joining`）
+- Morgan 分子指纹相似度矩阵（`rdkit_morgan_similarity`）
+- Louvain 社区识别与模块度（`networkx_louvain`）
+- GIS 栅格投影转换与最近邻重采样（`pyproj_raster_resample`）
+
+流体算法为周期正方形零均值二维不可压缩涡量谱方法，限制网格与时间步，不提供复杂边界、湍流闭合或工程认证；竞争风险只给累积发生率；Meta 分析采用共同效应尺度和独立研究；邻接树需要已比对 DNA；分子指纹仅描述结构相似性；栅格重采样为轴对齐数值矩阵，非完整 GIS 文件处理。
+
+建议将资料库放在仓库外的私人目录；默认示例文件 research.sqlite3 及其日志已加入 Git 忽略规则。自定义数据库路径也须自行排除版本控制。
