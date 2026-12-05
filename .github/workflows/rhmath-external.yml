@@ -160,7 +160,9 @@ jobs:
         run: |
           mkdir -p rhmath-test-logs
           failed=0
-          for suite in external lab domains frontier fast-kernels workspace bundle advanced-science research-methods accelerated multiphysics specialist trajectory array-slice audit project-control warm visual-models coupled comprehensive science-file batch batch-http doctor replay resume literature hpc acceptance; do
+          suites="$(python -c "import runpy; print(' '.join(runpy.run_path('scripts/rhmath-acceptance.py')['PY_SUITES']))")" || exit 1
+          test -n "$suites" || exit 1
+          for suite in $suites; do
             if python "scripts/test-rhmath-${suite}.py" > "rhmath-test-logs/${suite}.txt" 2>&1; then
               printf 'PASS %s\n' "$suite"
             else
@@ -180,7 +182,9 @@ jobs:
         run: |
           mkdir -p rhmath-test-logs
           set -o pipefail
-          node --test scripts/test-rhmath-archive-wire.mjs scripts/test-rhmath-research-worker-lease.mjs scripts/test-rhmath-browser-audit.mjs scripts/test-rhmath-research-ai-plan.mjs scripts/test-rhmath-scientific-project.mjs scripts/test-rhmath-experiments.mjs scripts/test-rhmath-batch-stream.mjs scripts/test-rhmath-exchange.mjs scripts/test-rhmath-figures.mjs scripts/test-rhmath-result-explorer.mjs scripts/test-rhmath-project-edit.mjs scripts/test-rhmath-research-finder.mjs scripts/test-rhmath-mesh-view.mjs scripts/test-rhmath-bibliography.mjs scripts/test-rh-latex-research.mjs | tee rhmath-test-logs/browser.txt
+          suites="$(python3 -c "import runpy; print(' '.join('scripts/test-'+s+'.mjs' for s in runpy.run_path('scripts/rhmath-acceptance.py')['JS_SUITES']))")" || exit 1
+          test -n "$suites" || exit 1
+          node --test $suites | tee rhmath-test-logs/browser.txt
       - name: Audit all browser computations and professional manifest generation
         if: ${{ !cancelled() }}
         shell: bash
@@ -200,7 +204,7 @@ jobs:
         run: |
           set -o pipefail
           mkdir -p rhmath-test-logs
-          python scripts/rhmath-lab.py --audit-recipes | tee rhmath-test-logs/recipe-audit.json
+          python scripts/rhmath-lab.py --audit-recipes --workers 2 --max-recipe-seconds 120 | tee rhmath-test-logs/recipe-audit.json
       - name: Measure cross-disciplinary kernel workloads
         if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
         env:

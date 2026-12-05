@@ -13,6 +13,16 @@ OPS={
     'scipy_image_morphology':('scipy',{'mask','radius','method'}),
     'scipy_dirichlet_marginals':('scipy',{'counts','prior','confidence'}),
     'numpy_diffusion_modes':('numpy',{'length','diffusivity','coefficients','positions','times'}),
+    'numpy_bland_altman':('numpy',{'a','b'}),
+    'scipy_fisher_exact_2x2':('scipy',{'table'}),
+    'numpy_deming_regression':('numpy',{'x','y','varianceRatio'}),
+    'numpy_fdr_bh':('numpy',{'pValues','alpha'}),
+    'numpy_shannon_diversity':('numpy',{'abundance'}),
+    'numpy_gini':('numpy',{'values'}),
+    'numpy_multiclass_metrics':('numpy',{'actual','predicted','classes'}),
+    'numpy_plane_stress':('numpy',{'sigmaX','sigmaY','tauXY'}),
+    'numpy_thin_film_reflectance':('numpy',{'incidentIndex','filmIndex','substrateIndex','thickness','wavelengths'}),
+    'scipy_signal_cross_correlation':('scipy',{'a','b','maxLag'}),
 }
 
 def need(ok,msg):
@@ -89,4 +99,40 @@ def run(op,p):
     if op=='numpy_diffusion_modes':
         L=num(p['length']);D=num(p['diffusivity']);a=vec(p['coefficients'],1,64);x=vec(p['positions'],1,256);t=vec(p['times'],1,256);need(1e-6<=L<=1e6 and 0<D<=1e6 and np.all((x>=0)&(x<=L)) and np.all(t>=0),'positive diffusion geometry and in-domain positions/times required');k=np.arange(1,len(a)+1)*np.pi/L;spatial=np.sin(k[:,None]*x);spatial[:,(x==0)|(x==L)]=0;decay=np.exp(-D*t[:,None]*k[None,:]**2);z=(decay*a)@spatial;need(np.isfinite(z).all(),'nonfinite diffusion solution')
         return {'values':z.tolist(),'positions':x.tolist(),'times':t.tolist(),'scope':'analytic truncated sine expansion for one-dimensional constant diffusivity heat equation with zero Dirichlet boundaries; coefficients supplied, no source, nonlinear medium or general geometry'}
+    if op=='numpy_bland_altman':
+        a=vec(p['a'],3,8192);b=vec(p['b'],len(a),len(a));d=a-b;bias=float(d.mean());sd=float(d.std(ddof=1))
+        return {'means':((a+b)/2).tolist(),'differences':d.tolist(),'bias':bias,'sd':sd,'limits95':[bias-1.96*sd,bias+1.96*sd],'scope':'paired descriptive Bland-Altman agreement; approximate normal limits, not confidence intervals or clinical acceptance'}
+    if op=='scipy_fisher_exact_2x2':
+        from scipy.stats import fisher_exact
+        t=p['table'];need(isinstance(t,list) and len(t)==2 and all(isinstance(row,list) and len(row)==2 for row in t),'2x2 counts required');a=np.array([[integer(x,0,100000) for x in row] for row in t],dtype=np.int64)
+        need(np.all(a.sum(axis=0)>0) and np.all(a.sum(axis=1)>0),'positive margins required');r=fisher_exact(a,alternative='two-sided')
+        return {'oddsRatio':float(r.statistic) if math.isfinite(r.statistic) else None,'oddsRatioInfinite':bool(math.isinf(r.statistic)),'pValue':float(r.pvalue),'scope':'two-sided Fisher exact conditional test; sample odds ratio, infinite ratio explicitly marked; independent observations assumed'}
+    if op=='numpy_deming_regression':
+        x=vec(p['x'],3,8192);y=vec(p['y'],len(x),len(x));lam=num(p['varianceRatio']);need(1e-8<=lam<=1e8,'positive bounded y/x measurement error variance ratio required')
+        xc=x-x.mean();yc=y-y.mean();xx=float(xc@xc);yy=float(yc@yc);xy=float(xc@yc);need(xx>0 and yy>0 and abs(xy)>1e-12*math.sqrt(xx*yy),'nondegenerate covariance required')
+        d=yy-lam*xx;h=math.hypot(d,2*math.sqrt(lam)*xy);slope=(d+h)/(2*xy) if d>=0 else 2*lam*xy/(h-d);intercept=float(y.mean()-slope*x.mean());pred=intercept+slope*x
+        need(np.isfinite(pred).all(),'nonfinite fit');return {'slope':slope,'intercept':intercept,'fitted':pred.tolist(),'scope':'linear Deming fit with supplied constant y/x error variance ratio; independent homoscedastic errors, no confidence interval'}
+    if op=='numpy_fdr_bh':
+        x=vec(p['pValues'],1,8192);alpha=num(p['alpha']);need(np.all((x>=0)&(x<=1)) and 0<alpha<1,'valid p-values and alpha required');order=np.argsort(x,kind='stable');q=np.minimum.accumulate((x[order]*len(x)/np.arange(1,len(x)+1))[::-1])[::-1];adj=np.empty_like(x);adj[order]=np.minimum(1,q)
+        return {'adjustedPValues':adj.tolist(),'rejected':(adj<=alpha).tolist(),'rejectionCount':int(np.sum(adj<=alpha)),'scope':'Benjamini-Hochberg false discovery rate adjustment; independent or appropriate positive dependence, supplied p-values not independently verified'}
+    if op=='numpy_shannon_diversity':
+        x=vec(p['abundance'],1,8192);need(np.all(x>=0) and x.sum()>0,'nonnegative nonzero abundance required');q=x[x>0]/x.sum();need(np.all(q>0),'abundance dynamic range exceeds floating point precision');h=float(-np.sum(q*np.log(q)));k=len(q)
+        return {'richness':k,'shannon':h,'effectiveSpecies':math.exp(h),'simpsonDiversity':float(np.clip(1-q@q,0,1)),'evenness':h/math.log(k) if k>1 else None,'scope':'descriptive plug-in abundance diversity, natural logarithm; no sampling-bias correction or ecological inference'}
+    if op=='numpy_gini':
+        x=np.sort(vec(p['values'],1,8192));need(np.all(x>=0) and x.sum()>0,'nonnegative nonzero values required');n=len(x);lorenz=np.r_[0,np.cumsum(x)/x.sum()];g=float(np.clip((2*np.arange(1,n+1)-n-1)@x/(n*x.sum()),0,1));lorenz[-1]=1
+        return {'gini':g,'populationFraction':np.linspace(0,1,n+1).tolist(),'cumulativeShare':lorenz.tolist(),'scope':'unweighted finite-sample descriptive Gini and Lorenz curve; no survey weights or causal inference'}
+    if op=='numpy_multiclass_metrics':
+        k=integer(p['classes'],2,64);a=p['actual'];b=p['predicted'];need(isinstance(a,list) and isinstance(b,list) and 1<=len(a)==len(b)<=8192,'equal bounded label arrays required');a=np.array([integer(x,0,k-1) for x in a]);b=np.array([integer(x,0,k-1) for x in b]);cm=np.bincount(a*k+b,minlength=k*k).reshape(k,k);tp=np.diag(cm);support=cm.sum(axis=1);pred=cm.sum(axis=0)
+        ratio=lambda n,d:[float(x/y) if y else None for x,y in zip(n,d)];f=ratio(2*tp,support+pred);valid=[x for x in f if x is not None]
+        return {'confusion':cm.tolist(),'support':support.tolist(),'precision':ratio(tp,pred),'recall':ratio(tp,support),'f1':f,'macroF1':sum(valid)/len(valid),'accuracy':float(tp.sum()/len(a)),'scope':'descriptive multiclass metrics, rows actual and columns predicted; undefined class metrics null, macro F1 over defined classes; no validation split or fairness certification'}
+    if op=='numpy_plane_stress':
+        sx=num(p['sigmaX']);sy=num(p['sigmaY']);tau=num(p['tauXY']);center=(sx+sy)/2;radius=math.hypot((sx-sy)/2,tau)
+        return {'principal':[center+radius,center-radius],'maxInPlaneShear':radius,'principalAngleRadians':.5*math.atan2(2*tau,sx-sy) if radius>0 else None,'vonMises':math.sqrt(sx*sx-sx*sy+sy*sy+3*tau*tau),'scope':'two-dimensional symmetric stress tensor, plane stress von Mises, angle from x-axis; no failure criterion or design certification'}
+    if op=='numpy_thin_film_reflectance':
+        n0=num(p['incidentIndex']);n1=num(p['filmIndex']);n2=num(p['substrateIndex']);d=num(p['thickness']);w=vec(p['wavelengths'],1,4096);need(all(.1<=n<=20 for n in (n0,n1,n2)) and d>=0 and np.all(w>=1e-9) and d/w.min()<=1e6,'positive bounded indices and wavelength, bounded optical thickness required');r01=(n0-n1)/(n0+n1);r12=(n1-n2)/(n1+n2);phase=np.exp(4j*np.pi*n1*d/w);r=np.clip(abs((r01+r12*phase)/(1+r01*r12*phase))**2,0,1)
+        return {'wavelengths':w.tolist(),'reflectance':r.tolist(),'transmittance':(1-r).tolist(),'scope':'single nonabsorbing isotropic film at normal incidence, real indices and consistent length units; no oblique incidence or multilayer dispersion'}
+    if op=='scipy_signal_cross_correlation':
+        from scipy.signal import correlate,correlation_lags
+        a=vec(p['a'],3,8192);b=vec(p['b'],len(a),len(a));m=integer(p['maxLag'],0,len(a)-1);a=a-a.mean();b=b-b.mean();norm=float(np.linalg.norm(a)*np.linalg.norm(b));need(norm>0,'nonconstant signals required');c=correlate(a,b,mode='full',method='fft')/norm;lags=correlation_lags(len(a),len(b));keep=abs(lags)<=m;z=np.clip(c[keep],-1,1);l=lags[keep];i=int(np.argmax(z))
+        return {'lags':l.tolist(),'correlation':z.tolist(),'peakLag':int(l[i]),'peakCorrelation':float(z[i]),'scope':'globally centered energy-normalized linear cross-correlation, positive lag means a delayed relative to b; no overlap-wise normalization or significance test'}
     raise ValueError('unregistered operation')

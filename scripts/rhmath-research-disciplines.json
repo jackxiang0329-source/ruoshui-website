@@ -150,5 +150,15 @@
   "numpy_hhi_concentration": "经济、社会科学与计量",
   "scipy_image_morphology": "信号、图像与科学可视化",
   "scipy_dirichlet_marginals": "统计、实验设计与不确定性",
-  "numpy_diffusion_modes": "物理与多物理场"
+  "numpy_diffusion_modes": "物理与多物理场",
+  "numpy_bland_altman": "医学、生物统计与流行病学",
+  "scipy_fisher_exact_2x2": "统计、实验设计与不确定性",
+  "numpy_deming_regression": "统计、实验设计与不确定性",
+  "numpy_fdr_bh": "统计、实验设计与不确定性",
+  "numpy_shannon_diversity": "地球科学、环境、气候与生态",
+  "numpy_gini": "经济、社会科学与计量",
+  "numpy_multiclass_metrics": "人工智能、数据科学与加速计算",
+  "numpy_plane_stress": "工程、控制与结构仿真",
+  "numpy_thin_film_reflectance": "材料与晶体学",
+  "scipy_signal_cross_correlation": "信号、图像与科学可视化"
 }
