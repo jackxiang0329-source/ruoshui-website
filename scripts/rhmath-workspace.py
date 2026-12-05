@@ -119,6 +119,13 @@ class Workspace:
         with self.connect() as db:
             db.execute('INSERT OR IGNORE INTO artifacts VALUES (?,?,?,?,?,?,?)',(ident,kind,title,encode(tags),content,encode(summary),created))
         return self.get(ident,False)
+    def import_artifact(self,artifact):
+        need(isinstance(artifact,dict) and set(artifact)=={'id','kind','title','tags','summary','created','payload'},'invalid archive export')
+        need(len(encode(artifact).encode('utf-8'))<=MAX_BYTES,'archive export exceeds budget')
+        payload=artifact['payload']; kind=artifact['kind']
+        normalized,_=normalize(kind,payload,self.resolve)
+        need(digest(encode({'kind':kind,'payload':normalized}))==artifact['id'],'archive content digest mismatch')
+        return self.put(kind,artifact['title'],artifact['tags'],normalized)
     def get(self,ident,include_payload=True):
         need(isinstance(ident,str) and re.fullmatch(r'[0-9a-f]{64}',ident),'invalid artifact id')
         with self.connect() as db: row=db.execute('SELECT id,kind,title,tags,payload,summary,created FROM artifacts WHERE id=?',(ident,)).fetchone()
