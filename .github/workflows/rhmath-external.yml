@@ -10,6 +10,8 @@ on:
       - 'scripts/rhmath-external-*'
       - 'scripts/test-rhmath-external.py'
       - 'scripts/rhmath-professional.py'
+      - 'scripts/rhmath-specialist.py'
+      - 'scripts/test-rhmath-specialist.py'
       - 'scripts/rhmath-multiphysics.py'
       - 'scripts/test-rhmath-multiphysics.py'
       - 'scripts/benchmark-rhmath-multiphysics.py'
@@ -92,7 +94,7 @@ jobs:
         run: |
           mkdir -p rhmath-test-logs
           failed=0
-          for suite in external lab domains frontier workspace advanced-science research-methods accelerated multiphysics science-file batch batch-http doctor replay literature hpc; do
+          for suite in external lab domains frontier workspace advanced-science research-methods accelerated multiphysics specialist science-file batch batch-http doctor replay literature hpc; do
             if python "scripts/test-rhmath-${suite}.py" > "rhmath-test-logs/${suite}.txt" 2>&1; then
               printf 'PASS %s\n' "$suite"
             else
