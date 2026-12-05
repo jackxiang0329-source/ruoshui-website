@@ -1,5 +1,6 @@
 """Real Chromium local-lab acceptance: desktop/mobile, actual UI and scientific execution."""
 import argparse
+import copy
 import hashlib
 import importlib.util
 import json
@@ -16,7 +17,7 @@ import urllib.request
 ROOT=Path(__file__).resolve().parent
 OPERATIONS=('sympy_exact_system','scipy_image_morphology','numpy_diffusion_modes')
 PROFILES={'desktop':{'width':1440,'height':900},'mobile':{'width':390,'height':844}}
-CHECKS=('catalog','disciplineSearch','dataQuality','plan','project','resultExplorer','figure','report','batch','layout')
+CHECKS=('catalog','disciplineSearch','dataQuality','plan','project','resultExplorer','figure','report','batch','layout','measurement')
 
 def need(ok,message):
     if not ok:raise ValueError(message)
@@ -35,7 +36,7 @@ def verify_evidence(report,operations,disciplines):
     need(isinstance(rows,list) and len(rows)==len(PROFILES) and {x.get('profile') for x in rows}==set(PROFILES),'both viewport profiles required')
     for row in rows:
         need(row.get('status')=='passed' and row.get('checks')==list(CHECKS) and row.get('operations')==list(OPERATIONS) and row.get('pageErrors')==[],'browser scenario incomplete')
-        for k,b in [('catalogMs','uiBudgetMs'),('searchMaxMs','uiBudgetMs'),('dataQualityMs','uiBudgetMs'),('planMs','uiBudgetMs'),('projectMs','projectBudgetMs'),('figureMs','uiBudgetMs'),('reportMs','uiBudgetMs'),('batchMs','projectBudgetMs')]:
+        for k,b in [('catalogMs','uiBudgetMs'),('searchMaxMs','uiBudgetMs'),('dataQualityMs','uiBudgetMs'),('planMs','uiBudgetMs'),('projectMs','projectBudgetMs'),('figureMs','uiBudgetMs'),('reportMs','uiBudgetMs'),('batchMs','projectBudgetMs'),('measurementMs','uiBudgetMs')]:
             finite_limit(report.get(b));v=row.get(k);need(type(v) in (int,float) and math.isfinite(v) and 0<=v<=report[b],'browser time budget exceeded: '+k)
 
 def open_parent(locator):
@@ -156,6 +157,26 @@ def scenario(browser,base,profile,templates,disciplines,ui_ms,project_ms):
         layout=page.evaluate("()=>({scroll:document.documentElement.scrollWidth,width:document.documentElement.clientWidth})")
         need(layout['scroll']<=layout['width']+2,'document horizontal overflow')
         row['checks'].append('layout')
+        t=time.monotonic()
+        page.goto(base+'/research-measurement.html',wait_until='domcontentloaded',timeout=int(ui_ms))
+        page.locator('#convert').click()
+        expect(page.locator('#conversion')).to_have_text('1000000 Pa')
+        page.locator('#compute').click()
+        result=json.loads(page.locator('#output').inner_text())
+        need(abs(result['value']-9)<1e-12 and abs(result['standardUncertainty']-math.hypot(.45,1.2))<1e-12,'measurement reference mismatch')
+        d=download(page,'#export');record=json.loads(Path(d.path()).read_text(encoding='utf-8'))
+        need(record['result']==result and record['schema']=='rhmath-measurement-record/1','measurement record mismatch')
+        invalid=copy.deepcopy(record['input']);invalid['outputUnit']='Pa'
+        page.locator('#spec').fill(json.dumps(invalid));page.locator('#compute').click()
+        expect(page.locator('#output')).to_contain_text('量纲不一致')
+        expect(page.locator('#export')).to_be_disabled()
+        page.locator('#import').set_input_files({'name':'measurement.json','mimeType':'application/json','buffer':json.dumps(record).encode('utf-8')})
+        expect(page.locator('#output')).to_contain_text('已导入待计算项目')
+        page.locator('#compute').click()
+        need(json.loads(page.locator('#output').inner_text())==result,'measurement replay mismatch')
+        layout=page.evaluate("()=>({scroll:document.documentElement.scrollWidth,width:document.documentElement.clientWidth})")
+        need(layout['scroll']<=layout['width']+2,'measurement horizontal overflow')
+        row['measurementMs']=elapsed(t);row['checks'].append('measurement')
         need(not row['pageErrors'],'uncaught browser errors')
         row['status']='passed'
     except Exception as e:
