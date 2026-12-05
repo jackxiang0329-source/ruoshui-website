@@ -45,5 +45,11 @@
   const csv=[["project_id","operation",...parameters,"metric","status"],...rows.map(r=>[r.id,r.operation,...r.values,r.metric,r.status])].map(r=>r.map(csvCell).join(",")).join("\n")+"\n";
   return {rows,csv,completed:rows.filter(r=>r.status==="completed").length};
  }
- const api={consume,compare};if(typeof module==="object"&&module.exports)module.exports=api;else root.RHMathBatchStream=api;
+ function parseCheckpoint(text){
+  need(typeof text==="string"&&new TextEncoder().encode(text).length<=8000000,"断点超过8 MB，请使用命令行恢复");
+  const lines=text.split("\n");lines.pop();need(lines.length>=1&&lines.length<=17,"断点完整记录数无效");
+  const rows=lines.map(line=>{need(line.length>0&&new TextEncoder().encode(line).length<=5100000,"断点行超限");const r=JSON.parse(line);need(plain(r)&&["rhmath-batch-project/1","rhmath-batch-summary/1"].includes(r.schema),"断点记录格式无效");return r});
+  return rows
+ }
+ const api={consume,compare,parseCheckpoint};if(typeof module==="object"&&module.exports)module.exports=api;else root.RHMathBatchStream=api;
 })(globalThis);

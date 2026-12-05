@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
-const context=vm.createContext({TextDecoder});
+const context=vm.createContext({TextDecoder,TextEncoder});
 vm.runInContext(readFileSync(new URL('./rhmath-batch-stream.js',import.meta.url),'utf8'),context);
 const api=context.RHMathBatchStream;
 const hash='a'.repeat(64),batch={schema:'rhmath-scientific-batch/1',projects:['实验一','实验二'].map(id=>({id,project:{jobs:[{}]}}))};
@@ -19,4 +19,10 @@ test('multi-project metric CSV: missing, failure, unexecuted, unsafe path and fo
  const inputs=[completed('-a',1,{metrics:[0,3]}),completed('b',2,{other:1}),{schema:'rhmath-batch-project/1',index:3,id:'c',status:'failed',error:'failed'}].map(x=>new Blob([JSON.stringify(x)+'\n']));
  const r=await api.compare(plan,inputs,1,['metrics',0],['x','label']);assert.equal(r.completed,1);assert.deepEqual(Array.from(r.rows,x=>x.status),['completed','missing-metric','failed','not-run']);assert.equal(r.rows[0].metric,0);assert.ok(r.csv.includes("'=SUM(1,2)"));assert.ok(r.csv.includes("'-a"));assert.ok(r.csv.includes(',2,'));
  await assert.rejects(api.compare(plan,inputs,1,['constructor']),/路径/);await assert.rejects(api.compare(plan,[inputs[1]],1,['metrics']),/顺序/);
+});
+
+test('checkpoint import discards incomplete final line and rejects malformed completed rows',()=>{
+ assert.equal(api.parseCheckpoint(text(rows.slice(0,1))+'{"partial":').length,1);
+ assert.equal(api.parseCheckpoint(text(rows)).length,3);
+ for(const s of ['','{"partial":','not json\n','{"schema":"wrong"}\n',text(Array(18).fill(rows[0])),'a'.repeat(8000001)])assert.throws(()=>api.parseCheckpoint(s));
 });
