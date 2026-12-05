@@ -1,4 +1,4 @@
-# RHMath 综合科研工作台 · research-3.1.0
+# RHMath 综合科研工作台 · research-3.2.0
 
 本模块为浏览器本机 Worker 执行的科研计算工具集。它与专业数学计算引擎并列，不以 Office 文档作为核心交付。科研输入默认在本机处理，不要求模型 API；本地计算不意味着结论自动正确，也不代表已覆盖所有学科的专业软件。
 
@@ -370,3 +370,14 @@ RIS和CSL JSON可直接导入、双向导出、按DOI及规范化题名审计重
 既有 Slurm 任务包只申请 CPU，拒绝 CUDA 或动态设备引用，GPU 任务须由用户在已正确分配 GPU 的环境直接运行本机实验室命令（建议单执行槽）。目前不自动调度或申请 GPU。在线站点仍不直接执行 Python/CUDA。
 
 独立科研 CI 运行13组 Python 套件、5个 Node 测试文件及75项登记算例，即使其中一个独立套件失败也继续收集其余诊断，最终仍保留失败状态；回归日志和目录耗时审计以 Actions artifact 保存。新提交取消同分支过时的重复执行。整个站点真实构建及浏览器性能仍须独立验收；不能用 CPU 单元测试代替 CUDA 或生产性能验收。
+
+
+## 3.2.0 跨学科实验扫描、断点恢复与单GPU科研集群
+
+科研批次可以由统一的显式参数网格生成：schema 为 rhmath-parameter-sweep/1，job 为已登记任务清单，grid 为最多4个参数名到候选数组的映射，按参数名排序后做笛卡尔积，最多16个独立项目（每项目单任务）。例如对已登记任务的某个数值参数提供3个候选值、另一个参数提供2个候选值，将得到6项独立项目。只核验登记字段、输入类型与组合预算；具体数值有效性仍由各算法执行时校验。禁止表达式、动态前序引用和重复候选；不自动执行。CLI：`python scripts/rhmath-lab.py --sweep < sweep.json > batch.json`。本机实验室提供多参数扫描表单，调用同一有界后端，导出批次 JSON。
+
+执行：`python scripts/rhmath-lab.py --batch --workers 4 --output results.jsonl < batch.json`。中断或部分失败后，在相同源码、Python、平台及登记依赖版本指纹的环境，执行 `python scripts/rhmath-lab.py --batch --workers 4 --resume results.jsonl --output resumed.jsonl < batch.json`。只复用原始项目与每步输入输出指纹完整、已完成且环境清单严格相同的项目，保留输入顺序；重新计算失败或尚未完成项目。最多16个项目，32个任务。忽略中断造成的末尾无换行部分，其他损坏记录拒绝；输出必须是新文件，禁止覆盖原记录。指纹不是签名，也不保证同款硬件、驱动、确定性或独立科学正确性。新源码版本会导致旧环境指纹不一致，须重新执行；恢复仍受单任务90秒等现有预算约束。
+
+Slurm 新增显式单GPU资源模式：`python scripts/rhmath-hpc.py prepare batch.json bundle --workers 1 --gpus 1 --wall-minutes 60 --memory-mib 8192`。批次至少有一个 torch 任务指定 device=cuda，脚本声明 --gres=gpu:1；默认 --gpus 0 仍为CPU模式，拒绝CUDA任务。GPU模式只允许一个执行槽，运行前检查实际 CUDA 可见性；不会自动分配或提交集群，不支持多GPU/MPI，不保证所有站点的 Slurm GRES 配置相同。无真实GPU时不能验收 CUDA 科学运算。
+
+本轮独立测试：批处理4组、HPC5组全部通过，四个被测源码/测试文件的 Git blob 哈希与远端回读一致。HPC测试模拟资源及子进程返回，不代表真实Slurm/GPU。浏览器内嵌脚本与页面81处ID静态引用一致，未运行完整浏览器；75项外部目录未增加，仍需全量科研CI及生产环境验收。
