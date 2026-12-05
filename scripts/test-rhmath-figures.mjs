@@ -1,0 +1,11 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import vm from 'node:vm';
+const ctx=vm.createContext({});vm.runInContext(readFileSync(new URL('./rhmath-figures.js',import.meta.url),'utf8'),ctx);
+function checkFigures(a,assert){
+ const r=a.build({kind:"line",data:[[1,2],[2,4]],x:[0,1],title:"<script>x</script>"});assert(r.csv==="x,y1,y2\n0,1,2\n1,2,4\n");assert(r.svg.includes("&lt;script&gt;")&&!r.svg.includes("<script>"));assert(r.summary.series===2);
+ const h=a.build({kind:"heatmap",data:[[0,1],[2,3]]});assert(h.summary.max===3&&h.summary.shape.join()==="2,2");assert(h.csv==="0,1\n2,3\n");const hist=a.build({kind:"histogram",data:[1,1,1,2,2]});assert(hist.csv.trim().split("\n").slice(1).reduce((s,l)=>s+Number(l.split(",")[2]),0)===5);assert(a.build({kind:"scatter",data:[1],x:[2]}).svg.includes("<circle"));assert(a.pick({a:[1,2]},["a",1])===2);
+ for(const f of [()=>a.build({kind:"line",data:[1,2],x:[2,1]}),()=>a.build({kind:"line",data:[1,2],x:[1]}),()=>a.build({kind:"heatmap",data:[[1],[2,3]]}),()=>a.build({kind:"histogram",data:[Infinity]}),()=>a.pick({a:1},["constructor"]),()=>a.pick({a:[1]},["a",2])]){let ok=false;try{f()}catch{ok=true}assert(ok)}
+}
+test('科研图表与数据路径',()=>checkFigures(ctx.RHMathFigures,v=>assert.ok(v)));
