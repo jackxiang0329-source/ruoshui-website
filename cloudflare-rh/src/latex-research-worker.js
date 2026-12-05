@@ -1,3 +1,6 @@
+import {computeResearchNumerical} from './latex-research-numerical.js';
+import {createExternalJob} from './latex-research-external.js';
+const numericalOps=new Set(["fem_diffusion_1d","fem_truss_2d","conjugate_gradient","bayesian_normal_mcmc","fft_spectrum","fastq_quality"]);
 import {computeResearchApplied} from './latex-research-applied.js';
 const appliedOps=new Set(["ndvi_raster","moran_spatial_autocorrelation","gini_lorenz","difference_in_differences","cohen_kappa","cohort_risk_comparison","stress_strain_modulus","weibull_reliability","time_weighted_mean","raster_image_metrics","rna_cpm_normalization","life_cycle_inventory"]);
 import {computeResearchScience} from './latex-research-science.js';
@@ -16,7 +19,7 @@ export function executeResearchWorkerMessage(message){
  try{
   if(!message||typeof message!=='object'||Array.isArray(message)||!Number.isSafeInteger(id)||id<1||Object.keys(message).length!==2||!Object.hasOwn(message,'task'))throw Error('科研任务消息无效。');
   const task=message.task;if(typeof JSON.stringify(task)!=='string'||JSON.stringify(task).length>1100000)throw Error('任务超出预算。');
-  const dispatch=task=>task?.op==='balance_reaction'?balanceReaction(task):extendedOps.has(task?.op)?computeResearchExtended(task,parseResearchCSV):designOps.has(task?.op)?computeResearchDesign(task):statisticsOps.has(task?.op)?computeResearchStatistics(task,parseResearchCSV):advancedOps.has(task?.op)?computeResearchAdvanced(task,parseResearchCSV,balanceReaction):scienceOps.has(task?.op)?computeResearchScience(task,parseResearchCSV):appliedOps.has(task?.op)?computeResearchApplied(task):computeResearch(task);
+  const dispatch=task=>task?.op==='balance_reaction'?balanceReaction(task):extendedOps.has(task?.op)?computeResearchExtended(task,parseResearchCSV):designOps.has(task?.op)?computeResearchDesign(task):statisticsOps.has(task?.op)?computeResearchStatistics(task,parseResearchCSV):advancedOps.has(task?.op)?computeResearchAdvanced(task,parseResearchCSV,balanceReaction):scienceOps.has(task?.op)?computeResearchScience(task,parseResearchCSV):appliedOps.has(task?.op)?computeResearchApplied(task):numericalOps.has(task?.op)?computeResearchNumerical(task):task?.op==='external_engine_job'?createExternalJob(task):computeResearch(task);
   const validate=v=>{if(typeof v==='number'&&!Number.isFinite(v))throw Error('中间数值溢出或不适定；未输出非有限数值。');if(v&&typeof v==='object')for(const x of Object.values(v))validate(x)};
   let result;
   if(task?.op==="research_pipeline"){
@@ -27,7 +30,7 @@ export function executeResearchWorkerMessage(message){
     try{
      if(!raw||typeof raw!=="object"||Array.isArray(raw)||typeof op!=="string"||op==="research_pipeline")throw Error("不允许嵌套流水线或无效任务。");
      const step={...raw};if(Object.hasOwn(step,"usePreviousCSV")){if(step.usePreviousCSV!==true||Object.hasOwn(step,"csv")||Object.hasOwn(step,"delimiter")||typeof previous?.csv!=="string")throw Error("上一任务无可用 CSV，或重复提供数据。");delete step.usePreviousCSV;step.csv=previous.csv;step.delimiter=",";}
-     const r=dispatch(step);validate(r);const bytes=JSON.stringify(r).length;total+=bytes;if(total>2500000)throw Error("流水线累计输出超限。");if(r.kind==="unresolved"){steps.push({index:i+1,op,status:"unresolved",result:r});failedStep=i+1;break}
+     const r=dispatch(step);validate(r);const bytes=JSON.stringify(r).length;total+=bytes;if(total>2500000)throw Error("流水线累计输出超限。");if(r.kind==="unresolved"||r.kind==="external-job-manifest"){steps.push({index:i+1,op,status:r.kind==="external-job-manifest"?"awaiting-external-execution":"unresolved",result:r});failedStep=i+1;break}
      steps.push({index:i+1,op,status:"completed",result:r});previous=r;
     }catch(e){steps.push({index:i+1,op:typeof op==="string"?op.slice(0,100):"invalid",status:"failed",error:String(e?.message||e).slice(0,300)});failedStep=i+1;break}
    }

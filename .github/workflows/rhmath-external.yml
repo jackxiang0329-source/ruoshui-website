@@ -1,0 +1,25 @@
+name: RHMath professional scientific engines
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'scripts/rhmath-external-*'
+      - 'scripts/test-rhmath-external.py'
+      - 'cloudflare-rh/src/latex-research-external.js'
+      - '.github/workflows/rhmath-external.yml'
+permissions:
+  contents: read
+jobs:
+  scientific-engines:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: python -m pip install -r scripts/rhmath-external-requirements.txt
+      - run: python scripts/test-rhmath-external.py
