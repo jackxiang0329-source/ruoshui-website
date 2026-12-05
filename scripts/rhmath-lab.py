@@ -323,6 +323,12 @@ if __name__=='__main__':
             else:
                 with batch_args.output.open('x',encoding='utf-8') as f: ok=run_to(f)
             sys.exit(0 if ok else 1)
+        elif sys.argv[1:2]==['--audit-recipes']:
+            import argparse
+            parser=argparse.ArgumentParser();parser.add_argument('--audit-recipes',action='store_true');parser.add_argument('--recipe');parser.add_argument('--warm',action='store_true')
+            args=parser.parse_args();workspace=load('rhmath-workspace');workflow=load('rhmath-workflow')
+            report=load('rhmath-audit').audit_recipes(scientific_recipes(),partial(project,warm=args.warm),lambda r:workspace.verify_result(r,workflow.resolve),args.recipe)
+            print(encode(report));sys.exit(0 if report['failed']==0 else 1)
         elif sys.argv[1:2]==['--audit-catalog']:
             import argparse
             parser=argparse.ArgumentParser(); parser.add_argument('--audit-catalog',action='store_true'); parser.add_argument('--workers',type=int,choices=range(1,5),default=1); parser.add_argument('--max-job-seconds',type=float,default=None); parser.add_argument('--discipline'); parser.add_argument('--engine')

@@ -868,5 +868,509 @@
         }
       ]
     }
+  },
+  {
+    "id": "microbiome-clr-pca",
+    "title": "微生物组：组成数据变换与主成分分析",
+    "scope": "行是样本，列是组成特征；伪计数CLR后进行CPU中心化PCA，展示样本探索性结构；不作差异丰度或临床推断。",
+    "project": {
+      "schema": "rhmath-scientific-project/2",
+      "jobs": [
+        {
+          "schema": "rhmath-external-job/1",
+          "engine": "numpy",
+          "operation": "numpy_compositional_clr",
+          "parameters": {
+            "counts": [
+              [
+                8,
+                2,
+                1
+              ],
+              [
+                4,
+                5,
+                1
+              ],
+              [
+                1,
+                2,
+                8
+              ],
+              [
+                3,
+                6,
+                2
+              ],
+              [
+                7,
+                1,
+                4
+              ]
+            ],
+            "pseudocount": 0.5
+          }
+        },
+        {
+          "schema": "rhmath-external-job/1",
+          "operation": "torch_device_pca",
+          "engine": "torch",
+          "parameters": {
+            "features": {
+              "$ref": {
+                "step": 1,
+                "path": [
+                  "clr"
+                ]
+              }
+            },
+            "components": 2,
+            "device": "cpu"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "control-sensitivity",
+    "title": "控制工程：Kalman 过程噪声敏感性",
+    "scope": "同一观测轨迹、相同初态和观测噪声，两种过程噪声强度；比较状态及不确定性，不自动选择最优滤波器。",
+    "project": {
+      "schema": "rhmath-scientific-project/1",
+      "jobs": [
+        {
+          "schema": "rhmath-external-job/1",
+          "engine": "numpy",
+          "operation": "numpy_kalman_1d",
+          "parameters": {
+            "observations": [
+              0,
+              0.8,
+              2.2,
+              2.9,
+              4.3,
+              5.1
+            ],
+            "initial": [
+              0,
+              1
+            ],
+            "covariance": [
+              [
+                1,
+                0
+              ],
+              [
+                0,
+                1
+              ]
+            ],
+            "dt": 1,
+            "processVariance": 0.01,
+            "measurementVariance": 0.1
+          }
+        },
+        {
+          "schema": "rhmath-external-job/1",
+          "engine": "numpy",
+          "operation": "numpy_kalman_1d",
+          "parameters": {
+            "observations": [
+              0,
+              0.8,
+              2.2,
+              2.9,
+              4.3,
+              5.1
+            ],
+            "initial": [
+              0,
+              1
+            ],
+            "covariance": [
+              [
+                1,
+                0
+              ],
+              [
+                0,
+                1
+              ]
+            ],
+            "dt": 1,
+            "processVariance": 0.2,
+            "measurementVariance": 0.1
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "epidemiology-scenarios",
+    "title": "流行病学：SIR 传播参数情景比较",
+    "scope": "同样初始人口、恢复率和时间网格，改变传播率；仅用于确定性模型情景，不能用于真实疫情预测或政策决策。",
+    "project": {
+      "schema": "rhmath-scientific-project/1",
+      "jobs": [
+        {
+          "schema": "rhmath-external-job/1",
+          "engine": "scipy",
+          "operation": "scipy_sir_model",
+          "parameters": {
+            "initial": [
+              990,
+              10,
+              0
+            ],
+            "beta": 0.3,
+            "gamma": 0.1,
+            "times": [
+              0,
+              5,
+              10,
+              20,
+              40
+            ]
+          }
+        },
+        {
+          "schema": "rhmath-external-job/1",
+          "engine": "scipy",
+          "operation": "scipy_sir_model",
+          "parameters": {
+            "initial": [
+              990,
+              10,
+              0
+            ],
+            "beta": 0.15,
+            "gamma": 0.1,
+            "times": [
+              0,
+              5,
+              10,
+              20,
+              40
+            ]
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "panel-sensitivity",
+    "title": "计量经济：双向固定效应敏感性",
+    "scope": "同一示例结果面板与两种预测变量定义；比较点估计与残差，不代表因果识别、稳健标准误或真实数据。",
+    "project": {
+      "schema": "rhmath-scientific-project/1",
+      "jobs": [
+        {
+          "schema": "rhmath-external-job/1",
+          "engine": "numpy",
+          "operation": "numpy_panel_fixed_effects",
+          "parameters": {
+            "outcomes": [
+              [
+                3,
+                5,
+                4
+              ],
+              [
+                5,
+                9,
+                6
+              ],
+              [
+                6,
+                7,
+                10
+              ]
+            ],
+            "predictor": [
+              [
+                1,
+                2,
+                1
+              ],
+              [
+                2,
+                4,
+                2
+              ],
+              [
+                3,
+                3,
+                4
+              ]
+            ]
+          }
+        },
+        {
+          "schema": "rhmath-external-job/1",
+          "engine": "numpy",
+          "operation": "numpy_panel_fixed_effects",
+          "parameters": {
+            "outcomes": [
+              [
+                3,
+                5,
+                4
+              ],
+              [
+                5,
+                9,
+                6
+              ],
+              [
+                6,
+                7,
+                10
+              ]
+            ],
+            "predictor": [
+              [
+                1,
+                2,
+                1
+              ],
+              [
+                2,
+                3,
+                2
+              ],
+              [
+                3,
+                4,
+                5
+              ]
+            ]
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "climate-extremes",
+    "title": "水文气候：极值重现水平与趋势诊断",
+    "scope": "同一十期示例年最大值。先报告探索性单调趋势，再拟合平稳Gumbel；不拒绝趋势不证明平稳性，不将估计作为工程设计值。",
+    "project": {
+      "schema": "rhmath-scientific-project/1",
+      "jobs": [
+        {
+          "schema": "rhmath-external-job/1",
+          "engine": "scipy",
+          "operation": "scipy_mann_kendall",
+          "parameters": {
+            "times": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10
+            ],
+            "values": [
+              10,
+              12,
+              11,
+              14,
+              13,
+              16,
+              18,
+              12,
+              15,
+              17
+            ]
+          }
+        },
+        {
+          "schema": "rhmath-external-job/1",
+          "engine": "scipy",
+          "operation": "scipy_gumbel_return",
+          "parameters": {
+            "maxima": [
+              10,
+              12,
+              11,
+              14,
+              13,
+              16,
+              18,
+              12,
+              15,
+              17
+            ],
+            "periods": [
+              2,
+              10,
+              100
+            ]
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "inverse-spectrum",
+    "title": "信号与影像：周期反卷积与频谱分析",
+    "scope": "示例均匀采样64 Hz、已知奇数中心核，先作周期正则化反卷积，再作Welch频谱；不假设反卷积准确或自动校准仪器。",
+    "project": {
+      "schema": "rhmath-scientific-project/2",
+      "jobs": [
+        {
+          "schema": "rhmath-external-job/1",
+          "engine": "numpy",
+          "operation": "numpy_wiener_deconvolution",
+          "parameters": {
+            "observations": [
+              0.12,
+              0.6471067811865475,
+              0.94,
+              0.8271067811865476,
+              -0.05999999999999978,
+              -0.7671067811865474,
+              -0.88,
+              -0.7671067811865475,
+              -0.06000000000000043,
+              0.8271067811865473,
+              0.94,
+              0.6471067811865482,
+              0.12000000000000036,
+              -0.767106781186548,
+              -1.0600000000000003,
+              -0.5871067811865485,
+              -0.06000000000000011,
+              0.6471067811865479,
+              1.12,
+              0.647106781186549,
+              -0.05999999999999931,
+              -0.5871067811865477,
+              -1.0599999999999996,
+              -0.7671067811865494,
+              0.11999999999999926,
+              0.6471067811865473,
+              0.9400000000000001,
+              0.8271067811865487,
+              -0.05999999999999865,
+              -0.7671067811865475,
+              -0.88,
+              -0.7671067811865483,
+              -0.06000000000000173,
+              0.8271067811865475,
+              0.9399999999999998,
+              0.6471067811865489,
+              0.12000000000000109,
+              -0.7671067811865467,
+              -1.0600000000000007,
+              -0.587106781186549,
+              -0.060000000000001365,
+              0.6471067811865432,
+              1.12,
+              0.6471067811865497,
+              -0.059999999999995966,
+              -0.5871067811865471,
+              -1.0599999999999987,
+              -0.7671067811865468,
+              0.11999999999999852,
+              0.6471067811865452,
+              0.9400000000000006,
+              0.8271067811865492,
+              -0.06000000000000202,
+              -0.7671067811865472,
+              -0.88,
+              -0.7671067811865475,
+              -0.06000000000000268,
+              0.8271067811865443,
+              0.94,
+              0.6471067811865492,
+              0.12000000000000538,
+              -0.7671067811865461,
+              -1.060000000000001,
+              -0.587106781186547
+            ],
+            "kernel": [
+              0.25,
+              0.5,
+              0.25
+            ],
+            "regularization": 0.01
+          }
+        },
+        {
+          "schema": "rhmath-external-job/1",
+          "operation": "scipy_welch",
+          "engine": "scipy",
+          "parameters": {
+            "values": {
+              "$ref": {
+                "step": 1,
+                "path": [
+                  "reconstructed"
+                ]
+              }
+            },
+            "sampleRate": 64,
+            "segmentLength": 32
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "population-genetics",
+    "title": "群体遗传：群体内平衡与群体间分化",
+    "scope": "两个群体各100个独立二倍体样本，一个双等位位点；基因型计数分别为16/48/36与36/48/16，对应等位基因频率0.4与0.6。分别检验HWE并报告描述性杂合度Fst，不作采样偏差校正。",
+    "project": {
+      "schema": "rhmath-scientific-project/1",
+      "jobs": [
+        {
+          "schema": "rhmath-external-job/1",
+          "engine": "scipy",
+          "operation": "scipy_hardy_weinberg",
+          "parameters": {
+            "genotypes": [
+              16,
+              48,
+              36
+            ]
+          }
+        },
+        {
+          "schema": "rhmath-external-job/1",
+          "engine": "scipy",
+          "operation": "scipy_hardy_weinberg",
+          "parameters": {
+            "genotypes": [
+              36,
+              48,
+              16
+            ]
+          }
+        },
+        {
+          "schema": "rhmath-external-job/1",
+          "engine": "numpy",
+          "operation": "numpy_heterozygosity_fst",
+          "parameters": {
+            "alleleFrequencies": [
+              [
+                0.4
+              ],
+              [
+                0.6
+              ]
+            ],
+            "weights": [
+              1,
+              1
+            ]
+          }
+        }
+      ]
+    }
   }
 ]

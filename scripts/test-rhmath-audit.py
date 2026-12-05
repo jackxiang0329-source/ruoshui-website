@@ -42,4 +42,15 @@ class Tests(unittest.TestCase):
   for kwargs in ({'discipline':'unknown'},{'engine':'unknown'},{'discipline':'physics','engine':'other'}):
    with self.assertRaises(ValueError):m.audit(templates,result,None,lambda *_:{},disciplines=disc,**kwargs)
   with self.assertRaises(ValueError):m.audit(templates,result,None,lambda *_:{},disciplines={'a':'physics'})
+ def test_recipe_audit(self):
+  recipes=[{'id':x,'title':x,'project':{'jobs':[1,2]}} for x in ('a','b')];calls=[]
+  def execute(p):
+   calls.append(p)
+   return {'steps':[{'error':'fixture failure'}]} if len(calls)==2 else {'steps':[{},{}]}
+  def verify(r):
+   n=len(r['steps']);return {'completedSteps':n,'plannedSteps':2,'failedStep':None if n==2 else 2}
+  r=m.audit_recipes(recipes,execute,verify);self.assertEqual(r['passed'],1);self.assertEqual(r['failed'],1);self.assertEqual(r['rows'][1]['error'],'fixture failure');self.assertEqual(r['coverage'],'all-recipes')
+  r=m.audit_recipes(recipes,lambda _: {'steps':[{},{}]},verify,'b');self.assertEqual(r['total'],1);self.assertEqual(r['catalogTotal'],2);self.assertEqual(r['coverage'],'selected-recipe')
+  with self.assertRaises(ValueError):m.audit_recipes(recipes,execute,verify,'unknown')
+  with self.assertRaises(ValueError):m.audit_recipes([recipes[0],recipes[0]],execute,verify)
 if __name__=='__main__':unittest.main()
