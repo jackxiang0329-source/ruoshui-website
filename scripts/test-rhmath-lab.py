@@ -29,10 +29,10 @@ class LabTests(unittest.TestCase):
             self.assertEqual(hashlib.sha256(r['steps'][0][key+'Json'].encode()).hexdigest(),r['steps'][0][key+'Sha256'])
         self.assertEqual(json.loads(r['steps'][0]['resultJson'])['result']['solution'],[['2','1']])
     def test_catalog_and_project_manifest(self):
-        c=lab.catalog(); self.assertGreaterEqual(len(c['templates']),90)
+        c=lab.catalog(); self.assertGreaterEqual(len(c['templates']),95)
         self.assertEqual(len(c['templates']),len({x['job']['operation'] for x in c['templates']}))
         a=lab.load('rhmath-external-runner').OPERATIONS; b=lab.load('rhmath-professional').EXTRA; d=lab.load('rhmath-domains').OPS
-        expected={**a,**b,**d,**lab.load('rhmath-frontier').OPS,**lab.load('rhmath-advanced-science').OPS,**lab.load('rhmath-research-methods').OPS,**lab.load('rhmath-accelerated').OPS,**lab.load('rhmath-multiphysics').OPS,**lab.load('rhmath-specialist').OPS}; self.assertEqual(set(expected),{x['job']['operation'] for x in c['templates']})
+        expected={**a,**b,**d,**lab.load('rhmath-frontier').OPS,**lab.load('rhmath-advanced-science').OPS,**lab.load('rhmath-research-methods').OPS,**lab.load('rhmath-accelerated').OPS,**lab.load('rhmath-multiphysics').OPS,**lab.load('rhmath-specialist').OPS,**lab.load('rhmath-trajectory').OPS}; self.assertEqual(set(expected),{x['job']['operation'] for x in c['templates']})
         for x in c['templates']:
             j=x['job']; self.assertEqual((j['engine'],set(j['parameters'])),expected[j['operation']])
         j=EXAMPLES[0]['job']; r=lab.project({'schema':'rhmath-scientific-project/1','jobs':[j,dict(j,operation='bad'),j]})
