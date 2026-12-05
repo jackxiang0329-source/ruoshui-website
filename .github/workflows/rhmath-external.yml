@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: ['rhmath/**']
-    paths: ['scripts/rhmath-*.py','scripts/test-rhmath-*.py','scripts/benchmark-rhmath-*.py','scripts/rhmath-experiments.js','scripts/test-rhmath-experiments.mjs','scripts/rhmath-exchange.js','scripts/test-rhmath-exchange.mjs','scripts/rhmath-figures.js','scripts/test-rhmath-figures.mjs','scripts/rhmath-bibliography.js','scripts/test-rhmath-bibliography.mjs','scripts/rhmath-lab-catalog.json','cloudflare-rh/src/latex-research-external.js','scripts/rhmath-external-requirements.txt','scripts/rhmath-file-requirements.txt','.github/workflows/rhmath-external.yml']
+    paths: ['scripts/rhmath-*.py','scripts/test-rhmath-*.py','scripts/benchmark-rhmath-*.py','scripts/rhmath-experiments.js','scripts/test-rhmath-experiments.mjs','scripts/rhmath-batch-stream.js','scripts/test-rhmath-batch-stream.mjs','scripts/rhmath-exchange.js','scripts/test-rhmath-exchange.mjs','scripts/rhmath-figures.js','scripts/test-rhmath-figures.mjs','scripts/rhmath-bibliography.js','scripts/test-rhmath-bibliography.mjs','scripts/rhmath-lab-catalog.json','cloudflare-rh/src/latex-research-external.js','scripts/rhmath-external-requirements.txt','scripts/rhmath-file-requirements.txt','.github/workflows/rhmath-external.yml']
   pull_request:
     branches: [main]
     paths:
@@ -36,6 +36,10 @@ on:
       - 'scripts/rhmath-science-file.py'
       - 'scripts/rhmath-batch.py'
       - 'scripts/test-rhmath-batch.py'
+      - 'scripts/rhmath-batch-http.py'
+      - 'scripts/test-rhmath-batch-http.py'
+      - 'scripts/rhmath-batch-stream.js'
+      - 'scripts/test-rhmath-batch-stream.mjs'
       - 'scripts/test-rhmath-science-file.py'
       - 'scripts/rhmath-file-requirements.txt'
       - 'scripts/test-rhmath-exchange.mjs'
@@ -79,7 +83,7 @@ jobs:
         run: |
           mkdir -p rhmath-test-logs
           failed=0
-          for suite in external lab domains frontier workspace advanced-science research-methods accelerated multiphysics science-file batch replay literature hpc; do
+          for suite in external lab domains frontier workspace advanced-science research-methods accelerated multiphysics science-file batch batch-http replay literature hpc; do
             if python "scripts/test-rhmath-${suite}.py" > "rhmath-test-logs/${suite}.txt" 2>&1; then
               printf 'PASS %s\n' "$suite"
             else
@@ -99,7 +103,7 @@ jobs:
         run: |
           mkdir -p rhmath-test-logs
           set -o pipefail
-          node --test scripts/test-rhmath-experiments.mjs scripts/test-rhmath-exchange.mjs scripts/test-rhmath-figures.mjs scripts/test-rhmath-bibliography.mjs scripts/test-rh-latex-research.mjs | tee rhmath-test-logs/browser.txt
+          node --test scripts/test-rhmath-experiments.mjs scripts/test-rhmath-batch-stream.mjs scripts/test-rhmath-exchange.mjs scripts/test-rhmath-figures.mjs scripts/test-rhmath-bibliography.mjs scripts/test-rh-latex-research.mjs | tee rhmath-test-logs/browser.txt
       - name: Run every registered engine and retain elapsed-time evidence
         if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
         shell: bash
