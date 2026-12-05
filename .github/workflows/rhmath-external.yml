@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: ['rhmath/**']
-    paths: ['scripts/rhmath-*.py','scripts/test-rhmath-*.py','scripts/rhmath-experiments.js','scripts/test-rhmath-experiments.mjs','scripts/rhmath-exchange.js','scripts/test-rhmath-exchange.mjs','scripts/rhmath-figures.js','scripts/test-rhmath-figures.mjs','scripts/rhmath-bibliography.js','scripts/test-rhmath-bibliography.mjs','scripts/rhmath-lab-catalog.json','cloudflare-rh/src/latex-research-external.js','scripts/rhmath-external-requirements.txt','scripts/rhmath-file-requirements.txt','.github/workflows/rhmath-external.yml']
+    paths: ['scripts/rhmath-*.py','scripts/test-rhmath-*.py','scripts/benchmark-rhmath-*.py','scripts/rhmath-experiments.js','scripts/test-rhmath-experiments.mjs','scripts/rhmath-exchange.js','scripts/test-rhmath-exchange.mjs','scripts/rhmath-figures.js','scripts/test-rhmath-figures.mjs','scripts/rhmath-bibliography.js','scripts/test-rhmath-bibliography.mjs','scripts/rhmath-lab-catalog.json','cloudflare-rh/src/latex-research-external.js','scripts/rhmath-external-requirements.txt','scripts/rhmath-file-requirements.txt','.github/workflows/rhmath-external.yml']
   pull_request:
     branches: [main]
     paths:
@@ -12,6 +12,7 @@ on:
       - 'scripts/rhmath-professional.py'
       - 'scripts/rhmath-multiphysics.py'
       - 'scripts/test-rhmath-multiphysics.py'
+      - 'scripts/benchmark-rhmath-multiphysics.py'
       - 'scripts/rhmath-accelerated.py'
       - 'scripts/test-rhmath-accelerated.py'
       - 'scripts/rhmath-domains.py'
@@ -105,6 +106,23 @@ jobs:
         run: |
           set -o pipefail
           python scripts/rhmath-lab.py --audit-catalog | tee rhmath-catalog-audit.json
+      - name: Measure cross-disciplinary kernel workloads
+        if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
+        env:
+          OPENBLAS_NUM_THREADS: '1'
+          OMP_NUM_THREADS: '1'
+          MKL_NUM_THREADS: '1'
+        shell: bash
+        run: |
+          set -o pipefail
+          python scripts/benchmark-rhmath-multiphysics.py | tee rhmath-kernel-benchmark.json
+      - name: Upload kernel timing report
+        if: ${{ always() && hashFiles('rhmath-kernel-benchmark.json') != '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: rhmath-kernel-benchmark
+          path: rhmath-kernel-benchmark.json
+          retention-days: 14
       - name: Upload independent regression logs
         if: ${{ always() && hashFiles('rhmath-test-logs/*.txt') != '' }}
         uses: actions/upload-artifact@v4
