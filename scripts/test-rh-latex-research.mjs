@@ -213,6 +213,7 @@ test('统一科研检索可定位全部专业方法并生成对应任务',()=>{
  assert.equal(new Set(all.map(x=>x.value)).size,all.length);
  for(const e of EXTERNAL_ENGINE_PRESETS){const key="external:"+e.job.operation,options=researchSearchOptions(e.job.operation);assert.ok(options.some(x=>x.value===key));const p=resolveResearchSelection(key);assert.equal(p.op,"external_engine_job");assert.deepEqual(p.params.job,e.job);assert.deepEqual(makeResearchTask(p,{job:JSON.stringify(p.params.job)},"",",").job,e.job)}
  assert.ok(researchSearchOptions("克里金").some(x=>x.value==="external:scipy_ordinary_kriging"));
+ assert.ok(researchSearchOptions("天文学").some(x=>x.value==="external:scipy_kepler_elliptic"));assert.ok(researchSearchOptions("微生物组").some(x=>x.value==="external:numpy_compositional_clr"));assert.equal(new Set(researchSearchOptions().filter(x=>x.value.startsWith("external:")).map(x=>x.category)).size,13);
  assert.equal(resolveResearchSelection("external:unregistered"),null);assert.equal(resolveResearchSelection(""),null);assert.equal(resolveResearchSelection("1x"),null);
  assert.equal(researchSearchOptions("不存在的科研算法名称").length,0);
  assert.equal(resolveResearchSelection("0"),RESEARCH_PRESETS[0]);

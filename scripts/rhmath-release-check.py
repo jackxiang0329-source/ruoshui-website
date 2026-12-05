@@ -35,6 +35,14 @@ def check(root):
     for item in local:
         need(set(item)=={'title','job'} and isinstance(item['title'],str) and item['title'].strip(),'invalid catalog entry');j=item['job'];need(set(j)=={'schema','engine','operation','parameters'} and j['schema']=='rhmath-external-job/1' and isinstance(j['parameters'],dict),'invalid catalog manifest');op=j['operation'];need(op in registered and op not in seen and (j['engine'],set(j['parameters']))==registered[op],'registration mismatch '+str(op));seen.add(op)
     need(seen==set(registered),'missing catalog operation')
+    disciplines=json.loads((scripts/'rhmath-research-disciplines.json').read_text(encoding='utf-8'));dm=re.search(r'^export const EXTERNAL_RESEARCH_DISCIPLINES=(.*?);
+    return {'schema':'rhmath-release-static/1','status':'passed','pythonFiles':len(trees),'operations':len(seen),'engines':len({v[0] for v in registered.values()}),'scope':'Python syntax and literal catalog correspondence only; not runtime, browser or scientific validation'}
+
+if __name__=='__main__':
+    try: print(json.dumps(check(Path(__file__).resolve().parent.parent),ensure_ascii=False))
+    except Exception as e: print(json.dumps({'status':'failed','error':str(e)[:500]},ensure_ascii=False));sys.exit(1)
+,web,re.M)
+    need(isinstance(disciplines,dict) and set(disciplines)==seen and all(isinstance(v,str) and 0<len(v)<=100 for v in disciplines.values()) and dm is not None and json.loads(dm.group(1))==disciplines,'discipline catalog mismatch')
     return {'schema':'rhmath-release-static/1','status':'passed','pythonFiles':len(trees),'operations':len(seen),'engines':len({v[0] for v in registered.values()}),'scope':'Python syntax and literal catalog correspondence only; not runtime, browser or scientific validation'}
 
 if __name__=='__main__':

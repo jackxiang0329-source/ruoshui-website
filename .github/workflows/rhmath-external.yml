@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: ['rhmath/**']
-    paths: ['scripts/rhmath-*.py','scripts/test-rhmath-*.py','scripts/benchmark-rhmath-*.py','scripts/rhmath-experiments.js','scripts/test-rhmath-experiments.mjs','scripts/rhmath-batch-stream.js','scripts/test-rhmath-batch-stream.mjs','scripts/rhmath-exchange.js','scripts/test-rhmath-exchange.mjs','scripts/rhmath-figures.js','scripts/test-rhmath-figures.mjs','scripts/rhmath-mesh-view.js','scripts/test-rhmath-mesh-view.mjs','scripts/rhmath-bibliography.js','scripts/test-rhmath-bibliography.mjs','scripts/rhmath-lab-catalog.json','scripts/rhmath-scientific-recipes.json','cloudflare-rh/src/latex-research-external.js','scripts/rhmath-external-requirements.txt','scripts/rhmath-file-requirements.txt','.github/workflows/rhmath-external.yml']
+    paths: ['scripts/rhmath-*.py','scripts/test-rhmath-*.py','scripts/benchmark-rhmath-*.py','scripts/rhmath-experiments.js','scripts/test-rhmath-experiments.mjs','scripts/rhmath-batch-stream.js','scripts/test-rhmath-batch-stream.mjs','scripts/rhmath-exchange.js','scripts/test-rhmath-exchange.mjs','scripts/rhmath-figures.js','scripts/test-rhmath-figures.mjs','scripts/rhmath-mesh-view.js','scripts/test-rhmath-mesh-view.mjs','scripts/rhmath-bibliography.js','scripts/test-rhmath-bibliography.mjs','scripts/rhmath-lab-catalog.json','scripts/rhmath-research-disciplines.json','scripts/rhmath-scientific-recipes.json','cloudflare-rh/src/latex-research-external.js','scripts/rhmath-external-requirements.txt','scripts/rhmath-file-requirements.txt','.github/workflows/rhmath-external.yml']
   pull_request:
     branches: [main]
     paths:
@@ -73,6 +73,9 @@ on:
       - 'scripts/test-rhmath-workspace.py'
       - 'scripts/test-rhmath-frontier.py'
       - 'scripts/rhmath-lab-catalog.json'
+      - 'scripts/rhmath-research-disciplines.json'
+      - 'cloudflare-rh/src/latex-research-console.js'
+      - 'scripts/test-rh-latex-research.mjs'
       - 'scripts/rhmath-scientific-recipes.json'
       - 'scripts/test-rhmath-domains.py'
       - 'scripts/rhmath-lab.py'

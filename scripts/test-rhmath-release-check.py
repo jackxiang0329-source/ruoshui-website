@@ -6,9 +6,9 @@ class Tests(unittest.TestCase):
    root=pathlib.Path(d);scripts=root/'scripts';scripts.mkdir();src=root/'cloudflare-rh/src';src.mkdir(parents=True);entries=[]
    for i,(module,name) in enumerate(m.REGISTRIES.items()):
     op='operation'+str(i);(scripts/('rhmath-'+module+'.py')).write_text(f'{name} = {{"{op}": ("fixture", {{"x"}})}}\n');entries.append({'title':op,'job':{'schema':'rhmath-external-job/1','engine':'fixture','operation':op,'parameters':{'x':1}}})
-   local=scripts/'rhmath-lab-catalog.json';web=src/'latex-research-external.js';local.write_text(json.dumps(entries));web.write_text('export const EXTERNAL_ENGINE_PRESETS='+json.dumps(entries)+';\n');self.assertEqual(m.check(root)['operations'],len(entries));web.write_text('export const EXTERNAL_ENGINE_PRESETS=[];\n')
+   local=scripts/'rhmath-lab-catalog.json';web=src/'latex-research-external.js';local.write_text(json.dumps(entries));disciplines={x['job']['operation']:'fixture' for x in entries};(scripts/'rhmath-research-disciplines.json').write_text(json.dumps(disciplines));suffix=';\nexport const EXTERNAL_RESEARCH_DISCIPLINES='+json.dumps(disciplines)+';\n';web.write_text('export const EXTERNAL_ENGINE_PRESETS='+json.dumps(entries)+suffix);self.assertEqual(m.check(root)['operations'],len(entries));web.write_text('export const EXTERNAL_ENGINE_PRESETS=[];\n')
    with self.assertRaisesRegex(ValueError,'catalogs differ'):m.check(root)
-   web.write_text('export const EXTERNAL_ENGINE_PRESETS='+json.dumps(entries)+';\n');(scripts/'rhmath-broken.py').write_text('def broken(:\n')
+   web.write_text('export const EXTERNAL_ENGINE_PRESETS='+json.dumps(entries)+suffix);(scripts/'rhmath-broken.py').write_text('def broken(:\n')
    with self.assertRaises(SyntaxError):m.check(root)
  def test_index_without_imports(self):
   with tempfile.TemporaryDirectory() as d:
