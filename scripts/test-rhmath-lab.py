@@ -77,6 +77,15 @@ class LabTests(unittest.TestCase):
         self.assertIn('cancelled',r['steps'][1]['error'])
         self.assertEqual(lab.load('rhmath-workspace').verify_result(r,lab.load('rhmath-workflow').resolve)['completedSteps'],1)
         self.assertEqual(s.snapshot()['phase'],'finished')
+    def test_scientific_recipes(self):
+        recipes=lab.scientific_recipes();self.assertEqual(len(recipes),10)
+        for item in recipes:
+            with self.subTest(recipe=item['id']):
+                p=item['project'];self.assertGreaterEqual(len(p['jobs']),2)
+                r=lab.project(p)
+                self.assertIsNone(r['failedStep'],r['steps'][-1].get('error'))
+                self.assertEqual(r['completedSteps'],len(p['jobs']))
+                self.assertEqual(lab.load('rhmath-workspace').verify_result(r,lab.load('rhmath-workflow').resolve)['completedSteps'],len(p['jobs']))
     def test_old_engine(self):
         r=lab.project({'schema':'rhmath-external-job/1','engine':'scipy','operation':'scipy_poisson','parameters':{'size':3,'source':1}})
         self.assertEqual(r['completedSteps'],1)
