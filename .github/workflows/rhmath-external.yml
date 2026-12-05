@@ -32,6 +32,31 @@ jobs:
           name: rhmath-static-release
           path: rhmath-static-release.json
           retention-days: 14
+  lightweight-research-ui:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Install isolated browser test dependencies
+        run: |
+          python -m pip install playwright==1.57.0
+          python -m playwright install --with-deps chromium
+      - name: Exercise research center, measurement and evidence review over HTTP
+        shell: bash
+        run: |
+          set -o pipefail
+          python scripts/rhmath-web-ui-audit.py | tee rhmath-lightweight-ui.json
+      - uses: actions/upload-artifact@v4
+        if: ${{ always() && hashFiles('rhmath-lightweight-ui.json') != '' }}
+        with:
+          name: rhmath-lightweight-ui
+          path: rhmath-lightweight-ui.json
+          retention-days: 14
   scientific-engines:
     runs-on: ubuntu-24.04
     timeout-minutes: 35

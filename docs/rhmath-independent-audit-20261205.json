@@ -71,5 +71,32 @@
       "research-measurement-core.js": "663aafb83c30ac522eeb57cf2a05310be892ada2",
       "research-measurement.html": "8ce8a51c078a20c077f251941ac28e143a4b033d"
     }
+  },
+  "lightweightRunner": {
+    "mode": "isolated-dom",
+    "page": "measurement",
+    "scriptBlob": "ba2a6a3c72d1b446f62c9d83779ba67581ffa22b",
+    "playwright": "1.57.0",
+    "checks": [
+      "conversion",
+      "uncertainty",
+      "download",
+      "dimension-rejection",
+      "replay"
+    ],
+    "profiles": [
+      {
+        "profile": "desktop",
+        "ms": 370.552,
+        "status": "passed"
+      },
+      {
+        "profile": "mobile",
+        "ms": 285.705,
+        "status": "passed"
+      }
+    ],
+    "otherPages": "not-executed",
+    "http": "not-executed"
   }
 }

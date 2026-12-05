@@ -102,6 +102,7 @@ def main(argv=None):
     stage('catalog',[py,'scripts/rhmath-lab.py','--audit-catalog','--workers',str(args.workers),'--max-job-seconds',str(args.max_job_seconds)],7200,'catalog')
     stage('recipes',[py,'scripts/rhmath-lab.py','--audit-recipes','--workers',str(args.workers),'--max-recipe-seconds',str(args.max_recipe_seconds)],3600,'recipes')
     if args.require_browser_ui:
+        stage('lightweight-web-ui',[py,'scripts/rhmath-web-ui-audit.py']+(['--chromium',args.chromium] if args.chromium else []),180)
         import importlib.util
         spec=importlib.util.spec_from_file_location('rhmath_ui_audit',root/'scripts/rhmath-ui-audit.py');ui=importlib.util.module_from_spec(spec);spec.loader.exec_module(ui)
         cmd=[py,'scripts/rhmath-ui-audit.py']+(['--chromium',args.chromium] if args.chromium else [])
