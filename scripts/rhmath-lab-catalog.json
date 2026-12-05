@@ -5709,5 +5709,153 @@
         ]
       }
     }
+  },
+  {
+    "title": "有限量子自旋链低能谱",
+    "job": {
+      "schema": "rhmath-external-job/1",
+      "operation": "scipy_spin_chain",
+      "engine": "scipy",
+      "parameters": {
+        "sites": 2,
+        "exchange": 1,
+        "field": 0,
+        "levels": 4
+      }
+    }
+  },
+  {
+    "title": "刚性质量作用反应动力学",
+    "job": {
+      "schema": "rhmath-external-job/1",
+      "operation": "scipy_mass_action",
+      "engine": "scipy",
+      "parameters": {
+        "initial": [
+          1,
+          0
+        ],
+        "reactants": [
+          [
+            1,
+            0
+          ]
+        ],
+        "products": [
+          [
+            0,
+            1
+          ]
+        ],
+        "rates": [
+          2
+        ],
+        "times": [
+          0,
+          0.5,
+          1
+        ]
+      }
+    }
+  },
+  {
+    "title": "耦合结构瞬态动力学",
+    "job": {
+      "schema": "rhmath-external-job/1",
+      "operation": "scipy_structural_transient",
+      "engine": "scipy",
+      "parameters": {
+        "mass": [
+          [
+            1,
+            0
+          ],
+          [
+            0,
+            2
+          ]
+        ],
+        "damping": [
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ]
+        ],
+        "stiffness": [
+          [
+            2,
+            -1
+          ],
+          [
+            -1,
+            2
+          ]
+        ],
+        "initialDisplacement": [
+          1,
+          0
+        ],
+        "initialVelocity": [
+          0,
+          0
+        ],
+        "force": [
+          0,
+          0
+        ],
+        "times": [
+          0,
+          0.25,
+          1
+        ]
+      }
+    }
+  },
+  {
+    "title": "稀疏正则化逆问题",
+    "job": {
+      "schema": "rhmath-external-job/1",
+      "operation": "scipy_sparse_inverse",
+      "engine": "scipy",
+      "parameters": {
+        "shape": [
+          3,
+          2
+        ],
+        "entries": [
+          [
+            0,
+            0,
+            1
+          ],
+          [
+            1,
+            1,
+            2
+          ],
+          [
+            2,
+            0,
+            1
+          ],
+          [
+            2,
+            1,
+            1
+          ]
+        ],
+        "observations": [
+          1,
+          4,
+          3
+        ],
+        "regularization": 0.25,
+        "iterations": 100
+      }
+    }
   }
 ]
