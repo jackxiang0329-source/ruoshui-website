@@ -13,6 +13,41 @@ def need(ok, message):
         raise ValueError(message)
 
 
+def parameter_sweep(plan, templates, validate):
+    """Expand an explicit cartesian parameter grid into a bounded batch."""
+    import itertools
+    import copy
+    need(isinstance(plan,dict) and set(plan)=={'schema','job','grid'} and plan['schema']=='rhmath-parameter-sweep/1','invalid sweep schema')
+    job=plan['job']; grid=plan['grid']
+    need(isinstance(job,dict) and set(job)=={'schema','engine','operation','parameters'} and job['schema']=='rhmath-external-job/1' and isinstance(job['parameters'],dict),'invalid sweep job')
+    spec=next((v['job'] for v in templates if v['job']['operation']==job['operation']),None)
+    need(spec is not None and spec['engine']==job['engine'] and set(spec['parameters'])==set(job['parameters']),'unregistered sweep operation or fields')
+    need(isinstance(grid,dict) and 1<=len(grid)<=4 and set(grid)<=set(job['parameters']),'invalid sweep parameters')
+    keys=sorted(grid); size=1
+    def valid(v,depth=0):
+        need(depth<=8,'sweep parameter nesting exceeds budget')
+        if isinstance(v,list):
+            need(len(v)<=4096,'sweep parameter array exceeds budget')
+            for item in v: valid(item,depth+1)
+        else: need(type(v) in (int,float,str) and (not isinstance(v,str) or len(v)<=100000),'invalid sweep value')
+    for k in keys:
+        values=grid[k]; need(isinstance(values,list) and 1<=len(values)<=16,'invalid sweep axis')
+        size*=len(values); need(size<=16,'sweep exceeds 16 projects')
+        for v in values: valid(v)
+        need(len({encode(v) for v in values})==len(values),'duplicate sweep axis values')
+    for v in job['parameters'].values(): valid(v)
+    need(len(encode(plan).encode('utf-8'))<=1_100_000,'sweep input exceeds budget')
+    projects=[]
+    for i,values in enumerate(itertools.product(*(grid[k] for k in keys)),1):
+        j=copy.deepcopy(job); j['parameters'].update(dict(zip(keys,values)))
+        project={'schema':'rhmath-scientific-project/1','jobs':[j]}
+        validate(project)
+        projects.append({'id':f'sweep-{i:02d}','project':project})
+    batch={'schema':'rhmath-scientific-batch/1','projects':projects}
+    need(len(encode(batch).encode('utf-8'))<=4_000_000,'expanded sweep exceeds batch input budget')
+    return batch
+
+
 def read_checkpoint(path):
     """Read only complete JSONL lines; an interrupted final line is discarded."""
     rows=[]
