@@ -173,6 +173,10 @@ if __name__=='__main__':
             print(encode(load('rhmath-literature').search(data['provider'],data['query'],data['limit'])))
         elif sys.argv[1:]==['--replay']:
             raw=sys.stdin.buffer.read(5_000_001); require(len(raw)<=5_000_000,'replay input exceeds budget'); report=replay_project(json.loads(raw)); print(encode(report)); sys.exit(0 if report['status']=='within-tolerance' else 1)
+        elif sys.argv[1:]==['--sweep']:
+            raw=sys.stdin.buffer.read(MAX_INPUT+1); require(len(raw)<=MAX_INPUT,'sweep input exceeds budget')
+            batch=load('rhmath-batch').parameter_sweep(json.loads(raw),catalog()['templates'],load('rhmath-workspace').validate_project)
+            print(encode(batch))
         elif sys.argv[1:2]==['--batch']:
             import argparse
             parser=argparse.ArgumentParser(); parser.add_argument('--batch',action='store_true'); parser.add_argument('--workers',type=int,choices=range(1,5),default=1)
@@ -197,6 +201,6 @@ if __name__=='__main__':
         elif sys.argv[1:]==['--audit-catalog']:
             report=load('rhmath-audit').audit(catalog()['templates'],execute_one,ROOT,load('rhmath-workflow').environment); print(encode(report)); sys.exit(0 if report['failed']==0 else 1)
         else:
-            require(sys.argv[1:] in ([],['--one']),'usage: rhmath-lab.py [--serve PORT [--workspace PATH] [--literature] | --audit-catalog | --batch [--workers 1–4] [--resume FILE --output NEW_FILE] | --replay]'); raw=sys.stdin.buffer.read(MAX_INPUT+1); require(len(raw)<=MAX_INPUT,'input exceeds budget'); obj=json.loads(raw); print(encode(one(obj) if sys.argv[1:]==['--one'] else project(obj)))
+            require(sys.argv[1:] in ([],['--one']),'usage: rhmath-lab.py [--serve PORT [--workspace PATH] [--literature] | --audit-catalog | --sweep | --batch [--workers 1–4] [--resume FILE --output NEW_FILE] | --replay]'); raw=sys.stdin.buffer.read(MAX_INPUT+1); require(len(raw)<=MAX_INPUT,'input exceeds budget'); obj=json.loads(raw); print(encode(one(obj) if sys.argv[1:]==['--one'] else project(obj)))
     except Exception as e:
         print(encode({'status':'failed','error':str(e)[:300]})); sys.exit(1)
