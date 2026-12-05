@@ -1,6 +1,6 @@
 'use strict';
 function createReview(){
- const need=(ok,msg)=>{if(!ok)throw Error(msg)},plain=x=>x!==null&&typeof x==='object'&&!Array.isArray(x),keys=(x,k)=>plain(x)&&Object.keys(x).length===k.length&&k.every(a=>Object.hasOwn(x,a)),size=x=>encodeURIComponent(JSON.stringify(x)).replace(/%[0-9A-F]{2}/g,'x').length;
+ const need=(ok,msg)=>{if(!ok)throw Error(msg)},plain=x=>x!==null&&typeof x==='object'&&!Array.isArray(x),keys=(x,k)=>plain(x)&&Object.keys(x).length===k.length&&k.every(a=>Object.hasOwn(x,a)),size=x=>{const s=JSON.stringify(x);return typeof TextEncoder==='function'?new TextEncoder().encode(s).length:encodeURIComponent(s).replace(/%[0-9A-F]{2}/g,'x').length};
  const str=(x,n,required=false)=>{need(typeof x==='string'&&x.length<=n&&!/[\u0000-\u001f\u007f]/.test(x),'文本字段无效');const t=x.trim();need(!required||t.length>0,'缺少必填文本');return t};
  function record(x){
   need(keys(x,['title','authors','year','doi','journal','url']), '题录字段无效');need(Array.isArray(x.authors)&&x.authors.length<=100,'作者列表无效');
@@ -8,7 +8,7 @@ function createReview(){
   need(x.year===null||Number.isInteger(x.year)&&x.year>=1000&&x.year<=9999,'年份无效');
   return {title:str(x.title,1000,true),authors:x.authors.map(a=>str(a,200,true)),year:x.year,doi,journal:str(x.journal,500),url:str(x.url,2000)};
  }
- function create(question,criteria){return {schema:'rhmath-systematic-review/1',question:str(question,1000,true),criteria:str(criteria,2000,true),sources:[],events:[]}}
+ function create(question,criteria){return {schema:'rhmath-systematic-review/1',question:str(question,1000,true),criteria:str(typeof criteria==='string'?criteria.replace(/\r?\n/g,' '):criteria,2000,true),sources:[],events:[]}}
  function replay(p){
   need(keys(p,['schema','question','criteria','sources','events'])&&p.schema==='rhmath-systematic-review/1','综述项目格式无效');str(p.question,1000,true);str(p.criteria,2000,true);
   need(Array.isArray(p.sources)&&p.sources.length<=32&&Array.isArray(p.events)&&p.events.length<=5000&&size(p)<=3_000_000,'项目超出预算');
@@ -57,6 +57,15 @@ function createReview(){
   const header=['id','source','title','doi','year','design','population','outcome','effect','standardError','reference'];
   return [header,...replay(p).rows.filter(r=>r.extraction).map(r=>[r.id,r.source,r.record.title,r.record.doi,r.record.year,r.extraction.design,r.extraction.population,r.extraction.outcome,r.extraction.effect,r.extraction.standardError,r.extraction.reference])].map(r=>r.map(quote).join(',')).join('\r\n')+'\r\n';
  }
- return Object.freeze({create,replay,addSource,append,csv});
+ function metaPlan(p,ids,confirmed){
+  need(confirmed===true,'必须确认研究独立性、效应方向和量纲一致性');
+  need(Array.isArray(ids)&&ids.length>=3&&ids.length<=512&&new Set(ids).size===ids.length&&ids.every(id=>typeof id==='string'),'选择3–512条不重复的研究');
+  const rows=new Map(replay(p).rows.map(r=>[r.id,r]));
+  const evidence=ids.map(id=>{const r=rows.get(id),e=r?.extraction;need(r?.fulltextStatus==='include'&&e&&typeof e.effect==='number'&&typeof e.standardError==='number','所选研究必须已纳入并完成数值证据提取');const variance=e.standardError**2;need(Number.isFinite(variance)&&variance>=1e-12&&variance<=1e12,'方差超出Meta引擎范围');return {id:r.id,title:r.record.title,doi:r.record.doi,source:r.source,reference:e.reference,outcome:e.outcome,effect:e.effect,standardError:e.standardError,variance}});
+  need(evidence.every(e=>e.outcome===evidence[0].outcome),'结局名称、效应尺度和单位必须完全一致');
+  const project={schema:'rhmath-scientific-project/1',jobs:[{schema:'rhmath-external-job/1',operation:'scipy_meta_paule_mandel',engine:'scipy',parameters:{effects:evidence.map(e=>e.effect),variances:evidence.map(e=>e.variance)}}]};
+  return {schema:'rhmath-review-meta-plan/1',question:p.question,criteria:p.criteria,evidence,project,scope:'人工确认的共同尺度独立研究；仅生成待运行Paule–Mandel任务，不自动汇总、不验证独立性、风险偏倚或出版偏倚。'};
+ }
+ return Object.freeze({create,replay,addSource,append,csv,metaPlan});
 }
 Object.defineProperty(globalThis,'RHMathReview',{value:createReview(),writable:false,configurable:false});

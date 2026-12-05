@@ -24,3 +24,28 @@ function reviewTests(api){
  const start=Date.now();for(let i=0;i<20;i++)api.replay(large);return {assertions:n,thousandRecordReplayMeanMs:(Date.now()-start)/20};
 }
 console.log(JSON.stringify(reviewTests(globalThis.RHMathReview)));
+
+import './rhmath-bibliography.js';
+import {readFileSync} from 'node:fs';
+function metaTests(api,bib,registered){
+ let count=0;const ok=(x,msg)=>{if(!x)throw Error(msg);count++},bad=(fn,msg)=>{let caught=false;try{fn()}catch{caught=true}ok(caught,msg)};
+ const ris='TY  - JOUR\nTI  - First\nAU  - Test\nPY  - 2024\nDO  - 10.1234/a\nER  - \n\nTY  - JOUR\nTI  - Second\nER  - \n\nTY  - JOUR\nTI  - Third\nER  - \n';
+ const source=bib.parseRIS(ris).records;ok(source.length===3,'actual RIS parse');
+ let p=api.addSource(api.create('问题','标准一\n标准二'),'source','query','2026-12-05',source);
+ ok(p.criteria==='标准一 标准二','multiline criteria');
+ const ids=['1:1','1:2','1:3'];for(const [i,id] of ids.entries()){
+  for(const stage of ['title','fulltext'])for(const reviewer of ['A','B'])p=api.append(p,{type:'vote',id,stage,reviewer,choice:'include',reason:''});
+  p=api.append(p,{type:'extract',id,design:'trial',population:'test',outcome:'log RR',effect:i+1,standardError:.5,reference:'Table 1'});
+ }
+ const plan=api.metaPlan(p,ids,true);ok(JSON.stringify(plan.project.jobs[0].parameters)==='{"effects":[1,2,3],"variances":[0.25,0.25,0.25]}','exact mapping');
+ ok(plan.evidence.length===3&&plan.evidence[0].doi==='10.1234/a'&&plan.evidence[0].reference==='Table 1','provenance');
+ const manifest=plan.project.jobs[0];ok(manifest.operation===registered.operation&&manifest.engine===registered.engine&&Object.keys(manifest.parameters).sort().join()===Object.keys(registered.parameters).sort().join(),'actual registered method');
+ bad(()=>api.metaPlan(p,ids,false),'explicit confirmation');bad(()=>api.metaPlan(p,['1:1','1:1','1:2'],true),'duplicate selection');bad(()=>api.metaPlan(p,ids.slice(0,2),true),'minimum 3');bad(()=>api.metaPlan(p,['1:1','1:2','9:9'],true),'missing ID');
+ const edit={type:'extract',id:'1:3',design:'trial',population:'test',outcome:'risk difference',effect:3,standardError:.5,reference:'Table 2'};
+ bad(()=>api.metaPlan(api.append(p,edit),ids,true),'mixed outcome');
+ bad(()=>api.metaPlan(api.append(p,{...edit,outcome:'log RR',standardError:1e-7}),ids,true),'variance floor');
+ bad(()=>api.metaPlan(api.append(p,{...edit,outcome:'log RR',standardError:1e7}),ids,true),'variance ceiling');
+ ok(bib.parseRIS(bib.exportRIS(source)).records.length===3,'RIS roundtrip');return count;
+}
+const registered=JSON.parse(readFileSync(new URL('./rhmath-lab-catalog.json',import.meta.url),'utf8')).find(x=>x.job.operation==='scipy_meta_paule_mandel').job;
+console.log(JSON.stringify({metaAssertions:metaTests(globalThis.RHMathReview,globalThis.RHMathBibliography,registered)}));

@@ -51,3 +51,9 @@
 /static/latex/research-worker.js
   Cache-Control: no-cache
   Content-Security-Policy: default-src 'none'; script-src 'self'; connect-src 'none'
+
+/research-review.html
+  Cache-Control: no-cache
+  Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src 'none'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'
+/research-review*.js
+  Cache-Control: no-cache
