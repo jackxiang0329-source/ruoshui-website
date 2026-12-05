@@ -3593,5 +3593,119 @@
         "distance": 1
       }
     }
+  },
+  {
+    "title": "二体天体轨道状态",
+    "job": {
+      "schema": "rhmath-external-job/1",
+      "operation": "numpy_orbit_state",
+      "engine": "numpy",
+      "parameters": {
+        "position": [
+          1,
+          0,
+          0
+        ],
+        "velocity": [
+          0,
+          1,
+          0
+        ],
+        "mu": 1
+      }
+    }
+  },
+  {
+    "title": "一元弱酸水溶液平衡",
+    "job": {
+      "schema": "rhmath-external-job/1",
+      "operation": "scipy_monoprotic_acid",
+      "engine": "scipy",
+      "parameters": {
+        "concentration": 0.01,
+        "ka": 0.00001,
+        "kw": 1e-14
+      }
+    }
+  },
+  {
+    "title": "连续控制系统 Bode 频响",
+    "job": {
+      "schema": "rhmath-external-job/1",
+      "operation": "scipy_transfer_response",
+      "engine": "scipy",
+      "parameters": {
+        "numerator": [
+          1
+        ],
+        "denominator": [
+          1,
+          1
+        ],
+        "omega": [
+          0.1,
+          1,
+          10
+        ]
+      }
+    }
+  },
+  {
+    "title": "生态物种丰富度稀释",
+    "job": {
+      "schema": "rhmath-external-job/1",
+      "operation": "scipy_rarefaction",
+      "engine": "scipy",
+      "parameters": {
+        "counts": [
+          3,
+          2,
+          1
+        ],
+        "sizes": [
+          1,
+          2,
+          6
+        ]
+      }
+    }
+  },
+  {
+    "title": "二分类诊断准确性及 Wilson 区间",
+    "job": {
+      "schema": "rhmath-external-job/1",
+      "operation": "scipy_diagnostic_accuracy",
+      "engine": "scipy",
+      "parameters": {
+        "tp": 80,
+        "fp": 10,
+        "tn": 90,
+        "fn": 20
+      }
+    }
+  },
+  {
+    "title": "Williamson–Hall 晶粒尺寸及微应变",
+    "job": {
+      "schema": "rhmath-external-job/1",
+      "operation": "numpy_williamson_hall",
+      "engine": "numpy",
+      "parameters": {
+        "twoTheta": [
+          30,
+          50,
+          70,
+          90
+        ],
+        "fwhm": [
+          0.18004334293681257,
+          0.23330763899659937,
+          0.300366210236347,
+          0.39124005496060843
+        ],
+        "wavelength": 0.15406,
+        "shapeFactor": 0.9
+      }
+    }
   }
 ]
