@@ -33,6 +33,16 @@ def mat(v,r,c):
 def timeline(v):
     t=vec(v,2,256);need(t[0]==0 and t[-1]<=10000 and np.all(np.diff(t)>0),'time must start at zero and strictly increase');return t
 
+def propagate_linear(A,z,t):
+    """Reuse a fixed transition on exactly uniform grids; periodically re-anchor."""
+    from scipy.linalg import expm
+    if len(t)<8 or not np.array_equal(t,np.linspace(0,t[-1],len(t))) or np.linalg.norm(A,ord=np.inf)*t[-1]>1e4:
+        return np.array([expm(A*x)@z for x in t])
+    P=expm(A*t[1]);Z=np.empty((len(t),len(z)));Z[0]=z
+    for i in range(1,len(t)):
+        Z[i]=expm(A*t[i])@z if i%32==0 else P@Z[i-1]
+    return Z
+
 def run(op,p):
     need(op in OPS and isinstance(p,dict) and set(p)==OPS[op][1],'invalid operation fields')
     if op=='scipy_spin_chain':
@@ -53,8 +63,8 @@ def run(op,p):
         N=null_space(S.T);drift=float(np.max(np.abs(N.T@(sol.y-y[:,None])))) if N.shape[1] else 0.;need(drift<=1e-5*max(1.,float(np.linalg.norm(y))),'conservation residual too large')
         return {'times':t.tolist(),'concentrations':sol.y.T.tolist(),'conservationDimension':int(N.shape[1]),'maxConservationDrift':drift,'functionEvaluations':sol.nfev,'scope':'well-mixed deterministic irreversible mass-action network, SciPy BDF with fixed tolerances; stoichiometric linear invariants, no thermodynamic consistency, kinetics inference or spatial chemistry'}
     if op=='scipy_structural_transient':
-        from scipy.linalg import eigh,solve,expm
-        M=mat(p['mass'],16,16);n=len(M);C=mat(p['damping'],16,16);K=mat(p['stiffness'],16,16);need(M.shape==C.shape==K.shape==(n,n) and all(np.allclose(A,A.T,rtol=1e-12,atol=1e-12) for A in (M,C,K)),'symmetric square matrices required');need(np.linalg.eigvalsh(M).min()>0 and np.linalg.cond(M)<1e8 and np.linalg.eigvalsh(K).min()>0 and np.linalg.eigvalsh(C).min()>=-1e-10,'positive definite mass and stiffness, positive semidefinite damping required');q=vec(p['initialDisplacement'],n,n);v=vec(p['initialVelocity'],n,n);f=vec(p['force'],n,n);t=timeline(p['times']);A=np.zeros((2*n+1,2*n+1));A[:n,n:2*n]=np.eye(n);A[n:2*n,:n]=-solve(M,K,assume_a='pos');A[n:2*n,n:2*n]=-solve(M,C,assume_a='pos');A[n:2*n,-1]=solve(M,f,assume_a='pos');need(np.linalg.norm(A,ord=np.inf)*t[-1]<=1e6,'matrix exponential work or scale budget exceeded');z=np.r_[q,v,1.];Z=np.array([expm(A*x)@z for x in t]);need(np.isfinite(Z).all(),'nonfinite transient solution');Q=Z[:,:n];V=Z[:,n:2*n];energy=(np.einsum('ij,jk,ik->i',Q,K,Q)+np.einsum('ij,jk,ik->i',V,M,V))/2
+        from scipy.linalg import eigh,solve
+        M=mat(p['mass'],16,16);n=len(M);C=mat(p['damping'],16,16);K=mat(p['stiffness'],16,16);need(M.shape==C.shape==K.shape==(n,n) and all(np.allclose(A,A.T,rtol=1e-12,atol=1e-12) for A in (M,C,K)),'symmetric square matrices required');need(np.linalg.eigvalsh(M).min()>0 and np.linalg.cond(M)<1e8 and np.linalg.eigvalsh(K).min()>0 and np.linalg.eigvalsh(C).min()>=-1e-10,'positive definite mass and stiffness, positive semidefinite damping required');q=vec(p['initialDisplacement'],n,n);v=vec(p['initialVelocity'],n,n);f=vec(p['force'],n,n);t=timeline(p['times']);A=np.zeros((2*n+1,2*n+1));A[:n,n:2*n]=np.eye(n);A[n:2*n,:n]=-solve(M,K,assume_a='pos');A[n:2*n,n:2*n]=-solve(M,C,assume_a='pos');A[n:2*n,-1]=solve(M,f,assume_a='pos');need(np.linalg.norm(A,ord=np.inf)*t[-1]<=1e6,'matrix exponential work or scale budget exceeded');z=np.r_[q,v,1.];Z=propagate_linear(A,z,t);need(np.isfinite(Z).all(),'nonfinite transient solution');Q=Z[:,:n];V=Z[:,n:2*n];energy=(np.einsum('ij,jk,ik->i',Q,K,Q)+np.einsum('ij,jk,ik->i',V,M,V))/2
         return {'times':t.tolist(),'displacement':Q.tolist(),'velocity':V.tolist(),'mechanicalEnergy':energy.tolist(),'naturalAngularFrequencies':np.sqrt(eigh(K,M,eigvals_only=True)).tolist(),'scope':'linear coupled mechanical system M qdd+C qd+K q=f with constant force, matrix exponential at sampled times, no nonlinear contact or continuum discretization'}
     if op=='scipy_exact_binomial_interval':
         from scipy.stats import binomtest

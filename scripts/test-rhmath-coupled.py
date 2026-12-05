@@ -42,4 +42,12 @@ class Tests(unittest.TestCase):
    ('numpy_seismic_convolution',{'impedance':[2,0,4],'wavelet':[1]})]
   for op,p in cases:
    with self.subTest(op=op),self.assertRaises(ValueError):m.run(op,p)
+ def test_uniform_transition_reuse(self):
+  from scipy.linalg import expm
+  n=16;A=np.zeros((2*n+1,2*n+1));A[:n,n:2*n]=np.eye(n);A[n:2*n,:n]=-np.diag(np.linspace(1,20,n));A[n:2*n,n:2*n]=-np.eye(n)*.05;A[n:2*n,-1]=.2
+  z=np.r_[np.ones(n),np.zeros(n),1.]
+  for t in (np.linspace(0,10,256),np.linspace(0,10,64)**2/10,np.array([0.,.5,1.])):
+   with self.subTest(samples=len(t)):
+    direct=np.array([expm(A*x)@z for x in t])
+    self.assertTrue(np.allclose(m.propagate_linear(A,z,t),direct,atol=1e-10,rtol=1e-9))
 if __name__=='__main__':unittest.main()
