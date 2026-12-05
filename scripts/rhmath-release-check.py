@@ -15,13 +15,21 @@ def registry(tree,name):
     need(len(found)==1 and isinstance(found[0],ast.Dict),'expected one literal registry '+name)
     node=found[0];keys=[ast.literal_eval(k) for k in node.keys];need(len(keys)==len(set(keys)),'duplicate registry key');return ast.literal_eval(node)
 
+def operation_index(scripts,trees=None):
+    """Read only trusted, fixed registry files; do not import any numerical package."""
+    result={}
+    for module,name in REGISTRIES.items():
+        filename='rhmath-'+module+'.py'
+        tree=trees[filename] if trees is not None else ast.parse((scripts/filename).read_text(encoding='utf-8'),filename=filename)
+        for op,spec in registry(tree,name).items():
+            need(op not in result and isinstance(op,str) and isinstance(spec,tuple) and len(spec)==2 and isinstance(spec[0],str) and isinstance(spec[1],set) and all(isinstance(k,str) for k in spec[1]),'invalid or duplicate operation '+str(op))
+            result[op]=(module,spec[0],frozenset(spec[1]))
+    return result
+
 def check(root):
     scripts=root/'scripts';trees={}
     for p in sorted(scripts.glob('*rhmath*.py')):trees[p.name]=ast.parse(p.read_text(encoding='utf-8'),filename=p.name)
-    registered={}
-    for module,name in REGISTRIES.items():
-        for op,spec in registry(trees['rhmath-'+module+'.py'],name).items():
-            need(op not in registered and isinstance(op,str) and isinstance(spec,tuple) and len(spec)==2 and isinstance(spec[0],str) and isinstance(spec[1],set) and all(isinstance(k,str) for k in spec[1]),'invalid or duplicate operation '+str(op));registered[op]=spec
+    registered={op:(engine,fields) for op,(_,engine,fields) in operation_index(scripts,trees).items()}
     local=json.loads((scripts/'rhmath-lab-catalog.json').read_text(encoding='utf-8'));web=(root/'cloudflare-rh/src/latex-research-external.js').read_text(encoding='utf-8');match=re.search(r'^export const EXTERNAL_ENGINE_PRESETS=(.*?);$',web,re.M);need(match is not None and json.loads(match.group(1))==local,'web and local catalogs differ')
     seen=set()
     for item in local:

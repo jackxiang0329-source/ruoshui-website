@@ -10,6 +10,16 @@ class Tests(unittest.TestCase):
    with self.assertRaisesRegex(ValueError,'catalogs differ'):m.check(root)
    web.write_text('export const EXTERNAL_ENGINE_PRESETS='+json.dumps(entries)+';\n');(scripts/'rhmath-broken.py').write_text('def broken(:\n')
    with self.assertRaises(SyntaxError):m.check(root)
+ def test_index_without_imports(self):
+  with tempfile.TemporaryDirectory() as d:
+   root=pathlib.Path(d)
+   for i,(module,name) in enumerate(m.REGISTRIES.items()):
+    (root/('rhmath-'+module+'.py')).write_text(f'{name} = {{"op{i}": ("fixture", {{"x"}})}}\nraise RuntimeError("must not import")\n')
+   index=m.operation_index(root)
+   self.assertEqual(len(index),len(m.REGISTRIES))
+   self.assertEqual(index['op0'],('external-runner','fixture',frozenset({'x'})))
+   (root/'rhmath-coupled.py').write_text('OPS={"op0":("fixture",{"x"})}')
+   with self.assertRaisesRegex(ValueError,'duplicate'):m.operation_index(root)
  def test_duplicate(self):
   with self.assertRaisesRegex(ValueError,'duplicate'):m.registry(ast.parse('OPS={"a":1,"a":2}'),'OPS')
 if __name__=='__main__':unittest.main()

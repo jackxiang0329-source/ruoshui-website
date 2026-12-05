@@ -38,6 +38,30 @@ class LabTests(unittest.TestCase):
         j=EXAMPLES[0]['job']; r=lab.project({'schema':'rhmath-scientific-project/1','jobs':[j,dict(j,operation='bad'),j]})
         self.assertEqual(hashlib.sha256(r['projectJson'].encode()).hexdigest(),r['projectSha256']); self.assertEqual(len(json.loads(r['projectJson'])['jobs']),3)
         self.assertEqual(r['failedStep'],2)
+    def test_lazy_dispatch_and_plan(self):
+        from unittest.mock import patch
+        import importlib.metadata as metadata
+        index=lab.operation_index(); self.assertEqual(len(index),len(lab.catalog()['templates']))
+        j=EXAMPLES[0]['job']
+        lab.engine_adapter.cache_clear()
+        with patch.object(lab,'load',wraps=lab.load) as loader:
+            with self.assertRaisesRegex(ValueError,'not registered'):
+                lab.one(dict(j,operation='bad'))
+            self.assertEqual(loader.call_count,0)
+            a=lab.one(j); b=lab.one(j)
+            self.assertEqual(a,b)
+            self.assertEqual([c.args[0] for c in loader.call_args_list],['rhmath-professional'])
+        lab.engine_adapter.cache_clear()
+        job={'schema':'rhmath-external-job/1','engine':'numpy','operation':'numpy_hall_petch','parameters':{'grainSize':[1,4,16],'yieldStrength':[200,150,125]}}
+        with patch.object(metadata,'version',side_effect=metadata.PackageNotFoundError):
+            r=lab.plan_project(job); self.assertEqual(r['status'],'blocked');self.assertEqual(r['steps'][0]['missingDependencies'],['numpy'])
+        with patch.object(metadata,'version',return_value='fixture'):
+            r=lab.plan_project(job);self.assertEqual(r['status'],'ready-for-execution')
+            p={'schema':'rhmath-scientific-project/2','jobs':[job,{**job,'parameters':{**job['parameters'],'yieldStrength':{'$ref':{'step':1,'path':['fitted']}}}}]}
+            r=lab.plan_project(p);self.assertEqual(r['steps'][1]['dependsOn'],[1])
+            with self.assertRaises(ValueError):lab.plan_project({'schema':'rhmath-scientific-project/1','jobs':p['jobs']})
+        with self.assertRaisesRegex(ValueError,'mismatched'):
+            lab.validate_engine_result(j,{'schema':'rhmath-external-result/1','status':'completed','engine':'wrong'})
     def test_old_engine(self):
         r=lab.project({'schema':'rhmath-external-job/1','engine':'scipy','operation':'scipy_poisson','parameters':{'size':3,'source':1}})
         self.assertEqual(r['completedSteps'],1)
