@@ -308,3 +308,12 @@ PyTorch 在 CPU 环境单独安装：`python -m pip install torch==2.10.0 --inde
 ## 2.6.0 科研文件交换
 
 本机专业实验室支持 CSV/TSV（首行唯一列名）、数值 JSON 数组、FASTA、单帧 XYZ、NumPy NPY（标准 C 顺序，有限实数，1–3维）、8/16位整数 PCM WAV（1/2声道）、P2/P5 PGM。文件最多1 MB、数值数组最多65536元素；原始文件在浏览器解析，显示 SHA-256 和基本结构。选择数据项与目标参数后显式填充，类型检查不代替算法输入验证；原始文件哈希当前仅显示，不纳入项目记录，项目记录保存实际解析后的参数。结果可按路径导出1–2维数值CSV，无标题与单位。禁止对象 NPY 和不规则数组。XYZ 不推断坐标单位、化学键或周期晶胞；WAV 不自动重采样。未支持 HDF5/NetCDF、GeoTIFF、DICOM、完整分子轨迹、任意压缩档案或通用文件解码。
+
+另提供可信本机文件离线转换命令（不增加HTTP文件读取端点）：
+
+```bash
+python -m pip install -r scripts/rhmath-file-requirements.txt
+python scripts/rhmath-science-file.py experiment.h5 /group/dataset --array-only > array.json
+```
+
+支持 HDF5 内部实数数据集、MAT v5 数值变量、经典 NetCDF 原始数值变量、单张灰度 TIFF 数值页（选择器为零起始页号）。仅可信本机文件、输入16 MB以内、数组至多65536元素；拒绝 HDF5 软/外部链接、虚拟/外部存储及不支持类型。默认输出数据、源文件SHA-256、选择器、形状及类型；`--array-only` 输出可在本机实验室导入的纯数组。不会自动解析单位、缩放、缺失标记、投影或时间轴；不支持 NetCDF4 的完整坐标语义、MAT v7.3 封装、完整 GeoTIFF 地理元数据、DICOM。原生库解析不面向不可信输入；不要将此CLI暴露为任意文件服务。
