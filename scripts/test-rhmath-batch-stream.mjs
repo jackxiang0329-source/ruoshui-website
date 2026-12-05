@@ -12,3 +12,11 @@ function reader(s){const bytes=new TextEncoder().encode(s);let i=0;return new Re
 test('chunked UTF-8, progress, exact JSONL and final counts',async()=>{const out=[],meta=[];const result=await api.consume(reader(text(rows)),batch,(line,m)=>{out.push(line);meta.push(m)});assert.equal(out.join(''),text(rows));assert.equal(meta[1].error,'数值失败');assert.equal(result.failedProjects,1)});
 test('truncated stream retains only complete verified rows',async()=>{const out=[];await assert.rejects(api.consume(reader(text(rows.slice(0,1))+'{"partial":'),batch,line=>out.push(line)),/连接中断/);assert.equal(out.join(''),text(rows.slice(0,1)))});
 test('wrong order, summary, digest and extra rows rejected',async()=>{for(const bad of [[rows[1]], [rows[0],rows[1],{...rows[2],completedProjects:2}], [{...rows[0],projectSha256:'bad'}], [...rows,rows[0]]])await assert.rejects(api.consume(reader(text(bad)),batch,()=>{}))});
+
+test('multi-project metric CSV: missing, failure, unexecuted, unsafe path and formula text',async()=>{
+ const j={engine:'scipy',operation:'fixture',parameters:{x:2,label:'=SUM(1,2)'}};const plan={schema:'rhmath-scientific-batch/1',projects:['-a','b','c','d'].map(id=>({id,project:{jobs:[j]}}))};
+ const completed=(id,index,result)=>({schema:'rhmath-batch-project/1',index,id,status:'completed',result:{steps:[{status:'completed',jobJson:JSON.stringify(j),resultJson:JSON.stringify({engine:'scipy',operation:'fixture',status:'completed',result})}]}});
+ const inputs=[completed('-a',1,{metrics:[0,3]}),completed('b',2,{other:1}),{schema:'rhmath-batch-project/1',index:3,id:'c',status:'failed',error:'failed'}].map(x=>new Blob([JSON.stringify(x)+'\n']));
+ const r=await api.compare(plan,inputs,1,['metrics',0],['x','label']);assert.equal(r.completed,1);assert.deepEqual(Array.from(r.rows,x=>x.status),['completed','missing-metric','failed','not-run']);assert.equal(r.rows[0].metric,0);assert.ok(r.csv.includes("'=SUM(1,2)"));assert.ok(r.csv.includes("'-a"));assert.ok(r.csv.includes(',2,'));
+ await assert.rejects(api.compare(plan,inputs,1,['constructor']),/路径/);await assert.rejects(api.compare(plan,[inputs[1]],1,['metrics']),/顺序/);
+});
