@@ -1,0 +1,15 @@
+import ast,importlib.util,json,pathlib,tempfile,unittest
+P=pathlib.Path(__file__).with_name('rhmath-release-check.py');s=importlib.util.spec_from_file_location('gate',P);m=importlib.util.module_from_spec(s);s.loader.exec_module(m)
+class Tests(unittest.TestCase):
+ def test_fixture(self):
+  with tempfile.TemporaryDirectory() as d:
+   root=pathlib.Path(d);scripts=root/'scripts';scripts.mkdir();src=root/'cloudflare-rh/src';src.mkdir(parents=True);entries=[]
+   for i,(module,name) in enumerate(m.REGISTRIES.items()):
+    op='operation'+str(i);(scripts/('rhmath-'+module+'.py')).write_text(f'{name} = {{"{op}": ("fixture", {{"x"}})}}\n');entries.append({'title':op,'job':{'schema':'rhmath-external-job/1','engine':'fixture','operation':op,'parameters':{'x':1}}})
+   local=scripts/'rhmath-lab-catalog.json';web=src/'latex-research-external.js';local.write_text(json.dumps(entries));web.write_text('export const EXTERNAL_ENGINE_PRESETS='+json.dumps(entries)+';\n');self.assertEqual(m.check(root)['operations'],len(entries));web.write_text('export const EXTERNAL_ENGINE_PRESETS=[];\n')
+   with self.assertRaisesRegex(ValueError,'catalogs differ'):m.check(root)
+   web.write_text('export const EXTERNAL_ENGINE_PRESETS='+json.dumps(entries)+';\n');(scripts/'rhmath-broken.py').write_text('def broken(:\n')
+   with self.assertRaises(SyntaxError):m.check(root)
+ def test_duplicate(self):
+  with self.assertRaisesRegex(ValueError,'duplicate'):m.registry(ast.parse('OPS={"a":1,"a":2}'),'OPS')
+if __name__=='__main__':unittest.main()
