@@ -7,7 +7,7 @@ import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
 
-MODULES={'numpy':'numpy','scipy':'scipy','scikit-learn':'sklearn','statsmodels':'statsmodels','rdkit':'rdkit','biopython':'Bio','scikit-image':'skimage','sympy':'sympy','pandas':'pandas','pyproj':'pyproj','networkx':'networkx','torch':'torch','h5py':'h5py','tifffile':'tifffile'}
+MODULES={'numpy':'numpy','scipy':'scipy','scikit-learn':'sklearn','statsmodels':'statsmodels','rdkit':'rdkit','biopython':'Bio','scikit-image':'skimage','sympy':'sympy','pandas':'pandas','pyproj':'pyproj','networkx':'networkx','torch':'torch','h5py':'h5py','tifffile':'tifffile','gemmi':'gemmi','xarray':'xarray','shapely':'shapely','rasterio':'rasterio','mne':'mne'}
 
 def probe(module,gpu=False):
     code='import importlib,sys,json; m=importlib.import_module(sys.argv[1]); print(json.dumps({"imported":True}))'
@@ -42,5 +42,6 @@ def inspect(root,templates,check_imports=False,gpu=False):
         with ThreadPoolExecutor(max_workers=3) as pool:
             futures=[pool.submit(probe,MODULES[r['engine']],gpu and r['engine']=='torch') for r in targets]
             for r,f in zip(targets,futures):r['probe']=f.result()
-    unavailable=sum(r['operations'] for r in rows if r['state']=='missing' or r.get('probe',{}).get('imported') is False)
+    missing={r['engine'] for r in rows if r['state']=='missing' or r.get('probe',{}).get('imported') is False}
+    unavailable=sum(1 for item in templates if item['job']['engine'] in missing or item['job'].get('operation')=='rasterio_polygon_mask' and 'shapely' in missing)
     return {'schema':'rhmath-engine-health/1','python':platform.python_version(),'platform':platform.system(),'architecture':platform.machine(),'logicalCpus':os.cpu_count(),'operations':len(templates),'unavailableOperations':unavailable,'engines':rows,'scope':'installed distribution metadata and optional isolated import probes; not scientific execution, binary compatibility for every routine or GPU performance assurance'}
