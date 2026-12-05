@@ -1,6 +1,9 @@
 name: RHMath professional scientific engines
 on:
   workflow_dispatch:
+  push:
+    branches: ['rhmath/**']
+    paths: ['scripts/rhmath-*.py','scripts/test-rhmath-*.py','scripts/rhmath-lab-catalog.json','scripts/rhmath-external-requirements.txt','.github/workflows/rhmath-external.yml']
   pull_request:
     branches: [main]
     paths:
@@ -10,6 +13,9 @@ on:
       - 'scripts/rhmath-domains.py'
       - 'scripts/rhmath-frontier.py'
       - 'scripts/rhmath-workflow.py'
+      - 'scripts/rhmath-workspace.py'
+      - 'scripts/rhmath-audit.py'
+      - 'scripts/test-rhmath-workspace.py'
       - 'scripts/test-rhmath-frontier.py'
       - 'scripts/rhmath-lab-catalog.json'
       - 'scripts/test-rhmath-domains.py'
@@ -36,3 +42,5 @@ jobs:
       - run: python scripts/test-rhmath-lab.py
       - run: python scripts/test-rhmath-domains.py
       - run: python scripts/test-rhmath-frontier.py
+      - run: python scripts/test-rhmath-workspace.py
+      - run: python scripts/rhmath-lab.py --audit-catalog
