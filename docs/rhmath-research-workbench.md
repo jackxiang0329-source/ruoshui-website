@@ -1,8 +1,8 @@
-# RHMath 综合科研工作台 · research-2.4.0
+# RHMath 综合科研工作台 · research-2.5.0
 
 本模块为浏览器本机 Worker 执行的科研计算工具集。它与专业数学计算引擎并列，不以 Office 文档作为核心交付。科研输入默认在本机处理，不要求模型 API；本地计算不意味着结论自动正确，也不代表已覆盖所有学科的专业软件。
 
-- 当前科研工具目录：**90 项本地科研计算入口 + 1 项外部任务入口（47 种外部科研算法）**
+- 当前科研工具目录：**90 项本地科研计算入口 + 1 项外部任务入口（57 种外部科研算法）**
 - 数学计算入口：沿用既有 RHMath 专业数学引擎
 - 数据导入：CSV / TSV，单文件最多 1 MB；表头唯一，最多 10,000 行、64 列
 - 结果输出：摘要、完整 JSON、适用范围、可用科研图表与 SVG 导出
@@ -285,3 +285,19 @@ PyTorch 在 CPU 环境单独安装：`python -m pip install torch==2.10.0 --inde
 建议将资料库放在仓库外的私人目录；默认示例文件 research.sqlite3 及其日志已加入 Git 忽略规则。自定义数据库路径也须自行排除版本控制。
 
 科研资料可以导出为单项 JSON，之后从另一资料库重新导入（最多5 MB）。导入时重新验证内容 ID、资料类型与结果指纹，不信任原摘要；新资料库重新记录导入时间，标题和标签不属于内容哈希。单项导出若超过5 MB，当前版本不支持重新导入。
+
+
+## 2.5.0 科研方法深化
+
+- 二维平面应力三角有限元（`scipy_plane_stress_fem`）
+- 二维周期热传导 Fourier 谱解（`scipy_periodic_heat_2d`）
+- Sobol 准蒙特卡洛不确定性传播（`scipy_sobol_uncertainty`）
+- D 最优实验设计（贪心近似）（`scipy_d_optimal_design`）
+- 配对面板双重差分与 HC3 推断（`statsmodels_panel_did`）
+- Lomb–Scargle 不规则采样周期分析（`scipy_lomb_scargle`）
+- 单细胞 PCA 聚类及轮廓系数（`sklearn_singlecell_clusters`）
+- Richardson–Lucy 图像反卷积（`skimage_deconvolution`）
+- 水文模拟 NSE 与 KGE 评价（`numpy_hydrology_metrics`）
+- 二维 Fraunhofer 远场衍射（`scipy_fraunhofer_diffraction`）
+
+二维弹性有限元仅线性各向同性平面应力；二维热传导为周期 Fourier 离散解；Sobol QMC 为可解析对照的独立均匀变量可加二次响应，非通用敏感性指标；D 最优为贪心近似；面板 DID 假设独立个体及平行趋势；Lomb–Scargle 不给显著性；单细胞聚类不作类型鉴定；图像反卷积不作医学诊断；水文评价不代替独立验证；光学仅标量远场。新增 NumPy 作为独立计算引擎（已列入依赖）。
