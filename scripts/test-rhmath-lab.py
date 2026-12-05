@@ -42,4 +42,45 @@ class LabTests(unittest.TestCase):
         r=lab.project({'schema':'rhmath-external-job/1','engine':'scipy','operation':'scipy_poisson','parameters':{'size':3,'source':1}})
         self.assertEqual(r['completedSteps'],1)
         self.assertAlmostEqual(json.loads(r['steps'][0]['resultJson'])['result']['grid'][1][1],.0625)
+    def test_loopback_batch_and_health(self):
+        import socket,time,urllib.request,urllib.error,re
+        with socket.socket() as sock:
+            sock.bind(('127.0.0.1',0)); port=sock.getsockname()[1]
+        base='http://127.0.0.1:'+str(port)
+        server=subprocess.Popen([sys.executable,str(ROOT/'rhmath-lab.py'),'--serve',str(port)],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+        opener=urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        try:
+            deadline=time.monotonic()+15
+            while True:
+                if server.poll() is not None or time.monotonic()>deadline:self.fail('local server did not start')
+                try:
+                    with opener.open(base+'/lab.js',timeout=2) as r:
+                        script=r.read().decode()
+                    break
+                except (OSError,urllib.error.URLError):time.sleep(.05)
+            token=json.loads(re.match(r'const TOKEN=("[^"]+");',script).group(1))
+            with opener.open(base+'/',timeout=3) as r:
+                self.assertIn('id="batch-run"',r.read().decode())
+            with opener.open(base+'/batch-stream.js',timeout=3) as r:
+                self.assertIn('RHMathBatchStream',r.read().decode())
+            def post(path,data,authorized=True):
+                headers={'Content-Type':'application/json','Origin':base,'X-RHMath-Token':token if authorized else 'wrong'}
+                return opener.open(urllib.request.Request(base+path,data=json.dumps(data).encode(),headers=headers),timeout=120)
+            with self.assertRaises(urllib.error.HTTPError) as e:post('/api/doctor',{'imports':False,'gpu':False},False)
+            self.assertEqual(e.exception.code,403)
+            with post('/api/doctor',{'imports':False,'gpu':False}) as response:
+                report=json.load(response);self.assertEqual(report['schema'],'rhmath-engine-health/1');self.assertEqual(report['operations'],len(lab.catalog()['templates']))
+            j=EXAMPLES[0]['job']; batch={'schema':'rhmath-scientific-batch/1','projects':[{'id':str(i),'project':{'schema':'rhmath-scientific-project/1','jobs':[j]}} for i in range(2)]}
+            with post('/api/batch',{'batch':batch,'workers':2}) as response:
+                self.assertTrue(response.headers['Content-Type'].startswith('application/x-ndjson'));self.assertIn("default-src 'none'",response.headers['Content-Security-Policy']);rows=[json.loads(x) for x in response]
+            self.assertEqual(rows[-1]['completedProjects'],2)
+            for i,row in enumerate(rows[:-1]):
+                self.assertEqual(row['id'],str(i));record=row['result'];self.assertEqual(record['projectSha256'],lab.digest(lab.encode(batch['projects'][i]['project'])))
+                self.assertEqual(json.loads(record['steps'][0]['resultJson'])['result']['solution'],[['2','1']])
+            with self.assertRaises(urllib.error.HTTPError) as e:post('/api/batch',{'batch':batch,'workers':5})
+            self.assertEqual(e.exception.code,400)
+        finally:
+            server.terminate()
+            try:server.wait(timeout=5)
+            except subprocess.TimeoutExpired:server.kill();server.wait(timeout=5)
 if __name__=='__main__': unittest.main()
