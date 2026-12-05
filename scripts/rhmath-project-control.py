@@ -37,6 +37,13 @@ class Session:
         with self.lock:
             return {'schema':'rhmath-project-progress/1','id':self.ident,'plannedSteps':self.total,'currentStep':self.current,'completedSteps':self.completed,'operation':self.operation,'phase':self.phase,'cancelRequested':self.cancelled(),'elapsedSeconds':round(time.monotonic()-self.started,2)}
 
+class BatchChild:
+    """Share only cancellation, not per-project progress, with a parallel batch."""
+    def __init__(self,parent):self.parent=parent
+    def cancelled(self):return self.parent.cancelled()
+    def check(self):self.parent.check()
+    def progress(self,*args):pass
+
 class Registry:
     def __init__(self):
         self.lock=threading.Lock()

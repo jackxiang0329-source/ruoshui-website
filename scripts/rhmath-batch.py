@@ -102,7 +102,7 @@ def prepare_batch(batch, workers=1):
     return prepared,total
 
 
-def run_batch(batch, execute, emit, workers=1, prior=None, verify=None):
+def run_batch(batch, execute, emit, workers=1, prior=None, verify=None, cancelled=None):
     prepared,total=prepare_batch(batch,workers)
     reused=resume_rows(prior,prepared,total,verify) if prior is not None else {}
     def run(entry):
@@ -126,6 +126,7 @@ def run_batch(batch, execute, emit, workers=1, prior=None, verify=None):
         if row['status']=='completed': good+=1
         else: failed+=1
         emit(row)
-    _pool.ordered_run(enumerate(prepared,1),run,publish,workers)
+    _pool.ordered_run(enumerate(prepared,1),run,publish,workers,cancelled)
+    if good+failed<len(prepared):raise ValueError('scientific batch cancelled by user')
     emit({'schema':'rhmath-batch-summary/1','completedProjects':good,'failedProjects':failed,'totalProjects':len(prepared),'plannedJobs':total})
     return failed==0

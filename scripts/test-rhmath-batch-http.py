@@ -54,6 +54,23 @@ class Tests(unittest.TestCase):
         def record(p):calls.append(p);return execute(p)
         def disconnected(data):raise BrokenPipeError()
         self.assertIsNone(stream.stream_batch({'batch':fixture(),'workers':1},b,record,validate,lambda:None,disconnected));self.assertEqual(len(calls),1)
+    def test_explicit_batch_cancel(self):
+        session=load('rhmath-project-control').Session('a'*32);rows=[];calls=[]
+        def run(p):calls.append(p);return execute(p)
+        def write(raw):
+            row=json.loads(raw);rows.append(row)
+            if row.get('schema')=='rhmath-batch-project/1':session.event.set()
+        self.assertIsNone(stream.stream_batch({'batch':fixture(),'workers':1},b,run,validate,lambda:None,write,session=session))
+        self.assertEqual(len(calls),1);self.assertEqual(rows[0]['status'],'completed')
+        self.assertEqual(rows[1]['schema'],'rhmath-batch-stream-error/1');self.assertIn('cancelled',rows[1]['error'])
+        self.assertEqual(session.snapshot()['completedSteps'],1)
+        child=load('rhmath-project-control').BatchChild(session)
+        with self.assertRaisesRegex(ValueError,'cancelled'):child.check()
+    def test_disconnect_signals_active_children(self):
+        session=load('rhmath-project-control').Session('b'*32)
+        def disconnected(data):raise BrokenPipeError()
+        self.assertIsNone(stream.stream_batch({'batch':fixture(),'workers':1},b,execute,validate,lambda:None,disconnected,session=session))
+        self.assertTrue(session.cancelled())
     def test_isolation(self):
         out=[];calls=[]
         def run(p):

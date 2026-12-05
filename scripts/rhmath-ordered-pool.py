@@ -2,11 +2,13 @@
 from concurrent.futures import ThreadPoolExecutor, wait, FIRST_COMPLETED
 
 
-def ordered_run(items, execute, publish, workers):
+def ordered_run(items, execute, publish, workers, cancelled=None):
     if type(workers) is not int or not 1 <= workers <= 4:
         raise ValueError('workers must be 1–4')
+    cancelled = cancelled if cancelled is not None else lambda: False
     if workers == 1:
         for item in items:
+            if cancelled():break
             publish(execute(item))
         return
     # At most twice the execution slots can be outstanding, including completed
@@ -20,7 +22,7 @@ def ordered_run(items, execute, publish, workers):
     with ThreadPoolExecutor(max_workers=workers) as pool:
         def fill():
             nonlocal exhausted
-            while not exhausted and len(running) < workers and len(running) + len(ready) < window:
+            while not exhausted and not cancelled() and len(running) < workers and len(running) + len(ready) < window:
                 try:
                     index, item = next(iterator)
                 except StopIteration:
