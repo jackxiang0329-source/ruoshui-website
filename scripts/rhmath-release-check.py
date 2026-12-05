@@ -34,16 +34,19 @@ def check_recipes(recipes,registered):
         ids.add(item['id']);p=item['project']
         need(isinstance(p,dict) and set(p)=={'schema','jobs'} and p['schema'] in ('rhmath-scientific-project/1','rhmath-scientific-project/2') and isinstance(p['jobs'],list) and 1<=len(p['jobs'])<=8,'invalid recipe project')
         need(len(json.dumps(p,ensure_ascii=False,allow_nan=False).encode('utf-8'))<=1100000,'recipe exceeds input budget')
+        has_refs=False
         for i,j in enumerate(p['jobs'],1):
             need(isinstance(j,dict) and set(j)=={'schema','engine','operation','parameters'} and j['schema']=='rhmath-external-job/1' and isinstance(j['operation'],str) and isinstance(j['parameters'],dict),'invalid recipe job')
             need(j['operation'] in registered and (j['engine'],set(j['parameters']))==registered[j['operation']],'recipe operation mismatch')
             for v in j['parameters'].values():
                 if not isinstance(v,dict):continue
+                has_refs=True
                 need(p['schema'].endswith('/2') and set(v)=={'$ref'} and isinstance(v['$ref'],dict),'invalid recipe reference')
                 r=v['$ref']
                 need(set(r)=={'step','path'} and type(r['step']) is int and 1<=r['step']<i and isinstance(r['path'],list) and 1<=len(r['path'])<=12,'invalid recipe reference order')
                 need(all(type(k) is int and k>=0 or isinstance(k,str) and 1<=len(k)<=100 and k not in ('__proto__','constructor','prototype') for k in r['path']),'invalid recipe reference path')
             steps+=1
+        need(p['schema'].endswith('/2')==has_refs,'noncanonical recipe schema')
     return steps
 
 def check(root):

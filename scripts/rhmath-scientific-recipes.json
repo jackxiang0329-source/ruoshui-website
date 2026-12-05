@@ -1439,7 +1439,7 @@
     "title": "图像科学：连通域与邻接敏感性",
     "scope": "同一示例二值影像采用四邻接与八邻接；不等同临床诊断或真实物体识别。",
     "project": {
-      "schema": "rhmath-scientific-project/2",
+      "schema": "rhmath-scientific-project/1",
       "jobs": [
         {
           "schema": "rhmath-external-job/1",
@@ -1665,7 +1665,7 @@
     "title": "环境科学：温度趋势与采暖制冷度日",
     "scope": "相同示例日均温序列；趋势检验依赖独立性，度日不等同能源消耗。",
     "project": {
-      "schema": "rhmath-scientific-project/2",
+      "schema": "rhmath-scientific-project/1",
       "jobs": [
         {
           "schema": "rhmath-external-job/1",
@@ -1708,7 +1708,7 @@
     "title": "机器学习：概率校准与AUC区间",
     "scope": "固定示例二分类预测；校准与判别能力不同，样本仅用于演示，不构成独立验证。",
     "project": {
-      "schema": "rhmath-scientific-project/2",
+      "schema": "rhmath-scientific-project/1",
       "jobs": [
         {
           "schema": "rhmath-external-job/1",
@@ -1776,7 +1776,7 @@
     "title": "遗传学：HWE筛查与单倍型LD",
     "scope": "示例基因型计数与另行提供的已相位单倍型计数；不从HWE结果推断相位或群体结构。",
     "project": {
-      "schema": "rhmath-scientific-project/2",
+      "schema": "rhmath-scientific-project/1",
       "jobs": [
         {
           "schema": "rhmath-external-job/1",
@@ -2033,7 +2033,7 @@
     "title": "生化：酶动力学浓度范围敏感性",
     "scope": "由理想动力学生成的示例数据，比较两个浓度范围的拟合，不构成实验验证。",
     "project": {
-      "schema": "rhmath-scientific-project/2",
+      "schema": "rhmath-scientific-project/1",
       "jobs": [
         {
           "schema": "rhmath-external-job/1",
@@ -2087,7 +2087,7 @@
     "title": "控制：LQR状态权重敏感性",
     "scope": "离散标量系统，比较状态权重改变后的反馈增益；不含执行器约束或实际控制安全验证。",
     "project": {
-      "schema": "rhmath-scientific-project/2",
+      "schema": "rhmath-scientific-project/1",
       "jobs": [
         {
           "schema": "rhmath-external-job/1",
@@ -2151,7 +2151,7 @@
     "title": "基因组：GC窗口尺度敏感性",
     "scope": "同一示例DNA使用两种窗口宽度，N不计入分母；不做基因注释或组间推断。",
     "project": {
-      "schema": "rhmath-scientific-project/2",
+      "schema": "rhmath-scientific-project/1",
       "jobs": [
         {
           "schema": "rhmath-external-job/1",
@@ -2279,7 +2279,7 @@
     "title": "医学与计量：双方法一致性与回归",
     "scope": "配对示例：Bland–Altman一致性与Deming测量误差回归互补；不设临床合格线。",
     "project": {
-      "schema": "rhmath-scientific-project/2",
+      "schema": "rhmath-scientific-project/1",
       "jobs": [
         {
           "schema": "rhmath-external-job/1",
@@ -2332,7 +2332,7 @@
     "title": "实验统计：多重检验与精确列联分析",
     "scope": "BH用于给定独立或正相关假设检验p值；Fisher是单独的列联表分析，不冒充同一批检验。",
     "project": {
-      "schema": "rhmath-scientific-project/2",
+      "schema": "rhmath-scientific-project/1",
       "jobs": [
         {
           "schema": "rhmath-external-job/1",
@@ -2373,7 +2373,7 @@
     "title": "生态与经济：多样性与集中度",
     "scope": "同一示例类别数量计算多样性和HHI，解释尺度不同。",
     "project": {
-      "schema": "rhmath-scientific-project/2",
+      "schema": "rhmath-scientific-project/1",
       "jobs": [
         {
           "schema": "rhmath-external-job/1",
@@ -2407,7 +2407,7 @@
     "title": "社会科学：不平等与份额集中",
     "scope": "同一非负样本计算Gini与HHI；二者定义不同，不做政策推断。",
     "project": {
-      "schema": "rhmath-scientific-project/2",
+      "schema": "rhmath-scientific-project/1",
       "jobs": [
         {
           "schema": "rhmath-external-job/1",
@@ -2618,7 +2618,7 @@
     "title": "工程：两组平面应力工况",
     "scope": "两组示例应力分别计算主应力和von Mises；仅作数值比较，不是结构安全认证。",
     "project": {
-      "schema": "rhmath-scientific-project/2",
+      "schema": "rhmath-scientific-project/1",
       "jobs": [
         {
           "schema": "rhmath-external-job/1",

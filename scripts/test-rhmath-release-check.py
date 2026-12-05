@@ -28,6 +28,7 @@ class Tests(unittest.TestCase):
   for jobs in ([ref],[job,{**ref,'parameters':{'x':{'$ref':{'step':2,'path':['values']}}}}],[job,{**ref,'parameters':{'x':{'$ref':{'step':1,'path':['__proto__']}}}}],[{**job,'engine':'wrong'}]):
    with self.subTest(jobs=jobs),self.assertRaises(ValueError):m.check_recipes([{**r,'project':{**r['project'],'jobs':jobs}}],reg)
   with self.assertRaises(ValueError):m.check_recipes([r,r],reg)
+  with self.assertRaisesRegex(ValueError,'noncanonical'):m.check_recipes([{**r,'project':{**r['project'],'jobs':[job]}}],reg)
  def test_duplicate(self):
   with self.assertRaisesRegex(ValueError,'duplicate'):m.registry(ast.parse('OPS={"a":1,"a":2}'),'OPS')
 if __name__=='__main__':unittest.main()

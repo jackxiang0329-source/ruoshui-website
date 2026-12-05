@@ -1,0 +1,19 @@
+import '../cloudflare-rh/public/research-measurement-core.js';
+function measurementTests(api){
+ let n=0;const ok=(x,m)=>{if(!x)throw Error(m);n++},near=(a,b,t=1e-10)=>Math.abs(a-b)<=t*Math.max(1,Math.abs(b)),bad=(f,m)=>{let caught=false;try{f()}catch{caught=true}ok(caught,m)};
+ for(const [v,a,b,w] of [[100,"cm","m",1],[1,"m/s","km/h",3.6],[1,"N","kg*m/s^2",1],[1,"L","cm^3",1000],[1,"MPa","Pa",1e6],[1,"eV","J",1.602176634e-19],[1,"mol/L","mol/m^3",1000],[1,"μm","nm",1000],[180,"deg","rad",Math.PI]])ok(near(api.convert(v,a,b),w),"conversion "+a);
+ for(const u of ["°C","m//s","m^100","m^0.5","kg m","unknown","__proto__"])bad(()=>api.unit(u),"bad unit "+u);
+ bad(()=>api.convert(1,"kg","m"),"dimension mismatch");
+ const spec={variables:[{name:"m",value:2,unit:"kg",u:.1},{name:"v",value:3,unit:"m/s",u:.2}],expression:{op:"mul",left:.5,right:{op:"mul",left:{var:"m"},right:{op:"pow",arg:{var:"v"},power:2}}},outputUnit:"J",correlation:null,coverageFactor:2};
+ const r=api.evaluate(spec);ok(near(r.value,9)&&near(r.standardUncertainty,Math.hypot(.45,1.2)),"kinetic energy and uncertainty");ok(near(r.sensitivities[0].outputPerInput,4.5)&&near(r.sensitivities[1].outputPerInput,6),"analytic derivative");
+ const corr=api.evaluate({...spec,correlation:[[1,1],[1,1]]});ok(near(corr.standardUncertainty,1.65),"singular positive correlation");
+ const anti=api.evaluate({...spec,correlation:[[1,-1],[-1,1]]});ok(near(anti.standardUncertainty,.75),"negative correlation");
+ bad(()=>api.evaluate({...spec,outputUnit:"Pa"}),"output mismatch");bad(()=>api.evaluate({...spec,expression:{op:"add",left:{var:"m"},right:{var:"v"}}}),"add mismatch");bad(()=>api.evaluate({...spec,correlation:[[1,.2],[.3,1]]}),"asymmetry");
+ const v3=[...spec.variables,{name:"q",value:1,unit:"1",u:.1}];bad(()=>api.evaluate({...spec,variables:v3,correlation:[[1,.9,.9],[.9,1,-.9],[.9,-.9,1]]}),"indefinite");
+ const angle={variables:[{name:"theta",value:30,unit:"deg",u:1}],expression:{op:"sin",arg:{var:"theta"}},outputUnit:"1",correlation:null,coverageFactor:1};
+ ok(near(api.evaluate(angle).value,.5)&&near(api.evaluate(angle).standardUncertainty,Math.cos(Math.PI/6)*Math.PI/180),"degree derivative");
+ const sq={...spec,variables:[{name:"a",value:4,unit:"cm^2",u:.2}],expression:{op:"sqrt",arg:{var:"a"}},outputUnit:"cm"};ok(near(api.evaluate(sq).value,2)&&near(api.evaluate(sq).standardUncertainty,.05),"square root");
+ bad(()=>api.evaluate({...spec,expression:{op:"eval",arg:"x"}}),"no code execution");
+ const start=Date.now();for(let i=0;i<1000;i++)api.evaluate(spec);return {assertions:n,meanMs:(Date.now()-start)/1000};
+}
+console.log(JSON.stringify(measurementTests(globalThis.RHMathMeasurement)));
