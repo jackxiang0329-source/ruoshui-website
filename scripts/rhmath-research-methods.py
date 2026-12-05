@@ -3,6 +3,14 @@ import math
 import numpy as np
 
 OPS = {
+    'scipy_modal_analysis': ('scipy', {'mass','stiffness'}),
+    'scipy_empirical_variogram': ('scipy', {'coordinates','values','edges'}),
+    'numpy_genome_coverage': ('numpy', {'length','intervals'}),
+    'numpy_bayesian_linear': ('numpy', {'features','targets','priorMean','priorSD','noiseSD'}),
+    'scipy_reaction_equilibrium': ('scipy', {'initial','stoichiometry','equilibriumConstant','volume'}),
+    'numpy_rmst': ('numpy', {'times','events','tau'}),
+    'numpy_permutation_mean': ('numpy', {'groupA','groupB','resamples','seed'}),
+    'scipy_signal_coherence': ('scipy', {'left','right','sampleRate','segmentLength'}),
     'numpy_orbit_state': ('numpy', {'position','velocity','mu'}),
     'scipy_monoprotic_acid': ('scipy', {'concentration','ka','kw'}),
     'scipy_transfer_response': ('scipy', {'numerator','denominator','omega'}),
@@ -133,4 +141,79 @@ def run(op,p):
         theta=np.deg2rad(angles/2); x=4*np.sin(theta); y=np.deg2rad(widths)*np.cos(theta); A=np.column_stack((np.ones(len(x)),x)); need(np.linalg.cond(A)<1e8,'ill-conditioned angle grid')
         fit=np.linalg.lstsq(A,y,rcond=None)[0]; intercept,strain=map(float,fit); need(intercept>0 and strain>=0,'nonphysical intercept or strain for model')
         return {'crystalliteSize':K*wave/intercept,'microstrain':strain,'intercept':intercept,'rmse':float(np.sqrt(np.mean((y-A@fit)**2))),'scope':'unweighted isotropic Williamson–Hall fit, input instrument-corrected FWHM in degrees, size in wavelength units; no anisotropy or instrument correction'}
+    if op=='scipy_modal_analysis':
+        from scipy.linalg import eigh
+        M=mat(p['mass'],64,64); K=mat(p['stiffness'],64,64); n=len(M)
+        need(M.shape==K.shape==(n,n) and np.allclose(M,M.T,rtol=1e-10,atol=1e-12) and np.allclose(K,K.T,rtol=1e-10,atol=1e-12),'symmetric square mass and stiffness required')
+        need(np.linalg.cond(M)<1e10,'ill-conditioned mass matrix')
+        try: np.linalg.cholesky(M)
+        except np.linalg.LinAlgError: raise ValueError('mass must be positive definite')
+        w,V=eigh(K,M); scale=max(1.,float(np.max(abs(w)))); need(np.min(w)>=-1e-10*scale,'negative stiffness mode')
+        w=np.maximum(w,0); residual=float(np.linalg.norm(K@V-M@V*w)/max(1.,np.linalg.norm(K@V)))
+        need(residual<1e-7,'eigenpair residual too large')
+        return {'eigenvalues':w.tolist(),'frequenciesHz':(np.sqrt(w)/(2*np.pi)).tolist(),'modes':V.tolist(),'relativeResidual':residual,'scope':'undamped linear generalized symmetric eigenproblem; mass normalized mode columns; no damping, nonlinear vibration or structural certification'}
+    if op=='scipy_empirical_variogram':
+        from scipy.spatial.distance import pdist
+        X=mat(p['coordinates'],1024,3); y=vec(p['values'],len(X),len(X)); e=vec(p['edges'],2,65)
+        need(len(X)>=3 and X.shape[1] in (2,3) and e[0]>=0 and np.all(np.diff(e)>0),'valid coordinates and increasing nonnegative lag edges required')
+        d=pdist(X); need(np.all(d>0),'duplicate coordinates'); g=.5*pdist(y[:,None],metric='sqeuclidean')
+        idx=np.searchsorted(e,d,side='right')-1; idx[d==e[-1]]=len(e)-2
+        rows=[]
+        for i in range(len(e)-1):
+            select=idx==i; count=int(select.sum()); rows.append({'lower':float(e[i]),'upper':float(e[i+1]),'pairs':count,'meanDistance':float(d[select].mean()) if count else None,'semivariance':float(g[select].mean()) if count else None})
+        return {'bins':rows,'totalPairs':int(len(d)),'includedPairs':sum(r['pairs'] for r in rows),'scope':'isotropic empirical semivariance using Euclidean coordinates, half squared differences, left-closed bins with final edge included; no kriging or spatial model fit'}
+    if op=='numpy_genome_coverage':
+        length=integer(p['length'],1,10**9); intervals=p['intervals']; need(isinstance(intervals,list) and 1<=len(intervals)<=10000,'invalid interval count')
+        changes={0:0,length:0}
+        for iv in intervals:
+            need(isinstance(iv,list) and len(iv)==2,'invalid interval')
+            a=integer(iv[0],0,length-1); b=integer(iv[1],a+1,length); changes[a]=changes.get(a,0)+1; changes[b]=changes.get(b,0)-1
+        hist={}; depth=0; previous=0
+        for pos,delta in sorted(changes.items()):
+            if pos>previous: hist[depth]=hist.get(depth,0)+pos-previous
+            depth+=delta; previous=pos
+        need(depth==0 and sum(hist.values())==length,'coverage conservation failure')
+        return {'coveredBases':length-hist.get(0,0),'coverageFraction':1-hist.get(0,0)/length,'meanDepth':sum(k*v for k,v in hist.items())/length,'maxDepth':max(hist),'depthHistogram':[{'depth':k,'bases':v} for k,v in sorted(hist.items())],'scope':'0-based half-open intervals on one reference, unweighted depth, no alignment, duplicate removal or variant calls'}
+    if op=='numpy_bayesian_linear':
+        X=mat(p['features'],2048,32); y=vec(p['targets'],len(X),len(X)); d=X.shape[1]; m=vec(p['priorMean'],d,d); s=vec(p['priorSD'],d,d); sigma=num(p['noiseSD'])
+        need(np.all(s>=1e-8) and sigma>=1e-8,'strictly positive prior and noise scales required')
+        A=X.T@X/sigma**2+np.diag(1/s**2); need(np.linalg.cond(A)<1e10,'ill-conditioned posterior precision')
+        C=np.linalg.solve(A,np.eye(d)); mean=np.linalg.solve(A,X.T@y/sigma**2+m/s**2); sd=np.sqrt(np.diag(C))
+        return {'posteriorMean':mean.tolist(),'posteriorCovariance':C.tolist(),'posteriorSD':sd.tolist(),'credible95':np.column_stack((mean-1.959963984540054*sd,mean+1.959963984540054*sd)).tolist(),'scope':'conjugate Gaussian linear regression with independent normal prior and known observation noise, supplied design including intercept if needed; no unknown variance or model selection'}
+    if op=='scipy_reaction_equilibrium':
+        from scipy.optimize import brentq
+        n=vec(p['initial'],2,32); nu=vec(p['stoichiometry'],len(n),len(n)); K=num(p['equilibriumConstant']); V=num(p['volume'])
+        need(np.all(n>=0) and np.all(nu==np.round(nu)) and np.any(nu<0) and np.any(nu>0) and np.all(abs(nu)<=16) and 1e-20<=K<=1e12 and 1e-10<=V<=1e12,'invalid initial moles, signed stoichiometry or equilibrium constant')
+        need(np.all(n[nu==0]>0),'zero inert species not supported')
+        lo=max(-n[nu>0]/nu[nu>0]); hi=min(-n[nu<0]/nu[nu<0]); need(hi>lo,'no feasible positive reaction interval')
+        def amounts(u): return n+nu*(lo+u*(hi-lo))
+        def f(u):
+            a=amounts(u)[nu!=0]; need(np.all(a>0),'equilibrium outside representable interior')
+            return float(nu[nu!=0]@np.log(a/V)-math.log(K))
+        a=1e-12; b=1-a; need(f(a)<0<f(b),'equilibrium outside resolved interior')
+        u=brentq(f,a,b,xtol=1e-14); need(abs(f(u))<1e-6,'mass action residual exceeds tolerance')
+        return {'extent':float(lo+u*(hi-lo)),'equilibriumMoles':amounts(u).tolist(),'logMassActionResidual':f(u),'scope':'one independent reaction at fixed volume, ideal dimensionless concentrations relative to 1 mol/L; no activity, phase equilibrium, charge or atom-balance verification'}
+    if op=='numpy_rmst':
+        t=vec(p['times'],2,4096); e=vec(p['events'],len(t),len(t)); tau=num(p['tau'])
+        need(np.all(t>0) and np.all(np.isin(e,[0,1])) and 0<tau<=float(max(t)),'invalid follow-up, censor flags or truncation time')
+        S=1.; area=0.; previous=0.; risk=len(t); curve=[]
+        for v in np.unique(t):
+            if v>tau: break
+            area+=S*(float(v)-previous); at=t==v; d=int(np.sum(e[at])); S*=1-d/risk; risk-=int(at.sum()); previous=float(v); curve.append({'time':previous,'survival':S})
+        area+=S*(tau-previous)
+        return {'tau':tau,'restrictedMeanSurvival':area,'survivalAtTau':S,'curve':curve,'scope':'Kaplan-Meier area up to tau, independent noninformative censoring; descriptive RMST without standard error or comparison'}
+    if op=='numpy_permutation_mean':
+        a=vec(p['groupA'],2,256); b=vec(p['groupB'],2,256); R=integer(p['resamples'],100,20000); seed=integer(p['seed'],0,2**32-1); x=np.concatenate((a,b)); n=len(a); obs=float(a.mean()-b.mean()); rng=np.random.default_rng(seed)
+        need(np.ptp(x)>0 and R*len(x)<=5_000_000,'degenerate data or resampling budget exceeded')
+        k=0
+        for _ in range(R):
+            q=rng.permutation(x); v=float(q[:n].mean()-q[n:].mean()); k+=abs(v)>=abs(obs)-1e-12*max(1.,abs(obs))
+        return {'difference':obs,'pValue':(k+1)/(R+1),'resamples':R,'exceedances':k,'scope':'two-sided Monte Carlo permutation test of mean difference for independent exchangeable observations, plus-one p value; not a heteroskedasticity-robust test or paired design'}
+    if op=='scipy_signal_coherence':
+        from scipy.signal import coherence
+        x=vec(p['left'],16,4096); y=vec(p['right'],len(x),len(x)); fs=num(p['sampleRate']); seg=integer(p['segmentLength'],8,len(x)//2)
+        need(fs>0 and np.std(x)>0 and np.std(y)>0,'nonconstant signals and positive sample rate required')
+        f,c=coherence(x,y,fs=fs,nperseg=seg,noverlap=seg//2)
+        need(np.all(np.isfinite(c)),'coherence undefined for zero-power bins')
+        return {'frequencies':f.tolist(),'coherence':np.clip(c,0,1).tolist(),'scope':'Welch magnitude-squared coherence, Hann window, half overlap, equal-rate aligned real channels; no significance threshold or causal inference'}
     raise ValueError('unknown operation')
