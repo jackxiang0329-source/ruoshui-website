@@ -148,7 +148,7 @@ test('跨学科应用科研与有界流水线',()=>{
 });
 
 import {computeResearchNumerical} from '../cloudflare-rh/src/latex-research-numerical.js';
-import {EXTERNAL_ENGINE_PRESETS,createExternalJob} from '../cloudflare-rh/src/latex-research-external.js';
+import {EXTERNAL_ENGINE_PRESETS,createExternalJob,verifyExternalProject} from '../cloudflare-rh/src/latex-research-external.js';
 function runNumericalChecks(run,near,assert){
  for(let n=3;n<=32;n++){const nodes=Array.from({length:n},(_,i)=>i/(n-1)),r=run({op:"fem_diffusion_1d",nodes,conductivity:Array(n-1).fill(1),source:Array(n-1).fill(1),leftValue:0,rightValue:0});nodes.forEach((x,i)=>near(r.values[i],x*(1-x)/2,1e-8))}
  const tr=run({op:"fem_truss_2d",nodes:[[0,0],[2,0]],elements:[[0,1,1000,2]],loads:[0,0,10,0],fixedDofs:[0,1,3]});near(tr.displacements[1][0],.01);near(tr.members[0].axialForce,10);near(tr.reactions[0].force,-10);
@@ -163,4 +163,16 @@ test('专业引擎白名单任务协议及流水线待执行门禁',()=>{
  for(const p of EXTERNAL_ENGINE_PRESETS){const r=executeResearchWorkerMessage({id:1,task:{op:'external_engine_job',job:p.job}});assert.equal(r.ok,true);assert.equal(r.result.status,'awaiting-external-execution');assert.deepEqual(r.result.manifest,p.job);}
  assert.throws(()=>createExternalJob({op:'external_engine_job',job:{...EXTERNAL_ENGINE_PRESETS[0].job,operation:'exec'}}));
  const r=executeResearchWorkerMessage({id:2,task:{op:'research_pipeline',tasks:[{op:'external_engine_job',job:EXTERNAL_ENGINE_PRESETS[0].job},{op:'unit_conversion',value:1,from:'atm',to:'kPa'}]}});assert.equal(r.ok,true);assert.equal(r.result.failedStep,1);assert.equal(r.result.completedSteps,0);assert.equal(r.result.steps[0].status,'awaiting-external-execution');
+});
+
+test('18个外部模板与跨语言结果完整性检查',async()=>{
+ assert.equal(EXTERNAL_ENGINE_PRESETS.length,18);
+ for(const p of EXTERNAL_ENGINE_PRESETS)assert.equal(createExternalJob({op:'external_engine_job',job:p.job}).status,'awaiting-external-execution');
+ const digest=async s=>createHash('sha256').update(s).digest('hex'),job=EXTERNAL_ENGINE_PRESETS.find(p=>p.job.operation==='sympy_exact_system').job;
+ const result={schema:'rhmath-external-result/1',status:'completed',engine:job.engine,operation:job.operation,engineVersion:'1.14.0',pythonVersion:'3.13.0',result:{solution:[['2','1']],scope:'fixture'}},jobJson=JSON.stringify(job),resultJson=JSON.stringify(result);
+ const step={index:1,status:'completed',jobJson,resultJson,jobSha256:await digest(jobJson),resultSha256:await digest(resultJson)},record={schema:'rhmath-scientific-project-result/1',steps:[step],completedSteps:1,failedStep:null};
+ const v=await verifyExternalProject(record,{digest});assert.equal(v.completedSteps,1);assert.deepEqual(v.steps[0].result.result.solution,[['2','1']]);
+ await assert.rejects(verifyExternalProject({...record,steps:[{...step,resultJson:resultJson+' '}]},{digest}),/指纹/);
+ await assert.rejects(verifyExternalProject({...record,completedSteps:2},{digest}),/统计/);
+ const wrong=JSON.stringify({...result,engine:'other'});await assert.rejects(verifyExternalProject({...record,steps:[{...step,resultJson:wrong,resultSha256:await digest(wrong)}]},{digest}),/不匹配/);
 });

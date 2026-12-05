@@ -221,3 +221,7 @@ python scripts/test-rhmath-external.py
 新增10种专业算法：精确有理线性方程组（sympy_exact_system）、自适应线性微分方程（scipy_linear_ode）、HiGHS 线性规划（scipy_linear_program）、Welch 功率谱（scipy_welch）、SVM 分层交叉验证（sklearn_svm_cv）、Poisson 广义线性模型（statsmodels_poisson_glm）、PyTorch 神经网络回归（torch_mlp_regression）、三维分子构象（rdkit_conformer）、BLOSUM62 蛋白质序列比对（biopython_protein_alignment）、Otsu 分割与连通域（skimage_otsu）。
 
 安装既有依赖及 SymPy/PyTorch 后，在仓库根目录执行 `python scripts/rhmath-lab.py --serve 8765`，打开 `http://127.0.0.1:8765/`。粘贴科研任务 JSON 或项目清单 `{"schema":"rhmath-scientific-project/1","jobs":[...]}`，每个项目最多8个任务；支持失败停止、保留已经完成的任务。也可执行 `python scripts/rhmath-lab.py < job.json > result.json`。每个任务子进程90秒超时，结果包含原始规范化JSON字符串与SHA-256。仅本机回环服务，拒绝非本机Host、跨Origin及错误令牌，不提供公网服务或任意代码执行。指纹只能检查内容完整性，不能证明来源或正确性。旧8种算法继续通过原执行器；新增10种必须使用新lab入口。PyTorch为有界CPU回归示范，不是通用GPU训练；RDKit单构象不是动力学或量子化学。
+
+在线科研工作台新增“专业科研实验室：执行与导入结果”面板。导入本机 lab 导出的项目结果后逐条计算 jobJson/resultJson 的 SHA-256，检查登记任务与输出引擎/操作匹配，展示每项完整结果、版本与失败步骤。导入不会覆盖当前本地分析任务，也不把指纹核验当作重新计算或签名验证。
+
+PyTorch 在 CPU 环境单独安装：`python -m pip install torch==2.10.0 --index-url https://download.pytorch.org/whl/cpu`（按操作系统选择可用安装方式）。其余依赖使用 requirements 文件。
