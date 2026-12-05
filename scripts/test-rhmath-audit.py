@@ -23,4 +23,11 @@ class Tests(unittest.TestCase):
    with self.assertRaises(ValueError):m.audit([item('a')],execute,None,lambda *_:{},w)
   with self.assertRaises(ValueError):m.audit([item('a','cuda')],execute,None,lambda *_:{},2)
   self.assertEqual(calls,[])
+ def test_performance_budget(self):
+  from unittest.mock import patch
+  with patch.object(m.time,'monotonic',side_effect=[0,0,1,1,4,4,9,9]):
+   r=m.audit([item(x) for x in 'abc'],result,None,lambda *_:{},max_job_seconds=2)
+  self.assertEqual(r['passed'],3);self.assertEqual(r['performance']['slowOperations'],['b','c']);self.assertEqual(r['performance']['p95Seconds'],5);self.assertFalse(r['performance']['passed'])
+  for v in [0,-1,float('nan'),True]:
+   with self.assertRaises(ValueError):m.audit([item('a')],result,None,lambda *_:{},max_job_seconds=v)
 if __name__=='__main__':unittest.main()

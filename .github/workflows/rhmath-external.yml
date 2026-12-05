@@ -154,7 +154,7 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          python scripts/rhmath-lab.py --audit-catalog --workers 2 | tee rhmath-catalog-audit.json
+          python scripts/rhmath-lab.py --audit-catalog --workers 2 --max-job-seconds 30 | tee rhmath-catalog-audit.json
       - name: Measure cross-disciplinary kernel workloads
         if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
         env:

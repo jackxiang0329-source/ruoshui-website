@@ -6056,5 +6056,300 @@
         ]
       }
     }
+  },
+  {
+    "title": "贝叶斯 Gamma–Poisson 计数率后验",
+    "job": {
+      "schema": "rhmath-external-job/1",
+      "engine": "scipy",
+      "operation": "scipy_gamma_poisson",
+      "parameters": {
+        "counts": [
+          2,
+          3,
+          1
+        ],
+        "exposures": [
+          1,
+          1,
+          2
+        ],
+        "shape": 2,
+        "rate": 1,
+        "confidence": 0.95
+      }
+    }
+  },
+  {
+    "title": "遗传学 Hardy–Weinberg 平衡筛查",
+    "job": {
+      "schema": "rhmath-external-job/1",
+      "engine": "scipy",
+      "operation": "scipy_hardy_weinberg",
+      "parameters": {
+        "genotypes": [
+          25,
+          50,
+          25
+        ]
+      }
+    }
+  },
+  {
+    "title": "天文光度 AB 星等与流量换算",
+    "job": {
+      "schema": "rhmath-external-job/1",
+      "engine": "numpy",
+      "operation": "numpy_ab_photometry",
+      "parameters": {
+        "fluxJy": [
+          3631,
+          363.1,
+          36.31
+        ]
+      }
+    }
+  },
+  {
+    "title": "热物理 Planck 黑体辐射谱",
+    "job": {
+      "schema": "rhmath-external-job/1",
+      "engine": "numpy",
+      "operation": "numpy_planck_radiance",
+      "parameters": {
+        "wavelengthMeters": [
+          5e-7,
+          0.000001,
+          0.00001
+        ],
+        "temperatureK": 5800
+      }
+    }
+  },
+  {
+    "title": "光谱非对称最小二乘基线校正",
+    "job": {
+      "schema": "rhmath-external-job/1",
+      "engine": "scipy",
+      "operation": "scipy_asls_baseline",
+      "parameters": {
+        "signal": [
+          1,
+          1,
+          1,
+          1,
+          4,
+          8,
+          4,
+          1,
+          1,
+          1,
+          1
+        ],
+        "smoothness": 100,
+        "asymmetry": 0.01,
+        "iterations": 10
+      }
+    }
+  },
+  {
+    "title": "地下水 Theis 承压含水层降深",
+    "job": {
+      "schema": "rhmath-external-job/1",
+      "engine": "scipy",
+      "operation": "scipy_theis_drawdown",
+      "parameters": {
+        "radiusMeters": [
+          10,
+          20,
+          50
+        ],
+        "timeSeconds": [
+          60,
+          600,
+          3600
+        ],
+        "pumpingRate": 0.01,
+        "transmissivity": 0.001,
+        "storativity": 0.001
+      }
+    }
+  },
+  {
+    "title": "三维体素欧氏距离变换",
+    "job": {
+      "schema": "rhmath-external-job/1",
+      "engine": "scipy",
+      "operation": "scipy_voxel_distance",
+      "parameters": {
+        "mask": [
+          [
+            [
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              1,
+              0
+            ],
+            [
+              0,
+              0,
+              0
+            ]
+          ],
+          [
+            [
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              1,
+              0
+            ],
+            [
+              0,
+              0,
+              0
+            ]
+          ]
+        ],
+        "spacing": [
+          2,
+          1,
+          1
+        ]
+      }
+    }
+  },
+  {
+    "title": "经济与环境投入产出 Leontief 模型",
+    "job": {
+      "schema": "rhmath-external-job/1",
+      "engine": "numpy",
+      "operation": "numpy_leontief",
+      "parameters": {
+        "coefficients": [
+          [
+            0.2,
+            0.1
+          ],
+          [
+            0.3,
+            0.1
+          ]
+        ],
+        "finalDemand": [
+          100,
+          50
+        ],
+        "intensity": [
+          0.5,
+          1
+        ]
+      }
+    }
+  },
+  {
+    "title": "材料科学 Hall–Petch 参数拟合",
+    "job": {
+      "schema": "rhmath-external-job/1",
+      "engine": "numpy",
+      "operation": "numpy_hall_petch",
+      "parameters": {
+        "grainSize": [
+          1,
+          4,
+          9,
+          16
+        ],
+        "yieldStrength": [
+          200,
+          150,
+          133.33333333333334,
+          125
+        ]
+      }
+    }
+  },
+  {
+    "title": "天文轨道 Kepler 方程求解",
+    "job": {
+      "schema": "rhmath-external-job/1",
+      "engine": "scipy",
+      "operation": "scipy_kepler_elliptic",
+      "parameters": {
+        "meanAnomaly": [
+          0,
+          0.5,
+          1,
+          3.141592653589793
+        ],
+        "eccentricity": 0.6
+      }
+    }
+  },
+  {
+    "title": "计量与机器学习概率校准评价",
+    "job": {
+      "schema": "rhmath-external-job/1",
+      "engine": "numpy",
+      "operation": "numpy_probability_calibration",
+      "parameters": {
+        "probabilities": [
+          0.1,
+          0.2,
+          0.7,
+          0.9
+        ],
+        "labels": [
+          0,
+          0,
+          1,
+          1
+        ],
+        "bins": 5
+      }
+    }
+  },
+  {
+    "title": "分析化学多组分非负光谱解混",
+    "job": {
+      "schema": "rhmath-external-job/1",
+      "engine": "scipy",
+      "operation": "scipy_nnls_unmix",
+      "parameters": {
+        "basis": [
+          [
+            1,
+            0
+          ],
+          [
+            0,
+            1
+          ],
+          [
+            1,
+            1
+          ]
+        ],
+        "observations": [
+          [
+            2,
+            3,
+            5
+          ],
+          [
+            1,
+            0,
+            1
+          ]
+        ]
+      }
+    }
   }
 ]

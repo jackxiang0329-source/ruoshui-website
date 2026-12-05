@@ -12,6 +12,18 @@ OPS={
     'numpy_leslie_projection':('numpy',{'fecundity','survival','initial','steps'}),
     'numpy_spectral_angle':('numpy',{'spectra','references','maxAngleDegrees'}),
     'numpy_seismic_convolution':('numpy',{'impedance','wavelet'}),
+    'scipy_gamma_poisson':('scipy',{'counts','exposures','shape','rate','confidence'}),
+    'scipy_hardy_weinberg':('scipy',{'genotypes'}),
+    'numpy_ab_photometry':('numpy',{'fluxJy'}),
+    'numpy_planck_radiance':('numpy',{'wavelengthMeters','temperatureK'}),
+    'scipy_asls_baseline':('scipy',{'signal','smoothness','asymmetry','iterations'}),
+    'scipy_theis_drawdown':('scipy',{'radiusMeters','timeSeconds','pumpingRate','transmissivity','storativity'}),
+    'scipy_voxel_distance':('scipy',{'mask','spacing'}),
+    'numpy_leontief':('numpy',{'coefficients','finalDemand','intensity'}),
+    'numpy_hall_petch':('numpy',{'grainSize','yieldStrength'}),
+    'scipy_kepler_elliptic':('scipy',{'meanAnomaly','eccentricity'}),
+    'numpy_probability_calibration':('numpy',{'probabilities','labels','bins'}),
+    'scipy_nnls_unmix':('scipy',{'basis','observations'}),
     'scipy_sparse_inverse':('scipy',{'shape','entries','observations','regularization','iterations'}),
 }
 
@@ -96,6 +108,67 @@ def run(op,p):
         z=vec(p['impedance'],2,8192);w=vec(p['wavelet'],1,255);need(np.all(z>0) and len(w)%2==1 and len(w)<=len(z)-1 and np.any(w!=0),'positive impedance and nonzero odd centered wavelet no longer than reflectivity required')
         r=(z[1:]-z[:-1])/(z[1:]+z[:-1]);trace=np.convolve(r,w,mode='same')
         return {'reflectivity':r.tolist(),'trace':trace.tolist(),'scope':'normal-incidence acoustic reflectivity on uniformly sampled interface-time grid convolved with supplied centered wavelet; no multiples, attenuation, depth-time conversion or inversion'}
+    if op=='scipy_gamma_poisson':
+        from scipy.stats import gamma
+        k=vec(p['counts'],1,8192);e=vec(p['exposures'],len(k),len(k));a=num(p['shape']);b=num(p['rate']);c=num(p['confidence'])
+        need(np.all(k>=0) and np.all(k==np.floor(k)) and np.all(e>0) and a>0 and b>0 and 0<c<1,'invalid counts, exposures, prior or confidence')
+        a+=float(k.sum());b+=float(e.sum());q=gamma.ppf([(1-c)/2,(1+c)/2],a,scale=1/b);need(np.isfinite(q).all(),'nonfinite posterior interval')
+        return {'shape':a,'rate':b,'mean':a/b,'credibleInterval':q.tolist(),'scope':'conjugate Gamma(shape, rate) prior and independent Poisson counts with known exposures and common rate; equal-tail credible interval, not frequentist coverage'}
+    if op=='scipy_hardy_weinberg':
+        from scipy.stats import chi2
+        k=vec(p['genotypes'],3,3);need(np.all(k>=0) and np.all(k==np.floor(k)) and k.sum()>0,'three nonnegative integer genotype counts required')
+        n=float(k.sum());a=float((2*k[0]+k[1])/(2*n));expected=n*np.array([a*a,2*a*(1-a),(1-a)**2]);need(expected.min()>=5,'expected genotype count below five; use exact test')
+        stat=float(np.sum((k-expected)**2/expected))
+        return {'alleleFrequency':a,'expected':expected.tolist(),'chiSquare':stat,'pValue':float(chi2.sf(stat,1)),'scope':'biallelic diploid Hardy-Weinberg Pearson test with estimated allele frequency and one degree of freedom; assumes independent observations, no exact small-sample test'}
+    if op=='numpy_ab_photometry':
+        x=vec(p['fluxJy'],1,8192);need(np.all(x>0),'positive flux density required')
+        return {'abMagnitudes':(-2.5*np.log10(x/3631.)).tolist(),'fluxJy':x.tolist(),'scope':'AB magnitude using conventional rounded zero point 3631 Jy for supplied spectral flux density; no bandpass integration, extinction correction or calibration'}
+    if op=='numpy_planck_radiance':
+        w=vec(p['wavelengthMeters'],1,8192);T=num(p['temperatureK']);need(np.all((w>=1e-10)&(w<=1)) and 1<=T<=1e8,'wavelength or temperature outside bounds')
+        h=6.62607015e-34;c=299792458.;k=1.380649e-23;x=h*c/(w*k*T);y=np.zeros_like(x);valid=x<700
+        y[valid]=2*h*c*c/(w[valid]**5*np.expm1(x[valid]));need(np.isfinite(y).all(),'nonfinite radiance')
+        return {'wavelengthMeters':w.tolist(),'spectralRadiancePerMeter':y.tolist(),'scope':'ideal blackbody Planck spectral radiance in W m^-2 sr^-1 m^-1; wavelengths in meters, temperature in kelvin, no emissivity or atmosphere'}
+    if op=='scipy_asls_baseline':
+        from scipy.sparse import diags
+        from scipy.sparse.linalg import spsolve
+        y=vec(p['signal'],5,8192);n=len(y);lam=num(p['smoothness']);a=num(p['asymmetry']);it=integer(p['iterations'],1,50)
+        need(0<lam<=1e8 and 1e-5<=a<=.5,'invalid smoothing or asymmetry');D=diags([1,-2,1],[0,1,2],shape=(n-2,n),format='csc');penalty=lam*(D.T@D);w=np.ones(n)
+        for _ in range(it):
+            z=spsolve(penalty+diags(w,format='csc'),w*y);need(np.isfinite(z).all(),'baseline solve failed');new=np.where(y>z,a,1-a)
+            if np.array_equal(new,w):break
+            w=new
+        return {'baseline':z.tolist(),'corrected':(y-z).tolist(),'scope':'asymmetric penalized least squares on uniformly sampled signal; chosen smoothing and asymmetry affect peak recovery, not automated quantitative calibration'}
+    if op=='scipy_theis_drawdown':
+        from scipy.special import exp1
+        r=vec(p['radiusMeters'],1,256);t=vec(p['timeSeconds'],1,256);Q=num(p['pumpingRate']);T=num(p['transmissivity']);S=num(p['storativity']);need(np.all(r>0) and np.all(t>0) and Q>=0 and T>0 and 0<S<=1,'invalid aquifer parameters')
+        u=r[None,:]**2*S/(4*T*t[:,None]);need(np.isfinite(u).all() and np.all(u>0),'dimensionless argument outside numeric range');z=Q/(4*np.pi*T)*exp1(u);need(np.isfinite(z).all(),'nonfinite drawdown')
+        return {'radiusMeters':r.tolist(),'timeSeconds':t.tolist(),'drawdownMeters':z.tolist(),'scope':'Theis solution for infinite homogeneous confined aquifer with constant-rate point pumping; SI units, no boundaries, leakage or well storage'}
+    if op=='scipy_voxel_distance':
+        from scipy.ndimage import distance_transform_edt
+        raw=p['mask'];need(isinstance(raw,list) and 1<=len(raw)<=32,'invalid voxel depth');planes=[mat(v,64,64) for v in raw];need(all(v.shape==planes[0].shape for v in planes),'ragged volume')
+        a=np.stack(planes);s=vec(p['spacing'],3,3);need(np.all((a==0)|(a==1)) and np.any(a==0) and np.all(s>0),'binary volume with background and positive spacing required');d=distance_transform_edt(a,sampling=s);need(np.isfinite(d).all(),'nonfinite distance')
+        return {'shape':list(a.shape),'distance':d.tolist(),'maximumDistance':float(d.max()),'scope':'Euclidean distance from each foreground voxel center to nearest in-volume background voxel center; supplied axis spacing, no image segmentation or diagnostic interpretation'}
+    if op=='numpy_leontief':
+        A=mat(p['coefficients'],64,64);n=len(A);d=vec(p['finalDemand'],n,n);g=vec(p['intensity'],n,n);need(A.shape==(n,n) and np.all(A>=0) and np.all(d>=0) and np.all(g>=0),'nonnegative square input-output system required')
+        rho=float(np.max(np.abs(np.linalg.eigvals(A))));B=np.eye(n)-A;need(rho<1-1e-8 and np.linalg.cond(B)<1e8,'nonproductive or ill-conditioned economy');x=np.linalg.solve(B,d);need(np.isfinite(x).all() and x.min()>=-1e-8,'invalid production solution')
+        return {'grossOutput':x.tolist(),'directImpact':(g*x).tolist(),'totalImpact':float(g@x),'spectralRadius':rho,'residualNorm':float(np.linalg.norm(B@x-d)),'scope':'open linear Leontief model with fixed technical coefficients and direct intensity per unit output; not a price, causal or dynamic equilibrium model'}
+    if op=='numpy_hall_petch':
+        d=vec(p['grainSize'],3,8192);y=vec(p['yieldStrength'],len(d),len(d));need(np.all(d>0),'grain size must be positive');x=1/np.sqrt(d);X=np.column_stack([np.ones(len(x)),x]);need(np.linalg.cond(X)<1e8,'insufficient grain-size variation');b=np.linalg.lstsq(X,y,rcond=None)[0];fit=X@b
+        return {'intercept':float(b[0]),'slope':float(b[1]),'fitted':fit.tolist(),'rmse':float(np.sqrt(np.mean((y-fit)**2))),'scope':'unweighted Hall-Petch linear fit versus inverse square root grain size; consistent input units, no uncertainty model or nanoscale validity guarantee'}
+    if op=='scipy_kepler_elliptic':
+        from scipy.optimize import brentq
+        M=vec(p['meanAnomaly'],1,2048);e=num(p['eccentricity']);need(0<=e<1 and np.all((M>=0)&(M<=2*np.pi)),'elliptic eccentricity and mean anomaly in [0,2pi] required')
+        E=np.array([brentq(lambda z:z-e*np.sin(z)-m,0,2*np.pi,xtol=1e-13) for m in M]);v=np.mod(np.arctan2(np.sqrt(1-e*e)*np.sin(E),np.cos(E)-e),2*np.pi)
+        return {'eccentricAnomaly':E.tolist(),'trueAnomaly':v.tolist(),'maxResidual':float(np.max(np.abs(E-e*np.sin(E)-M))),'scope':'two-body elliptic Kepler equation in radians, principal revolution only, no perturbations or relativistic effects'}
+    if op=='numpy_probability_calibration':
+        q=vec(p['probabilities'],1,8192);y=vec(p['labels'],len(q),len(q));n=integer(p['bins'],2,50);need(np.all((q>=0)&(q<=1)) and np.all((y==0)|(y==1)),'probabilities and binary labels required')
+        index=np.minimum((q*n).astype(int),n-1);counts=np.bincount(index,minlength=n);probs=np.bincount(index,weights=q,minlength=n);hits=np.bincount(index,weights=y,minlength=n);rows=[{'bin':i,'count':int(c),'meanProbability':float(probs[i]/c),'observedFraction':float(hits[i]/c)} for i,c in enumerate(counts) if c]
+        return {'brierScore':float(np.mean((q-y)**2)),'expectedCalibrationError':float(np.abs(probs-hits).sum()/len(q)),'bins':rows,'scope':'binary probability calibration on supplied evaluation sample, equal-width nonempty bins, no independent test guarantee or recalibration'}
+    if op=='scipy_nnls_unmix':
+        from scipy.optimize import nnls
+        A=mat(p['basis'],128,16);Y=mat(p['observations'],128,128);need(Y.shape[1]==A.shape[0] and A.shape[0]>=A.shape[1] and np.all(A>=0) and np.all(Y>=0) and np.linalg.cond(A)<1e8,'nonnegative identifiable basis and matching spectra required')
+        results=[nnls(A,y) for y in Y];X=np.array([r[0] for r in results]);need(np.isfinite(X).all(),'nonfinite unmixing result')
+        return {'coefficients':X.tolist(),'residualNorms':[float(r[1]) for r in results],'scope':'nonnegative linear spectral unmixing with supplied fixed basis, no sum-to-one constraint, unknown component discovery or uncertainty'}
     from scipy.sparse import coo_matrix
     from scipy.sparse.linalg import lsqr
     shape=p['shape'];need(isinstance(shape,list) and len(shape)==2,'shape must be [rows,columns]');m=integer(shape[0],1,4096);n=integer(shape[1],1,2048);e=p['entries'];need(isinstance(e,list) and 1<=len(e)<=32768,'sparse entries exceed budget');rows=[];cols=[];values=[];seen=set()

@@ -50,4 +50,28 @@ class Tests(unittest.TestCase):
    with self.subTest(samples=len(t)):
     direct=np.array([expm(A*x)@z for x in t])
     self.assertTrue(np.allclose(m.propagate_linear(A,z,t),direct,atol=1e-10,rtol=1e-9))
+ def test_multidisciplinary_reference(self):
+  from scipy.stats import gamma
+  from scipy.constants import h,c,k
+  from scipy.special import exp1
+  r=m.run('scipy_gamma_poisson',{'counts':[2,3,1],'exposures':[1,1,2],'shape':2,'rate':1,'confidence':.95});self.assertAlmostEqual(r['mean'],1.6);self.assertTrue(np.allclose(r['credibleInterval'],gamma.ppf([.025,.975],8,scale=.2)))
+  r=m.run('scipy_hardy_weinberg',{'genotypes':[25,50,25]});self.assertEqual(r['pValue'],1)
+  r=m.run('numpy_ab_photometry',{'fluxJy':[3631,363.1,36.31]});self.assertTrue(np.allclose(r['abMagnitudes'],[0,2.5,5]))
+  w=1e-6;T=5800;r=m.run('numpy_planck_radiance',{'wavelengthMeters':[w],'temperatureK':T});self.assertAlmostEqual(r['spectralRadiancePerMeter'][0]/(2*h*c*c/(w**5*np.expm1(h*c/(w*k*T)))),1)
+  r=m.run('scipy_asls_baseline',{'signal':[3]*32,'smoothness':100,'asymmetry':.01,'iterations':10});self.assertTrue(np.allclose(r['baseline'],3,atol=1e-8))
+  r=m.run('scipy_theis_drawdown',{'radiusMeters':[10],'timeSeconds':[1000],'pumpingRate':.01,'transmissivity':.001,'storativity':.001});self.assertAlmostEqual(r['drawdownMeters'][0][0],.01/(4*np.pi*.001)*exp1(.025))
+  r=m.run('scipy_voxel_distance',{'mask':[[[0,1,1]]],'spacing':[3,2,4]});self.assertEqual(r['distance'],[[[0.,4.,8.]]])
+  r=m.run('numpy_leontief',{'coefficients':[[.5,0],[0,.25]],'finalDemand':[10,15],'intensity':[2,1]});self.assertTrue(np.allclose(r['grossOutput'],[20,20]));self.assertAlmostEqual(r['totalImpact'],60)
+  r=m.run('numpy_hall_petch',{'grainSize':[1,4,16],'yieldStrength':[200,150,125]});self.assertTrue(np.allclose([r['intercept'],r['slope']],[100,100]))
+  r=m.run('scipy_kepler_elliptic',{'meanAnomaly':[0,.5,np.pi,2*np.pi],'eccentricity':.9});self.assertLess(r['maxResidual'],1e-11)
+  r=m.run('numpy_probability_calibration',{'probabilities':[0,1,.5,.5],'labels':[0,1,0,1],'bins':2});self.assertAlmostEqual(r['brierScore'],.125)
+  r=m.run('scipy_nnls_unmix',{'basis':[[1,0],[0,1],[1,1]],'observations':[[2,3,5]]});self.assertTrue(np.allclose(r['coefficients'],[[2,3]]))
+ def test_new_registered_defaults_and_invalid_fields(self):
+  catalog=json.loads(P.with_name('rhmath-lab-catalog.json').read_text(encoding='utf-8'))
+  for item in catalog:
+   j=item['job'];op=j['operation']
+   if op not in m.OPS:continue
+   with self.subTest(op=op):
+    result=m.run(op,j['parameters']);json.dumps(result,allow_nan=False);self.assertIsInstance(result['scope'],str)
+    with self.assertRaises(ValueError):m.run(op,{**j['parameters'],'extra':0})
 if __name__=='__main__':unittest.main()
