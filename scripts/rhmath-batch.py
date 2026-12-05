@@ -86,7 +86,7 @@ def resume_rows(rows, prepared, total, verify):
     return reused
 
 
-def run_batch(batch, execute, emit, workers=1, prior=None, verify=None):
+def prepare_batch(batch, workers=1):
     need(type(workers) is int and 1<=workers<=4, "workers must be an integer from 1 to 4")
     need(isinstance(batch,dict) and set(batch)=={'schema','projects'} and batch['schema']=='rhmath-scientific-batch/1', 'invalid batch schema')
     projects=batch['projects']; need(isinstance(projects,list) and 1<=len(projects)<=16, 'batch requires 1–16 projects')
@@ -97,6 +97,11 @@ def run_batch(batch, execute, emit, workers=1, prior=None, verify=None):
         p=entry['project']; need(isinstance(p,dict) and set(p)=={'schema','jobs'} and p['schema'] in ('rhmath-scientific-project/1','rhmath-scientific-project/2') and isinstance(p['jobs'],list) and 1<=len(p['jobs'])<=8, 'invalid project')
         total+=len(p['jobs']); text=encode(p); need(len(text.encode('utf-8'))<=1_100_000, 'project input exceeds budget'); prepared.append((ident,p,hashlib.sha256(text.encode('utf-8')).hexdigest()))
     need(total<=32 and len(encode(batch).encode('utf-8'))<=4_000_000, 'batch exceeds total input or job budget')
+    return prepared,total
+
+
+def run_batch(batch, execute, emit, workers=1, prior=None, verify=None):
+    prepared,total=prepare_batch(batch,workers)
     reused=resume_rows(prior,prepared,total,verify) if prior is not None else {}
     def run(entry):
         i,(ident,p,digest)=entry
