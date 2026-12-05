@@ -55,11 +55,20 @@
 /research-review.html
   Cache-Control: no-cache
   Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src 'none'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'
-/research-review*.js
+/research-review.js
+  Cache-Control: no-cache
+/research-review-core.js
+  Cache-Control: no-cache
+/research-review-bibliography.js
   Cache-Control: no-cache
 
 /research-measurement.html
   Cache-Control: no-cache
   Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src 'none'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'
-/research-measurement*.js
+/research-measurement.js
   Cache-Control: no-cache
+/research-measurement-core.js
+  Cache-Control: no-cache
+/research-hub.html
+  Cache-Control: no-cache
+  Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'
