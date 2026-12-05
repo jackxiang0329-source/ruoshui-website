@@ -5,7 +5,21 @@ import math
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 
-def audit(templates, execute, root, environment, workers=1,max_job_seconds=None):
+def select_templates(templates,disciplines,discipline=None,engine=None):
+    if not isinstance(disciplines,dict) or set(disciplines)!={p['job']['operation'] for p in templates}:
+        raise ValueError('discipline mapping does not cover catalog')
+    if discipline is not None and discipline not in set(disciplines.values()):
+        raise ValueError('unknown research discipline')
+    if engine is not None and engine not in {p['job']['engine'] for p in templates}:
+        raise ValueError('unknown research engine')
+    selected=[p for p in templates if (discipline is None or disciplines[p['job']['operation']]==discipline) and (engine is None or p['job']['engine']==engine)]
+    if not selected:raise ValueError('no matching research operations')
+    return selected
+
+def audit(templates, execute, root, environment, workers=1,max_job_seconds=None,disciplines=None,discipline=None,engine=None):
+    full_templates=templates
+    if disciplines is not None:templates=select_templates(templates,disciplines,discipline,engine)
+    elif discipline is not None or engine is not None:raise ValueError('selection requires discipline mapping')
     if type(workers) is not int or not 1<=workers<=4:raise ValueError('audit workers must be 1–4')
     if max_job_seconds is not None and (type(max_job_seconds) not in (int,float) or not math.isfinite(max_job_seconds) or max_job_seconds<=0):raise ValueError('invalid per-job time budget')
     counts=Counter(item['job']['operation'] for item in templates)
@@ -29,4 +43,13 @@ def audit(templates, execute, root, environment, workers=1,max_job_seconds=None)
     def percentile(p):return elapsed[max(0,math.ceil(p*len(elapsed))-1)] if elapsed else None
     slow=[r['operation'] for r in rows if max_job_seconds is not None and r['seconds']>max_job_seconds]
     performance={'p50Seconds':percentile(.5),'p95Seconds':percentile(.95),'maxSeconds':elapsed[-1] if elapsed else None,'budgetSeconds':max_job_seconds,'slowOperations':slow,'passed':not slow if max_job_seconds is not None else None}
-    return {'schema':'rhmath-catalog-audit/1','passed':passed,'failed':len(rows)-passed,'total':len(rows),'rows':rows,'workers':workers,'performance':performance,'wallSeconds':round(time.monotonic()-wall,3),'environment':environment(root,templates),'scope':'default-job execution and finite/schema checks, not numerical accuracy for all inputs; elapsed wall time excludes environment snapshot; per-job time includes concurrent resource contention'}
+    by_discipline={}
+    if disciplines is not None:
+        for row in rows:
+            name=disciplines[row['operation']]
+            group=by_discipline.setdefault(name,{'total':0,'passed':0,'failed':0,'seconds':[],'slowOperations':[]})
+            group['total']+=1;group[row['status']]+=1;group['seconds'].append(row['seconds'])
+            if row['operation'] in slow:group['slowOperations'].append(row['operation'])
+        for group in by_discipline.values():
+            times=sorted(group.pop('seconds'));group['p50Seconds']=times[math.ceil(.5*len(times))-1];group['p95Seconds']=times[math.ceil(.95*len(times))-1];group['maxSeconds']=times[-1]
+    return {'schema':'rhmath-catalog-audit/1','passed':passed,'failed':len(rows)-passed,'total':len(rows),'catalogTotal':len(full_templates),'coverage':'full-catalog' if discipline is None and engine is None else 'selected-operations','selection':{'discipline':discipline,'engine':engine},'byDiscipline':by_discipline,'rows':rows,'workers':workers,'performance':performance,'wallSeconds':round(time.monotonic()-wall,3),'environment':environment(root,full_templates),'scope':'default-job execution and finite/schema checks, not numerical accuracy for all inputs; elapsed wall time excludes environment snapshot; per-job time includes concurrent resource contention'}

@@ -253,7 +253,7 @@ def serve(port, workspace_path=None, literature_enabled=False,warm=False):
                 if self.path=='/api/replay':
                     require(isinstance(data,dict) and set(data)=={'record','atol','rtol'},'invalid replay request'); result=replay_project(data['record'],data['atol'],data['rtol'],warm=warm)
                 elif self.path=='/api/doctor':
-                    require(isinstance(data,dict) and set(data)=={'imports','gpu'},'invalid health request'); result=load('rhmath-doctor').inspect(ROOT,catalog()['templates'],data['imports'],data['gpu'])
+                    require(isinstance(data,dict) and set(data)=={'imports','gpu'},'invalid health request'); c=catalog();result=load('rhmath-doctor').inspect(ROOT,c['templates'],data['imports'],data['gpu'],disciplines=c['disciplines'])
                 elif self.path=='/api/plan': result=plan_project(data,warm=warm)
                 elif self.path=='/api/literature': result=literature_query(data)
                 elif self.path=='/api/sweep': result=load('rhmath-batch').parameter_sweep(data,catalog()['templates'],load('rhmath-workspace').validate_project)
@@ -285,7 +285,7 @@ if __name__=='__main__':
         elif sys.argv[1:2]==['--doctor']:
             import argparse
             parser=argparse.ArgumentParser(); parser.add_argument('--doctor',action='store_true'); parser.add_argument('--imports',action='store_true'); parser.add_argument('--gpu',action='store_true')
-            args=parser.parse_args(); report=load('rhmath-doctor').inspect(ROOT,catalog()['templates'],args.imports,args.gpu); print(encode(report)); sys.exit(1 if report['unavailableOperations'] else 0)
+            args=parser.parse_args(); c=catalog();report=load('rhmath-doctor').inspect(ROOT,c['templates'],args.imports,args.gpu,disciplines=c['disciplines']); print(encode(report)); sys.exit(1 if report['unavailableOperations'] else 0)
         elif sys.argv[1:] in (['--plan'],['--plan','--warm']):
             raw=sys.stdin.buffer.read(MAX_INPUT+1); require(len(raw)<=MAX_INPUT,'plan input exceeds budget'); report=plan_project(json.loads(raw),warm='--warm' in sys.argv[1:]); print(encode(report)); sys.exit(0 if report['status']=='ready-for-execution' else 1)
         elif sys.argv[1:]==['--sweep']:
@@ -315,9 +315,9 @@ if __name__=='__main__':
             sys.exit(0 if ok else 1)
         elif sys.argv[1:2]==['--audit-catalog']:
             import argparse
-            parser=argparse.ArgumentParser(); parser.add_argument('--audit-catalog',action='store_true'); parser.add_argument('--workers',type=int,choices=range(1,5),default=1); parser.add_argument('--max-job-seconds',type=float,default=None)
-            args=parser.parse_args(); report=load('rhmath-audit').audit(catalog()['templates'],execute_one,ROOT,load('rhmath-workflow').environment,workers=args.workers,max_job_seconds=args.max_job_seconds); print(encode(report)); sys.exit(0 if report['failed']==0 and report['performance']['passed'] is not False else 1)
+            parser=argparse.ArgumentParser(); parser.add_argument('--audit-catalog',action='store_true'); parser.add_argument('--workers',type=int,choices=range(1,5),default=1); parser.add_argument('--max-job-seconds',type=float,default=None); parser.add_argument('--discipline'); parser.add_argument('--engine')
+            args=parser.parse_args(); c=catalog();report=load('rhmath-audit').audit(c['templates'],execute_one,ROOT,load('rhmath-workflow').environment,workers=args.workers,max_job_seconds=args.max_job_seconds,disciplines=c['disciplines'],discipline=args.discipline,engine=args.engine); print(encode(report)); sys.exit(0 if report['failed']==0 and report['performance']['passed'] is not False else 1)
         else:
-            require(sys.argv[1:] in ([],['--one'],['--warm']),'usage: rhmath-lab.py [--serve PORT [--workspace PATH] [--literature] [--warm] | --audit-catalog [--workers 1–4] | --doctor [--imports] [--gpu] | --plan [--warm] | --sweep | --batch [--workers 1–4] [--resume FILE --output NEW_FILE] [--warm] | --replay [--warm] | --warm]'); raw=sys.stdin.buffer.read(MAX_INPUT+1); require(len(raw)<=MAX_INPUT,'input exceeds budget'); obj=json.loads(raw); print(encode(one(obj) if sys.argv[1:]==['--one'] else project(obj,warm='--warm' in sys.argv[1:])))
+            require(sys.argv[1:] in ([],['--one'],['--warm']),'usage: rhmath-lab.py [--serve PORT [--workspace PATH] [--literature] [--warm] | --audit-catalog [--workers 1–4] [--discipline NAME] [--engine NAME] | --doctor [--imports] [--gpu] | --plan [--warm] | --sweep | --batch [--workers 1–4] [--resume FILE --output NEW_FILE] [--warm] | --replay [--warm] | --warm]'); raw=sys.stdin.buffer.read(MAX_INPUT+1); require(len(raw)<=MAX_INPUT,'input exceeds budget'); obj=json.loads(raw); print(encode(one(obj) if sys.argv[1:]==['--one'] else project(obj,warm='--warm' in sys.argv[1:])))
     except Exception as e:
         print(encode({'status':'failed','error':str(e)[:300]})); sys.exit(1)

@@ -20,7 +20,7 @@ def probe(module,gpu=False):
     except subprocess.TimeoutExpired:return {'imported':False,'error':'import probe timed out'}
     except Exception as e:return {'imported':False,'error':str(e)[:300]}
 
-def inspect(root,templates,check_imports=False,gpu=False):
+def inspect(root,templates,check_imports=False,gpu=False,disciplines=None):
     if type(check_imports) is not bool or type(gpu) is not bool:raise ValueError('invalid probe options')
     pins={}
     for line in (root/'rhmath-external-requirements.txt').read_text(encoding='utf-8').splitlines():
@@ -44,5 +44,16 @@ def inspect(root,templates,check_imports=False,gpu=False):
             futures=[pool.submit(probe,MODULES[r['engine']],gpu and r['engine']=='torch') for r in targets]
             for r,f in zip(targets,futures):r['probe']=f.result()
     missing={r['engine'] for r in rows if r['state']=='missing' or r.get('probe',{}).get('imported') is False}
-    unavailable=sum(1 for item in templates if item['job']['engine'] in missing or item['job'].get('operation')=='rasterio_polygon_mask' and 'shapely' in missing)
-    return {'schema':'rhmath-engine-health/1','python':platform.python_version(),'platform':platform.system(),'architecture':platform.machine(),'logicalCpus':os.cpu_count(),'operations':len(templates),'unavailableOperations':unavailable,'engines':rows,'scope':'installed distribution metadata and optional isolated import probes; not scientific execution, binary compatibility for every routine or GPU performance assurance'}
+    unavailable=0;by_discipline={};blocked=[]
+    for item in templates:
+        job=item['job'];op=job.get('operation');deps={job['engine'],'numpy'}
+        if op=='rasterio_polygon_mask':deps.add('shapely')
+        absent=sorted(deps&missing)
+        if absent:
+            unavailable+=1;blocked.append({'operation':op,'engine':job['engine'],'unavailableDependencies':absent})
+        if disciplines is not None:
+            name=disciplines.get(op)
+            if not isinstance(name,str) or not name:raise ValueError('missing discipline for registered operation')
+            group=by_discipline.setdefault(name,{'operations':0,'unavailableOperations':0})
+            group['operations']+=1;group['unavailableOperations']+=bool(absent)
+    return {'schema':'rhmath-engine-health/1','python':platform.python_version(),'platform':platform.system(),'architecture':platform.machine(),'logicalCpus':os.cpu_count(),'operations':len(templates),'unavailableOperations':unavailable,'blockedOperations':blocked,'byDiscipline':by_discipline,'engines':rows,'scope':'installed distribution metadata and optional isolated import probes; not scientific execution, binary compatibility for every routine or GPU performance assurance'}

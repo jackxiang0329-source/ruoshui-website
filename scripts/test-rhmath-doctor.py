@@ -23,6 +23,17 @@ class TestDoctor(unittest.TestCase):
                 r=m.inspect(root,templates)
                 self.assertEqual(r['unavailableOperations'],1)
                 self.assertEqual(next(x for x in r['engines'] if x['engine']=='shapely')['state'],'missing')
+    def test_numpy_shared_dependency(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=pathlib.Path(d);(root/'rhmath-external-requirements.txt').write_text('numpy==2.3.5\nscipy==1.17.0\n')
+            templates=[{'job':{'engine':'numpy','operation':'a'}},{'job':{'engine':'scipy','operation':'b'}}]
+            def version(name):
+                if name=='numpy':raise m.metadata.PackageNotFoundError(name)
+                return '1.17.0'
+            with patch.object(m.metadata,'version',side_effect=version):
+                r=m.inspect(root,templates,disciplines={'a':'physics','b':'biology'})
+            self.assertEqual(r['unavailableOperations'],2);self.assertEqual(r['byDiscipline']['biology']['unavailableOperations'],1)
+            self.assertEqual(r['blockedOperations'][1]['unavailableDependencies'],['numpy'])
     def test_real_probe(self):
         self.assertTrue(m.probe('json')['imported']);self.assertFalse(m.probe('rhmath_missing_module_fixture')['imported'])
 if __name__=='__main__':unittest.main()

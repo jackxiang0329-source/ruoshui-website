@@ -30,4 +30,16 @@ class Tests(unittest.TestCase):
   self.assertEqual(r['passed'],3);self.assertEqual(r['performance']['slowOperations'],['b','c']);self.assertEqual(r['performance']['p95Seconds'],5);self.assertFalse(r['performance']['passed'])
   for v in [0,-1,float('nan'),True]:
    with self.assertRaises(ValueError):m.audit([item('a')],result,None,lambda *_:{},max_job_seconds=v)
+ def test_discipline_selection(self):
+  templates=[item('a'),item('b'),item('c')];templates[2]['job']['engine']='other';disc={'a':'physics','b':'physics','c':'biology'};calls=[]
+  def run(j):
+   calls.append(j['operation'])
+   if j['operation']=='b':raise ValueError('fixture failure')
+   return result(j)
+  r=m.audit(templates,run,None,lambda _,t:{'count':len(t)},disciplines=disc,discipline='physics')
+  self.assertEqual(calls,['a','b']);self.assertEqual(r['coverage'],'selected-operations');self.assertEqual(r['catalogTotal'],3);self.assertEqual(r['environment']['count'],3);self.assertEqual(r['byDiscipline']['physics']['failed'],1);self.assertEqual(r['byDiscipline']['physics']['passed'],1)
+  full=m.audit(templates,result,None,lambda *_:{},disciplines=disc);self.assertEqual(full['coverage'],'full-catalog');self.assertEqual(full['total'],3);self.assertEqual(len(full['byDiscipline']),2)
+  for kwargs in ({'discipline':'unknown'},{'engine':'unknown'},{'discipline':'physics','engine':'other'}):
+   with self.assertRaises(ValueError):m.audit(templates,result,None,lambda *_:{},disciplines=disc,**kwargs)
+  with self.assertRaises(ValueError):m.audit(templates,result,None,lambda *_:{},disciplines={'a':'physics'})
 if __name__=='__main__':unittest.main()
