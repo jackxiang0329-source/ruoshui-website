@@ -176,12 +176,27 @@ if __name__=='__main__':
         elif sys.argv[1:2]==['--batch']:
             import argparse
             parser=argparse.ArgumentParser(); parser.add_argument('--batch',action='store_true'); parser.add_argument('--workers',type=int,choices=range(1,5),default=1)
+            parser.add_argument('--resume',type=Path); parser.add_argument('--output',type=Path)
             batch_args=parser.parse_args()
+            require(batch_args.resume is None or batch_args.output is not None,'resume requires a new --output file')
             raw=sys.stdin.buffer.read(4_000_001); require(len(raw)<=4_000_000,'batch input exceeds budget'); obj=json.loads(raw)
-            ok=load('rhmath-batch').run_batch(obj,project,lambda row:print(encode(row),flush=True),workers=batch_args.workers); sys.exit(0 if ok else 1)
+            batch=load('rhmath-batch'); prior=None; verify=None
+            if batch_args.resume is not None:
+                prior=batch.read_checkpoint(batch_args.resume)
+                workflow=load('rhmath-workflow'); workspace=load('rhmath-workspace')
+                expected=encode(workflow.environment(ROOT,catalog()['templates']))
+                def verify(record):
+                    require(record.get('environmentJson')==expected and record.get('environmentSha256')==digest(expected),'checkpoint environment differs; run a fresh batch')
+                    return workspace.verify_result(record,workflow.resolve)
+            def run_to(stream):
+                return batch.run_batch(obj,project,lambda row:print(encode(row),file=stream,flush=True),workers=batch_args.workers,prior=prior,verify=verify)
+            if batch_args.output is None: ok=run_to(sys.stdout)
+            else:
+                with batch_args.output.open('x',encoding='utf-8') as f: ok=run_to(f)
+            sys.exit(0 if ok else 1)
         elif sys.argv[1:]==['--audit-catalog']:
             report=load('rhmath-audit').audit(catalog()['templates'],execute_one,ROOT,load('rhmath-workflow').environment); print(encode(report)); sys.exit(0 if report['failed']==0 else 1)
         else:
-            require(sys.argv[1:] in ([],['--one']),'usage: rhmath-lab.py [--serve PORT [--workspace PATH] [--literature] | --audit-catalog | --batch [--workers 1–4] | --replay]'); raw=sys.stdin.buffer.read(MAX_INPUT+1); require(len(raw)<=MAX_INPUT,'input exceeds budget'); obj=json.loads(raw); print(encode(one(obj) if sys.argv[1:]==['--one'] else project(obj)))
+            require(sys.argv[1:] in ([],['--one']),'usage: rhmath-lab.py [--serve PORT [--workspace PATH] [--literature] | --audit-catalog | --batch [--workers 1–4] [--resume FILE --output NEW_FILE] | --replay]'); raw=sys.stdin.buffer.read(MAX_INPUT+1); require(len(raw)<=MAX_INPUT,'input exceeds budget'); obj=json.loads(raw); print(encode(one(obj) if sys.argv[1:]==['--one'] else project(obj)))
     except Exception as e:
         print(encode({'status':'failed','error':str(e)[:300]})); sys.exit(1)
