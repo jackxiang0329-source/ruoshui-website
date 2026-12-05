@@ -7,6 +7,9 @@ on:
       - 'scripts/rhmath-external-*'
       - 'scripts/test-rhmath-external.py'
       - 'scripts/rhmath-professional.py'
+      - 'scripts/rhmath-domains.py'
+      - 'scripts/rhmath-lab-catalog.json'
+      - 'scripts/test-rhmath-domains.py'
       - 'scripts/rhmath-lab.py'
       - 'scripts/test-rhmath-lab.py'
       - 'cloudflare-rh/src/latex-research-external.js'
@@ -28,3 +31,4 @@ jobs:
       - run: python -m pip install torch==2.10.0 --index-url https://download.pytorch.org/whl/cpu
       - run: python scripts/test-rhmath-external.py
       - run: python scripts/test-rhmath-lab.py
+      - run: python scripts/test-rhmath-domains.py

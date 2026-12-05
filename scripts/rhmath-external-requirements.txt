@@ -6,3 +6,6 @@ rdkit==2025.9.4
 biopython==1.86
 scikit-image==0.26.0
 sympy==1.14.0
+pandas==2.2.3
+pyproj==3.7.2
+networkx==3.6.1

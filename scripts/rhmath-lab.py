@@ -40,6 +40,11 @@ def one(job):
     import importlib.metadata as meta
     extra=load('rhmath-professional')
     op=job.get('operation')
+    domains=load('rhmath-domains')
+    if op in domains.OPS:
+        engine,fields=domains.OPS[op]; require(job.get('engine')==engine and set(job['parameters'])==fields,'engine mismatch')
+        r=domains.run(op,job['parameters'])
+        return {'schema':'rhmath-external-result/1','status':'completed','engine':engine,'engineVersion':meta.version(engine),'operation':op,'pythonVersion':sys.version.split()[0],'result':r}
     if op in extra.EXTRA:
         engine,fields=extra.EXTRA[op]; require(job.get('engine')==engine and set(job['parameters'])==fields,'engine mismatch')
         r=extra.run_extra(op,job['parameters'])

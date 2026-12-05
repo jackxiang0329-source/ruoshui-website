@@ -1,8 +1,8 @@
-# RHMath 综合科研工作台 · research-2.1.0
+# RHMath 综合科研工作台 · research-2.2.0
 
 本模块为浏览器本机 Worker 执行的科研计算工具集。它与专业数学计算引擎并列，不以 Office 文档作为核心交付。科研输入默认在本机处理，不要求模型 API；本地计算不意味着结论自动正确，也不代表已覆盖所有学科的专业软件。
 
-- 当前科研工具目录：**90 项本地科研计算入口 + 1 项外部任务入口（18 种外部科研算法）**
+- 当前科研工具目录：**90 项本地科研计算入口 + 1 项外部任务入口（29 种外部科研算法）**
 - 数学计算入口：沿用既有 RHMath 专业数学引擎
 - 数据导入：CSV / TSV，单文件最多 1 MB；表头唯一，最多 10,000 行、64 列
 - 结果输出：摘要、完整 JSON、适用范围、可用科研图表与 SVG 导出
@@ -225,3 +225,19 @@ python scripts/test-rhmath-external.py
 在线科研工作台新增“专业科研实验室：执行与导入结果”面板。导入本机 lab 导出的项目结果后逐条计算 jobJson/resultJson 的 SHA-256，检查登记任务与输出引擎/操作匹配，展示每项完整结果、版本与失败步骤。导入不会覆盖当前本地分析任务，也不把指纹核验当作重新计算或签名验证。
 
 PyTorch 在 CPU 环境单独安装：`python -m pip install torch==2.10.0 --index-url https://download.pytorch.org/whl/cpu`（按操作系统选择可用安装方式）。其余依赖使用 requirements 文件。
+
+## 2.2.0 专业领域扩展
+
+- 二维三角网格稀疏有限元（`scipy_triangular_fem`）
+- 一维量子势阱本征态（`scipy_quantum_well`）
+- Lennard–Jones 粒子动力学（`scipy_lj_dynamics`）
+- 短时傅里叶变换时频分析（`scipy_spectrogram`）
+- XRD 峰识别与半突出度峰宽（`scipy_xrd_peaks`）
+- RNA 计数负二项 GLM 与 FDR（`statsmodels_rna_nb`）
+- 分组隔离岭回归交叉验证（`sklearn_group_regression`）
+- GIS WGS84 / UTM 坐标转换（`pyproj_coordinates`）
+- 复杂网络连通分量及中心性（`networkx_graph`）
+- 亚像素平移图像配准（`skimage_registration`）
+- CSV 分组数据清洗与统计汇总（`pandas_group_summary`）
+
+三角有限元要求给定合法网格及固定边界；量子势阱为一维无量纲模型，LJ为简化粒子模型，不是完整量子化学或分子力场。RNA NB采用用户给定离散参数；图像配准为周期平移；坐标转换限登记CRS并关闭网络。结果均含适用范围。新增Pandas、PROJ、NetworkX。
