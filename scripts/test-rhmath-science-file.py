@@ -33,7 +33,7 @@ class ScientificFileTests(unittest.TestCase):
             for path,sel in [(h,'/g/x'),(nc4,'/g/x'),(nc,'x'),(npy,'array')]:
                 with self.subTest(path=path):
                     with self.assertRaises(ValueError):m.convert(path,sel)
-                    r=m.convert(path,sel,ranges);self.assertEqual(r['data'],expected);self.assertEqual(r['sourceShape'],[400,300]);self.assertEqual(r['selection'],ranges);self.assertEqual(r['shape'],[5,3])
+                    r=m.convert(path,sel,ranges);self.assertEqual(r['data'],expected);self.assertEqual(r['sourceShape'],[400,300]);self.assertEqual(r['ranges'],ranges);self.assertEqual(r['schema'],'rhmath-scientific-window/1');self.assertEqual(r['shape'],[5,3])
                     for invalid in ([[0,400,1],[0,300,1]],[[0,10,0],[0,2,1]],[[0,401,1],[0,2,1]],[[True,10,1],[0,2,1]],[[0,10,1]]):
                         with self.assertRaises(ValueError):m.convert(path,sel,invalid)
             for path,sel in [(h,'/g'),(nc4,'/g'),(nc,'/'),(npy,'/')]:

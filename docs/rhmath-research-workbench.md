@@ -522,3 +522,5 @@ Node万顶点、20000输入面（2000抽样面）投影及深度排序，预热5
 ## 专业科研数据清单与切片交换
 
 可信本机离线转换工具增加 `--inspect` 元数据清单和 `--slice` 显式多维切片。可查看 HDF5/NetCDF4 单组中的数据集及链接类型、经典 NetCDF 变量、MAT v5 变量、TIFF 页、NPY 数组形状和类型（最多128项）；不遍历外部/软链接。HDF5、NetCDF4 原始 HDF5 数据集、经典 NetCDF 和 NPY 支持逐维 `[start,stop,step]` 正步长半开切片，先计算输出元素预算，再读取选定区域。切片文件最多64 MB、输出最多65536元素、1–3维；原完整转换保持16 MB限制，MAT/TIFF仍只支持完整有界变量/页。新增 NPY 禁止 pickle、对象及非有限数值；HDF5限制解压块大小。源文件用分块 SHA-256 校验，输出记录原形状与切片，`--array-only` 仍可交给现有科研实验室。例：`python scripts/rhmath-science-file.py sample.h5 /group/data --slice '[[0,100,2],[0,100,1]]' --array-only`。检查：`python scripts/rhmath-science-file.py sample.h5 /group --inspect`。仅限可信本机数据；不开放HTTP路径读取，不自动解释单位、坐标、压缩格式安全性、缺失标记或 NetCDF4 CF 语义。
+
+统一切片实现：上述 `--slice` 转调既有 `rhmath-array-slice.py`，沿用其HDF5过滤器白名单、单块16 MB和解码工作量128 MB限制，并输出原有 `rhmath-scientific-window/1` 记录（`sourceShape`/`ranges`）。浏览器显示原形状和切片范围，无需丢弃溯源元数据后再导入。独立窗口CLI保留原2 GB文件与1–5维范围并增加NPY及NetCDF4原始存储，浏览器只接收1–3维；1 MB浏览器导入预算保持不变。

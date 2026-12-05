@@ -81,8 +81,9 @@ def hdf_numeric(obj):
     import h5py
     need(isinstance(obj,h5py.Dataset) and not obj.is_virtual and not obj.external,'only internal physical datasets')
     need(obj.dtype.kind in 'iuf' and obj.compression in (None,'gzip','lzf') and obj.scaleoffset is None,'unsupported data type/filter')
+    plist=obj.id.get_create_plist();need(all(plist.get_filter(i)[0] in (1,2,3,32000) for i in range(plist.get_nfilters())),'unsupported HDF5 filter')
     if obj.chunks:
-        need(int(np.prod(obj.chunks,dtype=object))*obj.dtype.itemsize<=MAX_SLICED_FILE,'decompressed chunk exceeds budget')
+        need(int(np.prod(obj.chunks,dtype=object))*obj.dtype.itemsize<=16_000_000,'decompressed chunk exceeds budget')
 
 
 def hdf_format(path):
@@ -95,6 +96,7 @@ def hdf_format(path):
 
 def describe(path, selector='/'):
     """Bounded metadata inventory; no dataset payload decoding."""
+    need(isinstance(selector,str) and 0<len(selector)<=300,'invalid selector')
     path=checked_file(path,MAX_SLICED_FILE); before=fingerprint(path);suffix=path.suffix.lower();items=[];truncated=False
     def add(name,kind,shape=None,dtype=None):
         items.append({'name':name,'kind':kind,'shape':list(shape) if shape is not None else None,'dtype':str(dtype) if dtype is not None else None})
@@ -148,6 +150,11 @@ def describe(path, selector='/'):
 def convert(path, selector, ranges=None):
     path=checked_file(path,MAX_SLICED_FILE if ranges is not None else MAX_FILE)
     need(isinstance(selector,str) and 0 < len(selector) <= 300, 'explicit dataset/variable/page selector required')
+    if ranges is not None:
+        need(isinstance(ranges,list) and 1<=len(ranges)<=3,'browser-compatible slice rank must be 1–3')
+        import importlib.util
+        spec=importlib.util.spec_from_file_location('rhmath_array_slice',Path(__file__).with_name('rhmath-array-slice.py'));module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
+        return module.convert(path,selector,ranges)
     suffix = path.suffix.lower()
     before=fingerprint(path)
     if hdf_format(path):
@@ -192,7 +199,6 @@ def convert(path, selector, ranges=None):
         raise ValueError('unsupported file extension')
     need(fingerprint(path)==before,'source file changed during conversion')
     result={'schema':'rhmath-scientific-array/1','format':fmt,'selector':selector,'shape':shape,'dtype':dtype,'sourceSha256':before,'data':data,'scope':'trusted local source, raw numeric values only; verify units, axes, missing values, scaling and metadata separately'}
-    if ranges is not None:result.update(sourceShape=source_shape,selection=ranges)
     return result
 
 

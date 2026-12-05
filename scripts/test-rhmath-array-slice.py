@@ -12,6 +12,17 @@ class Tests(unittest.TestCase):
    r=m.convert(p,'a',[[4,8,2],[5,9,2]]);self.assertEqual(r['sourceShape'],[10000,10000]);self.assertEqual(r['data'],[[0,2],[8,10]]);self.assertEqual(r['sourceSha256'],hashlib.sha256(p.read_bytes()).hexdigest())
    for selector,ranges in [('alias',[[0,1,1],[0,1,1]]),('remote',[[0,1,1],[0,1,1]]),('a',[[0,10000,1],[0,10000,1]]),('a',[[0,1,0],[0,1,1]]),('a',[[0,1,1]])]:
     with self.subTest(selector=selector,ranges=ranges),self.assertRaises(ValueError):m.convert(p,selector,ranges)
+ def test_npy_and_hdf_netcdf(self):
+  with tempfile.TemporaryDirectory() as d:
+   root=pathlib.Path(d);x=np.arange(60,dtype=np.float32).reshape(3,4,5);npy=root/'a.npy';nc=root/'a.nc'
+   np.save(npy,x)
+   with h5py.File(nc,'w') as f:f.create_dataset('a',data=x,chunks=(1,4,5))
+   ranges=[[1,3,1],[0,4,2],[1,5,2]]
+   for p,s in [(npy,'array'),(nc,'a')]:
+    r=m.convert(p,s,ranges);self.assertEqual(r['data'],x[1:3,::2,1::2].tolist());self.assertEqual(r['ranges'],ranges)
+   with self.assertRaises(ValueError):m.convert(npy,'bad',ranges)
+   bad=root/'bad.npy';np.save(bad,np.array([object()],dtype=object))
+   with self.assertRaises(ValueError):m.convert(bad,'array',[[0,1,1]])
  def test_netcdf_window(self):
   with tempfile.TemporaryDirectory() as d:
    p=pathlib.Path(d)/'data.nc';x=np.arange(60,dtype=np.float32).reshape(3,4,5)

@@ -1,4 +1,4 @@
-"""Read an explicit bounded numeric window from a trusted local HDF5 or classic NetCDF file."""
+"""Read an explicit bounded numeric window from trusted local HDF5, NetCDF or NPY."""
 import argparse
 import hashlib
 import json
@@ -24,10 +24,17 @@ def window(shape,ranges):
         a,b,c=r;need(0<=a<b<=n and 1<=c<=n,'range outside axis');k=(b-a+c-1)//c;size*=k;need(size<=MAX_CELLS,'window exceeds element budget');dims.append(k);slices.append(slice(a,b,c))
     return tuple(slices),dims
 
+def hdf_format(path):
+    if path.suffix.lower() in ('.h5','.hdf5'):return True
+    if path.suffix.lower() in ('.nc','.cdf'):
+        import h5py
+        return h5py.is_hdf5(path)
+    return False
+
 def convert(path,selector,ranges):
     path=Path(path);need(path.is_file() and 0<path.stat().st_size<=MAX_FILE,'trusted local file required, max 2 GB');need(isinstance(selector,str) and 1<=len(selector)<=300,'explicit selector required')
     before=fingerprint(path);suffix=path.suffix.lower()
-    if suffix in ('.h5','.hdf5'):
+    if hdf_format(path):
         import h5py
         with h5py.File(path,'r') as f:
             obj=f;parts=selector.strip('/').split('/');need(all(x and x not in ('.','..') for x in parts),'invalid HDF5 path')
@@ -42,13 +49,17 @@ def convert(path,selector,ranges):
                 touched=1
                 for n,s,c,k in zip(shape,sl,obj.chunks,dims):touched*=min(k,(s.stop-1)//c-s.start//c+1)
                 need(touched*chunk<=128_000_000,'decoded chunk work exceeds budget')
-            data=np.array(obj[sl]);fmt='HDF5'
+            data=np.array(obj[sl]);fmt='HDF5' if suffix in ('.h5','.hdf5') else 'NetCDF4 HDF5 storage (raw unscaled values)'
     elif suffix in ('.nc','.cdf'):
         from scipy.io import netcdf_file
         with netcdf_file(path,'r',mmap=True,maskandscale=False) as f:
             need(selector in f.variables,'variable not found');v=f.variables[selector];shape=list(v.shape);sl,dims=window(shape,ranges);data=np.array(v[sl],copy=True);del v;dtype=data.dtype
         fmt='classic NetCDF (raw unscaled values)'
-    else:raise ValueError('only HDF5 and classic NetCDF windows supported')
+    elif suffix=='.npy':
+        need(selector=='array','NPY selector must be array');a=np.load(path,mmap_mode='r',allow_pickle=False);need(isinstance(a,np.ndarray) and a.dtype.kind in 'iuf','numeric NPY required')
+        shape=list(a.shape);sl,dims=window(shape,ranges);data=np.array(a[sl],copy=True);dtype=data.dtype;del a
+        fmt='NumPy NPY'
+    else:raise ValueError('only HDF5, NetCDF and NPY windows supported')
     need(list(data.shape)==dims and data.dtype.kind in 'iuf' and np.isfinite(data).all(),'finite real numeric window required')
     if data.dtype.kind in 'iu':need(all(abs(int(v))<=2**53-1 for v in data.flat),'integer not exactly representable in JSON')
     need(np.max(np.abs(data.astype(np.float64)))<=1e30,'magnitude outside bounds')

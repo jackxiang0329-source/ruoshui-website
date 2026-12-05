@@ -23,6 +23,6 @@ test('CIF 原始文本保留多行并限制预检预算',()=>{
 
 test('带源文件指纹的科研窗口直接导入',()=>{
  const v={schema:"rhmath-scientific-window/1",shape:[2,2],sourceShape:[10000,10000],ranges:[[4,8,2],[5,9,2]],data:[[0,2],[8,10]],selector:"a",sourceSha256:"a".repeat(64)},a=ctx.RHMathExchange;
- assert.equal(JSON.stringify(a.parseText("a.json",JSON.stringify(v)).options[0].value),JSON.stringify(v.data));
+ const parsed=a.parseText("a.json",JSON.stringify(v));assert.equal(JSON.stringify(parsed.options[0].value),JSON.stringify(v.data));assert.equal(JSON.stringify(parsed.detail.sourceShape),JSON.stringify(v.sourceShape));assert.equal(JSON.stringify(parsed.detail.ranges),JSON.stringify(v.ranges));
  for(const bad of [{...v,shape:[2,3]},{...v,ranges:[[4,8,0],[5,9,2]]},{...v,sourceSha256:"bad"}])assert.throws(()=>a.parseText("a.json",JSON.stringify(bad)));
 });
