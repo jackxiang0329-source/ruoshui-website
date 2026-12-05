@@ -1,0 +1,34 @@
+"""Dependency-free scientific registry and Python syntax gate; never imports engines."""
+import ast
+import json
+from pathlib import Path
+import re
+import sys
+
+REGISTRIES={'external-runner':'OPERATIONS','professional':'EXTRA','domains':'OPS','frontier':'OPS','advanced-science':'OPS','research-methods':'OPS','accelerated':'OPS','multiphysics':'OPS','specialist':'OPS','trajectory':'OPS'}
+
+def need(ok,msg):
+    if not ok:raise ValueError(msg)
+
+def registry(tree,name):
+    found=[n.value for n in tree.body if isinstance(n,ast.Assign) and any(isinstance(t,ast.Name) and t.id==name for t in n.targets)]
+    need(len(found)==1 and isinstance(found[0],ast.Dict),'expected one literal registry '+name)
+    node=found[0];keys=[ast.literal_eval(k) for k in node.keys];need(len(keys)==len(set(keys)),'duplicate registry key');return ast.literal_eval(node)
+
+def check(root):
+    scripts=root/'scripts';trees={}
+    for p in sorted(scripts.glob('*rhmath*.py')):trees[p.name]=ast.parse(p.read_text(encoding='utf-8'),filename=p.name)
+    registered={}
+    for module,name in REGISTRIES.items():
+        for op,spec in registry(trees['rhmath-'+module+'.py'],name).items():
+            need(op not in registered and isinstance(op,str) and isinstance(spec,tuple) and len(spec)==2 and isinstance(spec[0],str) and isinstance(spec[1],set) and all(isinstance(k,str) for k in spec[1]),'invalid or duplicate operation '+str(op));registered[op]=spec
+    local=json.loads((scripts/'rhmath-lab-catalog.json').read_text(encoding='utf-8'));web=(root/'cloudflare-rh/src/latex-research-external.js').read_text(encoding='utf-8');match=re.search(r'^export const EXTERNAL_ENGINE_PRESETS=(.*?);$',web,re.M);need(match is not None and json.loads(match.group(1))==local,'web and local catalogs differ')
+    seen=set()
+    for item in local:
+        need(set(item)=={'title','job'} and isinstance(item['title'],str) and item['title'].strip(),'invalid catalog entry');j=item['job'];need(set(j)=={'schema','engine','operation','parameters'} and j['schema']=='rhmath-external-job/1' and isinstance(j['parameters'],dict),'invalid catalog manifest');op=j['operation'];need(op in registered and op not in seen and (j['engine'],set(j['parameters']))==registered[op],'registration mismatch '+str(op));seen.add(op)
+    need(seen==set(registered),'missing catalog operation')
+    return {'schema':'rhmath-release-static/1','status':'passed','pythonFiles':len(trees),'operations':len(seen),'engines':len({v[0] for v in registered.values()}),'scope':'Python syntax and literal catalog correspondence only; not runtime, browser or scientific validation'}
+
+if __name__=='__main__':
+    try: print(json.dumps(check(Path(__file__).resolve().parent.parent),ensure_ascii=False))
+    except Exception as e: print(json.dumps({'status':'failed','error':str(e)[:500]},ensure_ascii=False));sys.exit(1)
