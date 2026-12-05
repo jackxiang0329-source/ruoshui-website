@@ -59,6 +59,8 @@ def check(root):
     dm=re.search(r'^export const EXTERNAL_RESEARCH_DISCIPLINES=(.*?);$',web,re.M)
     need(isinstance(disciplines,dict) and set(disciplines)==seen and all(isinstance(v,str) and 0<len(v)<=100 for v in disciplines.values()) and dm is not None and json.loads(dm.group(1))==disciplines,'discipline catalog mismatch')
     recipes=json.loads((scripts/'rhmath-scientific-recipes.json').read_text(encoding='utf-8'))
+    rm=re.search(r'^export const EXTERNAL_SCIENTIFIC_RECIPES=(.*?);$',web,re.M)
+    need(rm is not None and json.loads(rm.group(1))==recipes,'web and local recipes differ')
     steps=check_recipes(recipes,registered)
     return {'schema':'rhmath-release-static/1','status':'passed','pythonFiles':len(trees),'operations':len(seen),'engines':len({v[0] for v in registered.values()}),'disciplines':len(set(disciplines.values())),'recipes':len(recipes),'recipeSteps':steps,'scope':'Python syntax, literal catalog correspondence and recipe reference structure only; not runtime, browser or scientific validation'}
 
