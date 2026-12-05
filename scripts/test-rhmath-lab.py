@@ -42,6 +42,19 @@ class LabTests(unittest.TestCase):
         r=lab.project({'schema':'rhmath-external-job/1','engine':'scipy','operation':'scipy_poisson','parameters':{'size':3,'source':1}})
         self.assertEqual(r['completedSteps'],1)
         self.assertAlmostEqual(json.loads(r['steps'][0]['resultJson'])['result']['grid'][1][1],.0625)
+    def test_warm_project(self):
+        j=EXAMPLES[0]['job']; obj={'schema':'rhmath-scientific-project/1','jobs':[j,j]}
+        a=lab.project(obj); b=lab.project(obj,warm=True)
+        self.assertEqual(a['completedSteps'],2); self.assertEqual(b['completedSteps'],2)
+        self.assertEqual(a['projectSha256'],b['projectSha256'])
+        self.assertEqual([s['resultJson'] for s in a['steps']],[s['resultJson'] for s in b['steps']])
+        self.assertEqual(json.loads(a['environmentJson'])['executionMode'],'isolated-per-job')
+        self.assertEqual(json.loads(b['environmentJson'])['executionMode'],'project-warm-cpu')
+        self.assertNotEqual(a['environmentSha256'],b['environmentSha256'])
+        r=lab.project({'schema':'rhmath-scientific-project/1','jobs':[j,dict(j,operation='bad'),j]},warm=True)
+        self.assertEqual(r['completedSteps'],1);self.assertEqual(r['failedStep'],2)
+        bad=dict(j,parameters={**j['parameters'],'device':'cuda'})
+        r=lab.project(bad,warm=True);self.assertEqual(r['failedStep'],1);self.assertIn('CPU tasks only',r['steps'][0]['error'])
     def test_loopback_batch_and_health(self):
         import socket,time,urllib.request,urllib.error,re
         with socket.socket() as sock:
