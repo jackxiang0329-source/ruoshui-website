@@ -8,6 +8,9 @@ on:
       - 'scripts/test-rhmath-external.py'
       - 'scripts/rhmath-professional.py'
       - 'scripts/rhmath-domains.py'
+      - 'scripts/rhmath-frontier.py'
+      - 'scripts/rhmath-workflow.py'
+      - 'scripts/test-rhmath-frontier.py'
       - 'scripts/rhmath-lab-catalog.json'
       - 'scripts/test-rhmath-domains.py'
       - 'scripts/rhmath-lab.py'
@@ -32,3 +35,4 @@ jobs:
       - run: python scripts/test-rhmath-external.py
       - run: python scripts/test-rhmath-lab.py
       - run: python scripts/test-rhmath-domains.py
+      - run: python scripts/test-rhmath-frontier.py

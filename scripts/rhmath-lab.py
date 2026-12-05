@@ -41,6 +41,11 @@ def one(job):
     require(isinstance(job,dict) and set(job)=={'schema','engine','operation','parameters'} and job['schema']=='rhmath-external-job/1' and isinstance(job['engine'],str) and isinstance(job['operation'],str) and isinstance(job['parameters'],dict),'invalid job manifest')
     extra=load('rhmath-professional')
     op=job.get('operation')
+    frontier=load('rhmath-frontier')
+    if op in frontier.OPS:
+        engine,fields=frontier.OPS[op]; require(job.get('engine')==engine and set(job['parameters'])==fields,'engine mismatch')
+        r=frontier.run(op,job['parameters'])
+        return {'schema':'rhmath-external-result/1','status':'completed','engine':engine,'engineVersion':meta.version(engine),'operation':op,'pythonVersion':sys.version.split()[0],'result':r}
     domains=load('rhmath-domains')
     if op in domains.OPS:
         engine,fields=domains.OPS[op]; require(job.get('engine')==engine and set(job['parameters'])==fields,'engine mismatch')
@@ -57,15 +62,18 @@ def project(obj):
     if isinstance(obj,dict) and obj.get('schema')=='rhmath-research-record/1':
         job=obj.get('input',{}).get('job'); require(job==obj.get('result',{}).get('manifest'),'record manifest mismatch'); obj=job
     if isinstance(obj,dict) and obj.get('schema')=='rhmath-external-job/1': obj={'schema':'rhmath-scientific-project/1','jobs':[obj]}
-    require(isinstance(obj,dict) and set(obj)=={'schema','jobs'} and obj['schema']=='rhmath-scientific-project/1' and isinstance(obj['jobs'],list) and 1<=len(obj['jobs'])<=8,'project requires 1–8 jobs')
+    require(isinstance(obj,dict) and set(obj)=={'schema','jobs'} and obj['schema'] in ('rhmath-scientific-project/1','rhmath-scientific-project/2') and isinstance(obj['jobs'],list) and 1<=len(obj['jobs'])<=8,'project requires 1–8 jobs')
     project_text=encode(obj); require(len(project_text.encode())<=MAX_INPUT,'project exceeds input budget')
+    workflow=load('rhmath-workflow'); previous=[]
+    env_text=encode(workflow.environment(ROOT,catalog()['templates']))
     steps=[]; failed=None; total=0
     for i,job in enumerate(obj['jobs'],1):
         try:
-            bundle=execute_one(job); total+=len(encode(bundle).encode()); require(total<=2_800_000,'project output budget exceeded'); steps.append({'index':i,'status':'completed',**bundle})
+            resolved=workflow.resolve(job,previous) if obj['schema']==workflow.SCHEMA else job
+            bundle=execute_one(resolved); total+=len(encode(bundle).encode()); require(total<=2_800_000,'project output budget exceeded'); steps.append({'index':i,'status':'completed',**bundle}); previous.append(json.loads(bundle['resultJson']))
         except Exception as e:
             steps.append({'index':i,'status':'failed','error':str(e)[:300]}); failed=i; break
-    result={'schema':'rhmath-scientific-project-result/1','steps':steps,'failedStep':failed,'completedSteps':sum(s['status']=='completed' for s in steps),'projectJson':project_text,'projectSha256':digest(project_text)}
+    result={'schema':'rhmath-scientific-project-result/1','steps':steps,'failedStep':failed,'completedSteps':sum(s['status']=='completed' for s in steps),'projectJson':project_text,'projectSha256':digest(project_text),'environmentJson':env_text,'environmentSha256':digest(env_text)}
     require(len(encode(result).encode())<=5_000_000,'project result exceeds output budget')
     return result
 
