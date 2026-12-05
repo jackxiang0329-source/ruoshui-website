@@ -37,6 +37,20 @@ class MethodTests(unittest.TestCase):
   for op,key,value in [('numpy_orbit_state','mu',0),('scipy_monoprotic_acid','ka',0),('scipy_transfer_response','omega',[1,1]),('scipy_rarefaction','sizes',[7]),('scipy_diagnostic_accuracy','tp',-1),('numpy_williamson_hall','fwhm',[0,1,1,1])]:
    with self.subTest(op=op):
     with self.assertRaises(ValueError):m.run(op,dict(D[op],**{key:value}))
+ def test_integrated_domains(self):
+  names=['scipy_modal_analysis','scipy_empirical_variogram','numpy_genome_coverage','numpy_bayesian_linear','scipy_reaction_equilibrium','numpy_rmst','numpy_permutation_mean','scipy_signal_coherence']
+  r={name:m.run(name,D[name]) for name in names};json.dumps(r,allow_nan=False)
+  a=r['scipy_modal_analysis']; self.assertTrue(np.allclose(a['eigenvalues'],[4,9]));self.assertLess(a['relativeResidual'],1e-12)
+  a=r['scipy_empirical_variogram']; self.assertEqual([v['pairs'] for v in a['bins']],[3,2,1]);self.assertTrue(np.allclose([v['semivariance'] for v in a['bins']],[.5,2,4.5]))
+  a=r['numpy_genome_coverage']; self.assertEqual(a['coveredBases'],9);self.assertAlmostEqual(a['meanDepth'],1.1);self.assertEqual(a['maxDepth'],2)
+  a=r['numpy_bayesian_linear']; X=np.array(D['numpy_bayesian_linear']['features']); y=np.array([1,3,5]); V=np.linalg.inv(X.T@X+.01*np.eye(2));self.assertTrue(np.allclose(a['posteriorMean'],V@X.T@y));self.assertTrue(np.allclose(a['posteriorCovariance'],V))
+  a=r['scipy_reaction_equilibrium'];self.assertAlmostEqual(a['extent'],.5);self.assertTrue(np.allclose(a['equilibriumMoles'],[.5,.5,.5]));self.assertLess(abs(a['logMassActionResidual']),1e-9)
+  a=r['numpy_rmst'];self.assertAlmostEqual(a['restrictedMeanSurvival'],2.25);self.assertAlmostEqual(a['survivalAtTau'],.5)
+  a=r['numpy_permutation_mean'];self.assertAlmostEqual(a['difference'],-3);self.assertTrue(.05<a['pValue']<.15);self.assertEqual(a,m.run('numpy_permutation_mean',D['numpy_permutation_mean']))
+  a=r['scipy_signal_coherence'];self.assertTrue(np.allclose(a['coherence'],1));self.assertEqual(a['frequencies'][-1],32)
+  for op,key,value in [('scipy_modal_analysis','mass',[[1,0],[0,-1]]),('scipy_empirical_variogram','coordinates',[[0,0],[0,0],[2,0],[3,0]]),('numpy_genome_coverage','intervals',[[0,11]]),('numpy_bayesian_linear','noiseSD',0),('scipy_reaction_equilibrium','stoichiometry',[1,1,1]),('numpy_rmst','tau',5),('numpy_permutation_mean','resamples',0),('scipy_signal_coherence','sampleRate',0)]:
+   with self.subTest(op=op):
+    with self.assertRaises(ValueError):m.run(op,dict(D[op],**{key:value}))
  def test_invalid(self):
   for op,p in D.items():
    with self.subTest(op=op):
