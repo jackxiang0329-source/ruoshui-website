@@ -16,3 +16,10 @@ test('三维网格预览限额与完整OBJ导出',()=>{
  const h=a.build({kind:"mesh",data:{...v,triangles:Array.from({length:20000},()=>[0,1,2])}});assert.ok(h.summary.previewTriangles<=1500);assert.equal(h.obj.split("\n").filter(l=>l.startsWith("f ")).length,20000);
  for(const bad of [{...v,triangles:[[0,1,4]]},{...v,vertices:[[0,0,Infinity],[1,0,0],[0,1,0]]}])assert.throws(()=>a.build({kind:"mesh",data:bad}));
 });
+
+test('大型热图使用有限颜色路径并保留原始CSV',()=>{
+ const data=Array.from({length:128},(_,i)=>Array.from({length:128},(_,j)=>(i*128+j)/100));
+ const r=ctx.RHMathFigures.build({kind:"heatmap",data});
+ assert.equal(r.summary.previewColorLevels,64);assert.ok((r.svg.match(/<path /g)||[]).length<=64);
+ assert.equal(r.csv.trim().split("\n").length,128);assert.equal(r.csv.trim().split("\n").at(-1).split(",").at(-1),String(data[127][127]));
+});
