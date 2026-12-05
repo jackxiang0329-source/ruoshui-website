@@ -39,6 +39,14 @@ class BundleTests(unittest.TestCase):
                 self.assertEqual(m.run(out),0)
                 self.assertEqual(call.call_args.args[0][-3:],['--batch','--workers','4'])
             with self.assertRaises(FileExistsError):m.run(out)
+    def test_cpu_only_bundle(self):
+        j={'schema':'rhmath-external-job/1','engine':'torch','operation':'test','parameters':{'device':'cuda'}}
+        p={'schema':'rhmath-scientific-project/1','jobs':[j]}
+        batch={'schema':'rhmath-scientific-batch/1','projects':[{'id':'A','project':p}]}
+        with self.assertRaisesRegex(ValueError,'CPU-only'):
+            m.validate(batch,[{'job':j}],lambda p:None)
+        j['parameters']['device']='cpu'
+        self.assertEqual(m.validate(batch,[{'job':j}],lambda p:None),(['numpy','torch'],1))
     def test_rejections(self):
         j={'schema':'rhmath-external-job/1','engine':'scipy','operation':'test','parameters':{'a':1}}
         p={'schema':'rhmath-scientific-project/1','jobs':[j]}
