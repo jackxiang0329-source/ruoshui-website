@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: ['rhmath/**']
-    paths: ['scripts/rhmath-*.py','scripts/test-rhmath-*.py','scripts/rhmath-lab-catalog.json','scripts/rhmath-external-requirements.txt','.github/workflows/rhmath-external.yml']
+    paths: ['scripts/rhmath-*.py','scripts/test-rhmath-*.py','scripts/rhmath-experiments.js','scripts/test-rhmath-experiments.mjs','scripts/rhmath-lab-catalog.json','scripts/rhmath-external-requirements.txt','.github/workflows/rhmath-external.yml']
   pull_request:
     branches: [main]
     paths:
@@ -16,6 +16,8 @@ on:
       - 'scripts/rhmath-workspace.py'
       - 'scripts/rhmath-advanced-science.py'
       - 'scripts/rhmath-research-methods.py'
+      - 'scripts/rhmath-experiments.js'
+      - 'scripts/test-rhmath-experiments.mjs'
       - 'scripts/test-rhmath-research-methods.py'
       - 'scripts/test-rhmath-advanced-science.py'
       - 'scripts/rhmath-audit.py'
@@ -49,4 +51,8 @@ jobs:
       - run: python scripts/test-rhmath-workspace.py
       - run: python scripts/test-rhmath-advanced-science.py
       - run: python scripts/test-rhmath-research-methods.py
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test scripts/test-rhmath-experiments.mjs
       - run: python scripts/rhmath-lab.py --audit-catalog
