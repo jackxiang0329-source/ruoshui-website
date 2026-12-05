@@ -55,6 +55,7 @@ on:
       - 'scripts/test-rhmath-research-methods.py'
       - 'scripts/test-rhmath-advanced-science.py'
       - 'scripts/rhmath-audit.py'
+      - 'scripts/test-rhmath-audit.py'
       - 'scripts/test-rhmath-workspace.py'
       - 'scripts/test-rhmath-frontier.py'
       - 'scripts/rhmath-lab-catalog.json'
@@ -98,7 +99,7 @@ jobs:
         run: |
           mkdir -p rhmath-test-logs
           failed=0
-          for suite in external lab domains frontier workspace advanced-science research-methods accelerated multiphysics specialist trajectory array-slice science-file batch batch-http doctor replay literature hpc; do
+          for suite in external lab domains frontier workspace advanced-science research-methods accelerated multiphysics specialist trajectory array-slice audit science-file batch batch-http doctor replay literature hpc; do
             if python "scripts/test-rhmath-${suite}.py" > "rhmath-test-logs/${suite}.txt" 2>&1; then
               printf 'PASS %s\n' "$suite"
             else
@@ -124,7 +125,7 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          python scripts/rhmath-lab.py --audit-catalog | tee rhmath-catalog-audit.json
+          python scripts/rhmath-lab.py --audit-catalog --workers 2 | tee rhmath-catalog-audit.json
       - name: Measure cross-disciplinary kernel workloads
         if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
         env:
