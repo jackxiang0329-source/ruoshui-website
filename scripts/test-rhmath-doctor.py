@@ -12,6 +12,17 @@ class TestDoctor(unittest.TestCase):
             with patch.object(m.metadata,'version',side_effect=version),patch.object(m,'probe',return_value={'imported':False}) as probe:
                 r=m.inspect(root,templates);rows={x['engine']:x for x in r['engines']};self.assertEqual(rows['numpy']['state'],'version-differs');self.assertEqual(rows['torch']['state'],'installed');self.assertEqual(rows['scipy']['state'],'missing');self.assertEqual(r['unavailableOperations'],1);probe.assert_not_called()
                 r=m.inspect(root,templates,True,True);self.assertEqual(r['unavailableOperations'],4);self.assertIn((('torch',True),),[(c.args,) for c in probe.call_args_list])
+    def test_secondary_dependency(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=pathlib.Path(d);(root/'rhmath-external-requirements.txt').write_text('rasterio==1.5.0\nshapely==2.1.2\n')
+            templates=[{'job':{'engine':'rasterio','operation':'rasterio_polygon_mask'}}]
+            def version(name):
+                if name=='shapely':raise m.metadata.PackageNotFoundError(name)
+                return '1.5.0'
+            with patch.object(m.metadata,'version',side_effect=version):
+                r=m.inspect(root,templates)
+                self.assertEqual(r['unavailableOperations'],1)
+                self.assertEqual(next(x for x in r['engines'] if x['engine']=='shapely')['state'],'missing')
     def test_real_probe(self):
         self.assertTrue(m.probe('json')['imported']);self.assertFalse(m.probe('rhmath_missing_module_fixture')['imported'])
 if __name__=='__main__':unittest.main()
