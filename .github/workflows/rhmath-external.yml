@@ -83,6 +83,10 @@ on:
       - 'scripts/rhmath-lab-catalog.json'
       - 'scripts/rhmath-research-disciplines.json'
       - 'cloudflare-rh/src/latex-research-console.js'
+      - 'cloudflare-rh/src/latex-research-worker-lease.js'
+      - 'scripts/test-rhmath-research-worker-lease.mjs'
+      - 'scripts/rhmath-browser-audit.mjs'
+      - 'scripts/test-rhmath-browser-audit.mjs'
       - 'cloudflare-rh/src/latex-research-ai-plan.js'
       - 'scripts/test-rhmath-research-ai-plan.mjs'
       - 'cloudflare-rh/src/latex-research-project.js'
@@ -168,7 +172,14 @@ jobs:
         run: |
           mkdir -p rhmath-test-logs
           set -o pipefail
-          node --test scripts/test-rhmath-research-ai-plan.mjs scripts/test-rhmath-scientific-project.mjs scripts/test-rhmath-experiments.mjs scripts/test-rhmath-batch-stream.mjs scripts/test-rhmath-exchange.mjs scripts/test-rhmath-figures.mjs scripts/test-rhmath-result-explorer.mjs scripts/test-rhmath-project-edit.mjs scripts/test-rhmath-research-finder.mjs scripts/test-rhmath-mesh-view.mjs scripts/test-rhmath-bibliography.mjs scripts/test-rh-latex-research.mjs | tee rhmath-test-logs/browser.txt
+          node --test scripts/test-rhmath-research-worker-lease.mjs scripts/test-rhmath-browser-audit.mjs scripts/test-rhmath-research-ai-plan.mjs scripts/test-rhmath-scientific-project.mjs scripts/test-rhmath-experiments.mjs scripts/test-rhmath-batch-stream.mjs scripts/test-rhmath-exchange.mjs scripts/test-rhmath-figures.mjs scripts/test-rhmath-result-explorer.mjs scripts/test-rhmath-project-edit.mjs scripts/test-rhmath-research-finder.mjs scripts/test-rhmath-mesh-view.mjs scripts/test-rhmath-bibliography.mjs scripts/test-rh-latex-research.mjs | tee rhmath-test-logs/browser.txt
+      - name: Audit all browser computations and professional manifest generation
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p rhmath-test-logs
+          node scripts/rhmath-browser-audit.mjs | tee rhmath-test-logs/browser-audit.json
       - name: Run every registered engine and retain elapsed-time evidence
         if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
         shell: bash
