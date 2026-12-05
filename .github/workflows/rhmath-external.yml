@@ -54,6 +54,8 @@ on:
       - 'scripts/test-rhmath-experiments.mjs'
       - 'scripts/test-rhmath-research-methods.py'
       - 'scripts/test-rhmath-advanced-science.py'
+      - 'scripts/rhmath-release-check.py'
+      - 'scripts/test-rhmath-release-check.py'
       - 'scripts/rhmath-audit.py'
       - 'scripts/test-rhmath-audit.py'
       - 'scripts/test-rhmath-workspace.py'
@@ -70,6 +72,25 @@ concurrency:
   group: rhmath-engines-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  registry-static:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check registry and Python syntax without installing scientific dependencies
+        shell: bash
+        run: |
+          set -o pipefail
+          python3 scripts/test-rhmath-release-check.py
+          python3 scripts/rhmath-release-check.py | tee rhmath-static-release.json
+      - uses: actions/upload-artifact@v4
+        if: ${{ always() && hashFiles('rhmath-static-release.json') != '' }}
+        with:
+          name: rhmath-static-release
+          path: rhmath-static-release.json
+          retention-days: 14
   scientific-engines:
     runs-on: ubuntu-24.04
     timeout-minutes: 35
