@@ -20,6 +20,11 @@ function createScientificExchange(){
  }
  function fits(sample,value){const depth=v=>Array.isArray(v)?1+(v.length?depth(v[0]):0):0,leaf=v=>Array.isArray(v)?leaf(v[0]):v;return Array.isArray(sample)?Array.isArray(value)&&depth(sample)===depth(value)&&typeof leaf(sample)===typeof leaf(value):typeof sample==="number"?finite(value):typeof sample==="string"&&typeof value==="string"}
  function toCSV(v){const s=shape(v);need(s.length<=2,"CSV 仅支持1–2维数值数组");return (s.length===1?v.map(String):v.map(r=>r.join(","))).join("\n")+"\n"}
- return Object.freeze({parseText,parseBinary,shape,fits,toCSV})
+ function parseTable(text,delimiter){
+  need(typeof text==="string"&&text.length<=MAX&&[",","\t"].includes(delimiter),"表格文本或分隔符无效");
+  const rows=csvRows(text.replace(/^\uFEFF/,""),delimiter),headers=rows.shift();
+  need(headers.every(h=>h.trim())&&new Set(headers).size===headers.length&&rows.length*headers.length<=LIMIT,"列名或表格尺寸无效");return {headers,rows}
+ }
+ return Object.freeze({parseText,parseBinary,parseTable,shape,fits,toCSV})
 }
 Object.defineProperty(globalThis,'RHMathExchange',{value:createScientificExchange(),writable:false,configurable:false});

@@ -9,7 +9,7 @@ import sys
 import time
 
 PY_SUITES=('release-check','external','lab','domains','frontier','fast-kernels','workspace','bundle','report','advanced-science','research-methods','accelerated','multiphysics','specialist','trajectory','array-slice','audit','project-control','warm','visual-models','coupled','comprehensive','integrated-science','ui-audit','science-file','batch','ordered-pool','batch-http','doctor','replay','resume','literature','hpc','acceptance')
-JS_SUITES=('rhmath-archive-wire','rhmath-research-worker-lease','rhmath-browser-audit','rhmath-research-ai-plan','rhmath-scientific-project','rhmath-experiments','rhmath-batch-stream','rhmath-exchange','rhmath-figures','rhmath-result-explorer','rhmath-project-edit','rhmath-research-finder','rhmath-mesh-view','rhmath-bibliography','rh-latex-research')
+JS_SUITES=('rhmath-archive-wire','rhmath-research-worker-lease','rhmath-browser-audit','rhmath-research-ai-plan','rhmath-scientific-project','rhmath-experiments','rhmath-batch-stream','rhmath-exchange','rhmath-data-qc','rhmath-figures','rhmath-result-explorer','rhmath-project-edit','rhmath-research-finder','rhmath-mesh-view','rhmath-bibliography','rh-latex-research')
 MAX_REPORT=5_000_000
 
 def need(ok,message):
