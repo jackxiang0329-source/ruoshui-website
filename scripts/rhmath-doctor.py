@@ -7,7 +7,7 @@ import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
 
-MODULES={'numpy':'numpy','scipy':'scipy','scikit-learn':'sklearn','statsmodels':'statsmodels','rdkit':'rdkit','biopython':'Bio','scikit-image':'skimage','sympy':'sympy','pandas':'pandas','pyproj':'pyproj','networkx':'networkx','torch':'torch','h5py':'h5py','tifffile':'tifffile','gemmi':'gemmi','xarray':'xarray','shapely':'shapely','rasterio':'rasterio','mne':'mne'}
+MODULES={'numpy':'numpy','scipy':'scipy','scikit-learn':'sklearn','statsmodels':'statsmodels','rdkit':'rdkit','biopython':'Bio','scikit-image':'skimage','sympy':'sympy','pandas':'pandas','pyproj':'pyproj','networkx':'networkx','torch':'torch','h5py':'h5py','tifffile':'tifffile','gemmi':'gemmi','xarray':'xarray','shapely':'shapely','rasterio':'rasterio','mne':'mne','mdtraj':'mdtraj','librosa':'librosa'}
 
 def probe(module,gpu=False):
     code='import importlib,sys,json; m=importlib.import_module(sys.argv[1]); print(json.dumps({"imported":True}))'
