@@ -148,7 +148,7 @@ test('跨学科应用科研与有界流水线',()=>{
 });
 
 import {computeResearchNumerical} from '../cloudflare-rh/src/latex-research-numerical.js';
-import {EXTERNAL_ENGINE_PRESETS,createExternalJob,verifyExternalProject} from '../cloudflare-rh/src/latex-research-external.js';
+import {EXTERNAL_ENGINE_PRESETS,createExternalJob,verifyExternalProject,resolveProjectJob} from '../cloudflare-rh/src/latex-research-external.js';
 function runNumericalChecks(run,near,assert){
  for(let n=3;n<=32;n++){const nodes=Array.from({length:n},(_,i)=>i/(n-1)),r=run({op:"fem_diffusion_1d",nodes,conductivity:Array(n-1).fill(1),source:Array(n-1).fill(1),leftValue:0,rightValue:0});nodes.forEach((x,i)=>near(r.values[i],x*(1-x)/2,1e-8))}
  const tr=run({op:"fem_truss_2d",nodes:[[0,0],[2,0]],elements:[[0,1,1000,2]],loads:[0,0,10,0],fixedDofs:[0,1,3]});near(tr.displacements[1][0],.01);near(tr.members[0].axialForce,10);near(tr.reactions[0].force,-10);
@@ -183,4 +183,16 @@ test('科研项目原始清单与执行任务对照核验',async()=>{
  await assert.rejects(verifyExternalProject({...r,projectJson:projectJson+' '},{digest}),/指纹/);
  const wrong=JSON.stringify({schema:'rhmath-scientific-project/1',jobs:[EXTERNAL_ENGINE_PRESETS[1].job]});await assert.rejects(verifyExternalProject({...r,projectJson:wrong,projectSha256:await digest(wrong)},{digest}),/不匹配/);
  const incomplete=JSON.stringify({schema:'rhmath-scientific-project/1',jobs:[job,job]});await assert.rejects(verifyExternalProject({...r,projectJson:incomplete,projectSha256:await digest(incomplete)},{digest}),/完成数/);
+});
+
+test('跨任务引用解析与环境清单核验',async()=>{
+ const digest=async s=>createHash('sha256').update(s).digest('hex'),first=EXTERNAL_ENGINE_PRESETS.find(p=>p.job.operation==='scipy_transport_fvm').job,second=EXTERNAL_ENGINE_PRESETS.find(p=>p.job.operation==='scipy_bootstrap_mean').job;
+ const raw={...second,parameters:{...second.parameters,values:{$ref:{step:1,path:['values']}}}},output={schema:'rhmath-external-result/1',status:'completed',engine:first.engine,operation:first.operation,engineVersion:'test',pythonVersion:'test',result:{values:[1,2,3],scope:'fixture'}};
+ const resolved=resolveProjectJob(raw,[output]);assert.deepEqual(resolved.parameters.values,[1,2,3]);
+ for(const ref of [{step:2,path:['values']},{step:1,path:['__proto__']},{step:1,path:['values',9]},{step:true,path:['values']}])assert.throws(()=>resolveProjectJob({...raw,parameters:{...raw.parameters,values:{$ref:ref}}},[output]));
+ const bundle=async (index,job,r)=>{const jobJson=JSON.stringify(job),resultJson=JSON.stringify(r);return {index,status:'completed',jobJson,resultJson,jobSha256:await digest(jobJson),resultSha256:await digest(resultJson)}};
+ const b=await bundle(2,resolved,{...output,operation:second.operation,result:{mean:2,scope:'fixture'}}),a=await bundle(1,first,output),projectJson=JSON.stringify({schema:'rhmath-scientific-project/2',jobs:[first,raw]}),environmentJson=JSON.stringify({schema:'rhmath-execution-environment/1',packages:{scipy:'test'},sourceSha256:{'test.py':await digest('test')}}),record={schema:'rhmath-scientific-project-result/1',steps:[a,b],completedSteps:2,failedStep:null,projectJson,projectSha256:await digest(projectJson),environmentJson,environmentSha256:await digest(environmentJson)};
+ const checked=await verifyExternalProject(record,{digest});assert.equal(checked.completedSteps,2);assert.equal(checked.environment.packages.scipy,'test');
+ await assert.rejects(verifyExternalProject({...record,environmentJson:environmentJson+' '},{digest}),/环境指纹/);
+ const wrong=await bundle(2,{...resolved,parameters:{...resolved.parameters,values:[9]}},JSON.parse(b.resultJson));await assert.rejects(verifyExternalProject({...record,steps:[a,wrong]},{digest}),/不匹配/);
 });
