@@ -34,3 +34,13 @@ const swap=replacementConfig({config:sc,paper:data.paper},1,'new');assert.deepEq
 const search=await worker.fetch(post('/api/exam/search',{config:{track:'physics',q:'力学'},answer:'private'}),env,{});assert.equal(search.status,200);const forwarded=seen.at(-1);assert.equal(new URL(forwarded.url).pathname,'/api/practice/search');assert.deepEqual(await forwarded.json(),{config:{track:'physics',q:'力学'}});assert.equal(forwarded.headers.get('authorization'),null);
 assert.equal((await worker.fetch(post('/api/exam/search',{config:{}},'https://evil.example'),env,{})).status,403);
 console.log('认证检索网关、题篮、版本锁定与单题换题契约通过');
+
+import {fullPinConfig,swapPositions,captureReference,readReferences} from '../cloudflare-rh/public/exam-live/revisions.js';
+const savedConfig={...sc,duration:90,knowledgeCodes:[]},cur={config:savedConfig,paper:data.paper};
+const reordered=swapPositions(cur,1,2,'new');assert.deepEqual(reordered.pins.map(x=>x.id),['B','A']);
+assert.throws(()=>fullPinConfig(cur,[1,1],'new'));
+const incompatible={...cur,config:{...savedConfig,groups:[{...sc.groups[0],count:1,topic:'力学'},{...sc.groups[0],count:1,topic:'热学'}]}};
+assert.throws(()=>swapPositions(incompatible,1,2,'new'));
+const ref=captureReference(cur,{id:'ref-1',name:'测试卷',createdAt:'2026-12-06T00:00:00Z',favorite:true});
+assert.deepEqual(readReferences(JSON.stringify([ref])),[ref]);assert.equal(ref.config.pins.length,2);assert.equal('questions' in ref,false);assert.equal('answer' in ref.config.pins[0],false);assert.throws(()=>readReferences(JSON.stringify([ref,ref])));assert.throws(()=>readReferences(JSON.stringify([{...ref,config:{...ref.config,pins:[]}}])));
+console.log('认证卷排序、版本引用、收藏与回滚合同通过');
