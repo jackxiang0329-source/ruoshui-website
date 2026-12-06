@@ -38,14 +38,16 @@ def parameter_sweep(plan, templates, validate):
         need(len({encode(v) for v in values})==len(values),'duplicate sweep axis values')
     for v in job['parameters'].values(): valid(v)
     _input.validate_bytes(plan)
-    projects=[]
+    projects=[]; size=len(encode({'schema':'rhmath-scientific-batch/1','projects':[]}).encode('utf-8'))
     for i,values in enumerate(itertools.product(*(grid[k] for k in keys)),1):
         j=copy.deepcopy(job); j['parameters'].update(dict(zip(keys,values)))
         project={'schema':'rhmath-scientific-project/1','jobs':[j]}
+        entry={'id':f'sweep-{i:02d}','project':project}
+        size+=len(encode(entry).encode('utf-8'))+bool(projects)
+        need(size<=4_000_000,'expanded sweep exceeds batch input budget')
         validate(project)
-        projects.append({'id':f'sweep-{i:02d}','project':project})
+        projects.append(entry)
     batch={'schema':'rhmath-scientific-batch/1','projects':projects}
-    need(len(encode(batch).encode('utf-8'))<=4_000_000,'expanded sweep exceeds batch input budget')
     return batch
 
 
@@ -64,13 +66,18 @@ def read_checkpoint(path):
     return rows
 
 
+def completed_result(result, count):
+    return ('failedStep' in result and result['failedStep'] is None
+            and type(result.get('completedSteps')) is int and result['completedSteps']==count)
+
+
 def resume_rows(rows, prepared, total, verify):
     need(isinstance(rows,list) and len(rows)<=17 and callable(verify),'invalid checkpoint verifier or rows')
     reused={}; good=0; failed=0; summary=False
     for pos,row in enumerate(rows):
         need(isinstance(row,dict) and not summary,'invalid checkpoint sequence')
         if row.get('schema')=='rhmath-batch-summary/1':
-            need(pos==len(prepared) and row=={'schema':'rhmath-batch-summary/1','completedProjects':good,'failedProjects':failed,'totalProjects':len(prepared),'plannedJobs':total},'checkpoint summary mismatch')
+            need(pos==len(prepared) and all(type(row.get(k)) is int for k in ('completedProjects','failedProjects','totalProjects','plannedJobs')) and row=={'schema':'rhmath-batch-summary/1','completedProjects':good,'failedProjects':failed,'totalProjects':len(prepared),'plannedJobs':total},'checkpoint summary mismatch')
             summary=True; continue
         need(pos<len(prepared),'checkpoint contains excess projects')
         ident,project,digest=prepared[pos]
@@ -78,8 +85,9 @@ def resume_rows(rows, prepared, total, verify):
         if row.get('status')=='completed':
             need(set(row)=={'schema','index','id','projectSha256','status','result'},'invalid completed checkpoint')
             result=row['result']; need(isinstance(result,dict) and result.get('projectSha256')==digest and len(encode(result).encode('utf-8'))<=5_000_000,'checkpoint result digest or size mismatch')
+            need(result.get('schema')=='rhmath-scientific-project-result/1' and completed_result(result,len(project['jobs'])),'checkpoint result is not completed')
             report=verify(result)
-            need(report['failedStep'] is None and report['completedSteps']==report['plannedSteps']==len(project['jobs']),'checkpoint is not a completed verified project')
+            need(isinstance(report,dict) and completed_result(report,len(project['jobs'])) and type(report.get('plannedSteps')) is int and report['plannedSteps']==len(project['jobs']),'checkpoint is not a completed verified project')
             reused[pos+1]=row; good+=1
         else:
             need(row.get('status')=='failed','invalid checkpoint status')
@@ -118,7 +126,8 @@ def _run_prepared(prepared,total,reused,execute,emit,workers,cancelled):
             result=execute(p)
             need(isinstance(result,dict) and result.get('schema')=='rhmath-scientific-project-result/1' and result.get('projectSha256')==digest, 'invalid project result or digest mismatch')
             need(len(encode(result).encode('utf-8'))<=5_000_000, 'project result exceeds budget')
-            status='completed' if result.get('failedStep') is None and result.get('completedSteps')==len(p['jobs']) else 'failed'
+            need('failedStep' in result and type(result.get('completedSteps')) is int and 0<=result['completedSteps']<=len(p['jobs']),'invalid project completion metadata')
+            status='completed' if completed_result(result,len(p['jobs'])) else 'failed'
             row.update(status=status,result=result)
         except Exception as exc:
             row.update(status='failed',error=str(exc)[:300])
