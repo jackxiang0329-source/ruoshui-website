@@ -8,7 +8,7 @@ export function hybridPlan(c,groups,track,subject,seed,topics=[]){
  for(const [i,g] of groups.entries()){
   const expected=full.groups[i],n=g.bankCount;
   if(g.kind!==expected.kind||g.points!==expected.points||g.count!==expected.count||!Number.isSafeInteger(n)||n<0||n>g.count)throw Error('正式题量不合法');
-  if(n){if(!Object.hasOwn(kinds,g.kind)||g.points>40)throw Error('正式题库仅支持单选、填空、解答且单题≤40分');bank.push({kind:kinds[g.kind],subject,count:n,points:g.points});bankRows.push({...expected,count:n})}
+  if(n){if(!Object.hasOwn(kinds,g.kind)||g.points>40)throw Error('正式题库仅支持单选、填空、解答且单题≤40分');bank.push({kind:kinds[g.kind],subject,count:n,points:g.points,...(expected.topic?{topic:expected.topic}:{}),difficultyMin:expected.low,difficultyMax:expected.high});bankRows.push({...expected,count:n})}
   if(g.count>n)ai.push({...expected,count:g.count-n});
   slots.push(...Array(n).fill('bank'),...Array(g.count-n).fill('ai'));
  }

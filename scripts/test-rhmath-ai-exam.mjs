@@ -68,3 +68,5 @@ const actual=blueprintAudit(strictPaper);assert.equal(actual.pass,true);assert.e
 assert.equal(blueprintAudit({...strictPaper,questions:[{...strictPaper.questions[0],topic:'热学'},strictPaper.questions[1]]}).pass,false);
 const sheet=answerSheetSpec(practicePaper);assert.ok(sheet.blocks.some(x=>x.text?.includes('□ A')));assert.ok(sheet.blocks.some(x=>x.text?.includes('□ 正确')));assert.ok(!JSON.stringify(sheet).includes('参考解析'));assert.ok(!JSON.stringify(sheet).includes(practicePaper.questions[0].stem));
 console.log('商业化细目表、模板往返、正式题约束、知识矩阵及独立答题卡回归通过');
+
+assert.equal(exactPlan.bank.groups[0].topic,'力学');assert.equal(exactPlan.bank.groups[0].difficultyMin,4);assert.equal(exactPlan.bank.groups[0].difficultyMax,4);
