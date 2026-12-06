@@ -1,6 +1,6 @@
 # RHMath 当前版本、统一入口与验收索引
 
-> 更新日期：2026-12-06。文档对应源码基线 [`d3f69cc311892e350af94ccaf86bc93eb6fa86f7`](https://github.com/jackxiang0329-source/ruoshui-website/commit/d3f69cc311892e350af94ccaf86bc93eb6fa86f7)。本次文档同步不改变算法、运行时、原始验收结果或生产状态。
+> 更新日期：2026-12-06。文档对应源码基线 [`947194624b6f89a2f5a8840a608ed68a36189dcf`](https://github.com/jackxiang0329-source/ruoshui-website/commit/947194624b6f89a2f5a8840a608ed68a36189dcf)。本次文档同步不改变算法、运行时、原始验收结果或生产状态。
 
 ## 一、源码合并记录
 
@@ -11,7 +11,9 @@
 | [#4](https://github.com/jackxiang0329-source/ruoshui-website/pull/4) | [1c2217e](https://github.com/jackxiang0329-source/ruoshui-website/commit/1c2217e438ca7cd2aa72c61e873f55373345996b) | 六模块同页工作台、54 个新增控件前缀隔离、独立科研生成器一致性修复 |
 | [#5](https://github.com/jackxiang0329-source/ruoshui-website/pull/5) | [d3f69cc](https://github.com/jackxiang0329-source/ruoshui-website/commit/d3f69cc311892e350af94ccaf86bc93eb6fa86f7) | 精简至994个文件、模块注册、故障隔离及完整科研回归 |
 
-四个 PR 均已合并。按用户要求先合并源码后持续验收；不将源码合并等同于全量通过或生产发布。
+| [#6](https://github.com/jackxiang0329-source/ruoshui-website/pull/6) | [9471946](https://github.com/jackxiang0329-source/ruoshui-website/commit/947194624b6f89a2f5a8840a608ed68a36189dcf) | 主站构建20处重复执行逻辑归并，保留命令参数及顺序 |
+
+五个 PR 均已合并。按用户要求先合并源码后持续验收；不将源码合并等同于全量通过或生产发布。
 
 ## 二、统一平台入口
 
@@ -88,3 +90,7 @@ node scripts/build-rh.mjs
 - 控制器在各自根节点内查找控件、持有私有状态；缺失资源只停用所属模块，不触碰其他模块。保持原 URL、权限、独立数学/科研 Worker、编译会话与本机引擎的执行边界。不得为追求文件数而合并不同安全域或重型计算引擎。
 - 修改后运行 `node scripts/test-rhmath-research-compute.mjs`、`node scripts/test-rhmath-research-hub.mjs`、`node scripts/test-rh-latex-dist.mjs`、`node scripts/build-rh-latex.mjs --check-only`；进一步运行完整构建、真实浏览器及科研全目录验收。DOM 适配器测试不等同于真实浏览器。模块关闭回归检查其他模块、科研计算区和独立资源不变。
 - 候选分支前一版 `9a11501`：九项预检、完整主站构建、科研专业引擎和轻量科研 UI 通过；真实移动端同页测量和文献项目通过。完整浏览器仍因既有 XeLaTeX 字体名称读取故障（退出码 3）失败，见 [47619187307](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/47619187307) 与 [47619187236](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/47619187236)。最终版专项验证已通过，证据见第三节。
+
+### 构建精简后续记录
+
+PR #6 实际合并至 main，改动仅限 `scripts/build-rh.mjs`：20处子进程调用统一执行，6825 到 5019 字符，原命令参数、顺序、失败退出语义保持。九项前置检查、完整主站构建及真实模块隔离专项通过，见 [47620800280](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/47620800280)。合并后部署 [47621037312](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/47621037312) 实际构建完成，但缺少 CLOUDFLARE_API_TOKEN，未发布。PR #7 另行候选：注册表驱动目录、独立导航、发布检查；停用嵌入回落独立入口，不改变公开路径，待完整回归，不作为 main 已有功能。
