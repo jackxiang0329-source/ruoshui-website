@@ -46,7 +46,7 @@ export function texText(s){
  const pattern=/\\\[([\s\S]*?)\\\]|\\\(([\s\S]*?)\\\)|\$\$([\s\S]*?)\$\$|\$([^$\n]+)\$/g;let out='',last=0;
  for(const m of s.matchAll(pattern)){
   const body=m.slice(1).find(v=>v!==undefined),display=m[1]!==undefined||m[3]!==undefined;
-  if(!body.trim()||/[%#&$\u0000-\u001f]/.test(body.replace(/\n/g,'')))throw Error('公式含不支持字符');
+  if(!body.trim()||/\^\^|[%#&$\u0000-\u001f]/.test(body.replace(/\n/g,'')))throw Error('公式含不支持字符');
   let depth=0;for(let i=0;i<body.length;i++){const ch=body[i];if(ch==='\\'){const k=/^(?:[A-Za-z]+|[,;:! |{}])/u.exec(body.slice(i+1));if(!k||(/[A-Za-z]/.test(k[0])&&!allowed.has(k[0])))throw Error('不支持的LaTeX命令');i+=k[0].length;continue}if(ch==='{')depth++;if(ch==='}'&&--depth<0)throw Error('公式括号不配对')}
   if(depth!==0)throw Error('公式括号不配对');const before=s.slice(last,m.index);if(/[$]|\\[\[\]()]/.test(before))throw Error('公式分隔符不配对');out+=prose(before)+(display?'\\[':'\\(')+body+(display?'\\]':'\\)');last=m.index+m[0].length;
  }const rest=s.slice(last);if(/[$]|\\[\[\]()]/.test(rest))throw Error('公式分隔符不配对');return out+prose(rest);

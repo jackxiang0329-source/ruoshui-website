@@ -7,6 +7,6 @@ const check=v=>validate(JSON.stringify(v),c,s);const p=check(raw);
 assert.equal(Object.keys(KINDS).length,8);assert.equal(config(c).total,20);assert.throws(()=>task(c,[]));assert.equal(p.statistics.byTopic['力学'].points,20);
 for(const patch of [{kind:'essay'},{points:11},{difficulty:1},{sources:['S2']},{sources:[]},{rubric:[{points:9,criterion:'错误'}]},{explanation:''}])assert.throws(()=>check({...raw,questions:[{...q,...patch},raw.questions[1]]}));
 assert.throws(()=>check({...raw,questions:[q,q]}));assert.throws(()=>review('{"items":[]}',2));
-for(const input of ['$\\input{secret}$','$\\csname input\\endcsname$','$\\write18{bad}$','$\\frac{a}{b$','$x%a$','unclosed $x'])assert.throws(()=>texText(input));
+for(const input of ['$\\input{secret}$','$\\csname input\\endcsname$','$\\write18{bad}$','$\\frac{a}{b$','$x%a$','unclosed $x','$^^5cinput{secret}$'])assert.throws(()=>texText(input));
 assert.equal(texText('求 $\\frac{1}{2}$'),'求 \\(\\frac{1}{2}\\)');assert.ok(texText('\\input{secret}').includes('\\textbackslash{}input'));assert.ok(!tex(p,false).includes('评分（'));assert.ok(tex(p,true).includes('评分（10分）'));
 console.log('AI组卷结构、来源、评分、重复题及TeX安全回归通过');
