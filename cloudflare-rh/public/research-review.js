@@ -1,7 +1,21 @@
 'use strict';
-function mountReview(){
- const prefix=document.getElementById('rhEvidence')?'rhEvidence-':'';
- const $=id=>document.getElementById(prefix+id),api=globalThis.RHMathReview,bib=globalThis.RHMathBibliography;let project=null,result=null,selected='',page=0,reading=false;
+// 独立页面与综合页共用控制器；状态、事件和错误严格限制在所属模块根节点。
+(()=>{
+ const embedded=document.getElementById('rhEvidence');
+ const root=embedded||(document.body?.dataset.rhmathModule==='review'?document.body:null);
+ if(!root||root.dataset.rhmathMount==='ready')return;
+ const prefix=embedded?'rhEvidence-':'';
+ const $=id=>root.querySelector('#'+prefix+id);
+ const required=["add","canonical","choice","counts","create","criteria","csv","date","design","detail","duplicate","effect","extract","filter","list","meta-confirm","meta-ids","meta-preview","meta-project","meta-result","meta-trace","next","notice","outcome","page","population","prev","protocol","query","question","reason","records","reference","resolve","restore","reviewer","ris","save","se","search","selected","source","stage","vote"];
+ const api=globalThis.RHMathReview,bib=globalThis.RHMathBibliography;
+ const missing=required.filter(id=>!$(id));
+ if(missing.length||!["create","replay","addSource","append","csv","metaPlan"].every(key=>typeof api?.[key]==='function')||!['parseRIS','parseCSL','exportRIS'].every(key=>typeof bib?.[key]==='function')){
+  root.dataset.rhmathMount='error';
+  const notice=$('notice');if(notice)notice.textContent='本模块资源不完整，请重新加载或使用独立入口；其他模块不受影响。';
+  for(const control of root.querySelectorAll('button,input,select,textarea'))control.disabled=true;
+  return;
+ }
+ let project=null,result=null,selected='',page=0,reading=false;
  const status=t=>{$('notice').textContent=t},need=(ok,m)=>{if(!ok)throw Error(m)},val=id=>$(id).value.trim(),current=()=>{need(project,'请先建立或恢复项目');return project},sel=()=>{need(selected,'请先选择题录');return selected};
  function saveFile(name,content,type){const url=URL.createObjectURL(new Blob([content],{type})),a=document.createElement('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000)}
  function refresh(){if(!project)return;$('meta-result').textContent='';$('meta-confirm').checked=false;result=api.replay(project);$('protocol').textContent=project.question+' ｜ '+project.criteria;$('save').disabled=$('add').disabled=false;const c=result.counts;$('counts').textContent=`识别 ${c.identified} ｜ 去重 ${c.duplicates} ｜ 初筛待处理 ${c.titlePending} ｜ 初筛排除 ${c.titleExcluded} ｜ 全文待处理 ${c.fulltextPending} ｜ 全文排除 ${c.fulltextExcluded} ｜ 最终纳入 ${c.included} ｜ 已提取 ${c.extracted} ｜ 分歧 ${c.conflicts}`;list();detail()}
@@ -26,5 +40,5 @@ function mountReview(){
  $('meta-project').onclick=act(()=>saveFile('rhmath-meta-project.json',JSON.stringify(metaPlan().project),'application/json'));
  $('meta-trace').onclick=act(()=>saveFile('rhmath-meta-trace.json',JSON.stringify(metaPlan()),'application/json'));
  $('prev').onclick=()=>{page--;list()};$('next').onclick=()=>{page++;list()};$('filter').onchange=()=>{page=0;list()};$('search').oninput=()=>{page=0;list()};
-}
-mountReview();
+ root.dataset.rhmathMount='ready';
+})();

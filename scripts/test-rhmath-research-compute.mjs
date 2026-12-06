@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {runInNewContext} from 'node:vm';
 import {readFileSync} from 'node:fs';
 import {generateCompute,generateUnifiedWorkbench,INTEGRATED_TOOLS} from './rhmath-research-compute.mjs';
 import {importScientificProject} from '../cloudflare-rh/src/latex-research-project.js';
@@ -26,11 +27,36 @@ for(const [kind,root,prefix,title] of [['review','rhEvidence','rhEvidence-','文
  for(const id of [...body.matchAll(/\bid="([^"]+)"/g)].map(m=>m[1]))assert.ok(ids.includes(id)&&id.startsWith(prefix));
  const script=read('cloudflare-rh/public/research-'+kind+'.js');
  assert.ok(script.includes("document.getElementById('"+root+"')"));
- assert.ok(script.includes('document.getElementById(prefix+id)'));
+ assert.ok(script.includes("root.querySelector('#'+prefix+id)"));
+ assert.ok(standalone.includes('data-rhmath-module="'+kind+'"'));
  assert.ok(html.includes('<script src="/research-'+kind+'-core.js" defer></script>'));
  assert.ok(html.includes('<script src="/research-'+kind+'.js" defer></script>'));
 }
 assert.equal(generateCompute(html),read('cloudflare-rh/public/research-compute.html'));
 console.log('六大模块同页、独立页面同步、DOM 标识隔离及科研生成器一致性通过');
 
+}
+
+// Exercise actual controller code in an isolated DOM adapter: missing dependencies and absent
+// feature roots must not touch unrelated controls. This is not a real-browser test.
+{
+ const read=path=>readFileSync(new URL('../'+path,import.meta.url),'utf8');
+ for(const {kind,root,prefix} of INTEGRATED_TOOLS){
+  const source=read('cloudflare-rh/public/research-'+kind+'.js');
+  let touched=0;
+  runInNewContext(source,{document:{getElementById:()=>null,body:{dataset:{rhmathModule:'unrelated'},querySelector:()=>{touched++;throw Error('foreign DOM access')}}}});
+  assert.equal(touched,0,'未启用模块不能接触其他模块');
+  const notice={textContent:''},control={disabled:false},foreign={disabled:false};
+  const status=kind==='review'?'notice':'output';
+  const embedded={dataset:{},querySelector:selector=>selector==='#'+prefix+status?notice:null,querySelectorAll:()=>[control]};
+  runInNewContext(source,{document:{getElementById:id=>id===root?embedded:null,body:{dataset:{},querySelector:()=>{throw Error('全局DOM泄漏')}}}});
+  assert.equal(embedded.dataset.rhmathMount,'error');
+  assert.ok(notice.textContent.includes('本模块资源不完整'));
+  assert.equal(control.disabled,true);
+  assert.equal(foreign.disabled,false);
+  embedded.dataset.rhmathMount='ready';
+  embedded.querySelector=()=>{throw Error('重复挂载')};
+  runInNewContext(source,{document:{getElementById:id=>id===root?embedded:null,body:{dataset:{}}}});
+ }
+ console.log('独立模块缺失资源、未启用与重复挂载隔离回归通过（DOM适配器）');
 }
