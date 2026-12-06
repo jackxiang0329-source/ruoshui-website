@@ -46,9 +46,13 @@
   need(batch?.schema==="rhmath-scientific-batch/1"&&Array.isArray(batch.projects)&&batch.projects.length>=1&&batch.projects.length<=16,"批次无效");
   need(Number.isSafeInteger(step)&&step>=1&&step<=8&&Array.isArray(path)&&path.length>=1&&path.length<=12&&path.every(k=>Number.isSafeInteger(k)&&k>=0||typeof k==="string"&&k.length>=1&&k.length<=100&&!["__proto__","constructor","prototype"].includes(k)),"指标路径或步骤无效");
   need(Array.isArray(parameters)&&parameters.length<=4&&new Set(parameters).size===parameters.length&&parameters.every(k=>typeof k==="string"&&k.length>0&&k.length<=100&&!["__proto__","constructor","prototype"].includes(k)),"参数列无效");
-  need(Array.isArray(parts)&&parts.length<=17,"结果行数超限");const rows=[];
-  for(const part of parts){need(part.size<=5100000,"结果行超过预算");const raw=await part.text(),record=JSON.parse(raw);if(record.schema==="rhmath-batch-summary/1")continue;
-   const p=batch.projects[rows.length];need(p&&record.schema==="rhmath-batch-project/1"&&record.index===rows.length+1&&record.id===p.id,"结果项目顺序不一致");
+  need(Array.isArray(parts)&&parts.length<=17,"结果行数超限");const rows=[];let good=0,failed=0,summary=false;
+  for(const part of parts){need(part.size<=5100000,"结果行超过预算");const raw=await part.text(),record=JSON.parse(raw);need(plain(record)&&!summary,"结果记录或顺序无效");
+   if(record.schema==="rhmath-batch-summary/1"){
+    need(rows.length===batch.projects.length&&record.completedProjects===good&&record.failedProjects===failed&&record.totalProjects===rows.length&&record.plannedJobs===batch.projects.reduce((n,p)=>n+p.project.jobs.length,0),"结果汇总不一致");summary=true;continue;
+   }
+   const p=batch.projects[rows.length];need(p&&record.schema==="rhmath-batch-project/1"&&record.index===rows.length+1&&record.id===p.id&&["completed","failed"].includes(record.status),"结果项目顺序或状态不一致");
+   if(record.status==="completed")good++;else failed++;
    const planned=p.project.jobs[step-1],resultStep=record.result?.steps?.[step-1];let job=planned,r=null,status="not-run";
    if(resultStep?.status==="completed"){const j=JSON.parse(resultStep.jobJson),result=JSON.parse(resultStep.resultJson);need(j.operation===planned?.operation&&j.engine===planned?.engine&&result.operation===j.operation&&result.engine===j.engine&&result.status==="completed","结果与计划不一致");job=j;r=result.result;status="missing-metric"}
    else if(resultStep?.status==="failed"||record.status==="failed"&&!record.result)status="failed";
@@ -60,9 +64,24 @@
   return {rows,csv,completed:rows.filter(r=>r.status==="completed").length};
  }
  function parseCheckpoint(text){
-  need(typeof text==="string"&&new TextEncoder().encode(text).length<=8000000,"断点超过8 MB，请使用命令行恢复");
-  const lines=text.split("\n");lines.pop();need(lines.length>=1&&lines.length<=17,"断点完整记录数无效");
-  const rows=lines.map(line=>{need(line.length>0&&new TextEncoder().encode(line).length<=5100000,"断点行超限");const r=JSON.parse(line);need(plain(r)&&["rhmath-batch-project/1","rhmath-batch-summary/1"].includes(r.schema),"断点记录格式无效");return r});
+  const encoder=new TextEncoder();need(typeof text==="string"&&text.length<=8000000&&encoder.encode(text).length<=8000000,"断点超过8 MB，请使用命令行恢复");
+  const lines=text.split("\n"),tail=lines.pop();need(lines.length>=1&&lines.length<=17,"断点完整记录数无效");
+  const rows=[],ids=new Set();let good=0,failed=0,summary=false;
+  for(const line of lines){
+   need(line.length>0&&encoder.encode(line).length+1<=5100000,"断点行超限");
+   const r=JSON.parse(line);need(plain(r)&&!summary,"断点记录格式或顺序无效");
+   if(r.schema==="rhmath-batch-summary/1"){
+    need(rows.length>0&&r.completedProjects===good&&r.failedProjects===failed&&r.totalProjects===rows.length&&Number.isSafeInteger(r.plannedJobs)&&r.plannedJobs>=rows.length&&r.plannedJobs<=Math.min(32,rows.length*8),"断点汇总不一致");summary=true;
+   }else{
+    need(rows.length<16&&r.schema==="rhmath-batch-project/1"&&r.index===rows.length+1&&typeof r.id==="string"&&r.id.length>0&&!ids.has(r.id)&&typeof r.projectSha256==="string"&&/^[a-f0-9]{64}$/.test(r.projectSha256)&&["completed","failed"].includes(r.status),"断点项目顺序或标识不一致");
+    ids.add(r.id);
+    if(r.status==="completed"){
+     const v=r.result;need(plain(v)&&v.schema==="rhmath-scientific-project-result/1"&&v.projectSha256===r.projectSha256&&v.failedStep===null&&Number.isSafeInteger(v.completedSteps)&&v.completedSteps>=1&&v.completedSteps<=8,"断点完成记录不一致");good++;
+    }else failed++;
+   }
+   rows.push(r);
+  }
+  need(!summary||tail==="","断点汇总后存在额外内容");
   return rows
  }
  const api={consume,compare,parseCheckpoint};if(typeof module==="object"&&module.exports)module.exports=api;else root.RHMathBatchStream=api;
