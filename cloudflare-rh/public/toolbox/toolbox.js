@@ -1,6 +1,7 @@
 import {TOOLS,execute} from './toolbox-core.js';
 import {captureScreen,videoGif} from './toolbox-video.js';
 const image=(id,title,...fields)=>({id,category:'image',title,inputs:[{label:'图片（静态输出，GIF仅首帧）',type:'file',value:''},...fields.map(([label,value])=>({label,value,type:'text'}))]});
+const txt=(label,value='')=>({label,value,type:'text'});
 const IMAGE_TOOLS=[
  {id:'image-mask',category:'image',title:'灰度遮罩抠图（提供遮罩，非AI）',inputs:[{label:'两张相同尺寸图片：原图在前、遮罩在后',type:'image-files',value:''},txt('遮罩方向 normal/invert','normal')]},
  image('image-sharpen','图片锐化（传统边缘增强）',['强度 0–200','50'],['阈值 0–100','10']),
@@ -48,7 +49,6 @@ const PDF_TOOLS=[
  pdf('pdf-info','PDF 元数据与页数读取',[pdfInput,{...range,label:'页码（此工具忽略）'},password])
 ];
 const pageRange={label:'页码（空白全部；1,3-5，可指定顺序）',type:'text',value:''};
-const txt=(label,value='')=>({label,value,type:'text'});
 const edit=(id,title,inputs)=>({id,category:'pdf',title,inputs,editor:true});
 const PDF_EDIT_TOOLS=[
  edit('pdf-merge','PDF 合并（保留页面对象）',[{label:'PDF 文件，按选择顺序，最多20份',type:'pdf-files',value:''}]),

@@ -140,7 +140,44 @@ function idiomLookup(raw,mode){
  return json({matches:found.map(([word,meaning])=>({word,meaning})),count:idioms.length,scope:mode==='chain'?'按末字接首字，同字接龙；仅精选词库，不支持同音替代。':'精选常见成语与原创简释，不是完整辞书。'});
 }
 function sayingLookup(raw){const q=text(raw,40).trim();if(!q)fail('请输入歇后语关键词');return json({matches:sayings.filter(row=>q==='all'||row.some(s=>s.includes(q))).map(([first,second])=>({first,second})),count:sayings.length,scope:'精选常见歇后语，存在地区或版本差异。'})}
+// Small, explicitly scoped educational datasets; no external service or full dictionary claim.
+const radicalRecords=[
+ ['江','氵'],['河','氵'],['海','氵'],['清','氵'],['湖','氵'],['林','木'],['森','木'],['树','木'],['松','木'],['柏','木'],
+ ['明','日'],['晴','日'],['时','日'],['晚','日'],['星','日'],['说','讠'],['话','讠'],['语','讠'],['诗','讠'],['读','讠'],
+ ['打','扌'],['推','扌'],['提','扌'],['拾','扌'],['拉','扌'],['花','艹'],['草','艹'],['茶','艹'],['苗','艹'],['莲','艹'],
+ ['跑','足'],['跳','足'],['路','足'],['踢','足'],['站','立'],['妈','女'],['姐','女'],['妹','女'],['好','女'],['妙','女']
+];
+function radicalLookup(raw){
+ const q=text(raw,80).trim(),chars=Array.from(q);
+ if(!chars.length||chars.length>20||chars.some(ch=>!/\p{Script=Han}/u.test(ch)))fail('请输入1–20个汉字');
+ const index=new Map(radicalRecords);
+ return json({items:chars.map(character=>({character,radical:index.get(character)??null})),count:radicalRecords.length,scope:'精选40字常见部首或偏旁形式，仅供学习；未收录显示null，不推测，不是完整检字数据库。'});
+}
+const marsEntries=[['我','莪'],['你','伱'],['的','啲'],['是','昰'],['们','捫'],['了','叻'],['好','恏'],['爱','噯'],['心','吢'],['在','洅'],['不','吥'],['很','詪'],['想','葙'],['说','説'],['来','萊'],['去','厾'],['看','冇'],['玩','翫'],['学','學'],['习','習']].filter(([a])=>a!=='看');
+function marsText(raw){
+ const s=text(raw,10000),map=new Map(marsEntries);
+ return Array.from(s,c=>map.get(c)??c).join('');
+}
+const classicNames=[
+ {name:'清扬',work:'《诗经·郑风·野有蔓草》',excerpt:'有美一人，清扬婉兮',note:'清朗美好的意象'},
+ {name:'静姝',work:'《诗经·邶风·静女》',excerpt:'静女其姝，俟我于城隅',note:'娴静美好'},
+ {name:'淑慎',work:'《诗经·邶风·燕燕》',excerpt:'终温且惠，淑慎其身',note:'善良谨慎'},
+ {name:'景行',work:'《诗经·小雅·车舝》',excerpt:'高山仰止，景行行止',note:'崇高德行的意象'},
+ {name:'思齐',work:'《论语·里仁》',excerpt:'见贤思齐焉，见不贤而内自省也',note:'向贤者学习'},
+ {name:'知新',work:'《论语·为政》',excerpt:'温故而知新，可以为师矣',note:'求知与创新'},
+ {name:'弘毅',work:'《论语·泰伯》',excerpt:'士不可以不弘毅，任重而道远',note:'宽广坚定'},
+ {name:'致远',work:'诸葛亮《诫子书》',excerpt:'非淡泊无以明志，非宁静无以致远',note:'志向长远'},
+ {name:'明志',work:'诸葛亮《诫子书》',excerpt:'非淡泊无以明志，非宁静无以致远',note:'明确志向'},
+ {name:'修远',work:'屈原《离骚》',excerpt:'路漫漫其修远兮，吾将上下而求索',note:'长期探索'}
+];
+function classicNameLookup(raw){
+ const q=text(raw,40).trim();
+ return json({matches:classicNames.filter(x=>!q||q==='all'||[x.name,x.work,x.excerpt,x.note].some(s=>s.includes(q))),count:classicNames.length,scope:'10组古典文献取名灵感，按关键词检索；古籍版本可能存在异文，不评价命理、性别或重名，不提供身份登记建议。'});
+}
 export const EXTRA_TOOLS=Object.freeze([
+ op('radical-lookup','education','汉字偏旁查询（精选40字）',[['1–20个汉字','江海明诗']],radicalLookup),
+ op('mars-text','text','火星文趣味转换（有限替换）',[['待转换文本','我们爱学习','textarea']],marsText),
+ op('classic-name','life','古诗文取名灵感（精选10组）',[['关键词 / all','all']],classicNameLookup),
  op('dynasty-lookup','education','中国历史朝代查询（精选纪年）',[['朝代或年份（公元前用负数）','1100']],historyLookup),
  op('capital-lookup','education','国家首都查询（精选44国）',[['中文国名 / 两位代码 / all','JP']],capitalLookup),
  op('kinship-lookup','education','亲戚称谓查询（常见明确路径）',[['关系链，逗号分隔','父亲,哥哥']],kinLookup),

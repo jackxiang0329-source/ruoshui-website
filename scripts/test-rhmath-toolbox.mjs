@@ -217,3 +217,29 @@ assert.ok(conflictId.fields[0].candidates.every(x=>x.value==='****1234'));
 assert.equal(extractDocumentFields('bank-card-fields','卡号: 无效内容').fields[1].value,'（已隐藏）');
 assert.ok(!JSON.stringify(extractDocumentFields('medical-receipt-fields','诊断: 示例诊断\n费用合计: 12')).includes('示例诊断'));
 console.log('Nine additional document templates and identifier redaction regression passed.');
+
+const radicals=JSON.parse(await execute('radical-lookup',['江海明诗龘']));
+assert.deepEqual(radicals.items.map(r=>r.radical),['氵','氵','日','讠',null]);assert.equal(radicals.count,40);
+await assert.rejects(execute('radical-lookup',['a']));
+assert.equal(await execute('mars-text',['我们爱学习！']),'莪捫噯學習！');
+assert.equal(await execute('mars-text',['abc🙂']),'abc🙂');
+const classic=JSON.parse(await execute('classic-name',['论语']));
+assert.equal(classic.matches.length,3);
+assert.equal(JSON.parse(await execute('classic-name',['all'])).matches.length,10);
+console.log('Selected radical, playful text mapping and classical name reference tests passed.');
+
+// Evaluate the actual entry module with a minimal DOM shim in dependency-free preflight.
+// Detect top-level TDZ/duplicate IDs and catalog initialization, not browser rendering.
+const entries=new Map(),makeNode=()=>({value:'',textContent:'',children:[],replaceChildren(...children){this.children=children},append(...children){this.children.push(...children)},addEventListener(){}});
+const originalGlobals={document:globalThis.document,window:globalThis.window,location:globalThis.location};
+try{
+ globalThis.document={getElementById:id=>{if(!entries.has(id))entries.set(id,makeNode());return entries.get(id)},createElement:makeNode};
+ globalThis.window={addEventListener(){}};
+ globalThis.location={href:'https://example.invalid/toolbox/index.html'};
+ await import('../cloudflare-rh/public/toolbox/toolbox.js');
+ assert.equal(entries.get('count').textContent,'156 项本地工具 + 15 项私有服务工具');
+ const children=entries.get('catalog').children;
+ assert.equal(children.length,171);
+ assert.equal(new Set(children.map(x=>x.textContent)).size,171);
+ console.log('Toolbox actual entry initialization and catalog count passed.');
+}finally{for(const [key,value] of Object.entries(originalGlobals)){if(value===undefined)delete globalThis[key];else globalThis[key]=value}}

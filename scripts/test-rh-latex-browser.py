@@ -146,7 +146,10 @@ try:
             toolbox=browser.new_page(accept_downloads=True,viewport={"width":390,"height":844},is_mobile=True,has_touch=True)
             errors=[];toolbox.on("pageerror",lambda error:errors.append(str(error)))
             toolbox.goto(url.replace('/latex.html','/toolbox/index.html'),wait_until="domcontentloaded")
-            expect(toolbox.locator('#count')).to_have_text('153 项本地工具 + 15 项私有服务工具')
+            try:
+                expect(toolbox.locator('#count')).to_have_text('156 项本地工具 + 15 项私有服务工具')
+            except AssertionError as e:
+                raise AssertionError(f'工具箱初始化失败，页面错误：{errors}') from e
             toolbox.locator('#category').select_option('private')
             expect(toolbox.locator('#count')).to_have_text('0 项本地工具 + 15 项私有服务工具')
             toolbox.get_by_role('button',name='图片文字识别（PaddleOCR 私有服务）',exact=True).click()
@@ -330,6 +333,14 @@ try:
                 out=json.loads(toolbox.locator('#result').inner_text())
                 assert len(out[field])==expected,out
             print('PASS six selected educational lookup interfaces',flush=True)
+            for title,value,check in [('汉字偏旁查询（精选40字）','江海明诗',lambda r:len(json.loads(r)['items'])==4),('火星文趣味转换（有限替换）','我们爱学习',lambda r:r=='莪捫噯學習'),('古诗文取名灵感（精选10组）','论语',lambda r:len(json.loads(r)['matches'])==3)]:
+                toolbox.locator('#query').fill(title)
+                toolbox.get_by_role('button',name=title,exact=True).click()
+                toolbox.locator('#fields textarea' if '火星' in title else '#fields input').fill(value)
+                toolbox.locator('#run').click()
+                expect(toolbox.locator('#status')).to_contain_text('完成')
+                assert check(toolbox.locator('#result').inner_text())
+            print('PASS three selected text and classical reference interfaces',flush=True)
             toolbox.locator('#query').fill('元素周期表')
             toolbox.get_by_role('button',name='元素周期表（118元素查询与下载）',exact=True).click()
             expect(toolbox.locator('#files canvas')).to_have_count(0)
