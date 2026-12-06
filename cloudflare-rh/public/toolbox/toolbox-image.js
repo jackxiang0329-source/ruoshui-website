@@ -28,7 +28,66 @@ async function targetSize(c,format,kib){
  else for(let i=0;i<9;i++){const q=(lo+hi)/2,b=await blob(c,mime(format),q);if(b.size<=limit){best=b;lo=q}else hi=q}
  return file(best,'rhmath-target.'+(format==='jpeg'?'jpg':'webp'));
 }
+// Remove only colour-matching pixels connected to an edge; interior islands stay intact.
+export function removeEdgeBackground(data,w,h,hex,tolerance){
+ if(!Number.isInteger(w)||!Number.isInteger(h)||w<1||h<1||w*h>8000000||data.length!==w*h*4||!/^#[0-9a-f]{6}$/i.test(hex))fail('背景参数或像素超限');
+ const t=int(tolerance,0,255),rgb=[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16)),seen=new Uint8Array(w*h),queue=new Int32Array(w*h);let head=0,tail=0;
+ function visit(p){if(seen[p])return;seen[p]=1;const j=p*4;if(data[j+3]===0||Math.max(...rgb.map((v,k)=>Math.abs(data[j+k]-v)))<=t)queue[tail++]=p}
+ for(let x=0;x<w;x++){visit(x);visit((h-1)*w+x)}for(let y=0;y<h;y++){visit(y*w);visit(y*w+w-1)}
+ while(head<tail){const p=queue[head++],x=p%w;data[p*4+3]=0;if(x)visit(p-1);if(x<w-1)visit(p+1);if(p>=w)visit(p-w);if(p<(h-1)*w)visit(p+w)}
+ return tail;
+}
+export function medianPixels(data,w,h,radius){
+ if(!Number.isInteger(w)||!Number.isInteger(h)||w<1||h<1||w*h>1000000||data.length!==w*h*4)fail('中值滤波最多100万像素');
+ const r=int(radius,1,2),out=new Uint8ClampedArray(data),vals=[[],[],[]];
+ for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+  for(const a of vals)a.length=0;
+  for(let dy=-r;dy<=r;dy++)for(let dx=-r;dx<=r;dx++){const i=(Math.min(h-1,Math.max(0,y+dy))*w+Math.min(w-1,Math.max(0,x+dx)))*4;for(let k=0;k<3;k++)vals[k].push(data[i+k])}
+  const j=(y*w+x)*4;for(let k=0;k<3;k++){vals[k].sort((a,b)=>a-b);out[j+k]=vals[k][vals[k].length>>1]}
+ }
+ return out;
+}
+export function oilPixels(data,w,h,radius,levels){
+ if(!Number.isInteger(w)||!Number.isInteger(h)||w<1||h<1||w*h>1000000||data.length!==w*h*4)fail('油画滤镜最多100万像素');
+ const r=int(radius,1,4),bins=int(levels,4,32),out=new Uint8ClampedArray(data),count=new Uint16Array(bins),sums=new Uint32Array(bins*3);
+ for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+  count.fill(0);sums.fill(0);let best=0;
+  for(let dy=-r;dy<=r;dy++)for(let dx=-r;dx<=r;dx++){
+   const i=(Math.min(h-1,Math.max(0,y+dy))*w+Math.min(w-1,Math.max(0,x+dx)))*4;
+   if(!data[i+3])continue;
+   const b=Math.min(bins-1,Math.floor(luminance(data,i)*bins/256));count[b]++;for(let k=0;k<3;k++)sums[b*3+k]+=data[i+k];
+   if(count[b]>count[best])best=b;
+  }
+  const j=(y*w+x)*4;if(count[best])for(let k=0;k<3;k++)out[j+k]=Math.round(sums[best*3+k]/count[best]);
+ }
+ return out;
+}
+// Unit square -> clockwise convex quadrilateral. Reject degenerate/concave selections.
+export function quadTransform(points){
+ if(!Array.isArray(points)||points.length!==4||points.some(p=>!Array.isArray(p)||p.length!==2||p.some(v=>!Number.isFinite(v))))fail('需要四个有效角点');
+ const cross=(a,b,c)=>(b[0]-a[0])*(c[1]-b[1])-(b[1]-a[1])*(c[0]-b[0]);
+ if(points.some((p,i)=>cross(p,points[(i+1)%4],points[(i+2)%4])<1e-6))fail('角点须按左上、右上、右下、左下顺序形成凸四边形');
+ const [[x0,y0],[x1,y1],[x2,y2],[x3,y3]]=points,dx1=x1-x2,dx2=x3-x2,dy1=y1-y2,dy2=y3-y2,dx3=x0-x1+x2-x3,dy3=y0-y1+y2-y3;
+ let g=0,h=0;if(Math.abs(dx3)+Math.abs(dy3)>1e-8){const det=dx1*dy2-dx2*dy1;if(Math.abs(det)<1e-8)fail('角点退化');g=(dx3*dy2-dx2*dy3)/det;h=(dx1*dy3-dx3*dy1)/det}
+ if(Math.min(1,1+g,1+h,1+g+h)<1e-6)fail('透视变换不稳定');
+ return (u,v)=>{const d=g*u+h*v+1;return [((x1-x0+g*x1)*u+(x3-x0+h*x3)*v+x0)/d,((y1-y0+g*y1)*u+(y3-y0+h*y3)*v+y0)/d]};
+}
+async function stitchImages(values){
+ const [files,axis,gapRaw,bg]=values,gap=int(gapRaw,0,100);
+ if(!['horizontal','vertical'].includes(axis)||!/^#[0-9a-f]{6}$/i.test(bg))fail('方向或背景颜色无效');
+ if(!Array.isArray(files)||files.length<2||files.length>12||files.reduce((n,f)=>n+f.size,0)>40*1024*1024)fail('请选择2–12张、总40 MiB以内图片');
+ const images=[];let c;
+ try{
+  let pixels=0;for(const f of files){if(!(f instanceof File)||!['image/png','image/jpeg','image/webp'].includes(f.type)||!f.size)fail('仅支持非空PNG/JPEG/WebP');const im=await createImageBitmap(f);images.push(im);pixels+=im.width*im.height;if(pixels>16000000)fail('输入总像素超限')}
+  const horizontal=axis==='horizontal',w=horizontal?images.reduce((n,i)=>n+i.width,0)+gap*(images.length-1):Math.max(...images.map(i=>i.width)),h=horizontal?Math.max(...images.map(i=>i.height)):images.reduce((n,i)=>n+i.height,0)+gap*(images.length-1);
+  if(w>8192||h>8192)fail('拼接单边最多8192像素');
+  c=canvas(w,h);const x=ctx(c);x.fillStyle=bg;x.fillRect(0,0,w,h);let pos=0;
+  for(const im of images){x.drawImage(im,horizontal?pos:Math.floor((w-im.width)/2),horizontal?Math.floor((h-im.height)/2):pos);pos+=(horizontal?im.width:im.height)+gap}
+  return [file(await blob(c),'rhmath-stitched.png')];
+ }finally{for(const im of images)im.close();if(c)c.width=c.height=1}
+}
 export async function processImage(id,values){
+ if(id==='image-stitch')return stitchImages(values);
  const [input,...args]=values;if(!(input instanceof File)||!['image/png','image/jpeg','image/webp','image/gif','image/bmp'].includes(input.type)||input.size>20*1024*1024||input.size===0)fail('请选择20 MB以内的受支持图片');
  // Inspect image dimensions before drawing; input decode is bounded by file size.
  let source;try{source=await createImageBitmap(input);const w=source.width,h=source.height;if(w*h>16000000||w<1||h<1)fail('图片像素超过1600万');
@@ -60,6 +119,25 @@ export async function processImage(id,values){
   x.font=size+'px sans-serif';x.textAlign='center';x.textBaseline='middle';x.fillStyle=color;x.globalAlpha=opacity;
   x.fillText(label,w/2,caption?h+band/2:h/2,Math.max(1,w-Math.min(w-1,pad*2)));x.globalAlpha=1;
   return [await encode(c,'png')];
+ }
+ if(id==='image-background'||id==='image-oil'||id==='image-denoise'||id==='image-perspective'){
+  if(w*h>(id==='image-background'?8000000:id==='image-perspective'?8000000:1000000))fail('该像素运算输入超限，请先缩小图片');
+  x.drawImage(source,0,0);const d=x.getImageData(0,0,w,h);
+  if(id==='image-background'){removeEdgeBackground(d.data,w,h,args[0],args[1]);x.putImageData(d,0,0);return [await encode(c,'png')]}
+  if(id==='image-oil'||id==='image-denoise'){d.data.set(id==='image-oil'?oilPixels(d.data,w,h,args[0],args[1]):medianPixels(d.data,w,h,args[0]));x.putImageData(d,0,0);return [await encode(c,'png')]}
+  const raw=String(args[0]).split(';');if(raw.length!==4)fail('格式 x,y;x,y;x,y;x,y（像素坐标）');
+  const points=raw.map(s=>{const p=s.split(',');if(p.length!==2)return [];return p.map(v=>{if(!v.trim())fail('角点不能为空');return Number(v)})});
+  if(points.some(p=>p.length!==2||p[0]<0||p[0]>w-1||p[1]<0||p[1]>h-1))fail('角点须在图像范围内');
+  const transform=quadTransform(points),ow=int(args[1],2,2400),oh=int(args[2],2,2400);
+  if(ow*oh>3000000)fail('矫正输出最多300万像素');
+  c=canvas(ow,oh);x=ctx(c);const out=x.createImageData(ow,oh);
+  for(let yy=0;yy<oh;yy++)for(let xx=0;xx<ow;xx++){
+   const [sx,sy]=transform(xx/(ow-1),yy/(oh-1)),px=Math.max(0,Math.min(w-1,sx)),py=Math.max(0,Math.min(h-1,sy)),ix=Math.floor(px),iy=Math.floor(py),jx=Math.min(w-1,ix+1),jy=Math.min(h-1,iy+1),fx=px-ix,fy=py-iy;
+   const weights=[(1-fx)*(1-fy),fx*(1-fy),(1-fx)*fy,fx*fy],ids=[(iy*w+ix)*4,(iy*w+jx)*4,(jy*w+ix)*4,(jy*w+jx)*4],k=(yy*ow+xx)*4;
+   const alpha=ids.reduce((n,i,p)=>n+d.data[i+3]*weights[p],0);out.data[k+3]=alpha;
+   if(alpha>0)for(let channel=0;channel<3;channel++)out.data[k+channel]=ids.reduce((n,i,p)=>n+d.data[i+channel]*d.data[i+3]*weights[p],0)/alpha;
+  }
+  x.putImageData(out,0,0);return [await encode(c,'png')];
  }
  if(id==='image-resize'){c=canvas(int(args[0],1,8192),int(args[1],1,8192));ctx(c).drawImage(source,0,0,c.width,c.height);return [await encode(c,'png')]}
  if(id==='image-grayscale'){x.drawImage(source,0,0);const d=x.getImageData(0,0,w,h);for(let i=0;i<d.data.length;i+=4){const n=Math.round(.2126*d.data[i]+.7152*d.data[i+1]+.0722*d.data[i+2]);d.data[i]=d.data[i+1]=d.data[i+2]=n}x.putImageData(d,0,0);return [await encode(c,'png')]}

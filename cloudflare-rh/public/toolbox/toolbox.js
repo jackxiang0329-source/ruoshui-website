@@ -2,6 +2,11 @@ import {TOOLS,execute} from './toolbox-core.js';
 import {captureScreen,videoGif} from './toolbox-video.js';
 const image=(id,title,...fields)=>({id,category:'image',title,inputs:[{label:'图片（静态输出，GIF仅首帧）',type:'file',value:''},...fields.map(([label,value])=>({label,value,type:'text'}))]});
 const IMAGE_TOOLS=[
+ {id:'image-stitch',category:'image',title:'多图拼接（横向/纵向）',inputs:[{label:'2–12张图片，按选择顺序',type:'image-files',value:''},{label:'方向 horizontal/vertical',type:'text',value:'horizontal'},{label:'间隔 px',type:'text',value:'8'},{label:'背景 HEX',type:'text',value:'#FFFFFF'}]},
+ image('image-background','纯色背景去除（边缘连通，非AI）',['背景 HEX','#FFFFFF'],['颜色容差 0–255','20']),
+ image('image-oil','油画滤镜（局部色阶）',['半径 1–4','2'],['色阶 4–32','16']),
+ image('image-denoise','图片中值去噪（非AI修复）',['半径 1–2','1']),
+ image('image-perspective','文档图片四点透视矫正',['角点 左上;右上;右下;左下（x,y）','0,0;99,0;99,99;0,99'],['输出宽 px','100'],['输出高 px','100']),
  image('image-format','图片格式转换',['输出 png/jpeg/webp/bmp','png']),
  image('image-compress','图片质量压缩',['输出 jpeg/webp','jpeg'],['质量 0.05–1','0.7']),
  image('image-resize','图片尺寸调整',['宽 px','800'],['高 px','600']),

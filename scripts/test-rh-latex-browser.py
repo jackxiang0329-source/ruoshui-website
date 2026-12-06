@@ -146,7 +146,7 @@ try:
             toolbox=browser.new_page(accept_downloads=True,viewport={"width":390,"height":844},is_mobile=True,has_touch=True)
             errors=[];toolbox.on("pageerror",lambda error:errors.append(str(error)))
             toolbox.goto(url.replace('/latex.html','/toolbox/index.html'),wait_until="domcontentloaded")
-            expect(toolbox.locator('#count')).to_have_text('107 项本地工具 + 9 项私有服务工具')
+            expect(toolbox.locator('#count')).to_have_text('112 项本地工具 + 9 项私有服务工具')
             toolbox.locator('#category').select_option('private')
             expect(toolbox.locator('#count')).to_have_text('0 项本地工具 + 9 项私有服务工具')
             toolbox.get_by_role('button',name='图片文字识别（PaddleOCR 私有服务）',exact=True).click()
@@ -325,6 +325,30 @@ try:
             expect(toolbox.locator('#files a')).to_have_count(0)
             assert not errors,errors
             print("PASS real browser toolbox image downloads, BMP pixels, ASCII, target size and seven additional image tools",flush=True)
+            # Independent white/red/white-island fixture; actual exported PNG pixels.
+            advanced=bytes(toolbox.evaluate("""async()=>{const c=document.createElement('canvas');c.width=c.height=20;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,20,20);x.fillStyle='#f00';x.fillRect(4,4,12,12);x.fillStyle='#fff';x.fillRect(8,8,4,4);const b=await new Promise(r=>c.toBlob(r,'image/png'));return Array.from(new Uint8Array(await b.arrayBuffer()))}"""))
+            for title,params in [('纯色背景去除（边缘连通，非AI）',['#FFFFFF','0']),('油画滤镜（局部色阶）',['1','16']),('图片中值去噪（非AI修复）',['1']),('文档图片四点透视矫正',['0,0;19,0;19,19;0,19','20','20'])]:
+                toolbox.locator('#query').fill(title)
+                toolbox.get_by_role('button',name=title,exact=True).click()
+                toolbox.locator('#fields input[type=file]').set_input_files({'name':'fixture.png','mimeType':'image/png','buffer':advanced})
+                for i,v in enumerate(params,1):toolbox.locator('#fields input').nth(i).fill(v)
+                toolbox.locator('#run').click()
+                expect(toolbox.locator('#status')).to_contain_text('本机图像处理')
+                with toolbox.expect_download() as saved:toolbox.locator('#files a').click()
+                result=pathlib.Path(saved.value.path()).read_bytes()
+                pixels=toolbox.evaluate("""async bytes=>{const im=await createImageBitmap(new Blob([new Uint8Array(bytes)],{type:'image/png'}));const c=document.createElement('canvas');c.width=im.width;c.height=im.height;const x=c.getContext('2d');x.drawImage(im,0,0);const p=(a,b)=>Array.from(x.getImageData(a,b,1,1).data);const r={w:im.width,h:im.height,edge:p(0,0),red:p(5,5),center:p(9,9)};im.close();return r}""",list(result))
+                assert (pixels['w'],pixels['h'])==(20,20),pixels
+                assert pixels['red'][0]>240 and pixels['red'][1]<20,pixels
+                if '背景' in title:assert pixels['edge'][3]==0 and pixels['center']==[255,255,255,255],pixels
+            toolbox.locator('#query').fill('多图拼接')
+            toolbox.get_by_role('button',name='多图拼接（横向/纵向）',exact=True).click()
+            toolbox.locator('#fields input[type=file]').set_input_files([{'name':'a.png','mimeType':'image/png','buffer':advanced},{'name':'b.png','mimeType':'image/png','buffer':advanced}])
+            toolbox.locator('#run').click()
+            expect(toolbox.locator('#status')).to_contain_text('本机图像处理')
+            with toolbox.expect_download() as saved:toolbox.locator('#files a').click()
+            result=pathlib.Path(saved.value.path()).read_bytes()
+            assert result.startswith(b'\x89PNG\r\n\x1a\n') and struct.unpack('>II',result[16:24])==(48,20)
+            print('PASS advanced local image exports, background connectivity, filters, perspective and stitching',flush=True)
             toolbox.locator('#query').fill('二维码生成')
             toolbox.get_by_role('button',name='二维码生成（短文本）',exact=True).click()
             toolbox.locator('#fields textarea').fill('AAAAA')

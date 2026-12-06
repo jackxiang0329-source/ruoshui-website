@@ -63,3 +63,17 @@ const tree=parseOutline('root\n  child\n    leaf\n  sibling');
 assert.equal(tree[0].children.length,2);assert.equal(tree[2].parent,tree[1]);
 for(const bad of ['a\nb','a\n   b','a\n    b','  a','a\n\tb'])assert.throws(()=>parseOutline(bad));
 console.log('Education dataset and tree structure regression passed.');
+
+import {removeEdgeBackground,medianPixels,oilPixels,quadTransform} from '../cloudflare-rh/public/toolbox/toolbox-image.js';
+const mask=new Uint8ClampedArray(5*5*4).fill(255);
+for(let y=1;y<=3;y++)for(let x=1;x<=3;x++)if(x!==2||y!==2){const i=(y*5+x)*4;mask[i]=mask[i+1]=mask[i+2]=0}
+assert.equal(removeEdgeBackground(mask,5,5,'#FFFFFF',0),16);
+assert.equal(mask[3],0);assert.equal(mask[(2*5+2)*4+3],255);assert.equal(mask[(1*5+1)*4+3],255);
+const noisy=new Uint8ClampedArray(3*3*4).fill(255);noisy[16]=noisy[17]=noisy[18]=0;
+assert.deepEqual(Array.from(medianPixels(noisy,3,3,1).slice(16,20)),[255,255,255,255]);
+assert.deepEqual(Array.from(oilPixels(noisy,3,3,1,16).slice(16,20)),[255,255,255,255]);
+const quad=[[2,3],[20,1],[17,22],[1,18]],map=quadTransform(quad);
+for(const [i,uv] of [[0,[0,0]],[1,[1,0]],[2,[1,1]],[3,[0,1]]])assert.ok(map(...uv).every((v,k)=>Math.abs(v-quad[i][k])<1e-8));
+assert.throws(()=>quadTransform([[0,0],[1,1],[1,0],[0,1]]));
+assert.deepEqual(quadTransform([[0,0],[4,0],[4,4],[0,4]])(.5,.5),[2,2]);
+console.log('Advanced image pixel reference and perspective geometry tests passed.');
