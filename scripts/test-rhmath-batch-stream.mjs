@@ -30,3 +30,20 @@ test('checkpoint import discards incomplete final line and rejects malformed com
 test('UTF-8 row budget includes newline; exact bound accepted',async()=>{const base={...rows[0],padding:''};const n=5100000-Buffer.byteLength(text([base]));const padding='研'.repeat(Math.floor(n/3))+'a'.repeat(n%3);const exact={...base,padding};assert.equal(Buffer.byteLength(text([exact])),5100000);await api.consume(reader(text([exact,...rows.slice(1)]),8191),batch,()=>{});await assert.rejects(api.consume(reader(text([{...exact,padding:padding+'a'},...rows.slice(1)]),8191),batch,()=>{}),/响应行超过预算/)});
 test('no premature summary on trailing data or read failure',async()=>{for(const tail of ['x','\n',text([rows[0]])]){const out=[];await assert.rejects(api.consume(reader(text(rows)+tail),batch,line=>out.push(line)),/顺序/);assert.equal(out.join(''),text(rows.slice(0,2)))}const out=[];let calls=0;const r={async read(){if(calls++===0)return {done:false,value:new TextEncoder().encode(text(rows))};throw Error('disconnected')},async cancel(){},releaseLock(){}};await assert.rejects(api.consume(r,batch,line=>out.push(line)),/disconnected/);assert.equal(out.join(''),text(rows.slice(0,2)))});
 test('reject invalid UTF-8 and release reader',async()=>{let released=false,cancelled=false;const r={async read(){return {done:false,value:new Uint8Array([0xff,10])}},async cancel(){cancelled=true},releaseLock(){released=true}};await assert.rejects(api.consume(r,batch,()=>{}));assert.ok(released&&cancelled)});
+
+test('checkpoint rejects out-of-order, duplicate, invalid completion and premature summary',()=>{
+ const malformed=[[rows[1]],[rows[0],{...rows[1],id:rows[0].id}],[{...rows[0],projectSha256:'bad'}],[{...rows[0],result:{...rows[0].result,completedSteps:true}}],[{...rows[0],result:{...rows[0].result,failedStep:1}}],[{...rows[0],status:'pending'}],[rows[2]],[rows[0],rows[1],{...rows[2],failedProjects:0}],[...rows,rows[0]]];
+ for(const input of malformed)assert.throws(()=>api.parseCheckpoint(text(input)),/断点/);
+ assert.throws(()=>api.parseCheckpoint(text(rows)+'partial'),/额外内容/);
+ assert.equal(api.parseCheckpoint(text(rows.slice(0,2))+'{"partial":').length,2);
+});
+test('checkpoint line budget includes newline and multibyte text',()=>{
+ const base={...rows[0],padding:''};const n=5100000-Buffer.byteLength(text([base]));const padding='研'.repeat(Math.floor(n/3))+'a'.repeat(n%3);
+ assert.equal(api.parseCheckpoint(text([{...base,padding}])).length,1);
+ assert.throws(()=>api.parseCheckpoint(text([{...base,padding:padding+'a'}])),/断点行超限/);
+});
+test('metric comparison rejects malformed or premature batch summaries',async()=>{
+ const blobs=input=>input.map(r=>new Blob([JSON.stringify(r)+'\n']));
+ for(const input of [[rows[2],...rows.slice(0,2)],[...rows,rows[2]],[rows[0],rows[1],{...rows[2],totalProjects:1}],[rows[0],rows[1],{...rows[2],plannedJobs:3}],[{...rows[0],status:'pending'}]])await assert.rejects(api.compare(batch,blobs(input),1,['value']),/结果/);
+ const result=await api.compare(batch,blobs(rows),1,['value']);assert.equal(result.rows.length,2);assert.equal(result.completed,0);
+});
