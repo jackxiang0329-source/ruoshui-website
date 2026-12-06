@@ -22,7 +22,7 @@ const {verifyLatexDist}=await stage('加载静态产物核验模块',()=>import(
 await stage('复制出版工作台静态资源',async()=>{
 await mkdir(destination,{recursive:true});
 await cp('cloudflare-rh/public/latex.html',destination+'/latex.html');
-for(const asset of ['research-compute.html','research-hub.html','research-review.html','research-review.js','research-review-core.js','research-measurement.html','research-measurement.js','research-measurement-core.js'])await cp('cloudflare-rh/public/'+asset,destination+'/'+asset);
+for(const asset of ['research-compute.html','research-hub.html','rh-unified-search.js','research-review.html','research-review.js','research-review-core.js','research-measurement.html','research-measurement.js','research-measurement-core.js'])await cp('cloudflare-rh/public/'+asset,destination+'/'+asset);
 await cp('scripts/rhmath-bibliography.js',destination+'/research-review-bibliography.js');
 await mkdir(destination+'/latex',{recursive:true});
 await cp('cloudflare-rh/public/latex/examples',destination+'/latex/examples',{recursive:true});
