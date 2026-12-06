@@ -34,4 +34,19 @@ class Tests(unittest.TestCase):
   with self.assertRaisesRegex(ValueError,'result exceeds budget'):m.communicate(command,'',os.environ.copy(),lambda:False,5,5)
   command=[sys.executable,'-c','import sys;sys.stdout.buffer.write(b"\\xff")']
   with self.assertRaises(UnicodeDecodeError):m.communicate(command,'',os.environ.copy(),lambda:False,5)
+ @unittest.skipUnless(os.name=='posix','POSIX process-group isolation')
+ def test_descendant_pipe_timeout_and_cancel(self):
+  import tempfile
+  with tempfile.TemporaryDirectory() as d:
+   marker=pathlib.Path(d)/'spawned'
+   command=[sys.executable,'-c','import subprocess,sys,pathlib; q=subprocess.Popen([sys.executable,"-c","import time;time.sleep(8)"]); pathlib.Path(sys.argv[1]).write_text(str(q.pid))',str(marker)]
+   start=time.monotonic()
+   with self.assertRaises(TimeoutError):m.communicate(command,'',os.environ.copy(),lambda:False,3)
+   self.assertTrue(marker.exists(),'descendant must have started')
+   self.assertLess(time.monotonic()-start,5)
+   marker.unlink()
+   start=time.monotonic()
+   with self.assertRaisesRegex(ValueError,'cancelled'):m.communicate(command,'',os.environ.copy(),marker.exists,6)
+   self.assertTrue(marker.exists())
+   self.assertLess(time.monotonic()-start,5)
 if __name__=='__main__':unittest.main()
