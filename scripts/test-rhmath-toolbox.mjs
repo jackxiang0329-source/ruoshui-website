@@ -163,3 +163,19 @@ assert.equal(JSON.parse(await execute('idiom-chain',['一心一意'])).matches[0
 assert.equal(JSON.parse(await execute('idiom-lookup',['亡羊补牢'])).matches.length,1);
 assert.equal(JSON.parse(await execute('saying-lookup',['竹篮'])).matches[0].second,'一场空');
 console.log('Selected educational lookups and overlapping historical period tests passed.');
+
+import {extractDocumentFields} from '../cloudflare-rh/public/toolbox/toolbox-document-fields.js';
+const invoice=extractDocumentFields('invoice-fields','发票号码：００１２３４５６\n开票日期: 2024-02-29\n价税合计: ￥123.45\n税额: 12.00');
+assert.deepEqual(invoice.fields.map(f=>f.status),['candidate','candidate','candidate','candidate']);
+assert.equal(invoice.fields[0].value,'00123456');assert.equal(invoice.reviewRequired,true);
+const ambiguous=extractDocumentFields('invoice-fields','发票号码: 12345678\n发票号码: 87654321\n开票日期: 2025-02-29\n价税合计: abc');
+assert.deepEqual(ambiguous.fields.map(f=>f.status),['conflict','invalid-format','invalid-format','missing']);
+assert.equal(ambiguous.fields[0].value,null);
+assert.equal(extractDocumentFields('waybill-fields','Tracking number: ABC123456').fields[0].value,'ABC123456');
+assert.equal(extractDocumentFields('business-card-fields','Email: invalid').fields[3].status,'invalid-format');
+assert.equal(extractDocumentFields('license-fields','信用代码: 123').fields[1].status,'invalid-format');
+assert.equal(extractDocumentFields('container-fields','Container no: ABCU1234567').fields[0].status,'candidate');
+assert.equal(extractDocumentFields('container-fields','Container no: ABCX1234567').fields[0].status,'invalid-format');
+assert.throws(()=>extractDocumentFields('__proto__','x'));
+assert.throws(()=>extractDocumentFields('invoice-fields','x'.repeat(20001)));
+console.log('Local document field candidates, conflicts and validation boundaries passed.');
