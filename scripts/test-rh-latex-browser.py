@@ -143,7 +143,7 @@ try:
             toolbox=browser.new_page(accept_downloads=True,viewport={"width":390,"height":844},is_mobile=True,has_touch=True)
             errors=[];toolbox.on("pageerror",lambda error:errors.append(str(error)))
             toolbox.goto(url.replace('/latex.html','/toolbox/index.html'),wait_until="domcontentloaded")
-            expect(toolbox.locator('#count')).to_have_text('70 项本地工具')
+            expect(toolbox.locator('#count')).to_have_text('71 项本地工具')
             toolbox.locator('#query').fill('进制')
             toolbox.get_by_role('button',name='任意进制整数转换',exact=True).click()
             toolbox.locator('#run').click();expect(toolbox.locator('#result')).to_have_text('11111111')
@@ -252,6 +252,29 @@ try:
             assert info['title']=='Updated' and info['author']=='RHMath' and 'FIRSTVECTOR' in words
             assert not errors,errors
             print("PASS nine PDF edit operations: real text preserved, page count/order/boxes/metadata verified",flush=True)
+            def local_tool(title,values=None):
+                toolbox.locator('#query').fill(title)
+                toolbox.get_by_role('button',name=title,exact=True).click()
+                if values:
+                    for i,value in enumerate(values):toolbox.locator('#fields input,#fields textarea').nth(i).fill(value)
+                toolbox.locator('#run').click()
+                expect(toolbox.locator('#status')).to_contain_text('本机计算',timeout=15000)
+                return toolbox.locator('#result').inner_text()
+            assert local_tool('科学计算器（弧度）',['2^3^2'])=='512'
+            assert local_tool('MD5 摘要（非加密）',['abc'])=='900150983cd24fb0d6963f7d28e17f72'
+            diff=json.loads(local_tool('文本完整行级差异',['a\nb','a\nc\nb']))
+            assert [x['type'] for x in diff]==['equal','insert','equal']
+            cipher=local_tool('AES-256-GCM 文本加密',['浏览器实际加密','fixture-passphrase-123'])
+            assert local_tool('AES-256-GCM 文本解密',[cipher,'fixture-passphrase-123'])=='浏览器实际加密'
+            matches=json.loads(local_tool('正则表达式校验（独立线程）',[r'\d+','g','A12 B34']))
+            assert [(x['index'],x['text']) for x in matches]==[(1,'12'),(5,'34')]
+            toolbox.locator('#fields textarea').nth(0).fill('(a+)+$')
+            toolbox.locator('#fields textarea').nth(1).fill('a'*10000+'!')
+            toolbox.locator('#run').click()
+            expect(toolbox.locator('#status')).to_contain_text('正则匹配超时',timeout=10000)
+            assert local_tool('科学计算器（弧度）',['6*7'])=='42'
+            assert not errors,errors
+            print("PASS developer browser calculator, MD5, AES roundtrip, diff, regex and timeout isolation",flush=True)
             toolbox.close()
             browser.close()
             raise SystemExit(0)
