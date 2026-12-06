@@ -67,6 +67,33 @@ jobs:
         run: |
           set -o pipefail
           /tmp/rhmath-xe-integration/bin/python -u scripts/test-rh-latex-browser.py --smoke | tee xe-integration-evidence/smoke.txt
+      - name: Capture actual SyncTeX and PDF geometry for public fixture without altering assertions
+        if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path('scripts/test-rh-latex-browser.py')
+          s=p.read_text()
+          anchor='        expect(page.locator("#syncMain")).to_be_enabled()\n'
+          assert s.count(anchor)==1
+          extra='''        raw_sync=pathlib.Path(event.value.path()).read_bytes()
+          evidence=pathlib.Path("xe-integration-evidence")
+          assert len(raw_sync)<=24*1024*1024
+          (evidence/"sync-fixture.synctex").write_bytes(raw_sync)
+          (evidence/"sync-fixture.pdf").write_bytes(pathlib.Path(result).read_bytes())
+          print("SYNC UI:",page.locator("#syncInfo").text_content(),flush=True)
+          print("SYNC RAW BEGIN",flush=True)
+          print(raw_sync.decode("utf-8")[:24000],flush=True)
+          print("SYNC RAW END",flush=True)
+          bbox=subprocess.check_output(["pdftotext","-bbox",str(result),"-"],text=True)
+          (evidence/"sync-fixture-bbox.html").write_text(bbox)
+          print("PDF BBOX:",bbox[:12000],flush=True)
+          '''
+          # YAML strips its indentation; normalize inserted Python's body to eight spaces.
+          rows=extra.splitlines()
+          extra='\n'.join('        '+row.lstrip() for row in rows if row.strip())+'\n'
+          p.write_text(s.replace(anchor,extra+anchor))
+          PY
       - name: Original complete real browser PDF and project acceptance
         if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
         run: |
