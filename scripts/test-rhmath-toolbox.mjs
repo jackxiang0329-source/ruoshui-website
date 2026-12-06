@@ -179,3 +179,19 @@ assert.equal(extractDocumentFields('container-fields','Container no: ABCX1234567
 assert.throws(()=>extractDocumentFields('__proto__','x'));
 assert.throws(()=>extractDocumentFields('invoice-fields','x'.repeat(20001)));
 console.log('Local document field candidates, conflicts and validation boundaries passed.');
+
+import {applyMask,sharpenPixels,comicPixels} from '../cloudflare-rh/public/toolbox/toolbox-image.js';
+const baseMaskTest=new Uint8ClampedArray([80,90,100,255,80,90,100,128,80,90,100,255]);
+const grayMask=new Uint8ClampedArray([0,0,0,255,128,128,128,255,255,255,255,128]);
+assert.deepEqual(Array.from(applyMask(baseMaskTest,grayMask,3,1)).filter((_,i)=>i%4===3),[0,64,128]);
+assert.deepEqual(Array.from(applyMask(baseMaskTest,grayMask,3,1,'invert')).filter((_,i)=>i%4===3),[255,64,0]);
+assert.throws(()=>applyMask(baseMaskTest,grayMask,2,1));
+const sharpFixture=new Uint8ClampedArray([100,100,100,255,150,150,150,255,100,100,100,255]);
+assert.equal(sharpenPixels(sharpFixture,3,1,100,0)[4],175);
+assert.deepEqual(sharpenPixels(sharpFixture,3,1,0,0),sharpFixture);
+assert.deepEqual(sharpenPixels(sharpFixture,3,1,100,100),sharpFixture);
+const comicFixture=new Uint8ClampedArray([100,100,100,255,100,100,100,255,250,250,250,255]);
+const comicOut=comicPixels(comicFixture,3,1,4,50);
+assert.equal(comicOut[0],85);assert.equal(comicOut[4],22);assert.equal(comicOut[8],55);
+assert.throws(()=>comicPixels(comicFixture,3,1,1,50));
+console.log('Explicit mask, classical sharpening and comic filter pixel reference tests passed.');

@@ -146,7 +146,7 @@ try:
             toolbox=browser.new_page(accept_downloads=True,viewport={"width":390,"height":844},is_mobile=True,has_touch=True)
             errors=[];toolbox.on("pageerror",lambda error:errors.append(str(error)))
             toolbox.goto(url.replace('/latex.html','/toolbox/index.html'),wait_until="domcontentloaded")
-            expect(toolbox.locator('#count')).to_have_text('140 项本地工具 + 15 项私有服务工具')
+            expect(toolbox.locator('#count')).to_have_text('144 项本地工具 + 15 项私有服务工具')
             toolbox.locator('#category').select_option('private')
             expect(toolbox.locator('#count')).to_have_text('0 项本地工具 + 15 项私有服务工具')
             toolbox.get_by_role('button',name='图片文字识别（PaddleOCR 私有服务）',exact=True).click()
@@ -465,6 +465,24 @@ try:
                 if '修复' in title:assert colors['center']==[255,0,0,255] and colors['edge']==[255,255,255,255],colors
                 if '摩尔纹' in title:assert colors['edge']==[255,255,255,255] and colors['center'][3]==255,colors
             print('PASS sampled foreground, local defect repair and chroma smoothing PNG exports',flush=True)
+            mask_fixture=bytes(toolbox.evaluate("""async()=>{const c=document.createElement('canvas');c.width=c.height=20;const x=c.getContext('2d');x.fillStyle='#000';x.fillRect(0,0,20,20);x.fillStyle='#fff';x.fillRect(4,4,12,12);return Array.from(new Uint8Array(await (await new Promise(r=>c.toBlob(r,'image/png'))).arrayBuffer()))}"""))
+            for title,params in [('灰度遮罩抠图（提供遮罩，非AI）',['normal']),('图片锐化（传统边缘增强）',['50','10']),('卡通描边滤镜（非AI）',['6','40']),('头像挂饰（圆形/方形边框）',['64','4','#336699','circle'])]:
+                toolbox.locator('#query').fill(title)
+                toolbox.get_by_role('button',name=title,exact=True).click()
+                payload={'name':'a-source.png','mimeType':'image/png','buffer':advanced}
+                if '遮罩' in title:
+                    payload=[payload,{'name':'b-mask.png','mimeType':'image/png','buffer':mask_fixture}]
+                toolbox.locator('#fields input[type=file]').set_input_files(payload)
+                for i,v in enumerate(params,1):toolbox.locator('#fields input').nth(i).fill(v)
+                toolbox.locator('#run').click()
+                expect(toolbox.locator('#status')).to_contain_text('本机图像处理')
+                with toolbox.expect_download() as saved:toolbox.locator('#files a').click()
+                result=pathlib.Path(saved.value.path()).read_bytes()
+                colors=toolbox.evaluate("""async bytes=>{const im=await createImageBitmap(new Blob([new Uint8Array(bytes)],{type:'image/png'}));const c=document.createElement('canvas');c.width=im.width;c.height=im.height;const x=c.getContext('2d');x.drawImage(im,0,0);const p=(a,b)=>Array.from(x.getImageData(a,b,1,1).data);const r={corner:p(0,0),inside:p(5,5),center:p(Math.floor(im.width/2),Math.floor(im.height/2)),top:p(Math.floor(im.width/2),2),w:im.width,h:im.height};im.close();return r}""",list(result))
+                if '遮罩' in title:assert colors['corner'][3]==0 and colors['inside']==[255,0,0,255],colors
+                elif '挂饰' in title:assert (colors['w'],colors['h'])==(64,64) and colors['corner'][3]==0 and colors['top']==[51,102,153,255],colors
+                else:assert (colors['w'],colors['h'])==(20,20) and colors['corner'][3]==255,colors
+            print('PASS actual mask transparency, sharpen/comic and avatar border PNG exports',flush=True)
             toolbox.locator('#query').fill('二维码生成')
             toolbox.get_by_role('button',name='二维码生成（短文本）',exact=True).click()
             toolbox.locator('#fields textarea').fill('AAAAA')

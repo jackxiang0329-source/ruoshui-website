@@ -150,11 +150,72 @@ export function smoothChroma(data,w,h,radiusRaw,strengthRaw){
  }
  return out;
 }
+// Apply an explicit grayscale mask; white retains, black removes, alpha is multiplied.
+// Never claim that a mask is generated or that a person's identity is inferred.
+export function applyMask(data,mask,w,h,invertRaw='normal'){
+ pixelShape(data,w,h,4000000);pixelShape(mask,w,h,4000000);
+ if(!['normal','invert'].includes(invertRaw))fail('遮罩方向 normal/invert');
+ const out=new Uint8ClampedArray(data);
+ for(let i=0;i<data.length;i+=4){const v=luminance(mask,i)/255,coverage=(invertRaw==='invert'?1-v:v)*mask[i+3]/255;out[i+3]=Math.round(data[i+3]*coverage)}
+ return out;
+}
+async function maskImages(values){
+ const [files,mode]=values;
+ if(!Array.isArray(files)||files.length!==2||files.reduce((n,f)=>n+f.size,0)>40*1024*1024)fail('请选择两张图片：原图在前、灰度遮罩在后');
+ const images=[];let c,m;
+ try{
+  for(const f of files){if(!(f instanceof File)||!['image/png','image/jpeg','image/webp'].includes(f.type)||!f.size)fail('仅支持PNG/JPEG/WebP');const im=await createImageBitmap(f);images.push(im);if(im.width*im.height>4000000)fail('单张图片最多400万像素')}
+  const [source,mask]=images,w=source.width,h=source.height;
+  if(w!==mask.width||h!==mask.height)fail('原图与遮罩须完全相同尺寸');
+  c=canvas(w,h);m=canvas(w,h);const x=ctx(c),y=ctx(m);x.drawImage(source,0,0);y.drawImage(mask,0,0);
+  const d=x.getImageData(0,0,w,h);d.data.set(applyMask(d.data,y.getImageData(0,0,w,h).data,w,h,mode));x.putImageData(d,0,0);
+  return [await encode(c,'png')];
+ }finally{for(const im of images)im.close();if(c)c.width=c.height=1;if(m)m.width=m.height=1}
+}
+// Four-neighbour unsharp filter with alpha-aware local smoothing.
+export function sharpenPixels(data,w,h,strengthRaw,thresholdRaw){
+ pixelShape(data,w,h,4000000);
+ const s=int(strengthRaw,0,200)/100,t=int(thresholdRaw,0,100),out=new Uint8ClampedArray(data);
+ if(!s)return out;
+ for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+  const i=(y*w+x)*4;if(!data[i+3])continue;
+  const ids=[(y*w+Math.max(0,x-1))*4,(y*w+Math.min(w-1,x+1))*4,(Math.max(0,y-1)*w+x)*4,(Math.min(h-1,y+1)*w+x)*4];
+  let weight=0;const sums=[0,0,0];for(const j of ids){const a=data[j+3];weight+=a;for(let k=0;k<3;k++)sums[k]+=data[j+k]*a}
+  if(!weight)continue;
+  for(let k=0;k<3;k++){const detail=data[i+k]-sums[k]/weight;if(Math.abs(detail)>=t)out[i+k]=data[i+k]+s*detail}
+ }
+ return out;
+}
+// Classical posterization and luminance edge threshold; no AI style transfer.
+export function comicPixels(data,w,h,levelsRaw,edgeRaw){
+ pixelShape(data,w,h,4000000);
+ const levels=int(levelsRaw,2,16),threshold=int(edgeRaw,5,255),out=new Uint8ClampedArray(data);
+ for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+  const i=(y*w+x)*4;if(!data[i+3])continue;
+  const l=luminance(data,i),ids=[(y*w+Math.max(0,x-1))*4,(y*w+Math.min(w-1,x+1))*4,(Math.max(0,y-1)*w+x)*4,(Math.min(h-1,y+1)*w+x)*4];
+  const edge=ids.some(j=>data[j+3]&&Math.abs(l-luminance(data,j))>=threshold);
+  for(let k=0;k<3;k++)out[i+k]=edge?Math.round(data[i+k]*.22):Math.round(Math.round(data[i+k]*(levels-1)/255)*255/(levels-1));
+ }
+ return out;
+}
+async function framedAvatar(source,args){
+ const size=int(args[0],64,1600),width=int(args[1],1,Math.floor(size/4)),color=String(args[2]),style=args[3];
+ if(!/^#[0-9a-f]{6}$/i.test(color)||!['circle','square'].includes(style))fail('颜色须为六位HEX；形状 circle/square');
+ const c=canvas(size,size),x=ctx(c),inner=size-2*width,k=Math.max(inner/source.width,inner/source.height),sw=inner/k,sh=inner/k;
+ try{
+  x.fillStyle=color;if(style==='circle'){x.beginPath();x.arc(size/2,size/2,size/2,0,Math.PI*2);x.fill()}else x.fillRect(0,0,size,size);
+  x.save();x.beginPath();if(style==='circle')x.arc(size/2,size/2,inner/2,0,Math.PI*2);else x.rect(width,width,inner,inner);x.clip();
+  x.clearRect(width,width,inner,inner);x.drawImage(source,(source.width-sw)/2,(source.height-sh)/2,sw,sh,width,width,inner,inner);x.restore();
+  return [await encode(c,'png')];
+ }finally{c.width=c.height=1}
+}
 export async function processImage(id,values){
  if(id==='image-stitch')return stitchImages(values);
+ if(id==='image-mask')return maskImages(values);
  const [input,...args]=values;if(!(input instanceof File)||!['image/png','image/jpeg','image/webp','image/gif','image/bmp'].includes(input.type)||input.size>20*1024*1024||input.size===0)fail('请选择20 MB以内的受支持图片');
  // Inspect image dimensions before drawing; input decode is bounded by file size.
  let source;try{source=await createImageBitmap(input);const w=source.width,h=source.height;if(w*h>16000000||w<1||h<1)fail('图片像素超过1600万');
+ if(id==='image-avatar-frame')return framedAvatar(source,args);
  let c=canvas(w,h),x=ctx(c);
  if(id==='image-format'||id==='image-compress'){const f=args[0];if(id==='image-compress'&&!['jpeg','webp'].includes(f))fail('压缩格式仅支持 jpeg/webp');const q=id==='image-compress'?Number(args[1]):.9;if(!Number.isFinite(q)||q<.05||q>1)fail('质量范围 0.05–1');if(f==='jpeg'){x.fillStyle='#fff';x.fillRect(0,0,w,h)}x.drawImage(source,0,0);return [await encode(c,f,q)]}
  if(id==='image-target'){solid(x,w,h);x.drawImage(source,0,0);return [await targetSize(c,args[0],args[1])]}
@@ -183,6 +244,10 @@ export async function processImage(id,values){
   x.font=size+'px sans-serif';x.textAlign='center';x.textBaseline='middle';x.fillStyle=color;x.globalAlpha=opacity;
   x.fillText(label,w/2,caption?h+band/2:h/2,Math.max(1,w-Math.min(w-1,pad*2)));x.globalAlpha=1;
   return [await encode(c,'png')];
+ }
+ if(id==='image-sharpen'||id==='image-comic'){
+  if(w*h>4000000)fail('该工具最多400万像素，请先缩小');
+  x.drawImage(source,0,0);const d=x.getImageData(0,0,w,h);d.data.set(id==='image-sharpen'?sharpenPixels(d.data,w,h,...args):comicPixels(d.data,w,h,...args));x.putImageData(d,0,0);return [await encode(c,'png')];
  }
  if(['image-foreground','image-repair-rect','image-chroma-smooth'].includes(id)){
   if(w*h>(id==='image-chroma-smooth'?2000000:4000000))fail('该工具输入像素超限，请先缩小');

@@ -2,6 +2,10 @@ import {TOOLS,execute} from './toolbox-core.js';
 import {captureScreen,videoGif} from './toolbox-video.js';
 const image=(id,title,...fields)=>({id,category:'image',title,inputs:[{label:'图片（静态输出，GIF仅首帧）',type:'file',value:''},...fields.map(([label,value])=>({label,value,type:'text'}))]});
 const IMAGE_TOOLS=[
+ {id:'image-mask',category:'image',title:'灰度遮罩抠图（提供遮罩，非AI）',inputs:[{label:'两张相同尺寸图片：原图在前、遮罩在后',type:'image-files',value:''},txt('遮罩方向 normal/invert','normal')]},
+ image('image-sharpen','图片锐化（传统边缘增强）',['强度 0–200','50'],['阈值 0–100','10']),
+ image('image-comic','卡通描边滤镜（非AI）',['色阶 2–16','6'],['边缘阈值 5–255','40']),
+ image('image-avatar-frame','头像挂饰（圆形/方形边框）',['输出边长 px','400'],['边框宽 px','12'],['边框颜色 HEX','#336699'],['形状 circle/square','circle']),
  image('image-foreground','取样前景分割（非AI，连通颜色）',['前景点 X','5'],['前景点 Y','5'],['背景点 X','0'],['背景点 Y','0'],['偏向前景 -100–100','0']),
  image('image-repair-rect','小选区插值修复（非AI）',['左 px','8'],['上 px','8'],['宽 px','4'],['高 px','4'],['迭代 10–200','80']),
  image('image-chroma-smooth','彩色摩尔纹抑制（色度平滑）',['半径 1–6','2'],['强度 0–100','100']),
