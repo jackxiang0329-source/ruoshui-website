@@ -85,6 +85,23 @@ try:
         page.goto(url,wait_until="domcontentloaded")
         expect(page.locator("#compile")).to_be_enabled(timeout=30000)
         expect(page.locator("#saveStatus")).to_contain_text("本机工程已保存",timeout=30000)
+        # Verify actual embedded tools on the same mobile workbench, before TeX probes.
+        page.locator("#rhMeasurement-value").fill("2")
+        page.locator("#rhMeasurement-convert").click()
+        expect(page.locator("#rhMeasurement-conversion")).to_have_text("2000000 Pa")
+        page.locator("#rhMeasurement-compute").click()
+        expect(page.locator("#rhMeasurement-export")).to_be_enabled()
+        measurement=json.loads(page.locator("#rhMeasurement-output").inner_text())
+        assert measurement["value"]==9 and measurement["unit"]=="J",measurement
+        page.locator("#rhEvidence-question").fill("UnifiedReviewMarker")
+        page.locator("#rhEvidence-criteria").fill("纳入明确公开研究；排除重复记录")
+        page.locator("#rhEvidence-create").click()
+        expect(page.locator("#rhEvidence-protocol")).to_contain_text("UnifiedReviewMarker")
+        with page.expect_download() as review_download:
+            page.locator("#rhEvidence-save").click()
+        review_record=json.loads(pathlib.Path(review_download.value.path()).read_text(encoding="utf-8"))
+        assert review_record["question"]=="UnifiedReviewMarker",review_record
+        print("PASS same-page mobile measurement and evidence project",flush=True)
         page.locator("#liveHighlight").check()
         page.locator("#source").fill("\\documentclass{article}\n% 中文测试\n")
         expect(page.locator("#sourceMirror .lx-command").first).to_be_visible()
