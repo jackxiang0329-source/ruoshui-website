@@ -98,6 +98,7 @@ def hdf_format(path):
 def npz_metadata(path, selector='/'):
     """Read bounded NPY headers only, without loading pickle or array payloads."""
     import zipfile
+    import io
     from collections import Counter
     from numpy.lib import format as npformat
     with zipfile.ZipFile(path) as archive:
@@ -116,7 +117,11 @@ def npz_metadata(path, selector='/'):
                         version=npformat.read_magic(stream)
                         reader={(1,0):npformat.read_array_header_1_0,(2,0):npformat.read_array_header_2_0}.get(version)
                         need(reader is not None,'unsupported NPY header version')
-                        shape,_,dtype=reader(stream,max_header_size=10000)
+                        length_bytes=2 if version==(1,0) else 4
+                        prefix=stream.read(length_bytes);need(len(prefix)==length_bytes,'truncated NPY header')
+                        length=int.from_bytes(prefix,'little');need(length<=10000,'NPY header exceeds budget')
+                        header=stream.read(length);need(len(header)==length,'truncated NPY header')
+                        shape,_,dtype=reader(io.BytesIO(prefix+header),max_header_size=10000)
                     row.update(shape=list(shape),dtype=str(dtype),kind='array' if dtype.kind in 'iuf' and dtype.itemsize<=8 else 'unsupported-member')
                 except (ValueError,EOFError,zipfile.BadZipFile):pass
             items.append(row)
