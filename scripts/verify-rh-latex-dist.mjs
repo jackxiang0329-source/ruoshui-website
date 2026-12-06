@@ -26,7 +26,7 @@ export function browserBuildOptions(module,destination){
  ...(module.compiler?{alias:{'blake3-wasm/browser.js':'./src/components/tools/siglumHash.ts'}}:{}),
  ...(module.pdf?{external:['/static/pdf/pdf.mjs']}:{} )};
 }
-const required=[...RHMATH_STATIC_FILES.map(f=>f.output),...RHMATH_BROWSER_MODULES.map(m=>m.output),'static/latex/worker.js','static/latex/busytex.js','static/latex/xzwasm.js','static/latex/runtime-status.json','static/latex/katex/katex.min.css','static/latex/katex/LICENSE','static/pdf/pdf.mjs','static/pdf/pdf.worker.mjs','static/pdf/LICENSE','toolbox/pdf-lib.mjs','toolbox/pdf-lib.LICENSE.md','toolbox/markdown.mjs','toolbox/office.mjs'];
+const required=[...RHMATH_STATIC_FILES.map(f=>f.output),...RHMATH_BROWSER_MODULES.map(m=>m.output),'static/latex/worker.js','static/latex/busytex.js','static/latex/xzwasm.js','static/latex/runtime-status.json','static/latex/katex/katex.min.css','static/latex/katex/LICENSE','static/pdf/pdf.mjs','static/pdf/pdf.worker.mjs','static/pdf/LICENSE','toolbox/pdf-lib.mjs','toolbox/pdf-lib.LICENSE.md','toolbox/markdown.mjs','toolbox/office.mjs','toolbox/ocr.mjs'];
 const dirs=['static/latex/katex/fonts','static/pdf/cmaps','static/pdf/iccs','static/pdf/standard_fonts','static/pdf/wasm'];
 export async function verifyLatexDist(root){
  const assets=new Map(),checkedDirectories=new Set();

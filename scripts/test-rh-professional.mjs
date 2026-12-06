@@ -35,3 +35,19 @@ for(const [key,[name,hash]] of Object.entries(expected)){
 }
 assert.deepEqual(await loadElegantAssets('paper',()=>{throw Error('unexpected fetch')}),[]);
 console.log('Professional tool protocol and exact Elegant upstream assets regression passed.');
+
+import {toolboxOcr} from '../cloudflare-rh/src/toolbox-ocr.js';
+const png=new File([Uint8Array.of(137,80,78,71,13,10,26,10)],'fixture.png'),pdf=new File(['%PDF-fixture'],'fixture.pdf');
+let ocrCalls=0;
+const ocrRequest=async ({origin:o,token:t,task})=>{ocrCalls++;assert.equal(o,origin);assert.equal(t,token);assert.ok(['png','pdf'].includes(task.format));assert.ok(['paddleocr','mineru'].includes(task.op));return {engine:task.op==='mineru'?'MinerU':'PaddleOCR',filename:'recognized.md',text:'测试转录 <script>不执行</script>'}};
+const conf={origin,token,consent:true,request:ocrRequest};
+for(const [id,f] of [['ocr-image',png],['ocr-pdf-paddle',pdf],['ocr-pdf-mineru',pdf]])assert.match(await toolboxOcr(id,f,conf),/测试转录/);
+assert.equal(ocrCalls,3);
+await assert.rejects(toolboxOcr('ocr-image',png,{...conf,consent:false}),/未授权/);
+await assert.rejects(toolboxOcr('ocr-image',pdf,conf),/格式/);
+await assert.rejects(toolboxOcr('ocr-image',new File(['bad'],'bad.png'),conf),/不匹配/);
+await assert.rejects(toolboxOcr('ocr-image',png,{...conf,token:'bad'}),/令牌/);
+await assert.rejects(toolboxOcr('ocr-image',png,{...conf,origin:'http://private.example.com'}),/HTTPS/);
+const ac=new AbortController();ac.abort();await assert.rejects(toolboxOcr('ocr-image',png,{...conf,signal:ac.signal}));
+assert.equal(ocrCalls,3);
+console.log('Private OCR client: explicit consent, format, token, abort and mock response verified (no live engine claim).');
