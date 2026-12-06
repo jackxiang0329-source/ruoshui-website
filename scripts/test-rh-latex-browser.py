@@ -146,9 +146,9 @@ try:
             toolbox=browser.new_page(accept_downloads=True,viewport={"width":390,"height":844},is_mobile=True,has_touch=True)
             errors=[];toolbox.on("pageerror",lambda error:errors.append(str(error)))
             toolbox.goto(url.replace('/latex.html','/toolbox/index.html'),wait_until="domcontentloaded")
-            expect(toolbox.locator('#count')).to_have_text('112 项本地工具 + 9 项私有服务工具')
+            expect(toolbox.locator('#count')).to_have_text('112 项本地工具 + 15 项私有服务工具')
             toolbox.locator('#category').select_option('private')
-            expect(toolbox.locator('#count')).to_have_text('0 项本地工具 + 9 项私有服务工具')
+            expect(toolbox.locator('#count')).to_have_text('0 项本地工具 + 15 项私有服务工具')
             toolbox.get_by_role('button',name='图片文字识别（PaddleOCR 私有服务）',exact=True).click()
             requests=[]
             toolbox.on('request',lambda req:requests.append(req.url) if '/rhmath-private-native/professional' in req.url else None)
@@ -216,7 +216,8 @@ try:
             toolbox.locator('#fields input[type=file]').set_input_files({'name':'text.png','mimeType':'image/png','buffer':ocr_image})
             toolbox.locator('#fields input').nth(1).fill('eng')
             toolbox.locator('#run').click()
-            expect(toolbox.locator('#status')).to_contain_text('本机 OCR 转录',timeout=180000)
+            expect(toolbox.locator('#run')).to_be_enabled(timeout=185000)
+            assert '本机 OCR 转录' in toolbox.locator('#status').inner_text(),toolbox.locator('#status').inner_text()
             assert '12345' in toolbox.locator('#result').inner_text(),toolbox.locator('#result').inner_text()
             assert all(m=='GET' and u.startswith('http://127.0.0.1:') for m,u in ocr_network),ocr_network
             print('PASS real local Tesseract WASM OCR and no remote upload',flush=True)

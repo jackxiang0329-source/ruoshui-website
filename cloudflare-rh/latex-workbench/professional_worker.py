@@ -69,7 +69,40 @@ def perform(t, root):
         if report.get("schema") != "rhmath-pdf-signature-v1" or len(data) > 120000:
             raise ValueError("invalid signature report")
         return artifact("pyHanko", "signature-report.json", data, "Offline cryptographic integrity and coverage only; identity, revocation, timestamp and legal validity not certified.")
-    if op == "office-pdf":
+    if op == "office-compress":
+        fields(t, "format", "data")
+        ext = t["format"]
+        main = {"docx":"word/document.xml","xlsx":"xl/workbook.xml","pptx":"ppt/presentation.xml"}
+        if ext not in main:
+            raise ValueError("unsupported package")
+        src = input_file(t, ext, root)
+        dest = root / ("compressed." + ext)
+        with zipfile.ZipFile(src) as original:
+            entries = original.infolist()
+            names = [i.filename for i in entries]
+            if len(entries)>1000 or len(set(names))!=len(names) or sum(i.file_size for i in entries)>32*1024*1024 or not {main[ext],"[Content_Types].xml","_rels/.rels"}.issubset(names):
+                raise ValueError("invalid package or archive limit")
+            with zipfile.ZipFile(dest,"w",compression=zipfile.ZIP_DEFLATED,compresslevel=9) as packed:
+                packed.comment = original.comment
+                for i in entries:
+                    n=i.filename
+                    if i.flag_bits&1 or i.file_size>8*1024*1024 or n.startswith("/") or "\\" in n or any(p in (".","..") for p in n.split("/")) or (i.external_attr>>16)&0o170000==0o120000 or any(x in n.lower() for x in ("_xmlsignatures/","vbaproject","vbadata","activex","embeddings/")):
+                        raise ValueError("unsupported archive feature")
+                    data=original.read(i)
+                    if len(data)!=i.file_size:
+                        raise ValueError("entry size mismatch")
+                    if n.lower().endswith((".xml",".rels")):
+                        text=data.decode("utf-8-sig",errors="strict")
+                        if re.search(r"<!DOCTYPE|<!ENTITY|digital-signature|macroenabled|vbaProject|TargetMode\s*=\s*['\"]External",text,re.I) or "\x00" in text:
+                            raise ValueError("unsupported XML feature")
+                    packed.writestr(i,data,compress_type=zipfile.ZIP_DEFLATED,compresslevel=9)
+            with zipfile.ZipFile(dest) as check:
+                if check.namelist()!=names or any(check.read(i.filename)!=original.read(i) for i in entries):
+                    raise ValueError("archive roundtrip mismatch")
+        if dest.stat().st_size>=src.stat().st_size:
+            raise ValueError("no size reduction")
+        return artifact("ZIP",dest.name,dest.read_bytes(),"Lossless ZIP recompression: every OOXML entry compared byte for byte. No image quality reduction. Not a malware scan.")
+    if op in ("office-pdf", "office-odf"):
         fields(t, "format", "data")
         if os.environ.get("RHMATH_ENABLE_OFFICE_RENDER") != "1":
             raise ValueError("Office rendering disabled")
@@ -80,6 +113,7 @@ def perform(t, root):
         if ext not in formats:
             raise ValueError("unsupported Office format")
         main_part, export = formats[ext]
+        target, export = {"docx":("odt","writer8"),"xlsx":("ods","calc8"),"pptx":("odp","impress8")}[ext] if op=="office-odf" else ("pdf",export)
         src = input_file(t, ext, root)
         # Defense in depth, not a sandbox. Operator must isolate service and block network egress.
         with zipfile.ZipFile(src) as z:
@@ -124,11 +158,22 @@ def perform(t, root):
         out = root / "office-output"
         out.mkdir()
         run(["libreoffice", "-env:UserInstallation=" + profile.as_uri(), "--headless", "--nologo",
-             "--nodefault", "--norestore", "--convert-to", "pdf:" + export, "--outdir", str(out), str(src)], root, timeout=90)
-        dest = out / "input.pdf"
+             "--nodefault", "--norestore", "--convert-to", target + ":" + export, "--outdir", str(out), str(src)], root, timeout=90)
+        dest = out / ("input." + target)
         if not dest.is_file() or dest.is_symlink() or not 0 < dest.stat().st_size <= OUT:
             raise ValueError("missing or oversized PDF")
         data = dest.read_bytes()
+        if op == "office-odf":
+            types={"odt":"application/vnd.oasis.opendocument.text","ods":"application/vnd.oasis.opendocument.spreadsheet","odp":"application/vnd.oasis.opendocument.presentation"}
+            with zipfile.ZipFile(dest) as z:
+                entries=z.infolist()
+                if len(entries)>1500 or sum(i.file_size for i in entries)>32*1024*1024 or z.testzip() is not None or z.read("mimetype").decode("ascii")!=types[target]:
+                    raise ValueError("invalid ODF package")
+                content=z.read("content.xml").decode("utf-8",errors="strict")
+                if re.search(r"<!DOCTYPE|<!ENTITY",content,re.I):
+                    raise ValueError("unexpected ODF XML")
+                ET.fromstring(content)
+            return artifact("LibreOffice","converted."+target,data,"Native editable OpenDocument conversion; layout, formula and feature compatibility require review.")
         if not data.startswith(b"%PDF-"):
             raise ValueError("invalid PDF")
         info = run(["pdfinfo", str(dest)], root, timeout=10).decode("utf-8", "replace")

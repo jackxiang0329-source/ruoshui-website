@@ -29,7 +29,7 @@ export async function localOcr(id,values,{signal,progress=()=>{}}={}){
   for(const [i,p] of pages.entries())images.push({label:'原PDF第 '+indices[i]+' 页',blob:p.blob});
  }
  signal?.throwIfAborted();
- const {createWorker}=await import('/static/ocr/tesseract.esm.min.js');
+ const module=await import('/static/ocr/tesseract.esm.min.js');const createWorker=module.createWorker??module.default?.createWorker;if(typeof createWorker!=='function')fail('OCR运行时缺少 createWorker 导出');
  signal?.throwIfAborted();
  const base=location.origin+'/static/ocr';
  let worker=null,stopped=false;

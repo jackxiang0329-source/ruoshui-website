@@ -60,3 +60,28 @@ assert "error" in call(task("xlsx",mutate(fixtures[1][1],"xl/worksheets/sheet1.x
 assert "error" in call(task("docx",b"not ZIP"))
 assert "error" in call(task("docx",fixtures[1][1]))
 print("PASS three native Office renders, text and page counts, default-disabled and unsafe package rejections")
+
+# Native OpenDocument output must be editable and readable as a package.
+for kind,data,expected,_ in fixtures:
+    t=task(kind,data);t["op"]="office-odf"
+    r=call(t);assert r.get("engine")=="LibreOffice",(kind,r)
+    ext={"docx":"odt","xlsx":"ods","pptx":"odp"}[kind]
+    assert r["filename"]=="converted."+ext
+    with zipfile.ZipFile(io.BytesIO(base64.b64decode(r["data"]))) as z:
+        assert z.testzip() is None
+        content=z.read("content.xml").decode()
+        assert all(x in content for x in expected),(kind,expected)
+    assert "error" in call(t,False)
+    # Store each original part without compression to guarantee a reducible test fixture.
+    source=io.BytesIO()
+    with zipfile.ZipFile(io.BytesIO(data)) as zin,zipfile.ZipFile(source,"w",compression=zipfile.ZIP_STORED) as zout:
+        for name in zin.namelist():
+            zout.writestr(name,zin.read(name))
+    packed=task(kind,source.getvalue());packed["op"]="office-compress"
+    r=call(packed);assert r.get("engine")=="ZIP",(kind,r)
+    result=base64.b64decode(r["data"])
+    assert len(result)<len(source.getvalue())
+    with zipfile.ZipFile(source) as a,zipfile.ZipFile(io.BytesIO(result)) as b:
+        assert a.namelist()==b.namelist()
+        assert all(a.read(n)==b.read(n) for n in a.namelist())
+print("PASS three OpenDocument conversions and three byte-exact OOXML recompressions")

@@ -85,3 +85,9 @@ await assert.rejects(toolboxPdfVerify(pdf,{...verifyOpts,consent:false}),/授权
 await assert.rejects(toolboxPdfVerify(pdf,{...verifyOpts,request:async()=>({engine:'pyHanko',filename:'signature-report.json',text:JSON.stringify({...verifyReport,fileSha256:'bad'})})}),/不一致/);
 assert.equal(verifyCalls,1);
 console.log('Signature report protocol and file identity checks passed (mock transport).');
+
+for(const [id,format,target] of [['docx-odf','docx','odt'],['xlsx-odf','xlsx','ods'],['pptx-odf','pptx','odp']]){
+ const f=new File([Uint8Array.of(80,75,3,4,1)],'fixture.'+format);
+ const o=await toolboxOfficeRender(id,f,{origin:'https://example.test',token:'a'.repeat(32),consent:true,request:async({task})=>{assert.equal(task.op,'office-odf');assert.equal(task.format,format);return {engine:'LibreOffice',filename:'converted.'+target,bytes:Uint8Array.of(80,75,3,4,2)}}});
+ assert.equal(o.name,'rhmath-converted.'+target);
+}

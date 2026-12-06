@@ -33,7 +33,7 @@ export async function toolboxPdfSecurity(id,file,{origin,token,signal,consent=fa
 }
 
 export async function toolboxOfficeRender(id,file,{origin,token,signal,consent=false,request=requestProfessional}={}){
- const format={'docx-render-pdf':'docx','xlsx-render-pdf':'xlsx','pptx-render-pdf':'pptx'}[id];
+ const odf=id.endsWith('-odf'),compress=id.endsWith('-compress');const format={'docx-render-pdf':'docx','xlsx-render-pdf':'xlsx','pptx-render-pdf':'pptx','docx-odf':'docx','xlsx-odf':'xlsx','pptx-odf':'pptx','docx-compress':'docx','xlsx-compress':'xlsx','pptx-compress':'pptx'}[id];
  if(!['docx','xlsx','pptx'].includes(format))throw Error('未知 Office 渲染工具');
  if(!consent)throw Error('未授权发送文件');
  if(typeof origin!=='string'||!/^https:\/\/[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?(?::[0-9]{1,5})?$/.test(origin))throw Error('需要 HTTPS 私有原生服务');
@@ -41,7 +41,8 @@ export async function toolboxOfficeRender(id,file,{origin,token,signal,consent=f
  if(!file||typeof file.name!=='string'||!file.name.toLowerCase().endsWith('.'+format)||!Number.isSafeInteger(file.size)||file.size<4||file.size>4*1024*1024)throw Error('请选择4 MiB以内匹配格式的Office文档');
  signal?.throwIfAborted();const data=new Uint8Array(await file.arrayBuffer());signal?.throwIfAborted();
  if(data.length!==file.size||![80,75,3,4].every((v,i)=>data[i]===v))throw Error('Office ZIP文件头无效');
- const result=await request({origin,token,task:{op:'office-pdf',format,data:bytesBase64(data)},signal});signal?.throwIfAborted();
+ const result=await request({origin,token,task:{op:odf?'office-odf':compress?'office-compress':'office-pdf',format,data:bytesBase64(data)},signal});signal?.throwIfAborted();
+ if(odf||compress){const ext=odf?{docx:'odt',xlsx:'ods',pptx:'odp'}[format]:format,mime={odt:'application/vnd.oasis.opendocument.text',ods:'application/vnd.oasis.opendocument.spreadsheet',odp:'application/vnd.oasis.opendocument.presentation',docx:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',xlsx:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',pptx:'application/vnd.openxmlformats-officedocument.presentationml.presentation'};if(result?.engine!==(compress?'ZIP':'LibreOffice')||result.filename!==(compress?'compressed.':'converted.')+ext||!(result.bytes instanceof Uint8Array)||!result.bytes.length||result.bytes.length>8*1024*1024||![80,75,3,4].every((v,i)=>result.bytes[i]===v)||compress&&result.bytes.length>=data.length)throw Error('无效文档结果或未缩小');return {name:'rhmath-'+result.filename,blob:new Blob([result.bytes],{type:mime[ext]})}}
  if(result?.engine!=='LibreOffice'||result.filename!=='converted.pdf'||!(result.bytes instanceof Uint8Array)||result.bytes.length>8*1024*1024||![37,80,68,70,45].every((v,i)=>result.bytes[i]===v))throw Error('无效PDF结果');
  return {name:'rhmath-'+format+'-rendered.pdf',blob:new Blob([result.bytes],{type:'application/pdf'})};
 }
