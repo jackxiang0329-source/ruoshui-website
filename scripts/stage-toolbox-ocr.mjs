@@ -11,7 +11,8 @@ const packages=[
  ['@tesseract.js-data/eng','1.0.0',[['4.0.0_best_int/eng.traineddata.gz','eng.traineddata.gz'],['README.md','eng.README.md']]],
  ['@tesseract.js-data/chi_sim','1.0.0',[['4.0.0_best_int/chi_sim.traineddata.gz','chi_sim.traineddata.gz'],['README.md','chi_sim.README.md']]],
  ['opencc-js','1.0.5',[['dist/esm/full.js','opencc.mjs'],['LICENSE','opencc.LICENSE']]],
- ['pinyin-pro','3.26.0',[['dist/index.mjs','pinyin.mjs'],['LICENSE','pinyin.LICENSE']]]
+ ['pinyin-pro','3.26.0',[['dist/index.mjs','pinyin.mjs'],['LICENSE','pinyin.LICENSE']]],
+ ['js-yaml','5.5.0',[['dist/js-yaml.mjs','yaml.mjs'],['LICENSE','yaml.LICENSE']]]
 ];
 function run(cmd,args,cwd){
  const r=spawnSync(cmd,args,{cwd,maxBuffer:64*1024*1024,timeout:180000,encoding:null});

@@ -228,7 +228,7 @@
 | base64编码 | 已有对应实现（已验收） | base64-encode/decode：UTF-8文本 |
 | markdown编辑器 | 部分（新候选） | markdown：GFM实时预览与安全HTML导出，禁用原始HTML和外链资源 |
 | 正则校验 | 部分（专项已验收） | regex：捕获组及超时Worker，其他编辑交互待验收 |
-| YAML/JSON互相转换 | 缺失 | 待独立实现及端到端验收 |
+| YAML/JSON互相转换 | 部分（候选） | yaml-to-json/json-to-yaml：固定版本js-yaml，独立Worker，限JSON兼容安全子集，拒绝锚点/标签/合并 |
 | userAgent工具 | 部分（实算已验收） | ua：常用浏览器及系统启发式识别 |
 | 开发语言输出hello world | 部分（实算已验收） | hello-world：10种语言示例 |
 | uuid生成 | 已有对应实现（已验收） | uuid：v4 |
@@ -249,3 +249,5 @@ https://tool.browser.qq.com/category/pc_plugin 为独立插件市场，包含第
 2026-12-06 更新：PR #10 已合并 a9ca162；PR #11 的 c658d41 通过47项纯计算、10项预检、完整主站构建及真实浏览器计算、MD5、AES、文本差异、正则和超时隔离专项（47626569547）；旧XeLaTeX仍失败。后续新提交增加PDF长图、离线HTML、嵌入图像提取与Markdown，候选总入口75，不能将入口数当成原站等价覆盖数。新候选须单独复验。
 
 新增独立 Chromium MV3 扩展源码 `extensions/rhmath-local/`，仅弹窗内文本摘要/统计/JSON格式化，无站点访问权限，不计入网页候选入口；尚未上架或完成浏览器安装验收。
+
+第二十五批额外辅助入口：local-record-lookup仅查询用户自填对照表；ipv4-scope仅检查IPv4部分特殊地址段。均不视为真实邮编/区号/IP归属地查询，原站相关缺失项保留。

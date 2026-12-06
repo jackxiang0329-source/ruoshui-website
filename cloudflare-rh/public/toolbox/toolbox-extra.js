@@ -68,7 +68,27 @@ function faceText(input,style){
  if(!Object.hasOwn(frames,style))fail('样式happy/calm/surprise');
  return frames[style][0]+s+frames[style][1];
 }
+// Local exact lookup against user-provided records. No external database or stale built-in results.
+function lookupLocal(source,query){
+ const input=text(source,100000),q=text(query,200).trim().toLowerCase();if(!q)fail('请输入查询键');
+ const rows=input.split(/\r\n|\n|\r/).filter(s=>s.trim());if(rows.length<1||rows.length>2000)fail('记录数须为1–2000');
+ const matches=[];
+ for(const [i,row] of rows.entries()){const p=row.indexOf('\t');if(p<1||p===row.length-1)fail('第'+(i+1)+'行须为键、Tab、值');const key=row.slice(0,p).trim(),value=row.slice(p+1).trim();if(!key||!value||key.length>200||value.length>500)fail('记录长度无效');if(key.toLowerCase()===q)matches.push({key,value})}
+ return json({query,matches,scope:'仅查询用户提供的记录；不验证来源、更新时间或地理归属'});
+}
+function ipv4Scope(raw){
+ const parts=String(raw??'').trim().split('.');
+ if(parts.length!==4||parts.some(s=>!/^(?:0|[1-9]\d{0,2})$/.test(s)||Number(s)>255))fail('请输入标准IPv4点分十进制地址');
+ const a=parts.map(Number),n=a.reduce((p,x)=>p*256+x,0);
+ const contains=(base,bits)=>Math.floor(n/2**(32-bits))===Math.floor(base.reduce((p,x)=>p*256+x,0)/2**(32-bits));
+ const ranges=[
+ [[0,0,0,0],32,'未指定地址'],[[255,255,255,255],32,'有限广播'],[[0,0,0,0],8,'特殊用途'],[[10,0,0,0],8,'私有地址'],[[100,64,0,0],10,'共享地址'],[[127,0,0,0],8,'环回'],[[169,254,0,0],16,'链路本地'],[[172,16,0,0],12,'私有地址'],[[192,168,0,0],16,'私有地址'],[[192,0,0,0],24,'协议特殊用途'],[[192,0,2,0],24,'文档示例'],[[198,18,0,0],15,'基准测试'],[[198,51,100,0],24,'文档示例'],[[203,0,113,0],24,'文档示例'],[[224,0,0,0],4,'多播'],[[240,0,0,0],4,'保留']];
+ const found=ranges.find(([base,bits])=>contains(base,bits));
+ return json({address:a.join('.'),classification:found?found[2]:'未匹配内置特殊地址段',matchedCidr:found?found[0].join('.')+'/'+found[1]:null,scope:'非完整IANA登记表，不判断可达性、ISP或地理位置，不发送网络请求'});
+}
 export const EXTRA_TOOLS=Object.freeze([
+ op('local-record-lookup','data','本地对照表精确查询（自填数据）',[['每行键与值以Tab分隔','示例A\t示例值A\n示例B\t示例值B','textarea'],['查询键','示例A']],lookupLocal),
+ op('ipv4-scope','develop','IPv4 地址类型检查（非归属地）',[['IPv4地址','192.168.1.1']],ipv4Scope),
  op('project-name','life','英文项目名称生成（随机词组）',[['数量','10']],n=>names('project',n)),
  op('english-name','life','英文人名生成（随机组合）',[['数量','10']],n=>names('english',n)),
  op('nickname','life','随机中文网名',[['数量','10']],n=>names('nickname',n)),

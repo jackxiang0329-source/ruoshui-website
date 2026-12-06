@@ -137,3 +137,12 @@ assert.deepEqual(smoothChroma(stripes,9,1,1,0),stripes);
 const solidPixels=new Uint8ClampedArray([80,120,160,255,80,120,160,255]);
 assert.deepEqual(smoothChroma(solidPixels,2,1,2,100),solidPixels);
 console.log('Sampled foreground, harmonic repair and chroma reference tests passed.');
+
+assert.equal(JSON.parse(await execute('ipv4-scope',['172.31.255.255'])).classification,'私有地址');
+assert.equal(JSON.parse(await execute('ipv4-scope',['172.32.0.0'])).matchedCidr,null);
+assert.equal(JSON.parse(await execute('ipv4-scope',['100.127.255.255'])).matchedCidr,'100.64.0.0/10');
+assert.equal(JSON.parse(await execute('ipv4-scope',['255.255.255.255'])).classification,'有限广播');
+await assert.rejects(execute('ipv4-scope',['192.168.001.1']));
+assert.deepEqual(JSON.parse(await execute('local-record-lookup',['abc\t甲\nABC\t乙\nxyz\t丙','ABC'])).matches,[{key:'abc',value:'甲'},{key:'ABC',value:'乙'}]);
+await assert.rejects(execute('local-record-lookup',['abc','abc']));
+console.log('Local exact lookup and IPv4 scope boundaries passed.');
