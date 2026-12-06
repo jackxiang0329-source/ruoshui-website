@@ -23,4 +23,25 @@ class Tests(unittest.TestCase):
   self.assertEqual(m.validate_bytes('汉',5),'"汉"')
   with self.assertRaises(ValueError):m.validate_bytes('汉',4)
   with self.assertRaises(ValueError):m.validate_bytes(float('nan'))
+ def test_string_exact_limits(self):
+  for x in ('a'*100000,'汉'*100000,'😀'*50000,'a'*99998+'😀'):
+   m.validate_value(x)
+  for x in ('a'*100001,'汉'*100001,'😀'*50001,'a'*99999+'😀','\ud800'):
+   with self.assertRaises(ValueError):m.validate_value(x)
+  for k in ('a'*100,'汉'*100,'😀'*50):m.validate_parameters({'x':{'$ref':{'step':1,'path':[k]}}},True)
+  for k in ('a'*101,'汉'*101,'😀'*51,'\ud800'):
+   with self.assertRaises(ValueError):m.validate_parameters({'x':{'$ref':{'step':1,'path':[k]}}},True)
+ def test_ascii_and_multibyte_json_budget(self):
+  for value in ('abc','汉','😀','a\n\t','\\"',{'values':[1,2,3],'label':'实验'}):
+   import json
+   text=json.dumps(value,ensure_ascii=False,allow_nan=False,sort_keys=True,separators=(',',':'))
+   n=len(text.encode('utf-8'))
+   self.assertEqual(m.validate_bytes(value,n),text)
+   with self.assertRaises(ValueError):m.validate_bytes(value,n-1)
+  with self.assertRaises(ValueError):m.validate_bytes('\ud800')
+ def test_large_strings_rejected_without_encoding(self):
+  class Huge(str):
+   def encode(self,*a,**k):raise AssertionError('oversize string encoded')
+  with self.assertRaises(ValueError):m.validate_value(Huge('研'*100001))
+  with self.assertRaises(ValueError):m.validate_parameters({'x':{'$ref':{'step':1,'path':[Huge('研'*101)]}}},True)
 if __name__=='__main__':unittest.main()
