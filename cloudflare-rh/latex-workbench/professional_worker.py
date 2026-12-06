@@ -57,6 +57,61 @@ def perform(t, root):
     if not isinstance(t, dict):
         raise ValueError("invalid request")
     op = t.get("op")
+    if op in ("pdf-encrypt", "pdf-decrypt"):
+        import pikepdf
+        def password(value, new=False):
+            if not isinstance(value, str) or not value or len(value.encode("utf-8")) > 127 or any(ord(c) < 32 or ord(c) == 127 for c in value):
+                raise ValueError("invalid password")
+            if new and not re.fullmatch(r"[!-~]{12,64}", value):
+                raise ValueError("new passwords must be 12–64 printable ASCII characters without spaces")
+            return value
+        if op == "pdf-encrypt":
+            fields(t, "data", "userPassword", "ownerPassword")
+            user = password(t["userPassword"], True)
+            owner = password(t["ownerPassword"], True)
+            if user == owner:
+                raise ValueError("distinct passwords required")
+            supplied = ""
+            encryption = pikepdf.Encryption(owner=owner, user=user, R=6, aes=True, metadata=True)
+            name = "encrypted.pdf"
+        else:
+            fields(t, "data", "ownerPassword")
+            supplied = password(t["ownerPassword"])
+            encryption = False
+            name = "decrypted.pdf"
+        src = input_file(t, "pdf", root)
+        if not src.read_bytes().startswith(b"%PDF-"):
+            raise ValueError("invalid PDF")
+        dest = root / name
+        with pikepdf.open(src, password=supplied, attempt_recovery=False) as pdf:
+            if not 1 <= len(pdf.pages) <= 100:
+                raise ValueError("page limit")
+            if op == "pdf-encrypt" and pdf.is_encrypted:
+                raise ValueError("already encrypted")
+            if op == "pdf-decrypt" and (not pdf.is_encrypted or not pdf.owner_password_matched):
+                raise ValueError("owner authorization required")
+            pages = len(pdf.pages)
+            # Rewriting invalidates existing signatures; refuse detected signatures.
+            if "/Perms" in pdf.Root or any(isinstance(obj, pikepdf.Dictionary) and (obj.get("/Type") == pikepdf.Name("/Sig") or obj.get("/FT") == pikepdf.Name("/Sig")) for obj in pdf.objects):
+                raise ValueError("signed PDF unsupported")
+            pdf.save(dest, encryption=encryption)
+        if not 0 < dest.stat().st_size <= OUT:
+            raise ValueError("output limit")
+        with pikepdf.open(dest, password=owner if op == "pdf-encrypt" else "", attempt_recovery=False) as check:
+            if len(check.pages) != pages or check.is_encrypted != (op == "pdf-encrypt"):
+                raise ValueError("PDF reopen mismatch")
+            if op == "pdf-encrypt" and (not check.owner_password_matched or check.encryption.R != 6 or check.encryption.bits != 256):
+                raise ValueError("unexpected encryption")
+        if op == "pdf-encrypt":
+            with pikepdf.open(dest, password=user, attempt_recovery=False) as check:
+                if not check.user_password_matched or len(check.pages) != pages:
+                    raise ValueError("user password reopen mismatch")
+            try:
+                with pikepdf.open(dest, password="", attempt_recovery=False):
+                    raise ValueError("encrypted output opened without password")
+            except pikepdf.PasswordError:
+                pass
+        return artifact("pikepdf", name, dest.read_bytes(), "PDF password protection or owner-authorized decryption; pages reopened, not a digital signature or integrity guarantee.")
     if op == "office":
         fields(t, "target", "spec")
         target = t["target"]

@@ -94,7 +94,7 @@
 | 转纯图PDF | 已有对应实现（已验收） | pdf-raster |
 | PDF页面管理 | 部分（候选增强） | pdf-reorder/pdf-rotate/pdf-insert：重排、删除、重复、旋转、两文件指定页插入；不保证文档级签名及书签 |
 | PDF图片提取 | 部分（新候选） | pdf-extract-images：支持普通嵌入图像解码PNG，不是原始压缩流或全部特殊图像 |
-| PDF加解密 | 缺失 | 待独立实现及端到端验收 |
+| PDF加解密 | 部分（私有服务候选） | AES-256 R6加密与已知所有者密码解密；需安装pikepdf、HTTPS授权；不破解密码 |
 | PDF页面裁剪 | 已有对应实现（已验收） | pdf-crop |
 | 修改PDF元数据 | 已有对应实现（已验收） | pdf-metadata-edit |
 | PDF加页码 | 已有对应实现（已验收） | pdf-number |

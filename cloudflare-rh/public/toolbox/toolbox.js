@@ -67,7 +67,11 @@ const OCR_TOOLS=[
  {id:'ocr-pdf-paddle',category:'private',title:'扫描 PDF 文字与公式识别（PaddleOCR 私有服务）',inputs:[{label:'PDF（4 MiB、10页以内，执行将发送至本站私有服务）',type:'pdf-file',value:''}]},
  {id:'ocr-pdf-mineru',category:'private',title:'扫描 PDF 版面转录（MinerU 私有服务）',inputs:[{label:'PDF（4 MiB、10页以内，执行将发送至本站私有服务）',type:'pdf-file',value:''}]}
 ].map(t=>({...t,private:true,inputs:[...t.inputs,{label:'本站私有原生服务令牌（仅本次，不是模型 API 密钥）',type:'password',value:''}]}));
-const ALL_TOOLS=[...TOOLS,...IMAGE_TOOLS,...MEDIA_TOOLS,...PDF_TOOLS,...PDF_EDIT_TOOLS,...OFFICE_TOOLS,REGEX_TOOL,MARKDOWN_TOOL,...OCR_TOOLS];
+const PDF_SECURITY_TOOLS=[
+ {id:'pdf-encrypt',title:'PDF 密码加密（AES-256 私有服务）',extra:[{label:'新打开密码（12–64位无空格ASCII）',type:'password',value:''}]},
+ {id:'pdf-decrypt',title:'PDF 解密（已知所有者密码，私有服务）',extra:[]}
+].map(t=>({...t,category:'private',private:true,security:true,inputs:[{label:'PDF（4 MiB、100页以内）',type:'pdf-file',value:''},{label:'本站私有原生服务令牌（仅本次）',type:'password',value:''},{label:'所有者密码（加密时设新密码；解密时提供已有密码）',type:'password',value:''},...t.extra]}));
+const ALL_TOOLS=[...TOOLS,...IMAGE_TOOLS,...MEDIA_TOOLS,...PDF_TOOLS,...PDF_EDIT_TOOLS,...OFFICE_TOOLS,REGEX_TOOL,MARKDOWN_TOOL,...OCR_TOOLS,...PDF_SECURITY_TOOLS];
 let markdownTimer;
 async function markdownPreview(g){
  try{const {renderMarkdown}=await import('/toolbox/markdown.mjs');if(g!==generation||active?.id!=='markdown')return;
@@ -90,23 +94,23 @@ function regexRun(values){return new Promise((resolve,reject)=>{
  worker.postMessage({pattern:values[0],flags:values[1],input:values[2]});
 })}
 const $=id=>document.getElementById(id),node=(tag,t)=>{const el=document.createElement(tag);if(t!==undefined)el.textContent=t;return el};
-const labels={data:'数据换算',text:'文本',develop:'开发',life:'生活',education:'教育',image:'图片',pdf:'PDF',doc:'文档',private:'私有 OCR（需授权）'};
+const labels={data:'数据换算',text:'文本',develop:'开发',life:'生活',education:'教育',image:'图片',pdf:'PDF',doc:'文档',private:'私有服务（需授权）'};
 let active=null,inputs=[],generation=0,urls=[],ocrController=null;
 function cancelOcr(){ocrController?.abort();ocrController=null}
 function clearFiles(){for(const url of urls)URL.revokeObjectURL(url);urls=[];$('files').replaceChildren()}
-window.addEventListener('pagehide',()=>{cancelOcr();clearFiles();if(active?.private&&inputs[1])inputs[1].value='' });
+window.addEventListener('pagehide',()=>{cancelOcr();clearFiles();if(active?.private)for(const input of inputs)if(input.type==='password')input.value='' });
 function list(){const q=$('query').value.trim().toLowerCase(),cat=$('category').value;const rows=ALL_TOOLS.filter(t=>(!cat||t.category===cat)&&(!q||(t.title+' '+t.id).toLowerCase().includes(q)));$('catalog').replaceChildren(...rows.map(t=>{const b=node('button',t.title);b.type='button';b.onclick=()=>select(t);return b}));const local=rows.filter(t=>!t.private).length,remote=rows.length-local;$('count').textContent=local+' 项本地工具'+(remote?' + '+remote+' 项私有服务工具':'')}
 function select(tool){generation++;cancelOcr();regexCancel?.();clearFiles();active=tool;inputs=[];$('title').textContent=tool.title;$('fields').replaceChildren();$('result').textContent='';$('status').textContent='';$('run').disabled=false;$('copy').disabled=true;$('download').disabled=true;for(const field of tool.inputs){const label=node('label',field.label),input=node(field.type==='textarea'?'textarea':'input');if(input.tagName==='INPUT')input.type=['pdf-file','pdf-files','image-files','gif-file','docx-file','xlsx-file','pptx-file','ocr-image-file'].includes(field.type)?'file':field.type;if(field.type==='file')input.accept='image/png,image/jpeg,image/webp,image/gif,image/bmp';else if(['docx-file','xlsx-file','pptx-file'].includes(field.type))input.accept='.'+field.type.split('-')[0];else if(field.type==='ocr-image-file')input.accept='image/png,image/jpeg,.png,.jpg,.jpeg';else if(field.type==='gif-file')input.accept='image/gif';else if(field.type==='pdf-file'||field.type==='pdf-files'){input.accept='application/pdf,.pdf';input.multiple=field.type==='pdf-files'}else if(field.type==='image-files'){input.accept='image/png,image/jpeg,image/webp';input.multiple=true}else input.value=field.value;if(field.type==='password'){input.autocomplete='off';input.spellcheck=false}input.maxLength=200000;input.oninput=()=>{generation++;cancelOcr();regexCancel?.();clearFiles();$('result').textContent='';$('status').textContent='';$('copy').disabled=true;$('download').disabled=true;$('run').disabled=false;scheduleMarkdown()};label.append(input);$('fields').append(label);inputs.push(input)}$('workbench').hidden=false;const u=new URL(location.href);u.searchParams.set('tool',tool.id);history.replaceState(null,'',u);scheduleMarkdown()}
 $('query').oninput=list;$('category').onchange=list;
 for(const [value,label] of Object.entries(labels)){const o=node('option',label);o.value=value;$('category').append(o)}
 $('run').onclick=async()=>{if(!active)return;const g=++generation,id=active.id;$('run').disabled=true;$('copy').disabled=true;$('download').disabled=true;$('result').textContent='';try{clearFiles();if(active.private){
- const file=inputs[0].files[0],token=inputs[1].value;inputs[1].value='';
+ const file=inputs[0].files[0],token=inputs[1].value,security=active.security,ownerPassword=security?inputs[2].value:undefined,userPassword=security?inputs[3]?.value:undefined;for(const input of inputs)if(input.type==='password')input.value='';
  if(!file)throw Error('请选择需要识别的文件');
  if(!/^[A-Za-z0-9_-]{32,128}$/.test(token))throw Error('请输入私有原生服务令牌（不是模型 API 密钥）');
  if(location.protocol!=='https:')throw Error('OCR 需要 HTTPS 私有原生服务');
- if(!confirm('将所选文件发送至本站私有 OCR 服务 '+location.origin+'？请确认有权处理该资料。识别文字和公式需要人工核对。'))throw Error('未授权发送文件');
+ if(!confirm(security?'将所选PDF和密码发送至本站私有服务 '+location.origin+'？仅处理有权修改的文档；服务端可接触明文，签名PDF不支持。':'将所选文件发送至本站私有 OCR 服务 '+location.origin+'？请确认有权处理该资料。识别文字和公式需要人工核对。'))throw Error('未授权发送文件');
  const controller=new AbortController();ocrController=controller;const timer=setTimeout(()=>controller.abort(),185000);
- try{const {toolboxOcr}=await import('/toolbox/ocr.mjs');if(g!==generation)return;$('status').textContent='私有 OCR 识别中…';const result=await toolboxOcr(id,file,{origin:location.origin,token,consent:true,signal:controller.signal});if(g!==generation)return;$('result').textContent=result;$('status').textContent='完成（私有 OCR 转录，须核对）';$('copy').disabled=false;$('download').disabled=false}
+ try{const {toolboxOcr,toolboxPdfSecurity}=await import('/toolbox/ocr.mjs');if(g!==generation)return;if(security){$('status').textContent='私有 PDF 安全处理中…';const item=await toolboxPdfSecurity(id,file,{origin:location.origin,token,consent:true,ownerPassword,userPassword,signal:controller.signal});if(g!==generation)return;const url=URL.createObjectURL(item.blob);urls.push(url);const a=node('a',item.name+' · '+item.blob.size+' 字节');a.href=url;a.download=item.name;$('files').append(a);$('status').textContent='完成（私有 PDF 密码处理）';return}$('status').textContent='私有 OCR 识别中…';const result=await toolboxOcr(id,file,{origin:location.origin,token,consent:true,signal:controller.signal});if(g!==generation)return;$('result').textContent=result;$('status').textContent='完成（私有 OCR 转录，须核对）';$('copy').disabled=false;$('download').disabled=false}
  finally{clearTimeout(timer);if(ocrController===controller)ocrController=null}return;
  }if(id==='markdown'){clearTimeout(markdownTimer);await markdownPreview(g);return}if(active.category==='image'||active.category==='pdf'||active.category==='doc'){
  const isPdf=active.category==='pdf',isDoc=active.category==='doc';

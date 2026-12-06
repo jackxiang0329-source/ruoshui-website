@@ -51,3 +51,15 @@ await assert.rejects(toolboxOcr('ocr-image',png,{...conf,origin:'http://private.
 const ac=new AbortController();ac.abort();await assert.rejects(toolboxOcr('ocr-image',png,{...conf,signal:ac.signal}));
 assert.equal(ocrCalls,3);
 console.log('Private OCR client: explicit consent, format, token, abort and mock response verified (no live engine claim).');
+
+import {toolboxPdfSecurity} from '../cloudflare-rh/src/toolbox-ocr.js';
+const secured={origin,token,consent:true,ownerPassword:'Owner-secret-123',userPassword:'User-secret-456'};
+let securityCalls=0;
+const pdfRequest=async ({task})=>{securityCalls++;assert.equal(task.ownerPassword,secured.ownerPassword);assert.equal(task.op==='pdf-encrypt'?task.userPassword:undefined,task.op==='pdf-encrypt'?secured.userPassword:undefined);return {engine:'pikepdf',filename:task.op==='pdf-encrypt'?'encrypted.pdf':'decrypted.pdf',bytes:new TextEncoder().encode('%PDF-fixture')}};
+for(const id of ['pdf-encrypt','pdf-decrypt'])assert.equal((await toolboxPdfSecurity(id,pdf,{...secured,request:pdfRequest})).blob.type,'application/pdf');
+await assert.rejects(toolboxPdfSecurity('pdf-encrypt',pdf,{...secured,consent:false,request:pdfRequest}),/授权/);
+await assert.rejects(toolboxPdfSecurity('pdf-encrypt',pdf,{...secured,userPassword:secured.ownerPassword,request:pdfRequest}),/不同/);
+await assert.rejects(toolboxPdfSecurity('pdf-decrypt',pdf,{...secured,ownerPassword:'',request:pdfRequest}),/所有者/);
+assert.equal(securityCalls,2);
+assert.throws(()=>decodeProfessionalResult({engine:'pikepdf',filename:'encrypted.pdf',data:encode('not pdf'),scope:'Review'},{op:'pdf-encrypt'}),/PDF/);
+console.log('PDF security client protocol verified (mock transport only).');

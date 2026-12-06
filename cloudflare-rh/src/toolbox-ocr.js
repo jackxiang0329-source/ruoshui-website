@@ -1,5 +1,5 @@
 // Explicit opt-in to the existing private OCR service. Never store tokens or render OCR HTML.
-import {readProfessionalOcr} from './latex-ai-professional.js';
+import {readProfessionalOcr,requestProfessional,bytesBase64} from './latex-ai-professional.js';
 const modes=Object.freeze({'ocr-image':'paddleocr','ocr-pdf-paddle':'paddleocr','ocr-pdf-mineru':'mineru'});
 export async function toolboxOcr(id,file,{origin,token,signal,consent=false,request}={}){
  if(!Object.hasOwn(modes,id))throw Error('未知 OCR 工具');
@@ -12,4 +12,22 @@ export async function toolboxOcr(id,file,{origin,token,signal,consent=false,requ
  const result=await readProfessionalOcr(file,{mode:modes[id],origin,token,signal,...(request?{request}:{})});
  signal?.throwIfAborted();
  return result.text;
+}
+
+export async function toolboxPdfSecurity(id,file,{origin,token,signal,consent=false,ownerPassword,userPassword,request=requestProfessional}={}){
+ if(!['pdf-encrypt','pdf-decrypt'].includes(id))throw Error('未知 PDF 安全工具');
+ if(!consent)throw Error('未授权发送文件及密码');
+ if(typeof origin!=='string'||!/^https:\/\/[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?(?::[0-9]{1,5})?$/.test(origin))throw Error('需要 HTTPS 私有原生服务');
+ if(typeof token!=='string'||!/^[A-Za-z0-9_-]{32,128}$/.test(token))throw Error('请输入私有原生服务令牌');
+ const valid=s=>typeof s==='string'&&s.length>0&&new TextEncoder().encode(s).length<=127&&!/[\x00-\x1f\x7f]/.test(s);
+ if(!valid(ownerPassword))throw Error('请输入有效的所有者密码');
+ if(id==='pdf-encrypt'&&(!/^[!-~]{12,64}$/.test(ownerPassword)||!valid(userPassword)||!/^[!-~]{12,64}$/.test(userPassword)||ownerPassword===userPassword))throw Error('新密码需为不同的12–64位无空格可打印ASCII字符');
+ if(!file||!file.name.toLowerCase().endsWith('.pdf')||!Number.isSafeInteger(file.size)||file.size<5||file.size>4*1024*1024)throw Error('请选择4 MiB以内PDF');
+ signal?.throwIfAborted();const data=new Uint8Array(await file.arrayBuffer());signal?.throwIfAborted();
+ if(data.length!==file.size||![37,80,68,70,45].every((v,i)=>data[i]===v))throw Error('PDF文件头无效');
+ const task={op:id,data:bytesBase64(data),ownerPassword,...(id==='pdf-encrypt'?{userPassword}:{})};
+ const result=await request({origin,token,task,signal});signal?.throwIfAborted();
+ const name=id==='pdf-encrypt'?'encrypted.pdf':'decrypted.pdf';
+ if(result?.engine!=='pikepdf'||result.filename!==name||!(result.bytes instanceof Uint8Array)||result.bytes.length>8*1024*1024||![37,80,68,70,45].every((v,i)=>result.bytes[i]===v))throw Error('无效PDF结果');
+ return {name,blob:new Blob([result.bytes],{type:'application/pdf'})};
 }
