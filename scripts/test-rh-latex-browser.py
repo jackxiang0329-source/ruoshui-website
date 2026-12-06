@@ -12,6 +12,8 @@ class Handler(SimpleHTTPRequestHandler):
     def end_headers(self):
         if self.path.split("?")[0] == "/latex.html":
             self.send_header("Content-Security-Policy", "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; worker-src 'self' blob:; connect-src 'self' https://packages.siglum.org; frame-src 'self' blob:; font-src 'self' data: blob:; img-src 'self' data: blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'")
+        if self.path.split("?")[0].startswith("/toolbox/"):
+            self.send_header("Content-Security-Policy","default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src blob:; connect-src 'none'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'")
         super().end_headers()
 server=ThreadingHTTPServer(("127.0.0.1",0),partial(Handler,directory=str(ROOT)))
 threading.Thread(target=server.serve_forever,daemon=True).start()
@@ -138,6 +140,48 @@ try:
             assert json.loads(broken.locator('#rhMeasurement-output').inner_text())['value']==9
             expect(broken.locator('#compile')).to_be_enabled()
             print("PASS real browser independent pages and missing-review isolation",flush=True)
+            toolbox=browser.new_page(accept_downloads=True,viewport={"width":390,"height":844},is_mobile=True,has_touch=True)
+            errors=[];toolbox.on("pageerror",lambda error:errors.append(str(error)))
+            toolbox.goto(url.replace('/latex.html','/toolbox/index.html'),wait_until="domcontentloaded")
+            expect(toolbox.locator('#count')).to_have_text('39 项本地工具')
+            toolbox.locator('#query').fill('进制')
+            toolbox.get_by_role('button',name='任意进制整数转换',exact=True).click()
+            toolbox.locator('#run').click();expect(toolbox.locator('#result')).to_have_text('11111111')
+            toolbox.locator('#query').fill('JSON')
+            toolbox.get_by_role('button',name='JSON 格式化与校验',exact=True).click()
+            toolbox.locator('#fields textarea').fill('{"fixture":1}')
+            toolbox.locator('#run').click()
+            expect(toolbox.locator('#status')).to_contain_text('本机计算')
+            assert json.loads(toolbox.locator('#result').inner_text())=={"fixture":1}
+            with toolbox.expect_download() as downloaded:
+                toolbox.locator('#download').click()
+            assert json.loads(pathlib.Path(downloaded.value.path()).read_text())=={"fixture":1}
+            import struct,zlib
+            def chunk(kind,data):
+                return struct.pack('>I',len(data))+kind+data+struct.pack('>I',zlib.crc32(kind+data)&0xffffffff)
+            png=b'\x89PNG\r\n\x1a\n'+chunk(b'IHDR',struct.pack('>IIBBBBB',6,6,8,2,0,0,0))+chunk(b'IDAT',zlib.compress((b'\0'+b'\xff\0\0'*6)*6))+chunk(b'IEND',b'')
+            for name in ('图片灰度化','九宫格切图','图片格式转换','图片质量压缩','图片尺寸调整','图片像素化','图片旋转','图片翻转','图片裁剪'):
+                toolbox.locator('#query').fill(name)
+                toolbox.get_by_role('button',name=name,exact=True).click()
+                toolbox.locator('#fields input[type=file]').set_input_files({'name':'fixture.png','mimeType':'image/png','buffer':png})
+                if name=='图片尺寸调整':
+                    toolbox.locator('#fields input').nth(1).fill('4');toolbox.locator('#fields input').nth(2).fill('5')
+                if name=='图片裁剪':
+                    toolbox.locator('#fields input').nth(3).fill('2');toolbox.locator('#fields input').nth(4).fill('3')
+                toolbox.locator('#run').click()
+                expect(toolbox.locator('#status')).to_contain_text('本机图像处理',timeout=15000)
+                expect(toolbox.locator('#files a')).to_have_count(9 if name=='九宫格切图' else 1)
+                with toolbox.expect_download() as downloaded:
+                    toolbox.locator('#files a').first.click()
+                result=pathlib.Path(downloaded.value.path()).read_bytes()
+                if name=='图片质量压缩':assert result.startswith(b'\xff\xd8')
+                else:
+                    assert result.startswith(b'\x89PNG\r\n\x1a\n')
+                    w,h=struct.unpack('>II',result[16:24])
+                    assert (w,h)==((2,2) if name=='九宫格切图' else (4,5) if name=='图片尺寸调整' else (2,3) if name=='图片裁剪' else (6,6)),(name,w,h)
+            assert not errors,errors
+            print("PASS real browser toolbox calculation, export and nine image operations",flush=True)
+            toolbox.close()
             browser.close()
             raise SystemExit(0)
         page.locator("#liveHighlight").check()

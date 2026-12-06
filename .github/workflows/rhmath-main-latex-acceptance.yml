@@ -10,6 +10,8 @@ on:
       - 'cloudflare-rh/public/research-*.html'
       - 'cloudflare-rh/public/research-*.js'
       - 'cloudflare-rh/public/rh-unified-search.js'
+      - 'cloudflare-rh/public/toolbox/**'
+      - 'scripts/test-rhmath-toolbox.mjs'
       - 'scripts/rhmath-research-*.mjs'
       - 'scripts/test-rhmath-research-*.mjs'
       - 'docs/rhmath-verification-archive.zh-CN.md'
@@ -44,6 +46,8 @@ on:
       - 'cloudflare-rh/public/research-*.html'
       - 'cloudflare-rh/public/research-*.js'
       - 'cloudflare-rh/public/rh-unified-search.js'
+      - 'cloudflare-rh/public/toolbox/**'
+      - 'scripts/test-rhmath-toolbox.mjs'
       - 'scripts/rhmath-research-*.mjs'
       - 'scripts/test-rhmath-research-*.mjs'
       - 'docs/rhmath-verification-archive.zh-CN.md'
@@ -100,6 +104,9 @@ jobs:
             argument: ''
           - check: unified-directory
             script: scripts/test-rhmath-research-hub.mjs
+            argument: ''
+          - check: toolbox-core
+            script: scripts/test-rhmath-toolbox.mjs
             argument: ''
           - check: office-visual
             script: scripts/test-rh-latex-office-visual-geometry.mjs
