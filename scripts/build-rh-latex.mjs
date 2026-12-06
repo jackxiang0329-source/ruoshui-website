@@ -18,7 +18,7 @@ for(const test of ['scripts/test-rhmath-professional-parameters.mjs','scripts/te
 if(checkOnly){console.log('[RHMath] 回归门禁完成（未打包、未请求运行时资源、未部署）。');process.exit(0)}
 const {build}=await stage('加载 esbuild',()=>import('esbuild'));
 const {stageLatex}=await stage('加载 TeX 资源构建模块',()=>import('./stage-latex.mjs'));
-const {verifyLatexDist,RHMATH_PUBLIC_ASSETS}=await stage('加载静态产物核验模块',()=>import('./verify-rh-latex-dist.mjs'));
+const {verifyLatexDist,RHMATH_PUBLIC_ASSETS,RHMATH_BROWSER_MODULES,browserBuildOptions}=await stage('加载静态产物核验模块',()=>import('./verify-rh-latex-dist.mjs'));
 await stage('复制出版工作台静态资源',async()=>{
 await mkdir(destination,{recursive:true});
 for(const asset of RHMATH_PUBLIC_ASSETS)await cp('cloudflare-rh/public/'+asset,destination+'/'+asset);
@@ -27,12 +27,7 @@ await mkdir(destination+'/latex',{recursive:true});
 await cp('cloudflare-rh/public/latex/examples',destination+'/latex/examples',{recursive:true});
 await cp('cloudflare-rh/public/_headers',destination+'/_headers');
 });
-await stage('打包出版工作台',()=>build({entryPoints:['cloudflare-rh/src/latex-workbench.js'],outfile:destination+'/static/latex/workbench.js',bundle:true,format:'esm',platform:'browser',target:'es2022',alias:{'blake3-wasm/browser.js':'./src/components/tools/siglumHash.ts'},external:['/static/pdf/pdf.mjs']}));
-await stage('打包本机数学计算台',()=>build({entryPoints:['cloudflare-rh/src/latex-math-console.js'],outfile:destination+'/static/latex/math-console.js',bundle:true,format:'esm',platform:'browser',target:'es2022'}));
-await stage('打包本机数学计算线程',()=>build({entryPoints:['cloudflare-rh/src/latex-math-worker.js'],outfile:destination+'/static/latex/math-worker.js',bundle:true,format:'esm',platform:'browser',target:'es2022'}));
-await stage('打包本机科研工作台',()=>build({entryPoints:['cloudflare-rh/src/latex-research-console.js'],outfile:destination+'/static/latex/research-console.js',bundle:true,format:'esm',platform:'browser',target:'es2022'}));
-await stage('打包科研计算线程',()=>build({entryPoints:['cloudflare-rh/src/latex-research-worker.js'],outfile:destination+'/static/latex/research-worker.js',bundle:true,format:'esm',platform:'browser',target:'es2022'}));
-await stage('打包独立编译会话',()=>build({entryPoints:['cloudflare-rh/src/latex-session.js'],outfile:destination+'/static/latex/session.js',bundle:true,format:'esm',platform:'browser',target:'es2022',alias:{'blake3-wasm/browser.js':'./src/components/tools/siglumHash.ts'}}));
+for(const module of RHMATH_BROWSER_MODULES)await stage('打包'+module.label,()=>build(browserBuildOptions(module,destination)));
 await stage('准备 TeX 运行时资源',()=>stageLatex(destination+'/static/latex'));
 await stage('复制 KaTeX 与 PDF.js 资源',async()=>{
 await mkdir(destination+'/static/latex/katex',{recursive:true});

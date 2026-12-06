@@ -3,7 +3,19 @@ import {createHash} from 'node:crypto';
 import {mkdtemp,mkdir,writeFile,rm,truncate,symlink,rename} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join,dirname} from 'node:path';
-import {verifyLatexDist,MAX_ASSET} from './verify-rh-latex-dist.mjs';
+import {verifyLatexDist,MAX_ASSET,RHMATH_BROWSER_MODULES,browserBuildOptions} from './verify-rh-latex-dist.mjs';
+// 兼容性契约：固定旧入口，不根据生成结果放宽期望。
+const expectedModules=['workbench','math-console','math-worker','research-console','research-worker','session'];
+assert.deepEqual(RHMATH_BROWSER_MODULES.map(m=>m.id),expectedModules);
+for(const m of RHMATH_BROWSER_MODULES){
+ const options=browserBuildOptions(m,'dist-test');
+ assert.deepEqual(options,{
+  entryPoints:['cloudflare-rh/src/latex-'+m.id+'.js'],outfile:'dist-test/static/latex/'+m.id+'.js',bundle:true,format:'esm',platform:'browser',target:'es2022',
+  ...(['workbench','session'].includes(m.id)?{alias:{'blake3-wasm/browser.js':'./src/components/tools/siglumHash.ts'}}:{}),
+  ...(m.id==='workbench'?{external:['/static/pdf/pdf.mjs']}:{})
+ });
+}
+console.log('6 browser module entry/output and isolation contracts verified.');
 const root=await mkdtemp(join(tmpdir(),'rh-latex-dist-'));
 try{
  const put=async(p,body)=>{await mkdir(dirname(join(root,p)),{recursive:true});await writeFile(join(root,p),body)};
