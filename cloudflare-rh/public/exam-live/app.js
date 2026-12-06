@@ -1,6 +1,7 @@
+import {slotsOf,matches,makePins,verifyPaper,replacementConfig} from './basket.js';
 const $=id=>document.getElementById(id);
 const names={analysis:'数学分析',calculus:'高等数学',linear:'线性代数',probability:'概率论',gaokao:'高考数学',competition:'数学竞赛',physics:'大学物理',chemistry:'大学化学',choice:'选择题',blank:'填空题',solution:'解答题'};
-let configData=null,current=null,busy=false,mathReady=false,renderSeq=0;
+let configData=null,current=null,busy=false,mathReady=false,renderSeq=0,basket=[],searchConfig=null,next=null;
 const msg=t=>{$('message').textContent=t};
 function element(tag,text){const e=document.createElement(tag);if(text!==undefined)e.textContent=String(text);return e}
 function options(select,items){select.replaceChildren(...items.map(([v,t])=>{const o=element('option',t);o.value=v;return o}))}
@@ -8,18 +9,18 @@ function field(title,node){const l=element('label',title);l.append(node);return 
 function addGroup(){
  if($('groups').children.length>=12)return msg('最多12组题型');
  const div=element('div');div.className='group';
- const subject=element('select'),kind=element('select'),count=element('input'),points=element('input');
+ const subject=element('select'),kind=element('select'),count=element('input'),points=element('input'),topic=element('input'),lo=element('input'),hi=element('input');topic.className='topic';topic.maxLength=160;lo.className='row-low';hi.className='row-high';for(const n of [lo,hi]){n.type='number';n.min='1';n.max='5';n.placeholder='沿用全卷'}
  subject.className='subject';kind.className='kind';count.className='count';points.className='points';
  options(subject,configData.tracks[$('track').value].subjects.map(x=>[x,names[x]||x]));
  options(kind,[['solution','解答题'],['choice','选择题'],['blank','填空题']]);
  for(const [n,v,max] of [[count,5,30],[points,15,40]]){n.type='number';n.min='1';n.max=String(max);n.value=String(v);n.required=true}
- const remove=element('button','删除本组');remove.type='button';remove.onclick=()=>{if($('groups').children.length>1)div.remove();else msg('至少保留一组题型')};
- div.append(field('学科',subject),field('题型',kind),field('题量',count),field('单题分值',points),remove);$('groups').append(div);
+ const remove=element('button','删除本组');remove.type='button';remove.onclick=()=>{if($('groups').children.length>1){div.remove();renderBasket()}else msg('至少保留一组题型')};
+ div.append(field('学科',subject),field('题型',kind),field('题量',count),field('单题分值',points),field('精确考点',topic),field('行最低难度',lo),field('行最高难度',hi),remove);$('groups').append(div);renderBasket();
 }
-function updateTrack(){$('groups').replaceChildren();$('knowledge-label').hidden=$('track').value!=='analysis';$('knowledge').value='';addGroup()}
+function updateTrack(){basket=[];searchConfig=null;next=null;$('search-results').replaceChildren();$('groups').replaceChildren();$('knowledge-label').hidden=$('track').value!=='analysis';$('knowledge').value='';addGroup()}
 function split(s){return s.split(/[,，、\n]/).map(x=>x.trim()).filter(Boolean)}
-function formConfig(){return {track:$('track').value,seed:$('seed').value,duration:Number($('duration').value),difficultyMin:Number($('low').value),difficultyMax:Number($('high').value),topics:split($('topics').value),knowledgeCodes:split($('knowledge').value),groups:[...$('groups').children].map(g=>({subject:g.querySelector('.subject').value,kind:g.querySelector('.kind').value,count:Number(g.querySelector('.count').value),points:Number(g.querySelector('.points').value)}))}}
-function controls(v){busy=v;for(const b of document.querySelectorAll('button'))b.disabled=v;for(const id of ['pdf-exam','pdf-answers'])$(id).disabled=v||!configData?.pdf_enabled}
+function formConfig(){return {track:$('track').value,seed:$('seed').value,duration:Number($('duration').value),difficultyMin:Number($('low').value),difficultyMax:Number($('high').value),topics:split($('topics').value),knowledgeCodes:split($('knowledge').value),groups:[...$('groups').children].map(g=>({subject:g.querySelector('.subject').value,kind:g.querySelector('.kind').value,count:Number(g.querySelector('.count').value),points:Number(g.querySelector('.points').value),...(g.querySelector('.topic').value.trim()?{topic:g.querySelector('.topic').value.trim()}:{}),...(g.querySelector('.row-low').value?{difficultyMin:Number(g.querySelector('.row-low').value)}:{}),...(g.querySelector('.row-high').value?{difficultyMax:Number(g.querySelector('.row-high').value)}:{})}))}}
+function controls(v){busy=v;for(const b of document.querySelectorAll('button,input,select'))b.disabled=v;$('search-next').disabled=v||!next;for(const id of ['pdf-exam','pdf-answers'])$(id).disabled=v||!configData?.pdf_enabled}
 async function request(path,data){
  const res=await fetch('/api/exam/'+path,{credentials:'omit',cache:'no-store',...(data?{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(data)}:{})});
  if(!res.ok){const payload=await res.json().catch(()=>({}));throw Error(payload.error||'正式服务请求失败：'+res.status)}
@@ -33,16 +34,26 @@ async function render(){
   for(const [i,opt] of (q.options||[]).entries())line(div,String.fromCharCode(65+i)+'. ',opt);
   if($('answers').checked){const a=element('div');a.className='answer';line(a,'答案：',q.answer);line(a,'解析：',q.explanation);
    if(q.rubric_status==='complete')for(const step of q.rubric||[])line(a,'评分（'+step.points+'分）：',step.criterion);else line(a,'评分：','缺失，需人工复核');div.append(a)}
+  if(configData?.versioned_pins){const swap=element('button','换此题（其余锁定）');swap.type='button';swap.className='no-print';swap.disabled=busy;swap.onclick=()=>replaceQuestion(q.number);div.append(swap)}
   root.append(div);
  }
  try{if(!window.MathJax?.typesetPromise)throw Error('missing');await window.MathJax.typesetPromise([root]);if(seq!==renderSeq)return;mathReady=!root.querySelector('mjx-merror,[data-mjx-error]');$('math-warning').hidden=mathReady}catch{if(seq===renderSeq)$('math-warning').hidden=false}
 }
 $('add').onclick=addGroup;$('track').onchange=updateTrack;$('answers').onchange=render;
-$('config').onsubmit=async e=>{e.preventDefault();if(busy)return;controls(true);current=null;$('preview').hidden=true;msg('正在请求正式组卷服务……');const config=formConfig();
- try{const p=await (await request('generate',{config})).json();if(p.ok!==true||!p.paper?.certifiedOnly||!p.paper?.strictRubric||!Array.isArray(p.paper.questions)||!/^[a-f0-9]{64}$/.test(p.paper.practice_digest||''))throw Error('正式组卷响应未通过契约校验');
- current={config,paper:p.paper};$('preview').hidden=false;$('answers').checked=false;$('paper-status').textContent='当前版本认证记录匹配；仍需人工审核数学内容与最终排版。';await render();msg('生成成功：'+p.paper.questions.length+'题 / '+p.paper.total+'分');
- }catch(err){msg(err.message)}finally{controls(false)}
-};
+async function generate(c){
+ controls(true);msg('正在核对认证题库与题目版本……');
+ try{const data=await (await request('generate',{config:c})).json();verifyPaper(data,c);current={config:c,paper:data.paper};$('preview').hidden=false;$('answers').checked=false;$('paper-status').textContent='当前版本认证记录匹配；仍需人工审核内容与排版。';await render();msg('生成成功：'+data.paper.questions.length+'题 / '+data.paper.total+'分');}
+ catch(err){msg(err.message+'；保留上一份成功试卷。')}finally{controls(false)}
+}
+$('config').onsubmit=async e=>{e.preventDefault();if(busy)return;try{const c=formConfig();const pins=makePins(c,basket);await generate({...c,...(pins.length?{pins}:{})})}catch(err){msg(err.message)}};
+async function replaceQuestion(n){if(busy||!current)return;try{await generate(replacementConfig(current,n,crypto.randomUUID().replaceAll('-','')))}catch(err){msg(err.message)}}
+function renderBasket(){const root=$('basket');root.replaceChildren();$('basket-count').textContent=basket.length+' 道已选题；锁题按认证版本生效';let c,slots;try{c=formConfig();slots=slotsOf(c)}catch(e){root.append(element('p','请先修正卷式：'+e.message));return}
+ for(const entry of basket){const row=element('div');row.className='basket-row';row.append(element('p',entry.item.id+' · '+entry.item.topic+' · '+entry.item.points+'分'));const select=element('select');select.setAttribute('aria-label','锁定题位 '+entry.item.id);const allowed=slots.filter(s=>matches(entry.item,s,c)&&!basket.some(x=>x!==entry&&x.slot===s.number));options(select,[['0','请选择匹配题位'],...allowed.map(s=>[String(s.number),'第 '+s.number+' 题 · '+(names[s.kind]||s.kind)])]);select.value=allowed.some(s=>s.number===entry.slot)?String(entry.slot):'0';select.onchange=()=>{entry.slot=Number(select.value);renderBasket()};const remove=element('button','移出');remove.type='button';remove.onclick=()=>{basket=basket.filter(x=>x!==entry);renderBasket()};row.append(select,remove);root.append(row)}
+}
+function searchSettings(){const c=formConfig(),p=$('search-points').value;return {track:c.track,q:$('search-q').value.trim(),topic:$('search-topic').value.trim(),subject:$('search-subject').value,kind:$('search-kind').value,difficultyMin:c.difficultyMin,difficultyMax:c.difficultyMax,...(p?{points:Number(p)}:{}),limit:10}}
+function renderSearch(items,append){const root=$('search-results');if(!append)root.replaceChildren();for(const item of items){const row=element('div');row.className='basket-row';row.append(element('strong',item.id+' · '+(names[item.subject]||item.subject)+' · '+(names[item.kind]||item.kind)+' · 难度 '+item.difficulty+' · '+item.points+'分'),element('p',item.topic+' · '+item.source),element('p',item.stemPreview));const b=element('button','加入试题篮');b.type='button';b.onclick=()=>{try{if(basket.some(x=>x.item.id===item.id))throw Error('题目已在篮中');const c=formConfig(),s=slotsOf(c).find(s=>matches(item,s,c)&&!basket.some(x=>x.slot===s.number));if(!s)throw Error('没有匹配的空余题位，请先调整卷式');basket.push({slot:s.number,item});renderBasket();msg('已锁定第 '+s.number+' 题；生成时重新核验认证')}catch(e){msg(e.message)}};row.append(b);root.append(row)}}
+async function searchBank(more=false){if(busy)return;controls(true);try{const c=more?{...searchConfig,after:next}:searchSettings();if(!more){next=null;searchConfig=c;$('search-results').replaceChildren()}const d=await(await request('search',{config:c})).json();if(d.ok!==true||d.contract!=='certified-bank-search-v1'||!Array.isArray(d.items)||d.items.length>20||d.next!==null&&typeof d.next!=='string')throw Error('检索契约无效');for(const q of d.items)if(typeof q.id!=='string'||!Number.isSafeInteger(q.certificationId)||!/^[a-f0-9]{64}$/.test(q.contentSha256||'')||typeof q.stemPreview!=='string')throw Error('题目版本回执无效');next=d.next;renderSearch(d.items,more);msg(d.items.length?'已返回 '+d.items.length+' 道当前认证题':'未找到匹配题目；不使用演示题')}catch(e){next=null;msg(e.message)}finally{controls(false)}}
+$('search-run').onclick=()=>searchBank();$('search-next').onclick=()=>{if(next)searchBank(true)};$('basket-clear').onclick=()=>{basket=[];renderBasket()};$('config').addEventListener('input',renderBasket);
 async function download(format,solutions){if(!current||busy)return;controls(true);try{
  const res=await request('export',{config:current.config,digest:current.paper.practice_digest,format,solutions});
  if(format==='layout-preflight'){const p=await res.json();msg('排版预检：'+JSON.stringify(p).slice(0,1500));return}
@@ -55,5 +66,5 @@ $('layout').onclick=()=>download('layout-preflight',$('answers').checked);
 $('print').onclick=()=>{if(mathReady)window.print();else msg('公式未完成排版，暂不打印；请下载TeX。')};
 window.addEventListener('load',()=>{if(current)render()});
 (async()=>{try{const c=await (await request('config')).json();if(c.ok!==true||c.contract!=='certified-practice-v1'||!c.tracks||!Object.keys(c.tracks).length)throw Error('正式后台接口版本不匹配');
- configData=c;options($('track'),Object.entries(c.tracks).map(([k,v])=>[k,v.label]));$('seed').value=Date.now().toString(36);updateTrack();$('config').hidden=false;$('status').textContent='正式组卷接口及认证表已响应；实际可出卷数量以组卷结果为准。'+(c.pdf_enabled?'云端PDF已配置开关，仍须实际验收。':'云端PDF未开启，可导出TeX。');controls(false);
+ configData=c;options($('track'),Object.entries(c.tracks).map(([k,v])=>[k,v.label]));$('seed').value=Date.now().toString(36);updateTrack();$('config').hidden=false;$('bank-search').hidden=c.search_contract!=='certified-bank-search-v1'||c.versioned_pins!==true;options($('search-subject'),[['','不限'],...Object.entries(names).filter(([k])=>Object.values(c.tracks).some(t=>t.subjects.includes(k))).map(([k,v])=>[k,v])]);$('status').textContent='正式组卷接口及认证表已响应；实际可出卷数量以组卷结果为准。'+(c.pdf_enabled?'云端PDF已配置开关，仍须实际验收。':'云端PDF未开启，可导出TeX。');controls(false);
  }catch(err){$('status').textContent='正式服务未就绪：'+err.message}})();

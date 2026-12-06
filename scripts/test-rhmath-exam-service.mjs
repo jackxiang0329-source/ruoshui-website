@@ -23,3 +23,14 @@ assert.equal((await worker.fetch(get('/api/exam/config'),{EXAM_SERVICE:{fetch:as
 for(const p of ['cloudflare-rh/public/research-hub.html','scripts/rhmath-research-hub.mjs','cloudflare-rh/public/exam/index.html'])assert.ok(read(p).includes('/exam-live/'));
 assert.ok(read('cloudflare-rh/public/_headers').includes('/exam-live/*'));
 console.log('正式组卷服务隔离、路由白名单、跨站、凭据剥离及请求限制回归通过');
+
+import {slotsOf,matches,makePins,verifyPaper,replacementConfig} from '../cloudflare-rh/public/exam-live/basket.js';
+const sc={track:'physics',seed:'x',difficultyMin:3,difficultyMax:5,groups:[{subject:'physics',kind:'solution',count:2,points:10,topic:'力学'}],topics:[]};
+const item={id:'A',subject:'physics',kind:'solution',points:10,difficulty:4,topic:'力学',certificationId:1,contentSha256:'a'.repeat(64)};
+const pin=makePins(sc,[{slot:1,item}]);assert.equal(pin[0].id,'A');assert.throws(()=>makePins(sc,[{slot:2,item:{...item,difficulty:1}}]));assert.throws(()=>makePins(sc,[{slot:1,item},{slot:2,item}]));
+const data={ok:true,paper:{track:'physics',total:20,certifiedOnly:true,strictRubric:true,excludeSimilar:true,practice_digest:'c'.repeat(64),report:{quality:{error_count:0}},questions:[{...item,number:1,rubric_status:'complete'},{...item,id:'B',number:2,rubric_status:'complete'}],certification_manifest:{version:1,entries:[{question_id:'A',question_number:1,slot_points:10,certification_id:1,content_sha256:'a'.repeat(64)},{question_id:'B',question_number:2,slot_points:10,certification_id:2,content_sha256:'b'.repeat(64)}]}}};
+assert.equal(verifyPaper(data,{...sc,pins:pin}).length,2);assert.throws(()=>verifyPaper(data,{...sc,pins:[{...pin[0],certificationId:2}]}));
+const swap=replacementConfig({config:sc,paper:data.paper},1,'new');assert.deepEqual(swap.excludeQuestionIds,['A']);assert.equal(swap.pins[0].id,'B');assert.equal(swap.pins[0].slot,2);
+const search=await worker.fetch(post('/api/exam/search',{config:{track:'physics',q:'力学'},answer:'private'}),env,{});assert.equal(search.status,200);const forwarded=seen.at(-1);assert.equal(new URL(forwarded.url).pathname,'/api/practice/search');assert.deepEqual(await forwarded.json(),{config:{track:'physics',q:'力学'}});assert.equal(forwarded.headers.get('authorization'),null);
+assert.equal((await worker.fetch(post('/api/exam/search',{config:{}},'https://evil.example'),env,{})).status,403);
+console.log('认证检索网关、题篮、版本锁定与单题换题契约通过');
