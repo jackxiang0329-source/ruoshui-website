@@ -1,6 +1,7 @@
 'use strict';
 function mountMeasurement(){
- const $=id=>document.getElementById(id),api=globalThis.RHMathMeasurement;let latest=null,generation=0;const example={variables:[{name:"m",value:2,unit:"kg",u:.1},{name:"v",value:3,unit:"m/s",u:.2}],expression:{op:"mul",left:.5,right:{op:"mul",left:{var:"m"},right:{op:"pow",arg:{var:"v"},power:2}}},outputUnit:"J",correlation:null,coverageFactor:2};
+ const prefix=document.getElementById('rhMeasurement')?'rhMeasurement-':'';
+ const $=id=>document.getElementById(prefix+id),api=globalThis.RHMathMeasurement;let latest=null,generation=0;const example={variables:[{name:"m",value:2,unit:"kg",u:.1},{name:"v",value:3,unit:"m/s",u:.2}],expression:{op:"mul",left:.5,right:{op:"mul",left:{var:"m"},right:{op:"pow",arg:{var:"v"},power:2}}},outputUnit:"J",correlation:null,coverageFactor:2};
  const reset=()=>{generation++;latest=null;$("export").disabled=true;$("output").textContent=""};
  $("example").onclick=()=>{reset();$("spec").value=JSON.stringify(example,null,2)};$("example").click();$("spec").oninput=reset;
  $("convert").onclick=()=>{try{if(!$("value").value.trim())throw Error("请输入数值");$("conversion").textContent=String(api.convert(Number($("value").value),$("from").value,$("to").value))+" "+$("to").value}catch(e){$("conversion").textContent=e.message}};
