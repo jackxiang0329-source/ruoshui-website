@@ -123,6 +123,36 @@ jobs:
           node --check cloudflare-rh/src/latex-health.js
           node scripts/test-rh-latex-dist.mjs
           node scripts/test-rh-latex-health.mjs
+          node --input-type=module <<'NODE'
+          import {readFileSync,writeFileSync} from 'node:fs';
+          // CJKutf8.sty is a file provided by the TeX Live cjk package,
+          // not a package archive named CJKutf8. Preload the actual package.
+          for(const path of ['cloudflare-rh/src/latex-workbench.js','cloudflare-rh/src/latex-session.js']){
+            let src=readFileSync(path,'utf8');
+            const anchor="if(!await compiler.ctanFetcher.fetchTexLivePackage('arphic')&&!await compiler.ctanFetcher.fetchTexLivePackage('arphic',2026))throw Error('中文字体下载失败，请检查网络后重试。')";
+            if(src.split(anchor).length!==2)throw Error('Unexpected font preload: '+path);
+            src=src.replace(anchor,()=>[
+              "for(const pkg of ['cjk','arphic']){",
+              "  const loaded=await compiler.ctanFetcher.fetchTexLivePackage(pkg)||await compiler.ctanFetcher.fetchTexLivePackage(pkg,2026);",
+              "  if(!loaded?.files?.size)throw Error('中文编译资源加载失败：'+pkg+'，请检查网络后重试。');",
+              "}"
+            ].join(' '));
+            writeFileSync(path,src);
+          }
+          NODE
+          node --input-type=module <<'NODE'
+          import {createHash} from 'node:crypto';
+          import {writeFileSync} from 'node:fs';
+          const base='https://packages.siglum.org/releases/tl2026-a609e31ad3926333';
+          const r=await fetch(base+'/runtime.json',{redirect:'error',signal:AbortSignal.timeout(25000)});
+          if(!r.ok)throw Error('Runtime manifest HTTP '+r.status);
+          const bytes=Buffer.from(await r.arrayBuffer());
+          if(createHash('sha256').update(bytes).digest('hex')!=='ce7dd6d3f6a8cda378fdaed8016d29efd33a47a5c019bfe714b52f4a094c75ac')throw Error('Unexpected candidate manifest');
+          const files=JSON.parse(bytes).files;
+          const indices=Object.keys(files).filter(k=>/file-to-package|font-name-to-package|extra-cjk/.test(k));
+          console.log('Verified candidate index and CJK bundle entries:',JSON.stringify(indices));
+          writeFileSync('xe-integration-evidence/package-index-paths.json',JSON.stringify(indices,null,2));
+          NODE
           node --check cloudflare-rh/src/latex-workbench.js
           node --check cloudflare-rh/src/latex-session.js
           git diff -- cloudflare-rh/src/latex-workbench.js cloudflare-rh/src/latex-session.js src/services/latexRuntime.ts > xe-integration-evidence/package-api.diff
