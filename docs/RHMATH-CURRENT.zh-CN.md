@@ -1,6 +1,6 @@
 # RHMath 当前版本、统一入口与验收索引
 
-> 更新日期：2026-12-06。文档对应源码基线 [`947194624b6f89a2f5a8840a608ed68a36189dcf`](https://github.com/jackxiang0329-source/ruoshui-website/commit/947194624b6f89a2f5a8840a608ed68a36189dcf)。本次文档同步不改变算法、运行时、原始验收结果或生产状态。
+> 更新日期：2026-12-06。文档对应源码基线 [`3141f662906f376c49ee0430d92a4977e5653945`](https://github.com/jackxiang0329-source/ruoshui-website/commit/3141f662906f376c49ee0430d92a4977e5653945)。本次文档同步不改变算法、运行时、原始验收结果或生产状态。
 
 ## 一、源码合并记录
 
@@ -13,7 +13,9 @@
 
 | [#6](https://github.com/jackxiang0329-source/ruoshui-website/pull/6) | [9471946](https://github.com/jackxiang0329-source/ruoshui-website/commit/947194624b6f89a2f5a8840a608ed68a36189dcf) | 主站构建20处重复执行逻辑归并，保留命令参数及顺序 |
 
-五个 PR 均已合并。按用户要求先合并源码后持续验收；不将源码合并等同于全量通过或生产发布。
+| [#7](https://github.com/jackxiang0329-source/ruoshui-website/pull/7) | [3141f66](https://github.com/jackxiang0329-source/ruoshui-website/commit/3141f662906f376c49ee0430d92a4977e5653945) | 可选工具路由、目录、独立导航与发布契约统一 |
+
+六个 PR 均已合并。按用户要求先合并源码后持续验收；不将源码合并等同于全量通过或生产发布。
 
 ## 二、统一平台入口
 
@@ -93,4 +95,6 @@ node scripts/build-rh.mjs
 
 ### 构建精简后续记录
 
-PR #6 实际合并至 main，改动仅限 `scripts/build-rh.mjs`：20处子进程调用统一执行，6825 到 5019 字符，原命令参数、顺序、失败退出语义保持。九项前置检查、完整主站构建及真实模块隔离专项通过，见 [47620800280](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/47620800280)。合并后部署 [47621037312](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/47621037312) 实际构建完成，但缺少 CLOUDFLARE_API_TOKEN，未发布。PR #7 另行候选：注册表驱动目录、独立导航、发布检查；停用嵌入回落独立入口，不改变公开路径，待完整回归，不作为 main 已有功能。
+PR #6 实际合并至 main，改动仅限 `scripts/build-rh.mjs`：20处子进程调用统一执行，6825 到 5019 字符，原命令参数、顺序、失败退出语义保持。九项前置检查、完整主站构建及真实模块隔离专项通过，见 [47620800280](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/47620800280)。合并后部署 [47621037312](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/47621037312) 实际构建完成，但缺少 CLOUDFLARE_API_TOKEN，未发布。PR #7 已合并：注册表驱动目录、独立导航及发布检查；停用嵌入回落独立入口，不改变公开路径。
+
+PR #7 的 [47621201666](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/47621201666) 九项预检、全站构建、真实浏览器模块隔离通过；[47621201764](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/47621201764) 专业科研实测162/162、40/40、90/90、41套Python、77项JS通过；[47621201783](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/47621201783) 独立数学通过。专业算法P95 1.078秒、最大2.607秒，工作流P95 1.429秒、最大2.059秒（CI环境，不等同生产性能）。旧XeLaTeX退出码3仍阻断完整编译。PR #8 为新候选，归并KaTeX/PDF.js十项发布资源映射，并让轻量浏览器验收读取实际页面脚本依赖、检查真实搜索及HTTP失败资源；尚未完成新候选验收。
