@@ -87,3 +87,15 @@ for(const id of ['project-name','english-name','nickname']){
 }
 assert.match(await execute('face-text',['你好','happy']),/你好/);
 console.log('Life utility calculation, name uniqueness and text diff checks passed.');
+
+import {fileKind,apkDirectory} from '../cloudflare-rh/public/toolbox/toolbox-file-audit.js';
+import {zipSync} from 'fflate';
+assert.equal(fileKind(new TextEncoder().encode('%PDF-1.7')),'PDF');
+assert.equal(fileKind(Uint8Array.of(137,80,78,71,13,10,26,10)),'PNG');
+assert.equal(fileKind(new Uint8Array(10)),'unknown');
+const apkFixture=zipSync({'AndroidManifest.xml':new Uint8Array([1,2]),'classes.dex':new Uint8Array([3,4]),'lib/arm64-v8a/libdemo.so':new Uint8Array([5]),'META-INF/DEMO.RSA':new Uint8Array([6])});
+const apkReport=apkDirectory(apkFixture);assert.equal(apkReport.entries,4);assert.equal(apkReport.dexEntries,1);assert.equal(apkReport.nativeLibraries,1);assert.equal(apkReport.v1SignatureFilePresent,true);assert.equal(apkReport.apkSigningBlockEnvelopePresent,false);
+assert.throws(()=>apkDirectory(zipSync({'not-apk.txt':Uint8Array.of(1)})));
+assert.throws(()=>apkDirectory(zipSync({'AndroidManifest.xml':Uint8Array.of(1),'../bad':Uint8Array.of(1)})));
+assert.throws(()=>apkDirectory(apkFixture.slice(0,-1)));
+console.log('File header and APK directory structural regression passed.');

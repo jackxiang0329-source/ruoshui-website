@@ -146,7 +146,7 @@ try:
             toolbox=browser.new_page(accept_downloads=True,viewport={"width":390,"height":844},is_mobile=True,has_touch=True)
             errors=[];toolbox.on("pageerror",lambda error:errors.append(str(error)))
             toolbox.goto(url.replace('/latex.html','/toolbox/index.html'),wait_until="domcontentloaded")
-            expect(toolbox.locator('#count')).to_have_text('119 项本地工具 + 15 项私有服务工具')
+            expect(toolbox.locator('#count')).to_have_text('121 项本地工具 + 15 项私有服务工具')
             toolbox.locator('#category').select_option('private')
             expect(toolbox.locator('#count')).to_have_text('0 项本地工具 + 15 项私有服务工具')
             toolbox.get_by_role('button',name='图片文字识别（PaddleOCR 私有服务）',exact=True).click()
@@ -221,6 +221,24 @@ try:
             assert '12345' in toolbox.locator('#result').inner_text(),toolbox.locator('#result').inner_text()
             assert all(m=='GET' and u.startswith('http://127.0.0.1:') for m,u in ocr_network),ocr_network
             print('PASS real local Tesseract WASM OCR and no remote upload',flush=True)
+            toolbox.locator('#query').fill('文件头与SHA-256')
+            toolbox.get_by_role('button',name='文件头与SHA-256检查（非杀毒）',exact=True).click()
+            toolbox.locator('#fields input[type=file]').set_input_files({'name':'abc.txt','mimeType':'text/plain','buffer':b'abc'})
+            toolbox.locator('#run').click()
+            expect(toolbox.locator('#status')).to_contain_text('本机结构检查')
+            assert json.loads(toolbox.locator('#result').inner_text())['sha256']=='ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad'
+            apk=io.BytesIO()
+            with zipfile.ZipFile(apk,'w',compression=zipfile.ZIP_DEFLATED) as z:
+                z.writestr('AndroidManifest.xml',b'fixture')
+                z.writestr('classes.dex',b'dex fixture')
+            toolbox.locator('#query').fill('APK安装包结构检查')
+            toolbox.get_by_role('button',name='APK安装包结构检查（不验证签名）',exact=True).click()
+            toolbox.locator('#fields input[type=file]').set_input_files({'name':'fixture.apk','mimeType':'application/vnd.android.package-archive','buffer':apk.getvalue()})
+            toolbox.locator('#run').click()
+            expect(toolbox.locator('#status')).to_contain_text('本机结构检查')
+            report=json.loads(toolbox.locator('#result').inner_text())
+            assert report['entries']==2 and report['dexEntries']==1 and not report['apkSigningBlockEnvelopePresent']
+            print('PASS file SHA-256 and APK structure inspection',flush=True)
             toolbox.locator('#query').fill('食物热量计算')
             toolbox.get_by_role('button',name='食物热量计算（自填营养标签）',exact=True).click()
             toolbox.locator('#run').click()
