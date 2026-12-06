@@ -5,17 +5,17 @@ import {tmpdir} from 'node:os';
 import {join,dirname} from 'node:path';
 import {verifyLatexDist,MAX_ASSET,RHMATH_BROWSER_MODULES,browserBuildOptions} from './verify-rh-latex-dist.mjs';
 // 兼容性契约：固定旧入口，不根据生成结果放宽期望。
-const expectedModules=['workbench','math-console','math-worker','research-console','research-worker','session'];
+const expectedModules=['workbench','math-console','math-worker','research-console','research-worker','session','ai-exam'];
 assert.deepEqual(RHMATH_BROWSER_MODULES.map(m=>m.id),expectedModules);
 for(const m of RHMATH_BROWSER_MODULES){
  const options=browserBuildOptions(m,'dist-test');
  assert.deepEqual(options,{
-  entryPoints:['cloudflare-rh/src/latex-'+m.id+'.js'],outfile:'dist-test/static/latex/'+m.id+'.js',bundle:true,format:'esm',platform:'browser',target:'es2022',
+  entryPoints:['cloudflare-rh/src/'+(m.id==='ai-exam'?'ai-exam':'latex-'+m.id)+'.js'],outfile:'dist-test/static/latex/'+m.id+'.js',bundle:true,format:'esm',platform:'browser',target:'es2022',
   ...(['workbench','session'].includes(m.id)?{alias:{'blake3-wasm/browser.js':'./src/components/tools/siglumHash.ts'}}:{}),
-  ...(m.id==='workbench'?{external:['/static/pdf/pdf.mjs']}:{})
+  ...(['workbench','ai-exam'].includes(m.id)?{external:['/static/pdf/pdf.mjs']}:{})
  });
 }
-console.log('6 browser module entry/output and isolation contracts verified.');
+console.log('7 browser module entry/output and isolation contracts verified.');
 const root=await mkdtemp(join(tmpdir(),'rh-latex-dist-'));
 try{
  const put=async(p,body)=>{await mkdir(dirname(join(root,p)),{recursive:true});await writeFile(join(root,p),body)};
@@ -24,7 +24,7 @@ try{
  const page='<link rel="stylesheet" href="/static/latex/katex/katex.min.css"><script type="module" src="/static/latex/workbench.js"></script><script type="module" src="/static/latex/math-console.js"></script><script type="module" src="/static/latex/research-console.js"></script>';
  const reviewPage='<script src="/research-review-core.js"></script><script src="/research-review.js"></script><script src="/research-review-bibliography.js"></script>';
  const fullPage=page+'<a href="/research-hub.html">科研中心</a>'+'<a href="/research-review.html">综述</a><a href="/research-measurement.html">测量</a>'+'<a href="#rhEvidence">文献</a><a href="#rhMeasurement">测量</a><section id="rhEvidence"></section><section id="rhMeasurement"></section>'+reviewPage+'<script src="/research-measurement-core.js"></script><script src="/research-measurement.js"></script>';
- await put('research-compute.html','<section id="rhResearchConsole"></section><a href="/research-review.html">综述</a><a href="/research-measurement.html">测量</a><script type="module" src="/static/latex/research-console.js"></script>');await put('rh-unified-search.js',data);await put('research-hub.html','<a href="/research-compute.html#rhResearchConsole">计算</a><a href="/research-review.html">综述</a><a href="/research-measurement.html">测量</a><a href="/latex.html#rhEvidence">文献</a><a href="/latex.html#rhMeasurement">测量</a>');await put('latex.html',fullPage);await put('research-review.html',reviewPage);await put('research-measurement.html','<script src="/research-measurement-core.js"></script><script src="/research-measurement.js"></script>');await put('research-measurement-core.js',data);await put('research-measurement.js',data);
+ await put('exam-ai/index.html',data);await put('exam-ai/style.css',data);await put('static/latex/ai-exam.js',data);await put('research-compute.html','<section id="rhResearchConsole"></section><a href="/research-review.html">综述</a><a href="/research-measurement.html">测量</a><script type="module" src="/static/latex/research-console.js"></script>');await put('rh-unified-search.js',data);await put('research-hub.html','<a href="/research-compute.html#rhResearchConsole">计算</a><a href="/research-review.html">综述</a><a href="/research-measurement.html">测量</a><a href="/latex.html#rhEvidence">文献</a><a href="/latex.html#rhMeasurement">测量</a>');await put('latex.html',fullPage);await put('research-review.html',reviewPage);await put('research-measurement.html','<script src="/research-measurement-core.js"></script><script src="/research-measurement.js"></script>');await put('research-measurement-core.js',data);await put('research-measurement.js',data);
  for(const path of ['research-review-core.js','research-review.js','research-review-bibliography.js'])await put(path,data);
  for(const path of ['static/latex/workbench.js','static/latex/math-console.js','static/latex/math-worker.js','static/latex/research-console.js','static/latex/research-worker.js','static/latex/session.js','static/latex/worker.js','static/latex/busytex.js','static/latex/xzwasm.js','static/pdf/pdf.mjs','static/pdf/pdf.worker.mjs','static/pdf/LICENSE','static/latex/katex/katex.min.css','static/latex/katex/LICENSE','static/latex/katex/fonts/sample.woff2','static/pdf/cmaps/sample.bcmap','static/pdf/iccs/sample.icc','static/pdf/standard_fonts/sample.pfb','static/pdf/wasm/sample.wasm'])await put(path,data);
  for(const name of ['index.html','toolbox.js','toolbox-core.js','toolbox-image.js','toolbox-pdf.js','toolbox-pdf-edit.js','pdf-lib.mjs','pdf-lib.LICENSE.md'])await put('toolbox/'+name,data);

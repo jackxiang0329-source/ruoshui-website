@@ -8,6 +8,7 @@ const release='tl2026-0cc2592f50103429';
 export const RHMATH_STATIC_FILES=Object.freeze([
  ...['latex.html','research-compute.html','research-hub.html','rh-unified-search.js'].map(output=>({source:'cloudflare-rh/public/'+output,output})),
  ...integratedToolFiles(),
+ ...['index.html','style.css'].map(name=>({source:'cloudflare-rh/public/exam-ai/'+name,output:'exam-ai/'+name})),
  ...['index.html','toolbox.js','toolbox-core.js','toolbox-image.js','toolbox-pdf.js','toolbox-pdf-edit.js'].map(name=>({source:'cloudflare-rh/public/toolbox/'+name,output:'toolbox/'+name}))
 ].map(file=>Object.freeze(file)));
 // 浏览器模块的唯一打包映射；公开路径、worker 和编译隔离保持不变。
@@ -17,9 +18,10 @@ export const RHMATH_BROWSER_MODULES=Object.freeze([
  ['math-worker','本机数学计算线程',false,false],
  ['research-console','本机科研工作台',false,false],
  ['research-worker','科研计算线程',false,false],
- ['session','独立编译会话',true,false]
+ ['session','独立编译会话',true,false],
+ ['ai-exam','全学科AI组卷',false,true]
 ].map(([id,label,compiler,pdf])=>Object.freeze({
- id,label,entry:'cloudflare-rh/src/latex-'+id+'.js',output:'static/latex/'+id+'.js',compiler,pdf
+ id,label,entry:'cloudflare-rh/src/'+(id==='ai-exam'?'ai-exam':'latex-'+id)+'.js',output:'static/latex/'+id+'.js',compiler,pdf
 })));
 export function browserBuildOptions(module,destination){
  return {entryPoints:[module.entry],outfile:destination+'/'+module.output,bundle:true,format:'esm',platform:'browser',target:'es2022',
