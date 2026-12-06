@@ -30,22 +30,24 @@ def stream_batch(request, batch_module, execute, validate_project, start, write,
     if session is not None:session.progress(len(prepared),0,0,None,'batch-running')
     start()
     def emit(row):
-        data=(batch_module.encode(row)+'\n').encode('utf-8')
-        if len(data)>5_100_000: raise ValueError('batch row exceeds streaming budget')
-        try:write(data)
-        except (BrokenPipeError,ConnectionResetError,TimeoutError):
+        try:
+            data=(batch_module.encode(row)+'\n').encode('utf-8')
+            if len(data)>5_100_000: raise ValueError('batch row exceeds streaming budget')
+            write(data)
+            if session is not None and row.get('schema')=='rhmath-batch-project/1':
+                session.progress(len(prepared),row['index'],row['index'],None,'batch-running')
+        except Exception:
+            # Signal cooperative children before the executor waits for them.
             if session is not None:session.event.set()
             raise
-        if session is not None and row.get('schema')=='rhmath-batch-project/1':
-            session.progress(len(prepared),row['index'],row['index'],None,'batch-running')
     # A disconnected client cancels shared children; publication remains ordered.
     try:
         return batch_module._run_prepared(prepared,total,reused,execute,emit,workers,session.cancelled if session is not None else None)
-    except (BrokenPipeError,ConnectionResetError,TimeoutError):
+    except OSError:
         return None
     except Exception as exc:
         try:
             emit({'schema':'rhmath-batch-stream-error/1','error':str(exc)[:300]})
-        except (BrokenPipeError,ConnectionResetError,TimeoutError):
+        except OSError:
             pass
         return None
