@@ -46,7 +46,16 @@ const PDF_EDIT_TOOLS=[
 ];
 const REGEX_TOOL={id:'regex',category:'develop',title:'正则表达式校验（独立线程）',inputs:[{label:'正则表达式',type:'textarea',value:'\\d+'},{label:'标志（如 gi）',type:'text',value:'g'},{label:'待匹配文本',type:'textarea',value:'A12 B34'}]};
 const MARKDOWN_TOOL={id:'markdown',category:'develop',title:'Markdown 编辑器与 HTML 导出',inputs:[{label:'Markdown（GFM；原始HTML与外部图片仅作文本显示）',type:'textarea',value:'# RHMath\n\n**Markdown** 示例'}]};
-const ALL_TOOLS=[...TOOLS,...IMAGE_TOOLS,...PDF_TOOLS,...PDF_EDIT_TOOLS,REGEX_TOOL,MARKDOWN_TOOL];
+const media=(id,title,inputs)=>({id,category:'image',title,inputs,media:true});
+const MEDIA_TOOLS=[
+ media('qr-generate','二维码生成（短文本）',[{label:'文本或链接（最多106 ASCII字节）',type:'textarea',value:'https://example.org'},txt('每模块像素','8')]),
+ media('qr-style','二维码美化（高对比配色）',[{label:'短文本',type:'textarea',value:'RHMath'},txt('每模块像素','8'),txt('前景 HEX','#123456'),txt('背景 HEX','#FFFFFF')]),
+ media('qr-card','二维码名片（短 vCard）',[txt('姓名','RHMath'),txt('电话',''),txt('邮箱',''),txt('每模块像素','8')]),
+ media('qr-scan','二维码扫描（浏览器接口）',[{label:'二维码图片',type:'file',value:''}]),
+ media('gif-compose','GIF 合成（多图）',[{label:'按选择顺序上传2至40张静态图片',type:'image-files',value:''},txt('宽 px','320'),txt('高 px','240'),txt('每帧毫秒','200'),txt('循环次数（0无限）','0')]),
+ media('gif-split','GIF 分解（逐帧 PNG）',[{label:'GIF 动图，最多40帧',type:'gif-file',value:''}])
+];
+const ALL_TOOLS=[...TOOLS,...IMAGE_TOOLS,...MEDIA_TOOLS,...PDF_TOOLS,...PDF_EDIT_TOOLS,REGEX_TOOL,MARKDOWN_TOOL];
 let markdownTimer;
 async function markdownPreview(g){
  try{const {renderMarkdown}=await import('/toolbox/markdown.mjs');if(g!==generation||active?.id!=='markdown')return;
@@ -74,12 +83,12 @@ let active=null,inputs=[],generation=0,urls=[];
 function clearFiles(){for(const url of urls)URL.revokeObjectURL(url);urls=[];$('files').replaceChildren()}
 window.addEventListener('pagehide',clearFiles);
 function list(){const q=$('query').value.trim().toLowerCase(),cat=$('category').value;const rows=ALL_TOOLS.filter(t=>(!cat||t.category===cat)&&(!q||(t.title+' '+t.id).toLowerCase().includes(q)));$('catalog').replaceChildren(...rows.map(t=>{const b=node('button',t.title);b.type='button';b.onclick=()=>select(t);return b}));$('count').textContent=rows.length+' 项本地工具'}
-function select(tool){generation++;regexCancel?.();clearFiles();active=tool;inputs=[];$('title').textContent=tool.title;$('fields').replaceChildren();$('result').textContent='';$('status').textContent='';$('run').disabled=false;$('copy').disabled=true;$('download').disabled=true;for(const field of tool.inputs){const label=node('label',field.label),input=node(field.type==='textarea'?'textarea':'input');if(input.tagName==='INPUT')input.type=['pdf-file','pdf-files','image-files'].includes(field.type)?'file':field.type;if(field.type==='file')input.accept='image/png,image/jpeg,image/webp,image/gif,image/bmp';else if(field.type==='pdf-file'||field.type==='pdf-files'){input.accept='application/pdf,.pdf';input.multiple=field.type==='pdf-files'}else if(field.type==='image-files'){input.accept='image/png,image/jpeg,image/webp';input.multiple=true}else input.value=field.value;input.maxLength=200000;input.oninput=()=>{generation++;regexCancel?.();clearFiles();$('result').textContent='';$('status').textContent='';$('copy').disabled=true;$('download').disabled=true;$('run').disabled=false;scheduleMarkdown()};label.append(input);$('fields').append(label);inputs.push(input)}$('workbench').hidden=false;const u=new URL(location.href);u.searchParams.set('tool',tool.id);history.replaceState(null,'',u);scheduleMarkdown()}
+function select(tool){generation++;regexCancel?.();clearFiles();active=tool;inputs=[];$('title').textContent=tool.title;$('fields').replaceChildren();$('result').textContent='';$('status').textContent='';$('run').disabled=false;$('copy').disabled=true;$('download').disabled=true;for(const field of tool.inputs){const label=node('label',field.label),input=node(field.type==='textarea'?'textarea':'input');if(input.tagName==='INPUT')input.type=['pdf-file','pdf-files','image-files','gif-file'].includes(field.type)?'file':field.type;if(field.type==='file')input.accept='image/png,image/jpeg,image/webp,image/gif,image/bmp';else if(field.type==='gif-file')input.accept='image/gif';else if(field.type==='pdf-file'||field.type==='pdf-files'){input.accept='application/pdf,.pdf';input.multiple=field.type==='pdf-files'}else if(field.type==='image-files'){input.accept='image/png,image/jpeg,image/webp';input.multiple=true}else input.value=field.value;input.maxLength=200000;input.oninput=()=>{generation++;regexCancel?.();clearFiles();$('result').textContent='';$('status').textContent='';$('copy').disabled=true;$('download').disabled=true;$('run').disabled=false;scheduleMarkdown()};label.append(input);$('fields').append(label);inputs.push(input)}$('workbench').hidden=false;const u=new URL(location.href);u.searchParams.set('tool',tool.id);history.replaceState(null,'',u);scheduleMarkdown()}
 $('query').oninput=list;$('category').onchange=list;
 for(const [value,label] of Object.entries(labels)){const o=node('option',label);o.value=value;$('category').append(o)}
 $('run').onclick=async()=>{if(!active)return;const g=++generation,id=active.id;$('run').disabled=true;$('copy').disabled=true;$('download').disabled=true;$('result').textContent='';try{clearFiles();if(id==='markdown'){clearTimeout(markdownTimer);await markdownPreview(g);return}if(active.category==='image'||active.category==='pdf'){
  const isPdf=active.category==='pdf';
- const process=isPdf?(active.editor?(await import('./toolbox-pdf-edit.js')).processPdfEdit:(await import('./toolbox-pdf.js')).processPdf):(await import('./toolbox-image.js')).processImage;
+ const process=isPdf?(active.editor?(await import('./toolbox-pdf-edit.js')).processPdfEdit:(await import('./toolbox-pdf.js')).processPdf):active.media?(await import('./toolbox-media.js')).processMedia:(await import('./toolbox-image.js')).processImage;
  if(g!==generation)return;
  const output=await process(id,inputs.map(i=>i.type==='file'?(i.multiple?Array.from(i.files):i.files[0]):i.value));
  if(g!==generation)return;

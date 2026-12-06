@@ -143,7 +143,7 @@ try:
             toolbox=browser.new_page(accept_downloads=True,viewport={"width":390,"height":844},is_mobile=True,has_touch=True)
             errors=[];toolbox.on("pageerror",lambda error:errors.append(str(error)))
             toolbox.goto(url.replace('/latex.html','/toolbox/index.html'),wait_until="domcontentloaded")
-            expect(toolbox.locator('#count')).to_have_text('82 项本地工具')
+            expect(toolbox.locator('#count')).to_have_text('88 项本地工具')
             toolbox.locator('#query').fill('进制')
             toolbox.get_by_role('button',name='任意进制整数转换',exact=True).click()
             toolbox.locator('#run').click();expect(toolbox.locator('#result')).to_have_text('11111111')
@@ -223,6 +223,51 @@ try:
             expect(toolbox.locator('#files a')).to_have_count(0)
             assert not errors,errors
             print("PASS real browser toolbox image downloads, BMP pixels, ASCII, target size and seven additional image tools",flush=True)
+            toolbox.locator('#query').fill('二维码生成')
+            toolbox.get_by_role('button',name='二维码生成（短文本）',exact=True).click()
+            toolbox.locator('#fields textarea').fill('AAAAA')
+            toolbox.locator('#run').click()
+            expect(toolbox.locator('#status')).to_contain_text('本机图像处理')
+            with toolbox.expect_download() as saved:toolbox.locator('#files a').click()
+            qr=pathlib.Path(saved.value.path()).read_bytes()
+            assert qr.startswith(b'\x89PNG') and struct.unpack('>II',qr[16:24])==(232,232)
+            hash_value=toolbox.evaluate("""async raw=>{const im=await createImageBitmap(new Blob([new Uint8Array(raw)]));const c=document.createElement('canvas');c.width=im.width;c.height=im.height;const x=c.getContext('2d');x.drawImage(im,0,0);let h=2166136261;for(let y=0;y<21;y++)for(let z=0;z<21;z++)h=Math.imul(h^(x.getImageData((z+4)*8+4,(y+4)*8+4,1,1).data[0]<128?1:0),16777619)>>>0;im.close();return h}""",list(qr))
+            assert hash_value==1303389595
+            for title in ('二维码美化（高对比配色）','二维码名片（短 vCard）'):
+                toolbox.locator('#query').fill(title);toolbox.get_by_role('button',name=title,exact=True).click()
+                toolbox.locator('#run').click();expect(toolbox.locator('#status')).to_contain_text('本机图像处理')
+                expect(toolbox.locator('#files a')).to_have_count(1)
+            toolbox.locator('#query').fill('二维码扫描');toolbox.get_by_role('button',name='二维码扫描（浏览器接口）',exact=True).click()
+            toolbox.locator('#fields input[type=file]').set_input_files({'name':'qr.png','mimeType':'image/png','buffer':qr})
+            supported=toolbox.evaluate("async()=>typeof BarcodeDetector!=='undefined'&&(await BarcodeDetector.getSupportedFormats()).includes('qr_code')")
+            toolbox.locator('#run').click()
+            if supported:
+                expect(toolbox.locator('#status')).to_contain_text('本机图像处理')
+                with toolbox.expect_download() as saved:toolbox.locator('#files a').click()
+                assert json.loads(pathlib.Path(saved.value.path()).read_text())==['AAAAA']
+            else:expect(toolbox.locator('#status')).to_contain_text('没有二维码识别接口')
+            blue=b'\x89PNG\r\n\x1a\n'+chunk(b'IHDR',struct.pack('>IIBBBBB',6,6,8,2,0,0,0))+chunk(b'IDAT',zlib.compress((b'\0'+b'\0\0\xff'*6)*6))+chunk(b'IEND',b'')
+            toolbox.locator('#query').fill('GIF 合成');toolbox.get_by_role('button',name='GIF 合成（多图）',exact=True).click()
+            toolbox.locator('#fields input[type=file]').set_input_files([{'name':'red.png','mimeType':'image/png','buffer':png},{'name':'blue.png','mimeType':'image/png','buffer':blue}])
+            toolbox.locator('#fields input').nth(1).fill('20');toolbox.locator('#fields input').nth(2).fill('20')
+            toolbox.locator('#run').click();expect(toolbox.locator('#status')).to_contain_text('本机图像处理')
+            with toolbox.expect_download() as saved:toolbox.locator('#files a').click()
+            gif=pathlib.Path(saved.value.path()).read_bytes()
+            assert gif[:6]==b'GIF89a' and struct.unpack('<HH',gif[6:10])==(20,20) and gif[-1]==59
+            toolbox.locator('#query').fill('GIF 分解');toolbox.get_by_role('button',name='GIF 分解（逐帧 PNG）',exact=True).click()
+            toolbox.locator('#fields input[type=file]').set_input_files({'name':'animated.gif','mimeType':'image/gif','buffer':gif})
+            toolbox.locator('#run').click()
+            expect(toolbox.locator('#status')).to_contain_text('本机图像处理',timeout=20000)
+            expect(toolbox.locator('#files a')).to_have_count(3)
+            for i,expected in enumerate(([255,0,0,255],[0,0,255,255])):
+                with toolbox.expect_download() as saved:toolbox.locator('#files a').nth(i).click()
+                raw=pathlib.Path(saved.value.path()).read_bytes()
+                pixel=toolbox.evaluate("""async raw=>{const im=await createImageBitmap(new Blob([new Uint8Array(raw)]));const c=document.createElement('canvas');c.width=im.width;c.height=im.height;const x=c.getContext('2d');x.drawImage(im,0,0);im.close();return Array.from(x.getImageData(0,0,1,1).data)}""",list(raw))
+                assert pixel==expected,pixel
+            with toolbox.expect_download() as saved:toolbox.locator('#files a').nth(2).click()
+            assert [x['durationMs'] for x in json.loads(pathlib.Path(saved.value.path()).read_text())]==[200,200]
+            assert not errors,errors
+            print("PASS QR reference pixels and actual GIF frame roundtrip",flush=True)
             toolbox.locator('#query').fill('多张图片转 PDF')
             toolbox.get_by_role('button',name='多张图片转 PDF（按选择顺序）').click()
             toolbox.locator('#fields input[type=file]').set_input_files([{'name':'one.png','mimeType':'image/png','buffer':png},{'name':'two.png','mimeType':'image/png','buffer':png}])

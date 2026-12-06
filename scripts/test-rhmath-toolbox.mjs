@@ -41,3 +41,9 @@ for(const t of TOOLS)assert.ok((await execute(t.id,t.inputs.map(f=>f.value))).le
 assert.match(await execute('password',['32']),/^[A-Za-z0-9!@#$%^&*_\-=+]{32}$/);
 assert.match(await execute('uuid',['1']),/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);
 console.log(TOOLS.length+' local tools: defaults executed, reference and rejection checks passed');
+
+import {qrMatrix,gifBytes} from '../cloudflare-rh/public/toolbox/toolbox-media.js';
+// 独立 Python qrcode byte-mode L mask 0 参考矩阵 FNV-1a。
+for(const [n,expected] of [[5,1303389595],[18,3472056593],[33,1922460487],[54,3356887661],[79,2135897611],[106,3529649321]]){let h=2166136261;for(const row of qrMatrix('A'.repeat(n)))for(const v of row)h=Math.imul(h^v,16777619)>>>0;assert.equal(h,expected,'QR reference '+n)}
+assert.throws(()=>qrMatrix('A'.repeat(107)));assert.throws(()=>qrMatrix(''));assert.equal(qrMatrix('中文').length,21);
+const gif=gifBytes(2,1,[Uint8Array.of(255,0,0,255,0,255,0,255)],10,0);assert.equal(new TextDecoder().decode(gif.slice(0,6)),'GIF89a');assert.equal(gif.at(-1),59);assert.throws(()=>gifBytes(2,1,[new Uint8Array(4)],10,0));
