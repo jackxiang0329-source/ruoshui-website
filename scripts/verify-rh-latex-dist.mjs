@@ -4,7 +4,8 @@ import {join,resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
 export const MAX_ASSET=25*1024*1024;
 const release='tl2026-0cc2592f50103429';
-const required=['latex.html','research-compute.html','research-hub.html','rh-unified-search.js','research-measurement.html','research-measurement-core.js','research-measurement.js','research-review.html','research-review-core.js','research-review.js','research-review-bibliography.js','static/latex/workbench.js','static/latex/math-console.js','static/latex/math-worker.js','static/latex/research-console.js','static/latex/research-worker.js','static/latex/session.js','static/latex/worker.js','static/latex/busytex.js','static/latex/xzwasm.js','static/latex/runtime-status.json','static/latex/katex/katex.min.css','static/latex/katex/LICENSE','static/pdf/pdf.mjs','static/pdf/pdf.worker.mjs','static/pdf/LICENSE'];
+export const RHMATH_PUBLIC_ASSETS=Object.freeze(['latex.html','research-compute.html','research-hub.html','rh-unified-search.js','research-measurement.html','research-measurement-core.js','research-measurement.js','research-review.html','research-review-core.js','research-review.js']);
+const required=[...RHMATH_PUBLIC_ASSETS,'research-review-bibliography.js','static/latex/workbench.js','static/latex/math-console.js','static/latex/math-worker.js','static/latex/research-console.js','static/latex/research-worker.js','static/latex/session.js','static/latex/worker.js','static/latex/busytex.js','static/latex/xzwasm.js','static/latex/runtime-status.json','static/latex/katex/katex.min.css','static/latex/katex/LICENSE','static/pdf/pdf.mjs','static/pdf/pdf.worker.mjs','static/pdf/LICENSE'];
 const dirs=['static/latex/katex/fonts','static/pdf/cmaps','static/pdf/iccs','static/pdf/standard_fonts','static/pdf/wasm'];
 export async function verifyLatexDist(root){
  const assets=new Map(),checkedDirectories=new Set();
