@@ -29,7 +29,7 @@ try{
  for(const path of ['static/latex/workbench.js','static/latex/math-console.js','static/latex/math-worker.js','static/latex/research-console.js','static/latex/research-worker.js','static/latex/session.js','static/latex/worker.js','static/latex/busytex.js','static/latex/xzwasm.js','static/pdf/pdf.mjs','static/pdf/pdf.worker.mjs','static/pdf/LICENSE','static/latex/katex/katex.min.css','static/latex/katex/LICENSE','static/latex/katex/fonts/sample.woff2','static/pdf/cmaps/sample.bcmap','static/pdf/iccs/sample.icc','static/pdf/standard_fonts/sample.pfb','static/pdf/wasm/sample.wasm'])await put(path,data);
  for(const name of ['index.html','toolbox.js','toolbox-core.js','toolbox-image.js','toolbox-pdf.js','toolbox-pdf-edit.js','pdf-lib.mjs','pdf-lib.LICENSE.md'])await put('toolbox/'+name,data);
  await put('static/latex/runtime-status.json',JSON.stringify(manifest));
- assert.equal((await verifyLatexDist(root)).files,39);
+ assert.equal((await verifyLatexDist(root)).files,42);
  await put('static/latex/worker.js','wrong data');await assert.rejects(verifyLatexDist(root),/integrity mismatch/);await put('static/latex/worker.js',data);
  await rm(join(root,'research-review-core.js'));await assert.rejects(verifyLatexDist(root),/ENOENT/);await put('research-review-core.js',data);
  await put('research-review.html','missing');await assert.rejects(verifyLatexDist(root),/Missing research review entry/);await put('research-review.html',reviewPage);
@@ -54,6 +54,6 @@ try{
  }
  const alias=root+'-link';await symlink(root,alias,'dir');
  try{await assert.rejects(verifyLatexDist(alias),/Expected asset directory/)}finally{await rm(alias)}
- assert.equal((await verifyLatexDist(root)).files,39);
+ assert.equal((await verifyLatexDist(root)).files,42);
  console.log('20 static release gate regression checks passed (synthetic assets, not WASM).');
 }finally{await rm(root,{recursive:true,force:true})}
