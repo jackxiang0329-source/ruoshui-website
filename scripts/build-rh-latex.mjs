@@ -30,6 +30,7 @@ await cp('node_modules/pdf-lib/dist/pdf-lib.esm.min.js',destination+'/toolbox/pd
 await cp('node_modules/pdf-lib/LICENSE.md',destination+'/toolbox/pdf-lib.LICENSE.md');
 });
 for(const module of RHMATH_BROWSER_MODULES)await stage('打包'+module.label,()=>build(browserBuildOptions(module,destination)));
+await stage('准备本机OCR静态模型与运行时',async()=>{const {stageToolboxOcr}=await import('./stage-toolbox-ocr.mjs');await stageToolboxOcr(destination+'/static/ocr')});
 await stage('打包按需私有 OCR 客户端',()=>build({entryPoints:['cloudflare-rh/src/toolbox-ocr.js'],outfile:destination+'/toolbox/ocr.mjs',bundle:true,format:'esm',platform:'browser',target:'es2022',legalComments:'inline'}));
 await stage('打包按需 Office 文本转换',()=>build({entryPoints:['cloudflare-rh/src/toolbox-office.js'],outfile:destination+'/toolbox/office.mjs',bundle:true,format:'esm',platform:'browser',target:'es2022',legalComments:'inline'}));
 await stage('打包按需 Markdown 编辑器',()=>build({entryPoints:['cloudflare-rh/src/toolbox-markdown.js'],outfile:destination+'/toolbox/markdown.mjs',bundle:true,format:'esm',platform:'browser',target:'es2022',legalComments:'inline'}));

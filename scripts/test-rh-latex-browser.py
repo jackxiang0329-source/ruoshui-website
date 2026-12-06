@@ -14,6 +14,8 @@ class Handler(SimpleHTTPRequestHandler):
             self.send_header("Content-Security-Policy", "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; worker-src 'self' blob:; connect-src 'self' https://packages.siglum.org; frame-src 'self' blob:; font-src 'self' data: blob:; img-src 'self' data: blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'")
         if self.path.split("?")[0].startswith("/toolbox/"):
             self.send_header("Content-Security-Policy","default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src blob: data:; worker-src 'self'; connect-src 'self'; font-src 'self' blob: data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'")
+        if self.path.split('?')[0].startswith('/static/ocr/'):
+            self.send_header('Content-Security-Policy',"default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; worker-src 'none'; object-src 'none'")
         super().end_headers()
 server=ThreadingHTTPServer(("127.0.0.1",0),partial(Handler,directory=str(ROOT)))
 threading.Thread(target=server.serve_forever,daemon=True).start()
@@ -143,7 +145,7 @@ try:
             toolbox=browser.new_page(accept_downloads=True,viewport={"width":390,"height":844},is_mobile=True,has_touch=True)
             errors=[];toolbox.on("pageerror",lambda error:errors.append(str(error)))
             toolbox.goto(url.replace('/latex.html','/toolbox/index.html'),wait_until="domcontentloaded")
-            expect(toolbox.locator('#count')).to_have_text('97 项本地工具 + 9 项私有服务工具')
+            expect(toolbox.locator('#count')).to_have_text('99 项本地工具 + 9 项私有服务工具')
             toolbox.locator('#category').select_option('private')
             expect(toolbox.locator('#count')).to_have_text('0 项本地工具 + 9 项私有服务工具')
             toolbox.get_by_role('button',name='图片文字识别（PaddleOCR 私有服务）',exact=True).click()
@@ -181,6 +183,19 @@ try:
             expect(toolbox.locator('#fields input[type=password]')).to_have_value('')
             assert not requests,requests
             toolbox.locator('#category').select_option('')
+            # Real WASM OCR with an independently drawn English fixture. No remote requests.
+            ocr_image=bytes(toolbox.evaluate("""async()=>{const c=document.createElement('canvas');c.width=900;c.height=180;const x=c.getContext('2d');x.fillStyle='white';x.fillRect(0,0,900,180);x.fillStyle='black';x.font='bold 60px sans-serif';x.fillText('RHMATH 12345',30,110);const b=await new Promise(r=>c.toBlob(r,'image/png'));return Array.from(new Uint8Array(await b.arrayBuffer()))}"""))
+            ocr_network=[]
+            toolbox.on('request',lambda r:ocr_network.append((r.method,r.url)))
+            toolbox.locator('#query').fill('图片 OCR')
+            toolbox.get_by_role('button',name='图片 OCR（本机中英文）',exact=True).click()
+            toolbox.locator('#fields input[type=file]').set_input_files({'name':'text.png','mimeType':'image/png','buffer':ocr_image})
+            toolbox.locator('#fields input').nth(1).fill('eng')
+            toolbox.locator('#run').click()
+            expect(toolbox.locator('#status')).to_contain_text('本机 OCR 转录',timeout=180000)
+            assert '12345' in toolbox.locator('#result').inner_text(),toolbox.locator('#result').inner_text()
+            assert all(m=='GET' and u.startswith('http://127.0.0.1:') for m,u in ocr_network),ocr_network
+            print('PASS real local Tesseract WASM OCR and no remote upload',flush=True)
             toolbox.locator('#query').fill('进制')
             toolbox.get_by_role('button',name='任意进制整数转换',exact=True).click()
             toolbox.locator('#run').click();expect(toolbox.locator('#result')).to_have_text('11111111')
