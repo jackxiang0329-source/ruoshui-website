@@ -77,8 +77,8 @@ def run(op,p):
         return {'frequencies':f.tolist(),'times':t.tolist(),'magnitude':np.abs(z).tolist(),'scope':'Hann STFT magnitude, half overlap, no boundary padding; not calibrated PSD'}
     if op=='scipy_xrd_peaks':
         from scipy.signal import find_peaks,peak_widths
-        x=vec(p['angles'],3); y=vec(p['intensities'],len(x),len(x)); prom=num(p['prominence']); need(np.all(np.diff(x)>0) and np.all(y>=0) and prom>0,'invalid XRD series'); ids,props=find_peaks(y,prominence=prom); w=peak_widths(y,ids,rel_height=.5); grid=np.arange(len(x))
-        return {'peaks':[{'angle':float(x[i]),'intensity':float(y[i]),'prominence':float(props['prominences'][j]),'halfProminenceWidth':float(np.interp(w[3][j],grid,x)-np.interp(w[2][j],grid,x))} for j,i in enumerate(ids)],'scope':'peak detection and interpolated half-prominence widths; not phase identification or crystallographic refinement'}
+        x=vec(p['angles'],3); y=vec(p['intensities'],len(x),len(x)); prom=num(p['prominence']); need(np.all(np.diff(x)>0) and prom>0,'invalid XRD series'); ids,props=find_peaks(y,prominence=prom); w=peak_widths(y,ids,rel_height=.5); grid=np.arange(len(x))
+        return {'peaks':[{'angle':float(x[i]),'intensity':float(y[i]),'prominence':float(props['prominences'][j]),'halfProminenceWidth':float(np.interp(w[3][j],grid,x)-np.interp(w[2][j],grid,x))} for j,i in enumerate(ids)],'scope':'peak detection on raw or signed baseline-corrected intensities and interpolated half-prominence widths; not phase identification or crystallographic refinement'}
     if op=='statsmodels_rna_nb':
         import statsmodels.api as sm
         from statsmodels.stats.multitest import multipletests
