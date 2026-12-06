@@ -63,7 +63,18 @@ export async function processPdf(id,values){
  if(compress&&(!String(range).trim()||!String(quality??'').trim()||!Number.isFinite(dpi)||dpi<36||dpi>150||!Number.isFinite(q)||q<.1||q>.9))fail('DPI范围36–150，JPEG质量0.1–0.9');
  const {doc,task,pdfjs}=await openPdf(input,password);try{
  if(id==='pdf-info'){const m=await doc.getMetadata();return [file(new Blob([JSON.stringify({pages:doc.numPages,info:m.info},null,2)],{type:'application/json'}),'rhmath-pdf-info.json')]}
- const pages=selected(compress?'':range||'',doc.numPages);if(pages.length>40)fail('最多40页');let total=0;const out=[],jpegPages=[],longPages=[],htmlPages=[],budget={pixels:0,bytes:0};
+ const pages=selected(compress?'':range||'',doc.numPages);
+ const target={'pdf-docx':'docx','pdf-xlsx':'xlsx','pdf-pptx':'pptx'}[id];
+ if(target){
+  if(pages.length>40)fail('最多40页');
+  const extracted=[];let budget=0;
+  for(const n of pages){const page=await doc.getPage(n);try{
+   const content=await page.getTextContent(),lines=[];let line='';
+   for(const item of content.items){if(typeof item.str!=='string')continue;budget+=item.str.length+1;if(budget>40000)fail('文字总量超限，请减少页数');line+=item.str;if(item.hasEOL){lines.push(line);line=''}else line+=' '}
+   if(line.trim())lines.push(line);extracted.push({page:n,lines});
+  }finally{page.cleanup()}}
+  const {pdfOffice}=await import('/toolbox/office.mjs');return [pdfOffice(target,extracted)];
+ }if(pages.length>40)fail('最多40页');let total=0;const out=[],jpegPages=[],longPages=[],htmlPages=[],budget={pixels:0,bytes:0};
  for(const n of pages){const page=await doc.getPage(n);try{
  if(id==='pdf-extract-images'){await extractImages(page,n,out,budget,pdfjs);continue}
  if(id==='pdf-text'){const content=await page.getTextContent();out.push('--- 第 '+n+' 页 ---\n'+content.items.map(x=>x.str+(x.hasEOL?'\n':' ')).join(''));continue}

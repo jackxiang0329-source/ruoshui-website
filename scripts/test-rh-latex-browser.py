@@ -143,7 +143,7 @@ try:
             toolbox=browser.new_page(accept_downloads=True,viewport={"width":390,"height":844},is_mobile=True,has_touch=True)
             errors=[];toolbox.on("pageerror",lambda error:errors.append(str(error)))
             toolbox.goto(url.replace('/latex.html','/toolbox/index.html'),wait_until="domcontentloaded")
-            expect(toolbox.locator('#count')).to_have_text('91 项本地工具')
+            expect(toolbox.locator('#count')).to_have_text('94 项本地工具')
             toolbox.locator('#query').fill('进制')
             toolbox.get_by_role('button',name='任意进制整数转换',exact=True).click()
             toolbox.locator('#run').click();expect(toolbox.locator('#result')).to_have_text('11111111')
@@ -378,7 +378,26 @@ try:
             count=toolbox.evaluate("""async raw=>{const {PDFDocument}=await import('/toolbox/pdf-lib.mjs');const d=await PDFDocument.load(new Uint8Array(raw));return d.getPages().map(p=>p.getSize())}""",list(compressed))
             assert count==[{'width':200,'height':200}]*2,count
             assert not errors,errors
-            print("PASS PDF edit, visible signature, cross-file insert and smaller raster compression",flush=True)
+            import zipfile,xml.etree.ElementTree as ET
+            for title,extension,part in [
+                ('PDF 转 Word（可编辑文本重排）','docx','word/document.xml'),
+                ('PDF 转 Excel（逐行文本，非表格识别）','xlsx','xl/worksheets/sheet1.xml'),
+                ('PDF 转 PPT（可编辑文本重排）','pptx','ppt/slides/slide1.xml')]:
+                toolbox.locator('#query').fill(title);toolbox.get_by_role('button',name=title,exact=True).click()
+                toolbox.locator('#fields input[type=file]').set_input_files({'name':'vector.pdf','mimeType':'application/pdf','buffer':vector})
+                toolbox.locator('#fields input').nth(1).fill('2,1')
+                toolbox.locator('#run').click();expect(toolbox.locator('#status')).to_contain_text('本机PDF处理',timeout=30000)
+                with toolbox.expect_download() as saved:toolbox.locator('#files a').click()
+                assert saved.value.suggested_filename.endswith('.'+extension)
+                with zipfile.ZipFile(saved.value.path()) as z:
+                    assert z.testzip() is None
+                    xml=z.read(part).decode()
+                    ET.fromstring(xml)
+                    assert 'SECONDVECTOR' in xml
+                    if extension=='pptx':assert 'FIRSTVECTOR' in z.read('ppt/slides/slide2.xml').decode()
+                    else:assert xml.index('SECONDVECTOR')<xml.index('FIRSTVECTOR')
+            assert not errors,errors
+            print("PASS PDF edit and actual native Office text reflow downloads",flush=True)
             def local_tool(title,values=None):
                 toolbox.locator('#query').fill(title)
                 toolbox.get_by_role('button',name=title,exact=True).click()

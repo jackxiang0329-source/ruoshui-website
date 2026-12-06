@@ -80,11 +80,11 @@
 
 | 原站功能 | 实现状态 | RHMath入口或差距 |
 |---|---|---|
-| PDF转Word | 缺失 | 待独立实现及端到端验收 |
-| PDF转Excel | 缺失 | 待独立实现及端到端验收 |
+| PDF转Word | 部分（候选） | pdf-docx：原页文字重新排版为可编辑DOCX；无版式重建/OCR |
+| PDF转Excel | 部分（候选） | pdf-xlsx：页码、行序、文本单元格；不推断表格结构 |
 | PDF转HTML | 部分（新候选） | pdf-html：离线图像保版式与文本提取；可编辑结构重建未完成 |
 | PDF转图片 | 部分（已验收及新候选） | pdf-to-images逐页PNG已验收；pdf-long-image长图候选 |
-| PDF转PPT | 缺失 | 待独立实现及端到端验收 |
+| PDF转PPT | 部分（候选） | pdf-pptx：原页文字拆为可编辑幻灯片；非原版式复原 |
 | PDF加水印 | 部分（已验收） | pdf-watermark：居中、宽度、透明度；位置角度待实现 |
 | PDF瘦身 | 部分（候选） | pdf-compress：全部页有损栅格化，DPI及质量控制，仅输出更小文件；非无损优化 |
 | PDF签名 | 部分（候选） | pdf-sign-appearance：本人文字签名外观，不生成或验证密码学数字签名 |
