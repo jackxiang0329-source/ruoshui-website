@@ -8,7 +8,7 @@ const release='tl2026-0cc2592f50103429';
 export const RHMATH_STATIC_FILES=Object.freeze([
  ...['latex.html','research-compute.html','research-hub.html','rh-unified-search.js'].map(output=>({source:'cloudflare-rh/public/'+output,output})),
  ...integratedToolFiles(),
- ...['index.html','toolbox.js','toolbox-core.js','toolbox-extra.js','toolbox-regex-worker.js','toolbox-image.js','toolbox-media.js','toolbox-pdf.js','toolbox-pdf-edit.js','toolbox-local-ocr.js','toolbox-language.js','toolbox-video.js','toolbox-education.js','toolbox-life.js','toolbox-file-audit.js','toolbox-yaml-worker.js','toolbox-document-fields.js','toolbox-steg.js','toolbox-region-data.js','region-data.LICENSE','toolbox-food-data.js','food-data.LICENSE'].map(name=>({source:'cloudflare-rh/public/toolbox/'+name,output:'toolbox/'+name}))
+ ...['index.html','toolbox.js','toolbox-core.js','toolbox-extra.js','toolbox-regex-worker.js','toolbox-image.js','toolbox-media.js','toolbox-pdf.js','toolbox-pdf-edit.js','toolbox-local-ocr.js','toolbox-language.js','toolbox-video.js','toolbox-education.js','toolbox-life.js','toolbox-file-audit.js','toolbox-yaml-worker.js','toolbox-document-fields.js','toolbox-steg.js','toolbox-region-data.js','region-data.LICENSE','toolbox-food-data.js','food-data.LICENSE','toolbox-postal-data.js','toolbox-geo-ip.js'].map(name=>({source:'cloudflare-rh/public/toolbox/'+name,output:'toolbox/'+name}))
 ].map(file=>Object.freeze(file)));
 // 浏览器模块的唯一打包映射；公开路径、worker 和编译隔离保持不变。
 export const RHMATH_BROWSER_MODULES=Object.freeze([
@@ -27,7 +27,7 @@ export function browserBuildOptions(module,destination){
  ...(module.pdf?{external:['/static/pdf/pdf.mjs']}:{} )};
 }
 const required=[...RHMATH_STATIC_FILES.map(f=>f.output),...RHMATH_BROWSER_MODULES.map(m=>m.output),'static/latex/worker.js','static/latex/busytex.js','static/latex/xzwasm.js','static/latex/runtime-status.json','static/latex/katex/katex.min.css','static/latex/katex/LICENSE','static/pdf/pdf.mjs','static/pdf/pdf.worker.mjs','static/pdf/LICENSE','toolbox/pdf-lib.mjs','toolbox/pdf-lib.LICENSE.md','toolbox/markdown.mjs','toolbox/office.mjs','toolbox/ocr.mjs'];
-export const OCR_ASSETS=['tesseract.esm.min.js','worker.min.js','worker.LICENSE.txt','tesseract.LICENSE.txt','tesseract-package.LICENSE.md','tesseract-core-lstm.wasm.js','core.LICENSE','eng.traineddata.gz','eng.README.md','chi_sim.traineddata.gz','chi_sim.README.md','opencc.mjs','opencc.LICENSE','pinyin.mjs','pinyin.LICENSE','yaml.mjs','yaml.LICENSE'];
+export const OCR_ASSETS=['tesseract.esm.min.js','worker.min.js','worker.LICENSE.txt','tesseract.LICENSE.txt','tesseract-package.LICENSE.md','tesseract-core-lstm.wasm.js','core.LICENSE','eng.traineddata.gz','eng.README.md','chi_sim.traineddata.gz','chi_sim.README.md','opencc.mjs','opencc.LICENSE','pinyin.mjs','pinyin.LICENSE','yaml.mjs','yaml.LICENSE','dbip-country-ipv4-num.csv','dbip-country-ipv6-num.csv','DBIP-LICENSE'];
 const dirs=['static/latex/katex/fonts','static/pdf/cmaps','static/pdf/iccs','static/pdf/standard_fonts','static/pdf/wasm'];
 export async function verifyLatexDist(root){
  const assets=new Map(),checkedDirectories=new Set();

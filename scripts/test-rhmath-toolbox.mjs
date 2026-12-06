@@ -237,10 +237,10 @@ try{
  globalThis.window={addEventListener(){}};
  globalThis.location={href:'https://example.invalid/toolbox/index.html'};
  await import('../cloudflare-rh/public/toolbox/toolbox.js');
- assert.equal(entries.get('count').textContent,'169 项本地工具 + 18 项私有服务工具');
+ assert.equal(entries.get('count').textContent,'171 项本地工具 + 18 项私有服务工具');
  const children=entries.get('catalog').children;
- assert.equal(children.length,187);
- assert.equal(new Set(children.map(x=>x.textContent)).size,187);
+ assert.equal(children.length,189);
+ assert.equal(new Set(children.map(x=>x.textContent)).size,189);
  console.log('Toolbox actual entry initialization and catalog count passed.');
 }finally{for(const [key,value] of Object.entries(originalGlobals)){if(value===undefined)delete globalThis[key];else globalThis[key]=value}}
 
@@ -333,3 +333,20 @@ assert.throws(()=>foodLookup('banana','5001'));
 assert.throws(()=>foodLookup('banana','1e2'));
 assert.throws(()=>foodLookup('banana','100','fake'));
 console.log('461 food snapshot, known USDA banana value, portions, missing nutrient and bounds passed.');
+
+import {postalCount,postalLookup} from '../cloudflare-rh/public/toolbox/toolbox-postal-data.js';
+import {parseIp,scanCountryCsv,lookupCountry} from '../cloudflare-rh/public/toolbox/toolbox-geo-ip.js';
+assert.equal(postalCount,2352);assert.equal(postalLookup('100000').matches[0].place,'Beijing');
+assert.ok(postalLookup('北京').matches.some(x=>x.code==='100000'));
+assert.equal(postalLookup('all').matchCount,2352);assert.throws(()=>postalLookup('10000'));
+assert.equal(parseIp('1.0.0.1').value,16777217n);
+assert.equal(parseIp('::ffff:1.0.0.1').value,16777217n);assert.equal(parseIp('::ffff:1.0.0.1').family,4);
+assert.equal(parseIp('2001:db8::1').value,0x20010db8000000000000000000000001n);
+for(const x of ['01.0.0.1','1.2.3.256','1.2.3.4/24','2001:::1','1:2:3:4:5:6:7','fe80::1%eth0','::ffff:1.2.3.999'])assert.throws(()=>parseIp(x));
+assert.equal(scanCountryCsv('16777216,16777471,AU\n16777472,16778239,CN\n',parseIp('1.0.0.1')).hit.countryCode,'AU');
+assert.equal(scanCountryCsv('16777216,16777471,AU\n',parseIp('8.8.8.8')).hit,null);
+assert.throws(()=>scanCountryCsv('1,8,US\n8,9,CA',parseIp('1.0.0.1')));
+assert.equal((await lookupCountry('127.0.0.1',()=>{throw Error('must not fetch')})).status,'special-use');
+assert.equal((await lookupCountry('2001:db8::1',()=>{throw Error('must not fetch')})).status,'special-use');
+assert.equal((await lookupCountry('1.0.0.1',async()=> '16777216,16777471,AU\n')).countryCode,'AU');
+console.log('2352 regional postal records, IPv4/IPv6 parsing, range guards and local geolocation passed.');

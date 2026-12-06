@@ -1,6 +1,7 @@
 // 本地开发与文本工具；不执行用户代码，不联网。
 import {areaLookup,plateLookup,schoolLookup} from './toolbox-region-data.js';
 import {foodLookup} from './toolbox-food-data.js';
+import {postalLookup} from './toolbox-postal-data.js';
 const fail=m=>{throw Error(m)},json=v=>JSON.stringify(v,null,2),text=(s,max=100000)=>{s=String(s);if(s.length>max)fail('输入超限');return s};
 const op=(id,category,title,fields,run)=>Object.freeze({id,category,title,inputs:fields.map(([label,value='',type='text'])=>({label,value,type})),run});
 function calc(input){
@@ -211,6 +212,7 @@ function wasteLookup(raw){
  return json({matches:wasteExamples.filter(r=>q==='all'||r[0].includes(q)).map(([item,category,note])=>({item,category,note})),count:wasteExamples.length,scope:'12条常见分类学习示例，地区规则、污染情况和投放设施可能不同，不是当地法规或实时查询。未匹配请查当地官方分类指引。'});
 }
 export const EXTRA_TOOLS=Object.freeze([
+ op('postal-code-lookup','life','中国邮编查询（2352条地区参考）',[['6位邮编 / 地名 / all','100000'],['省份中文简称 / 英文 / all','all']],(a,b)=>json(postalLookup(a,b))),
  op('food-nutrition-lookup','life','食物热量表（461项USDA参考）',[['名称、中文常见别名、FDC编号 / all','香蕉'],['食用重量 克（0.01–5000）','100'],['分类英文代码 / all','all']],(a,b,c)=>json(foodLookup(a,b,c))),
  op('telephone-area','life','固定电话区号查询（320条历史参考）',[['区号 / 中文地名 / all','010']],q=>json(areaLookup(q))),
  op('plate-province','life','车牌省级前缀查询（31省级）',[['简称 / 前两位 / 省名 / all','粤B']],q=>json(plateLookup(q))),

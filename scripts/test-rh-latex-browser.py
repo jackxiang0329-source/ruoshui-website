@@ -147,7 +147,7 @@ try:
             errors=[];toolbox.on("pageerror",lambda error:errors.append(str(error)))
             toolbox.goto(url.replace('/latex.html','/toolbox/index.html'),wait_until="domcontentloaded")
             try:
-                expect(toolbox.locator('#count')).to_have_text('169 项本地工具 + 18 项私有服务工具')
+                expect(toolbox.locator('#count')).to_have_text('171 项本地工具 + 18 项私有服务工具')
             except AssertionError as e:
                 raise AssertionError(f'工具箱初始化失败，页面错误：{errors}') from e
             toolbox.locator('#category').select_option('private')
@@ -393,6 +393,25 @@ try:
             expect(toolbox.locator('#status')).to_contain_text('完成')
             assert json.loads(toolbox.locator('#result').inner_text())['matchCount']==461
             print('PASS real bundled food dataset search and weighted kcal conversion',flush=True)
+            toolbox.locator('#query').fill('中国邮编查询')
+            toolbox.get_by_role('button',name='中国邮编查询（2352条地区参考）',exact=True).click()
+            toolbox.locator('#run').click()
+            expect(toolbox.locator('#status')).to_contain_text('完成')
+            postal=json.loads(toolbox.locator('#result').inner_text())
+            assert postal['recordCount']==2352 and postal['matches'][0]['place']=='Beijing'
+            toolbox.locator('#query').fill('IP归属地查询')
+            toolbox.get_by_role('button',name='IP归属地查询（IPv4/IPv6，国家或地区）',exact=True).click()
+            toolbox.locator('#run').click()
+            expect(toolbox.locator('#status')).to_contain_text('本机国家或地区级参考',timeout=65000)
+            geo=json.loads(toolbox.locator('#result').inner_text())
+            assert geo['countryCode']=='AU' and geo['databaseRanges']>100000,geo
+            assert toolbox.get_by_role('link',name='IP Geolocation by DB-IP').get_attribute('href')=='https://db-ip.com'
+            toolbox.locator('#fields input').fill('2001:4860:4860::8888')
+            toolbox.locator('#run').click()
+            expect(toolbox.locator('#status')).to_contain_text('本机国家或地区级参考',timeout=65000)
+            geo6=json.loads(toolbox.locator('#result').inner_text())
+            assert geo6['family']==6 and geo6['status']=='matched' and geo6['databaseRanges']>10000,geo6
+            print('PASS actual bundled IPv4/IPv6 DB-IP range lookup and regional postal dataset',flush=True)
             toolbox.locator('#query').fill('元素周期表')
             toolbox.get_by_role('button',name='元素周期表（118元素查询与下载）',exact=True).click()
             expect(toolbox.locator('#files canvas')).to_have_count(0)

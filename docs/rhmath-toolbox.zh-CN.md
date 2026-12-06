@@ -189,3 +189,7 @@
 ## 第三十八批：带USDA来源的食品热量与营养数据库
 
 引入CalorTracker CC0 2026-11-18快照的461条食品记录（固定提交 8122e0ee99db68086b2d741e8b6ef43a98c9c4b2，源 https://github.com/DavidArthur2/food-nutrition-dataset/tree/8122e0ee99db68086b2d741e8b6ef43a98c9c4b2，上游manifest声明foods.json SHA-256 c0c534a2029470037aa6a41812fd5f01e90115d062fa7818b91f315be9f36f9d，本次连接器未独立重新计算原文件字节哈希）。保留FDC编号、食品完整描述、USDA发布版本、热量来源、蛋白质/脂肪/碳水/纤维/糖/钠和家庭份量，30条人工常见中文别名，未翻译条目可英文查询；按0.01–5000g换算kcal/kJ及营养值，缺失值保持null，最多50条结果。源数据为参考平均，不宣称中国完整成分表或个人饮食建议。新增实际香蕉89kcal/100g、150g=133.5kcal、461条数量及真实浏览器回归。187候选（169本地+18私有），原站29既有对应、118部分、17缺失。第37批全10预检和全站成功、实际字典及地区/高校测试通过、7专项通过；XeLaTeX编译及独立SDK字体用例仍失败。未合并部署。
+
+## 第三十九批：可追溯邮编与IP归属数据
+
+中国邮编数据源GeoNames镜像 https://github.com/symerio/postal-codes-data/blob/3a94317a6192e7e576c078538dfe665048d42edf/data/geonames/CN.txt ，CC BY 4.0，保留2352条地区级邮编及地名，去掉坐标和内部行政码，增加常见中文别名。源数据仅截断地区码，不能证明实际投递邮编，地名可能过时。IP数据来源 https://github.com/ip-location-db/dbip-country/tree/d407cb626da80c017543fced8630e1747ed30afa ，DB-IP Lite CC BY 4.0；构建下载固定commit的IPv4/IPv6数字区间CSV及DBIP-LICENSE，校验字节数与Git blob摘要，再记录SHA-256；独立Worker按需从本站静态文件取数，不上传查询IP，不访问第三方定位服务，区间扫描严格有序、限制规模，保留DB-IP署名链接。仅国家/地区参考，不含城市、运营商、实时地址位置。新增IPv4/IPv6格式、特殊地址、区间边界、2352条邮编和实际数据库浏览器用例。189候选，15缺失，非完整复现。上轮10项预检及全站构建通过，浏览器仍在执行；XeLaTeX未修复，未合并部署。

@@ -43,6 +43,15 @@ export async function stageToolboxOcr(dest){
     await writeFile(join(dest,target),data);manifest.assets[target]={bytes:data.length,sha256:createHash('sha256').update(data).digest('hex')};
    }
   }
+  // DB-IP numeric range snapshots: fixed Git commit, byte count and Git blob SHA-1.
+  // Record a SHA-256 in the existing distribution integrity manifest as well.
+  const ipCommit='d407cb626da80c017543fced8630e1747ed30afa';
+  for(const [name,size,blob] of [['dbip-country-ipv4-num.csv',6853837,'0adc3e99e621a1648594fda618c1463214d36d7b'],['dbip-country-ipv6-num.csv',12226464,'fe7b0af0b2f24073c6a865bb5bd71cd9a04e4dd4'],['DBIP-LICENSE',511,'8b9a5a16a1b6689fc241897a4b1d1af5f3a78928']]){
+   const data=run('curl',['--fail','--silent','--show-error','--max-time','120','--max-filesize',String(size),'--proto','=https','https://raw.githubusercontent.com/ip-location-db/dbip-country/'+ipCommit+'/'+name],temp);
+   if(data.length!==size||createHash('sha1').update('blob '+size+'\0').update(data).digest('hex')!==blob)throw Error('DB-IP 固定快照完整性不一致：'+name);
+   await writeFile(join(dest,name),data);manifest.assets[name]={bytes:data.length,sha256:createHash('sha256').update(data).digest('hex')};
+  }
+  manifest.packages['dbip-country']={commit:ipCommit,license:'CC-BY-4.0'};
   await writeFile(join(dest,'manifest.json'),JSON.stringify(manifest,null,2)+'\n');
  }finally{await rm(temp,{recursive:true,force:true})}
 }
