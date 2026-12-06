@@ -56,6 +56,32 @@ jobs:
           if(src.split(old).length!==2)throw Error('Unexpected health manifest pin');
           writeFileSync(path,src.replace(old,next));
           NODE
+          node --input-type=module <<'NODE'
+          import {readFileSync,writeFileSync} from 'node:fs';
+          // Immutable WASM/bundle release and live package API have distinct roots.
+          // Upstream v0.2.0 src/ctan.js appends /api/texlive/ to ctanProxyUrl.
+          const runtime='src/services/latexRuntime.ts';
+          const config=readFileSync(runtime,'utf8');
+          if(config.includes('latexPackageOrigin'))throw Error('Unexpected package API configuration');
+          writeFileSync(runtime,config+"\nexport const latexPackageOrigin = 'https://packages.siglum.org'\n");
+          for(const path of ['cloudflare-rh/src/latex-workbench.js','cloudflare-rh/src/latex-session.js']){
+            let src=readFileSync(path,'utf8');
+            const old='ctanProxyUrl:latexRuntimeOrigin';
+            const font="!await compiler.ctanFetcher.fetchTexLivePackage('arphic')";
+            if(src.split(old).length!==2||src.split(font).length!==2)throw Error('Unexpected compiler configuration: '+path);
+            const line=src.split('\n').find(s=>s.includes('import {')&&s.includes('/src/services/latexRuntime.ts'));
+            if(!line||!line.includes('latexRuntimeOrigin'))throw Error('Missing runtime import: '+path);
+            src=src.replace(line,()=>line.replace('latexRuntimeOrigin','latexPackageOrigin,latexRuntimeOrigin'));
+            src=src.replace(old,'ctanProxyUrl:latexPackageOrigin');
+            // A cached negative result must not permanently prevent font recovery.
+            // Explicit TL2026 bypasses the SDK negative cache, without deleting user data.
+            src=src.replace(font,"!await compiler.ctanFetcher.fetchTexLivePackage('arphic')&&!await compiler.ctanFetcher.fetchTexLivePackage('arphic',2026)");
+            writeFileSync(path,src);
+          }
+          NODE
+          node --check cloudflare-rh/src/latex-workbench.js
+          node --check cloudflare-rh/src/latex-session.js
+          git diff -- cloudflare-rh/src/latex-workbench.js cloudflare-rh/src/latex-session.js src/services/latexRuntime.ts > xe-integration-evidence/package-api.diff
           git diff --stat
           git grep -n -E '0cc2592f50103429|ad16c58e79097e14a148a913adadca9797f6228b7468426ad18b032193f79198' -- scripts src cloudflare-rh .github/workflows || test "$?" = 1
           git diff -- scripts/stage-latex.mjs src/services/latexRuntime.ts scripts/verify-rh-latex-dist.mjs scripts/test-rh-latex-dist.mjs .github/workflows/deploy-rh-observatory.yml .github/workflows/rhmath-main-latex-acceptance.yml > xe-integration-evidence/runtime.diff
