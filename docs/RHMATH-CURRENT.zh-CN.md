@@ -66,19 +66,24 @@ node scripts/build-rh.mjs
 - [cloudflare-rh/lean-runner/BATCH.md](../cloudflare-rh/lean-runner/BATCH.md)：现行说明
 - [docs/DEPLOY.zh-CN.md](DEPLOY.zh-CN.md)：现行说明
 - [docs/RHMATH-REQUIREMENTS.zh-CN.md](RHMATH-REQUIREMENTS.zh-CN.md)：现行说明
-- [docs/rhmath-batch-integrity-20261206.zh-CN.md](rhmath-batch-integrity-20261206.zh-CN.md)：历史验收档案（保留原对象及原结论）
-- [docs/rhmath-batch-preflight-verification-20261206.zh-CN.md](rhmath-batch-preflight-verification-20261206.zh-CN.md)：历史验收档案（保留原对象及原结论）
-- [docs/rhmath-batch-publication-verification-20261206.zh-CN.md](rhmath-batch-publication-verification-20261206.zh-CN.md)：历史验收档案（保留原对象及原结论）
-- [docs/rhmath-browser-checkpoint-integrity-20261206.zh-CN.md](rhmath-browser-checkpoint-integrity-20261206.zh-CN.md)：历史验收档案（保留原对象及原结论）
-- [docs/rhmath-integrated-science-stability-20261206.zh-CN.md](rhmath-integrated-science-stability-20261206.zh-CN.md)：历史验收档案（保留原对象及原结论）
-- [docs/rhmath-literature-identity-verification-20261206.zh-CN.md](rhmath-literature-identity-verification-20261206.zh-CN.md)：历史验收档案（保留原对象及原结论）
-- [docs/rhmath-multiphysics-performance-20261206.zh-CN.md](rhmath-multiphysics-performance-20261206.zh-CN.md)：历史验收档案（保留原对象及原结论）
-- [docs/rhmath-npz-verification-20261206.zh-CN.md](rhmath-npz-verification-20261206.zh-CN.md)：历史验收档案（保留原对象及原结论）
-- [docs/rhmath-process-and-kernel-verification-20261206.zh-CN.md](rhmath-process-and-kernel-verification-20261206.zh-CN.md)：历史验收档案（保留原对象及原结论）
 - [docs/rhmath-research-workbench.md](rhmath-research-workbench.md)：现行说明
-- [docs/rhmath-scientific-file-integration-20261206.zh-CN.md](rhmath-scientific-file-integration-20261206.zh-CN.md)：历史验收档案（保留原对象及原结论）
-- [docs/rhmath-shared-input-performance-20261206.zh-CN.md](rhmath-shared-input-performance-20261206.zh-CN.md)：历史验收档案（保留原对象及原结论）
-- [docs/rhmath-stream-verification-20261206.zh-CN.md](rhmath-stream-verification-20261206.zh-CN.md)：历史验收档案（保留原对象及原结论）
-- [docs/rhmath-verification-20261205.zh-CN.md](rhmath-verification-20261205.zh-CN.md)：历史验收档案（保留原对象及原结论）
 
-本次范围为完整递归 Git 树中的全部 20 份既有 Markdown 文档和新增本索引；原始 JSON 审计证据、第三方许可、上游来源及依赖清单保持原样。
+- [历史验收档案合卷](rhmath-verification-archive.zh-CN.md)：原13份文档逐份保留原始正文、Git blob 和固定提交永久链接。
+
+本索引记录此前全量文档同步范围，后续按统一命名及合卷规范维护；原始 JSON 审计证据、第三方许可、上游来源及依赖清单保持原样。
+
+## 六、精简与命名约定（候选分支）
+
+- RHMath 新增科研文件统一使用 `rhmath-<领域>-<职责>`（JavaScript/CLI 用 kebab-case；Python 可导入模块保留 snake_case）。既有 `rh-` 发布工具、`latex-` 工作台模块保留兼容名称，不做无必要的全仓改名。
+- 当前生成器 `scripts/rhmath-research-compute.mjs --write` 同步一体化工作台嵌入模块及独立科研页，独立文献/测量源码为唯一编辑来源。已有路由、Worker、Python 引擎及权限边界保留。
+- 回归合并到 `scripts/test-rhmath-research-compute.mjs`，保留原全部断言；构建与静态校验共用发布文件清单，避免重复维护。历史证据归档合卷，原始 JSON 和第三方许可、旧下载包及来源保持不变。
+- 本精简候选仍需实际回归及浏览器验证，不声称生产性能提升或全部兼容性通过。仅在确认无功能退化后合并；旧文档的 main 分支路径不再保留，归档内提供合并前固定提交链接。
+
+### 模块独立维护约定
+
+- 统一浏览器打包入口：`scripts/verify-rh-latex-dist.mjs` 的 `RHMATH_BROWSER_MODULES` 与 `browserBuildOptions`。保留六个原入口、输出路径、esbuild 参数和独立 Worker，不将所有计算逻辑合为大文件。
+- 可选内嵌工具：`scripts/rhmath-research-compute.mjs` 的 `INTEGRATED_TOOLS`。新增工具时登记 kind、root、prefix、title、nav、scripts、aliases；独立 HTML/核心/控制器采用 `research-<kind>.html`、`research-<kind>-core.js`、`research-<kind>.js`。有历史兼容名称时使用显式 alias，不重复源码。根标识与发布路径必须唯一。
+- 暂停某个可选工具的综合页嵌入，只将对应 enabled 设为 false 后运行 `node scripts/rhmath-research-compute.mjs --write`；导航、区块及脚本同时更新，独立页面与相关发布资源仍保留。彻底移除工具须另外检查公共链接、数据格式、项目依赖和历史文件，不自动删除用户数据。
+- 控制器在各自根节点内查找控件、持有私有状态；缺失资源只停用所属模块，不触碰其他模块。保持原 URL、权限、独立数学/科研 Worker、编译会话与本机引擎的执行边界。不得为追求文件数而合并不同安全域或重型计算引擎。
+- 修改后运行 `node scripts/test-rhmath-research-compute.mjs`、`node scripts/test-rhmath-research-hub.mjs`、`node scripts/test-rh-latex-dist.mjs`、`node scripts/build-rh-latex.mjs --check-only`；进一步运行完整构建、真实浏览器及科研全目录验收。DOM 适配器测试不等同于真实浏览器。模块关闭回归检查其他模块、科研计算区和独立资源不变。
+- 候选分支前一版 `9a11501`：九项预检、完整主站构建、科研专业引擎和轻量科研 UI 通过；真实移动端同页测量和文献项目通过。完整浏览器仍因既有 XeLaTeX 字体名称读取故障（退出码 3）失败，见 [47619187307](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/47619187307) 与 [47619187236](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/47619187236)。后续模块注册和隔离改动按新的 CI 证据判断，尚未宣称全面通过或生产上线。

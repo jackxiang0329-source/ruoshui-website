@@ -7,6 +7,12 @@ on:
       - 'cloudflare-rh/src/latex-*.js'
       - 'cloudflare-rh/src/latex-*.mjs'
       - 'cloudflare-rh/public/latex.html'
+      - 'cloudflare-rh/public/research-*.html'
+      - 'cloudflare-rh/public/research-*.js'
+      - 'cloudflare-rh/public/rh-unified-search.js'
+      - 'scripts/rhmath-research-*.mjs'
+      - 'scripts/test-rhmath-research-*.mjs'
+      - 'docs/rhmath-verification-archive.zh-CN.md'
       - 'cloudflare-rh/latex-workbench/quick/**'
       - 'cloudflare-rh/public/latex/examples/**'
       - 'scripts/build-rh-latex.mjs'
@@ -35,6 +41,12 @@ on:
       - 'cloudflare-rh/src/latex-*.js'
       - 'cloudflare-rh/src/latex-*.mjs'
       - 'cloudflare-rh/public/latex.html'
+      - 'cloudflare-rh/public/research-*.html'
+      - 'cloudflare-rh/public/research-*.js'
+      - 'cloudflare-rh/public/rh-unified-search.js'
+      - 'scripts/rhmath-research-*.mjs'
+      - 'scripts/test-rhmath-research-*.mjs'
+      - 'docs/rhmath-verification-archive.zh-CN.md'
       - 'cloudflare-rh/latex-workbench/quick/**'
       - 'cloudflare-rh/public/latex/examples/**'
       - 'scripts/build-rh-latex.mjs'
@@ -83,6 +95,12 @@ jobs:
           - check: static-dist
             script: scripts/test-rh-latex-dist.mjs
             argument: ''
+          - check: unified-workbench
+            script: scripts/test-rhmath-research-compute.mjs
+            argument: ''
+          - check: unified-directory
+            script: scripts/test-rhmath-research-hub.mjs
+            argument: ''
           - check: office-visual
             script: scripts/test-rh-latex-office-visual-geometry.mjs
             argument: ''
@@ -96,6 +114,26 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Verify consolidated historical evidence without rewriting it
+        if: matrix.check == 'unified-workbench'
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import hashlib,re,subprocess
+          p=Path('docs/rhmath-verification-archive.zh-CN.md')
+          raw=p.read_bytes()
+          rows=re.findall(rb'<!-- RHMath archive begin (docs/[^ \n]+) ([a-f0-9]{40}) -->\n(.*?)\n<!-- RHMath archive end \1 -->\n',raw,re.S)
+          assert len(rows)==13 and len({r[0] for r in rows})==13,'archive coverage'
+          for path,expected,body in rows:
+              got=hashlib.sha1(b'blob '+str(len(body)).encode()+b'\0'+body).hexdigest().encode()
+              assert got==expected,(path,got,expected)
+              assert not Path(path.decode()).exists(),path
+              # No live local reference may point to a removed archive path.
+              name=Path(path.decode()).name
+              result=subprocess.run(['git','grep','-l','-F',name,'--','.',':(exclude)docs/rhmath-verification-archive.zh-CN.md',':(exclude).github/workflows/rhmath-main-latex-acceptance.yml'],capture_output=True,text=True)
+              assert result.returncode==1,(name,result.stdout,result.stderr)
+          print('13 historical documents preserved byte-for-byte; no live references to removed paths.')
+          PY
       - name: Run dependency-free acceptance gate
         run: node ${{ matrix.script }} ${{ matrix.argument }}
   browser:
@@ -135,7 +173,11 @@ jobs:
           python3 -m venv /tmp/rhmath-latex-e2e
           /tmp/rhmath-latex-e2e/bin/pip install playwright==1.56.0
           /tmp/rhmath-latex-e2e/bin/playwright install --with-deps chromium
+      - name: Real browser module isolation and independent tools
+        if: ${{ !cancelled() && steps.install_browser.outcome == 'success' }}
+        run: /tmp/rhmath-latex-e2e/bin/python -u scripts/test-rh-latex-browser.py --modules-only
       - name: Independent engine and lifecycle probes (no production credentials)
+        if: ${{ !cancelled() && steps.install_browser.outcome == 'success' }}
         run: /tmp/rhmath-latex-e2e/bin/python -u scripts/test-rh-latex-browser.py --smoke
       - name: Real browser PDF and project acceptance (no production credentials)
         if: ${{ !cancelled() && steps.install_browser.outcome == 'success' }}

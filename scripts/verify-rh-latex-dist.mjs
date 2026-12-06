@@ -2,9 +2,30 @@ import {createHash} from 'node:crypto';
 import {readFile,lstat,readdir} from 'node:fs/promises';
 import {join,resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
+import {integratedToolFiles} from './rhmath-research-compute.mjs';
 export const MAX_ASSET=25*1024*1024;
 const release='tl2026-0cc2592f50103429';
-const required=['latex.html','research-compute.html','research-hub.html','rh-unified-search.js','research-measurement.html','research-measurement-core.js','research-measurement.js','research-review.html','research-review-core.js','research-review.js','research-review-bibliography.js','static/latex/workbench.js','static/latex/math-console.js','static/latex/math-worker.js','static/latex/research-console.js','static/latex/research-worker.js','static/latex/session.js','static/latex/worker.js','static/latex/busytex.js','static/latex/xzwasm.js','static/latex/runtime-status.json','static/latex/katex/katex.min.css','static/latex/katex/LICENSE','static/pdf/pdf.mjs','static/pdf/pdf.worker.mjs','static/pdf/LICENSE'];
+export const RHMATH_STATIC_FILES=Object.freeze([
+ ...['latex.html','research-compute.html','research-hub.html','rh-unified-search.js'].map(output=>({source:'cloudflare-rh/public/'+output,output})),
+ ...integratedToolFiles()
+].map(file=>Object.freeze(file)));
+// 浏览器模块的唯一打包映射；公开路径、worker 和编译隔离保持不变。
+export const RHMATH_BROWSER_MODULES=Object.freeze([
+ ['workbench','出版工作台',true,true],
+ ['math-console','本机数学计算台',false,false],
+ ['math-worker','本机数学计算线程',false,false],
+ ['research-console','本机科研工作台',false,false],
+ ['research-worker','科研计算线程',false,false],
+ ['session','独立编译会话',true,false]
+].map(([id,label,compiler,pdf])=>Object.freeze({
+ id,label,entry:'cloudflare-rh/src/latex-'+id+'.js',output:'static/latex/'+id+'.js',compiler,pdf
+})));
+export function browserBuildOptions(module,destination){
+ return {entryPoints:[module.entry],outfile:destination+'/'+module.output,bundle:true,format:'esm',platform:'browser',target:'es2022',
+ ...(module.compiler?{alias:{'blake3-wasm/browser.js':'./src/components/tools/siglumHash.ts'}}:{}),
+ ...(module.pdf?{external:['/static/pdf/pdf.mjs']}:{} )};
+}
+const required=[...RHMATH_STATIC_FILES.map(f=>f.output),...RHMATH_BROWSER_MODULES.map(m=>m.output),'static/latex/worker.js','static/latex/busytex.js','static/latex/xzwasm.js','static/latex/runtime-status.json','static/latex/katex/katex.min.css','static/latex/katex/LICENSE','static/pdf/pdf.mjs','static/pdf/pdf.worker.mjs','static/pdf/LICENSE'];
 const dirs=['static/latex/katex/fonts','static/pdf/cmaps','static/pdf/iccs','static/pdf/standard_fonts','static/pdf/wasm'];
 export async function verifyLatexDist(root){
  const assets=new Map(),checkedDirectories=new Set();
