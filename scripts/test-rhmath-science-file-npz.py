@@ -42,6 +42,13 @@ class Tests(unittest.TestCase):
                 with zipfile.ZipFile(p,'w') as z:z.writestr('x.npy',b'bad');z.writestr('x.npy',b'bad')
             self.assertEqual(m.describe(p)['items'][0]['kind'],'unsupported-member')
             with self.assertRaises(ValueError):m.convert(p,'x')
+    def test_header_budget(self):
+        with tempfile.TemporaryDirectory() as d:
+            p=pathlib.Path(d)/'header.npz'
+            with zipfile.ZipFile(p,'w',compression=zipfile.ZIP_DEFLATED) as z:
+                z.writestr('oversize.npy',b'\x93NUMPY\x02\x00'+(2000000).to_bytes(4,'little')+b' '*2000000)
+            r=m.describe(p);self.assertEqual(r['items'][0]['kind'],'unsupported-member')
+            with self.assertRaises(ValueError):m.convert(p,'oversize')
     def test_numeric_precision(self):
         limit=2**53-1
         self.assertEqual(m.numeric(np.array([-limit,limit],dtype=np.int64)),[-limit,limit])
