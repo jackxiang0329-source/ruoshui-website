@@ -7,6 +7,11 @@ on:
       - 'cloudflare-rh/src/latex-*.js'
       - 'cloudflare-rh/src/latex-*.mjs'
       - 'cloudflare-rh/public/latex.html'
+      - 'cloudflare-rh/public/research-*.html'
+      - 'cloudflare-rh/public/research-*.js'
+      - 'cloudflare-rh/public/rh-unified-search.js'
+      - 'scripts/rhmath-research-*.mjs'
+      - 'scripts/test-rhmath-research-*.mjs'
       - 'cloudflare-rh/latex-workbench/quick/**'
       - 'cloudflare-rh/public/latex/examples/**'
       - 'scripts/build-rh-latex.mjs'
@@ -35,6 +40,11 @@ on:
       - 'cloudflare-rh/src/latex-*.js'
       - 'cloudflare-rh/src/latex-*.mjs'
       - 'cloudflare-rh/public/latex.html'
+      - 'cloudflare-rh/public/research-*.html'
+      - 'cloudflare-rh/public/research-*.js'
+      - 'cloudflare-rh/public/rh-unified-search.js'
+      - 'scripts/rhmath-research-*.mjs'
+      - 'scripts/test-rhmath-research-*.mjs'
       - 'cloudflare-rh/latex-workbench/quick/**'
       - 'cloudflare-rh/public/latex/examples/**'
       - 'scripts/build-rh-latex.mjs'
@@ -82,6 +92,12 @@ jobs:
             argument: ''
           - check: static-dist
             script: scripts/test-rh-latex-dist.mjs
+            argument: ''
+          - check: unified-workbench
+            script: scripts/test-rhmath-research-compute.mjs
+            argument: ''
+          - check: unified-directory
+            script: scripts/test-rhmath-research-hub.mjs
             argument: ''
           - check: office-visual
             script: scripts/test-rh-latex-office-visual-geometry.mjs
