@@ -70,3 +70,10 @@ const sheet=answerSheetSpec(practicePaper);assert.ok(sheet.blocks.some(x=>x.text
 console.log('商业化细目表、模板往返、正式题约束、知识矩阵及独立答题卡回归通过');
 
 assert.equal(exactPlan.bank.groups[0].topic,'力学');assert.equal(exactPlan.bank.groups[0].difficultyMin,4);assert.equal(exactPlan.bank.groups[0].difficultyMax,4);
+
+import {reviseDraft,editSnapshot} from '../cloudflare-rh/src/ai-exam-edit.js';
+const edited=reviseDraft(strictPaper,{number:1,patch:{stem:'推导新的力学结论 $F=ma$'}});assert.equal(edited.questions[0].stem,'推导新的力学结论 $F=ma$');assert.equal(edited.review,null);assert.equal(edited.statistics.total,20);
+assert.throws(()=>reviseDraft(strictPaper,{number:1,patch:{points:20}}));assert.throws(()=>reviseDraft(strictPaper,{number:1,patch:{topic:'热学'}}));assert.throws(()=>reviseDraft(strictPaper,{number:1,patch:{sources:[]}}));assert.throws(()=>reviseDraft(strictPaper,{number:1,patch:{stem:strictPaper.questions[1].stem}}));assert.throws(()=>reviseDraft(mixed,{number:1,patch:{stem:'更改正式题'}}));assert.throws(()=>reviseDraft(mixed,{number:2,swapWith:1}));
+const reorderedDraft=reviseDraft(strictPaper,{number:1,swapWith:2});assert.equal(reorderedDraft.questions[0].stem,strictPaper.questions[1].stem);assert.equal(reorderedDraft.questions[0].number,1);
+const snapshot=editSnapshot(strictPaper,'原审核');assert.equal(snapshot.paper.questions[0].stem,strictPaper.questions[0].stem);assert.equal(snapshot.receipt,'原审核');
+console.log('AI编辑、严格约束、认证题只读、重算与撤销回归通过');
