@@ -27,10 +27,10 @@ try{
  await put('research-compute.html','<section id="rhResearchConsole"></section><a href="/research-review.html">综述</a><a href="/research-measurement.html">测量</a><script type="module" src="/static/latex/research-console.js"></script>');await put('rh-unified-search.js',data);await put('research-hub.html','<a href="/research-compute.html#rhResearchConsole">计算</a><a href="/research-review.html">综述</a><a href="/research-measurement.html">测量</a><a href="/latex.html#rhEvidence">文献</a><a href="/latex.html#rhMeasurement">测量</a>');await put('latex.html',fullPage);await put('research-review.html',reviewPage);await put('research-measurement.html','<script src="/research-measurement-core.js"></script><script src="/research-measurement.js"></script>');await put('research-measurement-core.js',data);await put('research-measurement.js',data);
  for(const path of ['research-review-core.js','research-review.js','research-review-bibliography.js'])await put(path,data);
  for(const path of ['static/latex/workbench.js','static/latex/math-console.js','static/latex/math-worker.js','static/latex/research-console.js','static/latex/research-worker.js','static/latex/session.js','static/latex/worker.js','static/latex/busytex.js','static/latex/xzwasm.js','static/pdf/pdf.mjs','static/pdf/pdf.worker.mjs','static/pdf/LICENSE','static/latex/katex/katex.min.css','static/latex/katex/LICENSE','static/latex/katex/fonts/sample.woff2','static/pdf/cmaps/sample.bcmap','static/pdf/iccs/sample.icc','static/pdf/standard_fonts/sample.pfb','static/pdf/wasm/sample.wasm'])await put(path,data);
- for(const name of ['index.html','toolbox.js','toolbox-core.js','toolbox-extra.js','toolbox-regex-worker.js','toolbox-image.js','toolbox-media.js','toolbox-pdf.js','toolbox-pdf-edit.js','toolbox-local-ocr.js','toolbox-language.js','toolbox-video.js','toolbox-education.js','toolbox-life.js','toolbox-file-audit.js','toolbox-yaml-worker.js','toolbox-document-fields.js','toolbox-steg.js','toolbox-region-data.js','region-data.LICENSE','pdf-lib.mjs','pdf-lib.LICENSE.md','markdown.mjs','office.mjs','ocr.mjs'])await put('toolbox/'+name,data);
+ for(const name of ['index.html','toolbox.js','toolbox-core.js','toolbox-extra.js','toolbox-regex-worker.js','toolbox-image.js','toolbox-media.js','toolbox-pdf.js','toolbox-pdf-edit.js','toolbox-local-ocr.js','toolbox-language.js','toolbox-video.js','toolbox-education.js','toolbox-life.js','toolbox-file-audit.js','toolbox-yaml-worker.js','toolbox-document-fields.js','toolbox-steg.js','toolbox-region-data.js','region-data.LICENSE','toolbox-food-data.js','food-data.LICENSE','pdf-lib.mjs','pdf-lib.LICENSE.md','markdown.mjs','office.mjs','ocr.mjs'])await put('toolbox/'+name,data);
  for(const name of OCR_ASSETS)await put('static/ocr/'+name,data);await put('static/ocr/manifest.json',JSON.stringify({schema:1,assets:Object.fromEntries(OCR_ASSETS.map(name=>[name,{bytes:Buffer.byteLength(data),sha256}]))}));
  await put('static/latex/runtime-status.json',JSON.stringify(manifest));
- assert.equal((await verifyLatexDist(root)).files,74);
+ assert.equal((await verifyLatexDist(root)).files,76);
  await put('static/latex/worker.js','wrong data');await assert.rejects(verifyLatexDist(root),/integrity mismatch/);await put('static/latex/worker.js',data);
  await rm(join(root,'research-review-core.js'));await assert.rejects(verifyLatexDist(root),/ENOENT/);await put('research-review-core.js',data);
  await put('research-review.html','missing');await assert.rejects(verifyLatexDist(root),/Missing research review entry/);await put('research-review.html',reviewPage);
@@ -59,6 +59,6 @@ try{
  }
  const alias=root+'-link';await symlink(root,alias,'dir');
  try{await assert.rejects(verifyLatexDist(alias),/Expected asset directory/)}finally{await rm(alias)}
- assert.equal((await verifyLatexDist(root)).files,74);
+ assert.equal((await verifyLatexDist(root)).files,76);
  console.log('20 static release gate regression checks passed (synthetic assets, not WASM).');
 }finally{await rm(root,{recursive:true,force:true})}

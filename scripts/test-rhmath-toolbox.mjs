@@ -237,10 +237,10 @@ try{
  globalThis.window={addEventListener(){}};
  globalThis.location={href:'https://example.invalid/toolbox/index.html'};
  await import('../cloudflare-rh/public/toolbox/toolbox.js');
- assert.equal(entries.get('count').textContent,'168 项本地工具 + 18 项私有服务工具');
+ assert.equal(entries.get('count').textContent,'169 项本地工具 + 18 项私有服务工具');
  const children=entries.get('catalog').children;
- assert.equal(children.length,186);
- assert.equal(new Set(children.map(x=>x.textContent)).size,186);
+ assert.equal(children.length,187);
+ assert.equal(new Set(children.map(x=>x.textContent)).size,187);
  console.log('Toolbox actual entry initialization and catalog count passed.');
 }finally{for(const [key,value] of Object.entries(originalGlobals)){if(value===undefined)delete globalThis[key];else globalThis[key]=value}}
 
@@ -317,3 +317,19 @@ const reading=await pronunciationLookup('重庆','num',async()=>({pinyin:fakePin
 assert.deepEqual(reading.entries[0],{character:'重',contextual:'chong2',readings:['zhong4','chong2']});
 await assert.rejects(pronunciationLookup('重','num',async()=>({pinyin:()=>[]})));
 console.log('TSV final empty field, pronunciation input and dictionary protocol regressions passed.');
+
+import {foodCount,foodLookup} from '../cloudflare-rh/public/toolbox/toolbox-food-data.js';
+assert.equal(foodCount,461);
+const banana=foodLookup('香蕉','150').matches.find(r=>r.slug==='banana');
+assert.equal(banana.per100g.energyKcal,89);assert.equal(banana.forWeight.energyKcal,133.5);
+assert.equal(banana.forWeight.energyKJ,558.564);
+assert.equal(foodLookup('173944','100').matches.find(r=>r.slug==='banana')?.fdcId,173944);
+assert.equal(foodLookup('all','100').matchCount,461);
+assert.equal(foodLookup('all','100').matches.length,50);
+assert.ok(foodLookup('broccoli','100').matches.some(x=>x.slug==='broccoli-cooked'));
+assert.equal(foodLookup('acorn-squash','100').matches[0].forWeight.sugarsG,null);
+assert.throws(()=>foodLookup('banana','0'));
+assert.throws(()=>foodLookup('banana','5001'));
+assert.throws(()=>foodLookup('banana','1e2'));
+assert.throws(()=>foodLookup('banana','100','fake'));
+console.log('461 food snapshot, known USDA banana value, portions, missing nutrient and bounds passed.');

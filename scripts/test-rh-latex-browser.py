@@ -147,7 +147,7 @@ try:
             errors=[];toolbox.on("pageerror",lambda error:errors.append(str(error)))
             toolbox.goto(url.replace('/latex.html','/toolbox/index.html'),wait_until="domcontentloaded")
             try:
-                expect(toolbox.locator('#count')).to_have_text('168 项本地工具 + 18 项私有服务工具')
+                expect(toolbox.locator('#count')).to_have_text('169 项本地工具 + 18 项私有服务工具')
             except AssertionError as e:
                 raise AssertionError(f'工具箱初始化失败，页面错误：{errors}') from e
             toolbox.locator('#category').select_option('private')
@@ -380,6 +380,19 @@ try:
             expect(toolbox.locator('#status')).to_contain_text('完成')
             assert json.loads(toolbox.locator('#result').inner_text())['matches'][0]['code']=='0000000001'
             print('PASS area and plate lookup, local school TSV import interface',flush=True)
+            toolbox.locator('#query').fill('食物热量表')
+            toolbox.get_by_role('button',name='食物热量表（461项USDA参考）',exact=True).click()
+            toolbox.locator('#fields input').nth(1).fill('150')
+            toolbox.locator('#run').click()
+            expect(toolbox.locator('#status')).to_contain_text('完成')
+            nutrition=json.loads(toolbox.locator('#result').inner_text())
+            banana=next(r for r in nutrition['matches'] if r['slug']=='banana')
+            assert nutrition['recordCount']==461 and banana['per100g']['energyKcal']==89 and banana['forWeight']['energyKcal']==133.5
+            toolbox.locator('#fields input').nth(0).fill('all')
+            toolbox.locator('#run').click()
+            expect(toolbox.locator('#status')).to_contain_text('完成')
+            assert json.loads(toolbox.locator('#result').inner_text())['matchCount']==461
+            print('PASS real bundled food dataset search and weighted kcal conversion',flush=True)
             toolbox.locator('#query').fill('元素周期表')
             toolbox.get_by_role('button',name='元素周期表（118元素查询与下载）',exact=True).click()
             expect(toolbox.locator('#files canvas')).to_have_count(0)
