@@ -147,11 +147,11 @@ try:
             errors=[];toolbox.on("pageerror",lambda error:errors.append(str(error)))
             toolbox.goto(url.replace('/latex.html','/toolbox/index.html'),wait_until="domcontentloaded")
             try:
-                expect(toolbox.locator('#count')).to_have_text('156 项本地工具 + 16 项私有服务工具')
+                expect(toolbox.locator('#count')).to_have_text('156 项本地工具 + 17 项私有服务工具')
             except AssertionError as e:
                 raise AssertionError(f'工具箱初始化失败，页面错误：{errors}') from e
             toolbox.locator('#category').select_option('private')
-            expect(toolbox.locator('#count')).to_have_text('0 项本地工具 + 16 项私有服务工具')
+            expect(toolbox.locator('#count')).to_have_text('0 项本地工具 + 17 项私有服务工具')
             toolbox.get_by_role('button',name='图片文字识别（PaddleOCR 私有服务）',exact=True).click()
             requests=[]
             toolbox.on('request',lambda req:requests.append(req.url) if '/rhmath-private-native/professional' in req.url else None)

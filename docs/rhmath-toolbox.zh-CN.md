@@ -165,3 +165,7 @@
 ## 第三十二批：XeLaTeX底层字体故障独立实编定位
 
 上一轮ONNX真实CPU合成网络、PNG像素及拒绝错误配置专项47640037881通过；未验证语义人像权重。第30批历史CI的XeTeX日志显示fonts-lm-otf挂载72个文件、cm-super完整补载57.2MB后仍报internal error; cannot read font names，冷启动、独立会话及切换均失败，pdfLaTeX冷启动通过。固定SDK为@siglum/engine 0.2.2，公开最新发布仍为v0.2.2（2026-11-05）；保持原固定资源版本，不盲目升级。上游XeTeX FontMgr FC源码的同类错误路径涉及ucnv_open（macintosh、UTF16BE、UTF8）、Fontconfig/FreeType初始化；短错误字符串不足以证明具体库问题。新增识别多种底层诊断、明确不可当作网络故障重试、保留源文件及原生服务/独立编译替代。新增CI专用独立原始SDK实编对照（pdfLaTeX基础、XeLaTeX基础、按文件名及按字体族选择），四个独立浏览器上下文、固定公开测试文本、真实PDF及pdftotext核验，保留JSON证据；不经过RHMath生命周期、源文件计划和格式覆盖；与原有全站门禁并行对照，不放宽失败标准。CI专用诊断入口不纳入生产构建。此轮未新增网页工具，仍172候选（156本地+16私有），30原站缺失；未修复底层WASM，需实际诊断结果，不合并部署。
+
+## 第三十三批：官方人像模型接入候选
+
+新增 `portrait-selfie` 私有入口，保留此前独立ONNX接口。Google官方Image Segmenter说明 https://developers.google.com/edge/mediapipe/solutions/vision/image_segmenter ；模型卡及固定权重元数据 https://huggingface.co/litert-community/MediaPipe-ImageSegmenter-Selfie-Square ，Apache-2.0，版本1，249537字节，SHA-256 `191ac9529ae506ee0beefa6b2c945a172dab9d07d1e802a290a4e4038226658b`。来源 `https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_segmenter/float16/1/selfie_segmenter.tflite`。模型文件不提交仓库；管理员在隔离、阻断网络出站的服务安装 `ai-edge-litert==2.0.2 numpy==2.2.6 Pillow==11.3.0`，核验模型字节后用 `--enable-professional --selfie-model /path/to/selfie.tflite` 显式启用。固定NHWC RGB float32 [1,256,256,3] /255，输出[1,256,256,1]概率；原始alpha相乘，PNG输出；服务端可见原图，需显式授权。非身份识别，不保证发丝或复杂人群精度。CI从固定官方地址核对长度和哈希，使用scikit-image公开领域NASA astronaut样本及预定前/背景区域、真实LiteRT CPU推理，非全面IoU验证。当前173候选（156本地+17私有）；真实样本测试尚待运行，不提前改原站覆盖状态。上一轮10项预检及ONNX专项通过；独立SDK实编仍运行。未合并或部署。

@@ -61,6 +61,7 @@ class PrivateServer(ThreadingHTTPServer):
         self.stopping = False
         self.professional_enabled = False
         self.office_render_enabled = False
+        self.selfie_model = ""
         self.portrait_model = ""
         self.portrait_sha256 = ""
         self.symbolic_enabled = False
@@ -248,6 +249,7 @@ class Handler(BaseHTTPRequestHandler):
                 worker = Path(__file__).resolve().with_name("professional_worker.py")
                 env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": os.path.expanduser("~"), "LANG": "C.UTF-8",
                        "RHMATH_ENABLE_OFFICE_RENDER": "1" if s.office_render_enabled else "0",
+                       "RHMATH_SELFIE_MODEL": s.selfie_model,
                        "RHMATH_PORTRAIT_MODEL": s.portrait_model,
                        "RHMATH_PORTRAIT_SHA256": s.portrait_sha256,
                        "MINERU_MODEL_SOURCE": "local", "HF_HUB_OFFLINE": "1", "TRANSFORMERS_OFFLINE": "1",
@@ -507,7 +509,10 @@ def main():
     p.add_argument("--enable-professional", action="store_true", help="Enable optional trusted-operator Pandoc, OCR, SageMath, Lean and Plotly adapters")
     p.add_argument("--portrait-model", type=Path, help="Reviewed local ONNX probability-mask model; requires --enable-professional and SHA-256")
     p.add_argument("--portrait-model-sha256", default="", help="Expected lowercase SHA-256 of reviewed model")
+    p.add_argument("--selfie-model", type=Path, help="Opt in to the fixed official MediaPipe selfie model with --enable-professional")
     a = p.parse_args()
+    if a.selfie_model and (not a.enable_professional or not a.selfie_model.is_file()):
+        p.error("Selfie model requires explicit professional opt-in and a local file")
     if a.portrait_model or a.portrait_model_sha256:
         import re
         if not a.enable_professional or not a.portrait_model or not re.fullmatch(r"[0-9a-f]{64}",a.portrait_model_sha256) or not a.portrait_model.is_file():
@@ -523,6 +528,8 @@ def main():
     server.symbolic_enabled = a.enable_symbolic
     server.professional_enabled = a.enable_professional
     server.office_render_enabled = a.enable_professional and a.enable_office_render
+    if a.selfie_model:
+        server.selfie_model = str(a.selfie_model.resolve(strict=True))
     if a.portrait_model:
         server.portrait_model = str(a.portrait_model.resolve(strict=True))
         server.portrait_sha256 = a.portrait_model_sha256

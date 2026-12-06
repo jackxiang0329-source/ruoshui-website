@@ -64,7 +64,9 @@ export async function toolboxPdfVerify(file,{origin,token,signal,consent=false,r
  return JSON.stringify(report,null,2);
 }
 
-export async function toolboxPortrait(file,{origin,token,consent=false,signal,request=requestProfessional}={}){
+export async function toolboxPortrait(file,{origin,token,consent=false,signal,request=requestProfessional,mode='portrait-mask'}={}){
+ if(!['portrait-mask','portrait-selfie'].includes(mode))throw Error('无效模型工具');
+ const engine=mode==='portrait-selfie'?'LiteRT':'ONNX Runtime',filename=mode+'.png';
  if(!consent)throw Error('未授权发送图片');
  if(typeof origin!=='string'||!/^https:\/\/[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?(?::[0-9]{1,5})?$/.test(origin)||typeof token!=='string'||!/^[A-Za-z0-9_-]{32,128}$/.test(token))throw Error('需要 HTTPS 同源私有服务及令牌');
  const format=file?.name?.split('.').at(-1).toLowerCase().replace(/^jpeg$/,'jpg');
@@ -72,7 +74,7 @@ export async function toolboxPortrait(file,{origin,token,consent=false,signal,re
  signal?.throwIfAborted();const data=new Uint8Array(await file.arrayBuffer());signal?.throwIfAborted();
  const magic=format==='png'?[137,80,78,71,13,10,26,10]:[255,216,255];
  if(data.length!==file.size||!magic.every((v,i)=>data[i]===v))throw Error('图片内容与扩展名不匹配');
- const r=await request({origin,token,signal,task:{op:'portrait-mask',format,data:bytesBase64(data)}});signal?.throwIfAborted();
- if(r?.engine!=='ONNX Runtime'||r.filename!=='portrait-mask.png'||!(r.bytes instanceof Uint8Array)||r.bytes.length>8*1024*1024||![137,80,78,71,13,10,26,10].every((v,i)=>r.bytes[i]===v))throw Error('无效遮罩结果');
- return {name:'rhmath-portrait-mask.png',blob:new Blob([r.bytes],{type:'image/png'})};
+ const r=await request({origin,token,signal,task:{op:mode,format,data:bytesBase64(data)}});signal?.throwIfAborted();
+ if(r?.engine!==engine||r.filename!==filename||!(r.bytes instanceof Uint8Array)||r.bytes.length>8*1024*1024||![137,80,78,71,13,10,26,10].every((v,i)=>r.bytes[i]===v))throw Error('无效遮罩结果');
+ return {name:'rhmath-'+filename,blob:new Blob([r.bytes],{type:'image/png'})};
 }

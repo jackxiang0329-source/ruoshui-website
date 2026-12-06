@@ -101,3 +101,9 @@ await assert.rejects(toolboxPortrait(portraitFile,{...portraitOpts,consent:false
 await assert.rejects(toolboxPortrait(portraitFile,{...portraitOpts,origin:'http://example.invalid'}),/HTTPS/);
 await assert.rejects(toolboxPortrait(new File(['not png!'],'fixture.png'),portraitOpts),/不匹配/);
 console.log('Private portrait inference consent and image signature checks passed.');
+
+const selfieOpts={...portraitOpts,mode:'portrait-selfie',request:async({task})=>{assert.equal(task.op,'portrait-selfie');assert.equal(task.format,'png');return {engine:'LiteRT',filename:'portrait-selfie.png',bytes:pngHeader}}};
+assert.equal((await toolboxPortrait(portraitFile,selfieOpts)).name,'rhmath-portrait-selfie.png');
+await assert.rejects(toolboxPortrait(portraitFile,{...selfieOpts,request:portraitOpts.request}));
+await assert.rejects(toolboxPortrait(portraitFile,{...selfieOpts,mode:'unknown'}),/无效模型/);
+console.log('Fixed official selfie model protocol regression passed.');

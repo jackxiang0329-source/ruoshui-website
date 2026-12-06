@@ -237,9 +237,9 @@ try{
  globalThis.window={addEventListener(){}};
  globalThis.location={href:'https://example.invalid/toolbox/index.html'};
  await import('../cloudflare-rh/public/toolbox/toolbox.js');
- assert.equal(entries.get('count').textContent,'156 项本地工具 + 16 项私有服务工具');
+ assert.equal(entries.get('count').textContent,'156 项本地工具 + 17 项私有服务工具');
  const children=entries.get('catalog').children;
- assert.equal(children.length,172);
- assert.equal(new Set(children.map(x=>x.textContent)).size,172);
+ assert.equal(children.length,173);
+ assert.equal(new Set(children.map(x=>x.textContent)).size,173);
  console.log('Toolbox actual entry initialization and catalog count passed.');
 }finally{for(const [key,value] of Object.entries(originalGlobals)){if(value===undefined)delete globalThis[key];else globalThis[key]=value}}

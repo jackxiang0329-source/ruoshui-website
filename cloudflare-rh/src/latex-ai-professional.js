@@ -1,5 +1,5 @@
 // Private tool artifacts are handled as bytes and text, never inserted as executable HTML.
-const engines={pandoc:'Pandoc',mineru:'MinerU',paddleocr:'PaddleOCR',sage:'SageMath',lean:'Lean 4',plotly:'Plotly',office:'Office','pdf-encrypt':'pikepdf','pdf-decrypt':'pikepdf','office-pdf':'LibreOffice','pdf-verify-signature':'pyHanko','office-odf':'LibreOffice','office-compress':'ZIP','portrait-mask':'ONNX Runtime'};
+const engines={pandoc:'Pandoc',mineru:'MinerU',paddleocr:'PaddleOCR',sage:'SageMath',lean:'Lean 4',plotly:'Plotly',office:'Office','pdf-encrypt':'pikepdf','pdf-decrypt':'pikepdf','office-pdf':'LibreOffice','pdf-verify-signature':'pyHanko','office-odf':'LibreOffice','office-compress':'ZIP','portrait-mask':'ONNX Runtime','portrait-selfie':'LiteRT'};
 const extensions={markdown:'md',latex:'tex',html:'html',docx:'docx',odt:'odt',epub:'epub'};
 const max=8*1024*1024;
 export function bytesBase64(bytes){
@@ -9,7 +9,7 @@ export function bytesBase64(bytes){
 export function decodeProfessionalResult(value,task){
  const op=task?.op;
  if(!Object.hasOwn(engines,op)||value?.engine!==engines[op]||typeof value.scope!=='string'||value.scope.length>2000||typeof value.data!=='string'||value.data.length>4*Math.ceil(max/3)||value.data.length%4||!/^[A-Za-z0-9+/]+={0,2}$/.test(value.data))throw Error('专业工具返回无效结果。');
- const expected={'portrait-mask':'portrait-mask.png','office-odf':'converted.'+({docx:'odt',xlsx:'ods',pptx:'odp'}[task.format]),'office-compress':'compressed.'+task.format,'pdf-verify-signature':'signature-report.json','office-pdf':'converted.pdf','pdf-encrypt':'encrypted.pdf','pdf-decrypt':'decrypted.pdf',pandoc:'converted.'+extensions[task.target],mineru:'recognized.md',paddleocr:'recognized.md',sage:'smith-form.txt',lean:'lean-proof.txt',plotly:'interactive-chart.html',office:['docx','xlsx','pptx'].includes(task.target)?'document.'+task.target:null};
+ const expected={'portrait-selfie':'portrait-selfie.png','portrait-mask':'portrait-mask.png','office-odf':'converted.'+({docx:'odt',xlsx:'ods',pptx:'odp'}[task.format]),'office-compress':'compressed.'+task.format,'pdf-verify-signature':'signature-report.json','office-pdf':'converted.pdf','pdf-encrypt':'encrypted.pdf','pdf-decrypt':'decrypted.pdf',pandoc:'converted.'+extensions[task.target],mineru:'recognized.md',paddleocr:'recognized.md',sage:'smith-form.txt',lean:'lean-proof.txt',plotly:'interactive-chart.html',office:['docx','xlsx','pptx'].includes(task.target)?'document.'+task.target:null};
  if(value.filename!==expected[op])throw Error('专业工具返回文件类型不一致。');
  const bytes=Uint8Array.from(atob(value.data),c=>c.charCodeAt(0));
  if(!bytes.length||bytes.length>max)throw Error('专业工具结果超限。');

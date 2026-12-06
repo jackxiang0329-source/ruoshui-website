@@ -60,6 +60,49 @@ def perform(t, root):
     if not isinstance(t, dict):
         raise ValueError("invalid request")
     op = t.get("op")
+    if op == "portrait-selfie":
+        fields(t, "format", "data")
+        import hashlib
+        import io
+        import numpy as np
+        from PIL import Image, ImageOps
+        expected = "191ac9529ae506ee0beefa6b2c945a172dab9d07d1e802a290a4e4038226658b"
+        model_path = os.environ.get("RHMATH_SELFIE_MODEL", "")
+        if not model_path:
+            raise ValueError("selfie inference disabled")
+        with open(model_path, "rb") as f:
+            model_bytes = f.read(249538)
+        if len(model_bytes) != 249537 or hashlib.sha256(model_bytes).hexdigest() != expected:
+            raise ValueError("official selfie model digest mismatch")
+        fmt = t["format"]
+        if fmt not in ("png", "jpg"):
+            raise ValueError("unsupported image")
+        src = input_file(t, fmt, root)
+        Image.MAX_IMAGE_PIXELS = 2000000
+        with Image.open(src) as raw:
+            if raw.format != ("PNG" if fmt == "png" else "JPEG") or getattr(raw, "n_frames", 1) != 1 or not 0 < raw.width * raw.height <= 2000000 or max(raw.size) > 4096:
+                raise ValueError("image dimensions or format")
+            image = ImageOps.exif_transpose(raw).convert("RGBA")
+        rgb = Image.new("RGB", image.size, (255, 255, 255))
+        rgb.paste(image, mask=image.getchannel("A"))
+        pixels = np.asarray(rgb.resize((256, 256), Image.Resampling.BILINEAR), dtype=np.float32)[None, :, :, :] / np.float32(255)
+        from ai_edge_litert.interpreter import Interpreter
+        interpreter = Interpreter(model_content=model_bytes, num_threads=1)
+        interpreter.allocate_tensors()
+        inputs, outputs = interpreter.get_input_details(), interpreter.get_output_details()
+        if len(inputs) != 1 or len(outputs) != 1 or tuple(inputs[0]["shape"]) != (1,256,256,3) or tuple(outputs[0]["shape"]) != (1,256,256,1) or inputs[0]["dtype"] != np.float32 or outputs[0]["dtype"] != np.float32:
+            raise ValueError("official selfie tensor contract mismatch")
+        interpreter.set_tensor(inputs[0]["index"], np.ascontiguousarray(pixels))
+        interpreter.invoke()
+        mask = interpreter.get_tensor(outputs[0]["index"])
+        if mask.shape != (1,256,256,1) or mask.dtype != np.float32 or not np.isfinite(mask).all() or np.any(mask < -1e-6) or np.any(mask > 1+1e-6):
+            raise ValueError("invalid selfie probabilities")
+        mask = Image.fromarray(np.rint(np.clip(mask[0,:,:,0],0,1)*255).astype(np.uint8)).resize(image.size, Image.Resampling.BILINEAR)
+        alpha = (np.asarray(image.getchannel("A"), dtype=np.uint16)*np.asarray(mask, dtype=np.uint16)+127)//255
+        image.putalpha(Image.fromarray(alpha.astype(np.uint8)))
+        out = io.BytesIO()
+        image.save(out, format="PNG")
+        return artifact("LiteRT", "portrait-selfie.png", out.getvalue(), "Google MediaPipe Selfie Segmenter square v1, Apache-2.0, foreground probability only; inspect boundaries and hair; not identity recognition. Model SHA-256: "+expected)
     if op == "portrait-mask":
         fields(t, "format", "data")
         # Administrator-owned, audited ONNX model only; never accept model/URL from request.
