@@ -14,7 +14,7 @@ class Handler(SimpleHTTPRequestHandler):
         if self.path.split("?")[0] == "/latex.html":
             self.send_header("Content-Security-Policy", "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; worker-src 'self' blob:; connect-src 'self' https://packages.siglum.org; frame-src 'self' blob:; font-src 'self' data: blob:; img-src 'self' data: blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'")
         if self.path.split("?")[0].startswith("/toolbox/"):
-            self.send_header("Content-Security-Policy","default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src blob: data:; worker-src 'self'; connect-src 'self'; font-src 'self' blob: data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'")
+            self.send_header("Content-Security-Policy","default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src blob: data:; media-src blob:; worker-src 'self'; connect-src 'self'; font-src 'self' blob: data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'")
         if self.path.split('?')[0].startswith('/static/ocr/'):
             self.send_header('Content-Security-Policy',"default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; worker-src 'none'; object-src 'none'")
         super().end_headers()
@@ -160,7 +160,7 @@ try:
             toolbox.locator('#fields input[type=password]').fill('a'*32)
             toolbox.locator('#run').click()
             expect(toolbox.locator('#status')).to_contain_text('HTTPS')
-            expect(toolbox.locator('#fields input[type=password]').to_have_value('')
+            expect(toolbox.locator('#fields input[type=password]')).to_have_value('')
             assert not requests,requests
             toolbox.get_by_role('button',name='PDF 密码加密（AES-256 私有服务）',exact=True).click()
             toolbox.locator('#fields input[type=file]').set_input_files({'name':'fixture.pdf','mimeType':'application/pdf','buffer':b'%PDF-fixture'})
