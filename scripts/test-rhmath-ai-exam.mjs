@@ -1,0 +1,12 @@
+import assert from 'node:assert/strict';
+import {config,task,validate,review,texText,tex,KINDS} from '../cloudflare-rh/src/ai-exam-core.js';
+const c={subject:'大学物理',language:'中文',instruction:'综合题',duration:90,low:3,high:5,mode:'grounded',groups:[{kind:'solution',count:2,points:10}]};
+const s=[{id:'S1',name:'讲义',text:'牛顿第二定律'}],q={kind:'solution',points:10,difficulty:4,topic:'力学',stem:'求 $F=ma$',options:[],answer:'$F=ma$',explanation:'推导过程',rubric:[{points:10,criterion:'完整推导'}],sources:['S1']};
+const raw={title:'练习卷',summary:{overview:'总结',keyPoints:['定律'],limitations:[]},questions:[q,{...q,stem:'求 $a=\\frac{F}{m}$'}]};
+const check=v=>validate(JSON.stringify(v),c,s);const p=check(raw);
+assert.equal(Object.keys(KINDS).length,8);assert.equal(config(c).total,20);assert.throws(()=>task(c,[]));assert.equal(p.statistics.byTopic['力学'].points,20);
+for(const patch of [{kind:'essay'},{points:11},{difficulty:1},{sources:['S2']},{sources:[]},{rubric:[{points:9,criterion:'错误'}]},{explanation:''}])assert.throws(()=>check({...raw,questions:[{...q,...patch},raw.questions[1]]}));
+assert.throws(()=>check({...raw,questions:[q,q]}));assert.throws(()=>review('{"items":[]}',2));
+for(const input of ['$\\input{secret}$','$\\csname input\\endcsname$','$\\write18{bad}$','$\\frac{a}{b$','$x%a$','unclosed $x'])assert.throws(()=>texText(input));
+assert.equal(texText('求 $\\frac{1}{2}$'),'求 \\(\\frac{1}{2}\\)');assert.ok(texText('\\input{secret}').includes('\\textbackslash{}input'));assert.ok(!tex(p,false).includes('评分（'));assert.ok(tex(p,true).includes('评分（10分）'));
+console.log('AI组卷结构、来源、评分、重复题及TeX安全回归通过');
