@@ -18,7 +18,6 @@ jobs:
     env:
       RHMATH_PROBE_LAZY: ${{ matrix.lazy }}
       RHMATH_PROBE_ISOLATED: ${{ matrix.isolated }}
-      RHMATH_LATEX_ASSET_CACHE: ${{ runner.temp }}/rhmath-latex-assets
     steps:
       - uses: actions/checkout@v4
         with:
@@ -35,6 +34,8 @@ jobs:
           path: ${{ runner.temp }}/rhmath-latex-assets
           key: rhmath-latex-tl2026-0cc2592f50103429-${{ hashFiles('scripts/stage-latex.mjs') }}
       - name: Build direct SDK probe with original pinned assets
+        env:
+          RHMATH_LATEX_ASSET_CACHE: ${{ runner.temp }}/rhmath-latex-assets
         shell: bash
         run: |
           set -euo pipefail
@@ -58,7 +59,7 @@ jobs:
             const marker='RHMathDirectProbe';
             try{
               await compiler.init();
-              const result=await compiler.compile('\\documentclass{article}\\begin{document}'+marker+'\\end{document}',{engine,mainFile:'main.tex'});
+              const result=await compiler.compile('\\documentclass{article}\\begin{document}'+marker+'\\end{document}',{engine,mainFile:'main.tex',useCache:false});
               return {success:result.success===true,pdf:result.success?Array.from(new Uint8Array(result.pdf)):[],error:String(result.error||''),log:String(result.log||'').slice(-6000),trace:logs};
             }catch(e){return {success:false,error:String(e),trace:logs}}
             finally{try{await compiler.unload()}catch{}}
