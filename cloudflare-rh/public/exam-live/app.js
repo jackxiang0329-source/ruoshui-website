@@ -1,5 +1,5 @@
 import {slotsOf,matches,makePins,verifyPaper,replacementConfig} from './basket.js';
-import {swapPositions,captureReference,readReferences} from './revisions.js';
+import {swapPositions,captureReference,readReferences,publicationReference} from './revisions.js';
 const $=id=>document.getElementById(id);
 const names={analysis:'数学分析',calculus:'高等数学',linear:'线性代数',probability:'概率论',gaokao:'高考数学',competition:'数学竞赛',physics:'大学物理',chemistry:'大学化学',choice:'选择题',blank:'填空题',solution:'解答题'};
 let configData=null,current=null,busy=false,mathReady=false,renderSeq=0,basket=[],searchConfig=null,next=null,history=[],saved=[];
@@ -70,6 +70,7 @@ async function download(format,solutions){if(!current||busy)return;controls(true
  }catch(err){msg(err.message)}finally{controls(false)}}
 for(const format of ['tex','pdf'])for(const version of ['exam','answers'])$(format+'-'+version).onclick=()=>download(format,version==='answers');
 $('layout').onclick=()=>download('layout-preflight',$('answers').checked);
+$('teaching-export').onclick=()=>{if(busy||!current)return;try{const data=publicationReference(current),url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'})),link=element('a');link.href=url;link.download='teaching-publication.json';link.click();setTimeout(()=>URL.revokeObjectURL(url),3000);msg('已导出发布配置（无题干或答案）。请在正式后台同源教师考试管理页导入；发布须重新核验认证摘要。')}catch(e){msg(e.message)}};
 $('print').onclick=()=>{if(mathReady)window.print();else msg('公式未完成排版，暂不打印；请下载TeX。')};
 window.addEventListener('load',()=>{if(current)render()});
 (async()=>{try{const c=await (await request('config')).json();if(c.ok!==true||c.contract!=='certified-practice-v1'||!c.tracks||!Object.keys(c.tracks).length)throw Error('正式后台接口版本不匹配');

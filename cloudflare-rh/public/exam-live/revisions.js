@@ -1,4 +1,4 @@
-import {certifiedItems,slotsOf,matches,makePins} from './basket.js';
+import {certifiedItems,slotsOf,matches,makePins,verifyPaper} from './basket.js';
 const SCHEMA='rhmath-certified-paper-reference-v1';
 const string=(v,n,required=true)=>{if(typeof v!=='string'||v.length>n||required&&!v.trim()||/[\u0000-\u001f\u007f]/.test(v))throw Error('保存参数无效');return v};
 const integer=(v,a,b)=>{if(!Number.isInteger(v)||v<a||v>b)throw Error('保存数值无效');return v};
@@ -31,4 +31,11 @@ export function readReferences(raw){
  if(!raw)return [];if(typeof raw!=='string'||raw.length>300000)throw Error('版本库超限');
  const rows=JSON.parse(raw);if(!Array.isArray(rows)||rows.length>20)throw Error('最多20个保存版本');
  const seen=new Set();return rows.map(v=>{if(v.schema!==SCHEMA||seen.has(v.id)||typeof v.favorite!=='boolean')throw Error('版本记录无效');seen.add(v.id);return {schema:SCHEMA,id:string(v.id,80),name:string(v.name,100),createdAt:string(v.createdAt,40),favorite:v.favorite,config:cleanReferenceConfig(v.config)}});
+}
+
+export function publicationReference(current){
+ const c=current.config,p=current.paper;
+ verifyPaper({ok:true,paper:p},c);
+ const ref={track:c.track,seed:c.seed,duration:c.duration,difficultyMin:c.difficultyMin,difficultyMax:c.difficultyMax,topics:[...(c.topics||[])],knowledgeCodes:[...(c.knowledgeCodes||[])],groups:c.groups.map(g=>({subject:g.subject,kind:g.kind,count:g.count,points:g.points,...(g.topic?{topic:g.topic}:{}),...(g.difficultyMin!==undefined?{difficultyMin:g.difficultyMin}:{}),...(g.difficultyMax!==undefined?{difficultyMax:g.difficultyMax}:{})})),...(c.excludeQuestionIds?.length?{excludeQuestionIds:[...c.excludeQuestionIds]}:{}),...(c.pins?.length?{pins:c.pins.map(x=>({slot:x.slot,id:x.id,certificationId:x.certificationId,contentSha256:x.contentSha256}))}:{})};
+ return {schema:'rhmath-teaching-publication-v1',config:ref,digest:p.practice_digest};
 }

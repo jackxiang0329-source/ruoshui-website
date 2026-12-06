@@ -44,3 +44,8 @@ assert.throws(()=>swapPositions(incompatible,1,2,'new'));
 const ref=captureReference(cur,{id:'ref-1',name:'测试卷',createdAt:'2026-12-06T00:00:00Z',favorite:true});
 assert.deepEqual(readReferences(JSON.stringify([ref])),[ref]);assert.equal(ref.config.pins.length,2);assert.equal('questions' in ref,false);assert.equal('answer' in ref.config.pins[0],false);assert.throws(()=>readReferences(JSON.stringify([ref,ref])));assert.throws(()=>readReferences(JSON.stringify([{...ref,config:{...ref.config,pins:[]}}])));
 console.log('认证卷排序、版本引用、收藏与回滚合同通过');
+
+import {publicationReference} from '../cloudflare-rh/public/exam-live/revisions.js';
+const publishRef=publicationReference(cur);assert.equal(publishRef.schema,'rhmath-teaching-publication-v1');assert.equal(publishRef.digest,data.paper.practice_digest);assert.equal('paper' in publishRef,false);assert.equal('questions' in publishRef,false);assert.equal('key' in publicationReference({...cur,config:{...cur.config,key:'secret'}}).config,false);
+assert.throws(()=>publicationReference({...cur,paper:{...cur.paper,total:999}}));
+console.log('教学考试发布配置白名单、摘要及认证校验通过');

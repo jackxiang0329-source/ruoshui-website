@@ -7,3 +7,6 @@
 固定路径代理，剥离 Cookie/Authorization，不允许管理员接口、任意目标 URL、跨站 POST、客户端试卷正文或超20KB请求。生产开启 PDF 前须在原 Worker 与 RHMath 路由配置限流/额度，设置 EXAM_PDF_ENABLED=1；默认禁用。使用实际审核过的公开题验收两种卷的真实 PDF、公式、分页和评分；TeX 在隔离无 shell escape 环境编译。MathJax CDN 失败时提示用户，不自动打印。全套真实浏览器及生产 D1 验收未完成。
 
 运行 node scripts/test-rhmath-exam-service.mjs 验证模拟服务绑定和拒绝规则；完整主站构建包含此检查。没有生产数据库导入、迁移、管理员凭据复制或正式线上发布。
+
+## 教学考试候选
+正式卷可导出教学发布配置 JSON（仅卷式、认证摘要）；由原组卷 Worker 同源教师页面 /teaching-admin.html 使用既有管理员登录导入，考生在 /teaching.html 使用独立凭证。RHMath 网关不代理教师/考生授权接口。后台默认关闭（EXAM_SESSIONS_ENABLED=1 才启用），需迁移0017及真实验收。公开题库有答案，不能用于要求题目保密的高风险正式考试。
