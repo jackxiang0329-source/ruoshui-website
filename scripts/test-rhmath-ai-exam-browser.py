@@ -111,6 +111,34 @@ try:
         _,raw=downloaded(page,'#practice-download');report=json.loads(raw)
         assert report['earned']==0 and report['objectiveMax']==10 and len(report['wrong'])==1
         assert 'fixture-secret' not in raw.decode()
+        # A/B association explicitly detached before editing a single draft.
+        page.once('dialog',lambda dialog:dialog.accept())
+        page.locator('#detach-edition').click()
+        expect(page.locator('#edition')).to_be_hidden()
+        page.get_by_role('button',name='编辑AI题',exact=True).click()
+        page.locator('#edit-stem').fill('修订题：计算 $\\frac{1}{2}$')
+        page.locator('#edit-topic').fill('不匹配考点')
+        page.locator('#edit-save').click()
+        expect(page.locator('#status')).to_contain_text('编辑未应用')
+        expect(page.locator('#paper')).to_contain_text('A题')
+        page.locator('#edit-topic').fill('分数')
+        page.locator('#edit-save').click()
+        expect(page.locator('#paper')).to_contain_text('修订题')
+        expect(page.locator('#report')).to_contain_text('旧模型审核作废')
+        _,raw=downloaded(page,'#json');edited=json.loads(raw)
+        assert edited['review'] is None and edited['statistics']['total']==10
+        page.locator('#edit-undo').click()
+        expect(page.locator('#paper')).to_contain_text('A题')
+        _,raw=downloaded(page,'#json');restored=json.loads(raw)
+        assert restored['review'][0]['status']=='pass'
+        page.get_by_role('button',name='编辑AI题',exact=True).click()
+        page.locator('#edit-stem').fill('修订题：计算 $\\frac{1}{2}$')
+        page.locator('#edit-save').click()
+        page.locator('#recheck-consent').check()
+        page.locator('#review-again').click()
+        expect(page.locator('#status')).to_contain_text('当前版本重新盲解完成',timeout=20000)
+        _,raw=downloaded(page,'#json');rechecked=json.loads(raw)
+        assert rechecked['review'][0]['status']=='pass'
         count=len(calls)
         page.locator('#groups .count').fill('2');page.locator('#groups .bank-count').fill('1');page.locator('#consent').check();page.locator('#generate').click()
         expect(page.locator('#status')).to_contain_text('正式题库未接通或题量不足',timeout=15000)
@@ -119,6 +147,6 @@ try:
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth+2'),'mobile horizontal overflow'
         assert not errors,errors
         browser.close()
-        print('AI exam browser fixture: public subtitle, model probe, A/B, blind review, OMML Word, TeX, practice report, fail-closed bank, mobile passed')
+        print('AI exam browser fixture: public subtitle, model probe, A/B, blind review, OMML Word, TeX, practice report, fail-closed bank, edit/undo/review, mobile passed')
 finally:
     server.shutdown();server.server_close()
