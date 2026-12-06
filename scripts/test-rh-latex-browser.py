@@ -207,6 +207,20 @@ try:
                 pixel=toolbox.evaluate("""async raw=>{const i=await createImageBitmap(new Blob([new Uint8Array(raw)],{type:'image/png'}));const c=document.createElement('canvas');c.width=i.width;c.height=i.height;const x=c.getContext('2d');x.drawImage(i,0,0);i.close();return Array.from(x.getImageData(0,0,1,1).data)}""",list(raw))
                 if title=='图片亮度对比度饱和度':assert pixel==[54,54,54,255],pixel
                 if title=='文档图片黑白扫描（阈值）':assert pixel==[0,0,0,255],pixel
+            toolbox.locator('#query').fill('图片目标体积压缩')
+            toolbox.get_by_role('button',name='图片目标体积压缩',exact=True).click()
+            toolbox.locator('#fields input[type=file]').set_input_files({'name':'fixture.png','mimeType':'image/png','buffer':png})
+            toolbox.locator('#fields input').nth(2).fill('0')
+            toolbox.locator('#run').click()
+            expect(toolbox.locator('#status')).to_contain_text('整数范围')
+            expect(toolbox.locator('#files a')).to_have_count(0)
+            toolbox.locator('#query').fill('文档图片黑白扫描')
+            toolbox.get_by_role('button',name='文档图片黑白扫描（阈值）',exact=True).click()
+            toolbox.locator('#fields input[type=file]').set_input_files({'name':'fixture.png','mimeType':'image/png','buffer':png})
+            toolbox.locator('#fields input').nth(1).fill('')
+            toolbox.locator('#run').click()
+            expect(toolbox.locator('#status')).to_contain_text('请输入整数')
+            expect(toolbox.locator('#files a')).to_have_count(0)
             assert not errors,errors
             print("PASS real browser toolbox image downloads, BMP pixels, ASCII, target size and seven additional image tools",flush=True)
             toolbox.locator('#query').fill('多张图片转 PDF')

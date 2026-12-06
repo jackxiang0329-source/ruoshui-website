@@ -1,6 +1,6 @@
 // Browser-only image operations. No remote calls or image persistence.
 const fail=m=>{throw Error(m)};
-const int=(v,min,max)=>{const n=Number(v);if(!Number.isInteger(n)||n<min||n>max)fail('整数范围 '+min+' 至 '+max);return n};
+const int=(v,min,max)=>{if(String(v??'').trim()==='')fail('请输入整数');const n=Number(v);if(!Number.isInteger(n)||n<min||n>max)fail('整数范围 '+min+' 至 '+max);return n};
 const canvas=(w,h)=>{if(w*h>16000000)fail('输出像素超过1600万');const c=document.createElement('canvas');c.width=w;c.height=h;return c};
 const ctx=c=>{const x=c.getContext('2d',{willReadFrequently:true});if(!x)fail('浏览器不支持 Canvas');return x};
 const blob=(c,type='image/png',quality=.9)=>new Promise((resolve,reject)=>c.toBlob(b=>b&&b.type===type?resolve(b):reject(Error('浏览器不支持指定编码')),type,quality));
