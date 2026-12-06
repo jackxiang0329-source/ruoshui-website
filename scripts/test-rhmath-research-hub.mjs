@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {pages,routePath} from '../cloudflare-rh/public/open-math-pages.js';
 import {searchEntries} from '../cloudflare-rh/public/rh-unified-search.js';
+import {INTEGRATED_TOOLS,toolHref} from './rhmath-research-compute.mjs';
 import {generateHub} from './rhmath-research-hub.mjs';
 import {researchEntry,researchSearchOptions,RESEARCH_PRESETS} from '../cloudflare-rh/src/latex-research-console.js';
 const read=n=>JSON.parse(readFileSync(new URL(n,import.meta.url),'utf8'));const catalog=read('./rhmath-lab-catalog.json'),disc=read('./rhmath-research-disciplines.json'),recipes=read('./rhmath-scientific-recipes.json');const html=generateHub(catalog,disc,recipes,RESEARCH_PRESETS);
@@ -21,3 +22,15 @@ assert.equal(searchEntries(entries,'latex',1).total,2);
 assert.equal(searchEntries(entries,'   ').total,0);
 assert.equal(searchEntries(entries,'无匹配').total,0);
 console.log('统一平台开放数学路由、单一受限脚本、检索排序与去重通过');
+
+for(const omitted of INTEGRATED_TOOLS){
+ const tools=INTEGRATED_TOOLS.map(tool=>tool===omitted?{...tool,enabled:false}:tool);
+ const disabled=generateHub(catalog,disc,recipes,RESEARCH_PRESETS,tools);
+ assert.ok(!disabled.includes('href="/latex.html#'+omitted.root+'"'));
+ assert.ok(disabled.includes('href="'+toolHref(omitted,false)+'"'));
+ for(const tool of tools.filter(tool=>tool.enabled!==false))assert.ok(disabled.includes('href="'+toolHref(tool)+'"'));
+ for(const p of catalog)assert.ok(disabled.includes('?rhMethod='+encodeURIComponent(p.job.operation)+'#rhResearchConsole'));
+ for(const p of RESEARCH_PRESETS.filter(p=>p.op!=='external_engine_job'))assert.ok(disabled.includes('?rhLocal='+encodeURIComponent(p.op)+'#rhResearchConsole'));
+ for(const r of recipes)assert.ok(disabled.includes('?rhRecipe='+encodeURIComponent(r.id)+'#rhResearchConsole'));
+}
+console.log('可选模块停用时目录自动回落独立入口，所有科研深链接保留');
