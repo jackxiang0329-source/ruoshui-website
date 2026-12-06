@@ -88,3 +88,7 @@
 ## 第十三批候选：Office 原生 PDF 渲染
 
 新增 Word、Excel、PPT 三项私有 LibreOffice 原生 PDF 渲染入口；本地97项、私有8项，共105候选入口。前一批 AES-256 专项 CI 已通过（47629635819）。管理员须安装 LibreOffice Writer/Calc/Impress、Poppler，并在隔离的可信私有服务中同时指定 --enable-professional --enable-office-render，禁止转换进程外网访问、限制文件系统和资源；默认关闭。独立临时用户配置、高宏安全级别、拒绝外部关系、宏、嵌入对象、部分活动域和非白名单公式、ZIP/XML预算；不是完整安全沙箱，不得直接开放给不可信公众。输入4MiB，解压32MiB，输出8MiB/60页；原生版式渲染不承诺与 Microsoft Office 完全相同。新增真实三格式文件转换、文本和页数回读、禁用及恶意关系拒绝专项 CI，前端模拟协议及未授权HTTP拒绝测试。尚待新CI，不宣称部署。
+
+## 第十四批候选：PDF 数字签名与验签
+
+本地97项、私有9项、共106个网页候选入口；另新增本机命令行签署（不计网页入口）。管理员在私有服务Python环境安装 pyHanko==0.31.0，网页验签使用已授权的HTTPS私有服务，只上传4MiB以内PDF，不上传证书私钥。返回文件SHA-256、签名数、各签名完整性、密码学有效性及覆盖范围；不设置任何信任锚，不进行网络吊销查询、可信时间戳及修改策略验证，不证明签署身份或法律效力。无法处理的签名标为unresolved，签名时间戳明确标为未支持。签署在用户本机运行 `python cloudflare-rh/latex-workbench/pdf_signature.py sign input.pdf certificate.p12 signed.pdf`，密码由getpass交互输入，不通过参数或网络传递，签署后重读核验整文件覆盖，拒绝已签名及加密文件，不覆盖输出。新增真实PKCS#12签署、篡改、未签名及追加字节检测专项CI，网页协议和文件摘要匹配测试；待验收。此前PDF加解密专项CI通过；未合并部署。

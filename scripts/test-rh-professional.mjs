@@ -74,3 +74,14 @@ await assert.rejects(toolboxOfficeRender('xlsx-render-pdf',officeFixture,renderO
 await assert.rejects(toolboxOfficeRender('docx-render-pdf',new File(['bad!'],'bad.docx'),renderOpts),/ZIP/);
 assert.equal(renderCalls,1);
 console.log('Office native-render client protocol verified with mock transport.');
+
+import {toolboxPdfVerify} from '../cloudflare-rh/src/toolbox-ocr.js';
+const digest=createHash('sha256').update(new Uint8Array(await pdf.arrayBuffer())).digest('hex');
+const verifyReport={schema:'rhmath-pdf-signature-v1',fileSha256:digest,signatureCount:0,signatures:[],scope:'integrity only'};
+let verifyCalls=0;
+const verifyOpts={origin,token,consent:true,request:async({task})=>{verifyCalls++;assert.equal(task.op,'pdf-verify-signature');assert.deepEqual(Object.keys(task).sort(),['data','op']);return {engine:'pyHanko',filename:'signature-report.json',text:JSON.stringify(verifyReport)}}};
+assert.deepEqual(JSON.parse(await toolboxPdfVerify(pdf,verifyOpts)),verifyReport);
+await assert.rejects(toolboxPdfVerify(pdf,{...verifyOpts,consent:false}),/授权/);
+await assert.rejects(toolboxPdfVerify(pdf,{...verifyOpts,request:async()=>({engine:'pyHanko',filename:'signature-report.json',text:JSON.stringify({...verifyReport,fileSha256:'bad'})})}),/不一致/);
+assert.equal(verifyCalls,1);
+console.log('Signature report protocol and file identity checks passed (mock transport).');

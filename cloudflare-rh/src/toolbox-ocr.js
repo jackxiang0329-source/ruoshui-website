@@ -45,3 +45,20 @@ export async function toolboxOfficeRender(id,file,{origin,token,signal,consent=f
  if(result?.engine!=='LibreOffice'||result.filename!=='converted.pdf'||!(result.bytes instanceof Uint8Array)||result.bytes.length>8*1024*1024||![37,80,68,70,45].every((v,i)=>result.bytes[i]===v))throw Error('无效PDF结果');
  return {name:'rhmath-'+format+'-rendered.pdf',blob:new Blob([result.bytes],{type:'application/pdf'})};
 }
+
+export async function toolboxPdfVerify(file,{origin,token,signal,consent=false,request=requestProfessional}={}){
+ if(!consent)throw Error('未授权发送PDF');
+ if(typeof origin!=='string'||!/^https:\/\/[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?(?::[0-9]{1,5})?$/.test(origin))throw Error('需要 HTTPS 私有原生服务');
+ if(typeof token!=='string'||!/^[A-Za-z0-9_-]{32,128}$/.test(token))throw Error('请输入私有原生服务令牌');
+ if(!file||typeof file.name!=='string'||!file.name.toLowerCase().endsWith('.pdf')||!Number.isSafeInteger(file.size)||file.size<5||file.size>4*1024*1024)throw Error('请选择4 MiB以内PDF');
+ signal?.throwIfAborted();const data=new Uint8Array(await file.arrayBuffer());signal?.throwIfAborted();
+ if(data.length!==file.size||![37,80,68,70,45].every((v,i)=>data[i]===v))throw Error('PDF文件头无效');
+ const r=await request({origin,token,task:{op:'pdf-verify-signature',data:bytesBase64(data)},signal});signal?.throwIfAborted();
+ if(r?.engine!=='pyHanko'||r.filename!=='signature-report.json'||typeof r.text!=='string'||r.text.length>120000)throw Error('无效验签报告');
+ const report=JSON.parse(r.text);
+ const sha256=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',data)),x=>x.toString(16).padStart(2,'0')).join('');
+ signal?.throwIfAborted();
+ if(report.schema!=='rhmath-pdf-signature-v1'||report.fileSha256!==sha256||!Array.isArray(report.signatures)||report.signatures.length!==report.signatureCount||report.signatures.length>20)throw Error('验签报告与输入文件不一致');
+ for(const s of report.signatures){if(!['checked','unresolved','unsupported-timestamp'].includes(s.status)||s.status==='checked'&&(typeof s.intact!=='boolean'||typeof s.valid!=='boolean'||s.certificateTrust!=='not-established'||s.wholeFileCryptographicallyValid!==(s.intact&&s.valid&&s.coverage==='ENTIRE_FILE')))throw Error('验签结果字段不一致')}
+ return JSON.stringify(report,null,2);
+}

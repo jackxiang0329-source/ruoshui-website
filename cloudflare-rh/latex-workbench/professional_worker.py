@@ -59,6 +59,16 @@ def perform(t, root):
     if not isinstance(t, dict):
         raise ValueError("invalid request")
     op = t.get("op")
+    if op == "pdf-verify-signature":
+        fields(t, "data")
+        src = input_file(t, "pdf", root)
+        # -I excludes sibling imports; invoke the fixed local CLI, never user code.
+        worker = Path(__file__).resolve().with_name("pdf_signature.py")
+        data = run([sys.executable, "-I", "-B", str(worker), "verify", str(src)], root, timeout=45)
+        report = json.loads(data)
+        if report.get("schema") != "rhmath-pdf-signature-v1" or len(data) > 120000:
+            raise ValueError("invalid signature report")
+        return artifact("pyHanko", "signature-report.json", data, "Offline cryptographic integrity and coverage only; identity, revocation, timestamp and legal validity not certified.")
     if op == "office-pdf":
         fields(t, "format", "data")
         if os.environ.get("RHMATH_ENABLE_OFFICE_RENDER") != "1":

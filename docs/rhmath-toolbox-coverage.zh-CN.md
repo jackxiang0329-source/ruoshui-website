@@ -87,7 +87,7 @@
 | PDF转PPT | 部分（候选） | pdf-pptx：原页文字拆为可编辑幻灯片；非原版式复原 |
 | PDF加水印 | 部分（已验收） | pdf-watermark：居中、宽度、透明度；位置角度待实现 |
 | PDF瘦身 | 部分（候选） | pdf-compress：全部页有损栅格化，DPI及质量控制，仅输出更小文件；非无损优化 |
-| PDF签名 | 部分（候选） | pdf-sign-appearance：本人文字签名外观，不生成或验证密码学数字签名 |
+| PDF签名 | 部分（候选） | pdf-sign-appearance 文字外观；pdf-verify-signature 私有验签（完整性/覆盖范围）；本机 PKCS#12 CLI 签署，不上传私钥，不验证身份或法律效力 |
 | 图片转PDF | 已有对应实现（已验收） | images-to-pdf |
 | PDF拆分 | 已有对应实现（已验收） | pdf-split：选定页生成新文件 |
 | PDF合并 | 部分（已验收） | pdf-merge：完整文件合并；跨文件逐页选择待实现 |

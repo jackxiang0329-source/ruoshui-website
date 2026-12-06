@@ -143,9 +143,9 @@ try:
             toolbox=browser.new_page(accept_downloads=True,viewport={"width":390,"height":844},is_mobile=True,has_touch=True)
             errors=[];toolbox.on("pageerror",lambda error:errors.append(str(error)))
             toolbox.goto(url.replace('/latex.html','/toolbox/index.html'),wait_until="domcontentloaded")
-            expect(toolbox.locator('#count')).to_have_text('97 项本地工具 + 8 项私有服务工具')
+            expect(toolbox.locator('#count')).to_have_text('97 项本地工具 + 9 项私有服务工具')
             toolbox.locator('#category').select_option('private')
-            expect(toolbox.locator('#count')).to_have_text('0 项本地工具 + 8 项私有服务工具')
+            expect(toolbox.locator('#count')).to_have_text('0 项本地工具 + 9 项私有服务工具')
             toolbox.get_by_role('button',name='图片文字识别（PaddleOCR 私有服务）',exact=True).click()
             requests=[]
             toolbox.on('request',lambda req:requests.append(req.url) if '/rhmath-private-native/professional' in req.url else None)
@@ -168,6 +168,13 @@ try:
             assert not requests,requests
             toolbox.get_by_role('button',name='Word 转 PDF（LibreOffice 原生渲染，私有服务）',exact=True).click()
             toolbox.locator('#fields input[type=file]').set_input_files({'name':'fixture.docx','mimeType':'application/octet-stream','buffer':b'PK\x03\x04'})
+            toolbox.locator('#fields input[type=password]').fill('a'*32)
+            toolbox.locator('#run').click()
+            expect(toolbox.locator('#status')).to_contain_text('HTTPS')
+            expect(toolbox.locator('#fields input[type=password]')).to_have_value('')
+            assert not requests,requests
+            toolbox.get_by_role('button',name='PDF 数字签名验签（完整性与覆盖范围）',exact=True).click()
+            toolbox.locator('#fields input[type=file]').set_input_files({'name':'fixture.pdf','mimeType':'application/pdf','buffer':b'%PDF-fixture'})
             toolbox.locator('#fields input[type=password]').fill('a'*32)
             toolbox.locator('#run').click()
             expect(toolbox.locator('#status')).to_contain_text('HTTPS')
