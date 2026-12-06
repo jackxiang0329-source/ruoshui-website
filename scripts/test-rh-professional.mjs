@@ -91,3 +91,13 @@ for(const [id,format,target] of [['docx-odf','docx','odt'],['xlsx-odf','xlsx','o
  const o=await toolboxOfficeRender(id,f,{origin:'https://example.test',token:'a'.repeat(32),consent:true,request:async({task})=>{assert.equal(task.op,'office-odf');assert.equal(task.format,format);return {engine:'LibreOffice',filename:'converted.'+target,bytes:Uint8Array.of(80,75,3,4,2)}}});
  assert.equal(o.name,'rhmath-converted.'+target);
 }
+
+import {toolboxPortrait} from '../cloudflare-rh/src/toolbox-ocr.js';
+const pngHeader=Uint8Array.of(137,80,78,71,13,10,26,10,0);
+const portraitFile=new File([pngHeader],'fixture.png',{type:'image/png'});
+const portraitOpts={origin,token,consent:true,request:async({task})=>{assert.equal(task.op,'portrait-mask');assert.equal(task.format,'png');return {engine:'ONNX Runtime',filename:'portrait-mask.png',bytes:pngHeader}}};
+assert.equal((await toolboxPortrait(portraitFile,portraitOpts)).name,'rhmath-portrait-mask.png');
+await assert.rejects(toolboxPortrait(portraitFile,{...portraitOpts,consent:false}),/授权/);
+await assert.rejects(toolboxPortrait(portraitFile,{...portraitOpts,origin:'http://example.invalid'}),/HTTPS/);
+await assert.rejects(toolboxPortrait(new File(['not png!'],'fixture.png'),portraitOpts),/不匹配/);
+console.log('Private portrait inference consent and image signature checks passed.');

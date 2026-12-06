@@ -60,6 +60,71 @@ def perform(t, root):
     if not isinstance(t, dict):
         raise ValueError("invalid request")
     op = t.get("op")
+    if op == "portrait-mask":
+        fields(t, "format", "data")
+        # Administrator-owned, audited ONNX model only; never accept model/URL from request.
+        import hashlib
+        import io
+        import numpy as np
+        import onnx
+        import onnxruntime as ort
+        from PIL import Image, ImageOps
+        model_path = os.environ.get("RHMATH_PORTRAIT_MODEL", "")
+        expected = os.environ.get("RHMATH_PORTRAIT_SHA256", "")
+        if not model_path or not re.fullmatch(r"[0-9a-f]{64}", expected):
+            raise ValueError("portrait inference disabled")
+        with open(model_path, "rb") as f:
+            model_bytes = f.read(32*1024*1024+1)
+        if not 0 < len(model_bytes) <= 32*1024*1024 or hashlib.sha256(model_bytes).hexdigest() != expected:
+            raise ValueError("model digest mismatch")
+        model = onnx.load_model_from_string(model_bytes)
+        if model.functions or model.training_info or any(x.domain not in ("", "ai.onnx") for x in model.opset_import):
+            raise ValueError("unsupported model")
+        tensors = list(model.graph.initializer)
+        if model.graph.sparse_initializer:
+            raise ValueError("unsupported sparse model")
+        for node in model.graph.node:
+            if node.domain not in ("", "ai.onnx"):
+                raise ValueError("custom operators disabled")
+            for a in node.attribute:
+                if a.type not in (onnx.AttributeProto.FLOAT, onnx.AttributeProto.INT, onnx.AttributeProto.STRING, onnx.AttributeProto.TENSOR, onnx.AttributeProto.FLOATS, onnx.AttributeProto.INTS, onnx.AttributeProto.STRINGS, onnx.AttributeProto.TENSORS):
+                    raise ValueError("unsupported attribute")
+                if a.type == onnx.AttributeProto.TENSOR:
+                    tensors.append(a.t)
+                if a.type == onnx.AttributeProto.TENSORS:
+                    tensors.extend(a.tensors)
+        if any(x.data_location == onnx.TensorProto.EXTERNAL or x.external_data for x in tensors):
+            raise ValueError("external tensor data disabled")
+        fmt=t["format"]
+        if fmt not in ("png","jpg"):
+            raise ValueError("unsupported image")
+        src=input_file(t,fmt,root)
+        Image.MAX_IMAGE_PIXELS=2000000
+        with Image.open(src) as raw:
+            if raw.format != ("PNG" if fmt=="png" else "JPEG") or getattr(raw,"n_frames",1)!=1 or not 0<raw.width*raw.height<=2000000 or max(raw.size)>4096:
+                raise ValueError("image dimensions or format")
+            image=ImageOps.exif_transpose(raw).convert("RGBA")
+        rgb=Image.new("RGB",image.size,(255,255,255))
+        rgb.paste(image,mask=image.getchannel("A"))
+        pixels=np.asarray(rgb.resize((256,256),Image.Resampling.BILINEAR),dtype=np.float32)/255
+        tensor=np.ascontiguousarray(pixels.transpose(2,0,1)[None,:,:,:])
+        opts=ort.SessionOptions()
+        opts.intra_op_num_threads=1
+        opts.inter_op_num_threads=1
+        opts.execution_mode=ort.ExecutionMode.ORT_SEQUENTIAL
+        session=ort.InferenceSession(model_bytes,sess_options=opts,providers=["CPUExecutionProvider"])
+        inputs,outputs=session.get_inputs(),session.get_outputs()
+        if len(inputs)!=1 or len(outputs)!=1 or inputs[0].type!="tensor(float)" or outputs[0].type!="tensor(float)" or inputs[0].shape!=[1,3,256,256] or outputs[0].shape!=[1,1,256,256]:
+            raise ValueError("model tensor contract mismatch")
+        mask=session.run([outputs[0].name],{inputs[0].name:tensor})[0]
+        if mask.shape!=(1,1,256,256) or mask.dtype!=np.float32 or not np.isfinite(mask).all() or np.any(mask<0) or np.any(mask>1):
+            raise ValueError("invalid mask probabilities")
+        mask=Image.fromarray(np.rint(mask[0,0]*255).astype(np.uint8)).resize(image.size,Image.Resampling.BILINEAR)
+        alpha=(np.asarray(image.getchannel("A"),dtype=np.uint16)*np.asarray(mask,dtype=np.uint16)+127)//255
+        image.putalpha(Image.fromarray(alpha.astype(np.uint8)))
+        out=io.BytesIO()
+        image.save(out,format="PNG")
+        return artifact("ONNX Runtime","portrait-mask.png",out.getvalue(),"Administrator-configured probability mask, not identity recognition. Quality depends on reviewed model; inspect result. Model SHA-256: "+expected)
     if op == "pdf-verify-signature":
         fields(t, "data")
         src = input_file(t, "pdf", root)

@@ -63,3 +63,16 @@ export async function toolboxPdfVerify(file,{origin,token,signal,consent=false,r
  for(const s of report.signatures){if(!['checked','unresolved','unsupported-timestamp'].includes(s.status)||s.status==='checked'&&(typeof s.intact!=='boolean'||typeof s.valid!=='boolean'||s.certificateTrust!=='not-established'||s.wholeFileCryptographicallyValid!==(s.intact&&s.valid&&s.coverage==='ENTIRE_FILE')))throw Error('验签结果字段不一致')}
  return JSON.stringify(report,null,2);
 }
+
+export async function toolboxPortrait(file,{origin,token,consent=false,signal,request=requestProfessional}={}){
+ if(!consent)throw Error('未授权发送图片');
+ if(typeof origin!=='string'||!/^https:\/\/[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?(?::[0-9]{1,5})?$/.test(origin)||typeof token!=='string'||!/^[A-Za-z0-9_-]{32,128}$/.test(token))throw Error('需要 HTTPS 同源私有服务及令牌');
+ const format=file?.name?.split('.').at(-1).toLowerCase().replace(/^jpeg$/,'jpg');
+ if(!['png','jpg'].includes(format)||!Number.isSafeInteger(file.size)||file.size<8||file.size>4*1024*1024)throw Error('请选择4 MiB以内PNG/JPEG');
+ signal?.throwIfAborted();const data=new Uint8Array(await file.arrayBuffer());signal?.throwIfAborted();
+ const magic=format==='png'?[137,80,78,71,13,10,26,10]:[255,216,255];
+ if(data.length!==file.size||!magic.every((v,i)=>data[i]===v))throw Error('图片内容与扩展名不匹配');
+ const r=await request({origin,token,signal,task:{op:'portrait-mask',format,data:bytesBase64(data)}});signal?.throwIfAborted();
+ if(r?.engine!=='ONNX Runtime'||r.filename!=='portrait-mask.png'||!(r.bytes instanceof Uint8Array)||r.bytes.length>8*1024*1024||![137,80,78,71,13,10,26,10].every((v,i)=>r.bytes[i]===v))throw Error('无效遮罩结果');
+ return {name:'rhmath-portrait-mask.png',blob:new Blob([r.bytes],{type:'image/png'})};
+}
