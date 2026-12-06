@@ -161,3 +161,7 @@
 ## 第三十一批：管理员配置的 ONNX 概率遮罩适配
 
 新增一个私有候选入口，156本地+16私有=172。默认关闭；管理员在隔离、阻断网络出站、受限CPU/内存的私有服务安装审核版本的onnx==1.18.0、onnxruntime==1.22.1、numpy==2.2.6、Pillow==11.3.0，并以 `--enable-professional --portrait-model /path/to/reviewed.onnx --portrait-model-sha256 <64位小写摘要>` 配置。模型不随仓库分发，须审查许可证、来源、训练和真实样本表现；不接受用户模型或URL。固定NCHW RGB float32 [1,3,256,256]、0–1白底双线性缩放，输出单张float32 [1,1,256,256]概率遮罩0–1；不接受外部张量、自定义算子、子图，模型≤32MiB；输入PNG/JPEG≤4MiB、200万像素，输出原尺寸RGBA PNG，保留原alpha乘积。服务端可接触原图，需用户确认；无模型或摘要不符则失败，无传统算法伪装回退。新CI使用合成ONNX网络实际CPU推理及PNG像素回读，尚不代表真实人像模型验证。上一轮全部10项预检通过，真实浏览器复验仍在执行；XeLaTeX字体问题未解决。不合并部署。
+
+## 第三十二批：XeLaTeX底层字体故障独立实编定位
+
+上一轮ONNX真实CPU合成网络、PNG像素及拒绝错误配置专项47640037881通过；未验证语义人像权重。第30批历史CI的XeTeX日志显示fonts-lm-otf挂载72个文件、cm-super完整补载57.2MB后仍报internal error; cannot read font names，冷启动、独立会话及切换均失败，pdfLaTeX冷启动通过。固定SDK为@siglum/engine 0.2.2，公开最新发布仍为v0.2.2（2026-11-05）；保持原固定资源版本，不盲目升级。上游XeTeX FontMgr FC源码的同类错误路径涉及ucnv_open（macintosh、UTF16BE、UTF8）、Fontconfig/FreeType初始化；短错误字符串不足以证明具体库问题。新增识别多种底层诊断、明确不可当作网络故障重试、保留源文件及原生服务/独立编译替代。新增CI专用独立原始SDK实编对照（pdfLaTeX基础、XeLaTeX基础、按文件名及按字体族选择），四个独立浏览器上下文、固定公开测试文本、真实PDF及pdftotext核验，保留JSON证据；不经过RHMath生命周期、源文件计划和格式覆盖；与原有全站门禁并行对照，不放宽失败标准。CI专用诊断入口不纳入生产构建。此轮未新增网页工具，仍172候选（156本地+16私有），30原站缺失；未修复底层WASM，需实际诊断结果，不合并部署。
