@@ -26,7 +26,7 @@ def stream_batch(request, batch_module, execute, validate_project, start, write,
     for _,project,_ in prepared:
         validate_project(project)
         # Device concurrency policy is checked by prepare_batch for both CLI and HTTP.
-    if prior is not None:batch_module.resume_rows(prior,prepared,total,verify)
+    reused=batch_module.resume_rows(prior,prepared,total,verify) if prior is not None else {}
     if session is not None:session.progress(len(prepared),0,0,None,'batch-running')
     start()
     def emit(row):
@@ -40,7 +40,7 @@ def stream_batch(request, batch_module, execute, validate_project, start, write,
             session.progress(len(prepared),row['index'],row['index'],None,'batch-running')
     # A disconnected client cancels shared children; publication remains ordered.
     try:
-        return batch_module.run_batch(batch,execute,emit,workers=workers,prior=prior,verify=verify,cancelled=session.cancelled if session is not None else None)
+        return batch_module._run_prepared(prepared,total,reused,execute,emit,workers,session.cancelled if session is not None else None)
     except (BrokenPipeError,ConnectionResetError,TimeoutError):
         return None
     except Exception as exc:
