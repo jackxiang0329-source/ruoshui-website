@@ -143,7 +143,7 @@ try:
             toolbox=browser.new_page(accept_downloads=True,viewport={"width":390,"height":844},is_mobile=True,has_touch=True)
             errors=[];toolbox.on("pageerror",lambda error:errors.append(str(error)))
             toolbox.goto(url.replace('/latex.html','/toolbox/index.html'),wait_until="domcontentloaded")
-            expect(toolbox.locator('#count')).to_have_text('74 项本地工具')
+            expect(toolbox.locator('#count')).to_have_text('75 项本地工具')
             toolbox.locator('#query').fill('进制')
             toolbox.get_by_role('button',name='任意进制整数转换',exact=True).click()
             toolbox.locator('#run').click();expect(toolbox.locator('#result')).to_have_text('11111111')
@@ -290,6 +290,19 @@ try:
             assert local_tool('科学计算器（弧度）',['6*7'])=='42'
             assert not errors,errors
             print("PASS developer browser calculator, MD5, AES roundtrip, diff, regex and timeout isolation",flush=True)
+            toolbox.locator('#query').fill('Markdown 编辑器')
+            toolbox.get_by_role('button',name='Markdown 编辑器与 HTML 导出',exact=True).click()
+            toolbox.locator('#fields textarea').fill('# Fixture\n\n**Bold** ~~Strike~~\n\n| A | B |\n|---|---|\n| 1 | 2 |\n\n<script>alert(1)</script>\n\n![external](https://example.org/test.png)\n\n[x](javascript:alert(1))')
+            expect(toolbox.locator('#markdownPreview h1')).to_have_text('Fixture')
+            expect(toolbox.locator('#markdownPreview strong')).to_have_text('Bold')
+            expect(toolbox.locator('#markdownPreview del')).to_have_text('Strike')
+            expect(toolbox.locator('#markdownPreview td')).to_have_count(2)
+            assert toolbox.locator('#markdownPreview script,#markdownPreview img,#markdownPreview a').count()==0
+            with toolbox.expect_download() as saved:toolbox.locator('#download').click()
+            exported=pathlib.Path(saved.value.path()).read_text()
+            assert '<strong>Bold</strong>' in exported and '&lt;script&gt;' in exported and '<script>' not in exported
+            assert not errors,errors
+            print("PASS Markdown GFM live preview, HTML export and inert untrusted content",flush=True)
             toolbox.close()
             browser.close()
             raise SystemExit(0)

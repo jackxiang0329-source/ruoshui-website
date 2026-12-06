@@ -30,6 +30,7 @@ await cp('node_modules/pdf-lib/dist/pdf-lib.esm.min.js',destination+'/toolbox/pd
 await cp('node_modules/pdf-lib/LICENSE.md',destination+'/toolbox/pdf-lib.LICENSE.md');
 });
 for(const module of RHMATH_BROWSER_MODULES)await stage('打包'+module.label,()=>build(browserBuildOptions(module,destination)));
+await stage('打包按需 Markdown 编辑器',()=>build({entryPoints:['cloudflare-rh/src/toolbox-markdown.js'],outfile:destination+'/toolbox/markdown.mjs',bundle:true,format:'esm',platform:'browser',target:'es2022',legalComments:'inline'}));
 await stage('准备 TeX 运行时资源',()=>stageLatex(destination+'/static/latex'));
 await stage('复制 KaTeX 与 PDF.js 资源',async()=>{
 await mkdir(destination+'/static/latex/katex',{recursive:true});

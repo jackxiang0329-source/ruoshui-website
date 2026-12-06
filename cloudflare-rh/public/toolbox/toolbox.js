@@ -38,7 +38,19 @@ const PDF_EDIT_TOOLS=[
  edit('pdf-metadata-edit','修改 PDF 元数据',[pdfInput,txt('标题',''),txt('作者',''),txt('主题',''),txt('关键词，逗号分隔',''),txt('创建者','RHMath')])
 ];
 const REGEX_TOOL={id:'regex',category:'develop',title:'正则表达式校验（独立线程）',inputs:[{label:'正则表达式',type:'textarea',value:'\\d+'},{label:'标志（如 gi）',type:'text',value:'g'},{label:'待匹配文本',type:'textarea',value:'A12 B34'}]};
-const ALL_TOOLS=[...TOOLS,...IMAGE_TOOLS,...PDF_TOOLS,...PDF_EDIT_TOOLS,REGEX_TOOL];
+const MARKDOWN_TOOL={id:'markdown',category:'develop',title:'Markdown 编辑器与 HTML 导出',inputs:[{label:'Markdown（GFM；原始HTML与外部图片仅作文本显示）',type:'textarea',value:'# RHMath\n\n**Markdown** 示例'}]};
+const ALL_TOOLS=[...TOOLS,...IMAGE_TOOLS,...PDF_TOOLS,...PDF_EDIT_TOOLS,REGEX_TOOL,MARKDOWN_TOOL];
+let markdownTimer;
+async function markdownPreview(g){
+ try{const {renderMarkdown}=await import('/toolbox/markdown.mjs');if(g!==generation||active?.id!=='markdown')return;
+ const output=renderMarkdown(inputs[0].value);
+ const doc=new DOMParser().parseFromString(output.body,'text/html');
+ $('markdownPreview').replaceChildren(...Array.from(doc.body.childNodes).map(n=>document.importNode(n,true)));
+ $('markdownPreview').hidden=false;$('result').textContent=output.html;$('copy').disabled=false;$('download').disabled=false;$('status').textContent='完成（本机计算）';
+ }catch(e){if(g===generation)$('status').textContent=String(e.message||e).slice(0,300)}
+}
+function scheduleMarkdown(){clearTimeout(markdownTimer);$('markdownPreview').hidden=true;$('markdownPreview').replaceChildren();if(active?.id==='markdown'){const g=generation;markdownTimer=setTimeout(()=>markdownPreview(g),200)}}
+
 let regexCancel=null;
 function regexRun(values){return new Promise((resolve,reject)=>{
  const worker=new Worker('/toolbox/toolbox-regex-worker.js');
@@ -55,10 +67,10 @@ let active=null,inputs=[],generation=0,urls=[];
 function clearFiles(){for(const url of urls)URL.revokeObjectURL(url);urls=[];$('files').replaceChildren()}
 window.addEventListener('pagehide',clearFiles);
 function list(){const q=$('query').value.trim().toLowerCase(),cat=$('category').value;const rows=ALL_TOOLS.filter(t=>(!cat||t.category===cat)&&(!q||(t.title+' '+t.id).toLowerCase().includes(q)));$('catalog').replaceChildren(...rows.map(t=>{const b=node('button',t.title);b.type='button';b.onclick=()=>select(t);return b}));$('count').textContent=rows.length+' 项本地工具'}
-function select(tool){generation++;regexCancel?.();clearFiles();active=tool;inputs=[];$('title').textContent=tool.title;$('fields').replaceChildren();$('result').textContent='';$('status').textContent='';$('run').disabled=false;$('copy').disabled=true;$('download').disabled=true;for(const field of tool.inputs){const label=node('label',field.label),input=node(field.type==='textarea'?'textarea':'input');if(input.tagName==='INPUT')input.type=['pdf-file','pdf-files','image-files'].includes(field.type)?'file':field.type;if(field.type==='file')input.accept='image/png,image/jpeg,image/webp,image/gif,image/bmp';else if(field.type==='pdf-file'||field.type==='pdf-files'){input.accept='application/pdf,.pdf';input.multiple=field.type==='pdf-files'}else if(field.type==='image-files'){input.accept='image/png,image/jpeg,image/webp';input.multiple=true}else input.value=field.value;input.maxLength=200000;input.oninput=()=>{generation++;regexCancel?.();clearFiles();$('result').textContent='';$('status').textContent='';$('copy').disabled=true;$('download').disabled=true;$('run').disabled=false};label.append(input);$('fields').append(label);inputs.push(input)}$('workbench').hidden=false;const u=new URL(location.href);u.searchParams.set('tool',tool.id);history.replaceState(null,'',u)}
+function select(tool){generation++;regexCancel?.();clearFiles();active=tool;inputs=[];$('title').textContent=tool.title;$('fields').replaceChildren();$('result').textContent='';$('status').textContent='';$('run').disabled=false;$('copy').disabled=true;$('download').disabled=true;for(const field of tool.inputs){const label=node('label',field.label),input=node(field.type==='textarea'?'textarea':'input');if(input.tagName==='INPUT')input.type=['pdf-file','pdf-files','image-files'].includes(field.type)?'file':field.type;if(field.type==='file')input.accept='image/png,image/jpeg,image/webp,image/gif,image/bmp';else if(field.type==='pdf-file'||field.type==='pdf-files'){input.accept='application/pdf,.pdf';input.multiple=field.type==='pdf-files'}else if(field.type==='image-files'){input.accept='image/png,image/jpeg,image/webp';input.multiple=true}else input.value=field.value;input.maxLength=200000;input.oninput=()=>{generation++;regexCancel?.();clearFiles();$('result').textContent='';$('status').textContent='';$('copy').disabled=true;$('download').disabled=true;$('run').disabled=false;scheduleMarkdown()};label.append(input);$('fields').append(label);inputs.push(input)}$('workbench').hidden=false;const u=new URL(location.href);u.searchParams.set('tool',tool.id);history.replaceState(null,'',u);scheduleMarkdown()}
 $('query').oninput=list;$('category').onchange=list;
 for(const [value,label] of Object.entries(labels)){const o=node('option',label);o.value=value;$('category').append(o)}
-$('run').onclick=async()=>{if(!active)return;const g=++generation,id=active.id;$('run').disabled=true;$('copy').disabled=true;$('download').disabled=true;$('result').textContent='';try{clearFiles();if(active.category==='image'||active.category==='pdf'){
+$('run').onclick=async()=>{if(!active)return;const g=++generation,id=active.id;$('run').disabled=true;$('copy').disabled=true;$('download').disabled=true;$('result').textContent='';try{clearFiles();if(id==='markdown'){clearTimeout(markdownTimer);await markdownPreview(g);return}if(active.category==='image'||active.category==='pdf'){
  const isPdf=active.category==='pdf';
  const process=isPdf?(active.editor?(await import('./toolbox-pdf-edit.js')).processPdfEdit:(await import('./toolbox-pdf.js')).processPdf):(await import('./toolbox-image.js')).processImage;
  if(g!==generation)return;
@@ -69,5 +81,5 @@ $('run').onclick=async()=>{if(!active)return;const g=++generation,id=active.id;$
 }
 const values=inputs.map(i=>i.value);const result=await (id==='regex'?regexRun(values):execute(id,values));if(g!==generation)return;$('result').textContent=result;$('status').textContent='完成（本机计算）';$('copy').disabled=false;$('download').disabled=false}catch(e){if(g===generation)$('status').textContent=String(e.message||e).slice(0,300)}finally{if(g===generation)$('run').disabled=false}};
 $('copy').onclick=async()=>{try{await navigator.clipboard.writeText($('result').textContent);$('status').textContent='已复制'}catch{$('status').textContent='剪贴板不可用，请手动选中结果复制'}};
-$('download').onclick=()=>{const url=URL.createObjectURL(new Blob([$('result').textContent],{type:'text/plain;charset=utf-8'})),a=node('a');a.href=url;a.download=active.id+'.txt';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)};
+$('download').onclick=()=>{const url=URL.createObjectURL(new Blob([$('result').textContent],{type:active.id==='markdown'?'text/html;charset=utf-8':'text/plain;charset=utf-8'})),a=node('a');a.href=url;a.download=active.id+(active.id==='markdown'?'.html':'.txt');a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)};
 list();const selected=ALL_TOOLS.find(t=>t.id===new URL(location.href).searchParams.get('tool'));if(selected)select(selected);
