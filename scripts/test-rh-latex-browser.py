@@ -1,6 +1,7 @@
 """Real-browser gate: requires the staged workbench and network access to the pinned TeX resources."""
 import argparse, os, pathlib, subprocess, threading, zipfile, io, json
 parser=argparse.ArgumentParser(description='RHMath main-site real browser acceptance')
+parser.add_argument('--modules-only', action='store_true', help='real browser isolated tool acceptance without TeX compilation')
 parser.add_argument('--smoke', action='store_true', help='independent cold and engine-switch probes')
 args=parser.parse_args()
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -73,6 +74,27 @@ def smoke_matrix(browser):
         finally:
             context.close()
     assert not failures, "Failed real compiler probes: "+", ".join(failures)
+def module_probe(page):
+    # Actual embedded tool readiness and computation, without starting TeX.
+    for root in ('rhEvidence','rhMeasurement'):
+        expect(page.locator('#'+root)).to_have_attribute('data-rhmath-mount','ready',timeout=15000)
+    page.locator("#rhMeasurement-value").fill("2")
+    page.locator("#rhMeasurement-convert").click()
+    expect(page.locator("#rhMeasurement-conversion")).to_have_text("2000000 Pa")
+    page.locator("#rhMeasurement-compute").click()
+    expect(page.locator("#rhMeasurement-export")).to_be_enabled()
+    measurement=json.loads(page.locator("#rhMeasurement-output").inner_text())
+    assert measurement["value"]==9 and measurement["unit"]=="J",measurement
+    page.locator("#rhEvidence-question").fill("UnifiedReviewMarker")
+    page.locator("#rhEvidence-criteria").fill("纳入明确公开研究；排除重复记录")
+    page.locator("#rhEvidence-create").click()
+    expect(page.locator("#rhEvidence-protocol")).to_contain_text("UnifiedReviewMarker")
+    with page.expect_download() as review_download:
+        page.locator("#rhEvidence-save").click()
+    review_record=json.loads(pathlib.Path(review_download.value.path()).read_text(encoding="utf-8"))
+    assert review_record["question"]=="UnifiedReviewMarker",review_record
+    print("PASS same-page mobile measurement and evidence project",flush=True)
+
 try:
     with sync_playwright() as p:
         browser=p.chromium.launch()
@@ -85,23 +107,39 @@ try:
         page.goto(url,wait_until="domcontentloaded")
         expect(page.locator("#compile")).to_be_enabled(timeout=30000)
         expect(page.locator("#saveStatus")).to_contain_text("本机工程已保存",timeout=30000)
-        # Verify actual embedded tools on the same mobile workbench, before TeX probes.
-        page.locator("#rhMeasurement-value").fill("2")
-        page.locator("#rhMeasurement-convert").click()
-        expect(page.locator("#rhMeasurement-conversion")).to_have_text("2000000 Pa")
-        page.locator("#rhMeasurement-compute").click()
-        expect(page.locator("#rhMeasurement-export")).to_be_enabled()
-        measurement=json.loads(page.locator("#rhMeasurement-output").inner_text())
-        assert measurement["value"]==9 and measurement["unit"]=="J",measurement
-        page.locator("#rhEvidence-question").fill("UnifiedReviewMarker")
-        page.locator("#rhEvidence-criteria").fill("纳入明确公开研究；排除重复记录")
-        page.locator("#rhEvidence-create").click()
-        expect(page.locator("#rhEvidence-protocol")).to_contain_text("UnifiedReviewMarker")
-        with page.expect_download() as review_download:
-            page.locator("#rhEvidence-save").click()
-        review_record=json.loads(pathlib.Path(review_download.value.path()).read_text(encoding="utf-8"))
-        assert review_record["question"]=="UnifiedReviewMarker",review_record
-        print("PASS same-page mobile measurement and evidence project",flush=True)
+        module_probe(page)
+        if args.modules_only:
+            # Also check the original lightweight independent pages.
+            for kind in ('review','measurement'):
+                standalone=browser.new_page(accept_downloads=True,viewport={"width":390,"height":844},is_mobile=True,has_touch=True)
+                standalone.goto(url.replace('/latex.html','/research-'+kind+'.html'),wait_until="domcontentloaded")
+                expect(standalone.locator('body')).to_have_attribute('data-rhmath-mount','ready')
+                if kind=='measurement':
+                    standalone.locator('#value').fill('2')
+                    standalone.locator('#convert').click()
+                    expect(standalone.locator('#conversion')).to_have_text('2000000 Pa')
+                    standalone.locator('#compute').click()
+                    assert json.loads(standalone.locator('#output').inner_text())['value']==9
+                else:
+                    standalone.locator('#question').fill('StandaloneReviewMarker')
+                    standalone.locator('#criteria').fill('纳入公开研究')
+                    standalone.locator('#create').click()
+                    expect(standalone.locator('#protocol')).to_contain_text('StandaloneReviewMarker')
+                standalone.close()
+            # Missing review core on the unified page must not stop real measurement.
+            broken=browser.new_page(viewport={"width":390,"height":844},is_mobile=True,has_touch=True)
+            broken.route('**/research-review-core.js',lambda route:route.abort())
+            broken.goto(url,wait_until="domcontentloaded")
+            expect(broken.locator('#rhEvidence')).to_have_attribute('data-rhmath-mount','error')
+            expect(broken.locator('#rhEvidence-notice')).to_contain_text('本模块资源不完整')
+            expect(broken.locator('#rhEvidence-question')).to_be_disabled()
+            expect(broken.locator('#rhMeasurement')).to_have_attribute('data-rhmath-mount','ready')
+            broken.locator('#rhMeasurement-compute').click()
+            assert json.loads(broken.locator('#rhMeasurement-output').inner_text())['value']==9
+            expect(broken.locator('#compile')).to_be_enabled()
+            print("PASS real browser independent pages and missing-review isolation",flush=True)
+            browser.close()
+            raise SystemExit(0)
         page.locator("#liveHighlight").check()
         page.locator("#source").fill("\\documentclass{article}\n% 中文测试\n")
         expect(page.locator("#sourceMirror .lx-command").first).to_be_visible()

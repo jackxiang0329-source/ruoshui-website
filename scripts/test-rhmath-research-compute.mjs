@@ -46,6 +46,14 @@ for(const {kind,root,prefix,title} of INTEGRATED_TOOLS){
  assert.ok(script.includes("document.getElementById('"+root+"')"));
  assert.ok(script.includes("root.querySelector('#'+prefix+id)"));
  assert.ok(standalone.includes('data-rhmath-module="'+kind+'"'));
+ const requiredMatch=script.match(/const required=(\[[^\n]+\]);/);
+ assert.ok(requiredMatch,'模块必须声明所需控件');
+ const required=JSON.parse(requiredMatch[1]);
+ for(const id of required){
+  assert.ok(standalone.includes('id="'+id+'"'),'独立控件缺失：'+kind+'/'+id);
+  assert.ok(ids.includes(prefix+id),'内嵌控件缺失：'+kind+'/'+id);
+ }
+
  assert.ok(html.includes('<script src="/research-'+kind+'-core.js" defer></script>'));
  assert.ok(html.includes('<script src="/research-'+kind+'.js" defer></script>'));
 }
