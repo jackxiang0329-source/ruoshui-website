@@ -143,7 +143,7 @@ try:
             toolbox=browser.new_page(accept_downloads=True,viewport={"width":390,"height":844},is_mobile=True,has_touch=True)
             errors=[];toolbox.on("pageerror",lambda error:errors.append(str(error)))
             toolbox.goto(url.replace('/latex.html','/toolbox/index.html'),wait_until="domcontentloaded")
-            expect(toolbox.locator('#count')).to_have_text('75 项本地工具')
+            expect(toolbox.locator('#count')).to_have_text('82 项本地工具')
             toolbox.locator('#query').fill('进制')
             toolbox.get_by_role('button',name='任意进制整数转换',exact=True).click()
             toolbox.locator('#run').click();expect(toolbox.locator('#result')).to_have_text('11111111')
@@ -180,7 +180,35 @@ try:
                     w,h=struct.unpack('>II',result[16:24])
                     assert (w,h)==((2,2) if name=='九宫格切图' else (4,5) if name=='图片尺寸调整' else (2,3) if name=='图片裁剪' else (6,6)),(name,w,h)
             assert not errors,errors
-            print("PASS real browser toolbox calculation, export and nine image operations",flush=True)
+            def image_download(title,values):
+                toolbox.locator('#query').fill(title)
+                toolbox.get_by_role('button',name=title,exact=True).click()
+                toolbox.locator('#fields input[type=file]').set_input_files({'name':'fixture.png','mimeType':'image/png','buffer':png})
+                for i,value in enumerate(values,1):toolbox.locator('#fields input').nth(i).fill(value)
+                toolbox.locator('#run').click()
+                expect(toolbox.locator('#status')).to_contain_text('本机图像处理',timeout=20000)
+                with toolbox.expect_download() as saved:toolbox.locator('#files a').first.click()
+                return pathlib.Path(saved.value.path()).read_bytes()
+            bmp=image_download('图片格式转换',['bmp'])
+            assert bmp[:2]==b'BM' and struct.unpack_from('<ii',bmp,18)==(6,6)
+            assert struct.unpack_from('<I',bmp,2)[0]==len(bmp) and bmp[54:57]==b'\x00\x00\xff'
+            ascii_rows=image_download('图片转字符画',['8']).decode().splitlines()
+            assert ascii_rows==['########']*4,ascii_rows
+            compressed=image_download('图片目标体积压缩',['jpeg','1'])
+            assert compressed.startswith(b'\xff\xd8') and len(compressed)<=1024
+            for title,values,dims in [
+                ('证件照尺寸裁剪（无自动抠图）',['32','40','#FFFFFF'],(32,40)),
+                ('图片亮度对比度饱和度',['0','0','-100'],(6,6)),
+                ('文档图片黑白扫描（阈值）',['128'],(6,6)),
+                ('表情包文字制作',['Hi','8','#FFFFFF'],(6,21)),
+                ('图片文字水印',['Hi','8','#FFFFFF','40'],(6,6))]:
+                raw=image_download(title,values)
+                assert raw.startswith(b'\x89PNG\r\n\x1a\n') and struct.unpack('>II',raw[16:24])==dims,title
+                pixel=toolbox.evaluate("""async raw=>{const i=await createImageBitmap(new Blob([new Uint8Array(raw)],{type:'image/png'}));const c=document.createElement('canvas');c.width=i.width;c.height=i.height;const x=c.getContext('2d');x.drawImage(i,0,0);i.close();return Array.from(x.getImageData(0,0,1,1).data)}""",list(raw))
+                if title=='图片亮度对比度饱和度':assert pixel==[54,54,54,255],pixel
+                if title=='文档图片黑白扫描（阈值）':assert pixel==[0,0,0,255],pixel
+            assert not errors,errors
+            print("PASS real browser toolbox image downloads, BMP pixels, ASCII, target size and seven additional image tools",flush=True)
             toolbox.locator('#query').fill('多张图片转 PDF')
             toolbox.get_by_role('button',name='多张图片转 PDF（按选择顺序）').click()
             toolbox.locator('#fields input[type=file]').set_input_files([{'name':'one.png','mimeType':'image/png','buffer':png},{'name':'two.png','mimeType':'image/png','buffer':png}])

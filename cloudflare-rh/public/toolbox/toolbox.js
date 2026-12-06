@@ -1,7 +1,7 @@
 import {TOOLS,execute} from './toolbox-core.js';
 const image=(id,title,...fields)=>({id,category:'image',title,inputs:[{label:'图片（静态输出，GIF仅首帧）',type:'file',value:''},...fields.map(([label,value])=>({label,value,type:'text'}))]});
 const IMAGE_TOOLS=[
- image('image-format','图片格式转换',['输出 png/jpeg/webp','png']),
+ image('image-format','图片格式转换',['输出 png/jpeg/webp/bmp','png']),
  image('image-compress','图片质量压缩',['输出 jpeg/webp','jpeg'],['质量 0.05–1','0.7']),
  image('image-resize','图片尺寸调整',['宽 px','800'],['高 px','600']),
  image('image-grayscale','图片灰度化'),
@@ -9,7 +9,14 @@ const IMAGE_TOOLS=[
  image('image-rotate','图片旋转',['顺时针角度','90']),
  image('image-flip','图片翻转',['horizontal / vertical','horizontal']),
  image('image-crop','图片裁剪',['左','0'],['上','0'],['宽','100'],['高','100']),
- image('image-grid','九宫格切图')
+ image('image-grid','九宫格切图'),
+ image('image-target','图片目标体积压缩',['输出 jpeg/webp','jpeg'],['目标上限 KiB','100']),
+ image('image-ascii','图片转字符画',['列数 8–200','80']),
+ image('image-id-photo','证件照尺寸裁剪（无自动抠图）',['宽 px','295'],['高 px','413'],['透明区域背景 HEX','#FFFFFF']),
+ image('image-adjust','图片亮度对比度饱和度',['亮度 -100–100','10'],['对比度 -100–100','10'],['饱和度 -100–100','0']),
+ image('image-threshold','文档图片黑白扫描（阈值）',['阈值 0–255','128']),
+ image('image-caption','表情包文字制作',['底部文字','你好 RHMath'],['字号 px','24'],['文字 HEX','#FFFFFF']),
+ image('image-watermark','图片文字水印',['水印文字','RHMath'],['字号 px','24'],['文字 HEX','#FFFFFF'],['不透明度 %','40'])
 ];
 const pdf=(id,title,inputs)=>({id,category:'pdf',title,inputs});
 const pdfInput={label:'PDF 文件（20 MB以内）',type:'pdf-file',value:''},range={label:'页码（空白为全部；如 1,3-5）',type:'text',value:''},password={label:'已知PDF打开密码（可空）',type:'password',value:''};
