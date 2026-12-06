@@ -16,6 +16,9 @@ const pdfInput={label:'PDF 文件（20 MB以内）',type:'pdf-file',value:''},ra
 const PDF_TOOLS=[
  pdf('images-to-pdf','多张图片转 PDF（按选择顺序）',[{label:'PNG/JPEG/WebP 图片，最多20张',type:'image-files',value:''}]),
  pdf('pdf-to-images','PDF 逐页转 PNG',[pdfInput,range,password]),
+ pdf('pdf-long-image','PDF 转长图 PNG',[pdfInput,range,password]),
+ pdf('pdf-html','PDF 转 HTML（图像保版式与提取文本）',[pdfInput,range,password]),
+ pdf('pdf-extract-images','PDF 提取嵌入图像（解码PNG）',[pdfInput,range,password]),
  pdf('pdf-raster','PDF 转纯图 PDF（有损栅格化）',[pdfInput,range,password]),
  pdf('pdf-text','PDF 文本提取（不含 OCR）',[pdfInput,range,password]),
  pdf('pdf-info','PDF 元数据与页数读取',[pdfInput,{...range,label:'页码（此工具忽略）'},password])

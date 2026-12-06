@@ -143,7 +143,7 @@ try:
             toolbox=browser.new_page(accept_downloads=True,viewport={"width":390,"height":844},is_mobile=True,has_touch=True)
             errors=[];toolbox.on("pageerror",lambda error:errors.append(str(error)))
             toolbox.goto(url.replace('/latex.html','/toolbox/index.html'),wait_until="domcontentloaded")
-            expect(toolbox.locator('#count')).to_have_text('71 项本地工具')
+            expect(toolbox.locator('#count')).to_have_text('74 项本地工具')
             toolbox.locator('#query').fill('进制')
             toolbox.get_by_role('button',name='任意进制整数转换',exact=True).click()
             toolbox.locator('#run').click();expect(toolbox.locator('#result')).to_have_text('11111111')
@@ -204,6 +204,21 @@ try:
                 else:assert '第 2 页' in result.decode()
             assert not errors,errors
             print("PASS five actual PDF toolbox operations and two-page roundtrip",flush=True)
+            for title in ('PDF 转长图 PNG','PDF 转 HTML（图像保版式与提取文本）','PDF 提取嵌入图像（解码PNG）'):
+                toolbox.locator('#query').fill(title)
+                toolbox.get_by_role('button',name=title,exact=True).click()
+                toolbox.locator('#fields input[type=file]').set_input_files({'name':'fixture.pdf','mimeType':'application/pdf','buffer':pdf})
+                toolbox.locator('#run').click()
+                expect(toolbox.locator('#status')).to_contain_text('本机PDF处理',timeout=30000)
+                expect(toolbox.locator('#files a')).to_have_count(2 if '提取嵌入' in title else 1)
+                with toolbox.expect_download() as saved:toolbox.locator('#files a').first.click()
+                result=pathlib.Path(saved.value.path()).read_bytes()
+                if 'HTML' in title:assert result.count(b'data:image/png;base64,')==2 and b'Content-Security-Policy' in result
+                else:
+                    assert result.startswith(b'\x89PNG\r\n\x1a\n')
+                    w,h=struct.unpack('>II',result[16:24])
+                    assert (w,h)==((9,18) if '长图' in title else (6,6)),(title,w,h)
+            print("PASS PDF long PNG, offline HTML and decoded embedded images",flush=True)
             # Build a vector/text fixture, not a raster-only PDF. Inspect every edit's actual output.
             vector=bytes(toolbox.evaluate("""async()=>{
                 const {PDFDocument,StandardFonts}=await import('/toolbox/pdf-lib.mjs');
