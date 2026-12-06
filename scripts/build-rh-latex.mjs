@@ -18,7 +18,7 @@ for(const test of ['scripts/test-rhmath-professional-parameters.mjs','scripts/te
 if(checkOnly){console.log('[RHMath] 回归门禁完成（未打包、未请求运行时资源、未部署）。');process.exit(0)}
 const {build}=await stage('加载 esbuild',()=>import('esbuild'));
 const {stageLatex}=await stage('加载 TeX 资源构建模块',()=>import('./stage-latex.mjs'));
-const {verifyLatexDist,RHMATH_STATIC_FILES,RHMATH_BROWSER_MODULES,browserBuildOptions}=await stage('加载静态产物核验模块',()=>import('./verify-rh-latex-dist.mjs'));
+const {verifyLatexDist,RHMATH_STATIC_FILES,RHMATH_BROWSER_MODULES,RHMATH_VENDOR_ASSETS,browserBuildOptions}=await stage('加载静态产物核验模块',()=>import('./verify-rh-latex-dist.mjs'));
 await stage('复制出版工作台静态资源',async()=>{
 await mkdir(destination,{recursive:true});
 for(const {source,output} of RHMATH_STATIC_FILES)await cp(source,destination+'/'+output);
@@ -30,10 +30,8 @@ for(const module of RHMATH_BROWSER_MODULES)await stage('打包'+module.label,()=
 await stage('准备 TeX 运行时资源',()=>stageLatex(destination+'/static/latex'));
 await stage('复制 KaTeX 与 PDF.js 资源',async()=>{
 await mkdir(destination+'/static/latex/katex',{recursive:true});
-for(const name of ['katex.min.css','fonts'])await cp('node_modules/katex/dist/'+name,destination+'/static/latex/katex/'+name,{recursive:true});
-await cp('node_modules/katex/LICENSE',destination+'/static/latex/katex/LICENSE');
 await mkdir(destination+'/static/pdf',{recursive:true});
-for(const [from,to] of [['legacy/build/pdf.mjs','pdf.mjs'],['legacy/build/pdf.worker.min.mjs','pdf.worker.mjs'],...['cmaps','iccs','standard_fonts','wasm','LICENSE'].map(x=>[x,x])])await cp('node_modules/pdfjs-dist/'+from,destination+'/static/pdf/'+to,{recursive:true});
+for(const {source,output,recursive} of RHMATH_VENDOR_ASSETS)await cp(source,destination+'/'+output,{recursive});
 
 });
 console.log('LaTeX static asset verification:',await stage('核验完整静态产物',()=>verifyLatexDist(destination)));
