@@ -29,7 +29,7 @@ def need(ok,msg):
     if not ok:raise ValueError(msg)
 
 def num(v):
-    need(type(v) in (int,float) and math.isfinite(v) and abs(v)<=1e12,'finite bounded numeric input required');return float(v)
+    need(type(v) in (int,float) and abs(v)<=1e12 and math.isfinite(v),'finite bounded numeric input required');return float(v)
 
 def integer(v,a,b):
     need(type(v) is int and a<=v<=b,'integer outside bounds');return v
@@ -67,7 +67,20 @@ def run(op,p):
         a=mat(p['points'],4096,3);q=mat(p['query'],4096,3);v=vec(p['values'],len(a),len(a));k=integer(p['neighbors'],1,min(64,len(a)));power=num(p['power'])
         need(a.shape[1] in (2,3) and q.shape[1]==a.shape[1] and len(np.unique(a,axis=0))==len(a) and .1<=power<=8,'unique matching Cartesian coordinates and bounded power required')
         d,i=cKDTree(a).query(q,k=k,workers=1);d=np.asarray(d).reshape(len(q),k);i=np.asarray(i).reshape(len(q),k)
-        exact=d[:,0]==0;safe=np.where(d==0,1,d);w=(safe[:,0,None]/safe)**power;z=np.sum(w*v[i],axis=1)/w.sum(axis=1);z[exact]=v[i[exact,0]]
+        # Squared KD-tree distances can underflow for tiny coordinate separations.
+        # Resolve exact matches without weights; recompute rare near-zero rows stably.
+        near=np.flatnonzero(d[:,0]<1e-150)
+        exact_points={tuple(point):j for j,point in enumerate(a)} if len(near) else {}
+        z=np.empty(len(q));exact=np.zeros(len(q),dtype=bool)
+        for row in near:
+            match=exact_points.get(tuple(q[row]))
+            if match is not None:
+                exact[row]=True;z[row]=v[match];d[row,0]=0;continue
+            distances=np.hypot.reduce(a-q[row],axis=1)
+            order=np.argsort(distances,kind='stable')[:k];d[row]=distances[order];i[row]=order
+        rest=~exact;dd=d[rest];ii=i[rest]
+        need(np.all(dd[:,0]>0),'unresolved coordinate separation')
+        w=(dd[:,0,None]/dd)**power;z[rest]=np.sum(w*v[ii],axis=1)/w.sum(axis=1)
         need(np.isfinite(z).all(),'nonfinite interpolation');return {'values':z.tolist(),'nearestDistances':d[:,0].tolist(),'scope':'local Euclidean inverse-distance interpolation with exact sample reproduction; no CRS conversion, kriging uncertainty or spatial independence assumption'}
     if op=='scipy_savgol':
         from scipy.signal import savgol_filter
@@ -133,6 +146,10 @@ def run(op,p):
         return {'wavelengths':w.tolist(),'reflectance':r.tolist(),'transmittance':(1-r).tolist(),'scope':'single nonabsorbing isotropic film at normal incidence, real indices and consistent length units; no oblique incidence or multilayer dispersion'}
     if op=='scipy_signal_cross_correlation':
         from scipy.signal import correlate,correlation_lags
-        a=vec(p['a'],3,8192);b=vec(p['b'],len(a),len(a));m=integer(p['maxLag'],0,len(a)-1);a=a-a.mean();b=b-b.mean();norm=float(np.linalg.norm(a)*np.linalg.norm(b));need(norm>0,'nonconstant signals required');c=correlate(a,b,mode='full',method='fft')/norm;lags=correlation_lags(len(a),len(b));keep=abs(lags)<=m;z=np.clip(c[keep],-1,1);l=lags[keep];i=int(np.argmax(z))
+        a=vec(p['a'],3,8192);b=vec(p['b'],len(a),len(a));m=integer(p['maxLag'],0,len(a)-1)
+        # Remove offsets before scaling to preserve small variations on large baselines.
+        a=a-a[0];b=b-b[0]
+        sa=float(np.max(np.abs(a)));sb=float(np.max(np.abs(b)));need(sa>0 and sb>0,'nonconstant signals required')
+        a=a/sa;b=b/sb;a=a-a.mean();b=b-b.mean();norm=float(np.linalg.norm(a)*np.linalg.norm(b));need(norm>0,'nonconstant signals required');c=correlate(a,b,mode='full',method='fft')/norm;lags=correlation_lags(len(a),len(b));keep=abs(lags)<=m;z=np.clip(c[keep],-1,1);l=lags[keep];i=int(np.argmax(z))
         return {'lags':l.tolist(),'correlation':z.tolist(),'peakLag':int(l[i]),'peakCorrelation':float(z[i]),'scope':'globally centered energy-normalized linear cross-correlation, positive lag means a delayed relative to b; no overlap-wise normalization or significance test'}
     raise ValueError('unregistered operation')
