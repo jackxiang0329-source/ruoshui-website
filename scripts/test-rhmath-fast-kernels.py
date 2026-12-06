@@ -45,6 +45,19 @@ class Tests(unittest.TestCase):
             return X,V,E
         a=evolve(reference_force);b=evolve(lambda x:lj_force(x,np.tril_indices(len(x),-1)))
         for x,y in zip(a,b):np.testing.assert_allclose(x,y,rtol=1e-11,atol=1e-11)
+    def test_dense_trajectory(self):
+        rng=np.random.default_rng(34)
+        for d in (2,3):
+            x=np.zeros((32,d));x[:,0]=np.arange(32)%8*1.15;x[:,1]=np.arange(32)//8*1.15
+            x+=rng.uniform(-.02,.02,x.shape);v=rng.uniform(-.01,.01,x.shape);pairs=np.tril_indices(len(x),-1)
+            def evolve(force):
+                X=x.copy();V=v.copy();F,E=force(X)
+                for _ in range(200):
+                    V+=.0005*F;X+=.001*V;F,E=force(X);V+=.0005*F
+                return X,V,E
+            a=evolve(reference_force);b=evolve(lambda x:lj_force(x,pairs))
+            for p,q in zip(a,b):np.testing.assert_allclose(p,q,rtol=1e-11,atol=1e-11)
+            np.testing.assert_allclose(b[1].sum(0),v.sum(0),atol=1e-11)
     def test_survival(self):
         rng=np.random.default_rng(17);z=1.959963984540054
         for t,e in [(np.array([1,2,3,4]),np.array([1,0,1,1])),(np.array([0,0,1,1,1]),np.array([0,1,1,0,1])),(np.arange(4),np.zeros(4)),(np.arange(4),np.ones(4)),(rng.integers(0,500,4096),rng.integers(0,2,4096))]:
