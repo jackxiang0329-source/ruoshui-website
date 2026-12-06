@@ -146,7 +146,7 @@ try:
             toolbox=browser.new_page(accept_downloads=True,viewport={"width":390,"height":844},is_mobile=True,has_touch=True)
             errors=[];toolbox.on("pageerror",lambda error:errors.append(str(error)))
             toolbox.goto(url.replace('/latex.html','/toolbox/index.html'),wait_until="domcontentloaded")
-            expect(toolbox.locator('#count')).to_have_text('144 项本地工具 + 15 项私有服务工具')
+            expect(toolbox.locator('#count')).to_have_text('153 项本地工具 + 15 项私有服务工具')
             toolbox.locator('#category').select_option('private')
             expect(toolbox.locator('#count')).to_have_text('0 项本地工具 + 15 项私有服务工具')
             toolbox.get_by_role('button',name='图片文字识别（PaddleOCR 私有服务）',exact=True).click()
@@ -241,7 +241,16 @@ try:
                 ('运单字段提取','Tracking number: ABC123456','tracking','ABC123456'),
                 ('名片字段提取','Email: test@example.invalid','email','test@example.invalid'),
                 ('营业执照字段提取','企业名称: 示例公司','organization','示例公司'),
-                ('集装箱编号提取','Container no: ABCU1234567','container','ABCU1234567')]:
+                ('集装箱编号提取','Container no: ABCU1234567','container','ABCU1234567'),
+                ('身份证字段提取（号码隐藏）','身份证号: 000000000000001234','documentNumber','****1234'),
+                ('银行卡字段提取（号码隐藏）','卡号: 0000000000005678','cardNumber','****5678'),
+                ('护照字段提取（号码隐藏）','Passport number: SAMPLE1234','documentNumber','****1234'),
+                ('港澳台证件字段提取（号码隐藏）','证件号码: SAMPLE5678','documentNumber','****5678'),
+                ('车辆证件字段提取（号牌隐藏）','车牌号: 示例A12345','plate','****45'),
+                ('银行回单字段提取','交易金额: 123.45','amount','123.45'),
+                ('完税证明字段提取','实缴税额: 20.00','amount','20.00'),
+                ('医疗票据金额提取','个人支付: 10.50','selfPaid','10.50'),
+                ('网约车行程单字段提取','行程日期: 2024-02-29','date','2024-02-29')]:
                 toolbox.locator('#query').fill(title)
                 toolbox.get_by_role('button',name=title+'（本机 OCR / 文本，须核对）',exact=True).click()
                 toolbox.locator('#fields textarea').fill(source)
@@ -249,6 +258,7 @@ try:
                 expect(toolbox.locator('#status')).to_contain_text('本机字段候选')
                 report=json.loads(toolbox.locator('#result').inner_text())
                 assert report['reviewRequired'] is True
+                assert '000000000000001234' not in json.dumps(report) and '0000000000005678' not in json.dumps(report)
                 assert any(f['field']==field and f['value']==expected and f['status']=='candidate' for f in report['fields']),report
             # Real OCR path on a synthetic, non-personal label.
             document_fixture=bytes(toolbox.evaluate("""async()=>{const c=document.createElement('canvas');c.width=1200;c.height=200;const x=c.getContext('2d');x.fillStyle='white';x.fillRect(0,0,1200,200);x.fillStyle='black';x.font='bold 64px sans-serif';x.fillText('Invoice no: 12345678',30,120);const b=await new Promise(r=>c.toBlob(r,'image/png'));return Array.from(new Uint8Array(await b.arrayBuffer()))}"""))
@@ -261,7 +271,7 @@ try:
             assert '本机字段候选' in toolbox.locator('#status').inner_text(),toolbox.locator('#status').inner_text()
             report=json.loads(toolbox.locator('#result').inner_text())
             assert report['fields'][0]['value']=='12345678',report
-            print('PASS five document text templates and real synthetic invoice OCR candidate',flush=True)
+            print('PASS fourteen document text templates and real synthetic invoice OCR candidate',flush=True)
             toolbox.locator('#query').fill('YAML 转 JSON')
             toolbox.get_by_role('button',name='YAML 转 JSON（安全子集）',exact=True).click()
             toolbox.locator('#fields textarea').fill('name: RHMath\nitems:\n  - 1\n  - 2')

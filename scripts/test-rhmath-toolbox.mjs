@@ -195,3 +195,25 @@ const comicOut=comicPixels(comicFixture,3,1,4,50);
 assert.equal(comicOut[0],85);assert.equal(comicOut[4],22);assert.equal(comicOut[8],55);
 assert.throws(()=>comicPixels(comicFixture,3,1,1,50));
 console.log('Explicit mask, classical sharpening and comic filter pixel reference tests passed.');
+
+const syntheticId='000000000000001234',syntheticCard='0000000000005678';
+for(const [template,source,key,expected] of [
+ ['identity-fields','身份证号: '+syntheticId,'documentNumber','****1234'],
+ ['bank-card-fields','卡号: '+syntheticCard+'\n安全码: 999','cardNumber','****5678'],
+ ['passport-fields','Passport number: SAMPLE1234','documentNumber','****1234'],
+ ['regional-permit-fields','证件号码: SAMPLE5678','documentNumber','****5678'],
+ ['vehicle-document-fields','车牌号: 示例A12345','plate','****45'],
+ ['bank-receipt-fields','交易金额: 123.45','amount','123.45'],
+ ['tax-receipt-fields','实缴税额: 20.00','amount','20.00'],
+ ['medical-receipt-fields','个人支付: 10.50','selfPaid','10.50'],
+ ['ride-receipt-fields','行程日期: 2024-02-29','date','2024-02-29']]){
+ const report=extractDocumentFields(template,source),f=report.fields.find(x=>x.field===key);
+ assert.equal(f.value,expected);assert.equal(f.status,'candidate');assert.equal(report.reviewRequired,true);
+ assert.ok(!JSON.stringify(report).includes(syntheticId));assert.ok(!JSON.stringify(report).includes(syntheticCard));
+}
+const conflictId=extractDocumentFields('identity-fields','身份证号: 000000000000001234\n身份证号: 111111111111111234');
+assert.equal(conflictId.fields[0].status,'conflict');assert.equal(conflictId.fields[0].value,null);
+assert.ok(conflictId.fields[0].candidates.every(x=>x.value==='****1234'));
+assert.equal(extractDocumentFields('bank-card-fields','卡号: 无效内容').fields[1].value,'（已隐藏）');
+assert.ok(!JSON.stringify(extractDocumentFields('medical-receipt-fields','诊断: 示例诊断\n费用合计: 12')).includes('示例诊断'));
+console.log('Nine additional document templates and identifier redaction regression passed.');
