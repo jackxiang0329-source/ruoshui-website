@@ -34,3 +34,7 @@
 `cloudflare-rh/public/toolbox/`：index.html、toolbox.js、toolbox-core.js、toolbox-image.js。图片引擎动态导入，普通工具不加载 Canvas 模块；其他 RHMath 工作台不加载工具箱。使用受限 CSP，无网络请求，文本通过 textContent 输出，不执行用户代码。结果仅在用户点击后本地下载。未来新增领域按同一目录和 kebab-case 命名，计算逻辑独立，避免增加主工作台负担。
 
 `scripts/test-rhmath-toolbox.mjs`：所有30项默认参数真实执行，数值和编码参考值、随机输出格式与拒绝路径。 `scripts/test-rh-latex-browser.py --modules-only`：真实移动端工具选择、文本结果下载、九项图像实际处理、文件签名和尺寸检查。静态发布校验涵盖四个工具箱文件及目录，原回归仍保留。现有 XeLaTeX 和 Cloudflare 部署故障不在本次修改范围。
+
+## 第二批候选（PDF）
+
+首批39项实际专项验收通过并合并 main（dd84a0b）。新增5项：多图转PDF、PDF逐页PNG、转纯图PDF、PDF文本提取、PDF元数据读取。PDF.js 按需加载，图片到PDF为JPEG栅格嵌入，自有PDF写入器，保留页顺序；原PDF转纯图有损且不保留文本、链接、签名、表单或矢量对象。非完整PDF编辑或Office转换。PDF输入20 MB，输出80 MB，页数最多40，总渲染像素4000万，禁止跨站连接，PDF.js仅访问本站资源。使用原有固定PDF.js发布资源，不新增外部CDN。真实浏览器以两页生成文件回读并验证下载。候选尚未验收，不计为完整复现。

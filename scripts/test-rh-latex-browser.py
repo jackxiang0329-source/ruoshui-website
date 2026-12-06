@@ -13,7 +13,7 @@ class Handler(SimpleHTTPRequestHandler):
         if self.path.split("?")[0] == "/latex.html":
             self.send_header("Content-Security-Policy", "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; worker-src 'self' blob:; connect-src 'self' https://packages.siglum.org; frame-src 'self' blob:; font-src 'self' data: blob:; img-src 'self' data: blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'")
         if self.path.split("?")[0].startswith("/toolbox/"):
-            self.send_header("Content-Security-Policy","default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src blob:; connect-src 'none'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'")
+            self.send_header("Content-Security-Policy","default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src blob: data:; worker-src 'self'; connect-src 'self'; font-src 'self' blob: data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'")
         super().end_headers()
 server=ThreadingHTTPServer(("127.0.0.1",0),partial(Handler,directory=str(ROOT)))
 threading.Thread(target=server.serve_forever,daemon=True).start()
@@ -143,7 +143,7 @@ try:
             toolbox=browser.new_page(accept_downloads=True,viewport={"width":390,"height":844},is_mobile=True,has_touch=True)
             errors=[];toolbox.on("pageerror",lambda error:errors.append(str(error)))
             toolbox.goto(url.replace('/latex.html','/toolbox/index.html'),wait_until="domcontentloaded")
-            expect(toolbox.locator('#count')).to_have_text('39 项本地工具')
+            expect(toolbox.locator('#count')).to_have_text('44 项本地工具')
             toolbox.locator('#query').fill('进制')
             toolbox.get_by_role('button',name='任意进制整数转换',exact=True).click()
             toolbox.locator('#run').click();expect(toolbox.locator('#result')).to_have_text('11111111')
@@ -181,6 +181,29 @@ try:
                     assert (w,h)==((2,2) if name=='九宫格切图' else (4,5) if name=='图片尺寸调整' else (2,3) if name=='图片裁剪' else (6,6)),(name,w,h)
             assert not errors,errors
             print("PASS real browser toolbox calculation, export and nine image operations",flush=True)
+            toolbox.locator('#query').fill('多张图片转 PDF')
+            toolbox.get_by_role('button',name='多张图片转 PDF（按选择顺序）').click()
+            toolbox.locator('#fields input[type=file]').set_input_files([{'name':'one.png','mimeType':'image/png','buffer':png},{'name':'two.png','mimeType':'image/png','buffer':png}])
+            toolbox.locator('#run').click();expect(toolbox.locator('#status')).to_contain_text('本机PDF处理',timeout=20000)
+            with toolbox.expect_download() as saved:
+                toolbox.locator('#files a').click()
+            pdf=pathlib.Path(saved.value.path()).read_bytes()
+            assert pdf.startswith(b'%PDF-1.4') and pdf.rstrip().endswith(b'%%EOF')
+            for query,title in [('PDF 逐页转 PNG','PDF 逐页转 PNG'),('PDF 转纯图 PDF','PDF 转纯图 PDF（有损栅格化）'),('PDF 文本提取','PDF 文本提取（不含 OCR）'),('PDF 元数据','PDF 元数据与页数读取')]:
+                toolbox.locator('#query').fill(query);toolbox.get_by_role('button',name=title,exact=True).click()
+                toolbox.locator('#fields input[type=file]').set_input_files({'name':'fixture.pdf','mimeType':'application/pdf','buffer':pdf})
+                toolbox.locator('#run').click()
+                expect(toolbox.locator('#status')).to_contain_text('本机PDF处理',timeout=30000)
+                expect(toolbox.locator('#files a')).to_have_count(2 if title=='PDF 逐页转 PNG' else 1)
+                with toolbox.expect_download() as saved:
+                    toolbox.locator('#files a').first.click()
+                result=pathlib.Path(saved.value.path()).read_bytes()
+                if title=='PDF 逐页转 PNG':assert result.startswith(b'\x89PNG\r\n\x1a\n')
+                elif title.startswith('PDF 转纯图'):assert result.startswith(b'%PDF-1.4')
+                elif title.startswith('PDF 元数据'):assert json.loads(result)['pages']==2
+                else:assert '第 2 页' in result.decode()
+            assert not errors,errors
+            print("PASS five actual PDF toolbox operations and two-page roundtrip",flush=True)
             toolbox.close()
             browser.close()
             raise SystemExit(0)
