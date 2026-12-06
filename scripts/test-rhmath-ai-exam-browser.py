@@ -81,6 +81,12 @@ try:
         page.locator('#link').fill(SOURCE);page.locator('#fetch-link').check()
         expect(page.locator('#link-kind')).to_contain_text('字幕文件')
         page.locator('#groups .kind').select_option('single');page.locator('#groups .count').fill('1')
+        page.locator('#groups .topic').fill('分数')
+        page.locator('#groups .row-low').fill('4');page.locator('#groups .row-high').fill('4')
+        name,template=downloaded(page,'#blueprint-export');assert name=='exam-blueprint.json' and b'fixture-secret' not in template
+        page.locator('#groups .topic').fill('错误考点')
+        page.locator('#blueprint-import').set_input_files({'name':'template.json','mimeType':'application/json','buffer':template})
+        expect(page.locator('#groups .topic')).to_have_value('分数')
         page.locator('#review').check();page.locator('#review-separate').check()
         page.locator('#r-endpoint').fill(REVIEW);page.locator('#r-model').fill('fixture-review');page.locator('#r-key').fill('fixture-review-secret')
         page.locator('#pair').check();page.locator('#consent').check();page.locator('#generate').click()
@@ -89,6 +95,10 @@ try:
         assert counter['drafts']==2 and len([x for x in calls if x[0]==REVIEW])==1
         expect(page.locator('#paper')).to_contain_text('A题');page.locator('#edition').select_option('B');expect(page.locator('#paper')).to_contain_text('B题')
         page.locator('#edition').select_option('A')
+        expect(page.locator('#report')).to_contain_text('逐行结构匹配')
+        name,raw=downloaded(page,'#answer-sheet');assert name=='answer-sheet.docx'
+        with zipfile.ZipFile(BytesIO(raw)) as z:
+            xml=z.read('word/document.xml').decode();assert '□ A' in xml and '参考解析' not in xml and 'A题' not in xml
         name,raw=downloaded(page,'#exam-word')
         assert name=='A-exam.docx'
         with zipfile.ZipFile(BytesIO(raw)) as z:

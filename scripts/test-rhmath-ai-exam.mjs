@@ -50,3 +50,21 @@ const practicePaper=validate(JSON.stringify({...raw,questions:[{...q,kind:'singl
 const score=gradePractice(practicePaper,{1:'B',2:'CA',3:'false',4:'推导'},100);assert.equal(score.earned,20);assert.equal(score.objectiveMax,30);assert.equal(score.pendingMax,10);assert.equal(score.wrong.length,1);assert.equal(score.manual.length,1);assert.equal(score.focus[0].lost,10);
 assert.throws(()=>gradePractice(practicePaper,{5:'无效'},0));
 console.log('A/B不重复、Word结构和客观题评分回归通过');
+
+import {blueprintTemplate,readBlueprint,plannedRows,blueprintAudit,answerSheetSpec} from '../cloudflare-rh/src/ai-exam-blueprint.js';
+const rowConfig={...c,groups:[{...c.groups[0],topic:'力学',low:4,high:4}]};
+const strictPaper=validate(JSON.stringify(raw),rowConfig,s);assert.equal(strictPaper.config.groups[0].topic,'力学');
+for(const patch of [{topic:'热学'},{difficulty:5}])assert.throws(()=>validate(JSON.stringify({...raw,questions:[{...q,...patch},raw.questions[1]]}),rowConfig,s));
+assert.throws(()=>config({...rowConfig,groups:[{...rowConfig.groups[0],low:2}]}));
+const rowGroups=[{...rowConfig.groups[0],bankCount:1}];
+const formTemplate=blueprintTemplate(rowConfig,rowGroups,{track:'physics',subject:'physics',topics:['力学']});assert.deepEqual(readBlueprint(JSON.stringify(formTemplate)),formTemplate);
+assert.throws(()=>readBlueprint(JSON.stringify({...formTemplate,key:'secret'})));
+assert.throws(()=>readBlueprint(JSON.stringify({...formTemplate,exam:{...formTemplate.exam,groups:[{...rowGroups[0],bankCount:3}]}})));
+assert.equal(plannedRows(rowConfig,rowGroups)[0].points,20);
+const exactPlan=hybridPlan(rowConfig,rowGroups,'physics','physics','strict');
+assert.equal(exactPlan.ai.groups[0].topic,'力学');assert.equal(exactPlan.bankRows[0].high,4);
+assert.throws(()=>verifyBankResponse({...cert,paper:{...cert.paper,questions:[{...cert.paper.questions[0],topic:'热学'}]}},exactPlan));
+const actual=blueprintAudit(strictPaper);assert.equal(actual.pass,true);assert.equal(actual.topics[0].cells[3].points,20);
+assert.equal(blueprintAudit({...strictPaper,questions:[{...strictPaper.questions[0],topic:'热学'},strictPaper.questions[1]]}).pass,false);
+const sheet=answerSheetSpec(practicePaper);assert.ok(sheet.blocks.some(x=>x.text?.includes('□ A')));assert.ok(sheet.blocks.some(x=>x.text?.includes('□ 正确')));assert.ok(!JSON.stringify(sheet).includes('参考解析'));assert.ok(!JSON.stringify(sheet).includes(practicePaper.questions[0].stem));
+console.log('商业化细目表、模板往返、正式题约束、知识矩阵及独立答题卡回归通过');

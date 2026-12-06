@@ -4,12 +4,12 @@ const kinds={single:'choice',blank:'blank',solution:'solution'};
 export function hybridPlan(c,groups,track,subject,seed,topics=[]){
  const full=config(c);
  if(groups.length!==full.groups.length)throw Error('题型组数量不匹配');
- const bank=[],ai=[],slots=[];
+ const bank=[],bankRows=[],ai=[],slots=[];
  for(const [i,g] of groups.entries()){
   const expected=full.groups[i],n=g.bankCount;
   if(g.kind!==expected.kind||g.points!==expected.points||g.count!==expected.count||!Number.isSafeInteger(n)||n<0||n>g.count)throw Error('正式题量不合法');
-  if(n){if(!Object.hasOwn(kinds,g.kind)||g.points>40)throw Error('正式题库仅支持单选、填空、解答且单题≤40分');bank.push({kind:kinds[g.kind],subject,count:n,points:g.points})}
-  if(g.count>n)ai.push({kind:g.kind,count:g.count-n,points:g.points});
+  if(n){if(!Object.hasOwn(kinds,g.kind)||g.points>40)throw Error('正式题库仅支持单选、填空、解答且单题≤40分');bank.push({kind:kinds[g.kind],subject,count:n,points:g.points});bankRows.push({...expected,count:n})}
+  if(g.count>n)ai.push({...expected,count:g.count-n});
   slots.push(...Array(n).fill('bank'),...Array(g.count-n).fill('ai'));
  }
  if(!bank.length)return null;
@@ -17,7 +17,7 @@ export function hybridPlan(c,groups,track,subject,seed,topics=[]){
  if(!Object.hasOwn(TRACK_SUBJECTS,track)||!TRACK_SUBJECTS[track].includes(subject))throw Error('正式题库学科与考试类别不匹配');
  if(!/^[A-Za-z0-9_-]{1,60}$/.test(seed)||bank.reduce((n,g)=>n+g.count*g.points,0)>300)throw Error('正式卷配置超限');
  if(!Array.isArray(topics)||topics.length>20||topics.some(x=>typeof x!=='string'||!x.trim()||x.length>100))throw Error('正式考点筛选无效');
- return {full,ai:config({...full,groups:ai}),bank:{track,seed,duration:Math.max(10,full.duration),difficultyMin:full.low,difficultyMax:full.high,groups:bank,topics,knowledgeCodes:[]},slots};
+ return {full,ai:config({...full,groups:ai}),bank:{track,seed,duration:Math.max(10,full.duration),difficultyMin:full.low,difficultyMax:full.high,groups:bank,topics,knowledgeCodes:[]},bankRows,slots};
 }
 export function verifyBankResponse(data,plan){
  const p=data?.paper,groups=plan.bank.groups,slots=groups.flatMap(g=>Array.from({length:g.count},()=>g));
@@ -30,7 +30,7 @@ export function verifyBankResponse(data,plan){
   seen.add(q.id);certSeen.add(m.certification_id);
   return {kind:q.kind==='choice'?'single':q.kind,points:q.points,difficulty:q.difficulty,topic:q.topic||q.chapter,stem:q.stem,options:q.options,answer:q.answer,explanation:q.explanation,rubric:q.rubric,sources:[],provenance:{origin:'certified_bank',questionId:q.id,certificationId:m.certification_id,contentSha256:m.content_sha256,source:q.source||''}};
  });
- const bankConfig={...plan.full,mode:'original',groups:groups.map(g=>({kind:g.kind==='choice'?'single':g.kind,count:g.count,points:g.points}))};
+ const bankConfig={...plan.full,mode:'original',groups:plan.bankRows};
  const checked=validate(JSON.stringify({title:'正式题库子卷',summary:{overview:'正式题库',keyPoints:['已返回认证记录'],limitations:[]},questions:items}),bankConfig,[]);
  return {digest:p.practice_digest,config:plan.bank,questions:checked.questions.map((q,i)=>({...q,provenance:items[i].provenance}))};
 }
