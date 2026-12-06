@@ -2,6 +2,10 @@ import assert from 'node:assert/strict';
 import {TOOLS,execute} from '../cloudflare-rh/public/toolbox/toolbox-core.js';
 assert.equal(new Set(TOOLS.map(t=>t.id)).size,TOOLS.length);
 const tests=[
+ ['calculator',['sqrt(9)+2^3'],'11'],['calculator',['-2^2'],'-4'],['calculator',['2^3^2'],'512'],
+ ['md5',[''],'d41d8cd98f00b204e9800998ecf8427e'],['md5',['abc'],'900150983cd24fb0d6963f7d28e17f72'],['md5',['message digest'],'f96b697d7cb7938d525a2f31aaf161d0'],
+ ['aes-decrypt',['{"v":1,"salt":"AAECAwQFBgcICQoLDA0ODw==","iv":"AAECAwQFBgcICQoL","ciphertext":"uvB0Ls9SKRRsApyMRRmmhLCnb3uAi7Qqn4+9Fv6p"}','example-passphrase'],'RHMath fixture'],
+ ['dedupe-advanced',['a\n\nb\n\na','paragraph'],'a\n\nb'],['hello-world',['python'],'print("Hello, World!")'],
  ['rmb-uppercase',['10001.05'],'壹万零壹元零伍分'],['rmb-uppercase',['0'],'零元整'],['rmb-uppercase',['100000001'],'壹亿零壹元整'],['weekday',['2024-02-29'],'星期四'],
  ['temperature',['32','F','C'],'0'],['length',['1','mi','m'],'1609.344'],['bytes',['1','GiB','MiB'],'1024'],
  ['radix',['FF','16','2'],'11111111'],['timestamp',['0','s'],'1970-01-01T00:00:00.000Z'],
@@ -20,6 +24,19 @@ assert.equal(JSON.parse(await execute('partition-plan',['500','100,200'])).remai
 await assert.rejects(execute('partition-plan',['100','90,20']));
 assert.deepEqual(JSON.parse(await execute('json-diff',['{"a":1}','{"a":2}'])),[{op:'replace',path:'/a',value:2}]);
 for(const [id,args] of [['radix',['2','2','10']],['temperature',['-1','K','C']],['date-diff',['2024-02-30','2024-03-01']],['json-format',['{']],['password',['1']]])await assert.rejects(execute(id,args));
+assert.deepEqual(JSON.parse(await execute('text-diff',['a\nb','a\nc\nb'])).map(x=>x.type),['equal','insert','equal']);
+assert.equal(JSON.parse(await execute('color-inverse',['120','100','50','hsl'])).hex,'#00FF00');
+assert.equal(JSON.parse(await execute('ua',['Mozilla/5.0 (Windows NT 10.0) Chrome/130.0.0.0 Edg/130.0.0.0'])).browser,'Edge');
+assert.deepEqual(JSON.parse(await execute('blood-type',['AB','O'])).possible,['A','B']);
+assert.ok(JSON.parse(await execute('password-check',['123456'])).issues.length);
+const cipher=await execute('aes-encrypt',['中文😀','long-passphrase-123']);
+assert.equal(await execute('aes-decrypt',[cipher,'long-passphrase-123']),'中文😀');
+await assert.rejects(execute('aes-decrypt',[cipher,'incorrect-passphrase']));
+await assert.rejects(execute('calculator',['1/0']));
+await assert.rejects(execute('calculator',['constructor(1)']));
+await assert.rejects(execute('calculator',['2+']));
+const pw=await execute('password-config',['32','upper,lower,digits,symbols']);
+assert.equal(pw.length,32);for(const pattern of [/[A-Z]/,/[a-z]/,/[0-9]/,/[^A-Za-z0-9]/])assert.match(pw,pattern);
 for(const t of TOOLS)assert.ok((await execute(t.id,t.inputs.map(f=>f.value))).length,t.id);
 assert.match(await execute('password',['32']),/^[A-Za-z0-9!@#$%^&*_\-=+]{32}$/);
 assert.match(await execute('uuid',['1']),/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);
