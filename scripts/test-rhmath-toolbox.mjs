@@ -89,7 +89,19 @@ assert.match(await execute('face-text',['你好','happy']),/你好/);
 console.log('Life utility calculation, name uniqueness and text diff checks passed.');
 
 import {fileKind,apkDirectory} from '../cloudflare-rh/public/toolbox/toolbox-file-audit.js';
-import {zipSync} from 'fflate';
+// Independent stored ZIP fixture, with CRC32, no npm dependency in toolbox-core CI.
+function zipSync(entries){
+ const chunks=[],central=[];let offset=0;
+ const crc32=b=>{let c=0xffffffff;for(const v of b){c^=v;for(let i=0;i<8;i++)c=(c>>>1)^((c&1)?0xedb88320:0)}return (c^0xffffffff)>>>0};
+ for(const [name,data] of Object.entries(entries)){
+  const n=new TextEncoder().encode(name),crc=crc32(data),local=new Uint8Array(30+n.length+data.length),l=new DataView(local.buffer);
+  l.setUint32(0,0x04034b50,true);l.setUint16(4,20,true);l.setUint16(6,0x800,true);l.setUint32(14,crc,true);l.setUint32(18,data.length,true);l.setUint32(22,data.length,true);l.setUint16(26,n.length,true);local.set(n,30);local.set(data,30+n.length);
+  const cd=new Uint8Array(46+n.length),d=new DataView(cd.buffer);d.setUint32(0,0x02014b50,true);d.setUint16(4,20,true);d.setUint16(6,20,true);d.setUint16(8,0x800,true);d.setUint32(16,crc,true);d.setUint32(20,data.length,true);d.setUint32(24,data.length,true);d.setUint16(28,n.length,true);d.setUint32(42,offset,true);cd.set(n,46);
+  chunks.push(local);central.push(cd);offset+=local.length;
+ }
+ const size=central.reduce((n,b)=>n+b.length,0),end=new Uint8Array(22),e=new DataView(end.buffer);e.setUint32(0,0x06054b50,true);e.setUint16(8,central.length,true);e.setUint16(10,central.length,true);e.setUint32(12,size,true);e.setUint32(16,offset,true);
+ const result=new Uint8Array(offset+size+22);let p=0;for(const b of [...chunks,...central,end]){result.set(b,p);p+=b.length}return result;
+}
 assert.equal(fileKind(new TextEncoder().encode('%PDF-1.7')),'PDF');
 assert.equal(fileKind(Uint8Array.of(137,80,78,71,13,10,26,10)),'PNG');
 assert.equal(fileKind(new Uint8Array(10)),'unknown');
@@ -99,3 +111,8 @@ assert.throws(()=>apkDirectory(zipSync({'not-apk.txt':Uint8Array.of(1)})));
 assert.throws(()=>apkDirectory(zipSync({'AndroidManifest.xml':Uint8Array.of(1),'../bad':Uint8Array.of(1)})));
 assert.throws(()=>apkDirectory(apkFixture.slice(0,-1)));
 console.log('File header and APK directory structural regression passed.');
+
+import {gridBounds} from '../cloudflare-rh/public/toolbox/toolbox-local-ocr.js';
+assert.deepEqual(gridBounds('0,20,60,100'),[0,20,60,100]);
+for(const x of ['0,50,99','0,50,50,100','0,1,100','0,,100','0,1e2','5,100','0,101,100'])assert.throws(()=>gridBounds(x));
+console.log('Manual OCR grid boundary tests passed.');

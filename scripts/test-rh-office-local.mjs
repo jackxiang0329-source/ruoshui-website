@@ -122,3 +122,11 @@ assert.throws(()=>pdfOfficeSpec('pptx',[{page:1,lines:['甲'.repeat(6000)]}]),/3
 assert.throws(()=>pdfOfficeSpec('xlsx',[{page:1,lines:Array(201).fill('text')}]),/199/);
 assert.equal(pdfOfficeSpec('docx',[{page:1,lines:['😀'.repeat(1000)]}]).blocks.slice(1).map(x=>x.text).join(''),'😀'.repeat(1000));
 console.log('PDF text to native Office package regression passed');
+
+import {ocrTableWorkbook} from '../cloudflare-rh/src/toolbox-office.js';
+const tableWorkbook=ocrTableWorkbook([['00123','=SUM(1,2)'],['中文 & <值>','']]);
+const tableXml=strFromU8(unzipSync(new Uint8Array(await tableWorkbook.blob.arrayBuffer()))['xl/worksheets/sheet1.xml']);
+assert.match(tableXml,/00123/);assert.match(tableXml,/=SUM\(1,2\)/);assert.match(tableXml,/中文 &amp; &lt;值&gt;/);assert.doesNotMatch(tableXml,/<f(?:\s|>)/);
+assert.throws(()=>ocrTableWorkbook([['a'],['b','c']]));
+assert.throws(()=>ocrTableWorkbook([['x'.repeat(481)]]));
+console.log('OCR table native XLSX text-only roundtrip passed.');

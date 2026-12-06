@@ -128,3 +128,11 @@ export async function officeToPdf(kind,file,jpegPdf){
  c.width=c.height=1;
  return [{blob:jpegPdf(pages),name:'rhmath-'+kind+'-text-report.pdf'}];
 }
+
+// User-specified grid OCR; always inline text, never formulas or automatic numeric conversion.
+export function ocrTableWorkbook(cells){
+ if(!Array.isArray(cells)||cells.length<1||cells.length>12||!Array.isArray(cells[0])||cells[0].length<1||cells[0].length>10||cells.length*cells[0].length>36||cells.some(row=>!Array.isArray(row)||row.length!==cells[0].length||row.some(s=>typeof s!=='string'||s.length>480||/[\u0000-\u001f\ufffe\uffff]/u.test(s))))fail('OCR表格结构无效');
+ const headings=Array.from({length:cells[0].length},(_,i)=>'列 '+(i+1));
+ const result=generateLocalOffice('xlsx',{sheets:[{name:'OCR待核对',rows:[headings,...cells]}]});
+ return {blob:new Blob([result.bytes],{type:mime.xlsx}),name:'rhmath-ocr-table.xlsx'};
+}

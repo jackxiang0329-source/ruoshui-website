@@ -203,7 +203,7 @@
 | 文档瘦身 | 部分（候选） | docx/xlsx/pptx-compress：ZIP无损重压缩，逐部件字节核验，仅实际缩小才返回 |
 | PPT转PDF | 部分（候选） | pptx-pdf 本地重排；pptx-render-pdf 私有 LibreOffice 原生渲染，限制嵌入对象 |
 | Excel格式转换 | 部分（候选） | xlsx-odf：Excel转ODS，公式/版式须核对 |
-| 图片转Excel | 缺失 | 待独立实现及端到端验收 |
+| 图片转Excel | 部分（候选） | local-ocr-table：手动指定行列边界逐格OCR，原生XLSX纯文本，不自动识别复杂表格或合并单元格 |
 | 文档扫描 | 部分（候选） | image-threshold 本地黑白化；ocr-pdf-paddle/ocr-pdf-mineru 私有扫描PDF转录，未实现透视校正 |
 
 ## 开发

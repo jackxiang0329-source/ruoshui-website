@@ -146,7 +146,7 @@ try:
             toolbox=browser.new_page(accept_downloads=True,viewport={"width":390,"height":844},is_mobile=True,has_touch=True)
             errors=[];toolbox.on("pageerror",lambda error:errors.append(str(error)))
             toolbox.goto(url.replace('/latex.html','/toolbox/index.html'),wait_until="domcontentloaded")
-            expect(toolbox.locator('#count')).to_have_text('121 项本地工具 + 15 项私有服务工具')
+            expect(toolbox.locator('#count')).to_have_text('122 项本地工具 + 15 项私有服务工具')
             toolbox.locator('#category').select_option('private')
             expect(toolbox.locator('#count')).to_have_text('0 项本地工具 + 15 项私有服务工具')
             toolbox.get_by_role('button',name='图片文字识别（PaddleOCR 私有服务）',exact=True).click()
@@ -221,6 +221,21 @@ try:
             assert '12345' in toolbox.locator('#result').inner_text(),toolbox.locator('#result').inner_text()
             assert all(m=='GET' and u.startswith('http://127.0.0.1:') for m,u in ocr_network),ocr_network
             print('PASS real local Tesseract WASM OCR and no remote upload',flush=True)
+            table_fixture=bytes(toolbox.evaluate("""async()=>{const c=document.createElement('canvas');c.width=800;c.height=320;const x=c.getContext('2d');x.fillStyle='white';x.fillRect(0,0,800,320);x.fillStyle='black';x.font='bold 70px sans-serif';x.fillText('123',70,110);x.fillText('456',470,110);x.fillText('789',70,270);x.fillText('246',470,270);const b=await new Promise(r=>c.toBlob(r,'image/png'));return Array.from(new Uint8Array(await b.arrayBuffer()))}"""))
+            toolbox.locator('#query').fill('图片转 Excel')
+            toolbox.get_by_role('button',name='图片转 Excel（手动网格 OCR，须核对）',exact=True).click()
+            toolbox.locator('#fields input[type=file]').set_input_files({'name':'table.png','mimeType':'image/png','buffer':table_fixture})
+            toolbox.locator('#fields input').nth(1).fill('eng')
+            toolbox.locator('#run').click()
+            expect(toolbox.locator('#run')).to_be_enabled(timeout=185000)
+            assert '本机表格 OCR' in toolbox.locator('#status').inner_text(),toolbox.locator('#status').inner_text()
+            rows=json.loads(toolbox.locator('#result').inner_text())['rows']
+            assert rows==[['123','456'],['789','246']],rows
+            with toolbox.expect_download() as saved:toolbox.locator('#files a').click()
+            with zipfile.ZipFile(saved.value.path()) as z:
+                xml=z.read('xl/worksheets/sheet1.xml').decode()
+                assert all(s in xml for s in ['123','456','789','246']) and '<f>' not in xml
+            print('PASS real grid OCR to native XLSX with four verified cell positions',flush=True)
             toolbox.locator('#query').fill('文件头与SHA-256')
             toolbox.get_by_role('button',name='文件头与SHA-256检查（非杀毒）',exact=True).click()
             toolbox.locator('#fields input[type=file]').set_input_files({'name':'abc.txt','mimeType':'text/plain','buffer':b'abc'})
