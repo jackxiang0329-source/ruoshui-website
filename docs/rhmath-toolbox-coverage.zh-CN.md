@@ -196,12 +196,12 @@
 
 | 原站功能 | 实现状态 | RHMath入口或差距 |
 |---|---|---|
-| Word转PDF | 部分（候选） | docx-pdf：正文段落重排为图像PDF；不复原版式 |
+| Word转PDF | 部分（候选） | docx-pdf 本地重排；docx-render-pdf 私有 LibreOffice 原生渲染，非完全保真 |
 | Word格式转换 | 缺失 | 待独立实现及端到端验收 |
 | PPT格式转换 | 缺失 | 待独立实现及端到端验收 |
-| Excel转PDF | 部分（候选） | xlsx-pdf：工作表、单元格、公式及缓存值文本报告；不复原表格版式 |
+| Excel转PDF | 部分（候选） | xlsx-pdf 本地重排；xlsx-render-pdf 私有 LibreOffice 原生渲染，限制公式 |
 | 文档瘦身 | 缺失 | 待独立实现及端到端验收 |
-| PPT转PDF | 部分（候选） | pptx-pdf：幻灯片文本按顺序重排；不复原图形和布局 |
+| PPT转PDF | 部分（候选） | pptx-pdf 本地重排；pptx-render-pdf 私有 LibreOffice 原生渲染，限制嵌入对象 |
 | Excel格式转换 | 缺失 | 待独立实现及端到端验收 |
 | 图片转Excel | 缺失 | 待独立实现及端到端验收 |
 | 文档扫描 | 部分（候选） | image-threshold 本地黑白化；ocr-pdf-paddle/ocr-pdf-mineru 私有扫描PDF转录，未实现透视校正 |

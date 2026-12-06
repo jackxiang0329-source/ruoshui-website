@@ -63,3 +63,14 @@ await assert.rejects(toolboxPdfSecurity('pdf-decrypt',pdf,{...secured,ownerPassw
 assert.equal(securityCalls,2);
 assert.throws(()=>decodeProfessionalResult({engine:'pikepdf',filename:'encrypted.pdf',data:encode('not pdf'),scope:'Review'},{op:'pdf-encrypt'}),/PDF/);
 console.log('PDF security client protocol verified (mock transport only).');
+
+import {toolboxOfficeRender} from '../cloudflare-rh/src/toolbox-ocr.js';
+const officeFixture=new File([Uint8Array.of(80,75,3,4)],'sample.docx');
+let renderCalls=0;
+const renderOpts={origin,token,consent:true,request:async({task})=>{renderCalls++;assert.deepEqual(task,{op:'office-pdf',format:'docx',data:'UEsDBA=='});return {engine:'LibreOffice',filename:'converted.pdf',bytes:new TextEncoder().encode('%PDF-fixture')}}};
+assert.equal((await toolboxOfficeRender('docx-render-pdf',officeFixture,renderOpts)).name,'rhmath-docx-rendered.pdf');
+await assert.rejects(toolboxOfficeRender('docx-render-pdf',officeFixture,{...renderOpts,consent:false}),/授权/);
+await assert.rejects(toolboxOfficeRender('xlsx-render-pdf',officeFixture,renderOpts),/格式/);
+await assert.rejects(toolboxOfficeRender('docx-render-pdf',new File(['bad!'],'bad.docx'),renderOpts),/ZIP/);
+assert.equal(renderCalls,1);
+console.log('Office native-render client protocol verified with mock transport.');

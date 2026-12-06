@@ -60,6 +60,7 @@ class PrivateServer(ThreadingHTTPServer):
         self.quarantined = False
         self.stopping = False
         self.professional_enabled = False
+        self.office_render_enabled = False
         self.symbolic_enabled = False
         self.symbolic_lock = threading.Lock()
         self.worker_thread = None
@@ -244,6 +245,7 @@ class Handler(BaseHTTPRequestHandler):
                 output = Path(tmp) / "result.json"
                 worker = Path(__file__).resolve().with_name("professional_worker.py")
                 env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": os.path.expanduser("~"), "LANG": "C.UTF-8",
+                       "RHMATH_ENABLE_OFFICE_RENDER": "1" if s.office_render_enabled else "0",
                        "MINERU_MODEL_SOURCE": "local", "HF_HUB_OFFLINE": "1", "TRANSFORMERS_OFFLINE": "1",
                        "OPENBLAS_NUM_THREADS": "1", "OMP_NUM_THREADS": "1", "MKL_NUM_THREADS": "1"}
                 proc = subprocess.Popen([sys.executable, "-I", "-B", str(worker), str(output)],
@@ -497,6 +499,7 @@ def main():
     p.add_argument("--environment-lock", type=Path, help="Verify reviewed immutable environment before listening")
     p.add_argument("--port", type=int, default=4175)
     p.add_argument("--enable-symbolic", action="store_true", help="Enable bounded SymPy worker for the trusted operator; install sympy==1.14.0 first")
+    p.add_argument("--enable-office-render", action="store_true", help="Opt in to LibreOffice rendering ONLY in an isolated trusted private service with network egress blocked")
     p.add_argument("--enable-professional", action="store_true", help="Enable optional trusted-operator Pandoc, OCR, SageMath, Lean and Plotly adapters")
     a = p.parse_args()
     st = a.token_file.stat()
@@ -509,6 +512,7 @@ def main():
     server = PrivateServer(a.port, a.origin, image, token)
     server.symbolic_enabled = a.enable_symbolic
     server.professional_enabled = a.enable_professional
+    server.office_render_enabled = a.enable_professional and a.enable_office_render
     print("Private operator gateway on loopback; HTTPS proxy required.", flush=True)
     # Do not call shutdown() from the serve_forever thread's signal handler.
     def terminate(signum, frame):

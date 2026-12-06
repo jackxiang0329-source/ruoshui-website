@@ -3,6 +3,8 @@ import base64
 import contextlib
 import json
 import math
+import os
+import xml.etree.ElementTree as ET
 import re
 import resource
 import subprocess
@@ -57,6 +59,73 @@ def perform(t, root):
     if not isinstance(t, dict):
         raise ValueError("invalid request")
     op = t.get("op")
+    if op == "office-pdf":
+        fields(t, "format", "data")
+        if os.environ.get("RHMATH_ENABLE_OFFICE_RENDER") != "1":
+            raise ValueError("Office rendering disabled")
+        ext = t["format"]
+        formats = {"docx": ("word/document.xml", "writer_pdf_Export"),
+                   "xlsx": ("xl/workbook.xml", "calc_pdf_Export"),
+                   "pptx": ("ppt/presentation.xml", "impress_pdf_Export")}
+        if ext not in formats:
+            raise ValueError("unsupported Office format")
+        main_part, export = formats[ext]
+        src = input_file(t, ext, root)
+        # Defense in depth, not a sandbox. Operator must isolate service and block network egress.
+        with zipfile.ZipFile(src) as z:
+            entries = z.infolist()
+            names = [i.filename for i in entries]
+            if len(entries) > 1000 or len(set(names)) != len(names) or sum(i.file_size for i in entries) > 32 * 1024 * 1024:
+                raise ValueError("archive budget")
+            if main_part not in names or "[Content_Types].xml" not in names or "_rels/.rels" not in names:
+                raise ValueError("missing OOXML parts")
+            for i in entries:
+                n = i.filename
+                low = n.lower()
+                if (i.flag_bits & 1 or i.file_size > 8 * 1024 * 1024 or n.startswith("/") or "\\" in n or
+                    any(s in ("..", ".") for s in n.split("/")) or
+                    (i.external_attr >> 16) & 0o170000 == 0o120000 or
+                    any(s in low for s in ("vbaproject", "vbadata", "activex", "embeddings/", "externallinks/", "connections.xml", "querytables/", "customui/", "oleobject"))):
+                    raise ValueError("unsupported archive feature")
+                if low.endswith((".xml", ".rels")):
+                    text = z.read(i).decode("utf-8-sig", errors="strict")
+                    if re.search(r"<!DOCTYPE|<!ENTITY", text, re.I) or "\x00" in text:
+                        raise ValueError("unsafe XML")
+                    xml = ET.fromstring(text)
+                    for e in xml.iter():
+                        tag = e.tag.rsplit("}", 1)[-1]
+                        if tag == "Relationship" and (e.get("TargetMode", "").lower() == "external" or re.match(r"^[a-z][a-z0-9+.-]*:|^//", e.get("Target", ""), re.I)):
+                            raise ValueError("external relationship")
+                        if tag in ("instrText", "fldSimple", "externalData", "oleObject", "object", "control", "attachedTemplate"):
+                            raise ValueError("active field or embedded object unsupported")
+                        if tag in ("f", "formula", "formula1", "formula2", "definedName"):
+                            s = e.text or ""
+                            if re.search(r"[\[\]|;\"']|https?:|file:|\\", s, re.I) or any(fn.upper() not in {"SUM","AVERAGE","MIN","MAX","COUNT","PRODUCT","MEDIAN","STDEV","VAR","ROUND","ABS","IF"} for fn in re.findall(r"([A-Za-z_][\w.]*)\s*\(", s)):
+                                raise ValueError("unsupported formula or name")
+                        if tag in ("Override", "Default") and re.search(r"macroenabled|vba|activex", e.get("ContentType", ""), re.I):
+                            raise ValueError("active content type")
+        profile = root / "lo-profile"
+        user_dir = profile / "user"
+        user_dir.mkdir(parents=True)
+        (user_dir / "registrymodifications.xcu").write_text(
+            '<?xml version="1.0" encoding="UTF-8"?><oor:items xmlns:oor="http://openoffice.org/2001/registry">'
+            '<item oor:path="/org.openoffice.Office.Common/Security/Scripting"><prop oor:name="MacroSecurityLevel" oor:op="fuse"><value>3</value></prop></item>'
+            '<item oor:path="/org.openoffice.Office.Calc/Content/Update"><prop oor:name="Link" oor:op="fuse"><value>2</value></prop></item></oor:items>', encoding="utf-8")
+        out = root / "office-output"
+        out.mkdir()
+        run(["libreoffice", "-env:UserInstallation=" + profile.as_uri(), "--headless", "--nologo",
+             "--nodefault", "--norestore", "--convert-to", "pdf:" + export, "--outdir", str(out), str(src)], root, timeout=90)
+        dest = out / "input.pdf"
+        if not dest.is_file() or dest.is_symlink() or not 0 < dest.stat().st_size <= OUT:
+            raise ValueError("missing or oversized PDF")
+        data = dest.read_bytes()
+        if not data.startswith(b"%PDF-"):
+            raise ValueError("invalid PDF")
+        info = run(["pdfinfo", str(dest)], root, timeout=10).decode("utf-8", "replace")
+        m = re.search(r"^Pages:\s+(\d+)\s*$", info, re.M)
+        if not m or not 1 <= int(m[1]) <= 60:
+            raise ValueError("page limit")
+        return artifact("LibreOffice", "converted.pdf", data, "Native LibreOffice PDF rendering; fonts, pagination, charts and formula results may differ from Microsoft Office. Review required.")
     if op in ("pdf-encrypt", "pdf-decrypt"):
         import pikepdf
         def password(value, new=False):
