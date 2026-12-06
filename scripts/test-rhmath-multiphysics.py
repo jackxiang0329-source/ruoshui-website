@@ -31,4 +31,24 @@ class MultiphysicsTests(unittest.TestCase):
    with self.subTest(op=op),self.assertRaises(ValueError):m.run(op,{**CASES[op],key:value})
   for op,p in CASES.items():
    with self.subTest(op=op),self.assertRaises(ValueError):m.run(op,{**p,'extra':0})
+ def test_gray_scott_periodic_reference(self):
+  rng=np.random.default_rng(47)
+  for shape in ((3,4),(32,40),(64,64)):
+   u=rng.uniform(.7,1,shape);v=rng.uniform(0,.2,shape);p={**CASES['numpy_gray_scott'],'u':u.tolist(),'v':v.tolist(),'steps':200}
+   def lap(a):return sum(np.roll(a,s,axis=i) for s in (-1,1) for i in (0,1))-4*a
+   for _ in range(p['steps']):
+    uvv=u*v*v;u,v=u+p['dt']*(p['diffusionU']*lap(u)-uvv+p['feed']*(1-u)),v+p['dt']*(p['diffusionV']*lap(v)+uvv-(p['feed']+p['kill'])*v)
+   r=m.run('numpy_gray_scott',p);np.testing.assert_allclose(r['u'],u,rtol=1e-12,atol=1e-12);np.testing.assert_allclose(r['v'],v,rtol=1e-12,atol=1e-12)
+ def test_enrichment_vector_reference(self):
+  rng=np.random.default_rng(17);universe=[str(i) for i in range(1000)];selected=universe[:100];sets=[rng.choice(universe,size=i+1,replace=False).tolist() for i in range(128)]
+  r=m.run('scipy_gene_set_enrichment',{'universe':universe,'selected':selected,'geneSets':sets})['sets']
+  expected=np.array([hypergeom.sf(len(set(g)&set(selected))-1,1000,len(g),100) for g in sets]);order=np.argsort(expected);adjusted=np.empty_like(expected);adjusted[order]=np.minimum(1,np.minimum.accumulate((expected[order]*len(sets)/np.arange(1,len(sets)+1))[::-1])[::-1])
+  np.testing.assert_allclose([row['pValue'] for row in r],expected,rtol=1e-13,atol=0);np.testing.assert_allclose([row['adjustedP'] for row in r],adjusted,rtol=1e-13,atol=0)
+ def test_quantum_low_temperature_and_numeric_bound(self):
+  import warnings
+  with warnings.catch_warnings():
+   warnings.simplefilter('error',RuntimeWarning)
+   r=m.run('scipy_thermal_quantum',{'hamiltonian':[[0,0],[0,1e10]],'thermalEnergy':1e-320})
+  self.assertEqual(r['probabilities'],[1.,0.]);self.assertAlmostEqual(r['trace'],1);self.assertEqual(r['entropyOverKB'],0)
+  with self.assertRaises(ValueError):m.run('scipy_thermal_quantum',{'hamiltonian':[[10**400]],'thermalEnergy':1})
 if __name__=='__main__':unittest.main()
