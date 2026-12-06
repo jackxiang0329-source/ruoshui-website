@@ -12,8 +12,13 @@ def lj_force(x,pairs):
     s=r2**-3
     a=(24*s*(2*s-1)/r2)[:,None]*delta
     force=np.zeros_like(x)
-    np.add.at(force,i,a)
-    np.add.at(force,j,-a)
+    if x.dtype==np.float64 and len(i)>=128:
+        for axis in range(x.shape[1]):
+            force[:,axis]=(np.bincount(i,weights=a[:,axis],minlength=len(x))
+                           -np.bincount(j,weights=a[:,axis],minlength=len(x)))
+    else:
+        np.add.at(force,i,a)
+        np.add.at(force,j,-a)
     return force,float(np.sum(4*s*(s-1)))
 
 def km_rows(t,e,z):
