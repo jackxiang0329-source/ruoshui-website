@@ -187,7 +187,14 @@ try:
             for marker in ("Theorem1followsfrom","Thetypesettingreferenceis[1].","TheTeXbook","Addison-Wesley,1984."):
                 assert marker in plain,plain
         page.locator("#clearHandoff").click()
+        # The attachments panel is collapsed by default; use the actual visible UI.
+        attachment_panel=page.locator("details").filter(has=page.get_by_text("打开主文件与附加项目依赖",exact=True))
+        expect(attachment_panel).to_have_count(1)
+        if not attachment_panel.evaluate("(el)=>el.open"):
+            attachment_panel.locator("summary").click()
+        expect(page.locator("#clearFiles")).to_be_visible()
         page.locator("#clearFiles").click()
+        expect(page.locator("#fileCount")).to_have_text("显示 0 / 0 个依赖文件")
         page.locator("#autoCompile").check()
         page.locator("#source").fill(r"\documentclass{article}\begin{document}AutoCompileMarker\end{document}")
         expect(page.locator("#status")).to_contain_text("PDF 已生成",timeout=280000)
