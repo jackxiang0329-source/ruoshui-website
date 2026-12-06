@@ -237,10 +237,10 @@ try{
  globalThis.window={addEventListener(){}};
  globalThis.location={href:'https://example.invalid/toolbox/index.html'};
  await import('../cloudflare-rh/public/toolbox/toolbox.js');
- assert.equal(entries.get('count').textContent,'160 项本地工具 + 17 项私有服务工具');
+ assert.equal(entries.get('count').textContent,'164 项本地工具 + 17 项私有服务工具');
  const children=entries.get('catalog').children;
- assert.equal(children.length,177);
- assert.equal(new Set(children.map(x=>x.textContent)).size,177);
+ assert.equal(children.length,181);
+ assert.equal(new Set(children.map(x=>x.textContent)).size,181);
  console.log('Toolbox actual entry initialization and catalog count passed.');
 }finally{for(const [key,value] of Object.entries(originalGlobals)){if(value===undefined)delete globalThis[key];else globalThis[key]=value}}
 
@@ -261,3 +261,23 @@ await assert.rejects(execute('chinese-name',['林','25']));
 assert.equal(JSON.parse(await execute('waste-learning',['纸箱'])).matches[0].category,'常见可回收物');
 assert.deepEqual(JSON.parse(await execute('waste-learning',['未知'])).matches,[]);
 console.log('Local PDF literal matching, glossary, name and waste learning boundaries passed.');
+
+import {seal,unseal,textHide,textReveal,hidePixels,revealPixels} from '../cloudflare-rh/public/toolbox/toolbox-steg.js';
+const stegPass='fixture-password-123',payload=new TextEncoder().encode('若水🙂\nfixture');
+const stegPacket=await seal(payload,stegPass);
+assert.deepEqual((await unseal(stegPacket,stegPass)).bytes,payload);
+await assert.rejects(unseal(stegPacket,'incorrect-password'),/口令/);
+const corrupt=stegPacket.slice();corrupt[corrupt.length-1]^=1;
+await assert.rejects(unseal(corrupt,stegPass),/损坏/);
+const carrier=await textHide('载体文字','若水🙂',stegPass);
+assert.equal(await textReveal(carrier,stegPass),'若水🙂');
+await assert.rejects(textReveal(carrier.slice(0,-1),stegPass));
+const srcPixels=new Uint8ClampedArray(32*32*4).fill(255);srcPixels[3]=0;
+const embedded=hidePixels(srcPixels,32,32,stegPacket);
+assert.deepEqual(revealPixels(embedded,32,32),stegPacket);
+assert.ok(embedded.every((v,i)=>i%4===3?v===srcPixels[i]:Math.abs(v-srcPixels[i])<=1));
+assert.throws(()=>hidePixels(new Uint8ClampedArray(4),1,1,stegPacket));
+const filePayload=Uint8Array.of(0,255,128,10);
+assert.deepEqual(await unseal(await seal(filePayload,stegPass,1),stegPass),{kind:1,bytes:filePayload});
+console.log('Authenticated local text/image embedding, capacity and tamper tests passed.');
+await import('./check-qq-toolbox-parity.mjs');

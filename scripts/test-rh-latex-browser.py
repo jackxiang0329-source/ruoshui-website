@@ -147,7 +147,7 @@ try:
             errors=[];toolbox.on("pageerror",lambda error:errors.append(str(error)))
             toolbox.goto(url.replace('/latex.html','/toolbox/index.html'),wait_until="domcontentloaded")
             try:
-                expect(toolbox.locator('#count')).to_have_text('160 项本地工具 + 17 项私有服务工具')
+                expect(toolbox.locator('#count')).to_have_text('164 项本地工具 + 17 项私有服务工具')
             except AssertionError as e:
                 raise AssertionError(f'工具箱初始化失败，页面错误：{errors}') from e
             toolbox.locator('#category').select_option('private')
@@ -512,6 +512,38 @@ try:
                 elif '挂饰' in title:assert (colors['w'],colors['h'])==(64,64) and colors['corner'][3]==0 and colors['top']==[51,102,153,255],colors
                 else:assert (colors['w'],colors['h'])==(20,20) and colors['corner'][3]==255,colors
             print('PASS actual mask transparency, sharpen/comic and avatar border PNG exports',flush=True)
+            toolbox.locator('#query').fill('文字隐写（加密文字）')
+            toolbox.get_by_role('button',name='文字隐写（加密文字）',exact=True).click()
+            toolbox.locator('#fields textarea').nth(1).fill('若水 fixture')
+            toolbox.locator('#fields input[type=password]').fill('fixture-password-123')
+            toolbox.locator('#run').click()
+            expect(toolbox.locator('#status')).to_contain_text('本机加密隐写')
+            hidden=toolbox.locator('#result').text_content()
+            toolbox.locator('#query').fill('文字隐写提取')
+            toolbox.get_by_role('button',name='文字隐写提取（若水格式）',exact=True).click()
+            toolbox.locator('#fields textarea').fill(hidden)
+            toolbox.locator('#fields input[type=password]').fill('fixture-password-123')
+            toolbox.locator('#run').click()
+            expect(toolbox.locator('#status')).to_contain_text('本机加密隐写')
+            assert toolbox.locator('#result').text_content()=='若水 fixture'
+            fixture=bytes(toolbox.evaluate("""async()=>{const c=document.createElement('canvas');c.width=c.height=64;const x=c.getContext('2d');x.fillStyle='#aabbcc';x.fillRect(0,0,64,64);return Array.from(new Uint8Array(await (await new Promise(r=>c.toBlob(r,'image/png'))).arrayBuffer()))}"""))
+            toolbox.locator('#query').fill('图片隐写（加密文本或小文件）')
+            toolbox.get_by_role('button',name='图片隐写（加密文本或小文件）',exact=True).click()
+            toolbox.locator('#fields input[type=file]').nth(0).set_input_files({'name':'carrier.png','mimeType':'image/png','buffer':fixture})
+            toolbox.locator('#fields textarea').fill('若水 PNG')
+            toolbox.locator('#fields input[type=password]').fill('fixture-password-123')
+            toolbox.locator('#run').click()
+            expect(toolbox.locator('#status')).to_contain_text('本机加密隐写')
+            with toolbox.expect_download() as saved:toolbox.locator('#files a').click()
+            hidden_png=pathlib.Path(saved.value.path()).read_bytes()
+            toolbox.locator('#query').fill('图片隐写提取')
+            toolbox.get_by_role('button',name='图片隐写提取（若水PNG）',exact=True).click()
+            toolbox.locator('#fields input[type=file]').set_input_files({'name':'hidden.png','mimeType':'image/png','buffer':hidden_png})
+            toolbox.locator('#fields input[type=password]').fill('fixture-password-123')
+            toolbox.locator('#run').click()
+            expect(toolbox.locator('#status')).to_contain_text('本机加密隐写')
+            assert toolbox.locator('#result').text_content()=='若水 PNG'
+            print('PASS authenticated text and actual PNG hide/reveal roundtrips',flush=True)
             toolbox.locator('#query').fill('二维码生成')
             toolbox.get_by_role('button',name='二维码生成（短文本）',exact=True).click()
             toolbox.locator('#fields textarea').fill('AAAAA')
