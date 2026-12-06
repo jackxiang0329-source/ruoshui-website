@@ -1,0 +1,82 @@
+name: RHMath XeLaTeX candidate full browser integration
+on:
+  workflow_dispatch:
+  push:
+    branches: [rhmath/xe-runtime-diagnostic-20261206]
+    paths: ['.github/workflows/rhmath-xe-candidate-integration.yml']
+permissions:
+  contents: read
+jobs:
+  full-browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - name: Generate exact candidate lockfile in disposable checkout
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm add --save-exact @siglum/engine@0.2.0
+          pnpm install --frozen-lockfile
+          mkdir -p xe-integration-evidence
+          cp package.json pnpm-lock.yaml xe-integration-evidence/
+          git diff -- package.json pnpm-lock.yaml | tee xe-integration-evidence/dependency.diff
+      - name: Pin verified candidate manifest consistently without changing acceptance assertions
+        run: |
+          node --input-type=module <<'NODE'
+          import {readFileSync,writeFileSync} from 'node:fs';
+          const old='tl2026-0cc2592f50103429',next='tl2026-a609e31ad3926333';
+          const oldHash='ad16c58e79097e14a148a913adadca9797f6228b7468426ad18b032193f79198';
+          const nextHash='ce7dd6d3f6a8cda378fdaed8016d29efd33a47a5c019bfe714b52f4a094c75ac';
+          for(const path of ['scripts/stage-latex.mjs','src/services/latexRuntime.ts','scripts/verify-rh-latex-dist.mjs','scripts/test-rh-latex-dist.mjs','.github/workflows/deploy-rh-observatory.yml','.github/workflows/rhmath-main-latex-acceptance.yml']){
+            const src=readFileSync(path,'utf8');
+            if(!src.includes(old))throw Error('Unexpected runtime reference: '+path);
+            writeFileSync(path,src.replaceAll(old,next).replaceAll(oldHash,nextHash));
+          }
+          NODE
+          git diff --stat
+          git grep -n -E '0cc2592f50103429|ad16c58e79097e14a148a913adadca9797f6228b7468426ad18b032193f79198' -- scripts src cloudflare-rh .github/workflows || test "$?" = 1
+          git diff -- scripts/stage-latex.mjs src/services/latexRuntime.ts scripts/verify-rh-latex-dist.mjs scripts/test-rh-latex-dist.mjs .github/workflows/deploy-rh-observatory.yml .github/workflows/rhmath-main-latex-acceptance.yml > xe-integration-evidence/runtime.diff
+      - uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/rhmath-latex-assets
+          key: rhmath-latex-candidate-tl2026-a609e31ad3926333-${{ hashFiles('scripts/stage-latex.mjs') }}
+      - name: Run original deploy contract and complete compiler build gate
+        id: stage
+        env:
+          RHMATH_LATEX_ASSET_CACHE: ${{ runner.temp }}/rhmath-latex-assets
+        run: |
+          node scripts/test-rh-deploy-workflow.mjs
+          node scripts/build-rh-latex.mjs dist-rh-latex
+      - name: Install browser and PDF text validation tools
+        id: browser
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y poppler-utils
+          python3 -m venv /tmp/rhmath-xe-integration
+          /tmp/rhmath-xe-integration/bin/pip install playwright==1.56.0
+          /tmp/rhmath-xe-integration/bin/playwright install --with-deps chromium
+      - name: Original independent engine and lifecycle probes
+        run: |
+          set -o pipefail
+          /tmp/rhmath-xe-integration/bin/python -u scripts/test-rh-latex-browser.py --smoke | tee xe-integration-evidence/smoke.txt
+      - name: Original complete real browser PDF and project acceptance
+        if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
+        run: |
+          set -o pipefail
+          /tmp/rhmath-xe-integration/bin/python -u scripts/test-rh-latex-browser.py | tee xe-integration-evidence/browser.txt
+      - uses: actions/upload-artifact@v4
+        if: ${{ always() }}
+        with:
+          name: xe-candidate-integration-evidence
+          path: |
+            xe-integration-evidence
+            dist-rh-latex/static/latex/runtime-status.json
+          retention-days: 7
