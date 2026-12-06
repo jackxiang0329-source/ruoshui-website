@@ -1,0 +1,133 @@
+name: RHMath isolated XeLaTeX runtime diagnostic
+on:
+  workflow_dispatch:
+  push:
+    branches: [rhmath/xe-runtime-diagnostic-20261206]
+    paths: ['.github/workflows/rhmath-xe-runtime-diagnostic.yml']
+permissions:
+  contents: read
+jobs:
+  font-initialization:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    strategy:
+      fail-fast: false
+      matrix:
+        lazy: ['true', 'false']
+        isolated: ['true', 'false']
+    env:
+      RHMATH_PROBE_LAZY: ${{ matrix.lazy }}
+      RHMATH_PROBE_ISOLATED: ${{ matrix.isolated }}
+      RHMATH_LATEX_ASSET_CACHE: ${{ runner.temp }}/rhmath-latex-assets
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - run: pnpm install --frozen-lockfile
+      - uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/rhmath-latex-assets
+          key: rhmath-latex-tl2026-0cc2592f50103429-${{ hashFiles('scripts/stage-latex.mjs') }}
+      - name: Build direct SDK probe with original pinned assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p xe-probe/static/latex
+          node --input-type=module -e "import {stageLatex} from './scripts/stage-latex.mjs';await stageLatex('xe-probe/static/latex')"
+          cat > xe-probe-entry.mjs <<'JS'
+          import {SiglumCompiler} from '@siglum/engine/compiler';
+          import {latexRuntimeOrigin} from './src/services/latexRuntime.ts';
+          window.runProbe=async(engine,lazy)=>{
+            const logs=[];
+            const compiler=new SiglumCompiler({
+              enableLazyFS:lazy,enableDocCache:false,
+              wasmUrl:latexRuntimeOrigin+'/wasm/busytex.wasm',
+              bundlesUrl:latexRuntimeOrigin+'/bundles',
+              ctanProxyUrl:latexRuntimeOrigin,
+              workerUrl:location.origin+'/static/latex/worker.js',
+              jsUrl:location.origin+'/static/latex/busytex.js',
+              xzwasmUrl:location.origin+'/static/latex/xzwasm.js',
+              onLog:m=>{logs.push(String(m).slice(0,1000));if(logs.length>150)logs.shift()}
+            });
+            const marker='RHMathDirectProbe';
+            try{
+              await compiler.init();
+              const result=await compiler.compile('\\documentclass{article}\\begin{document}'+marker+'\\end{document}',{engine,mainFile:'main.tex'});
+              return {success:result.success===true,pdf:result.success?Array.from(new Uint8Array(result.pdf)):[],error:String(result.error||''),log:String(result.log||'').slice(-6000),trace:logs};
+            }catch(e){return {success:false,error:String(e),trace:logs}}
+            finally{try{await compiler.unload()}catch{}}
+          };
+          JS
+          node --input-type=module -e "import {build} from 'esbuild';await build({entryPoints:['xe-probe-entry.mjs'],outfile:'xe-probe/probe.js',bundle:true,format:'esm',platform:'browser',target:'es2022',alias:{'blake3-wasm/browser.js':'./src/components/tools/siglumHash.ts'}})"
+          printf '%s\n' '<!doctype html><meta charset="utf-8"><title>Direct SDK probe</title><script type="module" src="/probe.js"></script>' > xe-probe/index.html
+      - name: Install real browser and PDF verification tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y poppler-utils
+          python3 -m venv /tmp/rhmath-xe-probe
+          /tmp/rhmath-xe-probe/bin/pip install playwright==1.56.0
+          /tmp/rhmath-xe-probe/bin/playwright install --with-deps chromium
+      - name: Run isolated SDK comparison (not a release gate)
+        shell: bash
+        run: |
+          set -euo pipefail
+          /tmp/rhmath-xe-probe/bin/python -u - <<'PY'
+          import functools, json, os, pathlib, subprocess, threading
+          from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+          from playwright.sync_api import sync_playwright
+          lazy=os.environ['RHMATH_PROBE_LAZY']=='true'
+          isolated=os.environ['RHMATH_PROBE_ISOLATED']=='true'
+          class Handler(SimpleHTTPRequestHandler):
+              def end_headers(self):
+                  if isolated:
+                      self.send_header('Cross-Origin-Opener-Policy','same-origin')
+                      self.send_header('Cross-Origin-Embedder-Policy','require-corp')
+                  super().end_headers()
+          server=ThreadingHTTPServer(('127.0.0.1',0),functools.partial(Handler,directory='xe-probe'))
+          threading.Thread(target=server.serve_forever,daemon=True).start()
+          rows=[]
+          try:
+              with sync_playwright() as p:
+                  browser=p.chromium.launch()
+                  for engine in ('pdflatex','xelatex'):
+                      context=browser.new_context(service_workers='block')
+                      try:
+                          page=context.new_page()
+                          page.goto('http://127.0.0.1:'+str(server.server_port))
+                          page.wait_for_function('typeof window.runProbe === "function"',timeout=30000)
+                          actual=page.evaluate('crossOriginIsolated')
+                          assert actual==isolated,(actual,isolated)
+                          row=page.evaluate('([engine,lazy])=>window.runProbe(engine,lazy)',[engine,lazy])
+                          pdf=bytes(row.pop('pdf',[]))
+                          if row['success']:
+                              assert pdf.startswith(b'%PDF-') and pdf.rstrip().endswith(b'%%EOF')
+                              path=pathlib.Path('xe-probe/'+engine+'.pdf')
+                              path.write_bytes(pdf)
+                              assert 'RHMathDirectProbe' in subprocess.check_output(['pdftotext',str(path),'-'],text=True)
+                          row.update(engine=engine,lazy=lazy,isolated=actual,pdfBytes=len(pdf))
+                      except Exception as exc:
+                          row={'engine':engine,'lazy':lazy,'isolated':isolated,'success':False,'error':str(exc)[:2000]}
+                      finally:
+                          context.close()
+                      rows.append(row)
+                      print(json.dumps(row,ensure_ascii=False),flush=True)
+                  browser.close()
+          finally:
+              pathlib.Path('xe-probe/report.json').write_text(json.dumps(rows,ensure_ascii=False,indent=2))
+              server.shutdown()
+          assert len(rows)==2 and all(r['success'] for r in rows), 'SDK probe did not produce both verified PDFs'
+          PY
+      - uses: actions/upload-artifact@v4
+        if: ${{ always() }}
+        with:
+          name: xe-probe-lazy-${{ matrix.lazy }}-isolated-${{ matrix.isolated }}
+          path: |
+            xe-probe/report.json
+            xe-probe/static/latex/runtime-status.json
+          retention-days: 7
