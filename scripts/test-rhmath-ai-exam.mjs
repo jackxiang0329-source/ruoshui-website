@@ -10,3 +10,21 @@ assert.throws(()=>check({...raw,questions:[q,q]}));assert.throws(()=>review('{"i
 for(const input of ['$\\input{secret}$','$\\csname input\\endcsname$','$\\write18{bad}$','$\\frac{a}{b$','$x%a$','unclosed $x','$^^5cinput{secret}$'])assert.throws(()=>texText(input));
 assert.equal(texText('求 $\\frac{1}{2}$'),'求 \\(\\frac{1}{2}\\)');assert.ok(texText('\\input{secret}').includes('\\textbackslash{}input'));assert.ok(!tex(p,false).includes('评分（'));assert.ok(tex(p,true).includes('评分（10分）'));
 console.log('AI组卷结构、来源、评分、重复题及TeX安全回归通过');
+
+import {classifyLink,publicUrl,subtitleText,fetchLearningSource,isAudioFile,transcribeAudio} from '../cloudflare-rh/src/ai-exam-sources.js';
+import {resolveVision,probeModel} from '../cloudflare-rh/src/ai-exam-models.js';
+assert.equal(classifyLink('https://youtu.be/abc').kind,'platform');assert.equal(classifyLink('https://www.bilibili.com/video/BV1').label,'哔哩哔哩视频');
+assert.equal(classifyLink('https://example.com/a.vtt').kind,'subtitle');
+for(const u of ['http://example.com','https://127.0.0.1/a','https://user:password@example.com','https://foo.internal','https://example.com:444/a'])assert.throws(()=>publicUrl(u));
+const vtt='WEBVTT\n\n00:00:01.000 --> 00:00:03.000\n牛顿定律\n';assert.equal(subtitleText(vtt),'[00:00:01.000]\n牛顿定律');
+assert.throws(()=>subtitleText('not a subtitle'));assert.equal(isAudioFile('lecture.MP4'),true);
+const model={endpoint:'https://example.com/v1/chat/completions',key:'fixture',model:'m',protocol:'openai'};
+assert.equal(resolveVision({main:model,probe:{config:model,vision:'yes'},helper:{}}).route,'main');
+assert.equal(resolveVision({main:{...model,key:'different'},probe:{config:model,vision:'yes'},helper:{}}).route,'helper');
+assert.equal(resolveVision({main:model}).route,'text');
+let fetched=0;const fake=async(url,options)=>{fetched++;assert.equal(options.credentials,'omit');assert.equal(options.redirect,'error');return new Response(vtt,{headers:{'content-type':'text/vtt'}})};
+assert.equal((await fetchLearningSource('https://example.com/a.vtt',{fetcher:fake})).kind,'subtitle');await assert.rejects(fetchLearningSource('https://youtu.be/abc',{fetcher:fake}));assert.equal(fetched,1);
+const webpage=await fetchLearningSource('https://example.com/page',{fetcher:async()=>new Response('<main>lesson</main>',{headers:{'content-type':'text/html'}}),extract:()=>({title:'lesson',text:'正文',tracks:[]})});assert.equal(webpage.text,'正文');
+const result=await probeModel(model,{nonce:'ABC',image:'fixture',expected:'XYZ',request:async({messages})=>typeof messages[1].content==='string'?'ABC':'XYZ'});assert.equal(result.vision,'yes');
+assert.equal(await transcribeAudio({name:'a.mp3',size:12},{endpoint:'https://example.com/v1/audio/transcriptions',key:'fixture',model:'m',makeForm:()=>({append(){}}),fetcher:async(u,o)=>{assert.equal(o.credentials,'omit');return new Response('{"text":"转录"}')}}),'转录');
+console.log('资料获取、字幕、音频模拟API及模型路由回归通过');
