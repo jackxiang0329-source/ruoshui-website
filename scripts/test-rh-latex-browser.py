@@ -1,3 +1,4 @@
+import tempfile
 """Real-browser gate: requires the staged workbench and network access to the pinned TeX resources."""
 import argparse, os, pathlib, subprocess, threading, zipfile, io, json
 parser=argparse.ArgumentParser(description='RHMath main-site real browser acceptance')
@@ -145,7 +146,7 @@ try:
             toolbox=browser.new_page(accept_downloads=True,viewport={"width":390,"height":844},is_mobile=True,has_touch=True)
             errors=[];toolbox.on("pageerror",lambda error:errors.append(str(error)))
             toolbox.goto(url.replace('/latex.html','/toolbox/index.html'),wait_until="domcontentloaded")
-            expect(toolbox.locator('#count')).to_have_text('102 项本地工具 + 9 项私有服务工具')
+            expect(toolbox.locator('#count')).to_have_text('104 项本地工具 + 9 项私有服务工具')
             toolbox.locator('#category').select_option('private')
             expect(toolbox.locator('#count')).to_have_text('0 项本地工具 + 9 项私有服务工具')
             toolbox.get_by_role('button',name='图片文字识别（PaddleOCR 私有服务）',exact=True).click()
@@ -343,6 +344,26 @@ try:
             assert [x['durationMs'] for x in json.loads(pathlib.Path(saved.value.path()).read_text())]==[200,200]
             assert not errors,errors
             print("PASS QR reference pixels and actual GIF frame roundtrip",flush=True)
+            # Record a synthetic canvas stream through the actual MediaRecorder, not real user screen.
+            # This validates encoding/stop/track lifecycle without requiring interactive screen permission.
+            media=toolbox.evaluate("""async()=>{const c=document.createElement('canvas');c.width=96;c.height=64;const ctx=c.getContext('2d');let i=0;const paint=()=>{ctx.fillStyle=i++%2?'#ff0000':'#0000ff';ctx.fillRect(0,0,96,64)};paint();const stream=c.captureStream(10),track=stream.getVideoTracks()[0];const timer=setInterval(paint,100);try{const {captureScreen}=await import('/toolbox/toolbox-video.js');const r=await captureScreen(['2','10'],{capture:async()=>stream});return {name:r.name,type:r.blob.type,bytes:Array.from(new Uint8Array(await r.blob.arrayBuffer())),ended:track.readyState==='ended'}}finally{clearInterval(timer);track.stop()}}""")
+            assert media['ended'] and len(media['bytes'])>100 and media['name'].endswith('.webm'),media['name']
+            # MediaRecorder WebM sometimes omits duration metadata; create a seekable fixture via actual ffmpeg.
+            with tempfile.TemporaryDirectory() as td:
+                video_path=pathlib.Path(td)/'fixture.webm'
+                subprocess.run(['ffmpeg','-v','error','-f','lavfi','-i','color=c=red:s=96x64:r=10:d=1','-f','lavfi','-i','color=c=blue:s=96x64:r=10:d=1','-filter_complex','[0:v][1:v]concat=n=2:v=1:a=0','-c:v','libvpx','-y',str(video_path)],check=True,timeout=30)
+                toolbox.locator('#query').fill('视频转 GIF')
+                toolbox.get_by_role('button',name='视频转 GIF（片段采样）',exact=True).click()
+                toolbox.locator('#fields input[type=file]').set_input_files(str(video_path))
+                for idx,val in enumerate(['0','2','2','96'],1):toolbox.locator('#fields input').nth(idx).fill(val)
+                toolbox.locator('#run').click()
+                expect(toolbox.locator('#status')).to_contain_text('完成（本机媒体处理）',timeout=60000)
+                with toolbox.expect_download() as download:toolbox.locator('#files a').click()
+                out=pathlib.Path(download.value.path()).read_bytes()
+                assert out[:6]==b'GIF89a'
+                frames=toolbox.evaluate("""async bytes=>{const d=new ImageDecoder({data:new Uint8Array(bytes),type:'image/gif'});try{await d.tracks.ready;const colors=[];for(let i=0;i<d.tracks.selectedTrack.frameCount;i++){const {image}=await d.decode({frameIndex:i});const c=document.createElement('canvas');c.width=image.displayWidth;c.height=image.displayHeight;const x=c.getContext('2d');x.drawImage(image,0,0);colors.push(Array.from(x.getImageData(20,20,1,1).data));image.close()}return colors}finally{d.close()}}""",list(out))
+                assert len(frames)==4 and frames[0][0]>200 and frames[-1][2]>200,frames
+            print("PASS real MediaRecorder encoding and seekable video to GIF frame colors",flush=True)
             toolbox.locator('#query').fill('多张图片转 PDF')
             toolbox.get_by_role('button',name='多张图片转 PDF（按选择顺序）').click()
             toolbox.locator('#fields input[type=file]').set_input_files([{'name':'one.png','mimeType':'image/png','buffer':png},{'name':'two.png','mimeType':'image/png','buffer':png}])
