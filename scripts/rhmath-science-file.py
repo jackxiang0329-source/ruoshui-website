@@ -24,9 +24,9 @@ def check_shape(shape):
 def numeric(value):
     a = np.asarray(value)
     check_shape(a.shape)
-    need(a.dtype.kind in 'iuf' and np.isfinite(a).all(), 'finite real numeric arrays only')
+    need(a.dtype.kind in 'iuf' and a.dtype.itemsize<=8 and np.isfinite(a).all(), 'finite real numeric arrays only')
     if a.dtype.kind in 'iu':
-        need(all(abs(int(v)) <= 2**53-1 for v in a.flat), 'integer not exactly representable in JSON/JavaScript')
+        need(int(a.min())>=-(2**53-1) and int(a.max())<=2**53-1, 'integer not exactly representable in JSON/JavaScript')
     need(np.max(np.abs(a.astype(np.float64))) <= 1e30, 'magnitude outside bounds')
     return a.tolist()
 
@@ -80,7 +80,8 @@ def hdf_object(f, selector):
 def hdf_numeric(obj):
     import h5py
     need(isinstance(obj,h5py.Dataset) and not obj.is_virtual and not obj.external,'only internal physical datasets')
-    need(obj.dtype.kind in 'iuf' and obj.compression in (None,'gzip','lzf') and obj.scaleoffset is None,'unsupported data type/filter')
+    need(obj.shape is not None,'null HDF5 dataset has no numeric array')
+    need(obj.dtype.kind in 'iuf' and obj.dtype.itemsize<=8 and obj.compression in (None,'gzip','lzf') and obj.scaleoffset is None,'unsupported data type/filter')
     plist=obj.id.get_create_plist();need(all(plist.get_filter(i)[0] in (1,2,3,32000) for i in range(plist.get_nfilters())),'unsupported HDF5 filter')
     if obj.chunks:
         need(int(np.prod(obj.chunks,dtype=object))*obj.dtype.itemsize<=16_000_000,'decompressed chunk exceeds budget')
@@ -92,6 +93,40 @@ def hdf_format(path):
         import h5py
         return h5py.is_hdf5(path)
     return False
+
+
+def npz_metadata(path, selector='/'):
+    """Read bounded NPY headers only, without loading pickle or array payloads."""
+    import zipfile
+    from collections import Counter
+    from numpy.lib import format as npformat
+    with zipfile.ZipFile(path) as archive:
+        entries=archive.infolist();need(len(entries)<=1024,'NPZ member count exceeds budget')
+        counts=Counter(i.filename for i in entries)
+        if selector!='/':
+            need('/' not in selector and '\\' not in selector and selector not in ('.','..'),'invalid NPZ key')
+            entries=[i for i in entries if i.filename==selector+'.npy'];need(len(entries)==1,'NPZ member missing or ambiguous')
+        items=[]
+        for i in entries[:MAX_ITEMS]:
+            name=i.filename[:-4] if i.filename.endswith('.npy') else i.filename
+            row={'name':name,'kind':'unsupported-member','shape':None,'dtype':None}
+            if i.filename.endswith('.npy') and '/' not in name and '\\' not in name and name not in ('','.','..') and len(name)<=300 and counts[i.filename]==1 and 0<i.file_size<=128_000_000 and i.compress_type in (zipfile.ZIP_STORED,zipfile.ZIP_DEFLATED) and not i.flag_bits&1:
+                try:
+                    with archive.open(i) as stream:
+                        version=npformat.read_magic(stream)
+                        reader={(1,0):npformat.read_array_header_1_0,(2,0):npformat.read_array_header_2_0}.get(version)
+                        need(reader is not None,'unsupported NPY header version')
+                        shape,_,dtype=reader(stream,max_header_size=10000)
+                    row.update(shape=list(shape),dtype=str(dtype),kind='array' if dtype.kind in 'iuf' and dtype.itemsize<=8 else 'unsupported-member')
+                except (ValueError,EOFError,zipfile.BadZipFile):pass
+            items.append(row)
+        return items,len(entries)>MAX_ITEMS
+
+
+def window_module():
+    import importlib.util
+    spec=importlib.util.spec_from_file_location('rhmath_array_slice',Path(__file__).with_name('rhmath-array-slice.py'));module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
+    return module
 
 
 def describe(path, selector='/'):
@@ -123,6 +158,8 @@ def describe(path, selector='/'):
         need(isinstance(a,np.ndarray),'NPY array required')
         add('array','array',a.shape,a.dtype);fmt='NumPy NPY'
         del a
+    elif suffix=='.npz':
+        items,truncated=npz_metadata(path,selector);fmt='NumPy NPZ'
     elif suffix=='.mat':
         from scipy.io import whosmat
         entries=whosmat(path);truncated=len(entries)>MAX_ITEMS
@@ -152,9 +189,7 @@ def convert(path, selector, ranges=None):
     need(isinstance(selector,str) and 0 < len(selector) <= 300, 'explicit dataset/variable/page selector required')
     if ranges is not None:
         need(isinstance(ranges,list) and 1<=len(ranges)<=3,'browser-compatible slice rank must be 1–3')
-        import importlib.util
-        spec=importlib.util.spec_from_file_location('rhmath_array_slice',Path(__file__).with_name('rhmath-array-slice.py'));module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
-        return module.convert(path,selector,ranges)
+        return window_module().convert(path,selector,ranges)
     suffix = path.suffix.lower()
     before=fingerprint(path)
     if hdf_format(path):
@@ -168,6 +203,11 @@ def convert(path, selector, ranges=None):
         need(selector=='array','NPY selector must be array')
         a=np.load(path,mmap_mode='r',allow_pickle=False);need(isinstance(a,np.ndarray) and a.dtype.kind in 'iuf','numeric NPY required')
         source_shape=list(a.shape);b=a[selection(a.shape,ranges)];data=numeric(b);shape=list(b.shape);dtype=str(b.dtype);fmt='NumPy NPY';del b,a
+    elif suffix=='.npz':
+        need(selector!='/','explicit NPZ array key required')
+        items,_=npz_metadata(path,selector);item=items[0];need(item['kind']=='array','numeric NPZ member required');check_shape(item['shape'])
+        r=window_module().convert(path,selector,[[0,n,1] for n in item['shape']]);need(r['sourceSha256']==before,'source file changed during conversion')
+        data=r['data'];shape=r['shape'];dtype=r['dtype'];fmt='NumPy NPZ'
     elif suffix == '.mat':
         need(ranges is None,'MAT slicing is not supported; convert a bounded complete variable')
         from scipy.io import whosmat, loadmat
