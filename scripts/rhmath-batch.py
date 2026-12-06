@@ -105,6 +105,11 @@ def prepare_batch(batch, workers=1):
 def run_batch(batch, execute, emit, workers=1, prior=None, verify=None, cancelled=None):
     prepared,total=prepare_batch(batch,workers)
     reused=resume_rows(prior,prepared,total,verify) if prior is not None else {}
+    return _run_prepared(prepared,total,reused,execute,emit,workers,cancelled)
+
+
+def _run_prepared(prepared,total,reused,execute,emit,workers,cancelled):
+    """Internal execution of validated, request-local preflight results only."""
     def run(entry):
         i,(ident,p,digest)=entry
         if i in reused: return reused[i]
