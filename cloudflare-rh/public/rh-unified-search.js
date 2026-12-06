@@ -9,7 +9,7 @@ export function searchEntries(entries,query,limit=60){
   if(!terms.every(t=>key.includes(t)))continue;
   seen.add(row.href);
   const name=row.name.normalize('NFKC').toLocaleLowerCase('zh-CN');
-  matches.push({...row,rank:terms.every(t=>name.includes(t))?0:1});
+  matches.push({...row,rank:terms.filter(t=>!name.includes(t)).length});
  }
  matches.sort((a,b)=>a.rank-b.rank||a.name.localeCompare(b.name,'zh-CN'));
  return {total:matches.length,rows:matches.slice(0,Math.max(1,Math.min(100,limit)))};
