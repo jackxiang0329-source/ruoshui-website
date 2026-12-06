@@ -71,7 +71,9 @@
   Cache-Control: no-cache
 /research-hub.html
   Cache-Control: no-cache
-  Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'
+  Content-Security-Policy: default-src 'none'; script-src 'self'; connect-src 'none'; style-src 'unsafe-inline'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'
+/rh-unified-search.js
+  Cache-Control: no-cache
 
 /research-compute.html
   Cache-Control: no-cache
