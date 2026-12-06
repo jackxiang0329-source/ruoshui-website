@@ -143,7 +143,7 @@ try:
             toolbox=browser.new_page(accept_downloads=True,viewport={"width":390,"height":844},is_mobile=True,has_touch=True)
             errors=[];toolbox.on("pageerror",lambda error:errors.append(str(error)))
             toolbox.goto(url.replace('/latex.html','/toolbox/index.html'),wait_until="domcontentloaded")
-            expect(toolbox.locator('#count')).to_have_text('49 项本地工具')
+            expect(toolbox.locator('#count')).to_have_text('58 项本地工具')
             toolbox.locator('#query').fill('进制')
             toolbox.get_by_role('button',name='任意进制整数转换',exact=True).click()
             toolbox.locator('#run').click();expect(toolbox.locator('#result')).to_have_text('11111111')
@@ -204,6 +204,54 @@ try:
                 else:assert '第 2 页' in result.decode()
             assert not errors,errors
             print("PASS five actual PDF toolbox operations and two-page roundtrip",flush=True)
+            # Build a vector/text fixture, not a raster-only PDF. Inspect every edit's actual output.
+            vector=bytes(toolbox.evaluate("""async()=>{
+                const {PDFDocument,StandardFonts}=await import('/toolbox/pdf-lib.mjs');
+                const doc=await PDFDocument.create(),font=await doc.embedFont(StandardFonts.Helvetica);
+                doc.setTitle('Original');
+                for(const [word,size] of [['FIRSTVECTOR',[200,300]],['SECONDVECTOR',[220,320]]]){
+                    const p=doc.addPage(size);p.drawText(word,{x:30,y:100,size:14,font});
+                }
+                return Array.from(await doc.save());
+            }"""))
+            def edit_pdf(title,fields=None,multiple=False):
+                toolbox.locator('#query').fill(title)
+                toolbox.get_by_role('button',name=title,exact=True).click()
+                upload={'name':'vector.pdf','mimeType':'application/pdf','buffer':vector}
+                toolbox.locator('#fields input[type=file]').set_input_files([upload,{**upload,'name':'second.pdf'}] if multiple else upload)
+                if fields:
+                    for i,value in enumerate(fields,1):toolbox.locator('#fields input').nth(i).fill(value)
+                toolbox.locator('#run').click();expect(toolbox.locator('#status')).to_contain_text('本机PDF处理',timeout=30000)
+                with toolbox.expect_download() as saved:toolbox.locator('#files a').click()
+                path=pathlib.Path(saved.value.path());raw=path.read_bytes()
+                assert raw.startswith(b'%PDF-') and raw.rstrip().endswith(b'%%EOF')
+                info=toolbox.evaluate("""async raw=>{
+                    const {PDFDocument}=await import('/toolbox/pdf-lib.mjs'),doc=await PDFDocument.load(new Uint8Array(raw));
+                    return {pages:doc.getPages().map(p=>({size:p.getSize(),crop:p.getCropBox(),rotation:p.getRotation().angle})),title:doc.getTitle(),author:doc.getAuthor()};
+                }""",list(raw))
+                import subprocess
+                extracted=subprocess.run(['pdftotext',str(path),'-'],capture_output=True,text=True,check=True).stdout
+                return info,extracted
+            info,words=edit_pdf('PDF 合并（保留页面对象）',multiple=True)
+            assert len(info['pages'])==4 and words.count('FIRSTVECTOR')==2 and words.count('SECONDVECTOR')==2,(info,words)
+            info,words=edit_pdf('PDF 拆分 / 提取指定页',['2'])
+            assert len(info['pages'])==1 and 'SECONDVECTOR' in words and 'FIRSTVECTOR' not in words
+            info,words=edit_pdf('PDF 页面管理（重排、删除、重复）',['2,1,2'])
+            assert len(info['pages'])==3 and words.index('SECONDVECTOR')<words.index('FIRSTVECTOR') and words.count('SECONDVECTOR')==2
+            info,words=edit_pdf('PDF 页面旋转',['1','90'])
+            assert info['pages'][0]['rotation']==90 and info['pages'][1]['rotation']==0 and 'SECONDVECTOR' in words
+            info,words=edit_pdf('PDF 页面裁剪（点 pt）',['1','10','10','10','10'])
+            assert info['pages'][0]['crop']['width']==180 and info['pages'][0]['crop']['height']==280
+            info,words=edit_pdf('PDF 页面尺寸调整（拉伸至指定尺寸）',['1','400','600'])
+            assert info['pages'][0]['size']=={'width':400,'height':600} and 'FIRSTVECTOR' in words
+            info,words=edit_pdf('PDF 加页码',['1,2','12','17'])
+            assert 'FIRSTVECTOR' in words and '17' in words and '18' in words
+            info,words=edit_pdf('PDF 添加文字水印',['1,2','测试水印','60','0.25'])
+            assert len(info['pages'])==2 and 'FIRSTVECTOR' in words and 'SECONDVECTOR' in words
+            info,words=edit_pdf('修改 PDF 元数据',['Updated','RHMath','Test','one,two','Fixture'])
+            assert info['title']=='Updated' and info['author']=='RHMath' and 'FIRSTVECTOR' in words
+            assert not errors,errors
+            print("PASS nine PDF edit operations: real text preserved, page count/order/boxes/metadata verified",flush=True)
             toolbox.close()
             browser.close()
             raise SystemExit(0)
