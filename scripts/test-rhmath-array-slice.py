@@ -31,4 +31,41 @@ class Tests(unittest.TestCase):
     v=f.createVariable('v','f',('x','y','z'));v[:]=x
    r=m.convert(p,'v',[[1,3,1],[0,4,2],[1,5,2]]);self.assertEqual(r['data'],x[1:3,::2,1::2].tolist());self.assertEqual(r['shape'],[2,2,2])
    with self.assertRaises(ValueError):m.convert(p,'absent',[[0,1,1]]*3)
+ def test_npz_windows(self):
+  import json
+  with tempfile.TemporaryDirectory() as d:
+   p=pathlib.Path(d)/'data.npz';x=np.arange(60000,dtype=np.float32).reshape(100,200,3);ranges=[[1,100,25],[2,200,40],[0,3,2]]
+   for save in (np.savez,np.savez_compressed):
+    save(p,signal=x,unused=np.array([object()],dtype=object))
+    r=m.convert(p,'signal',ranges);self.assertEqual(r['data'],x[1:100:25,2:200:40,::2].tolist());self.assertEqual(r['sourceShape'],[100,200,3]);self.assertEqual(r['sourceSha256'],hashlib.sha256(p.read_bytes()).hexdigest());json.dumps(r,allow_nan=False)
+    for key in ('absent','unused','../signal','a/b'):
+     with self.subTest(key=key),self.assertRaises(ValueError):m.convert(p,key,ranges)
+ def test_npz_resource_limits(self):
+  import io,zipfile,warnings
+  from unittest.mock import patch
+  with tempfile.TemporaryDirectory() as d:
+   p=pathlib.Path(d)/'data.npz';np.savez_compressed(p,x=np.zeros(1000))
+   with patch.object(m,'MAX_NPZ_MEMBER',1024),self.assertRaisesRegex(ValueError,'size or compression'):m.convert(p,'x',[[0,1,1]])
+   with patch.object(m,'MAX_FILE',32),self.assertRaisesRegex(ValueError,'during hashing'):m.fingerprint(p)
+   with patch.object(m,'MAX_NPZ_ITEMS',0),self.assertRaisesRegex(ValueError,'member count'):m.convert(p,'x',[[0,1,1]])
+   buffer=io.BytesIO();np.save(buffer,np.arange(3));data=buffer.getvalue()
+   with warnings.catch_warnings():
+    warnings.simplefilter('ignore',UserWarning)
+    with zipfile.ZipFile(p,'w') as z:z.writestr('x.npy',data);z.writestr('x.npy',data)
+   with self.assertRaisesRegex(ValueError,'ambiguous'):m.convert(p,'x',[[0,1,1]])
+ def test_numeric_precision_boundaries(self):
+  import json
+  with tempfile.TemporaryDirectory() as d:
+   p=pathlib.Path(d)/'data.npy';limit=2**53-1
+   for dtype,values in [(np.int64,[-limit,limit]),(np.uint64,[0,limit])]:
+    np.save(p,np.array(values,dtype=dtype));r=m.convert(p,'array',[[0,2,1]]);self.assertEqual(json.loads(json.dumps(r))['data'],values)
+   for dtype,value in [(np.int64,-2**63),(np.uint64,2**64-1),(np.uint64,2**53)]:
+    np.save(p,np.array([value],dtype=dtype))
+    with self.assertRaisesRegex(ValueError,'not exactly representable'):m.convert(p,'array',[[0,1,1]])
+   if np.dtype(np.longdouble).itemsize>8:
+    np.save(p,np.array([1],dtype=np.longdouble))
+    with self.assertRaisesRegex(ValueError,'64 bits'):m.convert(p,'array',[[0,1,1]])
+   p=pathlib.Path(d)/'null.h5'
+   with h5py.File(p,'w') as f:f.create_dataset('null',dtype='f4')
+   with self.assertRaisesRegex(ValueError,'null HDF5'):m.convert(p,'null',[[0,1,1]])
 if __name__=='__main__':unittest.main()
