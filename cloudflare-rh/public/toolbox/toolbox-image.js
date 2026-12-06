@@ -86,6 +86,70 @@ async function stitchImages(values){
   return [file(await blob(c),'rhmath-stitched.png')];
  }finally{for(const im of images)im.close();if(c)c.width=c.height=1}
 }
+// Sampled, connected foreground selection. A classical color classifier, not a semantic model.
+function pixelShape(data,w,h,max){
+ if(!(data instanceof Uint8ClampedArray)||!Number.isInteger(w)||!Number.isInteger(h)||w<1||h<1||w*h>max||data.length!==4*w*h)fail('输入像素无效或超限');
+}
+export function sampledForeground(data,w,h,fx,fy,bx,by,biasRaw){
+ pixelShape(data,w,h,4000000);
+ const f=int(fy,0,h-1)*w+int(fx,0,w-1),b=int(by,0,h-1)*w+int(bx,0,w-1),bias=int(biasRaw,-100,100);
+ const distance=(i,j)=>{let n=0;for(let k=0;k<3;k++)n+=(data[4*i+k]-data[4*j+k])**2;return n};
+ if(!data[4*f+3]||!data[4*b+3]||distance(f,b)<100)fail('请选择颜色明显不同且非透明的前景、背景取样点');
+ const threshold=distance(f,b)*bias/200,seen=new Uint8Array(w*h),keep=new Uint8Array(w*h),q=new Int32Array(w*h);let head=0,tail=0;
+ function visit(p){
+  if(seen[p])return;seen[p]=1;
+  if(p===b||!data[4*p+3]||distance(p,f)-distance(p,b)>threshold)return;
+  keep[p]=1;q[tail++]=p;
+ }
+ visit(f);
+ while(head<tail){const p=q[head++],x=p%w;if(x)visit(p-1);if(x<w-1)visit(p+1);if(p>=w)visit(p-w);if(p<(h-1)*w)visit(p+w)}
+ const out=new Uint8ClampedArray(data);for(let p=0;p<keep.length;p++)if(!keep[p])out[4*p+3]=0;
+ return out;
+}
+// Small interior rectangular defect: fixed boundary, Gauss-Seidel harmonic interpolation.
+// Preserve every pixel outside the selected rectangle. Opaque neighborhood only.
+export function repairRectangle(data,w,h,leftRaw,topRaw,widthRaw,heightRaw,iterationsRaw){
+ pixelShape(data,w,h,4000000);
+ if(w<3||h<3)fail('图片至少3×3像素');
+ const left=int(leftRaw,1,w-2),top=int(topRaw,1,h-2),rw=int(widthRaw,1,w-left-1),rh=int(heightRaw,1,h-top-1),iterations=int(iterationsRaw,10,200);
+ if(rw*rh>20000||rw*rh*iterations>2000000)fail('选区或迭代次数超限');
+ const stride=rw+2,patch=new Float32Array(stride*(rh+2)*3);
+ const src=(x,y)=>4*((top+y-1)*w+left+x-1),idx=(x,y)=>3*(y*stride+x);
+ for(let y=0;y<rh+2;y++)for(let x=0;x<rw+2;x++){
+  const p=src(x,y),q=idx(x,y);
+  if(data[p+3]!==255)fail('选区与一像素边界须为不透明像素');
+  for(let k=0;k<3;k++){
+   if(x===0||x===rw+1||y===0||y===rh+1)patch[q+k]=data[p+k];
+   else{const t=x/(rw+1),s=y/(rh+1);patch[q+k]=((1-t)*data[src(0,y)+k]+t*data[src(rw+1,y)+k]+(1-s)*data[src(x,0)+k]+s*data[src(x,rh+1)+k])/2}
+  }
+ }
+ for(let i=0;i<iterations;i++)for(let y=1;y<=rh;y++)for(let x=1;x<=rw;x++){
+  const p=idx(x,y);for(let k=0;k<3;k++)patch[p+k]=(patch[p-3+k]+patch[p+3+k]+patch[p-3*stride+k]+patch[p+3*stride+k])/4;
+ }
+ const out=new Uint8ClampedArray(data);
+ for(let y=1;y<=rh;y++)for(let x=1;x<=rw;x++){const p=src(x,y),q=idx(x,y);for(let k=0;k<3;k++)out[p+k]=patch[q+k]}
+ return out;
+}
+// Suppress high-frequency color aliasing by a separable box filter on R-Y and B-Y.
+// Preserve luminance before clipping; cannot remove luminance moire or recover lost detail.
+export function smoothChroma(data,w,h,radiusRaw,strengthRaw){
+ pixelShape(data,w,h,2000000);
+ const r=int(radiusRaw,1,6),s=int(strengthRaw,0,100)/100,out=new Uint8ClampedArray(data);
+ if(!s)return out;
+ const rb=new Float32Array(w*h*2),horizontal=new Float32Array(rb.length);
+ for(let p=0;p<w*h;p++){if(data[4*p+3]!==255)fail('色度平滑仅支持不透明图片');const y=luminance(data,4*p);rb[p*2]=data[4*p]-y;rb[p*2+1]=data[4*p+2]-y}
+ const clampCoord=(x,n)=>Math.max(0,Math.min(n-1,x)),den=2*r+1;
+ for(let y=0;y<h;y++)for(let x=0;x<w;x++)for(let k=0;k<2;k++){
+  let sum=0;for(let dx=-r;dx<=r;dx++)sum+=rb[(y*w+clampCoord(x+dx,w))*2+k];horizontal[(y*w+x)*2+k]=sum/den;
+ }
+ for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+  const p=y*w+x,i=4*p,Y=luminance(data,i);let dr=0,db=0;
+  for(let dy=-r;dy<=r;dy++){const j=(clampCoord(y+dy,h)*w+x)*2;dr+=horizontal[j];db+=horizontal[j+1]}
+  dr=rb[2*p]*(1-s)+dr/den*s;db=rb[2*p+1]*(1-s)+db/den*s;
+  out[i]=Y+dr;out[i+2]=Y+db;out[i+1]=Y-(.2126*dr+.0722*db)/.7152;
+ }
+ return out;
+}
 export async function processImage(id,values){
  if(id==='image-stitch')return stitchImages(values);
  const [input,...args]=values;if(!(input instanceof File)||!['image/png','image/jpeg','image/webp','image/gif','image/bmp'].includes(input.type)||input.size>20*1024*1024||input.size===0)fail('请选择20 MB以内的受支持图片');
@@ -119,6 +183,12 @@ export async function processImage(id,values){
   x.font=size+'px sans-serif';x.textAlign='center';x.textBaseline='middle';x.fillStyle=color;x.globalAlpha=opacity;
   x.fillText(label,w/2,caption?h+band/2:h/2,Math.max(1,w-Math.min(w-1,pad*2)));x.globalAlpha=1;
   return [await encode(c,'png')];
+ }
+ if(['image-foreground','image-repair-rect','image-chroma-smooth'].includes(id)){
+  if(w*h>(id==='image-chroma-smooth'?2000000:4000000))fail('该工具输入像素超限，请先缩小');
+  x.drawImage(source,0,0);const d=x.getImageData(0,0,w,h);
+  const out=id==='image-foreground'?sampledForeground(d.data,w,h,...args):id==='image-repair-rect'?repairRectangle(d.data,w,h,...args):smoothChroma(d.data,w,h,...args);
+  d.data.set(out);x.putImageData(d,0,0);return [await encode(c,'png')];
  }
  if(id==='image-background'||id==='image-oil'||id==='image-denoise'||id==='image-perspective'){
   if(w*h>(id==='image-background'?8000000:id==='image-perspective'?8000000:1000000))fail('该像素运算输入超限，请先缩小图片');

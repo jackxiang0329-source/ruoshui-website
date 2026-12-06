@@ -116,3 +116,24 @@ import {gridBounds} from '../cloudflare-rh/public/toolbox/toolbox-local-ocr.js';
 assert.deepEqual(gridBounds('0,20,60,100'),[0,20,60,100]);
 for(const x of ['0,50,99','0,50,50,100','0,1,100','0,,100','0,1e2','5,100','0,101,100'])assert.throws(()=>gridBounds(x));
 console.log('Manual OCR grid boundary tests passed.');
+
+import {sampledForeground,repairRectangle,smoothChroma} from '../cloudflare-rh/public/toolbox/toolbox-image.js';
+const colorFixture=new Uint8ClampedArray(7*5*4).fill(255);
+for(const [x,y] of [[1,1],[1,2],[2,2],[5,3]]){const i=(y*7+x)*4;colorFixture[i+1]=colorFixture[i+2]=0}
+const fg=sampledForeground(colorFixture,7,5,1,1,0,0,0);
+assert.equal(fg[(1*7+1)*4+3],255);assert.equal(fg[(2*7+2)*4+3],255);
+assert.equal(fg[(3*7+5)*4+3],0);assert.equal(fg[3],0);assert.equal(colorFixture[3],255);
+assert.throws(()=>sampledForeground(colorFixture,7,5,0,0,6,4,0));
+const plane=new Uint8ClampedArray(7*7*4);
+for(let y=0;y<7;y++)for(let x=0;x<7;x++){const i=(y*7+x)*4;plane.set([20+x*10+y*5,80,100,255],i)}
+const damaged=new Uint8ClampedArray(plane);
+for(let y=2;y<5;y++)for(let x=2;x<5;x++)damaged.fill(0,(y*7+x)*4,(y*7+x)*4+3);
+assert.deepEqual(repairRectangle(damaged,7,7,2,2,3,3,80),plane);
+assert.throws(()=>repairRectangle(damaged,7,7,0,0,2,2,80));
+const stripes=new Uint8ClampedArray(9*4);for(let i=0;i<9;i++)stripes.set(i%2?[200,80,80,255]:[80,116,80,255],i*4);
+const smooth=smoothChroma(stripes,9,1,1,100);
+assert.ok(Math.abs(smooth[4*4]-smooth[5*4])<120);
+assert.deepEqual(smoothChroma(stripes,9,1,1,0),stripes);
+const solidPixels=new Uint8ClampedArray([80,120,160,255,80,120,160,255]);
+assert.deepEqual(smoothChroma(solidPixels,2,1,2,100),solidPixels);
+console.log('Sampled foreground, harmonic repair and chroma reference tests passed.');

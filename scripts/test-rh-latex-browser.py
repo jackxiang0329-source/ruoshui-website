@@ -146,7 +146,7 @@ try:
             toolbox=browser.new_page(accept_downloads=True,viewport={"width":390,"height":844},is_mobile=True,has_touch=True)
             errors=[];toolbox.on("pageerror",lambda error:errors.append(str(error)))
             toolbox.goto(url.replace('/latex.html','/toolbox/index.html'),wait_until="domcontentloaded")
-            expect(toolbox.locator('#count')).to_have_text('122 项本地工具 + 15 项私有服务工具')
+            expect(toolbox.locator('#count')).to_have_text('125 项本地工具 + 15 项私有服务工具')
             toolbox.locator('#category').select_option('private')
             expect(toolbox.locator('#count')).to_have_text('0 项本地工具 + 15 项私有服务工具')
             toolbox.get_by_role('button',name='图片文字识别（PaddleOCR 私有服务）',exact=True).click()
@@ -394,6 +394,21 @@ try:
             result=pathlib.Path(saved.value.path()).read_bytes()
             assert result.startswith(b'\x89PNG\r\n\x1a\n') and struct.unpack('>II',result[16:24])==(48,20)
             print('PASS advanced local image exports, background connectivity, filters, perspective and stitching',flush=True)
+            for title,params in [('取样前景分割（非AI，连通颜色）',['5','5','0','0','0']),('小选区插值修复（非AI）',['8','8','4','4','80']),('彩色摩尔纹抑制（色度平滑）',['2','100'])]:
+                toolbox.locator('#query').fill(title)
+                toolbox.get_by_role('button',name=title,exact=True).click()
+                toolbox.locator('#fields input[type=file]').set_input_files({'name':'fixture.png','mimeType':'image/png','buffer':advanced})
+                for i,v in enumerate(params,1):toolbox.locator('#fields input').nth(i).fill(v)
+                toolbox.locator('#run').click()
+                expect(toolbox.locator('#status')).to_contain_text('本机图像处理')
+                with toolbox.expect_download() as saved:toolbox.locator('#files a').click()
+                result=pathlib.Path(saved.value.path()).read_bytes()
+                colors=toolbox.evaluate("""async bytes=>{const im=await createImageBitmap(new Blob([new Uint8Array(bytes)],{type:'image/png'}));const c=document.createElement('canvas');c.width=im.width;c.height=im.height;const x=c.getContext('2d');x.drawImage(im,0,0);const p=(a,b)=>Array.from(x.getImageData(a,b,1,1).data);const r={edge:p(0,0),red:p(5,5),center:p(9,9),w:im.width,h:im.height};im.close();return r}""",list(result))
+                assert (colors['w'],colors['h'])==(20,20),colors
+                if '分割' in title:assert colors['edge'][3]==0 and colors['center'][3]==0 and colors['red']==[255,0,0,255],colors
+                if '修复' in title:assert colors['center']==[255,0,0,255] and colors['edge']==[255,255,255,255],colors
+                if '摩尔纹' in title:assert colors['edge']==[255,255,255,255] and colors['center'][3]==255,colors
+            print('PASS sampled foreground, local defect repair and chroma smoothing PNG exports',flush=True)
             toolbox.locator('#query').fill('二维码生成')
             toolbox.get_by_role('button',name='二维码生成（短文本）',exact=True).click()
             toolbox.locator('#fields textarea').fill('AAAAA')

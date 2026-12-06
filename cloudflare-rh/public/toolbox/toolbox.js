@@ -2,6 +2,9 @@ import {TOOLS,execute} from './toolbox-core.js';
 import {captureScreen,videoGif} from './toolbox-video.js';
 const image=(id,title,...fields)=>({id,category:'image',title,inputs:[{label:'图片（静态输出，GIF仅首帧）',type:'file',value:''},...fields.map(([label,value])=>({label,value,type:'text'}))]});
 const IMAGE_TOOLS=[
+ image('image-foreground','取样前景分割（非AI，连通颜色）',['前景点 X','5'],['前景点 Y','5'],['背景点 X','0'],['背景点 Y','0'],['偏向前景 -100–100','0']),
+ image('image-repair-rect','小选区插值修复（非AI）',['左 px','8'],['上 px','8'],['宽 px','4'],['高 px','4'],['迭代 10–200','80']),
+ image('image-chroma-smooth','彩色摩尔纹抑制（色度平滑）',['半径 1–6','2'],['强度 0–100','100']),
  {id:'image-stitch',category:'image',title:'多图拼接（横向/纵向）',inputs:[{label:'2–12张图片，按选择顺序',type:'image-files',value:''},{label:'方向 horizontal/vertical',type:'text',value:'horizontal'},{label:'间隔 px',type:'text',value:'8'},{label:'背景 HEX',type:'text',value:'#FFFFFF'}]},
  image('image-background','纯色背景去除（边缘连通，非AI）',['背景 HEX','#FFFFFF'],['颜色容差 0–255','20']),
  image('image-oil','油画滤镜（局部色阶）',['半径 1–4','2'],['色阶 4–32','16']),
