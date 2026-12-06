@@ -4,11 +4,14 @@ import {spawnSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {tmpdir} from 'node:os';
 import {join,resolve} from 'node:path';
+import {pathToFileURL} from 'node:url';
 const packages=[
  ['tesseract.js','6.0.1',[['dist/tesseract.esm.min.js','tesseract.esm.min.js'],['dist/worker.min.js','worker.min.js'],['dist/worker.min.js.LICENSE.txt','worker.LICENSE.txt'],['dist/tesseract.min.js.LICENSE.txt','tesseract.LICENSE.txt'],['LICENSE.md','tesseract-package.LICENSE.md']]],
  ['tesseract.js-core','6.0.0',[['tesseract-core-lstm.wasm.js','tesseract-core-lstm.wasm.js'],['LICENSE','core.LICENSE']]],
  ['@tesseract.js-data/eng','1.0.0',[['4.0.0_best_int/eng.traineddata.gz','eng.traineddata.gz'],['README.md','eng.README.md']]],
- ['@tesseract.js-data/chi_sim','1.0.0',[['4.0.0_best_int/chi_sim.traineddata.gz','chi_sim.traineddata.gz'],['README.md','chi_sim.README.md']]]
+ ['@tesseract.js-data/chi_sim','1.0.0',[['4.0.0_best_int/chi_sim.traineddata.gz','chi_sim.traineddata.gz'],['README.md','chi_sim.README.md']]],
+ ['opencc-js','1.0.5',[['dist/esm/full.js','opencc.mjs'],['LICENSE','opencc.LICENSE']]],
+ ['pinyin-pro','3.26.0',[['dist/index.mjs','pinyin.mjs'],['LICENSE','pinyin.LICENSE']]]
 ];
 function run(cmd,args,cwd){
  const r=spawnSync(cmd,args,{cwd,maxBuffer:64*1024*1024,timeout:180000,encoding:null});
@@ -20,11 +23,15 @@ export async function stageToolboxOcr(dest){
   const manifest={schema:1,packages:{},assets:{}};
   for(const [name,version,files] of packages){
    const [meta]=JSON.parse(run('npm',['pack',name+'@'+version,'--ignore-scripts','--json','--registry=https://registry.npmjs.org'],temp).toString('utf8'));
-   if(meta.name!==name||meta.version!==version||typeof meta.filename!=='string'||!/^[-a-z0-9.]+\.tgz$/.test(meta.filename)||!/^sha512-[A-Za-z0-9+/=]+$/.test(meta.integrity||''))throw Error('OCR npm归档身份不一致');
+   const filename=name.replace(/^@/,'').replace('/','-')+'-'+version+'.tgz';
+   if(meta.name!==name||meta.version!==version||meta.filename!==filename)throw Error('npm归档身份不一致：'+name+'@'+version+' / '+JSON.stringify({name:meta.name,version:meta.version,filename:meta.filename}));
+   const published=JSON.parse(run('npm',['view',name+'@'+version,'dist.integrity','--json','--registry=https://registry.npmjs.org'],temp).toString('utf8'));
+   if(typeof published!=='string'||!/^sha512-[A-Za-z0-9+/=]+$/.test(published)||meta.integrity!==published)throw Error('npm归档摘要不一致：'+name+'@'+version);
    const tar=join(temp,meta.filename),bytes=await readFile(tar),integrity='sha512-'+createHash('sha512').update(bytes).digest('base64');
    if(integrity!==meta.integrity)throw Error('OCR npm归档完整性不一致');
    manifest.packages[name]={version,integrity};
    const members=new Set(run('tar',['-tzf',tar],temp).toString('utf8').split('\n'));
+   const pkg=JSON.parse(run('tar',['-xOzf',tar,'package/package.json'],temp).toString('utf8'));if(pkg.name!==name||pkg.version!==version)throw Error('归档内package.json身份不一致：'+name);
    for(let [member,target] of files){
     // npm packages vary the license filename; accept only the exact known alternatives.
     if(!members.has('package/'+member)&&member==='LICENSE.md'&&members.has('package/LICENSE'))member='LICENSE';
@@ -38,4 +45,4 @@ export async function stageToolboxOcr(dest){
   await writeFile(join(dest,'manifest.json'),JSON.stringify(manifest,null,2)+'\n');
  }finally{await rm(temp,{recursive:true,force:true})}
 }
-if(process.argv[2])await stageToolboxOcr(resolve(process.argv[2]));
+if(process.argv[1]&&import.meta.url===pathToFileURL(resolve(process.argv[1])).href&&process.argv[2])await stageToolboxOcr(resolve(process.argv[2]));
