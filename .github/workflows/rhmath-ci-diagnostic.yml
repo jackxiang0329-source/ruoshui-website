@@ -1,0 +1,44 @@
+name: RHMath CI infrastructure diagnostic
+on:
+  workflow_dispatch:
+  push:
+    branches: ['rhmath/**']
+    paths: ['.github/workflows/rhmath-ci-diagnostic.yml']
+permissions:
+  contents: read
+jobs:
+  runner-only:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Confirm runner without checkout or dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          printf 'runner-started\n' | tee rhmath-runner-probe.txt
+          uname -srm >> rhmath-runner-probe.txt
+          python3 --version >> rhmath-runner-probe.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rhmath-runner-probe
+          path: rhmath-runner-probe.txt
+          retention-days: 7
+  checkout-only:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Confirm source checkout and expected commit
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git rev-parse HEAD | tee rhmath-checkout-probe.txt
+          test -f scripts/rhmath-acceptance.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rhmath-checkout-probe
+          path: rhmath-checkout-probe.txt
+          retention-days: 7
