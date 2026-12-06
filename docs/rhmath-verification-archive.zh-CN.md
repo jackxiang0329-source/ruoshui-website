@@ -265,3 +265,224 @@ Linux、Python 3.13.5、NumPy 2.3.5、SciPy 1.17.0；OPENBLAS_NUM_THREADS=1、OM
 实际 git ls-remote 返回 Could not resolve host: github.com；不能直接克隆完整仓库。基线四套 CI 失败。本次是独立专业模块实算，不是全162方法、浏览器、40工作流、GPU/HPC或生产部署验收。不强行合并、不宣称全面完成。
 
 <!-- RHMath archive end docs/rhmath-multiphysics-performance-20261206.zh-CN.md -->
+
+---
+
+<a id="archive-8" name="archive-8"></a>
+
+## 档案 8：npz-verification-20261206
+
+原文件：`docs/rhmath-npz-verification-20261206.zh-CN.md`；Git blob：`b0843bb07f81e350ba95f90bac97f1771b2c7a34`。
+
+<!-- RHMath archive begin docs/rhmath-npz-verification-20261206.zh-CN.md b0843bb07f81e350ba95f90bac97f1771b2c7a34 -->
+# 科研压缩数组与数据精度验收（2026-12-06）
+
+> **历史验收档案（2026-12-06 同步索引）**：本文仍以原验证提交、环境及实际记录为准，不回填后续通过数、不改变历史结论。最新 main 合并、统一工作台、目录规模、未通过验收及部署状态见[统一版本与验收索引](RHMATH-CURRENT.zh-CN.md)。
+
+基线 bdcdf242e2222e577f338772994e4d7b3ca0a0bd。不增加 Office 功能。
+
+## 功能与边界
+- 本地可信科学数据 NPZ 增加显式数组键及窗口读取。兼容 NumPy 普通和压缩归档；仅选定 NPY 成员暂存私有临时目录，不按归档路径解包；禁止 pickle、重复目标键、超预算成员。文件上限2 GB、成员解压上限128 MB、归档成员最多1024、输出最多65536个元素、秩1–5。压缩成员必须完整解码到临时磁盘，不声称任意压缩块随机读取。
+- 修复空 HDF5 数据集、超64位浮点与 JSON 整数精度边界。整数使用 NumPy min/max 后转 Python int 检查，不发生有符号最小值绝对值溢出。哈希过程中检查文件尺寸上限，仍需完整双次哈希。
+- 既有本地 science-file --slice 分支调用该模块；此次未实测该入口、浏览器导入或整站 HTTP 链路。仅测试独立 array-slice CLI，未新增网页入口或 NPZ 无切片/元数据检查。
+- 用法：python scripts/rhmath-array-slice.py data.npz signal '[[0,100,25],[1,10,3]]' --array-only
+
+## 实际执行
+Linux，Python 3.13.5，NumPy 2.3.5，SciPy 1.17.0，h5py 3.15.1。
+- python test-rhmath-array-slice.py -v：6 组通过，0失败，0跳过，0.072秒；包含原3组 HDF5、经典 NetCDF、NPY/NetCDF4 和新增3组 NPZ、预算、精度边界。
+- 真正运行独立 CLI，压缩 NPZ 中100×10数组按行步长25、列步长3读取，输出 [[1,4,7],[251,254,257],[501,504,507],[751,754,757]] 与 NumPy 参考完全一致。
+- 65536元素 int64 精度检查微基准，随机种子17、5次预热、每轮30次检查、9轮中位数：原逐元素 Python 4.767680 ms，NumPy 归约 0.012142 ms，约393倍。仅此校验子步骤，不是读取、解压、哈希或整站速度。
+- 原始两文件 Git blob 与基线一致；实际测试后的 Git blob 与远端创建结果一致：源码 0e916c585a55dd7ed3329d8a3ce568aaa58bda13，测试 4ddcaa19c711cb7ddcf2cda3ef664f1d6672bfbf。更新前核对分支头及文件 SHA，不强制覆盖。
+
+## 剩余阻塞
+当前容器 git ls-remote 真实返回 Could not resolve host: github.com，不能克隆完整仓库。基线四套 CI 失败，未确认整站、专业引擎全量、移动端、GPU/HPC、生产部署通过。不得把数据导入测试当成全平台科学实算。
+<!-- RHMath archive end docs/rhmath-npz-verification-20261206.zh-CN.md -->
+
+---
+
+<a id="archive-9" name="archive-9"></a>
+
+## 档案 9：process-and-kernel-verification-20261206
+
+原文件：`docs/rhmath-process-and-kernel-verification-20261206.zh-CN.md`；Git blob：`859419b0622fabdd4de54e2d8498bb0903b2ddc3`。
+
+<!-- RHMath archive begin docs/rhmath-process-and-kernel-verification-20261206.zh-CN.md 859419b0622fabdd4de54e2d8498bb0903b2ddc3 -->
+# 科研引擎进程取消与分子动力学性能验收
+
+> **历史验收档案（2026-12-06 同步索引）**：本文仍以原验证提交、环境及实际记录为准，不回填后续通过数、不改变历史结论。最新 main 合并、统一工作台、目录规模、未通过验收及部署状态见[统一版本与验收索引](RHMATH-CURRENT.zh-CN.md)。
+
+基线：9ac124c0b32b08e43690153dc88016852c342d3d。仅修改科研引擎及其回归，不扩充 Office。
+
+## 真实执行证据
+
+- Linux / Python 3.13.5。旧版本原始 Git blob c7dfa1fde4214730ef0357f2ad972738fc1590a4 在独立本机复现：子进程启动衍生进程并退出，2 秒期限实际等待 5.233 秒才抛出超时。修复为 POSIX 任务独立进程组，在异常、超时或取消时清理同组进程，避免继承输出管道导致等待线程无法退出。
+- 实际运行 python test-rhmath-project-control.py -v，4 组通过、0 失败、0 跳过，7.996 秒。覆盖真实进程、衍生进程超时和取消、UTF-8/输出预算、会话管理。Windows 及主动脱离进程组的衍生进程未验证。
+- NumPy 2.3.5，OPENBLAS_NUM_THREADS=1。Lennard-Jones 双精度且不少于128对时采用按坐标 bincount 归约，小规模沿用原路径，不修改积分器或资源限制。实际 python test-rhmath-fast-kernels.py -v 4 组通过、0 失败、0 跳过，1.012 秒。含参考力、1000步小规模轨迹、二维/三维32粒子200步轨迹、动量守恒及Kaplan–Meier生存分析参考值；容差按测试源码。
+- 内核微基准：固定随机种子17，三维粒子、50次预热、每轮3000调用、7轮交替顺序取中位，每次调用微秒（旧→新）：8粒子25.167→25.142；16粒子35.247→35.367；24粒子53.877→39.760（1.355倍）；32粒子82.303→50.577（1.627倍）。仅本机内核，不含解释器启动、HTTP、序列化、完整项目或浏览器，不推断整站速度。
+
+## 远端一致性
+
+按现有文件 blob SHA 更新，不强制覆盖。远端回读的4个文件 Git blob 与实际测试文件一致：
+- scripts/rhmath-project-control.py: bda70f0d862a6dfbced37241d83a57047997f1dd
+- scripts/test-rhmath-project-control.py: ca33c3244ee439a61df07e7a5d98060642ca9f86
+- scripts/rhmath_fast_kernels.py: a3833efae9d2fbbd5c72c2cb8d24163b6a7cc29e
+- scripts/test-rhmath-fast-kernels.py: 53c837a2ed826d62519253b0dd9c3ccf34b58116
+
+## 验收边界
+
+本机 git ls-remote 无法解析 github.com，未能克隆整仓库。上述为真实独立回归，不是全量科研验收。基线四套CI仍失败；尚无完整全学科专业引擎、真实GPU/Slurm、全站移动端或生产部署通过证据。不得据此宣称全面完成，不强行合并。
+
+<!-- RHMath archive end docs/rhmath-process-and-kernel-verification-20261206.zh-CN.md -->
+
+---
+
+<a id="archive-10" name="archive-10"></a>
+
+## 档案 10：scientific-file-integration-20261206
+
+原文件：`docs/rhmath-scientific-file-integration-20261206.zh-CN.md`；Git blob：`d91405815aef1361ef8c22ff4eb8fe7a151f0a55`。
+
+<!-- RHMath archive begin docs/rhmath-scientific-file-integration-20261206.zh-CN.md d91405815aef1361ef8c22ff4eb8fe7a151f0a55 -->
+# 通用科研文件导入集成验收
+
+> **历史验收档案（2026-12-06 同步索引）**：本文仍以原验证提交、环境及实际记录为准，不回填后续通过数、不改变历史结论。最新 main 合并、统一工作台、目录规模、未通过验收及部署状态见[统一版本与验收索引](RHMATH-CURRENT.zh-CN.md)。
+
+基线 ed1f0d90b8a63607b7eec8eba270bc3276d3435a。本轮补齐 NPZ 通用文件入口的检查、完整导入和切片调用；不增加 Office 功能。支持可信本地文件，元数据最多128条、归档最多1024成员、NPY 1.0/2.0 元数据头最多10000字节，预读长度后限制解码。完整导入最多65536元素、秩1–3；归档成员最大128 MB，沿用选定成员暂存和原文件 SHA-256 校验。不执行 pickle；拒绝重复键及不支持成员。普通科学数组统一拒绝超过64位数据类型及超出 JavaScript 安全整数区间的数值。HDF5 空数据集拒绝。
+
+## 实际执行
+Python 3.13.5，NumPy 2.3.5，SciPy 1.17.0，h5py 3.15.1，tifffile 2026.5.15。通过 GitHub 文件接口获取基线源码，两个本机原始文件 Git blob 与远端一致。实际运行 python test-rhmath-science-file-npz.py -v，5组通过、0失败、0跳过，0.977秒（不是整站性能）。含真实普通及压缩 NPZ、完整导入/切片、CLI、HDF5、NetCDF、MAT、TIFF、NPY、重复成员、大小限制、超长压缩元数据头和精度检查。最终测试源码 Git blob c2e1eac0ef24a9bff16d4edcd32c2fb879dc0a68，测试文件 9f4311d56ab6cd6af3be2efd9c49251700b78a27；提交前核对 blob SHA。新测试加入 PY_SUITES，尚未运行全量验收。
+
+## 限制
+元数据检查不认证整个数组内容；完整解码仍依赖原有资源上限。没有新增网页入口或验证真实浏览器、GPU/HPC。检查过并行调度源码但未修改或实测取消行为。当前容器 git ls-remote 返回 Could not resolve host: github.com；基线4套CI失败，专业CI三个任务日志均404 BlobNotFound。未合并、未部署，不宣称全平台功能或性能已达标。
+
+<!-- RHMath archive end docs/rhmath-scientific-file-integration-20261206.zh-CN.md -->
+
+---
+
+<a id="archive-11" name="archive-11"></a>
+
+## 档案 11：shared-input-performance-20261206
+
+原文件：`docs/rhmath-shared-input-performance-20261206.zh-CN.md`；Git blob：`4c1e23fcfe7714278d1079e7c7a91859f90467b0`。
+
+<!-- RHMath archive begin docs/rhmath-shared-input-performance-20261206.zh-CN.md 4c1e23fcfe7714278d1079e7c7a91859f90467b0 -->
+# 跨学科科研输入性能及边界验收
+
+> **历史验收档案（2026-12-06 同步索引）**：本文仍以原验证提交、环境及实际记录为准，不回填后续通过数、不改变历史结论。最新 main 合并、统一工作台、目录规模、未通过验收及部署状态见[统一版本与验收索引](RHMATH-CURRENT.zh-CN.md)。
+
+基线 0ecdbf013a800c2af0d498d21bec150718ca8812。仅修改科研共享输入模块，不扩充 Office。
+
+## 修改内容
+
+- UTF-16 字符预算先判断 Unicode 码点数量下界，超限直接拒绝，不再为必定超限的字符串分配编码缓冲；ASCII 序列无需重复编码。
+- 工作流引用路径沿用相同的 UTF-16 校验，保持禁止路径及原有预算。
+- JSON UTF-8 预算对 ASCII 使用准确字符长度，对多字节字符串仍实际编码；超出码点下界的文本提前拒绝编码。仍需完成 JSON 序列化，未实现流式序列化。
+- 保持现有数值、嵌套、数组及字符串预算。拒绝孤立代理项。
+
+## 本机真实测试及性能
+
+Python 3.13.5。通过 GitHub 文件接口读取并在容器重建完整源码和测试；原文件 Git blob 为 4114871869279ca9969edc7742623fab9e874df0、07474b2a635b78214f5746a405dfe4c91de2894c，均与远端匹配。原版测试5项通过（0.006秒）。修复后 python test-rhmath-input.py -v，8项通过、0失败、0跳过（0.009秒）。覆盖 ASCII、中文、补充平面字符、精确边界、代理项及提前拒绝超长输入。最终实测 blob d9cd06e1638c631154d1af07f776c5d36ff3f5b5、82cf36c833944bfa87ea7302018be160ae216228，与提交前 GitHub create_blob 一致。测试已位于既有 input 验收套件。
+
+同容器、每版本3次预热、7轮交替计时取中位数：
+- 100000字符 DNA 字符串校验，每轮3000次：20.065 → 0.222 微秒/次，约90.25倍，仅长度校验。
+- 含8条100000字符 ASCII 序列的 JSON 字节预算校验，每轮30次：2969.944 → 2936.808 微秒/次，约1.01倍，主要耗时仍是 JSON 序列化。
+以上不是科学算法实算或整站性能，不外推其他输入或设备。
+
+## 完整交付阻塞
+
+本机 git ls-remote 实际退出128，无法解析 github.com。基线四套 CI 失败；专业引擎 run 47607470844 的3个任务无步骤记录，验收产物为空；registry-static 日志下载返回404 BlobNotFound。因此没有根因诊断、整站、全专业引擎、GPU/HPC、移动端或生产部署通过证据。未合并、未部署，不将共享输入测试视为专业引擎实算，不宣称全面完成。
+
+<!-- RHMath archive end docs/rhmath-shared-input-performance-20261206.zh-CN.md -->
+
+---
+
+<a id="archive-12" name="archive-12"></a>
+
+## 档案 12：stream-verification-20261206
+
+原文件：`docs/rhmath-stream-verification-20261206.zh-CN.md`；Git blob：`9aa43cd10a052d204f1da5c3220d36a30fd70b79`。
+
+<!-- RHMath archive begin docs/rhmath-stream-verification-20261206.zh-CN.md 9aa43cd10a052d204f1da5c3220d36a30fd70b79 -->
+# 科研批处理流式结果验收（2026-12-06）
+
+> **历史验收档案（2026-12-06 同步索引）**：本文仍以原验证提交、环境及实际记录为准，不回填后续通过数、不改变历史结论。最新 main 合并、统一工作台、目录规模、未通过验收及部署状态见[统一版本与验收索引](RHMATH-CURRENT.zh-CN.md)。
+
+## 修改范围
+
+基线 `9d36b888eef29bd7fa70cf9d4247c43ee7f44db2`。不增加 Office 功能或科研方法计数。修复科研批处理跨学科通用 NDJSON 接收器：
+
+- 按 UTF-8 原始字节计算单行上限（5,100,000，包含换行），与 HTTP 服务端一致；总响应预算仍为 82,000,000 字节。
+- 按接收块查找换行，增量解码并在完整行时拼接，不反复从头扫描未完成的大行。
+- 在实际读取到 EOF 且确认无尾随内容后才发布汇总；连接中断时保留已校验的完整项目，不将不完整连接显示成成功汇总。
+- 保留严格 UTF-8 解码、项目顺序、完成计数、读锁释放与取消处理。
+
+## 实测证据
+
+Node.js v22.16.0，独立提取接收函数和辅助函数，运行 `node --test` 六组测试，6 通过、0 失败、0 跳过：分块 UTF-8；截断保留完整行；顺序、摘要和摘要值校验；5,100,000 字节边界及超限一字节；汇总后尾随数据及读取异常；非法 UTF-8 和读锁释放。接收函数长度 2511 个 UTF-16 代码单元，FNV-1a 32 位（按代码单元）为 035fd27b，与提交前计算的远端目标片段一致；提交后完整文件回读与目标字符串一致。独立测试不是全仓测试，非浏览器实机或专业科学计算性能测量。
+
+源码提交 e876e40d36af547f78400014e8ca950a1f37dbb5；回归脚本提交 58f3f6e29ff0b976c69521efc505f31fef5e7218。使用当前文件 blob SHA 更新，无强制覆盖；新增测试已纳入既有测试文件。
+
+## 剩余阻塞
+
+容器 GitHub DNS 解析失败，不能克隆完整仓库；基线四套 CI 失败。未运行完整仓库、真实 HTTP 全链路、移动端、GPU/Slurm 或 Cloudflare 生产验收。未证实整站流畅或全平台完成，不合并，不将流式测试视为科学引擎实算。
+<!-- RHMath archive end docs/rhmath-stream-verification-20261206.zh-CN.md -->
+
+---
+
+<a id="archive-13" name="archive-13"></a>
+
+## 档案 13：verification-20261205
+
+原文件：`docs/rhmath-verification-20261205.zh-CN.md`；Git blob：`5166c4d5cb7aabddbc0bb25e99dc757c416941e6`。
+
+<!-- RHMath archive begin docs/rhmath-verification-20261205.zh-CN.md 5166c4d5cb7aabddbc0bb25e99dc757c416941e6 -->
+# RHMath 科研执行验证记录（2026-12-05）
+
+> **历史验收档案（2026-12-06 同步索引）**：本文仍以原验证提交、环境及实际记录为准，不回填后续通过数、不改变历史结论。最新 main 合并、统一工作台、目录规模、未通过验收及部署状态见[统一版本与验收索引](RHMATH-CURRENT.zh-CN.md)。
+
+验证对象：`701ae3c02756a06108bcbd3ea949a2c9d60c5976`（开发分支，不是生产发布版本）。
+
+## 实际执行
+
+网页计算采用该提交的真实 JavaScript 计算模块、实际页面默认数据和分发函数，运行新增目录审计逻辑。隔离装载器移除 ESM 导入/导出并提供 UTF-8 字节计数适配器；没有启动真实浏览器或 Node Worker。90/90 本地计算通过；132/132 专业任务清单与实际目录一致（不计为专业数值计算）。直接调度及预览格式化的毫秒级时钟记录：本地 P95 约3 ms、最大18 ms，清单 P95 约1 ms、最大1 ms。该计时不含浏览器、消息传递和冷启动，不作为生产性能保证。Worker 租约模块以模拟线程和可控定时器验证成功复用、空闲回收、错误与关闭。
+
+本机 Python 3.13 环境确认21个专业引擎发行包的安装版本均与现有要求一致（PyTorch CPU 版）。实际执行下列六组已提交的专业内核参考与拒绝测试。表内耗时来自 unittest 报告，仅为单次测试观测，不是每个操作的延迟。
+
+| 模块 | 独立专业方法 | 测试通过 | 跳过 | 测试耗时 |
+|---|---:|---:|---:|---:|
+| accelerated | 4 | 2 | 1 | 0.029 s |
+| trajectory | 5 | 2 | 0 | 14.224 s |
+| visual-models | 3 | 2 | 0 | 4.483 s |
+| specialist | 7 | 2 | 0 | 3.501 s |
+| multiphysics | 8 | 2 | 0 | 0.006 s |
+| comprehensive | 12 | 3 | 0 | 0.647 s |
+| 合计 | 39 | 13 | 1 | — |
+
+全部六个内核源码和六个测试文件的 Git blob SHA-1 与验证对象的树一致。comprehensive 默认算例仅采用该模块12个条目的目录子集。没有 CUDA 设备，未执行 GPU 与 CPU 对照。
+
+| 文件 | Git blob SHA-1 |
+|---|---|
+| scripts/rhmath-accelerated.py | 9b6ed6dab08928a6a8ae8a78ba13236027439e1e |
+| scripts/test-rhmath-accelerated.py | 48e1e0a9bd242ae7732bed3f7cdec7c986abca08 |
+| scripts/rhmath-trajectory.py | 596ea78bd5748b0e40ada99a20ae981795e1ace5 |
+| scripts/test-rhmath-trajectory.py | 5cdf5bc50aa266c9acd69e18e2fc7507e93c5512 |
+| scripts/rhmath-visual-models.py | 64afee346a84830cf69b8bbe74a39d9ca273f79c |
+| scripts/test-rhmath-visual-models.py | 196a83e5827d76264f3f9ccc74815dd0dd4a4562 |
+| scripts/rhmath-specialist.py | 93280026d2ad0bd8893d6bf6ec351984e8255ef3 |
+| scripts/test-rhmath-specialist.py | 1e10f7cf8c1f5cc1fc506152e45e22ad896cda79 |
+| scripts/rhmath-multiphysics.py | 56e28f0c27328b2198d46c9b5311b58ded9d0d32 |
+| scripts/test-rhmath-multiphysics.py | 52459c129cab8c279c83ee1ecaaa6aeca01b121a |
+| scripts/rhmath-comprehensive.py | f6ce80fd97215a172239a95f8891705c153af77d |
+| scripts/test-rhmath-comprehensive.py | c356988618bbaaf7b5d67ffb9940f9b0bea13dba |
+
+## 未验证范围与发布状态
+
+- 本轮未完整执行剩余93个专业方法、132项统一子进程调度审计、17套完整工作流真实运行、真实 Node Worker 审计、浏览器 UI、真实模型 API、CUDA 和生产部署。
+- 私有仓库可由授权 GitHub 接口读取文本，但本机不能解析 GitHub 域名，整仓不能直接克隆；不要为测试将私有源码上传第三方或公开仓库。
+- 14秒级轨迹/音频测试及4秒级自动微分/网格测试提示冷启动成本仍需在目标设备实测；不将专项内核运行时间声称为完整系统延迟。
+- 后续验收命令：`node scripts/rhmath-browser-audit.mjs`、`python scripts/rhmath-lab.py --audit-catalog --workers 2 --max-job-seconds 30`、`python scripts/rhmath-lab.py --audit-recipes`。这些命令已纳入CI，但只有实际运行并保留结果才视为通过。
+- 此记录是有范围的实测说明，不是签名或完整生产验收证书，不表示全科研功能已完工。
+
+当前 GitHub Actions 47498093401：completed / failure。任务状态：registry-static：failure，运行器 未分配，步骤 0；scientific-engines：failure，运行器 未分配，步骤 0。
+
+<!-- RHMath archive end docs/rhmath-verification-20261205.zh-CN.md -->
