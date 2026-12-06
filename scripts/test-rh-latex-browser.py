@@ -12,6 +12,8 @@ class Handler(SimpleHTTPRequestHandler):
     def end_headers(self):
         if self.path.split("?")[0] == "/latex.html":
             self.send_header("Content-Security-Policy", "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; worker-src 'self' blob:; connect-src 'self' https://packages.siglum.org; frame-src 'self' blob:; font-src 'self' data: blob:; img-src 'self' data: blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'")
+        if self.path.split("?")[0].startswith("/toolbox/"):
+            self.send_header("Content-Security-Policy","default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src blob: data:; worker-src 'self'; connect-src 'self'; font-src 'self' blob: data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'")
         super().end_headers()
 server=ThreadingHTTPServer(("127.0.0.1",0),partial(Handler,directory=str(ROOT)))
 threading.Thread(target=server.serve_forever,daemon=True).start()
@@ -138,6 +140,119 @@ try:
             assert json.loads(broken.locator('#rhMeasurement-output').inner_text())['value']==9
             expect(broken.locator('#compile')).to_be_enabled()
             print("PASS real browser independent pages and missing-review isolation",flush=True)
+            toolbox=browser.new_page(accept_downloads=True,viewport={"width":390,"height":844},is_mobile=True,has_touch=True)
+            errors=[];toolbox.on("pageerror",lambda error:errors.append(str(error)))
+            toolbox.goto(url.replace('/latex.html','/toolbox/index.html'),wait_until="domcontentloaded")
+            expect(toolbox.locator('#count')).to_have_text('58 项本地工具')
+            toolbox.locator('#query').fill('进制')
+            toolbox.get_by_role('button',name='任意进制整数转换',exact=True).click()
+            toolbox.locator('#run').click();expect(toolbox.locator('#result')).to_have_text('11111111')
+            toolbox.locator('#query').fill('JSON')
+            toolbox.get_by_role('button',name='JSON 格式化与校验',exact=True).click()
+            toolbox.locator('#fields textarea').fill('{"fixture":1}')
+            toolbox.locator('#run').click()
+            expect(toolbox.locator('#status')).to_contain_text('本机计算')
+            assert json.loads(toolbox.locator('#result').inner_text())=={"fixture":1}
+            with toolbox.expect_download() as downloaded:
+                toolbox.locator('#download').click()
+            assert json.loads(pathlib.Path(downloaded.value.path()).read_text())=={"fixture":1}
+            import struct,zlib
+            def chunk(kind,data):
+                return struct.pack('>I',len(data))+kind+data+struct.pack('>I',zlib.crc32(kind+data)&0xffffffff)
+            png=b'\x89PNG\r\n\x1a\n'+chunk(b'IHDR',struct.pack('>IIBBBBB',6,6,8,2,0,0,0))+chunk(b'IDAT',zlib.compress((b'\0'+b'\xff\0\0'*6)*6))+chunk(b'IEND',b'')
+            for name in ('图片灰度化','九宫格切图','图片格式转换','图片质量压缩','图片尺寸调整','图片像素化','图片旋转','图片翻转','图片裁剪'):
+                toolbox.locator('#query').fill(name)
+                toolbox.get_by_role('button',name=name,exact=True).click()
+                toolbox.locator('#fields input[type=file]').set_input_files({'name':'fixture.png','mimeType':'image/png','buffer':png})
+                if name=='图片尺寸调整':
+                    toolbox.locator('#fields input').nth(1).fill('4');toolbox.locator('#fields input').nth(2).fill('5')
+                if name=='图片裁剪':
+                    toolbox.locator('#fields input').nth(3).fill('2');toolbox.locator('#fields input').nth(4).fill('3')
+                toolbox.locator('#run').click()
+                expect(toolbox.locator('#status')).to_contain_text('本机图像处理',timeout=15000)
+                expect(toolbox.locator('#files a')).to_have_count(9 if name=='九宫格切图' else 1)
+                with toolbox.expect_download() as downloaded:
+                    toolbox.locator('#files a').first.click()
+                result=pathlib.Path(downloaded.value.path()).read_bytes()
+                if name=='图片质量压缩':assert result.startswith(b'\xff\xd8')
+                else:
+                    assert result.startswith(b'\x89PNG\r\n\x1a\n')
+                    w,h=struct.unpack('>II',result[16:24])
+                    assert (w,h)==((2,2) if name=='九宫格切图' else (4,5) if name=='图片尺寸调整' else (2,3) if name=='图片裁剪' else (6,6)),(name,w,h)
+            assert not errors,errors
+            print("PASS real browser toolbox calculation, export and nine image operations",flush=True)
+            toolbox.locator('#query').fill('多张图片转 PDF')
+            toolbox.get_by_role('button',name='多张图片转 PDF（按选择顺序）').click()
+            toolbox.locator('#fields input[type=file]').set_input_files([{'name':'one.png','mimeType':'image/png','buffer':png},{'name':'two.png','mimeType':'image/png','buffer':png}])
+            toolbox.locator('#run').click();expect(toolbox.locator('#status')).to_contain_text('本机PDF处理',timeout=20000)
+            with toolbox.expect_download() as saved:
+                toolbox.locator('#files a').click()
+            pdf=pathlib.Path(saved.value.path()).read_bytes()
+            assert pdf.startswith(b'%PDF-1.4') and pdf.rstrip().endswith(b'%%EOF')
+            for query,title in [('PDF 逐页转 PNG','PDF 逐页转 PNG'),('PDF 转纯图 PDF','PDF 转纯图 PDF（有损栅格化）'),('PDF 文本提取','PDF 文本提取（不含 OCR）'),('PDF 元数据','PDF 元数据与页数读取')]:
+                toolbox.locator('#query').fill(query);toolbox.get_by_role('button',name=title,exact=True).click()
+                toolbox.locator('#fields input[type=file]').set_input_files({'name':'fixture.pdf','mimeType':'application/pdf','buffer':pdf})
+                toolbox.locator('#run').click()
+                expect(toolbox.locator('#status')).to_contain_text('本机PDF处理',timeout=30000)
+                expect(toolbox.locator('#files a')).to_have_count(2 if title=='PDF 逐页转 PNG' else 1)
+                with toolbox.expect_download() as saved:
+                    toolbox.locator('#files a').first.click()
+                result=pathlib.Path(saved.value.path()).read_bytes()
+                if title=='PDF 逐页转 PNG':assert result.startswith(b'\x89PNG\r\n\x1a\n')
+                elif title.startswith('PDF 转纯图'):assert result.startswith(b'%PDF-1.4')
+                elif title.startswith('PDF 元数据'):assert json.loads(result)['pages']==2
+                else:assert '第 2 页' in result.decode()
+            assert not errors,errors
+            print("PASS five actual PDF toolbox operations and two-page roundtrip",flush=True)
+            # Build a vector/text fixture, not a raster-only PDF. Inspect every edit's actual output.
+            vector=bytes(toolbox.evaluate("""async()=>{
+                const {PDFDocument,StandardFonts}=await import('/toolbox/pdf-lib.mjs');
+                const doc=await PDFDocument.create(),font=await doc.embedFont(StandardFonts.Helvetica);
+                doc.setTitle('Original');
+                for(const [word,size] of [['FIRSTVECTOR',[200,300]],['SECONDVECTOR',[220,320]]]){
+                    const p=doc.addPage(size);p.drawText(word,{x:30,y:100,size:14,font});
+                }
+                return Array.from(await doc.save());
+            }"""))
+            def edit_pdf(title,fields=None,multiple=False):
+                toolbox.locator('#query').fill(title)
+                toolbox.get_by_role('button',name=title,exact=True).click()
+                upload={'name':'vector.pdf','mimeType':'application/pdf','buffer':vector}
+                toolbox.locator('#fields input[type=file]').set_input_files([upload,{**upload,'name':'second.pdf'}] if multiple else upload)
+                if fields:
+                    for i,value in enumerate(fields,1):toolbox.locator('#fields input').nth(i).fill(value)
+                toolbox.locator('#run').click();expect(toolbox.locator('#status')).to_contain_text('本机PDF处理',timeout=30000)
+                with toolbox.expect_download() as saved:toolbox.locator('#files a').click()
+                path=pathlib.Path(saved.value.path());raw=path.read_bytes()
+                assert raw.startswith(b'%PDF-') and raw.rstrip().endswith(b'%%EOF')
+                info=toolbox.evaluate("""async raw=>{
+                    const {PDFDocument}=await import('/toolbox/pdf-lib.mjs'),doc=await PDFDocument.load(new Uint8Array(raw));
+                    return {pages:doc.getPages().map(p=>({size:p.getSize(),crop:p.getCropBox(),rotation:p.getRotation().angle})),title:doc.getTitle(),author:doc.getAuthor()};
+                }""",list(raw))
+                import subprocess
+                extracted=subprocess.run(['pdftotext',str(path),'-'],capture_output=True,text=True,check=True).stdout
+                return info,extracted
+            info,words=edit_pdf('PDF 合并（保留页面对象）',multiple=True)
+            assert len(info['pages'])==4 and words.count('FIRSTVECTOR')==2 and words.count('SECONDVECTOR')==2,(info,words)
+            info,words=edit_pdf('PDF 拆分 / 提取指定页',['2'])
+            assert len(info['pages'])==1 and 'SECONDVECTOR' in words and 'FIRSTVECTOR' not in words
+            info,words=edit_pdf('PDF 页面管理（重排、删除、重复）',['2,1,2'])
+            assert len(info['pages'])==3 and words.index('SECONDVECTOR')<words.index('FIRSTVECTOR') and words.count('SECONDVECTOR')==2
+            info,words=edit_pdf('PDF 页面旋转',['1','90'])
+            assert info['pages'][0]['rotation']==90 and info['pages'][1]['rotation']==0 and 'SECONDVECTOR' in words
+            info,words=edit_pdf('PDF 页面裁剪（点 pt）',['1','10','10','10','10'])
+            assert info['pages'][0]['crop']['width']==180 and info['pages'][0]['crop']['height']==280
+            info,words=edit_pdf('PDF 页面尺寸调整（拉伸至指定尺寸）',['1','400','600'])
+            assert info['pages'][0]['size']=={'width':400,'height':600} and 'FIRSTVECTOR' in words
+            info,words=edit_pdf('PDF 加页码',['1,2','12','17'])
+            assert 'FIRSTVECTOR' in words and '17' in words and '18' in words
+            info,words=edit_pdf('PDF 添加文字水印',['1,2','测试水印','60','0.25'])
+            assert len(info['pages'])==2 and 'FIRSTVECTOR' in words and 'SECONDVECTOR' in words
+            info,words=edit_pdf('修改 PDF 元数据',['Updated','RHMath','Test','one,two','Fixture'])
+            assert info['title']=='Updated' and info['author']=='RHMath' and 'FIRSTVECTOR' in words
+            assert not errors,errors
+            print("PASS nine PDF edit operations: real text preserved, page count/order/boxes/metadata verified",flush=True)
+            toolbox.close()
             browser.close()
             raise SystemExit(0)
         page.locator("#liveHighlight").check()

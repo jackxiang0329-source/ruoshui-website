@@ -7,7 +7,8 @@ export const MAX_ASSET=25*1024*1024;
 const release='tl2026-0cc2592f50103429';
 export const RHMATH_STATIC_FILES=Object.freeze([
  ...['latex.html','research-compute.html','research-hub.html','rh-unified-search.js'].map(output=>({source:'cloudflare-rh/public/'+output,output})),
- ...integratedToolFiles()
+ ...integratedToolFiles(),
+ ...['index.html','toolbox.js','toolbox-core.js','toolbox-image.js','toolbox-pdf.js','toolbox-pdf-edit.js'].map(name=>({source:'cloudflare-rh/public/toolbox/'+name,output:'toolbox/'+name}))
 ].map(file=>Object.freeze(file)));
 // 浏览器模块的唯一打包映射；公开路径、worker 和编译隔离保持不变。
 export const RHMATH_BROWSER_MODULES=Object.freeze([
@@ -34,7 +35,7 @@ export const RHMATH_VENDOR_ASSETS=Object.freeze([
  ['pdfjs-dist/legacy/build/pdf.worker.min.mjs','static/pdf/pdf.worker.mjs',false],
  ...['cmaps','iccs','standard_fonts','wasm','LICENSE'].map(name=>['pdfjs-dist/'+name,'static/pdf/'+name,name!=='LICENSE'])
 ].map(([source,output,recursive])=>Object.freeze({source:'node_modules/'+source,output,recursive})));
-const required=[...RHMATH_STATIC_FILES.map(f=>f.output),...RHMATH_BROWSER_MODULES.map(m=>m.output),'static/latex/worker.js','static/latex/busytex.js','static/latex/xzwasm.js','static/latex/runtime-status.json',...RHMATH_VENDOR_ASSETS.filter(a=>!a.recursive).map(a=>a.output)];
+const required=[...RHMATH_STATIC_FILES.map(f=>f.output),...RHMATH_BROWSER_MODULES.map(m=>m.output),'static/latex/worker.js','static/latex/busytex.js','static/latex/xzwasm.js','static/latex/runtime-status.json',...RHMATH_VENDOR_ASSETS.filter(a=>!a.recursive).map(a=>a.output),'toolbox/pdf-lib.mjs','toolbox/pdf-lib.LICENSE.md'];
 const dirs=RHMATH_VENDOR_ASSETS.filter(a=>a.recursive).map(a=>a.output);
 export async function verifyLatexDist(root){
  const assets=new Map(),checkedDirectories=new Set();
@@ -45,7 +46,7 @@ export async function verifyLatexDist(root){
   checkedDirectories.add(path);
  }
  await directory('');
- for(const path of ['static','static/latex','static/latex/katex','static/pdf'])await directory(path);
+ for(const path of ['static','static/latex','static/latex/katex','static/pdf','toolbox'])await directory(path);
  async function file(path){const stat=await lstat(join(root,path));if(!stat.isFile()||stat.size<1||stat.size>MAX_ASSET)throw Error('Invalid or oversized LaTeX asset: '+path);assets.set(path,stat.size)}
  async function walk(path){await directory(path);const names=await readdir(join(root,path));if(!names.length)throw Error('Empty asset directory: '+path);for(const name of names){const child=path+'/'+name;const entry=await lstat(join(root,child));if(entry.isDirectory())await walk(child);else await file(child)}}
  for(const path of required)await file(path);
