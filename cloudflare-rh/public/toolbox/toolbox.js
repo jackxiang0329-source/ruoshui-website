@@ -11,23 +11,47 @@ const IMAGE_TOOLS=[
  image('image-crop','图片裁剪',['左','0'],['上','0'],['宽','100'],['高','100']),
  image('image-grid','九宫格切图')
 ];
-const ALL_TOOLS=[...TOOLS,...IMAGE_TOOLS];
+const pdf=(id,title,inputs)=>({id,category:'pdf',title,inputs});
+const pdfInput={label:'PDF 文件（20 MB以内）',type:'pdf-file',value:''},range={label:'页码（空白为全部；如 1,3-5）',type:'text',value:''},password={label:'已知PDF打开密码（可空）',type:'password',value:''};
+const PDF_TOOLS=[
+ pdf('images-to-pdf','多张图片转 PDF（按选择顺序）',[{label:'PNG/JPEG/WebP 图片，最多20张',type:'image-files',value:''}]),
+ pdf('pdf-to-images','PDF 逐页转 PNG',[pdfInput,range,password]),
+ pdf('pdf-raster','PDF 转纯图 PDF（有损栅格化）',[pdfInput,range,password]),
+ pdf('pdf-text','PDF 文本提取（不含 OCR）',[pdfInput,range,password]),
+ pdf('pdf-info','PDF 元数据与页数读取',[pdfInput,{...range,label:'页码（此工具忽略）'},password])
+];
+const pageRange={label:'页码（空白全部；1,3-5，可指定顺序）',type:'text',value:''};
+const txt=(label,value='')=>({label,value,type:'text'});
+const edit=(id,title,inputs)=>({id,category:'pdf',title,inputs,editor:true});
+const PDF_EDIT_TOOLS=[
+ edit('pdf-merge','PDF 合并（保留页面对象）',[{label:'PDF 文件，按选择顺序，最多20份',type:'pdf-files',value:''}]),
+ edit('pdf-split','PDF 拆分 / 提取指定页',[pdfInput,pageRange]),
+ edit('pdf-reorder','PDF 页面管理（重排、删除、重复）',[pdfInput,pageRange]),
+ edit('pdf-rotate','PDF 页面旋转',[pdfInput,pageRange,txt('角度（90度倍数）','90')]),
+ edit('pdf-crop','PDF 页面裁剪（点 pt）',[pdfInput,pageRange,txt('左','10'),txt('下','10'),txt('右','10'),txt('上','10')]),
+ edit('pdf-resize','PDF 页面尺寸调整（拉伸至指定尺寸）',[pdfInput,pageRange,txt('宽 pt','595.28'),txt('高 pt','841.89')]),
+ edit('pdf-number','PDF 加页码',[pdfInput,pageRange,txt('字号 pt','12'),txt('起始页码','1')]),
+ edit('pdf-watermark','PDF 添加文字水印',[pdfInput,pageRange,txt('水印文字','RHMath'),txt('宽度占页面百分比','60'),txt('透明度 0.05–1','0.25')]),
+ edit('pdf-metadata-edit','修改 PDF 元数据',[pdfInput,txt('标题',''),txt('作者',''),txt('主题',''),txt('关键词，逗号分隔',''),txt('创建者','RHMath')])
+];
+const ALL_TOOLS=[...TOOLS,...IMAGE_TOOLS,...PDF_TOOLS,...PDF_EDIT_TOOLS];
 const $=id=>document.getElementById(id),node=(tag,t)=>{const el=document.createElement(tag);if(t!==undefined)el.textContent=t;return el};
-const labels={data:'数据换算',text:'文本',develop:'开发',life:'生活',education:'教育',image:'图片'};
+const labels={data:'数据换算',text:'文本',develop:'开发',life:'生活',education:'教育',image:'图片',pdf:'PDF'};
 let active=null,inputs=[],generation=0,urls=[];
 function clearFiles(){for(const url of urls)URL.revokeObjectURL(url);urls=[];$('files').replaceChildren()}
 window.addEventListener('pagehide',clearFiles);
 function list(){const q=$('query').value.trim().toLowerCase(),cat=$('category').value;const rows=ALL_TOOLS.filter(t=>(!cat||t.category===cat)&&(!q||(t.title+' '+t.id).toLowerCase().includes(q)));$('catalog').replaceChildren(...rows.map(t=>{const b=node('button',t.title);b.type='button';b.onclick=()=>select(t);return b}));$('count').textContent=rows.length+' 项本地工具'}
-function select(tool){generation++;clearFiles();active=tool;inputs=[];$('title').textContent=tool.title;$('fields').replaceChildren();$('result').textContent='';$('status').textContent='';$('run').disabled=false;$('copy').disabled=true;$('download').disabled=true;for(const field of tool.inputs){const label=node('label',field.label),input=node(field.type==='textarea'?'textarea':'input');if(input.tagName==='INPUT')input.type=field.type;if(field.type==='file')input.accept='image/png,image/jpeg,image/webp,image/gif,image/bmp';else input.value=field.value;input.maxLength=200000;input.oninput=()=>{generation++;clearFiles();$('result').textContent='';$('status').textContent='';$('copy').disabled=true;$('download').disabled=true;$('run').disabled=false};label.append(input);$('fields').append(label);inputs.push(input)}$('workbench').hidden=false;const u=new URL(location.href);u.searchParams.set('tool',tool.id);history.replaceState(null,'',u)}
+function select(tool){generation++;clearFiles();active=tool;inputs=[];$('title').textContent=tool.title;$('fields').replaceChildren();$('result').textContent='';$('status').textContent='';$('run').disabled=false;$('copy').disabled=true;$('download').disabled=true;for(const field of tool.inputs){const label=node('label',field.label),input=node(field.type==='textarea'?'textarea':'input');if(input.tagName==='INPUT')input.type=['pdf-file','pdf-files','image-files'].includes(field.type)?'file':field.type;if(field.type==='file')input.accept='image/png,image/jpeg,image/webp,image/gif,image/bmp';else if(field.type==='pdf-file'||field.type==='pdf-files'){input.accept='application/pdf,.pdf';input.multiple=field.type==='pdf-files'}else if(field.type==='image-files'){input.accept='image/png,image/jpeg,image/webp';input.multiple=true}else input.value=field.value;input.maxLength=200000;input.oninput=()=>{generation++;clearFiles();$('result').textContent='';$('status').textContent='';$('copy').disabled=true;$('download').disabled=true;$('run').disabled=false};label.append(input);$('fields').append(label);inputs.push(input)}$('workbench').hidden=false;const u=new URL(location.href);u.searchParams.set('tool',tool.id);history.replaceState(null,'',u)}
 $('query').oninput=list;$('category').onchange=list;
 for(const [value,label] of Object.entries(labels)){const o=node('option',label);o.value=value;$('category').append(o)}
-$('run').onclick=async()=>{if(!active)return;const g=++generation,id=active.id;$('run').disabled=true;$('copy').disabled=true;$('download').disabled=true;$('result').textContent='';try{clearFiles();if(active.category==='image'){
- const {processImage}=await import('./toolbox-image.js');
+$('run').onclick=async()=>{if(!active)return;const g=++generation,id=active.id;$('run').disabled=true;$('copy').disabled=true;$('download').disabled=true;$('result').textContent='';try{clearFiles();if(active.category==='image'||active.category==='pdf'){
+ const isPdf=active.category==='pdf';
+ const process=isPdf?(active.editor?(await import('./toolbox-pdf-edit.js')).processPdfEdit:(await import('./toolbox-pdf.js')).processPdf):(await import('./toolbox-image.js')).processImage;
  if(g!==generation)return;
- const output=await processImage(id,inputs.map(i=>i.type==='file'?i.files[0]:i.value));
+ const output=await process(id,inputs.map(i=>i.type==='file'?(i.multiple?Array.from(i.files):i.files[0]):i.value));
  if(g!==generation)return;
- for(const item of output){const url=URL.createObjectURL(item.blob);urls.push(url);const a=node('a',item.name+' · '+item.blob.size+' 字节');a.href=url;a.download=item.name;const preview=node('img');preview.src=url;preview.alt=item.name;const p=node('p');p.append(preview,a);$('files').append(p)}
- $('status').textContent='完成（本机图像处理）';return;
+ for(const item of output){const url=URL.createObjectURL(item.blob);urls.push(url);const a=node('a',item.name+' · '+item.blob.size+' 字节');a.href=url;a.download=item.name;const p=node('p');if(item.preview||item.blob.type.startsWith('image/')){const preview=node('img');preview.src=url;preview.alt=item.name;p.append(preview)}p.append(a);$('files').append(p)}
+ $('status').textContent=isPdf?'完成（本机PDF处理）':'完成（本机图像处理）';return;
 }
 const result=await execute(id,inputs.map(i=>i.value));if(g!==generation)return;$('result').textContent=result;$('status').textContent='完成（本机计算）';$('copy').disabled=false;$('download').disabled=false}catch(e){if(g===generation)$('status').textContent=String(e.message||e).slice(0,300)}finally{if(g===generation)$('run').disabled=false}};
 $('copy').onclick=async()=>{try{await navigator.clipboard.writeText($('result').textContent);$('status').textContent='已复制'}catch{$('status').textContent='剪贴板不可用，请手动选中结果复制'}};

@@ -26,6 +26,8 @@ for(const {source,output} of RHMATH_STATIC_FILES)await cp(source,destination+'/'
 await mkdir(destination+'/latex',{recursive:true});
 await cp('cloudflare-rh/public/latex/examples',destination+'/latex/examples',{recursive:true});
 await cp('cloudflare-rh/public/_headers',destination+'/_headers');
+await cp('node_modules/pdf-lib/dist/pdf-lib.esm.min.js',destination+'/toolbox/pdf-lib.mjs');
+await cp('node_modules/pdf-lib/LICENSE.md',destination+'/toolbox/pdf-lib.LICENSE.md');
 });
 for(const module of RHMATH_BROWSER_MODULES)await stage('打包'+module.label,()=>build(browserBuildOptions(module,destination)));
 await stage('准备 TeX 运行时资源',()=>stageLatex(destination+'/static/latex'));

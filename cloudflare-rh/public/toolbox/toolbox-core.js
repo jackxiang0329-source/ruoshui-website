@@ -17,9 +17,25 @@ function encode64(v){const bytes=new TextEncoder().encode(text(v));let s='';for(
 function decode64(v){return new TextDecoder('utf-8',{fatal:true}).decode(Uint8Array.from(atob(text(v)),c=>c.charCodeAt(0)))}
 function color(a){const s=text(a).trim(),m=s.match(/^#?([0-9a-f]{3}|[0-9a-f]{6})$/i);if(!m)fail('请输入 HEX 色值');const h=m[1].length===3?[...m[1]].map(c=>c+c).join(''):m[1];const [r,g,b]=[0,2,4].map(i=>parseInt(h.slice(i,i+2),16)),[R,G,B]=[r,g,b].map(x=>x/255),max=Math.max(R,G,B),min=Math.min(R,G,B),d=max-min,l=(max+min)/2;let hue=0;if(d)hue=60*(max===R?((G-B)/d+6)%6:max===G?(B-R)/d+2:(R-G)/d+4);return json({hex:'#'+h.toUpperCase(),rgb:[r,g,b],hsl:[+hue.toFixed(2),+(d?100*d/(1-Math.abs(2*l-1)):0).toFixed(2),+(l*100).toFixed(2)]})}
 function mortgage(a,b,c){const principal=num(a),months=bounded(b,1,1200),rate=num(c)/1200;if(principal<=0||rate<0||rate>1)fail('金额或利率无效');const monthly=rate?principal*rate/(-Math.expm1(-months*Math.log1p(rate))):principal/months;return json({monthly:+monthly.toFixed(2),total:+(monthly*months).toFixed(2),interest:+(monthly*months-principal).toFixed(2),method:'等额本息；固定利率，不含费用'})}
+function rmb(a){
+ const s=String(a).trim();if(!/^\d{1,12}(?:\.\d{1,2})?$/.test(s))fail('请输入0至999999999999.99，最多两位小数');
+ const [whole,fraction='']=s.split('.'),digits='零壹贰叁肆伍陆柒捌玖',units=['','拾','佰','仟'],groups=['','万','亿'];
+ let out='';const integer=String(BigInt(whole));let chunks=[];for(let i=integer.length;i>0;i-=4)chunks.unshift(integer.slice(Math.max(0,i-4),i));
+ out='';let gap=false;for(let i=0;i<chunks.length;i++){const g=Number(chunks[i]);if(!g){if(out)gap=true;continue}if(out&&(gap||g<1000))out+='零';let part='',pending=false;for(let k=3;k>=0;k--){const digit=Math.floor(g/10**k)%10;if(digit){if(pending&&part)part+='零';part+=digits[digit]+units[k];pending=false}else if(part)pending=true}out+=part+groups[chunks.length-i-1];gap=false}
+ const j=Number((fraction+'00')[0]),fen=Number((fraction+'00')[1]);
+ return (out||'零')+'元'+(j?digits[j]+'角':fen?'零':'')+(fen?digits[fen]+'分':j?'':'整')
+}
+function contribution(a,b,c,d){const salary=num(a),base=num(b),personal=num(c),company=num(d);if(salary<0||base<0||personal<0||personal>100||company<0||company>100)fail('参数超限');const own=base*personal/100,employer=base*company/100;return json({personal:+own.toFixed(2),employer:+employer.toFixed(2),remainingBeforeTax:+(salary-own).toFixed(2),scope:'用户指定合计费率；不含各地区基数上下限及个税'})}
+function equalPrincipal(a,b,c){const p=num(a),n=bounded(b,1,1200),r=num(c)/1200;if(p<=0||r<0||r>1)fail('金额或利率无效');const principal=p/n,interest=p*r*(n+1)/2;return json({first:+(principal+p*r).toFixed(2),last:+(principal+principal*r).toFixed(2),monthlyDecrease:+(principal*r).toFixed(2),interest:+interest.toFixed(2),total:+(p+interest).toFixed(2),scope:'等额本金；固定利率，不含费用'})}
+function partition(a,b){const total=num(a),sizes=String(b).split(',').map(x=>num(x.trim()));if(total<=0||sizes.length>32||sizes.some(x=>x<=0))fail('容量无效');const used=sizes.reduce((x,y)=>x+y,0);if(used>total)fail('分区容量超过总容量');return json({totalGiB:total,partitionsGiB:sizes,remainingGiB:total-used,scope:'仅规划，不操作磁盘'})}
 const fields=(...items)=>items.map(([label,value='',type='text'])=>({label,value,type}));
 const op=(id,category,title,inputs,run)=>Object.freeze({id,category,title,inputs,run});
 export const TOOLS=Object.freeze([
+ op('rmb-uppercase','data','人民币数字大写',fields(['金额','10001.05']),rmb),
+ op('social-contribution','data','社保公积金缴费估算（自填合计费率）',fields(['税前月薪','10000'],['缴费基数','10000'],['个人合计 %','15'],['单位合计 %','25']),contribution),
+ op('mortgage-principal','data','房贷等额本金估算',fields(['贷款本金','1000000'],['月数','360'],['年利率 %','3.1']),equalPrincipal),
+ op('partition-plan','data','硬盘分区容量规划（GiB）',fields(['总容量','500'],['各分区容量，逗号分隔','100,200']),partition),
+ op('weekday','data','日期星期查询',fields(['日期','2026-01-01','date']),a=>['星期日','星期一','星期二','星期三','星期四','星期五','星期六'][day(a).getUTCDay()]),
  op('temperature','data','温度换算',fields(['数值','32'],['原单位 C/F/K','F'],['目标单位 C/F/K','C']),temp),
  op('length','data','长度换算',fields(['数值','1'],['原单位 m/km/cm/mm/in/ft/yd/mi','mi'],['目标单位','km']),(a,b,c)=>scale(a,b,c,'length')),
  op('bytes','data','字节换算（十进制/二进制）',fields(['数值','1'],['原单位 B/KB/MB/GB/TB/KiB/MiB/GiB/TiB','GiB'],['目标单位','MiB']),(a,b,c)=>scale(a,b,c,'bytes')),
