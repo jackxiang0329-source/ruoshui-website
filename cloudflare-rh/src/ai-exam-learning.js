@@ -1,0 +1,38 @@
+import {KINDS,texText} from './ai-exam-core.js';
+// Exact blueprint and disjoint normalized stems/IDs, not psychometric equivalence.
+export function verifyPair(a,b){
+ if(a.statistics.total!==b.statistics.total||a.statistics.count!==b.statistics.count||JSON.stringify(a.config.groups)!==JSON.stringify(b.config.groups)||a.config.duration!==b.config.duration||a.config.low!==b.config.low||a.config.high!==b.config.high)throw Error('A/B卷配置不一致');
+ const normal=s=>s.normalize('NFKC').toLowerCase().replace(/[\p{P}\p{Z}\s]/gu,'');
+ const stems=new Set(a.questions.map(q=>normal(q.stem))),ids=new Set(a.questions.map(q=>q.provenance?.questionId).filter(Boolean));
+ if(b.questions.some(q=>stems.has(normal(q.stem))||q.provenance?.questionId&&ids.has(q.provenance.questionId)))throw Error('B卷与A卷有重复题，不交付B卷，也不自动重试');
+ return {scope:'同卷式、难度范围、题量、分值、时间且无规范化重复题；未核验难度等值或同构题',a:a.statistics,b:b.statistics};
+}
+export function wordSpec(p,answers=false){
+ const blocks=[],text=s=>{for(const row of s.split(/\r?\n/)){const chars=Array.from(row.trim());for(let i=0;i<chars.length;i+=900)blocks.push({kind:'paragraph',text:chars.slice(i,i+900).join('')})}};
+ const content=s=>{
+  texText(s); // fail closed on unsupported math and unmatched delimiters
+  const re=/\\\[([\s\S]*?)\\\]|\\\(([\s\S]*?)\\\)|\$\$([\s\S]*?)\$\$|\$([^$\n]+)\$/g;let pos=0;
+  for(const m of s.matchAll(re)){text(s.slice(pos,m.index));const body=m.slice(1).find(x=>x!==undefined);if(body.length>4000)throw Error('单个Word公式超过4000字符');blocks.push({kind:'equation',latex:body});pos=m.index+m[0].length}text(s.slice(pos));
+ };
+ content(p.title);text('AI模拟卷 · 待人工复核 · '+p.statistics.total+'分 / '+p.config.duration+'分钟');
+ for(const q of p.questions){blocks.push({kind:'heading',text:q.number+'. '+KINDS[q.kind]+'（'+q.points+'分）'});content(q.stem);q.options.forEach((v,i)=>content(String.fromCharCode(65+i)+'. '+v));if(answers){content('答案：'+q.answer);content('解析：'+q.explanation);q.rubric.forEach(x=>content('评分（'+x.points+'分）：'+x.criterion))}else if(!q.options.length)text('答：________________________________')}
+ if(blocks.length>150)throw Error('Word文稿超过150段，请减少题量；不截断正文或公式');
+ return {title:answers?'参考答案、解析与评分':'模拟试题卷',blocks,theme:'academic',pageNumbers:true,footer:'待人工复核 · RHMath'};
+}
+const objective=q=>['single','multiple','truefalse'].includes(q.kind);
+export function gradePractice(p,answers,elapsedSeconds){
+ if(!Number.isSafeInteger(elapsedSeconds)||elapsedSeconds<0||elapsedSeconds>p.config.duration*60)throw Error('作答时间无效');
+ if(!answers||typeof answers!=='object'||Array.isArray(answers)||Object.keys(answers).some(k=>!p.questions.some(q=>String(q.number)===k)))throw Error('作答编号无效');
+ let earned=0,objectiveMax=0,pendingMax=0;
+ const byTopic=Object.create(null),wrong=[],manual=[],items=[];
+ for(const q of p.questions){const a=answers[q.number]??'';if(typeof a!=='string'||a.length>12000)throw Error('作答超限');
+ const topic=byTopic[q.topic]??={objectiveMax:0,earned:0,pendingMax:0,wrong:0,unanswered:0};
+ if(!objective(q)){pendingMax+=q.points;topic.pendingMax+=q.points;const entry={number:q.number,topic:q.topic,answer:a,max:q.points,status:'manual',stem:q.stem,reference:q.answer,rubric:q.rubric};manual.push(entry);items.push({number:q.number,status:'manual',points:null,max:q.points});continue}
+ let answer=a.trim();if(q.kind==='multiple'&&/^[A-D]+$/.test(answer))answer=[...new Set(answer)].sort().join('');
+ const correct=answer!==''&&answer===q.answer;objectiveMax+=q.points;topic.objectiveMax+=q.points;const points=correct?q.points:0;earned+=points;topic.earned+=points;
+ const status=correct?'correct':answer?'incorrect':'unanswered';items.push({number:q.number,status,points,max:q.points});
+ if(!correct){topic[answer?'wrong':'unanswered']++;wrong.push({number:q.number,topic:q.topic,stem:q.stem,options:q.options,answer,reference:q.answer,explanation:q.explanation,status})}
+ }
+ const focus=Object.entries(byTopic).filter(([,x])=>x.wrong||x.unanswered).sort((a,b)=>b[1].objectiveMax-b[1].earned-(a[1].objectiveMax-a[1].earned)).map(([topic,x])=>({topic,lost:x.objectiveMax-x.earned,advice:'复习该考点，核对错题解析与参考答案后重新练习'}));
+ return {schema:'rhmath-local-practice-v1',status:'unofficial_practice',title:p.title,elapsedSeconds,earned,objectiveMax,pendingMax,total:p.statistics.total,items,byTopic,wrong,manual,focus,scope:'仅按当前待审答案核对客观题；主观题未计分，不代表正式考试成绩；不云同步'};
+}
