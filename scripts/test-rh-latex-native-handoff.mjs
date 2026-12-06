@@ -779,7 +779,15 @@ for(const level of [0,6]){
  assert.deepEqual(newRows.get('appendix/new.tex').compressed,oldRows.get('chapters/old.tex').compressed);
  assert.equal(await openNativeArchive(beforeZip).readText('main.tex'),refMoveSource);
  assert.equal(plan.details.find(d=>d.path==='main.tex').examples[0].line,1);
- for(const [from,to] of [['main.tex','other.tex'],['chapters/old.tex','x/other.pdf'],['chapters/old.tex','中文/other.tex'],['chapters/old.tex','more.tex']])await assert.rejects(()=>planNativeReferenceMove(beforeZip,'main.tex','xelatex',from,to));
+ // Unicode paths are supported; TeX-special and traversal paths remain forbidden.
+ const unicodePlan=await planNativeReferenceMove(beforeZip,'main.tex','xelatex','chapters/old.tex','中文/other.tex');
+ assert.equal(unicodePlan.count,3);
+ const unicodeCatalog=openNativeArchive(unicodePlan.bytes);
+ assert.equal(await unicodeCatalog.readText('中文/other.tex'),'Original chapter');
+ assert.equal(await unicodeCatalog.readText('main.tex'),refMoveSource.replace('\\input{chapters/old}','\\input{中文/other}').replace('\\input{./chapters/old.tex}','\\input{./中文/other.tex}'));
+ assert.equal(await unicodeCatalog.readText('more.tex'),'\uFEFF\\include{中文/other}\r\n');
+ assert.ok(!unicodeCatalog.files.some(f=>f.path==='chapters/old.tex'));
+ for(const [from,to] of [['main.tex','other.tex'],['chapters/old.tex','x/other.pdf'],['chapters/old.tex','x/other name.tex'],['chapters/old.tex','../other.tex'],['chapters/old.tex','more.tex']])await assert.rejects(()=>planNativeReferenceMove(beforeZip,'main.tex','xelatex',from,to));
 }
 const refMoveBadUtf8=zipSync(Object.fromEntries([...refMoveFixture,['bad.sty',new Uint8Array([255])]]),{level:0});
 await assert.rejects(()=>planNativeReferenceMove(refMoveBadUtf8,'main.tex','xelatex','chapters/old.tex','new.tex'),/非 UTF-8/);
