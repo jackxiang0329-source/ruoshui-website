@@ -1,21 +1,25 @@
 # 三千弱水
 
+> **当前版本同步（2026-12-06）**：2026-12-06 源码基线 `1c2217e`，PR #2、#3、#4 已合并。统一目录 `/research-hub.html`，一体化工作台 `/latex.html`：科研计算、专业数学、AI 与 Office、LaTeX、文献证据、测量六模块同页；90 项浏览器计算、162 项专业算法、13 学科、40 套流程、25 个开放数学登记页面。保留独立入口与开放数学/Lean，跨模块项目数据和模型配置尚未完全统一。 最新 main 独立科研回归通过；主站构建因全平台搜索排序断言失败而阻断，原生编译 SyncTeX 查询验收失败；最新部署在构建阶段失败，此前部署明确缺少 `CLOUDFLARE_API_TOKEN`。候选 XeLaTeX 修复仍在诊断分支。源码合并不代表完整验收或生产发布成功。 三站部署仍独立，不合并 sqrs 书房或私人 AI 账户数据库。v3.3.0 ZIP 为历史发布包，不含全部最新源码。 详见[统一版本与验收索引](docs/RHMATH-CURRENT.zh-CN.md)。以下历史测试按原验证对象理解。
+
 个人学习、AI 对话与数学难题研究的独立网站工程。
 
 | 站点 | 功能 | 地址 |
 | --- | --- | --- |
 | 三千弱水书房 | 公开书目、资料链接、阅读札记、站长后台 | [sqrs.pages.dev](https://sqrs.pages.dev/) |
 | 私人 AI 对话 | 多模型、历史同步、附件、联网、LaTeX 与 PDF 导出 | [sqrs.pages.dev/chat/](https://sqrs.pages.dev/chat/) |
-| 数学难题观测站 | 八大数学难题、Lean 工程统计、证明资料、独立研究工作台 | [rhmath.pages.dev](https://rhmath.pages.dev/) |
+| RHMath 综合科研平台 | 开放数学、Lean、科研计算、专业数学、AI 出版、LaTeX、文献证据、科研测量 | [rhmath.pages.dev](https://rhmath.pages.dev/) |
 
 数学爱好者交流群：**1098718508**。
 
 ## 快速入口
 
+- [当前源码版本与验收索引](docs/RHMATH-CURRENT.zh-CN.md) · [全功能目录](https://rhmath.pages.dev/research-hub.html) · [一体化工作台](https://rhmath.pages.dev/latex.html)（目标上线地址，最新部署未确认）。
+
 - [RHMath 综合智能工作平台开发需求](docs/RHMATH-REQUIREMENTS.zh-CN.md)：长期产品目标、P0/P1/P2 优先级、开源复用、实际开发与严格验收规范；每轮 RHMath 迭代以此为准。
 - [统一部署与技术手册](docs/DEPLOY.zh-CN.md)：三站部署、Cloudflare 配置、模型接入、D1、工具、历史归档格式与版本说明。
-- [数学难题观测站 v3.3.0 完整部署包](releases/rhmath-local-v3.3.0.zip)（Windows 解压后运行 DEPLOY-RHMATH.cmd）。
-- [数学难题观测站 v3.3.0 Pages 直传包](releases/rhmath-pages-v3.3.0.zip)（上传至既有 rhmath 生产项目）。
+- [历史 v3.3.0 完整部署包](releases/rhmath-local-v3.3.0.zip)（Windows 解压后运行 DEPLOY-RHMATH.cmd）。
+- [历史 v3.3.0 Pages 直传包](releases/rhmath-pages-v3.3.0.zip)（上传至既有 rhmath 生产项目）。
 
 ## 项目目录
 

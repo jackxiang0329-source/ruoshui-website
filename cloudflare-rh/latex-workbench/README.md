@@ -1,5 +1,7 @@
 # RHMath 在线 LaTeX 工作台（独立部署）
 
+> **当前版本同步（2026-12-06）**：2026-12-06 源码基线 `1c2217e`，PR #2、#3、#4 已合并。统一目录 `/research-hub.html`，一体化工作台 `/latex.html`：科研计算、专业数学、AI 与 Office、LaTeX、文献证据、测量六模块同页；90 项浏览器计算、162 项专业算法、13 学科、40 套流程、25 个开放数学登记页面。保留独立入口与开放数学/Lean，跨模块项目数据和模型配置尚未完全统一。 最新 main 独立科研回归通过；主站构建因全平台搜索排序断言失败而阻断，原生编译 SyncTeX 查询验收失败；最新部署在构建阶段失败，此前部署明确缺少 `CLOUDFLARE_API_TOKEN`。候选 XeLaTeX 修复仍在诊断分支。源码合并不代表完整验收或生产发布成功。 主站工作台不是本目录独立 TeXlyre、快速编译器及原生 TeX Live 服务已融合为一个引擎；54 个新增控件以前缀隔离。main 仍固定旧运行时，候选 XeLaTeX、SyncTeX、BibTeX、中文 pdfLaTeX 已分项实测，ctexbook 缺失仍阻断完整验收。 详见[统一版本与验收索引](../../docs/RHMATH-CURRENT.zh-CN.md)。以下历史测试按原验证对象理解。
+
 长期建设目标、优先级及验收标准以 [RHMath 综合智能工作平台开发需求](../../docs/RHMATH-REQUIREMENTS.zh-CN.md) 为准。本文记录当前实现与运行限制，不将规划视为已完成能力。
 
 RHMath Pages 主站 `/latex.html` 保留双引擎工作台，并提供独立高级编译器入口。公开入口直达 TeXlyre 官方在线编辑器；不自动传文件或密钥，不宣称外部服务是本站自建服务。真正自建编辑器使用本目录独立 Docker 配置，保持 RHMath Pages、D1、Agent、Lean 完全不变。

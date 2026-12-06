@@ -1,5 +1,7 @@
 # 三千弱水 · 统一部署与技术手册
 
+> **当前版本同步（2026-12-06）**：2026-12-06 源码基线 `1c2217e`，PR #2、#3、#4 已合并。统一目录 `/research-hub.html`，一体化工作台 `/latex.html`：科研计算、专业数学、AI 与 Office、LaTeX、文献证据、测量六模块同页；90 项浏览器计算、162 项专业算法、13 学科、40 套流程、25 个开放数学登记页面。保留独立入口与开放数学/Lean，跨模块项目数据和模型配置尚未完全统一。 最新 main 独立科研回归通过；主站构建因全平台搜索排序断言失败而阻断，原生编译 SyncTeX 查询验收失败；最新部署在构建阶段失败，此前部署明确缺少 `CLOUDFLARE_API_TOKEN`。候选 XeLaTeX 修复仍在诊断分支。源码合并不代表完整验收或生产发布成功。 固定 main 提交后执行 `pnpm install --frozen-lockfile`、`node scripts/build-rh-latex.mjs --check-only`、`node scripts/build-rh.mjs`。生产须通过构建、真实验收、既有 rhmath 项目授权和安全门禁；Actions Secrets 恢复 `CLOUDFLARE_API_TOKEN`、`CLOUDFLARE_ACCOUNT_ID`（后者也可用同名变量）。不要提交令牌，不重建项目。核对 `open-math-release.json` 的 revision，旧版本号不能证明最新上线。 详见[统一版本与验收索引](../docs/RHMATH-CURRENT.zh-CN.md)。以下历史测试按原验证对象理解。
+
 [返回项目总览](../README.md)
 
 本手册统一维护数学难题观测站、书房与私人 AI 对话、独立对话部署及聊天记录格式。当前仓库根目录即源码目录；历史外层发布包中的 source/ 指同一源码根目录。历史部署方案仅用于旧站迁移，不覆盖正在运行的站点。
@@ -15,7 +17,7 @@
 
 ## 数学难题观测站 rhmath
 
-当前发布：**v3.3.0**（2026-11-25）。正式站点：https://rhmath.pages.dev/ 。生产分支 `main`。数学爱好者交流群：1098718508。
+历史发布包：**v3.3.0**（2026-11-25）；最新 main 源码另见版本索引，尚未确认生产上线。正式站点：https://rhmath.pages.dev/ 。生产分支 `main`。数学爱好者交流群：1098718508。
 
 ### 下载与部署
 
