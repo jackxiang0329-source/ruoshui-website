@@ -174,7 +174,44 @@ function classicNameLookup(raw){
  const q=text(raw,40).trim();
  return json({matches:classicNames.filter(x=>!q||q==='all'||[x.name,x.work,x.excerpt,x.note].some(s=>s.includes(q))),count:classicNames.length,scope:'10组古典文献取名灵感，按关键词检索；古籍版本可能存在异文，不评价命理、性别或重名，不提供身份登记建议。'});
 }
+// Deliberately small original educational glossaries. No live jurisdiction-specific database.
+const gloss=[
+ ['充分条件','若条件A成立必然推出B，则A是B的充分条件。'],['必要条件','若B成立必然推出A，则A是B的必要条件。'],
+ ['充要条件','两个条件能够相互推出。'],['反例','满足假设但不满足所声称结论的例子。'],
+ ['归纳','从若干观察或特例概括规律；数学归纳法则是具有明确逻辑步骤的证明方法。'],['演绎','依据前提和推理规则得出结论。'],
+ ['假设','为研究或推理暂时接受、尚待检验或明确给定的条件。'],['定理','在明确假设和公理体系下得到证明的数学命题。'],
+ ['公理','在某一形式体系中作为推理起点接受的命题。'],['定义','规定术语或符号所指对象及其意义。'],
+ ['误差','测得或近似的数值与所采用的参考值之间的差异。'],['精度','描述结果细致程度或测量质量的常用词，具体含义取决于领域。'],
+ ['变量','在研究或表达式中可取不同值的量。'],['常量','在指定情境中保持不变的量。'],
+ ['函数','为定义域中每个元素指定唯一输出的对应关系。'],['极限','变量趋近某种状态时，相应量所趋近的值；需满足相应数学定义。'],
+ ['向量','可进行向量加法和标量乘法的对象；几何中常表示大小与方向。'],['矩阵','按行和列排列的元素阵列。'],
+ ['概率','在概率模型中衡量事件发生可能性的数值。'],['样本','从总体抽取或观测得到的一组对象或数据。']
+];
+function glossaryLookup(raw){
+ const q=text(raw,80).trim();if(!q)fail('请输入术语或关键词');
+ return json({matches:gloss.filter(([word,meaning])=>q==='all'||word.includes(q)||meaning.includes(q)).map(([word,meaning])=>({word,meaning})),count:gloss.length,scope:'20条精选数学与学习术语原创简释，非完整汉语辞典或正式教材定义。'});
+}
+const namingWords=['清和','明远','知行','安宁','思源','嘉言','景明','若水','云舒','星遥','书宁','怀瑾','修竹','亦然','望舒','青岚','启明','知远','承平','景行','文澜','言蹊','松风','时雨'];
+function chineseNames(surnameRaw,countRaw){
+ const surname=text(surnameRaw,8).trim();if(!/^\p{Script=Han}{1,2}$/u.test(surname))fail('输入1–2个汉字作为姓氏');
+ const n=Number(countRaw);if(!/^\d{1,2}$/.test(String(countRaw))||!Number.isInteger(n)||n<1||n>namingWords.length)fail('数量范围1–24');
+ // Stable curated combinations, not claims of name suitability or official registration.
+ return json({names:namingWords.slice(0,n).map(s=>surname+s),scope:'按自填姓氏组合精选双字名字，仅提供灵感，不判断性别、命理、重名、读音或户籍可登记性。'});
+}
+const wasteExamples=[
+ ['干净纸箱','常见可回收物','保持干燥、清除明显污染'],['干净塑料饮料瓶','常见可回收物','倒空内容物'],['铝制饮料罐','常见可回收物','倒空内容物'],['干净玻璃瓶','常见可回收物','碎玻璃按当地要求安全包装'],
+ ['果皮','常见厨余垃圾','沥干水分，去除包装'],['菜叶','常见厨余垃圾','去除塑料袋'],['剩饭','常见厨余垃圾','沥干水分'],
+ ['废荧光灯管','常见有害垃圾','勿打碎，交专门收集点'],['过期药品','常见有害垃圾或专门回收','遵照当地药品回收指引'],['废充电电池','专门回收','勿拆解、刺穿或投入普通垃圾'],
+ ['受污染纸巾','常见其他垃圾','避免混入干净废纸'],['烟头','常见其他垃圾','确认完全熄灭']
+];
+function wasteLookup(raw){
+ const q=text(raw,80).trim();if(!q)fail('请输入物品关键词或all');
+ return json({matches:wasteExamples.filter(r=>q==='all'||r[0].includes(q)).map(([item,category,note])=>({item,category,note})),count:wasteExamples.length,scope:'12条常见分类学习示例，地区规则、污染情况和投放设施可能不同，不是当地法规或实时查询。未匹配请查当地官方分类指引。'});
+}
 export const EXTRA_TOOLS=Object.freeze([
+ op('glossary-lookup','education','词语注解（精选20个学习术语）',[['术语或关键词 / all','充分条件']],glossaryLookup),
+ op('chinese-name','life','中文取名灵感（自填姓氏）',[['姓氏（1–2个汉字）','林'],['数量 1–24','10']],chineseNames),
+ op('waste-learning','life','垃圾分类学习查询（精选12例）',[['物品关键词 / all','纸箱']],wasteLookup),
  op('radical-lookup','education','汉字偏旁查询（精选40字）',[['1–20个汉字','江海明诗']],radicalLookup),
  op('mars-text','text','火星文趣味转换（有限替换）',[['待转换文本','我们爱学习','textarea']],marsText),
  op('classic-name','life','古诗文取名灵感（精选10组）',[['关键词 / all','all']],classicNameLookup),

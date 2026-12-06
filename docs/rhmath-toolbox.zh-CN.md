@@ -169,3 +169,7 @@
 ## 第三十三批：官方人像模型接入候选
 
 新增 `portrait-selfie` 私有入口，保留此前独立ONNX接口。Google官方Image Segmenter说明 https://developers.google.com/edge/mediapipe/solutions/vision/image_segmenter ；模型卡及固定权重元数据 https://huggingface.co/litert-community/MediaPipe-ImageSegmenter-Selfie-Square ，Apache-2.0，版本1，249537字节，SHA-256 `191ac9529ae506ee0beefa6b2c945a172dab9d07d1e802a290a4e4038226658b`。来源 `https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_segmenter/float16/1/selfie_segmenter.tflite`。模型文件不提交仓库；管理员在隔离、阻断网络出站的服务安装 `ai-edge-litert==2.0.2 numpy==2.2.6 Pillow==11.3.0`，核验模型字节后用 `--enable-professional --selfie-model /path/to/selfie.tflite` 显式启用。固定NHWC RGB float32 [1,256,256,3] /255，输出[1,256,256,1]概率；原始alpha相乘，PNG输出；服务端可见原图，需显式授权。非身份识别，不保证发丝或复杂人群精度。CI从固定官方地址核对长度和哈希，使用scikit-image公开领域NASA astronaut样本及预定前/背景区域、真实LiteRT CPU推理，非全面IoU验证。当前173候选（156本地+17私有）；真实样本测试尚待运行，不提前改原站覆盖状态。上一轮10项预检及ONNX专项通过；独立SDK实编仍运行。未合并或部署。
+
+## 第三十四批：四项缺失方向的本地实现及覆盖复核
+
+新增多PDF文字搜索（1–5份、40MiB总大小、80页、200万字符、最多200段上下文；NFKC和空白规范化后的字面匹配，支持大小写、逐页报告无文字页，不搜索互联网或OCR）、精选20学习术语注解、24组中文双字取名、自填姓氏、12例垃圾分类学习查询（非地区法规）。177候选（160本地+17私有）；新增匹配边界和多文件真实PDF页面、三项界面测试。第33批官方MediaPipe权重下载及哈希校验、真实NASA样本CPU推理专项47640901448成功，alpha分位[0,0,227,255,255]，预定前景均值255、背景0；仍不代表全面精度或实际部署，原站人像分割更新为部分专项验收。164原站去重统计：29对应、110部分或候选、25缺失。上一轮10项预检成功；独立SDK编译仍在执行；不降低原门禁。未合并部署。

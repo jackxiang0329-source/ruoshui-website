@@ -147,7 +147,7 @@ try:
             errors=[];toolbox.on("pageerror",lambda error:errors.append(str(error)))
             toolbox.goto(url.replace('/latex.html','/toolbox/index.html'),wait_until="domcontentloaded")
             try:
-                expect(toolbox.locator('#count')).to_have_text('156 项本地工具 + 17 项私有服务工具')
+                expect(toolbox.locator('#count')).to_have_text('160 项本地工具 + 17 项私有服务工具')
             except AssertionError as e:
                 raise AssertionError(f'工具箱初始化失败，页面错误：{errors}') from e
             toolbox.locator('#category').select_option('private')
@@ -341,6 +341,14 @@ try:
                 expect(toolbox.locator('#status')).to_contain_text('完成')
                 assert check(toolbox.locator('#result').inner_text())
             print('PASS three selected text and classical reference interfaces',flush=True)
+            for title,values,key,count in [('词语注解（精选20个学习术语）',['all'],'matches',20),('中文取名灵感（自填姓氏）',['欧阳','5'],'names',5),('垃圾分类学习查询（精选12例）',['纸箱'],'matches',1)]:
+                toolbox.locator('#query').fill(title)
+                toolbox.get_by_role('button',name=title,exact=True).click()
+                for i,value in enumerate(values):toolbox.locator('#fields input').nth(i).fill(value)
+                toolbox.locator('#run').click()
+                expect(toolbox.locator('#status')).to_contain_text('完成')
+                assert len(json.loads(toolbox.locator('#result').inner_text())[key])==count
+            print('PASS selected glossary, surname naming and waste learning interfaces',flush=True)
             toolbox.locator('#query').fill('元素周期表')
             toolbox.get_by_role('button',name='元素周期表（118元素查询与下载）',exact=True).click()
             expect(toolbox.locator('#files canvas')).to_have_count(0)
@@ -617,6 +625,16 @@ try:
                 }
                 return Array.from(await doc.save());
             }"""))
+            toolbox.locator('#query').fill('本地 PDF 文件搜索')
+            toolbox.get_by_role('button',name='本地 PDF 文件搜索（最多5份，非互联网）',exact=True).click()
+            toolbox.locator('#fields input[type=file]').set_input_files([{'name':'one.pdf','mimeType':'application/pdf','buffer':vector},{'name':'two.pdf','mimeType':'application/pdf','buffer':vector}])
+            toolbox.locator('#fields input').nth(1).fill('secondvector')
+            toolbox.locator('#run').click()
+            expect(toolbox.locator('#status')).to_contain_text('本地 PDF 文字搜索',timeout=30000)
+            search=json.loads(toolbox.locator('#result').inner_text())
+            assert search['pagesSearched']==4 and search['totalHits']==2
+            assert all(f['matches'][0]['page']==2 for f in search['files']),search
+            print('PASS local PDF multi-file text search with verified page hits',flush=True)
             def edit_pdf(title,fields=None,multiple=False):
                 toolbox.locator('#query').fill(title)
                 toolbox.get_by_role('button',name=title,exact=True).click()

@@ -237,9 +237,27 @@ try{
  globalThis.window={addEventListener(){}};
  globalThis.location={href:'https://example.invalid/toolbox/index.html'};
  await import('../cloudflare-rh/public/toolbox/toolbox.js');
- assert.equal(entries.get('count').textContent,'156 项本地工具 + 17 项私有服务工具');
+ assert.equal(entries.get('count').textContent,'160 项本地工具 + 17 项私有服务工具');
  const children=entries.get('catalog').children;
- assert.equal(children.length,173);
- assert.equal(new Set(children.map(x=>x.textContent)).size,173);
+ assert.equal(children.length,177);
+ assert.equal(new Set(children.map(x=>x.textContent)).size,177);
  console.log('Toolbox actual entry initialization and catalog count passed.');
 }finally{for(const [key,value] of Object.entries(originalGlobals)){if(value===undefined)delete globalThis[key];else globalThis[key]=value}}
+
+import {findPdfText} from '../cloudflare-rh/public/toolbox/toolbox-pdf.js';
+assert.equal(findPdfText('ＡＢＣ \n abc ABC','abc').count,3);
+assert.equal(findPdfText('ABC abc','ABC','exact').count,1);
+assert.equal(findPdfText('a b a\nb','a b').count,2);
+assert.equal(findPdfText('abc '.repeat(220),'abc').snippets.length,200);
+assert.equal(findPdfText('aaaa','aa').count,2);
+assert.throws(()=>findPdfText('abc','a'));
+assert.throws(()=>findPdfText('abc','abc','regexp'));
+assert.equal(JSON.parse(await execute('glossary-lookup',['充分条件'])).matches[0].word,'充分条件');
+assert.equal(JSON.parse(await execute('glossary-lookup',['all'])).count,20);
+const generated=JSON.parse(await execute('chinese-name',['欧阳','24'])).names;
+assert.equal(new Set(generated).size,24);assert.ok(generated.every(x=>x.startsWith('欧阳')));
+await assert.rejects(execute('chinese-name',['x','10']));
+await assert.rejects(execute('chinese-name',['林','25']));
+assert.equal(JSON.parse(await execute('waste-learning',['纸箱'])).matches[0].category,'常见可回收物');
+assert.deepEqual(JSON.parse(await execute('waste-learning',['未知'])).matches,[]);
+console.log('Local PDF literal matching, glossary, name and waste learning boundaries passed.');

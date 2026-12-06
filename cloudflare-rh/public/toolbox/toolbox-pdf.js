@@ -101,3 +101,42 @@ export async function processPdf(id,values){
  return out;
  }finally{await task.destroy()}
 }
+
+export function findPdfText(text,query,caseMode='ignore',maxMatches=200){
+ if(typeof text!=='string'||text.length>200000||typeof query!=='string'||query.trim().length<2||query.length>120||!['ignore','exact'].includes(caseMode)||!Number.isInteger(maxMatches)||maxMatches<1||maxMatches>200)fail('搜索参数无效或超限');
+ const norm=s=>{const v=s.normalize('NFKC').replace(/\s+/gu,' ');return caseMode==='ignore'?v.toLowerCase():v};
+ const needle=norm(query.trim()),hay=norm(text);
+ if(!needle.trim()||needle.length<2||needle.length>240||hay.length>400000)fail('规范化文本超限');
+ let p=0,count=0;const snippets=[];
+ while((p=hay.indexOf(needle,p))!==-1){count++;if(snippets.length<maxMatches)snippets.push({offset:p,context:hay.slice(Math.max(0,p-45),Math.min(hay.length,p+needle.length+45))});p+=needle.length}
+ return {count,snippets};
+}
+export async function searchLocalPdfs(files,query,caseMode,{signal,progress=()=>{}}={}){
+ if(!Array.isArray(files)||files.length<1||files.length>5||files.some(f=>!(f instanceof File)||!f.size||f.size>limit)||files.reduce((n,f)=>n+f.size,0)>40*1024*1024)fail('选择1–5份PDF，总大小最多40 MiB，单份20 MiB');
+ findPdfText('',query,caseMode);
+ const results=[];let totalPages=0,totalChars=0,totalHits=0,shown=0;
+ for(const [idx,f] of files.entries()){
+  signal?.throwIfAborted();progress('正在读取第 '+(idx+1)+' / '+files.length+' 份PDF');
+  const {doc,task}=await openPdf(f,'');
+  const abort=()=>{void task.destroy().catch(()=>{})};
+  signal?.addEventListener('abort',abort,{once:true});
+  try{
+   signal?.throwIfAborted();if(totalPages+doc.numPages>80)fail('总页数超过80页，请减少文件或拆分PDF');
+   const matches=[],emptyPages=[];
+   for(let n=1;n<=doc.numPages;n++){
+    signal?.throwIfAborted();const page=await doc.getPage(n);
+    try{
+     const content=await page.getTextContent();signal?.throwIfAborted();
+     let s='';for(const item of content.items){if(typeof item.str!=='string')continue;s+=item.str+(item.hasEOL?'\n':' ');if(s.length>200000)fail('单页文本超限')}
+     totalChars+=s.length;if(totalChars>2000000)fail('全部文件文字超过200万字符');
+     if(!s.trim())emptyPages.push(n);
+     const result=findPdfText(s,query,caseMode,Math.max(1,200-shown));
+     if(result.count){const snippets=result.snippets.slice(0,Math.max(0,200-shown));shown+=snippets.length;totalHits+=result.count;matches.push({page:n,count:result.count,snippets})}
+     totalPages++;progress('已搜索 '+totalPages+' 页，找到 '+totalHits+' 处匹配');
+    }finally{page.cleanup()}
+   }
+   results.push({file:f.name,pages:doc.numPages,emptyTextPages:emptyPages,matches});
+  }finally{signal?.removeEventListener('abort',abort);await task.destroy().catch(()=>{})}
+ }
+ return JSON.stringify({query,caseMode,files:results,pagesSearched:totalPages,totalHits,snippetsShown:shown,scope:'只搜索用户选定PDF中的可提取文字，非互联网搜索；无OCR、跨页匹配或加密文档支持。上下文经过NFKC及空白规范化，忽略大小写模式会转小写，偏移不对应原文件字节；最多200段上下文。无文字页不代表无内容。'},null,2);
+}
