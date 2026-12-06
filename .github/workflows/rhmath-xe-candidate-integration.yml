@@ -41,6 +41,15 @@ jobs:
             writeFileSync(path,src.replaceAll(old,next).replaceAll(oldHash,nextHash));
           }
           NODE
+          node --input-type=module <<'NODE'
+          import {readFileSync,writeFileSync} from 'node:fs';
+          const path='cloudflare-rh/src/latex-health.js';
+          const src=readFileSync(path,'utf8');
+          const old='ad16c58e79097e14a148a913adadca9797f6228b7468426ad18b032193f79198';
+          const next='ce7dd6d3f6a8cda378fdaed8016d29efd33a47a5c019bfe714b52f4a094c75ac';
+          if(src.split(old).length!==2)throw Error('Unexpected health manifest pin');
+          writeFileSync(path,src.replace(old,next));
+          NODE
           git diff --stat
           git grep -n -E '0cc2592f50103429|ad16c58e79097e14a148a913adadca9797f6228b7468426ad18b032193f79198' -- scripts src cloudflare-rh .github/workflows || test "$?" = 1
           git diff -- scripts/stage-latex.mjs src/services/latexRuntime.ts scripts/verify-rh-latex-dist.mjs scripts/test-rh-latex-dist.mjs .github/workflows/deploy-rh-observatory.yml .github/workflows/rhmath-main-latex-acceptance.yml > xe-integration-evidence/runtime.diff
