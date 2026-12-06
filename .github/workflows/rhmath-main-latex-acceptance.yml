@@ -173,7 +173,11 @@ jobs:
           python3 -m venv /tmp/rhmath-latex-e2e
           /tmp/rhmath-latex-e2e/bin/pip install playwright==1.56.0
           /tmp/rhmath-latex-e2e/bin/playwright install --with-deps chromium
+      - name: Real browser module isolation and independent tools
+        if: ${{ !cancelled() && steps.install_browser.outcome == 'success' }}
+        run: /tmp/rhmath-latex-e2e/bin/python -u scripts/test-rh-latex-browser.py --modules-only
       - name: Independent engine and lifecycle probes (no production credentials)
+        if: ${{ !cancelled() && steps.install_browser.outcome == 'success' }}
         run: /tmp/rhmath-latex-e2e/bin/python -u scripts/test-rh-latex-browser.py --smoke
       - name: Real browser PDF and project acceptance (no production credentials)
         if: ${{ !cancelled() && steps.install_browser.outcome == 'success' }}
