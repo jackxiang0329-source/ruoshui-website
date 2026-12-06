@@ -17,7 +17,7 @@ def need(ok,msg):
     if not ok: raise ValueError(msg)
 
 def number(x):
-    need(type(x) in (int,float) and math.isfinite(x) and abs(x)<=1e10,'invalid finite number'); return float(x)
+    need(type(x) in (int,float) and abs(x)<=1e10 and math.isfinite(x),'invalid finite number'); return float(x)
 
 def integer(x,a,b):
     need(type(x) is int and a<=x<=b,'integer outside bounds'); return x
@@ -41,7 +41,14 @@ def run(op,p):
     if op=='numpy_gray_scott':
         U=matrix(p['u'],64,64); V=matrix(p['v'],64,64); need(U.shape==V.shape and min(U.shape)>=3 and np.all((U>=0)&(U<=1)) and np.all((V>=0)&(V<=1)),'invalid initial fields')
         du,dv,f,k,dt=[number(p[a]) for a in ('diffusionU','diffusionV','feed','kill','dt')]; steps=integer(p['steps'],1,2000); need(min(du,dv,f,k)>=0 and dt>0 and dt*(4*max(du,dv)+f+k+2)<=.8 and steps*U.size<=4_000_000,'explicit stability or work budget exceeded')
-        def lap(a): return sum(np.roll(a,s,axis=i) for s in (-1,1) for i in (0,1))-4*a
+        def lap(a):
+            # Periodic stencil without four full-array roll allocations.
+            out=np.empty_like(a)
+            out[:,1:]=a[:,:-1];out[:,0]=a[:,-1]
+            out[:,:-1]+=a[:,1:];out[:,-1]+=a[:,0]
+            out[1:,:]+=a[:-1,:];out[0,:]+=a[-1,:]
+            out[:-1,:]+=a[1:,:];out[-1,:]+=a[0,:]
+            return out-4*a
         for _ in range(steps):
             uvv=U*V*V; U,V=U+dt*(du*lap(U)-uvv+f*(1-U)),V+dt*(dv*lap(V)+uvv-(f+k)*V)
             need(np.all(np.isfinite(U)) and np.all(np.isfinite(V)) and min(U.min(),V.min())>=0 and max(U.max(),V.max())<=2,'explicit solution left admissible numerical range')
@@ -63,7 +70,10 @@ def run(op,p):
             need(isinstance(x,list) and 1<=len(x)<=limit and all(isinstance(v,str) and 0<len(v)<=80 for v in x) and len(set(x))==len(x),'invalid or duplicate gene IDs'); return set(x)
         U=ids(p['universe'],4096); S=ids(p['selected'],4096); need(S<=U,'selected genes outside universe'); sets=p['geneSets']; need(isinstance(sets,list) and 1<=len(sets)<=128,'invalid gene set count'); rows=[]
         for i,x in enumerate(sets):
-            G=ids(x,4096); need(G<=U,'gene set outside universe'); k=len(S&G); prob=float(hypergeom.sf(k-1,len(U),len(G),len(S))); rows.append({'index':i,'size':len(G),'overlap':k,'pValue':prob})
+            G=ids(x,4096); need(G<=U,'gene set outside universe'); rows.append({'index':i,'size':len(G),'overlap':len(S&G)})
+        probs=hypergeom.sf(np.array([r['overlap'] for r in rows])-1,len(U),[r['size'] for r in rows],len(S))
+        need(np.isfinite(probs).all(),'nonfinite enrichment probabilities')
+        for r,prob in zip(rows,probs):r['pValue']=float(prob)
         order=np.argsort([r['pValue'] for r in rows]); q=1.; m=len(rows)
         for rank in range(m,0,-1):
             i=int(order[rank-1]); q=min(q,rows[i]['pValue']*m/rank); rows[i]['adjustedP']=q
@@ -89,6 +99,10 @@ def run(op,p):
         return {'pairs':pairs,'coordinationNumbers':counts.tolist(),'scope':'orthorhombic periodic minimum-image neighbor pairs, no triclinic cells, bonding inference or atomistic force calculation'}
     if op=='scipy_thermal_quantum':
         from scipy.linalg import eigh
-        H=matrix(p['hamiltonian'],64,64); T=number(p['thermalEnergy']); need(H.shape[0]==H.shape[1] and np.allclose(H,H.T,rtol=1e-12,atol=1e-12) and T>0,'real symmetric Hamiltonian and positive kBT required'); E,V=eigh(H); logw=-(E-E[0])/T; w=np.exp(logw); w/=w.sum(); rho=(V*w)@V.T; mean=float(w@E); nz=w>0; entropy=float(-w[nz]@np.log(w[nz]));
+        H=matrix(p['hamiltonian'],64,64); T=number(p['thermalEnergy']); need(H.shape[0]==H.shape[1] and np.allclose(H,H.T,rtol=1e-12,atol=1e-12) and T>0,'real symmetric Hamiltonian and positive kBT required'); E,V=eigh(H)
+        # Gaps larger than the representable Boltzmann range have zero weight.
+        with np.errstate(over='ignore',under='ignore'):
+            w=np.exp(-(E-E[0])/T)
+        w/=w.sum(); rho=(V*w)@V.T; mean=float(w@E); nz=w>0; entropy=float(-w[nz]@np.log(w[nz]));
         return {'energies':E.tolist(),'probabilities':w.tolist(),'densityMatrix':rho.tolist(),'meanEnergy':mean,'entropyOverKB':entropy,'trace':float(np.trace(rho)),'scope':'canonical thermal state of supplied finite real symmetric Hamiltonian, energy units consistent with kBT; no ab initio electronic structure or many-body basis construction'}
     raise ValueError('unknown operation')
