@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#13223b">
+<meta name="robots" content="noindex,nofollow">
+<title>三千弱水 · 数学组卷中心（免费体验版）</title>
+<link rel="stylesheet" href="./style.css">
+<script src="./math-config.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-svg.js" id="exam-mathjax"></script>
+<script src="./syllabus-data.js"></script>
+<script type="module" src="./app.js"></script>
+</head>
+<body>
+<div class="shell">
+<aside class="sidebar">
+  <div class="brand"><span class="brand-symbol">∑</span><span><strong>三千弱水</strong><small>数学题库 · 组卷中心</small></span></div>
+  <a class="hub-back" href="/research-hub.html">← 返回 RHMath 全功能平台</a>
+  <div class="side-caption">工作空间</div>
+  <nav id="nav">
+    <button data-tab="dashboard" class="nav-item active"><span>▦</span> 系统概览</button>
+    <button data-tab="compose" class="nav-item"><span>✧</span> 智能组卷</button>
+    <button data-tab="bank" class="nav-item"><span>▤</span> 题库检索</button>
+    <button data-tab="syllabi" class="nav-item"><span>▧</span> 考试大纲</button>
+    <button data-tab="papers" class="nav-item"><span>☷</span> 试卷预览</button>
+    <div class="side-divider"></div>
+    <button data-tab="admin" class="nav-item"><span>⚙</span> 后台管理 <small>演示</small></button>
+  </nav>
+  <div class="side-foot"><span class="status-light"></span>免费体验版 · V1.2.35<small>纯演示数据 · 不连接正式后台</small></div>
+</aside>
+<div class="workspace">
+  <header class="topbar"><span id="breadcrumb">工作空间 / 系统概览</span><span class="top-right">数学分析 · 高等数学 · 线性代数 · 概率论</span></header>
+  <div class="preview-banner"><strong>演示环境</strong> 此页面仅使用公开可用的原创示例题。组卷、换题及 A/B 比较在浏览器内运行，不提供真实人工认证、数据库或云端 PDF。</div>
+  <div id="math-warning" hidden class="error-note">数学公式在线渲染资源未成功载入；可继续操作，但打印前需核对公式。</div>
+  <main id="view" aria-live="polite"></main>
+  <footer>三千弱水 · 数学组卷中心　|　静态演示不代表真实题库已完成专家审校</footer>
+</div>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+</body></html>
