@@ -63,4 +63,23 @@ class Tests(unittest.TestCase):
   self.assertAlmostEqual(m.run('numpy_thin_film_reflectance',{'incidentIndex':1,'filmIndex':math.sqrt(1.5),'substrateIndex':1.5,'thickness':500/(4*math.sqrt(1.5)),'wavelengths':[500]})['reflectance'][0],0)
   with self.assertRaises(ValueError):m.run('numpy_shannon_diversity',{'abundance':[1e-320,1e12]})
   with self.assertRaises(ValueError):m.run('numpy_thin_film_reflectance',{**CASES['numpy_thin_film_reflectance'],'wavelengths':[1e-12]})
+ def test_idw_tiny_coordinates_and_exact_matches(self):
+  import warnings
+  with warnings.catch_warnings():
+   warnings.simplefilter('error',RuntimeWarning)
+   for scale in (1e-200,1e-155,1e-50,1.,1e12):
+    r=m.run('scipy_idw_interpolation',{'points':[[0,0],[scale,0]],'values':[0,2],'query':[[0,0],[scale/2,0],[scale,0]],'neighbors':2,'power':8})
+    np.testing.assert_allclose(r['values'],[0,1,2],atol=1e-14)
+    np.testing.assert_allclose(r['nearestDistances'],[0,scale/2,0],rtol=1e-12,atol=0)
+   r=m.run('scipy_idw_interpolation',{'points':[[0,0],[1e-200,0],[1,0]],'values':[0,2,4],'query':[[5e-201,0]],'neighbors':2,'power':2})
+   self.assertAlmostEqual(r['values'][0],1)
+ def test_correlation_scaling_and_offset(self):
+  a=np.array([0,0,1,0,0,0],dtype=float);b=np.array([0,1,0,0,0,0],dtype=float)
+  ref=m.run('scipy_signal_cross_correlation',{'a':a.tolist(),'b':b.tolist(),'maxLag':5})
+  for scale,offset in ((1e-250,0),(1e-150,0),(1.,1e12-1),(1e-3,1e12-1)):
+   r=m.run('scipy_signal_cross_correlation',{'a':(scale*a+offset).tolist(),'b':(scale*b+offset).tolist(),'maxLag':5})
+   np.testing.assert_allclose(r['correlation'],ref['correlation'],atol=1e-13);self.assertEqual(r['peakLag'],1)
+  with self.assertRaises(ValueError):m.run('scipy_signal_cross_correlation',{'a':[1e-250]*6,'b':b.tolist(),'maxLag':5})
+ def test_oversized_integer_rejected(self):
+  with self.assertRaises(ValueError):m.run('numpy_plane_stress',{'sigmaX':10**400,'sigmaY':0,'tauXY':0})
 if __name__=='__main__':unittest.main()
