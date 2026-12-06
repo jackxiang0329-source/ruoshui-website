@@ -1,6 +1,7 @@
 'use strict';
 function mountReview(){
- const $=id=>document.getElementById(id),api=globalThis.RHMathReview,bib=globalThis.RHMathBibliography;let project=null,result=null,selected='',page=0,reading=false;
+ const prefix=document.getElementById('rhEvidence')?'rhEvidence-':'';
+ const $=id=>document.getElementById(prefix+id),api=globalThis.RHMathReview,bib=globalThis.RHMathBibliography;let project=null,result=null,selected='',page=0,reading=false;
  const status=t=>{$('notice').textContent=t},need=(ok,m)=>{if(!ok)throw Error(m)},val=id=>$(id).value.trim(),current=()=>{need(project,'请先建立或恢复项目');return project},sel=()=>{need(selected,'请先选择题录');return selected};
  function saveFile(name,content,type){const url=URL.createObjectURL(new Blob([content],{type})),a=document.createElement('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000)}
  function refresh(){if(!project)return;$('meta-result').textContent='';$('meta-confirm').checked=false;result=api.replay(project);$('protocol').textContent=project.question+' ｜ '+project.criteria;$('save').disabled=$('add').disabled=false;const c=result.counts;$('counts').textContent=`识别 ${c.identified} ｜ 去重 ${c.duplicates} ｜ 初筛待处理 ${c.titlePending} ｜ 初筛排除 ${c.titleExcluded} ｜ 全文待处理 ${c.fulltextPending} ｜ 全文排除 ${c.fulltextExcluded} ｜ 最终纳入 ${c.included} ｜ 已提取 ${c.extracted} ｜ 分歧 ${c.conflicts}`;list();detail()}
