@@ -1,0 +1,2646 @@
+[
+  {
+    "id": "signal-spectrum",
+    "title": "信号去噪与功率谱",
+    "scope": "示例等间隔采样；低通后计算 Welch PSD，需自行评估滤波边缘及带宽。",
+    "project": {
+      "schema": "rhmath-scientific-project/2",
+      "jobs": [
+        {
+          "schema": "rhmath-external-job/1",
+          "engine": "scipy",
+          "operation": "scipy_zero_phase_filter",
+          "parameters": {
+            "samples": [
+              0.25,
+              0.19509032201612828,
+              0.13268343236508978,
+              0.5555702330196022,
+              0.9571067811865475,
+              0.8314696123025453,
+              0.6738795325112867,
+              0.9807852804032303,
+              1.25,
+              0.9807852804032305,
+              0.6738795325112867,
+              0.8314696123025448,
+              0.9571067811865476,
+              0.555570233019602,
+              0.1326834323650899,
+              0.19509032201612794,
+              0.2500000000000001,
+              -0.19509032201612855,
+              -0.6326834323650896,
+              -0.5555702330196027,
+              -0.45710678118654746,
+              -0.8314696123025453,
+              -1.1738795325112865,
+              -0.9807852804032311,
+              -0.75,
+              -0.9807852804032305,
+              -1.1738795325112865,
+              -0.8314696123025463,
+              -0.4571067811865477,
+              -0.5555702330196022,
+              -0.6326834323650904,
+              -0.19509032201612964,
+              0.24999999999999975,
+              0.1950903220161283,
+              0.13268343236508995,
+              0.5555702330196008,
+              0.9571067811865474,
+              0.8314696123025453,
+              0.6738795325112865,
+              0.9807852804032293,
+              1.25,
+              0.9807852804032327,
+              0.6738795325112867,
+              0.8314696123025445,
+              0.9571067811865483,
+              0.5555702330196025,
+              0.1326834323650905,
+              0.19509032201612858,
+              0.2500000000000004,
+              -0.19509032201612517,
+              -0.6326834323650898,
+              -0.555570233019603,
+              -0.4571067811865479,
+              -0.8314696123025448,
+              -1.1738795325112865,
+              -0.9807852804032301,
+              -0.75,
+              -0.9807852804032284,
+              -1.1738795325112867,
+              -0.8314696123025469,
+              -0.45710678118654846,
+              -0.555570233019602,
+              -0.6326834323650906,
+              -0.19509032201612772
+            ],
+            "sampleRate": 64,
+            "cutoff": 6,
+            "order": 3
+          }
+        },
+        {
+          "schema": "rhmath-external-job/1",
+          "operation": "scipy_welch",
+          "engine": "scipy",
+          "parameters": {
+            "values": {
+              "$ref": {
+                "step": 1,
+                "path": [
+                  "values"
+                ]
+              }
+            },
+            "sampleRate": {
+              "$ref": {
+                "step": 1,
+                "path": [
+                  "sampleRate"
+                ]
+              }
+            },
+            "segmentLength": 32
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "xrd-baseline",
+    "title": "材料光谱基线与峰识别",
+    "scope": "示例等间隔角度数据；峰宽不是仪器校正 FWHM 或物相鉴定。",
+    "project": {
+      "schema": "rhmath-scientific-project/2",
+      "jobs": [
+        {
+          "schema": "rhmath-external-job/1",
+          "engine": "scipy",
+          "operation": "scipy_asls_baseline",
+          "parameters": {
+            "signal": [
+              1,
+              1,
+              1,
+              1,
+              4,
+              8,
+              4,
+              1,
+              1,
+              1,
+              1
+            ],
+            "smoothness": 100,
+            "asymmetry": 0.01,
+            "iterations": 10
+          }
+        },
+        {
+          "schema": "rhmath-external-job/1",
+          "operation": "scipy_xrd_peaks",
+          "engine": "scipy",
+          "parameters": {
+            "angles": [
+              20,
+              21,
+              22,
+              23,
+              24,
+              25,
+              26,
+              27,
+              28,
+              29,
+              30
+            ],
+            "intensities": {
+              "$ref": {
+                "step": 1,
+                "path": [
+                  "corrected"
+                ]
+              }
+            },
+            "prominence": 1
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "gis-zonal",
+    "title": "栅格重采样、多边形掩膜与分区统计",
+    "scope": "示例同一平面坐标网格与等权像元；不将结果解释为地球表面积。",
+    "project": {
+      "schema": "rhmath-scientific-project/2",
+      "jobs": [
+        {
+          "schema": "rhmath-external-job/1",
+          "operation": "pyproj_raster_resample",
+          "engine": "pyproj",
+          "parameters": {
+            "raster": [
+              [
+                1,
+                2
+              ],
+              [
+                3,
+                4
+              ]
+            ],
+            "sourceBounds": [
+              0,
+              0,
+              2,
+              2
+            ],
+            "targetBounds": [
+              0,
+              0,
+              2,
+              2
+            ],
+            "sourceEPSG": 4326,
+            "targetEPSG": 4326,
+            "targetShape": [
+              2,
+              2
+            ],
+            "nodata": -9999
+          }
+        },
+        {
+          "schema": "rhmath-external-job/1",
+          "operation": "rasterio_polygon_mask",
+          "engine": "rasterio",
+          "parameters": {
+            "polygon": [
+              [
+                0,
+                0
+              ],
+              [
+                1,
+                0
+              ],
+              [
+                1,
+                2
+              ],
+              [
+                0,
+                2
+              ]
+            ],
+            "bounds": [
+              0,
+              0,
+              2,
+              2
+            ],
+            "rows": 2,
+            "columns": 2
+          }
+        },
+        {
+          "schema": "rhmath-external-job/1",
+          "operation": "scipy_raster_zonal",
+          "engine": "scipy",
+          "parameters": {
+            "values": {
+              "$ref": {
+                "step": 1,
+                "path": [
+                  "raster"
+                ]
+              }
+            },
+            "zones": {
+              "$ref": {
+                "step": 2,
+                "path": [
+                  "mask"
+                ]
+              }
+            },
+            "nodata": -9999
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "thermal-zonal",
+    "title": "二维周期热扩散与区域汇总",
+    "scope": "无量纲周期区域；对模拟温度场分区，不是实际工程传热认证。",
+    "project": {
+      "schema": "rhmath-scientific-project/2",
+      "jobs": [
+        {
+          "schema": "rhmath-external-job/1",
+          "operation": "scipy_periodic_heat_2d",
+          "engine": "scipy",
+          "parameters": {
+            "initial": [
+              [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              [
+                0,
+                0.4999999999999999,
+                0.7071067811865475,
+                0.5,
+                8.659560562354932e-17,
+                -0.4999999999999999,
+                -0.7071067811865475,
+                -0.5000000000000001
+              ],
+              [
+                0,
+                0.7071067811865475,
+                1,
+                0.7071067811865476,
+                1.2246467991473532e-16,
+                -0.7071067811865475,
+                -1,
+                -0.7071067811865477
+              ],
+              [
+                0,
+                0.5,
+                0.7071067811865476,
+                0.5000000000000001,
+                8.659560562354934e-17,
+                -0.5,
+                -0.7071067811865476,
+                -0.5000000000000001
+              ],
+              [
+                0,
+                8.659560562354932e-17,
+                1.2246467991473532e-16,
+                8.659560562354934e-17,
+                1.4997597826618576e-32,
+                -8.659560562354932e-17,
+                -1.2246467991473532e-16,
+                -8.659560562354935e-17
+              ],
+              [
+                0,
+                -0.4999999999999999,
+                -0.7071067811865475,
+                -0.5,
+                -8.659560562354932e-17,
+                0.4999999999999999,
+                0.7071067811865475,
+                0.5000000000000001
+              ],
+              [
+                0,
+                -0.7071067811865475,
+                -1,
+                -0.7071067811865476,
+                -1.2246467991473532e-16,
+                0.7071067811865475,
+                1,
+                0.7071067811865477
+              ],
+              [
+                0,
+                -0.5000000000000001,
+                -0.7071067811865477,
+                -0.5000000000000001,
+                -8.659560562354935e-17,
+                0.5000000000000001,
+                0.7071067811865477,
+                0.5000000000000002
+              ]
+            ],
+            "diffusivity": 0.1,
+            "duration": 1
+          }
+        },
+        {
+          "schema": "rhmath-external-job/1",
+          "operation": "scipy_raster_zonal",
+          "engine": "scipy",
+          "parameters": {
+            "values": {
+              "$ref": {
+                "step": 1,
+                "path": [
+                  "values"
+                ]
+              }
+            },
+            "zones": [
+              [
+                1,
+                1,
+                1,
+                1,
+                2,
+                2,
+                2,
+                2
+              ],
+              [
+                1,
+                1,
+                1,
+                1,
+                2,
+                2,
+                2,
+                2
+              ],
+              [
+                1,
+                1,
+                1,
+                1,
+                2,
+                2,
+                2,
+                2
+              ],
+              [
+                1,
+                1,
+                1,
+                1,
+                2,
+                2,
+                2,
+                2
+              ],
+              [
+                1,
+                1,
+                1,
+                1,
+                2,
+                2,
+                2,
+                2
+              ],
+              [
+                1,
+                1,
+                1,
+                1,
+                2,
+                2,
+                2,
+                2
+              ],
+              [
+                1,
+                1,
+                1,
+                1,
+                2,
+                2,
+                2,
+                2
+              ],
+              [
+                1,
+                1,
+                1,
+                1,
+                2,
+                2,
+                2,
+                2
+              ]
+            ],
+            "nodata": -9999
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "ecology-stage",
+    "title": "生态种群两阶段情景投影",
+    "scope": "第二阶段从第一阶段末态出发，改变生存率；确定性模型不包含密度依赖和不确定性。",
+    "project": {
+      "schema": "rhmath-scientific-project/2",
+      "jobs": [
+        {
+          "schema": "rhmath-external-job/1",
+          "engine": "numpy",
+          "operation": "numpy_leslie_projection",
+          "parameters": {
+            "fecundity": [
+              0,
+              2,
+              1
+            ],
+            "survival": [
+              0.5,
+              0.8
+            ],
+            "initial": [
+              100,
+              50,
+              20
+            ],
+            "steps": 10
+          }
+        },
+        {
+          "schema": "rhmath-external-job/1",
+          "engine": "numpy",
+          "operation": "numpy_leslie_projection",
+          "parameters": {
+            "fecundity": [
+              0,
+              2,
+              1
+            ],
+            "survival": [
+              0.6,
+              0.85
+            ],
+            "initial": {
+              "$ref": {
+                "step": 1,
+                "path": [
+                  "populations",
+                  10
+                ]
+              }
+            },
+            "steps": 10
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "structure-modes",
+    "title": "结构模态与受力瞬态",
+    "scope": "相同质量、刚度矩阵用于两个独立分析；不提供工程安全认证。",
+    "project": {
+      "schema": "rhmath-scientific-project/1",
+      "jobs": [
+        {
+          "schema": "rhmath-external-job/1",
+          "operation": "scipy_modal_analysis",
+          "engine": "scipy",
+          "parameters": {
+            "mass": [
+              [
+                1,
+                0
+              ],
+              [
+                0,
+                2
+              ]
+            ],
+            "stiffness": [
+              [
+                2,
+                -1
+              ],
+              [
+                -1,
+                2
+              ]
+            ]
+          }
+        },
+        {
+          "schema": "rhmath-external-job/1",
+          "operation": "scipy_structural_transient",
+          "engine": "scipy",
+          "parameters": {
+            "mass": [
+              [
+                1,
+                0
+              ],
+              [
+                0,
+                2
+              ]
+            ],
+            "damping": [
+              [
+                0,
+                0
+              ],
+              [
+                0,
+                0
+              ]
+            ],
+            "stiffness": [
+              [
+                2,
+                -1
+              ],
+              [
+                -1,
+                2
+              ]
+            ],
+            "initialDisplacement": [
+              1,
+              0
+            ],
+            "initialVelocity": [
+              0,
+              0
+            ],
+            "force": [
+              0,
+              0
+            ],
+            "times": [
+              0,
+              0.25,
+              1
+            ]
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "biostatistical",
+    "title": "生物统计：比例与事件率估计",
+    "scope": "两组独立示例数据，二项区间与Gamma–Poisson后验不是同一模型，不能合并解释。",
+    "project": {
+      "schema": "rhmath-scientific-project/1",
+      "jobs": [
+        {
+          "schema": "rhmath-external-job/1",
+          "engine": "scipy",
+          "operation": "scipy_exact_binomial_interval",
+          "parameters": {
+            "successes": 5,
+            "trials": 10,
+            "confidence": 0.95
+          }
+        },
+        {
+          "schema": "rhmath-external-job/1",
+          "engine": "scipy",
+          "operation": "scipy_gamma_poisson",
+          "parameters": {
+            "counts": [
+              2,
+              3,
+              1
+            ],
+            "exposures": [
+              1,
+              1,
+              2
+            ],
+            "shape": 2,
+            "rate": 1,
+            "confidence": 0.95
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "astronomy-observation",
+    "title": "天文观测：星等与黑体辐射",
+    "scope": "独立示例：流量密度换星等、理想黑体辐射谱；不由光度直接推断温度。",
+    "project": {
+      "schema": "rhmath-scientific-project/1",
+      "jobs": [
+        {
+          "schema": "rhmath-external-job/1",
+          "engine": "numpy",
+          "operation": "numpy_ab_photometry",
+          "parameters": {
+            "fluxJy": [
+              3631,
+              363.1,
+              36.31
+            ]
+          }
+        },
+        {
+          "schema": "rhmath-external-job/1",
+          "engine": "numpy",
+          "operation": "numpy_planck_radiance",
+          "parameters": {
+            "wavelengthMeters": [
+              5e-7,
+              0.000001,
+              0.00001
+            ],
+            "temperatureK": 5800
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "chemical-spectrum",
+    "title": "分析化学：非负光谱解混",
+    "scope": "对已知固定基谱进行非负解混；后续基线为另一个独立示例，不能自动组合为定量校准。",
+    "project": {
+      "schema": "rhmath-scientific-project/1",
+      "jobs": [
+        {
+          "schema": "rhmath-external-job/1",
+          "engine": "scipy",
+          "operation": "scipy_nnls_unmix",
+          "parameters": {
+            "basis": [
+              [
+                1,
+                0
+              ],
+              [
+                0,
+                1
+              ],
+              [
+                1,
+                1
+              ]
+            ],
+            "observations": [
+              [
+                2,
+                3,
+                5
+              ],
+              [
+                1,
+                0,
+                1
+              ]
+            ]
+          }
+        },
+        {
+          "schema": "rhmath-external-job/1",
+          "engine": "scipy",
+          "operation": "scipy_asls_baseline",
+          "parameters": {
+            "signal": [
+              1,
+              1,
+              1,
+              1,
+              4,
+              8,
+              4,
+              1,
+              1,
+              1,
+              1
+            ],
+            "smoothness": 100,
+            "asymmetry": 0.01,
+            "iterations": 10
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "geophysics-signal",
+    "title": "地球物理：反射合成与频谱",
+    "scope": "无量纲示例反射序列均匀时间采样，使用合成数据而非实测地震数据。",
+    "project": {
+      "schema": "rhmath-scientific-project/2",
+      "jobs": [
+        {
+          "schema": "rhmath-external-job/1",
+          "engine": "numpy",
+          "operation": "numpy_seismic_convolution",
+          "parameters": {
+            "impedance": [
+              2,
+              2,
+              2,
+              2,
+              2,
+              2,
+              2,
+              2,
+              2.5,
+              2.5,
+              2.5,
+              2.5,
+              2.5,
+              2.5,
+              2.5,
+              2.5,
+              3,
+              3,
+              3,
+              3,
+              3,
+              3,
+              3,
+              3,
+              2,
+              2,
+              2,
+              2,
+              2,
+              2,
+              2,
+              2,
+              2.5,
+              2.5,
+              2.5,
+              2.5,
+              2.5,
+              2.5,
+              2.5,
+              2.5,
+              3,
+              3,
+              3,
+              3,
+              3,
+              3,
+              3,
+              3,
+              2,
+              2,
+              2,
+              2,
+              2,
+              2,
+              2,
+              2,
+              2.5,
+              2.5,
+              2.5,
+              2.5,
+              2.5,
+              2.5,
+              2.5,
+              2.5,
+              3
+            ],
+            "wavelet": [
+              0.25,
+              1,
+              0.25
+            ]
+          }
+        },
+        {
+          "schema": "rhmath-external-job/1",
+          "operation": "scipy_welch",
+          "engine": "scipy",
+          "parameters": {
+            "values": {
+              "$ref": {
+                "step": 1,
+                "path": [
+                  "trace"
+                ]
+              }
+            },
+            "sampleRate": 64,
+            "segmentLength": 32
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "microbiome-clr-pca",
+    "title": "微生物组：组成数据变换与主成分分析",
+    "scope": "行是样本，列是组成特征；伪计数CLR后进行CPU中心化PCA，展示样本探索性结构；不作差异丰度或临床推断。",
+    "project": {
+      "schema": "rhmath-scientific-project/2",
+      "jobs": [
+        {
+          "schema": "rhmath-external-job/1",
+          "engine": "numpy",
+          "operation": "numpy_compositional_clr",
+          "parameters": {
+            "counts": [
+              [
+                8,
+                2,
+                1
+              ],
+              [
+                4,
+                5,
+                1
+              ],
+              [
+                1,
+                2,
+                8
+              ],
+              [
+                3,
+                6,
+                2
+              ],
+              [
+                7,
+                1,
+                4
+              ]
+            ],
+            "pseudocount": 0.5
+          }
+        },
+        {
+          "schema": "rhmath-external-job/1",
+          "operation": "torch_device_pca",
+          "engine": "torch",
+          "parameters": {
+            "features": {
+              "$ref": {
+                "step": 1,
+                "path": [
+                  "clr"
+                ]
+              }
+            },
+            "components": 2,
+            "device": "cpu"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "control-sensitivity",
+    "title": "控制工程：Kalman 过程噪声敏感性",
+    "scope": "同一观测轨迹、相同初态和观测噪声，两种过程噪声强度；比较状态及不确定性，不自动选择最优滤波器。",
+    "project": {
+      "schema": "rhmath-scientific-project/1",
+      "jobs": [
+        {
+          "schema": "rhmath-external-job/1",
+          "engine": "numpy",
+          "operation": "numpy_kalman_1d",
+          "parameters": {
+            "observations": [
+              0,
+              0.8,
+              2.2,
+              2.9,
+              4.3,
+              5.1
+            ],
+            "initial": [
+              0,
+              1
+            ],
+            "covariance": [
+              [
+                1,
+                0
+              ],
+              [
+                0,
+                1
+              ]
+            ],
+            "dt": 1,
+            "processVariance": 0.01,
+            "measurementVariance": 0.1
+          }
+        },
+        {
+          "schema": "rhmath-external-job/1",
+          "engine": "numpy",
+          "operation": "numpy_kalman_1d",
+          "parameters": {
+            "observations": [
+              0,
+              0.8,
+              2.2,
+              2.9,
+              4.3,
+              5.1
+            ],
+            "initial": [
+              0,
+              1
+            ],
+            "covariance": [
+              [
+                1,
+                0
+              ],
+              [
+                0,
+                1
+              ]
+            ],
+            "dt": 1,
+            "processVariance": 0.2,
+            "measurementVariance": 0.1
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "epidemiology-scenarios",
+    "title": "流行病学：SIR 传播参数情景比较",
+    "scope": "同样初始人口、恢复率和时间网格，改变传播率；仅用于确定性模型情景，不能用于真实疫情预测或政策决策。",
+    "project": {
+      "schema": "rhmath-scientific-project/1",
+      "jobs": [
+        {
+          "schema": "rhmath-external-job/1",
+          "engine": "scipy",
+          "operation": "scipy_sir_model",
+          "parameters": {
+            "initial": [
+              990,
+              10,
+              0
+            ],
+            "beta": 0.3,
+            "gamma": 0.1,
+            "times": [
+              0,
+              5,
+              10,
+              20,
+              40
+            ]
+          }
+        },
+        {
+          "schema": "rhmath-external-job/1",
+          "engine": "scipy",
+          "operation": "scipy_sir_model",
+          "parameters": {
+            "initial": [
+              990,
+              10,
+              0
+            ],
+            "beta": 0.15,
+            "gamma": 0.1,
+            "times": [
+              0,
+              5,
+              10,
+              20,
+              40
+            ]
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "panel-sensitivity",
+    "title": "计量经济：双向固定效应敏感性",
+    "scope": "同一示例结果面板与两种预测变量定义；比较点估计与残差，不代表因果识别、稳健标准误或真实数据。",
+    "project": {
+      "schema": "rhmath-scientific-project/1",
+      "jobs": [
+        {
+          "schema": "rhmath-external-job/1",
+          "engine": "numpy",
+          "operation": "numpy_panel_fixed_effects",
+          "parameters": {
+            "outcomes": [
+              [
+                3,
+                5,
+                4
+              ],
+              [
+                5,
+                9,
+                6
+              ],
+              [
+                6,
+                7,
+                10
+              ]
+            ],
+            "predictor": [
+              [
+                1,
+                2,
+                1
+              ],
+              [
+                2,
+                4,
+                2
+              ],
+              [
+                3,
+                3,
+                4
+              ]
+            ]
+          }
+        },
+        {
+          "schema": "rhmath-external-job/1",
+          "engine": "numpy",
+          "operation": "numpy_panel_fixed_effects",
+          "parameters": {
+            "outcomes": [
+              [
+                3,
+                5,
+                4
+              ],
+              [
+                5,
+                9,
+                6
+              ],
+              [
+                6,
+                7,
+                10
+              ]
+            ],
+            "predictor": [
+              [
+                1,
+                2,
+                1
+              ],
+              [
+                2,
+                3,
+                2
+              ],
+              [
+                3,
+                4,
+                5
+              ]
+            ]
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "climate-extremes",
+    "title": "水文气候：极值重现水平与趋势诊断",
+    "scope": "同一十期示例年最大值。先报告探索性单调趋势，再拟合平稳Gumbel；不拒绝趋势不证明平稳性，不将估计作为工程设计值。",
+    "project": {
+      "schema": "rhmath-scientific-project/1",
+      "jobs": [
+        {
+          "schema": "rhmath-external-job/1",
+          "engine": "scipy",
+          "operation": "scipy_mann_kendall",
+          "parameters": {
+            "times": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10
+            ],
+            "values": [
+              10,
+              12,
+              11,
+              14,
+              13,
+              16,
+              18,
+              12,
+              15,
+              17
+            ]
+          }
+        },
+        {
+          "schema": "rhmath-external-job/1",
+          "engine": "scipy",
+          "operation": "scipy_gumbel_return",
+          "parameters": {
+            "maxima": [
+              10,
+              12,
+              11,
+              14,
+              13,
+              16,
+              18,
+              12,
+              15,
+              17
+            ],
+            "periods": [
+              2,
+              10,
+              100
+            ]
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "inverse-spectrum",
+    "title": "信号与影像：周期反卷积与频谱分析",
+    "scope": "示例均匀采样64 Hz、已知奇数中心核，先作周期正则化反卷积，再作Welch频谱；不假设反卷积准确或自动校准仪器。",
+    "project": {
+      "schema": "rhmath-scientific-project/2",
+      "jobs": [
+        {
+          "schema": "rhmath-external-job/1",
+          "engine": "numpy",
+          "operation": "numpy_wiener_deconvolution",
+          "parameters": {
+            "observations": [
+              0.12,
+              0.6471067811865475,
+              0.94,
+              0.8271067811865476,
+              -0.05999999999999978,
+              -0.7671067811865474,
+              -0.88,
+              -0.7671067811865475,
+              -0.06000000000000043,
+              0.8271067811865473,
+              0.94,
+              0.6471067811865482,
+              0.12000000000000036,
+              -0.767106781186548,
+              -1.0600000000000003,
+              -0.5871067811865485,
+              -0.06000000000000011,
+              0.6471067811865479,
+              1.12,
+              0.647106781186549,
+              -0.05999999999999931,
+              -0.5871067811865477,
+              -1.0599999999999996,
+              -0.7671067811865494,
+              0.11999999999999926,
+              0.6471067811865473,
+              0.9400000000000001,
+              0.8271067811865487,
+              -0.05999999999999865,
+              -0.7671067811865475,
+              -0.88,
+              -0.7671067811865483,
+              -0.06000000000000173,
+              0.8271067811865475,
+              0.9399999999999998,
+              0.6471067811865489,
+              0.12000000000000109,
+              -0.7671067811865467,
+              -1.0600000000000007,
+              -0.587106781186549,
+              -0.060000000000001365,
+              0.6471067811865432,
+              1.12,
+              0.6471067811865497,
+              -0.059999999999995966,
+              -0.5871067811865471,
+              -1.0599999999999987,
+              -0.7671067811865468,
+              0.11999999999999852,
+              0.6471067811865452,
+              0.9400000000000006,
+              0.8271067811865492,
+              -0.06000000000000202,
+              -0.7671067811865472,
+              -0.88,
+              -0.7671067811865475,
+              -0.06000000000000268,
+              0.8271067811865443,
+              0.94,
+              0.6471067811865492,
+              0.12000000000000538,
+              -0.7671067811865461,
+              -1.060000000000001,
+              -0.587106781186547
+            ],
+            "kernel": [
+              0.25,
+              0.5,
+              0.25
+            ],
+            "regularization": 0.01
+          }
+        },
+        {
+          "schema": "rhmath-external-job/1",
+          "operation": "scipy_welch",
+          "engine": "scipy",
+          "parameters": {
+            "values": {
+              "$ref": {
+                "step": 1,
+                "path": [
+                  "reconstructed"
+                ]
+              }
+            },
+            "sampleRate": 64,
+            "segmentLength": 32
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "population-genetics",
+    "title": "群体遗传：群体内平衡与群体间分化",
+    "scope": "两个群体各100个独立二倍体样本，一个双等位位点；基因型计数分别为16/48/36与36/48/16，对应等位基因频率0.4与0.6。分别检验HWE并报告描述性杂合度Fst，不作采样偏差校正。",
+    "project": {
+      "schema": "rhmath-scientific-project/1",
+      "jobs": [
+        {
+          "schema": "rhmath-external-job/1",
+          "engine": "scipy",
+          "operation": "scipy_hardy_weinberg",
+          "parameters": {
+            "genotypes": [
+              16,
+              48,
+              36
+            ]
+          }
+        },
+        {
+          "schema": "rhmath-external-job/1",
+          "engine": "scipy",
+          "operation": "scipy_hardy_weinberg",
+          "parameters": {
+            "genotypes": [
+              36,
+              48,
+              16
+            ]
+          }
+        },
+        {
+          "schema": "rhmath-external-job/1",
+          "engine": "numpy",
+          "operation": "numpy_heterozygosity_fst",
+          "parameters": {
+            "alleleFrequencies": [
+              [
+                0.4
+              ],
+              [
+                0.6
+              ]
+            ],
+            "weights": [
+              1,
+              1
+            ]
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "measurement-resampling",
+    "title": "计量学：加权校准与重采样",
+    "scope": "已知独立标准差的校准示例；插值的是拟合值，不传播校准不确定性。",
+    "project": {
+      "schema": "rhmath-scientific-project/2",
+      "jobs": [
+        {
+          "schema": "rhmath-external-job/1",
+          "engine": "numpy",
+          "operation": "numpy_weighted_line",
+          "parameters": {
+            "x": [
+              0,
+              1,
+              2,
+              3
+            ],
+            "y": [
+              1,
+              3,
+              5,
+              7
+            ],
+            "sigma": [
+              1,
+              2,
+              1,
+              2
+            ]
+          }
+        },
+        {
+          "schema": "rhmath-external-job/1",
+          "engine": "scipy",
+          "operation": "scipy_pchip_resample",
+          "parameters": {
+            "x": [
+              0,
+              1,
+              2,
+              3
+            ],
+            "y": {
+              "$ref": {
+                "step": 1,
+                "path": [
+                  "fitted"
+                ]
+              }
+            },
+            "query": [
+              0.5,
+              1.5,
+              2.5
+            ]
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "image-components",
+    "title": "图像科学：连通域与邻接敏感性",
+    "scope": "同一示例二值影像采用四邻接与八邻接；不等同临床诊断或真实物体识别。",
+    "project": {
+      "schema": "rhmath-scientific-project/1",
+      "jobs": [
+        {
+          "schema": "rhmath-external-job/1",
+          "engine": "scipy",
+          "operation": "scipy_mask_components",
+          "parameters": {
+            "mask": [
+              [
+                1,
+                0,
+                0
+              ],
+              [
+                0,
+                1,
+                0
+              ],
+              [
+                0,
+                0,
+                1
+              ]
+            ],
+            "connectivity": 4
+          }
+        },
+        {
+          "schema": "rhmath-external-job/1",
+          "engine": "scipy",
+          "operation": "scipy_mask_components",
+          "parameters": {
+            "mask": [
+              [
+                1,
+                0,
+                0
+              ],
+              [
+                0,
+                1,
+                0
+              ],
+              [
+                0,
+                0,
+                1
+              ]
+            ],
+            "connectivity": 8
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "pointcloud-distance",
+    "title": "工程：点云距离与描述性比较",
+    "scope": "示例二维点云；第二步比较两套点云查询距离，仅为独立抽样假设下的方法示例，空间相关时不适用。",
+    "project": {
+      "schema": "rhmath-scientific-project/2",
+      "jobs": [
+        {
+          "schema": "rhmath-external-job/1",
+          "engine": "scipy",
+          "operation": "scipy_point_neighbors",
+          "parameters": {
+            "points": [
+              [
+                0,
+                0
+              ],
+              [
+                3,
+                0
+              ],
+              [
+                0,
+                4
+              ]
+            ],
+            "query": [
+              [
+                1,
+                0
+              ],
+              [
+                3,
+                2
+              ],
+              [
+                0,
+                1
+              ],
+              [
+                0,
+                2
+              ]
+            ]
+          }
+        },
+        {
+          "schema": "rhmath-external-job/1",
+          "engine": "scipy",
+          "operation": "scipy_point_neighbors",
+          "parameters": {
+            "points": [
+              [
+                0,
+                0
+              ],
+              [
+                3,
+                0
+              ],
+              [
+                0,
+                4
+              ]
+            ],
+            "query": [
+              [
+                2,
+                0
+              ],
+              [
+                3,
+                3
+              ],
+              [
+                1,
+                1
+              ],
+              [
+                2,
+                2
+              ]
+            ]
+          }
+        },
+        {
+          "schema": "rhmath-external-job/1",
+          "engine": "scipy",
+          "operation": "scipy_welch_interval",
+          "parameters": {
+            "a": {
+              "$ref": {
+                "step": 1,
+                "path": [
+                  "distances"
+                ]
+              }
+            },
+            "b": {
+              "$ref": {
+                "step": 2,
+                "path": [
+                  "distances"
+                ]
+              }
+            },
+            "confidence": 0.95
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "electrochem-diffusion",
+    "title": "电化学：扩散电流与线性拟合",
+    "scope": "理想 Cottrell 扩散模型；以 t 的负二分之一次幂作自变量，仅作模型数值自检，不是实验拟合证据。",
+    "project": {
+      "schema": "rhmath-scientific-project/2",
+      "jobs": [
+        {
+          "schema": "rhmath-external-job/1",
+          "engine": "numpy",
+          "operation": "numpy_cottrell_current",
+          "parameters": {
+            "electrons": 1,
+            "areaM2": 0.0001,
+            "diffusivityM2S": 1e-9,
+            "concentrationMolM3": 1,
+            "timesS": [
+              1,
+              4,
+              9,
+              16
+            ]
+          }
+        },
+        {
+          "schema": "rhmath-external-job/1",
+          "engine": "numpy",
+          "operation": "numpy_weighted_line",
+          "parameters": {
+            "x": [
+              1,
+              0.5,
+              0.3333333333333333,
+              0.25
+            ],
+            "y": {
+              "$ref": {
+                "step": 1,
+                "path": [
+                  "currentMagnitudeA"
+                ]
+              }
+            },
+            "sigma": [
+              1e-7,
+              1e-7,
+              1e-7,
+              1e-7
+            ]
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "climate-degree-days",
+    "title": "环境科学：温度趋势与采暖制冷度日",
+    "scope": "相同示例日均温序列；趋势检验依赖独立性，度日不等同能源消耗。",
+    "project": {
+      "schema": "rhmath-scientific-project/1",
+      "jobs": [
+        {
+          "schema": "rhmath-external-job/1",
+          "engine": "scipy",
+          "operation": "scipy_mann_kendall",
+          "parameters": {
+            "times": [
+              0,
+              1,
+              2,
+              3
+            ],
+            "values": [
+              10,
+              15,
+              20,
+              25
+            ]
+          }
+        },
+        {
+          "schema": "rhmath-external-job/1",
+          "engine": "numpy",
+          "operation": "numpy_degree_days",
+          "parameters": {
+            "dailyMeanC": [
+              10,
+              15,
+              20,
+              25
+            ],
+            "baseC": 18
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "classifier-validation",
+    "title": "机器学习：概率校准与AUC区间",
+    "scope": "固定示例二分类预测；校准与判别能力不同，样本仅用于演示，不构成独立验证。",
+    "project": {
+      "schema": "rhmath-scientific-project/1",
+      "jobs": [
+        {
+          "schema": "rhmath-external-job/1",
+          "engine": "numpy",
+          "operation": "numpy_probability_calibration",
+          "parameters": {
+            "probabilities": [
+              0.1,
+              0.2,
+              0.3,
+              0.4,
+              0.5,
+              0.6,
+              0.7,
+              0.8
+            ],
+            "labels": [
+              0,
+              0,
+              0,
+              0,
+              1,
+              1,
+              1,
+              1
+            ],
+            "bins": 5
+          }
+        },
+        {
+          "schema": "rhmath-external-job/1",
+          "engine": "scipy",
+          "operation": "scipy_auc_bootstrap",
+          "parameters": {
+            "labels": [
+              0,
+              0,
+              0,
+              0,
+              1,
+              1,
+              1,
+              1
+            ],
+            "scores": [
+              0.1,
+              0.2,
+              0.3,
+              0.4,
+              0.5,
+              0.6,
+              0.7,
+              0.8
+            ],
+            "replicates": 200,
+            "seed": 2026,
+            "confidence": 0.95
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "genetic-linkage",
+    "title": "遗传学：HWE筛查与单倍型LD",
+    "scope": "示例基因型计数与另行提供的已相位单倍型计数；不从HWE结果推断相位或群体结构。",
+    "project": {
+      "schema": "rhmath-scientific-project/1",
+      "jobs": [
+        {
+          "schema": "rhmath-external-job/1",
+          "engine": "scipy",
+          "operation": "scipy_hardy_weinberg",
+          "parameters": {
+            "genotypes": [
+              25,
+              50,
+              25
+            ]
+          }
+        },
+        {
+          "schema": "rhmath-external-job/1",
+          "engine": "numpy",
+          "operation": "numpy_haplotype_ld",
+          "parameters": {
+            "counts": [
+              50,
+              0,
+              0,
+              50
+            ]
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "astronomy-extinction",
+    "title": "天文：消光校正与相对通量插值",
+    "scope": "相同波段、固定消光系数的示例观测；插值不进行误差传播或物理光变建模。",
+    "project": {
+      "schema": "rhmath-scientific-project/2",
+      "jobs": [
+        {
+          "schema": "rhmath-external-job/1",
+          "engine": "numpy",
+          "operation": "numpy_magnitude_extinction",
+          "parameters": {
+            "magnitudes": [
+              10,
+              10.5,
+              11,
+              11.5
+            ],
+            "airmass": [
+              1,
+              1.1,
+              1.2,
+              1.3
+            ],
+            "extinctionPerAirmass": 0.2,
+            "referenceMagnitude": 9.8
+          }
+        },
+        {
+          "schema": "rhmath-external-job/1",
+          "engine": "scipy",
+          "operation": "scipy_pchip_resample",
+          "parameters": {
+            "x": [
+              0,
+              1,
+              2,
+              3
+            ],
+            "y": {
+              "$ref": {
+                "step": 1,
+                "path": [
+                  "relativeFlux"
+                ]
+              }
+            },
+            "query": [
+              0.5,
+              1.5,
+              2.5
+            ]
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "morphology-chain",
+    "title": "影像科学：开运算与后续膨胀",
+    "scope": "示例二值影像，先开运算再膨胀；不等同于真实物体识别或临床诊断。",
+    "project": {
+      "schema": "rhmath-scientific-project/2",
+      "jobs": [
+        {
+          "schema": "rhmath-external-job/1",
+          "engine": "scipy",
+          "operation": "scipy_image_morphology",
+          "parameters": {
+            "mask": [
+              [
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              [
+                0,
+                0,
+                1,
+                0,
+                0
+              ],
+              [
+                0,
+                1,
+                1,
+                1,
+                0
+              ],
+              [
+                0,
+                0,
+                1,
+                0,
+                0
+              ],
+              [
+                0,
+                0,
+                0,
+                0,
+                0
+              ]
+            ],
+            "radius": 1,
+            "method": "opening"
+          }
+        },
+        {
+          "schema": "rhmath-external-job/1",
+          "engine": "scipy",
+          "operation": "scipy_image_morphology",
+          "parameters": {
+            "mask": {
+              "$ref": {
+                "step": 1,
+                "path": [
+                  "mask"
+                ]
+              }
+            },
+            "radius": 1,
+            "method": "dilation"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "spatial-profile",
+    "title": "空间科学：IDW剖面与局部数值微分",
+    "scope": "等间距示例剖面，IDW后估计空间变化率；不提供空间插值或微分的不确定性。",
+    "project": {
+      "schema": "rhmath-scientific-project/2",
+      "jobs": [
+        {
+          "schema": "rhmath-external-job/1",
+          "engine": "scipy",
+          "operation": "scipy_idw_interpolation",
+          "parameters": {
+            "points": [
+              [
+                0,
+                0
+              ],
+              [
+                2,
+                0
+              ],
+              [
+                4,
+                0
+              ],
+              [
+                6,
+                0
+              ]
+            ],
+            "values": [
+              0,
+              2,
+              4,
+              6
+            ],
+            "query": [
+              [
+                0,
+                0
+              ],
+              [
+                1,
+                0
+              ],
+              [
+                2,
+                0
+              ],
+              [
+                3,
+                0
+              ],
+              [
+                4,
+                0
+              ],
+              [
+                5,
+                0
+              ],
+              [
+                6,
+                0
+              ]
+            ],
+            "neighbors": 2,
+            "power": 2
+          }
+        },
+        {
+          "schema": "rhmath-external-job/1",
+          "engine": "scipy",
+          "operation": "scipy_savgol",
+          "parameters": {
+            "samples": {
+              "$ref": {
+                "step": 1,
+                "path": [
+                  "values"
+                ]
+              }
+            },
+            "window": 5,
+            "order": 2,
+            "derivative": 1,
+            "spacing": 1
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "enzyme-range",
+    "title": "生化：酶动力学浓度范围敏感性",
+    "scope": "由理想动力学生成的示例数据，比较两个浓度范围的拟合，不构成实验验证。",
+    "project": {
+      "schema": "rhmath-scientific-project/1",
+      "jobs": [
+        {
+          "schema": "rhmath-external-job/1",
+          "engine": "scipy",
+          "operation": "scipy_michaelis_menten",
+          "parameters": {
+            "substrate": [
+              1,
+              2,
+              3,
+              4,
+              8
+            ],
+            "velocity": [
+              2,
+              3,
+              3.6,
+              4,
+              4.8
+            ]
+          }
+        },
+        {
+          "schema": "rhmath-external-job/1",
+          "engine": "scipy",
+          "operation": "scipy_michaelis_menten",
+          "parameters": {
+            "substrate": [
+              1,
+              2,
+              3,
+              4,
+              8,
+              10
+            ],
+            "velocity": [
+              2,
+              3,
+              3.6,
+              4,
+              4.8,
+              5
+            ]
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "lqr-cost",
+    "title": "控制：LQR状态权重敏感性",
+    "scope": "离散标量系统，比较状态权重改变后的反馈增益；不含执行器约束或实际控制安全验证。",
+    "project": {
+      "schema": "rhmath-scientific-project/1",
+      "jobs": [
+        {
+          "schema": "rhmath-external-job/1",
+          "engine": "scipy",
+          "operation": "scipy_discrete_lqr",
+          "parameters": {
+            "A": [
+              [
+                1
+              ]
+            ],
+            "B": [
+              [
+                1
+              ]
+            ],
+            "Q": [
+              [
+                1
+              ]
+            ],
+            "R": [
+              [
+                1
+              ]
+            ]
+          }
+        },
+        {
+          "schema": "rhmath-external-job/1",
+          "engine": "scipy",
+          "operation": "scipy_discrete_lqr",
+          "parameters": {
+            "A": [
+              [
+                1
+              ]
+            ],
+            "B": [
+              [
+                1
+              ]
+            ],
+            "Q": [
+              [
+                4
+              ]
+            ],
+            "R": [
+              [
+                1
+              ]
+            ]
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "gc-scale",
+    "title": "基因组：GC窗口尺度敏感性",
+    "scope": "同一示例DNA使用两种窗口宽度，N不计入分母；不做基因注释或组间推断。",
+    "project": {
+      "schema": "rhmath-scientific-project/1",
+      "jobs": [
+        {
+          "schema": "rhmath-external-job/1",
+          "engine": "numpy",
+          "operation": "numpy_gc_windows",
+          "parameters": {
+            "sequence": "ACGTACGCGCGTATATNNACGT",
+            "window": 4,
+            "stride": 2
+          }
+        },
+        {
+          "schema": "rhmath-external-job/1",
+          "engine": "numpy",
+          "operation": "numpy_gc_windows",
+          "parameters": {
+            "sequence": "ACGTACGCGCGTATATNNACGT",
+            "window": 8,
+            "stride": 2
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "posterior-concentration",
+    "title": "贝叶斯与计量：后验平均份额集中度",
+    "scope": "先计算Dirichlet后验均值，再计算其HHI；后验均值的HHI不等于HHI后验期望。",
+    "project": {
+      "schema": "rhmath-scientific-project/2",
+      "jobs": [
+        {
+          "schema": "rhmath-external-job/1",
+          "engine": "scipy",
+          "operation": "scipy_dirichlet_marginals",
+          "parameters": {
+            "counts": [
+              20,
+              30,
+              50
+            ],
+            "prior": [
+              1,
+              1,
+              1
+            ],
+            "confidence": 0.95
+          }
+        },
+        {
+          "schema": "rhmath-external-job/1",
+          "engine": "numpy",
+          "operation": "numpy_hhi_concentration",
+          "parameters": {
+            "weights": {
+              "$ref": {
+                "step": 1,
+                "path": [
+                  "means"
+                ]
+              }
+            }
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "diffusion-gradient",
+    "title": "物理：扩散模态与空间梯度近似",
+    "scope": "零边界解析扩散模态，在指定时刻等距采样并估计空间梯度；边缘差异不视作精确导数。",
+    "project": {
+      "schema": "rhmath-scientific-project/2",
+      "jobs": [
+        {
+          "schema": "rhmath-external-job/1",
+          "engine": "numpy",
+          "operation": "numpy_diffusion_modes",
+          "parameters": {
+            "length": 1,
+            "diffusivity": 0.1,
+            "coefficients": [
+              2
+            ],
+            "positions": [
+              0,
+              0.16666666666666666,
+              0.3333333333333333,
+              0.5,
+              0.6666666666666666,
+              0.8333333333333334,
+              1
+            ],
+            "times": [
+              0,
+              1
+            ]
+          }
+        },
+        {
+          "schema": "rhmath-external-job/1",
+          "engine": "scipy",
+          "operation": "scipy_savgol",
+          "parameters": {
+            "samples": {
+              "$ref": {
+                "step": 1,
+                "path": [
+                  "values",
+                  1
+                ]
+              }
+            },
+            "window": 5,
+            "order": 2,
+            "derivative": 1,
+            "spacing": 0.16666666666666666
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "measurement-agreement",
+    "title": "医学与计量：双方法一致性与回归",
+    "scope": "配对示例：Bland–Altman一致性与Deming测量误差回归互补；不设临床合格线。",
+    "project": {
+      "schema": "rhmath-scientific-project/1",
+      "jobs": [
+        {
+          "schema": "rhmath-external-job/1",
+          "engine": "numpy",
+          "operation": "numpy_bland_altman",
+          "parameters": {
+            "a": [
+              2,
+              4,
+              7,
+              8,
+              11
+            ],
+            "b": [
+              1,
+              4,
+              6,
+              9,
+              10
+            ]
+          }
+        },
+        {
+          "schema": "rhmath-external-job/1",
+          "engine": "numpy",
+          "operation": "numpy_deming_regression",
+          "parameters": {
+            "x": [
+              1,
+              4,
+              6,
+              9,
+              10
+            ],
+            "y": [
+              2,
+              4,
+              7,
+              8,
+              11
+            ],
+            "varianceRatio": 1
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "multiple-testing-evidence",
+    "title": "实验统计：多重检验与精确列联分析",
+    "scope": "BH用于给定独立或正相关假设检验p值；Fisher是单独的列联表分析，不冒充同一批检验。",
+    "project": {
+      "schema": "rhmath-scientific-project/1",
+      "jobs": [
+        {
+          "schema": "rhmath-external-job/1",
+          "engine": "numpy",
+          "operation": "numpy_fdr_bh",
+          "parameters": {
+            "pValues": [
+              0.01,
+              0.04,
+              0.03,
+              0.2
+            ],
+            "alpha": 0.05
+          }
+        },
+        {
+          "schema": "rhmath-external-job/1",
+          "engine": "scipy",
+          "operation": "scipy_fisher_exact_2x2",
+          "parameters": {
+            "table": [
+              [
+                1,
+                9
+              ],
+              [
+                11,
+                3
+              ]
+            ]
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "ecosystem-concentration",
+    "title": "生态与经济：多样性与集中度",
+    "scope": "同一示例类别数量计算多样性和HHI，解释尺度不同。",
+    "project": {
+      "schema": "rhmath-scientific-project/1",
+      "jobs": [
+        {
+          "schema": "rhmath-external-job/1",
+          "engine": "numpy",
+          "operation": "numpy_shannon_diversity",
+          "parameters": {
+            "abundance": [
+              20,
+              30,
+              50
+            ]
+          }
+        },
+        {
+          "schema": "rhmath-external-job/1",
+          "engine": "numpy",
+          "operation": "numpy_hhi_concentration",
+          "parameters": {
+            "weights": [
+              20,
+              30,
+              50
+            ]
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "inequality-concentration",
+    "title": "社会科学：不平等与份额集中",
+    "scope": "同一非负样本计算Gini与HHI；二者定义不同，不做政策推断。",
+    "project": {
+      "schema": "rhmath-scientific-project/1",
+      "jobs": [
+        {
+          "schema": "rhmath-external-job/1",
+          "engine": "numpy",
+          "operation": "numpy_gini",
+          "parameters": {
+            "values": [
+              10,
+              20,
+              30,
+              40
+            ]
+          }
+        },
+        {
+          "schema": "rhmath-external-job/1",
+          "engine": "numpy",
+          "operation": "numpy_hhi_concentration",
+          "parameters": {
+            "weights": [
+              10,
+              20,
+              30,
+              40
+            ]
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "multiclass-evaluation",
+    "title": "机器学习：分类性能与支持度集中",
+    "scope": "示例标签计算多分类性能，将真实类别样本数传递至集中度；不代表独立验证。",
+    "project": {
+      "schema": "rhmath-scientific-project/2",
+      "jobs": [
+        {
+          "schema": "rhmath-external-job/1",
+          "engine": "numpy",
+          "operation": "numpy_multiclass_metrics",
+          "parameters": {
+            "actual": [
+              0,
+              1,
+              2,
+              2
+            ],
+            "predicted": [
+              0,
+              2,
+              2,
+              2
+            ],
+            "classes": 3
+          }
+        },
+        {
+          "schema": "rhmath-external-job/1",
+          "engine": "numpy",
+          "operation": "numpy_hhi_concentration",
+          "parameters": {
+            "weights": {
+              "$ref": {
+                "step": 1,
+                "path": [
+                  "support"
+                ]
+              }
+            }
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "film-spectrum-shape",
+    "title": "材料光学：薄膜光谱与局部导数",
+    "scope": "等距波长示例，先计算反射谱再估计光谱导数，不含仪器响应。",
+    "project": {
+      "schema": "rhmath-scientific-project/2",
+      "jobs": [
+        {
+          "schema": "rhmath-external-job/1",
+          "engine": "numpy",
+          "operation": "numpy_thin_film_reflectance",
+          "parameters": {
+            "incidentIndex": 1,
+            "filmIndex": 1.38,
+            "substrateIndex": 1.5,
+            "thickness": 100,
+            "wavelengths": [
+              400,
+              450,
+              500,
+              550,
+              600,
+              650,
+              700
+            ]
+          }
+        },
+        {
+          "schema": "rhmath-external-job/1",
+          "engine": "scipy",
+          "operation": "scipy_savgol",
+          "parameters": {
+            "samples": {
+              "$ref": {
+                "step": 1,
+                "path": [
+                  "reflectance"
+                ]
+              }
+            },
+            "window": 5,
+            "order": 2,
+            "derivative": 1,
+            "spacing": 50
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "signal-lag-sensitivity",
+    "title": "信号：原始与平滑后互相关",
+    "scope": "两路等长示例；先对第一路平滑，再与第二路互相关；比较原始与平滑结果，不能作为因果推断。",
+    "project": {
+      "schema": "rhmath-scientific-project/2",
+      "jobs": [
+        {
+          "schema": "rhmath-external-job/1",
+          "engine": "scipy",
+          "operation": "scipy_signal_cross_correlation",
+          "parameters": {
+            "a": [
+              0,
+              1,
+              3,
+              1,
+              0,
+              0,
+              0
+            ],
+            "b": [
+              0,
+              0,
+              1,
+              3,
+              1,
+              0,
+              0
+            ],
+            "maxLag": 3
+          }
+        },
+        {
+          "schema": "rhmath-external-job/1",
+          "engine": "scipy",
+          "operation": "scipy_savgol",
+          "parameters": {
+            "samples": [
+              0,
+              1,
+              3,
+              1,
+              0,
+              0,
+              0
+            ],
+            "window": 5,
+            "order": 2,
+            "derivative": 0,
+            "spacing": 1
+          }
+        },
+        {
+          "schema": "rhmath-external-job/1",
+          "engine": "scipy",
+          "operation": "scipy_signal_cross_correlation",
+          "parameters": {
+            "a": {
+              "$ref": {
+                "step": 2,
+                "path": [
+                  "values"
+                ]
+              }
+            },
+            "b": [
+              0,
+              0,
+              1,
+              3,
+              1,
+              0,
+              0
+            ],
+            "maxLag": 3
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "stress-load-comparison",
+    "title": "工程：两组平面应力工况",
+    "scope": "两组示例应力分别计算主应力和von Mises；仅作数值比较，不是结构安全认证。",
+    "project": {
+      "schema": "rhmath-scientific-project/1",
+      "jobs": [
+        {
+          "schema": "rhmath-external-job/1",
+          "engine": "numpy",
+          "operation": "numpy_plane_stress",
+          "parameters": {
+            "sigmaX": 3,
+            "sigmaY": -3,
+            "tauXY": 4
+          }
+        },
+        {
+          "schema": "rhmath-external-job/1",
+          "engine": "numpy",
+          "operation": "numpy_plane_stress",
+          "parameters": {
+            "sigmaX": 6,
+            "sigmaY": -6,
+            "tauXY": 8
+          }
+        }
+      ]
+    }
+  }
+]

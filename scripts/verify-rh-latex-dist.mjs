@@ -4,18 +4,30 @@ import {join,resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
 export const MAX_ASSET=25*1024*1024;
 const release='tl2026-0cc2592f50103429';
-const required=['latex.html','static/latex/workbench.js','static/latex/session.js','static/latex/worker.js','static/latex/busytex.js','static/latex/xzwasm.js','static/latex/runtime-status.json','static/latex/katex/katex.min.css','static/latex/katex/LICENSE','static/pdf/pdf.mjs','static/pdf/pdf.worker.mjs','static/pdf/LICENSE'];
+const required=['latex.html','research-compute.html','research-hub.html','research-measurement.html','research-measurement-core.js','research-measurement.js','research-review.html','research-review-core.js','research-review.js','research-review-bibliography.js','static/latex/workbench.js','static/latex/math-console.js','static/latex/math-worker.js','static/latex/research-console.js','static/latex/research-worker.js','static/latex/session.js','static/latex/worker.js','static/latex/busytex.js','static/latex/xzwasm.js','static/latex/runtime-status.json','static/latex/katex/katex.min.css','static/latex/katex/LICENSE','static/pdf/pdf.mjs','static/pdf/pdf.worker.mjs','static/pdf/LICENSE'];
 const dirs=['static/latex/katex/fonts','static/pdf/cmaps','static/pdf/iccs','static/pdf/standard_fonts','static/pdf/wasm'];
 export async function verifyLatexDist(root){
- const assets=new Map();
+ const assets=new Map(),checkedDirectories=new Set();
+ // lstat on a leaf follows intermediate symlinks; validate every directory below root.
+ async function directory(path){
+  if(checkedDirectories.has(path))return;
+  const stat=await lstat(join(root,path));if(!stat.isDirectory())throw Error('Expected asset directory: '+(path||'.'));
+  checkedDirectories.add(path);
+ }
+ await directory('');
+ for(const path of ['static','static/latex','static/latex/katex','static/pdf'])await directory(path);
  async function file(path){const stat=await lstat(join(root,path));if(!stat.isFile()||stat.size<1||stat.size>MAX_ASSET)throw Error('Invalid or oversized LaTeX asset: '+path);assets.set(path,stat.size)}
- async function walk(path){const stat=await lstat(join(root,path));if(!stat.isDirectory())throw Error('Expected asset directory: '+path);const names=await readdir(join(root,path));if(!names.length)throw Error('Empty asset directory: '+path);for(const name of names){const child=path+'/'+name;const entry=await lstat(join(root,child));if(entry.isDirectory())await walk(child);else await file(child)}}
+ async function walk(path){await directory(path);const names=await readdir(join(root,path));if(!names.length)throw Error('Empty asset directory: '+path);for(const name of names){const child=path+'/'+name;const entry=await lstat(join(root,child));if(entry.isDirectory())await walk(child);else await file(child)}}
  for(const path of required)await file(path);
  for(const path of dirs)await walk(path);
  const manifest=JSON.parse(await readFile(join(root,'static/latex/runtime-status.json'),'utf8'));
  if(manifest.schema!==1||manifest.release!==release||manifest.upstreamManifestSha256!=='ad16c58e79097e14a148a913adadca9797f6228b7468426ad18b032193f79198')throw Error('Unexpected TeX runtime manifest');
  for(const name of ['worker.js','busytex.js','xzwasm.js']){const path='static/latex/'+name,meta=manifest.assets?.[name],data=await readFile(join(root,path));if(meta?.bytes!==data.length||meta.sha256!==createHash('sha256').update(data).digest('hex'))throw Error('Runtime asset integrity mismatch: '+path)}
- const html=await readFile(join(root,'latex.html'),'utf8');if(!html.includes('/static/latex/workbench.js'))throw Error('LaTeX page missing workbench entry');if(!html.includes('/static/latex/katex/katex.min.css'))throw Error('LaTeX page missing KaTeX CSS');
+ const html=await readFile(join(root,'latex.html'),'utf8');if(!html.includes('/static/latex/workbench.js'))throw Error('LaTeX page missing workbench entry');if(!html.includes('/static/latex/katex/katex.min.css'))throw Error('LaTeX page missing KaTeX CSS');if(!html.includes('/static/latex/math-console.js'))throw Error('LaTeX page missing math console entry');if(!html.includes('/static/latex/research-console.js'))throw Error('LaTeX page missing research console entry');
+ const review=await readFile(join(root,'research-review.html'),'utf8');if(!html.includes('/research-review.html')||!['research-review-core.js','research-review.js','research-review-bibliography.js'].every(name=>review.includes('src="/'+name+'"')))throw Error('Missing research review entry');
+ const hub=await readFile(join(root,'research-hub.html'),'utf8');if(!html.includes('/research-hub.html')||!hub.includes('/research-compute.html#rhResearchConsole')||!hub.includes('/research-review.html')||!hub.includes('/research-measurement.html'))throw Error('Missing research hub entry');
+ const compute=await readFile(join(root,'research-compute.html'),'utf8');if(!compute.includes('id="rhResearchConsole"')||!compute.includes('src="/static/latex/research-console.js"')||compute.includes('src="/static/latex/workbench.js"'))throw Error('Invalid independent research compute entry');
+ const measurement=await readFile(join(root,'research-measurement.html'),'utf8');if(!html.includes('/research-measurement.html')||!['research-measurement-core.js','research-measurement.js'].every(name=>measurement.includes('src="/'+name+'"')))throw Error('Missing research measurement entry');
  return {files:assets.size,bytes:[...assets.values()].reduce((a,b)=>a+b,0)};
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(resolve(process.argv[1])).href){const result=await verifyLatexDist(resolve(process.argv[2]||'dist-rh'));console.log('LaTeX static asset verification passed:',JSON.stringify(result))}

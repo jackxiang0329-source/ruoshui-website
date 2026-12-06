@@ -1,3 +1,5 @@
+import {summarizeVisualEvidence} from './latex-ai-visual-coverage.js';
+import {toolReviewReasons} from './latex-ai-tool-review.js';
 // Delivery metadata is an allowlist, not a dump of runtime settings or model requests.
 export function summarizeToolReport(report){
  const counts={exact:0,symbolic:0,scientific:0,failed:0,unresolved:0};
@@ -22,24 +24,27 @@ export function verifiedCompileDelivery(outcome,{file,identity,generation,previo
 function validAudit(audit){
  return !!audit&&Number.isSafeInteger(audit.totalPages)&&audit.totalPages>0&&Number.isSafeInteger(audit.checkedPages)&&audit.checkedPages>0&&audit.checkedPages<=audit.totalPages;
 }
+function compileReviewStatus(evidence){
+ if(evidence==null)return 'not-verified';
+ return evidence.requiresReview===false&&Array.isArray(evidence.warnings)&&evidence.warnings.length===0?'checked':'review';
+}
+function structuralReviewStatus(audit){
+ if(!validAudit(audit))return 'not-completed';
+ return audit.needsReview===false&&audit.checkedPages===audit.totalPages?'checked':'review';
+}
 export function deliveryReviewReasons(record,visualRequested=false){
  const reasons=[];
  const evidence=record?.compileEvidence,audit=record?.audit,tools=record?.trace?.tools;
- if(!evidence||evidence.requiresReview!==false||!Array.isArray(evidence.warnings)||evidence.warnings.length)reasons.push('compile-review');
+ if(compileReviewStatus(evidence)!=='checked')reasons.push('compile-review');
  if(record?.preflight?.requiresReview||record?.preflight?.truncated)reasons.push('preflight-review');
  if(Array.isArray(record?.trace?.ocr)&&record.trace.ocr.length)reasons.push('ocr-transcription-review');
  if(record?.companionRequested)reasons.push(record.companion?'companion-conversion-review':'companion-not-produced');
  if(record?.trace?.jointOffice)reasons.push('cross-format-consistency-not-verified');
- if(tools?.planning==='invalid')reasons.push('tool-planning-invalid');
- if(tools?.failed>0)reasons.push('tool-failed');
- if(tools?.unresolved>0)reasons.push('tool-unresolved');
- if(!validAudit(audit))reasons.push('structural-incomplete');
- else if(audit.needsReview!==false||audit.checkedPages!==audit.totalPages)reasons.push('structural-review');
- if(visualRequested||record?.visual){
-  const visual=record?.visual,rows=visual?.rows;
-  if(!validAudit(audit)||visual?.totalPages!==audit.totalPages||!Array.isArray(rows)||!rows.length||rows.some(r=>!Number.isSafeInteger(r?.page)||r.page<1||r.page>audit.totalPages)||new Set(rows.map(r=>r.page)).size!==rows.length)reasons.push('visual-incomplete');
-  else if(rows.some(r=>r.status!=='ok'))reasons.push('visual-review');
- }
+ reasons.push(...toolReviewReasons(tools));
+ const structuralStatus=structuralReviewStatus(audit);
+ if(structuralStatus==='not-completed')reasons.push('structural-incomplete');
+ else if(structuralStatus==='review')reasons.push('structural-review');
+ reasons.push(...summarizeVisualEvidence(audit,record?.visual,visualRequested).reasons);
  return reasons;
 }
 export function deliveryNeedsReview(record,visualRequested=false){
@@ -54,17 +59,18 @@ export function createDeliveryManifest({main,engine,pdf,files,trace={},preflight
   return {path:v.path,bytes:v.bytes,sha256:v.sha256};
  };
  if(typeof main!=='string'||!['xelatex','pdflatex','lualatex'].includes(engine)||!Array.isArray(files)||!files.some(f=>f.path===main))throw Error('编译快照无效。');
- const checked=validAudit(audit);
- const visualRows=visual?.rows||[];
+ if(pdf?.path!=='document.pdf'||!Number.isSafeInteger(pdf.bytes)||pdf.bytes<1)throw Error('PDF 交付文件身份无效。');
+ const structuralStatus=structuralReviewStatus(audit);
+ const visualEvidence=summarizeVisualEvidence(audit,visual,visualRequested);
  const formats={docx:'docx',odt:'odt',epub:'epub',html:'html',markdown:'md'};
  if(companionRequested!==null&&!Object.hasOwn(formats,companionRequested))throw Error('配套转换格式无效。');
  if(companion&&(!companionRequested||companion.path!=='document.'+formats[companionRequested]||companion.bytes<1||companion.bytes>8*1024*1024))throw Error('配套文档摘要与请求不一致。');
- return {schema:'rhmath-delivery-v1',main,engine,pdf:entry(pdf),files:files.map(entry),compile:{status:'pdf-produced',repairRounds:integer(repairRounds),logIncluded:!!logIncluded,logReview:compileEvidence?(compileEvidence.requiresReview?'review':'checked'):'not-verified',warningCount:integer(compileEvidence?.warnings?.length)},
+ return {schema:'rhmath-delivery-v1',main,engine,pdf:entry(pdf),files:files.map(entry),compile:{status:'pdf-produced',repairRounds:integer(repairRounds),logIncluded:!!logIncluded,logReview:compileReviewStatus(compileEvidence),warningCount:Array.isArray(compileEvidence?.warnings)?compileEvidence.warnings.length:0},
   materials:{attachmentCount:integer(trace.attachmentCount),visionImages:integer(trace.visionImages),csvAnalyzed:integer(trace.csvAnalyzed),ocr:{mineru:Array.isArray(trace.ocr)?trace.ocr.filter(r=>r?.engine==='MinerU').length:0,paddleocr:Array.isArray(trace.ocr)?trace.ocr.filter(r=>r?.engine==='PaddleOCR').length:0,requiresReview:Array.isArray(trace.ocr)&&trace.ocr.length>0}},
   tools:{exact:integer(trace.tools?.exact),symbolic:integer(trace.tools?.symbolic),scientific:integer(trace.tools?.scientific),professional:integer(trace.tools?.professional),numericConsistency:{consistent:integer(trace.tools?.numericConsistent),inconsistent:integer(trace.tools?.numericInconsistent),notChecked:integer(trace.tools?.numericNotChecked)},failed:integer(trace.tools?.failed),unresolved:integer(trace.tools?.unresolved),planning:['completed','empty','invalid','not requested'].includes(trace.tools?.planning)?trace.tools.planning:'not-recorded',attempts:Math.min(2,integer(trace.tools?.attempts)),recovery:['not-needed','request-failed','invalid','executed','no-new-task'].includes(trace.tools?.recovery)?trace.tools.recovery:'not-recorded'},
   preflight:preflight?{scannedFiles:integer(preflight.scannedFiles),findings:integer(preflight.findings?.length),requiresReview:!!preflight.requiresReview,truncated:!!preflight.truncated}:null,
-  structuralAudit:checked?{status:audit.needsReview||audit.checkedPages<audit.totalPages?'review':'checked',totalPages:audit.totalPages,checkedPages:audit.checkedPages,findings:integer(audit.findings?.length)}:{status:'not-completed'},
-  visualAudit:visualRows.length?{status:'sampled',totalPages:integer(visual.totalPages),pages:visualRows.map(r=>({page:integer(r.page),status:['ok','review','uncertain'].includes(r.status)?r.status:'uncertain'}))}:{status:'not-completed'},
+  structuralAudit:structuralStatus!=='not-completed'?{status:structuralStatus,totalPages:audit.totalPages,checkedPages:audit.checkedPages,findings:integer(audit.findings?.length)}:{status:'not-completed'},
+  visualAudit:visualEvidence.manifest,
   layoutTrial:['candidate-produced','not-improved','not-completed'].includes(layoutTrial?.status)?{rule:'paragraph-emergency-stretch',status:layoutTrial.status,applied:false,requiresReview:true}:null,
   companion:companionRequested?{target:companionRequested,status:companion?'produced-review':'not-produced',artifact:companion?entry(companion):null}:null,
   jointOffice:trace.jointOffice?{artifacts:trace.jointOffice.manifest.artifacts.map(f=>({target:f.target,...entry(f)})),sameModelResponse:true,crossFormatConsistency:'not-verified',requiresReview:true}:null,
@@ -97,9 +103,12 @@ export function createLayoutCandidateManifest({rule,engine,baselinePdf,baselineS
 }
 export async function digestDeliveryFile(path,bytes,digest=async b=>new Uint8Array(await crypto.subtle.digest('SHA-256',b))){
  if(!(bytes instanceof Uint8Array))throw Error('交付文件字节无效。');
- const hash=await digest(bytes);
+ // Copy even Node Buffers (whose slice() aliases memory); reject changes during hashing.
+ const snapshot=new Uint8Array(bytes);
+ const hash=await digest(snapshot);
+ if(bytes.byteLength!==snapshot.byteLength||snapshot.some((value,i)=>bytes[i]!==value))throw Error('交付文件字节已变化。');
  if(!(hash instanceof Uint8Array)||hash.length!==32)throw Error('SHA-256 摘要无效。');
- return {path,bytes:bytes.byteLength,sha256:Array.from(hash,b=>b.toString(16).padStart(2,'0')).join('')};
+ return {path,bytes:snapshot.byteLength,sha256:Array.from(hash,b=>b.toString(16).padStart(2,'0')).join('')};
 }
 
 
@@ -110,16 +119,15 @@ export async function createOfficeDeliveryManifest(files,trace={},options={}){
  for(const file of files){
   guard();
   const t=file?.target,e=file?.evidence;
-  if(!['docx','xlsx','pptx'].includes(t)||seen.has(t)||file.local!==true||file.name!=='document.'+t||!(file.bytes instanceof Uint8Array)||file.bytes.length<4||file.bytes.length>8*1024*1024||e?.scope!=='generated-parts-relationships'||e.roundTrip!==true||!Number.isSafeInteger(e.parts)||e.parts<3||e.parts>500||!Number.isSafeInteger(e.relationships)||e.relationships<1||e.relationships>3000)throw Error('Office 交付证据不完整。');
+  if(!['docx','xlsx','pptx'].includes(t)||seen.has(t)||file.local!==true||file.name!=='document.'+t||!(file.bytes instanceof Uint8Array)||file.bytes.length<4||file.bytes.length>8*1024*1024||file.bytes[0]!==80||file.bytes[1]!==75||file.bytes[2]!==3||file.bytes[3]!==4||e?.scope!=='generated-parts-relationships'||e.roundTrip!==true||!Number.isSafeInteger(e.parts)||e.parts<3||e.parts>500||!Number.isSafeInteger(e.relationships)||e.relationships<1||e.relationships>3000)throw Error('Office 交付证据不完整。');
   seen.add(t);
   artifacts.push({target:t,...await digestDeliveryFile(file.name,file.bytes,options.digest),package:{parts:e.parts,relationships:e.relationships,roundTrip:true,scope:e.scope}});
  }
  guard();
  const count=n=>Number.isSafeInteger(n)&&n>=0&&n<=10000?n:0,tools=trace.tools||{},ocr=count(Array.isArray(trace.ocr)?trace.ocr.length:0);
  const reasons=['office-render-not-verified','office-content-not-verified'];
+ if(seen.has('xlsx'))reasons.push('office-recalculation-not-verified');
  if(ocr)reasons.push('ocr-transcription-review');
- if(tools.planning==='invalid')reasons.push('tool-planning-invalid');
- if(count(tools.failed))reasons.push('tool-failed');
- if(count(tools.unresolved))reasons.push('tool-unresolved');
- return {schema:'rhmath-office-delivery-v1',generation:'browser',artifacts,materials:{attachments:count(trace.attachmentCount),ocr},tools:{failed:count(tools.failed),unresolved:count(tools.unresolved),numericConsistent:count(tools.numericConsistent),numericInconsistent:count(tools.numericInconsistent),numericNotChecked:count(tools.numericNotChecked)},verification:{package:'generated-relationships-and-byte-roundtrip',visual:'not-verified',officeClient:'not-verified',mathematics:'not-verified'},review:{required:true,reasons}};
+ reasons.push(...toolReviewReasons(tools));
+ return {schema:'rhmath-office-delivery-v1',generation:'browser',artifacts,materials:{attachments:count(trace.attachmentCount),ocr},tools:{failed:count(tools.failed),unresolved:count(tools.unresolved),numericConsistent:count(tools.numericConsistent),numericInconsistent:count(tools.numericInconsistent),numericNotChecked:count(tools.numericNotChecked)},verification:{package:'generated-relationships-and-byte-roundtrip',visual:'not-verified',officeClient:'not-verified',spreadsheetRecalculation:seen.has('xlsx')?'not-verified':'not-applicable',mathematics:'not-verified'},review:{required:true,reasons}};
 }

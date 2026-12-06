@@ -1,3 +1,5 @@
+import {mountOfficeDownloadControls} from './latex-ai-office-download.js';
+import {toolReviewReasons} from './latex-ai-tool-review.js';
 import {aiEndpoint,aiMessages,parseAiProject,requestAiProject,requestAiChatStream,aiRepairable,aiRepairPrompt,aiPublicationRequest,aiTaskPrompt,resolveAiMode,attachmentVisionPolicy,AI_INPUT_LIMIT,AI_MAX_IMAGES,AI_IMAGE_LIMIT} from './latex-ai-project.js';
 import {readAiAttachment,aiAttachmentKind} from './latex-ai-attachments.js';
 import {preflightAiProject} from './latex-ai-preflight.js';
@@ -2240,10 +2242,10 @@ $('aiDeliveryBundle').onclick=async()=>{
   for(const [path,file] of identity.files){entries.push([path,new Uint8Array(await file.arrayBuffer())]);if(!current())throw Error('交付快照已经变化。')}
   const pdf=new Uint8Array(await record.file.arrayBuffer()),log=includeLog?enc.encode(record.log):null;
   const project=pack(entries);
-  const joint=record.trace?.jointOffice?await jointOfficeBundle(record.trace.jointOffice,{repairRounds:record.repairRounds,assertCurrent:()=>{if(!current())throw Error('交付快照已经变化。')}}):null;
+  const joint=record.trace?.jointOffice?await jointOfficeBundle(record.trace.jointOffice,{pdfStatus:'produced',pdf,repairRounds:record.repairRounds,assertCurrent:()=>{if(!current())throw Error('交付快照已经变化。')}}):null;
   if(pdf.length+project.length+(log?.length||0)+(record.companion?.bytes.length||0)+(joint?.size||0)>64*1024*1024)throw Error('完整交付包超过64 MiB，请分项下载。');
   const hashes=[];for(const [path,bytes] of entries){hashes.push(await digestDeliveryFile(path,bytes));if(!current())throw Error('交付快照已经变化。')}
-  const manifest=createDeliveryManifest({main:identity.name,engine:identity.engine,pdf:await digestDeliveryFile('document.pdf',pdf),files:hashes,trace:record.trace,preflight:record.preflight,audit:record.audit,visual:record.visual,visualRequested:record.visualRequested,compileEvidence:record.compileEvidence,layoutTrial:record.layoutTrial,companionRequested:record.companionRequested,companion:record.companion?await digestDeliveryFile(record.companion.name,record.companion.bytes):null,repairRounds:record.repairRounds,logIncluded:includeLog});
+  const manifest=createDeliveryManifest({main:identity.name,engine:identity.engine,pdf:joint?.pdfArtifact??await digestDeliveryFile('document.pdf',pdf),files:hashes,trace:record.trace,preflight:record.preflight,audit:record.audit,visual:record.visual,visualRequested:record.visualRequested,compileEvidence:record.compileEvidence,layoutTrial:record.layoutTrial,companionRequested:record.companionRequested,companion:record.companion?await digestDeliveryFile(record.companion.name,record.companion.bytes):null,repairRounds:record.repairRounds,logIncluded:includeLog});
   if(!current())throw Error('交付快照已经变化。');
   const bundle={'document.pdf':pdf,'project.zip':project,'delivery.json':enc.encode(JSON.stringify(manifest,null,2))};
   if(log)bundle['compile.log']=log;
@@ -2843,11 +2845,9 @@ $('aiGenerate').onclick=async()=>{
    const guard=()=>{if(generation!==editGeneration||child!==editing||active||ioBusy||pendingZip||$('aiOfficeTarget').value!==officeSetting||$('aiMode').value!==selection||$('aiEndpoint').value!==endpoint||$('aiModel').value!==model||$('aiKey').value!==key||$('aiProtocol').value!==protocol)throw Error('Office 生成期间工程或配置已变化。')};
    const outputs=await generateOfficeArtifacts(reply,office,{origin:privateOrigin,token:casToken,signal:abort.signal,assertCurrent:guard,local:true,onProgress:message=>aiNotice(message)});
    let manifest=await createOfficeDeliveryManifest(outputs,deliveryTrace,{signal:abort.signal,assertCurrent:guard});
-   const manifestBytes=()=>new TextEncoder().encode(JSON.stringify(manifest,null,2)+'\n');
    abort.signal.throwIfAborted();guard();clearOfficeDelivery();
-   const root=$('aiOfficeDownloads');for(const file of outputs){const button=document.createElement('button');button.type='button';button.textContent='下载 '+file.target.toUpperCase();button.onclick=()=>download(file.bytes,file.name,file.type);root.append(button)}
-   const reportButton=document.createElement('button');reportButton.type='button';reportButton.textContent='下载交付质检清单';reportButton.onclick=()=>download(manifestBytes(),'office-delivery.json','application/json');root.append(reportButton);
-   const bundleButton=document.createElement('button');bundleButton.type='button';bundleButton.textContent='下载 Office 成果及质检清单 ZIP';bundleButton.onclick=()=>download(zipSync(Object.fromEntries([...outputs.map(f=>[f.name,f.bytes]),['office-delivery.json',manifestBytes()]]),{level:0}),'rhmath-office.zip','application/zip');root.append(bundleButton);
+   const root=$('aiOfficeDownloads');
+   mountOfficeDownloadControls(root,outputs,{getManifest:()=>manifest,download,zip:entries=>zipSync(entries,{level:0})});
    const auditLabel=document.createElement('label');auditLabel.textContent='导入独立视觉报告（可选）';
    const auditInput=document.createElement('input');auditInput.type='file';auditInput.accept='.json,application/json';auditLabel.append(auditInput);
    const auditStatus=document.createElement('p');auditStatus.className='muted';auditStatus.setAttribute('role','status');auditStatus.textContent='报告须由独立质检工具生成；本机只核对原件指纹与指标，不上传文件、不认证报告来源。';
@@ -2877,7 +2877,7 @@ $('aiGenerate').onclick=async()=>{
    taskStep('deliver','已完成原生文件生成与重新读取；跳过 TeX 编译。');taskEnd('review','原生 Office 文件已生成；内容及视觉需复核。');aiNotice('Office 成果已生成，可直接下载，无需 PDF 编译。');return;
   }
   if(mode==='chat'){
-   aiPreviousMode='chat';aiReplyRaw=reply;renderAiReply($('aiReply'),reply);$('aiReplyArea').hidden=false;aiHistory=[...aiHistory,{role:'user',content:prompt},{role:'assistant',content:reply}].slice(-6);$('aiTranscript').hidden=false;$('aiTranscript').textContent=aiHistory.map(m=>(m.role==='user'?'你：':'RHMath：')+m.content).join('\n\n');const toolSummary=deliveryTrace.tools,toolReview=ocrReports.length>0||toolSummary?.planning==='invalid'||toolSummary?.failed>0||toolSummary?.unresolved>0;taskEnd(toolReview?'review':'done',toolReview?'对话已生成；资料识别或独立计算存在待核对项。':'对话已完成；未修改工程。');aiNotice(toolReview?'对话已生成，但资料转录或计算存在待复核项；请勿将未完成的计算或转录视为已验证。':'对话已完成，未修改工程；可将回复转为出版需求。');return;
+   aiPreviousMode='chat';aiReplyRaw=reply;renderAiReply($('aiReply'),reply);$('aiReplyArea').hidden=false;aiHistory=[...aiHistory,{role:'user',content:prompt},{role:'assistant',content:reply}].slice(-6);$('aiTranscript').hidden=false;$('aiTranscript').textContent=aiHistory.map(m=>(m.role==='user'?'你：':'RHMath：')+m.content).join('\n\n');const toolSummary=deliveryTrace.tools,toolReview=ocrReports.length>0||toolReviewReasons(toolSummary).length>0;taskEnd(toolReview?'review':'done',toolReview?'对话已生成；资料识别或独立计算存在待核对项。':'对话已完成；未修改工程。');aiNotice(toolReview?'对话已生成，但资料转录或计算存在待复核项；请勿将未完成的计算或转录视为已验证。':'对话已完成，未修改工程；可将回复转为出版需求。');return;
   }
   taskStep('preflight','检查工程结构与引用');
   const candidate=jointCandidate??stagedCandidate??parseAiProject(reply,{existing,main});

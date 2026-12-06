@@ -1,3 +1,4 @@
+import {officeNumericAggregate} from './latex-ai-office-statistics.js';
 // Native Excel pivot tables: one row field and one numeric measure, with local cache.
 // Multi-factor grouping is handled separately by researchRows. No external sources.
 const S='http://schemas.openxmlformats.org/spreadsheetml/2006/main',R='http://schemas.openxmlformats.org/officeDocument/2006/relationships',P='http://schemas.openxmlformats.org/package/2006/relationships';
@@ -26,7 +27,7 @@ export function planNativePivots(original,expanded,pivots){
   if(kinds.some(k=>!k)||kinds[ri]!=='s'||kinds[vi]!=='n')throw Error('原生透视表需要完整原始数据、文本行字段和数值度量。');
   const unique=headers.map((_,i)=>[...new Set(data.map(r=>r[i]))]);
   if(unique[ri].length>100)throw Error('透视行分组超过100。');
-  const agg=values=>task.aggregation==='count'?values.length:values.reduce((a,b)=>a+b,0)/(task.aggregation==='mean'?values.length:1);
+  const agg=values=>officeNumericAggregate(({sum:'SUM',mean:'AVERAGE',count:'COUNT'})[task.aggregation],values);
   const caption=({'sum':'合计','mean':'均值','count':'计数'})[task.aggregation]+' · '+headers[vi];
   const grouped=unique[ri].map(key=>[key,agg(data.filter(r=>r[ri]===key).map(r=>r[vi]))]);
   const result=[[headers[ri],caption],...grouped,['总计',agg(data.map(r=>r[vi]))]];

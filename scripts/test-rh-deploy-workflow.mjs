@@ -19,6 +19,12 @@ export function verifyDeploymentWorkflow(source) {
     '部署安全测试、生产项目授权、数据库核验、部署必须按顺序执行');
   assert.match(source.slice(testStep, authStart), /run: node scripts\/test-rh-deploy-workflow\.mjs/,
     '部署前必须执行生产部署安全契约测试');
+  assert.match(source, /deploy:\s*\n\s+if: \$\{\{ github\.ref == 'refs\/heads\/main' \}\}/,
+    '生产任务仅允许 main 分支');
+  assert.match(source.slice(0,testStep), /node scripts\/rh-deploy-identity\.mjs --checkout/,
+    '生产任务必须验证实际检出提交');
+  assert.match(source.slice(testStep,authStart), /node scripts\/rh-deploy-identity\.mjs --fresh-release/,
+    '生产授权前必须核对最新 main');
   const auth = source.slice(authStart, migrationStart);
   assert.match(auth, /test -n "\$CLOUDFLARE_API_TOKEN"/,
     '部署前必须检查 Cloudflare API Token');
@@ -44,20 +50,41 @@ export function verifyDeploymentWorkflow(source) {
     'D1 迁移必须显式启用');
   assert.match(migration, /b\.id!==id/,
     'D1 迁移必须核对既有生产数据库绑定');
-  for (const name of [
+  const migrations = [
     '0002_open_math.sql',
     '0003_open_math_verification.sql',
     '0004_open_math_collaboration.sql',
     '0005_open_math_credits.sql',
     '0006_open_math_targets.sql',
-  ]) assert.ok(migration.includes(name), `缺少迁移顺序项：${name}`);
+  ];
+  const loop = migration.match(/^\s*for file in ([^\n]+); do\s*\n\s+node scripts\/rh-deploy-identity\.mjs --fresh-release\s*\n\s+npx --yes wrangler@4 d1 execute "\$RHMATH_D1_DATABASE_ID" --remote --file "\$file"\s*\n\s+done\s*$/m);
+  assert.ok(loop, '每个 D1 迁移前必须重新核验远端 main，且迁移命令不可跳过');
+  assert.deepEqual(loop[1].split(/\s+/), migrations.map(name=>'cloudflare-rh/migrations/'+name),
+    '迁移必须严格按照固定顺序且无重复执行');
 
   const publish = source.slice(publishStart);
+  assert.match(publish, /node scripts\/rh-deploy-identity\.mjs --fresh-release\s*\n\s+npx --yes wrangler@4 pages deploy/,
+    '发布前必须再次核对最新 main');
   assert.match(publish, /wrangler@4 pages deploy dist-rh --project-name rhmath --branch main --commit-hash "\$GITHUB_SHA"/,
     '只能向 rhmath/main 部署当前提交产物');
   assert.match(publish, /https:\/\/rhmath\.pages\.dev/,
     '部署后必须核验正式域名');
-  return { checks: 24, result: 'passed' };
+  return { result: 'passed' };
+}
+
+function deploymentMutations(source){
+ const change=(name,old,replacement)=>{
+  assert.ok(source.includes(old), '缺少反例替换点：'+name);
+  return [name,source.replace(old,replacement)];
+ };
+ return [
+  change('非 main 部署',"github.ref == 'refs/heads/main'","github.ref == 'refs/heads/preview'"),
+  change('缺少检出检查','node scripts/rh-deploy-identity.mjs --checkout','echo checkout'),
+  change('授权前无版本核验','run: node scripts/rh-deploy-identity.mjs --fresh-release','run: echo stale'),
+  change('单次迁移前无版本核验','node scripts/rh-deploy-identity.mjs --fresh-release\n            npx --yes wrangler@4 d1 execute','echo stale\n            npx --yes wrangler@4 d1 execute'),
+  change('迁移顺序或重复项错误','cloudflare-rh/migrations/0003_open_math_verification.sql','cloudflare-rh/migrations/0002_open_math.sql'),
+  change('发布前无版本核验','node scripts/rh-deploy-identity.mjs --fresh-release\n          npx --yes wrangler@4 pages deploy','echo stale\n          npx --yes wrangler@4 pages deploy')
+ ];
 }
 
 if (process.argv.includes('--self-test')) {
@@ -72,9 +99,14 @@ concurrency:
   cancel-in-progress: false
 jobs:
   deploy:
+    if: \${{ github.ref == 'refs/heads/main' }}
     steps:
+      - name: Verify production checkout identity
+        run: node scripts/rh-deploy-identity.mjs --checkout
       - name: Verify production deployment safety contract
         run: node scripts/test-rh-deploy-workflow.mjs
+      - name: Verify build revision before production authorization
+        run: node scripts/rh-deploy-identity.mjs --fresh-release
       - name: Verify account authorization and production project
         run: |
           test -n "$CLOUDFLARE_API_TOKEN" || exit 1
@@ -90,9 +122,14 @@ jobs:
         run: |
           if [ "$ENABLE_OPEN_MATH_D1_MIGRATIONS" != "true" ]; then exit 0; fi
           node -e 'const b={id:process.env.RHMATH_D1_DATABASE_ID};const id=process.env.RHMATH_D1_DATABASE_ID;if(b.id!==id)process.exit(1)'
-          for file in cloudflare-rh/migrations/0002_open_math.sql cloudflare-rh/migrations/0003_open_math_verification.sql cloudflare-rh/migrations/0004_open_math_collaboration.sql cloudflare-rh/migrations/0005_open_math_credits.sql cloudflare-rh/migrations/0006_open_math_targets.sql; do :; done
+          for file in cloudflare-rh/migrations/0002_open_math.sql cloudflare-rh/migrations/0003_open_math_verification.sql cloudflare-rh/migrations/0004_open_math_collaboration.sql cloudflare-rh/migrations/0005_open_math_credits.sql cloudflare-rh/migrations/0006_open_math_targets.sql; do
+            node scripts/rh-deploy-identity.mjs --fresh-release
+            npx --yes wrangler@4 d1 execute "$RHMATH_D1_DATABASE_ID" --remote --file "$file"
+          done
       - name: Publish production
-        run: npx --yes wrangler@4 pages deploy dist-rh --project-name rhmath --branch main --commit-hash "$GITHUB_SHA"
+        run: |
+          node scripts/rh-deploy-identity.mjs --fresh-release
+          npx --yes wrangler@4 pages deploy dist-rh --project-name rhmath --branch main --commit-hash "$GITHUB_SHA"
       - name: Verify exact production hostname
         run: curl https://rhmath.pages.dev/
 `;
@@ -108,10 +145,12 @@ jobs:
   assert.throws(() => verifyDeploymentWorkflow(fixture.replace('d.result?.subdomain!=="rhmath.pages.dev"', 'd.result?.subdomain!=="other.pages.dev"')));
   assert.throws(() => verifyDeploymentWorkflow(fixture.replace('test -n "$CLOUDFLARE_API_TOKEN" || exit 1', 'echo token-check-removed')));
   assert.throws(() => verifyDeploymentWorkflow(fixture.replace('404) echo "::error::Existing rhmath Pages project not found; refusing to create or replace it"; exit 1 ;;', '404) echo "::error::Missing project" ;;')));
-  console.log('RHMath deployment workflow contract self-test passed:', result.checks, '+ 9 negative cases');
+  for(const [name,changed] of deploymentMutations(fixture))assert.throws(()=>verifyDeploymentWorkflow(changed),name);
+  console.log('RHMath deployment workflow contract self-test passed: 9 existing + 6 identity/order negative cases');
 } else {
   const path = resolve(process.argv[2] || '.github/workflows/deploy-rh-observatory.yml');
   const source = await readFile(path, 'utf8');
   const result = verifyDeploymentWorkflow(source);
-  console.log('RHMath deployment workflow contract passed:', result.checks);
+  for(const [name,changed] of deploymentMutations(source))assert.throws(()=>verifyDeploymentWorkflow(changed),name);
+  console.log('RHMath deployment workflow contract passed on actual file; 6 identity/order mutations rejected.');
 }

@@ -1,0 +1,36 @@
+name: RHMath real browser UI acceptance
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'scripts/rhmath-*.py'
+      - 'scripts/rhmath-*.js'
+      - 'scripts/rhmath-*.json'
+      - 'scripts/test-rhmath-ui-audit.py'
+      - '.github/workflows/rhmath-real-browser-ui.yml'
+permissions:
+  contents: read
+jobs:
+  real-browser-ui:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install scoped scientific engines and browser test dependency
+        run: python -m pip install numpy==2.3.5 scipy==1.17.0 sympy==1.14.0 playwright==1.57.0
+      - name: Install Chromium
+        run: python -m playwright install --with-deps chromium
+      - name: Validate fail-closed evidence checks
+        run: python scripts/test-rhmath-ui-audit.py
+      - name: Run desktop and mobile browser acceptance
+        run: python scripts/rhmath-ui-audit.py > rhmath-ui-evidence.json
+      - name: Preserve evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rhmath-real-browser-ui-evidence
+          path: rhmath-ui-evidence.json
+          if-no-files-found: warn

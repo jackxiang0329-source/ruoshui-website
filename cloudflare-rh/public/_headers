@@ -39,3 +39,40 @@
 
 /static/latex/session.js
   Cache-Control: no-cache
+
+/static/latex/math-console.js
+  Cache-Control: no-cache
+/static/latex/math-worker.js
+  Cache-Control: no-cache
+  Content-Security-Policy: default-src 'none'; script-src 'self'; connect-src 'none'
+
+/static/latex/research-console.js
+  Cache-Control: no-cache
+/static/latex/research-worker.js
+  Cache-Control: no-cache
+  Content-Security-Policy: default-src 'none'; script-src 'self'; connect-src 'none'
+
+/research-review.html
+  Cache-Control: no-cache
+  Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src 'none'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'
+/research-review.js
+  Cache-Control: no-cache
+/research-review-core.js
+  Cache-Control: no-cache
+/research-review-bibliography.js
+  Cache-Control: no-cache
+
+/research-measurement.html
+  Cache-Control: no-cache
+  Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src 'none'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'
+/research-measurement.js
+  Cache-Control: no-cache
+/research-measurement-core.js
+  Cache-Control: no-cache
+/research-hub.html
+  Cache-Control: no-cache
+  Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'
+
+/research-compute.html
+  Cache-Control: no-cache
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; worker-src 'self'; connect-src 'self' https:; img-src 'self' data: blob:; font-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'

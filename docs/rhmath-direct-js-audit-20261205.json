@@ -1,0 +1,40 @@
+{
+  "schema": "rhmath-direct-js-audit/1",
+  "sourceRevision": "de0c65f5f8af7af076e1a533fd490cda269eb71d",
+  "status": "passed",
+  "execution": "Remote JS source modules linked and executed in isolated V8; actual rhmath-browser-audit.mjs auditResearch logic; Date.now coarse milliseconds; no real Worker thread, browser rendering, Python or deployment",
+  "local": {
+    "total": 90,
+    "passed": 90,
+    "failed": 0,
+    "p95Ms": 3,
+    "maxMs": 22
+  },
+  "manifests": {
+    "total": 162,
+    "passed": 162,
+    "failed": 0,
+    "p95Ms": 1,
+    "maxMs": 1
+  },
+  "wallMs": 124,
+  "sourceBlobs": {
+    "latex-research-engine.js": "e12db209229dc3f0d76592f48ab8971831b43c99",
+    "latex-research-external.js": "677dae1248c208fe865f9376a139a194182ef2b8",
+    "latex-research-numerical.js": "d4fdd2e58eb66db0bf40d3c032ebf0d61ef054ac",
+    "latex-research-applied.js": "50250f8254da1d7f5c3f2343ac3270b810419a5a",
+    "latex-research-science.js": "980fa1986b0a0690567197159adeb5790dd2f9df",
+    "latex-research-advanced.js": "8be8ce21b85a9f1318ed046473fedfd3c8b9820a",
+    "latex-research-statistics.js": "68f9975118808a7b92dcb19205c5a385af15847f",
+    "latex-research-design.js": "f517b5cd56c742ef51319cb2105d773f4f62298a",
+    "latex-research-extended.js": "d47bdfc2f1181f1b2770e413138c15430e17bfcc",
+    "latex-research-worker.js": "2e7290263aa3ee0c130cd43c3ed3373d1c9763ce",
+    "latex-research-console.js": "ff589bc74b6b57d482bcfb99bedbd9403c00b1b8",
+    "rhmath-browser-audit.mjs": "b2122d6a44d6ffb09b7e5aa8a846be20ce9ef575"
+  },
+  "generatedPageConsistency": {
+    "compute": true,
+    "hub": true
+  },
+  "newBrowserScenario": "implemented, not executed"
+}

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
-import {mkdtemp,mkdir,writeFile,rm,truncate,symlink} from 'node:fs/promises';
+import {mkdtemp,mkdir,writeFile,rm,truncate,symlink,rename} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join,dirname} from 'node:path';
 import {verifyLatexDist,MAX_ASSET} from './verify-rh-latex-dist.mjs';
@@ -9,18 +9,34 @@ try{
  const put=async(p,body)=>{await mkdir(dirname(join(root,p)),{recursive:true});await writeFile(join(root,p),body)};
  const data='test asset',sha256=createHash('sha256').update(data).digest('hex');
  const manifest={schema:1,release:'tl2026-0cc2592f50103429',upstreamManifestSha256:'ad16c58e79097e14a148a913adadca9797f6228b7468426ad18b032193f79198',assets:Object.fromEntries(['worker.js','busytex.js','xzwasm.js'].map(name=>[name,{bytes:Buffer.byteLength(data),sha256}]))};
- const page='<link rel="stylesheet" href="/static/latex/katex/katex.min.css"><script type="module" src="/static/latex/workbench.js"></script>';
- await put('latex.html',page);
- for(const path of ['static/latex/workbench.js','static/latex/session.js','static/latex/worker.js','static/latex/busytex.js','static/latex/xzwasm.js','static/pdf/pdf.mjs','static/pdf/pdf.worker.mjs','static/pdf/LICENSE','static/latex/katex/katex.min.css','static/latex/katex/LICENSE','static/latex/katex/fonts/sample.woff2','static/pdf/cmaps/sample.bcmap','static/pdf/iccs/sample.icc','static/pdf/standard_fonts/sample.pfb','static/pdf/wasm/sample.wasm'])await put(path,data);
+ const page='<link rel="stylesheet" href="/static/latex/katex/katex.min.css"><script type="module" src="/static/latex/workbench.js"></script><script type="module" src="/static/latex/math-console.js"></script><script type="module" src="/static/latex/research-console.js"></script>';
+ const reviewPage='<script src="/research-review-core.js"></script><script src="/research-review.js"></script><script src="/research-review-bibliography.js"></script>';
+ const fullPage=page+'<a href="/research-hub.html">科研中心</a>'+'<a href="/research-review.html">综述</a><a href="/research-measurement.html">测量</a>';
+ await put('research-compute.html','<section id="rhResearchConsole"></section><script type="module" src="/static/latex/research-console.js"></script>');await put('research-hub.html','<a href="/research-compute.html#rhResearchConsole">计算</a><a href="/research-review.html">综述</a><a href="/research-measurement.html">测量</a>');await put('latex.html',fullPage);await put('research-review.html',reviewPage);await put('research-measurement.html','<script src="/research-measurement-core.js"></script><script src="/research-measurement.js"></script>');await put('research-measurement-core.js',data);await put('research-measurement.js',data);
+ for(const path of ['research-review-core.js','research-review.js','research-review-bibliography.js'])await put(path,data);
+ for(const path of ['static/latex/workbench.js','static/latex/math-console.js','static/latex/math-worker.js','static/latex/research-console.js','static/latex/research-worker.js','static/latex/session.js','static/latex/worker.js','static/latex/busytex.js','static/latex/xzwasm.js','static/pdf/pdf.mjs','static/pdf/pdf.worker.mjs','static/pdf/LICENSE','static/latex/katex/katex.min.css','static/latex/katex/LICENSE','static/latex/katex/fonts/sample.woff2','static/pdf/cmaps/sample.bcmap','static/pdf/iccs/sample.icc','static/pdf/standard_fonts/sample.pfb','static/pdf/wasm/sample.wasm'])await put(path,data);
  await put('static/latex/runtime-status.json',JSON.stringify(manifest));
- assert.equal((await verifyLatexDist(root)).files,17);
+ assert.equal((await verifyLatexDist(root)).files,30);
  await put('static/latex/worker.js','wrong data');await assert.rejects(verifyLatexDist(root),/integrity mismatch/);await put('static/latex/worker.js',data);
+ await rm(join(root,'research-review-core.js'));await assert.rejects(verifyLatexDist(root),/ENOENT/);await put('research-review-core.js',data);
+ await put('research-review.html','missing');await assert.rejects(verifyLatexDist(root),/Missing research review entry/);await put('research-review.html',reviewPage);
+ await rm(join(root,'static/latex/math-worker.js'));await assert.rejects(verifyLatexDist(root),/ENOENT/);await put('static/latex/math-worker.js',data);
+ await rm(join(root,'static/latex/research-worker.js'));await assert.rejects(verifyLatexDist(root),/ENOENT/);await put('static/latex/research-worker.js',data);
  await rm(join(root,'static/pdf/pdf.worker.mjs'));await assert.rejects(verifyLatexDist(root),/ENOENT/);await put('static/pdf/pdf.worker.mjs',data);
  await rm(join(root,'static/pdf/cmaps/sample.bcmap'));await assert.rejects(verifyLatexDist(root),/Empty asset directory/);await put('static/pdf/cmaps/sample.bcmap',data);
  await truncate(join(root,'static/pdf/wasm/sample.wasm'),MAX_ASSET+1);await assert.rejects(verifyLatexDist(root),/oversized/);await put('static/pdf/wasm/sample.wasm',data);
- await put('latex.html','wrong entry');await assert.rejects(verifyLatexDist(root),/missing workbench entry/);await put('latex.html','<script src="/static/latex/workbench.js"></script>');await assert.rejects(verifyLatexDist(root),/missing KaTeX CSS/);await put('latex.html',page);
+ await put('latex.html','wrong entry');await assert.rejects(verifyLatexDist(root),/missing workbench entry/);await put('latex.html','<script src="/static/latex/workbench.js"></script>');await assert.rejects(verifyLatexDist(root),/missing KaTeX CSS/);await put('latex.html',fullPage);
  await rm(join(root,'static/latex/katex/fonts/sample.woff2'));await assert.rejects(verifyLatexDist(root),/Empty asset directory/);await put('static/latex/katex/fonts/sample.woff2',data);
  await put('static/latex/runtime-status.json',JSON.stringify({...manifest,release:'wrong'}));await assert.rejects(verifyLatexDist(root),/Unexpected TeX runtime/);await put('static/latex/runtime-status.json',JSON.stringify(manifest));
  await rm(join(root,'static/pdf/LICENSE'));await symlink('pdf.mjs',join(root,'static/pdf/LICENSE'));await assert.rejects(verifyLatexDist(root),/Invalid or oversized/);
- console.log('10 static release gate regression checks passed (synthetic assets, not WASM).');
+ await rm(join(root,'static/pdf/LICENSE'));await put('static/pdf/LICENSE',data);
+ for(const dir of ['static','static/latex','static/latex/katex','static/pdf']){
+  const original=join(root,dir),backup=original+'.real';
+  await rename(original,backup);await symlink(backup,original,'dir');
+  try{await assert.rejects(verifyLatexDist(root),/Expected asset directory/)}finally{await rm(original);await rename(backup,original)}
+ }
+ const alias=root+'-link';await symlink(root,alias,'dir');
+ try{await assert.rejects(verifyLatexDist(alias),/Expected asset directory/)}finally{await rm(alias)}
+ assert.equal((await verifyLatexDist(root)).files,30);
+ console.log('20 static release gate regression checks passed (synthetic assets, not WASM).');
 }finally{await rm(root,{recursive:true,force:true})}

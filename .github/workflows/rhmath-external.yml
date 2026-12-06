@@ -1,0 +1,166 @@
+name: RHMath professional scientific engines
+on:
+  workflow_dispatch:
+  push:
+    branches: ['rhmath/**']
+    paths: ['scripts/rhmath*','scripts/test-rhmath*','scripts/test-rh-latex-research.mjs','scripts/benchmark-rhmath*','cloudflare-rh/src/latex-research*','cloudflare-rh/public/research-*','cloudflare-rh/public/latex.html','scripts/build-rh-latex.mjs','scripts/verify-rh-latex-dist.mjs','.github/workflows/rhmath-external.yml']
+  pull_request:
+    branches: [main]
+    paths: ['scripts/rhmath*','scripts/test-rhmath*','scripts/test-rh-latex-research.mjs','scripts/benchmark-rhmath*','cloudflare-rh/src/latex-research*','cloudflare-rh/public/research-*','cloudflare-rh/public/latex.html','scripts/build-rh-latex.mjs','scripts/verify-rh-latex-dist.mjs','.github/workflows/rhmath-external.yml']
+permissions:
+  contents: read
+concurrency:
+  group: rhmath-engines-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  registry-static:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check registry and Python syntax without installing scientific dependencies
+        shell: bash
+        run: |
+          set -o pipefail
+          python3 scripts/test-rhmath-release-check.py
+          python3 scripts/rhmath-release-check.py | tee rhmath-static-release.json
+      - uses: actions/upload-artifact@v4
+        if: ${{ always() && hashFiles('rhmath-static-release.json') != '' }}
+        with:
+          name: rhmath-static-release
+          path: rhmath-static-release.json
+          retention-days: 14
+  lightweight-research-ui:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Install isolated browser test dependencies
+        run: |
+          python -m pip install playwright==1.57.0
+          python -m playwright install --with-deps chromium
+      - name: Exercise research center, native compute worker, measurement and evidence review over HTTP
+        shell: bash
+        run: |
+          set -o pipefail
+          python -m py_compile scripts/rhmath-web-ui-audit.py
+          python scripts/rhmath-web-ui-audit.py | tee rhmath-lightweight-ui.json
+      - uses: actions/upload-artifact@v4
+        if: ${{ always() && hashFiles('rhmath-lightweight-ui.json') != '' }}
+        with:
+          name: rhmath-lightweight-ui
+          path: rhmath-lightweight-ui.json
+          retention-days: 14
+  scientific-engines:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Install pinned scientific engines
+        id: deps
+        run: |
+          python -m pip install -r scripts/rhmath-external-requirements.txt
+          python -m pip install torch==2.10.0 --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install -r scripts/rhmath-file-requirements.txt
+      - name: Check installed scientific engines and retain diagnostics
+        if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p rhmath-test-logs
+          python scripts/rhmath-lab.py --doctor --imports --gpu | tee rhmath-test-logs/environment.json
+      - name: Run independent regression suites and retain all diagnostics
+        if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
+        shell: bash
+        run: |
+          mkdir -p rhmath-test-logs
+          failed=0
+          suites="$(python -c "import runpy; print(' '.join(runpy.run_path('scripts/rhmath-acceptance.py')['PY_SUITES']))")" || exit 1
+          test -n "$suites" || exit 1
+          for suite in $suites; do
+            if python "scripts/test-rhmath-${suite}.py" > "rhmath-test-logs/${suite}.txt" 2>&1; then
+              printf 'PASS %s\n' "$suite"
+            else
+              printf 'FAIL %s\n' "$suite"
+              cat "rhmath-test-logs/${suite}.txt"
+              failed=1
+            fi
+          done
+          exit "$failed"
+      - uses: actions/setup-node@v4
+        if: ${{ !cancelled() }}
+        with:
+          node-version: '22'
+      - name: Run independent browser-side and cross-language suites
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          mkdir -p rhmath-test-logs
+          set -o pipefail
+          suites="$(python3 -c "import runpy; print(' '.join('scripts/test-'+s+'.mjs' for s in runpy.run_path('scripts/rhmath-acceptance.py')['JS_SUITES']))")" || exit 1
+          test -n "$suites" || exit 1
+          node --test $suites | tee rhmath-test-logs/browser.txt
+      - name: Audit all browser computations and professional manifest generation
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p rhmath-test-logs
+          node scripts/rhmath-browser-audit.mjs | tee rhmath-test-logs/browser-audit.json
+      - name: Run every registered engine and retain elapsed-time evidence
+        if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
+        shell: bash
+        run: |
+          set -o pipefail
+          python scripts/rhmath-lab.py --audit-catalog --workers 2 --max-job-seconds 30 | tee rhmath-catalog-audit.json
+      - name: Run complete example workflows and verify results
+        if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p rhmath-test-logs
+          python scripts/rhmath-lab.py --audit-recipes --workers 2 --max-recipe-seconds 120 | tee rhmath-test-logs/recipe-audit.json
+      - name: Measure cross-disciplinary kernel workloads
+        if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
+        env:
+          OPENBLAS_NUM_THREADS: '1'
+          OMP_NUM_THREADS: '1'
+          MKL_NUM_THREADS: '1'
+        shell: bash
+        run: |
+          set -o pipefail
+          python scripts/benchmark-rhmath-multiphysics.py | tee rhmath-kernel-benchmark.json
+          python scripts/benchmark-rhmath-integrated-science.py | tee rhmath-test-logs/integrated-kernel-benchmark.json
+      - name: Upload kernel timing report
+        if: ${{ always() && hashFiles('rhmath-kernel-benchmark.json') != '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: rhmath-kernel-benchmark
+          path: rhmath-kernel-benchmark.json
+          retention-days: 14
+      - name: Upload independent regression logs
+        if: ${{ always() && hashFiles('rhmath-test-logs/*') != '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: rhmath-regression-logs
+          path: rhmath-test-logs
+          retention-days: 14
+      - name: Upload scientific engine audit
+        if: ${{ always() && hashFiles('rhmath-catalog-audit.json') != '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: rhmath-catalog-audit
+          path: rhmath-catalog-audit.json
+          retention-days: 14
