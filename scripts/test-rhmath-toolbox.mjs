@@ -237,10 +237,10 @@ try{
  globalThis.window={addEventListener(){}};
  globalThis.location={href:'https://example.invalid/toolbox/index.html'};
  await import('../cloudflare-rh/public/toolbox/toolbox.js');
- assert.equal(entries.get('count').textContent,'164 项本地工具 + 17 项私有服务工具');
+ assert.equal(entries.get('count').textContent,'167 项本地工具 + 17 项私有服务工具');
  const children=entries.get('catalog').children;
- assert.equal(children.length,181);
- assert.equal(new Set(children.map(x=>x.textContent)).size,181);
+ assert.equal(children.length,184);
+ assert.equal(new Set(children.map(x=>x.textContent)).size,184);
  console.log('Toolbox actual entry initialization and catalog count passed.');
 }finally{for(const [key,value] of Object.entries(originalGlobals)){if(value===undefined)delete globalThis[key];else globalThis[key]=value}}
 
@@ -281,3 +281,24 @@ const filePayload=Uint8Array.of(0,255,128,10);
 assert.deepEqual(await unseal(await seal(filePayload,stegPass,1),stegPass),{kind:1,bytes:filePayload});
 console.log('Authenticated local text/image embedding, capacity and tamper tests passed.');
 await import('./check-qq-toolbox-parity.mjs');
+
+import {areaRows,plateRows,areaLookup,plateLookup,schoolLookup} from '../cloudflare-rh/public/toolbox/toolbox-region-data.js';
+assert.equal(areaRows.length,320);assert.equal(new Set(areaRows.map(x=>x[0])).size,320);
+assert.equal(areaLookup('010').matches[0].place,'北京市');
+assert.equal(areaLookup('+8621').matches[0].code,'021');
+assert.ok(areaLookup('杭州').matches.some(x=>x.code==='0571'));
+assert.equal(areaLookup('all').matches.length,320);
+assert.throws(()=>areaLookup('01012345678'));
+assert.equal(plateRows.length,31);assert.equal(new Set(plateRows.map(x=>x[0])).size,31);
+assert.equal(plateLookup('粤B').matches[0].province,'广东省');
+assert.equal(plateLookup('京').matches[0].province,'北京市');
+assert.throws(()=>plateLookup('粤B12345'));
+const schoolHeader='学校名称\t学校标识码\t主管部门\t所在地\t办学层次\t备注';
+const schoolFixture=schoolHeader+'\n示例高校\t0000000001\t示例主管部门\t示例市\t本科\t';
+assert.equal(schoolLookup(schoolFixture,'示例','custom').matches[0].code,'0000000001');
+assert.throws(()=>schoolLookup(schoolFixture,'all','ordinary'));
+assert.throws(()=>schoolLookup(schoolFixture+'\n示例高校二\t0000000001\t示例主管部门\t示例市\t本科\t','all','custom'));
+const schoolFull=schoolHeader+'\n'+Array.from({length:2952},(_,i)=>'合成测试学校'+i+'\t'+String(i).padStart(10,'0')+'\t测试主管\t测试市\t本科\t无').join('\n');
+assert.equal(schoolLookup(schoolFull,'all','ordinary').matchCount,2952);
+assert.equal(schoolLookup(schoolFull,'all','ordinary').matches.length,200);
+console.log('Licensed 320-area snapshot, 31 plate province prefixes and full-size school import boundary tests passed.');

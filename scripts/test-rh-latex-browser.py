@@ -147,7 +147,7 @@ try:
             errors=[];toolbox.on("pageerror",lambda error:errors.append(str(error)))
             toolbox.goto(url.replace('/latex.html','/toolbox/index.html'),wait_until="domcontentloaded")
             try:
-                expect(toolbox.locator('#count')).to_have_text('164 项本地工具 + 17 项私有服务工具')
+                expect(toolbox.locator('#count')).to_have_text('167 项本地工具 + 17 项私有服务工具')
             except AssertionError as e:
                 raise AssertionError(f'工具箱初始化失败，页面错误：{errors}') from e
             toolbox.locator('#category').select_option('private')
@@ -349,6 +349,19 @@ try:
                 expect(toolbox.locator('#status')).to_contain_text('完成')
                 assert len(json.loads(toolbox.locator('#result').inner_text())[key])==count
             print('PASS selected glossary, surname naming and waste learning interfaces',flush=True)
+            for title,value,key,expected in [('固定电话区号查询（320条历史参考）','+8621','code','021'),('车牌省级前缀查询（31省级）','粤B','province','广东省')]:
+                toolbox.locator('#query').fill(title)
+                toolbox.get_by_role('button',name=title,exact=True).click()
+                toolbox.locator('#fields input').fill(value)
+                toolbox.locator('#run').click()
+                expect(toolbox.locator('#status')).to_contain_text('完成')
+                assert json.loads(toolbox.locator('#result').inner_text())['matches'][0][key]==expected
+            toolbox.locator('#query').fill('高校名单查询')
+            toolbox.get_by_role('button',name='高校名单查询（官方TSV导入）',exact=True).click()
+            toolbox.locator('#run').click()
+            expect(toolbox.locator('#status')).to_contain_text('完成')
+            assert json.loads(toolbox.locator('#result').inner_text())['matches'][0]['code']=='0000000001'
+            print('PASS area and plate lookup, local school TSV import interface',flush=True)
             toolbox.locator('#query').fill('元素周期表')
             toolbox.get_by_role('button',name='元素周期表（118元素查询与下载）',exact=True).click()
             expect(toolbox.locator('#files canvas')).to_have_count(0)
