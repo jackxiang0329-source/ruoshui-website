@@ -3,6 +3,8 @@ import re
 import threading
 import time
 import subprocess
+import os
+import signal
 
 CANCEL_MESSAGE='scientific project cancelled by user'
 
@@ -81,7 +83,10 @@ def communicate(command,text,env,cancelled,timeout=90,max_output=3_000_000):
     import queue
     result=queue.Queue(maxsize=2)
     deadline=time.monotonic()+timeout
-    with subprocess.Popen(command,stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,env=env) as proc:
+    # A numerical engine may launch children that inherit the result pipe.
+    # On POSIX isolate the task group so cancellation also closes those pipes.
+    grouped=os.name=='posix'
+    with subprocess.Popen(command,stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,env=env,start_new_session=grouped) as proc:
         def send():
             try:
                 with proc.stdin as stream:stream.write(text.encode('utf-8'))
@@ -100,7 +105,7 @@ def communicate(command,text,env,cancelled,timeout=90,max_output=3_000_000):
             except Exception as e:result.put(('error',e))
         threads=[threading.Thread(target=fn,daemon=True) for fn in (send,receive)]
         for t in threads:t.start()
-        output=None;sent=False
+        output=None;sent=False;finished=False
         try:
             while not sent or output is None or proc.poll() is None:
                 if cancelled():raise ValueError(CANCEL_MESSAGE)
@@ -116,8 +121,13 @@ def communicate(command,text,env,cancelled,timeout=90,max_output=3_000_000):
                 if kind=='sent':sent=True
                 else:output=value
             if cancelled():raise ValueError(CANCEL_MESSAGE)
-            return proc.returncode,output.decode('utf-8')
+            decoded=output.decode('utf-8')
+            finished=True
+            return proc.returncode,decoded
         finally:
+            if not finished and grouped:
+                try:os.killpg(proc.pid,signal.SIGKILL)
+                except ProcessLookupError:pass
             if proc.poll() is None:proc.kill()
             proc.wait()
             for t in threads:t.join()
