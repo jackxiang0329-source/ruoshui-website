@@ -79,6 +79,50 @@ jobs:
             writeFileSync(path,src);
           }
           NODE
+          node --input-type=module <<'NODE'
+          import {readFileSync,writeFileSync} from 'node:fs';
+          // Candidate only: extract the embedded WASM from the hash-verified upstream
+          // XZ script and use a same-origin asset instead of a data-URL fetch.
+          const path='scripts/stage-latex.mjs';
+          let src=readFileSync(path,'utf8');
+          const anchor="  const assets={}";
+          if(src.split(anchor).length!==2)throw Error('Unexpected stage script');
+          src=src.replace(anchor,()=>[
+            "  const xzPath=destination+'/xzwasm.js';",
+            "  const xz=await readFile(xzPath,'utf8');",
+            "  const matches=[...xz.matchAll(/data:application\\/(?:wasm|octet-stream);base64,([A-Za-z0-9+/=]+)/g)];",
+            "  console.log('XZ embedded WASM matches:',matches.length);",
+            "  if(matches.length!==1){console.log('XZ loader excerpts:',xz.split('\\n').filter(s=>/fetch\\(|_getModuleInstance|wasmUrl/.test(s)).map(s=>s.slice(0,240)).slice(-12));throw Error('Cannot identify unique embedded XZ WASM');}",
+            "  const wasm=Buffer.from(matches[0][1],'base64');",
+            "  if(wasm.length<8||wasm.length>25*1024*1024||!wasm.subarray(0,8).equals(Buffer.from([0,97,115,109,1,0,0,0])))throw Error('Invalid XZ WASM');",
+            "  await writeFile(destination+'/xz-decompress.wasm',wasm);",
+            "  await writeFile(xzPath,xz.replace(matches[0][0],()=>'/static/latex/xz-decompress.wasm'));",
+            "  console.log('XZ verified upstream script derived WASM:',wasm.length,sha256(wasm));",
+            anchor
+          ].join('\n'));
+          src=src.replace("'worker.js','busytex.js','xzwasm.js'","'worker.js','busytex.js','xzwasm.js','xz-decompress.wasm'");
+          writeFileSync(path,src);
+          const verify='scripts/verify-rh-latex-dist.mjs';
+          src=readFileSync(verify,'utf8').replace("'static/latex/xzwasm.js',","'static/latex/xzwasm.js','static/latex/xz-decompress.wasm',").replace("'worker.js','busytex.js','xzwasm.js'","'worker.js','busytex.js','xzwasm.js','xz-decompress.wasm'");
+          writeFileSync(verify,src);
+          const test='scripts/test-rh-latex-dist.mjs';
+          src=readFileSync(test,'utf8').replace("'worker.js','busytex.js','xzwasm.js'","'worker.js','busytex.js','xzwasm.js','xz-decompress.wasm'").replace("'static/latex/xzwasm.js',","'static/latex/xzwasm.js','static/latex/xz-decompress.wasm',").replaceAll(".files,30)",".files,31)");
+          writeFileSync(test,src);
+          const health='cloudflare-rh/src/latex-health.js';
+          src=readFileSync(health,'utf8').replace("'worker.js','busytex.js','xzwasm.js'","'worker.js','busytex.js','xzwasm.js','xz-decompress.wasm'").replace("if(!/(?:javascript|ecmascript|octet-stream)/i.test(type))","if(!(name.endsWith('.wasm')?/(?:application\\/wasm|octet-stream)/i:/(?:javascript|ecmascript|octet-stream)/i).test(type))");
+          writeFileSync(health,src);
+          // Keep test response types aligned with the new WASM asset.
+          const healthTest='scripts/test-rh-latex-health.mjs';
+          src=readFileSync(healthTest,'utf8').replaceAll("'content-type':'application/javascript'","'content-type':url.endsWith('.wasm')?'application/wasm':'application/javascript'");
+          writeFileSync(healthTest,src);
+          const deploy='.github/workflows/deploy-rh-observatory.yml';
+          src=readFileSync(deploy,'utf8').replace('busytex.js xzwasm.js runtime-status.json','busytex.js xzwasm.js xz-decompress.wasm runtime-status.json');
+          writeFileSync(deploy,src);
+          NODE
+          node --check scripts/stage-latex.mjs
+          node --check cloudflare-rh/src/latex-health.js
+          node scripts/test-rh-latex-dist.mjs
+          node scripts/test-rh-latex-health.mjs
           node --check cloudflare-rh/src/latex-workbench.js
           node --check cloudflare-rh/src/latex-session.js
           git diff -- cloudflare-rh/src/latex-workbench.js cloudflare-rh/src/latex-session.js src/services/latexRuntime.ts > xe-integration-evidence/package-api.diff
