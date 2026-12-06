@@ -143,7 +143,7 @@ try:
             toolbox=browser.new_page(accept_downloads=True,viewport={"width":390,"height":844},is_mobile=True,has_touch=True)
             errors=[];toolbox.on("pageerror",lambda error:errors.append(str(error)))
             toolbox.goto(url.replace('/latex.html','/toolbox/index.html'),wait_until="domcontentloaded")
-            expect(toolbox.locator('#count')).to_have_text('94 项本地工具')
+            expect(toolbox.locator('#count')).to_have_text('97 项本地工具')
             toolbox.locator('#query').fill('进制')
             toolbox.get_by_role('button',name='任意进制整数转换',exact=True).click()
             toolbox.locator('#run').click();expect(toolbox.locator('#result')).to_have_text('11111111')
@@ -397,7 +397,23 @@ try:
                     if extension=='pptx':assert 'FIRSTVECTOR' in z.read('ppt/slides/slide2.xml').decode()
                     else:assert xml.index('SECONDVECTOR')<xml.index('FIRSTVECTOR')
             assert not errors,errors
-            print("PASS PDF edit and actual native Office text reflow downloads",flush=True)
+            # Reverse text-report conversion from real OOXML files, with independent ZIP/XML checks above.
+            for kind,title in [('docx','Word'),('xlsx','Excel'),('pptx','PPT')]:
+                source=bytes(toolbox.evaluate("""async kind=>{const {pdfOffice}=await import('/toolbox/office.mjs');return Array.from(new Uint8Array(await pdfOffice(kind,[{page:1,lines:['中文测试','FIRSTVECTOR']},{page:2,lines:['SECONDVECTOR']}]).blob.arrayBuffer()))}""",kind))
+                groups=toolbox.evaluate("""async ([kind,raw])=>{const {officeText}=await import('/toolbox/office.mjs');return officeText(new Uint8Array(raw),kind)}""",[kind,list(source)])
+                flat=' '.join(line for group in groups for line in group['lines'])
+                assert '中文测试' in flat and flat.index('FIRSTVECTOR')<flat.index('SECONDVECTOR'),(kind,flat)
+                toolbox.locator('#query').fill(title+' 转 PDF')
+                toolbox.get_by_role('button',name=title+' 转 PDF（内容重排，非原版式）',exact=True).click()
+                toolbox.locator('#fields input[type=file]').set_input_files({'name':'source.'+kind,'mimeType':'application/octet-stream','buffer':source})
+                toolbox.locator('#run').click();expect(toolbox.locator('#status')).to_contain_text('本机文档内容重排',timeout=30000)
+                with toolbox.expect_download() as saved:toolbox.locator('#files a').click()
+                converted=pathlib.Path(saved.value.path()).read_bytes()
+                assert converted.startswith(b'%PDF-') and converted.rstrip().endswith(b'%%EOF')
+                rendered=toolbox.evaluate("""async raw=>{const p=await import('/static/pdf/pdf.mjs');p.GlobalWorkerOptions.workerSrc='/static/pdf/pdf.worker.mjs';const t=p.getDocument({data:new Uint8Array(raw),isEvalSupported:false,useWasm:false});try{const d=await t.promise,page=await d.getPage(1),v=page.getViewport({scale:1}),c=document.createElement('canvas');c.width=Math.ceil(v.width);c.height=Math.ceil(v.height);const x=c.getContext('2d');await page.render({canvas:c,canvasContext:x,viewport:v}).promise;const a=x.getImageData(0,0,c.width,c.height).data;let ink=0;for(let i=0;i<a.length;i+=4)if(a[i]<160&&a[i+1]<160&&a[i+2]<160)ink++;return {pages:d.numPages,ink}}finally{await t.destroy()}}""",list(converted))
+                assert rendered['pages']>=1 and rendered['ink']>100,(kind,rendered)
+            assert not errors,errors
+            print("PASS Office text extraction and raster PDF report download",flush=True)
             def local_tool(title,values=None):
                 toolbox.locator('#query').fill(title)
                 toolbox.get_by_role('button',name=title,exact=True).click()
