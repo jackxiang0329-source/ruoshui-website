@@ -47,3 +47,19 @@ import {qrMatrix,gifBytes} from '../cloudflare-rh/public/toolbox/toolbox-media.j
 for(const [n,expected] of [[5,1303389595],[18,3472056593],[33,1922460487],[54,3356887661],[79,2135897611],[106,3529649321]]){let h=2166136261;for(const row of qrMatrix('A'.repeat(n)))for(const v of row)h=Math.imul(h^v,16777619)>>>0;assert.equal(h,expected,'QR reference '+n)}
 assert.throws(()=>qrMatrix('A'.repeat(107)));assert.throws(()=>qrMatrix(''));assert.equal(qrMatrix('中文').length,21);
 const gif=gifBytes(2,1,[Uint8Array.of(255,0,0,255,0,255,0,255)],10,0);assert.equal(new TextDecoder().decode(gif.slice(0,6)),'GIF89a');assert.equal(gif.at(-1),59);assert.throws(()=>gifBytes(2,1,[new Uint8Array(4)],10,0));
+
+import {ELEMENTS,findElements,parseOutline} from '../cloudflare-rh/public/toolbox/toolbox-education.js';
+assert.equal(ELEMENTS.length,118);
+assert.deepEqual(ELEMENTS.map(e=>e.z),Array.from({length:118},(_,i)=>i+1));
+assert.equal(new Set(ELEMENTS.map(e=>e.symbol)).size,118);
+assert.deepEqual(findElements('Fe')[0],{z:26,symbol:'Fe',name:'铁',period:4,group:8,tableRow:4,tableColumn:8});
+assert.equal(findElements('118')[0].symbol,'Og');
+assert.equal(findElements('铀')[0].z,92);
+assert.equal(findElements('')[0].symbol,'H');
+assert.equal(findElements('xyz').length,0);
+assert.equal(new Set(ELEMENTS.map(e=>e.tableRow+','+e.tableColumn)).size,118);
+for(const e of ELEMENTS.filter(e=>e.tableRow>=8))assert.equal(e.group,null);
+const tree=parseOutline('root\n  child\n    leaf\n  sibling');
+assert.equal(tree[0].children.length,2);assert.equal(tree[2].parent,tree[1]);
+for(const bad of ['a\nb','a\n   b','a\n    b','  a','a\n\tb'])assert.throws(()=>parseOutline(bad));
+console.log('Education dataset and tree structure regression passed.');
