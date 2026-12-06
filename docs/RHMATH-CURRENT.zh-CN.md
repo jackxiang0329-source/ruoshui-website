@@ -1,6 +1,6 @@
 # RHMath 当前版本、统一入口与验收索引
 
-> 更新日期：2026-12-06。文档对应源码基线 [`1c2217e438ca7cd2aa72c61e873f55373345996b`](https://github.com/jackxiang0329-source/ruoshui-website/commit/1c2217e438ca7cd2aa72c61e873f55373345996b)。本次文档同步不改变算法、运行时、原始验收结果或生产状态。
+> 更新日期：2026-12-06。文档对应源码基线 [`d3f69cc311892e350af94ccaf86bc93eb6fa86f7`](https://github.com/jackxiang0329-source/ruoshui-website/commit/d3f69cc311892e350af94ccaf86bc93eb6fa86f7)。本次文档同步不改变算法、运行时、原始验收结果或生产状态。
 
 ## 一、源码合并记录
 
@@ -9,8 +9,9 @@
 | [#2](https://github.com/jackxiang0329-source/ruoshui-website/pull/2) | [356afea](https://github.com/jackxiang0329-source/ruoshui-website/commit/356afea281d81afcaac562bc5d16759306593131) | 综合科研阶段成果 |
 | [#3](https://github.com/jackxiang0329-source/ruoshui-website/pull/3) | [de5e1a0](https://github.com/jackxiang0329-source/ruoshui-website/commit/de5e1a01fa744c333ed0c4afb825e58128d489d5) | 统一目录、检索、导航与生成器 |
 | [#4](https://github.com/jackxiang0329-source/ruoshui-website/pull/4) | [1c2217e](https://github.com/jackxiang0329-source/ruoshui-website/commit/1c2217e438ca7cd2aa72c61e873f55373345996b) | 六模块同页工作台、54 个新增控件前缀隔离、独立科研生成器一致性修复 |
+| [#5](https://github.com/jackxiang0329-source/ruoshui-website/pull/5) | [d3f69cc](https://github.com/jackxiang0329-source/ruoshui-website/commit/d3f69cc311892e350af94ccaf86bc93eb6fa86f7) | 精简至994个文件、模块注册、故障隔离及完整科研回归 |
 
-三个 PR 均已合并。按用户要求先合并源码后持续验收；不将源码合并等同于全量通过或生产发布。
+四个 PR 均已合并。按用户要求先合并源码后持续验收；不将源码合并等同于全量通过或生产发布。
 
 ## 二、统一平台入口
 
@@ -37,14 +38,14 @@
 | 项目 | 证据与状态 |
 | --- | --- |
 | PR #2 专业全量执行 | [47611427802](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/47611427802)：162/162 专业算法、40/40 工作流、41 套 Python 测试、77 项 JS 测试通过；对象为历史 head `2f2a2ec`，不是对当前 UI 的全量证明。 |
-| 最新 main 独立科研 | [47617775461](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/47617775461)：成功。 |
-| 独立数学 | [47615909477](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/47615909477)：上一合并基线成功；最新合并未见单独数学运行。 |
-| 最新 main 浏览器 | [47617775539](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/47617775539)：七项 preflight 成功；`scripts/test-rhmath-research-hub.mjs:19` 检索排序断言失败（实际 /b,/a；预期 /a,/b），构建阻断，未进入完整浏览器编译，full-site 跳过。 |
-| 最新原生 TeX Live | [47617775578](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/47617775578)：Actual native result ZIP SyncTeX query mode 失败，Docker 子进程非零退出。 |
+| 历史 main 独立科研 | [47617775461](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/47617775461)：成功。 |
+| 历史独立数学 | [47615909477](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/47615909477)：上一合并基线成功；最新合并未见单独数学运行。 |
+| 历史 main 浏览器 | [47617775539](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/47617775539)：七项 preflight 成功；`scripts/test-rhmath-research-hub.mjs:19` 检索排序断言失败（实际 /b,/a；预期 /a,/b），构建阻断，未进入完整浏览器编译，full-site 跳过。 |
+| 上次原生 TeX Live | [47617775578](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/47617775578)：Actual native result ZIP SyncTeX query mode 失败，Docker 子进程非零退出。 |
 | 候选浏览器引擎 | [47615191099](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/47615191099)：独立诊断分支；候选 XeLaTeX、SyncTeX、双引擎 BibTeX、中文 pdfLaTeX（PDF 58180 字节）实测通过，ctexbook.cls 缺失阻断后续验收。候选修复未纳入 main。 |
-| 最新部署 | [47617775517](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/47617775517)：Build and validate website 阶段失败，未发布；此前 [47615470004](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/47615470004) 明确缺少 CLOUDFLARE_API_TOKEN。 |
+| 历史部署 | [47617775517](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/47617775517)：Build and validate website 阶段失败，未发布；此前 [47615470004](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/47615470004) 明确缺少 CLOUDFLARE_API_TOKEN。 |
 
-新增移动端测量计算、文献项目创建及下载测试已经提交，但最新构建失败使其未执行。不能把新增测试代码、目录、模拟环境、候选结果或源码合并当作真实端到端验收。CPU 计时不等于生产性能；GPU/HPC、真实模型 API、完整中文书稿、共享项目数据及物理手机验收仍需分别核验。
+PR #5 最终代码 `f0d73b0` 已通过真实移动端测量、文献项目创建及下载，独立页面与故障隔离专项、九项前置检查和完整主站构建（[47620238032](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/47620238032)）。专业科研 [47620237853](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/47620237853) 实测 162/162 算法、40/40 工作流、90/90 浏览器计算、41 套 Python 与77项 JS 通过；专业算法耗时 P95 1.047 秒、最大 2.64 秒，工作流 P95 1.409 秒、最大 1.998 秒（CI 环境，不代表生产性能）。独立数学和科研回归均通过。旧 XeLaTeX 字体读取失败仍阻断完整浏览器，未改动该引擎，不能宣称全面通过。合并后部署 [47620583265](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/47620583265) 已通过构建但在生产授权步骤明确缺少 CLOUDFLARE_API_TOKEN，尚未上线。不能把新增测试代码、目录、模拟环境、候选结果或源码合并当作真实端到端验收。CPU 计时不等于生产性能；GPU/HPC、真实模型 API、完整中文书稿、共享项目数据及物理手机验收仍需分别核验。
 
 ## 四、构建与部署
 
@@ -72,12 +73,12 @@ node scripts/build-rh.mjs
 
 本索引记录此前全量文档同步范围，后续按统一命名及合卷规范维护；原始 JSON 审计证据、第三方许可、上游来源及依赖清单保持原样。
 
-## 六、精简与命名约定（候选分支）
+## 六、精简与命名约定（已合并）
 
 - RHMath 新增科研文件统一使用 `rhmath-<领域>-<职责>`（JavaScript/CLI 用 kebab-case；Python 可导入模块保留 snake_case）。既有 `rh-` 发布工具、`latex-` 工作台模块保留兼容名称，不做无必要的全仓改名。
 - 当前生成器 `scripts/rhmath-research-compute.mjs --write` 同步一体化工作台嵌入模块及独立科研页，独立文献/测量源码为唯一编辑来源。已有路由、Worker、Python 引擎及权限边界保留。
 - 回归合并到 `scripts/test-rhmath-research-compute.mjs`，保留原全部断言；构建与静态校验共用发布文件清单，避免重复维护。历史证据归档合卷，原始 JSON 和第三方许可、旧下载包及来源保持不变。
-- 本精简候选仍需实际回归及浏览器验证，不声称生产性能提升或全部兼容性通过。仅在确认无功能退化后合并；旧文档的 main 分支路径不再保留，归档内提供合并前固定提交链接。
+- 本批专项回归及真实浏览器模块隔离均通过，已合并 main；不声称生产性能提升或所有运行时兼容性均通过。旧文档的 main 分支路径不再保留，归档内提供合并前固定提交链接。
 
 ### 模块独立维护约定
 
@@ -86,4 +87,4 @@ node scripts/build-rh.mjs
 - 暂停某个可选工具的综合页嵌入，只将对应 enabled 设为 false 后运行 `node scripts/rhmath-research-compute.mjs --write`；导航、区块及脚本同时更新，独立页面与相关发布资源仍保留。彻底移除工具须另外检查公共链接、数据格式、项目依赖和历史文件，不自动删除用户数据。
 - 控制器在各自根节点内查找控件、持有私有状态；缺失资源只停用所属模块，不触碰其他模块。保持原 URL、权限、独立数学/科研 Worker、编译会话与本机引擎的执行边界。不得为追求文件数而合并不同安全域或重型计算引擎。
 - 修改后运行 `node scripts/test-rhmath-research-compute.mjs`、`node scripts/test-rhmath-research-hub.mjs`、`node scripts/test-rh-latex-dist.mjs`、`node scripts/build-rh-latex.mjs --check-only`；进一步运行完整构建、真实浏览器及科研全目录验收。DOM 适配器测试不等同于真实浏览器。模块关闭回归检查其他模块、科研计算区和独立资源不变。
-- 候选分支前一版 `9a11501`：九项预检、完整主站构建、科研专业引擎和轻量科研 UI 通过；真实移动端同页测量和文献项目通过。完整浏览器仍因既有 XeLaTeX 字体名称读取故障（退出码 3）失败，见 [47619187307](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/47619187307) 与 [47619187236](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/47619187236)。后续模块注册和隔离改动按新的 CI 证据判断，尚未宣称全面通过或生产上线。
+- 候选分支前一版 `9a11501`：九项预检、完整主站构建、科研专业引擎和轻量科研 UI 通过；真实移动端同页测量和文献项目通过。完整浏览器仍因既有 XeLaTeX 字体名称读取故障（退出码 3）失败，见 [47619187307](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/47619187307) 与 [47619187236](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/47619187236)。最终版专项验证已通过，证据见第三节。
