@@ -107,3 +107,17 @@ assert.equal((await toolboxPortrait(portraitFile,selfieOpts)).name,'rhmath-portr
 await assert.rejects(toolboxPortrait(portraitFile,{...selfieOpts,request:portraitOpts.request}));
 await assert.rejects(toolboxPortrait(portraitFile,{...selfieOpts,mode:'unknown'}),/无效模型/);
 console.log('Fixed official selfie model protocol regression passed.');
+
+import {toolboxContractVerify} from '../cloudflare-rh/src/toolbox-ocr.js';
+const certPin='a'.repeat(64),signedRow={index:1,field:'fixture',status:'checked',intact:true,valid:true,coverage:'ENTIRE_FILE',wholeFileCryptographicallyValid:true,certificateTrust:'not-established',certificateSha256:certPin,postSignatureChangePolicy:'not-evaluated'};
+const mockContract=signatures=>({origin,token,consent:true,request:async()=>({engine:'pyHanko',filename:'signature-report.json',text:JSON.stringify({...verifyReport,signatureCount:signatures.length,signatures})})});
+const verifiedContract=JSON.parse(await toolboxContractVerify(pdf,{...mockContract([signedRow]),expectedFileSha:digest.toUpperCase(),expectedCertificateSha:certPin}));
+assert.equal(verifiedContract.conclusion,'cryptographic-coverage-only');assert.equal(verifiedContract.certificateTrust,'not-established');
+assert.equal(verifiedContract.matchingWholeFileSignatureCount,1);
+assert.equal(JSON.parse(await toolboxContractVerify(pdf,{...mockContract([signedRow]),expectedFileSha:'0'.repeat(64)})).conclusion,'file-pin-mismatch');
+assert.equal(JSON.parse(await toolboxContractVerify(pdf,{...mockContract([signedRow]),expectedCertificateSha:'b'.repeat(64)})).conclusion,'no-matching-whole-file-certificate');
+assert.equal(JSON.parse(await toolboxContractVerify(pdf,mockContract([]))).conclusion,'unsigned');
+assert.equal(JSON.parse(await toolboxContractVerify(pdf,mockContract([{...signedRow,coverage:'ENTIRE_REVISION',wholeFileCryptographicallyValid:false}]))).conclusion,'no-verified-whole-file-signature');
+await assert.rejects(toolboxContractVerify(pdf,{...mockContract([signedRow]),expectedFileSha:'bad'}),/64位/);
+await assert.rejects(toolboxContractVerify(pdf,mockContract([{...signedRow,certificateSha256:'bad'}])),/指纹/);
+console.log('Contract hash/certificate pin, unsigned and prior-revision distinctions passed (mock transport; pyHanko has independent actual worker tests).');

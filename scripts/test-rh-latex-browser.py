@@ -147,11 +147,11 @@ try:
             errors=[];toolbox.on("pageerror",lambda error:errors.append(str(error)))
             toolbox.goto(url.replace('/latex.html','/toolbox/index.html'),wait_until="domcontentloaded")
             try:
-                expect(toolbox.locator('#count')).to_have_text('167 项本地工具 + 17 项私有服务工具')
+                expect(toolbox.locator('#count')).to_have_text('168 项本地工具 + 18 项私有服务工具')
             except AssertionError as e:
                 raise AssertionError(f'工具箱初始化失败，页面错误：{errors}') from e
             toolbox.locator('#category').select_option('private')
-            expect(toolbox.locator('#count')).to_have_text('0 项本地工具 + 17 项私有服务工具')
+            expect(toolbox.locator('#count')).to_have_text('0 项本地工具 + 18 项私有服务工具')
             toolbox.get_by_role('button',name='图片文字识别（PaddleOCR 私有服务）',exact=True).click()
             requests=[]
             toolbox.on('request',lambda req:requests.append(req.url) if '/rhmath-private-native/professional' in req.url else None)
@@ -210,6 +210,24 @@ try:
             toolbox.locator('#run').click()
             expect(toolbox.locator('#status')).to_contain_text('禁止回退云端')
             print('PASS native language conversion and nonlocal speech rejection',flush=True)
+            toolbox.locator('#query').fill('汉字读音查询')
+            toolbox.get_by_role('button',name='汉字读音查询（多音字与语境拼音）',exact=True).click()
+            toolbox.locator('#fields input').nth(1).fill('num')
+            toolbox.locator('#run').click()
+            expect(toolbox.locator('#status')).to_contain_text('本机文字转换',timeout=30000)
+            readings=json.loads(toolbox.locator('#result').inner_text())['entries']
+            assert [r['contextual'] for r in readings]==['chong2','qing4','yin2','hang2'],readings
+            assert {'chong2','zhong4'}<=set(readings[0]['readings']),readings
+            assert {'hang2','xing2'}<=set(readings[3]['readings']),readings
+            toolbox.locator('#query').fill('合同 PDF 验签')
+            toolbox.get_by_role('button',name='合同 PDF 验签（完整性及指纹核对）',exact=True).click()
+            toolbox.locator('#fields input[type=file]').set_input_files({'name':'fixture.pdf','mimeType':'application/pdf','buffer':b'%PDF-fixture'})
+            toolbox.locator('#fields input[type=password]').fill('a'*32)
+            toolbox.locator('#run').click()
+            expect(toolbox.locator('#status')).to_contain_text('HTTPS')
+            expect(toolbox.locator('#fields input[type=password]')).to_have_value('')
+            assert not requests,requests
+            print('PASS actual pinyin dictionary contextual/polyphonic readings and contract HTTPS guard',flush=True)
             # Real WASM OCR with an independently drawn English fixture. No remote requests.
             ocr_image=bytes(toolbox.evaluate("""async()=>{const c=document.createElement('canvas');c.width=900;c.height=180;const x=c.getContext('2d');x.fillStyle='white';x.fillRect(0,0,900,180);x.fillStyle='black';x.font='bold 60px sans-serif';x.fillText('RHMATH 12345',30,110);const b=await new Promise(r=>c.toBlob(r,'image/png'));return Array.from(new Uint8Array(await b.arrayBuffer()))}"""))
             ocr_network=[]

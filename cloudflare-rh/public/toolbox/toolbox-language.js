@@ -1,6 +1,26 @@
 // Same-origin dictionaries; speech is restricted to browser-reported local voices.
 const limit=s=>{if(typeof s!=='string'||!s.trim()||s.length>20000)throw Error('请输入1至20000字符的文本');return s};
+export function pronunciationInput(raw,mode){
+ if(typeof raw!=='string')throw Error('请输入汉字或词语');
+ const s=raw.trim(),chars=Array.from(s);
+ if(!chars.length||chars.length>40||!chars.every(c=>/^\p{Script=Han}$/u.test(c))||!['symbol','num','none'].includes(mode))throw Error('请输入1–40个汉字及有效声调格式');
+ return chars;
+}
+// Actual same-origin pinyin-pro dictionary, fixed staged version. No synthetic audio.
+export async function pronunciationLookup(raw,mode,load=()=>import('/static/ocr/pinyin.mjs')){
+ const chars=pronunciationInput(raw,mode),{pinyin}=await load();
+ const contextual=pinyin(chars.join(''),{toneType:mode,type:'array'});
+ if(!Array.isArray(contextual)||contextual.length!==chars.length||contextual.some(x=>typeof x!=='string'))throw Error('拼音词典返回格式异常');
+ const entries=chars.map((character,i)=>{
+  const readings=pinyin(character,{toneType:mode,type:'array',multiple:true});
+  if(!Array.isArray(readings)||readings.some(x=>typeof x!=='string'))throw Error('多音字词典返回格式异常');
+  const known=Array.from(new Set(readings.filter(x=>x!==character&&x.trim())));
+  return {character,contextual:contextual[i]===character?null:contextual[i],readings:known};
+ });
+ return {entries,toneType:mode,scope:'pinyin-pro 3.26.0 词典候选及语境推断；不等同国家审音标准、完整异读词表或真人标准录音。罕见字可能无结果，语境读音需核对。'};
+}
 export async function languageConvert(id,values){
+ if(id==='pronunciation-lookup')return JSON.stringify(await pronunciationLookup(values[0],values[1]),null,2);
  const s=limit(values[0]);
  if(id==='simplified-traditional'){
   const from=values[1],to=values[2],allowed=['cn','t','tw','twp','hk'];

@@ -78,3 +78,25 @@ export async function toolboxPortrait(file,{origin,token,consent=false,signal,re
  if(r?.engine!==engine||r.filename!==filename||!(r.bytes instanceof Uint8Array)||r.bytes.length>8*1024*1024||![137,80,78,71,13,10,26,10].every((v,i)=>r.bytes[i]===v))throw Error('无效遮罩结果');
  return {name:'rhmath-'+filename,blob:new Blob([r.bytes],{type:'image/png'})};
 }
+
+// A contract-specific summary is derived only from the existing hash-bound
+// pyHanko report. A digest obtained from an independent trusted source is a pin,
+// not proof of certificate trust or identity.
+export async function toolboxContractVerify(file,{expectedFileSha='',expectedCertificateSha='',...options}={}){
+ const pin=(value,label)=>{
+  if(typeof value!=='string')throw Error(label+'须为SHA-256十六进制');
+  const s=value.trim().toLowerCase();if(s&&!/^[a-f0-9]{64}$/.test(s))throw Error(label+'须为64位SHA-256十六进制');return s||null;
+ };
+ const filePin=pin(expectedFileSha,'预期文件摘要'),certPin=pin(expectedCertificateSha,'预期证书指纹');
+ const report=JSON.parse(await toolboxPdfVerify(file,options));
+ const signatures=report.signatures.map(s=>{
+  if(s.status!=='checked')return {...s,expectedCertificateMatch:certPin?'unresolved':'not-requested'};
+  if(typeof s.certificateSha256!=='string'||!/^[a-f0-9]{64}$/.test(s.certificateSha256))throw Error('验签报告证书指纹无效');
+  return {...s,expectedCertificateMatch:certPin?(s.certificateSha256===certPin?'matches':'mismatch'):'not-requested'};
+ });
+ const fileMatch=filePin?(report.fileSha256===filePin?'matches':'mismatch'):'not-requested';
+ const covering=signatures.filter(s=>s.status==='checked'&&s.wholeFileCryptographicallyValid===true);
+ const certCovering=certPin?covering.filter(s=>s.expectedCertificateMatch==='matches'):covering;
+ const conclusion=report.signatureCount===0?'unsigned':fileMatch==='mismatch'?'file-pin-mismatch':!covering.length?'no-verified-whole-file-signature':certPin&&!certCovering.length?'no-matching-whole-file-certificate':'cryptographic-coverage-only';
+ return JSON.stringify({schema:'rhmath-contract-check-v1',fileSha256:report.fileSha256,expectedFileMatch:fileMatch,signatureCount:report.signatureCount,wholeFileSignatureCount:covering.length,matchingWholeFileSignatureCount:certPin?certCovering.length:null,conclusion,signatures,certificateTrust:'not-established',scope:'只检查当前PDF密码学完整性、签名覆盖及用户提供的独立可信摘要/证书指纹是否一致；不验证证书链、撤销、签署时间、签署人身份、修改许可或合同法律效力。指纹匹配不建立信任。'},null,2);
+}

@@ -237,10 +237,10 @@ try{
  globalThis.window={addEventListener(){}};
  globalThis.location={href:'https://example.invalid/toolbox/index.html'};
  await import('../cloudflare-rh/public/toolbox/toolbox.js');
- assert.equal(entries.get('count').textContent,'167 项本地工具 + 17 项私有服务工具');
+ assert.equal(entries.get('count').textContent,'168 项本地工具 + 18 项私有服务工具');
  const children=entries.get('catalog').children;
- assert.equal(children.length,184);
- assert.equal(new Set(children.map(x=>x.textContent)).size,184);
+ assert.equal(children.length,186);
+ assert.equal(new Set(children.map(x=>x.textContent)).size,186);
  console.log('Toolbox actual entry initialization and catalog count passed.');
 }finally{for(const [key,value] of Object.entries(originalGlobals)){if(value===undefined)delete globalThis[key];else globalThis[key]=value}}
 
@@ -302,3 +302,18 @@ const schoolFull=schoolHeader+'\n'+Array.from({length:2952},(_,i)=>'合成测试
 assert.equal(schoolLookup(schoolFull,'all','ordinary').matchCount,2952);
 assert.equal(schoolLookup(schoolFull,'all','ordinary').matches.length,200);
 console.log('Licensed 320-area snapshot, 31 plate province prefixes and full-size school import boundary tests passed.');
+
+assert.equal(schoolLookup(schoolFixture+'\r\n\r\n','示例','custom').matches[0].note,'');
+assert.equal(schoolLookup('\uFEFF'+schoolFixture+'\n','all','custom').recordCount,1);
+assert.equal(schoolLookup(schoolFixture+'  ','all','custom').matches[0].note,'');
+assert.throws(()=>schoolLookup(schoolFixture.slice(0,-1),'all','custom'),/格式/);
+import {pronunciationInput,pronunciationLookup} from '../cloudflare-rh/public/toolbox/toolbox-language.js';
+assert.deepEqual(pronunciationInput(' 重庆 ','num'),['重','庆']);
+assert.throws(()=>pronunciationInput('A','num'));
+assert.throws(()=>pronunciationInput('中'.repeat(41),'symbol'));
+assert.throws(()=>pronunciationInput('中','bad'));
+const fakePinyin=(s,o)=>o.multiple?(s==='重'?['zhong4','chong2']:['qing4']):['chong2','qing4'];
+const reading=await pronunciationLookup('重庆','num',async()=>({pinyin:fakePinyin}));
+assert.deepEqual(reading.entries[0],{character:'重',contextual:'chong2',readings:['zhong4','chong2']});
+await assert.rejects(pronunciationLookup('重','num',async()=>({pinyin:()=>[]})));
+console.log('TSV final empty field, pronunciation input and dictionary protocol regressions passed.');

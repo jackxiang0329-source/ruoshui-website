@@ -1318,7 +1318,7 @@ export function plateLookup(raw){
 export function schoolLookup(source,query,kind='ordinary',province='all'){
  if(!['ordinary','adult','custom'].includes(kind))fail('名单类型 ordinary/adult/custom');
  if(typeof source!=='string'||!source.trim()||source.length>2000000)fail('请输入官方名单导出的TSV，最多200万字符');
- const rows=source.replace(/^\uFEFF/,'').trimEnd().split(/\r\n|\n|\r/);
+ const rows=source.replace(/^\uFEFF/,'').replace(/(?:\r\n|\n|\r)+$/,'').split(/\r\n|\n|\r/);
  const header=rows.shift();
  if(header!=='学校名称\t学校标识码\t主管部门\t所在地\t办学层次\t备注')fail('表头须为六列：学校名称、学校标识码、主管部门、所在地、办学层次、备注（Tab分隔）');
  const expected=kind==='ordinary'?2952:kind==='adult'?244:null;
