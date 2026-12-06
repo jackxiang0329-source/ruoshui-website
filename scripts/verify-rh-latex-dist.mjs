@@ -7,7 +7,8 @@ export const MAX_ASSET=25*1024*1024;
 const release='tl2026-0cc2592f50103429';
 export const RHMATH_STATIC_FILES=Object.freeze([
  ...['latex.html','research-compute.html','research-hub.html','rh-unified-search.js'].map(output=>({source:'cloudflare-rh/public/'+output,output})),
- ...integratedToolFiles()
+ ...integratedToolFiles(),
+ ...['index.html','toolbox.js','toolbox-core.js','toolbox-image.js'].map(name=>({source:'cloudflare-rh/public/toolbox/'+name,output:'toolbox/'+name}))
 ].map(file=>Object.freeze(file)));
 // 浏览器模块的唯一打包映射；公开路径、worker 和编译隔离保持不变。
 export const RHMATH_BROWSER_MODULES=Object.freeze([
@@ -36,7 +37,7 @@ export async function verifyLatexDist(root){
   checkedDirectories.add(path);
  }
  await directory('');
- for(const path of ['static','static/latex','static/latex/katex','static/pdf'])await directory(path);
+ for(const path of ['static','static/latex','static/latex/katex','static/pdf','toolbox'])await directory(path);
  async function file(path){const stat=await lstat(join(root,path));if(!stat.isFile()||stat.size<1||stat.size>MAX_ASSET)throw Error('Invalid or oversized LaTeX asset: '+path);assets.set(path,stat.size)}
  async function walk(path){await directory(path);const names=await readdir(join(root,path));if(!names.length)throw Error('Empty asset directory: '+path);for(const name of names){const child=path+'/'+name;const entry=await lstat(join(root,child));if(entry.isDirectory())await walk(child);else await file(child)}}
  for(const path of required)await file(path);

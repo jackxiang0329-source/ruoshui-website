@@ -21,8 +21,8 @@ const {stageLatex}=await stage('加载 TeX 资源构建模块',()=>import('./sta
 const {verifyLatexDist,RHMATH_STATIC_FILES,RHMATH_BROWSER_MODULES,browserBuildOptions}=await stage('加载静态产物核验模块',()=>import('./verify-rh-latex-dist.mjs'));
 await stage('复制出版工作台静态资源',async()=>{
 await mkdir(destination,{recursive:true});
+await mkdir(destination+'/toolbox',{recursive:true});
 for(const {source,output} of RHMATH_STATIC_FILES)await cp(source,destination+'/'+output);
-await cp('cloudflare-rh/public/toolbox',destination+'/toolbox',{recursive:true});
 await mkdir(destination+'/latex',{recursive:true});
 await cp('cloudflare-rh/public/latex/examples',destination+'/latex/examples',{recursive:true});
 await cp('cloudflare-rh/public/_headers',destination+'/_headers');

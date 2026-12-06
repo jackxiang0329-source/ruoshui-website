@@ -12,7 +12,7 @@ export async function processImage(id,values){
  // Inspect image dimensions before drawing; input decode is bounded by file size.
  let source;try{source=await createImageBitmap(input);const w=source.width,h=source.height;if(w*h>16000000||w<1||h<1)fail('图片像素超过1600万');
  let c=canvas(w,h),x=ctx(c);
- if(id==='image-format'||id==='image-compress'){const f=args[0],q=id==='image-compress'?Number(args[1]):.9;if(!Number.isFinite(q)||q<.05||q>1)fail('质量范围 0.05–1');if(f==='jpeg'){x.fillStyle='#fff';x.fillRect(0,0,w,h)}x.drawImage(source,0,0);return [await encode(c,f,q)]}
+ if(id==='image-format'||id==='image-compress'){const f=args[0];if(id==='image-compress'&&!['jpeg','webp'].includes(f))fail('压缩格式仅支持 jpeg/webp');const q=id==='image-compress'?Number(args[1]):.9;if(!Number.isFinite(q)||q<.05||q>1)fail('质量范围 0.05–1');if(f==='jpeg'){x.fillStyle='#fff';x.fillRect(0,0,w,h)}x.drawImage(source,0,0);return [await encode(c,f,q)]}
  if(id==='image-resize'){c=canvas(int(args[0],1,8192),int(args[1],1,8192));ctx(c).drawImage(source,0,0,c.width,c.height);return [await encode(c,'png')]}
  if(id==='image-grayscale'){x.drawImage(source,0,0);const d=x.getImageData(0,0,w,h);for(let i=0;i<d.data.length;i+=4){const n=Math.round(.2126*d.data[i]+.7152*d.data[i+1]+.0722*d.data[i+2]);d.data[i]=d.data[i+1]=d.data[i+2]=n}x.putImageData(d,0,0);return [await encode(c,'png')]}
  if(id==='image-pixelate'){const size=int(args[0],2,100),small=canvas(Math.max(1,Math.ceil(w/size)),Math.max(1,Math.ceil(h/size)));ctx(small).drawImage(source,0,0,small.width,small.height);x.imageSmoothingEnabled=false;x.drawImage(small,0,0,w,h);return [await encode(c,'png')]}
