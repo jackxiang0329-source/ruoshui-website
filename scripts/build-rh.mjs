@@ -9,6 +9,7 @@ const runNode=args=>runCommand(process.execPath,args);
 for(const p of ['cloudflare-rh/src/worker.js','cloudflare-rh/public/app.js','cloudflare-rh/public/workspace.js','cloudflare-rh/public/open-math-workspace.js','cloudflare-rh/public/open-math-guides.js','cloudflare-rh/public/open-math-pages.js','cloudflare-rh/public/open-math-ui.js','cloudflare-rh/public/open-math-archive.js','cloudflare-rh/public/open-math-offline.js','cloudflare-rh/public/open-math-global.js','cloudflare-rh/public/open-math-analytics.js','cloudflare-rh/public/open-math-research.js','cloudflare-rh/public/open-math-admin.js','cloudflare-rh/public/problems.js','cloudflare-rh/public/sw.js','cloudflare-rh/public/atlas.js','cloudflare-rh/public/independent-sample.js','cloudflare-rh/scripts/collect-independent.mjs','cloudflare-rh/scripts/translate-open-math.mjs','cloudflare-rh/scripts/translate-open-math-google.mjs','cloudflare-rh/scripts/translate-open-math-free.mjs','cloudflare-rh/scripts/verify-open-math.mjs','cloudflare-rh/scripts/build-lean-runner.mjs','cloudflare-rh/scripts/import-open-math-formal.mjs','cloudflare-rh/scripts/import-open-math-unsolved.mjs']){
  runNode(['--check',p]);
 }
+runNode(['scripts/test-rhmath-exam-integration.mjs']);
 runNode(['scripts/sync-rh-corpus.mjs','--self-test']);
 runNode(['cloudflare-rh/scripts/collect-independent.mjs','--self-test']);
 runNode(['cloudflare-rh/scripts/test-open-math.mjs']);
