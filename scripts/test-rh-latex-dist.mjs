@@ -3,7 +3,7 @@ import {createHash} from 'node:crypto';
 import {mkdtemp,mkdir,writeFile,rm,truncate,symlink,rename} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join,dirname} from 'node:path';
-import {verifyLatexDist,MAX_ASSET,RHMATH_BROWSER_MODULES,browserBuildOptions} from './verify-rh-latex-dist.mjs';
+import {verifyLatexDist,MAX_ASSET,RHMATH_BROWSER_MODULES,RHMATH_VENDOR_ASSETS,browserBuildOptions} from './verify-rh-latex-dist.mjs';
 // 兼容性契约：固定旧入口，不根据生成结果放宽期望。
 const expectedModules=['workbench','math-console','math-worker','research-console','research-worker','session','ai-exam'];
 assert.deepEqual(RHMATH_BROWSER_MODULES.map(m=>m.id),expectedModules);
@@ -57,3 +57,18 @@ try{
  assert.equal((await verifyLatexDist(root)).files,42);
  console.log('20 static release gate regression checks passed (synthetic assets, not WASM).');
 }finally{await rm(root,{recursive:true,force:true})}
+
+// 固定原始第三方路径和目录契约，避免清单变化同时放宽验证。
+assert.deepEqual(RHMATH_VENDOR_ASSETS.map(a=>[a.source,a.output,a.recursive]),[
+ ['node_modules/katex/dist/katex.min.css','static/latex/katex/katex.min.css',false],
+ ['node_modules/katex/dist/fonts','static/latex/katex/fonts',true],
+ ['node_modules/katex/LICENSE','static/latex/katex/LICENSE',false],
+ ['node_modules/pdfjs-dist/legacy/build/pdf.mjs','static/pdf/pdf.mjs',false],
+ ['node_modules/pdfjs-dist/legacy/build/pdf.worker.min.mjs','static/pdf/pdf.worker.mjs',false],
+ ['node_modules/pdfjs-dist/cmaps','static/pdf/cmaps',true],
+ ['node_modules/pdfjs-dist/iccs','static/pdf/iccs',true],
+ ['node_modules/pdfjs-dist/standard_fonts','static/pdf/standard_fonts',true],
+ ['node_modules/pdfjs-dist/wasm','static/pdf/wasm',true],
+ ['node_modules/pdfjs-dist/LICENSE','static/pdf/LICENSE',false]
+]);
+console.log('10 vendor resource path contracts verified.');
