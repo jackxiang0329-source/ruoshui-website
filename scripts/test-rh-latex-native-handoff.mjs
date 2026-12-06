@@ -508,7 +508,10 @@ for(const changed of [{revision:-1},{name:'alpha\n'},{status:'issues'},{present:
 for(const examples of [[{path:'../secret',reason:'missing'}],[{path:'/secret',reason:'missing'}],[{path:'a',reason:'outside'}],[{path:'a',reason:'missing'},{path:'b',reason:'missing'}],[{path:'a',reason:'missing'},{path:'a',reason:'unreadable'}]]){
  assert.throws(()=>parseAudit({...auditFixture,packages:[{...auditIssue,examples,omitted:2-examples.length}]}),/宏包文件审计/);
 }
-assert.throws(()=>parseNativePackageFileAudit(new Uint8Array(1024*1024+1)),/1 MiB/);
+// Invalid JSON cannot establish the audit scope; selected reports retain the 1 MiB limit.
+assert.throws(()=>parseNativePackageFileAudit(new Uint8Array(1024*1024+1)),/JSON 无效/);
+assert.throws(()=>parseNativePackageFileAudit(enc.encode(JSON.stringify(auditFixture)+' '.repeat(1024*1024))),/1 MiB/);
+assert.throws(()=>parseNativePackageFileAudit(new Uint8Array(32*1024*1024+1)),/32 MiB/);
 
 
 
