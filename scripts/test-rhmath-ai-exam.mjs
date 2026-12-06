@@ -28,3 +28,16 @@ const webpage=await fetchLearningSource('https://example.com/page',{fetcher:asyn
 const result=await probeModel(model,{nonce:'ABC',image:'fixture',expected:'XYZ',request:async({messages})=>typeof messages[1].content==='string'?'ABC':'XYZ'});assert.equal(result.vision,'yes');
 assert.equal(await transcribeAudio({name:'a.mp3',size:12},{endpoint:'https://example.com/v1/audio/transcriptions',key:'fixture',model:'m',makeForm:()=>({append(){}}),fetcher:async(u,o)=>{assert.equal(o.credentials,'omit');return new Response('{"text":"转录"}')}}),'转录');
 console.log('资料获取、字幕、音频模拟API及模型路由回归通过');
+
+import {hybridPlan,verifyBankResponse,mergeHybrid,blindReviewTask,validateBlindReview} from '../cloudflare-rh/src/ai-exam-hybrid.js';
+const plan=hybridPlan(c,[{...c.groups[0],bankCount:1}],'physics','physics','test');
+assert.equal(plan.ai.count,1);assert.equal(plan.bank.groups[0].count,1);
+assert.throws(()=>hybridPlan(c,[{...c.groups[0],bankCount:2}],'physics','physics','test'));
+const cert={ok:true,paper:{track:'physics',certifiedOnly:true,strictRubric:true,excludeSimilar:true,report:{quality:{error_count:0}},practice_digest:'a'.repeat(64),total:10,questions:[{...q,number:1,id:'PHY1',subject:'physics',stem:'正式题：求力学关系',rubric_status:'complete',source:'原创'}],certification_manifest:{version:1,entries:[{question_id:'PHY1',question_number:1,slot_points:10,certification_id:1,content_sha256:'b'.repeat(64)}]}}};
+const bank=verifyBankResponse(cert,plan),ai=validate(JSON.stringify({...raw,questions:[q]}),plan.ai,s),mixed=mergeHybrid(plan,bank,ai,s);
+assert.equal(mixed.statistics.total,20);assert.equal(mixed.questions[0].provenance.origin,'certified_bank');assert.equal(mixed.questions[1].provenance.origin,'ai_draft');assert.equal(mixed.status,'ai_draft_requires_human_review');
+assert.throws(()=>verifyBankResponse({...cert,paper:{...cert.paper,certifiedOnly:false}},plan));
+assert.throws(()=>mergeHybrid(plan,{...bank,questions:[{...bank.questions[0],stem:q.stem}]},ai,s));
+const blind=blindReviewTask(mixed.questions);assert.equal(blind.selected.length,1);assert.ok(!blind.prompt.includes('完整推导'));assert.ok(!blind.prompt.includes('正式题：'));
+const findings=validateBlindReview('{"items":[{"number":1,"answer":"另解","status":"solved","note":"独立推导"}]}',blind.selected);assert.equal(findings[0].number,2);assert.equal(findings[0].status,'uncertain');
+console.log('混合组卷及独立盲解回归通过');
