@@ -1,4 +1,4 @@
-name: RHMath isolated XeLaTeX runtime diagnostic
+name: RHMath isolated XeLaTeX matching release candidate
 on:
   workflow_dispatch:
   push:
@@ -13,8 +13,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        lazy: ['true', 'false']
-        isolated: ['true', 'false']
+        lazy: ['true']
+        isolated: ['false', 'true']
     env:
       RHMATH_PROBE_LAZY: ${{ matrix.lazy }}
       RHMATH_PROBE_ISOLATED: ${{ matrix.isolated }}
@@ -29,17 +29,46 @@ jobs:
         with:
           version: 10
       - run: pnpm install --frozen-lockfile
+      - name: Install exact historical SDK only in disposable probe checkout
+        run: pnpm add --save-exact @siglum/engine@0.2.0
       - uses: actions/cache@v4
         with:
           path: ${{ runner.temp }}/rhmath-latex-assets
-          key: rhmath-latex-tl2026-0cc2592f50103429-${{ hashFiles('scripts/stage-latex.mjs') }}
-      - name: Build direct SDK probe with original pinned assets
+          key: rhmath-latex-candidate-tl2026-a609e31ad3926333-${{ hashFiles('scripts/stage-latex.mjs') }}
+      - name: Build direct SDK probe with matched historical release assets
         env:
           RHMATH_LATEX_ASSET_CACHE: ${{ runner.temp }}/rhmath-latex-assets
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p xe-probe/static/latex
+          # Candidate only: discover manifest from official versioned URL and record its
+          # digest. This is not an independently pinned production trust anchor.
+          curl --fail --silent --show-error --max-time 60 'https://packages.siglum.org/releases/tl2026-a609e31ad3926333/runtime.json' -o xe-probe/candidate-manifest.json
+          node --input-type=module <<'NODE'
+          import {readFileSync,writeFileSync} from 'node:fs';
+          import {createHash} from 'node:crypto';
+          const manifest=readFileSync('xe-probe/candidate-manifest.json');
+          if(manifest.length>2*1024*1024)throw Error('Candidate manifest too large');
+          const parsed=JSON.parse(manifest);
+          for(const p of ['wasm/busytex.js','wasm/busytex.wasm','xzwasm.js']){
+            if(!/^[a-f0-9]{64}$/.test(parsed.files?.[p]?.sha256||''))throw Error('Missing candidate asset digest: '+p);
+          }
+          const hash=createHash('sha256').update(manifest).digest('hex');
+          const old='tl2026-0cc2592f50103429',next='tl2026-a609e31ad3926333';
+          const stage='scripts/stage-latex.mjs',runtime='src/services/latexRuntime.ts';
+          for(const path of [stage,runtime]){
+            const src=readFileSync(path,'utf8');
+            if(!src.includes(old))throw Error('Unexpected baseline runtime: '+path);
+            let text=src.replaceAll(old,next);
+            if(path===stage){
+              if(!text.includes('ad16c58e79097e14a148a913adadca9797f6228b7468426ad18b032193f79198'))throw Error('Unexpected baseline digest');
+              text=text.replace('ad16c58e79097e14a148a913adadca9797f6228b7468426ad18b032193f79198',hash);
+            }
+            writeFileSync(path,text);
+          }
+          console.log('Candidate runtime manifest SHA-256:',hash);
+          NODE
           node --input-type=module -e "import {stageLatex} from './scripts/stage-latex.mjs';await stageLatex('xe-probe/static/latex')"
           cat > xe-probe-entry.mjs <<'JS'
           import {SiglumCompiler} from '@siglum/engine/compiler';
@@ -127,8 +156,9 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: ${{ always() }}
         with:
-          name: xe-probe-lazy-${{ matrix.lazy }}-isolated-${{ matrix.isolated }}
+          name: xe-candidate-020-lazy-${{ matrix.lazy }}-isolated-${{ matrix.isolated }}
           path: |
             xe-probe/report.json
+            xe-probe/candidate-manifest.json
             xe-probe/static/latex/runtime-status.json
           retention-days: 7
