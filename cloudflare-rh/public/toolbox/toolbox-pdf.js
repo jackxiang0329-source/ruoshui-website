@@ -27,7 +27,7 @@ export function jpegPdf(pages){
 function selected(s,n){if(!s.trim())return Array.from({length:n},(_,i)=>i+1);const out=[];for(const item of s.split(',')){const m=item.trim().match(/^(\d+)(?:-(\d+))?$/);if(!m)fail('页码格式：1,3-5');const a=Number(m[1]),b=Number(m[2]||a);if(a<1||b<a||b>n||b-a>39)fail('页码超出范围');for(let i=a;i<=b;i++)out.push(i);if(out.length>40)fail('最多选择40页')}return out}
 async function rgbJpeg(c){const b=await toBlob(c,'image/jpeg',.92);return {bytes:new Uint8Array(await b.arrayBuffer()),width:c.width,height:c.height}}
 async function openPdf(input,password){if(!(input instanceof File)||!input.size||input.size>limit)fail('请选择20 MB以内PDF');const data=new Uint8Array(await input.arrayBuffer());if(new TextDecoder().decode(data.subarray(0,5))!=='%PDF-')fail('不是PDF文件');const pdfjs=await import('/static/pdf/pdf.mjs');pdfjs.GlobalWorkerOptions.workerSrc='/static/pdf/pdf.worker.mjs';const task=pdfjs.getDocument({data,password:password||undefined,isEvalSupported:false,useWasm:false,cMapUrl:'/static/pdf/cmaps/',cMapPacked:true,standardFontDataUrl:'/static/pdf/standard_fonts/',iccsUrl:'/static/pdf/iccs/',enableXfa:false});task.onPassword=()=>{task.destroy();};try{return {doc:await task.promise,task,pdfjs}}catch(e){await task.destroy();throw e}}
-async function render(page){const original=page.getViewport({scale:1}),scale=Math.min(1.5,Math.sqrt(maxPixels/(original.width*original.height)));const viewport=page.getViewport({scale});const c=makeCanvas(viewport.width,viewport.height),x=c.getContext('2d');await page.render({canvas:c,canvasContext:x,viewport,background:'#fff'}).promise;return {c,original}}
+async function render(page,requestedScale=1.5){const original=page.getViewport({scale:1}),scale=Math.min(requestedScale,Math.sqrt(maxPixels/(original.width*original.height)));const viewport=page.getViewport({scale});const c=makeCanvas(viewport.width,viewport.height),x=c.getContext('2d');await page.render({canvas:c,canvasContext:x,viewport,background:'#fff'}).promise;return {c,original}}
 const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
 async function dataUrl(c){const b=await toBlob(c,'image/png');return new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result));reader.onerror=()=>reject(Error('图片编码失败'));reader.readAsDataURL(b)})}
 async function extractImages(page,n,out,budget,pdfjs){
@@ -58,23 +58,28 @@ async function extractImages(page,n,out,budget,pdfjs){
 }
 export async function processPdf(id,values){
  if(id==='images-to-pdf'){const files=Array.from(values[0]||[]);if(!files.length||files.length>20||files.reduce((n,f)=>n+f.size,0)>limit)fail('最多20张，总大小20 MB');const pages=[];for(const f of files){if(!['image/png','image/jpeg','image/webp'].includes(f.type))fail('仅支持 PNG/JPEG/WebP');const image=await createImageBitmap(f);try{const c=makeCanvas(image.width,image.height),x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(image,0,0);const jpeg=await rgbJpeg(c);const scale=Math.min(1,1440/c.width,1440/c.height);pages.push({...jpeg,pageWidth:c.width*scale,pageHeight:c.height*scale});c.width=c.height=1}finally{image.close()}}return [file(jpegPdf(pages),'rhmath-images.pdf')]}
- const [input,range,password]=values;const {doc,task,pdfjs}=await openPdf(input,password);try{
+ const [input,range,password,quality]=values;
+ const compress=id==='pdf-compress',dpi=Number(range),q=Number(quality);
+ if(compress&&(!String(range).trim()||!String(quality??'').trim()||!Number.isFinite(dpi)||dpi<36||dpi>150||!Number.isFinite(q)||q<.1||q>.9))fail('DPI范围36–150，JPEG质量0.1–0.9');
+ const {doc,task,pdfjs}=await openPdf(input,password);try{
  if(id==='pdf-info'){const m=await doc.getMetadata();return [file(new Blob([JSON.stringify({pages:doc.numPages,info:m.info},null,2)],{type:'application/json'}),'rhmath-pdf-info.json')]}
- const pages=selected(range||'',doc.numPages);if(pages.length>40)fail('最多40页');let total=0;const out=[],jpegPages=[],longPages=[],htmlPages=[],budget={pixels:0,bytes:0};
+ const pages=selected(compress?'':range||'',doc.numPages);if(pages.length>40)fail('最多40页');let total=0;const out=[],jpegPages=[],longPages=[],htmlPages=[],budget={pixels:0,bytes:0};
  for(const n of pages){const page=await doc.getPage(n);try{
  if(id==='pdf-extract-images'){await extractImages(page,n,out,budget,pdfjs);continue}
  if(id==='pdf-text'){const content=await page.getTextContent();out.push('--- 第 '+n+' 页 ---\n'+content.items.map(x=>x.str+(x.hasEOL?'\n':' ')).join(''));continue}
- const {c,original}=await render(page);total+=c.width*c.height;if(total>40000000)fail('总渲染像素超限，请减少页数');
+ const {c,original}=await render(page,compress?dpi/72:1.5);total+=c.width*c.height;if(total>40000000)fail('总渲染像素超限，请减少页数');
  if(id==='pdf-to-images')out.push(file(await toBlob(c,'image/png'),'rhmath-page-'+n+'.png',true));
  else if(id==='pdf-long-image'){longPages.push(c);continue}
  else if(id==='pdf-html'){const url=await dataUrl(c),content=await page.getTextContent(),caption=content.items.map(x=>x.str||'').join(' ');budget.bytes+=url.length+caption.length;if(budget.bytes>60*1024*1024)fail('HTML输出超过60 MB');htmlPages.push('<section><h2>第 '+n+' 页</h2><img alt="'+esc(caption.slice(0,1000))+'" src="'+url+'"><details><summary>提取文本（非OCR）</summary><pre>'+esc(caption)+'</pre></details></section>')}
 
  else if(id==='pdf-raster')jpegPages.push({...await rgbJpeg(c),pageWidth:original.width,pageHeight:original.height});
+ else if(compress){const b=await toBlob(c,'image/jpeg',q);jpegPages.push({bytes:new Uint8Array(await b.arrayBuffer()),width:c.width,height:c.height,pageWidth:original.width,pageHeight:original.height})}
  else fail('未知PDF工具');
  c.width=c.height=1;
  }finally{page.cleanup()}}
  if(id==='pdf-text')return [file(new Blob([out.join('\n\n')],{type:'text/plain;charset=utf-8'}),'rhmath-pdf-text.txt')];
  if(id==='pdf-raster')return [file(jpegPdf(jpegPages),'rhmath-raster.pdf')];
+ if(compress){const blob=jpegPdf(jpegPages);if(blob.size>=input.size)fail('当前参数无法缩小文件，请尝试降低 DPI 或质量；未输出更大的文件');return [file(blob,'rhmath-compressed-raster.pdf')]}
  if(id==='pdf-long-image'){
   const w=Math.max(...longPages.map(c=>c.width)),h=longPages.reduce((sum,c)=>sum+c.height,0);
   if(h>16384)fail('长图高度超过16384像素，请减少页数');const c=makeCanvas(w,h),x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,w,h);let y=0;for(const page of longPages){x.drawImage(page,Math.floor((w-page.width)/2),y);y+=page.height;page.width=page.height=1}return [file(await toBlob(c,'image/png'),'rhmath-long.png',true)];

@@ -143,7 +143,7 @@ try:
             toolbox=browser.new_page(accept_downloads=True,viewport={"width":390,"height":844},is_mobile=True,has_touch=True)
             errors=[];toolbox.on("pageerror",lambda error:errors.append(str(error)))
             toolbox.goto(url.replace('/latex.html','/toolbox/index.html'),wait_until="domcontentloaded")
-            expect(toolbox.locator('#count')).to_have_text('88 项本地工具')
+            expect(toolbox.locator('#count')).to_have_text('91 项本地工具')
             toolbox.locator('#query').fill('进制')
             toolbox.get_by_role('button',name='任意进制整数转换',exact=True).click()
             toolbox.locator('#run').click();expect(toolbox.locator('#result')).to_have_text('11111111')
@@ -353,7 +353,32 @@ try:
             info,words=edit_pdf('修改 PDF 元数据',['Updated','RHMath','Test','one,two','Fixture'])
             assert info['title']=='Updated' and info['author']=='RHMath' and 'FIRSTVECTOR' in words
             assert not errors,errors
-            print("PASS nine PDF edit operations: real text preserved, page count/order/boxes/metadata verified",flush=True)
+            info,words=edit_pdf('PDF 跨文件插页',['1','2'],multiple=True)
+            assert len(info['pages'])==3 and words.count('SECONDVECTOR')==2 and words.index('FIRSTVECTOR')<words.index('SECONDVECTOR')
+            info,words=edit_pdf('PDF 签名外观（非数字签名）',['1','本人测试','60','8','30'])
+            assert len(info['pages'])==2 and 'FIRSTVECTOR' in words and 'SECONDVECTOR' in words
+            # Verify that only the selected page has a visible image object.
+            toolbox.locator('#query').fill('PDF 签名外观');toolbox.get_by_role('button',name='PDF 签名外观（非数字签名）',exact=True).click()
+            toolbox.locator('#fields input[type=file]').set_input_files({'name':'vector.pdf','mimeType':'application/pdf','buffer':vector})
+            toolbox.locator('#fields input').nth(1).fill('1')
+            toolbox.locator('#run').click();expect(toolbox.locator('#status')).to_contain_text('本机PDF处理')
+            with toolbox.expect_download() as saved:toolbox.locator('#files a').click()
+            signed=pathlib.Path(saved.value.path()).read_bytes()
+            image_counts=toolbox.evaluate("""async raw=>{const pdf=await import('/static/pdf/pdf.mjs');pdf.GlobalWorkerOptions.workerSrc='/static/pdf/pdf.worker.mjs';const t=pdf.getDocument({data:new Uint8Array(raw),isEvalSupported:false,useWasm:false});try{const d=await t.promise,counts=[];for(let i=1;i<=d.numPages;i++){const p=await d.getPage(i),o=await p.getOperatorList();counts.push(o.fnArray.filter(v=>v===pdf.OPS.paintImageXObject||v===pdf.OPS.paintInlineImageXObject).length)}return counts}finally{await t.destroy()}}""",list(signed))
+            assert image_counts==[1,0],image_counts
+            # Generate a real high-resolution embedded image PDF; recompression must be smaller.
+            large=bytes(toolbox.evaluate("""async()=>{const {PDFDocument}=await import('/toolbox/pdf-lib.mjs');const d=await PDFDocument.create(),c=document.createElement('canvas');c.width=c.height=400;const x=c.getContext('2d'),a=x.createImageData(400,400);let s=1234567;for(let i=0;i<a.data.length;i+=4){for(let j=0;j<3;j++){s=(Math.imul(s,1664525)+1013904223)>>>0;a.data[i+j]=s>>>24}a.data[i+3]=255}x.putImageData(a,0,0);const blob=await new Promise(r=>c.toBlob(r,'image/png'));const img=await d.embedPng(await blob.arrayBuffer());for(let i=0;i<2;i++)d.addPage([200,200]).drawImage(img,{x:0,y:0,width:200,height:200});return Array.from(await d.save())}"""))
+            toolbox.locator('#query').fill('PDF 瘦身');toolbox.get_by_role('button',name='PDF 瘦身（有损纯图，全部页面）',exact=True).click()
+            toolbox.locator('#fields input[type=file]').set_input_files({'name':'large.pdf','mimeType':'application/pdf','buffer':large})
+            toolbox.locator('#fields input').nth(1).fill('72');toolbox.locator('#fields input').nth(3).fill('0.3')
+            toolbox.locator('#run').click();expect(toolbox.locator('#status')).to_contain_text('本机PDF处理',timeout=30000)
+            with toolbox.expect_download() as saved:toolbox.locator('#files a').click()
+            compressed=pathlib.Path(saved.value.path()).read_bytes()
+            assert len(compressed)<len(large)
+            count=toolbox.evaluate("""async raw=>{const {PDFDocument}=await import('/toolbox/pdf-lib.mjs');const d=await PDFDocument.load(new Uint8Array(raw));return d.getPages().map(p=>p.getSize())}""",list(compressed))
+            assert count==[{'width':200,'height':200}]*2,count
+            assert not errors,errors
+            print("PASS PDF edit, visible signature, cross-file insert and smaller raster compression",flush=True)
             def local_tool(title,values=None):
                 toolbox.locator('#query').fill(title)
                 toolbox.get_by_role('button',name=title,exact=True).click()

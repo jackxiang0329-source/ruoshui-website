@@ -86,13 +86,13 @@
 | PDF转图片 | 部分（已验收及新候选） | pdf-to-images逐页PNG已验收；pdf-long-image长图候选 |
 | PDF转PPT | 缺失 | 待独立实现及端到端验收 |
 | PDF加水印 | 部分（已验收） | pdf-watermark：居中、宽度、透明度；位置角度待实现 |
-| PDF瘦身 | 缺失 | 待独立实现及端到端验收 |
-| PDF签名 | 缺失 | 待独立实现及端到端验收 |
+| PDF瘦身 | 部分（候选） | pdf-compress：全部页有损栅格化，DPI及质量控制，仅输出更小文件；非无损优化 |
+| PDF签名 | 部分（候选） | pdf-sign-appearance：本人文字签名外观，不生成或验证密码学数字签名 |
 | 图片转PDF | 已有对应实现（已验收） | images-to-pdf |
 | PDF拆分 | 已有对应实现（已验收） | pdf-split：选定页生成新文件 |
 | PDF合并 | 部分（已验收） | pdf-merge：完整文件合并；跨文件逐页选择待实现 |
 | 转纯图PDF | 已有对应实现（已验收） | pdf-raster |
-| PDF页面管理 | 部分（已验收） | pdf-reorder/pdf-rotate：重排、删除、重复、旋转；跨文件插页待实现 |
+| PDF页面管理 | 部分（候选增强） | pdf-reorder/pdf-rotate/pdf-insert：重排、删除、重复、旋转、两文件指定页插入；不保证文档级签名及书签 |
 | PDF图片提取 | 部分（新候选） | pdf-extract-images：支持普通嵌入图像解码PNG，不是原始压缩流或全部特殊图像 |
 | PDF加解密 | 缺失 | 待独立实现及端到端验收 |
 | PDF页面裁剪 | 已有对应实现（已验收） | pdf-crop |

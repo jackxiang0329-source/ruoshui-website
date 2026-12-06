@@ -27,6 +27,7 @@ const PDF_TOOLS=[
  pdf('pdf-html','PDF 转 HTML（图像保版式与提取文本）',[pdfInput,range,password]),
  pdf('pdf-extract-images','PDF 提取嵌入图像（解码PNG）',[pdfInput,range,password]),
  pdf('pdf-raster','PDF 转纯图 PDF（有损栅格化）',[pdfInput,range,password]),
+ pdf('pdf-compress','PDF 瘦身（有损纯图，全部页面）',[pdfInput,{label:'渲染 DPI（36–150）',type:'text',value:'96'},password,{label:'JPEG 质量（0.1–0.9）',type:'text',value:'0.5'}]),
  pdf('pdf-text','PDF 文本提取（不含 OCR）',[pdfInput,range,password]),
  pdf('pdf-info','PDF 元数据与页数读取',[pdfInput,{...range,label:'页码（此工具忽略）'},password])
 ];
@@ -37,6 +38,8 @@ const PDF_EDIT_TOOLS=[
  edit('pdf-merge','PDF 合并（保留页面对象）',[{label:'PDF 文件，按选择顺序，最多20份',type:'pdf-files',value:''}]),
  edit('pdf-split','PDF 拆分 / 提取指定页',[pdfInput,pageRange]),
  edit('pdf-reorder','PDF 页面管理（重排、删除、重复）',[pdfInput,pageRange]),
+ edit('pdf-insert','PDF 跨文件插页',[{label:'先选基础 PDF，再选插入来源 PDF（共两份）',type:'pdf-files',value:''},txt('插在第几页之后（0为开头）','1'),txt('来源页码（可指定顺序）','1')]),
+ edit('pdf-sign-appearance','PDF 签名外观（非数字签名）',[pdfInput,pageRange,txt('本人签名文字','RHMath'),txt('左侧位置 %','60'),txt('底部位置 %','8'),txt('签名宽度占页面 %','30')]),
  edit('pdf-rotate','PDF 页面旋转',[pdfInput,pageRange,txt('角度（90度倍数）','90')]),
  edit('pdf-crop','PDF 页面裁剪（点 pt）',[pdfInput,pageRange,txt('左','10'),txt('下','10'),txt('右','10'),txt('上','10')]),
  edit('pdf-resize','PDF 页面尺寸调整（拉伸至指定尺寸）',[pdfInput,pageRange,txt('宽 pt','595.28'),txt('高 pt','841.89')]),
