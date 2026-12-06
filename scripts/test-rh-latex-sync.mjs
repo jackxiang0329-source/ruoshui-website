@@ -59,3 +59,26 @@ assert.equal(sourceLineRange(mixedLines,6),null);
 assert.equal(sourceLineRange(mixedLines,0),null);
 assert.equal(sourceLine(null,0),null);
 assert.equal(sourceLineRange(null,1),null);
+
+
+// Actual reduced browser XeLaTeX fixture from Actions run 47613038309.
+// The real xdvipdfmx text boxes start 14.94 bp after the paragraph's h point.
+const xeRaw=['SyncTeX Version:1','Input:1:/main.tex','Input:2:/texlive/texmf-dist/tex/latex/base/article.cls','Output:xdv','Magnification:1000','Unit:1','X Offset:4736287','Y Offset:4736287','Content:','{1','h1,3:4063232,4128768:983040,0,0','g1,4:26673152,4128768','}1','{2','h1,5:4063232,4128768:983040,0,0','g1,6:26673152,4128768','}2','Postamble:','Count:53','Post scriptum:',''].join('\n');
+const xeIdentity={...identity,engine:'xelatex'};
+const xePoints=locateSync(xeRaw,xeIdentity,xeIdentity.doc,'tex').points;
+const {forwardPoint,reversePoint}=await import('../cloudflare-rh/latex-workbench/quick/synctex.mjs');
+for(const [line,page] of [[3,1],[5,2]]){
+ const point=forwardPoint(xePoints,'main.tex',line);
+ assert.equal(point.page,page);
+ assert.ok(Math.abs(point.x+983040*72/72.27/65536-148.712)<.01);
+ assert.ok(point.y>=126.735144&&point.y<=136.697744);
+ assert.equal(reversePoint(xePoints,page,148.712,131.716444).line,line);
+}
+for(const bad of [xeRaw.replace('X Offset:4736287','X Offset:0'),xeRaw.replace('Y Offset:4736287','Y Offset:1'),xeRaw.replace('Unit:1','Unit:2'),xeRaw.replace('Magnification:1000','Magnification:1200'),xeRaw+'X Offset:4736287\n',xeRaw.replace('Input:1:/main.tex','Input:1:/external/other.tex')]){
+ assert.equal(locateSync(bad,xeIdentity,xeIdentity.doc,'tex').points.length,0);
+}
+assert.equal(locateSync(xeRaw,{...xeIdentity,engine:'pdflatex'},xeIdentity.doc,'tex').points.length,0);
+assert.equal(locateSync(xeRaw,identity,identity.doc,'tex').points.length,0);
+assert.equal(locateLargeSync(xeRaw,{files:[{path:'main.tex',readable:true}]},'main.tex','xelatex').points.length,0);
+assert.equal(locateSync(xeRaw,xeIdentity,'edited','tex').points.length,0);
+console.log('Measured browser XDV offsets, two-page source identity, reverse coordinates and unsupported-profile rejection passed.');
