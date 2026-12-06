@@ -18,11 +18,10 @@ for(const test of ['scripts/test-rhmath-professional-parameters.mjs','scripts/te
 if(checkOnly){console.log('[RHMath] 回归门禁完成（未打包、未请求运行时资源、未部署）。');process.exit(0)}
 const {build}=await stage('加载 esbuild',()=>import('esbuild'));
 const {stageLatex}=await stage('加载 TeX 资源构建模块',()=>import('./stage-latex.mjs'));
-const {verifyLatexDist,RHMATH_PUBLIC_ASSETS,RHMATH_BROWSER_MODULES,browserBuildOptions}=await stage('加载静态产物核验模块',()=>import('./verify-rh-latex-dist.mjs'));
+const {verifyLatexDist,RHMATH_STATIC_FILES,RHMATH_BROWSER_MODULES,browserBuildOptions}=await stage('加载静态产物核验模块',()=>import('./verify-rh-latex-dist.mjs'));
 await stage('复制出版工作台静态资源',async()=>{
 await mkdir(destination,{recursive:true});
-for(const asset of RHMATH_PUBLIC_ASSETS)await cp('cloudflare-rh/public/'+asset,destination+'/'+asset);
-await cp('scripts/rhmath-bibliography.js',destination+'/research-review-bibliography.js');
+for(const {source,output} of RHMATH_STATIC_FILES)await cp(source,destination+'/'+output);
 await mkdir(destination+'/latex',{recursive:true});
 await cp('cloudflare-rh/public/latex/examples',destination+'/latex/examples',{recursive:true});
 await cp('cloudflare-rh/public/_headers',destination+'/_headers');

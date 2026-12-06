@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {runInNewContext} from 'node:vm';
 import {readFileSync} from 'node:fs';
-import {generateCompute,generateUnifiedWorkbench,INTEGRATED_TOOLS} from './rhmath-research-compute.mjs';
+import {generateCompute,generateUnifiedWorkbench,INTEGRATED_TOOLS,integratedToolFiles} from './rhmath-research-compute.mjs';
 import {importScientificProject} from '../cloudflare-rh/src/latex-research-project.js';
 import {EXTERNAL_ENGINE_PRESETS,EXTERNAL_SCIENTIFIC_RECIPES} from '../cloudflare-rh/src/latex-research-external.js';
 const read=n=>readFileSync(new URL(n,import.meta.url),'utf8');const html=generateCompute(read('../cloudflare-rh/public/latex.html'));assert.equal(html,read('../cloudflare-rh/public/research-compute.html'));assert.ok(!html.includes('src="/static/latex/workbench.js"'));assert.ok(html.includes('src="/static/latex/research-console.js"'));assert.ok(html.includes('data-research="project-import"'));
@@ -13,12 +13,29 @@ for(const raw of ['{}','null','[]','{','x'.repeat(1100001),JSON.stringify({...EX
 const read=path=>readFileSync(new URL('../'+path,import.meta.url),'utf8');
 const html=read('cloudflare-rh/public/latex.html');
 assert.equal(generateUnifiedWorkbench(html,Object.fromEntries(INTEGRATED_TOOLS.map(({kind})=>[kind,read('cloudflare-rh/public/research-'+kind+'.html')]))),html,'一体化模块必须由唯一来源生成');
+const standaloneTools=Object.fromEntries(INTEGRATED_TOOLS.map(({kind})=>[kind,read('cloudflare-rh/public/research-'+kind+'.html')]));
+for(const omitted of INTEGRATED_TOOLS){
+ const config=INTEGRATED_TOOLS.map(tool=>tool===omitted?{...tool,enabled:false}:tool);
+ const candidate=generateUnifiedWorkbench(html,standaloneTools,config);
+ assert.ok(!candidate.includes('id="'+omitted.root+'"'));
+ assert.ok(!candidate.includes('href="#'+omitted.root+'"'));
+ for(const script of omitted.scripts)assert.ok(!candidate.includes('src="/'+script+'"'));
+ for(const keep of config.filter(tool=>tool.enabled!==false)){
+  assert.ok(candidate.includes('id="'+keep.root+'"'));
+  for(const script of keep.scripts)assert.ok(candidate.includes('src="/'+script+'"'));
+ }
+ // 禁用内嵌不会删除独立页面和静态资产，也不改变科研计算区。
+ assert.deepEqual(integratedToolFiles(config),integratedToolFiles());
+ assert.equal(generateCompute(candidate),generateCompute(html));
+}
+assert.throws(()=>integratedToolFiles([...INTEGRATED_TOOLS,INTEGRATED_TOOLS[0]]),/冲突/);
+
 const ids=[...html.matchAll(/\bid="([^"]+)"/g)].map(m=>m[1]);
 assert.equal(new Set(ids).size,ids.length,'工作台 DOM 标识不得重复');
 for(const id of ['rhResearchConsole','rhMathConsole','rhPublication','rhEditor','rhEvidence','rhMeasurement']){
  assert.ok(ids.includes(id));assert.ok(html.includes('href="#'+id+'"'));
 }
-for(const [kind,root,prefix,title] of [['review','rhEvidence','rhEvidence-','文献综述与证据工作台'],['measurement','rhMeasurement','rhMeasurement-','科研测量与量纲']]){
+for(const {kind,root,prefix,title} of INTEGRATED_TOOLS){
  const standalone=read('cloudflare-rh/public/research-'+kind+'.html');
  const start=standalone.indexOf('<section>'),end=standalone.indexOf('<script ',start);
  assert.ok(start>=0&&end>start);

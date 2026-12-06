@@ -2,9 +2,13 @@ import {createHash} from 'node:crypto';
 import {readFile,lstat,readdir} from 'node:fs/promises';
 import {join,resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
+import {integratedToolFiles} from './rhmath-research-compute.mjs';
 export const MAX_ASSET=25*1024*1024;
 const release='tl2026-0cc2592f50103429';
-export const RHMATH_PUBLIC_ASSETS=Object.freeze(['latex.html','research-compute.html','research-hub.html','rh-unified-search.js','research-measurement.html','research-measurement-core.js','research-measurement.js','research-review.html','research-review-core.js','research-review.js']);
+export const RHMATH_STATIC_FILES=Object.freeze([
+ ...['latex.html','research-compute.html','research-hub.html','rh-unified-search.js'].map(output=>({source:'cloudflare-rh/public/'+output,output})),
+ ...integratedToolFiles()
+].map(file=>Object.freeze(file)));
 // 浏览器模块的唯一打包映射；公开路径、worker 和编译隔离保持不变。
 export const RHMATH_BROWSER_MODULES=Object.freeze([
  ['workbench','出版工作台',true,true],
@@ -21,7 +25,7 @@ export function browserBuildOptions(module,destination){
  ...(module.compiler?{alias:{'blake3-wasm/browser.js':'./src/components/tools/siglumHash.ts'}}:{}),
  ...(module.pdf?{external:['/static/pdf/pdf.mjs']}:{} )};
 }
-const required=[...RHMATH_PUBLIC_ASSETS,'research-review-bibliography.js',...RHMATH_BROWSER_MODULES.map(m=>m.output),'static/latex/worker.js','static/latex/busytex.js','static/latex/xzwasm.js','static/latex/runtime-status.json','static/latex/katex/katex.min.css','static/latex/katex/LICENSE','static/pdf/pdf.mjs','static/pdf/pdf.worker.mjs','static/pdf/LICENSE'];
+const required=[...RHMATH_STATIC_FILES.map(f=>f.output),...RHMATH_BROWSER_MODULES.map(m=>m.output),'static/latex/worker.js','static/latex/busytex.js','static/latex/xzwasm.js','static/latex/runtime-status.json','static/latex/katex/katex.min.css','static/latex/katex/LICENSE','static/pdf/pdf.mjs','static/pdf/pdf.worker.mjs','static/pdf/LICENSE'];
 const dirs=['static/latex/katex/fonts','static/pdf/cmaps','static/pdf/iccs','static/pdf/standard_fonts','static/pdf/wasm'];
 export async function verifyLatexDist(root){
  const assets=new Map(),checkedDirectories=new Set();

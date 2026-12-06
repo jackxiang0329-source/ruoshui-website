@@ -33,7 +33,7 @@
 <body>
 <header><nav aria-label="导航"><a href="/">三千弱水 · 开放数学</a><a href="/open-math/problems/">数学难题目录</a><a href="/open-math/papers/">研究论文</a><a href="/research-hub.html">RHMath 全功能平台</a><strong>在线 LaTeX</strong></nav></header>
 <main>
-<h1>RHMath 全功能智能工作台</h1><nav aria-label="工作台模块导航" style="padding:8px 0"><a href="#rhResearchConsole">科研计算</a><a href="#rhMathConsole">专业数学</a><a href="#rhPublication">AI 与 Office</a><a href="#rhEditor">LaTeX 编辑与预览</a><a href="#rhEvidence">文献证据</a><a href="#rhMeasurement">测量与量纲</a><a href="/research-hub.html">全部功能索引</a><a href="/open-math/problems/">开放数学与 Lean</a></nav><p class="muted">从一个想法或一份资料，到可编辑、可核验的专业成果。</p>
+<h1>RHMath 全功能智能工作台</h1><nav aria-label="工作台模块导航" style="padding:8px 0"><a href="#rhResearchConsole">科研计算</a><a href="#rhMathConsole">专业数学</a><a href="#rhPublication">AI 与 Office</a><a href="#rhEditor">LaTeX 编辑与预览</a><!-- RHMath integrated navigation: begin --><a href="#rhEvidence">文献证据</a><a href="#rhMeasurement">测量与量纲</a><!-- RHMath integrated navigation: end --><a href="/research-hub.html">全部功能索引</a><a href="/open-math/problems/">开放数学与 Lean</a></nav><p class="muted">从一个想法或一份资料，到可编辑、可核验的专业成果。</p>
 <section id="rhResearchConsole" class="panel" aria-label="综合科研数据工作台" style="margin-top:16px">
 <h2>综合科研工作台 · 数据、实验与科学计算</h2><p><a href="/research-compute.html">独立科研计算页（不加载出版引擎）</a></p><p><a href="/research-hub.html">返回全学科科研中心</a></p><p><a href="/research-review.html">文献综述与证据工作台（离线双人筛选及数据提取）</a> · <a href="/research-measurement.html">科研测量、单位与量纲工作台</a></p>
 <p class="muted">90项浏览器本地科研计算、162项专业科研算法及13大学科导航：数据分析、实验设计、统计与机器学习、物理仿真、信号处理、化学、生物与生态、材料、遥感、社会科学及可复现流水线。无需模型 API；计算结果附方法范围，统计推断须结合实验设计。</p>
@@ -84,11 +84,13 @@
 <section id="rhMeasurement" class="panel" style="margin-top:16px" aria-label="科研测量与量纲"><h2>科研测量与量纲</h2><p class="muted">在本页直接运行原有工具。项目请主动保存或导出，不自动上传。</p><section class="panel" style="margin-top:12px"><h2>1. 单位换算</h2><label>数值<input id="rhMeasurement-value" type="number" step="any" value="1"></label><label>原单位<input id="rhMeasurement-from" value="MPa"></label><label>目标单位<input id="rhMeasurement-to" value="Pa"></label><button id="rhMeasurement-convert">换算并检查量纲</button><pre id="rhMeasurement-conversion" role="status"></pre><small>支持显式乘除、整数幂和 SI 前缀，如 kg*m/s^2、mol/L、μm、eV。绝对摄氏温度等仿射单位不支持。</small></section><section class="panel" style="margin-top:12px"><h2>2. 测量模型及不确定度</h2><p>使用明确的变量值、单位、标准不确定度及表达式树；相关矩阵为空表示独立。默认示例为动能，必须替换真实数据。</p><textarea id="rhMeasurement-spec" rows="14" spellcheck="false" aria-label="测量模型 JSON"></textarea><button id="rhMeasurement-example">载入动能示例</button><label>导入测量项目<input id="rhMeasurement-import" type="file" accept=".json"></label><button id="rhMeasurement-compute">计算并核验量纲</button><button id="rhMeasurement-export" disabled>导出输入与结果 JSON</button><pre id="rhMeasurement-output" role="status"></pre><details><summary>表达式格式</summary><p>变量 {"var":"m"}；常数为无量纲数值；二元运算 add/sub/mul/div 使用 left、right；整数幂 pow 使用 arg、power；sqrt/exp/log/sin/cos 使用 arg。输出单位须同量纲。非半正定相关矩阵拒绝。</p></details></section></section>
 <!-- RHMath integrated modules: end -->
 </main>
+<!-- RHMath integrated scripts: begin -->
 <script src="/research-review-bibliography.js" defer></script>
 <script src="/research-review-core.js" defer></script>
 <script src="/research-review.js" defer></script>
 <script src="/research-measurement-core.js" defer></script>
 <script src="/research-measurement.js" defer></script>
+<!-- RHMath integrated scripts: end -->
 <script type="module" src="/static/latex/research-console.js"></script>
 <script type="module" src="/static/latex/math-console.js"></script>
 <script type="module" src="/static/latex/workbench.js"></script>
