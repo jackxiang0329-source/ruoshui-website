@@ -1,11 +1,15 @@
-import {cp,rm,mkdir,writeFile,readFile} from 'node:fs/promises';import {spawnSync} from 'node:child_process';
+import {cp,rm,mkdir,writeFile,readFile} from 'node:fs/promises';
+import {spawnSync} from 'node:child_process';
 // 统一构建子进程契约：顺序执行，继承日志，保留原失败退出码。
 function runCommand(command,args){
  const result=spawnSync(command,args,{stdio:'inherit'});
  if(result.status!==0)process.exit(result.status??1);
 }
 const runNode=args=>runCommand(process.execPath,args);
-for(const p of ['cloudflare-rh/src/worker.js','cloudflare-rh/public/app.js','cloudflare-rh/public/workspace.js','cloudflare-rh/public/open-math-workspace.js','cloudflare-rh/public/open-math-guides.js','cloudflare-rh/public/open-math-pages.js','cloudflare-rh/public/open-math-ui.js','cloudflare-rh/public/open-math-archive.js','cloudflare-rh/public/open-math-offline.js','cloudflare-rh/public/open-math-global.js','cloudflare-rh/public/open-math-analytics.js','cloudflare-rh/public/open-math-research.js','cloudflare-rh/public/open-math-admin.js','cloudflare-rh/public/problems.js','cloudflare-rh/public/sw.js','cloudflare-rh/public/atlas.js','cloudflare-rh/public/independent-sample.js','cloudflare-rh/scripts/collect-independent.mjs','cloudflare-rh/scripts/translate-open-math.mjs','cloudflare-rh/scripts/translate-open-math-google.mjs','cloudflare-rh/scripts/translate-open-math-free.mjs','cloudflare-rh/scripts/verify-open-math.mjs','cloudflare-rh/scripts/build-lean-runner.mjs','cloudflare-rh/scripts/import-open-math-formal.mjs','cloudflare-rh/scripts/import-open-math-unsolved.mjs']){runNode(['--check',p])}runNode(['scripts/sync-rh-corpus.mjs','--self-test']);
+for(const p of ['cloudflare-rh/src/worker.js','cloudflare-rh/public/app.js','cloudflare-rh/public/workspace.js','cloudflare-rh/public/open-math-workspace.js','cloudflare-rh/public/open-math-guides.js','cloudflare-rh/public/open-math-pages.js','cloudflare-rh/public/open-math-ui.js','cloudflare-rh/public/open-math-archive.js','cloudflare-rh/public/open-math-offline.js','cloudflare-rh/public/open-math-global.js','cloudflare-rh/public/open-math-analytics.js','cloudflare-rh/public/open-math-research.js','cloudflare-rh/public/open-math-admin.js','cloudflare-rh/public/problems.js','cloudflare-rh/public/sw.js','cloudflare-rh/public/atlas.js','cloudflare-rh/public/independent-sample.js','cloudflare-rh/scripts/collect-independent.mjs','cloudflare-rh/scripts/translate-open-math.mjs','cloudflare-rh/scripts/translate-open-math-google.mjs','cloudflare-rh/scripts/translate-open-math-free.mjs','cloudflare-rh/scripts/verify-open-math.mjs','cloudflare-rh/scripts/build-lean-runner.mjs','cloudflare-rh/scripts/import-open-math-formal.mjs','cloudflare-rh/scripts/import-open-math-unsolved.mjs']){
+ runNode(['--check',p]);
+}
+runNode(['scripts/sync-rh-corpus.mjs','--self-test']);
 runNode(['cloudflare-rh/scripts/collect-independent.mjs','--self-test']);
 runNode(['cloudflare-rh/scripts/test-open-math.mjs']);
 runNode(['--experimental-sqlite','cloudflare-rh/scripts/test-open-math-local.mjs']);
@@ -23,10 +27,17 @@ runNode(['cloudflare-rh/scripts/import-open-math-formal.mjs','dist-rh']);
 runNode(['cloudflare-rh/scripts/import-open-math-unsolved.mjs','dist-rh']);
 if(process.env.OM_MO_POSTS_XML||process.env.OM_MO_USERS_XML||process.env.OM_MO_SNAPSHOT){if(!process.env.OM_MO_POSTS_XML||!process.env.OM_MO_USERS_XML||!process.env.OM_MO_SNAPSHOT)throw Error('Incomplete MathOverflow snapshot configuration');
 const python=process.env.OM_PYTHON||'python3';
-for(const args of [['--self-test'],['--posts',process.env.OM_MO_POSTS_XML,'--users',process.env.OM_MO_USERS_XML,'--snapshot',process.env.OM_MO_SNAPSHOT,'--output','dist-rh/open-math-mathoverflow-index.json']]){runCommand(python,['cloudflare-rh/scripts/import-mathoverflow.py',...args])}}runNode(['scripts/sync-rh-research-index.mjs','--self-test']);
+for(const args of [['--self-test'],['--posts',process.env.OM_MO_POSTS_XML,'--users',process.env.OM_MO_USERS_XML,'--snapshot',process.env.OM_MO_SNAPSHOT,'--output','dist-rh/open-math-mathoverflow-index.json']]){runCommand(python,['cloudflare-rh/scripts/import-mathoverflow.py',...args]);
+ }
+}
+runNode(['scripts/sync-rh-research-index.mjs','--self-test']);
 runNode(['scripts/sync-rh-research-text.mjs','--self-test']);
 runNode(['scripts/audit-rh-research-text.mjs','--self-test']);
-let hasText=false;try{await readFile('cloudflare-rh/public/open-math-text/manifest.json');hasText=true}catch(e){if(e.code!=='ENOENT')throw e}if(hasText){runNode(['scripts/audit-rh-research-text.mjs','dist-rh'])}if(hasText){runNode(['scripts/audit-rh-source-dedup.mjs'])}const routeSource=await readFile('cloudflare-rh/public/open-math-pages.js','utf8');
+let hasText=false;try{await readFile('cloudflare-rh/public/open-math-text/manifest.json');hasText=true}catch(e){if(e.code!=='ENOENT')throw e}if(hasText){
+ runNode(['scripts/audit-rh-research-text.mjs','dist-rh']);
+ runNode(['scripts/audit-rh-source-dedup.mjs']);
+}
+const routeSource=await readFile('cloudflare-rh/public/open-math-pages.js','utf8');
 const {pages}=await import('data:text/javascript;base64,'+Buffer.from(routeSource).toString('base64'));
 const template=await readFile('dist-rh/open-math.html','utf8');
 await writeFile('dist-rh/index.html',template);
