@@ -42,7 +42,39 @@ function ua(s){s=text(s,2048);const m=s.match(/(?:Edg|EdgA|EdgiOS)\/([\d.]+)/)||
 function color(a,b,c,mode){const n=[a,b,c].map(x=>String(x).trim()===''?NaN:Number(x));if(n.some(x=>!Number.isFinite(x)))fail('颜色无效');let rgb;if(mode==='rgb'){if(n.some(x=>x<0||x>255||!Number.isInteger(x)))fail('RGB整数0–255');rgb=n}else if(mode==='hsl'){const [h,s,l]=n;if(h<0||h>360||s<0||s>100||l<0||l>100)fail('HSL范围H0–360 S/L0–100');const light=l/100,A=s/100*Math.min(light,1-light);rgb=[0,8,4].map(o=>{const k=(o+h/30)%12;return Math.round(255*(light-A*Math.max(-1,Math.min(k-3,9-k,1))))})}else fail('格式rgb或hsl');return json({rgb,hex:'#'+rgb.map(x=>x.toString(16).padStart(2,'0')).join('').toUpperCase()})}
 const alleles={A:['AA','AO'],B:['BB','BO'],AB:['AB'],O:['OO']};
 function blood(a,b){if(!Object.hasOwn(alleles,a)||!Object.hasOwn(alleles,b))fail('血型A/B/AB/O');const p=new Set();for(const x of alleles[a])for(const y of alleles[b])for(const i of x)for(const j of y)p.add(i===j?i:i==='O'?j:j==='O'?i:'AB');return json({possible:[...p].sort(),scope:'常规ABO模型，不含罕见表型，不作亲子鉴定或医疗判断'})}
+// Local creative combinations, not identity/brand availability checks.
+const namePools={
+ project:[['Nova','Clear','Bright','Ever','Open','Blue','Swift','True','North','Luma','Green','Silver'],['Lab','Works','Forge','Path','Bridge','Studio','Field','Wave','Lens','Grid','Spring','Nest']],
+ english:[['Alex','Taylor','Jordan','Morgan','Casey','Riley','Jamie','Avery','Robin','Sam','Cameron','Quinn'],['Lee','Reed','Parker','Hayes','Blake','Brooks','Ellis','Lane','Reese','Wells','Gray','Hill']],
+ nickname:[['清风','星河','远山','秋水','初雪','云间','微光','青竹','白露','松间','晨曦','月下'],['拾梦','听雨','漫步','归舟','读书','看海','小记','寻光','望月','行者','旅人','过客']]
+};
+function names(kind,count){
+ const n=Number(count),p=namePools[kind];
+ if(!p||!String(count).trim()||!Number.isInteger(n)||n<1||n>30)fail('生成数量1–30');
+ const pool=p[0].flatMap(a=>p[1].map(b=>a+(kind==='english'?' ':'')+b));
+ const out=[];for(let i=0;i<n;i++){const j=rand(pool.length);out.push(pool[j]);pool.splice(j,1)}
+ return out.join('\n')+'\n（随机组合，不核验重名、身份、商标或域名）';
+}
+function calorieSum(input,unit){
+ if(!['kcal','kJ'].includes(unit))fail('能量单位kcal或kJ');
+ const rows=text(input,12000).split(/\r?\n/).filter(x=>x.trim());if(!rows.length||rows.length>50)fail('请输入1–50条食物记录');
+ let total=0;
+ const items=rows.map(row=>{const f=row.split(',').map(x=>x.trim());if(f.length!==3||!f[0]||f[0].length>80||!f.slice(1).every(x=>/^\d+(?:\.\d+)?$/.test(x)))fail('格式：名称,食用克数,每100克能量');const [grams,energy]=f.slice(1).map(Number);if(grams<=0||grams>100000||energy<0||energy>(unit==='kJ'?5000:1200))fail('克数或能量超限');const kcal=grams*energy/100/(unit==='kJ'?4.184:1);total+=kcal;return {food:f[0],grams,kcal:+kcal.toFixed(2)}});
+ return json({items,totalKcal:+total.toFixed(2),totalKJ:+(total*4.184).toFixed(2),scope:'仅根据用户提供的包装营养标签计算，不含食品数据库或健康建议'});
+}
+function faceText(input,style){
+ const s=text(input,200).trim();if(!s||/[\r\n]/.test(s))fail('请输入单行文字');
+ const frames={happy:['(ﾉ◕ヮ◕)ﾉ*:･ﾟ✧ ',' ✧'],calm:['( ˘ ᵕ ˘ ) ',' ♡'],surprise:['(⊙_⊙)！','！']};
+ if(!Object.hasOwn(frames,style))fail('样式happy/calm/surprise');
+ return frames[style][0]+s+frames[style][1];
+}
 export const EXTRA_TOOLS=Object.freeze([
+ op('project-name','life','英文项目名称生成（随机词组）',[['数量','10']],n=>names('project',n)),
+ op('english-name','life','英文人名生成（随机组合）',[['数量','10']],n=>names('english',n)),
+ op('nickname','life','随机中文网名',[['数量','10']],n=>names('nickname',n)),
+ op('food-energy','life','食物热量计算（自填营养标签）',[['名称,食用克数,每100克能量','米饭,150,116\n牛奶,200,60','textarea'],['能量单位 kcal/kJ','kcal']],calorieSum),
+ op('contract-diff','life','合同文本对比（逐行差异，非法律审查）',[['旧合同文本','第一条：付款100元','textarea'],['新合同文本','第一条：付款120元','textarea']],(a,b)=>json({changes:JSON.parse(diff(a,b)).filter(x=>x.type!=='equal'),scope:'仅文本逐行比较，不判断条款效力或PDF签名'})),
+ op('face-text','life','文本颜艺（颜文字）',[['文字','今天也要加油'],['样式 happy/calm/surprise','happy']],faceText),
  op('calculator','data','科学计算器（弧度）',[['表达式','sqrt(9)+2^3']],calc),
  op('text-diff','text','文本完整行级差异',[['原文本','a\nb','textarea'],['新文本','a\nc\nb','textarea']],diff),
  op('dedupe-advanced','text','文本段落 / 忽略空白去重',[['文本','甲\n\n乙\n\n甲','textarea'],['模式 paragraph/trim','paragraph']],(a,b)=>b==='paragraph'?[...new Set(text(a).split(/(?:\r?\n[ \t]*){2,}/))].join('\n\n'):b==='trim'?[...new Set(text(a).split(/\r\n|\n|\r/).map(x=>x.trim()).filter(Boolean))].join('\n'):fail('模式无效')),

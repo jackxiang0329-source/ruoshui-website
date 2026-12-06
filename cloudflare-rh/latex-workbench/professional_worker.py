@@ -1,6 +1,7 @@
 """Bounded adapters for a trusted private operator, not a public sandbox."""
 import base64
 import contextlib
+import copy
 import json
 import math
 import os
@@ -95,7 +96,7 @@ def perform(t, root):
                         text=data.decode("utf-8-sig",errors="strict")
                         if re.search(r"<!DOCTYPE|<!ENTITY|digital-signature|macroenabled|vbaProject|TargetMode\s*=\s*['\"]External",text,re.I) or "\x00" in text:
                             raise ValueError("unsupported XML feature")
-                    packed.writestr(i,data,compress_type=zipfile.ZIP_DEFLATED,compresslevel=9)
+                    packed.writestr(copy.copy(i),data,compress_type=zipfile.ZIP_DEFLATED,compresslevel=9)
             with zipfile.ZipFile(dest) as check:
                 if check.namelist()!=names or any(check.read(i.filename)!=original.read(i) for i in entries):
                     raise ValueError("archive roundtrip mismatch")

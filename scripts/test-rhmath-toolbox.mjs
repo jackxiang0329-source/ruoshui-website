@@ -77,3 +77,13 @@ for(const [i,uv] of [[0,[0,0]],[1,[1,0]],[2,[1,1]],[3,[0,1]]])assert.ok(map(...u
 assert.throws(()=>quadTransform([[0,0],[1,1],[1,0],[0,1]]));
 assert.deepEqual(quadTransform([[0,0],[4,0],[4,4],[0,4]])(.5,.5),[2,2]);
 console.log('Advanced image pixel reference and perspective geometry tests passed.');
+
+assert.equal(JSON.parse(await execute('food-energy',['米饭,150,116\n牛奶,200,60','kcal'])).totalKcal,294);
+assert.equal(JSON.parse(await execute('food-energy',['样品,100,418.4','kJ'])).totalKcal,100);
+await assert.rejects(execute('food-energy',['食物,-1,100','kcal']));
+assert.equal(JSON.parse(await execute('contract-diff',['甲\n乙','甲\n丙'])).changes.length,2);
+for(const id of ['project-name','english-name','nickname']){
+ const rows=(await execute(id,['30'])).split('\n').slice(0,-1);assert.equal(rows.length,30);assert.equal(new Set(rows).size,30);await assert.rejects(execute(id,['31']));
+}
+assert.match(await execute('face-text',['你好','happy']),/你好/);
+console.log('Life utility calculation, name uniqueness and text diff checks passed.');
