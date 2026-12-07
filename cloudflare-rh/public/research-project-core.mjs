@@ -436,8 +436,10 @@ export async function collectProjectEvidence(project,taskIds,files){
  need(tasks.length===taskIds.length&&tasks.every(isDirect),'所选任务必须有当前有效的直接执行回执');
  const required=new Set(tasks.map(t=>t.receipt.recordSha256)),sources=new Map();
  need(Array.isArray(files)&&files.length===required.size,'请选择全部原始结果；相同摘要的记录只选择一次');
- let total=0;
+ let total=0,sourceBytes=0;
  for(const file of files){
+  need(file&&int(file.size,1,MAX_COMPUTE_RECORD),'原始记录大小无效');
+  sourceBytes+=file.size;need(sourceBytes<=MAX_BATCH_BYTES,'归档原件累计超过16 MiB');
   const {bytes}=await readRecord(file,MAX_COMPUTE_RECORD);
   const hash=await sha256(bytes);
   need(required.has(hash)&&!sources.has(hash),'原始记录摘要不匹配或重复');
