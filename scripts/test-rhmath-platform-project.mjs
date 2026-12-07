@@ -245,6 +245,17 @@ const hostileSheet=await formatProjectPublicationOffice(JSON.stringify(hostileOf
 const hostileChunks=hostileSheet.spec.sheets.slice(1).flatMap(s=>s.rows.slice(1)).filter(r=>r[0]===hostileOffice.records[0].taskId).map(r=>r[2].slice(6));
 assert.deepEqual(JSON.parse(hostileChunks.join('')),hostileOffice.records[0].result);
 assert.ok(hostileSheet.spec.sheets.slice(1).flatMap(s=>s.rows.slice(1)).every(r=>typeof r[2]==='string'&&r[2].startsWith('JSON: ')&&r[2].length<=406));
+// Office 客户端的 OOXML 字符转义标记不得吞掉科研原始文字。
+const officeEscapeValue={_x0041_:'_x005f_x0042_ _X00af_ _xD800_',data:'a'.repeat(393)+'_x0043_'+'😀'.repeat(510)};
+const officeEscapeReference={...publicationDoc,records:[{...publicationDoc.records[0],result:officeEscapeValue},publicationDoc.records[1]]};
+for(const kind of ['docx','xlsx']){
+ const {spec}=await formatProjectPublicationOffice(JSON.stringify(officeEscapeReference),kind);
+ const parts=kind==='docx'?spec.blocks.slice(spec.blocks.findIndex(b=>b.text.startsWith('结果 1')),spec.blocks.findIndex(b=>b.text.startsWith('结果 2'))).filter(b=>b.text.startsWith('JSON ')).map(b=>b.text.slice(b.text.indexOf(': ')+2)):spec.sheets.slice(1).flatMap(s=>s.rows.slice(1)).filter(r=>r[0]===officeEscapeReference.records[0].taskId).map(r=>r[2].slice(6));
+ assert.ok(parts.length>1);
+ const raw=parts.join('');
+ assert.ok(!/_x[0-9a-f]{4}_/i.test(raw));
+ assert.deepEqual(JSON.parse(raw),officeEscapeValue);
+}
 await assert.rejects(formatProjectPublicationOffice(publication.raw,'pptx'),/仅支持/);
 const texReport=await prepareProjectPublicationTex(batchState,asFile(evidence),[allIds[2],allIds[0]]);
 assert.equal(texReport.referenceSha256,sha(publication.raw));
