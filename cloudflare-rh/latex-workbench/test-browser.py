@@ -7,7 +7,12 @@ parser=argparse.ArgumentParser(description="RHMath staged real browser acceptanc
 parser.add_argument("--mode", choices=("assets","editor","smoke","book","remote-book","remote-elegant","full"), default="full")
 parser.add_argument("--engine", choices=("pdf","xe","lua"), help="limit smoke or Chinese book mode (local/remote) to one engine")
 parser.add_argument("--handoff-input",type=Path,help="actual main-site browser exports; required for cross-workbench gate")
+parser.add_argument("--handoff-output",type=Path,help="new absolute directory for actual independent browser ZIPs")
 args=parser.parse_args()
+if args.handoff_output and (not args.handoff_input or not args.handoff_output.is_absolute() or args.engine):
+    parser.error("--handoff-output requires both engines, --handoff-input and an absolute directory")
+if args.handoff_output:
+    args.handoff_output.mkdir(mode=0o700)
 if args.handoff_input and (args.mode!="remote-book" or not args.handoff_input.is_absolute()):
     parser.error("--handoff-input requires remote-book and an absolute directory")
 if args.engine and args.mode not in ("smoke","book","remote-book"):
@@ -176,6 +181,13 @@ def compile_combined_book(page,engine,remote=False):
     print("PASS:",engine,"Chinese book, Biber and MakeIndex PDF content verified",flush=True)
     if args.handoff_input:
         print("PASS:",engine,"actual main-site ZIP to independent Chinese PDF via saved and re-exported project",flush=True)
+    if args.handoff_output:
+        # Only publish the very ZIP that was independently reimported and
+        # compiled successfully. The main-site reverse gate consumes it.
+        target=args.handoff_output/(profile["engine"]+".zip")
+        exported.value.save_as(str(target))
+        assert target.read_bytes()==Path(exported.value.path()).read_bytes()
+        print("PASS: actual independent browser export",profile["engine"],hashlib.sha256(target.read_bytes()).hexdigest(),flush=True)
 
 def compile_combined_book_matrix(browser,engines=("xe","lua"),remote=False):
     # Isolate cold-start engine resources, project state and failures. A first
