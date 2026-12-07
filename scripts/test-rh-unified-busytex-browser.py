@@ -41,7 +41,8 @@ with sync_playwright() as p:
         try:
             page=context.new_page()
             page.goto(ORIGIN+"/latex.html",wait_until="domcontentloaded",timeout=30000)
-            page.locator("#unifiedBusytex").check()
+            expect(page.locator("#unifiedBusytex")).to_be_checked()
+            # 编译必须直接使用构建配置的默认内核，而非测试手动勾选。
             if engine=="xelatex":
                 page.locator("details").filter(has=page.locator("#newPath")).evaluate("(node) => node.open = true")
                 page.locator("#newPath").fill("chapters/child.tex")
@@ -56,4 +57,23 @@ with sync_playwright() as p:
             assert not any(url.endswith("/static/latex/worker.js") for url in requests)
             assert page.locator('iframe[src="/texlyre/rhmath-bridge/bridge.html"]').count()==0
         finally:context.close()
+    # 同源资源故障时禁止悄悄转回旧引擎；使用同一真实主站页面。
+    context=browser.new_context(service_workers="block",accept_downloads=True)
+    attempted=[]
+    context.on("request",lambda req:attempted.append(req.url))
+    context.route("**/texlyre/core/busytex/rhmath-chinese-overlay.json",lambda route:route.fulfill(status=503,content_type="text/plain",body="Unavailable fixture"))
+    try:
+        page=context.new_page()
+        page.goto(ORIGIN+"/latex.html",wait_until="domcontentloaded",timeout=30000)
+        expect(page.locator("#unifiedBusytex")).to_be_checked()
+        page.locator("#source").fill(FIXTURES[0][1])
+        page.locator("#engine").select_option("pdflatex")
+        page.locator("#compile").click()
+        expect(page.locator("#compile")).to_be_enabled(timeout=40000)
+        expect(page.locator("#status")).to_contain_text("编译失败")
+        assert not any(url.endswith("/static/latex/worker.js") or "packages.siglum.org" in url for url in attempted)
+        assert page.locator('iframe[src="/texlyre/rhmath-bridge/bridge.html"]').count()==0
+        assert page.locator("#pdfActions").is_hidden()
+        print("PASS: default unified engine fails closed on unavailable resources; no Siglum fallback",flush=True)
+    finally:context.close()
     browser.close()

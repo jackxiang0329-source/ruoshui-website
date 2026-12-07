@@ -1,10 +1,12 @@
-import {cp,mkdir} from 'node:fs/promises';
+import {cp,mkdir,readFile,writeFile} from 'node:fs/promises';
 import {spawnSync} from 'node:child_process';
 import {appendFileSync} from 'node:fs';
 import {resolve} from 'node:path';
 const args=process.argv.slice(2);
 const checkOnly=args.includes('--check-only');
 const destination=resolve(args.find(a=>a!=='--check-only')||'dist-rh');
+const unifiedDefault=process.env.RHMATH_UNIFIED_DEFAULT??'0';
+if(!['0','1'].includes(unifiedDefault)||unifiedDefault==='1'&&!process.env.RHMATH_UNIFIED_BRIDGE_DIR)throw Error('统一默认内核必须明确启用且提供完整桥接安装目录');
 // Fixed phase labels only: do not publish environment variables, logs or credentials in CI summaries.
 async function stage(name,action){
  console.log('[RHMath] 开始：'+name);
@@ -46,6 +48,12 @@ if(process.env.RHMATH_UNIFIED_BRIDGE_DIR){
   const {stageBridge}=await import('./stage-rh-unified-bridge.mjs');
   await mkdir(destination+'/texlyre',{recursive:true});
   await stageBridge(process.env.RHMATH_UNIFIED_BRIDGE_DIR,destination+'/texlyre/rhmath-bridge');
+  if(unifiedDefault==='1'){
+   const path=destination+'/latex.html',html=await readFile(path,'utf8');
+   const anchor='<input id="unifiedBusytex" type="checkbox">';
+   if(html.split(anchor).length!==2)throw Error('统一默认内核页面锚点异常');
+   await writeFile(path,html.replace(anchor,'<input id="unifiedBusytex" type="checkbox" checked>'));
+  }
  });
 }
 console.log('LaTeX static asset verification:',await stage('核验完整静态产物',()=>verifyLatexDist(destination)));
