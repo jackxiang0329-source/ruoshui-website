@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {MODULES,newProject,validateProject,parseProject,importAsNew,changeProject,fileReference,taskRoute,MAX_FILE_BYTES,verifyMeasurementRecord,verifyComputeRecord,runProjectWorker,executionReadiness,executeProjectTask,planProjectBatch,executeProjectBatch,prepareProjectHandoff,executeProjectHandoffPipeline,projectPlanningMessages,parseProjectPlanningReply,validateProjectBatchProposal,prepareProjectBatchResume,prepareProjectPipelineResume} from '../cloudflare-rh/public/research-project-core.mjs';
+import {MODULES,newProject,validateProject,parseProject,importAsNew,changeProject,fileReference,taskRoute,MAX_FILE_BYTES,verifyMeasurementRecord,verifyComputeRecord,runProjectWorker,executionReadiness,executeProjectTask,planProjectBatch,executeProjectBatch,prepareProjectHandoff,executeProjectHandoffPipeline,projectPlanningMessages,parseProjectPlanningReply,validateProjectBatchProposal,prepareProjectBatchResume,prepareProjectPipelineResume,extractProjectResult} from '../cloudflare-rh/public/research-project-core.mjs';
 const id=n=>n.toString(16).padStart(32,'0'),hash=n=>n.toString(16).padStart(64,'0');
 const p=newProject(id(1),'综合科研');assert.equal(p.revision,0);
 const f={sha256:hash(1),name:'实验.csv',bytes:8};
@@ -204,6 +204,19 @@ assert.equal(resumed.failure,null);assert.equal(resumed.records.length,2);assert
 assert.equal(batchState.tasks[0].receipt.recordSha256,oldRecord);
 assert.equal(batchState.tasks.filter(t=>t.receipt).length,3);
 await assert.rejects(prepareProjectBatchResume(batchState,asFile(partial)),/当前项目版本/);
+const extractedBatch=await extractProjectResult(batchState,allIds[0],asFile(partial));
+assert.equal(extractedBatch.raw,partial.records[0].recordJson);
+assert.equal(extractedBatch.revision,batchState.revision);
+assert.equal((await extractProjectResult(batchState,allIds[1],asFile(resumed))).raw,resumed.records[0].recordJson);
+await assert.rejects(extractProjectResult(batchState,allIds[1],asFile(partial)),/没有所选任务/);
+for(const altered of [
+ {...partial,projectId:id(199)},
+ {...partial,revision:batchState.revision+1},
+ {...partial,planned:[...partial.planned].reverse()},
+ {...partial,records:[{...partial.records[0],recordJson:partial.records[0].recordJson+' '}]},
+ {...partial,records:[{...partial.records[0],receipt:{...partial.records[0].receipt,resultSha256:hash(199)}}]}
+])await assert.rejects(extractProjectResult(batchState,allIds[0],asFile(altered)));
+await assert.rejects(extractProjectResult(apply(batchState,{type:'clear-receipt',id:allIds[0]}),allIds[0],asFile(partial)),/直接执行回执/);
 console.log('批量拓扑顺序、全量原件预检、逐项CAS、失败保留前缀、取消及精确结果摘要通过');
 
 const sampleTask={op:'sample',expression:'x^2',lower:'0',upper:'2',samples:3};
@@ -276,8 +289,17 @@ for(const [i,module,input,adapter,columns,kind] of [
  }
  if(kind==='correlation-matrix'){assert.equal(result.n,3);assert.equal(result.method,'pearson');const expected=module==='math'?Math.sqrt(12/13):1;assert.ok(Math.abs(result.matrix[0][1]-expected)<1e-12)}
  assert.equal(state.tasks.find(t=>t.id===targetId).receipt.dependencies[0].id,sourceId);
+ const renamed=apply(state,{type:'rename',title:'仅修改名称'});
+ for(const row of output.records){
+  const item=await extractProjectResult(renamed,row.id,asFile(output));
+  assert.equal(item.raw,row.recordJson);assert.equal(sha(item.raw),row.receipt.recordSha256);
+ }
+ const sourceOnly=await extractProjectResult(renamed,sourceId,asFile({...output,records:[output.records[0],{...output.records[1],recordJson:'{}'}]}));
+ assert.equal(sourceOnly.raw,output.records[0].recordJson); // other record is not authenticated
+ await assert.rejects(extractProjectResult(renamed,targetId,asFile({...output,records:[output.records[0],{...output.records[1],recordJson:'{}'}]})),/摘要不一致/);
  const cleared=apply(state,{type:'clear-receipt',id:sourceId});
  assert.equal(executionReadiness(cleared,targetId).ready,false);
+ await assert.rejects(extractProjectResult(cleared,targetId,asFile(output)),/直接执行回执/);
  state=initial;count=0;
  const failed=await executeProjectHandoffPipeline(initial,sourceId,src,config,{factory,commit:async(...args)=>{if(count===2)throw Error('版本冲突');return persist(...args)}});
  assert.equal(failed.records.length,1);assert.equal(failed.failure.stage,'downstream');assert.equal(failed.derived.taskId,targetId);assert.equal(state.tasks.find(t=>t.id===targetId).receipt,undefined);
