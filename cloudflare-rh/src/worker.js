@@ -185,7 +185,7 @@ async function omLocal(request,env,url){
 // The only RHMath -> exam boundary: fixed service binding and fixed public practice routes.
 // Never pass cookies, authorization, admin requests, arbitrary URLs, or arbitrary paper snapshots.
 async function examGateway(request,env,url){
- const routes={'/api/exam/config':['GET','config'],'/api/exam/generate':['POST','generate'],'/api/exam/export':['POST','export']};
+ const routes={'/api/exam/config':['GET','config'],'/api/exam/generate':['POST','generate'],'/api/exam/search':['POST','search'],'/api/exam/export':['POST','export']};
  const route=Object.hasOwn(routes,url.pathname)?routes[url.pathname]:null;
  if(!route)return json({ok:false,error:'未知组卷接口'},404);
  if(request.method!==route[0])return json({ok:false,error:'请求方法不合法'},405);
@@ -201,14 +201,14 @@ async function examGateway(request,env,url){
   try{for(;;){const {value,done}=await reader.read();if(done)break;size+=value.byteLength;if(size>20000){await reader.cancel();return json({ok:false,error:'请求过大'},413)}raw+=decoder.decode(value,{stream:true})}raw+=decoder.decode();const parsed=JSON.parse(raw);
    if(!parsed||typeof parsed!=='object'||Array.isArray(parsed)||!parsed.config||typeof parsed.config!=='object')return json({ok:false,error:'缺少组卷配置'},400);
    if(route[1]==='export'&&(!['tex','pdf','layout-preflight'].includes(parsed.format)||typeof parsed.solutions!=='boolean'||!/^[a-f0-9]{64}$/.test(parsed.digest||'')))return json({ok:false,error:'导出参数无效'},400);
-   body=JSON.stringify(route[1]==='generate'?{config:parsed.config}:{config:parsed.config,digest:parsed.digest,format:parsed.format,solutions:parsed.solutions});
+   body=JSON.stringify(route[1]!=='export'?{config:parsed.config}:{config:parsed.config,digest:parsed.digest,format:parsed.format,solutions:parsed.solutions});
   }catch{return json({ok:false,error:'JSON格式无效'},400)}
  }
  try{
   const upstream=await env.EXAM_SERVICE.fetch(new Request('https://exam.internal/api/practice/'+route[1],{method:route[0],headers:{Accept:'application/json, application/x-tex, application/pdf',...(body?{'content-type':'application/json'}:{})},...(body?{body}:{}) ,redirect:'manual'}));
   const type=upstream.headers.get('content-type')||'';
   if(upstream.status>=300&&upstream.status<400)return json({ok:false,error:'正式组卷服务返回异常重定向'},502);
-  if(!/^(application\/(?:json|x-tex|pdf))(?:;|$)/i.test(type))return json({ok:false,error:'正式组卷服务返回非预期格式'},502);
+  if(route[1]==='search'&&!/^application\/json(?:;|$)/i.test(type)||!/^(application\/(?:json|x-tex|pdf))(?:;|$)/i.test(type))return json({ok:false,error:'正式组卷服务返回非预期格式'},502);
   const headers=new Headers({'content-type':type,'cache-control':'no-store','x-content-type-options':'nosniff'});
   for(const k of ['content-disposition','x-layout-advisory-count','x-pdf-envelope-checked']){const v=upstream.headers.get(k);if(v)headers.set(k,v)}
   return new Response(upstream.body,{status:upstream.status,headers});

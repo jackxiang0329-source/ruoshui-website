@@ -1,0 +1,15 @@
+export function slotsOf(c){
+ if(!Array.isArray(c.groups)||!c.groups.length||c.groups.length>12)throw Error('卷式无效');
+ const slots=[];for(const g of c.groups){if(!Number.isInteger(g.count)||g.count<1||g.count>30||!Number.isInteger(g.points)||g.points<1||g.points>40)throw Error('题量或分值无效');for(let i=0;i<g.count;i++)slots.push({...g,number:slots.length+1})}
+ if(slots.length>30||slots.reduce((a,b)=>a+b.points,0)>300)throw Error('最多30题、300分');return slots;
+}
+export function matches(q,s,c){return q.subject===s.subject&&q.kind===s.kind&&q.points===s.points&&q.difficulty>=(s.difficultyMin??c.difficultyMin)&&q.difficulty<=(s.difficultyMax??c.difficultyMax)&&(!s.topic||String(q.topic||q.chapter).trim().normalize('NFC')===s.topic.trim().normalize('NFC'))&&(!c.topics?.length||c.topics.includes(q.chapter)||c.topics.includes(q.topic))}
+function receipt(q,slot){if(typeof q.id!=='string'||!q.id||q.id.length>200||!Number.isSafeInteger(q.certificationId)||q.certificationId<1||!/^[a-f0-9]{64}$/.test(q.contentSha256||''))throw Error('缺少有效题目版本');return {slot,id:q.id,certificationId:q.certificationId,contentSha256:q.contentSha256}}
+export function makePins(c,entries){const slots=slotsOf(c),ids=new Set(),positions=new Set();return entries.map(({slot,item})=>{if(!Number.isInteger(slot)||slot<1||slot>slots.length||positions.has(slot)||ids.has(item.id)||!matches(item,slots[slot-1],c))throw Error('试题篮与当前卷式不匹配，请调整题位或移出题目');positions.add(slot);ids.add(item.id);return receipt(item,slot)}).sort((a,b)=>a.slot-b.slot)}
+export function certifiedItems(data){
+ const p=data?.paper,qs=p?.questions,m=p?.certification_manifest?.entries;
+ if(data?.ok!==true||p?.certifiedOnly!==true||p?.strictRubric!==true||p?.excludeSimilar!==true||p?.report?.quality?.error_count!==0||!/^[a-f0-9]{64}$/.test(p.practice_digest||'')||p?.certification_manifest?.version!==1||!Array.isArray(qs)||!qs.length||!Array.isArray(m)||qs.length!==m.length)throw Error('正式卷认证契约不完整');
+ const ids=new Set();return qs.map((q,i)=>{const v=m[i];if(q.number!==i+1||v.question_number!==i+1||v.question_id!==q.id||v.slot_points!==q.points||ids.has(q.id)||q.rubric_status!=='complete')throw Error('正式题目版本或分值不符');ids.add(q.id);const item={...q,certificationId:v.certification_id,contentSha256:v.content_sha256};receipt(item,i+1);return item});
+}
+export function verifyPaper(data,c){const items=certifiedItems(data),slots=slotsOf(c);if(data.paper.track!==c.track||items.length!==slots.length||data.paper.total!==slots.reduce((n,s)=>n+s.points,0)||items.some((q,i)=>!matches(q,slots[i],c)))throw Error('返回试卷与卷式不符');for(const p of c.pins||[]){const q=items[p.slot-1];if(!q||q.id!==p.id||q.certificationId!==p.certificationId||q.contentSha256!==p.contentSha256)throw Error('服务未保留锁题版本')}if(items.some(q=>(c.excludeQuestionIds||[]).includes(q.id)))throw Error('服务返回已排除题目');return items}
+export function replacementConfig(current,number,seed){const qs=certifiedItems({ok:true,paper:current.paper});if(!Number.isInteger(number)||number<1||number>qs.length)throw Error('换题位置无效');return {...current.config,seed,pins:qs.flatMap((q,i)=>i+1===number?[]:[receipt(q,i+1)]),excludeQuestionIds:[qs[number-1].id]}}

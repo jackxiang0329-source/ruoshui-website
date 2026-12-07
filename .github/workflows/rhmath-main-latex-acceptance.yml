@@ -5,6 +5,11 @@ on:
     branches: [main]
     paths:
       - 'cloudflare-rh/src/latex-*.js'
+      - 'cloudflare-rh/src/ai-exam*.js'
+      - 'cloudflare-rh/public/exam-ai/**'
+      - 'cloudflare-rh/public/exam-live/**'
+      - 'scripts/test-rhmath-ai-exam*'
+      - 'scripts/test-rhmath-exam-service.mjs'
       - 'cloudflare-rh/src/latex-*.mjs'
       - 'cloudflare-rh/public/latex.html'
       - 'cloudflare-rh/public/research-*.html'
@@ -41,6 +46,11 @@ on:
     branches: [main]
     paths:
       - 'cloudflare-rh/src/latex-*.js'
+      - 'cloudflare-rh/src/ai-exam*.js'
+      - 'cloudflare-rh/public/exam-ai/**'
+      - 'cloudflare-rh/public/exam-live/**'
+      - 'scripts/test-rhmath-ai-exam*'
+      - 'scripts/test-rhmath-exam-service.mjs'
       - 'cloudflare-rh/src/latex-*.mjs'
       - 'cloudflare-rh/public/latex.html'
       - 'cloudflare-rh/public/research-*.html'
@@ -180,6 +190,9 @@ jobs:
           python3 -m venv /tmp/rhmath-latex-e2e
           /tmp/rhmath-latex-e2e/bin/pip install playwright==1.56.0
           /tmp/rhmath-latex-e2e/bin/playwright install --with-deps chromium
+      - name: AI exam browser fixture acceptance (no production credentials)
+        if: ${{ !cancelled() && steps.install_browser.outcome == 'success' }}
+        run: /tmp/rhmath-latex-e2e/bin/python -u scripts/test-rhmath-ai-exam-browser.py
       - name: Real browser module isolation and independent tools
         if: ${{ !cancelled() && steps.install_browser.outcome == 'success' }}
         run: /tmp/rhmath-latex-e2e/bin/python -u scripts/test-rh-latex-browser.py --modules-only
