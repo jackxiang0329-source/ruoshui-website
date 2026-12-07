@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {MODULES,newProject,validateProject,parseProject,importAsNew,changeProject,fileReference,taskRoute,MAX_FILE_BYTES,verifyMeasurementRecord,verifyComputeRecord,runProjectWorker,executionReadiness,executeProjectTask,planProjectBatch,executeProjectBatch,prepareProjectHandoff,executeProjectHandoffPipeline,projectPlanningMessages,parseProjectPlanningReply,validateProjectBatchProposal,prepareProjectBatchResume} from '../cloudflare-rh/public/research-project-core.mjs';
+import {MODULES,newProject,validateProject,parseProject,importAsNew,changeProject,fileReference,taskRoute,MAX_FILE_BYTES,verifyMeasurementRecord,verifyComputeRecord,runProjectWorker,executionReadiness,executeProjectTask,planProjectBatch,executeProjectBatch,prepareProjectHandoff,executeProjectHandoffPipeline,projectPlanningMessages,parseProjectPlanningReply,validateProjectBatchProposal,prepareProjectBatchResume,prepareProjectPipelineResume} from '../cloudflare-rh/public/research-project-core.mjs';
 const id=n=>n.toString(16).padStart(32,'0'),hash=n=>n.toString(16).padStart(64,'0');
 const p=newProject(id(1),'综合科研');assert.equal(p.revision,0);
 const f={sha256:hash(1),name:'实验.csv',bytes:8};
@@ -281,6 +281,25 @@ for(const [i,module,input,adapter,columns,kind] of [
  state=initial;count=0;
  const failed=await executeProjectHandoffPipeline(initial,sourceId,src,config,{factory,commit:async(...args)=>{if(count===2)throw Error('版本冲突');return persist(...args)}});
  assert.equal(failed.records.length,1);assert.equal(failed.failure.stage,'downstream');assert.equal(failed.derived.taskId,targetId);assert.equal(state.tasks.find(t=>t.id===targetId).receipt,undefined);
+ const recovered=await prepareProjectPipelineResume(state,asFile(failed));
+ assert.deepEqual(recovered.proposal.taskIds,[targetId]);assert.equal(recovered.raw,failed.derived.inputJson);
+ for(const altered of [
+  {...failed,revision:failed.revision+1},
+  {...failed,projectId:id(200)},
+  {...failed,failure:null},
+  {...failed,failure:{...failed.failure,stage:'handoff'}},
+  {...failed,records:[{...failed.records[0],recordJson:failed.records[0].recordJson+' '}]},
+  {...failed,records:[{...failed.records[0],receipt:{...failed.records[0].receipt,recordSha256:hash(200)}}]},
+  {...failed,derived:{...failed.derived,inputJson:failed.derived.inputJson+' '}},
+  {...failed,derived:{...failed.derived,taskId:sourceId}}
+ ])await assert.rejects(prepareProjectPipelineResume(state,asFile(altered)));
+ const upstreamSha=state.tasks.find(t=>t.id===sourceId).receipt.recordSha256;
+ const retry=await executeProjectBatch(state,recovered.proposal.taskIds,[new File([recovered.raw],recovered.file.name)],{factory,commit:persist});
+ assert.equal(retry.failure,null);assert.equal(retry.records.length,1);assert.equal(count,3);
+ assert.equal(state.tasks.find(t=>t.id===sourceId).receipt.recordSha256,upstreamSha);
+ assert.equal(JSON.parse(retry.records[0].recordJson).result.kind,kind);
+ await assert.rejects(prepareProjectPipelineResume(state,asFile(failed)),/当前项目版本/);
+ await assert.rejects(prepareProjectPipelineResume(state,asFile({...failed,revision:state.revision})),/任务状态/);
  state=initial;count=0;const abort=new AbortController();
  const cancelled=await executeProjectHandoffPipeline(initial,sourceId,src,config,{factory,signal:abort.signal,commit:async(...args)=>{const saved=await persist(...args);abort.abort();return saved}});
  assert.equal(cancelled.records.length,1);assert.equal(cancelled.failure.stage,'handoff');assert.equal(cancelled.derived,null);
