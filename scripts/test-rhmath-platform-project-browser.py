@@ -268,6 +268,39 @@ try:
         auto_row=other.locator('#tasks .entry').filter(has=other.get_by_text('采样交接测试 · 梯形积分',exact=True))
         expect(auto_row).to_contain_text('本机执行已返回')
         print("真实浏览器数学采样→梯形积分两段流水线及派生输入摘要通过")
+        # Additional fixed adapters use real bundled math/research Workers, not mocks.
+        sample_row.get_by_label('执行输入 JSON',exact=True).set_input_files(sample)
+        sample_row.get_by_text('一键执行并交接科研分析',exact=True).click()
+        sample_row.get_by_label('流水线下游分析',exact=True).select_option('math-samples-correlate')
+        with other.expect_download(timeout=75000) as info:
+            sample_row.get_by_role('button',name='执行两段流水线并导出').click()
+        corr_bundle=json.loads(Path(info.value.path()).read_bytes())
+        assert corr_bundle['failure'] is None and len(corr_bundle['records'])==2
+        corr=json.loads(corr_bundle['records'][1]['recordJson'])['result']
+        assert corr['kind']=='correlation-matrix' and abs(corr['matrix'][0][1]-(12/13)**.5)<1e-12
+        clean_input={'name':'clean-integral.json','mimeType':'application/json','buffer':json.dumps({'op':'data_clean','csv':'x,y\\n1,2\\n1,2\\n2,4\\n3,6','delimiter':',','columns':['x','y'],'dropMissing':True,'dropDuplicates':True}).encode()}
+        other.locator('#source-file').set_input_files(clean_input)
+        other.locator('#add-file').click()
+        expect(other.locator('#files')).to_contain_text('clean-integral.json')
+        other.locator('#module').select_option('research')
+        other.locator('#task-title').fill('清洗积分测试')
+        clean_hash=other.locator('#inputs option').filter(has_text='clean-integral.json').get_attribute('value')
+        other.locator('#inputs').select_option(clean_hash)
+        other.locator('#depends').select_option([])
+        other.locator('#add-task').click()
+        clean_row=other.locator('#tasks .entry').filter(has=other.get_by_text('清洗积分测试',exact=True))
+        clean_row.get_by_label('执行输入 JSON',exact=True).set_input_files(clean_input)
+        clean_row.get_by_text('一键执行并交接科研分析',exact=True).click()
+        clean_row.get_by_label('流水线下游分析',exact=True).select_option('research-clean-integrate')
+        clean_row.get_by_label('流水线数值列',exact=True).fill('x,y')
+        with other.expect_download(timeout=75000) as info:
+            clean_row.get_by_role('button',name='执行两段流水线并导出').click()
+        clean_bundle=json.loads(Path(info.value.path()).read_bytes())
+        assert clean_bundle['failure'] is None and len(clean_bundle['records'])==2
+        clean_result=json.loads(clean_bundle['records'][1]['recordJson'])['result']
+        assert clean_result['kind']=='experimental-trapezoid-integral' and clean_result['integral']==8
+        assert hashlib.sha256(clean_bundle['derived']['inputJson'].encode()).hexdigest()==clean_bundle['derived']['file']['sha256']
+        print("真实数学采样相关与清洗数据积分流水线通过")
         # A real Worker failure after one committed task yields a recoverable prefix.
         invalid={'name':'invalid-engine-task.json','mimeType':'application/json','buffer':json.dumps({'op':'rhmath-fixture-unsupported'}).encode()}
         other.locator('#source-file').set_input_files(invalid)
