@@ -6,7 +6,10 @@ parser.add_argument('--modules-only', action='store_true', help='real browser is
 parser.add_argument('--smoke', action='store_true', help='independent cold and engine-switch probes')
 parser.add_argument('--handoff-only', action='store_true', help='only verify advanced ZIP transfer, no compiler execution')
 parser.add_argument('--handoff-output', type=pathlib.Path, help='new absolute directory for actual combined-book browser downloads')
+parser.add_argument('--handoff-input', type=pathlib.Path, help='actual independent workbench ZIPs for reverse acceptance')
 args=parser.parse_args()
+if args.handoff_input and (not args.handoff_only or not args.handoff_input.is_absolute() or args.handoff_output):
+    parser.error('--handoff-input requires --handoff-only and an absolute directory, without --handoff-output')
 if args.handoff_output and (not args.handoff_only or not args.handoff_output.is_absolute()):
     parser.error('--handoff-output requires --handoff-only and an absolute directory')
 if args.handoff_only and (args.smoke or args.modules_only):
@@ -187,7 +190,18 @@ def advanced_profile_handoff_probe(browser):
                 for name,content in originals.items():
                     z.writestr(name,content)
                 z.writestr("rhmath-project.json",json.dumps(profile))
-            page.locator("#importZip").set_input_files({"name":"combined.zip","mimeType":"application/zip","buffer":bundle.getvalue()})
+            if args.handoff_input:
+                returned=args.handoff_input/(engine+".zip")
+                assert returned.is_file() and 0<returned.stat().st_size<=2*1024*1024
+                raw=returned.read_bytes()
+                with zipfile.ZipFile(io.BytesIO(raw)) as z:
+                    assert len(z.namelist())==4 and set(z.namelist())==set(originals)|{"rhmath-project.json"}
+                    assert json.loads(z.read("rhmath-project.json"))==profile
+                    assert all(z.read(name)==content for name,content in originals.items())
+                print("PASS: exact independent browser ZIP received",engine,hashlib.sha256(raw).hexdigest(),flush=True)
+            else:
+                raw=bundle.getvalue()
+            page.locator("#importZip").set_input_files({"name":"combined.zip","mimeType":"application/zip","buffer":raw})
             expect(page.locator("#applyZip")).to_be_enabled(timeout=20000)
             page.locator("#restoreProfile").check()
             page.locator("#applyZip").click()
@@ -201,6 +215,8 @@ def advanced_profile_handoff_probe(browser):
                 assert json.loads(z.read("rhmath-project.json"))==profile
                 assert all(z.read(name)==content for name,content in originals.items())
             expect(page.locator("#pdfActions")).to_be_hidden()
+            if args.handoff_input:
+                print("PASS: independent ZIP restored and re-exported byte-exact from main site",engine,flush=True)
             if args.handoff_output:
                 target=args.handoff_output/(engine+".zip")
                 exported.value.save_as(str(target))
