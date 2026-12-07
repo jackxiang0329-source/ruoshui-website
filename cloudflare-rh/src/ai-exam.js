@@ -1,7 +1,7 @@
 import aiProviderPresets from '../../src/services/deviceApiPresets.json';
 import {mountModelProfile} from './latex-ai-shared-profile.js';
 import {aiEndpoint,aiMessages,requestAiProject,AI_IMAGE_LIMIT,AI_MAX_IMAGES,attachmentVisionPolicy} from './latex-ai-project.js';
-import {readAiAttachment,aiAttachmentKind} from './latex-ai-attachments.js';
+import {readAiAttachment,resolveAiAttachment} from './latex-ai-attachments.js';
 import {transcribeVisionImages} from './latex-ai-vision.js';
 import {config,KINDS,task,validate,review,tex} from './ai-exam-core.js';
 import renderMath from 'katex/contrib/auto-render';
@@ -51,7 +51,7 @@ async function materials(signal,route){
   const name=file.name+(link&&/\.(srt|vtt|txt|md)$/i.test(file.name)?'（'+link+'）':'');
   if(/\.(srt|vtt)$/i.test(file.name)){if(file.size>120000||!file.size)throw Error('字幕为空或超过120KB');append(name,subtitleText(new TextDecoder('utf-8',{fatal:true}).decode(await file.arrayBuffer())));continue}
   if(isAudioFile(file.name)){if(!$('audio-enabled').checked)throw Error('请先配置并授权音频转录服务');status('正在转录：'+file.name+'（额外付费请求）');const text=await transcribeAudio(file,{endpoint:$('audio-endpoint').value.trim(),key:$('audio-key').value,model:$('audio-model').value,signal});append(name+'（模型转录，待核对）',text);continue}
-  const kind=aiAttachmentKind(file.name),policy=attachmentVisionPolicy(kind,kind==='pdf'&&$('visual-pdf').checked?'visual':'auto',vision?'yes':'no');
+  const {kind}=await resolveAiAttachment(file,signal),policy=attachmentVisionPolicy(kind,kind==='pdf'&&$('visual-pdf').checked?'visual':'auto',vision?'yes':'no');
   const out=await readAiAttachment(file,{vision:policy==='visual',autoVision:policy==='auto',remainingImages:AI_MAX_IMAGES-images.length,signal});
   const id=append(name,out.text);for(const img of out.images)images.push({...img,label:(id+' '+img.label).slice(0,260),sourceId:id});
   if(images.reduce((n,x)=>n+x.url.length,0)>AI_IMAGE_LIMIT)throw Error('图像超过6MiB，请分批');
