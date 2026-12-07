@@ -14,6 +14,8 @@ on:
       - 'cloudflare-rh/public/latex.html'
       - 'cloudflare-rh/public/research-*.html'
       - 'cloudflare-rh/public/research-*.js'
+      - 'cloudflare-rh/public/research-project-*.mjs'
+      - 'scripts/test-rhmath-platform-project*'
       - 'cloudflare-rh/public/rh-unified-search.js'
       - 'cloudflare-rh/public/toolbox/**'
       - 'scripts/test-rhmath-toolbox.mjs'
@@ -55,6 +57,8 @@ on:
       - 'cloudflare-rh/public/latex.html'
       - 'cloudflare-rh/public/research-*.html'
       - 'cloudflare-rh/public/research-*.js'
+      - 'cloudflare-rh/public/research-project-*.mjs'
+      - 'scripts/test-rhmath-platform-project*'
       - 'cloudflare-rh/public/rh-unified-search.js'
       - 'cloudflare-rh/public/toolbox/**'
       - 'scripts/test-rhmath-toolbox.mjs'
@@ -111,6 +115,9 @@ jobs:
             argument: ''
           - check: unified-workbench
             script: scripts/test-rhmath-research-compute.mjs
+            argument: ''
+          - check: shared-project
+            script: scripts/test-rhmath-platform-project.mjs
             argument: ''
           - check: unified-directory
             script: scripts/test-rhmath-research-hub.mjs
@@ -190,6 +197,9 @@ jobs:
           python3 -m venv /tmp/rhmath-latex-e2e
           /tmp/rhmath-latex-e2e/bin/pip install playwright==1.56.0
           /tmp/rhmath-latex-e2e/bin/playwright install --with-deps chromium
+      - name: Shared project local browser acceptance (no production credentials)
+        if: ${{ !cancelled() && steps.install_browser.outcome == 'success' }}
+        run: /tmp/rhmath-latex-e2e/bin/python -u scripts/test-rhmath-platform-project-browser.py
       - name: AI exam browser fixture acceptance (no production credentials)
         if: ${{ !cancelled() && steps.install_browser.outcome == 'success' }}
         run: /tmp/rhmath-latex-e2e/bin/python -u scripts/test-rhmath-ai-exam-browser.py
