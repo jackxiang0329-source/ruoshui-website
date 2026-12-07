@@ -34,7 +34,9 @@ if args.local_only:
 root=Path(__file__).resolve().parent.parent/"public"/"latex"/"examples"
 # Verify the HTTP resources before spending minutes booting an engine.
 # A ranged request must not download hundreds of MiB of package data.
-runtime_assets=["busytex_worker.js","busytex_pipeline.js","busytex.js","busytex.wasm","texlive-basic.js","texlive-basic.data","texlive-recommended.js","texlive-recommended.data","texlive-extra.js","texlive-extra.data","biber.js","biber.wasm","biber.data"]
+runtime_pins=json.loads(Path(__file__).with_name("versions.json").read_text(encoding="utf-8"))
+runtime_assets=runtime_pins["busytex"]["runtimeAssets"]
+assert len(runtime_assets)==13 and len(set(runtime_assets))==13
 def verify_runtime_assets():
     target=base+"/texlyre/core/busytex/rhmath-runtime-provenance.json"
     with urlopen(target,timeout=30) as response:
@@ -42,7 +44,7 @@ def verify_runtime_assets():
         raw=response.read(16385)
         assert 0<len(raw)<=16384
     identity=json.loads(raw)
-    pins=json.loads(Path(__file__).with_name("versions.json").read_text(encoding="utf-8"))
+    pins=runtime_pins
     assert identity["schema"]==1 and identity["kind"]=="texlyre-busytex"
     assert identity["release"]==pins["busytex"]["version"]
     assert identity["upstreamArchiveSha256"]==pins["busytex"]["sha256"] and identity["texlyreCommit"]==pins["primary"]["commit"]
@@ -69,8 +71,8 @@ def verify_runtime_assets():
                 assert len(prefix)==8, "Invalid range length: "+name
                 if name.endswith(".wasm"):
                     assert prefix==bytes([0,97,115,109,1,0,0,0]), "Invalid WASM magic: "+name
-        # Full HTTP readback of BusyTeX WASM; other large files retain bounded range checks.
-        if name=="busytex.wasm":
+        # Full HTTP readback for JS and both WASM modules; large data retain range checks.
+        if not name.endswith(".data"):
             digest=hashlib.sha256();count=0
             with urlopen(Request(target,headers={"Accept-Encoding":"identity"}),timeout=60) as response:
                 assert response.status==200 and response.geturl()==target
@@ -78,9 +80,9 @@ def verify_runtime_assets():
                     count+=len(chunk)
                     assert count<=size
                     digest.update(chunk)
-            assert count==size and digest.hexdigest()==meta["sha256"], "BusyTeX HTTP byte digest mismatch"
+            assert count==size and digest.hexdigest()==meta["sha256"], "Runtime HTTP byte digest mismatch: "+name
         print("Runtime asset",name,size,"bytes",flush=True)
-    print("Runtime identity (build hashes; full HTTP digest only for busytex.wasm):",json.dumps(identity),flush=True)
+    print("Runtime identity (build hashes; full HTTP digests for JS and WASM):",json.dumps(identity),flush=True)
 verify_runtime_assets()
 with urlopen(url+"pdf-preview-assets.json",timeout=30) as response:
     manifest=json.load(response)

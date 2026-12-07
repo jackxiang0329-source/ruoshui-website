@@ -1,20 +1,33 @@
-// Build-only evidence for the already hash-verified upstream archive extraction.
+// Build-only identity for verified upstream extraction and final served bytes.
 import {createHash} from 'node:crypto';
 import {createReadStream} from 'node:fs';
-import {readFile,stat,writeFile} from 'node:fs/promises';
+import {readFile,lstat,writeFile,open} from 'node:fs/promises';
 import {join} from 'node:path';
-const dir=process.argv[2],pinsFile=process.argv[3];
-if(!dir||!pinsFile)throw Error('Expected runtime directory and fixed version manifest');
+const [source,dist,pinsFile]=process.argv.slice(2);
+if(!source||!dist||!pinsFile||process.argv.length!==5)throw Error('Expected upstream directory, served directory and fixed version manifest');
 const pins=JSON.parse(await readFile(pinsFile,'utf8'));
-if(pins.schema!==1||pins.busytex.version!=='assets-v1.4.1'||pins.busytex.texlive!==2026||!/^[a-f0-9]{64}$/.test(pins.busytex.sha256))throw Error('Invalid pinned BusyTeX release');
-const names=['busytex_worker.js','busytex_pipeline.js','busytex.js','busytex.wasm','texlive-basic.js','texlive-basic.data','texlive-recommended.js','texlive-recommended.data','texlive-extra.js','texlive-extra.data','biber.js','biber.wasm','biber.data'];
-const assets={};
-for(const name of names){
- const path=join(dir,name),size=(await stat(path)).size;
- if(!Number.isSafeInteger(size)||size<=0)throw Error('Invalid asset size: '+name);
+const validDigest=(s,n)=>typeof s==='string'&&s.length===n&&/^[a-f0-9]+$/.test(s);
+const names=pins.busytex?.runtimeAssets;
+if(pins.schema!==1||pins.busytex?.version!=='assets-v1.4.1'||pins.busytex.texlive!==2026||
+ !validDigest(pins.busytex.sha256,64)||!validDigest(pins.primary?.commit,40)||
+ !Array.isArray(names)||names.length!==13||new Set(names).size!==13||
+ !names.every(n=>typeof n==='string'&&/^[a-z][a-z0-9_-]*\.(js|wasm|data)$/.test(n))||
+ !names.includes('busytex.wasm')||!names.includes('biber.wasm'))throw Error('Invalid pinned BusyTeX release or asset inventory');
+async function identity(path,name){
+ const info=await lstat(path);
+ if(!info.isFile()||!Number.isSafeInteger(info.size)||info.size<=0)throw Error('Invalid asset file: '+name);
+ if(name.endsWith('.wasm')){
+  const fd=await open(path,'r');try{const head=Buffer.alloc(8),{bytesRead}=await fd.read(head,0,8,0);if(bytesRead!==8||head.toString('hex')!=='0061736d01000000')throw Error('Invalid WASM header: '+name)}finally{await fd.close()}
+ }
  const hash=createHash('sha256');let bytes=0;
  for await(const chunk of createReadStream(path)){hash.update(chunk);bytes+=chunk.length}
- if(bytes!==size)throw Error('Asset changed during hashing: '+name);
- assets[name]={bytes,sha256:hash.digest('hex')};
+ if(bytes!==info.size)throw Error('Asset changed during hashing: '+name);
+ return {bytes,sha256:hash.digest('hex')};
 }
-await writeFile(join(dir,'rhmath-runtime-provenance.json'),JSON.stringify({schema:1,kind:'texlyre-busytex',release:pins.busytex.version,upstreamArchiveSha256:pins.busytex.sha256,texlyreCommit:pins.primary.commit,assets},null,2)+'\n');
+const assets={};
+for(const name of names){
+ const a=await identity(join(source,name),name),b=await identity(join(dist,name),name);
+ if(a.bytes!==b.bytes||a.sha256!==b.sha256)throw Error('Served asset differs from verified extraction: '+name);
+ assets[name]=b;
+}
+await writeFile(join(dist,'rhmath-runtime-provenance.json'),JSON.stringify({schema:1,kind:'texlyre-busytex',release:pins.busytex.version,upstreamArchiveSha256:pins.busytex.sha256,texlyreCommit:pins.primary.commit,assets},null,2)+'\n',{flag:'wx'});

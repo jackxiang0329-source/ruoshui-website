@@ -23,6 +23,7 @@ on:
       - "cloudflare-rh/latex-workbench/Dockerfile"
       - "cloudflare-rh/latex-workbench/versions.json"
       - "cloudflare-rh/latex-workbench/runtime-provenance.mjs"
+      - "cloudflare-rh/latex-workbench/test-runtime-provenance.mjs"
       - "src/services/latexRuntime.ts"
       - "scripts/stage-latex.mjs"
       - "cloudflare-rh/latex-workbench/compose.yaml"
@@ -54,6 +55,7 @@ on:
       - "cloudflare-rh/latex-workbench/Dockerfile"
       - "cloudflare-rh/latex-workbench/versions.json"
       - "cloudflare-rh/latex-workbench/runtime-provenance.mjs"
+      - "cloudflare-rh/latex-workbench/test-runtime-provenance.mjs"
       - "src/services/latexRuntime.ts"
       - "scripts/stage-latex.mjs"
       - "cloudflare-rh/latex-workbench/compose.yaml"
@@ -118,7 +120,7 @@ jobs:
           bash -n stage-texlive-resource.sh
           bash -n start-local-publication.sh
           node --check stage-elegant-browser.mjs
-          node --check runtime-provenance.mjs
+          node test-runtime-provenance.mjs
       - name: Build pinned BusyTeX and editor
         run: docker compose build latex
       - name: Start isolated loopback service
