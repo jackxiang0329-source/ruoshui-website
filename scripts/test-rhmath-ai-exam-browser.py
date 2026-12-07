@@ -378,6 +378,75 @@ try:
         assert all('VISION_TRANSCRIPT_'+str(i) in text_only for i in range(1,4))
         assert 'vision-fixture-secret' not in text_only
         expect(pub.locator('#source')).to_have_value(original_source)
+        # Two-page genuine PDF: text-rich page, then a vector-only page.
+        # Build actual PDF objects/xref, not a synthetic magic header.
+        def pdf_stream(data):
+            return b'<< /Length '+str(len(data)).encode()+b' >>\nstream\n'+data+b'\nendstream'
+        objects=[
+            b'<< /Type /Catalog /Pages 2 0 R >>',
+            b'<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>',
+            b'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 200] /Resources << /Font << /F1 5 0 R >> >> /Contents 6 0 R >>',
+            b'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 200] /Resources << >> /Contents 7 0 R >>',
+            b'<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+            pdf_stream(b'BT /F1 10 Tf 10 100 Td (RHMATH_PDF_TEXT_PAGE_ONE ordinary math notes) Tj ET'),
+            pdf_stream(b'0 0 1 rg 40 40 220 120 re f')
+        ]
+        pdf=bytearray(b'%PDF-1.4\n');offsets=[0]
+        for i,obj in enumerate(objects,1):
+            offsets.append(len(pdf));pdf.extend(str(i).encode()+b' 0 obj\n'+obj+b'\nendobj\n')
+        start=len(pdf)
+        pdf.extend(b'xref\n0 8\n0000000000 65535 f \n')
+        for offset in offsets[1:]:pdf.extend(f'{offset:010d} 00000 n \n'.encode())
+        pdf.extend(f'trailer\n<< /Size 8 /Root 1 0 R >>\nstartxref\n{start}\n%%EOF\n'.encode())
+        mixed={'name':'mixed-mobile.dat','mimeType':'application/octet-stream','buffer':bytes(pdf)}
+        def verify_pdf_request(msgs,expected_pages,source_prefix=''):
+            serialized=json.dumps(msgs,ensure_ascii=False)
+            assert 'RHMATH_PDF_TEXT_PAGE_ONE' in serialized and '无文本层' in serialized
+            parts=[p for m in msgs if isinstance(m['content'],list) for p in m['content']]
+            labels=[p['text'] for p in parts if p['type']=='text' and p['text'].startswith('参考图像：')]
+            assert labels==['参考图像：'+source_prefix+'mixed-mobile.dat 第 '+str(i)+' 页' for i in expected_pages],labels
+            urls=image_urls(msgs)
+            assert len(urls)==len(expected_pages) and all(u.startswith('data:image/jpeg;base64,') for u in urls)
+            # Decode actual rendered pixels and inspect the center of the vector-only page.
+            info=page.evaluate("""async url=>{
+              const raw=Uint8Array.from(atob(url.split(',')[1]),c=>c.charCodeAt(0));
+              const bmp=await createImageBitmap(new Blob([raw],{type:'image/jpeg'}));
+              try{const c=document.createElement('canvas');c.width=bmp.width;c.height=bmp.height;
+              const ctx=c.getContext('2d');ctx.drawImage(bmp,0,0);
+              return {width:c.width,height:c.height,pixel:Array.from(ctx.getImageData(c.width/2,c.height/2,1,1).data)};
+              }finally{bmp.close()}
+            }""",urls[-1])
+            assert info['width']==900 and info['height']==600,info
+            assert info['pixel'][2]>200 and info['pixel'][0]<30 and info['pixel'][1]<30,info
+        before=len(calls)
+        page.locator('#files').set_input_files(mixed)
+        page.locator('#vision').uncheck()
+        page.locator('#visual-pdf').uncheck()
+        page.locator('#consent').check();page.locator('#generate').click()
+        expect(page.locator('#status')).to_contain_text('第 2 页没有可提取文字',timeout=20000)
+        expect(page.locator('#generate')).to_be_enabled()
+        assert len(calls)==before
+        page.locator('#vision').check()
+        for full,expected_pages in [(False,[2]),(True,[1,2])]:
+            page.locator('#visual-pdf').set_checked(full)
+            page.locator('#consent').check();page.locator('#generate').click()
+            expect(page.locator('#result')).to_be_visible(timeout=30000)
+            expect(page.locator('#generate')).to_be_enabled()
+            before+=1;assert len(calls)==before
+            verify_pdf_request(calls[-1][1],expected_pages,'S2 ')
+        pub.locator('#aiVisionHelper').uncheck()
+        pub.locator('#aiVisionCapability').select_option('yes')
+        pub.locator('#aiMaterials').set_input_files(mixed)
+        before=len(pub_calls)
+        for mode,expected_pages in [('auto',[2]),('visual',[1,2])]:
+            pub.locator('#aiVisionMode').select_option(mode)
+            pub.locator('#aiGenerate').click()
+            expect(pub.locator('#aiStatus')).to_contain_text('对话已完成',timeout=30000)
+            expect(pub.locator('#aiGenerate')).to_be_enabled()
+            before+=1;assert len(pub_calls)==before
+            verify_pdf_request(pub_calls[-1][1],expected_pages)
+        expect(pub.locator('#source')).to_have_value(original_source)
+        print('PASS: genuine mixed PDF text/vector page, selective/full vision, actual raster pixels and page provenance across both workbenches',flush=True)
         pub.close()
         print('PASS: publication and exam shared real-image input; explicit helper routing, isolated credentials, invalid transcription fail-closed and unchanged manuscript',flush=True)
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth+2'),'mobile horizontal overflow'
