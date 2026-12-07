@@ -60,6 +60,9 @@ export async function verifyLatexDist(root){
  for(const name of ['worker.js','busytex.js','xzwasm.js']){const path='static/latex/'+name,meta=manifest.assets?.[name],data=await readFile(join(root,path));if(meta?.bytes!==data.length||meta.sha256!==createHash('sha256').update(data).digest('hex'))throw Error('Runtime asset integrity mismatch: '+path)}
  const html=await readFile(join(root,'latex.html'),'utf8');if(!html.includes('/static/latex/workbench.js'))throw Error('LaTeX page missing workbench entry');if(!html.includes('/static/latex/katex/katex.min.css'))throw Error('LaTeX page missing KaTeX CSS');if(!html.includes('/static/latex/math-console.js'))throw Error('LaTeX page missing math console entry');if(!html.includes('/static/latex/research-console.js'))throw Error('LaTeX page missing research console entry');
  const hub=await readFile(join(root,'research-hub.html'),'utf8');if(!html.includes('/research-hub.html')||!hub.includes('/research-compute.html#rhResearchConsole'))throw Error('Missing research hub entry');
+ const aiExam=await readFile(join(root,'exam-ai/index.html'),'utf8');
+ if(!aiExam.includes('src="/static/latex/ai-exam.js"')||!aiExam.includes('href="./style.css"')||!aiExam.includes('href="/research-hub.html"'))throw Error('Invalid AI exam entry');
+ for(const route of ['/exam/','/exam-live/','/exam-ai/','/toolbox/'])if(!hub.includes('href="'+route+'"'))throw Error('Missing integrated platform route: '+route);
  const compute=await readFile(join(root,'research-compute.html'),'utf8');if(!compute.includes('id="rhResearchConsole"')||!compute.includes('src="/static/latex/research-console.js"')||compute.includes('src="/static/latex/workbench.js"'))throw Error('Invalid independent research compute entry');
  for(const tool of INTEGRATED_TOOLS){
   const standalone=toolHref(tool,false),target=toolHref(tool),page=await readFile(join(root,standalone.slice(1)),'utf8');

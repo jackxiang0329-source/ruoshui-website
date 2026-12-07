@@ -15,6 +15,8 @@ assert.equal(researchEntry('?rhLocal=evil').local,undefined);assert.equal(resear
 
 for(const key of Object.keys(pages))assert.ok(html.includes('href="'+routePath(key)+'"'));
 assert.ok(html.includes('href="/latex.html#rhPublication"'));
+const stablePlatformRoutes=['/exam/','/exam-live/','/exam-ai/','/toolbox/','/open-math/problems/','/latex.html#rhMathConsole','/research-compute.html#rhResearchConsole'];
+for(const route of stablePlatformRoutes)assert.ok(html.includes('href="'+route+'"'),'Missing platform route: '+route);
 assert.ok(readFileSync(new URL('../cloudflare-rh/public/latex.html',import.meta.url),'utf8').includes('id="rhPublication"'));
 const entries=[{href:'/a',name:'LaTeX 出版',context:'数学'}, {href:'/a',name:'LaTeX 出版',context:'重复'},{href:'/b',name:'实验分析',context:'LaTeX 数学'}];
 assert.deepEqual(searchEntries(entries,'ＬａＴｅＸ 数学').rows.map(x=>x.href),['/a','/b']);
@@ -26,6 +28,7 @@ console.log('统一平台开放数学路由、单一受限脚本、检索排序�
 for(const omitted of INTEGRATED_TOOLS){
  const tools=INTEGRATED_TOOLS.map(tool=>tool===omitted?{...tool,enabled:false}:tool);
  const disabled=generateHub(catalog,disc,recipes,RESEARCH_PRESETS,tools);
+ for(const route of stablePlatformRoutes)assert.ok(disabled.includes('href="'+route+'"'),'Optional module removal broke platform route: '+route);
  assert.ok(!disabled.includes('href="/latex.html#'+omitted.root+'"'));
  assert.ok(disabled.includes('href="'+toolHref(omitted,false)+'"'));
  for(const tool of tools.filter(tool=>tool.enabled!==false))assert.ok(disabled.includes('href="'+toolHref(tool)+'"'));
