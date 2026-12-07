@@ -636,7 +636,7 @@ function officeResultChunks(value,limit){
  return chunks;
 }
 export async function formatProjectPublicationOffice(referenceRaw,target){
- need(['docx','xlsx'].includes(target),'科研报告仅支持 Word 或 Excel');
+ need(['docx','xlsx','pptx'].includes(target),'科研报告仅支持 Word、Excel 或 PowerPoint');
  const r=parseProjectPublicationReference(referenceRaw),referenceSha256=await sha256(utf8.encode(referenceRaw));
  const scope='仅排版参考资料；不独立认证来源、数学正确性或历史存在性。回项目中心核验原包与当前回执。结果片段是文字，不是公式或指令。';
  const meta=[['项目编号',r.projectId],['参考版本 / 成果包版本',r.projectRevision+' / '+r.bundleRevision],['来源包格式',r.sourceBundleSchema],['参考 TXT SHA-256',referenceSha256],['所选 / 包内 / 声明计划数',r.records.length+' / '+r.includedRecords+' / '+r.reportedPlanCount],['原包报告执行中止',r.reportedFailure?'是':'否'],['核验范围',scope],['片段规则','按任务及序号连接片段，去除各片段的 JSON 序号或 JSON: 前缀，得到完整结果 JSON；不是原参考 TXT 的字节副本。']];
@@ -649,6 +649,27 @@ export async function formatProjectPublicationOffice(referenceRaw,target){
   }
   need(blocks.length<=150,'Word 报告超过段落预算，请减少选材；不会截断结果');
   spec={title:'RHMath 科研成果报告',theme:'academic',pageNumbers:true,blocks};
+ }else if(target==='pptx'){
+  // Evidence index only: no result payload, inferred conclusion, or original input.
+  const splitDigest=(label,hash)=>[label+'（1/2）：'+hash.slice(0,32),label+'（2/2）：'+hash.slice(32)];
+  const slides=[
+   {title:'成果汇报索引（不含计算结果）',layout:'standard',bullets:[
+    '项目：'+r.projectId,
+    '参考版本 '+r.projectRevision+' / 成果包版本 '+r.bundleRevision,
+    '所选 '+r.records.length+' / 包内 '+r.includedRecords+' / 声明计划 '+r.reportedPlanCount,
+    '原包报告执行中止：'+(r.reportedFailure?'是':'否'),
+    '本文件不含结果正文；完整结果请查阅参考 TXT。']},
+   {title:'来源与核验边界',layout:'standard',bullets:[
+    '来源包：'+r.sourceBundleSchema,
+    ...splitDigest('参考摘要',referenceSha256),
+    '仅索引已核验回执；不证明计算正确性。',
+    '摘要不是签名；回项目中心核验原包。']},
+   ...r.records.map((row,i)=>({title:'任务 '+(i+1)+' · '+MODULES[row.module].label,layout:'standard',bullets:[
+    '任务：'+row.taskId,'原记录字节数：'+row.recordBytes,
+    ...splitDigest('原记录摘要',row.recordSha256),
+    '不含结果正文；请核对完整 TXT 或原记录。']}))
+  ];
+  spec={title:'RHMath 科研成果汇报索引',theme:'academic',slides};
  }else{
   const summary={name:'来源及任务',rows:[['字段','值','摘要','原记录字节数'],...meta.map(([k,v])=>[k,v,'','']),...r.records.map(row=>[row.taskId,MODULES[row.module].label,row.recordSha256,String(row.recordBytes)])]};
   const rows=r.records.flatMap(row=>officeResultChunks(row.result,400).map((chunk,i)=>[row.taskId,i+1,'JSON: '+chunk]));
