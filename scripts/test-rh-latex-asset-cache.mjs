@@ -8,6 +8,9 @@ const wasm=Buffer.from([0,97,115,109,1,0,0,0]),uri='data:application/wasm;base64
 const xz=externalizeXzWasm(Buffer.from('const src="'+uri+'";'));
 assert.equal(xz.js,'const src="/static/latex/xzwasm.wasm";');assert.deepEqual(xz.wasm,wasm);
 assert.throws(()=>externalizeXzWasm(Buffer.from('const a="nothing";')),/exactly one/);
+assert.throws(()=>externalizeXzWasm(Buffer.from(JSON.stringify([uri,'/static/latex/xzwasm.wasm']))),/existing local path/);
+const bom=externalizeXzWasm(Buffer.from('\uFEFFconst src="'+uri+'";'));
+assert.equal(bom.js,'\uFEFFconst src="/static/latex/xzwasm.wasm";');
 assert.throws(()=>externalizeXzWasm(Buffer.from(JSON.stringify([uri,uri]))),/exactly one/);
 assert.throws(()=>externalizeXzWasm(Buffer.from('"data:application/wasm;base64,AAAA"')),/Invalid/);
 const root=await mkdtemp(join(tmpdir(),'rhmath-asset-test-'));
