@@ -16,6 +16,8 @@ on:
       - 'cloudflare-rh/public/research-*.js'
       - 'cloudflare-rh/public/research-project-*.mjs'
       - 'scripts/test-rhmath-platform-project*'
+      - 'scripts/test-rhmath-project-*-native.py'
+      - 'scripts/rhmath-xetex-primitive-fixtures.mjs'
       - 'scripts/test-rhmath-shared-model.mjs'
       - 'src/services/deviceApiPresets.json'
       - 'cloudflare-rh/public/rh-unified-search.js'
@@ -61,6 +63,8 @@ on:
       - 'cloudflare-rh/public/research-*.js'
       - 'cloudflare-rh/public/research-project-*.mjs'
       - 'scripts/test-rhmath-platform-project*'
+      - 'scripts/test-rhmath-project-*-native.py'
+      - 'scripts/rhmath-xetex-primitive-fixtures.mjs'
       - 'scripts/test-rhmath-shared-model.mjs'
       - 'src/services/deviceApiPresets.json'
       - 'cloudflare-rh/public/rh-unified-search.js'
@@ -274,6 +278,9 @@ jobs:
           version: 10
       - name: Install locked frontend dependencies
         run: pnpm install --frozen-lockfile
+      - name: Fast unified research publication contract (no browser or TeX)
+        timeout-minutes: 3
+        run: node scripts/test-rhmath-platform-project.mjs --publication-bundle
       - name: Install native Office render verification tools
         timeout-minutes: 10
         run: |
