@@ -2,7 +2,7 @@ import aiProviderPresets from '../../src/services/deviceApiPresets.json';
 import {mountModelProfile} from './latex-ai-shared-profile.js';
 import {aiEndpoint,aiMessages,requestAiProject,AI_IMAGE_LIMIT,AI_MAX_IMAGES,attachmentVisionPolicy} from './latex-ai-project.js';
 import {readAiAttachment,resolveAiAttachment,attachmentImageLabel} from './latex-ai-attachments.js';
-import {transcribeVisionImages} from './latex-ai-vision.js';
+import {transcribeVisionImages,attachVisionSources} from './latex-ai-vision.js';
 import {config,KINDS,task,validate,review,tex} from './ai-exam-core.js';
 import renderMath from 'katex/contrib/auto-render';
 import {classifyLink,safeSourceName,fetchLearningSource,subtitleText,isAudioFile,transcribeAudio} from './ai-exam-sources.js';
@@ -82,7 +82,7 @@ $('form').onsubmit=async event=>{event.preventDefault();if(active||practice)retu
  try{if(!$('consent').checked)throw Error('请先确认资料发送与费用');const c=getConfig(),main=modelConfig(),useHelper=$('helper').checked,helper=useHelper?modelConfig('v-'):null,wantReview=$('review').checked,wantPair=$('pair').checked,reviewer=wantReview&&$('review-separate').checked?modelConfig('r-'):main;busy(true);timer=setTimeout(()=>controller.abort(),240000);
  const plan=hybridPlan(c,groups(),$('bank-track').value,$('bank-subject').value,'M'+crypto.randomUUID().replaceAll('-',''),$('bank-topics').value.split(/[,，、\n]/).map(x=>x.trim()).filter(Boolean));let bank=null;if(plan){status('先检查正式题库与认证库存；尚未调用命题模型');bank=await requestBank(plan,{signal})}
  const routing=resolveVision({main,probe:capability,manual:$('vision').checked,helper});const {sources,images}=await materials(signal,routing.route);let sendImages=images,visualNote='视觉路由：'+routing.evidence;
- if(images.length&&routing.route==='helper'&&helper){status('独立视觉模型转录中（额外一次请求）');const trans=await transcribeVisionImages({config:helper,images,signal});for(const page of trans.pages){const s=sources.find(x=>x.id===images[page.id-1].sourceId);s.text+='\n视觉转录（'+page.status+'）：'+page.text+'\n局限：'+page.note}sendImages=[];visualNote=trans.scope;if(trans.needsReview)visualNote+=' 部分图像不可完整识别。'}
+ if(images.length&&routing.route==='helper'&&helper){status('独立视觉模型转录中（额外一次请求）');const trans=await transcribeVisionImages({config:helper,images,signal});sources.splice(0,sources.length,...attachVisionSources(sources,trans));sendImages=[];visualNote=trans.scope;if(trans.needsReview)visualNote+=' 部分图像不可完整识别。'}
  const t=task(plan?plan.ai:c,sources);status('模型命题与总结中；不自动重试……');let model='';const raw=await requestAiProject({...main,messages:messages(t,sendImages),signal,onMetadata:m=>{model=m.model}});
  signal.throwIfAborted();paper=validate(raw,plan?plan.ai:c,sources);if(plan)paper=mergeHybrid(plan,bank,paper,sources);receipt='生成模型：'+(model||'服务商未返回；请求 '+main.model)+(visualNote?'；'+visualNote:'')+'。结构检查通过，不证明答案正确。';$('answers').checked=false;$('result').hidden=false;render();
  if(wantReview){try{status('独立盲解复核中（不发送参考答案、正式题库题目或上传资料）……');const t=blindReviewTask(paper.questions);let reported='';const raw=await requestAiProject({...reviewer,messages:messages(t,[]),signal,onMetadata:m=>{reported=m.model}});signal.throwIfAborted();paper.review=validateBlindReview(raw,t.selected);receipt+=' 盲解复核模型：'+(reported||reviewer.model)+'；'+($('review-separate').checked?'另行配置服务':'同模型另一次请求')+'，客观题仅比较字符串，主观题待人工复核。';render()}catch{receipt+=' 复核未完成，初稿仍待审。';render()}}
