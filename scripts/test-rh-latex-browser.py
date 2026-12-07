@@ -125,6 +125,55 @@ def module_probe(page):
     assert review_record["question"]=="UnifiedReviewMarker",review_record
     print("PASS same-page mobile measurement and evidence project",flush=True)
 
+def advanced_profile_handoff_probe(browser):
+    # No engine or third-party resource requests are necessary for this path.
+    context=browser.new_context(accept_downloads=True,service_workers="block")
+    page=context.new_page()
+    page.on("dialog",lambda d:d.accept())
+    external=[]
+    origin=url.rsplit("/",1)[0]
+    def route(request_route):
+        if request_route.request.url.startswith(origin+"/"):
+            request_route.continue_()
+        else:
+            external.append(request_route.request.url)
+            request_route.abort()
+    context.route("**/*",route)
+    try:
+        page.goto(url,wait_until="domcontentloaded")
+        expect(page.locator("#compile")).to_be_enabled(timeout=30000)
+        source=r"\documentclass{article}\begin{document}\input{chapters/proof}\end{document}"
+        child=b"RHMathProfileHandoffMarker"
+        for engine,biber,index in (("lualatex",False,False),("xelatex",True,False),("pdflatex",False,True)):
+            profile={"format":"rhmath-latex-project","version":1,"main":"main.tex","mode":"tex","engine":engine,"template":"paper","advanced":{"collection":"extra","biber":biber,"bibtex":False,"index":index,"scope":"project"}}
+            bundle=io.BytesIO()
+            with zipfile.ZipFile(bundle,"w",zipfile.ZIP_DEFLATED) as z:
+                z.writestr("main.tex",source)
+                z.writestr("chapters/proof.tex",child)
+                z.writestr("rhmath-project.json",json.dumps(profile))
+            page.locator("#importZip").set_input_files({"name":"advanced.zip","mimeType":"application/zip","buffer":bundle.getvalue()})
+            expect(page.locator("#applyZip")).to_be_enabled(timeout=20000)
+            page.locator("#restoreProfile").check()
+            page.locator("#applyZip").click()
+            expect(page.locator("#source")).to_have_value(source)
+            page.locator("#compile").click()
+            button=page.locator("#profileFailureHandoff")
+            expect(button).to_be_enabled()
+            expect(page.locator("#pdfActions")).to_be_hidden()
+            expect(page.locator("#engineProgress")).to_have_text("")
+            with page.expect_download(timeout=15000) as exported:
+                button.click()
+            with zipfile.ZipFile(exported.value.path()) as z:
+                assert z.read("main.tex").decode()==source
+                assert z.read("chapters/proof.tex")==child
+                assert json.loads(z.read("rhmath-project.json"))==profile
+            page.locator("#source").fill(source+"\n% changed")
+            expect(button).to_have_count(0)
+        assert not external,external
+        print("PASS: LuaLaTeX, Biber and MakeIndex unsupported-profile local ZIP roundtrip; no engine requests",flush=True)
+    finally:
+        context.close()
+
 try:
     with sync_playwright() as p:
         browser=p.chromium.launch()
@@ -139,6 +188,7 @@ try:
         expect(page.locator("#saveStatus")).to_contain_text("本机工程已保存",timeout=30000)
         module_probe(page)
         if args.modules_only:
+            advanced_profile_handoff_probe(browser)
             # Also check the original lightweight independent pages.
             for kind in ('review','measurement'):
                 standalone=browser.new_page(accept_downloads=True,viewport={"width":390,"height":844},is_mobile=True,has_touch=True)
