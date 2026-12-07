@@ -1,4 +1,4 @@
-import {MODULES,MAX_MANIFEST,newProject,importAsNew,fileReference,taskRoute,verifyMeasurementRecord,verifyComputeRecord,executionReadiness,executeProjectTask,planProjectBatch,executeProjectBatch,HANDOFF_ADAPTERS,prepareProjectHandoff,executeProjectHandoffPipeline,validateProjectBatchProposal,prepareProjectBatchResume,MAX_BATCH_RESUME_BYTES,prepareProjectPipelineResume,MAX_PIPELINE_RESUME_BYTES,extractProjectResult,collectProjectEvidence} from './research-project-core.mjs';
+import {MODULES,MAX_MANIFEST,newProject,importAsNew,fileReference,taskRoute,verifyMeasurementRecord,verifyComputeRecord,executionReadiness,executeProjectTask,planProjectBatch,executeProjectBatch,HANDOFF_ADAPTERS,prepareProjectHandoff,executeProjectHandoffPipeline,validateProjectBatchProposal,prepareProjectBatchResume,MAX_BATCH_RESUME_BYTES,prepareProjectPipelineResume,MAX_PIPELINE_RESUME_BYTES,extractProjectResult,collectProjectEvidence,verifyProjectResultBundle} from './research-project-core.mjs';
 import {openProjects,listProjects,createProject,commitProject,deleteProject} from './research-project-store.mjs';
 const $=id=>document.getElementById(id),make=(tag,text)=>{const x=document.createElement(tag);if(text!==undefined)x.textContent=text;return x};
 const uid=()=>crypto.randomUUID().replaceAll('-','');
@@ -152,6 +152,14 @@ $('evidence-export').onclick=()=>run(async()=>{
  if(current?.id!==bundle.projectId||current.revision!==bundle.revision)throw Error('项目版本已变化，请重新核验原始记录');
  const url=URL.createObjectURL(new Blob([JSON.stringify(bundle)],{type:'application/json'})),a=make('a');a.href=url;a.download='rhmath-project-evidence-'+bundle.projectId+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),3000);
  status('已核验并请求导出 '+bundle.records.length+' 项统一归档记录；未重新计算、未上传。');
+});
+$('result-verify-all').onclick=()=>run(async()=>{
+ const f=$('result-bundle').files?.[0],snapshot=current;
+ if(!snapshot||!f||f.size>MAX_BATCH_RESUME_BYTES)throw Error('请选择不超过34 MiB的成果包');
+ const report=await verifyProjectResultBundle(snapshot,f);
+ await refresh(snapshot.id);
+ if(current?.id!==report.projectId||current.revision!==report.revision)throw Error('项目版本已变化，请重新核验成果包');
+ status('包内全部 '+report.records.length+' 项记录与当前本机回执一致；来源版本 '+report.bundleRevision+'，当前版本 '+report.revision+'，共 '+report.totalBytes+' 字节。'+(report.reportedFailure?'原成果包报告执行中止。':'')+' '+report.scope);
 });
 $('result-extract').onclick=()=>run(async()=>{
  const f=$('result-bundle').files?.[0],taskId=$('result-task').value,snapshot=current;
