@@ -403,6 +403,29 @@ export async function executeProjectHandoffPipeline(project,sourceId,inputFile,c
  }catch(e){failure={stage,reason:String(e?.message||e).slice(0,300)}}
  return {schema:'rhmath-project-pipeline-result/1',projectId:current.id,revision:current.revision,sourceId,adapter:config.adapter,records,derived,failure,scope:'两段固定本机流水线；只包含已提交成果及派生输入，失败即停。非独立正确性认证。'};
 }
+// 从已提交上游、已登记派生输入、下游尚未提交的流水线结果包恢复原件。
+// 只生成同版本候选计划和已登记字节，不导入回执，不自动执行。
+export const MAX_PIPELINE_RESUME_BYTES=16*1024*1024;
+export async function prepareProjectPipelineResume(project,file){
+ const p=validateProject(project),{value:b}=await readRecord(file,MAX_PIPELINE_RESUME_BYTES);
+ need(obj(b,['schema','projectId','revision','sourceId','adapter','records','derived','failure','scope'])&&b.schema==='rhmath-project-pipeline-result/1'&&b.projectId===p.id&&b.revision===p.revision,'流水线结果包不属于当前项目版本');
+ need(typeof b.scope==='string'&&b.scope.length<=500&&id(b.sourceId)&&Object.hasOwn(HANDOFF_ADAPTERS,b.adapter),'流水线结果包格式无效');
+ need(obj(b.failure,['stage','reason'])&&b.failure.stage==='downstream'&&typeof b.failure.reason==='string'&&b.failure.reason.length<=300&&Array.isArray(b.records)&&b.records.length===1&&obj(b.derived,['taskId','file','inputJson']),'仅支持上游已提交、派生输入已登记且下游失败的结果包');
+ const source=p.tasks.find(t=>t.id===b.sourceId),target=p.tasks.find(t=>t.id===b.derived.taskId),r=b.records[0],d=b.derived;
+ need(isDirect(source)&&target&&target.module==='research'&&!target.receipt&&target.handoff?.source===source.id&&target.handoff.adapter===b.adapter&&handoffFresh(target,new Map(p.tasks.map(t=>[t.id,t]))),'流水线上游或下游任务状态不一致');
+ need(obj(r,['id','module','receipt','recordJson'])&&r.id===source.id&&r.module===source.module&&typeof r.recordJson==='string'&&canonical(r.receipt)===canonical(source.receipt),'流水线上游回执不一致');
+ const bytes=utf8.encode(r.recordJson);
+ need(bytes.byteLength===source.receipt.recordBytes&&bytes.byteLength<=MAX_COMPUTE_RECORD&&await sha256(bytes)===source.receipt.recordSha256,'流水线上游原始记录摘要不一致');
+ need(obj(d.file,['sha256','name','bytes'])&&d.file.name==='rhmath-handoff-'+target.id+'.json'&&d.file.sha256===target.inputs[0]&&typeof d.inputJson==='string','派生原件引用无效');
+ const raw=utf8.encode(d.inputJson),ref=p.files.find(f=>f.sha256===d.file.sha256);
+ need(ref&&raw.byteLength===d.file.bytes&&raw.byteLength===ref.bytes&&raw.byteLength<=directInputLimit('research')&&await sha256(raw)===ref.sha256,'流水线派生输入摘要不一致');
+ const input=JSON.parse(d.inputJson);
+ validateDirectInput('research',input,raw.byteLength);
+ const readiness=executionReadiness(p,target.id);need(readiness.ready,readiness.reason);
+ const proposal={schema:'rhmath-project-batch-plan/1',projectId:p.id,revision:p.revision,taskIds:[target.id]};
+ validateProjectBatchProposal(p,proposal);
+ return {proposal,file:{...d.file},raw:d.inputJson};
+}
 function invalidateDescendants(p,taskId){
  const affected=new Set([taskId]);
  for(const t of p.tasks)if(t.dependsOn.some(id=>affected.has(id))){affected.add(t.id);delete t.receipt}
