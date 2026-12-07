@@ -11,6 +11,7 @@ from pathlib import Path
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 MAX_FILE = 64 * 1024 * 1024
+DIGEST_FILE_LIMIT = 2 * 1024 * 1024
 NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,239}\Z")
 REQUEST = re.compile(r"/(?:(xe|pdf|lua)/)?([0-9]{1,3})/([A-Za-z0-9][A-Za-z0-9._-]{0,239})\Z")
 FORMATS = {
@@ -265,15 +266,29 @@ class ResourceHandler(BaseHTTPRequestHandler):
                 if not stat.S_ISREG(info.st_mode) or not 0 < info.st_size <= MAX_FILE:
                     self.send_error(404)
                     return
+                # Small resources are snapshotted once, so the advertised digest
+                # describes exactly the bytes written to the connection. Large
+                # fonts retain bounded streaming rather than doubling memory.
+                body = None
+                if info.st_size <= DIGEST_FILE_LIMIT:
+                    body = handle.read(DIGEST_FILE_LIMIT + 1)
+                    if len(body) != info.st_size:
+                        self.send_error(503)
+                        return
                 self.send_response(200)
                 self.send_header("Content-Type", "application/octet-stream")
+                if body is not None:
+                    self.send_header("X-RHMath-Resource-SHA256", hashlib.sha256(body).hexdigest())
                 self.send_header("Content-Length", str(info.st_size))
                 self.send_header("fileid", path.name)
                 self.send_header("Cache-Control", "no-store")
                 self.send_header("X-Content-Type-Options", "nosniff")
                 self.end_headers()
                 if send_body:
-                    shutil.copyfileobj(handle, self.wfile, 65536)
+                    if body is not None:
+                        self.wfile.write(body)
+                    else:
+                        shutil.copyfileobj(handle, self.wfile, 65536)
         except (BrokenPipeError, ConnectionResetError, TimeoutError):
             return
         except OSError:
