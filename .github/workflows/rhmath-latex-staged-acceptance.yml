@@ -22,6 +22,7 @@ on:
       - ".github/workflows/rhmath-latex-staged-acceptance.yml"
       - "cloudflare-rh/latex-workbench/Dockerfile"
       - "cloudflare-rh/latex-workbench/compose.yaml"
+      - "cloudflare-rh/latex-workbench/start-local-publication.sh"
       - "cloudflare-rh/latex-workbench/nginx.conf"
       - "cloudflare-rh/latex-workbench/quick/**"
       - "cloudflare-rh/latex-workbench/test-browser.py"
@@ -44,6 +45,7 @@ on:
       - ".github/workflows/rhmath-latex-staged-acceptance.yml"
       - "cloudflare-rh/latex-workbench/Dockerfile"
       - "cloudflare-rh/latex-workbench/compose.yaml"
+      - "cloudflare-rh/latex-workbench/start-local-publication.sh"
       - "cloudflare-rh/latex-workbench/nginx.conf"
       - "cloudflare-rh/latex-workbench/quick/**"
       - "cloudflare-rh/latex-workbench/test-browser.py"
@@ -98,6 +100,7 @@ jobs:
           python3 -m unittest -v test_texlive_server test_elegant_archive
           python3 -m py_compile test-browser.py
           bash -n stage-texlive-resource.sh
+          bash -n start-local-publication.sh
           node --check stage-elegant-browser.mjs
       - name: Build pinned BusyTeX and editor
         run: docker compose build latex
@@ -153,7 +156,9 @@ jobs:
           export RHMATH_TEXMF_ROOT="$RUNNER_TEMP/rhmath-texlive-resource/texmf-dist"
           export RHMATH_TEXLIVE_RELEASE_FILE="$RUNNER_TEMP/rhmath-texlive-resource/release-texlive.txt"
           printf 'RHMATH_TEXMF_ROOT=%s\nRHMATH_TEXLIVE_RELEASE_FILE=%s\n' "$RHMATH_TEXMF_ROOT" "$RHMATH_TEXLIVE_RELEASE_FILE" >> "$GITHUB_ENV"
-          docker compose --profile texlive up -d texlive
+          # Online preparation ends before the local resource startup.
+          docker compose --profile texlive pull texlive
+          bash start-local-publication.sh
           curl --fail --silent --show-error --retry 30 --retry-all-errors --retry-delay 5 --max-time 10 "$LATEX_TEST_ORIGIN/rhmath-texlive/0/rhmath-health.json"
           df -h "$RUNNER_TEMP"
       - name: Run requested acceptance stage

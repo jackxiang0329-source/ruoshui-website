@@ -7,6 +7,7 @@ services:
     ports:
       - "127.0.0.1:4173:80"
     restart: unless-stopped
+    networks: [default, resources]
     security_opt:
       - no-new-privileges:true
     cap_drop:
@@ -22,6 +23,7 @@ services:
   texlive:
     profiles: ["texlive"]
     image: python:3.12-slim
+    networks: [resources]
     command: ["python", "-B", "/app/texlive_server.py"]
     environment:
       TEXMF_ROOT: /texmf
@@ -60,3 +62,8 @@ services:
       retries: 3
       start_period: 120s
     restart: unless-stopped
+
+# No external route or published host port for the resource backend.
+networks:
+  resources:
+    internal: true
