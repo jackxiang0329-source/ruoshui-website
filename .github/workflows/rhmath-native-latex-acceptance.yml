@@ -9,6 +9,7 @@ on:
       - 'cloudflare-rh/public/latex/examples/**'
       - 'cloudflare-rh/src/latex-starters.js'
       - 'cloudflare-rh/public/research-project-core.mjs'
+      - 'scripts/rhmath-xetex-primitive-fixtures.mjs'
       - '.github/workflows/rhmath-native-latex-acceptance.yml'
   pull_request:
     branches: [main]
@@ -17,7 +18,13 @@ on:
       - 'cloudflare-rh/public/latex/examples/**'
       - 'cloudflare-rh/src/latex-starters.js'
       - 'cloudflare-rh/public/research-project-core.mjs'
+      - 'scripts/rhmath-xetex-primitive-fixtures.mjs'
       - '.github/workflows/rhmath-native-latex-acceptance.yml'
+# 集成分支 push 与 PR 是不同验收事件，分别保留最新候选。
+# 手动诊断独立，不取消正在运行的手动验收。
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.event_name == 'push' && format('push-{0}', github.ref) || format('run-{0}', github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'push' }}
 permissions:
   contents: read
 jobs:
