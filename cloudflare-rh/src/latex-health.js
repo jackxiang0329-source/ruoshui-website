@@ -9,7 +9,7 @@ RHMath runtime acceptance
 \]
 \end{document}
 `;
-export const assetNames=['worker.js','busytex.js','xzwasm.js'];
+export const assetNames=['worker.js','busytex.js','xzwasm.js','xzwasm.wasm'];
 export const PINNED_MANIFEST_SHA256='ad16c58e79097e14a148a913adadca9797f6228b7468426ad18b032193f79198';
 export function validateRuntimeManifest(manifest,release,expectedDigest=null){
  if(!manifest||manifest.schema!==1||manifest.release!==release||!/^[a-f0-9]{64}$/.test(manifest.upstreamManifestSha256||''))throw Error('编译资源版本标记无效或不一致。');
@@ -46,8 +46,9 @@ export async function runtimeProbe(release,signal,fetcher=fetch,expectedDigest=n
   const res=await fetcher('/static/latex/'+name,options);
   if(!res.ok)throw Error(name+' HTTP '+res.status);
   const type=res.headers.get('content-type')||'';
-  if(!/(?:javascript|ecmascript|octet-stream)/i.test(type))throw Error(name+' 返回错误资源类型：'+type);
+  if(name.endsWith('.wasm')?!/^application\/wasm(?:;|$)/i.test(type):!/(?:javascript|ecmascript|octet-stream)/i.test(type))throw Error(name+' 返回错误资源类型：'+type);
   const bytes=await readBounded(res,m.assets[name].bytes,signal,true);
+  if(name.endsWith('.wasm')&&!wasmHeader(bytes))throw Error(name+' WASM 文件头无效');
   const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),x=>x.toString(16).padStart(2,'0')).join('');
   if(hash!==m.assets[name].sha256)throw Error(name+' 完整性校验失败');
   checked.push(name);
