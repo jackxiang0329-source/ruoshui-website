@@ -32,7 +32,7 @@ function showBookCheckpoint(message=''){
 function clearAiBookCheckpoint(){aiBookCheckpoint=null;aiBookRevision=null;showBookCheckpoint()}
 let aiReplyRaw='',aiExactEvidence='',aiPreviousMode='',aiVisualFindings=null;
 import aiProviderPresets from '../../src/services/deviceApiPresets.json';
-import {mountModelProfile} from './latex-ai-shared-profile.js';
+import {mountModelProfile,bindModelEdits} from './latex-ai-shared-profile.js';
 import {isProjectTextPath} from '../latex-workbench/quick/project-search.mjs';
 import {createPrivateJournal,validatePrivateJournal,withPrivateJournalLock,PRIVATE_JOURNAL_KEY,PRIVATE_JOURNAL_MAX_AGE} from './latex-private-journal.js';
 import { SiglumCompiler } from '@siglum/engine/compiler';
@@ -2404,6 +2404,7 @@ for(const [id,preset] of Object.entries(aiProviderPresets)){
 }
 function clearOfficeDelivery(){$('aiOfficeDelivery').hidden=true;$('aiOfficeDownloads').replaceChildren();$('aiOfficeInfo').textContent=''}
 function resetAiModelContext(){
+ $('aiVisionCapability').value='unknown';
  clearOfficeDelivery();
  professionalPanel.clear();$('aiScientificPlots').replaceChildren();
  $('aiPreflight').hidden=true;$('aiPreflight').textContent='';
@@ -2415,7 +2416,7 @@ function resetAiModelContext(){
  aiReplyRaw='';$('aiReply').replaceChildren();$('aiReplyArea').hidden=true;
  if(aiPending&&aiPending===pendingZip)clearZip();
 }
-for(const id of ['aiProtocol','aiEndpoint','aiModel','aiKey'])$(id).addEventListener('input',resetAiModelContext);
+bindModelEdits(['aiProtocol','aiEndpoint','aiModel','aiKey'].map($),resetAiModelContext);
 for(const id of ['aiVisionHelper','aiVisionProtocol','aiVisionEndpoint','aiVisionModel','aiVisionKey'])$(id).addEventListener('input',()=>{aiAbort?.abort();$('aiVisionReport').textContent='';showBookCheckpoint();if(aiPending&&aiPending===pendingZip)clearZip()});
 $('aiVisionProvider').onchange=()=>{
  aiAbort?.abort();$('aiVisionReport').textContent='';showBookCheckpoint();if(aiPending&&aiPending===pendingZip)clearZip();

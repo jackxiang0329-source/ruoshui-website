@@ -97,7 +97,9 @@ try:
         expect(publication.locator('#aiModel')).to_have_value('fixture-main')
         expect(publication.locator('#aiKey')).to_have_value('')
         expect(publication.locator('#aiVisionCapability')).to_have_value('unknown')
+        publication.locator('#aiVisionCapability').select_option('yes')
         publication.locator('#aiModel').fill('fixture-return')
+        expect(publication.locator('#aiVisionCapability')).to_have_value('unknown')
         publication.locator('#aiProfileSave').click()
         expect(publication.locator('#aiProfileStatus')).to_contain_text('已保存非密钥配置')
         publication.close()
@@ -110,6 +112,14 @@ try:
         page.locator('#profile-clear').click()
         assert page.evaluate("localStorage.getItem('rhmath-model-profile-v1')") is None
         page.locator('#model').fill('fixture-main');page.locator('#key').fill('fixture-secret')
+        page.locator('#vision').check();page.locator('#probe-consent').check();page.locator('#consent').check()
+        page.locator('#model').fill('fixture-changed')
+        for field in ('vision','probe-consent','consent'):
+            expect(page.locator('#'+field)).not_to_be_checked()
+        page.locator('#probe').click()
+        expect(page.locator('#status')).to_contain_text('请确认最多两次测试费用')
+        assert len(calls)==0
+        page.locator('#model').fill('fixture-main')
         page.locator('#probe-consent').check();page.locator('#probe').click()
         expect(page.locator('#capability')).to_contain_text('文本通过',timeout=15000)
         assert len(calls)==1

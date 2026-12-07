@@ -38,3 +38,9 @@ export function mountModelProfile({save,load,clear,status,read,apply,canChange=(
  });
  clear.onclick=run(()=>{clearModelProfile(storage());tell('已删除共享配置；当前页面输入不变。')});
 }
+
+// Bind configuration edits to the same fail-closed invalidation path in each workbench.
+// Provider preset and programmatic profile loads also invoke the callback explicitly.
+export function bindModelEdits(fields,invalidate){
+ for(const field of fields)field.addEventListener('input',invalidate);
+}

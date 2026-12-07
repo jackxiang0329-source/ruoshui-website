@@ -26,6 +26,7 @@ let fetched=0;const fake=async(url,options)=>{fetched++;assert.equal(options.cre
 assert.equal((await fetchLearningSource('https://example.com/a.vtt',{fetcher:fake})).kind,'subtitle');await assert.rejects(fetchLearningSource('https://youtu.be/abc',{fetcher:fake}));assert.equal(fetched,1);
 const webpage=await fetchLearningSource('https://example.com/page',{fetcher:async()=>new Response('<main>lesson</main>',{headers:{'content-type':'text/html'}}),extract:()=>({title:'lesson',text:'正文',tracks:[]})});assert.equal(webpage.text,'正文');
 const result=await probeModel(model,{nonce:'ABC',image:'fixture',expected:'XYZ',request:async({messages})=>typeof messages[1].content==='string'?'ABC':'XYZ'});assert.equal(result.vision,'yes');
+for(const cancelAt of [0,1,2]){const controller=new AbortController();let calls=0;if(!cancelAt)controller.abort();await assert.rejects(probeModel(model,{nonce:'ABC',image:'fixture',expected:'XYZ',signal:controller.signal,request:async()=>{calls++;if(calls===cancelAt)controller.abort();return calls===1?'ABC':'XYZ'}}),e=>e.name==='AbortError');assert.equal(calls,cancelAt)}
 assert.equal(await transcribeAudio({name:'a.mp3',size:12},{endpoint:'https://example.com/v1/audio/transcriptions',key:'fixture',model:'m',makeForm:()=>({append(){}}),fetcher:async(u,o)=>{assert.equal(o.credentials,'omit');return new Response('{"text":"转录"}')}}),'转录');
 console.log('资料获取、字幕、音频模拟API及模型路由回归通过');
 
