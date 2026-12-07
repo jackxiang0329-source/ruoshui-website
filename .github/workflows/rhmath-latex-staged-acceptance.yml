@@ -9,7 +9,7 @@ on:
       mode:
         description: "Acceptance stage (full includes all regression cases)"
         type: choice
-        options: [assets, editor, smoke, book, remote-book, full]
+        options: [assets, editor, smoke, book, remote-book, remote-elegant, full]
         default: smoke
   push:
     branches: [main]
@@ -22,6 +22,9 @@ on:
       - "cloudflare-rh/latex-workbench/test-browser.py"
       - "cloudflare-rh/latex-workbench/test_texlive_server.py"
       - "cloudflare-rh/latex-workbench/stage-texlive-resource.sh"
+      - "cloudflare-rh/latex-workbench/stage-elegant-browser.mjs"
+      - "cloudflare-rh/latex-workbench/elegant-versions.json"
+      - "cloudflare-rh/latex-workbench/elegant-fixtures.mjs"
       - "cloudflare-rh/latex-workbench/texlive_server.py"
       - "cloudflare-rh/public/latex/examples/**"
   pull_request:
@@ -35,6 +38,9 @@ on:
       - "cloudflare-rh/latex-workbench/test-browser.py"
       - "cloudflare-rh/latex-workbench/test_texlive_server.py"
       - "cloudflare-rh/latex-workbench/stage-texlive-resource.sh"
+      - "cloudflare-rh/latex-workbench/stage-elegant-browser.mjs"
+      - "cloudflare-rh/latex-workbench/elegant-versions.json"
+      - "cloudflare-rh/latex-workbench/elegant-fixtures.mjs"
       - "cloudflare-rh/latex-workbench/texlive_server.py"
 
 permissions:
@@ -49,7 +55,7 @@ jobs:
         mode: ${{ fromJSON(github.event_name == 'pull_request' && '["smoke","remote-book"]' || format('["{0}"]', github.event.inputs.mode || 'smoke')) }}
     concurrency:
       group: rhmath-latex-staged-${{ github.ref }}-${{ matrix.mode }}
-      cancel-in-progress: ${{ matrix.mode != 'remote-book' }}
+      cancel-in-progress: ${{ matrix.mode != 'remote-book' && matrix.mode != 'remote-elegant' }}
     # 固定 Playwright 1.56/1.57 支持的系统，避免 ubuntu-latest 漂移至 26.04。
     runs-on: ubuntu-24.04
     timeout-minutes: 120
@@ -73,6 +79,7 @@ jobs:
           python3 -m unittest -v test_texlive_server
           python3 -m py_compile test-browser.py
           bash -n stage-texlive-resource.sh
+          node --check stage-elegant-browser.mjs
       - name: Build pinned BusyTeX and editor
         run: docker compose build latex
       - name: Start isolated loopback service
@@ -99,7 +106,8 @@ jobs:
           df -h "$RUNNER_TEMP"
           docker system df
       - name: Prepare isolated real TeX Live 2026 resource tree
-        if: ${{ env.MODE == 'remote-book' }}
+        id: remote_resources
+        if: ${{ env.MODE == 'remote-book' || env.MODE == 'remote-elegant' }}
         run: |
           "$RUNNER_TEMP/rhmath-latex-venv/bin/pip" install fonttools==4.59.2
           RHMATH_RESOURCE_PYTHON="$RUNNER_TEMP/rhmath-latex-venv/bin/python" bash stage-texlive-resource.sh "$RUNNER_TEMP/rhmath-texlive-resource"
@@ -110,13 +118,19 @@ jobs:
           curl --fail --silent --show-error --retry 30 --retry-all-errors --retry-delay 5 --max-time 10 "$LATEX_TEST_ORIGIN/rhmath-texlive/0/rhmath-health.json"
           df -h "$RUNNER_TEMP"
       - name: Run requested acceptance stage
-        if: ${{ env.MODE != 'assets' }}
+        if: ${{ env.MODE != 'assets' && env.MODE != 'remote-elegant' }}
         run: |
           "$RUNNER_TEMP/rhmath-latex-venv/bin/python" -u test-browser.py --mode "$MODE"
+      - name: Verify original Elegant publication fixtures in browser
+        if: ${{ !cancelled() && steps.remote_resources.outcome == 'success' }}
+        run: |
+          export RHMATH_ELEGANT_BROWSER_FIXTURES="$RUNNER_TEMP/rhmath-elegant-browser"
+          node stage-elegant-browser.mjs "$RHMATH_ELEGANT_BROWSER_FIXTURES"
+          "$RUNNER_TEMP/rhmath-latex-venv/bin/python" -u test-browser.py --mode remote-elegant
       - name: Report service state and stop containers
         if: always()
         run: |
           docker compose ps -a || true
           docker compose logs --no-color --tail 150 latex || true
-          if [ "$MODE" = remote-book ]; then docker compose --profile texlive logs --no-color --tail 100 texlive || true; fi
+          if [ "$MODE" = remote-book ] || [ "$MODE" = remote-elegant ]; then docker compose --profile texlive logs --no-color --tail 100 texlive || true; fi
           docker compose --profile texlive down --remove-orphans || true
