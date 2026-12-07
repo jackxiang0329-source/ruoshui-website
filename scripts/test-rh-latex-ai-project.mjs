@@ -32,7 +32,7 @@ assert.match(aiRepairPrompt(2),/第 2 轮/);
 assert.equal(aiPublicationRequest('修改第三章'),'修改第三章');
 assert.match(aiPublicationRequest('制作教材','book'),/ctexbook/);
 assert.throws(()=>aiPublicationRequest('任务','constructor'));
-import {aiAttachmentKind,resolveAiAttachment,checkAttachmentText,readAiAttachment} from '../cloudflare-rh/src/latex-ai-attachments.js';
+import {aiAttachmentKind,resolveAiAttachment,checkAttachmentText,readAiAttachment,imageDimensions} from '../cloudflare-rh/src/latex-ai-attachments.js';
 assert.equal(aiAttachmentKind('讲义.PDF'),'pdf');
 assert.equal(aiAttachmentKind('资料.docx'),'docx');
 assert.equal(aiAttachmentKind('图片.JPG'),'image');
@@ -51,9 +51,20 @@ const webpBytes=new Uint8Array([82,73,70,70,0,0,0,0,87,69,66,80]);
 for(const [bytes,mime] of [[pngBytes,'image/png'],[jpegBytes,'image/jpeg'],[webpBytes,'image/webp']]){
  const file=new File([bytes],'mobile-upload',{type:'application/octet-stream'});
  assert.deepEqual(await resolveAiAttachment(file,controller.signal),{kind:'image',mime,inferred:true});
- assert.ok((await readAiAttachment(file,{vision:true,signal:controller.signal})).images[0].url.startsWith('data:'+mime+';base64,'));
+ await assert.rejects(readAiAttachment(file,{vision:true,signal:controller.signal}),/图片内容/);
  await assert.rejects(readAiAttachment(file,{vision:false,signal:controller.signal}),/启用视觉/);
 }
+// Real 1x1 PNG plus bounded JPEG/WebP dimension headers (not decode fixtures).
+const tinyPng=Uint8Array.from(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/a1sAAAAASUVORK5CYII=','base64'));
+assert.deepEqual(imageDimensions(tinyPng,'image/png'),{width:1,height:1});
+assert.ok((await readAiAttachment(new File([tinyPng],'mobile-upload'),{vision:true,signal:controller.signal})).images[0].url.startsWith('data:image/png;base64,'));
+const huge=tinyPng.slice();new DataView(huge.buffer).setUint32(16,9000);
+await assert.rejects(readAiAttachment(new File([huge],'mobile-upload'),{vision:true,signal:controller.signal}),/像素超过/);
+const jpegHeader=Uint8Array.of(255,216,255,192,0,11,8,0,2,0,3,1,1,17,0,255,217);
+assert.deepEqual(imageDimensions(jpegHeader,'image/jpeg'),{width:3,height:2});
+const webpHeader=Uint8Array.of(82,73,70,70,22,0,0,0,87,69,66,80,86,80,56,88,10,0,0,0,0,0,0,0,2,0,0,1,0,0);
+assert.deepEqual(imageDimensions(webpHeader,'image/webp'),{width:3,height:2});
+assert.throws(()=>imageDimensions(webpHeader.slice(0,-1),'image/webp'),/图片内容/);
 const genericPdf=new File(['%PDF-1.7\n'],'download.bin',{type:'application/octet-stream'});
 assert.deepEqual(await resolveAiAttachment(genericPdf,controller.signal),{kind:'pdf',mime:'application/pdf',inferred:true});
 await assert.rejects(resolveAiAttachment(new File(['not image'],'upload',{type:'image/png'}),controller.signal),/文件签名/);
