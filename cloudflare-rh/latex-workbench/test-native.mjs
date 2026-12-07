@@ -6,6 +6,7 @@ import {formatProjectPublicationTex} from "../public/research-project-core.mjs";
 import {tmpdir} from "node:os";
 import {join,resolve} from "node:path";
 import {spawnSync} from "node:child_process";
+import {createHash} from "node:crypto";
 import {xetexPrimitiveFixtures} from "../../scripts/rhmath-xetex-primitive-fixtures.mjs";
 const root=resolve("cloudflare-rh/public/latex/examples"),work=await mkdtemp(join(tmpdir(),"rhmath-latex-test-"));
 try{
@@ -88,6 +89,13 @@ try{
  // Native control for the exact direct-WASM primitive fixture sources.
  for(const [id,fixture] of Object.entries(xetexPrimitiveFixtures)){
   const dir=join(work,id);await mkdir(dir);await writeFile(join(dir,"main.tex"),fixture.source);
+  let fontDigest=null;
+  if(id==="xe-primitive-ttf-local"){
+   const raw=await readFile("/usr/share/fonts/truetype/dejavu/DejaVuSerif.ttf");
+   assert.ok(raw.length>=12&&raw.length<=2*1024*1024&&raw.subarray(0,4).toString("hex")==="00010000");
+   fontDigest=createHash("sha256").update(raw).digest("hex");
+   await writeFile(join(dir,"rhmath-probe-native.ttf"),raw);
+  }
   const run=spawnSync("xelatex",["-no-shell-escape","-halt-on-error","-interaction=nonstopmode","main.tex"],{cwd:dir,encoding:"utf8",timeout:120000,maxBuffer:4*1024*1024});
   if(run.error||run.status!==0)throw Error(id+" native control failed:\n"+(run.stdout||"").slice(-4000)+"\n"+(run.stderr||"").slice(-4000));
   const pdf=await readFile(join(dir,"main.pdf")),log=await readFile(join(dir,"main.log"),"utf8");
@@ -97,6 +105,7 @@ try{
   const plain=spawnSync("pdftotext",["-enc","UTF-8","main.pdf","-"],{cwd:dir,encoding:"utf8",timeout:30000});
   assert.equal(plain.status,0);assert.ok(plain.stdout.includes(fixture.marker),id+" missing PDF marker");
   assert.doesNotMatch(log,/Missing character:|Undefined control sequence|cannot read font names/i);
+  if(fontDigest){assert.equal(createHash("sha256").update(await readFile(join(dir,"rhmath-probe-native.ttf"))).digest("hex"),fontDigest);console.log(id+" fixed TTF SHA-256: "+fontDigest)}
   console.log(id+" native control: "+pdf.length+" bytes; all three milestones and PDF text verified");
  }
  console.log("Native fixture acceptance passed; does not prove browser WASM or production hosting.");

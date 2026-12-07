@@ -41,7 +41,7 @@ jobs:
       - name: Install TeX Live and PDF text tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y texlive-xetex texlive-luatex texlive-latex-extra texlive-fonts-recommended texlive-lang-chinese texlive-pictures texlive-bibtex-extra biber latexmk poppler-utils
+          sudo apt-get install -y texlive-xetex texlive-luatex texlive-latex-extra texlive-fonts-recommended texlive-lang-chinese texlive-pictures texlive-bibtex-extra biber latexmk poppler-utils fonts-dejavu-core
       - name: Audit installed engines, CJK classes and fonts (native distribution, not WASM 2026)
         run: |
           xelatex --version
