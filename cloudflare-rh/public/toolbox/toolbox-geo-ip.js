@@ -31,12 +31,13 @@ function special({family,value:v}){
  }
  return v<=1n||v>>121n===126n||v>>118n===1018n||v>>120n===255n||v>>96n===0x20010db8n;
 }
-export function scanCountryCsv(csv,parsed){
+export function scanCountryCsv(csv,parsed,{conflictPolicy='strict'}={}){
+ if(!['strict','query'].includes(conflictPolicy))fail('数据库冲突策略无效');
  if(typeof csv!=='string'||!csv.length||csv.length>20*1024*1024||![4,6].includes(parsed.family)||typeof parsed.value!=='bigint')fail('数据库无效');
  const max=parsed.family===4?max4:max6,v=parsed.value;
  if(v<0n||v>max)fail('地址超限');
  // 固定来源快照仍需逐行检查。数值排序与同地区重叠合并不改变归属；
- // 不同地区的重叠即使与查询无关也必须阻断，不以先后顺序猜测归属。
+ // 严格审计拒绝任何不同地区重叠；用户查询只返回唯一覆盖地区，并公开全库冲突统计。
  let p=0,ordered=true,last=-1n,hit=null;
  const ranges=[];
  while(p<csv.length){
@@ -50,27 +51,41 @@ export function scanCountryCsv(csv,parsed){
   last=lo;ranges.push({lo,hi,code:m[3],row});
  }
  if(!ordered)ranges.sort((a,b)=>a.lo<b.lo?-1:a.lo>b.lo?1:0);
- let current=null,normalizedCount=0;
- const finish=()=>{if(!current)return;normalizedCount++;if(current.lo<=v&&v<=current.hi)hit={countryCode:current.code,rangeStart:String(current.lo),rangeEnd:String(current.hi)}};
+ // Merge only overlapping ranges of the SAME code, even if another code is interleaved.
+ const byCode=new Map(),normalized=[];
  for(const r of ranges){
-  if(current&&r.lo<=current.hi){
-   if(current.code!==r.code)fail('数据库不同地区区间冲突：IPv'+parsed.family+' 第'+current.row+'及'+r.row+'行');
-   if(r.hi>current.hi)current.hi=r.hi;
-  }else{finish();current={...r}}
+  const prior=byCode.get(r.code);
+  if(prior&&r.lo<=prior.hi){if(r.hi>prior.hi)prior.hi=r.hi}
+  else{const item={...r};byCode.set(r.code,item);normalized.push(item)}
  }
- finish();
- return {hit,count:ranges.length,normalizedCount,sourceOrdered:ordered};
+ // Creation order is numeric start order. Same-code ranges are now disjoint.
+ // The farthest-reaching previous interval suffices to detect any cross-code overlap.
+ let farthest=null,conflictingRanges=0,firstConflict=null;
+ const matches=[];
+ for(const r of normalized){
+  if(farthest&&r.lo<=farthest.hi){
+   if(farthest.code===r.code)fail('数据库内部归一化错误');
+   conflictingRanges++;
+   firstConflict??={rows:[farthest.row,r.row],codes:[farthest.code,r.code]};
+   if(conflictPolicy==='strict')fail('数据库不同地区区间冲突：IPv'+parsed.family+' 第'+farthest.row+'及'+r.row+'行');
+  }
+  if(!farthest||r.hi>farthest.hi)farthest=r;
+  if(r.lo<=v&&v<=r.hi)matches.push(r);
+ }
+ if(matches.length===1){const r=matches[0];hit={countryCode:r.code,rangeStart:String(r.lo),rangeEnd:String(r.hi)}}
+ const ambiguousCodes=matches.length>1?matches.map(r=>r.code).sort():[];
+ return {hit,count:ranges.length,normalizedCount:normalized.length,sourceOrdered:ordered,conflictingRanges,firstConflict,ambiguousCodes};
 }
 export async function lookupCountry(raw,load=async family=>{
  const response=await fetch('/static/ocr/dbip-country-ipv'+family+'-num.csv',{credentials:'omit',referrerPolicy:'no-referrer'});
  if(!response.ok)fail('本站归属数据库加载失败');
  return response.text();
 }){
- const parsed=parseIp(raw),base={address:parsed.address,family:parsed.family,attribution:'IP Geolocation by DB-IP',source:'https://db-ip.com',license:'https://creativecommons.org/licenses/by/4.0/',snapshot:'ip-location-db/dbip-country@d407cb626da80c017543fced8630e1747ed30afa',scope:'静态DB-IP Lite国家或地区级估计，非实时定位、城市、运营商、个人身份或住址。VPN、代理与分配变更会影响结果；未命中不代表地址不存在。'};
+ const parsed=parseIp(raw),base={address:parsed.address,family:parsed.family,attribution:'IP Geolocation by DB-IP',source:'https://db-ip.com',license:'https://creativecommons.org/licenses/by/4.0/',snapshot:'ip-location-db/dbip-country@d407cb626da80c017543fced8630e1747ed30afa',scope:'静态DB-IP Lite国家或地区级估计，非实时定位、城市、运营商、个人身份或住址。VPN、代理与分配变更会影响结果；未命中不代表地址不存在。不同地区覆盖同一查询地址时不返回归属；其他唯一覆盖地址仍为静态参考，范围字段仅表示来源记录覆盖区间。'};
  if(special(parsed))return {...base,status:'special-use',countryCode:null};
- const {hit,count,normalizedCount,sourceOrdered}=scanCountryCsv(await load(parsed.family),parsed);
+ const {hit,count,normalizedCount,sourceOrdered,conflictingRanges,firstConflict,ambiguousCodes}=scanCountryCsv(await load(parsed.family),parsed,{conflictPolicy:'query'});
  let country=null;if(hit)try{country=new Intl.DisplayNames(['zh-CN'],{type:'region'}).of(hit.countryCode)}catch{}
- return {...base,status:hit?'matched':'not-found',country:country??null,...(hit??{countryCode:null}),databaseRanges:count,normalizedRanges:normalizedCount,sourceOrdered};
+ return {...base,status:ambiguousCodes.length?'ambiguous':hit?'matched':'not-found',country:country??null,...(hit??{countryCode:null}),databaseRanges:count,normalizedRanges:normalizedCount,sourceOrdered,conflictingRanges,firstConflict,ambiguousCodes};
 }
 if(typeof WorkerGlobalScope!=='undefined'&&self instanceof WorkerGlobalScope){
  self.onmessage=async e=>{try{const result=await lookupCountry(e.data.address);self.postMessage({ok:true,result})}catch(err){self.postMessage({ok:false,error:String(err.message||err).slice(0,500)})}};
