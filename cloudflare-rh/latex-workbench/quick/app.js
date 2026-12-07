@@ -258,18 +258,18 @@ function publishResult(result,plan,reused=false,chapter="",auxUsed=false){
  const warnings=resultQualityWarnings(result);
  for(const warning of warnings){const li=document.createElement("li");li.textContent=warning.message;$("warningList").append(li)}
  if(!pdfOK(result)){const missing=warnings.filter(w=>w.code==="missing-resource"),fonts=warnings.filter(w=>w.code==="missing-font");$("compileInfo").textContent=missing.length||fonts.length?"检测到 "+missing.length+" 个缺失文件、"+fonts.length+" 个缺失字体；请查看编译警告，不自动替换字体或安装宏包。":"编译未生成有效 PDF；请查看实际引擎日志。";throw Error("编译失败，退出码："+(result?.exitCode??"未知")+"；请检查日志")}
+ const reusable=reusableResult(result);
  const pdfUrl=blobLink("download",result.pdf,"application/pdf",chapter?"-partial.pdf":null);
- if(fullPdfHistory.remember(pdfUrl,$("download").download,chapter)){
+ if(fullPdfHistory.remember(pdfUrl,$("download").download,chapter,reusable)){
   // 全文 URL 归历史记录所有；当前预览与历史下载共享同一 URL，不重复保存 PDF。
   urls=urls.filter(url=>url!==pdfUrl);renderPreviousPdf(false);
  }else renderPreviousPdf(true);
  $("preview").src=pdfUrl;$("preview").hidden=!$("nativePreview").checked;
  const sync=syncArtifact(result.synctex);if(sync){blobLink("synctex",sync.bytes,sync.mime,sync.suffix);$("artifactInfo").textContent="已返回真实 SyncTeX 文件；定位预览仍需解析成功。";}else $("artifactInfo").textContent="PDF 已生成，但引擎未返回 SyncTeX 数据；本次不能进行源码定位。";
  void syncView.open(result.pdf,sync?.bytes||null,plan);
- const reusable=reusableResult(result);
  if(chapter){status("分章试编 PDF 已生成："+result.pdf.byteLength+" 字节（非完整书稿）");$("compileInfo").textContent="仅试编 "+chapter+(auxUsed?"；已注入上次全文 AUX，编号与引用仍须核验。":"；未保留其他章节 AUX，编号与引用可能不完整。")+" 目录、文献及索引可能不完整，不缓存结果。";return}
  status("真实 PDF 已生成："+result.pdf.byteLength+" 字节"+(reused?"（复用未修改工程的上次成功结果）":reusable?"":"；日志待核验，请查看编译警告。"));
- $("compileInfo").textContent=reused?"未重新运行 TeX；可选择强制重新编译。":reusable?"本次真实引擎编译完成。":"PDF 可预览及下载，但日志待核验，不缓存本次结果。";
+ $("compileInfo").textContent=reused?"未重新运行 TeX；可选择强制重新编译。":reusable?"本次真实引擎编译完成。":"PDF 可预览及下载，但日志待核验，不缓存本次结果，也不覆盖上次合格全文。";
 }
 async function compile(force=false){
  auto.cancel();if(job||loading)return;clearOutput(true);let current;

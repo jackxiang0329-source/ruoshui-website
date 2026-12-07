@@ -21,8 +21,9 @@ export function cachedResult(cache,generation){
 export function lastFullPdf(revoke){
  let record=null;
  function clear(){if(record){revoke(record.url);record=null}}
- function remember(url,name,chapter=""){
-  if(chapter)return false;
+ function remember(url,name,chapter="",qualified=true){
+  // The caller still owns unqualified or partial PDF URLs for current preview.
+  if(chapter||qualified!==true)return false;
   if(typeof url!=="string"||!url||typeof name!=="string"||!name)throw Error("无效全文 PDF 记录");
   if(record?.url!==url)clear();
   record={url,name};return true;

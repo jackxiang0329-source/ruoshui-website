@@ -240,3 +240,25 @@ const hiddenStructure='\\begin{comment} example \\end{comment}\n\\begin{align}\n
 assert.deepEqual(environmentHints(hiddenStructure).map(x=>x.name),['proof']);
 const hiddenCompletion='\\begin{comment}\n\\fr';
 assert.equal(latexCompletion(hiddenCompletion,hiddenCompletion.length,{labels:[],cites:[],commands:[],envs:[],paths:[]}),null);
+
+// A current PDF with a hard diagnostic may be inspected, but cannot displace
+// the previous quality-qualified full PDF or its URL ownership.
+import {lastFullPdf as qualifiedFullPdfHistory,auxResultOK as qualifiedAuxResultOK} from './compile-session.mjs';
+import {reusableResult as qualifiedReusableResult} from './busytex-contract.mjs';
+const releasedFullUrls=[],fullHistory=qualifiedFullPdfHistory(url=>releasedFullUrls.push(url));
+const healthyFull={success:true,exitCode:0,log:'Output written on main.pdf',logs:[{cmd:'xelatex main.tex',exit_code:0,log:'Output written on main.pdf'}]};
+const unqualifiedFull={...healthyFull,logs:[{...healthyFull.logs[0],stderr:'internal error; cannot read font names'}]};
+assert.equal(qualifiedReusableResult(healthyFull),true);
+assert.equal(qualifiedReusableResult(unqualifiedFull),false);
+assert.equal(qualifiedAuxResultOK(unqualifiedFull),false);
+assert.equal(rememberResult({...unqualifiedFull,pdf:bytes.slice()},9,()=>true),null);
+assert.equal(fullHistory.remember('blob:good','good.pdf','',qualifiedReusableResult(healthyFull)),true);
+assert.equal(fullHistory.remember('blob:bad','bad.pdf','',qualifiedReusableResult(unqualifiedFull)),false);
+assert.equal(fullHistory.remember('blob:part','part.pdf','chapter1',true),false);
+assert.deepEqual(fullHistory.previous(),{url:'blob:good',name:'good.pdf'});
+assert.deepEqual(releasedFullUrls,[]);
+assert.equal(fullHistory.remember('blob:next','next.pdf','',true),true);
+assert.deepEqual(releasedFullUrls,['blob:good']);
+fullHistory.clear();fullHistory.clear();assert.deepEqual(releasedFullUrls,['blob:good','blob:next']);
+assert.equal(fullHistory.previous(),null);
+console.log('Qualified full PDF history, AUX and cache isolation passed.');
