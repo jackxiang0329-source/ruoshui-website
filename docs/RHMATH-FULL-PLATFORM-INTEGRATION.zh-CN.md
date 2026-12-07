@@ -223,3 +223,11 @@
 - 主站历史 run 47776162602 job 146484515780 实际日志：pdf-default成功；xe-default退出3并报 internal error; cannot read font names；xe-filename与xe-family在fontspec下载HTTP200后反复出现 XzReadableStream._getModuleInstance Failed to fetch，浏览器控制台明确拒绝 data:application/wasm;base64 请求（CSP）。因此解压问题与默认XeTeX字体问题分别跟踪，不推断两者根因相同。
 - 主站构建候选：保留固定Siglum runtime.json及原始xzwasm.js SHA-256下载验证，只接受原始模块中唯一完整的引号包裹WASM data URI，验证规范Base64、体积及真实WebAssembly.validate，将该字面值替换为固定同源 /static/latex/xzwasm.wasm，输出原始二进制与修改后的JS及变换来源摘要；不匹配即构建失败，不自动改写其他代码或放宽CSP。静态验收新增真实WASM验证与资源指纹、路径及变换声明检查；客户端资源自检增加WASM MIME、文件头和SHA-256，新增合成最小WASM及负向测试。新增资源无缓存、正确MIME，现有CSP不变。
 - 当前基线 f89c3d2 查询时13项工作流8项通过、5项运行，主站共享项目预检通过。新源码已推送，未取得真实上游模块转换或新SDK实编结果；上游字面值形态尚未核验，构建门禁会明确拒绝不兼容形态。独立中文宏包、字体与主站XeTeX默认字体故障仍是发布阻塞。生产及私有考试D1不变。
+
+## 28. 2026-12-07 XZ真实解压独立门禁与资源准备实际通过
+
+- 基线 32f5933 主站 run 47781114044 的12项预检均成功（asset-cache job 146500022237、static-dist job 146500022413），full-site job 146500979838 完整网站构建成功，browser job 146500979879 的编译资源打包步骤成功。证明真实固定上游XZ模块已按上一轮方案转换并通过构建门禁；不等于实际解压、XeTeX或中文PDF已成功。主站实际引擎专项尚未执行完。
+- 独立远程中文 run 47780583953 job 146498312889 已实际完成 pinned BusyTeX/editor 构建、HTTP资源验收及真实TeX Live 2026资源准备，当前进入 requested acceptance stage；并发保护使该旧版本专项在多次新提交后继续运行。未取得双引擎中文书籍实编结论。
+- 本轮外置变换进一步保留 UTF-8 BOM、拒绝已有本地替换路径，静态核验以唯一原引号字面值反向恢复内嵌Base64并核对原模块SHA-256，阻断额外修改后仅重算本地产物摘要的情形。来源摘要仍是构建时声明，非独立签名；原始下载受固定上游清单约束。新增合成WASM、BOM、路径冲突和修改回归测试。
+- 新增 CI 专用 test-rh-latex-xz-browser.py，不依赖Siglum编译器初始化：隔离回环服务严格CSP（connect-src 'self'，不允许data:），Python liblzma实际压缩固定中文与全部字节值夹具，浏览器直接导入外置模块的XzReadableStream，完整及17字节分段两次真实解压、限制输出与时长，逐项验证解压长度与SHA-256及实际HTTP WASM响应类型/长度/摘要。不模拟WASM或伪造响应；失败仍保留后续主站浏览器诊断步骤。不在生产静态文件中加入测试入口，不使用用户数据。新门禁尚待实际CI，若上游API不兼容则明确失败。
+- 本轮不更改CSP、编译器版本或发布门禁。独立远程中文及主站默认XeTeX故障仍未确认解决，生产和私有考试D1不变。
