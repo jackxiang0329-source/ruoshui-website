@@ -103,6 +103,68 @@ export function checkAttachmentText(value){
  if(encoder.encode(value).length>AI_INPUT_LIMIT)throw Error('提取文字超过 120 KB，请按章节拆分。');
  return value;
 }
+// Bound allocation before invoking the browser decoder; a magic header alone
+// is not evidence of a valid image. Retain original bytes (no lossy re-encode).
+export function imageDimensions(bytes,mime){
+ const bad=()=>{throw Error('图片内容损坏或尺寸信息无效。')};
+ if(imageMime(bytes)!==mime)bad();
+ const v=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
+ const ascii=(at,n)=>String.fromCharCode(...bytes.subarray(at,at+n));
+ let width=0,height=0;
+ if(mime==='image/png'){
+  if(bytes.length<33||v.getUint32(8)!==13||ascii(12,4)!=='IHDR')bad();
+  width=v.getUint32(16);height=v.getUint32(20);
+ }else if(mime==='image/jpeg'){
+  let i=2;
+  while(i<bytes.length){
+   if(bytes[i++]!==255)bad();
+   while(i<bytes.length&&bytes[i]===255)i++;
+   const marker=bytes[i++];
+   if(marker===0xda||marker===0xd9||i+2>bytes.length)break;
+   const length=v.getUint16(i);
+   if(length<2||i+length>bytes.length)bad();
+   if([0xc0,0xc1,0xc2,0xc3,0xc5,0xc6,0xc7,0xc9,0xca,0xcb,0xcd,0xce,0xcf].includes(marker)){
+    if(length<8)bad();
+    height=v.getUint16(i+3);width=v.getUint16(i+5);break;
+   }
+   i+=length;
+  }
+ }else if(mime==='image/webp'){
+  if(bytes.length<20||v.getUint32(4,true)+8!==bytes.length)bad();
+  const kind=ascii(12,4),length=v.getUint32(16,true);
+  if(20+length+(length%2)>bytes.length)bad();
+  if(kind==='VP8X'&&length===10){
+   if(bytes[20]&2)throw Error('暂不支持动画 WebP，请导出静态图片。');
+   width=1+bytes[24]+256*bytes[25]+65536*bytes[26];
+   height=1+bytes[27]+256*bytes[28]+65536*bytes[29];
+  }else if(kind==='VP8L'&&length>=5&&bytes[20]===47){
+   const bits=v.getUint32(21,true);
+   width=1+(bits&16383);height=1+((bits>>>14)&16383);
+  }else if(kind==='VP8 '&&length>=10&&!(bytes[20]&1)&&bytes[23]===157&&bytes[24]===1&&bytes[25]===42){
+   width=v.getUint16(26,true)&16383;height=v.getUint16(28,true)&16383;
+  }else bad();
+ }
+ if(!Number.isInteger(width)||!Number.isInteger(height)||width<1||height<1)bad();
+ if(width>8192||height>8192||width*height>24000000)throw Error('图片像素超过上限（单边8192、总计2400万），请缩小后上传。');
+ return {width,height};
+}
+async function verifyImageDecode(blob,signal){
+ // Node contract tests exercise the bounded parser; the real browser gate
+ // additionally exercises actual decode, including rejected corrupt files.
+ if(typeof document==='undefined')return;
+ let bitmap=null,url=null;
+ try{
+  if(typeof createImageBitmap==='function'){
+   bitmap=await createImageBitmap(blob);
+   if(!bitmap.width||!bitmap.height||bitmap.width*bitmap.height>24000000)throw Error('invalid decoded dimensions');
+  }else{
+   url=URL.createObjectURL(blob);const img=new Image();img.src=url;await img.decode();
+   if(!img.naturalWidth||!img.naturalHeight||img.naturalWidth*img.naturalHeight>24000000)throw Error('invalid decoded dimensions');
+  }
+ }catch(e){signal.throwIfAborted();throw Error('图片内容无法实际解码，请重新保存原图后上传。')}
+ finally{bitmap?.close();if(url)URL.revokeObjectURL(url)}
+ signal.throwIfAborted();
+}
 async function imageData(blob,signal){
  if(blob.size>AI_IMAGE_LIMIT*3/4)throw Error('单张图片过大，请压缩后上传。');
  const mime=blob.type;
@@ -110,6 +172,7 @@ async function imageData(blob,signal){
  const bytes=new Uint8Array(await blob.arrayBuffer());signal.throwIfAborted();
  // Verify signature rather than trusting filename/MIME alone.
  if(imageMime(bytes)!==mime)throw Error('图片内容与格式不匹配。');
+ imageDimensions(bytes,mime);await verifyImageDecode(blob,signal);
  let binary='';for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192));
  return 'data:'+mime+';base64,'+btoa(binary);
 }
