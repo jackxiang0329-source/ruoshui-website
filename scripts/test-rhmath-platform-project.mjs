@@ -228,6 +228,38 @@ assert.ok(publicationDoc.records.every(r=>!Object.hasOwn(r,'input')&&!Object.has
 assert.equal(publicationDoc.includedRecords,3);
 const publicationFile=new File([publication.raw],publication.name);
 assert.deepEqual(parseProjectPublicationReference(publication.raw),publicationDoc);
+// Fast package-level contract, no browser or TeX installation needed.
+// The dependency-free preflight intentionally leaves this flag off.
+if(process.argv.includes('--publication-bundle')){
+ const {generateResearchPublicationBundle,verifyResearchPublicationBundle}=await import('../cloudflare-rh/src/latex-project-office.js');
+ const {pack,unpack}=await import('../cloudflare-rh/src/latex-project.js');
+ const result=await generateResearchPublicationBundle(publication.raw);
+ const entries=await unpack(result.bytes),map=new Map(entries);
+ assert.equal(entries.length,8);
+ assert.equal(result.manifest.referenceSha256,sha(publication.raw));
+ assert.equal(new TextDecoder().decode(map.get('reference.txt')),publication.raw);
+ const makeFile=bytes=>new File([bytes],'delivery.zip');
+ const verify=(bytes,project=batchState)=>verifyResearchPublicationBundle(project,asFile(evidence),makeFile(bytes));
+ assert.equal((await verify(result.bytes)).files,7);
+ assert.equal((await verify(result.bytes,apply(batchState,{type:'rename',title:'历史出版包'}))).files,7);
+ await assert.rejects(verify(result.bytes,apply(batchState,{type:'clear-receipt',id:allIds[0]})));
+ const enc=new TextEncoder(),dec=new TextDecoder();
+ async function change(name,value,rehash){
+  const m=JSON.parse(dec.decode(map.get('delivery.json')));
+  if(rehash){const row=m.files.find(r=>r.name===name);row.bytes=value.length;row.sha256=sha(value)}
+  return pack(entries.map(([p,b])=>[p,p===name?value:p==='delivery.json'?enc.encode(JSON.stringify(m)):b]));
+ }
+ const altered=enc.encode(dec.decode(map.get('report.html'))+' ');
+ await assert.rejects(verify(await change('report.html',altered,false)),/文件摘要不一致/);
+ await assert.rejects(verify(await change('report.html',altered,true)),/HTML 或 TeX/);
+ await assert.rejects(verify(await change('report.docx',map.get('report.xlsx'),true)),/Office 内容/);
+ await assert.rejects(verify(pack(entries.filter(([p])=>p!=='report.xlsx'))),/成员/);
+ const inner=await unpack(map.get('latex-project.zip'));
+ const changedProfile=inner.map(([p,b])=>[p,p==='rhmath-project.json'?enc.encode(JSON.stringify({...JSON.parse(dec.decode(b)),engine:'pdflatex'})):b]);
+ await assert.rejects(verify(await change('latex-project.zip',pack(changedProfile),true)),/内层工程/);
+ assert.equal(JSON.stringify(batchState),beforeBundleCheck);
+ console.log('PASS: unified publication package fast contract, historical receipts, rehashed tampering and project unchanged');
+}
 const checkedPublication=await verifyProjectPublicationReference(batchState,asFile(evidence),publicationFile);
 assert.equal(checkedPublication.records,2);
 assert.equal(checkedPublication.referenceSha256,sha(publication.raw));
