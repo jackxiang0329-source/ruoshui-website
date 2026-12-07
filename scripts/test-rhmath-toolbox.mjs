@@ -361,4 +361,21 @@ assert.equal(large6.hit.countryCode,'US');assert.equal(large6.sourceOrdered,fals
 assert.equal((await lookupCountry('127.0.0.1',()=>{throw Error('must not fetch')})).status,'special-use');
 assert.equal((await lookupCountry('2001:db8::1',()=>{throw Error('must not fetch')})).status,'special-use');
 assert.equal((await lookupCountry('1.0.0.1',async()=> '16777216,16777471,AU\n')).countryCode,'AU');
-console.log('2352 regional postal records, IPv4/IPv6 parsing, range guards and local geolocation passed.');
+// Real upstream IPv6 snapshots can have conflicting intervals. No country is guessed
+// for overlapping addresses; unrelated addresses remain queryable, strict mode still fails.
+const overlap='10,20,US\n12,14,CA\n15,30,US\n25,35,JP\n40,42,AU\n';
+const query=(value)=>scanCountryCsv(overlap,{family:6,value:BigInt(value)},{conflictPolicy:'query'});
+assert.deepEqual(query(13).ambiguousCodes,['CA','US']);assert.equal(query(13).hit,null);
+assert.deepEqual(query(25).ambiguousCodes,['JP','US']);assert.equal(query(25).hit,null);
+assert.equal(query(20).hit.countryCode,'US');assert.equal(query(35).hit.countryCode,'JP');
+assert.equal(query(41).hit.countryCode,'AU');assert.equal(query(39).hit,null);
+assert.equal(query(41).conflictingRanges,2);assert.deepEqual(query(41).firstConflict,{rows:[1,2],codes:['US','CA']});
+assert.equal(query(41).normalizedCount,4);
+assert.throws(()=>scanCountryCsv(overlap,{family:6,value:41n}),/不同地区区间冲突/);
+assert.throws(()=>scanCountryCsv(overlap+'broken',{family:6,value:41n},{conflictPolicy:'query'}),/格式/);
+const query4='16777216,16777471,AU\n16777217,16777218,CA\n16777472,16778239,US\n';
+const ambiguous=await lookupCountry('1.0.0.1',async()=>query4);
+assert.equal(ambiguous.status,'ambiguous');assert.equal(ambiguous.countryCode,null);assert.equal(ambiguous.country,null);assert.deepEqual(ambiguous.ambiguousCodes,['AU','CA']);
+const unique=await lookupCountry('1.0.0.3',async()=>query4);
+assert.equal(unique.status,'matched');assert.equal(unique.countryCode,'AU');assert.equal(unique.conflictingRanges,1);
+console.log('2352 regional postal records, IPv4/IPv6 parsing, strict audit, query conflict isolation and local geolocation passed.');
