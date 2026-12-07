@@ -2,7 +2,7 @@ import {parseProject,MAX_MANIFEST,projectPlanningMessages,parseProjectPlanningRe
 import {mountOfficeDownloadControls} from './latex-ai-office-download.js';
 import {toolReviewReasons} from './latex-ai-tool-review.js';
 import {aiEndpoint,aiMessages,parseAiProject,requestAiProject,requestAiChatStream,aiRepairable,aiRepairPrompt,aiPublicationRequest,aiTaskPrompt,resolveAiMode,attachmentVisionPolicy,AI_INPUT_LIMIT,AI_MAX_IMAGES,AI_IMAGE_LIMIT} from './latex-ai-project.js';
-import {readAiAttachment,aiAttachmentKind} from './latex-ai-attachments.js';
+import {readAiAttachment,resolveAiAttachment} from './latex-ai-attachments.js';
 import {preflightAiProject} from './latex-ai-preflight.js';
 import {layoutLogReport,prepareProjectLayoutTrial,compareLayoutTrial} from './latex-ai-layout.js';
 import {createDeliveryManifest,createLayoutCandidateManifest,createOfficeDeliveryManifest,digestDeliveryFile,summarizeToolReport,verifiedCompileDelivery,deliveryNeedsReview} from './latex-ai-delivery.js';
@@ -2728,7 +2728,8 @@ $('aiGenerate').onclick=async()=>{
   if(ocrCount>2)throw Error('每次任务最多2份专业 OCR 资料，请拆分。');
   if(ocrCount&&(!privateOrigin||!casToken))throw Error('自动 OCR 需要启用同源私有服务及令牌。');
   if(ocrCount&&persistBook)throw Error('持久化分章请先完成 OCR 并保存相同转录资料，避免恢复时输入变化。');
-  const attachmentPolicies=attachments.map((file,i)=>ocrRoutes[i]?'professional-ocr':routedVisionPolicy(aiAttachmentKind(file.name),visionPreference,capability,helperEnabled));
+  if(attachments.length>100)throw Error('参考附件数量超过 100 个。');
+  const attachmentPolicies=await Promise.all(attachments.map(async(file,i)=>ocrRoutes[i]?'professional-ocr':routedVisionPolicy((await resolveAiAttachment(file,abort.signal)).kind,visionPreference,capability,helperEnabled)));
   const helperPotential=helperEnabled&&attachmentPolicies.some(p=>p!=='text'&&p!=='professional-ocr');
   if(persistBook&&helperPotential)throw Error('持久化分章请使用已转录的文字资料，避免视觉输出变化造成无法恢复。');
   const helperTarget=helperPotential?aiEndpoint(helperConfig.endpoint,helperConfig.protocol,helperConfig.model):null;
