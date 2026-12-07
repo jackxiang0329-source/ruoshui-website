@@ -1,7 +1,7 @@
 """CI-only fixed-fixture differential: direct public Siglum SDK versus site integration.
 No manuscript, account credentials, network uploads or production changes.
 """
-import json, os, pathlib, subprocess, tempfile, threading
+import hashlib, json, os, pathlib, subprocess, tempfile, threading
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from playwright.sync_api import sync_playwright, expect
@@ -18,7 +18,7 @@ try:
     with sync_playwright() as p:
         browser=p.chromium.launch()
         required=("pdf-default","xe-default","xe-filename","xe-family")
-        diagnostic=("xe-eager-default","xe-eager-filename","xe-primitive-tfm","xe-primitive-otf","xe-primitive-family")
+        diagnostic=("xe-eager-default","xe-eager-filename","xe-primitive-tfm","xe-primitive-otf","xe-primitive-family","xe-primitive-otf-eager","xe-primitive-otf-absolute","xe-primitive-otf-local")
         for fixture in (*required,*diagnostic):
             context=browser.new_context(service_workers="block")
             page=context.new_page()
@@ -34,9 +34,35 @@ try:
                 page.wait_for_function("typeof window.rhmathDirectSdkProbe==='function'",timeout=30000)
                 # page.evaluate does not have a per-call timeout; implement a
                 # bounded race and always destroy the context on timeout.
-                r=page.evaluate("""id=>Promise.race([window.rhmathDirectSdkProbe(id),new Promise((_,reject)=>setTimeout(()=>reject(Error('SDK fixture timeout')),180000))])""",fixture)
+                font_fixture=None
+                native_control=None
+                if fixture=="xe-primitive-otf-local":
+                    font_path=subprocess.check_output(["kpsewhich","lmroman10-regular.otf"],text=True,timeout=15).strip()
+                    assert font_path, "Native Latin Modern OTF not found"
+                    raw=pathlib.Path(font_path).read_bytes()
+                    assert 12<=len(raw)<=2*1024*1024 and raw[:4]==b"OTTO"
+                    digest=hashlib.sha256(raw).hexdigest()
+                    source=page.evaluate("window.rhmathDirectSdkLocalSource()")
+                    with tempfile.TemporaryDirectory() as tmp:
+                        work=pathlib.Path(tmp)
+                        (work/"rhmath-probe-native.otf").write_bytes(raw)
+                        (work/"main.tex").write_text(source,encoding="utf-8")
+                        subprocess.run(["xelatex","-no-shell-escape","-halt-on-error","-interaction=nonstopmode","main.tex"],cwd=work,check=True,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=45)
+                        native_pdf=(work/"main.pdf").read_bytes()
+                        assert native_pdf.startswith(b"%PDF-") and native_pdf.rstrip().endswith(b"%%EOF")
+                        native_text=subprocess.check_output(["pdftotext",str(work/"main.pdf"),"-"],text=True,timeout=15)
+                        assert "RHMathPrimitiveOTF" in native_text
+                        native_log=(work/"main.log").read_text(encoding="utf-8",errors="replace")
+                        assert all("RHMATH-PROBE:"+stage in native_log for stage in ("before-font","after-font","after-shipout"))
+                        assert hashlib.sha256((work/"rhmath-probe-native.otf").read_bytes()).hexdigest()==digest
+                    font_fixture={"bytes":list(raw),"sha256":digest}
+                    native_control={"fontSha256":digest,"fontBytes":len(raw),"pdfBytes":len(native_pdf),"textVerified":True}
+                r=page.evaluate("""({id,font})=>Promise.race([window.rhmathDirectSdkProbe(id,font),new Promise((_,reject)=>setTimeout(()=>reject(Error('SDK fixture timeout')),180000))])""",{"id":fixture,"font":font_fixture})
                 r["finalState"]=page.evaluate("window.rhmathDirectSdkState()")
                 r["browserEvents"]=events
+                if native_control:
+                    r["nativeControl"]=native_control
+                    assert (r["finalState"] or {}).get("fontSha256")==native_control["fontSha256"], "SDK did not verify the native fixture bytes"
                 if fixture.startswith("xe-primitive-"):
                     stages=("before-font","after-font","after-shipout")
                     observed=set((r["finalState"] or {}).get("milestones",[]))
