@@ -582,6 +582,50 @@ export async function prepareProjectPublicationReport(project,file,taskIds){
  const report=await formatProjectPublicationReport(reference.raw);
  return {projectId:reference.projectId,revision:reference.revision,name:'rhmath-research-report-'+reference.projectId+'.html',...report};
 }
+// Render only trusted fixed TeX commands. JSON data becomes printable ASCII
+// (including reversible Unicode escapes), never raw TeX, filenames or macros.
+// Every character that could acquire a TeX meaning is emitted via \char.
+const reportAsciiJSON=value=>JSON.stringify(value,null,2).replace(/[^\x20-\x7e\n]/g,ch=>'\\u'+ch.charCodeAt(0).toString(16).padStart(4,'0'));
+const reportTexLine=line=>Array.from(line,(ch,i)=>{
+ const printable=/^[A-Za-z0-9.,:;!?()+-]$/.test(ch)?ch:'\\char'+ch.charCodeAt(0)+'\\relax{}';
+ return printable+((i+1)%36===0?'\\allowbreak{}':'');
+}).join('');
+export async function formatProjectPublicationTex(referenceRaw){
+ const reference=parseProjectPublicationReference(referenceRaw);
+ const referenceSha256=await sha256(utf8.encode(referenceRaw));
+ const blocks=reference.records.map((r,i)=>[
+  '\\section*{结果 '+(i+1)+'：'+MODULES[r.module].label+'}',
+  '任务编号：\\texttt{'+r.taskId+'}\\par',
+  '原记录 SHA-256：\\par\\texttt{'+reportTexLine(r.recordSha256)+'}\\par',
+  '原记录字节数：'+r.recordBytes+'\\par',
+  '{\\small\\ttfamily\\raggedright\\parindent=0pt\\parskip=0pt',
+  ...reportAsciiJSON(r.result).split('\n').map(line=>'\\noindent '+reportTexLine(line)+'\\par'),
+  '}'
+ ].join('\n'));
+ const tex=[
+  '% !TeX program = xelatex',
+  '% RHMath deterministic report; Unicode result data is JSON-escaped.',
+  '\\documentclass[UTF8,fontset=fandol,a4paper,11pt]{ctexart}',
+  '\\usepackage[margin=20mm]{geometry}',
+  '\\begin{document}',
+  '\\section*{RHMath 科研成果报告}',
+  '项目编号：\\texttt{'+reference.projectId+'}\\par',
+  '参考版本 / 成果包版本：'+reference.projectRevision+' / '+reference.bundleRevision+'\\par',
+  '来源包格式：\\texttt{'+reportTexLine(reference.sourceBundleSchema)+'}\\par',
+  '参考 TXT SHA-256：\\par\\texttt{'+reportTexLine(referenceSha256)+'}\\par',
+  '所选 / 包内 / 声明计划数：'+reference.records.length+' / '+reference.includedRecords+' / '+reference.reportedPlanCount+'\\par',
+  '原包报告执行中止：'+(reference.reportedFailure?'是':'否')+'\\par',
+  '本报告仅排版参考资料，不独立认证来源、数学正确性或历史存在性。须在项目中心核验原包及当前回执。结果以完整 JSON 摘录呈现，非 ASCII 字符使用可逆 Unicode 转义；不执行结果中的命令，不自动转换数学公式。',
+  ...blocks,
+  '\\end{document}',''
+ ].join('\n');
+ need(size(tex)<=1024*1024,'LaTeX 报告超过1 MiB，请减少选材；不会截断结果');
+ return {tex,referenceSha256};
+}
+export async function prepareProjectPublicationTex(project,file,taskIds){
+ const reference=await prepareProjectPublicationReference(project,file,taskIds);
+ return {projectId:reference.projectId,revision:reference.revision,name:'rhmath-research-report-'+reference.projectId+'.tex',...await formatProjectPublicationTex(reference.raw)};
+}
 function invalidateDescendants(p,taskId){
  const affected=new Set([taskId]);
  for(const t of p.tasks)if(t.dependsOn.some(id=>affected.has(id))){affected.add(t.id);delete t.receipt}
