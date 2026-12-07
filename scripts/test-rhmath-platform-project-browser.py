@@ -376,6 +376,34 @@ try:
         expect(other.locator('#status')).to_contain_text('出版参考 2 项结果与当前回执及原始成果包一致')
         expect(other.locator('#status')).to_contain_text(hashlib.sha256(Path(reference_path).read_bytes()).hexdigest())
         expect(other.locator('#revision')).to_have_text(before_revision)
+        other.locator('#result-bundle').set_input_files(str(archive_path))
+        other.locator('#publication-tasks').select_option([archive_ids[2],archive_ids[0]])
+        with other.expect_download(timeout=15000) as report_info:
+            other.locator('#publication-report').click()
+        assert report_info.value.suggested_filename.endswith('.html')
+        report_raw=Path(report_info.value.path()).read_text(encoding='utf-8')
+        # Load the actual downloaded report in an isolated browser context.
+        report_context=browser.new_context(service_workers='block')
+        attempted=[]
+        report_context.route('**/*',lambda route:(attempted.append(route.request.url),route.abort()))
+        try:
+            report_page=report_context.new_page()
+            report_page.set_content(report_raw,wait_until='load')
+            expect(report_page.locator('h1')).to_have_text('RHMath 科研成果报告')
+            expect(report_page.locator('#reference-digest')).to_have_text(hashlib.sha256(Path(reference_path).read_bytes()).hexdigest())
+            assert [json.loads(x) for x in report_page.locator('pre.result').all_text_contents()]==[r['result'] for r in reference['records']]
+            assert report_page.locator('script,iframe,img,link,form').count()==0
+            expect(report_page.locator('#scope')).to_contain_text('不独立认证来源、数学正确性')
+            pdf=report_page.pdf(prefer_css_page_size=True,print_background=True)
+            assert pdf.startswith(b'%PDF-') and len(pdf)>1000
+            import subprocess
+            extracted=subprocess.run(['pdftotext','-layout','-','-'],input=pdf,stdout=subprocess.PIPE,check=True).stdout.decode('utf-8')
+            assert 'RHMath' in extracted and 'experimental-trapezoid-integral' in extracted
+            assert not attempted,attempted
+        finally:
+            report_context.close()
+        expect(other.locator('#revision')).to_have_text(before_revision)
+        print('PASS: actual verified research report HTML, unchanged results, offline browser PDF and extracted text',flush=True)
         output=os.environ.get('RHMATH_PUBLICATION_REFERENCE_OUTPUT')
         if output:
             target=Path(output)
