@@ -381,3 +381,19 @@ assert.throws(()=>parseProjectPlanningReply(clean,JSON.stringify({taskIds:[]})),
 assert.throws(()=>validateProjectBatchProposal(apply(clean,{type:'rename',title:'变更'}),proposal),/当前项目版本/);
 assert.throws(()=>validateProjectBatchProposal(clean,{...proposal,projectId:id(99)}),/当前项目版本/);
 console.log('AI任务编排元数据最小化、模型输出白名单、依赖检查与版本绑定通过');
+
+// A genuine data-cleaning task can produce a valid result larger than the
+// publication attachment budget. Never silently truncate its dataset.
+const largeCsv=['x,y',...Array.from({length:400},(_,i)=>i+','+'数'.repeat(100)+i)].join('\n');
+const largeInput=asFile({op:'data_clean',csv:largeCsv,delimiter:',',columns:['x','y'],dropMissing:true,dropDuplicates:true});
+let largeProject=newProject(id(230),'出版预算');
+const largeRef=await fileReference(largeInput),largeTask=id(231);
+largeProject=apply(largeProject,{type:'add-file',file:largeRef});
+largeProject=apply(largeProject,{type:'add-task',task:{id:largeTask,module:'research',title:'大表格',inputs:[largeRef.sha256],dependsOn:[]}});
+const largeOutput=await executeProjectTask(largeProject,largeTask,largeInput,{factory});
+largeProject=apply(largeProject,{type:'attach-execution',id:largeTask,receipt:largeOutput.receipt});
+const largeEvidence=await collectProjectEvidence(largeProject,[largeTask],[new File([largeOutput.raw],'large-result.json')]);
+assert.equal((await verifyProjectResultBundle(largeProject,asFile(largeEvidence))).records.length,1);
+await assert.rejects(prepareProjectPublicationReference(largeProject,asFile(largeEvidence),[largeTask]),/超过80 KiB/);
+console.log('大表格原始归档仍可核验；出版参考预算超限时拒绝而非截断。');
+
