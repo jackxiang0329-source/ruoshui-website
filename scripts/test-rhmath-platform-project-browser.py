@@ -278,7 +278,7 @@ try:
         assert corr_bundle['failure'] is None and len(corr_bundle['records'])==2
         corr=json.loads(corr_bundle['records'][1]['recordJson'])['result']
         assert corr['kind']=='correlation-matrix' and abs(corr['matrix'][0][1]-(12/13)**.5)<1e-12
-        clean_input={'name':'clean-integral.json','mimeType':'application/json','buffer':json.dumps({'op':'data_clean','csv':'x,y\\n1,2\\n1,2\\n2,4\\n3,6','delimiter':',','columns':['x','y'],'dropMissing':True,'dropDuplicates':True}).encode()}
+        clean_input={'name':'clean-integral.json','mimeType':'application/json','buffer':json.dumps({'op':'data_clean','csv':'x,y\n1,2\n1,2\n2,4\n3,6','delimiter':',','columns':['x','y'],'dropMissing':True,'dropDuplicates':True}).encode()}
         other.locator('#source-file').set_input_files(clean_input)
         other.locator('#add-file').click()
         expect(other.locator('#files')).to_contain_text('clean-integral.json')
