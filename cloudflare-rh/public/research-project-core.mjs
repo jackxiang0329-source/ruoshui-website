@@ -457,9 +457,8 @@ export async function collectProjectEvidence(project,taskIds,files){
  need(size(JSON.stringify(bundle))<=MAX_BATCH_RESUME_BYTES,'归档包装超过34 MiB');
  return bundle;
 }
-export async function extractProjectResult(project,taskId,file){
- const p=validateProject(project),t=p.tasks.find(x=>x.id===taskId);
- need(isDirect(t),'请选择当前有本机直接执行回执的任务');
+// Both extraction and whole-bundle verification use the same bounded envelope parser.
+async function readProjectResultBundle(p,file){
  const {value:b}=await readRecord(file,MAX_BATCH_RESUME_BYTES);
  need(b&&b.projectId===p.id&&int(b.revision,0,p.revision)&&typeof b.scope==='string'&&b.scope.length<=500,'成果包项目或版本不一致');
  const rows=b.records;
@@ -482,20 +481,40 @@ export async function extractProjectResult(project,taskId,file){
   planned=rows.map(r=>r?.id);
   need(planned.every(id)&&new Set(planned).size===planned.length,'归档任务重复或无效');
  }else throw Error('仅支持本机批量、两段科研流水线或统一归档成果包');
- let total=0,selected=null;
+ let total=0;
  for(let i=0;i<rows.length;i++){
   const r=rows[i];
   need(obj(r,['id','module','receipt','recordJson'])&&r.id===planned[i]&&Object.hasOwn(directKinds,r.module)&&typeof r.recordJson==='string','成果包记录顺序或结构无效');
-  const bytes=utf8.encode(r.recordJson);total+=bytes.byteLength;
-  need(total<=MAX_BATCH_BYTES&&bytes.byteLength<= (r.module==='measurement'?MAX_MEASUREMENT_RECORD:MAX_COMPUTE_RECORD),'成果包记录超限');
-  if(r.id===taskId){
-   need(r.module===t.module&&canonical(r.receipt)===canonical(t.receipt),'所选记录回执与当前本机回执不一致');
-   need(bytes.byteLength===t.receipt.recordBytes&&await sha256(bytes)===t.receipt.recordSha256,'所选原始记录摘要不一致');
-   selected=r.recordJson;
-  }
+  const bytes=size(r.recordJson);total+=bytes;
+  need(total<=MAX_BATCH_BYTES&&bytes<= (r.module==='measurement'?MAX_MEASUREMENT_RECORD:MAX_COMPUTE_RECORD),'成果包记录超限');
  }
- need(selected!==null,'成果包没有所选任务的记录');
- return {projectId:p.id,revision:p.revision,taskId,module:t.module,name:'rhmath-'+t.module+'-result-'+taskId+'.json',raw:selected};
+ return {bundle:b,rows,total,planned};
+}
+async function verifyBundleRow(t,r){
+ need(isDirect(t),'成果包任务已无当前有效直接执行回执');
+ need(r.module===t.module&&canonical(r.receipt)===canonical(t.receipt),'所选记录回执与当前本机回执不一致');
+ const bytes=utf8.encode(r.recordJson);
+ need(bytes.byteLength===t.receipt.recordBytes&&await sha256(bytes)===t.receipt.recordSha256,'所选原始记录摘要不一致');
+}
+export async function extractProjectResult(project,taskId,file){
+ const p=validateProject(project),t=p.tasks.find(x=>x.id===taskId);
+ need(isDirect(t),'请选择当前有本机直接执行回执的任务');
+ const {rows}=await readProjectResultBundle(p,file),r=rows.find(x=>x.id===taskId);
+ need(r,'成果包没有所选任务的记录');
+ await verifyBundleRow(t,r);
+ return {projectId:p.id,revision:p.revision,taskId,module:t.module,name:'rhmath-'+t.module+'-result-'+taskId+'.json',raw:r.recordJson};
+}
+// Read-only audit of EVERY included record, not just a selected record.
+// It does not authenticate derived inputs, unexecuted plans or correctness.
+export async function verifyProjectResultBundle(project,file){
+ const p=validateProject(project),{bundle,rows,total,planned}=await readProjectResultBundle(p,file);
+ const tasks=new Map(p.tasks.map(t=>[t.id,t])),records=[];
+ for(const r of rows){
+  const t=tasks.get(r.id);
+  await verifyBundleRow(t,r);
+  records.push({id:t.id,module:t.module,recordSha256:t.receipt.recordSha256,recordBytes:t.receipt.recordBytes});
+ }
+ return {schema:'rhmath-project-bundle-check/1',projectId:p.id,revision:p.revision,bundleRevision:bundle.revision,bundleSchema:bundle.schema,records,totalBytes:total,plannedCount:planned.length,reportedFailure:bundle.failure!=null,scope:'仅核对包内全部原始记录与当前本机直接执行回执；不验证未完成任务、派生输入、外部真实性或数学正确性，不重新计算。'};
 }
 function invalidateDescendants(p,taskId){
  const affected=new Set([taskId]);
