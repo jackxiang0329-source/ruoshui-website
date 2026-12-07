@@ -190,13 +190,14 @@ try:
         batch=json.loads(Path(batch_download.value.path()).read_bytes())
         assert batch['schema']=='rhmath-project-batch-result/1' and batch['failure'] is None
         assert [r['id'] for r in batch['records']]==batch_ids
+        expect(other.locator('#status')).to_contain_text('批量已提交 2/2 项')
         other.locator('#batch-resume-file').set_input_files({'name':'complete.json','mimeType':'application/json','buffer':Path(batch_download.value.path()).read_bytes()})
         other.locator('#batch-resume').click()
         expect(other.locator('#status')).to_contain_text('只接受含已完成前缀')
         import hashlib
         for record in batch['records']:
             assert hashlib.sha256(record['recordJson'].encode()).hexdigest()==record['receipt']['recordSha256']
-        expect(other.locator('#status')).to_contain_text('批量已提交 2/2 项')
+
         expect(mathrow).to_contain_text('本机执行已返回')
         expect(researchrow).to_contain_text('本机执行已返回')
         print("真实浏览器批量执行、缺原件阻断、顺序及结果包指纹通过")
@@ -267,6 +268,35 @@ try:
         auto_row=other.locator('#tasks .entry').filter(has=other.get_by_text('采样交接测试 · 梯形积分',exact=True))
         expect(auto_row).to_contain_text('本机执行已返回')
         print("真实浏览器数学采样→梯形积分两段流水线及派生输入摘要通过")
+        # A real Worker failure after one committed task yields a recoverable prefix.
+        invalid={'name':'invalid-engine-task.json','mimeType':'application/json','buffer':json.dumps({'op':'rhmath-fixture-unsupported'}).encode()}
+        other.locator('#source-file').set_input_files(invalid)
+        other.locator('#add-file').click()
+        expect(other.locator('#files')).to_contain_text('invalid-engine-task.json')
+        other.locator('#module').select_option('math')
+        other.locator('#task-title').fill('执行失败续接测试')
+        invalid_hash=other.locator('#inputs option').filter(has_text='invalid-engine-task.json').get_attribute('value')
+        other.locator('#inputs').select_option(invalid_hash)
+        other.locator('#depends').select_option(batch_ids[0])
+        other.locator('#add-task').click()
+        invalid_id=other.locator('#batch-tasks option').filter(has_text='执行失败续接测试').get_attribute('value')
+        other.locator('#batch-tasks').select_option([batch_ids[0],invalid_id])
+        other.locator('#batch-files').set_input_files([sources['math'],invalid])
+        with other.expect_download(timeout=75000) as info:
+            other.locator('#batch-run').click()
+        partial_path=info.value.path()
+        partial=json.loads(Path(partial_path).read_bytes())
+        assert [r['id'] for r in partial['records']]==[batch_ids[0]]
+        assert partial['failure']['id']==invalid_id
+        expect(other.locator('#status')).to_contain_text('批量已提交 1/2 项')
+        other.locator('#batch-resume-file').set_input_files(str(partial_path))
+        other.locator('#batch-resume').click()
+        expect(other.locator('#status')).to_contain_text('仅选择 1 项剩余任务')
+        expect(other.locator('#batch-tasks')).to_have_values([invalid_id])
+        expect(other.locator('#batch-preview')).to_contain_text('执行失败续接测试')
+        # No automatic retry of a failing task, and no imported receipt.
+        expect(other.locator('#tasks .entry').filter(has=other.get_by_text('执行失败续接测试',exact=True))).not_to_contain_text('本机执行已返回')
+        print("真实 Worker 失败前缀导出、同版本续接、仅选择剩余任务通过")
         browser.close()
         print("真实 IndexedDB 保存、文件摘要、任务导航、跨标签页陈旧版本拒绝与导入导出通过")
 finally:
