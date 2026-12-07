@@ -125,7 +125,7 @@ function trackProjectHistory(group=null){
  historyCurrent=after;updateHistoryControls();
  if(result.reason==='too-large')$('historyInfo').textContent='工程较大，超过 64 MiB 历史预算；为避免占用过多内存，撤销历史已清空。请使用“另存新副本”保留版本。';
 }
-function setBusy(b){if(b)idleCompile.cancel();const editable=b&&active&&!active.probe&&!active.exam&&!ioBusy;for(const id of controls)$(id).disabled=b&&!(editable&&['source','dependencyText','saveDraft','autoCompile'].includes(id));if(!b)$('privateNativeChunks').disabled=$('privateNativeChunks').dataset.supported!=='1';$('cancel').disabled=!active;$('examCancel').disabled=!active?.exam;renderExamResults();renderFileTabs();$('projectUndo').disabled=b||!canUndoProjectReplacement(replacementUndo,editGeneration,editing);if(!b)$('template').disabled=$('mode').value!=='markdown';for(const b of $('files').querySelectorAll('button'))b.disabled=!!active||ioBusy;if(!b){refreshLargeCatalogControls();queueLargeAutosave();$('applyZip').disabled=!pendingZip;for(const id of ['fileTarget','fileMove','fileCopy','fileMoveRefs'])$(id).disabled=!files.size}updateHistoryControls()}
+function setBusy(b){if(b)idleCompile.cancel();const editable=b&&active&&!active.probe&&!active.exam&&!ioBusy;for(const id of controls)$(id).disabled=b&&!(editable&&['source','dependencyText','saveDraft','autoCompile'].includes(id));if(!b)$('privateNativeChunks').disabled=$('privateNativeChunks').dataset.supported!=='1';$('cancel').disabled=!active;$('examCancel').disabled=!active?.exam;renderExamResults();renderFileTabs();$('projectUndo').disabled=b||!canUndoProjectReplacement(replacementUndo,editGeneration,editing);if(!b)$('template').disabled=$('mode').value!=='markdown';for(const b of $('files').querySelectorAll('button'))b.disabled=!!active||ioBusy;if(!b){refreshLargeCatalogControls();queueLargeAutosave();$('applyZip').disabled=!pendingZip;for(const id of ['fileTarget','fileMove','fileCopy','fileMoveRefs'])$(id).disabled=!files.size}updateHistoryControls();const handoffButton=$('fontFailureHandoff');if(handoffButton)handoffButton.disabled=b}
 function mainName(){const p=safePath($('mainFile').value.trim());if(p.includes('/')||!p.toLowerCase().endsWith('.tex'))throw Error('主文件名必须为不带目录的 .tex 文件');return p}
 let currentSync=null,syncPoints=[],syncGeneration=-1,ordinaryExactSession=null;
 let editor=null,lastGood=null,lastGoodUrl=null,lastCompile=null,composingSource=false,composingChild=false,editGeneration=0;
@@ -157,7 +157,19 @@ function clearResult(){
  logText='';logDownloadText='';$('retryReport').textContent='';$('engineTrace').textContent='';$('nativeBuildLog').textContent='';$('logLimitInfo').textContent='';$('compileAdvice').replaceChildren();$('diagnostics').replaceChildren();$('diagnosticSummary').textContent='';$('bibLogSummary').textContent='';$('bibLogRows').replaceChildren();$('log').textContent='暂无日志。';$('downloadLog').disabled=true;
 }
 function invalidate(group=null){if(document.getElementById('aiPartialJointMarker'))clearOfficeDelivery();resetChapterPreview();trackProjectHistory(group);$('checkpointDiff').textContent='';clearReplacementUndo();editGeneration++;idleCompile.cancel();renderFileTabs();clearIndex();$('projectNotes').replaceChildren();clearResult();status(active&&!active.probe?'正在编译旧快照；当前稿件有新修改，旧结果不会覆盖新稿件。':'稿件或项目已更新，请重新编译。旧 PDF 仅可在上次成功结果区下载。');scheduleSave();editor?.refresh()}
-function showAdvice(error,log,engineTrace=''){const root=$('compileAdvice');root.replaceChildren();for(const item of compileAdvice(error,log,engineTrace)){const li=document.createElement('li');li.textContent=item.text;root.append(li)}}
+function showAdvice(error,log,engineTrace=''){
+ const root=$('compileAdvice');root.replaceChildren();
+ for(const item of compileAdvice(error,log,engineTrace)){
+  const li=document.createElement('li');li.textContent=item.text;root.append(li);
+  if(item.code==='native-font-runtime'){
+   const button=document.createElement('button');button.type='button';button.id='fontFailureHandoff';button.textContent='导出当前工程供独立高级编译';
+   const generation=editGeneration;button.disabled=!!active||ioBusy;
+   button.onclick=()=>{if(generation!==editGeneration||active||ioBusy||!button.isConnected)return;void exportCompileProject(true)};
+   li.append(document.createTextNode(' '),button);
+   const note=document.createElement('p');note.className='muted';note.textContent='仅下载本机工程 ZIP；独立高级编译器须另行可用，导入后核对引擎及文献设置。不会自动传送稿件、切换引擎或宣称 PDF 已生成。';li.append(note);
+  }
+ }
+}
 function showLog(s,compiledDoc,error=''){
  const output=engineReport(error,s);logText=output.log;logDownloadText=output.download;$('log').textContent=output.preview;$('downloadLog').disabled=!logDownloadText;
  $('logLimitInfo').textContent=output.truncated?'引擎返回信息过长，已保留首尾（日志最多约 4 Mi 字符，错误最多约 1.2 万字符）；下载也为节选。':output.previewTruncated?'页面仅显示日志首尾；下载可获取本次完整保留日志。':'';
