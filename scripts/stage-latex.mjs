@@ -33,10 +33,10 @@ async function fetchVerified(path, expected) {
 // Rewrite only the single literal in the hash-verified upstream module.
 // Do not loosen document CSP or fetch arbitrary data: URLs.
 export function externalizeXzWasm(source){
- const js=new TextDecoder('utf-8',{fatal:true}).decode(source);
+ const js=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(source);
  const pattern=/(['"])data:application\/wasm;base64,([A-Za-z0-9+/]+={0,2})\1/g;
  const matches=[...js.matchAll(pattern)];
- if(matches.length!==1)throw Error('Expected exactly one embedded XZ WASM literal');
+ if(matches.length!==1||js.includes('/static/latex/xzwasm.wasm'))throw Error('Expected exactly one embedded XZ WASM literal and no existing local path');
  const [literal,quote,encoded]=matches[0],wasm=Buffer.from(encoded,'base64');
  if(wasm.length>25*1024*1024||wasm.toString('base64')!==encoded||!WebAssembly.validate(wasm))throw Error('Invalid embedded XZ WASM');
  const output=js.replace(literal,quote+'/static/latex/xzwasm.wasm'+quote);
