@@ -176,7 +176,7 @@ jobs:
       - name: Install browser and PDF text validation tools
         id: install_browser
         run: |
-          sudo apt-get update && sudo apt-get install -y poppler-utils
+          sudo apt-get update && sudo apt-get install -y poppler-utils ffmpeg
           python3 -m venv /tmp/rhmath-latex-e2e
           /tmp/rhmath-latex-e2e/bin/pip install playwright==1.56.0
           /tmp/rhmath-latex-e2e/bin/playwright install --with-deps chromium
@@ -186,6 +186,19 @@ jobs:
       - name: Independent engine and lifecycle probes (no production credentials)
         if: ${{ !cancelled() && steps.install_browser.outcome == 'success' }}
         run: /tmp/rhmath-latex-e2e/bin/python -u scripts/test-rh-latex-browser.py --smoke
+      - name: Independent direct SDK font and engine differential (no production credentials)
+        if: ${{ !cancelled() && steps.install_browser.outcome == 'success' }}
+        run: |
+          node scripts/test-rh-latex-sdk-probe.mjs dist-rh-latex
+          /tmp/rhmath-latex-e2e/bin/python -u scripts/test-rh-latex-sdk-probe.py
+      - name: Preserve direct SDK diagnostic evidence
+        if: ${{ !cancelled() && steps.install_browser.outcome == 'success' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: rhmath-sdk-font-differential
+          path: ${{ runner.temp }}/rhmath-sdk-probe.json
+          if-no-files-found: warn
+          retention-days: 14
       - name: Real browser PDF and project acceptance (no production credentials)
         if: ${{ !cancelled() && steps.install_browser.outcome == 'success' }}
         run: /tmp/rhmath-latex-e2e/bin/python -u scripts/test-rh-latex-browser.py

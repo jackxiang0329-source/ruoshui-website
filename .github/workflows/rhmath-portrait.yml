@@ -1,0 +1,31 @@
+name: RHMath ONNX portrait adapter regression
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'cloudflare-rh/latex-workbench/professional_worker.py'
+      - 'cloudflare-rh/latex-workbench/native_service.py'
+      - 'cloudflare-rh/latex-workbench/test_portrait_worker.py'
+      - '.github/workflows/rhmath-portrait.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'cloudflare-rh/latex-workbench/professional_worker.py'
+      - 'cloudflare-rh/latex-workbench/native_service.py'
+      - 'cloudflare-rh/latex-workbench/test_portrait_worker.py'
+      - '.github/workflows/rhmath-portrait.yml'
+permissions:
+  contents: read
+jobs:
+  onnx-adapter:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install onnx==1.18.0 onnxruntime==1.22.1 numpy==2.2.6 Pillow==11.3.0
+      - run: python cloudflare-rh/latex-workbench/test_portrait_worker.py

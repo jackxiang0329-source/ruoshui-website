@@ -1,0 +1,53 @@
+"""CI-only fixed-fixture differential: direct public Siglum SDK versus site integration.
+No manuscript, account credentials, network uploads or production changes.
+"""
+import json, os, pathlib, subprocess, tempfile, threading
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from playwright.sync_api import sync_playwright, expect
+root=pathlib.Path(os.environ.get("RHMATH_LATEX_DIST","dist-rh-latex")).resolve()
+class Handler(SimpleHTTPRequestHandler):
+    def end_headers(self):
+        self.send_header("Content-Security-Policy","default-src 'self'; script-src 'self' blob: 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self' https://packages.siglum.org; object-src 'none'; base-uri 'none'")
+        super().end_headers()
+server=ThreadingHTTPServer(("127.0.0.1",0),partial(Handler,directory=str(root)))
+threading.Thread(target=server.serve_forever,daemon=True).start()
+url=f"http://127.0.0.1:{server.server_port}/sdk-probe.html"
+out=[]
+try:
+    with sync_playwright() as p:
+        browser=p.chromium.launch()
+        for fixture in ("pdf-default","xe-default","xe-filename","xe-family"):
+            context=browser.new_context(service_workers="block")
+            page=context.new_page()
+            try:
+                page.goto(url,wait_until="domcontentloaded",timeout=30000)
+                page.wait_for_function("typeof window.rhmathDirectSdkProbe==='function'",timeout=30000)
+                # page.evaluate does not have a per-call timeout; implement a
+                # bounded race and always destroy the context on timeout.
+                r=page.evaluate("""id=>Promise.race([window.rhmathDirectSdkProbe(id),new Promise((_,reject)=>setTimeout(()=>reject(Error('SDK fixture timeout')),180000))])""",fixture)
+                data=r.pop("pdf",None)
+                if r["success"]:
+                    raw=bytes(data or [])
+                    assert raw.startswith(b"%PDF-") and raw.rstrip().endswith(b"%%EOF")
+                    with tempfile.TemporaryDirectory() as tmp:
+                        path=pathlib.Path(tmp)/"result.pdf"
+                        path.write_bytes(raw)
+                        text=subprocess.check_output(["pdftotext",str(path),"-"],text=True,timeout=30)
+                    assert r["marker"] in text
+                    r["pdfBytes"]=len(raw)
+                    r["textVerified"]=True
+                out.append(r)
+                print(json.dumps(r,ensure_ascii=False),flush=True)
+            except Exception as e:
+                out.append({"id":fixture,"success":False,"probeError":str(e)[:2000]})
+                print(json.dumps(out[-1],ensure_ascii=False),flush=True)
+            finally:
+                context.close()
+        browser.close()
+finally:
+    server.shutdown()
+report={"schema":"rhmath-sdk-differential-v1","fixtures":out,"scope":"Direct SDK only; compare with existing site smoke matrix. No inference of upstream root cause from failure alone."}
+path=pathlib.Path(os.environ.get("RUNNER_TEMP",tempfile.gettempdir()))/"rhmath-sdk-probe.json"
+path.write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding="utf8")
+assert len(out)==4 and all(r.get("success") and r.get("textVerified") for r in out),"Direct SDK fixtures failed; inspect diagnostic artifact and site smoke logs"

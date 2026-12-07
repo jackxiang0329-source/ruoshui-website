@@ -60,6 +60,10 @@ class PrivateServer(ThreadingHTTPServer):
         self.quarantined = False
         self.stopping = False
         self.professional_enabled = False
+        self.office_render_enabled = False
+        self.selfie_model = ""
+        self.portrait_model = ""
+        self.portrait_sha256 = ""
         self.symbolic_enabled = False
         self.symbolic_lock = threading.Lock()
         self.worker_thread = None
@@ -244,6 +248,10 @@ class Handler(BaseHTTPRequestHandler):
                 output = Path(tmp) / "result.json"
                 worker = Path(__file__).resolve().with_name("professional_worker.py")
                 env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": os.path.expanduser("~"), "LANG": "C.UTF-8",
+                       "RHMATH_ENABLE_OFFICE_RENDER": "1" if s.office_render_enabled else "0",
+                       "RHMATH_SELFIE_MODEL": s.selfie_model,
+                       "RHMATH_PORTRAIT_MODEL": s.portrait_model,
+                       "RHMATH_PORTRAIT_SHA256": s.portrait_sha256,
                        "MINERU_MODEL_SOURCE": "local", "HF_HUB_OFFLINE": "1", "TRANSFORMERS_OFFLINE": "1",
                        "OPENBLAS_NUM_THREADS": "1", "OMP_NUM_THREADS": "1", "MKL_NUM_THREADS": "1"}
                 proc = subprocess.Popen([sys.executable, "-I", "-B", str(worker), str(output)],
@@ -497,8 +505,18 @@ def main():
     p.add_argument("--environment-lock", type=Path, help="Verify reviewed immutable environment before listening")
     p.add_argument("--port", type=int, default=4175)
     p.add_argument("--enable-symbolic", action="store_true", help="Enable bounded SymPy worker for the trusted operator; install sympy==1.14.0 first")
+    p.add_argument("--enable-office-render", action="store_true", help="Opt in to LibreOffice rendering ONLY in an isolated trusted private service with network egress blocked")
     p.add_argument("--enable-professional", action="store_true", help="Enable optional trusted-operator Pandoc, OCR, SageMath, Lean and Plotly adapters")
+    p.add_argument("--portrait-model", type=Path, help="Reviewed local ONNX probability-mask model; requires --enable-professional and SHA-256")
+    p.add_argument("--portrait-model-sha256", default="", help="Expected lowercase SHA-256 of reviewed model")
+    p.add_argument("--selfie-model", type=Path, help="Opt in to the fixed official MediaPipe selfie model with --enable-professional")
     a = p.parse_args()
+    if a.selfie_model and (not a.enable_professional or not a.selfie_model.is_file()):
+        p.error("Selfie model requires explicit professional opt-in and a local file")
+    if a.portrait_model or a.portrait_model_sha256:
+        import re
+        if not a.enable_professional or not a.portrait_model or not re.fullmatch(r"[0-9a-f]{64}",a.portrait_model_sha256) or not a.portrait_model.is_file():
+            p.error("Portrait model requires explicit professional opt-in, local file and SHA-256")
     st = a.token_file.stat()
     if not stat.S_ISREG(st.st_mode) or st.st_mode & 0o077 or st.st_uid != os.getuid() or st.st_size > 256:
         p.error("Token file must be private, owned by service user, and bounded")
@@ -509,6 +527,12 @@ def main():
     server = PrivateServer(a.port, a.origin, image, token)
     server.symbolic_enabled = a.enable_symbolic
     server.professional_enabled = a.enable_professional
+    server.office_render_enabled = a.enable_professional and a.enable_office_render
+    if a.selfie_model:
+        server.selfie_model = str(a.selfie_model.resolve(strict=True))
+    if a.portrait_model:
+        server.portrait_model = str(a.portrait_model.resolve(strict=True))
+        server.portrait_sha256 = a.portrait_model_sha256
     print("Private operator gateway on loopback; HTTPS proxy required.", flush=True)
     # Do not call shutdown() from the serve_forever thread's signal handler.
     def terminate(signum, frame):

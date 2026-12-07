@@ -1,0 +1,41 @@
+// Existing pinned Markdown/GFM parser; emit only our explicit HTML allowlist.
+import {fromMarkdown} from 'mdast-util-from-markdown';
+import {gfm} from 'micromark-extension-gfm';
+import {gfmFromMarkdown} from 'mdast-util-gfm';
+const esc=s=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'","&#39;");
+export function renderMarkdown(source){
+ if(typeof source!=='string'||source.length>50000)throw Error('Markdown最多5万字符');
+ const root=fromMarkdown(source,{extensions:[gfm()],mdastExtensions:[gfmFromMarkdown()]});
+ let count=0;
+ function walk(n,depth=0){
+  if(++count>30000||depth>80)throw Error('Markdown结构复杂度超限');
+  const children=()=> (n.children||[]).map(x=>walk(x,depth+1)).join('');
+  const wrap=t=>'<'+t+'>'+children()+'</'+t+'>';
+  switch(n.type){
+   case 'root':return children();
+   case 'text':return esc(n.value);
+   case 'paragraph':return wrap('p');
+   case 'heading':return wrap('h'+Math.max(1,Math.min(6,Number(n.depth)||1)));
+   case 'strong':return wrap('strong');case 'emphasis':return wrap('em');case 'delete':return wrap('del');
+   case 'blockquote':return wrap('blockquote');
+   case 'inlineCode':return '<code>'+esc(n.value)+'</code>';
+   case 'code':return '<pre><code>'+esc(n.value)+'</code></pre>';
+   case 'break':return '<br>';case 'thematicBreak':return '<hr>';
+   case 'list':return n.ordered?'<ol start="'+Math.max(1,Math.min(1000000,Number(n.start)||1))+'">'+children()+'</ol>':wrap('ul');
+   case 'listItem':return '<li>'+(typeof n.checked==='boolean'?(n.checked?'☑ ':'☐ '):'')+children()+'</li>';
+   case 'table':return '<table><thead>'+row(n.children[0],true,depth)+'</thead><tbody>'+n.children.slice(1).map(x=>row(x,false,depth)).join('')+'</tbody></table>';
+   case 'link':return '<span>'+children()+' ('+esc(n.url)+')</span>';
+   case 'image':return '<span>[图片：'+esc(n.alt)+'；'+esc(n.url)+']</span>';
+   case 'linkReference':return children()+' ['+esc(n.label||n.identifier)+']';
+   case 'imageReference':return '<span>[图片：'+esc(n.alt)+']</span>';
+   case 'definition':return '<p>['+esc(n.label||n.identifier)+']：'+esc(n.url)+'</p>';
+   case 'footnoteReference':return '<sup>['+esc(n.label||n.identifier)+']</sup>';
+   case 'footnoteDefinition':return '<blockquote>['+esc(n.label||n.identifier)+'] '+children()+'</blockquote>';
+   case 'html':return '<code>'+esc(n.value)+'</code>';
+   default:return n.children?children():esc(n.value);
+  }
+ }
+ function row(n,head,depth){if(!n)return '';const tag=head?'th':'td';return '<tr>'+n.children.map(c=>'<'+tag+'>'+c.children.map(x=>walk(x,depth+1)).join('')+'</'+tag+'>').join('')+'</tr>'}
+ const body=walk(root);
+ return {body,html:'<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src \u0027none\u0027; style-src \u0027unsafe-inline\u0027"><title>Markdown 文档</title><style>body{max-width:900px;margin:auto;padding:16px;font:16px/1.6 system-ui;overflow-wrap:anywhere}table{border-collapse:collapse}td,th{border:1px solid #888;padding:6px}pre{white-space:pre-wrap}</style></head><body>'+body+'</body></html>'};
+}
