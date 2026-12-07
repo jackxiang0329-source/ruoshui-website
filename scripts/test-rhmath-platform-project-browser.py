@@ -125,6 +125,53 @@ try:
             expect(row).to_contain_text('本机复算一致',timeout=35000)
             expect(other.locator('#cancel-replay')).to_be_disabled()
         print("真实打包数学与科研 Worker 复算及项目归档通过")
+        # Direct execution requires explicit registered input and current dependency receipts.
+        other.on('dialog',lambda d:d.accept())
+        direct_inputs=[
+            ('math','直接执行数学',{'op':'expand','expression':'(x+1)^4'}),
+            ('research','直接执行科研',{'op':'balance_reaction','equation':'Fe + O2 -> Fe2O3'})
+        ]
+        sources={}
+        for module,title,task in direct_inputs:
+            data={'name':module+'-task.json','mimeType':'application/json','buffer':json.dumps(task).encode()}
+            sources[module]=data
+            other.locator('#source-file').set_input_files(data)
+            other.locator('#add-file').click()
+            expect(other.locator('#files')).to_contain_text(module+'-task.json')
+            other.locator('#module').select_option(module)
+            other.locator('#task-title').fill(title)
+            choice=other.locator('#inputs option').filter(has_text=module+'-task.json').get_attribute('value')
+            other.locator('#inputs').select_option(choice)
+            if module=='research':
+                parent=other.locator('#depends option').filter(has_text='直接执行数学').get_attribute('value')
+                other.locator('#depends').select_option(parent)
+            other.locator('#add-task').click()
+            expect(other.locator('#tasks .entry').filter(has_text=title)).to_be_visible()
+        mathrow=other.locator('#tasks .entry').filter(has=other.get_by_text('直接执行数学',exact=True))
+        researchrow=other.locator('#tasks .entry').filter(has=other.get_by_text('直接执行科研',exact=True))
+        expect(researchrow).to_contain_text('等待前序任务本机执行')
+        expect(researchrow.get_by_role('button',name='直接执行并导出')).to_have_count(0)
+        mathrow.get_by_label('执行输入 JSON',exact=True).set_input_files(sources['research'])
+        mathrow.get_by_role('button',name='直接执行并导出').click()
+        expect(other.locator('#status')).to_contain_text('登记摘要不一致')
+        for module,row in [('math',mathrow),('research',researchrow)]:
+            row.get_by_label('执行输入 JSON',exact=True).set_input_files(sources[module])
+            with other.expect_download(timeout=45000) as result_file:
+                row.get_by_role('button',name='直接执行并导出').click()
+            result=json.loads(Path(result_file.value.path()).read_text())
+            if module=='math':
+                assert result['input']['op']=='expand'
+            else:
+                assert result['result']['coefficients']==['4','3','2']
+            expect(row).to_contain_text('本机执行已返回')
+        mathrow.get_by_label('执行输入 JSON',exact=True).set_input_files(sources['math'])
+        with other.expect_download(timeout=45000):
+            mathrow.get_by_role('button',name='直接执行并导出').click()
+        expect(researchrow).not_to_contain_text('本机执行已返回')
+        expect(researchrow.get_by_role('button',name='直接执行并导出')).to_be_visible()
+        mathrow.get_by_role('button',name='移除复算摘要').click()
+        expect(researchrow).to_contain_text('等待前序任务本机执行')
+        print("真实项目直接执行、输入绑定、跨模块顺序门禁及下游回执失效通过")
         browser.close()
         print("真实 IndexedDB 保存、文件摘要、任务导航、跨标签页陈旧版本拒绝与导入导出通过")
 finally:

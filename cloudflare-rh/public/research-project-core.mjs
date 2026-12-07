@@ -28,7 +28,19 @@ export const MAX_COMPUTE_RECORD=5*1024*1024;
 const receiptKinds=Object.freeze({measurement:'measurement-local-recomputed/1',math:'math-local-recomputed/1',research:'research-local-recomputed/1'});
 const issuedReceipts=new WeakMap();
 const receiptFields=['kind','recordSha256','inputSha256','resultSha256','recordBytes','boundInput'];
-function validReceipt(r,t){
+const directKinds=Object.freeze({measurement:'measurement-local-executed/1',math:'math-local-executed/1',research:'research-local-executed/1'});
+const isDirect=t=>Object.hasOwn(directKinds,t.module)&&t.receipt?.kind===directKinds[t.module];
+function dependencySnapshot(t,prior){
+ return t.dependsOn.map(id=>{
+  const parent=prior.get(id);need(parent&&isDirect(parent),'前序任务尚无本机执行回执');
+  return {id,recordSha256:parent.receipt.recordSha256,resultSha256:parent.receipt.resultSha256};
+ });
+}
+function validDirectReceipt(r,t,prior){
+ return obj(r,[...receiptFields,'dependencies'])&&Object.hasOwn(directKinds,t.module)&&r.kind===directKinds[t.module]&&digest(r.recordSha256)&&digest(r.inputSha256)&&digest(r.resultSha256)&&int(r.recordBytes,1,t.module==='measurement'?MAX_MEASUREMENT_RECORD:MAX_COMPUTE_RECORD)&&t.inputs.length===1&&r.boundInput===t.inputs[0]&&Array.isArray(r.dependencies)&&r.dependencies.every(d=>obj(d,['id','recordSha256','resultSha256'])&&id(d.id)&&digest(d.recordSha256)&&digest(d.resultSha256))&&canonical(r.dependencies)===canonical(dependencySnapshot(t,prior));
+}
+function validReceipt(r,t,prior=new Map()){
+ if(r?.kind===directKinds[t.module])return validDirectReceipt(r,t,prior);
  return obj(r,receiptFields)&&Object.hasOwn(receiptKinds,t.module)&&r.kind===receiptKinds[t.module]&&digest(r.recordSha256)&&digest(r.inputSha256)&&digest(r.resultSha256)&&int(r.recordBytes,1,t.module==='measurement'?MAX_MEASUREMENT_RECORD:MAX_COMPUTE_RECORD)&&t.dependsOn.length===0&&((t.inputs.length===0&&r.boundInput===null)||(t.inputs.length===1&&r.boundInput===t.inputs[0]));
 }
 const utf8=new TextEncoder();
@@ -116,7 +128,7 @@ export async function verifyMeasurementRecord(project,taskId,recordFile,inputFil
 export function validateProject(p){
  need(obj(p,['schema','id','revision','title','files','tasks'])&&p.schema===SCHEMA&&id(p.id)&&int(p.revision,0,Number.MAX_SAFE_INTEGER-1)&&text(p.title,100),'项目结构或版本无效');
  need(Array.isArray(p.files)&&p.files.length<=MAX_FILES&&Array.isArray(p.tasks)&&p.tasks.length<=MAX_TASKS,'项目条目超限');
- const hashes=new Set(),tasks=new Set();
+ const hashes=new Set(),tasks=new Set(),prior=new Map();
  for(const f of p.files){
   need(obj(f,['sha256','name','bytes'])&&digest(f.sha256)&&filename(f.name)&&int(f.bytes,0,MAX_FILE_BYTES)&&!hashes.has(f.sha256),'资料引用无效或重复');
   hashes.add(f.sha256);
@@ -124,11 +136,53 @@ export function validateProject(p){
  for(const t of p.tasks){
   need((obj(t,['id','module','title','inputs','dependsOn'])||obj(t,['id','module','title','inputs','dependsOn','receipt']))&&id(t.id)&&!tasks.has(t.id)&&Object.hasOwn(MODULES,t.module)&&text(t.title,120),'任务计划无效');
   need(refs(t.inputs,MAX_FILES,hashes)&&refs(t.dependsOn,MAX_TASKS,tasks),'资料或前序任务引用无效');
-  if(Object.hasOwn(t,'receipt'))need(validReceipt(t.receipt,t),'计算复算摘要无效');
-  tasks.add(t.id);
+  if(Object.hasOwn(t,'receipt'))need(validReceipt(t.receipt,t,prior),'计算摘要无效');
+  tasks.add(t.id);prior.set(t.id,t);
  }
  const raw=JSON.stringify(p);need(size(raw)<=MAX_MANIFEST,'项目清单超限');
  return JSON.parse(raw);
+}
+// 依赖只控制执行顺序；不隐式替换输入或传递前序数据。
+export function executionReadiness(project,taskId){
+ const p=validateProject(project),t=p.tasks.find(x=>x.id===taskId);
+ if(!t||!Object.hasOwn(directKinds,t.module))return {ready:false,reason:'此模块暂未接入项目内直接执行'};
+ if(t.inputs.length!==1)return {ready:false,reason:'请为任务登记一份原始任务 JSON'};
+ const pending=t.dependsOn.filter(id=>!isDirect(p.tasks.find(x=>x.id===id)));
+ if(pending.length)return {ready:false,reason:'等待前序任务本机执行：'+pending.map(id=>p.tasks.find(x=>x.id===id).title).join('、')};
+ return {ready:true,reason:'可执行；依赖仅为顺序条件，输入仍须单独选择并校验'};
+}
+export async function executeProjectTask(project,taskId,inputFile,options={}){
+ const p=validateProject(project),t=p.tasks.find(x=>x.id===taskId),readiness=executionReadiness(p,taskId);
+ need(readiness.ready,readiness.reason);
+ const limit=t.module==='math'?12000:t.module==='measurement'?200000:1100000;
+ const src=await readRecord(inputFile,limit),input=src.value,ref=p.files.find(f=>f.sha256===t.inputs[0]),boundInput=await sha256(src.bytes);
+ need(ref&&ref.sha256===boundInput&&ref.bytes===src.bytes.byteLength,'原始输入与项目登记摘要不一致');
+ need(input&&typeof input==='object'&&!Array.isArray(input),'任务 JSON 须为单项对象');
+ const normalized=canonical(input),dependencies=dependencySnapshot(t,new Map(p.tasks.map(x=>[x.id,x])));
+ const checkCancelled=()=>{if(options.signal?.aborted)throw Error('执行已取消')};
+ checkCancelled();let record,result;
+ if(t.module==='measurement'){
+  await import('./research-measurement-core.js');checkCancelled();
+  result=globalThis.RHMathMeasurement.evaluate(input);record={schema:'rhmath-measurement-record/1',input,result};
+ }else if(t.module==='math'){
+  need(typeof input.op==='string','数学任务缺少运算');
+  record=await runProjectWorker('math',input,options);result=record;
+  need(record.status!=='unresolved'&&record.result?.kind!=='unresolved'&&record.result?.kind!=='math-batch'&&Object.hasOwn(record,'result')&&canonical(record.input)===normalized,'数学任务未完全返回可登记的单项结果');
+ }else{
+  need(typeof input.op==='string'&&!['external_engine_job','research_pipeline'].includes(input.op),'外部引擎清单及流水线暂不支持直接执行');
+  result=await runProjectWorker('research',input,options);
+  need(typeof result.kind==='string'&&!['external-job-manifest','unresolved','research-pipeline'].includes(result.kind),'科研任务未返回可登记的单项结果');
+  record={schema:'rhmath-research-record/1',engineVersion:'research-2.8.0',createdAt:new Date().toISOString(),input,inputSha256:await sha256(utf8.encode(JSON.stringify(input))),result,resultSha256:await sha256(utf8.encode(JSON.stringify(result))),scope:'项目本机直接执行；指纹不证明科研结论正确。'};
+ }
+ checkCancelled();
+ const raw=JSON.stringify(record),bytes=utf8.encode(raw);
+ need(bytes.byteLength<=(t.module==='measurement'?MAX_MEASUREMENT_RECORD:MAX_COMPUTE_RECORD),'计算记录超限');
+ const receipt=Object.freeze({kind:directKinds[t.module],recordSha256:await sha256(bytes),inputSha256:await sha256(utf8.encode(normalized)),resultSha256:await sha256(utf8.encode(canonical(result))),recordBytes:bytes.byteLength,boundInput,dependencies:Object.freeze(dependencies.map(Object.freeze))});
+ checkCancelled();issuedReceipts.set(receipt,{project:p.id,revision:p.revision,task:t.id});return {receipt,raw};
+}
+function invalidateDescendants(p,taskId){
+ const affected=new Set([taskId]);
+ for(const t of p.tasks)if(t.dependsOn.some(id=>affected.has(id))){affected.add(t.id);delete t.receipt}
 }
 export function newProject(id,title){return validateProject({schema:SCHEMA,id,revision:0,title:title.trim(),files:[],tasks:[]})}
 export function parseProject(raw){
@@ -151,12 +205,13 @@ export function changeProject(current,expected,command){
   case 'remove-file': need(obj(command,['type','sha256'])&&p.files.some(f=>f.sha256===command.sha256),'资料不存在');need(!p.tasks.some(t=>t.inputs.includes(command.sha256)),'资料仍被任务引用');p.files=p.files.filter(f=>f.sha256!==command.sha256);break;
   case 'add-task': need(obj(command,['type','task'])&&obj(command.task,['id','module','title','inputs','dependsOn']),'操作无效');p.tasks.push(command.task);break;
   case 'attach-measurement':
-  case 'attach-computation': {
+  case 'attach-computation':
+  case 'attach-execution': {
    need(obj(command,['type','id','receipt'])&&issuedReceipts.has(command.receipt),'必须由本机实际复算生成摘要');
-   const t=p.tasks.find(x=>x.id===command.id),binding=issuedReceipts.get(command.receipt);need(t&&(command.type==='attach-measurement'?t.module==='measurement':['math','research'].includes(t.module))&&binding.project===p.id&&binding.revision===p.revision&&binding.task===t.id&&validReceipt(command.receipt,t),'计算任务、版本或摘要不匹配');
-   t.receipt=command.receipt;break;
+   const t=p.tasks.find(x=>x.id===command.id),binding=issuedReceipts.get(command.receipt);need(t&&(command.type==='attach-execution'?command.receipt.kind===directKinds[t.module]:command.type==='attach-measurement'?command.receipt.kind===receiptKinds.measurement&&t.module==='measurement':['math','research'].includes(t.module)&&command.receipt.kind===receiptKinds[t.module])&&binding.project===p.id&&binding.revision===p.revision&&binding.task===t.id&&validReceipt(command.receipt,t,new Map(p.tasks.map(x=>[x.id,x]))),'计算任务、版本或摘要不匹配');
+   invalidateDescendants(p,t.id);t.receipt=command.receipt;break;
   }
-  case 'clear-receipt': {need(obj(command,['type','id']),'操作无效');const t=p.tasks.find(x=>x.id===command.id);need(t&&Object.hasOwn(t,'receipt'),'无复算摘要');delete t.receipt;break;}
+  case 'clear-receipt': {need(obj(command,['type','id']),'操作无效');const t=p.tasks.find(x=>x.id===command.id);need(t&&Object.hasOwn(t,'receipt'),'无复算摘要');invalidateDescendants(p,t.id);delete t.receipt;break;}
   case 'remove-task': need(obj(command,['type','id'])&&p.tasks.some(t=>t.id===command.id),'任务不存在');need(!p.tasks.some(t=>t.dependsOn.includes(command.id)),'任务仍被后续计划引用');p.tasks=p.tasks.filter(t=>t.id!==command.id);break;
   default: throw Error('未登记操作');
  }

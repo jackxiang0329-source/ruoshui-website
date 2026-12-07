@@ -25,7 +25,7 @@ function transaction(db,mode,action){
 }
 export function listProjects(db){return transaction(db,'readonly',(s,on,set)=>on(s.getAll(),rows=>set(rows.map(validateProject))))}
 export function createProject(db,p){
- p=validateProject(p);if(p.revision!==0)throw Error('新项目版本须为0');
+ p=validateProject(p);if(p.revision!==0||p.tasks.some(t=>Object.hasOwn(t,'receipt')))throw Error('新项目必须为版本0且不携带执行摘要');
  return transaction(db,'readwrite',(s,on,set)=>on(s.count(),count=>{
   if(count>=50)throw Error('本机最多50个项目');
   on(s.add(p),()=>set(p));
