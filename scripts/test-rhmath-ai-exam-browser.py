@@ -97,6 +97,9 @@ try:
         expect(publication.locator('#aiModel')).to_have_value('fixture-main')
         expect(publication.locator('#aiKey')).to_have_value('')
         expect(publication.locator('#aiVisionCapability')).to_have_value('unknown')
+        # Open the actual advanced settings disclosure before manipulating its select.
+        publication.locator('#aiSettings > summary').click()
+        expect(publication.locator('#aiVisionCapability')).to_be_visible()
         publication.locator('#aiVisionCapability').select_option('yes')
         publication.locator('#aiModel').fill('fixture-return')
         expect(publication.locator('#aiVisionCapability')).to_have_value('unknown')
