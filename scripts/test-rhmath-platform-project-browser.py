@@ -523,6 +523,12 @@ try:
             assert destination.read_bytes()==Path(reference_path).read_bytes()
             digest=hashlib.sha256(destination.read_bytes()).hexdigest()
             (target/'sha256.txt').write_text(digest+'\n',encoding='ascii')
+            # Preserve the actual user-facing downloads for independent native clients.
+            for name, download in [('research-report.tex',tex_info.value),('research-report.zip',tex_zip_info.value),('research-report.pptx',presentation_info.value)]:
+                artifact=target/name
+                download.save_as(str(artifact))
+                assert artifact.read_bytes()==Path(download.path()).read_bytes()
+                (target/(artifact.suffix[1:]+'-sha256.txt')).write_text(hashlib.sha256(artifact.read_bytes()).hexdigest()+'\n',encoding='ascii')
             for fmt, download in office_downloads.items():
                 office_path=target/('research-report.'+fmt)
                 download.save_as(str(office_path))
