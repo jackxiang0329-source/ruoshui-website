@@ -32,7 +32,7 @@ assert.match(aiRepairPrompt(2),/第 2 轮/);
 assert.equal(aiPublicationRequest('修改第三章'),'修改第三章');
 assert.match(aiPublicationRequest('制作教材','book'),/ctexbook/);
 assert.throws(()=>aiPublicationRequest('任务','constructor'));
-import {aiAttachmentKind,resolveAiAttachment,checkAttachmentText,readAiAttachment,imageDimensions} from '../cloudflare-rh/src/latex-ai-attachments.js';
+import {aiAttachmentKind,resolveAiAttachment,checkAttachmentText,readAiAttachment,imageDimensions,verifyDecodedDimensions} from '../cloudflare-rh/src/latex-ai-attachments.js';
 assert.equal(aiAttachmentKind('讲义.PDF'),'pdf');
 assert.equal(aiAttachmentKind('资料.docx'),'docx');
 assert.equal(aiAttachmentKind('图片.JPG'),'image');
@@ -57,6 +57,9 @@ for(const [bytes,mime] of [[pngBytes,'image/png'],[jpegBytes,'image/jpeg'],[webp
 // Real 1x1 PNG plus bounded JPEG/WebP dimension headers (not decode fixtures).
 const tinyPng=Uint8Array.from(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/a1sAAAAASUVORK5CYII=','base64'));
 assert.deepEqual(imageDimensions(tinyPng,'image/png'),{width:1,height:1});
+assert.doesNotThrow(()=>verifyDecodedDimensions({width:160,height:80},160,80));
+assert.doesNotThrow(()=>verifyDecodedDimensions({width:160,height:80},80,160)); // EXIF rotation
+for(const [w,h] of [[0,80],[160,81],[9000,1],[8192,8192],[NaN,80],[160.5,80]])assert.throws(()=>verifyDecodedDimensions({width:160,height:80},w,h),/实际解码尺寸/);
 assert.ok((await readAiAttachment(new File([tinyPng],'mobile-upload'),{vision:true,signal:controller.signal})).images[0].url.startsWith('data:image/png;base64,'));
 const huge=tinyPng.slice();new DataView(huge.buffer).setUint32(16,9000);
 await assert.rejects(readAiAttachment(new File([huge],'mobile-upload'),{vision:true,signal:controller.signal}),/像素超过/);
