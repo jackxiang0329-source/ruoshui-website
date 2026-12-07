@@ -1,5 +1,5 @@
 import {createDeferredAction} from './persistence.mjs';
-import {reusableResult,passReport,resultQualityWarnings,resultWarnings,missingResources} from './busytex-contract.mjs';
+import {reusableResult,passReport,resultQualityWarnings,resultWarnings,missingResources,passDiagnosticChannels} from './busytex-contract.mjs';
 import {chapterCandidates,classicBibSnapshot,biberSnapshot,indexSnapshot,hasLiteralToc} from './policy.mjs';
 // Conservative one-result cache, invalidated by any project generation change.
 // No byte comparison, no persistent PDF storage, no reuse after reverting edits.
@@ -85,7 +85,7 @@ export function auxResultOK(result,seed=null){
  if(seed?.biber&&!result.logs.some(x=>/^biber(?:\s|$)/i.test(x?.cmd||'')&&x.exit_code===0))return false;
  if(seed?.index&&!result.logs.some(x=>/^makeindex(?:\s|$)/i.test(x?.cmd||'')&&x.exit_code===0))return false;
  const tex=result.logs.filter(x=>/^(?:pdf|xe|lua(?:hb)?)latex(?:\s|$)/.test(x?.cmd||'')).at(-1);
- return !!tex&&tex.exit_code===0&&!resultWarnings(tex.log).some(w=>w.code!=='layout')&&!missingResources(tex.log).length;
+ return !!tex&&tex.exit_code===0&&typeof tex.log==='string'&&!!tex.log.trim()&&passDiagnosticChannels(tex).every(channel=>!resultWarnings(channel).some(w=>w.code!=='layout')&&!missingResources(channel).length);
 }
 export function retainAux(seed,rows){
  if(!seed||!Array.isArray(rows)||rows.length>2048)return null;

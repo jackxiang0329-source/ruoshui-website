@@ -235,3 +235,24 @@ for(const fault of ['internal error; cannot read font names','XeTeX (FontMgr) in
 }
 assert.equal(nativeFontRuntimeFailure('Font FandolSong-Regular cannot be found'),false);
 console.log('Shared native font runtime failure and cache rejection contracts passed.');
+
+// Incomplete aggregate transcripts must not hide hard evidence in other returned channels.
+for(const field of ['stdout','stderr','missfontlog']){
+ for(const [fault,code] of [
+  ['Missing character: x','missing-glyph'],
+  ["! LaTeX Error: File \`ctexbook.cls' not found.",'missing-resource'],
+  ['! Undefined control sequence.','tex-error'],
+  ['The font "FandolSong-Regular" cannot be found.','missing-font'],
+  ['ERROR - Cannot find refs.bib','bib-error']
+ ]){
+  const result={success:true,log:clean,logs:[{cmd:'xelatex',exit_code:0,log:clean,[field]:fault}]};
+  assert.ok(resultQualityWarnings(result).some(w=>w.code===code),field+': '+code);
+  assert.equal(reusableResult(result),false);
+ }
+}
+const hiddenError={success:true,log:clean,logs:[{cmd:'xelatex',exit_code:0,log:clean,stderr:"! LaTeX Error: File \`ctexbook.cls' not found."}]};
+assert.ok(failureSummary(hiddenError).includes('ctexbook.cls'));
+assert.equal(reusableResult({success:true,log:clean,logs:[{cmd:'xelatex',exit_code:0,log:clean,texmflog:'lookup: ctexbook.cls not found'}]}),true);
+assert.equal(reusableResult({success:true,log:clean,logs:[{cmd:'xelatex',exit_code:0,log:clean,stdout:'There were undefined references.'}]}),false);
+assert.equal(reusableResult({success:true,log:clean,logs:[{cmd:'xelatex',exit_code:0,stdout:'There were undefined references.'},{cmd:'xelatex',exit_code:0,log:clean}]}),true);
+console.log('Incomplete transcript channel diagnostics, final references and lookup trace exclusion passed.');

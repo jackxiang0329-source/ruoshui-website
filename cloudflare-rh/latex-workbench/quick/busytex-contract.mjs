@@ -117,14 +117,14 @@ export function failureSummary(result){
  for(const [i,entry] of [...entries,{cmd:'汇总日志',log:result?.log,stderr:result?.error}].entries()){
   if(total>=48)continue;
   const matches=[];
-  // Preserve native runtime faults in all returned channels, not only the TeX log.
+  // Inspect all returned diagnostic channels; never treat a resource lookup trace as an error.
   const channels=[entry?.log,entry?.stdout,entry?.stderr,entry?.missfontlog];
-  for(const [channel,raw] of channels.entries()){
+  for(const raw of channels){
    if(typeof raw!=='string'||!raw.trim()||matches.length>=12||total>=48)continue;
    // Match line-by-line without splitting a potentially huge log into an array.
    for(const row of boundedLog(raw).text.matchAll(/[^\r\n]+/g)){
    const line=row[0].trim();
-   if(!nativeFontRuntimeFailure(line)&&(channel!==0||!important.test(line)))continue;
+   if(!nativeFontRuntimeFailure(line)&&!important.test(line))continue;
    const clipped=line.slice(0,600);
    if(seen.has(clipped))continue;
    seen.add(clipped);matches.push(clipped);total++;
@@ -218,6 +218,10 @@ function resourceAdvice(name){
 }
 const texPass=entry=>/^(?:pdf|xe|lua(?:hb)?)latex(?:\s|$)/i.test(entry?.cmd||'');
 const transientTexWarnings=new Set(['references','citations','rerun']);
+// Bound each real diagnostic channel separately. Do not read texmflog, which lists lookups rather than errors.
+export function passDiagnosticChannels(entry){
+ return [entry?.log,entry?.stdout,entry?.stderr,entry?.missfontlog].filter(v=>typeof v==='string'&&v.trim());
+}
 // BusyTeX 1.4.1 returns a transcript that joins every pass, including prior stdout/stderr.
 // Match that format exactly before treating earlier TeX rerun notices as superseded.
 function completePassTranscript(result,entries,finalTex){
@@ -247,15 +251,15 @@ export function resultQualityWarnings(result){
  // Even an incomplete pass transcript may contain an explicit runtime fault.
  // Never dismiss that fault because a later pass reports success.
  if(!seen.has('native-font-runtime'))for(const entry of entries){
-  const evidence=[entry?.log,entry?.stdout,entry?.stderr,entry?.missfontlog].filter(v=>typeof v==='string');
+  const evidence=passDiagnosticChannels(entry);
   if(evidence.some(v=>nativeFontRuntimeFailure(boundedLog(v).text))){
    seen.add('native-font-runtime');warnings.unshift({code:'native-font-runtime',message:'编译轮次记录报告底层字体初始化失败；不得作为已核验成果复用。'});break;
   }
  }
  // A verified transcript lets the final TeX pass settle earlier TeX rerun notices.
  if(typeof finalTex?.log==='string'&&finalTex.log.trim()){
-  const finalLog=complete?[finalTex.log,finalTex.stdout,finalTex.stderr].join('\n'):finalTex.log;
-  for(const warning of resultWarnings(finalLog)){
+  // Final-pass unresolved notices are actionable even if the aggregate transcript is incomplete.
+  for(const channel of passDiagnosticChannels(finalTex))for(const warning of resultWarnings(channel)){
    if(!seen.has(warning.code)){seen.add(warning.code);warnings.push(warning)}
   }
  }
@@ -264,15 +268,13 @@ export function resultQualityWarnings(result){
  // hard faults on their own. An empty intermediate log is not evidence of failure.
  const hardCodes=new Set(['native-font-runtime','tex-error','font','missing-glyph','truncated','bib-duplicate','bib-error','bib-warning','bib-incomplete']);
  for(const entry of entries){
-  const entryLog=complete?[entry.log,entry.stdout,entry.stderr].join('\n'):entry?.log;
-  if(typeof entryLog!=='string'||!entryLog.trim())continue;
-  for(const warning of resultWarnings(entryLog)){
+  for(const entryLog of passDiagnosticChannels(entry))for(const warning of resultWarnings(entryLog)){
    const backend=/^(?:biber|bibtex8?|bibtexu)(?:\s|$)/i.test(entry.cmd||'');
    if((hardCodes.has(warning.code)||backend&&warning.code==='citations'||
        complete&&!texPass(entry)&&transientTexWarnings.has(warning.code))&&!seen.has(warning.code)){seen.add(warning.code);warnings.push(warning)}
   }
  }
- const sources=[result?.log,result?.error,...entries.map(x=>x?.log)];
+ const sources=[result?.log,result?.error,...entries.flatMap(passDiagnosticChannels)];
  const names=new Set(),fonts=new Set();
  for(const source of sources){
   if(names.size<32)for(const name of missingResources(source)){names.add(name);if(names.size>=32)break}
