@@ -473,6 +473,31 @@ try:
             expect(other.locator('#status')).to_contain_text('OOXML结构及包重读通过')
             expect(other.locator('#revision')).to_have_text(before_revision)
         print('PASS: actual Word and Excel downloads; OOXML roundtrip, original results, no formulas or external relationships',flush=True)
+        other.locator('#result-bundle').set_input_files(str(archive_path))
+        other.locator('#publication-tasks').select_option([archive_ids[2],archive_ids[0]])
+        other.locator('#publication-office-format').select_option('pptx')
+        with other.expect_download(timeout=20000) as presentation_info:
+            other.locator('#publication-office').click()
+        assert presentation_info.value.suggested_filename.endswith('.pptx')
+        A='{http://schemas.openxmlformats.org/drawingml/2006/main}'
+        with zipfile.ZipFile(presentation_info.value.path()) as z:
+            assert z.testzip() is None
+            assert not any('vbaproject' in name.lower() or name.startswith('ppt/embeddings/') for name in z.namelist())
+            for name in z.namelist():
+                if name.endswith('.rels'):
+                    assert all(x.get('TargetMode')!='External' for x in ET.fromstring(z.read(name)))
+            slides=sorted(n for n in z.namelist() if re.fullmatch(r'ppt/slides/slide[0-9]+\.xml',n))
+            assert len(slides)==len(reference['records'])+2
+            texts=['\n'.join(t.text or '' for t in ET.fromstring(z.read(n)).iter(A+'t')) for n in slides]
+            assert '不含结果正文' in texts[0]
+            digest=hashlib.sha256(Path(reference_path).read_bytes()).hexdigest()
+            assert digest[:32] in texts[1] and digest[32:] in texts[1]
+            for slide,r in zip(texts[2:],reference['records']):
+                assert r['taskId'] in slide and r['recordSha256'][:32] in slide and r['recordSha256'][32:] in slide
+            assert 'experimental-trapezoid-integral' not in '\n'.join(texts)
+        expect(other.locator('#status')).to_contain_text('成果汇报索引（不含结果正文）')
+        expect(other.locator('#revision')).to_have_text(before_revision)
+        print('PASS: actual PowerPoint source index download and digest, no result body or external relationships',flush=True)
         output=os.environ.get('RHMATH_PUBLICATION_REFERENCE_OUTPUT')
         if output:
             target=Path(output)
