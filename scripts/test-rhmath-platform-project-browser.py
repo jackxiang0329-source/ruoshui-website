@@ -319,6 +319,27 @@ try:
         assert Path(info.value.path()).read_bytes()==original
         expect(other.locator('#status')).to_contain_text('未重跑、未导入回执')
         print("真实历史成果包单项原始记录提取与篡改拒绝通过")
+        # Collect independently downloaded current results from two different Workers.
+        archive_rows=[corr_bundle['records'][0],*clean_bundle['records']]
+        archive_ids=[r['id'] for r in archive_rows]
+        archive_files=[{'name':f'archive-{i}.json','mimeType':'application/json','buffer':r['recordJson'].encode()} for i,r in enumerate(archive_rows)]
+        other.locator('#evidence-tasks').select_option(archive_ids)
+        other.locator('#evidence-files').set_input_files([{**archive_files[0],'buffer':archive_files[0]['buffer']+b' '},*archive_files[1:]])
+        other.locator('#evidence-export').click()
+        expect(other.locator('#status')).to_contain_text('原始记录摘要不匹配')
+        other.locator('#evidence-files').set_input_files(archive_files[::-1])
+        with other.expect_download(timeout=15000) as info:
+            other.locator('#evidence-export').click()
+        archive_path=info.value.path()
+        archive=json.loads(Path(archive_path).read_bytes())
+        assert archive['schema']=='rhmath-project-evidence/1' and archive['records']==archive_rows
+        expect(other.locator('#status')).to_contain_text('3 项统一归档记录')
+        other.locator('#result-task').select_option(archive_ids[0])
+        other.locator('#result-bundle').set_input_files(str(archive_path))
+        with other.expect_download(timeout=15000) as info:
+            other.locator('#result-extract').click()
+        assert Path(info.value.path()).read_bytes()==archive_files[0]['buffer']
+        print("真实数学及科研多任务统一归档与逐字节回读通过")
         # Actual descending-x data passes cleaning but the integration Worker rejects it.
         bad_integral={'name':'descending-integral.json','mimeType':'application/json','buffer':json.dumps({'op':'data_clean','csv':'x,y\n3,6\n2,4\n1,2','delimiter':',','columns':['x','y'],'dropMissing':True,'dropDuplicates':True}).encode()}
         other.locator('#source-file').set_input_files(bad_integral)
