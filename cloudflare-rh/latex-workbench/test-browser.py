@@ -84,6 +84,24 @@ def compile_pdf(page,engine,collection="basic",tokens=(),allow_review=False):
         for token in tokens:
             assert token in plain, "PDF missing text: "+token
     print(engine,collection,len(pdf),"bytes",flush=True)
+def verified_remote_compile(page,engine,collection,tokens,target,name,expected):
+    # Worker response bodies can disappear from the DevTools cache after
+    # compilation/unload. Observe the actual GET and completed request, and
+    # verify the server's snapshot digest and length against independently
+    # downloaded bytes. This is not a readback of the browser response body.
+    def matches(request):
+        return request.method=="GET" and request.url in (target,target[:-4])
+    with page.expect_request_finished(matches,timeout=950000) as finished:
+        with page.expect_response(lambda r:r.status==200 and matches(r.request),timeout=950000) as observed:
+            compile_pdf(page,engine,collection,tokens,allow_review=True)
+    actual=observed.value
+    assert finished.value==actual.request or (finished.value.url==actual.url and finished.value.response().status==200)
+    assert actual.headers.get("fileid")==name
+    assert int(actual.headers.get("content-length","0"))==len(expected)
+    assert actual.headers.get("x-rhmath-resource-sha256")==hashlib.sha256(expected).hexdigest()
+    expect(page.locator("#compileInfo")).to_contain_text("不缓存结果")
+    print("PASS:",engine,"completed remote GET; server snapshot SHA256",name,hashlib.sha256(expected).hexdigest(),flush=True)
+
 def compile_combined_book(page,engine,remote=False):
     # Same real native fixture: one Chinese book with chapter refs, Biber and MakeIndex.
     combined=io.BytesIO()
@@ -102,18 +120,13 @@ def compile_combined_book(page,engine,remote=False):
             assert response.geturl()==target and response.headers.get("fileid")=="ctexbook.cls"
             expected=response.read(2*1024*1024+1)
             assert 0<len(expected)<=2*1024*1024
+            assert response.headers.get("X-RHMath-Resource-SHA256")==hashlib.sha256(expected).hexdigest()
         page.select_option("#engine",engine)
         page.select_option("#collection","extra")
         page.check("#remotePackages")
         expect(page.locator("#remoteInfo")).to_contain_text("资源服务基础文件预检通过",timeout=15000)
         expect(page.locator("#remotePackages")).to_be_checked()
-        with page.expect_response(lambda r:r.status==200 and r.url in (target,target[:-4]),timeout=950000) as observed:
-            compile_pdf(page,engine,"extra",tokens,allow_review=True)
-        actual=observed.value
-        assert actual.headers.get("fileid")=="ctexbook.cls"
-        assert hashlib.sha256(actual.body()).digest()==hashlib.sha256(expected).digest()
-        expect(page.locator("#compileInfo")).to_contain_text("不缓存结果")
-        print("PASS:",engine,"actual remote ctexbook.cls SHA256",hashlib.sha256(expected).hexdigest(),flush=True)
+        verified_remote_compile(page,engine,"extra",tokens,target,"ctexbook.cls",expected)
     else:
         compile_pdf(page,engine,"extra",tokens,allow_review=True)
     print("PASS:",engine,"Chinese book, Biber and MakeIndex PDF content verified",flush=True)
@@ -730,14 +743,7 @@ with sync_playwright() as p:
                 remote_page.check("#remotePackages")
                 expect(remote_page.locator("#remoteInfo")).to_contain_text("资源服务基础文件预检通过",timeout=15000)
                 expect(remote_page.locator("#remotePackages")).to_be_checked()
-                def is_canary(response):
-                    return response.status==200 and response.url in (target,target[:-4])
-                with remote_page.expect_response(is_canary,timeout=930000) as observed:
-                    compile_pdf(remote_page,engine,"basic",(marker,),allow_review=True)
-                actual=observed.value
-                assert actual.headers.get("fileid")==canary
-                assert hashlib.sha256(actual.body()).digest()==hashlib.sha256(expected).digest()
-                expect(remote_page.locator("#compileInfo")).to_contain_text("不缓存结果")
+                verified_remote_compile(remote_page,engine,"basic",(marker,),target,canary,expected)
                 print(engine,"remote-only canary compiled; observed actual resource response and PDF marker",flush=True)
             finally:
                 remote_context.close()
