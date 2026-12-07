@@ -125,7 +125,7 @@ function trackProjectHistory(group=null){
  historyCurrent=after;updateHistoryControls();
  if(result.reason==='too-large')$('historyInfo').textContent='工程较大，超过 64 MiB 历史预算；为避免占用过多内存，撤销历史已清空。请使用“另存新副本”保留版本。';
 }
-function setBusy(b){if(b)idleCompile.cancel();const editable=b&&active&&!active.probe&&!active.exam&&!ioBusy;for(const id of controls)$(id).disabled=b&&!(editable&&['source','dependencyText','saveDraft','autoCompile'].includes(id));if(!b)$('privateNativeChunks').disabled=$('privateNativeChunks').dataset.supported!=='1';$('cancel').disabled=!active;$('examCancel').disabled=!active?.exam;renderExamResults();renderFileTabs();$('projectUndo').disabled=b||!canUndoProjectReplacement(replacementUndo,editGeneration,editing);if(!b)$('template').disabled=$('mode').value!=='markdown';for(const b of $('files').querySelectorAll('button'))b.disabled=!!active||ioBusy;if(!b){refreshLargeCatalogControls();queueLargeAutosave();$('applyZip').disabled=!pendingZip;for(const id of ['fileTarget','fileMove','fileCopy','fileMoveRefs'])$(id).disabled=!files.size}updateHistoryControls();const handoffButton=$('fontFailureHandoff');if(handoffButton)handoffButton.disabled=b}
+function setBusy(b){if(b)idleCompile.cancel();const editable=b&&active&&!active.probe&&!active.exam&&!ioBusy;for(const id of controls)$(id).disabled=b&&!(editable&&['source','dependencyText','saveDraft','autoCompile'].includes(id));if(!b)$('privateNativeChunks').disabled=$('privateNativeChunks').dataset.supported!=='1';$('cancel').disabled=!active;$('examCancel').disabled=!active?.exam;renderExamResults();renderFileTabs();$('projectUndo').disabled=b||!canUndoProjectReplacement(replacementUndo,editGeneration,editing);if(!b)$('template').disabled=$('mode').value!=='markdown';for(const b of $('files').querySelectorAll('button'))b.disabled=!!active||ioBusy;if(!b){refreshLargeCatalogControls();queueLargeAutosave();$('applyZip').disabled=!pendingZip;for(const id of ['fileTarget','fileMove','fileCopy','fileMoveRefs'])$(id).disabled=!files.size}updateHistoryControls();for(const id of ['fontFailureHandoff','profileFailureHandoff']){const button=$(id);if(button)button.disabled=b}}
 function mainName(){const p=safePath($('mainFile').value.trim());if(p.includes('/')||!p.toLowerCase().endsWith('.tex'))throw Error('主文件名必须为不带目录的 .tex 文件');return p}
 let currentSync=null,syncPoints=[],syncGeneration=-1,ordinaryExactSession=null;
 let editor=null,lastGood=null,lastGoodUrl=null,lastCompile=null,composingSource=false,composingChild=false,editGeneration=0;
@@ -157,18 +157,26 @@ function clearResult(){
  logText='';logDownloadText='';$('retryReport').textContent='';$('engineTrace').textContent='';$('nativeBuildLog').textContent='';$('logLimitInfo').textContent='';$('compileAdvice').replaceChildren();$('diagnostics').replaceChildren();$('diagnosticSummary').textContent='';$('bibLogSummary').textContent='';$('bibLogRows').replaceChildren();$('log').textContent='暂无日志。';$('downloadLog').disabled=true;
 }
 function invalidate(group=null){if(document.getElementById('aiPartialJointMarker'))clearOfficeDelivery();resetChapterPreview();trackProjectHistory(group);$('checkpointDiff').textContent='';clearReplacementUndo();editGeneration++;idleCompile.cancel();renderFileTabs();clearIndex();$('projectNotes').replaceChildren();clearResult();status(active&&!active.probe?'正在编译旧快照；当前稿件有新修改，旧结果不会覆盖新稿件。':'稿件或项目已更新，请重新编译。旧 PDF 仅可在上次成功结果区下载。');scheduleSave();editor?.refresh()}
+// Explicit, local-only transfer for runtime failure or unsupported advanced profile.
+function appendAdvancedHandoff(root,id){
+ const button=document.createElement('button');button.type='button';button.id=id;button.textContent='导出当前工程供独立高级编译';
+ const generation=editGeneration;button.disabled=!!active||ioBusy;
+ button.onclick=()=>{if(generation!==editGeneration||active||ioBusy||!button.isConnected)return;void exportCompileProject(true)};
+ root.append(document.createTextNode(' '),button);
+ const note=document.createElement('p');note.className='muted';note.textContent='仅下载本机工程 ZIP；独立高级编译器须另行可用，导入后核对引擎及文献设置。不会自动传送稿件、切换引擎或宣称 PDF 已生成。';root.append(note);
+}
 function showAdvice(error,log,engineTrace=''){
  const root=$('compileAdvice');root.replaceChildren();
  for(const item of compileAdvice(error,log,engineTrace)){
   const li=document.createElement('li');li.textContent=item.text;root.append(li);
-  if(item.code==='native-font-runtime'){
-   const button=document.createElement('button');button.type='button';button.id='fontFailureHandoff';button.textContent='导出当前工程供独立高级编译';
-   const generation=editGeneration;button.disabled=!!active||ioBusy;
-   button.onclick=()=>{if(generation!==editGeneration||active||ioBusy||!button.isConnected)return;void exportCompileProject(true)};
-   li.append(document.createTextNode(' '),button);
-   const note=document.createElement('p');note.className='muted';note.textContent='仅下载本机工程 ZIP；独立高级编译器须另行可用，导入后核对引擎及文献设置。不会自动传送稿件、切换引擎或宣称 PDF 已生成。';li.append(note);
-  }
+  if(item.code==='native-font-runtime')appendAdvancedHandoff(li,'fontFailureHandoff');
  }
+}
+function showAdvancedProfileBlock(message){
+ const root=$('compileAdvice'),li=document.createElement('li');
+ li.textContent=message;root.replaceChildren(li);
+ appendAdvancedHandoff(li,'profileFailureHandoff');
+ $('logDetails').open=true;
 }
 function showLog(s,compiledDoc,error=''){
  const output=engineReport(error,s);logText=output.log;logDownloadText=output.download;$('log').textContent=output.preview;$('downloadLog').disabled=!logDownloadText;
@@ -2190,7 +2198,7 @@ $('sharePdf').onclick=async()=>{try{if(pdfFile)await navigator.share({files:[pdf
 async function compileProject(force=false,signal=null){
  if(signal?.aborted)return;
  idleCompile.cancel();if(active||ioBusy)return;if(composingSource||composingChild){status('请先完成中文输入，再编译。');return}if(engineGate.busy){status('上一引擎仍在执行或清理，请稍后重试或保存工程后刷新。');return}$('engineProgress').textContent='';clearResult();
- let p,identity;ioBusy=true;setBusy(true);try{const blocked=handoffBlock(handoff);if(blocked)throw Error(blocked);if(editing)await commitDependencyBuffer();checkProject(files);p=await prepare();identity=compileIdentity(p,files)}catch(e){status(e.message);return}finally{ioBusy=false;setBusy(false)}
+ let p,identity;ioBusy=true;setBusy(true);try{const blocked=handoffBlock(handoff);if(blocked){showAdvancedProfileBlock(blocked);status(blocked);return {kind:'advanced-profile-required',error:blocked,log:''}}if(editing)await commitDependencyBuffer();checkProject(files);p=await prepare();identity=compileIdentity(p,files)}catch(e){status(e.message);return}finally{ioBusy=false;setBusy(false)}
  if(signal?.aborted)return;
  if(lastGood&&reusableCompile(lastCompile,identity,force)){showLog(lastCompile.log,p.doc);showAdvice('',lastCompile.log);displayPdf(lastGood,p.name,lastCompile.sync,identity);const warnings=logWarnings(lastCompile.log);if(warnings.length)$('logDetails').open=true;status('PDF 已生成（复用本次会话完全相同的成功输入；未重新运行 TeX）'+(warnings.length?'，仍需处理：'+warnings.join('、'):'。'));$('autoCompileInfo').textContent='输入完全相同，跳过重复编译。';return}
  // Do not promote a previous success after a failed or cancelled real attempt.
@@ -2579,7 +2587,7 @@ async function aiCompileWithRepair(config,trace=null){
      await offerPartialJointOffice(trace.jointOffice,{generation,signal:abort.signal,repairRounds:round});
      taskEnd('review','PDF 未生成；同任务 Office 部分成果及源码可下载。');
      aiNotice('PDF 编译未完成，已保留并核验本次 Office 部分成果；请查看编译日志。');
-    }else{taskEnd('failed','未生成新 PDF；源码仍可导出。');aiNotice(failure?.kind==='native-font-runtime'?'底层字体初始化失败，已停止 AI 自动改稿；可从编译建议导出当前高级工程，保留原稿。':'未生成 PDF：未启用自动修复、已达上限或错误不适合自动改稿。源码仍可导出，请查看编译日志。')}
+    }else{taskEnd('failed','未生成新 PDF；源码仍可导出。');aiNotice(failure?.kind==='native-font-runtime'?'底层字体初始化失败，已停止 AI 自动改稿；可从编译建议导出当前高级工程，保留原稿。':failure?.kind==='advanced-profile-required'?'当前工程需要独立高级编译器，未启动主站编译或 AI 自动改稿；可从编译建议导出原工程。':'未生成 PDF：未启用自动修复、已达上限或错误不适合自动改稿。源码仍可导出，请查看编译日志。')}
     return
    }
    if($('aiProtocol').value!==config.protocol||$('aiEndpoint').value!==config.endpoint||$('aiKey').value!==config.key||$('aiModel').value!==config.model)throw Error('模型配置已变化，停止自动修复。');
