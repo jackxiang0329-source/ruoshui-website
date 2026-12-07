@@ -24,6 +24,12 @@ const rules=[
 export function nativeFontRuntimeFailure(value){
  return /internal error[;,]\s*cannot read font names|cannot read font names\s*\(ucnv_open failed\)|XeTeX\s*\(FontMgr\)\s*(?:fontconfig|FreeType) initialization failed/i.test(String(value??''));
 }
+// Preserve the distinction even when the SDK only exposes its native failure
+// in the separate engine trace. AI repair must not rewrite source for it.
+export function compileFailureKind(error,log,engineTrace=''){
+ const evidence=[logExcerpt(error,12000).text,logExcerpt(log,400000).text,logExcerpt(engineTrace,56000).text].join('\n');
+ return nativeFontRuntimeFailure(evidence)?'native-font-runtime':'tex-failure';
+}
 export function compileAdvice(error,log,engineTrace=''){
  const input=logExcerpt(error,12000).text+'\n'+logExcerpt(log,400000).text,out=[];
  const resources=missingResources(input),fonts=missingFonts(input);
