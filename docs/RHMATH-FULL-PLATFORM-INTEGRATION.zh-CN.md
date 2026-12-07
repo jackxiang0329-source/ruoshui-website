@@ -664,3 +664,9 @@
 
 - 主支8148535为统一基线。读取实际run47834701363 job146682799367：直接SDK的pdf-default与Xe TFM原语通过，其余11项失败；原生同字节OTF/TTF通过，浏览器退出3且错误均为internal error; cannot read font names。独立远端wasm readback固定URL HTTP403。核对Siglum v0.2.2固定busytex a8028d0aec939ec3778c526c09d3d35669c984bf及TeX Live f26cc5ed05a1f784d1e694fe5b9cfc3ce992c03d，XeTeXFontMgr_FC.cpp 322–328明确在ucnv_open macintosh/UTF16BE/UTF8的共享UErrorCode非零时退出3；此为故障发生点，尚未区分数据缺失与其他ICU初始化错误。ICU源码78.2，官方icudt78l.dat 21953264字节、Git blob 49fcbac3ae8a124900f7ff530e9e898e5275e47e。SDK worker原configureTexEnvironment无ICU_DATA。
 - 新增仅CI的实际修复候选：校验官方v0.2.2归档整包SHA256及WASM清单SHA256，固定原worker SHA256，严格唯一锚点添加ICU_DATA及每个新模块的独立数据挂载，数据不落在resetFS删除的/texlive内；worker对数据做长度及SHA256核验。候选与原worker使用同一官方WASM，以区分CDN取样差异和ICU数据影响。真实浏览器必须验证pdf及Xe默认/文件/字体族/TFM/原生同字节OTF/TTF，不使用伪造字体、静默换引擎或放宽CSP。保留两组证据。未实际执行新版CI，未证明缺ICU数据就是最终根因，未修改生产运行时或解除发布门禁。
+
+## 94. 2026-12-07 Siglum真实对照否定单纯补ICU数据，转向源码重编译
+
+- main 8148535独立中文补充包run47843132072 job146711755849全部4/4通过：Xe文章18617 B、书稿36513 B、Lua文章22111 B、书稿65300 B；两文章的六Fandol嵌入字体名及PDF文本均实际通过，JS/data完整摘要一致。staged run47843132074通过；默认未启用补包的独立WASM run47843132127仍失败。生产工作流47843132199仍执行验收，未声称部署。
+- PR24 run47845032843 job146718443348已完成失败。官方归档WASM实际32282976 B，SHA256 76646057f2178846311c3ed121a0028ccf7e647f01a5df2d1d3b1523446d49f1；ICU数据21953264 B SHA256 d7da8e2e31312a3cb574d1a0ebd7b187daa988e15a9b70b78eb68b213a590608；挂载worker实际输出verified ICU 78 data mounted。两组均2/7通过（pdf-default及Xe TFM），默认/文件/族/同字节OTF/TTF均退出3。单纯使用官方归档替代CDN、添加ICU_DATA目录及挂载数据不足以修复。control步骤continue-on-error显示success不代表其测试成功。
+- 新增固定Siglum源码重编译候选：精确XeTeX源blob 448e4fbdfb4efe89baea2d81ae146e06d55d9018，C++在字体初始化之前读入已核验的ICU common data、校验长度/头/对齐、显式udata_setCommonData，保留缓冲区生命周期；分别以新UErrorCode打开三个转换器、输出真实错误码及句柄、用U_FAILURE而非err!=0识别失败，非致命警告不当作错误，不接受空指针。参考已工作的TeXlyre ICU数据构建禁用生成汇编选项，固定原Siglum Emscripten 3.1.43镜像，真实重建本机辅助工具与WASM。新二进制及胶水由独立CI保存并核验摘要，先使用原格式做诊断对照；任何成功都不等于可发布，后续必须重生成与新WASM匹配的格式及宏包bundle、全主站验收。未执行源码构建，不声称修复成功，不合入main或部署。此前外部数据单独候选保留为失败证据。

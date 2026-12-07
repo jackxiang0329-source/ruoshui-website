@@ -15,7 +15,7 @@ server=ThreadingHTTPServer(("127.0.0.1",0),partial(Handler,directory=str(root)))
 threading.Thread(target=server.serve_forever,daemon=True).start()
 url=f"http://127.0.0.1:{server.server_port}/sdk-probe.html"
 icu_mode=os.environ.get('RHMATH_ICU_PROBE')
-if icu_mode not in (None,'control','candidate'):
+if icu_mode not in (None,'control','candidate','rebuilt'):
     raise ValueError('Invalid ICU mode')
 if icu_mode:
     url+='?icu='+icu_mode
@@ -78,7 +78,24 @@ def remote_runtime_identity(local):
 
 runtime_identity=local_runtime_identity()
 try:
-    if icu_mode:
+    if icu_mode=="rebuilt":
+        # Source-level diagnostic only. These newly compiled binaries are not
+        # the upstream release, and the existing format bundles are controls
+        # only; a release must regenerate matching formats and bundles.
+        candidate=json.loads((root/"static/latex/icu-rebuilt.json").read_text())
+        if candidate.get("kind")!="rhmath-siglum-source-diagnostic" or set(candidate.get("assets",{}))!={"icu-rebuilt.js","icu-rebuilt.wasm"}:
+            raise ValueError("Invalid source candidate identity")
+        for name,expected in candidate["assets"].items():
+            file=root/"static/latex"/name
+            if not 0<file.stat().st_size<=128*1024*1024:
+                raise ValueError("Invalid source candidate size")
+            raw=file.read_bytes()
+            if expected!={"bytes":len(raw),"sha256":hashlib.sha256(raw).hexdigest()}:
+                raise ValueError("Source candidate digest mismatch")
+            if name.endswith(".wasm") and raw[:8]!=b"\x00asm\x01\x00\x00\x00":
+                raise ValueError("Invalid rebuilt WASM header")
+        runtime_identity["remoteReadback"]={"status":"verified","scope":"Locally rebuilt diagnostic binary, not upstream WASM or matching new format evidence","assets":candidate["assets"]}
+    elif icu_mode:
         wasm=(root/"static/latex/icu-candidate.wasm").read_bytes()
         actual=hashlib.sha256(wasm).hexdigest()
         if actual!=runtime_identity["upstreamWasmSha256"] or wasm[:8]!=b"\x00asm\x01\x00\x00\x00":
@@ -183,4 +200,4 @@ path=pathlib.Path(os.environ.get("RUNNER_TEMP",tempfile.gettempdir()))/("rhmath-
 path.write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding="utf8")
 assert runtime_identity["remoteReadback"]["status"]!="failed", "Independent runtime identity readback failed; see report"
 assert len(out)==len(required+diagnostic) and {r["id"] for r in out}==set(required+diagnostic), "Missing diagnostic fixtures"
-assert all(r.get("success") and r.get("textVerified") and r.get("finalState",{}).get("phase")=="done" for r in out if r["id"] in (required+diagnostic if icu_mode=="candidate" else required)),"Direct SDK fixtures failed; inspect diagnostic artifact and site smoke logs"
+assert all(r.get("success") and r.get("textVerified") and r.get("finalState",{}).get("phase")=="done" for r in out if r["id"] in (required+diagnostic if icu_mode in ("candidate","rebuilt") else required)),"Direct SDK fixtures failed; inspect diagnostic artifact and site smoke logs"
