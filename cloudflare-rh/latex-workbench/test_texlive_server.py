@@ -95,6 +95,18 @@ class FontAuditTests(unittest.TestCase):
         health["elegant"]["ElegantPaper"]["classStatus"] = "invalid\nheader"
         self.assertIsNone(elegant_status_header(health))
 
+    def test_publication_requirements(self):
+        for name in ("amsmath.sty", "ctexart.cls", "xeCJK.sty", "luatexja.sty", "biblatex.sty", "makeidx.sty"):
+            path = self.root / "tex" / name
+            original = path.read_bytes()
+            with self.subTest(name=name):
+                path.unlink()
+                try:
+                    with self.assertRaisesRegex(ValueError, name):
+                        self.check()
+                finally:
+                    path.write_bytes(original)
+
     def test_missing_fandol(self):
         (self.root / "fonts" / FANDOL[0]).unlink()
         with self.assertRaisesRegex(ValueError, "Fandol"):

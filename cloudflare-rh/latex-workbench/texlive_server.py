@@ -91,7 +91,8 @@ HEROS = tuple("texgyreheros-" + style.lower() + ".otf" for style in STYLES)
 TERMES = tuple("texgyretermes-" + style.lower() + ".otf" for style in STYLES)
 TERMES_X = tuple("TeXGyreTermesX-" + style + ".otf" for style in STYLES)
 FONT_GROUPS = {"Fandol": FANDOL, "ElegantBook": TERMES_X + HEROS, "ElegantNote": TERMES + HEROS, "ElegantPaper": TERMES + HEROS}
-REQUIRED = ("article.cls", "amsmath.sty", "ctexbook.cls", "fontspec.sty", "biblatex.sty", "busytex-fontindex.txt")
+REQUIRED = ("article.cls", "amsmath.sty", "ctexbook.cls", "ctexart.cls", "fontspec.sty", "xeCJK.sty", "luatexja.sty", "biblatex.sty", "makeidx.sty", "busytex-fontindex.txt")
+# Index keys are case-normalized by build_index; preserve canonical filenames in diagnostics.
 FONT_MAGIC = (b"OTTO", b"\x00\x01\x00\x00", b"ttcf", b"true")
 
 
@@ -226,7 +227,7 @@ def readiness(index, release_file, elegant_index=None):
         line = handle.readline(512).decode("ascii", errors="replace").strip()
     if not re.fullmatch(r"TeX Live \(https://tug\.org/texlive\) version 2026", line):
         raise ValueError("TeX Live 2026 release marker required")
-    missing = [name for name in REQUIRED if name not in index]
+    missing = [name for name in REQUIRED if name.lower() not in index]
     if missing:
         raise ValueError("Missing required resources: " + ", ".join(missing))
     names, faces = font_catalog(index["busytex-fontindex.txt"])

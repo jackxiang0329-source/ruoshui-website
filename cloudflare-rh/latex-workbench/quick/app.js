@@ -202,7 +202,7 @@ $("remotePackages").onchange=async()=>{
  if(enabled){
   loading=true;busy(true);$("remoteInfo").textContent="检查同源资源服务…";
   const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),8000);
-  try{let audit="";await probePackageService(location.origin,fetch,controller.signal,$("engine").value,info=>{audit=info});$("remoteInfo").textContent="资源服务基础文件预检通过；XeLaTeX/LuaLaTeX 额外检查中文宏包和 Fandol 字体可读取性。仅核对固定资源，不代表实际编译通过。"+audit}
+  try{let audit="";await probePackageService(location.origin,fetch,controller.signal,$("engine").value,info=>{audit=info});$("remoteInfo").textContent="资源服务基础、数学、文献及索引文件预检通过；XeLaTeX/LuaLaTeX 额外检查对应中文宏包和 Fandol 字体可读取性。仅核对固定资源，不代表实际编译通过。"+audit}
   catch(e){$("remotePackages").checked=false;$("remoteInfo").textContent="资源服务不可用，保留本地模式："+(e?.message||String(e));return}
   finally{clearTimeout(timer);loading=false;busy(false)}
  }else $("remoteInfo").textContent="按需资源服务关闭。";
