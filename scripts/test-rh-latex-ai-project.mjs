@@ -555,7 +555,7 @@ for(const [task,check] of engineCases){
 }
 for(const task of [{op:'evaluate',expression:'x'},{op:'solve',matrix:[['1']]},{op:'expand'},{op:'sample',expression:'x',coefficients:['0','1'],lower:'0',upper:'1'},{op:'rational',a:'1',b:'2'}])assert.throws(()=>parseUnifiedPlan(JSON.stringify({tasks:[{tool:'exact',task}]}),{exact:true}));
 
-import {verifiedCompileDelivery,deliveryNeedsReview,deliveryReviewReasons} from '../cloudflare-rh/src/latex-ai-delivery.js';
+import {verifiedCompileDelivery,deliveryNeedsReview,deliveryReviewReasons,summarizeVisionTranscription} from '../cloudflare-rh/src/latex-ai-delivery.js';
 
 const compiledFile={},compiledIdentity={},oldCompiledFile={};
 const compileOutcome={kind:'pdf-produced',file:compiledFile,identity:compiledIdentity,generation:9,quality:{reusable:true,warnings:[]}};
@@ -584,6 +584,16 @@ assert.equal(createDeliveryManifest({...deliveryInput,compileEvidence:warnedComp
 
 assert.deepEqual(deliveryReviewReasons(cleanDelivery),[]);
 const partialVisionTrace={visionTranscription:{pages:2,partial:1,unreadable:0,needsReview:true}};
+assert.deepEqual(summarizeVisionTranscription(partialVisionTrace.visionTranscription),{status:'partial',pages:2,complete:1,partial:1,unreadable:0,requiresReview:true,accuracy:'not-verified'});
+const visionManifest=createDeliveryManifest({...deliveryInput,...cleanDelivery,visual:null,trace:{visionTranscription:{...partialVisionTrace.visionTranscription,apiKey:'secret-vision',text:'private-transcript',label:'private-filename'}}});
+assert.deepEqual(visionManifest.materials.visionTranscription,summarizeVisionTranscription(partialVisionTrace.visionTranscription));
+assert.ok(!/secret-vision|private-transcript|private-filename/.test(JSON.stringify(visionManifest)));
+assert.equal(summarizeVisionTranscription(null).status,'not-recorded');
+assert.equal(summarizeVisionTranscription({pages:2,partial:0,unreadable:0,needsReview:false}).status,'reported-complete');
+for(const v of [{pages:9,partial:0,unreadable:0,needsReview:false},{pages:2,partial:3,unreadable:0,needsReview:true},{pages:2,partial:1,unreadable:0,needsReview:false},{pages:2,partial:0,unreadable:2,needsReview:true},{}]){
+ assert.equal(summarizeVisionTranscription(v).status,'invalid-record');
+ assert.equal(deliveryNeedsReview({...cleanDelivery,trace:{visionTranscription:v}}),true);
+}
 assert.deepEqual(deliveryReviewReasons({...cleanDelivery,trace:partialVisionTrace}),['vision-transcription-review']);
 assert.equal(deliveryNeedsReview({...cleanDelivery,trace:partialVisionTrace}),true);
 assert.deepEqual(createDeliveryManifest({...deliveryInput,...cleanDelivery,visual:null,trace:partialVisionTrace}).review.reasons,['vision-transcription-review']);
