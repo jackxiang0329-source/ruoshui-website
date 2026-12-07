@@ -3,6 +3,7 @@ from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 from functools import partial
 from pathlib import Path
 import json
+import os
 from threading import Thread
 from playwright.sync_api import sync_playwright, expect
 
@@ -375,6 +376,18 @@ try:
         expect(other.locator('#status')).to_contain_text('出版参考 2 项结果与当前回执及原始成果包一致')
         expect(other.locator('#status')).to_contain_text(hashlib.sha256(Path(reference_path).read_bytes()).hexdigest())
         expect(other.locator('#revision')).to_have_text(before_revision)
+        output=os.environ.get('RHMATH_PUBLICATION_REFERENCE_OUTPUT')
+        if output:
+            target=Path(output)
+            assert target.is_absolute() and not target.exists()
+            target.mkdir(mode=0o700)
+            # Preserve the verified actual download, not a regenerated fixture.
+            destination=target/'rhmath-publication-reference-fixture.txt'
+            info.value.save_as(str(destination))
+            assert destination.read_bytes()==Path(reference_path).read_bytes()
+            digest=hashlib.sha256(destination.read_bytes()).hexdigest()
+            (target/'sha256.txt').write_text(digest+'\n',encoding='ascii')
+            print('PASS: actual project browser reference exported',digest,flush=True)
         print("真实科研成果出版TXT导出、反向回执核验及篡改拒绝通过")
         # Actual descending-x data passes cleaning but the integration Worker rejects it.
         bad_integral={'name':'descending-integral.json','mimeType':'application/json','buffer':json.dumps({'op':'data_clean','csv':'x,y\n3,6\n2,4\n1,2','delimiter':',','columns':['x','y'],'dropMissing':True,'dropDuplicates':True}).encode()}
