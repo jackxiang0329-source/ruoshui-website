@@ -351,7 +351,19 @@ try:
         other.locator('#result-verify-all').click()
         expect(other.locator('#status')).to_contain_text('包内全部 2 项记录与当前本机回执一致')
         expect(other.locator('#revision')).to_have_text(before_revision)
-        print("真实数学及科研多任务统一归档、整包核验、非选中项篡改拒绝与逐字节回读通过")
+        other.locator('#result-bundle').set_input_files(str(archive_path))
+        other.locator('#publication-tasks').select_option([archive_ids[2],archive_ids[0]])
+        with other.expect_download(timeout=15000) as info:
+            other.locator('#publication-export').click()
+        assert info.value.suggested_filename.endswith('.txt')
+        reference=json.loads(Path(info.value.path()).read_bytes())
+        assert reference['schema']=='rhmath-project-publication-reference/1'
+        assert [r['taskId'] for r in reference['records']]==[archive_ids[0],archive_ids[2]]
+        assert [r['result'] for r in reference['records']]==[json.loads(archive_rows[i]['recordJson'])['result'] for i in (0,2)]
+        assert all('input' not in r and 'recordJson' not in r for r in reference['records'])
+        expect(other.locator('#revision')).to_have_text(before_revision)
+        expect(other.locator('#status')).to_contain_text('未重新计算、未上传或调用模型')
+        print("真实科研成果整包核验、所选出版参考TXT和项目版本不变通过")
         # Actual descending-x data passes cleaning but the integration Worker rejects it.
         bad_integral={'name':'descending-integral.json','mimeType':'application/json','buffer':json.dumps({'op':'data_clean','csv':'x,y\n3,6\n2,4\n1,2','delimiter':',','columns':['x','y'],'dropMissing':True,'dropDuplicates':True}).encode()}
         other.locator('#source-file').set_input_files(bad_integral)
