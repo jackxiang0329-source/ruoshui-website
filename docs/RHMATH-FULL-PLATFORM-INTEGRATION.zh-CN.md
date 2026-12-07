@@ -245,3 +245,10 @@
 - 从已真实生成双Unicode引擎PDF的run 47780583953原始日志取得 texlive/texlive@sha256:eab4fd9417b9cbbdf2bc4e74cba339b8430c74efe35232ec95eb648119ca5064，替代隔离CI资源生成中的latest标签；检查RepoDigests并记录本次镜像ID。继续核验发行标记和引擎版本、固定字体索引生成器。不是对所有运行镜像或第三方包的位级复现承诺。
 - 真实发行树ElegantBook类与固定原版不同；不替换发行树。新增stage-elegant-browser.mjs，以既有elegant-versions.json中固定提交和Git blob校验ElegantBook v4.7、ElegantNote v2.70、ElegantPaper v0.12原版类及LPPL许可声明，有界下载，不运行上游脚本；复用原生验收原创数学夹具。各自完整ZIP包含原版类、许可、主文件、证明子文件和文献，重新核对类字节；隔离浏览器明确选择XeLaTeX/extra/Biber及同源资源，验证真实PDF中文、证明和文献标记与不缓存状态。原版类随工程提供，不把此测试等同于发行树固定类或完整Elegant兼容认证，也未验证每个实际加载依赖的来源。三类分别运行且任何失败使该专项失败。
 - 分阶段CI新增remote-elegant手动模式，并在PR remote-book资源准备成功后复用同一资源服务执行三类专项，即使前面的中文书籍断言失败也保留独立结果。继续保留基础、离线及远程书籍验收，不降低发布门禁。新增模板实编尚待CI；未修改生产、私有D1及用户工程，不宣称上线。
+
+## 31. 2026-12-07 主站底层编译故障分流与无损工程交接
+
+- 基线4cbbf18主站run 47783504676 job 146508892988：pdf-default真实PDF与文本通过；xe-default、xe-filename、xe-family、xe-eager-default、xe-eager-filename均完成SDK清理但退出3，报internal error; cannot read font names。两项关闭enableLazyFS确实生效但不消除故障，不能认定惰性文件系统是根因，未改动产品引擎配置。独立XZ门禁通过；主站整体浏览器验收仍失败。旧远程run 47781825769 job 146502374643再次生成36513字节Xe、65300字节Lua真实中文PDF，通过原内容检查，仍是旧Response.body取证错误，不是新版取证结果。
+- 主站诊断针对native-font-runtime增加显式“导出当前工程供独立高级编译”按钮。复用原有exportCompileProject(true)及确认、依赖、路径、配置清单、大小限制；仅用户确认后下载本机ZIP，不上传稿件、不切换引擎、不自动启动其他编译器、不声明部署可用。按钮受任务忙状态、编辑代数及DOM存在性约束，工程修改即清除旧诊断。真实XeTeX故障回归核对拒绝确认、导出主稿原字节及引擎配置、无PDF误报、编辑后入口失效；原引擎失败仍使验收失败。
+- 新增compileFailureKind，按原有有界日志及独立引擎trace识别底层字体故障，将失败种类与普通tex-failure分离。即使同时存在未定义命令等文本，也不向AI额外发送自动改稿请求；保留源码及明确提示，联合Office部分成果的已有逻辑不变。新增分类回归。未宣称其他所有运行时错误均已分类。
+- 本轮基线9ea9097的远程中文及原版Elegant专项run 47784417235 job 146510946428仍在准备资源，尚未取得新取证或模板实编结论。新代码与测试已推送，待新CI；生产、私有考试D1和离线门禁不变。
