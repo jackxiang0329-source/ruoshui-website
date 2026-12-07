@@ -1,5 +1,9 @@
 # RHMath 在线 LaTeX 工作台（独立部署）
 
+> **2026-12-07 集成分支实测更新**：PR #21 的分阶段 CI [47784417235](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/47784417235) 的 smoke 和 remote-book 两个任务均通过。固定 TeX Live 2026 同源资源下，XeLaTeX 与 LuaLaTeX 的中文联合书籍（含 Biber、MakeIndex）真实 PDF 和资源请求证据均通过；原版 ElegantBook v4.7、ElegantNote v2.70、ElegantPaper v0.12 随工程提供的固定类文件也分别通过 XeLaTeX 中文、证明及文献标记实编检查。此结论仅适用于该 CI 的独立工作台、固定资源及夹具，不代表主站 SDK、离线 Extra、任意用户工程或生产部署已经通过。下文旧记录保留为历史证据，不覆盖本次结果。
+>
+> 复验入口：分阶段工作流手动选择 `remote-book`（同时执行原版 Elegant 专项），或 `remote-elegant` 单独执行模板专项；资源生成脚本使用已验收的固定发行镜像摘要及上游字体索引。管理员仍需按下文部署安全边界单独配置可用的独立服务。主站导出的高级工程 ZIP 须在高级版明确确认导入并核对编译设置、另行启用同源资源；不会自动上传、切换引擎或恢复远程联网授权。
+
 > **当前版本同步（2026-12-06）**：2026-12-06 源码基线 `1c2217e`，PR #2、#3、#4 已合并。统一目录 `/research-hub.html`，一体化工作台 `/latex.html`：科研计算、专业数学、AI 与 Office、LaTeX、文献证据、测量六模块同页；90 项浏览器计算、162 项专业算法、13 学科、40 套流程、25 个开放数学登记页面。保留独立入口与开放数学/Lean，跨模块项目数据和模型配置尚未完全统一。 最新 main 独立科研回归通过；主站构建因全平台搜索排序断言失败而阻断，原生编译 SyncTeX 查询验收失败；最新部署在构建阶段失败，此前部署明确缺少 `CLOUDFLARE_API_TOKEN`。候选 XeLaTeX 修复仍在诊断分支。源码合并不代表完整验收或生产发布成功。 主站工作台不是本目录独立 TeXlyre、快速编译器及原生 TeX Live 服务已融合为一个引擎；54 个新增控件以前缀隔离。main 仍固定旧运行时，候选 XeLaTeX、SyncTeX、BibTeX、中文 pdfLaTeX 已分项实测，ctexbook 缺失仍阻断完整验收。 详见[统一版本与验收索引](../../docs/RHMATH-CURRENT.zh-CN.md)。以下历史测试按原验证对象理解。
 
 长期建设目标、优先级及验收标准以 [RHMath 综合智能工作平台开发需求](../../docs/RHMATH-REQUIREMENTS.zh-CN.md) 为准。本文记录当前实现与运行限制，不将规划视为已完成能力。
