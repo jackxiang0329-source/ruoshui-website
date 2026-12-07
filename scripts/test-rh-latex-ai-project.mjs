@@ -172,7 +172,23 @@ let streamCalls=0;
 assert.equal(await requestAiChatStream({endpoint:'https://example.com/chat/completions',key:'test',model:'mock',messages:aiMessages('任务'),fetcher:async(url,init)=>{streamCalls++;assert.equal(JSON.parse(init.body).stream,true);return new Response(sseData,{headers:{'content-type':'text/event-stream'}})}}),'你好');
 assert.equal(streamCalls,1);
 await assert.rejects(requestAiChatStream({endpoint:'https://example.com/chat/completions',key:'test',model:'mock',messages:aiMessages('任务'),fetcher:async()=>new Response('{}',{headers:{'content-type':'application/json'}})}),/未返回 SSE/);
-console.log('RHMath stream parsing and completion guards passed.');
+// Both shared model transports must reject aborts before fetch, after response,
+ // and after a pending read, even if a test transport ignores the abort signal.
+for(const [request,body,type] of [[requestAiProject,JSON.stringify({choices:[{finish_reason:'stop',message:{content:'ok'}}]}),'application/json'],[requestAiChatStream,sseData,'text/event-stream']]){
+ for(const phase of ['before','headers','read','cleanup']){
+  const controller=new AbortController();let calls=0,cancelled=0,released=0,metadata=0,updates=0;
+  if(phase==='before')controller.abort();
+  const bytes=new TextEncoder().encode(body);let read=0;
+  const response={ok:true,headers:new Headers({'content-type':type}),body:{
+   cancel:async()=>{cancelled++},
+   getReader:()=>({read:async()=>{if(phase==='read')controller.abort();return read++?{done:true}:{done:false,value:bytes}},cancel:async()=>{cancelled++;if(phase==='cleanup')controller.abort()},releaseLock:()=>released++})
+  }};
+  await assert.rejects(request({endpoint:'https://example.com/chat/completions',key:'test',model:'mock',messages:aiMessages('任务'),signal:controller.signal,fetcher:async()=>{calls++;if(phase==='headers')controller.abort();return response},onMetadata:()=>metadata++,onText:()=>updates++}),e=>e.name==='AbortError');
+  assert.equal(calls,phase==='before'?0:1);assert.equal(cancelled,phase==='before'?0:1);assert.equal(released,['read','cleanup'].includes(phase)?1:0);assert.equal(metadata,0);if(phase!=='cleanup')assert.equal(updates,0);
+ }
+ let closed=0;await assert.rejects(request({endpoint:'https://example.com/chat/completions',key:'test',model:'mock',messages:aiMessages('任务'),fetcher:async()=>({ok:false,status:429,body:{cancel:async()=>closed++}})}),/HTTP 429/);assert.equal(closed,1);
+}
+console.log('RHMath stream parsing, cancellation and completion guards passed.');
 
 assert.equal(resolveAiMode('auto','',1),'publish');
 assert.equal(resolveAiMode('auto','解释一下傅里叶变换',0),'chat');

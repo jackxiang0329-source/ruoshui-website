@@ -1,4 +1,5 @@
 // Public, browser-side CORS reads; no server proxy or platform bypass.
+import {fetchWithCancellation} from './latex-ai-project.js';
 export function publicUrl(raw){
  const u=new URL(raw);
  if(u.protocol!=='https:'||u.username||u.password||u.port&&u.port!=='443'||u.hash||u.hostname.endsWith('.')||!u.hostname.includes('.')||/^\d+(?:\.\d+){3}$/.test(u.hostname)||/[:\[\]]/.test(u.hostname)||/(?:^|\.)(?:localhost|local|internal|lan|home|test|invalid|onion)$/i.test(u.hostname))throw Error('仅支持无凭据的公网HTTPS域名，不访问IP或内网');
@@ -16,8 +17,8 @@ export function safeSourceName(raw){const u=publicUrl(raw);return u.origin+u.pat
 async function bounded(res,max,signal){
  if(Number(res.headers.get('content-length')||0)>max){await res.body?.cancel();throw Error('资料超过大小限制')}
  const reader=res.body?.getReader();if(!reader)throw Error('资料无正文');const chunks=[];let n=0;
- try{for(;;){signal?.throwIfAborted();const {done,value}=await reader.read();if(done)break;n+=value.byteLength;if(n>max)throw Error('资料超过大小限制');chunks.push(value)}}finally{await reader.cancel().catch(()=>{});reader.releaseLock()}
- const bytes=new Uint8Array(n);let pos=0;for(const v of chunks){bytes.set(v,pos);pos+=v.length}return bytes;
+ try{for(;;){signal?.throwIfAborted();const {done,value}=await reader.read();signal?.throwIfAborted();if(done)break;n+=value.byteLength;if(n>max)throw Error('资料超过大小限制');chunks.push(value)}}finally{await reader.cancel().catch(()=>{});reader.releaseLock()}
+ signal?.throwIfAborted();const bytes=new Uint8Array(n);let pos=0;for(const v of chunks){bytes.set(v,pos);pos+=v.length}return bytes;
 }
 export function subtitleText(raw){
  if(typeof raw!=='string'||raw.length>1000000)throw Error('字幕过大');
@@ -43,14 +44,14 @@ export async function fetchLearningSource(raw,{signal,fetcher=fetch,extract=extr
  const info=classifyLink(raw);
  if(info.kind==='platform')throw Error(info.label+'需平台授权字幕或公开字幕直链，不绕过登录或下载限制');
  if(info.kind==='media')throw Error('不自动下载媒体，请上传有权使用的音频/视频文件');
- const res=await fetcher(info.url,{method:'GET',mode:'cors',credentials:'omit',referrerPolicy:'no-referrer',redirect:'error',cache:'no-store',signal});
+ const res=await fetchWithCancellation(fetcher,info.url,{method:'GET',mode:'cors',credentials:'omit',referrerPolicy:'no-referrer',redirect:'error',cache:'no-store',signal});
  if(!res.ok){await res.body?.cancel();throw Error('资料服务HTTP '+res.status+'，可手动上传字幕或正文')}
  const type=(res.headers.get('content-type')||'').split(';')[0].toLowerCase();
  if(!['text/plain','text/vtt','application/x-subrip','text/html','application/xhtml+xml','application/octet-stream'].includes(type)||type==='application/octet-stream'&&info.kind!=='subtitle'){await res.body?.cancel();throw Error('不支持的链接内容类型')}
  const rawText=new TextDecoder('utf-8',{fatal:true}).decode(await bounded(res,1000000,signal));
  if(info.kind==='subtitle'||type==='text/vtt'||type==='application/x-subrip')return {name:safeSourceName(info.url),text:textLimit(subtitleText(rawText)),kind:'subtitle'};
  if(type==='text/html'||type==='application/xhtml+xml'){
-  const data=extract(rawText,info.url);
+  const data=extract(rawText,info.url);signal?.throwIfAborted();
   if(data.tracks.length){const track=data.tracks.find(t=>t.language.toLowerCase().startsWith(language))||data.tracks.find(t=>t.preferred)||(data.tracks.length===1?data.tracks[0]:null);
    if(!track)throw Error('存在多个字幕语言，请提供所需字幕直链');const sub=await fetchLearningSource(track.url,{signal,fetcher,extract,language});
    return {name:(data.title||safeSourceName(info.url))+'（字幕 '+(track.language||'未知语言')+'）',text:sub.text,kind:'subtitle'}}
@@ -63,7 +64,7 @@ export async function transcribeAudio(file,{endpoint,key,model,signal,fetcher=fe
  const u=publicUrl(endpoint);if(u.search||!u.pathname.endsWith('/audio/transcriptions')||!key?.trim()||!model?.trim())throw Error('请配置完整转录API地址、模型ID和密钥');
  if(!isAudioFile(file.name)||!file.size||file.size>20*1024*1024)throw Error('媒体文件格式无效或超过20MiB');
  const form=makeForm();form.append('file',file,file.name);form.append('model',model.trim());form.append('response_format','json');
- const res=await fetcher(u.href,{method:'POST',headers:{Authorization:'Bearer '+key.trim()},body:form,mode:'cors',credentials:'omit',referrerPolicy:'no-referrer',redirect:'error',cache:'no-store',signal});
+ const res=await fetchWithCancellation(fetcher,u.href,{method:'POST',headers:{Authorization:'Bearer '+key.trim()},body:form,mode:'cors',credentials:'omit',referrerPolicy:'no-referrer',redirect:'error',cache:'no-store',signal});
  if(!res.ok){await res.body?.cancel();throw Error('转录接口HTTP '+res.status+'，不自动重试')}
  const d=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(await bounded(res,300000,signal)));return textLimit(d.text);
 }

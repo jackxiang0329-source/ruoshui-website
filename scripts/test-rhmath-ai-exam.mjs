@@ -28,7 +28,18 @@ const webpage=await fetchLearningSource('https://example.com/page',{fetcher:asyn
 const result=await probeModel(model,{nonce:'ABC',image:'fixture',expected:'XYZ',request:async({messages})=>typeof messages[1].content==='string'?'ABC':'XYZ'});assert.equal(result.vision,'yes');
 for(const cancelAt of [0,1,2]){const controller=new AbortController();let calls=0;if(!cancelAt)controller.abort();await assert.rejects(probeModel(model,{nonce:'ABC',image:'fixture',expected:'XYZ',signal:controller.signal,request:async()=>{calls++;if(calls===cancelAt)controller.abort();return calls===1?'ABC':'XYZ'}}),e=>e.name==='AbortError');assert.equal(calls,cancelAt)}
 assert.equal(await transcribeAudio({name:'a.mp3',size:12},{endpoint:'https://example.com/v1/audio/transcriptions',key:'fixture',model:'m',makeForm:()=>({append(){}}),fetcher:async(u,o)=>{assert.equal(o.credentials,'omit');return new Response('{"text":"转录"}')}}),'转录');
-console.log('资料获取、字幕、音频模拟API及模型路由回归通过');
+for(const request of [
+ options=>fetchLearningSource('https://example.com/a.vtt',options),
+ options=>transcribeAudio({name:'a.mp3',size:12},{endpoint:'https://example.com/v1/audio/transcriptions',key:'fixture',model:'m',makeForm:()=>({append(){}}),...options})
+]){
+ for(const phase of ['before','headers','read']){
+  const c=new AbortController();let calls=0,cancelled=0,released=0;
+  if(phase==='before')c.abort();
+  await assert.rejects(request({signal:c.signal,fetcher:async()=>{calls++;if(phase==='headers')c.abort();return {ok:true,headers:new Headers({'content-type':'text/vtt'}),body:{cancel:async()=>cancelled++,getReader:()=>({read:async()=>{c.abort();return {done:true}},cancel:async()=>cancelled++,releaseLock:()=>released++})}}}}),e=>e.name==='AbortError');
+  assert.equal(calls,phase==='before'?0:1);assert.equal(cancelled,phase==='before'?0:1);assert.equal(released,phase==='read'?1:0);
+ }
+}
+console.log('资料获取、字幕、音频模拟API、取消及模型路由回归通过');
 
 import {hybridPlan,verifyBankResponse,mergeHybrid,blindReviewTask,validateBlindReview} from '../cloudflare-rh/src/ai-exam-hybrid.js';
 const plan=hybridPlan(c,[{...c.groups[0],bankCount:1}],'physics','physics','test');

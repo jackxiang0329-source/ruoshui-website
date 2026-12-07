@@ -120,6 +120,9 @@ try:
         expect(page.locator('#status')).to_contain_text('请确认最多两次测试费用')
         assert len(calls)==0
         page.locator('#model').fill('fixture-main')
+        page.locator('#probe-consent').check();page.locator('#probe-vision').check()
+        expect(page.locator('#probe-consent')).not_to_be_checked()
+        page.locator('#probe-vision').uncheck()
         page.locator('#probe-consent').check();page.locator('#probe').click()
         expect(page.locator('#capability')).to_contain_text('文本通过',timeout=15000)
         assert len(calls)==1
