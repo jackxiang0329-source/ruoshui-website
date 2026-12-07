@@ -1,7 +1,7 @@
 import {logExcerpt,LOG_LIMIT} from './latex-log.js';
 import {bibliographyLogReport} from '../latex-workbench/quick/busytex-contract.mjs';
 import {activeTex,literalReferences} from './latex-source-plan.js';
-import {missingResources,missingFonts} from '../latex-workbench/quick/busytex-contract.mjs';
+import {missingResources,missingFonts,nativeFontRuntimeFailure} from '../latex-workbench/quick/busytex-contract.mjs';
 // Original starter projects, not distributions of third-party Elegant classes.
 const cjk=String.raw`\usepackage{CJKutf8}
 \usepackage{amsmath,amssymb,amsthm,mathtools}
@@ -172,11 +172,12 @@ export function inspectProject(sources,paths){
 }
 // A valid PDF is not evidence that every TeX pass was clean. Logs can include
 // earlier passes; report observed problems without guessing which pass is final.
-export function assessCompileLog(log,error=''){
+export function assessCompileLog(log,error='',engineTrace=''){
  const excerpt=logExcerpt(log,LOG_LIMIT),s=excerpt.text,out=[];
  if(!s.trim())out.push('引擎未返回日志，无法核验');
  if(excerpt.truncated||s.split(/\r\n|\r|\n/).includes('[RHMath：中间日志已省略]'))out.push('日志截断，无法完整核验');
  if(String(error||'').trim())out.push('引擎同时返回错误信息');
+ if([s,logExcerpt(error,12000).text,logExcerpt(engineTrace,56000).text].some(nativeFontRuntimeFailure))out.push('底层字体初始化失败');
  if(/^\s*!\s*\S|^\s*(?:"[^"\r\n]+"|[^:\r\n]+):\d+:\s*(?:LaTeX Error:|(?:Package|Class) [^\r\n]+ Error:|Undefined control sequence|Emergency stop|Fatal error|Missing [^\r\n]+ inserted)/im.test(s))out.push('日志记录 TeX 错误');
  if(/Missing character:/i.test(s))out.push('字体缺字');
  if(/fontspec(?:\s+Error|[^\r\n]{0,80}error:)|font[^\r\n]{0,180}(?:cannot be found|not found|not loadable)|Font shape[^\r\n]*undefined/i.test(s))out.push('字体加载或替换问题');

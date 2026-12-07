@@ -88,3 +88,15 @@ for(const warning of ['No file main.bbl.','Please run Biber','Label(s) may have 
  assert.equal(classifyProbe({success:true,pdf:new Uint8Array(5),log:'Output written on main.pdf\n'+warning},valid).outcome,'failed',warning);
 }
 assert.equal(classifyProbe({success:true,pdf:new Uint8Array(5),log:'Output written on main.pdf\nOverfull \\hbox'},valid).outcome,'passed');
+
+// A successful PDF cannot erase a recorded native font initialization failure.
+import {assessCompileLog as assessNativeTrace} from '../cloudflare-rh/src/latex-starters.js';
+const nativeTrace='[TeX ERR] internal error; cannot read font names';
+const successfulProbe={success:true,pdf:new Uint8Array(5),log:'Output written on main.pdf'};
+for(const field of ['log','error','engineTrace']){
+ const result={...successfulProbe,[field]:field==='log'?successfulProbe.log+'\n'+nativeTrace:nativeTrace};
+ const quality=assessNativeTrace(result.log,result.error,result.engineTrace);
+ assert.equal(quality.reusable,false,field);assert.ok(quality.warnings.includes('底层字体初始化失败'));
+ assert.equal(classifyProbe(result,valid).outcome,'failed',field);
+}
+assert.equal(classifyProbe({...successfulProbe,engineTrace:'Mounted font bundle'},valid).outcome,'passed');

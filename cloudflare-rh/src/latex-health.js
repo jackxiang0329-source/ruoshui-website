@@ -141,7 +141,7 @@ export function runtimeCases(suite='basic'){
 export function classifyProbe(result,pdfValid){
  if(!result?.success)return {outcome:'failed',reason:'引擎返回失败'};
  if(!pdfValid(result.pdf))return {outcome:'failed',reason:'未返回完整 PDF'};
- const quality=assessCompileLog(result.log,result.error);
+ const quality=assessCompileLog(result.log,result.error,result.engineTrace);
  if(!quality.reusable)return {outcome:'failed',reason:'日志质量未通过：'+quality.warnings.join('、')+'（日志可能包含早期编译轮次）'};
  return {outcome:'passed',bytes:result.pdf.byteLength};
 }
