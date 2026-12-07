@@ -8,6 +8,10 @@ on:
       - 'cloudflare-rh/latex-workbench/build_chinese_overlay.py'
       - 'cloudflare-rh/latex-workbench/overlay-loader-paths.mjs'
       - 'cloudflare-rh/latex-workbench/test_chinese_overlay.py'
+      - 'cloudflare-rh/latex-workbench/verify_chinese_overlay.py'
+      - 'cloudflare-rh/latex-workbench/test-browser.py'
+      - 'cloudflare-rh/latex-workbench/stage-texlive-resource.sh'
+      - 'cloudflare-rh/latex-workbench/quick/publication-coverage.mjs'
       - 'cloudflare-rh/latex-workbench/quick/busytex-contract.mjs'
 permissions:
   contents: read
@@ -24,7 +28,7 @@ jobs:
           persist-credentials: false
       - name: Unit test and build isolated overlay-enabled editor
         run: |
-          python3 -B -m unittest -v test_chinese_overlay
+          python3 -B -m unittest -v test_chinese_overlay test_verify_chinese_overlay
           docker compose build --build-arg RHMATH_CHINESE_OVERLAY=1 latex
           docker compose up -d --no-build --pull never latex
           test -z "$(docker compose ps -q texlive)"
@@ -58,7 +62,7 @@ jobs:
         run: |
           "$RUNNER_TEMP/overlay-venv/bin/python" -m playwright install --with-deps chromium
           sudo apt-get install -y poppler-utils
-          "$RUNNER_TEMP/overlay-venv/bin/python" -u test-browser.py --mode book --local-only --require-chinese-overlay
+          "$RUNNER_TEMP/overlay-venv/bin/python" -u test-browser.py --mode book --local-only --require-chinese-overlay --overlay-report "$RUNNER_TEMP/overlay-output/rhmath-chinese-overlay.json"
       - name: Stop isolated candidate
         if: always()
         run: |

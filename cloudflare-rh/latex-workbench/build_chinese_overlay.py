@@ -89,6 +89,13 @@ def copy_regular(root, relative, target):
     # Reject symlinked files or directory components, including links within the tree.
     if source.resolve(strict=True) != source:
         raise ValueError("Linked package resource: " + relative)
+    # A distribution may contain a deliberately empty input. Preserve it
+    # rather than synthesize bytes, but never count it as a required resource.
+    if source.is_file() and source.stat().st_size == 0:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        with target.open("xb"):
+            pass
+        return digest(target)
     handle, length = open_resource(source)
     target.parent.mkdir(parents=True, exist_ok=True)
     with handle, target.open("xb") as out:
@@ -115,7 +122,7 @@ def stage(root, packages, base_paths, directory):
     if PREFIX + index_path.name in base_paths:
         raise ValueError("Existing font index requires explicit reconciliation")
     names = {PurePosixPath(path).name.lower() for path, size in base_paths.items() if size > 0}
-    names.update(PurePosixPath(path).name.lower() for path in files)
+    names.update(PurePosixPath(path).name.lower() for path, info in files.items() if info['bytes'] > 0)
     source = root / index_path.name
     font_catalog(source)
     with source.open("rb") as original, index_path.open("xb") as output:
@@ -127,7 +134,7 @@ def stage(root, packages, base_paths, directory):
     if not {name.lower() for name in FANDOL} <= catalog:
         raise ValueError("Fandol font index incomplete")
     files[PREFIX + index_path.name] = digest(index_path)
-    present = {PurePosixPath(path).name for path in files}
+    present = {PurePosixPath(path).name for path, info in files.items() if info['bytes'] > 0}
     if not REQUIRED <= present:
         raise ValueError("Missing real Chinese supplement files: " + ", ".join(sorted(REQUIRED-present)))
     if total + files[PREFIX + index_path.name]["bytes"] > MAX_BYTES:

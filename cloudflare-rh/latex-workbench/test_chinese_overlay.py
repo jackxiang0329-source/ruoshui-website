@@ -1,7 +1,7 @@
 import tempfile
 import unittest
 from pathlib import Path
-from build_chinese_overlay import parse_db, closure, relative_runfile, stage, REQUIRED
+from build_chinese_overlay import parse_db, closure, relative_runfile, stage, REQUIRED, copy_regular
 from texlive_server import FANDOL
 
 class OverlayTests(unittest.TestCase):
@@ -15,6 +15,14 @@ class OverlayTests(unittest.TestCase):
         self.assertIsNone(relative_runfile("texmf-dist/tex/a.fmt"))
         self.assertIsNone(relative_runfile("texmf-dist/doc/a.pdf"))
         self.assertEqual(relative_runfile("texmf-dist/fonts/a.otf"),"fonts/a.otf")
+
+    def test_empty_resource_is_preserved(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            (root/"empty.tex").touch()
+            result=copy_regular(root,"empty.tex",root/"copy.tex")
+            self.assertEqual(result["bytes"],0)
+            self.assertEqual((root/"copy.tex").read_bytes(),b"")
 
     def test_real_file_selection(self):
         from build_chinese_overlay import SEEDS, PREFIX

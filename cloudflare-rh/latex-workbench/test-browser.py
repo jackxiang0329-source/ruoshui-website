@@ -5,14 +5,17 @@ import json
 from pathlib import Path
 parser=argparse.ArgumentParser(description="RHMath staged real browser acceptance")
 parser.add_argument("--mode", choices=("assets","editor","smoke","book","remote-book","remote-elegant","full"), default="full")
+parser.add_argument("--overlay-report",type=Path,help="independently retained local overlay build report")
 parser.add_argument("--require-chinese-overlay",action="store_true",help="require actual experimental local Chinese supplement HTTP requests")
 parser.add_argument("--local-only", action="store_true", help="require loopback-only HTTP and reject external browser attempts")
 parser.add_argument("--engine", choices=("pdf","xe","lua"), help="limit smoke or Chinese book mode (local/remote) to one engine")
 parser.add_argument("--handoff-input",type=Path,help="actual main-site browser exports; required for cross-workbench gate")
 parser.add_argument("--handoff-output",type=Path,help="new absolute directory for actual independent browser ZIPs")
 args=parser.parse_args()
-if args.require_chinese_overlay and (args.mode!="book" or not args.local_only):
-    parser.error("--require-chinese-overlay requires book and --local-only")
+if args.require_chinese_overlay and (args.mode!="book" or not args.local_only or not args.overlay_report or not args.overlay_report.is_absolute()):
+    parser.error("--require-chinese-overlay requires book, --local-only and an absolute --overlay-report")
+if args.overlay_report and not args.require_chinese_overlay:
+    parser.error("--overlay-report requires --require-chinese-overlay")
 if args.local_only and args.mode not in ("remote-book","remote-elegant","book"):
     parser.error("--local-only requires book, remote-book or remote-elegant")
 if args.handoff_output and (not args.handoff_input or not args.handoff_output.is_absolute() or args.engine):
@@ -104,6 +107,9 @@ def verify_runtime_assets():
         print("Runtime asset",name,size,"bytes",flush=True)
     print("Runtime identity (build hashes; full HTTP digests for JS and WASM):",json.dumps(identity),flush=True)
 verify_runtime_assets()
+if args.require_chinese_overlay:
+    from verify_chinese_overlay import verify_overlay_delivery
+    verify_overlay_delivery(base,args.overlay_report,urlopen)
 with urlopen(url+"pdf-preview-assets.json",timeout=30) as response:
     manifest=json.load(response)
 assert manifest["schema"]==1
@@ -242,20 +248,8 @@ def compile_combined_book(page,engine,remote=False):
         verified_remote_compile(page,engine,"extra",tokens,target,"ctexbook.cls",expected)
     elif args.require_chinese_overlay:
         expect(page.locator("#chineseOverlayInfo")).to_be_visible()
-        requests=set()
-        def record(request):
-            if request.method=="GET":
-                requests.add(request.url)
-        page.on("requestfinished",record)
-        try:
-            compile_pdf(page,engine,"extra",tokens,allow_review=True)
-        finally:
-            page.remove_listener("requestfinished",record)
-        for name in ("texlive-rhmath-zh.js","texlive-rhmath-zh.data"):
-            assert base+"/texlyre/core/busytex/"+name in requests, "No completed overlay request: "+name
-        assert not any("/rhmath-texlive/" in item for item in requests), "Unexpected resource backend request"
-        expect(page.locator("#remotePackages")).not_to_be_checked()
-        print("PASS:",engine,"actual overlay JS/data consumed, no resource backend GET",flush=True)
+        compile_overlay_pdf(page,engine,tokens)
+        print("PASS:",engine,"actual overlay JS/data responses completed, no observed resource backend request",flush=True)
     else:
         compile_pdf(page,engine,"extra",tokens,allow_review=True)
     print("PASS:",engine,"Chinese book, Biber and MakeIndex PDF content verified",flush=True)
@@ -269,26 +263,89 @@ def compile_combined_book(page,engine,remote=False):
         assert target.read_bytes()==Path(exported.value.path()).read_bytes()
         print("PASS: actual independent browser export",profile["engine"],hashlib.sha256(target.read_bytes()).hexdigest(),flush=True)
 
+def compile_overlay_pdf(page,engine,tokens):
+    # Observe attempted requests as well as successful completions; never confuse
+    # a failed backend request with proof of standalone operation.
+    attempted=set()
+    finished=set()
+    def observe(request):
+        attempted.add(request.url)
+    def complete(request):
+        response=request.response()
+        if request.method=="GET" and response is not None and response.status==200:
+            finished.add(request.url)
+    page.context.on("request",observe)
+    page.context.on("requestfinished",complete)
+    try:
+        expect(page.locator("#chineseOverlayInfo")).to_be_visible()
+        expect(page.locator("#remotePackages")).not_to_be_checked()
+        compile_pdf(page,engine,"extra",tokens,allow_review=True)
+        for name in ("texlive-rhmath-zh.js","texlive-rhmath-zh.data"):
+            assert base+"/texlyre/core/busytex/"+name in finished, "No successful overlay request: "+name
+        expect(page.locator("#remotePackages")).not_to_be_checked()
+    finally:
+        page.context.remove_listener("request",observe)
+        page.context.remove_listener("requestfinished",complete)
+        assert not any("/rhmath-texlive/" in item for item in attempted), "Unexpected resource backend request attempt"
+
+
+def compile_chinese_article(page,engine):
+    # Explicitly exercise the missing class, filename-based loading of all six
+    # font files, and the font index's TeX lookup path.
+    fonts=[("SongRegular","FandolSong-Regular.otf","宋体常规"),
+           ("SongBold","FandolSong-Bold.otf","宋体粗体"),
+           ("HeiRegular","FandolHei-Regular.otf","黑体常规"),
+           ("HeiBold","FandolHei-Bold.otf","黑体粗体"),
+           ("Kai","FandolKai-Regular.otf","楷体测试"),
+           ("Fang","FandolFang-Regular.otf","仿宋测试")]
+    engine_package="xeCJK" if engine=="xe" else "luatexja"
+    lines=[r"\documentclass[UTF8,fontset=fandol]{ctexart}",
+           r"\usepackage{fontspec}",r"\usepackage{"+engine_package+"}",
+           r"\IfFileExists{busytex-fontindex.txt}{}{\errmessage{RHMathMissingFontIndex}}"]
+    for name,file,_ in fonts:
+        lines.append(r"\newfontfamily\RHMath"+name+"{"+file+"}")
+    lines.append(r"\begin{document}")
+    for name,_,token in fonts:
+        # The explicit fontspec family applies to a boxed literal with no CJK
+        # automatic font switch: XeTeX uses explicit CJK family as well.
+        if engine=="xe":
+            lines.append(r"\newCJKfontfamily\RHMathCJK"+name+"{"+next(f for n,f,_ in fonts if n==name)+"}")
+            lines.append(r"{\RHMathCJK"+name+" "+token+r"}\par")
+        else:
+            lines.append(r"\newjfontfamily\RHMathCJK"+name+"{"+next(f for n,f,_ in fonts if n==name)+"}")
+            lines.append(r"{\RHMathCJK"+name+" "+token+r"}\par")
+    lines.extend(["RHMathChineseArticle",r"\end{document}"])
+    page.select_option("#engine",engine)
+    page.select_option("#collection","extra")
+    page.fill("#source","\n".join(lines))
+    compile_overlay_pdf(page,engine,tuple(token for _,_,token in fonts)+("RHMathChineseArticle",))
+    print("PASS:",engine,"ctexart, explicit Fandol families, font index lookup and PDF text",flush=True)
+
+
 def compile_combined_book_matrix(browser,engines=("xe","lua"),remote=False):
     # Isolate cold-start engine resources, project state and failures. A first
     # failure must not suppress evidence from the other Unicode engine.
     failures=[]
     for engine in engines:
-        context=browser.new_context(accept_downloads=True,service_workers="block")
-        bind_network(context)
-        try:
-            page=context.new_page()
-            page.on("dialog",lambda d:d.accept())
-            page.on("pageerror",lambda error:print(engine,"page error:",str(error)[:1200],flush=True))
-            page.goto(url,wait_until="domcontentloaded",timeout=30000)
-            expect(page.locator("#status")).to_have_text("样例就绪",timeout=10000)
-            compile_combined_book(page,engine,remote=remote)
-            verify_network()
-        except Exception as error:
-            failures.append(engine)
-            print("FAIL:",engine,"Chinese book:",str(error)[:32000],flush=True)
-        finally:
-            context.close()
+        for fixture in (("article","book") if args.require_chinese_overlay else ("book",)):
+            context=browser.new_context(accept_downloads=True,service_workers="block")
+            bind_network(context)
+            try:
+                page=context.new_page()
+                page.on("dialog",lambda d:d.accept())
+                page.on("pageerror",lambda error:print(engine,"page error:",str(error)[:1200],flush=True))
+                page.goto(url,wait_until="domcontentloaded",timeout=30000)
+                expect(page.locator("#status")).to_have_text("样例就绪",timeout=10000)
+                if fixture=="article":
+                    compile_chinese_article(page,engine)
+                else:
+                    compile_combined_book(page,engine,remote=remote)
+                verify_network()
+            except Exception as error:
+                failures.append(engine+"/"+fixture)
+                print("FAIL:",engine,fixture,str(error)[:32000],flush=True)
+            finally:
+                context.close()
     assert not failures,"Chinese book acceptance failed: "+", ".join(failures)
 def compile_elegant_matrix(browser):
     # Exact original classes are supplied inside each project, never installed

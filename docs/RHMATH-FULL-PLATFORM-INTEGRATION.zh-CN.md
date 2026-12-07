@@ -637,3 +637,9 @@
 - 用户优先要求CTeX、xeCJK/LuaTeX-ja、Fandol六字体及BusyTeX字体索引；不再仅做缺口提示。核对固定上游d45c17b的Makefile及build-wasm.yml，实际使用Emscripten 5.0.4、file_packager --lz4 --use-preload-cache --export-name=BusytexPipeline，支持多个preloadDataPackages。独立候选保留原Extra、WASM及原格式，不将原生fmt或可执行文件混入。
 - 新增独立中文补充包构建与验收：从固定TeX Live镜像抽取真实tlpdb及运行资源，按明确中文种子和已安装依赖闭包选择tex/fonts/bibtex/makeindex文件，排除原Extra精确路径，过滤实际字体索引，仅保留预置与附加资源中存在的文件名，强制11项缺口均有真实非空文件。由固定Emscripten 5.0.4生成独立JS/data，检查生成loader路径与源字节长度、无重叠、报告SHA-256。独立CI构建选项才启用Extra附加包；原默认与生产保持不变。
 - 新建单独PR/手动验收工作流，必须在无按需资源服务时实际完成Xe/Lua固定中文联合书稿（Biber、MakeIndex、PDF文本）才算补充包编译通过。资源包尚未生成、未实测，可能遇到上游kpathsea数据库/格式版本或多包加载兼容性问题，不把代码提交视为四类缺口已经修复。保留原长验收、生产门禁及主站Siglum故障的独立结论。
+
+## 89. 2026-12-07 中文补充包真实交付及两引擎分层实编
+
+- PR22专项run 47837797908已启动，首次检查正在构建独立工作台；原PR21的staged、主站12项预检及full-site通过，主站browser仍运行，默认WASM失败。保留旧验收和生产门禁。
+- 本轮直接针对四类中文资源补充包：保留真实发行中合法空文件但不计为11项必需非空资源；新增独立HTTP校验从构建目录可信副本读取报告，逐字节核验服务端报告、JS/data真实响应大小、MIME和完整SHA-256。浏览器记录尝试及成功完成的请求，不把HTTP失败当作没有后端访问。
+- 新增Xe/Lua各自的ctexart固定中文字体实编与已有ctexbook联合书稿分开跑，明确测试对应引擎宏包、字体索引TeX查找、六款Fandol显式字体及PDF中文文字；任一失败不阻止其他诊断并保留总失败。实际字体嵌入身份尚需独立字体审计；PDF文字验证不是完整视觉验证。新版专项测试尚未执行，不宣称修复完成。
