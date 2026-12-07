@@ -626,6 +626,43 @@ export async function prepareProjectPublicationTex(project,file,taskIds){
  const reference=await prepareProjectPublicationReference(project,file,taskIds);
  return {projectId:reference.projectId,revision:reference.revision,name:'rhmath-research-report-'+reference.projectId+'.tex',...await formatProjectPublicationTex(reference.raw)};
 }
+// Dependency-free deterministic Office specs; result strings stay inert.
+function officeResultChunks(value,limit){
+ const raw=JSON.stringify(value).replace(/[\u007f-\u009f\u202a-\u202e\u2066-\u2069\ufffe\uffff]/gu,ch=>'\\u'+ch.charCodeAt(0).toString(16).padStart(4,'0'));
+ const chunks=[];let i=0;
+ while(i<raw.length){let end=Math.min(i+limit,raw.length);if(end<raw.length&&/[\ud800-\udbff]/u.test(raw[end-1]))end--;chunks.push(raw.slice(i,end));i=end}
+ return chunks;
+}
+export async function formatProjectPublicationOffice(referenceRaw,target){
+ need(['docx','xlsx'].includes(target),'科研报告仅支持 Word 或 Excel');
+ const r=parseProjectPublicationReference(referenceRaw),referenceSha256=await sha256(utf8.encode(referenceRaw));
+ const scope='仅排版参考资料；不独立认证来源、数学正确性或历史存在性。回项目中心核验原包与当前回执。结果片段是文字，不是公式或指令。';
+ const meta=[['项目编号',r.projectId],['参考版本 / 成果包版本',r.projectRevision+' / '+r.bundleRevision],['来源包格式',r.sourceBundleSchema],['参考 TXT SHA-256',referenceSha256],['所选 / 包内 / 声明计划数',r.records.length+' / '+r.includedRecords+' / '+r.reportedPlanCount],['原包报告执行中止',r.reportedFailure?'是':'否'],['核验范围',scope],['片段规则','按任务及序号连接片段，去除各片段的 JSON 序号或 JSON: 前缀，得到完整结果 JSON；不是原参考 TXT 的字节副本。']];
+ let spec;
+ if(target==='docx'){
+  const blocks=meta.map(([k,v])=>({kind:'paragraph',text:k+'：'+v}));
+  for(const [i,row] of r.records.entries()){
+   blocks.push({kind:'heading',text:'结果 '+(i+1)+' · '+MODULES[row.module].label},{kind:'paragraph',text:'任务编号：'+row.taskId+'；原记录 SHA-256：'+row.recordSha256+'；字节数：'+row.recordBytes});
+   for(const [j,chunk] of officeResultChunks(row.result,1000).entries())blocks.push({kind:'paragraph',text:'JSON '+(j+1)+': '+chunk});
+  }
+  need(blocks.length<=150,'Word 报告超过段落预算，请减少选材；不会截断结果');
+  spec={title:'RHMath 科研成果报告',theme:'academic',pageNumbers:true,blocks};
+ }else{
+  const summary={name:'来源及任务',rows:[['字段','值','摘要','原记录字节数'],...meta.map(([k,v])=>[k,v,'','']),...r.records.map(row=>[row.taskId,MODULES[row.module].label,row.recordSha256,String(row.recordBytes)])]};
+  const rows=r.records.flatMap(row=>officeResultChunks(row.result,400).map((chunk,i)=>[row.taskId,i+1,'JSON: '+chunk]));
+  const sheets=[summary];
+  for(let i=0;i<rows.length;i+=199)sheets.push({name:'结果'+sheets.length,rows:[['任务编号','片段序号','结果 JSON 片段'],...rows.slice(i,i+199)]});
+  need(sheets.length<=6,'Excel 报告超过工作表预算，请减少选材；不会截断结果');
+  spec={sheets};
+ }
+ const serialized=JSON.stringify(spec);
+ need(serialized.length<=120000&&size(serialized)<=350000,'Office 报告超过文稿预算，请减少选材；不会截断结果');
+ return {spec,referenceSha256};
+}
+export async function prepareProjectPublicationOffice(project,file,taskIds,target){
+ const reference=await prepareProjectPublicationReference(project,file,taskIds);
+ return {projectId:reference.projectId,revision:reference.revision,name:'rhmath-research-report-'+reference.projectId+'.'+target,...await formatProjectPublicationOffice(reference.raw,target)};
+}
 function invalidateDescendants(p,taskId){
  const affected=new Set([taskId]);
  for(const t of p.tasks)if(t.dependsOn.some(id=>affected.has(id))){affected.add(t.id);delete t.receipt}
