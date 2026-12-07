@@ -428,6 +428,33 @@ export async function prepareProjectPipelineResume(project,file){
 }
 // 成果包单项提取：历史版本允许读取仍与当前本机回执完全一致的记录。
  // 不恢复计划、不导入其他记录、不重跑、不将包内正文持久化。
+// 归档独立导出的原始结果：仅使用当前有效执行回执，不重新计算或写入项目。
+export async function collectProjectEvidence(project,taskIds,files){
+ const p=validateProject(project);
+ need(Array.isArray(taskIds)&&taskIds.length>=1&&taskIds.length<=MAX_BATCH_TASKS&&taskIds.every(id)&&new Set(taskIds).size===taskIds.length,'请选择1–8个不同的已执行任务');
+ const tasks=p.tasks.filter(t=>taskIds.includes(t.id));
+ need(tasks.length===taskIds.length&&tasks.every(isDirect),'所选任务必须有当前有效的直接执行回执');
+ const required=new Set(tasks.map(t=>t.receipt.recordSha256)),sources=new Map();
+ need(Array.isArray(files)&&files.length===required.size,'请选择全部原始结果；相同摘要的记录只选择一次');
+ let total=0;
+ for(const file of files){
+  const {bytes}=await readRecord(file,MAX_COMPUTE_RECORD);
+  const hash=await sha256(bytes);
+  need(required.has(hash)&&!sources.has(hash),'原始记录摘要不匹配或重复');
+  const raw=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(bytes);
+  need(await sha256(utf8.encode(raw))===hash,'原始记录无法无损编码');
+  sources.set(hash,{raw,bytes:bytes.byteLength});
+ }
+ const records=tasks.map(t=>{
+  const src=sources.get(t.receipt.recordSha256);
+  need(src&&src.bytes===t.receipt.recordBytes,'原始记录长度与回执不一致');
+  total+=src.bytes;need(total<=MAX_BATCH_BYTES,'归档记录累计超过16 MiB');
+  return {id:t.id,module:t.module,receipt:t.receipt,recordJson:src.raw};
+ });
+ const bundle={schema:'rhmath-project-evidence/1',projectId:p.id,revision:p.revision,records,scope:'所选当前本机执行回执与原始记录字节一致；未重新计算，不证明独立正确性。'};
+ need(size(JSON.stringify(bundle))<=MAX_BATCH_RESUME_BYTES,'归档包装超过34 MiB');
+ return bundle;
+}
 export async function extractProjectResult(project,taskId,file){
  const p=validateProject(project),t=p.tasks.find(x=>x.id===taskId);
  need(isDirect(t),'请选择当前有本机直接执行回执的任务');
@@ -448,7 +475,11 @@ export async function extractProjectResult(project,taskId,file){
   need(rows.length<=planned.length,'流水线记录数量无效');
   need(b.failure===null?rows.length===2&&planned.length===2:obj(b.failure,['stage','reason'])&&typeof b.failure.reason==='string'&&b.failure.reason.length<=300&&rows.length===1&&((b.failure.stage==='handoff'&&b.derived===null)||(b.failure.stage==='downstream'&&b.derived!==null)),'流水线停止位置无效');
   need(rows[0]?.module===HANDOFF_ADAPTERS[b.adapter].module&&(rows.length===1||rows[1]?.module==='research'),'流水线模块不一致');
- }else throw Error('仅支持本机批量或两段科研流水线成果包');
+ }else if(b.schema==='rhmath-project-evidence/1'){
+  need(obj(b,['schema','projectId','revision','records','scope']),'统一归档包格式无效');
+  planned=rows.map(r=>r?.id);
+  need(planned.every(id)&&new Set(planned).size===planned.length,'归档任务重复或无效');
+ }else throw Error('仅支持本机批量、两段科研流水线或统一归档成果包');
  let total=0,selected=null;
  for(let i=0;i<rows.length;i++){
   const r=rows[i];
