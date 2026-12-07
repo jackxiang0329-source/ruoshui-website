@@ -3,6 +3,7 @@ from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import json
+import base64
 import threading
 import zipfile
 from io import BytesIO
@@ -252,6 +253,43 @@ try:
         assert 'DOCX 正文与原生公式结构转录' in sent and 'mobile-upload' in sent
         assert 'RHMATH_XLSX_FIXTURE' in sent and 'RHMATH_PPTX_FIXTURE' in sent
         print('真实 DOCX 与结构化 XLSX/PPTX 通用文件名提取；普通ZIP、宏、外部主关系及混合包拒绝通过')
+        # Real canvas-encoded pictures through the mobile filename resolver.
+        images=page.evaluate("""() => {
+          const c=document.createElement('canvas');c.width=160;c.height=80;
+          const ctx=c.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,160,80);
+          ctx.fillStyle='#111';ctx.font='24px sans-serif';ctx.fillText('x + 1 = 2',10,40);
+          return ['image/png','image/jpeg','image/webp'].map(m=>c.toDataURL(m,0.9));
+        }""")
+        fixtures=[]
+        for index,(mime,data) in enumerate(zip(('image/png','image/jpeg','image/webp'),images)):
+            assert data.startswith('data:'+mime+';base64,')
+            fixtures.append({'name':('camera-upload','photo.bin','picture.dat')[index],'mimeType':'application/octet-stream','buffer':base64.b64decode(data.split(',',1)[1])})
+        before=len(calls)
+        page.locator('#files').set_input_files(fixtures)
+        page.locator('#vision').uncheck()
+        page.locator('#consent').check();page.locator('#generate').click()
+        expect(page.locator('#generate')).to_be_enabled(timeout=15000)
+        assert len(calls)==before
+        page.locator('#vision').check()
+        huge=bytearray(fixtures[0]['buffer']);huge[16:20]=(9000).to_bytes(4,'big')
+        for bad,message in [
+            (bytes(huge),'像素超过上限'),
+            (fixtures[0]['buffer'][:9],'图片内容损坏'),
+            (fixtures[0]['buffer'][:33],'图片内容无法实际解码')
+        ]:
+            page.locator('#files').set_input_files({'name':'bad-picture.bin','mimeType':'application/octet-stream','buffer':bad})
+            page.locator('#consent').check();page.locator('#generate').click()
+            expect(page.locator('#status')).to_contain_text(message,timeout=15000)
+            expect(page.locator('#generate')).to_be_enabled()
+            assert len(calls)==before
+        page.locator('#files').set_input_files(fixtures)
+        page.locator('#consent').check();page.locator('#generate').click()
+        expect(page.locator('#result')).to_be_visible(timeout=20000)
+        expect(page.locator('#generate')).to_be_enabled()
+        assert len(calls)==before+1
+        sent_images=[part['image_url']['url'] for msg in calls[-1][1] if isinstance(msg['content'],list) for part in msg['content'] if part.get('type')=='image_url']
+        assert sent_images==images, 'Original image bytes or order changed'
+        print('PASS: actual PNG/JPEG/WebP generic mobile filenames, real browser decode, original bytes and unauthorized/corrupt/oversize refusal',flush=True)
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth+2'),'mobile horizontal overflow'
         assert not errors,errors
         browser.close()
