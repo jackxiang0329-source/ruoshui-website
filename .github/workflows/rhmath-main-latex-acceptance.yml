@@ -218,8 +218,17 @@ jobs:
         env:
           RHMATH_PUBLICATION_REFERENCE_INPUT: ${{ runner.temp }}/rhmath-publication-reference
         run: |
-          sudo apt-get install -y libreoffice-writer libreoffice-calc
+          sudo apt-get install -y libreoffice-writer libreoffice-calc libreoffice-impress fonts-noto-cjk
           python3 -u scripts/test-rhmath-project-office-native.py
+      - name: Native XeLaTeX compile of actual research project ZIP
+        if: ${{ !cancelled() && steps.install_browser.outcome == 'success' }}
+        timeout-minutes: 15
+        env:
+          RHMATH_PUBLICATION_REFERENCE_INPUT: ${{ runner.temp }}/rhmath-publication-reference
+        run: |
+          sudo apt-get install -y texlive-xetex texlive-latex-extra texlive-fonts-recommended texlive-lang-chinese
+          xelatex --version
+          python3 -u scripts/test-rhmath-project-tex-native.py
       - name: AI exam browser fixture acceptance (no production credentials)
         if: ${{ !cancelled() && steps.install_browser.outcome == 'success' }}
         env:
