@@ -301,6 +301,24 @@ try:
         assert clean_result['kind']=='experimental-trapezoid-integral' and clean_result['integral']==8
         assert hashlib.sha256(clean_bundle['derived']['inputJson'].encode()).hexdigest()==clean_bundle['derived']['file']['sha256']
         print("真实数学采样相关与清洗数据积分流水线通过")
+        # Extract an earlier result after unrelated project edits, without rerunning it.
+        historical=clean_bundle
+        source_record=historical['records'][0]
+        original=source_record['recordJson'].encode()
+        other.locator('#result-task').select_option(source_record['id'])
+        other.locator('#result-bundle').set_input_files({'name':'tampered-extract.json','mimeType':'application/json','buffer':json.dumps({**historical,'records':[{**source_record,'recordJson':source_record['recordJson']+' '},historical['records'][1]]}).encode()})
+        other.locator('#result-extract').click()
+        expect(other.locator('#status')).to_contain_text('所选原始记录摘要不一致')
+        other.locator('#rename-title').fill('成果复用测试')
+        other.locator('#rename').click()
+        expect(other.locator('#project-title')).to_have_text('成果复用测试')
+        other.locator('#result-task').select_option(source_record['id'])
+        other.locator('#result-bundle').set_input_files({'name':'prior-pipeline.json','mimeType':'application/json','buffer':json.dumps(historical).encode()})
+        with other.expect_download(timeout=15000) as info:
+            other.locator('#result-extract').click()
+        assert Path(info.value.path()).read_bytes()==original
+        expect(other.locator('#status')).to_contain_text('未重跑、未导入回执')
+        print("真实历史成果包单项原始记录提取与篡改拒绝通过")
         # Actual descending-x data passes cleaning but the integration Worker rejects it.
         bad_integral={'name':'descending-integral.json','mimeType':'application/json','buffer':json.dumps({'op':'data_clean','csv':'x,y\n3,6\n2,4\n1,2','delimiter':',','columns':['x','y'],'dropMissing':True,'dropDuplicates':True}).encode()}
         other.locator('#source-file').set_input_files(bad_integral)
