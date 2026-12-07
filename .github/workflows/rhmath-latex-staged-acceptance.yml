@@ -209,6 +209,13 @@ jobs:
         run: |
           sha256sum "$RUNNER_TEMP/rhmath-handoff-return/xelatex.zip" "$RUNNER_TEMP/rhmath-handoff-return/lualatex.zip"
           "$RUNNER_TEMP/rhmath-latex-venv/bin/python" -u scripts/test-rh-latex-browser.py --handoff-only --handoff-input "$RUNNER_TEMP/rhmath-handoff-return"
+      - name: Independently diagnose Chinese book when main-site export failed
+        # No real handoff input/output here. Keep the original failed step and
+        # never treat this diagnostic as cross-workbench or release evidence.
+        if: ${{ !cancelled() && env.MODE == 'remote-book' && steps.remote_resources.outcome == 'success' && steps.handoff_source.outcome == 'failure' }}
+        run: |
+          echo 'DIAGNOSTIC ONLY: fixed local Chinese book; main-site ZIP export failed.'
+          "$RUNNER_TEMP/rhmath-latex-venv/bin/python" -u test-browser.py --mode remote-book --local-only
       - name: Verify original Elegant publication fixtures in browser
         if: ${{ !cancelled() && steps.remote_resources.outcome == 'success' && steps.elegant_source.outcome == 'success' }}
         run: |

@@ -4,8 +4,12 @@ from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_ope
 
 
 class RejectRedirect(HTTPRedirectHandler):
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
+    def http_error_302(self, req, fp, code, msg, headers):
+        # Refuse even same-origin and unsupported-scheme redirects; close the response.
+        fp.close()
         raise ValueError("Redirect forbidden in local publication acceptance")
+
+    http_error_301 = http_error_303 = http_error_307 = http_error_308 = http_error_302
 
 
 class LocalPublicationNetwork:
@@ -19,7 +23,16 @@ class LocalPublicationNetwork:
         self.blocked = 0
 
     def allowed(self, url):
-        return isinstance(url, str) and url.startswith(self.origin + "/")
+        if not isinstance(url, str) or not url.startswith(self.origin + "/"):
+            return False
+        if any(ord(ch) <= 32 or ord(ch) == 127 or ch == "\\" for ch in url):
+            return False
+        try:
+            parts = urlsplit(url)
+            return (parts.scheme == "http" and parts.netloc == urlsplit(self.origin).netloc
+                    and parts.path.startswith("/") and "#" not in url)
+        except ValueError:
+            return False
 
     def open(self, request, **kwargs):
         target = request.full_url if isinstance(request, Request) else request
@@ -42,9 +55,15 @@ class LocalPublicationNetwork:
             else:
                 item.abort()
 
+        def websocket(item):
+            # The publication fixture requires only HTTP; never connect to a WS server.
+            self.blocked += 1
+            item.close(code=1008, reason="Local publication WebSocket forbidden")
+
         context.on("request", observe)
         context.route("**/*", route)
+        context.route_web_socket("**/*", websocket)
 
     def verify(self):
         if self.blocked:
-            raise ValueError(f"Unexpected external HTTP request attempts: {self.blocked}")
+            raise ValueError(f"Unexpected external HTTP or WebSocket attempts: {self.blocked}")
