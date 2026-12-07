@@ -256,7 +256,20 @@ for(const kind of ['docx','xlsx']){
  assert.ok(!/_x[0-9a-f]{4}_/i.test(raw));
  assert.deepEqual(JSON.parse(raw),officeEscapeValue);
 }
-await assert.rejects(formatProjectPublicationOffice(publication.raw,'pptx'),/仅支持/);
+const presentation=await prepareProjectPublicationOffice(batchState,asFile(evidence),[allIds[2],allIds[0]],'pptx');
+assert.equal(presentation.referenceSha256,sha(publication.raw));
+assert.match(presentation.name,/\.pptx$/);
+assert.equal(presentation.spec.slides.length,publicationDoc.records.length+2);
+assert.ok(presentation.spec.slides[0].bullets.some(b=>b.includes('不含结果正文')));
+for(const [i,r] of publicationDoc.records.entries()){
+ const slide=presentation.spec.slides[i+2];
+ assert.ok(slide.bullets.includes('任务：'+r.taskId));
+ assert.equal(slide.bullets.slice(2,4).map(b=>b.split('：')[1]).join(''),r.recordSha256);
+}
+const presentationWithHostile=await formatProjectPublicationOffice(JSON.stringify(officeEscapeReference),'pptx');
+assert.ok(!JSON.stringify(presentationWithHostile.spec).includes('_x0041_'));
+assert.equal(JSON.stringify(batchState),beforeBundleCheck);
+await assert.rejects(formatProjectPublicationOffice(publication.raw,'pdf'),/仅支持/);
 const texReport=await prepareProjectPublicationTex(batchState,asFile(evidence),[allIds[2],allIds[0]]);
 assert.equal(texReport.referenceSha256,sha(publication.raw));
 assert.match(texReport.name,/\.tex$/);
