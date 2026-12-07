@@ -1,3 +1,4 @@
+import {parseProject,MAX_MANIFEST,projectPlanningMessages,parseProjectPlanningReply} from '../public/research-project-core.mjs';
 import {mountOfficeDownloadControls} from './latex-ai-office-download.js';
 import {toolReviewReasons} from './latex-ai-tool-review.js';
 import {aiEndpoint,aiMessages,parseAiProject,requestAiProject,requestAiChatStream,aiRepairable,aiRepairPrompt,aiPublicationRequest,aiTaskPrompt,resolveAiMode,attachmentVisionPolicy,AI_INPUT_LIMIT,AI_MAX_IMAGES,AI_IMAGE_LIMIT} from './latex-ai-project.js';
@@ -2652,6 +2653,29 @@ $('aiProvider').addEventListener('change',()=>{$('aiModelBrief').textContent='�
 mountModelProfile({save:$('aiProfileSave'),load:$('aiProfileLoad'),clear:$('aiProfileClear'),status:$('aiProfileStatus'),canChange:()=>!aiAbort&&!active&&!ioBusy&&!aiBookStorageBusy,read:()=>({protocol:$('aiProtocol').value,endpoint:$('aiEndpoint').value.trim(),model:$('aiModel').value.trim()}),apply:p=>{$('aiProvider').value='custom';$('aiProtocol').value=p.protocol;$('aiEndpoint').value=p.endpoint;$('aiModel').value=p.model;$('aiKey').value='';$('aiVisionCapability').value='unknown';$('aiModel').dispatchEvent(new Event('input',{bubbles:true}));}});
 $('aiKeyVisibility').onclick=()=>{const key=$('aiKey'),show=key.type==='password';key.type=show?'text':'password';$('aiKeyVisibility').textContent=show?'隐藏密钥':'显示密钥';$('aiKeyVisibility').setAttribute('aria-pressed',String(show))};
 refreshTaskOptions();
+$('aiPlatformPlan').onclick=async()=>{
+ if(aiAbort||active||ioBusy||aiBookStorageBusy){$('aiPlatformPlanStatus').textContent='请先结束当前任务。';return}
+ const file=$('aiPlatformManifest').files?.[0],goal=$('aiPlatformGoal').value.trim();
+ const config={endpoint:$('aiEndpoint').value,key:$('aiKey').value,model:$('aiModel').value,protocol:$('aiProtocol').value};
+ const abort=new AbortController();aiAbort=abort;$('aiGenerate').disabled=true;$('aiPlatformPlan').disabled=true;$('aiCancel').disabled=false;
+ const timer=setTimeout(()=>abort.abort(),120000);
+ const current=()=>!abort.signal.aborted&&$('aiEndpoint').value===config.endpoint&&$('aiKey').value===config.key&&$('aiModel').value===config.model&&$('aiProtocol').value===config.protocol&&$('aiPlatformManifest').files?.[0]===file&&$('aiPlatformGoal').value.trim()===goal;
+ try{
+  if(!file||file.size>MAX_MANIFEST)throw Error('请选择不超过256 KiB的项目清单');
+  const project=parseProject(new TextDecoder('utf-8',{fatal:true}).decode(await file.arrayBuffer()));
+  const messages=projectPlanningMessages(project,goal),target=aiEndpoint(config.endpoint,config.protocol,config.model);
+  if(!config.key.trim()||!config.model.trim())throw Error('请先填写模型和 API Key');
+  if(!current())throw Error('配置已变化');
+  if(!confirm('向 '+new URL(target).origin+' 发送规划目标及 '+project.tasks.length+' 项任务的标题、模块、编号、依赖和回执存在状态？可能产生 API 费用。不发送原件、文件摘要、结果正文、聊天记录或其他附件。请先确认任务标题不含敏感信息。'))return;
+  $('aiPlatformPlanStatus').textContent='正在请求模型编排现有任务…';
+  const raw=await requestAiProject({...config,messages,signal:abort.signal});
+  if(!current())throw Error('配置或规划目标已变化');
+  const proposal=parseProjectPlanningReply(project,raw);
+  $('aiPlatformPlanStatus').textContent='已核验 '+proposal.taskIds.length+' 项候选任务：'+proposal.taskIds.map(id=>project.tasks.find(t=>t.id===id).title).join(' → ')+'；尚未执行。请将导出的计划导入同版本项目中心。';
+  download(JSON.stringify(proposal,null,2),'rhmath-project-batch-plan.json','application/json');
+ }catch(e){$('aiPlatformPlanStatus').textContent=abort.signal.aborted?'规划已取消或超时。':'规划未完成：'+(e?.message||String(e))}
+ finally{clearTimeout(timer);aiAbort=null;$('aiGenerate').disabled=false;$('aiPlatformPlan').disabled=false;$('aiCancel').disabled=true}
+};
 $('aiGenerate').onclick=async()=>{
  if(aiAbort||active||ioBusy||aiBookStorageBusy||composingSource||composingChild){aiNotice('请先完成当前编译、导入、存储或编辑。');return}
  if(pendingZip){aiNotice('请先确认或取消上一候选工程。');return}

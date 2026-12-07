@@ -232,6 +232,33 @@ try:
         expect(downstream).to_contain_text('上游成果已变化或缺失')
         expect(downstream.get_by_role('button',name='直接执行并导出')).to_have_count(0)
         print("真实数学采样→科研统计成果交接、原始记录核验及失效阻断通过")
+        # Candidate plan import only selects tasks; version and project binding are mandatory.
+        with other.expect_download(timeout=15000) as info:
+            other.locator('#export').click()
+        current_manifest=json.loads(Path(info.value.path()).read_text())
+        sample_id=next(t['id'] for t in current_manifest['tasks'] if t['title']=='采样交接测试')
+        proposal={'schema':'rhmath-project-batch-plan/1','projectId':current_manifest['id'],'revision':current_manifest['revision'],'taskIds':[sample_id]}
+        other.locator('#batch-proposal').set_input_files({'name':'stale.json','mimeType':'application/json','buffer':json.dumps({**proposal,'revision':proposal['revision']+1}).encode()})
+        other.locator('#batch-import-plan').click()
+        expect(other.locator('#status')).to_contain_text('不属于当前项目版本')
+        other.locator('#batch-proposal').set_input_files({'name':'candidate.json','mimeType':'application/json','buffer':json.dumps(proposal).encode()})
+        other.locator('#batch-import-plan').click()
+        expect(other.locator('#status')).to_contain_text('尚未执行')
+        expect(other.locator('#batch-tasks')).to_have_values([sample_id])
+        # One authorization executes actual upstream, derived input and downstream.
+        sample_row.get_by_label('执行输入 JSON',exact=True).set_input_files(sample)
+        sample_row.get_by_text('一键执行并交接科研统计',exact=True).click()
+        with other.expect_download(timeout=75000) as info:
+            sample_row.get_by_role('button',name='执行两段流水线并导出').click()
+        pipeline=json.loads(Path(info.value.path()).read_text())
+        assert pipeline['schema']=='rhmath-project-pipeline-result/1' and pipeline['failure'] is None
+        assert len(pipeline['records'])==2
+        assert hashlib.sha256(pipeline['derived']['inputJson'].encode()).hexdigest()==pipeline['derived']['file']['sha256']
+        assert abs(json.loads(pipeline['records'][1]['recordJson'])['result']['columns'][1]['mean']-5/3)<1e-12
+        expect(other.locator('#status')).to_contain_text('流水线已提交 2/2 项')
+        auto_row=other.locator('#tasks .entry').filter(has=other.get_by_text('采样交接测试 · 自动统计',exact=True))
+        expect(auto_row).to_contain_text('本机执行已返回')
+        print("真实浏览器一键两段流水线及派生输入摘要通过")
         browser.close()
         print("真实 IndexedDB 保存、文件摘要、任务导航、跨标签页陈旧版本拒绝与导入导出通过")
 finally:

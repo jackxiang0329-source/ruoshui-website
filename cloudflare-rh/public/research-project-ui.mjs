@@ -1,4 +1,4 @@
-import {MODULES,MAX_MANIFEST,newProject,importAsNew,fileReference,taskRoute,verifyMeasurementRecord,verifyComputeRecord,executionReadiness,executeProjectTask,planProjectBatch,executeProjectBatch,HANDOFF_ADAPTERS,prepareProjectHandoff} from './research-project-core.mjs';
+import {MODULES,MAX_MANIFEST,newProject,importAsNew,fileReference,taskRoute,verifyMeasurementRecord,verifyComputeRecord,executionReadiness,executeProjectTask,planProjectBatch,executeProjectBatch,HANDOFF_ADAPTERS,prepareProjectHandoff,executeProjectHandoffPipeline,validateProjectBatchProposal} from './research-project-core.mjs';
 import {openProjects,listProjects,createProject,commitProject,deleteProject} from './research-project-store.mjs';
 const $=id=>document.getElementById(id),make=(tag,text)=>{const x=document.createElement(tag);if(text!==undefined)x.textContent=text;return x};
 const uid=()=>crypto.randomUUID().replaceAll('-','');
@@ -20,7 +20,7 @@ function render(){
  choices($('inputs'),current.files.map(f=>[f.name+' · '+f.sha256.slice(0,12),f.sha256]));
  choices($('depends'),current.tasks.map(t=>[t.title,t.id]));
  choices($('batch-tasks'),current.tasks.filter(t=>['math','research','measurement'].includes(t.module)&&t.inputs.length===1).map(t=>[MODULES[t.module].label+' · '+t.title,t.id]));
- $('batch-preview').textContent='请选择任务与登记原件。';$('batch-files').value='';
+ $('batch-preview').textContent='请选择任务与登记原件。';$('batch-files').value='';$('batch-proposal').value='';
  $('files').replaceChildren();
  for(const f of current.files){const row=make('div');row.className='entry';row.append(make('strong',f.name),make('p',f.bytes+' 字节'),make('code',f.sha256),make('p'),button('移除引用',()=>mutate({type:'remove-file',sha256:f.sha256})));$('files').append(row)}
  $('tasks').replaceChildren();
@@ -57,6 +57,23 @@ function render(){
       status('本机执行已返回，已保存摘要并请求导出结果；上游更新会清除下游旧回执。请保存结果文件。');
      }finally{replayAbort=null;lock(busy)}
     }));
+    if(['math','research'].includes(t.module)){
+     const detail=make('details'),summary=make('summary','一键执行并交接科研统计');detail.append(summary,make('p','使用上方已登记执行输入；仅支持采样或数据清洗。自动生成并执行下游统计任务，失败即停。'));
+     const cols=make('input');cols.type='text';cols.maxLength=1000;cols.setAttribute('aria-label','流水线数值列');
+     if(t.module==='research'){const label=make('label','统计列（逗号分隔）');label.append(cols);detail.append(label)}
+     detail.append(button('执行两段流水线并导出',async()=>{
+      if(!source.files[0])throw Error('请先选择上方已登记执行输入 JSON');
+      const snapshot=current,config={adapter:t.module==='math'?'math-samples-describe':'research-clean-describe',columns:t.module==='math'?[]:cols.value.split(',').map(v=>v.trim()).filter(Boolean),taskId:uid(),title:t.title.slice(0,95)+' · 自动统计'};
+      if(!confirm('执行上游 → '+HANDOFF_ADAPTERS[config.adapter].label+'？会新增下游任务并导出实际结果；不调用模型，不上传资料。'))return;
+      const controller=new AbortController();replayAbort=controller;lock(true);status('流水线原件预检…');
+      try{
+       const result=await executeProjectHandoffPipeline(snapshot,t.id,source.files[0],config,{signal:controller.signal,commit:(id,revision,command)=>commitProject(db,id,revision,command),onProgress:p=>status('流水线 '+p.stage+'：'+p.title)});
+       await refresh(snapshot.id);
+       if(result.records.length||result.derived){const url=URL.createObjectURL(new Blob([JSON.stringify(result)],{type:'application/json'})),a=make('a');a.href=url;a.download='rhmath-pipeline-result.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),3000)}
+       status('流水线已提交 '+result.records.length+'/2 项。'+(result.failure?'停止于 '+result.failure.stage+'：'+result.failure.reason:'两段均已返回。')+(result.records.length?' 已请求导出结果包。':''));
+      }finally{replayAbort=null;lock(busy)}
+     }));row.append(detail);
+    }
    }
   }
   if(t.receipt?.kind.endsWith('-executed/1')&&['math','research'].includes(t.module)){
@@ -85,6 +102,13 @@ async function mutate(command){if(!current)throw Error('请先建立项目');con
 for(const [id,m] of Object.entries(MODULES))$('module').append(option(m.label,id));
 $('projects').addEventListener('change',()=>{current=rows.find(p=>p.id===$('projects').value)||null;render()});
 $('cancel-replay').onclick=()=>{replayAbort?.abort();$('cancel-replay').disabled=true;status('已请求取消计算。')};
+$('batch-import-plan').onclick=()=>run(async()=>{
+ const f=$('batch-proposal').files?.[0];if(!f||f.size>16000)throw Error('请选择不超过16 KB的候选计划 JSON');
+ const plan=validateProjectBatchProposal(current,JSON.parse(await f.text()));
+ const chosen=new Set(plan.map(t=>t.id));for(const o of $('batch-tasks').options)o.selected=chosen.has(o.value);
+ $('batch-preview').textContent=plan.map((t,i)=>(i+1)+'. '+t.title+' — '+current.files.find(f=>f.sha256===t.input).name).join('\n');
+ status('已载入同版本候选计划；尚未执行，请核对计划并选择原件。');
+});
 $('batch-check').onclick=()=>run(async()=>{
  const plan=planProjectBatch(current,selected($('batch-tasks')));
  $('batch-preview').textContent=plan.map((t,i)=>(i+1)+'. '+t.title+' — '+current.files.find(f=>f.sha256===t.input).name).join('\n');

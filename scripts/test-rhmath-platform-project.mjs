@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {MODULES,newProject,validateProject,parseProject,importAsNew,changeProject,fileReference,taskRoute,MAX_FILE_BYTES,verifyMeasurementRecord,verifyComputeRecord,runProjectWorker,executionReadiness,executeProjectTask,planProjectBatch,executeProjectBatch,prepareProjectHandoff} from '../cloudflare-rh/public/research-project-core.mjs';
+import {MODULES,newProject,validateProject,parseProject,importAsNew,changeProject,fileReference,taskRoute,MAX_FILE_BYTES,verifyMeasurementRecord,verifyComputeRecord,runProjectWorker,executionReadiness,executeProjectTask,planProjectBatch,executeProjectBatch,prepareProjectHandoff,executeProjectHandoffPipeline,projectPlanningMessages,parseProjectPlanningReply,validateProjectBatchProposal} from '../cloudflare-rh/public/research-project-core.mjs';
 const id=n=>n.toString(16).padStart(32,'0'),hash=n=>n.toString(16).padStart(64,'0');
 const p=newProject(id(1),'综合科研');assert.equal(p.revision,0);
 const f={sha256:hash(1),name:'实验.csv',bytes:8};
@@ -197,3 +197,39 @@ for(const [index,module,input] of [[61,'math',sampleTask],[62,'research',cleanTa
  assert.equal(executionReadiness(copied,id(index+2)).ready,false);
 }
 console.log('数学采样与科研清洗真实数据交接、实际统计执行、摘要防篡改、原子登记与上游失效通过');
+
+for(const [i,module,input] of [[80,'math',sampleTask],[81,'research',cleanTask]]){
+ const src=asFile(input),ref=await fileReference(src),sourceId=id(i),targetId=id(i+2);
+ let initial=newProject(id(i+10),'自动流水线');
+ initial=apply(initial,{type:'add-file',file:ref});initial=apply(initial,{type:'add-task',task:{id:sourceId,module,title:'原始任务',inputs:[ref.sha256],dependsOn:[]}});
+ const config={adapter:module==='math'?'math-samples-describe':'research-clean-describe',columns:module==='math'?[]:['y'],taskId:targetId,title:'自动统计'};
+ let state=initial,count=0;
+ const persist=async(pid,rev,command)=>{assert.equal(pid,state.id);state=changeProject(state,rev,command);count++;return state};
+ await assert.rejects(executeProjectHandoffPipeline(initial,sourceId,asFile(mathInput),config,{commit:persist,factory}),/流水线仅支持|摘要不一致/);
+ assert.equal(count,0);
+ const output=await executeProjectHandoffPipeline(initial,sourceId,src,config,{commit:persist,factory});
+ assert.equal(output.failure,null);assert.equal(count,3);assert.equal(output.records.length,2);
+ assert.equal(output.derived.file.sha256,sha(output.derived.inputJson));
+ for(const row of output.records)assert.equal(row.receipt.recordSha256,sha(row.recordJson));
+ assert.ok(Math.abs(JSON.parse(output.records[1].recordJson).result.columns.at(-1).mean-(module==='math'?5/3:4))<1e-12);
+ assert.equal(state.tasks.find(t=>t.id===targetId).receipt.dependencies[0].id,sourceId);
+ state=initial;count=0;
+ const failed=await executeProjectHandoffPipeline(initial,sourceId,src,config,{factory,commit:async(...args)=>{if(count===2)throw Error('版本冲突');return persist(...args)}});
+ assert.equal(failed.records.length,1);assert.equal(failed.failure.stage,'downstream');assert.equal(failed.derived.taskId,targetId);assert.equal(state.tasks.find(t=>t.id===targetId).receipt,undefined);
+ state=initial;count=0;const abort=new AbortController();
+ const cancelled=await executeProjectHandoffPipeline(initial,sourceId,src,config,{factory,signal:abort.signal,commit:async(...args)=>{const saved=await persist(...args);abort.abort();return saved}});
+ assert.equal(cancelled.records.length,1);assert.equal(cancelled.failure.stage,'handoff');assert.equal(cancelled.derived,null);
+}
+console.log('双路径一键流水线、真实结果、源数据摘要、派生输入、失败前缀和取消通过');
+
+const messages=projectPlanningMessages(clean,'先完成数学和科研任务');
+assert.equal(messages.length,2);assert.ok(!messages[1].content.includes(mathRef.sha256)&&!messages[1].content.includes(mathRef.name));
+const proposal=parseProjectPlanningReply(clean,JSON.stringify({taskIds:[allIds[1],allIds[0]]}));
+assert.deepEqual(proposal.taskIds,allIds.slice(0,2));
+assert.deepEqual(validateProjectBatchProposal(clean,proposal).map(t=>t.id),allIds.slice(0,2));
+assert.throws(()=>parseProjectPlanningReply(clean,JSON.stringify({taskIds:[allIds[1]]})),/前序/);
+assert.throws(()=>parseProjectPlanningReply(clean,JSON.stringify({taskIds:[allIds[0]],code:'run'})),/格式/);
+assert.throws(()=>parseProjectPlanningReply(clean,JSON.stringify({taskIds:[]})),/没有提出/);
+assert.throws(()=>validateProjectBatchProposal(apply(clean,{type:'rename',title:'变更'}),proposal),/当前项目版本/);
+assert.throws(()=>validateProjectBatchProposal(clean,{...proposal,projectId:id(99)}),/当前项目版本/);
+console.log('AI任务编排元数据最小化、模型输出白名单、依赖检查与版本绑定通过');
