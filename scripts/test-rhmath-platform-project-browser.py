@@ -404,6 +404,30 @@ try:
             report_context.close()
         expect(other.locator('#revision')).to_have_text(before_revision)
         print('PASS: actual verified research report HTML, unchanged results, offline browser PDF and extracted text',flush=True)
+        other.locator('#result-bundle').set_input_files(str(archive_path))
+        other.locator('#publication-tasks').select_option([archive_ids[2],archive_ids[0]])
+        with other.expect_download(timeout=15000) as tex_info:
+            other.locator('#publication-tex').click()
+        assert tex_info.value.suggested_filename.endswith('.tex')
+        tex_raw=Path(tex_info.value.path()).read_text(encoding='utf-8')
+        assert '\\documentclass[UTF8,fontset=fandol,a4paper,11pt]{ctexart}' in tex_raw
+        assert tex_raw.count('\\end{document}')==1
+        # Decode generated safe character tokens and optional break points to
+        # compare each complete literal JSON result, without executing TeX.
+        import re
+        bodies=re.findall(r'\\parskip=0pt\n(.*?)\n}',tex_raw,re.S)
+        decoded=[]
+        for body in bodies:
+            lines=[]
+            for line in body.splitlines():
+                assert line.startswith('\\noindent ') and line.endswith('\\par')
+                content=line[len('\\noindent '):-len('\\par')].replace('\\allowbreak{}','')
+                lines.append(re.sub(r'\\char([0-9]+)\\relax\{\}',lambda m:chr(int(m[1])),content))
+            decoded.append(json.loads('\n'.join(lines)))
+        assert decoded==[r['result'] for r in reference['records']]
+        expect(other.locator('#revision')).to_have_text(before_revision)
+        expect(other.locator('#status')).to_contain_text('未编译、未重新计算、未上传或调用模型')
+        print('PASS: actual editable research TeX download, reversible complete JSON and unchanged project',flush=True)
         output=os.environ.get('RHMATH_PUBLICATION_REFERENCE_OUTPUT')
         if output:
             target=Path(output)
