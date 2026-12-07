@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {MODULES,newProject,validateProject,parseProject,importAsNew,changeProject,fileReference,taskRoute,MAX_FILE_BYTES,verifyMeasurementRecord,verifyComputeRecord,runProjectWorker,executionReadiness,executeProjectTask,planProjectBatch,executeProjectBatch,prepareProjectHandoff,executeProjectHandoffPipeline,projectPlanningMessages,parseProjectPlanningReply,validateProjectBatchProposal} from '../cloudflare-rh/public/research-project-core.mjs';
+import {MODULES,newProject,validateProject,parseProject,importAsNew,changeProject,fileReference,taskRoute,MAX_FILE_BYTES,verifyMeasurementRecord,verifyComputeRecord,runProjectWorker,executionReadiness,executeProjectTask,planProjectBatch,executeProjectBatch,prepareProjectHandoff,executeProjectHandoffPipeline,projectPlanningMessages,parseProjectPlanningReply,validateProjectBatchProposal,prepareProjectBatchResume} from '../cloudflare-rh/public/research-project-core.mjs';
 const id=n=>n.toString(16).padStart(32,'0'),hash=n=>n.toString(16).padStart(64,'0');
 const p=newProject(id(1),'综合科研');assert.equal(p.revision,0);
 const f={sha256:hash(1),name:'实验.csv',bytes:8};
@@ -183,6 +183,27 @@ const cancelBatch=new AbortController();
 const partial=await executeProjectBatch(clean,allIds,allFiles,{factory,signal:cancelBatch.signal,commit:async(...args)=>{const result=await saveBatch(...args);cancelBatch.abort();return result}});
 assert.equal(partial.records.length,1);assert.match(partial.failure.reason,/取消/);
 assert.equal(commits,1);
+// 从真实取消前缀恢复；不能替换原始记录、回执、项目版本、停止点或任务次序。
+const resume=await prepareProjectBatchResume(batchState,asFile(partial));
+assert.deepEqual(resume.taskIds,allIds.slice(1));
+assert.deepEqual(validateProjectBatchProposal(batchState,resume).map(t=>t.id),allIds.slice(1));
+for(const altered of [
+ {...partial,revision:partial.revision+1},
+ {...partial,projectId:id(99)},
+ {...partial,planned:[...partial.planned].reverse()},
+ {...partial,failure:{...partial.failure,id:allIds[2]}},
+ {...partial,records:[{...partial.records[0],recordJson:partial.records[0].recordJson+' '}]},
+ {...partial,records:[{...partial.records[0],receipt:{...partial.records[0].receipt,resultSha256:hash(99)}}]},
+ {...partial,records:[]},
+ {...partial,failure:null}
+])await assert.rejects(prepareProjectBatchResume(batchState,asFile(altered)));
+await assert.rejects(prepareProjectBatchResume(apply(batchState,{type:'rename',title:'版本变化'}),asFile(partial)),/当前项目版本/);
+const oldRecord=batchState.tasks[0].receipt.recordSha256;
+const resumed=await executeProjectBatch(batchState,resume.taskIds,allFiles.slice(1),{factory,commit:saveBatch});
+assert.equal(resumed.failure,null);assert.equal(resumed.records.length,2);assert.equal(commits,3);
+assert.equal(batchState.tasks[0].receipt.recordSha256,oldRecord);
+assert.equal(batchState.tasks.filter(t=>t.receipt).length,3);
+await assert.rejects(prepareProjectBatchResume(batchState,asFile(partial)),/当前项目版本/);
 console.log('批量拓扑顺序、全量原件预检、逐项CAS、失败保留前缀、取消及精确结果摘要通过');
 
 const sampleTask={op:'sample',expression:'x^2',lower:'0',upper:'2',samples:3};
