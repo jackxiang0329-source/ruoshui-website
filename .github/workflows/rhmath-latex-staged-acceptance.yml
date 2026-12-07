@@ -1,6 +1,7 @@
 name: RHMath staged LaTeX acceptance
 
-# Manual acceptance stages; smoke also runs on relevant LaTeX source and build changes.
+# Manual stages; PR runs smoke and an independent remote Chinese book job.
+# Keep an active remote job alive across rapid integration commits.
 # No deployment, registry publishing, or production credentials.
 on:
   workflow_dispatch:
@@ -11,7 +12,7 @@ on:
         options: [assets, editor, smoke, book, remote-book, full]
         default: smoke
   push:
-    branches: [main, rhmath/full-platform-integration-20261207]
+    branches: [main]
     paths:
       - ".github/workflows/rhmath-latex-staged-acceptance.yml"
       - "cloudflare-rh/latex-workbench/Dockerfile"
@@ -39,12 +40,16 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: rhmath-latex-staged-${{ github.ref }}-${{ github.event.inputs.mode || (github.event_name == 'push' && github.ref == 'refs/heads/rhmath/full-platform-integration-20261207' && 'remote-book') || 'smoke' }}
-  cancel-in-progress: true
-
 jobs:
   acceptance:
+    name: acceptance / ${{ matrix.mode }}
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: ${{ fromJSON(github.event_name == 'pull_request' && '["smoke","remote-book"]' || format('["{0}"]', github.event.inputs.mode || 'smoke')) }}
+    concurrency:
+      group: rhmath-latex-staged-${{ github.ref }}-${{ matrix.mode }}
+      cancel-in-progress: ${{ matrix.mode != 'remote-book' }}
     # 固定 Playwright 1.56/1.57 支持的系统，避免 ubuntu-latest 漂移至 26.04。
     runs-on: ubuntu-24.04
     timeout-minutes: 120
@@ -52,7 +57,7 @@ jobs:
       run:
         working-directory: cloudflare-rh/latex-workbench
     env:
-      MODE: ${{ github.event.inputs.mode || (github.event_name == 'push' && github.ref == 'refs/heads/rhmath/full-platform-integration-20261207' && 'remote-book') || 'smoke' }}
+      MODE: ${{ matrix.mode }}
       RHMATH_LONG_COMPILE: "0"
       LATEX_TEST_ORIGIN: http://127.0.0.1:4173
     steps:
@@ -88,6 +93,11 @@ jobs:
         if: ${{ env.MODE == 'smoke' }}
         run: |
           "$RUNNER_TEMP/rhmath-latex-venv/bin/python" -u test-browser.py --mode editor
+      - name: Report acceptance mode and available disk
+        run: |
+          printf 'Acceptance mode: %s\n' "$MODE"
+          df -h "$RUNNER_TEMP"
+          docker system df
       - name: Prepare isolated real TeX Live 2026 resource tree
         if: ${{ env.MODE == 'remote-book' }}
         run: |
@@ -98,6 +108,7 @@ jobs:
           printf 'RHMATH_TEXMF_ROOT=%s\nRHMATH_TEXLIVE_RELEASE_FILE=%s\n' "$RHMATH_TEXMF_ROOT" "$RHMATH_TEXLIVE_RELEASE_FILE" >> "$GITHUB_ENV"
           docker compose --profile texlive up -d texlive
           curl --fail --silent --show-error --retry 30 --retry-all-errors --retry-delay 5 --max-time 10 "$LATEX_TEST_ORIGIN/rhmath-texlive/0/rhmath-health.json"
+          df -h "$RUNNER_TEMP"
       - name: Run requested acceptance stage
         if: ${{ env.MODE != 'assets' }}
         run: |
