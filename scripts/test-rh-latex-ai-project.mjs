@@ -583,6 +583,11 @@ assert.equal(createDeliveryManifest({...deliveryInput,compileEvidence:warnedComp
 assert.equal(createDeliveryManifest({...deliveryInput,compileEvidence:warnedCompile}).compile.warningCount,1);
 
 assert.deepEqual(deliveryReviewReasons(cleanDelivery),[]);
+const partialVisionTrace={visionTranscription:{pages:2,partial:1,unreadable:0,needsReview:true}};
+assert.deepEqual(deliveryReviewReasons({...cleanDelivery,trace:partialVisionTrace}),['vision-transcription-review']);
+assert.equal(deliveryNeedsReview({...cleanDelivery,trace:partialVisionTrace}),true);
+assert.deepEqual(createDeliveryManifest({...deliveryInput,...cleanDelivery,visual:null,trace:partialVisionTrace}).review.reasons,['vision-transcription-review']);
+assert.equal(deliveryNeedsReview({...cleanDelivery,trace:{visionTranscription:{pages:2,partial:0,unreadable:0,needsReview:false}}}),false);
 assert.deepEqual(deliveryReviewReasons({...cleanDelivery,trace:{tools:{failed:1,unresolved:2}}}),['tool-failed','tool-unresolved']);
 assert.equal(deliveryNeedsReview({...cleanDelivery,trace:{tools:{failed:1}}}),true);
 assert.equal(deliveryNeedsReview({...cleanDelivery,trace:{tools:{unresolved:1}}}),true);
