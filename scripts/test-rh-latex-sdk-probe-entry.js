@@ -1,5 +1,6 @@
 // Original public SDK class; no RHMath engine gate, session wrapper, source planner,
 // retry handler, compile cache, editor, or format-generation override.
+import {xetexPrimitiveFixtures} from './rhmath-xetex-primitive-fixtures.mjs';
 import {SiglumCompiler} from '@siglum/engine/compiler';
 import {latexRuntimeOrigin,latexRuntimeRelease} from '../src/services/latexRuntime.ts';
 const cases={
@@ -10,23 +11,8 @@ const cases={
 };
 cases['xe-eager-default']={...cases['xe-default'],lazy:false};
 cases['xe-eager-filename']={...cases['xe-filename'],lazy:false};
-// The previous logs stop in size10.clo, before document-level fontspec.
- // Probe the TeX primitives before any document class, using the existing
- // xelatex format. These are diagnostic only, never a product fallback.
-for(const [id,font,marker] of [
- ['xe-primitive-tfm','cmr10','RHMathPrimitiveTFM'],
- ['xe-primitive-otf','"[lmroman10-regular.otf]"','RHMathPrimitiveOTF'],
- ['xe-primitive-family','"Latin Modern Roman"','RHMathPrimitiveFamily']
-]){
- cases[id]={engine:'xelatex',marker,source:[
-  '\\immediate\\write16{RHMATH-PROBE:before-font}',
-  '\\font\\RHProbeFont='+font+' at 10pt\\relax',
-  '\\immediate\\write16{RHMATH-PROBE:after-font}',
-  '\\shipout\\hbox{\\RHProbeFont '+marker+'}',
-  '\\immediate\\write16{RHMATH-PROBE:after-shipout}',
-  '\\csname @@end\\endcsname'
- ].join('\n')};
-}
+// Diagnostic only; never a product fallback.
+Object.assign(cases,xetexPrimitiveFixtures);
 let live=null;
 window.rhmathDirectSdkState=()=>live?{id:live.id,release:latexRuntimeRelease,phase:live.phase,lazyFS:live.lazyFS,logs:[...live.logs],errors:[...live.errors],milestones:[...live.milestones],outcome:live.outcome}:null;
 window.rhmathDirectSdkProbe=async(id)=>{
