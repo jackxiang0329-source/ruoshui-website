@@ -180,6 +180,58 @@ export async function executeProjectTask(project,taskId,inputFile,options={}){
  const receipt=Object.freeze({kind:directKinds[t.module],recordSha256:await sha256(bytes),inputSha256:await sha256(utf8.encode(normalized)),resultSha256:await sha256(utf8.encode(canonical(result))),recordBytes:bytes.byteLength,boundInput,dependencies:Object.freeze(dependencies.map(Object.freeze))});
  checkCancelled();issuedReceipts.set(receipt,{project:p.id,revision:p.revision,task:t.id});return {receipt,raw};
 }
+export const MAX_BATCH_TASKS=8,MAX_BATCH_BYTES=16*1024*1024;
+// 按既有拓扑顺序预检所选任务，不隐式执行未选任务，也不传递前序结果。
+export function planProjectBatch(project,taskIds){
+ const p=validateProject(project);
+ need(Array.isArray(taskIds)&&taskIds.length>=1&&taskIds.length<=MAX_BATCH_TASKS&&new Set(taskIds).size===taskIds.length&&taskIds.every(id),'批量选择须为1–8项不重复任务');
+ const chosen=new Set(taskIds),ordered=p.tasks.filter(t=>chosen.has(t.id));
+ need(ordered.length===chosen.size,'批量任务不存在');
+ const invalidated=new Set(),planned=new Set();
+ for(const t of p.tasks){
+  if(t.dependsOn.some(i=>invalidated.has(i)))invalidated.add(t.id);
+  if(!chosen.has(t.id))continue;
+  need(Object.hasOwn(directKinds,t.module)&&t.inputs.length===1,'批量任务必须为已接入执行器且仅登记一份原始任务 JSON：'+t.title);
+  for(const dep of t.dependsOn){const parent=p.tasks.find(x=>x.id===dep);need(planned.has(dep)||(!invalidated.has(dep)&&isDirect(parent)),'批量缺少有效前序任务：'+parent.title)}
+  planned.add(t.id);invalidated.add(t.id);
+ }
+ return ordered.map(t=>({id:t.id,module:t.module,title:t.title,input:t.inputs[0]}));
+}
+// 先完整核对所有原件，再逐项执行；每项只在现有CAS事务成功后才进入结果包。
+// 发生失败时保留已提交的前缀，不继续执行其余任务，不假称全批成功。
+export async function executeProjectBatch(project,taskIds,files,{commit,signal,factory,timeoutMs,onProgress=()=>{}}={}){
+ let current=validateProject(project);const plan=planProjectBatch(current,taskIds);
+ need(typeof commit==='function'&&Array.isArray(files)&&files.length>=1&&files.length<=MAX_BATCH_TASKS,'缺少批量事务或原始输入文件');
+ const required=new Set(plan.map(t=>t.input)),sources=new Map();
+ let inputBytes=0;
+ for(const file of files){
+  if(signal?.aborted)throw Error('批量执行已取消');
+  need(file&&int(file.size,1,1100000),'批量原件超出单文件预算');
+  inputBytes+=file.size;need(inputBytes<=MAX_BATCH_BYTES,'批量原件超限');
+  const ref=await fileReference(file);
+  need(required.has(ref.sha256)&&!sources.has(ref.sha256),'存在未登记、重复或非本批次原件');
+  const expected=current.files.find(f=>f.sha256===ref.sha256);need(expected&&expected.bytes===ref.bytes,'原件长度不匹配');
+  sources.set(ref.sha256,file);
+ }
+ need(sources.size===required.size,'缺少批量任务所需的登记原件');
+ // 仅在内存中保留结果正文；输出包为用户明确导出的文件。
+ const records=[];let total=0,failure=null;
+ for(const t of plan){
+  if(signal?.aborted){failure={id:t.id,reason:'批量执行已取消'};break}
+  try{
+   onProgress({id:t.id,title:t.title,completed:records.length,total:plan.length});
+   const {receipt,raw}=await executeProjectTask(current,t.id,sources.get(t.input),{signal,factory,timeoutMs});
+   if(signal?.aborted)throw Error('批量执行已取消');
+   const bytes=size(raw);need(total+bytes<=MAX_BATCH_BYTES,'批量结果累计超过16 MiB');
+   const command={type:'attach-execution',id:t.id,receipt};
+   const expected=changeProject(current,current.revision,command);
+   const saved=validateProject(await commit(current.id,current.revision,command));
+   need(canonical(saved)===canonical(expected),'项目提交回执与预期版本不一致');
+   current=saved;records.push({id:t.id,module:t.module,receipt,recordJson:raw});total+=bytes;
+  }catch(e){failure={id:t.id,reason:String(e?.message||e).slice(0,300)};break}
+ }
+ return {schema:'rhmath-project-batch-result/1',projectId:current.id,revision:current.revision,planned:plan.map(t=>t.id),records,failure,scope:'仅已提交项目摘要的本机执行记录；失败即停，不自动传递输入，不证明独立正确性。'};
+}
 function invalidateDescendants(p,taskId){
  const affected=new Set([taskId]);
  for(const t of p.tasks)if(t.dependsOn.some(id=>affected.has(id))){affected.add(t.id);delete t.receipt}

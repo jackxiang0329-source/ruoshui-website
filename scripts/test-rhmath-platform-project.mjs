@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {MODULES,newProject,validateProject,parseProject,importAsNew,changeProject,fileReference,taskRoute,MAX_FILE_BYTES,verifyMeasurementRecord,verifyComputeRecord,runProjectWorker,executionReadiness,executeProjectTask} from '../cloudflare-rh/public/research-project-core.mjs';
+import {MODULES,newProject,validateProject,parseProject,importAsNew,changeProject,fileReference,taskRoute,MAX_FILE_BYTES,verifyMeasurementRecord,verifyComputeRecord,runProjectWorker,executionReadiness,executeProjectTask,planProjectBatch,executeProjectBatch} from '../cloudflare-rh/public/research-project-core.mjs';
 const id=n=>n.toString(16).padStart(32,'0'),hash=n=>n.toString(16).padStart(64,'0');
 const p=newProject(id(1),'综合科研');assert.equal(p.revision,0);
 const f={sha256:hash(1),name:'实验.csv',bytes:8};
@@ -133,3 +133,31 @@ const onlyReplay=await verifyComputeRecord(chain,id(40),asFile(math.value),mathS
 const replaced=apply(chain,{type:'attach-computation',id:id(40),receipt:onlyReplay});
 assert.equal(executionReadiness(replaced,id(41)).ready,false);assert.equal(replaced.tasks.filter(t=>t.receipt).length,1);
 console.log('跨模块真实本机直接执行、登记输入、前序门禁、三层级联失效、陈旧提交与取消均通过');
+
+const clean=importAsNew(JSON.stringify(chain),id(46)),allIds=planned.map(t=>t.id),allFiles=[mathSource,researchSource,measureSource];
+assert.deepEqual(planProjectBatch(clean,[...allIds].reverse()).map(t=>t.id),allIds);
+assert.throws(()=>planProjectBatch(clean,[allIds[1]]),/前序/);
+assert.throws(()=>planProjectBatch(chain,[allIds[0],allIds[2]]),/前序/);
+assert.throws(()=>planProjectBatch(clean,[allIds[0],allIds[0]]),/不重复/);
+assert.throws(()=>planProjectBatch(clean,[id(99)]),/不存在/);
+let batchState=clean,commits=0;
+const saveBatch=async(projectId,revision,cmd)=>{assert.equal(projectId,batchState.id);batchState=changeProject(batchState,revision,cmd);commits++;return batchState};
+await assert.rejects(executeProjectBatch(clean,allIds,allFiles.slice(0,2),{commit:saveBatch,factory}),/缺少/);
+await assert.rejects(executeProjectBatch(clean,allIds,[mathSource,mathSource,measureSource],{commit:saveBatch,factory}),/重复/);
+assert.equal(commits,0);
+const updates=[];
+const batch=await executeProjectBatch(clean,[...allIds].reverse(),allFiles,{commit:saveBatch,factory,onProgress:v=>updates.push(v.id)});
+assert.equal(batch.failure,null);assert.deepEqual(updates,allIds);
+assert.equal(batch.records.length,3);assert.equal(commits,3);
+for(const row of batch.records){assert.equal(sha(row.recordJson),row.receipt.recordSha256);assert.deepEqual(batchState.tasks.find(t=>t.id===row.id).receipt,row.receipt)}
+assert.equal(JSON.parse(batch.records[2].recordJson).result.value,9);
+batchState=clean;commits=0;
+const failed=await executeProjectBatch(clean,allIds,allFiles,{factory,commit:async(pid,rev,cmd)=>{if(commits===1)throw Error('项目版本已变化');return saveBatch(pid,rev,cmd)}});
+assert.equal(failed.records.length,1);assert.equal(failed.failure.id,allIds[1]);assert.match(failed.failure.reason,/版本/);assert.equal(commits,1);
+assert.equal(batchState.tasks.filter(t=>t.receipt).length,1);
+batchState=clean;commits=0;
+const cancelBatch=new AbortController();
+const partial=await executeProjectBatch(clean,allIds,allFiles,{factory,signal:cancelBatch.signal,commit:async(...args)=>{const result=await saveBatch(...args);cancelBatch.abort();return result}});
+assert.equal(partial.records.length,1);assert.match(partial.failure.reason,/取消/);
+assert.equal(commits,1);
+console.log('批量拓扑顺序、全量原件预检、逐项CAS、失败保留前缀、取消及精确结果摘要通过');

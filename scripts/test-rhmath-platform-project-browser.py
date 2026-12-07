@@ -172,6 +172,29 @@ try:
         mathrow.get_by_role('button',name='移除复算摘要').click()
         expect(researchrow).to_contain_text('等待前序任务本机执行')
         print("真实项目直接执行、输入绑定、跨模块顺序门禁及下游回执失效通过")
+        # Execute two actual bundled tasks under one explicit authorization.
+        batch_options=other.locator('#batch-tasks option')
+        batch_ids=[batch_options.filter(has_text=title).get_attribute('value') for title in ['直接执行数学','直接执行科研']]
+        other.locator('#batch-tasks').select_option(batch_ids[::-1])
+        other.locator('#batch-check').click()
+        expect(other.locator('#batch-preview')).to_contain_text('1. 直接执行数学')
+        expect(other.locator('#batch-preview')).to_contain_text('2. 直接执行科研')
+        other.locator('#batch-files').set_input_files([sources['math']])
+        other.locator('#batch-run').click()
+        expect(other.locator('#status')).to_contain_text('缺少批量任务所需')
+        other.locator('#batch-files').set_input_files([sources['research'],sources['math']])
+        with other.expect_download(timeout=75000) as batch_download:
+            other.locator('#batch-run').click()
+        batch=json.loads(Path(batch_download.value.path()).read_text())
+        assert batch['schema']=='rhmath-project-batch-result/1' and batch['failure'] is None
+        assert [r['id'] for r in batch['records']]==batch_ids
+        import hashlib
+        for record in batch['records']:
+            assert hashlib.sha256(record['recordJson'].encode()).hexdigest()==record['receipt']['recordSha256']
+        expect(other.locator('#status')).to_contain_text('批量已提交 2/2 项')
+        expect(mathrow).to_contain_text('本机执行已返回')
+        expect(researchrow).to_contain_text('本机执行已返回')
+        print("真实浏览器批量执行、缺原件阻断、顺序及结果包指纹通过")
         browser.close()
         print("真实 IndexedDB 保存、文件摘要、任务导航、跨标签页陈旧版本拒绝与导入导出通过")
 finally:

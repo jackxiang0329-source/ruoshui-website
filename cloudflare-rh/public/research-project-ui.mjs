@@ -1,4 +1,4 @@
-import {MODULES,MAX_MANIFEST,newProject,importAsNew,fileReference,taskRoute,verifyMeasurementRecord,verifyComputeRecord,executionReadiness,executeProjectTask} from './research-project-core.mjs';
+import {MODULES,MAX_MANIFEST,newProject,importAsNew,fileReference,taskRoute,verifyMeasurementRecord,verifyComputeRecord,executionReadiness,executeProjectTask,planProjectBatch,executeProjectBatch} from './research-project-core.mjs';
 import {openProjects,listProjects,createProject,commitProject,deleteProject} from './research-project-store.mjs';
 const $=id=>document.getElementById(id),make=(tag,text)=>{const x=document.createElement(tag);if(text!==undefined)x.textContent=text;return x};
 const uid=()=>crypto.randomUUID().replaceAll('-','');
@@ -19,6 +19,8 @@ function render(){
  $('rename-title').value=current.title;
  choices($('inputs'),current.files.map(f=>[f.name+' · '+f.sha256.slice(0,12),f.sha256]));
  choices($('depends'),current.tasks.map(t=>[t.title,t.id]));
+ choices($('batch-tasks'),current.tasks.filter(t=>['math','research','measurement'].includes(t.module)&&t.inputs.length===1).map(t=>[MODULES[t.module].label+' · '+t.title,t.id]));
+ $('batch-preview').textContent='请选择任务与登记原件。';$('batch-files').value='';
  $('files').replaceChildren();
  for(const f of current.files){const row=make('div');row.className='entry';row.append(make('strong',f.name),make('p',f.bytes+' 字节'),make('code',f.sha256),make('p'),button('移除引用',()=>mutate({type:'remove-file',sha256:f.sha256})));$('files').append(row)}
  $('tasks').replaceChildren();
@@ -66,6 +68,25 @@ async function mutate(command){if(!current)throw Error('请先建立项目');con
 for(const [id,m] of Object.entries(MODULES))$('module').append(option(m.label,id));
 $('projects').addEventListener('change',()=>{current=rows.find(p=>p.id===$('projects').value)||null;render()});
 $('cancel-replay').onclick=()=>{replayAbort?.abort();$('cancel-replay').disabled=true;status('已请求取消计算。')};
+$('batch-check').onclick=()=>run(async()=>{
+ const plan=planProjectBatch(current,selected($('batch-tasks')));
+ $('batch-preview').textContent=plan.map((t,i)=>(i+1)+'. '+t.title+' — '+current.files.find(f=>f.sha256===t.input).name).join('\n');
+ status('批量顺序预检通过；仍须选择并验证原始文件。');
+});
+$('batch-run').onclick=()=>run(async()=>{
+ const snapshot=current,ids=selected($('batch-tasks')),files=Array.from($('batch-files').files||[]);
+ const plan=planProjectBatch(snapshot,ids);
+ if(!confirm('依次执行 '+plan.length+' 项本机任务？\n'+plan.map(t=>t.title).join('\n')+'\n失败即停；已提交结果保留，上游重跑会使下游旧回执失效。'))return;
+ const controller=new AbortController();replayAbort=controller;lock(true);status('正在预检全部原件…');
+ try{
+  const result=await executeProjectBatch(snapshot,ids,files,{signal:controller.signal,commit:(id,revision,command)=>commitProject(db,id,revision,command),onProgress:p=>status('执行 '+(p.completed+1)+'/'+p.total+'：'+p.title)});
+  await refresh(snapshot.id);
+  if(result.records.length){
+   const raw=JSON.stringify(result),url=URL.createObjectURL(new Blob([raw],{type:'application/json'})),a=make('a');a.href=url;a.download='rhmath-batch-result.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),3000);
+  }
+  status('批量已提交 '+result.records.length+'/'+result.planned.length+' 项。'+(result.failure?'停止：'+result.failure.reason:'所选任务均已返回。')+(result.records.length?' 已请求导出结果包，请保存。':''));
+ }finally{replayAbort=null;lock(busy)}
+});
 $('refresh').onclick=()=>run(async()=>{await refresh();status('已重新读取本机项目。')});
 $('create').onclick=()=>run(async()=>{const p=await createProject(db,newProject(uid(),$('new-title').value));$('new-title').value='';await refresh(p.id);status('已创建本机项目。')});
 $('rename').onclick=()=>run(()=>mutate({type:'rename',title:$('rename-title').value.trim()}));
