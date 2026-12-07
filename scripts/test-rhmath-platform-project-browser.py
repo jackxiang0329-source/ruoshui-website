@@ -7,6 +7,8 @@ from threading import Thread
 from playwright.sync_api import sync_playwright, expect
 
 class Handler(SimpleHTTPRequestHandler):
+    extensions_map = {**SimpleHTTPRequestHandler.extensions_map, ".js": "text/javascript", ".mjs": "text/javascript"}
+
     def end_headers(self):
         self.send_header("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src 'none'; worker-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'")
         super().end_headers()
@@ -65,7 +67,7 @@ try:
         with measurement.expect_download() as evidence:
             measurement.locator('#export').click()
         record_path=evidence.value.path()
-        record=json.loads(Path(record_path).read_text())
+        record=json.loads(Path(record_path).read_bytes())
         assert record['result']['value']==9
         measurement.close()
         other.locator('#module').select_option('measurement')
@@ -158,7 +160,7 @@ try:
             row.get_by_label('执行输入 JSON',exact=True).set_input_files(sources[module])
             with other.expect_download(timeout=45000) as result_file:
                 row.get_by_role('button',name='直接执行并导出').click()
-            result=json.loads(Path(result_file.value.path()).read_text())
+            result=json.loads(Path(result_file.value.path()).read_bytes())
             if module=='math':
                 assert result['input']['op']=='expand'
             else:
@@ -185,7 +187,7 @@ try:
         other.locator('#batch-files').set_input_files([sources['research'],sources['math']])
         with other.expect_download(timeout=75000) as batch_download:
             other.locator('#batch-run').click()
-        batch=json.loads(Path(batch_download.value.path()).read_text())
+        batch=json.loads(Path(batch_download.value.path()).read_bytes())
         assert batch['schema']=='rhmath-project-batch-result/1' and batch['failure'] is None
         assert [r['id'] for r in batch['records']]==batch_ids
         import hashlib
@@ -219,14 +221,14 @@ try:
         with other.expect_download(timeout=15000) as info:
             sample_row.get_by_role('button',name='生成交接任务并导出输入').click()
         derived_path=info.value.path()
-        derived=json.loads(Path(derived_path).read_text())
+        derived=json.loads(Path(derived_path).read_bytes())
         assert derived['csv']=='x,y\n0,0\n1,1\n2,4'
         downstream=other.locator('#tasks .entry').filter(has=other.get_by_text('采样交接测试 · 描述统计',exact=True))
         expect(downstream).to_contain_text('成果交接：')
         downstream.get_by_label('执行输入 JSON',exact=True).set_input_files(str(derived_path))
         with other.expect_download(timeout=45000) as info:
             downstream.get_by_role('button',name='直接执行并导出').click()
-        stats=json.loads(Path(info.value.path()).read_text())['result']
+        stats=json.loads(Path(info.value.path()).read_bytes())['result']
         assert stats['kind']=='descriptive-statistics' and abs(stats['columns'][1]['mean']-5/3)<1e-12
         sample_row.get_by_role('button',name='移除复算摘要').click()
         expect(downstream).to_contain_text('上游成果已变化或缺失')
@@ -235,7 +237,7 @@ try:
         # Candidate plan import only selects tasks; version and project binding are mandatory.
         with other.expect_download(timeout=15000) as info:
             other.locator('#export').click()
-        current_manifest=json.loads(Path(info.value.path()).read_text())
+        current_manifest=json.loads(Path(info.value.path()).read_bytes())
         sample_id=next(t['id'] for t in current_manifest['tasks'] if t['title']=='采样交接测试')
         proposal={'schema':'rhmath-project-batch-plan/1','projectId':current_manifest['id'],'revision':current_manifest['revision'],'taskIds':[sample_id]}
         other.locator('#batch-proposal').set_input_files({'name':'stale.json','mimeType':'application/json','buffer':json.dumps({**proposal,'revision':proposal['revision']+1}).encode()})
@@ -251,7 +253,7 @@ try:
         sample_row.get_by_label('流水线下游分析',exact=True).select_option('math-samples-integrate')
         with other.expect_download(timeout=75000) as info:
             sample_row.get_by_role('button',name='执行两段流水线并导出').click()
-        pipeline=json.loads(Path(info.value.path()).read_text())
+        pipeline=json.loads(Path(info.value.path()).read_bytes())
         assert pipeline['schema']=='rhmath-project-pipeline-result/1' and pipeline['failure'] is None
         assert len(pipeline['records'])==2
         assert hashlib.sha256(pipeline['derived']['inputJson'].encode()).hexdigest()==pipeline['derived']['file']['sha256']

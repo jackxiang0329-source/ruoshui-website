@@ -70,7 +70,8 @@ def compile_pdf(page,engine,collection="basic",tokens=(),allow_review=False):
     if not re.fullmatch(pattern,actual):
         log=page.locator("#log").inner_text()
         passes=page.locator("#passInfo").inner_text()
-        raise AssertionError(f"{engine}/{collection}: {actual}\n[pass list]\n{passes[:8000]}\n[log head]\n{log[:12000]}\n[log tail]\n{log[-8000:]}")
+        warnings=page.locator("#warningList").inner_text()
+        raise AssertionError(f"{engine}/{collection}: {actual}\n[warnings]\n{warnings[:6000]}\n[pass list]\n{passes[:8000]}\n[log head]\n{log[:12000]}\n[log tail]\n{log[-8000:]}")
     with page.expect_download() as d:
         page.click("#download")
     pdf=Path(d.value.path()).read_bytes()

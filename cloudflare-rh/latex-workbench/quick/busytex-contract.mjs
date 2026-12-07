@@ -204,13 +204,38 @@ function resourceAdvice(name){
  if(/\.(?:png|jpe?g|pdf|eps|svg)$/i.test(name))return '请核对图片附件及相对于编译根目录的路径。';
  return '请核对工程附件和编译根目录，必要时检查宏包集。';
 }
+const texPass=entry=>/^(?:pdf|xe|lua(?:hb)?)latex(?:\s|$)/i.test(entry?.cmd||'');
+const transientTexWarnings=new Set(['references','citations','rerun']);
+// BusyTeX 1.4.1 returns a transcript that joins every pass, including prior stdout/stderr.
+// Match that format exactly before treating earlier TeX rerun notices as superseded.
+function completePassTranscript(result,entries,finalTex){
+ const {log}=result||{};
+ if(result?.success!==true||typeof finalTex?.log!=='string'||!finalTex.log.trim()||result.logs.length!==entries.length||
+    typeof log!=='string'||log.length>4*1024*1024||log.includes(omitted))return false;
+ const sections=[];
+ let length=0;
+ for(const entry of entries){
+  if(entry?.exit_code!==0||!['cmd','texmflog','missfontlog','log','stdout','stderr']
+   .every(key=>typeof entry[key]==='string'&&entry[key].length<=log.length-length))return false;
+  const section=[`$ ${entry.cmd}`,'EXITCODE: 0','','TEXMFLOG:',entry.texmflog,'==','MISSFONTLOG:',entry.missfontlog,'==',
+   'LOG:',entry.log,'==','STDOUT:',entry.stdout,'==','STDERR:',entry.stderr,'======'].join('\n');
+  length+=section.length+(sections.length?2:0);
+  if(length>log.length)return false;
+  sections.push(section);
+ }
+ return length===log.length&&sections.join('\n\n')===log;
+}
 export function resultQualityWarnings(result){
- const warnings=[...resultWarnings(result?.log,result?.error),...passReport(result?.logs).warnings],seen=new Set(warnings.map(w=>w.code));
  const entries=Array.isArray(result?.logs)?result.logs.slice(0,64):[];
- const finalTex=entries.filter(x=>/^(?:pdf|xe|lua(?:hb)?)latex(?:\s|$)/i.test(x?.cmd||'')).at(-1);
- // 只用最终 TeX 轮次补充引用和重跑提示；首轮正常的未解析引用不应单独阻止缓存。
+ const finalTex=entries.filter(texPass).at(-1);
+ const complete=completePassTranscript(result,entries,finalTex);
+ const summaryWarnings=resultWarnings(result?.log,result?.error);
+ const warnings=[...summaryWarnings.filter(w=>!complete||!transientTexWarnings.has(w.code)),...passReport(result?.logs).warnings];
+ const seen=new Set(warnings.map(w=>w.code));
+ // A verified transcript lets the final TeX pass settle earlier TeX rerun notices.
  if(typeof finalTex?.log==='string'&&finalTex.log.trim()){
-  for(const warning of resultWarnings(finalTex.log)){
+  const finalLog=complete?[finalTex.log,finalTex.stdout,finalTex.stderr].join('\n'):finalTex.log;
+  for(const warning of resultWarnings(finalLog)){
    if(!seen.has(warning.code)){seen.add(warning.code);warnings.push(warning)}
   }
  }
@@ -219,10 +244,12 @@ export function resultQualityWarnings(result){
  // hard faults on their own. An empty intermediate log is not evidence of failure.
  const hardCodes=new Set(['tex-error','font','missing-glyph','truncated','bib-duplicate','bib-error','bib-warning','bib-incomplete']);
  for(const entry of entries){
-  if(typeof entry?.log!=='string'||!entry.log.trim())continue;
-  for(const warning of resultWarnings(entry.log)){
+  const entryLog=complete?[entry.log,entry.stdout,entry.stderr].join('\n'):entry?.log;
+  if(typeof entryLog!=='string'||!entryLog.trim())continue;
+  for(const warning of resultWarnings(entryLog)){
    const backend=/^(?:biber|bibtex8?|bibtexu)(?:\s|$)/i.test(entry.cmd||'');
-   if((hardCodes.has(warning.code)||backend&&warning.code==='citations')&&!seen.has(warning.code)){seen.add(warning.code);warnings.push(warning)}
+   if((hardCodes.has(warning.code)||backend&&warning.code==='citations'||
+       complete&&!texPass(entry)&&transientTexWarnings.has(warning.code))&&!seen.has(warning.code)){seen.add(warning.code);warnings.push(warning)}
   }
  }
  const sources=[result?.log,result?.error,...entries.map(x=>x?.log)];

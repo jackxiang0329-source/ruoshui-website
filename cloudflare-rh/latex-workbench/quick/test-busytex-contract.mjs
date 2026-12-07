@@ -159,6 +159,25 @@ for(const log of earlyFaults){
 for(const log of ['There were undefined references.','Please rerun LaTeX','No file main.bbl.','']){
  assert.equal(reusableResult({log:clean,logs:[{cmd:'xelatex main.tex',exit_code:0,log},{cmd:'xelatex main.tex',exit_code:0,log:clean}]}),true,log);
 }
+
+// BusyTeX 1.4.1 clears earlier .log files but keeps their stdout/stderr in the transcript.
+const wasmPass=(cmd,channels={})=>({cmd,exit_code:0,texmflog:'',missfontlog:'',log:'',stdout:'',stderr:'',...channels});
+const transcript=logs=>({success:true,logs,log:logs.map(p=>[`$ ${p.cmd}`,`EXITCODE: ${p.exit_code}`,'','TEXMFLOG:',p.texmflog,
+ '==','MISSFONTLOG:',p.missfontlog,'==','LOG:',p.log,'==','STDOUT:',p.stdout,'==','STDERR:',p.stderr,'======'].join('\n')).join('\n\n')});
+const earlyLua=wasmPass('luahblatex main.tex',{stdout:'No file main.ind.\nLaTeX Warning: There were undefined citations.'});
+const indexPass=wasmPass('makeindex main.idx',{stderr:'Generating output file main.ind....done.'});
+const finalLua=wasmPass('luahblatex main.tex',{log:clean});
+const completeLua=transcript([earlyLua,indexPass,finalLua]);
+assert.equal(reusableResult(completeLua),true);
+assert.equal(reusableResult({...completeLua,log:completeLua.log+'\nAdditional evidence'}),false);
+assert.equal(reusableResult({...completeLua,logs:[]}),false);
+assert.equal(reusableResult(transcript([earlyLua,indexPass,{...finalLua,log:''}])),false);
+assert.equal(reusableResult(transcript([earlyLua,indexPass,{...finalLua,stdout:'No file main.ind.'}])),false);
+assert.equal(reusableResult(transcript([{...earlyLua,stderr:'Missing character: x'},indexPass,finalLua])),false);
+assert.equal(reusableResult(transcript([earlyLua,wasmPass('biber main',{stderr:"WARN - I didn't find a database entry for 'lost'"}),finalLua])),false);
+assert.equal(reusableResult(transcript([earlyLua,{...indexPass,exit_code:1},finalLua])),false);
+console.log('Verified BusyTeX transcripts resolve only superseded early TeX notices.');
+
 assert.deepEqual(missingFonts('The font "FandolSong-Regular"\r(fontspec) cannot be found.'),['FandolSong-Regular']);
 const crLog='! Undefined control sequence.\r'+'x\r'.repeat(400)+'Output written on main.pdf';
 const crReport=boundedLog(crLog,150);
