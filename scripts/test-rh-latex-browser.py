@@ -411,6 +411,7 @@ try:
             expect(toolbox.locator('#status')).to_contain_text('本机国家或地区级参考',timeout=65000)
             geo6=json.loads(toolbox.locator('#result').inner_text())
             assert geo6['family']==6 and geo6['status']=='matched' and geo6['databaseRanges']>10000,geo6
+            assert geo6['conflictingRanges']>0 and geo6['firstConflict']['rows'] and not geo6['ambiguousCodes'],geo6
             print('PASS actual bundled IPv4/IPv6 DB-IP range lookup and regional postal dataset',flush=True)
             toolbox.locator('#query').fill('元素周期表')
             toolbox.get_by_role('button',name='元素周期表（118元素查询与下载）',exact=True).click()
