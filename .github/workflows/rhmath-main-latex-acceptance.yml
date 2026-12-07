@@ -16,6 +16,8 @@ on:
       - 'cloudflare-rh/public/research-*.js'
       - 'cloudflare-rh/public/research-project-*.mjs'
       - 'scripts/test-rhmath-platform-project*'
+      - 'scripts/test-rhmath-shared-model.mjs'
+      - 'src/services/deviceApiPresets.json'
       - 'cloudflare-rh/public/rh-unified-search.js'
       - 'cloudflare-rh/public/toolbox/**'
       - 'scripts/test-rhmath-toolbox.mjs'
@@ -59,6 +61,8 @@ on:
       - 'cloudflare-rh/public/research-*.js'
       - 'cloudflare-rh/public/research-project-*.mjs'
       - 'scripts/test-rhmath-platform-project*'
+      - 'scripts/test-rhmath-shared-model.mjs'
+      - 'src/services/deviceApiPresets.json'
       - 'cloudflare-rh/public/rh-unified-search.js'
       - 'cloudflare-rh/public/toolbox/**'
       - 'scripts/test-rhmath-toolbox.mjs'
@@ -115,6 +119,9 @@ jobs:
             argument: ''
           - check: unified-workbench
             script: scripts/test-rhmath-research-compute.mjs
+            argument: ''
+          - check: shared-model
+            script: scripts/test-rhmath-shared-model.mjs
             argument: ''
           - check: shared-project
             script: scripts/test-rhmath-platform-project.mjs

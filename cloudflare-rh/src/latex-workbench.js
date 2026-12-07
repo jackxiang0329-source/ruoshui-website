@@ -31,6 +31,7 @@ function showBookCheckpoint(message=''){
 function clearAiBookCheckpoint(){aiBookCheckpoint=null;aiBookRevision=null;showBookCheckpoint()}
 let aiReplyRaw='',aiExactEvidence='',aiPreviousMode='',aiVisualFindings=null;
 import aiProviderPresets from '../../src/services/deviceApiPresets.json';
+import {mountModelProfile} from './latex-ai-shared-profile.js';
 import {isProjectTextPath} from '../latex-workbench/quick/project-search.mjs';
 import {createPrivateJournal,validatePrivateJournal,withPrivateJournalLock,PRIVATE_JOURNAL_KEY,PRIVATE_JOURNAL_MAX_AGE} from './latex-private-journal.js';
 import { SiglumCompiler } from '@siglum/engine/compiler';
@@ -2402,7 +2403,7 @@ $('aiVisionProvider').onchange=()=>{
  $('aiVisionProtocol').value=preset.protocol;$('aiVisionEndpoint').value=preset.endpoint;$('aiVisionModel').value=preset.model||'';$('aiVisionKey').value='';
 };
 $('aiProvider').onchange=()=>{
- resetAiModelContext();
+ resetAiModelContext();$('aiKey').value='';$('aiVisionCapability').value='unknown';
  const preset=aiProviderPresets[$('aiProvider').value];if(!preset||!['openai','responses','anthropic','gemini'].includes(preset.protocol))return;
  $('aiVisionCapability').value=preset.images===true?'yes':'unknown';$('aiProtocol').value=preset.protocol;$('aiEndpoint').value=preset.endpoint;$('aiModel').value=preset.model||'';$('aiKey').value='';aiHistory=[];aiScope='';$('aiTranscript').textContent='';$('aiTranscript').hidden=true;
  aiNotice('已填入服务地址；请填写实际模型 ID 与 API Key。图像能力须以所选模型为准。');
@@ -2648,6 +2649,7 @@ $('aiSettings').addEventListener('change',refreshTaskOptions);
 $('aiPrompt').addEventListener('focus',refreshTaskOptions);
 $('aiModelSettings').addEventListener('input',()=>{$('aiModelBrief').textContent=$('aiEndpoint').value.trim()&&$('aiModel').value.trim()&&$('aiKey').value.trim()?'已填写接口、模型和密钥（不代表连接成功）':'请配置模型'});
 $('aiProvider').addEventListener('change',()=>{$('aiModelBrief').textContent='请核对实际模型 ID 与 API Key'});
+mountModelProfile({save:$('aiProfileSave'),load:$('aiProfileLoad'),clear:$('aiProfileClear'),status:$('aiProfileStatus'),canChange:()=>!aiAbort&&!active&&!ioBusy&&!aiBookStorageBusy,read:()=>({protocol:$('aiProtocol').value,endpoint:$('aiEndpoint').value.trim(),model:$('aiModel').value.trim()}),apply:p=>{$('aiProvider').value='custom';$('aiProtocol').value=p.protocol;$('aiEndpoint').value=p.endpoint;$('aiModel').value=p.model;$('aiKey').value='';$('aiVisionCapability').value='unknown';$('aiModel').dispatchEvent(new Event('input',{bubbles:true}));}});
 $('aiKeyVisibility').onclick=()=>{const key=$('aiKey'),show=key.type==='password';key.type=show?'text':'password';$('aiKeyVisibility').textContent=show?'隐藏密钥':'显示密钥';$('aiKeyVisibility').setAttribute('aria-pressed',String(show))};
 refreshTaskOptions();
 $('aiGenerate').onclick=async()=>{

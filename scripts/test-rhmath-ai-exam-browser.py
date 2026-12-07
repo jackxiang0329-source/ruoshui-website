@@ -75,6 +75,38 @@ try:
         page.goto(origin+'/exam-ai/',wait_until='networkidle')
         page.locator('#provider').select_option('custom')
         page.locator('#endpoint').fill(MAIN);page.locator('#model').fill('fixture-main');page.locator('#key').fill('fixture-secret')
+        # Same-origin profile transfer: actual two workbenches, no credentials or request on save/load.
+        page.on('dialog',lambda d:d.accept())
+        assert page.locator('#provider option').count()==14
+        page.locator('#profile-save').click()
+        expect(page.locator('#profile-status')).to_contain_text('已保存非密钥配置')
+        raw=page.evaluate("localStorage.getItem('rhmath-model-profile-v1')")
+        assert json.loads(raw)=={'protocol':'openai','endpoint':MAIN,'model':'fixture-main'} and 'fixture-secret' not in raw
+        publication=context.new_page()
+        publication.on('dialog',lambda d:d.accept())
+        publication.route('**/*',lambda route:route.continue_() if route.request.url.startswith(origin+'/') else route.abort())
+        publication.goto(origin+'/latex.html',wait_until='domcontentloaded')
+        expect(publication.locator('#aiProvider option')).to_have_count(14,timeout=30000)
+        publication.locator('#aiKey').fill('old-publication-secret')
+        publication.locator('#aiProfileLoad').click()
+        expect(publication.locator('#aiProfileStatus')).to_contain_text('已载入')
+        expect(publication.locator('#aiEndpoint')).to_have_value(MAIN)
+        expect(publication.locator('#aiModel')).to_have_value('fixture-main')
+        expect(publication.locator('#aiKey')).to_have_value('')
+        expect(publication.locator('#aiVisionCapability')).to_have_value('unknown')
+        publication.locator('#aiModel').fill('fixture-return')
+        publication.locator('#aiProfileSave').click()
+        expect(publication.locator('#aiProfileStatus')).to_contain_text('已保存非密钥配置')
+        publication.close()
+        page.locator('#profile-load').click()
+        expect(page.locator('#profile-status')).to_contain_text('已载入')
+        expect(page.locator('#model')).to_have_value('fixture-return')
+        expect(page.locator('#key')).to_have_value('')
+        expect(page.locator('#consent')).not_to_be_checked()
+        assert len(calls)==0
+        page.locator('#profile-clear').click()
+        assert page.evaluate("localStorage.getItem('rhmath-model-profile-v1')") is None
+        page.locator('#model').fill('fixture-main');page.locator('#key').fill('fixture-secret')
         page.locator('#probe-consent').check();page.locator('#probe').click()
         expect(page.locator('#capability')).to_contain_text('文本通过',timeout=15000)
         assert len(calls)==1
