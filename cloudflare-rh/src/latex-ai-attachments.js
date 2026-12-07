@@ -148,7 +148,13 @@ export function imageDimensions(bytes,mime){
  if(width>8192||height>8192||width*height>24000000)throw Error('图片像素超过上限（单边8192、总计2400万），请缩小后上传。');
  return {width,height};
 }
-async function verifyImageDecode(blob,signal){
+// A decoder may apply EXIF orientation, which can swap width and height.
+// It must not silently return a different raster or bypass either size bound.
+export function verifyDecodedDimensions(expected,width,height){
+ if(!Number.isSafeInteger(width)||!Number.isSafeInteger(height)||width<1||height<1||width>8192||height>8192||width*height>24000000)throw Error('实际解码尺寸超过上限或无效。');
+ if(!((width===expected.width&&height===expected.height)||(width===expected.height&&height===expected.width)))throw Error('实际解码尺寸与原始图片头不一致。');
+}
+async function verifyImageDecode(blob,expected,signal){
  // Node contract tests exercise the bounded parser; the real browser gate
  // additionally exercises actual decode, including rejected corrupt files.
  if(typeof document==='undefined')return;
@@ -156,10 +162,10 @@ async function verifyImageDecode(blob,signal){
  try{
   if(typeof createImageBitmap==='function'){
    bitmap=await createImageBitmap(blob);
-   if(!bitmap.width||!bitmap.height||bitmap.width*bitmap.height>24000000)throw Error('invalid decoded dimensions');
+   verifyDecodedDimensions(expected,bitmap.width,bitmap.height);
   }else{
    url=URL.createObjectURL(blob);const img=new Image();img.src=url;await img.decode();
-   if(!img.naturalWidth||!img.naturalHeight||img.naturalWidth*img.naturalHeight>24000000)throw Error('invalid decoded dimensions');
+   verifyDecodedDimensions(expected,img.naturalWidth,img.naturalHeight);
   }
  }catch(e){signal.throwIfAborted();throw Error('图片内容无法实际解码，请重新保存原图后上传。')}
  finally{bitmap?.close();if(url)URL.revokeObjectURL(url)}
@@ -172,7 +178,7 @@ async function imageData(blob,signal){
  const bytes=new Uint8Array(await blob.arrayBuffer());signal.throwIfAborted();
  // Verify signature rather than trusting filename/MIME alone.
  if(imageMime(bytes)!==mime)throw Error('图片内容与格式不匹配。');
- imageDimensions(bytes,mime);await verifyImageDecode(blob,signal);
+ const expected=imageDimensions(bytes,mime);await verifyImageDecode(blob,expected,signal);
  let binary='';for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192));
  return 'data:'+mime+';base64,'+btoa(binary);
 }
