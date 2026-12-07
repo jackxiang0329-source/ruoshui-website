@@ -38,6 +38,7 @@ export function deliveryReviewReasons(record,visualRequested=false){
  if(compileReviewStatus(evidence)!=='checked')reasons.push('compile-review');
  if(record?.preflight?.requiresReview||record?.preflight?.truncated)reasons.push('preflight-review');
  if(Array.isArray(record?.trace?.ocr)&&record.trace.ocr.length)reasons.push('ocr-transcription-review');
+ if(record?.trace?.visionTranscription?.needsReview===true)reasons.push('vision-transcription-review');
  if(record?.companionRequested)reasons.push(record.companion?'companion-conversion-review':'companion-not-produced');
  if(record?.trace?.jointOffice)reasons.push('cross-format-consistency-not-verified');
  reasons.push(...toolReviewReasons(tools));
@@ -128,6 +129,7 @@ export async function createOfficeDeliveryManifest(files,trace={},options={}){
  const reasons=['office-render-not-verified','office-content-not-verified'];
  if(seen.has('xlsx'))reasons.push('office-recalculation-not-verified');
  if(ocr)reasons.push('ocr-transcription-review');
+ if(trace.visionTranscription?.needsReview===true)reasons.push('vision-transcription-review');
  reasons.push(...toolReviewReasons(tools));
  return {schema:'rhmath-office-delivery-v1',generation:'browser',artifacts,materials:{attachments:count(trace.attachmentCount),ocr},tools:{failed:count(tools.failed),unresolved:count(tools.unresolved),numericConsistent:count(tools.numericConsistent),numericInconsistent:count(tools.numericInconsistent),numericNotChecked:count(tools.numericNotChecked)},verification:{package:'generated-relationships-and-byte-roundtrip',visual:'not-verified',officeClient:'not-verified',spreadsheetRecalculation:seen.has('xlsx')?'not-verified':'not-applicable',mathematics:'not-verified'},review:{required:true,reasons}};
 }
