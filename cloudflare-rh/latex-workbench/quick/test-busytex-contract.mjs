@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {runnerOptions,compileOptions,progressText,syncArtifact,standardPage,previewGeometry,previewPage,resultWarnings,boundedLog,resultReport,failureSummary,reusableResult,passReport,resultQualityWarnings,packageEndpoint,permitsLocalCache,REMOTE_PACKAGE_PATH,probePackageService,missingResources,missingFonts,elegantAuditSummary} from './busytex-contract.mjs';
+import {runnerOptions,compileOptions,progressText,syncArtifact,standardPage,previewGeometry,previewPage,resultWarnings,boundedLog,resultReport,failureSummary,reusableResult,passReport,resultQualityWarnings,packageEndpoint,permitsLocalCache,REMOTE_PACKAGE_PATH,probePackageService,missingResources,missingFonts,elegantAuditSummary,nativeFontRuntimeFailure} from './busytex-contract.mjs';
 const progress=()=>{},r=runnerOptions('extra',progress);
 assert.equal(r.engineMode,'combined');assert.deepEqual(r.preloadDataPackages,['/texlyre/core/busytex/texlive-extra.js']);assert.equal(r.onDownloadProgress,progress);assert.deepEqual(r.catalogDataPackages,[]);
 assert.throws(()=>runnerOptions('../bad',progress));
@@ -219,3 +219,19 @@ for(const [log,code] of [
 }
 assert.equal(reusableResult({log:clean,logs:[{cmd:'bibtex main',exit_code:0,log:"Warning--I didn't find a database entry for \"missing\""},{cmd:'xelatex main.tex',exit_code:0,log:clean}]}),false);
 assert.equal(reusableResult({log:clean,logs:[{cmd:'xelatex main.tex',exit_code:0,log:"LaTeX Warning: Citation 'missing' undefined"},{cmd:'xelatex main.tex',exit_code:0,log:clean}]}),true);
+
+// Native runtime errors are hard faults, distinct from missing font resources.
+for(const fault of ['internal error; cannot read font names','XeTeX (FontMgr) internal error, cannot read font names (ucnv_open failed)','XeTeX (FontMgr) fontconfig initialization failed!','XeTeX (FontMgr) FreeType initialization failed!']){
+ assert.equal(nativeFontRuntimeFailure(fault),true);
+ assert.equal(resultWarnings(fault).filter(w=>w.code==='native-font-runtime').length,1);
+ for(const field of ['log','stdout','stderr','missfontlog']){
+  const result={success:true,log:clean,logs:[{cmd:'xelatex',exit_code:0,log:clean,[field]:fault}]};
+  assert.equal(reusableResult(result),false,field);
+  assert.equal(resultQualityWarnings(result).filter(w=>w.code==='native-font-runtime').length,1);
+  assert.ok(failureSummary(result).includes(fault));
+ }
+ assert.equal(reusableResult({success:true,log:clean,error:fault}),false);
+ assert.ok(failureSummary({log:clean,error:fault}).includes(fault));
+}
+assert.equal(nativeFontRuntimeFailure('Font FandolSong-Regular cannot be found'),false);
+console.log('Shared native font runtime failure and cache rejection contracts passed.');

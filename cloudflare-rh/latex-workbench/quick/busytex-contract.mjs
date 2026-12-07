@@ -103,22 +103,33 @@ export function resultReport(result){
 
 // Preserve actual diagnostics before long kpathsea traces drown out the first fault.
 // This is a display summary, never synthetic TeX output or a replacement for pass logs.
+// Distinguish a known native initialization failure from ordinary missing fonts.
+// Upstream variants have different punctuation; the short message alone does not
+// prove which ICU converter, linked data table, or other build component failed.
+export function nativeFontRuntimeFailure(value){
+ return /internal error[;,]\s*cannot read font names|cannot read font names\s*\(ucnv_open failed\)|XeTeX\s*\(FontMgr\)\s*(?:fontconfig|FreeType) initialization failed/i.test(String(value??''));
+}
 export function failureSummary(result){
  const entries=Array.isArray(result?.logs)?result.logs.slice(0,64):[];
  const sections=[],seen=new Set();
  const important=/^\s*(?:!\s*\S|(?:Package|Class|LaTeX|fontspec)[^\r\n]{0,150}Error:|[^:\r\n]{1,240}:\d+:\s*(?:LaTeX Error:|Package [^\r\n]+ Error:|Undefined control sequence|Emergency stop|Fatal error|Missing [^\r\n]+ inserted)|(?:x?dvipdfmx|biber|bibtex|makeindex|luahbtex|xetex|pdftex):\s*(?:fatal|error)|ERROR\s+-|Missing character:|Emergency stop|Fatal error|No output PDF file written|I couldn't open (?:database|style) file|I can't find file)/i;
  let total=0;
- for(const [i,entry] of [...entries,{cmd:'汇总日志',log:result?.log}].entries()){
-  if(typeof entry?.log!=='string'||!entry.log.trim()||total>=48)continue;
+ for(const [i,entry] of [...entries,{cmd:'汇总日志',log:result?.log,stderr:result?.error}].entries()){
+  if(total>=48)continue;
   const matches=[];
-  // Match line-by-line without splitting a potentially huge log into an array.
-  for(const row of boundedLog(entry.log).text.matchAll(/[^\r\n]+/g)){
+  // Preserve native runtime faults in all returned channels, not only the TeX log.
+  const channels=[entry?.log,entry?.stdout,entry?.stderr,entry?.missfontlog];
+  for(const [channel,raw] of channels.entries()){
+   if(typeof raw!=='string'||!raw.trim()||matches.length>=12||total>=48)continue;
+   // Match line-by-line without splitting a potentially huge log into an array.
+   for(const row of boundedLog(raw).text.matchAll(/[^\r\n]+/g)){
    const line=row[0].trim();
-   if(!important.test(line))continue;
+   if(!nativeFontRuntimeFailure(line)&&(channel!==0||!important.test(line)))continue;
    const clipped=line.slice(0,600);
    if(seen.has(clipped))continue;
    seen.add(clipped);matches.push(clipped);total++;
    if(matches.length>=12||total>=48)break;
+   }
   }
   if(matches.length){
    const cmd=String(entry.cmd||'未知命令').replace(/[\r\n\t]+/g,' ').slice(0,240);
@@ -140,6 +151,7 @@ export function resultWarnings(log,error=''){
  ['layout',/Overfull \\[hv]box/i,'存在超出排版边界的内容。']
  ];
  const warnings=rules.filter(([,re])=>re.test(text)).map(([code,,message])=>({code,message}));
+ if(nativeFontRuntimeFailure(text)||nativeFontRuntimeFailure(boundedLog(error,12000).text))warnings.unshift({code:'native-font-runtime',message:'引擎报告底层字体初始化失败；不等同于普通字体缺失，不能仅凭日志确定具体库根因。保留原稿和日志，不自动替换字体或引擎。'});
  if(!text.trim())warnings.push({code:'no-log',message:'引擎未返回日志，无法核验。'});
  if(bounded.truncated||text.split(/\r\n|\r|\n/).includes(omitted))warnings.push({code:'truncated',message:'日志截断，无法完整核验。'});
  if(String(error||'').trim())warnings.push({code:'engine-error',message:'引擎同时返回错误信息。'});
@@ -232,6 +244,14 @@ export function resultQualityWarnings(result){
  const summaryWarnings=resultWarnings(result?.log,result?.error);
  const warnings=[...summaryWarnings.filter(w=>!complete||!transientTexWarnings.has(w.code)),...passReport(result?.logs).warnings];
  const seen=new Set(warnings.map(w=>w.code));
+ // Even an incomplete pass transcript may contain an explicit runtime fault.
+ // Never dismiss that fault because a later pass reports success.
+ if(!seen.has('native-font-runtime'))for(const entry of entries){
+  const evidence=[entry?.log,entry?.stdout,entry?.stderr,entry?.missfontlog].filter(v=>typeof v==='string');
+  if(evidence.some(v=>nativeFontRuntimeFailure(boundedLog(v).text))){
+   seen.add('native-font-runtime');warnings.unshift({code:'native-font-runtime',message:'编译轮次记录报告底层字体初始化失败；不得作为已核验成果复用。'});break;
+  }
+ }
  // A verified transcript lets the final TeX pass settle earlier TeX rerun notices.
  if(typeof finalTex?.log==='string'&&finalTex.log.trim()){
   const finalLog=complete?[finalTex.log,finalTex.stdout,finalTex.stderr].join('\n'):finalTex.log;
@@ -242,7 +262,7 @@ export function resultQualityWarnings(result){
  // TeX may emit a PDF and exit 0 despite missing glyphs or other hard errors.
  // Inspect every returned pass for hard faults; early reference/rerun notices are not
  // hard faults on their own. An empty intermediate log is not evidence of failure.
- const hardCodes=new Set(['tex-error','font','missing-glyph','truncated','bib-duplicate','bib-error','bib-warning','bib-incomplete']);
+ const hardCodes=new Set(['native-font-runtime','tex-error','font','missing-glyph','truncated','bib-duplicate','bib-error','bib-warning','bib-incomplete']);
  for(const entry of entries){
   const entryLog=complete?[entry.log,entry.stdout,entry.stderr].join('\n'):entry?.log;
   if(typeof entryLog!=='string'||!entryLog.trim())continue;

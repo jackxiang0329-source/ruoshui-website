@@ -83,3 +83,6 @@ console.log('Native font runtime error variants distinguished from missing-font 
 assert.equal(compileFailureKind('exit code 3','Undefined control sequence',nativeFault),'native-font-runtime');
 assert.equal(compileFailureKind('exit code 3','Undefined control sequence'),'tex-failure');
 assert.equal(compileFailureKind('exit code 3','Font FandolSong-Regular cannot be found'),'tex-failure');
+
+import {nativeFontRuntimeFailure as sharedNativeFontRuntimeFailure} from '../cloudflare-rh/latex-workbench/quick/busytex-contract.mjs';
+assert.equal(nativeFontRuntimeFailure,sharedNativeFontRuntimeFailure);

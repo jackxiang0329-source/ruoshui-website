@@ -1,6 +1,6 @@
 import {activeTex} from './latex-source-plan.js';
 import {logExcerpt} from './latex-log.js';
-import {missingResources,missingFonts} from '../latex-workbench/quick/busytex-contract.mjs';
+import {missingResources,missingFonts,nativeFontRuntimeFailure} from '../latex-workbench/quick/busytex-contract.mjs';
 // Advisory diagnostics, not automatic source edits or guarantees of successful compilation.
 const rules=[
  ['elegant-font',/font[^\n]{0,150}(?:texgyretermes|texgyreheros|TeXGyreTermesX)[^\n]{0,150}(?:cannot be found|not found|not loadable)/i,()=> '原版 Elegant 类需要完整 TeX Gyre Termes/Heros 或 TeXGyreTermesX 字体族（含 Regular/Bold/Italic/BoldItalic）。请检查当前引擎字体集合；原生 Debian/Ubuntu 可检查 fonts-texgyre 与 newtx。不要用其他字体文件冒充原字体，也不要修改原版类来掩盖依赖缺失。'],
@@ -18,12 +18,7 @@ const rules=[
  ['resource',/failed to fetch|network error|failed to (?:load|download|decompress)|WebAssembly\.(?:CompileError|LinkError)|worker (?:init|error)|未能下载/i,()=> '先运行“在线编译环境自检”，排除网络、部署资源和 WebAssembly 初始化问题；不要反复改动原稿。'],
  ['capacity',/TeX capacity exceeded|out of memory|memory access out of bounds|allocation failed/i,()=> '浏览器内存或 TeX 容量不足；按章节分拆或转入独立高级编译器/原生 TeX Live。']
 ];
-// Distinguish a known native initialization failure from ordinary missing fonts.
-// Upstream variants have different punctuation; the short message alone does not
-// prove which ICU converter, linked data table, or other build component failed.
-export function nativeFontRuntimeFailure(value){
- return /internal error[;,]\s*cannot read font names|cannot read font names\s*\(ucnv_open failed\)|XeTeX\s*\(FontMgr\)\s*(?:fontconfig|FreeType) initialization failed/i.test(String(value??''));
-}
+export {nativeFontRuntimeFailure} from '../latex-workbench/quick/busytex-contract.mjs';
 // Preserve the distinction even when the SDK only exposes its native failure
 // in the separate engine trace. AI repair must not rewrite source for it.
 export function compileFailureKind(error,log,engineTrace=''){
