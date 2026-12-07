@@ -182,7 +182,13 @@ try:
         other.locator('#batch-check').click()
         expect(other.locator('#batch-preview')).to_contain_text('1. 直接执行数学')
         expect(other.locator('#batch-preview')).to_contain_text('2. 直接执行科研')
+        other.locator('#batch-tasks').select_option([batch_ids[0]])
+        expect(other.locator('#batch-preview')).to_have_text('任务选择已变化，请重新检查批量顺序。')
+        other.locator('#batch-tasks').select_option(batch_ids[::-1])
         other.locator('#batch-files').set_input_files([sources['math']])
+        other.locator('#batch-check').click()
+        expect(other.locator('#batch-preview')).to_contain_text('2. 直接执行科研')
+        assert other.locator('#batch-files').evaluate('(n)=>n.files.length')==1
         other.locator('#batch-run').click()
         expect(other.locator('#status')).to_contain_text('缺少批量任务所需')
         other.locator('#batch-files').set_input_files([sources['research'],sources['math']])
