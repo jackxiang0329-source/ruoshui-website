@@ -145,6 +145,29 @@ const saveBatch=async(projectId,revision,cmd)=>{assert.equal(projectId,batchStat
 await assert.rejects(executeProjectBatch(clean,allIds,allFiles.slice(0,2),{commit:saveBatch,factory}),/缺少/);
 await assert.rejects(executeProjectBatch(clean,allIds,[mathSource,mathSource,measureSource],{commit:saveBatch,factory}),/重复/);
 assert.equal(commits,0);
+// 即使坏原件属于末尾任务，结构性错误也必须在任何 Worker 或 CAS 之前阻断。
+const badBatchInputs=[
+ ['math','{broken','JSON'],
+ ['math','[]','单项对象'],
+ ['math','{}','缺少运算'],
+ ['math',JSON.stringify({op:'sample',padding:'x'.repeat(12000)}),'模块输入预算'],
+ ['research',JSON.stringify({op:'external_engine_job'}),'外部引擎'],
+ ['research',JSON.stringify({op:'research_pipeline'}),'流水线'],
+ ['measurement',JSON.stringify({nested:JSON.parse('['.repeat(42)+'0'+']'.repeat(42))}),'嵌套超限'],
+ ['measurement',JSON.stringify({padding:'x'.repeat(200000)}),'模块输入预算']
+];
+for(const [module,raw,reason] of badBatchInputs){
+ const invalid=new File([raw],'bad-input.json'),ref=await fileReference(invalid);
+ let p=apply(clean,{type:'add-file',file:ref});
+ const taskId=id(90);p=apply(p,{type:'add-task',task:{id:taskId,module,title:'末尾坏输入',inputs:[ref.sha256],dependsOn:[allIds[2]]}});
+ let starts=0,writes=0;
+ await assert.rejects(executeProjectBatch(p,[...allIds,taskId],[...allFiles,invalid],{factory:()=>{starts++;throw Error('不可调用')},commit:async()=>{writes++;throw Error('不可提交')}}),e=>e.message.includes('批量输入预检失败')&&e.message.includes(reason));
+ assert.equal(starts,0);assert.equal(writes,0);
+}
+// 对实际文件接口读取一次；执行只能使用已经验过摘要的不可变快照。
+let reads=0;const mutableInput={name:mathSource.name,size:mathSource.size,arrayBuffer:async()=>{reads++;if(reads>1)throw Error('不应重新读取原件');return mathSource.arrayBuffer()}};
+let snapshotState=clean;const snapshotResult=await executeProjectBatch(clean,[allIds[0]],[mutableInput],{factory,commit:async(pid,rev,cmd)=>{snapshotState=changeProject(snapshotState,rev,cmd);return snapshotState}});
+assert.equal(reads,1);assert.equal(snapshotResult.failure,null);assert.equal(snapshotResult.records.length,1);
 const updates=[];
 const batch=await executeProjectBatch(clean,[...allIds].reverse(),allFiles,{commit:saveBatch,factory,onProgress:v=>updates.push(v.id)});
 assert.equal(batch.failure,null);assert.deepEqual(updates,allIds);
