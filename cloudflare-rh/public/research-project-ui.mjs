@@ -194,6 +194,18 @@ $('publication-tex').onclick=()=>run(async()=>{
  const url=URL.createObjectURL(new Blob([report.tex],{type:'text/plain;charset=utf-8'})),a=make('a');a.href=url;a.download=report.name;a.click();setTimeout(()=>URL.revokeObjectURL(url),3000);
  status('已核验整包并请求下载 XeLaTeX 科研报告源码；参考TXT摘要 '+report.referenceSha256+'。未编译、未重新计算、未上传或调用模型。');
 });
+$('publication-tex-zip').onclick=()=>run(async()=>{
+ const snapshot=current,f=$('result-bundle').files?.[0],ids=selected($('publication-tasks'));
+ if(!snapshot||!f||!ids.length)throw Error('请选择成果包及出版参考任务');
+ if(!confirm('导出科研 XeLaTeX 工程 ZIP？含完整报告结果及固定编译配置；仅本机下载，不自动上传、联网授权或编译。'))return;
+ const report=await prepareProjectPublicationTex(snapshot,f,ids);
+ const {generateResearchTexProject}=await import('/static/latex/project-office.js');
+ const result=await generateResearchTexProject(report);
+ await refresh(snapshot.id);
+ if(current?.id!==report.projectId||current.revision!==report.revision)throw Error('项目版本已变化，请重新核验成果包');
+ const url=URL.createObjectURL(new Blob([result.bytes],{type:'application/zip'})),a=make('a');a.href=url;a.download=report.name.replace(/\.tex$/,'.zip');a.click();setTimeout(()=>URL.revokeObjectURL(url),3000);
+ status('已核验整包并请求下载科研 XeLaTeX 工程 ZIP；工程原件和配置重读通过，参考TXT摘要 '+result.referenceSha256+'。请手动导入高级工作台，另行确认资源授权。未编译、未重新计算、未上传或调用模型。');
+});
 $('publication-report').onclick=()=>run(async()=>{
  const snapshot=current,f=$('result-bundle').files?.[0],ids=selected($('publication-tasks'));
  if(!snapshot||!f||!ids.length)throw Error('请选择成果包及出版参考任务');
