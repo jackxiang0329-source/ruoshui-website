@@ -1,9 +1,12 @@
 // API checked against BusyTeX 1.4.1 source and TeXlyre's locked dependency.
 // Combined WASM supports all three drivers; opt-in same-origin resources only; no shell handlers.
-export function runnerOptions(collection,onDownloadProgress){
+export function runnerOptions(collection,onDownloadProgress,chineseOverlay=false){
  if(!['basic','recommended','extra'].includes(collection))throw Error('无效宏包集');
+ if(typeof chineseOverlay!=='boolean')throw Error('无效中文补充包配置');
  const base='/texlyre/core/busytex';
- return {busytexBasePath:base,engineMode:'combined',preloadDataPackages:[base+'/texlive-'+collection+'.js'],catalogDataPackages:[],initRetries:0,onDownloadProgress};
+ const preloadDataPackages=[base+'/texlive-'+collection+'.js'];
+ if(chineseOverlay&&collection==='extra')preloadDataPackages.push(base+'/texlive-rhmath-zh.js');
+ return {busytexBasePath:base,engineMode:'combined',preloadDataPackages,catalogDataPackages:[],initRetries:0,onDownloadProgress};
 }
 // Only the browser's own origin is passed by the caller; never read an endpoint from a project.
 export const REMOTE_PACKAGE_PATH='/rhmath-texlive';
@@ -28,9 +31,16 @@ export function elegantAuditSummary(header){
  }
  return templates.map(name=>name+'：'+labels[values.get(name)]).join('；')+'。仅为资源审计，不代表实际编译通过。';
 }
+// Fixed publication resource plan: no manuscript-derived filenames or arbitrary requests.
+export function publicationResourcePlan(engine){
+ if(!['xe','pdf','lua'].includes(engine))throw Error('按需资源预检需要明确编译引擎');
+ const common=['article.cls','amsmath.sty','biblatex.sty','makeidx.sty'].map(name=>[26,name,1]);
+ if(engine==='pdf')return common;
+ return [...common,...['ctexbook.cls','ctexart.cls','fontspec.sty',engine==='xe'?'xeCJK.sty':'luatexja.sty'].map(name=>[26,name,1]),[26,'busytex-fontindex.txt',18],...['FandolSong-Regular','FandolSong-Bold','FandolHei-Regular','FandolHei-Bold','FandolKai-Regular','FandolFang-Regular'].map(name=>[47,name+'.otf',12])];
+}
 // HEAD only: fixed public resource names, no manuscript contents, no redirects.
 export async function probePackageService(origin,fetcher,signal,engine,onAudit){
- if(!['xe','pdf','lua'].includes(engine))throw Error('按需资源预检需要明确编译引擎');
+ const plan=publicationResourcePlan(engine);
  const base=packageEndpoint(true,origin),options={method:'HEAD',cache:'no-store',credentials:'omit',redirect:'error',signal};
  const response=await fetcher(base+'/0/rhmath-health.json',options);
  if(response.status!==200||response.headers.get('X-RHMath-TexLive')!=='2026'||response.headers.get('X-RHMath-Resource-Protocol')!=='1'||response.headers.get('X-RHMath-Engine-Routing')!=='1'||!/^application\/json(?:;|$)/i.test(response.headers.get('Content-Type')||''))throw Error('按需资源服务未就绪或协议不兼容（需要 TeX Live 2026 及三引擎路由）');
@@ -39,15 +49,9 @@ export async function probePackageService(origin,fetcher,signal,engine,onAudit){
   const resource=await fetcher(base+'/'+engine+'/'+format+'/'+name,options),size=resource.headers.get('Content-Length')||'';
   if(resource.status!==200||resource.headers.get('fileid')!==name||!/^application\/octet-stream(?:;|$)/i.test(resource.headers.get('Content-Type')||'')||!/^[1-9][0-9]{0,8}$/.test(size)||Number(size)<minSize||Number(size)>64*1024*1024)throw Error('当前引擎的资源读取预检失败：'+name);
  }
- await checkResource(26,'article.cls');
- if(engine!=='pdf'){
-  await Promise.all([
-   checkResource(26,'ctexbook.cls'),
-   checkResource(26,'fontspec.sty'),
-   checkResource(26,'busytex-fontindex.txt',18),
-   ...['FandolSong-Regular','FandolSong-Bold','FandolHei-Regular','FandolHei-Bold','FandolKai-Regular','FandolFang-Regular'].map(name=>checkResource(47,name+'.otf',12))
-  ]);
- }
+ // Bound parallel requests to avoid exhausting the resource service connection slots.
+ await checkResource(...plan[0]);
+ for(let i=1;i<plan.length;i+=4)await Promise.all(plan.slice(i,i+4).map(row=>checkResource(...row)));
  if(typeof onAudit==='function')onAudit(elegantAuditSummary(response.headers.get('X-RHMath-Elegant-Audit')));
  return true;
 }

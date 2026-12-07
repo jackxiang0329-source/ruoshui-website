@@ -24,6 +24,10 @@ root="$(docker run --rm --network none --entrypoint kpsewhich "$image_id" -var-v
 [[ "$dist" = /*/texmf-dist && "$root" = /* && "$dist" == "$root/texmf-dist" ]]
 docker run --rm --network none --entrypoint cat "$image_id" "$root/release-texlive.txt" > "$out/release-texlive.txt"
 grep -Fx 'TeX Live (https://tug.org/texlive) version 2026' "$out/release-texlive.txt"
+if [[ "${RHMATH_STAGE_PACKAGE_DB:-0}" == 1 ]]; then
+  docker run --rm --network none --read-only --cap-drop ALL --entrypoint cat "$image_id" "$root/tlpkg/texlive.tlpdb" > "$out/texlive.tlpdb"
+  test -s "$out/texlive.tlpdb"
+fi
 for engine in xelatex lualatex; do
   version="$(docker run --rm --network none --entrypoint "$engine" "$image_id" --version)"
   printf '%s\n' "$version"

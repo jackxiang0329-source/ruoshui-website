@@ -5,12 +5,24 @@ import {incomingPaths,wrapperRoot,unwrapRows,chooseImportedMain,compilePathPlan,
 import {addProfile,readProfile,publicationTemplate} from "./project-profile.mjs";
 import {loadProject,saveProject,clearProject,revisionOf,autoPreference,hasUnsavedChanges} from "./persistence.mjs";
 import "./style.css";
+import {loadPublicationCoverage,coverageText} from "./publication-coverage.mjs";
 import {searchProject,isProjectTextPath,planProjectReplacement} from "./project-search.mjs";
 import {bindSyncView} from "./sync-view.js";
 import {runnerOptions,compileOptions,progressText,syncArtifact,resultQualityWarnings,passReport,resultReport,failureSummary,reusableResult,permitsLocalCache,probePackageService} from "./busytex-contract.mjs";
 import {rememberResult,cachedResult,lastFullPdf,idleScheduler,needsFollowup,phaseDeadline,compileFailure,COMPILE_MS,auxSeed,auxResultOK,retainAux,trialAux,applyTrialAux,recommendChangedChapter,warmKey,warmPool} from "./compile-session.mjs";
 const $=id=>document.getElementById(id),enc=new TextEncoder(),dec=new TextDecoder();
 $("compileBudget").textContent=String(COMPILE_MS/60000);
+const chineseOverlay=import.meta.env.VITE_RHMATH_CHINESE_OVERLAY==="1";
+$("chineseOverlayInfo").hidden=!chineseOverlay;
+let coverageRecord=null;
+function renderCoverage(){if(coverageRecord)$("coverageInfo").textContent=coverageText(coverageRecord,$("collection").value)}
+$("coverageCheck").onclick=async()=>{
+ $("coverageCheck").disabled=true;$("coverageInfo").textContent="正在读取本机预置资源审计…";
+ try{coverageRecord=await loadPublicationCoverage(fetch,AbortSignal.timeout(8000));renderCoverage()}
+ catch{coverageRecord=null;$("coverageInfo").textContent="预置资源审计不可用；不据此推断编译能力。可继续手动编译。"}
+ finally{$("coverageCheck").disabled=false}
+};
+$("collection").addEventListener("change",renderCoverage);
 const sample="\\documentclass{article}\n\\usepackage{amsmath}\n\\begin{document}\n\\[\\sum_{k=1}^n k=\\frac{n(n+1)}2.\\]\n\\end{document}\n";
 let files=new Map(),selected="",editing="",baseline="",job=null,urls=[],loading=false,persistTimer=null,persistQueue=Promise.resolve(),persistRevision=0,storedRevision=null,localPersistenceEnabled=true,storageBlocked=false,editGeneration=0,savedGeneration=0;
 let resultCache=null,auxBaseline=null,composing=false,projectTemplate='paper';
@@ -139,7 +151,7 @@ async function restoreProject(){
  if(!settings||!["project","main"].includes(settings.scope??"project")||!["xe","pdf","lua"].includes(settings.engine)||!["recommended","basic","extra"].includes(settings.collection)||["biber","bibtex","index"].some(k=>typeof settings[k]!=="boolean"))throw Error("本机保存的编译设置无效");
  if(saved.editing&&restored.has(saved.editing)&&isProjectTextPath(saved.editing))utf8.decode(restored.get(saved.editing));
  projectTemplate=publicationTemplate(settings.template);
- files=restored;$("remotePackages").checked=false;$("remoteInfo").textContent="按需资源服务关闭。";$("compileScope").value=settings.scope??"project";show(main);$("engine").value=settings.engine;$("collection").value=settings.collection;for(const key of ["biber","bibtex","index"])$(key).checked=settings[key];
+ files=restored;$("remotePackages").checked=false;$("remoteInfo").textContent="按需资源服务关闭。";$("compileScope").value=settings.scope??"project";show(main);$("engine").value=settings.engine;$("collection").value=settings.collection;renderCoverage();for(const key of ["biber","bibtex","index"])$(key).checked=settings[key];
  if(saved.editing&&files.has(saved.editing)&&isProjectTextPath(saved.editing))editFile(saved.editing);
  clearOutput();status("已恢复本机浏览器自动保存的工程（仅此设备，不云同步）");return true;
 }
@@ -155,7 +167,7 @@ function applyImportedSettings(source,profile=null,main=null){
  const scan=main?scanProjectProfile(files,main,profile?.advanced?.scope??"project"):null;
  const s=importedSettings(source,profile,scan?.suggestion);
  $("compileScope").value=s.scope;
- for(const key of ["engine","collection"])$(key).value=s[key];
+ for(const key of ["engine","collection"])$(key).value=s[key];renderCoverage();
  for(const key of ["biber","bibtex","index"])$(key).checked=s[key];
  $("profileInfo").textContent=(profile?.advanced?"已恢复工程配置，请核对宏包与字体。":"新工程不继承旧编译参数；按可识别的源码建议引擎及宏包集，文献与索引关闭。请点击识别并建议编译设置。")+(scan?" "+profileScanInfo(scan):"");
 }
@@ -192,7 +204,7 @@ $("remotePackages").onchange=async()=>{
  if(enabled){
   loading=true;busy(true);$("remoteInfo").textContent="检查同源资源服务…";
   const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),8000);
-  try{let audit="";await probePackageService(location.origin,fetch,controller.signal,$("engine").value,info=>{audit=info});$("remoteInfo").textContent="资源服务基础文件预检通过；XeLaTeX/LuaLaTeX 额外检查中文宏包和 Fandol 字体可读取性。仅核对固定资源，不代表实际编译通过。"+audit}
+  try{let audit="";await probePackageService(location.origin,fetch,controller.signal,$("engine").value,info=>{audit=info});$("remoteInfo").textContent="资源服务基础文件预检通过；已额外核对数学、文献及索引文件；XeLaTeX/LuaLaTeX 额外检查对应中文宏包和 Fandol 字体可读取性。仅核对固定资源，不代表实际编译通过。"+audit}
   catch(e){$("remotePackages").checked=false;$("remoteInfo").textContent="资源服务不可用，保留本地模式："+(e?.message||String(e));return}
   finally{clearTimeout(timer);loading=false;busy(false)}
  }else $("remoteInfo").textContent="按需资源服务关闭。";
@@ -244,7 +256,7 @@ $("recommendProfile").onclick=()=>{if(job||loading)return;try{
  $("profileInfo").textContent=(p.elegant?"检测到 "+p.elegant+"；原版类、字体和依赖须实际提供。":"检测到常见编译需求。")+" 建议："+p.engine+" / "+p.collection+(p.biber?" / Biber":"")+(p.bibtex?" / BibTeX":"")+(p.index?" / MakeIndex":"")+"；"+profileScanInfo(scan);
  if(p.conflict){$("profileInfo").textContent+=" 检测到可能冲突的文献后端；请手动选择 BibTeX 或 Biber。";return}
  if(!confirm("应用建议编译设置？不会自动开始编译。"))return;
- warm.clear();for(const key of ["engine","collection"])$(key).value=p[key];for(const key of ["biber","bibtex","index"])$(key).checked=p[key];invalidate();schedulePersist()
+ warm.clear();for(const key of ["engine","collection"])$(key).value=p[key];renderCoverage();for(const key of ["biber","bibtex","index"])$(key).checked=p[key];invalidate();schedulePersist()
 }catch(e){status(e.message)}};
 function terminate(runner){try{runner?.terminate()}catch{}}
 function abortJob(current,message){if(!current||current.cancelled)return;current.cancelled=true;current.deadline?.stop();current.probe?.abort();terminate(current.runner);current.reject(Error(message))}
@@ -288,7 +300,7 @@ async function compile(force=false){
   if(force||!key)warm.clear();
   const existing=warm.take(key);
   let runner=existing?.runner;
-  if(!runner)runner=new BusyTexRunner(runnerOptions(collection,p=>{if(job?.runner===runner&&!job.cancelled)$("resourceProgress").textContent=progressText(p)}));
+  if(!runner)runner=new BusyTexRunner(runnerOptions(collection,p=>{if(job?.runner===runner&&!job.cancelled)$("resourceProgress").textContent=progressText(p)},chineseOverlay));
   const lease=existing||{runner,key,runs:1,warm:false};
   let reject;const cancellation=new Promise((_,r)=>{reject=r});current={runner,lease,reject,cancelled:false,snapshot,phase:null,keepWarm:false};job=current;busy(true);
   $("warmInfo").textContent=existing?"本次复用已初始化引擎，仍重新运行 TeX。":key?"本次冷启动；成功后可保留引擎。":"本次独立冷启动，不保留引擎。";

@@ -1,11 +1,6 @@
 // Static Emscripten loader metadata audit. Never evaluate loader JavaScript.
-export const requiredPublicationFiles=Object.freeze([
- 'article.cls','ctexbook.cls','ctexart.cls','fontspec.sty','xeCJK.sty','luatexja.sty',
- 'biblatex.sty','makeidx.sty','busytex-fontindex.txt',
- 'FandolSong-Regular.otf','FandolSong-Bold.otf','FandolHei-Regular.otf',
- 'FandolHei-Bold.otf','FandolKai-Regular.otf','FandolFang-Regular.otf',
- 'elegantbook.cls','elegantnote.cls','elegantpaper.cls'
-]);
+import {requiredPublicationFiles} from './quick/publication-coverage.mjs';
+export {requiredPublicationFiles};
 export const MAX_LOADER_BYTES=32*1024*1024;
 const unknown=reason=>({status:'unavailable',reason});
 function jsonObject(source,start){
@@ -19,7 +14,7 @@ function jsonObject(source,start){
  }
  throw Error('Unterminated package metadata');
 }
-export function auditPackageLoader(source){
+export function auditPackageLoader(source,onFile){
  if(typeof source!=='string'||!source.length||Buffer.byteLength(source)>MAX_LOADER_BYTES)return unknown('loader-size');
  // Emscripten file_packager emits loadPackage(<JSON metadata>).
  // Unknown or ambiguous syntax is not evidence of absent resources.
@@ -39,6 +34,7 @@ export function auditPackageLoader(source){
     name.slice(1).split('/').some(p=>!p||p==='.'||p==='..')||seen.has(name)||
     !Number.isSafeInteger(row.start)||!Number.isSafeInteger(row.end)||row.start<0||row.end<row.start)return unknown('file-entry');
   seen.add(name);
+  if(typeof onFile==='function')onFile(name,row.end-row.start);
   if(!name.startsWith('/texlive/')||row.end===row.start)continue;
   const basename=name.split('/').at(-1);
   if(Object.hasOwn(coverage,basename))coverage[basename]++;
