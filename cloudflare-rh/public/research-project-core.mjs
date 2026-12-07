@@ -426,6 +426,44 @@ export async function prepareProjectPipelineResume(project,file){
  validateProjectBatchProposal(p,proposal);
  return {proposal,file:{...d.file},raw:d.inputJson};
 }
+// 成果包单项提取：历史版本允许读取仍与当前本机回执完全一致的记录。
+ // 不恢复计划、不导入其他记录、不重跑、不将包内正文持久化。
+export async function extractProjectResult(project,taskId,file){
+ const p=validateProject(project),t=p.tasks.find(x=>x.id===taskId);
+ need(isDirect(t),'请选择当前有本机直接执行回执的任务');
+ const {value:b}=await readRecord(file,MAX_BATCH_RESUME_BYTES);
+ need(b&&b.projectId===p.id&&int(b.revision,0,p.revision)&&typeof b.scope==='string'&&b.scope.length<=500,'成果包项目或版本不一致');
+ const rows=b.records;
+ need(Array.isArray(rows)&&rows.length>=1&&rows.length<=MAX_BATCH_TASKS,'成果包记录数量无效');
+ let planned;
+ if(b.schema==='rhmath-project-batch-result/1'){
+  need(obj(b,['schema','projectId','revision','planned','records','failure','scope']),'批量成果包格式无效');
+  planned=b.planned;
+  need(Array.isArray(planned)&&planned.length>=rows.length&&planned.length<=MAX_BATCH_TASKS&&planned.every(id)&&new Set(planned).size===planned.length,'成果包计划无效');
+  need(rows.length===planned.length?b.failure===null:obj(b.failure,['id','reason'])&&b.failure.id===planned[rows.length]&&typeof b.failure.reason==='string'&&b.failure.reason.length<=300,'成果包停止位置无效');
+ }else if(b.schema==='rhmath-project-pipeline-result/1'){
+  need(obj(b,['schema','projectId','revision','sourceId','adapter','records','derived','failure','scope'])&&id(b.sourceId)&&Object.hasOwn(HANDOFF_ADAPTERS,b.adapter),'流水线成果包格式无效');
+  need(b.derived===null||obj(b.derived,['taskId','file','inputJson'])&&id(b.derived.taskId)&&b.derived.taskId!==b.sourceId,'流水线派生引用无效');
+  planned=b.derived?[b.sourceId,b.derived.taskId]:[b.sourceId];
+  need(rows.length<=planned.length,'流水线记录数量无效');
+  need(b.failure===null?rows.length===2&&planned.length===2:obj(b.failure,['stage','reason'])&&typeof b.failure.reason==='string'&&b.failure.reason.length<=300&&rows.length===1&&((b.failure.stage==='handoff'&&b.derived===null)||(b.failure.stage==='downstream'&&b.derived!==null)),'流水线停止位置无效');
+  need(rows[0]?.module===HANDOFF_ADAPTERS[b.adapter].module&&(rows.length===1||rows[1]?.module==='research'),'流水线模块不一致');
+ }else throw Error('仅支持本机批量或两段科研流水线成果包');
+ let total=0,selected=null;
+ for(let i=0;i<rows.length;i++){
+  const r=rows[i];
+  need(obj(r,['id','module','receipt','recordJson'])&&r.id===planned[i]&&Object.hasOwn(directKinds,r.module)&&typeof r.recordJson==='string','成果包记录顺序或结构无效');
+  const bytes=utf8.encode(r.recordJson);total+=bytes.byteLength;
+  need(total<=MAX_BATCH_BYTES&&bytes.byteLength<= (r.module==='measurement'?MAX_MEASUREMENT_RECORD:MAX_COMPUTE_RECORD),'成果包记录超限');
+  if(r.id===taskId){
+   need(r.module===t.module&&canonical(r.receipt)===canonical(t.receipt),'所选记录回执与当前本机回执不一致');
+   need(bytes.byteLength===t.receipt.recordBytes&&await sha256(bytes)===t.receipt.recordSha256,'所选原始记录摘要不一致');
+   selected=r.recordJson;
+  }
+ }
+ need(selected!==null,'成果包没有所选任务的记录');
+ return {projectId:p.id,revision:p.revision,taskId,module:t.module,name:'rhmath-'+t.module+'-result-'+taskId+'.json',raw:selected};
+}
 function invalidateDescendants(p,taskId){
  const affected=new Set([taskId]);
  for(const t of p.tasks)if(t.dependsOn.some(id=>affected.has(id))){affected.add(t.id);delete t.receipt}
