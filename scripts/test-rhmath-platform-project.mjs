@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {MODULES,newProject,validateProject,parseProject,importAsNew,changeProject,fileReference,taskRoute,MAX_FILE_BYTES,verifyMeasurementRecord,verifyComputeRecord,runProjectWorker,executionReadiness,executeProjectTask,planProjectBatch,executeProjectBatch,prepareProjectHandoff,executeProjectHandoffPipeline,projectPlanningMessages,parseProjectPlanningReply,validateProjectBatchProposal,prepareProjectBatchResume,prepareProjectPipelineResume,extractProjectResult,collectProjectEvidence} from '../cloudflare-rh/public/research-project-core.mjs';
+import {MODULES,newProject,validateProject,parseProject,importAsNew,changeProject,fileReference,taskRoute,MAX_FILE_BYTES,verifyMeasurementRecord,verifyComputeRecord,runProjectWorker,executionReadiness,executeProjectTask,planProjectBatch,executeProjectBatch,prepareProjectHandoff,executeProjectHandoffPipeline,projectPlanningMessages,parseProjectPlanningReply,validateProjectBatchProposal,prepareProjectBatchResume,prepareProjectPipelineResume,extractProjectResult,collectProjectEvidence,verifyProjectResultBundle} from '../cloudflare-rh/public/research-project-core.mjs';
 const id=n=>n.toString(16).padStart(32,'0'),hash=n=>n.toString(16).padStart(64,'0');
 const p=newProject(id(1),'综合科研');assert.equal(p.revision,0);
 const f={sha256:hash(1),name:'实验.csv',bytes:8};
@@ -211,6 +211,23 @@ const evidence=await collectProjectEvidence(batchState,[...allIds].reverse(),[..
 assert.equal(evidence.schema,'rhmath-project-evidence/1');
 assert.deepEqual(evidence.records,evidenceRows);
 assert.equal(evidence.revision,batchState.revision);
+const beforeBundleCheck=JSON.stringify(batchState);
+const allVerified=await verifyProjectResultBundle(batchState,asFile(evidence));
+assert.equal(allVerified.schema,'rhmath-project-bundle-check/1');
+assert.equal(allVerified.records.length,3);
+assert.deepEqual(allVerified.records.map(r=>r.recordSha256),evidenceRows.map(r=>r.receipt.recordSha256));
+assert.equal(allVerified.totalBytes,evidenceRows.reduce((n,r)=>n+r.receipt.recordBytes,0));
+assert.equal(JSON.stringify(batchState),beforeBundleCheck);
+assert.ok(!JSON.stringify(allVerified).includes('recordJson'));
+const oldVerified=await verifyProjectResultBundle(batchState,asFile(partial));
+assert.equal(oldVerified.records.length,1);assert.equal(oldVerified.plannedCount,3);assert.equal(oldVerified.reportedFailure,true);
+assert.ok(oldVerified.bundleRevision<oldVerified.revision);
+const nonSelectedTamper={...evidence,records:[evidence.records[0],{...evidence.records[1],recordJson:evidence.records[1].recordJson+' '},evidence.records[2]]};
+assert.equal((await extractProjectResult(batchState,allIds[0],asFile(nonSelectedTamper))).raw,evidence.records[0].recordJson);
+await assert.rejects(verifyProjectResultBundle(batchState,asFile(nonSelectedTamper)),/摘要不一致/);
+await assert.rejects(verifyProjectResultBundle(apply(batchState,{type:'clear-receipt',id:allIds[0]}),asFile(evidence)),/当前有效/);
+await assert.rejects(verifyProjectResultBundle(batchState,asFile({...evidence,projectId:id(199)})),/项目或版本/);
+await assert.rejects(verifyProjectResultBundle(batchState,asFile({...evidence,records:[evidence.records[0],evidence.records[0]]})),/重复/);
 for(const row of evidenceRows)assert.equal((await extractProjectResult(batchState,row.id,asFile(evidence))).raw,row.recordJson);
 for(const files of [evidenceFiles.slice(1),[evidenceFiles[0],evidenceFiles[0],evidenceFiles[2]],[new File([evidenceRows[0].recordJson+' '],'altered.json'),...evidenceFiles.slice(1)]])
  await assert.rejects(collectProjectEvidence(batchState,allIds,files));
