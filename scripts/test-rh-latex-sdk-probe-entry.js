@@ -16,9 +16,10 @@ Object.assign(cases,xetexPrimitiveFixtures);
 const otf=xetexPrimitiveFixtures['xe-primitive-otf'];
 cases['xe-primitive-otf-eager']={...otf,lazy:false};
 cases['xe-primitive-otf-absolute']={...otf,source:otf.source.replace('lmroman10-regular.otf','/texlive/texmf-dist/fonts/opentype/public/lm/lmroman10-regular.otf')};
-cases['xe-primitive-otf-local']={...otf,source:otf.source.replace('lmroman10-regular.otf','./rhmath-probe-native.otf'),local:true,lazy:false};
-// Expose only the fixed local-font source for the native control.
-window.rhmathDirectSdkLocalSource=()=>cases['xe-primitive-otf-local'].source;
+cases['xe-primitive-otf-local']={...otf,source:otf.source.replace('lmroman10-regular.otf','./rhmath-probe-native.otf'),localFont:'rhmath-probe-native.otf',lazy:false};
+cases['xe-primitive-ttf-local']={...cases['xe-primitive-ttf-local'],localFont:'rhmath-probe-native.ttf',lazy:false};
+// Only fixed fixtures can request a native control; never accept user paths.
+window.rhmathDirectSdkLocalSource=id=>{const c=cases[id];if(!c?.localFont)throw Error('unknown fixed native fixture');return c.source};
 let live=null;
 window.rhmathDirectSdkState=()=>live?{id:live.id,release:latexRuntimeRelease,phase:live.phase,lazyFS:live.lazyFS,logs:[...live.logs],errors:[...live.errors],milestones:[...live.milestones],outcome:live.outcome,fontSha256:live.fontSha256||null}:null;
 window.rhmathDirectSdkProbe=async(id,fontFixture=null)=>{
@@ -30,12 +31,12 @@ window.rhmathDirectSdkProbe=async(id,fontFixture=null)=>{
   compiler=new SiglumCompiler({onLog,wasmUrl:latexRuntimeOrigin+'/wasm/busytex.wasm',bundlesUrl:latexRuntimeOrigin+'/bundles',ctanProxyUrl:latexRuntimeOrigin,workerUrl:'/static/latex/worker.js',jsUrl:'/static/latex/busytex.js',xzwasmUrl:'/static/latex/xzwasm.js',enableDocCache:false,enableLazyFS:c.lazy!==false});
   await compiler.init();phase='compile';live.phase=phase;
   const additionalFiles={};
-  if(c.local){
+  if(c.localFont){
    if(!fontFixture||!Array.isArray(fontFixture.bytes)||fontFixture.bytes.length<12||fontFixture.bytes.length>2*1024*1024||!fontFixture.bytes.every(v=>Number.isInteger(v)&&v>=0&&v<=255))throw Error('missing or invalid native font fixture');
    const bytes=Uint8Array.from(fontFixture.bytes);
    const sha256=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('');
    if(sha256!==fontFixture.sha256)throw Error('native font fixture SHA-256 mismatch');
-   additionalFiles['rhmath-probe-native.otf']=bytes;live.fontSha256=sha256;
+   additionalFiles[c.localFont]=bytes;live.fontSha256=sha256;
   }
   const result=await compiler.compile(c.source,{engine:c.engine,mainFile:'main.tex',additionalFiles,useCache:false});
   live.outcome={success:result.success===true,error:String(result.error||'').slice(0,2000)};

@@ -246,7 +246,7 @@ jobs:
         env:
           RHMATH_PUBLICATION_REFERENCE_INPUT: ${{ runner.temp }}/rhmath-publication-reference
         run: |
-          sudo apt-get install -y texlive-xetex texlive-latex-extra texlive-fonts-recommended texlive-lang-chinese
+          sudo apt-get install -y texlive-xetex texlive-latex-extra texlive-fonts-recommended texlive-lang-chinese fonts-dejavu-core
           xelatex --version
           python3 -u scripts/test-rhmath-project-tex-native.py
       - name: AI exam browser fixture acceptance (no production credentials)

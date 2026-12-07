@@ -2,6 +2,7 @@
 No manuscript, account credentials, network uploads or production changes.
 """
 import hashlib, json, os, pathlib, subprocess, tempfile, threading
+from urllib.request import Request, build_opener, HTTPRedirectHandler
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from playwright.sync_api import sync_playwright, expect
@@ -32,14 +33,64 @@ def local_runtime_identity():
             "release":manifest["release"],"upstreamManifestSha256":manifest["upstreamManifestSha256"],
             "localAssets":manifest["assets"],"scope":"Actual staged local files; remote WASM and bundles not hashed here."}
 
+# Independently sample the fixed remote binary against its hash-verified manifest.
+# This is evidence of bytes returned by a separate HTTP request, not a claim
+# that every browser cache entry or actual WASM instance was measured.
+def remote_runtime_identity(local):
+    class NoRedirect(HTTPRedirectHandler):
+        def redirect_request(self, req, fp, code, msg, headers, newurl):
+            raise ValueError("Unexpected runtime redirect")
+    opener=build_opener(NoRedirect())
+    release=local["release"]
+    if release!="tl2026-0cc2592f50103429":
+        raise ValueError("Unexpected pinned release")
+    base="https://packages.siglum.org/releases/"+release
+    def read_asset(name,limit):
+        target=base+"/"+name
+        digest=hashlib.sha256()
+        total=0
+        manifest_bytes=bytearray()
+        prefix=b""
+        with opener.open(Request(target,headers={"Accept-Encoding":"identity"}),timeout=45) as response:
+            if response.status!=200 or response.geturl()!=target:
+                raise ValueError("Unexpected runtime response")
+            while chunk:=response.read(1024*1024):
+                total+=len(chunk)
+                if total>limit:
+                    raise ValueError("Remote runtime asset exceeds limit")
+                if len(prefix)<8:
+                    prefix=(prefix+chunk)[:8]
+                digest.update(chunk)
+                if name=="runtime.json":
+                    manifest_bytes.extend(chunk)
+        if not total:
+            raise ValueError("Empty runtime asset")
+        return {"bytes":total,"sha256":digest.hexdigest()},bytes(manifest_bytes),prefix
+    meta,raw,_=read_asset("runtime.json",2*1024*1024)
+    if meta["sha256"]!=local["upstreamManifestSha256"]:
+        raise ValueError("Remote manifest digest mismatch")
+    manifest=json.loads(raw)
+    expected=manifest.get("files",{}).get("wasm/busytex.wasm",{}).get("sha256")
+    if not isinstance(expected,str) or len(expected)!=64 or any(c not in "0123456789abcdef" for c in expected):
+        return {"status":"unavailable","reason":"Verified upstream manifest does not expose a valid WASM digest","manifest":meta}
+    actual,_,prefix=read_asset("wasm/busytex.wasm",128*1024*1024)
+    if prefix!=b"\x00asm\x01\x00\x00\x00" or actual["sha256"]!=expected:
+        raise ValueError("Remote WASM identity mismatch")
+    return {"status":"verified","manifest":meta,"wasm":actual,"scope":"Independent fixed HTTP readback, not browser instance measurement"}
+
 runtime_identity=local_runtime_identity()
+try:
+    runtime_identity["remoteReadback"]=remote_runtime_identity(runtime_identity)
+except Exception as error:
+    # Keep the differential fixtures running even if independent readback fails.
+    runtime_identity["remoteReadback"]={"status":"failed","reason":str(error)[:300]}
 print(json.dumps({"runtimeIdentity":runtime_identity},ensure_ascii=False),flush=True)
 out=[]
 try:
     with sync_playwright() as p:
         browser=p.chromium.launch()
         required=("pdf-default","xe-default","xe-filename","xe-family")
-        diagnostic=("xe-eager-default","xe-eager-filename","xe-primitive-tfm","xe-primitive-otf","xe-primitive-family","xe-primitive-otf-eager","xe-primitive-otf-absolute","xe-primitive-otf-local")
+        diagnostic=("xe-eager-default","xe-eager-filename","xe-primitive-tfm","xe-primitive-otf","xe-primitive-family","xe-primitive-otf-eager","xe-primitive-otf-absolute","xe-primitive-otf-local","xe-primitive-ttf-local")
         for fixture in (*required,*diagnostic):
             context=browser.new_context(service_workers="block")
             page=context.new_page()
@@ -57,27 +108,30 @@ try:
                 # bounded race and always destroy the context on timeout.
                 font_fixture=None
                 native_control=None
-                if fixture=="xe-primitive-otf-local":
-                    font_path=subprocess.check_output(["kpsewhich","lmroman10-regular.otf"],text=True,timeout=15).strip()
-                    assert font_path, "Native Latin Modern OTF not found"
+                if fixture in ("xe-primitive-otf-local","xe-primitive-ttf-local"):
+                    is_ttf=fixture.endswith("ttf-local")
+                    name="rhmath-probe-native.ttf" if is_ttf else "rhmath-probe-native.otf"
+                    marker="RHMathPrimitiveTTF" if is_ttf else "RHMathPrimitiveOTF"
+                    font_path="/usr/share/fonts/truetype/dejavu/DejaVuSerif.ttf" if is_ttf else subprocess.check_output(["kpsewhich","lmroman10-regular.otf"],text=True,timeout=15).strip()
+                    assert font_path and pathlib.Path(font_path).is_file(), "Fixed native font not found"
                     raw=pathlib.Path(font_path).read_bytes()
-                    assert 12<=len(raw)<=2*1024*1024 and raw[:4]==b"OTTO"
+                    assert 12<=len(raw)<=2*1024*1024 and raw[:4]==(b"\x00\x01\x00\x00" if is_ttf else b"OTTO")
                     digest=hashlib.sha256(raw).hexdigest()
-                    source=page.evaluate("window.rhmathDirectSdkLocalSource()")
+                    source=page.evaluate("id=>window.rhmathDirectSdkLocalSource(id)",fixture)
                     with tempfile.TemporaryDirectory() as tmp:
                         work=pathlib.Path(tmp)
-                        (work/"rhmath-probe-native.otf").write_bytes(raw)
+                        (work/name).write_bytes(raw)
                         (work/"main.tex").write_text(source,encoding="utf-8")
                         subprocess.run(["xelatex","-no-shell-escape","-halt-on-error","-interaction=nonstopmode","main.tex"],cwd=work,check=True,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=45)
                         native_pdf=(work/"main.pdf").read_bytes()
                         assert native_pdf.startswith(b"%PDF-") and native_pdf.rstrip().endswith(b"%%EOF")
                         native_text=subprocess.check_output(["pdftotext",str(work/"main.pdf"),"-"],text=True,timeout=15)
-                        assert "RHMathPrimitiveOTF" in native_text
+                        assert marker in native_text
                         native_log=(work/"main.log").read_text(encoding="utf-8",errors="replace")
                         assert all("RHMATH-PROBE:"+stage in native_log for stage in ("before-font","after-font","after-shipout"))
-                        assert hashlib.sha256((work/"rhmath-probe-native.otf").read_bytes()).hexdigest()==digest
+                        assert hashlib.sha256((work/name).read_bytes()).hexdigest()==digest
                     font_fixture={"bytes":list(raw),"sha256":digest}
-                    native_control={"fontSha256":digest,"fontBytes":len(raw),"pdfBytes":len(native_pdf),"textVerified":True}
+                    native_control={"fontFormat":"TTF" if is_ttf else "OTF","fontSha256":digest,"fontBytes":len(raw),"pdfBytes":len(native_pdf),"textVerified":True}
                 r=page.evaluate("""({id,font})=>Promise.race([window.rhmathDirectSdkProbe(id,font),new Promise((_,reject)=>setTimeout(()=>reject(Error('SDK fixture timeout')),180000))])""",{"id":fixture,"font":font_fixture})
                 r["finalState"]=page.evaluate("window.rhmathDirectSdkState()")
                 r["browserEvents"]=events
@@ -120,5 +174,6 @@ finally:
 report={"schema":"rhmath-sdk-differential-v1","fixtures":out,"runtimeIdentity":runtime_identity,"scope":"Direct SDK only; compare with existing site smoke matrix. No inference of upstream root cause from failure alone."}
 path=pathlib.Path(os.environ.get("RUNNER_TEMP",tempfile.gettempdir()))/"rhmath-sdk-probe.json"
 path.write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding="utf8")
+assert runtime_identity["remoteReadback"]["status"]!="failed", "Independent runtime identity readback failed; see report"
 assert len(out)==len(required+diagnostic) and {r["id"] for r in out}==set(required+diagnostic), "Missing diagnostic fixtures"
 assert all(r.get("success") and r.get("textVerified") and r.get("finalState",{}).get("phase")=="done" for r in out if r["id"] in required),"Direct SDK fixtures failed; inspect diagnostic artifact and site smoke logs"
