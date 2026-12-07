@@ -8,6 +8,7 @@ on:
       - 'cloudflare-rh/latex-workbench/**'
       - 'cloudflare-rh/public/latex/examples/**'
       - 'cloudflare-rh/src/latex-starters.js'
+      - 'cloudflare-rh/public/research-project-core.mjs'
       - '.github/workflows/rhmath-native-latex-acceptance.yml'
   pull_request:
     branches: [main]
@@ -15,6 +16,7 @@ on:
       - 'cloudflare-rh/latex-workbench/**'
       - 'cloudflare-rh/public/latex/examples/**'
       - 'cloudflare-rh/src/latex-starters.js'
+      - 'cloudflare-rh/public/research-project-core.mjs'
       - '.github/workflows/rhmath-native-latex-acceptance.yml'
 permissions:
   contents: read
@@ -24,6 +26,8 @@ jobs:
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
