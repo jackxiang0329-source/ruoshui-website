@@ -144,7 +144,7 @@ try:
         assert report['earned']==0 and report['objectiveMax']==10 and len(report['wrong'])==1
         assert 'fixture-secret' not in raw.decode()
         # A/B association explicitly detached before editing a single draft.
-        page.once('dialog',lambda dialog:dialog.accept())
+        # The persistent page dialog handler above already accepts this confirmation.
         page.locator('#detach-edition').click()
         expect(page.locator('#edition')).to_be_hidden()
         page.get_by_role('button',name='编辑AI题',exact=True).click()
