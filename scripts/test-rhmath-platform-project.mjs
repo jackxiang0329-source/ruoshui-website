@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {MODULES,newProject,validateProject,parseProject,importAsNew,changeProject,fileReference,taskRoute,MAX_FILE_BYTES,verifyMeasurementRecord,verifyComputeRecord,runProjectWorker,executionReadiness,executeProjectTask,planProjectBatch,executeProjectBatch,prepareProjectHandoff,executeProjectHandoffPipeline,projectPlanningMessages,parseProjectPlanningReply,validateProjectBatchProposal,prepareProjectBatchResume,prepareProjectPipelineResume,extractProjectResult,collectProjectEvidence,verifyProjectResultBundle,prepareProjectPublicationReference,parseProjectPublicationReference,verifyProjectPublicationReference} from '../cloudflare-rh/public/research-project-core.mjs';
+import {MODULES,newProject,validateProject,parseProject,importAsNew,changeProject,fileReference,taskRoute,MAX_FILE_BYTES,verifyMeasurementRecord,verifyComputeRecord,runProjectWorker,executionReadiness,executeProjectTask,planProjectBatch,executeProjectBatch,prepareProjectHandoff,executeProjectHandoffPipeline,projectPlanningMessages,parseProjectPlanningReply,validateProjectBatchProposal,prepareProjectBatchResume,prepareProjectPipelineResume,extractProjectResult,collectProjectEvidence,verifyProjectResultBundle,prepareProjectPublicationReference,parseProjectPublicationReference,verifyProjectPublicationReference,formatProjectPublicationReport,prepareProjectPublicationReport} from '../cloudflare-rh/public/research-project-core.mjs';
 const id=n=>n.toString(16).padStart(32,'0'),hash=n=>n.toString(16).padStart(64,'0');
 const p=newProject(id(1),'综合科研');assert.equal(p.revision,0);
 const f={sha256:hash(1),name:'实验.csv',bytes:8};
@@ -231,6 +231,19 @@ assert.deepEqual(parseProjectPublicationReference(publication.raw),publicationDo
 const checkedPublication=await verifyProjectPublicationReference(batchState,asFile(evidence),publicationFile);
 assert.equal(checkedPublication.records,2);
 assert.equal(checkedPublication.referenceSha256,sha(publication.raw));
+const printable=await prepareProjectPublicationReport(batchState,asFile(evidence),[allIds[2],allIds[0]]);
+assert.equal(printable.referenceSha256,sha(publication.raw));
+assert.match(printable.name,/\.html$/);
+assert.ok(printable.html.includes(publicationDoc.records[0].recordSha256)&&printable.html.includes(publicationDoc.records[1].recordSha256));
+assert.match(printable.html,/不独立认证来源、数学正确性/);
+assert.match(printable.html,/default-src 'none'/);
+assert.equal((await prepareProjectPublicationReport(batchState,asFile(evidence),[allIds[0],allIds[2]])).html,printable.html);
+const injected={...publicationDoc,records:[{...publicationDoc.records[0],result:{text:'</pre><script>alert(1)</script><img src="https://fixture.example/a"> & \u202e'}},publicationDoc.records[1]]};
+const inert=await formatProjectPublicationReport(JSON.stringify(injected));
+assert.ok(!inert.html.includes('<script>')&&!inert.html.includes('<img src='));
+assert.match(inert.html,/&lt;\/pre&gt;&lt;script&gt;/);
+assert.ok(inert.html.includes('\\u202e')&&!inert.html.includes('\u202e'));
+assert.equal(JSON.stringify(batchState),beforeBundleCheck);
 assert.equal((await verifyProjectPublicationReference(apply(batchState,{type:'rename',title:'出版复核历史版本'}),asFile(evidence),publicationFile)).records,2);
 const tamperedReference={...publicationDoc,records:[{...publicationDoc.records[0],result:{fabricated:true}},publicationDoc.records[1]]};
 await assert.rejects(verifyProjectPublicationReference(batchState,asFile(evidence),asFile(tamperedReference)),/内容与当前回执/);
@@ -247,6 +260,7 @@ const nonSelectedTamper={...evidence,records:[evidence.records[0],{...evidence.r
 assert.equal((await extractProjectResult(batchState,allIds[0],asFile(nonSelectedTamper))).raw,evidence.records[0].recordJson);
 await assert.rejects(verifyProjectResultBundle(batchState,asFile(nonSelectedTamper)),/摘要不一致/);
 await assert.rejects(prepareProjectPublicationReference(batchState,asFile(nonSelectedTamper),[allIds[0]]),/摘要不一致/);
+await assert.rejects(prepareProjectPublicationReport(batchState,asFile(nonSelectedTamper),[allIds[0]]),/摘要不一致/);
 await assert.rejects(verifyProjectResultBundle(apply(batchState,{type:'clear-receipt',id:allIds[0]}),asFile(evidence)),/当前有效/);
 await assert.rejects(verifyProjectResultBundle(batchState,asFile({...evidence,projectId:id(199)})),/项目或版本/);
 await assert.rejects(verifyProjectResultBundle(batchState,asFile({...evidence,records:[evidence.records[0],evidence.records[0]]})),/重复/);
