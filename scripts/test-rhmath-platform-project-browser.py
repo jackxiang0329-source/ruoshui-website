@@ -190,6 +190,9 @@ try:
         batch=json.loads(Path(batch_download.value.path()).read_bytes())
         assert batch['schema']=='rhmath-project-batch-result/1' and batch['failure'] is None
         assert [r['id'] for r in batch['records']]==batch_ids
+        other.locator('#batch-resume-file').set_input_files({'name':'complete.json','mimeType':'application/json','buffer':Path(batch_download.value.path()).read_bytes()})
+        other.locator('#batch-resume').click()
+        expect(other.locator('#status')).to_contain_text('只接受含已完成前缀')
         import hashlib
         for record in batch['records']:
             assert hashlib.sha256(record['recordJson'].encode()).hexdigest()==record['receipt']['recordSha256']
