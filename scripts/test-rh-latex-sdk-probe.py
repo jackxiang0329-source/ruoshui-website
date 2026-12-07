@@ -20,12 +20,21 @@ try:
         for fixture in ("pdf-default","xe-default","xe-filename","xe-family"):
             context=browser.new_context(service_workers="block")
             page=context.new_page()
+            events=[]
+            def capture(kind,value):
+                events.append({"kind":kind,"value":str(value)[:600]})
+                if len(events)>60:events.pop(0)
+            page.on("pageerror",lambda e:capture("pageerror",e))
+            page.on("requestfailed",lambda request:capture("requestfailed",request.url+" "+str(request.failure)))
+            page.on("console",lambda message:capture("console-"+message.type,message.text) if message.type in ("warning","error") else None)
             try:
                 page.goto(url,wait_until="domcontentloaded",timeout=30000)
                 page.wait_for_function("typeof window.rhmathDirectSdkProbe==='function'",timeout=30000)
                 # page.evaluate does not have a per-call timeout; implement a
                 # bounded race and always destroy the context on timeout.
                 r=page.evaluate("""id=>Promise.race([window.rhmathDirectSdkProbe(id),new Promise((_,reject)=>setTimeout(()=>reject(Error('SDK fixture timeout')),180000))])""",fixture)
+                r["finalState"]=page.evaluate("window.rhmathDirectSdkState()")
+                r["browserEvents"]=events
                 data=r.pop("pdf",None)
                 if r["success"]:
                     raw=bytes(data or [])
@@ -40,7 +49,12 @@ try:
                 out.append(r)
                 print(json.dumps(r,ensure_ascii=False),flush=True)
             except Exception as e:
-                out.append({"id":fixture,"success":False,"probeError":str(e)[:2000]})
+                state=None
+                try:
+                    state=page.evaluate("typeof window.rhmathDirectSdkState==='function'?window.rhmathDirectSdkState():null")
+                except Exception as state_error:
+                    capture("state-unavailable",state_error)
+                out.append({"id":fixture,"success":False,"probeError":str(e)[:2000],"lastState":state,"browserEvents":events})
                 print(json.dumps(out[-1],ensure_ascii=False),flush=True)
             finally:
                 context.close()
@@ -50,4 +64,4 @@ finally:
 report={"schema":"rhmath-sdk-differential-v1","fixtures":out,"scope":"Direct SDK only; compare with existing site smoke matrix. No inference of upstream root cause from failure alone."}
 path=pathlib.Path(os.environ.get("RUNNER_TEMP",tempfile.gettempdir()))/"rhmath-sdk-probe.json"
 path.write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding="utf8")
-assert len(out)==4 and all(r.get("success") and r.get("textVerified") for r in out),"Direct SDK fixtures failed; inspect diagnostic artifact and site smoke logs"
+assert len(out)==4 and all(r.get("success") and r.get("textVerified") and r.get("finalState",{}).get("phase")=="done" for r in out),"Direct SDK fixtures failed; inspect diagnostic artifact and site smoke logs"
