@@ -10,6 +10,7 @@ for(const p of ['cloudflare-rh/src/worker.js','cloudflare-rh/public/app.js','clo
  runNode(['--check',p]);
 }
 runNode(['scripts/test-rhmath-exam-integration.mjs']);
+runNode(['scripts/test-rhmath-exam-service.mjs']);
 runNode(['scripts/sync-rh-corpus.mjs','--self-test']);
 runNode(['cloudflare-rh/scripts/collect-independent.mjs','--self-test']);
 runNode(['cloudflare-rh/scripts/test-open-math.mjs']);
