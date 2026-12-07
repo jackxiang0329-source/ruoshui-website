@@ -203,14 +203,55 @@ try:
         expect(page.locator('#status')).to_contain_text('无法确认普通 Office 文档类型',timeout=15000)
         expect(page.locator('#generate')).to_be_enabled()
         assert len(calls)==before
-        page.locator('#files').set_input_files({'name':'mobile-upload','mimeType':'application/octet-stream','buffer':office_fixture})
+        # Small actual OOXML ZIP fixtures with real XML parts and internal relationships.
+        ct='http://schemas.openxmlformats.org/package/2006/content-types'
+        pr='http://schemas.openxmlformats.org/package/2006/relationships'
+        od='http://schemas.openxmlformats.org/officeDocument/2006/relationships'
+        ss='http://schemas.openxmlformats.org/spreadsheetml/2006/main'
+        pp='http://schemas.openxmlformats.org/presentationml/2006/main'
+        aa='http://schemas.openxmlformats.org/drawingml/2006/main'
+        def package(main,mime,parts,target=None,mode=''):
+            out=BytesIO()
+            with zipfile.ZipFile(out,'w',compression=zipfile.ZIP_DEFLATED) as z:
+                z.writestr('[Content_Types].xml',f'<Types xmlns="{ct}"><Default Extension="xml" ContentType="application/xml"/><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Override PartName="/{main}" ContentType="{mime}"/></Types>')
+                z.writestr('_rels/.rels',f'<Relationships xmlns="{pr}"><Relationship Id="rId1" Type="{od}/officeDocument" Target="{target or main}" {mode}/></Relationships>')
+                for key,value in parts.items():z.writestr(key,value)
+            return out.getvalue()
+        xm='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml'
+        pm='application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml'
+        xparts={
+            'xl/workbook.xml':f'<workbook xmlns="{ss}" xmlns:r="{od}"><sheets><sheet name="统计资料" sheetId="1" r:id="rId1"/></sheets></workbook>',
+            'xl/_rels/workbook.xml.rels':f'<Relationships xmlns="{pr}"><Relationship Id="rId1" Type="{od}/worksheet" Target="worksheets/sheet1.xml"/></Relationships>',
+            'xl/worksheets/sheet1.xml':f'<worksheet xmlns="{ss}"><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>RHMATH_XLSX_FIXTURE</t></is></c></row></sheetData></worksheet>'
+        }
+        pparts={
+            'ppt/presentation.xml':f'<p:presentation xmlns:p="{pp}" xmlns:r="{od}"><p:sldIdLst><p:sldId id="256" r:id="rId1"/></p:sldIdLst></p:presentation>',
+            'ppt/_rels/presentation.xml.rels':f'<Relationships xmlns="{pr}"><Relationship Id="rId1" Type="{od}/slide" Target="slides/slide1.xml"/></Relationships>',
+            'ppt/slides/slide1.xml':f'<p:sld xmlns:p="{pp}" xmlns:a="{aa}"><p:cSld><p:spTree><p:sp><p:txBody><a:p><a:r><a:t>RHMATH_PPTX_FIXTURE</a:t></a:r></a:p></p:txBody></p:sp></p:spTree></p:cSld></p:sld>'
+        }
+        for bad in [
+            package('xl/workbook.xml',xm,xparts,target='https://invalid.example/file',mode='TargetMode="External"'),
+            package('xl/workbook.xml',xm,{**xparts,'xl/vbaProject.bin':b'fixture'}),
+            package('xl/workbook.xml',xm,{**xparts,**pparts})
+        ]:
+            page.locator('#files').set_input_files({'name':'bad-office.bin','mimeType':'application/octet-stream','buffer':bad})
+            page.locator('#consent').check();page.locator('#generate').click()
+            expect(page.locator('#status')).to_contain_text('无法确认普通 Office 文档类型',timeout=15000)
+            expect(page.locator('#generate')).to_be_enabled()
+            assert len(calls)==before
+        page.locator('#files').set_input_files([
+            {'name':'mobile-upload','mimeType':'application/octet-stream','buffer':office_fixture},
+            {'name':'spreadsheet.bin','mimeType':'application/octet-stream','buffer':package('xl/workbook.xml',xm,xparts)},
+            {'name':'slides.dat','mimeType':'application/octet-stream','buffer':package('ppt/presentation.xml',pm,pparts)}
+        ])
         page.locator('#consent').check();page.locator('#generate').click()
         expect(page.locator('#result')).to_be_visible(timeout=20000)
         expect(page.locator('#generate')).to_be_enabled()
         assert len(calls)==before+1
         sent=json.dumps(calls[-1][1],ensure_ascii=False)
         assert 'DOCX 正文与原生公式结构转录' in sent and 'mobile-upload' in sent
-        print('实际生成 DOCX 通用文件名提取、普通 ZIP 及不符类型声明拒绝通过')
+        assert 'RHMATH_XLSX_FIXTURE' in sent and 'RHMATH_PPTX_FIXTURE' in sent
+        print('真实 DOCX 与结构化 XLSX/PPTX 通用文件名提取；普通ZIP、宏、外部主关系及混合包拒绝通过')
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth+2'),'mobile horizontal overflow'
         assert not errors,errors
         browser.close()
