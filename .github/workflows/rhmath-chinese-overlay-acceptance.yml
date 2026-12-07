@@ -132,7 +132,7 @@ jobs:
           for name in rhmath-quick-source.tar.gz texlyre-source.tar.gz texlyre-LICENSE.txt texlyre-source.txt; do
             docker cp "$cid:/usr/share/nginx/html/$name" "$RUNNER_TEMP/bridge-input/$name"
           done
-          RHMATH_UNIFIED_BRIDGE_DIR="$RUNNER_TEMP/bridge-input" node scripts/build-rh-latex.mjs dist-rh-latex
+          RHMATH_UNIFIED_DEFAULT=1 RHMATH_UNIFIED_BRIDGE_DIR="$RUNNER_TEMP/bridge-input" node scripts/build-rh-latex.mjs dist-rh-latex
           test -f dist-rh-latex/texlyre/rhmath-bridge/installation.json
           test -f dist-rh-latex/texlyre/rhmath-bridge/bridge.html
       - name: Mount main site and the exact same BusyTeX resources on one origin
