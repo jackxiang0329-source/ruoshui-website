@@ -15,6 +15,35 @@ export function aiAttachmentKind(name){
  if(/\.(?:png|jpe?g|webp)$/i.test(name))return 'image';
  throw Error('不支持的附件格式：'+name);
 }
+// Shared routing for mobile uploads without a conventional filename. No network,
+// MIME-only guesses, Office archive guessing, or acceptance of renamed executables.
+function imageMime(bytes){
+ if(bytes.length>=8&&[137,80,78,71,13,10,26,10].every((v,i)=>bytes[i]===v))return 'image/png';
+ if(bytes.length>=3&&bytes[0]===255&&bytes[1]===216&&bytes[2]===255)return 'image/jpeg';
+ if(bytes.length>=12&&String.fromCharCode(...bytes.slice(0,4))==='RIFF'&&String.fromCharCode(...bytes.slice(8,12))==='WEBP')return 'image/webp';
+ return null;
+}
+function pdfHeader(bytes){return bytes.length>=8&&/^%PDF-[12]\.[0-9]/.test(String.fromCharCode(...bytes.slice(0,8)))}
+async function attachmentHeader(file,signal){
+ signal.throwIfAborted();
+ const bytes=new Uint8Array(await file.slice(0,12).arrayBuffer());signal.throwIfAborted();
+ return bytes;
+}
+export async function resolveAiAttachment(file,signal){
+ signal.throwIfAborted();
+ if(!file?.size||file.size>LIMIT||typeof file.name!=='string')throw Error('附件为空或超过 20 MiB');
+ let kind;
+ try{kind=aiAttachmentKind(file.name)}catch(e){
+  // Restrict inference to extensionless or generic mobile filenames.
+  if(/\.[^.]+$/.test(file.name)&&!/\.(?:bin|dat)$/i.test(file.name))throw e;
+  const header=await attachmentHeader(file,signal),mime=imageMime(header);
+  if(mime)return {kind:'image',mime,inferred:true};
+  if(pdfHeader(header))return {kind:'pdf',mime:'application/pdf',inferred:true};
+  throw Error('无法从文件签名识别附件：'+file.name+'；请使用支持的原始文件格式');
+ }
+ const mime=kind==='image'?(/\.png$/i.test(file.name)?'image/png':/\.webp$/i.test(file.name)?'image/webp':'image/jpeg'):kind==='pdf'?'application/pdf':null;
+ return {kind,mime,inferred:false};
+}
 export function checkAttachmentText(value){
  if(encoder.encode(value).length>AI_INPUT_LIMIT)throw Error('提取文字超过 120 KB，请按章节拆分。');
  return value;
@@ -25,10 +54,7 @@ async function imageData(blob,signal){
  if(!['image/png','image/jpeg','image/webp'].includes(mime))throw Error('图片 MIME 类型不受支持。');
  const bytes=new Uint8Array(await blob.arrayBuffer());signal.throwIfAborted();
  // Verify signature rather than trusting filename/MIME alone.
- const png=bytes.length>=8&&[137,80,78,71,13,10,26,10].every((v,i)=>bytes[i]===v);
- const jpg=bytes.length>=3&&bytes[0]===255&&bytes[1]===216&&bytes[2]===255;
- const webp=bytes.length>=12&&String.fromCharCode(...bytes.slice(0,4))==='RIFF'&&String.fromCharCode(...bytes.slice(8,12))==='WEBP';
- if(!(mime==='image/png'&&png||mime==='image/jpeg'&&jpg||mime==='image/webp'&&webp))throw Error('图片内容与格式不匹配。');
+ if(imageMime(bytes)!==mime)throw Error('图片内容与格式不匹配。');
  let binary='';for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192));
  return 'data:'+mime+';base64,'+btoa(binary);
 }
@@ -89,13 +115,15 @@ async function pdfMaterial(file,{vision,autoVision=false,remainingImages,signal}
 }
 export async function readAiAttachment(file,{vision=false,autoVision=false,remainingImages=AI_MAX_IMAGES,signal}){
  signal.throwIfAborted();if(!file.size||file.size>LIMIT)throw Error('附件为空或超过 20 MiB：'+file.name);
- const kind=aiAttachmentKind(file.name);
- if(kind==='pdf')return pdfMaterial(file,{vision,autoVision,remainingImages,signal});
+ const {kind,mime}=await resolveAiAttachment(file,signal);
+ if(kind==='pdf'){
+  if(!pdfHeader(await attachmentHeader(file,signal)))throw Error('PDF 内容与格式不匹配。');
+  return pdfMaterial(file,{vision,autoVision,remainingImages,signal});
+ }
  if(kind==='docx')return {text:await docxText(file,signal),images:[]};
  if(kind==='xlsx'||kind==='pptx')return {text:checkAttachmentText(await extractOfficeText(file,kind,signal)),images:[]};
  if(kind==='image'){
   if(!vision||remainingImages<1)throw Error('图片需要启用视觉资料，且总数最多 8 张。');
-  const mime=/\.png$/i.test(file.name)?'image/png':/\.webp$/i.test(file.name)?'image/webp':'image/jpeg';
   return {text:'（图像资料）',images:[{label:file.name,url:await imageData(file.slice(0,file.size,mime),signal)}]};
  }
  if(file.size>AI_INPUT_LIMIT)throw Error('文本附件超过 120 KB：'+file.name);
