@@ -95,6 +95,11 @@ on:
       - 'package.json'
       - 'pnpm-lock.yaml'
       - '.github/workflows/rhmath-main-latex-acceptance.yml'
+# 每个 PR 只保留最新候选的验收；主分支和手动诊断独立运行。
+# 不使用生产部署的并发组，也不把取消视为通过。
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || format('run-{0}', github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 permissions:
   contents: read
 jobs:
