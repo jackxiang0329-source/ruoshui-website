@@ -32,7 +32,7 @@ assert.match(aiRepairPrompt(2),/第 2 轮/);
 assert.equal(aiPublicationRequest('修改第三章'),'修改第三章');
 assert.match(aiPublicationRequest('制作教材','book'),/ctexbook/);
 assert.throws(()=>aiPublicationRequest('任务','constructor'));
-import {aiAttachmentKind,resolveAiAttachment,checkAttachmentText,readAiAttachment,imageDimensions,verifyDecodedDimensions} from '../cloudflare-rh/src/latex-ai-attachments.js';
+import {aiAttachmentKind,resolveAiAttachment,checkAttachmentText,readAiAttachment,imageDimensions,verifyDecodedDimensions,attachmentImageLabel,pdfRasterScale} from '../cloudflare-rh/src/latex-ai-attachments.js';
 assert.equal(aiAttachmentKind('讲义.PDF'),'pdf');
 assert.equal(aiAttachmentKind('资料.docx'),'docx');
 assert.equal(aiAttachmentKind('图片.JPG'),'image');
@@ -1066,3 +1066,14 @@ await assert.rejects(generateOfficeArtifacts(officeTestRaw,officeTestTargets,{re
 const officeAbort=new AbortController();officeAbort.abort();
 await assert.rejects(generateOfficeArtifacts(officeTestRaw,officeTestTargets,{signal:officeAbort.signal,request:async()=>{throw Error('should not request')}}));
 await assert.rejects(generateOfficeArtifacts(officeTestRaw,officeTestTargets,{request:officeMockRequest,assertCurrent:()=>{throw Error('changed')}}));
+
+const longAttachmentName='数学😀'.repeat(100)+'.pdf';
+const boundedLabel=attachmentImageLabel(longAttachmentName,{prefix:'S12 ',page:30});
+assert.ok(boundedLabel.startsWith('S12 ')&&boundedLabel.endsWith(' 第 30 页')&&boundedLabel.length<=260);
+assert.equal(attachmentImageLabel('lecture.pdf',{page:2}),'lecture.pdf 第 2 页');
+assert.equal(attachmentImageLabel('camera-upload'),'camera-upload');
+assert.throws(()=>attachmentImageLabel('x',{page:31}),/标记/);
+assert.equal(pdfRasterScale(800,400),2);assert.equal(pdfRasterScale(100,80),3);
+assert.equal(pdfRasterScale(400,3200),0.5);
+for(const [w,h] of [[0,1],[-1,1],[Infinity,1],[1,NaN]])assert.throws(()=>pdfRasterScale(w,h),/页面尺寸/);
+console.log('PDF raster bounds and preserved page labels passed.');
