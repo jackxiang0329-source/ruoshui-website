@@ -169,8 +169,32 @@ def advanced_profile_handoff_probe(browser):
                 assert json.loads(z.read("rhmath-project.json"))==profile
             page.locator("#source").fill(source+"\n% changed")
             expect(button).to_have_count(0)
+        # Same real publication fixture as the independent remote-book matrix.
+        root=pathlib.Path("cloudflare-rh/public/latex/examples/combined")
+        originals={name:(root/name).read_bytes() for name in ("main.tex","sections/proof.tex","references.bib")}
+        for engine in ("xelatex","lualatex"):
+            profile={"format":"rhmath-latex-project","version":1,"main":"main.tex","mode":"tex","engine":engine,"template":"book","advanced":{"collection":"extra","biber":True,"bibtex":False,"index":True,"scope":"project"}}
+            bundle=io.BytesIO()
+            with zipfile.ZipFile(bundle,"w",zipfile.ZIP_DEFLATED) as z:
+                for name,content in originals.items():
+                    z.writestr(name,content)
+                z.writestr("rhmath-project.json",json.dumps(profile))
+            page.locator("#importZip").set_input_files({"name":"combined.zip","mimeType":"application/zip","buffer":bundle.getvalue()})
+            expect(page.locator("#applyZip")).to_be_enabled(timeout=20000)
+            page.locator("#restoreProfile").check()
+            page.locator("#applyZip").click()
+            expect(page.locator("#source")).to_have_value(originals["main.tex"].decode())
+            page.locator("#compile").click()
+            expect(page.locator("#profileFailureHandoff")).to_be_enabled()
+            with page.expect_download(timeout=15000) as exported:
+                page.locator("#profileFailureHandoff").click()
+            with zipfile.ZipFile(exported.value.path()) as z:
+                assert set(z.namelist())==set(originals)|{"rhmath-project.json"}
+                assert json.loads(z.read("rhmath-project.json"))==profile
+                assert all(z.read(name)==content for name,content in originals.items())
+            expect(page.locator("#pdfActions")).to_be_hidden()
         assert not external,external
-        print("PASS: LuaLaTeX, Biber and MakeIndex unsupported-profile local ZIP roundtrip; no engine requests",flush=True)
+        print("PASS: unsupported-profile and combined Chinese book local ZIP roundtrips; no engine requests",flush=True)
     finally:
         context.close()
 
