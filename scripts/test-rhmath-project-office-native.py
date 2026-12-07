@@ -115,5 +115,50 @@ def main():
                   original_digest, len(raw), flush=True)
 
 
+        # The presentation intentionally contains a source index, not result values.
+        original = source / "research-report.pptx"
+        original_digest = sha(original)
+        assert original_digest == (source / "pptx-sha256.txt").read_text(encoding="ascii").strip()
+        output = root / "pptx"
+        output.mkdir()
+        A = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
+
+        def check_slides(path):
+            assert 0 < path.stat().st_size <= MAX_BYTES
+            with zipfile.ZipFile(path) as z:
+                assert z.testzip() is None
+                assert not any("vbaproject" in n.lower() or n.startswith("ppt/embeddings/") for n in z.namelist())
+                for name in z.namelist():
+                    if name.endswith(".rels"):
+                        assert all(x.get("TargetMode") != "External" for x in ET.fromstring(z.read(name)))
+                slides = sorted(n for n in z.namelist() if re.fullmatch(r"ppt/slides/slide[0-9]+\.xml", n))
+                assert len(slides) == len(expected) + 2
+                texts = ["".join(t.text or "" for t in ET.fromstring(z.read(n)).iter(A+"t")) for n in slides]
+                assert "不含结果正文" in texts[0]
+                assert digest[:32] in texts[1] and digest[32:] in texts[1]
+                for slide, record in zip(texts[2:], expected):
+                    assert record["taskId"] in slide
+                    assert record["recordSha256"][:32] in slide and record["recordSha256"][32:] in slide
+                assert "experimental-trapezoid-integral" not in "".join(texts)
+
+        check_slides(original)
+        for fmt in ("pptx:Impress MS PowerPoint 2007 XML", "pdf"):
+            subprocess.run([office, "-env:UserInstallation=" + profile, "--headless", "--convert-to", fmt,
+                            "--outdir", str(output), str(original)], check=True, timeout=60, capture_output=True)
+        check_slides(output / original.name)
+        pdf = output / "research-report.pdf"
+        raw = pdf.read_bytes()
+        assert raw.startswith(b"%PDF-") and raw.rstrip().endswith(b"%%EOF")
+        visible = subprocess.check_output(["pdftotext", str(pdf), "-"], timeout=30).decode("utf-8")
+        compact = re.sub(r"\s+", "", visible)
+        for marker in (digest[:32], digest[32:], *(r["recordSha256"][:32] for r in expected),
+                       *(r["recordSha256"][32:] for r in expected)):
+            assert marker in compact, "Source index PDF missing digest segment"
+        assert "experimental-trapezoid-integral" not in compact
+        assert sha(original) == original_digest
+        print("PASS: actual browser PPTX native reopen/resave and PDF source digest text",
+              original_digest, len(raw), flush=True)
+
+
 if __name__ == "__main__":
     main()
