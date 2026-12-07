@@ -173,16 +173,16 @@ $('publication-verify').onclick=()=>run(async()=>{
 $('publication-office').onclick=()=>run(async()=>{
  const snapshot=current,f=$('result-bundle').files?.[0],ids=selected($('publication-tasks')),target=$('publication-office-format').value;
  if(!snapshot||!f||!ids.length)throw Error('请选择成果包及出版参考任务');
- if(!confirm('生成所选结果的本机 Office 报告？内容可能含敏感数据；仅下载，不上传或调用模型。'))return;
+ if(!confirm(target==='pptx'?'生成仅含来源索引的 PowerPoint？不含计算结果正文，仅本机下载，不上传或调用模型。':'生成所选结果的本机 Office 报告？内容可能含敏感数据；仅下载，不上传或调用模型。'))return;
  const report=await prepareProjectPublicationOffice(snapshot,f,ids,target);
  const {generateLocalOffice}=await import('/static/latex/project-office.js');
  const result=generateLocalOffice(target,report.spec);
  await refresh(snapshot.id);
  if(current?.id!==report.projectId||current.revision!==report.revision)throw Error('项目版本已变化，请重新核验成果包');
  if(result.evidence?.roundTrip!==true)throw Error('Office 包重读未通过');
- const mime=target==='docx'?'application/vnd.openxmlformats-officedocument.wordprocessingml.document':'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+ const mime={docx:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',xlsx:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',pptx:'application/vnd.openxmlformats-officedocument.presentationml.presentation'}[target];
  const url=URL.createObjectURL(new Blob([result.bytes],{type:mime})),a=make('a');a.href=url;a.download=report.name;a.click();setTimeout(()=>URL.revokeObjectURL(url),3000);
- status('已核验整包并请求下载 '+target.toUpperCase()+' 科研报告；参考TXT摘要 '+report.referenceSha256+'。OOXML结构及包重读通过，未验证客户端渲染、未重新计算、未上传或调用模型。');
+ status('已核验整包并请求下载 '+target.toUpperCase()+(target==='pptx'?' 成果汇报索引（不含结果正文）；参考TXT摘要 ':' 科研报告；参考TXT摘要 ')+report.referenceSha256+'。OOXML结构及包重读通过，未验证客户端渲染、未重新计算、未上传或调用模型。');
 });
 $('publication-tex').onclick=()=>run(async()=>{
  const snapshot=current,f=$('result-bundle').files?.[0],ids=selected($('publication-tasks'));
