@@ -512,6 +512,32 @@ try:
         expect(other.locator('#status')).to_contain_text('成果汇报索引（不含结果正文）')
         expect(other.locator('#revision')).to_have_text(before_revision)
         print('PASS: actual PowerPoint source index download and digest, no result body or external relationships',flush=True)
+        # Preserve independently verified individual downloads before the
+        # newer unified-package checks. A failure there must not erase the
+        # inputs of the independent native Office / XeLaTeX / AI diagnostics.
+        output=os.environ.get('RHMATH_PUBLICATION_REFERENCE_OUTPUT')
+        if output:
+            target=Path(output)
+            assert target.is_absolute() and not target.exists()
+            target.mkdir(mode=0o700)
+            # Preserve the verified actual download, not a regenerated fixture.
+            destination=target/'rhmath-publication-reference-fixture.txt'
+            info.value.save_as(str(destination))
+            assert destination.read_bytes()==Path(reference_path).read_bytes()
+            digest=hashlib.sha256(destination.read_bytes()).hexdigest()
+            (target/'sha256.txt').write_text(digest+'\n',encoding='ascii')
+            # Preserve the actual user-facing downloads for independent native clients.
+            for name, download in [('research-report.tex',tex_info.value),('research-report.zip',tex_zip_info.value),('research-report.pptx',presentation_info.value)]:
+                artifact=target/name
+                download.save_as(str(artifact))
+                assert artifact.read_bytes()==Path(download.path()).read_bytes()
+                (target/(artifact.suffix[1:]+'-sha256.txt')).write_text(hashlib.sha256(artifact.read_bytes()).hexdigest()+'\n',encoding='ascii')
+            for fmt, download in office_downloads.items():
+                office_path=target/('research-report.'+fmt)
+                download.save_as(str(office_path))
+                assert office_path.read_bytes()==Path(download.path()).read_bytes()
+                (target/(fmt+'-sha256.txt')).write_text(hashlib.sha256(office_path.read_bytes()).hexdigest()+'\n',encoding='ascii')
+            print('PASS: actual project browser reference exported',digest,flush=True)
         # One-click publication must preserve one common reference and each
         # delivered file's exact digest, not merely produce a ZIP-shaped file.
         other.locator('#result-bundle').set_input_files(str(archive_path))
@@ -578,29 +604,6 @@ try:
             expect(other.locator('#status')).to_contain_text(error,timeout=30000)
             expect(other.locator('#revision')).to_have_text(before_revision)
         print('PASS: actual unified delivery reverse verification and rehashed tamper rejection',flush=True)
-        output=os.environ.get('RHMATH_PUBLICATION_REFERENCE_OUTPUT')
-        if output:
-            target=Path(output)
-            assert target.is_absolute() and not target.exists()
-            target.mkdir(mode=0o700)
-            # Preserve the verified actual download, not a regenerated fixture.
-            destination=target/'rhmath-publication-reference-fixture.txt'
-            info.value.save_as(str(destination))
-            assert destination.read_bytes()==Path(reference_path).read_bytes()
-            digest=hashlib.sha256(destination.read_bytes()).hexdigest()
-            (target/'sha256.txt').write_text(digest+'\n',encoding='ascii')
-            # Preserve the actual user-facing downloads for independent native clients.
-            for name, download in [('research-report.tex',tex_info.value),('research-report.zip',tex_zip_info.value),('research-report.pptx',presentation_info.value)]:
-                artifact=target/name
-                download.save_as(str(artifact))
-                assert artifact.read_bytes()==Path(download.path()).read_bytes()
-                (target/(artifact.suffix[1:]+'-sha256.txt')).write_text(hashlib.sha256(artifact.read_bytes()).hexdigest()+'\n',encoding='ascii')
-            for fmt, download in office_downloads.items():
-                office_path=target/('research-report.'+fmt)
-                download.save_as(str(office_path))
-                assert office_path.read_bytes()==Path(download.path()).read_bytes()
-                (target/(fmt+'-sha256.txt')).write_text(hashlib.sha256(office_path.read_bytes()).hexdigest()+'\n',encoding='ascii')
-            print('PASS: actual project browser reference exported',digest,flush=True)
         print("真实科研成果出版TXT导出、反向回执核验及篡改拒绝通过")
         # Actual descending-x data passes cleaning but the integration Worker rejects it.
         bad_integral={'name':'descending-integral.json','mimeType':'application/json','buffer':json.dumps({'op':'data_clean','csv':'x,y\n3,6\n2,4\n1,2','delimiter':',','columns':['x','y'],'dropMissing':True,'dropDuplicates':True}).encode()}
