@@ -20,7 +20,7 @@ const root=await mkdtemp(join(tmpdir(),'rh-latex-dist-'));
 try{
  const put=async(p,body)=>{await mkdir(dirname(join(root,p)),{recursive:true});await writeFile(join(root,p),body)};
  const data='test asset',sha256=createHash('sha256').update(data).digest('hex');
- const manifest={schema:1,release:'tl2026-0cc2592f50103429',upstreamManifestSha256:'ad16c58e79097e14a148a913adadca9797f6228b7468426ad18b032193f79198',assets:Object.fromEntries(['worker.js','busytex.js','xzwasm.js'].map(name=>[name,{bytes:Buffer.byteLength(data),sha256}]))};
+ const manifest={schema:1,release:'tl2026-0cc2592f50103429',upstreamManifestSha256:'ad16c58e79097e14a148a913adadca9797f6228b7468426ad18b032193f79198',assets:Object.fromEntries(['worker.js','busytex.js','xzwasm.js','xzwasm.wasm'].map(name=>[name,{bytes:Buffer.byteLength(data),sha256}]))};
  const page='<link rel="stylesheet" href="/static/latex/katex/katex.min.css"><script type="module" src="/static/latex/workbench.js"></script><script type="module" src="/static/latex/math-console.js"></script><script type="module" src="/static/latex/research-console.js"></script>';
  const reviewPage='<script src="/research-review-core.js"></script><script src="/research-review.js"></script><script src="/research-review-bibliography.js"></script>';
  const fullPage=page+'<a href="/research-hub.html">科研中心</a>'+'<a href="/research-review.html">综述</a><a href="/research-measurement.html">测量</a>'+'<a href="#rhEvidence">文献</a><a href="#rhMeasurement">测量</a><section id="rhEvidence"></section><section id="rhMeasurement"></section>'+reviewPage+'<script src="/research-measurement-core.js"></script><script src="/research-measurement.js"></script>';
@@ -30,8 +30,14 @@ try{
  for(const path of ['static/latex/workbench.js','static/latex/math-console.js','static/latex/math-worker.js','static/latex/research-console.js','static/latex/research-worker.js','static/latex/session.js','static/latex/worker.js','static/latex/busytex.js','static/latex/xzwasm.js','static/pdf/pdf.mjs','static/pdf/pdf.worker.mjs','static/pdf/LICENSE','static/latex/katex/katex.min.css','static/latex/katex/LICENSE','static/latex/katex/fonts/sample.woff2','static/pdf/cmaps/sample.bcmap','static/pdf/iccs/sample.icc','static/pdf/standard_fonts/sample.pfb','static/pdf/wasm/sample.wasm'])await put(path,data);
  for(const name of ['index.html','toolbox.js','toolbox-core.js','toolbox-extra.js','toolbox-regex-worker.js','toolbox-image.js','toolbox-media.js','toolbox-pdf.js','toolbox-pdf-edit.js','toolbox-local-ocr.js','toolbox-language.js','toolbox-video.js','toolbox-education.js','toolbox-life.js','toolbox-file-audit.js','toolbox-yaml-worker.js','toolbox-document-fields.js','toolbox-steg.js','toolbox-region-data.js','region-data.LICENSE','toolbox-food-data.js','food-data.LICENSE','toolbox-postal-data.js','toolbox-geo-ip.js','pdf-lib.mjs','pdf-lib.LICENSE.md','markdown.mjs','office.mjs','ocr.mjs'])await put('toolbox/'+name,data);
  for(const name of OCR_ASSETS)await put('static/ocr/'+name,data);await put('static/ocr/manifest.json',JSON.stringify({schema:1,assets:Object.fromEntries(OCR_ASSETS.map(name=>[name,{bytes:Buffer.byteLength(data),sha256}]))}));
+ const xzJs='const wasm="/static/latex/xzwasm.wasm";',xzBytes=Buffer.from([0,97,115,109,1,0,0,0]);
+ manifest.xzTransform={kind:'same-origin-wasm-v1',upstreamSha256:sha256};
+ for(const [name,body] of [['xzwasm.js',xzJs],['xzwasm.wasm',xzBytes]]){
+  await put('static/latex/'+name,body);
+  manifest.assets[name]={bytes:Buffer.byteLength(body),sha256:createHash('sha256').update(body).digest('hex')};
+ }
  await put('static/latex/runtime-status.json',JSON.stringify(manifest));
- assert.equal((await verifyLatexDist(root)).files,88);
+ assert.equal((await verifyLatexDist(root)).files,89);
  await put('static/latex/worker.js','wrong data');await assert.rejects(verifyLatexDist(root),/integrity mismatch/);await put('static/latex/worker.js',data);
  await rm(join(root,'research-review-core.js'));await assert.rejects(verifyLatexDist(root),/ENOENT/);await put('research-review-core.js',data);
  await put('research-review.html','missing');await assert.rejects(verifyLatexDist(root),/Missing research review entry/);await put('research-review.html',reviewPage);
@@ -65,7 +71,7 @@ try{
  }
  const alias=root+'-link';await symlink(root,alias,'dir');
  try{await assert.rejects(verifyLatexDist(alias),/Expected asset directory/)}finally{await rm(alias)}
- assert.equal((await verifyLatexDist(root)).files,88);
+ assert.equal((await verifyLatexDist(root)).files,89);
  console.log('20 static release gate regression checks passed (synthetic assets, not WASM).');
 }finally{await rm(root,{recursive:true,force:true})}
 
