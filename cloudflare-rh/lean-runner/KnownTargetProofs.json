@@ -49,6 +49,154 @@
     {
       "id": "source-local-absolute-reverse",
       "tactics": "intro a b\nhave h : |a| ≤ |a-b| + |b| := by\n  calc\n    |a| = |(a-b)+b| := by rw [sub_add_cancel]\n    _ ≤ |a-b| + |b| := abs_add_le _ _\nlinarith"
+    },
+    {
+      "id": "source-local-square-difference",
+      "tactics": "intro a b\nring"
+    },
+    {
+      "id": "source-local-sum-cube-expansion",
+      "tactics": "intro a b\nring"
+    },
+    {
+      "id": "source-local-real-square-convexity",
+      "tactics": "intro a b\nnlinarith [sq_nonneg (a-b)]"
+    },
+    {
+      "id": "source-local-abs-product",
+      "tactics": "intro a b\nexact abs_mul a b"
+    },
+    {
+      "id": "source-local-gcd-zero",
+      "tactics": "intro n\nexact Nat.gcd_zero_right n"
+    },
+    {
+      "id": "source-local-gcd-divides-both",
+      "tactics": "intro a b\nexact ⟨Nat.gcd_dvd_left a b, Nat.gcd_dvd_right a b⟩"
+    },
+    {
+      "id": "source-local-int-divisibility-transitive",
+      "tactics": "intro a b c hab hbc\nexact dvd_trans hab hbc"
+    },
+    {
+      "id": "source-local-real-abs-sub-symm",
+      "tactics": "intro a b\nrw [abs_sub_comm]"
+    },
+    {
+      "id": "source-local-real-product-nonneg",
+      "tactics": "intro a b ha hb\nexact mul_nonneg ha hb"
+    },
+    {
+      "id": "source-local-nat-dvd-add",
+      "tactics": "intro a b c hb hc\nexact dvd_add hb hc"
+    },
+    {
+      "id": "source-local-int-dvd-sub",
+      "tactics": "intro a b c hb hc\nexact dvd_sub hb hc"
+    },
+    {
+      "id": "source-local-real-square-eq-zero",
+      "tactics": "intro x\nconstructor\n· intro h\n  rw [pow_two] at h\n  rcases mul_eq_zero.mp h with h | h <;> exact h\n· intro h\n  simp [h]"
+    },
+    {
+      "id": "source-local-real-reciprocal-positive",
+      "tactics": "intro x hx\nexact inv_pos.mpr hx"
+    },
+    {
+      "id": "source-local-int-dvd-power",
+      "tactics": "intro a b h n\nrcases h with ⟨c, rfl⟩\nexact ⟨c ^ n, by rw [mul_pow]⟩"
+    },
+    {
+      "id": "source-local-real-zero-product",
+      "tactics": "intro a b\nexact mul_eq_zero"
+    },
+    {
+      "id": "source-local-real-midpoint-strict-convex",
+      "tactics": "intro a b h\nhave hn : a - b ≠ 0 := sub_ne_zero.mpr h\nhave hp : 0 < (a-b)^2 := sq_pos_of_ne_zero hn\nnlinarith"
+    },
+    {
+      "id": "source-local-real-lagrange-two",
+      "tactics": "intro a b c d\nring"
+    },
+    {
+      "id": "source-local-real-square-monotone-nonnegative",
+      "tactics": "intro x y hx hxy\nhave h := mul_nonneg (sub_nonneg.mpr hxy) (add_nonneg hx (le_trans hx hxy))\nnlinarith"
+    },
+    {
+      "id": "source-local-int-difference-cubes",
+      "tactics": "intro a b\nring"
+    },
+    {
+      "id": "source-local-primes-unbounded",
+      "tactics": "intro N\nobtain ⟨p, hp, hprime⟩ := Nat.exists_infinite_primes (N+1)\nexact ⟨p, by omega, hprime⟩"
+    },
+    {
+      "id": "source-local-euclid-divisibility",
+      "tactics": "intro p a b hp h\nexact hp.dvd_mul.mp h"
+    },
+    {
+      "id": "source-local-sum-square",
+      "tactics": "intro n\ninduction n with\n| zero => simp\n| succ n ih => rw [Finset.sum_range_succ, ih]; ring"
+    },
+    {
+      "id": "source-local-sum-natural",
+      "tactics": "intro n\ncases n with\n| zero => simp\n| succ n =>\n  induction n with\n  | zero => decide\n  | succ n ih =>\n    simp only [Nat.succ_sub_one, Finset.sum_range_succ, id_eq] at *\n    nlinarith"
+    },
+    {
+      "id": "source-local-sum-squares",
+      "tactics": "intro n\ninduction n with\n| zero => simp\n| succ n ih =>\n  rw [Finset.sum_range_succ]\n  nlinarith"
+    },
+    {
+      "id": "source-local-sum-cubes",
+      "tactics": "intro n\ninduction n with\n| zero => simp\n| succ n ih =>\n  rw [Finset.sum_range_succ]\n  nlinarith"
+    },
+    {
+      "id": "source-local-real-abs-square",
+      "tactics": "intro x\nby_cases hx : 0 ≤ x\n· rw [abs_of_nonneg hx]\n· rw [abs_of_neg (lt_of_not_ge hx)]\n  ring"
+    },
+    {
+      "id": "source-local-fibonacci-coprime",
+      "tactics": "intro n\nexact Nat.fib_coprime_fib_succ n"
+    },
+    {
+      "id": "source-local-real-sqrt-nonnegative",
+      "tactics": "intro x\nexact Real.sqrt_nonneg x"
+    },
+    {
+      "id": "source-local-real-sqrt-square",
+      "tactics": "intro x hx\nexact Real.sq_sqrt hx"
+    },
+    {
+      "id": "source-local-real-abs-sub-triangle",
+      "tactics": "intro a b\nsimpa [sub_eq_add_neg] using (abs_add_le a (-b))"
+    },
+    {
+      "id": "source-local-real-abs-full-reverse",
+      "tactics": "intro a b\napply abs_le.mpr\nconstructor\n· have hh : |b| ≤ |b-a| + |a| := by\n    calc\n      |b| = |(b-a)+a| := by rw [sub_add_cancel]\n      _ ≤ |b-a| + |a| := abs_add_le _ _\n  rw [abs_sub_comm b a] at hh\n  linarith\n· have hh : |a| ≤ |a-b| + |b| := by\n    calc\n      |a| = |(a-b)+b| := by rw [sub_add_cancel]\n      _ ≤ |a-b| + |b| := abs_add_le _ _\n  linarith"
+    },
+    {
+      "id": "source-local-real-parallelogram-identity",
+      "tactics": "intro a b\nring"
+    },
+    {
+      "id": "source-local-real-square-sum-nonnegative",
+      "tactics": "intro a b\nnlinarith [sq_nonneg a, sq_nonneg b]"
+    },
+    {
+      "id": "source-local-real-square-sum-zero",
+      "tactics": "intro a b\nconstructor\n· intro h\n  have ha : a^2 = 0 := by nlinarith [sq_nonneg a, sq_nonneg b]\n  have hb : b^2 = 0 := by nlinarith [sq_nonneg a, sq_nonneg b]\n  exact ⟨by simpa using ha, by simpa using hb⟩\n· rintro ⟨rfl,rfl⟩\n  norm_num"
+    },
+    {
+      "id": "source-local-real-fourth-nonnegative",
+      "tactics": "intro x\nnlinarith [sq_nonneg (x^2)]"
+    },
+    {
+      "id": "source-local-real-abs-neg",
+      "tactics": "intro x\nexact abs_neg x"
+    },
+    {
+      "id": "source-local-real-product-square",
+      "tactics": "intro a b\nring"
     }
   ]
 }

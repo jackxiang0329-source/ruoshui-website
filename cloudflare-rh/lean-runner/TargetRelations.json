@@ -1,0 +1,285 @@
+{
+  "schema": 1,
+  "rows": [
+    {
+      "id": "amgm-midpoint",
+      "left": "source-local-real-amgm-two",
+      "right": "source-local-real-square-convexity",
+      "relation": "iff",
+      "tactics": "constructor\n· intro h a b\n  have hh := h a b\n  nlinarith\n· intro h a b\n  have hh := h a b\n  nlinarith",
+      "noteZh": "同一二次不等式的两种实数形式；保留编号，验证双向蕴含。"
+    },
+    {
+      "id": "polignac-gap-eight",
+      "left": "source-local-polignac-general",
+      "right": "source-local-polignac-gap-eight",
+      "relation": "implies",
+      "tactics": "intro h\nexact h 8 (by decide) (by decide)",
+      "noteZh": "一般猜想蕴含间隔8特例，不反向合并。"
+    },
+    {
+      "id": "quadruplets-triplets",
+      "left": "source-local-prime-quadruplets",
+      "right": "source-local-prime-triplets-026",
+      "relation": "implies",
+      "tactics": "intro h N\nobtain ⟨p, hp, h0, h2, h6, h8⟩ := h N\nexact ⟨p, hp, h0, h2, h6⟩",
+      "noteZh": "四元组蕴含三元组。"
+    },
+    {
+      "id": "triplets-twin",
+      "left": "source-local-prime-triplets-026",
+      "right": "source-local-twin-primes",
+      "relation": "implies",
+      "tactics": "intro h N\nobtain ⟨p, hp, h0, h2, h6⟩ := h N\nexact ⟨p, hp, h0, h2⟩",
+      "noteZh": "三元组蕴含孪生素数目标。"
+    },
+    {
+      "id": "twin-unbounded",
+      "left": "source-local-twin-primes",
+      "right": "source-local-primes-unbounded",
+      "relation": "implies",
+      "tactics": "intro h N\nobtain ⟨p, hp, h0, h2⟩ := h N\nexact ⟨p, hp, h0⟩",
+      "noteZh": "条件蕴含，不证明孪生素数猜想。"
+    },
+    {
+      "id": "lagrange-cauchy",
+      "left": "source-local-real-lagrange-two",
+      "right": "source-local-cauchy-two",
+      "relation": "implies",
+      "tactics": "intro h a b c d\nhave hh := h a b c d\nnlinarith [sq_nonneg (a*d-b*c)]",
+      "noteZh": "拉格朗日恒等式给出柯西不等式。"
+    },
+    {
+      "id": "quadruplets-cousin",
+      "left": "source-local-prime-quadruplets",
+      "right": "source-local-cousin-primes",
+      "relation": "implies",
+      "tactics": "intro h N\nobtain ⟨p, hp, h0, h2, h6, h8⟩ := h N\nexact ⟨p+2, by omega, h2, h6⟩",
+      "noteZh": "由四元组中的 p+2 与 p+6 得到间隔4素数对。"
+    },
+    {
+      "id": "triplets-sexy",
+      "left": "source-local-prime-triplets-026",
+      "right": "source-local-sexy-primes",
+      "relation": "implies",
+      "tactics": "intro h N\nobtain ⟨p, hp, h0, h2, h6⟩ := h N\nexact ⟨p,hp,h0,h6⟩",
+      "noteZh": "三元组直接蕴含间隔6素数对。"
+    },
+    {
+      "id": "square-convex-amgm-strict",
+      "left": "source-local-real-midpoint-strict-convex",
+      "right": "source-local-real-square-convexity",
+      "relation": "implies",
+      "tactics": "intro h a b\nby_cases hab : a=b\n· subst b\n  nlinarith\n· exact le_of_lt (h a b hab)",
+      "noteZh": "严格中点凸性加上相等时的恒等式，推出非严格形式。"
+    },
+    {
+      "id": "polignac-general-two",
+      "left": "source-local-polignac-general",
+      "right": "source-local-polignac-gap-two",
+      "relation": "implies",
+      "tactics": "intro h\nexact h 2 (by decide) (by decide)",
+      "noteZh": "一般正偶数间隔猜想蕴含间隔2特例。"
+    },
+    {
+      "id": "polignac-two-twin",
+      "left": "source-local-polignac-gap-two",
+      "right": "source-local-twin-primes",
+      "relation": "implies",
+      "tactics": "intro h N\nobtain ⟨p,hp,h0,h2,ha⟩ := h N\nexact ⟨p,hp,h0,h2⟩",
+      "noteZh": "去掉相邻条件得到孪生素数目标。"
+    },
+    {
+      "id": "triplets046-cousin",
+      "left": "source-local-prime-triplets-046",
+      "right": "source-local-cousin-primes",
+      "relation": "implies",
+      "tactics": "intro h N\nobtain ⟨p,hp,h0,h4,h6⟩ := h N\nexact ⟨p,hp,h0,h4⟩",
+      "noteZh": "三元组中的 p 和 p+4 给出间隔4素数对。"
+    },
+    {
+      "id": "twin-polignac-two-iff",
+      "left": "source-local-twin-primes",
+      "right": "source-local-polignac-gap-two",
+      "relation": "iff",
+      "tactics": "constructor\n· intro h N\n  obtain ⟨p,hp,hprime,hp2⟩ := h (max N 2)\n  refine ⟨p,by omega,hprime,hp2,?_⟩\n  intro q hq1 hq2 hqprime\n  have hqeq : q = p+1 := by omega\n  subst q\n  have hp2ne : p ≠ 2 := by omega\n  have hpOdd : p % 2 = 1 := hprime.eq_two_or_odd.resolve_left hp2ne\n  have hqPrime : Nat.Prime (p+1) := by simpa using hqprime\n  have hq2ne : p+1 ≠ 2 := by omega\n  have hqOdd : (p+1)%2 = 1 := hqPrime.eq_two_or_odd.resolve_left hq2ne\n  omega\n· intro h N\n  obtain ⟨p,hp,hprime,hp2,ha⟩ := h N\n  exact ⟨p,hp,hprime,hp2⟩",
+      "noteZh": "选取 p>2 排除唯一偶素数；严格位于 p 与 p+2 之间的整数是 p+1，不能为奇素数。保留此前单向证据。"
+    },
+    {
+      "id": "distinct-erdos-straus",
+      "left": "source-local-erdos-distinct-unit-fraction",
+      "right": "source-local-erdos-straus",
+      "relation": "implies",
+      "tactics": "intro h n hn\nby_cases hh : 3 ≤ n\n· obtain ⟨x,y,z,hx,hy,hz,hxy,hyz,hxz,he⟩ := h n hh\n  exact ⟨x,y,z,hx,hy,hz,he⟩\n· have he : n=2 := by omega\n  subst n\n  exact ⟨1,2,2,by decide,by decide,by decide,by decide⟩",
+      "noteZh": "n≥3 时舍弃分母互异限制，n=2 时使用 (1,2,2) 显式构造。"
+    },
+    {
+      "id": "distinct-goldbach",
+      "left": "source-local-goldbach-distinct",
+      "right": "source-local-goldbach",
+      "relation": "implies",
+      "tactics": "intro h n hn he\nby_cases hh : 8 ≤ n\n· obtain ⟨p,q,hp,hq,hne,hs⟩ := h n hh he\n  exact ⟨p,q,hp,hq,hs⟩\n· have hs : n=4 ∨ n=6 := by omega\n  rcases hs with rfl|rfl\n  · exact ⟨2,2,by decide,by decide,by decide⟩\n  · exact ⟨3,3,by decide,by decide,by decide⟩",
+      "noteZh": "互异版本适用于 n≥8，4 与6另行显式处理。"
+    },
+    {
+      "id": "legendre-implies-primes-unbounded",
+      "left": "source-local-legendre",
+      "right": "source-local-primes-unbounded",
+      "relation": "implies",
+      "tactics": "intro h N\nobtain ⟨p,hp,hl,hr⟩ := h (N+1) (by omega)\nexact ⟨p,by nlinarith,hp⟩",
+      "noteZh": "平方间素数存在性推出素数无上界。"
+    },
+    {
+      "id": "sophie-germain-implies-primes-unbounded",
+      "left": "source-local-sophie-germain-primes",
+      "right": "source-local-primes-unbounded",
+      "relation": "implies",
+      "tactics": "intro h N\nobtain ⟨p,hp,hprime,h2p⟩ := h N\nexact ⟨p,hp,hprime⟩",
+      "noteZh": "Sophie Germain 素数无穷性推出素数无上界。"
+    },
+    {
+      "id": "quadratic-euler-implies-primes-unbounded",
+      "left": "source-local-quadratic-euler-primes",
+      "right": "source-local-primes-unbounded",
+      "relation": "implies",
+      "tactics": "intro h N\nobtain ⟨n,hn,hprime⟩ := h N\nexact ⟨n^2+n+41,by nlinarith,hprime⟩",
+      "noteZh": "Euler 二次多项式素数值无穷性推出素数无上界。"
+    },
+    {
+      "id": "quadratic-primes-implies-primes-unbounded",
+      "left": "source-local-quadratic-primes",
+      "right": "source-local-primes-unbounded",
+      "relation": "implies",
+      "tactics": "intro h N\nobtain ⟨n,hn,hprime⟩ := h N\nrefine ⟨n^2+1,?_,hprime⟩\nnlinarith",
+      "noteZh": "平方加一素数无穷性推出素数无上界。"
+    },
+    {
+      "id": "bunyakovsky-2-implies-primes-unbounded",
+      "left": "source-local-bunyakovsky-n2-plus-two",
+      "right": "source-local-primes-unbounded",
+      "relation": "implies",
+      "tactics": "intro h N\nobtain ⟨n,hn,hprime⟩ := h N\nexact ⟨n^2+2,by nlinarith,hprime⟩",
+      "noteZh": "该二次多项式的素数值无穷性推出素数无上界。"
+    },
+    {
+      "id": "bunyakovsky-cubic-implies-primes-unbounded",
+      "left": "source-local-bunyakovsky-n3-n-plus-one",
+      "right": "source-local-primes-unbounded",
+      "relation": "implies",
+      "tactics": "intro h N\nobtain ⟨n,hn,hprime⟩ := h N\nhave hpow : n ≤ n^3 := Nat.le_self_pow (by decide : 3 ≠ 0) n\nexact ⟨n^3+n+1,by omega,hprime⟩",
+      "noteZh": "该三次多项式的素数值无穷性推出素数无上界。"
+    },
+    {
+      "id": "bunyakovsky-cubic-two-implies-primes-unbounded",
+      "left": "source-local-bunyakovsky-n3-plus-two",
+      "right": "source-local-primes-unbounded",
+      "relation": "implies",
+      "tactics": "intro h N\nobtain ⟨n,hn,hprime⟩ := h N\nhave hpow : n ≤ n^3 := Nat.le_self_pow (by decide : 3 ≠ 0) n\nexact ⟨n^3+2,by omega,hprime⟩",
+      "noteZh": "该三次多项式的素数值无穷性推出素数无上界。"
+    },
+    {
+      "id": "polignac-general-gap-4",
+      "left": "source-local-polignac-general",
+      "right": "source-local-polignac-gap-4",
+      "relation": "implies",
+      "tactics": "intro h N\nexact h 4 (by decide) (by decide) N",
+      "noteZh": "一般猜想蕴含固定间隔特例，反向未声称。"
+    },
+    {
+      "id": "polignac-general-gap-6",
+      "left": "source-local-polignac-general",
+      "right": "source-local-polignac-gap-6",
+      "relation": "implies",
+      "tactics": "intro h N\nexact h 6 (by decide) (by decide) N",
+      "noteZh": "一般猜想蕴含固定间隔特例，反向未声称。"
+    },
+    {
+      "id": "polignac-general-gap-10",
+      "left": "source-local-polignac-general",
+      "right": "source-local-polignac-gap-10",
+      "relation": "implies",
+      "tactics": "intro h N\nexact h 10 (by decide) (by decide) N",
+      "noteZh": "一般猜想蕴含固定间隔特例，反向未声称。"
+    },
+    {
+      "id": "polignac-general-gap-12",
+      "left": "source-local-polignac-general",
+      "right": "source-local-polignac-gap-12",
+      "relation": "implies",
+      "tactics": "intro h N\nexact h 12 (by decide) (by decide) N",
+      "noteZh": "一般猜想蕴含固定间隔特例，反向未声称。"
+    },
+    {
+      "id": "polignac-gap-4-implies-pair",
+      "left": "source-local-polignac-gap-4",
+      "right": "source-local-cousin-primes",
+      "relation": "implies",
+      "tactics": "intro h N\nobtain ⟨p,hN,hp,hq,_⟩ := h N\nexact ⟨p,hN,hp,hq⟩",
+      "noteZh": "相邻素数条件推出同间隔的素数对条件；不作双向合并。"
+    },
+    {
+      "id": "polignac-gap-6-implies-pair",
+      "left": "source-local-polignac-gap-6",
+      "right": "source-local-sexy-primes",
+      "relation": "implies",
+      "tactics": "intro h N\nobtain ⟨p,hN,hp,hq,_⟩ := h N\nexact ⟨p,hN,hp,hq⟩",
+      "noteZh": "相邻素数条件推出同间隔的素数对条件；不作双向合并。"
+    },
+    {
+      "id": "polignac-eight-implies-pair",
+      "left": "source-local-polignac-gap-eight",
+      "right": "source-local-prime-pair-gap-eight",
+      "relation": "implies",
+      "tactics": "intro h N\nobtain ⟨p,hN,hp,hq,_⟩ := h N\nexact ⟨p,hN,hp,hq⟩",
+      "noteZh": "相邻性推出普通素数对存在性。"
+    },
+    {
+      "id": "quad-04610-implies-triplet-046",
+      "left": "source-local-prime-quadruplets-04610",
+      "right": "source-local-prime-triplets-046",
+      "relation": "implies",
+      "tactics": "intro h N\nobtain ⟨p,hN,hp,h4,h6,_⟩ := h N\nexact ⟨p,hN,hp,h4,h6⟩",
+      "noteZh": "舍去第四项得到三元组；仅登记单向蕴含。"
+    },
+    {
+      "id": "abs-add-sub-triangle-iff",
+      "left": "source-local-triangle-real",
+      "right": "source-local-real-abs-sub-triangle",
+      "relation": "iff",
+      "tactics": "constructor\n· intro h a b\n  simpa [sub_eq_add_neg] using h a (-b)\n· intro h a b\n  simpa [sub_eq_add_neg] using h a (-b)",
+      "noteZh": "取 b 的相反数即可双向转换；保留各自陈述和证据。"
+    },
+    {
+      "id": "abs-reverse-full-iff",
+      "left": "source-local-absolute-reverse",
+      "right": "source-local-real-abs-full-reverse",
+      "relation": "iff",
+      "tactics": "constructor\n· intro h a b\n  apply abs_le.mpr\n  constructor\n  · have hh := h b a\n    rw [abs_sub_comm b a] at hh\n    linarith\n  · exact h a b\n· intro h a b\n  exact (abs_le.mp (h a b)).2",
+      "noteZh": "交换变量取得另一个方向，利用绝对值上界的双侧刻画。"
+    },
+    {
+      "id": "square-nonnegative-sum-nonnegative-iff",
+      "left": "source-local-square-nonnegative",
+      "right": "source-local-real-square-sum-nonnegative",
+      "relation": "iff",
+      "tactics": "constructor\n· intro h a b\n  exact add_nonneg (h a) (h b)\n· intro h a\n  simpa using h a 0",
+      "noteZh": "平方和非负由逐项相加得到；取第二个变量为0可反推平方非负。"
+    },
+    {
+      "id": "square-nonnegative-fourth",
+      "left": "source-local-square-nonnegative",
+      "right": "source-local-real-fourth-nonnegative",
+      "relation": "implies",
+      "tactics": "intro h x\nhave hh := h (x^2)\nnlinarith",
+      "noteZh": "将平方非负应用于 x²，推出四次幂非负。"
+    },
+    {
+      "id": "parallelogram-implies-amgm",
+      "left": "source-local-real-parallelogram-identity",
+      "right": "source-local-real-amgm-two",
+      "relation": "implies",
+      "tactics": "intro h a b\nhave hh := h a b\nnlinarith [sq_nonneg (a-b)]",
+      "noteZh": "实数平行四边形恒等式结合平方非负推出二次 AM-GM 型不等式。"
+    }
+  ]
+}
