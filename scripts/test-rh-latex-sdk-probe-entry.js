@@ -8,15 +8,25 @@ const cases={
  'xe-filename':{engine:'xelatex',source:'\\documentclass{article}\\usepackage{fontspec}\\setmainfont{lmroman10-regular.otf}\\begin{document}RHMathDirectFile\\end{document}',marker:'RHMathDirectFile'},
  'xe-family':{engine:'xelatex',source:'\\documentclass{article}\\usepackage{fontspec}\\setmainfont{Latin Modern Roman}\\begin{document}RHMathDirectFamily\\end{document}',marker:'RHMathDirectFamily'}
 };
+let live=null;
+window.rhmathDirectSdkState=()=>live?{id:live.id,release:latexRuntimeRelease,phase:live.phase,logs:[...live.logs],errors:[...live.errors],outcome:live.outcome}:null;
 window.rhmathDirectSdkProbe=async(id)=>{
  if(!Object.hasOwn(cases,id))throw Error('unknown fixed fixture');
  const c=cases[id],logs=[],errors=[];let compiler,phase='init';
+ live={id,phase,logs,errors,outcome:null};
  const onLog=v=>{const line=String(v).slice(0,800);logs.push(line);if(logs.length>100)logs.shift();if(/font|icu|ucnv|TeX ERR/i.test(line)){errors.push(line);if(errors.length>60)errors.shift()}};
  try{
   compiler=new SiglumCompiler({onLog,wasmUrl:latexRuntimeOrigin+'/wasm/busytex.wasm',bundlesUrl:latexRuntimeOrigin+'/bundles',ctanProxyUrl:latexRuntimeOrigin,workerUrl:'/static/latex/worker.js',jsUrl:'/static/latex/busytex.js',xzwasmUrl:'/static/latex/xzwasm.js',enableDocCache:false,enableLazyFS:true});
-  await compiler.init();phase='compile';
+  await compiler.init();phase='compile';live.phase=phase;
   const result=await compiler.compile(c.source,{engine:c.engine,mainFile:'main.tex',additionalFiles:{},useCache:false});
+  live.outcome={success:result.success===true,error:String(result.error||'').slice(0,2000)};
   return {id,release:latexRuntimeRelease,phase,success:result.success===true,error:String(result.error||'').slice(0,2000),log:String(result.log||'').slice(-16000),logs,errors,marker:c.marker,pdf:result.success&&result.pdf?Array.from(result.pdf):null};
- }catch(e){return {id,release:latexRuntimeRelease,phase,success:false,error:String(e?.message||e).slice(0,2000),logs,errors,marker:c.marker,pdf:null}}
- finally{try{await compiler?.unload()}catch{}}
+ }catch(e){live.outcome={success:false,error:String(e?.message||e).slice(0,2000)};return {id,release:latexRuntimeRelease,phase,success:false,error:live.outcome.error,logs,errors,marker:c.marker,pdf:null}}
+ finally{
+  // Keep cleanup observable and bounded; the Python harness always closes the context.
+  live.phase='cleanup';let timer;
+  try{await Promise.race([Promise.resolve().then(()=>compiler?.unload()),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('SDK cleanup timeout')),5000)})]);live.phase='done'}
+  catch(e){live.phase='cleanup-failed';live.errors.push(String(e?.message||e).slice(0,800));if(live.errors.length>60)live.errors.shift()}
+  finally{clearTimeout(timer)}
+ }
 };
