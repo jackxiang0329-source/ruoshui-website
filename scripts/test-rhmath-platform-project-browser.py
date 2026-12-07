@@ -428,6 +428,49 @@ try:
         expect(other.locator('#revision')).to_have_text(before_revision)
         expect(other.locator('#status')).to_contain_text('未编译、未重新计算、未上传或调用模型')
         print('PASS: actual editable research TeX download, reversible complete JSON and unchanged project',flush=True)
+        import zipfile
+        import xml.etree.ElementTree as ET
+        W='http://schemas.openxmlformats.org/wordprocessingml/2006/main'
+        S='http://schemas.openxmlformats.org/spreadsheetml/2006/main'
+        for target in ('docx','xlsx'):
+            other.locator('#result-bundle').set_input_files(str(archive_path))
+            other.locator('#publication-tasks').select_option([archive_ids[2],archive_ids[0]])
+            other.locator('#publication-office-format').select_option(target)
+            with other.expect_download(timeout=20000) as office_info:
+                other.locator('#publication-office').click()
+            assert office_info.value.suggested_filename.endswith('.'+target)
+            with zipfile.ZipFile(office_info.value.path()) as z:
+                assert z.testzip() is None
+                assert not any('vbaProject' in name for name in z.namelist())
+                for name in z.namelist():
+                    if name.endswith('.rels'):
+                        assert all(x.get('TargetMode')!='External' for x in ET.fromstring(z.read(name)))
+                if target=='docx':
+                    tree=ET.fromstring(z.read('word/document.xml'))
+                    paragraphs=[''.join(p.itertext()) for p in tree.findall('.//{'+W+'}p')]
+                    groups=[]
+                    for line in paragraphs:
+                        if line.startswith('结果 '):groups.append([])
+                        if line.startswith('JSON '):groups[-1].append(line.split(': ',1)[1])
+                    assert [json.loads(''.join(g)) for g in groups]==[r['result'] for r in reference['records']]
+                    assert hashlib.sha256(Path(reference_path).read_bytes()).hexdigest() in ''.join(paragraphs)
+                else:
+                    rows_by_task={}
+                    for name in sorted(n for n in z.namelist() if re.fullmatch(r'xl/worksheets/sheet[0-9]+\.xml',n)):
+                        tree=ET.fromstring(z.read(name))
+                        assert not tree.findall('.//{'+S+'}f')
+                        if name.endswith('sheet1.xml'):
+                            assert hashlib.sha256(Path(reference_path).read_bytes()).hexdigest() in ''.join(tree.itertext())
+                            continue
+                        for row in tree.findall('.//{'+S+'}row')[1:]:
+                            task,seq,chunk=[''.join(c.itertext()) for c in row]
+                            group=rows_by_task.setdefault(task,[])
+                            assert int(seq)==len(group)+1 and chunk.startswith('JSON: ')
+                            group.append(chunk[6:])
+                    assert [(task,json.loads(''.join(g))) for task,g in rows_by_task.items()]==[(r['taskId'],r['result']) for r in reference['records']]
+            expect(other.locator('#status')).to_contain_text('OOXML结构及包重读通过')
+            expect(other.locator('#revision')).to_have_text(before_revision)
+        print('PASS: actual Word and Excel downloads; OOXML roundtrip, original results, no formulas or external relationships',flush=True)
         output=os.environ.get('RHMATH_PUBLICATION_REFERENCE_OUTPUT')
         if output:
             target=Path(output)
