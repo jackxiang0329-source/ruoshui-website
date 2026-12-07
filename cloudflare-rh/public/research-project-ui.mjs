@@ -1,4 +1,4 @@
-import {MODULES,MAX_MANIFEST,newProject,importAsNew,fileReference,taskRoute,verifyMeasurementRecord,verifyComputeRecord,executionReadiness,executeProjectTask,planProjectBatch,executeProjectBatch,HANDOFF_ADAPTERS,prepareProjectHandoff,executeProjectHandoffPipeline,validateProjectBatchProposal,prepareProjectBatchResume,MAX_BATCH_RESUME_BYTES,prepareProjectPipelineResume,MAX_PIPELINE_RESUME_BYTES,extractProjectResult,collectProjectEvidence,verifyProjectResultBundle,prepareProjectPublicationReference,verifyProjectPublicationReference,prepareProjectPublicationReport,prepareProjectPublicationTex} from './research-project-core.mjs';
+import {MODULES,MAX_MANIFEST,newProject,importAsNew,fileReference,taskRoute,verifyMeasurementRecord,verifyComputeRecord,executionReadiness,executeProjectTask,planProjectBatch,executeProjectBatch,HANDOFF_ADAPTERS,prepareProjectHandoff,executeProjectHandoffPipeline,validateProjectBatchProposal,prepareProjectBatchResume,MAX_BATCH_RESUME_BYTES,prepareProjectPipelineResume,MAX_PIPELINE_RESUME_BYTES,extractProjectResult,collectProjectEvidence,verifyProjectResultBundle,prepareProjectPublicationReference,verifyProjectPublicationReference,prepareProjectPublicationReport,prepareProjectPublicationTex,prepareProjectPublicationOffice} from './research-project-core.mjs';
 import {openProjects,listProjects,createProject,commitProject,deleteProject} from './research-project-store.mjs';
 const $=id=>document.getElementById(id),make=(tag,text)=>{const x=document.createElement(tag);if(text!==undefined)x.textContent=text;return x};
 const uid=()=>crypto.randomUUID().replaceAll('-','');
@@ -169,6 +169,20 @@ $('publication-verify').onclick=()=>run(async()=>{
  await refresh(snapshot.id);
  if(current?.id!==result.projectId||current.revision!==result.revision)throw Error('项目版本已变化，请重新核验出版参考');
  status('出版参考 '+result.records+' 项结果与当前回执及原始成果包一致；参考版本 '+result.referenceRevision+'，当前版本 '+result.revision+'；TXT SHA-256：'+result.referenceSha256+'。'+result.scope+' 未重新计算、未上传。');
+});
+$('publication-office').onclick=()=>run(async()=>{
+ const snapshot=current,f=$('result-bundle').files?.[0],ids=selected($('publication-tasks')),target=$('publication-office-format').value;
+ if(!snapshot||!f||!ids.length)throw Error('请选择成果包及出版参考任务');
+ if(!confirm('生成所选结果的本机 Office 报告？内容可能含敏感数据；仅下载，不上传或调用模型。'))return;
+ const report=await prepareProjectPublicationOffice(snapshot,f,ids,target);
+ const {generateLocalOffice}=await import('/static/latex/project-office.js');
+ const result=generateLocalOffice(target,report.spec);
+ await refresh(snapshot.id);
+ if(current?.id!==report.projectId||current.revision!==report.revision)throw Error('项目版本已变化，请重新核验成果包');
+ if(result.evidence?.roundTrip!==true)throw Error('Office 包重读未通过');
+ const mime=target==='docx'?'application/vnd.openxmlformats-officedocument.wordprocessingml.document':'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+ const url=URL.createObjectURL(new Blob([result.bytes],{type:mime})),a=make('a');a.href=url;a.download=report.name;a.click();setTimeout(()=>URL.revokeObjectURL(url),3000);
+ status('已核验整包并请求下载 '+target.toUpperCase()+' 科研报告；参考TXT摘要 '+report.referenceSha256+'。OOXML结构及包重读通过，未验证客户端渲染、未重新计算、未上传或调用模型。');
 });
 $('publication-tex').onclick=()=>run(async()=>{
  const snapshot=current,f=$('result-bundle').files?.[0],ids=selected($('publication-tasks'));
