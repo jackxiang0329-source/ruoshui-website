@@ -25,6 +25,8 @@ on:
       - "cloudflare-rh/src/latex-*.js"
       - "cloudflare-rh/public/latex.html"
       - "cloudflare-rh/latex-workbench/test_texlive_server.py"
+      - "cloudflare-rh/latex-workbench/audit-elegant-archive.py"
+      - "cloudflare-rh/latex-workbench/test_elegant_archive.py"
       - "cloudflare-rh/latex-workbench/stage-texlive-resource.sh"
       - "cloudflare-rh/latex-workbench/stage-elegant-browser.mjs"
       - "cloudflare-rh/latex-workbench/elegant-versions.json"
@@ -45,6 +47,8 @@ on:
       - "cloudflare-rh/src/latex-*.js"
       - "cloudflare-rh/public/latex.html"
       - "cloudflare-rh/latex-workbench/test_texlive_server.py"
+      - "cloudflare-rh/latex-workbench/audit-elegant-archive.py"
+      - "cloudflare-rh/latex-workbench/test_elegant_archive.py"
       - "cloudflare-rh/latex-workbench/stage-texlive-resource.sh"
       - "cloudflare-rh/latex-workbench/stage-elegant-browser.mjs"
       - "cloudflare-rh/latex-workbench/elegant-versions.json"
@@ -86,7 +90,7 @@ jobs:
           persist-credentials: false
       - name: Check native resource service and test syntax
         run: |
-          python3 -m unittest -v test_texlive_server
+          python3 -m unittest -v test_texlive_server test_elegant_archive
           python3 -m py_compile test-browser.py
           bash -n stage-texlive-resource.sh
           node --check stage-elegant-browser.mjs

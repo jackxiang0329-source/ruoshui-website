@@ -505,3 +505,9 @@
 - 隔离本机TeX Live 2025/dev Debian XeLaTeX分别实编原始中英文说明书，不执行build.lua、关闭shell escape并限制文件访问；二者均在第189行字体初始化报texgyreheros-regular不存在、退出1、未生成新PDF。kpsewhich查到ctexbook、FandolSong和四款TeXGyreTermesX，但四款texgyreheros均未找到。此为本次原生测试环境资源缺失证据，不是主站WASM同一根因，不声称修复或完整离线通过。
 - 增加只读ZIP审计器，复用固定Elegant清单，有界ZIP/成员、路径及重复项校验、CRC读取、类摘要和版本匹配、LPPL文档标记及可选kpsewhich资源查询；不解包、不运行模板、不自动改变固定模板。上传包实际审计及五项恶意/重复路径反例已在临时环境执行，新增仓库回归文件仍需CI验证。使用方式：python3 cloudflare-rh/latex-workbench/audit-elegant-archive.py PATH_TO_ZIP --native。审计不代表TeX安全或所有依赖齐备。
 - 继续保存于P0候选分支，未部署生产或修改D1。
+
+## 68. 2026-12-07 完整分阶段验收实证与Elegant审计门禁集成
+
+- 基线2150b42全部13项工作流结束，11成功、2失败。staged run 47812224489的remote-book job 146605300362与smoke job 146605300773实际成功；主站完整构建成功，但主站WASM及独立默认Extra资源浏览器仍失败。
+- 真实主站ZIP（Xe d623c2e3632e9801679cd6949513fab877054a8d8cc7f1e77ebdabeb5cf754a4、Lua 80fdaa6b0139d6986185f204abaab1befd434e64ab184a799e24b272c53d562c）由独立工作台精确接收、保存恢复及编译，实际完成同源资源GET、ctexbook.cls服务端摘要、中文/Biber/MakeIndex PDF内容验证。回传Xe a5a719d1c0590366d4659a5ac6a649d44c2a1cf2bf60281a33997080dafd6e6f、Lua 2ef64c6bd9256f44768206c0d54e792c83ed79f6f9314dbba7b4782008c1daf4在主站恢复及字节精确重导出通过。固定原版ElegantBook/Note/Paper三类中文PDF标记均通过。证据为真实同源远程资源模式，非完全离线，也非用户上传变体实编通过。
+- 新增Elegant ZIP审计纳入主站asset-cache预检及独立staged测试入口；增加实际有界读取、文件/目录层级冲突与伪目录拒绝，区分固定版本资源要求与上传变体完整依赖审计。增加大小、展开及单成员上限、符号链接反例，不解包不执行。当前新候选待CI；既有完整staged已结束，可将P0候选快进合并到同一PR，不触碰main、Cloudflare生产或D1。

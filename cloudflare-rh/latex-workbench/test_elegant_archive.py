@@ -39,9 +39,29 @@ class ArchiveAudit(unittest.TestCase):
     def test_paths_and_duplicates(self):
         with tempfile.TemporaryDirectory() as root, warnings.catch_warnings():
             warnings.simplefilter('ignore', UserWarning)
-            for name in ['../evil', '/absolute', 'elegantbook/../evil', 'elegantbook\\evil', 'elegantbook/README.md', 'elegantbook/readme.MD', 'other/file']:
+            for name in ['../evil', '/absolute', 'elegantbook/../evil', 'elegantbook\\evil', 'elegantbook/README.md', 'elegantbook/readme.MD', 'other/file', 'elegantbook/README.md/child', 'elegantbook/readme.md/child']:
                 with self.subTest(name=name), self.assertRaises(ValueError):
                     audit.inspect_archive(self.build(root, extra=[(name, b'bad')]), MANIFEST)
+
+    def test_limits_and_member_types(self):
+        import stat
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as root:
+            path = self.build(root)
+            with patch.object(audit, 'MAX_ZIP', 1):
+                with self.assertRaises(ValueError):
+                    audit.inspect_archive(path, MANIFEST)
+            with patch.object(audit, 'MAX_TOTAL', 1):
+                with self.assertRaises(ValueError):
+                    audit.inspect_archive(path, MANIFEST)
+            with patch.object(audit, 'MAX_MEMBER', 1):
+                with self.assertRaises(ValueError):
+                    audit.inspect_archive(path, MANIFEST)
+            link = zipfile.ZipInfo('elegantbook/link')
+            link.create_system = 3
+            link.external_attr = (stat.S_IFLNK | 0o777) << 16
+            with self.assertRaises(ValueError):
+                audit.inspect_archive(self.build(root, extra=[(link, b'target')]), MANIFEST)
 
     def test_missing_files(self):
         with tempfile.TemporaryDirectory() as root:

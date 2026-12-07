@@ -3,6 +3,7 @@
 import argparse
 import hashlib
 import json
+import os
 import re
 import stat
 import subprocess
@@ -17,17 +18,19 @@ REQUIRED = {'elegantbook.cls', 'elegantbook-cn.tex', 'elegantbook-en.tex', 'refe
 
 def inspect_archive(path, manifest):
     path = Path(path)
-    if not 0 < path.stat().st_size <= MAX_ZIP:
-        raise ValueError('Archive exceeds size limit')
-    raw = path.read_bytes()
-    if len(raw) > MAX_ZIP:
+    # Limit the actual read even if the file changes between stat and open.
+    with path.open('rb') as handle:
+        if not stat.S_ISREG(os.fstat(handle.fileno()).st_mode):
+            raise ValueError('Expected regular archive file')
+        raw = handle.read(MAX_ZIP + 1)
+    if not 0 < len(raw) <= MAX_ZIP:
         raise ValueError('Archive exceeds size limit')
     import io
     with zipfile.ZipFile(io.BytesIO(raw)) as archive:
         entries = archive.infolist()
         if not 1 <= len(entries) <= 128 or sum(i.file_size for i in entries) > MAX_TOTAL:
             raise ValueError('Archive exceeds entry or expansion limit')
-        seen, files = set(), {}
+        seen, files, directories = set(), {}, set()
         for info in entries:
             name = info.orig_filename
             parts = PurePosixPath(name).parts
@@ -40,8 +43,18 @@ def inspect_archive(path, manifest):
                     or info.flag_bits & 1 or info.file_size > MAX_MEMBER):
                 raise ValueError('Unsafe or duplicate archive member')
             seen.add(name.rstrip('/').casefold())
-            if not info.is_dir():
+            if info.is_dir():
+                if info.file_size or stat.S_IFMT(mode) not in (0, stat.S_IFDIR):
+                    raise ValueError('Invalid directory member')
+                directories.add(name.rstrip('/').casefold())
+            else:
+                if stat.S_IFMT(mode) == stat.S_IFDIR:
+                    raise ValueError('Directory disguised as file')
                 files[name] = archive.read(info)
+        file_names = {n.casefold() for n in files}
+        for name in file_names | directories:
+            if any(str(p) in file_names for p in PurePosixPath(name).parents if str(p) != '.'):
+                raise ValueError('File/directory hierarchy collision')
         classes = [n for n in files if PurePosixPath(n).name == 'elegantbook.cls']
         if len(classes) != 1:
             raise ValueError('Expected exactly one ElegantBook class')
@@ -65,6 +78,7 @@ def inspect_archive(path, manifest):
                 'classSha256': hashlib.sha256(cls).hexdigest(), 'classBlob': blob,
                 'pinnedClassBlob': pin['classBlob'], 'matchesPinnedClass': blob == pin['classBlob'],
                 'requiredXeResources': ['ctexbook.cls', 'FandolSong-Regular.otf', *pin['requiredXeFonts']],
+                'resourceBasis': 'Pinned ElegantBook reference requirements; not a complete dependency audit of the uploaded variant.',
                 'scope': 'Archive integrity and pinned identity only; not a compilation or source safety certification.'}
 
 

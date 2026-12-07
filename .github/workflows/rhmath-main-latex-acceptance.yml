@@ -28,6 +28,9 @@ on:
       - 'scripts/test-rhmath-research-*.mjs'
       - 'docs/rhmath-verification-archive.zh-CN.md'
       - 'cloudflare-rh/latex-workbench/quick/**'
+      - 'cloudflare-rh/latex-workbench/audit-elegant-archive.py'
+      - 'cloudflare-rh/latex-workbench/test_elegant_archive.py'
+      - 'cloudflare-rh/latex-workbench/elegant-versions.json'
       - 'cloudflare-rh/public/latex/examples/**'
       - 'scripts/build-rh-latex.mjs'
       - 'scripts/verify-rh-latex-dist.mjs'
@@ -75,6 +78,9 @@ on:
       - 'scripts/test-rhmath-research-*.mjs'
       - 'docs/rhmath-verification-archive.zh-CN.md'
       - 'cloudflare-rh/latex-workbench/quick/**'
+      - 'cloudflare-rh/latex-workbench/audit-elegant-archive.py'
+      - 'cloudflare-rh/latex-workbench/test_elegant_archive.py'
+      - 'cloudflare-rh/latex-workbench/elegant-versions.json'
       - 'cloudflare-rh/public/latex/examples/**'
       - 'scripts/build-rh-latex.mjs'
       - 'scripts/verify-rh-latex-dist.mjs'
@@ -175,6 +181,10 @@ jobs:
               assert result.returncode==1,(name,result.stdout,result.stderr)
           print('13 historical documents preserved byte-for-byte; no live references to removed paths.')
           PY
+      - name: Check Elegant archive identity and unsafe ZIP rejection
+        if: matrix.check == 'asset-cache'
+        working-directory: cloudflare-rh/latex-workbench
+        run: python3 -m unittest -v test_elegant_archive
       - name: Run dependency-free acceptance gate
         run: node ${{ matrix.script }} ${{ matrix.argument }}
   browser:
