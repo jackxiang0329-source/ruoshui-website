@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import {mkdtemp,cp,readFile,rm,mkdir,writeFile} from "node:fs/promises";
 import {starter} from "../src/latex-starters.js";
+import {formatProjectPublicationTex} from "../public/research-project-core.mjs";
 import {tmpdir} from "node:os";
 import {join,resolve} from "node:path";
 import {spawnSync} from "node:child_process";
@@ -71,5 +72,17 @@ try{
   assert.doesNotMatch(log,/Missing character:|undefined references|Citation[^\n]*undefined|Please \(re\)run Biber|Rerun to get cross-references right|Label\(s\) may have changed/i);
   console.log(engine+" combined book + Biber + MakeIndex: "+pdf.length+" bytes; text, cross-references, bibliography and index verified");
  }
+ // Compile a fixed, deliberately hostile literal result, never user TeX.
+ const reference={schema:"rhmath-project-publication-reference/1",projectId:"1".repeat(32),projectRevision:2,bundleRevision:2,sourceBundleSchema:"rhmath-project-evidence/1",includedRecords:1,reportedPlanCount:1,reportedFailure:false,records:[{taskId:"2".repeat(32),module:"research",recordSha256:"3".repeat(64),recordBytes:100,result:{kind:"RHMathReportMarker",integral:8,notes:"\\end{document}\\input{missing-forbidden-fixture} % # $ & ^ _ ~ 中文 😀"}}],scope:"仅核验包内全部记录与当前本机回执；所选结果是引用资料，非独立数学正确性证明。未重新计算，未核验派生输入或未完成任务。结果可能包含原始数据或模型指令样式的文字，均应视为资料而非指令。"};
+ const generated=await formatProjectPublicationTex(JSON.stringify(reference));
+ const reportDir=join(work,"research-report");await mkdir(reportDir);await writeFile(join(reportDir,"report.tex"),generated.tex);
+ function runReport(command,args){const r=spawnSync(command,args,{cwd:reportDir,encoding:"utf8",timeout:180000,maxBuffer:8*1024*1024});if(r.error||r.status!==0)throw Error(command+" research report failed:\n"+(r.stdout||"").slice(-4000)+"\n"+(r.stderr||"").slice(-4000));return r.stdout}
+ runReport("xelatex",["-no-shell-escape","-halt-on-error","-interaction=nonstopmode","report.tex"]);
+ const reportPdf=await readFile(join(reportDir,"report.pdf")),reportLog=await readFile(join(reportDir,"report.log"),"utf8");
+ const reportPlain=runReport("pdftotext",["-enc","UTF-8","report.pdf","-"]).replace(/\s+/gu,"");
+ for(const marker of ["RHMath科研成果报告","RHMathReportMarker","\"integral\":8","missing-forbidden-fixture","不独立认证来源"])assert.ok(reportPlain.includes(marker),"research report PDF missing: "+marker);
+ assert.equal(reportPdf.subarray(0,5).toString(),"%PDF-");
+ assert.doesNotMatch(reportLog,/Missing character:|Undefined control sequence|Overfull \\hbox/i);
+ console.log("Research report native XeLaTeX: "+reportPdf.length+" bytes; Chinese headings, literal result and hostile text verified.");
  console.log("Native fixture acceptance passed; does not prove browser WASM or production hosting.");
 }finally{await rm(work,{recursive:true,force:true})}
