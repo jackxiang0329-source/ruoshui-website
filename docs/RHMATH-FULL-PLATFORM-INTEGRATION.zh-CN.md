@@ -208,3 +208,11 @@
 - 基线 a7a9f14 主站 run 47778143241 的 shared-project job 146490272525、toolbox-core job 146490271887 均成功；历史成果提取合同实际通过，该基线全站构建与浏览器仍运行。
 - 新增 collectProjectEvidence 与 rhmath-project-evidence/1 统一归档格式：明确选择1–8个当前有效直接执行任务，使用独立导出记录而非原始任务文件；按SHA-256匹配原件、拒绝缺失/重复/额外/不匹配文件、检查精确字节数与无损UTF-8。相同摘要只需选择一份文件；记录按项目任务顺序输出，累计原件与累计记录分别限16MiB，包装限34MiB。归档前重新读取项目版本。仅显式本机下载，不改变清单、回执或任务状态，不重新计算、不上传。归档包含原始输入与结果正文，用户需自行保管；不包含原始资料文件，不是数字签名或独立正确性认证。
 - 单项成果提取入口兼容新归档格式，仍须所选记录与当前任务回执一致。新增数学/科研/测量混合归档、任意文件选择顺序、缺失/重复/篡改/失效拒绝、原始字节回读合同测试；真实浏览器新增跨数学和科研Worker的三项归档与回读。新提交尚待真实CI。不更改生产部署、私有考试D1与编译发布门禁。
+
+## 26. 2026-12-07 同源 TeX Live 2026 中文实编候选
+
+- 基线 0112116 主站 run 47778833274：shared-project job 146492556936、toolbox-core job 146492557123、full-site job 146493870518 成功；browser job 146493870498 的共享项目、AI组卷与真实模块隔离及独立工具步骤均通过，覆盖上一轮多任务归档与逐字节回读。13项工作流复查10项成功、1项运行、1项取消、1项失败；独立WASM失败仍阻断发布。
+- 独立 WASM run 47776162680 job 146483838826 的实际日志分别确认 xe/extra、lua/extra 均因 File `ctexbook.cls` not found 失败；基础三引擎及编辑器通过，不代表完整中文书籍可用。主站另一套 SDK 的 XeTeX 字体初始化仍独立阻塞。
+- 新增 remote-book 专项：保持原始 combined 书籍、Biber/MakeIndex 与 PDF 文本断言。导入真实工程后明确启用同源资源，要求两种 Unicode 引擎各自实际 HTTP 获取 ctexbook.cls（fileid、响应字节 SHA-256 与服务器原件相符），真实 PDF 含中文、跨章编号、文献、索引文本，并验证不缓存结果。离线 book/full 门禁不变，远程通过不意味着离线通过。
+- 新增仅供隔离 CI 的 stage-texlive-resource.sh：从 texlive/texlive:latest 拉取后记录仓库摘要、固定本次本机镜像 ID，读取实际 TEXMFROOT/TEXMFDIST、原始 2026 release marker、双引擎版本。提取真实发行树（不含 doc/source），固定 TeXlyre/texlyre-busytex-build@d45c17bf9e9cff60b1092024730561b51777d453 的 scripts/build_font_index.py，Git blob 347cc16945ec3ab24f787be9c2edd51aa8d01193 验真后用 fonttools==4.59.2 生成实际字体索引，通过现有资源服务启动门禁，再挂载只读树。镜像标签并非跨次不可变，原生发行树与 WASM 预置版本的细粒度兼容性、磁盘预算及字体索引仍需实际验证。
+- 分阶段工作流保留 PR smoke，集成分支编译相关推送触发 remote-book，独立并发组避免普通 PR smoke 取消专项；资源服务仍只在测试 profile 启动，无生产凭据或用户资料。新 CI 尚未完成，未宣称 ctexbook、字体、Biber 或 MakeIndex 已修复。未改变生产、私有D1或完整离线发布门禁。
