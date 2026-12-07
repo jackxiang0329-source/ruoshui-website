@@ -70,7 +70,32 @@ def smoke_matrix(browser):
             for i,engine in enumerate(engines):
                 marker="RHMathProbe"+str(i)+engine
                 source=r"\documentclass{article}\begin{document}"+marker+r"\end{document}"
-                result=compile_pdf(page,source,engine)
+                try:
+                    result=compile_pdf(page,source,engine)
+                except AssertionError:
+                    if engine=="xelatex" and "cannot read font names" in page.locator("#engineTrace").inner_text():
+                        button=page.locator("#fontFailureHandoff")
+                        expect(button).to_be_enabled()
+                        page.once("dialog",lambda d:d.dismiss())
+                        button.click()
+                        expect(page.locator("#source")).to_have_value(source)
+                        expect(page.locator("#engine")).to_have_value(engine)
+                        expect(page.locator("#pdfActions")).to_be_hidden()
+                        page.once("dialog",lambda d:d.accept())
+                        with page.expect_download(timeout=15000) as exported:
+                            button.click()
+                        with zipfile.ZipFile(exported.value.path()) as z:
+                            assert z.read("main.tex").decode()==source
+                            profiles=[name for name in z.namelist() if name.endswith(".json")]
+                            assert len(profiles)==1
+                            profile=json.loads(z.read(profiles[0]))
+                            assert profile["engine"]=="xelatex"
+                        expect(page.locator("#source")).to_have_value(source)
+                        expect(page.locator("#engine")).to_have_value(engine)
+                        page.locator("#source").fill(source+"\n% edited after failed compile")
+                        expect(button).to_have_count(0)
+                        print("PASS: native font failure local advanced ZIP handoff; original compiler failure retained",flush=True)
+                    raise
                 check_text(result,marker)
             print("PASS "+label,flush=True)
         except Exception as exc:
