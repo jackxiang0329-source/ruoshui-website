@@ -4,6 +4,8 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import json
 import base64
+import hashlib
+import os
 import threading
 import zipfile
 from io import BytesIO
@@ -460,6 +462,58 @@ try:
             verify_pdf_request(pub_calls[-1][1],expected_pages)
         expect(pub.locator('#source')).to_have_value(original_source)
         print('PASS: genuine mixed PDF text/vector page, selective/full vision, actual raster pixels and page provenance across both workbenches',flush=True)
+        input_dir=os.environ.get('RHMATH_PUBLICATION_REFERENCE_INPUT')
+        if input_dir:
+            target=Path(input_dir)
+            assert target.is_absolute()
+            ref_path=target/'rhmath-publication-reference-fixture.txt'
+            assert 0<ref_path.stat().st_size<=80*1024
+            raw=ref_path.read_bytes()
+            digest=hashlib.sha256(raw).hexdigest()
+            assert digest==(target/'sha256.txt').read_text(encoding='ascii').strip()
+            reference=json.loads(raw)
+            assert reference['schema']=='rhmath-project-publication-reference/1'
+            assert len(reference['records'])==2
+            assert {r['module'] for r in reference['records']}=={'math','research'}
+            assert reference['records'][1]['result']['kind']=='experimental-trapezoid-integral'
+            assert reference['records'][1]['result']['integral']==8
+            reference_text=raw.decode('utf-8')
+            expected_warning='本次附件读取未核验原始成果包或本机回执'
+            invalid={'name':ref_path.name,'mimeType':'text/plain','buffer':json.dumps({**reference,'records':[]}).encode()}
+            def assert_reference_request(msgs,field):
+                assert not image_urls(msgs)
+                material=json.loads(msgs[-1]['content'])['materials']
+                matches=[m[field] for m in material if expected_warning in m.get(field,'')]
+                assert len(matches)==1 and matches[0].endswith(reference_text)
+            page.locator('#vision').uncheck()
+            page.locator('#visual-pdf').uncheck()
+            before=len(calls)
+            page.locator('#files').set_input_files(invalid)
+            page.locator('#consent').check();page.locator('#generate').click()
+            expect(page.locator('#status')).to_contain_text('出版参考记录',timeout=15000)
+            expect(page.locator('#generate')).to_be_enabled()
+            assert len(calls)==before
+            page.locator('#files').set_input_files(str(ref_path))
+            page.locator('#consent').check();page.locator('#generate').click()
+            expect(page.locator('#generate')).to_be_enabled(timeout=30000)
+            assert len(calls)==before+1
+            assert_reference_request(calls[-1][1],'text')
+            pub.locator('#aiVisionMode').select_option('auto')
+            pub.locator('#aiVisionCapability').select_option('no')
+            before=len(pub_calls)
+            pub.locator('#aiMaterials').set_input_files(invalid)
+            pub.locator('#aiGenerate').click()
+            expect(pub.locator('#aiStatus')).to_contain_text('出版参考记录',timeout=15000)
+            expect(pub.locator('#aiGenerate')).to_be_enabled()
+            assert len(pub_calls)==before
+            pub.locator('#aiMaterials').set_input_files(str(ref_path))
+            pub.locator('#aiGenerate').click()
+            expect(pub.locator('#aiStatus')).to_contain_text('对话已完成',timeout=30000)
+            expect(pub.locator('#aiGenerate')).to_be_enabled()
+            assert len(pub_calls)==before+1
+            assert_reference_request(pub_calls[-1][1],'content')
+            expect(pub.locator('#source')).to_have_value(original_source)
+            print('PASS: exact project browser TXT received by publication and exam',digest,'original results preserved, unverified-source warning and malformed reference rejection',flush=True)
         pub.close()
         print('PASS: publication and exam shared real-image input; explicit helper routing, isolated credentials, invalid transcription fail-closed and unchanged manuscript',flush=True)
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth+2'),'mobile horizontal overflow'
