@@ -432,6 +432,7 @@ try:
         import xml.etree.ElementTree as ET
         W='http://schemas.openxmlformats.org/wordprocessingml/2006/main'
         S='http://schemas.openxmlformats.org/spreadsheetml/2006/main'
+        office_downloads={}
         for target in ('docx','xlsx'):
             other.locator('#result-bundle').set_input_files(str(archive_path))
             other.locator('#publication-tasks').select_option([archive_ids[2],archive_ids[0]])
@@ -439,6 +440,7 @@ try:
             with other.expect_download(timeout=20000) as office_info:
                 other.locator('#publication-office').click()
             assert office_info.value.suggested_filename.endswith('.'+target)
+            office_downloads[target]=office_info.value
             with zipfile.ZipFile(office_info.value.path()) as z:
                 assert z.testzip() is None
                 assert not any('vbaProject' in name for name in z.namelist())
@@ -482,6 +484,11 @@ try:
             assert destination.read_bytes()==Path(reference_path).read_bytes()
             digest=hashlib.sha256(destination.read_bytes()).hexdigest()
             (target/'sha256.txt').write_text(digest+'\n',encoding='ascii')
+            for fmt, download in office_downloads.items():
+                office_path=target/('research-report.'+fmt)
+                download.save_as(str(office_path))
+                assert office_path.read_bytes()==Path(download.path()).read_bytes()
+                (target/(fmt+'-sha256.txt')).write_text(hashlib.sha256(office_path.read_bytes()).hexdigest()+'\n',encoding='ascii')
             print('PASS: actual project browser reference exported',digest,flush=True)
         print("真实科研成果出版TXT导出、反向回执核验及篡改拒绝通过")
         # Actual descending-x data passes cleaning but the integration Worker rejects it.
