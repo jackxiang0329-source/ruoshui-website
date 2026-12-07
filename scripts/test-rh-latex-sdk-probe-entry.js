@@ -25,10 +25,12 @@ window.rhmathDirectSdkState=()=>live?{id:live.id,release:latexRuntimeRelease,pha
 window.rhmathDirectSdkProbe=async(id,fontFixture=null)=>{
  if(!Object.hasOwn(cases,id))throw Error('unknown fixed fixture');
  const c=cases[id],logs=[],errors=[],milestones=[];let compiler,phase='init';
+ const mode=new URL(location.href).searchParams.get('icu');
+ if(mode!==null&&!['control','candidate'].includes(mode))throw Error('invalid CI-only ICU mode');
  live={id,phase,lazyFS:c.lazy!==false,logs,errors,milestones,outcome:null};
  const onLog=v=>{const line=String(v).slice(0,800);for(const stage of ['before-font','after-font','after-shipout'])if(line.includes('RHMATH-PROBE:'+stage)&&!milestones.includes(stage))milestones.push(stage);logs.push(line);if(logs.length>100)logs.shift();if(/font|icu|ucnv|TeX ERR/i.test(line)){errors.push(line);if(errors.length>60)errors.shift()}};
  try{
-  compiler=new SiglumCompiler({onLog,wasmUrl:latexRuntimeOrigin+'/wasm/busytex.wasm',bundlesUrl:latexRuntimeOrigin+'/bundles',ctanProxyUrl:latexRuntimeOrigin,workerUrl:'/static/latex/worker.js',jsUrl:'/static/latex/busytex.js',xzwasmUrl:'/static/latex/xzwasm.js',enableDocCache:false,enableLazyFS:c.lazy!==false});
+  compiler=new SiglumCompiler({onLog,wasmUrl:mode?location.origin+'/static/latex/icu-candidate.wasm':latexRuntimeOrigin+'/wasm/busytex.wasm',bundlesUrl:latexRuntimeOrigin+'/bundles',ctanProxyUrl:latexRuntimeOrigin,workerUrl:mode==='candidate'?'/static/latex/worker-icu-candidate.js':'/static/latex/worker.js',jsUrl:'/static/latex/busytex.js',xzwasmUrl:'/static/latex/xzwasm.js',enableDocCache:false,enableLazyFS:c.lazy!==false});
   await compiler.init();phase='compile';live.phase=phase;
   const additionalFiles={};
   if(c.localFont){
