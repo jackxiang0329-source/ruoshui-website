@@ -254,6 +254,8 @@ if(process.argv.includes('--publication-bundle')){
  await assert.rejects(verify(await change('report.html',altered,true)),/HTML 或 TeX/);
  await assert.rejects(verify(await change('report.docx',map.get('report.xlsx'),true)),/Office 内容/);
  await assert.rejects(verify(pack(entries.filter(([p])=>p!=='report.xlsx'))),/成员/);
+ const forgedScope=entries.map(([p,b])=>[p,p==='delivery.json'?enc.encode(JSON.stringify({...JSON.parse(dec.decode(b)),scope:'已获数字签名及全部出版验收'})):b]);
+ await assert.rejects(verify(pack(forgedScope)),/摘要清单无效/);
  const inner=await unpack(map.get('latex-project.zip'));
  const changedProfile=inner.map(([p,b])=>[p,p==='rhmath-project.json'?enc.encode(JSON.stringify({...JSON.parse(dec.decode(b)),engine:'pdflatex'})):b]);
  await assert.rejects(verify(await change('latex-project.zip',pack(changedProfile),true)),/内层工程/);
