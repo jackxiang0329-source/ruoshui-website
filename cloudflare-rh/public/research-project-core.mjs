@@ -290,6 +290,31 @@ export async function executeProjectBatch(project,taskIds,files,{commit,signal,f
  }
  return {schema:'rhmath-project-batch-result/1',projectId:current.id,revision:current.revision,planned:plan.map(t=>t.id),records,failure,scope:'仅已提交项目摘要的本机执行记录；失败即停，不自动传递输入，不证明独立正确性。'};
 }
+// 导出的部分结果包仅可生成同版本的剩余任务选择；不导入回执、正文或自动执行。
+export const MAX_BATCH_RESUME_BYTES=34*1024*1024;
+export async function prepareProjectBatchResume(project,file){
+ const p=validateProject(project);
+ const {value:bundle}=await readRecord(file,MAX_BATCH_RESUME_BYTES);
+ need(obj(bundle,['schema','projectId','revision','planned','records','failure','scope'])&&bundle.schema==='rhmath-project-batch-result/1'&&bundle.projectId===p.id&&bundle.revision===p.revision,'结果包不属于当前项目版本；请重新核对');
+ need(typeof bundle.scope==='string'&&bundle.scope.length<=500,'结果包范围无效');
+ const {planned,records,failure}=bundle;
+ need(Array.isArray(planned)&&planned.length>=2&&planned.length<=MAX_BATCH_TASKS&&new Set(planned).size===planned.length&&planned.every(id),'结果包计划无效');
+ const ordered=p.tasks.filter(t=>planned.includes(t.id)).map(t=>t.id);
+ need(canonical(ordered)===canonical(planned),'结果包任务不存在或顺序无效');
+ need(Array.isArray(records)&&records.length>=1&&records.length<planned.length&&obj(failure,['id','reason'])&&failure.id===planned[records.length]&&typeof failure.reason==='string'&&failure.reason.length<=300,'只接受含已完成前缀及明确停止位置的部分结果包');
+ let total=0;
+ for(let i=0;i<records.length;i++){
+  const r=records[i],t=p.tasks.find(t=>t.id===planned[i]);
+  need(obj(r,['id','module','receipt','recordJson'])&&r.id===t.id&&r.module===t.module&&isDirect(t)&&typeof r.recordJson==='string','结果包已完成前缀与本机任务不一致');
+  need(canonical(r.receipt)===canonical(t.receipt),'结果包回执与当前本机回执不一致');
+  const bytes=utf8.encode(r.recordJson);total+=bytes.byteLength;
+  need(total<=MAX_BATCH_BYTES&&bytes.byteLength===t.receipt.recordBytes&&await sha256(bytes)===t.receipt.recordSha256,'结果包原始记录摘要不一致或超限');
+ }
+ const remaining=planned.slice(records.length);
+ const plan=planProjectBatch(p,remaining);
+ need(canonical(plan.map(t=>t.id))===canonical(remaining),'剩余任务顺序已变化');
+ return {schema:'rhmath-project-batch-plan/1',projectId:p.id,revision:p.revision,taskIds:remaining};
+}
 // 只接受当前项目已直接执行的原始结果记录，不接受用户自报数据或任意表达式映射。
 function numericSample(v){
  need(typeof v==='string'&&v.length<=180&&/^-?\d+(?:\/[1-9]\d*)?$/.test(v),'数学采样值不是受支持的有理数');
