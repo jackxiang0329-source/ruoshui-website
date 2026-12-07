@@ -11,7 +11,10 @@ export function parseVisionTranscription(raw,count){
  const seen=new Set(),pages=[];
  for(const p of value.pages){
   if(!p||!Number.isSafeInteger(p.id)||p.id<1||p.id>count||seen.has(p.id)||!['ok','partial','unreadable'].includes(p.status)||typeof p.text!=='string'||p.text.length>16000||typeof p.note!=='string'||p.note.length>1000||(!p.text.trim()&&p.status!=='unreadable')||p.status!=='ok'&&!p.note.trim())throw Error('视觉报告页码或正文格式无效。');
-  seen.add(p.id);pages.push({id:p.id,status:p.status,text:p.text,note:p.note});
+  // A provider may label an explicitly uncertain transcription "ok".
+  // Preserve its content, but never let that status erase its own limitation.
+  const flagged=p.status==='ok'&&(p.note.trim()!==''||/\[\s*待核对\s*\]|【\s*待核对\s*】/.test(p.text));
+  seen.add(p.id);pages.push({id:p.id,status:flagged?'partial':p.status,text:p.text,note:flagged&&!p.note.trim()?'正文含待核对标记。':p.note});
  }
  if(pages.every(p=>p.status==='unreadable'))throw Error('视觉模型报告所有图像无法辨认，请更换清晰原件。');
  return pages.sort((a,b)=>a.id-b.id);
