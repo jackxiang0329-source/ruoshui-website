@@ -29,7 +29,21 @@ const receiptKinds=Object.freeze({measurement:'measurement-local-recomputed/1',m
 const issuedReceipts=new WeakMap();
 const receiptFields=['kind','recordSha256','inputSha256','resultSha256','recordBytes','boundInput'];
 const directKinds=Object.freeze({measurement:'measurement-local-executed/1',math:'math-local-executed/1',research:'research-local-executed/1'});
-const isDirect=t=>Object.hasOwn(directKinds,t.module)&&t.receipt?.kind===directKinds[t.module];
+const isDirect=t=>!!t&&Object.hasOwn(directKinds,t.module)&&t.receipt?.kind===directKinds[t.module];
+export const HANDOFF_ADAPTERS=Object.freeze({
+ 'math-samples-describe':Object.freeze({module:'math',label:'多项式采样 → 描述统计（双精度数值）'}),
+ 'research-clean-describe':Object.freeze({module:'research',label:'清洗表格 → 描述统计（指定数值列）'})
+});
+const issuedHandoffs=new WeakMap();
+function validHandoff(t,prior){
+ const h=t.handoff,parent=prior.get(h?.source);
+ return obj(h,['source','adapter','sourceRecordSha256'])&&Object.hasOwn(HANDOFF_ADAPTERS,h.adapter)&&digest(h.sourceRecordSha256)&&parent&&parent.module===HANDOFF_ADAPTERS[h.adapter].module&&t.module==='research'&&t.inputs.length===1&&t.dependsOn.length===1&&t.dependsOn[0]===h.source;
+}
+function handoffFresh(t,prior){
+ if(!t.handoff)return true;
+ const source=prior.get(t.handoff.source);
+ return isDirect(source)&&source.receipt.recordSha256===t.handoff.sourceRecordSha256;
+}
 function dependencySnapshot(t,prior){
  return t.dependsOn.map(id=>{
   const parent=prior.get(id);need(parent&&isDirect(parent),'前序任务尚无本机执行回执');
@@ -37,7 +51,7 @@ function dependencySnapshot(t,prior){
  });
 }
 function validDirectReceipt(r,t,prior){
- return obj(r,[...receiptFields,'dependencies'])&&Object.hasOwn(directKinds,t.module)&&r.kind===directKinds[t.module]&&digest(r.recordSha256)&&digest(r.inputSha256)&&digest(r.resultSha256)&&int(r.recordBytes,1,t.module==='measurement'?MAX_MEASUREMENT_RECORD:MAX_COMPUTE_RECORD)&&t.inputs.length===1&&r.boundInput===t.inputs[0]&&Array.isArray(r.dependencies)&&r.dependencies.every(d=>obj(d,['id','recordSha256','resultSha256'])&&id(d.id)&&digest(d.recordSha256)&&digest(d.resultSha256))&&canonical(r.dependencies)===canonical(dependencySnapshot(t,prior));
+ return handoffFresh(t,prior)&&obj(r,[...receiptFields,'dependencies'])&&Object.hasOwn(directKinds,t.module)&&r.kind===directKinds[t.module]&&digest(r.recordSha256)&&digest(r.inputSha256)&&digest(r.resultSha256)&&int(r.recordBytes,1,t.module==='measurement'?MAX_MEASUREMENT_RECORD:MAX_COMPUTE_RECORD)&&t.inputs.length===1&&r.boundInput===t.inputs[0]&&Array.isArray(r.dependencies)&&r.dependencies.every(d=>obj(d,['id','recordSha256','resultSha256'])&&id(d.id)&&digest(d.recordSha256)&&digest(d.resultSha256))&&canonical(r.dependencies)===canonical(dependencySnapshot(t,prior));
 }
 function validReceipt(r,t,prior=new Map()){
  if(r?.kind===directKinds[t.module])return validDirectReceipt(r,t,prior);
@@ -134,8 +148,9 @@ export function validateProject(p){
   hashes.add(f.sha256);
  }
  for(const t of p.tasks){
-  need((obj(t,['id','module','title','inputs','dependsOn'])||obj(t,['id','module','title','inputs','dependsOn','receipt']))&&id(t.id)&&!tasks.has(t.id)&&Object.hasOwn(MODULES,t.module)&&text(t.title,120),'任务计划无效');
+  need((obj(t,['id','module','title','inputs','dependsOn'])||obj(t,['id','module','title','inputs','dependsOn','receipt'])||obj(t,['id','module','title','inputs','dependsOn','handoff'])||obj(t,['id','module','title','inputs','dependsOn','handoff','receipt']))&&id(t.id)&&!tasks.has(t.id)&&Object.hasOwn(MODULES,t.module)&&text(t.title,120),'任务计划无效');
   need(refs(t.inputs,MAX_FILES,hashes)&&refs(t.dependsOn,MAX_TASKS,tasks),'资料或前序任务引用无效');
+  if(Object.hasOwn(t,'handoff'))need(validHandoff(t,prior),'成果交接来源无效');
   if(Object.hasOwn(t,'receipt'))need(validReceipt(t.receipt,t,prior),'计算摘要无效');
   tasks.add(t.id);prior.set(t.id,t);
  }
@@ -147,6 +162,7 @@ export function executionReadiness(project,taskId){
  const p=validateProject(project),t=p.tasks.find(x=>x.id===taskId);
  if(!t||!Object.hasOwn(directKinds,t.module))return {ready:false,reason:'此模块暂未接入项目内直接执行'};
  if(t.inputs.length!==1)return {ready:false,reason:'请为任务登记一份原始任务 JSON'};
+ if(!handoffFresh(t,new Map(p.tasks.map(x=>[x.id,x]))))return {ready:false,reason:'上游成果已变化或缺失；请重新生成交接任务'};
  const pending=t.dependsOn.filter(id=>!isDirect(p.tasks.find(x=>x.id===id)));
  if(pending.length)return {ready:false,reason:'等待前序任务本机执行：'+pending.map(id=>p.tasks.find(x=>x.id===id).title).join('、')};
  return {ready:true,reason:'可执行；依赖仅为顺序条件，输入仍须单独选择并校验'};
@@ -192,6 +208,7 @@ export function planProjectBatch(project,taskIds){
   if(t.dependsOn.some(i=>invalidated.has(i)))invalidated.add(t.id);
   if(!chosen.has(t.id))continue;
   need(Object.hasOwn(directKinds,t.module)&&t.inputs.length===1,'批量任务必须为已接入执行器且仅登记一份原始任务 JSON：'+t.title);
+  if(t.handoff)need(handoffFresh(t,new Map(p.tasks.map(x=>[x.id,x])))&&!invalidated.has(t.handoff.source),'批量交接输入已过期或上游将重跑：'+t.title+'；请重新生成交接任务');
   for(const dep of t.dependsOn){const parent=p.tasks.find(x=>x.id===dep);need(planned.has(dep)||(!invalidated.has(dep)&&isDirect(parent)),'批量缺少有效前序任务：'+parent.title)}
   planned.add(t.id);invalidated.add(t.id);
  }
@@ -232,6 +249,39 @@ export async function executeProjectBatch(project,taskIds,files,{commit,signal,f
  }
  return {schema:'rhmath-project-batch-result/1',projectId:current.id,revision:current.revision,planned:plan.map(t=>t.id),records,failure,scope:'仅已提交项目摘要的本机执行记录；失败即停，不自动传递输入，不证明独立正确性。'};
 }
+// 只接受当前项目已直接执行的原始结果记录，不接受用户自报数据或任意表达式映射。
+function numericSample(v){
+ need(typeof v==='string'&&v.length<=180&&/^-?\d+(?:\/[1-9]\d*)?$/.test(v),'数学采样值不是受支持的有理数');
+ const [a,b='1']=v.split('/'),n=Number(a),d=Number(b),q=n/d;
+ need(Number.isFinite(q)&&Math.abs(q)<=1e100&&(q!==0||n===0),'采样值超出科研数值范围');
+ return String(q);
+}
+export async function prepareProjectHandoff(project,sourceId,recordFile,{adapter,columns=[],taskId,title}={}){
+ const p=validateProject(project),source=p.tasks.find(t=>t.id===sourceId);
+ need(isDirect(source)&&handoffFresh(source,new Map(p.tasks.map(x=>[x.id,x]))),'请选择当前有效的本机直接执行成果');
+ need(Object.hasOwn(HANDOFF_ADAPTERS,adapter)&&HANDOFF_ADAPTERS[adapter].module===source.module&&id(taskId)&&!p.tasks.some(t=>t.id===taskId)&&text(title,120),'交接配置无效');
+ const rec=await readRecord(recordFile,MAX_COMPUTE_RECORD);
+ need(rec.bytes.byteLength===source.receipt.recordBytes&&await sha256(rec.bytes)===source.receipt.recordSha256,'原始结果记录与当前执行回执摘要不一致');
+ const result=rec.value?.result;
+ let input;
+ if(adapter==='math-samples-describe'){
+  need(Array.isArray(columns)&&columns.length===0,'数学采样固定 x、y 两列');
+  need(rec.value?.input?.op==='sample'&&result?.kind==='polynomial-samples'&&Array.isArray(result.points)&&result.points.length>=2&&result.points.length<=65,'仅接受数学工作台的多项式采样结果');
+  const csv='x,y\n'+result.points.map(row=>{need(Array.isArray(row)&&row.length===2,'采样行格式无效');return row.map(numericSample).join(',')}).join('\n');
+  input={op:'describe',columns:['x','y'],csv,delimiter:','};
+ }else{
+  need(rec.value?.schema==='rhmath-research-record/1'&&rec.value.input?.op==='data_clean'&&result?.kind==='cleaned-research-data'&&Array.isArray(result.headers)&&typeof result.csv==='string'&&result.csv.length<=1000000,'仅接受科研工作台的清洗表格结果');
+  need(Array.isArray(columns)&&columns.length>=1&&columns.length<=32&&new Set(columns).size===columns.length&&columns.every(c=>typeof c==='string'&&result.headers.includes(c)),'请选择真实存在的数值列');
+  input={op:'describe',columns:[...columns],csv:result.csv,delimiter:','};
+ }
+ // 生成独立的原始任务 JSON；原始结果正文不进入项目存储。
+ const raw=JSON.stringify(input),bytes=utf8.encode(raw);need(bytes.byteLength<=1100000,'派生任务超出科研输入预算');
+ const file=Object.freeze({sha256:await sha256(bytes),name:'rhmath-handoff-'+taskId+'.json',bytes:bytes.byteLength});
+ const task=Object.freeze({id:taskId,module:'research',title,inputs:Object.freeze([file.sha256]),dependsOn:Object.freeze([source.id]),handoff:Object.freeze({source:source.id,adapter,sourceRecordSha256:source.receipt.recordSha256})});
+ const command=Object.freeze({type:'add-handoff',file,task});
+ issuedHandoffs.set(command,{project:p.id,revision:p.revision});
+ return {command,raw};
+}
 function invalidateDescendants(p,taskId){
  const affected=new Set([taskId]);
  for(const t of p.tasks)if(t.dependsOn.some(id=>affected.has(id))){affected.add(t.id);delete t.receipt}
@@ -241,7 +291,7 @@ export function parseProject(raw){
  need(typeof raw==='string'&&raw.length<=MAX_MANIFEST&&size(raw)<=MAX_MANIFEST,'项目文件超限');
  return validateProject(JSON.parse(raw));
 }
-export function importAsNew(raw,newId){const p=parseProject(raw);return validateProject({...p,id:newId,revision:0,tasks:p.tasks.map(({receipt,...task})=>task)})}
+export function importAsNew(raw,newId){const p=parseProject(raw);return validateProject({...p,id:newId,revision:0,tasks:p.tasks.map(({receipt,...task})=>task.handoff?{...task,handoff:{...task.handoff,sourceRecordSha256:'0'.repeat(64)}}:task)})}
 export function changeProject(current,expected,command){
  const p=validateProject(current);need(p.revision===expected,'项目版本已变化，请刷新后重试');
  need(command&&typeof command==='object','缺少操作');
@@ -256,6 +306,11 @@ export function changeProject(current,expected,command){
   }
   case 'remove-file': need(obj(command,['type','sha256'])&&p.files.some(f=>f.sha256===command.sha256),'资料不存在');need(!p.tasks.some(t=>t.inputs.includes(command.sha256)),'资料仍被任务引用');p.files=p.files.filter(f=>f.sha256!==command.sha256);break;
   case 'add-task': need(obj(command,['type','task'])&&obj(command.task,['id','module','title','inputs','dependsOn']),'操作无效');p.tasks.push(command.task);break;
+  case 'add-handoff': {
+   const binding=issuedHandoffs.get(command);need(binding&&binding.project===p.id&&binding.revision===p.revision,'必须从当前版本实际成果生成交接任务');
+   const old=p.files.find(f=>f.sha256===command.file.sha256);if(old)need(old.bytes===command.file.bytes,'派生文件长度冲突');else p.files.push(command.file);
+   p.tasks.push(command.task);break;
+  }
   case 'attach-measurement':
   case 'attach-computation':
   case 'attach-execution': {

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {MODULES,newProject,validateProject,parseProject,importAsNew,changeProject,fileReference,taskRoute,MAX_FILE_BYTES,verifyMeasurementRecord,verifyComputeRecord,runProjectWorker,executionReadiness,executeProjectTask,planProjectBatch,executeProjectBatch} from '../cloudflare-rh/public/research-project-core.mjs';
+import {MODULES,newProject,validateProject,parseProject,importAsNew,changeProject,fileReference,taskRoute,MAX_FILE_BYTES,verifyMeasurementRecord,verifyComputeRecord,runProjectWorker,executionReadiness,executeProjectTask,planProjectBatch,executeProjectBatch,prepareProjectHandoff} from '../cloudflare-rh/public/research-project-core.mjs';
 const id=n=>n.toString(16).padStart(32,'0'),hash=n=>n.toString(16).padStart(64,'0');
 const p=newProject(id(1),'综合科研');assert.equal(p.revision,0);
 const f={sha256:hash(1),name:'实验.csv',bytes:8};
@@ -161,3 +161,39 @@ const partial=await executeProjectBatch(clean,allIds,allFiles,{factory,signal:ca
 assert.equal(partial.records.length,1);assert.match(partial.failure.reason,/取消/);
 assert.equal(commits,1);
 console.log('批量拓扑顺序、全量原件预检、逐项CAS、失败保留前缀、取消及精确结果摘要通过');
+
+const sampleTask={op:'sample',expression:'x^2',lower:'0',upper:'2',samples:3};
+const cleanTask={op:'data_clean',csv:'x,y\n1,2\n1,2\n2,4\n3,6',delimiter:',',columns:['x','y'],dropMissing:true,dropDuplicates:true};
+let transfer=newProject(id(60),'成果数据交接');
+for(const [index,module,input] of [[61,'math',sampleTask],[62,'research',cleanTask]]){
+ const original=asFile(input),ref=await fileReference(original);
+ transfer=apply(transfer,{type:'add-file',file:ref});
+ transfer=apply(transfer,{type:'add-task',task:{id:id(index),module,title:'上游 '+module,inputs:[ref.sha256],dependsOn:[]}});
+ const outcome=await executeProjectTask(transfer,id(index),original,{factory});
+ transfer=apply(transfer,{type:'attach-execution',id:id(index),receipt:outcome.receipt});
+ const sourceFile=new File([outcome.raw],'source.json');
+ const options={adapter:module==='math'?'math-samples-describe':'research-clean-describe',columns:module==='math'?[]:['y'],taskId:id(index+2),title:'派生统计 '+module};
+ await assert.rejects(prepareProjectHandoff(transfer,id(index),asFile({result:{}}),options),/摘要不一致/);
+ const derived=await prepareProjectHandoff(transfer,id(index),sourceFile,options);
+ assert.throws(()=>apply(transfer,{...derived.command}),/实际成果/);
+ assert.throws(()=>apply(apply(transfer,{type:'rename',title:'已修改'}),derived.command),/当前版本/);
+ if(module==='math')assert.equal(JSON.parse(derived.raw).csv,'x,y\n0,0\n1,1\n2,4');
+ else assert.equal(JSON.parse(derived.raw).csv,'x,y\n1,2\n2,4\n3,6');
+ transfer=apply(transfer,derived.command);
+ assert.equal(executionReadiness(transfer,id(index+2)).ready,true);
+ assert.throws(()=>planProjectBatch(transfer,[id(index),id(index+2)]),/重跑/);
+ const downstream=await executeProjectTask(transfer,id(index+2),new File([derived.raw],'derived.json'),{factory});
+ const output=JSON.parse(downstream.raw).result;
+ assert.equal(output.kind,'descriptive-statistics');
+ assert.equal(output.columns.at(-1).n,3);
+ assert.ok(Math.abs(output.columns.at(-1).mean-(module==='math'?5/3:4))<1e-12);
+ transfer=apply(transfer,{type:'attach-execution',id:id(index+2),receipt:downstream.receipt});
+ const stale=apply(transfer,{type:'clear-receipt',id:id(index)});
+ assert.equal(executionReadiness(stale,id(index+2)).ready,false);
+ assert.equal(stale.tasks.find(t=>t.id===id(index+2)).receipt,undefined);
+ assert.throws(()=>planProjectBatch(stale,[id(index+2)]),/过期/);
+ const copied=importAsNew(JSON.stringify(transfer),id(70));
+ assert.equal(copied.tasks.find(t=>t.id===id(index+2)).handoff.sourceRecordSha256,'0'.repeat(64));
+ assert.equal(executionReadiness(copied,id(index+2)).ready,false);
+}
+console.log('数学采样与科研清洗真实数据交接、实际统计执行、摘要防篡改、原子登记与上游失效通过');

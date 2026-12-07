@@ -1,4 +1,4 @@
-import {MODULES,MAX_MANIFEST,newProject,importAsNew,fileReference,taskRoute,verifyMeasurementRecord,verifyComputeRecord,executionReadiness,executeProjectTask,planProjectBatch,executeProjectBatch} from './research-project-core.mjs';
+import {MODULES,MAX_MANIFEST,newProject,importAsNew,fileReference,taskRoute,verifyMeasurementRecord,verifyComputeRecord,executionReadiness,executeProjectTask,planProjectBatch,executeProjectBatch,HANDOFF_ADAPTERS,prepareProjectHandoff} from './research-project-core.mjs';
 import {openProjects,listProjects,createProject,commitProject,deleteProject} from './research-project-store.mjs';
 const $=id=>document.getElementById(id),make=(tag,text)=>{const x=document.createElement(tag);if(text!==undefined)x.textContent=text;return x};
 const uid=()=>crypto.randomUUID().replaceAll('-','');
@@ -38,6 +38,7 @@ function render(){
      const next=await commitProject(db,snapshot.id,snapshot.revision,{type:measurement?'attach-measurement':'attach-computation',id:t.id,receipt});await refresh(next.id);status(name+'记录本机复算一致；已保存摘要，不代表独立正确性认证。')
     }finally{replayAbort=null;lock(busy)}}));
   }else if(['measurement','math','research'].includes(t.module))row.append(make('p','当前只支持无前序依赖、最多一份原始输入的单项计算记录复算。'));
+  if(t.handoff)row.append(make('p','成果交接：'+HANDOFF_ADAPTERS[t.handoff.adapter].label),make('p','上游记录 SHA-256'),make('code',t.handoff.sourceRecordSha256));
   if(['measurement','math','research'].includes(t.module)){
    const gate=executionReadiness(current,t.id);row.append(make('p',gate.reason));
    if(gate.ready){
@@ -57,6 +58,22 @@ function render(){
      }finally{replayAbort=null;lock(busy)}
     }));
    }
+  }
+  if(t.receipt?.kind.endsWith('-executed/1')&&['math','research'].includes(t.module)){
+   const adapter=t.module==='math'?'math-samples-describe':'research-clean-describe';
+   const details=make('details'),summary=make('summary','生成下游科研统计任务');details.append(summary,make('p',HANDOFF_ADAPTERS[adapter].label+'；须提供当前任务原始导出结果，生成独立任务 JSON。'));
+   const record=make('input');record.type='file';record.accept='.json,application/json';record.setAttribute('aria-label','交接源结果 JSON');const label=make('label','选择当前任务的原始结果记录');label.append(record);details.append(label);
+   const columns=make('input');columns.type='text';columns.maxLength=1000;columns.setAttribute('aria-label','交接数值列');
+   if(t.module==='research'){const l=make('label','数值列名称（逗号分隔，须与表头一致）');l.append(columns);details.append(l)}
+   details.append(button('生成交接任务并导出输入',async()=>{
+    if(!record.files[0])throw Error('请选择上游原始结果记录');
+    const snapshot=current,cols=t.module==='math'?[]:columns.value.split(',').map(v=>v.trim()).filter(Boolean);
+    if(!confirm('生成下游科研任务？'+HANDOFF_ADAPTERS[adapter].label+'；仅在本机生成输入，不立即运行。'))return;
+    const {command,raw}=await prepareProjectHandoff(snapshot,t.id,record.files[0],{adapter,columns:cols,taskId:uid(),title:(t.title.slice(0,95)+' · 描述统计')});
+    const next=await commitProject(db,snapshot.id,snapshot.revision,command);await refresh(next.id);
+    const url=URL.createObjectURL(new Blob([raw],{type:'application/json'})),a=make('a');a.href=url;a.download=command.file.name;a.click();setTimeout(()=>URL.revokeObjectURL(url),3000);
+    status('已原子登记下游任务及派生输入摘要，并请求导出输入 JSON；请保存后执行。');
+   }));row.append(details);
   }
   $('tasks').append(row);
  }

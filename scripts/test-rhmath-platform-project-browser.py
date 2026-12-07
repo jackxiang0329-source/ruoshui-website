@@ -195,6 +195,43 @@ try:
         expect(mathrow).to_contain_text('本机执行已返回')
         expect(researchrow).to_contain_text('本机执行已返回')
         print("真实浏览器批量执行、缺原件阻断、顺序及结果包指纹通过")
+        # Transfer actual mathematical sample values into a downstream research task.
+        sample={'name':'sample-task.json','mimeType':'application/json','buffer':json.dumps({'op':'sample','expression':'x^2','lower':'0','upper':'2','samples':3}).encode()}
+        other.locator('#source-file').set_input_files(sample)
+        other.locator('#add-file').click()
+        expect(other.locator('#files')).to_contain_text('sample-task.json')
+        other.locator('#module').select_option('math')
+        other.locator('#task-title').fill('采样交接测试')
+        choice=other.locator('#inputs option').filter(has_text='sample-task.json').get_attribute('value')
+        other.locator('#inputs').select_option(choice)
+        other.locator('#add-task').click()
+        sample_row=other.locator('#tasks .entry').filter(has=other.get_by_text('采样交接测试',exact=True))
+        sample_row.get_by_label('执行输入 JSON',exact=True).set_input_files(sample)
+        with other.expect_download(timeout=45000) as info:
+            sample_row.get_by_role('button',name='直接执行并导出').click()
+        sample_record=info.value.path()
+        expect(sample_row).to_contain_text('本机执行已返回')
+        sample_row.get_by_text('生成下游科研统计任务',exact=True).click()
+        sample_row.get_by_label('交接源结果 JSON',exact=True).set_input_files({'name':'wrong.json','mimeType':'application/json','buffer':b'{}'})
+        sample_row.get_by_role('button',name='生成交接任务并导出输入').click()
+        expect(other.locator('#status')).to_contain_text('摘要不一致')
+        sample_row.get_by_label('交接源结果 JSON',exact=True).set_input_files(str(sample_record))
+        with other.expect_download(timeout=15000) as info:
+            sample_row.get_by_role('button',name='生成交接任务并导出输入').click()
+        derived_path=info.value.path()
+        derived=json.loads(Path(derived_path).read_text())
+        assert derived['csv']=='x,y\n0,0\n1,1\n2,4'
+        downstream=other.locator('#tasks .entry').filter(has=other.get_by_text('采样交接测试 · 描述统计',exact=True))
+        expect(downstream).to_contain_text('成果交接：')
+        downstream.get_by_label('执行输入 JSON',exact=True).set_input_files(str(derived_path))
+        with other.expect_download(timeout=45000) as info:
+            downstream.get_by_role('button',name='直接执行并导出').click()
+        stats=json.loads(Path(info.value.path()).read_text())['result']
+        assert stats['kind']=='descriptive-statistics' and abs(stats['columns'][1]['mean']-5/3)<1e-12
+        sample_row.get_by_role('button',name='移除复算摘要').click()
+        expect(downstream).to_contain_text('上游成果已变化或缺失')
+        expect(downstream.get_by_role('button',name='直接执行并导出')).to_have_count(0)
+        print("真实数学采样→科研统计成果交接、原始记录核验及失效阻断通过")
         browser.close()
         print("真实 IndexedDB 保存、文件摘要、任务导航、跨标签页陈旧版本拒绝与导入导出通过")
 finally:
