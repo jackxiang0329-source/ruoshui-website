@@ -8,7 +8,7 @@ RUN npm ci && TEXLYRE_INCLUDE_OPTIONAL=1 npm run build:prod
 # Verify each served file against the hash-verified upstream extraction.
 # One pinned inventory drives byte identity, WASM headers and HTTP acceptance.
 RUN test -f dist/index.html && test -f dist/sw.js
-COPY versions.json runtime-provenance.mjs /tmp/rhmath-runtime-provenance/
+COPY versions.json runtime-provenance.mjs package-inventory.mjs /tmp/rhmath-runtime-provenance/
 RUN node /tmp/rhmath-runtime-provenance/runtime-provenance.mjs public/core/busytex dist/core/busytex /tmp/rhmath-runtime-provenance/versions.json
 COPY quick/ /src/rhmath-quick/
 ARG RHMATH_LONG_COMPILE=0

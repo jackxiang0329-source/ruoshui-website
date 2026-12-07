@@ -3,6 +3,7 @@ import {createHash} from 'node:crypto';
 import {createReadStream} from 'node:fs';
 import {readFile,lstat,writeFile,open} from 'node:fs/promises';
 import {join} from 'node:path';
+import {auditPackageLoader,MAX_LOADER_BYTES} from './package-inventory.mjs';
 const [source,dist,pinsFile]=process.argv.slice(2);
 if(!source||!dist||!pinsFile||process.argv.length!==5)throw Error('Expected upstream directory, served directory and fixed version manifest');
 const pins=JSON.parse(await readFile(pinsFile,'utf8'));
@@ -30,4 +31,11 @@ for(const name of names){
  if(a.bytes!==b.bytes||a.sha256!==b.sha256)throw Error('Served asset differs from verified extraction: '+name);
  assets[name]=b;
 }
-await writeFile(join(dist,'rhmath-runtime-provenance.json'),JSON.stringify({schema:1,kind:'texlyre-busytex',release:pins.busytex.version,upstreamArchiveSha256:pins.busytex.sha256,texlyreCommit:pins.primary.commit,assets},null,2)+'\n',{flag:'wx'});
+const publicationInventory={};
+for(const collection of ['basic','recommended','extra']){
+ const name='texlive-'+collection+'.js';
+ if(!assets[name])throw Error('Missing pinned collection loader: '+name);
+ publicationInventory[collection]=assets[name].bytes>MAX_LOADER_BYTES?{status:'unavailable',reason:'loader-size'}:auditPackageLoader(await readFile(join(dist,name),'utf8'));
+}
+console.log('Publication loader inventory (static metadata only):',JSON.stringify(publicationInventory));
+await writeFile(join(dist,'rhmath-runtime-provenance.json'),JSON.stringify({schema:1,kind:'texlyre-busytex',release:pins.busytex.version,upstreamArchiveSha256:pins.busytex.sha256,texlyreCommit:pins.primary.commit,assets,publicationInventory},null,2)+'\n',{flag:'wx'});
