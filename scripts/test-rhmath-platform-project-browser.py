@@ -356,14 +356,26 @@ try:
         with other.expect_download(timeout=15000) as info:
             other.locator('#publication-export').click()
         assert info.value.suggested_filename.endswith('.txt')
-        reference=json.loads(Path(info.value.path()).read_bytes())
+        reference_path=info.value.path()
+        reference=json.loads(Path(reference_path).read_bytes())
         assert reference['schema']=='rhmath-project-publication-reference/1'
         assert [r['taskId'] for r in reference['records']]==[archive_ids[0],archive_ids[2]]
         assert [r['result'] for r in reference['records']]==[json.loads(archive_rows[i]['recordJson'])['result'] for i in (0,2)]
         assert all('input' not in r and 'recordJson' not in r for r in reference['records'])
         expect(other.locator('#revision')).to_have_text(before_revision)
         expect(other.locator('#status')).to_contain_text('未重新计算、未上传或调用模型')
-        print("真实科研成果整包核验、所选出版参考TXT和项目版本不变通过")
+        other.locator('#result-bundle').set_input_files(str(archive_path))
+        tampered=json.loads(Path(reference_path).read_bytes())
+        tampered['records'][0]['result']={'fabricated':True}
+        other.locator('#publication-reference').set_input_files({'name':'tampered.txt','mimeType':'text/plain','buffer':json.dumps(tampered).encode()})
+        other.locator('#publication-verify').click()
+        expect(other.locator('#status')).to_contain_text('出版参考内容与当前回执及原始成果包不一致')
+        other.locator('#publication-reference').set_input_files(str(reference_path))
+        other.locator('#publication-verify').click()
+        expect(other.locator('#status')).to_contain_text('出版参考 2 项结果与当前回执及原始成果包一致')
+        expect(other.locator('#status')).to_contain_text(hashlib.sha256(Path(reference_path).read_bytes()).hexdigest())
+        expect(other.locator('#revision')).to_have_text(before_revision)
+        print("真实科研成果出版TXT导出、反向回执核验及篡改拒绝通过")
         # Actual descending-x data passes cleaning but the integration Worker rejects it.
         bad_integral={'name':'descending-integral.json','mimeType':'application/json','buffer':json.dumps({'op':'data_clean','csv':'x,y\n3,6\n2,4\n1,2','delimiter':',','columns':['x','y'],'dropMissing':True,'dropDuplicates':True}).encode()}
         other.locator('#source-file').set_input_files(bad_integral)
