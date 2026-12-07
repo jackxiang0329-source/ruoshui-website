@@ -35,17 +35,31 @@ export function scanCountryCsv(csv,parsed){
  if(typeof csv!=='string'||!csv.length||csv.length>20*1024*1024||![4,6].includes(parsed.family)||typeof parsed.value!=='bigint')fail('数据库无效');
  const max=parsed.family===4?max4:max6,v=parsed.value;
  if(v<0n||v>max)fail('地址超限');
- let last=-1n,hit=null,count=0,p=0;
+ // 固定来源快照仍需逐行检查。数值排序与同地区重叠合并不改变归属；
+ // 不同地区的重叠即使与查询无关也必须阻断，不以先后顺序猜测归属。
+ let p=0,ordered=true,last=-1n,hit=null;
+ const ranges=[];
  while(p<csv.length){
   const end=csv.indexOf('\n',p),next=end<0?csv.length:end;
   const line=csv.slice(p,next).replace(/\r$/,'');p=next+1;
-  const m=/^(\d{1,39}),(\d{1,39}),([A-Z]{2})$/.exec(line);
-  if(!m)fail('数据库记录格式无效');
+  const row=ranges.length+1,m=/^(\d{1,39}),(\d{1,39}),([A-Z]{2})$/.exec(line);
+  if(!m)fail('数据库记录格式无效：IPv'+parsed.family+' 第'+row+'行');
   const lo=BigInt(m[1]),hi=BigInt(m[2]);
-  if(lo<=last||hi<lo||hi>max||++count>1500000)fail('数据库区间不严格有序或超限');
-  last=hi;if(lo<=v&&v<=hi)hit={countryCode:m[3],rangeStart:m[1],rangeEnd:m[2]};
+  if(hi<lo||hi>max||row>1500000)fail('数据库区间边界或记录数超限：IPv'+parsed.family+' 第'+row+'行');
+  if(lo<last)ordered=false;
+  last=lo;ranges.push({lo,hi,code:m[3],row});
  }
- return {hit,count};
+ if(!ordered)ranges.sort((a,b)=>a.lo<b.lo?-1:a.lo>b.lo?1:0);
+ let current=null,normalizedCount=0;
+ const finish=()=>{if(!current)return;normalizedCount++;if(current.lo<=v&&v<=current.hi)hit={countryCode:current.code,rangeStart:String(current.lo),rangeEnd:String(current.hi)}};
+ for(const r of ranges){
+  if(current&&r.lo<=current.hi){
+   if(current.code!==r.code)fail('数据库不同地区区间冲突：IPv'+parsed.family+' 第'+current.row+'及'+r.row+'行');
+   if(r.hi>current.hi)current.hi=r.hi;
+  }else{finish();current={...r}}
+ }
+ finish();
+ return {hit,count:ranges.length,normalizedCount,sourceOrdered:ordered};
 }
 export async function lookupCountry(raw,load=async family=>{
  const response=await fetch('/static/ocr/dbip-country-ipv'+family+'-num.csv',{credentials:'omit',referrerPolicy:'no-referrer'});
@@ -54,9 +68,9 @@ export async function lookupCountry(raw,load=async family=>{
 }){
  const parsed=parseIp(raw),base={address:parsed.address,family:parsed.family,attribution:'IP Geolocation by DB-IP',source:'https://db-ip.com',license:'https://creativecommons.org/licenses/by/4.0/',snapshot:'ip-location-db/dbip-country@d407cb626da80c017543fced8630e1747ed30afa',scope:'静态DB-IP Lite国家或地区级估计，非实时定位、城市、运营商、个人身份或住址。VPN、代理与分配变更会影响结果；未命中不代表地址不存在。'};
  if(special(parsed))return {...base,status:'special-use',countryCode:null};
- const {hit,count}=scanCountryCsv(await load(parsed.family),parsed);
+ const {hit,count,normalizedCount,sourceOrdered}=scanCountryCsv(await load(parsed.family),parsed);
  let country=null;if(hit)try{country=new Intl.DisplayNames(['zh-CN'],{type:'region'}).of(hit.countryCode)}catch{}
- return {...base,status:hit?'matched':'not-found',country:country??null,...(hit??{countryCode:null}),databaseRanges:count};
+ return {...base,status:hit?'matched':'not-found',country:country??null,...(hit??{countryCode:null}),databaseRanges:count,normalizedRanges:normalizedCount,sourceOrdered};
 }
 if(typeof WorkerGlobalScope!=='undefined'&&self instanceof WorkerGlobalScope){
  self.onmessage=async e=>{try{const result=await lookupCountry(e.data.address);self.postMessage({ok:true,result})}catch(err){self.postMessage({ok:false,error:String(err.message||err).slice(0,500)})}};
