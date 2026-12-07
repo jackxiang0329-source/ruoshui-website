@@ -287,7 +287,7 @@ assert.equal(calculateExact({op:'integrate',expression:'x^32'}).result.latex,'\\
 assert.equal(calculateExact({op:'differentiate',expression:'('+'1'+'0'.repeat(59)+'*x)^2'}).result.coefficients[1],'2'+'0'.repeat(118));
 assert.throws(()=>parseAiProject(JSON.stringify({...good,files:[{path:'main.tex',content:'\\documentclass{article}\\end{document}'}]})));
 
-import {routedVisionPolicy,parseVisionTranscription,transcribeVisionImages} from '../cloudflare-rh/src/latex-ai-vision.js';
+import {routedVisionPolicy,parseVisionTranscription,transcribeVisionImages,attachVisionSources} from '../cloudflare-rh/src/latex-ai-vision.js';
 assert.equal(routedVisionPolicy('image','auto','no',true),'visual');
 assert.equal(routedVisionPolicy('pdf','auto','no',true),'auto');
 assert.equal(routedVisionPolicy('pdf','text','no',true),'text');
@@ -299,8 +299,15 @@ assert.throws(()=>parseVisionTranscription(JSON.stringify({pages:[visionPages[0]
 assert.throws(()=>parseVisionTranscription(JSON.stringify({pages:[{id:1,status:'unreadable',text:'',note:'模糊'}]}),1));
 assert.throws(()=>parseVisionTranscription(JSON.stringify({pages:[{id:1,status:'partial',text:'内容',note:''}]}),1));
 let visionRequests=0;
-const transcribed=await transcribeVisionImages({config:{endpoint:'https://example.com/chat/completions',protocol:'openai',key:'vision-only',model:'vision'},images:[{label:'private-name.png',url:'data:image/png;base64,AAAA'},{label:'private-page.pdf',url:'data:image/png;base64,BBBB'}],request:async req=>{visionRequests++;assert.equal(req.key,'vision-only');assert.equal(JSON.stringify(req.messages).includes('private-name'),false);return JSON.stringify({pages:visionPages})}});
+const transcribed=await transcribeVisionImages({config:{endpoint:'https://example.com/chat/completions',protocol:'openai',key:'vision-only',model:'vision'},images:[{label:'private-name.png',sourceId:'S1',url:'data:image/png;base64,AAAA'},{label:'private-page.pdf',page:7,sourceId:'S2',url:'data:image/png;base64,BBBB'}],request:async req=>{visionRequests++;assert.equal(req.key,'vision-only');assert.equal(JSON.stringify(req.messages).includes('private-name'),false);return JSON.stringify({pages:visionPages})}});
 assert.equal(visionRequests,1);assert.equal(transcribed.pages[0].label,'private-name.png');assert.equal(transcribed.needsReview,true);
+assert.equal(transcribed.pages[1].page,7);assert.equal(transcribed.pages[1].sourceId,'S2');
+const originalVisionSources=[{id:'S1',text:'原图'},{id:'S2',text:'原 PDF'}];
+const mergedVisionSources=attachVisionSources(originalVisionSources,transcribed);
+assert.match(mergedVisionSources[1].text,/原 PDF 第 7 页/);
+assert.match(mergedVisionSources[1].text,/公式模糊/);
+assert.equal(originalVisionSources[1].text,'原 PDF');
+assert.throws(()=>attachVisionSources(originalVisionSources.slice(0,1),transcribed),/对应原始资料/);
 console.log('RHMath separate vision provider and transcription validation regression passed.');
 
 import {needsMathTools,parseUnifiedPlan,runUnifiedMath} from '../cloudflare-rh/src/latex-ai-tools.js';
