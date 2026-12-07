@@ -320,7 +320,7 @@ try:
                 assert 'PublicationPrivatePromptMarker' not in serialized
                 body={'pages':[{'id':i+1,'status':'ok','text':'VISION_TRANSCRIPT_'+str(i+1),'note':''} for i in range(3)]}
                 if invalid_helper:body['pages'].pop()
-                if partial_helper:body['pages'][1].update(status='partial',text='VISION_TRANSCRIPT_2 [待核对]',note='公式模糊')
+                if partial_helper:body['pages'][1].update(status='ok',text='VISION_TRANSCRIPT_2 [待核对]',note='公式模糊')
                 result=response(body,'vision-fixture')
             else:
                 assert req.headers.get('authorization')=='Bearer publication-fixture-secret'
@@ -388,6 +388,7 @@ try:
         assert not image_urls(pub_calls[-1][1])
         assert '[待核对]' in json.dumps(pub_calls[-1][1],ensure_ascii=False)
         expect(pub.locator('#aiVisionReport')).to_contain_text('公式模糊')
+        assert json.loads(pub.locator('#aiVisionReport').inner_text())['pages'][1]['status']=='partial'
         expect(pub.locator('#source')).to_have_value(original_source)
         partial_helper=False
         # Two-page genuine PDF: text-rich page, then a vector-only page.
