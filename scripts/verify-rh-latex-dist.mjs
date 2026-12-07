@@ -19,7 +19,8 @@ export const RHMATH_BROWSER_MODULES=Object.freeze([
  ['research-console','本机科研工作台',false,false],
  ['research-worker','科研计算线程',false,false],
  ['session','独立编译会话',true,false],
- ['ai-exam','全学科AI组卷',false,true]
+ ['ai-exam','全学科AI组卷',false,true],
+ ['project-office','科研项目本机Office报告',false,false]
 ].map(([id,label,compiler,pdf])=>Object.freeze({
  id,label,entry:'cloudflare-rh/src/'+(id==='ai-exam'?'ai-exam':'latex-'+id)+'.js',output:'static/latex/'+id+'.js',compiler,pdf
 })));
