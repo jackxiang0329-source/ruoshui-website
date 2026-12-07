@@ -212,6 +212,14 @@ jobs:
         env:
           RHMATH_PUBLICATION_REFERENCE_OUTPUT: ${{ runner.temp }}/rhmath-publication-reference
         run: /tmp/rhmath-latex-e2e/bin/python -u scripts/test-rhmath-platform-project-browser.py
+      - name: Native Office roundtrip of actual shared project downloads
+        if: ${{ !cancelled() && steps.install_browser.outcome == 'success' }}
+        timeout-minutes: 10
+        env:
+          RHMATH_PUBLICATION_REFERENCE_INPUT: ${{ runner.temp }}/rhmath-publication-reference
+        run: |
+          sudo apt-get install -y libreoffice-writer libreoffice-calc
+          python3 -u scripts/test-rhmath-project-office-native.py
       - name: AI exam browser fixture acceptance (no production credentials)
         if: ${{ !cancelled() && steps.install_browser.outcome == 'success' }}
         env:
