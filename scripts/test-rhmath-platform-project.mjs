@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {MODULES,newProject,validateProject,parseProject,importAsNew,changeProject,fileReference,taskRoute,MAX_FILE_BYTES,verifyMeasurementRecord,verifyComputeRecord,runProjectWorker,executionReadiness,executeProjectTask,planProjectBatch,executeProjectBatch,prepareProjectHandoff,executeProjectHandoffPipeline,projectPlanningMessages,parseProjectPlanningReply,validateProjectBatchProposal,prepareProjectBatchResume,prepareProjectPipelineResume,extractProjectResult,collectProjectEvidence,verifyProjectResultBundle,prepareProjectPublicationReference,parseProjectPublicationReference,verifyProjectPublicationReference,formatProjectPublicationReport,prepareProjectPublicationReport,formatProjectPublicationTex,prepareProjectPublicationTex} from '../cloudflare-rh/public/research-project-core.mjs';
+import {MODULES,newProject,validateProject,parseProject,importAsNew,changeProject,fileReference,taskRoute,MAX_FILE_BYTES,verifyMeasurementRecord,verifyComputeRecord,runProjectWorker,executionReadiness,executeProjectTask,planProjectBatch,executeProjectBatch,prepareProjectHandoff,executeProjectHandoffPipeline,projectPlanningMessages,parseProjectPlanningReply,validateProjectBatchProposal,prepareProjectBatchResume,prepareProjectPipelineResume,extractProjectResult,collectProjectEvidence,verifyProjectResultBundle,prepareProjectPublicationReference,parseProjectPublicationReference,verifyProjectPublicationReference,formatProjectPublicationReport,prepareProjectPublicationReport,formatProjectPublicationTex,prepareProjectPublicationTex,formatProjectPublicationOffice,prepareProjectPublicationOffice} from '../cloudflare-rh/public/research-project-core.mjs';
 const id=n=>n.toString(16).padStart(32,'0'),hash=n=>n.toString(16).padStart(64,'0');
 const p=newProject(id(1),'综合科研');assert.equal(p.revision,0);
 const f={sha256:hash(1),name:'实验.csv',bytes:8};
@@ -233,6 +233,19 @@ assert.equal(checkedPublication.records,2);
 assert.equal(checkedPublication.referenceSha256,sha(publication.raw));
 const printable=await prepareProjectPublicationReport(batchState,asFile(evidence),[allIds[2],allIds[0]]);
 assert.equal(printable.referenceSha256,sha(publication.raw));
+const wordReport=await prepareProjectPublicationOffice(batchState,asFile(evidence),[allIds[2],allIds[0]],'docx');
+const excelReport=await prepareProjectPublicationOffice(batchState,asFile(evidence),[allIds[2],allIds[0]],'xlsx');
+assert.equal(wordReport.referenceSha256,sha(publication.raw));assert.equal(excelReport.referenceSha256,sha(publication.raw));
+const assembled=new Map();
+for(const sheet of excelReport.spec.sheets.slice(1))for(const [task,seq,chunk] of sheet.rows.slice(1)){const list=assembled.get(task)||[];assert.equal(seq,list.length+1);list.push(chunk.slice(6));assembled.set(task,list)}
+assert.deepEqual([...assembled].map(([task,list])=>[task,JSON.parse(list.join(''))]),publicationDoc.records.map(r=>[r.taskId,r.result]));
+assert.equal(JSON.stringify(batchState),beforeBundleCheck);
+const hostileOffice={...publicationDoc,records:[{...publicationDoc.records[0],result:{text:'=HYPERLINK("https://fixture.example") & <xml> 中文 😀 \u202e',data:'😀'.repeat(700)}},publicationDoc.records[1]]};
+const hostileSheet=await formatProjectPublicationOffice(JSON.stringify(hostileOffice),'xlsx');
+const hostileChunks=hostileSheet.spec.sheets.slice(1).flatMap(s=>s.rows.slice(1)).filter(r=>r[0]===hostileOffice.records[0].taskId).map(r=>r[2].slice(6));
+assert.deepEqual(JSON.parse(hostileChunks.join('')),hostileOffice.records[0].result);
+assert.ok(hostileSheet.spec.sheets.slice(1).flatMap(s=>s.rows.slice(1)).every(r=>typeof r[2]==='string'&&r[2].startsWith('JSON: ')&&r[2].length<=406));
+await assert.rejects(formatProjectPublicationOffice(publication.raw,'pptx'),/仅支持/);
 const texReport=await prepareProjectPublicationTex(batchState,asFile(evidence),[allIds[2],allIds[0]]);
 assert.equal(texReport.referenceSha256,sha(publication.raw));
 assert.match(texReport.name,/\.tex$/);
@@ -273,6 +286,7 @@ await assert.rejects(verifyProjectResultBundle(batchState,asFile(nonSelectedTamp
 await assert.rejects(prepareProjectPublicationReference(batchState,asFile(nonSelectedTamper),[allIds[0]]),/摘要不一致/);
 await assert.rejects(prepareProjectPublicationReport(batchState,asFile(nonSelectedTamper),[allIds[0]]),/摘要不一致/);
 await assert.rejects(prepareProjectPublicationTex(batchState,asFile(nonSelectedTamper),[allIds[0]]),/摘要不一致/);
+await assert.rejects(prepareProjectPublicationOffice(batchState,asFile(nonSelectedTamper),[allIds[0]],'docx'),/摘要不一致/);
 await assert.rejects(verifyProjectResultBundle(apply(batchState,{type:'clear-receipt',id:allIds[0]}),asFile(evidence)),/当前有效/);
 await assert.rejects(verifyProjectResultBundle(batchState,asFile({...evidence,projectId:id(199)})),/项目或版本/);
 await assert.rejects(verifyProjectResultBundle(batchState,asFile({...evidence,records:[evidence.records[0],evidence.records[0]]})),/重复/);
