@@ -1,4 +1,4 @@
-import {MODULES,MAX_MANIFEST,newProject,importAsNew,fileReference,taskRoute,verifyMeasurementRecord,verifyComputeRecord,executionReadiness,executeProjectTask,planProjectBatch,executeProjectBatch,HANDOFF_ADAPTERS,prepareProjectHandoff,executeProjectHandoffPipeline,validateProjectBatchProposal,prepareProjectBatchResume,MAX_BATCH_RESUME_BYTES,prepareProjectPipelineResume,MAX_PIPELINE_RESUME_BYTES} from './research-project-core.mjs';
+import {MODULES,MAX_MANIFEST,newProject,importAsNew,fileReference,taskRoute,verifyMeasurementRecord,verifyComputeRecord,executionReadiness,executeProjectTask,planProjectBatch,executeProjectBatch,HANDOFF_ADAPTERS,prepareProjectHandoff,executeProjectHandoffPipeline,validateProjectBatchProposal,prepareProjectBatchResume,MAX_BATCH_RESUME_BYTES,prepareProjectPipelineResume,MAX_PIPELINE_RESUME_BYTES,extractProjectResult} from './research-project-core.mjs';
 import {openProjects,listProjects,createProject,commitProject,deleteProject} from './research-project-store.mjs';
 const $=id=>document.getElementById(id),make=(tag,text)=>{const x=document.createElement(tag);if(text!==undefined)x.textContent=text;return x};
 const uid=()=>crypto.randomUUID().replaceAll('-','');
@@ -32,7 +32,8 @@ function render(){
  choices($('inputs'),current.files.map(f=>[f.name+' · '+f.sha256.slice(0,12),f.sha256]));
  choices($('depends'),current.tasks.map(t=>[t.title,t.id]));
  choices($('batch-tasks'),current.tasks.filter(t=>['math','research','measurement'].includes(t.module)&&t.inputs.length===1).map(t=>[MODULES[t.module].label+' · '+t.title,t.id]));
- $('batch-preview').textContent='请选择任务与登记原件。';$('batch-files').value='';$('batch-proposal').value='';$('batch-resume-file').value='';$('pipeline-resume-file').value='';
+ $('batch-preview').textContent='请选择任务与登记原件。';$('batch-files').value='';$('batch-proposal').value='';$('batch-resume-file').value='';$('pipeline-resume-file').value='';$('result-bundle').value='';
+ choices($('result-task'),current.tasks.filter(t=>t.receipt?.kind.endsWith('-executed/1')).map(t=>[MODULES[t.module].label+' · '+t.title,t.id]));
  $('files').replaceChildren();
  for(const f of current.files){const row=make('div');row.className='entry';row.append(make('strong',f.name),make('p',f.bytes+' 字节'),make('code',f.sha256),make('p'),button('移除引用',()=>mutate({type:'remove-file',sha256:f.sha256})));$('files').append(row)}
  $('tasks').replaceChildren();
@@ -140,6 +141,15 @@ $('pipeline-resume').onclick=()=>run(async()=>{
  $('batch-preview').textContent=plan.map((t,i)=>(i+1)+'. '+t.title+' — '+current.files.find(f=>f.sha256===t.input).name).join('\n');
  const url=URL.createObjectURL(new Blob([recovered.raw],{type:'application/json'})),a=make('a');a.href=url;a.download=recovered.file.name;a.click();setTimeout(()=>URL.revokeObjectURL(url),3000);
  status('已核验流水线部分结果，仅选择未完成下游任务并请求导出派生原件；请保存、重新选择原件并明确执行。尚未重跑。');
+});
+$('result-extract').onclick=()=>run(async()=>{
+ const f=$('result-bundle').files?.[0],taskId=$('result-task').value,snapshot=current;
+ if(!snapshot||!f||f.size>MAX_BATCH_RESUME_BYTES||!taskId)throw Error('请选择当前任务和不超过34 MiB的成果包');
+ const result=await extractProjectResult(snapshot,taskId,f);
+ await refresh(snapshot.id);
+ if(current?.id!==result.projectId||current.revision!==result.revision)throw Error('项目版本已变化，请重新核验成果包');
+ const url=URL.createObjectURL(new Blob([result.raw],{type:'application/json'})),a=make('a');a.href=url;a.download=result.name;a.click();setTimeout(()=>URL.revokeObjectURL(url),3000);
+ status('所选单项原始记录已核验并请求导出；未核验其他记录、未重跑、未导入回执。');
 });
 $('batch-check').onclick=()=>run(async()=>{
  const plan=planProjectBatch(current,selected($('batch-tasks')));
