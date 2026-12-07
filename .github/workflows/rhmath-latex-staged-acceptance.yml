@@ -8,7 +8,7 @@ on:
       mode:
         description: "Acceptance stage (full includes all regression cases)"
         type: choice
-        options: [assets, editor, smoke, book, full]
+        options: [assets, editor, smoke, book, remote-book, full]
         default: smoke
   push:
     branches: [main]
@@ -38,7 +38,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: rhmath-latex-staged-${{ github.ref }}
+  group: rhmath-latex-staged-${{ github.ref }}-${{ github.event.inputs.mode || 'smoke' }}
   cancel-in-progress: true
 
 jobs:
@@ -85,6 +85,16 @@ jobs:
         if: ${{ env.MODE == 'smoke' }}
         run: |
           "$RUNNER_TEMP/rhmath-latex-venv/bin/python" -u test-browser.py --mode editor
+      - name: Prepare isolated real TeX Live 2026 resource tree
+        if: ${{ env.MODE == 'remote-book' }}
+        run: |
+          "$RUNNER_TEMP/rhmath-latex-venv/bin/pip" install fonttools==4.59.2
+          RHMATH_RESOURCE_PYTHON="$RUNNER_TEMP/rhmath-latex-venv/bin/python" bash stage-texlive-resource.sh "$RUNNER_TEMP/rhmath-texlive-resource"
+          export RHMATH_TEXMF_ROOT="$RUNNER_TEMP/rhmath-texlive-resource/texmf-dist"
+          export RHMATH_TEXLIVE_RELEASE_FILE="$RUNNER_TEMP/rhmath-texlive-resource/release-texlive.txt"
+          printf 'RHMATH_TEXMF_ROOT=%s\nRHMATH_TEXLIVE_RELEASE_FILE=%s\n' "$RHMATH_TEXMF_ROOT" "$RHMATH_TEXLIVE_RELEASE_FILE" >> "$GITHUB_ENV"
+          docker compose --profile texlive up -d texlive
+          curl --fail --silent --show-error --retry 30 --retry-all-errors --retry-delay 5 --max-time 10 "$LATEX_TEST_ORIGIN/rhmath-texlive/0/rhmath-health.json"
       - name: Run requested acceptance stage
         if: ${{ env.MODE != 'assets' }}
         run: |
@@ -94,4 +104,4 @@ jobs:
         run: |
           docker compose ps -a || true
           docker compose logs --no-color --tail 150 latex || true
-          docker compose down --remove-orphans || true
+          docker compose --profile texlive down --remove-orphans || true
