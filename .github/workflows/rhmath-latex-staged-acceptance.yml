@@ -82,6 +82,8 @@ jobs:
           test "$ID" = ubuntu && test "$VERSION_ID" = 24.04
           echo "Browser runner: $PRETTY_NAME"
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
       - name: Check native resource service and test syntax
         run: |
           python3 -m unittest -v test_texlive_server
@@ -146,13 +148,22 @@ jobs:
           curl --fail --silent --show-error --retry 30 --retry-all-errors --retry-delay 5 --max-time 10 "$LATEX_TEST_ORIGIN/rhmath-texlive/0/rhmath-health.json"
           df -h "$RUNNER_TEMP"
       - name: Run requested acceptance stage
+        id: requested_acceptance
         if: ${{ env.MODE != 'assets' && env.MODE != 'remote-elegant' }}
         run: |
           if [ "$MODE" = remote-book ]; then
-            "$RUNNER_TEMP/rhmath-latex-venv/bin/python" -u test-browser.py --mode "$MODE" --handoff-input "$RUNNER_TEMP/rhmath-handoff-zips"
+            "$RUNNER_TEMP/rhmath-latex-venv/bin/python" -u test-browser.py --mode "$MODE" --handoff-input "$RUNNER_TEMP/rhmath-handoff-zips" --handoff-output "$RUNNER_TEMP/rhmath-handoff-return"
           else
             "$RUNNER_TEMP/rhmath-latex-venv/bin/python" -u test-browser.py --mode "$MODE"
           fi
+      - name: Restore actual independent publication ZIPs in main site
+        if: ${{ !cancelled() && env.MODE == 'remote-book' && steps.requested_acceptance.outcome == 'success' }}
+        working-directory: ${{ github.workspace }}
+        env:
+          RHMATH_LATEX_DIST: ${{ runner.temp }}/rhmath-handoff-main-dist
+        run: |
+          sha256sum "$RUNNER_TEMP/rhmath-handoff-return/xelatex.zip" "$RUNNER_TEMP/rhmath-handoff-return/lualatex.zip"
+          "$RUNNER_TEMP/rhmath-latex-venv/bin/python" -u scripts/test-rh-latex-browser.py --handoff-only --handoff-input "$RUNNER_TEMP/rhmath-handoff-return"
       - name: Verify original Elegant publication fixtures in browser
         if: ${{ !cancelled() && steps.remote_resources.outcome == 'success' }}
         run: |
