@@ -32,7 +32,7 @@ assert.match(aiRepairPrompt(2),/第 2 轮/);
 assert.equal(aiPublicationRequest('修改第三章'),'修改第三章');
 assert.match(aiPublicationRequest('制作教材','book'),/ctexbook/);
 assert.throws(()=>aiPublicationRequest('任务','constructor'));
-import {aiAttachmentKind,checkAttachmentText,readAiAttachment} from '../cloudflare-rh/src/latex-ai-attachments.js';
+import {aiAttachmentKind,resolveAiAttachment,checkAttachmentText,readAiAttachment} from '../cloudflare-rh/src/latex-ai-attachments.js';
 assert.equal(aiAttachmentKind('讲义.PDF'),'pdf');
 assert.equal(aiAttachmentKind('资料.docx'),'docx');
 assert.equal(aiAttachmentKind('图片.JPG'),'image');
@@ -44,7 +44,25 @@ assert.equal((await readAiAttachment(textFile,{signal:controller.signal})).text,
 const fakeImage=Object.assign(new Blob(['not image']),{name:'资料.png'});
 await assert.rejects(readAiAttachment(fakeImage,{vision:true,signal:controller.signal}),/图片内容/);
 await assert.rejects(readAiAttachment(fakeImage,{vision:false,signal:controller.signal}),/启用视觉/);
+// Both workbenches now use the same content-signature resolver.
+const pngBytes=new Uint8Array([137,80,78,71,13,10,26,10,0]);
+const jpegBytes=new Uint8Array([255,216,255,224,0]);
+const webpBytes=new Uint8Array([82,73,70,70,0,0,0,0,87,69,66,80]);
+for(const [bytes,mime] of [[pngBytes,'image/png'],[jpegBytes,'image/jpeg'],[webpBytes,'image/webp']]){
+ const file=new File([bytes],'mobile-upload',{type:'application/octet-stream'});
+ assert.deepEqual(await resolveAiAttachment(file,controller.signal),{kind:'image',mime,inferred:true});
+ assert.ok((await readAiAttachment(file,{vision:true,signal:controller.signal})).images[0].url.startsWith('data:'+mime+';base64,'));
+ await assert.rejects(readAiAttachment(file,{vision:false,signal:controller.signal}),/启用视觉/);
+}
+const genericPdf=new File(['%PDF-1.7\n'],'download.bin',{type:'application/octet-stream'});
+assert.deepEqual(await resolveAiAttachment(genericPdf,controller.signal),{kind:'pdf',mime:'application/pdf',inferred:true});
+await assert.rejects(resolveAiAttachment(new File(['not image'],'upload',{type:'image/png'}),controller.signal),/文件签名/);
+await assert.rejects(resolveAiAttachment(new File([pngBytes],'upload.exe'),controller.signal),/不支持/);
+await assert.rejects(readAiAttachment(new File([jpegBytes],'upload.png'),{vision:true,signal:controller.signal}),/图片内容/);
+await assert.rejects(readAiAttachment(new File(['not pdf'],'upload.pdf'),{signal:controller.signal}),/PDF 内容/);
+await assert.rejects(resolveAiAttachment(new File(['PK'],'upload'),controller.signal),/文件签名/);
 controller.abort();
+await assert.rejects(resolveAiAttachment(genericPdf,controller.signal));
 await assert.rejects(readAiAttachment(textFile,{signal:controller.signal}));
 console.log('RHMath publication styles, attachment routing and visual request guards passed.');
 
