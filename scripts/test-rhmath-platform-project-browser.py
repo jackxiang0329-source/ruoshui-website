@@ -512,6 +512,42 @@ try:
         expect(other.locator('#status')).to_contain_text('成果汇报索引（不含结果正文）')
         expect(other.locator('#revision')).to_have_text(before_revision)
         print('PASS: actual PowerPoint source index download and digest, no result body or external relationships',flush=True)
+        # One-click publication must preserve one common reference and each
+        # delivered file's exact digest, not merely produce a ZIP-shaped file.
+        other.locator('#result-bundle').set_input_files(str(archive_path))
+        other.locator('#publication-tasks').select_option([archive_ids[2],archive_ids[0]])
+        with other.expect_download(timeout=30000) as delivery_info:
+            other.locator('#publication-bundle').click()
+        assert delivery_info.value.suggested_filename.startswith('rhmath-publication-bundle-')
+        with zipfile.ZipFile(delivery_info.value.path()) as z:
+            names={'reference.txt','report.html','report.tex','latex-project.zip','report.docx','report.xlsx','source-index.pptx','delivery.json'}
+            assert len(z.infolist())==len(names) and set(z.namelist())==names and z.testzip() is None
+            assert z.read('reference.txt')==Path(reference_path).read_bytes()
+            assert z.read('report.html')==Path(report_info.value.path()).read_bytes()
+            assert z.read('report.tex')==Path(tex_info.value.path()).read_bytes()
+            manifest=json.loads(z.read('delivery.json'))
+            assert manifest['schema']=='rhmath-research-publication-bundle/1'
+            assert manifest['projectId']==reference['projectId'] and manifest['projectRevision']==reference['projectRevision']
+            assert manifest['referenceSha256']==hashlib.sha256(z.read('reference.txt')).hexdigest()
+            assert manifest['selectedTasks']==[r['taskId'] for r in reference['records']]
+            assert len(manifest['files'])==7 and {r['name'] for r in manifest['files']}==names-{'delivery.json'}
+            for row in manifest['files']:
+                raw=z.read(row['name'])
+                assert row['bytes']==len(raw) and row['sha256']==hashlib.sha256(raw).hexdigest()
+            import io
+            with zipfile.ZipFile(io.BytesIO(z.read('latex-project.zip'))) as inner:
+                assert inner.testzip() is None and set(inner.namelist())=={'main.tex','rhmath-project.json'}
+                assert inner.read('main.tex')==z.read('report.tex')
+                assert json.loads(inner.read('rhmath-project.json'))==profile
+            for name in ('report.docx','report.xlsx','source-index.pptx'):
+                with zipfile.ZipFile(io.BytesIO(z.read(name))) as inner:
+                    assert inner.testzip() is None
+                    for part in inner.namelist():
+                        if part.endswith('.rels'):
+                            assert all(x.get('TargetMode')!='External' for x in ET.fromstring(inner.read(part)))
+        expect(other.locator('#revision')).to_have_text(before_revision)
+        expect(other.locator('#status')).to_contain_text('全部7项文件及摘要清单重读通过')
+        print('PASS: actual unified research publication bundle, common reference and all seven file digests',flush=True)
         output=os.environ.get('RHMATH_PUBLICATION_REFERENCE_OUTPUT')
         if output:
             target=Path(output)
