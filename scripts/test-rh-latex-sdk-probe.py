@@ -18,7 +18,7 @@ try:
     with sync_playwright() as p:
         browser=p.chromium.launch()
         required=("pdf-default","xe-default","xe-filename","xe-family")
-        diagnostic=("xe-eager-default","xe-eager-filename")
+        diagnostic=("xe-eager-default","xe-eager-filename","xe-primitive-tfm","xe-primitive-otf","xe-primitive-family")
         for fixture in (*required,*diagnostic):
             context=browser.new_context(service_workers="block")
             page=context.new_page()
@@ -37,6 +37,13 @@ try:
                 r=page.evaluate("""id=>Promise.race([window.rhmathDirectSdkProbe(id),new Promise((_,reject)=>setTimeout(()=>reject(Error('SDK fixture timeout')),180000))])""",fixture)
                 r["finalState"]=page.evaluate("window.rhmathDirectSdkState()")
                 r["browserEvents"]=events
+                if fixture.startswith("xe-primitive-"):
+                    stages=("before-font","after-font","after-shipout")
+                    observed=set((r["finalState"] or {}).get("milestones",[]))
+                    observed.update(stage for stage in stages if "RHMATH-PROBE:"+stage in r.get("log",""))
+                    r["primitiveMilestones"]=[stage for stage in stages if stage in observed]
+                    # Missing stage is an observation, not proof that the code never reached it.
+                    r["primitiveScope"]="Pre-class probe in the xelatex format; missing log markers may reflect buffering."
                 data=r.pop("pdf",None)
                 if r["success"]:
                     raw=bytes(data or [])
@@ -66,5 +73,5 @@ finally:
 report={"schema":"rhmath-sdk-differential-v1","fixtures":out,"scope":"Direct SDK only; compare with existing site smoke matrix. No inference of upstream root cause from failure alone."}
 path=pathlib.Path(os.environ.get("RUNNER_TEMP",tempfile.gettempdir()))/"rhmath-sdk-probe.json"
 path.write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding="utf8")
-assert len(out)==6 and {r["id"] for r in out}==set(required+diagnostic), "Missing diagnostic fixtures"
+assert len(out)==len(required+diagnostic) and {r["id"] for r in out}==set(required+diagnostic), "Missing diagnostic fixtures"
 assert all(r.get("success") and r.get("textVerified") and r.get("finalState",{}).get("phase")=="done" for r in out if r["id"] in required),"Direct SDK fixtures failed; inspect diagnostic artifact and site smoke logs"
