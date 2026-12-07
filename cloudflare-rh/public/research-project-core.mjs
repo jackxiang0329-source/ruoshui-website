@@ -564,6 +564,24 @@ export async function prepareProjectPublicationReference(project,file,taskIds){
  need(size(raw)<=MAX_PUBLICATION_REFERENCE_BYTES,'出版参考资料超过80 KiB，请减少所选任务；不会截断结果');
  return {projectId:p.id,revision:p.revision,name:'rhmath-publication-reference-'+p.id+'.txt',raw};
 }
+// Static, printable report. All result text is inert HTML text; no URLs,
+// script, embedded assets or model invocation. The reference hash identifies
+// the input TXT bytes, not a signature over the report.
+const reportEscape=value=>String(value).replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[ch]);
+export async function formatProjectPublicationReport(referenceRaw){
+ const reference=parseProjectPublicationReference(referenceRaw);
+ const referenceSha256=await sha256(utf8.encode(referenceRaw));
+ const show=value=>reportEscape(JSON.stringify(value,null,2).replace(/[\u202a-\u202e\u2066-\u2069]/gu,ch=>'\\u'+ch.charCodeAt(0).toString(16).padStart(4,'0')));
+ const sections=reference.records.map((r,i)=>'<section><h2>结果 '+(i+1)+' · '+reportEscape(MODULES[r.module].label)+'</h2><dl><dt>任务 ID</dt><dd>'+r.taskId+'</dd><dt>原记录 SHA-256</dt><dd>'+r.recordSha256+'</dd><dt>原记录字节数</dt><dd>'+r.recordBytes+'</dd></dl><pre class="result">'+show(r.result)+'</pre></section>').join('\n');
+ const html='<!doctype html>\n<html lang="zh-CN"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; base-uri \'none\'; form-action \'none\'"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>RHMath 科研成果报告</title><style>@page{size:A4;margin:18mm}body{max-width:850px;margin:24px auto;padding:0 16px;font:15px/1.65 system-ui,sans-serif;color:#18241e;background:white}h1{font-size:26px}h2{font-size:19px;break-after:avoid}section{border-top:1px solid #aaa;margin-top:24px;padding-top:12px}dl{margin:12px 0}dt{font-weight:bold}dd{margin:0 0 6px;overflow-wrap:anywhere}pre{white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word;font:12px/1.5 monospace;background:#f5f5f5;padding:10px}p{overflow-wrap:anywhere}@media print{body{margin:0;padding:0;max-width:none}pre{background:white;border:1px solid #bbb}}</style></head><body><header><h1>RHMath 科研成果报告</h1><p>本机结构化结果摘录 · 使用浏览器打印功能可另存 PDF</p></header><dl><dt>项目 ID</dt><dd>'+reference.projectId+'</dd><dt>参考项目版本 / 成果包版本</dt><dd>'+reference.projectRevision+' / '+reference.bundleRevision+'</dd><dt>来源包格式</dt><dd>'+reportEscape(reference.sourceBundleSchema)+'</dd><dt>参考 TXT SHA-256</dt><dd id="reference-digest">'+referenceSha256+'</dd><dt>所选 / 包内 / 报告计划数</dt><dd>'+reference.records.length+' / '+reference.includedRecords+' / '+reference.reportedPlanCount+'</dd><dt>原包报告执行中止</dt><dd>'+(reference.reportedFailure?'是':'否')+'</dd></dl><p id="scope">报告仅排版参考 TXT，不独立认证来源、数学正确性或历史存在性。参考 TXT 的来源须回项目中心与原包和当前回执核验。计算近似、数据清洗局限等以原始结果为准。</p>'+sections+'<footer><p>'+reportEscape(reference.scope)+'</p></footer></body></html>';
+ need(size(html)<=512*1024,'报告超过512 KiB，请减少选材；不会截断结果');
+ return {html,referenceSha256};
+}
+export async function prepareProjectPublicationReport(project,file,taskIds){
+ const reference=await prepareProjectPublicationReference(project,file,taskIds);
+ const report=await formatProjectPublicationReport(reference.raw);
+ return {projectId:reference.projectId,revision:reference.revision,name:'rhmath-research-report-'+reference.projectId+'.html',...report};
+}
 function invalidateDescendants(p,taskId){
  const affected=new Set([taskId]);
  for(const t of p.tasks)if(t.dependsOn.some(id=>affected.has(id))){affected.add(t.id);delete t.receipt}
