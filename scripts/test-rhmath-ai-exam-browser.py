@@ -290,6 +290,96 @@ try:
         sent_images=[part['image_url']['url'] for msg in calls[-1][1] if isinstance(msg['content'],list) for part in msg['content'] if part.get('type')=='image_url']
         assert sent_images==images, 'Original image bytes or order changed'
         print('PASS: actual PNG/JPEG/WebP generic mobile filenames, real browser decode, original bytes and unauthorized/corrupt/oversize refusal',flush=True)
+        # Exercise the same original images through the publication UI, including
+        # the separately authorized vision helper. No actual provider is contacted.
+        pub=context.new_page()
+        pub.on('pageerror',lambda e:errors.append(str(e)))
+        pub.on('dialog',lambda d:d.accept())
+        pub_calls=[]
+        helper_url='https://vision-fixture.example/v1/chat/completions'
+        invalid_helper=False
+        def image_urls(msgs):
+            return [part['image_url']['url'] for msg in msgs if isinstance(msg['content'],list) for part in msg['content'] if part.get('type')=='image_url']
+        def publication_route(route):
+            req=route.request
+            if req.url.startswith(origin+'/'):
+                route.continue_();return
+            assert req.url in (MAIN,helper_url),req.url
+            cors={'Access-Control-Allow-Origin':origin,'Access-Control-Allow-Headers':'content-type,authorization','Access-Control-Allow-Methods':'POST,OPTIONS'}
+            if req.method=='OPTIONS':
+                route.fulfill(status=204,headers=cors);return
+            assert req.method=='POST'
+            msgs=req.post_data_json['messages']
+            pub_calls.append((req.url,msgs,req.headers.get('authorization')))
+            if req.url==helper_url:
+                assert req.headers.get('authorization')=='Bearer vision-fixture-secret'
+                assert image_urls(msgs)==images
+                serialized=json.dumps(msgs,ensure_ascii=False)
+                assert all(f['name'] not in serialized for f in fixtures)
+                assert 'PublicationPrivatePromptMarker' not in serialized
+                body={'pages':[{'id':i+1,'status':'ok','text':'VISION_TRANSCRIPT_'+str(i+1),'note':''} for i in range(3)]}
+                if invalid_helper:body['pages'].pop()
+                result=response(body,'vision-fixture')
+            else:
+                assert req.headers.get('authorization')=='Bearer publication-fixture-secret'
+                result=response('PublicationAttachmentAnswer','fixture-main')
+            route.fulfill(status=200,headers=cors,content_type='application/json',body=json.dumps(result,ensure_ascii=False))
+        pub.route('**/*',publication_route)
+        pub.goto(origin+'/latex.html',wait_until='domcontentloaded')
+        expect(pub.locator('#aiProvider option')).to_have_count(14,timeout=30000)
+        pub.evaluate("document.querySelectorAll('details').forEach(d=>d.open=true)")
+        pub.locator('#aiProvider').select_option('custom')
+        pub.locator('#aiEndpoint').fill(MAIN)
+        pub.locator('#aiModel').fill('fixture-main')
+        pub.locator('#aiKey').fill('publication-fixture-secret')
+        pub.locator('#aiMode').select_option('chat')
+        for field in ('aiStreamChat','aiSmartCompute','aiExactAuto','aiUseCurrent','aiUseLog','aiVisionHelper','aiSymbolicAuto','aiScientificAuto'):
+            pub.locator('#'+field).uncheck()
+        pub.locator('#aiPrompt').fill('PublicationPrivatePromptMarker')
+        original_source=pub.locator('#source').input_value()
+        pub.locator('#aiVisionMode').select_option('auto')
+        pub.locator('#aiVisionCapability').select_option('no')
+        pub.locator('#aiMaterials').set_input_files(fixtures)
+        pub.locator('#aiGenerate').click()
+        expect(pub.locator('#aiStatus')).to_contain_text('AI 请求失败',timeout=15000)
+        expect(pub.locator('#aiGenerate')).to_be_enabled()
+        assert not pub_calls
+        pub.locator('#aiVisionCapability').select_option('yes')
+        for bad,message in [(bytes(huge),'像素超过上限'),(fixtures[0]['buffer'][:33],'图片内容无法实际解码')]:
+            pub.locator('#aiMaterials').set_input_files({'name':'bad-picture.bin','mimeType':'application/octet-stream','buffer':bad})
+            pub.locator('#aiGenerate').click()
+            expect(pub.locator('#aiStatus')).to_contain_text(message,timeout=15000)
+            expect(pub.locator('#aiGenerate')).to_be_enabled()
+            assert not pub_calls
+        pub.locator('#aiMaterials').set_input_files(fixtures)
+        pub.locator('#aiGenerate').click()
+        expect(pub.locator('#aiStatus')).to_contain_text('对话已完成',timeout=20000)
+        expect(pub.locator('#aiGenerate')).to_be_enabled()
+        assert len(pub_calls)==1 and pub_calls[0][0]==MAIN and image_urls(pub_calls[0][1])==images
+        expect(pub.locator('#aiReply')).to_contain_text('PublicationAttachmentAnswer')
+        pub.locator('#aiVisionCapability').select_option('no')
+        pub.locator('#aiVisionHelper').check()
+        pub.locator('#aiVisionProtocol').select_option('openai')
+        pub.locator('#aiVisionEndpoint').fill(helper_url)
+        pub.locator('#aiVisionModel').fill('vision-fixture')
+        pub.locator('#aiVisionKey').fill('vision-fixture-secret')
+        invalid_helper=True
+        pub.locator('#aiGenerate').click()
+        expect(pub.locator('#aiStatus')).to_contain_text('视觉报告没有覆盖全部输入图像',timeout=20000)
+        expect(pub.locator('#aiGenerate')).to_be_enabled()
+        assert [x[0] for x in pub_calls]==[MAIN,helper_url]
+        invalid_helper=False
+        pub.locator('#aiGenerate').click()
+        expect(pub.locator('#aiStatus')).to_contain_text('对话已完成',timeout=20000)
+        expect(pub.locator('#aiGenerate')).to_be_enabled()
+        assert [x[0] for x in pub_calls]==[MAIN,helper_url,helper_url,MAIN]
+        assert not image_urls(pub_calls[-1][1])
+        text_only=json.dumps(pub_calls[-1][1],ensure_ascii=False)
+        assert all('VISION_TRANSCRIPT_'+str(i) in text_only for i in range(1,4))
+        assert 'vision-fixture-secret' not in text_only
+        expect(pub.locator('#source')).to_have_value(original_source)
+        pub.close()
+        print('PASS: publication and exam shared real-image input; explicit helper routing, isolated credentials, invalid transcription fail-closed and unchanged manuscript',flush=True)
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth+2'),'mobile horizontal overflow'
         assert not errors,errors
         browser.close()
