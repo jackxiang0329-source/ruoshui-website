@@ -241,6 +241,17 @@ if(process.argv.includes('--publication-bundle')){
  const makeFile=bytes=>new File([bytes],'delivery.zip');
  const verify=(bytes,project=batchState)=>verifyResearchPublicationBundle(project,asFile(evidence),makeFile(bytes));
  assert.equal((await verify(result.bytes)).files,7);
+ // A harmless ZIP repack can change container bytes without changing OOXML.
+ // Recompute the manifest for that container, then require full member equality.
+ const docxParts=await unpack(map.get('report.docx'));
+ const repackedDocx=pack([...docxParts].reverse());
+ const repackedManifest=JSON.parse(new TextDecoder().decode(map.get('delivery.json')));
+ const docxRow=repackedManifest.files.find(r=>r.name==='report.docx');
+ docxRow.bytes=repackedDocx.length;docxRow.sha256=sha(repackedDocx);
+ const repacked=pack(entries.map(([p,b])=>[p,p==='report.docx'?repackedDocx:p==='delivery.json'?new TextEncoder().encode(JSON.stringify(repackedManifest)):b]));
+ assert.equal((await verify(repacked)).files,7);
+ assert.equal((await verify(pack([...entries].reverse()))).files,7);
+
  assert.equal((await verify(result.bytes,apply(batchState,{type:'rename',title:'历史出版包'}))).files,7);
  await assert.rejects(verify(result.bytes,apply(batchState,{type:'clear-receipt',id:allIds[0]})));
  const enc=new TextEncoder(),dec=new TextDecoder();
