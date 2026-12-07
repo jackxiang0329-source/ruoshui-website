@@ -136,7 +136,7 @@ def verify_network():
         local_network.verify()
         print("PASS: no external HTTP attempts observed by browser request events",flush=True)
 
-def compile_pdf(page,engine,collection="basic",tokens=(),allow_review=False):
+def compile_pdf(page,engine,collection="basic",tokens=(),allow_review=False,expected_fonts=()):
     if page.locator("#engine").input_value()!=engine:
         page.select_option("#engine",engine)
     if page.locator("#collection").input_value()!=collection:
@@ -161,6 +161,16 @@ def compile_pdf(page,engine,collection="basic",tokens=(),allow_review=False):
         plain=re.sub(r"\s+","",plain)
         for token in tokens:
             assert token in plain, "PDF missing text: "+token
+    if expected_fonts:
+        font_table=subprocess.run(["pdffonts",str(d.value.path())],check=True,capture_output=True,encoding="utf-8").stdout
+        embedded=set()
+        for row in font_table.splitlines()[2:]:
+            fields=row.split()
+            if len(fields)>=8 and fields[-5]=="yes":
+                name=re.sub(r"^[A-Z]{6}\+","",fields[0]).removesuffix("-Identity-H")
+                embedded.add(name)
+        assert set(expected_fonts)<=embedded, "Missing embedded Fandol faces: "+", ".join(sorted(set(expected_fonts)-embedded))
+        print("PASS:",engine,"six explicitly selected embedded Fandol font names",", ".join(expected_fonts),flush=True)
     print(engine,collection,len(pdf),"bytes",flush=True)
 def verified_remote_compile(page,engine,collection,tokens,target,name,expected):
     # Worker response bodies can disappear from the DevTools cache after
@@ -263,7 +273,7 @@ def compile_combined_book(page,engine,remote=False):
         assert target.read_bytes()==Path(exported.value.path()).read_bytes()
         print("PASS: actual independent browser export",profile["engine"],hashlib.sha256(target.read_bytes()).hexdigest(),flush=True)
 
-def compile_overlay_pdf(page,engine,tokens):
+def compile_overlay_pdf(page,engine,tokens,expected_fonts=()):
     # Observe attempted requests as well as successful completions; never confuse
     # a failed backend request with proof of standalone operation.
     attempted=set()
@@ -279,7 +289,7 @@ def compile_overlay_pdf(page,engine,tokens):
     try:
         expect(page.locator("#chineseOverlayInfo")).to_be_visible()
         expect(page.locator("#remotePackages")).not_to_be_checked()
-        compile_pdf(page,engine,"extra",tokens,allow_review=True)
+        compile_pdf(page,engine,"extra",tokens,allow_review=True,expected_fonts=expected_fonts)
         for name in ("texlive-rhmath-zh.js","texlive-rhmath-zh.data"):
             assert base+"/texlyre/core/busytex/"+name in finished, "No successful overlay request: "+name
         expect(page.locator("#remotePackages")).not_to_be_checked()
@@ -302,23 +312,18 @@ def compile_chinese_article(page,engine):
     lines=[r"\documentclass[UTF8,fontset=fandol]{ctexart}",
            r"\usepackage{fontspec}",r"\usepackage{"+engine_package+"}",
            r"\IfFileExists{busytex-fontindex.txt}{}{\errmessage{RHMathMissingFontIndex}}"]
+    # CTeX itself supplies the same CJK family API on both Unicode engines.
+    # Avoid mixing its Lua font layer with the optional luatexja-fontspec API.
     for name,file,_ in fonts:
-        lines.append(r"\newfontfamily\RHMath"+name+"{"+file+"}")
+        lines.append(r"\newCJKfontfamily\RHMathCJK"+name+"{"+file+"}")
     lines.append(r"\begin{document}")
     for name,_,token in fonts:
-        # The explicit fontspec family applies to a boxed literal with no CJK
-        # automatic font switch: XeTeX uses explicit CJK family as well.
-        if engine=="xe":
-            lines.append(r"\newCJKfontfamily\RHMathCJK"+name+"{"+next(f for n,f,_ in fonts if n==name)+"}")
-            lines.append(r"{\RHMathCJK"+name+" "+token+r"}\par")
-        else:
-            lines.append(r"\newjfontfamily\RHMathCJK"+name+"{"+next(f for n,f,_ in fonts if n==name)+"}")
-            lines.append(r"{\RHMathCJK"+name+" "+token+r"}\par")
+        lines.append(r"{\RHMathCJK"+name+" "+token+r"}\par")
     lines.extend(["RHMathChineseArticle",r"\end{document}"])
     page.select_option("#engine",engine)
     page.select_option("#collection","extra")
     page.fill("#source","\n".join(lines))
-    compile_overlay_pdf(page,engine,tuple(token for _,_,token in fonts)+("RHMathChineseArticle",))
+    compile_overlay_pdf(page,engine,tuple(token for _,_,token in fonts)+("RHMathChineseArticle",),expected_fonts=tuple(file.removesuffix(".otf") for _,file,_ in fonts))
     print("PASS:",engine,"ctexart, explicit Fandol families, font index lookup and PDF text",flush=True)
 
 

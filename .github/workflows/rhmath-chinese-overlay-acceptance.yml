@@ -2,6 +2,13 @@ name: RHMath Chinese local WASM overlay candidate
 # Independent candidate only: no production deploy, registry push, manuscript or secrets.
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/rhmath-chinese-overlay-acceptance.yml'
+      - 'cloudflare-rh/latex-workbench/*chinese_overlay*.py'
+      - 'cloudflare-rh/latex-workbench/test-browser.py'
+      - 'cloudflare-rh/latex-workbench/quick/busytex-contract.mjs'
   pull_request:
     paths:
       - '.github/workflows/rhmath-chinese-overlay-acceptance.yml'
