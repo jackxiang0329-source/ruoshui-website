@@ -597,3 +597,5 @@
 - 基线a5462a0当前13项工作流9成功、2失败、2运行，主站12项预检及full-site已成功；原生夹具失败已在81轮修正候选，主站直连SDK及staged仍未结束。保持验收不被新候选取消。
 - 实际核对上游texlyre-busytex-build固定源码d45c17bf9e9cff60b1092024730561b51777d453的Makefile 452—505行：Recommended、Extra中文等语言集合注释，full使用scheme-full；558、568—574行采用Emscripten file_packager。源码说明与此前真实ctexbook缺失一致，但不替代实际发行产物证据。
 - 独立构建在原始归档和实际部署文件摘要一致后，新增Basic/Recommended/Extra三个真实loader的静态JSON元数据审计；只提取固定18项出版资源的非空条目计数及缺口，不运行loader、不根据注释猜测、不解压或修改原始data。未知、歧义、超限或异常元数据明确不可核验，不误判缺失。报告归入原运行时来源清单和构建日志，不改变产品宏包集、许可、引擎或生产资源。新增解析、重复、路径、大小、空文件及越界反例；待新版镜像及CI复验。WASM根因、完整离线中文与生产部署仍未解决，不操作main或D1。
+
+- 本轮后续获取实际主站job 146665445634最终报告：TFM及pdf-default成功；同字节TTF原生PDF 9204字节并通过文本检查（SHA-256 8f2c103bfa3fd5de71f1b92b18f21906b5a26871fb7e19a9a4c9af539c3cc7ab），直连WASM仍在before-font之后退出3并报告cannot read font names，与OTF失败一致。独立HTTP回读为403，不是摘要不一致；不绕过拒绝、不推断具体库根因。将已验证上游清单中的WASM摘要抽入原runtime-status.json，后续独立回读不重复下载清单，仅按固定路径读取WASM，若仍403保留失败证据。新增空值、正确值、异常摘要测试。静态宏包解析器已按Git blob af6aa9fbd0ffdb62e153046370dea5175630e4bb核对字节并实际执行正例及9个反例通过；未运行新版镜像或全量CI，不能将静态合成数据当作实际宏包覆盖结果。

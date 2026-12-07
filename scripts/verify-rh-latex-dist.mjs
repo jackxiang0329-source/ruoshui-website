@@ -58,6 +58,7 @@ export async function verifyLatexDist(root){
  for(const path of dirs)await walk(path);
  const manifest=JSON.parse(await readFile(join(root,'static/latex/runtime-status.json'),'utf8'));
  if(manifest.schema!==1||manifest.release!==release||manifest.upstreamManifestSha256!==latexRuntimeManifestSha256)throw Error('Unexpected TeX runtime manifest');
+ if(manifest.upstreamWasmSha256!==null&&(typeof manifest.upstreamWasmSha256!=='string'||!/^[a-f0-9]{64}$/.test(manifest.upstreamWasmSha256)))throw Error('Invalid upstream WASM digest evidence');
  for(const name of ['worker.js','busytex.js','xzwasm.js','xzwasm.wasm']){const path='static/latex/'+name,meta=manifest.assets?.[name],data=await readFile(join(root,path));if(meta?.bytes!==data.length||meta.sha256!==createHash('sha256').update(data).digest('hex'))throw Error('Runtime asset integrity mismatch: '+path)}
  const xz=await readFile(join(root,'static/latex/xzwasm.js'),'utf8'),xzWasm=await readFile(join(root,'static/latex/xzwasm.wasm'));
  const localLiteral=/(['"])\/static\/latex\/xzwasm\.wasm\1/g;

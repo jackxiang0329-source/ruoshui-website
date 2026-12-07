@@ -3,7 +3,7 @@ import {mkdtemp,readFile,writeFile,rm} from 'node:fs/promises';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {hash,validDigest,verifiedAsset} from './latex-asset-cache.mjs';
-import {externalizeXzWasm} from './stage-latex.mjs';
+import {externalizeXzWasm,upstreamWasmDigest} from './stage-latex.mjs';
 import {latexRuntimeOrigin,latexRuntimeRelease,latexRuntimeManifestSha256} from '../src/services/latexRuntime.ts';
 import {PINNED_MANIFEST_SHA256} from '../cloudflare-rh/src/latex-health.js';
 // Pin rotation must be deliberate; independent literals are regression expectations only.
@@ -11,6 +11,9 @@ assert.equal(latexRuntimeRelease,'tl2026-0cc2592f50103429');
 assert.equal(latexRuntimeOrigin,'https://packages.siglum.org/releases/'+latexRuntimeRelease);
 assert.equal(latexRuntimeManifestSha256,'ad16c58e79097e14a148a913adadca9797f6228b7468426ad18b032193f79198');
 assert.equal(PINNED_MANIFEST_SHA256,latexRuntimeManifestSha256);
+assert.equal(upstreamWasmDigest({files:{}}),null);
+assert.equal(upstreamWasmDigest({files:{'wasm/busytex.wasm':{sha256:'a'.repeat(64)}}}),'a'.repeat(64));
+for(const bad of [null,'bad','A'.repeat(64),123])assert.throws(()=>upstreamWasmDigest({files:{'wasm/busytex.wasm':{sha256:bad}}}),/Invalid upstream WASM SHA-256/);
 const wasm=Buffer.from([0,97,115,109,1,0,0,0]),uri='data:application/wasm;base64,'+wasm.toString('base64');
 const xz=externalizeXzWasm(Buffer.from('const src="'+uri+'";'));
 assert.equal(xz.js,'const src="/static/latex/xzwasm.wasm";');assert.deepEqual(xz.wasm,wasm);

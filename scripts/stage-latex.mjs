@@ -1,4 +1,4 @@
-import { hash as sha256, verifiedAsset } from './latex-asset-cache.mjs'
+import { hash as sha256, verifiedAsset, validDigest } from './latex-asset-cache.mjs'
 import { copyFile, mkdir, writeFile, readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 
@@ -42,8 +42,16 @@ export function externalizeXzWasm(source){
  if(output.includes('data:application/wasm;base64,'))throw Error('Unexpected remaining embedded WASM URI');
  return {js:output,wasm};
 }
+// Only call on a manifest whose original bytes already passed the pinned digest.
+export function upstreamWasmDigest(manifest){
+ const digest=manifest?.files?.['wasm/busytex.wasm']?.sha256;
+ if(digest===undefined)return null;
+ if(!validDigest(digest))throw Error('Invalid upstream WASM SHA-256');
+ return digest;
+}
 export async function stageLatex(destination) {
   const manifest = JSON.parse(await fetchVerified('runtime.json', manifestHash))
+  const upstreamWasmSha256=upstreamWasmDigest(manifest);
   const paths=['wasm/busytex.js','xzwasm.js'];
   const resources=await Promise.all(paths.map(path=>fetchVerified(path,manifest.files?.[path]?.sha256)));
   await mkdir(destination, { recursive: true });
@@ -55,5 +63,5 @@ export async function stageLatex(destination) {
   const upstreamXzSha256=sha256(resources[1]);
   const assets={}
   for(const name of ['worker.js','busytex.js','xzwasm.js','xzwasm.wasm']){const bytes=await readFile(destination+'/'+name);assets[name]={sha256:sha256(bytes),bytes:bytes.length}}
-  await writeFile(destination+'/runtime-status.json',JSON.stringify({schema:1,release:base.split('/').at(-1),upstreamManifestSha256:manifestHash,xzTransform:{kind:'same-origin-wasm-v1',upstreamSha256:upstreamXzSha256},assets},null,2)+'\n')
+  await writeFile(destination+'/runtime-status.json',JSON.stringify({schema:1,release:base.split('/').at(-1),upstreamManifestSha256:manifestHash,upstreamWasmSha256,xzTransform:{kind:'same-origin-wasm-v1',upstreamSha256:upstreamXzSha256},assets},null,2)+'\n')
 }

@@ -31,7 +31,7 @@ def local_runtime_identity():
     package=json.loads((pathlib.Path(__file__).resolve().parent.parent/"package.json").read_text(encoding="utf-8"))
     return {"kind":"siglum-main-site","sdkDeclaredVersion":package["dependencies"]["@siglum/engine"],
             "release":manifest["release"],"upstreamManifestSha256":manifest["upstreamManifestSha256"],
-            "localAssets":manifest["assets"],"scope":"Actual staged local files; remote WASM and bundles not hashed here."}
+            "upstreamWasmSha256":manifest["upstreamWasmSha256"],"localAssets":manifest["assets"],"scope":"Actual staged local files; remote WASM and bundles not hashed here."}
 
 # Independently sample the fixed remote binary against its hash-verified manifest.
 # This is evidence of bytes returned by a separate HTTP request, not a claim
@@ -45,45 +45,38 @@ def remote_runtime_identity(local):
     if release!="tl2026-0cc2592f50103429":
         raise ValueError("Unexpected pinned release")
     base="https://packages.siglum.org/releases/"+release
-    def read_asset(name,limit):
-        target=base+"/"+name
-        digest=hashlib.sha256()
-        total=0
-        manifest_bytes=bytearray()
-        prefix=b""
-        with opener.open(Request(target,headers={"Accept-Encoding":"identity"}),timeout=45) as response:
-            if response.status!=200 or response.geturl()!=target:
-                raise ValueError("Unexpected runtime response")
-            while chunk:=response.read(1024*1024):
-                total+=len(chunk)
-                if total>limit:
-                    raise ValueError("Remote runtime asset exceeds limit")
-                if len(prefix)<8:
-                    prefix=(prefix+chunk)[:8]
-                digest.update(chunk)
-                if name=="runtime.json":
-                    manifest_bytes.extend(chunk)
-        if not total:
-            raise ValueError("Empty runtime asset")
-        return {"bytes":total,"sha256":digest.hexdigest()},bytes(manifest_bytes),prefix
-    meta,raw,_=read_asset("runtime.json",2*1024*1024)
-    if meta["sha256"]!=local["upstreamManifestSha256"]:
-        raise ValueError("Remote manifest digest mismatch")
-    manifest=json.loads(raw)
-    expected=manifest.get("files",{}).get("wasm/busytex.wasm",{}).get("sha256")
+    # Staging already checked the original runtime.json against the fixed SHA-256.
+    # Reuse its extracted digest rather than fetch a second copy of the manifest.
+    expected=local["upstreamWasmSha256"]
+    if expected is None:
+        return {"status":"unavailable","reason":"Verified upstream manifest does not expose WASM digest","manifestSha256":local["upstreamManifestSha256"]}
     if not isinstance(expected,str) or len(expected)!=64 or any(c not in "0123456789abcdef" for c in expected):
-        return {"status":"unavailable","reason":"Verified upstream manifest does not expose a valid WASM digest","manifest":meta}
-    actual,_,prefix=read_asset("wasm/busytex.wasm",128*1024*1024)
+        raise ValueError("Invalid staged upstream WASM digest")
+    target=base+"/wasm/busytex.wasm"
+    digest=hashlib.sha256()
+    total=0
+    prefix=b""
+    with opener.open(Request(target,headers={"Accept-Encoding":"identity"}),timeout=45) as response:
+        if response.status!=200 or response.geturl()!=target:
+            raise ValueError("Unexpected runtime response")
+        while chunk:=response.read(1024*1024):
+            total+=len(chunk)
+            if total>128*1024*1024:
+                raise ValueError("Remote runtime asset exceeds limit")
+            if len(prefix)<8:
+                prefix=(prefix+chunk)[:8]
+            digest.update(chunk)
+    actual={"bytes":total,"sha256":digest.hexdigest()}
     if prefix!=b"\x00asm\x01\x00\x00\x00" or actual["sha256"]!=expected:
         raise ValueError("Remote WASM identity mismatch")
-    return {"status":"verified","manifest":meta,"wasm":actual,"scope":"Independent fixed HTTP readback, not browser instance measurement"}
+    return {"status":"verified","manifestSha256":local["upstreamManifestSha256"],"wasm":actual,"scope":"Independent fixed HTTP readback against staged verified manifest metadata, not browser instance measurement"}
 
 runtime_identity=local_runtime_identity()
 try:
     runtime_identity["remoteReadback"]=remote_runtime_identity(runtime_identity)
 except Exception as error:
     # Keep the differential fixtures running even if independent readback fails.
-    runtime_identity["remoteReadback"]={"status":"failed","reason":str(error)[:300]}
+    runtime_identity["remoteReadback"]={"status":"failed","path":"wasm/busytex.wasm","expectedSha256":runtime_identity["upstreamWasmSha256"],"reason":str(error)[:300]}
 print(json.dumps({"runtimeIdentity":runtime_identity},ensure_ascii=False),flush=True)
 out=[]
 try:
