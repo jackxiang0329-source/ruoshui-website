@@ -17,7 +17,9 @@ out=[]
 try:
     with sync_playwright() as p:
         browser=p.chromium.launch()
-        for fixture in ("pdf-default","xe-default","xe-filename","xe-family"):
+        required=("pdf-default","xe-default","xe-filename","xe-family")
+        diagnostic=("xe-eager-default","xe-eager-filename")
+        for fixture in (*required,*diagnostic):
             context=browser.new_context(service_workers="block")
             page=context.new_page()
             events=[]
@@ -64,4 +66,5 @@ finally:
 report={"schema":"rhmath-sdk-differential-v1","fixtures":out,"scope":"Direct SDK only; compare with existing site smoke matrix. No inference of upstream root cause from failure alone."}
 path=pathlib.Path(os.environ.get("RUNNER_TEMP",tempfile.gettempdir()))/"rhmath-sdk-probe.json"
 path.write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding="utf8")
-assert len(out)==4 and all(r.get("success") and r.get("textVerified") and r.get("finalState",{}).get("phase")=="done" for r in out),"Direct SDK fixtures failed; inspect diagnostic artifact and site smoke logs"
+assert len(out)==6 and {r["id"] for r in out}==set(required+diagnostic), "Missing diagnostic fixtures"
+assert all(r.get("success") and r.get("textVerified") and r.get("finalState",{}).get("phase")=="done" for r in out if r["id"] in required),"Direct SDK fixtures failed; inspect diagnostic artifact and site smoke logs"
