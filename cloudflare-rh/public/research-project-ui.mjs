@@ -170,6 +170,18 @@ $('publication-verify').onclick=()=>run(async()=>{
  if(current?.id!==result.projectId||current.revision!==result.revision)throw Error('项目版本已变化，请重新核验出版参考');
  status('出版参考 '+result.records+' 项结果与当前回执及原始成果包一致；参考版本 '+result.referenceRevision+'，当前版本 '+result.revision+'；TXT SHA-256：'+result.referenceSha256+'。'+result.scope+' 未重新计算、未上传。');
 });
+$('publication-bundle').onclick=()=>run(async()=>{
+ const snapshot=current,f=$('result-bundle').files?.[0],ids=selected($('publication-tasks'));
+ if(!snapshot||!f||!ids.length)throw Error('请选择成果包及出版参考任务');
+ if(!confirm('一次核验并导出全部科研出版格式？包含完整计算结果及敏感资料的可能性，请妥善保存。PPTX仅来源索引，不含编译后的PDF；仅本机下载，不上传或调用模型。'))return;
+ const reference=await prepareProjectPublicationReference(snapshot,f,ids);
+ const {generateResearchPublicationBundle}=await import('/static/latex/project-office.js');
+ const result=await generateResearchPublicationBundle(reference.raw);
+ await refresh(snapshot.id);
+ if(current?.id!==reference.projectId||current.revision!==reference.revision)throw Error('项目版本已变化，请重新核验成果包');
+ const url=URL.createObjectURL(new Blob([result.bytes],{type:'application/zip'})),a=make('a');a.href=url;a.download='rhmath-publication-bundle-'+reference.projectId+'.zip';a.click();setTimeout(()=>URL.revokeObjectURL(url),3000);
+ status('已核验整包并请求下载科研统一出版包；全部7项文件及摘要清单重读通过，参考TXT摘要 '+result.manifest.referenceSha256+'。未编译PDF、未验证客户端显示、未重新计算、未上传或调用模型。');
+});
 $('publication-office').onclick=()=>run(async()=>{
  const snapshot=current,f=$('result-bundle').files?.[0],ids=selected($('publication-tasks')),target=$('publication-office-format').value;
  if(!snapshot||!f||!ids.length)throw Error('请选择成果包及出版参考任务');
