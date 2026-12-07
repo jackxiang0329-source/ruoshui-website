@@ -574,10 +574,14 @@ try:
         expect(other.locator('#revision')).to_have_text(before_revision)
         expect(other.locator('#status')).to_contain_text('全部7项文件及摘要清单重读通过')
         print('PASS: actual unified research publication bundle, common reference and all seven file digests',flush=True)
+        # Export refreshes project context; explicitly select both actual files again.
+        other.locator('#result-bundle').set_input_files(str(archive_path))
         other.locator('#publication-bundle-file').set_input_files(str(delivery_info.value.path()))
         other.locator('#publication-bundle-verify').click()
         expect(other.locator('#status')).to_contain_text('统一出版包 7 项文件反向核验通过',timeout=30000)
         expect(other.locator('#revision')).to_have_text(before_revision)
+        expect(other.locator('#result-bundle')).to_have_value('')
+        expect(other.locator('#publication-bundle-file')).to_have_value('')
         with zipfile.ZipFile(delivery_info.value.path()) as z:
             actual={name:z.read(name) for name in z.namelist()}
         def delivery_variant(name, payload, rehash):
@@ -599,11 +603,22 @@ try:
             ('report.html',actual['report.html']+b' ',True,'HTML 或 TeX 与当前格式化结果不一致'),
             ('report.docx',actual['report.xlsx'],True,'Office 内容与当前生成器不一致'),
         ]:
+            other.locator('#result-bundle').set_input_files(str(archive_path))
             other.locator('#publication-bundle-file').set_input_files(delivery_variant(name,payload,rehash))
             other.locator('#publication-bundle-verify').click()
             expect(other.locator('#status')).to_contain_text(error,timeout=30000)
             expect(other.locator('#revision')).to_have_text(before_revision)
-        print('PASS: actual unified delivery reverse verification and rehashed tamper rejection',flush=True)
+        current_id=other.locator('#projects').input_value()
+        alternative=next(v for v in other.locator('#projects option').evaluate_all('(nodes)=>nodes.map(n=>n.value)') if v!=current_id)
+        other.locator('#result-bundle').set_input_files(str(archive_path))
+        other.locator('#publication-bundle-file').set_input_files(str(delivery_info.value.path()))
+        other.locator('#projects').select_option(alternative)
+        expect(other.locator('#result-bundle')).to_have_value('')
+        expect(other.locator('#publication-bundle-file')).to_have_value('')
+        other.locator('#projects').select_option(current_id)
+        expect(other.locator('#revision')).to_have_text(before_revision)
+        expect(other.locator('#publication-bundle-file')).to_have_value('')
+        print('PASS: actual unified delivery reverse verification, rehashed tamper rejection and project selection isolation',flush=True)
         print("真实科研成果出版TXT导出、反向回执核验及篡改拒绝通过")
         # Actual descending-x data passes cleaning but the integration Worker rejects it.
         bad_integral={'name':'descending-integral.json','mimeType':'application/json','buffer':json.dumps({'op':'data_clean','csv':'x,y\n3,6\n2,4\n1,2','delimiter':',','columns':['x','y'],'dropMissing':True,'dropDuplicates':True}).encode()}

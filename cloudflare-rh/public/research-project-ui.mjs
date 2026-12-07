@@ -25,6 +25,8 @@ function render(){
  choices($('projects'),rows.map(p=>[p.title+' · v'+p.revision,p.id]));
  if(current)$('projects').value=current.id;
  $('active').hidden=!current;
+ // Every render invalidates project-scoped file selections, including the last project being removed.
+ for(const id of ['source-file','batch-files','batch-proposal','batch-resume-file','pipeline-resume-file','result-bundle','evidence-files','publication-reference','publication-bundle-file'])$(id).value='';
  if(!current){lock(busy);return}
  $('project-title').textContent=current.title;
  $('revision').textContent='本机版本 '+current.revision+' · '+current.files.length+' 份资料 · '+current.tasks.length+' 项计划';
@@ -32,7 +34,7 @@ function render(){
  choices($('inputs'),current.files.map(f=>[f.name+' · '+f.sha256.slice(0,12),f.sha256]));
  choices($('depends'),current.tasks.map(t=>[t.title,t.id]));
  choices($('batch-tasks'),current.tasks.filter(t=>['math','research','measurement'].includes(t.module)&&t.inputs.length===1).map(t=>[MODULES[t.module].label+' · '+t.title,t.id]));
- $('batch-preview').textContent='请选择任务与登记原件。';$('batch-files').value='';$('batch-proposal').value='';$('batch-resume-file').value='';$('pipeline-resume-file').value='';$('result-bundle').value='';$('evidence-files').value='';$('publication-reference').value='';
+ $('batch-preview').textContent='请选择任务与登记原件。';
  choices($('evidence-tasks'),current.tasks.filter(t=>t.receipt?.kind.endsWith('-executed/1')).map(t=>[MODULES[t.module].label+' · '+t.title,t.id]));
  choices($('publication-tasks'),current.tasks.filter(t=>t.receipt?.kind.endsWith('-executed/1')).map(t=>[MODULES[t.module].label+' · '+t.title,t.id]));
  choices($('result-task'),current.tasks.filter(t=>t.receipt?.kind.endsWith('-executed/1')).map(t=>[MODULES[t.module].label+' · '+t.title,t.id]));
