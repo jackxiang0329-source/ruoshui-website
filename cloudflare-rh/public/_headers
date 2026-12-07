@@ -33,6 +33,9 @@
   Cache-Control: no-cache
 /static/latex/xzwasm.js
   Cache-Control: no-cache
+/static/latex/xzwasm.wasm
+  Cache-Control: no-cache
+  Content-Type: application/wasm
 
 /static/pdf/*
   Cache-Control: no-cache
