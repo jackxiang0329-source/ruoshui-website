@@ -5,10 +5,12 @@ import json
 from pathlib import Path
 parser=argparse.ArgumentParser(description="RHMath staged real browser acceptance")
 parser.add_argument("--mode", choices=("assets","editor","smoke","book","full"), default="full")
-parser.add_argument("--engine", choices=("pdf","xe","lua"), help="limit smoke mode to one engine")
+parser.add_argument("--engine", choices=("pdf","xe","lua"), help="limit smoke or Chinese book mode to one engine")
 args=parser.parse_args()
-if args.engine and args.mode!="smoke":
-    parser.error("--engine is only valid in smoke mode")
+if args.engine and args.mode not in ("smoke","book"):
+    parser.error("--engine is only valid in smoke or book mode")
+if args.mode=="book" and args.engine=="pdf":
+    parser.error("Chinese book requires XeLaTeX or LuaLaTeX")
 if not __debug__:
     parser.error("do not disable acceptance assertions with Python -O")
 base=os.environ.get("LATEX_TEST_ORIGIN","http://127.0.0.1:4173").rstrip("/")
@@ -82,7 +84,7 @@ def compile_pdf(page,engine,collection="basic",tokens=(),allow_review=False):
         for token in tokens:
             assert token in plain, "PDF missing text: "+token
     print(engine,collection,len(pdf),"bytes",flush=True)
-def compile_combined_book(page):
+def compile_combined_book(page,engine):
     # Same real native fixture: one Chinese book with chapter refs, Biber and MakeIndex.
     combined=io.BytesIO()
     with zipfile.ZipFile(combined,"w",zipfile.ZIP_DEFLATED) as z:
@@ -92,9 +94,29 @@ def compile_combined_book(page):
     expect(page.locator("#status")).to_have_text("ZIP 工程已导入：3 个文件",timeout=20000)
     page.check("#biber")
     page.check("#index")
-    for engine in ("xe","lua"):
-        compile_pdf(page,engine,"extra",("中文数学联合验收","基本不等式","定理1.1","由式(1.1)得到结论","参见文献[1]","TheTeXbook","RHMathInequality,2","RHMathIntegral,3"),allow_review=True)
-    print("Combined Chinese book, Biber and MakeIndex content verified in both Unicode engines",flush=True)
+    compile_pdf(page,engine,"extra",("中文数学联合验收","基本不等式","定理1.1","由式(1.1)得到结论","参见文献[1]","TheTeXbook","RHMathInequality,2","RHMathIntegral,3"),allow_review=True)
+    print("PASS:",engine,"Chinese book, Biber and MakeIndex PDF content verified",flush=True)
+
+def compile_combined_book_matrix(browser,engines=("xe","lua")):
+    # Isolate cold-start engine resources, project state and failures. A first
+    # failure must not suppress evidence from the other Unicode engine.
+    failures=[]
+    for engine in engines:
+        context=browser.new_context(accept_downloads=True,service_workers="block")
+        context.route("**/*",lambda r:r.continue_() if r.request.url.startswith(base+"/") else r.abort())
+        try:
+            page=context.new_page()
+            page.on("dialog",lambda d:d.accept())
+            page.on("pageerror",lambda error:print(engine,"page error:",str(error)[:1200],flush=True))
+            page.goto(url,wait_until="domcontentloaded",timeout=30000)
+            expect(page.locator("#status")).to_have_text("样例就绪",timeout=10000)
+            compile_combined_book(page,engine)
+        except Exception as error:
+            failures.append(engine)
+            print("FAIL:",engine,"Chinese book:",str(error)[:32000],flush=True)
+        finally:
+            context.close()
+    assert not failures,"Chinese book acceptance failed: "+", ".join(failures)
 with sync_playwright() as p:
     browser=p.chromium.launch(headless=True,args=["--disable-dev-shm-usage"])
     context=browser.new_context(accept_downloads=True,service_workers="block")
@@ -119,7 +141,7 @@ with sync_playwright() as p:
         browser.close()
         raise SystemExit(0)
     if args.mode=="book":
-        compile_combined_book(page)
+        compile_combined_book_matrix(browser,(args.engine,) if args.engine else ("xe","lua"))
         browser.close()
         raise SystemExit(0)
     page.check("#professionalToggle")
@@ -319,7 +341,7 @@ with sync_playwright() as p:
         compile_pdf(page,engine,"extra",("Theorem1followsfrom","Thetypesettingreferenceis[1].","TheTeXbook","Addison-Wesley,1984."))
     page.uncheck("#bibtex")
     print("Traditional BibTeX output verified in all three engines",flush=True)
-    compile_combined_book(page)
+    compile_combined_book_matrix(browser)
     bundle=io.BytesIO()
     with zipfile.ZipFile(bundle,"w",zipfile.ZIP_DEFLATED) as z:
         for name in ("main.tex","sections/proof.tex","references.bib"):
