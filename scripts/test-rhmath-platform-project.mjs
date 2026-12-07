@@ -221,21 +221,37 @@ for(const [index,module,input] of [[61,'math',sampleTask],[62,'research',cleanTa
 }
 console.log('数学采样与科研清洗真实数据交接、实际统计执行、摘要防篡改、原子登记与上游失效通过');
 
-for(const [i,module,input] of [[80,'math',sampleTask],[81,'research',cleanTask]]){
+for(const [i,module,input,adapter,columns,kind] of [
+ [80,'math',sampleTask,'math-samples-describe',[],'descriptive-statistics'],
+ [81,'research',cleanTask,'research-clean-describe',['y'],'descriptive-statistics'],
+ [84,'math',sampleTask,'math-samples-integrate',[],'experimental-trapezoid-integral'],
+ [85,'research',cleanTask,'research-clean-correlate',['x','y'],'correlation-matrix']
+]){
  const src=asFile(input),ref=await fileReference(src),sourceId=id(i),targetId=id(i+2);
  let initial=newProject(id(i+10),'自动流水线');
  initial=apply(initial,{type:'add-file',file:ref});initial=apply(initial,{type:'add-task',task:{id:sourceId,module,title:'原始任务',inputs:[ref.sha256],dependsOn:[]}});
- const config={adapter:module==='math'?'math-samples-describe':'research-clean-describe',columns:module==='math'?[]:['y'],taskId:targetId,title:'自动统计'};
+ const config={adapter,columns,taskId:targetId,title:'下游分析'};
  let state=initial,count=0;
  const persist=async(pid,rev,command)=>{assert.equal(pid,state.id);state=changeProject(state,rev,command);count++;return state};
  await assert.rejects(executeProjectHandoffPipeline(initial,sourceId,asFile(mathInput),config,{commit:persist,factory}),/流水线仅支持|摘要不一致/);
+ if(kind==='correlation-matrix'){
+  for(const invalid of [['x'],['x','x'],['x','absent']]){
+   await assert.rejects(executeProjectHandoffPipeline(initial,sourceId,src,{...config,columns:invalid},{commit:persist,factory}),/数值列|不在清洗任务选列/);
+  }
+ }
  assert.equal(count,0);
  const output=await executeProjectHandoffPipeline(initial,sourceId,src,config,{commit:persist,factory});
  assert.equal(output.failure,null);assert.equal(count,3);assert.equal(output.records.length,2);
  assert.equal(output.derived.file.sha256,sha(output.derived.inputJson));
  for(const row of output.records)assert.equal(row.receipt.recordSha256,sha(row.recordJson));
- assert.ok(Math.abs(JSON.parse(output.records[1].recordJson).result.columns.at(-1).mean-(module==='math'?5/3:4))<1e-12);
+ const result=JSON.parse(output.records[1].recordJson).result;
+ assert.equal(result.kind,kind);
+ if(kind==='descriptive-statistics')assert.ok(Math.abs(result.columns.at(-1).mean-(module==='math'?5/3:4))<1e-12);
+ if(kind==='experimental-trapezoid-integral'){assert.equal(result.integral,3);assert.deepEqual(result.points,[[0,0],[1,.5],[2,3]])}
+ if(kind==='correlation-matrix'){assert.equal(result.n,3);assert.equal(result.method,'pearson');assert.ok(Math.abs(result.matrix[0][1]-1)<1e-12)}
  assert.equal(state.tasks.find(t=>t.id===targetId).receipt.dependencies[0].id,sourceId);
+ const cleared=apply(state,{type:'clear-receipt',id:sourceId});
+ assert.equal(executionReadiness(cleared,targetId).ready,false);
  state=initial;count=0;
  const failed=await executeProjectHandoffPipeline(initial,sourceId,src,config,{factory,commit:async(...args)=>{if(count===2)throw Error('版本冲突');return persist(...args)}});
  assert.equal(failed.records.length,1);assert.equal(failed.failure.stage,'downstream');assert.equal(failed.derived.taskId,targetId);assert.equal(state.tasks.find(t=>t.id===targetId).receipt,undefined);
@@ -243,7 +259,7 @@ for(const [i,module,input] of [[80,'math',sampleTask],[81,'research',cleanTask]]
  const cancelled=await executeProjectHandoffPipeline(initial,sourceId,src,config,{factory,signal:abort.signal,commit:async(...args)=>{const saved=await persist(...args);abort.abort();return saved}});
  assert.equal(cancelled.records.length,1);assert.equal(cancelled.failure.stage,'handoff');assert.equal(cancelled.derived,null);
 }
-console.log('双路径一键流水线、真实结果、源数据摘要、派生输入、失败前缀和取消通过');
+console.log('四条一键流水线、真实结果、列校验、源数据摘要、上游失效、失败前缀和取消通过');
 
 const messages=projectPlanningMessages(clean,'先完成数学和科研任务');
 assert.equal(messages.length,2);assert.ok(!messages[1].content.includes(mathRef.sha256)&&!messages[1].content.includes(mathRef.name));

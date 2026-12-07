@@ -211,7 +211,7 @@ try:
             sample_row.get_by_role('button',name='直接执行并导出').click()
         sample_record=info.value.path()
         expect(sample_row).to_contain_text('本机执行已返回')
-        sample_row.get_by_text('生成下游科研统计任务',exact=True).click()
+        sample_row.get_by_text('生成下游科研任务',exact=True).click()
         sample_row.get_by_label('交接源结果 JSON',exact=True).set_input_files({'name':'wrong.json','mimeType':'application/json','buffer':b'{}'})
         sample_row.get_by_role('button',name='生成交接任务并导出输入').click()
         expect(other.locator('#status')).to_contain_text('摘要不一致')
@@ -247,18 +247,21 @@ try:
         expect(other.locator('#batch-tasks')).to_have_values([sample_id])
         # One authorization executes actual upstream, derived input and downstream.
         sample_row.get_by_label('执行输入 JSON',exact=True).set_input_files(sample)
-        sample_row.get_by_text('一键执行并交接科研统计',exact=True).click()
+        sample_row.get_by_text('一键执行并交接科研分析',exact=True).click()
+        sample_row.get_by_label('流水线下游分析',exact=True).select_option('math-samples-integrate')
         with other.expect_download(timeout=75000) as info:
             sample_row.get_by_role('button',name='执行两段流水线并导出').click()
         pipeline=json.loads(Path(info.value.path()).read_text())
         assert pipeline['schema']=='rhmath-project-pipeline-result/1' and pipeline['failure'] is None
         assert len(pipeline['records'])==2
         assert hashlib.sha256(pipeline['derived']['inputJson'].encode()).hexdigest()==pipeline['derived']['file']['sha256']
-        assert abs(json.loads(pipeline['records'][1]['recordJson'])['result']['columns'][1]['mean']-5/3)<1e-12
+        assert json.loads(pipeline['derived']['inputJson'])['op']=='experimental_integral'
+        integral=json.loads(pipeline['records'][1]['recordJson'])['result']
+        assert integral['kind']=='experimental-trapezoid-integral' and integral['integral']==3
         expect(other.locator('#status')).to_contain_text('流水线已提交 2/2 项')
-        auto_row=other.locator('#tasks .entry').filter(has=other.get_by_text('采样交接测试 · 自动统计',exact=True))
+        auto_row=other.locator('#tasks .entry').filter(has=other.get_by_text('采样交接测试 · 梯形积分',exact=True))
         expect(auto_row).to_contain_text('本机执行已返回')
-        print("真实浏览器一键两段流水线及派生输入摘要通过")
+        print("真实浏览器数学采样→梯形积分两段流水线及派生输入摘要通过")
         browser.close()
         print("真实 IndexedDB 保存、文件摘要、任务导航、跨标签页陈旧版本拒绝与导入导出通过")
 finally:

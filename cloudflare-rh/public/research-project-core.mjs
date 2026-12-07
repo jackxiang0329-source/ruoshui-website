@@ -31,8 +31,10 @@ const receiptFields=['kind','recordSha256','inputSha256','resultSha256','recordB
 const directKinds=Object.freeze({measurement:'measurement-local-executed/1',math:'math-local-executed/1',research:'research-local-executed/1'});
 const isDirect=t=>!!t&&Object.hasOwn(directKinds,t.module)&&t.receipt?.kind===directKinds[t.module];
 export const HANDOFF_ADAPTERS=Object.freeze({
- 'math-samples-describe':Object.freeze({module:'math',label:'多项式采样 → 描述统计（双精度数值）'}),
- 'research-clean-describe':Object.freeze({module:'research',label:'清洗表格 → 描述统计（指定数值列）'})
+ 'math-samples-describe':Object.freeze({module:'math',sourceOp:'sample',minColumns:0,maxColumns:0,title:'描述统计',label:'多项式采样 → 描述统计（双精度数值）'}),
+ 'research-clean-describe':Object.freeze({module:'research',sourceOp:'data_clean',minColumns:1,maxColumns:32,title:'描述统计',label:'清洗表格 → 描述统计（指定数值列）'}),
+ 'math-samples-integrate':Object.freeze({module:'math',sourceOp:'sample',minColumns:0,maxColumns:0,title:'梯形积分',label:'多项式采样 → 数值梯形积分（双精度近似）'}),
+ 'research-clean-correlate':Object.freeze({module:'research',sourceOp:'data_clean',minColumns:2,maxColumns:32,title:'Pearson 相关',label:'清洗表格 → Pearson 相关（指定数值列）'})
 });
 const issuedHandoffs=new WeakMap();
 function validHandoff(t,prior){
@@ -295,23 +297,33 @@ function numericSample(v){
  need(Number.isFinite(q)&&Math.abs(q)<=1e100&&(q!==0||n===0),'采样值超出科研数值范围');
  return String(q);
 }
+function validateHandoffColumns(adapter,columns){
+ need(Array.isArray(columns)&&columns.length>=adapter.minColumns&&columns.length<=adapter.maxColumns&&
+  new Set(columns).size===columns.length&&columns.every(c=>typeof c==='string'&&c.length>0&&c.length<=10000),
+  adapter.maxColumns===0?'数学采样固定 x、y 两列':'请指定 '+adapter.minColumns+'–'+adapter.maxColumns+' 个不同的数值列');
+}
 export async function prepareProjectHandoff(project,sourceId,recordFile,{adapter,columns=[],taskId,title}={}){
  const p=validateProject(project),source=p.tasks.find(t=>t.id===sourceId);
  need(isDirect(source)&&handoffFresh(source,new Map(p.tasks.map(x=>[x.id,x]))),'请选择当前有效的本机直接执行成果');
  need(Object.hasOwn(HANDOFF_ADAPTERS,adapter)&&HANDOFF_ADAPTERS[adapter].module===source.module&&id(taskId)&&!p.tasks.some(t=>t.id===taskId)&&text(title,120),'交接配置无效');
+ const spec=HANDOFF_ADAPTERS[adapter];
+ validateHandoffColumns(spec,columns);
  const rec=await readRecord(recordFile,MAX_COMPUTE_RECORD);
  need(rec.bytes.byteLength===source.receipt.recordBytes&&await sha256(rec.bytes)===source.receipt.recordSha256,'原始结果记录与当前执行回执摘要不一致');
  const result=rec.value?.result;
  let input;
- if(adapter==='math-samples-describe'){
-  need(Array.isArray(columns)&&columns.length===0,'数学采样固定 x、y 两列');
-  need(rec.value?.input?.op==='sample'&&result?.kind==='polynomial-samples'&&Array.isArray(result.points)&&result.points.length>=2&&result.points.length<=65,'仅接受数学工作台的多项式采样结果');
+ if(spec.module==='math'){
+  need(rec.value?.input?.op===spec.sourceOp&&result?.kind==='polynomial-samples'&&Array.isArray(result.points)&&result.points.length>=2&&result.points.length<=65,'仅接受数学工作台的多项式采样结果');
   const csv='x,y\n'+result.points.map(row=>{need(Array.isArray(row)&&row.length===2,'采样行格式无效');return row.map(numericSample).join(',')}).join('\n');
-  input={op:'describe',columns:['x','y'],csv,delimiter:','};
+  input=adapter==='math-samples-integrate'
+   ?{op:'experimental_integral',x:'x',y:'y',csv,delimiter:','}
+   :{op:'describe',columns:['x','y'],csv,delimiter:','};
  }else{
-  need(rec.value?.schema==='rhmath-research-record/1'&&rec.value.input?.op==='data_clean'&&result?.kind==='cleaned-research-data'&&Array.isArray(result.headers)&&typeof result.csv==='string'&&result.csv.length<=1000000,'仅接受科研工作台的清洗表格结果');
-  need(Array.isArray(columns)&&columns.length>=1&&columns.length<=32&&new Set(columns).size===columns.length&&columns.every(c=>typeof c==='string'&&result.headers.includes(c)),'请选择真实存在的数值列');
-  input={op:'describe',columns:[...columns],csv:result.csv,delimiter:','};
+  need(rec.value?.schema==='rhmath-research-record/1'&&rec.value.input?.op===spec.sourceOp&&result?.kind==='cleaned-research-data'&&Array.isArray(result.headers)&&typeof result.csv==='string'&&result.csv.length<=1000000,'仅接受科研工作台的清洗表格结果');
+  need(columns.every(c=>result.headers.includes(c)),'请选择真实存在的数值列');
+  input=adapter==='research-clean-correlate'
+   ?{op:'correlation',columns:[...columns],csv:result.csv,delimiter:',',method:'pearson'}
+   :{op:'describe',columns:[...columns],csv:result.csv,delimiter:','};
  }
  // 生成独立的原始任务 JSON；原始结果正文不进入项目存储。
  const raw=JSON.stringify(input),bytes=utf8.encode(raw);need(bytes.byteLength<=1100000,'派生任务超出科研输入预算');
@@ -328,10 +340,10 @@ export async function executeProjectHandoffPipeline(project,sourceId,inputFile,c
  const source=current.tasks.find(t=>t.id===sourceId),adapter=HANDOFF_ADAPTERS[config.adapter];
  need(Object.hasOwn(HANDOFF_ADAPTERS,config.adapter)&&source&&source.module===adapter.module,'流水线适配器与上游模块不匹配');
  need(id(config.taskId)&&!current.tasks.some(t=>t.id===config.taskId)&&text(config.title,120)&&current.tasks.length<MAX_TASKS&&current.files.length<MAX_FILES,'流水线项目容量或任务标识无效');
- need(Array.isArray(config.columns)&&(source.module==='math'?config.columns.length===0:config.columns.length>=1&&config.columns.length<=32&&new Set(config.columns).size===config.columns.length&&config.columns.every(c=>typeof c==='string'&&c.length>0&&c.length<=10000)),'流水线数值列配置无效');
+ validateHandoffColumns(adapter,config.columns);
  const gate=executionReadiness(current,sourceId);need(gate.ready,gate.reason);
- const original=await readRecord(inputFile,source.module==='math'?12000:1100000);
- need(original.value?.op===(source.module==='math'?'sample':'data_clean'),'流水线仅支持多项式采样或科研数据清洗原始任务');
+ const original=await readRecord(inputFile,directInputLimit(source.module));
+ need(original.value?.op===adapter.sourceOp,'流水线仅支持多项式采样或科研数据清洗原始任务');
  if(source.module==='research')need(Array.isArray(original.value.columns)&&config.columns.every(c=>original.value.columns.includes(c)),'流水线统计列不在清洗任务选列中');
  const ref=current.files.find(f=>f.sha256===source.inputs[0]);
  need(ref&&ref.bytes===original.bytes.byteLength&&ref.sha256===await sha256(original.bytes),'原始输入与项目登记摘要不一致');

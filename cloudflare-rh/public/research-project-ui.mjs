@@ -9,6 +9,18 @@ function choices(node,items){node.replaceChildren(...items.map(([name,value])=>o
 function button(text,fn){const b=make('button',text);b.type='button';b.addEventListener('click',()=>run(fn));return b}
 function lock(value){busy=value;for(const n of document.querySelectorAll('button,input,select'))n.disabled=value||!db;for(const id of ['export','delete'])$(id).disabled=value||!db||!current;$('cancel-replay').disabled=!replayAbort}
 function selected(node){return Array.from(node.selectedOptions,o=>o.value)}
+function handoffFields(parent,module,label,columnsLabel){
+ const adapter=make('select'),columns=make('input');
+ adapter.setAttribute('aria-label',label);
+ choices(adapter,Object.entries(HANDOFF_ADAPTERS).filter(([,spec])=>spec.module===module)
+  .map(([key,spec])=>[spec.label,key]));
+ const action=make('label','下游分析');action.append(adapter);parent.append(action);
+ if(module==='research'){
+  columns.type='text';columns.maxLength=1000;columns.setAttribute('aria-label',columnsLabel);
+  const field=make('label','数值列名称（逗号分隔，须与表头一致）');field.append(columns);parent.append(field);
+ }
+ return ()=>({adapter:adapter.value,columns:columns.value.split(',').map(v=>v.trim()).filter(Boolean)});
+}
 function render(){
  choices($('projects'),rows.map(p=>[p.title+' · v'+p.revision,p.id]));
  if(current)$('projects').value=current.id;
@@ -58,13 +70,13 @@ function render(){
      }finally{replayAbort=null;lock(busy)}
     }));
     if(['math','research'].includes(t.module)){
-     const detail=make('details'),summary=make('summary','一键执行并交接科研统计');detail.append(summary,make('p','使用上方已登记执行输入；仅支持采样或数据清洗。自动生成并执行下游统计任务，失败即停。'));
-     const cols=make('input');cols.type='text';cols.maxLength=1000;cols.setAttribute('aria-label','流水线数值列');
-     if(t.module==='research'){const label=make('label','统计列（逗号分隔）');label.append(cols);detail.append(label)}
+     const detail=make('details'),summary=make('summary','一键执行并交接科研分析');detail.append(summary,make('p','使用上方已登记的采样或数据清洗输入。自动生成并执行所选分析，失败即停。'));
+     const readConfig=handoffFields(detail,t.module,'流水线下游分析','流水线数值列');
      detail.append(button('执行两段流水线并导出',async()=>{
       if(!source.files[0])throw Error('请先选择上方已登记执行输入 JSON');
-      const snapshot=current,config={adapter:t.module==='math'?'math-samples-describe':'research-clean-describe',columns:t.module==='math'?[]:cols.value.split(',').map(v=>v.trim()).filter(Boolean),taskId:uid(),title:t.title.slice(0,95)+' · 自动统计'};
-      if(!confirm('执行上游 → '+HANDOFF_ADAPTERS[config.adapter].label+'？会新增下游任务并导出实际结果；不调用模型，不上传资料。'))return;
+      const snapshot=current,fields=readConfig(),spec=HANDOFF_ADAPTERS[fields.adapter];
+      const config={...fields,taskId:uid(),title:t.title.slice(0,95)+' · '+spec.title};
+      if(!confirm('执行两段流水线？'+spec.label+'。会新增下游任务并导出实际结果。仅在本机运行。'))return;
       const controller=new AbortController();replayAbort=controller;lock(true);status('流水线原件预检…');
       try{
        const result=await executeProjectHandoffPipeline(snapshot,t.id,source.files[0],config,{signal:controller.signal,commit:(id,revision,command)=>commitProject(db,id,revision,command),onProgress:p=>status('流水线 '+p.stage+'：'+p.title)});
@@ -77,16 +89,14 @@ function render(){
    }
   }
   if(t.receipt?.kind.endsWith('-executed/1')&&['math','research'].includes(t.module)){
-   const adapter=t.module==='math'?'math-samples-describe':'research-clean-describe';
-   const details=make('details'),summary=make('summary','生成下游科研统计任务');details.append(summary,make('p',HANDOFF_ADAPTERS[adapter].label+'；须提供当前任务原始导出结果，生成独立任务 JSON。'));
+   const details=make('details'),summary=make('summary','生成下游科研任务');details.append(summary,make('p','根据当前任务的原始导出结果生成下游任务 JSON。'));
    const record=make('input');record.type='file';record.accept='.json,application/json';record.setAttribute('aria-label','交接源结果 JSON');const label=make('label','选择当前任务的原始结果记录');label.append(record);details.append(label);
-   const columns=make('input');columns.type='text';columns.maxLength=1000;columns.setAttribute('aria-label','交接数值列');
-   if(t.module==='research'){const l=make('label','数值列名称（逗号分隔，须与表头一致）');l.append(columns);details.append(l)}
+   const readConfig=handoffFields(details,t.module,'交接下游分析','交接数值列');
    details.append(button('生成交接任务并导出输入',async()=>{
     if(!record.files[0])throw Error('请选择上游原始结果记录');
-    const snapshot=current,cols=t.module==='math'?[]:columns.value.split(',').map(v=>v.trim()).filter(Boolean);
-    if(!confirm('生成下游科研任务？'+HANDOFF_ADAPTERS[adapter].label+'；仅在本机生成输入，不立即运行。'))return;
-    const {command,raw}=await prepareProjectHandoff(snapshot,t.id,record.files[0],{adapter,columns:cols,taskId:uid(),title:(t.title.slice(0,95)+' · 描述统计')});
+    const snapshot=current,fields=readConfig(),spec=HANDOFF_ADAPTERS[fields.adapter];
+    if(!confirm('生成下游科研任务？'+spec.label+'。生成的输入文件需另行选择执行。'))return;
+    const {command,raw}=await prepareProjectHandoff(snapshot,t.id,record.files[0],{...fields,taskId:uid(),title:t.title.slice(0,95)+' · '+spec.title});
     const next=await commitProject(db,snapshot.id,snapshot.revision,command);await refresh(next.id);
     const url=URL.createObjectURL(new Blob([raw],{type:'application/json'})),a=make('a');a.href=url;a.download=command.file.name;a.click();setTimeout(()=>URL.revokeObjectURL(url),3000);
     status('已原子登记下游任务及派生输入摘要，并请求导出输入 JSON；请保存后执行。');
