@@ -20,6 +20,10 @@ on:
       - "cloudflare-rh/latex-workbench/nginx.conf"
       - "cloudflare-rh/latex-workbench/quick/**"
       - "cloudflare-rh/latex-workbench/test-browser.py"
+      - "scripts/test-rh-latex-browser.py"
+      - "scripts/build-rh-latex.mjs"
+      - "cloudflare-rh/src/latex-*.js"
+      - "cloudflare-rh/public/latex.html"
       - "cloudflare-rh/latex-workbench/test_texlive_server.py"
       - "cloudflare-rh/latex-workbench/stage-texlive-resource.sh"
       - "cloudflare-rh/latex-workbench/stage-elegant-browser.mjs"
@@ -36,6 +40,10 @@ on:
       - "cloudflare-rh/latex-workbench/nginx.conf"
       - "cloudflare-rh/latex-workbench/quick/**"
       - "cloudflare-rh/latex-workbench/test-browser.py"
+      - "scripts/test-rh-latex-browser.py"
+      - "scripts/build-rh-latex.mjs"
+      - "cloudflare-rh/src/latex-*.js"
+      - "cloudflare-rh/public/latex.html"
       - "cloudflare-rh/latex-workbench/test_texlive_server.py"
       - "cloudflare-rh/latex-workbench/stage-texlive-resource.sh"
       - "cloudflare-rh/latex-workbench/stage-elegant-browser.mjs"
@@ -96,6 +104,26 @@ jobs:
           "$RUNNER_TEMP/rhmath-latex-venv/bin/python" -m playwright install --with-deps chromium
           sudo apt-get update
           sudo apt-get install -y poppler-utils
+      - uses: actions/setup-node@v4
+        if: ${{ env.MODE == 'remote-book' }}
+        with:
+          node-version: '22'
+      - uses: pnpm/action-setup@v4
+        if: ${{ env.MODE == 'remote-book' }}
+        with:
+          version: 10
+      - name: Export real main-site publication ZIPs for independent compilation
+        id: handoff_source
+        if: ${{ env.MODE == 'remote-book' }}
+        working-directory: ${{ github.workspace }}
+        env:
+          RHMATH_LATEX_DIST: ${{ runner.temp }}/rhmath-handoff-main-dist
+          RHMATH_LATEX_ASSET_CACHE: ${{ runner.temp }}/rhmath-latex-assets
+        run: |
+          pnpm install --frozen-lockfile
+          node scripts/build-rh-latex.mjs "$RHMATH_LATEX_DIST"
+          "$RUNNER_TEMP/rhmath-latex-venv/bin/python" -u scripts/test-rh-latex-browser.py --handoff-only --handoff-output "$RUNNER_TEMP/rhmath-handoff-zips"
+          sha256sum "$RUNNER_TEMP/rhmath-handoff-zips/xelatex.zip" "$RUNNER_TEMP/rhmath-handoff-zips/lualatex.zip"
       - name: Run editor UI acceptance alongside the default smoke stage
         if: ${{ env.MODE == 'smoke' }}
         run: |
@@ -107,7 +135,7 @@ jobs:
           docker system df
       - name: Prepare isolated real TeX Live 2026 resource tree
         id: remote_resources
-        if: ${{ env.MODE == 'remote-book' || env.MODE == 'remote-elegant' }}
+        if: ${{ !cancelled() && (env.MODE == 'remote-book' || env.MODE == 'remote-elegant') }}
         run: |
           "$RUNNER_TEMP/rhmath-latex-venv/bin/pip" install fonttools==4.59.2
           RHMATH_RESOURCE_PYTHON="$RUNNER_TEMP/rhmath-latex-venv/bin/python" bash stage-texlive-resource.sh "$RUNNER_TEMP/rhmath-texlive-resource"
@@ -120,7 +148,11 @@ jobs:
       - name: Run requested acceptance stage
         if: ${{ env.MODE != 'assets' && env.MODE != 'remote-elegant' }}
         run: |
-          "$RUNNER_TEMP/rhmath-latex-venv/bin/python" -u test-browser.py --mode "$MODE"
+          if [ "$MODE" = remote-book ]; then
+            "$RUNNER_TEMP/rhmath-latex-venv/bin/python" -u test-browser.py --mode "$MODE" --handoff-input "$RUNNER_TEMP/rhmath-handoff-zips"
+          else
+            "$RUNNER_TEMP/rhmath-latex-venv/bin/python" -u test-browser.py --mode "$MODE"
+          fi
       - name: Verify original Elegant publication fixtures in browser
         if: ${{ !cancelled() && steps.remote_resources.outcome == 'success' }}
         run: |
