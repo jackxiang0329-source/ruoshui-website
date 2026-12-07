@@ -3,7 +3,8 @@ import {compileSnapshot,scanProjectProfile,validate,pdfOK} from './policy.mjs';
 import {boundedLog,resultQualityWarnings,failureSummary,passReport,compileOptions} from './busytex-contract.mjs';
 import {decodeSync} from './synctex.mjs';
 export const UNIFIED_PROTOCOL='rhmath-busytex-session-v1';
-export const UNIFIED_RUNTIME='texlyre-busytex-assets-v1.4.1-rhmath-zh-v1';
+export {RELEASE as UNIFIED_RUNTIME} from './unified-runtime-pins.mjs';
+import {RELEASE as UNIFIED_RUNTIME} from './unified-runtime-pins.mjs';
 export const UNIFIED_BRIDGE='/texlyre/rhmath-bridge/bridge.html';
 export function unifiedSnapshot(payload){
  if(!payload||typeof payload.source!=='string'||!['pdflatex','xelatex','lualatex'].includes(payload.engine)||typeof payload.mainFile!=='string'||typeof payload.arphic!=='boolean'||!payload.additionalFiles||typeof payload.additionalFiles!=='object'||Array.isArray(payload.additionalFiles))throw Error('统一引擎请求无效');

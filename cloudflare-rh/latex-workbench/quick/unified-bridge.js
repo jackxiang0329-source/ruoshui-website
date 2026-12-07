@@ -1,5 +1,6 @@
 import {BusyTexRunner,XeLatex,PdfLatex,LuaLatex} from 'texlyre-busytex';
 import {runnerOptions} from './busytex-contract.mjs';
+import {ASSETS} from './unified-runtime-pins.mjs';
 import {UNIFIED_PROTOCOL,UNIFIED_RUNTIME,unifiedSnapshot,unifiedOptions,unifiedResult} from './unified-compile.mjs';
 const origin=location.origin;
 const send=(type,data={},transfer=[])=>parent.postMessage({protocol:UNIFIED_PROTOCOL,type,...data},origin,transfer);
@@ -33,8 +34,7 @@ async function ready(){
  const bytes=new Uint8Array(total);let offset=0;for(const part of chunks){bytes.set(part,offset);offset+=part.byteLength}
  const report=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));
  if(report.kind!=='rhmath-chinese-overlay'||report.resourceRoot!=='/texmf/texmf-dist/'||
- report.assets?.['texlive-rhmath-zh.js']?.sha256!=='8996e6cb64fa432c3a74b8a4ca3aee276ed464d2e6fb664585618d611b6fce8a'||
- report.assets?.['texlive-rhmath-zh.data']?.sha256!=='9b8ef339713b5843b79db36012d809241859b61f2467477e220dc90d32517995')throw Error('统一中文补充包版本不匹配');
+ ['texlive-rhmath-zh.js','texlive-rhmath-zh.data'].some(name=>report.assets?.[name]?.sha256!==ASSETS[name].sha256||report.assets?.[name]?.bytes!==ASSETS[name].bytes))throw Error('统一中文补充包版本不匹配');
  window.addEventListener('message',run);send('ready',{runtime:UNIFIED_RUNTIME});
 }
 ready().catch(error=>send('error',{message:String(error?.message||error).slice(0,2000)}));

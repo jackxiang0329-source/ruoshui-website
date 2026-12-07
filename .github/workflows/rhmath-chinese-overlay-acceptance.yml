@@ -65,7 +65,7 @@ jobs:
             ${{ runner.temp }}/overlay-output/texlive-rhmath-zh.js
             ${{ runner.temp }}/overlay-output/texlive-rhmath-zh.data
             ${{ runner.temp }}/overlay-output/rhmath-chinese-overlay.json
-          key: rhmath-zh-v2-${{ runner.os }}-${{ hashFiles('cloudflare-rh/latex-workbench/build_chinese_overlay.py', 'cloudflare-rh/latex-workbench/stage_chinese_overlay.py', 'cloudflare-rh/latex-workbench/overlay-loader-paths.mjs', 'cloudflare-rh/latex-workbench/package-inventory.mjs', 'cloudflare-rh/latex-workbench/versions.json', '.github/workflows/rhmath-chinese-overlay-acceptance.yml') }}
+          key: rhmath-zh-v3-${{ runner.os }}-${{ hashFiles('cloudflare-rh/latex-workbench/build_chinese_overlay.py', 'cloudflare-rh/latex-workbench/stage_chinese_overlay.py', 'cloudflare-rh/latex-workbench/overlay-loader-paths.mjs', 'cloudflare-rh/latex-workbench/package-inventory.mjs', 'cloudflare-rh/latex-workbench/versions.json', 'cloudflare-rh/latex-workbench/quick/unified-runtime-pins.mjs') }}
       - name: Extract targeted pinned Chinese dependencies and font index
         if: steps.overlay_cache.outputs.cache-hit != 'true'
         run: |
@@ -128,6 +128,22 @@ jobs:
           docker cp ../../dist-rh-latex/. "$cid:/usr/share/nginx/html/"
           test -z "$(docker compose ps -q texlive)"
           "$RUNNER_TEMP/overlay-venv/bin/python" -u ../../scripts/test-rh-unified-busytex-browser.py
+      - name: Verify fixed object-storage route and actual local asset bytes
+        run: |
+          node ../../scripts/test-rh-unified-asset-route.mjs
+          cid="$(docker compose ps -q latex)"
+          mkdir "$RUNNER_TEMP/unified-runtime"
+          for name in busytex_worker.js busytex_pipeline.js busytex.js busytex.wasm texlive-basic.js texlive-basic.data texlive-recommended.js texlive-recommended.data texlive-extra.js texlive-extra.data biber.js biber.wasm biber.data texlive-rhmath-zh.js texlive-rhmath-zh.data; do
+            docker cp "$cid:/usr/share/nginx/html/texlyre/core/busytex/$name" "$RUNNER_TEMP/unified-runtime/$name"
+          done
+          node ../../scripts/stage-rh-unified-assets.mjs "$RUNNER_TEMP/unified-runtime" "$RUNNER_TEMP/unified-upload-plan.json"
+          rm -rf "$RUNNER_TEMP/unified-runtime"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: unified-runtime-verified-local-upload-plan
+          path: ${{ runner.temp }}/unified-upload-plan.json
+          if-no-files-found: error
+          retention-days: 14
       - name: Stop isolated candidate
         if: always()
         run: |
