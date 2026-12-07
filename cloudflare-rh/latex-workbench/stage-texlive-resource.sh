@@ -44,12 +44,16 @@ python_bin="${RHMATH_RESOURCE_PYTHON:-python3}"
 "$python_bin" -B - "$out" <<'PY'
 import json, sys
 from pathlib import Path
-from texlive_server import build_index, engine_index, readiness
+from texlive_server import build_index, engine_index, readiness, ENGINE_TEX_ORDER
 root = Path(sys.argv[1])
 tree = root / 'texmf-dist'
 collisions = {}
 index = build_index(tree, collisions)
-print(json.dumps(readiness(index, root / 'release-texlive.txt', engine_index(index, collisions, tree, 'xe')), ensure_ascii=False))
+indexes = {engine: engine_index(index, collisions, tree, engine) for engine in ENGINE_TEX_ORDER}
+# Preflight uses all real engine routes, while the public health schema remains unchanged.
+for engine, routed in indexes.items():
+    report = readiness(routed, root / 'release-texlive.txt', indexes['xe'])
+    print(json.dumps({'engine': engine, 'health': report}, ensure_ascii=False))
 PY
 chmod -R a+rX "$out/texmf-dist"
 chmod a+r "$out/release-texlive.txt"

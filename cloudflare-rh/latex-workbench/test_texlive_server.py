@@ -2,13 +2,14 @@
 import tempfile
 import json
 import hashlib
+import io
 from unittest.mock import patch
 import threading
 from urllib.request import urlopen, Request
 from urllib.error import HTTPError
 import unittest
 from pathlib import Path
-from texlive_server import FONT_GROUPS, FANDOL, REQUIRED, ELEGANT_CLASSES, git_blob_id, elegant_audit, elegant_status_header, build_index, font_audit, font_catalog, readiness, engine_index, ResourceServer
+from texlive_server import FONT_GROUPS, FANDOL, REQUIRED, ELEGANT_CLASSES, git_blob_id, elegant_audit, elegant_status_header, build_index, font_audit, font_catalog, readiness, engine_index, ResourceServer, stream_resource, FONT_INDEX_LINE_LIMIT, DIGEST_FILE_LIMIT
 
 
 def record(name, face=0):
@@ -115,6 +116,63 @@ class FontAuditTests(unittest.TestCase):
                 self.catalog.write_text(body, encoding="utf-8")
                 with self.assertRaises(ValueError):
                     font_catalog(self.catalog)
+
+    def test_catalog_bounded_bytes_and_regular_file(self):
+        self.catalog.write_bytes(b"busytex-fontindex 1\n" + b"x" * (FONT_INDEX_LINE_LIMIT + 1))
+        with self.assertRaisesRegex(ValueError, "Oversized"):
+            font_catalog(self.catalog)
+        self.catalog.write_bytes(b"busytex-fontindex 1\n\xff\n")
+        with self.assertRaises(UnicodeDecodeError):
+            font_catalog(self.catalog)
+        self.catalog.unlink()
+        self.catalog.symlink_to(self.release)
+        with self.assertRaises(OSError):
+            font_catalog(self.catalog)
+        self.catalog.unlink()
+        self.catalog.mkdir()
+        with self.assertRaises(ValueError):
+            font_catalog(self.catalog)
+
+    def test_stream_respects_declared_length(self):
+        output = io.BytesIO()
+        stream_resource(io.BytesIO(b"abcdef"), output, 3)
+        self.assertEqual(output.getvalue(), b"abc")
+        with self.assertRaisesRegex(OSError, "truncated"):
+            stream_resource(io.BytesIO(b"x"), io.BytesIO(), 2)
+
+    def test_resource_file_http_bounds(self):
+        payload = b"a" * (DIGEST_FILE_LIMIT + 1)
+        path = self.root / "fonts" / "large.otf"
+        path.write_bytes(payload)
+        index = build_index(self.root)
+        with ResourceServer(("127.0.0.1", 0), index) as server:
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            try:
+                url = f"http://127.0.0.1:{server.server_port}/47/large.otf"
+                with urlopen(Request(url, method="HEAD"), timeout=5) as response:
+                    self.assertEqual(int(response.headers["Content-Length"]), len(payload))
+                    self.assertIsNone(response.headers.get("X-RHMath-Resource-SHA256"))
+                    self.assertEqual(response.read(), b"")
+                with urlopen(url, timeout=5) as response:
+                    self.assertEqual(response.read(), payload)
+                path.unlink()
+                path.symlink_to(self.release)
+                with self.assertRaises(HTTPError) as cm:
+                    urlopen(url, timeout=5)
+                self.assertEqual(cm.exception.code, 404)
+            finally:
+                server.shutdown()
+                thread.join(timeout=5)
+
+    def test_socket_setup_failure_releases_slot(self):
+        with ResourceServer(("127.0.0.1", 0), {}) as server:
+            class FailedSocket:
+                def settimeout(self, value):
+                    raise OSError("socket setup failed")
+            for _ in range(20):
+                with self.assertRaisesRegex(OSError, "socket setup failed"):
+                    server.process_request(FailedSocket(), ("127.0.0.1", 1))
 
     def test_optional_present_but_unlisted(self):
         name = FONT_GROUPS["ElegantBook"][0]
