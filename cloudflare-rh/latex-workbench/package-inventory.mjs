@@ -1,11 +1,6 @@
 // Static Emscripten loader metadata audit. Never evaluate loader JavaScript.
-export const requiredPublicationFiles=Object.freeze([
- 'article.cls','ctexbook.cls','ctexart.cls','fontspec.sty','xeCJK.sty','luatexja.sty',
- 'biblatex.sty','makeidx.sty','busytex-fontindex.txt',
- 'FandolSong-Regular.otf','FandolSong-Bold.otf','FandolHei-Regular.otf',
- 'FandolHei-Bold.otf','FandolKai-Regular.otf','FandolFang-Regular.otf',
- 'elegantbook.cls','elegantnote.cls','elegantpaper.cls'
-]);
+import {requiredPublicationFiles} from './quick/publication-coverage.mjs';
+export {requiredPublicationFiles};
 export const MAX_LOADER_BYTES=32*1024*1024;
 const unknown=reason=>({status:'unavailable',reason});
 function jsonObject(source,start){

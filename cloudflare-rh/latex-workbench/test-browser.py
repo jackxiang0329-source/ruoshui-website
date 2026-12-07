@@ -322,6 +322,17 @@ with sync_playwright() as p:
     expect(page.locator("#status")).to_have_text("样例就绪",timeout=10000)
     verify_network()
     if args.mode=="smoke":
+        initial_collection=page.locator("#collection").input_value()
+        page.select_option("#collection","extra")
+        page.click("#coverageCheck")
+        expect(page.locator("#coverageInfo")).to_contain_text("7/18",timeout=15000)
+        expect(page.locator("#coverageInfo")).to_contain_text("ctexbook.cls")
+        expect(page.locator("#coverageInfo")).to_contain_text("不代表实际可编译")
+        page.select_option("#collection","basic")
+        expect(page.locator("#coverageInfo")).to_contain_text("2/18")
+        page.select_option("#collection",initial_collection)
+        expect(page.locator("#remotePackages")).not_to_be_checked()
+        print("PASS: actual fixed publication coverage UI; no automatic resource or engine switching",flush=True)
         engines=(args.engine,) if args.engine else ("pdf","xe","lua")
         for engine in engines:
             marker="RHMathSmoke"+engine.upper()
