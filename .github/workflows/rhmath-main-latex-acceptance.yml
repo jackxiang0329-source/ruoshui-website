@@ -1,5 +1,6 @@
 name: RHMath main-site LaTeX browser acceptance
 on:
+  workflow_call:
   workflow_dispatch:
   push:
     branches: [main]
@@ -266,8 +267,7 @@ jobs:
         if: ${{ !cancelled() && steps.install_browser.outcome == 'success' }}
         run: /tmp/rhmath-latex-e2e/bin/python -u scripts/test-rh-latex-browser.py
   full-site:
-    # PR 只构建及核验，不执行生产认证、数据库迁移或发布。
-    if: ${{ github.event_name == 'pull_request' }}
+    # PR 与生产前置复用均完成全站构建，不执行生产认证、迁移或发布。
     needs: preflight
     runs-on: ubuntu-24.04
     timeout-minutes: 60

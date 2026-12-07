@@ -19,8 +19,9 @@ export function verifyDeploymentWorkflow(source) {
     '部署安全测试、生产项目授权、数据库核验、部署必须按顺序执行');
   assert.match(source.slice(testStep, authStart), /run: node scripts\/test-rh-deploy-workflow\.mjs/,
     '部署前必须执行生产部署安全契约测试');
-  assert.match(source, /deploy:\s*\n\s+if: \$\{\{ github\.ref == 'refs\/heads\/main' \}\}/,
-    '生产任务仅允许 main 分支');
+  const gateContract = "  acceptance:\n    if: ${{ github.ref == 'refs/heads/main' }}\n    uses: ./.github/workflows/rhmath-main-latex-acceptance.yml\n  deploy:\n    if: ${{ github.ref == 'refs/heads/main' && needs.acceptance.result == 'success' }}\n    needs: acceptance";
+  assert.ok(source.includes(gateContract+'\n'), '必须在同提交完整验收成功后才允许 main 部署，禁止继承生产密钥');
+  assert.doesNotMatch(source.slice(source.indexOf('jobs:'),testStep), /continue-on-error:\s*true|secrets:\s*inherit/);
   assert.match(source.slice(0,testStep), /node scripts\/rh-deploy-identity\.mjs --checkout/,
     '生产任务必须验证实际检出提交');
   assert.match(source.slice(testStep,authStart), /node scripts\/rh-deploy-identity\.mjs --fresh-release/,
@@ -79,6 +80,10 @@ function deploymentMutations(source){
  };
  return [
   change('非 main 部署',"github.ref == 'refs/heads/main'","github.ref == 'refs/heads/preview'"),
+  change('省略完整验收依赖','needs: acceptance','needs: []'),
+  change('错误验收状态',"needs.acceptance.result == 'success'","needs.acceptance.result != 'success'"),
+  change('替换验收工作流','uses: ./.github/workflows/rhmath-main-latex-acceptance.yml','uses: ./.github/workflows/untrusted.yml'),
+  change('继承生产密钥','uses: ./.github/workflows/rhmath-main-latex-acceptance.yml','uses: ./.github/workflows/rhmath-main-latex-acceptance.yml\n    secrets: inherit'),
   change('缺少检出检查','node scripts/rh-deploy-identity.mjs --checkout','echo checkout'),
   change('授权前无版本核验','run: node scripts/rh-deploy-identity.mjs --fresh-release','run: echo stale'),
   change('单次迁移前无版本核验','node scripts/rh-deploy-identity.mjs --fresh-release\n            npx --yes wrangler@4 d1 execute','echo stale\n            npx --yes wrangler@4 d1 execute'),
@@ -98,8 +103,12 @@ concurrency:
   group: rhmath-pages-production
   cancel-in-progress: false
 jobs:
-  deploy:
+  acceptance:
     if: \${{ github.ref == 'refs/heads/main' }}
+    uses: ./.github/workflows/rhmath-main-latex-acceptance.yml
+  deploy:
+    if: \${{ github.ref == 'refs/heads/main' && needs.acceptance.result == 'success' }}
+    needs: acceptance
     steps:
       - name: Verify production checkout identity
         run: node scripts/rh-deploy-identity.mjs --checkout
@@ -146,11 +155,17 @@ jobs:
   assert.throws(() => verifyDeploymentWorkflow(fixture.replace('test -n "$CLOUDFLARE_API_TOKEN" || exit 1', 'echo token-check-removed')));
   assert.throws(() => verifyDeploymentWorkflow(fixture.replace('404) echo "::error::Existing rhmath Pages project not found; refusing to create or replace it"; exit 1 ;;', '404) echo "::error::Missing project" ;;')));
   for(const [name,changed] of deploymentMutations(fixture))assert.throws(()=>verifyDeploymentWorkflow(changed),name);
-  console.log('RHMath deployment workflow contract self-test passed: 9 existing + 6 identity/order negative cases');
+  console.log('RHMath deployment workflow contract self-test passed: 9 existing + 10 identity/order/gate negative cases');
 } else {
   const path = resolve(process.argv[2] || '.github/workflows/deploy-rh-observatory.yml');
   const source = await readFile(path, 'utf8');
   const result = verifyDeploymentWorkflow(source);
   for(const [name,changed] of deploymentMutations(source))assert.throws(()=>verifyDeploymentWorkflow(changed),name);
-  console.log('RHMath deployment workflow contract passed on actual file; 6 identity/order mutations rejected.');
+  const acceptance=await readFile(resolve('.github/workflows/rhmath-main-latex-acceptance.yml'),'utf8');
+  assert.match(acceptance,/^on:\s*\n\s+workflow_call:\s*\n\s+workflow_dispatch:/m);
+  assert.match(acceptance,/^  browser:\s*\n\s+needs: preflight/m);
+  assert.match(acceptance,/^  full-site:\s*\n(?:\s*#[^\n]*\n)*\s+needs: preflight/m);
+  for(const name of ['Independent engine and lifecycle probes','Independent direct SDK font and engine differential','Real browser PDF and project acceptance','Build and validate website'])assert.ok(acceptance.includes('- name: '+name),name);
+  assert.doesNotMatch(acceptance,/continue-on-error:\s*true|secrets\s*:\s*inherit|CLOUDFLARE_API_TOKEN/);
+  console.log('RHMath deployment workflow contract passed on actual file; 10 identity/order/gate mutations rejected.');
 }
