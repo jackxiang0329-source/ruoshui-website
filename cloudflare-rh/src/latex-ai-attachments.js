@@ -16,7 +16,7 @@ export function aiAttachmentKind(name){
  throw Error('不支持的附件格式：'+name);
 }
 // Shared routing for mobile uploads without a conventional filename. No network,
-// MIME-only guesses, Office archive guessing, or acceptance of renamed executables.
+// MIME-only guesses, arbitrary ZIP guessing, or acceptance of renamed executables.
 function imageMime(bytes){
  if(bytes.length>=8&&[137,80,78,71,13,10,26,10].every((v,i)=>bytes[i]===v))return 'image/png';
  if(bytes.length>=3&&bytes[0]===255&&bytes[1]===216&&bytes[2]===255)return 'image/jpeg';
@@ -29,6 +29,60 @@ async function attachmentHeader(file,signal){
  const bytes=new Uint8Array(await file.slice(0,12).arrayBuffer());signal.throwIfAborted();
  return bytes;
 }
+// Only ordinary transitional OOXML main documents are inferred from an unnamed ZIP.
+// Validate bounded central directory, CRC-protected package metadata and the single root
+// officeDocument relationship; never resolve an external target or execute document content.
+const CT='http://schemas.openxmlformats.org/package/2006/content-types';
+const PR='http://schemas.openxmlformats.org/package/2006/relationships';
+const OFFICE_REL='http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument';
+const OFFICE_SIGNATURES=Object.freeze([
+ {kind:'docx',part:'word/document.xml',content:'application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml',mime:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'},
+ {kind:'xlsx',part:'xl/workbook.xml',content:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml',mime:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'},
+ {kind:'pptx',part:'ppt/presentation.xml',content:'application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml',mime:'application/vnd.openxmlformats-officedocument.presentationml.presentation'}
+].map(Object.freeze));
+async function inferOfficePackage(file,signal){
+ const bytes=new Uint8Array(await file.arrayBuffer());signal.throwIfAborted();
+ const entries=inspectArchive(bytes,{maxArchive:LIMIT,maxBytes:32*1024*1024,maxFiles:512,pathOf:portableProjectPath});
+ const names=new Set(entries.map(e=>e.name));
+ const invalid=()=>{throw Error('无法确认普通 Office 文档类型：'+file.name)};
+ const matches=OFFICE_SIGNATURES.filter(spec=>names.has(spec.part));
+ if(matches.length!==1)invalid();
+ const spec=matches[0];
+ if(entries.some(e=>/(?:^|\/)(?:vba[^/]*|activeX|macroSheets)(?:\/|$)/i.test(e.name)))invalid();
+ const metadata=['[Content_Types].xml','_rels/.rels'].map(name=>entries.find(e=>e.name===name));
+ if(metadata.some(e=>!e||!e.size||e.size>256*1024))invalid();
+ const parts=new Map(await extractArchive(metadata));signal.throwIfAborted();
+ const xml=(name,ns,root)=>{
+  const raw=decoder.decode(parts.get(name));
+  if(/<!DOCTYPE|<!ENTITY/i.test(raw))invalid();
+  const doc=new DOMParser().parseFromString(raw,'application/xml');
+  if(doc.getElementsByTagName('parsererror').length||doc.documentElement.namespaceURI!==ns||doc.documentElement.localName!==root)invalid();
+  return Array.from(doc.documentElement.children);
+ };
+ const declarations=xml('[Content_Types].xml',CT,'Types');
+ const seen=new Set();
+ let main=null;
+ for(const el of declarations){
+  if(el.namespaceURI!==CT||!['Default','Override'].includes(el.localName))invalid();
+  const content=el.getAttribute('ContentType')||'';
+  if(!content||/macroenabled|vbaproject|activex|macrosheet/i.test(content))invalid();
+  if(el.localName==='Override'){
+   const part=el.getAttribute('PartName');
+   if(!part?.startsWith('/')||seen.has(part.toLowerCase()))invalid();
+   seen.add(part.toLowerCase());
+   if(part==='/'+spec.part)main=content;
+   if(OFFICE_SIGNATURES.some(other=>other.kind!==spec.kind&&part==='/'+other.part))invalid();
+  }
+ }
+ if(main!==spec.content)invalid();
+ const relationships=xml('_rels/.rels',PR,'Relationships');
+ if(relationships.some(el=>el.namespaceURI!==PR||el.localName!=='Relationship'))invalid();
+ const links=relationships.filter(el=>el.getAttribute('Type')===OFFICE_REL);
+ if(links.length!==1)invalid();
+ const link=links[0],mode=link.getAttribute('TargetMode'),target=link.getAttribute('Target');
+ if((mode!==null&&mode!=='Internal')||![spec.part,'/'+spec.part].includes(target))invalid();
+ return {kind:spec.kind,mime:spec.mime,inferred:true};
+}
 export async function resolveAiAttachment(file,signal){
  signal.throwIfAborted();
  if(!file?.size||file.size>LIMIT||typeof file.name!=='string')throw Error('附件为空或超过 20 MiB');
@@ -39,6 +93,7 @@ export async function resolveAiAttachment(file,signal){
   const header=await attachmentHeader(file,signal),mime=imageMime(header);
   if(mime)return {kind:'image',mime,inferred:true};
   if(pdfHeader(header))return {kind:'pdf',mime:'application/pdf',inferred:true};
+  if(header.length>=4&&header[0]===80&&header[1]===75&&header[2]===3&&header[3]===4)return inferOfficePackage(file,signal);
   throw Error('无法从文件签名识别附件：'+file.name+'；请使用支持的原始文件格式');
  }
  const mime=kind==='image'?(/\.png$/i.test(file.name)?'image/png':/\.webp$/i.test(file.name)?'image/webp':'image/jpeg'):kind==='pdf'?'application/pdf':null;
