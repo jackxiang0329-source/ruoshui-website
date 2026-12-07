@@ -11,7 +11,7 @@ on:
         options: [assets, editor, smoke, book, remote-book, full]
         default: smoke
   push:
-    branches: [main]
+    branches: [main, rhmath/full-platform-integration-20261207]
     paths:
       - ".github/workflows/rhmath-latex-staged-acceptance.yml"
       - "cloudflare-rh/latex-workbench/Dockerfile"
@@ -20,6 +20,7 @@ on:
       - "cloudflare-rh/latex-workbench/quick/**"
       - "cloudflare-rh/latex-workbench/test-browser.py"
       - "cloudflare-rh/latex-workbench/test_texlive_server.py"
+      - "cloudflare-rh/latex-workbench/stage-texlive-resource.sh"
       - "cloudflare-rh/latex-workbench/texlive_server.py"
       - "cloudflare-rh/public/latex/examples/**"
   pull_request:
@@ -32,13 +33,14 @@ on:
       - "cloudflare-rh/latex-workbench/quick/**"
       - "cloudflare-rh/latex-workbench/test-browser.py"
       - "cloudflare-rh/latex-workbench/test_texlive_server.py"
+      - "cloudflare-rh/latex-workbench/stage-texlive-resource.sh"
       - "cloudflare-rh/latex-workbench/texlive_server.py"
 
 permissions:
   contents: read
 
 concurrency:
-  group: rhmath-latex-staged-${{ github.ref }}-${{ github.event.inputs.mode || 'smoke' }}
+  group: rhmath-latex-staged-${{ github.ref }}-${{ github.event.inputs.mode || (github.event_name == 'push' && github.ref == 'refs/heads/rhmath/full-platform-integration-20261207' && 'remote-book') || 'smoke' }}
   cancel-in-progress: true
 
 jobs:
@@ -50,7 +52,7 @@ jobs:
       run:
         working-directory: cloudflare-rh/latex-workbench
     env:
-      MODE: ${{ github.event.inputs.mode || 'smoke' }}
+      MODE: ${{ github.event.inputs.mode || (github.event_name == 'push' && github.ref == 'refs/heads/rhmath/full-platform-integration-20261207' && 'remote-book') || 'smoke' }}
       RHMATH_LONG_COMPILE: "0"
       LATEX_TEST_ORIGIN: http://127.0.0.1:4173
     steps:
@@ -65,6 +67,7 @@ jobs:
         run: |
           python3 -m unittest -v test_texlive_server
           python3 -m py_compile test-browser.py
+          bash -n stage-texlive-resource.sh
       - name: Build pinned BusyTeX and editor
         run: docker compose build latex
       - name: Start isolated loopback service
@@ -104,4 +107,5 @@ jobs:
         run: |
           docker compose ps -a || true
           docker compose logs --no-color --tail 150 latex || true
+          if [ "$MODE" = remote-book ]; then docker compose --profile texlive logs --no-color --tail 100 texlive || true; fi
           docker compose --profile texlive down --remove-orphans || true
