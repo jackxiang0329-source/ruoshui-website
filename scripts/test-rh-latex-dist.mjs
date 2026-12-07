@@ -5,7 +5,7 @@ import {tmpdir} from 'node:os';
 import {join,dirname} from 'node:path';
 import {verifyLatexDist,MAX_ASSET,RHMATH_BROWSER_MODULES,RHMATH_VENDOR_ASSETS,browserBuildOptions,OCR_ASSETS} from './verify-rh-latex-dist.mjs';
 // 兼容性契约：固定旧入口，不根据生成结果放宽期望。
-const expectedModules=['workbench','math-console','math-worker','research-console','research-worker','session','ai-exam'];
+const expectedModules=['workbench','math-console','math-worker','research-console','research-worker','session','ai-exam','project-office'];
 assert.deepEqual(RHMATH_BROWSER_MODULES.map(m=>m.id),expectedModules);
 for(const m of RHMATH_BROWSER_MODULES){
  const options=browserBuildOptions(m,'dist-test');
@@ -15,7 +15,7 @@ for(const m of RHMATH_BROWSER_MODULES){
   ...(['workbench','ai-exam'].includes(m.id)?{external:['/static/pdf/pdf.mjs']}:{})
  });
 }
-console.log('7 browser module entry/output and isolation contracts verified.');
+console.log('8 browser module entry/output and isolation contracts verified.');
 const root=await mkdtemp(join(tmpdir(),'rh-latex-dist-'));
 try{
  const put=async(p,body)=>{await mkdir(dirname(join(root,p)),{recursive:true});await writeFile(join(root,p),body)};
@@ -25,7 +25,7 @@ try{
  const reviewPage='<script src="/research-review-core.js"></script><script src="/research-review.js"></script><script src="/research-review-bibliography.js"></script>';
  const fullPage=page+'<a href="/research-hub.html">科研中心</a>'+'<a href="/research-review.html">综述</a><a href="/research-measurement.html">测量</a>'+'<a href="#rhEvidence">文献</a><a href="#rhMeasurement">测量</a><section id="rhEvidence"></section><section id="rhMeasurement"></section>'+reviewPage+'<script src="/research-measurement-core.js"></script><script src="/research-measurement.js"></script>';
  const aiPage='<link rel="stylesheet" href="./style.css"><a href="/research-hub.html">返回平台</a><script type="module" src="/static/latex/ai-exam.js"></script>';
- await put('exam-ai/index.html',aiPage);await put('exam-ai/style.css',data);await put('static/latex/ai-exam.js',data);await put('research-compute.html','<section id="rhResearchConsole"></section><a href="/research-review.html">综述</a><a href="/research-measurement.html">测量</a><script type="module" src="/static/latex/research-console.js"></script>');await put('rh-unified-search.js',data);const projectPage='<a href="/research-hub.html">平台</a><script type="module" src="/research-project-ui.mjs"></script>';await put('research-projects.html',projectPage);for(const file of ['research-project-core.mjs','research-project-store.mjs','research-project-ui.mjs'])await put(file,data);await put('research-hub.html','<a href="/exam/">体验</a><a href="/exam-live/">正式</a><a href="/exam-ai/">AI</a><a href="/toolbox/">工具箱</a><a href="/research-projects.html">项目中心</a><a href="/research-compute.html#rhResearchConsole">计算</a><a href="/research-review.html">综述</a><a href="/research-measurement.html">测量</a><a href="/latex.html#rhEvidence">文献</a><a href="/latex.html#rhMeasurement">测量</a>');await put('latex.html',fullPage);await put('research-review.html',reviewPage);await put('research-measurement.html','<script src="/research-measurement-core.js"></script><script src="/research-measurement.js"></script>');await put('research-measurement-core.js',data);await put('research-measurement.js',data);
+ await put('exam-ai/index.html',aiPage);await put('exam-ai/style.css',data);await put('static/latex/ai-exam.js',data);await put('static/latex/project-office.js',data);await put('research-compute.html','<section id="rhResearchConsole"></section><a href="/research-review.html">综述</a><a href="/research-measurement.html">测量</a><script type="module" src="/static/latex/research-console.js"></script>');await put('rh-unified-search.js',data);const projectPage='<a href="/research-hub.html">平台</a><script type="module" src="/research-project-ui.mjs"></script>';await put('research-projects.html',projectPage);for(const file of ['research-project-core.mjs','research-project-store.mjs','research-project-ui.mjs'])await put(file,data);await put('research-hub.html','<a href="/exam/">体验</a><a href="/exam-live/">正式</a><a href="/exam-ai/">AI</a><a href="/toolbox/">工具箱</a><a href="/research-projects.html">项目中心</a><a href="/research-compute.html#rhResearchConsole">计算</a><a href="/research-review.html">综述</a><a href="/research-measurement.html">测量</a><a href="/latex.html#rhEvidence">文献</a><a href="/latex.html#rhMeasurement">测量</a>');await put('latex.html',fullPage);await put('research-review.html',reviewPage);await put('research-measurement.html','<script src="/research-measurement-core.js"></script><script src="/research-measurement.js"></script>');await put('research-measurement-core.js',data);await put('research-measurement.js',data);
  for(const path of ['research-review-core.js','research-review.js','research-review-bibliography.js'])await put(path,data);
  for(const path of ['static/latex/workbench.js','static/latex/math-console.js','static/latex/math-worker.js','static/latex/research-console.js','static/latex/research-worker.js','static/latex/session.js','static/latex/worker.js','static/latex/busytex.js','static/latex/xzwasm.js','static/pdf/pdf.mjs','static/pdf/pdf.worker.mjs','static/pdf/LICENSE','static/latex/katex/katex.min.css','static/latex/katex/LICENSE','static/latex/katex/fonts/sample.woff2','static/pdf/cmaps/sample.bcmap','static/pdf/iccs/sample.icc','static/pdf/standard_fonts/sample.pfb','static/pdf/wasm/sample.wasm'])await put(path,data);
  for(const name of ['index.html','toolbox.js','toolbox-core.js','toolbox-extra.js','toolbox-regex-worker.js','toolbox-image.js','toolbox-media.js','toolbox-pdf.js','toolbox-pdf-edit.js','toolbox-local-ocr.js','toolbox-language.js','toolbox-video.js','toolbox-education.js','toolbox-life.js','toolbox-file-audit.js','toolbox-yaml-worker.js','toolbox-document-fields.js','toolbox-steg.js','toolbox-region-data.js','region-data.LICENSE','toolbox-food-data.js','food-data.LICENSE','toolbox-postal-data.js','toolbox-geo-ip.js','pdf-lib.mjs','pdf-lib.LICENSE.md','markdown.mjs','office.mjs','ocr.mjs'])await put('toolbox/'+name,data);
@@ -37,7 +37,7 @@ try{
   manifest.assets[name]={bytes:Buffer.byteLength(body),sha256:createHash('sha256').update(body).digest('hex')};
  }
  await put('static/latex/runtime-status.json',JSON.stringify(manifest));
- assert.equal((await verifyLatexDist(root)).files,89);
+ assert.equal((await verifyLatexDist(root)).files,90);
  // A modified JS with a matching local digest must still fail source reconstruction.
  const modified=xzJs+'\n/* unexpected modification */';
  await put('static/latex/xzwasm.js',modified);
@@ -78,7 +78,7 @@ try{
  }
  const alias=root+'-link';await symlink(root,alias,'dir');
  try{await assert.rejects(verifyLatexDist(alias),/Expected asset directory/)}finally{await rm(alias)}
- assert.equal((await verifyLatexDist(root)).files,89);
+ assert.equal((await verifyLatexDist(root)).files,90);
  console.log('20 static release gate regression checks passed (synthetic assets, not WASM).');
 }finally{await rm(root,{recursive:true,force:true})}
 
