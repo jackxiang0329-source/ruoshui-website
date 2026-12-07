@@ -4,7 +4,7 @@ from urllib.request import Request, urlopen
 import json
 from pathlib import Path
 parser=argparse.ArgumentParser(description="RHMath staged real browser acceptance")
-parser.add_argument("--mode", choices=("assets","editor","smoke","book","remote-book","full"), default="full")
+parser.add_argument("--mode", choices=("assets","editor","smoke","book","remote-book","remote-elegant","full"), default="full")
 parser.add_argument("--engine", choices=("pdf","xe","lua"), help="limit smoke or Chinese book mode (local/remote) to one engine")
 args=parser.parse_args()
 if args.engine and args.mode not in ("smoke","book","remote-book"):
@@ -151,6 +151,45 @@ def compile_combined_book_matrix(browser,engines=("xe","lua"),remote=False):
         finally:
             context.close()
     assert not failures,"Chinese book acceptance failed: "+", ".join(failures)
+def compile_elegant_matrix(browser):
+    # Exact original classes are supplied inside each project, never installed
+    # over the audited distribution. Reuse native acceptance's own fixtures.
+    directory=Path(os.environ["RHMATH_ELEGANT_BROWSER_FIXTURES"])
+    pins=json.loads(Path(__file__).with_name("elegant-versions.json").read_text())["templates"]
+    failures=[]
+    for entry in pins:
+        name=entry["name"]
+        context=browser.new_context(accept_downloads=True,service_workers="block")
+        context.route("**/*",lambda r:r.continue_() if r.request.url.startswith(base+"/") else r.abort())
+        try:
+            folder=directory/name
+            cls=(folder/entry["classFile"]).read_bytes()
+            assert hashlib.sha1(f"blob {len(cls)}\0".encode()+cls,usedforsecurity=False).hexdigest()==entry["classBlob"]
+            combined=io.BytesIO()
+            with zipfile.ZipFile(combined,"w",zipfile.ZIP_DEFLATED) as z:
+                for file in ("main.tex","sections/proof.tex","references.bib",entry["classFile"],"License"):
+                    z.writestr(file,(folder/file).read_bytes())
+            page=context.new_page()
+            page.on("dialog",lambda d:d.accept())
+            page.goto(url,wait_until="domcontentloaded",timeout=30000)
+            expect(page.locator("#status")).to_have_text("样例就绪",timeout=10000)
+            page.locator("#zip").set_input_files({"name":name+".zip","mimeType":"application/zip","buffer":combined.getvalue()})
+            expect(page.locator("#status")).to_have_text("ZIP 工程已导入：5 个文件",timeout=20000)
+            page.select_option("#engine","xe")
+            page.select_option("#collection","extra")
+            page.check("#biber")
+            page.check("#remotePackages")
+            expect(page.locator("#remoteInfo")).to_contain_text("资源服务基础文件预检通过",timeout=15000)
+            compile_pdf(page,"xe","extra",("中文数学验收","RHMathElegantAcceptance","ProofMarker","TheTeXbook"),allow_review=True)
+            expect(page.locator("#compileInfo")).to_contain_text("不缓存结果")
+            print("PASS:",name,"fixed original class supplied",entry["classBlob"],"Chinese PDF markers verified",flush=True)
+        except Exception as error:
+            failures.append(name)
+            print("FAIL:",name,str(error)[:32000],flush=True)
+        finally:
+            context.close()
+    assert not failures,"Original Elegant browser acceptance failed: "+", ".join(failures)
+
 with sync_playwright() as p:
     browser=p.chromium.launch(headless=True,args=["--disable-dev-shm-usage"])
     context=browser.new_context(accept_downloads=True,service_workers="block")
@@ -176,6 +215,10 @@ with sync_playwright() as p:
         raise SystemExit(0)
     if args.mode in ("book","remote-book"):
         compile_combined_book_matrix(browser,(args.engine,) if args.engine else ("xe","lua"),remote=args.mode=="remote-book")
+        browser.close()
+        raise SystemExit(0)
+    if args.mode=="remote-elegant":
+        compile_elegant_matrix(browser)
         browser.close()
         raise SystemExit(0)
     page.check("#professionalToggle")
