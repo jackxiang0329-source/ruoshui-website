@@ -170,6 +170,15 @@ $('publication-verify').onclick=()=>run(async()=>{
  if(current?.id!==result.projectId||current.revision!==result.revision)throw Error('项目版本已变化，请重新核验出版参考');
  status('出版参考 '+result.records+' 项结果与当前回执及原始成果包一致；参考版本 '+result.referenceRevision+'，当前版本 '+result.revision+'；TXT SHA-256：'+result.referenceSha256+'。'+result.scope+' 未重新计算、未上传。');
 });
+$('publication-bundle-verify').onclick=()=>run(async()=>{
+ const snapshot=current,original=$('result-bundle').files?.[0],delivery=$('publication-bundle-file').files?.[0];
+ if(!snapshot||!original||!delivery)throw Error('请选择原始成果包及科研统一出版ZIP');
+ const {verifyResearchPublicationBundle}=await import('/static/latex/project-office.js');
+ const result=await verifyResearchPublicationBundle(snapshot,original,delivery);
+ await refresh(snapshot.id);
+ if(current?.id!==result.projectId||current.revision!==result.revision)throw Error('项目版本已变化，请重新核验出版包');
+ status('统一出版包 '+result.files+' 项文件反向核验通过；参考TXT摘要 '+result.referenceSha256+'。'+result.scope+' 未重新计算、未上传或调用模型。');
+});
 $('publication-bundle').onclick=()=>run(async()=>{
  const snapshot=current,f=$('result-bundle').files?.[0],ids=selected($('publication-tasks'));
  if(!snapshot||!f||!ids.length)throw Error('请选择成果包及出版参考任务');
