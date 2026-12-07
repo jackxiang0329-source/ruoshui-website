@@ -34,7 +34,9 @@ export const HANDOFF_ADAPTERS=Object.freeze({
  'math-samples-describe':Object.freeze({module:'math',sourceOp:'sample',minColumns:0,maxColumns:0,title:'描述统计',label:'多项式采样 → 描述统计（双精度数值）'}),
  'research-clean-describe':Object.freeze({module:'research',sourceOp:'data_clean',minColumns:1,maxColumns:32,title:'描述统计',label:'清洗表格 → 描述统计（指定数值列）'}),
  'math-samples-integrate':Object.freeze({module:'math',sourceOp:'sample',minColumns:0,maxColumns:0,title:'梯形积分',label:'多项式采样 → 数值梯形积分（双精度近似）'}),
- 'research-clean-correlate':Object.freeze({module:'research',sourceOp:'data_clean',minColumns:2,maxColumns:32,title:'Pearson 相关',label:'清洗表格 → Pearson 相关（指定数值列）'})
+ 'research-clean-correlate':Object.freeze({module:'research',sourceOp:'data_clean',minColumns:2,maxColumns:32,title:'Pearson 相关',label:'清洗表格 → Pearson 相关（指定数值列）'}),
+ 'math-samples-correlate':Object.freeze({module:'math',sourceOp:'sample',minColumns:0,maxColumns:0,title:'Pearson 相关',label:'多项式采样 → Pearson 相关（双精度数值）'}),
+ 'research-clean-integrate':Object.freeze({module:'research',sourceOp:'data_clean',minColumns:2,maxColumns:2,title:'梯形积分',label:'清洗表格 → 梯形积分（按顺序指定 x、y 列）'})
 });
 const issuedHandoffs=new WeakMap();
 function validHandoff(t,prior){
@@ -342,13 +344,17 @@ export async function prepareProjectHandoff(project,sourceId,recordFile,{adapter
   const csv='x,y\n'+result.points.map(row=>{need(Array.isArray(row)&&row.length===2,'采样行格式无效');return row.map(numericSample).join(',')}).join('\n');
   input=adapter==='math-samples-integrate'
    ?{op:'experimental_integral',x:'x',y:'y',csv,delimiter:','}
-   :{op:'describe',columns:['x','y'],csv,delimiter:','};
+   :adapter==='math-samples-correlate'
+     ?{op:'correlation',columns:['x','y'],csv,delimiter:',',method:'pearson'}
+     :{op:'describe',columns:['x','y'],csv,delimiter:','};
  }else{
   need(rec.value?.schema==='rhmath-research-record/1'&&rec.value.input?.op===spec.sourceOp&&result?.kind==='cleaned-research-data'&&Array.isArray(result.headers)&&typeof result.csv==='string'&&result.csv.length<=1000000,'仅接受科研工作台的清洗表格结果');
   need(columns.every(c=>result.headers.includes(c)),'请选择真实存在的数值列');
   input=adapter==='research-clean-correlate'
    ?{op:'correlation',columns:[...columns],csv:result.csv,delimiter:',',method:'pearson'}
-   :{op:'describe',columns:[...columns],csv:result.csv,delimiter:','};
+   :adapter==='research-clean-integrate'
+    ?{op:'experimental_integral',x:columns[0],y:columns[1],csv:result.csv,delimiter:','}
+    :{op:'describe',columns:[...columns],csv:result.csv,delimiter:','};
  }
  // 生成独立的原始任务 JSON；原始结果正文不进入项目存储。
  const raw=JSON.stringify(input),bytes=utf8.encode(raw);need(bytes.byteLength<=1100000,'派生任务超出科研输入预算');
