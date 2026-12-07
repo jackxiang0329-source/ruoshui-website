@@ -75,7 +75,7 @@
 /research-projects.html
   Cache-Control: no-cache
   X-Robots-Tag: noindex, nofollow
-  Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src 'none'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'
+  Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src 'none'; worker-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'
 /research-project-*.mjs
   Cache-Control: no-cache
 /rh-unified-search.js

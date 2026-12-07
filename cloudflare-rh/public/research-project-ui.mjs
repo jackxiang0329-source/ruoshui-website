@@ -1,13 +1,13 @@
-import {MODULES,MAX_MANIFEST,newProject,importAsNew,fileReference,taskRoute,verifyMeasurementRecord} from './research-project-core.mjs';
+import {MODULES,MAX_MANIFEST,newProject,importAsNew,fileReference,taskRoute,verifyMeasurementRecord,verifyComputeRecord} from './research-project-core.mjs';
 import {openProjects,listProjects,createProject,commitProject,deleteProject} from './research-project-store.mjs';
 const $=id=>document.getElementById(id),make=(tag,text)=>{const x=document.createElement(tag);if(text!==undefined)x.textContent=text;return x};
 const uid=()=>crypto.randomUUID().replaceAll('-','');
 const status=t=>{$('status').textContent=t};
-let db=null,rows=[],current=null,busy=false;
+let db=null,rows=[],current=null,busy=false,replayAbort=null;
 function option(label,value){const o=make('option',label);o.value=value;return o}
 function choices(node,items){node.replaceChildren(...items.map(([name,value])=>option(name,value)))}
 function button(text,fn){const b=make('button',text);b.type='button';b.addEventListener('click',()=>run(fn));return b}
-function lock(value){busy=value;for(const n of document.querySelectorAll('button,input,select'))n.disabled=value||!db;for(const id of ['export','delete'])$(id).disabled=value||!db||!current}
+function lock(value){busy=value;for(const n of document.querySelectorAll('button,input,select'))n.disabled=value||!db;for(const id of ['export','delete'])$(id).disabled=value||!db||!current;$('cancel-replay').disabled=!replayAbort}
 function selected(node){return Array.from(node.selectedOptions,o=>o.value)}
 function render(){
  choices($('projects'),rows.map(p=>[p.title+' · v'+p.revision,p.id]));
@@ -24,14 +24,18 @@ function render(){
  $('tasks').replaceChildren();
  for(const t of current.tasks){
   const row=make('div');row.className='entry';const a=make('a','打开模块');a.href=taskRoute(t);a.target='_blank';a.rel='noopener';
-  row.append(make('strong',t.title),make('p',MODULES[t.module].label+(t.receipt?' · 本机复算一致（非实验认证）':' · 计划（未核验执行）')),make('p','资料：'+(t.inputs.map(h=>current.files.find(f=>f.sha256===h).name).join('、')||'无')+'；依赖：'+(t.dependsOn.map(i=>current.tasks.find(x=>x.id===i).title).join('、')||'无')),a,make('p'),button('删除计划',()=>mutate({type:'remove-task',id:t.id})));if(t.receipt){row.append(make('p',t.receipt.boundInput?'已绑定登记原件':'无登记原件绑定；只验证记录内输入'),make('p','原记录 SHA-256'),make('code',t.receipt.recordSha256),make('p','复算结果 SHA-256'),make('code',t.receipt.resultSha256),make('p'),button('移除复算摘要',()=>mutate({type:'clear-receipt',id:t.id})))}
-  if(t.module==='measurement'&&!t.dependsOn.length&&t.inputs.length<=1){
-   const record=make('input');record.type='file';record.accept='.json,application/json';record.setAttribute('aria-label','测量结果 JSON');
-   const label=make('label','测量工作台导出的结果 JSON');label.append(record);row.append(label);
+  row.append(make('strong',t.title),make('p',MODULES[t.module].label+(t.receipt?' · 本机复算一致（非独立正确性认证）':' · 计划（未核验执行）')),make('p','资料：'+(t.inputs.map(h=>current.files.find(f=>f.sha256===h).name).join('、')||'无')+'；依赖：'+(t.dependsOn.map(i=>current.tasks.find(x=>x.id===i).title).join('、')||'无')),a,make('p'),button('删除计划',()=>mutate({type:'remove-task',id:t.id})));if(t.receipt){row.append(make('p',t.receipt.boundInput?'已绑定登记原件':'无登记原件绑定；只验证记录内输入'),make('p','原记录 SHA-256'),make('code',t.receipt.recordSha256),make('p','复算结果 SHA-256'),make('code',t.receipt.resultSha256),make('p'),button('移除复算摘要',()=>mutate({type:'clear-receipt',id:t.id})))}
+  if(['measurement','math','research'].includes(t.module)&&!t.dependsOn.length&&t.inputs.length<=1){
+   const measurement=t.module==='measurement',name=measurement?'测量':t.module==='math'?'数学':'科研';
+   const record=make('input');record.type='file';record.accept='.json,application/json';record.setAttribute('aria-label',name+'结果 JSON');
+   const label=make('label',name+'工作台导出的单项结果 JSON');label.append(record);row.append(label);
    const source=make('input');source.type='file';source.accept='.json,application/json';source.setAttribute('aria-label','登记原始输入 JSON');
    if(t.inputs.length){const l=make('label','重新选择已登记的原始输入 JSON');l.append(source);row.append(l)}
-   row.append(button('复算并登记摘要',async()=>{const snapshot=current;if(!snapshot||!record.files[0])throw Error('请选择测量结果记录');const receipt=await verifyMeasurementRecord(snapshot,t.id,record.files[0],source.files[0]||null);const next=await commitProject(db,snapshot.id,snapshot.revision,{type:'attach-measurement',id:t.id,receipt});await refresh(next.id);status('测量记录本机复算一致；已保存摘要，不代表实验真实性。')}));
-  }else if(t.module==='measurement')row.append(make('p','当前只支持无前序依赖、最多一份原始输入的测量记录复算。'));
+   row.append(button('复算并登记摘要',async()=>{const snapshot=current;if(!snapshot||!record.files[0])throw Error('请选择测量结果记录');const controller=new AbortController();replayAbort=controller;lock(true);status('正在本机复算…');
+    try{const receipt=measurement?await verifyMeasurementRecord(snapshot,t.id,record.files[0],source.files[0]||null):await verifyComputeRecord(snapshot,t.id,record.files[0],source.files[0]||null,{signal:controller.signal});if(controller.signal.aborted)throw Error('复算已取消');
+     const next=await commitProject(db,snapshot.id,snapshot.revision,{type:measurement?'attach-measurement':'attach-computation',id:t.id,receipt});await refresh(next.id);status(name+'记录本机复算一致；已保存摘要，不代表独立正确性认证。')
+    }finally{replayAbort=null;lock(busy)}}));
+  }else if(['measurement','math','research'].includes(t.module))row.append(make('p','当前只支持无前序依赖、最多一份原始输入的单项计算记录复算。'));
   $('tasks').append(row);
  }
  lock(busy);
@@ -41,6 +45,7 @@ async function run(fn){if(busy||!db)return;lock(true);try{await fn()}catch(e){st
 async function mutate(command){if(!current)throw Error('请先建立项目');const old=current;const p=await commitProject(db,old.id,old.revision,command);await refresh(p.id);status(p.revision===old.revision?'相同资料已登记，未重复添加。':'已保存本机项目版本 '+p.revision)}
 for(const [id,m] of Object.entries(MODULES))$('module').append(option(m.label,id));
 $('projects').addEventListener('change',()=>{current=rows.find(p=>p.id===$('projects').value)||null;render()});
+$('cancel-replay').onclick=()=>{replayAbort?.abort();$('cancel-replay').disabled=true;status('已请求取消复算。')};
 $('refresh').onclick=()=>run(async()=>{await refresh();status('已重新读取本机项目。')});
 $('create').onclick=()=>run(async()=>{const p=await createProject(db,newProject(uid(),$('new-title').value));$('new-title').value='';await refresh(p.id);status('已创建本机项目。')});
 $('rename').onclick=()=>run(()=>mutate({type:'rename',title:$('rename-title').value.trim()}));

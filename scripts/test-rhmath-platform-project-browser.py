@@ -8,10 +8,11 @@ from playwright.sync_api import sync_playwright, expect
 
 class Handler(SimpleHTTPRequestHandler):
     def end_headers(self):
-        self.send_header("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src 'none'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'")
+        self.send_header("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src 'none'; worker-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'")
         super().end_headers()
 
-root = Path(__file__).resolve().parents[1] / "cloudflare-rh" / "public"
+root = Path(__file__).resolve().parents[1] / "dist-rh-latex"
+assert (root / "static/latex/math-worker.js").is_file() and (root / "static/latex/research-worker.js").is_file()
 server = ThreadingHTTPServer(("127.0.0.1", 0), partial(Handler, directory=str(root)))
 Thread(target=server.serve_forever, daemon=True).start()
 url = f"http://127.0.0.1:{server.server_port}/research-projects.html"
@@ -73,11 +74,11 @@ try:
         expect(other.locator('#tasks')).to_contain_text('动能复算')
         bad={**record,'result':{**record['result'],'value':99}}
         other.get_by_label('测量结果 JSON',exact=True).set_input_files({'name':'bad.json','mimeType':'application/json','buffer':json.dumps(bad).encode()})
-        other.get_by_role('button',name='复算并登记摘要').click()
+        other.locator('#tasks .entry').filter(has_text='动能复算').get_by_role('button',name='复算并登记摘要').click()
         expect(other.locator('#status')).to_contain_text('重新计算不一致')
         expect(other.locator('#tasks')).not_to_contain_text('本机复算一致')
         other.get_by_label('测量结果 JSON',exact=True).set_input_files(str(record_path))
-        other.get_by_role('button',name='复算并登记摘要').click()
+        other.locator('#tasks .entry').filter(has_text='动能复算').get_by_role('button',name='复算并登记摘要').click()
         expect(other.locator('#tasks')).to_contain_text('本机复算一致')
         expect(other.locator('#tasks')).to_contain_text('无登记原件绑定')
         chosen=other.locator('#projects').input_value()
@@ -92,6 +93,38 @@ try:
         expect(other.locator('#tasks')).to_contain_text('动能复算')
         expect(other.locator('#tasks')).not_to_contain_text('本机复算一致')
         print("真实测量计算、导出、篡改拒绝、复算摘要持久化与导入副本清除摘要通过")
+        # Real bundled workers; the record producer and project replay use separate worker instances.
+        for module, title, task, label in [
+            ('math','多项式交接',{'op':'expand','expression':'(x+1)^3'},'数学结果 JSON'),
+            ('research','化学配平交接',{'op':'balance_reaction','equation':'H2 + O2 -> H2O'},'科研结果 JSON')
+        ]:
+            payload=other.evaluate("""async ({module,task})=>{
+                const w=new Worker('/static/latex/'+module+'-worker.js',{type:'module'});
+                const response=await new Promise((resolve,reject)=>{
+                    const timer=setTimeout(()=>{w.terminate();reject(Error('fixture worker timeout'))},20000);
+                    w.onmessage=e=>{clearTimeout(timer);w.terminate();resolve(e.data)};
+                    w.onerror=()=>{clearTimeout(timer);w.terminate();reject(Error('fixture worker error'))};
+                    w.postMessage({id:1,task});
+                });
+                if(!response.ok)throw Error(response.error);
+                if(module==='math')return response.value;
+                const hash=async v=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(v)))),x=>x.toString(16).padStart(2,'0')).join('');
+                return {schema:'rhmath-research-record/1',engineVersion:'research-2.8.0',createdAt:new Date().toISOString(),input:task,inputSha256:await hash(task),result:response.result,resultSha256:await hash(response.result),scope:'browser fixture'};
+            }""",{'module':module,'task':task})
+            other.locator('#module').select_option(module)
+            other.locator('#task-title').fill(title)
+            other.locator('#add-task').click()
+            row=other.locator('#tasks .entry').filter(has_text=title)
+            expect(row).to_be_visible()
+            row.get_by_label(label,exact=True).set_input_files({'name':'record.json','mimeType':'application/json','buffer':json.dumps(payload,ensure_ascii=False,separators=(',',':')).encode()})
+            # Preserve original JS serialization in research fingerprint (float and Unicode representation).
+            if module=='research':
+                raw=other.evaluate('(v)=>JSON.stringify(v)',payload)
+                row.get_by_label(label,exact=True).set_input_files({'name':'record.json','mimeType':'application/json','buffer':raw.encode()})
+            row.get_by_role('button',name='复算并登记摘要').click()
+            expect(row).to_contain_text('本机复算一致',timeout=35000)
+            expect(other.locator('#cancel-replay')).to_be_disabled()
+        print("真实打包数学与科研 Worker 复算及项目归档通过")
         browser.close()
         print("真实 IndexedDB 保存、文件摘要、任务导航、跨标签页陈旧版本拒绝与导入导出通过")
 finally:
