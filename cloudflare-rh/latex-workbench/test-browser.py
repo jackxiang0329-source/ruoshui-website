@@ -6,7 +6,10 @@ from pathlib import Path
 parser=argparse.ArgumentParser(description="RHMath staged real browser acceptance")
 parser.add_argument("--mode", choices=("assets","editor","smoke","book","remote-book","remote-elegant","full"), default="full")
 parser.add_argument("--engine", choices=("pdf","xe","lua"), help="limit smoke or Chinese book mode (local/remote) to one engine")
+parser.add_argument("--handoff-input",type=Path,help="actual main-site browser exports; required for cross-workbench gate")
 args=parser.parse_args()
+if args.handoff_input and (args.mode!="remote-book" or not args.handoff_input.is_absolute()):
+    parser.error("--handoff-input requires remote-book and an absolute directory")
 if args.engine and args.mode not in ("smoke","book","remote-book"):
     parser.error("--engine is only valid in smoke, book or remote-book mode")
 if args.mode in ("book","remote-book") and args.engine=="pdf":
@@ -111,7 +114,20 @@ def compile_combined_book(page,engine,remote=False):
         for name,content in originals.items():
             z.writestr(name,content)
         z.writestr("rhmath-project.json",json.dumps(profile))
-    page.locator("#zip").set_input_files({"name":"combined.zip","mimeType":"application/zip","buffer":combined.getvalue()})
+    if args.handoff_input:
+        # Consume the exact bytes downloaded by the main-site browser, not a
+        # regenerated lookalike. Reject mismatched fixture or missing engine.
+        transferred=args.handoff_input/(profile["engine"]+".zip")
+        assert transferred.is_file() and 0<transferred.stat().st_size<=2*1024*1024
+        raw=transferred.read_bytes()
+        with zipfile.ZipFile(io.BytesIO(raw)) as z:
+            assert len(z.namelist())==4 and set(z.namelist())==set(originals)|{"rhmath-project.json"}
+            assert json.loads(z.read("rhmath-project.json"))==profile
+            assert all(z.read(name)==content for name,content in originals.items())
+        print("PASS: exact main-site browser ZIP received",profile["engine"],hashlib.sha256(raw).hexdigest(),flush=True)
+    else:
+        raw=combined.getvalue()
+    page.locator("#zip").set_input_files({"name":"combined.zip","mimeType":"application/zip","buffer":raw})
     expect(page.locator("#status")).to_have_text("ZIP 工程已导入：3 个文件；已恢复兼容配置",timeout=20000)
     def check_profile():
         expect(page.locator("#main")).to_have_value("main.tex")
@@ -158,6 +174,8 @@ def compile_combined_book(page,engine,remote=False):
     else:
         compile_pdf(page,engine,"extra",tokens,allow_review=True)
     print("PASS:",engine,"Chinese book, Biber and MakeIndex PDF content verified",flush=True)
+    if args.handoff_input:
+        print("PASS:",engine,"actual main-site ZIP to independent Chinese PDF via saved and re-exported project",flush=True)
 
 def compile_combined_book_matrix(browser,engines=("xe","lua"),remote=False):
     # Isolate cold-start engine resources, project state and failures. A first
