@@ -5,7 +5,7 @@ export {generateLocalOffice} from './latex-ai-office-local.js';
 import {pack,unpack,MAX_MAIN} from './latex-project.js';
 import {addProfile,readProfile} from '../latex-workbench/quick/project-profile.mjs';
 export async function generateResearchTexProject(report){
- if(typeof report?.tex!=='string'||!report.tex.startsWith('\\documentclass[UTF8,fontset=fandol,a4paper,11pt]{ctexart}')||!/^([a-f0-9]{64})$/.test(report.referenceSha256))throw Error('科研 LaTeX 报告格式无效');
+ if(typeof report?.tex!=='string'||!report.tex.startsWith('% !TeX program = xelatex\n% RHMath deterministic report; Unicode result data is JSON-escaped.\n\\documentclass[UTF8,fontset=fandol,a4paper,11pt]{ctexart}\n')||!/^([a-f0-9]{64})$/.test(report.referenceSha256))throw Error('科研 LaTeX 报告格式无效');
  const source=new TextEncoder().encode(report.tex);
  if(source.byteLength>MAX_MAIN)throw Error('科研 LaTeX 主文件超限');
  const settings={main:'main.tex',mode:'tex',engine:'xelatex',template:'paper',advanced:{collection:'extra',biber:false,bibtex:false,index:false,scope:'project'}};
