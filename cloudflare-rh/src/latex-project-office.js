@@ -19,6 +19,7 @@ export async function generateResearchTexProject(report){
 // The caller must first authenticate the result bundle against the current local receipts.
 import {verifyProjectPublicationReference,parseProjectPublicationReference,formatProjectPublicationReport,formatProjectPublicationTex,formatProjectPublicationOffice} from '../public/research-project-core.mjs';
 import {generateLocalOffice} from './latex-ai-office-local.js';
+const deliveryScope='仅排版同一参考TXT；PPTX仅含来源索引。未编译PDF、未验证客户端显示、未重新计算、未独立认证来源或数学正确性。摘要不是签名。';
 const encode=new TextEncoder();
 const digest=async bytes=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('');
 export async function generateResearchPublicationBundle(referenceRaw){
@@ -36,7 +37,7 @@ export async function generateResearchPublicationBundle(referenceRaw){
   entries.push([target==='pptx'?'source-index.pptx':'report.'+target,result.bytes]);
  }
  const files=await Promise.all(entries.map(async ([name,bytes])=>({name,bytes:bytes.byteLength,sha256:await digest(bytes)})));
- const manifest={schema:'rhmath-research-publication-bundle/1',projectId:ref.projectId,projectRevision:ref.projectRevision,referenceSha256,selectedTasks:ref.records.map(r=>r.taskId),files,scope:'仅排版同一参考TXT；PPTX仅含来源索引。未编译PDF、未验证客户端显示、未重新计算、未独立认证来源或数学正确性。摘要不是签名。'};
+ const manifest={schema:'rhmath-research-publication-bundle/1',projectId:ref.projectId,projectRevision:ref.projectRevision,referenceSha256,selectedTasks:ref.records.map(r=>r.taskId),files,scope:deliveryScope};
  entries.push(['delivery.json',encode.encode(JSON.stringify(manifest,null,2)+'\n')]);
  const bytes=pack(entries),decoded=await unpack(bytes),map=new Map(decoded);
  if(decoded.length!==entries.length)throw Error('科研交付包文件数量不一致');
@@ -60,7 +61,7 @@ export async function verifyResearchPublicationBundle(project,originalBundle,del
  const decoder=new TextDecoder('utf-8',{fatal:true});
  deliveryNeed(map.get('delivery.json').length<=16384,'科研出版摘要清单超限');
  const m=JSON.parse(decoder.decode(map.get('delivery.json')));
- deliveryNeed(exactKeys(m,['schema','projectId','projectRevision','referenceSha256','selectedTasks','files','scope'])&&m.schema==='rhmath-research-publication-bundle/1'&&typeof m.scope==='string'&&m.scope.length<=500,'科研出版摘要清单无效');
+ deliveryNeed(exactKeys(m,['schema','projectId','projectRevision','referenceSha256','selectedTasks','files','scope'])&&m.schema==='rhmath-research-publication-bundle/1'&&m.scope===deliveryScope,'科研出版摘要清单无效');
  deliveryNeed(Array.isArray(m.files)&&m.files.length===7,'科研出版文件清单无效');
  for(const [i,name] of deliveryNames.entries()){
   const row=m.files[i],file=map.get(name);
