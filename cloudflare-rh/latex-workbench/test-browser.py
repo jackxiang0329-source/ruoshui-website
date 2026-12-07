@@ -1,15 +1,15 @@
 """Actual browser WASM acceptance; fails on missing assets, invalid PDF, or false success."""
-import argparse, io, os, re, subprocess, zipfile
+import argparse, hashlib, io, os, re, subprocess, zipfile
 from urllib.request import Request, urlopen
 import json
 from pathlib import Path
 parser=argparse.ArgumentParser(description="RHMath staged real browser acceptance")
-parser.add_argument("--mode", choices=("assets","editor","smoke","book","full"), default="full")
-parser.add_argument("--engine", choices=("pdf","xe","lua"), help="limit smoke or Chinese book mode to one engine")
+parser.add_argument("--mode", choices=("assets","editor","smoke","book","remote-book","full"), default="full")
+parser.add_argument("--engine", choices=("pdf","xe","lua"), help="limit smoke or Chinese book mode (local/remote) to one engine")
 args=parser.parse_args()
-if args.engine and args.mode not in ("smoke","book"):
-    parser.error("--engine is only valid in smoke or book mode")
-if args.mode=="book" and args.engine=="pdf":
+if args.engine and args.mode not in ("smoke","book","remote-book"):
+    parser.error("--engine is only valid in smoke, book or remote-book mode")
+if args.mode in ("book","remote-book") and args.engine=="pdf":
     parser.error("Chinese book requires XeLaTeX or LuaLaTeX")
 if not __debug__:
     parser.error("do not disable acceptance assertions with Python -O")
@@ -84,7 +84,7 @@ def compile_pdf(page,engine,collection="basic",tokens=(),allow_review=False):
         for token in tokens:
             assert token in plain, "PDF missing text: "+token
     print(engine,collection,len(pdf),"bytes",flush=True)
-def compile_combined_book(page,engine):
+def compile_combined_book(page,engine,remote=False):
     # Same real native fixture: one Chinese book with chapter refs, Biber and MakeIndex.
     combined=io.BytesIO()
     with zipfile.ZipFile(combined,"w",zipfile.ZIP_DEFLATED) as z:
@@ -94,10 +94,31 @@ def compile_combined_book(page,engine):
     expect(page.locator("#status")).to_have_text("ZIP 工程已导入：3 个文件",timeout=20000)
     page.check("#biber")
     page.check("#index")
-    compile_pdf(page,engine,"extra",("中文数学联合验收","基本不等式","定理1.1","由式(1.1)得到结论","参见文献[1]","TheTeXbook","RHMathInequality,2","RHMathIntegral,3"),allow_review=True)
+    tokens=("中文数学联合验收","基本不等式","定理1.1","由式(1.1)得到结论","参见文献[1]","TheTeXbook","RHMathInequality,2","RHMathIntegral,3")
+    if remote:
+        # Require a real same-origin class response with matching bytes, not just a healthy server.
+        target=base+"/rhmath-texlive/"+engine+"/26/ctexbook.cls"
+        with urlopen(target,timeout=15) as response:
+            assert response.geturl()==target and response.headers.get("fileid")=="ctexbook.cls"
+            expected=response.read(2*1024*1024+1)
+            assert 0<len(expected)<=2*1024*1024
+        page.select_option("#engine",engine)
+        page.select_option("#collection","extra")
+        page.check("#remotePackages")
+        expect(page.locator("#remoteInfo")).to_contain_text("资源服务基础文件预检通过",timeout=15000)
+        expect(page.locator("#remotePackages")).to_be_checked()
+        with page.expect_response(lambda r:r.status==200 and r.url in (target,target[:-4]),timeout=950000) as observed:
+            compile_pdf(page,engine,"extra",tokens,allow_review=True)
+        actual=observed.value
+        assert actual.headers.get("fileid")=="ctexbook.cls"
+        assert hashlib.sha256(actual.body()).digest()==hashlib.sha256(expected).digest()
+        expect(page.locator("#compileInfo")).to_contain_text("不缓存结果")
+        print("PASS:",engine,"actual remote ctexbook.cls SHA256",hashlib.sha256(expected).hexdigest(),flush=True)
+    else:
+        compile_pdf(page,engine,"extra",tokens,allow_review=True)
     print("PASS:",engine,"Chinese book, Biber and MakeIndex PDF content verified",flush=True)
 
-def compile_combined_book_matrix(browser,engines=("xe","lua")):
+def compile_combined_book_matrix(browser,engines=("xe","lua"),remote=False):
     # Isolate cold-start engine resources, project state and failures. A first
     # failure must not suppress evidence from the other Unicode engine.
     failures=[]
@@ -110,7 +131,7 @@ def compile_combined_book_matrix(browser,engines=("xe","lua")):
             page.on("pageerror",lambda error:print(engine,"page error:",str(error)[:1200],flush=True))
             page.goto(url,wait_until="domcontentloaded",timeout=30000)
             expect(page.locator("#status")).to_have_text("样例就绪",timeout=10000)
-            compile_combined_book(page,engine)
+            compile_combined_book(page,engine,remote=remote)
         except Exception as error:
             failures.append(engine)
             print("FAIL:",engine,"Chinese book:",str(error)[:32000],flush=True)
@@ -140,8 +161,8 @@ with sync_playwright() as p:
             print("PASS: actual",engine,"valid PDF and invalid source rejection",flush=True)
         browser.close()
         raise SystemExit(0)
-    if args.mode=="book":
-        compile_combined_book_matrix(browser,(args.engine,) if args.engine else ("xe","lua"))
+    if args.mode in ("book","remote-book"):
+        compile_combined_book_matrix(browser,(args.engine,) if args.engine else ("xe","lua"),remote=args.mode=="remote-book")
         browser.close()
         raise SystemExit(0)
     page.check("#professionalToggle")
