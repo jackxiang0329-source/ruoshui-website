@@ -105,13 +105,41 @@ def verified_remote_compile(page,engine,collection,tokens,target,name,expected):
 def compile_combined_book(page,engine,remote=False):
     # Same real native fixture: one Chinese book with chapter refs, Biber and MakeIndex.
     combined=io.BytesIO()
+    originals={name:(root/"combined"/name).read_bytes() for name in ("main.tex","sections/proof.tex","references.bib")}
+    profile={"format":"rhmath-latex-project","version":1,"main":"main.tex","mode":"tex","engine":{"xe":"xelatex","lua":"lualatex"}[engine],"template":"book","advanced":{"collection":"extra","biber":True,"bibtex":False,"index":True,"scope":"project"}}
     with zipfile.ZipFile(combined,"w",zipfile.ZIP_DEFLATED) as z:
-        for name in ("main.tex","sections/proof.tex","references.bib"):
-            z.writestr(name,(root/"combined"/name).read_bytes())
+        for name,content in originals.items():
+            z.writestr(name,content)
+        z.writestr("rhmath-project.json",json.dumps(profile))
     page.locator("#zip").set_input_files({"name":"combined.zip","mimeType":"application/zip","buffer":combined.getvalue()})
-    expect(page.locator("#status")).to_have_text("ZIP 工程已导入：3 个文件",timeout=20000)
-    page.check("#biber")
-    page.check("#index")
+    expect(page.locator("#status")).to_have_text("ZIP 工程已导入：3 个文件；已恢复兼容配置",timeout=20000)
+    def check_profile():
+        expect(page.locator("#main")).to_have_value("main.tex")
+        expect(page.locator("#engine")).to_have_value(engine)
+        expect(page.locator("#collection")).to_have_value("extra")
+        expect(page.locator("#compileScope")).to_have_value("project")
+        expect(page.locator("#biber")).to_be_checked()
+        expect(page.locator("#bibtex")).not_to_be_checked()
+        expect(page.locator("#index")).to_be_checked()
+        expect(page.locator("#remotePackages")).not_to_be_checked()
+    check_profile()
+    # Save and reload the same project; publication metadata must survive locally.
+    page.click("#saveLocal")
+    expect(page.locator("#saveInfo")).to_contain_text("本机工程已保存",timeout=15000)
+    page.reload(wait_until="domcontentloaded")
+    expect(page.locator("#status")).to_contain_text("已恢复本机浏览器自动保存的工程",timeout=15000)
+    check_profile()
+    page.check("#includeProfile")
+    with page.expect_download(timeout=15000) as exported:
+        page.click("#exportZip")
+    with zipfile.ZipFile(exported.value.path()) as z:
+        assert set(z.namelist())==set(originals)|{"rhmath-project.json"}
+        assert json.loads(z.read("rhmath-project.json"))==profile
+        assert all(z.read(name)==content for name,content in originals.items())
+    page.locator("#zip").set_input_files(str(exported.value.path()))
+    expect(page.locator("#status")).to_have_text("ZIP 工程已导入：3 个文件；已恢复兼容配置",timeout=20000)
+    check_profile()
+    print("PASS:",engine,"portable book profile, local restore, byte-exact source re-export and reimport",flush=True)
     tokens=("中文数学联合验收","基本不等式","定理1.1","由式(1.1)得到结论","参见文献[1]","TheTeXbook","RHMathInequality,2","RHMathIntegral,3")
     if remote:
         # Require a real same-origin class response with matching bytes, not just a healthy server.
