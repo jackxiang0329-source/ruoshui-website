@@ -23,6 +23,8 @@ def validate_report(raw):
     report = json.loads(raw)
     if report.get("schema") != 1 or report.get("kind") != "rhmath-chinese-overlay" or report.get("status") != "candidate-not-compiled":
         raise ValueError("Invalid overlay build report")
+    if report.get("resourceRoot") != "/texmf/texmf-dist/":
+        raise ValueError("Unexpected supplemental search root")
     if set(report.get("required", [])) != REQUIRED:
         raise ValueError("Incorrect fixed Chinese resource requirements")
     if set(report.get("assets", {})) != set(ASSETS):
@@ -32,10 +34,12 @@ def validate_report(raw):
         raise ValueError("Invalid overlay file inventory")
     listed = set()
     for path, info in files.items():
-        if not path.startswith("/texlive/texmf-dist/") or not valid_identity(info):
+        if not path.startswith("/texmf/texmf-dist/") or not valid_identity(info):
             raise ValueError("Invalid overlay resource identity")
         if info["bytes"] > 0:
             listed.add(path.rsplit("/", 1)[-1])
+    if "ls-R" not in listed:
+        raise ValueError("Missing supplemental kpathsea database")
     if not REQUIRED <= listed:
         raise ValueError("Missing required nonempty Chinese files")
     if not all(valid_identity(report["assets"][name]) and report["assets"][name]["bytes"] > 0 for name in ASSETS):

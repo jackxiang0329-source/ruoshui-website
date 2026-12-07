@@ -13,7 +13,9 @@ SEEDS = ("ctex", "xecjk", "luatexja", "fandol", "zhnumber", "cjk", "luaotfload",
 REQUIRED = {"ctexbook.cls", "ctexart.cls", "xeCJK.sty", "luatexja.sty", "busytex-fontindex.txt", *FANDOL}
 MAX_BYTES = 768 * 1024 * 1024
 MAX_DB = 64 * 1024 * 1024
-PREFIX = "/texlive/texmf-dist/"
+PREFIX = "/texlive/texmf-dist/" # upstream Extra comparison only
+OVERLAY_PREFIX = "/texmf/texmf-dist/" # independently searchable upstream TEXMFDIST root
+FONT_INDEX_REL = "tex/generic/rhmath/busytex-fontindex.txt"
 ROOTS = {"tex", "fonts", "bibtex", "makeindex"}
 HERE = Path(__file__).resolve().parent
 
@@ -117,9 +119,10 @@ def stage(root, packages, base_paths, directory):
         total += info["bytes"]
         if total > MAX_BYTES:
             raise ValueError("Chinese supplement exceeds budget")
-        files[PREFIX + relative] = info
-    index_path = directory / "busytex-fontindex.txt"
-    if PREFIX + index_path.name in base_paths:
+        files[OVERLAY_PREFIX + relative] = info
+    index_path = directory / FONT_INDEX_REL
+    index_path.parent.mkdir(parents=True, exist_ok=True)
+    if any(PurePosixPath(path).name == index_path.name for path in base_paths):
         raise ValueError("Existing font index requires explicit reconciliation")
     names = {PurePosixPath(path).name.lower() for path, size in base_paths.items() if size > 0}
     names.update(PurePosixPath(path).name.lower() for path, info in files.items() if info['bytes'] > 0)
@@ -133,11 +136,34 @@ def stage(root, packages, base_paths, directory):
     catalog, _ = font_catalog(index_path)
     if not {name.lower() for name in FANDOL} <= catalog:
         raise ValueError("Fandol font index incomplete")
-    files[PREFIX + index_path.name] = digest(index_path)
+    files[OVERLAY_PREFIX + FONT_INDEX_REL] = digest(index_path)
     present = {PurePosixPath(path).name for path, info in files.items() if info['bytes'] > 0}
     if not REQUIRED <= present:
         raise ValueError("Missing real Chinese supplement files: " + ", ".join(sorted(REQUIRED-present)))
-    if total + files[PREFIX + index_path.name]["bytes"] > MAX_BYTES:
+    if total + files[OVERLAY_PREFIX + FONT_INDEX_REL]["bytes"] > MAX_BYTES:
+        raise ValueError("Chinese supplement exceeds budget")
+    # kpathsea uses its own per-tree ls-R database. Do not overwrite the
+    # immutable upstream /texlive/texmf-dist/ls-R. Generate one for /texmf.
+    ls_r = directory / "ls-R"
+    dirs = {".": ["ls-R"]}
+    for path in files:
+        rel = PurePosixPath(path.removeprefix(OVERLAY_PREFIX))
+        parent = rel.parent.as_posix()
+        dirs.setdefault(parent, []).append(rel.name)
+        while parent != ".":
+            node = PurePosixPath(parent)
+            parent = node.parent.as_posix()
+            dirs.setdefault(parent, [])
+            if node.name not in dirs[parent]:
+                dirs[parent].append(node.name)
+    with ls_r.open("x",encoding="utf-8",newline="\n") as out:
+        out.write("% ls-R -- filename database for kpathsea; do not change this line.\n")
+        for name, entries in sorted(dirs.items()):
+            out.write("\n"+("." if name=="." else "./"+name)+":\n")
+            for item in sorted(set(entries)):
+                out.write(item+"\n")
+    files[OVERLAY_PREFIX+"ls-R"]=digest(ls_r)
+    if total + files[OVERLAY_PREFIX+FONT_INDEX_REL]["bytes"] + files[OVERLAY_PREFIX+"ls-R"]["bytes"] > MAX_BYTES:
         raise ValueError("Chinese supplement exceeds budget")
     return chosen, files
 
@@ -164,14 +190,16 @@ def main():
     payload = out / "payload"
     payload.mkdir()
     base_paths = metadata(loader)
+    if any(name.startswith(OVERLAY_PREFIX) for name in base_paths):
+        raise ValueError("Base already contains separate supplemental tree")
     chosen, files = stage(staged / "texmf-dist", parse_db(db.decode("utf-8")), base_paths, payload)
     stem = "texlive-rhmath-zh"
-    subprocess.run(["python3", str(packager), stem+".data", "--js-output="+stem+".js", "--export-name=BusytexPipeline", "--lz4", "--use-preload-cache", "--preload", str(payload)+"@/texlive/texmf-dist"],cwd=out,check=True,timeout=600)
+    subprocess.run(["python3", str(packager), stem+".data", "--js-output="+stem+".js", "--export-name=BusytexPipeline", "--lz4", "--use-preload-cache", "--preload", str(payload)+"@"+OVERLAY_PREFIX.rstrip("/")],cwd=out,check=True,timeout=600)
     actual = metadata(out / (stem+".js"))
     if actual != {name: info["bytes"] for name,info in files.items()} or set(actual)&set(base_paths):
         raise ValueError("Packaged paths/lengths mismatch or overwrite")
     report = {"schema":1,"kind":"rhmath-chinese-overlay","status":"candidate-not-compiled",
-              "nativeImage":identity[0],"baseLoader":digest(loader),"packageDatabaseSha256":hashlib.sha256(db).hexdigest(),
+              "nativeImage":identity[0],"resourceRoot":OVERLAY_PREFIX,"baseLoader":digest(loader),"packageDatabaseSha256":hashlib.sha256(db).hexdigest(),
               "packages":chosen,"files":files,"required":sorted(REQUIRED),
               "assets":{name:digest(out/name) for name in (stem+".js",stem+".data")}}
     (out/"rhmath-chinese-overlay.json").write_text(json.dumps(report,ensure_ascii=False,indent=2)+"\n",encoding="utf-8")

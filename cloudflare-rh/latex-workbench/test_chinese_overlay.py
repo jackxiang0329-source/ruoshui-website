@@ -25,7 +25,7 @@ class OverlayTests(unittest.TestCase):
             self.assertEqual((root/"copy.tex").read_bytes(),b"")
 
     def test_real_file_selection(self):
-        from build_chinese_overlay import SEEDS, PREFIX
+        from build_chinese_overlay import SEEDS, PREFIX, OVERLAY_PREFIX, FONT_INDEX_REL
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp)/"root";root.mkdir()
             out=Path(tmp)/"overlay";out.mkdir()
@@ -38,9 +38,12 @@ class OverlayTests(unittest.TestCase):
             db={n:([],[]) for n in SEEDS}
             db[SEEDS[0]]=([],["texmf-dist/"+rel for rel in names.values()]+["texmf-dist/tex/base.sty"])
             _,files=stage(root,db,{PREFIX+"tex/base.sty":4},out)
-            self.assertEqual({Path(p).name for p in files},REQUIRED)
+            self.assertEqual({Path(p).name for p in files},REQUIRED|{"ls-R"})
+            self.assertTrue(all(p.startswith(OVERLAY_PREFIX) for p in files))
+            self.assertIn("./tex/generic/rhmath:\n"+"busytex-fontindex.txt", (out/"ls-R").read_text())
+            self.assertIn("./tex:\n", (out/"ls-R").read_text())
             self.assertFalse((out/"tex/base.sty").exists())
-            self.assertNotIn("Absent.otf",(out/"busytex-fontindex.txt").read_text())
-            self.assertEqual(len(files),11)
+            self.assertNotIn("Absent.otf",(out/FONT_INDEX_REL).read_text())
+            self.assertEqual(len(files),12)
 
 if __name__=="__main__": unittest.main()

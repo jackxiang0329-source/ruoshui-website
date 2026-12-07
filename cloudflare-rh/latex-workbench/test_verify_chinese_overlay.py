@@ -23,8 +23,8 @@ def identity(raw):
 class OverlayDeliveryTests(unittest.TestCase):
     def test_report_and_delivery(self):
         payloads={name:name.encode() for name in ASSETS}
-        report={"schema":1,"kind":"rhmath-chinese-overlay","status":"candidate-not-compiled","required":sorted(REQUIRED),
-                "files":{"/texlive/texmf-dist/"+name:identity(b"x") for name in REQUIRED},
+        report={"schema":1,"kind":"rhmath-chinese-overlay","status":"candidate-not-compiled","required":sorted(REQUIRED),"resourceRoot":"/texmf/texmf-dist/",
+                "files":{"/texmf/texmf-dist/"+name:identity(b"x") for name in REQUIRED|{"ls-R"}},
                 "assets":{name:identity(raw) for name,raw in payloads.items()}}
         raw=json.dumps(report).encode()
         self.assertEqual(validate_report(raw),report)
@@ -40,7 +40,7 @@ class OverlayDeliveryTests(unittest.TestCase):
             payloads[ASSETS[0]]=b"x"*len(payloads[ASSETS[0]])
             with self.assertRaisesRegex(ValueError,"digest mismatch"):
                 verify_overlay_delivery("http://127.0.0.1:4173",local,opener)
-        report["files"]["/texlive/texmf-dist/ctexbook.cls"]=identity(b"")
+        report["files"]["/texmf/texmf-dist/ctexbook.cls"]=identity(b"")
         with self.assertRaisesRegex(ValueError,"Missing required"):
             validate_report(json.dumps(report))
 

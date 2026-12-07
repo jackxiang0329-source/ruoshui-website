@@ -648,3 +648,8 @@
 
 - 用户要求直接最大量修复。专项旧run 47837797908仍在真实资源准备，最新run 47838631608在独立镜像构建。此前每次完整树提取、三引擎全量索引和摘要复核不是小型附加包的必要前置；本轮不降低成品身份及实编门禁，改为只提取中文依赖闭包缺失文件和原Extra中已存在的字体路径对应的真实原生文件供字体索引生成。
 - 固定镜像digest、实际tlpdb、TeX Live发行标记及上游索引生成器blob保持不变。GNU tar以NUL分隔固定文件路径，无递归拷贝；逐条检查精确名单、普通文件及大小上限，不解出额外文件或链接。新增定向选择与实际tar反例。完整同源服务的既有全量资源准备不改。避免重复生成成功的JS/data：新增精确源码/固定版本缓存键，不使用宽松恢复键，命中也核验本地报告、基础loader与两资产摘要，仍运行真实浏览器编译。缓存仅候选CI，不作为发布来源。首次镜像拉取和SDK安装仍可能耗时；新路径未实际完成真实资源提取，不宣称四类资源已补齐。
+
+## 91. 2026-12-07 用户提供四类原始资源与真实补包搜索路径修复
+
+- 上传四ZIP已在独立本机实际读入且CRC全部通过：ctex 1565815字节（41475e9e1b50644cd9da6893bdf012d05873bee6afcceb9794e99531e040bfd2）、xecjk 1954320字节（c380e13ca09519443a71d14df428c09a39405f3569518880516d62b0d28a1724）、luatexja 4194510字节（9c47bfe031df4c9c5c45edc500f40e81faa5322c1c00c8da270ed17ef817fdfb）、fandol 26676913字节（9dedbe62c740eb9c8234c601ab9537907d81044a7942bbfb1626b089bec83839）。实际LuaTeX docstrip生成ctexart/ctexbook（2026/10/01 v2.6.6），实际TeX docstrip生成xeCJK 3.10.6；LuaTeX-ja README版本20261122.0并要求LaTeX2e 2025-06-01及其他依赖。六Fandol用fontTools解析且逐字节等于本机TeX Live 2025原装字体。许可证CTeX/xeCJK LPPL1.3c+、LuaTeX-ja modified BSD、Fandol GPL+字体例外。两原生2025引擎对上传CTeX均报Support package expl3 too old，不能强行替换固定2026资源。上传ZIP二进制未进入GitHub；仅记录证据及后续独立版本兼容性要求。
+- 首次真实专项run 47837797908 job146693200353：补包成功，120包、13082文件、11项齐；JS 2922129字节（5f26b6a54ce911b7d3fa16e80f9f795c8f5b4742f42d903a74f4f9fcf6f7e2c3），data 138367942字节（a749c8c4369fbaca348dff1df59474da2d1e4ac11770dc7ef4082bce43e3cda7），两引擎真实GET两文件200但ctexbook.cls not found。实际日志证实原树!!/texlive/texmf-dist以及独立/texmf/texmf-dist均为搜索路径，原树ls-R未包含新增资源；此为明确候选根因而非最终证明。将补包路径改为上游已声明的/texmf/texmf-dist独立树，保持原树及格式不变，生成独立ls-R并把字体索引放入可搜索tex/generic/rhmath目录；无原路径覆盖，新增报告及测试验证独立树和非空ls-R。旧包缓存将按源码变更失效。实际修复仍待新CI，不宣称已编译通过。
