@@ -628,7 +628,9 @@ export async function prepareProjectPublicationTex(project,file,taskIds){
 }
 // Dependency-free deterministic Office specs; result strings stay inert.
 function officeResultChunks(value,limit){
- const raw=JSON.stringify(value).replace(/[\u007f-\u009f\u202a-\u202e\u2066-\u2069\ufffe\uffff]/gu,ch=>'\\u'+ch.charCodeAt(0).toString(16).padStart(4,'0'));
+ // 避免 OOXML 客户端将字面 _xHHHH_ 误解成转义字符。仅改变 JSON 表示，不改变结果。
+ // 在分片前处理（含重叠模式），使重组后 JSON.parse 可逆。
+ const raw=JSON.stringify(value).replace(/[\u007f-\u009f\u202a-\u202e\u2066-\u2069\ufffe\uffff]/gu,ch=>'\\u'+ch.charCodeAt(0).toString(16).padStart(4,'0')).replace(/_(?=x[0-9a-f]{4}_)/gi,'\\u005f');
  const chunks=[];let i=0;
  while(i<raw.length){let end=Math.min(i+limit,raw.length);if(end<raw.length&&/[\ud800-\udbff]/u.test(raw[end-1]))end--;chunks.push(raw.slice(i,end));i=end}
  return chunks;
