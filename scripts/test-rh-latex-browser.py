@@ -1,10 +1,18 @@
 import tempfile
 """Real-browser gate: requires the staged workbench and network access to the pinned TeX resources."""
-import argparse, os, pathlib, subprocess, threading, zipfile, io, json
+import argparse, hashlib, os, pathlib, subprocess, threading, zipfile, io, json
 parser=argparse.ArgumentParser(description='RHMath main-site real browser acceptance')
 parser.add_argument('--modules-only', action='store_true', help='real browser isolated tool acceptance without TeX compilation')
 parser.add_argument('--smoke', action='store_true', help='independent cold and engine-switch probes')
+parser.add_argument('--handoff-only', action='store_true', help='only verify advanced ZIP transfer, no compiler execution')
+parser.add_argument('--handoff-output', type=pathlib.Path, help='new absolute directory for actual combined-book browser downloads')
 args=parser.parse_args()
+if args.handoff_output and (not args.handoff_only or not args.handoff_output.is_absolute()):
+    parser.error('--handoff-output requires --handoff-only and an absolute directory')
+if args.handoff_only and (args.smoke or args.modules_only):
+    parser.error('--handoff-only cannot be combined with another stage')
+if args.handoff_output:
+    args.handoff_output.mkdir(mode=0o700)
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from functools import partial
 from playwright.sync_api import sync_playwright, expect
@@ -193,6 +201,11 @@ def advanced_profile_handoff_probe(browser):
                 assert json.loads(z.read("rhmath-project.json"))==profile
                 assert all(z.read(name)==content for name,content in originals.items())
             expect(page.locator("#pdfActions")).to_be_hidden()
+            if args.handoff_output:
+                target=args.handoff_output/(engine+".zip")
+                exported.value.save_as(str(target))
+                assert target.read_bytes()==pathlib.Path(exported.value.path()).read_bytes()
+                print("PASS: actual main-site browser export",engine,hashlib.sha256(target.read_bytes()).hexdigest(),flush=True)
         assert not external,external
         print("PASS: unsupported-profile and combined Chinese book local ZIP roundtrips; no engine requests",flush=True)
     finally:
@@ -201,6 +214,10 @@ def advanced_profile_handoff_probe(browser):
 try:
     with sync_playwright() as p:
         browser=p.chromium.launch()
+        if args.handoff_only:
+            advanced_profile_handoff_probe(browser)
+            browser.close()
+            raise SystemExit(0)
         if args.smoke:
             smoke_matrix(browser)
             browser.close()
