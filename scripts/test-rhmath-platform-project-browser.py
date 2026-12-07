@@ -339,7 +339,19 @@ try:
         with other.expect_download(timeout=15000) as info:
             other.locator('#result-extract').click()
         assert Path(info.value.path()).read_bytes()==archive_files[0]['buffer']
-        print("真实数学及科研多任务统一归档与逐字节回读通过")
+        other.locator('#result-bundle').set_input_files({'name':'altered-other-record.json','mimeType':'application/json','buffer':json.dumps({**archive,'records':[archive_rows[0],{**archive_rows[1],'recordJson':archive_rows[1]['recordJson']+' '},archive_rows[2]]}).encode()})
+        other.locator('#result-verify-all').click()
+        expect(other.locator('#status')).to_contain_text('所选原始记录摘要不一致')
+        other.locator('#result-bundle').set_input_files(str(archive_path))
+        before_revision=other.locator('#revision').inner_text()
+        other.locator('#result-verify-all').click()
+        expect(other.locator('#status')).to_contain_text('包内全部 3 项记录与当前本机回执一致')
+        expect(other.locator('#revision')).to_have_text(before_revision)
+        other.locator('#result-bundle').set_input_files({'name':'historical-pipeline.json','mimeType':'application/json','buffer':json.dumps(historical).encode()})
+        other.locator('#result-verify-all').click()
+        expect(other.locator('#status')).to_contain_text('包内全部 2 项记录与当前本机回执一致')
+        expect(other.locator('#revision')).to_have_text(before_revision)
+        print("真实数学及科研多任务统一归档、整包核验、非选中项篡改拒绝与逐字节回读通过")
         # Actual descending-x data passes cleaning but the integration Worker rejects it.
         bad_integral={'name':'descending-integral.json','mimeType':'application/json','buffer':json.dumps({'op':'data_clean','csv':'x,y\n3,6\n2,4\n1,2','delimiter':',','columns':['x','y'],'dropMissing':True,'dropDuplicates':True}).encode()}
         other.locator('#source-file').set_input_files(bad_integral)
