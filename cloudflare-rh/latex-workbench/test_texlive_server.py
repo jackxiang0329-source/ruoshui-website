@@ -146,6 +146,7 @@ class FontAuditTests(unittest.TestCase):
                     with urlopen(base + f"/{engine}/26/sample", timeout=5) as response:
                         self.assertEqual(response.read(), expected)
                         self.assertEqual(response.headers["fileid"], "sample.sty")
+                        self.assertEqual(response.headers["X-RHMath-Resource-SHA256"], hashlib.sha256(expected).hexdigest())
                 with urlopen(base + "/26/sample.sty", timeout=5) as response:
                     self.assertEqual(response.read(), index["sample.sty"].read_bytes())
             finally:
@@ -170,6 +171,7 @@ class FontAuditTests(unittest.TestCase):
                     with urlopen(Request(base + "/xe/26/article.cls", method="HEAD"), timeout=5) as response:
                         self.assertEqual(response.headers.get("fileid"), "article.cls")
                         self.assertEqual(response.headers.get("Content-Type"), "application/octet-stream")
+                        self.assertEqual(response.headers.get("X-RHMath-Resource-SHA256"), hashlib.sha256(b"fixture").hexdigest())
                         self.assertEqual(response.read(), b"")
                     if not complete:
                         with self.assertRaises(HTTPError) as cm:
