@@ -1,7 +1,7 @@
 // Native TeX fixture acceptance; run in a trusted local TeX Live installation, never arbitrary user projects.
 import assert from "node:assert/strict";
 import {mkdtemp,cp,readFile,rm,mkdir,writeFile} from "node:fs/promises";
-import {chineseBook} from "../src/latex-chinese-starter.js";
+import {starter} from "../src/latex-starters.js";
 import {tmpdir} from "node:os";
 import {join,resolve} from "node:path";
 import {spawnSync} from "node:child_process";
@@ -43,7 +43,7 @@ try{
   assert.doesNotMatch(log,/Missing character:|undefined references|Citation[^\n]*undefined|Label\(s\) may have changed/i);
   console.log(engine+" + BibTeX: true PDF ("+pdf.length+" bytes), bibliography and theorem reference verified");
  }
- const book=chineseBook(),bookDir=join(work,"ctexbook");
+ const book=starter("ctexbook"),bookDir=join(work,"ctexbook");
  await mkdir(join(bookDir,"chapters"),{recursive:true});
  await writeFile(join(bookDir,"main.tex"),book.main);
  for(const [path,content] of book.files)await writeFile(join(bookDir,path),content);

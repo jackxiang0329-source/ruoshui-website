@@ -7,14 +7,14 @@ on:
     paths:
       - 'cloudflare-rh/latex-workbench/**'
       - 'cloudflare-rh/public/latex/examples/**'
-      - 'cloudflare-rh/src/latex-chinese-starter.js'
+      - 'cloudflare-rh/src/latex-starters.js'
       - '.github/workflows/rhmath-native-latex-acceptance.yml'
   pull_request:
     branches: [main]
     paths:
       - 'cloudflare-rh/latex-workbench/**'
       - 'cloudflare-rh/public/latex/examples/**'
-      - 'cloudflare-rh/src/latex-chinese-starter.js'
+      - 'cloudflare-rh/src/latex-starters.js'
       - '.github/workflows/rhmath-native-latex-acceptance.yml'
 permissions:
   contents: read
