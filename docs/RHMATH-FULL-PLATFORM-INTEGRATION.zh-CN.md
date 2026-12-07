@@ -216,3 +216,10 @@
 - 新增 remote-book 专项：保持原始 combined 书籍、Biber/MakeIndex 与 PDF 文本断言。导入真实工程后明确启用同源资源，要求两种 Unicode 引擎各自实际 HTTP 获取 ctexbook.cls（fileid、响应字节 SHA-256 与服务器原件相符），真实 PDF 含中文、跨章编号、文献、索引文本，并验证不缓存结果。离线 book/full 门禁不变，远程通过不意味着离线通过。
 - 新增仅供隔离 CI 的 stage-texlive-resource.sh：从 texlive/texlive:latest 拉取后记录仓库摘要、固定本次本机镜像 ID，读取实际 TEXMFROOT/TEXMFDIST、原始 2026 release marker、双引擎版本。提取真实发行树（不含 doc/source），固定 TeXlyre/texlyre-busytex-build@d45c17bf9e9cff60b1092024730561b51777d453 的 scripts/build_font_index.py，Git blob 347cc16945ec3ab24f787be9c2edd51aa8d01193 验真后用 fonttools==4.59.2 生成实际字体索引，通过现有资源服务启动门禁，再挂载只读树。镜像标签并非跨次不可变，原生发行树与 WASM 预置版本的细粒度兼容性、磁盘预算及字体索引仍需实际验证。
 - 分阶段工作流保留 PR smoke，集成分支编译相关推送触发 remote-book，独立并发组避免普通 PR smoke 取消专项；资源服务仍只在测试 profile 启动，无生产凭据或用户资料。新 CI 尚未完成，未宣称 ctexbook、字体、Biber 或 MakeIndex 已修复。未改变生产、私有D1或完整离线发布门禁。
+
+## 27. 2026-12-07 中文专项并发修复与主站XZ解压资源外置
+
+- 前一专项 run 47779720826 job 146495470168 实际日志显示 MODE: smoke，且构建时被取消，未执行远程资源准备；因此更正§26的触发预期。分阶段工作流改为PR并行 smoke、remote-book 两个矩阵任务，手动仍可指定阶段，普通main推送保留smoke；job级并发按模式隔离，remote-book不取消正在运行任务，保留最新待运行任务的GitHub调度语义。实际 run 47780583953 中 remote-book job 146498312889 已运行，smoke job 146498313327 取消。尚未取得实编结论。追加磁盘及模式诊断。
+- 主站历史 run 47776162602 job 146484515780 实际日志：pdf-default成功；xe-default退出3并报 internal error; cannot read font names；xe-filename与xe-family在fontspec下载HTTP200后反复出现 XzReadableStream._getModuleInstance Failed to fetch，浏览器控制台明确拒绝 data:application/wasm;base64 请求（CSP）。因此解压问题与默认XeTeX字体问题分别跟踪，不推断两者根因相同。
+- 主站构建候选：保留固定Siglum runtime.json及原始xzwasm.js SHA-256下载验证，只接受原始模块中唯一完整的引号包裹WASM data URI，验证规范Base64、体积及真实WebAssembly.validate，将该字面值替换为固定同源 /static/latex/xzwasm.wasm，输出原始二进制与修改后的JS及变换来源摘要；不匹配即构建失败，不自动改写其他代码或放宽CSP。静态验收新增真实WASM验证与资源指纹、路径及变换声明检查；客户端资源自检增加WASM MIME、文件头和SHA-256，新增合成最小WASM及负向测试。新增资源无缓存、正确MIME，现有CSP不变。
+- 当前基线 f89c3d2 查询时13项工作流8项通过、5项运行，主站共享项目预检通过。新源码已推送，未取得真实上游模块转换或新SDK实编结果；上游字面值形态尚未核验，构建门禁会明确拒绝不兼容形态。独立中文宏包、字体与主站XeTeX默认字体故障仍是发布阻塞。生产及私有考试D1不变。
