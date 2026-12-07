@@ -17,7 +17,7 @@ function handoffFields(parent,module,label,columnsLabel){
  const action=make('label','下游分析');action.append(adapter);parent.append(action);
  if(module==='research'){
   columns.type='text';columns.maxLength=1000;columns.setAttribute('aria-label',columnsLabel);
-  const field=make('label','数值列名称（逗号分隔，须与表头一致）');field.append(columns);parent.append(field);
+  const field=make('label','数值列名称（逗号分隔，须与表头一致；积分依次填写 x、y）');field.append(columns);parent.append(field);
  }
  return ()=>({adapter:adapter.value,columns:columns.value.split(',').map(v=>v.trim()).filter(Boolean)});
 }
