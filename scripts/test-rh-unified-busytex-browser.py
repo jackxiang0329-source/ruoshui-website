@@ -6,7 +6,7 @@ from playwright.sync_api import sync_playwright, expect
 ORIGIN="http://127.0.0.1:4173"
 FIXTURES=[
     ("pdflatex",r"\documentclass{article}\begin{document}RHMathUnifiedPDF\end{document}",["RHMathUnifiedPDF"]),
-    ("xelatex",r"\documentclass[UTF8,fontset=fandol]{ctexart}\begin{document}中文统一编译 RHMathUnifiedXe\end{document}",["中文统一编译","RHMathUnifiedXe"]),
+    ("xelatex",r"\documentclass[UTF8,fontset=fandol]{ctexart}\begin{document}中文统一编译 RHMathUnifiedXe\input{chapters/child}\end{document}",["中文统一编译","RHMathUnifiedXe","中文附件内容"]),
 ]
 
 def compile_fixture(page,engine,source,tokens):
@@ -42,6 +42,13 @@ with sync_playwright() as p:
             page=context.new_page()
             page.goto(ORIGIN+"/latex.html",wait_until="domcontentloaded",timeout=30000)
             page.locator("#unifiedBusytex").check()
+            if engine=="xelatex":
+                page.locator("details").filter(has=page.locator("#newPath")).evaluate("(node) => node.open = true")
+                page.locator("#newPath").fill("chapters/child.tex")
+                page.locator("#newFile").click()
+                page.locator("#dependencyText").fill("中文附件内容")
+                page.locator("#saveDependency").click()
+                expect(page.locator("#compile")).to_be_enabled(timeout=10000)
             compile_fixture(page,engine,source,tokens)
             assert not blocked,blocked
             for name in ("texlive-rhmath-zh.js","texlive-rhmath-zh.data"):
