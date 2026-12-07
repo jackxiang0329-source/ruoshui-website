@@ -37,6 +37,22 @@ root=Path(__file__).resolve().parent.parent/"public"/"latex"/"examples"
 runtime_pins=json.loads(Path(__file__).with_name("versions.json").read_text(encoding="utf-8"))
 runtime_assets=runtime_pins["busytex"]["runtimeAssets"]
 assert len(runtime_assets)==13 and len(set(runtime_assets))==13
+# Independently recorded expectations for the exact SHA-pinned assets-v1.4.1.
+# This is static loader coverage only, not validation of class versions or compilation.
+def verify_publication_inventory(inventory):
+    required={"article.cls","ctexbook.cls","ctexart.cls","fontspec.sty","xeCJK.sty","luatexja.sty","biblatex.sty","makeidx.sty","busytex-fontindex.txt","FandolSong-Regular.otf","FandolSong-Bold.otf","FandolHei-Regular.otf","FandolHei-Bold.otf","FandolKai-Regular.otf","FandolFang-Regular.otf","elegantbook.cls","elegantnote.cls","elegantpaper.cls"}
+    base_coverage={"article.cls":2,"makeidx.sty":2}
+    expected={"basic":(7185,base_coverage),
+              "recommended":(13236,{**base_coverage,"fontspec.sty":1}),
+              "extra":(23883,{**base_coverage,"fontspec.sty":1,"biblatex.sty":1,"elegantbook.cls":1,"elegantnote.cls":1,"elegantpaper.cls":1})}
+    assert isinstance(inventory,dict) and set(inventory)==set(expected), "Missing publication inventory"
+    for collection,(count,listed) in expected.items():
+        row=inventory[collection]
+        assert row["status"]=="listed" and row["files"]==count, "Pinned loader metadata changed: "+collection
+        assert row["coverage"]=={name:listed.get(name,0) for name in required}, "Pinned publication coverage changed: "+collection
+        assert isinstance(row["missing"],list) and len(row["missing"])==len(required-listed.keys()) and set(row["missing"])==required-listed.keys(), "Missing resource evidence inconsistent: "+collection
+        print("PASS: pinned static publication inventory",collection,count,"entries;",len(row["missing"]),"of",len(required),"fixed resources absent",flush=True)
+
 def verify_runtime_assets():
     target=base+"/texlyre/core/busytex/rhmath-runtime-provenance.json"
     with urlopen(target,timeout=30) as response:
@@ -49,6 +65,7 @@ def verify_runtime_assets():
     assert identity["release"]==pins["busytex"]["version"]
     assert identity["upstreamArchiveSha256"]==pins["busytex"]["sha256"] and identity["texlyreCommit"]==pins["primary"]["commit"]
     assert set(identity["assets"])==set(runtime_assets)
+    verify_publication_inventory(identity["publicationInventory"])
     for name in runtime_assets:
         target=base+"/texlyre/core/busytex/"+name
         with urlopen(Request(target,method="HEAD"),timeout=30) as response:

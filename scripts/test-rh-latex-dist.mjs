@@ -20,7 +20,7 @@ const root=await mkdtemp(join(tmpdir(),'rh-latex-dist-'));
 try{
  const put=async(p,body)=>{await mkdir(dirname(join(root,p)),{recursive:true});await writeFile(join(root,p),body)};
  const data='test asset',sha256=createHash('sha256').update(data).digest('hex');
- const manifest={schema:1,release:'tl2026-0cc2592f50103429',upstreamManifestSha256:'ad16c58e79097e14a148a913adadca9797f6228b7468426ad18b032193f79198',assets:Object.fromEntries(['worker.js','busytex.js','xzwasm.js','xzwasm.wasm'].map(name=>[name,{bytes:Buffer.byteLength(data),sha256}]))};
+ const manifest={schema:1,release:'tl2026-0cc2592f50103429',upstreamManifestSha256:'ad16c58e79097e14a148a913adadca9797f6228b7468426ad18b032193f79198',upstreamWasmSha256:null,assets:Object.fromEntries(['worker.js','busytex.js','xzwasm.js','xzwasm.wasm'].map(name=>[name,{bytes:Buffer.byteLength(data),sha256}]))};
  const page='<link rel="stylesheet" href="/static/latex/katex/katex.min.css"><script type="module" src="/static/latex/workbench.js"></script><script type="module" src="/static/latex/math-console.js"></script><script type="module" src="/static/latex/research-console.js"></script>';
  const reviewPage='<script src="/research-review-core.js"></script><script src="/research-review.js"></script><script src="/research-review-bibliography.js"></script>';
  const fullPage=page+'<a href="/research-hub.html">科研中心</a>'+'<a href="/research-review.html">综述</a><a href="/research-measurement.html">测量</a>'+'<a href="#rhEvidence">文献</a><a href="#rhMeasurement">测量</a><section id="rhEvidence"></section><section id="rhMeasurement"></section>'+reviewPage+'<script src="/research-measurement-core.js"></script><script src="/research-measurement.js"></script>';
@@ -38,6 +38,14 @@ try{
  }
  await put('static/latex/runtime-status.json',JSON.stringify(manifest));
  assert.equal((await verifyLatexDist(root)).files,90);
+ // A pinned manifest can omit an upstream WASM digest (explicit null), or supply a lowercase digest.
+ await put('static/latex/runtime-status.json',JSON.stringify({...manifest,upstreamWasmSha256:'b'.repeat(64)}));
+ assert.equal((await verifyLatexDist(root)).files,90);
+ for(const bad of [undefined,'','bad','A'.repeat(64),123]){
+  await put('static/latex/runtime-status.json',JSON.stringify({...manifest,upstreamWasmSha256:bad}));
+  await assert.rejects(verifyLatexDist(root),/Invalid upstream WASM digest evidence/);
+ }
+ await put('static/latex/runtime-status.json',JSON.stringify(manifest));
  // A modified JS with a matching local digest must still fail source reconstruction.
  const modified=xzJs+'\n/* unexpected modification */';
  await put('static/latex/xzwasm.js',modified);
