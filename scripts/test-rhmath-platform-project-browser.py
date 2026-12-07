@@ -429,6 +429,20 @@ try:
         expect(other.locator('#status')).to_contain_text('未编译、未重新计算、未上传或调用模型')
         print('PASS: actual editable research TeX download, reversible complete JSON and unchanged project',flush=True)
         import zipfile
+        other.locator('#result-bundle').set_input_files(str(archive_path))
+        other.locator('#publication-tasks').select_option([archive_ids[2],archive_ids[0]])
+        with other.expect_download(timeout=15000) as tex_zip_info:
+            other.locator('#publication-tex-zip').click()
+        assert tex_zip_info.value.suggested_filename.endswith('.zip')
+        with zipfile.ZipFile(tex_zip_info.value.path()) as z:
+            assert z.testzip() is None and set(z.namelist())=={'main.tex','rhmath-project.json'}
+            assert z.read('main.tex')==Path(tex_info.value.path()).read_bytes()
+            profile=json.loads(z.read('rhmath-project.json'))
+            assert profile=={'format':'rhmath-latex-project','version':1,'main':'main.tex','mode':'tex','engine':'xelatex','template':'paper','advanced':{'collection':'extra','biber':False,'bibtex':False,'index':False,'scope':'project'}}
+        expect(other.locator('#revision')).to_have_text(before_revision)
+        expect(other.locator('#status')).to_contain_text('工程原件和配置重读通过')
+        expect(other.locator('#status')).to_contain_text('未编译、未重新计算、未上传或调用模型')
+        print('PASS: actual research XeLaTeX project ZIP, exact report bytes and portable profile',flush=True)
         import xml.etree.ElementTree as ET
         W='http://schemas.openxmlformats.org/wordprocessingml/2006/main'
         S='http://schemas.openxmlformats.org/spreadsheetml/2006/main'
