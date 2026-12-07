@@ -196,6 +196,21 @@ async function docxText(file,signal){
  if(!paragraphs.some(p=>p.trim()))throw Error('DOCX 没有可提取的正文。');
  return checkAttachmentText('（DOCX 正文与原生公式结构转录：'+formulaCount+' 个公式；未保留字体样式、页眉脚注及表格布局，公式语义仍需核对）\n'+paragraphs.join('\n'));
 }
+// Preserve page provenance even when a mobile filename is very long. Labels
+// are limited to 260 UTF-16 units by the shared request contract.
+export function attachmentImageLabel(name,{page=null,prefix=''}={}){
+ if(typeof name!=='string'||typeof prefix!=='string'||prefix.length>32||page!==null&&(!Number.isSafeInteger(page)||page<1||page>30))throw Error('图像资料标记无效。');
+ const suffix=page===null?'':' 第 '+page+' 页',budget=260-prefix.length-suffix.length;
+ let base=name;
+ if(base.length>budget)base=base.slice(0,budget-1).replace(/[\uD800-\uDBFF]$/u,'')+'…';
+ return prefix+base+suffix;
+}
+export function pdfRasterScale(width,height){
+ if(!Number.isFinite(width)||!Number.isFinite(height)||width<=0||height<=0)throw Error('PDF 页面尺寸无效。');
+ const scale=Math.min(1600/Math.max(width,height),3);
+ if(!Number.isFinite(scale)||scale<=0||!Number.isFinite(width*scale)||!Number.isFinite(height*scale))throw Error('PDF 页面尺寸无效。');
+ return scale;
+}
 async function pdfMaterial(file,{vision,autoVision=false,remainingImages,signal}){
  const pdfjs=await import('/static/pdf/pdf.mjs');signal.throwIfAborted();
  pdfjs.GlobalWorkerOptions.workerSrc='/static/pdf/pdf.worker.mjs';
@@ -222,13 +237,15 @@ async function pdfMaterial(file,{vision,autoVision=false,remainingImages,signal}
      if(images.length>=remainingImages)throw Error('需要识别的 PDF 页面超过剩余视觉页数，请拆分资料。');
      visualPages.push(n);
      const native=page.getViewport({scale:1});
-     const viewport=page.getViewport({scale:Math.min(1600/Math.max(native.width,native.height),3)});
-     const canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.ceil(viewport.width));canvas.height=Math.max(1,Math.ceil(viewport.height));
+     const viewport=page.getViewport({scale:pdfRasterScale(native.width,native.height)});
+     const width=Math.max(1,Math.ceil(viewport.width)),height=Math.max(1,Math.ceil(viewport.height));
+     if(!Number.isSafeInteger(width)||!Number.isSafeInteger(height)||viewport.width<=0||viewport.height<=0||width>1601||height>1601)throw Error('PDF 页面转图尺寸无效。');
+     const canvas=document.createElement('canvas');canvas.width=width;canvas.height=height;
      const render=page.render({canvas,viewport,background:'#fff'});const cancel=()=>render.cancel();signal.addEventListener('abort',cancel,{once:true});
      try{
       await render.promise;signal.throwIfAborted();
       const blob=await new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(Error('PDF 页面转图失败')),'image/jpeg',0.86));
-      images.push({label:file.name+' 第 '+n+' 页',url:await imageData(blob,signal)});
+      images.push({label:attachmentImageLabel(file.name,{page:n}),page:n,url:await imageData(blob,signal)});
       if(images.reduce((a,b)=>a+b.url.length,0)>AI_IMAGE_LIMIT)throw Error('PDF 页面图像超过 6 MiB，请拆分。');
      }finally{signal.removeEventListener('abort',cancel);canvas.width=canvas.height=0}
     }
@@ -248,7 +265,7 @@ export async function readAiAttachment(file,{vision=false,autoVision=false,remai
  if(kind==='xlsx'||kind==='pptx')return {text:checkAttachmentText(await extractOfficeText(file,kind,signal)),images:[]};
  if(kind==='image'){
   if(!vision||remainingImages<1)throw Error('图片需要启用视觉资料，且总数最多 8 张。');
-  return {text:'（图像资料）',images:[{label:file.name,url:await imageData(file.slice(0,file.size,mime),signal)}]};
+  return {text:'（图像资料）',images:[{label:attachmentImageLabel(file.name),url:await imageData(file.slice(0,file.size,mime),signal)}]};
  }
  if(file.size>AI_INPUT_LIMIT)throw Error('文本附件超过 120 KB：'+file.name);
  const text=decoder.decode(await file.arrayBuffer());signal.throwIfAborted();return {text:checkAttachmentText(text),images:[]};
