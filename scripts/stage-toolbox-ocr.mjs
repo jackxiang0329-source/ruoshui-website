@@ -5,6 +5,7 @@ import {createHash} from 'node:crypto';
 import {tmpdir} from 'node:os';
 import {join,resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
+import {parseIp,scanCountryCsv} from '../cloudflare-rh/public/toolbox/toolbox-geo-ip.js';
 const packages=[
  ['tesseract.js','6.0.1',[['dist/tesseract.esm.min.js','tesseract.esm.min.js'],['dist/worker.min.js','worker.min.js'],['dist/worker.min.js.LICENSE.txt','worker.LICENSE.txt'],['dist/tesseract.min.js.LICENSE.txt','tesseract.LICENSE.txt'],['LICENSE.md','tesseract-package.LICENSE.md']]],
  ['tesseract.js-core','6.0.0',[['tesseract-core-lstm.wasm.js','tesseract-core-lstm.wasm.js'],['LICENSE','core.LICENSE']]],
@@ -49,6 +50,13 @@ export async function stageToolboxOcr(dest){
   for(const [name,size,blob] of [['dbip-country-ipv4-num.csv',6853837,'0adc3e99e621a1648594fda618c1463214d36d7b'],['dbip-country-ipv6-num.csv',12226464,'fe7b0af0b2f24073c6a865bb5bd71cd9a04e4dd4'],['DBIP-LICENSE',511,'8b9a5a16a1b6689fc241897a4b1d1af5f3a78928']]){
    const data=run('curl',['--fail','--silent','--show-error','--max-time','120','--max-filesize',String(size),'--proto','=https','https://raw.githubusercontent.com/ip-location-db/dbip-country/'+ipCommit+'/'+name],temp);
    if(data.length!==size||createHash('sha1').update('blob '+size+'\0').update(data).digest('hex')!==blob)throw Error('DB-IP 固定快照完整性不一致：'+name);
+   // Validate the same pinned bytes and lookup implementation before publishing assets.
+   if(name.endsWith('.csv')){
+    const ipv4=name.includes('ipv4'),probe=parseIp(ipv4?'1.0.0.1':'2001:4860:4860::8888');
+    const audit=scanCountryCsv(data.toString('utf8'),probe,{conflictPolicy:'query'});
+    if(!audit.hit||audit.ambiguousCodes.length||(ipv4&&audit.hit.countryCode!=='AU')||audit.count<(ipv4?100000:10000))throw Error('DB-IP 固定快照唯一匹配验收失败：'+name);
+    console.log('DB-IP 固定快照验收：'+JSON.stringify({name,count:audit.count,normalized:audit.normalizedCount,conflictingRanges:audit.conflictingRanges,firstConflict:audit.firstConflict,probeCountry:audit.hit.countryCode}));
+   }
    await writeFile(join(dest,name),data);manifest.assets[name]={bytes:data.length,sha256:createHash('sha256').update(data).digest('hex')};
   }
   manifest.packages['dbip-country']={commit:ipCommit,license:'CC-BY-4.0'};
