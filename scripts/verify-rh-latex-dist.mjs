@@ -58,8 +58,15 @@ export async function verifyLatexDist(root){
  const manifest=JSON.parse(await readFile(join(root,'static/latex/runtime-status.json'),'utf8'));
  if(manifest.schema!==1||manifest.release!==release||manifest.upstreamManifestSha256!=='ad16c58e79097e14a148a913adadca9797f6228b7468426ad18b032193f79198')throw Error('Unexpected TeX runtime manifest');
  for(const name of ['worker.js','busytex.js','xzwasm.js','xzwasm.wasm']){const path='static/latex/'+name,meta=manifest.assets?.[name],data=await readFile(join(root,path));if(meta?.bytes!==data.length||meta.sha256!==createHash('sha256').update(data).digest('hex'))throw Error('Runtime asset integrity mismatch: '+path)}
- const xz=await readFile(join(root,'static/latex/xzwasm.js'),'utf8');
- if(manifest.xzTransform?.kind!=='same-origin-wasm-v1'||!/^[a-f0-9]{64}$/.test(manifest.xzTransform.upstreamSha256||'')||!xz.includes('/static/latex/xzwasm.wasm')||xz.includes('data:application/wasm;base64,')||!WebAssembly.validate(await readFile(join(root,'static/latex/xzwasm.wasm'))))throw Error('Invalid XZ WASM transformation');
+ const xz=await readFile(join(root,'static/latex/xzwasm.js'),'utf8'),xzWasm=await readFile(join(root,'static/latex/xzwasm.wasm'));
+ const localLiteral=/(['"])\/static\/latex\/xzwasm\.wasm\1/g;
+ const xzMatches=[...xz.matchAll(localLiteral)];
+ if(manifest.xzTransform?.kind!=='same-origin-wasm-v1'||!/^[a-f0-9]{64}$/.test(manifest.xzTransform.upstreamSha256||'')||xzMatches.length!==1||xz.includes('data:application/wasm;base64,')||!WebAssembly.validate(xzWasm))throw Error('Invalid XZ WASM transformation');
+ // Reconstruct the original verified upstream module byte-for-byte. The manifest's
+ // source digest is a build-time provenance claim, not an external signature.
+ const [literal,quote]=xzMatches[0];
+ const original=xz.replace(literal,quote+'data:application/wasm;base64,'+xzWasm.toString('base64')+quote);
+ if(createHash('sha256').update(original).digest('hex')!==manifest.xzTransform.upstreamSha256)throw Error('XZ upstream reconstruction digest mismatch');
  const html=await readFile(join(root,'latex.html'),'utf8');if(!html.includes('/static/latex/workbench.js'))throw Error('LaTeX page missing workbench entry');if(!html.includes('/static/latex/katex/katex.min.css'))throw Error('LaTeX page missing KaTeX CSS');if(!html.includes('/static/latex/math-console.js'))throw Error('LaTeX page missing math console entry');if(!html.includes('/static/latex/research-console.js'))throw Error('LaTeX page missing research console entry');
  const hub=await readFile(join(root,'research-hub.html'),'utf8');if(!html.includes('/research-hub.html')||!hub.includes('/research-compute.html#rhResearchConsole'))throw Error('Missing research hub entry');
  const aiExam=await readFile(join(root,'exam-ai/index.html'),'utf8');
