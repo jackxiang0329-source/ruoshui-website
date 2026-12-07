@@ -2,7 +2,7 @@ import {BusyTexRunner,XeLatex,PdfLatex,LuaLatex} from "texlyre-busytex";
 import {pathOf,validate,pdfOK,LIMIT,diagnostics,lineRange,checkNewPath,editChanged,chooseMain,scanProjectProfile,importedSettings,compileSnapshot,currentCompile,chapterCandidates,completionIndex,MATH_SNIPPETS} from "./policy.mjs";
 import {packZip,unpackZip} from "./zip.mjs";
 import {incomingPaths,wrapperRoot,unwrapRows,chooseImportedMain,compilePathPlan,restoreCompilePaths} from "./project-import.mjs";
-import {addProfile,readProfile} from "./project-profile.mjs";
+import {addProfile,readProfile,publicationTemplate} from "./project-profile.mjs";
 import {loadProject,saveProject,clearProject,revisionOf,autoPreference,hasUnsavedChanges} from "./persistence.mjs";
 import "./style.css";
 import {searchProject,isProjectTextPath,planProjectReplacement} from "./project-search.mjs";
@@ -13,7 +13,7 @@ const $=id=>document.getElementById(id),enc=new TextEncoder(),dec=new TextDecode
 $("compileBudget").textContent=String(COMPILE_MS/60000);
 const sample="\\documentclass{article}\n\\usepackage{amsmath}\n\\begin{document}\n\\[\\sum_{k=1}^n k=\\frac{n(n+1)}2.\\]\n\\end{document}\n";
 let files=new Map(),selected="",editing="",baseline="",job=null,urls=[],loading=false,persistTimer=null,persistQueue=Promise.resolve(),persistRevision=0,storedRevision=null,localPersistenceEnabled=true,storageBlocked=false,editGeneration=0,savedGeneration=0;
-let resultCache=null,auxBaseline=null,composing=false;
+let resultCache=null,auxBaseline=null,composing=false,projectTemplate='paper';
 const fullPdfHistory=lastFullPdf(url=>URL.revokeObjectURL(url));
 const warm=warmPool({dispose:terminate,onIdle:reason=>{$("warmInfo").textContent=reason==="retained"?"已保留一个空闲引擎；45 秒内最多再实编两次。":reason==="expired"?"空闲超时，已释放引擎。":"已释放空闲引擎。"}});
 $("warmEngine").onchange=()=>{warm.clear();$("warmInfo").textContent=$("warmEngine").checked?"热启动实验已开启；下次符合条件的实编后尝试保留。":"热启动关闭。"};
@@ -120,7 +120,7 @@ function resetChapterTrial(){warm.clear();$("warmEngine").checked=false;$("warmI
 function renderTree(){const tree=$("tree");tree.replaceChildren();for(const path of [...files.keys()].sort()){const item=document.createElement("li");if(isProjectTextPath(path)){const button=document.createElement("button");button.type="button";button.className="tree-file";button.textContent=path;button.title=path;button.disabled=!!job||loading;if(path===editing)button.setAttribute("aria-current","page");button.addEventListener("click",()=>{if(job||loading)return;if(path===editing){navigationEpoch++;if(professional)professional.focus();else $("source").focus();return}try{save();const pending=editFile(path),epoch=navigationEpoch;void pending.then(()=>{if(epoch!==navigationEpoch||path!==editing||job||loading)return;if(professional)professional.focus();else $("source").focus();status("已打开 "+path)}).catch(error=>status(error.message))}catch(error){status(error.message)}});item.append(button)}else{const label=document.createElement("span");label.textContent=path+"（资源文件）";item.append(label)}tree.append(item)}}
 function show(main){resetChapterTrial();clearProjectSearch("工程已更新；可搜索全部文本文件。");selected=main;$("main").replaceChildren(...[...files.keys()].filter(x=>/\.tex$/i.test(x)).map(x=>new Option(x,x)));$("main").value=main;const editable=[...files.keys()].filter(isProjectTextPath);$("edit").replaceChildren(...editable.map(x=>new Option(x,x)));editFile(main);scopeInfo()}
 function editFile(path){if(!files.has(path)||!isProjectTextPath(path))throw Error("该文件不是可编辑的工程文本");const text=new TextDecoder("utf-8",{fatal:true}).decode(files.get(path));navigationEpoch++;editing=path;$("edit").value=path;$("source").value=text;baseline=$("source").value;renderTree();return refreshProfessional();}
-function persistSnapshot(){save();return {version:1,updatedAt:Date.now(),main:selected,editing,settings:{scope:$("compileScope").value,engine:$("engine").value,collection:$("collection").value,biber:$("biber").checked,bibtex:$("bibtex").checked,index:$("index").checked},files:[...files].map(([path,content])=>({path,content}))};}
+function persistSnapshot(){save();return {version:1,updatedAt:Date.now(),main:selected,editing,settings:{template:projectTemplate,scope:$("compileScope").value,engine:$("engine").value,collection:$("collection").value,biber:$("biber").checked,bibtex:$("bibtex").checked,index:$("index").checked},files:[...files].map(([path,content])=>({path,content}))};}
 function persistNow(manual=false){
  if((!localPersistenceEnabled&&!manual)||storageBlocked||!files.size||(!manual&&!hasUnsavedChanges(editGeneration,savedGeneration)))return Promise.resolve();
  let snapshot;try{snapshot=persistSnapshot()}catch(error){showSave("未保存："+error.message+"；请导出 ZIP 备份");return Promise.resolve()}
@@ -138,6 +138,7 @@ async function restoreProject(){
  const settings=saved.settings;
  if(!settings||!["project","main"].includes(settings.scope??"project")||!["xe","pdf","lua"].includes(settings.engine)||!["recommended","basic","extra"].includes(settings.collection)||["biber","bibtex","index"].some(k=>typeof settings[k]!=="boolean"))throw Error("本机保存的编译设置无效");
  if(saved.editing&&restored.has(saved.editing)&&isProjectTextPath(saved.editing))utf8.decode(restored.get(saved.editing));
+ projectTemplate=publicationTemplate(settings.template);
  files=restored;$("remotePackages").checked=false;$("remoteInfo").textContent="按需资源服务关闭。";$("compileScope").value=settings.scope??"project";show(main);$("engine").value=settings.engine;$("collection").value=settings.collection;for(const key of ["biber","bibtex","index"])$(key).checked=settings[key];
  if(saved.editing&&files.has(saved.editing)&&isProjectTextPath(saved.editing))editFile(saved.editing);
  clearOutput();status("已恢复本机浏览器自动保存的工程（仅此设备，不云同步）");return true;
@@ -149,6 +150,7 @@ async function clearLocalSnapshot(){
 }
 function profileScanInfo(scan){return "静态检查 "+scan.scanned+" 个引用文件"+(scan.skipped?"，跳过 "+scan.skipped+" 个过大或非 UTF-8 文件":"")+(scan.dynamic?"；部分引用无法静态解析":"")+(scan.excluded?"；编译根外 "+scan.excluded+" 个文件未扫描":"")+"。不代表实际宏包或字体已安装。"}
 function applyImportedSettings(source,profile=null,main=null){
+ projectTemplate=publicationTemplate(profile?.template);
  $("remotePackages").checked=false;$("remoteInfo").textContent="按需资源服务关闭。";
  const scan=main?scanProjectProfile(files,main,profile?.advanced?.scope??"project"):null;
  const s=importedSettings(source,profile,scan?.suggestion);
@@ -167,7 +169,7 @@ $("main").addEventListener("change",()=>{try{save();const candidate=$("main").va
 $("edit").addEventListener("change",()=>{try{save();editFile($("edit").value)}catch(e){$("edit").value=editing;status(e.message)}});
 $("reset").onclick=()=>{if(confirm("重置将清除当前工程，是否继续？"))reset()};
 $("zip").addEventListener("change",async e=>{if(job||loading)return;const file=e.target.files[0];if(!file)return;loading=true;busy(true);try{if(file.size>LIMIT+2*1024*1024)throw Error("ZIP 文件过大");let decoded=await unpackZip(new Uint8Array(await file.arrayBuffer()));const outer=wrapperRoot(decoded);if(outer&&confirm("ZIP 中所有文件位于外层目录 "+outer+"。去除这一层目录，使相对引用从该目录开始？取消则保留原始路径。"))decoded=unwrapRows(decoded,outer,pathOf);const data=readProfile(decoded.map(x=>[x.path,x.content])),rows=data.entries.map(([path,content])=>({path,content})),profile=data.profile;if(profile?.mode==='markdown')throw Error("原始 Markdown 工程请在 RHMath 主站导出可编译 TeX ZIP");const root=profile?.main||chooseMain(rows);if(profile&&!/\.tex$/i.test(root))throw Error('高级编译器目前要求 .tex 主文件，请从主站导出可编译 TeX ZIP。');validate(rows,root);new TextDecoder("utf-8",{fatal:true}).decode(rows.find(x=>x.path===root).content);if(!confirm("导入 ZIP 将替换当前工程，是否继续？"+(profile?"\n清单主文件："+root+"；引擎："+profile.engine:"\n建议主文件："+root)))return;const restore=profile&&confirm("恢复 ZIP 中的兼容编译配置？不会自动编译。");files=new Map(rows.map(x=>[x.path,x.content]));applyImportedSettings(dec.decode(files.get(root)),restore?profile:null,root);show(root);clearOutput();status("ZIP 工程已导入："+files.size+" 个文件"+(restore?"；已恢复兼容配置":""));schedulePersist()}catch(err){status(err.message)}finally{loading=false;busy(false);e.target.value=""}});
-$("exportZip").onclick=()=>{try{save();void persistNow();let entries=[...files];if($("includeProfile").checked)entries=addProfile(entries,{main:selected,mode:"tex",engine:{xe:"xelatex",pdf:"pdflatex",lua:"lualatex"}[$("engine").value],template:"paper",advanced:{collection:$("collection").value,biber:$("biber").checked,bibtex:$("bibtex").checked,index:$("index").checked,...($("compileScope").value==="main"?{scope:"main"}:{})}});const bytes=packZip(entries.map(([path,content])=>({path,content})),selected);const url=URL.createObjectURL(new Blob([bytes],{type:"application/zip"}));const a=document.createElement("a");a.href=url;a.download="rhmath-project.zip";a.click();setTimeout(()=>URL.revokeObjectURL(url),30000);status("工程 ZIP 已生成")}catch(e){status(e.message)}};
+$("exportZip").onclick=()=>{try{save();void persistNow();let entries=[...files];if($("includeProfile").checked)entries=addProfile(entries,{main:selected,mode:"tex",engine:{xe:"xelatex",pdf:"pdflatex",lua:"lualatex"}[$("engine").value],template:projectTemplate,advanced:{collection:$("collection").value,biber:$("biber").checked,bibtex:$("bibtex").checked,index:$("index").checked,scope:$("compileScope").value}});const bytes=packZip(entries.map(([path,content])=>({path,content})),selected);const url=URL.createObjectURL(new Blob([bytes],{type:"application/zip"}));const a=document.createElement("a");a.href=url;a.download="rhmath-project.zip";a.click();setTimeout(()=>URL.revokeObjectURL(url),30000);status("工程 ZIP 已生成")}catch(e){status(e.message)}};
 $("newFile").onclick=()=>{if(job||loading)return;try{
   save();const path=checkNewPath($("newPath").value.trim(),[...files.keys()]);
   const next=new Map(files);next.set(path,new Uint8Array());validate([...next].map(([path,content])=>({path,content})),selected);
