@@ -167,25 +167,30 @@ export function executionReadiness(project,taskId){
  if(pending.length)return {ready:false,reason:'等待前序任务本机执行：'+pending.map(id=>p.tasks.find(x=>x.id===id).title).join('、')};
  return {ready:true,reason:'可执行；依赖仅为顺序条件，输入仍须单独选择并校验'};
 }
+// 单任务与批量预检使用同一结构和字节限制；不代替实际专业计算。
+const directInputLimit=module=>module==='math'?12000:module==='measurement'?200000:1100000;
+function validateDirectInput(module,input,bytes){
+ need(int(bytes,1,directInputLimit(module)),'任务原件超出模块输入预算');
+ need(input&&typeof input==='object'&&!Array.isArray(input),'任务 JSON 须为单项对象');
+ if(module==='math')need(typeof input.op==='string'&&input.op.trim(),'数学任务缺少运算');
+ if(module==='research')need(typeof input.op==='string'&&input.op.trim()&&!['external_engine_job','research_pipeline'].includes(input.op),'科研任务缺少运算或属于不支持的外部引擎清单及流水线');
+ return canonical(input);
+}
 export async function executeProjectTask(project,taskId,inputFile,options={}){
  const p=validateProject(project),t=p.tasks.find(x=>x.id===taskId),readiness=executionReadiness(p,taskId);
  need(readiness.ready,readiness.reason);
- const limit=t.module==='math'?12000:t.module==='measurement'?200000:1100000;
- const src=await readRecord(inputFile,limit),input=src.value,ref=p.files.find(f=>f.sha256===t.inputs[0]),boundInput=await sha256(src.bytes);
+ const src=await readRecord(inputFile,directInputLimit(t.module)),input=src.value,ref=p.files.find(f=>f.sha256===t.inputs[0]),boundInput=await sha256(src.bytes);
  need(ref&&ref.sha256===boundInput&&ref.bytes===src.bytes.byteLength,'原始输入与项目登记摘要不一致');
- need(input&&typeof input==='object'&&!Array.isArray(input),'任务 JSON 须为单项对象');
- const normalized=canonical(input),dependencies=dependencySnapshot(t,new Map(p.tasks.map(x=>[x.id,x])));
+ const normalized=validateDirectInput(t.module,input,src.bytes.byteLength),dependencies=dependencySnapshot(t,new Map(p.tasks.map(x=>[x.id,x])));
  const checkCancelled=()=>{if(options.signal?.aborted)throw Error('执行已取消')};
  checkCancelled();let record,result;
  if(t.module==='measurement'){
   await import('./research-measurement-core.js');checkCancelled();
   result=globalThis.RHMathMeasurement.evaluate(input);record={schema:'rhmath-measurement-record/1',input,result};
  }else if(t.module==='math'){
-  need(typeof input.op==='string','数学任务缺少运算');
   record=await runProjectWorker('math',input,options);result=record;
   need(record.status!=='unresolved'&&record.result?.kind!=='unresolved'&&record.result?.kind!=='math-batch'&&Object.hasOwn(record,'result')&&canonical(record.input)===normalized,'数学任务未完全返回可登记的单项结果');
  }else{
-  need(typeof input.op==='string'&&!['external_engine_job','research_pipeline'].includes(input.op),'外部引擎清单及流水线暂不支持直接执行');
   result=await runProjectWorker('research',input,options);
   need(typeof result.kind==='string'&&!['external-job-manifest','unresolved','research-pipeline'].includes(result.kind),'科研任务未返回可登记的单项结果');
   record={schema:'rhmath-research-record/1',engineVersion:'research-2.8.0',createdAt:new Date().toISOString(),input,inputSha256:await sha256(utf8.encode(JSON.stringify(input))),result,resultSha256:await sha256(utf8.encode(JSON.stringify(result))),scope:'项目本机直接执行；指纹不证明科研结论正确。'};
@@ -238,18 +243,33 @@ export function planProjectBatch(project,taskIds){
 export async function executeProjectBatch(project,taskIds,files,{commit,signal,factory,timeoutMs,onProgress=()=>{}}={}){
  let current=validateProject(project);const plan=planProjectBatch(current,taskIds);
  need(typeof commit==='function'&&Array.isArray(files)&&files.length>=1&&files.length<=MAX_BATCH_TASKS,'缺少批量事务或原始输入文件');
- const required=new Set(plan.map(t=>t.input)),sources=new Map();
+ const required=new Set(plan.map(t=>t.input)),sources=new Map(),parsed=new Map();
  let inputBytes=0;
  for(const file of files){
   if(signal?.aborted)throw Error('批量执行已取消');
   need(file&&int(file.size,1,1100000),'批量原件超出单文件预算');
   inputBytes+=file.size;need(inputBytes<=MAX_BATCH_BYTES,'批量原件超限');
-  const ref=await fileReference(file);
-  need(required.has(ref.sha256)&&!sources.has(ref.sha256),'存在未登记、重复或非本批次原件');
-  const expected=current.files.find(f=>f.sha256===ref.sha256);need(expected&&expected.bytes===ref.bytes,'原件长度不匹配');
-  sources.set(ref.sha256,file);
+  // 一次读取、核对并冻结原件字节，避免预检和执行读取不同内容。
+  need(filename(file.name)&&typeof file.arrayBuffer==='function','批量原件名称或读取接口无效');
+  const bytes=await file.arrayBuffer();need(bytes.byteLength===file.size,'读取长度不一致');
+  const hash=await sha256(bytes);
+  need(required.has(hash)&&!sources.has(hash),'存在未登记、重复或非本批次原件');
+  const expected=current.files.find(f=>f.sha256===hash);need(expected&&expected.bytes===bytes.byteLength,'原件长度不匹配');
+  sources.set(hash,new File([bytes],file.name,{type:'application/json'}));
  }
  need(sources.size===required.size,'缺少批量任务所需的登记原件');
+ // 整批所有任务均通过结构性预检后，才可进入任何执行器或提交事务。
+ for(const t of plan){
+  if(signal?.aborted)throw Error('批量执行已取消');
+  try{
+   const file=sources.get(t.input);
+   need(file.size<=directInputLimit(t.module),'任务原件超出模块输入预算');
+   if(!parsed.has(t.input))parsed.set(t.input,(await readRecord(file,directInputLimit(t.module))).value);
+   validateDirectInput(t.module,parsed.get(t.input),file.size);
+  }catch(e){throw Error('批量输入预检失败：'+t.title+'：'+String(e?.message||e).slice(0,200))}
+ }
+ parsed.clear();
+ if(signal?.aborted)throw Error('批量执行已取消');
  // 仅在内存中保留结果正文；输出包为用户明确导出的文件。
  const records=[];let total=0,failure=null;
  for(const t of plan){
