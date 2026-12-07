@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {MODULES,newProject,validateProject,parseProject,importAsNew,changeProject,fileReference,taskRoute,MAX_FILE_BYTES,verifyMeasurementRecord,verifyComputeRecord,runProjectWorker,executionReadiness,executeProjectTask,planProjectBatch,executeProjectBatch,prepareProjectHandoff,executeProjectHandoffPipeline,projectPlanningMessages,parseProjectPlanningReply,validateProjectBatchProposal,prepareProjectBatchResume,prepareProjectPipelineResume,extractProjectResult} from '../cloudflare-rh/public/research-project-core.mjs';
+import {MODULES,newProject,validateProject,parseProject,importAsNew,changeProject,fileReference,taskRoute,MAX_FILE_BYTES,verifyMeasurementRecord,verifyComputeRecord,runProjectWorker,executionReadiness,executeProjectTask,planProjectBatch,executeProjectBatch,prepareProjectHandoff,executeProjectHandoffPipeline,projectPlanningMessages,parseProjectPlanningReply,validateProjectBatchProposal,prepareProjectBatchResume,prepareProjectPipelineResume,extractProjectResult,collectProjectEvidence} from '../cloudflare-rh/public/research-project-core.mjs';
 const id=n=>n.toString(16).padStart(32,'0'),hash=n=>n.toString(16).padStart(64,'0');
 const p=newProject(id(1),'综合科研');assert.equal(p.revision,0);
 const f={sha256:hash(1),name:'实验.csv',bytes:8};
@@ -204,6 +204,19 @@ assert.equal(resumed.failure,null);assert.equal(resumed.records.length,2);assert
 assert.equal(batchState.tasks[0].receipt.recordSha256,oldRecord);
 assert.equal(batchState.tasks.filter(t=>t.receipt).length,3);
 await assert.rejects(prepareProjectBatchResume(batchState,asFile(partial)),/当前项目版本/);
+// Mixed math/research/measurement records from separate execution attempts.
+const evidenceRows=[...partial.records,...resumed.records];
+const evidenceFiles=evidenceRows.map((r,i)=>new File([r.recordJson],'record-'+i+'.json'));
+const evidence=await collectProjectEvidence(batchState,[...allIds].reverse(),[...evidenceFiles].reverse());
+assert.equal(evidence.schema,'rhmath-project-evidence/1');
+assert.deepEqual(evidence.records,evidenceRows);
+assert.equal(evidence.revision,batchState.revision);
+for(const row of evidenceRows)assert.equal((await extractProjectResult(batchState,row.id,asFile(evidence))).raw,row.recordJson);
+for(const files of [evidenceFiles.slice(1),[evidenceFiles[0],evidenceFiles[0],evidenceFiles[2]],[new File([evidenceRows[0].recordJson+' '],'altered.json'),...evidenceFiles.slice(1)]])
+ await assert.rejects(collectProjectEvidence(batchState,allIds,files));
+await assert.rejects(collectProjectEvidence(batchState,[allIds[0],allIds[0]],evidenceFiles),/不同/);
+await assert.rejects(collectProjectEvidence(apply(batchState,{type:'clear-receipt',id:allIds[0]}),allIds,evidenceFiles),/有效/);
+await assert.rejects(extractProjectResult(batchState,allIds[0],asFile({...evidence,records:[evidence.records[0],evidence.records[0]]})),/重复/);
 const extractedBatch=await extractProjectResult(batchState,allIds[0],asFile(partial));
 assert.equal(extractedBatch.raw,partial.records[0].recordJson);
 assert.equal(extractedBatch.revision,batchState.revision);
