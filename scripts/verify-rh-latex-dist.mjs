@@ -26,8 +26,17 @@ export function browserBuildOptions(module,destination){
  ...(module.compiler?{alias:{'blake3-wasm/browser.js':'./src/components/tools/siglumHash.ts'}}:{}),
  ...(module.pdf?{external:['/static/pdf/pdf.mjs']}:{} )};
 }
-const required=[...RHMATH_STATIC_FILES.map(f=>f.output),...RHMATH_BROWSER_MODULES.map(m=>m.output),'static/latex/worker.js','static/latex/busytex.js','static/latex/xzwasm.js','static/latex/runtime-status.json','static/latex/katex/katex.min.css','static/latex/katex/LICENSE','static/pdf/pdf.mjs','static/pdf/pdf.worker.mjs','static/pdf/LICENSE','toolbox/pdf-lib.mjs','toolbox/pdf-lib.LICENSE.md'];
-const dirs=['static/latex/katex/fonts','static/pdf/cmaps','static/pdf/iccs','static/pdf/standard_fonts','static/pdf/wasm'];
+// 第三方资源复制和验收共用清单；保留公开路径、许可证及完整目录。
+export const RHMATH_VENDOR_ASSETS=Object.freeze([
+ ['katex/dist/katex.min.css','static/latex/katex/katex.min.css',false],
+ ['katex/dist/fonts','static/latex/katex/fonts',true],
+ ['katex/LICENSE','static/latex/katex/LICENSE',false],
+ ['pdfjs-dist/legacy/build/pdf.mjs','static/pdf/pdf.mjs',false],
+ ['pdfjs-dist/legacy/build/pdf.worker.min.mjs','static/pdf/pdf.worker.mjs',false],
+ ...['cmaps','iccs','standard_fonts','wasm','LICENSE'].map(name=>['pdfjs-dist/'+name,'static/pdf/'+name,name!=='LICENSE'])
+].map(([source,output,recursive])=>Object.freeze({source:'node_modules/'+source,output,recursive})));
+const required=[...RHMATH_STATIC_FILES.map(f=>f.output),...RHMATH_BROWSER_MODULES.map(m=>m.output),'static/latex/worker.js','static/latex/busytex.js','static/latex/xzwasm.js','static/latex/runtime-status.json',...RHMATH_VENDOR_ASSETS.filter(a=>!a.recursive).map(a=>a.output),'toolbox/pdf-lib.mjs','toolbox/pdf-lib.LICENSE.md'];
+const dirs=RHMATH_VENDOR_ASSETS.filter(a=>a.recursive).map(a=>a.output);
 export async function verifyLatexDist(root){
  const assets=new Map(),checkedDirectories=new Set();
  // lstat on a leaf follows intermediate symlinks; validate every directory below root.

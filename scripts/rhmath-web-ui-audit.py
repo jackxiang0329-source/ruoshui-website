@@ -5,18 +5,31 @@ import http.server
 import json
 import math
 from pathlib import Path
+from html.parser import HTMLParser
 import re
 import sys
 import threading
 import time
 from urllib.parse import urlsplit
 
-PAGES={
-    'hub':('research-hub.html',()),
-    'measurement':('research-measurement.html',('research-measurement-core.js','research-measurement.js')),
-    'compute':('research-compute.html',()),
-    'review':('research-review.html',('research-review-bibliography.js','research-review-core.js','research-review.js')),
-}
+# Only page names and the historical bibliography alias are configured here.
+# Script order and dependencies are read from the actual page, not duplicated.
+PAGES={name:'research-'+name+'.html' for name in ('hub','measurement','compute','review')}
+SCRIPT_ALIASES={'research-review-bibliography.js':'scripts/rhmath-bibliography.js'}
+class PageScripts(HTMLParser):
+    def __init__(self):
+        super().__init__();self.scripts=[]
+    def handle_starttag(self,tag,attrs):
+        if tag!='script':return
+        a=dict(attrs);src=a.get('src','')
+        need(re.fullmatch(r'/(?:[a-z0-9-]+\.js|static/latex/research-console\.js)',src) is not None,'unexpected script source: '+src)
+        self.scripts.append((src[1:],a.get('type','')=='module'))
+
+def page_scripts(raw):
+    parser=PageScripts();parser.feed(raw.decode('utf-8'));parser.close()
+    need(len({name for name,_ in parser.scripts})==len(parser.scripts),'duplicate page script')
+    return parser.scripts
+
 COMPUTE_MODULES=('engine','external','numerical','applied','science','advanced','statistics','design','extended','project','ai-plan','worker-lease')
 COMPUTE_HELPERS=('rhmath-figures.js','rhmath-result-explorer.js','rhmath-project-edit.js','rhmath-research-finder.js','rhmath-handoff.js')
 PROFILES={'desktop':{'width':1440,'height':900},'mobile':{'width':390,'height':844}}
@@ -30,9 +43,11 @@ def need(ok,message):
 def assets(root,pages):
     public=root/'cloudflare-rh/public';out={}
     for page in pages:
-        html,scripts=PAGES[page]
-        for name in (html,*scripts):
-            file=root/'scripts/rhmath-bibliography.js' if name=='research-review-bibliography.js' else public/name
+        html=PAGES[page];raw=(public/html).read_bytes();need(0<len(raw)<=1_100_000,'asset outside budget: '+html);out[html]=raw
+        for name,is_module in page_scripts(raw):
+            if name=='static/latex/research-console.js':
+                need(page=='compute' and is_module,'unexpected compute module');continue
+            file=root/SCRIPT_ALIASES[name] if name in SCRIPT_ALIASES else public/name
             raw=file.read_bytes();need(0<len(raw)<=1_100_000,'asset outside budget: '+name);out[name]=raw
     if 'compute' in pages:
         src=root/'cloudflare-rh/src'
@@ -63,7 +78,8 @@ def measurement(page):
     return ['conversion','uncertainty','download','dimension-rejection','replay']
 
 
-def hub(page,root):
+def hub(page,root,search_enabled=True):
+    from playwright.sync_api import expect
     catalog=json.loads((root/'scripts/rhmath-lab-catalog.json').read_text(encoding='utf-8'))
     disciplines=json.loads((root/'scripts/rhmath-research-disciplines.json').read_text(encoding='utf-8'))
     recipes=json.loads((root/'scripts/rhmath-scientific-recipes.json').read_text(encoding='utf-8'))
@@ -80,7 +96,17 @@ def hub(page,root):
     need(sorted(groups['rhRecipe'])==sorted(r['id'] for r in recipes) and groups['rhView']==['plan'],'workflow coverage mismatch')
     for selector in ('details:first-of-type > summary','section:last-of-type details > summary'):
         page.locator(selector).first.click();need(page.locator(selector).first.evaluate('(e)=>e.parentElement.open'),'details failed to expand')
-    return ['all-method-links','all-discipline-links','all-recipe-links','expand']
+    checks=['all-method-links','all-discipline-links','all-recipe-links','expand']
+    if search_enabled:
+        query=page.locator('#rhUnifiedQuery');results=page.locator('#rhUnifiedResults')
+        query.fill('scipy_meta_paule_mandel')
+        expect(results.locator('a[href*="rhMethod=scipy_meta_paule_mandel"]')).to_be_visible()
+        query.fill('RHMathNoMatchFixture123')
+        expect(page.locator('#rhUnifiedStatus')).to_contain_text('没有匹配')
+        expect(results).to_be_hidden()
+        query.fill('');expect(results).to_be_hidden()
+        checks.append('real-directory-search')
+    return checks
 
 
 def review(page):
@@ -149,7 +175,7 @@ def main(argv=None):
     need(math.isfinite(args.budget_ms) and 0<args.budget_ms<=60000,'invalid UI budget');need(len(args.pages)==len(set(args.pages)),'duplicate pages')
     need(not args.isolated_dom or 'compute' not in args.pages,'compute requires HTTP, real browser module loading and a Worker; use --pages hub measurement review for isolated DOM')
     root=args.root.resolve();data=assets(root,args.pages)
-    report={'schema':'rhmath-web-ui-audit/1','status':'failed','mode':'isolated-dom' if args.isolated_dom else 'http','pages':args.pages,'budgetMs':args.budget_ms,'assets':{name:hashlib.sha1(f'blob {len(raw)}\0'.encode()+raw).hexdigest() for name,raw in data.items()},'rows':[],'scope':'lightweight pages and independent compute through actual native browser source modules and Worker; no production bundle, Python execution or live AI calls; isolated DOM mode excludes compute and does not verify HTTP or CSP'}
+    report={'schema':'rhmath-web-ui-audit/1','status':'failed','mode':'isolated-dom' if args.isolated_dom else 'http','pages':args.pages,'budgetMs':args.budget_ms,'assets':{name:hashlib.sha1(f'blob {len(raw)}\0'.encode()+raw).hexdigest() for name,raw in data.items()},'rows':[],'scope':'lightweight pages and independent compute through actual native browser source modules and Worker; no production bundle, Python execution or live AI calls; isolated DOM mode excludes compute and module search and does not verify HTTP or CSP'}
     server=None
     try:
         from playwright.sync_api import sync_playwright
@@ -169,17 +195,20 @@ def main(argv=None):
             try:
                 for profile,viewport in PROFILES.items():
                     for name in args.pages:
-                        context=browser.new_context(viewport=viewport,has_touch=profile=='mobile',accept_downloads=True);page=context.new_page();page.set_default_timeout(int(args.budget_ms));errors=[];external=[];page.on('pageerror',lambda e:errors.append(str(e)[:300]));page.on('request',lambda r:external.append(r.url[:300]) if base is None or not r.url.startswith(base+'/') else None)
-                        row={'profile':profile,'page':name,'status':'failed','checks':[],'pageErrors':errors,'externalRequests':external};start=time.monotonic();report['rows'].append(row)
+                        context=browser.new_context(viewport=viewport,has_touch=profile=='mobile',accept_downloads=True);page=context.new_page();page.set_default_timeout(int(args.budget_ms));errors=[];external=[];bad_assets=[];page.on('pageerror',lambda e:errors.append(str(e)[:300]));page.on('request',lambda r:external.append(r.url[:300]) if base is None or not r.url.startswith(base+'/') else None)
+                        page.on('response',lambda r:bad_assets.append({'url':r.url[:300],'status':r.status}) if r.status>=400 and r.request.resource_type in ('script','document','stylesheet','worker','fetch','xhr') else None)
+                        row={'profile':profile,'page':name,'status':'failed','checks':[],'pageErrors':errors,'externalRequests':external,'failedAssets':bad_assets};start=time.monotonic();report['rows'].append(row)
                         try:
-                            html,scripts=PAGES[name]
+                            html=PAGES[name];scripts=page_scripts(data[html])
                             if args.isolated_dom:
                                 page.set_content(re.sub(r'<script\b[^>]*>\s*</script>','',data[html].decode(),flags=re.I))
-                                for script in scripts:page.add_script_tag(content=data[script].decode())
+                                for script,is_module in scripts:
+                                    # Isolated DOM lacks an HTTP origin; module search is covered by HTTP mode.
+                                    if not is_module:page.add_script_tag(content=data[script].decode())
                             else:page.goto(base+'/'+html,wait_until='domcontentloaded')
-                            row['checks']=hub(page,root) if name=='hub' else measurement(page) if name=='measurement' else compute(page,base,root) if name=='compute' else review(page)
+                            row['checks']=hub(page,root,not args.isolated_dom) if name=='hub' else measurement(page) if name=='measurement' else compute(page,base,root) if name=='compute' else review(page)
                             layout=page.evaluate('()=>({scroll:document.documentElement.scrollWidth,width:document.documentElement.clientWidth})');row['layout']=layout
-                            need(layout['scroll']<=layout['width']+2,'horizontal overflow');need(not errors and not external,'browser errors or unexpected network');row['status']='passed'
+                            need(layout['scroll']<=layout['width']+2,'horizontal overflow');need(not errors and not external and not bad_assets,'browser errors, failed assets or unexpected network');row['status']='passed'
                         except Exception as e:row['error']=str(e)[:500]
                         finally:
                             row['ms']=round((time.monotonic()-start)*1000,3)
