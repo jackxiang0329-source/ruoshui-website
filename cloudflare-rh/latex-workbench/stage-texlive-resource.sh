@@ -9,10 +9,14 @@ fi
 out="$1"
 mkdir -m 755 "$out"
 mkdir -m 755 "$out/texmf-dist"
-image=texlive/texlive:latest
+# This exact distribution was used by successful Xe/Lua PDF generation in
+# run 47780583953. Do not silently move to a different distribution revision.
+image=texlive/texlive@sha256:eab4fd9417b9cbbdf2bc4e74cba339b8430c74efe35232ec95eb648119ca5064
 docker pull "$image"
 image_id="$(docker image inspect --format '{{.Id}}' "$image")"
 docker image inspect --format '{{json .RepoDigests}}' "$image"
+docker image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$image" | grep -Fx "$image"
+printf '%s\n%s\n' "$image" "$image_id" > "$out/image-identity.txt"
 # Resolve the pulled image once; use only that local image ID for extraction.
 # Obtain real installation paths and validate the native release. No synthetic marker.
 dist="$(docker run --rm --network none --entrypoint kpsewhich "$image_id" -var-value=TEXMFDIST)"
