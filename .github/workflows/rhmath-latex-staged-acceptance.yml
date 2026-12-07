@@ -24,6 +24,8 @@ on:
       - "cloudflare-rh/latex-workbench/compose.yaml"
       - "cloudflare-rh/latex-workbench/start-local-publication.sh"
       - "cloudflare-rh/latex-workbench/local_publication_contract.py"
+      - "cloudflare-rh/latex-workbench/local_publication_network.py"
+      - "cloudflare-rh/latex-workbench/test_local_publication_network.py"
       - "cloudflare-rh/latex-workbench/test_local_publication_contract.py"
       - "cloudflare-rh/latex-workbench/nginx.conf"
       - "cloudflare-rh/latex-workbench/quick/**"
@@ -49,6 +51,8 @@ on:
       - "cloudflare-rh/latex-workbench/compose.yaml"
       - "cloudflare-rh/latex-workbench/start-local-publication.sh"
       - "cloudflare-rh/latex-workbench/local_publication_contract.py"
+      - "cloudflare-rh/latex-workbench/local_publication_network.py"
+      - "cloudflare-rh/latex-workbench/test_local_publication_network.py"
       - "cloudflare-rh/latex-workbench/test_local_publication_contract.py"
       - "cloudflare-rh/latex-workbench/nginx.conf"
       - "cloudflare-rh/latex-workbench/quick/**"
@@ -101,7 +105,7 @@ jobs:
           persist-credentials: false
       - name: Check native resource service and test syntax
         run: |
-          python3 -m unittest -v test_texlive_server test_elegant_archive test_local_publication_contract
+          python3 -m unittest -v test_texlive_server test_elegant_archive test_local_publication_contract test_local_publication_network
           python3 -m py_compile test-browser.py
           bash -n stage-texlive-resource.sh
           bash -n start-local-publication.sh
@@ -151,6 +155,11 @@ jobs:
           printf 'Acceptance mode: %s\n' "$MODE"
           df -h "$RUNNER_TEMP"
           docker system df
+      - name: Prepare pinned original Elegant fixtures before local startup
+        id: elegant_source
+        if: ${{ !cancelled() && (env.MODE == 'remote-book' || env.MODE == 'remote-elegant') }}
+        run: |
+          node stage-elegant-browser.mjs "$RUNNER_TEMP/rhmath-elegant-browser"
       - name: Prepare isolated real TeX Live 2026 resource tree
         id: remote_resources
         if: ${{ !cancelled() && (env.MODE == 'remote-book' || env.MODE == 'remote-elegant') }}
@@ -167,10 +176,10 @@ jobs:
           df -h "$RUNNER_TEMP"
       - name: Run requested acceptance stage
         id: requested_acceptance
-        if: ${{ env.MODE != 'assets' && env.MODE != 'remote-elegant' }}
+        if: ${{ !cancelled() && env.MODE != 'assets' && env.MODE != 'remote-elegant' && (success() || (env.MODE == 'remote-book' && steps.remote_resources.outcome == 'success' && steps.handoff_source.outcome == 'success')) }}
         run: |
           if [ "$MODE" = remote-book ]; then
-            "$RUNNER_TEMP/rhmath-latex-venv/bin/python" -u test-browser.py --mode "$MODE" --handoff-input "$RUNNER_TEMP/rhmath-handoff-zips" --handoff-output "$RUNNER_TEMP/rhmath-handoff-return"
+            "$RUNNER_TEMP/rhmath-latex-venv/bin/python" -u test-browser.py --mode "$MODE" --local-only --handoff-input "$RUNNER_TEMP/rhmath-handoff-zips" --handoff-output "$RUNNER_TEMP/rhmath-handoff-return"
           else
             "$RUNNER_TEMP/rhmath-latex-venv/bin/python" -u test-browser.py --mode "$MODE"
           fi
@@ -183,11 +192,10 @@ jobs:
           sha256sum "$RUNNER_TEMP/rhmath-handoff-return/xelatex.zip" "$RUNNER_TEMP/rhmath-handoff-return/lualatex.zip"
           "$RUNNER_TEMP/rhmath-latex-venv/bin/python" -u scripts/test-rh-latex-browser.py --handoff-only --handoff-input "$RUNNER_TEMP/rhmath-handoff-return"
       - name: Verify original Elegant publication fixtures in browser
-        if: ${{ !cancelled() && steps.remote_resources.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.remote_resources.outcome == 'success' && steps.elegant_source.outcome == 'success' }}
         run: |
           export RHMATH_ELEGANT_BROWSER_FIXTURES="$RUNNER_TEMP/rhmath-elegant-browser"
-          node stage-elegant-browser.mjs "$RHMATH_ELEGANT_BROWSER_FIXTURES"
-          "$RUNNER_TEMP/rhmath-latex-venv/bin/python" -u test-browser.py --mode remote-elegant
+          "$RUNNER_TEMP/rhmath-latex-venv/bin/python" -u test-browser.py --mode remote-elegant --local-only
       - name: Report service state and stop containers
         if: always()
         run: |

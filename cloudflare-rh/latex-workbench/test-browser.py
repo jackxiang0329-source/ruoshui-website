@@ -5,10 +5,13 @@ import json
 from pathlib import Path
 parser=argparse.ArgumentParser(description="RHMath staged real browser acceptance")
 parser.add_argument("--mode", choices=("assets","editor","smoke","book","remote-book","remote-elegant","full"), default="full")
+parser.add_argument("--local-only", action="store_true", help="require loopback-only HTTP and reject external browser attempts")
 parser.add_argument("--engine", choices=("pdf","xe","lua"), help="limit smoke or Chinese book mode (local/remote) to one engine")
 parser.add_argument("--handoff-input",type=Path,help="actual main-site browser exports; required for cross-workbench gate")
 parser.add_argument("--handoff-output",type=Path,help="new absolute directory for actual independent browser ZIPs")
 args=parser.parse_args()
+if args.local_only and args.mode not in ("remote-book","remote-elegant"):
+    parser.error("--local-only requires remote-book or remote-elegant")
 if args.handoff_output and (not args.handoff_input or not args.handoff_output.is_absolute() or args.engine):
     parser.error("--handoff-output requires both engines, --handoff-input and an absolute directory")
 if args.handoff_output:
@@ -23,6 +26,11 @@ if not __debug__:
     parser.error("do not disable acceptance assertions with Python -O")
 base=os.environ.get("LATEX_TEST_ORIGIN","http://127.0.0.1:4173").rstrip("/")
 url=base+"/texlyre/rhmath-quick/"
+local_network=None
+if args.local_only:
+    from local_publication_network import LocalPublicationNetwork
+    local_network=LocalPublicationNetwork(base)
+    urlopen=local_network.open
 root=Path(__file__).resolve().parent.parent/"public"/"latex"/"examples"
 # Verify the HTTP resources before spending minutes booting an engine.
 # A ranged request must not download hundreds of MiB of package data.
@@ -65,6 +73,17 @@ print("PASS: runtime HTTP assets (not a WASM compile)",flush=True)
 if args.mode=="assets":
     raise SystemExit(0)
 from playwright.sync_api import sync_playwright, expect
+
+def bind_network(context):
+    if local_network:
+        local_network.bind(context)
+    else:
+        context.route("**/*",lambda r:r.continue_() if r.request.url.startswith(base+"/") else r.abort())
+
+def verify_network():
+    if local_network:
+        local_network.verify()
+        print("PASS: no external HTTP attempts observed by browser request events",flush=True)
 
 def compile_pdf(page,engine,collection="basic",tokens=(),allow_review=False):
     if page.locator("#engine").input_value()!=engine:
@@ -195,7 +214,7 @@ def compile_combined_book_matrix(browser,engines=("xe","lua"),remote=False):
     failures=[]
     for engine in engines:
         context=browser.new_context(accept_downloads=True,service_workers="block")
-        context.route("**/*",lambda r:r.continue_() if r.request.url.startswith(base+"/") else r.abort())
+        bind_network(context)
         try:
             page=context.new_page()
             page.on("dialog",lambda d:d.accept())
@@ -203,6 +222,7 @@ def compile_combined_book_matrix(browser,engines=("xe","lua"),remote=False):
             page.goto(url,wait_until="domcontentloaded",timeout=30000)
             expect(page.locator("#status")).to_have_text("样例就绪",timeout=10000)
             compile_combined_book(page,engine,remote=remote)
+            verify_network()
         except Exception as error:
             failures.append(engine)
             print("FAIL:",engine,"Chinese book:",str(error)[:32000],flush=True)
@@ -218,7 +238,7 @@ def compile_elegant_matrix(browser):
     for entry in pins:
         name=entry["name"]
         context=browser.new_context(accept_downloads=True,service_workers="block")
-        context.route("**/*",lambda r:r.continue_() if r.request.url.startswith(base+"/") else r.abort())
+        bind_network(context)
         try:
             folder=directory/name
             cls=(folder/entry["classFile"]).read_bytes()
@@ -240,6 +260,7 @@ def compile_elegant_matrix(browser):
             expect(page.locator("#remoteInfo")).to_contain_text("资源服务基础文件预检通过",timeout=15000)
             compile_pdf(page,"xe","extra",("中文数学验收","RHMathElegantAcceptance","ProofMarker","TheTeXbook"),allow_review=True)
             expect(page.locator("#compileInfo")).to_contain_text("不缓存结果")
+            verify_network()
             print("PASS:",name,"fixed original class supplied",entry["classBlob"],"Chinese PDF markers verified",flush=True)
         except Exception as error:
             failures.append(name)
@@ -251,12 +272,13 @@ def compile_elegant_matrix(browser):
 with sync_playwright() as p:
     browser=p.chromium.launch(headless=True,args=["--disable-dev-shm-usage"])
     context=browser.new_context(accept_downloads=True,service_workers="block")
-    context.route("**/*",lambda r:r.continue_() if r.request.url.startswith(base+"/") else r.abort())
+    bind_network(context)
     page=context.new_page()
     page.on("dialog",lambda d:d.accept())
     page.on("pageerror",lambda error: print("Page error: "+str(error)[:1200],flush=True))
     page.goto(url,wait_until="domcontentloaded")
     expect(page.locator("#status")).to_have_text("样例就绪",timeout=10000)
+    verify_network()
     if args.mode=="smoke":
         engines=(args.engine,) if args.engine else ("pdf","xe","lua")
         for engine in engines:
