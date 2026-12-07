@@ -5,13 +5,16 @@ import json
 from pathlib import Path
 parser=argparse.ArgumentParser(description="RHMath staged real browser acceptance")
 parser.add_argument("--mode", choices=("assets","editor","smoke","book","remote-book","remote-elegant","full"), default="full")
+parser.add_argument("--require-chinese-overlay",action="store_true",help="require actual experimental local Chinese supplement HTTP requests")
 parser.add_argument("--local-only", action="store_true", help="require loopback-only HTTP and reject external browser attempts")
 parser.add_argument("--engine", choices=("pdf","xe","lua"), help="limit smoke or Chinese book mode (local/remote) to one engine")
 parser.add_argument("--handoff-input",type=Path,help="actual main-site browser exports; required for cross-workbench gate")
 parser.add_argument("--handoff-output",type=Path,help="new absolute directory for actual independent browser ZIPs")
 args=parser.parse_args()
-if args.local_only and args.mode not in ("remote-book","remote-elegant"):
-    parser.error("--local-only requires remote-book or remote-elegant")
+if args.require_chinese_overlay and (args.mode!="book" or not args.local_only):
+    parser.error("--require-chinese-overlay requires book and --local-only")
+if args.local_only and args.mode not in ("remote-book","remote-elegant","book"):
+    parser.error("--local-only requires book, remote-book or remote-elegant")
 if args.handoff_output and (not args.handoff_input or not args.handoff_output.is_absolute() or args.engine):
     parser.error("--handoff-output requires both engines, --handoff-input and an absolute directory")
 if args.handoff_output:
@@ -237,6 +240,22 @@ def compile_combined_book(page,engine,remote=False):
         expect(page.locator("#remoteInfo")).to_contain_text("资源服务基础文件预检通过",timeout=15000)
         expect(page.locator("#remotePackages")).to_be_checked()
         verified_remote_compile(page,engine,"extra",tokens,target,"ctexbook.cls",expected)
+    elif args.require_chinese_overlay:
+        expect(page.locator("#chineseOverlayInfo")).to_be_visible()
+        requests=set()
+        def record(request):
+            if request.method=="GET":
+                requests.add(request.url)
+        page.on("requestfinished",record)
+        try:
+            compile_pdf(page,engine,"extra",tokens,allow_review=True)
+        finally:
+            page.remove_listener("requestfinished",record)
+        for name in ("texlive-rhmath-zh.js","texlive-rhmath-zh.data"):
+            assert base+"/texlyre/core/busytex/"+name in requests, "No completed overlay request: "+name
+        assert not any("/rhmath-texlive/" in item for item in requests), "Unexpected resource backend request"
+        expect(page.locator("#remotePackages")).not_to_be_checked()
+        print("PASS:",engine,"actual overlay JS/data consumed, no resource backend GET",flush=True)
     else:
         compile_pdf(page,engine,"extra",tokens,allow_review=True)
     print("PASS:",engine,"Chinese book, Biber and MakeIndex PDF content verified",flush=True)

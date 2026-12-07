@@ -14,7 +14,7 @@ function jsonObject(source,start){
  }
  throw Error('Unterminated package metadata');
 }
-export function auditPackageLoader(source){
+export function auditPackageLoader(source,onFile){
  if(typeof source!=='string'||!source.length||Buffer.byteLength(source)>MAX_LOADER_BYTES)return unknown('loader-size');
  // Emscripten file_packager emits loadPackage(<JSON metadata>).
  // Unknown or ambiguous syntax is not evidence of absent resources.
@@ -34,6 +34,7 @@ export function auditPackageLoader(source){
     name.slice(1).split('/').some(p=>!p||p==='.'||p==='..')||seen.has(name)||
     !Number.isSafeInteger(row.start)||!Number.isSafeInteger(row.end)||row.start<0||row.end<row.start)return unknown('file-entry');
   seen.add(name);
+  if(typeof onFile==='function')onFile(name,row.end-row.start);
   if(!name.startsWith('/texlive/')||row.end===row.start)continue;
   const basename=name.split('/').at(-1);
   if(Object.hasOwn(coverage,basename))coverage[basename]++;

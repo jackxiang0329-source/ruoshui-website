@@ -1,9 +1,12 @@
 // API checked against BusyTeX 1.4.1 source and TeXlyre's locked dependency.
 // Combined WASM supports all three drivers; opt-in same-origin resources only; no shell handlers.
-export function runnerOptions(collection,onDownloadProgress){
+export function runnerOptions(collection,onDownloadProgress,chineseOverlay=false){
  if(!['basic','recommended','extra'].includes(collection))throw Error('无效宏包集');
+ if(typeof chineseOverlay!=='boolean')throw Error('无效中文补充包配置');
  const base='/texlyre/core/busytex';
- return {busytexBasePath:base,engineMode:'combined',preloadDataPackages:[base+'/texlive-'+collection+'.js'],catalogDataPackages:[],initRetries:0,onDownloadProgress};
+ const preloadDataPackages=[base+'/texlive-'+collection+'.js'];
+ if(chineseOverlay&&collection==='extra')preloadDataPackages.push(base+'/texlive-rhmath-zh.js');
+ return {busytexBasePath:base,engineMode:'combined',preloadDataPackages,catalogDataPackages:[],initRetries:0,onDownloadProgress};
 }
 // Only the browser's own origin is passed by the caller; never read an endpoint from a project.
 export const REMOTE_PACKAGE_PATH='/rhmath-texlive';

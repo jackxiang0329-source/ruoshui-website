@@ -631,3 +631,9 @@
 - 基线3ede228最新复查13项工作流10成功、3运行；主站12/12预检及full-site、staged smoke成功，主站browser及真实资源树长验收仍运行；保留原验收。
 - 将工作台同源HEAD固定资源计划提为公共函数，pdf/xe/lua均检查article、amsmath、biblatex、makeidx；xe/lua额外检查ctexbook、ctexart、fontspec、对应xeCJK或luatexja、字体索引及六款Fandol。最多4个并发请求，不读稿件、不自动下载或改变引擎。服务端完整资源就绪要求相应补齐中文类、引擎宏包和索引文件，索引键按既有小写规则核验，错误保留标准文件名。此为固定完整资源服务标准，不等于每份文稿都使用这些宏包或通过实编。
 - 新增各引擎固定请求顺序、所有基础及Xe中文资源缺失、Lua专属依赖缺失及后端真实目录缺项反例。保持HTTP协议、产品配置、缓存门禁不变。新候选尚未完整CI；不改main、生产或D1，不宣称纯浏览器完整离线或WASM根因修复。
+
+## 88. 2026-12-07 四类中文缺口优先：真正的本地附加数据包候选
+
+- 用户优先要求CTeX、xeCJK/LuaTeX-ja、Fandol六字体及BusyTeX字体索引；不再仅做缺口提示。核对固定上游d45c17b的Makefile及build-wasm.yml，实际使用Emscripten 5.0.4、file_packager --lz4 --use-preload-cache --export-name=BusytexPipeline，支持多个preloadDataPackages。独立候选保留原Extra、WASM及原格式，不将原生fmt或可执行文件混入。
+- 新增独立中文补充包构建与验收：从固定TeX Live镜像抽取真实tlpdb及运行资源，按明确中文种子和已安装依赖闭包选择tex/fonts/bibtex/makeindex文件，排除原Extra精确路径，过滤实际字体索引，仅保留预置与附加资源中存在的文件名，强制11项缺口均有真实非空文件。由固定Emscripten 5.0.4生成独立JS/data，检查生成loader路径与源字节长度、无重叠、报告SHA-256。独立CI构建选项才启用Extra附加包；原默认与生产保持不变。
+- 新建单独PR/手动验收工作流，必须在无按需资源服务时实际完成Xe/Lua固定中文联合书稿（Biber、MakeIndex、PDF文本）才算补充包编译通过。资源包尚未生成、未实测，可能遇到上游kpathsea数据库/格式版本或多包加载兼容性问题，不把代码提交视为四类缺口已经修复。保留原长验收、生产门禁及主站Siglum故障的独立结论。

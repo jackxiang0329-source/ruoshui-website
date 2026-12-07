@@ -3,6 +3,9 @@ import {runnerOptions,compileOptions,progressText,syncArtifact,standardPage,prev
 const progress=()=>{},r=runnerOptions('extra',progress);
 assert.equal(r.engineMode,'combined');assert.deepEqual(r.preloadDataPackages,['/texlyre/core/busytex/texlive-extra.js']);assert.equal(r.onDownloadProgress,progress);assert.deepEqual(r.catalogDataPackages,[]);
 assert.throws(()=>runnerOptions('../bad',progress));
+assert.deepEqual(runnerOptions('extra',progress,true).preloadDataPackages,['/texlyre/core/busytex/texlive-extra.js','/texlyre/core/busytex/texlive-rhmath-zh.js']);
+for(const collection of ['basic','recommended'])assert.equal(runnerOptions(collection,progress,true).preloadDataPackages.length,1);
+assert.throws(()=>runnerOptions('extra',progress,'true'));
 const snapshot={main:'chapters/main.tex',input:'中文',additionalFiles:[{path:'chapters/proof.tex',content:Uint8Array.of(1)}],settings:{biber:true,bibtex:false,index:true}};
 const c=compileOptions(snapshot);assert.equal(c.mainTexPath,snapshot.main);assert.equal(c.input,snapshot.input);assert.equal(c.biber,true);assert.equal(c.makeindex,true);assert.equal(c.shellEscape,false);assert.deepEqual(c.shellHandlerScripts,[]);assert.equal(c.remoteEndpoint,undefined);
 assert.match(progressText({percent:25.8}),/25%/);assert.doesNotMatch(progressText({percent:Infinity}),/%/);

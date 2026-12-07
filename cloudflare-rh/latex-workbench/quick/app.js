@@ -12,6 +12,8 @@ import {runnerOptions,compileOptions,progressText,syncArtifact,resultQualityWarn
 import {rememberResult,cachedResult,lastFullPdf,idleScheduler,needsFollowup,phaseDeadline,compileFailure,COMPILE_MS,auxSeed,auxResultOK,retainAux,trialAux,applyTrialAux,recommendChangedChapter,warmKey,warmPool} from "./compile-session.mjs";
 const $=id=>document.getElementById(id),enc=new TextEncoder(),dec=new TextDecoder();
 $("compileBudget").textContent=String(COMPILE_MS/60000);
+const chineseOverlay=import.meta.env.VITE_RHMATH_CHINESE_OVERLAY==="1";
+$("chineseOverlayInfo").hidden=!chineseOverlay;
 let coverageRecord=null;
 function renderCoverage(){if(coverageRecord)$("coverageInfo").textContent=coverageText(coverageRecord,$("collection").value)}
 $("coverageCheck").onclick=async()=>{
@@ -202,7 +204,7 @@ $("remotePackages").onchange=async()=>{
  if(enabled){
   loading=true;busy(true);$("remoteInfo").textContent="检查同源资源服务…";
   const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),8000);
-  try{let audit="";await probePackageService(location.origin,fetch,controller.signal,$("engine").value,info=>{audit=info});$("remoteInfo").textContent="资源服务基础、数学、文献及索引文件预检通过；XeLaTeX/LuaLaTeX 额外检查对应中文宏包和 Fandol 字体可读取性。仅核对固定资源，不代表实际编译通过。"+audit}
+  try{let audit="";await probePackageService(location.origin,fetch,controller.signal,$("engine").value,info=>{audit=info});$("remoteInfo").textContent="资源服务基础文件预检通过；已额外核对数学、文献及索引文件；XeLaTeX/LuaLaTeX 额外检查对应中文宏包和 Fandol 字体可读取性。仅核对固定资源，不代表实际编译通过。"+audit}
   catch(e){$("remotePackages").checked=false;$("remoteInfo").textContent="资源服务不可用，保留本地模式："+(e?.message||String(e));return}
   finally{clearTimeout(timer);loading=false;busy(false)}
  }else $("remoteInfo").textContent="按需资源服务关闭。";
@@ -298,7 +300,7 @@ async function compile(force=false){
   if(force||!key)warm.clear();
   const existing=warm.take(key);
   let runner=existing?.runner;
-  if(!runner)runner=new BusyTexRunner(runnerOptions(collection,p=>{if(job?.runner===runner&&!job.cancelled)$("resourceProgress").textContent=progressText(p)}));
+  if(!runner)runner=new BusyTexRunner(runnerOptions(collection,p=>{if(job?.runner===runner&&!job.cancelled)$("resourceProgress").textContent=progressText(p)},chineseOverlay));
   const lease=existing||{runner,key,runs:1,warm:false};
   let reject;const cancellation=new Promise((_,r)=>{reject=r});current={runner,lease,reject,cancelled:false,snapshot,phase:null,keepWarm:false};job=current;busy(true);
   $("warmInfo").textContent=existing?"本次复用已初始化引擎，仍重新运行 TeX。":key?"本次冷启动；成功后可保留引擎。":"本次独立冷启动，不保留引擎。";
