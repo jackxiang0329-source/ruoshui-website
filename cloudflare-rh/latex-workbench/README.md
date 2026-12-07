@@ -1209,3 +1209,7 @@ Excel analyses 新增 multiple-regression（predictors 为2–5个不同原始�
 ### 本机中文出版资源隔离启动（第73轮）
 
 先在联网准备阶段完成 `docker compose build latex`、`docker compose --profile texlive pull texlive` 及 `bash stage-texlive-resource.sh /absolute/new-resource-directory`。断网后，设置 `RHMATH_TEXMF_ROOT` 为已准备目录下的 texmf-dist、`RHMATH_TEXLIVE_RELEASE_FILE` 为 release-texlive.txt，再运行 `bash start-local-publication.sh`。脚本只使用现有镜像（--no-build --pull never），检查实际资源容器仅连接 internal 网络、无宿主端口，前端共享该网络且仍仅绑定127.0.0.1:4173。启动后需等待健康检查，并在本机浏览器明确启用同源按需宏包服务；不是零服务纯浏览器离线，也不等于整个前端容器没有外网路由。须先完成资源准备和镜像转移；本轮未实现自动离线安装包或修复主站 WASM。新的 CI 将执行同一启动脚本，实际编译结果以工作流为准。
+
+### 本机资源完整性转移（第84轮）
+
+联网预置新增 resource-integrity.json：逐文件流式SHA-256覆盖默认及三个引擎实际索引选择的所有文件，包含相对路径、长度、路由摘要和发行标记字节身份。将整个预置目录（含清单）与既有镜像完整转移至离线机器，保留可信原始清单。启动脚本在不拉取、不构建镜像前执行全量复核；旧资源目录缺少清单时须在可信预置环境重新生成：`python3 -B resource_integrity.py write /absolute/texmf-dist /absolute/release-texlive.txt /absolute/resource-integrity.json`。也可使用 RHMATH_RESOURCE_MANIFEST 指定清单绝对路径。校验不提供签名、镜像打包或宿主不可变保证；未覆盖文档/源码和未被任何路由选中的同名文件。不能以此宣称纯浏览器离线编译。

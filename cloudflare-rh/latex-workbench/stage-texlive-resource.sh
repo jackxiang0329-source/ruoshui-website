@@ -57,4 +57,5 @@ for engine, routed in indexes.items():
 PY
 chmod -R a+rX "$out/texmf-dist"
 chmod a+r "$out/release-texlive.txt"
+"$python_bin" -B resource_integrity.py write "$out/texmf-dist" "$out/release-texlive.txt" "$out/resource-integrity.json"
 printf 'Resource staging ready: %s\n' "$out"

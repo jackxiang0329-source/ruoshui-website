@@ -44,6 +44,8 @@ on:
       - "cloudflare-rh/latex-workbench/audit-elegant-archive.py"
       - "cloudflare-rh/latex-workbench/test_elegant_archive.py"
       - "cloudflare-rh/latex-workbench/stage-texlive-resource.sh"
+      - "cloudflare-rh/latex-workbench/resource_integrity.py"
+      - "cloudflare-rh/latex-workbench/test_resource_integrity.py"
       - "cloudflare-rh/latex-workbench/stage-elegant-browser.mjs"
       - "cloudflare-rh/latex-workbench/elegant-versions.json"
       - "cloudflare-rh/latex-workbench/elegant-fixtures.mjs"
@@ -77,6 +79,8 @@ on:
       - "cloudflare-rh/latex-workbench/audit-elegant-archive.py"
       - "cloudflare-rh/latex-workbench/test_elegant_archive.py"
       - "cloudflare-rh/latex-workbench/stage-texlive-resource.sh"
+      - "cloudflare-rh/latex-workbench/resource_integrity.py"
+      - "cloudflare-rh/latex-workbench/test_resource_integrity.py"
       - "cloudflare-rh/latex-workbench/stage-elegant-browser.mjs"
       - "cloudflare-rh/latex-workbench/elegant-versions.json"
       - "cloudflare-rh/latex-workbench/elegant-fixtures.mjs"
@@ -121,6 +125,7 @@ jobs:
           python3 -m py_compile test-browser.py
           bash -n stage-texlive-resource.sh
           bash -n start-local-publication.sh
+          python3 -B -m unittest test_resource_integrity
           node --check stage-elegant-browser.mjs
           node test-runtime-provenance.mjs
       - name: Build pinned BusyTeX and editor
