@@ -1,4 +1,4 @@
-import {MODULES,MAX_MANIFEST,newProject,importAsNew,fileReference,taskRoute,verifyMeasurementRecord,verifyComputeRecord,executionReadiness,executeProjectTask,planProjectBatch,executeProjectBatch,HANDOFF_ADAPTERS,prepareProjectHandoff,executeProjectHandoffPipeline,validateProjectBatchProposal,prepareProjectBatchResume,MAX_BATCH_RESUME_BYTES,prepareProjectPipelineResume,MAX_PIPELINE_RESUME_BYTES,extractProjectResult,collectProjectEvidence,verifyProjectResultBundle} from './research-project-core.mjs';
+import {MODULES,MAX_MANIFEST,newProject,importAsNew,fileReference,taskRoute,verifyMeasurementRecord,verifyComputeRecord,executionReadiness,executeProjectTask,planProjectBatch,executeProjectBatch,HANDOFF_ADAPTERS,prepareProjectHandoff,executeProjectHandoffPipeline,validateProjectBatchProposal,prepareProjectBatchResume,MAX_BATCH_RESUME_BYTES,prepareProjectPipelineResume,MAX_PIPELINE_RESUME_BYTES,extractProjectResult,collectProjectEvidence,verifyProjectResultBundle,prepareProjectPublicationReference} from './research-project-core.mjs';
 import {openProjects,listProjects,createProject,commitProject,deleteProject} from './research-project-store.mjs';
 const $=id=>document.getElementById(id),make=(tag,text)=>{const x=document.createElement(tag);if(text!==undefined)x.textContent=text;return x};
 const uid=()=>crypto.randomUUID().replaceAll('-','');
@@ -34,6 +34,7 @@ function render(){
  choices($('batch-tasks'),current.tasks.filter(t=>['math','research','measurement'].includes(t.module)&&t.inputs.length===1).map(t=>[MODULES[t.module].label+' · '+t.title,t.id]));
  $('batch-preview').textContent='请选择任务与登记原件。';$('batch-files').value='';$('batch-proposal').value='';$('batch-resume-file').value='';$('pipeline-resume-file').value='';$('result-bundle').value='';$('evidence-files').value='';
  choices($('evidence-tasks'),current.tasks.filter(t=>t.receipt?.kind.endsWith('-executed/1')).map(t=>[MODULES[t.module].label+' · '+t.title,t.id]));
+ choices($('publication-tasks'),current.tasks.filter(t=>t.receipt?.kind.endsWith('-executed/1')).map(t=>[MODULES[t.module].label+' · '+t.title,t.id]));
  choices($('result-task'),current.tasks.filter(t=>t.receipt?.kind.endsWith('-executed/1')).map(t=>[MODULES[t.module].label+' · '+t.title,t.id]));
  $('files').replaceChildren();
  for(const f of current.files){const row=make('div');row.className='entry';row.append(make('strong',f.name),make('p',f.bytes+' 字节'),make('code',f.sha256),make('p'),button('移除引用',()=>mutate({type:'remove-file',sha256:f.sha256})));$('files').append(row)}
@@ -160,6 +161,16 @@ $('result-verify-all').onclick=()=>run(async()=>{
  await refresh(snapshot.id);
  if(current?.id!==report.projectId||current.revision!==report.revision)throw Error('项目版本已变化，请重新核验成果包');
  status('包内全部 '+report.records.length+' 项记录与当前本机回执一致；来源版本 '+report.bundleRevision+'，当前版本 '+report.revision+'，共 '+report.totalBytes+' 字节。'+(report.reportedFailure?'原成果包报告执行中止。':'')+' '+report.scope);
+});
+$('publication-export').onclick=()=>run(async()=>{
+ const snapshot=current,f=$('result-bundle').files?.[0],ids=selected($('publication-tasks'));
+ if(!snapshot||!f||!ids.length)throw Error('请选择成果包及出版参考任务');
+ if(!confirm('导出所选计算结果作为出版参考？结果可能包含原始数据、个人资料或敏感内容。仅本机下载，不调用模型；请检查后再自行上传。'))return;
+ const result=await prepareProjectPublicationReference(snapshot,f,ids);
+ await refresh(snapshot.id);
+ if(current?.id!==result.projectId||current.revision!==result.revision)throw Error('项目版本已变化，请重新核验成果包');
+ const url=URL.createObjectURL(new Blob([result.raw],{type:'text/plain;charset=utf-8'})),a=make('a');a.href=url;a.download=result.name;a.click();setTimeout(()=>URL.revokeObjectURL(url),3000);
+ status('已核验整包并请求导出所选出版参考 TXT；未重新计算、未上传或调用模型。检查内容后可在智能出版或AI组卷中手动选择。');
 });
 $('result-extract').onclick=()=>run(async()=>{
  const f=$('result-bundle').files?.[0],taskId=$('result-task').value,snapshot=current;
