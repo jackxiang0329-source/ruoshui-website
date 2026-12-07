@@ -8,15 +8,17 @@ const cases={
  'xe-filename':{engine:'xelatex',source:'\\documentclass{article}\\usepackage{fontspec}\\setmainfont{lmroman10-regular.otf}\\begin{document}RHMathDirectFile\\end{document}',marker:'RHMathDirectFile'},
  'xe-family':{engine:'xelatex',source:'\\documentclass{article}\\usepackage{fontspec}\\setmainfont{Latin Modern Roman}\\begin{document}RHMathDirectFamily\\end{document}',marker:'RHMathDirectFamily'}
 };
+cases['xe-eager-default']={...cases['xe-default'],lazy:false};
+cases['xe-eager-filename']={...cases['xe-filename'],lazy:false};
 let live=null;
-window.rhmathDirectSdkState=()=>live?{id:live.id,release:latexRuntimeRelease,phase:live.phase,logs:[...live.logs],errors:[...live.errors],outcome:live.outcome}:null;
+window.rhmathDirectSdkState=()=>live?{id:live.id,release:latexRuntimeRelease,phase:live.phase,lazyFS:live.lazyFS,logs:[...live.logs],errors:[...live.errors],outcome:live.outcome}:null;
 window.rhmathDirectSdkProbe=async(id)=>{
  if(!Object.hasOwn(cases,id))throw Error('unknown fixed fixture');
  const c=cases[id],logs=[],errors=[];let compiler,phase='init';
- live={id,phase,logs,errors,outcome:null};
+ live={id,phase,lazyFS:c.lazy!==false,logs,errors,outcome:null};
  const onLog=v=>{const line=String(v).slice(0,800);logs.push(line);if(logs.length>100)logs.shift();if(/font|icu|ucnv|TeX ERR/i.test(line)){errors.push(line);if(errors.length>60)errors.shift()}};
  try{
-  compiler=new SiglumCompiler({onLog,wasmUrl:latexRuntimeOrigin+'/wasm/busytex.wasm',bundlesUrl:latexRuntimeOrigin+'/bundles',ctanProxyUrl:latexRuntimeOrigin,workerUrl:'/static/latex/worker.js',jsUrl:'/static/latex/busytex.js',xzwasmUrl:'/static/latex/xzwasm.js',enableDocCache:false,enableLazyFS:true});
+  compiler=new SiglumCompiler({onLog,wasmUrl:latexRuntimeOrigin+'/wasm/busytex.wasm',bundlesUrl:latexRuntimeOrigin+'/bundles',ctanProxyUrl:latexRuntimeOrigin,workerUrl:'/static/latex/worker.js',jsUrl:'/static/latex/busytex.js',xzwasmUrl:'/static/latex/xzwasm.js',enableDocCache:false,enableLazyFS:c.lazy!==false});
   await compiler.init();phase='compile';live.phase=phase;
   const result=await compiler.compile(c.source,{engine:c.engine,mainFile:'main.tex',additionalFiles:{},useCache:false});
   live.outcome={success:result.success===true,error:String(result.error||'').slice(0,2000)};
