@@ -2803,7 +2803,8 @@ $('aiGenerate').onclick=async()=>{
    add('独立视觉转录记录（未经人工核验）',JSON.stringify(result));
    if(potentialMath)mathAttachmentTexts.push(...result.pages.map(p=>p.text));
    $('aiVisionReport').textContent=JSON.stringify(result,null,2);
-   if(result.needsReview)aiNotice('视觉转录含无法辨认的内容，出版时必须明确标记待核对。');
+   deliveryTrace.visionTranscription={pages:result.pages.length,partial:result.pages.filter(p=>p.status==='partial').length,unreadable:result.pages.filter(p=>p.status==='unreadable').length,needsReview:result.needsReview};
+    if(result.needsReview)aiNotice('视觉转录含无法辨认的内容，出版时必须明确标记待核对。');
    images.length=0;
   }
   if(potentialMath&&!exact)exact=needsMathTools(rawPrompt,mathAttachmentTexts,images.length);
@@ -2924,7 +2925,7 @@ $('aiGenerate').onclick=async()=>{
    taskStep('deliver','已完成原生文件生成与重新读取；跳过 TeX 编译。');taskEnd('review','原生 Office 文件已生成；内容及视觉需复核。');aiNotice('Office 成果已生成，可直接下载，无需 PDF 编译。');return;
   }
   if(mode==='chat'){
-   aiPreviousMode='chat';aiReplyRaw=reply;renderAiReply($('aiReply'),reply);$('aiReplyArea').hidden=false;aiHistory=[...aiHistory,{role:'user',content:prompt},{role:'assistant',content:reply}].slice(-6);$('aiTranscript').hidden=false;$('aiTranscript').textContent=aiHistory.map(m=>(m.role==='user'?'你：':'RHMath：')+m.content).join('\n\n');const toolSummary=deliveryTrace.tools,toolReview=ocrReports.length>0||toolReviewReasons(toolSummary).length>0;taskEnd(toolReview?'review':'done',toolReview?'对话已生成；资料识别或独立计算存在待核对项。':'对话已完成；未修改工程。');aiNotice(toolReview?'对话已生成，但资料转录或计算存在待复核项；请勿将未完成的计算或转录视为已验证。':'对话已完成，未修改工程；可将回复转为出版需求。');return;
+   aiPreviousMode='chat';aiReplyRaw=reply;renderAiReply($('aiReply'),reply);$('aiReplyArea').hidden=false;aiHistory=[...aiHistory,{role:'user',content:prompt},{role:'assistant',content:reply}].slice(-6);$('aiTranscript').hidden=false;$('aiTranscript').textContent=aiHistory.map(m=>(m.role==='user'?'你：':'RHMath：')+m.content).join('\n\n');const toolSummary=deliveryTrace.tools,toolReview=ocrReports.length>0||deliveryTrace.visionTranscription?.needsReview===true||toolReviewReasons(toolSummary).length>0;taskEnd(toolReview?'review':'done',toolReview?'对话已生成；资料识别或独立计算存在待核对项。':'对话已完成；未修改工程。');aiNotice(toolReview?'对话已生成，但资料转录或计算存在待复核项；请勿将未完成的计算或转录视为已验证。':'对话已完成，未修改工程；可将回复转为出版需求。');return;
   }
   taskStep('preflight','检查工程结构与引用');
   const candidate=jointCandidate??stagedCandidate??parseAiProject(reply,{existing,main});
