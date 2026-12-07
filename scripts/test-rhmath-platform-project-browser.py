@@ -2,6 +2,7 @@
 from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 from functools import partial
 from pathlib import Path
+import json
 from threading import Thread
 from playwright.sync_api import sync_playwright, expect
 
@@ -55,6 +56,42 @@ try:
         expect(other.locator("#revision")).to_contain_text("本机版本 0")
         expect(other.locator("#tasks")).to_contain_text("科研计算计划")
         assert other.locator("#projects option").count() == 2
+        # Compute via the actual independent measurement UI, then import the resulting bytes.
+        measurement=context.new_page()
+        measurement.goto(url.replace('research-projects.html','research-measurement.html'))
+        measurement.locator('#compute').click()
+        expect(measurement.locator('#export')).to_be_enabled()
+        with measurement.expect_download() as evidence:
+            measurement.locator('#export').click()
+        record_path=evidence.value.path()
+        record=json.loads(Path(record_path).read_text())
+        assert record['result']['value']==9
+        measurement.close()
+        other.locator('#module').select_option('measurement')
+        other.locator('#task-title').fill('动能复算')
+        other.locator('#add-task').click()
+        expect(other.locator('#tasks')).to_contain_text('动能复算')
+        bad={**record,'result':{**record['result'],'value':99}}
+        other.get_by_label('测量结果 JSON',exact=True).set_input_files({'name':'bad.json','mimeType':'application/json','buffer':json.dumps(bad).encode()})
+        other.get_by_role('button',name='复算并登记摘要').click()
+        expect(other.locator('#status')).to_contain_text('重新计算不一致')
+        expect(other.locator('#tasks')).not_to_contain_text('本机复算一致')
+        other.get_by_label('测量结果 JSON',exact=True).set_input_files(str(record_path))
+        other.get_by_role('button',name='复算并登记摘要').click()
+        expect(other.locator('#tasks')).to_contain_text('本机复算一致')
+        expect(other.locator('#tasks')).to_contain_text('无登记原件绑定')
+        chosen=other.locator('#projects').input_value()
+        other.reload()
+        expect(other.locator('#status')).to_contain_text('本机存储已就绪')
+        other.locator('#projects').select_option(chosen)
+        expect(other.locator('#tasks')).to_contain_text('本机复算一致')
+        with other.expect_download() as info:
+            other.locator('#export').click()
+        other.locator('#import-file').set_input_files(str(info.value.path()))
+        other.locator('#import').click()
+        expect(other.locator('#tasks')).to_contain_text('动能复算')
+        expect(other.locator('#tasks')).not_to_contain_text('本机复算一致')
+        print("真实测量计算、导出、篡改拒绝、复算摘要持久化与导入副本清除摘要通过")
         browser.close()
         print("真实 IndexedDB 保存、文件摘要、任务导航、跨标签页陈旧版本拒绝与导入导出通过")
 finally:

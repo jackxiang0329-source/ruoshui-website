@@ -1,4 +1,4 @@
-import {MODULES,MAX_MANIFEST,newProject,importAsNew,fileReference,taskRoute} from './research-project-core.mjs';
+import {MODULES,MAX_MANIFEST,newProject,importAsNew,fileReference,taskRoute,verifyMeasurementRecord} from './research-project-core.mjs';
 import {openProjects,listProjects,createProject,commitProject,deleteProject} from './research-project-store.mjs';
 const $=id=>document.getElementById(id),make=(tag,text)=>{const x=document.createElement(tag);if(text!==undefined)x.textContent=text;return x};
 const uid=()=>crypto.randomUUID().replaceAll('-','');
@@ -24,7 +24,15 @@ function render(){
  $('tasks').replaceChildren();
  for(const t of current.tasks){
   const row=make('div');row.className='entry';const a=make('a','打开模块');a.href=taskRoute(t);a.target='_blank';a.rel='noopener';
-  row.append(make('strong',t.title),make('p',MODULES[t.module].label+' · 计划（未核验执行）'),make('p','资料：'+(t.inputs.map(h=>current.files.find(f=>f.sha256===h).name).join('、')||'无')+'；依赖：'+(t.dependsOn.map(i=>current.tasks.find(x=>x.id===i).title).join('、')||'无')),a,make('p'),button('删除计划',()=>mutate({type:'remove-task',id:t.id})));$('tasks').append(row);
+  row.append(make('strong',t.title),make('p',MODULES[t.module].label+(t.receipt?' · 本机复算一致（非实验认证）':' · 计划（未核验执行）')),make('p','资料：'+(t.inputs.map(h=>current.files.find(f=>f.sha256===h).name).join('、')||'无')+'；依赖：'+(t.dependsOn.map(i=>current.tasks.find(x=>x.id===i).title).join('、')||'无')),a,make('p'),button('删除计划',()=>mutate({type:'remove-task',id:t.id})));if(t.receipt){row.append(make('p',t.receipt.boundInput?'已绑定登记原件':'无登记原件绑定；只验证记录内输入'),make('p','原记录 SHA-256'),make('code',t.receipt.recordSha256),make('p','复算结果 SHA-256'),make('code',t.receipt.resultSha256),make('p'),button('移除复算摘要',()=>mutate({type:'clear-receipt',id:t.id})))}
+  if(t.module==='measurement'&&!t.dependsOn.length&&t.inputs.length<=1){
+   const record=make('input');record.type='file';record.accept='.json,application/json';record.setAttribute('aria-label','测量结果 JSON');
+   const label=make('label','测量工作台导出的结果 JSON');label.append(record);row.append(label);
+   const source=make('input');source.type='file';source.accept='.json,application/json';source.setAttribute('aria-label','登记原始输入 JSON');
+   if(t.inputs.length){const l=make('label','重新选择已登记的原始输入 JSON');l.append(source);row.append(l)}
+   row.append(button('复算并登记摘要',async()=>{const snapshot=current;if(!snapshot||!record.files[0])throw Error('请选择测量结果记录');const receipt=await verifyMeasurementRecord(snapshot,t.id,record.files[0],source.files[0]||null);const next=await commitProject(db,snapshot.id,snapshot.revision,{type:'attach-measurement',id:t.id,receipt});await refresh(next.id);status('测量记录本机复算一致；已保存摘要，不代表实验真实性。')}));
+  }else if(t.module==='measurement')row.append(make('p','当前只支持无前序依赖、最多一份原始输入的测量记录复算。'));
+  $('tasks').append(row);
  }
  lock(busy);
 }
@@ -38,7 +46,7 @@ $('create').onclick=()=>run(async()=>{const p=await createProject(db,newProject(
 $('rename').onclick=()=>run(()=>mutate({type:'rename',title:$('rename-title').value.trim()}));
 $('add-file').onclick=()=>run(async()=>{const f=$('source-file').files[0];if(!f)throw Error('请选择文件');const ref=await fileReference(f);await mutate({type:'add-file',file:ref});$('source-file').value=''});
 $('add-task').onclick=()=>run(async()=>{await mutate({type:'add-task',task:{id:uid(),module:$('module').value,title:$('task-title').value.trim(),inputs:selected($('inputs')),dependsOn:selected($('depends'))}});$('task-title').value=''});
-$('import').onclick=()=>run(async()=>{const f=$('import-file').files[0];if(!f||f.size>MAX_MANIFEST)throw Error('请选择不超过256 KiB的项目 JSON');const p=await createProject(db,importAsNew(await f.text(),uid()));$('import-file').value='';await refresh(p.id);status('已导入独立副本，不覆盖原项目。')});
+$('import').onclick=()=>run(async()=>{const f=$('import-file').files[0];if(!f||f.size>MAX_MANIFEST)throw Error('请选择不超过256 KiB的项目 JSON');const p=await createProject(db,importAsNew(await f.text(),uid()));$('import-file').value='';await refresh(p.id);status('已导入独立副本，不覆盖原项目；历史复算摘要须重新核验。')});
 $('export').onclick=()=>run(async()=>{const requested=current?.id;await refresh(requested);if(!requested||current?.id!==requested)throw Error('项目不存在，请重新选择');const url=URL.createObjectURL(new Blob([JSON.stringify(current)],{type:'application/json'})),a=make('a');a.href=url;a.download='rhmath-project-'+current.id+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),3000);status('已请求导出清单；不包含原始文件。')});
 $('delete').onclick=()=>run(async()=>{if(!current)return;if(!confirm('删除本机项目清单？不会删除原始文件。'))return;await deleteProject(db,current.id,current.revision);await refresh();status('已删除本机项目清单。')});
 lock(true);

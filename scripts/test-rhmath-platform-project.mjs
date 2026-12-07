@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {MODULES,newProject,validateProject,parseProject,importAsNew,changeProject,fileReference,taskRoute,MAX_FILE_BYTES} from '../cloudflare-rh/public/research-project-core.mjs';
+import {MODULES,newProject,validateProject,parseProject,importAsNew,changeProject,fileReference,taskRoute,MAX_FILE_BYTES,verifyMeasurementRecord} from '../cloudflare-rh/public/research-project-core.mjs';
 const id=n=>n.toString(16).padStart(32,'0'),hash=n=>n.toString(16).padStart(64,'0');
 const p=newProject(id(1),'综合科研');assert.equal(p.revision,0);
 const f={sha256:hash(1),name:'实验.csv',bytes:8};
@@ -37,3 +37,29 @@ const read=p=>readFileSync(new URL('../cloudflare-rh/public/'+p,import.meta.url)
 for(const m of Object.values(MODULES)){const [route,anchor]=m.href.split('#');assert.ok(route.startsWith('/')&&!route.startsWith('//'));if(route.endsWith('.html')){const source=read(route.slice(1));if(anchor)assert.ok(source.includes('id="'+anchor+'"'),m.href)}}
 assert.ok(read('research-projects.html').includes('src="/research-project-ui.mjs"'));
 console.log('共享项目清单、摘要去重、依赖约束、版本冲突、保密字段及实际文件 SHA-256 回归通过；真实 IndexedDB 事务由浏览器专项验证。');
+
+await import('../cloudflare-rh/public/research-measurement-core.js');
+const spec={variables:[{name:'m',value:2,unit:'kg',u:.1},{name:'v',value:3,unit:'m/s',u:.2}],expression:{op:'mul',left:.5,right:{op:'mul',left:{var:'m'},right:{op:'pow',arg:{var:'v'},power:2}}},outputUnit:'J',correlation:null,coverageFactor:2};
+const inputFile=new File([JSON.stringify(spec,null,2)],'input.json'),inputRef=await fileReference(inputFile);
+const result=globalThis.RHMathMeasurement.evaluate(spec);assert.equal(result.value,9);
+const record={schema:'rhmath-measurement-record/1',input:spec,result};
+const file=new File([JSON.stringify(record,null,2)],'measurement.json');
+const p1=changeProject(p,0,{type:'add-file',file:inputRef});
+const mt={id:id(20),module:'measurement',title:'动能测量',inputs:[inputRef.sha256],dependsOn:[]};
+const p2=changeProject(p1,1,{type:'add-task',task:mt});
+const receipt=await verifyMeasurementRecord(p2,mt.id,file,inputFile);
+assert.equal(receipt.boundInput,inputRef.sha256);assert.equal(receipt.kind,'measurement-local-recomputed/1');
+const command={type:'attach-measurement',id:mt.id,receipt};
+assert.throws(()=>changeProject(p2,2,{...command,receipt:{...receipt}}),/实际复算/);
+const changed=changeProject(p2,2,{type:'rename',title:'新版本'});
+assert.throws(()=>changeProject(changed,3,command),/版本/);
+const p3=changeProject(p2,2,command);assert.equal(p3.tasks[0].receipt.recordSha256,(await fileReference(file)).sha256);
+assert.equal(JSON.stringify(p3).includes('standardUncertainty'),false);
+assert.equal(importAsNew(JSON.stringify(p3),id(21)).tasks[0].receipt,undefined);
+assert.equal(changeProject(p3,3,{type:'clear-receipt',id:mt.id}).tasks[0].receipt,undefined);
+await assert.rejects(verifyMeasurementRecord(p2,mt.id,new File([JSON.stringify({...record,result:{...result,value:99}})],'bad.json'),inputFile),/不一致/);
+await assert.rejects(verifyMeasurementRecord(p2,mt.id,file,new File([JSON.stringify(spec)],'changed.json')),/摘要不一致/);
+await assert.rejects(verifyMeasurementRecord(p2,mt.id,file),/JSON/);
+const p4=changeProject(p,0,{type:'add-task',task:{...mt,inputs:[]}});
+assert.equal((await verifyMeasurementRecord(p4,mt.id,file)).boundInput,null);
+console.log('测量真实复算、登记原件 SHA-256、篡改拒绝、版本绑定、导入清除旧摘要均通过');
