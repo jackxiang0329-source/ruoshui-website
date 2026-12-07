@@ -13,6 +13,27 @@ class Handler(SimpleHTTPRequestHandler):
 server=ThreadingHTTPServer(("127.0.0.1",0),partial(Handler,directory=str(root)))
 threading.Thread(target=server.serve_forever,daemon=True).start()
 url=f"http://127.0.0.1:{server.server_port}/sdk-probe.html"
+# Hash actual staged local assets, independently of the browser outcome.
+# This does not hash remotely fetched WASM or establish upstream causation.
+def local_runtime_identity():
+    manifest=json.loads((root/"static/latex/runtime-status.json").read_text(encoding="utf-8"))
+    names=("worker.js","busytex.js","xzwasm.js","xzwasm.wasm")
+    if manifest["schema"]!=1 or set(manifest["assets"])!=set(names):
+        raise ValueError("Unexpected staged runtime manifest")
+    for name in names:
+        file=root/"static/latex"/name
+        if not 0<file.stat().st_size<=25*1024*1024:
+            raise ValueError("Invalid staged runtime size")
+        raw=file.read_bytes()
+        if manifest["assets"][name]!={"bytes":len(raw),"sha256":hashlib.sha256(raw).hexdigest()}:
+            raise ValueError("Staged runtime digest mismatch: "+name)
+    package=json.loads((pathlib.Path(__file__).resolve().parent.parent/"package.json").read_text(encoding="utf-8"))
+    return {"kind":"siglum-main-site","sdkDeclaredVersion":package["dependencies"]["@siglum/engine"],
+            "release":manifest["release"],"upstreamManifestSha256":manifest["upstreamManifestSha256"],
+            "localAssets":manifest["assets"],"scope":"Actual staged local files; remote WASM and bundles not hashed here."}
+
+runtime_identity=local_runtime_identity()
+print(json.dumps({"runtimeIdentity":runtime_identity},ensure_ascii=False),flush=True)
 out=[]
 try:
     with sync_playwright() as p:
@@ -96,7 +117,7 @@ try:
         browser.close()
 finally:
     server.shutdown()
-report={"schema":"rhmath-sdk-differential-v1","fixtures":out,"scope":"Direct SDK only; compare with existing site smoke matrix. No inference of upstream root cause from failure alone."}
+report={"schema":"rhmath-sdk-differential-v1","fixtures":out,"runtimeIdentity":runtime_identity,"scope":"Direct SDK only; compare with existing site smoke matrix. No inference of upstream root cause from failure alone."}
 path=pathlib.Path(os.environ.get("RUNNER_TEMP",tempfile.gettempdir()))/"rhmath-sdk-probe.json"
 path.write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding="utf8")
 assert len(out)==len(required+diagnostic) and {r["id"] for r in out}==set(required+diagnostic), "Missing diagnostic fixtures"

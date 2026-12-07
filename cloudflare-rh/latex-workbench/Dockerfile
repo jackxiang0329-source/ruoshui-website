@@ -12,6 +12,8 @@ RUN test -f dist/index.html && test -f dist/sw.js && for f in busytex_worker.js 
     cmp -s "public/core/busytex/$f" "dist/core/busytex/$f" || { echo "Missing or altered BusyTeX runtime asset: $f"; exit 1; }; \
     done
 RUN node --input-type=module -e 'import {openSync,readSync,closeSync} from "node:fs"; for(const f of ["busytex.wasm","biber.wasm"]){const fd=openSync("dist/core/busytex/"+f,"r");try{const b=Buffer.alloc(8);if(readSync(fd,b,0,8,0)!==8||b.toString("hex")!=="0061736d01000000")throw Error("Invalid WASM header: "+f)}finally{closeSync(fd)}}'
+COPY versions.json runtime-provenance.mjs /tmp/rhmath-runtime-provenance/
+RUN node /tmp/rhmath-runtime-provenance/runtime-provenance.mjs dist/core/busytex /tmp/rhmath-runtime-provenance/versions.json
 COPY quick/ /src/rhmath-quick/
 ARG RHMATH_LONG_COMPILE=0
 RUN node /src/rhmath-quick/test-policy.mjs && node /src/rhmath-quick/test-zip.mjs && node /src/rhmath-quick/test-project-import.mjs && node /src/rhmath-quick/test-persistence.mjs && node /src/rhmath-quick/test-synctex.mjs && node /src/rhmath-quick/test-busytex-contract.mjs && node /src/rhmath-quick/test-compile-cache.mjs && node /src/rhmath-quick/test-pdf-navigation.mjs && node /src/rhmath-quick/test-project-profile.mjs && node /src/rhmath-quick/test-project-search.mjs && RHMATH_LONG_COMPILE="$RHMATH_LONG_COMPILE" npx --no-install vite build rhmath-quick --config /src/rhmath-quick/vite.config.mjs --base=/texlyre/rhmath-quick/ --outDir=/src/dist/rhmath-quick && test -f /src/dist/rhmath-quick/index.html

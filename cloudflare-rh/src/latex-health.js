@@ -10,7 +10,8 @@ RHMath runtime acceptance
 \end{document}
 `;
 export const assetNames=['worker.js','busytex.js','xzwasm.js','xzwasm.wasm'];
-export const PINNED_MANIFEST_SHA256='ad16c58e79097e14a148a913adadca9797f6228b7468426ad18b032193f79198';
+import {latexRuntimeManifestSha256} from '../../src/services/latexRuntime.ts';
+export const PINNED_MANIFEST_SHA256=latexRuntimeManifestSha256;
 export function validateRuntimeManifest(manifest,release,expectedDigest=null){
  if(!manifest||manifest.schema!==1||manifest.release!==release||!/^[a-f0-9]{64}$/.test(manifest.upstreamManifestSha256||''))throw Error('编译资源版本标记无效或不一致。');
  if(expectedDigest&&manifest.upstreamManifestSha256!==expectedDigest)throw Error('远程运行时清单摘要与固定版本不一致。');

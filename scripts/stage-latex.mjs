@@ -2,8 +2,7 @@ import { hash as sha256, verifiedAsset } from './latex-asset-cache.mjs'
 import { copyFile, mkdir, writeFile, readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 
-const base = 'https://packages.siglum.org/releases/tl2026-0cc2592f50103429'
-const manifestHash = 'ad16c58e79097e14a148a913adadca9797f6228b7468426ad18b032193f79198'
+import {latexRuntimeOrigin as base, latexRuntimeManifestSha256 as manifestHash} from '../src/services/latexRuntime.ts'
 const cacheDir=process.env.RHMATH_LATEX_ASSET_CACHE||null;
 const offline=process.env.RHMATH_LATEX_OFFLINE==='1'
 

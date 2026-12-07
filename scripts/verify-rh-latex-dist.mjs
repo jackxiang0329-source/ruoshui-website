@@ -4,7 +4,7 @@ import {join,resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {INTEGRATED_TOOLS,integratedToolFiles,toolHref} from './rhmath-research-compute.mjs';
 export const MAX_ASSET=25*1024*1024;
-const release='tl2026-0cc2592f50103429';
+import {latexRuntimeRelease as release,latexRuntimeManifestSha256} from '../src/services/latexRuntime.ts';
 export const RHMATH_STATIC_FILES=Object.freeze([
  ...['latex.html','research-compute.html','research-hub.html','rh-unified-search.js','research-projects.html','research-project-core.mjs','research-project-store.mjs','research-project-ui.mjs'].map(output=>({source:'cloudflare-rh/public/'+output,output})),
  ...integratedToolFiles(),
@@ -57,7 +57,7 @@ export async function verifyLatexDist(root){
  await directory('static/ocr');await file('static/ocr/manifest.json');const ocr=JSON.parse(await readFile(join(root,'static/ocr/manifest.json'),'utf8'));if(ocr.schema!==1||Object.keys(ocr.assets||{}).length!==OCR_ASSETS.length)throw Error('Invalid OCR manifest');for(const name of OCR_ASSETS){const path='static/ocr/'+name;await file(path);const data=await readFile(join(root,path)),m=ocr.assets[name];if(m?.bytes!==data.length||m.sha256!==createHash('sha256').update(data).digest('hex'))throw Error('OCR asset integrity mismatch: '+name)}
  for(const path of dirs)await walk(path);
  const manifest=JSON.parse(await readFile(join(root,'static/latex/runtime-status.json'),'utf8'));
- if(manifest.schema!==1||manifest.release!==release||manifest.upstreamManifestSha256!=='ad16c58e79097e14a148a913adadca9797f6228b7468426ad18b032193f79198')throw Error('Unexpected TeX runtime manifest');
+ if(manifest.schema!==1||manifest.release!==release||manifest.upstreamManifestSha256!==latexRuntimeManifestSha256)throw Error('Unexpected TeX runtime manifest');
  for(const name of ['worker.js','busytex.js','xzwasm.js','xzwasm.wasm']){const path='static/latex/'+name,meta=manifest.assets?.[name],data=await readFile(join(root,path));if(meta?.bytes!==data.length||meta.sha256!==createHash('sha256').update(data).digest('hex'))throw Error('Runtime asset integrity mismatch: '+path)}
  const xz=await readFile(join(root,'static/latex/xzwasm.js'),'utf8'),xzWasm=await readFile(join(root,'static/latex/xzwasm.wasm'));
  const localLiteral=/(['"])\/static\/latex\/xzwasm\.wasm\1/g;
