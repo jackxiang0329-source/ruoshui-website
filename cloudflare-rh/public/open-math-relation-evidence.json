@@ -1,0 +1,533 @@
+{
+  "schema": 1,
+  "lean": "4.24.0",
+  "mathlib": "f897ebcf72cd16f89ab4577d0c826cd14afaafc7",
+  "runId": 46150858069,
+  "jobId": 140996976477,
+  "commit": "ad65052c97a7cf3d4482107ca3f80a6a28034cb7",
+  "scope": "Verified relations between exact catalog propositions; not a proof of their premises or a production verification record.",
+  "rows": [
+    {
+      "id": "amgm-midpoint",
+      "name": "om_relation_0",
+      "left": "source-local-real-amgm-two",
+      "right": "source-local-real-square-convexity",
+      "relation": "iff",
+      "leftSha256": "d9fd01e2461b93b1bab7599adb43e44654cf036851aea34bb8d1b2a1b6235d96",
+      "rightSha256": "8de7015732740c6751cc722398478e2c3500b69c23a3194bf06dbdea210bc749",
+      "proofSha256": "a038308d8c6eda40b70d567ca4c9bc5d7de9650d39e68b877ae4c8ec6b38e6e9",
+      "axioms": [
+        "propext",
+        "Classical.choice",
+        "Quot.sound"
+      ],
+      "status": "relation-compiled"
+    },
+    {
+      "id": "polignac-gap-eight",
+      "name": "om_relation_1",
+      "left": "source-local-polignac-general",
+      "right": "source-local-polignac-gap-eight",
+      "relation": "implies",
+      "leftSha256": "8e9298c85bf9ffa799b242274aa5398ed1cb3e00c16ac5bb25af86f60b6091a1",
+      "rightSha256": "73c5b56b485b1f4c91d35e17dad6b59bd4b465dcf529cdbf45e8b6fd7b1c2faf",
+      "proofSha256": "15fc74a8fd22bc2df9c35bcd977438e6b1eec811c410034f69b7c9831ee82465",
+      "axioms": [
+        "propext"
+      ],
+      "status": "relation-compiled"
+    },
+    {
+      "id": "quadruplets-triplets",
+      "name": "om_relation_2",
+      "left": "source-local-prime-quadruplets",
+      "right": "source-local-prime-triplets-026",
+      "relation": "implies",
+      "leftSha256": "1e6c07b03d9af59ff2424918de0774a4f2093523b0e580636bf206d7387ccbbf",
+      "rightSha256": "7eef22946c61dcc376a26e6a151f23c2effbb10beb653effcf39d7865df90597",
+      "proofSha256": "45cf8ebb5e2069d856eed693468c670a37140aeda1c8bd9d6daa906577cc6bb1",
+      "axioms": [
+        "propext"
+      ],
+      "status": "relation-compiled"
+    },
+    {
+      "id": "triplets-twin",
+      "name": "om_relation_3",
+      "left": "source-local-prime-triplets-026",
+      "right": "source-local-twin-primes",
+      "relation": "implies",
+      "leftSha256": "7eef22946c61dcc376a26e6a151f23c2effbb10beb653effcf39d7865df90597",
+      "rightSha256": "5db0b37beb02e0255d94fd9be1b89089b830d4d2f6fdcfa41562795adb01003e",
+      "proofSha256": "f9e3ffd4b5f62cf04c962a38b1e865b9dcae0b7be5f9b8e49253e9fa9038a91d",
+      "axioms": [
+        "propext"
+      ],
+      "status": "relation-compiled"
+    },
+    {
+      "id": "twin-unbounded",
+      "name": "om_relation_4",
+      "left": "source-local-twin-primes",
+      "right": "source-local-primes-unbounded",
+      "relation": "implies",
+      "leftSha256": "5db0b37beb02e0255d94fd9be1b89089b830d4d2f6fdcfa41562795adb01003e",
+      "rightSha256": "1f8c39dde0f227ea1f80693447b88b4a02debe4f031d39af34ec10213a20fd3d",
+      "proofSha256": "630b76110189a39b7d83d72ff7686f3c79de4d001d1ccd2e3454442eca0714c4",
+      "axioms": [
+        "propext"
+      ],
+      "status": "relation-compiled"
+    },
+    {
+      "id": "lagrange-cauchy",
+      "name": "om_relation_5",
+      "left": "source-local-real-lagrange-two",
+      "right": "source-local-cauchy-two",
+      "relation": "implies",
+      "leftSha256": "b9710af18ec69ce4e5f49d6d20d2d75b70c032696b66f85a7ea126396b91c39d",
+      "rightSha256": "b9678e6f4fd44c7381f521449deb7ac6948015ebfadc610765dbdf812c49b1ac",
+      "proofSha256": "252a12c289eb46d28c9c5523e8aa01e55c355af6690d96c3d0416a650d044d94",
+      "axioms": [
+        "propext",
+        "Classical.choice",
+        "Quot.sound"
+      ],
+      "status": "relation-compiled"
+    },
+    {
+      "id": "quadruplets-cousin",
+      "name": "om_relation_6",
+      "left": "source-local-prime-quadruplets",
+      "right": "source-local-cousin-primes",
+      "relation": "implies",
+      "leftSha256": "1e6c07b03d9af59ff2424918de0774a4f2093523b0e580636bf206d7387ccbbf",
+      "rightSha256": "98ee91cb5a9b743e98e5e21b97233e29ae2fc78eba94c4297a06600977d8282e",
+      "proofSha256": "6ddf437109b2c2727721b2b57cffcf4dff1d4684722da42dbfb385bfc766162b",
+      "axioms": [
+        "propext",
+        "Quot.sound"
+      ],
+      "status": "relation-compiled"
+    },
+    {
+      "id": "triplets-sexy",
+      "name": "om_relation_7",
+      "left": "source-local-prime-triplets-026",
+      "right": "source-local-sexy-primes",
+      "relation": "implies",
+      "leftSha256": "7eef22946c61dcc376a26e6a151f23c2effbb10beb653effcf39d7865df90597",
+      "rightSha256": "c9dee11268a7164a28def02cc6485232a340791cc891f0f20337c8d1f98ef73d",
+      "proofSha256": "87fc5aa4d782f5a342d03855f0e87c4f7ed5abb0e87aacc5f8f9fcfc5b7b407b",
+      "axioms": [
+        "propext"
+      ],
+      "status": "relation-compiled"
+    },
+    {
+      "id": "square-convex-amgm-strict",
+      "name": "om_relation_8",
+      "left": "source-local-real-midpoint-strict-convex",
+      "right": "source-local-real-square-convexity",
+      "relation": "implies",
+      "leftSha256": "d69076bffd799f31bbf06df58483c2ae106d5bf32b399c39dea9e25a65efbb6b",
+      "rightSha256": "8de7015732740c6751cc722398478e2c3500b69c23a3194bf06dbdea210bc749",
+      "proofSha256": "ee159856d1c4c03e7867440a6752799fda6b231b378861ba46ef95bf4e3c53dd",
+      "axioms": [
+        "propext",
+        "Classical.choice",
+        "Quot.sound"
+      ],
+      "status": "relation-compiled"
+    },
+    {
+      "id": "polignac-general-two",
+      "name": "om_relation_9",
+      "left": "source-local-polignac-general",
+      "right": "source-local-polignac-gap-two",
+      "relation": "implies",
+      "leftSha256": "8e9298c85bf9ffa799b242274aa5398ed1cb3e00c16ac5bb25af86f60b6091a1",
+      "rightSha256": "edd9785bbb126e096bc62e15479f0ca8ac3010d9818f5ed2ecfa1de35e96b42d",
+      "proofSha256": "3f05e604287ebc0bcab9855495146af90f06209e75b95eb373ff311e0cb86b62",
+      "axioms": [
+        "propext"
+      ],
+      "status": "relation-compiled"
+    },
+    {
+      "id": "polignac-two-twin",
+      "name": "om_relation_10",
+      "left": "source-local-polignac-gap-two",
+      "right": "source-local-twin-primes",
+      "relation": "implies",
+      "leftSha256": "edd9785bbb126e096bc62e15479f0ca8ac3010d9818f5ed2ecfa1de35e96b42d",
+      "rightSha256": "5db0b37beb02e0255d94fd9be1b89089b830d4d2f6fdcfa41562795adb01003e",
+      "proofSha256": "dd03aee5b01cd9af335ccfaf7d729e13bfd13989451189fd4003926b53217a02",
+      "axioms": [
+        "propext"
+      ],
+      "status": "relation-compiled"
+    },
+    {
+      "id": "triplets046-cousin",
+      "name": "om_relation_11",
+      "left": "source-local-prime-triplets-046",
+      "right": "source-local-cousin-primes",
+      "relation": "implies",
+      "leftSha256": "003b470632f0198161469b8ba7a5ef754b618331838831e4f09e39a77a17aba8",
+      "rightSha256": "98ee91cb5a9b743e98e5e21b97233e29ae2fc78eba94c4297a06600977d8282e",
+      "proofSha256": "c386a1e421b33a8c13ea73df0b525cca71336205e93903ac5c9eb9bb8db55d32",
+      "axioms": [
+        "propext"
+      ],
+      "status": "relation-compiled"
+    },
+    {
+      "id": "twin-polignac-two-iff",
+      "name": "om_relation_12",
+      "left": "source-local-twin-primes",
+      "right": "source-local-polignac-gap-two",
+      "relation": "iff",
+      "leftSha256": "5db0b37beb02e0255d94fd9be1b89089b830d4d2f6fdcfa41562795adb01003e",
+      "rightSha256": "edd9785bbb126e096bc62e15479f0ca8ac3010d9818f5ed2ecfa1de35e96b42d",
+      "proofSha256": "2052a00522baff4116ac8d122acbda1e277ecb39c8b139129172ed1ba5dfda1b",
+      "axioms": [
+        "propext",
+        "Quot.sound"
+      ],
+      "status": "relation-compiled"
+    },
+    {
+      "id": "distinct-erdos-straus",
+      "name": "om_relation_13",
+      "left": "source-local-erdos-distinct-unit-fraction",
+      "right": "source-local-erdos-straus",
+      "relation": "implies",
+      "leftSha256": "f886a608aafbdf381c638ae786e1db09d2ffeae908cf06132e12fd1bad39a066",
+      "rightSha256": "2ce45036088d0ec35bde481018038d171f635a8625178281c2e843e6b87edaf5",
+      "proofSha256": "e8efca9e3dd3ab99c300d941a7f1f41ed77231dcae75254c762ff484967c85bc",
+      "axioms": [
+        "propext",
+        "Quot.sound"
+      ],
+      "status": "relation-compiled"
+    },
+    {
+      "id": "distinct-goldbach",
+      "name": "om_relation_14",
+      "left": "source-local-goldbach-distinct",
+      "right": "source-local-goldbach",
+      "relation": "implies",
+      "leftSha256": "76027c57434269a11ca667904cccb20d574792e1d63e6980c1619d46ad071a5e",
+      "rightSha256": "db74764a11fa0029cae0bf46c337d4227ae5d0a5d07bc73a9caa2aec356f0f60",
+      "proofSha256": "b6a58ef51d551d347dd8efdd6be97425966280293512f3c1c66f7dd6e58ba834",
+      "axioms": [
+        "propext",
+        "Classical.choice",
+        "Quot.sound"
+      ],
+      "status": "relation-compiled"
+    },
+    {
+      "id": "legendre-implies-primes-unbounded",
+      "name": "om_relation_15",
+      "left": "source-local-legendre",
+      "right": "source-local-primes-unbounded",
+      "relation": "implies",
+      "leftSha256": "e6f74f72096d3e1a6345e305b56e0914d597b39713d307fe3668301a13df22a7",
+      "rightSha256": "1f8c39dde0f227ea1f80693447b88b4a02debe4f031d39af34ec10213a20fd3d",
+      "proofSha256": "daa492245c024c8253b4d8a7f3f0b37551ef936cc3b28d141859b29dccfde9ca",
+      "axioms": [
+        "propext",
+        "Classical.choice",
+        "Quot.sound"
+      ],
+      "status": "relation-compiled"
+    },
+    {
+      "id": "sophie-germain-implies-primes-unbounded",
+      "name": "om_relation_16",
+      "left": "source-local-sophie-germain-primes",
+      "right": "source-local-primes-unbounded",
+      "relation": "implies",
+      "leftSha256": "17041951c4a64888e20ea63e441f1e500dc946fa5ebd7516b811ff95c504da9a",
+      "rightSha256": "1f8c39dde0f227ea1f80693447b88b4a02debe4f031d39af34ec10213a20fd3d",
+      "proofSha256": "02000bbcead93741ae9a35f2a4f0c13a37286e07a1b36b8333744881b20f65e4",
+      "axioms": [
+        "propext"
+      ],
+      "status": "relation-compiled"
+    },
+    {
+      "id": "quadratic-euler-implies-primes-unbounded",
+      "name": "om_relation_17",
+      "left": "source-local-quadratic-euler-primes",
+      "right": "source-local-primes-unbounded",
+      "relation": "implies",
+      "leftSha256": "b35d017b6a19788d444e6a73ec966adcf4ae5655330ae4aa3adaf9a6c4046dcc",
+      "rightSha256": "1f8c39dde0f227ea1f80693447b88b4a02debe4f031d39af34ec10213a20fd3d",
+      "proofSha256": "0044668b4c4f553350957526c5c062d5d6f32bdba420bdbb493b5ee407526f9f",
+      "axioms": [
+        "propext",
+        "Classical.choice",
+        "Quot.sound"
+      ],
+      "status": "relation-compiled"
+    },
+    {
+      "id": "quadratic-primes-implies-primes-unbounded",
+      "name": "om_relation_18",
+      "left": "source-local-quadratic-primes",
+      "right": "source-local-primes-unbounded",
+      "relation": "implies",
+      "leftSha256": "f491032b8b477da485424d8c4a86f7aca3729d9812314fdefd9816bc7f3d0286",
+      "rightSha256": "1f8c39dde0f227ea1f80693447b88b4a02debe4f031d39af34ec10213a20fd3d",
+      "proofSha256": "47204599b98a9f5f18e6085aa5dbe598ced0a0b819ca9e9ccf69b00a764cb530",
+      "axioms": [
+        "propext",
+        "Classical.choice",
+        "Quot.sound"
+      ],
+      "status": "relation-compiled"
+    },
+    {
+      "id": "bunyakovsky-2-implies-primes-unbounded",
+      "name": "om_relation_19",
+      "left": "source-local-bunyakovsky-n2-plus-two",
+      "right": "source-local-primes-unbounded",
+      "relation": "implies",
+      "leftSha256": "1e1c3aa9ba3bb5a05fd3e4612e5ae921d145c642411aff15c9a2c3fc0a8aebe0",
+      "rightSha256": "1f8c39dde0f227ea1f80693447b88b4a02debe4f031d39af34ec10213a20fd3d",
+      "proofSha256": "3545be2edbe767d7c7e258ab4cb73696bc3094a7ae029017055d4c7ed962fcaa",
+      "axioms": [
+        "propext",
+        "Classical.choice",
+        "Quot.sound"
+      ],
+      "status": "relation-compiled"
+    },
+    {
+      "id": "bunyakovsky-cubic-implies-primes-unbounded",
+      "name": "om_relation_20",
+      "left": "source-local-bunyakovsky-n3-n-plus-one",
+      "right": "source-local-primes-unbounded",
+      "relation": "implies",
+      "leftSha256": "6ed858b9d00ec0c859f57ada34315721d07e7de46b12cd7e7c9db24fe407abdf",
+      "rightSha256": "1f8c39dde0f227ea1f80693447b88b4a02debe4f031d39af34ec10213a20fd3d",
+      "proofSha256": "0dbbc96e9bbf0070da2210cae73d78ef6e733dc95bb06344c8dfdcc135d80784",
+      "axioms": [
+        "propext",
+        "Quot.sound"
+      ],
+      "status": "relation-compiled"
+    },
+    {
+      "id": "bunyakovsky-cubic-two-implies-primes-unbounded",
+      "name": "om_relation_21",
+      "left": "source-local-bunyakovsky-n3-plus-two",
+      "right": "source-local-primes-unbounded",
+      "relation": "implies",
+      "leftSha256": "c4ee9be3d8a92ca546ff3c671cb7891e58cc384386dd0ec85e5e84452d800e21",
+      "rightSha256": "1f8c39dde0f227ea1f80693447b88b4a02debe4f031d39af34ec10213a20fd3d",
+      "proofSha256": "a0937ce093f7e39a63c573c0a3fe6192d40dd29438f23caa92d0738df29b9491",
+      "axioms": [
+        "propext",
+        "Quot.sound"
+      ],
+      "status": "relation-compiled"
+    },
+    {
+      "id": "polignac-general-gap-4",
+      "name": "om_relation_22",
+      "left": "source-local-polignac-general",
+      "right": "source-local-polignac-gap-4",
+      "relation": "implies",
+      "leftSha256": "8e9298c85bf9ffa799b242274aa5398ed1cb3e00c16ac5bb25af86f60b6091a1",
+      "rightSha256": "b72e7f16f05d1b5e4b5e6587407714c7cb4c22f461a3adf34284bf63a436366b",
+      "proofSha256": "2dc16e1c70103e18da12d627054877b7faa87408ecd9490f4f02914a6f4ded07",
+      "axioms": [
+        "propext"
+      ],
+      "status": "relation-compiled"
+    },
+    {
+      "id": "polignac-general-gap-6",
+      "name": "om_relation_23",
+      "left": "source-local-polignac-general",
+      "right": "source-local-polignac-gap-6",
+      "relation": "implies",
+      "leftSha256": "8e9298c85bf9ffa799b242274aa5398ed1cb3e00c16ac5bb25af86f60b6091a1",
+      "rightSha256": "bd8a3e4dbe72f1999bb28e68077ddad4413096ed308cbcdbaeafbfe2f1c0c071",
+      "proofSha256": "8b85b8b13240c54295a724e0ef8723fa349a204cda19df4f9feacec292bffd78",
+      "axioms": [
+        "propext"
+      ],
+      "status": "relation-compiled"
+    },
+    {
+      "id": "polignac-general-gap-10",
+      "name": "om_relation_24",
+      "left": "source-local-polignac-general",
+      "right": "source-local-polignac-gap-10",
+      "relation": "implies",
+      "leftSha256": "8e9298c85bf9ffa799b242274aa5398ed1cb3e00c16ac5bb25af86f60b6091a1",
+      "rightSha256": "fdc14670b3d67a14ce84bb28259aa7fcf26d51cd5d966badea969ef77c509920",
+      "proofSha256": "420f4bdf0b1e840db349a5547e47d86500c19566c6fb6f747be8d70be76407af",
+      "axioms": [
+        "propext"
+      ],
+      "status": "relation-compiled"
+    },
+    {
+      "id": "polignac-general-gap-12",
+      "name": "om_relation_25",
+      "left": "source-local-polignac-general",
+      "right": "source-local-polignac-gap-12",
+      "relation": "implies",
+      "leftSha256": "8e9298c85bf9ffa799b242274aa5398ed1cb3e00c16ac5bb25af86f60b6091a1",
+      "rightSha256": "47296f60612fd4371610f7ba37c901a9781cbbfd7bccbe565aa8956b7d863ff0",
+      "proofSha256": "9dd6599c2f3fa9d8b09f6a767dd7f314617e032e0f08151df51ba24e803e6fff",
+      "axioms": [
+        "propext"
+      ],
+      "status": "relation-compiled"
+    },
+    {
+      "id": "polignac-gap-4-implies-pair",
+      "name": "om_relation_26",
+      "left": "source-local-polignac-gap-4",
+      "right": "source-local-cousin-primes",
+      "relation": "implies",
+      "leftSha256": "b72e7f16f05d1b5e4b5e6587407714c7cb4c22f461a3adf34284bf63a436366b",
+      "rightSha256": "98ee91cb5a9b743e98e5e21b97233e29ae2fc78eba94c4297a06600977d8282e",
+      "proofSha256": "a2173bff6a1fdfe14d7f01853237cf51b5b64a02d8d034159e8694eab748cab5",
+      "axioms": [
+        "propext"
+      ],
+      "status": "relation-compiled"
+    },
+    {
+      "id": "polignac-gap-6-implies-pair",
+      "name": "om_relation_27",
+      "left": "source-local-polignac-gap-6",
+      "right": "source-local-sexy-primes",
+      "relation": "implies",
+      "leftSha256": "bd8a3e4dbe72f1999bb28e68077ddad4413096ed308cbcdbaeafbfe2f1c0c071",
+      "rightSha256": "c9dee11268a7164a28def02cc6485232a340791cc891f0f20337c8d1f98ef73d",
+      "proofSha256": "a2173bff6a1fdfe14d7f01853237cf51b5b64a02d8d034159e8694eab748cab5",
+      "axioms": [
+        "propext"
+      ],
+      "status": "relation-compiled"
+    },
+    {
+      "id": "polignac-eight-implies-pair",
+      "name": "om_relation_28",
+      "left": "source-local-polignac-gap-eight",
+      "right": "source-local-prime-pair-gap-eight",
+      "relation": "implies",
+      "leftSha256": "73c5b56b485b1f4c91d35e17dad6b59bd4b465dcf529cdbf45e8b6fd7b1c2faf",
+      "rightSha256": "9e24defc1726df0647067cf8a4f37d66f3826acf260bd3377cecd8ea304fc493",
+      "proofSha256": "a2173bff6a1fdfe14d7f01853237cf51b5b64a02d8d034159e8694eab748cab5",
+      "axioms": [
+        "propext"
+      ],
+      "status": "relation-compiled"
+    },
+    {
+      "id": "quad-04610-implies-triplet-046",
+      "name": "om_relation_29",
+      "left": "source-local-prime-quadruplets-04610",
+      "right": "source-local-prime-triplets-046",
+      "relation": "implies",
+      "leftSha256": "f41db7e0a62553cb60cf8c37d7db37d8e2ee8eceb906a4cd1849dcec3da1a66e",
+      "rightSha256": "003b470632f0198161469b8ba7a5ef754b618331838831e4f09e39a77a17aba8",
+      "proofSha256": "4eaf593878a487d867d93ea1701d252c829dc46bf52e16ac18607bddf3b7cf72",
+      "axioms": [
+        "propext"
+      ],
+      "status": "relation-compiled"
+    },
+    {
+      "id": "abs-add-sub-triangle-iff",
+      "name": "om_relation_30",
+      "left": "source-local-triangle-real",
+      "right": "source-local-real-abs-sub-triangle",
+      "relation": "iff",
+      "leftSha256": "9277883f67d00a7bf3fec6ed1e611f059dafc4d7c63abe4b7f73b87ddfb0b52b",
+      "rightSha256": "a16c9d7002dfd4a52cd35d28a4a1907646d425bed1bbf3a55237576f8e9f5840",
+      "proofSha256": "a167449f07bf0d9a25b5b9e22b0e883563b07e233916018c0019bff5149b9417",
+      "axioms": [
+        "propext",
+        "Classical.choice",
+        "Quot.sound"
+      ],
+      "status": "relation-compiled"
+    },
+    {
+      "id": "abs-reverse-full-iff",
+      "name": "om_relation_31",
+      "left": "source-local-absolute-reverse",
+      "right": "source-local-real-abs-full-reverse",
+      "relation": "iff",
+      "leftSha256": "33d1b4866bffb58fe94f3e284e77dfed420e30d2c39ccd25d6c0855f60b502d8",
+      "rightSha256": "d4ba2b7c6ec754a28c5957a387b173b8ebbeb3d05baec71ce97b4692958f69b0",
+      "proofSha256": "45056742000230c855eaf7dedf946ceed6cf3377d92e7f80426ce94ab6b2869c",
+      "axioms": [
+        "propext",
+        "Classical.choice",
+        "Quot.sound"
+      ],
+      "status": "relation-compiled"
+    },
+    {
+      "id": "square-nonnegative-sum-nonnegative-iff",
+      "name": "om_relation_32",
+      "left": "source-local-square-nonnegative",
+      "right": "source-local-real-square-sum-nonnegative",
+      "relation": "iff",
+      "leftSha256": "5cd4410fc460b29dad659dca564b12fe2df5a06b02d85c34dc1b69a4edb11524",
+      "rightSha256": "6697f0a839a3c78764518f41ea8239b2f36d40bd7c1b045f6e0d603d88bc7af5",
+      "proofSha256": "61e458a6c470da0e85690eac480b61296987cd1bdab360e8d2ab1d6af12f0c7c",
+      "axioms": [
+        "propext",
+        "Classical.choice",
+        "Quot.sound"
+      ],
+      "status": "relation-compiled"
+    },
+    {
+      "id": "square-nonnegative-fourth",
+      "name": "om_relation_33",
+      "left": "source-local-square-nonnegative",
+      "right": "source-local-real-fourth-nonnegative",
+      "relation": "implies",
+      "leftSha256": "5cd4410fc460b29dad659dca564b12fe2df5a06b02d85c34dc1b69a4edb11524",
+      "rightSha256": "9add54c2f131424ff6c9d56af23e8edad7fbdaca8898d0620c2d664b9c43c0eb",
+      "proofSha256": "c4d5ef18114a90a8f32d2ec55ef4017a201c77b01555f7ebd0433257a7aa7d24",
+      "axioms": [
+        "propext",
+        "Classical.choice",
+        "Quot.sound"
+      ],
+      "status": "relation-compiled"
+    },
+    {
+      "id": "parallelogram-implies-amgm",
+      "name": "om_relation_34",
+      "left": "source-local-real-parallelogram-identity",
+      "right": "source-local-real-amgm-two",
+      "relation": "implies",
+      "leftSha256": "9d7d2b6be9678400b9f371b343eaa2b4a7f91762656fc5b9b5fd7fab50137015",
+      "rightSha256": "d9fd01e2461b93b1bab7599adb43e44654cf036851aea34bb8d1b2a1b6235d96",
+      "proofSha256": "5a7bb1a12c62793e7b63b1f788b86200b929903327cccccf6411ecc298fe3c20",
+      "axioms": [
+        "propext",
+        "Classical.choice",
+        "Quot.sound"
+      ],
+      "status": "relation-compiled"
+    }
+  ],
+  "checkoutCommit": "c38fab19824217474cf72c53a90077ff9d7412a1"
+}

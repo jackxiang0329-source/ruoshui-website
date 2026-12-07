@@ -1,5 +1,9 @@
 # RHMath 在线 LaTeX 工作台（独立部署）
 
+> **2026-12-07 集成分支实测更新**：PR #21 的分阶段 CI [47784417235](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/47784417235) 的 smoke 和 remote-book 两个任务均通过。固定 TeX Live 2026 同源资源下，XeLaTeX 与 LuaLaTeX 的中文联合书籍（含 Biber、MakeIndex）真实 PDF 和资源请求证据均通过；原版 ElegantBook v4.7、ElegantNote v2.70、ElegantPaper v0.12 随工程提供的固定类文件也分别通过 XeLaTeX 中文、证明及文献标记实编检查。此结论仅适用于该 CI 的独立工作台、固定资源及夹具，不代表主站 SDK、离线 Extra、任意用户工程或生产部署已经通过。下文旧记录保留为历史证据，不覆盖本次结果。
+>
+> 复验入口：分阶段工作流手动选择 `remote-book`（同时执行原版 Elegant 专项），或 `remote-elegant` 单独执行模板专项；资源生成脚本使用已验收的固定发行镜像摘要及上游字体索引。管理员仍需按下文部署安全边界单独配置可用的独立服务。主站导出的高级工程 ZIP 须在高级版明确确认导入并核对编译设置、另行启用同源资源；不会自动上传、切换引擎或恢复远程联网授权。
+
 > **当前版本同步（2026-12-06）**：2026-12-06 源码基线 `1c2217e`，PR #2、#3、#4 已合并。统一目录 `/research-hub.html`，一体化工作台 `/latex.html`：科研计算、专业数学、AI 与 Office、LaTeX、文献证据、测量六模块同页；90 项浏览器计算、162 项专业算法、13 学科、40 套流程、25 个开放数学登记页面。保留独立入口与开放数学/Lean，跨模块项目数据和模型配置尚未完全统一。 最新 main 独立科研回归通过；主站构建因全平台搜索排序断言失败而阻断，原生编译 SyncTeX 查询验收失败；最新部署在构建阶段失败，此前部署明确缺少 `CLOUDFLARE_API_TOKEN`。候选 XeLaTeX 修复仍在诊断分支。源码合并不代表完整验收或生产发布成功。 主站工作台不是本目录独立 TeXlyre、快速编译器及原生 TeX Live 服务已融合为一个引擎；54 个新增控件以前缀隔离。main 仍固定旧运行时，候选 XeLaTeX、SyncTeX、BibTeX、中文 pdfLaTeX 已分项实测，ctexbook 缺失仍阻断完整验收。 详见[统一版本与验收索引](../../docs/RHMATH-CURRENT.zh-CN.md)。以下历史测试按原验证对象理解。
 
 长期建设目标、优先级及验收标准以 [RHMath 综合智能工作平台开发需求](../../docs/RHMATH-REQUIREMENTS.zh-CN.md) 为准。本文记录当前实现与运行限制，不将规划视为已完成能力。
@@ -1201,3 +1205,11 @@ Excel analyses 新增 multiple-regression（predictors 为2–5个不同原始�
 此前联合生成一旦 PDF 编译失败，已生成的 Office 文件无法独立下载。本轮在已应用的同任务工程编译失败（不可修复、未开启修复或已达两轮修复上限），以及已确认编译失败后非取消、非过期的修复异常时，新增部分交付区。复用同任务 Office 成果摘要核验，下载前复制及校验实际字节；单项可下载，或打包 rhmath-office-partial.zip 与 office-delivery.json。清单 jointPublication.pdfStatus 为 not-produced、partial 为 true；成功联合包为 produced、partial 为 false。部分包不包含 PDF，不绑定历史或后续任务 PDF。清单仍标记数学内容、视觉及跨格式一致性未独立验收。取消、工程或配置变化时不从过期任务补发成果；工程修改、新获授权任务或清空对话会清除旧部分交付，已移除按钮不能清除新任务成果。本功能不改变原 TeX 候选确认及质量门禁。
 
 本轮执行47条联合清单与快照专项断言（含新增10条部分交付断言，使用模拟 Office 生成与摘要接口），另对实际提取的工作台函数执行15条模拟 DOM 交互断言；工作台 JS 语法通过。尚未执行真实浏览器或联合编译端到端测试。最近可核实 Pages 47129433493、浏览器 47129433410、原生 TeX Live 47129433399 均失败，作业步骤缺失且日志404 BlobNotFound；生产部署未确认，不降低构建门禁。
+
+### 本机中文出版资源隔离启动（第73轮）
+
+先在联网准备阶段完成 `docker compose build latex`、`docker compose --profile texlive pull texlive` 及 `bash stage-texlive-resource.sh /absolute/new-resource-directory`。断网后，设置 `RHMATH_TEXMF_ROOT` 为已准备目录下的 texmf-dist、`RHMATH_TEXLIVE_RELEASE_FILE` 为 release-texlive.txt，再运行 `bash start-local-publication.sh`。脚本只使用现有镜像（--no-build --pull never），检查实际资源容器仅连接 internal 网络、无宿主端口，前端共享该网络且仍仅绑定127.0.0.1:4173。启动后需等待健康检查，并在本机浏览器明确启用同源按需宏包服务；不是零服务纯浏览器离线，也不等于整个前端容器没有外网路由。须先完成资源准备和镜像转移；本轮未实现自动离线安装包或修复主站 WASM。新的 CI 将执行同一启动脚本，实际编译结果以工作流为准。
+
+### 本机资源完整性转移（第84轮）
+
+联网预置新增 resource-integrity.json：逐文件流式SHA-256覆盖默认及三个引擎实际索引选择的所有文件，包含相对路径、长度、路由摘要和发行标记字节身份。将整个预置目录（含清单）与既有镜像完整转移至离线机器，保留可信原始清单。启动脚本在不拉取、不构建镜像前执行全量复核；旧资源目录缺少清单时须在可信预置环境重新生成：`python3 -B resource_integrity.py write /absolute/texmf-dist /absolute/release-texlive.txt /absolute/resource-integrity.json`。也可使用 RHMATH_RESOURCE_MANIFEST 指定清单绝对路径。校验不提供签名、镜像打包或宿主不可变保证；未覆盖文档/源码和未被任何路由选中的同名文件。不能以此宣称纯浏览器离线编译。

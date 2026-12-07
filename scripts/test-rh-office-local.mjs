@@ -96,6 +96,13 @@ assert.equal(manifest.artifacts.length,3);
 assert.equal(manifest.artifacts[0].sha256,'07'.repeat(32));
 assert.equal(manifest.verification.visual,'not-verified');
 assert.equal(manifest.review.required,true);
+const visionManifest=await createOfficeDeliveryManifest(results,{visionTranscription:{pages:3,partial:1,unreadable:1,needsReview:true,key:'secret-vision',text:'private-transcript'}});
+assert.deepEqual(visionManifest.materials.visionTranscription,{status:'partial',pages:3,complete:1,partial:1,unreadable:1,requiresReview:true,accuracy:'not-verified'});
+assert.ok(visionManifest.review.reasons.includes('vision-transcription-review'));
+assert.ok(!/secret-vision|private-transcript/.test(JSON.stringify(visionManifest)));
+const invalidVision=await createOfficeDeliveryManifest(results,{visionTranscription:{pages:3,partial:1,unreadable:1,needsReview:false}});
+assert.equal(invalidVision.materials.visionTranscription.status,'invalid-record');
+assert.ok(invalidVision.review.reasons.includes('vision-transcription-review'));
 assert.deepEqual(manifest.review.reasons,['office-render-not-verified','office-content-not-verified','office-recalculation-not-verified','ocr-transcription-review','tool-planning-invalid','tool-failed','tool-unresolved']);
 assert.equal(JSON.stringify(manifest).includes('secret'),false);
 await assert.rejects(createOfficeDeliveryManifest([results[0],results[0]],{}, {digest:async()=>new Uint8Array(32)}));
@@ -109,3 +116,24 @@ if(process.argv.length===4&&process.argv[2]==='--fixtures-dir'){
  const dir=process.argv[3];await mkdir(dir,{recursive:true});
  for(const [target,spec] of [['docx',doc],['xlsx',excel],['pptx',ppt]])await writeFile(join(dir,'sample.'+target),generateLocalOffice(target,spec).bytes);
 }
+
+import {pdfOfficeSpec,pdfOffice} from '../cloudflare-rh/src/toolbox-office.js';
+const extracted=[{page:2,lines:['中文 & <内容>','SECONDVECTOR','=HYPERLINK("https://example.org")']},{page:1,lines:['FIRSTVECTOR']}];
+for(const [target,path] of [['docx','word/document.xml'],['xlsx','xl/worksheets/sheet1.xml'],['pptx','ppt/slides/slide1.xml']]){
+ const result=pdfOffice(target,extracted),zip=unzipSync(new Uint8Array(await result.blob.arrayBuffer())),xml=strFromU8(zip[path]);
+ assert.match(xml,/SECONDVECTOR/);assert.match(xml,/中文 &amp; &lt;内容&gt;/);
+ if(target==='xlsx'){assert.match(xml,/t="inlineStr"/);assert.doesNotMatch(xml,/<f>/)}
+}
+assert.throws(()=>pdfOfficeSpec('docx',[{page:1,lines:[]}]),/OCR/);
+assert.throws(()=>pdfOfficeSpec('pptx',[{page:1,lines:['甲'.repeat(6000)]}]),/30/);
+assert.throws(()=>pdfOfficeSpec('xlsx',[{page:1,lines:Array(201).fill('text')}]),/199/);
+assert.equal(pdfOfficeSpec('docx',[{page:1,lines:['😀'.repeat(1000)]}]).blocks.slice(1).map(x=>x.text).join(''),'😀'.repeat(1000));
+console.log('PDF text to native Office package regression passed');
+
+import {ocrTableWorkbook} from '../cloudflare-rh/src/toolbox-office.js';
+const tableWorkbook=ocrTableWorkbook([['00123','=SUM(1,2)'],['中文 & <值>','']]);
+const tableXml=strFromU8(unzipSync(new Uint8Array(await tableWorkbook.blob.arrayBuffer()))['xl/worksheets/sheet1.xml']);
+assert.match(tableXml,/00123/);assert.match(tableXml,/=SUM\(1,2\)/);assert.match(tableXml,/中文 &amp; &lt;值&gt;/);assert.doesNotMatch(tableXml,/<f(?:\s|>)/);
+assert.throws(()=>ocrTableWorkbook([['a'],['b','c']]));
+assert.throws(()=>ocrTableWorkbook([['x'.repeat(481)]]));
+console.log('OCR table native XLSX text-only roundtrip passed.');

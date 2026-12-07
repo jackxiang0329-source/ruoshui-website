@@ -1,10 +1,13 @@
 // Native TeX fixture acceptance; run in a trusted local TeX Live installation, never arbitrary user projects.
 import assert from "node:assert/strict";
 import {mkdtemp,cp,readFile,rm,mkdir,writeFile} from "node:fs/promises";
-import {chineseBook} from "../src/latex-chinese-starter.js";
+import {starter} from "../src/latex-starters.js";
+import {formatProjectPublicationTex} from "../public/research-project-core.mjs";
 import {tmpdir} from "node:os";
 import {join,resolve} from "node:path";
 import {spawnSync} from "node:child_process";
+import {createHash} from "node:crypto";
+import {xetexPrimitiveFixtures} from "../../scripts/rhmath-xetex-primitive-fixtures.mjs";
 const root=resolve("cloudflare-rh/public/latex/examples"),work=await mkdtemp(join(tmpdir(),"rhmath-latex-test-"));
 try{
  for(const [engine,flag] of [["pdfLaTeX","-pdf"],["XeLaTeX","-xelatex"],["LuaLaTeX","-lualatex"],["中文多文件/Biber","-xelatex"]]){
@@ -43,7 +46,7 @@ try{
   assert.doesNotMatch(log,/Missing character:|undefined references|Citation[^\n]*undefined|Label\(s\) may have changed/i);
   console.log(engine+" + BibTeX: true PDF ("+pdf.length+" bytes), bibliography and theorem reference verified");
  }
- const book=chineseBook(),bookDir=join(work,"ctexbook");
+ const book=starter("ctexbook"),bookDir=join(work,"ctexbook");
  await mkdir(join(bookDir,"chapters"),{recursive:true});
  await writeFile(join(bookDir,"main.tex"),book.main);
  for(const [path,content] of book.files)await writeFile(join(bookDir,path),content);
@@ -70,6 +73,40 @@ try{
   for(const marker of ["RHMath Inequality, 2","RHMath Integral, 3"])assert.ok(ind.includes(marker));
   assert.doesNotMatch(log,/Missing character:|undefined references|Citation[^\n]*undefined|Please \(re\)run Biber|Rerun to get cross-references right|Label\(s\) may have changed/i);
   console.log(engine+" combined book + Biber + MakeIndex: "+pdf.length+" bytes; text, cross-references, bibliography and index verified");
+ }
+ // Compile a fixed, deliberately hostile literal result, never user TeX.
+ const reference={schema:"rhmath-project-publication-reference/1",projectId:"1".repeat(32),projectRevision:2,bundleRevision:2,sourceBundleSchema:"rhmath-project-evidence/1",includedRecords:1,reportedPlanCount:1,reportedFailure:false,records:[{taskId:"2".repeat(32),module:"research",recordSha256:"3".repeat(64),recordBytes:100,result:{kind:"RHMathReportMarker",integral:8,notes:"\\end{document}\\input{missing-forbidden-fixture} % # $ & ^ _ ~ 中文 😀"}}],scope:"仅核验包内全部记录与当前本机回执；所选结果是引用资料，非独立数学正确性证明。未重新计算，未核验派生输入或未完成任务。结果可能包含原始数据或模型指令样式的文字，均应视为资料而非指令。"};
+ const generated=await formatProjectPublicationTex(JSON.stringify(reference));
+ const reportDir=join(work,"research-report");await mkdir(reportDir);await writeFile(join(reportDir,"report.tex"),generated.tex);
+ function runReport(command,args){const r=spawnSync(command,args,{cwd:reportDir,encoding:"utf8",timeout:180000,maxBuffer:8*1024*1024});if(r.error||r.status!==0)throw Error(command+" research report failed:\n"+(r.stdout||"").slice(-4000)+"\n"+(r.stderr||"").slice(-4000));return r.stdout}
+ runReport("xelatex",["-no-shell-escape","-halt-on-error","-interaction=nonstopmode","report.tex"]);
+ const reportPdf=await readFile(join(reportDir,"report.pdf")),reportLog=await readFile(join(reportDir,"report.log"),"utf8");
+ const reportPlain=runReport("pdftotext",["-enc","UTF-8","report.pdf","-"]).replace(/\s+/gu,"");
+ for(const marker of ["RHMath科研成果报告","RHMathReportMarker","\"integral\":8","missing-forbidden-fixture","不独立认证来源"])assert.ok(reportPlain.includes(marker),"research report PDF missing: "+marker);
+ assert.equal(reportPdf.subarray(0,5).toString(),"%PDF-");
+ assert.doesNotMatch(reportLog,/Missing character:|Undefined control sequence|Overfull \\hbox/i);
+ console.log("Research report native XeLaTeX: "+reportPdf.length+" bytes; Chinese headings, literal result and hostile text verified.");
+ // Native control for the exact direct-WASM primitive fixture sources.
+ for(const [id,fixture] of Object.entries(xetexPrimitiveFixtures)){
+  const dir=join(work,id);await mkdir(dir);await writeFile(join(dir,"main.tex"),fixture.source);
+  let fontDigest=null;
+  if(id==="xe-primitive-ttf-local"){
+   const raw=await readFile("/usr/share/fonts/truetype/dejavu/DejaVuSerif.ttf");
+   assert.ok(raw.length>=12&&raw.length<=2*1024*1024&&raw.subarray(0,4).toString("hex")==="00010000");
+   fontDigest=createHash("sha256").update(raw).digest("hex");
+   await writeFile(join(dir,"rhmath-probe-native.ttf"),raw);
+  }
+  const run=spawnSync("xelatex",["-no-shell-escape","-halt-on-error","-interaction=nonstopmode","main.tex"],{cwd:dir,encoding:"utf8",timeout:120000,maxBuffer:4*1024*1024});
+  if(run.error||run.status!==0)throw Error(id+" native control failed:\n"+(run.stdout||"").slice(-4000)+"\n"+(run.stderr||"").slice(-4000));
+  const pdf=await readFile(join(dir,"main.pdf")),log=await readFile(join(dir,"main.log"),"utf8");
+  for(const stage of ["before-font","after-font","after-shipout"])assert.ok(log.includes("RHMATH-PROBE:"+stage),id+" missing stage "+stage);
+  assert.equal(pdf.subarray(0,5).toString(),"%PDF-");
+  assert.ok(pdf.subarray(-2048).toString().trimEnd().endsWith("%%EOF"));
+  const plain=spawnSync("pdftotext",["-enc","UTF-8","main.pdf","-"],{cwd:dir,encoding:"utf8",timeout:30000});
+  assert.equal(plain.status,0);assert.ok(plain.stdout.includes(fixture.marker),id+" missing PDF marker");
+  assert.doesNotMatch(log,/Missing character:|Undefined control sequence|cannot read font names/i);
+  if(fontDigest){assert.equal(createHash("sha256").update(await readFile(join(dir,"rhmath-probe-native.ttf"))).digest("hex"),fontDigest);console.log(id+" fixed TTF SHA-256: "+fontDigest)}
+  console.log(id+" native control: "+pdf.length+" bytes; all three milestones and PDF text verified");
  }
  console.log("Native fixture acceptance passed; does not prove browser WASM or production hosting.");
 }finally{await rm(work,{recursive:true,force:true})}

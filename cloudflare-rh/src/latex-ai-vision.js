@@ -11,7 +11,10 @@ export function parseVisionTranscription(raw,count){
  const seen=new Set(),pages=[];
  for(const p of value.pages){
   if(!p||!Number.isSafeInteger(p.id)||p.id<1||p.id>count||seen.has(p.id)||!['ok','partial','unreadable'].includes(p.status)||typeof p.text!=='string'||p.text.length>16000||typeof p.note!=='string'||p.note.length>1000||(!p.text.trim()&&p.status!=='unreadable')||p.status!=='ok'&&!p.note.trim())throw Error('视觉报告页码或正文格式无效。');
-  seen.add(p.id);pages.push({id:p.id,status:p.status,text:p.text,note:p.note});
+  // A provider may label an explicitly uncertain transcription "ok".
+  // Preserve its content, but never let that status erase its own limitation.
+  const flagged=p.status==='ok'&&(p.note.trim()!==''||/\[\s*待核对\s*\]|【\s*待核对\s*】/.test(p.text));
+  seen.add(p.id);pages.push({id:p.id,status:flagged?'partial':p.status,text:p.text,note:flagged&&!p.note.trim()?'正文含待核对标记。':p.note});
  }
  if(pages.every(p=>p.status==='unreadable'))throw Error('视觉模型报告所有图像无法辨认，请更换清晰原件。');
  return pages.sort((a,b)=>a.id-b.id);
@@ -25,6 +28,22 @@ export async function transcribeVisionImages({config,images,signal,request=reque
  signal?.throwIfAborted();assertCurrent();
  const raw=await request({...config,messages,signal});
  signal?.throwIfAborted();assertCurrent();
- const pages=parseVisionTranscription(raw,images.length).map(p=>({...p,label:images[p.id-1].label}));
+ const pages=parseVisionTranscription(raw,images.length).map(p=>{
+  const original=images[p.id-1];
+  return {...p,label:original.label,...(Number.isSafeInteger(original.page)&&original.page>=1&&original.page<=30?{page:original.page}:{}),...(/^S(?:[1-9]|1[0-2])$/.test(original.sourceId||'')?{sourceId:original.sourceId}:{})};
+ });
  return {pages,needsReview:pages.some(p=>p.status!=='ok'),scope:'独立视觉模型转录，未经人工核实；图形空间关系和公式可能失真。原图未发送给主模型。'};
+}
+
+// Reattach validated transcription to local source identities, not identities
+// supplied by the provider. Return new records; do not modify source inputs.
+export function attachVisionSources(sources,transcription){
+ const byId=new Map(sources.map(s=>[s.id,{...s}]));
+ if(byId.size!==sources.length||!Array.isArray(transcription?.pages))throw Error('视觉转录来源记录无效。');
+ for(const p of transcription.pages){
+  const source=byId.get(p.sourceId);
+  if(!source)throw Error('视觉转录缺少对应原始资料。');
+  source.text+='\n视觉转录（'+p.status+'，'+(p.page?'原 PDF 第 '+p.page+' 页':'图像')+'）：'+p.text+'\n局限：'+p.note;
+ }
+ return [...byId.values()];
 }

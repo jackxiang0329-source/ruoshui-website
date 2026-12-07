@@ -3,6 +3,11 @@
 export const PROFILE_PATH='rhmath-project.json',PROFILE_LIMIT=8192;
 const engines=['auto','pdflatex','xelatex','lualatex'],templates=['paper','book','notes','exercises','minimal'];
 const own=(obj,key)=>Object.hasOwn(obj,key);
+// Inert publication metadata; legacy independent snapshots omitted it.
+export function publicationTemplate(value='paper'){
+ if(!templates.includes(value))throw Error('出版模板标记无效');
+ return value;
+}
 export function validateProfile(value,paths){
  const x=value;
  if(!x||typeof x!=='object'||Array.isArray(x)||x.format!=='rhmath-latex-project'||x.version!==1)throw Error('RHMath 工程配置版本不受支持');

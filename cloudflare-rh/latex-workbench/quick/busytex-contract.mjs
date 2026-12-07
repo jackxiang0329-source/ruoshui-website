@@ -1,9 +1,12 @@
 // API checked against BusyTeX 1.4.1 source and TeXlyre's locked dependency.
 // Combined WASM supports all three drivers; opt-in same-origin resources only; no shell handlers.
-export function runnerOptions(collection,onDownloadProgress){
+export function runnerOptions(collection,onDownloadProgress,chineseOverlay=false){
  if(!['basic','recommended','extra'].includes(collection))throw Error('无效宏包集');
+ if(typeof chineseOverlay!=='boolean')throw Error('无效中文补充包配置');
  const base='/texlyre/core/busytex';
- return {busytexBasePath:base,engineMode:'combined',preloadDataPackages:[base+'/texlive-'+collection+'.js'],catalogDataPackages:[],initRetries:0,onDownloadProgress};
+ const preloadDataPackages=[base+'/texlive-'+collection+'.js'];
+ if(chineseOverlay&&collection==='extra')preloadDataPackages.push(base+'/texlive-rhmath-zh.js');
+ return {busytexBasePath:base,engineMode:'combined',preloadDataPackages,catalogDataPackages:[],initRetries:0,onDownloadProgress};
 }
 // Only the browser's own origin is passed by the caller; never read an endpoint from a project.
 export const REMOTE_PACKAGE_PATH='/rhmath-texlive';
@@ -28,9 +31,16 @@ export function elegantAuditSummary(header){
  }
  return templates.map(name=>name+'：'+labels[values.get(name)]).join('；')+'。仅为资源审计，不代表实际编译通过。';
 }
+// Fixed publication resource plan: no manuscript-derived filenames or arbitrary requests.
+export function publicationResourcePlan(engine){
+ if(!['xe','pdf','lua'].includes(engine))throw Error('按需资源预检需要明确编译引擎');
+ const common=['article.cls','amsmath.sty','biblatex.sty','makeidx.sty'].map(name=>[26,name,1]);
+ if(engine==='pdf')return common;
+ return [...common,...['ctexbook.cls','ctexart.cls','fontspec.sty',engine==='xe'?'xeCJK.sty':'luatexja.sty'].map(name=>[26,name,1]),[26,'busytex-fontindex.txt',18],...['FandolSong-Regular','FandolSong-Bold','FandolHei-Regular','FandolHei-Bold','FandolKai-Regular','FandolFang-Regular'].map(name=>[47,name+'.otf',12])];
+}
 // HEAD only: fixed public resource names, no manuscript contents, no redirects.
 export async function probePackageService(origin,fetcher,signal,engine,onAudit){
- if(!['xe','pdf','lua'].includes(engine))throw Error('按需资源预检需要明确编译引擎');
+ const plan=publicationResourcePlan(engine);
  const base=packageEndpoint(true,origin),options={method:'HEAD',cache:'no-store',credentials:'omit',redirect:'error',signal};
  const response=await fetcher(base+'/0/rhmath-health.json',options);
  if(response.status!==200||response.headers.get('X-RHMath-TexLive')!=='2026'||response.headers.get('X-RHMath-Resource-Protocol')!=='1'||response.headers.get('X-RHMath-Engine-Routing')!=='1'||!/^application\/json(?:;|$)/i.test(response.headers.get('Content-Type')||''))throw Error('按需资源服务未就绪或协议不兼容（需要 TeX Live 2026 及三引擎路由）');
@@ -39,15 +49,9 @@ export async function probePackageService(origin,fetcher,signal,engine,onAudit){
   const resource=await fetcher(base+'/'+engine+'/'+format+'/'+name,options),size=resource.headers.get('Content-Length')||'';
   if(resource.status!==200||resource.headers.get('fileid')!==name||!/^application\/octet-stream(?:;|$)/i.test(resource.headers.get('Content-Type')||'')||!/^[1-9][0-9]{0,8}$/.test(size)||Number(size)<minSize||Number(size)>64*1024*1024)throw Error('当前引擎的资源读取预检失败：'+name);
  }
- await checkResource(26,'article.cls');
- if(engine!=='pdf'){
-  await Promise.all([
-   checkResource(26,'ctexbook.cls'),
-   checkResource(26,'fontspec.sty'),
-   checkResource(26,'busytex-fontindex.txt',18),
-   ...['FandolSong-Regular','FandolSong-Bold','FandolHei-Regular','FandolHei-Bold','FandolKai-Regular','FandolFang-Regular'].map(name=>checkResource(47,name+'.otf',12))
-  ]);
- }
+ // Bound parallel requests to avoid exhausting the resource service connection slots.
+ await checkResource(...plan[0]);
+ for(let i=1;i<plan.length;i+=4)await Promise.all(plan.slice(i,i+4).map(row=>checkResource(...row)));
  if(typeof onAudit==='function')onAudit(elegantAuditSummary(response.headers.get('X-RHMath-Elegant-Audit')));
  return true;
 }
@@ -103,22 +107,33 @@ export function resultReport(result){
 
 // Preserve actual diagnostics before long kpathsea traces drown out the first fault.
 // This is a display summary, never synthetic TeX output or a replacement for pass logs.
+// Distinguish a known native initialization failure from ordinary missing fonts.
+// Upstream variants have different punctuation; the short message alone does not
+// prove which ICU converter, linked data table, or other build component failed.
+export function nativeFontRuntimeFailure(value){
+ return /internal error[;,]\s*cannot read font names|cannot read font names\s*\(ucnv_open failed\)|XeTeX\s*\(FontMgr\)\s*(?:fontconfig|FreeType) initialization failed/i.test(String(value??''));
+}
 export function failureSummary(result){
  const entries=Array.isArray(result?.logs)?result.logs.slice(0,64):[];
  const sections=[],seen=new Set();
  const important=/^\s*(?:!\s*\S|(?:Package|Class|LaTeX|fontspec)[^\r\n]{0,150}Error:|[^:\r\n]{1,240}:\d+:\s*(?:LaTeX Error:|Package [^\r\n]+ Error:|Undefined control sequence|Emergency stop|Fatal error|Missing [^\r\n]+ inserted)|(?:x?dvipdfmx|biber|bibtex|makeindex|luahbtex|xetex|pdftex):\s*(?:fatal|error)|ERROR\s+-|Missing character:|Emergency stop|Fatal error|No output PDF file written|I couldn't open (?:database|style) file|I can't find file)/i;
  let total=0;
- for(const [i,entry] of [...entries,{cmd:'汇总日志',log:result?.log}].entries()){
-  if(typeof entry?.log!=='string'||!entry.log.trim()||total>=48)continue;
+ for(const [i,entry] of [...entries,{cmd:'汇总日志',log:result?.log,stderr:result?.error}].entries()){
+  if(total>=48)continue;
   const matches=[];
-  // Match line-by-line without splitting a potentially huge log into an array.
-  for(const row of boundedLog(entry.log).text.matchAll(/[^\r\n]+/g)){
+  // Inspect all returned diagnostic channels; never treat a resource lookup trace as an error.
+  const channels=[entry?.log,entry?.stdout,entry?.stderr,entry?.missfontlog];
+  for(const raw of channels){
+   if(typeof raw!=='string'||!raw.trim()||matches.length>=12||total>=48)continue;
+   // Match line-by-line without splitting a potentially huge log into an array.
+   for(const row of boundedLog(raw).text.matchAll(/[^\r\n]+/g)){
    const line=row[0].trim();
-   if(!important.test(line))continue;
+   if(!nativeFontRuntimeFailure(line)&&!important.test(line))continue;
    const clipped=line.slice(0,600);
    if(seen.has(clipped))continue;
    seen.add(clipped);matches.push(clipped);total++;
    if(matches.length>=12||total>=48)break;
+   }
   }
   if(matches.length){
    const cmd=String(entry.cmd||'未知命令').replace(/[\r\n\t]+/g,' ').slice(0,240);
@@ -140,6 +155,7 @@ export function resultWarnings(log,error=''){
  ['layout',/Overfull \\[hv]box/i,'存在超出排版边界的内容。']
  ];
  const warnings=rules.filter(([,re])=>re.test(text)).map(([code,,message])=>({code,message}));
+ if(nativeFontRuntimeFailure(text)||nativeFontRuntimeFailure(boundedLog(error,12000).text))warnings.unshift({code:'native-font-runtime',message:'引擎报告底层字体初始化失败；不等同于普通字体缺失，不能仅凭日志确定具体库根因。保留原稿和日志，不自动替换字体或引擎。'});
  if(!text.trim())warnings.push({code:'no-log',message:'引擎未返回日志，无法核验。'});
  if(bounded.truncated||text.split(/\r\n|\r|\n/).includes(omitted))warnings.push({code:'truncated',message:'日志截断，无法完整核验。'});
  if(String(error||'').trim())warnings.push({code:'engine-error',message:'引擎同时返回错误信息。'});
@@ -204,28 +220,65 @@ function resourceAdvice(name){
  if(/\.(?:png|jpe?g|pdf|eps|svg)$/i.test(name))return '请核对图片附件及相对于编译根目录的路径。';
  return '请核对工程附件和编译根目录，必要时检查宏包集。';
 }
+const texPass=entry=>/^(?:pdf|xe|lua(?:hb)?)latex(?:\s|$)/i.test(entry?.cmd||'');
+const transientTexWarnings=new Set(['references','citations','rerun']);
+// Bound each real diagnostic channel separately. Do not read texmflog, which lists lookups rather than errors.
+export function passDiagnosticChannels(entry){
+ return [entry?.log,entry?.stdout,entry?.stderr,entry?.missfontlog].filter(v=>typeof v==='string'&&v.trim());
+}
+// BusyTeX 1.4.1 returns a transcript that joins every pass, including prior stdout/stderr.
+// Match that format exactly before treating earlier TeX rerun notices as superseded.
+function completePassTranscript(result,entries,finalTex){
+ const {log}=result||{};
+ if(result?.success!==true||typeof finalTex?.log!=='string'||!finalTex.log.trim()||result.logs.length!==entries.length||
+    typeof log!=='string'||log.length>4*1024*1024||log.includes(omitted))return false;
+ const sections=[];
+ let length=0;
+ for(const entry of entries){
+  if(entry?.exit_code!==0||!['cmd','texmflog','missfontlog','log','stdout','stderr']
+   .every(key=>typeof entry[key]==='string'&&entry[key].length<=log.length-length))return false;
+  const section=[`$ ${entry.cmd}`,'EXITCODE: 0','','TEXMFLOG:',entry.texmflog,'==','MISSFONTLOG:',entry.missfontlog,'==',
+   'LOG:',entry.log,'==','STDOUT:',entry.stdout,'==','STDERR:',entry.stderr,'======'].join('\n');
+  length+=section.length+(sections.length?2:0);
+  if(length>log.length)return false;
+  sections.push(section);
+ }
+ return length===log.length&&sections.join('\n\n')===log;
+}
 export function resultQualityWarnings(result){
- const warnings=[...resultWarnings(result?.log,result?.error),...passReport(result?.logs).warnings],seen=new Set(warnings.map(w=>w.code));
  const entries=Array.isArray(result?.logs)?result.logs.slice(0,64):[];
- const finalTex=entries.filter(x=>/^(?:pdf|xe|lua(?:hb)?)latex(?:\s|$)/i.test(x?.cmd||'')).at(-1);
- // 只用最终 TeX 轮次补充引用和重跑提示；首轮正常的未解析引用不应单独阻止缓存。
+ const finalTex=entries.filter(texPass).at(-1);
+ const complete=completePassTranscript(result,entries,finalTex);
+ const summaryWarnings=resultWarnings(result?.log,result?.error);
+ const warnings=[...summaryWarnings.filter(w=>!complete||!transientTexWarnings.has(w.code)),...passReport(result?.logs).warnings];
+ const seen=new Set(warnings.map(w=>w.code));
+ // Even an incomplete pass transcript may contain an explicit runtime fault.
+ // Never dismiss that fault because a later pass reports success.
+ if(!seen.has('native-font-runtime'))for(const entry of entries){
+  const evidence=passDiagnosticChannels(entry);
+  if(evidence.some(v=>nativeFontRuntimeFailure(boundedLog(v).text))){
+   seen.add('native-font-runtime');warnings.unshift({code:'native-font-runtime',message:'编译轮次记录报告底层字体初始化失败；不得作为已核验成果复用。'});break;
+  }
+ }
+ // A verified transcript lets the final TeX pass settle earlier TeX rerun notices.
  if(typeof finalTex?.log==='string'&&finalTex.log.trim()){
-  for(const warning of resultWarnings(finalTex.log)){
+  // Final-pass unresolved notices are actionable even if the aggregate transcript is incomplete.
+  for(const channel of passDiagnosticChannels(finalTex))for(const warning of resultWarnings(channel)){
    if(!seen.has(warning.code)){seen.add(warning.code);warnings.push(warning)}
   }
  }
  // TeX may emit a PDF and exit 0 despite missing glyphs or other hard errors.
  // Inspect every returned pass for hard faults; early reference/rerun notices are not
  // hard faults on their own. An empty intermediate log is not evidence of failure.
- const hardCodes=new Set(['tex-error','font','missing-glyph','truncated','bib-duplicate','bib-error','bib-warning','bib-incomplete']);
+ const hardCodes=new Set(['native-font-runtime','tex-error','font','missing-glyph','truncated','bib-duplicate','bib-error','bib-warning','bib-incomplete']);
  for(const entry of entries){
-  if(typeof entry?.log!=='string'||!entry.log.trim())continue;
-  for(const warning of resultWarnings(entry.log)){
+  for(const entryLog of passDiagnosticChannels(entry))for(const warning of resultWarnings(entryLog)){
    const backend=/^(?:biber|bibtex8?|bibtexu)(?:\s|$)/i.test(entry.cmd||'');
-   if((hardCodes.has(warning.code)||backend&&warning.code==='citations')&&!seen.has(warning.code)){seen.add(warning.code);warnings.push(warning)}
+   if((hardCodes.has(warning.code)||backend&&warning.code==='citations'||
+       complete&&!texPass(entry)&&transientTexWarnings.has(warning.code))&&!seen.has(warning.code)){seen.add(warning.code);warnings.push(warning)}
   }
  }
- const sources=[result?.log,result?.error,...entries.map(x=>x?.log)];
+ const sources=[result?.log,result?.error,...entries.flatMap(passDiagnosticChannels)];
  const names=new Set(),fonts=new Set();
  for(const source of sources){
   if(names.size<32)for(const name of missingResources(source)){names.add(name);if(names.size>=32)break}

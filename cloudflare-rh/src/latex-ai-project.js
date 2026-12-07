@@ -132,14 +132,26 @@ export function parseAiProject(raw,{existing=[],main=null}={}){
  if(!body||body.byteLength>1024*1024||! /\\documentclass\b/.test(new TextDecoder().decode(body))||! /\\begin\s*\{document\}/.test(new TextDecoder().decode(body))||! /\\end\s*\{document\}/.test(new TextDecoder().decode(body)))throw Error('主文件必须包含完整 LaTeX 文档。');
  return {main:root,entries:[...out],changed,summary:data.summary.slice(0,3000)};
 }
+// Shared transport boundary: no new request after cancellation, and close a late response.
+export async function fetchWithCancellation(fetcher,url,options){
+ const signal=options.signal;
+ signal?.throwIfAborted();
+ const response=await fetcher(url,options);
+ if(signal?.aborted){
+  await response.body?.cancel().catch(()=>{});
+  signal.throwIfAborted();
+ }
+ return response;
+}
 export async function requestAiProject({endpoint,key,model,messages,protocol='openai',signal,fetcher=fetch,onMetadata=null}){
  const {url,headers,body}=aiProtocolRequest({endpoint,key,model,messages,protocol});
- const res=await fetcher(url,{method:'POST',headers,body:JSON.stringify(body),signal,redirect:'error',credentials:'omit',referrerPolicy:'no-referrer'});
- if(!res.ok)throw Error('模型接口请求失败（HTTP '+res.status+'）；请核对地址、模型、密钥与额度。');
+ const res=await fetchWithCancellation(fetcher,url,{method:'POST',headers,body:JSON.stringify(body),signal,redirect:'error',credentials:'omit',referrerPolicy:'no-referrer'});
+ if(!res.ok){await res.body?.cancel().catch(()=>{});signal?.throwIfAborted();throw Error('模型接口请求失败（HTTP '+res.status+'）；请核对地址、模型、密钥与额度。')}
  const reader=res.body?.getReader();
  if(!reader)throw Error('模型接口没有返回正文。');
  const decode=new TextDecoder();let text='',size=0;
- try{while(true){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>AI_OUTPUT_LIMIT*2)throw Error('模型响应超过限制。');text+=decode.decode(value,{stream:true})}text+=decode.decode()}finally{await reader.cancel().catch(()=>{});reader.releaseLock()}
+ try{while(true){signal?.throwIfAborted();const {done,value}=await reader.read();signal?.throwIfAborted();if(done)break;size+=value.byteLength;if(size>AI_OUTPUT_LIMIT*2)throw Error('模型响应超过限制。');text+=decode.decode(value,{stream:true})}text+=decode.decode()}finally{await reader.cancel().catch(()=>{});reader.releaseLock()}
+ signal?.throwIfAborted();
  let result;try{result=JSON.parse(text)}catch{throw Error('模型接口没有返回 JSON。')}
  const reply=aiProtocolText(result,protocol);
  if(onMetadata)onMetadata({model:typeof result.model==='string'?result.model.slice(0,200):typeof result.modelVersion==='string'?result.modelVersion.slice(0,200):''});
@@ -166,15 +178,16 @@ export function aiPdfSummary({totalPages,checkedPages,textlessPages,replacementP
 
 export async function requestAiChatStream({endpoint,key,model,messages,signal,fetcher=fetch,onText=()=>{},onMetadata=null}){
  const {url,headers,body}=aiProtocolRequest({endpoint,key,model,messages,protocol:'openai'});
- const res=await fetcher(url,{method:'POST',headers:{...headers,Accept:'text/event-stream'},body:JSON.stringify({...body,stream:true}),signal,redirect:'error',credentials:'omit',referrerPolicy:'no-referrer'});
- if(!res.ok)throw Error('流式接口请求失败（HTTP '+res.status+'）。');
+ const res=await fetchWithCancellation(fetcher,url,{method:'POST',headers:{...headers,Accept:'text/event-stream'},body:JSON.stringify({...body,stream:true}),signal,redirect:'error',credentials:'omit',referrerPolicy:'no-referrer'});
+ if(!res.ok){await res.body?.cancel().catch(()=>{});signal?.throwIfAborted();throw Error('流式接口请求失败（HTTP '+res.status+'）。')}
  if(!/text\/event-stream/i.test(res.headers.get('content-type')||'')){await res.body?.cancel().catch(()=>{});throw Error('接口未返回 SSE；请关闭流式输出后手动重试，不会自动重复计费。')}
  const reader=res.body?.getReader();if(!reader)throw Error('接口没有返回正文。');
- const decoder=new TextDecoder(),parser=createChatStream(onText,AI_OUTPUT_LIMIT);let size=0;
+ const decoder=new TextDecoder(),parser=createChatStream(text=>{signal?.throwIfAborted();onText(text)},AI_OUTPUT_LIMIT);let size=0;
  try{
-  for(;;){signal?.throwIfAborted();const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>AI_OUTPUT_LIMIT*4)throw Error('流响应超过限制。');parser.feed(decoder.decode(value,{stream:true}))}
-  signal?.throwIfAborted();parser.feed(decoder.decode());const result=parser.finish();onMetadata?.({model:result.model});return result.text;
+  for(;;){signal?.throwIfAborted();const {done,value}=await reader.read();signal?.throwIfAborted();if(done)break;size+=value.byteLength;if(size>AI_OUTPUT_LIMIT*4)throw Error('流响应超过限制。');parser.feed(decoder.decode(value,{stream:true}))}
+  signal?.throwIfAborted();parser.feed(decoder.decode());
  }finally{await reader.cancel().catch(()=>{});reader.releaseLock()}
+ signal?.throwIfAborted();const result=parser.finish();onMetadata?.({model:result.model});return result.text;
 }
 // Conservative local routing. No extra API request; explicit user mode always wins.
 export function resolveAiMode(selection,prompt,attachmentCount,{hasProject=false,previousMode=''}={}){

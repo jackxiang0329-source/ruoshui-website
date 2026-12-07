@@ -5,12 +5,15 @@ import json
 import re
 import stat
 import sys
-import shutil
 import threading
 from pathlib import Path
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 MAX_FILE = 64 * 1024 * 1024
+DIGEST_FILE_LIMIT = 2 * 1024 * 1024
+FONT_INDEX_LINE_LIMIT = 16384
+FONT_INDEX_FACE_LIMIT = 200000
+STREAM_CHUNK = 65536
 NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,239}\Z")
 REQUEST = re.compile(r"/(?:(xe|pdf|lua)/)?([0-9]{1,3})/([A-Za-z0-9][A-Za-z0-9._-]{0,239})\Z")
 FORMATS = {
@@ -88,7 +91,8 @@ HEROS = tuple("texgyreheros-" + style.lower() + ".otf" for style in STYLES)
 TERMES = tuple("texgyretermes-" + style.lower() + ".otf" for style in STYLES)
 TERMES_X = tuple("TeXGyreTermesX-" + style + ".otf" for style in STYLES)
 FONT_GROUPS = {"Fandol": FANDOL, "ElegantBook": TERMES_X + HEROS, "ElegantNote": TERMES + HEROS, "ElegantPaper": TERMES + HEROS}
-REQUIRED = ("article.cls", "amsmath.sty", "ctexbook.cls", "fontspec.sty", "biblatex.sty", "busytex-fontindex.txt")
+REQUIRED = ("article.cls", "amsmath.sty", "ctexbook.cls", "ctexart.cls", "fontspec.sty", "xeCJK.sty", "luatexja.sty", "biblatex.sty", "makeidx.sty", "busytex-fontindex.txt")
+# Index keys are case-normalized by build_index; preserve canonical filenames in diagnostics.
 FONT_MAGIC = (b"OTTO", b"\x00\x01\x00\x00", b"ttcf", b"true")
 
 
@@ -104,26 +108,61 @@ def font_file_ok(path):
         return False
 
 
+def open_resource(path):
+    """Open a regular bounded file without following a final symlink or blocking on a FIFO."""
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    try:
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode) or not 0 < info.st_size <= MAX_FILE:
+            raise ValueError("Invalid resource file or size")
+        return os.fdopen(fd, "rb"), info.st_size
+    except BaseException:
+        os.close(fd)
+        raise
+
+
 def font_catalog(path):
     names = set()
     faces = set()
-    with path.open("r", encoding="utf-8") as handle:
-        if handle.readline(128).strip() != "busytex-fontindex 1":
+    handle, size = open_resource(path)
+    with handle:
+        header = handle.readline(128)
+        if header.strip() != b"busytex-fontindex 1":
             raise ValueError("Invalid BusyTeX font index header")
-        for line in handle:
-            fields = line.rstrip("\r\n").split("\t")
-            if len(line) > 16384 or len(fields) != 17 or not NAME.fullmatch(fields[0]) or not fields[2] or not fields[14]:
+        consumed = len(header)
+        while True:
+            raw = handle.readline(FONT_INDEX_LINE_LIMIT + 1)
+            if not raw:
+                break
+            consumed += len(raw)
+            if len(raw) > FONT_INDEX_LINE_LIMIT or consumed > size:
+                raise ValueError("Oversized BusyTeX font index record or changed file")
+            fields = raw.decode("utf-8", errors="strict").rstrip("\r\n").split("\t")
+            if len(fields) != 17 or not NAME.fullmatch(fields[0]) or not fields[2] or not fields[14]:
                 raise ValueError("Invalid BusyTeX font index record")
             if not fields[1].isascii() or not fields[1].isdigit() or len(fields[1]) > 5:
                 raise ValueError("Invalid font face number")
             key = (fields[0].lower(), int(fields[1]))
-            if key in faces or len(faces) >= 200000:
+            if key in faces or len(faces) >= FONT_INDEX_FACE_LIMIT:
                 raise ValueError("Duplicate or excessive font faces")
             faces.add(key)
             names.add(key[0])
+        if consumed != size:
+            raise ValueError("BusyTeX font index changed size")
     if not faces:
         raise ValueError("Empty BusyTeX font index")
     return names, len(faces)
+
+
+def stream_resource(handle, output, size):
+    """Send at most the advertised byte count; signal an incomplete response on truncation."""
+    remaining = size
+    while remaining:
+        chunk = handle.read(min(STREAM_CHUNK, remaining))
+        if not chunk:
+            raise OSError("Resource truncated during transfer")
+        output.write(chunk)
+        remaining -= len(chunk)
 
 
 def font_audit(index, names=None):
@@ -188,7 +227,7 @@ def readiness(index, release_file, elegant_index=None):
         line = handle.readline(512).decode("ascii", errors="replace").strip()
     if not re.fullmatch(r"TeX Live \(https://tug\.org/texlive\) version 2026", line):
         raise ValueError("TeX Live 2026 release marker required")
-    missing = [name for name in REQUIRED if name not in index]
+    missing = [name for name in REQUIRED if name.lower() not in index]
     if missing:
         raise ValueError("Missing required resources: " + ", ".join(missing))
     names, faces = font_catalog(index["busytex-fontindex.txt"])
@@ -259,21 +298,35 @@ class ResourceHandler(BaseHTTPRequestHandler):
             self.send_error(404)
             return
         try:
-            fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
-            with os.fdopen(fd, "rb") as handle:
-                info = os.fstat(handle.fileno())
-                if not stat.S_ISREG(info.st_mode) or not 0 < info.st_size <= MAX_FILE:
-                    self.send_error(404)
-                    return
+            try:
+                handle, size = open_resource(path)
+            except (OSError, ValueError):
+                self.send_error(404)
+                return
+            with handle:
+                # Small resources are snapshotted once, so the advertised digest
+                # describes exactly the bytes written to the connection. Large
+                # fonts retain bounded streaming rather than doubling memory.
+                body = None
+                if size <= DIGEST_FILE_LIMIT:
+                    body = handle.read(DIGEST_FILE_LIMIT + 1)
+                    if len(body) != size:
+                        self.send_error(503)
+                        return
                 self.send_response(200)
                 self.send_header("Content-Type", "application/octet-stream")
-                self.send_header("Content-Length", str(info.st_size))
+                if body is not None:
+                    self.send_header("X-RHMath-Resource-SHA256", hashlib.sha256(body).hexdigest())
+                self.send_header("Content-Length", str(size))
                 self.send_header("fileid", path.name)
                 self.send_header("Cache-Control", "no-store")
                 self.send_header("X-Content-Type-Options", "nosniff")
                 self.end_headers()
                 if send_body:
-                    shutil.copyfileobj(handle, self.wfile, 65536)
+                    if body is not None:
+                        self.wfile.write(body)
+                    else:
+                        stream_resource(handle, self.wfile, size)
         except (BrokenPipeError, ConnectionResetError, TimeoutError):
             return
         except OSError:
@@ -295,8 +348,8 @@ class ResourceServer(ThreadingHTTPServer):
         if not self.slots.acquire(blocking=False):
             self.shutdown_request(request)
             return
-        request.settimeout(10)
         try:
+            request.settimeout(10)
             super().process_request(request, address)
         except BaseException:
             self.slots.release()

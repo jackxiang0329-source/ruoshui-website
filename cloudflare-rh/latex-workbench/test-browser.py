@@ -1,30 +1,85 @@
 """Actual browser WASM acceptance; fails on missing assets, invalid PDF, or false success."""
-import argparse, io, os, re, subprocess, zipfile
+import argparse, hashlib, io, os, re, subprocess, zipfile
 from urllib.request import Request, urlopen
 import json
 from pathlib import Path
 parser=argparse.ArgumentParser(description="RHMath staged real browser acceptance")
-parser.add_argument("--mode", choices=("assets","editor","smoke","book","full"), default="full")
-parser.add_argument("--engine", choices=("pdf","xe","lua"), help="limit smoke mode to one engine")
+parser.add_argument("--mode", choices=("assets","editor","smoke","book","remote-book","remote-elegant","full"), default="full")
+parser.add_argument("--overlay-report",type=Path,help="independently retained local overlay build report")
+parser.add_argument("--require-chinese-overlay",action="store_true",help="require actual experimental local Chinese supplement HTTP requests")
+parser.add_argument("--local-only", action="store_true", help="require loopback-only HTTP and reject external browser attempts")
+parser.add_argument("--engine", choices=("pdf","xe","lua"), help="limit smoke or Chinese book mode (local/remote) to one engine")
+parser.add_argument("--handoff-input",type=Path,help="actual main-site browser exports; required for cross-workbench gate")
+parser.add_argument("--handoff-output",type=Path,help="new absolute directory for actual independent browser ZIPs")
 args=parser.parse_args()
-if args.engine and args.mode!="smoke":
-    parser.error("--engine is only valid in smoke mode")
+if args.require_chinese_overlay and (args.mode!="book" or not args.local_only or not args.overlay_report or not args.overlay_report.is_absolute()):
+    parser.error("--require-chinese-overlay requires book, --local-only and an absolute --overlay-report")
+if args.overlay_report and not args.require_chinese_overlay:
+    parser.error("--overlay-report requires --require-chinese-overlay")
+if args.local_only and args.mode not in ("remote-book","remote-elegant","book"):
+    parser.error("--local-only requires book, remote-book or remote-elegant")
+if args.handoff_output and (not args.handoff_input or not args.handoff_output.is_absolute() or args.engine):
+    parser.error("--handoff-output requires both engines, --handoff-input and an absolute directory")
+if args.handoff_output:
+    args.handoff_output.mkdir(mode=0o700)
+if args.handoff_input and (args.mode!="remote-book" or not args.handoff_input.is_absolute()):
+    parser.error("--handoff-input requires remote-book and an absolute directory")
+if args.engine and args.mode not in ("smoke","book","remote-book"):
+    parser.error("--engine is only valid in smoke, book or remote-book mode")
+if args.mode in ("book","remote-book") and args.engine=="pdf":
+    parser.error("Chinese book requires XeLaTeX or LuaLaTeX")
 if not __debug__:
     parser.error("do not disable acceptance assertions with Python -O")
 base=os.environ.get("LATEX_TEST_ORIGIN","http://127.0.0.1:4173").rstrip("/")
 url=base+"/texlyre/rhmath-quick/"
+local_network=None
+if args.local_only:
+    from local_publication_network import LocalPublicationNetwork
+    local_network=LocalPublicationNetwork(base)
+    urlopen=local_network.open
 root=Path(__file__).resolve().parent.parent/"public"/"latex"/"examples"
 # Verify the HTTP resources before spending minutes booting an engine.
 # A ranged request must not download hundreds of MiB of package data.
-runtime_assets=["busytex_worker.js","busytex_pipeline.js","busytex.js","busytex.wasm","texlive-basic.js","texlive-basic.data","texlive-recommended.js","texlive-recommended.data","texlive-extra.js","texlive-extra.data","biber.js","biber.wasm","biber.data"]
+runtime_pins=json.loads(Path(__file__).with_name("versions.json").read_text(encoding="utf-8"))
+runtime_assets=runtime_pins["busytex"]["runtimeAssets"]
+assert len(runtime_assets)==13 and len(set(runtime_assets))==13
+# Independently recorded expectations for the exact SHA-pinned assets-v1.4.1.
+# This is static loader coverage only, not validation of class versions or compilation.
+def verify_publication_inventory(inventory):
+    required={"article.cls","ctexbook.cls","ctexart.cls","fontspec.sty","xeCJK.sty","luatexja.sty","biblatex.sty","makeidx.sty","busytex-fontindex.txt","FandolSong-Regular.otf","FandolSong-Bold.otf","FandolHei-Regular.otf","FandolHei-Bold.otf","FandolKai-Regular.otf","FandolFang-Regular.otf","elegantbook.cls","elegantnote.cls","elegantpaper.cls"}
+    base_coverage={"article.cls":2,"makeidx.sty":2}
+    expected={"basic":(7185,base_coverage),
+              "recommended":(13236,{**base_coverage,"fontspec.sty":1}),
+              "extra":(23883,{**base_coverage,"fontspec.sty":1,"biblatex.sty":1,"elegantbook.cls":1,"elegantnote.cls":1,"elegantpaper.cls":1})}
+    assert isinstance(inventory,dict) and set(inventory)==set(expected), "Missing publication inventory"
+    for collection,(count,listed) in expected.items():
+        row=inventory[collection]
+        assert row["status"]=="listed" and row["files"]==count, "Pinned loader metadata changed: "+collection
+        assert row["coverage"]=={name:listed.get(name,0) for name in required}, "Pinned publication coverage changed: "+collection
+        assert isinstance(row["missing"],list) and len(row["missing"])==len(required-listed.keys()) and set(row["missing"])==required-listed.keys(), "Missing resource evidence inconsistent: "+collection
+        print("PASS: pinned static publication inventory",collection,count,"entries;",len(row["missing"]),"of",len(required),"fixed resources absent",flush=True)
+
 def verify_runtime_assets():
+    target=base+"/texlyre/core/busytex/rhmath-runtime-provenance.json"
+    with urlopen(target,timeout=30) as response:
+        assert response.status==200 and response.geturl()==target
+        raw=response.read(16385)
+        assert 0<len(raw)<=16384
+    identity=json.loads(raw)
+    pins=runtime_pins
+    assert identity["schema"]==1 and identity["kind"]=="texlyre-busytex"
+    assert identity["release"]==pins["busytex"]["version"]
+    assert identity["upstreamArchiveSha256"]==pins["busytex"]["sha256"] and identity["texlyreCommit"]==pins["primary"]["commit"]
+    assert set(identity["assets"])==set(runtime_assets)
+    verify_publication_inventory(identity["publicationInventory"])
     for name in runtime_assets:
         target=base+"/texlyre/core/busytex/"+name
         with urlopen(Request(target,method="HEAD"),timeout=30) as response:
             assert response.status==200 and response.geturl()==target, name
             size=int(response.headers.get("Content-Length","0"))
             mime=response.headers.get_content_type()
-            assert size>0, "Empty asset: "+name
+            meta=identity["assets"][name]
+            assert size>0 and meta["bytes"]==size and re.fullmatch(r"[a-f0-9]{64}",meta["sha256"]), "Invalid runtime asset identity: "+name
             if name.endswith(".wasm"):
                 assert size>=8 and mime=="application/wasm", "Invalid WASM resource: "+name
             elif name.endswith(".data"):
@@ -39,8 +94,22 @@ def verify_runtime_assets():
                 assert len(prefix)==8, "Invalid range length: "+name
                 if name.endswith(".wasm"):
                     assert prefix==bytes([0,97,115,109,1,0,0,0]), "Invalid WASM magic: "+name
+        # Full HTTP readback for JS and both WASM modules; large data retain range checks.
+        if not name.endswith(".data"):
+            digest=hashlib.sha256();count=0
+            with urlopen(Request(target,headers={"Accept-Encoding":"identity"}),timeout=60) as response:
+                assert response.status==200 and response.geturl()==target
+                while chunk:=response.read(1024*1024):
+                    count+=len(chunk)
+                    assert count<=size
+                    digest.update(chunk)
+            assert count==size and digest.hexdigest()==meta["sha256"], "Runtime HTTP byte digest mismatch: "+name
         print("Runtime asset",name,size,"bytes",flush=True)
+    print("Runtime identity (build hashes; full HTTP digests for JS and WASM):",json.dumps(identity),flush=True)
 verify_runtime_assets()
+if args.require_chinese_overlay:
+    from verify_chinese_overlay import verify_overlay_delivery
+    verify_overlay_delivery(base,args.overlay_report,urlopen)
 with urlopen(url+"pdf-preview-assets.json",timeout=30) as response:
     manifest=json.load(response)
 assert manifest["schema"]==1
@@ -56,6 +125,17 @@ if args.mode=="assets":
     raise SystemExit(0)
 from playwright.sync_api import sync_playwright, expect
 
+def bind_network(context):
+    if local_network:
+        local_network.bind(context)
+    else:
+        context.route("**/*",lambda r:r.continue_() if r.request.url.startswith(base+"/") else r.abort())
+
+def verify_network():
+    if local_network:
+        local_network.verify()
+        print("PASS: no external HTTP attempts observed by browser request events",flush=True)
+
 def compile_pdf(page,engine,collection="basic",tokens=(),allow_review=False):
     if page.locator("#engine").input_value()!=engine:
         page.select_option("#engine",engine)
@@ -70,7 +150,8 @@ def compile_pdf(page,engine,collection="basic",tokens=(),allow_review=False):
     if not re.fullmatch(pattern,actual):
         log=page.locator("#log").inner_text()
         passes=page.locator("#passInfo").inner_text()
-        raise AssertionError(f"{engine}/{collection}: {actual}\n[pass list]\n{passes[:8000]}\n[log head]\n{log[:12000]}\n[log tail]\n{log[-8000:]}")
+        warnings=page.locator("#warningList").inner_text()
+        raise AssertionError(f"{engine}/{collection}: {actual}\n[warnings]\n{warnings[:6000]}\n[pass list]\n{passes[:8000]}\n[log head]\n{log[:12000]}\n[log tail]\n{log[-8000:]}")
     with page.expect_download() as d:
         page.click("#download")
     pdf=Path(d.value.path()).read_bytes()
@@ -81,29 +162,253 @@ def compile_pdf(page,engine,collection="basic",tokens=(),allow_review=False):
         for token in tokens:
             assert token in plain, "PDF missing text: "+token
     print(engine,collection,len(pdf),"bytes",flush=True)
-def compile_combined_book(page):
+def verified_remote_compile(page,engine,collection,tokens,target,name,expected):
+    # Worker response bodies can disappear from the DevTools cache after
+    # compilation/unload. Observe the actual GET and completed request, and
+    # verify the server's snapshot digest and length against independently
+    # downloaded bytes. This is not a readback of the browser response body.
+    def matches(request):
+        return request.method=="GET" and request.url in (target,target[:-4])
+    with page.expect_request_finished(matches,timeout=950000) as finished:
+        with page.expect_response(lambda r:r.status==200 and matches(r.request),timeout=950000) as observed:
+            compile_pdf(page,engine,collection,tokens,allow_review=True)
+    actual=observed.value
+    assert finished.value==actual.request or (finished.value.url==actual.url and finished.value.response().status==200)
+    assert actual.headers.get("fileid")==name
+    assert int(actual.headers.get("content-length","0"))==len(expected)
+    assert actual.headers.get("x-rhmath-resource-sha256")==hashlib.sha256(expected).hexdigest()
+    expect(page.locator("#compileInfo")).to_contain_text("不缓存结果")
+    print("PASS:",engine,"completed remote GET; server snapshot SHA256",name,hashlib.sha256(expected).hexdigest(),flush=True)
+
+def compile_combined_book(page,engine,remote=False):
     # Same real native fixture: one Chinese book with chapter refs, Biber and MakeIndex.
     combined=io.BytesIO()
+    originals={name:(root/"combined"/name).read_bytes() for name in ("main.tex","sections/proof.tex","references.bib")}
+    profile={"format":"rhmath-latex-project","version":1,"main":"main.tex","mode":"tex","engine":{"xe":"xelatex","lua":"lualatex"}[engine],"template":"book","advanced":{"collection":"extra","biber":True,"bibtex":False,"index":True,"scope":"project"}}
     with zipfile.ZipFile(combined,"w",zipfile.ZIP_DEFLATED) as z:
-        for name in ("main.tex","sections/proof.tex","references.bib"):
-            z.writestr(name,(root/"combined"/name).read_bytes())
-    page.locator("#zip").set_input_files({"name":"combined.zip","mimeType":"application/zip","buffer":combined.getvalue()})
-    expect(page.locator("#status")).to_have_text("ZIP 工程已导入：3 个文件",timeout=20000)
-    page.check("#biber")
-    page.check("#index")
-    for engine in ("xe","lua"):
-        compile_pdf(page,engine,"extra",("中文数学联合验收","基本不等式","定理1.1","由式(1.1)得到结论","参见文献[1]","TheTeXbook","RHMathInequality,2","RHMathIntegral,3"),allow_review=True)
-    print("Combined Chinese book, Biber and MakeIndex content verified in both Unicode engines",flush=True)
+        for name,content in originals.items():
+            z.writestr(name,content)
+        z.writestr("rhmath-project.json",json.dumps(profile))
+    if args.handoff_input:
+        # Consume the exact bytes downloaded by the main-site browser, not a
+        # regenerated lookalike. Reject mismatched fixture or missing engine.
+        transferred=args.handoff_input/(profile["engine"]+".zip")
+        assert transferred.is_file() and 0<transferred.stat().st_size<=2*1024*1024
+        raw=transferred.read_bytes()
+        with zipfile.ZipFile(io.BytesIO(raw)) as z:
+            assert len(z.namelist())==4 and set(z.namelist())==set(originals)|{"rhmath-project.json"}
+            assert json.loads(z.read("rhmath-project.json"))==profile
+            assert all(z.read(name)==content for name,content in originals.items())
+        print("PASS: exact main-site browser ZIP received",profile["engine"],hashlib.sha256(raw).hexdigest(),flush=True)
+    else:
+        raw=combined.getvalue()
+    page.locator("#zip").set_input_files({"name":"combined.zip","mimeType":"application/zip","buffer":raw})
+    expect(page.locator("#status")).to_have_text("ZIP 工程已导入：3 个文件；已恢复兼容配置",timeout=20000)
+    def check_profile():
+        expect(page.locator("#main")).to_have_value("main.tex")
+        expect(page.locator("#engine")).to_have_value(engine)
+        expect(page.locator("#collection")).to_have_value("extra")
+        expect(page.locator("#compileScope")).to_have_value("project")
+        expect(page.locator("#biber")).to_be_checked()
+        expect(page.locator("#bibtex")).not_to_be_checked()
+        expect(page.locator("#index")).to_be_checked()
+        expect(page.locator("#remotePackages")).not_to_be_checked()
+    check_profile()
+    # Save and reload the same project; publication metadata must survive locally.
+    page.click("#saveLocal")
+    expect(page.locator("#saveInfo")).to_contain_text("本机工程已保存",timeout=15000)
+    page.reload(wait_until="domcontentloaded")
+    expect(page.locator("#status")).to_contain_text("已恢复本机浏览器自动保存的工程",timeout=15000)
+    check_profile()
+    page.check("#includeProfile")
+    with page.expect_download(timeout=15000) as exported:
+        page.click("#exportZip")
+    with zipfile.ZipFile(exported.value.path()) as z:
+        assert set(z.namelist())==set(originals)|{"rhmath-project.json"}
+        assert json.loads(z.read("rhmath-project.json"))==profile
+        assert all(z.read(name)==content for name,content in originals.items())
+    page.locator("#zip").set_input_files(str(exported.value.path()))
+    expect(page.locator("#status")).to_have_text("ZIP 工程已导入：3 个文件；已恢复兼容配置",timeout=20000)
+    check_profile()
+    print("PASS:",engine,"portable book profile, local restore, byte-exact source re-export and reimport",flush=True)
+    tokens=("中文数学联合验收","基本不等式","定理1.1","由式(1.1)得到结论","参见文献[1]","TheTeXbook","RHMathInequality,2","RHMathIntegral,3")
+    if remote:
+        # Require a real same-origin class response with matching bytes, not just a healthy server.
+        target=base+"/rhmath-texlive/"+engine+"/26/ctexbook.cls"
+        with urlopen(target,timeout=15) as response:
+            assert response.geturl()==target and response.headers.get("fileid")=="ctexbook.cls"
+            expected=response.read(2*1024*1024+1)
+            assert 0<len(expected)<=2*1024*1024
+            assert response.headers.get("X-RHMath-Resource-SHA256")==hashlib.sha256(expected).hexdigest()
+        page.select_option("#engine",engine)
+        page.select_option("#collection","extra")
+        page.check("#remotePackages")
+        expect(page.locator("#remoteInfo")).to_contain_text("资源服务基础文件预检通过",timeout=15000)
+        expect(page.locator("#remotePackages")).to_be_checked()
+        verified_remote_compile(page,engine,"extra",tokens,target,"ctexbook.cls",expected)
+    elif args.require_chinese_overlay:
+        expect(page.locator("#chineseOverlayInfo")).to_be_visible()
+        compile_overlay_pdf(page,engine,tokens)
+        print("PASS:",engine,"actual overlay JS/data responses completed, no observed resource backend request",flush=True)
+    else:
+        compile_pdf(page,engine,"extra",tokens,allow_review=True)
+    print("PASS:",engine,"Chinese book, Biber and MakeIndex PDF content verified",flush=True)
+    if args.handoff_input:
+        print("PASS:",engine,"actual main-site ZIP to independent Chinese PDF via saved and re-exported project",flush=True)
+    if args.handoff_output:
+        # Only publish the very ZIP that was independently reimported and
+        # compiled successfully. The main-site reverse gate consumes it.
+        target=args.handoff_output/(profile["engine"]+".zip")
+        exported.value.save_as(str(target))
+        assert target.read_bytes()==Path(exported.value.path()).read_bytes()
+        print("PASS: actual independent browser export",profile["engine"],hashlib.sha256(target.read_bytes()).hexdigest(),flush=True)
+
+def compile_overlay_pdf(page,engine,tokens):
+    # Observe attempted requests as well as successful completions; never confuse
+    # a failed backend request with proof of standalone operation.
+    attempted=set()
+    finished=set()
+    def observe(request):
+        attempted.add(request.url)
+    def complete(request):
+        response=request.response()
+        if request.method=="GET" and response is not None and response.status==200:
+            finished.add(request.url)
+    page.context.on("request",observe)
+    page.context.on("requestfinished",complete)
+    try:
+        expect(page.locator("#chineseOverlayInfo")).to_be_visible()
+        expect(page.locator("#remotePackages")).not_to_be_checked()
+        compile_pdf(page,engine,"extra",tokens,allow_review=True)
+        for name in ("texlive-rhmath-zh.js","texlive-rhmath-zh.data"):
+            assert base+"/texlyre/core/busytex/"+name in finished, "No successful overlay request: "+name
+        expect(page.locator("#remotePackages")).not_to_be_checked()
+    finally:
+        page.context.remove_listener("request",observe)
+        page.context.remove_listener("requestfinished",complete)
+        assert not any("/rhmath-texlive/" in item for item in attempted), "Unexpected resource backend request attempt"
+
+
+def compile_chinese_article(page,engine):
+    # Explicitly exercise the missing class, filename-based loading of all six
+    # font files, and the font index's TeX lookup path.
+    fonts=[("SongRegular","FandolSong-Regular.otf","宋体常规"),
+           ("SongBold","FandolSong-Bold.otf","宋体粗体"),
+           ("HeiRegular","FandolHei-Regular.otf","黑体常规"),
+           ("HeiBold","FandolHei-Bold.otf","黑体粗体"),
+           ("Kai","FandolKai-Regular.otf","楷体测试"),
+           ("Fang","FandolFang-Regular.otf","仿宋测试")]
+    engine_package="xeCJK" if engine=="xe" else "luatexja"
+    lines=[r"\documentclass[UTF8,fontset=fandol]{ctexart}",
+           r"\usepackage{fontspec}",r"\usepackage{"+engine_package+"}",
+           r"\IfFileExists{busytex-fontindex.txt}{}{\errmessage{RHMathMissingFontIndex}}"]
+    for name,file,_ in fonts:
+        lines.append(r"\newfontfamily\RHMath"+name+"{"+file+"}")
+    lines.append(r"\begin{document}")
+    for name,_,token in fonts:
+        # The explicit fontspec family applies to a boxed literal with no CJK
+        # automatic font switch: XeTeX uses explicit CJK family as well.
+        if engine=="xe":
+            lines.append(r"\newCJKfontfamily\RHMathCJK"+name+"{"+next(f for n,f,_ in fonts if n==name)+"}")
+            lines.append(r"{\RHMathCJK"+name+" "+token+r"}\par")
+        else:
+            lines.append(r"\newjfontfamily\RHMathCJK"+name+"{"+next(f for n,f,_ in fonts if n==name)+"}")
+            lines.append(r"{\RHMathCJK"+name+" "+token+r"}\par")
+    lines.extend(["RHMathChineseArticle",r"\end{document}"])
+    page.select_option("#engine",engine)
+    page.select_option("#collection","extra")
+    page.fill("#source","\n".join(lines))
+    compile_overlay_pdf(page,engine,tuple(token for _,_,token in fonts)+("RHMathChineseArticle",))
+    print("PASS:",engine,"ctexart, explicit Fandol families, font index lookup and PDF text",flush=True)
+
+
+def compile_combined_book_matrix(browser,engines=("xe","lua"),remote=False):
+    # Isolate cold-start engine resources, project state and failures. A first
+    # failure must not suppress evidence from the other Unicode engine.
+    failures=[]
+    for engine in engines:
+        for fixture in (("article","book") if args.require_chinese_overlay else ("book",)):
+            context=browser.new_context(accept_downloads=True,service_workers="block")
+            bind_network(context)
+            try:
+                page=context.new_page()
+                page.on("dialog",lambda d:d.accept())
+                page.on("pageerror",lambda error:print(engine,"page error:",str(error)[:1200],flush=True))
+                page.goto(url,wait_until="domcontentloaded",timeout=30000)
+                expect(page.locator("#status")).to_have_text("样例就绪",timeout=10000)
+                if fixture=="article":
+                    compile_chinese_article(page,engine)
+                else:
+                    compile_combined_book(page,engine,remote=remote)
+                verify_network()
+            except Exception as error:
+                failures.append(engine+"/"+fixture)
+                print("FAIL:",engine,fixture,str(error)[:32000],flush=True)
+            finally:
+                context.close()
+    assert not failures,"Chinese book acceptance failed: "+", ".join(failures)
+def compile_elegant_matrix(browser):
+    # Exact original classes are supplied inside each project, never installed
+    # over the audited distribution. Reuse native acceptance's own fixtures.
+    directory=Path(os.environ["RHMATH_ELEGANT_BROWSER_FIXTURES"])
+    pins=json.loads(Path(__file__).with_name("elegant-versions.json").read_text())["templates"]
+    failures=[]
+    for entry in pins:
+        name=entry["name"]
+        context=browser.new_context(accept_downloads=True,service_workers="block")
+        bind_network(context)
+        try:
+            folder=directory/name
+            cls=(folder/entry["classFile"]).read_bytes()
+            assert hashlib.sha1(f"blob {len(cls)}\0".encode()+cls,usedforsecurity=False).hexdigest()==entry["classBlob"]
+            combined=io.BytesIO()
+            with zipfile.ZipFile(combined,"w",zipfile.ZIP_DEFLATED) as z:
+                for file in ("main.tex","sections/proof.tex","references.bib",entry["classFile"],"License"):
+                    z.writestr(file,(folder/file).read_bytes())
+            page=context.new_page()
+            page.on("dialog",lambda d:d.accept())
+            page.goto(url,wait_until="domcontentloaded",timeout=30000)
+            expect(page.locator("#status")).to_have_text("样例就绪",timeout=10000)
+            page.locator("#zip").set_input_files({"name":name+".zip","mimeType":"application/zip","buffer":combined.getvalue()})
+            expect(page.locator("#status")).to_have_text("ZIP 工程已导入：5 个文件",timeout=20000)
+            page.select_option("#engine","xe")
+            page.select_option("#collection","extra")
+            page.check("#biber")
+            page.check("#remotePackages")
+            expect(page.locator("#remoteInfo")).to_contain_text("资源服务基础文件预检通过",timeout=15000)
+            compile_pdf(page,"xe","extra",("中文数学验收","RHMathElegantAcceptance","ProofMarker","TheTeXbook"),allow_review=True)
+            expect(page.locator("#compileInfo")).to_contain_text("不缓存结果")
+            verify_network()
+            print("PASS:",name,"fixed original class supplied",entry["classBlob"],"Chinese PDF markers verified",flush=True)
+        except Exception as error:
+            failures.append(name)
+            print("FAIL:",name,str(error)[:32000],flush=True)
+        finally:
+            context.close()
+    assert not failures,"Original Elegant browser acceptance failed: "+", ".join(failures)
+
 with sync_playwright() as p:
     browser=p.chromium.launch(headless=True,args=["--disable-dev-shm-usage"])
     context=browser.new_context(accept_downloads=True,service_workers="block")
-    context.route("**/*",lambda r:r.continue_() if r.request.url.startswith(base+"/") else r.abort())
+    bind_network(context)
     page=context.new_page()
     page.on("dialog",lambda d:d.accept())
     page.on("pageerror",lambda error: print("Page error: "+str(error)[:1200],flush=True))
     page.goto(url,wait_until="domcontentloaded")
     expect(page.locator("#status")).to_have_text("样例就绪",timeout=10000)
+    verify_network()
     if args.mode=="smoke":
+        initial_collection=page.locator("#collection").input_value()
+        page.select_option("#collection","extra")
+        page.click("#coverageCheck")
+        expect(page.locator("#coverageInfo")).to_contain_text("7/18",timeout=15000)
+        expect(page.locator("#coverageInfo")).to_contain_text("ctexbook.cls")
+        expect(page.locator("#coverageInfo")).to_contain_text("不代表实际可编译")
+        page.select_option("#collection","basic")
+        expect(page.locator("#coverageInfo")).to_contain_text("2/18")
+        page.select_option("#collection",initial_collection)
+        expect(page.locator("#remotePackages")).not_to_be_checked()
+        print("PASS: actual fixed publication coverage UI; no automatic resource or engine switching",flush=True)
         engines=(args.engine,) if args.engine else ("pdf","xe","lua")
         for engine in engines:
             marker="RHMathSmoke"+engine.upper()
@@ -117,8 +422,12 @@ with sync_playwright() as p:
             print("PASS: actual",engine,"valid PDF and invalid source rejection",flush=True)
         browser.close()
         raise SystemExit(0)
-    if args.mode=="book":
-        compile_combined_book(page)
+    if args.mode in ("book","remote-book"):
+        compile_combined_book_matrix(browser,(args.engine,) if args.engine else ("xe","lua"),remote=args.mode=="remote-book")
+        browser.close()
+        raise SystemExit(0)
+    if args.mode=="remote-elegant":
+        compile_elegant_matrix(browser)
         browser.close()
         raise SystemExit(0)
     page.check("#professionalToggle")
@@ -318,7 +627,7 @@ with sync_playwright() as p:
         compile_pdf(page,engine,"extra",("Theorem1followsfrom","Thetypesettingreferenceis[1].","TheTeXbook","Addison-Wesley,1984."))
     page.uncheck("#bibtex")
     print("Traditional BibTeX output verified in all three engines",flush=True)
-    compile_combined_book(page)
+    compile_combined_book_matrix(browser)
     bundle=io.BytesIO()
     with zipfile.ZipFile(bundle,"w",zipfile.ZIP_DEFLATED) as z:
         for name in ("main.tex","sections/proof.tex","references.bib"):
@@ -686,14 +995,7 @@ with sync_playwright() as p:
                 remote_page.check("#remotePackages")
                 expect(remote_page.locator("#remoteInfo")).to_contain_text("资源服务基础文件预检通过",timeout=15000)
                 expect(remote_page.locator("#remotePackages")).to_be_checked()
-                def is_canary(response):
-                    return response.status==200 and response.url in (target,target[:-4])
-                with remote_page.expect_response(is_canary,timeout=930000) as observed:
-                    compile_pdf(remote_page,engine,"basic",(marker,),allow_review=True)
-                actual=observed.value
-                assert actual.headers.get("fileid")==canary
-                assert hashlib.sha256(actual.body()).digest()==hashlib.sha256(expected).digest()
-                expect(remote_page.locator("#compileInfo")).to_contain_text("不缓存结果")
+                verified_remote_compile(remote_page,engine,"basic",(marker,),target,canary,expected)
                 print(engine,"remote-only canary compiled; observed actual resource response and PDF marker",flush=True)
             finally:
                 remote_context.close()

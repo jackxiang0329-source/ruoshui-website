@@ -1,0 +1,13 @@
+{
+  "manifest_version": 3,
+  "name": "若水本地工具",
+  "version": "0.1.0",
+  "description": "仅在弹窗内处理手动输入的文本，不访问网页。",
+  "action": {
+    "default_title": "若水本地工具",
+    "default_popup": "popup.html"
+  },
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'none'; connect-src 'none'"
+  }
+}

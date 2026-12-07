@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict';
-import {runnerOptions,compileOptions,progressText,syncArtifact,standardPage,previewGeometry,previewPage,resultWarnings,boundedLog,resultReport,failureSummary,reusableResult,passReport,resultQualityWarnings,packageEndpoint,permitsLocalCache,REMOTE_PACKAGE_PATH,probePackageService,missingResources,missingFonts,elegantAuditSummary} from './busytex-contract.mjs';
+import {runnerOptions,compileOptions,progressText,syncArtifact,standardPage,previewGeometry,previewPage,resultWarnings,boundedLog,resultReport,failureSummary,reusableResult,passReport,resultQualityWarnings,packageEndpoint,permitsLocalCache,REMOTE_PACKAGE_PATH,probePackageService,missingResources,missingFonts,elegantAuditSummary,nativeFontRuntimeFailure,publicationResourcePlan} from './busytex-contract.mjs';
 const progress=()=>{},r=runnerOptions('extra',progress);
 assert.equal(r.engineMode,'combined');assert.deepEqual(r.preloadDataPackages,['/texlyre/core/busytex/texlive-extra.js']);assert.equal(r.onDownloadProgress,progress);assert.deepEqual(r.catalogDataPackages,[]);
 assert.throws(()=>runnerOptions('../bad',progress));
+assert.deepEqual(runnerOptions('extra',progress,true).preloadDataPackages,['/texlyre/core/busytex/texlive-extra.js','/texlyre/core/busytex/texlive-rhmath-zh.js']);
+for(const collection of ['basic','recommended'])assert.equal(runnerOptions(collection,progress,true).preloadDataPackages.length,1);
+assert.throws(()=>runnerOptions('extra',progress,'true'));
 const snapshot={main:'chapters/main.tex',input:'中文',additionalFiles:[{path:'chapters/proof.tex',content:Uint8Array.of(1)}],settings:{biber:true,bibtex:false,index:true}};
 const c=compileOptions(snapshot);assert.equal(c.mainTexPath,snapshot.main);assert.equal(c.input,snapshot.input);assert.equal(c.biber,true);assert.equal(c.makeindex,true);assert.equal(c.shellEscape,false);assert.deepEqual(c.shellHandlerScripts,[]);assert.equal(c.remoteEndpoint,undefined);
 assert.match(progressText({percent:25.8}),/25%/);assert.doesNotMatch(progressText({percent:Infinity}),/%/);
@@ -76,7 +79,8 @@ const readyHeaders={'X-RHMath-TexLive':'2026','X-RHMath-Resource-Protocol':'1','
 const resourceHeaders={'fileid':'article.cls','Content-Type':'application/octet-stream','Content-Length':'12'};
 const signal={};
 const response=(headers,status=200)=>({status,headers:{get:k=>headers[k]}});
-const chinesePaths=['26/ctexbook.cls','26/fontspec.sty','26/busytex-fontindex.txt',...['FandolSong-Regular','FandolSong-Bold','FandolHei-Regular','FandolHei-Bold','FandolKai-Regular','FandolFang-Regular'].map(name=>'47/'+name+'.otf')];
+const basePaths=['26/article.cls','26/amsmath.sty','26/biblatex.sty','26/makeidx.sty'];
+const chinesePaths=['26/ctexbook.cls','26/ctexart.cls','26/fontspec.sty','26/xeCJK.sty','26/busytex-fontindex.txt',...['FandolSong-Regular','FandolSong-Bold','FandolHei-Regular','FandolHei-Bold','FandolKai-Regular','FandolFang-Regular'].map(name=>'47/'+name+'.otf')];
 for(const engine of ['xe','pdf','lua']){
  const calls=[];
  assert.equal(await probePackageService('https://example.org',async(url,options)=>{
@@ -85,15 +89,18 @@ for(const engine of ['xe','pdf','lua']){
   return response(calls.length===1?readyHeaders:{...resourceHeaders,fileid:url.split('/').at(-1),'Content-Length':'24'});
  },signal,engine),true);
  const prefix='https://example.org/rhmath-texlive/';
- assert.deepEqual(calls,[prefix+'0/rhmath-health.json',prefix+engine+'/26/article.cls',...(engine==='pdf'?[]:chinesePaths.map(path=>prefix+engine+'/'+path))]);
+ const expected=[...basePaths,...(engine==='pdf'?[]:chinesePaths.map(path=>engine==='lua'&&path==='26/xeCJK.sty'?'26/luatexja.sty':path))];
+ assert.deepEqual(publicationResourcePlan(engine).map(([format,name])=>format+'/'+name),expected);
+ assert.deepEqual(calls,[prefix+'0/rhmath-health.json',...expected.map(path=>prefix+engine+'/'+path)]);
 }
-for(const path of chinesePaths){
+for(const path of [...basePaths,...chinesePaths]){
  const name=path.split('/').at(-1);
  await assert.rejects(()=>probePackageService('https://example.org',async(url)=>{
   if(url.endsWith('/0/rhmath-health.json'))return response(readyHeaders);
   return response({...resourceHeaders,fileid:url.split('/').at(-1),'Content-Length':'24'},url.endsWith('/'+path)?404:200);
  },signal,'xe'),new RegExp(name.replaceAll('.','\\.')));
 }
+await assert.rejects(()=>probePackageService('https://example.org',async(url)=>url.endsWith('/0/rhmath-health.json')?response(readyHeaders):response({...resourceHeaders,fileid:url.split('/').at(-1),'Content-Length':'24'},url.endsWith('/luatexja.sty')?404:200),signal,'lua'),/luatexja\.sty/);
 for(const [name,length] of [['busytex-fontindex.txt','17'],['FandolSong-Regular.otf','11']]){
  await assert.rejects(()=>probePackageService('https://example.org',async(url)=>{
   if(url.endsWith('/0/rhmath-health.json'))return response(readyHeaders);
@@ -119,7 +126,7 @@ assert.ok(elegantAuditSummary(auditHeader).includes('ElegantPaper：类文件与
 for(const value of [null,'','ElegantBook=missing','ElegantBook=missing,ElegantBook=missing,ElegantPaper=pinned','ElegantBook=missing,ElegantNote=ready,ElegantPaper=pinned','x'.repeat(201)])
  assert.equal(elegantAuditSummary(value),'Elegant 原版资源审计状态未知。');
 let delivered=[];
-assert.equal(await probePackageService('https://example.org',async(url)=>url.endsWith('/rhmath-health.json')?response({...readyHeaders,'X-RHMath-Elegant-Audit':auditHeader}):response(resourceHeaders),signal,'pdf',info=>delivered.push(info)),true);
+assert.equal(await probePackageService('https://example.org',async(url)=>url.endsWith('/rhmath-health.json')?response({...readyHeaders,'X-RHMath-Elegant-Audit':auditHeader}):response({...resourceHeaders,fileid:url.split('/').at(-1)}),signal,'pdf',info=>delivered.push(info)),true);
 assert.deepEqual(delivered,[elegantAuditSummary(auditHeader)]);
 delivered=[];
 await assert.rejects(()=>probePackageService('https://example.org',async(url)=>url.endsWith('/rhmath-health.json')?response({...readyHeaders,'X-RHMath-Elegant-Audit':auditHeader}):response(resourceHeaders,404),signal,'pdf',info=>delivered.push(info)));
@@ -159,6 +166,25 @@ for(const log of earlyFaults){
 for(const log of ['There were undefined references.','Please rerun LaTeX','No file main.bbl.','']){
  assert.equal(reusableResult({log:clean,logs:[{cmd:'xelatex main.tex',exit_code:0,log},{cmd:'xelatex main.tex',exit_code:0,log:clean}]}),true,log);
 }
+
+// BusyTeX 1.4.1 clears earlier .log files but keeps their stdout/stderr in the transcript.
+const wasmPass=(cmd,channels={})=>({cmd,exit_code:0,texmflog:'',missfontlog:'',log:'',stdout:'',stderr:'',...channels});
+const transcript=logs=>({success:true,logs,log:logs.map(p=>[`$ ${p.cmd}`,`EXITCODE: ${p.exit_code}`,'','TEXMFLOG:',p.texmflog,
+ '==','MISSFONTLOG:',p.missfontlog,'==','LOG:',p.log,'==','STDOUT:',p.stdout,'==','STDERR:',p.stderr,'======'].join('\n')).join('\n\n')});
+const earlyLua=wasmPass('luahblatex main.tex',{stdout:'No file main.ind.\nLaTeX Warning: There were undefined citations.'});
+const indexPass=wasmPass('makeindex main.idx',{stderr:'Generating output file main.ind....done.'});
+const finalLua=wasmPass('luahblatex main.tex',{log:clean});
+const completeLua=transcript([earlyLua,indexPass,finalLua]);
+assert.equal(reusableResult(completeLua),true);
+assert.equal(reusableResult({...completeLua,log:completeLua.log+'\nAdditional evidence'}),false);
+assert.equal(reusableResult({...completeLua,logs:[]}),false);
+assert.equal(reusableResult(transcript([earlyLua,indexPass,{...finalLua,log:''}])),false);
+assert.equal(reusableResult(transcript([earlyLua,indexPass,{...finalLua,stdout:'No file main.ind.'}])),false);
+assert.equal(reusableResult(transcript([{...earlyLua,stderr:'Missing character: x'},indexPass,finalLua])),false);
+assert.equal(reusableResult(transcript([earlyLua,wasmPass('biber main',{stderr:"WARN - I didn't find a database entry for 'lost'"}),finalLua])),false);
+assert.equal(reusableResult(transcript([earlyLua,{...indexPass,exit_code:1},finalLua])),false);
+console.log('Verified BusyTeX transcripts resolve only superseded early TeX notices.');
+
 assert.deepEqual(missingFonts('The font "FandolSong-Regular"\r(fontspec) cannot be found.'),['FandolSong-Regular']);
 const crLog='! Undefined control sequence.\r'+'x\r'.repeat(400)+'Output written on main.pdf';
 const crReport=boundedLog(crLog,150);
@@ -200,3 +226,40 @@ for(const [log,code] of [
 }
 assert.equal(reusableResult({log:clean,logs:[{cmd:'bibtex main',exit_code:0,log:"Warning--I didn't find a database entry for \"missing\""},{cmd:'xelatex main.tex',exit_code:0,log:clean}]}),false);
 assert.equal(reusableResult({log:clean,logs:[{cmd:'xelatex main.tex',exit_code:0,log:"LaTeX Warning: Citation 'missing' undefined"},{cmd:'xelatex main.tex',exit_code:0,log:clean}]}),true);
+
+// Native runtime errors are hard faults, distinct from missing font resources.
+for(const fault of ['internal error; cannot read font names','XeTeX (FontMgr) internal error, cannot read font names (ucnv_open failed)','XeTeX (FontMgr) fontconfig initialization failed!','XeTeX (FontMgr) FreeType initialization failed!']){
+ assert.equal(nativeFontRuntimeFailure(fault),true);
+ assert.equal(resultWarnings(fault).filter(w=>w.code==='native-font-runtime').length,1);
+ for(const field of ['log','stdout','stderr','missfontlog']){
+  const result={success:true,log:clean,logs:[{cmd:'xelatex',exit_code:0,log:clean,[field]:fault}]};
+  assert.equal(reusableResult(result),false,field);
+  assert.equal(resultQualityWarnings(result).filter(w=>w.code==='native-font-runtime').length,1);
+  assert.ok(failureSummary(result).includes(fault));
+ }
+ assert.equal(reusableResult({success:true,log:clean,error:fault}),false);
+ assert.ok(failureSummary({log:clean,error:fault}).includes(fault));
+}
+assert.equal(nativeFontRuntimeFailure('Font FandolSong-Regular cannot be found'),false);
+console.log('Shared native font runtime failure and cache rejection contracts passed.');
+
+// Incomplete aggregate transcripts must not hide hard evidence in other returned channels.
+for(const field of ['stdout','stderr','missfontlog']){
+ for(const [fault,code] of [
+  ['Missing character: x','missing-glyph'],
+  ["! LaTeX Error: File \`ctexbook.cls' not found.",'missing-resource'],
+  ['! Undefined control sequence.','tex-error'],
+  ['The font "FandolSong-Regular" cannot be found.','missing-font'],
+  ['ERROR - Cannot find refs.bib','bib-error']
+ ]){
+  const result={success:true,log:clean,logs:[{cmd:'xelatex',exit_code:0,log:clean,[field]:fault}]};
+  assert.ok(resultQualityWarnings(result).some(w=>w.code===code),field+': '+code);
+  assert.equal(reusableResult(result),false);
+ }
+}
+const hiddenError={success:true,log:clean,logs:[{cmd:'xelatex',exit_code:0,log:clean,stderr:"! LaTeX Error: File \`ctexbook.cls' not found."}]};
+assert.ok(failureSummary(hiddenError).includes('ctexbook.cls'));
+assert.equal(reusableResult({success:true,log:clean,logs:[{cmd:'xelatex',exit_code:0,log:clean,texmflog:'lookup: ctexbook.cls not found'}]}),true);
+assert.equal(reusableResult({success:true,log:clean,logs:[{cmd:'xelatex',exit_code:0,log:clean,stdout:'There were undefined references.'}]}),false);
+assert.equal(reusableResult({success:true,log:clean,logs:[{cmd:'xelatex',exit_code:0,stdout:'There were undefined references.'},{cmd:'xelatex',exit_code:0,log:clean}]}),true);
+console.log('Incomplete transcript channel diagnostics, final references and lookup trace exclusion passed.');

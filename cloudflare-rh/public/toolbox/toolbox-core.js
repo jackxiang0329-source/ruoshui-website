@@ -1,3 +1,4 @@
+import {EXTRA_TOOLS} from './toolbox-extra.js';
 // Pure local utility functions. No network, eval, storage, or document access.
 const fail=m=>{throw Error(m)};
 const num=(v)=>{if(String(v).trim()==='')fail('请输入数值');const n=Number(v);if(!Number.isFinite(n))fail('数值无效');return n};
@@ -31,6 +32,7 @@ function partition(a,b){const total=num(a),sizes=String(b).split(',').map(x=>num
 const fields=(...items)=>items.map(([label,value='',type='text'])=>({label,value,type}));
 const op=(id,category,title,inputs,run)=>Object.freeze({id,category,title,inputs,run});
 export const TOOLS=Object.freeze([
+ ...EXTRA_TOOLS,
  op('rmb-uppercase','data','人民币数字大写',fields(['金额','10001.05']),rmb),
  op('social-contribution','data','社保公积金缴费估算（自填合计费率）',fields(['税前月薪','10000'],['缴费基数','10000'],['个人合计 %','15'],['单位合计 %','25']),contribution),
  op('mortgage-principal','data','房贷等额本金估算',fields(['贷款本金','1000000'],['月数','360'],['年利率 %','3.1']),equalPrincipal),

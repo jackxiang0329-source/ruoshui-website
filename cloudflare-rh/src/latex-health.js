@@ -9,8 +9,9 @@ RHMath runtime acceptance
 \]
 \end{document}
 `;
-export const assetNames=['worker.js','busytex.js','xzwasm.js'];
-export const PINNED_MANIFEST_SHA256='ad16c58e79097e14a148a913adadca9797f6228b7468426ad18b032193f79198';
+export const assetNames=['worker.js','busytex.js','xzwasm.js','xzwasm.wasm'];
+import {latexRuntimeManifestSha256} from '../../src/services/latexRuntime.ts';
+export const PINNED_MANIFEST_SHA256=latexRuntimeManifestSha256;
 export function validateRuntimeManifest(manifest,release,expectedDigest=null){
  if(!manifest||manifest.schema!==1||manifest.release!==release||!/^[a-f0-9]{64}$/.test(manifest.upstreamManifestSha256||''))throw Error('编译资源版本标记无效或不一致。');
  if(expectedDigest&&manifest.upstreamManifestSha256!==expectedDigest)throw Error('远程运行时清单摘要与固定版本不一致。');
@@ -46,8 +47,9 @@ export async function runtimeProbe(release,signal,fetcher=fetch,expectedDigest=n
   const res=await fetcher('/static/latex/'+name,options);
   if(!res.ok)throw Error(name+' HTTP '+res.status);
   const type=res.headers.get('content-type')||'';
-  if(!/(?:javascript|ecmascript|octet-stream)/i.test(type))throw Error(name+' 返回错误资源类型：'+type);
+  if(name.endsWith('.wasm')?!/^application\/wasm(?:;|$)/i.test(type):!/(?:javascript|ecmascript|octet-stream)/i.test(type))throw Error(name+' 返回错误资源类型：'+type);
   const bytes=await readBounded(res,m.assets[name].bytes,signal,true);
+  if(name.endsWith('.wasm')&&!wasmHeader(bytes))throw Error(name+' WASM 文件头无效');
   const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),x=>x.toString(16).padStart(2,'0')).join('');
   if(hash!==m.assets[name].sha256)throw Error(name+' 完整性校验失败');
   checked.push(name);
@@ -140,7 +142,7 @@ export function runtimeCases(suite='basic'){
 export function classifyProbe(result,pdfValid){
  if(!result?.success)return {outcome:'failed',reason:'引擎返回失败'};
  if(!pdfValid(result.pdf))return {outcome:'failed',reason:'未返回完整 PDF'};
- const quality=assessCompileLog(result.log,result.error);
+ const quality=assessCompileLog(result.log,result.error,result.engineTrace);
  if(!quality.reusable)return {outcome:'failed',reason:'日志质量未通过：'+quality.warnings.join('、')+'（日志可能包含早期编译轮次）'};
  return {outcome:'passed',bytes:result.pdf.byteLength};
 }

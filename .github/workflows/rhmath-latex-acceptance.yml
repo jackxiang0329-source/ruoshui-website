@@ -32,6 +32,7 @@ jobs:
         with:
           node-version: '24.13.1'
       - run: |
+          node cloudflare-rh/latex-workbench/test-runtime-provenance.mjs
           node cloudflare-rh/latex-workbench/quick/test-policy.mjs
           node cloudflare-rh/latex-workbench/quick/test-zip.mjs
           node cloudflare-rh/latex-workbench/quick/test-persistence.mjs

@@ -237,3 +237,12 @@ history.clear();history.clear();
 assert.deepEqual(revoked,["blob:full1","blob:full2"]);
 assert.equal(history.previous(),null);
 assert.throws(()=>history.remember("","main.pdf"));
+
+// Real quality gate is shared by cache, qualified history and AUX capture.
+for(const field of ['stdout','stderr']){
+ for(const message of ['Missing character: x','! Undefined control sequence.','There were undefined references.']){
+  const fault={success:true,exitCode:0,pdf:Uint8Array.of(37,80,68,70),log:'Output written',logs:[{...cleanPass,[field]:message}]};
+  assert.equal(rememberResult(fault,3,valid),null);
+  assert.equal(auxResultOK(fault,seed),false);
+ }
+}

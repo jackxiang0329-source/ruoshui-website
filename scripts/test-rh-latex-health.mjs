@@ -3,13 +3,14 @@ import {validateRuntimeManifest,assetNames,smokeSource,runtimeProbe,runtimeCases
 import {createHash,webcrypto} from 'node:crypto';
 if(!globalThis.crypto)globalThis.crypto=webcrypto;
 const release='test-release',payload=new TextEncoder().encode('/* test JS */'),sha256=createHash('sha256').update(payload).digest('hex');
-const m={schema:1,release,upstreamManifestSha256:'a'.repeat(64),assets:Object.fromEntries(assetNames.map(n=>[n,{sha256,bytes:payload.length}]))};
+const xzPayload=Uint8Array.of(0,97,115,109,1,0,0,0);
+const m={schema:1,release,upstreamManifestSha256:'a'.repeat(64),assets:Object.fromEntries(assetNames.map(n=>[n,n.endsWith('.wasm')?{sha256:createHash('sha256').update(xzPayload).digest('hex'),bytes:xzPayload.length}:{sha256,bytes:payload.length}]))};
 assert.equal(validateRuntimeManifest(m,release),m);
 assert.throws(()=>validateRuntimeManifest(m,'wrong'));
 assert.throws(()=>validateRuntimeManifest({...m,assets:{}},release));
 assert.match(smokeSource,/\\begin\{document\}/);
 const signal=new AbortController().signal;
-const fake=async(url)=>url.endsWith('.json')?new Response(JSON.stringify(m)):new Response(payload,{headers:{'content-type':'application/javascript'}});
+const fake=async(url)=>url.endsWith('.json')?new Response(JSON.stringify(m)):new Response(url.endsWith('.wasm')?xzPayload:payload,{headers:{'content-type':url.endsWith('.wasm')?'application/wasm':'application/javascript'}});
 assert.deepEqual(await runtimeProbe(release,signal,fake),assetNames);
 const bad=async(url)=>url.endsWith('.json')?new Response(JSON.stringify(m)):new Response(new Uint8Array(payload.length),{headers:{'content-type':'application/javascript'}});
 await assert.rejects(runtimeProbe(release,signal,bad),/完整性/);
@@ -87,3 +88,15 @@ for(const warning of ['No file main.bbl.','Please run Biber','Label(s) may have 
  assert.equal(classifyProbe({success:true,pdf:new Uint8Array(5),log:'Output written on main.pdf\n'+warning},valid).outcome,'failed',warning);
 }
 assert.equal(classifyProbe({success:true,pdf:new Uint8Array(5),log:'Output written on main.pdf\nOverfull \\hbox'},valid).outcome,'passed');
+
+// A successful PDF cannot erase a recorded native font initialization failure.
+import {assessCompileLog as assessNativeTrace} from '../cloudflare-rh/src/latex-starters.js';
+const nativeTrace='[TeX ERR] internal error; cannot read font names';
+const successfulProbe={success:true,pdf:new Uint8Array(5),log:'Output written on main.pdf'};
+for(const field of ['log','error','engineTrace']){
+ const result={...successfulProbe,[field]:field==='log'?successfulProbe.log+'\n'+nativeTrace:nativeTrace};
+ const quality=assessNativeTrace(result.log,result.error,result.engineTrace);
+ assert.equal(quality.reusable,false,field);assert.ok(quality.warnings.includes('底层字体初始化失败'));
+ assert.equal(classifyProbe(result,valid).outcome,'failed',field);
+}
+assert.equal(classifyProbe({...successfulProbe,engineTrace:'Mounted font bundle'},valid).outcome,'passed');

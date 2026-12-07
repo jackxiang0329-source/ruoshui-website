@@ -1,25 +1,54 @@
 name: RHMath staged LaTeX acceptance
 
-# Manual acceptance stages; smoke also runs on relevant LaTeX source and build changes.
+# Manual stages; PR runs smoke and an independent remote Chinese book job.
+# Keep an active remote job alive across rapid integration commits.
 # No deployment, registry publishing, or production credentials.
 on:
+  workflow_call:
+    inputs:
+      release_gate:
+        type: boolean
+        required: true
   workflow_dispatch:
     inputs:
       mode:
         description: "Acceptance stage (full includes all regression cases)"
         type: choice
-        options: [assets, editor, smoke, full]
+        options: [assets, editor, smoke, book, remote-book, remote-elegant, full]
         default: smoke
   push:
     branches: [main]
     paths:
       - ".github/workflows/rhmath-latex-staged-acceptance.yml"
       - "cloudflare-rh/latex-workbench/Dockerfile"
+      - "cloudflare-rh/latex-workbench/versions.json"
+      - "cloudflare-rh/latex-workbench/runtime-provenance.mjs"
+      - "cloudflare-rh/latex-workbench/package-inventory.mjs"
+      - "cloudflare-rh/latex-workbench/test-runtime-provenance.mjs"
+      - "src/services/latexRuntime.ts"
+      - "scripts/stage-latex.mjs"
       - "cloudflare-rh/latex-workbench/compose.yaml"
+      - "cloudflare-rh/latex-workbench/start-local-publication.sh"
+      - "cloudflare-rh/latex-workbench/local_publication_contract.py"
+      - "cloudflare-rh/latex-workbench/local_publication_network.py"
+      - "cloudflare-rh/latex-workbench/test_local_publication_network.py"
+      - "cloudflare-rh/latex-workbench/test_local_publication_contract.py"
       - "cloudflare-rh/latex-workbench/nginx.conf"
       - "cloudflare-rh/latex-workbench/quick/**"
       - "cloudflare-rh/latex-workbench/test-browser.py"
+      - "scripts/test-rh-latex-browser.py"
+      - "scripts/build-rh-latex.mjs"
+      - "cloudflare-rh/src/latex-*.js"
+      - "cloudflare-rh/public/latex.html"
       - "cloudflare-rh/latex-workbench/test_texlive_server.py"
+      - "cloudflare-rh/latex-workbench/audit-elegant-archive.py"
+      - "cloudflare-rh/latex-workbench/test_elegant_archive.py"
+      - "cloudflare-rh/latex-workbench/stage-texlive-resource.sh"
+      - "cloudflare-rh/latex-workbench/resource_integrity.py"
+      - "cloudflare-rh/latex-workbench/test_resource_integrity.py"
+      - "cloudflare-rh/latex-workbench/stage-elegant-browser.mjs"
+      - "cloudflare-rh/latex-workbench/elegant-versions.json"
+      - "cloudflare-rh/latex-workbench/elegant-fixtures.mjs"
       - "cloudflare-rh/latex-workbench/texlive_server.py"
       - "cloudflare-rh/public/latex/examples/**"
   pull_request:
@@ -27,22 +56,49 @@ on:
       - "cloudflare-rh/public/latex/examples/**"
       - ".github/workflows/rhmath-latex-staged-acceptance.yml"
       - "cloudflare-rh/latex-workbench/Dockerfile"
+      - "cloudflare-rh/latex-workbench/versions.json"
+      - "cloudflare-rh/latex-workbench/runtime-provenance.mjs"
+      - "cloudflare-rh/latex-workbench/package-inventory.mjs"
+      - "cloudflare-rh/latex-workbench/test-runtime-provenance.mjs"
+      - "src/services/latexRuntime.ts"
+      - "scripts/stage-latex.mjs"
       - "cloudflare-rh/latex-workbench/compose.yaml"
+      - "cloudflare-rh/latex-workbench/start-local-publication.sh"
+      - "cloudflare-rh/latex-workbench/local_publication_contract.py"
+      - "cloudflare-rh/latex-workbench/local_publication_network.py"
+      - "cloudflare-rh/latex-workbench/test_local_publication_network.py"
+      - "cloudflare-rh/latex-workbench/test_local_publication_contract.py"
       - "cloudflare-rh/latex-workbench/nginx.conf"
       - "cloudflare-rh/latex-workbench/quick/**"
       - "cloudflare-rh/latex-workbench/test-browser.py"
+      - "scripts/test-rh-latex-browser.py"
+      - "scripts/build-rh-latex.mjs"
+      - "cloudflare-rh/src/latex-*.js"
+      - "cloudflare-rh/public/latex.html"
       - "cloudflare-rh/latex-workbench/test_texlive_server.py"
+      - "cloudflare-rh/latex-workbench/audit-elegant-archive.py"
+      - "cloudflare-rh/latex-workbench/test_elegant_archive.py"
+      - "cloudflare-rh/latex-workbench/stage-texlive-resource.sh"
+      - "cloudflare-rh/latex-workbench/resource_integrity.py"
+      - "cloudflare-rh/latex-workbench/test_resource_integrity.py"
+      - "cloudflare-rh/latex-workbench/stage-elegant-browser.mjs"
+      - "cloudflare-rh/latex-workbench/elegant-versions.json"
+      - "cloudflare-rh/latex-workbench/elegant-fixtures.mjs"
       - "cloudflare-rh/latex-workbench/texlive_server.py"
 
 permissions:
   contents: read
 
-concurrency:
-  group: rhmath-latex-staged-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
   acceptance:
+    name: acceptance / ${{ matrix.mode }}
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: ${{ fromJSON((inputs.release_gate == true || github.event_name == 'pull_request') && '["smoke","remote-book"]' || format('["{0}"]', github.event.inputs.mode || 'smoke')) }}
+    concurrency:
+      group: rhmath-latex-staged-${{ github.event_name == 'pull_request' && github.ref || format('run-{0}', github.run_id) }}-${{ matrix.mode }}
+      cancel-in-progress: ${{ matrix.mode != 'remote-book' && matrix.mode != 'remote-elegant' }}
     # 固定 Playwright 1.56/1.57 支持的系统，避免 ubuntu-latest 漂移至 26.04。
     runs-on: ubuntu-24.04
     timeout-minutes: 120
@@ -50,7 +106,7 @@ jobs:
       run:
         working-directory: cloudflare-rh/latex-workbench
     env:
-      MODE: ${{ github.event.inputs.mode || 'smoke' }}
+      MODE: ${{ matrix.mode }}
       RHMATH_LONG_COMPILE: "0"
       LATEX_TEST_ORIGIN: http://127.0.0.1:4173
     steps:
@@ -61,10 +117,17 @@ jobs:
           test "$ID" = ubuntu && test "$VERSION_ID" = 24.04
           echo "Browser runner: $PRETTY_NAME"
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
       - name: Check native resource service and test syntax
         run: |
-          python3 -m unittest -v test_texlive_server
+          python3 -m unittest -v test_texlive_server test_elegant_archive test_local_publication_contract test_local_publication_network
           python3 -m py_compile test-browser.py
+          bash -n stage-texlive-resource.sh
+          bash -n start-local-publication.sh
+          python3 -B -m unittest test_resource_integrity
+          node --check stage-elegant-browser.mjs
+          node test-runtime-provenance.mjs
       - name: Build pinned BusyTeX and editor
         run: docker compose build latex
       - name: Start isolated loopback service
@@ -81,17 +144,87 @@ jobs:
           "$RUNNER_TEMP/rhmath-latex-venv/bin/python" -m playwright install --with-deps chromium
           sudo apt-get update
           sudo apt-get install -y poppler-utils
+      - uses: actions/setup-node@v4
+        if: ${{ env.MODE == 'remote-book' }}
+        with:
+          node-version: '22'
+      - uses: pnpm/action-setup@v4
+        if: ${{ env.MODE == 'remote-book' }}
+        with:
+          version: 10
+      - name: Export real main-site publication ZIPs for independent compilation
+        id: handoff_source
+        if: ${{ env.MODE == 'remote-book' }}
+        working-directory: ${{ github.workspace }}
+        env:
+          RHMATH_LATEX_DIST: ${{ runner.temp }}/rhmath-handoff-main-dist
+          RHMATH_LATEX_ASSET_CACHE: ${{ runner.temp }}/rhmath-latex-assets
+        run: |
+          pnpm install --frozen-lockfile
+          node scripts/build-rh-latex.mjs "$RHMATH_LATEX_DIST"
+          "$RUNNER_TEMP/rhmath-latex-venv/bin/python" -u scripts/test-rh-latex-browser.py --handoff-only --handoff-output "$RUNNER_TEMP/rhmath-handoff-zips"
+          sha256sum "$RUNNER_TEMP/rhmath-handoff-zips/xelatex.zip" "$RUNNER_TEMP/rhmath-handoff-zips/lualatex.zip"
       - name: Run editor UI acceptance alongside the default smoke stage
         if: ${{ env.MODE == 'smoke' }}
         run: |
           "$RUNNER_TEMP/rhmath-latex-venv/bin/python" -u test-browser.py --mode editor
-      - name: Run requested acceptance stage
-        if: ${{ env.MODE != 'assets' }}
+      - name: Report acceptance mode and available disk
         run: |
-          "$RUNNER_TEMP/rhmath-latex-venv/bin/python" -u test-browser.py --mode "$MODE"
+          printf 'Acceptance mode: %s\n' "$MODE"
+          df -h "$RUNNER_TEMP"
+          docker system df
+      - name: Prepare pinned original Elegant fixtures before local startup
+        id: elegant_source
+        if: ${{ !cancelled() && (env.MODE == 'remote-book' || env.MODE == 'remote-elegant') }}
+        run: |
+          node stage-elegant-browser.mjs "$RUNNER_TEMP/rhmath-elegant-browser"
+      - name: Prepare isolated real TeX Live 2026 resource tree
+        id: remote_resources
+        if: ${{ !cancelled() && (env.MODE == 'remote-book' || env.MODE == 'remote-elegant') }}
+        run: |
+          "$RUNNER_TEMP/rhmath-latex-venv/bin/pip" install fonttools==4.59.2
+          RHMATH_RESOURCE_PYTHON="$RUNNER_TEMP/rhmath-latex-venv/bin/python" bash stage-texlive-resource.sh "$RUNNER_TEMP/rhmath-texlive-resource"
+          export RHMATH_TEXMF_ROOT="$RUNNER_TEMP/rhmath-texlive-resource/texmf-dist"
+          export RHMATH_TEXLIVE_RELEASE_FILE="$RUNNER_TEMP/rhmath-texlive-resource/release-texlive.txt"
+          printf 'RHMATH_TEXMF_ROOT=%s\nRHMATH_TEXLIVE_RELEASE_FILE=%s\n' "$RHMATH_TEXMF_ROOT" "$RHMATH_TEXLIVE_RELEASE_FILE" >> "$GITHUB_ENV"
+          # Online preparation ends before the local resource startup.
+          docker compose --profile texlive pull texlive
+          bash start-local-publication.sh
+          curl --fail --silent --show-error --retry 30 --retry-all-errors --retry-delay 5 --max-time 10 "$LATEX_TEST_ORIGIN/rhmath-texlive/0/rhmath-health.json"
+          df -h "$RUNNER_TEMP"
+      - name: Run requested acceptance stage
+        id: requested_acceptance
+        if: ${{ !cancelled() && env.MODE != 'assets' && env.MODE != 'remote-elegant' && (success() || (env.MODE == 'remote-book' && steps.remote_resources.outcome == 'success' && steps.handoff_source.outcome == 'success')) }}
+        run: |
+          if [ "$MODE" = remote-book ]; then
+            "$RUNNER_TEMP/rhmath-latex-venv/bin/python" -u test-browser.py --mode "$MODE" --local-only --handoff-input "$RUNNER_TEMP/rhmath-handoff-zips" --handoff-output "$RUNNER_TEMP/rhmath-handoff-return"
+          else
+            "$RUNNER_TEMP/rhmath-latex-venv/bin/python" -u test-browser.py --mode "$MODE"
+          fi
+      - name: Restore actual independent publication ZIPs in main site
+        if: ${{ !cancelled() && env.MODE == 'remote-book' && steps.requested_acceptance.outcome == 'success' }}
+        working-directory: ${{ github.workspace }}
+        env:
+          RHMATH_LATEX_DIST: ${{ runner.temp }}/rhmath-handoff-main-dist
+        run: |
+          sha256sum "$RUNNER_TEMP/rhmath-handoff-return/xelatex.zip" "$RUNNER_TEMP/rhmath-handoff-return/lualatex.zip"
+          "$RUNNER_TEMP/rhmath-latex-venv/bin/python" -u scripts/test-rh-latex-browser.py --handoff-only --handoff-input "$RUNNER_TEMP/rhmath-handoff-return"
+      - name: Independently diagnose Chinese book when main-site export failed
+        # No real handoff input/output here. Keep the original failed step and
+        # never treat this diagnostic as cross-workbench or release evidence.
+        if: ${{ !cancelled() && env.MODE == 'remote-book' && steps.remote_resources.outcome == 'success' && steps.handoff_source.outcome == 'failure' }}
+        run: |
+          echo 'DIAGNOSTIC ONLY: fixed local Chinese book; main-site ZIP export failed.'
+          "$RUNNER_TEMP/rhmath-latex-venv/bin/python" -u test-browser.py --mode remote-book --local-only
+      - name: Verify original Elegant publication fixtures in browser
+        if: ${{ !cancelled() && steps.remote_resources.outcome == 'success' && steps.elegant_source.outcome == 'success' }}
+        run: |
+          export RHMATH_ELEGANT_BROWSER_FIXTURES="$RUNNER_TEMP/rhmath-elegant-browser"
+          "$RUNNER_TEMP/rhmath-latex-venv/bin/python" -u test-browser.py --mode remote-elegant --local-only
       - name: Report service state and stop containers
         if: always()
         run: |
           docker compose ps -a || true
           docker compose logs --no-color --tail 150 latex || true
-          docker compose down --remove-orphans || true
+          if [ "$MODE" = remote-book ] || [ "$MODE" = remote-elegant ]; then docker compose --profile texlive logs --no-color --tail 100 texlive || true; fi
+          docker compose --profile texlive down --remove-orphans || true

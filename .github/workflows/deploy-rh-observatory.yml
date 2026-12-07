@@ -24,14 +24,25 @@ on:
       - 'scripts/sync-rh-corpus.mjs'
       - 'scripts/deploy/deploy-rh.cmd'
       - '.github/workflows/deploy-rh-observatory.yml'
+      - '.github/workflows/rhmath-main-latex-acceptance.yml'
+      - '.github/workflows/rhmath-latex-staged-acceptance.yml'
 permissions:
   contents: read
 concurrency:
   group: rhmath-pages-production
   cancel-in-progress: false
 jobs:
-  deploy:
+  acceptance:
     if: ${{ github.ref == 'refs/heads/main' }}
+    uses: ./.github/workflows/rhmath-main-latex-acceptance.yml
+  publication:
+    if: ${{ github.ref == 'refs/heads/main' }}
+    uses: ./.github/workflows/rhmath-latex-staged-acceptance.yml
+    with:
+      release_gate: true
+  deploy:
+    if: ${{ github.ref == 'refs/heads/main' && needs.acceptance.result == 'success' && needs.publication.result == 'success' }}
+    needs: [acceptance, publication]
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:

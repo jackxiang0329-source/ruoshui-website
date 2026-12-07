@@ -1,0 +1,36 @@
+name: RHMath official selfie model regression
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'cloudflare-rh/latex-workbench/professional_worker.py'
+      - 'cloudflare-rh/latex-workbench/native_service.py'
+      - 'cloudflare-rh/latex-workbench/test_selfie_worker.py'
+      - '.github/workflows/rhmath-selfie.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'cloudflare-rh/latex-workbench/professional_worker.py'
+      - 'cloudflare-rh/latex-workbench/native_service.py'
+      - 'cloudflare-rh/latex-workbench/test_selfie_worker.py'
+      - '.github/workflows/rhmath-selfie.yml'
+permissions:
+  contents: read
+jobs:
+  official-selfie:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install ai-edge-litert==2.0.2 numpy==2.2.6 Pillow==11.3.0 scikit-image==0.25.2
+      - name: Download immutable official model and verify bytes
+        run: |
+          curl --fail --silent --show-error --max-time 60 --max-filesize 249537 --proto '=https' 'https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_segmenter/float16/1/selfie_segmenter.tflite' -o "$RUNNER_TEMP/selfie.tflite"
+          echo '191ac9529ae506ee0beefa6b2c945a172dab9d07d1e802a290a4e4038226658b  '"$RUNNER_TEMP/selfie.tflite" | sha256sum -c -
+      - name: Real CPU inference, no user data
+        run: RHMATH_SELFIE_MODEL="$RUNNER_TEMP/selfie.tflite" python cloudflare-rh/latex-workbench/test_selfie_worker.py

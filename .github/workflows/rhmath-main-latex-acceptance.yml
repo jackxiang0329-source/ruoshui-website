@@ -1,14 +1,26 @@
 name: RHMath main-site LaTeX browser acceptance
 on:
+  workflow_call:
   workflow_dispatch:
   push:
     branches: [main]
     paths:
       - 'cloudflare-rh/src/latex-*.js'
+      - 'cloudflare-rh/src/ai-exam*.js'
+      - 'cloudflare-rh/public/exam-ai/**'
+      - 'cloudflare-rh/public/exam-live/**'
+      - 'scripts/test-rhmath-ai-exam*'
+      - 'scripts/test-rhmath-exam-service.mjs'
       - 'cloudflare-rh/src/latex-*.mjs'
       - 'cloudflare-rh/public/latex.html'
       - 'cloudflare-rh/public/research-*.html'
       - 'cloudflare-rh/public/research-*.js'
+      - 'cloudflare-rh/public/research-project-*.mjs'
+      - 'scripts/test-rhmath-platform-project*'
+      - 'scripts/test-rhmath-project-*-native.py'
+      - 'scripts/rhmath-xetex-primitive-fixtures.mjs'
+      - 'scripts/test-rhmath-shared-model.mjs'
+      - 'src/services/deviceApiPresets.json'
       - 'cloudflare-rh/public/rh-unified-search.js'
       - 'cloudflare-rh/public/toolbox/**'
       - 'scripts/test-rhmath-toolbox.mjs'
@@ -16,6 +28,9 @@ on:
       - 'scripts/test-rhmath-research-*.mjs'
       - 'docs/rhmath-verification-archive.zh-CN.md'
       - 'cloudflare-rh/latex-workbench/quick/**'
+      - 'cloudflare-rh/latex-workbench/audit-elegant-archive.py'
+      - 'cloudflare-rh/latex-workbench/test_elegant_archive.py'
+      - 'cloudflare-rh/latex-workbench/elegant-versions.json'
       - 'cloudflare-rh/public/latex/examples/**'
       - 'scripts/build-rh-latex.mjs'
       - 'scripts/verify-rh-latex-dist.mjs'
@@ -41,10 +56,21 @@ on:
     branches: [main]
     paths:
       - 'cloudflare-rh/src/latex-*.js'
+      - 'cloudflare-rh/src/ai-exam*.js'
+      - 'cloudflare-rh/public/exam-ai/**'
+      - 'cloudflare-rh/public/exam-live/**'
+      - 'scripts/test-rhmath-ai-exam*'
+      - 'scripts/test-rhmath-exam-service.mjs'
       - 'cloudflare-rh/src/latex-*.mjs'
       - 'cloudflare-rh/public/latex.html'
       - 'cloudflare-rh/public/research-*.html'
       - 'cloudflare-rh/public/research-*.js'
+      - 'cloudflare-rh/public/research-project-*.mjs'
+      - 'scripts/test-rhmath-platform-project*'
+      - 'scripts/test-rhmath-project-*-native.py'
+      - 'scripts/rhmath-xetex-primitive-fixtures.mjs'
+      - 'scripts/test-rhmath-shared-model.mjs'
+      - 'src/services/deviceApiPresets.json'
       - 'cloudflare-rh/public/rh-unified-search.js'
       - 'cloudflare-rh/public/toolbox/**'
       - 'scripts/test-rhmath-toolbox.mjs'
@@ -52,6 +78,9 @@ on:
       - 'scripts/test-rhmath-research-*.mjs'
       - 'docs/rhmath-verification-archive.zh-CN.md'
       - 'cloudflare-rh/latex-workbench/quick/**'
+      - 'cloudflare-rh/latex-workbench/audit-elegant-archive.py'
+      - 'cloudflare-rh/latex-workbench/test_elegant_archive.py'
+      - 'cloudflare-rh/latex-workbench/elegant-versions.json'
       - 'cloudflare-rh/public/latex/examples/**'
       - 'scripts/build-rh-latex.mjs'
       - 'scripts/verify-rh-latex-dist.mjs'
@@ -73,6 +102,11 @@ on:
       - 'package.json'
       - 'pnpm-lock.yaml'
       - '.github/workflows/rhmath-main-latex-acceptance.yml'
+# 每个 PR 只保留最新候选的验收；主分支和手动诊断独立运行。
+# 不使用生产部署的并发组，也不把取消视为通过。
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || format('run-{0}', github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 permissions:
   contents: read
 jobs:
@@ -101,6 +135,12 @@ jobs:
             argument: ''
           - check: unified-workbench
             script: scripts/test-rhmath-research-compute.mjs
+            argument: ''
+          - check: shared-model
+            script: scripts/test-rhmath-shared-model.mjs
+            argument: ''
+          - check: shared-project
+            script: scripts/test-rhmath-platform-project.mjs
             argument: ''
           - check: unified-directory
             script: scripts/test-rhmath-research-hub.mjs
@@ -141,6 +181,10 @@ jobs:
               assert result.returncode==1,(name,result.stdout,result.stderr)
           print('13 historical documents preserved byte-for-byte; no live references to removed paths.')
           PY
+      - name: Check Elegant archive identity and unsafe ZIP rejection
+        if: matrix.check == 'asset-cache'
+        working-directory: cloudflare-rh/latex-workbench
+        run: python3 -m unittest -v test_elegant_archive
       - name: Run dependency-free acceptance gate
         run: node ${{ matrix.script }} ${{ matrix.argument }}
   browser:
@@ -176,22 +220,64 @@ jobs:
       - name: Install browser and PDF text validation tools
         id: install_browser
         run: |
-          sudo apt-get update && sudo apt-get install -y poppler-utils
+          sudo apt-get update && sudo apt-get install -y poppler-utils ffmpeg
           python3 -m venv /tmp/rhmath-latex-e2e
           /tmp/rhmath-latex-e2e/bin/pip install playwright==1.56.0
           /tmp/rhmath-latex-e2e/bin/playwright install --with-deps chromium
+      - name: Real same-origin XZ WASM decompression under strict CSP
+        if: ${{ !cancelled() && steps.install_browser.outcome == 'success' }}
+        run: /tmp/rhmath-latex-e2e/bin/python -u scripts/test-rh-latex-xz-browser.py
+      - name: Shared project local browser acceptance (no production credentials)
+        if: ${{ !cancelled() && steps.install_browser.outcome == 'success' }}
+        env:
+          RHMATH_PUBLICATION_REFERENCE_OUTPUT: ${{ runner.temp }}/rhmath-publication-reference
+        run: /tmp/rhmath-latex-e2e/bin/python -u scripts/test-rhmath-platform-project-browser.py
+      - name: Native Office roundtrip of actual shared project downloads
+        if: ${{ !cancelled() && steps.install_browser.outcome == 'success' }}
+        timeout-minutes: 10
+        env:
+          RHMATH_PUBLICATION_REFERENCE_INPUT: ${{ runner.temp }}/rhmath-publication-reference
+        run: |
+          sudo apt-get install -y libreoffice-writer libreoffice-calc libreoffice-impress fonts-noto-cjk
+          python3 -u scripts/test-rhmath-project-office-native.py
+      - name: Native XeLaTeX compile of actual research project ZIP
+        if: ${{ !cancelled() && steps.install_browser.outcome == 'success' }}
+        timeout-minutes: 15
+        env:
+          RHMATH_PUBLICATION_REFERENCE_INPUT: ${{ runner.temp }}/rhmath-publication-reference
+        run: |
+          sudo apt-get install -y texlive-xetex texlive-latex-extra texlive-fonts-recommended texlive-lang-chinese fonts-dejavu-core
+          xelatex --version
+          python3 -u scripts/test-rhmath-project-tex-native.py
+      - name: AI exam browser fixture acceptance (no production credentials)
+        if: ${{ !cancelled() && steps.install_browser.outcome == 'success' }}
+        env:
+          RHMATH_PUBLICATION_REFERENCE_INPUT: ${{ runner.temp }}/rhmath-publication-reference
+        run: /tmp/rhmath-latex-e2e/bin/python -u scripts/test-rhmath-ai-exam-browser.py
       - name: Real browser module isolation and independent tools
         if: ${{ !cancelled() && steps.install_browser.outcome == 'success' }}
         run: /tmp/rhmath-latex-e2e/bin/python -u scripts/test-rh-latex-browser.py --modules-only
       - name: Independent engine and lifecycle probes (no production credentials)
         if: ${{ !cancelled() && steps.install_browser.outcome == 'success' }}
         run: /tmp/rhmath-latex-e2e/bin/python -u scripts/test-rh-latex-browser.py --smoke
+      - name: Independent direct SDK font and engine differential (no production credentials)
+        if: ${{ !cancelled() && steps.install_browser.outcome == 'success' }}
+        run: |
+          node scripts/test-rh-latex-sdk-probe.mjs dist-rh-latex
+          /tmp/rhmath-latex-e2e/bin/python -u scripts/test-rh-latex-sdk-probe.py
+      - name: Preserve direct SDK diagnostic evidence
+        if: ${{ !cancelled() && steps.install_browser.outcome == 'success' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: rhmath-sdk-font-differential
+          path: ${{ runner.temp }}/rhmath-sdk-probe.json
+          if-no-files-found: warn
+          retention-days: 14
       - name: Real browser PDF and project acceptance (no production credentials)
         if: ${{ !cancelled() && steps.install_browser.outcome == 'success' }}
         run: /tmp/rhmath-latex-e2e/bin/python -u scripts/test-rh-latex-browser.py
   full-site:
-    # PR 只构建及核验，不执行生产认证、数据库迁移或发布。
-    if: ${{ github.event_name == 'pull_request' }}
+    # PR 与生产前置复用均完成全站构建，不执行生产认证、迁移或发布。
     needs: preflight
     runs-on: ubuntu-24.04
     timeout-minutes: 60
@@ -207,6 +293,9 @@ jobs:
           version: 10
       - name: Install locked frontend dependencies
         run: pnpm install --frozen-lockfile
+      - name: Fast unified research publication contract (no browser or TeX)
+        timeout-minutes: 3
+        run: node scripts/test-rhmath-platform-project.mjs --publication-bundle
       - name: Install native Office render verification tools
         timeout-minutes: 10
         run: |

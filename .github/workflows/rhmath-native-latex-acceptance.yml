@@ -1,20 +1,56 @@
 name: RHMath native LaTeX fixture acceptance
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - 'rhmath/full-platform-integration-20261207'
+    paths:
+      - 'cloudflare-rh/latex-workbench/**'
+      - 'cloudflare-rh/public/latex/examples/**'
+      - 'cloudflare-rh/src/latex-starters.js'
+      - 'cloudflare-rh/public/research-project-core.mjs'
+      - 'scripts/rhmath-xetex-primitive-fixtures.mjs'
+      - '.github/workflows/rhmath-native-latex-acceptance.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'cloudflare-rh/latex-workbench/**'
+      - 'cloudflare-rh/public/latex/examples/**'
+      - 'cloudflare-rh/src/latex-starters.js'
+      - 'cloudflare-rh/public/research-project-core.mjs'
+      - 'scripts/rhmath-xetex-primitive-fixtures.mjs'
+      - '.github/workflows/rhmath-native-latex-acceptance.yml'
+# 集成分支 push 与 PR 是不同验收事件，分别保留最新候选。
+# 手动诊断独立，不取消正在运行的手动验收。
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.event_name == 'push' && format('push-{0}', github.ref) || format('run-{0}', github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'push' }}
 permissions:
   contents: read
 jobs:
   native:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
       - name: Install TeX Live and PDF text tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y texlive-xetex texlive-luatex texlive-latex-extra texlive-fonts-recommended texlive-lang-chinese texlive-pictures texlive-bibtex-extra biber latexmk poppler-utils
+          sudo apt-get install -y texlive-xetex texlive-luatex texlive-latex-extra texlive-fonts-recommended texlive-lang-chinese texlive-pictures texlive-bibtex-extra biber latexmk poppler-utils fonts-dejavu-core
+      - name: Audit installed engines, CJK classes and fonts (native distribution, not WASM 2026)
+        run: |
+          xelatex --version
+          lualatex --version
+          biber --version
+          for f in ctexbook.cls xeCJK.sty fontspec.sty biblatex.sty FandolSong-Regular.otf; do
+            p=$(kpsewhich "$f")
+            test -n "$p" && test -s "$p" || { echo "Missing native resource: $f"; exit 1; }
+            printf '%s: %s\n' "$f" "$p"
+          done
       - name: Compile trusted mathematical fixtures
         run: node cloudflare-rh/latex-workbench/test-native.mjs

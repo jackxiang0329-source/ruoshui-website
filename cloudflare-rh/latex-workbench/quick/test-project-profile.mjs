@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {addProfile,readProfile,validateProfile,mainProfile,quickEngine,PROFILE_PATH,PROFILE_LIMIT,handoffFromProfile,validateHandoff,portableSettings,handoffBlock,profileScope,requireRootProfile,advancedExportSettings} from './project-profile.mjs';
+import {addProfile,readProfile,validateProfile,mainProfile,quickEngine,PROFILE_PATH,PROFILE_LIMIT,handoffFromProfile,validateHandoff,portableSettings,handoffBlock,profileScope,requireRootProfile,advancedExportSettings,publicationTemplate} from './project-profile.mjs';
 const enc=new TextEncoder();
 const files=[['main.tex',enc.encode('中文正文')],['sections/proof.tex',enc.encode('证明')],['image.png',Uint8Array.of(0,255,2)]];
 const cfg={main:'main.tex',mode:'tex',engine:'xelatex',template:'book',advanced:{collection:'extra',biber:true,bibtex:false,index:true}};
@@ -100,3 +100,13 @@ assert.equal(luaRestored.settings.engine,'lualatex');
 assert.deepEqual(luaRestored.settings.advanced,cfg.advanced);
 assert.throws(()=>advancedExportSettings(advancedBase,null,{collection:'unknown',biber:false,bibtex:false,index:false}));
 console.log('Advanced compile ZIP suggestions, explicit overrides and profile round-trip passed.');
+
+assert.equal(publicationTemplate(undefined),'paper');
+for(const template of ['paper','book','notes','exercises','minimal']){
+ assert.equal(publicationTemplate(template),template);
+ const profile=readProfile(addProfile(files,{...cfg,template,advanced:{...cfg.advanced,scope:'project'}})).profile;
+ assert.equal(publicationTemplate(profile.template),template);
+ assert.equal(profileScope(profile),'project');
+}
+for(const invalid of [null,'','constructor','__proto__','unknown',{},42])assert.throws(()=>publicationTemplate(invalid),/模板标记/);
+console.log('Inert publication template metadata and legacy default validated.');

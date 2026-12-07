@@ -70,3 +70,19 @@ assert.equal(retryableResourceFailure({success:false,error:'Failed to fetch',log
 
 assert.equal(validPage(' 12 ',12),12);
 for(const total of [NaN,Infinity,0,-1,2.5,'12'])assert.equal(validPage('1',total),null);
+
+import {nativeFontRuntimeFailure,compileFailureKind} from '../cloudflare-rh/src/latex-diagnose.js';
+for(const message of ['internal error; cannot read font names','XeTeX (FontMgr) internal error, cannot read font names (ucnv_open failed)','XeTeX (FontMgr) fontconfig initialization failed!','XeTeX (FontMgr) FreeType initialization failed!']){
+ assert.equal(nativeFontRuntimeFailure(message),true);
+ assert.equal(compileAdvice('TeX compilation failed', '',message)[0].code,'native-font-runtime');
+ assert.equal(retryableResourceFailure({success:false,error:'Failed to fetch',log:'',engineTrace:message}),false);
+}
+assert.equal(nativeFontRuntimeFailure('Font FandolSong-Regular cannot be found'),false);
+console.log('Native font runtime error variants distinguished from missing-font and transport failures.');
+
+assert.equal(compileFailureKind('exit code 3','Undefined control sequence',nativeFault),'native-font-runtime');
+assert.equal(compileFailureKind('exit code 3','Undefined control sequence'),'tex-failure');
+assert.equal(compileFailureKind('exit code 3','Font FandolSong-Regular cannot be found'),'tex-failure');
+
+import {nativeFontRuntimeFailure as sharedNativeFontRuntimeFailure} from '../cloudflare-rh/latex-workbench/quick/busytex-contract.mjs';
+assert.equal(nativeFontRuntimeFailure,sharedNativeFontRuntimeFailure);
