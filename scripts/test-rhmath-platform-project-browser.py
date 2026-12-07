@@ -548,6 +548,36 @@ try:
         expect(other.locator('#revision')).to_have_text(before_revision)
         expect(other.locator('#status')).to_contain_text('全部7项文件及摘要清单重读通过')
         print('PASS: actual unified research publication bundle, common reference and all seven file digests',flush=True)
+        other.locator('#publication-bundle-file').set_input_files(str(delivery_info.value.path()))
+        other.locator('#publication-bundle-verify').click()
+        expect(other.locator('#status')).to_contain_text('统一出版包 7 项文件反向核验通过',timeout=30000)
+        expect(other.locator('#revision')).to_have_text(before_revision)
+        with zipfile.ZipFile(delivery_info.value.path()) as z:
+            actual={name:z.read(name) for name in z.namelist()}
+        def delivery_variant(name, payload, rehash):
+            files={**actual,name:payload}
+            if rehash:
+                manifest=json.loads(files['delivery.json'])
+                for row in manifest['files']:
+                    if row['name']==name:
+                        row['bytes']=len(payload)
+                        row['sha256']=hashlib.sha256(payload).hexdigest()
+                files['delivery.json']=json.dumps(manifest).encode()
+            out=io.BytesIO()
+            with zipfile.ZipFile(out,'w',compression=zipfile.ZIP_STORED) as z:
+                for n,b in files.items():
+                    z.writestr(n,b)
+            return {'name':'tampered-delivery.zip','mimeType':'application/zip','buffer':out.getvalue()}
+        for name,payload,rehash,error in [
+            ('report.html',actual['report.html']+b' ',False,'科研出版文件摘要不一致'),
+            ('report.html',actual['report.html']+b' ',True,'HTML 或 TeX 与当前格式化结果不一致'),
+            ('report.docx',actual['report.xlsx'],True,'Office 内容与当前生成器不一致'),
+        ]:
+            other.locator('#publication-bundle-file').set_input_files(delivery_variant(name,payload,rehash))
+            other.locator('#publication-bundle-verify').click()
+            expect(other.locator('#status')).to_contain_text(error,timeout=30000)
+            expect(other.locator('#revision')).to_have_text(before_revision)
+        print('PASS: actual unified delivery reverse verification and rehashed tamper rejection',flush=True)
         output=os.environ.get('RHMATH_PUBLICATION_REFERENCE_OUTPUT')
         if output:
             target=Path(output)
