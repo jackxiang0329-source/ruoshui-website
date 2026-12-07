@@ -25,6 +25,22 @@ export async function transcribeVisionImages({config,images,signal,request=reque
  signal?.throwIfAborted();assertCurrent();
  const raw=await request({...config,messages,signal});
  signal?.throwIfAborted();assertCurrent();
- const pages=parseVisionTranscription(raw,images.length).map(p=>({...p,label:images[p.id-1].label}));
+ const pages=parseVisionTranscription(raw,images.length).map(p=>{
+  const original=images[p.id-1];
+  return {...p,label:original.label,...(Number.isSafeInteger(original.page)&&original.page>=1&&original.page<=30?{page:original.page}:{}),...(/^S(?:[1-9]|1[0-2])$/.test(original.sourceId||'')?{sourceId:original.sourceId}:{})};
+ });
  return {pages,needsReview:pages.some(p=>p.status!=='ok'),scope:'独立视觉模型转录，未经人工核实；图形空间关系和公式可能失真。原图未发送给主模型。'};
+}
+
+// Reattach validated transcription to local source identities, not identities
+// supplied by the provider. Return new records; do not modify source inputs.
+export function attachVisionSources(sources,transcription){
+ const byId=new Map(sources.map(s=>[s.id,{...s}]));
+ if(byId.size!==sources.length||!Array.isArray(transcription?.pages))throw Error('视觉转录来源记录无效。');
+ for(const p of transcription.pages){
+  const source=byId.get(p.sourceId);
+  if(!source)throw Error('视觉转录缺少对应原始资料。');
+  source.text+='\n视觉转录（'+p.status+'，'+(p.page?'原 PDF 第 '+p.page+' 页':'图像')+'）：'+p.text+'\n局限：'+p.note;
+ }
+ return [...byId.values()];
 }
