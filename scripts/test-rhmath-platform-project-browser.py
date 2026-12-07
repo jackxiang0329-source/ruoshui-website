@@ -301,6 +301,41 @@ try:
         assert clean_result['kind']=='experimental-trapezoid-integral' and clean_result['integral']==8
         assert hashlib.sha256(clean_bundle['derived']['inputJson'].encode()).hexdigest()==clean_bundle['derived']['file']['sha256']
         print("真实数学采样相关与清洗数据积分流水线通过")
+        # Actual descending-x data passes cleaning but the integration Worker rejects it.
+        bad_integral={'name':'descending-integral.json','mimeType':'application/json','buffer':json.dumps({'op':'data_clean','csv':'x,y\n3,6\n2,4\n1,2','delimiter':',','columns':['x','y'],'dropMissing':True,'dropDuplicates':True}).encode()}
+        other.locator('#source-file').set_input_files(bad_integral)
+        other.locator('#add-file').click()
+        expect(other.locator('#files')).to_contain_text('descending-integral.json')
+        other.locator('#module').select_option('research')
+        other.locator('#task-title').fill('积分失败恢复测试')
+        bad_hash=other.locator('#inputs option').filter(has_text='descending-integral.json').get_attribute('value')
+        other.locator('#inputs').select_option(bad_hash)
+        other.locator('#depends').select_option([])
+        other.locator('#add-task').click()
+        bad_row=other.locator('#tasks .entry').filter(has=other.get_by_text('积分失败恢复测试',exact=True))
+        bad_row.get_by_label('执行输入 JSON',exact=True).set_input_files(bad_integral)
+        bad_row.get_by_text('一键执行并交接科研分析',exact=True).click()
+        bad_row.get_by_label('流水线下游分析',exact=True).select_option('research-clean-integrate')
+        bad_row.get_by_label('流水线数值列',exact=True).fill('x,y')
+        with other.expect_download(timeout=75000) as info:
+            bad_row.get_by_role('button',name='执行两段流水线并导出').click()
+        failed_path=info.value.path()
+        failed_pipeline=json.loads(Path(failed_path).read_bytes())
+        assert failed_pipeline['failure']['stage']=='downstream' and len(failed_pipeline['records'])==1
+        assert '严格递增' in failed_pipeline['failure']['reason']
+        other.locator('#pipeline-resume-file').set_input_files({'name':'tampered.json','mimeType':'application/json','buffer':json.dumps({**failed_pipeline,'derived':{**failed_pipeline['derived'],'inputJson':failed_pipeline['derived']['inputJson']+' '}}).encode()})
+        other.locator('#pipeline-resume').click()
+        expect(other.locator('#status')).to_contain_text('派生输入摘要不一致')
+        other.locator('#pipeline-resume-file').set_input_files(str(failed_path))
+        with other.expect_download(timeout=15000) as info:
+            other.locator('#pipeline-resume').click()
+        restored=Path(info.value.path()).read_bytes()
+        assert restored==failed_pipeline['derived']['inputJson'].encode()
+        expect(other.locator('#batch-tasks')).to_have_values([failed_pipeline['derived']['taskId']])
+        expect(other.locator('#status')).to_contain_text('尚未重跑')
+        expect(bad_row).to_contain_text('本机执行已返回')
+        expect(other.locator('#tasks .entry').filter(has=other.get_by_text('积分失败恢复测试 · 梯形积分',exact=True))).not_to_contain_text('本机执行已返回')
+        print("真实下游积分失败、派生输入摘要拒绝及原件恢复通过")
         # A real Worker failure after one committed task yields a recoverable prefix.
         invalid={'name':'invalid-engine-task.json','mimeType':'application/json','buffer':json.dumps({'op':'rhmath-fixture-unsupported'}).encode()}
         other.locator('#source-file').set_input_files(invalid)
