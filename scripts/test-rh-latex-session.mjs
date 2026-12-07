@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict';
 import {compileInSession,protocol} from '../cloudflare-rh/src/latex-session-client.js';
-function fixture(){
+import {UNIFIED_PROTOCOL,UNIFIED_RUNTIME,UNIFIED_BRIDGE,unifiedSnapshot,unifiedOptions,unifiedResult} from '../cloudflare-rh/latex-workbench/quick/unified-compile.mjs';
+function fixture(runtime='siglum'){
  const listeners=new Set(),sent=[],stages=[];let removed=0,frame;
  const host={location:{origin:'https://rhmath.example'},addEventListener:(type,fn)=>listeners.add(fn),removeEventListener:(type,fn)=>listeners.delete(fn)};
  const source={postMessage:(data,origin)=>sent.push({data,origin})};
  frame={contentWindow:source,setAttribute(){},remove(){removed++}};
- const emit=(type,data={},origin=host.location.origin,from=source)=>{for(const fn of [...listeners])fn({source:from,origin,data:{protocol,type,...data}})};
+ const emit=(type,data={},origin=host.location.origin,from=source)=>{for(const fn of [...listeners])fn({source:from,origin,data:{protocol:runtime==='busytex'?UNIFIED_PROTOCOL:protocol,type,...data}})};
  const ctrl=new AbortController(),payload={source:'中文数学',engine:'xelatex',mainFile:'main.tex',additionalFiles:{'a.png':Uint8Array.of(0,255)},arphic:false};
- const run=()=>compileInSession(payload,{signal:ctrl.signal,onProgress:s=>stages.push(s),host,createFrame:()=>frame,mount(){},startupMs:100});
+ const run=()=>compileInSession(payload,{signal:ctrl.signal,onProgress:s=>stages.push(s),host,createFrame:()=>frame,mount(){},startupMs:100,runtime});
  return {ctrl,payload,frame,run,emit,sent,stages,listeners,removed:()=>removed};
 }
 const a=fixture(),p=a.run();
@@ -21,3 +22,20 @@ const d=fixture(),s=d.run();d.emit('ready');d.emit('error',{message:'network'});
 const e=fixture();await assert.rejects(e.run(),/启动超时/);assert.equal(e.removed(),1);
 const f=fixture();f.ctrl.abort();assert.throws(()=>f.run(),/abort/i);
 console.log('Session protocol: origin/source checks, cancellation, cleanup, invalid results and startup timeout passed (mock frame, not real browser).');
+
+const u=fixture('busytex'),up=u.run();
+assert.equal(u.frame.src,UNIFIED_BRIDGE);assert.equal(u.sent.length,0);
+u.emit('ready',{runtime:UNIFIED_RUNTIME},'https://wrong.example');assert.equal(u.sent.length,0);
+u.emit('ready',{runtime:UNIFIED_RUNTIME});assert.equal(u.sent.length,1);assert.equal(u.sent[0].data.protocol,UNIFIED_PROTOCOL);
+u.emit('result',{result:{runtime:UNIFIED_RUNTIME,success:true,pdf:bytes}});assert.equal((await up).runtime,UNIFIED_RUNTIME);
+const wrong=fixture('busytex'),wp=wrong.run();wrong.emit('ready',{runtime:'other'});await assert.rejects(wp,/版本不匹配/);assert.equal(wrong.sent.length,0);assert.equal(wrong.removed(),1);
+const missing=fixture('busytex'),mp=missing.run();missing.emit('error',{message:'统一中文资源包未安装'});await assert.rejects(mp,/未安装/);assert.equal(missing.sent.length,0);
+const wrongResult=fixture('busytex'),wr=wrongResult.run();wrongResult.emit('ready',{runtime:UNIFIED_RUNTIME});wrongResult.emit('result',{result:{runtime:'siglum',success:true,pdf:bytes}});await assert.rejects(wr,/无效结果/);
+const payload={source:String.raw`\documentclass{ctexart}\begin{document}\input{chapters/child}\end{document}`,engine:'xelatex',mainFile:'main.tex',additionalFiles:{'chapters/child.tex':new TextEncoder().encode('中文附件')},arphic:false};
+const snapshot=unifiedSnapshot(payload),options=unifiedOptions(snapshot,'https://rhmath.example');
+assert.equal(snapshot.settings.engine,'xe');assert.equal(snapshot.settings.collection,'extra');assert.equal(options.input,payload.source);assert.equal(options.mainTexPath,'main.tex');assert.deepEqual(options.additionalFiles,[{path:'chapters/child.tex',content:payload.additionalFiles['chapters/child.tex']}]);assert.equal(options.shellEscape,false);assert.equal(options.remoteEndpoint,undefined);
+assert.throws(()=>unifiedSnapshot({...payload,engine:'external'}),/无效/);
+assert.throws(()=>unifiedSnapshot({...payload,arphic:true}),/Arphic/);
+for(const path of ['../escape.tex','main.tex','/absolute.tex'])assert.throws(()=>unifiedSnapshot({...payload,additionalFiles:{[path]:bytes}}));
+assert.equal((await unifiedResult({success:true,exitCode:0,pdf:bytes})).success,false);
+console.log('统一BusyTeX：同源握手、版本锁定、错误关闭、附件路径、原始引擎及真实PDF结果约束通过（模拟测试）。');
