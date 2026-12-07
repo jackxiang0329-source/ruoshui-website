@@ -133,6 +133,7 @@ try:
             xml=z.read('word/document.xml').decode();assert '□ A' in xml and '参考解析' not in xml and 'A题' not in xml
         name,raw=downloaded(page,'#exam-word')
         assert name=='A-exam.docx'
+        office_fixture=raw
         with zipfile.ZipFile(BytesIO(raw)) as z:
             xml=z.read('word/document.xml').decode()
             assert '<m:oMath' in xml and '参考解析' not in xml and 'fixture-secret' not in xml
@@ -176,6 +177,40 @@ try:
         expect(page.locator('#status')).to_contain_text('正式题库未接通或题量不足',timeout=15000)
         assert len(calls)==count and counter['bank']==1
         expect(page.locator('#result')).to_be_hidden()
+        # A real generated DOCX, uploaded with a generic mobile filename, uses the same extractor.
+        page.locator('#groups .count').fill('1');page.locator('#groups .bank-count').fill('0')
+        page.locator('#pair').uncheck();page.locator('#review').uncheck()
+        page.locator('#link').fill('');page.locator('#fetch-link').uncheck()
+        page.locator('#notes').fill('分数运算')
+        unknown=BytesIO()
+        with zipfile.ZipFile(unknown,'w') as z:z.writestr('readme.txt','ordinary zip')
+        page.locator('#files').set_input_files({'name':'unknown.bin','mimeType':'application/octet-stream','buffer':unknown.getvalue()})
+        before=len(calls)
+        page.locator('#consent').check();page.locator('#generate').click()
+        expect(page.locator('#status')).to_contain_text('无法确认普通 Office 文档类型',timeout=15000)
+        expect(page.locator('#generate')).to_be_enabled()
+        assert len(calls)==before
+        # Tamper only the package declaration; the real document body remains unchanged.
+        tampered=BytesIO()
+        with zipfile.ZipFile(BytesIO(office_fixture)) as src,zipfile.ZipFile(tampered,'w') as dst:
+            for part in src.namelist():
+                data=src.read(part)
+                if part=='[Content_Types].xml':
+                    data=data.replace(b'wordprocessingml.document.main+xml',b'wordprocessingml.template.main+xml')
+                dst.writestr(part,data)
+        page.locator('#files').set_input_files({'name':'wrong.dat','mimeType':'application/octet-stream','buffer':tampered.getvalue()})
+        page.locator('#consent').check();page.locator('#generate').click()
+        expect(page.locator('#status')).to_contain_text('无法确认普通 Office 文档类型',timeout=15000)
+        expect(page.locator('#generate')).to_be_enabled()
+        assert len(calls)==before
+        page.locator('#files').set_input_files({'name':'mobile-upload','mimeType':'application/octet-stream','buffer':office_fixture})
+        page.locator('#consent').check();page.locator('#generate').click()
+        expect(page.locator('#result')).to_be_visible(timeout=20000)
+        expect(page.locator('#generate')).to_be_enabled()
+        assert len(calls)==before+1
+        sent=json.dumps(calls[-1][1],ensure_ascii=False)
+        assert 'DOCX 正文与原生公式结构转录' in sent and 'mobile-upload' in sent
+        print('实际生成 DOCX 通用文件名提取、普通 ZIP 及不符类型声明拒绝通过')
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth+2'),'mobile horizontal overflow'
         assert not errors,errors
         browser.close()
