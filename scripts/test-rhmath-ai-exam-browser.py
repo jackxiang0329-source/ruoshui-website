@@ -298,6 +298,7 @@ try:
         pub_calls=[]
         helper_url='https://vision-fixture.example/v1/chat/completions'
         invalid_helper=False
+        partial_helper=False
         def image_urls(msgs):
             return [part['image_url']['url'] for msg in msgs if isinstance(msg['content'],list) for part in msg['content'] if part.get('type')=='image_url']
         def publication_route(route):
@@ -319,6 +320,7 @@ try:
                 assert 'PublicationPrivatePromptMarker' not in serialized
                 body={'pages':[{'id':i+1,'status':'ok','text':'VISION_TRANSCRIPT_'+str(i+1),'note':''} for i in range(3)]}
                 if invalid_helper:body['pages'].pop()
+                if partial_helper:body['pages'][1].update(status='partial',text='VISION_TRANSCRIPT_2 [待核对]',note='公式模糊')
                 result=response(body,'vision-fixture')
             else:
                 assert req.headers.get('authorization')=='Bearer publication-fixture-secret'
@@ -378,6 +380,16 @@ try:
         assert all('VISION_TRANSCRIPT_'+str(i) in text_only for i in range(1,4))
         assert 'vision-fixture-secret' not in text_only
         expect(pub.locator('#source')).to_have_value(original_source)
+        partial_helper=True
+        pub.locator('#aiGenerate').click()
+        expect(pub.locator('#aiStatus')).to_contain_text('待复核项',timeout=20000)
+        expect(pub.locator('#aiGenerate')).to_be_enabled()
+        assert [x[0] for x in pub_calls[-2:]]==[helper_url,MAIN]
+        assert not image_urls(pub_calls[-1][1])
+        assert '[待核对]' in json.dumps(pub_calls[-1][1],ensure_ascii=False)
+        expect(pub.locator('#aiVisionReport')).to_contain_text('公式模糊')
+        expect(pub.locator('#source')).to_have_value(original_source)
+        partial_helper=False
         # Two-page genuine PDF: text-rich page, then a vector-only page.
         # Build actual PDF objects/xref, not a synthetic magic header.
         def pdf_stream(data):
