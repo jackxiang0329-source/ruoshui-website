@@ -399,3 +399,10 @@
 - 共享项目浏览器在原有同次临时输出目录另保存实际下载的research-report.tex、ZIP、PPTX及各自SHA-256，逐字节核对浏览器下载原件，不另造执行输入或复制用户稿件。新增test-rhmath-project-tex-native.py读取实际参考TXT、单文件及ZIP，核验大小、两项固定成员、配置、SHA-256及源码与固定报告格式化函数逐字节一致；仅将实际ZIP内main.tex写入隔离临时目录，以原生xelatex关闭shell escape进行实编，检查PDF格式、中文标题、积分8、来源摘要、缺字/未定义命令/溢出及原件不变。校验用格式化副本只用于比较，不代替编译原件。
 - 科研Office原生专项新增Impress真实PPTX另存、再解包及PDF文本检查，逐页核验来源摘要、任务编号和未包含计算结果正文，保留无宏、无嵌入、无外部关系检查及原件摘要。此项验证固定夹具及摘要可提取性，不承诺全面视觉排版、全部字体或Microsoft Office兼容性。原生TeX使用runner发行版，不代表主站WASM或独立高级编译器通过。
 - 主站工作流新增原生实际工程编译步骤，扩展Office依赖，保持两项失败也不跳过后续独立诊断。提交f77aa97、c0b6fb9、b6ab2e0、7b6a4d1已推送；新门禁尚待实际CI，不宣称原生PPTX或实际ZIP编译已通过。未修改生产、私有D1或主站引擎，不降低发布门禁。
+
+## 52. 2026-12-07 主站 XeTeX 文档类前字体原语差分及原生同源控制
+
+- 基线fab1859主站run 47802778715的12项预检、完整站点job 146574951502及browser job 146574951836的真实共享项目、科研Word/Excel原生重存、AI组卷、模块隔离、XZ均通过；引擎生命周期、直接SDK和完整PDF步骤失败。实际直接SDK日志：五种XeTeX候选均在article.cls/size10.clo附近停止，已挂载Latin Modern OTF、TFM等资源，均报internal error; cannot read font names；关闭LazyFS仍失败，未观察到相关浏览器错误。此证据不证明具体ICU、FreeType、Fontconfig、字体文件或运行时ABI根因。基线55036a0首次复查13项工作流7项成功、其余运行或排队，第51轮真实ZIP原生编译和Impress尚无完成证据。
+- 新增三项固定xelatex格式的文档类前对照：cmr10 TFM、显式Latin Modern OTF文件、Latin Modern Roman字体族，以TeX原语装载字体并直接shipout，分别记录before-font、after-font、after-shipout三阶段，保留现有PDF头尾及提取文本检查。阶段证据缺失可能是日志缓冲或SDK限制，不能仅凭缺失认定执行位置。探针均为诊断，不替换原有四项强制成功门禁，不修改产品运行时、字体资源或CSP。
+- 将相同固定TeX源码抽取至scripts/rhmath-xetex-primitive-fixtures.mjs，由浏览器SDK和原生TeX Live共同导入；原生CI使用禁用shell escape的XeLaTeX独立编译三份夹具，要求三个阶段标记、实际PDF文本和无缺字/未定义命令。原生若失败须先检查夹具或原生字体环境，不能直接归因WASM；原生通过也不代表WASM兼容。
+- 提交b4d789e、ed4b9a1、4275a0c、bce2d36、07846c3均已推送，新增对照尚待实际CI。保留原有真实主站及完整离线中文门禁，未声称主站XeTeX修复，不合并主分支、不部署生产、不修改私有D1。
