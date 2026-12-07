@@ -294,6 +294,11 @@ assert.equal(routedVisionPolicy('pdf','text','no',true),'text');
 assert.throws(()=>routedVisionPolicy('image','auto','no',false));
 const visionPages=[{id:2,status:'partial',text:'[待核对]',note:'公式模糊'},{id:1,status:'ok',text:'$x^2$',note:''}];
 assert.equal(parseVisionTranscription(JSON.stringify({pages:visionPages}),2)[0].id,1);
+for(const page of [{id:1,status:'ok',text:'公式 [待核对]',note:''},{id:1,status:'ok',text:'原文',note:'图形局限'},{id:1,status:'ok',text:'【待核对】',note:''}]){
+ const normalized=parseVisionTranscription(JSON.stringify({pages:[page]}),1)[0];
+ assert.equal(normalized.status,'partial');assert.equal(normalized.text,page.text);assert.ok(normalized.note);
+}
+assert.equal(parseVisionTranscription(JSON.stringify({pages:[{id:1,status:'ok',text:'公式',note:''}]}),1)[0].status,'ok');
 assert.throws(()=>parseVisionTranscription(JSON.stringify({pages:visionPages}),1));
 assert.throws(()=>parseVisionTranscription(JSON.stringify({pages:[visionPages[0],visionPages[0]]}),2));
 assert.throws(()=>parseVisionTranscription(JSON.stringify({pages:[{id:1,status:'unreadable',text:'',note:'模糊'}]}),1));
