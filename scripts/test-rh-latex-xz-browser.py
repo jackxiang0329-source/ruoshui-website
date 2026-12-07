@@ -52,8 +52,20 @@ try:
             page.goto(origin + "/xz-probe.html", wait_until="domcontentloaded", timeout=30000)
             with page.expect_response(lambda r: r.url == origin + "/static/latex/xzwasm.wasm", timeout=30000) as observed:
                 results = page.evaluate("""async ({compressed,limit})=>{
-                  const {XzReadableStream}=await import('/static/latex/xzwasm.js');
-                  if(typeof XzReadableStream!=='function')throw Error('XZ stream export missing');
+                  const url='/static/latex/xzwasm.js';
+                  const mod=await import(url);
+                  let Xz=mod.XzReadableStream??mod.default?.XzReadableStream??mod.default;
+                  if(typeof Xz!=='function'&&Object.keys(mod).length===0){
+                    // A classic-script build may have no ESM exports.
+                    await new Promise((resolve,reject)=>{
+                      const script=document.createElement('script');
+                      script.src=url;script.onload=resolve;
+                      script.onerror=()=>reject(Error('XZ classic script failed'));
+                      document.head.appendChild(script);
+                    });
+                    Xz=typeof XzReadableStream==='function'?XzReadableStream:globalThis.xzwasm?.XzReadableStream;
+                  }
+                  if(typeof Xz!=='function')throw Error('XZ stream export missing; module keys: '+Object.keys(mod).join(','));
                   const data=Uint8Array.from(compressed);
                   async function run(chunkSize){
                     let pos=0;
@@ -62,7 +74,7 @@ try:
                       const next=data.subarray(pos,pos+chunkSize);
                       pos+=next.length;c.enqueue(next);
                     }});
-                    const reader=new XzReadableStream(source).getReader();
+                    const reader=new Xz(source).getReader();
                     let count=0;
                     const output=new Uint8Array(limit);
                     try{
