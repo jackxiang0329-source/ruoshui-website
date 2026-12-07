@@ -93,6 +93,17 @@ const pending=runProjectWorker('math',mathInput,{factory:hanging,signal:controll
 await assert.rejects(pending,/取消/);
 await assert.rejects(runProjectWorker('research',ri,{factory:hanging,timeoutMs:1}),/超时/);
 assert.equal(terminated,6);
+const abortDuringFactory=new AbortController();let sentAfterCancel=0,closedAfterCancel=0;
+await assert.rejects(runProjectWorker('math',mathInput,{signal:abortDuringFactory.signal,factory:()=>{abortDuringFactory.abort();return {postMessage(){sentAfterCancel++},terminate(){closedAfterCancel++}}}}),/取消/);
+assert.equal(sentAfterCancel,0);assert.equal(closedAfterCancel,1);
+const abortBeforeFactory=new AbortController();abortBeforeFactory.abort();
+await assert.rejects(runProjectWorker('math',mathInput,{signal:abortBeforeFactory.signal,factory:()=>{sentAfterCancel++;throw Error('不应启动')}}),/取消/);
+assert.equal(sentAfterCancel,0);
+await assert.rejects(runProjectWorker('math',mathInput,{factory:()=>{const w={postMessage(){queueMicrotask(()=>w.onmessage?.({data:math}))},terminate(){throw Error('模拟清理异常')}};return w}}),/清理失败/);
+await assert.rejects(runProjectWorker('math',mathInput,{timeoutMs:1,factory:()=>({postMessage(){},terminate(){throw Error('模拟清理异常')}})}),/超时/);
+const {openProjects}=await import('../cloudflare-rh/public/research-project-store.mjs');
+let lateClosed=0;const req={result:{close(){lateClosed++}}};
+const blocked=openProjects({open(){return req}});req.onblocked();await assert.rejects(blocked,/阻塞/);req.onsuccess();assert.equal(lateClosed,1);
 console.log('数学与科研实际引擎复算、重算指纹后的篡改拒绝、版本与外部清单阻断、线程取消及超时通过');
 
 const mathSource=asFile(mathInput),researchSource=asFile(ri),measureSource=asFile(spec);

@@ -271,6 +271,22 @@ try:
         other.locator('#batch-import-plan').click()
         expect(other.locator('#status')).to_contain_text('尚未执行')
         expect(other.locator('#batch-tasks')).to_have_values([sample_id])
+        # Reject stale direct execution before starting any calculation Worker.
+        page.locator('#refresh').click()
+        expect(page.locator('#status')).to_contain_text('已重新读取本机项目')
+        page.locator('#projects').select_option(current_manifest['id'])
+        page.locator('#rename-title').fill('跨标签页直接执行门禁')
+        page.locator('#rename').click()
+        expect(page.locator('#status')).to_contain_text('已保存本机项目版本')
+        other.evaluate("""()=>{window.rhmathOriginalWorker=window.Worker;window.rhmathUnexpectedWorkers=0;window.Worker=class extends window.rhmathOriginalWorker{constructor(...args){window.rhmathUnexpectedWorkers++;super(...args)}}}""")
+        try:
+            sample_row.get_by_label('执行输入 JSON',exact=True).set_input_files(sample)
+            sample_row.get_by_role('button',name='直接执行并导出').click()
+            expect(other.locator('#status')).to_contain_text('项目版本已变化，请重新选择任务与登记原件')
+            expect(sample_row.get_by_label('执行输入 JSON',exact=True)).to_have_value('')
+            assert other.evaluate('window.rhmathUnexpectedWorkers')==0
+        finally:
+            other.evaluate('()=>{window.Worker=window.rhmathOriginalWorker;delete window.rhmathOriginalWorker;delete window.rhmathUnexpectedWorkers}')
         # One authorization executes actual upstream, derived input and downstream.
         sample_row.get_by_label('执行输入 JSON',exact=True).set_input_files(sample)
         sample_row.get_by_text('一键执行并交接科研分析',exact=True).click()

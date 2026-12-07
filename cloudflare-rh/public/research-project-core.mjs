@@ -82,7 +82,7 @@ export function runProjectWorker(module,task,{factory=(url)=>new Worker(url,{typ
  need(int(timeoutMs,1,30000),'复算时限无效');
  return new Promise((resolve,reject)=>{
   let w,timer,done=false;
-  const finish=(error,value)=>{if(done)return;done=true;clearTimeout(timer);signal?.removeEventListener('abort',cancel);if(w){w.onmessage=w.onerror=w.onmessageerror=null;w.terminate()}if(error)reject(error);else resolve(value)};
+  const finish=(error,value)=>{if(done)return;done=true;clearTimeout(timer);signal?.removeEventListener('abort',cancel);if(w){try{w.onmessage=w.onerror=w.onmessageerror=null}catch(e){error=error||Error('本机计算线程清理失败')}try{w.terminate()}catch(e){error=error||Error('本机计算线程清理失败')}}if(error)reject(error);else resolve(value)};
   const cancel=()=>finish(Error('复算已取消'));
   if(signal?.aborted){cancel();return}
   try{
@@ -90,7 +90,9 @@ export function runProjectWorker(module,task,{factory=(url)=>new Worker(url,{typ
    w.onmessage=e=>{const d=e.data;if(d?.id!==1)return;try{need(d.ok===true,'本机复算失败：'+String(d.error||'未知错误').slice(0,300));const result=module==='math'?d.value:d.result;need(result&&typeof result==='object'&&!Array.isArray(result),'计算线程未返回记录');finish(null,result)}catch(err){finish(err)}};
    w.onerror=()=>finish(Error('本机计算线程异常'));w.onmessageerror=()=>finish(Error('本机计算消息无效'));
    timer=setTimeout(()=>finish(Error('本机复算超时，已终止计算线程')),timeoutMs);
-   signal?.addEventListener('abort',cancel,{once:true});w.postMessage({id:1,task});
+   signal?.addEventListener('abort',cancel,{once:true});
+   // factory 可能同步触发取消；在任何消息发送前再次校验。
+   if(signal?.aborted){cancel();return}w.postMessage({id:1,task});
   }catch(e){finish(e)}
  });
 }

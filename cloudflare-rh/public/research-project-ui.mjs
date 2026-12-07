@@ -1,5 +1,5 @@
 import {MODULES,MAX_MANIFEST,newProject,importAsNew,fileReference,taskRoute,verifyMeasurementRecord,verifyComputeRecord,executionReadiness,executeProjectTask,planProjectBatch,executeProjectBatch,HANDOFF_ADAPTERS,prepareProjectHandoff,executeProjectHandoffPipeline,validateProjectBatchProposal,prepareProjectBatchResume,MAX_BATCH_RESUME_BYTES,prepareProjectPipelineResume,MAX_PIPELINE_RESUME_BYTES,extractProjectResult,collectProjectEvidence,verifyProjectResultBundle,prepareProjectPublicationReference,verifyProjectPublicationReference,prepareProjectPublicationReport,prepareProjectPublicationTex,prepareProjectPublicationOffice} from './research-project-core.mjs';
-import {openProjects,listProjects,createProject,commitProject,deleteProject} from './research-project-store.mjs';
+import {openProjects,listProjects,getProject,createProject,commitProject,deleteProject} from './research-project-store.mjs';
 const $=id=>document.getElementById(id),make=(tag,text)=>{const x=document.createElement(tag);if(text!==undefined)x.textContent=text;return x};
 const uid=()=>crypto.randomUUID().replaceAll('-','');
 const status=t=>{$('status').textContent=t};
@@ -61,7 +61,7 @@ function render(){
    const label=make('label',name+'工作台导出的单项结果 JSON');label.append(record);row.append(label);
    const source=make('input');source.type='file';source.accept='.json,application/json';source.setAttribute('aria-label','登记原始输入 JSON');
    if(t.inputs.length){const l=make('label','重新选择已登记的原始输入 JSON');l.append(source);row.append(l)}
-   row.append(button('复算并登记摘要',async()=>{const snapshot=current;if(!snapshot||!record.files[0])throw Error('请选择计算结果记录');const controller=new AbortController();replayAbort=controller;lock(true);status('正在本机复算…');
+   row.append(button('复算并登记摘要',async()=>{const snapshot=current;if(!snapshot||!record.files[0])throw Error('请选择计算结果记录');await ensureCurrentVersion(snapshot);const controller=new AbortController();replayAbort=controller;lock(true);status('正在本机复算…');
     try{const receipt=measurement?await verifyMeasurementRecord(snapshot,t.id,record.files[0],source.files[0]||null):await verifyComputeRecord(snapshot,t.id,record.files[0],source.files[0]||null,{signal:controller.signal});if(controller.signal.aborted)throw Error('复算已取消');
      const next=await commitProject(db,snapshot.id,snapshot.revision,{type:measurement?'attach-measurement':'attach-computation',id:t.id,receipt});await refresh(next.id);status(name+'记录本机复算一致；已保存摘要，不代表独立正确性认证。')
     }finally{replayAbort=null;lock(busy)}}));
@@ -75,6 +75,7 @@ function render(){
     row.append(button('直接执行并导出',async()=>{
      const snapshot=current;if(!snapshot||!source.files[0])throw Error('请选择执行输入 JSON');
      if(!confirm('执行当前任务？仅使用已登记输入，本机运行；不会自动继承前序结果。'))return;
+     await ensureCurrentVersion(snapshot);
      const controller=new AbortController();replayAbort=controller;lock(true);status('正在执行本机任务…');
      try{
       const {receipt,raw}=await executeProjectTask(snapshot,t.id,source.files[0],{signal:controller.signal});
@@ -93,6 +94,7 @@ function render(){
       const snapshot=current,fields=readConfig(),spec=HANDOFF_ADAPTERS[fields.adapter];
       const config={...fields,taskId:uid(),title:t.title.slice(0,95)+' · '+spec.title};
       if(!confirm('执行两段流水线？'+spec.label+'。会新增下游任务并导出实际结果。仅在本机运行。'))return;
+      await ensureCurrentVersion(snapshot);
       const controller=new AbortController();replayAbort=controller;lock(true);status('流水线原件预检…');
       try{
        const result=await executeProjectHandoffPipeline(snapshot,t.id,source.files[0],config,{signal:controller.signal,commit:(id,revision,command)=>commitProject(db,id,revision,command),onProgress:p=>status('流水线 '+p.stage+'：'+p.title)});
@@ -112,6 +114,7 @@ function render(){
     if(!record.files[0])throw Error('请选择上游原始结果记录');
     const snapshot=current,fields=readConfig(),spec=HANDOFF_ADAPTERS[fields.adapter];
     if(!confirm('生成下游科研任务？'+spec.label+'。生成的输入文件需另行选择执行。'))return;
+    await ensureCurrentVersion(snapshot);
     const {command,raw}=await prepareProjectHandoff(snapshot,t.id,record.files[0],{...fields,taskId:uid(),title:t.title.slice(0,95)+' · '+spec.title});
     const next=await commitProject(db,snapshot.id,snapshot.revision,command);await refresh(next.id);
     requestDownload(raw,'application/json',command.file.name);
@@ -131,7 +134,7 @@ async function refreshChecked(snapshot,result,message){
 // Preserve selected files on a successful preflight; invalidate them only on stale state.
 async function ensureCurrentVersion(snapshot){
  if(!snapshot)throw Error('请先建立项目');
- const latest=(await listProjects(db)).find(p=>p.id===snapshot.id);
+ const latest=await getProject(db,snapshot.id);
  if(!latest||latest.revision!==snapshot.revision){
   await refresh(snapshot.id);
   throw Error('项目版本已变化，请重新选择任务与登记原件');

@@ -7,8 +7,9 @@ export function openProjects(factory=globalThis.indexedDB){
   const req=factory.open(DB,1);
   req.onupgradeneeded=()=>req.result.createObjectStore('projects',{keyPath:'id'});
   req.onerror=()=>reject(req.error);
-  req.onblocked=()=>reject(Error('本机项目存储被其他页面阻塞'));
-  req.onsuccess=()=>{const db=req.result;db.onversionchange=()=>db.close();resolve(db)};
+  let blocked=false;
+  req.onblocked=()=>{blocked=true;reject(Error('本机项目存储被其他页面阻塞'))};
+  req.onsuccess=()=>{const db=req.result;if(blocked){db.close();return}db.onversionchange=()=>db.close();resolve(db)};
  });
 }
 function transaction(db,mode,action){
@@ -24,6 +25,8 @@ function transaction(db,mode,action){
  });
 }
 export function listProjects(db){return transaction(db,'readonly',(s,on,set)=>on(s.getAll(),rows=>set(rows.map(validateProject))))}
+// 单项目预检不读取其他项目，也不改变事务内最终版本校验。
+export function getProject(db,id){return transaction(db,'readonly',(s,on,set)=>on(s.get(id),p=>set(p===undefined?null:validateProject(p))))}
 export function createProject(db,p){
  p=validateProject(p);if(p.revision!==0||p.tasks.some(t=>Object.hasOwn(t,'receipt')))throw Error('新项目必须为版本0且不携带执行摘要');
  return transaction(db,'readwrite',(s,on,set)=>on(s.count(),count=>{
