@@ -112,14 +112,21 @@ function render(){
  lock(busy);
 }
 async function refresh(preferred=current?.id){rows=await listProjects(db);rows.sort((a,b)=>a.title.localeCompare(b.title,'zh-CN')||a.id.localeCompare(b.id));current=rows.find(p=>p.id===preferred)||rows[0]||null;render()}
+// Read the persisted version immediately before presenting a verified result or downloading.
+async function refreshChecked(snapshot,result,message){
+ await refresh(snapshot.id);
+ if(current?.id!==snapshot.id||current.revision!==snapshot.revision||result.projectId!==snapshot.id||result.revision!==snapshot.revision)throw Error(message);
+}
 async function run(fn){if(busy||!db)return;lock(true);try{await fn()}catch(e){status('操作未完成：'+(e?.message||String(e)))}finally{lock(false)}}
 async function mutate(command){if(!current)throw Error('请先建立项目');const old=current;const p=await commitProject(db,old.id,old.revision,command);await refresh(p.id);status(p.revision===old.revision?'相同资料已登记，未重复添加。':'已保存本机项目版本 '+p.revision)}
 for(const [id,m] of Object.entries(MODULES))$('module').append(option(m.label,id));
-$('projects').addEventListener('change',()=>{current=rows.find(p=>p.id===$('projects').value)||null;render()});
+$('projects').addEventListener('change',()=>{current=rows.find(p=>p.id===$('projects').value)||null;$('task-title').value='';render();status('已切换本机项目；请重新选择原始资料与任务。')});
 $('cancel-replay').onclick=()=>{replayAbort?.abort();$('cancel-replay').disabled=true;status('已请求取消计算。')};
 $('batch-import-plan').onclick=()=>run(async()=>{
- const f=$('batch-proposal').files?.[0];if(!f||f.size>16000)throw Error('请选择不超过16 KB的候选计划 JSON');
- const plan=validateProjectBatchProposal(current,JSON.parse(await f.text()));
+ const snapshot=current,f=$('batch-proposal').files?.[0];if(!snapshot||!f||f.size>16000)throw Error('请选择不超过16 KB的候选计划 JSON');
+ const proposal=JSON.parse(await f.text());
+ await refreshChecked(snapshot,{projectId:snapshot.id,revision:snapshot.revision},'项目版本已变化，请重新选择候选计划');
+ const plan=validateProjectBatchProposal(current,proposal);
  const chosen=new Set(plan.map(t=>t.id));for(const o of $('batch-tasks').options)o.selected=chosen.has(o.value);
  $('batch-preview').textContent=plan.map((t,i)=>(i+1)+'. '+t.title+' — '+current.files.find(f=>f.sha256===t.input).name).join('\n');
  status('已载入同版本候选计划；尚未执行，请核对计划并选择原件。');
@@ -151,8 +158,7 @@ $('evidence-export').onclick=()=>run(async()=>{
  if(!snapshot||!ids.length||!files.length)throw Error('请选择任务及对应原始结果 JSON');
  if(!confirm('归档所选原始计算记录？文件包含原始输入与结果正文，请妥善保存，不会上传或重新计算。'))return;
  const bundle=await collectProjectEvidence(snapshot,ids,files);
- await refresh(snapshot.id);
- if(current?.id!==bundle.projectId||current.revision!==bundle.revision)throw Error('项目版本已变化，请重新核验原始记录');
+ await refreshChecked(snapshot,bundle,'项目版本已变化，请重新核验原始记录');
  const url=URL.createObjectURL(new Blob([JSON.stringify(bundle)],{type:'application/json'})),a=make('a');a.href=url;a.download='rhmath-project-evidence-'+bundle.projectId+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),3000);
  status('已核验并请求导出 '+bundle.records.length+' 项统一归档记录；未重新计算、未上传。');
 });
@@ -160,16 +166,14 @@ $('result-verify-all').onclick=()=>run(async()=>{
  const f=$('result-bundle').files?.[0],snapshot=current;
  if(!snapshot||!f||f.size>MAX_BATCH_RESUME_BYTES)throw Error('请选择不超过34 MiB的成果包');
  const report=await verifyProjectResultBundle(snapshot,f);
- await refresh(snapshot.id);
- if(current?.id!==report.projectId||current.revision!==report.revision)throw Error('项目版本已变化，请重新核验成果包');
+ await refreshChecked(snapshot,report,'项目版本已变化，请重新核验成果包');
  status('包内全部 '+report.records.length+' 项记录与当前本机回执一致；来源版本 '+report.bundleRevision+'，当前版本 '+report.revision+'，共 '+report.totalBytes+' 字节。'+(report.reportedFailure?'原成果包报告执行中止。':'')+' '+report.scope);
 });
 $('publication-verify').onclick=()=>run(async()=>{
  const snapshot=current,bundle=$('result-bundle').files?.[0],reference=$('publication-reference').files?.[0];
  if(!snapshot||!bundle||!reference)throw Error('请选择原始成果包及出版参考TXT');
  const result=await verifyProjectPublicationReference(snapshot,bundle,reference);
- await refresh(snapshot.id);
- if(current?.id!==result.projectId||current.revision!==result.revision)throw Error('项目版本已变化，请重新核验出版参考');
+ await refreshChecked(snapshot,result,'项目版本已变化，请重新核验出版参考');
  status('出版参考 '+result.records+' 项结果与当前回执及原始成果包一致；参考版本 '+result.referenceRevision+'，当前版本 '+result.revision+'；TXT SHA-256：'+result.referenceSha256+'。'+result.scope+' 未重新计算、未上传。');
 });
 $('publication-bundle-verify').onclick=()=>run(async()=>{
@@ -177,8 +181,7 @@ $('publication-bundle-verify').onclick=()=>run(async()=>{
  if(!snapshot||!original||!delivery)throw Error('请选择原始成果包及科研统一出版ZIP');
  const {verifyResearchPublicationBundle}=await import('/static/latex/project-office.js');
  const result=await verifyResearchPublicationBundle(snapshot,original,delivery);
- await refresh(snapshot.id);
- if(current?.id!==result.projectId||current.revision!==result.revision)throw Error('项目版本已变化，请重新核验出版包');
+ await refreshChecked(snapshot,result,'项目版本已变化，请重新核验出版包');
  status('统一出版包 '+result.files+' 项文件反向核验通过；参考TXT摘要 '+result.referenceSha256+'。'+result.scope+' 未重新计算、未上传或调用模型。');
 });
 $('publication-bundle').onclick=()=>run(async()=>{
@@ -188,8 +191,7 @@ $('publication-bundle').onclick=()=>run(async()=>{
  const reference=await prepareProjectPublicationReference(snapshot,f,ids);
  const {generateResearchPublicationBundle}=await import('/static/latex/project-office.js');
  const result=await generateResearchPublicationBundle(reference.raw);
- await refresh(snapshot.id);
- if(current?.id!==reference.projectId||current.revision!==reference.revision)throw Error('项目版本已变化，请重新核验成果包');
+ await refreshChecked(snapshot,reference,'项目版本已变化，请重新核验成果包');
  const url=URL.createObjectURL(new Blob([result.bytes],{type:'application/zip'})),a=make('a');a.href=url;a.download='rhmath-publication-bundle-'+reference.projectId+'.zip';a.click();setTimeout(()=>URL.revokeObjectURL(url),3000);
  status('已核验整包并请求下载科研统一出版包；全部7项文件及摘要清单重读通过，参考TXT摘要 '+result.manifest.referenceSha256+'。未编译PDF、未验证客户端显示、未重新计算、未上传或调用模型。');
 });
@@ -200,8 +202,7 @@ $('publication-office').onclick=()=>run(async()=>{
  const report=await prepareProjectPublicationOffice(snapshot,f,ids,target);
  const {generateLocalOffice}=await import('/static/latex/project-office.js');
  const result=generateLocalOffice(target,report.spec);
- await refresh(snapshot.id);
- if(current?.id!==report.projectId||current.revision!==report.revision)throw Error('项目版本已变化，请重新核验成果包');
+ await refreshChecked(snapshot,report,'项目版本已变化，请重新核验成果包');
  if(result.evidence?.roundTrip!==true)throw Error('Office 包重读未通过');
  const mime={docx:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',xlsx:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',pptx:'application/vnd.openxmlformats-officedocument.presentationml.presentation'}[target];
  const url=URL.createObjectURL(new Blob([result.bytes],{type:mime})),a=make('a');a.href=url;a.download=report.name;a.click();setTimeout(()=>URL.revokeObjectURL(url),3000);
@@ -212,8 +213,7 @@ $('publication-tex').onclick=()=>run(async()=>{
  if(!snapshot||!f||!ids.length)throw Error('请选择成果包及出版参考任务');
  if(!confirm('生成所选结果的可编辑 LaTeX 报告？结果可能含原始数据或敏感内容。仅本机下载，不编译、不上传或调用模型。'))return;
  const report=await prepareProjectPublicationTex(snapshot,f,ids);
- await refresh(snapshot.id);
- if(current?.id!==report.projectId||current.revision!==report.revision)throw Error('项目版本已变化，请重新核验成果包');
+ await refreshChecked(snapshot,report,'项目版本已变化，请重新核验成果包');
  const url=URL.createObjectURL(new Blob([report.tex],{type:'text/plain;charset=utf-8'})),a=make('a');a.href=url;a.download=report.name;a.click();setTimeout(()=>URL.revokeObjectURL(url),3000);
  status('已核验整包并请求下载 XeLaTeX 科研报告源码；参考TXT摘要 '+report.referenceSha256+'。未编译、未重新计算、未上传或调用模型。');
 });
@@ -224,8 +224,7 @@ $('publication-tex-zip').onclick=()=>run(async()=>{
  const report=await prepareProjectPublicationTex(snapshot,f,ids);
  const {generateResearchTexProject}=await import('/static/latex/project-office.js');
  const result=await generateResearchTexProject(report);
- await refresh(snapshot.id);
- if(current?.id!==report.projectId||current.revision!==report.revision)throw Error('项目版本已变化，请重新核验成果包');
+ await refreshChecked(snapshot,report,'项目版本已变化，请重新核验成果包');
  const url=URL.createObjectURL(new Blob([result.bytes],{type:'application/zip'})),a=make('a');a.href=url;a.download=report.name.replace(/\.tex$/,'.zip');a.click();setTimeout(()=>URL.revokeObjectURL(url),3000);
  status('已核验整包并请求下载科研 XeLaTeX 工程 ZIP；工程原件和配置重读通过，参考TXT摘要 '+result.referenceSha256+'。请手动导入高级工作台，另行确认资源授权。未编译、未重新计算、未上传或调用模型。');
 });
@@ -234,8 +233,7 @@ $('publication-report').onclick=()=>run(async()=>{
  if(!snapshot||!f||!ids.length)throw Error('请选择成果包及出版参考任务');
  if(!confirm('生成所选结果的静态科研报告？内容可能包含原始数据或敏感资料；仅本机下载，不上传或调用模型。'))return;
  const report=await prepareProjectPublicationReport(snapshot,f,ids);
- await refresh(snapshot.id);
- if(current?.id!==report.projectId||current.revision!==report.revision)throw Error('项目版本已变化，请重新核验成果包');
+ await refreshChecked(snapshot,report,'项目版本已变化，请重新核验成果包');
  const url=URL.createObjectURL(new Blob([report.html],{type:'text/html;charset=utf-8'})),a=make('a');a.href=url;a.download=report.name;a.click();setTimeout(()=>URL.revokeObjectURL(url),3000);
  status('已核验整包并请求下载本机静态科研报告；参考TXT摘要 '+report.referenceSha256+'。未重新计算、未上传或调用模型；打开报告可使用浏览器打印为PDF。');
 });
@@ -244,8 +242,7 @@ $('publication-export').onclick=()=>run(async()=>{
  if(!snapshot||!f||!ids.length)throw Error('请选择成果包及出版参考任务');
  if(!confirm('导出所选计算结果作为出版参考？结果可能包含原始数据、个人资料或敏感内容。仅本机下载，不调用模型；请检查后再自行上传。'))return;
  const result=await prepareProjectPublicationReference(snapshot,f,ids);
- await refresh(snapshot.id);
- if(current?.id!==result.projectId||current.revision!==result.revision)throw Error('项目版本已变化，请重新核验成果包');
+ await refreshChecked(snapshot,result,'项目版本已变化，请重新核验成果包');
  const url=URL.createObjectURL(new Blob([result.raw],{type:'text/plain;charset=utf-8'})),a=make('a');a.href=url;a.download=result.name;a.click();setTimeout(()=>URL.revokeObjectURL(url),3000);
  status('已核验整包并请求导出所选出版参考 TXT；未重新计算、未上传或调用模型。检查内容后可在智能出版或AI组卷中手动选择。');
 });
@@ -253,8 +250,7 @@ $('result-extract').onclick=()=>run(async()=>{
  const f=$('result-bundle').files?.[0],taskId=$('result-task').value,snapshot=current;
  if(!snapshot||!f||f.size>MAX_BATCH_RESUME_BYTES||!taskId)throw Error('请选择当前任务和不超过34 MiB的成果包');
  const result=await extractProjectResult(snapshot,taskId,f);
- await refresh(snapshot.id);
- if(current?.id!==result.projectId||current.revision!==result.revision)throw Error('项目版本已变化，请重新核验成果包');
+ await refreshChecked(snapshot,result,'项目版本已变化，请重新核验成果包');
  const url=URL.createObjectURL(new Blob([result.raw],{type:'application/json'})),a=make('a');a.href=url;a.download=result.name;a.click();setTimeout(()=>URL.revokeObjectURL(url),3000);
  status('所选单项原始记录已核验并请求导出；未核验其他记录、未重跑、未导入回执。');
 });
