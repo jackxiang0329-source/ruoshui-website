@@ -497,3 +497,11 @@
 - 独立浏览器run 47812224484的三引擎基础及编辑器验收成功，Xe/Lua中文书籍均因ctexbook.cls缺失而失败；完整远程资源staged验收尚未结束，不冒充离线完成。
 - 组卷浏览器失败日志明确定位到新加入的出版视觉确认回归中第100行：select已存在但在折叠的aiSettings内不可见，等待30秒超时。修复真实用户路径，点击专业设置summary后明确断言可见再选择；不使用force，不删断言，不降低模型切换授权测试。
 - 在第65轮独立P0候选上保存此修复，不更新仍运行staged验收的PR #21；新候选尚未完成CI，不触发生产或D1操作。P0与P1十一项仍按确认总纲执行。
+
+## 67. 2026-12-07 用户提供的 ElegantBook 压缩包身份与字体资源实测
+
+- 主集成2150b42已有10项工作流成功、2项浏览器失败、1项staged运行；staged smoke已成功，remote-book完成固定TeX Live 2026资源树准备、正在运行实际编译。保留当前PR以避免中断。
+- 用户提供elegantbook.zip（2678647字节，13文件及1目录），SHA-256 0b450d4a4c69e0d8d4bafc5aaca2da4743223e67f6e2e533eb1ddf9ffed5a524；CRC检查通过。类声明2026/05/01 v4.7，类SHA-256 d2cdb802b3de46b1d659d1a8eb36979aecd761402d3e95296936f433f97549eb，Git blob ad8bb9ce1d0669c8846cc90708901b823aedb72e；与既有固定blob 2a763da7d4fc4237df0861c9803fcd37031125f1不一致，不能仅按版本号替换。许可文档LPPL 1.3c。未向GitHub上传用户原始压缩包、源码或图片，仅保存摘要与诊断记录。
+- 隔离本机TeX Live 2025/dev Debian XeLaTeX分别实编原始中英文说明书，不执行build.lua、关闭shell escape并限制文件访问；二者均在第189行字体初始化报texgyreheros-regular不存在、退出1、未生成新PDF。kpsewhich查到ctexbook、FandolSong和四款TeXGyreTermesX，但四款texgyreheros均未找到。此为本次原生测试环境资源缺失证据，不是主站WASM同一根因，不声称修复或完整离线通过。
+- 增加只读ZIP审计器，复用固定Elegant清单，有界ZIP/成员、路径及重复项校验、CRC读取、类摘要和版本匹配、LPPL文档标记及可选kpsewhich资源查询；不解包、不运行模板、不自动改变固定模板。上传包实际审计及五项恶意/重复路径反例已在临时环境执行，新增仓库回归文件仍需CI验证。使用方式：python3 cloudflare-rh/latex-workbench/audit-elegant-archive.py PATH_TO_ZIP --native。审计不代表TeX安全或所有依赖齐备。
+- 继续保存于P0候选分支，未部署生产或修改D1。
