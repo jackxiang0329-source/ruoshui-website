@@ -712,6 +712,16 @@ export function changeProject(current,expected,command){
   }
   case 'remove-file': need(obj(command,['type','sha256'])&&p.files.some(f=>f.sha256===command.sha256),'资料不存在');need(!p.tasks.some(t=>t.inputs.includes(command.sha256)),'资料仍被任务引用');p.files=p.files.filter(f=>f.sha256!==command.sha256);break;
   case 'add-task': need(obj(command,['type','task'])&&obj(command.task,['id','module','title','inputs','dependsOn']),'操作无效');p.tasks.push(command.task);break;
+  case 'edit-task': {
+   need(obj(command,['type','id','title','inputs','dependsOn']),'任务编辑操作无效');
+   const index=p.tasks.findIndex(t=>t.id===command.id),t=p.tasks[index];need(t,'任务不存在');
+   need(!t.handoff,'成果交接任务必须重新生成，不能手动修改');
+   need(text(command.title,120)&&refs(command.inputs,MAX_FILES,new Set(p.files.map(f=>f.sha256)))&&refs(command.dependsOn,MAX_TASKS,new Set(p.tasks.slice(0,index).map(t=>t.id))),'任务名称、资料或前序依赖无效');
+   const changed=canonical(t.inputs)!==canonical(command.inputs)||canonical(t.dependsOn)!==canonical(command.dependsOn);
+   if(!changed&&t.title===command.title)return p;
+   if(changed){invalidateDescendants(p,t.id);delete t.receipt}
+   t.title=command.title;t.inputs=command.inputs.slice();t.dependsOn=command.dependsOn.slice();break;
+  }
   case 'add-handoff': {
    const binding=issuedHandoffs.get(command);need(binding&&binding.project===p.id&&binding.revision===p.revision,'必须从当前版本实际成果生成交接任务');
    const old=p.files.find(f=>f.sha256===command.file.sha256);if(old)need(old.bytes===command.file.bytes,'派生文件长度冲突');else p.files.push(command.file);
