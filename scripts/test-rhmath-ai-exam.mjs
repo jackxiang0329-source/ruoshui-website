@@ -11,12 +11,39 @@ for(const input of ['$\\input{secret}$','$\\csname input\\endcsname$','$\\write1
 assert.equal(texText('求 $\\frac{1}{2}$'),'求 \\(\\frac{1}{2}\\)');assert.ok(texText('\\input{secret}').includes('\\textbackslash{}input'));assert.ok(!tex(p,false).includes('评分（'));assert.ok(tex(p,true).includes('评分（10分）'));
 console.log('AI组卷结构、来源、评分、重复题及TeX安全回归通过');
 
-import {classifyLink,publicUrl,subtitleText,fetchLearningSource,isAudioFile,transcribeAudio} from '../cloudflare-rh/src/ai-exam-sources.js';
+import {classifyLink,publicUrl,subtitleText,decodeSubtitleBytes,readLocalSubtitle,fetchLearningSource,isAudioFile,transcribeAudio} from '../cloudflare-rh/src/ai-exam-sources.js';
 import {resolveVision,probeModel} from '../cloudflare-rh/src/ai-exam-models.js';
 assert.equal(classifyLink('https://youtu.be/abc').kind,'platform');assert.equal(classifyLink('https://www.bilibili.com/video/BV1').label,'哔哩哔哩视频');
 assert.equal(classifyLink('https://example.com/a.vtt').kind,'subtitle');
 for(const u of ['http://example.com','https://127.0.0.1/a','https://user:password@example.com','https://foo.internal','https://example.com:444/a'])assert.throws(()=>publicUrl(u));
 const vtt='WEBVTT\n\n00:00:01.000 --> 00:00:03.000\n牛顿定律\n';assert.equal(subtitleText(vtt),'[00:00:01.000]\n牛顿定律');
+// Strict timed cues, UTF-16 BOM imports, cancellation and remote decoding.
+{
+ const cases=[
+  ['\uFEFF1\r\n00:00:00,100 --> 00:00:01,200\r\n第一行\r\n第二行\r\n\r\n2\r\n00:00:01,000 --> 00:00:02,000\r\n重叠字幕','[00:00:00,100]\n第一行\n第二行\n[00:00:01,000]\n重叠字幕'],
+  ['WEBVTT sample\nKind: captions\n\nNOTE ignore\nx\n\nSTYLE\n::cue {}\n\nREGION\nid:r\n\ncue-1\n01:02.300 --> 01:03.400 align:start\n<b>中文</b> &amp; 数学','[01:02.300]\n中文 & 数学'],
+  ['00:00:01.000 --> 00:00:02.000\n<i></i>\n\n00:00:03.000 --> 00:00:04.000\n有效','[00:00:03.000]\n有效'],
+  ['1:00:01,000 --> 1:00:02,000\n长视频','[1:00:01,000]\n长视频']
+ ];
+ for(const [raw,want] of cases)assert.equal(subtitleText(raw),want);
+ for(const raw of ['WEBVTT\n00:01.000 --> 00:02.000\nx','00:61.000 --> 01:02.000\nx','00:02.000 --> 00:01.000\nx','00:01.000 --> 00:01.000\nx','00:01.000 --> 00:02.000garbage\nx','00:01.000 --> 00:02.000\n<i></i>','00:01.000 --> 00:02.000\nx\n\nbroken','a\0b'])assert.throws(()=>subtitleText(raw));
+ const raw='1\n00:00:01,000 --> 00:00:02,000\n中文😀',expected='[00:00:01,000]\n中文😀';
+ const make16=be=>{const bytes=new Uint8Array(2+raw.length*2),view=new DataView(bytes.buffer);view.setUint16(0,0xfeff,!be);for(let i=0;i<raw.length;i++)view.setUint16(2+i*2,raw.charCodeAt(i),!be);return bytes};
+ for(const bytes of [new TextEncoder().encode(raw),make16(false),make16(true)]){
+  assert.equal(subtitleText(decodeSubtitleBytes(bytes)),expected);
+  assert.equal(await readLocalSubtitle(new File([bytes],'lesson.srt')),expected);
+ }
+ const remote=await fetchLearningSource('https://example.com/lesson.srt',{fetcher:async()=>new Response(make16(false),{headers:{'content-type':'application/x-subrip'}})});
+ assert.equal(remote.text,expected);
+ for(const bytes of [new Uint8Array(),new Uint8Array([0xff]),new Uint8Array([0xff,0xfe,0x61]),new Uint8Array([0x61,0,0x62,0])])assert.throws(()=>decodeSubtitleBytes(bytes));
+ await assert.rejects(readLocalSubtitle({name:'x.srt',size:3,async arrayBuffer(){return new Uint8Array([1]).buffer}}),/长度/);
+ await assert.rejects(readLocalSubtitle({name:'x.txt',size:3,async arrayBuffer(){throw Error('不应读取')}}),/格式/);
+ const cancelled=new AbortController();cancelled.abort();
+ await assert.rejects(readLocalSubtitle({name:'x.srt',size:3,async arrayBuffer(){throw Error('不应读取')}},cancelled.signal),{name:'AbortError'});
+ const during=new AbortController();
+ await assert.rejects(readLocalSubtitle({name:'x.srt',size:3,async arrayBuffer(){during.abort();return new Uint8Array([1,2,3]).buffer}},during.signal),{name:'AbortError'});
+ console.log('字幕编码、双语时间轴、错误结构与取消回归通过');
+}
 assert.throws(()=>subtitleText('not a subtitle'));assert.equal(isAudioFile('lecture.MP4'),true);
 const model={endpoint:'https://example.com/v1/chat/completions',key:'fixture',model:'m',protocol:'openai'};
 assert.equal(resolveVision({main:model,probe:{config:model,vision:'yes'},helper:{}}).route,'main');
