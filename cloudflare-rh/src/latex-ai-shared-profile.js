@@ -38,9 +38,11 @@ function downloadProfile(raw){
  finally{setTimeout(()=>URL.revokeObjectURL(url),3000)}
 }
 // UI 只显式读取三个公开字段；清除密钥与能力回执由各工作台既有重置逻辑负责。
-export function mountModelProfile({save,load,clear,status,read,apply,exportButton,importInput,importButton,download=downloadProfile,canChange=()=>true,storage=()=>localStorage,approve=message=>confirm(message)}){
+export function mountModelProfile({save,load,clear,status,read,apply,exportButton,importInput,importButton,download=downloadProfile,canChange=()=>true,readRevision=()=>0,storage=()=>localStorage,approve=message=>confirm(message)}){
+ let generation=0;
  const tell=message=>{status.textContent=message};
- const run=fn=>()=>{try{if(!canChange())throw Error('请先结束当前任务');fn()}catch(e){tell('未完成：'+(e?.message||String(e)))}};
+ // A later explicit profile action supersedes an outstanding asynchronous import.
+ const run=fn=>()=>{try{if(!canChange())throw Error('请先结束当前任务');generation++;fn()}catch(e){tell('未完成：'+(e?.message||String(e)))}};
  save.onclick=run(()=>{
   const p=validateModelProfile(read());
   if(!approve('保存以下本机非密钥配置？\n'+p.endpoint+'\n'+p.model+'\n请确认地址和模型 ID 不包含任何密钥或私密令牌。'))return;
@@ -58,19 +60,18 @@ export function mountModelProfile({save,load,clear,status,read,apply,exportButto
   download(serializeModelProfile(p));tell('已请求导出非密钥配置；不包含连接或能力验证。');
  });
  if(importInput&&importButton){
-  let generation=0;
   importInput.addEventListener('change',()=>generation++);
   importButton.onclick=async()=>{
    const token=++generation;
    try{
     if(!canChange())throw Error('请先结束当前任务');
     const f=importInput.files?.[0];need(f&&Number.isSafeInteger(f.size)&&f.size>0&&f.size<=PROFILE_EXPORT_LIMIT,'请选择4 KiB以内的配置JSON');
-    const before=JSON.stringify(read());
+    const before=JSON.stringify(read()),revision=readRevision();
     const bytes=new Uint8Array(await f.arrayBuffer());
     if(token!==generation)return;
     need(bytes.length===f.size,'配置文件读取长度不一致');
     const p=parseModelProfileExport(new TextDecoder('utf-8',{fatal:true}).decode(bytes));
-    need(canChange()&&JSON.stringify(read())===before&&importInput.files?.[0]===f,'配置或任务状态已变化，请重新选择');
+    need(canChange()&&readRevision()===revision&&JSON.stringify(read())===before&&importInput.files?.[0]===f,'配置或任务状态已变化，请重新选择');
     if(!approve('载入文件中的 '+p.endpoint+' / '+p.model+'？将清空当前主模型密钥和旧能力确认，不保存共享配置、不发送请求。'))return;
     apply(p);tell('已载入文件配置；请重新填写密钥并核对模型能力。');
    }catch(e){if(token===generation)tell('未完成：'+(e?.message||String(e)))}

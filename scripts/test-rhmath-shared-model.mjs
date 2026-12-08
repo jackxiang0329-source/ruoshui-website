@@ -50,10 +50,10 @@ import {decodeAttachmentText} from '../cloudflare-rh/src/latex-ai-text-encoding.
   assert.throws(()=>parseModelProfileExport(JSON.stringify(bad)));
  assert.throws(()=>parseModelProfileExport(' '.repeat(4097)));
  assert.throws(()=>serializeModelProfile({...original,key:'private'}));
- let live={...original},imported=null,downloaded=null,permitted=true,confirmed=false,changed;
+ let live={...original},imported=null,downloaded=null,permitted=true,confirmed=false,changed,revision=0;
  const exp={},imp={},file={files:[],value:'selected',addEventListener(name,fn){changed=fn}};
  const controls={save:{},load:{},clear:{},status:{}};
- mountModelProfile({...controls,exportButton:exp,importInput:file,importButton:imp,read:()=>live,apply:p=>{imported=p},canChange:()=>permitted,approve:()=>confirmed,download:r=>{downloaded=r},storage:()=>{throw Error('不能读取或写入存储')}});
+ mountModelProfile({...controls,exportButton:exp,importInput:file,importButton:imp,read:()=>live,apply:p=>{imported=p},canChange:()=>permitted,readRevision:()=>revision,approve:()=>confirmed,download:r=>{downloaded=r},storage:()=>{throw Error('不能读取或写入存储')}});
  exp.onclick();assert.equal(downloaded,null);confirmed=true;exp.onclick();assert.equal(downloaded,raw);
  const buffer=new TextEncoder().encode(raw);const choose=(f={size:buffer.length,arrayBuffer:async()=>buffer.buffer})=>{file.files=[f];file.value='selected';changed()};
  choose();confirmed=false;await imp.onclick();assert.equal(imported,null);
@@ -63,5 +63,16 @@ import {decodeAttachmentText} from '../cloudflare-rh/src/latex-ai-text-encoding.
  choose({size:buffer.length,arrayBuffer:async()=>{live={...live,model:'changed'};return buffer.buffer}});await imp.onclick();assert.equal(imported,null);
  choose({size:buffer.length,arrayBuffer:async()=>{permitted=false;return buffer.buffer}});await imp.onclick();assert.equal(imported,null);
  permitted=true;choose({size:buffer.length,arrayBuffer:async()=>{choose();return buffer.buffer}});await imp.onclick();assert.equal(imported,null);assert.equal(file.value,'selected');
- console.log('非密钥配置文件导入导出、权限与过期选择24项回归通过');
+ // A credential edit or an edit-and-revert changes only the context revision.
+ live={...original};
+ choose({size:buffer.length,arrayBuffer:async()=>{revision++;return buffer.buffer}});await imp.onclick();
+ assert.equal(imported,null);assert.match(controls.status.textContent,/状态已变化/);
+ choose({size:buffer.length,arrayBuffer:async()=>{live={...original,model:'other'};revision++;live={...original};revision++;return buffer.buffer}});
+ await imp.onclick();assert.equal(imported,null);
+ // An explicit later operation supersedes a pending import even with identical fields.
+ choose({size:buffer.length,arrayBuffer:async()=>{exp.onclick();return buffer.buffer}});await imp.onclick();
+ assert.equal(imported,null);assert.equal(downloaded,raw);assert.equal(file.value,'selected');
+ // Subsequent fresh import remains possible.
+ choose();await imp.onclick();assert.deepEqual(imported,original);
+ console.log('非密钥配置导入导出、权限、过期选择、编辑版本与后续操作覆盖回归通过');
 }
