@@ -360,9 +360,9 @@ export async function executeProjectBatch(project,taskIds,files,{commit,signal,f
 }
 // 导出的部分结果包仅可生成同版本的剩余任务选择；不导入回执、正文或自动执行。
 export const MAX_BATCH_RESUME_BYTES=34*1024*1024;
-export async function prepareProjectBatchResume(project,file){
+export async function prepareProjectBatchResume(project,file,{signal}={}){
  const p=validateProject(project);
- const {value:bundle}=await readRecord(file,MAX_BATCH_RESUME_BYTES);
+ const {value:bundle}=await readRecord(file,MAX_BATCH_RESUME_BYTES,signal);
  need(obj(bundle,['schema','projectId','revision','planned','records','failure','scope'])&&bundle.schema==='rhmath-project-batch-result/1'&&bundle.projectId===p.id&&bundle.revision===p.revision,'结果包不属于当前项目版本；请重新核对');
  need(typeof bundle.scope==='string'&&bundle.scope.length<=500,'结果包范围无效');
  const {planned,records,failure}=bundle;
@@ -372,12 +372,14 @@ export async function prepareProjectBatchResume(project,file){
  need(Array.isArray(records)&&records.length>=1&&records.length<planned.length&&obj(failure,['id','reason'])&&failure.id===planned[records.length]&&typeof failure.reason==='string'&&failure.reason.length<=300,'只接受含已完成前缀及明确停止位置的部分结果包');
  let total=0;
  for(let i=0;i<records.length;i++){
+  checkProjectCancellation(signal);
   const r=records[i],t=p.tasks.find(t=>t.id===planned[i]);
   need(obj(r,['id','module','receipt','recordJson'])&&r.id===t.id&&r.module===t.module&&isDirect(t)&&typeof r.recordJson==='string','结果包已完成前缀与本机任务不一致');
   need(canonical(r.receipt)===canonical(t.receipt),'结果包回执与当前本机回执不一致');
   const bytes=utf8.encode(r.recordJson);total+=bytes.byteLength;
   need(total<=MAX_BATCH_BYTES&&bytes.byteLength===t.receipt.recordBytes&&await sha256(bytes)===t.receipt.recordSha256,'结果包原始记录摘要不一致或超限');
  }
+ checkProjectCancellation(signal);
  const remaining=planned.slice(records.length);
  const plan=planProjectBatch(p,remaining);
  need(canonical(plan.map(t=>t.id))===canonical(remaining),'剩余任务顺序已变化');
@@ -473,8 +475,8 @@ export async function executeProjectHandoffPipeline(project,sourceId,inputFile,c
 // 从已提交上游、已登记派生输入、下游尚未提交的流水线结果包恢复原件。
 // 只生成同版本候选计划和已登记字节，不导入回执，不自动执行。
 export const MAX_PIPELINE_RESUME_BYTES=16*1024*1024;
-export async function prepareProjectPipelineResume(project,file){
- const p=validateProject(project),{value:b}=await readRecord(file,MAX_PIPELINE_RESUME_BYTES);
+export async function prepareProjectPipelineResume(project,file,{signal}={}){
+ const p=validateProject(project),{value:b}=await readRecord(file,MAX_PIPELINE_RESUME_BYTES,signal);
  need(obj(b,['schema','projectId','revision','sourceId','adapter','records','derived','failure','scope'])&&b.schema==='rhmath-project-pipeline-result/1'&&b.projectId===p.id&&b.revision===p.revision,'流水线结果包不属于当前项目版本');
  need(typeof b.scope==='string'&&b.scope.length<=500&&id(b.sourceId)&&Object.hasOwn(HANDOFF_ADAPTERS,b.adapter),'流水线结果包格式无效');
  need(obj(b.failure,['stage','reason'])&&b.failure.stage==='downstream'&&typeof b.failure.reason==='string'&&b.failure.reason.length<=300&&Array.isArray(b.records)&&b.records.length===1&&obj(b.derived,['taskId','file','inputJson']),'仅支持上游已提交、派生输入已登记且下游失败的结果包');
@@ -484,8 +486,10 @@ export async function prepareProjectPipelineResume(project,file){
  const bytes=utf8.encode(r.recordJson);
  need(bytes.byteLength===source.receipt.recordBytes&&bytes.byteLength<=MAX_COMPUTE_RECORD&&await sha256(bytes)===source.receipt.recordSha256,'流水线上游原始记录摘要不一致');
  need(obj(d.file,['sha256','name','bytes'])&&d.file.name==='rhmath-handoff-'+target.id+'.json'&&d.file.sha256===target.inputs[0]&&typeof d.inputJson==='string','派生原件引用无效');
+ checkProjectCancellation(signal);
  const raw=utf8.encode(d.inputJson),ref=p.files.find(f=>f.sha256===d.file.sha256);
  need(ref&&raw.byteLength===d.file.bytes&&raw.byteLength===ref.bytes&&raw.byteLength<=directInputLimit('research')&&await sha256(raw)===ref.sha256,'流水线派生输入摘要不一致');
+ checkProjectCancellation(signal);
  const input=JSON.parse(d.inputJson);
  validateDirectInput('research',input,raw.byteLength);
  const readiness=executionReadiness(p,target.id);need(readiness.ready,readiness.reason);
@@ -605,31 +609,34 @@ export function parseProjectPublicationReference(raw){
  }
  return v;
 }
-export async function verifyProjectPublicationReference(project,bundleFile,referenceFile){
+export async function verifyProjectPublicationReference(project,bundleFile,referenceFile,{signal}={}){
+ checkProjectCancellation(signal);
  const p=validateProject(project);
  need(referenceFile&&int(referenceFile.size,1,MAX_PUBLICATION_REFERENCE_BYTES)&&typeof referenceFile.arrayBuffer==='function','请选择有效的80 KiB以内出版参考TXT');
- const bytes=await referenceFile.arrayBuffer();need(bytes.byteLength===referenceFile.size,'出版参考读取长度不一致');
+ const bytes=await referenceFile.arrayBuffer();checkProjectCancellation(signal);need(bytes.byteLength===referenceFile.size,'出版参考读取长度不一致');
  const supplied=parseProjectPublicationReference(new TextDecoder('utf-8',{fatal:true}).decode(bytes));
  need(supplied.projectId===p.id&&supplied.projectRevision<=p.revision,'出版参考项目或版本不一致');
- const expected=await prepareProjectPublicationReference(p,bundleFile,supplied.records.map(r=>r.taskId));
+ const expected=await prepareProjectPublicationReference(p,bundleFile,supplied.records.map(r=>r.taskId),{signal});
  const regenerated=parseProjectPublicationReference(expected.raw);
  // An unrelated rename may advance the current revision; all underlying
  // receipts must still be valid and all other reference fields must match.
  need(canonical({...regenerated,projectRevision:supplied.projectRevision})===canonical(supplied),'出版参考内容与当前回执及原始成果包不一致');
- return {projectId:p.id,revision:p.revision,referenceRevision:supplied.projectRevision,records:supplied.records.length,referenceSha256:await sha256(bytes),scope:'所选结果及来源字段与当前本机回执及原始包一致；不证明原始计算正确或外部真实性。'};
+ const referenceSha256=await sha256(bytes);checkProjectCancellation(signal);
+ return {projectId:p.id,revision:p.revision,referenceRevision:supplied.projectRevision,records:supplied.records.length,referenceSha256,scope:'所选结果及来源字段与当前本机回执及原始包一致；不证明原始计算正确或外部真实性。'};
 }
-export async function prepareProjectPublicationReference(project,file,taskIds){
- const p=validateProject(project),{bundle,rows,planned}=await readProjectResultBundle(p,file);
+export async function prepareProjectPublicationReference(project,file,taskIds,{signal}={}){
+ const p=validateProject(project),{bundle,rows,planned}=await readProjectResultBundle(p,file,signal);
  need(Array.isArray(taskIds)&&taskIds.length>=1&&taskIds.length<=MAX_BATCH_TASKS&&taskIds.every(id)&&new Set(taskIds).size===taskIds.length,'请选择1–8项不同的出版参考任务');
  const chosen=new Set(taskIds),tasks=new Map(p.tasks.map(t=>[t.id,t])),records=[];
  // Authenticate all included rows, including those not selected for export.
  for(const r of rows){
-  const t=tasks.get(r.id);await verifyBundleRow(t,r);
+  const t=tasks.get(r.id);await verifyBundleRow(t,r,signal);
   if(!chosen.has(r.id))continue;
   const value=JSON.parse(r.recordJson);
   need(value&&typeof value==='object'&&Object.hasOwn(value,'result'),'原始记录缺少计算结果');
   records.push({taskId:t.id,module:t.module,recordSha256:t.receipt.recordSha256,recordBytes:t.receipt.recordBytes,result:value.result});
  }
+ checkProjectCancellation(signal);
  need(records.length===chosen.size,'成果包没有全部所选任务记录');
  const document={schema:'rhmath-project-publication-reference/1',projectId:p.id,projectRevision:p.revision,bundleRevision:bundle.revision,sourceBundleSchema:bundle.schema,includedRecords:rows.length,reportedPlanCount:planned.length,reportedFailure:bundle.failure!=null,records,scope:publicationScope};
  const raw=JSON.stringify(document,null,2);
@@ -649,9 +656,9 @@ export async function formatProjectPublicationReport(referenceRaw){
  need(size(html)<=512*1024,'报告超过512 KiB，请减少选材；不会截断结果');
  return {html,referenceSha256};
 }
-export async function prepareProjectPublicationReport(project,file,taskIds){
- const reference=await prepareProjectPublicationReference(project,file,taskIds);
- const report=await formatProjectPublicationReport(reference.raw);
+export async function prepareProjectPublicationReport(project,file,taskIds,{signal}={}){
+ const reference=await prepareProjectPublicationReference(project,file,taskIds,{signal});checkProjectCancellation(signal);
+ const report=await formatProjectPublicationReport(reference.raw);checkProjectCancellation(signal);
  return {projectId:reference.projectId,revision:reference.revision,name:'rhmath-research-report-'+reference.projectId+'.html',...report};
 }
 // Render only trusted fixed TeX commands. JSON data becomes printable ASCII
@@ -694,9 +701,10 @@ export async function formatProjectPublicationTex(referenceRaw){
  need(size(tex)<=1024*1024,'LaTeX 报告超过1 MiB，请减少选材；不会截断结果');
  return {tex,referenceSha256};
 }
-export async function prepareProjectPublicationTex(project,file,taskIds){
- const reference=await prepareProjectPublicationReference(project,file,taskIds);
- return {projectId:reference.projectId,revision:reference.revision,name:'rhmath-research-report-'+reference.projectId+'.tex',...await formatProjectPublicationTex(reference.raw)};
+export async function prepareProjectPublicationTex(project,file,taskIds,{signal}={}){
+ const reference=await prepareProjectPublicationReference(project,file,taskIds,{signal});checkProjectCancellation(signal);
+ const report=await formatProjectPublicationTex(reference.raw);checkProjectCancellation(signal);
+ return {projectId:reference.projectId,revision:reference.revision,name:'rhmath-research-report-'+reference.projectId+'.tex',...report};
 }
 // Dependency-free deterministic Office specs; result strings stay inert.
 function officeResultChunks(value,limit){
@@ -754,9 +762,10 @@ export async function formatProjectPublicationOffice(referenceRaw,target){
  need(serialized.length<=120000&&size(serialized)<=350000,'Office 报告超过文稿预算，请减少选材；不会截断结果');
  return {spec,referenceSha256};
 }
-export async function prepareProjectPublicationOffice(project,file,taskIds,target){
- const reference=await prepareProjectPublicationReference(project,file,taskIds);
- return {projectId:reference.projectId,revision:reference.revision,name:'rhmath-research-report-'+reference.projectId+'.'+target,...await formatProjectPublicationOffice(reference.raw,target)};
+export async function prepareProjectPublicationOffice(project,file,taskIds,target,{signal}={}){
+ const reference=await prepareProjectPublicationReference(project,file,taskIds,{signal});checkProjectCancellation(signal);
+ const report=await formatProjectPublicationOffice(reference.raw,target);checkProjectCancellation(signal);
+ return {projectId:reference.projectId,revision:reference.revision,name:'rhmath-research-report-'+reference.projectId+'.'+target,...report};
 }
 function invalidateDescendants(p,taskId){
  const affected=affectedTaskIds(p.tasks,[taskId]);

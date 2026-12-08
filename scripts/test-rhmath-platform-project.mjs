@@ -676,3 +676,23 @@ console.log('大表格原始归档仍可核验；出版参考预算超限时拒�
  await assert.rejects(collectProjectEvidence(batchState,allIds,[archiveInput,...evidenceFiles.slice(1)],{signal:archiveStop.signal}),/取消/);
  assert.equal(reads,2);
 }
+
+// Publication and recovery share cancellation boundaries without issuing payloads.
+{
+ const stop=new AbortController();stop.abort();let reads=0;
+ const trap={name:'cancel.json',size:1,arrayBuffer:async()=>{reads++;throw Error('不应读取')}};
+ for(const operation of [
+  ()=>prepareProjectBatchResume(batchState,trap,{signal:stop.signal}),
+  ()=>prepareProjectPipelineResume(batchState,trap,{signal:stop.signal}),
+  ()=>prepareProjectPublicationReference(batchState,trap,[allIds[0]],{signal:stop.signal}),
+  ()=>prepareProjectPublicationReport(batchState,trap,[allIds[0]],{signal:stop.signal}),
+  ()=>prepareProjectPublicationTex(batchState,trap,[allIds[0]],{signal:stop.signal}),
+  ()=>prepareProjectPublicationOffice(batchState,trap,[allIds[0]],'docx',{signal:stop.signal}),
+  ()=>verifyProjectPublicationReference(batchState,trap,trap,{signal:stop.signal})
+ ])await assert.rejects(operation(),/取消/);
+ assert.equal(reads,0);
+ const during=new AbortController(),original=asFile(evidence);
+ const interrupted={name:original.name,size:original.size,arrayBuffer:async()=>{reads++;during.abort();return original.arrayBuffer()}};
+ await assert.rejects(prepareProjectPublicationReference(batchState,interrupted,[allIds[0]],{signal:during.signal}),/取消/);
+ assert.equal(reads,1);
+}
