@@ -251,6 +251,21 @@ try:
         # Execute two actual bundled tasks under one explicit authorization.
         batch_options=other.locator('#batch-tasks option')
         batch_ids=[batch_options.filter(has_text=title).get_attribute('value') for title in ['直接执行数学','直接执行科研']]
+        # Task detail shares the same dependency closure and portable manual/AI plan.
+        before_plan_revision=other.locator('#revision').inner_text()
+        task_row(other,'直接执行科研').get_by_role('button',name='加入批量计划',exact=True).click()
+        expect(other.locator('#batch-preview')).to_contain_text('1. 直接执行数学')
+        assert other.locator('#batch-tasks').evaluate('(n)=>Array.from(n.selectedOptions,o=>o.value)')==batch_ids
+        with other.expect_download() as plan_download:
+            other.locator('#batch-export-plan').click()
+        manual_plan=json.loads(Path(plan_download.value.path()).read_bytes())
+        assert manual_plan=={'schema':'rhmath-project-batch-plan/1','projectId':other.locator('#projects').input_value(),'revision':int(before_plan_revision.split(' ')[1]),'taskIds':batch_ids}
+        other.locator('#batch-tasks').select_option([])
+        other.locator('#batch-proposal').set_input_files(str(plan_download.value.path()))
+        other.locator('#batch-import-plan').click()
+        expect(other.locator('#batch-preview')).to_contain_text('2. 直接执行科研')
+        assert other.locator('#batch-tasks').evaluate('(n)=>Array.from(n.selectedOptions,o=>o.value)')==batch_ids
+        expect(other.locator('#revision')).to_have_text(before_plan_revision)
         # Dependency expansion selects only a plan, does not run or commit it.
         other.locator('#batch-tasks').select_option([batch_ids[1]])
         other.locator('#batch-expand').click()

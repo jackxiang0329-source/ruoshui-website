@@ -1,4 +1,4 @@
-import {MODULES,MAX_MANIFEST,newProject,importAsNew,prepareProjectSourceRegistration,taskRoute,verifyMeasurementRecord,verifyComputeRecord,projectTaskOverview,projectReceiptImpact,executeProjectTask,planProjectBatch,projectBatchResources,expandProjectBatch,executeProjectBatch,verifyProjectBatchInputs,HANDOFF_ADAPTERS,prepareProjectHandoff,executeProjectHandoffPipeline,validateProjectBatchProposal,prepareProjectBatchResume,MAX_BATCH_RESUME_BYTES,prepareProjectPipelineResume,MAX_PIPELINE_RESUME_BYTES,extractProjectResult,collectProjectEvidence,verifyProjectResultBundle,prepareProjectPublicationReference,verifyProjectPublicationReference,prepareProjectPublicationReport,prepareProjectPublicationTex,prepareProjectPublicationOffice,auditProjectSources} from './research-project-core.mjs';
+import {MODULES,MAX_MANIFEST,newProject,importAsNew,prepareProjectSourceRegistration,taskRoute,verifyMeasurementRecord,verifyComputeRecord,projectTaskOverview,projectReceiptImpact,executeProjectTask,planProjectBatch,projectBatchResources,expandProjectBatch,executeProjectBatch,verifyProjectBatchInputs,HANDOFF_ADAPTERS,prepareProjectHandoff,executeProjectHandoffPipeline,validateProjectBatchProposal,createProjectBatchProposal,prepareProjectBatchResume,MAX_BATCH_RESUME_BYTES,prepareProjectPipelineResume,MAX_PIPELINE_RESUME_BYTES,extractProjectResult,collectProjectEvidence,verifyProjectResultBundle,prepareProjectPublicationReference,verifyProjectPublicationReference,prepareProjectPublicationReport,prepareProjectPublicationTex,prepareProjectPublicationOffice,auditProjectSources} from './research-project-core.mjs';
 import {openProjects,listProjects,getProject,createProject,commitProject,deleteProject} from './research-project-store.mjs';
 const $=id=>document.getElementById(id),make=(tag,text)=>{const x=document.createElement(tag);if(text!==undefined)x.textContent=text;return x};
 const uid=()=>crypto.randomUUID().replaceAll('-','');
@@ -79,6 +79,10 @@ function render(){
   const heading=make('strong',t.title);heading.dataset.taskTitle='true';row.dataset.taskId=t.id;row.dataset.searchTitle=t.title.toLocaleLowerCase('zh-CN');row.dataset.module=t.module;row.dataset.receiptState=view.receiptState;
   row.append(heading,make('p',MODULES[t.module].label+(t.receipt?(view.receiptState==='executed'?' · 本机执行已返回（非独立正确性认证）':' · 本机复算一致（非独立正确性认证）'):' · 计划（未核验执行）')),make('p','资料：'+(t.inputs.map(h=>current.files.find(f=>f.sha256===h).name).join('、')||'无')+'；依赖：'+(t.dependsOn.map(i=>current.tasks.find(x=>x.id===i).title).join('、')||'无')),a,make('p'),button('删除计划',()=>mutate({type:'remove-task',id:t.id})));if(t.receipt){row.append(make('p',t.receipt.boundInput?'已绑定登记原件':'无登记原件绑定；只验证记录内输入'),make('p','原记录 SHA-256'),make('code',t.receipt.recordSha256),make('p','计算结果 SHA-256'),make('code',t.receipt.resultSha256),make('p'),button('移除复算摘要',()=>mutate({type:'clear-receipt',id:t.id})))}
   if(view.direct)row.append(make('p',formatReceiptImpact(view.impact)));
+  if(view.canSelectBatch)row.append(button('加入批量计划',async()=>{
+   const snapshot=current,ids=[...new Set([...selected($('batch-tasks')),t.id])];
+   await expandSelection(snapshot,ids);
+  }));
   if(!t.handoff){
    const edit=make('details'),name=make('input'),inputs=make('select'),deps=make('select');
    edit.append(make('summary','修改任务计划'));name.value=t.title;name.maxLength=120;name.setAttribute('aria-label','修改任务名称');
@@ -364,15 +368,25 @@ $('batch-check').onclick=()=>run(async()=>{
  showBatchPlan(plan);
  status('批量顺序预检通过；仍须选择并验证原始文件。');
 });
-$('batch-expand').onclick=()=>run(async()=>{
- const snapshot=current,ids=selected($('batch-tasks'));
+async function expandSelection(snapshot,ids){
  await ensureCurrentVersion(snapshot);
  const proposal=expandProjectBatch(snapshot,ids);
  const additions=proposal.plan.filter(t=>proposal.added.includes(t.id));
+ // 先完成资源预算检查，再允许任何选择变更。
+ projectBatchResources(snapshot,proposal.plan.map(t=>t.id));
  if(additions.length&&!confirm('补选 '+additions.length+' 项前序任务？\n'+additions.map(t=>t.title).join('\n')+'\n仅调整选择，不执行、不读取原件。'))return;
  await ensureCurrentVersion(snapshot);
  showBatchPlan(proposal.plan,true);
  status('前序依赖预检通过；仅调整任务选择，仍须选择原件并明确执行。');
+}
+$('batch-expand').onclick=()=>run(()=>expandSelection(current,selected($('batch-tasks'))));
+$('batch-export-plan').onclick=()=>run(async()=>{
+ const snapshot=current,ids=selected($('batch-tasks'));
+ await ensureCurrentVersion(snapshot);
+ const proposal=createProjectBatchProposal(snapshot,ids);
+ await ensureCurrentVersion(snapshot);
+ requestDownload(JSON.stringify(proposal,null,2),'application/json','rhmath-batch-plan-'+proposal.projectId+'.json');
+ status('已请求导出 '+proposal.taskIds.length+' 项同版本批量计划；仅含项目、版本与任务编号，不包含原件或结果，未执行任务。');
 });
 $('batch-run').onclick=()=>run(async()=>{
  $('batch-input-verification').textContent='';

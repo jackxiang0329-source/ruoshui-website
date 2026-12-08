@@ -294,8 +294,12 @@ export function parseProjectPlanningReply(project,raw){
  const p=validateProject(project);need(typeof raw==='string'&&size(raw)<=16000,'规划响应超限');
  const value=JSON.parse(raw.trim());need(obj(value,['taskIds'])&&Array.isArray(value.taskIds),'规划响应格式无效');
  if(value.taskIds.length===0)throw Error('模型没有提出可执行的现有任务');
- const plan=planProjectBatch(p,value.taskIds);
- return {schema:'rhmath-project-batch-plan/1',projectId:p.id,revision:p.revision,taskIds:plan.map(t=>t.id)};
+ return createProjectBatchProposal(p,value.taskIds);
+}
+// 手动与AI编排使用同一版本绑定的可交换计划，绝不包含原件、回执或执行命令。
+export function createProjectBatchProposal(project,taskIds){
+ const {projectId,revision,plan}=projectBatchResources(project,taskIds);
+ return {schema:'rhmath-project-batch-plan/1',projectId,revision,taskIds:plan.map(t=>t.id)};
 }
 export function validateProjectBatchProposal(project,proposal){
  const p=validateProject(project);
