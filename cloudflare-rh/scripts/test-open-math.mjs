@@ -229,6 +229,46 @@ assert.ok(globalModule.relatedGuides(merged.rows.find(x=>x.id==='source-erdos-5'
 assert.ok(html.includes('id="catalogMode"')&&html.includes('id="omGlobalSources"'));
 console.log('Independent multi-source index regression checks passed');
 
+// Independent catalog uses the same pagination and cancellation rules as fallback.
+{
+ const sampleGuides={a:{title:'甲',field:'数论'},b:{title:'乙',field:'数论'},c:{title:'丙',field:'数论'}};
+ const sampleIndex={rows:[],complete:true};
+ const query=p=>globalModule.globalCatalog(sampleGuides,sampleIndex,new URLSearchParams(p));
+ for(const [params,want] of [[{limit:'1',offset:'1'},['b']],[{limit:'1.5',offset:'-1'},['a','b','c']],[{limit:'1e2'},['a','b','c']],[{offset:'Infinity'},['a','b','c']],[{offset:'9'},[]],[{offset:'9007199254740992'},['a','b','c']],[{limit:'0'},['a']]]){
+  assert.deepEqual(query(params).items.map(x=>x.id),want);
+  assert.deepEqual(query(params).items.map(x=>x.id),offlineCatalog(sampleGuides,new URLSearchParams(params)).items.map(x=>x.id));
+ }
+ const partial=globalModule.globalCatalog(sampleGuides,{...sampleIndex,missingIndexes:['/open-math-formal-manifest.json']},new URLSearchParams());
+ assert.equal(partial.partialIndex,true);assert.deepEqual(partial.missingIndexes,['/open-math-formal-manifest.json']);
+ assert.ok(globalModule.globalNotice(partial).includes('下次读取将重新尝试'));
+ assert.equal(query({}).partialIndex,false);
+ const fresh=await import('data:text/javascript;base64,'+Buffer.from(globalSrc.replace('./open-math-offline.js',offlineModuleURL)+'\n// partial-cache-test').toString('base64'));
+ const oldFetch=globalThis.fetch;let requests=0,abort=null;
+ try{
+  globalThis.fetch=async path=>{
+   requests++;abort?.abort();
+   if(['/open-math-erdos-index.json','/open-math-global-index.json','/open-math-thesis-index.json'].includes(path))return Response.json({schema:1,rows:[]});
+   return new Response('{}',{status:503});
+  };
+  const pre=new AbortController();pre.abort();
+  await assert.rejects(fresh.readGlobalCatalog(sampleGuides,new URLSearchParams(),{signal:pre.signal}),{name:'AbortError'});
+  assert.equal(requests,0);
+  abort=new AbortController();
+  const cancelled=fresh.readGlobalCatalog(sampleGuides,new URLSearchParams(),{signal:abort.signal});
+  const shared=fresh.readGlobalCatalog(sampleGuides,new URLSearchParams());
+  await assert.rejects(cancelled,{name:'AbortError'});
+  const result=await shared;
+  assert.equal(requests,8);
+  assert.equal(result.partialIndex,true);assert.equal(result.missingIndexes.length,5);
+  assert.equal(result.total,3);
+  abort=null;
+  await fresh.readGlobalCatalog(sampleGuides,new URLSearchParams());
+  assert.equal(requests,16);
+ }finally{globalThis.fetch=oldFetch}
+ console.log('独立目录分页、部分索引重试与共享读取取消26项回归通过');
+}
+
+
 
 const thesisIndex=JSON.parse(await readFile(new URL('../public/open-math-thesis-index.json',import.meta.url),'utf8'));
 const formalSeed=JSON.parse(await readFile(new URL('../public/open-math-formal-seed.json',import.meta.url),'utf8'));

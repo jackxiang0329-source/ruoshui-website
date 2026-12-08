@@ -1,5 +1,10 @@
 // 断网时仅展示本站已有资料；不猜测上游状态、难度、奖金或活跃智能体数量。
 const norm=x=>String(x??"").normalize("NFKC").toLowerCase().trim();
+// Shared integer pagination contract.
+export function catalogPage(params,total){
+ const integer=(key,fallback,min,max)=>{const raw=params.get(key);if(raw===null||!/^\d+$/.test(raw))return fallback;const value=Number(raw);return Number.isSafeInteger(value)?Math.max(min,Math.min(max,value)):fallback};
+ return {limit:integer("limit",30,1,100),offset:integer("offset",0,0,total)};
+}
 export function offlineCatalog(guides,params,rawQuery=""){
  const q=norm(rawQuery||params.get("q")),words=q.split(/\s+/).filter(Boolean);
  const field=params.get("field")||"",source=params.get("source")||"",kind=params.get("kind")||"",sort=params.get("sort")||"famous";
@@ -14,8 +19,7 @@ export function offlineCatalog(guides,params,rawQuery=""){
   const hay=norm([id,g.title,g.field,g.summary,g.caution].join(" "));
   return words.every(w=>hay.includes(w)||(/^erd[oő]s$/i.test(w)&&/^Erdos\d+\./.test(id))||(/^埃尔德什(?:问题)?$/.test(w)&&/^Erdos\d+\./.test(id)));
  }).map(([id,g])=>({id,title:g.title,fields:[g.field],excerpt:g.summary,offline:true,mode:g.mode||"guide"}));
- const integer=(key,fallback,min,max)=>{const raw=params.get(key);if(raw===null||!/^\d+$/.test(raw))return fallback;const value=Number(raw);return Number.isSafeInteger(value)?Math.max(min,Math.min(max,value)):fallback};
- const limit=integer("limit",30,1,100),offset=integer("offset",0,0,rows.length);
+ const {limit,offset}=catalogPage(params,rows.length);
  return {total:rows.length,items:rows.slice(offset,offset+limit),offline:true,unsupported:unavailable,localTotal:Object.keys(guides).length,sortUnavailable:sort!=="famous"};
 }
 export function catalogNotice(data){
