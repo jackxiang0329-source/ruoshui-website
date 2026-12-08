@@ -284,17 +284,19 @@ console.log('Selected radical, playful text mapping and classical name reference
 
 // Evaluate the actual entry module with a minimal DOM shim in dependency-free preflight.
 // Detect top-level TDZ/duplicate IDs and catalog initialization, not browser rendering.
-const entries=new Map(),makeNode=()=>({value:'',textContent:'',children:[],replaceChildren(...children){this.children=children},append(...children){this.children.push(...children)},addEventListener(){}});
+const entries=new Map(),makeNode=()=>({value:'',textContent:'',children:[],dataset:{},attributes:{},replaceChildren(...children){this.children=children},append(...children){this.children.push(...children)},addEventListener(){},setAttribute(k,v){this.attributes[k]=v},querySelectorAll(selector){assert.equal(selector,'button[data-tool-id]');return this.children.filter(x=>x.dataset.toolId)}});
 const originalGlobals={document:globalThis.document,window:globalThis.window,location:globalThis.location};
 try{
  globalThis.document={getElementById:id=>{if(!entries.has(id))entries.set(id,makeNode());return entries.get(id)},createElement:makeNode};
  globalThis.window={addEventListener(){}};
- globalThis.location={href:'https://example.invalid/toolbox/index.html'};
+ globalThis.location={href:'https://example.invalid/toolbox/index.html',search:''};
  await import('../cloudflare-rh/public/toolbox/toolbox.js');
  assert.equal(entries.get('count').textContent,'171 项本地工具 + 18 项私有服务工具');
  const children=entries.get('catalog').children;
  assert.equal(children.length,189);
  assert.equal(new Set(children.map(x=>x.textContent)).size,189);
+ assert.equal(new Set(children.map(x=>x.dataset.toolId)).size,189);
+ assert.ok(children.every(x=>x.attributes['aria-pressed']==='false'));
  console.log('Toolbox actual entry initialization and catalog count passed.');
 }finally{for(const [key,value] of Object.entries(originalGlobals)){if(value===undefined)delete globalThis[key];else globalThis[key]=value}}
 

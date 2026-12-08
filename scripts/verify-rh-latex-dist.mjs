@@ -6,10 +6,10 @@ import {INTEGRATED_TOOLS,integratedToolFiles,toolHref} from './rhmath-research-c
 export const MAX_ASSET=25*1024*1024;
 import {latexRuntimeRelease as release,latexRuntimeManifestSha256} from '../src/services/latexRuntime.ts';
 export const RHMATH_STATIC_FILES=Object.freeze([
- ...['latex.html','research-compute.html','research-hub.html','rh-unified-search.js','research-projects.html','research-project-core.mjs','research-project-store.mjs','research-project-ui.mjs'].map(output=>({source:'cloudflare-rh/public/'+output,output})),
+ ...['latex.html','research-compute.html','research-hub.html','rh-unified-search.js','rh-directory-query.js','research-projects.html','research-project-core.mjs','research-project-store.mjs','research-project-ui.mjs'].map(output=>({source:'cloudflare-rh/public/'+output,output})),
  ...integratedToolFiles(),
  ...['index.html','style.css'].map(name=>({source:'cloudflare-rh/public/exam-ai/'+name,output:'exam-ai/'+name})),
- ...['index.html','toolbox.js','toolbox-core.js','toolbox-extra.js','toolbox-regex-worker.js','toolbox-image.js','toolbox-media.js','toolbox-pdf.js','toolbox-pdf-edit.js','toolbox-local-ocr.js','toolbox-language.js','toolbox-video.js','toolbox-education.js','toolbox-life.js','toolbox-file-audit.js','toolbox-yaml-worker.js','toolbox-document-fields.js','toolbox-steg.js','toolbox-region-data.js','region-data.LICENSE','toolbox-food-data.js','food-data.LICENSE','toolbox-postal-data.js','toolbox-geo-ip.js'].map(name=>({source:'cloudflare-rh/public/toolbox/'+name,output:'toolbox/'+name}))
+ ...['index.html','toolbox.js','toolbox-catalog.js','toolbox-navigation.js','toolbox-core.js','toolbox-extra.js','toolbox-regex-worker.js','toolbox-image.js','toolbox-media.js','toolbox-pdf.js','toolbox-pdf-edit.js','toolbox-local-ocr.js','toolbox-language.js','toolbox-video.js','toolbox-education.js','toolbox-life.js','toolbox-file-audit.js','toolbox-yaml-worker.js','toolbox-document-fields.js','toolbox-steg.js','toolbox-region-data.js','region-data.LICENSE','toolbox-food-data.js','food-data.LICENSE','toolbox-postal-data.js','toolbox-geo-ip.js'].map(name=>({source:'cloudflare-rh/public/toolbox/'+name,output:'toolbox/'+name}))
 ].map(file=>Object.freeze(file)));
 // 浏览器模块的唯一打包映射；公开路径、worker 和编译隔离保持不变。
 export const RHMATH_BROWSER_MODULES=Object.freeze([

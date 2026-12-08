@@ -19,3 +19,13 @@ export function resolveToolDirectoryEntry(tools,search){
  if(values.length!==1||!validId(values[0]))return null;
  return tools.find(t=>t.id===values[0])??null;
 }
+
+// Only public catalog metadata is exposed; no input defaults, files or secrets.
+export function toolboxSearchEntries(tools,labels){
+ const seen=new Set();
+ return tools.map(t=>{
+  if(!validId(t.id)||seen.has(t.id)||typeof t.title!=='string'||!Object.hasOwn(labels,t.category))throw Error('工具目录标识或分类无效');
+  seen.add(t.id);
+  return {href:toolDirectoryHref(t.id),name:t.title,context:'通用工具箱 · '+labels[t.category],description:t.private?'私有服务，需明确授权及管理员配置':'本机工具，按原工具说明操作',scope:'toolbox'};
+ });
+}

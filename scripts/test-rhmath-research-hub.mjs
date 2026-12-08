@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {pages,routePath} from '../cloudflare-rh/public/open-math-pages.js';
 import {searchEntries} from '../cloudflare-rh/public/rh-unified-search.js';
+import {ALL_TOOLS,TOOL_CATEGORY_LABELS} from '../cloudflare-rh/public/toolbox/toolbox-catalog.js';
+import {toolboxSearchEntries} from '../cloudflare-rh/public/toolbox/toolbox-navigation.js';
 import {INTEGRATED_TOOLS,toolHref} from './rhmath-research-compute.mjs';
 import {generateHub} from './rhmath-research-hub.mjs';
 import {researchEntry,researchSearchOptions,RESEARCH_PRESETS} from '../cloudflare-rh/src/latex-research-console.js';
@@ -47,6 +49,14 @@ for(const key of ['platform','tasks','local','discipline','workflow']){
  assert.ok(html.includes('href="#rh-directory-'+key+'"'));
  assert.ok(html.includes('value="'+key+'"'));
 }
+const toolboxEntries=toolboxSearchEntries(ALL_TOOLS,TOOL_CATEGORY_LABELS);
+assert.equal(toolboxEntries.length,189);
+assert.equal(new Set(toolboxEntries.map(t=>t.href)).size,189);
+assert.ok(toolboxEntries.every(t=>Object.keys(t).sort().join(',')==='context,description,href,name,scope'));
+assert.ok(html.includes('<option value="toolbox">通用工具箱</option>'));
+assert.ok(searchEntries(toolboxEntries,'ＪＳＯＮ 格式化',60,'toolbox').rows.some(t=>t.href==='/toolbox/?tool=json-format'));
+assert.equal(searchEntries(toolboxEntries,'JSON',60,'platform').total,0);
+assert.throws(()=>toolboxSearchEntries([ALL_TOOLS[0],ALL_TOOLS[0]],TOOL_CATEGORY_LABELS));
 console.log('统一平台开放数学路由、单一受限脚本、检索排序与去重通过');
 
 for(const omitted of INTEGRATED_TOOLS){

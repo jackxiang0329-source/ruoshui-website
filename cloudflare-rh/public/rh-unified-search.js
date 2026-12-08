@@ -1,6 +1,8 @@
 // 统一入口仅索引现有链接，不创建或运行科研任务。
 // Same destination can have several labels or contexts in different platform sections.
 import {normalizeDirectoryText as normalize,directoryTerms} from './rh-directory-query.js';
+import {ALL_TOOLS,TOOL_CATEGORY_LABELS} from './toolbox/toolbox-catalog.js';
+import {toolboxSearchEntries} from './toolbox/toolbox-navigation.js';
 export function searchEntries(entries,query,limit=60,scope=''){
  const normalized=normalize(String(query).slice(0,160)),terms=directoryTerms(query);
  if(!terms.length)return {total:0,rows:[]};
@@ -36,6 +38,7 @@ if(typeof document!=='undefined'){
    const description=[a.closest('article')?.querySelector('p')?.textContent,a.closest('li')?.querySelector('p')?.textContent].filter(Boolean).join(' · ');
    entries.push({href:raw,name:a.textContent.trim(),context,description,scope:a.closest('section').dataset.searchScope});
   }
+  entries.push(...toolboxSearchEntries(ALL_TOOLS,TOOL_CATEGORY_LABELS));
   function render(){
    const query=input.value.trim();results.replaceChildren();
    if(!query){results.hidden=true;status.textContent='';return}

@@ -2,7 +2,7 @@ name: RHMath continuous candidate contracts
 # Lightweight exact-revision checks; never substitutes for full browser/native release gates.
 on:
   push:
-    branches: ['rhmath/unified-runtime-selftest-20261208', 'rhmath/integration-next-20261208-engine-cleanup']
+    branches: ['rhmath/unified-runtime-selftest-20261208', 'rhmath/integration-next-20261208-toolbox-directory']
   pull_request:
     branches: [main]
     paths:
@@ -56,6 +56,7 @@ jobs:
         run: |
           node scripts/test-rhmath-research-hub.mjs
           node scripts/test-rhmath-toolbox.mjs
+          node scripts/test-rh-latex-dist.mjs
           node scripts/test-rh-deploy-workflow.mjs
           bash -n scripts/install-rhmath-browser-ci.sh
           python3 scripts/rhmath-publication-ci-evidence.py self-test
