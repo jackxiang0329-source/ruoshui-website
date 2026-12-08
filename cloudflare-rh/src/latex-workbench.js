@@ -2134,7 +2134,7 @@ $('downloadSource').onclick=()=>{try{const s=settings();download(s.source,s.mode
 $('downloadTex').onclick=async()=>{if(active||ioBusy)return;ioBusy=true;setBusy(true);try{const p=await prepare(true);download(p.doc,p.name,'application/x-tex')}catch(e){status(e.message)}finally{ioBusy=false;setBusy(false)}};
 $('downloadLog').onclick=()=>download(logDownloadText,'compile.log','text/plain;charset=utf-8');
 function release(job){clearTimeout(job.timer)}
-$('unifiedBusytex').onchange=()=>{lastCompile=null;status($('unifiedBusytex').checked?'统一 BusyTeX 已启用；只使用同源中文资源，失败不自动切换。':'恢复旧 Siglum 路径；其 XeLaTeX 字体故障仍可能存在。')};
+$('unifiedBusytex').onchange=()=>{lastCompile=null;$('runtimeReport').textContent='运行时选择已变化；请重新自检。';status($('unifiedBusytex').checked?'统一 BusyTeX 已启用；只使用同源中文资源，失败不自动切换。':'恢复旧 Siglum 路径；其 XeLaTeX 字体故障仍可能存在。')};
 $('isolatedCompile').onchange=()=>{lastCompile=null;status($('isolatedCompile').checked?'实验性独立会话已启用，下次编译使用该模式。':'已恢复常规编译模式。')};
 function makeCompiler(job,engine,trace){return new SingleOperationCompiler({...engineMountOptions(engine),onLog:trace.push,onProgress:stage=>{if(active===job&&!job.abort.signal.aborted)$('engineProgress').textContent=engineStage(stage)},wasmUrl:latexRuntimeOrigin+'/wasm/busytex.wasm',bundlesUrl:latexRuntimeOrigin+'/bundles',ctanProxyUrl:latexRuntimeOrigin,workerUrl:'/static/latex/worker.js',jsUrl:'/static/latex/busytex.js',xzwasmUrl:'/static/latex/xzwasm.js',enableDocCache:false})}
 async function runEngine(job,payload){
@@ -2152,11 +2152,11 @@ async function runHealthCheck(suite='basic'){
  if(active||ioBusy)return;if(engineGate.busy){status('上一引擎仍在执行或清理，请稍后重试或保存工程后刷新。');return}$('engineProgress').textContent='';
  const job={abort:new AbortController(),timer:null,probe:true,...compileRuntimeOptions($('unifiedBusytex').checked,$('isolatedCompile').checked)};
  active=job;setBusy(true);const report=$('runtimeReport');
- report.textContent=(suite==='extended'?'专项自检：双引擎多轮引用、BibTeX、TikZ 与中文书稿':'基础与中文自检')+'\n正在校验部署资源…';
+ report.textContent=(suite==='extended'?'专项自检：所选运行时的多轮引用、BibTeX、TikZ 与中文书稿':'基础与中文自检')+'\n正在校验部署资源…';
  const probeRun=crypto.randomUUID();
  job.timer=setTimeout(()=>{if(active===job){report.textContent+='\n自检超时；未完成项目不能视为通过。';stop('自检超时。')}},suite==='extended'?480000:240000);
  try{
-  if(job.unifiedRuntime){report.textContent='统一 BusyTeX 同源模式：每个实际编译会话检查固定中文补充包清单；本自检不等同于完整资源哈希审计。'}else{
+  if(job.unifiedRuntime){report.textContent='统一 BusyTeX 同源模式：实际自检覆盖 pdfLaTeX、XeLaTeX、LuaLaTeX；每个编译会话检查固定中文补充包清单。本自检不等同于完整资源哈希审计。\n未测试旧 Siglum 路径及 pdfLaTeX Arphic 中文（统一内核不支持此配置）。'}else{
   const checked=await runtimeProbe(latexRuntimeRelease,job.abort.signal,fetch,PINNED_MANIFEST_SHA256);job.abort.signal.throwIfAborted();
   report.textContent='资源哈希校验通过：'+checked.join('、')+'\n运行版本：'+latexRuntimeRelease;
   try{const wasm=await probeWasm(latexRuntimeOrigin,job.abort.signal);job.abort.signal.throwIfAborted();report.textContent+='\nWASM 文件头检查通过（HTTP '+wasm.status+'；仅检查前 8 字节，不代表完整性或编译成功）。'}catch(e){job.abort.signal.throwIfAborted();report.textContent+='\nWASM 文件头检查未通过：'+(e.message||String(e))+'；继续实际引擎测试。'}

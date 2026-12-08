@@ -117,11 +117,11 @@ const tikzSource=String.raw`\documentclass{article}
 \end{tikzpicture}
 \end{document}
 `;
-export function runtimeCases(suite='basic'){
+export function runtimeCases(suite='basic',{unified=false}={}){
  if(suite==='extended'){
  const book=starter('ctexbook');
  const bookSource=book.main.replace('\\end{document}','RHMathBookReference \\ref{eq:basic}.\n\\end{document}');
- return [
+ const cases=[
   {id:'pdf-reference',label:'pdfLaTeX 多轮公式交叉引用',engine:'pdflatex',source:referenceSource,files:{},arphic:false},
   {id:'pdf-bibtex',label:'pdfLaTeX 自动 BibTeX 与文献编号',engine:'pdflatex',source:bibliographySource,files:{'references.bib':bibliographyData},arphic:false},
   {id:'pdf-tikz',label:'pdfLaTeX TikZ 数学图形及节点文本',engine:'pdflatex',source:tikzSource,files:{},arphic:false},
@@ -129,14 +129,23 @@ export function runtimeCases(suite='basic'){
   {id:'xe-bibtex',label:'XeLaTeX 自动 BibTeX 与文献编号',engine:'xelatex',source:bibliographySource,files:{'references.bib':bibliographyData},arphic:false},
   {id:'xe-book',label:'XeLaTeX 中文 ctexbook 多章节、目录与交叉引用',engine:'xelatex',source:bookSource,files:Object.fromEntries(book.files),arphic:false}
  ];
+ if(unified)for(const item of cases.filter(x=>x.engine==='xelatex')){
+  cases.push({...item,id:item.id.replace(/^xe-/,'lua-'),label:item.label.replace('XeLaTeX','LuaLaTeX'),engine:'lualatex'});
+ }
+ return cases;
  }
  if(suite!=='basic')throw Error('未知自检类型');
- return [
+ const cases=[
   {id:'pdf-basic',label:'pdfLaTeX 基础公式',engine:'pdflatex',source:smokeSource,files:{},arphic:false},
   {id:'xe-basic',label:'XeLaTeX 基础公式',engine:'xelatex',source:smokeSource,files:{},arphic:false},
   {id:'pdf-chinese',label:'pdfLaTeX 中文 CJK 字体',engine:'pdflatex',source:chinesePdfSource,files:{},arphic:true},
   {id:'xe-chinese',label:'XeLaTeX 中文 Fandol 与子文件',engine:'xelatex',source:chineseXeSource,files:{'sections/proof.tex':chineseProof},arphic:false}
  ];
+ if(!unified)return cases;
+ // Unified BusyTeX explicitly does not support the legacy Arphic request.
+ // Test Lua as its own real engine; never silently replace a requested engine.
+ const lua=cases.filter(x=>x.engine==='xelatex').map(item=>({...item,id:item.id.replace(/^xe-/,'lua-'),label:item.label.replace('XeLaTeX','LuaLaTeX'),engine:'lualatex'}));
+ return [...cases.filter(x=>!x.arphic),...lua];
 }
 // Do not include engine logs in the portable report; they are not a stable diagnostic API.
 export function classifyProbe(result,pdfValid,{unified=false}={}){
@@ -148,7 +157,7 @@ export function classifyProbe(result,pdfValid,{unified=false}={}){
 }
 export async function runRuntimeCases({signal,run,pdfValid,extractText=null,onCase=()=>{},suite='basic',unified=false}){
  const results=[];
- for(const item of runtimeCases(suite)){
+ for(const item of runtimeCases(suite,{unified})){
   signal.throwIfAborted();
   onCase(item,null);
   let outcome;
@@ -196,7 +205,7 @@ export function expectedMarkers(id){
   'xe-bibtex':['RHMathCitation [1].','RHMathBibliographyMarker'],
   'xe-book':['RHMathChineseBookMarker','中文数学证明','RHMathBookReference 1.1.','基本不等式','练习']
  };
- return markers[id]||[];
+ return markers[id.startsWith('lua-')?id.replace(/^lua-/,'xe-'):id]||[];
 }
 export function missingMarkers(id,text){
  const compact=String(text).normalize('NFC').replace(/\s+/gu,'');
