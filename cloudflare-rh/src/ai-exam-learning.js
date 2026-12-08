@@ -36,3 +36,17 @@ export function gradePractice(p,answers,elapsedSeconds){
  const focus=Object.entries(byTopic).filter(([,x])=>x.wrong||x.unanswered).sort((a,b)=>b[1].objectiveMax-b[1].earned-(a[1].objectiveMax-a[1].earned)).map(([topic,x])=>({topic,lost:x.objectiveMax-x.earned,advice:'复习该考点，核对错题解析与参考答案后重新练习'}));
  return {schema:'rhmath-local-practice-v1',status:'unofficial_practice',title:p.title,elapsedSeconds,earned,objectiveMax,pendingMax,total:p.statistics.total,items,byTopic,wrong,manual,focus,scope:'仅按当前待审答案核对客观题；主观题未计分，不代表正式考试成绩；不云同步'};
 }
+
+ // Only retry objective questions actually missed in the current in-memory practice.
+ // Preserve original numbers and the original time limit; never change the source paper.
+export function mistakePractice(p,report){
+ if(!report||report.schema!=='rhmath-local-practice-v1'||report.status!=='unofficial_practice'||!Array.isArray(report.wrong)||!report.wrong.length)throw Error('没有可重练的客观错题或未答题');
+ const seen=new Set(),byNumber=new Map(p.questions.map(q=>[q.number,q]));
+ for(const item of report.wrong){
+  const q=byNumber.get(item.number);
+  if(!q||!objective(q)||seen.has(q.number)||!['incorrect','unanswered'].includes(item.status)||item.stem!==q.stem||item.reference!==q.answer||JSON.stringify(item.options)!==JSON.stringify(q.options))throw Error('错题记录与当前试卷不一致');
+  seen.add(q.number);
+ }
+ const questions=p.questions.filter(q=>seen.has(q.number));
+ return {...p,title:p.title,questions,statistics:{...p.statistics,count:questions.length,total:questions.reduce((sum,q)=>sum+q.points,0)}};
+}
