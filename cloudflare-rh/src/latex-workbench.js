@@ -2706,7 +2706,7 @@ $('aiPlatformPlan').onclick=async()=>{
   const messages=projectPlanningMessages(project,goal),target=aiEndpoint(config.endpoint,config.protocol,config.model);
   if(!config.key.trim()||!config.model.trim())throw Error('请先填写模型和 API Key');
   if(!current())throw Error('配置已变化');
-  if(!confirm('向 '+new URL(target).origin+' 发送规划目标及 '+project.tasks.length+' 项任务的标题、模块、编号、依赖和回执存在状态？可能产生 API 费用。不发送原件、文件摘要、结果正文、聊天记录或其他附件。请先确认任务标题不含敏感信息。'))return;
+  if(!confirm('向 '+new URL(target).origin+' 发送规划目标及 '+project.tasks.length+' 项任务的标题、模块、编号、依赖、回执存在状态及本机可编排性和必要前序编号？可能产生 API 费用。不发送原件、文件摘要、结果正文、聊天记录或其他附件。请先确认任务标题不含敏感信息。'))return;
   $('aiPlatformPlanStatus').textContent='正在请求模型编排现有任务…';
   const raw=await requestAiProject({...config,messages,signal:abort.signal});
   if(!current())throw Error('配置或规划目标已变化');
