@@ -53,7 +53,7 @@ import {bindEditor} from './latex-editor.js';
 import {bibliographyLibrary,planBibFieldEdit,planBibAppend,planBibKeyRename,auditBibliography} from './latex-bib-library.mjs';
 import {createFileTabs} from './latex-file-tabs.mjs';
 import {examEditionEntries,compileExamEdition,createExamResultStore} from './latex-exam-editions.mjs';
-import {starter,inspectProject,logWarnings,pdfValid,assessCompileLog} from './latex-starters.js';
+import {starter,inspectProject,logWarnings,pdfValid,assessCompileLog,assessCompileResult} from './latex-starters.js';
 import {createProfessionalPanel,loadElegantAssets,professionalOcrRoute,readProfessionalOcr,companionTarget,convertCompanion} from './latex-ai-professional.js';
 import {bindAdvanced} from './latex-advanced.js';
 import {suggestProjectProfile} from '../latex-workbench/quick/policy.mjs';
@@ -2139,7 +2139,8 @@ $('isolatedCompile').onchange=()=>{lastCompile=null;status($('isolatedCompile').
 function makeCompiler(job,engine,trace){return new SingleOperationCompiler({...engineMountOptions(engine),onLog:trace.push,onProgress:stage=>{if(active===job&&!job.abort.signal.aborted)$('engineProgress').textContent=engineStage(stage)},wasmUrl:latexRuntimeOrigin+'/wasm/busytex.wasm',bundlesUrl:latexRuntimeOrigin+'/bundles',ctanProxyUrl:latexRuntimeOrigin,workerUrl:'/static/latex/worker.js',jsUrl:'/static/latex/busytex.js',xzwasmUrl:'/static/latex/xzwasm.js',enableDocCache:false})}
 async function runEngine(job,payload){
  const progress=stage=>{if(active===job&&!job.abort.signal.aborted)$('engineProgress').textContent=engineStage(stage)};
- if($('unifiedBusytex').checked){job.isolated=true;progress('init');return compileInSession(payload,{signal:job.abort.signal,onProgress:progress,runtime:'busytex'})}
+ job.unifiedRuntime=$('unifiedBusytex').checked;
+ if(job.unifiedRuntime){job.isolated=true;progress('init');return compileInSession(payload,{signal:job.abort.signal,onProgress:progress,runtime:'busytex'})}
  if(job.isolated){progress('init');return compileInSession(payload,{signal:job.abort.signal,onProgress:progress})}
  const trace=createEngineTrace();
  try{
@@ -2212,7 +2213,7 @@ async function compileProject(force=false,signal=null){
  idleCompile.cancel();if(active||ioBusy)return;if(composingSource||composingChild){status('请先完成中文输入，再编译。');return}if(engineGate.busy){status('上一引擎仍在执行或清理，请稍后重试或保存工程后刷新。');return}$('engineProgress').textContent='';clearResult();
  let p,identity;ioBusy=true;setBusy(true);try{const blocked=handoffBlock(handoff);if(blocked){showAdvancedProfileBlock(blocked);status(blocked);return {kind:'advanced-profile-required',error:blocked,log:''}}if(editing)await commitDependencyBuffer();checkProject(files);p=await prepare();identity=compileIdentity(p,files)}catch(e){status(e.message);return}finally{ioBusy=false;setBusy(false)}
  if(signal?.aborted)return;
- if(lastGood&&reusableCompile(lastCompile,identity,force)){showLog(lastCompile.log,p.doc);showAdvice('',lastCompile.log);displayPdf(lastGood,p.name,lastCompile.sync,identity);const warnings=logWarnings(lastCompile.log);if(warnings.length)$('logDetails').open=true;status('PDF 已生成（复用本次会话完全相同的成功输入；未重新运行 TeX）'+(warnings.length?'，仍需处理：'+warnings.join('、'):'。'));$('autoCompileInfo').textContent='输入完全相同，跳过重复编译。';return}
+ if(lastGood&&reusableCompile(lastCompile,identity,force)){showLog(lastCompile.log,p.doc);showAdvice('',lastCompile.log);displayPdf(lastGood,p.name,lastCompile.sync,identity);const warnings=lastCompile.warnings??logWarnings(lastCompile.log);if(warnings.length)$('logDetails').open=true;status('PDF 已生成（复用本次会话完全相同的成功输入；未重新运行 TeX）'+(warnings.length?'，仍需处理：'+warnings.join('、'):'。'));$('autoCompileInfo').textContent='输入完全相同，跳过重复编译。';return}
  // Do not promote a previous success after a failed or cancelled real attempt.
  lastCompile=null;
  const job={abort:new AbortController(),timer:null,identity,generation:editGeneration,isolated:$('isolatedCompile').checked};active=job;setBusy(true);
@@ -2227,9 +2228,9 @@ async function compileProject(force=false,signal=null){
   const attempt=()=>{status('正在使用 '+p.engine+' 编译 '+(resultIsCurrent(job,active,editGeneration)?'当前':'旧')+'源码快照…');return runEngine(job,{source:p.doc,engine:p.engine,mainFile:p.name,additionalFiles,arphic})};
   const {result,firstFailure}=await runCompileAttempts(attempt,{signal:job.abort.signal,isCurrent:()=>resultIsCurrent(job,active,editGeneration),onRetry:()=>status('检测到暂时性资源故障，正在重建引擎并重试一次…')});
   if(active!==job)return;
-  const quality=assessCompileLog(result.log,result.error,result.engineTrace);
+  const quality=assessCompileResult(result,{unified:job.unifiedRuntime===true});
   if(!resultIsCurrent(job,active,editGeneration)){
-   if(result.success&&pdfValid(result.pdf)&&quality.reusable){const oldFile=new File([result.pdf],p.name.replace(/\.tex$/i,'.pdf'),{type:'application/pdf'});rememberLastGood(oldFile,p.name,p.engine);if(lastGood)lastCompile=boundedCompileRecord(identity,lastGood,result.log,boundedSync(result.syncTexData));status('旧快照编译成功；当前稿件已变化，未更新当前 PDF。'+(lastGood?'旧结果可在上次成功结果区下载。':'旧结果超过会话保存上限。'))}
+   if(result.success&&pdfValid(result.pdf)&&quality.reusable){const oldFile=new File([result.pdf],p.name.replace(/\.tex$/i,'.pdf'),{type:'application/pdf'});rememberLastGood(oldFile,p.name,p.engine);if(lastGood){lastCompile=boundedCompileRecord(identity,lastGood,result.log,boundedSync(result.syncTexData));if(lastCompile)lastCompile.warnings=quality.warnings.slice()}status('旧快照编译成功；当前稿件已变化，未更新当前 PDF。'+(lastGood?'旧结果可在上次成功结果区下载。':'旧结果超过会话保存上限。'))}
    else status(result.success&&pdfValid(result.pdf)?'旧快照生成 PDF，但日志仍需核验；不覆盖上次成功结果。':'旧快照编译失败；当前稿件已变化，不展示旧错误定位。');
    return;
   }
@@ -2239,7 +2240,7 @@ async function compileProject(force=false,signal=null){
   if(!result.success){$('logDetails').open=true;status('编译失败：'+latexProblem(result.error,result.log||''));return {kind:compileFailureKind(result.error,result.log,result.engineTrace),error:result.error||'',log:result.log||''}}
   const bytes=result.pdf;if(!pdfValid(bytes))throw Error('引擎未返回完整 PDF 文件。');
   displayPdf(bytes,p.name,result.syncTexData,identity);
-  if(quality.reusable){rememberLastGood(pdfFile,p.name,p.engine);if(lastGood)lastCompile=boundedCompileRecord(identity,lastGood,logText,currentSync)}
+  if(quality.reusable){rememberLastGood(pdfFile,p.name,p.engine);if(lastGood){lastCompile=boundedCompileRecord(identity,lastGood,logText,currentSync);if(lastCompile)lastCompile.warnings=quality.warnings.slice()}}
   $('autoCompileInfo').textContent=quality.reusable?'真实引擎编译完成。':'PDF 可预览和下载，但日志待核验；不缓存为成功结果。';
   const warnings=quality.warnings;if(warnings.length)$('logDetails').open=true;status(warnings.length?'PDF 已生成，但仍需核对：'+warnings.join('、')+'。'+(quality.reusable?'':'不覆盖上次成功 PDF，不复用本次结果。'):'PDF 已生成。请核对数学内容和排版。');
   return {kind:'pdf-produced',file:pdfFile,identity,generation:job.generation,quality};
@@ -2314,7 +2315,7 @@ async function deliverLayoutTrial(record,signal){
   const result=await runEngine(job,{source:trial.source,engine:identity.engine,mainFile:identity.name,additionalFiles,arphic:identity.engine==='pdflatex'&&needsArphic([trial.source,...trial.dependencies.filter(([p])=>/\.(?:tex|ltx)$/i.test(p)).map(([,b])=>decoder.decode(b))])});
   job.abort.signal.throwIfAborted();signal.throwIfAborted();if(active!==job||!current())throw Error('原稿已变化。');
   if(!result.success||!pdfValid(result.pdf))throw Error('排版候选未生成有效 PDF。');
-  const quality=assessCompileLog(result.log,result.error,result.engineTrace);
+  const quality=assessCompileResult(result,{unified:job.unifiedRuntime===true});
   const pdf=new File([result.pdf],'layout-candidate.pdf',{type:'application/pdf'});
   const audit=await auditAiPdf(pdf,{signal:job.abort.signal,warnings:quality.warnings});
   job.abort.signal.throwIfAborted();signal.throwIfAborted();if(active!==job||!current())throw Error('原稿已变化。');

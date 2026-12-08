@@ -270,6 +270,15 @@ function completePassTranscript(result,entries,finalTex){
  }
  return length===log.length&&sections.join('\n\n')===log;
 }
+// Forward only exact, bounded pass evidence; the receiver rechecks equality
+// with the unmodified aggregate log before settling transient notices.
+export function verifiedPassEvidence(result){
+ const logs=result?.logs;
+ if(!Array.isArray(logs)||!logs.length||logs.length>64)return null;
+ const finalTex=logs.filter(texPass).at(-1);
+ if(!completePassTranscript(result,logs,finalTex))return null;
+ return logs.map(({cmd,exit_code,texmflog,missfontlog,log,stdout,stderr})=>({cmd,exit_code,texmflog,missfontlog,log,stdout,stderr}));
+}
 export function resultQualityWarnings(result){
  const entries=Array.isArray(result?.logs)?result.logs.slice(0,64):[];
  const finalTex=entries.filter(texPass).at(-1);

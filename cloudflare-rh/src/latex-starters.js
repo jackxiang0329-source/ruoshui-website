@@ -1,5 +1,5 @@
 import {logExcerpt,LOG_LIMIT} from './latex-log.js';
-import {bibliographyLogReport} from '../latex-workbench/quick/busytex-contract.mjs';
+import {bibliographyLogReport,verifiedPassEvidence,resultQualityWarnings} from '../latex-workbench/quick/busytex-contract.mjs';
 import {activeTex,literalReferences} from './latex-source-plan.js';
 import {missingResources,missingFonts,nativeFontRuntimeFailure,runtimeCapacityFailure} from '../latex-workbench/quick/busytex-contract.mjs';
 // Original starter projects, not distributions of third-party Elegant classes.
@@ -197,6 +197,24 @@ export function assessCompileLog(log,error='',engineTrace=''){
  const blocking=out.length>0||bibliography.requiresReview;
  if(/Overfull \\[hv]box/i.test(s))out.push('版面溢出');
  return {warnings:out,reusable:!blocking};
+}
+// Only a verified same-runtime pass transcript can settle aggregate early
+// reference/rerun notices. Never relax the legacy or native log contract.
+export function assessCompileResult(result,{unified=false}={}){
+ const baseline=assessCompileLog(result?.log,result?.error,result?.engineTrace);
+ if(!unified||result?.success!==true)return baseline;
+ const evidence={success:true,log:result.log,error:result.error,engineTrace:result.engineTrace,logs:result.qualityPasses};
+ if(!verifiedPassEvidence(evidence))return baseline;
+ const shared=resultQualityWarnings(evidence);
+ const settled=new Set(['未解析的引用或文献','建议再次编译或运行文献工具']);
+ const transient=new Set(['references','citations','rerun']);
+ const hasTransient=shared.some(w=>transient.has(w.code));
+ const retained=baseline.warnings.filter(w=>hasTransient||!settled.has(w));
+ // Require both contracts. Shared hard faults never disappear even if the
+ // legacy summary would not recognize their source channel.
+ const warnings=[...new Set([...retained,...shared.filter(w=>w.code!=='layout').map(w=>w.message)])];
+ if(shared.some(w=>w.code==='layout')&&!warnings.includes('版面溢出'))warnings.push('版面溢出');
+ return {warnings,reusable:!warnings.some(w=>w!=='版面溢出')&&!shared.some(w=>w.code!=='layout')};
 }
 export function logWarnings(log){return assessCompileLog(log).warnings}
 export function pdfValid(value){
