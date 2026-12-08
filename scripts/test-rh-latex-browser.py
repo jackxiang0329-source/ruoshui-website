@@ -450,8 +450,22 @@ try:
             toolbox.get_by_role('button',name='文件头与SHA-256检查（非杀毒）',exact=True).click()
             toolbox.locator('#fields input[type=file]').set_input_files({'name':'abc.txt','mimeType':'text/plain','buffer':b'abc'})
             toolbox.locator('#run').click()
-            expect(toolbox.locator('#status')).to_contain_text('本机结构检查')
-            assert json.loads(toolbox.locator('#result').inner_text())['sha256']=='ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad'
+            expect(toolbox.locator('#status')).to_contain_text('未提供预期摘要')
+            abc_digest='ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad'
+            report=json.loads(toolbox.locator('#result').inner_text())
+            assert report['sha256']==abc_digest and report['checksumStatus']=='not-provided' and report['expectedSha256'] is None
+            checksum=toolbox.locator('#fields input[type=text]')
+            expect(checksum).to_have_count(1)
+            checksum.fill(abc_digest.upper())
+            toolbox.locator('#run').click()
+            expect(toolbox.locator('#status')).to_contain_text('SHA-256 匹配')
+            report=json.loads(toolbox.locator('#result').inner_text())
+            assert report['sha256']==abc_digest and report['checksumStatus']=='matched' and report['expectedSha256']==abc_digest
+            checksum.fill('0'*64)
+            toolbox.locator('#run').click()
+            expect(toolbox.locator('#status')).to_contain_text('SHA-256 不匹配')
+            report=json.loads(toolbox.locator('#result').inner_text())
+            assert report['sha256']==abc_digest and report['checksumStatus']=='mismatch' and report['expectedSha256']=='0'*64
             apk=io.BytesIO()
             with zipfile.ZipFile(apk,'w',compression=zipfile.ZIP_DEFLATED) as z:
                 z.writestr('AndroidManifest.xml',b'fixture')
@@ -460,8 +474,9 @@ try:
             toolbox.get_by_role('button',name='APK安装包结构检查（不验证签名）',exact=True).click()
             toolbox.locator('#fields input[type=file]').set_input_files({'name':'fixture.apk','mimeType':'application/vnd.android.package-archive','buffer':apk.getvalue()})
             toolbox.locator('#run').click()
-            expect(toolbox.locator('#status')).to_contain_text('本机结构检查')
+            expect(toolbox.locator('#status')).to_contain_text('未提供预期摘要')
             report=json.loads(toolbox.locator('#result').inner_text())
+            assert report['checksumStatus']=='not-provided' and report['sha256']==hashlib.sha256(apk.getvalue()).hexdigest()
             assert report['entries']==2 and report['dexEntries']==1 and not report['apkSigningBlockEnvelopePresent']
             print('PASS file SHA-256 and APK structure inspection',flush=True)
             toolbox.locator('#query').fill('食物热量计算')
