@@ -49,9 +49,12 @@ def same_link(base, href, scope):
 class SameOriginRedirect(HTTPRedirectHandler):
     def __init__(self, scope):
         self.scope = scope
+        self.robots = None
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         if origin(newurl) != self.scope:
             raise ValueError("跳过跨站重定向")
+        if self.robots is not None and not self.robots.can_fetch(AGENT, newurl):
+            raise ValueError("跳过 robots.txt 禁止的重定向")
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 class Links(HTMLParser):
@@ -123,6 +126,8 @@ def file_details(path, link, url, filename):
     title, text = "", ""
     # 可选本地 PDF 内容识别；无依赖也可以按网页和原名工作。
     try:
+        if path.stat().st_size > 25 * 1024**2:
+            raise ValueError("超出可选文本提取大小")
         from pypdf import PdfReader
         reader = PdfReader(str(path), strict=False)
         if not reader.is_encrypted:
@@ -166,11 +171,17 @@ def collect(start, output, depth=1, stop=None, emit=print):
     stop = stop or threading.Event()
     scope = origin(start)
     start = urldefrag(start)[0]
-    root = (Path(output).expanduser() / clean(scope[1])).resolve()
+    base = Path(output).expanduser().resolve()
+    root = (base / clean(scope[1])).resolve()
+    if not root.is_relative_to(base):
+        raise ValueError("网站资料目录不在所选目录内")
     root.mkdir(parents=True, exist_ok=True)
     manifest = root / "RHMath-PDF-采集记录.jsonl"
+    if manifest.is_symlink():
+        raise ValueError("不接受符号链接形式的采集记录")
     hashes = load_records(manifest, root)
-    opener = build_opener(SameOriginRedirect(scope))
+    redirect = SameOriginRedirect(scope)
+    opener = build_opener(redirect)
     def request(url):
         if stop.is_set():
             raise InterruptedError("已取消")
@@ -187,6 +198,7 @@ def collect(start, output, depth=1, stop=None, emit=print):
         if exc.code not in (404, 410):
             raise ValueError("无法确认网站访问规则：HTTP " + str(exc.code)) from exc
         robots.parse([])
+    redirect.robots = robots
     delay = max(0.5, robots.crawl_delay(AGENT) or robots.crawl_delay("*") or 0.5)
     rate = robots.request_rate(AGENT) or robots.request_rate("*")
     if rate and rate.requests:
@@ -247,13 +259,13 @@ def collect(start, output, depth=1, stop=None, emit=print):
                         continue
                     title, text = file_details(tmp, label, final, response.headers.get_filename())
                     folder = root.joinpath(*map(clean, classify(title, section, text)))
-                    folder.mkdir(parents=True, exist_ok=True)
                     if not folder.resolve().is_relative_to(root):
                         raise ValueError("不允许写入资料目录之外")
+                    folder.mkdir(parents=True, exist_ok=True)
                     target = folder / (clean(title) + ".pdf")
                     n = 0
                     while target.exists():
-                        if target.is_file() and digest_file(target) == sha:
+                        if target.is_file() and not target.is_symlink() and digest_file(target) == sha:
                             break
                         n += 1
                         target = folder / (clean(title) + "-" + sha[:10] + "-" + str(n) + ".pdf")
