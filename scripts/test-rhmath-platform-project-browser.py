@@ -537,6 +537,7 @@ try:
         other.locator('#result-verify-all').click()
         expect(other.locator('#status')).to_contain_text('包内全部 3 项记录与当前本机回执一致')
         expect(other.locator('#revision')).to_have_text(before_revision)
+        assert other.locator('#result-bundle').evaluate('(n)=>n.files.length')==1
         other.locator('#result-bundle').set_input_files({'name':'historical-pipeline.json','mimeType':'application/json','buffer':json.dumps(historical).encode()})
         other.locator('#result-verify-all').click()
         expect(other.locator('#status')).to_contain_text('包内全部 2 项记录与当前本机回执一致')
@@ -565,8 +566,9 @@ try:
         expect(other.locator('#status')).to_contain_text('出版参考 2 项结果与当前回执及原始成果包一致')
         expect(other.locator('#status')).to_contain_text(hashlib.sha256(Path(reference_path).read_bytes()).hexdigest())
         expect(other.locator('#revision')).to_have_text(before_revision)
-        other.locator('#result-bundle').set_input_files(str(archive_path))
-        other.locator('#publication-tasks').select_option([archive_ids[2],archive_ids[0]])
+        assert other.locator('#result-bundle').evaluate('(n)=>n.files.length')==1
+        assert other.locator('#publication-reference').evaluate('(n)=>n.files.length')==1
+        assert set(other.locator('#publication-tasks').evaluate('(n)=>Array.from(n.selectedOptions,o=>o.value)'))=={archive_ids[2],archive_ids[0]}
         with other.expect_download(timeout=15000) as report_info:
             other.locator('#publication-report').click()
         assert report_info.value.suggested_filename.endswith('.html')
@@ -763,14 +765,16 @@ try:
         expect(other.locator('#revision')).to_have_text(before_revision)
         expect(other.locator('#status')).to_contain_text('全部7项文件及摘要清单重读通过')
         print('PASS: actual unified research publication bundle, common reference and all seven file digests',flush=True)
-        # Export refreshes project context; explicitly select both actual files again.
-        other.locator('#result-bundle').set_input_files(str(archive_path))
+        # Read-only publication operations keep selections until the project changes.
+        assert other.locator('#result-bundle').evaluate('(n)=>n.files.length')==1
+        assert set(other.locator('#publication-tasks').evaluate('(n)=>Array.from(n.selectedOptions,o=>o.value)'))=={archive_ids[2],archive_ids[0]}
         other.locator('#publication-bundle-file').set_input_files(str(delivery_info.value.path()))
         other.locator('#publication-bundle-verify').click()
         expect(other.locator('#status')).to_contain_text('统一出版包 7 项文件反向核验通过',timeout=30000)
         expect(other.locator('#revision')).to_have_text(before_revision)
-        expect(other.locator('#result-bundle')).to_have_value('')
-        expect(other.locator('#publication-bundle-file')).to_have_value('')
+        assert other.locator('#result-bundle').evaluate('(n)=>n.files.length')==1
+        assert other.locator('#publication-bundle-file').evaluate('(n)=>n.files.length')==1
+        assert set(other.locator('#publication-tasks').evaluate('(n)=>Array.from(n.selectedOptions,o=>o.value)'))=={archive_ids[2],archive_ids[0]}
         with zipfile.ZipFile(delivery_info.value.path()) as z:
             actual={name:z.read(name) for name in z.namelist()}
         def delivery_variant(name, payload, rehash):

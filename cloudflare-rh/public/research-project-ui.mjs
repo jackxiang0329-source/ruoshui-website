@@ -196,16 +196,16 @@ function render(){
  filterTasks();lock(busy);
 }
 async function refresh(preferred=current?.id){rows=await listProjects(db);rows.sort((a,b)=>a.title.localeCompare(b.title,'zh-CN')||a.id.localeCompare(b.id));current=rows.find(p=>p.id===preferred)||rows[0]||null;render()}
-// Read the persisted version immediately before presenting a verified result or downloading.
+// Read only the current project before presenting verified results or downloading.
 async function refreshChecked(snapshot,result,message){
- await refresh(snapshot.id);
+ await ensureCurrentVersion(snapshot,message);
  if(current?.id!==snapshot.id||current.revision!==snapshot.revision||result.projectId!==snapshot.id||result.revision!==snapshot.revision)throw Error(message);
 }
 // Preserve selected files on a successful preflight; invalidate them only on stale state.
 async function ensureCurrentVersion(snapshot,message='项目版本已变化，请重新选择任务与登记原件'){
  if(!snapshot)throw Error('请先建立项目');
  const latest=await getProject(db,snapshot.id);
- if(!latest||latest.revision!==snapshot.revision){
+ if(!latest||current?.id!==snapshot.id||current.revision!==snapshot.revision||latest.revision!==snapshot.revision){
   await refresh(snapshot.id);
   throw Error(message);
  }
@@ -244,8 +244,8 @@ $('batch-resume').onclick=()=>run(()=>withReadCancellation(async(signal,check)=>
  const f=$('batch-resume-file').files?.[0],snapshot=current;
  if(!f||f.size>MAX_BATCH_RESUME_BYTES)throw Error('请选择不超过34 MiB的部分批量结果包');
  const proposal=await prepareProjectBatchResume(snapshot,f,{signal});
- // 重新读取跨标签页可能更新的项目，不把旧版本的选择用于新版本。
- await refresh(snapshot.id);check();
+ // 保留当前已选原件；陈旧版本必须刷新，不能把旧计划应用于新版本。
+ await ensureCurrentVersion(snapshot);check();
  const plan=validateProjectBatchProposal(current,proposal);
  showBatchPlan(plan,true);
  status('已核对原结果包及本机回执，仅选择 '+plan.length+' 项剩余任务；请重新选择所需原件并明确执行。');
@@ -254,7 +254,7 @@ $('pipeline-resume').onclick=()=>run(()=>withReadCancellation(async(signal,check
  const f=$('pipeline-resume-file').files?.[0],snapshot=current;
  if(!f||f.size>MAX_PIPELINE_RESUME_BYTES)throw Error('请选择不超过16 MiB的部分流水线结果包');
  const recovered=await prepareProjectPipelineResume(snapshot,f,{signal});
- await refresh(snapshot.id);check();
+ await ensureCurrentVersion(snapshot);check();
  const plan=validateProjectBatchProposal(current,recovered.proposal);
  showBatchPlan(plan,true);
  requestDownload(recovered.raw,'application/json',recovered.file.name);
@@ -268,7 +268,10 @@ $('source-audit-run').onclick=()=>run(()=>withReadCancellation(async(signal,chec
  await refreshChecked(snapshot,report,'项目版本已变化，请重新核验原件');check();
  const c=report.counts;
  $('source-audit-summary').textContent='已匹配 '+c.matched+' 份登记资料；本次未匹配 '+c.missing+' 份；未登记 '+c.unregistered+' 份；重复选择 '+c.duplicates+' 份；长度冲突 '+c.sizeConflicts+' 份。\n'+report.missing.map(f=>'未匹配：'+f.name).join('\n');
- if(confirm('下载原件核验报告 JSON？包含文件名称与摘要，请妥善保存。'))requestDownload(JSON.stringify(report,null,2),'application/json','rhmath-source-audit-'+report.projectId+'.json');
+ if(confirm('下载原件核验报告 JSON？包含文件名称与摘要，请妥善保存。')){
+  await refreshChecked(snapshot,report,'项目版本已变化，请重新核验原件');check();
+  requestDownload(JSON.stringify(report,null,2),'application/json','rhmath-source-audit-'+report.projectId+'.json');
+ }
  status('原件核验完成；未执行任务、未写入项目或上传文件。');
 }));
 $('evidence-export').onclick=()=>run(()=>withReadCancellation(async(signal,check)=>{
