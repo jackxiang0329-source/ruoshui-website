@@ -1004,3 +1004,8 @@
 
 - 增量 `9c1b514` [候选合同](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/48092363160)全部通过；[实验室真实UI验收](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/48092363186)在安装Chromium阶段失败。日志明确为Ubuntu 26.04与Playwright 1.57不兼容，未进入实际UI测试，不归因于网站功能。
 - 将实验室固定至Ubuntu 24.04，复用统一安装器的lab配置；保留原实验室Playwright 1.57与主站1.56、固定科学依赖，真实启动验证，设置下载超时及有限安装时限。不伪造OS、不跳过真实浏览器或任何生产门禁。新增固定系统合同与触发路径；最新提交待验证。
+
+## 2026-12-08 归并编排、资料索引、目录及独立验收架构
+
+- PR #46 `a23a8f4` [候选合同](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/48093003342)通过，[实验室真实UI验收](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/48093003177)已实际完成Chromium安装，桌面与移动端功能仍待结果。归并该PR全部五个提交至PR #42的整合分支，不代表合入生产main或完成发布。
+- 增量实现资料反向索引到任务筛选的直接导航，按SHA-256精确匹配，切换项目重置筛选；保留已选原件，不执行、不写入。任务标题NFKC归一。相同项目名称、未变任务等通过CAS后不再执行冗余IndexedDB写入及界面重建；旧版本即使无变化仍拒绝。新增核心与真实浏览器回归，新提交待验收。生产门禁不变。

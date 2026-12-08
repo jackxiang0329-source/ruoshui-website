@@ -902,7 +902,7 @@ export function changeProject(current,expected,command){
  const p=validateProject(current);need(p.revision===expected,'项目版本已变化，请刷新后重试');
  need(command&&typeof command==='object','缺少操作');
  switch(command.type){
-  case 'rename': need(obj(command,['type','title']),'操作无效');p.title=command.title;break;
+  case 'rename': need(obj(command,['type','title'])&&text(command.title,100),'项目名称无效');if(p.title===command.title)return p;p.title=command.title;break;
   case 'add-file': {
    need(obj(command,['type','file']),'操作无效');
    const f=command.file;need(obj(f,['sha256','name','bytes'])&&digest(f.sha256)&&filename(f.name)&&int(f.bytes,0,MAX_FILE_BYTES),'资料引用无效');

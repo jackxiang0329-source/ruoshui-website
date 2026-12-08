@@ -8,6 +8,9 @@ const q=changeProject(p,0,{type:'add-file',file:f});assert.equal(q.revision,1);a
 assert.deepEqual(changeProject(q,1,{type:'add-file',file:{...f,name:'同内容.csv'}}),q);
 assert.throws(()=>changeProject(q,1,{type:'add-file',file:{...f,bytes:9}}),/冲突/);
 assert.throws(()=>changeProject(q,0,{type:'rename',title:'旧版本'}),/版本/);
+assert.deepEqual(changeProject(q,1,{type:'rename',title:q.title}),q);
+assert.throws(()=>changeProject(q,0,{type:'rename',title:q.title}),/版本/);
+assert.throws(()=>changeProject(q,1,{type:'rename',title:'  '}),/名称/);
 const task={id:id(2),module:'research',title:'真实计算计划',inputs:[f.sha256],dependsOn:[]};
 const r=changeProject(q,1,{type:'add-task',task});
 const s=changeProject(r,2,{type:'add-task',task:{id:id(3),module:'latex',title:'排版计划',inputs:[],dependsOn:[task.id]}});

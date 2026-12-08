@@ -41,16 +41,18 @@ function handoffFields(parent,module,label,columnsLabel){
 }
 // 筛选只改变列表可见性，不重建控件、清空所选文件、变更批量任务或写入存储。
 function filterTasks(){
- const query=$('task-filter-query').value.trim().toLocaleLowerCase('zh-CN'),module=$('task-filter-module').value,state=$('task-filter-state').value;
+ const query=$('task-filter-query').value.normalize('NFKC').trim().toLocaleLowerCase('zh-CN'),module=$('task-filter-module').value,state=$('task-filter-state').value,source=$('task-filter-source').value;
  const nodes=Array.from($('tasks').children);let shown=0;
- for(const row of nodes){const match=(!query||row.dataset.searchTitle.includes(query))&&(!module||row.dataset.module===module)&&(!state||row.dataset.receiptState===state);row.hidden=!match;if(match)shown++}
+ const sourceTasks=source?new Set(current?.tasks.filter(t=>t.inputs.includes(source)).map(t=>t.id)||[]):null;
+ for(const row of nodes){const match=(!query||row.dataset.searchTitle.includes(query))&&(!module||row.dataset.module===module)&&(!state||row.dataset.receiptState===state)&&(!sourceTasks||sourceTasks.has(row.dataset.taskId));row.hidden=!match;if(match)shown++}
  $('task-filter-summary').textContent='显示 '+shown+' / '+nodes.length+' 项任务。仅筛选浏览，不影响任务计划、批量选择或回执。'+(shown===0&&nodes.length?' 没有符合条件的任务。':'');
 }
-function resetTaskFilters(){for(const id of ['task-filter-query','task-filter-module','task-filter-state'])$(id).value='';filterTasks()}
+const taskFilterIds=['task-filter-query','task-filter-module','task-filter-state','task-filter-source'];
+function resetTaskFilters(){for(const id of taskFilterIds)$(id).value='';filterTasks()}
 let renderedProjectId=null;
 function render(){
  const changed=renderedProjectId!==current?.id;renderedProjectId=current?.id??null;
- if(changed)for(const id of ['task-filter-query','task-filter-module','task-filter-state'])$(id).value='';
+ if(changed)for(const id of taskFilterIds)$(id).value='';
  choices($('projects'),rows.map(p=>[p.title+' · v'+p.revision,p.id]));
  if(current)$('projects').value=current.id;
  $('active').hidden=!current;
@@ -71,7 +73,9 @@ function render(){
  for(const id of ['evidence-tasks','publication-tasks','result-task'])choices($(id),resultOptions);
  $('source-audit-summary').textContent='';
  $('files').replaceChildren();
- const sourceOverview=projectSourceOverview(current);
+ const sourceOverview=projectSourceOverview(current),previousSourceFilter=$('task-filter-source').value;
+ choices($('task-filter-source'),[['全部资料',''],...sourceOverview.files.map(f=>[f.name+' · '+f.sha256.slice(0,12),f.sha256])]);
+ $('task-filter-source').value=sourceOverview.files.some(f=>f.sha256===previousSourceFilter)?previousSourceFilter:'';
  $('source-usage-summary').textContent='共 '+sourceOverview.files.length+' 份资料 · '+sourceOverview.totalBytes+' 字节；未被任务引用 '+sourceOverview.unusedCount+' 份 · '+sourceOverview.unusedBytes+' 字节。';
  choices($('unused-sources'),sourceOverview.files.filter(f=>!f.tasks.length).map(f=>[f.name+' · '+f.sha256.slice(0,12)+' · '+f.bytes+' 字节',f.sha256]));
  for(const f of sourceOverview.files){
@@ -80,6 +84,10 @@ function render(){
   if(f.tasks.length){
    row.append(make('p','被 '+f.tasks.length+' 项任务引用，不能移除：'));
    const list=make('ul');for(const task of f.tasks){const li=make('li',MODULES[task.module].label+' · '+task.title+(task.derived?'（派生任务）':''));list.append(li)}row.append(list);
+   row.append(button('查看关联任务',()=>{
+    resetTaskFilters();$('task-filter-source').value=f.sha256;filterTasks();
+    $('project-tasks').scrollIntoView({block:'start'});
+   }));
   }else row.append(make('p','未被任务引用'),button('移除引用',()=>removeUnusedSources([f.sha256])));
   $('files').append(row);
  }
@@ -87,7 +95,7 @@ function render(){
  for(const t of current.tasks){
   const view=byId.get(t.id);
   const row=make('div');row.className='entry';const a=make('a','打开模块');a.href=taskRoute(t);a.target='_blank';a.rel='noopener';
-  const heading=make('strong',t.title);heading.dataset.taskTitle='true';row.dataset.taskId=t.id;row.dataset.searchTitle=t.title.toLocaleLowerCase('zh-CN');row.dataset.module=t.module;row.dataset.receiptState=view.receiptState;
+  const heading=make('strong',t.title);heading.dataset.taskTitle='true';row.dataset.taskId=t.id;row.dataset.searchTitle=t.title.normalize('NFKC').toLocaleLowerCase('zh-CN');row.dataset.module=t.module;row.dataset.receiptState=view.receiptState;
   row.append(heading,make('p',MODULES[t.module].label+(t.receipt?(view.receiptState==='executed'?' · 本机执行已返回（非独立正确性认证）':' · 本机复算一致（非独立正确性认证）'):' · 计划（未核验执行）')),make('p','资料：'+(t.inputs.map(h=>current.files.find(f=>f.sha256===h).name).join('、')||'无')+'；依赖：'+(t.dependsOn.map(i=>current.tasks.find(x=>x.id===i).title).join('、')||'无')),a,make('p'),button('删除计划',()=>mutate({type:'remove-task',id:t.id})));if(t.receipt){row.append(make('p',t.receipt.boundInput?'已绑定登记原件':'无登记原件绑定；只验证记录内输入'),make('p','原记录 SHA-256'),make('code',t.receipt.recordSha256),make('p','计算结果 SHA-256'),make('code',t.receipt.resultSha256),make('p'),button('移除复算摘要',()=>mutate({type:'clear-receipt',id:t.id})))}
   if(view.direct)row.append(make('p',formatReceiptImpact(view.impact)));
   if(view.canSelectBatch)row.append(button('加入批量计划',async()=>{
@@ -209,10 +217,17 @@ async function withReadCancellation(fn){
  try{return await fn(controller.signal,check)}finally{replayAbort=null;lock(busy)}
 }
 async function run(fn){if(busy||!db)return;lock(true);try{await fn()}catch(e){status('操作未完成：'+(e?.message||String(e)))}finally{lock(false)}}
-async function mutate(command){if(!current)throw Error('请先建立项目');const old=current;const p=await commitProject(db,old.id,old.revision,command);await refresh(p.id);status(p.revision===old.revision?(command.type==='edit-task'?'任务计划无变化。':'相同资料已登记，未重复添加。'):'已保存本机项目版本 '+p.revision)}
+async function mutate(command){
+ if(!current)throw Error('请先建立项目');
+ const old=current,p=await commitProject(db,old.id,old.revision,command);
+ if(p.revision===old.revision){
+  status(command.type==='rename'?'项目名称无变化，版本不变。':command.type==='edit-task'?'任务计划无变化。':'相同资料已登记，未重复添加。');return;
+ }
+ await refresh(p.id);status('已保存本机项目版本 '+p.revision);
+}
 for(const [id,m] of Object.entries(MODULES)){$('module').append(option(m.label,id));$('task-filter-module').append(option(m.label,id))}
 $('task-filter-query').addEventListener('input',filterTasks);
-for(const id of ['task-filter-module','task-filter-state'])$(id).addEventListener('change',filterTasks);
+for(const id of ['task-filter-module','task-filter-state','task-filter-source'])$(id).addEventListener('change',filterTasks);
 $('task-filter-reset').onclick=resetTaskFilters;
 $('projects').addEventListener('change',()=>{current=rows.find(p=>p.id===$('projects').value)||null;$('task-title').value='';render();status('已切换本机项目；请重新选择原始资料与任务。')});
 $('cancel-replay').onclick=()=>{replayAbort?.abort();$('cancel-replay').disabled=true;status('已请求取消计算。')};

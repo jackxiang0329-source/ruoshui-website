@@ -103,6 +103,17 @@ try:
         assert page.locator("#source-file").evaluate("(n)=>n.files[0].name")=="retained.txt"
         expect(page.locator("#revision")).to_contain_text("本机版本 2")
         page.locator("#task-filter-reset").click()
+        page.locator("#files").get_by_role("button",name="查看关联任务",exact=True).click()
+        expect(page.locator("#task-filter-source")).to_have_value("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
+        expect(task_row(page,"科研计算计划")).to_be_visible()
+        expect(page.locator("#task-filter-summary")).to_contain_text("显示 1 / 1")
+        assert page.locator("#source-file").evaluate("(n)=>n.files[0].name")=="retained.txt"
+        page.locator("#rename").click()
+        expect(page.locator("#status")).to_contain_text("项目名称无变化，版本不变")
+        expect(page.locator("#revision")).to_contain_text("本机版本 2")
+        assert page.locator("#source-file").evaluate("(n)=>n.files[0].name")=="retained.txt"
+        page.locator("#task-filter-reset").click()
+        expect(page.locator("#task-filter-source")).to_have_value("")
         page.reload()
         expect(page.locator("#revision")).to_contain_text("本机版本 2")
         other = context.new_page()
