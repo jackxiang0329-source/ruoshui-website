@@ -54,13 +54,24 @@ const blind=blindReviewTask(mixed.questions);assert.equal(blind.selected.length,
 const findings=validateBlindReview('{"items":[{"number":1,"answer":"另解","status":"solved","note":"独立推导"}]}',blind.selected);assert.equal(findings[0].number,2);assert.equal(findings[0].status,'uncertain');
 console.log('混合组卷及独立盲解回归通过');
 
-import {verifyPair,wordSpec,gradePractice} from '../cloudflare-rh/src/ai-exam-learning.js';
+import {verifyPair,wordSpec,gradePractice,mistakePractice} from '../cloudflare-rh/src/ai-exam-learning.js';
 const b=check({...raw,questions:[{...q,stem:'新题一'},{...q,stem:'新题二'}]});assert.ok(verifyPair(p,b).scope.includes('未核验'));assert.throws(()=>verifyPair(p,p));
 const spec=wordSpec(p,true);assert.ok(spec.blocks.some(x=>x.kind==='equation'));assert.ok(spec.blocks.some(x=>x.text?.includes('评分')));assert.ok(!wordSpec(p,false).blocks.some(x=>x.text?.includes('评分')));
 const pc={...c,groups:[{kind:'single',count:1,points:10},{kind:'multiple',count:1,points:10},{kind:'truefalse',count:1,points:10},{kind:'solution',count:1,points:10}]};
 const practicePaper=validate(JSON.stringify({...raw,questions:[{...q,kind:'single',stem:'单选问题',options:['甲','乙','丙','丁'],answer:'A'},{...q,kind:'multiple',stem:'多选问题',options:['甲','乙','丙','丁'],answer:'AC'},{...q,kind:'truefalse',stem:'判断问题',answer:'false'},q]}),pc,s);
 const score=gradePractice(practicePaper,{1:'B',2:'CA',3:'false',4:'推导'},100);assert.equal(score.earned,20);assert.equal(score.objectiveMax,30);assert.equal(score.pendingMax,10);assert.equal(score.wrong.length,1);assert.equal(score.manual.length,1);assert.equal(score.focus[0].lost,10);
 assert.throws(()=>gradePractice(practicePaper,{5:'无效'},0));
+const retryPaper=mistakePractice(practicePaper,score);
+assert.deepEqual(retryPaper.questions.map(q=>q.number),[1]);
+assert.equal(retryPaper.statistics.total,10);
+assert.equal(practicePaper.statistics.total,40);
+const retryScore=gradePractice(retryPaper,{1:'A'},15);
+assert.equal(retryScore.earned,10);assert.equal(retryScore.pendingMax,0);
+assert.throws(()=>mistakePractice(practicePaper,retryScore));
+for(const wrong of [[score.wrong[0],score.wrong[0]],[{...score.wrong[0],reference:'X'}],[{...score.wrong[0],number:99}],[{...score.wrong[0],status:'correct'}]])assert.throws(()=>mistakePractice(practicePaper,{...score,wrong}));
+const unanswered=gradePractice(practicePaper,{1:'A',2:'AC'},20);
+assert.deepEqual(mistakePractice(practicePaper,unanswered).questions.map(q=>q.number),[3]);
+
 console.log('A/B不重复、Word结构和客观题评分回归通过');
 
 import {blueprintTemplate,readBlueprint,plannedRows,blueprintAudit,answerSheetSpec} from '../cloudflare-rh/src/ai-exam-blueprint.js';
