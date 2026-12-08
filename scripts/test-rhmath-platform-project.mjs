@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {MODULES,newProject,validateProject,parseProject,importAsNew,changeProject,fileReference,taskRoute,MAX_FILE_BYTES,verifyMeasurementRecord,verifyComputeRecord,runProjectWorker,executionReadiness,projectTaskOverview,projectReceiptImpact,executeProjectTask,planProjectBatch,expandProjectBatch,executeProjectBatch,prepareProjectHandoff,executeProjectHandoffPipeline,projectPlanningMessages,parseProjectPlanningReply,validateProjectBatchProposal,prepareProjectBatchResume,prepareProjectPipelineResume,extractProjectResult,collectProjectEvidence,verifyProjectResultBundle,prepareProjectPublicationReference,parseProjectPublicationReference,verifyProjectPublicationReference,formatProjectPublicationReport,prepareProjectPublicationReport,formatProjectPublicationTex,prepareProjectPublicationTex,formatProjectPublicationOffice,prepareProjectPublicationOffice,auditProjectSources,MAX_SOURCE_AUDIT_BYTES} from '../cloudflare-rh/public/research-project-core.mjs';
+import {MODULES,newProject,validateProject,parseProject,importAsNew,changeProject,fileReference,taskRoute,MAX_FILE_BYTES,verifyMeasurementRecord,verifyComputeRecord,runProjectWorker,executionReadiness,projectTaskOverview,projectReceiptImpact,executeProjectTask,planProjectBatch,projectBatchResources,expandProjectBatch,executeProjectBatch,prepareProjectHandoff,executeProjectHandoffPipeline,projectPlanningMessages,parseProjectPlanningReply,validateProjectBatchProposal,prepareProjectBatchResume,prepareProjectPipelineResume,extractProjectResult,collectProjectEvidence,verifyProjectResultBundle,prepareProjectPublicationReference,parseProjectPublicationReference,verifyProjectPublicationReference,formatProjectPublicationReport,prepareProjectPublicationReport,formatProjectPublicationTex,prepareProjectPublicationTex,formatProjectPublicationOffice,prepareProjectPublicationOffice,auditProjectSources,MAX_SOURCE_AUDIT_BYTES} from '../cloudflare-rh/public/research-project-core.mjs';
 const id=n=>n.toString(16).padStart(32,'0'),hash=n=>n.toString(16).padStart(64,'0');
 const p=newProject(id(1),'综合科研');assert.equal(p.revision,0);
 const f={sha256:hash(1),name:'实验.csv',bytes:8};
@@ -258,6 +258,26 @@ assert.throws(()=>planProjectBatch(clean,[id(99)]),/不存在/);
  assert.throws(()=>expand(long,[id(108)]),/超过8项/);
  const shared=apply(clean,{type:'add-task',task:{id:id(72),module:'math',title:'复用原件',inputs:[clean.tasks[0].inputs[0]],dependsOn:[allIds[0]]}});
  assert.equal(expand(shared,[id(72)]).inputs.length,1);
+ const beforeResources=JSON.stringify(shared),resources=projectBatchResources(shared,[id(72),allIds[0]]);
+ assert.equal(resources.inputs.length,1);assert.equal(resources.totalBytes,mathRef.bytes);
+ assert.deepEqual(resources.inputs[0].taskIds,[allIds[0],id(72)]);
+ assert.equal(resources.inputs[0].maxBytes,12000);assert.equal(JSON.stringify(shared),beforeResources);
+ assert.equal(resources.revision,shared.revision);
+ for(const [bytes,module,limit] of [[0,'math',12000],[12001,'math',12000],[200001,'measurement',200000],[1100001,'research',1100000]]){
+  const ref={sha256:'a'.repeat(64),name:'oversize.json',bytes};
+  let p=apply(clean,{type:'add-file',file:ref});
+  p=apply(p,{type:'add-task',task:{id:id(73),module,title:'预算异常',inputs:[ref.sha256],dependsOn:[]}});
+  const view=projectTaskOverview(p).tasks.at(-1);
+  assert.equal(view.gate.ready,false);assert.equal(view.canSelectBatch,false);
+  assert.ok(view.gate.reason.includes(String(limit)));
+  assert.equal(JSON.parse(projectPlanningMessages(p,'规划')[1].content).tasks.at(-1).eligible,false);
+  assert.throws(()=>projectBatchResources(p,[id(73)]),/模块输入预算/);
+  let reads=0,starts=0,writes=0;
+  const file={name:ref.name,size:bytes,arrayBuffer:async()=>{reads++;throw Error('不应读取')}};
+  await assert.rejects(executeProjectTask(p,id(73),file,{factory:()=>{starts++}}),/模块输入预算/);
+  await assert.rejects(executeProjectBatch(p,[id(73)],[file],{factory:()=>{starts++},commit:async()=>{writes++}}),/模块输入预算/);
+  assert.deepEqual([reads,starts,writes],[0,0,0]);
+ }
  console.log('项目批量依赖补齐15项回归通过');
 }
 

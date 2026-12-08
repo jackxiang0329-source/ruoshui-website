@@ -227,6 +227,8 @@ try:
         expect(other.locator('#batch-preview')).to_contain_text('1. 直接执行数学')
         expect(other.locator('#batch-preview')).to_contain_text('2. 直接执行科研')
         expect(other.locator('#batch-preview')).to_contain_text('需选择 2 份登记原件')
+        expect(other.locator('#batch-preview')).to_contain_text('去重后')
+        expect(other.locator('#batch-preview')).to_contain_text('仍须选择并验证原件')
         assert other.locator('#batch-tasks').evaluate('(n)=>Array.from(n.selectedOptions,o=>o.value)')==batch_ids
         expect(task_row(other, '直接执行数学')).not_to_contain_text('本机执行已返回')
         expect(task_row(other, '直接执行科研')).not_to_contain_text('本机执行已返回')
