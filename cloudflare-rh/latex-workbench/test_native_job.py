@@ -682,7 +682,9 @@ runfiles size=20
         packages = (b"name scheme-full\ncategory Scheme\nrevision 1\n\n"
                     b"name amsmath\ncategory Package\nrevision 42\n"
                     b"runfiles size=1\n texmf-dist/amsmath.sty\n")
-        raw = metadata + packages
+        config = (b"name 00texlive.config\ncategory TLCore\n"
+                  b"depend minrelease/2026\ndepend release/2026\n\n")
+        raw = config + metadata + packages
         report = package_catalog(raw)
         self.assertEqual(report["tlpdbSha256"], hashlib.sha256(raw).hexdigest())
         self.assertEqual([r["name"] for r in report["packages"]], ["amsmath", "scheme-full"])
@@ -693,12 +695,17 @@ runfiles size=20
             audit = package_file_audit(raw, dist, ["amsmath"])
             self.assertEqual(audit["tlpdbSha256"], report["tlpdbSha256"])
             self.assertEqual(audit["packages"][0]["status"], "present")
-            with self.assertRaises(ValueError):
-                package_file_audit(raw, dist, ["00texlive.installation"])
+            for name in ("00texlive.config", "00texlive.installation"):
+                with self.assertRaises(ValueError):
+                    package_file_audit(raw, dist, [name])
         self.assertNotEqual(package_catalog(raw.replace(b":0", b":1"))["tlpdbSha256"],
                             report["tlpdbSha256"])
         for malformed in (
             metadata + raw,
+            config + raw,
+            config.replace(b"TLCore", b"Package") + packages,
+            config.replace(b"\n\n", b"\nrunfiles size=1\n texmf-dist/a.sty\n\n") + packages,
+            config.replace(b"00texlive.config", b"00texlive.unknown") + packages,
             metadata.replace(b"TLCore", b"Package") + packages,
             metadata.replace(b"00texlive.installation", b"other") + packages,
             metadata.replace(b"\n\n", b"\nrunfiles size=1\n texmf-dist/a.sty\n\n") + packages,

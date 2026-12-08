@@ -717,11 +717,12 @@ def package_catalog(raw):
         if len(seen) >= PACKAGE_CATALOG_LIMIT:
             raise ValueError("Installed package catalog exceeds limit")
         seen.add(name)
-        # TeXLive::TLPDB::_set_value_pkg creates this TLCore settings object
-        # without a revision; TLPOBJ::writeout omits undefined revisions.
-        # It is not an installable package. Keep the full database digest,
-        # but never invent a revision or expose settings as a package.
-        if name == "00texlive.installation" and category == "TLCore" and revision is None:
+        # Upstream install-tl creates 00texlive.config with release/minrelease
+        # dependencies and no revision. TLPDB::_set_value_pkg similarly creates
+        # 00texlive.installation; TLPOBJ::writeout omits undefined revisions.
+        # These two fileless TLCore metadata objects are not installable packages.
+        # Keep the full database digest; never invent revisions or expose settings.
+        if name in ("00texlive.config", "00texlive.installation") and category == "TLCore" and revision is None:
             if file_directive:
                 raise ValueError("Unexpected files in unversioned installation metadata")
             return
