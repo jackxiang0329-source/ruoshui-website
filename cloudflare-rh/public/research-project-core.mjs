@@ -360,6 +360,24 @@ export function expandProjectBatch(project,taskIds){
  return {projectId:p.id,revision:p.revision,plan,added:plan.filter(t=>!requested.has(t.id)).map(t=>t.id),inputs:[...new Set(plan.map(t=>t.input))]};
 }
 
+// Shared metadata preflight: size multiplicity is only a necessary condition.
+// Freeze selected metadata; callers must still verify the actual byte digest.
+function preflightFileSelection(files,refs,{limit,totalLimit,requireName=false,signal}){
+ checkProjectCancellation(signal);
+ const sizes=new Map();
+ for(const ref of refs)sizes.set(ref.bytes,(sizes.get(ref.bytes)||0)+1);
+ let total=0;
+ return files.map(file=>{
+  checkProjectCancellation(signal);
+  need(file&&int(file.size,1,limit),'原件大小无效或超出单文件预算');
+  const {size,name}=file;
+  need((!requireName||filename(name))&&typeof file.arrayBuffer==='function','原件名称或读取接口无效');
+  total+=size;need(total<=totalLimit,'原件累计超限');
+  const available=sizes.get(size)||0;need(available>0,'原件长度不匹配，或存在重复、未登记原件');
+  sizes.set(size,available-1);
+  return {file,size,name};
+ });
+}
 // 先完整核对所有原件，再逐项执行；每项只在现有CAS事务成功后才进入结果包。
 // 发生失败时保留已提交的前缀，不继续执行其余任务，不假称全批成功。
 export async function executeProjectBatch(project,taskIds,files,{commit,signal,factory,timeoutMs,onProgress=()=>{}}={}){
@@ -371,18 +389,7 @@ export async function executeProjectBatch(project,taskIds,files,{commit,signal,f
  if(signal?.aborted)throw Error('批量执行已取消');
  need(files.length>=required.size,'缺少批量任务所需的登记原件');
  need(files.length===required.size,'存在多余或重复批量原件');
- const sizes=new Map();
- for(const ref of inputs)sizes.set(ref.bytes,(sizes.get(ref.bytes)||0)+1);
- let inputBytes=0;
- const selected=files.map(file=>{
-  need(file&&int(file.size,1,1100000),'批量原件超出单文件预算');
-  const {size,name}=file;
-  need(filename(name)&&typeof file.arrayBuffer==='function','批量原件名称或读取接口无效');
-  inputBytes+=size;need(inputBytes<=MAX_BATCH_BYTES,'批量原件超限');
-  const available=sizes.get(size)||0;need(available>0,'原件长度不匹配，或存在重复、未登记原件');
-  sizes.set(size,available-1);
-  return {file,size,name};
- });
+ const selected=preflightFileSelection(files,inputs,{limit:1100000,totalLimit:MAX_BATCH_BYTES,requireName:true,signal});
  for(const {file,size,name} of selected){
   if(signal?.aborted)throw Error('批量执行已取消');
   // 一次读取、核对并冻结原件字节，避免预检和执行读取不同内容。
@@ -571,15 +578,24 @@ export async function collectProjectEvidence(project,taskIds,files,{signal}={}){
  need(Array.isArray(taskIds)&&taskIds.length>=1&&taskIds.length<=MAX_BATCH_TASKS&&taskIds.every(id)&&new Set(taskIds).size===taskIds.length,'请选择1–8个不同的已执行任务');
  const tasks=p.tasks.filter(t=>taskIds.includes(t.id));
  need(tasks.length===taskIds.length&&tasks.every(isDirect),'所选任务必须有当前有效的直接执行回执');
- const required=new Set(tasks.map(t=>t.receipt.recordSha256)),sources=new Map();
+ const required=new Map(),sources=new Map();
+ let plannedBytes=0;
+ for(const t of tasks){
+  const {recordSha256:hash,recordBytes:bytes}=t.receipt;
+  need(!required.has(hash)||required.get(hash).bytes===bytes,'相同记录摘要的回执长度冲突');
+  required.set(hash,{bytes});
+  plannedBytes+=bytes;need(plannedBytes<=MAX_BATCH_BYTES,'归档记录累计超过16 MiB');
+ }
  need(Array.isArray(files)&&files.length===required.size,'请选择全部原始结果；相同摘要的记录只选择一次');
- let total=0,sourceBytes=0;
- for(const file of files){
-  need(file&&int(file.size,1,MAX_COMPUTE_RECORD),'原始记录大小无效');
-  sourceBytes+=file.size;need(sourceBytes<=MAX_BATCH_BYTES,'归档原件累计超过16 MiB');
+ const selected=preflightFileSelection(files,[...required.values()],{limit:MAX_COMPUTE_RECORD,totalLimit:MAX_BATCH_BYTES,signal});
+ let total=0;
+ for(const {file,size} of selected){
+  checkProjectCancellation(signal);
   const {bytes}=await readRecord(file,MAX_COMPUTE_RECORD,signal);
+  need(bytes.byteLength===size,'读取长度不一致');
   const hash=await sha256(bytes);checkProjectCancellation(signal);
   need(required.has(hash)&&!sources.has(hash),'原始记录摘要不匹配或重复');
+  need(required.get(hash).bytes===bytes.byteLength,'原始记录长度与回执不一致');
   const raw=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(bytes);
   need(await sha256(utf8.encode(raw))===hash,'原始记录无法无损编码');
   checkProjectCancellation(signal);sources.set(hash,{raw,bytes:bytes.byteLength});

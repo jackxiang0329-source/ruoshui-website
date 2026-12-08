@@ -537,6 +537,26 @@ await assert.rejects(verifyProjectResultBundle(batchState,asFile({...evidence,re
 for(const row of evidenceRows)assert.equal((await extractProjectResult(batchState,row.id,asFile(evidence))).raw,row.recordJson);
 for(const files of [evidenceFiles.slice(1),[evidenceFiles[0],evidenceFiles[0],evidenceFiles[2]],[new File([evidenceRows[0].recordJson+' '],'altered.json'),...evidenceFiles.slice(1)]])
  await assert.rejects(collectProjectEvidence(batchState,allIds,files));
+// Archive and compute share a pre-read length-multiset gate.
+{
+ let reads=0;
+ const selected=evidenceFiles.map(f=>({name:f.name,size:f.size,arrayBuffer:async()=>{reads++;throw Error('不应读取')}}));
+ for(const [files,reason] of [
+  [selected.slice(1),/全部原始结果/],
+  [[...selected,selected[0]],/全部原始结果/],
+  [[...selected.slice(0,2),{...selected[2],size:5242879}],/原件长度不匹配/],
+  [[...selected.slice(0,2),{...selected[2],arrayBuffer:null}],/读取接口/]
+ ]){
+  await assert.rejects(collectProjectEvidence(batchState,allIds,files),reason);
+ }
+ assert.equal(reads,0);
+ // Replace one ASCII character without changing length or JSON validity.
+ const raw=evidenceRows[0].recordJson.replace(/"engine":"([^"])/,(_,ch)=>'"engine":"'+(ch==='X'?'Y':'X'));
+ assert.notEqual(raw,evidenceRows[0].recordJson);
+ const altered=new File([raw],'equal-length.json');
+ assert.equal(altered.size,evidenceFiles[0].size);
+ await assert.rejects(collectProjectEvidence(batchState,allIds,[altered,...evidenceFiles.slice(1)]),/摘要不匹配/);
+}
 await assert.rejects(collectProjectEvidence(batchState,[allIds[0],allIds[0]],evidenceFiles),/不同/);
 await assert.rejects(collectProjectEvidence(apply(batchState,{type:'clear-receipt',id:allIds[0]}),allIds,evidenceFiles),/有效/);
 await assert.rejects(extractProjectResult(batchState,allIds[0],asFile({...evidence,records:[evidence.records[0],evidence.records[0]]})),/重复/);
