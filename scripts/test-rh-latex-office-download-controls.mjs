@@ -55,7 +55,7 @@ test('ZIP 封装遗漏、增添或修改文件时拒绝下载',async t=>{
   entries=>{entries['document.docx'][4]^=1},
   entries=>{entries['office-delivery.json'][0]^=1}
  ]){
-  const f=await fixture(t,{zip:entries=>{const copy=Object.fromEntries(Object.entries(entries).map(([k,v])=>[k,new Uint8Array(v)]));change(copy);return zipSync(copy,{level:0})}});
+  const f=await fixture(t,{zip:entries=>{change(entries);return zipSync(entries,{level:0})}});
   const button=f.button('下载 Office 成果及质检清单 ZIP');await button.onclick();
   assert.equal(f.downloads.length,0);assert.match(f.status.textContent,/ZIP 重读/);assert.equal(button.disabled,false);
  }
