@@ -6,7 +6,12 @@ from playwright.sync_api import sync_playwright, expect
 ORIGIN="http://127.0.0.1:4173"
 FIXTURES=[
     ("pdflatex",r"\documentclass{article}\begin{document}RHMathUnifiedPDF\end{document}",["RHMathUnifiedPDF"]),
-    ("xelatex",r"\documentclass[UTF8,fontset=fandol]{ctexart}\begin{document}中文统一编译 RHMathUnifiedXe\input{chapters/child}\end{document}",["中文统一编译","RHMathUnifiedXe","中文附件内容"]),
+    ("xelatex",r"""\documentclass[UTF8,fontset=fandol]{ctexart}
+\begin{document}
+中文统一编译 RHMathUnifiedXe
+\par
+\input{chapters/child}
+\end{document}""",["中文统一编译","RHMathUnifiedXe","中文附件内容"]),
 ]
 
 # Keep the original basic/Chinese cases; add a separate real multipass fixture.
@@ -20,7 +25,7 @@ RHMathUnifiedCitation \cite{unified}.
 \bibliographystyle{plain}
 \bibliography{references}
 \end{document}"""
-MULTIPASS_BIB="@article{unified,author={Example, Alice},title={RHMathUnifiedBibliographyMarker},journal={Fixture Journal},year={2026}}"
+MULTIPASS_BIB="@article{unified,author={Example, Alice},title={{RHMathUnifiedBibliographyMarker}},journal={Fixture Journal},year={2026}}"
 MULTIPASS_TOKENS=["RHMathUnifiedReference1.","RHMathUnifiedCitation[1].","RHMathUnifiedBibliographyMarker"]
 
 def add_dependency(page,path,text):
@@ -75,6 +80,25 @@ with sync_playwright() as p:
             if multipass:
                 add_dependency(page,"references.bib",MULTIPASS_BIB)
             raw=compile_fixture(page,engine,source,tokens,require_reusable=multipass)
+            if engine=="xelatex":
+                # Verify actual returned XDV SyncTeX and real main-editor
+                # forward navigation, not just PDF existence or a status label.
+                expect(page.locator("#syncDownload")).to_be_enabled()
+                with page.expect_download() as sync_download:
+                    page.locator("#syncDownload").click()
+                sync=Path(sync_download.value.path()).read_text(encoding="utf-8")
+                for header in ("Output:xdv","Unit:1","Magnification:1000","X Offset:4736287","Y Offset:4736287"):
+                    assert header in sync.splitlines(),header
+                assert "chapters/child.tex" in sync
+                page.locator("#previewMode").select_option("canvas")
+                expect(page.locator("#pdfCanvas canvas")).to_have_count(1,timeout=30000)
+                page.locator("#source").focus()
+                selection=page.locator("#source").evaluate(r"(el)=>{const start=el.value.indexOf('中文统一编译 RHMathUnifiedXe');el.setSelectionRange(start,start);return el.value.slice(0,el.selectionStart).split('\n').length}")
+                assert selection==3,selection
+                expect(page.locator("#syncMain")).to_be_enabled()
+                page.locator("#syncMain").click()
+                expect(page.locator("#syncInfo")).to_contain_text("已定位 main.tex:3 · 第 1 页",timeout=30000)
+                print("PASS: main-site actual XeLaTeX XDV SyncTeX exact source line navigation",flush=True)
             if multipass:
                 bridge_url=ORIGIN+"/texlyre/rhmath-bridge/bridge.html"
                 assert requests.count(bridge_url)==1,requests.count(bridge_url)
