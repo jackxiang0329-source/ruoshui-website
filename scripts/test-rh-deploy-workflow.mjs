@@ -174,6 +174,13 @@ jobs:
   assert.match(acceptance,/^on:\s*\n\s+workflow_call:\s*\n\s+workflow_dispatch:/m);
   assert.match(acceptance,/^  browser:\s*\n\s+needs: preflight/m);
   assert.match(acceptance,/^  full-site:\s*\n(?:\s*#[^\n]*\n)*\s+needs: preflight/m);
+  const browser=acceptance.split('\n  browser:\n')[1]?.split('\n  native-office:\n')[0];
+  assert.ok(browser,'主站真实浏览器必需验收缺失');
+  assert.match(browser,/id: install_browser\s+timeout-minutes: 25/);
+  assert.match(browser,/Acquire::Retries=2/);
+  assert.match(browser,/playwright install --with-deps chromium/);
+  assert.match(browser,/test-rhmath-platform-project-browser\.py/);
+  assert.doesNotMatch(browser,/^\s{4}if:|continue-on-error:\s*true/m);
   const office=acceptance.split('\n  native-office:\n')[1]?.split('\n  full-site:\n')[0];
   assert.ok(office,'原生 Office 独立必需验收缺失');
   assert.match(office,/^\s+needs: preflight\s*$/m);

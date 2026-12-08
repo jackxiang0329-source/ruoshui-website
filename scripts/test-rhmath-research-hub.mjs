@@ -23,6 +23,18 @@ assert.deepEqual(searchEntries(entries,'ＬａＴｅＸ 数学').rows.map(x=>x.h
 assert.equal(searchEntries(entries,'latex',1).total,2);
 assert.equal(searchEntries(entries,'   ').total,0);
 assert.equal(searchEntries(entries,'无匹配').total,0);
+// Alternate labels for the same route are one result, with all aliases searchable.
+const aliases=[{href:'/publish',name:'智能助手',context:'科研出版'},
+ {href:'/publish',name:'LaTeX Office',context:'文档排版'},
+ {href:'/other',name:'科研',context:'Office'},
+ {href:'/exact',name:'Office',context:'文档排版'},
+ {href:'/bad',name:null,context:'Office'}];
+assert.deepEqual(searchEntries(aliases,'科研 ＬａＴｅＸ').rows.map(x=>x.href),['/publish']);
+assert.equal(searchEntries(aliases,'Office').rows[0].href,'/exact');
+assert.equal(searchEntries(aliases,'LaTeX').rows[0].name,'LaTeX Office');
+assert.equal(searchEntries(aliases,'Office Office').total,3);
+assert.equal(searchEntries(aliases,'Office',NaN).total,3);
+assert.equal(searchEntries(aliases,'Office',1).rows.length,1);
 console.log('统一平台开放数学路由、单一受限脚本、检索排序与去重通过');
 
 for(const omitted of INTEGRATED_TOOLS){

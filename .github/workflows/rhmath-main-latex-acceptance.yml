@@ -221,11 +221,16 @@ jobs:
         run: node scripts/build-rh-latex.mjs dist-rh-latex
       - name: Install browser and PDF text validation tools
         id: install_browser
+        timeout-minutes: 25
         run: |
-          sudo apt-get update && sudo apt-get install -y poppler-utils ffmpeg
+          sudo apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=45 -o Acquire::https::Timeout=45 update
+          sudo apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=45 -o Acquire::https::Timeout=45 install -y poppler-utils ffmpeg
           python3 -m venv /tmp/rhmath-latex-e2e
-          /tmp/rhmath-latex-e2e/bin/pip install playwright==1.56.0
+          /tmp/rhmath-latex-e2e/bin/pip install --timeout 45 --retries 2 playwright==1.56.0
           /tmp/rhmath-latex-e2e/bin/playwright install --with-deps chromium
+          /tmp/rhmath-latex-e2e/bin/playwright --version
+          pdftotext -v
+          ffmpeg -version
       - name: Real same-origin XZ WASM decompression under strict CSP
         if: ${{ !cancelled() && steps.install_browser.outcome == 'success' }}
         run: /tmp/rhmath-latex-e2e/bin/python -u scripts/test-rh-latex-xz-browser.py
