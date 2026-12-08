@@ -5,7 +5,7 @@ import {readAiAttachment,resolveAiAttachment,attachmentImageLabel} from './latex
 import {transcribeVisionImages,attachVisionSources} from './latex-ai-vision.js';
 import {config,KINDS,task,validate,review,tex} from './ai-exam-core.js';
 import renderMath from 'katex/contrib/auto-render';
-import {classifyLink,safeSourceName,fetchLearningSource,subtitleText,isAudioFile,transcribeAudio} from './ai-exam-sources.js';
+import {classifyLink,safeSourceName,fetchLearningSource,readLocalSubtitle,isAudioFile,transcribeAudio} from './ai-exam-sources.js';
 import {resolveVision,probeModel} from './ai-exam-models.js';
 import {TRACK_SUBJECTS,hybridPlan,requestBank,mergeHybrid,blindReviewTask,validateBlindReview} from './ai-exam-hybrid.js';
 import {verifyPair,wordSpec,gradePractice} from './ai-exam-learning.js';
@@ -49,7 +49,7 @@ async function materials(signal,route){
  if(link&&$('fetch-link').checked){status('正在读取公开网页或字幕（浏览器直连）');const item=await fetchLearningSource($('link').value.trim(),{signal});append(item.name,item.text)}
  for(const file of files){signal.throwIfAborted();status('本地提取：'+file.name);
   const name=file.name+(link&&/\.(srt|vtt|txt|md)$/i.test(file.name)?'（'+link+'）':'');
-  if(/\.(srt|vtt)$/i.test(file.name)){if(file.size>120000||!file.size)throw Error('字幕为空或超过120KB');append(name,subtitleText(new TextDecoder('utf-8',{fatal:true}).decode(await file.arrayBuffer())));continue}
+  if(/\.(srt|vtt)$/i.test(file.name)){append(name,await readLocalSubtitle(file,signal));continue}
   if(isAudioFile(file.name)){if(!$('audio-enabled').checked)throw Error('请先配置并授权音频转录服务');status('正在转录：'+file.name+'（额外付费请求）');const text=await transcribeAudio(file,{endpoint:$('audio-endpoint').value.trim(),key:$('audio-key').value,model:$('audio-model').value,signal});append(name+'（模型转录，待核对）',text);continue}
   const {kind}=await resolveAiAttachment(file,signal),policy=attachmentVisionPolicy(kind,kind==='pdf'&&$('visual-pdf').checked?'visual':'auto',vision?'yes':'no');
   const out=await readAiAttachment(file,{vision:policy==='visual',autoVision:policy==='auto',remainingImages:AI_MAX_IMAGES-images.length,signal});
