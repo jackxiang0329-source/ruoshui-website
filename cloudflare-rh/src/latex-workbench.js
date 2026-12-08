@@ -1,7 +1,7 @@
 import {parseProject,MAX_MANIFEST,projectPlanningMessages,parseProjectPlanningReply} from '../public/research-project-core.mjs';
 import {mountOfficeDownloadControls} from './latex-ai-office-download.js';
 import {toolReviewReasons} from './latex-ai-tool-review.js';
-import {aiEndpoint,aiMessages,parseAiProject,requestAiProject,requestAiChatStream,aiRepairable,aiRepairPrompt,aiPublicationRequest,aiTaskPrompt,resolveAiMode,attachmentVisionPolicy,AI_INPUT_LIMIT,AI_MAX_IMAGES,AI_IMAGE_LIMIT} from './latex-ai-project.js';
+import {aiEndpoint,aiMessages,parseAiProject,requestAiProject,requestAiChatStream,aiRepairable,aiRepairPrompt,aiPublicationRequest,aiTaskPrompt,resolveAiMode,attachmentVisionPolicy,AI_INPUT_LIMIT,aiImageBudget} from './latex-ai-project.js';
 import {readAiAttachment,resolveAiAttachment} from './latex-ai-attachments.js';
 import {preflightAiProject} from './latex-ai-preflight.js';
 import {layoutLogReport,prepareProjectLayoutTrial,compareLayoutTrial} from './latex-ai-layout.js';
@@ -2801,7 +2801,7 @@ $('aiGenerate').onclick=async()=>{
     aiNotice('正在由 '+ocrRoutes[i].op+' 转录参考资料：'+file.name);
     material=await readProfessionalOcr(file,{mode:ocrMode,origin:privateOrigin,token:casToken,signal:abort.signal,assertCurrent:assertOcrCurrent});
     ocrReports.push({engine:material.engine,needsReview:true});
-   }else material=await readAiAttachment(file,{vision:policy==='visual',autoVision:policy==='auto',remainingImages:AI_MAX_IMAGES-images.length,signal:abort.signal});
+   }else material=await readAiAttachment(file,{vision:policy==='visual',autoVision:policy==='auto',...aiImageBudget(images),signal:abort.signal});
    add('参考附件/'+file.name,material.text);images.push(...material.images);
    if(potentialMath)mathAttachmentTexts.push(material.text);
    if(autoCsv&&/\.csv$/i.test(file.name)&&autoCsvReports.length<4){
@@ -2810,7 +2810,7 @@ $('aiGenerate').onclick=async()=>{
     add('本机CSV分析/'+file.name,JSON.stringify(record));
     if(record.result?.regression)autoCsvPlots.push({input:{file:file.name,...record.input},result:record.result.regression});
    }
-   if(images.reduce((n,img)=>n+img.url.length,0)>AI_IMAGE_LIMIT)throw Error('视觉资料合计超过 6 MiB。');
+   aiImageBudget(images);
   }
   const deliveryTrace={style,attachmentCount:attachments.length,visionImages:images.length,csvAnalyzed:autoCsvReports.filter(r=>r.record?.result).length,ocr:ocrReports,tools:null};
   $('aiVisionReport').textContent='';

@@ -1,6 +1,6 @@
 import aiProviderPresets from '../../src/services/deviceApiPresets.json';
 import {mountModelProfile,bindModelEdits} from './latex-ai-shared-profile.js';
-import {aiEndpoint,aiMessages,requestAiProject,AI_IMAGE_LIMIT,AI_MAX_IMAGES,attachmentVisionPolicy} from './latex-ai-project.js';
+import {aiEndpoint,aiMessages,requestAiProject,aiImageBudget,attachmentVisionPolicy} from './latex-ai-project.js';
 import {readAiAttachment,resolveAiAttachment,attachmentImageLabel} from './latex-ai-attachments.js';
 import {transcribeVisionImages,attachVisionSources} from './latex-ai-vision.js';
 import {config,KINDS,task,validate,review,tex} from './ai-exam-core.js';
@@ -52,9 +52,9 @@ async function materials(signal,route){
   if(/\.(srt|vtt)$/i.test(file.name)){append(name,await readLocalSubtitle(file,signal));continue}
   if(isAudioFile(file.name)){if(!$('audio-enabled').checked)throw Error('请先配置并授权音频转录服务');status('正在转录：'+file.name+'（额外付费请求）');const text=await transcribeAudio(file,{endpoint:$('audio-endpoint').value.trim(),key:$('audio-key').value,model:$('audio-model').value,signal});append(name+'（模型转录，待核对）',text);continue}
   const {kind}=await resolveAiAttachment(file,signal),policy=attachmentVisionPolicy(kind,kind==='pdf'&&$('visual-pdf').checked?'visual':'auto',vision?'yes':'no');
-  const out=await readAiAttachment(file,{vision:policy==='visual',autoVision:policy==='auto',remainingImages:AI_MAX_IMAGES-images.length,signal});
+  const out=await readAiAttachment(file,{vision:policy==='visual',autoVision:policy==='auto',...aiImageBudget(images),signal});
   const id=append(name,out.text);for(const img of out.images)images.push({...img,label:attachmentImageLabel(file.name,{prefix:id+' ',page:img.page??null}),sourceId:id});
-  if(images.reduce((n,x)=>n+x.url.length,0)>AI_IMAGE_LIMIT)throw Error('图像超过6MiB，请分批');
+  aiImageBudget(images);
  }return {sources,images};
 }
 function messages(t,images){const m=aiMessages(t.prompt,t.materials||[],[],images,'chat');m[0]={role:'system',content:t.system};const text=typeof m[1].content==='string'?m[1].content:m[1].content.filter(x=>x.type==='text').map(x=>x.text).join('\n');if(new TextEncoder().encode(m[0].content+text).length>120000)throw Error('请求文本超过120KB，请拆分资料');return m}
