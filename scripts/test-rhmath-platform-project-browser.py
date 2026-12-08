@@ -43,9 +43,15 @@ try:
         page.set_viewport_size({"width":390,"height":844})
         assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), "Mobile project center horizontal overflow"
         page.set_viewport_size({"width":1280,"height":720})
-        page.locator("#source-file").set_input_files({"name": "data.txt", "mimeType": "text/plain", "buffer": b"abc"})
+        page.locator("#source-file").set_input_files([{"name": "data.txt", "mimeType": "text/plain", "buffer": b"abc"},{"name":"duplicate.txt","mimeType":"text/plain","buffer":b"abc"}])
         page.locator("#add-file").click()
         expect(page.locator("#files")).to_contain_text("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
+        expect(page.locator("#status")).to_contain_text("已原子登记 1 份新资料；跳过 1 份同摘要资料")
+        expect(page.locator("#revision")).to_contain_text("本机版本 1")
+        page.locator("#source-file").set_input_files({"name":"renamed.txt","mimeType":"text/plain","buffer":b"abc"})
+        page.locator("#add-file").click()
+        expect(page.locator("#status")).to_contain_text("项目版本不变")
+        expect(page.locator("#revision")).to_contain_text("本机版本 1")
         # Verify real original bytes without changing the project revision.
         page.locator("#source-audit-files").set_input_files([
             {"name": "renamed.txt", "mimeType": "text/plain", "buffer": b"abc"},

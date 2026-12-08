@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {MODULES,newProject,validateProject,parseProject,importAsNew,changeProject,fileReference,taskRoute,MAX_FILE_BYTES,verifyMeasurementRecord,verifyComputeRecord,runProjectWorker,executionReadiness,projectTaskOverview,projectReceiptImpact,executeProjectTask,planProjectBatch,projectBatchResources,expandProjectBatch,executeProjectBatch,prepareProjectHandoff,executeProjectHandoffPipeline,projectPlanningMessages,parseProjectPlanningReply,validateProjectBatchProposal,prepareProjectBatchResume,prepareProjectPipelineResume,extractProjectResult,collectProjectEvidence,verifyProjectResultBundle,prepareProjectPublicationReference,parseProjectPublicationReference,verifyProjectPublicationReference,formatProjectPublicationReport,prepareProjectPublicationReport,formatProjectPublicationTex,prepareProjectPublicationTex,formatProjectPublicationOffice,prepareProjectPublicationOffice,auditProjectSources,MAX_SOURCE_AUDIT_BYTES} from '../cloudflare-rh/public/research-project-core.mjs';
+import {MODULES,newProject,validateProject,parseProject,importAsNew,changeProject,fileReference,taskRoute,MAX_FILE_BYTES,verifyMeasurementRecord,verifyComputeRecord,runProjectWorker,executionReadiness,projectTaskOverview,projectReceiptImpact,executeProjectTask,planProjectBatch,projectBatchResources,expandProjectBatch,executeProjectBatch,prepareProjectHandoff,executeProjectHandoffPipeline,projectPlanningMessages,parseProjectPlanningReply,validateProjectBatchProposal,prepareProjectBatchResume,prepareProjectPipelineResume,extractProjectResult,collectProjectEvidence,verifyProjectResultBundle,prepareProjectPublicationReference,parseProjectPublicationReference,verifyProjectPublicationReference,formatProjectPublicationReport,prepareProjectPublicationReport,formatProjectPublicationTex,prepareProjectPublicationTex,formatProjectPublicationOffice,prepareProjectPublicationOffice,auditProjectSources,MAX_SOURCE_AUDIT_BYTES,prepareProjectSourceRegistration,MAX_FILES} from '../cloudflare-rh/public/research-project-core.mjs';
 const id=n=>n.toString(16).padStart(32,'0'),hash=n=>n.toString(16).padStart(64,'0');
 const p=newProject(id(1),'综合科研');assert.equal(p.revision,0);
 const f={sha256:hash(1),name:'实验.csv',bytes:8};
@@ -33,6 +33,31 @@ assert.deepEqual(parseProject(JSON.stringify(s)),s);
 const copy=importAsNew(JSON.stringify(s),id(10));assert.equal(copy.id,id(10));assert.equal(copy.revision,0);assert.deepEqual(copy.tasks,s.tasks);
 const removed=changeProject(changeProject(changeProject(s,3,{type:'remove-task',id:id(3)}),4,{type:'remove-task',id:id(2)}),5,{type:'remove-file',sha256:f.sha256});assert.equal(removed.files.length,0);
 const ref=await fileReference(new File(['abc'],'data.txt'));assert.equal(ref.sha256,'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad');assert.equal(ref.bytes,3);
+// Atomic multi-file registration: bounded preflight, dedup, cancellation and CAS.
+{
+ const files=[new File(['abc'],'first.txt'),new File(['abc'],'same.txt'),new File(['xyz'],'second.txt')];
+ const draft=await prepareProjectSourceRegistration(p,files);
+ assert.equal(draft.added,2);assert.equal(draft.duplicates,1);assert.equal(draft.totalBytes,9);
+ const next=changeProject(p,p.revision,draft.command);
+ assert.equal(next.revision,1);assert.equal(next.files.length,2);assert.equal(next.files[0].name,'first.txt');assert.equal(p.files.length,0);
+ const same=await prepareProjectSourceRegistration(next,files);
+ assert.equal(same.command,null);assert.equal(same.duplicates,3);
+ assert.throws(()=>changeProject(next,0,draft.command),/版本/);
+ assert.deepEqual(changeProject(next,1,draft.command),next);
+ assert.throws(()=>changeProject(next,1,{type:'add-files',files:[{sha256:hash(3),name:'valid.txt',bytes:1},{...next.files[0],bytes:99}]}),/冲突/);
+ assert.equal(next.files.length,2);
+ let reads=0;
+ const trap={name:'ok.txt',size:1,arrayBuffer:async()=>{reads++;throw Error('不应读取')}};
+ await assert.rejects(prepareProjectSourceRegistration(p,[trap,{...trap,name:'../bad'}]),/名称或大小/);
+ await assert.rejects(prepareProjectSourceRegistration(p,Array.from({length:6},()=>({...trap,size:MAX_FILE_BYTES}))),/128 MiB/);
+ assert.equal(reads,0);
+ const stop=new AbortController(),interrupted={...trap,arrayBuffer:async()=>{reads++;stop.abort();return new Uint8Array([1]).buffer}};
+ await assert.rejects(prepareProjectSourceRegistration(p,[interrupted,trap],{signal:stop.signal}),/取消/);
+ assert.equal(reads,1);assert.equal(p.files.length,0);
+ const full={...p,files:Array.from({length:MAX_FILES},(_,i)=>({sha256:hash(i+100),name:'file'+i,bytes:1}))};
+ await assert.rejects(prepareProjectSourceRegistration(full,[files[0]]),/容量超限/);
+ console.log('批量资料原子登记、同摘要去重、预检、取消与版本冲突通过');
+}
 // Actual WebCrypto file hashing, with renamed originals, duplicates and missing backups.
 {
  const f1=new File(['abc'],'original.txt'),f2=new File(['xyz'],'missing.txt');

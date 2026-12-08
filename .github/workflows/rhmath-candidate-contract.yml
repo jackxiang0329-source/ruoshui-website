@@ -2,7 +2,7 @@ name: RHMath continuous candidate contracts
 # Lightweight exact-revision checks; never substitutes for full browser/native release gates.
 on:
   push:
-    branches: ['rhmath/unified-runtime-selftest-20261208', 'rhmath/integration-next-20261208-runtime-evidence']
+    branches: ['rhmath/unified-runtime-selftest-20261208', 'rhmath/integration-next-20261208-source-registration']
   pull_request:
     branches: [main]
     paths:

@@ -882,6 +882,19 @@ export function changeProject(current,expected,command){
    if(old){need(old.bytes===f.bytes,'同摘要的字节数冲突');return p}
    p.files.push(f);break;
   }
+  case 'add-files': {
+   need(obj(command,['type','files'])&&Array.isArray(command.files)&&command.files.length>=1&&command.files.length<=MAX_FILES,'批量登记资料无效');
+   const known=new Map(p.files.map(f=>[f.sha256,f]));let added=0;
+   for(const f of command.files){
+    need(obj(f,['sha256','name','bytes'])&&digest(f.sha256)&&filename(f.name)&&int(f.bytes,0,MAX_FILE_BYTES),'资料引用无效');
+    const old=known.get(f.sha256);
+    if(old){need(old.bytes===f.bytes,'同摘要的字节数冲突');continue}
+    need(p.files.length<MAX_FILES,'项目资料容量超限');
+    const copy={...f};p.files.push(copy);known.set(copy.sha256,copy);added++;
+   }
+   if(!added)return p;
+   break;
+  }
   case 'remove-file': need(obj(command,['type','sha256'])&&p.files.some(f=>f.sha256===command.sha256),'资料不存在');need(!p.tasks.some(t=>t.inputs.includes(command.sha256)),'资料仍被任务引用');p.files=p.files.filter(f=>f.sha256!==command.sha256);break;
   case 'add-task': need(obj(command,['type','task'])&&obj(command.task,['id','module','title','inputs','dependsOn']),'操作无效');p.tasks.push(command.task);break;
   case 'edit-task': {
@@ -915,21 +928,44 @@ export function changeProject(current,expected,command){
 export async function fileReference(file,{signal}={}){
  checkProjectCancellation(signal);
  need(file&&filename(file.name)&&int(file.size,0,MAX_FILE_BYTES)&&typeof file.arrayBuffer==='function','请选择不超过25 MiB的资料');
- const bytes=await file.arrayBuffer();checkProjectCancellation(signal);need(bytes.byteLength===file.size,'读取长度不一致');
- const hash=await crypto.subtle.digest('SHA-256',bytes);checkProjectCancellation(signal);
- return {sha256:Array.from(new Uint8Array(hash),b=>b.toString(16).padStart(2,'0')).join(''),name:file.name,bytes:file.size};
+ const expectedSize=file.size,name=file.name;
+ const bytes=await file.arrayBuffer();checkProjectCancellation(signal);need(bytes.byteLength===expectedSize,'读取长度不一致');
+ const hash=await sha256(bytes);checkProjectCancellation(signal);
+ return {sha256:hash,name,bytes:expectedSize};
 }
 // Verify backup originals without altering the project, running tasks or retaining file bodies.
 export const MAX_SOURCE_AUDIT_BYTES=128*1024*1024;
-export async function auditProjectSources(project,files,{signal}={}){
+function preflightSourceFiles(files,signal){
  checkProjectCancellation(signal);
- const p=validateProject(project);
  need(Array.isArray(files)&&files.length>=1&&files.length<=MAX_FILES,'请选择1–100份原始资料');
  let totalBytes=0;
  for(const f of files){
   need(f&&filename(f.name)&&int(f.size,0,MAX_FILE_BYTES)&&typeof f.arrayBuffer==='function','原始资料名称或大小无效');
-  totalBytes+=f.size;need(totalBytes<=MAX_SOURCE_AUDIT_BYTES,'单次核验原件累计超过128 MiB，请分批核验');
+  totalBytes+=f.size;need(totalBytes<=MAX_SOURCE_AUDIT_BYTES,'单次处理原件累计超过128 MiB，请分批处理');
  }
+ return totalBytes;
+}
+// Read one file at a time; only references are returned. No partial writes.
+export async function prepareProjectSourceRegistration(project,files,{signal}={}){
+ checkProjectCancellation(signal);
+ const p=validateProject(project),totalBytes=preflightSourceFiles(files,signal);
+ const references=[],seen=new Map(p.files.map(f=>[f.sha256,f]));
+ let duplicates=0;
+ for(const file of files){
+  const f=await fileReference(file,{signal}),old=seen.get(f.sha256);
+  if(old){need(old.bytes===f.bytes,'同摘要的字节数冲突');duplicates++;continue}
+  need(seen.size<MAX_FILES,'项目资料容量超限');
+  seen.set(f.sha256,f);references.push(f);
+ }
+ checkProjectCancellation(signal);
+ // Validate the full prospective manifest before issuing a command.
+ const command={type:'add-files',files:references};
+ if(references.length)changeProject(p,p.revision,command);
+ return {projectId:p.id,revision:p.revision,totalBytes,selected:files.length,added:references.length,duplicates,command:references.length?command:null};
+}
+export async function auditProjectSources(project,files,{signal}={}){
+ checkProjectCancellation(signal);
+ const p=validateProject(project),totalBytes=preflightSourceFiles(files,signal);
  const registered=new Map(p.files.map(f=>[f.sha256,f])),seen=new Set(),matched=new Set(),rows=[];
  for(const file of files){
   const f=await fileReference(file,{signal}),expected=registered.get(f.sha256),duplicate=seen.has(f.sha256);
