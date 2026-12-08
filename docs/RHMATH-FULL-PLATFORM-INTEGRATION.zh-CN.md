@@ -999,3 +999,8 @@
 - `92dab0e` [候选合同](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/48090930186)通过；主线全站构建及独立Office通过，主站浏览器安装仍未完成，独立中文编译仍失败。继续原PR #46以保留主线证据。
 - 把真实共享项目、AI组卷及实际浏览器下载的原生Office/XeLaTeX验收从TeX引擎长链拆分为独立必需项目浏览器及原生矩阵。使用相同正式构建脚本与固定锁文件，两个浏览器任务各自构建、资源缓存；原生客户端只消费同一run/attempt/commit的实际下载及完整SHA-256清单。所有作业必须成功，未降低编译门禁。
 - 共用有界浏览器安装脚本：优先验证已安装系统工具、固定Playwright，真实Chromium启动失败才补装系统依赖，并再次真实启动验证；不以安装成功替代浏览器验收。增加证据文件白名单、容量、身份绑定及篡改自测；新CI待验收，未发布生产。
+
+## 2026-12-08 统一科研实验室与主站浏览器环境
+
+- 增量 `9c1b514` [候选合同](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/48092363160)全部通过；[实验室真实UI验收](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/48092363186)在安装Chromium阶段失败。日志明确为Ubuntu 26.04与Playwright 1.57不兼容，未进入实际UI测试，不归因于网站功能。
+- 将实验室固定至Ubuntu 24.04，复用统一安装器的lab配置；保留原实验室Playwright 1.57与主站1.56、固定科学依赖，真实启动验证，设置下载超时及有限安装时限。不伪造OS、不跳过真实浏览器或任何生产门禁。新增固定系统合同与触发路径；最新提交待验证。

@@ -7,6 +7,13 @@ on:
     branches: [main]
     paths:
       - '.github/workflows/rhmath-candidate-contract.yml'
+      - '.github/workflows/rhmath-main-latex-acceptance.yml'
+      - '.github/workflows/rhmath-real-browser-ui.yml'
+      - 'scripts/install-rhmath-browser-ci.sh'
+      - 'scripts/rhmath-publication-ci-evidence.py'
+      - 'scripts/test-rh-deploy-workflow.mjs'
+      - 'scripts/test-rhmath-research-hub.mjs'
+      - 'cloudflare-rh/public/rh-unified-search.js'
       - 'cloudflare-rh/src/latex-*.js'
       - 'cloudflare-rh/src/unified-asset-route.mjs'
       - 'cloudflare-rh/public/research-project-*.mjs'

@@ -1,10 +1,14 @@
 #!/usr/bin/env bash
 # 共用真实浏览器环境；只在系统工具缺失时安装，绝不跳过真实浏览器测试。
 set -euo pipefail
-case "${1:-}" in project|engine) ;; *) echo "Invalid acceptance profile" >&2; exit 2 ;; esac
+case "${1:-}" in project|engine|lab) ;; *) echo "Invalid acceptance profile" >&2; exit 2 ;; esac
 profile="$1"
+# 固定受支持的系统，不伪造平台版本或降级到非固定浏览器。
+. /etc/os-release
+test "$ID" = ubuntu && test "$VERSION_ID" = 24.04 || { echo "Unsupported browser runner: $ID $VERSION_ID" >&2; exit 1; }
+echo "Browser runner: $PRETTY_NAME ($profile)"
 packages=()
-if ! command -v pdftotext >/dev/null; then packages+=(poppler-utils); fi
+if [[ "$profile" != lab ]] && ! command -v pdftotext >/dev/null; then packages+=(poppler-utils); fi
 if [[ "$profile" == engine ]] && ! command -v ffmpeg >/dev/null; then packages+=(ffmpeg); fi
 if (( ${#packages[@]} )); then
   sudo apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=45 -o Acquire::https::Timeout=45 update
@@ -12,7 +16,13 @@ if (( ${#packages[@]} )); then
 fi
 python3 -m venv /tmp/rhmath-latex-e2e
 export PATH="/tmp/rhmath-latex-e2e/bin:$PATH"
-pip install --disable-pip-version-check --timeout 45 --retries 2 playwright==1.56.0
+# 保留各验收原有固定版本；实验室1.57，主站1.56。
+if [[ "$profile" == lab ]]; then
+  pip install --disable-pip-version-check --timeout 45 --retries 2 playwright==1.57.0
+else
+  pip install --disable-pip-version-check --timeout 45 --retries 2 playwright==1.56.0
+fi
+export PLAYWRIGHT_DOWNLOAD_CONNECTION_TIMEOUT=45000
 playwright install chromium
 smoke() {
   python - <<'PY'
@@ -31,5 +41,5 @@ if ! smoke; then
   smoke
 fi
 playwright --version
-pdftotext -v
+if [[ "$profile" != lab ]]; then pdftotext -v; fi
 if [[ "$profile" == engine ]]; then ffmpeg -version; fi

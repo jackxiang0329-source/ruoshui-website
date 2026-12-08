@@ -205,6 +205,14 @@ jobs:
   assert.match(installer,/playwright install chromium/);
   assert.match(installer,/playwright install-deps chromium/);
   assert.match(installer,/p\.chromium\.launch\(headless=True\)/);
+  assert.match(installer,/test "\$ID" = ubuntu && test "\$VERSION_ID" = 24\.04/);
+  assert.match(installer,/playwright==1\.57\.0/);
+  const labUi=await readFile(resolve('.github/workflows/rhmath-real-browser-ui.yml'),'utf8');
+  assert.match(labUi,/^    runs-on: ubuntu-24\.04$/m);
+  assert.match(labUi,/bash scripts\/install-rhmath-browser-ci\.sh lab/);
+  assert.match(labUi,/numpy==2\.3\.5 scipy==1\.17\.0 sympy==1\.14\.0/);
+  for(const script of ['test-rhmath-ui-audit.py','rhmath-ui-audit.py'])assert.ok(labUi.includes('/tmp/rhmath-latex-e2e/bin/python scripts/'+script));
+  assert.doesNotMatch(labUi,/continue-on-error:\s*true|ubuntu-latest/);
   const office=acceptance.split('\n  native-office:\n')[1]?.split('\n  full-site:\n')[0];
   assert.ok(office,'原生 Office 独立必需验收缺失');
   assert.match(office,/^\s+needs: preflight\s*$/m);
