@@ -1,5 +1,5 @@
 // Conservative reader for real SyncTeX v1 point records, not the full libsynctex algorithm.
-// Coordinates: standard PDF, unit 1, magnification 1000, no extra offsets.
+// Coordinates: standard PDF, unit 1, magnification 1000; opt-in standard XeTeX XDV origin.
 const MAX_TEXT=24*1024*1024,MAX_POINTS=150000,SP_TO_BP=72/72.27/65536;
 function normalize(p){return p.replaceAll('\\','/').replace(/\/\.\//g,'/').replace(/^\.\//,'').normalize('NFC')}
 // Native latexmk runs in the main file's parent, while browser engines may
@@ -17,7 +17,11 @@ function relativeInProject(path,prefix){
 // Report the specific unsupported coordinate field instead of a generic
 // error. Only known header names are exposed; no source path or body text.
 const syncHeaderFields=Object.freeze({'SyncTeX Version':'1','Output':'pdf','Unit':'1','Magnification':'1000','X Offset':'0','Y Offset':'0'});
-export function inspectSyncHeader(text){
+// XeTeX -no-pdf writes XDV coordinates relative to the one-inch origin.
+// 4736287 sp is the rounded TeX inch; native xdvipdfmx + synctex view
+// confirm that it must be added before converting to PDF big points.
+const XDV_ORIGIN_SP=4736287;
+export function inspectSyncHeader(text,{allowXdv=false}={}){
  if(typeof text!=='string'||text.length>MAX_TEXT)throw Error('SyncTeX 数据过大');
  const found=new Map();
  for(const row of text.split(/\r?\n/)){
@@ -28,17 +32,20 @@ export function inspectSyncHeader(text){
   // Retain at most two values: enough to detect duplicate fields.
   if(values.length<2)values.push(value);
  }
+ const xdv=allowXdv===true&&found.get('Output')?.length===1&&found.get('Output')[0]==='xdv';
+ const expectedFields=xdv?{...syncHeaderFields,Output:'xdv','X Offset':String(XDV_ORIGIN_SP),'Y Offset':String(XDV_ORIGIN_SP)}:syncHeaderFields;
  const issues=[];
- for(const [key,expected] of Object.entries(syncHeaderFields)){
+ for(const [key,expected] of Object.entries(expectedFields)){
   const values=found.get(key)||[];
   if(values.length!==1||values[0]!==expected)issues.push({field:key,reason:values.length===0?'missing':values.length!==1?'duplicate':'unsupported'});
  }
- return {supported:issues.length===0,issues};
+ return {supported:issues.length===0,issues,...(xdv&&!issues.length?{originSp:XDV_ORIGIN_SP}:{})};
 }
-export function parseSync(text,paths,main,scope='project'){
+export function parseSync(text,paths,main,scope='project',options={}){
  if(typeof text!=='string'||text.length>MAX_TEXT)throw Error('SyncTeX 数据过大');
- const header=inspectSyncHeader(text);
+ const header=inspectSyncHeader(text,options);
  if(!header.supported)throw Error('SyncTeX 坐标格式暂不支持：'+header.issues.map(x=>x.field+'（'+({missing:'缺失',duplicate:'重复',unsupported:'不支持'}[x.reason])+'）').join('、')+'；请下载原始文件使用桌面工具。');
+ const origin=header.originSp??0;
  const known=new Set(paths),inputs=new Map(),points=[],absoluteRoots=new Set(),tags=new Map();
  if(!known.has(main)||!['project','main'].includes(scope))throw Error('SyncTeX 工程主文件或编译范围无效。');
  const prefix=scope==='main'&&main.includes('/')?main.slice(0,main.lastIndexOf('/')):'';
@@ -73,7 +80,7 @@ export function parseSync(text,paths,main,scope='project'){
   // Point-like records only; full box matching and macro expansion are intentionally omitted.
   const m=row.match(/^([xgh])(\d+),(\d+)(?:,\d+)?:([-+]?\d+),([-+]?\d+)(?::|$)/);
   if(!m)continue;
-  const path=inputs.get(Number(m[2])),line=Number(m[3]),x=Number(m[4])*SP_TO_BP,y=Number(m[5])*SP_TO_BP;
+  const path=inputs.get(Number(m[2])),line=Number(m[3]),x=(Number(m[4])+origin)*SP_TO_BP,y=(Number(m[5])+origin)*SP_TO_BP;
   if(!path||line<1||line>1000000||!Number.isFinite(x)||!Number.isFinite(y)||x<0||y<0||x>20000||y>20000)continue;
   if(points.length>=MAX_POINTS)throw Error('SyncTeX 定位记录过多，请下载原始文件。');
   points.push({path,line,page,x,y,kind:m[1]});
