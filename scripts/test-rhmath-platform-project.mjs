@@ -703,6 +703,19 @@ assert.equal((await verifyProjectResultBundle(largeProject,asFile(largeEvidence)
 await assert.rejects(prepareProjectPublicationReference(largeProject,asFile(largeEvidence),[largeTask]),/超过80 KiB/);
 console.log('大表格原始归档仍可核验；出版参考预算超限时拒绝而非截断。');
 
+// Single-task and replay entry points reject impossible registered lengths
+// before reading the original or the result record. File names may differ.
+{
+ let reads=0,starts=0;
+ const trap={name:'wrong.json',size:mathSource.size+1,arrayBuffer:async()=>{reads++;throw Error('不应读取')}};
+ const recordTrap={name:'result.json',size:1,arrayBuffer:async()=>{reads++;throw Error('不应读取')}};
+ const never=()=>{starts++;throw Error('不应启动')};
+ await assert.rejects(executeProjectTask(clean,allIds[0],trap,{factory:never}),/长度不匹配/);
+ await assert.rejects(verifyMeasurementRecord(p2,mt.id,recordTrap,{...trap,size:inputFile.size+1}),/长度不匹配/);
+ await assert.rejects(verifyComputeRecord(clean,allIds[0],recordTrap,trap,{factory:never}),/长度不匹配/);
+ await assert.rejects(verifyComputeRecord(mp,mathTask.id,recordTrap,trap,{factory:never}),/未登记输入/);
+ assert.deepEqual([reads,starts],[0,0]);
+}
 // Cancellation before and during file reads must not reach a worker or commit.
 {
  let reads=0,starts=0,writes=0;
