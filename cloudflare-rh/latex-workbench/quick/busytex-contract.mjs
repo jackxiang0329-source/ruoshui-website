@@ -113,6 +113,9 @@ export function resultReport(result){
 export function nativeFontRuntimeFailure(value){
  return /internal error[;,]\s*cannot read font names|cannot read font names\s*\(ucnv_open failed\)|XeTeX\s*\(FontMgr\)\s*(?:fontconfig|FreeType) initialization failed/i.test(String(value??''));
 }
+export function runtimeCapacityFailure(value){
+ return /TeX capacity exceeded|out of memory|memory access out of bounds|allocation failed|not\s+enough\s+mem\s*o\s*ry\s+for\s+buffer\s+allocation|cannot\s+allocate\s+memory/i.test(String(value??''));
+}
 export function failureSummary(result){
  const entries=Array.isArray(result?.logs)?result.logs.slice(0,64):[];
  const sections=[],seen=new Set();
@@ -156,6 +159,7 @@ export function resultWarnings(log,error=''){
  ];
  const warnings=rules.filter(([,re])=>re.test(text)).map(([code,,message])=>({code,message}));
  if(nativeFontRuntimeFailure(text)||nativeFontRuntimeFailure(boundedLog(error,12000).text))warnings.unshift({code:'native-font-runtime',message:'引擎报告底层字体初始化失败；不等同于普通字体缺失，不能仅凭日志确定具体库根因。保留原稿和日志，不自动替换字体或引擎。'});
+ if(runtimeCapacityFailure(text)||runtimeCapacityFailure(boundedLog(error,12000).text))warnings.unshift({code:'runtime-capacity',message:'引擎报告内存或容量故障；不得作为已核验成果复用。请保留原稿，按章节拆分或选择可用的原生引擎。'});
  if(!text.trim())warnings.push({code:'no-log',message:'引擎未返回日志，无法核验。'});
  if(bounded.truncated||text.split(/\r\n|\r|\n/).includes(omitted))warnings.push({code:'truncated',message:'日志截断，无法完整核验。'});
  if(String(error||'').trim())warnings.push({code:'engine-error',message:'引擎同时返回错误信息。'});
@@ -270,7 +274,7 @@ export function resultQualityWarnings(result){
  // TeX may emit a PDF and exit 0 despite missing glyphs or other hard errors.
  // Inspect every returned pass for hard faults; early reference/rerun notices are not
  // hard faults on their own. An empty intermediate log is not evidence of failure.
- const hardCodes=new Set(['native-font-runtime','tex-error','font','missing-glyph','truncated','bib-duplicate','bib-error','bib-warning','bib-incomplete']);
+ const hardCodes=new Set(['native-font-runtime','runtime-capacity','tex-error','font','missing-glyph','truncated','bib-duplicate','bib-error','bib-warning','bib-incomplete']);
  for(const entry of entries){
   for(const entryLog of passDiagnosticChannels(entry))for(const warning of resultWarnings(entryLog)){
    const backend=/^(?:biber|bibtex8?|bibtexu)(?:\s|$)/i.test(entry.cmd||'');

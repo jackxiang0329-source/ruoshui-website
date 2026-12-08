@@ -6,6 +6,8 @@ from urllib.request import Request, build_opener, HTTPRedirectHandler
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from playwright.sync_api import sync_playwright, expect
+from rhmath_compile_diagnostics import classify_compile_log, diagnostic_self_test
+diagnostic_self_test()
 root=pathlib.Path(os.environ.get("RHMATH_LATEX_DIST","dist-rh-latex")).resolve()
 class Handler(SimpleHTTPRequestHandler):
     def end_headers(self):
@@ -128,6 +130,8 @@ try:
                 r=page.evaluate("""({id,font})=>Promise.race([window.rhmathDirectSdkProbe(id,font),new Promise((_,reject)=>setTimeout(()=>reject(Error('SDK fixture timeout')),180000))])""",{"id":fixture,"font":font_fixture})
                 r["finalState"]=page.evaluate("window.rhmathDirectSdkState()")
                 r["browserEvents"]=events
+                # Evidence from each channel stays distinct; no inferred root cause.
+                r["observedMarkers"]={"log":classify_compile_log(str(r.get("log",""))),"error":classify_compile_log(str(r.get("error",""))),"browserEvents":classify_compile_log("\n".join(e["value"] for e in events))}
                 if native_control:
                     r["nativeControl"]=native_control
                     assert (r["finalState"] or {}).get("fontSha256")==native_control["fontSha256"], "SDK did not verify the native fixture bytes"

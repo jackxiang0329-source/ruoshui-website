@@ -1,5 +1,6 @@
 // Browser-side BYOK AI project drafting. No credentials persisted or sent to RHMath.
 import {createChatStream} from './latex-ai-stream.js';
+import {nativeFontRuntimeFailure,runtimeCapacityFailure} from '../latex-workbench/quick/busytex-contract.mjs';
 import {probeModelLabel} from './rhmath-model-capability.js';
 import {publicationLayoutGuide} from './latex-ai-layout.js';
 import {portableProjectPath,reservePath} from '../latex-workbench/quick/project-import.mjs';
@@ -108,6 +109,7 @@ export function aiMessages(prompt,materials=[],history=[],images=[],mode='publis
 }
 export function aiRepairable(error,log){
  const input=String(error||'')+'\n'+String(log||'');
+ if(nativeFontRuntimeFailure(input)||runtimeCapacityFailure(input))return false;
  // Only known syntactic failures, not package/font/environment/transport failures.
  if(/failed to fetch|fetch failed|network error|worker (?:init|error)|WebAssembly|out of memory|TeX capacity exceeded|fontspec|not found|cannot be found|not loadable|Emergency stop.*file|requires (?:either |only )?(?:xe|lua)tex/i.test(input))return false;
  return /Undefined control sequence|Runaway argument|File ended while scanning|Extra \}, or forgotten|Missing \} inserted|Missing \$ inserted|Bad math environment delimiter|Environment [^\r\n]+ undefined|on input line[^\r\n]*ended by \\end/i.test(input);

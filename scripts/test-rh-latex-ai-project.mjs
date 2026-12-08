@@ -1139,3 +1139,5 @@ assert.equal(pdfRasterScale(800,400),2);assert.equal(pdfRasterScale(100,80),3);
 assert.equal(pdfRasterScale(400,3200),0.5);
 for(const [w,h] of [[0,1],[-1,1],[Infinity,1],[1,NaN]])assert.throws(()=>pdfRasterScale(w,h),/页面尺寸/);
 console.log('PDF raster bounds and preserved page labels passed.');
+
+for(const fault of ['internal error; cannot read font names','not enough memo\nry for buffer allocation','not enough mem\nory for buffer allocation','allocation failed','cannot allocate memory'])assert.equal(aiRepairable(fault,'Undefined control sequence'),false);

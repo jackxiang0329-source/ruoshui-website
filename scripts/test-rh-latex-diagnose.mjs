@@ -86,3 +86,10 @@ assert.equal(compileFailureKind('exit code 3','Font FandolSong-Regular cannot be
 
 import {nativeFontRuntimeFailure as sharedNativeFontRuntimeFailure} from '../cloudflare-rh/latex-workbench/quick/busytex-contract.mjs';
 assert.equal(nativeFontRuntimeFailure,sharedNativeFontRuntimeFailure);
+
+for(const fault of ['not enough memo\nry for buffer allocation','not enough mem\nory for buffer allocation','allocation failed','cannot allocate memory']){
+ assert.equal(compileFailureKind('exit code 1','Undefined control sequence',fault),'runtime-capacity');
+ assert.equal(retryableResourceFailure({success:false,error:'Failed to fetch',log:'',engineTrace:fault}),false);
+ assert.ok(compileAdvice('exit code 1','',fault).some(x=>x.code==='capacity'));
+}
+assert.equal(compileFailureKind('exit code 1','Undefined control sequence','normal progress'),'tex-failure');

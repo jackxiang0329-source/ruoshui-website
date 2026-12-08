@@ -44,14 +44,16 @@ def compile_pdf(page,source,engine="auto"):
         assert "PDF 已生成" in actual, actual
     except Exception:
         print("FAIL compile engine="+engine,flush=True)
+        channels={}
         for field in ("status","engineProgress","projectNotes","compileAdvice","log","retryReport","engineTrace"):
             try:
                 value=page.locator("#"+field).text_content(timeout=2000) or ""
                 print("["+field+"] "+value[:6000]+("\n…\n"+value[-12000:] if len(value)>6000 else ""),flush=True)
-                if field=="log":
-                    print("RHMATH-COMPILE-DIAGNOSTICS "+json.dumps({"engine":engine,"observedMarkers":classify_compile_log(value),"scope":"observed log markers only"}),flush=True)
+                if field in ("log","engineTrace","retryReport"):
+                    channels[field]=classify_compile_log(value)
             except Exception as exc:
                 print("["+field+"] unavailable: "+str(exc)[:300],flush=True)
+        print("RHMATH-COMPILE-DIAGNOSTICS "+json.dumps({"engine":engine,"observedMarkers":sorted({m for values in channels.values() for m in values}),"channels":channels,"scope":"observed markers by channel; retryReport is historical"}),flush=True)
         raise
     with page.expect_download() as event:
         page.locator("#pdfDownload").click()

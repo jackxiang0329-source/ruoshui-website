@@ -263,3 +263,12 @@ assert.equal(reusableResult({success:true,log:clean,logs:[{cmd:'xelatex',exit_co
 assert.equal(reusableResult({success:true,log:clean,logs:[{cmd:'xelatex',exit_code:0,log:clean,stdout:'There were undefined references.'}]}),false);
 assert.equal(reusableResult({success:true,log:clean,logs:[{cmd:'xelatex',exit_code:0,stdout:'There were undefined references.'},{cmd:'xelatex',exit_code:0,log:clean}]}),true);
 console.log('Incomplete transcript channel diagnostics, final references and lookup trace exclusion passed.');
+
+for(const fault of ['not enough memo\nry for buffer allocation','not enough mem\nory for buffer allocation','cannot allocate memory','allocation failed']){
+ assert.ok(resultWarnings(fault).some(w=>w.code==='runtime-capacity'));
+ for(const field of ['log','stdout','stderr','missfontlog']){
+  const result={success:true,log:clean,logs:[{cmd:'xelatex',exit_code:0,log:clean,[field]:fault}]};
+  assert.ok(resultQualityWarnings(result).some(w=>w.code==='runtime-capacity'));
+  assert.equal(reusableResult(result),false);
+ }
+}
