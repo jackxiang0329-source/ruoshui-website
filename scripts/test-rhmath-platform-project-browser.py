@@ -189,6 +189,8 @@ try:
             else:
                 assert result['result']['coefficients']==['4','3','2']
             expect(row).to_contain_text('本机执行已返回')
+        expect(mathrow).to_contain_text('涉及旧回执 2 项（其中未选下游 1 项）')
+        expect(researchrow).to_contain_text('涉及旧回执 1 项（其中未选下游 0 项）')
         # Title-only edit preserves both receipts; input edits invalidate both.
         mathrow.locator("summary").filter(has_text="修改任务计划").click()
         mathrow.get_by_label("修改任务名称",exact=True).fill("数学任务临时改名")
