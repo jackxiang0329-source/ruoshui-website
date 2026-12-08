@@ -6,11 +6,13 @@ on:
       - main
       - 'rhmath/targets-20261128-1208'
     paths:
+      - '.github/actions/rhmath-chinese-overlay/action.yml'
       - 'cloudflare-rh/latex-workbench/**'
       - 'cloudflare-rh/public/latex/examples/**'
       - '.github/workflows/rhmath-latex-acceptance.yml'
   pull_request:
     paths:
+      - '.github/actions/rhmath-chinese-overlay/action.yml'
       - 'cloudflare-rh/latex-workbench/**'
       - 'cloudflare-rh/public/latex/examples/**'
       - '.github/workflows/rhmath-latex-acceptance.yml'
@@ -41,30 +43,33 @@ jobs:
           node cloudflare-rh/latex-workbench/quick/test-busytex-contract.mjs
           node cloudflare-rh/latex-workbench/quick/test-pdf-navigation.mjs
           node cloudflare-rh/latex-workbench/quick/test-project-profile.mjs
-      - name: Build independent compiler (no production credentials)
-        working-directory: cloudflare-rh/latex-workbench
-        run: docker compose up --build -d
+      - name: Prepare shared verified Chinese WASM runtime (no production credentials)
+        uses: ./.github/actions/rhmath-chinese-overlay
       - name: Install browser test environment
         id: install_browser
         run: |
           sudo apt-get update && sudo apt-get install -y poppler-utils
-          python3 -m venv /tmp/latex-e2e
-          /tmp/latex-e2e/bin/pip install playwright==1.56.0
-          /tmp/latex-e2e/bin/playwright install --with-deps chromium
+          "$RUNNER_TEMP/overlay-venv/bin/python" -m playwright install --with-deps chromium
       - name: Independent three-engine WASM smoke acceptance
         run: |
           curl --fail --retry 15 --retry-connrefused --retry-delay 2 http://127.0.0.1:4173/texlyre/rhmath-quick/
-          /tmp/latex-e2e/bin/python -u cloudflare-rh/latex-workbench/test-browser.py --mode smoke
+          "$RUNNER_TEMP/overlay-venv/bin/python" -u cloudflare-rh/latex-workbench/test-browser.py --mode smoke
       - name: Independent Chinese book, Biber and MakeIndex acceptance
         if: ${{ !cancelled() && steps.install_browser.outcome == 'success' }}
-        run: /tmp/latex-e2e/bin/python -u cloudflare-rh/latex-workbench/test-browser.py --mode book
+        run: |
+          "$RUNNER_TEMP/overlay-venv/bin/python" -u cloudflare-rh/latex-workbench/test-browser.py --mode book --local-only --require-chinese-overlay --overlay-report "$RUNNER_TEMP/overlay-output/rhmath-chinese-overlay.json"
       - name: Independent editor acceptance
         if: ${{ !cancelled() && steps.install_browser.outcome == 'success' }}
-        run: /tmp/latex-e2e/bin/python -u cloudflare-rh/latex-workbench/test-browser.py --mode editor
+        run: |
+          "$RUNNER_TEMP/overlay-venv/bin/python" -u cloudflare-rh/latex-workbench/test-browser.py --mode editor
       - name: Full WASM PDF acceptance
         if: ${{ !cancelled() && steps.install_browser.outcome == 'success' }}
-        run: /tmp/latex-e2e/bin/python -u cloudflare-rh/latex-workbench/test-browser.py --mode full
+        run: |
+          "$RUNNER_TEMP/overlay-venv/bin/python" -u cloudflare-rh/latex-workbench/test-browser.py --mode full
       - name: Stop isolated compiler
         if: always()
         working-directory: cloudflare-rh/latex-workbench
-        run: docker compose down
+        run: |
+          docker compose ps -a || true
+          docker compose logs --no-color --tail 100 latex || true
+          docker compose down --remove-orphans

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {aiEndpoint,aiMessages,parseAiProject,requestAiProject,requestAiChatStream,aiRepairable,aiRepairPrompt,aiPublicationRequest,aiTaskPrompt,aiPdfSummary,aiProtocolRequest,aiProtocolText,resolveAiMode,attachmentVisionPolicy} from '../cloudflare-rh/src/latex-ai-project.js';
+import {aiEndpoint,aiMessages,parseAiProject,requestAiProject,requestAiChatStream,aiRepairable,aiRepairPrompt,aiPublicationRequest,aiTaskPrompt,aiPdfSummary,aiProtocolRequest,aiProtocolText,resolveAiMode,attachmentVisionPolicy,aiImageBudget} from '../cloudflare-rh/src/latex-ai-project.js';
 const tex='\\documentclass{ctexart}\n\\begin{document}中文数学\\end{document}';
 const good={main:'main.tex',files:[{path:'main.tex',content:tex},{path:'chapters/a.tex',content:'例题'}],summary:'中文稿件'};
 assert.equal(aiEndpoint('https://api.example.com/v1/chat/completions'),'https://api.example.com/v1/chat/completions');
@@ -19,6 +19,11 @@ await assert.rejects(requestAiProject({endpoint:'https://example.com/chat/comple
 console.log('RHMath AI project protocol and mock API regression passed.');
 
 const visual=aiMessages('识别图像',[],[],[{label:'试卷.png',url:'data:image/png;base64,AAAA'}]);
+const budgetImg={label:'图',url:'data:image/png;base64,AAAA'};
+assert.deepEqual(aiImageBudget([]),{remainingImages:8,remainingBytes:6*1024*1024});
+assert.deepEqual(aiImageBudget([budgetImg]),{remainingImages:7,remainingBytes:6*1024*1024-budgetImg.url.length});
+assert.equal(aiImageBudget(Array(8).fill(budgetImg)).remainingImages,0);
+for(const bad of [null,[null],[{...budgetImg,label:'x'.repeat(261)}],[{...budgetImg,url:'https://example.com/image.png'}],Array(9).fill(budgetImg),[{...budgetImg,url:'data:image/png;base64,'+'A'.repeat(6*1024*1024)}]])assert.throws(()=>aiImageBudget(bad));
 assert.equal(visual.at(-1).content[2].type,'image_url');
 assert.throws(()=>aiMessages('任务',[],[],[{label:'恶意',url:'https://example.com/a.png'}]));
 assert.throws(()=>aiMessages('任务',[],[],Array.from({length:9},()=>({label:'图',url:'data:image/png;base64,AAAA'}))));
@@ -66,7 +71,15 @@ assert.deepEqual(imageDimensions(tinyPng,'image/png'),{width:1,height:1});
 assert.doesNotThrow(()=>verifyDecodedDimensions({width:160,height:80},160,80));
 assert.doesNotThrow(()=>verifyDecodedDimensions({width:160,height:80},80,160)); // EXIF rotation
 for(const [w,h] of [[0,80],[160,81],[9000,1],[8192,8192],[NaN,80],[160.5,80]])assert.throws(()=>verifyDecodedDimensions({width:160,height:80},w,h),/实际解码尺寸/);
-assert.ok((await readAiAttachment(new File([tinyPng],'mobile-upload'),{vision:true,signal:controller.signal})).images[0].url.startsWith('data:image/png;base64,'));
+const mobileImage=new File([tinyPng],'mobile-upload');
+const mobileResult=await readAiAttachment(mobileImage,{vision:true,signal:controller.signal});
+assert.ok(mobileResult.images[0].url.startsWith('data:image/png;base64,'));
+const exactImageBytes=mobileResult.images[0].url.length;
+assert.equal((await readAiAttachment(mobileImage,{vision:true,remainingBytes:exactImageBytes,signal:controller.signal})).images[0].url.length,exactImageBytes);
+await assert.rejects(readAiAttachment(mobileImage,{vision:true,remainingBytes:exactImageBytes-1,signal:controller.signal}),/剩余容量/);
+await assert.rejects(readAiAttachment(mobileImage,{vision:true,remainingImages:0,signal:controller.signal}),/启用视觉/);
+for(const limits of [{remainingBytes:-1},{remainingBytes:NaN},{remainingImages:9},{remainingImages:0.5}])await assert.rejects(readAiAttachment(mobileImage,{vision:true,...limits,signal:controller.signal}),/预算无效/);
+assert.equal((await readAiAttachment(textFile,{remainingBytes:0,remainingImages:0,signal:controller.signal})).text,'中文数学');
 const huge=tinyPng.slice();new DataView(huge.buffer).setUint32(16,9000);
 await assert.rejects(readAiAttachment(new File([huge],'mobile-upload'),{vision:true,signal:controller.signal}),/像素超过/);
 const jpegHeader=Uint8Array.of(255,216,255,192,0,11,8,0,2,0,3,1,1,17,0,255,217);

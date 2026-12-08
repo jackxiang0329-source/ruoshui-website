@@ -1,14 +1,14 @@
 import {parseProject,MAX_MANIFEST,projectPlanningMessages,parseProjectPlanningReply} from '../public/research-project-core.mjs';
 import {mountOfficeDownloadControls} from './latex-ai-office-download.js';
 import {toolReviewReasons} from './latex-ai-tool-review.js';
-import {aiEndpoint,aiMessages,parseAiProject,requestAiProject,requestAiChatStream,aiRepairable,aiRepairPrompt,aiPublicationRequest,aiTaskPrompt,resolveAiMode,attachmentVisionPolicy,AI_INPUT_LIMIT,AI_MAX_IMAGES,AI_IMAGE_LIMIT} from './latex-ai-project.js';
+import {aiEndpoint,aiMessages,parseAiProject,requestAiProject,requestAiChatStream,aiRepairable,aiRepairPrompt,aiPublicationRequest,aiTaskPrompt,resolveAiMode,attachmentVisionPolicy,AI_INPUT_LIMIT,aiImageBudget} from './latex-ai-project.js';
 import {readAiAttachment,resolveAiAttachment} from './latex-ai-attachments.js';
 import {preflightAiProject} from './latex-ai-preflight.js';
 import {layoutLogReport,prepareProjectLayoutTrial,compareLayoutTrial} from './latex-ai-layout.js';
 import {createDeliveryManifest,createLayoutCandidateManifest,createOfficeDeliveryManifest,digestDeliveryFile,summarizeToolReport,verifiedCompileDelivery,deliveryNeedsReview} from './latex-ai-delivery.js';
 import {createTaskProgress,advanceTask,markTask,TASK_LABELS} from './latex-ai-progress.js';
 import {taskPreset,describeTaskOptions,resolvePublicationAutomation} from './latex-ai-presets.js';
-import {zipSync} from 'fflate';
+import {zipSync,unzipSync} from 'fflate';
 import {routedVisionPolicy,transcribeVisionImages} from './latex-ai-vision.js';
 import {auditAiPdf,renderVisualReview,parseVisualReview,VISUAL_REVIEW_PROMPT} from './latex-ai-pdf-audit.js';
 import {calculateExact,runExactPlan,plotCoordinates,plotAssetName,analyzeExperimentCsv,autoAnalyzeExperimentCsv,experimentPlotCoordinates} from './latex-ai-exact.js';
@@ -33,6 +33,7 @@ function clearAiBookCheckpoint(){aiBookCheckpoint=null;aiBookRevision=null;showB
 let aiReplyRaw='',aiExactEvidence='',aiPreviousMode='',aiVisualFindings=null;
 import aiProviderPresets from '../../src/services/deviceApiPresets.json';
 import {mountModelProfile,bindModelEdits} from './latex-ai-shared-profile.js';
+import {probeModel} from './rhmath-model-capability.js';
 import {isProjectTextPath} from '../latex-workbench/quick/project-search.mjs';
 import {createPrivateJournal,validatePrivateJournal,withPrivateJournalLock,PRIVATE_JOURNAL_KEY,PRIVATE_JOURNAL_MAX_AGE} from './latex-private-journal.js';
 import { SiglumCompiler } from '@siglum/engine/compiler';
@@ -102,7 +103,7 @@ let aiPending=null,aiPendingGeneration=-1,aiAbort=null,aiHistory=[],aiScope='',a
 let files=new Map(),active=null,pdfUrl=null,pdfFile=null,logText='',logDownloadText='',editing=null,pendingZip=null,pendingProfile=null,ioBusy=false,handoff=null;
 const projectHistory=createProjectHistory();let historyCurrent=null,historyRestoring=false;
 let largeCatalog=null,largeOffset=0,largeCatalogEpoch=0,largeReadEpoch=0,largePageRows=[],largeEdits=new Map(),largeOpened=null,largeLoaded='',largeDirty=false,largeRestoredFile=null,largeDraftRevision=null,largeSavedFile=null,largeUnsaved=false,largeAutosave=null;
-const controls=['mode','engine','template','mainFile','source','example','saveDraft','restoreDraft','clearDraft','openMain','extras','directory','clearFiles','compile','downloadSource','downloadTex','importZip','zipMain','applyZip','discardZip','exportZip','exportCompileZip','exportAdvancedZip','examTitle','examQuestions','examSolutions','examQuestionsZip','examSolutionsZip','examQuestionsCompile','examSolutionsCompile','newFile','newPath','dependencyText','saveDependency','closeDependency','autoSave','previewMode','findQuery','replaceQuery','findNext','replaceAll','snippetChoice','insertSnippet','outlineList','goLine','goLineButton','starterChoice','loadStarter','projectCheck','checkpointName','checkpointList','checkpointSave','checkpointLoad','checkpointCompare','checkpointDelete','checkpointRefresh','syntaxEnabled','runtimeCheck','runtimeDeepCheck','assistEnabled','assistList','assistApply','assistClose','projectKeyButton','lintButton','projectQuery','projectFind','projectKeyLookup','projectIndex','projectBibSearch','projectBibDuplicates','projectBibAudit','bibAuditFilter','bibEditField','bibEditValue','bibEditApply','bibAppendPath','bibAppendType','bibAppendKey','bibAppendAuthor','bibAppendTitle','bibAppendYear','bibAppendJournal','bibAppendBooktitle','bibAppendPublisher','bibAppendSchool','bibAppendVolume','bibAppendNumber','bibAppendPages','bibAppendDoi','bibAppendApply','bibRenameOld','bibRenameNew','bibRenameApply','projectReplacement','projectReplace','projectUndo','historyUndo','historyRedo','autoCompile','forceCompile','importFolder','folderKeepRoot','folderPrefix','fileFilter','fileTarget','fileNewPath','fileMove','fileCopy','fileMoveRefs','downloadRuntimeReport','liveHighlight','includeProfile','restoreProfile','clearHandoff','isolatedCompile','unifiedBusytex','nativeExport','nativeImport','nativeToken','nativeRun','nativeChapterRun','privateChapterRun','nativeChapterPath','nativeEngine','nativeReuse','nativeForce','nativeClearCache','nativeConfigLoad','nativeConfigSave','nativeIndexMode','nativeGraphics','nativeGlossaries','nativeMinted','nativeEnvironmentLock','privateNativeRun','privateNativeToken','privateNativeKeepSync','privateNativeReuse','privateNativeClearCache','privateNativeRecover','privateNativeForget','privateNativeJournalReset','privateNativeChunks','privateNativeResumeZip','privateNativeAbortUpload','nativeLargeRun','nativeLargeZip','nativeLargeMain','nativeLargeKeepSync','nativeLargeEngine','nativeLargeInspect','nativeLargeForget','nativeLargeQuery','nativeLargeScope','nativeLargeFiles','nativeLargePrev','nativeLargeNext','nativeLargeChooseMain','nativeLargeRead','nativeLargeText','nativeLargeApply','nativeLargeDiscard','nativeLargeResetEdits','nativeLargeExport','nativeLargeDraftSave','nativeLargeDraftRestore','nativeLargeDraftDelete','nativeLargeAutoSave','nativeLargeTarget','nativeLargeAdd','nativeLargeRename','nativeLargeRemove','nativeLargeClose','nativeLargeAttachPrefix','nativeLargeAttachments','nativeLargeAttach','nativeLargeRewriteRefs'];
+const controls=['mode','engine','template','mainFile','source','example','saveDraft','restoreDraft','clearDraft','openMain','extras','directory','clearFiles','compile','downloadSource','downloadTex','importZip','zipMain','applyZip','discardZip','exportZip','exportCompileZip','exportAdvancedZip','examTitle','examQuestions','examSolutions','examQuestionsZip','examSolutionsZip','examQuestionsCompile','examSolutionsCompile','newFile','newPath','dependencyText','saveDependency','closeDependency','autoSave','previewMode','findQuery','replaceQuery','findNext','replaceAll','snippetChoice','insertSnippet','outlineList','goLine','goLineButton','starterChoice','loadStarter','projectCheck','checkpointName','checkpointList','checkpointSave','checkpointLoad','checkpointCompare','checkpointDelete','checkpointRefresh','syntaxEnabled','runtimeCheck','runtimeDeepCheck','assistEnabled','assistList','assistApply','assistClose','projectKeyButton','lintButton','projectQuery','projectFind','projectKeyLookup','projectIndex','projectBibSearch','projectBibDuplicates','projectBibDoiDuplicates','projectBibMetadataDuplicates','projectBibAudit','bibAuditFilter','bibEditField','bibEditValue','bibEditApply','bibAppendPath','bibAppendType','bibAppendKey','bibAppendAuthor','bibAppendTitle','bibAppendYear','bibAppendJournal','bibAppendBooktitle','bibAppendPublisher','bibAppendSchool','bibAppendVolume','bibAppendNumber','bibAppendPages','bibAppendDoi','bibAppendApply','bibRenameOld','bibRenameNew','bibRenameApply','projectReplacement','projectReplace','projectUndo','historyUndo','historyRedo','autoCompile','forceCompile','importFolder','folderKeepRoot','folderPrefix','fileFilter','fileTarget','fileNewPath','fileMove','fileCopy','fileMoveRefs','downloadRuntimeReport','liveHighlight','includeProfile','restoreProfile','clearHandoff','isolatedCompile','unifiedBusytex','nativeExport','nativeImport','nativeToken','nativeRun','nativeChapterRun','privateChapterRun','nativeChapterPath','nativeEngine','nativeReuse','nativeForce','nativeClearCache','nativeConfigLoad','nativeConfigSave','nativeIndexMode','nativeGraphics','nativeGlossaries','nativeMinted','nativeEnvironmentLock','privateNativeRun','privateNativeToken','privateNativeKeepSync','privateNativeReuse','privateNativeClearCache','privateNativeRecover','privateNativeForget','privateNativeJournalReset','privateNativeChunks','privateNativeResumeZip','privateNativeAbortUpload','nativeLargeRun','nativeLargeZip','nativeLargeMain','nativeLargeKeepSync','nativeLargeEngine','nativeLargeInspect','nativeLargeForget','nativeLargeQuery','nativeLargeScope','nativeLargeFiles','nativeLargePrev','nativeLargeNext','nativeLargeChooseMain','nativeLargeRead','nativeLargeText','nativeLargeApply','nativeLargeDiscard','nativeLargeResetEdits','nativeLargeExport','nativeLargeDraftSave','nativeLargeDraftRestore','nativeLargeDraftDelete','nativeLargeAutoSave','nativeLargeTarget','nativeLargeAdd','nativeLargeRename','nativeLargeRemove','nativeLargeClose','nativeLargeAttachPrefix','nativeLargeAttachments','nativeLargeAttach','nativeLargeRewriteRefs'];
 function status(message){$('status').textContent=message}
 const engineGate=createEngineGate(busy=>{if(!active)$('engineProgress').textContent=busy?'上一引擎仍在执行或清理。':'旧引擎已清理，可以重新编译。';});
 const SingleOperationCompiler=singleOperationCompiler(SiglumCompiler);
@@ -382,7 +383,7 @@ async function runProjectIndex(kind){
  if(active||ioBusy||composingSource||composingChild)return;
  clearIndex();const epoch=indexEpoch;ioBusy=true;setBusy(true);$('projectIndexStatus').textContent='正在读取本机文本文件…';
  try{
-  const {items,skipped}=await projectSources(kind==='bib'||kind==='bib-duplicates');
+  const {items,skipped}=await projectSources(kind==='bib'||kind==='bib-duplicates'||kind==='bib-doi-duplicates'||kind==='bib-metadata-duplicates');
   if(epoch!==indexEpoch)return;
   const extra=skipped.length?'；跳过 '+skipped.length+' 个超限或非 UTF-8 文本文件。':'。';
   if(kind==='find'){
@@ -395,17 +396,20 @@ async function runProjectIndex(kind){
    for(const item of r.results)addIndexRow(item.location,labels[item.status]+'：'+item.key+' · 定义 '+item.definitions+' · 引用 '+item.citations,epoch);
    const c=r.counts;
    $('projectIndexStatus').textContent='文献关系审计：'+r.keys+' 个键（'+r.bibFiles+' 个 .bib、'+r.texFiles+' 个 TeX 类文件）；重复定义 '+c.duplicate+'，未发现定义 '+c.missing+'，未发现引用 '+c.unreferenced+'，观察到定义与引用 '+c.resolved+'，未确定 '+c.unknown+'。匹配 '+r.matched+' 条。'+(r.incomplete?' 扫描不完整，停止作缺失或未引用判断。':'')+(r.wildcard?' 发现 nocite 通配符，未引用判断已抑制。':'')+(r.resultsTruncated?' 仅显示前 200 个键。':'')+extra+' 计数仅为静态字面观察，不代表实际编译结果。不可据此删除文献。';
-  }else if(kind==='bib'||kind==='bib-duplicates'){
-   const r=bibliographyLibrary(items,{query:kind==='bib' ? $('projectQuery').value : '',duplicatesOnly:kind==='bib-duplicates'});
+  }else if(kind==='bib'||kind==='bib-duplicates'||kind==='bib-doi-duplicates'||kind==='bib-metadata-duplicates'){
+   const r=bibliographyLibrary(items,{query:kind==='bib' ? $('projectQuery').value : '',duplicatesOnly:kind==='bib-duplicates',doiDuplicatesOnly:kind==='bib-doi-duplicates',metadataDuplicatesOnly:kind==='bib-metadata-duplicates'});
    for(const item of r.results){
     const details=['@'+item.type,item.key,item.fields.title,item.fields.author,item.fields.year,item.fields.journaltitle||item.fields.journal,item.fields.publisher,item.fields.doi].filter(Boolean);
     if(item.duplicateCount>1)details.push('可能重复 ×'+item.duplicateCount);
+    if(item.doiDuplicateCount>1)details.push('相同字面 DOI ×'+item.doiDuplicateCount);
+    if(item.metadataDuplicateCount>1)details.push('题名/作者/年份候选重复 ×'+item.metadataDuplicateCount);
+    if(item.metadataDoiConflict)details.push('候选组字面 DOI 冲突，须人工复核');
     if(item.metadataLimited)details.push('字段仅部分识别');
     addIndexRow(item,details.join(' · '),epoch,item.duplicateCount===1&&!r.truncated&&!r.unparsed&&!skipped.length);
    }
    for(const item of r.issues.slice(0,Math.max(0,200-r.results.length)))addIndexRow(item,item.reason,epoch);
    const incomplete=r.truncated||r.unparsed||skipped.length;
-   $('projectIndexStatus').textContent='文献库 '+r.files+' 个已扫描 .bib 文件，识别 '+r.entries+' 条，匹配 '+r.matched+' 条，发现 '+r.duplicateKeys+' 个可能重复键。'+(incomplete?'扫描不完整：超限、无法解析或跳过文件，不能判断其余文献是否存在；':'')+(r.unparsed?'无法解析 '+r.unparsed+' 处；':'')+(r.resultsTruncated?'最多显示 200 条；':'')+extra+' 仅检索字面键及部分字段预览，不展开宏，不判断真实编译使用的文献。';
+   $('projectIndexStatus').textContent='文献库 '+r.files+' 个已扫描 .bib 文件，识别 '+r.entries+' 条，匹配 '+r.matched+' 条，发现 '+r.duplicateKeys+' 个可能重复键、'+r.duplicateDOIs+' 组相同字面 DOI、'+r.duplicateMetadata+' 组题名/作者/年份候选重复（其中 '+r.metadataDoiConflicts+' 组字面 DOI 冲突）。'+(incomplete?'扫描不完整：超限、无法解析或跳过文件，不能判断其余文献是否存在；':'')+(r.unparsed?'无法解析 '+r.unparsed+' 处；':'')+(r.resultsTruncated?'最多显示 200 条；':'')+extra+' 仅检索字面键及部分字段预览，不展开宏，不判断真实编译使用的文献。DOI 筛查仅针对可完整解析的简单字面条目，不联网验证，不自动合并或删除。题名/作者/年份筛查只比较完整简单字面字段，经大小写与空白规范化，不能证明同一文献；不展开宏或重排作者。';
   }else if(kind==='key'){
    const r=lookupProjectKey(items,$('projectQuery').value);
    const labels={label:'标签定义',bib:'文献定义',reference:'标签引用',citation:'文献引用'};
@@ -425,6 +429,8 @@ $('projectKeyLookup').onclick=()=>void runProjectIndex('key');
 $('projectIndex').onclick=()=>void runProjectIndex('index');
 $('projectBibSearch').onclick=()=>void runProjectIndex('bib');
 $('projectBibDuplicates').onclick=()=>void runProjectIndex('bib-duplicates');
+$('projectBibDoiDuplicates').onclick=()=>void runProjectIndex('bib-doi-duplicates');
+$('projectBibMetadataDuplicates').onclick=()=>void runProjectIndex('bib-metadata-duplicates');
 $('projectBibAudit').onclick=()=>void runProjectIndex('bib-audit');
 async function readBibFilesStrict(){
  const inputs=[],strict=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true});
@@ -2408,7 +2414,9 @@ for(const [id,preset] of Object.entries(aiProviderPresets)){
  const option=document.createElement('option');option.value=id;option.textContent=preset.label;$('aiProvider').append(option);
 }
 function clearOfficeDelivery(){$('aiOfficeDelivery').hidden=true;$('aiOfficeDownloads').replaceChildren();$('aiOfficeInfo').textContent=''}
+let modelProfileRevision=0;
 function resetAiModelContext(){
+ modelProfileRevision++;
  $('aiVisionCapability').value='unknown';
  clearOfficeDelivery();
  professionalPanel.clear();$('aiScientificPlots').replaceChildren();
@@ -2439,16 +2447,19 @@ $('aiTestConnection').onclick=async()=>{
  if(aiAbort||active||ioBusy)return;
  const endpoint=$('aiEndpoint').value,key=$('aiKey').value,model=$('aiModel').value,protocol=$('aiProtocol').value;
  const abort=new AbortController();aiAbort=abort;$('aiGenerate').disabled=true;$('aiTestConnection').disabled=true;$('aiCancel').disabled=false;
- const current=()=>!abort.signal.aborted&&$('aiEndpoint').value===endpoint&&$('aiKey').value===key&&$('aiModel').value===model&&$('aiProtocol').value===protocol;
+ const revision=modelProfileRevision;
+ const sameContext=()=>modelProfileRevision===revision&&$('aiEndpoint').value===endpoint&&$('aiKey').value===key&&$('aiModel').value===model&&$('aiProtocol').value===protocol;
+ const current=()=>!abort.signal.aborted&&sameContext();
  const timer=setTimeout(()=>abort.abort(),45000);
  try{
   const target=aiEndpoint(endpoint,protocol,model);
   if(!key.trim()||!model.trim())throw Error('请填写模型 ID 与 API Key。');
   if(!confirm('向 '+new URL(target).origin+' 发送一次最小测试请求？不发送原稿、附件和会话，可能产生少量 API 费用。'))return;
-  $('aiConnection').textContent='正在进行实际 API 请求…';let reported='';
-  await requestAiProject({endpoint,key,model,protocol,messages:[{role:'user',content:'请仅回复 RHMath-OK。'}],signal:abort.signal,onMetadata:m=>reported=m.model});
-  if(current())$('aiConnection').textContent='文本请求成功。请求模型：'+model.trim()+'；服务返回模型：'+(reported||'未提供')+'。这不代表视觉、推理或流式能力已经验证。';
- }catch(e){if(current())$('aiConnection').textContent='连接测试失败：'+(e?.message||String(e));else if($('aiEndpoint').value===endpoint&&$('aiModel').value===model&&$('aiProtocol').value===protocol&&$('aiKey').value===key)$('aiConnection').textContent='连接测试已取消或超时。'}
+  $('aiConnection').textContent='正在进行实际 API 请求…';
+  const nonce='RH'+crypto.randomUUID().replaceAll('-','').slice(0,12);
+  const result=await probeModel({endpoint,key,model,protocol},{request:requestAiProject,signal:abort.signal,nonce});
+  if(current())$('aiConnection').textContent='文本能力测试通过。请求模型：'+model.trim()+'；服务返回模型：'+(result.reportedModel||'未提供')+'。仅验证本次随机字符响应；自报标签不证明后端身份，未验证视觉、推理或流式能力。';
+ }catch(e){if(current())$('aiConnection').textContent='连接测试失败：'+(e?.message||String(e));else if(sameContext())$('aiConnection').textContent='连接测试已取消或超时。'}
  finally{clearTimeout(timer);aiAbort=null;$('aiGenerate').disabled=false;$('aiTestConnection').disabled=false;$('aiCancel').disabled=true}
 };
 let aiExperimentRecord=null;
@@ -2655,7 +2666,7 @@ $('aiBookDiscard').onclick=async()=>{
  catch(e){showBookCheckpoint('未清除记录：'+e.message)}
  finally{aiBookStorageBusy=false;$('aiBookDiscard').disabled=false;$('aiBookLoad').disabled=false}
 };
-$('aiClear').onclick=()=>{if(aiBookStorageBusy)return;if(aiAbort){aiAbort.abort();aiNotice('已请求停止当前任务；任务结束后可清空对话。');return}professionalPanel.clear();clearOfficeDelivery();aiTaskProgress=null;renderTaskProgress();$('aiScientificPlots').replaceChildren();$('aiPreflight').hidden=true;$('aiPreflight').textContent='';$('aiVisionKey').value='';$('aiVisionReport').textContent='';aiExperimentRecord=null;$('aiExperimentInclude').checked=false;$('aiExperimentFile').value='';$('aiExperimentOutput').textContent='';$('aiExperimentPreview').replaceChildren();clearChatHandoff();clearAiBookCheckpoint();aiPreviousMode='';$('aiRouteInfo').textContent='根据任务自动判断，也可手动选择。';aiAbort?.abort();aiHistory=[];aiScope='';$('aiKey').value='';$('aiPrompt').value='';$('aiMaterials').value='';$('aiStreamPreview').hidden=true;$('aiStreamPreview').textContent='';$('aiConnection').textContent='尚未验证当前配置。';aiExactEvidence='';$('aiExactInclude').checked=false;$('aiExactOutput').textContent='';$('aiSymbolicOutput').textContent='';$('aiSymbolicFormula').replaceChildren();showExactPlot([]);aiReplyRaw='';$('aiReply').replaceChildren();$('aiReplyArea').hidden=true;$('aiTranscript').textContent='';$('aiTranscript').hidden=true;if(aiPending&&aiPending===pendingZip)clearZip();aiPending=null;$('aiKey').type='password';$('aiKeyVisibility').textContent='显示密钥';$('aiKeyVisibility').setAttribute('aria-pressed','false');$('aiModelBrief').textContent='请配置模型';refreshTaskOptions();aiNotice('已清空本页 AI 对话和密钥。')};
+$('aiClear').onclick=()=>{if(aiBookStorageBusy)return;if(aiAbort){aiAbort.abort();aiNotice('已请求停止当前任务；任务结束后可清空对话。');return}modelProfileRevision++;professionalPanel.clear();clearOfficeDelivery();aiTaskProgress=null;renderTaskProgress();$('aiScientificPlots').replaceChildren();$('aiPreflight').hidden=true;$('aiPreflight').textContent='';$('aiVisionKey').value='';$('aiVisionReport').textContent='';aiExperimentRecord=null;$('aiExperimentInclude').checked=false;$('aiExperimentFile').value='';$('aiExperimentOutput').textContent='';$('aiExperimentPreview').replaceChildren();clearChatHandoff();clearAiBookCheckpoint();aiPreviousMode='';$('aiRouteInfo').textContent='根据任务自动判断，也可手动选择。';aiAbort?.abort();aiHistory=[];aiScope='';$('aiKey').value='';$('aiPrompt').value='';$('aiMaterials').value='';$('aiStreamPreview').hidden=true;$('aiStreamPreview').textContent='';$('aiConnection').textContent='尚未验证当前配置。';aiExactEvidence='';$('aiExactInclude').checked=false;$('aiExactOutput').textContent='';$('aiSymbolicOutput').textContent='';$('aiSymbolicFormula').replaceChildren();showExactPlot([]);aiReplyRaw='';$('aiReply').replaceChildren();$('aiReplyArea').hidden=true;$('aiTranscript').textContent='';$('aiTranscript').hidden=true;if(aiPending&&aiPending===pendingZip)clearZip();aiPending=null;$('aiKey').type='password';$('aiKeyVisibility').textContent='显示密钥';$('aiKeyVisibility').setAttribute('aria-pressed','false');$('aiModelBrief').textContent='请配置模型';refreshTaskOptions();aiNotice('已清空本页 AI 对话和密钥。')};
 $('aiCancel').onclick=()=>aiAbort?.abort();
 $('aiOfficeTarget').addEventListener('change',()=>{aiAbort?.abort();clearOfficeDelivery()});
 function refreshTaskOptions(){
@@ -2676,7 +2687,7 @@ $('aiSettings').addEventListener('change',refreshTaskOptions);
 $('aiPrompt').addEventListener('focus',refreshTaskOptions);
 $('aiModelSettings').addEventListener('input',()=>{$('aiModelBrief').textContent=$('aiEndpoint').value.trim()&&$('aiModel').value.trim()&&$('aiKey').value.trim()?'已填写接口、模型和密钥（不代表连接成功）':'请配置模型'});
 $('aiProvider').addEventListener('change',()=>{$('aiModelBrief').textContent='请核对实际模型 ID 与 API Key'});
-mountModelProfile({save:$('aiProfileSave'),load:$('aiProfileLoad'),clear:$('aiProfileClear'),status:$('aiProfileStatus'),canChange:()=>!aiAbort&&!active&&!ioBusy&&!aiBookStorageBusy,read:()=>({protocol:$('aiProtocol').value,endpoint:$('aiEndpoint').value.trim(),model:$('aiModel').value.trim()}),apply:p=>{$('aiProvider').value='custom';$('aiProtocol').value=p.protocol;$('aiEndpoint').value=p.endpoint;$('aiModel').value=p.model;$('aiKey').value='';$('aiVisionCapability').value='unknown';$('aiModel').dispatchEvent(new Event('input',{bubbles:true}));}});
+mountModelProfile({save:$('aiProfileSave'),load:$('aiProfileLoad'),clear:$('aiProfileClear'),exportButton:$('aiProfileExport'),importInput:$('aiProfileFile'),importButton:$('aiProfileImport'),status:$('aiProfileStatus'),canChange:()=>!aiAbort&&!active&&!ioBusy&&!aiBookStorageBusy,readRevision:()=>modelProfileRevision,read:()=>({protocol:$('aiProtocol').value,endpoint:$('aiEndpoint').value.trim(),model:$('aiModel').value.trim()}),apply:p=>{$('aiProvider').value='custom';$('aiProtocol').value=p.protocol;$('aiEndpoint').value=p.endpoint;$('aiModel').value=p.model;$('aiKey').value='';$('aiVisionCapability').value='unknown';$('aiModel').dispatchEvent(new Event('input',{bubbles:true}));}});
 $('aiKeyVisibility').onclick=()=>{const key=$('aiKey'),show=key.type==='password';key.type=show?'text':'password';$('aiKeyVisibility').textContent=show?'隐藏密钥':'显示密钥';$('aiKeyVisibility').setAttribute('aria-pressed',String(show))};
 refreshTaskOptions();
 $('aiPlatformPlan').onclick=async()=>{
@@ -2790,7 +2801,7 @@ $('aiGenerate').onclick=async()=>{
     aiNotice('正在由 '+ocrRoutes[i].op+' 转录参考资料：'+file.name);
     material=await readProfessionalOcr(file,{mode:ocrMode,origin:privateOrigin,token:casToken,signal:abort.signal,assertCurrent:assertOcrCurrent});
     ocrReports.push({engine:material.engine,needsReview:true});
-   }else material=await readAiAttachment(file,{vision:policy==='visual',autoVision:policy==='auto',remainingImages:AI_MAX_IMAGES-images.length,signal:abort.signal});
+   }else material=await readAiAttachment(file,{vision:policy==='visual',autoVision:policy==='auto',...aiImageBudget(images),signal:abort.signal});
    add('参考附件/'+file.name,material.text);images.push(...material.images);
    if(potentialMath)mathAttachmentTexts.push(material.text);
    if(autoCsv&&/\.csv$/i.test(file.name)&&autoCsvReports.length<4){
@@ -2799,7 +2810,7 @@ $('aiGenerate').onclick=async()=>{
     add('本机CSV分析/'+file.name,JSON.stringify(record));
     if(record.result?.regression)autoCsvPlots.push({input:{file:file.name,...record.input},result:record.result.regression});
    }
-   if(images.reduce((n,img)=>n+img.url.length,0)>AI_IMAGE_LIMIT)throw Error('视觉资料合计超过 6 MiB。');
+   aiImageBudget(images);
   }
   const deliveryTrace={style,attachmentCount:attachments.length,visionImages:images.length,csvAnalyzed:autoCsvReports.filter(r=>r.record?.result).length,ocr:ocrReports,tools:null};
   $('aiVisionReport').textContent='';
@@ -2901,7 +2912,7 @@ $('aiGenerate').onclick=async()=>{
    let manifest=await createOfficeDeliveryManifest(outputs,deliveryTrace,{signal:abort.signal,assertCurrent:guard});
    abort.signal.throwIfAborted();guard();clearOfficeDelivery();
    const root=$('aiOfficeDownloads');
-   mountOfficeDownloadControls(root,outputs,{getManifest:()=>manifest,download,zip:entries=>zipSync(entries,{level:0})});
+   mountOfficeDownloadControls(root,outputs,{getManifest:()=>manifest,download,zip:entries=>zipSync(entries,{level:0}),unzip:unzipSync});
    const auditLabel=document.createElement('label');auditLabel.textContent='导入独立视觉报告（可选）';
    const auditInput=document.createElement('input');auditInput.type='file';auditInput.accept='.json,application/json';auditLabel.append(auditInput);
    const auditStatus=document.createElement('p');auditStatus.className='muted';auditStatus.setAttribute('role','status');auditStatus.textContent='报告须由独立质检工具生成；本机只核对原件指纹与指标，不上传文件、不认证报告来源。';
