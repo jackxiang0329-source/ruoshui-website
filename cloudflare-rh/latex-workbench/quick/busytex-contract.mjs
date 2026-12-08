@@ -191,8 +191,21 @@ export function passReport(logs){
  return {text:rows.join('\n'),warnings};
 }
 // 从实际错误记录提取资源名称；不根据文件名猜测宏包归属，不自动安装。
-function extractNames(log,patterns){
- const text=boundedLog(log).text,found=new Set();
+// biblatex's default numeric model and user override are optional lookups.
+// Match only the exact standalone upstream Info message, never a filename
+// globally. Actual warnings/errors for these same names must remain blocking.
+// https://github.com/plk/biblatex/issues/719
+const optionalBiblatexProbe=/^[ \t]*Package biblatex Info: \.\.\. file '(numeric\.dbx|biblatex-dm\.cfg)' not found\.[ \t]*$/;
+export function optionalBiblatexResourceProbes(log){
+ const names=new Set();
+ for(const line of boundedLog(log).text.split(/\r\n|\r|\n/)){
+  const match=optionalBiblatexProbe.exec(line);if(match)names.add(match[1]);
+ }
+ return [...names];
+}
+function extractNames(log,patterns,{ignoreOptionalBiblatex=false}={}){
+ const bounded=boundedLog(log).text;
+ const text=ignoreOptionalBiblatex?bounded.replace(/[^\r\n]+/g,line=>optionalBiblatexProbe.test(line)?' '.repeat(line.length):line):bounded,found=new Set();
  for(const pattern of patterns){
   for(const m of text.matchAll(pattern)){
    const name=m[1].trim();
@@ -208,7 +221,7 @@ export function missingResources(log){
  /\bI can't find file\s+[\x60'‘“"]([^'’”"\r\n]{1,240})['’”"]/gi,
  /\bI couldn't open (?:database|style) file\s+([^\r\n]{1,240}?)(?=\r|\n|$)/gi,
  /\bCannot find\s+['"]([^'"\r\n]{1,240}\.bib)['"]\s*[.!]?(?=\r|\n|$)/gi
- ]);
+ ],{ignoreOptionalBiblatex:true});
 }
 export function missingFonts(log){
  return extractNames(log,[
@@ -218,7 +231,7 @@ export function missingFonts(log){
 }
 function resourceAdvice(name){
  if(/^(?:ctex(?:art|book|rep|beamer)?\.(?:cls|sty)|xeCJK\.sty|Fandol[^/]*\.otf)$/i.test(name))return '固定上游 WASM 预置资源不保证中文语言集合完整；请使用经实编验证的同源资源服务或原生 TeX Live 2026。仅切换 Extra 不保证修复。';
- if(/\.(?:sty|cls|def|clo|ldf|bbx|cbx|lbx|bst)$/i.test(name))return '请核对工程自带的类或宏包文件、宏包集，或已配置的同源按需资源服务。';
+ if(/\.(?:sty|cls|def|clo|ldf|bbx|cbx|lbx|dbx|cfg|bst)$/i.test(name))return '请核对工程自带的类或宏包文件、宏包集，或已配置的同源按需资源服务。';
  if(/\.(?:otf|ttf|ttc|pfb|tfm|vf|map)$/i.test(name))return '请核对实际字体文件及字体配置；浏览器不自动使用操作系统字体。';
  if(/\.(?:bib|bbl)$/i.test(name))return '请核对文献数据库路径及所选 BibTeX/Biber 后端。';
  if(/\.(?:png|jpe?g|pdf|eps|svg)$/i.test(name))return '请核对图片附件及相对于编译根目录的路径。';

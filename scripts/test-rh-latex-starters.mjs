@@ -88,3 +88,10 @@ for(const fault of ['not enough memo\nry for buffer allocation','cannot allocate
   assert.equal(quality.reusable,false);assert.ok(quality.warnings.includes('底层内存或容量故障'));
  }
 }
+
+{
+ const info="Package biblatex Info: ... file 'numeric.dbx' not found.\nPackage biblatex Info: ... file 'biblatex-dm.cfg' not found.";
+ assert.equal(assessCompileLog(clean+'\n'+info).reusable,true);
+ assert.equal(assessCompileLog(clean+'\n'+info+"\n! LaTeX Error: File 'numeric.dbx' not found.").reusable,false);
+ assert.equal(assessCompileLog(clean+'\n'+info+"\nPackage biblatex Warning: File 'biblatex-dm.cfg' not found.").reusable,false);
+}

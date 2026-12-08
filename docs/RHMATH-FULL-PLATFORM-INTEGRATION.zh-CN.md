@@ -799,3 +799,9 @@
 - 019b645 的独立数学与科研回归通过，其他六项查询时仍执行或排队。3b18c48 的中文 WASM 专项通过，独立完整浏览器实际搜索定位9:8、14:15已通过；随后 XeLaTeX 返回49611字节PDF但质量门禁报告 numeric.dbx、biblatex-dm.cfg 缺失，仍需核对真实日志与宏包行为，不放宽警告门禁。
 - 统一批量/流水线恢复、出版参考核验、HTML/TeX/Office生成及ZIP七项交付包的可选取消信号；11个界面操作复用既有取消控制，跨版本刷新后、下载前检查取消。保留全部摘要、成员、回执、固定格式及本机-only限制，不改变已提交事务。
 - 取消仅在异步及阶段边界生效，不承诺中断已经发出的 WebCrypto、ZIP解包或同步格式化。新增预取消零读取、读取中停止回归；完整 Node 与浏览器仍待验证。无生产部署、无引擎默认切换。
+
+## 117. 资源日志严重级别与可选文献模型查询识别
+
+- 7149cab 的独立数学、科研、专业科学引擎、原生 LaTeX、中文本地 WASM 五项已通过；主站与分阶段仍执行。完整浏览器 48016732018/job147307475941 再次通过真实工程搜索9:8及14:15，随后 XeLaTeX 生成49612字节PDF，但质量门禁报告 numeric.dbx、biblatex-dm.cfg 缺失。现有日志首尾未展示这两条原始行，不能断言本次一定是 Info 级别。
+- 核对上游 biblatex 可选模型输入行为：https://sources.debian.org/src/texlive-extra/2026.20261111-1/texmf-dist/tex/latex/biblatex/biblatex.sty （数据模型加载段及 inputonce 的 Info 分支），https://github.com/plk/biblatex/issues/719 。共享 missingResources 仅识别两条完全匹配的独立 Package biblatex Info 日志；同文件名的 Error/Warning、其他宏包、其他文件、附加文字仍按原质量门禁处理。原始日志不修改，不伪造资源、不降低真实 PDF 与引用验收。主站和独立工作台共享这一判断。
+- 新增实际 fixture 导出日志的限定行采集，即使成功也报告对应原始行；保留原 strict compile、PDF内容、SyncTeX 与后续缓存断言。新增正反例与主站质量回归；最新 CI 尚未完成。底层字体、HTTP403与间歇内存仍未宣称修复。不部署生产。

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {runnerOptions,compileOptions,progressText,syncArtifact,standardPage,previewGeometry,previewPage,resultWarnings,boundedLog,resultReport,failureSummary,reusableResult,passReport,resultQualityWarnings,packageEndpoint,permitsLocalCache,REMOTE_PACKAGE_PATH,probePackageService,missingResources,missingFonts,elegantAuditSummary,nativeFontRuntimeFailure,publicationResourcePlan} from './busytex-contract.mjs';
+import {runnerOptions,compileOptions,progressText,syncArtifact,standardPage,previewGeometry,previewPage,resultWarnings,boundedLog,resultReport,failureSummary,reusableResult,passReport,resultQualityWarnings,packageEndpoint,permitsLocalCache,REMOTE_PACKAGE_PATH,probePackageService,missingResources,optionalBiblatexResourceProbes,missingFonts,elegantAuditSummary,nativeFontRuntimeFailure,publicationResourcePlan} from './busytex-contract.mjs';
 const progress=()=>{},r=runnerOptions('extra',progress);
 assert.equal(r.engineMode,'combined');assert.deepEqual(r.preloadDataPackages,['/texlyre/core/busytex/texlive-extra.js']);assert.equal(r.onDownloadProgress,progress);assert.deepEqual(r.catalogDataPackages,[]);
 assert.throws(()=>runnerOptions('../bad',progress));
@@ -271,4 +271,27 @@ for(const fault of ['not enough memo\nry for buffer allocation','not enough mem\
   assert.ok(resultQualityWarnings(result).some(w=>w.code==='runtime-capacity'));
   assert.equal(reusableResult(result),false);
  }
+}
+
+// Optional data-model probes are informational only when the exact package
+// and severity are present. Never exempt these filenames from real errors.
+{
+ const info=["Package biblatex Info: ... file 'numeric.dbx' not found.","Package biblatex Info: ... file 'biblatex-dm.cfg' not found."];
+ const log=clean+'\n'+info.join('\r\n');
+ assert.deepEqual(optionalBiblatexResourceProbes(log),['numeric.dbx','biblatex-dm.cfg']);
+ assert.deepEqual(missingResources(log),[]);
+ assert.equal(reusableResult({log}),true);
+ for(const name of ['numeric.dbx','biblatex-dm.cfg']){
+  for(const severity of ['! LaTeX Error:','Package biblatex Warning:','Package biblatex Error:','']){
+   const bad=severity+" File '"+name+"' not found.";
+   assert.deepEqual(missingResources(log+'\n'+bad),[name]);
+   assert.equal(reusableResult({log:log+'\n'+bad}),false);
+  }
+ }
+ for(const message of ["Package biblatex Info: ... file 'custom.dbx' not found.","Package other Info: ... file 'numeric.dbx' not found.","Package biblatex Info: ... file 'numeric.dbx' not found. Additional error"]){
+  assert.equal(optionalBiblatexResourceProbes(message).length,0);
+  assert.equal(missingResources(message).length,1);
+ }
+ assert.equal(reusableResult({log:log+'\nLaTeX Warning: There were undefined references.'}),false);
+ assert.equal(reusableResult({log,logs:[{cmd:'xelatex',exit_code:0,log:"! LaTeX Error: File 'numeric.dbx' not found."}]}),false);
 }

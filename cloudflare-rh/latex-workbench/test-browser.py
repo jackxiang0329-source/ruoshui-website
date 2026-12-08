@@ -140,7 +140,23 @@ def verify_network():
         local_network.verify()
         print("PASS: no external HTTP attempts observed by browser request events",flush=True)
 
-def compile_pdf(page,engine,collection="basic",tokens=(),allow_review=False,expected_fonts=()):
+def capture_bibliography_resource_evidence(page,engine,collection):
+    # Use the real exported log, not the bounded DOM preview. Restrict output
+    # to the named test fixture messages; do not print entire project bodies.
+    if not page.locator("#logDownload").is_visible():
+        print("RHMATH-BIBLATEX-RESOURCE-EVIDENCE unavailable",flush=True)
+        return
+    with page.expect_download() as downloaded:
+        page.click("#logDownload")
+    path=Path(downloaded.value.path())
+    if path.stat().st_size>12*1024*1024:
+        print("RHMATH-BIBLATEX-RESOURCE-EVIDENCE export exceeds capture budget",flush=True)
+        return
+    raw=path.read_text(encoding="utf-8",errors="replace")
+    rows=[line[:400] for line in raw.splitlines() if re.search(r"numeric\.dbx|biblatex-dm\.cfg",line,re.I)]
+    print("RHMATH-BIBLATEX-RESOURCE-EVIDENCE "+json.dumps({"engine":engine,"collection":collection,"rows":rows[:32],"matchingRows":len(rows),"logWasTruncated":"[RHMath：中间日志已省略]" in raw,"scope":"exported fixture log lines only"},ensure_ascii=False),flush=True)
+
+def compile_pdf(page,engine,collection="basic",tokens=(),allow_review=False,expected_fonts=(),capture_biblatex=False):
     if page.locator("#engine").input_value()!=engine:
         page.select_option("#engine",engine)
     if page.locator("#collection").input_value()!=collection:
@@ -151,6 +167,8 @@ def compile_pdf(page,engine,collection="basic",tokens=(),allow_review=False,expe
     # Wait for task completion rather than wait the full budget for a success string on known failure.
     expect(page.locator("#compile")).to_be_enabled(timeout=950000)
     actual=page.locator("#status").inner_text()
+    if capture_biblatex:
+        capture_bibliography_resource_evidence(page,engine,collection)
     if not re.fullmatch(pattern,actual):
         log=page.locator("#log").inner_text()
         passes=page.locator("#passInfo").inner_text()
@@ -721,7 +739,7 @@ with sync_playwright() as p:
     page.select_option("#edit","sections/proof.tex")
     assert "section" in page.locator("#source").input_value()
     page.check("#biber")
-    compile_pdf(page,"xe","extra",("数学证明与交叉引用","TikZ","TheTeXbook"))
+    compile_pdf(page,"xe","extra",("数学证明与交叉引用","TikZ","TheTeXbook"),capture_biblatex=True)
     expect(page.locator("#download")).to_have_attribute("download","main.pdf")
     expect(page.locator("#synctex")).to_be_visible(timeout=10000)
     expect(page.locator("#artifactInfo")).to_contain_text("真实 SyncTeX")
