@@ -187,11 +187,11 @@ jobs:
         run: python3 -m unittest -v test_elegant_archive
       - name: Run dependency-free acceptance gate
         run: node ${{ matrix.script }} ${{ matrix.argument }}
-  browser:
+  project-browser:
     needs: preflight
     # 固定 Playwright 1.56/1.57 支持的系统，避免 ubuntu-latest 漂移至 26.04。
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 45
     steps:
       - name: Verify browser runner OS
         run: |
@@ -215,6 +215,110 @@ jobs:
         with:
           path: ${{ runner.temp }}/rhmath-latex-assets
           key: rhmath-latex-tl2026-0cc2592f50103429-${{ hashFiles('scripts/stage-latex.mjs') }}
+      - name: Stage actual website workbench assets for project acceptance
+        env:
+          RHMATH_LATEX_ASSET_CACHE: ${{ runner.temp }}/rhmath-latex-assets
+        run: node scripts/build-rh-latex.mjs dist-rh-latex
+      - name: Install browser and PDF text validation tools
+        id: install_browser
+        timeout-minutes: 25
+        run: bash scripts/install-rhmath-browser-ci.sh project
+      - name: Shared project local browser acceptance (no production credentials)
+        env:
+          RHMATH_PUBLICATION_REFERENCE_OUTPUT: ${{ runner.temp }}/rhmath-publication-reference
+        run: /tmp/rhmath-latex-e2e/bin/python -u scripts/test-rhmath-platform-project-browser.py
+      - name: AI exam browser fixture acceptance (no production credentials)
+        env:
+          RHMATH_PUBLICATION_REFERENCE_INPUT: ${{ runner.temp }}/rhmath-publication-reference
+        run: /tmp/rhmath-latex-e2e/bin/python -u scripts/test-rhmath-ai-exam-browser.py
+      - name: Bind actual browser downloads to this checkout and workflow run
+        env:
+          RHMATH_PUBLICATION_REFERENCE_INPUT: ${{ runner.temp }}/rhmath-publication-reference
+        run: python3 scripts/rhmath-publication-ci-evidence.py seal
+      - name: Publish exact actual browser downloads for mandatory native acceptance
+        uses: actions/upload-artifact@v4
+        with:
+          name: rhmath-project-publication-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.sha }}
+          path: ${{ runner.temp }}/rhmath-publication-reference
+          if-no-files-found: error
+          retention-days: 14
+  project-native:
+    # 每种原生客户端使用独立环境；只接受同一轮真实浏览器产物，任何失败阻断正式发布。
+    needs: project-browser
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        kind: [office, tex]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Restore exact same-run actual project browser downloads
+        uses: actions/download-artifact@v4
+        with:
+          name: rhmath-project-publication-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.sha }}
+          path: ${{ runner.temp }}/rhmath-publication-reference
+      - name: Verify browser artifact identity and complete digest manifest
+        env:
+          RHMATH_PUBLICATION_REFERENCE_INPUT: ${{ runner.temp }}/rhmath-publication-reference
+        run: python3 scripts/rhmath-publication-ci-evidence.py verify
+      - name: Install native project publication tools
+        timeout-minutes: 25
+        env:
+          PUBLICATION_KIND: ${{ matrix.kind }}
+        run: |
+          sudo apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=45 -o Acquire::https::Timeout=45 update
+          case "$PUBLICATION_KIND" in
+            office) packages=(libreoffice-writer libreoffice-calc libreoffice-impress fonts-noto-cjk poppler-utils) ;;
+            tex) packages=(texlive-xetex texlive-latex-extra texlive-fonts-recommended texlive-lang-chinese fonts-dejavu-core poppler-utils) ;;
+            *) exit 1 ;;
+          esac
+          sudo apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=45 -o Acquire::https::Timeout=45 install -y "${packages[@]}"
+      - name: Native Office roundtrip of actual shared project downloads
+        if: matrix.kind == 'office'
+        timeout-minutes: 6
+        env:
+          RHMATH_PUBLICATION_REFERENCE_INPUT: ${{ runner.temp }}/rhmath-publication-reference
+        run: python3 -u scripts/test-rhmath-project-office-native.py
+      - name: Native XeLaTeX compile of actual research project ZIP
+        if: matrix.kind == 'tex'
+        timeout-minutes: 6
+        env:
+          RHMATH_PUBLICATION_REFERENCE_INPUT: ${{ runner.temp }}/rhmath-publication-reference
+        run: |
+          xelatex --version
+          python3 -u scripts/test-rhmath-project-tex-native.py
+  browser:
+    needs: preflight
+    # 固定 Playwright 1.56/1.57 支持的系统，避免 ubuntu-latest 漂移至 26.04。
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - name: Verify browser runner OS
+        run: |
+          . /etc/os-release
+          test "$ID" = ubuntu && test "$VERSION_ID" = 24.04
+          echo "Browser runner: $PRETTY_NAME"
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - run: pnpm install --frozen-lockfile
+      - name: Restore verified LaTeX resource cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/rhmath-latex-assets
+          key: rhmath-latex-tl2026-0cc2592f50103429-${{ hashFiles('scripts/stage-latex.mjs') }}
       - name: Stage only the main-site LaTeX compiler
         env:
           RHMATH_LATEX_ASSET_CACHE: ${{ runner.temp }}/rhmath-latex-assets
@@ -222,45 +326,10 @@ jobs:
       - name: Install browser and PDF text validation tools
         id: install_browser
         timeout-minutes: 25
-        run: |
-          sudo apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=45 -o Acquire::https::Timeout=45 update
-          sudo apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=45 -o Acquire::https::Timeout=45 install -y poppler-utils ffmpeg
-          python3 -m venv /tmp/rhmath-latex-e2e
-          /tmp/rhmath-latex-e2e/bin/pip install --timeout 45 --retries 2 playwright==1.56.0
-          /tmp/rhmath-latex-e2e/bin/playwright install --with-deps chromium
-          /tmp/rhmath-latex-e2e/bin/playwright --version
-          pdftotext -v
-          ffmpeg -version
+        run: bash scripts/install-rhmath-browser-ci.sh engine
       - name: Real same-origin XZ WASM decompression under strict CSP
         if: ${{ !cancelled() && steps.install_browser.outcome == 'success' }}
         run: /tmp/rhmath-latex-e2e/bin/python -u scripts/test-rh-latex-xz-browser.py
-      - name: Shared project local browser acceptance (no production credentials)
-        if: ${{ !cancelled() && steps.install_browser.outcome == 'success' }}
-        env:
-          RHMATH_PUBLICATION_REFERENCE_OUTPUT: ${{ runner.temp }}/rhmath-publication-reference
-        run: /tmp/rhmath-latex-e2e/bin/python -u scripts/test-rhmath-platform-project-browser.py
-      - name: Native Office roundtrip of actual shared project downloads
-        if: ${{ !cancelled() && steps.install_browser.outcome == 'success' }}
-        timeout-minutes: 10
-        env:
-          RHMATH_PUBLICATION_REFERENCE_INPUT: ${{ runner.temp }}/rhmath-publication-reference
-        run: |
-          sudo apt-get install -y libreoffice-writer libreoffice-calc libreoffice-impress fonts-noto-cjk
-          python3 -u scripts/test-rhmath-project-office-native.py
-      - name: Native XeLaTeX compile of actual research project ZIP
-        if: ${{ !cancelled() && steps.install_browser.outcome == 'success' }}
-        timeout-minutes: 15
-        env:
-          RHMATH_PUBLICATION_REFERENCE_INPUT: ${{ runner.temp }}/rhmath-publication-reference
-        run: |
-          sudo apt-get install -y texlive-xetex texlive-latex-extra texlive-fonts-recommended texlive-lang-chinese fonts-dejavu-core
-          xelatex --version
-          python3 -u scripts/test-rhmath-project-tex-native.py
-      - name: AI exam browser fixture acceptance (no production credentials)
-        if: ${{ !cancelled() && steps.install_browser.outcome == 'success' }}
-        env:
-          RHMATH_PUBLICATION_REFERENCE_INPUT: ${{ runner.temp }}/rhmath-publication-reference
-        run: /tmp/rhmath-latex-e2e/bin/python -u scripts/test-rhmath-ai-exam-browser.py
       - name: Real browser module isolation and independent tools
         if: ${{ !cancelled() && steps.install_browser.outcome == 'success' }}
         run: /tmp/rhmath-latex-e2e/bin/python -u scripts/test-rh-latex-browser.py --modules-only

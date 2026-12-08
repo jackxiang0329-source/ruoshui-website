@@ -46,6 +46,8 @@ jobs:
         run: |
           node scripts/test-rhmath-research-hub.mjs
           node scripts/test-rh-deploy-workflow.mjs
+          bash -n scripts/install-rhmath-browser-ci.sh
+          python3 scripts/rhmath-publication-ci-evidence.py self-test
       - name: Runtime-specific health checks and failure diagnostics
         run: |
           node scripts/test-rh-latex-health.mjs

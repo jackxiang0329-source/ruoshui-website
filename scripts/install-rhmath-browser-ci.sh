@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# 共用真实浏览器环境；只在系统工具缺失时安装，绝不跳过真实浏览器测试。
+set -euo pipefail
+case "${1:-}" in project|engine) ;; *) echo "Invalid acceptance profile" >&2; exit 2 ;; esac
+profile="$1"
+packages=()
+if ! command -v pdftotext >/dev/null; then packages+=(poppler-utils); fi
+if [[ "$profile" == engine ]] && ! command -v ffmpeg >/dev/null; then packages+=(ffmpeg); fi
+if (( ${#packages[@]} )); then
+  sudo apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=45 -o Acquire::https::Timeout=45 update
+  sudo apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=45 -o Acquire::https::Timeout=45 install -y "${packages[@]}"
+fi
+python3 -m venv /tmp/rhmath-latex-e2e
+export PATH="/tmp/rhmath-latex-e2e/bin:$PATH"
+pip install --disable-pip-version-check --timeout 45 --retries 2 playwright==1.56.0
+playwright install chromium
+smoke() {
+  python - <<'PY'
+from playwright.sync_api import sync_playwright
+with sync_playwright() as p:
+    browser=p.chromium.launch(headless=True)
+    page=browser.new_page()
+    page.set_content("<p>RHMath</p>")
+    assert page.locator("p").inner_text()=="RHMath"
+    browser.close()
+PY
+}
+# Missing system libraries must be remedied; the second smoke test is mandatory.
+if ! smoke; then
+  playwright install-deps chromium
+  smoke
+fi
+playwright --version
+pdftotext -v
+if [[ "$profile" == engine ]]; then ffmpeg -version; fi
