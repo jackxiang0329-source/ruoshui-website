@@ -215,7 +215,24 @@ def compile_pdf(page,engine,collection="basic",tokens=(),allow_review=False,expe
     # A real PDF may still contain hard runtime faults. allow_review permits
     # layout/reference review, not a known capacity or native-font fault.
     hard=page.locator('#warningList [data-code="runtime-capacity"], #warningList [data-code="native-font-runtime"]')
-    assert hard.count()==0, "PDF accompanied by hard runtime warnings: "+str(hard.all_text_contents())
+    if hard.count():
+        log=page.locator("#log").inner_text()
+        passes=page.locator("#passInfo").text_content() or ""
+        # 保留有界的匹配行及上下文，避免只看到抽象警告而无法定位具体编译阶段。
+        lines=log.splitlines()
+        indices=set()
+        for i,line in enumerate(lines):
+            if re.search(r"memory|capacity|out of bounds|cannot read font names|overflow|exhausted|allocation|fatal",line,re.I):
+                indices.update(range(max(0,i-2),min(len(lines),i+3)))
+                if len(indices)>=80:
+                    break
+        print("RHMATH-HARD-RUNTIME-EVIDENCE "+json.dumps({"engine":engine,"collection":collection,
+            "warningCodes":hard.evaluate_all("(nodes) => nodes.map(n => n.dataset.code)"),
+            "observedMarkers":classify_compile_log(log),
+            "matchedContext":[lines[i][:600] for i in sorted(indices)[:80]],
+            "passInfo":passes[:8000],"logTail":log[-8000:],
+            "scope":"bounded public fixture log; not a verified root cause"},ensure_ascii=False),flush=True)
+        raise AssertionError("PDF accompanied by hard runtime warnings: "+str(hard.all_text_contents()))
     with page.expect_download() as d:
         page.click("#download")
     pdf=Path(d.value.path()).read_bytes()

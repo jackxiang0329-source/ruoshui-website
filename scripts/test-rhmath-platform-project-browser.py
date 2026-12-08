@@ -415,9 +415,21 @@ try:
         archive_ids=[r['id'] for r in archive_rows]
         archive_files=[{'name':f'archive-{i}.json','mimeType':'application/json','buffer':r['recordJson'].encode()} for i,r in enumerate(archive_rows)]
         other.locator('#evidence-tasks').select_option(archive_ids)
-        other.locator('#evidence-files').set_input_files([{**archive_files[0],'buffer':archive_files[0]['buffer']+b' '},*archive_files[1:]])
+        # 分别验证读前长度门槛与读取后的摘要门槛，不放宽任一安全断言。
+        revision_before_archive=other.locator('#revision').inner_text()
+        original_bytes=archive_files[0]['buffer']
+        other.locator('#evidence-files').set_input_files([{**archive_files[0],'buffer':original_bytes+b' '},*archive_files[1:]])
+        other.locator('#evidence-export').click()
+        expect(other.locator('#status')).to_contain_text('原件长度不匹配')
+        expect(other.locator('#revision')).to_have_text(revision_before_archive)
+        # 仅替换 JSON 首字节，保持长度完全一致，摘要检查必须在解析前拒绝。
+        assert original_bytes.startswith(b'{')
+        altered=b'['+original_bytes[1:]
+        assert len(altered)==len(original_bytes) and hashlib.sha256(altered).digest()!=hashlib.sha256(original_bytes).digest()
+        other.locator('#evidence-files').set_input_files([{**archive_files[0],'buffer':altered},*archive_files[1:]])
         other.locator('#evidence-export').click()
         expect(other.locator('#status')).to_contain_text('原始记录摘要不匹配')
+        expect(other.locator('#revision')).to_have_text(revision_before_archive)
         other.locator('#evidence-files').set_input_files(archive_files[::-1])
         with other.expect_download(timeout=15000) as info:
             other.locator('#evidence-export').click()
