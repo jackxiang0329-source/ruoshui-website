@@ -1,0 +1,413 @@
+#!/usr/bin/env python3
+"""RHMath 本机 PDF 采集器。仅扫描用户指定的同源公开网页。Python 3.10+。"""
+import argparse
+import hashlib
+import json
+import os
+import queue
+import re
+import tempfile
+import threading
+import time
+from collections import deque
+from html.parser import HTMLParser
+from pathlib import Path
+from urllib.error import HTTPError
+from urllib.parse import urljoin, urlsplit, urldefrag, unquote
+from urllib.request import Request, build_opener, HTTPRedirectHandler
+from urllib.robotparser import RobotFileParser
+
+AGENT = "RHMath-PDFCollector"
+PAGE_LIMIT = 100
+PDF_LIMIT = 500
+MAX_PAGE = 3 * 1024**2
+MAX_PDF = 100 * 1024**2
+MAX_TOTAL = 2 * 1024**3
+
+def clean(text, fallback="未命名"):
+    text = re.sub(r'[\x00-\x1f<>:"/\\|?*]', " ", str(text or ""))
+    text = re.sub(r"\s+", " ", text).strip(" .")[:100].rstrip(" .")
+    if not text:
+        text = fallback
+    if re.match(r"(?i)^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\.|$)", text):
+        text = "_" + text
+    return text
+
+def origin(url):
+    p = urlsplit(url)
+    if p.scheme not in ("http", "https") or not p.hostname or p.username or p.password:
+        raise ValueError("仅支持不含凭据的 HTTP(S) URL")
+    return (p.scheme, p.hostname.lower(), p.port or (443 if p.scheme == "https" else 80))
+
+def same_link(base, href, scope):
+    try:
+        url = urldefrag(urljoin(base, href))[0]
+        return url if origin(url) == scope and len(url) <= 4096 else None
+    except (ValueError, UnicodeError):
+        return None
+
+class SameOriginRedirect(HTTPRedirectHandler):
+    def __init__(self, scope):
+        self.scope = scope
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if origin(newurl) != self.scope:
+            raise ValueError("跳过跨站重定向")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+class Links(HTMLParser):
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.links = []
+        self.heading = ""
+        self.title = ""
+        self.current = None
+        self.in_heading = self.in_title = False
+        self.parts = []
+    def handle_starttag(self, tag, attrs):
+        attrs = dict(attrs)
+        if tag in ("h1","h2","h3","h4"):
+            self.in_heading = True
+            self.heading = ""
+        if tag == "title":
+            self.in_title = True
+        if tag == "a" and attrs.get("href"):
+            self.current = (attrs["href"], self.heading)
+            self.parts = []
+        if tag in ("iframe","embed","object"):
+            href = attrs.get("src") or attrs.get("data")
+            if href:
+                self.links.append((href, attrs.get("title",""), self.heading))
+    def handle_data(self, data):
+        if self.in_heading:
+            self.heading = (self.heading + data)[:300]
+        if self.in_title:
+            self.title = (self.title + data)[:300]
+        if self.current:
+            self.parts.append(data[:300])
+    def handle_endtag(self, tag):
+        if tag in ("h1","h2","h3","h4"):
+            self.in_heading = False
+        if tag == "title":
+            self.in_title = False
+        if tag == "a" and self.current:
+            href, heading = self.current
+            self.links.append((href, " ".join(self.parts)[:300], heading))
+            self.current = None
+
+def pdf_hint(url, text):
+    return urlsplit(url).path.lower().endswith(".pdf") or bool(re.search(r"\bpdf\b|下载|download", text, re.I))
+
+def classify(title, section, text=""):
+    source = " ".join((title, section, text[:4000]))
+    categories = (
+        ("数学竞赛", r"数学竞赛|math(?:ematics)? competition|olympiad"),
+        ("数学分析", r"数学分析|实分析|实变函数|复变函数|real analysis|complex analysis"),
+        ("高等代数", r"高等代数|线性代数|linear algebra"),
+        ("高等数学", r"高等数学|微积分|calculus"),
+        ("概率统计", r"概率论|数理统计|probability|statistics"),
+        ("数论", r"数论|number theory"),
+        ("泛函分析", r"泛函分析|functional analysis"),
+        ("物理", r"物理|physics"), ("化学", r"化学|chemistry"),
+        ("计算机", r"计算机|computer science"),
+    )
+    category = next((name for name, pattern in categories if re.search(pattern, source, re.I)), None)
+    category = category or (clean(section) if section.strip() else "待分类资料")
+    year = re.search(r"(?<!\d)(19\d{2}|20\d{2})(?!\d)", title + " " + section)
+    return [category] + ([year.group() + "年"] if year else [])
+
+def useful_title(value):
+    value = clean(value, "")
+    return value if value and not re.fullmatch(r"(?:\d+|pdf|download|下载|附件|file|document|untitled)(?:\.pdf)?", value, re.I) else ""
+
+def file_details(path, link, url, filename):
+    title, text = "", ""
+    # 可选本地 PDF 内容识别；无依赖也可以按网页和原名工作。
+    try:
+        from pypdf import PdfReader
+        reader = PdfReader(str(path), strict=False)
+        if not reader.is_encrypted:
+            title = useful_title((reader.metadata or {}).get("/Title", ""))
+            if len(reader.pages):
+                text = (reader.pages[0].extract_text() or "")[:4000]
+    except Exception:
+        pass
+    name = unquote(filename or urlsplit(url).path.rsplit("/", 1)[-1])
+    name = re.sub(r"\.pdf$", "", name, flags=re.I)
+    link = re.sub(r"\.pdf$", "", link.strip(), flags=re.I)
+    return title or useful_title(link) or useful_title(name) or clean(name), text
+
+def append_record(path, record):
+    with path.open("a", encoding="utf-8") as handle:
+        handle.write(json.dumps(record, ensure_ascii=False) + "\n")
+
+def load_records(path, root):
+    hashes = {}
+    if path.exists():
+        for line in path.read_text(encoding="utf-8").splitlines():
+            try:
+                row = json.loads(line)
+                target = (root / row["path"]).resolve()
+                if target.is_relative_to(root) and target.is_file():
+                    hashes[row["sha256"]] = target
+            except (ValueError, KeyError, TypeError, OSError):
+                continue
+    return hashes
+
+def digest_file(path):
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1024**2), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+def collect(start, output, depth=1, stop=None, emit=print):
+    if not 0 <= depth <= 3:
+        raise ValueError("扫描深度须为 0–3")
+    stop = stop or threading.Event()
+    scope = origin(start)
+    start = urldefrag(start)[0]
+    root = (Path(output).expanduser() / clean(scope[1])).resolve()
+    root.mkdir(parents=True, exist_ok=True)
+    manifest = root / "RHMath-PDF-采集记录.jsonl"
+    hashes = load_records(manifest, root)
+    opener = build_opener(SameOriginRedirect(scope))
+    def request(url):
+        if stop.is_set():
+            raise InterruptedError("已取消")
+        return opener.open(Request(url, headers={"User-Agent": AGENT, "Accept-Encoding": "identity"}), timeout=15)
+    robots = RobotFileParser()
+    robots_url = urljoin(start, "/robots.txt")
+    try:
+        with request(robots_url) as response:
+            body = response.read(MAX_PAGE + 1)
+            if len(body) > MAX_PAGE:
+                raise ValueError("robots.txt 超限，停止扫描")
+            robots.parse(body.decode("utf-8", "replace").splitlines())
+    except HTTPError as exc:
+        if exc.code not in (404, 410):
+            raise ValueError("无法确认网站访问规则：HTTP " + str(exc.code)) from exc
+        robots.parse([])
+    delay = max(0.5, robots.crawl_delay(AGENT) or robots.crawl_delay("*") or 0.5)
+    rate = robots.request_rate(AGENT) or robots.request_rate("*")
+    if rate and rate.requests:
+        delay = max(delay, rate.seconds / rate.requests)
+    if delay > 120:
+        raise ValueError("网站要求的访问间隔过长，停止扫描")
+    pending = deque([(start, 0, "", "", False, start)])
+    seen = set()
+    stats = dict(pages=0, downloaded=0, duplicates=0, errors=0, bytes=0)
+    pdfs = 0
+    requests = 0
+    while pending and not stop.is_set() and requests < PAGE_LIMIT + PDF_LIMIT:
+        url, level, label, section, hinted, source = pending.popleft()
+        if url in seen or not robots.can_fetch(AGENT, url):
+            continue
+        if stats["pages"] >= PAGE_LIMIT and not hinted:
+            continue
+        if pdfs >= PDF_LIMIT or stats["bytes"] >= MAX_TOTAL:
+            break
+        seen.add(url)
+        requests += 1
+        if stop.wait(delay):
+            break
+        tmp = None
+        try:
+            with request(url) as response:
+                final = response.geturl()
+                if not robots.can_fetch(AGENT, final):
+                    continue
+                head = response.read(1024)
+                if b"%PDF-" in head:
+                    pdfs += 1
+                    if not hinted and level > depth + 1:
+                        continue
+                    with tempfile.NamedTemporaryFile(dir=root, suffix=".part", delete=False) as out:
+                        tmp = Path(out.name)
+                        digest = hashlib.sha256()
+                        size = 0
+                        chunk = head
+                        while chunk:
+                            if stop.is_set():
+                                raise InterruptedError("已取消")
+                            size += len(chunk)
+                            stats["bytes"] += len(chunk)
+                            if size > MAX_PDF or stats["bytes"] > MAX_TOTAL:
+                                raise ValueError("文件或任务大小超限")
+                            out.write(chunk)
+                            digest.update(chunk)
+                            chunk = response.read(128 * 1024)
+                    with tmp.open("rb") as check:
+                        check.seek(max(0, size - 4096))
+                        if b"%%EOF" not in check.read():
+                            raise ValueError("PDF 缺少结束标记")
+                    sha = digest.hexdigest()
+                    if sha in hashes and hashes[sha].is_file() and digest_file(hashes[sha]) == sha:
+                        stats["duplicates"] += 1
+                        emit("重复，跳过：" + hashes[sha].name)
+                        continue
+                    title, text = file_details(tmp, label, final, response.headers.get_filename())
+                    folder = root.joinpath(*map(clean, classify(title, section, text)))
+                    folder.mkdir(parents=True, exist_ok=True)
+                    if not folder.resolve().is_relative_to(root):
+                        raise ValueError("不允许写入资料目录之外")
+                    target = folder / (clean(title) + ".pdf")
+                    n = 0
+                    while target.exists():
+                        if target.is_file() and digest_file(target) == sha:
+                            break
+                        n += 1
+                        target = folder / (clean(title) + "-" + sha[:10] + "-" + str(n) + ".pdf")
+                    if target.exists():
+                        stats["duplicates"] += 1
+                    else:
+                        # 同目录原子创建，不覆盖已有文件；不跨文件系统。
+                        os.link(tmp, target)
+                        stats["downloaded"] += 1
+                    hashes[sha] = target
+                    append_record(manifest, dict(url=final, source=source, title=title, path=target.relative_to(root).as_posix(), sha256=sha, size=size))
+                    emit("已归档：" + target.relative_to(root).as_posix())
+                elif response.headers.get_content_type() in ("text/html","application/xhtml+xml"):
+                    if level > depth:
+                        continue
+                    stats["pages"] += 1
+                    body = head + response.read(MAX_PAGE + 1)
+                    if len(body) > MAX_PAGE:
+                        raise ValueError("网页体积超限")
+                    parser = Links()
+                    parser.feed(body.decode(response.headers.get_content_charset() or "utf-8", "replace"))
+                    for href, title, heading in parser.links:
+                        link = same_link(final, href, scope)
+                        if not link or link in seen or len(pending) >= 2000:
+                            continue
+                        hint = pdf_hint(link, title)
+                        if hint or level < depth:
+                            pending.append((link, level + 1, title, heading or parser.title, hint, final))
+                    emit("已扫描网页：" + str(stats["pages"]) + "；待处理：" + str(len(pending)))
+                elif hinted:
+                    emit("跳过非 PDF 资源")
+        except InterruptedError:
+            break
+        except Exception as exc:
+            stats["errors"] += 1
+            emit("跳过：" + clean(str(exc)) + " · " + urlsplit(url).path[:160])
+        finally:
+            if tmp is not None:
+                tmp.unlink(missing_ok=True)
+    emit("已取消" if stop.is_set() else "扫描结束（受范围及数量上限约束）")
+    emit(json.dumps(stats, ensure_ascii=False))
+    return stats
+
+def self_test():
+    import unittest
+    class Tests(unittest.TestCase):
+        def test_names(self):
+            self.assertEqual(clean("CON"), "_CON")
+            self.assertNotIn("/", clean("../x"))
+            self.assertEqual(classify("2025 数学竞赛", ""), ["数学竞赛","2025年"])
+            self.assertEqual(classify("附件", ""), ["待分类资料"])
+        def test_links(self):
+            p = Links()
+            p.feed('<title>数学</title><h2>高等代数</h2><a href="file.pdf">2024 试题</a>')
+            self.assertEqual(p.links, [("file.pdf","2024 试题","高等代数")])
+            scope = origin("https://example.com/a")
+            self.assertEqual(same_link("https://example.com/a", "x.pdf#page=2", scope), "https://example.com/x.pdf")
+            self.assertIsNone(same_link("https://example.com/a", "//other.com/x.pdf", scope))
+        def test_manifest(self):
+            with tempfile.TemporaryDirectory() as directory:
+                root = Path(directory).resolve()
+                target = root / "a.pdf"
+                target.write_bytes(b"test")
+                sha = digest_file(target)
+                manifest = root / "records.jsonl"
+                append_record(manifest, dict(path="a.pdf", sha256=sha))
+                append_record(manifest, dict(path="../outside", sha256="bad"))
+                self.assertEqual(load_records(manifest, root), {sha: target})
+    result = unittest.TextTestRunner(verbosity=2).run(unittest.defaultTestLoader.loadTestsFromTestCase(Tests))
+    return 0 if result.wasSuccessful() else 1
+
+def gui():
+    import tkinter as tk
+    from tkinter import ttk, filedialog, messagebox
+    app = tk.Tk()
+    app.title("RHMath · PDF 智能采集")
+    app.geometry("800x540")
+    frame = ttk.Frame(app, padding=14)
+    frame.pack(fill="both", expand=True)
+    url = tk.StringVar()
+    folder = tk.StringVar(value=str(Path.home() / "Documents" / "RHMath-PDF"))
+    depth = tk.IntVar(value=1)
+    for title, var in (("网页网址", url), ("保存目录", folder)):
+        ttk.Label(frame, text=title).pack(anchor="w")
+        ttk.Entry(frame, textvariable=var).pack(fill="x", pady=5)
+    ttk.Button(frame, text="选择保存目录", command=lambda: folder.set(filedialog.askdirectory() or folder.get())).pack(anchor="w")
+    ttk.Label(frame, text="同站扫描深度（0=当前网页，1=下一层，最多3）").pack(anchor="w", pady=(8,0))
+    ttk.Spinbox(frame, from_=0, to=3, textvariable=depth, width=5).pack(anchor="w")
+    ttk.Label(frame, text="仅采集授权公开资料；不上传原件，不使用模型 API。").pack(anchor="w", pady=8)
+    controls = ttk.Frame(frame)
+    controls.pack(fill="x")
+    logs = tk.Text(frame, wrap="word", height=15)
+    logs.pack(fill="both", expand=True, pady=8)
+    events = queue.Queue()
+    stop = threading.Event()
+    worker = None
+    def start():
+        nonlocal worker
+        try:
+            address, directory, layers = url.get().strip(), folder.get().strip(), depth.get()
+            origin(address)
+            if not directory or not 0 <= layers <= 3:
+                raise ValueError("请填写保存目录及有效深度")
+        except Exception as exc:
+            messagebox.showerror("输入错误", str(exc))
+            return
+        if not messagebox.askyesno("确认采集", "确认你有权下载目标网页的公开资料？"):
+            return
+        stop.clear()
+        run.configure(state="disabled")
+        cancel.configure(state="normal")
+        def work():
+            try:
+                collect(address, directory, layers, stop, events.put)
+            except Exception as exc:
+                events.put("任务失败：" + str(exc))
+            finally:
+                events.put(None)
+        worker = threading.Thread(target=work, daemon=False)
+        worker.start()
+    run = ttk.Button(controls, text="开始扫描并下载", command=start)
+    run.pack(side="left")
+    cancel = ttk.Button(controls, text="取消任务", command=stop.set, state="disabled")
+    cancel.pack(side="left", padx=8)
+    def poll():
+        while not events.empty():
+            item = events.get()
+            if item is None:
+                run.configure(state="normal")
+                cancel.configure(state="disabled")
+            else:
+                logs.insert("end", str(item) + "\n")
+                logs.see("end")
+        app.after(100, poll)
+    def close():
+        if worker and worker.is_alive():
+            stop.set()
+            app.after(200, close)
+        else:
+            app.destroy()
+    app.protocol("WM_DELETE_WINDOW", close)
+    poll()
+    app.mainloop()
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--self-test", action="store_true")
+    parser.add_argument("--url")
+    parser.add_argument("--output", default="RHMath-PDF")
+    parser.add_argument("--depth", type=int, default=1)
+    args = parser.parse_args()
+    if args.self_test:
+        raise SystemExit(self_test())
+    if args.url:
+        collect(args.url, args.output, args.depth)
+    else:
+        gui()
