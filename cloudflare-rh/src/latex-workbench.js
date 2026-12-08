@@ -1227,7 +1227,7 @@ function resetChapterPreview(){
 function publishChapterDraft(draft,result,bytes,service){
  const chapter=draft.chapter;
  const evidence=nativeChapterEvidence(draft,result.dependencies);
- const evidenceText={observed:'最终 TeX 记录到目标章节文件访问，未记录其他字面 include 章节；不证明排版范围。',partial:'目标章节已记录，但 recorder 有省略或外部输入。','other-chapter-observed':'记录到其他章节文件访问（可能仅为存在性检查）；recorder 不证明正文执行或排版范围。',unverified:'未取得目标章节 recorder 证据。'}[evidence];
+ const evidenceText={observed:'最终 TeX 记录到目标章节文件访问，未记录其他字面 include 章节；recorder 不证明排版范围。',partial:'目标章节文件访问已记录，但 recorder 有省略或外部输入；recorder 不证明排版范围。','other-chapter-observed':'记录到其他章节文件访问（可能仅为存在性检查）；recorder 不证明正文执行或排版范围。',unverified:'未取得目标章节 recorder 证据。'}[evidence];
  chapterPdf=result.pdf;chapterArchive=bytes;
  $('nativeChapterPdf').disabled=!chapterPdf;$('nativeChapterArchive').disabled=false;
  $('nativeChapterInfo').textContent=service+' 章节试编 '+chapter+'：'+result.status+'；'+(chapterPdf?'已生成独立草稿 PDF。':'未生成 PDF，请检查结果 ZIP 日志。')+' '+evidenceText+' 不代表整书编号、引用、目录或出版质量。';
