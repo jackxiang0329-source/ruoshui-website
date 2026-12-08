@@ -843,6 +843,25 @@ try:
         # No automatic retry of a failing task, and no imported receipt.
         expect(task_row(other, '执行失败续接测试')).not_to_contain_text('本机执行已返回')
         print("真实 Worker 失败前缀导出、同版本续接、仅选择剩余任务通过")
+        # Unused references may be removed atomically without changing any task or receipt.
+        other.locator('#source-file').set_input_files([{'name':'cleanup-one.txt','mimeType':'text/plain','buffer':b'cleanup one unique'},{'name':'cleanup-two.txt','mimeType':'text/plain','buffer':b'cleanup two unique'}])
+        other.locator('#add-file').click()
+        expect(other.locator('#status')).to_contain_text('已原子登记 2 份新资料')
+        expect(other.locator('#source-usage-summary')).to_contain_text('未被任务引用')
+        other.locator('details').filter(has=other.get_by_text('整理未引用资料',exact=True)).locator('summary').click()
+        unused=other.locator('#unused-sources')
+        assert unused.locator('option').filter(has_text='math-task.json').count()==0
+        cleanup=[unused.locator('option').filter(has_text=name).get_attribute('value') for name in ['cleanup-one.txt','cleanup-two.txt']]
+        unused.select_option(cleanup)
+        before_cleanup=int(other.locator('#revision').inner_text().split(' ')[1])
+        before_tasks=other.locator('#tasks [data-task-title]').all_text_contents()
+        other.locator('#remove-unused-sources').click()
+        expect(other.locator('#status')).to_contain_text('已原子移除 2 份未引用资料')
+        assert int(other.locator('#revision').inner_text().split(' ')[1])==before_cleanup+1
+        assert other.locator('#tasks [data-task-title]').all_text_contents()==before_tasks
+        expect(other.locator('#files')).not_to_contain_text('cleanup-one.txt')
+        expect(other.locator('#files')).not_to_contain_text('cleanup-two.txt')
+        expect(other.locator('#files')).to_contain_text('math-task.json')
         browser.close()
         print("真实 IndexedDB 保存、文件摘要、任务导航、跨标签页陈旧版本拒绝与导入导出通过")
 finally:

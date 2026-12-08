@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {MODULES,newProject,validateProject,parseProject,importAsNew,changeProject,fileReference,taskRoute,MAX_FILE_BYTES,verifyMeasurementRecord,verifyComputeRecord,runProjectWorker,executionReadiness,projectTaskOverview,projectReceiptImpact,executeProjectTask,planProjectBatch,projectBatchResources,expandProjectBatch,executeProjectBatch,verifyProjectBatchInputs,prepareProjectHandoff,executeProjectHandoffPipeline,projectPlanningMessages,parseProjectPlanningReply,validateProjectBatchProposal,createProjectBatchProposal,prepareProjectBatchResume,prepareProjectPipelineResume,extractProjectResult,collectProjectEvidence,verifyProjectResultBundle,prepareProjectPublicationReference,parseProjectPublicationReference,verifyProjectPublicationReference,formatProjectPublicationReport,prepareProjectPublicationReport,formatProjectPublicationTex,prepareProjectPublicationTex,formatProjectPublicationOffice,prepareProjectPublicationOffice,auditProjectSources,MAX_SOURCE_AUDIT_BYTES,prepareProjectSourceRegistration,MAX_FILES} from '../cloudflare-rh/public/research-project-core.mjs';
+import {MODULES,newProject,validateProject,parseProject,importAsNew,changeProject,fileReference,taskRoute,MAX_FILE_BYTES,verifyMeasurementRecord,verifyComputeRecord,runProjectWorker,executionReadiness,projectTaskOverview,projectSourceOverview,projectReceiptImpact,executeProjectTask,planProjectBatch,projectBatchResources,expandProjectBatch,executeProjectBatch,verifyProjectBatchInputs,prepareProjectHandoff,executeProjectHandoffPipeline,projectPlanningMessages,parseProjectPlanningReply,validateProjectBatchProposal,createProjectBatchProposal,prepareProjectBatchResume,prepareProjectPipelineResume,extractProjectResult,collectProjectEvidence,verifyProjectResultBundle,prepareProjectPublicationReference,parseProjectPublicationReference,verifyProjectPublicationReference,formatProjectPublicationReport,prepareProjectPublicationReport,formatProjectPublicationTex,prepareProjectPublicationTex,formatProjectPublicationOffice,prepareProjectPublicationOffice,auditProjectSources,MAX_SOURCE_AUDIT_BYTES,prepareProjectSourceRegistration,MAX_FILES} from '../cloudflare-rh/public/research-project-core.mjs';
 const id=n=>n.toString(16).padStart(32,'0'),hash=n=>n.toString(16).padStart(64,'0');
 const p=newProject(id(1),'综合科研');assert.equal(p.revision,0);
 const f={sha256:hash(1),name:'实验.csv',bytes:8};
@@ -12,6 +12,21 @@ const task={id:id(2),module:'research',title:'真实计算计划',inputs:[f.sha2
 const r=changeProject(q,1,{type:'add-task',task});
 const s=changeProject(r,2,{type:'add-task',task:{id:id(3),module:'latex',title:'排版计划',inputs:[],dependsOn:[task.id]}});
 assert.equal(s.revision,3);assert.equal(taskRoute(task),'/research-compute.html#rhResearchConsole');
+{
+ const extras=[{sha256:hash(90),name:'临时一.txt',bytes:5},{sha256:hash(91),name:'临时二.txt',bytes:9}];
+ const withExtras=changeProject(s,s.revision,{type:'add-files',files:extras}),before=JSON.stringify(withExtras);
+ const view=projectSourceOverview(withExtras);
+ assert.equal(view.unusedCount,2);assert.equal(view.unusedBytes,14);assert.equal(view.totalBytes,22);
+ assert.deepEqual(view.files[0].tasks,[{id:task.id,title:task.title,module:'research',derived:false}]);
+ assert.equal(view.revision,withExtras.revision);
+ const remove={type:'remove-files',sha256s:extras.map(f=>f.sha256)};
+ for(const bad of [[extras[0].sha256,f.sha256],[extras[0].sha256,hash(99)],[extras[0].sha256,extras[0].sha256],[]])assert.throws(()=>changeProject(withExtras,withExtras.revision,{type:'remove-files',sha256s:bad}));
+ assert.throws(()=>changeProject(withExtras,withExtras.revision-1,remove),/版本/);
+ assert.equal(JSON.stringify(withExtras),before);
+ const next=changeProject(withExtras,withExtras.revision,remove);
+ assert.deepEqual(next.files,s.files);assert.deepEqual(next.tasks,s.tasks);assert.equal(next.revision,withExtras.revision+1);
+ assert.equal(projectSourceOverview(next).unusedCount,0);
+}
 for(const command of [
  {type:'remove-file',sha256:f.sha256},{type:'remove-task',id:task.id},
  {type:'add-task',task:{...task,id:id(4),dependsOn:[id(5)]}},

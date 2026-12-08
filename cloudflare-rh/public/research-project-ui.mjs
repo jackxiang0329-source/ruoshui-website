@@ -1,4 +1,4 @@
-import {MODULES,MAX_MANIFEST,newProject,importAsNew,prepareProjectSourceRegistration,taskRoute,verifyMeasurementRecord,verifyComputeRecord,projectTaskOverview,projectReceiptImpact,executeProjectTask,planProjectBatch,projectBatchResources,expandProjectBatch,executeProjectBatch,verifyProjectBatchInputs,HANDOFF_ADAPTERS,prepareProjectHandoff,executeProjectHandoffPipeline,validateProjectBatchProposal,createProjectBatchProposal,prepareProjectBatchResume,MAX_BATCH_RESUME_BYTES,prepareProjectPipelineResume,MAX_PIPELINE_RESUME_BYTES,extractProjectResult,collectProjectEvidence,verifyProjectResultBundle,prepareProjectPublicationReference,verifyProjectPublicationReference,prepareProjectPublicationReport,prepareProjectPublicationTex,prepareProjectPublicationOffice,auditProjectSources} from './research-project-core.mjs';
+import {MODULES,MAX_MANIFEST,newProject,importAsNew,prepareProjectSourceRegistration,taskRoute,verifyMeasurementRecord,verifyComputeRecord,projectTaskOverview,projectSourceOverview,projectReceiptImpact,executeProjectTask,planProjectBatch,projectBatchResources,expandProjectBatch,executeProjectBatch,verifyProjectBatchInputs,HANDOFF_ADAPTERS,prepareProjectHandoff,executeProjectHandoffPipeline,validateProjectBatchProposal,createProjectBatchProposal,prepareProjectBatchResume,MAX_BATCH_RESUME_BYTES,prepareProjectPipelineResume,MAX_PIPELINE_RESUME_BYTES,extractProjectResult,collectProjectEvidence,verifyProjectResultBundle,prepareProjectPublicationReference,verifyProjectPublicationReference,prepareProjectPublicationReport,prepareProjectPublicationTex,prepareProjectPublicationOffice,auditProjectSources} from './research-project-core.mjs';
 import {openProjects,listProjects,getProject,createProject,commitProject,deleteProject} from './research-project-store.mjs';
 const $=id=>document.getElementById(id),make=(tag,text)=>{const x=document.createElement(tag);if(text!==undefined)x.textContent=text;return x};
 const uid=()=>crypto.randomUUID().replaceAll('-','');
@@ -71,7 +71,18 @@ function render(){
  for(const id of ['evidence-tasks','publication-tasks','result-task'])choices($(id),resultOptions);
  $('source-audit-summary').textContent='';
  $('files').replaceChildren();
- for(const f of current.files){const row=make('div');row.className='entry';row.append(make('strong',f.name),make('p',f.bytes+' 字节'),make('code',f.sha256),make('p'),button('移除引用',()=>mutate({type:'remove-file',sha256:f.sha256})));$('files').append(row)}
+ const sourceOverview=projectSourceOverview(current);
+ $('source-usage-summary').textContent='共 '+sourceOverview.files.length+' 份资料 · '+sourceOverview.totalBytes+' 字节；未被任务引用 '+sourceOverview.unusedCount+' 份 · '+sourceOverview.unusedBytes+' 字节。';
+ choices($('unused-sources'),sourceOverview.files.filter(f=>!f.tasks.length).map(f=>[f.name+' · '+f.sha256.slice(0,12)+' · '+f.bytes+' 字节',f.sha256]));
+ for(const f of sourceOverview.files){
+  const row=make('div');row.className='entry';row.dataset.sourceSha256=f.sha256;
+  row.append(make('strong',f.name),make('p',f.bytes+' 字节'),make('code',f.sha256));
+  if(f.tasks.length){
+   row.append(make('p','被 '+f.tasks.length+' 项任务引用，不能移除：'));
+   const list=make('ul');for(const task of f.tasks){const li=make('li',MODULES[task.module].label+' · '+task.title+(task.derived?'（派生任务）':''));list.append(li)}row.append(list);
+  }else row.append(make('p','未被任务引用'),button('移除引用',()=>removeUnusedSources([f.sha256])));
+  $('files').append(row);
+ }
  $('tasks').replaceChildren();
  for(const t of current.tasks){
   const view=byId.get(t.id);
@@ -404,6 +415,20 @@ $('batch-run').onclick=()=>run(async()=>{
   status('批量已提交 '+result.records.length+'/'+result.planned.length+' 项。'+(result.failure?'停止：'+result.failure.reason:'所选任务均已返回。')+(result.records.length?' 已请求导出结果包，请保存。':''));
  }finally{replayAbort=null;lock(busy)}
 });
+async function removeUnusedSources(hashes){
+ const snapshot=current;
+ await ensureCurrentVersion(snapshot);
+ const usage=projectSourceOverview(snapshot),byHash=new Map(usage.files.map(f=>[f.sha256,f]));
+ if(!hashes.length||hashes.some(h=>!byHash.has(h)||byHash.get(h).tasks.length))throw Error('请选择当前未被任务引用的资料');
+ const names=hashes.map(h=>byHash.get(h).name);
+ if(!confirm('从本机项目清单移除 '+names.length+' 份未引用资料？\n'+names.join('\n')+'\n不会删除磁盘上的原始文件，不会移除任务或计算回执。'))return;
+ await ensureCurrentVersion(snapshot);
+ const next=await commitProject(db,snapshot.id,snapshot.revision,{type:'remove-files',sha256s:hashes});
+ await refresh(next.id);
+ status('已原子移除 '+hashes.length+' 份未引用资料；本机版本 '+next.revision+'，原始文件、任务及回执保留。');
+}
+$('select-unused-sources').onclick=()=>{for(const option of $('unused-sources').options)option.selected=true};
+$('remove-unused-sources').onclick=()=>run(()=>removeUnusedSources(selected($('unused-sources'))));
 $('refresh').onclick=()=>run(async()=>{await refresh();status('已重新读取本机项目。')});
 $('create').onclick=()=>run(async()=>{const p=await createProject(db,newProject(uid(),$('new-title').value));$('new-title').value='';await refresh(p.id);status('已创建本机项目。')});
 $('rename').onclick=()=>run(()=>mutate({type:'rename',title:$('rename-title').value.trim()}));
