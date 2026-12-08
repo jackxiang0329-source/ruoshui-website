@@ -5,7 +5,7 @@ import {readAiAttachment,resolveAiAttachment,attachmentImageLabel} from './latex
 import {transcribeVisionImages,attachVisionSources} from './latex-ai-vision.js';
 import {config,KINDS,task,validate,review,tex} from './ai-exam-core.js';
 import renderMath from 'katex/contrib/auto-render';
-import {classifyLink,safeSourceName,fetchLearningSource,readLocalSubtitle,isAudioFile,transcribeAudio} from './ai-exam-sources.js';
+import {classifyLink,safeSourceName,fetchLearningSource,readLocalSubtitle,isAudioFile,transcribeAudio,captureExamAuthorization} from './ai-exam-sources.js';
 import {resolveVision,probeModel} from './rhmath-model-capability.js';
 import {TRACK_SUBJECTS,hybridPlan,requestBank,mergeHybrid,blindReviewTask,validateBlindReview} from './ai-exam-hybrid.js';
 import {verifyPair,wordSpec,gradePractice,mistakePractice,practiceProgress,practiceLearningSummary} from './ai-exam-learning.js';
@@ -39,23 +39,32 @@ function bankSubjects(){opts($('bank-subject'),TRACK_SUBJECTS[$('bank-track').va
 $('bank-track').onchange=bankSubjects;bankSubjects();
 $('review-separate').onchange=()=>{$('review-fields').hidden=!$('review-separate').checked;$('consent').checked=false;$('recheck-consent').checked=false};
 function getConfig(){return config({subject:$('subject').value,language:$('language').value,instruction:$('instruction').value,duration:Number($('duration').value),low:Number($('low').value),high:Number($('high').value),mode:$('mode').value,groups:groups()})}
-function sourceLink(){const raw=$('link').value.trim();return raw?safeSourceName(raw):''}
-async function materials(signal,route){
- const sources=[],images=[],files=[...$('files').files,...$('camera').files],link=sourceLink(),notes=$('notes').value.trim(),vision=route!=='text';
- if(files.length+(notes?1:0)+($('fetch-link').checked&&link?1:0)>12)throw Error('最多12份资料');
- if(link&&!$('fetch-link').checked&&!notes&&!files.some(f=>/\.(srt|vtt|txt|md)$/i.test(f.name)))throw Error('链接本身不是可读资料，请粘贴字幕/正文或上传字幕文件');
+// Form disabling is a UX guard, not an authorization snapshot.
+const examAuthFields=['consent','protocol','endpoint','key','model','provider','vision','helper','v-protocol','v-endpoint','v-key','v-model','visual-pdf','fetch-link','link','notes','audio-enabled','audio-endpoint','audio-key','audio-model','review','review-separate','r-protocol','r-endpoint','r-key','r-model','pair'];
+let examAuthRevision=0;
+for(const type of ['input','change'])$('form').addEventListener(type,event=>{
+ if(examAuthFields.includes(event.target.id)||['files','camera'].includes(event.target.id))examAuthRevision++;
+},true);
+function readExamAuthorization(){
+ return {revision:examAuthRevision,fields:Object.fromEntries(examAuthFields.map(id=>[id,$(id).type==='checkbox'?$(id).checked:$(id).value])),files:[...$('files').files,...$('camera').files]};
+}
+async function materials(signal,route,authorization){
+ const {fields,files,assertCurrent}=authorization;
+ assertCurrent();const sources=[],images=[],rawLink=fields.link.trim(),link=rawLink?safeSourceName(rawLink):'',notes=fields.notes.trim(),vision=route!=='text';
+ if(files.length+(notes?1:0)+(fields['fetch-link']&&link?1:0)>12)throw Error('最多12份资料');
+ if(link&&!fields['fetch-link']&&!notes&&!files.some(f=>/\.(srt|vtt|txt|md)$/i.test(f.name)))throw Error('链接本身不是可读资料，请粘贴字幕/正文或上传字幕文件');
  const append=(name,text)=>{const id='S'+(sources.length+1);sources.push({id,name:name.slice(0,260),text});return id};
  if(notes)append(link?'链接资料 '+link:'用户笔记',notes);
- if(link&&$('fetch-link').checked){status('正在读取公开网页或字幕（浏览器直连）');const item=await fetchLearningSource($('link').value.trim(),{signal});append(item.name,item.text)}
- for(const file of files){signal.throwIfAborted();status('本地提取：'+file.name);
+ if(link&&fields['fetch-link']){assertCurrent();status('正在读取公开网页或字幕（浏览器直连）');const item=await fetchLearningSource(rawLink,{signal});assertCurrent();append(item.name,item.text)}
+ for(const file of files){assertCurrent();status('本地提取：'+file.name);
   const name=file.name+(link&&/\.(srt|vtt|txt|md)$/i.test(file.name)?'（'+link+'）':'');
   if(/\.(srt|vtt)$/i.test(file.name)){append(name,await readLocalSubtitle(file,signal));continue}
-  if(isAudioFile(file.name)){if(!$('audio-enabled').checked)throw Error('请先配置并授权音频转录服务');status('正在转录：'+file.name+'（额外付费请求）');const text=await transcribeAudio(file,{endpoint:$('audio-endpoint').value.trim(),key:$('audio-key').value,model:$('audio-model').value,signal});append(name+'（模型转录，待核对）',text);continue}
-  const {kind}=await resolveAiAttachment(file,signal),policy=attachmentVisionPolicy(kind,kind==='pdf'&&$('visual-pdf').checked?'visual':'auto',vision?'yes':'no');
+  if(isAudioFile(file.name)){if(!fields['audio-enabled'])throw Error('请先配置并授权音频转录服务');assertCurrent();status('正在转录：'+file.name+'（额外付费请求）');const text=await transcribeAudio(file,{endpoint:fields['audio-endpoint'].trim(),key:fields['audio-key'],model:fields['audio-model'],signal});assertCurrent();append(name+'（模型转录，待核对）',text);continue}
+  const {kind}=await resolveAiAttachment(file,signal),policy=attachmentVisionPolicy(kind,kind==='pdf'&&fields['visual-pdf']?'visual':'auto',vision?'yes':'no');
   const out=await readAiAttachment(file,{vision:policy==='visual',autoVision:policy==='auto',...aiImageBudget(images),signal});
   const id=append(name,out.text);for(const img of out.images)images.push({...img,label:attachmentImageLabel(file.name,{prefix:id+' ',page:img.page??null}),sourceId:id});
   aiImageBudget(images);
- }return {sources,images};
+ }assertCurrent();return {sources,images};
 }
 function messages(t,images){const m=aiMessages(t.prompt,t.materials||[],[],images,'chat');m[0]={role:'system',content:t.system};const text=typeof m[1].content==='string'?m[1].content:m[1].content.filter(x=>x.type==='text').map(x=>x.text).join('\n');if(new TextEncoder().encode(m[0].content+text).length>120000)throw Error('请求文本超过120KB，请拆分资料');return m}
 function busy(on){for(const node of $('form').querySelectorAll('input,textarea,select,button'))node.disabled=on;$('cancel').disabled=!on;for(const n of $('result').querySelectorAll('button,input,select,textarea'))n.disabled=on;$('edit-undo').disabled=on||!editHistory.length||Boolean(editions);$('review-again').disabled=on||Boolean(editions);$('recheck-consent').disabled=on||Boolean(editions)}
@@ -81,17 +90,17 @@ bindModelEdits(['protocol','endpoint','model','key'].map($),invalidateMainModel)
 bindModelEdits(['v-protocol','v-endpoint','v-model','v-key','audio-endpoint','audio-model','audio-key','r-protocol','r-endpoint','r-model','r-key','vision','visual-pdf','fetch-link','pair','review'].map($),()=>{$('consent').checked=false;$('recheck-consent').checked=false});
 $('probe-vision').addEventListener('input',()=>{$('probe-consent').checked=false});
 mountModelProfile({save:$('profile-save'),load:$('profile-load'),clear:$('profile-clear'),exportButton:$('profile-export'),importInput:$('profile-file'),importButton:$('profile-import'),status:$('profile-status'),canChange:()=>!active&&!practice,readRevision:()=>modelProfileRevision,read:()=>({protocol:$('protocol').value,endpoint:$('endpoint').value.trim(),model:$('model').value.trim()}),apply:p=>{$('provider').value='custom';$('protocol').value=p.protocol;$('endpoint').value=p.endpoint;$('model').value=p.model;$('key').value='';$('vision').checked=false;$('probe-consent').checked=false;$('probe-vision').checked=false;$('model').dispatchEvent(new Event('input',{bubbles:true}));}});
-$('clear').onclick=()=>{for(const id of ['key','v-key','audio-key','r-key','notes','link','files','camera'])$(id).value='';invalidateMainModel();paper=null;receipt='';$('capability').textContent='未实测';$('paper').replaceChildren();$('report').replaceChildren();$('result').hidden=true;editions=null;editHistory=[];closeEditor();resetPractice();status('已清空本页资料、密钥和结果')};
+$('clear').onclick=()=>{if(active||practice)return;for(const id of ['key','v-key','audio-key','r-key','notes','link','files','camera'])$(id).value='';invalidateMainModel();paper=null;receipt='';$('capability').textContent='未实测';$('paper').replaceChildren();$('report').replaceChildren();$('result').hidden=true;editions=null;editHistory=[];closeEditor();resetPractice();status('已清空本页资料、密钥和结果')};
 $('form').onsubmit=async event=>{event.preventDefault();if(active||practice)return;paper=null;receipt='';editions=null;editHistory=[];closeEditor();resetPractice();$('edition').hidden=true;$('result').hidden=true;const controller=new AbortController(),signal=controller.signal;active=controller;let timer;
- try{if(!$('consent').checked)throw Error('请先确认资料发送与费用');const c=getConfig(),main=modelConfig(),useHelper=$('helper').checked,helper=useHelper?modelConfig('v-'):null,wantReview=$('review').checked,wantPair=$('pair').checked,reviewer=wantReview&&$('review-separate').checked?modelConfig('r-'):main;busy(true);timer=setTimeout(()=>controller.abort(),240000);
- const plan=hybridPlan(c,groups(),$('bank-track').value,$('bank-subject').value,'M'+crypto.randomUUID().replaceAll('-',''),$('bank-topics').value.split(/[,，、\n]/).map(x=>x.trim()).filter(Boolean));let bank=null;if(plan){status('先检查正式题库与认证库存；尚未调用命题模型');bank=await requestBank(plan,{signal})}
- const routing=resolveVision({main,probe:capability,manual:$('vision').checked,helper});const {sources,images}=await materials(signal,routing.route);let sendImages=images,visualNote='视觉路由：'+routing.evidence;
- if(images.length&&routing.route==='helper'&&helper){status('独立视觉模型转录中（额外一次请求）');const trans=await transcribeVisionImages({config:helper,images,signal});sources.splice(0,sources.length,...attachVisionSources(sources,trans));sendImages=[];visualNote=trans.scope;if(trans.needsReview)visualNote+=' 部分图像不可完整识别。'}
- const t=task(plan?plan.ai:c,sources);status('模型命题与总结中；不自动重试……');let model='';const raw=await requestAiProject({...main,messages:messages(t,sendImages),signal,onMetadata:m=>{model=m.model}});
- signal.throwIfAborted();paper=validate(raw,plan?plan.ai:c,sources);if(plan)paper=mergeHybrid(plan,bank,paper,sources);receipt='生成模型：'+(model||'服务商未返回；请求 '+main.model)+(visualNote?'；'+visualNote:'')+'。结构检查通过，不证明答案正确。';$('answers').checked=false;$('result').hidden=false;render();
- if(wantReview){try{status('独立盲解复核中（不发送参考答案、正式题库题目或上传资料）……');const t=blindReviewTask(paper.questions);let reported='';const raw=await requestAiProject({...reviewer,messages:messages(t,[]),signal,onMetadata:m=>{reported=m.model}});signal.throwIfAborted();paper.review=validateBlindReview(raw,t.selected);receipt+=' 盲解复核模型：'+(reported||reviewer.model)+'；'+($('review-separate').checked?'另行配置服务':'同模型另一次请求')+'，客观题仅比较字符串，主观题待人工复核。';render()}catch{receipt+=' 复核未完成，初稿仍待审。';render()}}
- if(wantPair&&!signal.aborted){const a=paper,aReceipt=receipt;try{status('生成独立B卷（额外一次命题请求）……');let bPlan=plan,bBank=null;if(plan){bPlan={...plan,bank:{...plan.bank,seed:'B'+crypto.randomUUID().replaceAll('-',''),excludeQuestionIds:bank.questions.map(q=>q.provenance.questionId)}};bBank=await requestBank(bPlan,{signal});const ids=new Set(bank.questions.map(q=>q.provenance.questionId));if(bBank.questions.some(q=>ids.has(q.provenance.questionId)))throw Error('B卷正式题与A卷重复，不调用B卷命题模型')}
- const bt=task(bPlan?bPlan.ai:c,sources);const avoid=a.questions.filter(q=>q.provenance?.origin!=='certified_bank').map(q=>q.stem);bt.prompt=JSON.stringify({config:bPlan?bPlan.ai:c,avoidExactStems:avoid,request:'生成全新独立B卷，不重复A卷题干'});const bRaw=await requestAiProject({...main,messages:messages(bt,sendImages),signal});signal.throwIfAborted();let b=validate(bRaw,bPlan?bPlan.ai:c,sources);if(bPlan)b=mergeHybrid(bPlan,bBank,b,sources);const pairReceipt=verifyPair(a,b);editions={A:a,B:b,aReceipt,bReceipt:'B卷已独立生成；未执行盲解复核。'+pairReceipt.scope,pairReceipt};$('edition').hidden=false;$('edition').value='A';receipt=aReceipt+'；已生成B卷，'+pairReceipt.scope;render()}catch(e){receipt=aReceipt+'；B卷未交付：'+String(e.message||'失败').slice(0,200)+'；不自动重试。';render()}}
+ try{if(!$('consent').checked)throw Error('请先确认资料发送与费用');const c=getConfig(),main=modelConfig(),useHelper=$('helper').checked,helper=useHelper?modelConfig('v-'):null,wantReview=$('review').checked,wantPair=$('pair').checked,reviewSeparate=$('review-separate').checked,reviewer=wantReview&&reviewSeparate?modelConfig('r-'):main,authorization=captureExamAuthorization(readExamAuthorization,signal),assertCurrent=authorization.assertCurrent,routing=resolveVision({main,probe:capability,manual:authorization.fields.vision,helper});busy(true);timer=setTimeout(()=>controller.abort(),240000);
+ const plan=hybridPlan(c,groups(),$('bank-track').value,$('bank-subject').value,'M'+crypto.randomUUID().replaceAll('-',''),$('bank-topics').value.split(/[,，、\n]/).map(x=>x.trim()).filter(Boolean));let bank=null;if(plan){status('先检查正式题库与认证库存；尚未调用命题模型');assertCurrent();bank=await requestBank(plan,{signal});assertCurrent()}
+ const {sources,images}=await materials(signal,routing.route,authorization);let sendImages=images,visualNote='视觉路由：'+routing.evidence;
+ if(images.length&&routing.route==='helper'&&helper){status('独立视觉模型转录中（额外一次请求）');const trans=await transcribeVisionImages({config:helper,images,signal,assertCurrent});sources.splice(0,sources.length,...attachVisionSources(sources,trans));sendImages=[];visualNote=trans.scope;if(trans.needsReview)visualNote+=' 部分图像不可完整识别。'}
+ const t=task(plan?plan.ai:c,sources);status('模型命题与总结中；不自动重试……');let model='';assertCurrent();const raw=await requestAiProject({...main,messages:messages(t,sendImages),signal,onMetadata:m=>{model=m.model}});
+ assertCurrent();paper=validate(raw,plan?plan.ai:c,sources);if(plan)paper=mergeHybrid(plan,bank,paper,sources);receipt='生成模型：'+(model||'服务商未返回；请求 '+main.model)+(visualNote?'；'+visualNote:'')+'。结构检查通过，不证明答案正确。';$('answers').checked=false;$('result').hidden=false;render();
+ if(wantReview){try{status('独立盲解复核中（不发送参考答案、正式题库题目或上传资料）……');const t=blindReviewTask(paper.questions);let reported='';assertCurrent();const raw=await requestAiProject({...reviewer,messages:messages(t,[]),signal,onMetadata:m=>{reported=m.model}});assertCurrent();paper.review=validateBlindReview(raw,t.selected);receipt+=' 盲解复核模型：'+(reported||reviewer.model)+'；'+(reviewSeparate?'另行配置服务':'同模型另一次请求')+'，客观题仅比较字符串，主观题待人工复核。';render()}catch{receipt+=' 复核未完成，初稿仍待审。';render()}}
+ if(wantPair&&!signal.aborted){const a=paper,aReceipt=receipt;try{status('生成独立B卷（额外一次命题请求）……');let bPlan=plan,bBank=null;if(plan){bPlan={...plan,bank:{...plan.bank,seed:'B'+crypto.randomUUID().replaceAll('-',''),excludeQuestionIds:bank.questions.map(q=>q.provenance.questionId)}};assertCurrent();bBank=await requestBank(bPlan,{signal});assertCurrent();const ids=new Set(bank.questions.map(q=>q.provenance.questionId));if(bBank.questions.some(q=>ids.has(q.provenance.questionId)))throw Error('B卷正式题与A卷重复，不调用B卷命题模型')}
+ const bt=task(bPlan?bPlan.ai:c,sources);const avoid=a.questions.filter(q=>q.provenance?.origin!=='certified_bank').map(q=>q.stem);bt.prompt=JSON.stringify({config:bPlan?bPlan.ai:c,avoidExactStems:avoid,request:'生成全新独立B卷，不重复A卷题干'});assertCurrent();const bRaw=await requestAiProject({...main,messages:messages(bt,sendImages),signal});assertCurrent();let b=validate(bRaw,bPlan?bPlan.ai:c,sources);if(bPlan)b=mergeHybrid(bPlan,bBank,b,sources);const pairReceipt=verifyPair(a,b);editions={A:a,B:b,aReceipt,bReceipt:'B卷已独立生成；未执行盲解复核。'+pairReceipt.scope,pairReceipt};$('edition').hidden=false;$('edition').value='A';receipt=aReceipt+'；已生成B卷，'+pairReceipt.scope;render()}catch(e){receipt=aReceipt+'；B卷未交付：'+String(e.message||'失败').slice(0,200)+'；不自动重试。';render()}}
  status((signal.aborted?'复核已停止；':'已生成 '+paper.questions.length+' 题及总结；')+'待人工复核。'+(renderFailed?' 部分公式排版失败。':''));
  }catch(e){status(signal.aborted?'已取消或超时；服务商可能已计费。':String(e.message||'请求失败').slice(0,500))}finally{clearTimeout(timer);active=null;busy(false);$('consent').checked=false}
 };

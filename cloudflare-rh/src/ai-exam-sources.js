@@ -1,5 +1,19 @@
 // Public, browser-side CORS reads; no server proxy or platform bypass.
 import {fetchWithCancellation} from './latex-ai-project.js';
+// Per-submission in-memory authorization. Never persist, log or export fields.
+export function captureExamAuthorization(read,signal){
+ const initial=read(),fields=Object.freeze({...initial.fields}),files=Object.freeze([...initial.files]),revision=initial.revision;
+ const assertCurrent=()=>{
+  signal?.throwIfAborted();
+  const current=read(),keys=Object.keys(fields);
+  if(current.revision!==revision||!fields.consent||Object.keys(current.fields).length!==keys.length||
+     keys.some(k=>!Object.hasOwn(current.fields,k)||current.fields[k]!==fields[k])||
+     current.files.length!==files.length||files.some((file,i)=>file!==current.files[i]))
+   throw Error('资料或发送授权已变化，请重新确认后提交。');
+ };
+ assertCurrent();
+ return Object.freeze({fields,files,assertCurrent});
+}
 export function publicUrl(raw){
  const u=new URL(raw);
  if(u.protocol!=='https:'||u.username||u.password||u.port&&u.port!=='443'||u.hash||u.hostname.endsWith('.')||!u.hostname.includes('.')||/^\d+(?:\.\d+){3}$/.test(u.hostname)||/[:\[\]]/.test(u.hostname)||/(?:^|\.)(?:localhost|local|internal|lan|home|test|invalid|onion)$/i.test(u.hostname))throw Error('仅支持无凭据的公网HTTPS域名，不访问IP或内网');

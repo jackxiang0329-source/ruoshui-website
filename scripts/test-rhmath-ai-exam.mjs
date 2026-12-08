@@ -11,7 +11,7 @@ for(const input of ['$\\input{secret}$','$\\csname input\\endcsname$','$\\write1
 assert.equal(texText('求 $\\frac{1}{2}$'),'求 \\(\\frac{1}{2}\\)');assert.ok(texText('\\input{secret}').includes('\\textbackslash{}input'));assert.ok(!tex(p,false).includes('评分（'));assert.ok(tex(p,true).includes('评分（10分）'));
 console.log('AI组卷结构、来源、评分、重复题及TeX安全回归通过');
 
-import {classifyLink,publicUrl,subtitleText,decodeSubtitleBytes,readLocalSubtitle,fetchLearningSource,isAudioFile,transcribeAudio} from '../cloudflare-rh/src/ai-exam-sources.js';
+import {classifyLink,publicUrl,subtitleText,decodeSubtitleBytes,readLocalSubtitle,fetchLearningSource,isAudioFile,transcribeAudio,captureExamAuthorization} from '../cloudflare-rh/src/ai-exam-sources.js';
 import {resolveVision,probeModel,probeModelLabel} from '../cloudflare-rh/src/ai-exam-models.js';
 assert.equal(classifyLink('https://youtu.be/abc').kind,'platform');assert.equal(classifyLink('https://www.bilibili.com/video/BV1').label,'哔哩哔哩视频');
 assert.equal(classifyLink('https://example.com/a.vtt').kind,'subtitle');
@@ -193,3 +193,19 @@ assert.throws(()=>reviseDraft(strictPaper,{number:1,patch:{points:20}}));assert.
 const reorderedDraft=reviseDraft(strictPaper,{number:1,swapWith:2});assert.equal(reorderedDraft.questions[0].stem,strictPaper.questions[1].stem);assert.equal(reorderedDraft.questions[0].number,1);
 const snapshot=editSnapshot(strictPaper,'原审核');assert.equal(snapshot.paper.questions[0].stem,strictPaper.questions[0].stem);assert.equal(snapshot.receipt,'原审核');
 console.log('AI编辑、严格约束、认证题只读、重算与撤销回归通过');
+
+// A submission may not change routes, selected files or authorization after awaits.
+{
+ const original={name:'source.pdf'},replacement={name:'source.pdf'};
+ let state={revision:0,fields:{consent:true,endpoint:'https://example.org/v1/chat/completions',key:'fixture-key',vision:true,notes:'fixture'},files:[original]};
+ const read=()=>state;
+ const controller=new AbortController(),auth=captureExamAuthorization(read,controller.signal);
+ assert.ok(Object.isFrozen(auth.fields)&&Object.isFrozen(auth.files));
+ assert.equal(auth.files[0],original);auth.assertCurrent();
+ const before=state;
+ for(const next of [{...before,revision:1},{...before,files:[replacement]},{...before,fields:{...before.fields,vision:false}},{...before,fields:{...before.fields,key:'changed'}},{...before,fields:{...before.fields,consent:false}},{...before,fields:{...before.fields,notes:'different'}}]){
+  state=next;assert.throws(auth.assertCurrent,/授权已变化/);
+ }
+ state=before;controller.abort();assert.throws(auth.assertCurrent,/abort/i);
+ state={...before,fields:{...before.fields,consent:false}};assert.throws(()=>captureExamAuthorization(read),/授权已变化/);
+}
