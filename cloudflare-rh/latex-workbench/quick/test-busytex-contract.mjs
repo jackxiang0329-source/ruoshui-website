@@ -264,7 +264,7 @@ assert.equal(reusableResult({success:true,log:clean,logs:[{cmd:'xelatex',exit_co
 assert.equal(reusableResult({success:true,log:clean,logs:[{cmd:'xelatex',exit_code:0,stdout:'There were undefined references.'},{cmd:'xelatex',exit_code:0,log:clean}]}),true);
 console.log('Incomplete transcript channel diagnostics, final references and lookup trace exclusion passed.');
 
-for(const fault of ['not enough memo\nry for buffer allocation','not enough mem\nory for buffer allocation','cannot allocate memory','allocation failed']){
+for(const fault of ['not enough memo\nry for buffer allocation','not enough mem\nory for buffer allocation','cannot allocate memory','allocation failed','Cannot enlarge memory, requested 603996160 bytes, but the limit is 603979776 bytes!']){
  assert.ok(resultWarnings(fault).some(w=>w.code==='runtime-capacity'));
  for(const field of ['log','stdout','stderr','missfontlog']){
   const result={success:true,log:clean,logs:[{cmd:'xelatex',exit_code:0,log:clean,[field]:fault}]};
@@ -298,7 +298,7 @@ for(const fault of ['not enough memo\nry for buffer allocation','not enough mem\
 
 // Real wrapped fontloader failure remains visible in the compact summary.
 // The original line break is kept; unrelated lines/channels cannot be joined.
-for(const fault of ['not enough memo\nry for buffer allocation','not enough mem\nory for buffer allocation','cannot allocate memory']){
+for(const fault of ['not enough memo\nry for buffer allocation','not enough mem\nory for buffer allocation','cannot allocate memory','Cannot enlarge memory, requested 603996160 bytes, but the limit is 603979776 bytes!']){
  const line='fontloader-basics-gen.lua:363: '+fault;
  for(const result of [{log:line},{error:line},{engineTrace:line},{logs:[{cmd:'luahblatex',stderr:line}]}]){
   assert.ok(failureSummary(result).includes(line));

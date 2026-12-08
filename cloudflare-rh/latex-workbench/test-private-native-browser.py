@@ -213,10 +213,14 @@ http {{
                 assert containers() == before
                 print("PASS real HTTPS Chinese mathematical PDF and dependencies", flush=True)
                 # Real HTTPS chapter preview: first compile an entire two-part book.
+                page.locator("details").filter(has=page.locator("#extras")).evaluate("(node)=>node.open=true")
                 page.locator("#extras").set_input_files([
                     {"name": "one.tex", "mimeType": "text/plain", "buffer": b"RHMathPrivateChapterOne\n"},
                     {"name": "two.tex", "mimeType": "text/plain", "buffer": b"RHMathPrivateChapterTwo\n"},
                 ])
+                expect(page.locator("#fileCount")).to_have_text("显示 2 / 2 个依赖文件")
+                for path in ("one.tex", "two.tex"):
+                    expect(page.locator("#files li").filter(has_text=path).get_by_role("button", name="编辑", exact=True)).to_be_visible()
                 book = "\n".join([r"\documentclass{book}", r"\begin{document}",
                                   r"\include{one}", r"\include{two}", r"\end{document}"])
                 page.locator("#source").fill(book)
@@ -224,6 +228,7 @@ http {{
                 page.locator("#privateNativeKeepSync").check()
                 page.locator("#privateNativeRun").click()
                 expect(page.locator("#nativeExactRelease")).to_be_enabled(timeout=240000)
+                expect(page.locator("#privateNativeRun")).to_be_enabled(timeout=10000)
                 expect(page.locator("#privateNativeKeepSync")).not_to_be_checked()
                 with gateway.lock:
                     assert gateway.current is not None and gateway.current.phase == "ready"

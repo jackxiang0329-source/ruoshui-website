@@ -43,7 +43,10 @@ def add_dependency(page,path,text):
     page.locator("#saveDependency").click()
     expect(page.locator("#compile")).to_be_enabled(timeout=10000)
 
-ENGINE_LOGS={"pdflatex":r"This is pdfTeX","xelatex":r"This is XeTeX","lualatex":r"This is Lua(?:HB)?TeX"}
+ENGINE_COMMANDS={"pdflatex":{"pdflatex"},"xelatex":{"xelatex"},"lualatex":{"lualatex","luahblatex"}}
+# BusyTeX LogEntry command and exit code appear in the full retained
+# transcript, not necessarily the bounded page preview or a TeX banner.
+PASS_HEADER=re.compile(r"^\$ (pdflatex|xelatex|lualatex|luahblatex)(?:[ \t][^\r\n]*)?\r?\nEXITCODE: (-?\d+)\r?$",re.M|re.I)
 
 def compile_fixture(page,engine,source,tokens,require_reusable=False,selection=None):
     page.locator("#source").fill(source)
@@ -53,9 +56,17 @@ def compile_fixture(page,engine,source,tokens,require_reusable=False,selection=N
     status=page.locator("#status").inner_text()
     if "PDF 已生成" not in status:
         raise AssertionError(status+"\n"+page.locator("#log").inner_text()[-24000:])
-    # Check the actual engine transcript, including auto selection; the
-    # requested UI value alone does not prove which compiler ran.
-    assert re.search(ENGINE_LOGS[engine],page.locator("#log").inner_text()), "Wrong or missing actual engine transcript: "+engine
+    # Check actual upstream pass records from the downloadable transcript.
+    # Do not infer success from a selected UI option or require a banner
+    # that may be missing from this WASM build's log channels.
+    page.locator("#logDetails").evaluate("(node)=>node.open=true")
+    with page.expect_download() as log_download:
+        page.locator("#downloadLog").click()
+    transcript=Path(log_download.value.path()).read_text(encoding="utf-8")
+    passes=PASS_HEADER.findall(transcript)
+    assert passes and all(cmd.lower() in ENGINE_COMMANDS[engine] and code=="0" for cmd,code in passes), (
+        "Wrong or missing actual engine pass: "+engine, passes, transcript[:2000], transcript[-2000:])
+    assert "[RHMath：中间日志已省略]" not in transcript, "Incomplete engine transcript"
     if require_reusable:
         assert "不复用本次结果" not in status,status
         expect(page.locator("#autoCompileInfo")).to_have_text("真实引擎编译完成。")
