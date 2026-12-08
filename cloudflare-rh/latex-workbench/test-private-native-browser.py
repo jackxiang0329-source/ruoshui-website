@@ -271,12 +271,21 @@ http {{
                 assert containers() == before
                 page.locator("#closeDependency").click()
                 print("PASS ordinary original-TeX native SyncTeX round trip and explicit release", flush=True)
+                # The previous full archive remains visible during a new job.
+                # A visible link or enabled button before the async journal lock
+                # is acquired does not prove the new full result was published.
+                previous_full_url = page.locator("#nativeResultDownload").get_attribute("href")
+                assert previous_full_url and previous_full_url.startswith("blob:")
                 page.locator("#privateNativeRun").click()
+                expect(page.locator("#nativeResultDownload")).not_to_have_attribute("href", previous_full_url, timeout=240000)
                 expect(page.locator("#nativeResultDownload")).to_be_visible(timeout=240000)
+                expect(page.locator("#privateNativeRecovery")).to_be_hidden(timeout=30000)
                 expect(page.locator("#privateNativeRun")).to_be_enabled(timeout=10000)
                 full_url = page.locator("#nativeResultDownload").get_attribute("href")
+                assert full_url and full_url.startswith("blob:") and full_url != previous_full_url
                 with page.expect_download() as full_download:
                     page.locator("#nativeResultDownload").click()
+                full_archive = full_download.value.path().read_bytes()
                 with zipfile.ZipFile(full_download.value.path()) as z:
                     full_text = subprocess.check_output(["pdftotext", "-", "-"], input=z.read("main.pdf")).decode("utf-8")
                     assert "RHMathPrivateChapterOne" in full_text and "RHMathPrivateChapterTwo" in full_text
@@ -299,7 +308,11 @@ http {{
                 expect(page.locator("#privateChapterRun")).to_be_enabled(timeout=10000)
                 expect(page.locator("#nativeChapterInfo")).to_contain_text("私有 HTTPS 章节试编 two")
                 assert page.locator("#source").input_value() == book
-                assert page.locator("#nativeResultDownload").get_attribute("href") == full_url
+                assert page.locator("#nativeResultDownload").get_attribute("href") == full_url, "Chapter draft changed the full result link"
+                expect(page.locator("#nativePublicationInfo")).to_contain_text("文本标记 2/2")
+                with page.expect_download() as preserved_download:
+                    page.locator("#nativeResultDownload").click()
+                assert preserved_download.value.path().read_bytes() == full_archive, "Chapter draft changed the full result bytes"
                 with page.expect_download() as draft:
                     page.locator("#nativeChapterArchive").click()
                 with zipfile.ZipFile(draft.value.path()) as z:
