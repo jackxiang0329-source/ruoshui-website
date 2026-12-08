@@ -16,6 +16,9 @@ on:
       - 'scripts/test-rh-latex-*.mjs'
       - 'scripts/test-rh-unified-*.mjs'
       - 'scripts/test-rhmath-platform-project.mjs'
+      - 'scripts/test-rh-native-contract-gate.py'
+      - 'scripts/test-rh-unified-*.py'
+      - 'cloudflare-rh/latex-workbench/test-*-browser.py'
   workflow_dispatch:
 permissions:
   contents: read
@@ -69,12 +72,12 @@ jobs:
         run: |
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           echo "Candidate revision: $GITHUB_SHA"
-      - name: Native environment catalog and intake policies
-        run: python3 -m unittest discover -s cloudflare-rh/latex-workbench -p test_native_job.py -v
-      - name: Native SyncTeX and private query policy
+      - name: Native environment, SyncTeX and private query contracts (nonempty suites)
+        run: python3 scripts/test-rh-native-contract-gate.py
+      - name: Real browser acceptance script syntax (not a browser run)
         run: |
-          python3 -m unittest discover -s cloudflare-rh/latex-workbench -p test_native_sync_query.py -v
-          python3 -m unittest discover -s cloudflare-rh/latex-workbench -p test_native_sync_gateway.py -v
+          python3 -m py_compile scripts/test-rh-unified-busytex-browser.py
+          python3 -m py_compile cloudflare-rh/latex-workbench/test-native-browser.py cloudflare-rh/latex-workbench/test-private-native-browser.py
   summary:
     needs: [browser-contracts, native-contracts]
     if: always()
