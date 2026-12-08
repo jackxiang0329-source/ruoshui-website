@@ -68,7 +68,7 @@ import {searchProject,indexProject,lookupProjectKey,planLiteralReplacement,canUn
 import {planTeX,linkedEngineInfo} from './latex-source-plan.js';
 import {importCandidates,importSelection} from '../latex-workbench/quick/project-import.mjs';
 import {addProfile,readProfile,mainProfile,handoffFromProfile,validateHandoff,portableSettings,handoffBlock,requireRootProfile,profileScope,advancedExportSettings} from '../latex-workbench/quick/project-profile.mjs';
-import {compileIdentity,reusableCompile,boundedCompileRecord,createIdleCompile,idleCompileEligible,resultIsCurrent,shouldCompileNext} from './latex-compile-cache.js';
+import {compileRuntimeOptions,compileIdentity,reusableCompile,boundedCompileRecord,createIdleCompile,idleCompileEligible,resultIsCurrent,shouldCompileNext} from './latex-compile-cache.js';
 import {createProjectHistory,compareProjectSnapshots} from './latex-history.js';
 const key='rhmath.latex.draft.v1'; // legacy main-file-only backup
 const modes=['tex','markdown'],engines=['auto','pdflatex','xelatex'],templates=['paper','book','notes','exercises','minimal'];
@@ -814,12 +814,12 @@ async function compileExam(edition){
  if(edition==='solutions')input.solutions=$('examSolutions').value;
  const token=examResults.begin(edition),label=edition==='questions'?'试题版':'解析版';
  $('examCompileLog').textContent='';
- const job={abort:new AbortController(),timer:null,exam:true,edition,isolated:true};
+ const job={abort:new AbortController(),timer:null,exam:true,edition,...compileRuntimeOptions($('unifiedBusytex').checked,true)};
  active=job;setBusy(true);
  $('examCompileInfo').textContent='正在独立编译'+label+'（XeLaTeX），当前工程及另一版本 PDF 保持不变…';
  job.timer=setTimeout(()=>{if(active===job)stop('试卷编译超时（240 秒）。')},240000);
  try{
-  const result=await compileExamEdition(input,edition,{signal:job.abort.signal,isCurrent:()=>active===job&&examResults.current(token),run:payload=>runEngine(job,payload),validPdf:pdfValid,assessLog:assessCompileLog});
+  const result=await compileExamEdition(input,edition,{signal:job.abort.signal,isCurrent:()=>active===job&&examResults.current(token),run:payload=>runEngine(job,payload),validPdf:pdfValid,assessLog:assessCompileLog,assessResult:result=>assessCompileResult(result,{unified:job.unifiedRuntime})});
   if(active!==job||!examResults.current(token))return;
   $('examCompileLog').textContent=result.log;
   if(result.outcome==='failed'){examResults.clear(edition);$('examCompileInfo').textContent=label+'编译失败：'+result.error+(result.warnings.length?'；'+result.warnings.join('、'):'');return}
@@ -2139,8 +2139,7 @@ $('isolatedCompile').onchange=()=>{lastCompile=null;status($('isolatedCompile').
 function makeCompiler(job,engine,trace){return new SingleOperationCompiler({...engineMountOptions(engine),onLog:trace.push,onProgress:stage=>{if(active===job&&!job.abort.signal.aborted)$('engineProgress').textContent=engineStage(stage)},wasmUrl:latexRuntimeOrigin+'/wasm/busytex.wasm',bundlesUrl:latexRuntimeOrigin+'/bundles',ctanProxyUrl:latexRuntimeOrigin,workerUrl:'/static/latex/worker.js',jsUrl:'/static/latex/busytex.js',xzwasmUrl:'/static/latex/xzwasm.js',enableDocCache:false})}
 async function runEngine(job,payload){
  const progress=stage=>{if(active===job&&!job.abort.signal.aborted)$('engineProgress').textContent=engineStage(stage)};
- job.unifiedRuntime=$('unifiedBusytex').checked;
- if(job.unifiedRuntime){job.isolated=true;progress('init');return compileInSession(payload,{signal:job.abort.signal,onProgress:progress,runtime:'busytex'})}
+ if(job.unifiedRuntime){progress('init');return compileInSession(payload,{signal:job.abort.signal,onProgress:progress,runtime:'busytex'})}
  if(job.isolated){progress('init');return compileInSession(payload,{signal:job.abort.signal,onProgress:progress})}
  const trace=createEngineTrace();
  try{
@@ -2151,13 +2150,13 @@ async function runEngine(job,payload){
 }
 async function runHealthCheck(suite='basic'){
  if(active||ioBusy)return;if(engineGate.busy){status('上一引擎仍在执行或清理，请稍后重试或保存工程后刷新。');return}$('engineProgress').textContent='';
- const job={abort:new AbortController(),timer:null,probe:true,isolated:$('isolatedCompile').checked};
+ const job={abort:new AbortController(),timer:null,probe:true,...compileRuntimeOptions($('unifiedBusytex').checked,$('isolatedCompile').checked)};
  active=job;setBusy(true);const report=$('runtimeReport');
  report.textContent=(suite==='extended'?'专项自检：双引擎多轮引用、BibTeX、TikZ 与中文书稿':'基础与中文自检')+'\n正在校验部署资源…';
  const probeRun=crypto.randomUUID();
  job.timer=setTimeout(()=>{if(active===job){report.textContent+='\n自检超时；未完成项目不能视为通过。';stop('自检超时。')}},suite==='extended'?480000:240000);
  try{
-  if($('unifiedBusytex').checked){report.textContent='统一 BusyTeX 同源模式：每个实际编译会话检查固定中文补充包清单；本自检不等同于完整资源哈希审计。'}else{
+  if(job.unifiedRuntime){report.textContent='统一 BusyTeX 同源模式：每个实际编译会话检查固定中文补充包清单；本自检不等同于完整资源哈希审计。'}else{
   const checked=await runtimeProbe(latexRuntimeRelease,job.abort.signal,fetch,PINNED_MANIFEST_SHA256);job.abort.signal.throwIfAborted();
   report.textContent='资源哈希校验通过：'+checked.join('、')+'\n运行版本：'+latexRuntimeRelease;
   try{const wasm=await probeWasm(latexRuntimeOrigin,job.abort.signal);job.abort.signal.throwIfAborted();report.textContent+='\nWASM 文件头检查通过（HTTP '+wasm.status+'；仅检查前 8 字节，不代表完整性或编译成功）。'}catch(e){job.abort.signal.throwIfAborted();report.textContent+='\nWASM 文件头检查未通过：'+(e.message||String(e))+'；继续实际引擎测试。'}
@@ -2211,12 +2210,13 @@ $('sharePdf').onclick=async()=>{try{if(pdfFile)await navigator.share({files:[pdf
 async function compileProject(force=false,signal=null){
  if(signal?.aborted)return;
  idleCompile.cancel();if(active||ioBusy)return;if(composingSource||composingChild){status('请先完成中文输入，再编译。');return}if(engineGate.busy){status('上一引擎仍在执行或清理，请稍后重试或保存工程后刷新。');return}$('engineProgress').textContent='';clearResult();
- let p,identity;ioBusy=true;setBusy(true);try{const blocked=handoffBlock(handoff);if(blocked){showAdvancedProfileBlock(blocked);status(blocked);return {kind:'advanced-profile-required',error:blocked,log:''}}if(editing)await commitDependencyBuffer();checkProject(files);p=await prepare();identity=compileIdentity(p,files)}catch(e){status(e.message);return}finally{ioBusy=false;setBusy(false)}
+ const runtime=compileRuntimeOptions($('unifiedBusytex').checked,$('isolatedCompile').checked);
+ let p,identity;ioBusy=true;setBusy(true);try{const blocked=handoffBlock(handoff);if(blocked){showAdvancedProfileBlock(blocked);status(blocked);return {kind:'advanced-profile-required',error:blocked,log:''}}if(editing)await commitDependencyBuffer();checkProject(files);p=await prepare();identity=compileIdentity(p,files,runtime.runtimeMode)}catch(e){status(e.message);return}finally{ioBusy=false;setBusy(false)}
  if(signal?.aborted)return;
  if(lastGood&&reusableCompile(lastCompile,identity,force)){showLog(lastCompile.log,p.doc);showAdvice('',lastCompile.log);displayPdf(lastGood,p.name,lastCompile.sync,identity);const warnings=lastCompile.warnings??logWarnings(lastCompile.log);if(warnings.length)$('logDetails').open=true;status('PDF 已生成（复用本次会话完全相同的成功输入；未重新运行 TeX）'+(warnings.length?'，仍需处理：'+warnings.join('、'):'。'));$('autoCompileInfo').textContent='输入完全相同，跳过重复编译。';return}
  // Do not promote a previous success after a failed or cancelled real attempt.
  lastCompile=null;
- const job={abort:new AbortController(),timer:null,identity,generation:editGeneration,isolated:$('isolatedCompile').checked};active=job;setBusy(true);
+ const job={abort:new AbortController(),timer:null,identity,generation:editGeneration,...runtime};active=job;setBusy(true);
  const abortCompile=()=>{if(active===job)stop('AI 出版任务已取消。')};signal?.addEventListener('abort',abortCompile,{once:true});
  job.timer=setTimeout(()=>{if(active===job)stop('编译超时（240 秒）。请检查网络、宏包和字体后重试。')},240000);
  try{
@@ -2301,7 +2301,8 @@ async function deliverLayoutTrial(record,signal){
  const baselineLog=logText;
  if(!record.audit?.textFingerprint)return;
  const info=document.createElement('p');info.id='aiLayoutTrialInfo';info.className='muted';$('aiDelivery').append(info);
- const job={abort:new AbortController(),timer:null,generation:editGeneration,identity:record.identity,isolated:true};
+ // The layout candidate must use the baseline runtime family, not live controls.
+ const job={abort:new AbortController(),timer:null,generation:editGeneration,identity:record.identity,...compileRuntimeOptions(record.identity.runtimeMode==='busytex',true)};
  const cancel=()=>{job.abort.abort();if(active===job)stop('排版试编已取消；原 PDF 保留。')};
  signal.addEventListener('abort',cancel,{once:true});job.timer=setTimeout(cancel,240000);
  active=job;setBusy(true);record.layoutTrial={status:'not-improved'};
