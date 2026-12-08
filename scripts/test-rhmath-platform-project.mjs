@@ -116,6 +116,9 @@ await assert.rejects(verifyMeasurementRecord(p2,mt.id,file,new File([JSON.string
 await assert.rejects(verifyMeasurementRecord(p2,mt.id,file),/JSON/);
 const p4=changeProject(p,0,{type:'add-task',task:{...mt,inputs:[]}});
 assert.equal((await verifyMeasurementRecord(p4,mt.id,file)).boundInput,null);
+assert.equal(projectTaskOverview(p4).tasks[0].canReplay,true);
+assert.equal(projectTaskOverview(p4).tasks[0].canSelectBatch,false);
+assert.equal(projectTaskOverview(p2).tasks[0].canReplay,true);
 console.log('测量真实复算、登记原件 SHA-256、篡改拒绝、版本绑定、导入清除旧摘要均通过');
 
 const {executeMathWorkerMessage}=await import('../cloudflare-rh/src/latex-math-worker.js');
@@ -274,11 +277,16 @@ assert.throws(()=>planProjectBatch(clean,[id(99)]),/不存在/);
   p=apply(p,{type:'add-task',task:{id:id(73),module,title:'预算异常',inputs:[ref.sha256],dependsOn:[]}});
   const view=projectTaskOverview(p).tasks.at(-1);
   assert.equal(view.gate.ready,false);assert.equal(view.canSelectBatch,false);
+  assert.equal(view.canReplay,false);assert.equal(view.replay.ready,false);
+  assert.equal(view.replay.reason,view.gate.reason);
   assert.ok(view.gate.reason.includes(String(limit)));
   assert.equal(JSON.parse(projectPlanningMessages(p,'规划')[1].content).tasks.at(-1).eligible,false);
   assert.throws(()=>projectBatchResources(p,[id(73)]),/模块输入预算/);
   let reads=0,starts=0,writes=0;
   const file={name:ref.name,size:bytes,arrayBuffer:async()=>{reads++;throw Error('不应读取')}};
+  const recordTrap={size:100,arrayBuffer:async()=>{reads++;throw Error('不应读取结果记录')}};
+  if(module==='measurement')await assert.rejects(verifyMeasurementRecord(p,id(73),recordTrap,file),/模块输入预算/);
+  else await assert.rejects(verifyComputeRecord(p,id(73),recordTrap,file,{factory:()=>{starts++}}),/模块输入预算/);
   await assert.rejects(executeProjectTask(p,id(73),file,{factory:()=>{starts++}}),/模块输入预算/);
   await assert.rejects(executeProjectBatch(p,[id(73)],[file],{factory:()=>{starts++},commit:async()=>{writes++}}),/模块输入预算/);
   assert.deepEqual([reads,starts,writes],[0,0,0]);

@@ -102,6 +102,7 @@ export function runProjectWorker(module,task,{factory=(url)=>new Worker(url,{typ
 export async function verifyComputeRecord(project,taskId,recordFile,inputFile=null,options={}){
  const p=validateProject(project),t=p.tasks.find(x=>x.id===taskId);
  need(t&&['math','research'].includes(t.module)&&!t.dependsOn.length&&t.inputs.length<=1,'仅支持无前序依赖、最多一份原始输入的本机计算');
+ const replay=replayGate(t,new Map(p.files.map(f=>[f.sha256,f])));need(replay.ready,replay.reason);
  const record=await readRecord(recordFile,MAX_COMPUTE_RECORD,options.signal),d=record.value;
  let input,expected;
  if(t.module==='math'){
@@ -118,7 +119,7 @@ export async function verifyComputeRecord(project,taskId,recordFile,inputFile=nu
  const canonicalInput=canonical(input),canonicalExpected=canonical(expected);
  let boundInput=null;
  if(t.inputs.length){
-  const src=await readRecord(inputFile,t.module==='math'?12000:1100000,options.signal),ref=p.files.find(f=>f.sha256===t.inputs[0]);boundInput=await sha256(src.bytes);
+  const src=await readRecord(inputFile,directInputLimit(t.module),options.signal),ref=p.files.find(f=>f.sha256===t.inputs[0]);boundInput=await sha256(src.bytes);
   need(ref&&boundInput===ref.sha256&&src.bytes.byteLength===ref.bytes,'原始输入与项目登记摘要不一致');
   need(canonical(src.value)===canonicalInput,'计算记录输入与登记原件不一致');
  }else need(inputFile===null,'未登记输入资料，请先建立相应任务引用');
@@ -133,12 +134,13 @@ export async function verifyComputeRecord(project,taskId,recordFile,inputFile=nu
 export async function verifyMeasurementRecord(project,taskId,recordFile,inputFile=null,{signal}={}){
  const p=validateProject(project),t=p.tasks.find(x=>x.id===taskId);
  need(t&&t.module==='measurement'&&t.dependsOn.length===0&&t.inputs.length<=1,'仅支持无前序依赖、最多一份原始输入的测量任务');
+ const replay=replayGate(t,new Map(p.files.map(f=>[f.sha256,f])));need(replay.ready,replay.reason);
  const record=await readRecord(recordFile,MAX_MEASUREMENT_RECORD,signal);
  const d=record.value;need(obj(d,['schema','input','result'])&&d.schema==='rhmath-measurement-record/1','测量结果记录格式无效');
  const input=canonical(d.input);
  let boundInput=null;
  if(t.inputs.length){
-  const src=await readRecord(inputFile,200000,signal),ref=p.files.find(f=>f.sha256===t.inputs[0]);
+  const src=await readRecord(inputFile,directInputLimit(t.module),signal),ref=p.files.find(f=>f.sha256===t.inputs[0]);
   boundInput=await sha256(src.bytes);
   need(ref&&boundInput===ref.sha256&&src.bytes.byteLength===ref.bytes,'原始输入与项目登记摘要不一致');
   need(canonical(src.value)===input,'测量记录输入与登记原件不一致');
@@ -176,6 +178,14 @@ function taskInputGate(t,files){
  if(!ref||!int(ref.bytes,1,limit))return {ready:false,reason:'任务原件超出模块输入预算（须为1–'+limit+'字节）'};
  return {ready:true};
 }
+// Recompute permits zero registered originals, but when one is registered
+// it must satisfy the same original-byte contract as direct execution.
+function replayGate(t,files){
+ if(!hasDirectExecutor(t))return {ready:false,reason:'此模块暂未接入本机复算'};
+ if(t.dependsOn.length||t.inputs.length>1)return {ready:false,reason:'当前只支持无前序依赖、最多一份原始输入的单项计算记录复算。'};
+ if(t.inputs.length)return taskInputGate(t,files);
+ return {ready:true};
+}
 function taskGate(t,byId,files){
  if(!hasDirectExecutor(t))return {ready:false,reason:'此模块暂未接入项目内直接执行'};
  const input=taskInputGate(t,files);if(!input.ready)return input;
@@ -196,9 +206,9 @@ export function projectTaskOverview(project){
  const tasks=p.tasks.map(t=>{
   const impact=receiptImpactFor(p,[t.id]);
   const receiptState=isDirect(t)?'executed':t.receipt?'recomputed':'planned';
-  const direct=hasDirectExecutor(t),gate=taskGate(t,byId,files);
+  const direct=hasDirectExecutor(t),gate=taskGate(t,byId,files),replay=replayGate(t,files);
   counts[receiptState]++;counts[!direct?'navigationOnly':gate.ready?'ready':'blocked']++;
-  return {id:t.id,module:t.module,title:t.title,receiptState,direct,canSelectBatch:taskInputGate(t,files).ready,canReplay:direct&&!t.dependsOn.length&&t.inputs.length<=1,gate,impact};
+  return {id:t.id,module:t.module,title:t.title,receiptState,direct,canSelectBatch:taskInputGate(t,files).ready,canReplay:replay.ready,replay,gate,impact};
  });
  return {projectId:p.id,revision:p.revision,counts,tasks};
 }

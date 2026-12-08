@@ -96,7 +96,7 @@ function render(){
     try{const receipt=measurement?await verifyMeasurementRecord(snapshot,t.id,record.files[0],source.files[0]||null,{signal:controller.signal}):await verifyComputeRecord(snapshot,t.id,record.files[0],source.files[0]||null,{signal:controller.signal});if(controller.signal.aborted)throw Error('复算已取消');
      const next=await commitProject(db,snapshot.id,snapshot.revision,{type:measurement?'attach-measurement':'attach-computation',id:t.id,receipt});await refresh(next.id);status(name+'记录本机复算一致；已保存摘要，不代表独立正确性认证。')
     }finally{replayAbort=null;lock(busy)}}));
-  }else if(view.direct)row.append(make('p','当前只支持无前序依赖、最多一份原始输入的单项计算记录复算。'));
+  }else if(view.direct)row.append(make('p',view.replay.reason));
   if(t.handoff)row.append(make('p','成果交接：'+HANDOFF_ADAPTERS[t.handoff.adapter].label),make('p','上游记录 SHA-256'),make('code',t.handoff.sourceRecordSha256));
   if(view.direct){
    const gate=view.gate;row.append(make('p',gate.reason));
