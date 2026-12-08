@@ -56,6 +56,25 @@ function render(){
  for(const t of current.tasks){
   const row=make('div');row.className='entry';const a=make('a','打开模块');a.href=taskRoute(t);a.target='_blank';a.rel='noopener';
   row.append(make('strong',t.title),make('p',MODULES[t.module].label+(t.receipt?(t.receipt.kind.endsWith('-executed/1')?' · 本机执行已返回（非独立正确性认证）':' · 本机复算一致（非独立正确性认证）'):' · 计划（未核验执行）')),make('p','资料：'+(t.inputs.map(h=>current.files.find(f=>f.sha256===h).name).join('、')||'无')+'；依赖：'+(t.dependsOn.map(i=>current.tasks.find(x=>x.id===i).title).join('、')||'无')),a,make('p'),button('删除计划',()=>mutate({type:'remove-task',id:t.id})));if(t.receipt){row.append(make('p',t.receipt.boundInput?'已绑定登记原件':'无登记原件绑定；只验证记录内输入'),make('p','原记录 SHA-256'),make('code',t.receipt.recordSha256),make('p','计算结果 SHA-256'),make('code',t.receipt.resultSha256),make('p'),button('移除复算摘要',()=>mutate({type:'clear-receipt',id:t.id})))}
+  if(!t.handoff){
+   const edit=make('details'),name=make('input'),inputs=make('select'),deps=make('select');
+   edit.append(make('summary','修改任务计划'));name.value=t.title;name.maxLength=120;name.setAttribute('aria-label','修改任务名称');
+   inputs.multiple=true;inputs.size=4;inputs.setAttribute('aria-label','修改任务原始资料');
+   choices(inputs,current.files.map(f=>[f.name+' · '+f.sha256.slice(0,12),f.sha256]));
+   for(const o of inputs.options)o.selected=t.inputs.includes(o.value);
+   deps.multiple=true;deps.size=4;deps.setAttribute('aria-label','修改任务前序依赖');
+   choices(deps,current.tasks.slice(0,current.tasks.findIndex(x=>x.id===t.id)).map(x=>[x.title,x.id]));
+   for(const o of deps.options)o.selected=t.dependsOn.includes(o.value);
+   for(const [label,control] of [['任务名称',name],['原始资料（可多选）',inputs],['前序任务（可多选）',deps]]){const l=make('label',label);l.append(control);edit.append(l)}
+   edit.append(make('p','修改资料或依赖将清除本任务及受影响的下游计算回执；仅改名保留回执。'),button('保存任务修改',async()=>{
+    const preserveOrder=(before,after)=>before.filter(x=>after.includes(x)).concat(after.filter(x=>!before.includes(x)));
+    const newInputs=preserveOrder(t.inputs,selected(inputs)),newDeps=preserveOrder(t.dependsOn,selected(deps));
+    if(JSON.stringify(newInputs)!==JSON.stringify(t.inputs)||JSON.stringify(newDeps)!==JSON.stringify(t.dependsOn)){
+     if(!confirm('修改输入或依赖将清除本任务及受影响下游的旧计算回执，保留原始资料与计划。是否继续？'))return;
+    }
+    await mutate({type:'edit-task',id:t.id,title:name.value.trim(),inputs:newInputs,dependsOn:newDeps});
+   }));row.append(edit);
+  }else row.append(make('p','成果交接计划由实际执行记录生成，不支持手动修改。'));
   if(['measurement','math','research'].includes(t.module)&&!t.dependsOn.length&&t.inputs.length<=1){
    const measurement=t.module==='measurement',name=measurement?'测量':t.module==='math'?'数学':'科研';
    const record=make('input');record.type='file';record.accept='.json,application/json';record.setAttribute('aria-label',name+'结果 JSON');
@@ -142,7 +161,7 @@ async function ensureCurrentVersion(snapshot){
  }
 }
 async function run(fn){if(busy||!db)return;lock(true);try{await fn()}catch(e){status('操作未完成：'+(e?.message||String(e)))}finally{lock(false)}}
-async function mutate(command){if(!current)throw Error('请先建立项目');const old=current;const p=await commitProject(db,old.id,old.revision,command);await refresh(p.id);status(p.revision===old.revision?'相同资料已登记，未重复添加。':'已保存本机项目版本 '+p.revision)}
+async function mutate(command){if(!current)throw Error('请先建立项目');const old=current;const p=await commitProject(db,old.id,old.revision,command);await refresh(p.id);status(p.revision===old.revision?(command.type==='edit-task'?'任务计划无变化。':'相同资料已登记，未重复添加。'):'已保存本机项目版本 '+p.revision)}
 for(const [id,m] of Object.entries(MODULES))$('module').append(option(m.label,id));
 $('projects').addEventListener('change',()=>{current=rows.find(p=>p.id===$('projects').value)||null;$('task-title').value='';render();status('已切换本机项目；请重新选择原始资料与任务。')});
 $('cancel-replay').onclick=()=>{replayAbort?.abort();$('cancel-replay').disabled=true;status('已请求取消计算。')};
