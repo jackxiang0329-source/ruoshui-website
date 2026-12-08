@@ -198,6 +198,12 @@ try:
         assert (progress['rounds'],progress['objectiveMax'],progress['initialEarned'],progress['latestEarned'],progress['recoveredPoints'],progress['remaining'])==(2,10,0,10,10,0)
         assert progress['items'][0]['attempts']==2
         expect(page.locator('#practice-result')).to_contain_text('原卷累计纠错：10 / 10 分')
+        summary_name,summary_raw=downloaded(page,'#practice-summary')
+        assert summary_name=='practice-learning-summary.json'
+        learning=json.loads(summary_raw)
+        assert learning['rounds']==2 and learning['latestEarned']==10 and learning['remaining']==0
+        assert learning['topics'][0]['latestEarned']==10 and 'items' not in learning
+        assert 'fixture-secret' not in summary_raw.decode() and '参考解析' not in summary_raw.decode()
         assert len(calls)==requests_before_retry
         expect(page.locator('#paper')).to_contain_text('A题')
         # A/B association explicitly detached before editing a single draft.
