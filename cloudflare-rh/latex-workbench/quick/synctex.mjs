@@ -14,9 +14,31 @@ function relativeInProject(path,prefix){
  }
  return parts.join('/');
 }
+// Report the specific unsupported coordinate field instead of a generic
+// error. Only known header names are exposed; no source path or body text.
+const syncHeaderFields=Object.freeze({'SyncTeX Version':'1','Output':'pdf','Unit':'1','Magnification':'1000','X Offset':'0','Y Offset':'0'});
+export function inspectSyncHeader(text){
+ if(typeof text!=='string'||text.length>MAX_TEXT)throw Error('SyncTeX 数据过大');
+ const found=new Map();
+ for(const row of text.split(/\r?\n/)){
+  if(row==='Content:')break;
+  const colon=row.indexOf(':');if(colon<0)continue;
+  const key=row.slice(0,colon);if(!Object.hasOwn(syncHeaderFields,key))continue;
+  const value=row.slice(colon+1);let values=found.get(key);if(!values)found.set(key,values=[]);
+  // Retain at most two values: enough to detect duplicate fields.
+  if(values.length<2)values.push(value);
+ }
+ const issues=[];
+ for(const [key,expected] of Object.entries(syncHeaderFields)){
+  const values=found.get(key)||[];
+  if(values.length!==1||values[0]!==expected)issues.push({field:key,reason:values.length===0?'missing':values.length!==1?'duplicate':'unsupported'});
+ }
+ return {supported:issues.length===0,issues};
+}
 export function parseSync(text,paths,main,scope='project'){
  if(typeof text!=='string'||text.length>MAX_TEXT)throw Error('SyncTeX 数据过大');
- if(!/^SyncTeX Version:1\r?$/m.test(text)||!/^Output:pdf\r?$/m.test(text)||!/^Unit:1\r?$/m.test(text)||!/^Magnification:1000\r?$/m.test(text)||!/^X Offset:0\r?$/m.test(text)||!/^Y Offset:0\r?$/m.test(text))throw Error('SyncTeX 坐标格式暂不支持，请下载原始文件使用桌面工具。');
+ const header=inspectSyncHeader(text);
+ if(!header.supported)throw Error('SyncTeX 坐标格式暂不支持：'+header.issues.map(x=>x.field+'（'+({missing:'缺失',duplicate:'重复',unsupported:'不支持'}[x.reason])+'）').join('、')+'；请下载原始文件使用桌面工具。');
  const known=new Set(paths),inputs=new Map(),points=[],absoluteRoots=new Set(),tags=new Map();
  if(!known.has(main)||!['project','main'].includes(scope))throw Error('SyncTeX 工程主文件或编译范围无效。');
  const prefix=scope==='main'&&main.includes('/')?main.slice(0,main.lastIndexOf('/')):'';

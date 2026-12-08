@@ -140,6 +140,43 @@ def verify_network():
         local_network.verify()
         print("PASS: no external HTTP attempts observed by browser request events",flush=True)
 
+def sync_fixture_evidence(raw, expected_paths=("main.tex","sections/proof.tex")):
+    """Independent bounded diagnostic of the real downloaded fixture, not a UI oracle."""
+    text=raw.decode("utf-8",errors="strict")
+    names=("SyncTeX Version","Output","Magnification","Unit","X Offset","Y Offset")
+    headers={key:[] for key in names}
+    ids={name:set() for name in expected_paths}
+    counts={name:0 for name in expected_paths}
+    lines={name:set() for name in expected_paths}
+    before_content=True
+    total_points=0
+    for row in text.splitlines():
+        if row=="Content:":
+            before_content=False
+        if before_content:
+            key,sep,value=row.partition(":")
+            if sep and key in headers and len(headers[key])<3:
+                headers[key].append(value[:40])
+        match=re.fullmatch(r"Input:(\d+):(.+)",row)
+        if match:
+            tag,path=match.groups()
+            path=path.replace("\\","/").replace("/./","/").removeprefix("./")
+            for name in expected_paths:
+                if path==name or path.endswith("/"+name):
+                    ids[name].add(tag)
+    for row in text.splitlines():
+        point=re.match(r"^[xgh](\d+),(\d+)(?:,\d+)?:[-+]?\d+,[-+]?\d+(?::|$)",row)
+        if point:
+            total_points+=1
+            for name,tags in ids.items():
+                if point[1] in tags:
+                    counts[name]+=1
+                    if len(lines[name])<128:
+                        lines[name].add(int(point[2]))
+    return {"headers":headers,"pointRecords":total_points,"knownFixtureInputs":{k:len(v) for k,v in ids.items()},
+            "knownFixturePoints":counts,"observedSourceLines":{k:sorted(v) for k,v in lines.items()},
+            "scope":"Actual downloaded fixture only; suffix matches are diagnostic, not proof of unique root or coordinate mapping"}
+
 def capture_bibliography_resource_evidence(page,engine,collection):
     # Use the real exported log, not the bounded DOM preview. Restrict output
     # to the named test fixture messages; do not print entire project bodies.
@@ -748,10 +785,17 @@ with sync_playwright() as p:
     sync_bytes=Path(syn.value.path()).read_bytes()
     if sync_bytes.startswith(b"\x1f\x8b"):
         import gzip
-        sync_bytes=gzip.decompress(sync_bytes)
+        with gzip.GzipFile(fileobj=io.BytesIO(sync_bytes)) as compressed:
+            sync_bytes=compressed.read(24*1024*1024+1)
+    assert len(sync_bytes)<=24*1024*1024,"SyncTeX fixture exceeds bounded diagnostic size"
+    print("RHMATH-SYNCTEX-EVIDENCE "+json.dumps(sync_fixture_evidence(sync_bytes),ensure_ascii=False),flush=True)
     assert b"SyncTeX Version:1" in sync_bytes
     assert b"sections/proof.tex" in sync_bytes
     expect(page.locator("#syncCanvas canvas")).to_have_count(1,timeout=30000)
+    try:
+        expect(page.locator("#syncForward")).to_be_enabled(timeout=30000)
+    except AssertionError as exc:
+        raise AssertionError("Real SyncTeX navigation unavailable: "+page.locator("#pointInfo").text_content()+" | "+page.locator("#syncInfo").text_content()) from exc
     page.select_option("#edit","sections/proof.tex")
     page.locator("#source").evaluate("(el)=>{const p=el.value.split('\\n').slice(0,2).join('\\n').length+1;el.setSelectionRange(p,p)}")
     page.click("#syncForward")

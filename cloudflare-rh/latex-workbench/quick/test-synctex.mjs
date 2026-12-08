@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {gzipSync} from 'node:zlib';
-import {parseSync,decodeSync,forwardPoint,reversePoint,createSyncIndex,nextForwardHit} from './synctex.mjs';
+import {parseSync,decodeSync,forwardPoint,reversePoint,createSyncIndex,nextForwardHit,inspectSyncHeader} from './synctex.mjs';
 const fixture="SyncTeX Version:1\nInput:1:/tmp/rh/./main.tex\nInput:2:/usr/share/texlive/texmf-dist/tex/latex/base/article.cls\nOutput:pdf\nMagnification:1000\nUnit:1\nX Offset:0\nY Offset:0\nContent:\n{1\nh1,3:8799518,8865054:983040,0,0\nx1,3:11162458,8865054\n}1\nInput:5:/tmp/rh/./chapters/part.tex\n{2\nh5,1:8799518,8865054:983040,0,0\nx5,1:11785051,8865054\ng5,1:12003504,8865054\nx5,2:19454600,8865054\nx2,1:11785051,8865054\n}2\nPostamble:\nCount:58\n";
 const paths=['main.tex','chapters/part.tex'];
 const points=parseSync(fixture,paths,'main.tex');
@@ -73,3 +73,10 @@ assert.equal(mixedPriority.forwardPages('part.tex',3)[2].x,3);
 assert.equal(nextForwardHit(mixedPriority,'part.tex',3,null,2).point.page,1);
 assert.equal(nextForwardHit(mixedPriority,'other.tex',3,previous,3).point.path,'other.tex');
 console.log('Repeated source line, per-page priority, cycle, reset and PDF bounds regression passed.');
+assert.deepEqual(inspectSyncHeader(fixture),{supported:true,issues:[]});
+assert.deepEqual(inspectSyncHeader(fixture.replace('Output:pdf','Output:xdv')).issues,[{field:'Output',reason:'unsupported'}]);
+assert.deepEqual(inspectSyncHeader(fixture.replace('Unit:1','Unit:1\nUnit:2')).issues,[{field:'Unit',reason:'duplicate'}]);
+assert.deepEqual(inspectSyncHeader(fixture.replace('Unit:1\n','')+'Unit:1\n').issues,[{field:'Unit',reason:'missing'}]);
+assert.deepEqual(inspectSyncHeader(fixture.replaceAll('\n','\r\n')),{supported:true,issues:[]});
+assert.throws(()=>parseSync(fixture.replace('Output:pdf','Output:xdv'),paths,'main.tex'),/Output（不支持）/);
+assert.throws(()=>parseSync(fixture.replace('Unit:1','Unit:1\nUnit:1'),paths,'main.tex'),/Unit（重复）/);
