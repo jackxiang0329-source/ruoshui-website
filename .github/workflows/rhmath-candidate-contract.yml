@@ -2,7 +2,7 @@ name: RHMath continuous candidate contracts
 # Lightweight exact-revision checks; never substitutes for full browser/native release gates.
 on:
   push:
-    branches: ['rhmath/unified-runtime-selftest-20261208', 'rhmath/integration-next-20261208-portable-project']
+    branches: ['rhmath/unified-runtime-selftest-20261208', 'rhmath/integration-next-20261208-engine-cleanup']
   pull_request:
     branches: [main]
     paths:
@@ -59,6 +59,7 @@ jobs:
         run: |
           node scripts/test-rh-latex-health.mjs
           node scripts/test-rh-latex-diagnose.mjs
+          node scripts/test-rh-latex-engine-gate.mjs
       - name: Session protocol and final evidence contract
         run: node scripts/test-rh-latex-session.mjs
       - name: Same-origin fixed resources and static bridge

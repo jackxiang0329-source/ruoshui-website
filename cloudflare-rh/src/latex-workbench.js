@@ -106,7 +106,7 @@ const projectHistory=createProjectHistory();let historyCurrent=null,historyResto
 let largeCatalog=null,largeOffset=0,largeCatalogEpoch=0,largeReadEpoch=0,largePageRows=[],largeEdits=new Map(),largeOpened=null,largeLoaded='',largeDirty=false,largeRestoredFile=null,largeDraftRevision=null,largeSavedFile=null,largeUnsaved=false,largeAutosave=null;
 const controls=['mode','engine','template','mainFile','source','example','saveDraft','restoreDraft','clearDraft','openMain','extras','directory','clearFiles','compile','downloadSource','downloadTex','importZip','zipMain','applyZip','discardZip','exportZip','exportCompileZip','exportAdvancedZip','examTitle','examQuestions','examSolutions','examQuestionsZip','examSolutionsZip','examQuestionsCompile','examSolutionsCompile','newFile','newPath','dependencyText','saveDependency','closeDependency','autoSave','previewMode','findQuery','replaceQuery','findNext','replaceAll','snippetChoice','insertSnippet','outlineList','goLine','goLineButton','starterChoice','loadStarter','projectCheck','checkpointName','checkpointList','checkpointSave','checkpointLoad','checkpointCompare','checkpointDelete','checkpointRefresh','syntaxEnabled','runtimeCheck','runtimeDeepCheck','assistEnabled','assistList','assistApply','assistClose','projectKeyButton','lintButton','projectQuery','projectFind','projectKeyLookup','projectIndex','projectBibSearch','projectBibDuplicates','projectBibDoiDuplicates','projectBibMetadataDuplicates','projectBibAudit','bibAuditFilter','bibEditField','bibEditValue','bibEditApply','bibAppendPath','bibAppendType','bibAppendKey','bibAppendAuthor','bibAppendTitle','bibAppendYear','bibAppendJournal','bibAppendBooktitle','bibAppendPublisher','bibAppendSchool','bibAppendVolume','bibAppendNumber','bibAppendPages','bibAppendDoi','bibAppendApply','bibRenameOld','bibRenameNew','bibRenameApply','projectReplacement','projectReplace','projectUndo','historyUndo','historyRedo','autoCompile','forceCompile','importFolder','folderKeepRoot','folderPrefix','fileFilter','fileTarget','fileNewPath','fileMove','fileCopy','fileMoveRefs','downloadRuntimeReport','liveHighlight','includeProfile','restoreProfile','clearHandoff','isolatedCompile','unifiedBusytex','nativeExport','nativeImport','nativeToken','nativeRun','nativeChapterRun','privateChapterRun','nativeChapterPath','nativeEngine','nativeReuse','nativeForce','nativeClearCache','nativeConfigLoad','nativeConfigSave','nativeIndexMode','nativeGraphics','nativeGlossaries','nativeMinted','nativeEnvironmentLock','privateNativeRun','privateNativeToken','privateNativeKeepSync','privateNativeReuse','privateNativeClearCache','privateNativeRecover','privateNativeForget','privateNativeJournalReset','privateNativeChunks','privateNativeResumeZip','privateNativeAbortUpload','nativeLargeRun','nativeLargeZip','nativeLargeMain','nativeLargeKeepSync','nativeLargeEngine','nativeLargeInspect','nativeLargeForget','nativeLargeQuery','nativeLargeScope','nativeLargeFiles','nativeLargePrev','nativeLargeNext','nativeLargeChooseMain','nativeLargeRead','nativeLargeText','nativeLargeApply','nativeLargeDiscard','nativeLargeResetEdits','nativeLargeExport','nativeLargeDraftSave','nativeLargeDraftRestore','nativeLargeDraftDelete','nativeLargeAutoSave','nativeLargeTarget','nativeLargeAdd','nativeLargeRename','nativeLargeRemove','nativeLargeClose','nativeLargeAttachPrefix','nativeLargeAttachments','nativeLargeAttach','nativeLargeRewriteRefs'];
 function status(message){$('status').textContent=message}
-const engineGate=createEngineGate(busy=>{if(!active)$('engineProgress').textContent=busy?'上一引擎仍在执行或清理。':'旧引擎已清理，可以重新编译。';});
+const engineGate=createEngineGate(busy=>{if(!active||engineGate.blocked)$('engineProgress').textContent=busy?engineGate.waitMessage:'旧引擎已清理，可以重新编译。';});
 const SingleOperationCompiler=singleOperationCompiler(SiglumCompiler);
 function updateHistoryControls(){
  const locked=!!active||ioBusy||composingSource||composingChild;
@@ -808,7 +808,7 @@ for(const [id,field] of [['examTitle','title'],['examQuestions','questions'],['e
 }
 async function compileExam(edition){
  if(active||ioBusy)return;
- if(engineGate.busy){$('examCompileInfo').textContent='上一引擎仍在清理，请稍后重试。';return}
+ if(engineGate.busy){$('examCompileInfo').textContent=engineGate.waitMessage;return}
  if(composingSource||composingChild||examComposing){$('examCompileInfo').textContent='请先完成中文输入。';return}
  const input={title:$('examTitle').value,questions:$('examQuestions').value};
  if(edition==='solutions')input.solutions=$('examSolutions').value;
@@ -826,7 +826,7 @@ async function compileExam(edition){
   if(!examResults.publish(token,result))return;
   $('examCompileInfo').textContent=label+' PDF 已生成。'+(result.warnings.length?'需复核：'+result.warnings.join('、')+'。':'请核对数学内容、版面及答案隔离。');
  }catch(e){if(active===job){examResults.clear(edition);$('examCompileInfo').textContent='试卷编译未完成：'+(e?.message||String(e))}}
- finally{release(job);if(active===job){active=null;$('engineProgress').textContent='';setBusy(false)}}
+ finally{release(job);if(active===job){active=null;$('engineProgress').textContent=engineGate.blocked?engineGate.waitMessage:'';setBusy(false)}}
 }
 $('examQuestionsCompile').onclick=()=>void compileExam('questions');
 $('examSolutionsCompile').onclick=()=>void compileExam('solutions');
@@ -2162,7 +2162,7 @@ async function runEngine(job,payload){
  }catch(e){job.abort.signal.throwIfAborted();return {success:false,error:e?.message||String(e),log:'',engineTrace:trace.read()}}
 }
 async function runHealthCheck(suite='basic'){
- if(active||ioBusy)return;if(engineGate.busy){status('上一引擎仍在执行或清理，请稍后重试或保存工程后刷新。');return}$('engineProgress').textContent='';
+ if(active||ioBusy)return;if(engineGate.busy){status(engineGate.waitMessage);return}$('engineProgress').textContent='';
  const job={abort:new AbortController(),timer:null,probe:true,...compileRuntimeOptions($('unifiedBusytex').checked,$('isolatedCompile').checked)};
  active=job;setBusy(true);const report=$('runtimeReport');
  report.textContent=(suite==='extended'?'专项自检：所选运行时的多轮引用、BibTeX、TikZ 与中文书稿':'基础与中文自检')+'\n正在校验部署资源…';
@@ -2185,12 +2185,12 @@ async function runHealthCheck(suite='basic'){
   report.textContent+='\n\n完成 '+passed+'/'+results.length+' 项。已通过项目核对固定 PDF 文本标记及日志；并非逐字或视觉校验，不代表 Elegant 等复杂工程通过。'+(suite==='extended'?' TikZ 仅验证节点文字；中文书稿仅核对固定章节文字及公式引用，未核验目录页码与视觉排版；未验证 Biber、MakeIndex 或 Elegant 原版。':'');
   status(passed===results.length?'运行环境'+(suite==='extended'?'专项':'基础与中文')+'样例自检完成，当前稿件未改动。':'运行环境部分样例未通过，请查看自检明细。');
  }catch(e){if(active===job){report.textContent+='\n自检中断：'+(e.message||String(e));status('运行环境自检未完成。')}}
- finally{release(job);if(active===job){active=null;$('engineProgress').textContent='';setBusy(false)}}
+ finally{release(job);if(active===job){active=null;$('engineProgress').textContent=engineGate.blocked?engineGate.waitMessage:'';setBusy(false)}}
 }
 $('runtimeCheck').onclick=()=>void runHealthCheck('basic');
 $('runtimeDeepCheck').onclick=()=>void runHealthCheck('extended');
 $('downloadRuntimeReport').onclick=()=>download($('runtimeReport').textContent,'rhmath-runtime-check.txt','text/plain;charset=utf-8');
-function stop(message){const job=active;if(!job)return;idleCompile.cancel();active=null;job.abort.abort();release(job);if(job.exam){examResults.clear(job.edition);$('examCompileLog').textContent='';$('examCompileInfo').textContent=message}else if(job.probe)$('runtimeReport').textContent+='\n自检已停止。';setBusy(false);$('engineProgress').textContent=job.isolated?'已移除独立编译会话，旧结果不会返回。':engineGate.busy?'已取消当前任务；旧引擎操作尚未结束，结果将丢弃；可继续编辑或保存。若长时间未恢复，请保存后刷新。':'';status(message)}
+function stop(message){const job=active;if(!job)return;idleCompile.cancel();active=null;job.abort.abort();release(job);if(job.exam){examResults.clear(job.edition);$('examCompileLog').textContent='';$('examCompileInfo').textContent=message}else if(job.probe)$('runtimeReport').textContent+='\n自检已停止。';setBusy(false);$('engineProgress').textContent=job.isolated?'已移除独立编译会话，旧结果不会返回。':engineGate.blocked?engineGate.waitMessage:engineGate.busy?'已取消当前任务；旧引擎操作尚未结束，结果将丢弃；可继续编辑或保存。若长时间未恢复，请保存后刷新。':'';status(message)}
 $('cancel').onclick=()=>{if(active?.exam){stop('试卷编译已取消。');return}idleCompile.cancel();$('autoCompile').checked=false;$('autoCompileInfo').textContent='已取消编译并关闭自动编译。';stop('编译已取消。')};
 function switchPreview(){if(!pdfFile)return;const useCanvas=$('previewMode').value==='canvas';$('preview').hidden=useCanvas;if(useCanvas){$('preview').removeAttribute('src');void pdfView.open(pdfFile,syncPoints)}else{pdfView.close();$('preview').src=pdfUrl}}
 $('previewMode').onchange=switchPreview;
@@ -2222,7 +2222,7 @@ function displayPdf(bytes,name,raw=null,identity=null){
 $('sharePdf').onclick=async()=>{try{if(pdfFile)await navigator.share({files:[pdfFile],title:pdfFile.name})}catch(e){if(e.name!=='AbortError')status('分享失败，请使用下载 PDF。')}};
 async function compileProject(force=false,signal=null){
  if(signal?.aborted)return;
- idleCompile.cancel();if(active||ioBusy)return;if(composingSource||composingChild){status('请先完成中文输入，再编译。');return}if(engineGate.busy){status('上一引擎仍在执行或清理，请稍后重试或保存工程后刷新。');return}$('engineProgress').textContent='';clearResult();
+ idleCompile.cancel();if(active||ioBusy)return;if(composingSource||composingChild){status('请先完成中文输入，再编译。');return}if(engineGate.busy){status(engineGate.waitMessage);return}$('engineProgress').textContent='';clearResult();
  const runtime=compileRuntimeOptions($('unifiedBusytex').checked,$('isolatedCompile').checked);
  let p,identity;ioBusy=true;setBusy(true);try{const blocked=handoffBlock(handoff,{allowLua:runtime.unifiedRuntime});if(blocked){showAdvancedProfileBlock(blocked);status(blocked);return {kind:'advanced-profile-required',error:blocked,log:''}}if(editing)await commitDependencyBuffer();checkProject(files);p=await prepare(runtime.unifiedRuntime);identity=compileIdentity(p,files,runtime.runtimeMode)}catch(e){status(e.message);return}finally{ioBusy=false;setBusy(false)}
  if(signal?.aborted)return;
@@ -2258,7 +2258,7 @@ async function compileProject(force=false,signal=null){
   const warnings=quality.warnings;if(warnings.length)$('logDetails').open=true;status(warnings.length?'PDF 已生成，但仍需核对：'+warnings.join('、')+'。'+(quality.reusable?'':'不覆盖上次成功 PDF，不复用本次结果。'):'PDF 已生成。请核对数学内容和排版。');
   return {kind:'pdf-produced',file:pdfFile,identity,generation:job.generation,quality};
  }catch(e){if(active===job){if(resultIsCurrent(job,active,editGeneration)){showLog(logText,p.doc,e?.message||String(e));showAdvice(e?.message||String(e),logText);status('编译失败：'+(e?.message||String(e)));$('logDetails').open=true}else status('旧快照编译未完成；当前稿件未被修改。')}}
- finally{signal?.removeEventListener('abort',abortCompile);release(job);if(active===job){const next=shouldCompileNext(job,editGeneration,$('autoCompile').checked);active=null;$('engineProgress').textContent='';setBusy(false);if(next){$('autoCompileInfo').textContent='已合并新修改，等待自动编译。';queueAutoCompile()}else if(!pdfFile)$('autoCompileInfo').textContent=job.generation!==editGeneration?'当前稿件需要重新编译。':'编译未成功；不会自动反复重试。'}}
+ finally{signal?.removeEventListener('abort',abortCompile);release(job);if(active===job){const next=shouldCompileNext(job,editGeneration,$('autoCompile').checked);active=null;$('engineProgress').textContent=engineGate.blocked?engineGate.waitMessage:'';setBusy(false);if(next){$('autoCompileInfo').textContent='已合并新修改，等待自动编译。';queueAutoCompile()}else if(!pdfFile)$('autoCompileInfo').textContent=job.generation!==editGeneration?'当前稿件需要重新编译。':'编译未成功；不会自动反复重试。'}}
 }
 // AI requests stage validated projects through the existing import/confirmation pipeline.
 const aiNotice=message=>$('aiStatus').textContent=message;
@@ -2346,7 +2346,7 @@ async function deliverLayoutTrial(record,signal){
   button.onclick=()=>{if(!current()||active||ioBusy||aiAbort)return;download(zipSync({'layout-candidate.pdf':candidateBytes,'layout-candidate.tex':candidateSource,'layout-project.zip':projectBytes,'layout-candidate.json':enc.encode(JSON.stringify(manifest,null,2))},{level:0}),'rhmath-layout-candidate.zip','application/zip')};
   $('aiDelivery').append(button);
  }catch(e){if(current()){record.layoutTrial={status:'not-completed'};info.textContent='排版试编未完成；原 PDF 和源码仍可下载。'}}
- finally{signal.removeEventListener('abort',cancel);release(job);if(active===job){active=null;$('engineProgress').textContent='';setBusy(false)}}
+ finally{signal.removeEventListener('abort',cancel);release(job);if(active===job){active=null;$('engineProgress').textContent=engineGate.blocked?engineGate.waitMessage:'';setBusy(false)}}
 }
 async function deliverCompanion(record,config,signal){
  const current=()=>record===aiDeliveryRecord&&record.file===pdfFile&&record.generation===editGeneration&&record.identity===pdfCompileIdentity&&!composingSource&&!composingChild;

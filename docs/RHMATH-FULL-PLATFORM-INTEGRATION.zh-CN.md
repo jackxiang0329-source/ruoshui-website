@@ -1030,3 +1030,8 @@
 
 - PR #47 `09f57fb` [候选合同](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/48095911660)及[科研实验室真实UI](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/48095911688)通过，归并三个增量提交至PR #42整合分支；其他完整引擎验收仍在执行。非生产main。
 - 全站目录新增五个可定位分区及同源导航；检索按目录范围限定，功能说明参与匹配，跨别名去重只使用当前范围，清除按钮与Escape统一恢复。无搜索网络请求、无任务执行；生成器与静态目录同步修改，增加核心与桌面/移动浏览器回归。新提交待验收；生产门禁不变。
+
+## 2026-12-08 主站编译生命周期清理故障关闭
+
+- 主线 `326e84f` [主站真实验收](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/48096467143) 完整构建、共享项目浏览器、独立原生Office通过，编译浏览器三项失败，独立SDK仍为XeTeX字体名初始化错误及身份读回HTTP403。PR #48源码重建[独立任务](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/48097859437)仍在执行，不中止其构建或改动固定资产。
+- 发现主站Siglum模块全局Worker在unload拒绝时原门禁吞异常并重新开放。改为单页面故障关闭：清理失败不返回未确认结果、不允许下一次共享编译或自动重试，提示保存/导出工程后刷新，保留原件，不自动切换引擎。新增正常、执行异常、初始化异常、取消四类清理失败回归，并纳入候选合同。此举不是XeTeX字体故障根因修复；最新代码待验收，生产门禁不变。
