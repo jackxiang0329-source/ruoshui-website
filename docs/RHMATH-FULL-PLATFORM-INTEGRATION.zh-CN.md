@@ -1019,3 +1019,9 @@
 
 - 主线 `4e286cf` [主站验收](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/48093581727) 已确认独立项目浏览器、全站构建、原生Office实际下载往返通过；原生TeX及编译引擎仍在执行。PR #47 `a506252` [合同](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/48094477717)通过，继续原增量分支保留主线验收。
 - 只读原件审计、成果归档、单项提取、整包核验及多格式出版在最终版本校验时仅读取单项目，不重建同版本页面。保留所选原件和任务；陈旧版本仍清空项目输入并拒绝输出。原件审计在下载确认之后重新核验，批量/流水线恢复共用版本检查。真实浏览器新增保留选择和项目切换隔离回归；待验收，未修改正式发布门禁。
+
+## 2026-12-08 归并独立出版验收安装边界
+
+- PR #47 `1e1060c` [候选合同](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/48095009011)通过；主线独立项目浏览器、实际成果Office与原生XeLaTeX、全站构建均通过；主站引擎及原生Office环境仍在安装。
+- [中文覆盖真实失败](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/48093581686) 再次确认固定WASM摘要 `8d1988fc58cd1611c3cbd6bd986c3e607e5ff44f1d94252207ff7aae4cee72e0` 声明最大9216页（576 MiB）；Lua article实际请求608182272字节、上限603979776字节。未修复，不改变资产或编译判定。
+- 分阶段出版、独立三引擎及中文覆盖统一复用浏览器安装器standalone配置，保留Playwright 1.57与现有overlay-venv中的fonttools，固定两个runner临时路径、有界安装及实际Chromium启动。保留各自测试、触发路径和发布门禁；合同新增检查。最新代码待验收。

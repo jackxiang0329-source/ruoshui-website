@@ -7,6 +7,7 @@ on:
     paths:
       - '.github/actions/rhmath-chinese-overlay/action.yml'
       - '.github/workflows/rhmath-chinese-overlay-acceptance.yml'
+      - 'scripts/install-rhmath-browser-ci.sh'
       - 'cloudflare-rh/latex-workbench/*chinese_overlay*.py'
       - 'cloudflare-rh/latex-workbench/test-browser.py'
       - 'cloudflare-rh/latex-workbench/quick/busytex-contract.mjs'
@@ -14,6 +15,7 @@ on:
     paths:
       - '.github/actions/rhmath-chinese-overlay/action.yml'
       - '.github/workflows/rhmath-chinese-overlay-acceptance.yml'
+      - 'scripts/install-rhmath-browser-ci.sh'
       - 'cloudflare-rh/latex-workbench/build_chinese_overlay.py'
       - 'cloudflare-rh/latex-workbench/overlay-loader-paths.mjs'
       - 'cloudflare-rh/latex-workbench/test_chinese_overlay.py'
@@ -54,9 +56,8 @@ jobs:
         uses: ./.github/actions/rhmath-chinese-overlay
       - name: Install actual browser and PDF inspection tools
         id: browser_tools
-        run: |
-          "$RUNNER_TEMP/overlay-venv/bin/python" -m playwright install --with-deps chromium
-          sudo apt-get install -y poppler-utils
+        timeout-minutes: 25
+        run: bash ../../scripts/install-rhmath-browser-ci.sh standalone "$RUNNER_TEMP/overlay-venv"
       - name: Real XeLaTeX and LuaLaTeX Chinese book without resource backend
         id: unicode_matrix
         run: |

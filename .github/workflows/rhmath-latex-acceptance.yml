@@ -10,12 +10,14 @@ on:
       - 'cloudflare-rh/latex-workbench/**'
       - 'cloudflare-rh/public/latex/examples/**'
       - '.github/workflows/rhmath-latex-acceptance.yml'
+      - 'scripts/install-rhmath-browser-ci.sh'
   pull_request:
     paths:
       - '.github/actions/rhmath-chinese-overlay/action.yml'
       - 'cloudflare-rh/latex-workbench/**'
       - 'cloudflare-rh/public/latex/examples/**'
       - '.github/workflows/rhmath-latex-acceptance.yml'
+      - 'scripts/install-rhmath-browser-ci.sh'
 permissions:
   contents: read
 jobs:
@@ -47,9 +49,8 @@ jobs:
         uses: ./.github/actions/rhmath-chinese-overlay
       - name: Install browser test environment
         id: install_browser
-        run: |
-          sudo apt-get update && sudo apt-get install -y poppler-utils
-          "$RUNNER_TEMP/overlay-venv/bin/python" -m playwright install --with-deps chromium
+        timeout-minutes: 25
+        run: bash scripts/install-rhmath-browser-ci.sh standalone "$RUNNER_TEMP/overlay-venv"
       - name: Independent three-engine WASM smoke acceptance
         run: |
           curl --fail --retry 15 --retry-connrefused --retry-delay 2 http://127.0.0.1:4173/texlyre/rhmath-quick/

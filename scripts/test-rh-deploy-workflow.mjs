@@ -229,5 +229,16 @@ jobs:
   assert.ok(staged.includes(`fromJSON((inputs.release_gate == true || github.event_name == 'pull_request') && '["smoke","remote-book"]'`));
   for(const name of ['Prepare isolated real TeX Live 2026 resource tree','Run requested acceptance stage','Restore actual independent publication ZIPs in main site','Verify original Elegant publication fixtures in browser'])assert.ok(staged.includes('- name: '+name),name);
   assert.doesNotMatch(staged,/continue-on-error:\s*true|secrets\s*:\s*inherit|CLOUDFLARE_API_TOKEN/);
+  assert.ok(staged.includes('bash ../../scripts/install-rhmath-browser-ci.sh standalone "$RUNNER_TEMP/rhmath-latex-venv"'));
+  assert.ok(installer.includes('if [[ ! -x "$venv/bin/python" ]]'));
+  for(const [name,command] of [
+    ['rhmath-latex-acceptance.yml','bash scripts/install-rhmath-browser-ci.sh standalone "$RUNNER_TEMP/overlay-venv"'],
+    ['rhmath-chinese-overlay-acceptance.yml','bash ../../scripts/install-rhmath-browser-ci.sh standalone "$RUNNER_TEMP/overlay-venv"']
+  ]){
+    const source=await readFile(resolve('.github/workflows',name),'utf8');
+    assert.ok(source.includes(command)&&source.includes('timeout-minutes: 25'),name);
+    assert.ok(source.includes('--mode book --local-only --require-chinese-overlay'),name);
+    assert.doesNotMatch(source,/continue-on-error:\s*true|playwright install --with-deps chromium/);
+  }
   console.log('RHMath deployment workflow contract passed on actual file; 14 identity/order/gate mutations rejected.');
 }
