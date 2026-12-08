@@ -157,6 +157,10 @@ def compile_pdf(page,engine,collection="basic",tokens=(),allow_review=False,expe
         warnings=page.locator("#warningList").inner_text()
         print("RHMATH-COMPILE-DIAGNOSTICS "+json.dumps({"engine":engine,"collection":collection,"observedMarkers":classify_compile_log(log),"scope":"observed log markers only"}),flush=True)
         raise AssertionError(f"{engine}/{collection}: {actual}\n[warnings]\n{warnings[:6000]}\n[pass list]\n{passes[:8000]}\n[log head]\n{log[:12000]}\n[log tail]\n{log[-8000:]}")
+    # A real PDF may still contain hard runtime faults. allow_review permits
+    # layout/reference review, not a known capacity or native-font fault.
+    hard=page.locator('#warningList [data-code="runtime-capacity"], #warningList [data-code="native-font-runtime"]')
+    assert hard.count()==0, "PDF accompanied by hard runtime warnings: "+str(hard.all_text_contents())
     with page.expect_download() as d:
         page.click("#download")
     pdf=Path(d.value.path()).read_bytes()
@@ -332,15 +336,46 @@ def compile_chinese_article(page,engine):
     print("PASS:",engine,"ctexart, explicit Fandol families, font index lookup and PDF text",flush=True)
 
 
-def compile_combined_book_matrix(browser,engines=("xe","lua"),remote=False):
-    # Isolate cold-start engine resources, project state and failures. A first
-    # failure must not suppress evidence from the other Unicode engine.
+def host_memory_snapshot():
+    # Linux runner telemetry only. Neither host available RAM nor cgroup usage
+    # is the WASM linear heap, and a snapshot cannot establish a root cause.
+    result={}
+    try:
+        for line in Path("/proc/meminfo").read_text(encoding="ascii").splitlines():
+            if line.startswith("MemAvailable:"):
+                result["hostAvailableBytes"]=int(line.split()[1])*1024
+                break
+    except (OSError, ValueError, IndexError):
+        pass
+    for name in ("memory.current","memory.max","memory.peak"):
+        try:
+            value=(Path("/sys/fs/cgroup")/name).read_text(encoding="ascii").strip()
+            if value=="max" or value.isdecimal():
+                result[name]=value if value=="max" else int(value)
+        except OSError:
+            pass
+    return result
+
+def fixture_memory(engine,fixture,stage,isolated):
+    print("RHMATH-FIXTURE-MEMORY "+json.dumps({"engine":engine,"fixture":fixture,"stage":stage,
+          "browserProcessIsolated":isolated,"snapshot":host_memory_snapshot(),
+          "scope":"runner snapshot only; not WASM heap or root cause"}),flush=True)
+
+def compile_combined_book_matrix(browser,engines=("xe","lua"),remote=False,launch_cold=None):
+    # In dedicated cold book modes, close the entire Chromium process after
+    # each fixture, not only its context. Full mode retains its original shared
+    # browser, including the explicit warm/changed-source worker regression.
+    # A first failure must not suppress evidence from the other Unicode engine.
     failures=[]
     for engine in engines:
         for fixture in (("article","book") if args.require_chinese_overlay else ("book",)):
-            context=browser.new_context(accept_downloads=True,service_workers="block")
-            bind_network(context)
+            context=None
+            fixture_browser=None
+            fixture_memory(engine,fixture,"before-launch",launch_cold is not None)
             try:
+                fixture_browser=launch_cold() if launch_cold else browser
+                context=fixture_browser.new_context(accept_downloads=True,service_workers="block")
+                bind_network(context)
                 page=context.new_page()
                 page.on("dialog",lambda d:d.accept())
                 page.on("pageerror",lambda error:print(engine,"page error:",str(error)[:1200],flush=True))
@@ -355,7 +390,14 @@ def compile_combined_book_matrix(browser,engines=("xe","lua"),remote=False):
                 failures.append(engine+"/"+fixture)
                 print("FAIL:",engine,fixture,str(error)[:32000],flush=True)
             finally:
-                context.close()
+                fixture_memory(engine,fixture,"before-close",launch_cold is not None)
+                try:
+                    if context is not None:
+                        context.close()
+                finally:
+                    if launch_cold and fixture_browser is not None:
+                        fixture_browser.close()
+                    fixture_memory(engine,fixture,"after-close",launch_cold is not None)
     assert not failures,"Chinese book acceptance failed: "+", ".join(failures)
 def compile_elegant_matrix(browser):
     # Exact original classes are supplied inside each project, never installed
@@ -398,6 +440,11 @@ def compile_elegant_matrix(browser):
     assert not failures,"Original Elegant browser acceptance failed: "+", ".join(failures)
 
 with sync_playwright() as p:
+    if args.mode in ("book","remote-book"):
+        compile_combined_book_matrix(None,(args.engine,) if args.engine else ("xe","lua"),
+            remote=args.mode=="remote-book",
+            launch_cold=lambda:p.chromium.launch(headless=True,args=["--disable-dev-shm-usage"]))
+        raise SystemExit(0)
     browser=p.chromium.launch(headless=True,args=["--disable-dev-shm-usage"])
     context=browser.new_context(accept_downloads=True,service_workers="block")
     bind_network(context)
@@ -430,10 +477,6 @@ with sync_playwright() as p:
             expect(page.locator("#download")).to_be_hidden()
             assert "Undefined control sequence" in page.locator("#log").inner_text(),page.locator("#status").inner_text()
             print("PASS: actual",engine,"valid PDF and invalid source rejection",flush=True)
-        browser.close()
-        raise SystemExit(0)
-    if args.mode in ("book","remote-book"):
-        compile_combined_book_matrix(browser,(args.engine,) if args.engine else ("xe","lua"),remote=args.mode=="remote-book")
         browser.close()
         raise SystemExit(0)
     if args.mode=="remote-elegant":
