@@ -35,5 +35,6 @@ import {decodeAttachmentText} from '../cloudflare-rh/src/latex-ai-text-encoding.
  assert.throws(()=>decodeAttachmentText(expanding,10),/解码后/);
  assert.equal(decodeAttachmentText(expanding,12),'中文资料');
  assert.throws(()=>decodeAttachmentText('abc',120000));
+ assert.throws(()=>decodeAttachmentText(utf8,NaN),/大小限制/);
  console.log('共享附件编码18项真实字节回归通过');
 }
