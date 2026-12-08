@@ -404,6 +404,72 @@ def self_test():
             scope = origin("https://example.com/a")
             self.assertEqual(same_link("https://example.com/a", "x.pdf#page=2", scope), "https://example.com/x.pdf")
             self.assertIsNone(same_link("https://example.com/a", "//other.com/x.pdf", scope))
+        def test_retry_policy(self):
+            from email.message import Message
+            headers = Message()
+            headers["Retry-After"] = "10"
+            error = HTTPError("https://example.com", 429, "limited", headers, None)
+            self.assertTrue(transient(error))
+            self.assertEqual(retry_wait(error, 1, 0.5), 10)
+            self.assertFalse(transient(HTTPError("https://example.com", 403, "forbidden", headers, None)))
+        def test_http_end_to_end(self):
+            from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+            requests = []
+            pdf = b"%PDF-1.4\nmock fixture for transport tests\n%%EOF\n"
+            class Handler(BaseHTTPRequestHandler):
+                def log_message(self, *args):
+                    pass
+                def do_GET(self):
+                    requests.append((self.path, self.headers.get("If-None-Match")))
+                    if self.path == "/robots.txt":
+                        data = b"User-agent: *\nDisallow: /blocked.pdf\n"
+                        kind = "text/plain"
+                    elif self.path == "/":
+                        data = '<h2>数学竞赛</h2><a href="/exam.pdf">2025 试题</a><a href="/same.pdf">附件</a><a href="/blocked.pdf">禁止</a>'.encode()
+                        kind = "text/html; charset=utf-8"
+                    elif self.path in ("/exam.pdf", "/same.pdf"):
+                        if self.headers.get("If-None-Match") == '"fixture-v1"':
+                            self.send_response(304)
+                            self.end_headers()
+                            return
+                        data, kind = pdf, "application/pdf"
+                    else:
+                        self.send_error(404)
+                        return
+                    self.send_response(200)
+                    self.send_header("Content-Type", kind)
+                    self.send_header("Content-Length", str(len(data)))
+                    if kind == "application/pdf":
+                        self.send_header("ETag", '"fixture-v1"')
+                    self.end_headers()
+                    self.wfile.write(data)
+            server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            try:
+                with tempfile.TemporaryDirectory() as directory:
+                    address = "http://127.0.0.1:" + str(server.server_port) + "/"
+                    result = collect(address, directory, 0, emit=lambda _: None)
+                    self.assertEqual(result["downloaded"], 1)
+                    self.assertEqual(result["duplicates"], 1)
+                    self.assertEqual(result["errors"], 0)
+                    files = list(Path(directory).rglob("*.pdf"))
+                    self.assertEqual(len(files), 1)
+                    self.assertEqual(files[0].read_bytes(), pdf)
+                    self.assertIn("2025年", files[0].parts)
+                    self.assertNotIn(("/blocked.pdf", None), requests)
+                    result = collect(address, directory, 0, emit=lambda _: None)
+                    self.assertEqual(result["unchanged"], 2)
+                    self.assertEqual(result["downloaded"], 0)
+                    # 损坏的本机副本不得被条件请求误判为已下载。
+                    files[0].write_bytes(b"corrupt")
+                    result = collect(address, directory, 0, emit=lambda _: None)
+                    self.assertEqual(result["downloaded"], 1)
+                    self.assertEqual(result["unchanged"], 0)
+            finally:
+                server.shutdown()
+                server.server_close()
+                thread.join()
         def test_manifest(self):
             with tempfile.TemporaryDirectory() as directory:
                 root = Path(directory).resolve()
