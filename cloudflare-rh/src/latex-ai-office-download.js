@@ -52,10 +52,10 @@ export function mountOfficeDownloadControls(root,files,{getManifest,download,zip
    try{
     const entries=await prepareOfficeDownload(files,snapshot,{target,assertCurrent});
     assertCurrent();
-    const bytes=kind==='bundle'?zip(entries):entries[name];
+    const bytes=kind==='bundle'?zip(Object.fromEntries(Object.entries(entries).map(([key,value])=>[key,new Uint8Array(value)]))):entries[name];
     assertCurrent();
     if(kind==='bundle'){
-     if(!(bytes instanceof Uint8Array)||bytes.length<4||bytes.length>25*1024*1024||typeof unzip!=='function')throw Error('Office ZIP 封装无效或超限。');
+     if(!(bytes instanceof Uint8Array)||bytes.length<4||bytes.length>25*1024*1024||![80,75,3,4].every((v,i)=>bytes[i]===v)||typeof unzip!=='function')throw Error('Office ZIP 封装无效或超限。');
      verifyOfficeBundleEntries(entries,unzip(bytes));
      assertCurrent();
     }
