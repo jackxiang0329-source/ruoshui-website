@@ -113,6 +113,9 @@ with sync_playwright() as p:
                 count=requests.count(ORIGIN+"/texlyre/rhmath-bridge/bridge.html")
                 page.locator("#unifiedBusytex").uncheck()
                 expect(page.locator("#engine")).to_have_value("lualatex")
+                expect(page.locator("#pdfActions")).to_be_hidden()
+                expect(page.locator("#syncMain")).to_be_disabled()
+                expect(page.locator("#syncDownload")).to_be_disabled()
                 page.locator("#compile").click()
                 expect(page.locator("#compile")).to_be_enabled(timeout=10000)
                 expect(page.locator("#status")).to_contain_text("LuaLaTeX")
@@ -121,6 +124,12 @@ with sync_playwright() as p:
             if multipass:
                 bridge_url=ORIGIN+"/texlyre/rhmath-bridge/bridge.html"
                 assert requests.count(bridge_url)==1,requests.count(bridge_url)
+                # Changing an irrelevant Siglum isolation setting while BusyTeX
+                # is active must not discard a valid same-runtime result.
+                page.locator("#isolatedCompile").check()
+                expect(page.locator("#pdfActions")).to_be_visible()
+                page.locator("#isolatedCompile").uncheck()
+                expect(page.locator("#pdfActions")).to_be_visible()
                 # No editing, no forced compile. A second click must reuse only
                 # the verified same-runtime result and return byte-identical PDF.
                 page.locator("#compile").click()

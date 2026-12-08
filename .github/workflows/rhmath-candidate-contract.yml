@@ -47,6 +47,13 @@ jobs:
         run: |
           node scripts/test-rh-unified-asset-route.mjs
           node scripts/test-rh-unified-bridge-stage.mjs
+      - name: Engine selection, portable profile and runtime cache identity
+        run: |
+          node scripts/test-rh-latex-source-plan.mjs
+          node cloudflare-rh/latex-workbench/quick/test-project-profile.mjs
+          node scripts/test-rh-latex-compile-cache.mjs
+      - name: Shared mathematical task protocol
+        run: node --test scripts/test-rh-latex-math-console.mjs
       - name: Shared compile quality and SyncTeX coordinate rules
         run: |
           node cloudflare-rh/latex-workbench/quick/test-busytex-contract.mjs

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {compileRuntimeOptions,compileIdentity,sameCompileInput,createIdleCompile,idleCompileEligible,resultIsCurrent,shouldCompileNext,reusableCompile,boundedCompileRecord,MAX_REUSE_BYTES} from '../cloudflare-rh/src/latex-compile-cache.js';
+import {compileRuntimeOptions,runtimeResultIsObsolete,compileIdentity,sameCompileInput,createIdleCompile,idleCompileEligible,resultIsCurrent,shouldCompileNext,reusableCompile,boundedCompileRecord,MAX_REUSE_BYTES} from '../cloudflare-rh/src/latex-compile-cache.js';
 const main={doc:'source',name:'main.tex',engine:'xelatex'},file=new Blob(['test']),files=new Map([['a.tex',file]]),id=compileIdentity(main,files);
 assert.ok(sameCompileInput(id,compileIdentity(main,files)));
 assert.ok(!sameCompileInput(id,compileIdentity({...main,doc:'new'},files)));
@@ -69,7 +69,15 @@ childIdle.schedule();const discardedChildTimer=childCallbacks.get(3);childIdle.c
  assert.throws(()=>compileRuntimeOptions('true',false));
  assert.throws(()=>compileIdentity(main,input,'unknown'));
  for(const mode of modes){const identity=compileIdentity(main,input,mode.runtimeMode),record=boundedCompileRecord(identity,{size:100},'log',null);
-  for(const next of modes)assert.equal(!!reusableCompile(record,compileIdentity(main,input,next.runtimeMode)),mode.runtimeMode===next.runtimeMode);
+  for(const next of modes){
+   assert.equal(!!reusableCompile(record,compileIdentity(main,input,next.runtimeMode)),mode.runtimeMode===next.runtimeMode);
+   assert.equal(runtimeResultIsObsolete(identity,next.runtimeMode),mode.runtimeMode!==next.runtimeMode);
+  }
   assert.equal(reusableCompile(record,{...identity,runtimeMode:undefined}),null);
  }
 }
+
+// Native PDF and no-result states are independent of browser runtime switching.
+assert.equal(runtimeResultIsObsolete({name:'main.tex',doc:'native'},'busytex'),false);
+assert.equal(runtimeResultIsObsolete(null,'siglum-shared'),false);
+assert.throws(()=>runtimeResultIsObsolete(id,'unknown'));

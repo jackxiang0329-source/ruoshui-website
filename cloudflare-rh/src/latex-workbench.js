@@ -68,7 +68,7 @@ import {searchProject,indexProject,lookupProjectKey,planLiteralReplacement,canUn
 import {planTeX,linkedEngineInfo} from './latex-source-plan.js';
 import {importCandidates,importSelection} from '../latex-workbench/quick/project-import.mjs';
 import {addProfile,readProfile,mainProfile,handoffFromProfile,validateHandoff,portableSettings,handoffBlock,requireRootProfile,profileScope,advancedExportSettings} from '../latex-workbench/quick/project-profile.mjs';
-import {compileRuntimeOptions,compileIdentity,reusableCompile,boundedCompileRecord,createIdleCompile,idleCompileEligible,resultIsCurrent,shouldCompileNext} from './latex-compile-cache.js';
+import {compileRuntimeOptions,runtimeResultIsObsolete,compileIdentity,reusableCompile,boundedCompileRecord,createIdleCompile,idleCompileEligible,resultIsCurrent,shouldCompileNext} from './latex-compile-cache.js';
 import {createProjectHistory,compareProjectSnapshots} from './latex-history.js';
 const key='rhmath.latex.draft.v1'; // legacy main-file-only backup
 const modes=['tex','markdown'],engines=['auto','pdflatex','xelatex','lualatex'],templates=['paper','book','notes','exercises','minimal'];
@@ -2134,8 +2134,21 @@ $('downloadSource').onclick=()=>{try{const s=settings();download(s.source,s.mode
 $('downloadTex').onclick=async()=>{if(active||ioBusy)return;ioBusy=true;setBusy(true);try{const p=await prepare(true);download(p.doc,p.name,'application/x-tex')}catch(e){status(e.message)}finally{ioBusy=false;setBusy(false)}};
 $('downloadLog').onclick=()=>download(logDownloadText,'compile.log','text/plain;charset=utf-8');
 function release(job){clearTimeout(job.timer)}
-$('unifiedBusytex').onchange=()=>{lastCompile=null;showHandoff();$('runtimeReport').textContent='运行时选择已变化；请重新自检。';status($('unifiedBusytex').checked?'统一 BusyTeX 已启用；只使用同源中文资源，失败不自动切换。':'恢复旧 Siglum 路径；其 XeLaTeX 字体故障仍可能存在。')};
-$('isolatedCompile').onchange=()=>{lastCompile=null;status($('isolatedCompile').checked?'实验性独立会话已启用，下次编译使用该模式。':'已恢复常规编译模式。')};
+const selectedBrowserRuntime=()=>compileRuntimeOptions($('unifiedBusytex').checked,$('isolatedCompile').checked).runtimeMode;
+let previousBrowserRuntime=selectedBrowserRuntime();
+function changeBrowserRuntime(){
+ const next=selectedBrowserRuntime();
+ if(next===previousBrowserRuntime)return false;
+ previousBrowserRuntime=next;lastCompile=null;idleCompile.cancel();
+ $('runtimeReport').textContent='运行时选择已变化；请重新自检。';
+ if(runtimeResultIsObsolete(pdfCompileIdentity,next)){
+  clearResult();
+  $('autoCompileInfo').textContent='当前内核尚未编译；旧成功 PDF 仅可在上次成功结果区下载。';
+ }
+ return true;
+}
+$('unifiedBusytex').onchange=()=>{changeBrowserRuntime();showHandoff();status($('unifiedBusytex').checked?'统一 BusyTeX 已启用；只使用同源中文资源，失败不自动切换。':'恢复旧 Siglum 路径；其 XeLaTeX 字体故障仍可能存在。')};
+$('isolatedCompile').onchange=()=>{if(!changeBrowserRuntime()){status('统一 BusyTeX 已使用独立会话；本次设置不改变当前内核。');return}status($('isolatedCompile').checked?'实验性独立会话已启用，下次编译使用该模式。':'已恢复常规编译模式。')};
 function makeCompiler(job,engine,trace){return new SingleOperationCompiler({...engineMountOptions(engine),onLog:trace.push,onProgress:stage=>{if(active===job&&!job.abort.signal.aborted)$('engineProgress').textContent=engineStage(stage)},wasmUrl:latexRuntimeOrigin+'/wasm/busytex.wasm',bundlesUrl:latexRuntimeOrigin+'/bundles',ctanProxyUrl:latexRuntimeOrigin,workerUrl:'/static/latex/worker.js',jsUrl:'/static/latex/busytex.js',xzwasmUrl:'/static/latex/xzwasm.js',enableDocCache:false})}
 async function runEngine(job,payload){
  const progress=stage=>{if(active===job&&!job.abort.signal.aborted)$('engineProgress').textContent=engineStage(stage)};

@@ -6,6 +6,12 @@ export function compileRuntimeOptions(unified,isolated){
  if(typeof unified!=='boolean'||typeof isolated!=='boolean')throw Error('无效编译运行模式');
  return Object.freeze({runtimeMode:unified?'busytex':isolated?'siglum-isolated':'siglum-shared',unifiedRuntime:unified,isolated:unified||isolated});
 }
+// A native result has no browser runtime identity. Changing browser runtime
+// must not invalidate that independent native artifact.
+export function runtimeResultIsObsolete(identity,nextRuntimeMode){
+ if(!runtimeModes.has(nextRuntimeMode))throw Error('无效编译运行模式');
+ return runtimeModes.has(identity?.runtimeMode)&&identity.runtimeMode!==nextRuntimeMode;
+}
 export function compileIdentity(prepared,files,runtimeMode='siglum-shared'){
  if(!runtimeModes.has(runtimeMode))throw Error('无效编译运行模式');
  return {doc:prepared.doc,name:prepared.name,engine:prepared.engine,files:new Map(files),runtimeMode};
