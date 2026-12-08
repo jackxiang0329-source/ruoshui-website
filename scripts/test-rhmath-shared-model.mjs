@@ -99,3 +99,25 @@ import {probeModel as legacyProbe} from '../cloudflare-rh/src/ai-exam-models.js'
  assert.equal(sharedVision({main:{...config,key:'other'},probe:{...receipt,vision:'yes'},helper:{}}).route,'helper');
  console.log('双工作台统一探测、严格字符校验、模型标签、取消及视觉证据回归通过');
 }
+
+// No second probe or stale receipt may survive a changed authorization.
+{
+ const config={protocol:'openai',endpoint:'https://example.org/v1/chat/completions',key:'fixture',model:'alias'};
+ const nonce='RH0123456789ab',image='data:image/png;base64,AA==',expected='AB1234';
+ let current=true,requests=0;
+ const assertCurrent=()=>{if(!current)throw Error('授权变化')};
+ await assert.rejects(sharedProbe(config,{nonce,image,expected,assertCurrent,request:async()=>{requests++;current=false;return nonce}}),/授权变化/);
+ assert.equal(requests,1);
+ current=true;requests=0;
+ await assert.rejects(sharedProbe(config,{nonce,image,expected,assertCurrent,request:async()=>{requests++;if(requests===1)return nonce;current=false;throw Error('HTTP failure')}}),/授权变化/);
+ assert.equal(requests,2);
+ current=true;requests=0;
+ const unknown=await sharedProbe(config,{nonce,image,expected,assertCurrent,request:async()=>{requests++;if(requests===1)return nonce;throw Error('HTTP failure')}});
+ assert.equal(unknown.vision,'unknown');assert.equal(requests,2);
+ const live={...config};requests=0;
+ const receipt=await sharedProbe(live,{nonce,image,expected,request:async req=>{requests++;assert.equal(req.key,'fixture');if(requests===1){live.key='different';return nonce}return expected}});
+ assert.equal(requests,2);assert.equal(receipt.vision,'yes');assert.equal(receipt.config.key,'fixture');
+ current=false;requests=0;
+ await assert.rejects(sharedProbe(config,{nonce,assertCurrent,request:async()=>{requests++;return nonce}}),/授权变化/);
+ assert.equal(requests,0);
+}

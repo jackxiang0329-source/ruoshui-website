@@ -2458,7 +2458,7 @@ $('aiTestConnection').onclick=async()=>{
   if(!confirm('向 '+new URL(target).origin+' 发送一次最小测试请求？不发送原稿、附件和会话，可能产生少量 API 费用。'))return;
   $('aiConnection').textContent='正在进行实际 API 请求…';
   const nonce='RH'+crypto.randomUUID().replaceAll('-','').slice(0,12);
-  const result=await probeModel({endpoint,key,model,protocol},{request:requestAiProject,signal:abort.signal,nonce});
+  const result=await probeModel({endpoint,key,model,protocol},{request:requestAiProject,signal:abort.signal,nonce,assertCurrent:()=>{if(!sameContext())throw Error('模型配置已变化，请重新确认连接测试。')}});
   if(current())$('aiConnection').textContent='文本能力测试通过。请求模型：'+model.trim()+'；服务返回模型：'+(result.reportedModel||'未提供')+'。仅验证本次随机字符响应；自报标签不证明后端身份，未验证视觉、推理或流式能力。';
  }catch(e){if(current())$('aiConnection').textContent='连接测试失败：'+(e?.message||String(e));else if(sameContext())$('aiConnection').textContent='连接测试已取消或超时。'}
  finally{clearTimeout(timer);aiAbort=null;$('aiGenerate').disabled=false;$('aiTestConnection').disabled=false;$('aiCancel').disabled=true}
