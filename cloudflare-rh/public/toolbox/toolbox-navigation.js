@@ -1,0 +1,21 @@
+import {normalizeDirectoryText,directoryTerms} from '../rh-directory-query.js';
+const validId=id=>typeof id==='string'&&/^[a-z0-9][a-z0-9-]{0,79}$/.test(id);
+export function filterToolDirectory(tools,query,category,labels={}){
+ const terms=directoryTerms(query);
+ return tools.filter(t=>{
+  if(!validId(t.id)||category&&t.category!==category)return false;
+  const label=Object.hasOwn(labels,t.category)?labels[t.category]:'';
+  const key=normalizeDirectoryText([t.title,t.id,label].join(' '));
+  return terms.every(term=>key.includes(term));
+ });
+}
+// A link is a locator, not an input preset. Discard every unrelated parameter.
+export function toolDirectoryHref(id){
+ if(!validId(id))throw Error('无效工具标识');
+ return '/toolbox/?tool='+encodeURIComponent(id);
+}
+export function resolveToolDirectoryEntry(tools,search){
+ const values=new URLSearchParams(search).getAll('tool');
+ if(values.length!==1||!validId(values[0]))return null;
+ return tools.find(t=>t.id===values[0])??null;
+}

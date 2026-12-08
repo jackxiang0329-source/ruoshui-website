@@ -1,6 +1,17 @@
 import assert from 'node:assert/strict';
 import {TOOLS,execute} from '../cloudflare-rh/public/toolbox/toolbox-core.js';
 assert.equal(new Set(TOOLS.map(t=>t.id)).size,TOOLS.length);
+import {filterToolDirectory,toolDirectoryHref,resolveToolDirectoryEntry} from '../cloudflare-rh/public/toolbox/toolbox-navigation.js';
+const navFixture=[{id:'json-format',title:'JSON 格式化',category:'develop'},{id:'pdf-audit',title:'PDF 审计',category:'private'},{id:'bad/id',title:'JSON',category:'develop'}];
+assert.deepEqual(filterToolDirectory(navFixture,'ＪＳＯＮ 开发','',{develop:'开发'}).map(t=>t.id),['json-format']);
+assert.deepEqual(filterToolDirectory(navFixture,'格式化 JSON','private').map(t=>t.id),[]);
+assert.deepEqual(filterToolDirectory(navFixture,'','').map(t=>t.id),['json-format','pdf-audit']);
+assert.equal(toolDirectoryHref('json-format'),'/toolbox/?tool=json-format');
+assert.throws(()=>toolDirectoryHref('x&password=secret'));
+assert.equal(resolveToolDirectoryEntry(navFixture,'?tool=json-format&password=secret'),navFixture[0]);
+assert.equal(resolveToolDirectoryEntry(navFixture,'?tool=json-format&tool=pdf-audit'),null);
+assert.equal(resolveToolDirectoryEntry(navFixture,'?tool=unknown'),null);
+assert.equal(resolveToolDirectoryEntry(navFixture,'?tool=bad%2Fid'),null);
 const tests=[
  ['calculator',['sqrt(9)+2^3'],'11'],['calculator',['-2^2'],'-4'],['calculator',['2^3^2'],'512'],
  ['md5',[''],'d41d8cd98f00b204e9800998ecf8427e'],['md5',['abc'],'900150983cd24fb0d6963f7d28e17f72'],['md5',['message digest'],'f96b697d7cb7938d525a2f31aaf161d0'],

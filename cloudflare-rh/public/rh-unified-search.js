@@ -1,8 +1,8 @@
 // 统一入口仅索引现有链接，不创建或运行科研任务。
 // Same destination can have several labels or contexts in different platform sections.
-const normalize=value=>value.normalize('NFKC').toLocaleLowerCase('zh-CN').trim();
+import {normalizeDirectoryText as normalize,directoryTerms} from './rh-directory-query.js';
 export function searchEntries(entries,query,limit=60,scope=''){
- const normalized=normalize(String(query).slice(0,160)),terms=[...new Set(normalized.split(/\s+/u).filter(Boolean))];
+ const normalized=normalize(String(query).slice(0,160)),terms=directoryTerms(query);
  if(!terms.length)return {total:0,rows:[]};
  const grouped=new Map(),matches=[];
  for(const row of entries){
