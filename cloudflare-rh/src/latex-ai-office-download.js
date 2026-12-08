@@ -23,8 +23,21 @@ export async function prepareOfficeDownload(files,manifest,{target=null,digest,a
  return entries;
 }
 
+// Reopen only the bounded ZIP just generated locally, not arbitrary uploaded archives.
+// Compare exact bytes and the complete entry set, including the delivery manifest.
+export function verifyOfficeBundleEntries(expected,actual){
+ if(!expected||!actual||typeof actual!=='object'||Array.isArray(actual))throw Error('Office ZIP 重读无效。');
+ const names=Object.keys(expected),found=Object.keys(actual);
+ if(names.length<2||names.length>4||found.length!==names.length||!names.includes('office-delivery.json')||names.some(name=>!Object.hasOwn(actual,name)))throw Error('Office ZIP 重读条目不一致。');
+ for(const name of names){
+  const a=expected[name],b=actual[name];
+  if(!['document.docx','document.xlsx','document.pptx','office-delivery.json'].includes(name)||!(a instanceof Uint8Array)||!(b instanceof Uint8Array)||a.length!==b.length||a.some((v,i)=>v!==b[i]))throw Error('Office ZIP 重读字节不一致：'+name);
+ }
+ return true;
+}
+
 // Shared browser controls; keep the manifest lookup live and the download identity fixed.
-export function mountOfficeDownloadControls(root,files,{getManifest,download,zip}){
+export function mountOfficeDownloadControls(root,files,{getManifest,download,zip,unzip}){
  const status=document.createElement('p');status.className='muted';status.setAttribute('role','status');
  let generation=0;
  const add=(label,target,kind,name,type)=>{
@@ -41,6 +54,11 @@ export function mountOfficeDownloadControls(root,files,{getManifest,download,zip
     assertCurrent();
     const bytes=kind==='bundle'?zip(entries):entries[name];
     assertCurrent();
+    if(kind==='bundle'){
+     if(!(bytes instanceof Uint8Array)||bytes.length<4||bytes.length>25*1024*1024||typeof unzip!=='function')throw Error('Office ZIP 封装无效或超限。');
+     verifyOfficeBundleEntries(entries,unzip(bytes));
+     assertCurrent();
+    }
     download(bytes,name,type);
     status.textContent='已核对本次下载文件及交付摘要，并请求下载。';
    }catch(error){if(revision===generation&&mounted())status.textContent='未下载：'+String(error?.message||'文件核验失败。')}
