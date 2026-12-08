@@ -299,6 +299,27 @@ const saveBatch=async(projectId,revision,cmd)=>{assert.equal(projectId,batchStat
 await assert.rejects(executeProjectBatch(clean,allIds,allFiles.slice(0,2),{commit:saveBatch,factory}),/缺少/);
 await assert.rejects(executeProjectBatch(clean,allIds,[mathSource,mathSource,measureSource],{commit:saveBatch,factory}),/重复/);
 assert.equal(commits,0);
+// All metadata-impossible batches are rejected without reading any originals.
+{
+ let reads=0,starts=0,writes=0;
+ const trap=f=>({name:f.name,size:f.size,arrayBuffer:async()=>{reads++;throw Error('不应读取原件')}});
+ const selected=allFiles.map(trap);
+ for(const [files,reason] of [
+  [selected.slice(0,2),/缺少/],
+  [[...selected,selected[0]],/多余或重复/],
+  [[...selected.slice(0,2),{...selected[2],size:1099999}],/原件长度不匹配/],
+  [[...selected.slice(0,2),{...selected[2],name:'../invalid.json'}],/名称或读取接口/],
+  [[...selected.slice(0,2),{...selected[2],arrayBuffer:null}],/名称或读取接口/]
+ ]){
+  await assert.rejects(executeProjectBatch(clean,allIds,files,{factory:()=>{starts++},commit:async()=>{writes++}}),reason);
+ }
+ assert.deepEqual([reads,starts,writes],[0,0,0]);
+ // Same size is not proof: an altered byte must still fail digest validation.
+ const raw=new Uint8Array(await allFiles[0].arrayBuffer());raw[0]^=1;
+ const wrong=new File([raw],allFiles[0].name);
+ await assert.rejects(executeProjectBatch(clean,allIds,[wrong,...allFiles.slice(1)],{factory:()=>{starts++},commit:async()=>{writes++}}),/未登记/);
+ assert.deepEqual([starts,writes],[0,0]);
+}
 // 即使坏原件属于末尾任务，结构性错误也必须在任何 Worker 或 CAS 之前阻断。
 const badBatchInputs=[
  ['math','{broken','JSON'],

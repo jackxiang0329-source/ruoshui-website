@@ -353,18 +353,31 @@ export async function executeProjectBatch(project,taskIds,files,{commit,signal,f
  let current=validateProject(project);const {plan,inputs}=projectBatchResources(current,taskIds);
  need(typeof commit==='function'&&Array.isArray(files)&&files.length>=1&&files.length<=MAX_BATCH_TASKS,'缺少批量事务或原始输入文件');
  const required=new Set(inputs.map(f=>f.sha256)),sources=new Map(),parsed=new Map();
+ // Reject impossible selections before reading even the first original.
+ // Equal sizes do not prove identity: the subsequent digest check remains mandatory.
+ if(signal?.aborted)throw Error('批量执行已取消');
+ need(files.length>=required.size,'缺少批量任务所需的登记原件');
+ need(files.length===required.size,'存在多余或重复批量原件');
+ const sizes=new Map();
+ for(const ref of inputs)sizes.set(ref.bytes,(sizes.get(ref.bytes)||0)+1);
  let inputBytes=0;
- for(const file of files){
-  if(signal?.aborted)throw Error('批量执行已取消');
+ const selected=files.map(file=>{
   need(file&&int(file.size,1,1100000),'批量原件超出单文件预算');
-  inputBytes+=file.size;need(inputBytes<=MAX_BATCH_BYTES,'批量原件超限');
+  const {size,name}=file;
+  need(filename(name)&&typeof file.arrayBuffer==='function','批量原件名称或读取接口无效');
+  inputBytes+=size;need(inputBytes<=MAX_BATCH_BYTES,'批量原件超限');
+  const available=sizes.get(size)||0;need(available>0,'原件长度不匹配，或存在重复、未登记原件');
+  sizes.set(size,available-1);
+  return {file,size,name};
+ });
+ for(const {file,size,name} of selected){
+  if(signal?.aborted)throw Error('批量执行已取消');
   // 一次读取、核对并冻结原件字节，避免预检和执行读取不同内容。
-  need(filename(file.name)&&typeof file.arrayBuffer==='function','批量原件名称或读取接口无效');
-  const bytes=await file.arrayBuffer();checkProjectCancellation(signal);need(bytes.byteLength===file.size,'读取长度不一致');
+  const bytes=await file.arrayBuffer();checkProjectCancellation(signal);need(bytes.byteLength===size,'读取长度不一致');
   const hash=await sha256(bytes);checkProjectCancellation(signal);
   need(required.has(hash)&&!sources.has(hash),'存在未登记、重复或非本批次原件');
   const expected=current.files.find(f=>f.sha256===hash);need(expected&&expected.bytes===bytes.byteLength,'原件长度不匹配');
-  sources.set(hash,new File([bytes],file.name,{type:'application/json'}));
+  sources.set(hash,new File([bytes],name,{type:'application/json'}));
  }
  need(sources.size===required.size,'缺少批量任务所需的登记原件');
  // 整批所有任务均通过结构性预检后，才可进入任何执行器或提交事务。
