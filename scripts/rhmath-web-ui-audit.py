@@ -32,8 +32,7 @@ def page_scripts(raw):
 
 # Fixed source-only imports of the unified search module. No arbitrary static server.
 HUB_MODULES=('rh-directory-query.js','toolbox/toolbox-catalog.js','toolbox/toolbox-navigation.js',
-             'toolbox/toolbox-core.js','toolbox/toolbox-extra.js','toolbox/toolbox-region-data.js',
-             'toolbox/toolbox-food-data.js','toolbox/toolbox-postal-data.js')
+             'toolbox/toolbox-core.js','toolbox/toolbox-extra.js')
 COMPUTE_MODULES=('engine','external','numerical','applied','science','advanced','statistics','design','extended','project','ai-plan','worker-lease')
 COMPUTE_HELPERS=('rhmath-figures.js','rhmath-result-explorer.js','rhmath-project-edit.js','rhmath-research-finder.js','rhmath-handoff.js')
 PROFILES={'desktop':{'width':1440,'height':900},'mobile':{'width':390,'height':844}}
@@ -58,7 +57,7 @@ def assets(root,pages):
             raw=(public/name).read_bytes()
             need(0<len(raw)<=1_100_000,'hub module outside budget: '+name)
             out[name]=raw
-        need(sum(len(out[name]) for name in HUB_MODULES)<=512*1024,'hub directory dependency budget exceeded')
+        need(sum(len(out[name]) for name in HUB_MODULES)+len(out['rh-unified-search.js'])<=80*1024,'hub directory dependency budget exceeded')
     if 'compute' in pages:
         src=root/'cloudflare-rh/src'
         mapping={f'static/latex/latex-research-{name}.js':src/f'latex-research-{name}.js' for name in COMPUTE_MODULES}

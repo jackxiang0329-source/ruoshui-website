@@ -66,7 +66,7 @@ jobs:
           from pathlib import Path
           audit=runpy.run_path('scripts/rhmath-web-ui-audit.py')
           data=audit['assets'](Path.cwd(),['hub'])
-          expected={'rh-directory-query.js','toolbox/toolbox-catalog.js','toolbox/toolbox-navigation.js','toolbox/toolbox-core.js','toolbox/toolbox-extra.js','toolbox/toolbox-region-data.js','toolbox/toolbox-food-data.js','toolbox/toolbox-postal-data.js'}
+          expected={'rh-directory-query.js','toolbox/toolbox-catalog.js','toolbox/toolbox-navigation.js','toolbox/toolbox-core.js','toolbox/toolbox-extra.js'}
           assert set(data)==expected|{'research-hub.html','rh-unified-search.js'}
           assert all(data[k] for k in expected)
           print('PASS: explicit source-only hub module closure')

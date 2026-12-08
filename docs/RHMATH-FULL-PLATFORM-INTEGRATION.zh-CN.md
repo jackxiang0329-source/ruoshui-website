@@ -1050,3 +1050,8 @@
 
 - `412ea24` [候选合同](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/48099925647) 中工具箱测试已实际完成，静态样例93个文件对旧断言90失败；三个新增静态文件有缺失拒绝回归，明确更新三个样例计数为93，未放宽完整性检查。
 - `744d579` [科研真实UI](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/48099300339) 的desktop/mobile目录因rh-directory-query.js HTTP404失败；其余测量、计算、综述页面六项实际验收通过。独立HTTP服务器显式增加新目录的八个同源模块及512 KiB合计上限、工具箱范围和清空行为测试；候选合同检查独立服务器资源闭包。轻量科学工作流统一复用已经使用的lab浏览器安装器，工具目录变化触发该验收。保留所有真实测试与发布门禁；新提交待验收，未发布。
+
+## 2026-12-08 归并工具目录并按需加载大型参考数据
+
+- PR #50 `9b63454` [候选合同](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/48100667796)、[科研实验室真实浏览器](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/48100667975)、独立数学通过；[独立科研](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/48100667728)轻量HTTP桌面/移动8项通过。归并两次增量至PR #42整合分支，不是生产main。PR #48仍未开始实际源码链接，保留独立实验。
+- 五个参考数据工具按需动态导入固定同源地区/食物/邮编数据，目录初始化和普通工具不下载三份数据；原始数据合计约288 KiB，不删除功能、不改变结果。轻量目录HTTP服务器只保留五个基础模块，含搜索入口的总JS容量上限从旧依赖512 KiB收紧至80 KiB；真实浏览器检查普通工具不请求参考数据、执行邮编才请求数据并验证结果。五项核心结果对照新增；最新提交待验收，未声称测得速度增益，生产门禁不变。

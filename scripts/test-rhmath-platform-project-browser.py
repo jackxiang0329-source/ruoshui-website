@@ -59,6 +59,9 @@ try:
         assert hub.url.endswith('#rh-directory-workflow')
         hub.close()
         toolbox=context.new_page()
+        reference_requests=[]
+        reference_assets={'toolbox-region-data.js','toolbox-food-data.js','toolbox-postal-data.js'}
+        toolbox.on('request',lambda request: reference_requests.append(request.url.split('?')[0].rsplit('/',1)[-1]) if request.url.split('?')[0].rsplit('/',1)[-1] in reference_assets else None)
         toolbox.goto(url.replace('research-projects.html','toolbox/?tool=json-format&unrelated=fixture'))
         expect(toolbox.locator('#workbench')).to_be_visible()
         expect(toolbox.locator('#toolLink')).to_have_attribute('href','/toolbox/?tool=json-format')
@@ -76,6 +79,15 @@ try:
         expect(toolbox.locator('#query')).to_have_value('')
         expect(toolbox.locator('#category')).to_have_value('')
         expect(field).to_have_value('{"keep":1}')
+        assert not reference_requests,reference_requests
+        toolbox.locator('#catalog button[data-tool-id="postal-code-lookup"]').click()
+        expect(toolbox.locator('#workbench')).to_be_visible()
+        assert not reference_requests,reference_requests
+        with toolbox.expect_response(lambda response:response.url.endswith('/toolbox/toolbox-postal-data.js')) as data_response:
+            toolbox.locator('#run').click()
+        assert data_response.value.ok
+        expect(toolbox.locator('#result')).to_contain_text('Beijing')
+        assert reference_requests==['toolbox-postal-data.js'],reference_requests
         toolbox.goto(url.replace('research-projects.html','toolbox/?tool=json-format&tool=calculator'))
         expect(toolbox.locator('#workbench')).to_be_hidden()
         expect(toolbox.locator('#count')).to_contain_text('链接无效')
