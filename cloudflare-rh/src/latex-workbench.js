@@ -2161,7 +2161,7 @@ async function runHealthCheck(suite='basic'){
   report.textContent='资源哈希校验通过：'+checked.join('、')+'\n运行版本：'+latexRuntimeRelease;
   try{const wasm=await probeWasm(latexRuntimeOrigin,job.abort.signal);job.abort.signal.throwIfAborted();report.textContent+='\nWASM 文件头检查通过（HTTP '+wasm.status+'；仅检查前 8 字节，不代表完整性或编译成功）。'}catch(e){job.abort.signal.throwIfAborted();report.textContent+='\nWASM 文件头检查未通过：'+(e.message||String(e))+'；继续实际引擎测试。'}
   }
-  const results=await runRuntimeCases({suite,signal:job.abort.signal,pdfValid,extractText:extractProbePdfText,
+  const results=await runRuntimeCases({suite,unified:job.unifiedRuntime,signal:job.abort.signal,pdfValid,extractText:extractProbePdfText,
    onCase:(item,row)=>{if(active!==job)return;report.textContent+=row?'\n'+(row.outcome==='passed'?'通过：'+row.bytes+' 字节有效 PDF，固定文本标记已核对':'未通过：'+row.reason):'\n\n正在检查 '+item.label+'…'},
    run:async item=>{
     job.abort.signal.throwIfAborted();
