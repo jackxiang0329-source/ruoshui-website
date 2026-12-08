@@ -1,5 +1,6 @@
 // Browser-side BYOK AI project drafting. No credentials persisted or sent to RHMath.
 import {createChatStream} from './latex-ai-stream.js';
+import {probeModelLabel} from './rhmath-model-capability.js';
 import {publicationLayoutGuide} from './latex-ai-layout.js';
 import {portableProjectPath,reservePath} from '../latex-workbench/quick/project-import.mjs';
 const encoder=new TextEncoder();
@@ -154,7 +155,7 @@ export async function requestAiProject({endpoint,key,model,messages,protocol='op
  signal?.throwIfAborted();
  let result;try{result=JSON.parse(text)}catch{throw Error('模型接口没有返回 JSON。')}
  const reply=aiProtocolText(result,protocol);
- if(onMetadata)onMetadata({model:typeof result.model==='string'?result.model.slice(0,200):typeof result.modelVersion==='string'?result.modelVersion.slice(0,200):''});
+ if(onMetadata)onMetadata({model:probeModelLabel(typeof result.model==='string'?result.model:result.modelVersion)});
  return reply;
 }
 
@@ -187,7 +188,7 @@ export async function requestAiChatStream({endpoint,key,model,messages,signal,fe
   for(;;){signal?.throwIfAborted();const {done,value}=await reader.read();signal?.throwIfAborted();if(done)break;size+=value.byteLength;if(size>AI_OUTPUT_LIMIT*4)throw Error('流响应超过限制。');parser.feed(decoder.decode(value,{stream:true}))}
   signal?.throwIfAborted();parser.feed(decoder.decode());
  }finally{await reader.cancel().catch(()=>{});reader.releaseLock()}
- signal?.throwIfAborted();const result=parser.finish();onMetadata?.({model:result.model});return result.text;
+ signal?.throwIfAborted();const result=parser.finish();onMetadata?.({model:probeModelLabel(result.model)});return result.text;
 }
 // Conservative local routing. No extra API request; explicit user mode always wins.
 export function resolveAiMode(selection,prompt,attachmentCount,{hasProject=false,previousMode=''}={}){

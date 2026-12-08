@@ -6,7 +6,7 @@ import {transcribeVisionImages,attachVisionSources} from './latex-ai-vision.js';
 import {config,KINDS,task,validate,review,tex} from './ai-exam-core.js';
 import renderMath from 'katex/contrib/auto-render';
 import {classifyLink,safeSourceName,fetchLearningSource,readLocalSubtitle,isAudioFile,transcribeAudio} from './ai-exam-sources.js';
-import {resolveVision,probeModel} from './ai-exam-models.js';
+import {resolveVision,probeModel} from './rhmath-model-capability.js';
 import {TRACK_SUBJECTS,hybridPlan,requestBank,mergeHybrid,blindReviewTask,validateBlindReview} from './ai-exam-hybrid.js';
 import {verifyPair,wordSpec,gradePractice,mistakePractice,practiceProgress,practiceLearningSummary} from './ai-exam-learning.js';
 import {generateLocalOffice} from './latex-ai-office-local.js';

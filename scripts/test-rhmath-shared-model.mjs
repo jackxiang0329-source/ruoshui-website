@@ -76,3 +76,26 @@ import {decodeAttachmentText} from '../cloudflare-rh/src/latex-ai-text-encoding.
  choose();await imp.onclick();assert.deepEqual(imported,original);
  console.log('非密钥配置导入导出、权限、过期选择、编辑版本与后续操作覆盖回归通过');
 }
+
+// Shared capability logic used by publication and exam; fake requests never use API credentials.
+import {probeModel as sharedProbe,probeModelLabel as sharedLabel,resolveVision as sharedVision} from '../cloudflare-rh/src/rhmath-model-capability.js';
+import {probeModel as legacyProbe} from '../cloudflare-rh/src/ai-exam-models.js';
+{
+ assert.equal(sharedProbe,legacyProbe);
+ const config={protocol:'openai',endpoint:'https://example.com/v1/chat/completions',key:'fixture',model:'alias'};
+ const nonce='RH0123456789ab';let requests=0;
+ const request=async({messages,onMetadata})=>{
+  requests++;assert.equal(messages.length,2);assert.equal(messages[1].content,nonce);
+  onMetadata({model:' backend '});return nonce;
+ };
+ const receipt=await sharedProbe(config,{request,nonce});
+ assert.equal(requests,1);assert.equal(receipt.text,'yes');assert.equal(receipt.vision,'unknown');
+ assert.equal(receipt.reportedModel,'backend');assert.equal(sharedVision({main:config,probe:receipt}).route,'text');
+ for(const reply of ['ok','',nonce+' extra'])await assert.rejects(sharedProbe(config,{nonce,request:async()=>reply}),/文本能力测试未通过/);
+ for(const value of ['a\u202eb','a\nb','x'.repeat(201),null])assert.equal(sharedLabel(value),'');
+ const controller=new AbortController();
+ await assert.rejects(sharedProbe(config,{nonce,signal:controller.signal,request:async()=>{controller.abort();return nonce}}),e=>e.name==='AbortError');
+ assert.equal(sharedVision({main:config,probe:{...receipt,vision:'yes'},helper:{}}).route,'main');
+ assert.equal(sharedVision({main:{...config,key:'other'},probe:{...receipt,vision:'yes'},helper:{}}).route,'helper');
+ console.log('双工作台统一探测、严格字符校验、模型标签、取消及视觉证据回归通过');
+}

@@ -33,6 +33,7 @@ function clearAiBookCheckpoint(){aiBookCheckpoint=null;aiBookRevision=null;showB
 let aiReplyRaw='',aiExactEvidence='',aiPreviousMode='',aiVisualFindings=null;
 import aiProviderPresets from '../../src/services/deviceApiPresets.json';
 import {mountModelProfile,bindModelEdits} from './latex-ai-shared-profile.js';
+import {probeModel} from './rhmath-model-capability.js';
 import {isProjectTextPath} from '../latex-workbench/quick/project-search.mjs';
 import {createPrivateJournal,validatePrivateJournal,withPrivateJournalLock,PRIVATE_JOURNAL_KEY,PRIVATE_JOURNAL_MAX_AGE} from './latex-private-journal.js';
 import { SiglumCompiler } from '@siglum/engine/compiler';
@@ -2446,16 +2447,19 @@ $('aiTestConnection').onclick=async()=>{
  if(aiAbort||active||ioBusy)return;
  const endpoint=$('aiEndpoint').value,key=$('aiKey').value,model=$('aiModel').value,protocol=$('aiProtocol').value;
  const abort=new AbortController();aiAbort=abort;$('aiGenerate').disabled=true;$('aiTestConnection').disabled=true;$('aiCancel').disabled=false;
- const current=()=>!abort.signal.aborted&&$('aiEndpoint').value===endpoint&&$('aiKey').value===key&&$('aiModel').value===model&&$('aiProtocol').value===protocol;
+ const revision=modelProfileRevision;
+ const sameContext=()=>modelProfileRevision===revision&&$('aiEndpoint').value===endpoint&&$('aiKey').value===key&&$('aiModel').value===model&&$('aiProtocol').value===protocol;
+ const current=()=>!abort.signal.aborted&&sameContext();
  const timer=setTimeout(()=>abort.abort(),45000);
  try{
   const target=aiEndpoint(endpoint,protocol,model);
   if(!key.trim()||!model.trim())throw Error('请填写模型 ID 与 API Key。');
   if(!confirm('向 '+new URL(target).origin+' 发送一次最小测试请求？不发送原稿、附件和会话，可能产生少量 API 费用。'))return;
-  $('aiConnection').textContent='正在进行实际 API 请求…';let reported='';
-  await requestAiProject({endpoint,key,model,protocol,messages:[{role:'user',content:'请仅回复 RHMath-OK。'}],signal:abort.signal,onMetadata:m=>reported=m.model});
-  if(current())$('aiConnection').textContent='文本请求成功。请求模型：'+model.trim()+'；服务返回模型：'+(reported||'未提供')+'。这不代表视觉、推理或流式能力已经验证。';
- }catch(e){if(current())$('aiConnection').textContent='连接测试失败：'+(e?.message||String(e));else if($('aiEndpoint').value===endpoint&&$('aiModel').value===model&&$('aiProtocol').value===protocol&&$('aiKey').value===key)$('aiConnection').textContent='连接测试已取消或超时。'}
+  $('aiConnection').textContent='正在进行实际 API 请求…';
+  const nonce='RH'+crypto.randomUUID().replaceAll('-','').slice(0,12);
+  const result=await probeModel({endpoint,key,model,protocol},{request:requestAiProject,signal:abort.signal,nonce});
+  if(current())$('aiConnection').textContent='文本能力测试通过。请求模型：'+model.trim()+'；服务返回模型：'+(result.reportedModel||'未提供')+'。仅验证本次随机字符响应；自报标签不证明后端身份，未验证视觉、推理或流式能力。';
+ }catch(e){if(current())$('aiConnection').textContent='连接测试失败：'+(e?.message||String(e));else if(sameContext())$('aiConnection').textContent='连接测试已取消或超时。'}
  finally{clearTimeout(timer);aiAbort=null;$('aiGenerate').disabled=false;$('aiTestConnection').disabled=false;$('aiCancel').disabled=true}
 };
 let aiExperimentRecord=null;
