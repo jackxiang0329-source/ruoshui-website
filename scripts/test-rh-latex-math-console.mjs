@@ -42,3 +42,26 @@ test('批量数学任务独立核验、错误隔离和状态摘要',()=>{
  assert.equal(executeMathWorkerMessage({id:1,tasks:[]}).ok,false);assert.equal(executeMathWorkerMessage({id:1,tasks:Array(9).fill(tasks[0])}).ok,false);assert.equal(executeMathWorkerMessage({id:1,task:tasks[0],tasks}).ok,false);
  assert.throws(()=>parseMathTaskJSON(JSON.stringify([tasks[0],{op:'exec'}])));
 });
+
+import {MATH_INPUT_BYTES,mathUtf8Bytes,mathJsonBytes} from '../cloudflare-rh/src/latex-math-budget.js';
+import {parseUnifiedPlan} from '../cloudflare-rh/src/latex-ai-tools.js';
+test('工作台、AI计划、Worker统一UTF-8预算及参数白名单',()=>{
+ const valid={op:'rational',operator:'add',a:'1/3',b:'2/3'},raw=JSON.stringify(valid);
+ assert.equal(mathUtf8Bytes('数学😀'),10);
+ assert.equal(mathJsonBytes(valid),mathUtf8Bytes(raw));
+ assert.equal(mathJsonBytes(undefined),Infinity);
+ assert.deepEqual(parseMathTaskJSON(raw+' '.repeat(MATH_INPUT_BYTES-raw.length)),valid);
+ assert.throws(()=>parseMathTaskJSON(raw+' '.repeat(MATH_INPUT_BYTES-raw.length+1)),/字节/);
+ const wide={...valid,a:'界'.repeat(4100)},wideRaw=JSON.stringify(wide);
+ assert.ok(wideRaw.length<MATH_INPUT_BYTES&&mathJsonBytes(wide)>MATH_INPUT_BYTES);
+ assert.throws(()=>parseMathTaskJSON(wideRaw),/字节/);
+ assert.match(executeMathWorkerMessage({id:1,task:wide}).error,/字节/);
+ assert.match(executeMathWorkerMessage({id:1,tasks:[valid,wide]}).error,/字节/);
+ assert.throws(()=>parseUnifiedPlan(JSON.stringify({tasks:[{tool:'exact',task:wide}]}),{exact:true}),/字节/);
+ for(const bad of [{...valid,extra:1},{op:'rational'},{op:'expand',expression:'x',coefficients:['0','1']}]) {
+  assert.throws(()=>parseMathTaskJSON(JSON.stringify(bad)));
+  assert.throws(()=>parseMathTaskJSON(JSON.stringify([valid,bad])));
+  assert.equal(executeMathWorkerMessage({id:1,task:bad}).ok,false);
+ }
+ assert.deepEqual(parseUnifiedPlan(JSON.stringify({tasks:[{tool:'exact',task:valid}]}),{exact:true}),[{tool:'exact',task:valid}]);
+});
