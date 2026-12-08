@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {MODULES,newProject,validateProject,parseProject,importAsNew,changeProject,fileReference,taskRoute,MAX_FILE_BYTES,verifyMeasurementRecord,verifyComputeRecord,runProjectWorker,executionReadiness,executeProjectTask,planProjectBatch,executeProjectBatch,prepareProjectHandoff,executeProjectHandoffPipeline,projectPlanningMessages,parseProjectPlanningReply,validateProjectBatchProposal,prepareProjectBatchResume,prepareProjectPipelineResume,extractProjectResult,collectProjectEvidence,verifyProjectResultBundle,prepareProjectPublicationReference,parseProjectPublicationReference,verifyProjectPublicationReference,formatProjectPublicationReport,prepareProjectPublicationReport,formatProjectPublicationTex,prepareProjectPublicationTex,formatProjectPublicationOffice,prepareProjectPublicationOffice,auditProjectSources,MAX_SOURCE_AUDIT_BYTES} from '../cloudflare-rh/public/research-project-core.mjs';
+import {MODULES,newProject,validateProject,parseProject,importAsNew,changeProject,fileReference,taskRoute,MAX_FILE_BYTES,verifyMeasurementRecord,verifyComputeRecord,runProjectWorker,executionReadiness,executeProjectTask,planProjectBatch,expandProjectBatch,executeProjectBatch,prepareProjectHandoff,executeProjectHandoffPipeline,projectPlanningMessages,parseProjectPlanningReply,validateProjectBatchProposal,prepareProjectBatchResume,prepareProjectPipelineResume,extractProjectResult,collectProjectEvidence,verifyProjectResultBundle,prepareProjectPublicationReference,parseProjectPublicationReference,verifyProjectPublicationReference,formatProjectPublicationReport,prepareProjectPublicationReport,formatProjectPublicationTex,prepareProjectPublicationTex,formatProjectPublicationOffice,prepareProjectPublicationOffice,auditProjectSources,MAX_SOURCE_AUDIT_BYTES} from '../cloudflare-rh/public/research-project-core.mjs';
 const id=n=>n.toString(16).padStart(32,'0'),hash=n=>n.toString(16).padStart(64,'0');
 const p=newProject(id(1),'综合科研');assert.equal(p.revision,0);
 const f={sha256:hash(1),name:'实验.csv',bytes:8};
@@ -205,6 +205,31 @@ assert.throws(()=>planProjectBatch(clean,[allIds[1]]),/前序/);
 assert.throws(()=>planProjectBatch(chain,[allIds[0],allIds[2]]),/前序/);
 assert.throws(()=>planProjectBatch(clean,[allIds[0],allIds[0]]),/不重复/);
 assert.throws(()=>planProjectBatch(clean,[id(99)]),/不存在/);
+{
+ const before=JSON.stringify(clean),expand=(p,ids)=>expandProjectBatch(p,ids);
+ const a=expand(clean,[allIds[2]]);
+ assert.deepEqual(a.plan.map(t=>t.id),allIds);
+ assert.deepEqual(a.added,allIds.slice(0,2));
+ assert.deepEqual(a.inputs,clean.tasks.map(t=>t.inputs[0]));
+ assert.equal(a.projectId,clean.id);assert.equal(a.revision,clean.revision);
+ assert.equal(JSON.stringify(clean),before);
+ assert.deepEqual(expand(chain,[allIds[2]]).added,[]);
+ assert.deepEqual(expand(chain,[allIds[0],allIds[2]]).added,[allIds[1]]);
+ assert.deepEqual(expand(chain,[allIds[0],allIds[2]]).plan.map(t=>t.id),allIds);
+ assert.throws(()=>expand(clean,[id(99)]),/不存在/);
+ assert.throws(()=>expand(clean,[]),/不重复/);
+ assert.throws(()=>expand(clean,[allIds[0],allIds[0]]),/不重复/);
+ const manual=apply(clean,{type:'add-task',task:{id:id(70),module:'lean',title:'人工证明',inputs:[],dependsOn:[]}});
+ const blocked=apply(manual,{type:'add-task',task:{id:id(71),module:'math',title:'依赖人工证明',inputs:[clean.tasks[0].inputs[0]],dependsOn:[id(70)]}});
+ assert.throws(()=>expand(blocked,[id(71)]),/执行器/);
+ let long=clean;
+ for(let i=0;i<9;i++)long=apply(long,{type:'add-task',task:{id:id(100+i),module:'math',title:'链'+i,inputs:[clean.tasks[0].inputs[0]],dependsOn:i?[id(99+i)]:[]}});
+ assert.throws(()=>expand(long,[id(108)]),/超过8项/);
+ const shared=apply(clean,{type:'add-task',task:{id:id(72),module:'math',title:'复用原件',inputs:[clean.tasks[0].inputs[0]],dependsOn:[allIds[0]]}});
+ assert.equal(expand(shared,[id(72)]).inputs.length,1);
+ console.log('项目批量依赖补齐15项回归通过');
+}
+
 let batchState=clean,commits=0;
 const saveBatch=async(projectId,revision,cmd)=>{assert.equal(projectId,batchState.id);batchState=changeProject(batchState,revision,cmd);commits++;return batchState};
 await assert.rejects(executeProjectBatch(clean,allIds,allFiles.slice(0,2),{commit:saveBatch,factory}),/缺少/);

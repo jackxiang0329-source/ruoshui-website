@@ -1,4 +1,4 @@
-import {MODULES,MAX_MANIFEST,newProject,importAsNew,fileReference,taskRoute,verifyMeasurementRecord,verifyComputeRecord,executionReadiness,executeProjectTask,planProjectBatch,executeProjectBatch,HANDOFF_ADAPTERS,prepareProjectHandoff,executeProjectHandoffPipeline,validateProjectBatchProposal,prepareProjectBatchResume,MAX_BATCH_RESUME_BYTES,prepareProjectPipelineResume,MAX_PIPELINE_RESUME_BYTES,extractProjectResult,collectProjectEvidence,verifyProjectResultBundle,prepareProjectPublicationReference,verifyProjectPublicationReference,prepareProjectPublicationReport,prepareProjectPublicationTex,prepareProjectPublicationOffice,auditProjectSources} from './research-project-core.mjs';
+import {MODULES,MAX_MANIFEST,newProject,importAsNew,fileReference,taskRoute,verifyMeasurementRecord,verifyComputeRecord,executionReadiness,executeProjectTask,planProjectBatch,expandProjectBatch,executeProjectBatch,HANDOFF_ADAPTERS,prepareProjectHandoff,executeProjectHandoffPipeline,validateProjectBatchProposal,prepareProjectBatchResume,MAX_BATCH_RESUME_BYTES,prepareProjectPipelineResume,MAX_PIPELINE_RESUME_BYTES,extractProjectResult,collectProjectEvidence,verifyProjectResultBundle,prepareProjectPublicationReference,verifyProjectPublicationReference,prepareProjectPublicationReport,prepareProjectPublicationTex,prepareProjectPublicationOffice,auditProjectSources} from './research-project-core.mjs';
 import {openProjects,listProjects,getProject,createProject,commitProject,deleteProject} from './research-project-store.mjs';
 const $=id=>document.getElementById(id),make=(tag,text)=>{const x=document.createElement(tag);if(text!==undefined)x.textContent=text;return x};
 const uid=()=>crypto.randomUUID().replaceAll('-','');
@@ -314,6 +314,18 @@ $('batch-check').onclick=()=>run(async()=>{
  const plan=planProjectBatch(snapshot,ids);
  showBatchPlan(plan);
  status('批量顺序预检通过；仍须选择并验证原始文件。');
+});
+$('batch-expand').onclick=()=>run(async()=>{
+ const snapshot=current,ids=selected($('batch-tasks'));
+ await ensureCurrentVersion(snapshot);
+ const proposal=expandProjectBatch(snapshot,ids);
+ const additions=proposal.plan.filter(t=>proposal.added.includes(t.id));
+ const names=proposal.inputs.map(h=>snapshot.files.find(f=>f.sha256===h).name+' · '+h.slice(0,12));
+ if(additions.length&&!confirm('补选 '+additions.length+' 项前序任务？\n'+additions.map(t=>t.title).join('\n')+'\n仅调整选择，不执行、不读取原件。'))return;
+ await ensureCurrentVersion(snapshot);
+ showBatchPlan(proposal.plan,true);
+ $('batch-preview').textContent+='\n\n需选择 '+names.length+' 份登记原件：\n'+names.join('\n');
+ status('前序依赖预检通过；仅调整任务选择，仍须选择原件并明确执行。');
 });
 $('batch-run').onclick=()=>run(async()=>{
  const snapshot=current,ids=selected($('batch-tasks')),files=Array.from($('batch-files').files||[]);

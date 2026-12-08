@@ -244,6 +244,34 @@ export function planProjectBatch(project,taskIds){
  }
  return ordered.map(t=>({id:t.id,module:t.module,title:t.title,input:t.inputs[0]}));
 }
+// Explicitly expand a proposed selection; never execute or modify the project.
+export function expandProjectBatch(project,taskIds){
+ const p=validateProject(project);
+ need(Array.isArray(taskIds)&&taskIds.length>=1&&taskIds.length<=MAX_BATCH_TASKS&&new Set(taskIds).size===taskIds.length&&taskIds.every(id),'批量选择须为1–8项不重复任务');
+ const chosen=new Set(taskIds),requested=new Set(taskIds),byId=new Map(p.tasks.map(t=>[t.id,t]));
+ need([...chosen].every(i=>byId.has(i)),'批量任务不存在');
+ let changed=true;
+ while(changed){
+  changed=false;
+  const invalidated=new Set();
+  for(const t of p.tasks){
+   if(chosen.has(t.id)||t.dependsOn.some(i=>invalidated.has(i)))invalidated.add(t.id);
+  }
+  for(const t of p.tasks){
+   if(!chosen.has(t.id))continue;
+   for(const dep of t.dependsOn){
+    if(!chosen.has(dep)&&(!isDirect(byId.get(dep))||invalidated.has(dep))){
+     chosen.add(dep);changed=true;
+     need(chosen.size<=MAX_BATCH_TASKS,'补齐前序后超过8项，请分批执行');
+    }
+   }
+  }
+ }
+ // Reuse the exact execution gate, including derived inputs and unsupported modules.
+ const plan=planProjectBatch(p,[...chosen]);
+ return {projectId:p.id,revision:p.revision,plan,added:plan.filter(t=>!requested.has(t.id)).map(t=>t.id),inputs:[...new Set(plan.map(t=>t.input))]};
+}
+
 // 先完整核对所有原件，再逐项执行；每项只在现有CAS事务成功后才进入结果包。
 // 发生失败时保留已提交的前缀，不继续执行其余任务，不假称全批成功。
 export async function executeProjectBatch(project,taskIds,files,{commit,signal,factory,timeoutMs,onProgress=()=>{}}={}){
