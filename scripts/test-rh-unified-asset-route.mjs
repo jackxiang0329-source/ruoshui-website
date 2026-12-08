@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {RELEASE,PREFIX,ASSETS,objectKey} from '../cloudflare-rh/latex-workbench/quick/unified-runtime-pins.mjs';
+import {RELEASE,PREFIX,ASSETS,objectKey,validateOverlayReport,bridgeReport} from '../cloudflare-rh/latex-workbench/quick/unified-runtime-pins.mjs';
 import {unifiedAssetResponse} from '../cloudflare-rh/src/unified-asset-route.mjs';
 const objects=new Map(Object.keys(ASSETS).map(n=>[objectKey(n),{size:ASSETS[n].bytes,customMetadata:{sha256:ASSETS[n].sha256,release:RELEASE}}]));
 let reads=0;
@@ -21,3 +21,18 @@ for(const value of ['bytes=0-1,5-6','bytes=4-2','bytes=-0','bytes=999999999-','i
 const key=objectKey('busytex.wasm'),original=objects.get(key);objects.set(key,{...original,customMetadata:{sha256:'0'.repeat(64),release:RELEASE}});
 assert.equal((await send('busytex.wasm')).status,503);assert.equal((await send('rhmath-chinese-overlay.json')).status,503);objects.set(key,original);
 console.log('PASS: fixed asset route allowlist, disabled state, HEAD, range, identity and readiness (mock R2, not actual remote bytes)');
+
+const readiness=bridgeReport();
+assert.equal(validateOverlayReport(readiness),'deployment');
+const {runtime,...rest}=readiness;
+const local={...rest,status:'candidate-not-compiled'};
+assert.equal(validateOverlayReport(local,{allowLocalBuild:true}),'local-build');
+assert.throws(()=>validateOverlayReport(local),/版本/);
+for(const bad of [
+ {...readiness,schema:2},{...readiness,kind:'other'},{...readiness,resourceRoot:'/other/'},
+ {...local,runtime:'wrong'},{...local,runtime:null},{...rest},
+ {...readiness,assets:{...readiness.assets,other:{}}},
+ {...readiness,assets:{...readiness.assets,'texlive-rhmath-zh.data':{...ASSETS['texlive-rhmath-zh.data'],bytes:1}}},
+ {...readiness,assets:{...readiness.assets,'texlive-rhmath-zh.js':{...ASSETS['texlive-rhmath-zh.js'],sha256:'0'.repeat(64)}}}
+])assert.throws(()=>validateOverlayReport(bad,{allowLocalBuild:true}),/不匹配/);
+console.log('PASS: unified local build and deployed readiness report contracts, invalid schema/version/asset rejection');

@@ -12,6 +12,12 @@ FIXTURES=[
 \par
 \input{chapters/child}
 \end{document}""",["中文统一编译","RHMathUnifiedXe","中文附件内容"]),
+    ("lualatex",r"""\documentclass[UTF8,fontset=fandol,openany]{ctexbook}
+\begin{document}
+\chapter{中文统一编译}
+RHMathUnifiedLua
+\input{chapters/child}
+\end{document}""",["中文统一编译","RHMathUnifiedLua","中文附件内容"]),
 ]
 
 # Keep the original basic/Chinese cases; add a separate real multipass fixture.
@@ -75,7 +81,7 @@ with sync_playwright() as p:
             page.goto(ORIGIN+"/latex.html",wait_until="domcontentloaded",timeout=30000)
             expect(page.locator("#unifiedBusytex")).to_be_checked()
             # 编译必须直接使用构建配置的默认内核，而非测试手动勾选。
-            if engine=="xelatex":
+            if engine in ("xelatex","lualatex"):
                 add_dependency(page,"chapters/child.tex","中文附件内容")
             if multipass:
                 add_dependency(page,"references.bib",MULTIPASS_BIB)
@@ -135,5 +141,30 @@ with sync_playwright() as p:
         assert page.locator('iframe[src="/texlyre/rhmath-bridge/bridge.html"]').count()==0
         assert page.locator("#pdfActions").is_hidden()
         print("PASS: default unified engine fails closed on unavailable resources; no Siglum fallback",flush=True)
+    finally:context.close()
+    # A served report with correct supplement hashes but the wrong runtime
+    # must fail before loading any WASM or sending the compile request.
+    context=browser.new_context(service_workers="block")
+    attempted=[]
+    context.on("request",lambda req:attempted.append(req.url))
+    def wrong_version(route):
+        response=route.fetch()
+        report=response.json()
+        report["runtime"]="wrong-runtime-fixture"
+        route.fulfill(status=200,json=report)
+    context.route("**/texlyre/core/busytex/rhmath-chinese-overlay.json",wrong_version)
+    try:
+        page=context.new_page()
+        page.goto(ORIGIN+"/latex.html",wait_until="domcontentloaded",timeout=30000)
+        expect(page.locator("#unifiedBusytex")).to_be_checked()
+        page.locator("#source").fill(FIXTURES[0][1])
+        page.locator("#engine").select_option("pdflatex")
+        page.locator("#compile").click()
+        expect(page.locator("#compile")).to_be_enabled(timeout=40000)
+        expect(page.locator("#status")).to_contain_text("编译失败")
+        assert not any(url.endswith(("/busytex.wasm","/static/latex/worker.js")) for url in attempted)
+        assert page.locator('iframe[src="/texlyre/rhmath-bridge/bridge.html"]').count()==0
+        assert page.locator("#pdfActions").is_hidden()
+        print("PASS: wrong runtime report rejected before any compiler load",flush=True)
     finally:context.close()
     browser.close()

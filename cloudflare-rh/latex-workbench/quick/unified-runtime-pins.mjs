@@ -67,3 +67,15 @@ export const objectKey=name=>RELEASE+'/'+ASSETS[name].sha256+'/'+name;
 export function bridgeReport(){
  return {schema:1,kind:'rhmath-chinese-overlay',resourceRoot:'/texmf/texmf-dist/',runtime:RELEASE,assets:Object.fromEntries(['texlive-rhmath-zh.js','texlive-rhmath-zh.data'].map(name=>[name,ASSETS[name]]))};
 }
+
+// Both supported report formats bind the exact same supplement assets.
+// Only the local build report may omit the runtime ID; deployed readiness
+// always requires it. This checks metadata, not the delivered asset bytes.
+export function validateOverlayReport(report,{allowLocalBuild=false}={}){
+ const names=['texlive-rhmath-zh.js','texlive-rhmath-zh.data'];
+ if(!report||report.schema!==1||report.kind!=='rhmath-chinese-overlay'||report.resourceRoot!=='/texmf/texmf-dist/')throw Error('统一中文资源清单格式不匹配');
+ const local=allowLocalBuild===true&&!Object.hasOwn(report,'runtime')&&report.status==='candidate-not-compiled';
+ if(!local&&report.runtime!==RELEASE)throw Error('统一中文资源版本不匹配');
+ if(!report.assets||Object.keys(report.assets).length!==names.length||names.some(name=>!Object.hasOwn(report.assets,name)||report.assets[name]?.sha256!==ASSETS[name].sha256||report.assets[name]?.bytes!==ASSETS[name].bytes))throw Error('统一中文补充包版本不匹配');
+ return local?'local-build':'deployment';
+}
