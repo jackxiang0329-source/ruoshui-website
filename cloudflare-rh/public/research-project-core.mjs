@@ -164,14 +164,31 @@ export function validateProject(p){
  return JSON.parse(raw);
 }
 // 依赖只控制执行顺序；不隐式替换输入或传递前序数据。
-export function executionReadiness(project,taskId){
- const p=validateProject(project),t=p.tasks.find(x=>x.id===taskId);
- if(!t||!Object.hasOwn(directKinds,t.module))return {ready:false,reason:'此模块暂未接入项目内直接执行'};
- if(t.inputs.length!==1)return {ready:false,reason:'请为任务登记一份原始任务 JSON'};
- if(!handoffFresh(t,new Map(p.tasks.map(x=>[x.id,x]))))return {ready:false,reason:'上游成果已变化或缺失；请重新生成交接任务'};
- const pending=t.dependsOn.filter(id=>!isDirect(p.tasks.find(x=>x.id===id)));
- if(pending.length)return {ready:false,reason:'等待前序任务本机执行：'+pending.map(id=>p.tasks.find(x=>x.id===id).title).join('、')};
+const hasDirectExecutor=t=>!!t&&Object.hasOwn(directKinds,t.module);
+const canSelectBatch=t=>hasDirectExecutor(t)&&t.inputs.length===1;
+function taskGate(t,byId){
+ if(!hasDirectExecutor(t))return {ready:false,reason:'此模块暂未接入项目内直接执行'};
+ if(!canSelectBatch(t))return {ready:false,reason:'请为任务登记一份原始任务 JSON'};
+ if(!handoffFresh(t,byId))return {ready:false,reason:'上游成果已变化或缺失；请重新生成交接任务'};
+ const pending=t.dependsOn.filter(id=>!isDirect(byId.get(id)));
+ if(pending.length)return {ready:false,reason:'等待前序任务本机执行：'+pending.map(id=>byId.get(id).title).join('、')};
  return {ready:true,reason:'可执行；依赖仅为顺序条件，输入仍须单独选择并校验'};
+}
+export function executionReadiness(project,taskId){
+ const p=validateProject(project),byId=new Map(p.tasks.map(t=>[t.id,t]));
+ return taskGate(byId.get(taskId),byId);
+}
+// 从同一已校验快照生成只读视图；可选批量不等于立即可执行，复算不等于直接执行。
+export function projectTaskOverview(project){
+ const p=validateProject(project),byId=new Map(p.tasks.map(t=>[t.id,t]));
+ const counts={total:p.tasks.length,executed:0,recomputed:0,planned:0,ready:0,blocked:0,navigationOnly:0};
+ const tasks=p.tasks.map(t=>{
+  const receiptState=isDirect(t)?'executed':t.receipt?'recomputed':'planned';
+  const direct=hasDirectExecutor(t),gate=taskGate(t,byId);
+  counts[receiptState]++;counts[!direct?'navigationOnly':gate.ready?'ready':'blocked']++;
+  return {id:t.id,module:t.module,title:t.title,receiptState,direct,canSelectBatch:canSelectBatch(t),canReplay:direct&&!t.dependsOn.length&&t.inputs.length<=1,gate};
+ });
+ return {projectId:p.id,revision:p.revision,counts,tasks};
 }
 // 单任务与批量预检使用同一结构和字节限制；不代替实际专业计算。
 const directInputLimit=module=>module==='math'?12000:module==='measurement'?200000:1100000;
@@ -237,7 +254,7 @@ export function planProjectBatch(project,taskIds){
  for(const t of p.tasks){
   if(t.dependsOn.some(i=>invalidated.has(i)))invalidated.add(t.id);
   if(!chosen.has(t.id))continue;
-  need(Object.hasOwn(directKinds,t.module)&&t.inputs.length===1,'批量任务必须为已接入执行器且仅登记一份原始任务 JSON：'+t.title);
+  need(canSelectBatch(t),'批量任务必须为已接入执行器且仅登记一份原始任务 JSON：'+t.title);
   if(t.handoff)need(handoffFresh(t,new Map(p.tasks.map(x=>[x.id,x])))&&!invalidated.has(t.handoff.source),'批量交接输入已过期或上游将重跑：'+t.title+'；请重新生成交接任务');
   for(const dep of t.dependsOn){const parent=p.tasks.find(x=>x.id===dep);need(planned.has(dep)||(!invalidated.has(dep)&&isDirect(parent)),'批量缺少有效前序任务：'+parent.title)}
   planned.add(t.id);invalidated.add(t.id);
