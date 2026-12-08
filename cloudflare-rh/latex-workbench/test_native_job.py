@@ -672,6 +672,43 @@ runfiles size=20
             with self.subTest(bad=bad), self.assertRaises(ValueError):
                 package_catalog(bad)
 
+    def test_unversioned_installation_metadata_catalog(self):
+        import hashlib
+        from native_job import package_catalog, package_file_audit
+        # Mirrors upstream TLPDB::_set_value_pkg, which sets name/category
+        # and depend lines but does not set the revision.
+        metadata = (b"name 00texlive.installation\ncategory TLCore\n"
+                    b"depend opt_install_docfiles:0\n\n")
+        packages = (b"name scheme-full\ncategory Scheme\nrevision 1\n\n"
+                    b"name amsmath\ncategory Package\nrevision 42\n"
+                    b"runfiles size=1\n texmf-dist/amsmath.sty\n")
+        raw = metadata + packages
+        report = package_catalog(raw)
+        self.assertEqual(report["tlpdbSha256"], hashlib.sha256(raw).hexdigest())
+        self.assertEqual([r["name"] for r in report["packages"]], ["amsmath", "scheme-full"])
+        with tempfile.TemporaryDirectory() as tmp:
+            dist = pathlib.Path(tmp) / "texmf-dist"
+            dist.mkdir()
+            (dist / "amsmath.sty").write_bytes(b"fixture")
+            audit = package_file_audit(raw, dist, ["amsmath"])
+            self.assertEqual(audit["tlpdbSha256"], report["tlpdbSha256"])
+            self.assertEqual(audit["packages"][0]["status"], "present")
+            with self.assertRaises(ValueError):
+                package_file_audit(raw, dist, ["00texlive.installation"])
+        self.assertNotEqual(package_catalog(raw.replace(b":0", b":1"))["tlpdbSha256"],
+                            report["tlpdbSha256"])
+        for malformed in (
+            metadata + raw,
+            metadata.replace(b"TLCore", b"Package") + packages,
+            metadata.replace(b"00texlive.installation", b"other") + packages,
+            metadata.replace(b"\n\n", b"\nrunfiles size=1\n texmf-dist/a.sty\n\n") + packages,
+            metadata.replace(b"\n\n", b"\nrevision invalid\n\n") + packages,
+            raw + b"\nname amsmath\ncategory Package\nrevision 42\n",
+            raw + b"\nname bad\ncategory Package\n",
+        ):
+            with self.subTest(malformed=malformed), self.assertRaises(ValueError):
+                package_catalog(malformed)
+
     def test_font_catalog(self):
         from native_job import font_catalog
         with tempfile.TemporaryDirectory() as tmp:
