@@ -17,3 +17,23 @@ buttons.clear.onclick();assert.equal(readModelProfile(storage),null);
 console.log('13个现有预设、四协议非密钥共享合同、非法路径与凭据拒绝、显式确认及执行期间阻断通过');
 
 let invalidations=0;const inputs=[new EventTarget(),new EventTarget()];bindModelEdits(inputs,()=>invalidations++);inputs[0].dispatchEvent(new Event('input'));inputs[1].dispatchEvent(new Event('input'));inputs[0].dispatchEvent(new Event('change'));assert.equal(invalidations,2);
+
+
+// Shared attachment decoding is dependency-free, runs on actual Node TextDecoder.
+import {decodeAttachmentText} from '../cloudflare-rh/src/latex-ai-text-encoding.js';
+{
+ const input='分数运算\n公式：$x^2$，😀',utf8=new TextEncoder().encode(input);
+ const le=Buffer.from(input,'utf16le'),be=Buffer.from(le).swap16();
+ const cases=[
+  utf8,Buffer.concat([Buffer.from([0xef,0xbb,0xbf]),utf8]),
+  Buffer.concat([Buffer.from([0xff,0xfe]),le]),Buffer.concat([Buffer.from([0xfe,0xff]),be])
+ ];
+ for(const bytes of cases)assert.equal(decodeAttachmentText(bytes,120000),input);
+ for(const bytes of [Uint8Array.of(),Uint8Array.of(0xff),Uint8Array.of(0xc0,0xaf),Uint8Array.of(0xff,0xfe,0x61),Uint8Array.of(0xfe,0xff,0xd8,0x00),Uint8Array.of(0xff,0xfe),Uint8Array.of(0x61,0),Uint8Array.of(0xff,0xfe,0,0,0x61,0,0,0),Buffer.from('abc','utf16le')])assert.throws(()=>decodeAttachmentText(bytes,120000));
+ assert.throws(()=>decodeAttachmentText(utf8,1),/大小限制/);
+ const expanding=Buffer.concat([Buffer.from([0xff,0xfe]),Buffer.from('中文资料','utf16le')]);
+ assert.throws(()=>decodeAttachmentText(expanding,10),/解码后/);
+ assert.equal(decodeAttachmentText(expanding,12),'中文资料');
+ assert.throws(()=>decodeAttachmentText('abc',120000));
+ console.log('共享附件编码18项真实字节回归通过');
+}
