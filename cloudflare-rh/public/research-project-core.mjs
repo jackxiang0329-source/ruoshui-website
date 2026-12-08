@@ -183,10 +183,11 @@ export function projectTaskOverview(project){
  const p=validateProject(project),byId=new Map(p.tasks.map(t=>[t.id,t]));
  const counts={total:p.tasks.length,executed:0,recomputed:0,planned:0,ready:0,blocked:0,navigationOnly:0};
  const tasks=p.tasks.map(t=>{
+  const impact=receiptImpactFor(p,[t.id]);
   const receiptState=isDirect(t)?'executed':t.receipt?'recomputed':'planned';
   const direct=hasDirectExecutor(t),gate=taskGate(t,byId);
   counts[receiptState]++;counts[!direct?'navigationOnly':gate.ready?'ready':'blocked']++;
-  return {id:t.id,module:t.module,title:t.title,receiptState,direct,canSelectBatch:canSelectBatch(t),canReplay:direct&&!t.dependsOn.length&&t.inputs.length<=1,gate};
+  return {id:t.id,module:t.module,title:t.title,receiptState,direct,canSelectBatch:canSelectBatch(t),canReplay:direct&&!t.dependsOn.length&&t.inputs.length<=1,gate,impact};
  });
  return {projectId:p.id,revision:p.revision,counts,tasks};
 }
@@ -200,11 +201,11 @@ function validateDirectInput(module,input,bytes){
  return canonical(input);
 }
 export async function executeProjectTask(project,taskId,inputFile,options={}){
- const p=validateProject(project),t=p.tasks.find(x=>x.id===taskId),readiness=executionReadiness(p,taskId);
+ const p=validateProject(project),byId=new Map(p.tasks.map(t=>[t.id,t])),t=byId.get(taskId),readiness=taskGate(t,byId);
  need(readiness.ready,readiness.reason);
  const src=await readRecord(inputFile,directInputLimit(t.module)),input=src.value,ref=p.files.find(f=>f.sha256===t.inputs[0]),boundInput=await sha256(src.bytes);
  need(ref&&ref.sha256===boundInput&&ref.bytes===src.bytes.byteLength,'原始输入与项目登记摘要不一致');
- const normalized=validateDirectInput(t.module,input,src.bytes.byteLength),dependencies=dependencySnapshot(t,new Map(p.tasks.map(x=>[x.id,x])));
+ const normalized=validateDirectInput(t.module,input,src.bytes.byteLength),dependencies=dependencySnapshot(t,byId);
  const checkCancelled=()=>{if(options.signal?.aborted)throw Error('执行已取消')};
  checkCancelled();let record,result;
  if(t.module==='measurement'){
@@ -254,9 +255,12 @@ function affectedTaskIds(tasks,roots){
 export function projectReceiptImpact(project,taskIds){
  const p=validateProject(project);
  need(Array.isArray(taskIds)&&taskIds.length>=1&&taskIds.length<=MAX_TASKS&&new Set(taskIds).size===taskIds.length&&taskIds.every(id),'影响预览须选择有效且不重复的任务');
- const roots=new Set(taskIds),known=new Set(p.tasks.map(t=>t.id));
+ const known=new Set(p.tasks.map(t=>t.id));
  need(taskIds.every(i=>known.has(i)),'影响预览任务不存在');
- const affected=affectedTaskIds(p.tasks,roots);
+ return receiptImpactFor(p,taskIds);
+}
+function receiptImpactFor(p,taskIds){
+ const roots=new Set(taskIds),affected=affectedTaskIds(p.tasks,roots);
  const tasks=p.tasks.filter(t=>affected.has(t.id)).map(t=>({id:t.id,title:t.title,module:t.module,selected:roots.has(t.id),hasReceipt:!!t.receipt,derived:!!t.handoff}));
  return {projectId:p.id,revision:p.revision,tasks,receiptIds:tasks.filter(t=>t.hasReceipt).map(t=>t.id),downstreamReceiptIds:tasks.filter(t=>!t.selected&&t.hasReceipt).map(t=>t.id)};
 }
