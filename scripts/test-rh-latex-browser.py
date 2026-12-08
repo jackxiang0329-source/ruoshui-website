@@ -1,6 +1,8 @@
 import tempfile
 """Real-browser gate: requires the staged workbench and network access to the pinned TeX resources."""
 import argparse, hashlib, os, pathlib, subprocess, threading, zipfile, io, json
+from rhmath_compile_diagnostics import classify_compile_log, diagnostic_self_test
+diagnostic_self_test()
 parser=argparse.ArgumentParser(description='RHMath main-site real browser acceptance')
 parser.add_argument('--modules-only', action='store_true', help='real browser isolated tool acceptance without TeX compilation')
 parser.add_argument('--smoke', action='store_true', help='independent cold and engine-switch probes')
@@ -46,6 +48,8 @@ def compile_pdf(page,source,engine="auto"):
             try:
                 value=page.locator("#"+field).text_content(timeout=2000) or ""
                 print("["+field+"] "+value[:6000]+("\n…\n"+value[-12000:] if len(value)>6000 else ""),flush=True)
+                if field=="log":
+                    print("RHMATH-COMPILE-DIAGNOSTICS "+json.dumps({"engine":engine,"observedMarkers":classify_compile_log(value),"scope":"observed log markers only"}),flush=True)
             except Exception as exc:
                 print("["+field+"] unavailable: "+str(exc)[:300],flush=True)
         raise
@@ -450,8 +454,22 @@ try:
             toolbox.get_by_role('button',name='文件头与SHA-256检查（非杀毒）',exact=True).click()
             toolbox.locator('#fields input[type=file]').set_input_files({'name':'abc.txt','mimeType':'text/plain','buffer':b'abc'})
             toolbox.locator('#run').click()
-            expect(toolbox.locator('#status')).to_contain_text('本机结构检查')
-            assert json.loads(toolbox.locator('#result').inner_text())['sha256']=='ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad'
+            expect(toolbox.locator('#status')).to_contain_text('未提供预期摘要')
+            abc_digest='ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad'
+            report=json.loads(toolbox.locator('#result').inner_text())
+            assert report['sha256']==abc_digest and report['checksumStatus']=='not-provided' and report['expectedSha256'] is None
+            checksum=toolbox.locator('#fields input[type=text]')
+            expect(checksum).to_have_count(1)
+            checksum.fill(abc_digest.upper())
+            toolbox.locator('#run').click()
+            expect(toolbox.locator('#status')).to_contain_text('SHA-256 匹配')
+            report=json.loads(toolbox.locator('#result').inner_text())
+            assert report['sha256']==abc_digest and report['checksumStatus']=='matched' and report['expectedSha256']==abc_digest
+            checksum.fill('0'*64)
+            toolbox.locator('#run').click()
+            expect(toolbox.locator('#status')).to_contain_text('SHA-256 不匹配')
+            report=json.loads(toolbox.locator('#result').inner_text())
+            assert report['sha256']==abc_digest and report['checksumStatus']=='mismatch' and report['expectedSha256']=='0'*64
             apk=io.BytesIO()
             with zipfile.ZipFile(apk,'w',compression=zipfile.ZIP_DEFLATED) as z:
                 z.writestr('AndroidManifest.xml',b'fixture')
@@ -460,8 +478,9 @@ try:
             toolbox.get_by_role('button',name='APK安装包结构检查（不验证签名）',exact=True).click()
             toolbox.locator('#fields input[type=file]').set_input_files({'name':'fixture.apk','mimeType':'application/vnd.android.package-archive','buffer':apk.getvalue()})
             toolbox.locator('#run').click()
-            expect(toolbox.locator('#status')).to_contain_text('本机结构检查')
+            expect(toolbox.locator('#status')).to_contain_text('未提供预期摘要')
             report=json.loads(toolbox.locator('#result').inner_text())
+            assert report['checksumStatus']=='not-provided' and report['sha256']==hashlib.sha256(apk.getvalue()).hexdigest()
             assert report['entries']==2 and report['dexEntries']==1 and not report['apkSigningBlockEnvelopePresent']
             print('PASS file SHA-256 and APK structure inspection',flush=True)
             toolbox.locator('#query').fill('食物热量计算')
@@ -1310,6 +1329,21 @@ try:
             assert z.read("safe-edit.bib")==original_bib
         page.locator("#source").fill(chinese)
         page.locator("#extras").set_input_files({"name":"duplicate-probe.bib","mimeType":"text/plain","buffer":b"@book{probeKey,title={Another entry}}"})
+        page.locator("#projectBibDuplicates").click()
+        expect(page.locator("#projectIndexStatus")).to_contain_text("发现 1 个可能重复键")
+        expect(page.locator("#projectResults button")).to_have_count(2)
+        # DOI matches are independent of bibliography keys, and auditing is read-only.
+        doi_fixture=b'@article{doiProbeA,doi={10.1234/RHMathAuditExample}}\n@article{doiProbeB,doi={https://doi.org/10.1234/rhmathauditexample}}'
+        page.locator("#extras").set_input_files({"name":"doi-probe.bib","mimeType":"text/plain","buffer":doi_fixture})
+        page.locator("#projectBibDoiDuplicates").click()
+        expect(page.locator("#projectIndexStatus")).to_contain_text("1 组相同字面 DOI")
+        expect(page.locator("#projectResults")).to_contain_text("doiProbeA")
+        expect(page.locator("#projectResults")).to_contain_text("doiProbeB")
+        expect(page.locator("#projectResults")).to_contain_text("相同字面 DOI ×2")
+        with page.expect_download() as doi_audit_zip:
+            page.locator("#exportZip").click()
+        with zipfile.ZipFile(doi_audit_zip.value.path()) as z:
+            assert z.read("doi-probe.bib")==doi_fixture
         page.locator("#projectBibDuplicates").click()
         expect(page.locator("#projectIndexStatus")).to_contain_text("发现 1 个可能重复键")
         expect(page.locator("#projectResults button")).to_have_count(2)
