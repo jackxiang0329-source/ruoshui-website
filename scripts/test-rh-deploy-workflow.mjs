@@ -174,6 +174,15 @@ jobs:
   assert.match(acceptance,/^on:\s*\n\s+workflow_call:\s*\n\s+workflow_dispatch:/m);
   assert.match(acceptance,/^  browser:\s*\n\s+needs: preflight/m);
   assert.match(acceptance,/^  full-site:\s*\n(?:\s*#[^\n]*\n)*\s+needs: preflight/m);
+  const office=acceptance.split('\n  native-office:\n')[1]?.split('\n  full-site:\n')[0];
+  assert.ok(office,'原生 Office 独立必需验收缺失');
+  assert.match(office,/^\s+needs: preflight\s*$/m);
+  assert.doesNotMatch(office,/^\s{4}if:|continue-on-error:|--skip-native/m);
+  assert.match(office,/scripts\/test-rh-office-visual-render\.py --native/);
+  assert.match(office,/libreoffice-writer libreoffice-calc libreoffice-impress/);
+  const fullSite=acceptance.split('\n  full-site:\n')[1];
+  assert.ok(fullSite?.includes('Build and validate website'));
+  assert.doesNotMatch(fullSite,/Install native Office render verification tools/);
   for(const name of ['Independent engine and lifecycle probes','Independent direct SDK font and engine differential','Real browser PDF and project acceptance','Build and validate website'])assert.ok(acceptance.includes('- name: '+name),name);
   assert.doesNotMatch(acceptance,/continue-on-error:\s*true|secrets\s*:\s*inherit|CLOUDFLARE_API_TOKEN/);
   const staged=await readFile(resolve('.github/workflows/rhmath-latex-staged-acceptance.yml'),'utf8');

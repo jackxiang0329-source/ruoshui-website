@@ -278,6 +278,34 @@ jobs:
       - name: Real browser PDF and project acceptance (no production credentials)
         if: ${{ !cancelled() && steps.install_browser.outcome == 'success' }}
         run: /tmp/rhmath-latex-e2e/bin/python -u scripts/test-rh-latex-browser.py
+  native-office:
+    # 独立原生渲染门禁：安装网络故障不吞掉完整网站构建证据，仍须整个工作流成功才能部署。
+    needs: preflight
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - name: Install locked frontend dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Install native Office render verification tools
+        timeout-minutes: 30
+        run: |
+          sudo apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=45 -o Acquire::https::Timeout=45 update
+          sudo apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=45 -o Acquire::https::Timeout=45 install -y libreoffice-writer libreoffice-calc libreoffice-impress python3-venv
+          python3 -m venv "$RUNNER_TEMP/rhmath-office-render"
+          "$RUNNER_TEMP/rhmath-office-render/bin/pip" install --disable-pip-version-check --timeout 45 --retries 2 PyMuPDF==1.26.7 Pillow==12.3.0
+          libreoffice --version
+      - name: Generate and render RHMath native Office files
+        timeout-minutes: 6
+        run: '"$RUNNER_TEMP/rhmath-office-render/bin/python" scripts/test-rh-office-visual-render.py --native'
   full-site:
     # PR 与生产前置复用均完成全站构建，不执行生产认证、迁移或发布。
     needs: preflight
@@ -298,16 +326,6 @@ jobs:
       - name: Fast unified research publication contract (no browser or TeX)
         timeout-minutes: 3
         run: node scripts/test-rhmath-platform-project.mjs --publication-bundle
-      - name: Install native Office render verification tools
-        timeout-minutes: 10
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libreoffice-writer libreoffice-calc libreoffice-impress python3-venv
-          python3 -m venv "$RUNNER_TEMP/rhmath-office-render"
-          "$RUNNER_TEMP/rhmath-office-render/bin/pip" install --disable-pip-version-check PyMuPDF==1.26.7 Pillow==12.3.0
-      - name: Generate and render RHMath native Office files
-        timeout-minutes: 6
-        run: '"$RUNNER_TEMP/rhmath-office-render/bin/python" scripts/test-rh-office-visual-render.py --native'
       - name: Verify production deployment safety contract
         run: node scripts/test-rh-deploy-workflow.mjs
       - name: Checkout licensed formal-conjecture snapshot
