@@ -170,6 +170,12 @@ async function ensureCurrentVersion(snapshot){
   throw Error('项目版本已变化，请重新选择任务与登记原件');
  }
 }
+// Reuse the existing cancel control for local read-only integrity operations.
+async function withReadCancellation(fn){
+ const controller=new AbortController();replayAbort=controller;lock(true);
+ const check=()=>{if(controller.signal.aborted)throw Error('本机核验已取消')};
+ try{return await fn(controller.signal,check)}finally{replayAbort=null;lock(busy)}
+}
 async function run(fn){if(busy||!db)return;lock(true);try{await fn()}catch(e){status('操作未完成：'+(e?.message||String(e)))}finally{lock(false)}}
 async function mutate(command){if(!current)throw Error('请先建立项目');const old=current;const p=await commitProject(db,old.id,old.revision,command);await refresh(p.id);status(p.revision===old.revision?(command.type==='edit-task'?'任务计划无变化。':'相同资料已登记，未重复添加。'):'已保存本机项目版本 '+p.revision)}
 for(const [id,m] of Object.entries(MODULES))$('module').append(option(m.label,id));
@@ -203,33 +209,33 @@ $('pipeline-resume').onclick=()=>run(async()=>{
  requestDownload(recovered.raw,'application/json',recovered.file.name);
  status('已核验流水线部分结果，仅选择未完成下游任务并请求导出派生原件；请保存、重新选择原件并明确执行。尚未重跑。');
 });
-$('source-audit-run').onclick=()=>run(async()=>{
+$('source-audit-run').onclick=()=>run(()=>withReadCancellation(async(signal,check)=>{
  const snapshot=current,files=Array.from($('source-audit-files').files||[]);
  if(!snapshot||!files.length)throw Error('请选择需要核验的原始资料');
  await ensureCurrentVersion(snapshot);
- const report=await auditProjectSources(snapshot,files);
- await refreshChecked(snapshot,report,'项目版本已变化，请重新核验原件');
+ const report=await auditProjectSources(snapshot,files,{signal});
+ await refreshChecked(snapshot,report,'项目版本已变化，请重新核验原件');check();
  const c=report.counts;
  $('source-audit-summary').textContent='已匹配 '+c.matched+' 份登记资料；本次未匹配 '+c.missing+' 份；未登记 '+c.unregistered+' 份；重复选择 '+c.duplicates+' 份；长度冲突 '+c.sizeConflicts+' 份。\n'+report.missing.map(f=>'未匹配：'+f.name).join('\n');
  if(confirm('下载原件核验报告 JSON？包含文件名称与摘要，请妥善保存。'))requestDownload(JSON.stringify(report,null,2),'application/json','rhmath-source-audit-'+report.projectId+'.json');
  status('原件核验完成；未执行任务、未写入项目或上传文件。');
-});
-$('evidence-export').onclick=()=>run(async()=>{
+}));
+$('evidence-export').onclick=()=>run(()=>withReadCancellation(async(signal,check)=>{
  const snapshot=current,ids=selected($('evidence-tasks')),files=Array.from($('evidence-files').files||[]);
  if(!snapshot||!ids.length||!files.length)throw Error('请选择任务及对应原始结果 JSON');
  if(!confirm('归档所选原始计算记录？文件包含原始输入与结果正文，请妥善保存，不会上传或重新计算。'))return;
- const bundle=await collectProjectEvidence(snapshot,ids,files);
- await refreshChecked(snapshot,bundle,'项目版本已变化，请重新核验原始记录');
+ const bundle=await collectProjectEvidence(snapshot,ids,files,{signal});
+ await refreshChecked(snapshot,bundle,'项目版本已变化，请重新核验原始记录');check();
  requestDownload(JSON.stringify(bundle),'application/json','rhmath-project-evidence-'+bundle.projectId+'.json');
  status('已核验并请求导出 '+bundle.records.length+' 项统一归档记录；未重新计算、未上传。');
-});
-$('result-verify-all').onclick=()=>run(async()=>{
+}));
+$('result-verify-all').onclick=()=>run(()=>withReadCancellation(async(signal,check)=>{
  const f=$('result-bundle').files?.[0],snapshot=current;
  if(!snapshot||!f||f.size>MAX_BATCH_RESUME_BYTES)throw Error('请选择不超过34 MiB的成果包');
- const report=await verifyProjectResultBundle(snapshot,f);
- await refreshChecked(snapshot,report,'项目版本已变化，请重新核验成果包');
+ const report=await verifyProjectResultBundle(snapshot,f,{signal});
+ await refreshChecked(snapshot,report,'项目版本已变化，请重新核验成果包');check();
  status('包内全部 '+report.records.length+' 项记录与当前本机回执一致；来源版本 '+report.bundleRevision+'，当前版本 '+report.revision+'，共 '+report.totalBytes+' 字节。'+(report.reportedFailure?'原成果包报告执行中止。':'')+' '+report.scope);
-});
+}));
 $('publication-verify').onclick=()=>run(async()=>{
  const snapshot=current,bundle=$('result-bundle').files?.[0],reference=$('publication-reference').files?.[0];
  if(!snapshot||!bundle||!reference)throw Error('请选择原始成果包及出版参考TXT');

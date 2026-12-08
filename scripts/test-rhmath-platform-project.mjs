@@ -657,3 +657,22 @@ console.log('大表格原始归档仍可核验；出版参考预算超限时拒�
  await assert.rejects(executeProjectBatch(clean,[allIds[0]],[batchInterrupt],{signal:duringBatch.signal,factory:never,commit:persist}),/取消/);
  assert.equal(reads,2);assert.equal(starts,0);assert.equal(writes,0);
 }
+
+// Read-only operations must not produce a partial report or download payload after cancellation.
+{
+ const stop=new AbortController();stop.abort();let reads=0;
+ const trap={name:'cancel.json',size:1,arrayBuffer:async()=>{reads++;throw Error('不应读取')}};
+ await assert.rejects(fileReference(trap,{signal:stop.signal}),/取消/);
+ await assert.rejects(auditProjectSources(batchState,[trap],{signal:stop.signal}),/取消/);
+ await assert.rejects(verifyProjectResultBundle(batchState,trap,{signal:stop.signal}),/取消/);
+ await assert.rejects(extractProjectResult(batchState,allIds[0],trap,{signal:stop.signal}),/取消/);
+ assert.equal(reads,0);
+ const during=new AbortController(),original=evidenceFiles[0];
+ const interrupted={name:original.name,size:original.size,arrayBuffer:async()=>{reads++;during.abort();return original.arrayBuffer()}};
+ await assert.rejects(auditProjectSources(batchState,[interrupted,trap],{signal:during.signal}),/取消/);
+ assert.equal(reads,1);
+ const archiveStop=new AbortController();
+ const archiveInput={...interrupted,arrayBuffer:async()=>{reads++;archiveStop.abort();return original.arrayBuffer()}};
+ await assert.rejects(collectProjectEvidence(batchState,allIds,[archiveInput,...evidenceFiles.slice(1)],{signal:archiveStop.signal}),/取消/);
+ assert.equal(reads,2);
+}
