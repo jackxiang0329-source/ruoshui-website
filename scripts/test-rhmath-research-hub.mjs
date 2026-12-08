@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {pages,routePath} from '../cloudflare-rh/public/open-math-pages.js';
-import {searchEntries} from '../cloudflare-rh/public/rh-unified-search.js';
+import {searchEntries,createDirectoryIndex} from '../cloudflare-rh/public/rh-unified-search.js';
 import {ALL_TOOLS,TOOL_CATEGORY_LABELS} from '../cloudflare-rh/public/toolbox/toolbox-catalog.js';
 import {toolboxSearchEntries} from '../cloudflare-rh/public/toolbox/toolbox-navigation.js';
 import {INTEGRATED_TOOLS,toolHref} from './rhmath-research-compute.mjs';
@@ -56,6 +56,19 @@ assert.ok(toolboxEntries.every(t=>Object.keys(t).sort().join(',')==='context,des
 assert.ok(html.includes('<option value="toolbox">通用工具箱</option>'));
 assert.ok(searchEntries(toolboxEntries,'ＪＳＯＮ 格式化',60,'toolbox').rows.some(t=>t.href==='/toolbox/?tool=json-format'));
 assert.equal(searchEntries(toolboxEntries,'JSON',60,'platform').total,0);
+const index=createDirectoryIndex(toolboxEntries);
+const allPages=[0,60,120,180].map(offset=>index.search('',60,'toolbox',offset));
+assert.deepEqual(allPages.map(p=>p.rows.length),[60,60,60,9]);
+assert.ok(allPages.every(p=>p.total===189));
+assert.equal(new Set(allPages.flatMap(p=>p.rows.map(r=>r.href))).size,189);
+assert.deepEqual(index.search('',60,'toolbox',-1),allPages[0]);
+assert.deepEqual(index.search('',60,'toolbox',NaN),allPages[0]);
+assert.equal(index.search('',60,'toolbox',200).rows.length,0);
+assert.equal(index.search('',60).total,0);
+assert.deepEqual(index.search('ＪＳＯＮ 格式化',60,'toolbox'),searchEntries(toolboxEntries,'ＪＳＯＮ 格式化',60,'toolbox'));
+const mutable=[{href:'/a',name:'Old',context:'test',scope:'a'}],snapshot=createDirectoryIndex(mutable);
+mutable[0].name='New';assert.equal(snapshot.search('Old').total,1);assert.equal(snapshot.search('New').total,0);
+assert.ok(html.includes('id="rhUnifiedPager"')&&html.includes('id="rhUnifiedNext"'));
 assert.throws(()=>toolboxSearchEntries([ALL_TOOLS[0],ALL_TOOLS[0]],TOOL_CATEGORY_LABELS));
 console.log('统一平台开放数学路由、单一受限脚本、检索排序与去重通过');
 

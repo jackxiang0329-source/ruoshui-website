@@ -1055,3 +1055,8 @@
 
 - PR #50 `9b63454` [候选合同](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/48100667796)、[科研实验室真实浏览器](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/48100667975)、独立数学通过；[独立科研](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/48100667728)轻量HTTP桌面/移动8项通过。归并两次增量至PR #42整合分支，不是生产main。PR #48仍未开始实际源码链接，保留独立实验。
 - 五个参考数据工具按需动态导入固定同源地区/食物/邮编数据，目录初始化和普通工具不下载三份数据；原始数据合计约288 KiB，不删除功能、不改变结果。轻量目录HTTP服务器只保留五个基础模块，含搜索入口的总JS容量上限从旧依赖512 KiB收紧至80 KiB；真实浏览器检查普通工具不请求参考数据、执行邮编才请求数据并验证结果。五项核心结果对照新增；最新提交待验收，未声称测得速度增益，生产门禁不变。
+
+## 2026-12-08 全站统一目录索引与完整分页
+
+- 主线 `2ebbd00` [候选合同](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/48101439593)、独立数学/科研、[专业科学引擎及轻量HTTP浏览器](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/48101439692)通过；[主站](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/48101439569)12项前置及完整构建通过，项目及编译真实验收仍在执行。保持该验收不被新提交取消。
+- 全站检索预先构建同源目录归一索引，保留跨别名及范围匹配；空关键词加明确范围可浏览全部入口，60项分页、总数与区间、上一页下一页键盘焦点和清除重置。189项工具以60/60/60/9全部分页显示，新增唯一链接、快照、偏移边界、实际桌面/移动HTTP及主站回归。新提交待验收，不声称已测得速度提升，不改变生产门禁。
