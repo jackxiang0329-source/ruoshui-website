@@ -116,6 +116,22 @@ export function nativeFontRuntimeFailure(value){
 export function runtimeCapacityFailure(value){
  return /TeX capacity exceeded|out of memory|fatal:\s*memory exhausted|memory access out of bounds|allocation failed|not\s+enough\s+mem\s*o\s*ry\s+for\s+buffer\s+allocation|cannot\s+allocate\s+memory|cannot\s+enlarge\s+memory,\s*requested\s+\d+\s+bytes,\s*but\s+the\s+limit\s+is\s+\d+\s+bytes/i.test(String(value??''));
 }
+// 只读取单一真实日志通道中的同一行，不以宿主内存推算 WASM 上限。
+export function runtimeCapacityDetails(...channels){
+ for(const channel of channels){
+  const text=boundedLog(channel).text;
+  for(const match of text.matchAll(/cannot[ \t]+enlarge[ \t]+memory,[ \t]*requested[ \t]+(\d{1,16})[ \t]+bytes,[ \t]*but[ \t]+the[ \t]+limit[ \t]+is[ \t]+(\d{1,16})[ \t]+bytes\b/gi)){
+   const requestedBytes=Number(match[1]),limitBytes=Number(match[2]);
+   if(Number.isSafeInteger(requestedBytes)&&Number.isSafeInteger(limitBytes)&&limitBytes>0&&requestedBytes>limitBytes)
+    return {requestedBytes,limitBytes};
+  }
+ }
+ return null;
+}
+export function runtimeCapacityEvidence(...channels){
+ const detail=runtimeCapacityDetails(...channels);
+ return detail?' 日志明确记录请求 '+detail.requestedBytes+' 字节、上限 '+detail.limitBytes+' 字节；这是引擎报告的限制，不是设备可用内存。':'';
+}
 export function failureSummary(result){
  const entries=Array.isArray(result?.logs)?result.logs.slice(0,64):[];
  const sections=[],seen=new Set();
@@ -167,7 +183,7 @@ export function resultWarnings(log,error=''){
  ];
  const warnings=rules.filter(([,re])=>re.test(text)).map(([code,,message])=>({code,message}));
  if(nativeFontRuntimeFailure(text)||nativeFontRuntimeFailure(boundedLog(error,12000).text))warnings.unshift({code:'native-font-runtime',message:'引擎报告底层字体初始化失败；不等同于普通字体缺失，不能仅凭日志确定具体库根因。保留原稿和日志，不自动替换字体或引擎。'});
- if(runtimeCapacityFailure(text)||runtimeCapacityFailure(boundedLog(error,12000).text))warnings.unshift({code:'runtime-capacity',message:'引擎报告内存或容量故障；不得作为已核验成果复用。请保留原稿，按章节拆分或选择可用的原生引擎。'});
+ if(runtimeCapacityFailure(text)||runtimeCapacityFailure(boundedLog(error,12000).text))warnings.unshift({code:'runtime-capacity',message:'引擎报告内存或容量故障；不得作为已核验成果复用。请保留原稿，按章节拆分或选择可用的原生引擎。'+runtimeCapacityEvidence(text,boundedLog(error,12000).text)});
  if(!text.trim())warnings.push({code:'no-log',message:'引擎未返回日志，无法核验。'});
  if(bounded.truncated||text.split(/\r\n|\r|\n/).includes(omitted))warnings.push({code:'truncated',message:'日志截断，无法完整核验。'});
  if(String(error||'').trim())warnings.push({code:'engine-error',message:'引擎同时返回错误信息。'});

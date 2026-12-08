@@ -310,3 +310,12 @@ assert.equal(failureSummary({log:'not enough memo\n\nry for buffer allocation'})
 assert.equal(failureSummary({log:'not enough memo',error:'ry for buffer allocation'}),'');
 assert.equal(failureSummary({log:clean,logs:[{texmflog:'not enough memory for buffer allocation'}]}),'');
 assert.equal(reusableResult({success:true,log:clean,engineTrace:'internal error; cannot read font names'}),false);
+
+const {runtimeCapacityDetails,runtimeCapacityEvidence}=await import('./busytex-contract.mjs');
+const reportedMemory='Cannot enlarge memory, requested 604975104 bytes, but the limit is 603979776 bytes!';
+assert.deepEqual(runtimeCapacityDetails(reportedMemory),{requestedBytes:604975104,limitBytes:603979776});
+assert.equal(runtimeCapacityDetails('Cannot enlarge memory, requested 604975104 bytes,','but the limit is 603979776 bytes!'),null);
+assert.equal(runtimeCapacityDetails('Cannot enlarge memory, requested 1 bytes, but the limit is 2 bytes!'),null);
+assert.equal(runtimeCapacityDetails('Cannot enlarge memory, requested 9999999999999999 bytes, but the limit is 1 bytes!'),null);
+assert.ok(runtimeCapacityEvidence(reportedMemory).includes('603979776 字节'));
+assert.ok(resultWarnings(reportedMemory).find(x=>x.code==='runtime-capacity').message.includes('604975104 字节'));

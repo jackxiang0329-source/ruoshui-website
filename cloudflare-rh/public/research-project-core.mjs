@@ -85,11 +85,16 @@ async function readRecord(file,limit,signal){
  return {bytes,value:parseRecordBytes(bytes)};
 }
 // 已登记输入统一先核验字节与摘要，再进入 JSON 解析及执行器。
-async function readRegisteredRecord(file,limit,ref,signal){
+async function readBoundRecord(file,limit,ref,signal,message){
+ checkProjectCancellation(signal);
+ need(ref&&file&&file.size===ref.bytes,message+'：长度不匹配');
  const bytes=await readRecordBytes(file,limit,signal);
  const hash=await sha256(bytes);checkProjectCancellation(signal);
- need(ref&&ref.bytes===bytes.byteLength&&ref.sha256===hash,'原始输入与项目登记摘要不一致');
+ need(ref.bytes===bytes.byteLength&&ref.sha256===hash,message);
  return {bytes,value:parseRecordBytes(bytes),hash};
+}
+async function readRegisteredRecord(file,limit,ref,signal){
+ return readBoundRecord(file,limit,ref,signal,'原始输入与项目登记摘要不一致');
 }
 // Shared pre-read contract for registered originals; names are not identity.
 function registeredInput(p,t,file,signal){
@@ -483,8 +488,7 @@ export async function prepareProjectHandoff(project,sourceId,recordFile,{adapter
  need(Object.hasOwn(HANDOFF_ADAPTERS,adapter)&&HANDOFF_ADAPTERS[adapter].module===source.module&&id(taskId)&&!p.tasks.some(t=>t.id===taskId)&&text(title,120),'交接配置无效');
  const spec=HANDOFF_ADAPTERS[adapter];
  validateHandoffColumns(spec,columns);
- const rec=await readRecord(recordFile,MAX_COMPUTE_RECORD,signal);
- need(rec.bytes.byteLength===source.receipt.recordBytes&&await sha256(rec.bytes)===source.receipt.recordSha256,'原始结果记录与当前执行回执摘要不一致');
+ const rec=await readBoundRecord(recordFile,MAX_COMPUTE_RECORD,{bytes:source.receipt.recordBytes,sha256:source.receipt.recordSha256},signal,'原始结果记录与当前执行回执摘要不一致');
  checkProjectCancellation(signal);
  const result=rec.value?.result;
  let input;

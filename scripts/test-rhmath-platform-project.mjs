@@ -592,6 +592,17 @@ for(const [index,module,input] of [[61,'math',sampleTask],[62,'research',cleanTa
  const sourceFile=new File([outcome.raw],'source.json');
  const options={adapter:module==='math'?'math-samples-describe':'research-clean-describe',columns:module==='math'?[]:['y'],taskId:id(index+2),title:'派生统计 '+module};
  await assert.rejects(prepareProjectHandoff(transfer,id(index),asFile({result:{}}),options),/摘要不一致/);
+ let handoffReads=0;
+ const trap={size:sourceFile.size+1,arrayBuffer:async()=>{handoffReads++;throw Error('不应读取')}};
+ await assert.rejects(prepareProjectHandoff(transfer,id(index),trap,options),/长度不匹配/);
+ assert.equal(handoffReads,0);
+ const invalid=new Uint8Array(await sourceFile.arrayBuffer());
+ assert.equal(invalid[0],123);invalid[0]=91;
+ await assert.rejects(prepareProjectHandoff(transfer,id(index),new File([invalid],'invalid.json'),options),/摘要不一致/);
+ const cancelled=new AbortController();
+ const interrupted={size:sourceFile.size,arrayBuffer:async()=>{handoffReads++;cancelled.abort();return sourceFile.arrayBuffer()}};
+ await assert.rejects(prepareProjectHandoff(transfer,id(index),interrupted,{...options,signal:cancelled.signal}),/取消/);
+ assert.equal(handoffReads,1);
  const derived=await prepareProjectHandoff(transfer,id(index),sourceFile,options);
  assert.throws(()=>apply(transfer,{...derived.command}),/实际成果/);
  assert.throws(()=>apply(apply(transfer,{type:'rename',title:'已修改'}),derived.command),/当前版本/);
