@@ -81,6 +81,9 @@ with sync_playwright() as p:
             page.goto(ORIGIN+"/latex.html",wait_until="domcontentloaded",timeout=30000)
             expect(page.locator("#unifiedBusytex")).to_be_checked()
             # 编译必须直接使用构建配置的默认内核，而非测试手动勾选。
+            if engine=="lualatex":
+                # Explicit selection must be available on the real main editor.
+                expect(page.locator('#engine option[value="lualatex"]')).to_have_count(1)
             if engine in ("xelatex","lualatex"):
                 add_dependency(page,"chapters/child.tex","中文附件内容")
             if multipass:
@@ -105,6 +108,16 @@ with sync_playwright() as p:
                 page.locator("#syncMain").click()
                 expect(page.locator("#syncInfo")).to_contain_text("已定位 main.tex:3 · 第 1 页",timeout=30000)
                 print("PASS: main-site actual XeLaTeX XDV SyncTeX exact source line navigation",flush=True)
+            if engine=="lualatex":
+                # Leaving the unified runtime must not silently reinterpret Lua as Xe or pdf.
+                count=requests.count(ORIGIN+"/texlyre/rhmath-bridge/bridge.html")
+                page.locator("#unifiedBusytex").uncheck()
+                expect(page.locator("#engine")).to_have_value("lualatex")
+                page.locator("#compile").click()
+                expect(page.locator("#compile")).to_be_enabled(timeout=10000)
+                expect(page.locator("#status")).to_contain_text("LuaLaTeX")
+                assert requests.count(ORIGIN+"/texlyre/rhmath-bridge/bridge.html")==count
+                print("PASS: legacy runtime refuses Lua without silently changing engine",flush=True)
             if multipass:
                 bridge_url=ORIGIN+"/texlyre/rhmath-bridge/bridge.html"
                 assert requests.count(bridge_url)==1,requests.count(bridge_url)
