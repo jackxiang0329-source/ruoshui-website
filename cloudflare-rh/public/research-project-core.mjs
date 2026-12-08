@@ -244,20 +244,34 @@ export function validateProjectBatchProposal(project,proposal){
  need(obj(proposal,['schema','projectId','revision','taskIds'])&&proposal.schema==='rhmath-project-batch-plan/1'&&proposal.projectId===p.id&&proposal.revision===p.revision,'规划不属于当前项目版本；请重新规划');
  return planProjectBatch(p,proposal.taskIds);
 }
+// 项目校验保证任务按拓扑顺序存放；同一闭包用于计划预检、影响预览和实际回执失效。
+function affectedTaskIds(tasks,roots){
+ const affected=new Set(roots);
+ for(const t of tasks)if(t.dependsOn.some(i=>affected.has(i)))affected.add(t.id);
+ return affected;
+}
+// 只读影响预览：不删除计划、资料或回执，不发起计算。
+export function projectReceiptImpact(project,taskIds){
+ const p=validateProject(project);
+ need(Array.isArray(taskIds)&&taskIds.length>=1&&taskIds.length<=MAX_TASKS&&new Set(taskIds).size===taskIds.length&&taskIds.every(id),'影响预览须选择有效且不重复的任务');
+ const roots=new Set(taskIds),known=new Set(p.tasks.map(t=>t.id));
+ need(taskIds.every(i=>known.has(i)),'影响预览任务不存在');
+ const affected=affectedTaskIds(p.tasks,roots);
+ const tasks=p.tasks.filter(t=>affected.has(t.id)).map(t=>({id:t.id,title:t.title,module:t.module,selected:roots.has(t.id),hasReceipt:!!t.receipt,derived:!!t.handoff}));
+ return {projectId:p.id,revision:p.revision,tasks,receiptIds:tasks.filter(t=>t.hasReceipt).map(t=>t.id),downstreamReceiptIds:tasks.filter(t=>!t.selected&&t.hasReceipt).map(t=>t.id)};
+}
 // 按既有拓扑顺序预检所选任务，不隐式执行未选任务，也不传递前序结果。
 export function planProjectBatch(project,taskIds){
  const p=validateProject(project);
  need(Array.isArray(taskIds)&&taskIds.length>=1&&taskIds.length<=MAX_BATCH_TASKS&&new Set(taskIds).size===taskIds.length&&taskIds.every(id),'批量选择须为1–8项不重复任务');
  const chosen=new Set(taskIds),ordered=p.tasks.filter(t=>chosen.has(t.id));
  need(ordered.length===chosen.size,'批量任务不存在');
- const invalidated=new Set(),planned=new Set();
- for(const t of p.tasks){
-  if(t.dependsOn.some(i=>invalidated.has(i)))invalidated.add(t.id);
-  if(!chosen.has(t.id))continue;
+ const invalidated=affectedTaskIds(p.tasks,chosen),planned=new Set(),byId=new Map(p.tasks.map(t=>[t.id,t]));
+ for(const t of ordered){
   need(canSelectBatch(t),'批量任务必须为已接入执行器且仅登记一份原始任务 JSON：'+t.title);
-  if(t.handoff)need(handoffFresh(t,new Map(p.tasks.map(x=>[x.id,x])))&&!invalidated.has(t.handoff.source),'批量交接输入已过期或上游将重跑：'+t.title+'；请重新生成交接任务');
-  for(const dep of t.dependsOn){const parent=p.tasks.find(x=>x.id===dep);need(planned.has(dep)||(!invalidated.has(dep)&&isDirect(parent)),'批量缺少有效前序任务：'+parent.title)}
-  planned.add(t.id);invalidated.add(t.id);
+  if(t.handoff)need(handoffFresh(t,byId)&&!invalidated.has(t.handoff.source),'批量交接输入已过期或上游将重跑：'+t.title+'；请重新生成交接任务');
+  for(const dep of t.dependsOn){const parent=byId.get(dep);need(planned.has(dep)||(!invalidated.has(dep)&&isDirect(parent)),'批量缺少有效前序任务：'+parent.title)}
+  planned.add(t.id);
  }
  return ordered.map(t=>({id:t.id,module:t.module,title:t.title,input:t.inputs[0]}));
 }
@@ -270,10 +284,7 @@ export function expandProjectBatch(project,taskIds){
  let changed=true;
  while(changed){
   changed=false;
-  const invalidated=new Set();
-  for(const t of p.tasks){
-   if(chosen.has(t.id)||t.dependsOn.some(i=>invalidated.has(i)))invalidated.add(t.id);
-  }
+  const invalidated=affectedTaskIds(p.tasks,chosen);
   for(const t of p.tasks){
    if(!chosen.has(t.id))continue;
    for(const dep of t.dependsOn){
@@ -734,8 +745,8 @@ export async function prepareProjectPublicationOffice(project,file,taskIds,targe
  return {projectId:reference.projectId,revision:reference.revision,name:'rhmath-research-report-'+reference.projectId+'.'+target,...await formatProjectPublicationOffice(reference.raw,target)};
 }
 function invalidateDescendants(p,taskId){
- const affected=new Set([taskId]);
- for(const t of p.tasks)if(t.dependsOn.some(id=>affected.has(id))){affected.add(t.id);delete t.receipt}
+ const affected=affectedTaskIds(p.tasks,[taskId]);
+ for(const t of p.tasks)if(t.id!==taskId&&affected.has(t.id))delete t.receipt
 }
 export function newProject(id,title){return validateProject({schema:SCHEMA,id,revision:0,title:title.trim(),files:[],tasks:[]})}
 export function parseProject(raw){
