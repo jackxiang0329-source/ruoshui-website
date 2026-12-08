@@ -637,3 +637,23 @@ assert.equal((await verifyProjectResultBundle(largeProject,asFile(largeEvidence)
 await assert.rejects(prepareProjectPublicationReference(largeProject,asFile(largeEvidence),[largeTask]),/超过80 KiB/);
 console.log('大表格原始归档仍可核验；出版参考预算超限时拒绝而非截断。');
 
+// Cancellation before and during file reads must not reach a worker or commit.
+{
+ let reads=0,starts=0,writes=0;
+ const stopped=new AbortController();stopped.abort();
+ const trap={name:'cancel.json',size:1,arrayBuffer:async()=>{reads++;throw Error('不应读取')}};
+ const never=()=>{starts++;throw Error('不应启动')};
+ const persist=async()=>{writes++;throw Error('不应提交')};
+ await assert.rejects(executeProjectTask(clean,allIds[0],trap,{signal:stopped.signal,factory:never}),/取消/);
+ await assert.rejects(verifyComputeRecord(mp,mathTask.id,trap,null,{signal:stopped.signal,factory:never}),/取消/);
+ await assert.rejects(verifyMeasurementRecord(p2,mt.id,trap,inputFile,{signal:stopped.signal}),/取消/);
+ await assert.rejects(executeProjectBatch(clean,[allIds[0]],[trap],{signal:stopped.signal,factory:never,commit:persist}),/取消/);
+ assert.equal(reads,0);
+ const during=new AbortController();
+ const interrupt={name:mathSource.name,size:mathSource.size,arrayBuffer:async()=>{reads++;during.abort();return mathSource.arrayBuffer()}};
+ await assert.rejects(executeProjectTask(clean,allIds[0],interrupt,{signal:during.signal,factory:never}),/取消/);
+ const duringBatch=new AbortController();
+ const batchInterrupt={...interrupt,arrayBuffer:async()=>{reads++;duringBatch.abort();return mathSource.arrayBuffer()}};
+ await assert.rejects(executeProjectBatch(clean,[allIds[0]],[batchInterrupt],{signal:duringBatch.signal,factory:never,commit:persist}),/取消/);
+ assert.equal(reads,2);assert.equal(starts,0);assert.equal(writes,0);
+}

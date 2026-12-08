@@ -70,9 +70,12 @@ function canonical(v,depth=0){
  need(v&&typeof v==='object','记录字段无效');
  return '{'+Object.keys(v).sort().map(k=>JSON.stringify(k)+':'+canonical(v[k],depth+1)).join(',')+'}';
 }
-async function readRecord(file,limit){
+// 取消不撤销已提交事务，但禁止继续读取、启动执行器或签发新回执。
+function checkProjectCancellation(signal){if(signal?.aborted)throw Error('本机项目操作已取消')}
+async function readRecord(file,limit,signal){
+ checkProjectCancellation(signal);
  need(file&&int(file.size,1,limit)&&typeof file.arrayBuffer==='function','请选择有效的限额内 JSON 文件');
- const bytes=await file.arrayBuffer();need(bytes.byteLength===file.size,'读取长度不一致');
+ const bytes=await file.arrayBuffer();checkProjectCancellation(signal);need(bytes.byteLength===file.size,'读取长度不一致');
  const value=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));
  return {bytes,value};
 }
@@ -99,7 +102,7 @@ export function runProjectWorker(module,task,{factory=(url)=>new Worker(url,{typ
 export async function verifyComputeRecord(project,taskId,recordFile,inputFile=null,options={}){
  const p=validateProject(project),t=p.tasks.find(x=>x.id===taskId);
  need(t&&['math','research'].includes(t.module)&&!t.dependsOn.length&&t.inputs.length<=1,'仅支持无前序依赖、最多一份原始输入的本机计算');
- const record=await readRecord(recordFile,MAX_COMPUTE_RECORD),d=record.value;
+ const record=await readRecord(recordFile,MAX_COMPUTE_RECORD,options.signal),d=record.value;
  let input,expected;
  if(t.module==='math'){
   need(d&&typeof d==='object'&&!Array.isArray(d)&&typeof d.engine==='string'&&d.input&&typeof d.input==='object'&&!Array.isArray(d.input)&&typeof d.input.op==='string'&&Object.hasOwn(d,'result'),'仅支持数学工作台的单项计算记录');
@@ -115,35 +118,36 @@ export async function verifyComputeRecord(project,taskId,recordFile,inputFile=nu
  const canonicalInput=canonical(input),canonicalExpected=canonical(expected);
  let boundInput=null;
  if(t.inputs.length){
-  const src=await readRecord(inputFile,t.module==='math'?12000:1100000),ref=p.files.find(f=>f.sha256===t.inputs[0]);boundInput=await sha256(src.bytes);
+  const src=await readRecord(inputFile,t.module==='math'?12000:1100000,options.signal),ref=p.files.find(f=>f.sha256===t.inputs[0]);boundInput=await sha256(src.bytes);
   need(ref&&boundInput===ref.sha256&&src.bytes.byteLength===ref.bytes,'原始输入与项目登记摘要不一致');
   need(canonical(src.value)===canonicalInput,'计算记录输入与登记原件不一致');
  }else need(inputFile===null,'未登记输入资料，请先建立相应任务引用');
- const actual=await runProjectWorker(t.module,input,options);
+ checkProjectCancellation(options.signal);
+ const actual=await runProjectWorker(t.module,input,options);checkProjectCancellation(options.signal);
  need(canonical(actual)===canonicalExpected,'计算结果与本机重新计算不一致');
  const receipt=Object.freeze({kind:receiptKinds[t.module],recordSha256:await sha256(record.bytes),inputSha256:await sha256(utf8.encode(canonicalInput)),resultSha256:await sha256(utf8.encode(canonicalExpected)),recordBytes:record.bytes.byteLength,boundInput});
- issuedReceipts.set(receipt,{project:p.id,revision:p.revision,task:t.id});return receipt;
+ checkProjectCancellation(options.signal);issuedReceipts.set(receipt,{project:p.id,revision:p.revision,task:t.id});return receipt;
 }
 // 真实本机复算：不接受外部自报的完成状态。可绑定单份已登记的原始测量输入。
 // 暂不接受带前序依赖的计划；本地摘要不是签名、远端可信证明或实验真实性认证。
-export async function verifyMeasurementRecord(project,taskId,recordFile,inputFile=null){
+export async function verifyMeasurementRecord(project,taskId,recordFile,inputFile=null,{signal}={}){
  const p=validateProject(project),t=p.tasks.find(x=>x.id===taskId);
  need(t&&t.module==='measurement'&&t.dependsOn.length===0&&t.inputs.length<=1,'仅支持无前序依赖、最多一份原始输入的测量任务');
- const record=await readRecord(recordFile,MAX_MEASUREMENT_RECORD);
+ const record=await readRecord(recordFile,MAX_MEASUREMENT_RECORD,signal);
  const d=record.value;need(obj(d,['schema','input','result'])&&d.schema==='rhmath-measurement-record/1','测量结果记录格式无效');
  const input=canonical(d.input);
  let boundInput=null;
  if(t.inputs.length){
-  const src=await readRecord(inputFile,200000),ref=p.files.find(f=>f.sha256===t.inputs[0]);
+  const src=await readRecord(inputFile,200000,signal),ref=p.files.find(f=>f.sha256===t.inputs[0]);
   boundInput=await sha256(src.bytes);
   need(ref&&boundInput===ref.sha256&&src.bytes.byteLength===ref.bytes,'原始输入与项目登记摘要不一致');
   need(canonical(src.value)===input,'测量记录输入与登记原件不一致');
  }else need(inputFile===null,'未登记输入资料，请先建立相应任务引用');
- await import('./research-measurement-core.js');
+ checkProjectCancellation(signal);await import('./research-measurement-core.js');checkProjectCancellation(signal);
  const actual=globalThis.RHMathMeasurement.evaluate(d.input),result=canonical(actual);
  need(result===canonical(d.result),'测量结果与本机重新计算不一致');
  const receipt=Object.freeze({kind:'measurement-local-recomputed/1',recordSha256:await sha256(record.bytes),inputSha256:await sha256(utf8.encode(input)),resultSha256:await sha256(utf8.encode(result)),recordBytes:record.bytes.byteLength,boundInput});
- issuedReceipts.set(receipt,{project:p.id,revision:p.revision,task:t.id});return receipt;
+ checkProjectCancellation(signal);issuedReceipts.set(receipt,{project:p.id,revision:p.revision,task:t.id});return receipt;
 }
 export function validateProject(p){
  need(obj(p,['schema','id','revision','title','files','tasks'])&&p.schema===SCHEMA&&id(p.id)&&int(p.revision,0,Number.MAX_SAFE_INTEGER-1)&&text(p.title,100),'项目结构或版本无效');
@@ -203,7 +207,7 @@ function validateDirectInput(module,input,bytes){
 export async function executeProjectTask(project,taskId,inputFile,options={}){
  const p=validateProject(project),byId=new Map(p.tasks.map(t=>[t.id,t])),t=byId.get(taskId),readiness=taskGate(t,byId);
  need(readiness.ready,readiness.reason);
- const src=await readRecord(inputFile,directInputLimit(t.module)),input=src.value,ref=p.files.find(f=>f.sha256===t.inputs[0]),boundInput=await sha256(src.bytes);
+ const src=await readRecord(inputFile,directInputLimit(t.module),options.signal),input=src.value,ref=p.files.find(f=>f.sha256===t.inputs[0]),boundInput=await sha256(src.bytes);
  need(ref&&ref.sha256===boundInput&&ref.bytes===src.bytes.byteLength,'原始输入与项目登记摘要不一致');
  const normalized=validateDirectInput(t.module,input,src.bytes.byteLength),dependencies=dependencySnapshot(t,byId);
  const checkCancelled=()=>{if(options.signal?.aborted)throw Error('执行已取消')};
@@ -317,8 +321,8 @@ export async function executeProjectBatch(project,taskIds,files,{commit,signal,f
   inputBytes+=file.size;need(inputBytes<=MAX_BATCH_BYTES,'批量原件超限');
   // 一次读取、核对并冻结原件字节，避免预检和执行读取不同内容。
   need(filename(file.name)&&typeof file.arrayBuffer==='function','批量原件名称或读取接口无效');
-  const bytes=await file.arrayBuffer();need(bytes.byteLength===file.size,'读取长度不一致');
-  const hash=await sha256(bytes);
+  const bytes=await file.arrayBuffer();checkProjectCancellation(signal);need(bytes.byteLength===file.size,'读取长度不一致');
+  const hash=await sha256(bytes);checkProjectCancellation(signal);
   need(required.has(hash)&&!sources.has(hash),'存在未登记、重复或非本批次原件');
   const expected=current.files.find(f=>f.sha256===hash);need(expected&&expected.bytes===bytes.byteLength,'原件长度不匹配');
   sources.set(hash,new File([bytes],file.name,{type:'application/json'}));
@@ -330,7 +334,7 @@ export async function executeProjectBatch(project,taskIds,files,{commit,signal,f
   try{
    const file=sources.get(t.input);
    need(file.size<=directInputLimit(t.module),'任务原件超出模块输入预算');
-   if(!parsed.has(t.input))parsed.set(t.input,(await readRecord(file,directInputLimit(t.module))).value);
+   if(!parsed.has(t.input))parsed.set(t.input,(await readRecord(file,directInputLimit(t.module),signal)).value);
    validateDirectInput(t.module,parsed.get(t.input),file.size);
   }catch(e){throw Error('批量输入预检失败：'+t.title+'：'+String(e?.message||e).slice(0,200))}
  }
@@ -391,14 +395,15 @@ function validateHandoffColumns(adapter,columns){
   new Set(columns).size===columns.length&&columns.every(c=>typeof c==='string'&&c.length>0&&c.length<=10000),
   adapter.maxColumns===0?'数学采样固定 x、y 两列':'请指定 '+adapter.minColumns+'–'+adapter.maxColumns+' 个不同的数值列');
 }
-export async function prepareProjectHandoff(project,sourceId,recordFile,{adapter,columns=[],taskId,title}={}){
+export async function prepareProjectHandoff(project,sourceId,recordFile,{adapter,columns=[],taskId,title,signal}={}){
  const p=validateProject(project),source=p.tasks.find(t=>t.id===sourceId);
  need(isDirect(source)&&handoffFresh(source,new Map(p.tasks.map(x=>[x.id,x]))),'请选择当前有效的本机直接执行成果');
  need(Object.hasOwn(HANDOFF_ADAPTERS,adapter)&&HANDOFF_ADAPTERS[adapter].module===source.module&&id(taskId)&&!p.tasks.some(t=>t.id===taskId)&&text(title,120),'交接配置无效');
  const spec=HANDOFF_ADAPTERS[adapter];
  validateHandoffColumns(spec,columns);
- const rec=await readRecord(recordFile,MAX_COMPUTE_RECORD);
+ const rec=await readRecord(recordFile,MAX_COMPUTE_RECORD,signal);
  need(rec.bytes.byteLength===source.receipt.recordBytes&&await sha256(rec.bytes)===source.receipt.recordSha256,'原始结果记录与当前执行回执摘要不一致');
+ checkProjectCancellation(signal);
  const result=rec.value?.result;
  let input;
  if(spec.module==='math'){
@@ -423,7 +428,7 @@ export async function prepareProjectHandoff(project,sourceId,recordFile,{adapter
  const file=Object.freeze({sha256:await sha256(bytes),name:'rhmath-handoff-'+taskId+'.json',bytes:bytes.byteLength});
  const task=Object.freeze({id:taskId,module:'research',title,inputs:Object.freeze([file.sha256]),dependsOn:Object.freeze([source.id]),handoff:Object.freeze({source:source.id,adapter,sourceRecordSha256:source.receipt.recordSha256})});
  const command=Object.freeze({type:'add-handoff',file,task});
- issuedHandoffs.set(command,{project:p.id,revision:p.revision});
+ checkProjectCancellation(signal);issuedHandoffs.set(command,{project:p.id,revision:p.revision});
  return {command,raw};
 }
 // 对现有固定适配器进行一次授权的真实两段流水线，不引入任意代码或动态算法。
@@ -435,12 +440,12 @@ export async function executeProjectHandoffPipeline(project,sourceId,inputFile,c
  need(id(config.taskId)&&!current.tasks.some(t=>t.id===config.taskId)&&text(config.title,120)&&current.tasks.length<MAX_TASKS&&current.files.length<MAX_FILES,'流水线项目容量或任务标识无效');
  validateHandoffColumns(adapter,config.columns);
  const gate=executionReadiness(current,sourceId);need(gate.ready,gate.reason);
- const original=await readRecord(inputFile,directInputLimit(source.module));
+ const original=await readRecord(inputFile,directInputLimit(source.module),signal);
  need(original.value?.op===adapter.sourceOp,'流水线仅支持多项式采样或科研数据清洗原始任务');
  if(source.module==='research')need(Array.isArray(original.value.columns)&&config.columns.every(c=>original.value.columns.includes(c)),'流水线统计列不在清洗任务选列中');
  const ref=current.files.find(f=>f.sha256===source.inputs[0]);
  need(ref&&ref.bytes===original.bytes.byteLength&&ref.sha256===await sha256(original.bytes),'原始输入与项目登记摘要不一致');
- const originalFile=new File([original.bytes],'pipeline-original.json',{type:'application/json'});
+ checkProjectCancellation(signal);const originalFile=new File([original.bytes],'pipeline-original.json',{type:'application/json'});
  const records=[];let derived=null,failure=null,stage='source';
  const stop=()=>{if(signal?.aborted)throw Error('流水线已取消')};
  const save=async command=>{
@@ -457,7 +462,7 @@ export async function executeProjectHandoffPipeline(project,sourceId,inputFile,c
  try{
   stop();onProgress({stage:'source',title:source.title});const raw=await run(sourceId,originalFile,source.module);
   stage='handoff';stop();onProgress({stage,title:config.title});
-  const prepared=await prepareProjectHandoff(current,sourceId,new File([raw],'pipeline-source.json'),config);
+  const prepared=await prepareProjectHandoff(current,sourceId,new File([raw],'pipeline-source.json'),{...config,signal});
   await save(prepared.command);
   derived={taskId:config.taskId,file:prepared.command.file,inputJson:prepared.raw};
   stage='downstream';stop();onProgress({stage,title:config.title});

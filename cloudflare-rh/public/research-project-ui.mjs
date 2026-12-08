@@ -92,7 +92,7 @@ function render(){
    const source=make('input');source.type='file';source.accept='.json,application/json';source.setAttribute('aria-label','登记原始输入 JSON');
    if(t.inputs.length){const l=make('label','重新选择已登记的原始输入 JSON');l.append(source);row.append(l)}
    row.append(button('复算并登记摘要',async()=>{const snapshot=current;if(!snapshot||!record.files[0])throw Error('请选择计算结果记录');await ensureCurrentVersion(snapshot);const controller=new AbortController();replayAbort=controller;lock(true);status('正在本机复算…');
-    try{const receipt=measurement?await verifyMeasurementRecord(snapshot,t.id,record.files[0],source.files[0]||null):await verifyComputeRecord(snapshot,t.id,record.files[0],source.files[0]||null,{signal:controller.signal});if(controller.signal.aborted)throw Error('复算已取消');
+    try{const receipt=measurement?await verifyMeasurementRecord(snapshot,t.id,record.files[0],source.files[0]||null,{signal:controller.signal}):await verifyComputeRecord(snapshot,t.id,record.files[0],source.files[0]||null,{signal:controller.signal});if(controller.signal.aborted)throw Error('复算已取消');
      const next=await commitProject(db,snapshot.id,snapshot.revision,{type:measurement?'attach-measurement':'attach-computation',id:t.id,receipt});await refresh(next.id);status(name+'记录本机复算一致；已保存摘要，不代表独立正确性认证。')
     }finally{replayAbort=null;lock(busy)}}));
   }else if(view.direct)row.append(make('p','当前只支持无前序依赖、最多一份原始输入的单项计算记录复算。'));
@@ -341,7 +341,7 @@ $('batch-run').onclick=()=>run(async()=>{
  const snapshot=current,ids=selected($('batch-tasks')),files=Array.from($('batch-files').files||[]);
  await ensureCurrentVersion(snapshot);
  const plan=planProjectBatch(snapshot,ids);
- if(!confirm('依次执行 '+plan.length+' 项本机任务？\n'+plan.map(t=>t.title).join('\n')+'\n失败即停；已提交结果保留，上游重跑会使下游旧回执失效。'))return;
+ if(!confirm('依次执行 '+plan.length+' 项本机任务？\n'+plan.map(t=>t.title).join('\n')+'\n失败即停；已提交结果保留，上游重跑会使下游旧回执失效。\n'+receiptImpactText(snapshot,ids)))return;
  const controller=new AbortController();replayAbort=controller;lock(true);status('正在预检全部原件…');
  try{
   const result=await executeProjectBatch(snapshot,ids,files,{signal:controller.signal,commit:(id,revision,command)=>commitProject(db,id,revision,command),onProgress:p=>status('执行 '+(p.completed+1)+'/'+p.total+'：'+p.title)});
