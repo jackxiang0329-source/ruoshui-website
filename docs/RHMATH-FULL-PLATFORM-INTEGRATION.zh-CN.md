@@ -1025,3 +1025,8 @@
 - PR #47 `1e1060c` [候选合同](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/48095009011)通过；主线独立项目浏览器、实际成果Office与原生XeLaTeX、全站构建均通过；主站引擎及原生Office环境仍在安装。
 - [中文覆盖真实失败](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/48093581686) 再次确认固定WASM摘要 `8d1988fc58cd1611c3cbd6bd986c3e607e5ff44f1d94252207ff7aae4cee72e0` 声明最大9216页（576 MiB）；Lua article实际请求608182272字节、上限603979776字节。未修复，不改变资产或编译判定。
 - 分阶段出版、独立三引擎及中文覆盖统一复用浏览器安装器standalone配置，保留Playwright 1.57与现有overlay-venv中的fonttools，固定两个runner临时路径、有界安装及实际Chromium启动。保留各自测试、触发路径和发布门禁；合同新增检查。最新代码待验收。
+
+## 2026-12-08 归并可移植项目、连续出版与全站目录分区检索
+
+- PR #47 `09f57fb` [候选合同](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/48095911660)及[科研实验室真实UI](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/48095911688)通过，归并三个增量提交至PR #42整合分支；其他完整引擎验收仍在执行。非生产main。
+- 全站目录新增五个可定位分区及同源导航；检索按目录范围限定，功能说明参与匹配，跨别名去重只使用当前范围，清除按钮与Escape统一恢复。无搜索网络请求、无任务执行；生成器与静态目录同步修改，增加核心与桌面/移动浏览器回归。新提交待验收；生产门禁不变。

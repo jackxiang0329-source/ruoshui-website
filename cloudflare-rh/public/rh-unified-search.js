@@ -1,13 +1,13 @@
 // 统一入口仅索引现有链接，不创建或运行科研任务。
 // Same destination can have several labels or contexts in different platform sections.
 const normalize=value=>value.normalize('NFKC').toLocaleLowerCase('zh-CN').trim();
-export function searchEntries(entries,query,limit=60){
+export function searchEntries(entries,query,limit=60,scope=''){
  const normalized=normalize(String(query).slice(0,160)),terms=[...new Set(normalized.split(/\s+/u).filter(Boolean))];
  if(!terms.length)return {total:0,rows:[]};
  const grouped=new Map(),matches=[];
  for(const row of entries){
-  if(typeof row?.href!=='string'||typeof row.name!=='string'||!row.name.trim()||typeof row.context!=='string')continue;
-  const name=normalize(row.name),key=normalize([row.name,row.context,row.href].join(' '));
+  if(typeof row?.href!=='string'||typeof row.name!=='string'||!row.name.trim()||typeof row.context!=='string'||(scope&&row.scope!==scope))continue;
+  const name=normalize(row.name),key=normalize([row.name,row.context,row.href,typeof row.description==='string'?row.description:''].join(' '));
   if(!grouped.has(row.href))grouped.set(row.href,[]);
   grouped.get(row.href).push({row,name,key});
  }
@@ -25,29 +25,34 @@ export function searchEntries(entries,query,limit=60){
 }
 if(typeof document!=='undefined'){
  const input=document.getElementById('rhUnifiedQuery'),results=document.getElementById('rhUnifiedResults'),status=document.getElementById('rhUnifiedStatus');
- if(input&&results&&status){
+ const scope=document.getElementById('rhUnifiedScope'),clear=document.getElementById('rhUnifiedClear');
+ if(input&&results&&status&&scope&&clear){
   const entries=[];
-  for(const a of document.querySelectorAll('main section a[href]')){
+  for(const a of document.querySelectorAll('main section[data-search-scope] a[href]')){
    const raw=a.getAttribute('href'),url=new URL(raw,location.origin);
    // 仅索引本站入口及现有显式本机实验室入口，不引入外站任意网址。
    if(!(raw.startsWith('/')&&!raw.startsWith('//')&&url.origin===location.origin)&&raw!=='http://127.0.0.1:8765/')continue;
    const context=[a.closest('section')?.querySelector('h2')?.textContent,a.closest('details')?.querySelector('summary')?.textContent,a.closest('article')?.querySelector('h3')?.textContent,a.closest('li')?.querySelector('p')?.textContent].filter(Boolean).join(' · ');
-   entries.push({href:raw,name:a.textContent.trim(),context});
+   const description=[a.closest('article')?.querySelector('p')?.textContent,a.closest('li')?.querySelector('p')?.textContent].filter(Boolean).join(' · ');
+   entries.push({href:raw,name:a.textContent.trim(),context,description,scope:a.closest('section').dataset.searchScope});
   }
   function render(){
    const query=input.value.trim();results.replaceChildren();
    if(!query){results.hidden=true;status.textContent='';return}
-   const found=searchEntries(entries,query);
+   const found=searchEntries(entries,query,60,scope.value);
    results.hidden=found.rows.length===0;
    status.textContent=found.total?'找到 '+found.total+' 个入口'+(found.total>found.rows.length?'；显示前 '+found.rows.length+' 个，请缩小关键词。':'。'):'没有匹配入口；可尝试其他关键词或浏览完整目录。';
    for(const row of found.rows){
     const li=document.createElement('li'),a=document.createElement('a'),p=document.createElement('p');
-    a.href=row.href;a.textContent=row.name;p.textContent=row.context;p.className='muted';
+    a.href=row.href;a.textContent=row.name;p.textContent=[row.context,row.description].filter(Boolean).join(' · ');p.className='muted';
     li.append(a,p);results.append(li);
    }
   }
+  function reset(){input.value='';scope.value='';render();input.focus()}
   input.addEventListener('input',render);
-  input.addEventListener('keydown',event=>{if(event.key==='Escape'&&input.value){event.preventDefault();input.value='';render()}});
+  scope.addEventListener('change',render);
+  clear.addEventListener('click',reset);
+  input.addEventListener('keydown',event=>{if(event.key==='Escape'&&(input.value||scope.value)){event.preventDefault();reset()}});
   render();
  }
 }

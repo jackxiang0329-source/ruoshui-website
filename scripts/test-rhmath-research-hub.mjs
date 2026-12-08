@@ -35,6 +35,18 @@ assert.equal(searchEntries(aliases,'LaTeX').rows[0].name,'LaTeX Office');
 assert.equal(searchEntries(aliases,'Office Office').total,3);
 assert.equal(searchEntries(aliases,'Office',NaN).total,3);
 assert.equal(searchEntries(aliases,'Office',1).rows.length,1);
+const scoped=[{href:'/same',name:'科研',context:'工作台',description:'不确定度传播',scope:'platform'},
+ {href:'/same',name:'Office',context:'研究任务',scope:'tasks'},
+ {href:'/other',name:'统计',context:'研究任务',description:'不确定度传播',scope:'tasks'}];
+assert.equal(searchEntries(scoped,'不确定度').total,2);
+assert.deepEqual(searchEntries(scoped,'不确定度',60,'tasks').rows.map(x=>x.href),['/other']);
+assert.deepEqual(searchEntries(scoped,'科研 Office').rows.map(x=>x.href),['/same']);
+assert.equal(searchEntries(scoped,'科研 Office',60,'tasks').total,0);
+for(const key of ['platform','tasks','local','discipline','workflow']){
+ assert.ok(html.includes('id="rh-directory-'+key+'" data-search-scope="'+key+'"'));
+ assert.ok(html.includes('href="#rh-directory-'+key+'"'));
+ assert.ok(html.includes('value="'+key+'"'));
+}
 console.log('统一平台开放数学路由、单一受限脚本、检索排序与去重通过');
 
 for(const omitted of INTEGRATED_TOOLS){
