@@ -1,4 +1,5 @@
 """Real same-origin main editor to existing BusyTeX bridge. No production data."""
+import re
 import subprocess
 from pathlib import Path
 from playwright.sync_api import sync_playwright, expect
@@ -42,14 +43,19 @@ def add_dependency(page,path,text):
     page.locator("#saveDependency").click()
     expect(page.locator("#compile")).to_be_enabled(timeout=10000)
 
-def compile_fixture(page,engine,source,tokens,require_reusable=False):
+ENGINE_LOGS={"pdflatex":r"This is pdfTeX","xelatex":r"This is XeTeX","lualatex":r"This is Lua(?:HB)?TeX"}
+
+def compile_fixture(page,engine,source,tokens,require_reusable=False,selection=None):
     page.locator("#source").fill(source)
-    page.locator("#engine").select_option(engine)
+    page.locator("#engine").select_option(selection or engine)
     page.locator("#compile").click()
     expect(page.locator("#compile")).to_be_enabled(timeout=270000)
     status=page.locator("#status").inner_text()
     if "PDF 已生成" not in status:
         raise AssertionError(status+"\n"+page.locator("#log").inner_text()[-24000:])
+    # Check the actual engine transcript, including auto selection; the
+    # requested UI value alone does not prove which compiler ran.
+    assert re.search(ENGINE_LOGS[engine],page.locator("#log").inner_text()), "Wrong or missing actual engine transcript: "+engine
     if require_reusable:
         assert "不复用本次结果" not in status,status
         expect(page.locator("#autoCompileInfo")).to_have_text("真实引擎编译完成。")
@@ -65,8 +71,13 @@ def compile_fixture(page,engine,source,tokens,require_reusable=False):
 
 with sync_playwright() as p:
     browser=p.chromium.launch()
-    for engine,source,tokens in FIXTURES+[("pdflatex",MULTIPASS_SOURCE,MULTIPASS_TOKENS)]:
-        multipass=source==MULTIPASS_SOURCE
+    cases=[(engine,source,tokens,False,engine) for engine,source,tokens in FIXTURES]
+    # Explicit pdf/Xe and auto Lua all run the identical reference/BibTeX contract.
+    # The Lua magic comment must survive source planning and select the real engine.
+    cases += [(engine,("% !TeX program = lualatex\n" if engine=="lualatex" else "")+MULTIPASS_SOURCE,
+               MULTIPASS_TOKENS,True,"auto" if engine=="lualatex" else engine)
+              for engine in ("pdflatex","xelatex","lualatex")]
+    for engine,source,tokens,multipass,selection in cases:
         context=browser.new_context(service_workers="block",accept_downloads=True)
         requests=[];blocked=[]
         def route(r):
@@ -84,12 +95,13 @@ with sync_playwright() as p:
             if engine=="lualatex":
                 # Explicit selection must be available on the real main editor.
                 expect(page.locator('#engine option[value="lualatex"]')).to_have_count(1)
-            if engine in ("xelatex","lualatex"):
+            if not multipass and engine in ("xelatex","lualatex"):
                 add_dependency(page,"chapters/child.tex","中文附件内容")
             if multipass:
                 add_dependency(page,"references.bib",MULTIPASS_BIB)
-            raw=compile_fixture(page,engine,source,tokens,require_reusable=multipass)
-            if engine=="xelatex":
+            raw=compile_fixture(page,engine,source,tokens,require_reusable=multipass,selection=selection)
+            expect(page.locator("#engine")).to_have_value(selection)
+            if engine=="xelatex" and not multipass:
                 # Verify actual returned XDV SyncTeX and real main-editor
                 # forward navigation, not just PDF existence or a status label.
                 expect(page.locator("#syncDownload")).to_be_enabled()
@@ -108,7 +120,7 @@ with sync_playwright() as p:
                 page.locator("#syncMain").click()
                 expect(page.locator("#syncInfo")).to_contain_text("已定位 main.tex:3 · 第 1 页",timeout=30000)
                 print("PASS: main-site actual XeLaTeX XDV SyncTeX exact source line navigation",flush=True)
-            if engine=="lualatex":
+            if engine=="lualatex" and not multipass:
                 # Leaving the unified runtime must not silently reinterpret Lua as Xe or pdf.
                 count=requests.count(ORIGIN+"/texlyre/rhmath-bridge/bridge.html")
                 page.locator("#unifiedBusytex").uncheck()
@@ -138,7 +150,7 @@ with sync_playwright() as p:
                     page.locator("#pdfDownload").click()
                 assert Path(cached.value.path()).read_bytes()==raw
                 assert requests.count(bridge_url)==1
-                print("PASS: main-site unified real reference/BibTeX and same-runtime PDF reuse",flush=True)
+                print("PASS: main-site unified",engine,"selection",selection,"real reference/BibTeX and same-runtime PDF reuse",flush=True)
             assert not blocked,blocked
             for name in ("texlive-rhmath-zh.js","texlive-rhmath-zh.data"):
                 assert ORIGIN+"/texlyre/core/busytex/"+name in requests,name
