@@ -133,3 +133,19 @@ assert.equal(classifyProbe({...successfulProbe,engineTrace:'Mounted font bundle'
   assert.ok(outcome.every(x=>x.outcome==='passed'&&x.textVerified));
   assert.equal(runtimeCases().length,4);assert.equal(runtimeCases('extended').length,6);
  }
+
+// Portable reports preserve a fixed category, never the private/raw diagnostic.
+{
+ const limit='Cannot enlarge memory, requested 603996160 bytes, but the limit is 603979776 bytes!';
+ for(const [fault,kind] of [[limit,'runtime-capacity'],[nativeTrace,'native-font-runtime']]){
+  for(const field of ['error','log','engineTrace'])for(const success of [false,true]){
+   const report=classifyProbe({...successfulProbe,success,[field]:fault},valid,{unified:true});
+   assert.equal(report.outcome,'failed');assert.equal(report.failureKind,kind);
+   assert.ok(!JSON.stringify(report).includes(fault));
+  }
+  const rows=await runRuntimeCases({signal,pdfValid:valid,run:async()=>{throw Error(fault)}});
+  assert.ok(rows.every(r=>r.outcome==='failed'&&r.failureKind===kind));
+  assert.ok(!JSON.stringify(rows).includes(fault));
+ }
+ assert.equal(classifyProbe({success:false,error:'unknown synthetic error'},valid).failureKind,'tex-failure');
+}

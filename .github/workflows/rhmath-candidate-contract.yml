@@ -42,8 +42,10 @@ jobs:
           echo "Candidate revision: $GITHUB_SHA"
       - name: Shared project and task budgets
         run: node scripts/test-rhmath-platform-project.mjs
-      - name: Runtime-specific health checks
-        run: node scripts/test-rh-latex-health.mjs
+      - name: Runtime-specific health checks and failure diagnostics
+        run: |
+          node scripts/test-rh-latex-health.mjs
+          node scripts/test-rh-latex-diagnose.mjs
       - name: Session protocol and final evidence contract
         run: node scripts/test-rh-latex-session.mjs
       - name: Same-origin fixed resources and static bridge

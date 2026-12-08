@@ -1,4 +1,5 @@
 import {assessCompileResult,starter} from './latex-starters.js';
+import {compileFailureKind} from './latex-diagnose.js';
 // Self-test uses a fixed, non-user document. The runtime probe never uploads project data.
 export const smokeSource=String.raw`\documentclass{article}
 \usepackage{amsmath}
@@ -149,7 +150,11 @@ export function runtimeCases(suite='basic',{unified=false}={}){
 }
 // Do not include engine logs in the portable report; they are not a stable diagnostic API.
 export function classifyProbe(result,pdfValid,{unified=false}={}){
- if(!result?.success)return {outcome:'failed',reason:'引擎返回失败'};
+ const failureKind=compileFailureKind(result?.error,result?.log,result?.engineTrace);
+ if(failureKind!=='tex-failure'){
+  return {outcome:'failed',failureKind,reason:failureKind==='runtime-capacity'?'浏览器内存或 TeX 容量不足；未通过验收':'底层字体初始化失败；未通过验收'};
+ }
+ if(!result?.success)return {outcome:'failed',failureKind,reason:'引擎返回失败'};
  if(!pdfValid(result.pdf))return {outcome:'failed',reason:'未返回完整 PDF'};
  const quality=assessCompileResult(result,{unified});
  if(!quality.reusable)return {outcome:'failed',reason:'日志质量未通过：'+quality.warnings.join('、')+'（日志可能包含早期编译轮次）'};
@@ -162,7 +167,7 @@ export async function runRuntimeCases({signal,run,pdfValid,extractText=null,onCa
   onCase(item,null);
   let outcome;
   try{const result=await run(item);outcome=classifyProbe(result,pdfValid,{unified});if(outcome.outcome==='passed'&&suite==='extended'&&!extractText){outcome={outcome:'failed',reason:'专项自检必须核对 PDF 文本标记'}}else if(outcome.outcome==='passed'&&extractText){try{const missing=missingMarkers(item.id,await extractText(result.pdf,signal));outcome=missing.length?{outcome:'failed',reason:'PDF 文本缺少固定验收标记：'+missing.join('、')}:{...outcome,textVerified:true}}catch{signal.throwIfAborted();outcome={outcome:'failed',reason:'PDF 文本提取不可用，未验证内容'}}}}
-  catch(e){signal.throwIfAborted();outcome={outcome:'failed',reason:'资源初始化、字体加载或引擎执行失败'};}
+  catch(e){signal.throwIfAborted();const failureKind=compileFailureKind(e?.message||String(e),'');outcome=failureKind==='tex-failure'?{outcome:'failed',reason:'资源初始化、字体加载或引擎执行失败'}:classifyProbe({success:false,error:e?.message||String(e)},pdfValid,{unified});}
   signal.throwIfAborted();
   const row={id:item.id,label:item.label,...outcome};results.push(row);onCase(item,row);
  }

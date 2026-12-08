@@ -93,3 +93,10 @@ for(const fault of ['not enough memo\nry for buffer allocation','not enough mem\
  assert.ok(compileAdvice('exit code 1','',fault).some(x=>x.code==='capacity'));
 }
 assert.equal(compileFailureKind('exit code 1','Undefined control sequence','normal progress'),'tex-failure');
+
+const capacityLimit='Cannot enlarge memory, requested 603996160 bytes, but the limit is 603979776 bytes!';
+assert.equal(compileFailureKind('', '',capacityLimit),'runtime-capacity');
+assert.equal(retryableResourceFailure({success:false,error:'HTTP 503',log:'',engineTrace:capacityLimit}),false);
+assert.equal(compileFailureKind('not enough memo','ry for buffer allocation'),'tex-failure');
+assert.equal(compileFailureKind('internal error;','cannot read font names'),'tex-failure');
+assert.equal(compileFailureKind('not enough memo\nry for buffer allocation',''),'runtime-capacity');

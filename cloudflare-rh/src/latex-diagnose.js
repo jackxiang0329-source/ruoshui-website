@@ -22,14 +22,17 @@ export {nativeFontRuntimeFailure} from '../latex-workbench/quick/busytex-contrac
 // Preserve the distinction even when the SDK only exposes its native failure
 // in the separate engine trace. AI repair must not rewrite source for it.
 export function compileFailureKind(error,log,engineTrace=''){
- const evidence=[logExcerpt(error,12000).text,logExcerpt(log,400000).text,logExcerpt(engineTrace,56000).text].join('\n');
- return nativeFontRuntimeFailure(evidence)?'native-font-runtime':runtimeCapacityFailure(evidence)?'runtime-capacity':'tex-failure';
+ const evidence=[logExcerpt(error,12000).text,logExcerpt(log,400000).text,logExcerpt(engineTrace,56000).text];
+ // Separate upstream channels: a truncated suffix and unrelated next channel
+ // must never combine into a fabricated diagnostic.
+ return evidence.some(nativeFontRuntimeFailure)?'native-font-runtime':evidence.some(runtimeCapacityFailure)?'runtime-capacity':'tex-failure';
 }
 export function compileAdvice(error,log,engineTrace=''){
  const input=logExcerpt(error,12000).text+'\n'+logExcerpt(log,400000).text,out=[];
  const resources=missingResources(input),fonts=missingFonts(input);
- if(runtimeCapacityFailure(input+'\n'+logExcerpt(engineTrace,56000).text))out.push({code:'capacity',text:'浏览器内存或 TeX 容量不足；请保留原稿，按章节分拆或使用已授权且可用的原生引擎，不自动改稿或重试。'});
- if(nativeFontRuntimeFailure(input+'\n'+logExcerpt(engineTrace,56000).text)){
+ const kind=compileFailureKind(error,log,engineTrace);
+ if(kind==='runtime-capacity')out.push({code:'capacity',text:'浏览器内存或 TeX 容量不足；请保留原稿，按章节分拆或使用已授权且可用的原生引擎，不自动改稿或重试。'});
+ if(kind==='native-font-runtime'){
   out.push({code:'native-font-runtime',text:'引擎报告底层字体初始化失败；不是普通缺字、找不到字体或源文件语法错误。已挂载字体仍可能出现该故障，上游相关路径涉及 ICU 转换器、Fontconfig 或 FreeType；仅凭此日志不能认定具体库或数据损坏。保留原稿和引擎日志，导出完整 TeX 工程 ZIP，或在已授权且实际可用的私有原生服务/独立高级编译器中按原稿选择 XeLaTeX 或 LuaLaTeX。不要擅自改为 pdfLaTeX；主站修复仍需实编验证。'});
  }
  if(resources.length){
@@ -53,8 +56,7 @@ export {previewPage as validPage} from '../latex-workbench/quick/busytex-contrac
 export function retryableResourceFailure(result){
  if(!result||result.success)return false;
  const error=logExcerpt(result.error,12000).text,log=logExcerpt(result.log,400000).text,input=error+'\n'+log;
- const evidence=input+'\n'+logExcerpt(result.engineTrace,56000).text;
- if(nativeFontRuntimeFailure(evidence)||runtimeCapacityFailure(evidence))return false;
+ if(compileFailureKind(result.error,result.log,result.engineTrace)!=='tex-failure')return false;
  if(missingResources(input).length||missingFonts(input).length||
  /Undefined control sequence|LaTeX Error:|(?:Package|Class) [^\r\n]+ Error:|Emergency stop|Runaway argument|Missing character:|TeX capacity exceeded|out of memory|memory access out of bounds|allocation failed|fontspec Error|requires (?:either |only )?(?:xe|lua)tex/i.test(input))return false;
  const transport=/failed to fetch|fetch failed|network error|network request failed|failed to (?:load|download|decompress)|WebAssembly\.(?:CompileError|LinkError)|worker (?:init|error)|未能下载|中文字体下载失败|HTTP\s+(?:408|429|50[0234])\b/i;
