@@ -218,8 +218,8 @@ http {{
                 # the parent include/clearpage instead and yield no CLI hit.
                 page.locator("details").filter(has=page.locator("#extras")).evaluate("(node)=>node.open=true")
                 page.locator("#extras").set_input_files([
-                    {"name": "one.tex", "mimeType": "text/plain", "buffer": b"RHMathPrivateChapterOne\\par\n"},
-                    {"name": "two.tex", "mimeType": "text/plain", "buffer": b"RHMathPrivateChapterTwo\\par\n"},
+                    {"name": "one.tex", "mimeType": "text/plain", "buffer": b"RHMathPrivateChapterOne\\par\n\\typeout{RHMATH-EXECUTED-ONE}\n"},
+                    {"name": "two.tex", "mimeType": "text/plain", "buffer": b"RHMathPrivateChapterTwo\\par\n\\typeout{RHMATH-EXECUTED-TWO}\n"},
                 ])
                 expect(page.locator("#fileCount")).to_have_text("显示 2 / 2 个依赖文件")
                 for path in ("one.tex", "two.tex"):
@@ -239,7 +239,7 @@ http {{
                 page.locator("#previewMode").select_option("canvas")
                 expect(page.locator("#pdfCanvas canvas")).to_be_visible(timeout=30000)
                 page.locator("#files li").filter(has_text="two.tex").get_by_role("button", name="编辑", exact=True).click()
-                expect(page.locator("#dependencyText")).to_have_value("RHMathPrivateChapterTwo\\par\n")
+                expect(page.locator("#dependencyText")).to_have_value("RHMathPrivateChapterTwo\\par\n\\typeout{RHMATH-EXECUTED-TWO}\n")
                 page.locator("#dependencyText").evaluate("(node)=>node.setSelectionRange(0,0)")
                 page.locator("#syncChild").click()
                 expect(page.locator("#nativeExactInfo")).to_contain_text("原生查询返回", timeout=120000)
@@ -256,10 +256,10 @@ http {{
                 }""")
                 assert marker is not None
                 page.locator("#files li").filter(has_text="one.tex").get_by_role("button", name="编辑", exact=True).click()
-                expect(page.locator("#dependencyText")).to_have_value("RHMathPrivateChapterOne\\par\n")
+                expect(page.locator("#dependencyText")).to_have_value("RHMathPrivateChapterOne\\par\n\\typeout{RHMATH-EXECUTED-ONE}\n")
                 canvas.dblclick(position=marker)
                 expect(page.locator("#syncInfo")).to_contain_text("原生 SyncTeX 命中：two.tex:1", timeout=120000)
-                expect(page.locator("#dependencyText")).to_have_value("RHMathPrivateChapterTwo\\par\n")
+                expect(page.locator("#dependencyText")).to_have_value("RHMathPrivateChapterTwo\\par\n\\typeout{RHMATH-EXECUTED-TWO}\n")
                 with gateway.lock:
                     assert gateway.current.expires == ordinary_expiry
                 page.locator("#nativeExactRelease").click()
@@ -289,6 +289,8 @@ http {{
                 with zipfile.ZipFile(full_download.value.path()) as z:
                     full_text = subprocess.check_output(["pdftotext", "-", "-"], input=z.read("main.pdf")).decode("utf-8")
                     assert "RHMathPrivateChapterOne" in full_text and "RHMathPrivateChapterTwo" in full_text
+                    full_log = z.read("main.log").decode("utf-8", "replace").splitlines()
+                    assert "RHMATH-EXECUTED-ONE" in full_log and "RHMATH-EXECUTED-TWO" in full_log
                     full_publication = publication_audit(z.read("main.pdf"), markers=["RHMathPrivateChapterOne", "RHMathPrivateChapterTwo"])
                     assert full_publication["missingMarkerPositions"] == []
                 page.locator("#nativePublication").evaluate("(node)=>{for(let p=node;p;p=p.parentElement)if(p.tagName==='DETAILS')p.open=true}")
@@ -320,7 +322,16 @@ http {{
                     assert "RHMathPrivateChapterTwo" in draft_text and "RHMathPrivateChapterOne" not in draft_text
                     deps = json.loads(z.read("dependencies.json"))
                     observed = {e["path"] for e in deps["entries"] if e["kind"] == "project"}
-                    assert "two.tex" in observed and "one.tex" not in observed, observed
+                    assert deps["recorder"] == "present" and {"main.tex", "two.tex"} <= observed, observed
+                    # The LaTeX kernel may open excluded include files to check
+                    # existence. FLS INPUT is file access, not macro execution.
+                    # Check independent exact execution markers in the final log.
+                    draft_log = z.read("main.log").decode("utf-8", "replace").splitlines()
+                    assert "RHMATH-EXECUTED-TWO" in draft_log
+                    assert "RHMATH-EXECUTED-ONE" not in draft_log
+                    if "one.tex" in observed:
+                        expect(page.locator("#nativeChapterInfo")).to_contain_text("记录到其他章节文件访问")
+                    print("Chapter recorder observed:", sorted(observed), flush=True)
                 with gateway.lock:
                     assert gateway.current is None, "chapter task not released"
                 assert containers() == before
