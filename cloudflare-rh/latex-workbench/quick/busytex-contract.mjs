@@ -114,7 +114,7 @@ export function nativeFontRuntimeFailure(value){
  return /internal error[;,]\s*cannot read font names|cannot read font names\s*\(ucnv_open failed\)|XeTeX\s*\(FontMgr\)\s*(?:fontconfig|FreeType) initialization failed/i.test(String(value??''));
 }
 export function runtimeCapacityFailure(value){
- return /TeX capacity exceeded|out of memory|memory access out of bounds|allocation failed|not\s+enough\s+mem\s*o\s*ry\s+for\s+buffer\s+allocation|cannot\s+allocate\s+memory|cannot\s+enlarge\s+memory,\s*requested\s+\d+\s+bytes,\s*but\s+the\s+limit\s+is\s+\d+\s+bytes/i.test(String(value??''));
+ return /TeX capacity exceeded|out of memory|fatal:\s*memory exhausted|memory access out of bounds|allocation failed|not\s+enough\s+mem\s*o\s*ry\s+for\s+buffer\s+allocation|cannot\s+allocate\s+memory|cannot\s+enlarge\s+memory,\s*requested\s+\d+\s+bytes,\s*but\s+the\s+limit\s+is\s+\d+\s+bytes/i.test(String(value??''));
 }
 export function failureSummary(result){
  const entries=Array.isArray(result?.logs)?result.logs.slice(0,64):[];

@@ -937,3 +937,9 @@
 - PR #42 基线 `64714d0dbdf50080d04f6d269467fb0bf0f514da` 的[主站验收](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/48068760941) 12项前置检查及完整站点构建成功；共享工程浏览器在成果包篡改断言失败：添加字节被新长度预检拒绝，旧测试却期待摘要错误。后续 Office 原生、科研 TeX ZIP、AI 组卷因依赖产物缺失而失败，尚不能判定其自身功能失败。
 - 本轮分离长度篡改与等长摘要篡改，并在两次拒绝后验证项目版本未变；仍要求真实下载及后续完整链路验收。不改变生产检查或放松原件安全门槛。
 - [独立中文覆盖](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/48068760950) 与[浏览器编译](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/48068761010) 均在 Lua article 硬容量警告处失败，Lua book/Biber/MakeIndex 实际 PDF 文本通过。增加公开测试原稿的有界匹配日志、阶段信息和警告码，保留硬失败；宿主可用内存不能证明 WASM 堆根因。旧 Siglum XeTeX 字体读取失败仍独立阻塞。新提交测试待核验；未改生产、D1 或部署门禁。
+
+## 2026-12-08 共享资料可信读取与中文容量证据
+
+- 上轮 `772ff53` 的[主站验收](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/48073809757) 12项预检及完整构建通过；等长非法 JSON 在摘要之前解析，仍阻断真实归档及后续产物。统一已登记单项输入、复算、流水线和归档的有界读取与摘要校验顺序，摘要不符在 JSON 解析之前拒绝；保留结构、取消、版本及权限检查。增加等长非法 JSON 的合同回归，保留原浏览器断言。
+- [中文覆盖实编](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/48073809713) 返回 `Cannot enlarge memory, requested 604975104 bytes, but the limit is 603979776 bytes!` 及 `fatal: memory exhausted (realloc of 1190896 bytes).`，即请求约576.95 MiB超过576 MiB线性内存上限。后续输出PDF不抵消该历史硬故障；补充独立 fatal memory exhausted 识别与原始日志回归。未调整引擎内存、未宣称修复容量问题。
+- 独立数学、科研、专业计算、原生与分阶段LaTeX以及候选合同工作流成功；浏览器XeTeX字体故障与运行时身份回读仍独立阻塞。新提交待CI；生产、D1及发布门禁保持不变。

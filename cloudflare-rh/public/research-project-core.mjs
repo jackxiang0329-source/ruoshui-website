@@ -72,13 +72,24 @@ function canonical(v,depth=0){
 }
 // 取消不撤销已提交事务，但禁止继续读取、启动执行器或签发新回执。
 function checkProjectCancellation(signal){if(signal?.aborted)throw Error('本机项目操作已取消')}
-async function readRecord(file,limit,signal){
+async function readRecordBytes(file,limit,signal){
  checkProjectCancellation(signal);
  need(file&&int(file.size,1,limit)&&typeof file.arrayBuffer==='function','请选择有效的限额内 JSON 文件');
  const expectedSize=file.size;
  const bytes=await file.arrayBuffer();checkProjectCancellation(signal);need(bytes.byteLength===expectedSize,'读取长度不一致');
- const value=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));
- return {bytes,value};
+ return bytes;
+}
+function parseRecordBytes(bytes){return JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes))}
+async function readRecord(file,limit,signal){
+ const bytes=await readRecordBytes(file,limit,signal);
+ return {bytes,value:parseRecordBytes(bytes)};
+}
+// 已登记输入统一先核验字节与摘要，再进入 JSON 解析及执行器。
+async function readRegisteredRecord(file,limit,ref,signal){
+ const bytes=await readRecordBytes(file,limit,signal);
+ const hash=await sha256(bytes);checkProjectCancellation(signal);
+ need(ref&&ref.bytes===bytes.byteLength&&ref.sha256===hash,'原始输入与项目登记摘要不一致');
+ return {bytes,value:parseRecordBytes(bytes),hash};
 }
 // Shared pre-read contract for registered originals; names are not identity.
 function registeredInput(p,t,file,signal){
@@ -130,8 +141,7 @@ export async function verifyComputeRecord(project,taskId,recordFile,inputFile=nu
  const canonicalInput=canonical(input),canonicalExpected=canonical(expected);
  let boundInput=null;
  if(t.inputs.length){
-  const src=await readRecord(inputFile,directInputLimit(t.module),options.signal);boundInput=await sha256(src.bytes);
-  need(ref&&boundInput===ref.sha256&&src.bytes.byteLength===ref.bytes,'原始输入与项目登记摘要不一致');
+  const src=await readRegisteredRecord(inputFile,directInputLimit(t.module),ref,options.signal);boundInput=src.hash;
   need(canonical(src.value)===canonicalInput,'计算记录输入与登记原件不一致');
  }else need(inputFile===null,'未登记输入资料，请先建立相应任务引用');
  checkProjectCancellation(options.signal);
@@ -152,9 +162,8 @@ export async function verifyMeasurementRecord(project,taskId,recordFile,inputFil
  const input=canonical(d.input);
  let boundInput=null;
  if(t.inputs.length){
-  const src=await readRecord(inputFile,directInputLimit(t.module),signal);
-  boundInput=await sha256(src.bytes);
-  need(ref&&boundInput===ref.sha256&&src.bytes.byteLength===ref.bytes,'原始输入与项目登记摘要不一致');
+  const src=await readRegisteredRecord(inputFile,directInputLimit(t.module),ref,signal);
+  boundInput=src.hash;
   need(canonical(src.value)===input,'测量记录输入与登记原件不一致');
  }else need(inputFile===null,'未登记输入资料，请先建立相应任务引用');
  checkProjectCancellation(signal);await import('./research-measurement-core.js');checkProjectCancellation(signal);
@@ -237,8 +246,7 @@ export async function executeProjectTask(project,taskId,inputFile,options={}){
  const p=validateProject(project),byId=new Map(p.tasks.map(t=>[t.id,t])),t=byId.get(taskId),readiness=taskGate(t,byId,new Map(p.files.map(f=>[f.sha256,f])));
  need(readiness.ready,readiness.reason);
  const ref=registeredInput(p,t,inputFile,options.signal);
- const src=await readRecord(inputFile,directInputLimit(t.module),options.signal),input=src.value,boundInput=await sha256(src.bytes);
- need(ref&&ref.sha256===boundInput&&ref.bytes===src.bytes.byteLength,'原始输入与项目登记摘要不一致');
+ const src=await readRegisteredRecord(inputFile,directInputLimit(t.module),ref,options.signal),input=src.value,boundInput=src.hash;
  const normalized=validateDirectInput(t.module,input,src.bytes.byteLength),dependencies=dependencySnapshot(t,byId);
  const checkCancelled=()=>{if(options.signal?.aborted)throw Error('执行已取消')};
  checkCancelled();let record,result;
@@ -515,10 +523,9 @@ export async function executeProjectHandoffPipeline(project,sourceId,inputFile,c
  validateHandoffColumns(adapter,config.columns);
  const gate=executionReadiness(current,sourceId);need(gate.ready,gate.reason);
  const ref=registeredInput(current,source,inputFile,signal);
- const original=await readRecord(inputFile,directInputLimit(source.module),signal);
+ const original=await readRegisteredRecord(inputFile,directInputLimit(source.module),ref,signal);
  need(original.value?.op===adapter.sourceOp,'流水线仅支持多项式采样或科研数据清洗原始任务');
  if(source.module==='research')need(Array.isArray(original.value.columns)&&config.columns.every(c=>original.value.columns.includes(c)),'流水线统计列不在清洗任务选列中');
- need(ref&&ref.bytes===original.bytes.byteLength&&ref.sha256===await sha256(original.bytes),'原始输入与项目登记摘要不一致');
  checkProjectCancellation(signal);const originalFile=new File([original.bytes],'pipeline-original.json',{type:'application/json'});
  const records=[];let derived=null,failure=null,stage='source';
  const stop=()=>{if(signal?.aborted)throw Error('流水线已取消')};
@@ -591,11 +598,12 @@ export async function collectProjectEvidence(project,taskIds,files,{signal}={}){
  let total=0;
  for(const {file,size} of selected){
   checkProjectCancellation(signal);
-  const {bytes}=await readRecord(file,MAX_COMPUTE_RECORD,signal);
+  const bytes=await readRecordBytes(file,MAX_COMPUTE_RECORD,signal);
   need(bytes.byteLength===size,'读取长度不一致');
   const hash=await sha256(bytes);checkProjectCancellation(signal);
   need(required.has(hash)&&!sources.has(hash),'原始记录摘要不匹配或重复');
   need(required.get(hash).bytes===bytes.byteLength,'原始记录长度与回执不一致');
+  parseRecordBytes(bytes);
   const raw=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(bytes);
   need(await sha256(utf8.encode(raw))===hash,'原始记录无法无损编码');
   checkProjectCancellation(signal);sources.set(hash,{raw,bytes:bytes.byteLength});

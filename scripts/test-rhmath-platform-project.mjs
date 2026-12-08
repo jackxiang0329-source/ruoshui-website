@@ -556,6 +556,11 @@ for(const files of [evidenceFiles.slice(1),[evidenceFiles[0],evidenceFiles[0],ev
  const altered=new File([raw],'equal-length.json');
  assert.equal(altered.size,evidenceFiles[0].size);
  await assert.rejects(collectProjectEvidence(batchState,allIds,[altered,...evidenceFiles.slice(1)]),/摘要不匹配/);
+ // Invalid JSON of exactly the same size must fail identity before parsing.
+ const invalid=new Uint8Array(await evidenceFiles[0].arrayBuffer());
+ assert.equal(invalid[0],123);invalid[0]=91;
+ await assert.rejects(collectProjectEvidence(batchState,allIds,[new File([invalid],'invalid.json'),...evidenceFiles.slice(1)]),/摘要不匹配/);
+ assert.equal(JSON.stringify(batchState),beforeBundleCheck);
 }
 await assert.rejects(collectProjectEvidence(batchState,[allIds[0],allIds[0]],evidenceFiles),/不同/);
 await assert.rejects(collectProjectEvidence(apply(batchState,{type:'clear-receipt',id:allIds[0]}),allIds,evidenceFiles),/有效/);
@@ -735,6 +740,11 @@ console.log('大表格原始归档仍可核验；出版参考预算超限时拒�
  await assert.rejects(verifyComputeRecord(clean,allIds[0],recordTrap,trap,{factory:never}),/长度不匹配/);
  await assert.rejects(verifyComputeRecord(mp,mathTask.id,recordTrap,trap,{factory:never}),/未登记输入/);
  assert.deepEqual([reads,starts],[0,0]);
+ const altered=new Uint8Array(await mathSource.arrayBuffer());
+ assert.equal(altered[0],123);altered[0]=91;
+ const invalid=new File([altered],'invalid.json');
+ await assert.rejects(executeProjectTask(clean,allIds[0],invalid,{factory:never}),/摘要不一致/);
+ assert.equal(starts,0);
 }
 // Cancellation before and during file reads must not reach a worker or commit.
 {
