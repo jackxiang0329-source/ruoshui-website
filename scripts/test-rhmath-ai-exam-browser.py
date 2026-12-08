@@ -172,6 +172,7 @@ try:
         expect(page.locator('#practice-result')).to_contain_text('0 / 10')
         _,raw=downloaded(page,'#practice-download');report=json.loads(raw)
         assert report['earned']==0 and report['objectiveMax']==10 and len(report['wrong'])==1
+        assert report['progress']['rounds']==1 and report['progress']['initialEarned']==0 and report['progress']['remaining']==1
         assert 'fixture-secret' not in raw.decode()
         requests_before_retry=len(calls)
         page.locator('#practice-retry').click()
@@ -184,6 +185,10 @@ try:
         _,retry_raw=downloaded(page,'#practice-download')
         retry_report=json.loads(retry_raw)
         assert retry_report['earned']==10 and retry_report['pendingMax']==0 and not retry_report['wrong']
+        progress=retry_report['progress']
+        assert (progress['rounds'],progress['objectiveMax'],progress['initialEarned'],progress['latestEarned'],progress['recoveredPoints'],progress['remaining'])==(2,10,0,10,10,0)
+        assert progress['items'][0]['attempts']==2
+        expect(page.locator('#practice-result')).to_contain_text('原卷累计纠错：10 / 10 分')
         assert len(calls)==requests_before_retry
         expect(page.locator('#paper')).to_contain_text('A题')
         # A/B association explicitly detached before editing a single draft.
