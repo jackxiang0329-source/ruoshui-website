@@ -1,6 +1,8 @@
 import tempfile
 """Real-browser gate: requires the staged workbench and network access to the pinned TeX resources."""
 import argparse, hashlib, os, pathlib, subprocess, threading, zipfile, io, json
+from rhmath_compile_diagnostics import classify_compile_log, diagnostic_self_test
+diagnostic_self_test()
 parser=argparse.ArgumentParser(description='RHMath main-site real browser acceptance')
 parser.add_argument('--modules-only', action='store_true', help='real browser isolated tool acceptance without TeX compilation')
 parser.add_argument('--smoke', action='store_true', help='independent cold and engine-switch probes')
@@ -46,6 +48,8 @@ def compile_pdf(page,source,engine="auto"):
             try:
                 value=page.locator("#"+field).text_content(timeout=2000) or ""
                 print("["+field+"] "+value[:6000]+("\n…\n"+value[-12000:] if len(value)>6000 else ""),flush=True)
+                if field=="log":
+                    print("RHMATH-COMPILE-DIAGNOSTICS "+json.dumps({"engine":engine,"observedMarkers":classify_compile_log(value),"scope":"observed log markers only"}),flush=True)
             except Exception as exc:
                 print("["+field+"] unavailable: "+str(exc)[:300],flush=True)
         raise
