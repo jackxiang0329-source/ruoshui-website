@@ -498,6 +498,15 @@ jobs:
                   r=json.loads(z.read('result.json'))
                   print(p.name,r,flush=True)
                   assert r['schema']==2 and len(r['projectSha256'])==64
+                  if r['status'] != 'compiled':
+                      # Report the final TeX log and independent font diagnostics,
+                      # not recovered warnings from intermediate build passes.
+                      if 'dependencies.json' in z.namelist():
+                          print('FINAL FONT DIAGNOSTICS', p.name,
+                                json.loads(z.read('dependencies.json')).get('fontDiagnostics'), flush=True)
+                      if 'main.log' in z.namelist():
+                          print('FINAL TEX LOG', p.name,
+                                z.read('main.log')[-12000:].decode('utf-8','replace'), flush=True)
                   assert r['status']=='compiled', z.read('build.log')[-8000:]
                   text=subprocess.run(['pdftotext','-enc','UTF-8','-','-'],input=z.read('main.pdf'),stdout=subprocess.PIPE,check=True).stdout.decode('utf-8')
                   text=''.join(text.split())
