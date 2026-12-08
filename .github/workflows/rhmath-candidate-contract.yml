@@ -1,0 +1,84 @@
+name: RHMath continuous candidate contracts
+# Lightweight exact-revision checks; never substitutes for full browser/native release gates.
+on:
+  push:
+    branches: ['rhmath/unified-runtime-selftest-20261208']
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/rhmath-candidate-contract.yml'
+      - 'cloudflare-rh/src/latex-*.js'
+      - 'cloudflare-rh/src/unified-asset-route.mjs'
+      - 'cloudflare-rh/public/research-project-*.mjs'
+      - 'cloudflare-rh/latex-workbench/quick/**'
+      - 'cloudflare-rh/latex-workbench/native_*.py'
+      - 'cloudflare-rh/latex-workbench/test_native_*.py'
+      - 'scripts/test-rh-latex-*.mjs'
+      - 'scripts/test-rh-unified-*.mjs'
+      - 'scripts/test-rhmath-platform-project.mjs'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: rhmath-candidate-contract-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  browser-contracts:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify exact checked-out revision
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          echo "Candidate revision: $GITHUB_SHA"
+      - name: Shared project and task budgets
+        run: node scripts/test-rhmath-platform-project.mjs
+      - name: Runtime-specific health checks
+        run: node scripts/test-rh-latex-health.mjs
+      - name: Session protocol and final evidence contract
+        run: node scripts/test-rh-latex-session.mjs
+      - name: Same-origin fixed resources and static bridge
+        run: |
+          node scripts/test-rh-unified-asset-route.mjs
+          node scripts/test-rh-unified-bridge-stage.mjs
+      - name: Shared compile quality and SyncTeX coordinate rules
+        run: |
+          node cloudflare-rh/latex-workbench/quick/test-busytex-contract.mjs
+          node cloudflare-rh/latex-workbench/quick/test-synctex.mjs
+  native-contracts:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify exact checked-out revision
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          echo "Candidate revision: $GITHUB_SHA"
+      - name: Native environment catalog and intake policies
+        run: python3 -m unittest discover -s cloudflare-rh/latex-workbench -p test_native_job.py -v
+      - name: Native SyncTeX and private query policy
+        run: |
+          python3 -m unittest discover -s cloudflare-rh/latex-workbench -p test_native_sync_query.py -v
+          python3 -m unittest discover -s cloudflare-rh/latex-workbench -p test_native_sync_gateway.py -v
+  summary:
+    needs: [browser-contracts, native-contracts]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Require both exact-revision contract groups
+        env:
+          BROWSER: ${{ needs.browser-contracts.result }}
+          NATIVE: ${{ needs.native-contracts.result }}
+        run: |
+          printf 'Candidate revision: %s\nBrowser contracts: %s\nNative contracts: %s\n' "$GITHUB_SHA" "$BROWSER" "$NATIVE" >> "$GITHUB_STEP_SUMMARY"
+          echo 'Policy and fixture checks only. Not full browser, native TeX Live, or production release acceptance.' >> "$GITHUB_STEP_SUMMARY"
+          test "$BROWSER" = success && test "$NATIVE" = success
