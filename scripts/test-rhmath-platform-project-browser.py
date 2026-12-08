@@ -127,9 +127,16 @@ try:
         expect(other.locator("#status")).to_contain_text("项目版本已变化")
         other.locator("#refresh").click()
         expect(other.locator("#project-title")).to_have_text("最新名称")
+        other.locator("#source-file").set_input_files({"name":"retain-after-export.txt","mimeType":"text/plain","buffer":b"retain"})
         with other.expect_download() as info:
             other.locator("#export").click()
         download = info.value
+        assert other.locator("#source-file").evaluate("(n)=>n.files[0].name")=="retain-after-export.txt"
+        other.locator("#import-file").set_input_files({"name":"bad.json","mimeType":"application/json","buffer":b"\xff"})
+        other.locator("#import").click()
+        expect(other.locator("#status")).to_contain_text("操作未完成")
+        assert other.locator("#projects option").count()==1
+        expect(other.locator("#revision")).to_contain_text("本机版本 3")
         other.locator("#import-file").set_input_files(str(download.path()))
         other.locator("#import").click()
         expect(other.locator("#revision")).to_contain_text("本机版本 0")

@@ -314,7 +314,14 @@ export function createProjectBatchProposal(project,taskIds){
 export function validateProjectBatchProposal(project,proposal){
  const p=validateProject(project);
  need(obj(proposal,['schema','projectId','revision','taskIds'])&&proposal.schema==='rhmath-project-batch-plan/1'&&proposal.projectId===p.id&&proposal.revision===p.revision,'规划不属于当前项目版本；请重新规划');
- return planProjectBatch(p,proposal.taskIds);
+ return projectBatchResources(p,proposal.taskIds).plan;
+}
+export const MAX_BATCH_PROPOSAL_BYTES=16000;
+// Shared bounded byte reader, fatal UTF-8 and cancellation.
+export async function readProjectBatchProposal(project,file,{signal}={}){
+ const {value}=await readRecord(file,MAX_BATCH_PROPOSAL_BYTES,signal);
+ const plan=validateProjectBatchProposal(project,value);
+ checkProjectCancellation(signal);return plan;
 }
 // 项目校验保证任务按拓扑顺序存放；同一闭包用于计划预检、影响预览和实际回执失效。
 function affectedTaskIds(tasks,roots){
@@ -898,6 +905,11 @@ export function parseProject(raw){
  return validateProject(JSON.parse(raw));
 }
 export function importAsNew(raw,newId){const p=parseProject(raw);return validateProject({...p,id:newId,revision:0,tasks:p.tasks.map(({receipt,...task})=>task.handoff?{...task,handoff:{...task.handoff,sourceRecordSha256:'0'.repeat(64)}}:task)})}
+export async function readProjectManifestCopy(file,newId,{signal}={}){
+ const bytes=await readRecordBytes(file,MAX_MANIFEST,signal);
+ const copy=importAsNew(new TextDecoder('utf-8',{fatal:true}).decode(bytes),newId);
+ checkProjectCancellation(signal);return copy;
+}
 export function changeProject(current,expected,command){
  const p=validateProject(current);need(p.revision===expected,'项目版本已变化，请刷新后重试');
  need(command&&typeof command==='object','缺少操作');

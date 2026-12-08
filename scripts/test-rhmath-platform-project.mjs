@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {MODULES,newProject,validateProject,parseProject,importAsNew,changeProject,fileReference,taskRoute,MAX_FILE_BYTES,verifyMeasurementRecord,verifyComputeRecord,runProjectWorker,executionReadiness,projectTaskOverview,projectSourceOverview,projectReceiptImpact,executeProjectTask,planProjectBatch,projectBatchResources,expandProjectBatch,executeProjectBatch,verifyProjectBatchInputs,prepareProjectHandoff,executeProjectHandoffPipeline,projectPlanningMessages,parseProjectPlanningReply,validateProjectBatchProposal,createProjectBatchProposal,prepareProjectBatchResume,prepareProjectPipelineResume,extractProjectResult,collectProjectEvidence,verifyProjectResultBundle,prepareProjectPublicationReference,parseProjectPublicationReference,verifyProjectPublicationReference,formatProjectPublicationReport,prepareProjectPublicationReport,formatProjectPublicationTex,prepareProjectPublicationTex,formatProjectPublicationOffice,prepareProjectPublicationOffice,auditProjectSources,MAX_SOURCE_AUDIT_BYTES,prepareProjectSourceRegistration,MAX_FILES} from '../cloudflare-rh/public/research-project-core.mjs';
+import {MODULES,newProject,validateProject,parseProject,importAsNew,readProjectManifestCopy,readProjectBatchProposal,MAX_MANIFEST,MAX_BATCH_PROPOSAL_BYTES,changeProject,fileReference,taskRoute,MAX_FILE_BYTES,verifyMeasurementRecord,verifyComputeRecord,runProjectWorker,executionReadiness,projectTaskOverview,projectSourceOverview,projectReceiptImpact,executeProjectTask,planProjectBatch,projectBatchResources,expandProjectBatch,executeProjectBatch,verifyProjectBatchInputs,prepareProjectHandoff,executeProjectHandoffPipeline,projectPlanningMessages,parseProjectPlanningReply,validateProjectBatchProposal,createProjectBatchProposal,prepareProjectBatchResume,prepareProjectPipelineResume,extractProjectResult,collectProjectEvidence,verifyProjectResultBundle,prepareProjectPublicationReference,parseProjectPublicationReference,verifyProjectPublicationReference,formatProjectPublicationReport,prepareProjectPublicationReport,formatProjectPublicationTex,prepareProjectPublicationTex,formatProjectPublicationOffice,prepareProjectPublicationOffice,auditProjectSources,MAX_SOURCE_AUDIT_BYTES,prepareProjectSourceRegistration,MAX_FILES} from '../cloudflare-rh/public/research-project-core.mjs';
 const id=n=>n.toString(16).padStart(32,'0'),hash=n=>n.toString(16).padStart(64,'0');
 const p=newProject(id(1),'综合科研');assert.equal(p.revision,0);
 const f={sha256:hash(1),name:'实验.csv',bytes:8};
@@ -49,6 +49,15 @@ assert.throws(()=>validateProject({...s,tasks:[...s.tasks].reverse()}));
 assert.throws(()=>parseProject(' '.repeat(300000)));
 assert.deepEqual(parseProject(JSON.stringify(s)),s);
 const copy=importAsNew(JSON.stringify(s),id(10));assert.equal(copy.id,id(10));assert.equal(copy.revision,0);assert.deepEqual(copy.tasks,s.tasks);
+{
+ const file=new File([JSON.stringify(s)],'project.json');
+ assert.deepEqual(await readProjectManifestCopy(file,id(10)),copy);
+ let reads=0;
+ await assert.rejects(readProjectManifestCopy({size:MAX_MANIFEST+1,arrayBuffer:async()=>{reads++;throw Error('不应读取')}},id(10)),/限额/);assert.equal(reads,0);
+ await assert.rejects(readProjectManifestCopy({size:1,arrayBuffer:()=>file.arrayBuffer()},id(10)),/长度/);
+ await assert.rejects(readProjectManifestCopy(new File([Uint8Array.of(0xff)],'bad.json'),id(10)));
+ const stop=new AbortController();await assert.rejects(readProjectManifestCopy({size:file.size,arrayBuffer:async()=>{stop.abort();return file.arrayBuffer()}},id(10),{signal:stop.signal}),/取消/);
+}
 const removed=changeProject(changeProject(changeProject(s,3,{type:'remove-task',id:id(3)}),4,{type:'remove-task',id:id(2)}),5,{type:'remove-file',sha256:f.sha256});assert.equal(removed.files.length,0);
 const ref=await fileReference(new File(['abc'],'data.txt'));assert.equal(ref.sha256,'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad');assert.equal(ref.bytes,3);
 // Atomic multi-file registration: bounded preflight, dedup, cancellation and CAS.
@@ -302,6 +311,10 @@ assert.deepEqual(planProjectBatch(clean,[...allIds].reverse()).map(t=>t.id),allI
  assert.deepEqual(manual,{schema:'rhmath-project-batch-plan/1',projectId:clean.id,revision:clean.revision,taskIds:allIds});
  assert.deepEqual(manual,parseProjectPlanningReply(clean,JSON.stringify({taskIds:[...allIds].reverse()})));
  assert.deepEqual(validateProjectBatchProposal(clean,JSON.parse(JSON.stringify(manual))).map(t=>t.id),allIds);
+ assert.deepEqual((await readProjectBatchProposal(clean,new File([JSON.stringify(manual)],'plan.json'))).map(t=>t.id),allIds);
+ await assert.rejects(readProjectBatchProposal({...clean,revision:clean.revision+1},new File([JSON.stringify(manual)],'plan.json')),/版本/);
+ await assert.rejects(readProjectBatchProposal(clean,{size:MAX_BATCH_PROPOSAL_BYTES+1,arrayBuffer:async()=>{throw Error('不应读取')}}),/限额/);
+ await assert.rejects(readProjectBatchProposal(clean,new File([Uint8Array.of(0xff)],'bad.json')));
  assert.throws(()=>validateProjectBatchProposal({...clean,revision:clean.revision+1},manual),/版本/);
  assert.throws(()=>createProjectBatchProposal(clean,[allIds[1]]),/前序/);
  assert.throws(()=>createProjectBatchProposal(clean,[allIds[0],allIds[0]]),/不重复/);

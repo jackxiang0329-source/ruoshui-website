@@ -1,4 +1,4 @@
-import {MODULES,MAX_MANIFEST,newProject,importAsNew,prepareProjectSourceRegistration,taskRoute,verifyMeasurementRecord,verifyComputeRecord,projectTaskOverview,projectSourceOverview,projectReceiptImpact,executeProjectTask,planProjectBatch,projectBatchResources,expandProjectBatch,executeProjectBatch,verifyProjectBatchInputs,HANDOFF_ADAPTERS,prepareProjectHandoff,executeProjectHandoffPipeline,validateProjectBatchProposal,createProjectBatchProposal,prepareProjectBatchResume,MAX_BATCH_RESUME_BYTES,prepareProjectPipelineResume,MAX_PIPELINE_RESUME_BYTES,extractProjectResult,collectProjectEvidence,verifyProjectResultBundle,prepareProjectPublicationReference,verifyProjectPublicationReference,prepareProjectPublicationReport,prepareProjectPublicationTex,prepareProjectPublicationOffice,auditProjectSources} from './research-project-core.mjs';
+import {MODULES,MAX_MANIFEST,newProject,readProjectManifestCopy,readProjectBatchProposal,MAX_BATCH_PROPOSAL_BYTES,prepareProjectSourceRegistration,taskRoute,verifyMeasurementRecord,verifyComputeRecord,projectTaskOverview,projectSourceOverview,projectReceiptImpact,executeProjectTask,planProjectBatch,projectBatchResources,expandProjectBatch,executeProjectBatch,verifyProjectBatchInputs,HANDOFF_ADAPTERS,prepareProjectHandoff,executeProjectHandoffPipeline,validateProjectBatchProposal,createProjectBatchProposal,prepareProjectBatchResume,MAX_BATCH_RESUME_BYTES,prepareProjectPipelineResume,MAX_PIPELINE_RESUME_BYTES,extractProjectResult,collectProjectEvidence,verifyProjectResultBundle,prepareProjectPublicationReference,verifyProjectPublicationReference,prepareProjectPublicationReport,prepareProjectPublicationTex,prepareProjectPublicationOffice,auditProjectSources} from './research-project-core.mjs';
 import {openProjects,listProjects,getProject,createProject,commitProject,deleteProject} from './research-project-store.mjs';
 const $=id=>document.getElementById(id),make=(tag,text)=>{const x=document.createElement(tag);if(text!==undefined)x.textContent=text;return x};
 const uid=()=>crypto.randomUUID().replaceAll('-','');
@@ -21,9 +21,9 @@ function formatReceiptImpact(impact){
 }
 const receiptImpactText=(project,ids)=>formatReceiptImpact(projectReceiptImpact(project,ids));
 function showBatchPlan(plan,select=false){
+ const resources=projectBatchResources(current,plan.map(t=>t.id));
  $('batch-input-verification').textContent='';
  if(select){const chosen=new Set(plan.map(t=>t.id));for(const o of $('batch-tasks').options)o.selected=chosen.has(o.value)}
- const resources=projectBatchResources(current,plan.map(t=>t.id));
  $('batch-preview').textContent=plan.map((t,i)=>(i+1)+'. '+t.title+' — '+current.files.find(f=>f.sha256===t.input).name).join('\n')+'\n'+receiptImpactText(current,plan.map(t=>t.id))+'\n\n需选择 '+resources.inputs.length+' 份登记原件（去重后 '+resources.totalBytes+' 字节）：\n'+resources.inputs.map(f=>f.name+' · '+f.sha256.slice(0,12)+' · '+f.bytes+' 字节 · '+f.taskIds.length+' 项任务').join('\n')+'\n仅清单预算预检，仍须选择并验证原件。';
 }
 
@@ -202,12 +202,12 @@ async function refreshChecked(snapshot,result,message){
  if(current?.id!==snapshot.id||current.revision!==snapshot.revision||result.projectId!==snapshot.id||result.revision!==snapshot.revision)throw Error(message);
 }
 // Preserve selected files on a successful preflight; invalidate them only on stale state.
-async function ensureCurrentVersion(snapshot){
+async function ensureCurrentVersion(snapshot,message='项目版本已变化，请重新选择任务与登记原件'){
  if(!snapshot)throw Error('请先建立项目');
  const latest=await getProject(db,snapshot.id);
  if(!latest||latest.revision!==snapshot.revision){
   await refresh(snapshot.id);
-  throw Error('项目版本已变化，请重新选择任务与登记原件');
+  throw Error(message);
  }
 }
 // Reuse the existing cancel control for local read-only integrity operations.
@@ -231,14 +231,15 @@ for(const id of ['task-filter-module','task-filter-state','task-filter-source'])
 $('task-filter-reset').onclick=resetTaskFilters;
 $('projects').addEventListener('change',()=>{current=rows.find(p=>p.id===$('projects').value)||null;$('task-title').value='';render();status('已切换本机项目；请重新选择原始资料与任务。')});
 $('cancel-replay').onclick=()=>{replayAbort?.abort();$('cancel-replay').disabled=true;status('已请求取消计算。')};
-$('batch-import-plan').onclick=()=>run(async()=>{
- const snapshot=current,f=$('batch-proposal').files?.[0];if(!snapshot||!f||f.size>16000)throw Error('请选择不超过16 KB的候选计划 JSON');
- const proposal=JSON.parse(await f.text());
- await refreshChecked(snapshot,{projectId:snapshot.id,revision:snapshot.revision},'项目版本已变化，请重新选择候选计划');
- const plan=validateProjectBatchProposal(current,proposal);
- showBatchPlan(plan,true);
+$('batch-import-plan').onclick=()=>run(()=>withReadCancellation(async(signal,check)=>{
+ const snapshot=current,f=$('batch-proposal').files?.[0];if(!snapshot||!f||f.size>MAX_BATCH_PROPOSAL_BYTES)throw Error('请选择不超过16 KB的候选计划 JSON');
+ const stale='项目版本已变化，请重新选择候选计划';
+ await ensureCurrentVersion(snapshot,stale);check();
+ const plan=await readProjectBatchProposal(snapshot,f,{signal});
+ await ensureCurrentVersion(snapshot,stale);check();
+ showBatchPlan(plan,true);$('batch-proposal').value='';
  status('已载入同版本候选计划；尚未执行，请核对计划并选择原件。');
-});
+}));
 $('batch-resume').onclick=()=>run(()=>withReadCancellation(async(signal,check)=>{
  const f=$('batch-resume-file').files?.[0],snapshot=current;
  if(!f||f.size>MAX_BATCH_RESUME_BYTES)throw Error('请选择不超过34 MiB的部分批量结果包');
@@ -464,8 +465,17 @@ $('add-file').onclick=()=>run(()=>withReadCancellation(async(signal,check)=>{
  }
 }));
 $('add-task').onclick=()=>run(async()=>{await mutate({type:'add-task',task:{id:uid(),module:$('module').value,title:$('task-title').value.trim(),inputs:selected($('inputs')),dependsOn:selected($('depends'))}});$('task-title').value=''});
-$('import').onclick=()=>run(async()=>{const f=$('import-file').files[0];if(!f||f.size>MAX_MANIFEST)throw Error('请选择不超过256 KiB的项目 JSON');const p=await createProject(db,importAsNew(await f.text(),uid()));$('import-file').value='';await refresh(p.id);status('已导入独立副本，不覆盖原项目；历史复算摘要须重新核验。')});
-$('export').onclick=()=>run(async()=>{const requested=current?.id;await refresh(requested);if(!requested||current?.id!==requested)throw Error('项目不存在，请重新选择');requestDownload(JSON.stringify(current),'application/json','rhmath-project-'+current.id+'.json');status('已请求导出清单；不包含原始文件。')});
+$('import').onclick=()=>run(()=>withReadCancellation(async(signal,check)=>{
+ const f=$('import-file').files[0];if(!f||f.size>MAX_MANIFEST)throw Error('请选择不超过256 KiB的项目 JSON');
+ const copy=await readProjectManifestCopy(f,uid(),{signal});check();
+ const p=await createProject(db,copy);
+ $('import-file').value='';await refresh(p.id);status('已导入独立副本，不覆盖原项目；历史复算摘要须重新核验。');
+}));
+$('export').onclick=()=>run(async()=>{
+ const snapshot=current;await ensureCurrentVersion(snapshot,'项目版本已变化，请核对最新清单后重新导出');
+ requestDownload(JSON.stringify(snapshot),'application/json','rhmath-project-'+snapshot.id+'.json');
+ status('已请求导出清单；不包含原始文件。');
+});
 $('delete').onclick=()=>run(async()=>{if(!current)return;if(!confirm('删除本机项目清单？不会删除原始文件。'))return;await deleteProject(db,current.id,current.revision);await refresh();status('已删除本机项目清单。')});
 lock(true);
 try{db=await openProjects();await refresh();status('本机存储已就绪；未进行云同步。')}catch(e){db=null;status('本机存储不可用：'+(e?.message||String(e)))}finally{lock(false)}
