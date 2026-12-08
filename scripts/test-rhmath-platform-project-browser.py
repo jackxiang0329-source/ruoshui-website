@@ -182,6 +182,25 @@ try:
             else:
                 assert result['result']['coefficients']==['4','3','2']
             expect(row).to_contain_text('本机执行已返回')
+        # Title-only edit preserves both receipts; input edits invalidate both.
+        mathrow.locator("summary").filter(has_text="修改任务计划").click()
+        mathrow.get_by_label("修改任务名称",exact=True).fill("数学任务临时改名")
+        mathrow.get_by_role("button",name="保存任务修改",exact=True).click()
+        renamed=other.locator('#tasks .entry').filter(has=other.get_by_text('数学任务临时改名',exact=True))
+        expect(renamed).to_contain_text("本机执行已返回")
+        expect(researchrow).to_contain_text("本机执行已返回")
+        renamed.locator("summary").filter(has_text="修改任务计划").click()
+        renamed.get_by_label("修改任务名称",exact=True).fill("直接执行数学")
+        renamed.get_by_label("修改任务原始资料",exact=True).select_option([])
+        renamed.get_by_role("button",name="保存任务修改",exact=True).click()
+        expect(mathrow).not_to_contain_text("本机执行已返回")
+        expect(researchrow).not_to_contain_text("本机执行已返回")
+        expect(researchrow).to_contain_text("等待前序任务本机执行")
+        mathrow.locator("summary").filter(has_text="修改任务计划").click()
+        math_choice=mathrow.get_by_label("修改任务原始资料",exact=True).locator("option").filter(has_text="math-task.json").get_attribute("value")
+        mathrow.get_by_label("修改任务原始资料",exact=True).select_option(math_choice)
+        mathrow.get_by_role("button",name="保存任务修改",exact=True).click()
+        expect(mathrow.get_by_role("button",name="直接执行并导出")).to_be_visible()
         mathrow.get_by_label('执行输入 JSON',exact=True).set_input_files(sources['math'])
         with other.expect_download(timeout=45000):
             mathrow.get_by_role('button',name='直接执行并导出').click()
