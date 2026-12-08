@@ -1,4 +1,4 @@
-import {MODULES,MAX_MANIFEST,newProject,importAsNew,fileReference,taskRoute,verifyMeasurementRecord,verifyComputeRecord,executionReadiness,executeProjectTask,planProjectBatch,expandProjectBatch,executeProjectBatch,HANDOFF_ADAPTERS,prepareProjectHandoff,executeProjectHandoffPipeline,validateProjectBatchProposal,prepareProjectBatchResume,MAX_BATCH_RESUME_BYTES,prepareProjectPipelineResume,MAX_PIPELINE_RESUME_BYTES,extractProjectResult,collectProjectEvidence,verifyProjectResultBundle,prepareProjectPublicationReference,verifyProjectPublicationReference,prepareProjectPublicationReport,prepareProjectPublicationTex,prepareProjectPublicationOffice,auditProjectSources} from './research-project-core.mjs';
+import {MODULES,MAX_MANIFEST,newProject,importAsNew,fileReference,taskRoute,verifyMeasurementRecord,verifyComputeRecord,projectTaskOverview,executeProjectTask,planProjectBatch,expandProjectBatch,executeProjectBatch,HANDOFF_ADAPTERS,prepareProjectHandoff,executeProjectHandoffPipeline,validateProjectBatchProposal,prepareProjectBatchResume,MAX_BATCH_RESUME_BYTES,prepareProjectPipelineResume,MAX_PIPELINE_RESUME_BYTES,extractProjectResult,collectProjectEvidence,verifyProjectResultBundle,prepareProjectPublicationReference,verifyProjectPublicationReference,prepareProjectPublicationReport,prepareProjectPublicationTex,prepareProjectPublicationOffice,auditProjectSources} from './research-project-core.mjs';
 import {openProjects,listProjects,getProject,createProject,commitProject,deleteProject} from './research-project-store.mjs';
 const $=id=>document.getElementById(id),make=(tag,text)=>{const x=document.createElement(tag);if(text!==undefined)x.textContent=text;return x};
 const uid=()=>crypto.randomUUID().replaceAll('-','');
@@ -44,19 +44,22 @@ function render(){
  $('rename-title').value=current.title;
  choices($('inputs'),current.files.map(f=>[f.name+' · '+f.sha256.slice(0,12),f.sha256]));
  choices($('depends'),current.tasks.map(t=>[t.title,t.id]));
- choices($('batch-tasks'),current.tasks.filter(t=>['math','research','measurement'].includes(t.module)&&t.inputs.length===1).map(t=>[MODULES[t.module].label+' · '+t.title,t.id]));
+ const overview=projectTaskOverview(current),byId=new Map(overview.tasks.map(t=>[t.id,t])),n=overview.counts;
+ $('task-overview').textContent='任务 '+n.total+' 项 · 直接执行回执 '+n.executed+' · 仅复算 '+n.recomputed+' · 未核验 '+n.planned+'；当前可发起执行 '+n.ready+' · 执行条件未满足 '+n.blocked+' · 仅导航 '+n.navigationOnly;
+ const taskOptions=tasks=>tasks.map(t=>[MODULES[t.module].label+' · '+t.title,t.id]);
+ choices($('batch-tasks'),taskOptions(overview.tasks.filter(t=>t.canSelectBatch)));
  $('batch-preview').textContent='请选择任务与登记原件。';
- choices($('evidence-tasks'),current.tasks.filter(t=>t.receipt?.kind.endsWith('-executed/1')).map(t=>[MODULES[t.module].label+' · '+t.title,t.id]));
- choices($('publication-tasks'),current.tasks.filter(t=>t.receipt?.kind.endsWith('-executed/1')).map(t=>[MODULES[t.module].label+' · '+t.title,t.id]));
- choices($('result-task'),current.tasks.filter(t=>t.receipt?.kind.endsWith('-executed/1')).map(t=>[MODULES[t.module].label+' · '+t.title,t.id]));
+ const resultOptions=taskOptions(overview.tasks.filter(t=>t.receiptState==='executed'));
+ for(const id of ['evidence-tasks','publication-tasks','result-task'])choices($(id),resultOptions);
  $('source-audit-summary').textContent='';
  $('files').replaceChildren();
  for(const f of current.files){const row=make('div');row.className='entry';row.append(make('strong',f.name),make('p',f.bytes+' 字节'),make('code',f.sha256),make('p'),button('移除引用',()=>mutate({type:'remove-file',sha256:f.sha256})));$('files').append(row)}
  $('tasks').replaceChildren();
  for(const t of current.tasks){
+  const view=byId.get(t.id);
   const row=make('div');row.className='entry';const a=make('a','打开模块');a.href=taskRoute(t);a.target='_blank';a.rel='noopener';
   const heading=make('strong',t.title);heading.dataset.taskTitle='true';row.dataset.taskId=t.id;
-  row.append(heading,make('p',MODULES[t.module].label+(t.receipt?(t.receipt.kind.endsWith('-executed/1')?' · 本机执行已返回（非独立正确性认证）':' · 本机复算一致（非独立正确性认证）'):' · 计划（未核验执行）')),make('p','资料：'+(t.inputs.map(h=>current.files.find(f=>f.sha256===h).name).join('、')||'无')+'；依赖：'+(t.dependsOn.map(i=>current.tasks.find(x=>x.id===i).title).join('、')||'无')),a,make('p'),button('删除计划',()=>mutate({type:'remove-task',id:t.id})));if(t.receipt){row.append(make('p',t.receipt.boundInput?'已绑定登记原件':'无登记原件绑定；只验证记录内输入'),make('p','原记录 SHA-256'),make('code',t.receipt.recordSha256),make('p','计算结果 SHA-256'),make('code',t.receipt.resultSha256),make('p'),button('移除复算摘要',()=>mutate({type:'clear-receipt',id:t.id})))}
+  row.append(heading,make('p',MODULES[t.module].label+(t.receipt?(view.receiptState==='executed'?' · 本机执行已返回（非独立正确性认证）':' · 本机复算一致（非独立正确性认证）'):' · 计划（未核验执行）')),make('p','资料：'+(t.inputs.map(h=>current.files.find(f=>f.sha256===h).name).join('、')||'无')+'；依赖：'+(t.dependsOn.map(i=>current.tasks.find(x=>x.id===i).title).join('、')||'无')),a,make('p'),button('删除计划',()=>mutate({type:'remove-task',id:t.id})));if(t.receipt){row.append(make('p',t.receipt.boundInput?'已绑定登记原件':'无登记原件绑定；只验证记录内输入'),make('p','原记录 SHA-256'),make('code',t.receipt.recordSha256),make('p','计算结果 SHA-256'),make('code',t.receipt.resultSha256),make('p'),button('移除复算摘要',()=>mutate({type:'clear-receipt',id:t.id})))}
   if(!t.handoff){
    const edit=make('details'),name=make('input'),inputs=make('select'),deps=make('select');
    edit.append(make('summary','修改任务计划'));name.value=t.title;name.maxLength=120;name.setAttribute('aria-label','修改任务名称');
@@ -76,7 +79,7 @@ function render(){
     await mutate({type:'edit-task',id:t.id,title:name.value.trim(),inputs:newInputs,dependsOn:newDeps});
    }));row.append(edit);
   }else row.append(make('p','成果交接计划由实际执行记录生成，不支持手动修改。'));
-  if(['measurement','math','research'].includes(t.module)&&!t.dependsOn.length&&t.inputs.length<=1){
+  if(view.canReplay){
    const measurement=t.module==='measurement',name=measurement?'测量':t.module==='math'?'数学':'科研';
    const record=make('input');record.type='file';record.accept='.json,application/json';record.setAttribute('aria-label',name+'结果 JSON');
    const label=make('label',name+'工作台导出的单项结果 JSON');label.append(record);row.append(label);
@@ -86,10 +89,10 @@ function render(){
     try{const receipt=measurement?await verifyMeasurementRecord(snapshot,t.id,record.files[0],source.files[0]||null):await verifyComputeRecord(snapshot,t.id,record.files[0],source.files[0]||null,{signal:controller.signal});if(controller.signal.aborted)throw Error('复算已取消');
      const next=await commitProject(db,snapshot.id,snapshot.revision,{type:measurement?'attach-measurement':'attach-computation',id:t.id,receipt});await refresh(next.id);status(name+'记录本机复算一致；已保存摘要，不代表独立正确性认证。')
     }finally{replayAbort=null;lock(busy)}}));
-  }else if(['measurement','math','research'].includes(t.module))row.append(make('p','当前只支持无前序依赖、最多一份原始输入的单项计算记录复算。'));
+  }else if(view.direct)row.append(make('p','当前只支持无前序依赖、最多一份原始输入的单项计算记录复算。'));
   if(t.handoff)row.append(make('p','成果交接：'+HANDOFF_ADAPTERS[t.handoff.adapter].label),make('p','上游记录 SHA-256'),make('code',t.handoff.sourceRecordSha256));
-  if(['measurement','math','research'].includes(t.module)){
-   const gate=executionReadiness(current,t.id);row.append(make('p',gate.reason));
+  if(view.direct){
+   const gate=view.gate;row.append(make('p',gate.reason));
    if(gate.ready){
     const source=make('input');source.type='file';source.accept='.json,application/json';source.setAttribute('aria-label','执行输入 JSON');
     const l=make('label','选择已登记的原始任务 JSON');l.append(source);row.append(l);
@@ -127,7 +130,7 @@ function render(){
     }
    }
   }
-  if(t.receipt?.kind.endsWith('-executed/1')&&['math','research'].includes(t.module)){
+  if(view.receiptState==='executed'&&['math','research'].includes(t.module)){
    const details=make('details'),summary=make('summary','生成下游科研任务');details.append(summary,make('p','根据当前任务的原始导出结果生成下游任务 JSON。'));
    const record=make('input');record.type='file';record.accept='.json,application/json';record.setAttribute('aria-label','交接源结果 JSON');const label=make('label','选择当前任务的原始结果记录');label.append(record);details.append(label);
    const readConfig=handoffFields(details,t.module,'交接下游分析','交接数值列');
