@@ -46,9 +46,12 @@ console.log('统一BusyTeX：同源握手、版本锁定、错误关闭、附件
 {
  const clean='Output written on main.pdf (1 page).';
  const pass=(cmd,channels={})=>({cmd,exit_code:0,texmflog:'',missfontlog:'',log:'',stdout:'',stderr:'',...channels});
- const raw=logs=>({success:true,exitCode:0,logs,pdf:new TextEncoder().encode('%PDF-1.4\n'+'x'.repeat(200)+'\n%%EOF\n'),log:logs.map(p=>[`$ ${p.cmd}`,`EXITCODE: ${p.exit_code}`,'','TEXMFLOG:',p.texmflog,'==','MISSFONTLOG:',p.missfontlog,'==','LOG:',p.log,'==','STDOUT:',p.stdout,'==','STDERR:',p.stderr,'======'].join('\n')).join('\n\n')});
+ const raw=logs=>({success:true,exitCode:0,logs,pdf:new TextEncoder().encode('%PDF-1.4\n'+'x'.repeat(1200)+'\n%%EOF\n'),log:logs.map(p=>[`$ ${p.cmd}`,`EXITCODE: ${p.exit_code}`,'','TEXMFLOG:',p.texmflog,'==','MISSFONTLOG:',p.missfontlog,'==','LOG:',p.log,'==','STDOUT:',p.stdout,'==','STDERR:',p.stderr,'======'].join('\n')).join('\n\n')});
  const early=pass('xelatex main.tex',{stdout:'LaTeX Warning: There were undefined references.\nNo file main.bbl.'}),final=pass('xelatex main.tex',{log:clean});
- const result=await unifiedResult(raw([early,final]));
+ // Synthetic byte fixture tests the bridge contract only, not PDF rendering.
+ const valid=raw([early,final]);
+ for(const bad of [{...valid,pdf:valid.pdf.slice(0,200)},{...valid,pdf:new TextEncoder().encode('%PDF-1.4\n'+'x'.repeat(200)+'\n%%EOF\n')},{...valid,exitCode:1},{...valid,success:false}])assert.equal((await unifiedResult(bad)).success,false);
+ const result=await unifiedResult(valid);
  assert.equal(result.success,true);assert.equal(result.error,'');assert.equal(result.qualityPasses.length,2);
  assert.equal(assessCompileResult(result,{unified:true}).reusable,true);
  assert.equal(assessCompileResult(result).reusable,false);

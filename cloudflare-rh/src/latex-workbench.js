@@ -2390,7 +2390,7 @@ async function deliverAiPdf(signal,{trace=null,preflight=null,repairRounds=0,com
  if(!file||!url||!compileEvidence)throw Error('当前工程没有经过本次实编确认的可交付 PDF。');
  const current=()=>file===pdfFile&&url===pdfUrl&&generation===editGeneration;
  $('aiDeliveryPdf').href=url;$('aiDeliveryPdf').download=file.name;$('aiDelivery').hidden=false;
- const layout=layoutLogReport(logText),warnings=[...new Set([...compileEvidence.warnings,...logWarnings(logText),...layout.findings,...(compileEvidence.requiresReview&&!compileEvidence.warnings.length?['编译引擎质量检查仍需核验']:[]),...(preflight?.requiresReview?['工程预检存在待核对项']:[])])];
+ const layout=layoutLogReport(logText),warnings=[...new Set([...compileEvidence.warnings,...layout.findings,...(compileEvidence.requiresReview&&!compileEvidence.warnings.length?['编译引擎质量检查仍需核验']:[]),...(preflight?.requiresReview?['工程预检存在待核对项']:[])])];
  const record={file,generation,identity:pdfCompileIdentity,trace,preflight,repairRounds,compileEvidence,visualRequested,companionRequested,companion:null,log:logDownloadText,audit:null,visual:null};
  aiDeliveryRecord=record;$('aiDeliveryBundle').disabled=!record.identity;
  document.getElementById('aiJointOfficeInfo')?.remove();
