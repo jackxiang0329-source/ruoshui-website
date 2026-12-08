@@ -144,6 +144,27 @@ await assert.rejects(()=>readCatalog(guides,new URLSearchParams(),{fetcher:async
 const staleResponse=await readCatalog(guides,new URLSearchParams(),{fetcher:async()=>Response.json({total:1,items:[{id:'A'}]},{headers:{'X-Open-Math-Cache':'stale','X-Open-Math-Cached-At':'2026-11-28T00:00:00Z'}})});
 assert.ok(staleResponse.stale&&catalogNotice(staleResponse).includes('此前成功'));
 
+// Offline fallback must not turn user cancellation into stale results.
+{
+ const sampleGuides={
+  a:{title:'拓扑',field:'拓扑学'},b:{title:'辛几何',field:'辛几何'},
+  c:{title:'信息',field:'信息论'},d:{title:'偏微分方程',field:'偏微分方程'}
+ };
+ for(const [field,want] of [['General Topology','a'],[' general topology ','a'],['拓扑学','a'],['Geometry','b'],['Computer Science','c'],['Analysis','d']])
+  assert.deepEqual(offlineCatalog(sampleGuides,new URLSearchParams({field})).items.map(x=>x.id),[want]);
+ for(const [params,want] of [[{limit:'1',offset:'1'},['b']],[{limit:'1.5',offset:'-1'},['a','b','c','d']],[{offset:'Infinity'},['a','b','c','d']],[{offset:'9'},[]],[{limit:'1e2'},['a','b','c','d']],[{offset:'9007199254740992'},['a','b','c','d']]])
+  assert.deepEqual(offlineCatalog(sampleGuides,new URLSearchParams(params)).items.map(x=>x.id),want);
+ const cancelled=new AbortController();cancelled.abort();let called=false;
+ await assert.rejects(readCatalog(sampleGuides,new URLSearchParams(),{signal:cancelled.signal,fetcher:async()=>{called=true;throw Error('unexpected request')}}),{name:'AbortError'});
+ assert.equal(called,false);
+ await assert.rejects(readCatalog(sampleGuides,new URLSearchParams(),{fetcher:async()=>{throw new DOMException('cancelled','AbortError')}}),{name:'AbortError'});
+ const during=new AbortController();
+ await assert.rejects(readCatalog(sampleGuides,new URLSearchParams(),{signal:during.signal,fetcher:async()=>({ok:true,json:async()=>{during.abort();return {total:1,items:[{id:'a'}]}}})}),{name:'AbortError'});
+ assert.equal((await readCatalog(sampleGuides,new URLSearchParams(),{fetcher:async()=>{throw Error('network')}})).offline,true);
+ console.log('开放数学离线学科、分页与请求取消17项回归通过');
+}
+
+
 const req=(p,method='GET')=>worker.fetch(new Request('https://example.test'+p,{method}),{},{}); 
 const original=globalThis.fetch;let calls=[];let mode='ok';
 globalThis.fetch=async (url,options)=>{
