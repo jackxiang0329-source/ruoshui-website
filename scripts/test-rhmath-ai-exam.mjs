@@ -103,7 +103,7 @@ const blind=blindReviewTask(mixed.questions);assert.equal(blind.selected.length,
 const findings=validateBlindReview('{"items":[{"number":1,"answer":"另解","status":"solved","note":"独立推导"}]}',blind.selected);assert.equal(findings[0].number,2);assert.equal(findings[0].status,'uncertain');
 console.log('混合组卷及独立盲解回归通过');
 
-import {verifyPair,wordSpec,gradePractice,mistakePractice} from '../cloudflare-rh/src/ai-exam-learning.js';
+import {verifyPair,wordSpec,gradePractice,mistakePractice,practiceProgress} from '../cloudflare-rh/src/ai-exam-learning.js';
 const b=check({...raw,questions:[{...q,stem:'新题一'},{...q,stem:'新题二'}]});assert.ok(verifyPair(p,b).scope.includes('未核验'));assert.throws(()=>verifyPair(p,p));
 const spec=wordSpec(p,true);assert.ok(spec.blocks.some(x=>x.kind==='equation'));assert.ok(spec.blocks.some(x=>x.text?.includes('评分')));assert.ok(!wordSpec(p,false).blocks.some(x=>x.text?.includes('评分')));
 const pc={...c,groups:[{kind:'single',count:1,points:10},{kind:'multiple',count:1,points:10},{kind:'truefalse',count:1,points:10},{kind:'solution',count:1,points:10}]};
@@ -118,6 +118,23 @@ const retryScore=gradePractice(retryPaper,{1:'A'},15);
 assert.equal(retryScore.earned,10);assert.equal(retryScore.pendingMax,0);
 assert.throws(()=>mistakePractice(practicePaper,retryScore));
 for(const wrong of [[score.wrong[0],score.wrong[0]],[{...score.wrong[0],reference:'X'}],[{...score.wrong[0],number:99}],[{...score.wrong[0],status:'correct'}]])assert.throws(()=>mistakePractice(practicePaper,{...score,wrong}));
+
+// Preserve original objective denominator across narrowing retry subsets.
+{
+ const initial=gradePractice(practicePaper,{1:'B',2:'CA',4:'推导'},10),a=practiceProgress(practicePaper,initial);
+ const second=gradePractice(mistakePractice(practicePaper,initial),{1:'A'},12),b=practiceProgress(practicePaper,second,a);
+ const third=gradePractice(mistakePractice(practicePaper,second),{3:'false'},5),c=practiceProgress(practicePaper,third,b);
+ assert.deepEqual([a.objectiveMax,a.initialEarned,a.latestEarned,a.remaining,a.rounds],[30,10,10,2,1]);
+ assert.deepEqual([b.initialEarned,b.latestEarned,b.recoveredPoints,b.remaining,b.rounds],[10,20,10,1,2]);
+ assert.deepEqual([c.initialEarned,c.latestEarned,c.recoveredPoints,c.remaining,c.rounds],[10,30,20,0,3]);
+ assert.deepEqual(c.items.map(x=>x.attempts),[2,1,3]);
+ assert.deepEqual(c.items.map(x=>x.status),['correct','correct','correct']);
+ assert.deepEqual(a.items.map(x=>x.status),['incorrect','correct','unanswered']);
+ assert.equal(JSON.stringify(c).includes('"answer"'),false);
+ assert.equal(practiceProgress(practicePaper,initial).rounds,1);
+ for(const fn of [()=>practiceProgress(practicePaper,second),()=>practiceProgress(practicePaper,initial,a),()=>practiceProgress(practicePaper,third,a),()=>practiceProgress(practicePaper,third,{...b,items:b.items.slice(1)}),()=>practiceProgress(practicePaper,{...initial,earned:99}),()=>practiceProgress(practicePaper,third,c),()=>practiceProgress(practicePaper,{...initial,items:[...initial.items,initial.items[0]]})])assert.throws(fn,/重练范围/);
+ console.log('原卷累计纠错进度15项回归通过');
+}
 const unanswered=gradePractice(practicePaper,{1:'A',2:'AC'},20);
 assert.deepEqual(mistakePractice(practicePaper,unanswered).questions.map(q=>q.number),[3]);
 
