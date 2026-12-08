@@ -33,6 +33,21 @@ try:
         page.locator("#source-file").set_input_files({"name": "data.txt", "mimeType": "text/plain", "buffer": b"abc"})
         page.locator("#add-file").click()
         expect(page.locator("#files")).to_contain_text("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
+        # Verify real original bytes without changing the project revision.
+        page.locator("#source-audit-files").set_input_files([
+            {"name": "renamed.txt", "mimeType": "text/plain", "buffer": b"abc"},
+            {"name": "duplicate.txt", "mimeType": "text/plain", "buffer": b"abc"},
+            {"name": "unknown.txt", "mimeType": "text/plain", "buffer": b"other"},
+        ])
+        page.once("dialog", lambda d: d.accept())
+        with page.expect_download() as audit_download:
+            page.locator("#source-audit-run").click()
+        audit = json.loads(Path(audit_download.value.path()).read_bytes())
+        assert audit["counts"] == {"selected": 3, "matched": 1, "missing": 0, "unregistered": 1, "sizeConflicts": 0, "duplicates": 1}
+        assert audit["rows"][0]["registeredName"] == "data.txt" and audit["rows"][1]["duplicate"]
+        assert audit["revision"] == 1
+        expect(page.locator("#revision")).to_contain_text("本机版本 1")
+        expect(page.locator("#source-audit-summary")).to_contain_text("已匹配 1 份登记资料")
         page.locator("#module").select_option("research")
         page.locator("#task-title").fill("科研计算计划")
         page.locator("#inputs").select_option(index=0)
