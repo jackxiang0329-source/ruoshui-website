@@ -691,24 +691,30 @@ with sync_playwright() as p:
     page.locator("#tree .tree-file").filter(has_text="sections/proof.tex").click()
     expect(page.locator("#edit")).to_have_value("sections/proof.tex")
     expect(page.locator("#tree .tree-file[aria-current=page]")).to_have_text("sections/proof.tex")
-    # Search every imported source file, then navigate to the exact Unicode/TeX token.
-    page.fill("#projectSearchQuery","反向求和")
-    page.click("#projectSearchButton")
-    expect(page.locator("#projectSearchInfo")).to_contain_text("找到 1 处")
-    hit=page.locator("#projectSearchResults button").filter(has_text="sections/proof.tex:2:8")
-    expect(hit).to_be_visible()
-    hit.click()
-    expect(page.locator("#status")).to_contain_text("已定位 sections/proof.tex:2:8")
-    expect(page.locator("#edit")).to_have_value("sections/proof.tex")
-    assert page.locator("#source").evaluate("(el)=>el.value.slice(el.selectionStart,el.selectionEnd)")=="反向求和"
-    # TeX metacharacters are literal, not interpreted as a regular expression.
-    page.fill("#projectSearchQuery",r"\ref{thm:sum}")
-    page.click("#projectSearchButton")
-    hit=page.locator("#projectSearchResults button").filter(has_text="sections/proof.tex:14:15")
-    expect(hit).to_be_visible()
-    hit.click()
-    expect(page.locator("#status")).to_contain_text("已定位 sections/proof.tex:14:15")
-    assert page.locator("#source").evaluate("(el)=>el.value.slice(el.selectionStart,el.selectionEnd)")==r"\ref{thm:sum}"
+    # Independent oracle from the actual fixture bytes, not the UI or JS search.
+    # The old literal line numbers referred to a different unit-test fixture.
+    proof_source=(root/"sections/proof.tex").read_text(encoding="utf-8-sig")
+    for token in ("反向求和",r"\ref{thm:sum}"):
+        matches=[]
+        for line_number,line in enumerate(proof_source.splitlines(),1):
+            start=0
+            while (pos:=line.find(token,start))!=-1:
+                column=len(line[:pos].encode("utf-16-le"))//2+1
+                matches.append(f"sections/proof.tex:{line_number}:{column}")
+                start=pos+len(token)
+        assert len(matches)==1, "Fixture must contain exactly one literal token: "+token
+        expected_location=matches[0]
+        page.fill("#projectSearchQuery",token)
+        page.click("#projectSearchButton")
+        expect(page.locator("#projectSearchInfo")).to_contain_text("找到 1 处")
+        hit=page.locator("#projectSearchResults button").filter(has_text=expected_location+" — ")
+        expect(hit).to_have_count(1)
+        expect(hit).to_be_visible()
+        hit.click()
+        expect(page.locator("#status")).to_contain_text("已定位 "+expected_location)
+        expect(page.locator("#edit")).to_have_value("sections/proof.tex")
+        assert page.locator("#source").evaluate("(el)=>el.value.slice(el.selectionStart,el.selectionEnd)")==token
+        print("PASS: literal fixture search and exact selected text",expected_location,flush=True)
     page.fill("#projectSearchQuery","NoSuchRHMathToken")
     page.click("#projectSearchButton")
     expect(page.locator("#projectSearchInfo")).to_contain_text("找到 0 处")

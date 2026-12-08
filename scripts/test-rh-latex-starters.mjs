@@ -80,3 +80,11 @@ assert.match(chinese.files[0][1],/RHMathChineseBookMarker/);
 assert.match(chinese.files[0][1],/\\label\{eq:basic\}/);
 assert.match(chinese.main,/\\eqref\{eq:basic\}/);
 assert.notEqual(starter('ctexbook').files,chinese.files);
+
+// Same shared hard-fault contract for successful-looking main-site and native results.
+for(const fault of ['not enough memo\nry for buffer allocation','cannot allocate memory','allocation failed','TeX capacity exceeded']){
+ for(const args of [[clean+'\n'+fault],[clean,fault],[clean,'',fault]]){
+  const quality=assessCompileLog(...args);
+  assert.equal(quality.reusable,false);assert.ok(quality.warnings.includes('底层内存或容量故障'));
+ }
+}
