@@ -12,7 +12,9 @@ import time
 from collections import deque
 from html.parser import HTMLParser
 from pathlib import Path
-from urllib.error import HTTPError
+from urllib.error import HTTPError, URLError
+from http.client import IncompleteRead, RemoteDisconnected
+from email.utils import parsedate_to_datetime
 from urllib.parse import urljoin, urlsplit, urldefrag, unquote
 from urllib.request import Request, build_opener, HTTPRedirectHandler
 from urllib.robotparser import RobotFileParser
@@ -158,6 +160,41 @@ def load_records(path, root):
                 continue
     return hashes
 
+def load_url_records(path, root):
+    records = {}
+    if path.exists():
+        with path.open(encoding="utf-8") as handle:
+            for line in handle:
+                try:
+                    row = json.loads(line)
+                    target = (root / row["path"]).resolve()
+                    if target.is_relative_to(root) and target.is_file():
+                        for url in (row.get("url"), row.get("requested_url")):
+                            if url:
+                                records[url] = (row, target)
+                except (ValueError, KeyError, TypeError, OSError):
+                    continue
+    return records
+
+def transient(exc):
+    if isinstance(exc, HTTPError):
+        return exc.code in (408, 425, 429, 500, 502, 503, 504)
+    return isinstance(exc, (URLError, TimeoutError, ConnectionError, IncompleteRead, RemoteDisconnected))
+
+def retry_wait(exc, attempt, minimum):
+    seconds = max(minimum, 2 ** attempt)
+    if isinstance(exc, HTTPError):
+        value = exc.headers.get("Retry-After", "")
+        try:
+            wait = float(value)
+        except (ValueError, TypeError):
+            try:
+                wait = parsedate_to_datetime(value).timestamp() - time.time()
+            except (ValueError, TypeError, OverflowError, AttributeError):
+                wait = 0
+        seconds = max(seconds, wait)
+    return seconds
+
 def digest_file(path):
     digest = hashlib.sha256()
     with path.open("rb") as handle:
@@ -180,12 +217,15 @@ def collect(start, output, depth=1, stop=None, emit=print):
     if manifest.is_symlink():
         raise ValueError("不接受符号链接形式的采集记录")
     hashes = load_records(manifest, root)
+    url_records = load_url_records(manifest, root)
     redirect = SameOriginRedirect(scope)
     opener = build_opener(redirect)
-    def request(url):
+    def request(url, conditional=None):
         if stop.is_set():
             raise InterruptedError("已取消")
-        return opener.open(Request(url, headers={"User-Agent": AGENT, "Accept-Encoding": "identity"}), timeout=15)
+        headers = {"User-Agent": AGENT, "Accept-Encoding": "identity"}
+        headers.update(conditional or {})
+        return opener.open(Request(url, headers=headers), timeout=15)
     robots = RobotFileParser()
     robots_url = urljoin(start, "/robots.txt")
     try:
@@ -207,7 +247,8 @@ def collect(start, output, depth=1, stop=None, emit=print):
         raise ValueError("网站要求的访问间隔过长，停止扫描")
     pending = deque([(start, 0, "", "", False, start)])
     seen = set()
-    stats = dict(pages=0, downloaded=0, duplicates=0, errors=0, bytes=0)
+    stats = dict(pages=0, downloaded=0, duplicates=0, unchanged=0, retries=0, errors=0, bytes=0)
+    attempts = {}
     pdfs = 0
     requests = 0
     while pending and not stop.is_set() and requests < PAGE_LIMIT + PDF_LIMIT:
@@ -224,7 +265,16 @@ def collect(start, output, depth=1, stop=None, emit=print):
             break
         tmp = None
         try:
-            with request(url) as response:
+            conditional = {}
+            prior = url_records.get(url)
+            if prior:
+                row, saved = prior
+                if saved.is_file() and digest_file(saved) == row["sha256"]:
+                    if row.get("etag"):
+                        conditional["If-None-Match"] = row["etag"]
+                    if row.get("last_modified"):
+                        conditional["If-Modified-Since"] = row["last_modified"]
+            with request(url, conditional) as response:
                 final = response.geturl()
                 if not robots.can_fetch(AGENT, final):
                     continue
@@ -248,6 +298,9 @@ def collect(start, output, depth=1, stop=None, emit=print):
                             out.write(chunk)
                             digest.update(chunk)
                             chunk = response.read(128 * 1024)
+                    length = response.headers.get("Content-Length")
+                    if length and length.isdigit() and size != int(length):
+                        raise IncompleteRead(b"", max(0, int(length) - size))
                     with tmp.open("rb") as check:
                         check.seek(max(0, size - 4096))
                         if b"%%EOF" not in check.read():
@@ -255,7 +308,11 @@ def collect(start, output, depth=1, stop=None, emit=print):
                     sha = digest.hexdigest()
                     if sha in hashes and hashes[sha].is_file() and digest_file(hashes[sha]) == sha:
                         stats["duplicates"] += 1
-                        emit("重复，跳过：" + hashes[sha].name)
+                        target = hashes[sha]
+                        row = dict(url=final, requested_url=url, source=source, title=target.stem, path=target.relative_to(root).as_posix(), sha256=sha, size=size, etag=response.headers.get("ETag"), last_modified=response.headers.get("Last-Modified"))
+                        append_record(manifest, row)
+                        url_records[url] = (row, target)
+                        emit("重复，跳过：" + target.name)
                         continue
                     title, text = file_details(tmp, label, final, response.headers.get_filename())
                     folder = root.joinpath(*map(clean, classify(title, section, text)))
@@ -276,7 +333,9 @@ def collect(start, output, depth=1, stop=None, emit=print):
                         os.link(tmp, target)
                         stats["downloaded"] += 1
                     hashes[sha] = target
-                    append_record(manifest, dict(url=final, source=source, title=title, path=target.relative_to(root).as_posix(), sha256=sha, size=size))
+                    row = dict(url=final, requested_url=url, source=source, title=title, path=target.relative_to(root).as_posix(), sha256=sha, size=size, etag=response.headers.get("ETag"), last_modified=response.headers.get("Last-Modified"))
+                    append_record(manifest, row)
+                    url_records[url] = (row, target)
                     emit("已归档：" + target.relative_to(root).as_posix())
                 elif response.headers.get_content_type() in ("text/html","application/xhtml+xml"):
                     if level > depth:
@@ -300,8 +359,29 @@ def collect(start, output, depth=1, stop=None, emit=print):
         except InterruptedError:
             break
         except Exception as exc:
-            stats["errors"] += 1
-            emit("跳过：" + clean(str(exc)) + " · " + urlsplit(url).path[:160])
+            if isinstance(exc, HTTPError) and exc.code == 304 and conditional:
+                stats["unchanged"] += 1
+                emit("源文件未变，省略下载：" + urlsplit(url).path[:160])
+            elif transient(exc) and attempts.get(url, 0) < 2 and not stop.is_set():
+                attempt = attempts.get(url, 0) + 1
+                wait = retry_wait(exc, attempt, delay)
+                if wait <= 120:
+                    attempts[url] = attempt
+                    stats["retries"] += 1
+                    emit("临时网络错误，重试 " + str(attempt) + "/2：" + urlsplit(url).path[:160])
+                    if stop.wait(wait):
+                        break
+                    seen.discard(url)
+                    pending.appendleft((url, level, label, section, hinted, source))
+                else:
+                    stats["errors"] += 1
+                    emit("服务器要求长时间等待，本次停止。")
+                    break
+            else:
+                stats["errors"] += 1
+                emit("跳过：" + clean(str(exc)) + " · " + urlsplit(url).path[:160])
+            if isinstance(exc, HTTPError):
+                exc.close()
         finally:
             if tmp is not None:
                 tmp.unlink(missing_ok=True)
@@ -390,6 +470,17 @@ def gui():
     run.pack(side="left")
     cancel = ttk.Button(controls, text="取消任务", command=stop.set, state="disabled")
     cancel.pack(side="left", padx=8)
+    def open_folder():
+        try:
+            target = Path(folder.get()).expanduser().resolve()
+            target.mkdir(parents=True, exist_ok=True)
+            if os.name == "nt":
+                os.startfile(str(target))
+            else:
+                messagebox.showinfo("保存目录", str(target))
+        except OSError as exc:
+            messagebox.showerror("目录错误", str(exc))
+    ttk.Button(controls, text="打开保存目录", command=open_folder).pack(side="left")
     def poll():
         while not events.empty():
             item = events.get()
