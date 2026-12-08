@@ -10,7 +10,7 @@ from playwright.sync_api import sync_playwright, expect
 
 def task_row(page, title):
     # Match the rendered heading, never another task's dependency options.
-    return page.locator('#tasks .entry').filter(has=page.locator('[data-task-title]').filter(has_text=re.compile(r'\A'+re.escape(title)+r'\Z')))
+    return page.locator('#tasks .entry').filter(has=page.locator('[data-task-title]').filter(has_text=re.compile(r'^'+re.escape(title)+r'$')))
 
 class Handler(SimpleHTTPRequestHandler):
     extensions_map = {**SimpleHTTPRequestHandler.extensions_map, ".js": "text/javascript", ".mjs": "text/javascript"}
