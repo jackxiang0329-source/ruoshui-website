@@ -3,6 +3,10 @@ import argparse, hashlib, io, os, re, subprocess, zipfile
 from urllib.request import Request, urlopen
 import json
 from pathlib import Path
+import sys
+sys.path.insert(0,str(Path(__file__).resolve().parents[2]/'scripts'))
+from rhmath_compile_diagnostics import classify_compile_log, diagnostic_self_test
+diagnostic_self_test()
 parser=argparse.ArgumentParser(description="RHMath staged real browser acceptance")
 parser.add_argument("--mode", choices=("assets","editor","smoke","book","remote-book","remote-elegant","full"), default="full")
 parser.add_argument("--overlay-report",type=Path,help="independently retained local overlay build report")
@@ -151,6 +155,7 @@ def compile_pdf(page,engine,collection="basic",tokens=(),allow_review=False,expe
         log=page.locator("#log").inner_text()
         passes=page.locator("#passInfo").inner_text()
         warnings=page.locator("#warningList").inner_text()
+        print("RHMATH-COMPILE-DIAGNOSTICS "+json.dumps({"engine":engine,"collection":collection,"observedMarkers":classify_compile_log(log),"scope":"observed log markers only"}),flush=True)
         raise AssertionError(f"{engine}/{collection}: {actual}\n[warnings]\n{warnings[:6000]}\n[pass list]\n{passes[:8000]}\n[log head]\n{log[:12000]}\n[log tail]\n{log[-8000:]}")
     with page.expect_download() as d:
         page.click("#download")
