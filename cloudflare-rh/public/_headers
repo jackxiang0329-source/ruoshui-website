@@ -101,6 +101,9 @@
 /pdf-collector/rhmath-pdf-collector.py
   Content-Type: application/octet-stream
   Content-Disposition: attachment; filename="rhmath-pdf-collector.py"
+/pdf-collector/START-RHMATH-PDF.cmd
+  Content-Type: application/octet-stream
+  Content-Disposition: attachment; filename="START-RHMATH-PDF.cmd"
 
 /toolbox/*
   Cache-Control: no-cache
