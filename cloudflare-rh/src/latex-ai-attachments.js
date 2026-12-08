@@ -4,6 +4,7 @@ import {portableProjectPath} from '../latex-workbench/quick/project-import.mjs';
 import {extractOfficeText} from './latex-ai-office.js';
 import {parseProjectPublicationReference} from '../public/research-project-core.mjs';
 import {extractWordMathParagraphs} from './latex-ai-omml.js';
+import {decodeAttachmentText} from './latex-ai-text-encoding.js';
 import {AI_INPUT_LIMIT,AI_IMAGE_LIMIT,AI_MAX_IMAGES} from './latex-ai-project.js';
 const LIMIT=20*1024*1024,encoder=new TextEncoder(),decoder=new TextDecoder('utf-8',{fatal:true});
 const WORD='http://schemas.openxmlformats.org/wordprocessingml/2006/main';
@@ -269,7 +270,9 @@ export async function readAiAttachment(file,{vision=false,autoVision=false,remai
   return {text:'（图像资料）',images:[{label:attachmentImageLabel(file.name),url:await imageData(file.slice(0,file.size,mime),signal)}]};
  }
  if(file.size>AI_INPUT_LIMIT)throw Error('文本附件超过 120 KB：'+file.name);
- const text=decoder.decode(await file.arrayBuffer());signal.throwIfAborted();
+ const bytes=new Uint8Array(await file.arrayBuffer());signal.throwIfAborted();
+ if(bytes.length!==file.size)throw Error('文本附件读取长度不一致。');
+ const text=decodeAttachmentText(bytes,AI_INPUT_LIMIT);
  // The attachment reader has no authenticated source bundle. Recognize our
  // exchange format, but never promote its self-described hashes to verified.
  if(/^rhmath-publication-reference-/i.test(file.name)||/^\s*\{\s*"schema"\s*:\s*"rhmath-project-publication-reference\/1"/.test(text)){

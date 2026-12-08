@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {PROFILE_KEY,validateModelProfile,saveModelProfile,readModelProfile,clearModelProfile,mountModelProfile,bindModelEdits} from '../cloudflare-rh/src/latex-ai-shared-profile.js';
+import {PROFILE_KEY,validateModelProfile,saveModelProfile,readModelProfile,clearModelProfile,mountModelProfile,bindModelEdits,serializeModelProfile,parseModelProfileExport} from '../cloudflare-rh/src/latex-ai-shared-profile.js';
 const presets=JSON.parse(readFileSync(new URL('../src/services/deviceApiPresets.json',import.meta.url),'utf8'));
 for(const [id,p] of Object.entries(presets)){const v=validateModelProfile({protocol:p.protocol,endpoint:p.endpoint,model:p.model||'actual-model'});assert.equal(v.endpoint,p.endpoint,id)}
 const p={protocol:'openai',endpoint:'https://api.deepseek.com/chat/completions',model:'deepseek-chat'};
@@ -17,3 +17,51 @@ buttons.clear.onclick();assert.equal(readModelProfile(storage),null);
 console.log('13个现有预设、四协议非密钥共享合同、非法路径与凭据拒绝、显式确认及执行期间阻断通过');
 
 let invalidations=0;const inputs=[new EventTarget(),new EventTarget()];bindModelEdits(inputs,()=>invalidations++);inputs[0].dispatchEvent(new Event('input'));inputs[1].dispatchEvent(new Event('input'));inputs[0].dispatchEvent(new Event('change'));assert.equal(invalidations,2);
+
+
+// Shared attachment decoding is dependency-free, runs on actual Node TextDecoder.
+import {decodeAttachmentText} from '../cloudflare-rh/src/latex-ai-text-encoding.js';
+{
+ const input='分数运算\n公式：$x^2$，😀',utf8=new TextEncoder().encode(input);
+ const le=Buffer.from(input,'utf16le'),be=Buffer.from(le).swap16();
+ const cases=[
+  utf8,Buffer.concat([Buffer.from([0xef,0xbb,0xbf]),utf8]),
+  Buffer.concat([Buffer.from([0xff,0xfe]),le]),Buffer.concat([Buffer.from([0xfe,0xff]),be])
+ ];
+ for(const bytes of cases)assert.equal(decodeAttachmentText(bytes,120000),input);
+ for(const bytes of [Uint8Array.of(),Uint8Array.of(0xff),Uint8Array.of(0xc0,0xaf),Uint8Array.of(0xff,0xfe,0x61),Uint8Array.of(0xfe,0xff,0xd8,0x00),Uint8Array.of(0xff,0xfe),Uint8Array.of(0x61,0),Uint8Array.of(0xff,0xfe,0,0,0x61,0,0,0),Buffer.from('abc','utf16le')])assert.throws(()=>decodeAttachmentText(bytes,120000));
+ assert.throws(()=>decodeAttachmentText(utf8,1),/大小限制/);
+ const expanding=Buffer.concat([Buffer.from([0xff,0xfe]),Buffer.from('中文资料','utf16le')]);
+ assert.throws(()=>decodeAttachmentText(expanding,10),/解码后/);
+ assert.equal(decodeAttachmentText(expanding,12),'中文资料');
+ assert.throws(()=>decodeAttachmentText('abc',120000));
+ assert.throws(()=>decodeAttachmentText(utf8,NaN),/大小限制/);
+ console.log('共享附件编码18项真实字节回归通过');
+}
+
+// Portable configuration does not carry keys, storage state, or connection receipts.
+{
+ const original={protocol:'openai',endpoint:'https://api.deepseek.com/chat/completions',model:'deepseek-chat'};
+ const raw=serializeModelProfile(original),envelope=JSON.parse(raw);
+ assert.deepEqual(parseModelProfileExport(raw),original);
+ assert.deepEqual(Object.keys(envelope),['schema','profile']);
+ assert.deepEqual(Object.keys(envelope.profile),['protocol','endpoint','model']);
+ for(const bad of [{...envelope,key:'private'},{...envelope,profile:{...original,key:'private'}},{...envelope,profile:{...original,vision:true}},{...envelope,profile:{...original,endpoint:'https://example.com/v1/chat/completions?key=private'}},{...envelope,schema:'unknown'},original,null,[]])
+  assert.throws(()=>parseModelProfileExport(JSON.stringify(bad)));
+ assert.throws(()=>parseModelProfileExport(' '.repeat(4097)));
+ assert.throws(()=>serializeModelProfile({...original,key:'private'}));
+ let live={...original},imported=null,downloaded=null,permitted=true,confirmed=false,changed;
+ const exp={},imp={},file={files:[],value:'selected',addEventListener(name,fn){changed=fn}};
+ const controls={save:{},load:{},clear:{},status:{}};
+ mountModelProfile({...controls,exportButton:exp,importInput:file,importButton:imp,read:()=>live,apply:p=>{imported=p},canChange:()=>permitted,approve:()=>confirmed,download:r=>{downloaded=r},storage:()=>{throw Error('不能读取或写入存储')}});
+ exp.onclick();assert.equal(downloaded,null);confirmed=true;exp.onclick();assert.equal(downloaded,raw);
+ const buffer=new TextEncoder().encode(raw);const choose=(f={size:buffer.length,arrayBuffer:async()=>buffer.buffer})=>{file.files=[f];file.value='selected';changed()};
+ choose();confirmed=false;await imp.onclick();assert.equal(imported,null);
+ choose();confirmed=true;await imp.onclick();assert.deepEqual(imported,original);assert.equal(file.value,'');
+ imported=null;choose({size:4097,arrayBuffer:async()=>{throw Error('不可读取')}});await imp.onclick();assert.equal(imported,null);
+ choose({size:1,arrayBuffer:async()=>buffer.buffer});await imp.onclick();assert.equal(imported,null);
+ choose({size:buffer.length,arrayBuffer:async()=>{live={...live,model:'changed'};return buffer.buffer}});await imp.onclick();assert.equal(imported,null);
+ choose({size:buffer.length,arrayBuffer:async()=>{permitted=false;return buffer.buffer}});await imp.onclick();assert.equal(imported,null);
+ permitted=true;choose({size:buffer.length,arrayBuffer:async()=>{choose();return buffer.buffer}});await imp.onclick();assert.equal(imported,null);assert.equal(file.value,'selected');
+ console.log('非密钥配置文件导入导出、权限与过期选择24项回归通过');
+}

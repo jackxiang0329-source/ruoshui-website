@@ -244,6 +244,34 @@ export function planProjectBatch(project,taskIds){
  }
  return ordered.map(t=>({id:t.id,module:t.module,title:t.title,input:t.inputs[0]}));
 }
+// Explicitly expand a proposed selection; never execute or modify the project.
+export function expandProjectBatch(project,taskIds){
+ const p=validateProject(project);
+ need(Array.isArray(taskIds)&&taskIds.length>=1&&taskIds.length<=MAX_BATCH_TASKS&&new Set(taskIds).size===taskIds.length&&taskIds.every(id),'批量选择须为1–8项不重复任务');
+ const chosen=new Set(taskIds),requested=new Set(taskIds),byId=new Map(p.tasks.map(t=>[t.id,t]));
+ need([...chosen].every(i=>byId.has(i)),'批量任务不存在');
+ let changed=true;
+ while(changed){
+  changed=false;
+  const invalidated=new Set();
+  for(const t of p.tasks){
+   if(chosen.has(t.id)||t.dependsOn.some(i=>invalidated.has(i)))invalidated.add(t.id);
+  }
+  for(const t of p.tasks){
+   if(!chosen.has(t.id))continue;
+   for(const dep of t.dependsOn){
+    if(!chosen.has(dep)&&(!isDirect(byId.get(dep))||invalidated.has(dep))){
+     chosen.add(dep);changed=true;
+     need(chosen.size<=MAX_BATCH_TASKS,'补齐前序后超过8项，请分批执行');
+    }
+   }
+  }
+ }
+ // Reuse the exact execution gate, including derived inputs and unsupported modules.
+ const plan=planProjectBatch(p,[...chosen]);
+ return {projectId:p.id,revision:p.revision,plan,added:plan.filter(t=>!requested.has(t.id)).map(t=>t.id),inputs:[...new Set(plan.map(t=>t.input))]};
+}
+
 // 先完整核对所有原件，再逐项执行；每项只在现有CAS事务成功后才进入结果包。
 // 发生失败时保留已提交的前缀，不继续执行其余任务，不假称全批成功。
 export async function executeProjectBatch(project,taskIds,files,{commit,signal,factory,timeoutMs,onProgress=()=>{}}={}){
@@ -712,6 +740,16 @@ export function changeProject(current,expected,command){
   }
   case 'remove-file': need(obj(command,['type','sha256'])&&p.files.some(f=>f.sha256===command.sha256),'资料不存在');need(!p.tasks.some(t=>t.inputs.includes(command.sha256)),'资料仍被任务引用');p.files=p.files.filter(f=>f.sha256!==command.sha256);break;
   case 'add-task': need(obj(command,['type','task'])&&obj(command.task,['id','module','title','inputs','dependsOn']),'操作无效');p.tasks.push(command.task);break;
+  case 'edit-task': {
+   need(obj(command,['type','id','title','inputs','dependsOn']),'任务编辑操作无效');
+   const index=p.tasks.findIndex(t=>t.id===command.id),t=p.tasks[index];need(t,'任务不存在');
+   need(!t.handoff,'成果交接任务必须重新生成，不能手动修改');
+   need(text(command.title,120)&&refs(command.inputs,MAX_FILES,new Set(p.files.map(f=>f.sha256)))&&refs(command.dependsOn,MAX_TASKS,new Set(p.tasks.slice(0,index).map(t=>t.id))),'任务名称、资料或前序依赖无效');
+   const changed=canonical(t.inputs)!==canonical(command.inputs)||canonical(t.dependsOn)!==canonical(command.dependsOn);
+   if(!changed&&t.title===command.title)return p;
+   if(changed){invalidateDescendants(p,t.id);delete t.receipt}
+   t.title=command.title;t.inputs=command.inputs.slice();t.dependsOn=command.dependsOn.slice();break;
+  }
   case 'add-handoff': {
    const binding=issuedHandoffs.get(command);need(binding&&binding.project===p.id&&binding.revision===p.revision,'必须从当前版本实际成果生成交接任务');
    const old=p.files.find(f=>f.sha256===command.file.sha256);if(old)need(old.bytes===command.file.bytes,'派生文件长度冲突');else p.files.push(command.file);
@@ -735,5 +773,28 @@ export async function fileReference(file){
  const bytes=await file.arrayBuffer();need(bytes.byteLength===file.size,'读取长度不一致');
  const hash=await crypto.subtle.digest('SHA-256',bytes);
  return {sha256:Array.from(new Uint8Array(hash),b=>b.toString(16).padStart(2,'0')).join(''),name:file.name,bytes:file.size};
+}
+// Verify backup originals without altering the project, running tasks or retaining file bodies.
+export const MAX_SOURCE_AUDIT_BYTES=128*1024*1024;
+export async function auditProjectSources(project,files){
+ const p=validateProject(project);
+ need(Array.isArray(files)&&files.length>=1&&files.length<=MAX_FILES,'请选择1–100份原始资料');
+ let totalBytes=0;
+ for(const f of files){
+  need(f&&filename(f.name)&&int(f.size,0,MAX_FILE_BYTES)&&typeof f.arrayBuffer==='function','原始资料名称或大小无效');
+  totalBytes+=f.size;need(totalBytes<=MAX_SOURCE_AUDIT_BYTES,'单次核验原件累计超过128 MiB，请分批核验');
+ }
+ const registered=new Map(p.files.map(f=>[f.sha256,f])),seen=new Set(),matched=new Set(),rows=[];
+ for(const file of files){
+  const f=await fileReference(file),expected=registered.get(f.sha256),duplicate=seen.has(f.sha256);
+  seen.add(f.sha256);
+  const status=!expected?'unregistered':expected.bytes!==f.bytes?'size-conflict':'matched';
+  if(status==='matched')matched.add(f.sha256);
+  rows.push({...f,status,duplicate,registeredName:expected?.name??null});
+ }
+ const missing=p.files.filter(f=>!matched.has(f.sha256));
+ return {schema:'rhmath-project-source-audit/1',projectId:p.id,revision:p.revision,totalBytes,
+  counts:{selected:rows.length,matched:matched.size,missing:missing.length,unregistered:rows.filter(r=>r.status==='unregistered').length,sizeConflicts:rows.filter(r=>r.status==='size-conflict').length,duplicates:rows.filter(r=>r.duplicate).length},
+  rows,missing,scope:'仅核验此次选择的原件字节摘要与当前项目清单是否一致；不认证来源真实性，不执行任务，不保存正文。未选择的登记资料列为缺失，可分批核验。'};
 }
 export function taskRoute(task){need(task&&Object.hasOwn(MODULES,task.module),'未登记模块');return MODULES[task.module].href}

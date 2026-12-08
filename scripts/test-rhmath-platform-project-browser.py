@@ -4,8 +4,13 @@ from functools import partial
 from pathlib import Path
 import json
 import os
+import re
 from threading import Thread
 from playwright.sync_api import sync_playwright, expect
+
+def task_row(page, title):
+    # Match the rendered heading, never another task's dependency options.
+    return page.locator('#tasks .entry').filter(has=page.locator('[data-task-title]').filter(has_text=re.compile(r'^'+re.escape(title)+r'$')))
 
 class Handler(SimpleHTTPRequestHandler):
     extensions_map = {**SimpleHTTPRequestHandler.extensions_map, ".js": "text/javascript", ".mjs": "text/javascript"}
@@ -33,6 +38,21 @@ try:
         page.locator("#source-file").set_input_files({"name": "data.txt", "mimeType": "text/plain", "buffer": b"abc"})
         page.locator("#add-file").click()
         expect(page.locator("#files")).to_contain_text("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
+        # Verify real original bytes without changing the project revision.
+        page.locator("#source-audit-files").set_input_files([
+            {"name": "renamed.txt", "mimeType": "text/plain", "buffer": b"abc"},
+            {"name": "duplicate.txt", "mimeType": "text/plain", "buffer": b"abc"},
+            {"name": "unknown.txt", "mimeType": "text/plain", "buffer": b"other"},
+        ])
+        page.once("dialog", lambda d: d.accept())
+        with page.expect_download() as audit_download:
+            page.locator("#source-audit-run").click()
+        audit = json.loads(Path(audit_download.value.path()).read_bytes())
+        assert audit["counts"] == {"selected": 3, "matched": 1, "missing": 0, "unregistered": 1, "sizeConflicts": 0, "duplicates": 1}
+        assert audit["rows"][0]["registeredName"] == "data.txt" and audit["rows"][1]["duplicate"]
+        assert audit["revision"] == 1
+        expect(page.locator("#revision")).to_contain_text("本机版本 1")
+        expect(page.locator("#source-audit-summary")).to_contain_text("已匹配 1 份登记资料")
         page.locator("#module").select_option("research")
         page.locator("#task-title").fill("科研计算计划")
         page.locator("#inputs").select_option(index=0)
@@ -77,11 +97,11 @@ try:
         expect(other.locator('#tasks')).to_contain_text('动能复算')
         bad={**record,'result':{**record['result'],'value':99}}
         other.get_by_label('测量结果 JSON',exact=True).set_input_files({'name':'bad.json','mimeType':'application/json','buffer':json.dumps(bad).encode()})
-        other.locator('#tasks .entry').filter(has_text='动能复算').get_by_role('button',name='复算并登记摘要').click()
+        task_row(other, '动能复算').get_by_role('button',name='复算并登记摘要').click()
         expect(other.locator('#status')).to_contain_text('重新计算不一致')
         expect(other.locator('#tasks')).not_to_contain_text('本机复算一致')
         other.get_by_label('测量结果 JSON',exact=True).set_input_files(str(record_path))
-        other.locator('#tasks .entry').filter(has_text='动能复算').get_by_role('button',name='复算并登记摘要').click()
+        task_row(other, '动能复算').get_by_role('button',name='复算并登记摘要').click()
         expect(other.locator('#tasks')).to_contain_text('本机复算一致')
         expect(other.locator('#tasks')).to_contain_text('无登记原件绑定')
         chosen=other.locator('#projects').input_value()
@@ -117,7 +137,7 @@ try:
             other.locator('#module').select_option(module)
             other.locator('#task-title').fill(title)
             other.locator('#add-task').click()
-            row=other.locator('#tasks .entry').filter(has_text=title)
+            row=task_row(other, title)
             expect(row).to_be_visible()
             row.get_by_label(label,exact=True).set_input_files({'name':'record.json','mimeType':'application/json','buffer':json.dumps(payload,ensure_ascii=False,separators=(',',':')).encode()})
             # Preserve original JS serialization in research fingerprint (float and Unicode representation).
@@ -149,9 +169,9 @@ try:
                 parent=other.locator('#depends option').filter(has_text='直接执行数学').get_attribute('value')
                 other.locator('#depends').select_option(parent)
             other.locator('#add-task').click()
-            expect(other.locator('#tasks .entry').filter(has_text=title)).to_be_visible()
-        mathrow=other.locator('#tasks .entry').filter(has=other.get_by_text('直接执行数学',exact=True))
-        researchrow=other.locator('#tasks .entry').filter(has=other.get_by_text('直接执行科研',exact=True))
+            expect(task_row(other, title)).to_be_visible()
+        mathrow=task_row(other, '直接执行数学')
+        researchrow=task_row(other, '直接执行科研')
         expect(researchrow).to_contain_text('等待前序任务本机执行')
         expect(researchrow.get_by_role('button',name='直接执行并导出')).to_have_count(0)
         mathrow.get_by_label('执行输入 JSON',exact=True).set_input_files(sources['research'])
@@ -167,6 +187,25 @@ try:
             else:
                 assert result['result']['coefficients']==['4','3','2']
             expect(row).to_contain_text('本机执行已返回')
+        # Title-only edit preserves both receipts; input edits invalidate both.
+        mathrow.locator("summary").filter(has_text="修改任务计划").click()
+        mathrow.get_by_label("修改任务名称",exact=True).fill("数学任务临时改名")
+        mathrow.get_by_role("button",name="保存任务修改",exact=True).click()
+        renamed=task_row(other, '数学任务临时改名')
+        expect(renamed).to_contain_text("本机执行已返回")
+        expect(researchrow).to_contain_text("本机执行已返回")
+        renamed.locator("summary").filter(has_text="修改任务计划").click()
+        renamed.get_by_label("修改任务名称",exact=True).fill("直接执行数学")
+        renamed.get_by_label("修改任务原始资料",exact=True).select_option([])
+        renamed.get_by_role("button",name="保存任务修改",exact=True).click()
+        expect(mathrow).not_to_contain_text("本机执行已返回")
+        expect(researchrow).not_to_contain_text("本机执行已返回")
+        expect(researchrow).to_contain_text("等待前序任务本机执行")
+        mathrow.locator("summary").filter(has_text="修改任务计划").click()
+        math_choice=mathrow.get_by_label("修改任务原始资料",exact=True).locator("option").filter(has_text="math-task.json").get_attribute("value")
+        mathrow.get_by_label("修改任务原始资料",exact=True).select_option(math_choice)
+        mathrow.get_by_role("button",name="保存任务修改",exact=True).click()
+        expect(mathrow.get_by_role("button",name="直接执行并导出")).to_be_visible()
         mathrow.get_by_label('执行输入 JSON',exact=True).set_input_files(sources['math'])
         with other.expect_download(timeout=45000):
             mathrow.get_by_role('button',name='直接执行并导出').click()
@@ -178,6 +217,16 @@ try:
         # Execute two actual bundled tasks under one explicit authorization.
         batch_options=other.locator('#batch-tasks option')
         batch_ids=[batch_options.filter(has_text=title).get_attribute('value') for title in ['直接执行数学','直接执行科研']]
+        # Dependency expansion selects only a plan, does not run or commit it.
+        other.locator('#batch-tasks').select_option([batch_ids[1]])
+        other.locator('#batch-expand').click()
+        expect(other.locator('#batch-preview')).to_contain_text('1. 直接执行数学')
+        expect(other.locator('#batch-preview')).to_contain_text('2. 直接执行科研')
+        expect(other.locator('#batch-preview')).to_contain_text('需选择 2 份登记原件')
+        assert other.locator('#batch-tasks').evaluate('(n)=>Array.from(n.selectedOptions,o=>o.value)')==batch_ids
+        expect(task_row(other, '直接执行数学')).not_to_contain_text('本机执行已返回')
+        expect(task_row(other, '直接执行科研')).not_to_contain_text('本机执行已返回')
+        assert other.locator('#batch-files').evaluate('(n)=>n.files.length')==0
         other.locator('#batch-tasks').select_option(batch_ids[::-1])
         other.locator('#batch-check').click()
         expect(other.locator('#batch-preview')).to_contain_text('1. 直接执行数学')
@@ -218,7 +267,7 @@ try:
         choice=other.locator('#inputs option').filter(has_text='sample-task.json').get_attribute('value')
         other.locator('#inputs').select_option(choice)
         other.locator('#add-task').click()
-        sample_row=other.locator('#tasks .entry').filter(has=other.get_by_text('采样交接测试',exact=True))
+        sample_row=task_row(other, '采样交接测试')
         sample_row.get_by_label('执行输入 JSON',exact=True).set_input_files(sample)
         with other.expect_download(timeout=45000) as info:
             sample_row.get_by_role('button',name='直接执行并导出').click()
@@ -234,7 +283,7 @@ try:
         derived_path=info.value.path()
         derived=json.loads(Path(derived_path).read_bytes())
         assert derived['csv']=='x,y\n0,0\n1,1\n2,4'
-        downstream=other.locator('#tasks .entry').filter(has=other.get_by_text('采样交接测试 · 描述统计',exact=True))
+        downstream=task_row(other, '采样交接测试 · 描述统计')
         expect(downstream).to_contain_text('成果交接：')
         downstream.get_by_label('执行输入 JSON',exact=True).set_input_files(str(derived_path))
         with other.expect_download(timeout=45000) as info:
@@ -301,7 +350,7 @@ try:
         integral=json.loads(pipeline['records'][1]['recordJson'])['result']
         assert integral['kind']=='experimental-trapezoid-integral' and integral['integral']==3
         expect(other.locator('#status')).to_contain_text('流水线已提交 2/2 项')
-        auto_row=other.locator('#tasks .entry').filter(has=other.get_by_text('采样交接测试 · 梯形积分',exact=True))
+        auto_row=task_row(other, '采样交接测试 · 梯形积分')
         expect(auto_row).to_contain_text('本机执行已返回')
         print("真实浏览器数学采样→梯形积分两段流水线及派生输入摘要通过")
         # Additional fixed adapters use real bundled math/research Workers, not mocks.
@@ -324,7 +373,7 @@ try:
         other.locator('#inputs').select_option(clean_hash)
         other.locator('#depends').select_option([])
         other.locator('#add-task').click()
-        clean_row=other.locator('#tasks .entry').filter(has=other.get_by_text('清洗积分测试',exact=True))
+        clean_row=task_row(other, '清洗积分测试')
         clean_row.get_by_label('执行输入 JSON',exact=True).set_input_files(clean_input)
         clean_row.get_by_text('一键执行并交接科研分析',exact=True).click()
         clean_row.get_by_label('流水线下游分析',exact=True).select_option('research-clean-integrate')
@@ -666,7 +715,7 @@ try:
         other.locator('#inputs').select_option(bad_hash)
         other.locator('#depends').select_option([])
         other.locator('#add-task').click()
-        bad_row=other.locator('#tasks .entry').filter(has=other.get_by_text('积分失败恢复测试',exact=True))
+        bad_row=task_row(other, '积分失败恢复测试')
         bad_row.get_by_label('执行输入 JSON',exact=True).set_input_files(bad_integral)
         bad_row.get_by_text('一键执行并交接科研分析',exact=True).click()
         bad_row.get_by_label('流水线下游分析',exact=True).select_option('research-clean-integrate')
@@ -688,7 +737,7 @@ try:
         expect(other.locator('#batch-tasks')).to_have_values([failed_pipeline['derived']['taskId']])
         expect(other.locator('#status')).to_contain_text('尚未重跑')
         expect(bad_row).to_contain_text('本机执行已返回')
-        expect(other.locator('#tasks .entry').filter(has=other.get_by_text('积分失败恢复测试 · 梯形积分',exact=True))).not_to_contain_text('本机执行已返回')
+        expect(task_row(other, '积分失败恢复测试 · 梯形积分')).not_to_contain_text('本机执行已返回')
         print("真实下游积分失败、派生输入摘要拒绝及原件恢复通过")
         # A real Worker failure after one committed task yields a recoverable prefix.
         invalid={'name':'invalid-engine-task.json','mimeType':'application/json','buffer':json.dumps({'op':'rhmath-fixture-unsupported'}).encode()}
@@ -717,7 +766,7 @@ try:
         expect(other.locator('#batch-tasks')).to_have_values([invalid_id])
         expect(other.locator('#batch-preview')).to_contain_text('执行失败续接测试')
         # No automatic retry of a failing task, and no imported receipt.
-        expect(other.locator('#tasks .entry').filter(has=other.get_by_text('执行失败续接测试',exact=True))).not_to_contain_text('本机执行已返回')
+        expect(task_row(other, '执行失败续接测试')).not_to_contain_text('本机执行已返回')
         print("真实 Worker 失败前缀导出、同版本续接、仅选择剩余任务通过")
         browser.close()
         print("真实 IndexedDB 保存、文件摘要、任务导航、跨标签页陈旧版本拒绝与导入导出通过")
