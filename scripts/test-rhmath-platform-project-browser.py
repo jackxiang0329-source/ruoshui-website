@@ -36,6 +36,13 @@ try:
         page.locator("#create").click()
         expect(page.locator("#project-title")).to_have_text("跨模块科研项目")
         expect(page.locator("#task-overview")).to_contain_text("任务 0 项 · 直接执行回执 0")
+        nav=page.get_by_role("navigation",name="项目工作流程")
+        assert nav.get_by_role("link").count()==6
+        for href in nav.get_by_role("link").evaluate_all("(nodes)=>nodes.map(n=>n.getAttribute('href'))"):
+            assert page.locator(href).count()==1
+        page.set_viewport_size({"width":390,"height":844})
+        assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), "Mobile project center horizontal overflow"
+        page.set_viewport_size({"width":1280,"height":720})
         page.locator("#source-file").set_input_files({"name": "data.txt", "mimeType": "text/plain", "buffer": b"abc"})
         page.locator("#add-file").click()
         expect(page.locator("#files")).to_contain_text("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
@@ -61,6 +68,23 @@ try:
         expect(page.locator("#tasks")).to_contain_text("科研计算计划")
         expect(page.locator("#task-overview")).to_contain_text("任务 1 项 · 直接执行回执 0 · 仅复算 0 · 未核验 1")
         expect(page.locator("#tasks a")).to_have_attribute("href", "/research-compute.html#rhResearchConsole")
+        # Filters change visibility only, preserving file selections, revision and task list.
+        page.locator("#source-file").set_input_files({"name":"retained.txt","mimeType":"text/plain","buffer":b"retained"})
+        page.locator("#task-filter-query").fill("不存在的任务")
+        expect(task_row(page,"科研计算计划")).to_be_hidden()
+        expect(page.locator("#task-filter-summary")).to_contain_text("显示 0 / 1")
+        page.locator("#task-filter-reset").click()
+        expect(task_row(page,"科研计算计划")).to_be_visible()
+        page.locator("#task-filter-module").select_option("math")
+        expect(task_row(page,"科研计算计划")).to_be_hidden()
+        page.locator("#task-filter-module").select_option("research")
+        page.locator("#task-filter-state").select_option("executed")
+        expect(task_row(page,"科研计算计划")).to_be_hidden()
+        page.locator("#task-filter-state").select_option("planned")
+        expect(task_row(page,"科研计算计划")).to_be_visible()
+        assert page.locator("#source-file").evaluate("(n)=>n.files[0].name")=="retained.txt"
+        expect(page.locator("#revision")).to_contain_text("本机版本 2")
+        page.locator("#task-filter-reset").click()
         page.reload()
         expect(page.locator("#revision")).to_contain_text("本机版本 2")
         other = context.new_page()

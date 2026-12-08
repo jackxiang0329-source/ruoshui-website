@@ -38,7 +38,18 @@ function handoffFields(parent,module,label,columnsLabel){
  }
  return ()=>({adapter:adapter.value,columns:columns.value.split(',').map(v=>v.trim()).filter(Boolean)});
 }
+// 筛选只改变列表可见性，不重建控件、清空所选文件、变更批量任务或写入存储。
+function filterTasks(){
+ const query=$('task-filter-query').value.trim().toLocaleLowerCase('zh-CN'),module=$('task-filter-module').value,state=$('task-filter-state').value;
+ const nodes=Array.from($('tasks').children);let shown=0;
+ for(const row of nodes){const match=(!query||row.dataset.searchTitle.includes(query))&&(!module||row.dataset.module===module)&&(!state||row.dataset.receiptState===state);row.hidden=!match;if(match)shown++}
+ $('task-filter-summary').textContent='显示 '+shown+' / '+nodes.length+' 项任务。仅筛选浏览，不影响任务计划、批量选择或回执。'+(shown===0&&nodes.length?' 没有符合条件的任务。':'');
+}
+function resetTaskFilters(){for(const id of ['task-filter-query','task-filter-module','task-filter-state'])$(id).value='';filterTasks()}
+let renderedProjectId=null;
 function render(){
+ const changed=renderedProjectId!==current?.id;renderedProjectId=current?.id??null;
+ if(changed)for(const id of ['task-filter-query','task-filter-module','task-filter-state'])$(id).value='';
  choices($('projects'),rows.map(p=>[p.title+' · v'+p.revision,p.id]));
  if(current)$('projects').value=current.id;
  $('active').hidden=!current;
@@ -64,7 +75,7 @@ function render(){
  for(const t of current.tasks){
   const view=byId.get(t.id);
   const row=make('div');row.className='entry';const a=make('a','打开模块');a.href=taskRoute(t);a.target='_blank';a.rel='noopener';
-  const heading=make('strong',t.title);heading.dataset.taskTitle='true';row.dataset.taskId=t.id;
+  const heading=make('strong',t.title);heading.dataset.taskTitle='true';row.dataset.taskId=t.id;row.dataset.searchTitle=t.title.toLocaleLowerCase('zh-CN');row.dataset.module=t.module;row.dataset.receiptState=view.receiptState;
   row.append(heading,make('p',MODULES[t.module].label+(t.receipt?(view.receiptState==='executed'?' · 本机执行已返回（非独立正确性认证）':' · 本机复算一致（非独立正确性认证）'):' · 计划（未核验执行）')),make('p','资料：'+(t.inputs.map(h=>current.files.find(f=>f.sha256===h).name).join('、')||'无')+'；依赖：'+(t.dependsOn.map(i=>current.tasks.find(x=>x.id===i).title).join('、')||'无')),a,make('p'),button('删除计划',()=>mutate({type:'remove-task',id:t.id})));if(t.receipt){row.append(make('p',t.receipt.boundInput?'已绑定登记原件':'无登记原件绑定；只验证记录内输入'),make('p','原记录 SHA-256'),make('code',t.receipt.recordSha256),make('p','计算结果 SHA-256'),make('code',t.receipt.resultSha256),make('p'),button('移除复算摘要',()=>mutate({type:'clear-receipt',id:t.id})))}
   if(view.direct)row.append(make('p',formatReceiptImpact(view.impact)));
   if(!t.handoff){
@@ -146,15 +157,19 @@ function render(){
     const snapshot=current,fields=readConfig(),spec=HANDOFF_ADAPTERS[fields.adapter];
     if(!confirm('生成下游科研任务？'+spec.label+'。生成的输入文件需另行选择执行。'))return;
     await ensureCurrentVersion(snapshot);
-    const {command,raw}=await prepareProjectHandoff(snapshot,t.id,record.files[0],{...fields,taskId:uid(),title:t.title.slice(0,95)+' · '+spec.title});
-    const next=await commitProject(db,snapshot.id,snapshot.revision,command);await refresh(next.id);
-    requestDownload(raw,'application/json',command.file.name);
-    status('已原子登记下游任务及派生输入摘要，并请求导出输入 JSON；请保存后执行。');
+    await withReadCancellation(async(signal,check)=>{
+     status('正在核验上游原始结果并生成交接任务…');
+     const {command,raw}=await prepareProjectHandoff(snapshot,t.id,record.files[0],{...fields,taskId:uid(),title:t.title.slice(0,95)+' · '+spec.title,signal});check();
+     const next=await commitProject(db,snapshot.id,snapshot.revision,command);await refresh(next.id);
+     // 提交已完成后仍须导出派生输入，取消不能撤销已提交事务。
+     requestDownload(raw,'application/json',command.file.name);
+     status('已原子登记下游任务及派生输入摘要，并请求导出输入 JSON；请保存后执行。');
+    });
    }));row.append(details);
   }
   $('tasks').append(row);
  }
- lock(busy);
+ filterTasks();lock(busy);
 }
 async function refresh(preferred=current?.id){rows=await listProjects(db);rows.sort((a,b)=>a.title.localeCompare(b.title,'zh-CN')||a.id.localeCompare(b.id));current=rows.find(p=>p.id===preferred)||rows[0]||null;render()}
 // Read the persisted version immediately before presenting a verified result or downloading.
@@ -179,7 +194,10 @@ async function withReadCancellation(fn){
 }
 async function run(fn){if(busy||!db)return;lock(true);try{await fn()}catch(e){status('操作未完成：'+(e?.message||String(e)))}finally{lock(false)}}
 async function mutate(command){if(!current)throw Error('请先建立项目');const old=current;const p=await commitProject(db,old.id,old.revision,command);await refresh(p.id);status(p.revision===old.revision?(command.type==='edit-task'?'任务计划无变化。':'相同资料已登记，未重复添加。'):'已保存本机项目版本 '+p.revision)}
-for(const [id,m] of Object.entries(MODULES))$('module').append(option(m.label,id));
+for(const [id,m] of Object.entries(MODULES)){$('module').append(option(m.label,id));$('task-filter-module').append(option(m.label,id))}
+$('task-filter-query').addEventListener('input',filterTasks);
+for(const id of ['task-filter-module','task-filter-state'])$(id).addEventListener('change',filterTasks);
+$('task-filter-reset').onclick=resetTaskFilters;
 $('projects').addEventListener('change',()=>{current=rows.find(p=>p.id===$('projects').value)||null;$('task-title').value='';render();status('已切换本机项目；请重新选择原始资料与任务。')});
 $('cancel-replay').onclick=()=>{replayAbort?.abort();$('cancel-replay').disabled=true;status('已请求取消计算。')};
 $('batch-import-plan').onclick=()=>run(async()=>{
