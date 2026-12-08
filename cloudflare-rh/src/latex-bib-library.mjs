@@ -80,13 +80,26 @@ function scanBibliography(sources){
  }
  return {files,entries,truncated,unparsed,issues};
 }
-export function bibliographyLibrary(sources,{query='',duplicatesOnly=false}={}){
+// Use full literal values, never a truncated metadata preview or an expanded macro.
+function literalDoi(row){
+ if(!row.editable||!row.spans.doi)return '';
+ const value=row.spans.doi.value.trim().replace(/^(?:https?:\/\/(?:dx\.)?doi\.org\/|doi:\s*)/i,'');
+ if(value.length>512||!/^10\.\d{4,9}\/[!-~]+$/.test(value)||/[{}\\%"<>#?]/.test(value))return '';
+ return value.toLowerCase();
+}
+export function bibliographyLibrary(sources,{query='',duplicatesOnly=false,doiDuplicatesOnly=false}={}){
  if(typeof query!=='string'||query.length>240||/[\x00-\x1f\x7f]/.test(query))throw Error('文献检索词最多 240 个单行字符。');
  const needle=query.trim().toLowerCase(),{files,entries,truncated,unparsed,issues}=scanBibliography(sources);
- const counts=new Map();for(const row of entries)counts.set(row.key,(counts.get(row.key)||0)+1);
- const duplicateKeys=[...counts.values()].filter(n=>n>1).length;
- const matches=entries.filter(row=>(!duplicatesOnly||counts.get(row.key)>1)&&(!needle||[row.key,row.type,...Object.values(row.fields)].some(v=>v.toLowerCase().includes(needle))));
- return {files,entries:entries.length,duplicateKeys,matched:matches.length,results:matches.slice(0,MAX_RESULTS).map(({editable,spans,keyStart,...row})=>({...row,duplicateCount:counts.get(row.key)})),truncated,resultsTruncated:matches.length>MAX_RESULTS,unparsed,issues};
+ const counts=new Map(),doiCounts=new Map();
+ for(const row of entries){
+  counts.set(row.key,(counts.get(row.key)||0)+1);
+  row.normalizedDoi=literalDoi(row);
+  if(row.normalizedDoi)doiCounts.set(row.normalizedDoi,(doiCounts.get(row.normalizedDoi)||0)+1);
+ }
+ const duplicateKeys=[...counts.values()].filter(n=>n>1).length,duplicateDOIs=[...doiCounts.values()].filter(n=>n>1).length;
+ const doiCount=row=>doiCounts.get(row.normalizedDoi)||0;
+ const matches=entries.filter(row=>(!duplicatesOnly||counts.get(row.key)>1)&&(!doiDuplicatesOnly||doiCount(row)>1)&&(!needle||[row.key,row.type,...Object.values(row.fields)].some(v=>v.toLowerCase().includes(needle))));
+ return {files,entries:entries.length,duplicateKeys,duplicateDOIs,matched:matches.length,results:matches.slice(0,MAX_RESULTS).map(({editable,spans,keyStart,...row})=>({...row,duplicateCount:counts.get(row.key),doiDuplicateCount:doiCount(row)})),truncated,resultsTruncated:matches.length>MAX_RESULTS,unparsed,issues};
 }
 
 // Existing simple literal fields only. No key rename, field insertion, macro
