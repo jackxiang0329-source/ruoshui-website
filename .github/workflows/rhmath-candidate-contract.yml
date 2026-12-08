@@ -2,7 +2,7 @@ name: RHMath continuous candidate contracts
 # Lightweight exact-revision checks; never substitutes for full browser/native release gates.
 on:
   push:
-    branches: ['rhmath/unified-runtime-selftest-20261208', 'rhmath/integration-next-20261208-handoff']
+    branches: ['rhmath/unified-runtime-selftest-20261208', 'rhmath/integration-next-20261208-runtime-evidence']
   pull_request:
     branches: [main]
     paths:
@@ -78,7 +78,8 @@ jobs:
         run: python3 scripts/test-rh-native-contract-gate.py
       - name: Real browser acceptance script syntax (not a browser run)
         run: |
-          python3 -m py_compile scripts/test-rh-unified-busytex-browser.py
+          python3 scripts/rhmath_compile_diagnostics.py
+          python3 -m py_compile scripts/test-rh-unified-busytex-browser.py scripts/test-rh-latex-sdk-probe.py cloudflare-rh/latex-workbench/test-browser.py
           python3 -m py_compile cloudflare-rh/latex-workbench/test-native-browser.py cloudflare-rh/latex-workbench/test-private-native-browser.py
   summary:
     needs: [browser-contracts, native-contracts]

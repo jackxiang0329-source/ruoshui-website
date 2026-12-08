@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 import sys
 sys.path.insert(0,str(Path(__file__).resolve().parents[2]/'scripts'))
-from rhmath_compile_diagnostics import classify_compile_log, diagnostic_self_test
+from rhmath_compile_diagnostics import classify_compile_log, diagnostic_self_test, capacity_log_evidence, inspect_wasm_memory, MAX_WASM_BYTES
 diagnostic_self_test()
 parser=argparse.ArgumentParser(description="RHMath staged real browser acceptance")
 parser.add_argument("--mode", choices=("assets","editor","smoke","book","remote-book","remote-elegant","full"), default="full")
@@ -101,13 +101,20 @@ def verify_runtime_assets():
         # Full HTTP readback for JS and both WASM modules; large data retain range checks.
         if not name.endswith(".data"):
             digest=hashlib.sha256();count=0
+            # Retain only the bounded BusyTeX binary already undergoing full digest readback.
+            wasm=bytearray() if name=="busytex.wasm" and size<=MAX_WASM_BYTES else None
             with urlopen(Request(target,headers={"Accept-Encoding":"identity"}),timeout=60) as response:
                 assert response.status==200 and response.geturl()==target
                 while chunk:=response.read(1024*1024):
                     count+=len(chunk)
                     assert count<=size
                     digest.update(chunk)
+                    if wasm is not None:
+                        wasm.extend(chunk)
             assert count==size and digest.hexdigest()==meta["sha256"], "Runtime HTTP byte digest mismatch: "+name
+            if name=="busytex.wasm":
+                declaration=inspect_wasm_memory(wasm) if wasm is not None else {"status":"unavailable","reason":"Binary exceeds bounded diagnostic budget"}
+                print("RHMATH-WASM-MEMORY-DECLARATION "+json.dumps({"sha256":meta["sha256"],"declaration":declaration}),flush=True)
         print("Runtime asset",name,size,"bytes",flush=True)
     print("Runtime identity (build hashes; full HTTP digests for JS and WASM):",json.dumps(identity),flush=True)
 verify_runtime_assets()
@@ -229,6 +236,7 @@ def compile_pdf(page,engine,collection="basic",tokens=(),allow_review=False,expe
         print("RHMATH-HARD-RUNTIME-EVIDENCE "+json.dumps({"engine":engine,"collection":collection,
             "warningCodes":hard.evaluate_all("(nodes) => nodes.map(n => n.dataset.code)"),
             "observedMarkers":classify_compile_log(log),
+            "capacityEvidence":capacity_log_evidence(log),
             "matchedContext":[lines[i][:600] for i in sorted(indices)[:80]],
             "passInfo":passes[:8000],"logTail":log[-8000:],
             "scope":"bounded public fixture log; not a verified root cause"},ensure_ascii=False),flush=True)

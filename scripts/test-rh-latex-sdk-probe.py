@@ -3,6 +3,7 @@ No manuscript, account credentials, network uploads or production changes.
 """
 import hashlib, json, os, pathlib, subprocess, tempfile, threading
 from urllib.request import Request, build_opener, HTTPRedirectHandler
+from urllib.error import HTTPError
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from playwright.sync_api import sync_playwright, expect
@@ -89,8 +90,11 @@ runtime_identity=local_runtime_identity()
 try:
     runtime_identity["remoteReadback"]=remote_runtime_identity(runtime_identity)
 except Exception as error:
-    # Keep the differential fixtures running even if independent readback fails.
-    runtime_identity["remoteReadback"]={"status":"failed","path":"wasm/busytex.wasm","expectedSha256":runtime_identity["upstreamWasmSha256"],"reason":str(error)[:300]}
+    # Preserve the failing gate, but do not present access denial as byte mismatch.
+    category="http-access-denied" if isinstance(error,HTTPError) and error.code in (401,403) else "http-error" if isinstance(error,HTTPError) else "readback-error"
+    runtime_identity["remoteReadback"]={"status":"failed","category":category,"path":"wasm/busytex.wasm","expectedSha256":runtime_identity["upstreamWasmSha256"],"reason":str(error)[:300]}
+    if isinstance(error,HTTPError):
+        runtime_identity["remoteReadback"]["httpStatus"]=error.code
 print(json.dumps({"runtimeIdentity":runtime_identity},ensure_ascii=False),flush=True)
 out=[]
 wasm_target='https://packages.siglum.org/releases/'+runtime_identity['release']+'/wasm/busytex.wasm'
