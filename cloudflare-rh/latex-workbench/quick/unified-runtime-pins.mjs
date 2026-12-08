@@ -68,6 +68,22 @@ export function bridgeReport(){
  return {schema:1,kind:'rhmath-chinese-overlay',resourceRoot:'/texmf/texmf-dist/',runtime:RELEASE,assets:Object.fromEntries(['texlive-rhmath-zh.js','texlive-rhmath-zh.data'].map(name=>[name,ASSETS[name]]))};
 }
 
+// Local unsigned-by-version build metadata is accepted only on exact
+// loopback origins. Host aliases, LAN addresses and public deployments must
+// provide the pinned runtime identity. This is a deployment policy, not
+// authentication of the server or verification of the delivered asset bytes.
+export function localOverlayOrigin(origin){
+ if(typeof origin!=='string')return false;
+ try{
+  const url=new URL(origin);
+  return url.origin===origin&&['http:','https:'].includes(url.protocol)&&
+   ['localhost','127.0.0.1','[::1]'].includes(url.hostname);
+ }catch{return false}
+}
+export function validateBrowserOverlayReport(report,origin){
+ return validateOverlayReport(report,{allowLocalBuild:localOverlayOrigin(origin)});
+}
+
 // Both supported report formats bind the exact same supplement assets.
 // Only the local build report may omit the runtime ID; deployed readiness
 // always requires it. This checks metadata, not the delivered asset bytes.

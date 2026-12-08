@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {RELEASE,PREFIX,ASSETS,objectKey,validateOverlayReport,bridgeReport} from '../cloudflare-rh/latex-workbench/quick/unified-runtime-pins.mjs';
+import {RELEASE,PREFIX,ASSETS,objectKey,validateOverlayReport,validateBrowserOverlayReport,localOverlayOrigin,bridgeReport} from '../cloudflare-rh/latex-workbench/quick/unified-runtime-pins.mjs';
 import {unifiedAssetResponse} from '../cloudflare-rh/src/unified-asset-route.mjs';
 const objects=new Map(Object.keys(ASSETS).map(n=>[objectKey(n),{size:ASSETS[n].bytes,customMetadata:{sha256:ASSETS[n].sha256,release:RELEASE}}]));
 let reads=0;
@@ -36,3 +36,17 @@ for(const bad of [
  {...readiness,assets:{...readiness.assets,'texlive-rhmath-zh.js':{...ASSETS['texlive-rhmath-zh.js'],sha256:'0'.repeat(64)}}}
 ])assert.throws(()=>validateOverlayReport(bad,{allowLocalBuild:true}),/不匹配/);
 console.log('PASS: unified local build and deployed readiness report contracts, invalid schema/version/asset rejection');
+
+// Browser development exceptions are confined to exact loopback origins.
+for(const origin of ['http://127.0.0.1:4173','http://localhost:8080','https://localhost','http://[::1]:4173']){
+ assert.equal(localOverlayOrigin(origin),true,origin);
+ assert.equal(validateBrowserOverlayReport(local,origin),'local-build');
+ assert.equal(validateBrowserOverlayReport(readiness,origin),'deployment');
+ assert.throws(()=>validateBrowserOverlayReport({...local,runtime:'wrong'},origin),/版本/);
+}
+for(const origin of ['https://rhmath.example','https://localhost.example','http://192.168.1.10:4173','http://127.0.0.2','http://localhost:4173/','http://localhost@rhmath.example','http://rhmath.example@localhost','http://2130706433','file:///tmp/bridge.html','null',null,undefined]){
+ assert.equal(localOverlayOrigin(origin),false,String(origin));
+ assert.throws(()=>validateBrowserOverlayReport(local,origin),/版本/);
+ assert.equal(validateBrowserOverlayReport(readiness,origin),'deployment');
+}
+console.log('PASS: browser loopback-only local build metadata exception; other origins require exact release');
