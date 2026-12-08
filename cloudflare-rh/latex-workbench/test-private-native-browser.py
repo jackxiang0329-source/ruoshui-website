@@ -172,7 +172,8 @@ http {{
                 page.locator("#mode").select_option("tex")
                 page.locator("#mainFile").fill("main.tex")
                 page.locator("#nativeEngine").select_option("xelatex")
-                source = (r"\documentclass[UTF8,fontset=fandol]{ctexart}\usepackage{amsmath}"
+                # Match the scalable math fonts of the accepted combined Chinese book.
+                source = (r"\documentclass[UTF8,fontset=fandol]{ctexart}\usepackage{lmodern,amsmath}"
                           r"\begin{document}私有原生数学验收 PrivateTLSMarker"
                           r"\[ \int_0^1 x^2\,dx=\frac13 \]\end{document}")
                 page.locator("#source").fill(source)
@@ -191,9 +192,18 @@ http {{
                     page.locator("#nativeResultDownload").click()
                 with zipfile.ZipFile(download.value.path()) as z:
                     result = json.loads(z.read("result.json"))
+                    deps = json.loads(z.read("dependencies.json"))
+                    if result["status"] != "compiled":
+                        # Only synthetic CI manuscript data. Keep final log distinct
+                        # from recoverable intermediate passes, never log credentials.
+                        print("FINAL PRIVATE FIXTURE FONT DIAGNOSTICS",
+                              deps.get("fontDiagnostics"), flush=True)
+                        if "main.log" in z.namelist():
+                            print("FINAL PRIVATE FIXTURE TEX LOG",
+                                  z.read("main.log")[-12000:].decode("utf-8", "replace"),
+                                  flush=True)
                     assert result["status"] == "compiled" and result["engine"] == "xelatex", result
                     assert len(result["projectSha256"]) == 64
-                    deps = json.loads(z.read("dependencies.json"))
                     assert deps["packageInventory"]["status"] == "available"
                     text = subprocess.check_output(["pdftotext", "-enc", "UTF-8", "-", "-"],
                                                    input=z.read("main.pdf")).decode("utf-8")
