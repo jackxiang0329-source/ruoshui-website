@@ -15,10 +15,11 @@ function requestDownload(data,mime,name){
  try{const a=make('a');a.href=url;a.download=name;a.click()}
  finally{setTimeout(()=>URL.revokeObjectURL(url),3000)}
 }
-function receiptImpactText(project,ids){
- const impact=projectReceiptImpact(project,ids),affected=impact.tasks.filter(t=>t.hasReceipt);
+function formatReceiptImpact(impact){
+ const affected=impact.tasks.filter(t=>t.hasReceipt);
  return '涉及旧回执 '+affected.length+' 项（其中未选下游 '+impact.downstreamReceiptIds.length+' 项）'+(affected.length?'：'+affected.map(t=>t.title).join('、'):'')+'。原始资料和任务计划保留。';
 }
+const receiptImpactText=(project,ids)=>formatReceiptImpact(projectReceiptImpact(project,ids));
 function showBatchPlan(plan,select=false){
  if(select){const chosen=new Set(plan.map(t=>t.id));for(const o of $('batch-tasks').options)o.selected=chosen.has(o.value)}
  $('batch-preview').textContent=plan.map((t,i)=>(i+1)+'. '+t.title+' — '+current.files.find(f=>f.sha256===t.input).name).join('\n')+'\n'+receiptImpactText(current,plan.map(t=>t.id));
@@ -64,7 +65,7 @@ function render(){
   const row=make('div');row.className='entry';const a=make('a','打开模块');a.href=taskRoute(t);a.target='_blank';a.rel='noopener';
   const heading=make('strong',t.title);heading.dataset.taskTitle='true';row.dataset.taskId=t.id;
   row.append(heading,make('p',MODULES[t.module].label+(t.receipt?(view.receiptState==='executed'?' · 本机执行已返回（非独立正确性认证）':' · 本机复算一致（非独立正确性认证）'):' · 计划（未核验执行）')),make('p','资料：'+(t.inputs.map(h=>current.files.find(f=>f.sha256===h).name).join('、')||'无')+'；依赖：'+(t.dependsOn.map(i=>current.tasks.find(x=>x.id===i).title).join('、')||'无')),a,make('p'),button('删除计划',()=>mutate({type:'remove-task',id:t.id})));if(t.receipt){row.append(make('p',t.receipt.boundInput?'已绑定登记原件':'无登记原件绑定；只验证记录内输入'),make('p','原记录 SHA-256'),make('code',t.receipt.recordSha256),make('p','计算结果 SHA-256'),make('code',t.receipt.resultSha256),make('p'),button('移除复算摘要',()=>mutate({type:'clear-receipt',id:t.id})))}
-  if(view.direct)row.append(make('p',receiptImpactText(current,[t.id])));
+  if(view.direct)row.append(make('p',formatReceiptImpact(view.impact)));
   if(!t.handoff){
    const edit=make('details'),name=make('input'),inputs=make('select'),deps=make('select');
    edit.append(make('summary','修改任务计划'));name.value=t.title;name.maxLength=120;name.setAttribute('aria-label','修改任务名称');
