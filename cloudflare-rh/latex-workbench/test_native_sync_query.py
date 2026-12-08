@@ -169,4 +169,14 @@ class NativeQueryTests(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    unittest.main()
+    if "--require-native" in os.sys.argv:
+        # The exact-image acceptance must not silently skip real CLI fixtures.
+        suite = unittest.defaultTestLoader.loadTestsFromTestCase(NativeQueryTests)
+        result = unittest.TextTestRunner(verbosity=2).run(suite)
+        real_cases = {"test_real_cli_round_trip", "test_real_include_single_line_explicit_paragraph"}
+        discovered = {case._testMethodName for case in unittest.defaultTestLoader.loadTestsFromTestCase(NativeQueryTests)}
+        if not result.wasSuccessful() or result.skipped or not real_cases <= discovered or result.testsRun != len(discovered):
+            raise SystemExit("Native SyncTeX contract incomplete or failed")
+        print("PASS all native SyncTeX contracts including both real CLI fixtures")
+    else:
+        unittest.main()

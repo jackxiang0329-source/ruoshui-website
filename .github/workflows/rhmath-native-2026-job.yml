@@ -101,6 +101,9 @@ jobs:
         run: |
           docker build -f cloudflare-rh/latex-workbench/Dockerfile.native -t rhmath-native-2026 cloudflare-rh/latex-workbench
           docker image inspect rhmath-native-2026 --format '{{.Id}}'
+      - name: Actual native snapshot contracts with no skipped CLI cases
+        run: |
+          docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --pids-limit 128 --memory 3g --cpus 2 --tmpfs /work:rw,nosuid,nodev,noexec,size=1g,mode=1777 --tmpfs /tmp:rw,nosuid,nodev,noexec,size=512m,mode=1777 -e HOME=/tmp -e TEXMFVAR=/tmp/texmf-var -e TEXMFCONFIG=/tmp/texmf-config -v "$PWD/cloudflare-rh/latex-workbench/test_native_sync_query.py:/opt/rhmath/test_native_sync_query.py:ro" --entrypoint python3 rhmath-native-2026 -B /opt/rhmath/test_native_sync_query.py --require-native
       - name: Actual native result ZIP SyncTeX query mode
         run: |
           python3 - <<'PY'
