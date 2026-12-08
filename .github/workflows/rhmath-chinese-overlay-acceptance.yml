@@ -100,7 +100,9 @@ jobs:
           "$RUNNER_TEMP/overlay-venv/bin/python" -u ../../scripts/test-rh-unified-busytex-browser.py
       - name: Verify fixed object-storage route and actual local asset bytes
         id: asset_identity
-        if: ${{ !cancelled() && steps.bridge_browser.outcome == 'success' }}
+        # Byte identity is independent of the typesetting result. Preserve
+        # failures in both gates and require all of them before artifact upload.
+        if: ${{ !cancelled() && steps.bridge_build.outcome == 'success' }}
         run: |
           node ../../scripts/test-rh-unified-asset-route.mjs
           cid="$(docker compose ps -q latex)"

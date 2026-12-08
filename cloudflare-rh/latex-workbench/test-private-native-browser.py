@@ -213,10 +213,13 @@ http {{
                 assert containers() == before
                 print("PASS real HTTPS Chinese mathematical PDF and dependencies", flush=True)
                 # Real HTTPS chapter preview: first compile an entire two-part book.
+                # Explicit paragraph termination keeps the text node attached to
+                # the included source line; an implicit EOF paragraph may map to
+                # the parent include/clearpage instead and yield no CLI hit.
                 page.locator("details").filter(has=page.locator("#extras")).evaluate("(node)=>node.open=true")
                 page.locator("#extras").set_input_files([
-                    {"name": "one.tex", "mimeType": "text/plain", "buffer": b"RHMathPrivateChapterOne\n"},
-                    {"name": "two.tex", "mimeType": "text/plain", "buffer": b"RHMathPrivateChapterTwo\n"},
+                    {"name": "one.tex", "mimeType": "text/plain", "buffer": b"RHMathPrivateChapterOne\\par\n"},
+                    {"name": "two.tex", "mimeType": "text/plain", "buffer": b"RHMathPrivateChapterTwo\\par\n"},
                 ])
                 expect(page.locator("#fileCount")).to_have_text("显示 2 / 2 个依赖文件")
                 for path in ("one.tex", "two.tex"):
@@ -236,7 +239,7 @@ http {{
                 page.locator("#previewMode").select_option("canvas")
                 expect(page.locator("#pdfCanvas canvas")).to_be_visible(timeout=30000)
                 page.locator("#files li").filter(has_text="two.tex").get_by_role("button", name="编辑", exact=True).click()
-                expect(page.locator("#dependencyText")).to_have_value("RHMathPrivateChapterTwo\n")
+                expect(page.locator("#dependencyText")).to_have_value("RHMathPrivateChapterTwo\\par\n")
                 page.locator("#dependencyText").evaluate("(node)=>node.setSelectionRange(0,0)")
                 page.locator("#syncChild").click()
                 expect(page.locator("#nativeExactInfo")).to_contain_text("原生查询返回", timeout=120000)
@@ -253,10 +256,10 @@ http {{
                 }""")
                 assert marker is not None
                 page.locator("#files li").filter(has_text="one.tex").get_by_role("button", name="编辑", exact=True).click()
-                expect(page.locator("#dependencyText")).to_have_value("RHMathPrivateChapterOne\n")
+                expect(page.locator("#dependencyText")).to_have_value("RHMathPrivateChapterOne\\par\n")
                 canvas.dblclick(position=marker)
                 expect(page.locator("#syncInfo")).to_contain_text("原生 SyncTeX 命中：two.tex:1", timeout=120000)
-                expect(page.locator("#dependencyText")).to_have_value("RHMathPrivateChapterTwo\n")
+                expect(page.locator("#dependencyText")).to_have_value("RHMathPrivateChapterTwo\\par\n")
                 with gateway.lock:
                     assert gateway.current.expires == ordinary_expiry
                 page.locator("#nativeExactRelease").click()

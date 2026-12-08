@@ -134,5 +134,39 @@ class NativeQueryTests(unittest.TestCase):
             self.assertEqual(list(root.iterdir()), [])
 
 
+    @unittest.skipUnless(all(shutil.which(x) for x in ("xelatex", "synctex", "pdfinfo")), "Native tools unavailable")
+    def test_real_include_single_line_explicit_paragraph(self):
+        # The private HTTPS browser uses \include and a single-line child.
+        # Its paragraph must be terminated inside the child for a stable
+        # source-line hit, rather than relying on the parent clearpage.
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            book = root / "book"
+            (book / "chapters").mkdir(parents=True)
+            (book / "main.tex").write_text(
+                "\\documentclass{book}\n\\begin{document}\n\\include{chapters/one}\n"
+                "\\include{chapters/two}\n\\end{document}\n", encoding="utf-8")
+            for name in ("one", "two"):
+                (book / "chapters" / (name + ".tex")).write_text(
+                    "RHMathPrivateChapter" + name.title() + "\\par\n", encoding="utf-8")
+            env = {**os.environ, "openin_any": "p", "openout_any": "p"}
+            subprocess.run(["xelatex", "-no-shell-escape", "-interaction=nonstopmode",
+                            "-halt-on-error", "-synctex=1", "main.tex"], cwd=book,
+                           env=env, stdout=subprocess.DEVNULL, timeout=60, check=True)
+            pdf = (book / "main.pdf").read_bytes()
+            raw = gzip.decompress((book / "main.synctex.gz").read_bytes()).decode()
+            archive = result(pdf, raw)
+            shutil.rmtree(book)
+            for source, page in ((FIRST, 1), (SECOND, 2)):
+                report = query_snapshot(archive, MAIN, "xelatex", DIGEST, root=root, env=env,
+                                        source=source, line=1)
+                hits = [hit for hit in report["hits"] if hit["page"] == page]
+                self.assertTrue(hits, (source, report))
+                reverse = query_snapshot(archive, MAIN, "xelatex", DIGEST, root=root, env=env,
+                                         page=page, x=hits[0]["x"], y=hits[0]["y"])
+                self.assertIn({"source": source, "line": 1}, reverse["hits"])
+            self.assertEqual(list(root.iterdir()), [])
+
+
 if __name__ == "__main__":
     unittest.main()
