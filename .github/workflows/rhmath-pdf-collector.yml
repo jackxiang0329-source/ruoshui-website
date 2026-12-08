@@ -1,0 +1,26 @@
+name: RHMath PDF collector checks
+on:
+  pull_request:
+    paths:
+      - 'cloudflare-rh/public/pdf-collector/**'
+      - '.github/workflows/rhmath-pdf-collector.yml'
+  push:
+    paths:
+      - 'cloudflare-rh/public/pdf-collector/**'
+      - '.github/workflows/rhmath-pdf-collector.yml'
+permissions:
+  contents: read
+jobs:
+  self-test:
+    strategy:
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m py_compile cloudflare-rh/public/pdf-collector/rhmath-pdf-collector.py
+      - run: python cloudflare-rh/public/pdf-collector/rhmath-pdf-collector.py --self-test
