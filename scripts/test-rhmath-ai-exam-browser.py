@@ -163,6 +163,19 @@ try:
         _,raw=downloaded(page,'#practice-download');report=json.loads(raw)
         assert report['earned']==0 and report['objectiveMax']==10 and len(report['wrong'])==1
         assert 'fixture-secret' not in raw.decode()
+        requests_before_retry=len(calls)
+        page.locator('#practice-retry').click()
+        expect(page.locator('#practice')).to_be_visible()
+        expect(page.locator('#practice-questions .question')).to_have_count(1)
+        page.locator('#practice-questions input[value=A]').check()
+        page.locator('#practice-submit').click()
+        expect(page.locator('#practice-result')).to_contain_text('错题重练客观题 10 / 10')
+        expect(page.locator('#practice-retry')).to_be_hidden()
+        _,retry_raw=downloaded(page,'#practice-download')
+        retry_report=json.loads(retry_raw)
+        assert retry_report['earned']==10 and retry_report['pendingMax']==0 and not retry_report['wrong']
+        assert len(calls)==requests_before_retry
+        expect(page.locator('#paper')).to_contain_text('A题')
         # A/B association explicitly detached before editing a single draft.
         # The persistent page dialog handler above already accepts this confirmation.
         page.locator('#detach-edition').click()
