@@ -1030,3 +1030,8 @@
 
 - PR #47 `09f57fb` [候选合同](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/48095911660)及[科研实验室真实UI](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/48095911688)通过，归并三个增量提交至PR #42整合分支；其他完整引擎验收仍在执行。非生产main。
 - 全站目录新增五个可定位分区及同源导航；检索按目录范围限定，功能说明参与匹配，跨别名去重只使用当前范围，清除按钮与Escape统一恢复。无搜索网络请求、无任务执行；生成器与静态目录同步修改，增加核心与桌面/移动浏览器回归。新提交待验收；生产门禁不变。
+
+## 2026-12-08 中文 WASM 容量源码重建实验（独立候选）
+
+- 主线 `326e84f` 候选合同、独立数学与科研、科研实验室实际浏览器通过。上游 [BusyTeX构建源](https://github.com/TeXlyre/texlyre-busytex-build/blob/d45c17bf9e9cff60b1092024730561b51777d453/Makefile#L21-L22) 明确默认初始64 MiB、最大576 MiB；组合链接参数引用MAXIMUM_MEMORY。建立隔离源码链接实验：固定上游提交及Emscripten 5.0.4、核验上游native helper发布摘要，候选最大768 MiB，初始64 MiB不变。生成JS/WASM与来源/摘要证据；保留原部署资源、固定资产和全部现有门禁。
+- 候选仅尝试链接及静态声明验收，不证明与旧宏包数据、格式文件、worker兼容；上游依赖下载并非全部内容寻址，不能声称完整可复现。后续必须独立构建资源、验证真实中文文章/书籍与三引擎、Biber/MakeIndex、内存和移动端，才可考虑正式资产迁移。此实验不处理Siglum字体失败。未发布、未修改生产资产。
