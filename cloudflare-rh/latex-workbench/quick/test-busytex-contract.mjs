@@ -295,3 +295,18 @@ for(const fault of ['not enough memo\nry for buffer allocation','not enough mem\
  assert.equal(reusableResult({log:log+'\nLaTeX Warning: There were undefined references.'}),false);
  assert.equal(reusableResult({log,logs:[{cmd:'xelatex',exit_code:0,log:"! LaTeX Error: File 'numeric.dbx' not found."}]}),false);
 }
+
+// Real wrapped fontloader failure remains visible in the compact summary.
+// The original line break is kept; unrelated lines/channels cannot be joined.
+for(const fault of ['not enough memo\nry for buffer allocation','not enough mem\nory for buffer allocation','cannot allocate memory']){
+ const line='fontloader-basics-gen.lua:363: '+fault;
+ for(const result of [{log:line},{error:line},{engineTrace:line},{logs:[{cmd:'luahblatex',stderr:line}]}]){
+  assert.ok(failureSummary(result).includes(line));
+  assert.ok(resultQualityWarnings(result).some(w=>w.code==='runtime-capacity'));
+ }
+ assert.equal(reusableResult({success:true,log:clean,engineTrace:line}),false);
+}
+assert.equal(failureSummary({log:'not enough memo\n\nry for buffer allocation'}),'');
+assert.equal(failureSummary({log:'not enough memo',error:'ry for buffer allocation'}),'');
+assert.equal(failureSummary({log:clean,logs:[{texmflog:'not enough memory for buffer allocation'}]}),'');
+assert.equal(reusableResult({success:true,log:clean,engineTrace:'internal error; cannot read font names'}),false);

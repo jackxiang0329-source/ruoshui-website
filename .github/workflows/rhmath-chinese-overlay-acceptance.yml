@@ -50,19 +50,34 @@ jobs:
         with:
           persist-credentials: false
       - name: Prepare shared verified Chinese WASM runtime
+        id: prepare
         uses: ./.github/actions/rhmath-chinese-overlay
-      - name: Real XeLaTeX and LuaLaTeX Chinese book without resource backend
+      - name: Install actual browser and PDF inspection tools
+        id: browser_tools
         run: |
           "$RUNNER_TEMP/overlay-venv/bin/python" -m playwright install --with-deps chromium
           sudo apt-get install -y poppler-utils
+      - name: Real XeLaTeX and LuaLaTeX Chinese book without resource backend
+        id: unicode_matrix
+        run: |
           "$RUNNER_TEMP/overlay-venv/bin/python" -u test-browser.py --mode book --local-only --require-chinese-overlay --overlay-report "$RUNNER_TEMP/overlay-output/rhmath-chinese-overlay.json"
+      # The independent bridge does not depend on successful Lua typesetting.
+      # Keep the failed matrix as a failed job, but obtain the actual bridge
+      # result whenever the verified resources and browser tools are available.
+      # Never upload release candidates when any prerequisite or acceptance failed.
       - uses: actions/setup-node@v4
+        id: setup_node
+        if: ${{ !cancelled() && steps.prepare.outcome == 'success' && steps.browser_tools.outcome == 'success' }}
         with:
           node-version: '22'
       - uses: pnpm/action-setup@v4
+        id: setup_pnpm
+        if: ${{ !cancelled() && steps.prepare.outcome == 'success' && steps.browser_tools.outcome == 'success' && steps.setup_node.outcome == 'success' }}
         with:
           version: 10
       - name: Build actual main-site static editor
+        id: bridge_build
+        if: ${{ !cancelled() && steps.prepare.outcome == 'success' && steps.browser_tools.outcome == 'success' && steps.setup_node.outcome == 'success' && steps.setup_pnpm.outcome == 'success' }}
         working-directory: .
         run: |
           pnpm install --frozen-lockfile
@@ -76,12 +91,16 @@ jobs:
           test -f dist-rh-latex/texlyre/rhmath-bridge/installation.json
           test -f dist-rh-latex/texlyre/rhmath-bridge/bridge.html
       - name: Mount main site and the exact same BusyTeX resources on one origin
+        id: bridge_browser
+        if: ${{ !cancelled() && steps.bridge_build.outcome == 'success' }}
         run: |
           cid="$(docker compose ps -q latex)"
           docker cp ../../dist-rh-latex/. "$cid:/usr/share/nginx/html/"
           test -z "$(docker compose ps -q texlive)"
           "$RUNNER_TEMP/overlay-venv/bin/python" -u ../../scripts/test-rh-unified-busytex-browser.py
       - name: Verify fixed object-storage route and actual local asset bytes
+        id: asset_identity
+        if: ${{ !cancelled() && steps.bridge_browser.outcome == 'success' }}
         run: |
           node ../../scripts/test-rh-unified-asset-route.mjs
           cid="$(docker compose ps -q latex)"
@@ -92,12 +111,14 @@ jobs:
           node ../../scripts/stage-rh-unified-assets.mjs "$RUNNER_TEMP/unified-runtime" "$RUNNER_TEMP/unified-upload-plan.json"
           rm -rf "$RUNNER_TEMP/unified-runtime"
       - uses: actions/upload-artifact@v4
+        if: ${{ success() && steps.unicode_matrix.outcome == 'success' && steps.asset_identity.outcome == 'success' }}
         with:
           name: unified-pages-static-bridge
           path: dist-rh-latex/texlyre/rhmath-bridge/
           if-no-files-found: error
           retention-days: 14
       - uses: actions/upload-artifact@v4
+        if: ${{ success() && steps.unicode_matrix.outcome == 'success' && steps.asset_identity.outcome == 'success' }}
         with:
           name: unified-runtime-verified-local-upload-plan
           path: ${{ runner.temp }}/unified-upload-plan.json

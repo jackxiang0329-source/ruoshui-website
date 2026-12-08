@@ -121,7 +121,7 @@ export function failureSummary(result){
  const sections=[],seen=new Set();
  const important=/^\s*(?:!\s*\S|(?:Package|Class|LaTeX|fontspec)[^\r\n]{0,150}Error:|[^:\r\n]{1,240}:\d+:\s*(?:LaTeX Error:|Package [^\r\n]+ Error:|Undefined control sequence|Emergency stop|Fatal error|Missing [^\r\n]+ inserted)|(?:x?dvipdfmx|biber|bibtex|makeindex|luahbtex|xetex|pdftex):\s*(?:fatal|error)|ERROR\s+-|Missing character:|Emergency stop|Fatal error|No output PDF file written|I couldn't open (?:database|style) file|I can't find file)/i;
  let total=0;
- for(const [i,entry] of [...entries,{cmd:'汇总日志',log:result?.log,stderr:result?.error}].entries()){
+ for(const [i,entry] of [...entries,{cmd:'汇总日志',log:result?.log,stderr:result?.error},{cmd:'引擎回调',log:result?.engineTrace}].entries()){
   if(total>=48)continue;
   const matches=[];
   // Inspect all returned diagnostic channels; never treat a resource lookup trace as an error.
@@ -129,10 +129,18 @@ export function failureSummary(result){
   for(const raw of channels){
    if(typeof raw!=='string'||!raw.trim()||matches.length>=12||total>=48)continue;
    // Match line-by-line without splitting a potentially huge log into an array.
-   for(const row of boundedLog(raw).text.matchAll(/[^\r\n]+/g)){
+   const text=boundedLog(raw).text;let previous=null;
+   for(const row of text.matchAll(/[^\r\n]+/g)){
    const line=row[0].trim();
-   if(!nativeFontRuntimeFailure(line)&&!important.test(line))continue;
-   const clipped=line.slice(0,600);
+   // TeX wraps "memory" at its log print width. Preserve the two original
+   // adjacent lines, never join separate channels or across omitted lines.
+   const adjacent=previous&&/^(?:\r\n|\r|\n)$/.test(text.slice(previous.end,row.index));
+   const pair=adjacent?previous.line+'\n'+line:'';
+   const candidate=runtimeCapacityFailure(line)||nativeFontRuntimeFailure(line)||important.test(line)?line:
+     pair&&!runtimeCapacityFailure(previous.line)&&runtimeCapacityFailure(pair)?pair:'';
+   previous={line,end:row.index+row[0].length};
+   if(!candidate)continue;
+   const clipped=candidate.slice(0,600);
    if(seen.has(clipped))continue;
    seen.add(clipped);matches.push(clipped);total++;
    if(matches.length>=12||total>=48)break;
@@ -269,6 +277,9 @@ export function resultQualityWarnings(result){
  const summaryWarnings=resultWarnings(result?.log,result?.error);
  const warnings=[...summaryWarnings.filter(w=>!complete||!transientTexWarnings.has(w.code)),...passReport(result?.logs).warnings];
  const seen=new Set(warnings.map(w=>w.code));
+ // The callback is a distinct channel: only preserve explicit runtime faults,
+ // not incidental resource messages or transient reference warnings.
+ for(const warning of resultWarnings(result?.engineTrace))if(['native-font-runtime','runtime-capacity'].includes(warning.code)&&!seen.has(warning.code)){seen.add(warning.code);warnings.unshift(warning)}
  // Even an incomplete pass transcript may contain an explicit runtime fault.
  // Never dismiss that fault because a later pass reports success.
  if(!seen.has('native-font-runtime'))for(const entry of entries){
