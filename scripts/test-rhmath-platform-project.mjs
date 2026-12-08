@@ -56,6 +56,37 @@ const ref=await fileReference(new File(['abc'],'data.txt'));assert.equal(ref.sha
  await assert.rejects(auditProjectSources(a,[{name:'bad.txt',size:2,async arrayBuffer(){return new Uint8Array([1]).buffer}}]),/长度/);
  console.log('共享资料原件批量摘要核验回归通过');
 }
+// Task edits retain identity, preserve title-only receipts, and invalidate execution evidence transitively.
+{
+ const first=id(20),second=id(21),third=id(22),independent=id(23),later=id(24);
+ let plan=newProject(id(19),'任务编辑');
+ const put=command=>plan=changeProject(plan,plan.revision,command);
+ for(const n of [1,2])put({type:'add-file',file:{sha256:hash(n),name:n+'.json',bytes:3}});
+ for(const [key,deps] of [[first,[]],[second,[first]],[third,[second]],[independent,[]],[later,[]]])put({type:'add-task',task:{id:key,module:'math',title:'计划'+key.slice(-2),inputs:[hash(1)],dependsOn:deps}});
+ const receipt=(n,deps=[])=>({kind:'math-local-executed/1',recordSha256:hash(n+10),inputSha256:hash(n+20),resultSha256:hash(n+30),recordBytes:3,boundInput:hash(1),dependencies:deps});
+ const bind=(key,n)=>({id:key,recordSha256:hash(n+10),resultSha256:hash(n+30)});
+ // Validate a synthetic receipt graph only; this does not create authenticated execution evidence.
+ plan.tasks[0].receipt=receipt(20);plan.tasks[1].receipt=receipt(21,[bind(first,20)]);plan.tasks[2].receipt=receipt(22,[bind(second,21)]);plan.tasks[3].receipt=receipt(23);plan=validateProject(plan);
+ const edit={type:'edit-task',id:first,title:plan.tasks[0].title,inputs:[hash(1)],dependsOn:[]},before=JSON.stringify(plan);
+ assert.deepEqual(changeProject(plan,plan.revision,edit),plan);
+ const renamed=changeProject(plan,plan.revision,{...edit,title:'改名'});
+ assert.equal(renamed.revision,plan.revision+1);
+ assert.equal(renamed.tasks[0].title,'改名');assert.deepEqual(renamed.tasks.map(t=>t.receipt),plan.tasks.map(t=>t.receipt));
+ const changed=changeProject(plan,plan.revision,{...edit,inputs:[hash(2)]});
+ assert.equal(changed.tasks[0].receipt,undefined);assert.equal(changed.tasks[1].receipt,undefined);assert.equal(changed.tasks[2].receipt,undefined);
+ assert.deepEqual(changed.tasks[3].receipt,plan.tasks[3].receipt);
+ assert.equal(changed.tasks[0].id,first);assert.equal(changed.tasks[0].module,'math');
+ assert.deepEqual(changed.tasks[0].inputs,[hash(2)]);assert.deepEqual(changed.tasks[1].dependsOn,[first]);
+ assert.equal(JSON.stringify(plan),before);
+ const detached=changeProject(plan,plan.revision,{type:'edit-task',id:second,title:plan.tasks[1].title,inputs:[hash(1)],dependsOn:[]});
+ assert.equal(detached.tasks[1].receipt,undefined);assert.equal(detached.tasks[2].receipt,undefined);assert.deepEqual(detached.tasks[0].receipt,plan.tasks[0].receipt);
+ for(const bad of [{...edit,dependsOn:[first]},{...edit,dependsOn:[later]},{...edit,inputs:[hash(99)]},{...edit,inputs:[hash(1),hash(1)]},{...edit,title:'\n'},{...edit,receipt:{}},{...edit,module:'research'}])assert.throws(()=>changeProject(plan,plan.revision,bad),/无效/);
+ assert.throws(()=>changeProject(plan,plan.revision-1,edit),/版本/);
+ assert.throws(()=>changeProject(plan,plan.revision,{...edit,id:id(99)}),/不存在/);
+ const handoffPlan=validateProject({...plan,tasks:[...plan.tasks,{id:id(25),module:'research',title:'交接任务',inputs:[hash(2)],dependsOn:[first],handoff:{source:first,adapter:'math-samples-describe',sourceRecordSha256:plan.tasks[0].receipt.recordSha256}}]});
+ assert.throws(()=>changeProject(handoffPlan,handoffPlan.revision,{...edit,id:id(25)}),/重新生成/);
+ console.log('任务原位编辑、版本控制和回执级联失效回归通过');
+}
 const read=p=>readFileSync(new URL('../cloudflare-rh/public/'+p,import.meta.url),'utf8');
 for(const m of Object.values(MODULES)){const [route,anchor]=m.href.split('#');assert.ok(route.startsWith('/')&&!route.startsWith('//'));if(route.endsWith('.html')){const source=read(route.slice(1));if(anchor)assert.ok(source.includes('id="'+anchor+'"'),m.href)}}
 assert.ok(read('research-projects.html').includes('src="/research-project-ui.mjs"'));
