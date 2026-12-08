@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {MODULES,newProject,validateProject,parseProject,importAsNew,changeProject,fileReference,taskRoute,MAX_FILE_BYTES,verifyMeasurementRecord,verifyComputeRecord,runProjectWorker,executionReadiness,projectTaskOverview,projectReceiptImpact,executeProjectTask,planProjectBatch,projectBatchResources,expandProjectBatch,executeProjectBatch,prepareProjectHandoff,executeProjectHandoffPipeline,projectPlanningMessages,parseProjectPlanningReply,validateProjectBatchProposal,prepareProjectBatchResume,prepareProjectPipelineResume,extractProjectResult,collectProjectEvidence,verifyProjectResultBundle,prepareProjectPublicationReference,parseProjectPublicationReference,verifyProjectPublicationReference,formatProjectPublicationReport,prepareProjectPublicationReport,formatProjectPublicationTex,prepareProjectPublicationTex,formatProjectPublicationOffice,prepareProjectPublicationOffice,auditProjectSources,MAX_SOURCE_AUDIT_BYTES,prepareProjectSourceRegistration,MAX_FILES} from '../cloudflare-rh/public/research-project-core.mjs';
+import {MODULES,newProject,validateProject,parseProject,importAsNew,changeProject,fileReference,taskRoute,MAX_FILE_BYTES,verifyMeasurementRecord,verifyComputeRecord,runProjectWorker,executionReadiness,projectTaskOverview,projectReceiptImpact,executeProjectTask,planProjectBatch,projectBatchResources,expandProjectBatch,executeProjectBatch,verifyProjectBatchInputs,prepareProjectHandoff,executeProjectHandoffPipeline,projectPlanningMessages,parseProjectPlanningReply,validateProjectBatchProposal,prepareProjectBatchResume,prepareProjectPipelineResume,extractProjectResult,collectProjectEvidence,verifyProjectResultBundle,prepareProjectPublicationReference,parseProjectPublicationReference,verifyProjectPublicationReference,formatProjectPublicationReport,prepareProjectPublicationReport,formatProjectPublicationTex,prepareProjectPublicationTex,formatProjectPublicationOffice,prepareProjectPublicationOffice,auditProjectSources,MAX_SOURCE_AUDIT_BYTES,prepareProjectSourceRegistration,MAX_FILES} from '../cloudflare-rh/public/research-project-core.mjs';
 const id=n=>n.toString(16).padStart(32,'0'),hash=n=>n.toString(16).padStart(64,'0');
 const p=newProject(id(1),'综合科研');assert.equal(p.revision,0);
 const f={sha256:hash(1),name:'实验.csv',bytes:8};
@@ -259,6 +259,25 @@ assert.equal(projectTaskOverview(importAsNew(JSON.stringify(chain),id(45))).coun
 console.log('跨模块真实本机直接执行、登记输入、前序门禁、三层级联失效、陈旧提交与取消均通过');
 
 const clean=importAsNew(JSON.stringify(chain),id(46)),allIds=planned.map(t=>t.id),allFiles=[mathSource,researchSource,measureSource];
+{
+ const before=JSON.stringify(clean);
+ const report=await verifyProjectBatchInputs(clean,[...allIds].reverse(),[...allFiles].reverse());
+ assert.equal(report.projectId,clean.id);assert.equal(report.revision,clean.revision);
+ assert.deepEqual(report.taskIds,allIds);assert.equal(report.inputs.length,3);
+ assert.equal(report.totalBytes,allFiles.reduce((n,f)=>n+f.size,0));
+ assert.equal(JSON.stringify(clean),before);
+ assert.ok(!Object.hasOwn(report,'sources')&&!Object.hasOwn(report,'receipt'));
+ let reads=0;
+ const traps=allFiles.map(f=>({name:f.name,size:f.size,arrayBuffer:async()=>{reads++;throw Error('不应读取')}}));
+ await assert.rejects(verifyProjectBatchInputs(clean,allIds,traps.slice(1)),/缺少批量任务/);
+ assert.equal(reads,0);
+ const invalid=new Uint8Array(await mathSource.arrayBuffer());invalid[0]=91;
+ await assert.rejects(verifyProjectBatchInputs(clean,allIds,[new File([invalid],'tamper.json'),...allFiles.slice(1)]),/未登记/);
+ const stop=new AbortController();stop.abort();
+ await assert.rejects(verifyProjectBatchInputs(clean,allIds,traps,{signal:stop.signal}),/取消/);
+ assert.equal(reads,0);assert.equal(JSON.stringify(clean),before);
+ console.log('批量只读原件核验与实际执行共用预检；无回执、无写入');
+}
 assert.deepEqual(planProjectBatch(clean,[...allIds].reverse()).map(t=>t.id),allIds);
 assert.throws(()=>planProjectBatch(clean,[allIds[1]]),/前序/);
 assert.throws(()=>planProjectBatch(chain,[allIds[0],allIds[2]]),/前序/);

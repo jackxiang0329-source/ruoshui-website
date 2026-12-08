@@ -277,6 +277,18 @@ try:
         other.locator('#batch-run').click()
         expect(other.locator('#status')).to_contain_text('缺少批量任务所需')
         other.locator('#batch-files').set_input_files([sources['research'],sources['math']])
+        before_preview_revision=other.locator('#revision').inner_text()
+        other.locator('#batch-verify-inputs').click()
+        expect(other.locator('#batch-input-verification')).to_contain_text('已核验 2 份原件 / 2 项任务')
+        expect(other.locator('#status')).to_contain_text('尚未执行、未写入项目')
+        expect(other.locator('#revision')).to_have_text(before_preview_revision)
+        assert other.locator('#batch-files').evaluate('(n)=>n.files.length')==2
+        other.locator('#batch-files').set_input_files([sources['math']])
+        expect(other.locator('#batch-input-verification')).to_have_text('')
+        other.locator('#batch-verify-inputs').click()
+        expect(other.locator('#status')).to_contain_text('缺少批量任务所需')
+        expect(other.locator('#revision')).to_have_text(before_preview_revision)
+        other.locator('#batch-files').set_input_files([sources['research'],sources['math']])
         with other.expect_download(timeout=75000) as batch_download:
             other.locator('#batch-run').click()
         batch=json.loads(Path(batch_download.value.path()).read_bytes())

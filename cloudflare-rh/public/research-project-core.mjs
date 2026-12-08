@@ -391,11 +391,10 @@ function preflightFileSelection(files,refs,{limit,totalLimit,requireName=false,s
   return {file,size,name};
  });
 }
-// 先完整核对所有原件，再逐项执行；每项只在现有CAS事务成功后才进入结果包。
-// 发生失败时保留已提交的前缀，不继续执行其余任务，不假称全批成功。
-export async function executeProjectBatch(project,taskIds,files,{commit,signal,factory,timeoutMs,onProgress=()=>{}}={}){
- let current=validateProject(project);const {plan,inputs}=projectBatchResources(current,taskIds);
- need(typeof commit==='function'&&Array.isArray(files)&&files.length>=1&&files.length<=MAX_BATCH_TASKS,'缺少批量事务或原始输入文件');
+// Shared read-only preflight: the executor also uses these frozen, verified bytes.
+async function prepareBatchInputs(project,taskIds,files,signal){
+ const current=validateProject(project),{plan,inputs,totalBytes}=projectBatchResources(current,taskIds);
+ need(Array.isArray(files)&&files.length<=MAX_BATCH_TASKS,'批量原始输入文件数量无效');
  const required=new Set(inputs.map(f=>f.sha256)),sources=new Map(),parsed=new Map();
  // Reject impossible selections before reading even the first original.
  // Equal sizes do not prove identity: the subsequent digest check remains mandatory.
@@ -425,6 +424,21 @@ export async function executeProjectBatch(project,taskIds,files,{commit,signal,f
  }
  parsed.clear();
  if(signal?.aborted)throw Error('批量执行已取消');
+ return {current,plan,inputs,totalBytes,sources};
+}
+// Preview discards the frozen originals and never issues receipts or commands.
+export async function verifyProjectBatchInputs(project,taskIds,files,{signal}={}){
+ const {current,plan,inputs,totalBytes,sources}=await prepareBatchInputs(project,taskIds,files,signal);
+ const report={projectId:current.id,revision:current.revision,taskIds:plan.map(t=>t.id),totalBytes,
+  inputs:inputs.map(f=>({sha256:f.sha256,registeredName:f.name,selectedName:sources.get(f.sha256).name,bytes:f.bytes,taskIds:f.taskIds})),
+  scope:'本次原件长度、SHA-256及任务输入结构核验通过；未执行专业计算、未写入项目。正式执行仍重新核验。'};
+ sources.clear();checkProjectCancellation(signal);return report;
+}
+// 先完整核对所有原件，再逐项执行；每项只在现有CAS事务成功后才进入结果包。
+// 发生失败时保留已提交的前缀，不继续执行其余任务，不假称全批成功。
+export async function executeProjectBatch(project,taskIds,files,{commit,signal,factory,timeoutMs,onProgress=()=>{}}={}){
+ need(typeof commit==='function','缺少批量事务或原始输入文件');
+ let {current,plan,sources}=await prepareBatchInputs(project,taskIds,files,signal);
  // 仅在内存中保留结果正文；输出包为用户明确导出的文件。
  const records=[];let total=0,failure=null;
  for(const t of plan){

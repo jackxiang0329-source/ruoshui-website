@@ -1,4 +1,4 @@
-import {MODULES,MAX_MANIFEST,newProject,importAsNew,prepareProjectSourceRegistration,taskRoute,verifyMeasurementRecord,verifyComputeRecord,projectTaskOverview,projectReceiptImpact,executeProjectTask,planProjectBatch,projectBatchResources,expandProjectBatch,executeProjectBatch,HANDOFF_ADAPTERS,prepareProjectHandoff,executeProjectHandoffPipeline,validateProjectBatchProposal,prepareProjectBatchResume,MAX_BATCH_RESUME_BYTES,prepareProjectPipelineResume,MAX_PIPELINE_RESUME_BYTES,extractProjectResult,collectProjectEvidence,verifyProjectResultBundle,prepareProjectPublicationReference,verifyProjectPublicationReference,prepareProjectPublicationReport,prepareProjectPublicationTex,prepareProjectPublicationOffice,auditProjectSources} from './research-project-core.mjs';
+import {MODULES,MAX_MANIFEST,newProject,importAsNew,prepareProjectSourceRegistration,taskRoute,verifyMeasurementRecord,verifyComputeRecord,projectTaskOverview,projectReceiptImpact,executeProjectTask,planProjectBatch,projectBatchResources,expandProjectBatch,executeProjectBatch,verifyProjectBatchInputs,HANDOFF_ADAPTERS,prepareProjectHandoff,executeProjectHandoffPipeline,validateProjectBatchProposal,prepareProjectBatchResume,MAX_BATCH_RESUME_BYTES,prepareProjectPipelineResume,MAX_PIPELINE_RESUME_BYTES,extractProjectResult,collectProjectEvidence,verifyProjectResultBundle,prepareProjectPublicationReference,verifyProjectPublicationReference,prepareProjectPublicationReport,prepareProjectPublicationTex,prepareProjectPublicationOffice,auditProjectSources} from './research-project-core.mjs';
 import {openProjects,listProjects,getProject,createProject,commitProject,deleteProject} from './research-project-store.mjs';
 const $=id=>document.getElementById(id),make=(tag,text)=>{const x=document.createElement(tag);if(text!==undefined)x.textContent=text;return x};
 const uid=()=>crypto.randomUUID().replaceAll('-','');
@@ -21,6 +21,7 @@ function formatReceiptImpact(impact){
 }
 const receiptImpactText=(project,ids)=>formatReceiptImpact(projectReceiptImpact(project,ids));
 function showBatchPlan(plan,select=false){
+ $('batch-input-verification').textContent='';
  if(select){const chosen=new Set(plan.map(t=>t.id));for(const o of $('batch-tasks').options)o.selected=chosen.has(o.value)}
  const resources=projectBatchResources(current,plan.map(t=>t.id));
  $('batch-preview').textContent=plan.map((t,i)=>(i+1)+'. '+t.title+' — '+current.files.find(f=>f.sha256===t.input).name).join('\n')+'\n'+receiptImpactText(current,plan.map(t=>t.id))+'\n\n需选择 '+resources.inputs.length+' 份登记原件（去重后 '+resources.totalBytes+' 字节）：\n'+resources.inputs.map(f=>f.name+' · '+f.sha256.slice(0,12)+' · '+f.bytes+' 字节 · '+f.taskIds.length+' 项任务').join('\n')+'\n仅清单预算预检，仍须选择并验证原件。';
@@ -65,7 +66,7 @@ function render(){
  $('task-overview').textContent='任务 '+n.total+' 项 · 直接执行回执 '+n.executed+' · 仅复算 '+n.recomputed+' · 未核验 '+n.planned+'；当前可发起执行 '+n.ready+' · 执行条件未满足 '+n.blocked+' · 仅导航 '+n.navigationOnly;
  const taskOptions=tasks=>tasks.map(t=>[MODULES[t.module].label+' · '+t.title,t.id]);
  choices($('batch-tasks'),taskOptions(overview.tasks.filter(t=>t.canSelectBatch)));
- $('batch-preview').textContent='请选择任务与登记原件。';
+ $('batch-preview').textContent='请选择任务与登记原件。';$('batch-input-verification').textContent='';
  const resultOptions=taskOptions(overview.tasks.filter(t=>t.receiptState==='executed'));
  for(const id of ['evidence-tasks','publication-tasks','result-task'])choices($(id),resultOptions);
  $('source-audit-summary').textContent='';
@@ -342,7 +343,20 @@ $('result-extract').onclick=()=>run(()=>withReadCancellation(async(signal,check)
 }));
 $('batch-tasks').addEventListener('change',()=>{
  $('batch-preview').textContent='任务选择已变化，请重新检查批量顺序。';
+ $('batch-input-verification').textContent='';
 });
+$('batch-files').addEventListener('change',()=>{$('batch-input-verification').textContent=''});
+$('batch-verify-inputs').onclick=()=>run(()=>withReadCancellation(async(signal,check)=>{
+ const snapshot=current,ids=selected($('batch-tasks')),files=Array.from($('batch-files').files||[]);
+ $('batch-input-verification').textContent='';
+ await ensureCurrentVersion(snapshot);check();
+ status('正在核验本批次登记原件与任务输入结构…');
+ const report=await verifyProjectBatchInputs(snapshot,ids,files,{signal});
+ await ensureCurrentVersion(snapshot);check();
+ if(report.projectId!==snapshot.id||report.revision!==snapshot.revision)throw Error('核验版本不一致');
+ $('batch-input-verification').textContent='已核验 '+report.inputs.length+' 份原件 / '+report.taskIds.length+' 项任务，共 '+report.totalBytes+' 字节。\n'+report.inputs.map(f=>f.selectedName+' → '+f.registeredName+' · '+f.sha256.slice(0,12)).join('\n')+'\n'+report.scope;
+ status('批量原件核验通过；尚未执行、未写入项目。');
+}));
 $('batch-check').onclick=()=>run(async()=>{
  const snapshot=current,ids=selected($('batch-tasks'));
  await ensureCurrentVersion(snapshot);
@@ -361,6 +375,7 @@ $('batch-expand').onclick=()=>run(async()=>{
  status('前序依赖预检通过；仅调整任务选择，仍须选择原件并明确执行。');
 });
 $('batch-run').onclick=()=>run(async()=>{
+ $('batch-input-verification').textContent='';
  const snapshot=current,ids=selected($('batch-tasks')),files=Array.from($('batch-files').files||[]);
  await ensureCurrentVersion(snapshot);
  const plan=planProjectBatch(snapshot,ids);
