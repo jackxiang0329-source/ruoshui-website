@@ -3,7 +3,7 @@ import re
 
 _RULES = {
     "font-name-read": r"cannot\s+read\s+font\s+names",
-    "memory-allocation": r"not\s+enough\s+mem\s*ory\s+for\s+buffer\s+allocation|out\s+of\s+memory|cannot\s+allocate\s+memory",
+    "memory-allocation": r"not\s+enough\s+mem\s*o\s*ry\s+for\s+buffer\s+allocation|out\s+of\s+memory|cannot\s+allocate\s+memory",
     "missing-resource": r"(?m)^[!\s]*LaTeX Error: File [^\n]{1,200} not found",
 }
 def classify_compile_log(log):
