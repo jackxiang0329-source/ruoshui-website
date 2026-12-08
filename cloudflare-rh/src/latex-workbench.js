@@ -8,7 +8,7 @@ import {layoutLogReport,prepareProjectLayoutTrial,compareLayoutTrial} from './la
 import {createDeliveryManifest,createLayoutCandidateManifest,createOfficeDeliveryManifest,digestDeliveryFile,summarizeToolReport,verifiedCompileDelivery,deliveryNeedsReview} from './latex-ai-delivery.js';
 import {createTaskProgress,advanceTask,markTask,TASK_LABELS} from './latex-ai-progress.js';
 import {taskPreset,describeTaskOptions,resolvePublicationAutomation} from './latex-ai-presets.js';
-import {zipSync} from 'fflate';
+import {zipSync,unzipSync} from 'fflate';
 import {routedVisionPolicy,transcribeVisionImages} from './latex-ai-vision.js';
 import {auditAiPdf,renderVisualReview,parseVisualReview,VISUAL_REVIEW_PROMPT} from './latex-ai-pdf-audit.js';
 import {calculateExact,runExactPlan,plotCoordinates,plotAssetName,analyzeExperimentCsv,autoAnalyzeExperimentCsv,experimentPlotCoordinates} from './latex-ai-exact.js';
@@ -2903,7 +2903,7 @@ $('aiGenerate').onclick=async()=>{
    let manifest=await createOfficeDeliveryManifest(outputs,deliveryTrace,{signal:abort.signal,assertCurrent:guard});
    abort.signal.throwIfAborted();guard();clearOfficeDelivery();
    const root=$('aiOfficeDownloads');
-   mountOfficeDownloadControls(root,outputs,{getManifest:()=>manifest,download,zip:entries=>zipSync(entries,{level:0})});
+   mountOfficeDownloadControls(root,outputs,{getManifest:()=>manifest,download,zip:entries=>zipSync(entries,{level:0}),unzip:unzipSync});
    const auditLabel=document.createElement('label');auditLabel.textContent='导入独立视觉报告（可选）';
    const auditInput=document.createElement('input');auditInput.type='file';auditInput.accept='.json,application/json';auditLabel.append(auditInput);
    const auditStatus=document.createElement('p');auditStatus.className='muted';auditStatus.setAttribute('role','status');auditStatus.textContent='报告须由独立质检工具生成；本机只核对原件指纹与指标，不上传文件、不认证报告来源。';
