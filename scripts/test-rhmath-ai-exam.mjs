@@ -12,7 +12,7 @@ assert.equal(texText('求 $\\frac{1}{2}$'),'求 \\(\\frac{1}{2}\\)');assert.ok(t
 console.log('AI组卷结构、来源、评分、重复题及TeX安全回归通过');
 
 import {classifyLink,publicUrl,subtitleText,decodeSubtitleBytes,readLocalSubtitle,fetchLearningSource,isAudioFile,transcribeAudio} from '../cloudflare-rh/src/ai-exam-sources.js';
-import {resolveVision,probeModel} from '../cloudflare-rh/src/ai-exam-models.js';
+import {resolveVision,probeModel,probeModelLabel} from '../cloudflare-rh/src/ai-exam-models.js';
 assert.equal(classifyLink('https://youtu.be/abc').kind,'platform');assert.equal(classifyLink('https://www.bilibili.com/video/BV1').label,'哔哩哔哩视频');
 assert.equal(classifyLink('https://example.com/a.vtt').kind,'subtitle');
 for(const u of ['http://example.com','https://127.0.0.1/a','https://user:password@example.com','https://foo.internal','https://example.com:444/a'])assert.throws(()=>publicUrl(u));
@@ -53,6 +53,28 @@ let fetched=0;const fake=async(url,options)=>{fetched++;assert.equal(options.cre
 assert.equal((await fetchLearningSource('https://example.com/a.vtt',{fetcher:fake})).kind,'subtitle');await assert.rejects(fetchLearningSource('https://youtu.be/abc',{fetcher:fake}));assert.equal(fetched,1);
 const webpage=await fetchLearningSource('https://example.com/page',{fetcher:async()=>new Response('<main>lesson</main>',{headers:{'content-type':'text/html'}}),extract:()=>({title:'lesson',text:'正文',tracks:[]})});assert.equal(webpage.text,'正文');
 const result=await probeModel(model,{nonce:'ABC',image:'fixture',expected:'XYZ',request:async({messages})=>typeof messages[1].content==='string'?'ABC':'XYZ'});assert.equal(result.vision,'yes');
+
+{
+ const cfg={...model,model:'gateway-alias'};
+ async function run(textLabel,visionLabel,answer='XYZ',image='fixture'){
+  let calls=0;const p=await probeModel(cfg,{nonce:'ABC',image,expected:'XYZ',request:async({onMetadata})=>{calls++;onMetadata?.({model:calls===1?textLabel:visionLabel});return calls===1?'ABC':answer}});return {p,calls};
+ }
+ let r=await run('backend-a','backend-b');
+ assert.equal(r.p.modelLabelsDiffer,true);assert.equal(r.p.vision,'unknown');
+ assert.equal(r.p.reportedModel,'backend-a');assert.equal(r.p.visionReportedModel,'backend-b');
+ assert.equal(resolveVision({main:cfg,probe:r.p}).route,'text');
+ assert.equal(resolveVision({main:cfg,probe:r.p,helper:{}}).route,'helper');
+ assert.equal(resolveVision({main:cfg,probe:r.p,manual:true}).route,'main');
+ r=await run('backend-a','backend-a');assert.equal(r.p.vision,'yes');assert.equal(r.p.modelLabelsDiffer,false);
+ assert.equal(resolveVision({main:cfg,probe:r.p}).route,'main');
+ r=await run('backend-a','');assert.equal(r.p.vision,'yes');assert.equal(r.p.modelLabelsDiffer,false);
+ r=await run('backend-a','backend-a','wrong');assert.equal(r.p.vision,'unknown');
+ r=await run('backend-a','backend-b','XYZ',null);assert.equal(r.calls,1);assert.equal(r.p.visionReportedModel,'');assert.equal(r.p.vision,'unknown');
+ for(const x of [null,42,'x\nz','a\u202eb','a'.repeat(201)])assert.equal(probeModelLabel(x),'');
+ assert.equal(probeModelLabel(' backend-a '),'backend-a');
+ console.log('模型探测标签差异、视觉降级、兼容缺失元数据22项回归通过');
+}
+
 for(const cancelAt of [0,1,2]){const controller=new AbortController();let calls=0;if(!cancelAt)controller.abort();await assert.rejects(probeModel(model,{nonce:'ABC',image:'fixture',expected:'XYZ',signal:controller.signal,request:async()=>{calls++;if(calls===cancelAt)controller.abort();return calls===1?'ABC':'XYZ'}}),e=>e.name==='AbortError');assert.equal(calls,cancelAt)}
 assert.equal(await transcribeAudio({name:'a.mp3',size:12},{endpoint:'https://example.com/v1/audio/transcriptions',key:'fixture',model:'m',makeForm:()=>({append(){}}),fetcher:async(u,o)=>{assert.equal(o.credentials,'omit');return new Response('{"text":"转录"}')}}),'转录');
 for(const request of [
