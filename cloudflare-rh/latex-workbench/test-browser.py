@@ -1066,13 +1066,27 @@ with sync_playwright() as p:
         expect(warm_page.locator("#status")).to_have_text("ZIP 工程已导入：2 个文件",timeout=20000)
         compile_pdf(warm_page,"pdf","basic",("RHMathRepeatMarker",))
         expect(warm_page.locator("#syncCanvas canvas")).to_have_count(1,timeout=30000)
-        warm_page.select_option("#edit","part.tex")
-        warm_page.locator("#source").evaluate("(el)=>{const p=el.value.split('\\n').slice(0,2).join('\\n').length+1;el.setSelectionRange(p,p)}")
+        # Use the real project-search navigation to select the printed token,
+        # rather than changing the selection of a potentially unfocused textarea.
+        warm_page.fill("#projectSearchQuery","RHMathRepeatMarker.")
+        warm_page.click("#projectSearchButton")
+        expect(warm_page.locator("#projectSearchInfo")).to_contain_text("找到 1 处")
+        hit=warm_page.locator("#projectSearchResults button").filter(has_text="part.tex:3:1 — ")
+        expect(hit).to_have_count(1)
+        hit.click()
+        expect(warm_page.locator("#edit")).to_have_value("part.tex")
+        expect(warm_page.locator("#source")).to_be_focused()
+        def selected_source():
+            return warm_page.locator("#source").evaluate(r"(el)=>({line:el.value.slice(0,el.selectionStart).split('\n').length,text:el.value.slice(el.selectionStart,el.selectionEnd)})")
+        expected_selection={"line":3,"text":"RHMathRepeatMarker."}
+        assert selected_source()==expected_selection,selected_source()
         expect(warm_page.locator("#syncForward")).to_be_enabled(timeout=30000)
         seen=[]
         for ordinal in (1,2,3,1):
+            assert selected_source()==expected_selection,selected_source()
             warm_page.click("#syncForward")
-            expect(warm_page.locator("#syncInfo")).to_contain_text("命中 "+str(ordinal)+"/3",timeout=30000)
+            expect(warm_page.locator("#syncInfo")).to_contain_text("已定位 part.tex:3（命中 "+str(ordinal)+"/3",timeout=30000)
+            assert selected_source()==expected_selection,selected_source()
             seen.append(int(re.search(r"第 (\d+) / 3 页",warm_page.locator("#syncInfo").inner_text()).group(1)))
         assert len(set(seen[:3]))==3 and seen[0]==seen[3],seen
         print("Real repeated source line PDF page cycle verified",flush=True)
