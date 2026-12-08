@@ -147,12 +147,21 @@ try:
         expect(page.locator('#status')).to_contain_text('字幕结束时间必须晚于开始时间',timeout=15000)
         assert len(calls)==before_subtitle_calls
         expect(page.locator('#generate')).to_be_enabled()
-        page.locator('#files').set_input_files({'name':'lecture.srt','mimeType':'application/x-subrip','buffer':'1\n00:00:01,000 --> 00:00:02,000\n分数运算'.encode('utf-16')})
+        page.locator('#files').set_input_files({'name':'broken.txt','mimeType':'text/plain','buffer':b'\xff\xfe\x61'})
+        page.locator('#consent').check();page.locator('#generate').click()
+        expect(page.locator('#status')).to_contain_text('文本编码无效',timeout=15000)
+        assert len(calls)==before_subtitle_calls
+        expect(page.locator('#generate')).to_be_enabled()
+        page.locator('#files').set_input_files([
+            {'name':'lecture.srt','mimeType':'application/x-subrip','buffer':'1\n00:00:01,000 --> 00:00:02,000\n分数运算'.encode('utf-16')},
+            {'name':'notes.txt','mimeType':'text/plain','buffer':b'\xfe\xff'+'分数学习笔记'.encode('utf-16-be')}
+        ])
         page.locator('#pair').check();page.locator('#consent').check();page.locator('#generate').click()
         expect(page.locator('#edition')).to_be_visible(timeout=20000)
         expect(page.locator('#generate')).to_be_enabled(timeout=20000)
         assert counter['drafts']==2 and len([x for x in calls if x[0]==REVIEW])==1
         assert 'lecture.srt' in json.dumps(calls,ensure_ascii=False)
+        assert '分数学习笔记' in json.dumps(calls,ensure_ascii=False)
         page.locator('#files').set_input_files([])
         expect(page.locator('#paper')).to_contain_text('A题');page.locator('#edition').select_option('B');expect(page.locator('#paper')).to_contain_text('B题')
         page.locator('#edition').select_option('A')
