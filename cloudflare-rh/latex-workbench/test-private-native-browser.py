@@ -354,10 +354,17 @@ http {{
                 page.locator("#nativeLargeRead").click()
                 expect(page.locator("#nativeLargeText")).to_have_value("RHMathLargeChapter149\\par\n")
                 expect(page.locator("#nativeLargeReadInfo")).to_contain_text("已核验 CRC")
-                expect(page.locator("#nativeLargeChooseMain")).to_be_disabled()
+                # The lazy directory only validates a candidate's relative path,
+                # not whether its contents form a standalone LaTeX document.
+                expect(page.locator("#nativeLargeChooseMain")).to_be_enabled()
+                expect(page.locator("#nativeLargeMain")).to_have_value("main.tex")
+                page.locator("#nativeLargeChooseMain").click()
+                expect(page.locator("#nativeLargeMain")).to_have_value("chapters/chapter149.tex")
+                expect(page.locator("#nativeLargeText")).to_have_value("RHMathLargeChapter149\\par\n")
                 page.locator("#nativeLargeText").fill("RHMathEditedChapter149\\par\n")
                 expect(page.locator("#nativeLargeRun")).to_be_disabled()
                 expect(page.locator("#nativeLargeQuery")).to_be_disabled()
+                expect(page.locator("#nativeLargeChooseMain")).to_be_disabled()
                 page.locator("#nativeLargeDiscard").click()
                 expect(page.locator("#nativeLargeText")).to_have_value("RHMathLargeChapter149\\par\n")
                 page.locator("#nativeLargeText").fill("RHMathEditedChapter149\\par\n")
