@@ -210,6 +210,7 @@ const impact=projectReceiptImpact(chain,[id(40)]);
 assert.deepEqual(impact.tasks.map(t=>t.id),[id(40),id(41),id(42)]);
 assert.deepEqual(impact.receiptIds,[id(40),id(41),id(42)]);
 assert.deepEqual(impact.downstreamReceiptIds,[id(41),id(42)]);
+for(const row of projectTaskOverview(chain).tasks)assert.deepEqual(row.impact,projectReceiptImpact(chain,[row.id]));
 assert.equal(impact.revision,chain.revision);
 assert.deepEqual(projectReceiptImpact(chain,[id(42),id(40)]).downstreamReceiptIds,[id(41)]);
 assert.deepEqual(projectReceiptImpact(chain,[id(42)]).downstreamReceiptIds,[]);
