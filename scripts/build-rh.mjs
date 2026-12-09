@@ -10,6 +10,8 @@ for(const p of ['cloudflare-rh/src/worker.js','cloudflare-rh/public/app.js','clo
  runNode(['--check',p]);
 }
 runNode(['scripts/test-rhmath-network-core.mjs']);
+runNode(['scripts/test-rhmath-network-gateway.mjs']);
+runNode(['scripts/test-rhmath-network-ui.mjs']);
 runNode(['scripts/test-rhmath-mdnice-library.mjs']);
 runNode(['scripts/test-rhmath-mdnice-core.mjs']);
 runNode(['scripts/test-rhmath-media-assets.mjs']);

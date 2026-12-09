@@ -1,5 +1,6 @@
 import {unifiedAssetResponse} from './unified-asset-route.mjs';
 import {mediaAssetResponse,MEDIA_PREFIX} from './media-asset-route.mjs';
+import {networkLab} from './network-lab.mjs';
 const SOURCES=Object.freeze({
 "data.json":["https://rh-shrink.github.io/data.json","https://raw.githubusercontent.com/rh-shrink/rh-shrink.github.io/main/site/data.json"],
 "graph.json":["https://rh-shrink.github.io/graph.json"],
@@ -221,6 +222,7 @@ export default {async scheduled(){console.log("RH historical collection retired;
 const u=new URL(request.url),p=u.pathname;
 if(p.startsWith('/texlyre/core/busytex/'))return unifiedAssetResponse(request,env);
 if(p.startsWith(MEDIA_PREFIX))return mediaAssetResponse(request,env);
+if(p.startsWith('/api/network-lab/'))return networkLab(request,env);
 if(p.startsWith("/api/exam/"))return examGateway(request,env,u);
 if(p.startsWith("/api/open-math/local/"))return omLocal(request,env,u);
 if(p.startsWith("/api/open-math/")){
