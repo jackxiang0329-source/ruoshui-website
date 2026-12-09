@@ -73,10 +73,18 @@ export async function formulaPng(svg){
 
 // Plain-text clipboard preserves image alternatives instead of silently dropping formulas.
 export function articleClipboardText(html){
+ if(typeof html!=='string'||html.length>8000000)throw Error('文章超限');
  const doc=new DOMParser().parseFromString(html,'text/html');
- for(const formula of doc.body.querySelectorAll('[data-rh-formula][data-rh-display]'))formula.replaceWith(doc.createTextNode(formula.getAttribute('data-rh-formula')||''));
+ for(const formula of doc.body.querySelectorAll('[data-rh-formula][data-rh-display]')){
+  const tex=formula.getAttribute('data-rh-formula')||'';
+  formula.replaceWith(doc.createTextNode(formula.getAttribute('data-rh-display')==='1'?'\n'+tex+'\n':tex));
+ }
  for(const img of doc.body.querySelectorAll('img'))img.replaceWith(doc.createTextNode(img.alt||'[图片]'));
  for(const br of doc.body.querySelectorAll('br'))br.replaceWith(doc.createTextNode('\n'));
+ for(const row of doc.body.querySelectorAll('tr')){
+  const cells=Array.from(row.children).filter(el=>['TD','TH'].includes(el.tagName));
+  for(const cell of cells.slice(0,-1))cell.append(doc.createTextNode('\t'));
+ }
  for(const block of doc.body.querySelectorAll('h1,h2,h3,h4,h5,h6,p,li,pre,blockquote,tr,div'))block.append(doc.createTextNode('\n'));
  return doc.body.textContent.trim();
 }
@@ -100,9 +108,10 @@ export async function articleFormulaSvg(html,{isCurrent=()=>true,onProgress=()=>
   size+=uri.length;if(size>6000000)throw Error('公式图片总大小超限');
   const image=doc.createElement('img');image.src=uri;image.alt=tex;
   image.setAttribute('style',display?'display:block;max-width:100%;height:auto;margin:12px auto':'display:inline-block;max-width:100%;height:auto;vertical-align:middle');
-  n.replaceChildren(image);n.removeAttribute('data-rh-formula');n.removeAttribute('data-rh-display');
+  n.replaceChildren(image);n.removeAttribute('data-rh-formula');n.removeAttribute('data-rh-display');n.removeAttribute('data-rh-math-error');
   onProgress(i+1,nodes.length);
  }
+ if(!isCurrent())throw Error('文章已变化，取消转换');
  const output='<!doctype html>'+doc.documentElement.outerHTML;
  if(output.length>8000000)throw Error('文章导出超限');return {html:output,count:nodes.length,format};
 }
