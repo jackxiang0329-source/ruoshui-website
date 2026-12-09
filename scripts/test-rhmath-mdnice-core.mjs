@@ -1,0 +1,80 @@
+import assert from 'node:assert/strict';
+import {test} from 'node:test';
+import {themeHtml,validateOrigin,safeRasterData,safeArticleLink,safeDiagramSource,prepareAiSnapshot,aiSnapshotMatches,buildAiRequest,parseAiCompletion,applyAiSnapshot,recoverySnapshot,findEditorText,replaceEditorText,editorStats,editorSnippet,parseDataChart,renderDataChart,insertionSnapshot,commitInsertion} from '../cloudflare-rh/public/toolbox/mdnice-core.js';
+// 独立核心回归：无需 UI、浏览器或模型服务。
+test('all eight themes export inline styles without active external resources',()=>{
+ for(const t of ['classic','blue','ink','green','warm','purple','slate','rose']){const s=themeHtml('<h2>标题</h2><p>&lt;script&gt;</p><table><tr><td>1</td></tr></table>',t);assert.match(s,/<h2 style="/);assert.match(s,/<td style="/);assert.match(s,/&lt;script&gt;/);assert.doesNotMatch(s,/<script|https?:\/\//)}
+ assert.throws(()=>themeHtml('x','constructor'));
+});
+test('bounded theme properties are inlined, not arbitrary CSS',()=>{
+ const s=themeHtml('<h1>测试</h1><p>正文</p>','classic',{accent:'#123456',font:20,line:2,width:750});
+ assert.match(s,/color:#123456/);assert.match(s,/font:20px\/2/);assert.match(s,/max-width:750px/);
+ assert.throws(()=>themeHtml('x','classic',{accent:'red;url(https://x)',font:16,line:1.8,width:680}));
+});
+
+test('scoped CSS is inlined only into approved article tags',()=>{
+ const base={accent:'',font:16,line:1.8,width:680};
+ const html=themeHtml('<h2>正文</h2><a href="https://example.org">链接</a>','classic',{...base,css:'h2 { color: #123456; font-size: 24px; } a { text-decoration: underline; }'});
+ assert.match(html,/<h2 style="[^"]*color:#123456;font-size:24px/);
+ assert.match(html,/<a href="https:\/\/example.org" style="text-decoration:underline"/);
+ for(const css of ['body {color:#fff}','p {background:url(https://x)}','p {position:fixed}','p {color:#fff!important}','p, h1 {color:#fff}','@import "x";','p {font-size:1000px}'])assert.throws(()=>themeHtml('<p>x</p>','classic',{...base,css}));
+});
+
+test('Mermaid subset canonicalization rejects active or unbounded input',()=>{
+ assert.equal(safeDiagramSource('flowchart TD\nA[开始] --> B{判断}'),'flowchart TD\nrhnode_A["开始"] --> rhnode_B{"判断"}');
+ for(const source of ['flowchart TD\nclick A href "https://x"','flowchart TD\nA[<img>]','flowchart TD\nA --> B --> C','flowchart TD\n%%{init:{}}%%','sequenceDiagram\nA->B','flowchart TD\nA[https://x]','flowchart TD\n'+Array.from({length:41},(_,i)=>'A'+i+'[节点]').join('\n')])assert.throws(()=>safeDiagramSource(source));
+});
+
+test('literal editor operations preserve source and bound output',()=>{
+ assert.equal(findEditorText('a.a.a','.',4),1);
+ assert.equal(findEditorText('甲乙甲','甲',1),2);
+ assert.equal(findEditorText('甲','乙',0),-1);
+ assert.deepEqual(replaceEditorText('a.a','.', '$&',0,0,true),{body:'a$&a',count:1,start:0,end:0});
+ assert.equal(replaceEditorText('甲乙','甲','',0,1).body,'乙');
+ assert.throws(()=>replaceEditorText('甲乙','甲','丙',1,2));
+ assert.throws(()=>replaceEditorText('x'.repeat(50000),'x','xx',0,0,true));
+ assert.deepEqual(editorStats('甲😀\n乙'),{characters:4,nonSpace:3,lines:2});
+ const table=editorSnippet('原文',0,2,'table');assert.equal(table.start,2);assert.match(table.text,/\| 列1 \|/);
+ const bold=editorSnippet('甲',0,1,'bold');assert.equal(bold.text,'**甲**');assert.equal(bold.selectStart,2);
+ assert.throws(()=>editorSnippet('x',0,1,'unknown'));
+});
+
+test('sequence grammar permits declared participants and bounded messages only',()=>{
+ const source='sequenceDiagram\nparticipant A as 用户\nparticipant B as 服务\nA->>B: 请求\nB-->>A: 响应';
+ assert.equal(safeDiagramSource(source),'sequenceDiagram\nparticipant rhseq_A as 用户\nparticipant rhseq_B as 服务\nrhseq_A->>rhseq_B: 请求\nrhseq_B-->>rhseq_A: 响应');
+ for(const bad of ['sequenceDiagram\nA->>B: 请求','sequenceDiagram\nparticipant A\nparticipant A\nA->>A: 请求','sequenceDiagram\nparticipant A\nA->>A: <script>','sequenceDiagram\nparticipant A\nA->>A: https://x','sequenceDiagram\nparticipant A\nactivate A','sequenceDiagram\nparticipant A\n'+Array.from({length:41},()=> 'A->>A: 请求').join('\n')])assert.throws(()=>safeDiagramSource(bad));
+});
+
+test('emergency recovery keeps live draft even when normal library validation fails',()=>{
+ const library={active:'a',docs:[{id:'a',body:'已保存原文'}],unrecognized:'保留'};
+ const draft={title:'标题',folder:'文件夹',body:'未保存原稿',theme:'classic',style:{font:16},publish:{profile:'csdn',toc:true}};
+ const out=JSON.parse(recoverySnapshot(library,draft,'storage-conflict'));
+ assert.equal(out.format,'rhmath-mdnice-recovery-v1');
+ assert.deepEqual(out.library,library);assert.equal(out.draft.body,'未保存原稿');assert.equal(out.draft.id,'a');
+ assert.equal(out.reason,'storage-conflict');
+ assert.throws(()=>recoverySnapshot(library,{body:1}));
+});
+
+test('native charts are bounded deterministic SVG with accessible data',()=>{
+ const pie='rh-pie\ntitle 实验分组\n甲: 3\n乙: 1\n丙: 0',bar='rh-bar\n甲: 0\n乙: 1.25\n丙: 1000000';
+ assert.equal(parseDataChart(pie).total,4);
+ assert.match(renderDataChart(pie),/75\.0%/);
+ assert.match(renderDataChart('rh-pie\n唯一: 1'),/<circle/);
+ assert.match(renderDataChart(bar),/width="260\.000"/);
+ assert.match(renderDataChart(bar),/<desc id="chart-desc">/);
+ assert.equal(renderDataChart(bar),renderDataChart(bar));
+ for(const bad of ['rh-pie\n甲: 0','rh-bar\n甲: -1','rh-bar\n<script>: 2','rh-pie\n甲: 1\n甲: 2','rh-bar\n甲: 1000001','rh-pie\n甲: 1e3'])assert.throws(()=>parseDataChart(bad));
+});
+
+test('async insertion rejects stale document, selection, epoch, composition and overflow',()=>{
+ const source={value:'甲乙丙',selectionStart:1,selectionEnd:2,setRangeText(text,start,end){this.value=this.value.slice(0,start)+text+this.value.slice(end)}};
+ const snapshot=insertionSnapshot('doc',source,2);assert.ok(Object.isFrozen(snapshot));
+ assert.throws(()=>commitInsertion(snapshot,'other',source,2,'X'));
+ assert.throws(()=>commitInsertion(snapshot,'doc',source,3,'X'));
+ assert.throws(()=>commitInsertion(snapshot,'doc',source,2,'X',true));
+ source.selectionStart=0;assert.throws(()=>commitInsertion(snapshot,'doc',source,2,'X'));source.selectionStart=1;
+ assert.throws(()=>commitInsertion(snapshot,'doc',source,2,'x'.repeat(50001)));
+ assert.equal(source.value,'甲乙丙');commitInsertion(snapshot,'doc',source,2,'X');assert.equal(source.value,'甲X丙');
+ assert.throws(()=>commitInsertion(snapshot,'doc',source,2,'Y'));
+});
+
