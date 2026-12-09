@@ -1,5 +1,5 @@
 import {mediaCommand,MEDIA_RUNTIME} from './media-local-core.js';
-import {inspectSpeechWav,validateSpeechPlan,SPEECH_BATCH_MAX_BYTES} from './media-speech-audio.js';
+import {inspectSpeechWav,validateSpeechPlan,SPEECH_BATCH_MAX_BYTES,validateSpeechSpectrogram} from './media-speech-audio.js';
 const $=id=>document.getElementById(id),form=$('localForm'),run=$('run'),cancel=$('cancel'),save=$('save'),progress=$('progress'),status=$('status');
 let enabled=false,active=null,outputURL=null,epoch=0;
 function controls(){run.disabled=!enabled||!!active||batchBusy;cancel.disabled=!active;batchPlan.disabled=!!active||batchBusy;batchSelect.disabled=!!active||batchBusy;$('previewRun').disabled=!!active||batchBusy||!batchURL;$('previewMode').disabled=!!active||batchBusy}
@@ -76,11 +76,12 @@ batchForm.addEventListener('submit',e=>{
     }
     if(data?.type==='preview'){
      const s=batchSelected();if(!previewPending||!s||data.index!==Number(batchSelect.value)||!(data.wav instanceof ArrayBuffer)||inspectSpeechWav(new Uint8Array(data.wav)).samples!==s.endSample-s.startSample)throw Error('试听音频校验失败');
-     const n=s.endSample-s.startSample;validatePreview(data.original,n);validatePreview(data.enhanced,n);
+     const n=s.endSample-s.startSample;validatePreview(data.original,n);validatePreview(data.enhanced,n);validateSpeechSpectrogram(data.originalSpectrogram,n);validateSpeechSpectrogram(data.enhancedSpectrogram,n);
      if(!Array.isArray(data.warnings)||data.warnings.length>20||data.warnings.some(w=>typeof w!=='string'||w.length>200))throw Error('试听警告无效');
      previewPending=false;clearTimeout(batchTimer);batchTimer=null;previewRelease();
      previewURL=URL.createObjectURL(new Blob([data.wav],{type:'audio/wav'}));$('previewOriginal').src=batchURL;$('previewEnhanced').src=previewURL;$('previewSave').href=previewURL;$('previewSave').download='rhmath-enhanced-'+s.startMs+'ms.wav';
      drawPreview('previewWave',data.original.waveform,data.enhanced.waveform,true);drawPreview('previewSpectrum',data.original.spectrum,data.enhanced.spectrum,false);
+     drawSpectrogram('originalSpectrogram',data.originalSpectrogram);drawSpectrogram('enhancedSpectrogram',data.enhancedSpectrogram);previewSeekInfo={startMs:s.startMs,samples:n};$('previewSeek').value='0';$('previewSeek').disabled=false;$('previewSeekApply').disabled=false;updatePreviewPosition();
      const db=x=>x>0?(20*Math.log10(x)).toFixed(1)+' dBFS':'−∞ dBFS';
      $('previewSummary').textContent='RMS '+db(data.original.rms)+' → '+db(data.enhanced.rms)+'；峰值 '+db(data.original.peak)+' → '+db(data.enhanced.peak)+'。'+data.warnings.join('；');
      $('previewResults').hidden=false;batchControls(false);batchStatus.textContent='当前分段试听及分析已准备。';return
@@ -97,7 +98,9 @@ for(const id of ['batchFile','batchTarget'])$(id).addEventListener('change',()=>
 batchCancel.addEventListener('click',()=>batchReset('已取消分段并释放资源。'));
 $('batchClear').addEventListener('click',()=>{batchReset();batchForm.reset()});
 addEventListener('pagehide',()=>batchReset());
+let previewSeekInfo=null;
 function previewRelease(){
+ previewSeekInfo=null;$('previewSeek').disabled=true;$('previewSeekApply').disabled=true;$('previewPosition').textContent='';
  for(const id of ['previewOriginal','previewEnhanced']){const a=$(id);a.pause();a.removeAttribute('src');a.load()}
  if(previewURL)URL.revokeObjectURL(previewURL);previewURL=null;$('previewSave').removeAttribute('href');$('previewResults').hidden=true;$('previewSummary').textContent='';
 }
@@ -117,6 +120,24 @@ function drawPreview(id,original,enhanced,wave){
   }ctx.stroke();
  }
 }
+function drawSpectrogram(id,q){
+ const canvas=$(id),ctx=canvas.getContext('2d');if(!ctx)return;
+ const source=document.createElement('canvas');source.width=q.columns;source.height=q.rows;
+ const sc=source.getContext('2d');if(!sc)return;const img=sc.createImageData(q.columns,q.rows);
+ for(let x=0;x<q.columns;x++)for(let k=0;k<q.rows;k++){
+  const v=q.pixels[x*q.rows+k]/255,i=((q.rows-1-k)*q.columns+x)*4;
+  img.data[i]=Math.round(255*Math.min(1,2*v));img.data[i+1]=Math.round(255*Math.max(0,2*v-1));img.data[i+2]=Math.round(90*(1-v));img.data[i+3]=255;
+ }
+ sc.putImageData(img,0,0);ctx.imageSmoothingEnabled=false;ctx.clearRect(0,0,canvas.width,canvas.height);ctx.drawImage(source,0,0,canvas.width,canvas.height);
+}
+function previewTime(){return previewSeekInfo?Number($('previewSeek').value)/1000*Math.max(0,(previewSeekInfo.samples-1)/16000):0}
+function updatePreviewPosition(){if(!previewSeekInfo)return;const t=previewTime();$('previewPosition').textContent='分段内 '+t.toFixed(3)+' 秒；原始 WAV 时间 '+(previewSeekInfo.startMs/1000+t).toFixed(3)+' 秒'}
+$('previewSeek').addEventListener('input',updatePreviewPosition);
+$('previewSeekApply').addEventListener('click',()=>{
+ if(!previewSeekInfo||!previewURL)return;const t=previewTime();
+ for(const id of ['previewOriginal','previewEnhanced']){const a=$(id);a.pause();try{a.currentTime=t}catch{batchStatus.textContent='试听音轨尚未准备，请先加载音频后再定位。';return}}
+ updatePreviewPosition();
+});
 $('previewRun').addEventListener('click',()=>{
  if(active||batchBusy||!batchWorker||!batchURL||!batchSelected())return;previewRelease();previewPending=true;batchControls(true);batchStatus.textContent='正在计算真实波形和频谱…';batchWatch(30000);
  try{batchWorker.postMessage({type:'preview',index:Number(batchSelect.value),mode:$('previewMode').value})}catch(e){batchReset('试听失败：'+String(e?.message||e).slice(0,200))}
