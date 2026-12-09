@@ -1,0 +1,35 @@
+# RHMath 媒体下载（Cobalt）
+独立可选工具：`/toolbox/media.html`。沿用 [Cobalt](https://github.com/imputnet/cobalt) 官方 [API 协议](https://github.com/imputnet/cobalt/blob/main/docs/api.md)，不复制 AGPL-3.0 上游代码至 MIT 网站，不使用官方公共实例绕过验证。若修改或分发上游，按其许可提供对应源码及声明。
+
+管理员按 [官方自部署说明](https://github.com/imputnet/cobalt/blob/main/docs/run-an-instance.md) 在独立 Linux/Docker 主机部署固定版本，配置有效 HTTPS 域名、API key、请求与下载限额、并发、流量预算、出站网络保护、升级和日志隐私策略。实例需允许浏览器访问其签名下载链接；媒体文件不经 RHMath Worker。仅公开且有下载许可的内容，禁止绕过 DRM、登录和付费限制。
+
+在既有 rhmath Pages 生产环境配置：
+- COBALT_API_URL：独立授权实例 HTTPS 根地址，不带查询或路径。
+- COBALT_API_KEY：实例 API key，作为 Secret。
+- RHMATH_MEDIA_ACCESS_TOKEN：另行生成至少 24 字符高熵访问口令，作为 Secret；仅分发给授权用户。不是上游 API key。
+未配置则返回 503。可用性探测仅代表配置齐全，非真实后端健康检查。服务端不主动记录下载链接或保存历史；上游及基础设施日志另行管理。公开开放前需要独立的身份/限流方案，不能把共享口令公开发布。
+
+本轮实现视频、音频、无声视频、画质、音频格式、单链接及多媒体选择、取消和错误提示。支持平台以实例版本为准，RHMath 额外实施域名允许清单，不承诺小红书。local-processing 暂不支持。测试：node scripts/test-rhmath-media.mjs（模拟上游，非真实下载）。真实验收需授权实例和可合法下载样本，检查桌面/手机、网络/超时、限流、签名链接、服务成本和无关功能回归。生产发布继续保留原门禁。
+
+## 独立媒体主机模板（候选）
+模板位于 `scripts/deploy/cobalt/`。需要已有 Linux/Docker 主机和 HTTPS 反向代理；不是 Cloudflare Pages 内置运行时。
+
+1. 从 Cobalt 官方包选择已审核的版本与镜像摘要，在模板目录创建本地 `.env`，设置 `COBALT_IMAGE=ghcr.io/imputnet/cobalt@sha256:<已核对摘要>`、`COBALT_API_URL=https://<你的媒体域名>/`。不采用自动更新或不固定的 latest。
+2. 执行 `node init-keys.mjs`（Node 22），产生本地 keys.json 与 rhmath-media-secrets.local。两个文件不能提交；确认容器运行用户对挂载的 keys.json 有最小读取权限（不要直接公开文件），按需配置 UID/GID 或 ACL。失败时检查是否部分生成，不能直接覆盖已有密钥。
+3. 使用 `docker compose config --quiet` 检查配置后运行 `docker compose up -d`。模板仅绑定 127.0.0.1:9000；另行配置 TLS 反向代理、拒绝访问内部地址的出站策略及流量预算。反向代理应关闭 URL 查询及令牌日志。初始限额：单实例、1 CPU、1 GiB、30 分钟视频、每分钟 10 次解析、每分钟 20 次 tunnel 请求。按实际压力测试调整；应用层限制不等于全主机流量上限。
+4. 把对应配置安全写入现有 rhmath Pages 的环境变量和 Secrets，不在代码或 Actions 日志中打印。上游 API key 必须符合 Cobalt UUIDv4 格式；RHMath 拒绝官方 api.cobalt.tools、IP 字面量、无效或过长密钥配置。
+5. 在媒体页面输入访问口令，点击“检查实例状态”。此操作使用上游 GET / 核对版本和登记平台，不证明解析鉴权或下载成功；之后以自有或获授权的公开视频测试视频、音频、无声模式以及真实文件保存。核对签名 URL 有效期及文件内容。只有完整链路验收后才能标记生产可用。
+
+高级选项新增 4320p/240p/144p、音频码率、文件命名和可选元数据移除。限流显示上游提供的合法 Retry-After 秒数；不进行自动重试。服务端仅允许固定实例 URL，浏览器从上游直接下载；主机名检查并非 DNS 级安全证明，仍须部署出站网络防护。
+独立 CI 为 `.github/workflows/rhmath-media.yml`，Node 22 下执行语法检查和模拟网关回归。该门禁不替代主站构建、真实 Docker 实例或生产验收。
+
+## 有界批量解析
+同一表单每行一个完整 HTTPS 链接，单批最多 5 个不同链接，去掉 URL 片段后去重。解析请求严格串行，逐项显示等待、解析中、已解析、失败、已取消。鉴权、配置或限流错误暂停批次，其余普通错误不阻塞后续项；不自动重试。手动继续仅处理未完成项，使用原批次参数、当前访问口令，并再次要求权限确认。已解析链接可能过期，可单项重新解析。队列与签名 URL 仅保留在页面内存，不导出、不自动打开窗口；刷新即清除。停止队列仅取消浏览器请求，不保证已经开始的上游处理立即中止。新增测试 `node scripts/test-rhmath-media-queue.mjs`，覆盖输入边界、串行、部分失败、暂停、取消、恢复、结果过滤及 DOM 标识契约，不替代真实移动端或上游下载验收。
+
+## 本地媒体处理（独立候选引擎）
+入口 `/toolbox/media-local.html`；FFmpeg.wasm wrapper 0.12.15、单线程 core 0.12.10。浏览器内转换 MP4/WebM、提取 MP3/WAV、移除音轨、压缩和裁剪；输入最大 32 MiB，默认只处理前 120 秒，裁剪最多 120 秒，输出最大 64 MiB，最长 180 秒，取消终止 Worker。固定参数，不接受任意命令，不联网处理原件。处理结果仍需保存。引擎缺失时明确停用，不影响 Cobalt 或主站。
+
+`node scripts/stage-rhmath-media-engine.mjs <独立 npm 依赖目录> <新资源目录>` 仅为真实 CI/本地开发准备资源；生产默认不打包 WASM、不自动上线。正式发布前须审核 FFmpeg/core 及全部编解码依赖的许可、对应完整源码和构建材料，核对 WASM 大小与 Pages 单文件上限；需合规的同源资源路由、MIME、CSP、缓存及流量预算。不可将临时测试资源直接复制到生产发布。真实 Chromium 测试使用自行生成的 PCM 样本，检查 WAV 文件头、采样率、声道及无上传。当前代码未宣称所有编解码模式真实验收。
+
+### 截图、内嵌字幕与九项真实验收（候选）
+本地处理新增指定时间 PNG 截图、首条已有文本字幕轨提取为 SRT；不将指定时间帧称为自动关键帧检测，不承诺图像字幕识别或语音转写。视频转码宽度取偶数以适配 H.264 等编码器；取消期间文件读取完成后不再写入已终止的 Worker。Chromium 验收生成原创 PCM 及带视频、音频、文本字幕的 MKV 测试夹具，通过浏览器实际执行全部九项操作，由独立 ffprobe 检查视频/音频编码、偶数分辨率、静音音轨、裁剪时长；检查 PNG 签名和尺寸、SRT 时间及正文、WAV 格式参数，并确认无原件上传。原生 FFmpeg 仅用于测试夹具生成与结果独立核验，不是生产页面依赖。测试结果须以对应提交 CI 为准；引擎生产资源及真实 Cobalt 下载仍分别需要部署和验收。
