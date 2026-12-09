@@ -24,7 +24,7 @@ export function renderMarkdown(source,options={}){
   return '<a href="'+esc(safe)+'" rel="noopener noreferrer" target="_blank">'+label+'</a>';
  }
  function image(alt,url){
-  const safe=safeRasterData(url);return safe?'<img src="'+safe+'" alt="'+esc(alt)+'" style="display:block;max-width:100%;height:auto;margin:12px auto">':'<span>[图片：'+esc(alt)+'；外部图片不自动加载]</span>';
+  const safe=safeRasterData(url);return safe?'<img src="'+safe+'" alt="'+esc(alt)+'" style="display:block;max-width:100%;height:auto;margin:12px auto">':'<span data-rh-blocked-image="1">[图片：'+esc(alt)+'；外部图片不自动加载]</span>';
  }
  function walk(n,depth=0){
   if(++count>30000||depth>80)throw Error('Markdown结构复杂度超限');
@@ -43,8 +43,9 @@ export function renderMarkdown(source,options={}){
     const tag=displayMode?'div':'span';
     const start='<'+tag+' data-rh-formula="'+esc(n.value)+'" data-rh-display="'+(displayMode?'1':'0')+'"'+(displayMode?' style="max-width:100%;overflow:auto"':'')+'>';
     const end='</'+tag+'>';
-    if(n.value.length>2000)return start+'<code>'+esc(n.value)+'</code>'+end;
-    try{return start+katex.renderToString(n.value,{displayMode,output:'mathml',trust:false,throwOnError:true,maxExpand:100,maxSize:20})+end}catch{return start+'<code>'+esc(n.value)+'</code>'+end}
+    const failed=()=>start.replace(' data-rh-display=',' data-rh-math-error="1" data-rh-display=')+'<code>'+esc(n.value)+'</code>'+end;
+    if(n.value.length>2000)return failed();
+    try{return start+katex.renderToString(n.value,{displayMode,output:'mathml',trust:false,throwOnError:true,maxExpand:100,maxSize:20})+end}catch{return failed()}
    }
    case 'code':{
     const lang=String(n.lang||'').toLowerCase();
