@@ -1,4 +1,4 @@
-import {themeHtml,validateOrigin,safeRasterData,prepareAiSnapshot,aiSnapshotMatches,buildAiRequest,parseAiCompletion,applyAiSnapshot,validatePublishedImage,mountEditorTools,fitPreviewMath} from './mdnice-core.js';
+import {themeHtml,validateOrigin,safeRasterData,prepareAiSnapshot,aiSnapshotMatches,buildAiRequest,parseAiCompletion,applyAiSnapshot,validatePublishedImage,mountEditorTools,fitPreviewMath,recoverySnapshot} from './mdnice-core.js';
 import {LIBRARY_KEY,initialLibrary,activeDocument,editDocument,checkpoint,restoreCheckpoint,addDocument,removeDocument,encodeLibrary,validateLibrary,persistLibrary,mergeBackup,DEFAULT_STYLE,normalizeStyle,savePreset,removePreset,applyPreset,mergePresets,validatePresets,validateAssets,addAsset,renameAsset,removeAsset,assetMarkdown} from './mdnice-library.js';
 const $=id=>document.getElementById(id), source=$('source'), key='rhmath.markdown.draft.v1';
 const id=()=>crypto.randomUUID();
@@ -26,8 +26,8 @@ function applyStyle(s){$('articleCss').value=s.css??'';$('customAccent').checked
 function fields(){return {title:$('title').value,folder:$('folder').value,body:source.value,theme:$('theme').value,style:readStyle(),publish:{profile:$('profile').value,toc:$('toc').checked}}}
 function capture(){library=editDocument(library,fields())}
 function persist(){
- if(storageError||conflict)return false;
- try{if(raw!==null&&encodeLibrary(library)===raw)return true;const out=persistLibrary(localStorage,raw,library);library=out.next;raw=out.raw;notice('本机文章库已保存 · '+library.docs.length+' 篇');return true}catch(e){notice('未保存：'+e.message+'；请及时备份');return false}
+ if(storageError||conflict){$('recoveryPanel').open=true;return false;}
+ try{if(raw!==null&&encodeLibrary(library)===raw)return true;const out=persistLibrary(localStorage,raw,library);library=out.next;raw=out.raw;notice('本机文章库已保存 · '+library.docs.length+' 篇');return true}catch(e){notice('未保存：'+e.message+'；请及时备份');$('recoveryPanel').open=true;return false}
 }
 function options(el,items,value){el.replaceChildren(...items.map(([v,t])=>new Option(t,v)));if(value!==undefined)el.value=value}
 function refresh(){
@@ -147,7 +147,7 @@ $('presetImport').onchange=async e=>{
 };
 for(const [button,mode] of [['viewBoth','both'],['viewEdit','edit'],['viewPreview','preview']])$(button).onclick=()=>{ $('columns').dataset.mode=mode;for(const key of ['viewBoth','viewEdit','viewPreview'])$(key).setAttribute('aria-pressed',String(key===button));scheduleMathFit(true) };
 
-window.addEventListener('storage',e=>{if(e.key===LIBRARY_KEY&&e.newValue!==raw){conflict=true;notice('另一窗口已更新文章库，本窗口停止自动覆盖；请备份后重新加载。')}});
+window.addEventListener('storage',e=>{if(e.key===LIBRARY_KEY&&e.newValue!==raw){conflict=true;$('recoveryPanel').open=true;notice('另一窗口已更新文章库，本窗口停止自动覆盖；请备份后重新加载。')}});
 function change(fn){clearTimeout(timer);capture();try{const next=fn(library);encodeLibrary(next);library=next;load();return true}catch(e){update();notice(e.message);return false}}
 $('documents').onchange=()=>{const target=$('documents').value;change(x=>({...x,active:target}))};
 $('newDoc').onclick=()=>change(x=>addDocument(x,id()));
@@ -167,7 +167,33 @@ $('backupFile').onchange=async e=>{
   change(()=>result.next);
  }catch(e){notice('备份导入失败：'+e.message)}finally{e.target.value=''}
 };
-$('backup').onclick=()=>{capture();try{save(encodeLibrary(library),'rhmath-markdown-library.json','application/json')}catch(e){notice(e.message)}};
+$('backup').onclick=()=>{try{capture();save(encodeLibrary(library),'rhmath-markdown-library.json','application/json')}catch(e){notice(e.message);$('recoveryPanel').open=true}};
+const recoveryStatus=t=>$('recoveryStatus').textContent=t;
+$('recoveryDraft').onclick=()=>{
+ try{
+  const reason=conflict?'storage-conflict':storageError?'storage-error':'manual';
+  save(recoverySnapshot(library,fields(),reason),'rhmath-mdnice-emergency.json','application/json');
+  recoveryStatus('已请求下载当前应急快照；请确认文件已保存。');
+ }catch(e){recoveryStatus('应急快照失败：'+e.message+'；请直接导出 Markdown。')}
+};
+$('recoveryRaw').onclick=()=>{
+ try{
+  const original=localStorage.getItem(LIBRARY_KEY);
+  if(original===null){recoveryStatus('没有原始文章库记录。');return}
+  save(original,'rhmath-mdnice-original-storage.txt','text/plain;charset=utf-8');recoveryStatus('已请求下载原始存储，不改变其内容。');
+ }catch(e){recoveryStatus('无法读取原始存储：'+e.message)}
+};
+$('recoveryReload').onclick=()=>{
+ if(confirm('确认已下载并核对当前应急快照及原始存储？重新加载可能丢失本窗口未保存编辑。'))location.reload();
+};
+for(const link of document.querySelectorAll('#workbenchNav a')){
+ link.addEventListener('click',()=>{
+  const target=$(link.getAttribute('href').slice(1));if(!target)return;
+  if(target.tagName==='DETAILS')target.open=true;
+  if(target.id==='editPanel'&&$('columns').dataset.mode==='preview')$('viewBoth').click();
+  if(target.id==='previewPanel'&&$('columns').dataset.mode==='edit')$('viewBoth').click();
+ });
+}
 let projectBusy=false,projectSnapshot=null;
 const projectStatus=t=>$('projectStatus').textContent=t;
 async function withProjects(action){
