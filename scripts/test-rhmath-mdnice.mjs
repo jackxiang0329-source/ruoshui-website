@@ -8,12 +8,18 @@ test('separate origin must be explicit, HTTPS and credential-free',()=>{
  for(const origin of [main,'https://editor.example.org/path','https://editor.example.org/?x=1','https://a:b@editor.example.org','javascript:alert(1)','http://editor.example.org','https://editor.example.org:123'])assert.equal(validateOrigin({enabled:true,origin},main),null);
  assert.equal(validateOrigin({enabled:false,origin:'https://editor.example.org'},main),null);
 });
-test('all three themes export inline styles without active external resources',()=>{
- for(const t of ['classic','blue','ink']){const s=themeHtml('<h2>标题</h2><p>&lt;script&gt;</p><table><tr><td>1</td></tr></table>',t);assert.match(s,/<h2 style="/);assert.match(s,/<td style="/);assert.match(s,/&lt;script&gt;/);assert.doesNotMatch(s,/<script|https?:\/\//)}
+test('all eight themes export inline styles without active external resources',()=>{
+ for(const t of ['classic','blue','ink','green','warm','purple','slate','rose']){const s=themeHtml('<h2>标题</h2><p>&lt;script&gt;</p><table><tr><td>1</td></tr></table>',t);assert.match(s,/<h2 style="/);assert.match(s,/<td style="/);assert.match(s,/&lt;script&gt;/);assert.doesNotMatch(s,/<script|https?:\/\//)}
  assert.throws(()=>themeHtml('x','constructor'));
 });
 test('entry and upstream are fail closed by default',()=>{
  const p='cloudflare-rh/public/toolbox/';
  assert.deepEqual(JSON.parse(readFileSync(p+'mdnice-config.json','utf8')),{enabled:false,origin:null});
  assert.match(readFileSync(p+'mdnice.html','utf8'),/src="\/toolbox\/mdnice.js"/);
+});
+
+test('bounded theme properties are inlined, not arbitrary CSS',()=>{
+ const s=themeHtml('<h1>测试</h1><p>正文</p>','classic',{accent:'#123456',font:20,line:2,width:750});
+ assert.match(s,/color:#123456/);assert.match(s,/font:20px\/2/);assert.match(s,/max-width:750px/);
+ assert.throws(()=>themeHtml('x','classic',{accent:'red;url(https://x)',font:16,line:1.8,width:680}));
 });
