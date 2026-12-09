@@ -1,5 +1,5 @@
 import {mediaCommand,MEDIA_RUNTIME} from './media-local-core.js';
-import {inspectSpeechWav} from './media-speech-audio.js';
+import {inspectSpeechWav,planSpeechSegments,exportSpeechSegment,SPEECH_BATCH_MAX_BYTES} from './media-speech-audio.js';
 const $=id=>document.getElementById(id),form=$('localForm'),run=$('run'),cancel=$('cancel'),save=$('save'),progress=$('progress'),status=$('status');
 let enabled=false,active=null,outputURL=null,epoch=0;
 function controls(){run.disabled=!enabled||!!active;cancel.disabled=!active}
@@ -36,3 +36,24 @@ form.addEventListener('submit',async e=>{
  finally{clearTimeout(timer);try{ffmpeg?.terminate()}catch{}if(id===epoch){active=null;progress.hidden=true;controls()}}
 });
 fields();check();
+
+// 长 PCM WAV 分段不依赖 FFmpeg 资源；一次只保留源字节与一个导出 Blob。
+let batchEpoch=0,batchBytes=null,batchSegments=[],batchURL=null;
+const batchForm=$('batchForm'),batchPlan=$('batchPlan'),batchStatus=$('batchStatus'),batchSelect=$('batchSegment');
+function batchRevoke(){if(batchURL)URL.revokeObjectURL(batchURL);batchURL=null}
+function batchReset(message=''){batchEpoch++;batchRevoke();batchBytes=null;batchSegments=[];batchSelect.replaceChildren();$('batchResults').hidden=true;batchPlan.disabled=false;batchStatus.textContent=message}
+function batchSelected(){const s=batchSegments[Number(batchSelect.value)];if(!s)return null;$('batchDetail').textContent='原 WAV 起点 '+(s.startMs/1000).toFixed(3)+' 秒；样本 '+s.startSample+'–'+s.endSample+'（右端不含）；'+(s.reason==='quiet'?'低能量切点':s.reason==='limit'?'长度上限切点':'文件结束')+'。';return s}
+batchForm.addEventListener('submit',async e=>{
+ e.preventDefault();if(batchPlan.disabled)return;batchReset();const id=batchEpoch,file=$('batchFile').files[0],target=Number($('batchTarget').value);
+ if(!file||!/\.wav$/i.test(file.name)||file.size<44||file.size>SPEECH_BATCH_MAX_BYTES||!Number.isInteger(target)||target<10||target>120){batchStatus.textContent='请选择符合大小限制的标准 WAV，目标长度 10–120 整秒。';return}
+ batchPlan.disabled=true;batchStatus.textContent='正在读取并分析本地音频…';
+ try{const bytes=new Uint8Array(await file.arrayBuffer());if(id!==batchEpoch)return;const plan=planSpeechSegments(bytes,target);if(id!==batchEpoch)return;batchBytes=bytes;batchSegments=plan.segments;
+  for(const [i,s] of batchSegments.entries()){const option=document.createElement('option');option.value=String(i);option.textContent='第 '+(i+1)+' 段：'+(s.startMs/1000).toFixed(3)+'–'+(s.endMs/1000).toFixed(3)+' 秒';batchSelect.append(option)}
+  $('batchResults').hidden=false;batchSelected();batchStatus.textContent='共 '+batchSegments.length+' 段，保留 '+plan.samples+' 个原始样本。请逐段下载。';
+ }catch(e){if(id===batchEpoch)batchReset('分段失败：'+String(e?.message||e).slice(0,200))}finally{if(id===batchEpoch)batchPlan.disabled=false}
+});
+batchSelect.addEventListener('change',()=>{batchRevoke();batchSelected()});
+$('batchSave').addEventListener('click',()=>{try{const s=batchSelected();if(!s||!batchBytes)return;const data=exportSpeechSegment(batchBytes,s);batchRevoke();batchURL=URL.createObjectURL(new Blob([data],{type:'audio/wav'}));const a=document.createElement('a');a.href=batchURL;a.download='rhmath-speech-'+s.startMs+'ms.wav';a.click()}catch(e){batchStatus.textContent='导出失败：'+String(e?.message||e).slice(0,200)}});
+for(const id of ['batchFile','batchTarget'])$(id).addEventListener('change',()=>batchReset());
+$('batchClear').addEventListener('click',()=>{batchReset();batchForm.reset()});
+addEventListener('pagehide',()=>batchReset());
