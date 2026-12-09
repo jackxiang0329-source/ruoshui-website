@@ -43,29 +43,31 @@ async function buildResearchPublicationEntries(referenceRaw){
  }
  return {ref,referenceSha256,entries};
 }
-export async function generateResearchPublicationBundle(referenceRaw){
- const {ref,referenceSha256,entries}=await buildResearchPublicationEntries(referenceRaw);
+export async function generateResearchPublicationBundle(referenceRaw,{signal}={}){
+ const check=()=>{if(signal?.aborted)throw Error('科研出版操作已取消')};check();
+ const {ref,referenceSha256,entries}=await buildResearchPublicationEntries(referenceRaw);check();
  const files=await Promise.all(entries.map(async ([name,bytes])=>({name,bytes:bytes.byteLength,sha256:await digest(bytes)})));
- const manifest={schema:'rhmath-research-publication-bundle/1',projectId:ref.projectId,projectRevision:ref.projectRevision,referenceSha256,selectedTasks:ref.records.map(r=>r.taskId),files,scope:deliveryScope};
+ check();const manifest={schema:'rhmath-research-publication-bundle/1',projectId:ref.projectId,projectRevision:ref.projectRevision,referenceSha256,selectedTasks:ref.records.map(r=>r.taskId),files,scope:deliveryScope};
  entries.push(['delivery.json',encode.encode(JSON.stringify(manifest,null,2)+'\n')]);
  const bytes=pack(entries),decoded=await unpack(bytes),map=new Map(decoded);
  if(decoded.length!==entries.length)throw Error('科研交付包文件数量不一致');
  for(const [name,original] of entries){
-  const actual=map.get(name);
+  check();const actual=map.get(name);
   if(!actual||actual.byteLength!==original.byteLength||await digest(actual)!==await digest(original))throw Error('科研交付包重读不一致：'+name);
  }
- return {bytes,manifest};
+ check();return {bytes,manifest};
 }
 
 const deliveryNames=Object.freeze(['reference.txt','report.html','report.tex','latex-project.zip',...officeDeliverables.map(([,name])=>name)]);
 const sameBytes=(a,b)=>a instanceof Uint8Array&&b instanceof Uint8Array&&a.length===b.length&&a.every((v,i)=>v===b[i]);
 const exactKeys=(v,keys)=>v&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).length===keys.length&&keys.every(k=>Object.hasOwn(v,k));
 const deliveryNeed=(condition,message)=>{if(!condition)throw Error(message)};
-export async function verifyResearchPublicationBundle(project,originalBundle,deliveryFile){
+export async function verifyResearchPublicationBundle(project,originalBundle,deliveryFile,{signal}={}){
+ const check=()=>{if(signal?.aborted)throw Error('科研出版操作已取消')};check();
  deliveryNeed(deliveryFile&&Number.isSafeInteger(deliveryFile.size)&&deliveryFile.size>0&&deliveryFile.size<=MAX_ARCHIVE&&typeof deliveryFile.arrayBuffer==='function','请选择有效的22 MiB以内科研出版ZIP');
- const bytes=new Uint8Array(await deliveryFile.arrayBuffer());
+ const bytes=new Uint8Array(await deliveryFile.arrayBuffer());check();
  deliveryNeed(bytes.length===deliveryFile.size,'科研出版包读取长度不一致');
- const rows=await unpack(bytes),map=new Map(rows);
+ const rows=await unpack(bytes),map=new Map(rows);check();
  deliveryNeed(rows.length===8&&[...deliveryNames,'delivery.json'].every(n=>map.has(n)),'科研出版包成员不符合固定格式');
  const decoder=new TextDecoder('utf-8',{fatal:true});
  deliveryNeed(map.get('delivery.json').length<=16384,'科研出版摘要清单超限');
@@ -73,22 +75,22 @@ export async function verifyResearchPublicationBundle(project,originalBundle,del
  deliveryNeed(exactKeys(m,['schema','projectId','projectRevision','referenceSha256','selectedTasks','files','scope'])&&m.schema==='rhmath-research-publication-bundle/1'&&m.scope===deliveryScope,'科研出版摘要清单无效');
  deliveryNeed(Array.isArray(m.files)&&m.files.length===7,'科研出版文件清单无效');
  for(const [i,name] of deliveryNames.entries()){
-  const row=m.files[i],file=map.get(name);
+  check();const row=m.files[i],file=map.get(name);
   deliveryNeed(exactKeys(row,['name','bytes','sha256'])&&row.name===name&&row.bytes===file.length&&row.sha256===await digest(file),'科研出版文件摘要不一致：'+name);
  }
  const reference=map.get('reference.txt');
  deliveryNeed(reference.length<=MAX_PUBLICATION_REFERENCE_BYTES,'出版参考TXT超限');
  const raw=decoder.decode(reference),ref=parseProjectPublicationReference(raw);
  deliveryNeed(m.projectId===ref.projectId&&m.projectRevision===ref.projectRevision&&m.referenceSha256===await digest(reference)&&JSON.stringify(m.selectedTasks)===JSON.stringify(ref.records.map(r=>r.taskId)),'科研出版清单来源不一致');
- const verified=await verifyProjectPublicationReference(project,originalBundle,{size:reference.length,arrayBuffer:async()=>reference.slice().buffer});
+ const verified=await verifyProjectPublicationReference(project,originalBundle,{size:reference.length,arrayBuffer:async()=>reference.slice().buffer},{signal});
  deliveryNeed(verified.referenceSha256===m.referenceSha256,'出版参考摘要不一致');
- const expected=await buildResearchPublicationEntries(raw),expectedMap=new Map(expected.entries);
+ check();const expected=await buildResearchPublicationEntries(raw),expectedMap=new Map(expected.entries);check();
  deliveryNeed(sameBytes(map.get('report.html'),expectedMap.get('report.html'))&&sameBytes(map.get('report.tex'),expectedMap.get('report.tex')),'科研报告 HTML 或 TeX 与当前格式化结果不一致');
  await verifyResearchTexArchive(map.get('latex-project.zip'),map.get('report.tex'),'科研出版内层工程源码或配置不一致');
  // Ignore outer ZIP timestamps, but compare all actual OOXML members.
  for(const [,name] of officeDeliverables){
-  const expectedParts=await unpack(expectedMap.get(name)),actualParts=await unpack(map.get(name)),parts=new Map(actualParts);
+  check();const expectedParts=await unpack(expectedMap.get(name)),actualParts=await unpack(map.get(name)),parts=new Map(actualParts);check();
   deliveryNeed(actualParts.length===expectedParts.length&&expectedParts.every(([p,v])=>sameBytes(parts.get(p),v)),'科研出版 Office 内容与当前生成器不一致：'+name);
  }
- return {...verified,files:7,scope:'七项文件摘要及当前生成器内容核对通过；参考TXT与当前回执及原始成果包一致。非签名、非客户端显示验收、非数学正确性证明；旧版格式化器生成的文件可能需要重新导出。'};
+ check();return {...verified,files:7,scope:'七项文件摘要及当前生成器内容核对通过；参考TXT与当前回执及原始成果包一致。非签名、非客户端显示验收、非数学正确性证明；旧版格式化器生成的文件可能需要重新导出。'};
 }

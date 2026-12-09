@@ -437,3 +437,13 @@ const unique=await lookupCountry('1.0.0.3',async()=>query4);
 assert.equal(unique.status,'matched');assert.equal(unique.countryCode,'AU');assert.equal(unique.conflictingRanges,1);
 }
 console.log('2352 regional postal records, IPv4/IPv6 parsing, strict audit, query conflict isolation and local geolocation passed.');
+
+// Lazy reference dataset tools retain exactly the public execute() result contract.
+for(const [id,args,expected] of [
+ ['postal-code-lookup',['100000','all'],postalLookup('100000','all')],
+ ['food-nutrition-lookup',['香蕉','150','all'],foodLookup('香蕉','150','all')],
+ ['telephone-area',['010'],areaLookup('010')],
+ ['plate-province',['粤B'],plateLookup('粤B')],
+ ['school-list-import',['学校名称\t学校标识码\t主管部门\t所在地\t办学层次\t备注\n示例高校\t0000000001\t示例主管部门\t示例市\t本科\t','示例','custom','all'],schoolLookup('学校名称\t学校标识码\t主管部门\t所在地\t办学层次\t备注\n示例高校\t0000000001\t示例主管部门\t示例市\t本科\t','示例','custom','all')]
+])assert.deepEqual(JSON.parse(await execute(id,args)),expected,id);
+console.log('Five on-demand reference tools preserve exact execution results.');

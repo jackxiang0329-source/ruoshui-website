@@ -1,0 +1,31 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {parseMediaLinks,createMediaJobs,runMediaQueue,mediaFiles,MediaRequestError,MAX_MEDIA_JOBS} from '../cloudflare-rh/public/toolbox/media-queue.js';
+const url=i=>'https://www.youtube.com/watch?v=sample'+i;
+assert.equal(MAX_MEDIA_JOBS,5);
+assert.deepEqual(parseMediaLinks('  '+url(1)+'#foo\r\n\n'+url(1)+'\n'+url(2)+'  '),[url(1),url(2)]);
+for(const s of ['', 'http://example.com/v', 'https://u:p@example.com/v','https://example.com:8443/v','https://example.com/a b','javascript:alert(1)',Array.from({length:6},(_,i)=>url(i)).join('\n')])assert.throws(()=>parseMediaLinks(s));
+assert.equal(parseMediaLinks(Array.from({length:5},(_,i)=>url(i)).join('\n')).length,5);
+const result=(i)=>({status:'tunnel',url:'https://media.example.org/download/'+i,filename:'sample.mp4'});
+assert.deepEqual(mediaFiles({status:'tunnel',url:'javascript:alert(1)'}),[]);
+assert.deepEqual(mediaFiles({status:'picker',picker:[{type:'photo',url:'https://cdn.example.org/a'},{type:'video',url:'https://cdn.example.org/b'}],audio:'https://cdn.example.org/audio'}).map(x=>x.label),['图片 1','视频 2','保存背景音频']);
+assert.deepEqual(mediaFiles({status:'picker',picker:[{url:'https://cdn.example.org/a'},{url:'javascript:alert(1)'}]}),[]);
+let jobs=createMediaJobs([url(1),url(2),url(3)]),calls=[],running=0,peak=0,states=[];
+const outcome=await runMediaQueue(jobs,async(u)=>{calls.push(u);running++;peak=Math.max(peak,running);await Promise.resolve();running--;if(u===url(2))throw new MediaRequestError('invalid',400);return result(calls.length)},{now:()=>123,onChange:j=>states.push(j.id+':'+j.state)});
+assert.equal(outcome,'finished');assert.equal(peak,1);assert.deepEqual(calls,[url(1),url(2),url(3)]);
+assert.deepEqual(jobs.map(j=>j.state),['ready','failed','ready']);assert.equal(jobs[0].resolvedAt,123);assert.deepEqual(states,['1:running','1:ready','2:running','2:failed','3:running','3:ready']);
+calls=[];await runMediaQueue(jobs,async u=>{calls.push(u);return result(4)});assert.deepEqual(calls,[url(2)]);assert.ok(jobs.every(j=>j.state==='ready'));
+for(const status of [401,403,429,503]){jobs=createMediaJobs([url(1),url(2)]);calls=[];assert.equal(await runMediaQueue(jobs,async u=>{calls.push(u);throw new MediaRequestError('stop',status)}),'paused');assert.deepEqual(calls,[url(1)]);assert.deepEqual(jobs.map(j=>j.state),['failed','pending'])}
+jobs=createMediaJobs([url(1),url(2)]);const controller=new AbortController();calls=[];
+assert.equal(await runMediaQueue(jobs,async u=>{calls.push(u);controller.abort();return result(1)},{signal:controller.signal}),'cancelled');assert.deepEqual(calls,[url(1)]);assert.deepEqual(jobs.map(j=>j.state),['cancelled','pending']);assert.deepEqual(jobs[0].files,[]);
+calls=[];assert.equal(await runMediaQueue(jobs,async u=>{calls.push(u);return result(2)}),'finished');assert.deepEqual(calls,[url(1),url(2)]);
+jobs=createMediaJobs([url(1)]);await runMediaQueue(jobs,async()=>({status:'unknown'}));assert.equal(jobs[0].state,'failed');
+const html=readFileSync(new URL('../cloudflare-rh/public/toolbox/media.html',import.meta.url),'utf8'),js=readFileSync(new URL('../cloudflare-rh/public/toolbox/media.js',import.meta.url),'utf8');
+const ids=[...html.matchAll(/\bid="([^"]+)"/g)].map(x=>x[1]);assert.equal(new Set(ids).size,ids.length);
+for(const match of js.matchAll(/\$\('([^']+)'\)/g))assert.ok(ids.includes(match[1]),'missing DOM '+match[1]);
+assert.ok(!/\b(?:localStorage|sessionStorage|indexedDB|window\.open|innerHTML)\b/.test(js));assert.ok(html.includes('src="/toolbox/media.js"'));
+console.log('RHMath 媒体队列：输入去重、串行、部分失败、限流/鉴权暂停、取消/重试及 DOM 契约通过');
+
+for(const bad of ['https://127.0.0.1/x','https://[::1]/x','https://host.local/x','https://example.org./x'])assert.deepEqual(mediaFiles({status:'redirect',url:bad}),[]);
+assert.deepEqual(mediaFiles({status:'picker',picker:[{type:'unknown',url:'https://cdn.example.org/a'}]}),[]);
+assert.deepEqual(mediaFiles({status:'picker',picker:[{type:'video',url:'https://cdn.example.org/a'}],audio:'javascript:alert(1)'}),[]);

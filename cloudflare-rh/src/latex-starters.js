@@ -1,7 +1,7 @@
 import {logExcerpt,LOG_LIMIT} from './latex-log.js';
-import {bibliographyLogReport} from '../latex-workbench/quick/busytex-contract.mjs';
+import {bibliographyLogReport,verifiedPassEvidence,resultQualityWarnings} from '../latex-workbench/quick/busytex-contract.mjs';
 import {activeTex,literalReferences} from './latex-source-plan.js';
-import {missingResources,missingFonts,nativeFontRuntimeFailure} from '../latex-workbench/quick/busytex-contract.mjs';
+import {missingResources,missingFonts,nativeFontRuntimeFailure,runtimeCapacityFailure} from '../latex-workbench/quick/busytex-contract.mjs';
 // Original starter projects, not distributions of third-party Elegant classes.
 const cjk=String.raw`\usepackage{CJKutf8}
 \usepackage{amsmath,amssymb,amsthm,mathtools}
@@ -177,7 +177,9 @@ export function assessCompileLog(log,error='',engineTrace=''){
  if(!s.trim())out.push('引擎未返回日志，无法核验');
  if(excerpt.truncated||s.split(/\r\n|\r|\n/).includes('[RHMath：中间日志已省略]'))out.push('日志截断，无法完整核验');
  if(String(error||'').trim())out.push('引擎同时返回错误信息');
- if([s,logExcerpt(error,12000).text,logExcerpt(engineTrace,56000).text].some(nativeFontRuntimeFailure))out.push('底层字体初始化失败');
+ const evidence=[s,logExcerpt(error,12000).text,logExcerpt(engineTrace,56000).text];
+ if(evidence.some(nativeFontRuntimeFailure))out.push('底层字体初始化失败');
+ if(evidence.some(runtimeCapacityFailure))out.push('底层内存或容量故障');
  if(/^\s*!\s*\S|^\s*(?:"[^"\r\n]+"|[^:\r\n]+):\d+:\s*(?:LaTeX Error:|(?:Package|Class) [^\r\n]+ Error:|Undefined control sequence|Emergency stop|Fatal error|Missing [^\r\n]+ inserted)/im.test(s))out.push('日志记录 TeX 错误');
  if(/Missing character:/i.test(s))out.push('字体缺字');
  if(/fontspec(?:\s+Error|[^\r\n]{0,80}error:)|font[^\r\n]{0,180}(?:cannot be found|not found|not loadable)|Font shape[^\r\n]*undefined/i.test(s))out.push('字体加载或替换问题');
@@ -195,6 +197,24 @@ export function assessCompileLog(log,error='',engineTrace=''){
  const blocking=out.length>0||bibliography.requiresReview;
  if(/Overfull \\[hv]box/i.test(s))out.push('版面溢出');
  return {warnings:out,reusable:!blocking};
+}
+// Only a verified same-runtime pass transcript can settle aggregate early
+// reference/rerun notices. Never relax the legacy or native log contract.
+export function assessCompileResult(result,{unified=false}={}){
+ const baseline=assessCompileLog(result?.log,result?.error,result?.engineTrace);
+ if(!unified||result?.success!==true)return baseline;
+ const evidence={success:true,log:result.log,error:result.error,engineTrace:result.engineTrace,logs:result.qualityPasses};
+ if(!verifiedPassEvidence(evidence))return baseline;
+ const shared=resultQualityWarnings(evidence);
+ const settled=new Set(['未解析的引用或文献','建议再次编译或运行文献工具']);
+ const transient=new Set(['references','citations','rerun']);
+ const hasTransient=shared.some(w=>transient.has(w.code));
+ const retained=baseline.warnings.filter(w=>hasTransient||!settled.has(w));
+ // Require both contracts. Shared hard faults never disappear even if the
+ // legacy summary would not recognize their source channel.
+ const warnings=[...new Set([...retained,...shared.filter(w=>w.code!=='layout').map(w=>w.message)])];
+ if(shared.some(w=>w.code==='layout')&&!warnings.includes('版面溢出'))warnings.push('版面溢出');
+ return {warnings,reusable:!warnings.some(w=>w!=='版面溢出')&&!shared.some(w=>w.code!=='layout')};
 }
 export function logWarnings(log){return assessCompileLog(log).warnings}
 export function pdfValid(value){

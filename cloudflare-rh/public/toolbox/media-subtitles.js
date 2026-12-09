@@ -1,0 +1,10 @@
+import {convertSubtitles,SUBTITLE_LIMIT} from './media-subtitles-core.js';
+const $=id=>document.getElementById(id),file=$('file'),source=$('source'),offset=$('offset'),format=$('format'),output=$('output'),status=$('status'),save=$('save');
+let link=null,epoch=0,loading=false;
+function setLoading(value){loading=value;$('convert').disabled=value}
+function invalidate(){if(link)URL.revokeObjectURL(link);link=null;save.hidden=true;save.removeAttribute('href');output.value='';status.textContent=''}
+for(const el of [source,offset,format])el.addEventListener('input',()=>{epoch++;setLoading(false);invalidate()});
+file.addEventListener('change',async()=>{const id=++epoch;invalidate();const f=file.files[0];if(!f){setLoading(false);return}source.value='';setLoading(true);status.textContent='正在读取字幕…';try{if(f.size>SUBTITLE_LIMIT)throw Error('文件超过 1 MiB');const text=new TextDecoder('utf-8',{fatal:true}).decode(await f.arrayBuffer());if(id!==epoch)return;source.value=text;status.textContent='已导入，可编辑后转换。'}catch(e){if(id===epoch)status.textContent='导入失败：'+e.message}finally{if(id===epoch)setLoading(false)}});
+$('convert').addEventListener('click',()=>{if(loading)return;epoch++;invalidate();try{if(offset.value.trim()===''||!offset.checkValidity())throw Error('请输入有效偏移秒数');const seconds=Number(offset.value),ms=Math.round(seconds*1000);const result=convertSubtitles(source.value,format.value,ms);output.value=result.text;const mime={srt:'application/x-subrip',vtt:'text/vtt',txt:'text/plain'}[format.value];link=URL.createObjectURL(new Blob([result.text],{type:mime+';charset=utf-8'}));save.href=link;save.download='rhmath-subtitles.'+format.value;save.hidden=false;status.textContent='转换完成：'+result.count+' 条；删除 '+result.dropped+' 条，截断 '+result.clipped+' 条。'+(result.warnings.length?' 注意：'+result.warnings.join('；'):'')}catch(e){status.textContent='转换失败：'+e.message}});
+$('clear').addEventListener('click',()=>{epoch++;setLoading(false);invalidate();file.value='';source.value='';offset.value='0';format.value='srt'});
+addEventListener('pagehide',()=>{epoch++;setLoading(false);invalidate()});

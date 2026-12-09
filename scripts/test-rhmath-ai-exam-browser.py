@@ -28,6 +28,12 @@ MAIN='https://fixture.example/v1/chat/completions'
 REVIEW='https://review.example/v1/chat/completions'
 SOURCE='https://source.example/lesson.vtt'
 calls=[]
+EXPECTED_PROVIDERS={'custom','deepseek','openai','openai-responses','claude','gemini','openrouter','qwen','doubao','kimi','siliconflow','groq','mistral','nvidia','rhmath-auto','rhmath-fast','rhmath-deep','rhmath-vision'}
+def verify_provider_options(page,selector):
+    options=page.locator(selector+' option')
+    expect(options).to_have_count(len(EXPECTED_PROVIDERS),timeout=30000)
+    values=options.evaluate_all('(options) => options.map(o => o.value)')
+    assert set(values)==EXPECTED_PROVIDERS, values
 def response(body,model='fixture-model'):
     return {'model':model,'choices':[{'finish_reason':'stop','message':{'content':json.dumps(body,ensure_ascii=False) if not isinstance(body,str) else body}}]}
 def draft(n):
@@ -80,7 +86,7 @@ try:
         page.locator('#endpoint').fill(MAIN);page.locator('#model').fill('fixture-main');page.locator('#key').fill('fixture-secret')
         # Same-origin profile transfer: actual two workbenches, no credentials or request on save/load.
         page.on('dialog',lambda d:d.accept())
-        assert page.locator('#provider option').count()==14
+        verify_provider_options(page,'#provider')
         page.locator('#profile-save').click()
         expect(page.locator('#profile-status')).to_contain_text('已保存非密钥配置')
         raw=page.evaluate("localStorage.getItem('rhmath-model-profile-v1')")
@@ -89,7 +95,7 @@ try:
         publication.on('dialog',lambda d:d.accept())
         publication.route('**/*',lambda route:route.continue_() if route.request.url.startswith(origin+'/') else route.abort())
         publication.goto(origin+'/latex.html',wait_until='domcontentloaded')
-        expect(publication.locator('#aiProvider option')).to_have_count(14,timeout=30000)
+        verify_provider_options(publication,'#aiProvider')
         publication.locator('#aiKey').fill('old-publication-secret')
         publication.locator('#aiProfileLoad').click()
         expect(publication.locator('#aiProfileStatus')).to_contain_text('已载入')
@@ -147,12 +153,21 @@ try:
         expect(page.locator('#status')).to_contain_text('字幕结束时间必须晚于开始时间',timeout=15000)
         assert len(calls)==before_subtitle_calls
         expect(page.locator('#generate')).to_be_enabled()
-        page.locator('#files').set_input_files({'name':'lecture.srt','mimeType':'application/x-subrip','buffer':'1\n00:00:01,000 --> 00:00:02,000\n分数运算'.encode('utf-16')})
+        page.locator('#files').set_input_files({'name':'broken.txt','mimeType':'text/plain','buffer':b'\xff\xfe\x61'})
+        page.locator('#consent').check();page.locator('#generate').click()
+        expect(page.locator('#status')).to_contain_text('文本编码无效',timeout=15000)
+        assert len(calls)==before_subtitle_calls
+        expect(page.locator('#generate')).to_be_enabled()
+        page.locator('#files').set_input_files([
+            {'name':'lecture.srt','mimeType':'application/x-subrip','buffer':'1\n00:00:01,000 --> 00:00:02,000\n分数运算'.encode('utf-16')},
+            {'name':'notes.txt','mimeType':'text/plain','buffer':b'\xfe\xff'+'分数学习笔记'.encode('utf-16-be')}
+        ])
         page.locator('#pair').check();page.locator('#consent').check();page.locator('#generate').click()
         expect(page.locator('#edition')).to_be_visible(timeout=20000)
         expect(page.locator('#generate')).to_be_enabled(timeout=20000)
         assert counter['drafts']==2 and len([x for x in calls if x[0]==REVIEW])==1
         assert 'lecture.srt' in json.dumps(calls,ensure_ascii=False)
+        assert '分数学习笔记' in json.dumps(calls,ensure_ascii=False)
         page.locator('#files').set_input_files([])
         expect(page.locator('#paper')).to_contain_text('A题');page.locator('#edition').select_option('B');expect(page.locator('#paper')).to_contain_text('B题')
         page.locator('#edition').select_option('A')
@@ -172,6 +187,7 @@ try:
         expect(page.locator('#practice-result')).to_contain_text('0 / 10')
         _,raw=downloaded(page,'#practice-download');report=json.loads(raw)
         assert report['earned']==0 and report['objectiveMax']==10 and len(report['wrong'])==1
+        assert report['progress']['rounds']==1 and report['progress']['initialEarned']==0 and report['progress']['remaining']==1
         assert 'fixture-secret' not in raw.decode()
         requests_before_retry=len(calls)
         page.locator('#practice-retry').click()
@@ -184,6 +200,16 @@ try:
         _,retry_raw=downloaded(page,'#practice-download')
         retry_report=json.loads(retry_raw)
         assert retry_report['earned']==10 and retry_report['pendingMax']==0 and not retry_report['wrong']
+        progress=retry_report['progress']
+        assert (progress['rounds'],progress['objectiveMax'],progress['initialEarned'],progress['latestEarned'],progress['recoveredPoints'],progress['remaining'])==(2,10,0,10,10,0)
+        assert progress['items'][0]['attempts']==2
+        expect(page.locator('#practice-result')).to_contain_text('原卷累计纠错：10 / 10 分')
+        summary_name,summary_raw=downloaded(page,'#practice-summary')
+        assert summary_name=='practice-learning-summary.json'
+        learning=json.loads(summary_raw)
+        assert learning['rounds']==2 and learning['latestEarned']==10 and learning['remaining']==0
+        assert learning['topics'][0]['latestEarned']==10 and 'items' not in learning
+        assert 'fixture-secret' not in summary_raw.decode() and '参考解析' not in summary_raw.decode()
         assert len(calls)==requests_before_retry
         expect(page.locator('#paper')).to_contain_text('A题')
         # A/B association explicitly detached before editing a single draft.
@@ -369,7 +395,7 @@ try:
             route.fulfill(status=200,headers=cors,content_type='application/json',body=json.dumps(result,ensure_ascii=False))
         pub.route('**/*',publication_route)
         pub.goto(origin+'/latex.html',wait_until='domcontentloaded')
-        expect(pub.locator('#aiProvider option')).to_have_count(14,timeout=30000)
+        verify_provider_options(pub,'#aiProvider')
         pub.evaluate("document.querySelectorAll('details').forEach(d=>d.open=true)")
         pub.locator('#aiProvider').select_option('custom')
         pub.locator('#aiEndpoint').fill(MAIN)

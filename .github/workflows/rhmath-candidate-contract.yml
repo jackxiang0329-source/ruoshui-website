@@ -1,0 +1,127 @@
+name: RHMath continuous candidate contracts
+# Lightweight exact-revision checks; never substitutes for full browser/native release gates.
+on:
+  push:
+    branches: [main, 'rhmath/unified-runtime-selftest-20261208', 'rhmath/integration-next-20261208-directory-paging', 'rhmath/website-integrated-collector-20261209']
+  pull_request:
+    branches: [main]
+    # 统一候选必须覆盖跨模块依赖、构建、静态资源及共享脚本。
+    # 不按变更路径过滤 PR：GitHub 的 300 文件路径过滤上限可能漏掉大型整合。
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: rhmath-candidate-contract-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || format('run-{0}', github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  browser-contracts:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify exact checked-out revision
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          echo "Candidate revision: $GITHUB_SHA"
+      - name: Shared project and task budgets
+        run: node scripts/test-rhmath-platform-project.mjs
+      - name: Unified search and deployment gate contracts
+        run: |
+          node scripts/test-rhmath-research-hub.mjs
+          node scripts/test-rhmath-toolbox.mjs
+          node scripts/test-rhmath-media.mjs
+          node scripts/test-rhmath-media-upstream-limit.mjs
+          node --experimental-sqlite scripts/test-rhmath-media-budget.mjs
+          node --experimental-sqlite scripts/test-rhmath-media-budget-gateway.mjs
+          node scripts/test-rhmath-media-queue.mjs
+          node scripts/test-rhmath-media-cooldown.mjs
+          node scripts/test-rhmath-media-cooldown-controller.mjs
+          node scripts/test-rhmath-cobalt-deploy.mjs
+          node scripts/test-rhmath-cobalt-keys.mjs
+          node scripts/test-rhmath-media-local.mjs
+          node scripts/test-rhmath-media-assets.mjs
+          node scripts/test-rhmath-media-r2-plan.mjs
+          node scripts/test-rhmath-media-asset-stream.mjs
+          node scripts/test-rhmath-worker-resource-isolation.mjs
+          node scripts/test-rhmath-media-subtitles.mjs
+          node scripts/test-rhmath-subtitle-import.mjs
+          node scripts/test-rhmath-media-timeline.mjs
+          node scripts/test-rhmath-transcribe.mjs
+          node scripts/test-rhmath-transcribe-lifecycle.mjs
+          node scripts/test-rhmath-mdnice.mjs
+          node scripts/test-rhmath-mdnice-library.mjs
+          node scripts/test-rhmath-mdnice-sync.mjs
+          node scripts/test-rh-latex-dist.mjs
+          node scripts/test-rh-deploy-workflow.mjs
+          bash -n scripts/install-rhmath-browser-ci.sh
+          python3 scripts/rhmath-publication-ci-evidence.py self-test
+          python3 -m py_compile scripts/rhmath-web-ui-audit.py
+          python3 - <<'PY'
+          import runpy
+          from pathlib import Path
+          audit=runpy.run_path('scripts/rhmath-web-ui-audit.py')
+          data=audit['assets'](Path.cwd(),['hub'])
+          expected={'rh-directory-query.js','toolbox/toolbox-catalog.js','toolbox/toolbox-navigation.js','toolbox/toolbox-core.js','toolbox/toolbox-extra.js'}
+          assert set(data)==expected|{'research-hub.html','rh-unified-search.js'}
+          assert all(data[k] for k in expected)
+          print('PASS: explicit source-only hub module closure')
+          PY
+      - name: Runtime-specific health checks and failure diagnostics
+        run: |
+          node scripts/test-rh-latex-health.mjs
+          node scripts/test-rh-latex-diagnose.mjs
+          node scripts/test-rh-latex-engine-gate.mjs
+      - name: Session protocol and final evidence contract
+        run: node scripts/test-rh-latex-session.mjs
+      - name: Same-origin fixed resources and static bridge
+        run: |
+          node scripts/test-rh-unified-asset-route.mjs
+          node scripts/test-rh-unified-bridge-stage.mjs
+      - name: Engine selection, portable profile and runtime cache identity
+        run: |
+          node scripts/test-rh-latex-source-plan.mjs
+          node cloudflare-rh/latex-workbench/quick/test-project-profile.mjs
+          node scripts/test-rh-latex-compile-cache.mjs
+      - name: Shared mathematical task protocol
+        run: node --test scripts/test-rh-latex-math-console.mjs
+      - name: Shared compile quality and SyncTeX coordinate rules
+        run: |
+          node cloudflare-rh/latex-workbench/quick/test-busytex-contract.mjs
+          node cloudflare-rh/latex-workbench/quick/test-synctex.mjs
+  native-contracts:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify exact checked-out revision
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          echo "Candidate revision: $GITHUB_SHA"
+      - name: Native environment, SyncTeX and private query contracts (nonempty suites)
+        run: python3 scripts/test-rh-native-contract-gate.py
+      - name: Real browser acceptance script syntax (not a browser run)
+        run: |
+          python3 scripts/rhmath_compile_diagnostics.py
+          python3 -m py_compile scripts/test-rh-unified-busytex-browser.py scripts/test-rh-latex-sdk-probe.py scripts/test-rhmath-ai-exam-browser.py cloudflare-rh/latex-workbench/test-browser.py
+          python3 -m py_compile cloudflare-rh/latex-workbench/test-native-browser.py cloudflare-rh/latex-workbench/test-private-native-browser.py
+  summary:
+    needs: [browser-contracts, native-contracts]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Require both exact-revision contract groups
+        env:
+          BROWSER: ${{ needs.browser-contracts.result }}
+          NATIVE: ${{ needs.native-contracts.result }}
+        run: |
+          printf 'Candidate revision: %s\nBrowser contracts: %s\nNative contracts: %s\n' "$GITHUB_SHA" "$BROWSER" "$NATIVE" >> "$GITHUB_STEP_SUMMARY"
+          echo 'Policy and fixture checks only. Not full browser, native TeX Live, or production release acceptance.' >> "$GITHUB_STEP_SUMMARY"
+          test "$BROWSER" = success && test "$NATIVE" = success
