@@ -152,12 +152,47 @@ $('backupFile').onchange=async e=>{
   if(file.size>6000000)throw Error('备份文件超限');
   const imported=await file.text();capture();
   const result=mergeBackup(library,imported,id);
-  if(!result.added&&!result.presetsAdded&&!result.assetsAdded){notice('没有新增文章或主题（完全相同的备份已跳过）');return}
+  if(!result.added&&!result.presetsAdded&&!result.assetsAdded){notice('没有新增文章、主题或素材（完全相同的备份已跳过）');return}
   if(!confirm('合并 '+result.added+' 篇文章及 '+result.presetsAdded+' 个主题及 '+result.assetsAdded+' 张图片？保留现有资料，冲突另存。'))return;
   change(()=>result.next);
  }catch(e){notice('备份导入失败：'+e.message)}finally{e.target.value=''}
 };
 $('backup').onclick=()=>{capture();try{save(encodeLibrary(library),'rhmath-markdown-library.json','application/json')}catch(e){notice(e.message)}};
+let projectBusy=false,projectSnapshot=null;
+const projectStatus=t=>$('projectStatus').textContent=t;
+async function withProjects(action){
+ if(projectBusy)return;
+ projectBusy=true;$('projectRefresh').disabled=true;$('projectRegister').disabled=true;
+ let db;
+ try{
+  const store=await import('../research-project-store.mjs');db=await store.openProjects();
+  await action(store,db);
+ }catch(e){projectStatus('项目操作失败：'+e.message)}
+ finally{if(db)db.close();projectBusy=false;$('projectRefresh').disabled=false;$('projectRegister').disabled=!$('projectSelect').value}
+}
+$('projectRefresh').onclick=()=>withProjects(async(store,db)=>{
+ const projects=await store.listProjects(db),old=$('projectSelect').value;
+ options($('projectSelect'),[['','请选择本机科研项目'],...projects.map(p=>[p.id,p.title+' · v'+p.revision])],projects.some(p=>p.id===old)?old:'');
+ projectStatus(projects.length?'已读取 '+projects.length+' 个本机项目。':'没有本机项目，请先到科研项目中心创建。');
+});
+$('projectSelect').onchange=()=>{$('projectRegister').disabled=projectBusy||!$('projectSelect').value};
+$('projectRegister').onclick=()=>{
+ const target=$('projectSelect').value,body=source.value,docId=library.active;
+ if(!target||!body.trim()){projectStatus('请选择项目并填写正文');return}
+ if(!confirm('将当前 Markdown 快照登记到选中的本机科研项目？项目仅保存名称、字节数和 SHA-256 摘要，不保存正文。'))return;
+ const safeId=docId.replace(/[^a-zA-Z0-9_-]/g,'').slice(0,32)||'article';
+ const name='rhmath-'+safeId+'.md';
+ const file=new File([body],name,{type:'text/markdown;charset=utf-8'});
+ withProjects(async(store,db)=>{
+  const core=await import('../research-project-core.mjs'),project=await store.getProject(db,target);
+  if(!project)throw Error('项目不存在，请刷新');
+  const prepared=await core.prepareProjectSourceRegistration(project,[file]);
+  if(prepared.command)await store.commitProject(db,project.id,prepared.revision,prepared.command);
+  projectSnapshot={body,name};$('projectSnapshot').disabled=false;
+  projectStatus((prepared.added?'已登记快照摘要':'相同快照已登记，无需重复添加')+'；请下载并保管对应原件。'+(source.value!==body||library.active!==docId?' 当前编辑内容已变化，登记的是点击时快照。':''));
+ });
+};
+$('projectSnapshot').onclick=()=>{if(projectSnapshot)save(projectSnapshot.body,projectSnapshot.name,'text/markdown;charset=utf-8')};
 $('md').onclick=()=>save(source.value,'rhmath-article.md','text/markdown;charset=utf-8');
 $('html').onclick=()=>{if(rendered!==null)save(rendered,'rhmath-article.html','text/html;charset=utf-8')};
 $('copy').onclick=async()=>{if(rendered===null)return;try{const doc=new DOMParser().parseFromString(rendered,'text/html');await navigator.clipboard.write([new ClipboardItem({'text/html':new Blob([doc.body.innerHTML],{type:'text/html'}),'text/plain':new Blob([doc.body.textContent],{type:'text/plain'})})]);status('已复制富文本；请在目标平台核对')}catch{status('富文本剪贴板不可用，请导出 HTML')}};
