@@ -1,4 +1,4 @@
-import {articleClipboardText} from './mdnice-formula.js';
+import {articleClipboardText,publicationReport,publicationWarnings} from './mdnice-formula.js';
 import {themeHtml,validateOrigin,safeRasterData,prepareAiSnapshot,aiSnapshotMatches,buildAiRequest,parseAiCompletion,applyAiSnapshot,validatePublishedImage,mountEditorTools,fitPreviewMath,recoverySnapshot,renderDataChart} from './mdnice-core.js';
 import {LIBRARY_KEY,initialLibrary,activeDocument,editDocument,checkpoint,restoreCheckpoint,addDocument,removeDocument,encodeLibrary,validateLibrary,persistLibrary,mergeBackup,DEFAULT_STYLE,normalizeStyle,savePreset,removePreset,applyPreset,mergePresets,validatePresets,validateAssets,addAsset,renameAsset,removeAsset,assetMarkdown,recoverEmergencyDraft,importMarkdownDraft} from './mdnice-library.js';
 const $=id=>document.getElementById(id), source=$('source'), key='rhmath.markdown.draft.v1';
@@ -18,7 +18,7 @@ function scheduleMathFit(force=false){
   $('mathFitStatus').textContent=(fitted?'已适配 '+fitted+' 条长公式。':'')+(fallback?' '+fallback+' 条公式过宽，保留局部滚动以避免不可辨认。':'');
  });
 }
-function invalidateBatch(){batchSeq++;batchRendered=null;$('batchDownload').disabled=true;$('batchCopy').disabled=true;$('batchStatus').textContent='';}
+function invalidateBatch(){resetPublication();batchSeq++;batchRendered=null;$('batchDownload').disabled=true;$('batchCopy').disabled=true;$('batchStatus').textContent='';}
 function readStyle(){
  const candidate={accent:$('customAccent').checked?$('accent').value:'',font:Number($('font').value),line:Number($('line').value),width:Number($('width').value),css:activeDocument(library).style?.css??''};
  try{return normalizeStyle(candidate)}catch{return activeDocument(library).style||DEFAULT_STYLE}
@@ -453,9 +453,41 @@ $('imageHostPublish').onclick=()=>{
 $('imageHostCopy').onclick=async()=>{const url=$('imageHostUrl').value;if(!url)return;try{await navigator.clipboard.writeText(url);imageHostStatus('已复制公开链接。')}catch{$('imageHostUrl').select();imageHostStatus('剪贴板不可用，请手动复制。')}};
 window.addEventListener('pagehide',()=>{imageHostAbort?.abort();$('imageHostToken').value=''});
 
+function resetPublication(){
+ $('publishSummary').textContent='';$('publishWarnings').replaceChildren();$('manualCopyText').value='';$('manualCopyText').hidden=true;
+}
+function publicationSnapshot(){
+ const html=$('publishVersion').value==='batch'?batchRendered:rendered;
+ if(!html)throw Error('该版本尚未生成，请先完成预览或公式转换');
+ return html;
+}
+$('publishVersion').onchange=resetPublication;
+$('publishCheck').onclick=()=>{
+ resetPublication();
+ try{
+  const report=publicationReport(publicationSnapshot());
+  $('publishSummary').textContent='HTML '+Math.ceil(report.bytes/1024)+' KiB · 原始公式 '+report.formulas+' · 位图 '+report.raster+' · SVG '+report.svg+' · 表格 '+report.tables+' · 链接 '+report.links;
+  for(const warning of publicationWarnings(report,$('profile').value)){
+   const li=document.createElement('li');li.textContent=warning;$('publishWarnings').append(li);
+  }
+ }catch(e){$('publishSummary').textContent=e.message}
+};
+$('publishPlain').onclick=async()=>{
+ try{
+  const html=publicationSnapshot(),text=articleClipboardText(html);
+  try{await navigator.clipboard.writeText(text);$('publishSummary').textContent='已复制纯文本；不包含富文本样式。'}
+  catch{if(html!==($('publishVersion').value==='batch'?batchRendered:rendered))return;
+   const field=$('manualCopyText');field.value=text;field.hidden=false;field.focus();field.select();$('publishSummary').textContent='系统剪贴板不可用，请手动复制已选中的纯文本。';
+  }
+ }catch(e){$('publishSummary').textContent=e.message}
+};
+$('publishManual').onclick=()=>{
+ try{const field=$('manualCopyText');field.value=articleClipboardText(publicationSnapshot());field.hidden=false;field.focus();field.select();$('publishSummary').textContent='已选择纯文本，请使用设备复制菜单。'}
+ catch(e){$('publishSummary').textContent=e.message}
+};
 $('md').onclick=()=>save(source.value,'rhmath-article.md','text/markdown;charset=utf-8');
 $('html').onclick=()=>{if(rendered!==null)save(rendered,'rhmath-article.html','text/html;charset=utf-8')};
-$('copy').onclick=async()=>{if(rendered===null)return;try{const doc=new DOMParser().parseFromString(rendered,'text/html');await navigator.clipboard.write([new ClipboardItem({'text/html':new Blob([doc.body.innerHTML],{type:'text/html'}),'text/plain':new Blob([articleClipboardText(rendered)],{type:'text/plain'})})]);status('已复制富文本；请在目标平台核对')}catch{status('富文本剪贴板不可用，请导出 HTML')}};
+$('copy').onclick=async()=>{if(rendered===null)return;try{const doc=new DOMParser().parseFromString(rendered,'text/html');await navigator.clipboard.write([new ClipboardItem({'text/html':new Blob([doc.body.innerHTML],{type:'text/html'}),'text/plain':new Blob([articleClipboardText(rendered)],{type:'text/plain'})})]);status('已复制富文本；请在目标平台核对')}catch{status('富文本剪贴板不可用，请导出 HTML，或打开发布检查手动复制纯文本');$('publicationPanel').open=true}};
 let formulaResult=null,formulaUrl=null,formulaSeq=0;
 function invalidateFormula(){
  formulaSeq++;formulaResult=null;$('formulaDownload').disabled=true;$('formulaPng').disabled=true;
@@ -493,7 +525,7 @@ $('batchRun').onclick=async()=>{
   const {articleFormulaSvg}=await import('./mdnice-formula.js');
   const result=await articleFormulaSvg(html,{format,isCurrent:()=>n===batchSeq,onProgress:(done,total)=>{$('batchStatus').textContent='公式转换 '+done+'/'+total}});
   if(n!==batchSeq)return;
-  batchRendered=result.html;batchFormat=result.format;$('batchDownload').disabled=false;$('batchCopy').disabled=false;$('batchStatus').textContent='已转换 '+result.count+' 条公式，可独立导出；不会修改原文。';
+  batchRendered=result.html;batchFormat=result.format;resetPublication();$('batchDownload').disabled=false;$('batchCopy').disabled=false;$('batchStatus').textContent='已转换 '+result.count+' 条公式，可独立导出；不会修改原文。';
  }catch(e){if(n===batchSeq)$('batchStatus').textContent='转换失败：'+e.message}
  finally{$('batchRun').disabled=false}
 };
