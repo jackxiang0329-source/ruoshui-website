@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {inspectSpeechWav,speechFloat32,prepareSpeechAudio,SPEECH_RATE,SPEECH_MAX_SECONDS} from '../cloudflare-rh/public/toolbox/media-speech-audio.js';
+import {inspectSpeechWav,speechFloat32,prepareSpeechAudio,planSpeechSegments,exportSpeechSegment,SPEECH_BATCH_MAX_SECONDS,SPEECH_RATE,SPEECH_MAX_SECONDS} from '../cloudflare-rh/public/toolbox/media-speech-audio.js';
 import {mediaCommand} from '../cloudflare-rh/public/toolbox/media-local-core.js';
 function wav(samples=[-32768,0,32767],extra=false){
  const extraBytes=extra?10:0,b=Buffer.alloc(44+extraBytes+samples.length*2);b.write('RIFF',0);b.writeUInt32LE(b.length-8,4);b.write('WAVEfmt ',8);b.writeUInt32LE(16,16);b.writeUInt16LE(1,20);b.writeUInt16LE(1,22);b.writeUInt32LE(16000,24);b.writeUInt32LE(32000,28);b.writeUInt16LE(2,32);b.writeUInt16LE(16,34);
@@ -24,3 +24,26 @@ const asymmetric=prepare([-32768,32767,32767,32767]);assert.ok(asymmetric.metric
 const clean=wav([10000,-10000,10000,-10000]),snapshot=Buffer.from(clean);const unchanged=prepareSpeechAudio(clean);assert.deepEqual(unchanged.audio,speechFloat32(clean));assert.deepEqual(unchanged.warnings,[]);assert.deepEqual(clean,snapshot);
 const max=Buffer.alloc(44+16000*120*2);wav([0]).copy(max,0,0,44);max.writeUInt32LE(max.length-8,4);max.writeUInt32LE(max.length-44,40);for(let i=44;i<max.length;i+=2)max.writeInt16LE(i%4===0?10000:-10000,i);assert.equal(prepareSpeechAudio(max).audio.length,16000*120);
 console.log('语音预处理：恒定信号、低电平、增益限制、直流、削波、峰值余量、无修改原件及 120 秒边界通过');
+
+function longWav(n,sample){
+ const b=Buffer.alloc(44+n*2);wav([0]).copy(b,0,0,44);b.writeUInt32LE(b.length-8,4);b.writeUInt32LE(n*2,40);
+ for(let i=0;i<n;i++)b.writeInt16LE(sample(i),44+2*i);return b;
+}
+const source=longWav(25*16000+7,i=>i>=8*16000&&i<9*16000?0:i%2?4000:-4000),plan=planSpeechSegments(source,10);
+assert.equal(plan.segments[0].reason,'quiet');assert.ok(plan.segments[0].endSample>=8*16000&&plan.segments[0].endSample<=9*16000);
+let cursor=0;for(const s of plan.segments){
+ assert.equal(s.startSample,cursor);assert.ok(s.endSample>s.startSample&&s.endSample-s.startSample<=160000);
+ const result=exportSpeechSegment(source,s);assert.equal(inspectSpeechWav(result).samples,s.endSample-s.startSample);
+ assert.deepEqual(Buffer.from(result.subarray(44)),source.subarray(44+2*s.startSample,44+2*s.endSample));cursor=s.endSample;
+}
+assert.equal(cursor,25*16000+7);
+const loud=planSpeechSegments(longWav(21*16000,i=>i%2?5000:-5000),10);assert.equal(loud.segments[0].reason,'limit');assert.equal(loud.segments[0].endSample,160000);
+assert.equal(planSpeechSegments(longWav(11*16000,()=>0),10).segments[0].reason,'quiet');
+const tiny=wav([1],true);assert.equal(inspectSpeechWav(exportSpeechSegment(tiny,planSpeechSegments(tiny).segments[0])).samples,1);
+for(const t of [0,9,121,1.2,NaN,Infinity,'10'])assert.throws(()=>planSpeechSegments(source,t));
+for(const s of [{startSample:-1,endSample:10},{startSample:1,endSample:20},{startSample:16,endSample:16},{startSample:0,endSample:999999999}])assert.throws(()=>exportSpeechSegment(source,s));
+const long=longWav(SPEECH_BATCH_MAX_SECONDS*16000,i=>i%2?2000:-2000),lp=planSpeechSegments(long);
+assert.equal(lp.samples,900*16000);assert.equal(lp.segments.length,8);assert.throws(()=>inspectSpeechWav(long));assert.throws(()=>exportSpeechSegment(long,{startSample:0,endSample:120*16000+1}));
+assert.throws(()=>planSpeechSegments(longWav(900*16000+1,()=>0)));
+assert.throws(()=>planSpeechSegments(source.subarray(0,-1)));
+console.log('长 WAV 自动分段：低能量/硬上限、无缺口/重叠、逐字节一致、非整帧尾部、15 分钟与单段 ASR 边界通过');
