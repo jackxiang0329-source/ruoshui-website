@@ -38,3 +38,18 @@ export async function runLocalAsr(runtime,wav,language,stage=()=>{}){
   return {...transcript,warnings:[...warnings,...transcript.warnings]};
  }finally{await model?.dispose?.()}
 }
+
+// 分段时间轴恢复；先校验局部模型字幕，再按用户明确填写的原媒体起点平移。
+export function sourceOffsetMs(value){
+ if(typeof value!=='string'||!/^\d{1,5}(?:\.\d{1,3})?$/.test(value))throw Error('原媒体起点须为 0–86400 秒，最多三位小数');
+ const n=Number(value);if(n>86400)throw Error('原媒体起点超出 86400 秒');return Math.round(n*1000);
+}
+export function restoreSourceTimeline(srt,offsetMs){
+ if(!Number.isSafeInteger(offsetMs)||offsetMs<0||offsetMs>86400000)throw Error('原媒体起点无效');
+ const p=parseSubtitles(srt);if(p.format!=='srt')throw Error('仅支持 SRT 时间轴恢复');
+ if(!offsetMs)return srt;
+ const cues=p.cues.map(c=>({...c,start:c.start+offsetMs,end:c.end+offsetMs}));
+ const shifted=exportSubtitles(cues,'srt');
+ if(JSON.stringify(parseSubtitles(shifted).cues)!==JSON.stringify(cues))throw Error('偏移后的字幕无法无歧义解析');
+ return shifted;
+}
