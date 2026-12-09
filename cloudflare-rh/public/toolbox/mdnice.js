@@ -272,6 +272,67 @@ $('aiApply').onclick=()=>{
 $('aiDownload').onclick=()=>{if(aiResult)save(aiResult.text,'rhmath-ai-suggestion.md','text/markdown;charset=utf-8')};
 window.addEventListener('pagehide',()=>{aiActive?.abort();$('aiToken').value='';$('aiConsent').checked=false});
 
+
+let syncReady=false,syncBusy=false,syncVersion=null,syncController=null;
+const syncToken=()=> $('syncToken').value;
+const syncStatus=t=>$('syncStatus').textContent=t;
+function syncControls(){
+ const valid=/^rhmath-sync-[A-Za-z0-9_-]{43,128}$/.test(syncToken());
+ for(const k of ['syncToken','syncCheck'])$(k).disabled=syncBusy;
+ $('syncRead').disabled=syncBusy||!syncReady||!valid;
+ $('syncPush').disabled=syncBusy||!syncReady||!valid||syncVersion===null;
+ $('syncCancel').disabled=!syncBusy;
+}
+function resetSync(){syncVersion=null;syncControls()}
+$('syncToken').oninput=resetSync;
+$('syncClear').onclick=()=>{syncController?.abort();$('syncToken').value='';resetSync();syncStatus('已清除本机同步令牌与远端版本。')};
+$('syncCancel').onclick=()=>syncController?.abort();
+async function withSync(fn){
+ if(syncBusy)return;syncBusy=true;const controller=new AbortController();syncController=controller;syncControls();
+ const timeout=setTimeout(()=>controller.abort(),30000);
+ try{await fn(controller.signal)}catch(e){syncVersion=null;syncStatus(controller.signal.aborted?'已取消或超时；远端写入结果可能未知，请重新读取。':'同步失败：'+e.message)}
+ finally{clearTimeout(timeout);syncController=null;syncBusy=false;syncControls()}
+}
+const syncFetch=(path,signal,options={})=>fetch('/api/mdnice/v1/'+path,{...options,signal,cache:'no-store',credentials:'omit',redirect:'error',referrerPolicy:'no-referrer'});
+$('syncCheck').onclick=()=>withSync(async signal=>{
+ syncReady=false;syncVersion=null;
+ const r=await syncFetch('status',signal),v=await r.json();signal.throwIfAborted();
+ syncReady=r.ok&&v.configured===true&&v.scope==='single-private-workspace';
+ syncStatus(syncReady?'私有工作区已配置；请先读取远端。':'私有同步未启用。');
+});
+$('syncRead').onclick=()=>withSync(async signal=>{
+ syncVersion=null;const token=syncToken();
+ const r=await syncFetch('library',signal,{headers:{Authorization:'Bearer '+token}});
+ if(r.status===404){signal.throwIfAborted();syncVersion='new';syncStatus('远端尚无快照，可选择首次上传。');return}
+ if(!r.ok)throw Error('读取失败（HTTP '+r.status+'）');
+ const etag=r.headers.get('ETag');if(!/^"[A-Za-z0-9_-]{1,128}"$/.test(etag||''))throw Error('远端版本无效');
+ const raw=await r.text();signal.throwIfAborted();
+ if(token!==syncToken())throw Error('同步令牌已变化');
+ capture();const result=mergeBackup(library,raw,id);
+ if(result.added||result.presetsAdded||result.assetsAdded){
+  if(!confirm('将远端快照无损合并到本机？新增 '+result.added+' 篇文章、'+result.presetsAdded+' 个主题、'+result.assetsAdded+' 张图片；同编号不同内容另存。')){syncStatus('已取消合并，不允许覆盖远端。');return}
+  if(!change(()=>result.next))throw Error('合并失败，保留原有数据');
+  if(!persist())throw Error('本机未成功保存，请先备份，不上传');
+ }
+ syncVersion=etag;syncStatus('远端已核对并合并；可选择上传当前文章库。');
+});
+$('syncPush').onclick=()=>{
+ if(syncVersion===null||!syncReady||syncBusy)return;
+ capture();let raw;
+ try{raw=encodeLibrary(library);if(!persist())throw Error('本机未保存，请先导出备份')}catch(e){syncStatus(e.message);return}
+ if(!confirm('上传整个本机文章库快照（包含正文、历史、主题、内嵌图片及素材）至 RHMath 私有工作区？云端为服务端存储，不是端到端加密。'))return;
+ const version=syncVersion,token=syncToken();
+ withSync(async signal=>{
+  const r=await syncFetch('library',signal,{method:'PUT',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json',...(version==='new'?{'If-None-Match':'*'}:{'If-Match':version})},body:raw});
+  signal.throwIfAborted();
+  if(r.status===412){syncVersion=null;syncStatus('远端已被其他设备更新，未覆盖。请重新读取并合并。');return}
+  if(!r.ok)throw Error('上传失败（HTTP '+r.status+'）');
+  const etag=r.headers.get('ETag');if(!/^"[A-Za-z0-9_-]{1,128}"$/.test(etag||''))throw Error('远端版本无效');
+  syncVersion=etag;syncStatus('已上传点击时的私有快照；后续编辑不会自动上传。');
+ });
+};
+window.addEventListener('pagehide',()=>{syncController?.abort();$('syncToken').value=''});
+
 $('md').onclick=()=>save(source.value,'rhmath-article.md','text/markdown;charset=utf-8');
 $('html').onclick=()=>{if(rendered!==null)save(rendered,'rhmath-article.html','text/html;charset=utf-8')};
 $('copy').onclick=async()=>{if(rendered===null)return;try{const doc=new DOMParser().parseFromString(rendered,'text/html');await navigator.clipboard.write([new ClipboardItem({'text/html':new Blob([doc.body.innerHTML],{type:'text/html'}),'text/plain':new Blob([doc.body.textContent],{type:'text/plain'})})]);status('已复制富文本；请在目标平台核对')}catch{status('富文本剪贴板不可用，请导出 HTML')}};
