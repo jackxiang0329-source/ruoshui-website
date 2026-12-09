@@ -22,7 +22,7 @@ file.addEventListener('change',()=>{
  try{url=URL.createObjectURL(selected);player.src=url;status.textContent='正在读取本地媒体元数据…';player.load()}catch{releaseMedia();status.textContent='无法打开本地媒体。'}
 });
 player.addEventListener('loadedmetadata',()=>{if(!url||player.currentSrc!==url)return;loaded=true;status.textContent='本地媒体已就绪；实际播放能力取决于浏览器编码支持。';activeKey='!';sync()});
-player.addEventListener('error',()=>{if(!url||player.currentSrc!==url)return;releaseMedia();status.textContent='浏览器无法播放该文件，请先使用本地转码工具转换。'});
+player.addEventListener('error',()=>{if(!url||player.currentSrc!==url)return;releaseMedia();status.textContent='浏览器无法播放该文件，请先在本机转换为浏览器支持的格式。'});
 for(const name of ['timeupdate','seeking','seeked','ended'])player.addEventListener(name,sync);
 $('applyTimeline').addEventListener('click',()=>{
  clearTimeline();
