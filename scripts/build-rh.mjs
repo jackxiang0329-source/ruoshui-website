@@ -14,6 +14,8 @@ runNode(['scripts/test-rhmath-network-gateway.mjs']);
 runNode(['scripts/test-rhmath-network-ui.mjs']);
 runNode(['scripts/test-rhmath-mdnice-library.mjs']);
 runNode(['scripts/test-rhmath-mdnice-core.mjs']);
+runNode(['scripts/test-rhmath-mdnice-formula-core.mjs']);
+runNode(['scripts/test-rhmath-mdnice-mathjax-stage.mjs']);
 runNode(['scripts/test-rhmath-media-assets.mjs']);
 runNode(['scripts/test-rhmath-media-r2-plan.mjs']);
 runNode(['scripts/test-rhmath-media-asset-stream.mjs']);
