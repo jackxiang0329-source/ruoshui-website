@@ -57,6 +57,25 @@ assert.equal(findElements('118')[0].symbol,'Og');
 assert.equal(findElements('铀')[0].z,92);
 assert.equal(findElements('')[0].symbol,'H');
 assert.equal(findElements('xyz').length,0);
+
+{
+ const get=q=>findElements(q).map(e=>e.z);
+ assert.deepEqual(get('周期2'),[3,4,5,6,7,8,9,10]);
+ assert.deepEqual(get('group:18'),[2,10,18,36,54,86,118]);
+ assert.deepEqual(get('周期4,族8'),[26]);
+ assert.deepEqual(get('２６'),[26]);
+ assert.deepEqual(get('57–71'),Array.from({length:15},(_,i)=>57+i));
+ assert.deepEqual(get('镧系'),Array.from({length:15},(_,i)=>57+i));
+ assert.deepEqual(get('actinides'),Array.from({length:15},(_,i)=>89+i));
+ assert.deepEqual(get('镧系,族3'),[]);
+ assert.deepEqual(get('period 7, 89-92'),[89,90,91,92]);
+ assert.deepEqual(get('Fe,period4'),[26]);
+ assert.deepEqual(get('xyz'),[]);
+ assert.deepEqual(get(''),Array.from({length:118},(_,i)=>i+1));
+ for(const q of ['周期8','group0','group19','118-1','0-4','1-119','周期2,period3','Fe,unknown','Fe,','Fe,,族8','1,2','1'.repeat(161)])assert.throws(()=>get(q));
+ console.log('周期表组合筛选24项回归通过');
+}
+
 assert.equal(new Set(ELEMENTS.map(e=>e.tableRow+','+e.tableColumn)).size,118);
 for(const e of ELEMENTS.filter(e=>e.tableRow>=8))assert.equal(e.group,null);
 const tree=parseOutline('root\n  child\n    leaf\n  sibling');
