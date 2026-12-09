@@ -201,6 +201,20 @@ export function mountEditorTools(root,source,onEdit,onCompositionStart=()=>{}){
 }
 
 
+// Async insertion uses an immutable text AND selection snapshot, not a moving cursor.
+export function insertionSnapshot(docId,source,epoch,composing=false){
+ if(composing)throw Error('请先完成输入法组合输入');
+ const {value,selectionStart:start,selectionEnd:end}=source;
+ if(typeof docId!=='string'||!docId||typeof value!=='string'||value.length>50000||!Number.isSafeInteger(epoch)||epoch<0||!Number.isInteger(start)||!Number.isInteger(end)||start<0||end<start||end>value.length)throw Error('编辑位置无效');
+ return Object.freeze({docId,value,start,end,epoch});
+}
+export function commitInsertion(snapshot,docId,source,epoch,text,composing=false){
+ const current=insertionSnapshot(docId,source,epoch,composing);
+ if(!snapshot||['docId','value','start','end','epoch'].some(k=>snapshot[k]!==current[k]))throw Error('正文或选区已变化，请重新插入');
+ if(typeof text!=='string'||current.value.length-current.end+current.start+text.length>50000)throw Error('插入后正文超过5万字符');
+ source.setRangeText(text,current.start,current.end,'end');
+}
+
 // Emergency snapshots are intentionally NOT normal importable library backups.
 // Preserve current form values and raw storage independently, even if validation fails.
 export function recoverySnapshot(library,draft,reason='manual'){
