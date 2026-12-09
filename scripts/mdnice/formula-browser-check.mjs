@@ -47,8 +47,17 @@ try{
   check('preserve code and remove MathML',result.html.includes('$literal$')&&!result.html.includes('<math'));
   check('plain text preserves formula alternatives',articleClipboardText(result.html).includes('x^2')&&articleClipboardText(result.html).includes('$literal$'));
   let canceled=false;try{await articleFormulaSvg(input,{format:'png',isCurrent:()=>false})}catch{canceled=true}check('cancel batch',canceled);
+  const recoverable='<html><body><p><span data-rh-formula="x^2" data-rh-display="0" data-rh-math-error="1"><code>x^2</code></span></p></body></html>';
+  const recovered=await articleFormulaSvg(recoverable,{format:'png'});
+  check('successful conversion clears old error marker',publicationReport(recovered.html).invalidMath===0);
+  check('converted image retains TeX',articleClipboardText(recovered.html)==='x^2');
+  let active=true,cancelLast=false;
+  try{await articleFormulaSvg(recoverable,{onProgress:()=>{active=false},isCurrent:()=>active})}catch{cancelLast=true}
+  check('cancel on final progress prevents export',cancelLast);
+  check('table plain text retains column separators',articleClipboardText('<table><tr><th>A</th><th>B</th></tr><tr><td>1</td><td>2</td></tr></table>')==='A\tB\n1\t2');
+  check('display math has line boundaries',articleClipboardText('<p>前</p><div data-rh-formula="x^2" data-rh-display="1"><math><mi>x</mi></math></div><p>后</p>').includes('\nx^2\n'));
   return tests;
  });
- assert.equal(checks.length,20);assert.deepEqual(errors,[]);assert.deepEqual(external,[]);
- console.log(browser.version(),'20 independent real MathJax SVG checks passed');
+ assert.equal(checks.length,25);assert.deepEqual(errors,[]);assert.deepEqual(external,[]);
+ console.log(browser.version(),'25 independent real MathJax SVG checks passed');
 }finally{await browser.close()}
