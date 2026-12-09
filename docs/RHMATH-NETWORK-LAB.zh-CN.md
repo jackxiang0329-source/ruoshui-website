@@ -23,3 +23,9 @@
 快速模式保留低流量检测；进阶模式使用固定白名单的逐级载荷（64 KiB 至 4 MiB 下载、64 KiB 至 1 MiB 上传），提供 HTTP P95 延迟、相邻有效样本抖动、传输期间并发 HTTP 延迟以及分档速率。采用有效大样本 75 分位作为速率估计，不等于链路上限。单轮进阶传输约 11.6 MiB。仍不提供真实 IP 包丢包率。Cloudflare 最新测量接口要求授权令牌，暂不直接调用；真实 UDP 丢包需要管理员配置 TURN。参考 https://developers.cloudflare.com/network-quality/reference/measurement-endpoints/ 与 https://github.com/cloudflare/speedtest 。
 
 同族出口比较要求至少两个有效同族样本；IPv4 与 IPv6 单样本不能宣称一致。DNS 结果去重并识别上游错误；情报字段缺失与 false 分开。导出脱敏 Markdown / JSON；打印完整结果含 IP，界面明确提示。全部仍在单页，不自动保存。
+
+## 多源探测、可视化与生产保护
+
+IP.SB 官方文档 https://ip.sb/api/ 提供跨域 IPv4/IPv6 专用接口及调用者 GeoIP；增加三个浏览器探测点，用户授权后执行。仅在 IP 完全相同时与 Cloudflare 国家及 ASN 比较；不同出口不判断归属冲突。所有外部探测结束后再测速，避免流量互相竞争。进阶测速逐步绘制实际样本，不以零代替失败。报告 schema 3 采用明确字段白名单和状态枚举，禁止原始 IP、组织、第三方错误及浏览器指纹进入 JSON。
+
+Cloudflare Workers 限流适配：NETWORK_LAB_TRANSFER_LIMITER（建议 20 次/60 秒/IP），NETWORK_LAB_REQUEST_LIMITER（建议 100 次/60 秒/IP），NETWORK_LAB_LIMITER（情报，建议 3 次/60 秒/IP）。绑定一旦设置，异常或缺失客户端 IP 时拒绝；未绑定时基础检测保持兼容，IP 情报仍拒绝调用。Pages 生产项目需通过支持的绑定或 WAF 独立配置限流；代码不等于已开启。限流为边缘近似，仍需配置总流量告警。参考 https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/ 。
