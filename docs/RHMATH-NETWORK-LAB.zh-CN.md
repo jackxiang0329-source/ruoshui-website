@@ -35,3 +35,7 @@ Cloudflare Workers 限流适配：NETWORK_LAB_TRANSFER_LIMITER（建议 20 次/6
 所有对比仍在同一网页。默认不写入 localStorage / IndexedDB；当前、上一轮及手动基准只保存在内存，刷新丢失。支持选择当前或上一轮作为基准，也可导入不超过 128 KiB 的 schema 2/3 JSON；导入经字段白名单二次脱敏，不执行原始内容。不同模式不计算速度、延迟差值。CSV 导出只有固定指标名和数值，不含 IP 或原始错误。
 
 浏览器 JSON/文本响应上限为 128 KiB，下载按档位流式计数并校验实际字节数，不将未获取结果写成零。负载延迟只统计在传输完成之前结束的并发 HTTP 请求，避免把传输结束后的观测当作持续负载。HTTP 请求失败率与真实 IP 丢包严格分离。新增导入、对比、CSV、响应大小与隐私回归；真实 Chromium 运行仍以 CI 结果为准。
+
+## RDAP 官方登记查询
+
+遵循 RFC 9224 的 IANA IPv4/IPv6 注册表最长前缀发现、RFC 9083 网络对象范围验证；仅允许五个已知 RIR HTTPS 基址及同一 IP 的严格重定向。独立授权勾选、专用 NETWORK_LAB_RDAP_LIMITER 限流绑定（建议 3 次/60 秒/IP），缺少绑定时不外联。不支持用户提供任意 IP 或 URL，不返回联系人、电子邮件、原始实体等。登记国别与实际出口位置、网络信誉分别理解，登记明细不进入脱敏报告。来源：https://www.rfc-editor.org/rfc/rfc9224.html ，https://www.rfc-editor.org/rfc/rfc9083.html ，https://data.iana.org/rdap/ipv4.json ，https://data.iana.org/rdap/ipv6.json 。
