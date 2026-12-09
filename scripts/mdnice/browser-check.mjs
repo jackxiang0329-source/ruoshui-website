@@ -292,6 +292,15 @@ try{
  const sequenceDownload=page.waitForEvent('download');await page.locator('#diagramDownload').click();
  const sequenceFile=await sequenceDownload;assert.equal(sequenceFile.suggestedFilename(),'rhmath-sequence.svg');
  const sequenceSvg=await readFile(await sequenceFile.path(),'utf8');assert.match(sequenceSvg,/<svg\b/);assert.doesNotMatch(sequenceSvg,/<script|<foreignObject|<iframe/i);
+ await page.locator('#diagramExample').selectOption('pie');await page.locator('#diagramRun').click();
+ await page.locator('#diagramPreview:not([hidden])').waitFor();
+ const pieDownload=page.waitForEvent('download');await page.locator('#diagramDownload').click();const pieFile=await pieDownload;
+ assert.equal(pieFile.suggestedFilename(),'rhmath-pie.svg');assert.match(await readFile(await pieFile.path(),'utf8'),/60\.0%/);
+ await page.locator('#diagramExample').selectOption('bar');await page.locator('#diagramRun').click();
+ await page.locator('#diagramPreview:not([hidden])').waitFor();
+ const barDownload=page.waitForEvent('download');await page.locator('#diagramDownload').click();const barFile=await barDownload;
+ assert.equal(barFile.suggestedFilename(),'rhmath-bar.svg');assert.match(await readFile(await barFile.path(),'utf8'),/<desc/);
+ await page.locator('#diagramInsert').click();await page.locator('#preview img[alt="条形图"]').waitFor();
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'horizontal page overflow');
  // Real cross-tab storage event: preserve the current unsaved editor and the other tab's original bytes.
  await page.locator('#source').fill('窗口 A 原稿');await page.locator('#preview').getByText('窗口 A 原稿').waitFor();
