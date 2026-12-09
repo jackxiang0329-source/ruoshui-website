@@ -31,3 +31,12 @@ test('image data allowlist and article URL scheme validation',()=>{
  for(const v of ['javascript:alert(1)','data:text/html,a','https://a:b@example.org','//example.org','file:///x'])assert.equal(safeArticleLink(v),null);
  assert.match(themeHtml('<p>image</p>','classic'),/img-src data:/);
 });
+
+test('backup import and SVG controls remain connected',()=>{
+ const p='cloudflare-rh/public/toolbox/';
+ const html=readFileSync(p+'mdnice.html','utf8'),js=readFileSync(p+'mdnice.js','utf8');
+ for(const id of ['backupFile','formulaSource','formulaRun','formulaDownload','formulaPreview'])assert.ok(html.includes('id="'+id+'"'));
+ assert.match(js,/\$\('backupFile'\)\.onchange=/);
+ assert.match(js,/mergeBackup\(library,imported,id\)/);
+ assert.match(js,/import\('\.\/mdnice-formula\.js'\)/);
+});
