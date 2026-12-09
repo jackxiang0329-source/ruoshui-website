@@ -4,7 +4,7 @@ import {LIBRARY_KEY,initialLibrary,activeDocument,editDocument,checkpoint,restor
 const $=id=>document.getElementById(id), source=$('source'), key='rhmath.markdown.draft.v1';
 const id=()=>crypto.randomUUID();
 let editorTools=null,fitFrame=0,fitWidth=-1;
-let batchFormat='svg',batchRendered=null,batchSeq=0;
+let batchFormat='svg',batchRendered=null,batchSeq=0,publishEpoch=0;
 let rendered=null,seq=0,timer,raw=null,library,storageError=false,conflict=false;
 const status=s=>$('status').textContent=s, notice=s=>$('libraryStatus').textContent=s;
 try{raw=localStorage.getItem(LIBRARY_KEY);library=raw===null?initialLibrary(id(),(localStorage.getItem(key)||'').slice(0,50000)):validateLibrary(raw)}catch{storageError=true;library=initialLibrary(id());notice('原有文章库无法读取，未覆盖原数据；请导出当前备份。')}
@@ -454,6 +454,7 @@ $('imageHostCopy').onclick=async()=>{const url=$('imageHostUrl').value;if(!url)r
 window.addEventListener('pagehide',()=>{imageHostAbort?.abort();$('imageHostToken').value=''});
 
 function resetPublication(){
+ publishEpoch++;
  $('publishSummary').textContent='';$('publishWarnings').replaceChildren();$('manualCopyText').value='';$('manualCopyText').hidden=true;
 }
 function publicationSnapshot(){
@@ -474,20 +475,21 @@ $('publishCheck').onclick=()=>{
 };
 $('publishPlain').onclick=async()=>{
  try{
-  const html=publicationSnapshot(),text=articleClipboardText(html);
-  try{await navigator.clipboard.writeText(text);$('publishSummary').textContent='已复制纯文本；不包含富文本样式。'}
-  catch{if(html!==($('publishVersion').value==='batch'?batchRendered:rendered))return;
+  const html=publicationSnapshot(),text=articleClipboardText(html),epoch=++publishEpoch;
+  try{await navigator.clipboard.writeText(text);if(epoch!==publishEpoch)return;$('publishSummary').textContent='已复制纯文本；不包含富文本样式。'}
+  catch{if(epoch!==publishEpoch||html!==($('publishVersion').value==='batch'?batchRendered:rendered))return;
    const field=$('manualCopyText');field.value=text;field.hidden=false;field.focus();field.select();$('publishSummary').textContent='系统剪贴板不可用，请手动复制已选中的纯文本。';
   }
  }catch(e){$('publishSummary').textContent=e.message}
 };
 $('publishManual').onclick=()=>{
+ publishEpoch++;
  try{const field=$('manualCopyText');field.value=articleClipboardText(publicationSnapshot());field.hidden=false;field.focus();field.select();$('publishSummary').textContent='已选择纯文本，请使用设备复制菜单。'}
  catch(e){$('publishSummary').textContent=e.message}
 };
 $('md').onclick=()=>save(source.value,'rhmath-article.md','text/markdown;charset=utf-8');
 $('html').onclick=()=>{if(rendered!==null)save(rendered,'rhmath-article.html','text/html;charset=utf-8')};
-$('copy').onclick=async()=>{if(rendered===null)return;try{const doc=new DOMParser().parseFromString(rendered,'text/html');await navigator.clipboard.write([new ClipboardItem({'text/html':new Blob([doc.body.innerHTML],{type:'text/html'}),'text/plain':new Blob([articleClipboardText(rendered)],{type:'text/plain'})})]);status('已复制富文本；请在目标平台核对')}catch{status('富文本剪贴板不可用，请导出 HTML，或打开发布检查手动复制纯文本');$('publicationPanel').open=true}};
+$('copy').onclick=async()=>{if(rendered===null)return;const snapshot=rendered,n=seq;try{const doc=new DOMParser().parseFromString(snapshot,'text/html');await navigator.clipboard.write([new ClipboardItem({'text/html':new Blob([doc.body.innerHTML],{type:'text/html'}),'text/plain':new Blob([articleClipboardText(snapshot)],{type:'text/plain'})})]);if(n!==seq)return;status('已复制富文本；请在目标平台核对')}catch{if(n!==seq)return;status('富文本剪贴板不可用，请导出 HTML，或打开发布检查手动复制纯文本');$('publicationPanel').open=true}};
 let formulaResult=null,formulaUrl=null,formulaSeq=0;
 function invalidateFormula(){
  formulaSeq++;formulaResult=null;$('formulaDownload').disabled=true;$('formulaPng').disabled=true;
@@ -516,22 +518,23 @@ $('formulaRun').onclick=async()=>{
  finally{$('formulaRun').disabled=false}
 };
 $('batchFormat').onchange=invalidateBatch;
+$('batchCancel').onclick=()=>{if($('batchRun').disabled){invalidateBatch();$('batchCancel').disabled=true;$('batchStatus').textContent='已取消；等待当前公式结束，不保留部分结果。'}};
 $('batchRun').onclick=async()=>{
  if($('batchRun').disabled)return;
  if(rendered===null){$('batchStatus').textContent='请先等待文章预览完成';return}
- invalidateBatch();$('batchRun').disabled=true;const n=batchSeq,html=rendered,format=$('batchFormat').value;
+ invalidateBatch();$('batchRun').disabled=true;$('batchCancel').disabled=false;const n=batchSeq,html=rendered,format=$('batchFormat').value;
  $('batchStatus').textContent='准备转换公式…';
  try{
   const {articleFormulaSvg}=await import('./mdnice-formula.js');
-  const result=await articleFormulaSvg(html,{format,isCurrent:()=>n===batchSeq,onProgress:(done,total)=>{$('batchStatus').textContent='公式转换 '+done+'/'+total}});
+  const result=await articleFormulaSvg(html,{format,isCurrent:()=>n===batchSeq,onProgress:(done,total)=>{if(n!==batchSeq)return;$('batchStatus').textContent='公式转换 '+done+'/'+total}});
   if(n!==batchSeq)return;
   batchRendered=result.html;batchFormat=result.format;resetPublication();$('batchDownload').disabled=false;$('batchCopy').disabled=false;$('batchStatus').textContent='已转换 '+result.count+' 条公式，可独立导出；不会修改原文。';
  }catch(e){if(n===batchSeq)$('batchStatus').textContent='转换失败：'+e.message}
- finally{$('batchRun').disabled=false}
+ finally{$('batchRun').disabled=false;$('batchCancel').disabled=true}
 };
 $('batchDownload').onclick=()=>{if(batchRendered)save(batchRendered,'rhmath-article-'+batchFormat+'.html','text/html;charset=utf-8')};
 $('batchCopy').onclick=async()=>{
- if(!batchRendered)return;const snapshot=batchRendered;try{const doc=new DOMParser().parseFromString(snapshot,'text/html');await navigator.clipboard.write([new ClipboardItem({'text/html':new Blob([doc.body.innerHTML],{type:'text/html'}),'text/plain':new Blob([articleClipboardText(snapshot)],{type:'text/plain'})})]);$('batchStatus').textContent='已复制公式图片富文本；目标平台可能拒绝内嵌图片，请实际核对。'}catch{$('batchStatus').textContent='剪贴板不可用，请下载公式图片 HTML。'}
+ if(!batchRendered)return;const snapshot=batchRendered,n=batchSeq;try{const doc=new DOMParser().parseFromString(snapshot,'text/html');await navigator.clipboard.write([new ClipboardItem({'text/html':new Blob([doc.body.innerHTML],{type:'text/html'}),'text/plain':new Blob([articleClipboardText(snapshot)],{type:'text/plain'})})]);if(n!==batchSeq)return;$('batchStatus').textContent='已复制公式图片富文本；目标平台可能拒绝内嵌图片，请实际核对。'}catch{if(n!==batchSeq)return;$('batchStatus').textContent='剪贴板不可用，请下载公式图片 HTML。'}
 };
 $('formulaDownload').onclick=()=>{if(formulaResult)save(formulaResult,'rhmath-formula.svg','image/svg+xml')};
 $('formulaPng').onclick=async()=>{
