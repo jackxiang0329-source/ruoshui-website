@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {test} from 'node:test';
-import {themeHtml,validateOrigin,safeRasterData,safeArticleLink,safeDiagramSource,prepareAiSnapshot,aiSnapshotMatches,buildAiRequest,parseAiCompletion,applyAiSnapshot,recoverySnapshot,findEditorText,replaceEditorText,editorStats,editorSnippet,parseDataChart,renderDataChart} from '../cloudflare-rh/public/toolbox/mdnice-core.js';
+import {themeHtml,validateOrigin,safeRasterData,safeArticleLink,safeDiagramSource,prepareAiSnapshot,aiSnapshotMatches,buildAiRequest,parseAiCompletion,applyAiSnapshot,recoverySnapshot,findEditorText,replaceEditorText,editorStats,editorSnippet,parseDataChart,renderDataChart,insertionSnapshot,commitInsertion} from '../cloudflare-rh/public/toolbox/mdnice-core.js';
 test('separate origin must be explicit, HTTPS and credential-free',()=>{
  const main='https://rhmath.pages.dev';
  assert.equal(validateOrigin({enabled:true,origin:'https://editor.example.org'},main),'https://editor.example.org/');
@@ -178,4 +178,16 @@ test('publication and batch completion ignore outdated UI operations',()=>{
  assert.match(ui,/if\(epoch!==publishEpoch\)return/);
  assert.match(ui,/if\(n!==batchSeq\)return/);
  assert.match(ui,/\$\('batchCancel'\)\.onclick/);
+});
+
+test('async insertion rejects stale document, selection, epoch, composition and overflow',()=>{
+ const source={value:'甲乙丙',selectionStart:1,selectionEnd:2,setRangeText(text,start,end){this.value=this.value.slice(0,start)+text+this.value.slice(end)}};
+ const snapshot=insertionSnapshot('doc',source,2);assert.ok(Object.isFrozen(snapshot));
+ assert.throws(()=>commitInsertion(snapshot,'other',source,2,'X'));
+ assert.throws(()=>commitInsertion(snapshot,'doc',source,3,'X'));
+ assert.throws(()=>commitInsertion(snapshot,'doc',source,2,'X',true));
+ source.selectionStart=0;assert.throws(()=>commitInsertion(snapshot,'doc',source,2,'X'));source.selectionStart=1;
+ assert.throws(()=>commitInsertion(snapshot,'doc',source,2,'x'.repeat(50001)));
+ assert.equal(source.value,'甲乙丙');commitInsertion(snapshot,'doc',source,2,'X');assert.equal(source.value,'甲X丙');
+ assert.throws(()=>commitInsertion(snapshot,'doc',source,2,'Y'));
 });
