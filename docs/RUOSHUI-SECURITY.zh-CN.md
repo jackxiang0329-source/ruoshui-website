@@ -82,3 +82,7 @@ Node22.16 / 实际 SQLite 执行23项新断言通过，实际0001迁移及两份
 Worker 分发前接入 api-security-gate.mjs。默认未配置或 RUOSHUI_API_GATE=0 时保持现有行为；仅明确设置为1才启用，其他值对 API 拒绝服务。分类 read、write、sensitive，对应 RUOSHUI_READ_LIMITER、RUOSHUI_WRITE_LIMITER、RUOSHUI_SENSITIVE_LIMITER 三个独立边缘限流绑定；管理员、预留账号/认证路径及网络高成本探测归入敏感类。启用后仅允许 GET/HEAD/POST，限制 URL、路径及声明的 Content-Length（4 MiB），拒绝编码分隔符、NUL 及跨站/同站不同源写入或敏感请求；允许无 Origin 的合法 CLI，但仍须通过各路由原有认证。普通读取不统一限制 Origin。仅可信 Cloudflare 边缘的 CF-Connecting-IP 用于分类限流，不信任转发头，不记录 IP；限流失败、无绑定、来源不合法及2秒超时返回503，超过限额返回429，Retry-After 60秒为建议值。限流绑定策略、可信边缘、真实跨站兼容须测试后启用；网络与研究管理员已有专属限流及授权仍保留。全局 Content-Length 只是声明长度检查，不代替各路由真实流式大小和超时检查；静态资源不受本组件保护，本组件也不是实际 Cloudflare WAF 或全局精确流量控制。
 
 真实 Node22.16 Request/Response 与模拟限流绑定88项新断言通过，两份新增文件与本地测试 Git Blob 一致。新增 Worker 组卷不转发及 health 集成断言，未运行完整 Worker CI。全站巡检124项，独立安全job十一套。未配置任何生产绑定、WAF、开关、数据库或模型，当前网关不启用；上线前须通过完整CI与真实 Cloudflare 验收并确认各类限额、监控、回滚及现有API兼容。
+
+## 第九阶段（第三部分）：正式组卷正文限时读取
+
+Worker 的正式组卷 POST generate/search/export 使用独立 exam-request.mjs，复用 readResearchJson（实际 UTF-8 字节最多20000、总读取时限8秒、错误时取消读取）。保留严格 Origin 检查，拒绝压缩正文、无效长度、错误 JSON 类型、非对象配置及异常导出参数；仅转发允许的顶层业务字段，嵌套 config 仍由下游组卷服务按原契约验证。与可选统一网关独立生效，不改服务绑定或其他认证。新增29项真实 Node22.16 Request/ReadableStream 断言通过，两份新增文件与本地测试 Git Blob 一致；未通过完整 Worker CI，真实服务兼容性和生产验收待完成。统一巡检125项，独立安全job十二套。未修改生产环境、数据库或模型。
