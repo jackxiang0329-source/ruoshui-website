@@ -32,3 +32,12 @@ Windows 也可直接通过 Node 执行，使用实际的 exe 和文件路径；�
 在 `/toolbox/media-local.html` 新增“转写专用 WAV”，由现有独立 FFmpeg.wasm 资源链路提取第一条音轨并转换为 16 kHz、单声道、16 位有符号 PCM，最多处理前 120 秒，输入仍限 32 MiB。生成 `rhmath-speech.wav` 前通过严格 RIFF/WAVE 长度、fmt、data、样本数及格式检查；无效或截断结果拒绝交付。最大 PCM 3,840,000 字节，完整文件最多再加 65,536 字节；内部 speechFloat32 为后续浏览器 ASR 提供归一化样本，不是识别器。普通 WAV 仍为 44.1 kHz 双声道。现有页面资源未启用时不提供转换。浏览器推理候选需另行审核固定版本、模型摘要与许可、大文件资源路由、工作线程和真实浏览器识别；不自动下载模型或上传音频。参考 whisper.cpp 浏览器示例：https://github.com/ggml-org/whisper.cpp/tree/master/examples/whisper.wasm ，Transformers.js 本地资源配置：https://huggingface.co/docs/transformers.js/v3.8.1/en/custom_usage 。
 
 本轮 Node 22.16.0 实际执行 `node scripts/test-rhmath-media-speech.mjs` 通过；原生 FFmpeg 7.1.5 与独立 ffprobe 执行 `node scripts/test-rhmath-media-speech-native.mjs` 通过：1 秒 44.1 kHz 双声道、2 秒 48 kHz 视频音轨及 130 秒输入截为 120 秒，输出分别 16000、32000、1920000 样本，无音轨拒绝。四个核心/测试 Blob SHA 与本地运行文件一致。新增 WASM 浏览器验收覆盖转写专用 WAV（全部操作扩为十项），尚未运行；不宣称网页 ASR 已完成或生产部署成功。
+
+
+## 浏览器 Whisper ONNX 候选（默认关闭）
+
+另增独立页面 `/toolbox/media-asr.html`。选择采用 Transformers.js 3.8.1 而非直接移植现有 whisper.cpp CLI：固定 Xenova/whisper-tiny 多语言 ONNX 模型修订 `ce70c25689c3694faf5ec8206517cd53f0cfb03f`、q8、WASM 单线程，模型卡标注 Apache-2.0；管理员必须另审完整依赖、许可证及资产摘要。依据上游固定版本文档与资源目录（https://huggingface.co/docs/transformers.js/v3.8.1/en/custom_usage、https://huggingface.co/docs/transformers.js/v3.8.1/en/api/pipelines、https://huggingface.co/Xenova/whisper-tiny/tree/ce70c25689c3694faf5ec8206517cd53f0cfb03f、https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1/dist/）。此选择不替代现有离线 CLI。
+
+资源白名单详见 `media-asr-contract.js`，共 16 个固定路径。运行时通过同源 `/static/asr-engine/runtime/` 与模型 `/static/asr-engine/models/Xenova/whisper-tiny/` 读取。R2 绑定 `RHMATH_ASR_ENGINE_ASSETS`、环境变量 `RHMATH_ASR_ENGINE_PINS`（JSON：release 为 transformers-3.8.1-whisper-tiny-ce70c25-q8，assets 每个白名单路径含 bytes、sha256）以及明确启用 `RHMATH_ASR_ENGINE_ENABLED=1`。对象键为 rhmath/asr/该 release/该 sha256/白名单路径；每个对象 customMetadata 的 release、sha256 必须与配置一致。单文件大小及总计 160 MiB 有界；HEAD/GET 流式只读，不做代理；完整 manifest 检查全部对象，默认 503。元数据与长度核对不是实时内容哈希，发布前需对下载读回内容独立校验，禁止使用测试假摘要配置。当前没有配置 R2 或上传模型。
+
+用户同意后才检查 manifest，资源不完整时不读取 WAV 或创建 Worker。固定同源动态导入，禁止远程模型、禁用浏览器缓存、单线程；输入为前 120 秒标准 PCM WAV，传递 ArrayBuffer，15 分钟超时/取消终止 Worker，导出前校验 SRT。模型末条缺失终点时估计为音频结束时间并显式警告；允许末端不超过 100ms 的越界裁切，拒绝更大偏差、逆序或零时长。输出仅本机 SRT 下载后导入字幕工作台，不宣称数学术语正确。实际 Node 22.16.0 执行 ASR 契约与页面控制器测试通过（模拟库、R2、DOM、Worker；非真实推理）。npm 下载在当前环境 DNS 失败，未执行真实模型或真实浏览器；管理员不得在真实模型、隐私、移动设备、资源供应链及联合验收通过前启用生产。后续需加入离线资产准备/读回及真实语音推理验收脚本。

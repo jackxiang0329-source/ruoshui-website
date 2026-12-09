@@ -98,3 +98,6 @@ MP4、WebM、静音、裁剪和 PNG 截图限制宽与高各不超过 1280 像�
 
 ### 转写专用音频
 本地媒体处理新增第十种固定操作 `speech`：16 kHz 单声道 PCM WAV，最多前 120 秒，输出前严格校验 RIFF、fmt、data 与采样长度。现有普通 WAV 44.1 kHz 双声道不变。详见 [离线语音转写候选及网页音频准备](rhmath-transcription.md)。本轮原生 FFmpeg 与 Node 音频契约回归已实际通过；新增真实 WASM 十项操作验收脚本尚待 CI，不包含浏览器模型推理。
+
+### 浏览器语音识别候选
+新增固定 Whisper ONNX / Transformers.js 独立 Worker 与同源资源接口，默认关闭；支持已标准化 WAV 的本地转写候选及 SRT 导出，不自动调用云端。实际 Node 契约及模拟页面控制器通过，真实模型、R2、浏览器及发布未验收。见 [语音转写候选](rhmath-transcription.md)。
