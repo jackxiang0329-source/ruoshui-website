@@ -123,6 +123,10 @@ jobs:
         run: |
           cp scripts/mdnice/shell-browser-check.mjs "$RUNNER_TEMP/mdnice-browser/shell-browser-check.mjs"
           node "$RUNNER_TEMP/mdnice-browser/shell-browser-check.mjs" "$PWD/cloudflare-rh/public/toolbox/mdnice.html"
+      - name: Independent Chromium native data chart test
+        run: |
+          cp scripts/mdnice/data-chart-browser-check.mjs "$RUNNER_TEMP/mdnice-browser/data-chart-browser-check.mjs"
+          node "$RUNNER_TEMP/mdnice-browser/data-chart-browser-check.mjs" "$PWD/cloudflare-rh/public/toolbox/mdnice-core.js"
       - run: node scripts/mdnice/build-native.mjs
       - name: Real Chromium SVG math engine and sanitizer
         run: |
