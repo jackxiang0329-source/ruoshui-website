@@ -71,3 +71,6 @@ Node 22.16.0 本地实际执行 `node --experimental-sqlite scripts/test-rhmath-
 
 ### 上游限流协议一致性
 统一 Cobalt 解析和实例探测的 HTTP 429 处理：返回标准 Retry-After 响应头和一致的 JSON retryAfter 秒数，关闭上游响应流。接受非负整数秒数及标准 IMF-fixdate HTTP 日期（RFC 9110 §10.2.3）；缺失、畸形或不支持的旧式日期回退 30 秒，已到期或零秒至少等待 1 秒，为兼容当前页面冷却上限，超过 99999 秒的等待截断至 99999 秒（不保证遵循更长的上游等待要求）。不改变非限流错误、D1 扣减逻辑或生产门禁。新增 node scripts/test-rhmath-media-upstream-limit.mjs 并纳入构建和 CI。Node 22.16.0 本地实际通过 15 项格式及边界、12 次真实网关模拟上游调用、流关闭及普通错误回归，重新运行两项 SQLite 预算回归亦通过；实现与测试 Blob SHA 已核对。真实 Cobalt、D1、浏览器和生产部署仍待验收。
+
+### 本地视频双向分辨率约束
+MP4、WebM、静音、裁剪和 PNG 截图限制宽与高各不超过 1280 像素；均衡压缩 960，小体积压缩 640。采用共同缩放比例，视频宽高向偶数取整（极小尺寸最少 2 像素），PNG 不强制偶数。文件名必须具有受支持的扩展名。输出尺寸限制不等同于输入解码内存上限。真实原生 FFmpeg 7.1.5 / ffprobe 使用 4 种合成素材、7 种操作/质量组合，28 项检查全部通过，验证宽高、编码及比例误差；新增 `node scripts/test-rhmath-media-dimensions.mjs` 到已安装原生 FFmpeg 的 CI 任务。源码与回归文件 Blob SHA 已核对。WASM、真实移动设备和生产部署仍待验收。
