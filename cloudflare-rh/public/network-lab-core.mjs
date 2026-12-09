@@ -70,7 +70,7 @@ export function sanitizeReport(r){
  const status=x=>['ok','unavailable','not-authorized','no-data'].includes(x)?x:'unavailable';
  const bool=x=>typeof x==='boolean'?x:null;
  const paths=['IPv4 · ipify','IPv6 · ipify','双栈 · ipify','Cloudflare · trace','IPv4 · IP.SB','IPv6 · IP.SB','IP.SB · GeoIP'];
- return {schema:3,mode:r.mode==='full'?'full':'quick',at:typeof r.at==='string'&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(r.at)?r.at:null,ipIntel:{available:r.ipIntel?.available===true,complete:bool(r.ipIntel?.complete)},environment:{webrtcStatus:status(r.environment?.webrtcStatus),dns:status(r.environment?.dns),dnsResolverCount:n(r.environment?.dnsResolverCount)},quality:q?{...stats(q),down:n(q.down),up:n(q.up),downloadLoaded:stats(q.downloadLoaded),uploadLoaded:stats(q.uploadLoaded),downSamples:samples(q.downSamples),upSamples:samples(q.upSamples)}:null,paths:Array.isArray(r.paths)?r.paths.filter(p=>p&&paths.includes(p.source)).slice(0,paths.length).map(p=>({source:p.source,ok:p.ok===true})):[],observedAddressCounts:{ipv4:n(r.observedAddressCounts?.ipv4),ipv6:n(r.observedAddressCounts?.ipv6)},sameFamilyMultipleExits:bool(r.sameFamilyMultipleExits),geoComparison:{country:bool(r.geoComparison?.country),asn:bool(r.geoComparison?.asn)}};
+ return {schema:3,mode:r.mode==='full'?'full':'quick',at:typeof r.at==='string'&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(r.at)?r.at:null,ipIntel:{available:r.ipIntel?.available===true,complete:bool(r.ipIntel?.complete)},environment:{webrtcStatus:status(r.environment?.webrtcStatus),dns:status(r.environment?.dns),dnsResolverCount:n(r.environment?.dnsResolverCount)},quality:q?{...stats(q),down:n(q.down),up:n(q.up),downloadLoaded:stats(q.downloadLoaded),uploadLoaded:stats(q.uploadLoaded),downSamples:samples(q.downSamples),upSamples:samples(q.upSamples)}:null,paths:Array.isArray(r.paths)?r.paths.filter(p=>p&&paths.includes(p.source)).slice(0,paths.length).map(p=>({source:p.source,ok:p.ok===true,elapsedMs:p.ok===true?n(p.elapsedMs):null,family:p.ok===true&&[4,6].includes(p.family)?p.family:null})):[],observedAddressCounts:{ipv4:n(r.observedAddressCounts?.ipv4),ipv6:n(r.observedAddressCounts?.ipv6)},sameFamilyMultipleExits:bool(r.sameFamilyMultipleExits),geoComparison:{country:bool(r.geoComparison?.country),asn:bool(r.geoComparison?.asn)}};
 }
 
 // 历史文件必须是版本化报告；不信任导入字段，不保存原始内容。
@@ -118,4 +118,11 @@ export function reportImageRows(report){
  const n=(x,unit)=>Number.isFinite(x)?x.toFixed(1)+' '+unit:'未检测';
  const status=x=>({ok:'已观测',unavailable:'未取得','not-authorized':'未授权','no-data':'无样本'}[x]||'未取得');
  return [['报告时间',r.at||'未取得'],['检测模式',r.mode==='full'?'进阶':'快速'],['IP 情报',r.ipIntel.available?'已返回'+(r.ipIntel.complete===true?'（来源报告完整）':'（完整性未确认）'):'未获得'],['DNS / WebRTC',status(e.dns)+' / '+status(e.webrtcStatus)],['DNS 解析器数量',n(e.dnsResolverCount,'个')],['IPv4 / IPv6 出口数量',(p.ipv4??'—')+' / '+(p.ipv6??'—')],['同族出口差异',r.sameFamilyMultipleExits===true?'观察到差异':r.sameFamilyMultipleExits===false?'样本未见差异':'样本不足'],['HTTP 中位延迟',n(q.latency,'ms')],['HTTP P95 延迟',n(q.p95,'ms')],['抖动',n(q.jitter,'ms')],['下载估计',n(q.down,'Mbps')],['上传估计',n(q.up,'Mbps')],['HTTP 请求失败率',n(requestFailureRate(q),'%')],['真实 IP 丢包率','未检测']];
+}
+
+// 固定探测点的成功计数与实际 HTTP 耗时，不把探测失败判为目标网站不可访问。
+export function connectivitySummary(paths){
+ const safe=Array.isArray(paths)?paths.filter(x=>x&&typeof x==='object'):[];
+ const ok=safe.filter(x=>x.ok===true),latencies=ok.map(x=>x.elapsedMs);
+ return {attempted:safe.length,success:ok.length,failed:safe.length-ok.length,median:percentile(latencies,.5)};
 }

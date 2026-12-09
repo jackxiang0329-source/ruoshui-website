@@ -43,3 +43,7 @@ Cloudflare Workers 限流适配：NETWORK_LAB_TRANSFER_LIMITER（建议 20 次/6
 ## 诊断提示与长图
 
 依据脱敏结果生成确定性诊断提示（不是账号风险判断）；负载延迟差超过 100 ms 仅为提示阈值，不是通用合格标准。PNG 长图使用本地 Canvas 绘制，仅使用报告白名单字段，不调用外部图片或上传数据，不包含 IP、组织、RDAP 联系人和原始情报。已将 PNG 文件头验证与提示内容加入 Chromium 脚本；需以 CI 运行结果为准。
+
+## 发布保护与外部连通性摘要
+
+`NETWORK_LAB_REQUIRE_LIMITS=1` 启用严格模式：缺少相应限流绑定时拒绝传输与 ping，基础 info 仍可返回配置状态。默认兼容现有 Pages 安装；未检测到绑定不代表存在 WAF。生产管理员必须核对 Pages 支持的限流配置，或使用经授权的 Worker 服务绑定与 WAF；不能将 Workers 配置视为 Pages 已部署。Cloudflare 原生限流按位置近似计数，不提供跨位置严格额度。上传总读取时限 8 秒，超时 HTTP 408；客户端上传使用随机载荷，降低可压缩零数据造成的偏差。原有七个外部探测点新增实际 HTTP 完整请求耗时和成功/尝试计数，无新增外部请求。报告 schema 3 向后兼容，新增字段仅限耗时与地址族，不含原始地址。官方资料：https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/ 、https://developers.cloudflare.com/pages/functions/bindings/ 。
