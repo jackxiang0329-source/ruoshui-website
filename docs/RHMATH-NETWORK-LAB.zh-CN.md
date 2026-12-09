@@ -29,3 +29,9 @@
 IP.SB 官方文档 https://ip.sb/api/ 提供跨域 IPv4/IPv6 专用接口及调用者 GeoIP；增加三个浏览器探测点，用户授权后执行。仅在 IP 完全相同时与 Cloudflare 国家及 ASN 比较；不同出口不判断归属冲突。所有外部探测结束后再测速，避免流量互相竞争。进阶测速逐步绘制实际样本，不以零代替失败。报告 schema 3 采用明确字段白名单和状态枚举，禁止原始 IP、组织、第三方错误及浏览器指纹进入 JSON。
 
 Cloudflare Workers 限流适配：NETWORK_LAB_TRANSFER_LIMITER（建议 20 次/60 秒/IP），NETWORK_LAB_REQUEST_LIMITER（建议 100 次/60 秒/IP），NETWORK_LAB_LIMITER（情报，建议 3 次/60 秒/IP）。绑定一旦设置，异常或缺失客户端 IP 时拒绝；未绑定时基础检测保持兼容，IP 情报仍拒绝调用。Pages 生产项目需通过支持的绑定或 WAF 独立配置限流；代码不等于已开启。限流为边缘近似，仍需配置总流量告警。参考 https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/ 。
+
+## 历史比较与测量可靠性
+
+所有对比仍在同一网页。默认不写入 localStorage / IndexedDB；当前、上一轮及手动基准只保存在内存，刷新丢失。支持选择当前或上一轮作为基准，也可导入不超过 128 KiB 的 schema 2/3 JSON；导入经字段白名单二次脱敏，不执行原始内容。不同模式不计算速度、延迟差值。CSV 导出只有固定指标名和数值，不含 IP 或原始错误。
+
+浏览器 JSON/文本响应上限为 128 KiB，下载按档位流式计数并校验实际字节数，不将未获取结果写成零。负载延迟只统计在传输完成之前结束的并发 HTTP 请求，避免把传输结束后的观测当作持续负载。HTTP 请求失败率与真实 IP 丢包严格分离。新增导入、对比、CSV、响应大小与隐私回归；真实 Chromium 运行仍以 CI 结果为准。
