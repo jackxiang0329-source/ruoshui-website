@@ -1,0 +1,19 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {test} from 'node:test';
+import {themeHtml,validateOrigin} from '../cloudflare-rh/public/toolbox/mdnice-core.js';
+test('separate origin must be explicit, HTTPS and credential-free',()=>{
+ const main='https://rhmath.pages.dev';
+ assert.equal(validateOrigin({enabled:true,origin:'https://editor.example.org'},main),'https://editor.example.org/');
+ for(const origin of [main,'https://editor.example.org/path','https://editor.example.org/?x=1','https://a:b@editor.example.org','javascript:alert(1)','http://editor.example.org','https://editor.example.org:123'])assert.equal(validateOrigin({enabled:true,origin},main),null);
+ assert.equal(validateOrigin({enabled:false,origin:'https://editor.example.org'},main),null);
+});
+test('all three themes export inline styles without active external resources',()=>{
+ for(const t of ['classic','blue','ink']){const s=themeHtml('<h2>标题</h2><p>&lt;script&gt;</p><table><tr><td>1</td></tr></table>',t);assert.match(s,/<h2 style="/);assert.match(s,/<td style="/);assert.match(s,/&lt;script&gt;/);assert.doesNotMatch(s,/<script|https?:\/\//)}
+ assert.throws(()=>themeHtml('x','constructor'));
+});
+test('entry and upstream are fail closed by default',()=>{
+ const p='cloudflare-rh/public/toolbox/';
+ assert.deepEqual(JSON.parse(readFileSync(p+'mdnice-config.json','utf8')),{enabled:false,origin:null});
+ assert.match(readFileSync(p+'mdnice.html','utf8'),/src="\/toolbox\/mdnice.js"/);
+});
