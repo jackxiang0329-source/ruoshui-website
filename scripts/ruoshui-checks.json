@@ -112,6 +112,10 @@
         "scripts/test-ruoshui-site-security.mjs"
       ],
       [
+        "--experimental-sqlite",
+        "scripts/test-ruoshui-research-admin-security.mjs"
+      ],
+      [
         "scripts/test-rhmath-network-core.mjs"
       ],
       [
