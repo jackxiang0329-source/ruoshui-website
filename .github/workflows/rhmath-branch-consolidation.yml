@@ -1,0 +1,69 @@
+name: RHMath safe branch consolidation
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/rhmath-branch-consolidation.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+  pull-requests: read
+concurrency:
+  group: rhmath-branch-consolidation
+  cancel-in-progress: false
+jobs:
+  prune-merged:
+    if: github.repository == 'jackxiang0329-source/ruoshui-website' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+      - name: 仅删除已进入主线且无开放 PR 的 RHMath 分支
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: python
+        run: |
+          import json, os, subprocess
+          repo = os.environ['GITHUB_REPOSITORY']
+          def cmd(*args):
+              return subprocess.check_output(args, text=True).strip()
+          def pages(endpoint):
+              return [item for page in json.loads(cmd('gh','api','--paginate','--slurp',endpoint)) for item in page]
+          def open_refs():
+              refs = set()
+              for pr in pages(f'repos/{repo}/pulls?state=open&per_page=100'):
+                  for side in ('head','base'):
+                      endpoint = pr[side]
+                      if endpoint.get('repo',{}).get('full_name') == repo:
+                          refs.add(endpoint['ref'])
+              return refs
+          branches = pages(f'repos/{repo}/branches?per_page=100')
+          main = next(b['commit']['sha'] for b in branches if b['name']=='main')
+          if cmd('git','rev-parse','refs/remotes/origin/main') != main:
+              raise SystemExit('主线已变更，停止清理')
+          prefixes = ('rhmath/','feature/rhmath-','fix/rhmath-','integration/rhmath-','deploy-rhmath-')
+          keep = {'main','rhmath/website-consolidation-20261209','rhmath/mdnice-round24-20261209','rhmath/speech-preprocess-quality-20261209','integration/rhmath-media','rhmath/targets-20261128-1208'}
+          removed = []
+          for b in branches:
+              name, sha = b['name'], b['commit']['sha']
+              if name in keep or not name.startswith(prefixes) or b['protected']:
+                  continue
+              result = subprocess.run(['git','merge-base','--is-ancestor',sha,main])
+              if result.returncode != 0:
+                  continue
+              if name in open_refs():
+                  continue
+              if cmd('git','ls-remote','origin','refs/heads/main').split()[0] != main:
+                  raise SystemExit('主线已变更，停止剩余清理')
+              ref = 'refs/heads/'+name
+              result = subprocess.run(['git','push','--force-with-lease='+ref+':'+sha,'origin',':'+ref])
+              if result.returncode == 0:
+                  removed.append(name)
+          remaining = pages(f'repos/{repo}/branches?per_page=100')
+          with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as f:
+              f.write('## RHMath 分支清理\n\n')
+              f.write(f'实际成功删除 {len(removed)} 个；仓库现存 {len(remaining)} 个。\n\n')
+              for name in removed:
+                  f.write('- `'+name+'`\n')
+          print(f'实际成功删除 {len(removed)} 个；现存 {len(remaining)} 个。')
