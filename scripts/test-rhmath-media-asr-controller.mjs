@@ -36,3 +36,12 @@ submit();await idle();workers.at(-1).send({type:'result',result:{...result,sampl
 submit();await idle();workers.at(-1).send({type:'result',result:{...result,samples:8000,segments:1,skipped:0}});assert.equal(get('save').hidden,true);assert.match(get('status').textContent,/超出输入时间轴/);
 get('batchTarget').value='9';get('batchTarget').fire('change');const fetchBefore=fetches;submit();await idle();assert.equal(fetches,fetchBefore);assert.match(get('status').textContent,/目标分段长度/);
 console.log('长音频页面：Worker持有文件、进度、取消、迟到结果、统计和时间轴校验通过（模拟DOM/Worker）');
+
+get('batchMode').checked=false;get('batchMode').fire('change');get('preprocessMode').value='enhanced';get('preprocessMode').fire('change');submit();await idle();
+assert.equal(workers.at(-1).request.mode,'enhanced');
+const quality={samples:16000,beforeRms:.2,afterRms:.02,beforePeak:.4,afterPeak:.05,attenuatedFrames:1,gateApplied:true};
+workers.at(-1).send({type:'result',result:{...result,enhancement:quality}});
+assert.equal(get('save').hidden,false);assert.equal(get('enhancementReport').hidden,false);assert.match(get('enhancementReport').textContent,/dBFS/);assert.match(get('enhancementReport').textContent,/不等于/);
+get('preprocessMode').fire('change');assert.equal(get('enhancementReport').hidden,true);assert.equal(get('save').hidden,true);
+submit();await idle();workers.at(-1).send({type:'result',result:{...result,enhancement:{...quality,afterRms:NaN}}});assert.equal(get('save').hidden,true);assert.match(get('status').textContent,/增强报告无效/);
+console.log('传统增强页面：模式传递、电平报告、非法指标拦截及旧结果清理通过（模拟DOM/Worker）');
