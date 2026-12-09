@@ -1,6 +1,14 @@
 // SPDX-License-Identifier: MIT
 export const LIBRARY_KEY='rhmath.markdown.library.v2';
 export const THEMES=['classic','blue','ink','green','warm','purple','slate','rose'];
+export const DEFAULT_STYLE=Object.freeze({accent:'',font:16,line:1.8,width:680});
+export function normalizeStyle(value){
+ if(value===undefined)return {...DEFAULT_STYLE};
+ if(!value||typeof value!=='object'||Array.isArray(value))throw Error('样式参数无效');
+ const {accent,font,line,width}=value;
+ if(typeof accent!=='string'||(accent!==''&&!/^#[0-9a-fA-F]{6}$/.test(accent))||!Number.isInteger(font)||font<12||font>24||typeof line!=='number'||!Number.isFinite(line)||line<1.3||line>2.5||!Number.isInteger(width)||width<320||width>900)throw Error('样式参数无效');
+ return {accent,font,line,width};
+}
 const MAX_DOCS=30, MAX_TEXT=50000, MAX_HISTORY=5, MAX_JSON=1500000;
 const fail=()=>{throw Error('文章库格式或容量无效')};
 const string=(s,n)=>typeof s==='string'&&s.length<=n;
@@ -10,23 +18,23 @@ export function validateLibrary(raw){
  const x=JSON.parse(raw);
  if(!x||x.version!==2||!Number.isSafeInteger(x.revision)||x.revision<0||!Array.isArray(x.docs)||!x.docs.length||x.docs.length>MAX_DOCS)fail();
  const ids=new Set();
- const snapshot=d=>{if(!d||!string(d.title,100)||!string(d.folder,80)||!string(d.body,MAX_TEXT)||!THEMES.includes(d.theme)||!Number.isSafeInteger(d.updated)||d.updated<0)fail();return {title:d.title,folder:d.folder,body:d.body,theme:d.theme,updated:d.updated}};
+ const snapshot=d=>{if(!d||!string(d.title,100)||!string(d.folder,80)||!string(d.body,MAX_TEXT)||!THEMES.includes(d.theme)||!Number.isSafeInteger(d.updated)||d.updated<0)fail();return {title:d.title,folder:d.folder,body:d.body,theme:d.theme,style:normalizeStyle(d.style),updated:d.updated}};
  const docs=x.docs.map(d=>{if(!d||!string(d.id,80)||!d.id||ids.has(d.id)||!Array.isArray(d.history)||d.history.length>MAX_HISTORY)fail();ids.add(d.id);return {id:d.id,...snapshot(d),history:d.history.map(snapshot)}});
  if(!ids.has(x.active))fail();
  return {version:2,revision:x.revision,active:x.active,docs};
 }
 export function encodeLibrary(x){const raw=JSON.stringify(x);validateLibrary(raw);return raw}
-export function newDocument(id,body='',now=Date.now()){return {id,title:'未命名文章',folder:'',body,theme:'classic',updated:now,history:[]}}
+export function newDocument(id,body='',now=Date.now()){return {id,title:'未命名文章',folder:'',body,theme:'classic',style:{...DEFAULT_STYLE},updated:now,history:[]}}
 export function initialLibrary(id,body='',now=Date.now()){return {version:2,revision:0,active:id,docs:[newDocument(id,body,now)]}}
 export function activeDocument(x){return x.docs.find(d=>d.id===x.active)}
 export function editDocument(x,fields,now=Date.now()){
- const d=activeDocument(x);const next={...d,title:cleanTitle(fields.title),folder:String(fields.folder||'').trim().slice(0,80),body:fields.body,theme:fields.theme,updated:now};
- if(['title','folder','body','theme'].every(k=>d[k]===next[k]))return x;
+ const d=activeDocument(x);const next={...d,title:cleanTitle(fields.title),folder:String(fields.folder||'').trim().slice(0,80),body:fields.body,theme:fields.theme,style:normalizeStyle(fields.style??d.style),updated:now};
+ if(['title','folder','body','theme'].every(k=>d[k]===next[k])&&JSON.stringify(d.style)===JSON.stringify(next.style))return x;
  return {...x,docs:x.docs.map(a=>a.id===d.id?next:a)};
 }
 export function checkpoint(x){
  const d=activeDocument(x);const {id,history,...saved}=d;
- if(history.length&&['title','folder','body','theme'].every(k=>history[0][k]===saved[k]))return x;
+ if(history.length&&['title','folder','body','theme'].every(k=>history[0][k]===saved[k])&&JSON.stringify(history[0].style)===JSON.stringify(saved.style))return x;
  return {...x,docs:x.docs.map(a=>a.id===id?{...a,history:[saved,...history].slice(0,MAX_HISTORY)}:a)};
 }
 export function restoreCheckpoint(x,index,now=Date.now()){
@@ -49,4 +57,18 @@ export function persistLibrary(storage,expectedRaw,x){
  if(storage.getItem(LIBRARY_KEY)!==expectedRaw)throw Error('另一窗口已更新文章库，请先导出当前备份，再重新加载');
  const next={...x,revision:x.revision+1};
  const raw=encodeLibrary(next);storage.setItem(LIBRARY_KEY,raw);return {next,raw};
+}
+
+export function mergeBackup(current,raw,makeId){
+ const incoming=validateLibrary(raw),ids=new Set(current.docs.map(d=>d.id));
+ const additions=[];
+ for(const doc of incoming.docs){
+  const same=current.docs.find(d=>d.id===doc.id);
+  if(same&&JSON.stringify(same)===JSON.stringify(doc))continue;
+  let id=doc.id;
+  if(ids.has(id)){id=makeId();if(ids.has(id)||typeof id!=='string'||!id||id.length>80)throw Error('导入编号冲突')}
+  ids.add(id);additions.push({...doc,id});
+ }
+ const next={...current,docs:[...current.docs,...additions]};
+ encodeLibrary(next);return {next,added:additions.length};
 }
