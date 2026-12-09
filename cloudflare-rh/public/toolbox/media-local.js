@@ -2,7 +2,7 @@ import {mediaCommand,MEDIA_RUNTIME} from './media-local-core.js';
 import {inspectSpeechWav,validateSpeechPlan,SPEECH_BATCH_MAX_BYTES} from './media-speech-audio.js';
 const $=id=>document.getElementById(id),form=$('localForm'),run=$('run'),cancel=$('cancel'),save=$('save'),progress=$('progress'),status=$('status');
 let enabled=false,active=null,outputURL=null,epoch=0;
-function controls(){run.disabled=!enabled||!!active||batchBusy;cancel.disabled=!active;batchPlan.disabled=!!active||batchBusy;batchSelect.disabled=!!active||batchBusy;$('previewRun').disabled=!!active||batchBusy||!batchURL}
+function controls(){run.disabled=!enabled||!!active||batchBusy;cancel.disabled=!active;batchPlan.disabled=!!active||batchBusy;batchSelect.disabled=!!active||batchBusy;$('previewRun').disabled=!!active||batchBusy||!batchURL;$('previewMode').disabled=!!active||batchBusy}
 function release(){if(outputURL)URL.revokeObjectURL(outputURL);outputURL=null;save.hidden=true;save.removeAttribute('href')}
 function fields(){const op=$('operation').value;$('trimFields').hidden=!['trim','frame'].includes(op);$('durationField').hidden=op!=='trim';$('qualityFields').hidden=op!=='compress';$('speechFields').hidden=op!=='speech';$('speechStart').disabled=op!=='speech';$('speechDuration').disabled=op!=='speech'}
 $('operation').addEventListener('change',fields);
@@ -119,7 +119,8 @@ function drawPreview(id,original,enhanced,wave){
 }
 $('previewRun').addEventListener('click',()=>{
  if(active||batchBusy||!batchWorker||!batchURL||!batchSelected())return;previewRelease();previewPending=true;batchControls(true);batchStatus.textContent='正在计算真实波形和频谱…';batchWatch(30000);
- try{batchWorker.postMessage({type:'preview',index:Number(batchSelect.value)})}catch(e){batchReset('试听失败：'+String(e?.message||e).slice(0,200))}
+ try{batchWorker.postMessage({type:'preview',index:Number(batchSelect.value),mode:$('previewMode').value})}catch(e){batchReset('试听失败：'+String(e?.message||e).slice(0,200))}
 });
+$('previewMode').addEventListener('change',()=>{if(!batchBusy)previewRelease()});
 for(const [a,b] of [['previewOriginal','previewEnhanced'],['previewEnhanced','previewOriginal']])$(a).addEventListener('play',()=>$(b).pause());
 fields();check();batchControls(false);
