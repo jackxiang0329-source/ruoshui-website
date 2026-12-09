@@ -157,3 +157,8 @@
   Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'
 /gameanything.mjs
   Cache-Control: no-cache
+
+/gameanything-quiz.mjs
+  Cache-Control: no-cache
+/gameanything-quiz-ui.mjs
+  Cache-Control: no-cache
