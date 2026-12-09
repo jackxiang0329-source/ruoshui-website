@@ -1,5 +1,5 @@
 import {articleClipboardText} from './mdnice-formula.js';
-import {themeHtml,validateOrigin,safeRasterData,prepareAiSnapshot,aiSnapshotMatches,buildAiRequest,parseAiCompletion,applyAiSnapshot,validatePublishedImage,mountEditorTools,fitPreviewMath,recoverySnapshot} from './mdnice-core.js';
+import {themeHtml,validateOrigin,safeRasterData,prepareAiSnapshot,aiSnapshotMatches,buildAiRequest,parseAiCompletion,applyAiSnapshot,validatePublishedImage,mountEditorTools,fitPreviewMath,recoverySnapshot,renderDataChart} from './mdnice-core.js';
 import {LIBRARY_KEY,initialLibrary,activeDocument,editDocument,checkpoint,restoreCheckpoint,addDocument,removeDocument,encodeLibrary,validateLibrary,persistLibrary,mergeBackup,DEFAULT_STYLE,normalizeStyle,savePreset,removePreset,applyPreset,mergePresets,validatePresets,validateAssets,addAsset,renameAsset,removeAsset,assetMarkdown,recoverEmergencyDraft,importMarkdownDraft} from './mdnice-library.js';
 const $=id=>document.getElementById(id), source=$('source'), key='rhmath.markdown.draft.v1';
 const id=()=>crypto.randomUUID();
@@ -513,15 +513,15 @@ let diagramResult=null,diagramUrl=null,diagramSeq=0,diagramKind='flowchart';
 function invalidateDiagram(){
  diagramSeq++;diagramResult=null;$('diagramDownload').disabled=true;$('diagramInsert').disabled=true;
  if(diagramUrl)URL.revokeObjectURL(diagramUrl);diagramUrl=null;
- $('diagramPreview').removeAttribute('src');$('diagramPreview').hidden=true;
+ $('diagramPreview').removeAttribute('src');$('diagramPreview').hidden=true;$('diagramStatus').textContent='';
 }
 $('diagramSource').oninput=invalidateDiagram;
-$('diagramExample').onchange=()=>{const kind=$('diagramExample').value;if(kind==='sequence')$('diagramSource').value='sequenceDiagram\nparticipant A as 用户\nparticipant B as 服务\nA->>B: 提交请求\nB-->>A: 返回结果';else $('diagramSource').value='flowchart TD\nA[开始] --> B{条件}\nB --> C[结束]';invalidateDiagram()};
+$('diagramExample').onchange=()=>{const kind=$('diagramExample').value;if(kind==='sequence')$('diagramSource').value='sequenceDiagram\nparticipant A as 用户\nparticipant B as 服务\nA->>B: 提交请求\nB-->>A: 返回结果';else if(kind==='pie')$('diagramSource').value='rh-pie\ntitle 实验分组\n对照组: 40\n实验组: 60';else if(kind==='bar')$('diagramSource').value='rh-bar\ntitle 实验结果\n方案一: 20\n方案二: 35\n方案三: 42';else $('diagramSource').value='flowchart TD\nA[开始] --> B{条件}\nB --> C[结束]';invalidateDiagram()};
 $('diagramRun').onclick=async()=>{
- invalidateDiagram();const n=diagramSeq,diagramSource=$('diagramSource').value,kind=diagramSource.trimStart().startsWith('sequenceDiagram')?'sequence':'flowchart';$('diagramStatus').textContent='正在本机生成图表…';$('diagramRun').disabled=true;
+ if($('diagramRun').disabled)return;
+ invalidateDiagram();const n=diagramSeq,diagramSource=$('diagramSource').value,header=diagramSource.trim().split(/\r?\n/)[0],kind=header==='rh-pie'?'pie':header==='rh-bar'?'bar':header==='sequenceDiagram'?'sequence':'flowchart';$('diagramStatus').textContent='正在本机生成图表…';$('diagramRun').disabled=true;
  try{
-  const {renderDiagram}=await import('./mdnice-diagram.mjs');
-  const svg=await renderDiagram(diagramSource);if(n!==diagramSeq)return;
+  const svg=['pie','bar'].includes(kind)?renderDataChart(diagramSource):await (await import('./mdnice-diagram.mjs')).renderDiagram(diagramSource);if(n!==diagramSeq)return;
   diagramKind=kind;diagramResult=svg;diagramUrl=URL.createObjectURL(new Blob([svg],{type:'image/svg+xml'}));
   $('diagramPreview').src=diagramUrl;$('diagramPreview').hidden=false;$('diagramDownload').disabled=false;$('diagramInsert').disabled=false;
   $('diagramStatus').textContent='图表已生成；可导出 SVG 或压缩为文章图片。';
@@ -540,7 +540,7 @@ $('diagramInsert').onclick=async()=>{
   let data;for(const q of [0.8,0.65,0.5,0.35]){data=safeRasterData(canvas.toDataURL('image/jpeg',q));if(data)break}
   if(!data)throw Error('图片超限，请下载 SVG');
   if(n!==diagramSeq||library.active!==docId||source.value!==original)throw Error('图表或正文已变化，请重新插入');
-  const text='\n!['+(diagramKind==='sequence'?'时序图':'流程图')+']('+data+')\n';if(source.value.length-b+a+text.length>50000)throw Error('正文超过5万字符');
+  const text='\n!['+({sequence:'时序图',flowchart:'流程图',pie:'饼图',bar:'条形图'}[diagramKind])+']('+data+')\n';if(source.value.length-b+a+text.length>50000)throw Error('正文超过5万字符');
   source.setRangeText(text,a,b,'end');schedule();$('diagramStatus').textContent='已插入本地图片；原始图表可另行下载 SVG。';
  }catch(e){$('diagramStatus').textContent='图表插入失败：'+e.message}
 };
