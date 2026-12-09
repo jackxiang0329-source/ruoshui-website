@@ -1,5 +1,6 @@
 import {unifiedAssetResponse} from './unified-asset-route.mjs';
 import {mediaAssetResponse,MEDIA_PREFIX} from './media-asset-route.mjs';
+import {networkLab} from './network-lab.mjs';
 const SOURCES=Object.freeze({
 "data.json":["https://rh-shrink.github.io/data.json","https://raw.githubusercontent.com/rh-shrink/rh-shrink.github.io/main/site/data.json"],
 "graph.json":["https://rh-shrink.github.io/graph.json"],
