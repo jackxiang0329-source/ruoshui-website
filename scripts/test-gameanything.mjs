@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import {validateQuiz,standaloneQuiz,sampleQuiz} from '../cloudflare-rh/public/gameanything-quiz.mjs';
 import {buildBrief} from '../cloudflare-rh/public/gameanything.mjs';
 import {searchEntries} from '../cloudflare-rh/public/rh-unified-search.js';
 const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
@@ -18,4 +19,10 @@ assert.ok(!/<iframe|<form|<script[^>]*src="https:/i.test(page));
 assert.ok(!/\b(fetch|localStorage|sessionStorage|innerHTML|eval)\b/.test(js));
 assert.match(headers,/\/gameanything\.html\n[^\n]*\n[^\n]*\n[^\n]*connect-src 'none'/);
 assert.ok(read('scripts/build-rh.mjs').includes("runNode(['scripts/test-gameanything.mjs']);"));
+assert.deepEqual(validateQuiz(sampleQuiz),sampleQuiz);
+for(const raw of [{...sampleQuiz,version:2},{...sampleQuiz,questions:[]},{...sampleQuiz,questions:Array(51).fill(sampleQuiz.questions[0])},{...sampleQuiz,questions:[{...sampleQuiz.questions[0],answer:99}]},{...sampleQuiz,questions:[{...sampleQuiz.questions[0],choices:['a','a']}]}])assert.throws(()=>validateQuiz(raw));
+const html=standaloneQuiz({...sampleQuiz,title:'</script><img src=x onerror=alert(1)>'});
+assert.ok(!html.includes('<img'));assert.equal(html.split('</script>').length,2);assert.ok(html.includes("connect-src 'none'"));
+for(const id of ['gaQuizInput','gaQuizPlay','gaQuizJson','gaQuizHtml','gaQuizPreview'])assert.ok(page.includes('id="'+id+'"'));
+assert.match(page,/gameanything-quiz-ui\.mjs/);
 console.log('GameAnything 任务书、入口与隔离策略专项检查通过');
