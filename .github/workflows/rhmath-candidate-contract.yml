@@ -2,81 +2,17 @@ name: RHMath continuous candidate contracts
 # Lightweight exact-revision checks; never substitutes for full browser/native release gates.
 on:
   push:
-    branches: ['rhmath/unified-runtime-selftest-20261208', 'rhmath/integration-next-20261208-directory-paging', 'rhmath/website-integrated-collector-20261209']
+    branches: [main, 'rhmath/unified-runtime-selftest-20261208', 'rhmath/integration-next-20261208-directory-paging', 'rhmath/website-integrated-collector-20261209']
   pull_request:
     branches: [main]
-    paths:
-      - '.github/workflows/rhmath-candidate-contract.yml'
-      - '.github/workflows/rhmath-main-latex-acceptance.yml'
-      - '.github/workflows/rhmath-real-browser-ui.yml'
-      - 'scripts/install-rhmath-browser-ci.sh'
-      - 'scripts/rhmath-publication-ci-evidence.py'
-      - 'scripts/test-rh-deploy-workflow.mjs'
-      - 'scripts/test-rhmath-research-hub.mjs'
-      - 'scripts/rhmath-platform-registry.mjs'
-      - 'scripts/build-rh-latex.mjs'
-      - 'scripts/verify-rh-latex-dist.mjs'
-      - 'cloudflare-rh/public/pdf-collector/**'
-      - 'cloudflare-rh/public/hosted-ai/**'
-      - 'scripts/test-rhmath-ai-exam-browser.py'
-      - 'cloudflare-rh/public/rh-unified-search.js'
-      - 'cloudflare-rh/public/rh-directory-query.js'
-      - 'cloudflare-rh/public/toolbox/**'
-      - 'scripts/test-rhmath-toolbox.mjs'
-      - 'scripts/test-rhmath-media.mjs'
-      - 'scripts/test-rhmath-media-upstream-limit.mjs'
-      - 'scripts/test-rhmath-media-budget.mjs'
-      - 'scripts/test-rhmath-media-budget-gateway.mjs'
-      - 'cloudflare-rh/src/media-budget.mjs'
-      - 'cloudflare-rh/src/mdnice-sync.mjs'
-      - 'scripts/test-rhmath-media-queue.mjs'
-      - 'scripts/test-rhmath-media-cooldown.mjs'
-      - 'scripts/test-rhmath-media-cooldown-controller.mjs'
-      - 'scripts/test-rhmath-media-local.mjs'
-      - 'scripts/test-rhmath-media-dimensions.mjs'
-      - 'cloudflare-rh/public/toolbox/media-local-core.js'
-      - 'scripts/test-rhmath-media-assets.mjs'
-      - 'scripts/test-rhmath-media-r2-plan.mjs'
-      - 'scripts/test-rhmath-media-asset-stream.mjs'
-      - 'scripts/test-rhmath-worker-resource-isolation.mjs'
-      - 'scripts/rhmath-media-test-assets.mjs'
-      - 'scripts/prepare-rhmath-media-r2.mjs'
-      - 'cloudflare-rh/src/media-asset-route.mjs'
-      - 'cloudflare-rh/src/worker.js'
-      - 'scripts/build-rh.mjs'
-      - 'scripts/test-rhmath-media-subtitles.mjs'
-      - 'scripts/test-rhmath-subtitle-import.mjs'
-      - 'scripts/test-rhmath-media-timeline.mjs'
-      - 'cloudflare-rh/public/toolbox/media-timeline*.js'
-      - 'cloudflare-rh/public/_headers'
-      - 'scripts/test-rhmath-transcribe.mjs'
-      - 'scripts/test-rhmath-transcribe-lifecycle.mjs'
-      - 'scripts/rhmath-transcribe.mjs'
-      - 'scripts/deploy/cobalt/**'
-      - 'scripts/test-rhmath-cobalt-*.mjs'
-      - 'scripts/test-rhmath-mdnice*.mjs'
-      - 'scripts/mdnice/**'
-      - 'cloudflare-rh/src/mdnice-renderer.js'
-      - 'cloudflare-rh/src/mdnice-diagram.js'
-      - 'cloudflare-rh/src/media-gateway.mjs'
-      - 'cloudflare-rh/src/latex-*.js'
-      - 'cloudflare-rh/src/unified-asset-route.mjs'
-      - 'cloudflare-rh/public/research-project-*.mjs'
-      - 'cloudflare-rh/latex-workbench/quick/**'
-      - 'cloudflare-rh/latex-workbench/native_*.py'
-      - 'cloudflare-rh/latex-workbench/test_native_*.py'
-      - 'scripts/test-rh-latex-*.mjs'
-      - 'scripts/test-rh-unified-*.mjs'
-      - 'scripts/test-rhmath-platform-project.mjs'
-      - 'scripts/test-rh-native-contract-gate.py'
-      - 'scripts/test-rh-unified-*.py'
-      - 'cloudflare-rh/latex-workbench/test-*-browser.py'
+    # 统一候选必须覆盖跨模块依赖、构建、静态资源及共享脚本。
+    # 不按变更路径过滤 PR：GitHub 的 300 文件路径过滤上限可能漏掉大型整合。
   workflow_dispatch:
 permissions:
   contents: read
 concurrency:
-  group: rhmath-candidate-contract-${{ github.ref }}
-  cancel-in-progress: true
+  group: rhmath-candidate-contract-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || format('run-{0}', github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   browser-contracts:
     runs-on: ubuntu-24.04
