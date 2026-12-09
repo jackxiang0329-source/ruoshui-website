@@ -1,8 +1,10 @@
 // 转写输入契约：标准 RIFF/WAVE、16 kHz 单声道有符号 16 位 PCM，最多 120 秒。
 export const SPEECH_RATE=16000,SPEECH_MAX_SECONDS=120;
-const MAX_PCM=SPEECH_RATE*SPEECH_MAX_SECONDS*2,MAX_WAV=MAX_PCM+65536;
-export function inspectSpeechWav(bytes){
- const invalid=()=>{throw Error('转写音频不是完整的 16 kHz 单声道 PCM WAV，或超出 120 秒上限')};
+export const SPEECH_BATCH_MAX_SECONDS=900,SPEECH_BATCH_MAX_BYTES=32*1024*1024;
+export function inspectSpeechWav(bytes){return inspectPcmWav(bytes,SPEECH_MAX_SECONDS)}
+function inspectPcmWav(bytes,maxSeconds){
+ const MAX_PCM=SPEECH_RATE*maxSeconds*2,MAX_WAV=MAX_PCM+65536;
+ const invalid=()=>{throw Error('转写音频不是完整的 16 kHz 单声道 PCM WAV，或超出 '+maxSeconds+' 秒上限')};
  if(!(bytes instanceof Uint8Array)||bytes.byteLength<44||bytes.byteLength>MAX_WAV)invalid();
  const v=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength),tag=(i,s)=>[...s].every((c,j)=>bytes[i+j]===c.charCodeAt(0));
  if(!tag(0,'RIFF')||!tag(8,'WAVE')||v.getUint32(4,true)!==bytes.byteLength-8)invalid();
@@ -58,4 +60,45 @@ export function prepareSpeechAudio(bytes){
   if(gain<1)warnings.push('已保留峰值余量以避免新增削波');
  }
  return {audio,warnings,metrics:{samples:n,seconds:n/SPEECH_RATE,dc,rms,peak,clippedFraction:clipped/n,gain,offset}};
+}
+
+// 长 WAV 仅用于本地分段，不放宽单次 ASR 的 120 秒限制。
+// 20 ms 帧交流 RMS 用作低能量切点线索；不是人声识别，不删除静音。
+export function planSpeechSegments(bytes,targetSeconds=120){
+ if(!Number.isInteger(targetSeconds)||targetSeconds<10||targetSeconds>120)throw Error('目标分段长度须为 10–120 整秒');
+ if(!(bytes instanceof Uint8Array)||bytes.byteLength>SPEECH_BATCH_MAX_BYTES)throw Error('长 WAV 不得超过 32 MiB');
+ const info=inspectPcmWav(bytes,SPEECH_BATCH_MAX_SECONDS),v=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
+ const frame=320,frames=Math.ceil(info.samples/frame),energy=new Float32Array(frames);
+ for(let j=0;j<frames;j++){
+  const a=j*frame,b=Math.min(a+frame,info.samples);let sum=0,sq=0;
+  for(let i=a;i<b;i++){const x=v.getInt16(info.dataOffset+i*2,true)/32768;sum+=x;sq+=x*x}
+  energy[j]=Math.sqrt(Math.max(0,sq/(b-a)-(sum/(b-a))**2));
+ }
+ const sorted=energy.slice().sort(),floor=sorted[Math.floor((frames-1)*0.2)],threshold=Math.max(0.001,Math.min(0.015,floor*2.5));
+ const segments=[];let start=0;const maxSamples=targetSeconds*SPEECH_RATE,search=3*SPEECH_RATE;
+ while(start<info.samples){
+  const hard=Math.min(start+maxSamples,info.samples);let end=hard,reason=hard===info.samples?'end':'limit';
+  if(hard<info.samples){
+   // 在硬上限前最多三秒内寻找连续至少 100 ms 的低能量窗口。
+   const first=Math.ceil(Math.max(start+frame*5,hard-search)/frame)+2,last=Math.floor(hard/frame)-3;
+   let best=Infinity;
+   for(let j=first;j<=last;j++){
+    let e=0;for(let k=j-2;k<=j+2;k++)e=Math.max(e,energy[k]);
+    if(e<=threshold&&(e<best||e===best)){best=e;end=j*frame;reason='quiet'}
+   }
+  }
+  segments.push({startSample:start,endSample:end,startMs:start/16,endMs:end/16,reason});start=end;
+ }
+ return {samples:info.samples,seconds:info.seconds,threshold,segments};
+}
+// 仅导出一个连续样本区间；重新构造标准 WAV，原始字节不变。
+export function exportSpeechSegment(bytes,segment){
+ if(!(bytes instanceof Uint8Array)||bytes.byteLength>SPEECH_BATCH_MAX_BYTES)throw Error('长 WAV 不得超过 32 MiB');
+ const info=inspectPcmWav(bytes,SPEECH_BATCH_MAX_SECONDS),a=segment?.startSample,b=segment?.endSample;
+ if(!Number.isSafeInteger(a)||!Number.isSafeInteger(b)||a<0||b<=a||b>info.samples||a%16!==0||b-a>SPEECH_RATE*SPEECH_MAX_SECONDS)throw Error('分段样本范围无效');
+ const out=new Uint8Array(44+2*(b-a)),v=new DataView(out.buffer);
+ for(const [p,s] of [[0,'RIFF'],[8,'WAVEfmt '],[36,'data']])for(let i=0;i<s.length;i++)out[p+i]=s.charCodeAt(i);
+ v.setUint32(4,out.length-8,true);v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,SPEECH_RATE,true);v.setUint32(28,SPEECH_RATE*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);v.setUint32(40,out.length-44,true);
+ out.set(bytes.subarray(info.dataOffset+a*2,info.dataOffset+b*2),44);inspectSpeechWav(out);
+ return out;
 }
