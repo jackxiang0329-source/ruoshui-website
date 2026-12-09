@@ -24,6 +24,8 @@ jobs:
           node --check cloudflare-rh/public/toolbox/media.js
           node --check cloudflare-rh/src/worker.js
           node scripts/test-rhmath-media.mjs
+          node --experimental-sqlite scripts/test-rhmath-media-budget.mjs
+          node --experimental-sqlite scripts/test-rhmath-media-budget-gateway.mjs
           node scripts/test-rhmath-cobalt-keys.mjs
           node scripts/test-rhmath-media-queue.mjs
           node scripts/test-rhmath-media-cooldown.mjs
