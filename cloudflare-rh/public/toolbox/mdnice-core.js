@@ -92,3 +92,10 @@ export function applyAiSnapshot(snapshot,result,docId,body){
  if(next.length>50000)throw Error('替换后正文超过5万字符');
  return next;
 }
+
+export function validatePublishedImage(value,origin,slot){
+ if(!value||value.slot!==slot||!Number.isInteger(slot)||slot<1||slot>20||typeof value.sha256!=='string'||!/^[a-f0-9]{64}$/.test(value.sha256))throw Error('图床响应无效');
+ const expected=origin+'/api/mdnice/v1/images/'+slot+'/'+value.sha256+'.jpg';
+ if(value.url!==expected)throw Error('图床地址不匹配');
+ return expected;
+}
