@@ -10,6 +10,7 @@ for(const p of ['cloudflare-rh/src/worker.js','cloudflare-rh/public/app.js','clo
  runNode(['--check',p]);
 }
 runNode(['scripts/test-ruoshui-brand.mjs']);
+runNode(['--experimental-sqlite','scripts/test-ruoshui-site-security.mjs']);
 runNode(['scripts/test-rhmath-network-core.mjs']);
 runNode(['scripts/test-rhmath-network-gateway.mjs']);
 runNode(['scripts/test-rhmath-network-ui.mjs']);

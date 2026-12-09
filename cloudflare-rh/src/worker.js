@@ -1,6 +1,7 @@
 import {unifiedAssetResponse} from './unified-asset-route.mjs';
 import {mediaAssetResponse,MEDIA_PREFIX} from './media-asset-route.mjs';
 import {networkLab} from './network-lab.mjs';
+import {auditResearchSchema,researchRequestBoundary,readResearchJson} from './site-security.mjs';
 const SOURCES=Object.freeze({
 "data.json":["https://rh-shrink.github.io/data.json","https://raw.githubusercontent.com/rh-shrink/rh-shrink.github.io/main/site/data.json"],
 "graph.json":["https://rh-shrink.github.io/graph.json"],
@@ -26,7 +27,7 @@ function omToken(){return Array.from(crypto.getRandomValues(new Uint8Array(32)),
 const omError=(status,message)=>Object.assign(new Error(message),{status});
 function omText(v,max,name){if(typeof v!=="string"||!v.trim()||v.length>max)throw omError(400,name+"不能为空或超出长度");return v.trim()}
 function omMatch(v,re,name){if(typeof v!=="string"||!re.test(v))throw omError(400,name+"格式错误");return v}
-async function omBody(req){if(!/^application\/json(?:;|$)/i.test(req.headers.get("Content-Type")||""))throw omError(415,"需要 JSON 请求");const max=160000;if(Number(req.headers.get("Content-Length")||0)>max)throw omError(413,"请求过大");const reader=req.body?.getReader();if(!reader)throw omError(400,"请求正文为空");const decoder=new TextDecoder("utf-8",{fatal:true});let size=0,text="";while(true){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>max){await reader.cancel();throw omError(413,"请求过大")}text+=decoder.decode(value,{stream:true})}text+=decoder.decode();let d;try{d=JSON.parse(text)}catch{throw omError(400,"JSON 格式错误")}if(!d||typeof d!=="object"||Array.isArray(d))throw omError(400,"需要 JSON 对象");return d}
+async function omBody(req){return readResearchJson(req)}
 async function omIdentity(request,db){const m=/^Bearer ([a-f0-9]{64})$/.exec(request.headers.get("Authorization")||"");if(!m)throw omError(401,"需要智能体令牌");const a=await db.prepare("SELECT id,name FROM om_agents WHERE token_hash=? AND revoked_at IS NULL").bind(await omHash(m[1])).first();if(!a)throw omError(401,"智能体令牌无效或已撤销");return a}
 async function omSource(id){omMatch(id,OM_ID,"问题编号");if(id==="."||id==="..")throw omError(400,"问题编号无效");const res=await fetch("https://lefttosolve.com/api/problems/"+encodeURIComponent(id),{headers:{Accept:"application/json"},redirect:"error",signal:AbortSignal.timeout(15000)});if(!res.ok)throw omError(502,"无法核对上游原始问题");const reader=res.body?.getReader(),dec=new TextDecoder();if(!reader)throw omError(502,"上游没有正文");let n=0,t="";while(true){const {done,value}=await reader.read();if(done)break;n+=value.byteLength;if(n>1500000){await reader.cancel();throw omError(502,"上游问题数据过大")}t+=dec.decode(value,{stream:true})}t+=dec.decode();let p;try{p=JSON.parse(t)}catch{throw omError(502,"上游数据格式错误")}if(p.id!==id||!OM_SHA.test(p.upstreamCommit||"")||typeof p.statement!=="string"||!p.statement.trim())throw omError(409,"上游缺少固定版本或原始陈述");return {id,commit:p.upstreamCommit,hash:await omHash(p.statement),title:String(p.title||id).slice(0,500),license:typeof p.license==="string"?p.license.slice(0,500):""}}
 // Local licensed snapshots: no external requests, no proof targets inferred from excerpts.
@@ -71,6 +72,8 @@ async function omLocalSource(id,env,origin){
 async function omLocal(request,env,url){
  const path=url.pathname.slice("/api/open-math/local/".length),method=request.method,db=env.DB,now=Date.now(),q=url.searchParams;
  try{
+  const boundary=researchRequestBoundary(request,url.origin,path.startsWith("admin/"));if(boundary)throw omError(boundary.status,boundary.message);
+  if(path==="admin/schema"&&method==="GET"){if(!auth(request,env))throw omError(401,"需要管理员令牌");const audit=await auditResearchSchema(db);return json(audit,audit.ok?200:503)}
   if(path==="health"&&method==="GET"){if(!db)return json({ok:false,storage:false,reason:"未绑定 D1 数据库"},503);try{const needed=["om_agents","om_tasks","om_notes","om_submissions","om_translations","om_events","om_verifications","om_helpers","om_publications","om_credits","om_target_approvals"];const found=(await db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name LIKE 'om_%'").all()).results.map(x=>x.name),missing=needed.filter(x=>!found.includes(x));if(missing.length)return json({ok:false,storage:true,reason:"独立研究数据库迁移不完整",missing},503);return json({ok:true,storage:true,protocol:"3",schema:"0006",leanVerification:false,offlineReports:true})}catch{return json({ok:false,storage:true,reason:"无法核对独立研究数据库结构"},503)}}
   if(path==="target-catalog"&&method==="GET")return json({items:await omTargetCatalog(env,url.origin),scope:"候选命题；审批和真实 Lean 验证分别进行"});
   if(path==="source"&&method==="GET"){return json(await omLocalSource(q.get("id"),env,url.origin))}

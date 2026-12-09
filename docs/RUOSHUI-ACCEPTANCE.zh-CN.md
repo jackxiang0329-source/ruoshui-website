@@ -7,7 +7,7 @@
 安装现有锁定依赖：pnpm install --frozen-lockfile。Node.js 22、Python 3.11。
 - node scripts/run-ruoshui-checks.mjs --list：列出固定清单。
 - node scripts/test-ruoshui-checks-manifest.mjs：确认清单覆盖既有构建回归。
-- node scripts/run-ruoshui-checks.mjs all：113 个命令逐项运行；独立进程、超时限制、失败后继续、非零总退出码。
+- node scripts/run-ruoshui-checks.mjs all：114 个命令逐项运行；独立进程、超时限制、失败后继续、非零总退出码。
 - 可按 syntax、site、research、publication-core、publication-engine、desktop 六组执行。
 - test-results/ruoshui-*.json 记录提交、分组、实际退出码、耗时和状态；CI 同步上传报告。测试子进程只继承基础环境变量，不传生产密钥。原构建及发布失败阻断门禁不变。
 
@@ -16,13 +16,13 @@
 | 分组 | 命令数 | 范围 |
 | --- | ---: | --- |
 | syntax | 25 | Worker、开放数学和导入脚本语法 |
-| site | 18 | 品牌、网络、排版、媒体、字幕、组卷 |
+| site | 19 | 品牌、安全、网络、排版、媒体、字幕、组卷 |
 | research | 13 | 研究数据、SQLite、核验及翻译自检 |
 | publication-core | 25 | 项目、科研、工具箱、Office、出版、工程与文献 |
 | publication-engine | 25 | LaTeX 工程、引擎、资源、缓存、诊断与 PDF 导航 |
 | desktop | 7 | PDF 采集自检、Cobalt 密钥、来源导入、部署身份及巡检器 |
 
-该清单是独立回归入口，不是113个已通过测试，也不是全部工具的逐项真实浏览器验收。完整构建、中文实际编译、原生 Office 渲染、浏览器端到端、真实 Lean、Windows EXE、真实云端 R2/D1、外部服务及生产验收仍通过原专项工作流完成。缺依赖或超时应记录失败，不以模拟响应替代真实生产结果。
+该清单是独立回归入口，不是114个已通过测试，也不是全部工具的逐项真实浏览器验收。完整构建、中文实际编译、原生 Office 渲染、浏览器端到端、真实 Lean、Windows EXE、真实云端 R2/D1、外部服务及生产验收仍通过原专项工作流完成。缺依赖或超时应记录失败，不以模拟响应替代真实生产结果。
 
 ## 本轮已执行证据
 
