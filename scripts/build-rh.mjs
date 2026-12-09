@@ -14,6 +14,7 @@ runNode(['scripts/test-rhmath-media.mjs']);
 runNode(['scripts/test-rhmath-media-queue.mjs']);
 runNode(['--check','cloudflare-rh/public/toolbox/media-local.js']);
 runNode(['scripts/test-rhmath-media-local.mjs']);
+runNode(['scripts/test-rhmath-media-subtitles.mjs']);
 runNode(['scripts/test-rhmath-exam-integration.mjs']);
 runNode(['scripts/test-rhmath-exam-service.mjs']);
 runNode(['scripts/sync-rh-corpus.mjs','--self-test']);
