@@ -466,6 +466,7 @@ def collect(start, output, depth=1, stop=None, emit=print):
                 exc.close()
                 exc = IncompleteRead(b"")
             if isinstance(exc, HTTPError) and exc.code == 304 and conditional:
+                clear_checkpoint(root, url, saved_partial)
                 stats["unchanged"] += 1
                 emit("源文件未变，省略下载：" + urlsplit(url).path[:160])
             elif transient(exc) and attempts.get(url, 0) < 2 and not stop.is_set():
@@ -527,6 +528,64 @@ def self_test():
             self.assertTrue(transient(error))
             self.assertEqual(retry_wait(error, 1, 0.5), 10)
             self.assertFalse(transient(HTTPError("https://example.com", 403, "forbidden", headers, None)))
+        def test_resume_http(self):
+            from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+            from socket import SHUT_RDWR
+            pdf = b"%PDF-1.4\n" + b"X" * (400 * 1024) + b"\n%%EOF\n"
+            received = []
+            class Handler(BaseHTTPRequestHandler):
+                def log_message(self, *args):
+                    pass
+                def do_GET(self):
+                    if self.path == "/robots.txt":
+                        self.send_error(404)
+                        return
+                    requested = self.headers.get("Range")
+                    received.append(requested)
+                    offset = int(requested.removeprefix("bytes=").removesuffix("-")) if requested else 0
+                    self.send_response(206 if requested else 200)
+                    self.send_header("Content-Type", "application/pdf")
+                    self.send_header("Content-Length", str(len(pdf) - offset))
+                    self.send_header("ETag", '"resume-v1"')
+                    if requested:
+                        self.send_header("Content-Range", f"bytes {offset}-{len(pdf)-1}/{len(pdf)}")
+                    self.end_headers()
+                    if len(received) == 1:
+                        self.wfile.write(pdf[:200 * 1024])
+                        self.wfile.flush()
+                        self.connection.shutdown(SHUT_RDWR)
+                    else:
+                        self.wfile.write(pdf[offset:])
+            server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            try:
+                with tempfile.TemporaryDirectory() as directory:
+                    url = "http://127.0.0.1:" + str(server.server_port) + "/large.pdf"
+                    result = collect(url, directory, 0, emit=lambda _: None)
+                    self.assertEqual(result["downloaded"], 1)
+                    self.assertEqual(result["resumed"], 1)
+                    self.assertEqual(result["retries"], 1)
+                    self.assertIsNone(received[0])
+                    self.assertTrue(received[1].startswith("bytes="))
+                    self.assertEqual(list(Path(directory).rglob("*.pdf"))[0].read_bytes(), pdf)
+                    self.assertFalse(list(Path(directory).rglob("*.part")))
+                    self.assertFalse(list(Path(directory).rglob(".rhmath-resume-*.json")))
+            finally:
+                server.shutdown()
+                server.server_close()
+                thread.join()
+        def test_checkpoint_validation(self):
+            with tempfile.TemporaryDirectory() as directory:
+                root = Path(directory).resolve()
+                url = "https://example.com/a.pdf"
+                part = root / "rhmath-part-demo.part"
+                part.write_bytes(b"%PDF-1.4\npartial")
+                self.assertFalse(save_checkpoint(root, url, part, 'W/"weak"', 100, None))
+                self.assertTrue(save_checkpoint(root, url, part, '"strong"', 100, None))
+                self.assertEqual(read_checkpoint(root, url)[1], part)
+                part.write_bytes(b"%PDF-1.4\nchanged")
+                self.assertIsNone(read_checkpoint(root, url))
         def test_http_end_to_end(self):
             from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
             requests = []
