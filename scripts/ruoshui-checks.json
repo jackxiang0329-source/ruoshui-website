@@ -116,6 +116,9 @@
         "scripts/test-ruoshui-research-admin-security.mjs"
       ],
       [
+        "scripts/test-ruoshui-cloud-preflight.mjs"
+      ],
+      [
         "scripts/test-rhmath-network-core.mjs"
       ],
       [
