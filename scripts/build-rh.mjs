@@ -11,6 +11,9 @@ for(const p of ['cloudflare-rh/src/worker.js','cloudflare-rh/public/app.js','clo
 }
 runNode(['scripts/test-rhmath-mdnice-library.mjs']);
 runNode(['scripts/test-rhmath-mdnice-core.mjs']);
+runNode(['scripts/test-rhmath-media-assets.mjs']);
+runNode(['scripts/test-rhmath-media-r2-plan.mjs']);
+runNode(['scripts/test-rhmath-media-asset-stream.mjs']);
 runNode(['scripts/test-rhmath-media-local.mjs']);
 runNode(['--experimental-sqlite','scripts/test-rhmath-media-budget.mjs']);
 runNode(['scripts/test-rhmath-media-subtitles.mjs']);
