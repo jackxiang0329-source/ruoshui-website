@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {initialLibrary,activeDocument,editDocument,checkpoint,restoreCheckpoint,addDocument,removeDocument,encodeLibrary,validateLibrary,persistLibrary,LIBRARY_KEY,mergeBackup,normalizeStyle,DEFAULT_STYLE,savePreset,removePreset,applyPreset,mergePresets,validatePresets} from '../cloudflare-rh/public/toolbox/mdnice-library.js';
+import {initialLibrary,activeDocument,editDocument,checkpoint,restoreCheckpoint,addDocument,removeDocument,encodeLibrary,validateLibrary,persistLibrary,LIBRARY_KEY,mergeBackup,normalizeStyle,DEFAULT_STYLE,savePreset,removePreset,applyPreset,mergePresets,validatePresets,validateAssets,addAsset,renameAsset,removeAsset,assetMarkdown,mergeAssets} from '../cloudflare-rh/public/toolbox/mdnice-library.js';
 test('multi article, folder, theme and version restore preserve current draft',()=>{
  let x=initialLibrary('a','original',1);
  x=editDocument(x,{title:'论文',folder:'数学',body:'第一版',theme:'blue'},2);
@@ -69,4 +69,16 @@ test('named themes, backup merge and per-article publishing settings',()=>{
  const result=mergeBackup(x,encodeLibrary(incoming),()=> 'newid');
  assert.equal(result.presetsAdded,1);
  x=removePreset(x,'p1');assert.equal(x.presets.length,0);assert.equal(activeDocument(x).theme,'blue');
+});
+
+test('local image catalog deduplication, rename, safe insertion and backup',()=>{
+ const a={id:'img1',name:'图[1]',data:'data:image/png;base64,AAAA'};
+ let x=addAsset(initialLibrary('a'),a);
+ assert.equal(x.assets.length,1);x=addAsset(x,{...a,id:'img2'});assert.equal(x.assets.length,1);
+ x=renameAsset(x,'img1','新的图片');assert.match(assetMarkdown(x.assets[0]),/!\[新的图片\]/);
+ const body=assetMarkdown(a);x=editDocument(x,{...activeDocument(x),body});x=removeAsset(x,'img1');assert.equal(activeDocument(x).body,body);
+ assert.equal(x.assets.length,0);assert.throws(()=>validateAssets([{...a,data:'data:image/svg+xml;base64,AAAA'}]));
+ assert.throws(()=>validateAssets([{...a,data:'https://example.org/x.png'}]));
+ const other=addAsset(initialLibrary('b'),a);assert.equal(mergeBackup(x,encodeLibrary(other),()=> 'unused').assetsAdded,1);
+ assert.equal(mergeAssets([a],[{...a,id:'new'}],()=> 'unused').added,0);
 });
