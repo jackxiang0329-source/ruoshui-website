@@ -45,3 +45,10 @@ assert.equal(get('save').hidden,false);assert.equal(get('enhancementReport').hid
 get('preprocessMode').fire('change');assert.equal(get('enhancementReport').hidden,true);assert.equal(get('save').hidden,true);
 submit();await idle();workers.at(-1).send({type:'result',result:{...result,enhancement:{...quality,afterRms:NaN}}});assert.equal(get('save').hidden,true);assert.match(get('status').textContent,/增强报告无效/);
 console.log('传统增强页面：模式传递、电平报告、非法指标拦截及旧结果清理通过（模拟DOM/Worker）');
+
+get('batchMode').checked=true;get('batchTarget').value='10';get('batchMode').fire('change');get('batchRetry').checked=true;get('batchRetry').fire('change');get('preprocessMode').value='enhanced60';get('preprocessMode').fire('change');
+submit();await idle();assert.equal(workers.at(-1).request.retry,true);assert.equal(workers.at(-1).request.mode,'enhanced60');
+workers.at(-1).send({type:'stage',stage:'retry',index:1,total:1,attempt:1});assert.match(get('status').textContent,/重试/);
+workers.at(-1).send({type:'result',result:{...result,samples:16000,segments:1,skipped:0,retries:1,enhancement:quality}});assert.equal(get('save').hidden,false);assert.match(get('status').textContent,/重试 1 次/);
+submit();await idle();workers.at(-1).send({type:'result',result:{...result,samples:16000,segments:1,skipped:0,retries:4,enhancement:quality}});assert.equal(get('save').hidden,true);assert.match(get('status').textContent,/重试统计无效/);
+console.log('网页重试与电源频率模式：参数传递、重试进度和统计校验通过');
