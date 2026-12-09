@@ -2,14 +2,16 @@ import {themeHtml,validateOrigin,safeRasterData} from './mdnice-core.js';
 import {LIBRARY_KEY,initialLibrary,activeDocument,editDocument,checkpoint,restoreCheckpoint,addDocument,removeDocument,encodeLibrary,validateLibrary,persistLibrary,mergeBackup,DEFAULT_STYLE,normalizeStyle} from './mdnice-library.js';
 const $=id=>document.getElementById(id), source=$('source'), key='rhmath.markdown.draft.v1';
 const id=()=>crypto.randomUUID();
+let batchRendered=null,batchSeq=0;
 let rendered=null,seq=0,timer,raw=null,library,storageError=false,conflict=false;
 const status=s=>$('status').textContent=s, notice=s=>$('libraryStatus').textContent=s;
 try{raw=localStorage.getItem(LIBRARY_KEY);library=raw===null?initialLibrary(id(),(localStorage.getItem(key)||'').slice(0,50000)):validateLibrary(raw)}catch{storageError=true;library=initialLibrary(id());notice('原有文章库无法读取，未覆盖原数据；请导出当前备份。')}
+function invalidateBatch(){batchSeq++;batchRendered=null;$('batchDownload').disabled=true;$('batchCopy').disabled=true;$('batchStatus').textContent='';}
 function readStyle(){
- const candidate={accent:$('customAccent').checked?$('accent').value:'',font:Number($('font').value),line:Number($('line').value),width:Number($('width').value)};
+ const candidate={accent:$('customAccent').checked?$('accent').value:'',font:Number($('font').value),line:Number($('line').value),width:Number($('width').value),css:activeDocument(library).style?.css??''};
  try{return normalizeStyle(candidate)}catch{return activeDocument(library).style||DEFAULT_STYLE}
 }
-function applyStyle(s){$('customAccent').checked=!!s.accent;$('accent').value=s.accent||'#244b40';for(const k of ['font','line','width'])$(k).value=String(s[k])}
+function applyStyle(s){$('articleCss').value=s.css??'';$('customAccent').checked=!!s.accent;$('accent').value=s.accent||'#244b40';for(const k of ['font','line','width'])$(k).value=String(s[k])}
 function fields(){return {title:$('title').value,folder:$('folder').value,body:source.value,theme:$('theme').value,style:readStyle()}}
 function capture(){library=editDocument(library,fields())}
 function persist(){
@@ -26,7 +28,7 @@ function refresh(){
 }
 function load(){const d=activeDocument(library);source.value=d.body;$('title').value=d.title;$('folder').value=d.folder;$('theme').value=d.theme;applyStyle(d.style||DEFAULT_STYLE);refresh();update()}
 async function update(){
- clearTimeout(timer);const n=++seq;rendered=null;$('copy').disabled=$('html').disabled=true;
+ clearTimeout(timer);invalidateBatch();const n=++seq;rendered=null;$('copy').disabled=$('html').disabled=true;
  capture();refresh();const storageOK=persist();
  try{
   const {renderMarkdown}=await import('./markdown-pro.mjs');
@@ -38,7 +40,7 @@ async function update(){
   status('本机预览就绪 · '+source.value.length+' 字符'+(storageOK?'':' · 请导出备份'));
  }catch(e){if(n===seq){$('preview').replaceChildren();status('排版失败：'+e.message)}}
 }
-function schedule(){++seq;rendered=null;$('copy').disabled=$('html').disabled=true;capture();persist();clearTimeout(timer);timer=setTimeout(update,150)}
+function schedule(){invalidateBatch();++seq;rendered=null;$('copy').disabled=$('html').disabled=true;capture();persist();clearTimeout(timer);timer=setTimeout(update,150)}
 for(const el of [source,$('title'),$('folder')])el.addEventListener('input',schedule);
 $('theme').addEventListener('change',schedule);
 $('profile').addEventListener('change',schedule);$('toc').addEventListener('change',schedule);
@@ -64,7 +66,11 @@ $('localImage').onchange=async e=>{
 };
 
 for(const k of ['customAccent','accent','font','line','width'])$(k).addEventListener('change',()=>{applyStyle(readStyle());schedule()});
-$('resetStyle').onclick=()=>{applyStyle(DEFAULT_STYLE);schedule()};
+$('applyCss').onclick=()=>{
+ try{const custom=normalizeStyle({...readStyle(),css:$('articleCss').value});library=editDocument(library,{...fields(),style:custom});applyStyle(custom);$('cssStatus').textContent='正文 CSS 已应用';schedule()}
+ catch(e){$('cssStatus').textContent='CSS 未应用：'+e.message}
+};
+$('resetStyle').onclick=()=>{library=editDocument(library,{...fields(),style:DEFAULT_STYLE});applyStyle(DEFAULT_STYLE);schedule()};
 $('docQuery').oninput=refresh;
 for(const [button,mode] of [['viewBoth','both'],['viewEdit','edit'],['viewPreview','preview']])$(button).onclick=()=>{ $('columns').dataset.mode=mode;for(const key of ['viewBoth','viewEdit','viewPreview'])$(key).setAttribute('aria-pressed',String(key===button)) };
 const snippets={heading:['## ','','标题'],bold:['**','**','文字'],quote:['> ','','引用'],code:['\n```\n','\n```\n','代码'],math:['$','$','x^2'],table:['\n','\n','| 列1 | 列2 |\n|---|---|\n|内容|内容|']};
@@ -117,6 +123,21 @@ $('formulaRun').onclick=async()=>{
   $('formulaPreview').src=formulaUrl;$('formulaPreview').hidden=false;$('formulaDownload').disabled=false;
   $('formulaStatus').textContent='矢量公式已生成；可下载 SVG，目标平台支持情况需核对。';
  }catch(e){if(n===formulaSeq)$('formulaStatus').textContent='公式生成失败：'+e.message}
+};
+$('batchRun').onclick=async()=>{
+ if(rendered===null){$('batchStatus').textContent='请先等待文章预览完成';return}
+ invalidateBatch();const n=batchSeq,html=rendered;
+ $('batchStatus').textContent='准备转换公式…';
+ try{
+  const {articleFormulaSvg}=await import('./mdnice-formula.js');
+  const result=await articleFormulaSvg(html,{isCurrent:()=>n===batchSeq,onProgress:(done,total)=>{$('batchStatus').textContent='公式转换 '+done+'/'+total}});
+  if(n!==batchSeq)return;
+  batchRendered=result.html;$('batchDownload').disabled=false;$('batchCopy').disabled=false;$('batchStatus').textContent='已转换 '+result.count+' 条公式，可独立导出；不会修改原文。';
+ }catch(e){if(n===batchSeq)$('batchStatus').textContent='转换失败：'+e.message}
+};
+$('batchDownload').onclick=()=>{if(batchRendered)save(batchRendered,'rhmath-article-svg.html','text/html;charset=utf-8')};
+$('batchCopy').onclick=async()=>{
+ if(!batchRendered)return;try{const doc=new DOMParser().parseFromString(batchRendered,'text/html');await navigator.clipboard.write([new ClipboardItem({'text/html':new Blob([doc.body.innerHTML],{type:'text/html'}),'text/plain':new Blob([doc.body.textContent],{type:'text/plain'})})]);$('batchStatus').textContent='已复制 SVG 富文本；目标平台可能拒绝内嵌图片，请实际核对。'}catch{$('batchStatus').textContent='剪贴板不可用，请下载 SVG HTML。'}
 };
 $('formulaDownload').onclick=()=>{if(formulaResult)save(formulaResult,'rhmath-formula.svg','image/svg+xml')};
 window.addEventListener('pagehide',invalidateFormula);

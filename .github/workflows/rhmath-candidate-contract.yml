@@ -25,6 +25,15 @@ on:
       - 'scripts/test-rhmath-toolbox.mjs'
       - 'scripts/test-rhmath-media.mjs'
       - 'scripts/test-rhmath-media-queue.mjs'
+      - 'scripts/test-rhmath-media-local.mjs'
+      - 'scripts/test-rhmath-media-subtitles.mjs'
+      - 'scripts/test-rhmath-transcribe.mjs'
+      - 'scripts/rhmath-transcribe.mjs'
+      - 'scripts/deploy/cobalt/**'
+      - 'scripts/test-rhmath-cobalt-*.mjs'
+      - 'scripts/test-rhmath-mdnice*.mjs'
+      - 'scripts/mdnice/**'
+      - 'cloudflare-rh/src/mdnice-renderer.js'
       - 'cloudflare-rh/src/media-gateway.mjs'
       - 'cloudflare-rh/src/latex-*.js'
       - 'cloudflare-rh/src/unified-asset-route.mjs'
@@ -67,6 +76,13 @@ jobs:
           node scripts/test-rhmath-toolbox.mjs
           node scripts/test-rhmath-media.mjs
           node scripts/test-rhmath-media-queue.mjs
+          node scripts/test-rhmath-cobalt-deploy.mjs
+          node scripts/test-rhmath-cobalt-keys.mjs
+          node scripts/test-rhmath-media-local.mjs
+          node scripts/test-rhmath-media-subtitles.mjs
+          node scripts/test-rhmath-transcribe.mjs
+          node scripts/test-rhmath-mdnice.mjs
+          node scripts/test-rhmath-mdnice-library.mjs
           node scripts/test-rh-latex-dist.mjs
           node scripts/test-rh-deploy-workflow.mjs
           bash -n scripts/install-rhmath-browser-ci.sh

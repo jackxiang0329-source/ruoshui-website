@@ -55,6 +55,7 @@ try{
  await page.locator('#accent').fill('#123456');
  await page.locator('#font').fill('20');await page.locator('#font').press('Tab');
  await page.locator('#preview h1[style*="#123456"]').waitFor();
+ await page.locator('#articleCss').fill('h1 { color: #336699; font-size: 22px; }');await page.locator('#applyCss').click();await page.locator('#preview h1[style*="#336699"]').waitFor();
  await page.locator('#viewPreview').click();assert.equal(await page.locator('#editPanel').isVisible(),false);
  await page.locator('#viewBoth').click();assert.equal(await page.locator('#editPanel').isVisible(),true);
  await page.locator('details:not(#formulaPanel) summary').click();
@@ -84,6 +85,14 @@ try{
  const saved=await svgFile.path();const svg=await readFile(saved,'utf8');assert.match(svg,/<path\b/);assert.doesNotMatch(svg,/<script|<foreignObject|href=/i);
  await page.locator('#formulaSource').fill('\\href{https://example.org}{x}');await page.locator('#formulaRun').click();await page.locator('#formulaStatus').getByText('公式生成失败',{exact:false}).waitFor();
  assert.equal(await page.locator('#formulaDownload').isDisabled(),true);
+ await page.locator('#source').fill('行内 $x^2$\n\n$$\n\\frac{1}{2}\n$$\n\n`$notmath$`');
+ await page.locator('#preview [data-rh-formula]').first().waitFor();
+ assert.equal(await page.locator('#preview [data-rh-formula]').count(),2);
+ await page.locator('#batchRun').click();await page.locator('#batchStatus').getByText('已转换 2 条公式',{exact:false}).waitFor();
+ const batchDownload=page.waitForEvent('download');await page.locator('#batchDownload').click();const batchFile=await batchDownload;
+ assert.equal(batchFile.suggestedFilename(),'rhmath-article-svg.html');
+ const batchHtml=await readFile(await batchFile.path(),'utf8');assert.equal((batchHtml.match(/data:image\/svg\+xml;charset=utf-8,/g)||[]).length,2);assert.doesNotMatch(batchHtml,/<math\b/);assert.match(batchHtml,/\$notmath\$/);
+ await page.locator('#source').fill('修改正文');assert.equal(await page.locator('#batchDownload').isDisabled(),true);
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'horizontal page overflow');
  assert.deepEqual(errors,[]);assert.deepEqual(external,[]);
  console.log(name,viewport.width,'真实浏览器排版、文章、公式、导入、导出及安全回归通过');

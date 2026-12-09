@@ -41,3 +41,29 @@ export async function renderFormulaSvg(tex,display=true){
  const result=new XMLSerializer().serializeToString(out);
  if(result.length>1000000)throw Error('SVG 输出超限');return result;
 }
+
+// Transform only trusted, parser-produced formula wrappers; never scan raw Markdown with regex.
+// Export is atomic: any failed formula prevents an incomplete SVG publication.
+export async function articleFormulaSvg(html,{isCurrent=()=>true,onProgress=()=>{},convert=renderFormulaSvg}={}){
+ if(typeof html!=='string'||html.length>2000000)throw Error('文章超限');
+ const doc=new DOMParser().parseFromString(html,'text/html');
+ const nodes=Array.from(doc.body.querySelectorAll('[data-rh-formula][data-rh-display]'));
+ if(!nodes.length)throw Error('文章中没有可识别的数学公式');
+ if(nodes.length>40)throw Error('单次最多转换40条公式');
+ const cache=new Map();let size=0;
+ for(let i=0;i<nodes.length;i++){
+  if(!isCurrent())throw Error('文章已变化，取消转换');
+  const n=nodes[i],tex=n.getAttribute('data-rh-formula'),display=n.getAttribute('data-rh-display')==='1',key=JSON.stringify([tex,display]);
+  let svg=cache.get(key);
+  if(!svg){try{svg=await convert(tex,display)}catch(e){throw Error('第 '+(i+1)+' 条公式转换失败：'+e.message)}cache.set(key,svg)}
+  if(!isCurrent())throw Error('文章已变化，取消转换');
+  const uri='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg);
+  size+=uri.length;if(size>6000000)throw Error('公式图片总大小超限');
+  const image=doc.createElement('img');image.src=uri;image.alt=tex;
+  image.setAttribute('style',display?'display:block;max-width:100%;height:auto;margin:12px auto':'display:inline-block;max-width:100%;height:auto;vertical-align:middle');
+  n.replaceChildren(image);n.removeAttribute('data-rh-formula');n.removeAttribute('data-rh-display');
+  onProgress(i+1,nodes.length);
+ }
+ const output='<!doctype html>'+doc.documentElement.outerHTML;
+ if(output.length>8000000)throw Error('文章导出超限');return {html:output,count:nodes.length};
+}
