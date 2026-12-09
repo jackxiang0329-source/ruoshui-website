@@ -1,0 +1,31 @@
+name: 弱水百宝箱生产配置只读预检
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'scripts/ruoshui-cloud-preflight.mjs'
+      - 'scripts/test-ruoshui-cloud-preflight.mjs'
+      - '.github/workflows/ruoshui-cloud-preflight.yml'
+permissions:
+  contents: read
+jobs:
+  read-only:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node scripts/test-ruoshui-cloud-preflight.mjs
+      - name: Read only existing rhmath and its exact D1 binding
+        env:
+          CF_READ_TOKEN: ${{ secrets.RHMATH_PREFLIGHT_READ_TOKEN }}
+          CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID || vars.CLOUDFLARE_ACCOUNT_ID }}
+          EXPECTED_DB: ${{ vars.RHMATH_D1_DATABASE_ID }}
+        run: |
+          node --input-type=module -e 'import {verifyCloudConfig} from "./scripts/ruoshui-cloud-preflight.mjs";try{const r=await verifyCloudConfig({account:process.env.CF_ACCOUNT,token:process.env.CF_READ_TOKEN,database:process.env.EXPECTED_DB});console.log(JSON.stringify(r));if(r.previewSharesDatabase||!r.adminSecretConfigured||!r.strictAdminRateRequested)process.exitCode=1}catch(e){console.error(e.message);process.exitCode=1}'
