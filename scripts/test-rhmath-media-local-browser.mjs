@@ -26,7 +26,7 @@ const server=createServer(async(req,res)=>{try{
  if(!allowed.has(path)){res.writeHead(404);res.end();return}
  const f=new URL('../cloudflare-rh/public'+path,import.meta.url);
  const mime={'.html':'text/html','.js':'text/javascript','.json':'application/json','.wasm':'application/wasm'}[extname(path)]||'application/octet-stream';
- res.writeHead(200,{'Content-Type':mime,'Content-Security-Policy':"default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'unsafe-inline'; worker-src 'self'; connect-src 'self'; form-action 'none'; base-uri 'none'"});res.end(await readFile(f));
+ res.writeHead(200,{'Content-Type':mime,'Content-Security-Policy':"default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'unsafe-inline'; worker-src 'self'; connect-src 'self'; media-src blob:; form-action 'none'; base-uri 'none'"});res.end(await readFile(f));
  }catch{res.destroy()}});
 await new Promise(r=>server.listen(0,'127.0.0.1',r));
 let browser;const tmp=await mkdtemp(join(tmpdir(),'rhmath-media-fixture-'));
@@ -43,12 +43,19 @@ try{
  await page.waitForFunction(()=>!document.getElementById('batchResults').hidden);
  assert.equal(await page.locator('#batchSegment option').count(),2);
  assert.match(await page.locator('#batchDetail').innerText(),/低能量切点/);
- let cursor=0;
+ let cursor=0,firstSamples=0;
  for(let i=0;i<2;i++){
   await page.locator('#batchSegment').selectOption(String(i));await page.locator('#batchSave').waitFor({state:'visible'});const event=page.waitForEvent('download');await page.locator('#batchSave').click();const dl=await event;
-  const bytes=await readFile(await dl.path()),info=inspectSpeechWav(bytes);assert.equal(dl.suggestedFilename(),'rhmath-speech-'+cursor/16+'ms.wav');assert.deepEqual(bytes.subarray(44),long.subarray(44+cursor*2,44+(cursor+info.samples)*2));cursor+=info.samples;
+  const bytes=await readFile(await dl.path()),info=inspectSpeechWav(bytes);assert.equal(dl.suggestedFilename(),'rhmath-speech-'+cursor/16+'ms.wav');assert.deepEqual(bytes.subarray(44),long.subarray(44+cursor*2,44+(cursor+info.samples)*2));if(i===0)firstSamples=info.samples;cursor+=info.samples;
  }
- assert.equal(cursor,11*16000);await page.locator('#batchTarget').fill('20');await page.locator('#batchTarget').blur();assert.ok(await page.locator('#batchResults').isHidden());await page.locator('#batchClear').click();
+ assert.equal(cursor,11*16000);
+ await page.locator('#batchSegment').selectOption('0');await page.locator('#batchSave').waitFor({state:'visible'});
+ await page.locator('#previewRun').click();await page.locator('#previewResults').waitFor({state:'visible'});assert.match(await page.locator('#previewSummary').innerText(),/dBFS/);
+ assert.ok(await page.locator('#previewOriginal').getAttribute('src').then(x=>x.startsWith('blob:')));assert.ok(await page.locator('#previewEnhanced').getAttribute('src').then(x=>x.startsWith('blob:')));
+ for(const id of ['previewWave','previewSpectrum'])assert.ok(await page.locator('#'+id).evaluate(c=>{const d=c.getContext('2d').getImageData(0,0,c.width,c.height).data;for(let i=0;i<d.length;i+=4)if(d[i]>100&&d[i+1]>100)return true;return false}));
+ const previewDownload=page.waitForEvent('download');await page.locator('#previewSave').click();const previewFile=await previewDownload;const previewBytes=await readFile(await previewFile.path());assert.equal(inspectSpeechWav(previewBytes).samples,firstSamples);
+ await page.locator('#batchSegment').selectOption('1');assert.ok(await page.locator('#previewResults').isHidden());assert.equal(await page.locator('#previewOriginal').getAttribute('src'),null);assert.equal(await page.locator('#previewEnhanced').getAttribute('src'),null);
+ await page.locator('#batchSave').waitFor({state:'visible'});await page.locator('#batchTarget').fill('20');await page.locator('#batchTarget').blur();assert.ok(await page.locator('#batchResults').isHidden());await page.locator('#batchClear').click();
  // 拦住 Worker 脚本加载，让取消发生在确定的运行阶段，不依赖 CPU 速度。
  let requested,unblock;const requestSeen=new Promise(r=>requested=r),gate=new Promise(r=>unblock=r);
  await page.route('**/toolbox/media-speech-worker.js',async route=>{requested();await gate;await route.continue().catch(()=>{})});
