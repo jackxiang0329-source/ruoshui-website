@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {initialLibrary,activeDocument,editDocument,checkpoint,restoreCheckpoint,addDocument,removeDocument,encodeLibrary,validateLibrary,persistLibrary,LIBRARY_KEY,mergeBackup,normalizeStyle,DEFAULT_STYLE} from '../cloudflare-rh/public/toolbox/mdnice-library.js';
+import {initialLibrary,activeDocument,editDocument,checkpoint,restoreCheckpoint,addDocument,removeDocument,encodeLibrary,validateLibrary,persistLibrary,LIBRARY_KEY,mergeBackup,normalizeStyle,DEFAULT_STYLE,savePreset,removePreset,applyPreset,mergePresets,validatePresets} from '../cloudflare-rh/public/toolbox/mdnice-library.js';
 test('multi article, folder, theme and version restore preserve current draft',()=>{
  let x=initialLibrary('a','original',1);
  x=editDocument(x,{title:'论文',folder:'数学',body:'第一版',theme:'blue'},2);
@@ -49,4 +49,24 @@ test('custom CSS is preserved in backup and history',()=>{
  x=checkpoint(x);x=editDocument(x,{...activeDocument(x),style:DEFAULT_STYLE},3);
  x=restoreCheckpoint(x,0,4);
  assert.equal(activeDocument(validateLibrary(encodeLibrary(x))).style.css,style.css);
+});
+
+test('named themes, backup merge and per-article publishing settings',()=>{
+ let x=initialLibrary('a','正文',1);
+ const theme={id:'p1',name:'学术',theme:'blue',style:{...DEFAULT_STYLE,css:'h2 {color:#123456;}'}};
+ x=savePreset(x,theme);
+ x=applyPreset(checkpoint(x),'p1',2);
+ assert.equal(activeDocument(x).theme,'blue');
+ assert.equal(activeDocument(x).style.css,theme.style.css);
+ x=editDocument(x,{...activeDocument(x),publish:{profile:'wechat',toc:true}},3);
+ assert.deepEqual(activeDocument(validateLibrary(encodeLibrary(x))).publish,{profile:'wechat',toc:true});
+ const merged=mergePresets(x.presets,[{...theme,theme:'rose'}],()=> 'p2');
+ assert.equal(merged.added,1);assert.equal(merged.presets[1].name,'学术 (2)');
+ assert.equal(mergePresets(x.presets,[theme],()=> 'unused').added,0);
+ assert.throws(()=>savePreset(x,{...theme,id:'p3'}));
+ assert.throws(()=>validatePresets([{...theme,style:{...DEFAULT_STYLE,css:'body {color:#fff}'}}]));
+ const incoming=savePreset(initialLibrary('b'),{...theme,id:'p3',name:'论文'});
+ const result=mergeBackup(x,encodeLibrary(incoming),()=> 'newid');
+ assert.equal(result.presetsAdded,1);
+ x=removePreset(x,'p1');assert.equal(x.presets.length,0);assert.equal(activeDocument(x).theme,'blue');
 });
