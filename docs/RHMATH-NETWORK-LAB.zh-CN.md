@@ -39,3 +39,7 @@ Cloudflare Workers 限流适配：NETWORK_LAB_TRANSFER_LIMITER（建议 20 次/6
 ## RDAP 官方登记查询
 
 遵循 RFC 9224 的 IANA IPv4/IPv6 注册表最长前缀发现、RFC 9083 网络对象范围验证；仅允许五个已知 RIR HTTPS 基址及同一 IP 的严格重定向。独立授权勾选、专用 NETWORK_LAB_RDAP_LIMITER 限流绑定（建议 3 次/60 秒/IP），缺少绑定时不外联。不支持用户提供任意 IP 或 URL，不返回联系人、电子邮件、原始实体等。登记国别与实际出口位置、网络信誉分别理解，登记明细不进入脱敏报告。来源：https://www.rfc-editor.org/rfc/rfc9224.html ，https://www.rfc-editor.org/rfc/rfc9083.html ，https://data.iana.org/rdap/ipv4.json ，https://data.iana.org/rdap/ipv6.json 。
+
+## 诊断提示与长图
+
+依据脱敏结果生成确定性诊断提示（不是账号风险判断）；负载延迟差超过 100 ms 仅为提示阈值，不是通用合格标准。PNG 长图使用本地 Canvas 绘制，仅使用报告白名单字段，不调用外部图片或上传数据，不包含 IP、组织、RDAP 联系人和原始情报。已将 PNG 文件头验证与提示内容加入 Chromium 脚本；需以 CI 运行结果为准。
