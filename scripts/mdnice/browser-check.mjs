@@ -54,6 +54,11 @@ try{
  await page.locator('#source').evaluate(el=>{el.dispatchEvent(new CompositionEvent('compositionstart'));el.value='输入中';el.dispatchEvent(new InputEvent('input',{isComposing:true}))});
  assert.equal(await page.locator('#html').isDisabled(),true);
  assert.equal(await page.locator('#preview').textContent(),'输入前');
+ await page.locator('[data-insert=bold]').evaluate(el=>el.click());
+ assert.equal(await page.locator('#source').inputValue(),'输入中');
+ assert.match(await page.locator('#findStatus').textContent(),/先完成输入法/);
+ await page.locator('#replaceAll').evaluate(el=>el.click());
+ assert.equal(await page.locator('#source').inputValue(),'输入中');
  await page.locator('#source').evaluate(el=>{el.value='输入完成';el.dispatchEvent(new CompositionEvent('compositionend'))});
  await page.locator('#preview').getByText('输入完成').waitFor();
  await page.locator('#source').fill('# 标题\n\n公式 $x^2$\n\n| A | B |\n|---|---|\n|1|2|\n\n<script>alert(1)</script>\n\n![remote](https://example.org/image.png)');
