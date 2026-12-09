@@ -122,6 +122,6 @@
   Cache-Control: no-cache
   Referrer-Policy: no-referrer
   X-Robots-Tag: noindex, nofollow
-  Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src 'self' https://api.ipify.org https://api6.ipify.org https://api64.ipify.org https://www.cloudflare.com; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'
+  Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src 'self' https://api.ipify.org https://api6.ipify.org https://api64.ipify.org https://www.cloudflare.com https://bash.ws; img-src https://*.bash.ws; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'
 /network-lab.js
   Cache-Control: no-cache
