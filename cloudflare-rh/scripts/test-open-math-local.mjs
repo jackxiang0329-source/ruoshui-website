@@ -25,6 +25,15 @@ try{
  assert.equal((await req("health",undefined,undefined,{})).status,503);
  assert.equal((await req("health")).status,200);assert.equal((await ok("health")).schema,"0006");
  assert.equal((await req("admin/agent",{name:"a"})).status,401);
+ assert.equal((await req("admin/schema")).status,401);
+ const schema=await ok("admin/schema",undefined,admin);assert.equal(schema.ok,true);assert.deepEqual(schema.missing,[]);
+ assert.equal((await req("admin/schema",undefined,admin,{})).status,401);
+ const denied=await worker.fetch(new Request("https://example.test/api/open-math/local/admin/agent",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+admin,Origin:"https://other.example"},body:JSON.stringify({name:"Blocked"})}),env,{});
+ assert.equal(denied.status,403);
+ sqlite.exec("DROP INDEX om_tasks_queue");
+ const drift=await req("admin/schema",undefined,admin);assert.equal(drift.status,503);assert.deepEqual(drift.body.missing,["index:om_tasks_queue"]);
+ sqlite.exec("CREATE INDEX om_tasks_queue ON om_tasks(state,lease_until,created_at)");
+
  const a=await ok("admin/agent",{name:"Alpha"},admin,201),b=await ok("admin/agent",{name:"Beta"},admin,201);
  const t=await ok("admin/task",{kind:"proof",problem_id:"Example.test"},admin,201);
  assert.equal((await req("admin/task",{kind:"proof",problem_id:"Example.test"},admin)).status,409);
