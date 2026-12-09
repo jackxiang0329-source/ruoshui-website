@@ -49,3 +49,14 @@ function metaTests(api,bib,registered){
 }
 const registered=JSON.parse(readFileSync(new URL('./rhmath-lab-catalog.json',import.meta.url),'utf8')).find(x=>x.job.operation==='scipy_meta_paule_mandel').job;
 console.log(JSON.stringify({metaAssertions:metaTests(globalThis.RHMathReview,globalThis.RHMathBibliography,registered)}));
+
+// Complete screening export: retain pending, excluded and duplicate records and original reasons.
+{
+ const api=globalThis.RHMathReview,row=(title,doi='')=>({title,authors:['A'],year:2024,doi,journal:'J',url:''});
+ let p=api.addSource(api.create('Q','C'),'DB','@query','2026-12-05',[row('A','10.1234/a'),row('B'),row('C'),row('D')]);p=api.addSource(p,'DB2','q2','2026-12-06',[row('duplicate','10.1234/a')]);
+ const vote=(id,stage,reviewer,choice,reason='')=>({type:'vote',id,stage,reviewer,choice,reason});
+ p=api.append(p,vote('1:1','title','A','include'));p=api.append(p,vote('1:1','title','B','exclude','wrong "topic", reason'));p=api.append(p,{type:'resolve',id:'1:1',stage:'title',choice:'include',reason:'checked'});p=api.append(p,vote('1:1','fulltext','A','exclude','=reason'));p=api.append(p,vote('1:1','fulltext','B','exclude','reason B'));p=api.append(p,{type:'duplicate',id:'1:3',canonical:'1:2',reason:'same record'});p=api.append(p,vote('1:4','title','A','include'));
+ const csv=api.screeningCSV(p),lines=csv.trimEnd().split('\r\n');
+ const checks=[lines.length===6,lines[0].includes('"titleResolutionReason"'),lines[1].includes('"wrong ""topic"", reason"'),lines[1].includes('"checked"'),lines[1].includes('"\'=reason"'),lines[1].includes('"\'@query"'),lines[3].includes('"1:2","same record","duplicate"'),lines[5].includes('"1:1","相同 DOI","duplicate"'),lines[4].includes('"pending","include"'),csv===api.screeningCSV(JSON.parse(JSON.stringify(p))),api.screeningCSV(api.create('Q','C')).trimEnd().split('\r\n').length===1];
+ if(checks.some(x=>!x))throw Error('筛选审计导出失败: '+JSON.stringify(checks));console.log(JSON.stringify({screeningExportAssertions:checks.length}));
+}
