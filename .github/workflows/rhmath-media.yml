@@ -26,6 +26,7 @@ jobs:
           node scripts/test-rhmath-media.mjs
           node scripts/test-rhmath-cobalt-keys.mjs
           node scripts/test-rhmath-media-queue.mjs
+          node scripts/test-rhmath-media-cooldown.mjs
           node --check cloudflare-rh/public/toolbox/media-local.js
           node scripts/test-rhmath-media-local.mjs
           node scripts/test-rhmath-media-assets.mjs
