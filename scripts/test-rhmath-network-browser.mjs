@@ -45,6 +45,8 @@ try{
   const downloadPromise=page.waitForEvent('download');await page.locator('#export').click();const download=await downloadPromise;
   const text=await readFile(await download.path(),'utf8');const report=JSON.parse(text);
   assert.equal(report.schema,3);assert.equal(report.environment.dns,'not-authorized');assert.equal(report.quality.samples,5);assert.ok(report.quality.down>0);assert.ok(report.quality.up>0);assert.ok(!text.includes('203.0.113.7'));assert.ok(!text.includes('Fixture ISP'));
+  assert.ok((await page.locator('#hints').innerText()).includes('未获得 IP 风险情报'));
+  const pngPromise=page.waitForEvent('download');await page.locator('#png').click();const png=await pngPromise;const pngData=await readFile(await png.path());assert.equal(pngData.subarray(0,8).toString('hex'),'89504e470d0a1a0a');assert.ok(pngData.length>1000);
   await page.locator('#useCurrent').click();assert.ok((await page.locator('#comparison').innerText()).includes('同模式'));
   const csvPromise=page.waitForEvent('download');await page.locator('#csv').click();const csv=await csvPromise;const csvText=await readFile(await csv.path(),'utf8');assert.ok(csvText.includes('latency_median'));assert.ok(!csvText.includes('203.0.113.7'));
   await page.locator('#baselineFile').setInputFiles({name:'baseline.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify({...report,mode:'full'}))});
