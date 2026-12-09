@@ -11,6 +11,18 @@
   Cache-Control: no-store
 /index.html
   Cache-Control: no-cache
+  Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'
+/
+  Cache-Control: no-cache
+  Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'
+/ruoshui-home.js
+  Cache-Control: no-cache
+/ruoshui-home.css
+  Cache-Control: no-cache
+/ruoshui-brand.json
+  Cache-Control: no-cache
+/site.webmanifest
+  Cache-Control: no-cache
 /sw.js
   Cache-Control: no-cache
 /app.js

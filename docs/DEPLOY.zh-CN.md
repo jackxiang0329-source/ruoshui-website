@@ -1,4 +1,6 @@
-# 三千弱水 · 统一部署与技术手册
+# 三千弱水 · 弱水百宝箱与其他站点部署手册
+
+> **品牌迁移（2026-12-09）**：网站对外统一为「弱水百宝箱（RUOSHUI TOOLBOX）」，标语「万千工具，一站即达。」；RHMath 保留为数学科研专业子品牌。新首页 `/`，开放数学 `/open-math.html`，综合目录 `/research-hub.html`。现有 `rhmath.pages.dev`、GitHub 仓库、`cloudflare-rh/`、`dist-rh/`、API、数据库、历史发布包与技术标识保持兼容。参见 [品牌与目录映射](BRAND.zh-CN.md)。源码整合不等于生产上线；以下旧名称和历史测试按原版本理解。
 
 > **当前版本同步（2026-12-06）**：2026-12-06 源码基线 `1c2217e`，PR #2、#3、#4 已合并。统一目录 `/research-hub.html`，一体化工作台 `/latex.html`：科研计算、专业数学、AI 与 Office、LaTeX、文献证据、测量六模块同页；90 项浏览器计算、162 项专业算法、13 学科、40 套流程、25 个开放数学登记页面。保留独立入口与开放数学/Lean，跨模块项目数据和模型配置尚未完全统一。 最新 main 独立科研回归通过；主站构建因全平台搜索排序断言失败而阻断，原生编译 SyncTeX 查询验收失败；最新部署在构建阶段失败，此前部署明确缺少 `CLOUDFLARE_API_TOKEN`。候选 XeLaTeX 修复仍在诊断分支。源码合并不代表完整验收或生产发布成功。 固定 main 提交后执行 `pnpm install --frozen-lockfile`、`node scripts/build-rh-latex.mjs --check-only`、`node scripts/build-rh.mjs`。生产须通过构建、真实验收、既有 rhmath 项目授权和安全门禁；Actions Secrets 恢复 `CLOUDFLARE_API_TOKEN`、`CLOUDFLARE_ACCOUNT_ID`（后者也可用同名变量）。不要提交令牌，不重建项目。核对 `open-math-release.json` 的 revision，旧版本号不能证明最新上线。 详见[统一版本与验收索引](../docs/RHMATH-CURRENT.zh-CN.md)。以下历史测试按原验证对象理解。
 
@@ -8,7 +10,7 @@
 
 ## 目录
 
-- [数学难题观测站 rhmath](#数学难题观测站-rhmath)
+- [弱水百宝箱 rhmath](#数学难题观测站-rhmath)
 - [书房与私人 AI 对话 sqrs](#书房与私人-ai-对话-sqrs)
 - [独立 AI 对话部署（非 sqrs 私人对话）](#独立-ai-对话部署非-sqrs-私人对话)
 - [旧版书房合并方式（仅迁移时参考）](#旧版书房合并方式仅迁移时参考)
@@ -16,6 +18,8 @@
 - [上游 chat-demo 使用及开发参考](#上游-chat-demo-使用及开发参考)
 
 ## 数学难题观测站 rhmath
+
+此历史章节锚点保留，现对外品牌为弱水百宝箱；发布清单 homepage 为 `ruoshui-toolbox`，部署仍以既有 rhmath 项目为唯一目标。
 
 历史发布包：**v3.3.0**（2026-11-25）；最新 main 源码另见版本索引，尚未确认生产上线。正式站点：https://rhmath.pages.dev/ 。生产分支 `main`。数学爱好者交流群：1098718508。
 

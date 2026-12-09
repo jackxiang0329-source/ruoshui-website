@@ -1,4 +1,6 @@
-# 三千弱水
+# 三千弱水 · 独立网站工程
+
+> **品牌迁移（2026-12-09）**：网站对外统一为「弱水百宝箱（RUOSHUI TOOLBOX）」，标语「万千工具，一站即达。」；RHMath 保留为数学科研专业子品牌。新首页 `/`，开放数学 `/open-math.html`，综合目录 `/research-hub.html`。现有 `rhmath.pages.dev`、GitHub 仓库、`cloudflare-rh/`、`dist-rh/`、API、数据库、历史发布包与技术标识保持兼容。参见 [品牌与目录映射](docs/BRAND.zh-CN.md)。源码整合不等于生产上线；以下旧名称和历史测试按原版本理解。
 
 > **当前版本同步（2026-12-06）**：2026-12-06 源码基线 `1c2217e`，PR #2、#3、#4 已合并。统一目录 `/research-hub.html`，一体化工作台 `/latex.html`：科研计算、专业数学、AI 与 Office、LaTeX、文献证据、测量六模块同页；90 项浏览器计算、162 项专业算法、13 学科、40 套流程、25 个开放数学登记页面。保留独立入口与开放数学/Lean，跨模块项目数据和模型配置尚未完全统一。 最新 main 独立科研回归通过；主站构建因全平台搜索排序断言失败而阻断，原生编译 SyncTeX 查询验收失败；最新部署在构建阶段失败，此前部署明确缺少 `CLOUDFLARE_API_TOKEN`。候选 XeLaTeX 修复仍在诊断分支。源码合并不代表完整验收或生产发布成功。 三站部署仍独立，不合并 sqrs 书房或私人 AI 账户数据库。v3.3.0 ZIP 为历史发布包，不含全部最新源码。 详见[统一版本与验收索引](docs/RHMATH-CURRENT.zh-CN.md)。以下历史测试按原验证对象理解。
 
@@ -8,7 +10,7 @@
 | --- | --- | --- |
 | 三千弱水书房 | 公开书目、资料链接、阅读札记、站长后台 | [sqrs.pages.dev](https://sqrs.pages.dev/) |
 | 私人 AI 对话 | 多模型、历史同步、附件、联网、LaTeX 与 PDF 导出 | [sqrs.pages.dev/chat/](https://sqrs.pages.dev/chat/) |
-| RHMath 综合科研平台 | 开放数学、Lean、科研计算、专业数学、AI 出版、LaTeX、文献证据、科研测量 | [rhmath.pages.dev](https://rhmath.pages.dev/) |
+| 弱水百宝箱（RHMath 数学科研频道） | 数学、科研、教育、文档、通用工具、媒体、网络诊断、PDF 采集 | [rhmath.pages.dev](https://rhmath.pages.dev/) |
 
 数学爱好者交流群：**1098718508**。
 
@@ -29,7 +31,7 @@
 | `src/` | AI 对话、附件、聊天记录与界面 |
 | `server/` | Cloudflare 后端、登录和模型接口 |
 | `public/` | 对话静态资源 |
-| `cloudflare-rh/` | 数学难题观测站独立源码、后端与采集脚本 |
+| `cloudflare-rh/` | 弱水百宝箱独立源码、后端与科研脚本（兼容目录名） |
 | `scripts/` | 构建、部署入口及开发工具配置 |
 | `docs/` | 统一技术手册 |
 | `releases/` | 只保留当前两个研究站部署包 |
@@ -46,7 +48,7 @@ pnpm lint
 pnpm build:study
 ```
 
-书房与私人对话产物为 `dist-study/`；独立对话可运行 `pnpm dev`（http://localhost:8090）或 `pnpm build`（产物 `dist/`）。数学研究站运行 `node scripts/build-rh.mjs`（产物 `dist-rh/`）。Windows 源码部署脚本集中在 `scripts/deploy/`：[书房](scripts/deploy/deploy-sqrs.cmd)、[独立对话](scripts/deploy/deploy-cloudflare.cmd)、[数学观测站](scripts/deploy/deploy-rh.cmd)。开发工具配置和模型示例位于 `scripts/config/`；根目录保留包管理、TypeScript 和 Cloudflare 必要配置。生产口令及服务商密钥仅配置于 Cloudflare Secrets，不提交仓库。更多命令与限制见[统一手册](docs/DEPLOY.zh-CN.md)。
+书房与私人对话产物为 `dist-study/`；独立对话可运行 `pnpm dev`（http://localhost:8090）或 `pnpm build`（产物 `dist/`）。弱水百宝箱运行 `node scripts/build-rh.mjs`（产物 `dist-rh/`）。Windows 源码部署脚本集中在 `scripts/deploy/`：[书房](scripts/deploy/deploy-sqrs.cmd)、[独立对话](scripts/deploy/deploy-cloudflare.cmd)、[数学观测站](scripts/deploy/deploy-rh.cmd)。开发工具配置和模型示例位于 `scripts/config/`；根目录保留包管理、TypeScript 和 Cloudflare 必要配置。生产口令及服务商密钥仅配置于 Cloudflare Secrets，不提交仓库。更多命令与限制见[统一手册](docs/DEPLOY.zh-CN.md)。
 
 ## 上游与许可
 

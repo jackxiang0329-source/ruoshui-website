@@ -1,0 +1,71 @@
+{
+  "schema": 1,
+  "name": "弱水百宝箱",
+  "englishName": "RUOSHUI TOOLBOX",
+  "tagline": "万千工具，一站即达。",
+  "description": "科研、学习、创作与日常效率的一站式工具平台",
+  "mathBrand": "RHMath",
+  "home": "/",
+  "mathHome": "/open-math.html",
+  "directory": "/research-hub.html",
+  "domain": "rhmath.pages.dev",
+  "deploymentProject": "rhmath",
+  "sourceDirectory": "cloudflare-rh",
+  "outputDirectory": "dist-rh",
+  "channels": [
+    {
+      "name": "数学计算",
+      "brand": "RHMath",
+      "href": "/latex.html#rhMathConsole",
+      "description": "符号计算、数值计算与开放数学"
+    },
+    {
+      "name": "教育学习",
+      "brand": "弱水学堂",
+      "href": "/exam/",
+      "description": "题库与智能组卷"
+    },
+    {
+      "name": "科研实验",
+      "brand": "弱水科研",
+      "href": "/research-hub.html",
+      "description": "科学计算、文献、项目与实验"
+    },
+    {
+      "name": "文档处理",
+      "brand": "弱水文档",
+      "href": "/latex.html",
+      "description": "LaTeX、Office 与专业出版"
+    },
+    {
+      "name": "创作排版",
+      "brand": "弱水排版",
+      "href": "/toolbox/",
+      "description": "Markdown 与文本排版工具"
+    },
+    {
+      "name": "媒体处理",
+      "brand": "弱水媒体",
+      "href": "/toolbox/media-local.html",
+      "description": "本地音视频处理与字幕"
+    },
+    {
+      "name": "网络诊断",
+      "brand": "弱水网络",
+      "href": "/network-lab.html",
+      "description": "IP、DNS、WebRTC 与网络质量"
+    },
+    {
+      "name": "资料采集",
+      "brand": "弱水采集",
+      "href": "/pdf-collector/",
+      "description": "PDF 本机采集和归档"
+    },
+    {
+      "name": "更多工具",
+      "brand": "弱水工具",
+      "href": "/toolbox/",
+      "description": "开发、文本、图片与生活工具"
+    }
+  ]
+}

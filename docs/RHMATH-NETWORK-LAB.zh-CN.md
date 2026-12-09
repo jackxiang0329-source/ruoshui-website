@@ -1,4 +1,6 @@
-# RHMath 网络诊断中心
+# 弱水百宝箱 · 弱水网络（RHMath 网络诊断）
+
+> **品牌迁移（2026-12-09）**：网站对外统一为「弱水百宝箱（RUOSHUI TOOLBOX）」，标语「万千工具，一站即达。」；RHMath 保留为数学科研专业子品牌。新首页 `/`，开放数学 `/open-math.html`，综合目录 `/research-hub.html`。现有 `rhmath.pages.dev`、GitHub 仓库、`cloudflare-rh/`、`dist-rh/`、API、数据库、历史发布包与技术标识保持兼容。参见 [品牌与目录映射](BRAND.zh-CN.md)。源码整合不等于生产上线；以下旧名称和历史测试按原版本理解。
 
 入口：/network-lab.html；综合科研中心与工具箱均提供导航。仅网站模块，不涉及模型。
 

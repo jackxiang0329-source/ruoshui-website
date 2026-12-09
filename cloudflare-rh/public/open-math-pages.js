@@ -26,7 +26,7 @@ export const pages={
  archive:{title:"历史研究档案",desc:"黎曼猜想 Lean 精简观测已停止；仅保留历史快照、验证来源与经典难题索引。",sections:["archive"],group:"本站",upstream:null},
  local:{title:"本站研究中心",desc:"独立任务、协作角色与人工审核记录。",sections:["independent-dashboard","local-targets","local","metrics"],group:"本站",upstream:null}
 };
-export const routePath=key=>key==="home"?"/":"/open-math/"+key+"/";
+export const routePath=key=>key==="home"?"/open-math.html":"/open-math/"+key+"/";
 export const legacy={catalog:"problems",research:"programs",atlas:"map",prizes:"prizes",guides:"chinese",zhcatalog:"chinese",overview:"board",live:"live",proofs:"solved",calendar:"calendar",people:"contributors",local:"local",history:"feed",metrics:"local",records:"papers",agents:"join"};
 export function routeFor(path,hash="",problem=""){
  if(problem)return "detail";

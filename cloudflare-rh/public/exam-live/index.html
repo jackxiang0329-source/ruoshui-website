@@ -1,7 +1,7 @@
 <!doctype html>
-<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>RHMath · 正式组卷中心</title>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>弱水百宝箱 · 正式组卷中心</title>
 <link rel="stylesheet" href="./style.css"><script src="/exam/math-config.js"></script><script defer id="exam-mathjax" src="https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-svg.js"></script><script type="module" src="./app.js"></script></head>
-<body><header><strong>RHMath · 正式组卷</strong><nav><a href="/research-hub.html">全功能平台</a>　<a href="/exam/">免费体验版</a> · <a href="/exam-ai/">AI 全学科组卷</a></nav></header><main>
+<body><header><strong>弱水百宝箱 · 弱水学堂</strong><nav><a href="/">百宝箱首页</a> · <a href="/research-hub.html">全功能平台</a>　<a href="/exam/">免费体验版</a> · <a href="/exam-ai/">AI 全学科组卷</a></nav></header><main>
 <h1>跨学科智能组卷</h1><p id="status" role="status">正在读取正式组卷服务配置……</p><p>仅使用当前版本认证通过且具备使用权的公开题目。无库存或后台未连接时不会切换到演示数据。</p>
 <form id="config" hidden><div class="grid"><label>考试类别<select id="track"></select></label><label>时长（分钟）<input id="duration" type="number" min="10" max="360" value="120" required></label><label>最低难度（1—5）<input id="low" type="number" min="1" max="5" value="3" required></label><label>最高难度（1—5）<input id="high" type="number" min="1" max="5" value="5" required></label><label>随机种子<input id="seed" maxlength="60" pattern="[A-Za-z0-9_-]+" required></label><label>章节 / 考点（逗号分隔，精确匹配）<input id="topics" maxlength="400"></label><label id="knowledge-label">数学分析知识点编号（逗号分隔）<input id="knowledge" maxlength="400"></label></div>
 <h2>题型、学科、题量与分值</h2><div id="groups"></div><div class="actions"><button type="button" id="add">增加题型组</button><button type="submit">生成认证限定练习卷</button></div><small>最多30题、300分。评分细则必须与分值匹配；其他学科暂用章节/考点，不冒充完整知识树。</small></form>
