@@ -440,6 +440,8 @@ $('formulaSelection').onclick=()=>{
  invalidateFormula();
 };
 $('formulaRun').onclick=async()=>{
+ if($('formulaRun').disabled)return;
+ $('formulaRun').disabled=true;
  invalidateFormula();const n=formulaSeq;$('formulaStatus').textContent='正在生成本机 SVG…';
  try{
   const {renderFormulaSvg}=await import('./mdnice-formula.js');
@@ -449,10 +451,12 @@ $('formulaRun').onclick=async()=>{
   $('formulaPreview').src=formulaUrl;$('formulaPreview').hidden=false;$('formulaDownload').disabled=false;
   $('formulaStatus').textContent='矢量公式已生成；可下载 SVG，目标平台支持情况需核对。';
  }catch(e){if(n===formulaSeq)$('formulaStatus').textContent='公式生成失败：'+e.message}
+ finally{$('formulaRun').disabled=false}
 };
 $('batchRun').onclick=async()=>{
+ if($('batchRun').disabled)return;
  if(rendered===null){$('batchStatus').textContent='请先等待文章预览完成';return}
- invalidateBatch();const n=batchSeq,html=rendered;
+ invalidateBatch();$('batchRun').disabled=true;const n=batchSeq,html=rendered;
  $('batchStatus').textContent='准备转换公式…';
  try{
   const {articleFormulaSvg}=await import('./mdnice-formula.js');
@@ -460,6 +464,7 @@ $('batchRun').onclick=async()=>{
   if(n!==batchSeq)return;
   batchRendered=result.html;$('batchDownload').disabled=false;$('batchCopy').disabled=false;$('batchStatus').textContent='已转换 '+result.count+' 条公式，可独立导出；不会修改原文。';
  }catch(e){if(n===batchSeq)$('batchStatus').textContent='转换失败：'+e.message}
+ finally{$('batchRun').disabled=false}
 };
 $('batchDownload').onclick=()=>{if(batchRendered)save(batchRendered,'rhmath-article-svg.html','text/html;charset=utf-8')};
 $('batchCopy').onclick=async()=>{
