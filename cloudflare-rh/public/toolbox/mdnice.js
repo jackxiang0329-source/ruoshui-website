@@ -1,12 +1,22 @@
-import {themeHtml,validateOrigin,safeRasterData,prepareAiSnapshot,aiSnapshotMatches,buildAiRequest,parseAiCompletion,applyAiSnapshot,validatePublishedImage,mountEditorTools} from './mdnice-core.js';
+import {themeHtml,validateOrigin,safeRasterData,prepareAiSnapshot,aiSnapshotMatches,buildAiRequest,parseAiCompletion,applyAiSnapshot,validatePublishedImage,mountEditorTools,fitPreviewMath} from './mdnice-core.js';
 import {LIBRARY_KEY,initialLibrary,activeDocument,editDocument,checkpoint,restoreCheckpoint,addDocument,removeDocument,encodeLibrary,validateLibrary,persistLibrary,mergeBackup,DEFAULT_STYLE,normalizeStyle,savePreset,removePreset,applyPreset,mergePresets,validatePresets,validateAssets,addAsset,renameAsset,removeAsset,assetMarkdown} from './mdnice-library.js';
 const $=id=>document.getElementById(id), source=$('source'), key='rhmath.markdown.draft.v1';
 const id=()=>crypto.randomUUID();
-let editorTools=null;
+let editorTools=null,fitFrame=0,fitWidth=-1;
 let batchRendered=null,batchSeq=0;
 let rendered=null,seq=0,timer,raw=null,library,storageError=false,conflict=false;
 const status=s=>$('status').textContent=s, notice=s=>$('libraryStatus').textContent=s;
 try{raw=localStorage.getItem(LIBRARY_KEY);library=raw===null?initialLibrary(id(),(localStorage.getItem(key)||'').slice(0,50000)):validateLibrary(raw)}catch{storageError=true;library=initialLibrary(id());notice('原有文章库无法读取，未覆盖原数据；请导出当前备份。')}
+function scheduleMathFit(force=false){
+ if(force)fitWidth=-1;
+ if(fitFrame)return;
+ fitFrame=requestAnimationFrame(()=>{
+  fitFrame=0;const preview=$('preview'),width=preview.clientWidth;
+  if(!width||width===fitWidth)return;fitWidth=width;
+  const {fitted,fallback}=fitPreviewMath(preview);
+  $('mathFitStatus').textContent=(fitted?'已适配 '+fitted+' 条长公式。':'')+(fallback?' '+fallback+' 条公式过宽，保留局部滚动以避免不可辨认。':'');
+ });
+}
 function invalidateBatch(){batchSeq++;batchRendered=null;$('batchDownload').disabled=true;$('batchCopy').disabled=true;$('batchStatus').textContent='';}
 function readStyle(){
  const candidate={accent:$('customAccent').checked?$('accent').value:'',font:Number($('font').value),line:Number($('line').value),width:Number($('width').value),css:activeDocument(library).style?.css??''};
@@ -39,7 +49,7 @@ async function update(){
   if(n!==seq)return;
   const doc=new DOMParser().parseFromString(output,'text/html');
   $('preview').replaceChildren(...Array.from(doc.body.childNodes).map(x=>document.importNode(x,true)));
-  rendered=output;$('copy').disabled=$('html').disabled=false;
+  rendered=output;$('copy').disabled=$('html').disabled=false;scheduleMathFit(true);
   status('本机预览就绪 · '+source.value.length+' 字符'+(storageOK?'':' · 请导出备份'));
  }catch(e){if(n===seq){$('preview').replaceChildren();status('排版失败：'+e.message)}}
 }
@@ -135,7 +145,7 @@ $('presetImport').onchange=async e=>{
   if(confirm('合并 '+result.added+' 个主题？保留现有主题。'))change(x=>({...x,presets:result.presets}));
  }catch(err){notice('主题导入失败：'+err.message)}finally{e.target.value=''}
 };
-for(const [button,mode] of [['viewBoth','both'],['viewEdit','edit'],['viewPreview','preview']])$(button).onclick=()=>{ $('columns').dataset.mode=mode;for(const key of ['viewBoth','viewEdit','viewPreview'])$(key).setAttribute('aria-pressed',String(key===button)) };
+for(const [button,mode] of [['viewBoth','both'],['viewEdit','edit'],['viewPreview','preview']])$(button).onclick=()=>{ $('columns').dataset.mode=mode;for(const key of ['viewBoth','viewEdit','viewPreview'])$(key).setAttribute('aria-pressed',String(key===button));scheduleMathFit(true) };
 
 window.addEventListener('storage',e=>{if(e.key===LIBRARY_KEY&&e.newValue!==raw){conflict=true;notice('另一窗口已更新文章库，本窗口停止自动覆盖；请备份后重新加载。')}});
 function change(fn){clearTimeout(timer);capture();try{const next=fn(library);encodeLibrary(next);library=next;load();return true}catch(e){update();notice(e.message);return false}}
@@ -469,5 +479,7 @@ window.addEventListener('pagehide',invalidateDiagram);
 window.addEventListener('pagehide',invalidateFormula);
 $('clear').onclick=()=>{if(!confirm('清空当前本机草稿？'))return;change(x=>editDocument(checkpoint(x),{...fields(),body:''}))};
 (async()=>{try{const res=await fetch('./mdnice-config.json',{cache:'no-store'});if(!res.ok)throw Error();const url=validateOrigin(await res.json(),location.origin);if(url){$('upstream').href=url;$('upstream').hidden=false;$('upstreamStatus').textContent='独立编辑器已配置；正文不会自动交接。';return}}catch{}$('upstreamStatus').textContent='独立候选尚未启用；下方本机排版可继续使用。'})();
+if(typeof ResizeObserver==='function')new ResizeObserver(()=>scheduleMathFit()).observe($('preview'));
+window.addEventListener('resize',()=>scheduleMathFit(true));
 editorTools=mountEditorTools(document,source,schedule,()=>{clearTimeout(timer);++seq;invalidateBatch();rendered=null;$('copy').disabled=$('html').disabled=true;});
 load();
