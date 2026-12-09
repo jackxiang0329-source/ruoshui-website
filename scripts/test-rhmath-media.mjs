@@ -45,3 +45,9 @@ const denied=await mediaGateway(request(),env,async()=>new Response('secret',{st
 assert.equal(denied.status,502);assert.ok(!(await denied.text()).includes('secret'));
 for(const link of ['https://[::1]/x','https://foo.lan/x','https://localhost./x','https://foo.home/x'])assert.equal(mediaResult({status:'redirect',url:link},base),null);
 console.log('高级媒体参数、实例探测、配置拒绝与限流回归通过');
+
+assert.equal(mediaInput({url:'https://youtube.com/watch?v=abc#fragment'}).url,'https://youtube.com/watch?v=abc');
+assert.equal((await mediaGateway(probe(),env,async()=>{throw Error('offline')})).status,502);
+assert.equal((await mediaGateway(new Request(origin+'/api/media/resolve',{method:'GET'}),env,upstream)).status,405);
+assert.equal((await mediaGateway(new Request(origin+'/api/media/resolve',{method:'POST',headers:{Origin:origin,'X-RHMath-Media-Access':env.RHMATH_MEDIA_ACCESS_TOKEN,'Content-Type':'text/plain'},body:'bad'}),env,upstream)).status,415);
+assert.equal((await mediaGateway(request({url:'https://youtube.com/watch?v='+ 'x'.repeat(13000)}),env,upstream)).status,400);
