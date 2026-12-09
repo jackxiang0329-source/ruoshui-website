@@ -35,6 +35,7 @@ jobs:
           node scripts/test-rhmath-media-assets.mjs
           node scripts/test-rhmath-media-r2-plan.mjs
           node scripts/test-rhmath-media-asset-stream.mjs
+          node scripts/test-rhmath-worker-resource-isolation.mjs
           node --check cloudflare-rh/public/toolbox/media-subtitles.js
           node scripts/test-rhmath-media-subtitles.mjs
   browser:

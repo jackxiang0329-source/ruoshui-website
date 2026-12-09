@@ -68,10 +68,14 @@ try{
  assert.deepEqual(await (await fetch(ORIGIN+'/api/media/config')).json(),{enabled:false,accessRequired:true});
  assert.equal((await fetch(ORIGIN+'/api/media/resolve',{method:'POST'})).status,503);
  assert.equal((await fetch(reportUrl)).status,503);
+ assert.equal((await fetch(ORIGIN+'/static/media-engine/manifest.json')).status,503);
  for(const item of plan.objects)await install(bucket,item);
  const report=await verifyRemoteUnified(ORIGIN);
  assert.equal(report.totalBytes,plan.totalBytes);
  assert.equal(report.assets,15);
+ assert.equal((await fetch(ORIGIN+'/static/media-engine/manifest.json')).status,503);
+ assert.equal((await fetch(ORIGIN+'/static/media-engine/core/ffmpeg-core.wasm')).status,503);
+ assert.deepEqual(await (await fetch(ORIGIN+'/api/media/config')).json(),{enabled:false,accessRequired:true});
  // 实际对象存储的头尾、内部范围与本地源文件比对，而非只比较HTTP响应头。
  for(const name of ['busytex.wasm','texlive-extra.data','texlive-rhmath-zh.data']){
   const n=ASSETS[name].bytes,file=await open(join(directory,name),'r');

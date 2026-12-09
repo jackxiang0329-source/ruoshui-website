@@ -29,6 +29,7 @@ on:
       - 'scripts/test-rhmath-media-assets.mjs'
       - 'scripts/test-rhmath-media-r2-plan.mjs'
       - 'scripts/test-rhmath-media-asset-stream.mjs'
+      - 'scripts/test-rhmath-worker-resource-isolation.mjs'
       - 'scripts/rhmath-media-test-assets.mjs'
       - 'scripts/prepare-rhmath-media-r2.mjs'
       - 'cloudflare-rh/src/media-asset-route.mjs'
@@ -92,6 +93,7 @@ jobs:
           node scripts/test-rhmath-media-assets.mjs
           node scripts/test-rhmath-media-r2-plan.mjs
           node scripts/test-rhmath-media-asset-stream.mjs
+          node scripts/test-rhmath-worker-resource-isolation.mjs
           node scripts/test-rhmath-media-subtitles.mjs
           node scripts/test-rhmath-transcribe.mjs
           node scripts/test-rhmath-transcribe-lifecycle.mjs

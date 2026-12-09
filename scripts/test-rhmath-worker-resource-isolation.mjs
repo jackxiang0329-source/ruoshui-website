@@ -1,0 +1,41 @@
+// Actual shared Worker dispatch; fake storage objects only, no network or production binding.
+import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
+import worker from '../cloudflare-rh/src/worker.js';
+import {PREFIX,RELEASE,ASSETS,objectKey} from '../cloudflare-rh/latex-workbench/quick/unified-runtime-pins.mjs';
+import {MEDIA_PREFIX,MEDIA_RELEASE,MEDIA_FILES,mediaObjectKey} from '../cloudflare-rh/src/media-asset-route.mjs';
+const count={latexHead:0,latexGet:0,mediaHead:0,mediaGet:0,static:0};
+const reset=()=>{for(const k of Object.keys(count))count[k]=0};
+const zero=()=>assert.deepEqual(Object.values(count),[0,0,0,0,0]);
+const latex=new Map(Object.keys(ASSETS).map(name=>[objectKey(name),{size:ASSETS[name].bytes,customMetadata:{sha256:ASSETS[name].sha256,release:RELEASE}}]));
+const body=new TextEncoder().encode('synthetic media only');
+const pin={bytes:body.length,sha256:createHash('sha256').update(body).digest('hex')};
+const assets=Object.fromEntries(MEDIA_FILES.map(name=>[name,{...pin}]));
+const objects=new Map(MEDIA_FILES.map(name=>[mediaObjectKey(name,assets[name]),{size:pin.bytes,customMetadata:{sha256:pin.sha256,release:MEDIA_RELEASE}}]));
+const bucket=(map,prefix)=>({head:async key=>{count[prefix+'Head']++;assert.ok(map.has(key),'cross-namespace head');return map.get(key)},get:async key=>{count[prefix+'Get']++;assert.ok(map.has(key),'cross-namespace get');return {...map.get(key),body:new Response(body).body}}});
+const bindings={ASSETS:{fetch:async request=>{count.static++;return new Response(new URL(request.url).pathname)}}};
+const L={RHMATH_BUSYTEXT_ASSETS:bucket(latex,'latex'),RHMATH_BUSYTEXT_RELEASE:RELEASE};
+const M={RHMATH_MEDIA_ENGINE_ASSETS:bucket(objects,'media'),RHMATH_MEDIA_ENGINE_ENABLED:'1',RHMATH_MEDIA_ENGINE_PINS:JSON.stringify({release:MEDIA_RELEASE,assets})};
+const send=(path,env={},method='GET')=>worker.fetch(new Request('https://rhmath.pages.dev'+path,{method}),{...bindings,...env},{});
+const manifests=[PREFIX+'rhmath-chinese-overlay.json',MEDIA_PREFIX+'manifest.json'];
+for(const p of manifests)assert.equal((await send(p)).status,503);
+zero();
+for(const [env,yes,no] of [[L,manifests[0],manifests[1]],[M,manifests[1],manifests[0]]]){
+ reset();assert.equal((await send(no,env)).status,503);zero();
+ assert.equal((await send(yes,env)).status,200);
+ assert.equal(count.static,0);assert.equal(count.latexGet+count.mediaGet,0);
+ assert.equal(env===L?count.mediaHead:count.latexHead,0);
+}
+const both={...L,...M};
+reset();
+for(const p of [PREFIX+'private.dat',MEDIA_PREFIX+'private.dat',PREFIX+'busytex.wasm?x=1',MEDIA_PREFIX+'core/ffmpeg-core.wasm?x=1'])assert.equal((await send(p,both)).status,404);
+for(const p of manifests)assert.equal((await send(p,both,'POST')).status,405);
+zero();
+const h=await send(PREFIX+'busytex.wasm',both,'HEAD');assert.equal(h.status,200);assert.equal(h.headers.get('Content-Length'),String(ASSETS['busytex.wasm'].bytes));assert.equal(h.body,null);
+assert.deepEqual(count,{latexHead:1,latexGet:0,mediaHead:0,mediaGet:0,static:0});
+reset();const f=await send(MEDIA_PREFIX+'core/ffmpeg-core.wasm',both);assert.equal(f.status,200);assert.deepEqual(new Uint8Array(await f.arrayBuffer()),body);
+assert.deepEqual(count,{latexHead:0,latexGet:0,mediaHead:0,mediaGet:1,static:0});
+reset();assert.deepEqual(await (await send('/api/media/config',both)).json(),{enabled:false,accessRequired:true});
+assert.equal((await send('/api/ai/unknown',both)).status,404);zero();
+assert.equal(await (await send('/toolbox/mdnice.html',both)).text(),'/toolbox/mdnice.html');assert.equal(count.static,1);
+console.log('PASS: shared Worker resource namespaces, independent enablement, invalid request zero reads, API and static fallback isolation (mock R2)');
