@@ -74,6 +74,43 @@ export function mergePresets(current,incoming,makeId){
  }
  return {presets:validatePresets(list),added};
 }
+// Reusable local raster assets. Article references are copies, not fragile storage pointers.
+export function validateAssets(value){
+ if(value===undefined)return [];
+ if(!Array.isArray(value)||value.length>20)throw Error('图片库最多20张');
+ const ids=new Set();
+ return value.map(a=>{
+  if(!a||typeof a.id!=='string'||!/^[a-zA-Z0-9_-]{1,80}$/.test(a.id)||ids.has(a.id)||typeof a.name!=='string'||!a.name.trim()||a.name.trim().length>80||typeof a.data!=='string'||a.data.length>36000||!/^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(a.data))throw Error('图片库记录格式无效');
+  ids.add(a.id);return {id:a.id,name:a.name.trim(),data:a.data};
+ });
+}
+export function mergeAssets(current,incoming,makeId){
+ const assets=validateAssets(current),ids=new Set(assets.map(a=>a.id));let added=0;
+ for(const a of validateAssets(incoming)){
+  if(assets.some(b=>b.data===a.data))continue;
+  const id=ids.has(a.id)?makeId():a.id;
+  if(ids.has(id))throw Error('图片编号冲突');
+  ids.add(id);assets.push({...a,id});added++;
+ }
+ return {assets:validateAssets(assets),added};
+}
+export function addAsset(x,asset){
+ const result=mergeAssets(x.assets,[asset],()=>{throw Error('图片编号冲突')});
+ const next={...x,assets:result.assets};encodeLibrary(next);return next;
+}
+export function renameAsset(x,id,name){
+ const assets=validateAssets(x.assets);if(!assets.some(a=>a.id===id))throw Error('图片不存在');
+ return {...x,assets:validateAssets(assets.map(a=>a.id===id?{...a,name}:a))};
+}
+export function removeAsset(x,id){
+ const assets=validateAssets(x.assets);if(!assets.some(a=>a.id===id))throw Error('图片不存在');
+ return {...x,assets:assets.filter(a=>a.id!==id)};
+}
+export function assetMarkdown(asset){
+ const [a]=validateAssets([asset]);
+ const alt=a.name.replace(/[\\\[\]\r\n\x00-\x1f]/g,' ').trim()||'图片';
+ return '\n!['+alt+']('+a.data+')\n';
+}
 const MAX_DOCS=30, MAX_TEXT=50000, MAX_HISTORY=5, MAX_JSON=1500000;
 const fail=()=>{throw Error('文章库格式或容量无效')};
 const string=(s,n)=>typeof s==='string'&&s.length<=n;
@@ -86,11 +123,11 @@ export function validateLibrary(raw){
  const snapshot=d=>{if(!d||!string(d.title,100)||!string(d.folder,80)||!string(d.body,MAX_TEXT)||!THEMES.includes(d.theme)||!Number.isSafeInteger(d.updated)||d.updated<0)fail();return {title:d.title,folder:d.folder,body:d.body,theme:d.theme,style:normalizeStyle(d.style),publish:normalizePublish(d.publish),updated:d.updated}};
  const docs=x.docs.map(d=>{if(!d||!string(d.id,80)||!d.id||ids.has(d.id)||!Array.isArray(d.history)||d.history.length>MAX_HISTORY)fail();ids.add(d.id);return {id:d.id,...snapshot(d),history:d.history.map(snapshot)}});
  if(!ids.has(x.active))fail();
- return {version:2,revision:x.revision,active:x.active,docs,presets:validatePresets(x.presets)};
+ return {version:2,revision:x.revision,active:x.active,docs,presets:validatePresets(x.presets),assets:validateAssets(x.assets)};
 }
 export function encodeLibrary(x){const raw=JSON.stringify(x);validateLibrary(raw);return raw}
 export function newDocument(id,body='',now=Date.now()){return {id,title:'未命名文章',folder:'',body,theme:'classic',style:{...DEFAULT_STYLE},publish:normalizePublish(),updated:now,history:[]}}
-export function initialLibrary(id,body='',now=Date.now()){return {version:2,revision:0,active:id,docs:[newDocument(id,body,now)],presets:[]}}
+export function initialLibrary(id,body='',now=Date.now()){return {version:2,revision:0,active:id,docs:[newDocument(id,body,now)],presets:[],assets:[]}}
 export function activeDocument(x){return x.docs.find(d=>d.id===x.active)}
 export function editDocument(x,fields,now=Date.now()){
  const d=activeDocument(x);const next={...d,title:cleanTitle(fields.title),folder:String(fields.folder||'').trim().slice(0,80),body:fields.body,theme:fields.theme,style:normalizeStyle(fields.style??d.style),publish:normalizePublish(fields.publish??d.publish),updated:now};
@@ -135,6 +172,7 @@ export function mergeBackup(current,raw,makeId){
   ids.add(id);additions.push({...doc,id});
  }
  const merged=mergePresets(current.presets,incoming.presets,makeId);
- const next={...current,docs:[...current.docs,...additions],presets:merged.presets};
- encodeLibrary(next);return {next,added:additions.length,presetsAdded:merged.added};
+ const images=mergeAssets(current.assets,incoming.assets,makeId);
+ const next={...current,docs:[...current.docs,...additions],presets:merged.presets,assets:images.assets};
+ encodeLibrary(next);return {next,added:additions.length,presetsAdded:merged.added,assetsAdded:images.added};
 }

@@ -53,3 +53,13 @@ test('Mermaid subset canonicalization rejects active or unbounded input',()=>{
  assert.equal(safeDiagramSource('flowchart TD\nA[开始] --> B{判断}'),'flowchart TD\nrhnode_A["开始"] --> rhnode_B{"判断"}');
  for(const source of ['flowchart TD\nclick A href "https://x"','flowchart TD\nA[<img>]','flowchart TD\nA --> B --> C','flowchart TD\n%%{init:{}}%%','sequenceDiagram\nA->B','flowchart TD\nA[https://x]','flowchart TD\n'+Array.from({length:41},(_,i)=>'A'+i+'[节点]').join('\n')])assert.throws(()=>safeDiagramSource(source));
 });
+
+test('project snapshot integration reuses shared store and registration APIs',()=>{
+ const p='cloudflare-rh/public/toolbox/',html=readFileSync(p+'mdnice.html','utf8'),js=readFileSync(p+'mdnice.js','utf8');
+ for(const id of ['projectRefresh','projectSelect','projectRegister','projectSnapshot','assetSelect','assetInsert','assetDelete'])assert.ok(html.includes('id="'+id+'"'));
+ assert.match(js,/import\('\.\.\/research-project-store\.mjs'\)/);
+ assert.match(js,/prepareProjectSourceRegistration\(project,\[file\]\)/);
+ assert.match(js,/commitProject\(db,project\.id,prepared\.revision,prepared\.command\)/);
+ assert.match(js,/projectSnapshot=\{body,name\}/);
+ assert.doesNotMatch(js,/fetch\([^)]*project/);
+});

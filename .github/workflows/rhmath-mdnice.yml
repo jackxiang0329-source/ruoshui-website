@@ -11,6 +11,8 @@ on:
       - 'scripts/rhmath-platform-registry.mjs'
       - '.github/workflows/rhmath-mdnice.yml'
       - 'cloudflare-rh/public/toolbox/mdnice*'
+      - 'cloudflare-rh/public/research-project-core.mjs'
+      - 'cloudflare-rh/public/research-project-store.mjs'
   workflow_dispatch:
 permissions:
   contents: read
