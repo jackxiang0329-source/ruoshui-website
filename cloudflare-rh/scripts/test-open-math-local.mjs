@@ -26,6 +26,16 @@ try{
  assert.equal((await req("health")).status,200);assert.equal((await ok("health")).schema,"0006");
  assert.equal((await req("admin/agent",{name:"a"})).status,401);
  assert.equal((await req("admin/schema")).status,401);
+ assert.equal((await req("admin/audit")).status,401);
+ assert.equal((await req("admin/audit",undefined,admin)).status,503);
+ const auditMigration=await readFile(new URL("../security-migrations/0001_research_audit.sql",import.meta.url),"utf8");
+ sqlite.exec(auditMigration);sqlite.exec(auditMigration);
+ assert.deepEqual((await ok("admin/audit",undefined,admin)).items,[]);
+ assert.equal((await req("admin/audit",undefined,admin,{...env,RESEARCH_ADMIN_REQUIRE_LIMITER:"1"})).status,503);
+ const throttled=await worker.fetch(new Request("https://example.test/api/open-math/local/admin/audit",{headers:{Authorization:"Bearer "+admin,"CF-Connecting-IP":"203.0.113.7"}}),{...env,RESEARCH_ADMIN_LIMITER:{limit:async()=>({success:false})}},{});
+ assert.equal(throttled.status,429);assert.equal(throttled.headers.get("Retry-After"),"60");
+ sqlite.exec("DROP TRIGGER rs_audit_agent_created");assert.equal((await req("admin/audit",undefined,admin)).status,503);sqlite.exec(auditMigration);
+
  const schema=await ok("admin/schema",undefined,admin);assert.equal(schema.ok,true);assert.deepEqual(schema.missing,[]);
  assert.equal((await req("admin/schema",undefined,admin,{})).status,401);
  const denied=await worker.fetch(new Request("https://example.test/api/open-math/local/admin/agent",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+admin,Origin:"https://other.example"},body:JSON.stringify({name:"Blocked"})}),env,{});
@@ -35,6 +45,7 @@ try{
  sqlite.exec("CREATE INDEX om_tasks_queue ON om_tasks(state,lease_until,created_at)");
 
  const a=await ok("admin/agent",{name:"Alpha"},admin,201),b=await ok("admin/agent",{name:"Beta"},admin,201);
+ const auditEvents=await ok("admin/audit",undefined,admin);assert.equal(auditEvents.items.length,2);assert.equal(auditEvents.items[0].event,"agent_created");assert.ok(!JSON.stringify(auditEvents).includes(a.token));
  const t=await ok("admin/task",{kind:"proof",problem_id:"Example.test"},admin,201);
  assert.equal((await req("admin/task",{kind:"proof",problem_id:"Example.test"},admin)).status,409);
  assert.equal((await req("claim",{task_id:t.id})).status,401);
