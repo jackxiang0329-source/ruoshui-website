@@ -1103,3 +1103,8 @@
 
 - `21f788d` 对应 [run 48241160680/job 148108261774](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/48241160680/job/148108261774) 的 source-link 和 local-browser-diagnostic 均成功。实际候选 WASM SHA-256 `73565ceb83586759edc161fb0374379412a72651eb166ac50003998afb4e0466`，定义内存初始64MiB、最大768MiB（原576MiB）。实际浏览器 Xe/Lua 中文文章及书籍4/4，六种Fandol字体嵌入、中文PDF文本、书籍Biber/MakeIndex均成功；实际补包HTTP全量字节摘要校验通过，无观察到的外部HTTP请求或资源后端请求。此为独立候选的实测证据，并非主站完整验收、生产固定资源升级或正式发布；下一阶段需固定候选资源身份、完整主站三引擎/多轮引用/SyncTeX及真实R2读回验收。
 - `2de0697` 双父节点合并PR55增量 `778056d`：最多5项串行、去重、失败续接、鉴权/限流暂停、单项刷新；撤回授权或修改访问口令停止活动请求；页面清空隔离旧结果。静态交付101→102项，189本地工具保留。上一轮 `835d067` 的[媒体网关与部署合同](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/48247590339)和[独立科研](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/48247600283)通过。增加撤回授权、运行中清空、下载响应过滤真实浏览器/单元回归；新提交仍待CI，不声称真实Cobalt或生产发布完成。
+
+
+## 2026-12-09 已实编译768MiB候选接入主站隔离门禁
+
+- 新增 `rhmath-capacity-main-site.yml`：只下载历史成功run 48241160680的确切候选产物，固定来源checkout、源commit、Emscripten、内存声明及JS/WASM完整摘要；保留另外13项资源原身份。仅在隔离CI工作副本更换候选发布ID，重建实际主站桥接并生成候选上传计划（不上传），通过真实本机workerd R2全量读回和三引擎浏览器、引用、SyncTeX及故障隔离验收。生产Git固定版本不变，不配置生产R2或发布。历史artifact保留7天，过期或字节变化必须停止并重新审核新的构建证据；不静默降级。新工作流尚未完成CI。
