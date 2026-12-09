@@ -37,8 +37,18 @@ try{
   let node=document.createElementNS('http://www.w3.org/2000/svg','g'),child=node;
   for(let i=0;i<81;i++){const n=document.createElementNS('http://www.w3.org/2000/svg','g');child.append(n);child=n}
   let rejected=false;try{sanitize(node)}catch{rejected=true}check('depth bound',rejected);
+  const png=await formulaPng(output[0]);check('actual PNG signature',png.startsWith('data:image/png;base64,iVBORw0KGgo'));
+  const raster=new Image();raster.src=png;await raster.decode();check('PNG dimensions',raster.naturalWidth<=2048&&raster.naturalHeight<=2048);
+  const canvas=document.createElement('canvas');canvas.width=raster.naturalWidth;canvas.height=raster.naturalHeight;const ctx=canvas.getContext('2d');ctx.drawImage(raster,0,0);
+  check('opaque background',ctx.getImageData(0,0,1,1).data[3]===255);
+  const input='<html><body><p>A <span data-rh-formula="x^2" data-rh-display="0"><math><mi>x</mi></math></span></p><p><span data-rh-formula="x^2" data-rh-display="0"><math><mi>x</mi></math></span></p><code>$literal$</code></body></html>';
+  let calls=0;const result=await articleFormulaSvg(input,{format:'png',convert:async(...args)=>{calls++;return renderFormulaSvg(...args)}});
+  check('batch PNG and deduplication',result.count===2&&result.format==='png'&&calls===1&&(result.html.match(/data:image\/png;base64,/g)||[]).length===2);
+  check('preserve code and remove MathML',result.html.includes('$literal$')&&!result.html.includes('<math'));
+  check('plain text preserves formula alternatives',articleClipboardText(result.html).includes('x^2')&&articleClipboardText(result.html).includes('$literal$'));
+  let canceled=false;try{await articleFormulaSvg(input,{format:'png',isCurrent:()=>false})}catch{canceled=true}check('cancel batch',canceled);
   return tests;
  });
- assert.equal(checks.length,13);assert.deepEqual(errors,[]);assert.deepEqual(external,[]);
- console.log(browser.version(),'13 independent real MathJax SVG checks passed');
+ assert.equal(checks.length,20);assert.deepEqual(errors,[]);assert.deepEqual(external,[]);
+ console.log(browser.version(),'20 independent real MathJax SVG checks passed');
 }finally{await browser.close()}
