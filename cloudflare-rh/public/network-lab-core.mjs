@@ -43,3 +43,32 @@ export function reportMarkdown(r){
  const q=r.quality||{},e=r.environment||{},p=r.observedAddressCounts||{};
  return ['# RHMath 网络诊断（脱敏）','时间：'+v(r.at),'模式：'+v(r.mode),'','- IP 情报：'+(r.ipIntel?.available?'已返回':'未获得'),'- DNS 解析器数量：'+v(e.dnsResolverCount),'- IPv4 / IPv6 出口数量：'+v(p.ipv4)+' / '+v(p.ipv6),'- HTTP 中位延迟：'+v(q.latency)+' ms','- HTTP P95 延迟：'+v(q.p95)+' ms','- 下载 / 上传估计：'+v(q.down)+' / '+v(q.up)+' Mbps','- HTTP 请求失败：'+v(q.failures),'','说明：HTTP 请求失败不代表 IP 包丢失；结果不含 IP、组织、候选地址。'].join('\n');
 }
+
+// 只在两个数据源观测到同一地址时比较地理与 ASN，避免将分流误判为数据库冲突。
+export function compareGeo(edge,other){
+ const a=canonical(edge?.ip),b=canonical(other?.ip);
+ if(!a||!b)return {state:'unknown',country:null,asn:null};
+ if(a!==b)return {state:'different-exit',country:null,asn:null};
+ const country=x=>typeof x==='string'&&/^[a-z]{2}$/i.test(x)?x.toUpperCase():null;
+ const asn=x=>{if(!/^\s*(?:AS)?\d+\s*$/i.test(String(x??'')))return null;const n=Number(String(x).replace(/AS/i,'').trim());return Number.isSafeInteger(n)&&n>0?n:null};
+ const c1=country(edge.country),c2=country(other.country_code),a1=asn(edge.asn),a2=asn(other.asn);
+ return {state:'same-exit',country:c1&&c2?c1===c2:null,asn:a1&&a2?a1===a2:null};
+}
+export function routeObservation(name,value,expected=null){
+ const ip=canonical(value);
+ if(!ip)throw Error('未返回有效 IP');
+ const family=ip.startsWith('[')?6:4;
+ if(expected&&family!==expected)throw Error('地址族与探测端点不符');
+ return {name,value:String(value).trim(),family};
+}
+// 不将第三方错误文本、地址、组织、浏览器指纹或原始情报写入导出报告。
+export function sanitizeReport(r){
+ const n=x=>Number.isFinite(x)&&x>=0?x:null;
+ const stats=q=>q?{samples:n(q.samples),failures:n(q.failures),latency:n(q.latency),p95:n(q.p95),jitter:n(q.jitter)}:null;
+ const q=r.quality;
+ const samples=xs=>Array.isArray(xs)?xs.slice(0,16).map(x=>({bytes:n(x.bytes),mbps:n(x.mbps)})):[];
+ const status=x=>['ok','unavailable','not-authorized','no-data'].includes(x)?x:'unavailable';
+ const bool=x=>typeof x==='boolean'?x:null;
+ const paths=['IPv4 · ipify','IPv6 · ipify','双栈 · ipify','Cloudflare · trace','IPv4 · IP.SB','IPv6 · IP.SB','IP.SB · GeoIP'];
+ return {schema:3,mode:r.mode==='full'?'full':'quick',at:typeof r.at==='string'&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(r.at)?r.at:null,ipIntel:{available:r.ipIntel?.available===true,complete:bool(r.ipIntel?.complete)},environment:{webrtcStatus:status(r.environment?.webrtcStatus),dns:status(r.environment?.dns),dnsResolverCount:n(r.environment?.dnsResolverCount)},quality:q?{...stats(q),down:n(q.down),up:n(q.up),downloadLoaded:stats(q.downloadLoaded),uploadLoaded:stats(q.uploadLoaded),downSamples:samples(q.downSamples),upSamples:samples(q.upSamples)}:null,paths:Array.isArray(r.paths)?r.paths.filter(p=>paths.includes(p.source)).slice(0,paths.length).map(p=>({source:p.source,ok:p.ok===true})):[],observedAddressCounts:{ipv4:n(r.observedAddressCounts?.ipv4),ipv6:n(r.observedAddressCounts?.ipv6)},sameFamilyMultipleExits:bool(r.sameFamilyMultipleExits),geoComparison:{country:bool(r.geoComparison?.country),asn:bool(r.geoComparison?.asn)}};
+}
