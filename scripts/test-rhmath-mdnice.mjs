@@ -40,3 +40,11 @@ test('backup import and SVG controls remain connected',()=>{
  assert.match(js,/mergeBackup\(library,imported,id\)/);
  assert.match(js,/import\('\.\/mdnice-formula\.js'\)/);
 });
+
+test('scoped CSS is inlined only into approved article tags',()=>{
+ const base={accent:'',font:16,line:1.8,width:680};
+ const html=themeHtml('<h2>正文</h2><a href="https://example.org">链接</a>','classic',{...base,css:'h2 { color: #123456; font-size: 24px; } a { text-decoration: underline; }'});
+ assert.match(html,/<h2 style="[^"]*color:#123456;font-size:24px/);
+ assert.match(html,/<a href="https:\/\/example.org" style="text-decoration:underline"/);
+ for(const css of ['body {color:#fff}','p {background:url(https://x)}','p {position:fixed}','p {color:#fff!important}','p, h1 {color:#fff}','@import "x";','p {font-size:1000px}'])assert.throws(()=>themeHtml('<p>x</p>','classic',{...base,css}));
+});
