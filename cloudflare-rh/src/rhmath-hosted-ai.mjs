@@ -1,3 +1,4 @@
+import {validPilotToken} from './rhmath-hosted-profile.mjs';
 // Hosted open-weight model pilot. Disabled unless a separate secret and limiter are configured.
 export const MODELS=Object.freeze({
  'rhmath-fast':'@cf/openai/gpt-oss-20b',
@@ -10,7 +11,7 @@ const STATUS='/api/ai/v1/status';
 const caps={maxCalls:40,maxOutputTokens:65536,maxImages:8};
 export function pilotConfigured(env){
  const key=env.RHMATH_AI_PILOT_TOKEN;
- return env.RHMATH_AI_PILOT_ENABLED==='true'&&typeof key==='string'&&key.length>=32&&key.length<=256&&typeof env.AI?.run==='function'&&typeof env.AI_PILOT_LIMIT?.limit==='function'&&typeof env.AI_PILOT_BUDGET?.prepare==='function';
+ return env.RHMATH_AI_PILOT_ENABLED==='true'&&validPilotToken(key)&&typeof env.AI?.run==='function'&&typeof env.AI_PILOT_LIMIT?.limit==='function'&&typeof env.AI_PILOT_BUDGET?.prepare==='function';
 }
 // A dedicated D1 database, separate from RHMath production research data.
 // One atomic statement reserves a bounded attempt before invoking a provider.
@@ -37,7 +38,7 @@ const reply=(body,status=200)=>new Response(JSON.stringify(body),{status,headers
 const fail=(status,code)=>reply({error:{code,message:code}},status);
 function authorized(request,env){
  const secret=env.RHMATH_AI_PILOT_TOKEN;
- if(typeof secret!=='string'||secret.length<32||secret.length>256)return false;
+ if(!validPilotToken(secret))return false;
  const candidate=request.headers.get('Authorization')||'',expected='Bearer '+secret;
  if(candidate.length!==expected.length)return false;
  let delta=0;for(let i=0;i<expected.length;i++)delta|=candidate.charCodeAt(i)^expected.charCodeAt(i);
@@ -59,9 +60,9 @@ export function validatePilotBody(body){
  const messages=body.messages.map((m,index)=>{
   if(!m||Object.keys(m).some(k=>!['role','content'].includes(k))||!['system','user','assistant'].includes(m.role))throw Error('message_shape');
   if(typeof m.content==='string')return {role:m.role,content:countText(m.content)};
-  if(!['rhmath-auto','rhmath-vision'].includes(body.model)||m.role!=='user'||index!==body.messages.length-1||!Array.isArray(m.content)||m.content.length!==2)throw Error('image_route');
-  const [t,img]=m.content;if(t?.type!=='text'||Object.keys(t).length!==2)throw Error('text_part');
-  images++;return {role:m.role,content:[{type:'text',text:countText(t.text)},imagePart(img)]};
+  if(!['rhmath-auto','rhmath-vision'].includes(body.model)||m.role!=='user'||index!==body.messages.length-1||!Array.isArray(m.content)||(m.content.length<2||m.content.length>4))throw Error('image_route');
+  const img=m.content.at(-1),text=m.content.slice(0,-1).map(t=>{if(t?.type!=='text'||Object.keys(t).length!==2)throw Error('text_part');return countText(t.text)}).join('\n');
+  images++;return {role:m.role,content:[{type:'text',text},imagePart(img)]};
  });
  if(size>24000||messages.at(-1).role!=='user'||(body.model==='rhmath-vision'&&!images))throw Error('message_limit');
  const max_tokens=body.max_tokens??MAX_TOKENS,ceiling=body.model==='rhmath-deep'?DEEP_TOKENS:MAX_TOKENS;

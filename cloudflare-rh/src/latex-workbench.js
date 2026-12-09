@@ -1,3 +1,4 @@
+import {PILOT_PRESETS,pilotPreset,isPilotModel} from './rhmath-hosted-profile.mjs';
 import {parseProject,MAX_MANIFEST,projectPlanningMessages,parseProjectPlanningReply} from '../public/research-project-core.mjs';
 import {mountOfficeDownloadControls} from './latex-ai-office-download.js';
 import {toolReviewReasons} from './latex-ai-tool-review.js';
@@ -2425,6 +2426,7 @@ async function deliverAiPdf(signal,{trace=null,preflight=null,repairRounds=0,com
   aiNotice('PDF 可下载，质检未完成；不标记为验收通过。');
  }finally{clearTimeout(timeout);signal.removeEventListener('abort',cancel)}
 }
+for(const [id,label] of PILOT_PRESETS){const option=document.createElement('option');option.value=id;option.textContent=label;$('aiProvider').append(option);}
 for(const [id,preset] of Object.entries(aiProviderPresets)){
  if(!['openai','responses','anthropic','gemini'].includes(preset.protocol))continue;
  const option=document.createElement('option');option.value=id;option.textContent=preset.label;$('aiProvider').append(option);
@@ -2455,6 +2457,10 @@ $('aiVisionProvider').onchange=()=>{
 };
 $('aiProvider').onchange=()=>{
  resetAiModelContext();$('aiKey').value='';$('aiVisionCapability').value='unknown';
+ if(isPilotModel($('aiProvider').value)){
+  const p=pilotPreset($('aiProvider').value);$('aiProtocol').value=p.protocol;$('aiEndpoint').value=p.endpoint;$('aiModel').value=p.model;$('aiStreamChat').checked=false;
+  aiNotice('已选择 RHMath 内置模型。请填写 rhmath-pilot- 开头的独立访问令牌；单图请选择自动或图片识别，实际能力须验证。');return;
+ }
  const preset=aiProviderPresets[$('aiProvider').value];if(!preset||!['openai','responses','anthropic','gemini'].includes(preset.protocol))return;
  $('aiVisionCapability').value=preset.images===true?'yes':'unknown';$('aiProtocol').value=preset.protocol;$('aiEndpoint').value=preset.endpoint;$('aiModel').value=preset.model||'';$('aiKey').value='';aiHistory=[];aiScope='';$('aiTranscript').textContent='';$('aiTranscript').hidden=true;
  aiNotice('已填入服务地址；请填写实际模型 ID 与 API Key。图像能力须以所选模型为准。');
@@ -2745,7 +2751,7 @@ $('aiGenerate').onclick=async()=>{
  const workflowEnabled=$('aiAutoWorkflow').checked;
  const automation=resolvePublicationAutomation({selection,mode,prompt:rawPrompt,enabled:workflowEnabled,oneClick:requestedOneClick,repair:requestedRepair,compile:$('aiAutoCompile').checked});
  const oneClick=!officeOnly&&automation.oneClick,autoRepair=!officeOnly&&automation.repair;
- const streamChat=mode==='chat'&&protocol==='openai'&&$('aiStreamChat').checked;
+ const streamChat=mode==='chat'&&protocol==='openai'&&!isPilotModel(model.trim())&&$('aiStreamChat').checked;
  const stagedBook=mode==='publish'&&!nativeOffice&&$('aiStagedBook').checked;
  const persistBook=stagedBook&&$('aiBookPersist').checked;
  const resumeBook=stagedBook&&!!aiBookCheckpoint;
