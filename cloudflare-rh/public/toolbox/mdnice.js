@@ -1,5 +1,5 @@
 import {articleClipboardText,publicationReport,publicationWarnings} from './mdnice-formula.js';
-import {themeHtml,validateOrigin,safeRasterData,prepareAiSnapshot,aiSnapshotMatches,buildAiRequest,parseAiCompletion,applyAiSnapshot,validatePublishedImage,mountEditorTools,fitPreviewMath,recoverySnapshot,renderDataChart} from './mdnice-core.js';
+import {themeHtml,validateOrigin,safeRasterData,prepareAiSnapshot,aiSnapshotMatches,buildAiRequest,parseAiCompletion,applyAiSnapshot,validatePublishedImage,mountEditorTools,fitPreviewMath,recoverySnapshot,renderDataChart,insertionSnapshot,commitInsertion} from './mdnice-core.js';
 import {LIBRARY_KEY,initialLibrary,activeDocument,editDocument,checkpoint,restoreCheckpoint,addDocument,removeDocument,encodeLibrary,validateLibrary,persistLibrary,mergeBackup,DEFAULT_STYLE,normalizeStyle,savePreset,removePreset,applyPreset,mergePresets,validatePresets,validateAssets,addAsset,renameAsset,removeAsset,assetMarkdown,recoverEmergencyDraft,importMarkdownDraft} from './mdnice-library.js';
 const $=id=>document.getElementById(id), source=$('source'), key='rhmath.markdown.draft.v1';
 const id=()=>crypto.randomUUID();
@@ -25,7 +25,8 @@ function readStyle(){
 }
 function applyStyle(s){$('articleCss').value=s.css??'';$('customAccent').checked=!!s.accent;$('accent').value=s.accent||'#244b40';for(const k of ['font','line','width'])$(k).value=String(s[k])}
 function fields(){return {title:$('title').value,folder:$('folder').value,body:source.value,theme:$('theme').value,style:readStyle(),publish:{profile:$('profile').value,toc:$('toc').checked}}}
-function capture(){library=editDocument(library,fields())}
+function requireCommittedInput(){if(editorTools?.isComposing())throw Error('请先完成输入法组合输入')}
+function capture(){requireCommittedInput();library=editDocument(library,fields())}
 function persist(){
  if(storageError||conflict){$('recoveryPanel').open=true;return false;}
  try{if(localStorage.getItem(LIBRARY_KEY)!==raw){conflict=true;notice('另一窗口已更新文章库，本窗口停止自动覆盖；请备份后重新加载。');$('recoveryPanel').open=true;return false}if(raw!==null&&encodeLibrary(library)===raw)return true;const out=persistLibrary(localStorage,raw,library);library=out.next;raw=out.raw;notice('本机文章库已保存 · '+library.docs.length+' 篇');return true}catch(e){notice('未保存：'+e.message+'；请及时备份');$('recoveryPanel').open=true;return false}
@@ -109,22 +110,19 @@ $('assetFile').onchange=async e=>{
 };
 $('localImage').onchange=async e=>{
  const file=e.target.files[0];if(!file)return;
- clearTimeout(timer);const docId=library.active,n=seq,a=source.selectionStart,b=source.selectionEnd;
  try{
+  const snapshot=insertionSnapshot(library.active,source,seq,editorTools?.isComposing());
   const data=await compressRaster(file);
-  if(n!==seq||docId!==library.active||editorTools?.isComposing())throw Error('编辑内容已变化，请重新选择图片');
-  const insert='\n![本地图片]('+data+')\n';
-  if(source.value.length-b+a+insert.length>50000)throw Error('插入后正文超过5万字符');
-  source.setRangeText(insert,a,b,'end');schedule();
- }catch(err){if(n===seq){await update();status('图片插入失败：'+err.message)}}finally{e.target.value=''}
+  commitInsertion(snapshot,library.active,source,seq,'\n![本地图片]('+data+')\n',editorTools?.isComposing());schedule();
+ }catch(err){status('图片插入失败：'+err.message)}finally{e.target.value=''}
 };
 
 for(const k of ['customAccent','accent','font','line','width'])$(k).addEventListener('change',()=>{const draft=$('articleCss').value;applyStyle(readStyle());$('articleCss').value=draft;schedule()});
 $('applyCss').onclick=()=>{
- try{const custom=normalizeStyle({...readStyle(),css:$('articleCss').value});library=editDocument(library,{...fields(),style:custom});applyStyle(custom);$('cssStatus').textContent='正文 CSS 已应用';schedule()}
+ try{requireCommittedInput();const custom=normalizeStyle({...readStyle(),css:$('articleCss').value});library=editDocument(library,{...fields(),style:custom});applyStyle(custom);$('cssStatus').textContent='正文 CSS 已应用';schedule()}
  catch(e){$('cssStatus').textContent='CSS 未应用：'+e.message}
 };
-$('resetStyle').onclick=()=>{library=editDocument(library,{...fields(),style:DEFAULT_STYLE});applyStyle(DEFAULT_STYLE);schedule()};
+$('resetStyle').onclick=()=>{if(editorTools?.isComposing()){notice('请先完成输入法组合输入');return}library=editDocument(library,{...fields(),style:DEFAULT_STYLE});applyStyle(DEFAULT_STYLE);schedule()};
 $('docQuery').oninput=refresh;
 $('presetSave').onclick=()=>{
  const name=$('presetName').value.trim();
@@ -385,8 +383,8 @@ $('syncRead').onclick=()=>withSync(async signal=>{
 });
 $('syncPush').onclick=()=>{
  if(syncVersion===null||!syncReady||syncBusy)return;
- capture();let raw;
- try{if(!persist())throw Error('本机未保存，请先导出备份');raw=encodeLibrary(library)}catch(e){syncStatus(e.message);return}
+ let raw;
+ try{capture();if(!persist())throw Error('本机未保存，请先导出备份');raw=encodeLibrary(library)}catch(e){syncStatus(e.message);return}
  if(!confirm('上传整个本机文章库快照（包含正文、历史、主题、内嵌图片及素材）至 RHMath 私有工作区？云端为服务端存储，不是端到端加密。'))return;
  const version=syncVersion,token=syncToken();
  withSync(async signal=>{
@@ -567,17 +565,18 @@ $('diagramRun').onclick=async()=>{
 $('diagramDownload').onclick=()=>{if(diagramResult)save(diagramResult,'rhmath-'+diagramKind+'.svg','image/svg+xml')};
 $('diagramInsert').onclick=async()=>{
  if(!diagramResult||!diagramUrl)return;
- const n=diagramSeq,docId=library.active,original=source.value,a=source.selectionStart,b=source.selectionEnd,url=diagramUrl;
+ const n=diagramSeq,url=diagramUrl;
  try{
+  const snapshot=insertionSnapshot(library.active,source,seq,editorTools?.isComposing());
   const image=new Image();image.src=url;await image.decode();
   const scale=Math.min(1,720/Math.max(image.naturalWidth,image.naturalHeight)),canvas=document.createElement('canvas');
   canvas.width=Math.max(1,Math.round(image.naturalWidth*scale));canvas.height=Math.max(1,Math.round(image.naturalHeight*scale));
   const ctx=canvas.getContext('2d');if(!ctx)throw Error('图片处理不可用');ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(image,0,0,canvas.width,canvas.height);
   let data;for(const q of [0.8,0.65,0.5,0.35]){data=safeRasterData(canvas.toDataURL('image/jpeg',q));if(data)break}
   if(!data)throw Error('图片超限，请下载 SVG');
-  if(n!==diagramSeq||library.active!==docId||source.value!==original)throw Error('图表或正文已变化，请重新插入');
-  const text='\n!['+({sequence:'时序图',flowchart:'流程图',pie:'饼图',bar:'条形图'}[diagramKind])+']('+data+')\n';if(source.value.length-b+a+text.length>50000)throw Error('正文超过5万字符');
-  source.setRangeText(text,a,b,'end');schedule();$('diagramStatus').textContent='已插入本地图片；原始图表可另行下载 SVG。';
+  if(n!==diagramSeq)throw Error('图表已变化，请重新插入');
+  const text='\n!['+({sequence:'时序图',flowchart:'流程图',pie:'饼图',bar:'条形图'}[diagramKind])+']('+data+')\n';
+  commitInsertion(snapshot,library.active,source,seq,text,editorTools?.isComposing());schedule();$('diagramStatus').textContent='已插入本地图片；原始图表可另行下载 SVG。';
  }catch(e){$('diagramStatus').textContent='图表插入失败：'+e.message}
 };
 window.addEventListener('pagehide',invalidateDiagram);
