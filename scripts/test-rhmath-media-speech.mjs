@@ -74,3 +74,16 @@ const shortAnalysis=speechPreviewAnalysis(Float32Array.of(.2,-.1,.3));assert.equ
 for(const x of [[],new Float32Array(),Float32Array.of(NaN),Float32Array.of(Infinity),Float32Array.of(1.1),new Float32Array(1920001)]){assert.throws(()=>speechPreviewAnalysis(x));assert.throws(()=>encodeSpeechPreview(x))}
 const fullAnalysis=speechPreviewAnalysis(tone(440,.1,1920000));assert.equal(fullAnalysis.samples,1920000);assert.equal(fullAnalysis.windows,32);assert.equal(fullAnalysis.waveform.length,256);
 console.log('音频试听：FFT频率定位、真实电平、包络、PCM量化、恒定段及资源边界通过');
+
+const steadyRms=x=>Math.sqrt(x.subarray(32000).reduce((s,v)=>s+v*v,0)/(x.length-32000));
+for(const hum of [50,60]){
+ for(let h=1;h<=4;h++){
+  const x=tone(hum*h,.2,64000),base=enhanceSpeechAudio(x),filtered=enhanceSpeechAudio(x,hum);
+  assert.ok(steadyRms(filtered.audio)<.02*steadyRms(base.audio));assert.equal(filtered.audio.length,x.length);assert.ok(filtered.audio.every(Number.isFinite));
+ }
+ const x=tone(1000,.2,64000),base=enhanceSpeechAudio(x),filtered=enhanceSpeechAudio(x,hum);
+ assert.ok(steadyRms(filtered.audio)>.99*steadyRms(base.audio));assert.ok(filtered.metrics.afterPeak<=.98);
+ assert.ok(compareSpeechPreview(encodeSpeechPreview(x),'enhanced'+hum).warnings.some(w=>w.includes(hum+' Hz')));
+}
+assert.throws(()=>enhanceSpeechAudio(tone(440),55));assert.throws(()=>compareSpeechPreview(encodeSpeechPreview(tone(440)),'standard'));
+console.log('电源嗡声陷波：50/60Hz及前三次谐波、通带、峰值、时间轴和模式校验通过');
