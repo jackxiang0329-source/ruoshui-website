@@ -1,4 +1,5 @@
 import {mediaCommand,MEDIA_RUNTIME} from './media-local-core.js';
+import {inspectSpeechWav} from './media-speech-audio.js';
 const $=id=>document.getElementById(id),form=$('localForm'),run=$('run'),cancel=$('cancel'),save=$('save'),progress=$('progress'),status=$('status');
 let enabled=false,active=null,outputURL=null,epoch=0;
 function controls(){run.disabled=!enabled||!!active;cancel.disabled=!active}
@@ -28,8 +29,9 @@ form.addEventListener('submit',async e=>{
   if(code!==0)throw Error('引擎处理失败（退出码 '+code+'），请检查媒体类型、长度或资源限制。');
   const data=await ffmpeg.readFile(task.output);if(id!==epoch)return;
   if(!(data instanceof Uint8Array)||data.byteLength===0||data.byteLength>=64*1024*1024)throw Error('结果为空或达到输出上限，未交付可能截断的文件。');
+  const speech=task.filename==='rhmath-speech.wav'?inspectSpeechWav(data):null;
   outputURL=URL.createObjectURL(new Blob([data],{type:task.mime}));save.href=outputURL;save.download=task.filename;save.hidden=false;
-  status.textContent='处理完成：'+(data.byteLength/1024/1024).toFixed(2)+' MiB。请保存结果。';
+  status.textContent='处理完成：'+(data.byteLength/1024/1024).toFixed(2)+' MiB。'+(speech?'转写专用 PCM：16 kHz 单声道，'+speech.seconds.toFixed(3)+' 秒。当前仅生成音频，尚未执行语音识别。':'')+'请保存结果。';
  }catch(e){if(id===epoch&&!timedOut)status.textContent='本地处理失败：'+String(e?.message||e).slice(0,200)}
  finally{clearTimeout(timer);try{ffmpeg?.terminate()}catch{}if(id===epoch){active=null;progress.hidden=true;controls()}}
 });
