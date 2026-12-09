@@ -91,3 +91,11 @@ test('AI controls use fixed pilot paths, no automatic send or stored token',()=>
  assert.match(js,/aiActive\?\.abort\(\);\$\('aiToken'\)\.value=''/);
  assert.doesNotMatch(js,/localStorage\.[^(]*\([^;\n]*aiToken/);
 });
+
+test('private sync is explicit and conditionally writes fixed same-origin routes',()=>{
+ const p='cloudflare-rh/public/toolbox/',html=readFileSync(p+'mdnice.html','utf8'),js=readFileSync(p+'mdnice.js','utf8');
+ for(const id of ['syncCheck','syncToken','syncRead','syncPush','syncClear'])assert.ok(html.includes('id="'+id+'"'));
+ assert.match(js,/fetch\('\/api\/mdnice\/v1\/'\+path/);
+ assert.match(js,/'If-None-Match':'\*'/);assert.match(js,/'If-Match':version/);
+ assert.match(js,/if\(r\.status===412\)/);assert.match(js,/mergeBackup\(library,raw,id\)/);
+});
