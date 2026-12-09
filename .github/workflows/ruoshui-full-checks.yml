@@ -50,3 +50,25 @@ jobs:
           path: test-results/ruoshui-${{ matrix.group }}.json
           if-no-files-found: warn
           retention-days: 30
+  security-core:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Run dependency-free security checks
+        shell: bash
+        run: |
+          set +e
+          failed=0
+          for test in scripts/test-ruoshui-site-security.mjs scripts/test-ruoshui-research-admin-security.mjs scripts/test-ruoshui-cloud-preflight.mjs scripts/test-ruoshui-account-core.mjs scripts/test-ruoshui-workspace-core.mjs scripts/test-ruoshui-workspace-export.mjs; do
+            node --experimental-sqlite "$test"
+            code=$?
+            printf '| %s | %s |\n' "$test" "$code" >> "$GITHUB_STEP_SUMMARY"
+            if [ "$code" -ne 0 ]; then failed=1; fi
+          done
+          exit "$failed"
