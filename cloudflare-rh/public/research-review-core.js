@@ -65,6 +65,14 @@ function createReview(){
   const stage=(r,k)=>[r[k].A?.choice,r[k].A?.reason,r[k].B?.choice,r[k].B?.reason,r.resolved[k]?.choice,r.resolved[k]?.reason];
   return [header,...rows.map(r=>{const source=p.sources[Number(r.id.split(':')[0])-1];return [r.id,r.source,source.query,source.date,r.record.title,r.record.doi,r.record.year,r.duplicateOf,r.duplicateReason,r.titleStatus,...stage(r,'title'),r.fulltextStatus,...stage(r,'fulltext'),r.extraction?'yes':'no']})].map(r=>r.map(quote).join(',')).join('\r\n')+'\r\n';
  }
+ // Export the actual append order, including superseded extraction values.
+ // Automatic DOI duplicates are derived during replay, not invented audit events.
+ function eventCSV(p){
+  const rows=new Map(replay(p).rows.map(r=>[r.id,r]));
+  const quote=x=>{let s=String(x??'');if(typeof x!=='number'&&(/^[\s]*[=+\-@\t\r]/.test(s)||/^[\t\r\n]/.test(s)))s="'"+s;return '"'+s.replace(/"/g,'""')+'"'};
+  const header=['sequence','type','id','source','title','doi','stage','reviewer','choice','reason','canonical','design','population','outcome','effect','standardError','reference'];
+  return [header,...p.events.map((e,i)=>{const row=rows.get(e.id);return [i+1,e.type,e.id,row.source,row.record.title,row.record.doi,e.stage,e.reviewer,e.choice,e.reason,e.canonical,e.design,e.population,e.outcome,e.effect,e.standardError,e.reference]})].map(r=>r.map(quote).join(',')).join('\r\n')+'\r\n';
+ }
  function metaPlan(p,ids,confirmed){
   need(confirmed===true,'必须确认研究独立性、效应方向和量纲一致性');
   need(Array.isArray(ids)&&ids.length>=3&&ids.length<=512&&new Set(ids).size===ids.length&&ids.every(id=>typeof id==='string'),'选择3–512条不重复的研究');
@@ -74,6 +82,6 @@ function createReview(){
   const project={schema:'rhmath-scientific-project/1',jobs:[{schema:'rhmath-external-job/1',operation:'scipy_meta_paule_mandel',engine:'scipy',parameters:{effects:evidence.map(e=>e.effect),variances:evidence.map(e=>e.variance)}}]};
   return {schema:'rhmath-review-meta-plan/1',question:p.question,criteria:p.criteria,evidence,project,scope:'人工确认的共同尺度独立研究；仅生成待运行Paule–Mandel任务，不自动汇总、不验证独立性、风险偏倚或出版偏倚。'};
  }
- return Object.freeze({create,replay,addSource,append,csv,screeningCSV,metaPlan});
+ return Object.freeze({create,replay,addSource,append,csv,screeningCSV,eventCSV,metaPlan});
 }
 Object.defineProperty(globalThis,'RHMathReview',{value:createReview(),writable:false,configurable:false});
