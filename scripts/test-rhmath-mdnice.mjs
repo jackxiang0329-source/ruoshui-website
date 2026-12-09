@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {test} from 'node:test';
-import {themeHtml,validateOrigin,safeRasterData,safeArticleLink,safeDiagramSource,prepareAiSnapshot,aiSnapshotMatches,buildAiRequest,parseAiCompletion,applyAiSnapshot,recoverySnapshot,findEditorText,replaceEditorText,editorStats,editorSnippet} from '../cloudflare-rh/public/toolbox/mdnice-core.js';
+import {themeHtml,validateOrigin,safeRasterData,safeArticleLink,safeDiagramSource,prepareAiSnapshot,aiSnapshotMatches,buildAiRequest,parseAiCompletion,applyAiSnapshot,recoverySnapshot,findEditorText,replaceEditorText,editorStats,editorSnippet,parseDataChart,renderDataChart} from '../cloudflare-rh/public/toolbox/mdnice-core.js';
 test('separate origin must be explicit, HTTPS and credential-free',()=>{
  const main='https://rhmath.pages.dev';
  assert.equal(validateOrigin({enabled:true,origin:'https://editor.example.org'},main),'https://editor.example.org/');
@@ -147,4 +147,15 @@ test('formula PNG output is bounded and clipboard preserves alternatives',()=>{
  assert.match(src,/img\.alt\|\|'\[图片\]'/);
  assert.match(ui,/import \{articleClipboardText\} from '\.\/mdnice-formula\.js'/);
  assert.match(ui,/\$\('batchFormat'\)\.onchange=invalidateBatch/);
+});
+
+test('native charts are bounded deterministic SVG with accessible data',()=>{
+ const pie='rh-pie\ntitle 实验分组\n甲: 3\n乙: 1\n丙: 0',bar='rh-bar\n甲: 0\n乙: 1.25\n丙: 1000000';
+ assert.equal(parseDataChart(pie).total,4);
+ assert.match(renderDataChart(pie),/75\.0%/);
+ assert.match(renderDataChart('rh-pie\n唯一: 1'),/<circle/);
+ assert.match(renderDataChart(bar),/width="260\.000"/);
+ assert.match(renderDataChart(bar),/<desc id="chart-desc">/);
+ assert.equal(renderDataChart(bar),renderDataChart(bar));
+ for(const bad of ['rh-pie\n甲: 0','rh-bar\n甲: -1','rh-bar\n<script>: 2','rh-pie\n甲: 1\n甲: 2','rh-bar\n甲: 1000001','rh-pie\n甲: 1e3'])assert.throws(()=>parseDataChart(bad));
 });
