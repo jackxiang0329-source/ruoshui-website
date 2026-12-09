@@ -123,6 +123,10 @@
         "scripts/test-ruoshui-account-core.mjs"
       ],
       [
+        "--experimental-sqlite",
+        "scripts/test-ruoshui-workspace-core.mjs"
+      ],
+      [
         "scripts/test-rhmath-network-core.mjs"
       ],
       [

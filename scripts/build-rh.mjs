@@ -14,6 +14,7 @@ runNode(['--experimental-sqlite','scripts/test-ruoshui-site-security.mjs']);
 runNode(['--experimental-sqlite','scripts/test-ruoshui-research-admin-security.mjs']);
 runNode(['scripts/test-ruoshui-cloud-preflight.mjs']);
 runNode(['--experimental-sqlite','scripts/test-ruoshui-account-core.mjs']);
+runNode(['--experimental-sqlite','scripts/test-ruoshui-workspace-core.mjs']);
 runNode(['scripts/test-rhmath-network-core.mjs']);
 runNode(['scripts/test-rhmath-network-gateway.mjs']);
 runNode(['scripts/test-rhmath-network-ui.mjs']);
