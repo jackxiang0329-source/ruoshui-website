@@ -125,3 +125,6 @@
   Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src 'self' https://api.ipify.org https://api6.ipify.org https://api64.ipify.org https://www.cloudflare.com https://bash.ws; img-src https://*.bash.ws; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'
 /network-lab.js
   Cache-Control: no-cache
+
+/network-lab-core.mjs
+  Cache-Control: no-cache
