@@ -6,7 +6,7 @@ const nodes=new Map(),get=id=>{if(!nodes.has(id))nodes.set(id,new Element());ret
 globalThis.document={getElementById:get};globalThis.addEventListener=(n,f)=>events[n]=f;
 const wav=Buffer.alloc(44+32000);wav.write('RIFF');wav.writeUInt32LE(wav.length-8,4);wav.write('WAVEfmt ',8);wav.writeUInt32LE(16,16);wav.writeUInt16LE(1,20);wav.writeUInt16LE(1,22);wav.writeUInt32LE(16000,24);wav.writeUInt32LE(32000,28);wav.writeUInt16LE(2,32);wav.writeUInt16LE(16,34);wav.write('data',36);wav.writeUInt32LE(32000,40);
 let readCount=0,fetches=0,mode='disabled',pending=null;const blob=()=>wav.buffer.slice(wav.byteOffset,wav.byteOffset+wav.byteLength);
-get('file').files=[{name:'lecture.wav',size:wav.length,arrayBuffer:async()=>{readCount++;return blob()}}];get('language').value='chinese';
+get('file').files=[{name:'lecture.wav',size:wav.length,arrayBuffer:async()=>{readCount++;return blob()}}];get('language').value='chinese';get('sourceOffset').value='0';
 const manifest={enabled:true,version:ASR_VERSION,model:ASR_MODEL,revision:ASR_REVISION,release:ASR_RELEASE,bytes:100};
 globalThis.fetch=async(url,options)=>{fetches++;assert.equal(url,ASR_PREFIX+'manifest.json');assert.equal(options.cache,'no-store');if(mode==='delayed')return new Promise(r=>pending=r);return mode==='disabled'?new Response(null,{status:503}):Response.json(manifest)};
 const workers=[];globalThis.Worker=class{constructor(url,options){assert.equal(url,'/toolbox/media-asr-worker.js');assert.deepEqual(options,{type:'module'});this.terminated=false;workers.push(this)}postMessage(data,transfer){assert.equal(data.language,'chinese');assert.equal(data.type,'start');assert.ok(data.wav instanceof ArrayBuffer);assert.equal(transfer[0],data.wav)}terminate(){this.terminated=true}send(data){this.onmessage({data})}};
@@ -22,3 +22,7 @@ get('language').fire('change');assert.equal(get('save').hidden,true);assert.deep
 submit();await idle();events.pagehide();assert.equal(workers[3].terminated,true);assert.equal(get('run').disabled,false);
 const html=readFileSync(new URL('../cloudflare-rh/public/toolbox/media-asr.html',import.meta.url),'utf8'),js=readFileSync(new URL('../cloudflare-rh/public/toolbox/media-asr.js',import.meta.url),'utf8');for(const m of js.matchAll(/\$\('([^']+)'\)/g))assert.ok(html.includes('id="'+m[1]+'"'),m[1]);assert.ok(!/\b(?:innerHTML|localStorage|sessionStorage|indexedDB)\b/.test(js));
 console.log('ASR 页面控制器：禁用资源、明确同意、取消、迟到消息、SRT 校验、资源释放及离页保护通过（模拟 DOM/Worker）');
+
+get('sourceOffset').value='120.125';get('sourceOffset').fire('change');submit();await idle();const latest=workers.at(-1);latest.send({type:'result',result});assert.match(get('preview').value,/00:02:00,125 --> 00:02:01,125/);assert.match(get('status').textContent,/120.125 秒/);
+get('sourceOffset').value='-1';get('sourceOffset').fire('change');const beforeFetch=fetches;submit();await idle();assert.equal(fetches,beforeFetch);assert.equal(get('save').hidden,true);assert.match(get('status').textContent,/原媒体起点/);
+console.log('分段原媒体起点校验、偏移预览与失效下载清理通过');
