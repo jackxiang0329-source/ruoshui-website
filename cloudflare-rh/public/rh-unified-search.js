@@ -22,7 +22,7 @@ export function createDirectoryIndex(entries){
    if(!aliases.length||!terms.every(t=>aliases.some(a=>a.key.includes(t))))continue;
    const ranked=aliases.map(({row,name,key},index)=>({row,index,rank:terms.filter(t=>!name.includes(t)).length,
     missing:terms.filter(t=>!key.includes(t)).length,exact:!terms.length?2:name===normalized?0:name.startsWith(normalized)?1:2}));
-   ranked.sort((a,b)=>a.rank-b.rank||a.missing-b.missing||a.exact-b.exact||a.index-b.index);
+   ranked.sort((a,b)=>a.rank-b.rank||a.missing-b.missing||a.exact-b.exact||a.row.name.localeCompare(b.row.name,'zh-CN')||a.index-b.index);
    const best=ranked[0];matches.push({...best.row,rank:best.rank,exact:best.exact});
   }
   matches.sort((a,b)=>a.rank-b.rank||a.exact-b.exact||a.name.localeCompare(b.name,'zh-CN')||a.href.localeCompare(b.href));

@@ -95,3 +95,18 @@ const origin='https://rhmath.pages.dev';
 for(const href of ['/latex.html#rhEditor','/research-compute.html?rhMethod=a#rhResearchConsole','http://127.0.0.1:8765/'])assert.equal(isSearchableHref(href,origin),true,href);
 for(const href of [null,'https://example.org/','//example.org/','/\\example.org/','/\t/example.org/','javascript:alert(1)','http://127.0.0.1:8765/extra'])assert.equal(isSearchableHref(href,origin),false,String(href));
 
+
+// 主分支 #58 回归：保留更完整的预索引与分页，并验证别名稳定排序。
+{
+ const mainAliases=[{href:'/a',name:'综合工作台',context:'LaTeX 数学'},{href:'/a',name:'LaTeX 数学',context:'专业出版'},{href:'/b',name:'LaTeX',context:'数学'}];
+ assert.equal(searchEntries(mainAliases,'ＬａＴｅＸ 数学').rows[0].name,'LaTeX 数学');
+ assert.equal(searchEntries(mainAliases,'LaTeX 数学').total,2);
+ assert.equal(searchEntries([...mainAliases].reverse(),'LaTeX 数学').rows[0].name,'LaTeX 数学');
+ assert.equal(searchEntries(mainAliases,'专业出版').rows[0].href,'/a');
+ assert.equal(searchEntries(mainAliases,'latex latex 数学').rows[0].rank,0);
+ assert.equal(searchEntries([null,{href:'/bad',name:2},...mainAliases],'latex',NaN).total,2);
+ assert.equal(searchEntries(mainAliases,'latex',0).rows.length,1);
+ const tied=[{href:'/same',name:'Zebra tool',context:'math'},{href:'/same',name:'Alpha tool',context:'math'}];
+ assert.equal(searchEntries(tied,'math').rows[0].name,'Alpha tool');
+ assert.equal(searchEntries([...tied].reverse(),'math').rows[0].name,'Alpha tool');
+}
