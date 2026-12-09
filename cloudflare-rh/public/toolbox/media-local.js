@@ -4,7 +4,7 @@ const $=id=>document.getElementById(id),form=$('localForm'),run=$('run'),cancel=
 let enabled=false,active=null,outputURL=null,epoch=0;
 function controls(){run.disabled=!enabled||!!active;cancel.disabled=!active}
 function release(){if(outputURL)URL.revokeObjectURL(outputURL);outputURL=null;save.hidden=true;save.removeAttribute('href')}
-function fields(){const op=$('operation').value;$('trimFields').hidden=!['trim','frame'].includes(op);$('durationField').hidden=op!=='trim';$('qualityFields').hidden=op!=='compress';$('speechFields').hidden=op!=='speech'}
+function fields(){const op=$('operation').value;$('trimFields').hidden=!['trim','frame'].includes(op);$('durationField').hidden=op!=='trim';$('qualityFields').hidden=op!=='compress';$('speechFields').hidden=op!=='speech';$('speechStart').disabled=op!=='speech';$('speechDuration').disabled=op!=='speech'}
 $('operation').addEventListener('change',fields);
 function stop(message){epoch++;const current=active;active=null;try{current?.terminate()}catch{}progress.hidden=true;status.textContent=message;controls()}
 cancel.addEventListener('click',()=>stop('已取消本地处理'));
@@ -13,7 +13,7 @@ addEventListener('pagehide',()=>{stop('');release()});
 async function check(){try{const r=await fetch(MEDIA_RUNTIME+'manifest.json',{cache:'no-store',signal:AbortSignal.timeout(8000)});const m=await r.json();enabled=r.ok&&m.wrapper==='0.12.15'&&m.core==='0.12.10'&&m.enabled===true}catch{}$('engineStatus').textContent=enabled?'引擎资源已登记；实际可用性以处理结果为准。':'管理员尚未启用本地 FFmpeg 引擎。网络媒体下载模块不受影响。';controls()}
 form.addEventListener('submit',async e=>{
  e.preventDefault();if(!enabled||active)return;
- const file=$('file').files[0],operation=$('operation').value,speechStart=Number($('speechStart').value),speechDuration=Number($('speechDuration').value);let task;try{task=mediaCommand({name:file?.name,size:file?.size,operation,speechStart,speechDuration,start:Number($('start').value),duration:Number($('duration').value),quality:$('quality').value})}catch(e){status.textContent=e.message;return}
+ const file=$('file').files[0],operation=$('operation').value,speechStart=$('speechStart').value===''?NaN:Number($('speechStart').value),speechDuration=$('speechDuration').value===''?NaN:Number($('speechDuration').value);let task;try{task=mediaCommand({name:file?.name,size:file?.size,operation,speechStart,speechDuration,start:Number($('start').value),duration:Number($('duration').value),quality:$('quality').value})}catch(e){status.textContent=e.message;return}
  release();const id=++epoch;let ffmpeg=null;let timedOut=false;
  // 在动态导入阶段也锁定操作；终止后不允许迟到任务更新界面。
  active={terminate:()=>ffmpeg?.terminate()};controls();status.textContent='正在加载本地引擎…';progress.hidden=false;progress.removeAttribute('value');
