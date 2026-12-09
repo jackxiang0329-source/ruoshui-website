@@ -34,6 +34,46 @@ export function normalizeStyle(value){
  const css=value.css??'';parseArticleCss(css);
  return {accent,font,line,width,...(css?{css}:{})};
 }
+export const PUBLISH_PROFILES=Object.freeze(['generic','wechat','zhihu','juejin']);
+export function normalizePublish(value){
+ if(value===undefined)return {profile:'generic',toc:false};
+ if(!value||!PUBLISH_PROFILES.includes(value.profile)||typeof value.toc!=='boolean')throw Error('发布配置无效');
+ return {profile:value.profile,toc:value.toc};
+}
+export function validatePresets(value){
+ if(value===undefined)return [];
+ if(!Array.isArray(value)||value.length>30)throw Error('主题数量或格式无效');
+ const ids=new Set(),names=new Set();
+ return value.map(p=>{
+  if(!p||typeof p.id!=='string'||!/^[a-zA-Z0-9_-]{1,80}$/.test(p.id)||ids.has(p.id)||typeof p.name!=='string'||!p.name.trim()||p.name.trim().length>60||names.has(p.name.trim())||!THEMES.includes(p.theme))throw Error('主题编号、名称或样式无效');
+  ids.add(p.id);names.add(p.name.trim());return {id:p.id,name:p.name.trim(),theme:p.theme,style:normalizeStyle(p.style)};
+ });
+}
+export function savePreset(x,preset){
+ const list=validatePresets(x.presets),existing=list.find(p=>p.id===preset.id);
+ const next=validatePresets(existing?list.map(p=>p.id===preset.id?preset:p):[...list,preset]);
+ return {...x,presets:next};
+}
+export function removePreset(x,id){
+ const list=validatePresets(x.presets);if(!list.some(p=>p.id===id))throw Error('主题不存在');
+ return {...x,presets:list.filter(p=>p.id!==id)};
+}
+export function applyPreset(x,id,now=Date.now()){
+ const p=validatePresets(x.presets).find(p=>p.id===id);if(!p)throw Error('主题不存在');
+ return editDocument(x,{...activeDocument(x),theme:p.theme,style:p.style},now);
+}
+export function mergePresets(current,incoming,makeId){
+ const list=validatePresets(current),ids=new Set(list.map(p=>p.id)),names=new Set(list.map(p=>p.name));let added=0;
+ for(const p of validatePresets(incoming)){
+  if(list.some(q=>q.name===p.name&&q.theme===p.theme&&JSON.stringify(q.style)===JSON.stringify(p.style)))continue;
+  let id=p.id,name=p.name;
+  if(ids.has(id))id=makeId();
+  if(ids.has(id))throw Error('主题编号冲突');
+  for(let n=2;names.has(name);n++){const suffix=' ('+n+')';name=p.name.slice(0,60-suffix.length)+suffix}
+  ids.add(id);names.add(name);list.push({...p,id,name});added++;
+ }
+ return {presets:validatePresets(list),added};
+}
 const MAX_DOCS=30, MAX_TEXT=50000, MAX_HISTORY=5, MAX_JSON=1500000;
 const fail=()=>{throw Error('文章库格式或容量无效')};
 const string=(s,n)=>typeof s==='string'&&s.length<=n;
@@ -43,23 +83,23 @@ export function validateLibrary(raw){
  const x=JSON.parse(raw);
  if(!x||x.version!==2||!Number.isSafeInteger(x.revision)||x.revision<0||!Array.isArray(x.docs)||!x.docs.length||x.docs.length>MAX_DOCS)fail();
  const ids=new Set();
- const snapshot=d=>{if(!d||!string(d.title,100)||!string(d.folder,80)||!string(d.body,MAX_TEXT)||!THEMES.includes(d.theme)||!Number.isSafeInteger(d.updated)||d.updated<0)fail();return {title:d.title,folder:d.folder,body:d.body,theme:d.theme,style:normalizeStyle(d.style),updated:d.updated}};
+ const snapshot=d=>{if(!d||!string(d.title,100)||!string(d.folder,80)||!string(d.body,MAX_TEXT)||!THEMES.includes(d.theme)||!Number.isSafeInteger(d.updated)||d.updated<0)fail();return {title:d.title,folder:d.folder,body:d.body,theme:d.theme,style:normalizeStyle(d.style),publish:normalizePublish(d.publish),updated:d.updated}};
  const docs=x.docs.map(d=>{if(!d||!string(d.id,80)||!d.id||ids.has(d.id)||!Array.isArray(d.history)||d.history.length>MAX_HISTORY)fail();ids.add(d.id);return {id:d.id,...snapshot(d),history:d.history.map(snapshot)}});
  if(!ids.has(x.active))fail();
- return {version:2,revision:x.revision,active:x.active,docs};
+ return {version:2,revision:x.revision,active:x.active,docs,presets:validatePresets(x.presets)};
 }
 export function encodeLibrary(x){const raw=JSON.stringify(x);validateLibrary(raw);return raw}
-export function newDocument(id,body='',now=Date.now()){return {id,title:'未命名文章',folder:'',body,theme:'classic',style:{...DEFAULT_STYLE},updated:now,history:[]}}
-export function initialLibrary(id,body='',now=Date.now()){return {version:2,revision:0,active:id,docs:[newDocument(id,body,now)]}}
+export function newDocument(id,body='',now=Date.now()){return {id,title:'未命名文章',folder:'',body,theme:'classic',style:{...DEFAULT_STYLE},publish:normalizePublish(),updated:now,history:[]}}
+export function initialLibrary(id,body='',now=Date.now()){return {version:2,revision:0,active:id,docs:[newDocument(id,body,now)],presets:[]}}
 export function activeDocument(x){return x.docs.find(d=>d.id===x.active)}
 export function editDocument(x,fields,now=Date.now()){
- const d=activeDocument(x);const next={...d,title:cleanTitle(fields.title),folder:String(fields.folder||'').trim().slice(0,80),body:fields.body,theme:fields.theme,style:normalizeStyle(fields.style??d.style),updated:now};
- if(['title','folder','body','theme'].every(k=>d[k]===next[k])&&JSON.stringify(d.style)===JSON.stringify(next.style))return x;
+ const d=activeDocument(x);const next={...d,title:cleanTitle(fields.title),folder:String(fields.folder||'').trim().slice(0,80),body:fields.body,theme:fields.theme,style:normalizeStyle(fields.style??d.style),publish:normalizePublish(fields.publish??d.publish),updated:now};
+ if(['title','folder','body','theme'].every(k=>d[k]===next[k])&&JSON.stringify(d.style)===JSON.stringify(next.style)&&JSON.stringify(d.publish)===JSON.stringify(next.publish))return x;
  return {...x,docs:x.docs.map(a=>a.id===d.id?next:a)};
 }
 export function checkpoint(x){
  const d=activeDocument(x);const {id,history,...saved}=d;
- if(history.length&&['title','folder','body','theme'].every(k=>history[0][k]===saved[k])&&JSON.stringify(history[0].style)===JSON.stringify(saved.style))return x;
+ if(history.length&&['title','folder','body','theme'].every(k=>history[0][k]===saved[k])&&JSON.stringify(history[0].style)===JSON.stringify(saved.style)&&JSON.stringify(history[0].publish)===JSON.stringify(saved.publish))return x;
  return {...x,docs:x.docs.map(a=>a.id===id?{...a,history:[saved,...history].slice(0,MAX_HISTORY)}:a)};
 }
 export function restoreCheckpoint(x,index,now=Date.now()){
@@ -94,6 +134,7 @@ export function mergeBackup(current,raw,makeId){
   if(ids.has(id)){id=makeId();if(ids.has(id)||typeof id!=='string'||!id||id.length>80)throw Error('导入编号冲突')}
   ids.add(id);additions.push({...doc,id});
  }
- const next={...current,docs:[...current.docs,...additions]};
- encodeLibrary(next);return {next,added:additions.length};
+ const merged=mergePresets(current.presets,incoming.presets,makeId);
+ const next={...current,docs:[...current.docs,...additions],presets:merged.presets};
+ encodeLibrary(next);return {next,added:additions.length,presetsAdded:merged.added};
 }
