@@ -21,6 +21,8 @@
 - [历史 v3.3.0 完整部署包](releases/rhmath-local-v3.3.0.zip)（Windows 解压后运行 DEPLOY-RHMATH.cmd）。
 - [历史 v3.3.0 Pages 直传包](releases/rhmath-pages-v3.3.0.zip)（上传至既有 rhmath 生产项目）。
 
+- [视频与音频下载](docs/rhmath-media.md)：独立 Cobalt 可选工具，需配置授权实例和访问口令；未配置时不可用。
+
 ## 项目目录
 
 | 路径 | 内容 |
