@@ -92,6 +92,13 @@ jobs:
         with:
           node-version: '22'
       - run: pnpm install --frozen-lockfile
+      - name: Check production source syntax before building
+        run: |
+          node --check cloudflare-rh/public/toolbox/mdnice.js
+          node --check cloudflare-rh/public/toolbox/mdnice-core.js
+          node --check cloudflare-rh/public/toolbox/mdnice-library.js
+          node --check cloudflare-rh/src/mdnice-renderer.js
+          node --check scripts/mdnice/browser-check.mjs
       - run: node --test scripts/test-rhmath-mdnice.mjs scripts/test-rhmath-mdnice-library.mjs
       - run: node scripts/mdnice/build-native.mjs
       - name: Install pinned browser runner separately
