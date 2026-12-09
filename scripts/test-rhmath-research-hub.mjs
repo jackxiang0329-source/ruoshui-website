@@ -15,7 +15,7 @@ assert.equal(researchEntry('?rhLocal=evil').local,undefined);assert.equal(resear
 
 for(const key of Object.keys(pages))assert.ok(html.includes('href="'+routePath(key)+'"'));
 assert.ok(html.includes('href="/latex.html#rhPublication"'));
-const stablePlatformRoutes=['/research-projects.html','/exam/','/exam-live/','/exam-ai/','/toolbox/','/toolbox/media-subtitles.html','/toolbox/media-local.html','/open-math/problems/','/latex.html#rhMathConsole','/research-compute.html#rhResearchConsole'];
+const stablePlatformRoutes=['/network-lab.html','/research-projects.html','/exam/','/exam-live/','/exam-ai/','/toolbox/','/toolbox/media-subtitles.html','/toolbox/media-local.html','/open-math/problems/','/latex.html#rhMathConsole','/research-compute.html#rhResearchConsole'];
 for(const route of stablePlatformRoutes)assert.ok(html.includes('href="'+route+'"'),'Missing platform route: '+route);
 assert.ok(readFileSync(new URL('../cloudflare-rh/public/latex.html',import.meta.url),'utf8').includes('id="rhPublication"'));
 const entries=[{href:'/a',name:'LaTeX 出版',context:'数学'}, {href:'/a',name:'LaTeX 出版',context:'重复'},{href:'/b',name:'实验分析',context:'LaTeX 数学'}];
