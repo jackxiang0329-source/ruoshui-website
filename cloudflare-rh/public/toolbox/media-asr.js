@@ -8,8 +8,9 @@ function controls(){run.disabled=!!active;cancel.disabled=!active}
 function release(){if(link)URL.revokeObjectURL(link);link=null;save.hidden=true;save.removeAttribute('href');preview.value='';$('batchProgress').hidden=true;$('batchProgress').removeAttribute('value')}
 function stop(message){epoch++;const job=active;active=null;if(job){clearTimeout(job.timer);job.abort.abort();job.worker?.terminate()}controls();$('batchProgress').hidden=true;status.textContent=message}
 async function start(){
- if(active)return;release();const file=$('file').files[0],language=$('language').value,batch=$('batchMode').checked,target=Number($('batchTarget').value);
+ if(active)return;release();const file=$('file').files[0],language=$('language').value,batch=$('batchMode').checked,target=Number($('batchTarget').value),mode=$('preprocessMode').value||'standard';
  if(!file||!/\.wav$/i.test(file.name)||file.size<44||file.size>(batch?SPEECH_BATCH_MAX_BYTES:ASR_MAX_WAV)||!ASR_LANGUAGES.includes(language)){status.textContent=batch?'请选择不超过 32 MiB 的标准长 PCM WAV。':'请选择转写专用 WAV（16 kHz 单声道 PCM，最多 120 秒）。';return}
+ if(!['standard','enhanced'].includes(mode)){status.textContent='未知音频预处理模式';return}
  if(batch&&(!Number.isInteger(target)||target<10||target>120)){status.textContent='目标分段长度须为 10–120 整秒';return}
  if(!$('consent').checked){status.textContent='请确认下载本地模型资源及设备负担说明。';return}
  let offset;try{offset=sourceOffsetMs($('sourceOffset').value)}catch(e){status.textContent=e.message;return}
@@ -39,10 +40,10 @@ async function start(){
     stop('转写完成：'+r.count+' 条；'+(batch?'共 '+r.segments+' 段，跳过恒定段 '+r.skipped+' 段；':'')+'原媒体时间偏移 '+(offset/1000).toFixed(3)+' 秒；请人工核对识别结果。'+(r.warnings.length?' '+r.warnings.join('；'):''));
    }catch(e){release();stop('转写失败：'+e.message)}
   };worker.onerror=()=>{if(id===epoch)stop('本地模型 Worker 加载或执行失败。')};worker.onmessageerror=()=>{if(id===epoch)stop('本地模型返回无效消息。')};
-  status.textContent='初始化本地模型 Worker…';if(batch)worker.postMessage({type:'batch',file,language,target});else worker.postMessage({type:'start',wav,language},[wav]);
+  status.textContent='初始化本地模型 Worker…';if(batch)worker.postMessage({type:'batch',file,language,target,mode});else worker.postMessage({type:'start',wav,language,mode},[wav]);
  }catch(e){if(id===epoch)stop('转写未完成：'+String(e?.message||e).slice(0,300))}
 }
 $('form').addEventListener('submit',e=>{e.preventDefault();start()});cancel.addEventListener('click',()=>stop('已取消转写'));
-for(const id of ['file','language','consent','sourceOffset','batchMode','batchTarget'])$(id).addEventListener('change',()=>{stop('');release();batchFields()});
+for(const id of ['file','language','consent','sourceOffset','batchMode','batchTarget','preprocessMode'])$(id).addEventListener('change',()=>{stop('');release();batchFields()});
 function batchFields(){$('batchTargetField').hidden=!$('batchMode').checked;$('batchTarget').disabled=!$('batchMode').checked}
 $('clear').addEventListener('click',()=>{stop('');release();$('form').reset();batchFields()});addEventListener('pagehide',()=>{stop('');release()});controls();batchFields();
