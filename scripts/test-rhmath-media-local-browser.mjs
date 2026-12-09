@@ -37,10 +37,10 @@ try{
  await page.goto(origin+'/toolbox/media-local.html');await page.waitForFunction(()=>!document.getElementById('run').disabled);
  // 长 WAV 自动分段：真实浏览器中规划并下载，逐字节核对原始样本。
  const long=Buffer.alloc(44+11*16000*2);long.write('RIFF');long.writeUInt32LE(long.length-8,4);long.write('WAVEfmt ',8);long.writeUInt32LE(16,16);long.writeUInt16LE(1,20);long.writeUInt16LE(1,22);long.writeUInt32LE(16000,24);long.writeUInt32LE(32000,28);long.writeUInt16LE(2,32);long.writeUInt16LE(16,34);long.write('data',36);long.writeUInt32LE(long.length-44,40);
- for(let i=0;i<11*16000;i++)long.writeInt16LE(i>=8*16000&&i<9*16000?0:i%2?4000:-4000,44+i*2);
+ for(let i=0;i<11*16000;i++)long.writeInt16LE(i>=8*16000&&i<9*16000?0:Math.round(4000*Math.sin(2*Math.PI*440*i/16000)),44+i*2);
  await page.locator('#batchFile').setInputFiles({name:'long.wav',mimeType:'audio/wav',buffer:long});
  await page.locator('#batchTarget').fill('10');await page.locator('#batchPlan').click();
- await page.waitForFunction(()=>!document.getElementById('batchResults').hidden);
+ await page.waitForFunction(()=>!document.getElementById('batchResults').hidden&&!document.getElementById('batchSave').hidden);
  assert.equal(await page.locator('#batchSegment option').count(),2);
  assert.match(await page.locator('#batchDetail').innerText(),/低能量切点/);
  let cursor=0,firstSamples=0;
@@ -101,13 +101,13 @@ try{
   const path=join(tmp,download.suggestedFilename());await download.saveAs(path);
   return {path,data:await readFile(path)};
  }
- for(const op of ['mp4','webm','mp3','speech','mute','compress','trim','frame','subtitle']){
+ for(const op of ['mp4','webm','mp3','speech','speech-long','mute','compress','trim','frame','subtitle']){
   const output=await convert(op);assert.ok(output.data.length>0,op);
   if(op==='subtitle'){assert.match(output.data.toString('utf8'),/RHMath synthetic subtitle/);assert.match(output.data.toString('utf8'),/00:00:00,1\d\d --> 00:00:01,6\d\d/);continue}
   if(op==='frame'){assert.deepEqual([...output.data.subarray(0,8)],[137,80,78,71,13,10,26,10]);assert.equal(output.data.readUInt32BE(16),160);assert.equal(output.data.readUInt32BE(20),120);continue}
   const info=JSON.parse(execFileSync('ffprobe',['-v','error','-show_streams','-show_format','-of','json',output.path],{encoding:'utf8',timeout:30000}));
   const v=info.streams.find(s=>s.codec_type==='video'),a=info.streams.find(s=>s.codec_type==='audio');
-  if(op==='speech'){assert.equal(a?.codec_name,'pcm_s16le');assert.equal(a?.sample_rate,'16000');assert.equal(a?.channels,1);assert.equal(v,undefined);const speech=inspectSpeechWav(output.data);assert.ok(speech.seconds>=1.8&&speech.seconds<=2.2);assert.match(await page.locator('#status').innerText(),/尚未执行语音识别/)}
+  if(op==='speech'||op==='speech-long'){assert.equal(a?.codec_name,'pcm_s16le');assert.equal(a?.sample_rate,'16000');assert.equal(a?.channels,1);assert.equal(v,undefined);const speech=inspectSpeechWav(output.data);assert.ok(speech.seconds>=1.8&&speech.seconds<=2.2);assert.match(await page.locator('#status').innerText(),/尚未执行语音识别/)}
   else if(op==='mp3'){assert.equal(a?.codec_name,'mp3');assert.equal(v,undefined)}
   else {assert.equal(v?.codec_name,op==='webm'?'vp9':'h264');assert.equal(v.width%2,0);assert.equal(v.height%2,0);if(op==='mute')assert.equal(a,undefined);else assert.equal(a?.codec_name,op==='webm'?'opus':'aac')}
   if(op==='trim'){const d=Number(info.format.duration);assert.ok(d>=0.6&&d<=1.1,'trim duration '+d)}
