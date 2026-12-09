@@ -1,5 +1,15 @@
 // 统一工作台入口及静态交付契约；不包含运行时密钥、外站或执行权限。
 export const PLATFORM_CARDS=Object.freeze([
+{
+  "title": "Markdown Nice 排版",
+  "description": "本机 Markdown 编辑、主题与富文本导出；独立开源编辑器需管理员验收后启用。",
+  "links": [
+    {
+      "href": "/toolbox/mdnice.html",
+      "label": "进入 Markdown 排版工作台"
+    }
+  ]
+},
   {
     "title": "统一项目中心",
     "description": "本机资料摘要、跨模块任务计划、版本冲突检测和清单备份；不上传原件。",
@@ -89,8 +99,8 @@ export const PLATFORM_CARDS=Object.freeze([
     ]
   }
 ].map(card=>Object.freeze({...card,links:Object.freeze(card.links.map(link=>Object.freeze(link)))})));
-export const PLATFORM_REQUIRED_ROUTES=Object.freeze(["/exam/","/exam-live/","/exam-ai/","/toolbox/","/research-projects.html","/pdf-collector/","/hosted-ai/","/toolbox/media.html"]);
-export const PLATFORM_AUXILIARY_FILES=Object.freeze(["pdf-collector/index.html","pdf-collector/rhmath-pdf-collector.py","pdf-collector/START-RHMATH-PDF.cmd","hosted-ai/index.html","hosted-ai/app.mjs","hosted-ai/style.css","toolbox/media.html","toolbox/media.js"]);
+export const PLATFORM_REQUIRED_ROUTES=Object.freeze(["/exam/","/exam-live/","/exam-ai/","/toolbox/","/research-projects.html","/pdf-collector/","/hosted-ai/","/toolbox/media.html","/toolbox/mdnice.html"]);
+export const PLATFORM_AUXILIARY_FILES=Object.freeze(["pdf-collector/index.html","pdf-collector/rhmath-pdf-collector.py","pdf-collector/START-RHMATH-PDF.cmd","hosted-ai/index.html","hosted-ai/app.mjs","hosted-ai/style.css","toolbox/media.html","toolbox/media.js","toolbox/mdnice.html","toolbox/mdnice.js","toolbox/mdnice-core.js","toolbox/mdnice-config.json"]);
 export function platformCardsHtml(escape){
  return PLATFORM_CARDS.map(card=>`<article class="tile"><h3>${escape(card.title)}</h3><p>${escape(card.description)}</p>${card.links.map(link=>`<a href="${escape(link.href)}">${escape(link.label)}</a>`).join(" · ")}</article>`).join("");
 }
