@@ -78,7 +78,7 @@ export async function runBatchAsr(runtime,wav,language,target=120,stage=()=>{},m
    if(i<resume.length&&(!saved||saved.index!==i||saved.startSample!==s.startSample||saved.endSample!==s.endSample||typeof saved.skipped!=='boolean'))throw Error('断点分段边界不匹配');
    let prepared;
    try{prepared=prepareSpeechForAsr(exportSpeechSegment(wav,s),mode)}
-   catch(e){if(e?.code!=='SPEECH_CONSTANT')throw e;if(saved&&(!saved.skipped||saved.srt!==null||!Array.isArray(saved.warnings)||saved.warnings.length))throw Error('断点静音记录无效');skipped++;warnings.add('第 '+(i+1)+' 段为恒定或近恒定信号，未执行识别');records.push({index:i,startSample:s.startSample,endSample:s.endSample,skipped:true,srt:null,warnings:[]});if(i>=resume.length)await checkpoint(records);continue}
+   catch(e){if(e?.code!=='SPEECH_CONSTANT')throw e;if(saved&&(!saved.skipped||saved.srt!==null||!Array.isArray(saved.warnings)||saved.warnings.length))throw Error('断点静音记录无效');skipped++;warnings.add('第 '+(i+1)+' 段为恒定或近恒定信号，未执行识别');records.push({index:i,startSample:s.startSample,endSample:s.endSample,skipped:true,srt:null,warnings:[]});if(saved)stage('resumed',{index:i+1,total});if(i+1>=resume.length)await checkpoint(records);continue}
    if(saved?.skipped)throw Error('断点不可跳过非恒定音频');
    if(prepared.enhancement){const q=prepared.enhancement;quality.samples+=q.samples;quality.beforeSq+=q.beforeRms**2*q.samples;quality.afterSq+=q.afterRms**2*q.samples;quality.beforePeak=Math.max(quality.beforePeak,q.beforePeak);quality.afterPeak=Math.max(quality.afterPeak,q.afterPeak);quality.attenuatedFrames+=q.attenuatedFrames;if(q.gateApplied)quality.gateSegments++}
    let result;
@@ -113,7 +113,7 @@ export async function runBatchAsr(runtime,wav,language,target=120,stage=()=>{},m
     if(cues.length&&c.start<cues.at(-1).start)throw Error('合并字幕时间逆序');
     cues.push(c);
    }
-   if(i>=resume.length)await checkpoint(records);
+   if(i+1>=resume.length)await checkpoint(records);
   }
   if(!cues.length)throw Error('长音频未获得可导出的字幕');
   const srt=exportSubtitles(cues,'srt'),parsed=parseSubtitles(srt);
