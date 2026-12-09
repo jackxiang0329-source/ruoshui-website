@@ -19,7 +19,13 @@ assert.equal((await networkLab(request('intel',{method:'POST'}),{})).status,200)
 assert.equal((await (await networkLab(request('intel',{method:'POST'}),{})).json()).available,false);
 assert.equal((await networkLab(request('unknown'),{})).status,404);
 const html=await readFile('cloudflare-rh/public/network-lab.html','utf8');
-for(const id of ['ip','env','speed','routes','run','stop','export','consent','intel','status'])assert.ok(html.includes('id="'+id+'"'),id);
+for(const id of ['summary','ip','env','speed','routes','run','stop','export','consent','intel','status'])assert.ok(html.includes('id="'+id+'"'),id);
+assert.ok(!/<a[^>]+href="https:\/\//.test(html),'网络检测不得要求外部网页跳转');
+const client=await readFile('cloudflare-rh/public/network-lab.js','utf8');
+assert.ok(client.includes('dnsProbe(signal)'));
+assert.ok(client.includes("render('summary'"));
+const headers=await readFile('cloudflare-rh/public/_headers','utf8');
+assert.ok(headers.includes('img-src https://*.bash.ws'));
 for(const file of ['cloudflare-rh/public/research-hub.html','cloudflare-rh/public/toolbox/index.html'])assert.ok((await readFile(file,'utf8')).includes('href="/network-lab.html"'));
 assert.ok((await readFile('cloudflare-rh/src/worker.js','utf8')).includes("return networkLab(request,env)"));
 console.log('RHMath 网络诊断：固定载荷、方法限制、缺失情报及导航回归通过');
