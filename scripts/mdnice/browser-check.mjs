@@ -270,6 +270,11 @@ try{
  const batchDownload=page.waitForEvent('download');await page.locator('#batchDownload').click();const batchFile=await batchDownload;
  assert.equal(batchFile.suggestedFilename(),'rhmath-article-svg.html');
  const batchHtml=await readFile(await batchFile.path(),'utf8');assert.equal((batchHtml.match(/data:image\/svg\+xml;charset=utf-8,/g)||[]).length,2);assert.doesNotMatch(batchHtml,/<math\b/);assert.match(batchHtml,/\$notmath\$/);
+ await page.locator('#batchFormat').selectOption('png');assert.equal(await page.locator('#batchDownload').isDisabled(),true);
+ await page.locator('#batchRun').click();await page.locator('#batchStatus').getByText('已转换 2 条公式',{exact:false}).waitFor();
+ const pngBatchDownload=page.waitForEvent('download');await page.locator('#batchDownload').click();const pngBatchFile=await pngBatchDownload;
+ assert.equal(pngBatchFile.suggestedFilename(),'rhmath-article-png.html');
+ const pngBatchHtml=await readFile(await pngBatchFile.path(),'utf8');assert.equal((pngBatchHtml.match(/data:image\/png;base64,/g)||[]).length,2);assert.doesNotMatch(pngBatchHtml,/<math\b/);
  await page.locator('#source').fill('修改正文');assert.equal(await page.locator('#batchDownload').isDisabled(),true);
  await page.locator('#diagramPanel summary').click();
  await page.locator('#diagramSource').fill('flowchart LR\nA[开始] --> B{判断}\nB --> C[结束]');
