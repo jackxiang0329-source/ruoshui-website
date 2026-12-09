@@ -151,7 +151,7 @@ jobs:
         run: |
           set -euo pipefail
           curl --fail --silent --show-error --retry 5 --retry-all-errors --retry-delay 5 https://rhmath.pages.dev/open-math-release.json -o /tmp/om-release.json
-          node -e 'const d=require("/tmp/om-release.json");if(d.revision!==process.env.GITHUB_SHA||d.openMathSchema!=="0006"||d.homepage!=="open-math"||d.rhCollection!=="retired")process.exit(1)'
+          node -e 'const d=require("/tmp/om-release.json");if(d.revision!==process.env.GITHUB_SHA||d.openMathSchema!=="0006"||d.homepage!=="ruoshui-toolbox"||d.rhCollection!=="retired")process.exit(1)'
           curl --fail --silent --show-error https://rhmath.pages.dev/latex.html -o /tmp/rh-latex.html
           grep -q '在线 LaTeX 工作台' /tmp/rh-latex.html
           cmp /tmp/rh-latex.html dist-rh/latex.html
