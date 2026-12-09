@@ -78,8 +78,8 @@ export async function verifyLatexDist(root){
  for(const route of PLATFORM_REQUIRED_ROUTES)if(!hub.includes('href="'+route+'"'))throw Error('Missing integrated platform route: '+route);
  const collector=await readFile(join(root,'pdf-collector/index.html'),'utf8');
  for(const path of ['/pdf-collector/rhmath-pdf-collector.py','/pdf-collector/START-RHMATH-PDF.cmd','/research-projects.html'])if(!collector.includes('href="'+path+'"'))throw Error('Missing PDF collector route: '+path);
- const media=await readFile(join(root,'toolbox/media.html'),'utf8'),toolbox=await readFile(join(root,'toolbox/index.html'),'utf8');
- if(!media.includes('src="/toolbox/media.js"')||!media.includes('href="/research-hub.html"')||!toolbox.includes('href="/toolbox/media.html"'))throw Error('Invalid media tool entry');
+ const media=await readFile(join(root,'toolbox/media.html'),'utf8'),toolbox=await readFile(join(root,'toolbox/index.html'),'utf8'),mediaController=await readFile(join(root,'toolbox/media.js'),'utf8');
+ if(!media.includes('src="/toolbox/media.js"')||!media.includes('href="/research-hub.html"')||!toolbox.includes('href="/toolbox/media.html"')||!mediaController.includes("'./media-queue.js'"))throw Error('Invalid media tool entry');
  const mdnice=await readFile(join(root,'toolbox/mdnice.html'),'utf8');
  if(!mdnice.includes('src="/toolbox/mdnice.js"')||!toolbox.includes('href="/toolbox/mdnice.html"'))throw Error('Invalid Markdown Nice entry');
  const hosted=await readFile(join(root,'hosted-ai/index.html'),'utf8');
