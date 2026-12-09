@@ -33,6 +33,16 @@ try{
  await page.route('**/*',route=>{if(!route.request().url().startsWith(origin+'/')){external.push(route.request().url());return route.abort()}return route.continue()});
  await page.goto(origin+'/toolbox/mdnice.html');
  await page.locator('[data-insert=bold]').click();await page.locator('#preview strong').getByText('文字').waitFor();
+ await page.locator('#source').fill('甲乙甲');await page.locator('#source').evaluate(el=>el.setSelectionRange(0,0));await page.locator('#findPanel summary').click();
+ await page.locator('#findQuery').fill('甲');await page.locator('#findNext').click();
+ assert.equal(await page.locator('#source').evaluate(el=>el.value.slice(el.selectionStart,el.selectionEnd)),'甲');
+ await page.locator('#replaceText').fill('丙');await page.locator('#replaceOne').click();
+ assert.equal(await page.locator('#source').inputValue(),'丙乙甲');
+ page.once('dialog',d=>d.accept());await page.locator('#replaceAll').click();assert.equal(await page.locator('#source').inputValue(),'丙乙丙');
+ assert.match(await page.locator('#editorStats').textContent(),/3 字符/);
+ await page.locator('#source').evaluate(el=>el.setSelectionRange(0,3));
+ await page.locator('[data-insert=table]').click();assert.match(await page.locator('#source').inputValue(),/^丙乙丙\n\| 列1/);
+ await page.locator('#findPanel summary').click();
  await page.locator('#source').fill('# 标题\n\n公式 $x^2$\n\n| A | B |\n|---|---|\n|1|2|\n\n<script>alert(1)</script>\n\n![remote](https://example.org/image.png)');
  await page.locator('#preview h1').waitFor();await page.locator('#preview math').waitFor();
  assert.equal(await page.locator('#preview script').count(),0);
