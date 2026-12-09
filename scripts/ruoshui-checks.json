@@ -119,6 +119,10 @@
         "scripts/test-ruoshui-cloud-preflight.mjs"
       ],
       [
+        "--experimental-sqlite",
+        "scripts/test-ruoshui-account-core.mjs"
+      ],
+      [
         "scripts/test-rhmath-network-core.mjs"
       ],
       [
