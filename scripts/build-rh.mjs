@@ -57,7 +57,7 @@ let hasText=false;try{await readFile('cloudflare-rh/public/open-math-text/manife
 const routeSource=await readFile('cloudflare-rh/public/open-math-pages.js','utf8');
 const {pages}=await import('data:text/javascript;base64,'+Buffer.from(routeSource).toString('base64'));
 const template=await readFile('dist-rh/open-math.html','utf8');
-await writeFile('dist-rh/index.html',template);
+// 百宝箱首页由 public/index.html 提供；开放数学独立路由沿用原模板。
 for(const [key,page] of Object.entries(pages)){if(key==='home')continue;
 if(!/^[a-z]+(?:\/[a-z]+(?:-[a-z]+)*)?$/.test(key))throw Error('非法开放数学页面路径');
 const dir='dist-rh/open-math/'+key;
@@ -67,7 +67,7 @@ await writeFile(dir+'/index.html',template.replace(/<title>[^<]*<\/title>/,'<tit
 await import('esbuild').then(({build})=>build({entryPoints:['cloudflare-rh/src/worker.js'],outfile:'dist-rh/_worker.js',bundle:true,format:'esm',platform:'neutral',target:'es2022',legalComments:'inline'}));
 const revision=process.env.GITHUB_SHA||'development';
 if(!/^(?:[a-f0-9]{40}|development)$/.test(revision))throw Error('Invalid release revision');
-await writeFile('dist-rh/open-math-release.json',JSON.stringify({revision,openMathSchema:'0006',homepage:'open-math',rhCollection:'retired',builtAt:new Date().toISOString()}));
+await writeFile('dist-rh/open-math-release.json',JSON.stringify({revision,openMathSchema:'0006',homepage:'ruoshui-toolbox',rhCollection:'retired',builtAt:new Date().toISOString()}));
 await writeFile('dist-rh/_routes.json',JSON.stringify({version:1,include:['/api/*','/texlyre/core/busytex/*','/static/media-engine/*'],exclude:[]}));
 const p=JSON.parse(await readFile('dist-rh/problems.json','utf8'));
 if(p.problems.length!==8||p.community.group!=='1098718508'||p.community.title!=='数学爱好者交流群'||p.problems.some(x=>!x.progress?.length))throw Error('Catalog invalid');
