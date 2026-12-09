@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {inspectSpeechWav,speechFloat32,prepareSpeechAudio,enhanceSpeechAudio,prepareSpeechForAsr,planSpeechSegments,exportSpeechSegment,SPEECH_BATCH_MAX_SECONDS,SPEECH_RATE,SPEECH_MAX_SECONDS} from '../cloudflare-rh/public/toolbox/media-speech-audio.js';
+import {inspectSpeechWav,speechFloat32,prepareSpeechAudio,enhanceSpeechAudio,prepareSpeechForAsr,speechPreviewAnalysis,encodeSpeechPreview,compareSpeechPreview,planSpeechSegments,exportSpeechSegment,SPEECH_BATCH_MAX_SECONDS,SPEECH_RATE,SPEECH_MAX_SECONDS} from '../cloudflare-rh/public/toolbox/media-speech-audio.js';
 import {mediaCommand} from '../cloudflare-rh/public/toolbox/media-local-core.js';
 function wav(samples=[-32768,0,32767],extra=false){
  const extraBytes=extra?10:0,b=Buffer.alloc(44+extraBytes+samples.length*2);b.write('RIFF',0);b.writeUInt32LE(b.length-8,4);b.write('WAVEfmt ',8);b.writeUInt32LE(16,16);b.writeUInt16LE(1,20);b.writeUInt16LE(1,22);b.writeUInt32LE(16000,24);b.writeUInt32LE(32000,28);b.writeUInt16LE(2,32);b.writeUInt16LE(16,34);
@@ -63,3 +63,14 @@ assert.equal(enhanceSpeechAudio(Float32Array.of(.1,.2,.3)).audio.length,3);
 const longest=enhanceSpeechAudio(tone(440,.1,120*16000));assert.equal(longest.audio.length,120*16000);assert.ok(longest.metrics.afterPeak<=.980001);
 assert.deepEqual(prepareSpeechForAsr(clean,'standard'),prepareSpeechAudio(clean));assert.throws(()=>prepareSpeechForAsr(clean,'unknown'));assert.ok(prepareSpeechForAsr(clean,'enhanced').enhancement);
 console.log('传统DSP增强：频率响应、低能量衰减、弱声保护、峰值、非有限样本、时长上限及默认兼容通过');
+
+const previewTone=tone(1000),analysis=speechPreviewAnalysis(previewTone);
+assert.equal(analysis.frequencyStep,15.625);assert.equal(analysis.spectrum.length,513);assert.equal(analysis.waveform.length,256);assert.equal(analysis.windows,32);assert.equal(analysis.spectrum.indexOf(Math.max(...analysis.spectrum)),64);assert.ok(Math.abs(analysis.spectrum[64]-20*Math.log10(.2))<.01);assert.ok(Math.abs(analysis.rms-.2/Math.sqrt(2))<1e-7);
+const audition=encodeSpeechPreview(previewTone),decoded=speechFloat32(audition);assert.equal(inspectSpeechWav(audition).samples,previewTone.length);assert.ok(decoded.every((x,i)=>Math.abs(x-previewTone[i])<=1/32768));
+assert.deepEqual(Array.from(speechFloat32(encodeSpeechPreview(Float32Array.of(-1,1)))),[-1,32767/32768]);
+const comparison=compareSpeechPreview(encodeSpeechPreview(tone(20)));assert.ok(comparison.enhanced.rms/comparison.original.rms<.08);assert.equal(comparison.original.samples,comparison.enhanced.samples);assert.equal(inspectSpeechWav(comparison.wav).samples,32000);assert.ok(comparison.warnings.length);
+const silentAnalysis=speechPreviewAnalysis(new Float32Array(1024));assert.ok(silentAnalysis.spectrum.every(v=>v===-120));assert.equal(silentAnalysis.rms,0);assert.throws(()=>compareSpeechPreview(encodeSpeechPreview(new Float32Array(1024))),/恒定/);
+const shortAnalysis=speechPreviewAnalysis(Float32Array.of(.2,-.1,.3));assert.equal(shortAnalysis.waveform.length,3);assert.equal(shortAnalysis.windows,1);assert.ok(shortAnalysis.spectrum.every(Number.isFinite));
+for(const x of [[],new Float32Array(),Float32Array.of(NaN),Float32Array.of(Infinity),Float32Array.of(1.1),new Float32Array(1920001)]){assert.throws(()=>speechPreviewAnalysis(x));assert.throws(()=>encodeSpeechPreview(x))}
+const fullAnalysis=speechPreviewAnalysis(tone(440,.1,1920000));assert.equal(fullAnalysis.samples,1920000);assert.equal(fullAnalysis.windows,32);assert.equal(fullAnalysis.waveform.length,256);
+console.log('音频试听：FFT频率定位、真实电平、包络、PCM量化、恒定段及资源边界通过');
