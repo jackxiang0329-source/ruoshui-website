@@ -61,21 +61,33 @@ export function restoreSourceTimeline(srt,offsetMs){
 }
 
 // 长录音连续推理：使用无重叠分段，单模型串行复用；任一非恒定段失败则整次失败。
-export async function runBatchAsr(runtime,wav,language,target=120,stage=()=>{},mode='standard',retry=false){
+export async function runBatchAsr(runtime,wav,language,target=120,stage=()=>{},mode='standard',retry=false,resume=[],checkpoint=()=>{}){
  if(!ASR_LANGUAGES.includes(language))throw Error('不支持的语音语言');
  if(typeof retry!=='boolean')throw Error('无效重试选项');
  if(!SPEECH_PREPROCESS_MODES.includes(mode))throw Error('未知音频预处理模式');
  stage('planning');
  const plan=validateSpeechPlan(planSpeechSegments(wav,target),target);
+ if(!Array.isArray(resume)||resume.length>plan.segments.length||typeof checkpoint!=='function')throw Error('断点分段数无效');
+ const records=[];
  const cues=[],warnings=new Set(),total=plan.segments.length;let model,skipped=0,encodedBytes=0,retries=0;
  const quality={samples:0,beforeSq:0,afterSq:0,beforePeak:0,afterPeak:0,attenuatedFrames:0,gateSegments:0};
  try{
   for(const [i,s] of plan.segments.entries()){
    stage('segment',{index:i+1,total});
+   const saved=i<resume.length?resume[i]:null;
+   if(i<resume.length&&(!saved||saved.index!==i||saved.startSample!==s.startSample||saved.endSample!==s.endSample||typeof saved.skipped!=='boolean'))throw Error('断点分段边界不匹配');
    let prepared;
    try{prepared=prepareSpeechForAsr(exportSpeechSegment(wav,s),mode)}
-   catch(e){if(e?.code!=='SPEECH_CONSTANT')throw e;skipped++;warnings.add('第 '+(i+1)+' 段为恒定或近恒定信号，未执行识别');continue}
+   catch(e){if(e?.code!=='SPEECH_CONSTANT')throw e;if(saved&&(!saved.skipped||saved.srt!==null||!Array.isArray(saved.warnings)||saved.warnings.length))throw Error('断点静音记录无效');skipped++;warnings.add('第 '+(i+1)+' 段为恒定或近恒定信号，未执行识别');records.push({index:i,startSample:s.startSample,endSample:s.endSample,skipped:true,srt:null,warnings:[]});if(i>=resume.length)await checkpoint(records);continue}
+   if(saved?.skipped)throw Error('断点不可跳过非恒定音频');
    if(prepared.enhancement){const q=prepared.enhancement;quality.samples+=q.samples;quality.beforeSq+=q.beforeRms**2*q.samples;quality.afterSq+=q.afterRms**2*q.samples;quality.beforePeak=Math.max(quality.beforePeak,q.beforePeak);quality.afterPeak=Math.max(quality.afterPeak,q.afterPeak);quality.attenuatedFrames+=q.attenuatedFrames;if(q.gateApplied)quality.gateSegments++}
+   let result;
+   if(saved){
+    if(typeof saved.srt!=='string'||saved.srt.length>SUBTITLE_LIMIT||!Array.isArray(saved.warnings)||saved.warnings.length>32||saved.warnings.some(w=>typeof w!=='string'||w.length>300))throw Error('断点字幕结构无效');
+    const p=parseSubtitles(saved.srt),duration=Math.round(prepared.audio.length/16);
+    if(p.format!=='srt'||!p.cues.length||p.cues.some((c,j)=>c.end>duration||(j>0&&c.start<p.cues[j-1].start))||exportSubtitles(p.cues,'srt')!==saved.srt)throw Error('断点字幕时间轴无效');
+    result={srt:saved.srt,warnings:saved.warnings};stage('resumed',{index:i+1,total});
+   }else{
    if(!model){const pipeline=configureRuntime(runtime);stage('loading');model=await pipeline('automatic-speech-recognition',ASR_MODEL,{...modelOptions})}
    stage('inference',{index:i+1,total});
    let raw;
@@ -90,7 +102,9 @@ export async function runBatchAsr(runtime,wav,language,target=120,stage=()=>{},m
     stage('inference',{index:i+1,total});raw=await model(prepared.audio,inferenceOptions(language));
     warnings.add('第 '+(i+1)+' 段推理失败后重新加载模型，重试成功');
    }
-   const result=transcriptSrt(raw,prepared.audio.length);
+   result=transcriptSrt(raw,prepared.audio.length);
+   }
+   records.push({index:i,startSample:s.startSample,endSample:s.endSample,skipped:false,srt:result.srt,warnings:result.warnings});
    for(const w of [...prepared.warnings,...result.warnings])warnings.add('第 '+(i+1)+' 段：'+w);
    for(const cue of parseSubtitles(result.srt).cues){
     const c={...cue,start:cue.start+s.startMs,end:cue.end+s.startMs};
@@ -99,12 +113,13 @@ export async function runBatchAsr(runtime,wav,language,target=120,stage=()=>{},m
     if(cues.length&&c.start<cues.at(-1).start)throw Error('合并字幕时间逆序');
     cues.push(c);
    }
+   if(i>=resume.length)await checkpoint(records);
   }
   if(!cues.length)throw Error('长音频未获得可导出的字幕');
   const srt=exportSubtitles(cues,'srt'),parsed=parseSubtitles(srt);
   if(JSON.stringify(parsed.cues)!==JSON.stringify(cues))throw Error('合并字幕无法无歧义解析');
   for(const w of parsed.warnings)warnings.add(w);
   const enhancement=quality.samples?{samples:quality.samples,beforeRms:Math.sqrt(quality.beforeSq/quality.samples),afterRms:Math.sqrt(quality.afterSq/quality.samples),beforePeak:quality.beforePeak,afterPeak:quality.afterPeak,attenuatedFrames:quality.attenuatedFrames,gateApplied:quality.gateSegments>0}:null;
-  return {srt,count:cues.length,warnings:[...warnings],segments:total,skipped,samples:plan.samples,...(retry?{retries}:{}),...(enhancement?{enhancement}:{})};
+  return {srt,count:cues.length,warnings:[...warnings],segments:total,skipped,samples:plan.samples,...(retry?{retries}:{}),...(resume.length?{resumed:resume.length}:{}),...(enhancement?{enhancement}:{})};
  }finally{await model?.dispose?.()}
 }
