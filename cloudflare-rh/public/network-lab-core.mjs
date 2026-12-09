@@ -95,3 +95,27 @@ export function reportCSV(report){
 }
 // 仅按观测样本计算，未获样本不能被视为 0% 请求失败。
 export function requestFailureRate(q){const n=q?.samples,f=q?.failures;return Number.isSafeInteger(n)&&Number.isSafeInteger(f)&&n>=0&&f>=0&&n+f>0?100*f/(n+f):null}
+
+// 仅基于已取得的证据生成提示，不判定账号可用性、代理合法性或泄露。
+export function diagnosticHints(r){
+ const hints=[],q=r.quality||{},e=r.environment||{},p=r.observedAddressCounts||{};
+ if(!r.ipIntel?.available)hints.push('未获得 IP 风险情报，不能据此判定 IP 纯净度。');
+ else if(r.ipIntel.complete!==true)hints.push('IP 情报存在缺失，不能据此判定无风险。');
+ if(e.dns==='not-authorized')hints.push('DNS 探测未授权；可按需授权后重新检测。');
+ else if(e.dns!=='ok')hints.push('DNS 解析器未确认；可能与超时或探测服务有关。');
+ else if(e.dnsResolverCount>1)hints.push('观测到多个 DNS 解析器；这是数量差异，不等于 DNS 泄露。');
+ if(r.sameFamilyMultipleExits===true)hints.push('同地址族观测到不同公网出口；可检查代理分流或多链路策略。');
+ else if(r.sameFamilyMultipleExits===null)hints.push('同地址族可比样本不足，不能确定出口一致。');
+ if(p.ipv6===0)hints.push('未观测到 IPv6 公网出口，不代表系统一定未启用 IPv6。');
+ if(r.geoComparison?.country===false||r.geoComparison?.asn===false)hints.push('同一 IP 的归属数据库结果不同；需结合官方登记与更新时间核对。');
+ if(!Number.isFinite(q.down)||!Number.isFinite(q.up))hints.push('测速样本不足或失败，建议检查本站接口或稍后手动重试。');
+ const failure=requestFailureRate(q);if(failure>0)hints.push('HTTP 请求存在失败；请结合超时和限流排查，不能视为真实 IP 丢包。');
+ if(Number.isFinite(q.latency))for(const [label,s] of [['下载',q.downloadLoaded],['上传',q.uploadLoaded]])if(Number.isFinite(s?.latency)&&s.latency-q.latency>100)hints.push(label+'负载期间观测延迟比空载高超过 100 ms（诊断提示阈值），可检查链路排队。');
+ return hints.length?hints:['本轮已取得的样本未触发上述诊断提示；不代表所有网络问题均已排除。'];
+}
+export function reportImageRows(report){
+ const r=sanitizeReport(report),q=r.quality||{},e=r.environment,p=r.observedAddressCounts;
+ const n=(x,unit)=>Number.isFinite(x)?x.toFixed(1)+' '+unit:'未检测';
+ const status=x=>({ok:'已观测',unavailable:'未取得','not-authorized':'未授权','no-data':'无样本'}[x]||'未取得');
+ return [['报告时间',r.at||'未取得'],['检测模式',r.mode==='full'?'进阶':'快速'],['IP 情报',r.ipIntel.available?'已返回'+(r.ipIntel.complete===true?'（来源报告完整）':'（完整性未确认）'):'未获得'],['DNS / WebRTC',status(e.dns)+' / '+status(e.webrtcStatus)],['DNS 解析器数量',n(e.dnsResolverCount,'个')],['IPv4 / IPv6 出口数量',(p.ipv4??'—')+' / '+(p.ipv6??'—')],['同族出口差异',r.sameFamilyMultipleExits===true?'观察到差异':r.sameFamilyMultipleExits===false?'样本未见差异':'样本不足'],['HTTP 中位延迟',n(q.latency,'ms')],['HTTP P95 延迟',n(q.p95,'ms')],['抖动',n(q.jitter,'ms')],['下载估计',n(q.down,'Mbps')],['上传估计',n(q.up,'Mbps')],['HTTP 请求失败率',n(requestFailureRate(q),'%')],['真实 IP 丢包率','未检测']];
+}
