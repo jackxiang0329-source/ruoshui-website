@@ -17,7 +17,7 @@ const server=createServer(async(req,res)=>{
  if(path==='/api/media/resolve'){
   const chunks=[];for await(const c of req)chunks.push(c);const body=JSON.parse(Buffer.concat(chunks));calls.push(body);
   if(req.headers['x-rhmath-media-access']!=='test-access')return json({error:'wrong access'},401);
-  if(mode==='limited')return json({error:'rate limit',retryAfter:30},429);
+  if(mode==='limited')return json({error:'rate limit',retryAfter:5},429);
   if(body.url.endsWith('fail')&&mode==='normal')return json({error:'sample failed'},400);
   if(mode==='slow'){setTimeout(()=>{if(!res.destroyed)json({status:'redirect',url:'https://media.example.org/test',filename:'demo.mp4'})},700);return}
   return json({status:'redirect',url:'https://media.example.org/test',filename:'demo.mp4'});
@@ -39,8 +39,28 @@ let browser;try{
   assert.equal(calls.length,3);assert.equal(await page.locator('#results a').count(),2);assert.equal(await page.locator('#results article').count(),3);
   mode='retry';await page.locator('#retry').click();await page.waitForFunction(()=>document.getElementById('status').textContent.includes('3/3'));assert.equal(calls.length,4);assert.equal(await page.locator('#results a').count(),3);
   await page.getByRole('button',{name:'重新解析此项'}).first().click();await page.waitForFunction(()=>document.getElementById('status').textContent.includes('3/3'));assert.equal(calls.length,5);
-  mode='limited';await page.locator('#url').fill('https://youtube.com/watch?v=limited\nhttps://youtube.com/watch?v=next');await page.locator('#resolve').click();await page.waitForFunction(()=>document.getElementById('status').textContent.includes('暂停'));assert.equal(calls.length,6);assert.ok((await page.locator('#results').innerText()).includes('30 秒'));
+  mode='limited';await page.locator('#url').fill('https://youtube.com/watch?v=limited\nhttps://youtube.com/watch?v=next');await page.locator('#resolve').click();await page.waitForFunction(()=>document.getElementById('status').textContent.includes('暂停'));assert.equal(calls.length,6);assert.ok((await page.locator('#results').innerText()).includes('5 秒'));
+  // 限流不只提示，必须阻止全部入口；清空仅删除任务，不清除冷却。
+  assert.equal(await page.locator('#resolve').isDisabled(),true);
+  assert.equal(await page.locator('#retry').isDisabled(),true);
+  assert.equal(await page.locator('#probe').isDisabled(),true);
+  assert.match(await page.locator('#cooldownStatus').innerText(),/等待 \d+ 秒/);
+  await page.evaluate(()=>document.getElementById('mediaForm').dispatchEvent(new Event('submit',{cancelable:true})));
+  assert.equal(calls.length,6);
+  await page.waitForFunction(()=>!document.getElementById('retry').disabled,{},{timeout:10000});
+  assert.equal(calls.length,6,'冷却结束不得自动重试');
   mode='slow';await page.locator('#retry').click();await page.waitForFunction(()=>document.getElementById('status').textContent.includes('队列解析中'));await page.locator('#cancel').click();await page.waitForFunction(()=>document.getElementById('status').textContent.includes('队列已停止'));assert.equal(await page.locator('#results a').count(),0);
+  mode='limited';await page.locator('#url').fill('https://youtube.com/watch?v=clear-cooldown');await page.locator('#resolve').click();
+  await page.waitForFunction(()=>document.getElementById('status').textContent.includes('暂停'));
+  const countBeforeClear=calls.length;
+  await page.locator('#clear').click();
+  await page.locator('#access').fill('test-access');await page.locator('#consent').check();
+  await page.locator('#url').fill('https://youtube.com/watch?v=after-clear');
+  assert.equal(await page.locator('#resolve').isDisabled(),true);
+  await page.evaluate(()=>document.getElementById('mediaForm').dispatchEvent(new Event('submit',{cancelable:true})));
+  assert.equal(calls.length,countBeforeClear);
+  await page.waitForFunction(()=>!document.getElementById('resolve').disabled,{},{timeout:10000});
+  assert.equal(calls.length,countBeforeClear,'清空及冷却结束不得自动发起请求');
   await page.locator('#clear').click();assert.equal(await page.locator('#results article').count(),0);assert.equal(await page.locator('#access').inputValue(),'');
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);assert.deepEqual(errors,[]);
   await page.close();
