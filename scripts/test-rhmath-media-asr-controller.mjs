@@ -9,7 +9,7 @@ let readCount=0,fetches=0,mode='disabled',pending=null;const blob=()=>wav.buffer
 get('file').files=[{name:'lecture.wav',size:wav.length,arrayBuffer:async()=>{readCount++;return blob()}}];get('language').value='chinese';get('sourceOffset').value='0';
 const manifest={enabled:true,version:ASR_VERSION,model:ASR_MODEL,revision:ASR_REVISION,release:ASR_RELEASE,bytes:100};
 globalThis.fetch=async(url,options)=>{fetches++;assert.equal(url,ASR_PREFIX+'manifest.json');assert.equal(options.cache,'no-store');if(mode==='delayed')return new Promise(r=>pending=r);return mode==='disabled'?new Response(null,{status:503}):Response.json(manifest)};
-const workers=[];globalThis.Worker=class{constructor(url,options){assert.equal(url,'/toolbox/media-asr-worker.js');assert.deepEqual(options,{type:'module'});this.terminated=false;workers.push(this)}postMessage(data,transfer){assert.equal(data.language,'chinese');assert.equal(data.type,'start');assert.ok(data.wav instanceof ArrayBuffer);assert.equal(transfer[0],data.wav)}terminate(){this.terminated=true}send(data){this.onmessage({data})}};
+const workers=[];globalThis.Worker=class{constructor(url,options){assert.equal(url,'/toolbox/media-asr-worker.js');assert.deepEqual(options,{type:'module'});this.terminated=false;workers.push(this)}postMessage(data,transfer){assert.equal(data.language,'chinese');this.request=data;if(data.type==='batch'){assert.equal(data.target,10);assert.equal(data.file,get('file').files[0]);assert.equal(transfer,undefined)}else{assert.equal(data.type,'start');assert.ok(data.wav instanceof ArrayBuffer);assert.equal(transfer[0],data.wav)}}terminate(){this.terminated=true}send(data){this.onmessage({data})}};
 const urls=[],revoked=[];URL.createObjectURL=()=>{const s='blob:test/'+urls.length;urls.push(s);return s};URL.revokeObjectURL=s=>revoked.push(s);
 await import('../cloudflare-rh/public/toolbox/media-asr.js');
 const submit=()=>get('form').fire('submit'),idle=async()=>{for(let i=0;i<12;i++)await new Promise(setImmediate)};
@@ -26,3 +26,13 @@ console.log('ASR 页面控制器：禁用资源、明确同意、取消、迟到
 get('sourceOffset').value='120.125';get('sourceOffset').fire('change');submit();await idle();const latest=workers.at(-1);latest.send({type:'result',result});assert.match(get('preview').value,/00:02:00,125 --> 00:02:01,125/);assert.match(get('status').textContent,/120.125 秒/);
 get('sourceOffset').value='-1';get('sourceOffset').fire('change');const beforeFetch=fetches;submit();await idle();assert.equal(fetches,beforeFetch);assert.equal(get('save').hidden,true);assert.match(get('status').textContent,/原媒体起点/);
 console.log('分段原媒体起点校验、偏移预览与失效下载清理通过');
+
+get('sourceOffset').value='0';get('batchMode').checked=true;get('batchTarget').value='10';get('batchMode').fire('change');assert.equal(get('batchTarget').disabled,false);
+const readBefore=readCount;submit();await idle();const batchWorker=workers.at(-1);assert.equal(batchWorker.request.type,'batch');assert.equal(readCount,readBefore);
+batchWorker.send({type:'stage',stage:'inference',index:2,total:3});assert.equal(get('batchProgress').value,1);assert.match(get('status').textContent,/第 2 \/ 3 段/);
+get('cancel').fire('click');assert.equal(batchWorker.terminated,true);assert.equal(get('batchProgress').hidden,true);batchWorker.send({type:'result',result:{...result,samples:16000,segments:1,skipped:0}});assert.equal(get('save').hidden,true);
+submit();await idle();workers.at(-1).send({type:'result',result:{...result,samples:16000,segments:1,skipped:0}});assert.equal(get('save').hidden,false);assert.match(get('status').textContent,/共 1 段/);
+submit();await idle();workers.at(-1).send({type:'result',result:{...result,samples:16000,segments:1,skipped:1}});assert.equal(get('save').hidden,true);assert.match(get('status').textContent,/统计无效/);
+submit();await idle();workers.at(-1).send({type:'result',result:{...result,samples:8000,segments:1,skipped:0}});assert.equal(get('save').hidden,true);assert.match(get('status').textContent,/超出输入时间轴/);
+get('batchTarget').value='9';get('batchTarget').fire('change');const fetchBefore=fetches;submit();await idle();assert.equal(fetches,fetchBefore);assert.match(get('status').textContent,/目标分段长度/);
+console.log('长音频页面：Worker持有文件、进度、取消、迟到结果、统计和时间轴校验通过（模拟DOM/Worker）');
