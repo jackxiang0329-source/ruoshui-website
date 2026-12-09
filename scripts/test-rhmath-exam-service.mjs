@@ -49,3 +49,15 @@ import {publicationReference} from '../cloudflare-rh/public/exam-live/revisions.
 const publishRef=publicationReference(cur);assert.equal(publishRef.schema,'rhmath-teaching-publication-v1');assert.equal(publishRef.digest,data.paper.practice_digest);assert.equal('paper' in publishRef,false);assert.equal('questions' in publishRef,false);assert.equal('key' in publicationReference({...cur,config:{...cur.config,key:'secret'}}).config,false);
 assert.throws(()=>publicationReference({...cur,paper:{...cur.paper,total:999}}));
 console.log('教学考试发布配置白名单、摘要及认证校验通过');
+
+ // Worker-level routing regression: outer gate must run before service dispatch.
+ {
+ const before=seen.length,ip={'CF-Connecting-IP':'192.0.2.1'};
+ const limited={...env,RUOSHUI_API_GATE:'1',RUOSHUI_WRITE_LIMITER:{limit:async()=>({success:false})}};
+ const blocked=await worker.fetch(new Request(base+'/api/exam/generate',{method:'POST',headers:{...ip,origin:base,'content-type':'application/json'},body:'{"config":{}}'}),limited,{});
+ assert.equal(blocked.status,429);assert.equal(seen.length,before);assert.equal(blocked.headers.get('Retry-After'),'60');
+ const missing=await worker.fetch(new Request(base+'/api/health',{headers:ip}),{RUOSHUI_API_GATE:'1'},{});
+ assert.equal(missing.status,503);
+ const allowed=await worker.fetch(new Request(base+'/api/health',{headers:ip}),{RUOSHUI_API_GATE:'1',RUOSHUI_READ_LIMITER:{limit:async()=>({success:true})}},{});
+ assert.equal(allowed.status,200);assert.equal((await allowed.json()).ok,true);
+ }

@@ -147,6 +147,9 @@
         "scripts/test-ruoshui-session-retention.mjs"
       ],
       [
+        "scripts/test-ruoshui-api-security-gate.mjs"
+      ],
+      [
         "scripts/test-rhmath-network-core.mjs"
       ],
       [
