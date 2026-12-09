@@ -34,7 +34,7 @@ assert.deepEqual(await p.json(),{reachable:true,version:'11.0',services:['youtub
 assert.equal((await mediaGateway(probe(),env,async()=>Response.json({cobalt:{version:'11',services:['<script>']}}))).status,502);
 assert.equal((await mediaGateway(probe(),env,async()=>{throw Error('offline')})).status,502);
 const limited=await mediaGateway(request(),env,async()=>new Response('',{status:429,headers:{'Retry-After':'30'}}));assert.equal((await limited.json()).retryAfter,30);
-assert.equal((await mediaGateway(request(),env,async()=>new Response('',{status:401}))).status,502);
+assert.equal((await mediaGateway(request(),env,async()=>new Response('',{status:401}))).status,503);
 assert.equal((await mediaGateway(new Request(origin+'/api/media/resolve',{method:'GET'}),env,upstream)).status,405);
 assert.equal((await mediaGateway(new Request(origin+'/api/media/resolve',{method:'POST',headers:{Origin:origin,'X-RHMath-Media-Access':env.RHMATH_MEDIA_ACCESS_TOKEN,'Content-Type':'text/plain'},body:'bad'}),env,upstream)).status,415);
 assert.equal((await mediaGateway(request({url:'https://youtube.com/watch?v='+ 'x'.repeat(13000)}),env,upstream)).status,400);
