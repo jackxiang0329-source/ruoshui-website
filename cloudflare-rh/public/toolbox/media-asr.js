@@ -1,39 +1,48 @@
 import {ASR_PREFIX,ASR_MAX_WAV,ASR_LANGUAGES,validAsrManifest} from './media-asr-contract.js';
 import {sourceOffsetMs,restoreSourceTimeline} from './media-asr-core.js';
-import {inspectSpeechWav} from './media-speech-audio.js';
+import {inspectSpeechWav,SPEECH_BATCH_MAX_BYTES,SPEECH_BATCH_MAX_SECONDS,SPEECH_RATE} from './media-speech-audio.js';
 import {parseSubtitles,SUBTITLE_LIMIT} from './media-subtitles-core.js';
 const $=id=>document.getElementById(id),run=$('run'),cancel=$('cancel'),status=$('status'),save=$('save'),preview=$('preview');
 let epoch=0,active=null,link=null;
 function controls(){run.disabled=!!active;cancel.disabled=!active}
-function release(){if(link)URL.revokeObjectURL(link);link=null;save.hidden=true;save.removeAttribute('href');preview.value=''}
-function stop(message){epoch++;const job=active;active=null;if(job){clearTimeout(job.timer);job.abort.abort();job.worker?.terminate()}controls();status.textContent=message}
+function release(){if(link)URL.revokeObjectURL(link);link=null;save.hidden=true;save.removeAttribute('href');preview.value='';$('batchProgress').hidden=true;$('batchProgress').removeAttribute('value')}
+function stop(message){epoch++;const job=active;active=null;if(job){clearTimeout(job.timer);job.abort.abort();job.worker?.terminate()}controls();$('batchProgress').hidden=true;status.textContent=message}
 async function start(){
- if(active)return;release();const file=$('file').files[0],language=$('language').value;
- if(!file||!/\.wav$/i.test(file.name)||file.size<44||file.size>ASR_MAX_WAV||!ASR_LANGUAGES.includes(language)){status.textContent='请选择转写专用 WAV（16 kHz 单声道 PCM，最多 120 秒）。';return}
+ if(active)return;release();const file=$('file').files[0],language=$('language').value,batch=$('batchMode').checked,target=Number($('batchTarget').value);
+ if(!file||!/\.wav$/i.test(file.name)||file.size<44||file.size>(batch?SPEECH_BATCH_MAX_BYTES:ASR_MAX_WAV)||!ASR_LANGUAGES.includes(language)){status.textContent=batch?'请选择不超过 32 MiB 的标准长 PCM WAV。':'请选择转写专用 WAV（16 kHz 单声道 PCM，最多 120 秒）。';return}
+ if(batch&&(!Number.isInteger(target)||target<10||target>120)){status.textContent='目标分段长度须为 10–120 整秒';return}
  if(!$('consent').checked){status.textContent='请确认下载本地模型资源及设备负担说明。';return}
  let offset;try{offset=sourceOffsetMs($('sourceOffset').value)}catch(e){status.textContent=e.message;return}
  const id=++epoch,job={abort:new AbortController(),worker:null,timer:null};active=job;controls();status.textContent='检查本站模型资源…';
- job.timer=setTimeout(()=>{if(id===epoch)stop('转写超时，任务已终止。')},900000);
+ job.timer=setTimeout(()=>{if(id===epoch)stop('转写超时，任务已终止。')},batch?3600000:900000);
  try{
   const response=await fetch(ASR_PREFIX+'manifest.json',{cache:'no-store',signal:AbortSignal.any([job.abort.signal,AbortSignal.timeout(10000)])});
   if(id!==epoch)return;if(!response.ok||!validAsrManifest(await response.json()))throw Error('管理员尚未启用或模型资源不完整');if(id!==epoch)return;
-  const wav=await file.arrayBuffer();if(id!==epoch)return;inspectSpeechWav(new Uint8Array(wav));
+  const wav=batch?null:await file.arrayBuffer();if(id!==epoch)return;const info=batch?null:inspectSpeechWav(new Uint8Array(wav));
+  if(batch){$('batchProgress').hidden=false;$('batchProgress').removeAttribute('value')}
   const worker=new Worker('/toolbox/media-asr-worker.js',{type:'module'});job.worker=worker;
   worker.onmessage=({data})=>{
    if(id!==epoch)return;
-   if(data?.type==='stage'){status.textContent=data.stage==='loading'?'加载本地模型与引擎…':'正在本机识别，请勿关闭页面…';return}
+   if(data?.type==='stage'){
+    if(batch&&['segment','inference'].includes(data.stage)){if(!Number.isInteger(data.index)||!Number.isInteger(data.total)||data.index<1||data.index>data.total||data.total>130){stop('转写进度无效');return}$('batchProgress').max=data.total;$('batchProgress').value=data.index-1;status.textContent='第 '+data.index+' / '+data.total+' 段：'+(data.stage==='segment'?'预处理':'正在本机识别');return}
+    status.textContent=data.stage==='planning'?'正在规划长音频分段…':data.stage==='loading'?'加载本地模型与引擎…':'正在本机识别，请勿关闭页面…';return
+   }
    if(data?.type==='error'){stop('转写失败：'+String(data.message).slice(0,300));return}
    try{
     if(data?.type!=='result'||typeof data.result?.srt!=='string'||data.result.srt.length>SUBTITLE_LIMIT||!Array.isArray(data.result.warnings))throw Error('识别结果格式无效');
     const r=data.result,p=parseSubtitles(r.srt);if(p.format!=='srt'||p.cues.length!==r.count||r.warnings.some(w=>typeof w!=='string'))throw Error('识别字幕校验失败');
+    if(batch&&(!Number.isSafeInteger(r.samples)||r.samples<1||r.samples>SPEECH_BATCH_MAX_SECONDS*SPEECH_RATE||r.samples*2+44>file.size||!Number.isInteger(r.segments)||r.segments<1||r.segments>130||!Number.isInteger(r.skipped)||r.skipped<0||r.skipped>=r.segments))throw Error('连续转写统计无效');
+    const duration=Math.round((batch?r.samples:info.samples)/16);
+    if(p.cues.some((c,i)=>c.end>duration||(i>0&&c.start<p.cues[i-1].start)))throw Error('识别字幕超出输入时间轴');
     const shifted=restoreSourceTimeline(r.srt,offset);
     link=URL.createObjectURL(new Blob([shifted],{type:'application/x-subrip;charset=utf-8'}));preview.value=shifted;save.href=link;save.download='rhmath-transcript.srt';save.hidden=false;
-    stop('转写完成：'+r.count+' 条；原媒体时间偏移 '+(offset/1000).toFixed(3)+' 秒；请人工核对识别结果。'+(r.warnings.length?' '+r.warnings.join('；'):''));
+    stop('转写完成：'+r.count+' 条；'+(batch?'共 '+r.segments+' 段，跳过恒定段 '+r.skipped+' 段；':'')+'原媒体时间偏移 '+(offset/1000).toFixed(3)+' 秒；请人工核对识别结果。'+(r.warnings.length?' '+r.warnings.join('；'):''));
    }catch(e){release();stop('转写失败：'+e.message)}
   };worker.onerror=()=>{if(id===epoch)stop('本地模型 Worker 加载或执行失败。')};worker.onmessageerror=()=>{if(id===epoch)stop('本地模型返回无效消息。')};
-  status.textContent='初始化本地模型 Worker…';worker.postMessage({type:'start',wav,language},[wav]);
+  status.textContent='初始化本地模型 Worker…';if(batch)worker.postMessage({type:'batch',file,language,target});else worker.postMessage({type:'start',wav,language},[wav]);
  }catch(e){if(id===epoch)stop('转写未完成：'+String(e?.message||e).slice(0,300))}
 }
 $('form').addEventListener('submit',e=>{e.preventDefault();start()});cancel.addEventListener('click',()=>stop('已取消转写'));
-for(const id of ['file','language','consent','sourceOffset'])$(id).addEventListener('change',()=>{stop('');release()});
-$('clear').addEventListener('click',()=>{stop('');release();$('form').reset()});addEventListener('pagehide',()=>{stop('');release()});controls();
+for(const id of ['file','language','consent','sourceOffset','batchMode','batchTarget'])$(id).addEventListener('change',()=>{stop('');release();batchFields()});
+function batchFields(){$('batchTargetField').hidden=!$('batchMode').checked;$('batchTarget').disabled=!$('batchMode').checked}
+$('clear').addEventListener('click',()=>{stop('');release();$('form').reset();batchFields()});addEventListener('pagehide',()=>{stop('');release()});controls();batchFields();
