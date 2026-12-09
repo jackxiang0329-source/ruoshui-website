@@ -61,3 +61,13 @@ console.log('教学考试发布配置白名单、摘要及认证校验通过');
  const allowed=await worker.fetch(new Request(base+'/api/health',{headers:ip}),{RUOSHUI_API_GATE:'1',RUOSHUI_READ_LIMITER:{limit:async()=>({success:true})}},{});
  assert.equal(allowed.status,200);assert.equal((await allowed.json()).ok,true);
  }
+
+// Malformed bodies must not reach the service binding.
+{
+ const before=seen.length;
+ for(const [body,headers,expected] of [['{"config":[]}',{},400],['{"config":{}}',{'content-type':'application/jsonp'},415],['{"config":{}}',{'content-encoding':'gzip'},415],['{"config":{}}',{'content-length':'bad'},413]]){
+  const response=await worker.fetch(new Request(base+'/api/exam/generate',{method:'POST',headers:{origin:base,'content-type':'application/json',...headers},body}),env,{});
+  assert.equal(response.status,expected);
+ }
+ assert.equal(seen.length,before);
+}
