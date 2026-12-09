@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {initialLibrary,activeDocument,editDocument,checkpoint,restoreCheckpoint,addDocument,removeDocument,encodeLibrary,validateLibrary,persistLibrary,LIBRARY_KEY} from '../cloudflare-rh/public/toolbox/mdnice-library.js';
+import {initialLibrary,activeDocument,editDocument,checkpoint,restoreCheckpoint,addDocument,removeDocument,encodeLibrary,validateLibrary,persistLibrary,LIBRARY_KEY,mergeBackup,normalizeStyle,DEFAULT_STYLE} from '../cloudflare-rh/public/toolbox/mdnice-library.js';
 test('multi article, folder, theme and version restore preserve current draft',()=>{
  let x=initialLibrary('a','original',1);
  x=editDocument(x,{title:'论文',folder:'数学',body:'第一版',theme:'blue'},2);
@@ -24,4 +24,20 @@ test('reject malformed library, unknown theme, oversize, duplicate and conflict'
  const saved=persistLibrary(storage,null,x);assert.equal(saved.next.revision,1);
  assert.throws(()=>persistLibrary(storage,null,x),/另一窗口/);
  assert.equal(map.get(LIBRARY_KEY),saved.raw);
+});
+
+test('non-destructive backup merge, same-id conflicts, legacy style migration',()=>{
+ const x=initialLibrary('a','old',1),other=initialLibrary('a','new',2);
+ const result=mergeBackup(x,encodeLibrary(other),()=> 'new-id');
+ assert.equal(result.added,1);assert.equal(result.next.docs[0].body,'old');assert.equal(result.next.docs[1].body,'new');
+ assert.equal(mergeBackup(x,encodeLibrary(x),()=> 'unused').added,0);
+ assert.throws(()=>mergeBackup(x,encodeLibrary(other),()=> 'a'));
+ const legacy=JSON.parse(encodeLibrary(x));delete legacy.docs[0].style;
+ assert.deepEqual(validateLibrary(JSON.stringify(legacy)).docs[0].style,DEFAULT_STYLE);
+ assert.throws(()=>normalizeStyle({...DEFAULT_STYLE,accent:'red;url(https://x)'}));
+ assert.throws(()=>normalizeStyle({...DEFAULT_STYLE,font:100}));
+ const custom={accent:'#123456',font:20,line:2,width:750};
+ const changed=editDocument(x,{...activeDocument(x),style:custom});
+ assert.deepEqual(activeDocument(changed).style,custom);
+ assert.deepEqual(activeDocument(restoreCheckpoint(editDocument(checkpoint(changed),{...activeDocument(changed),style:DEFAULT_STYLE}),0)).style,custom);
 });
