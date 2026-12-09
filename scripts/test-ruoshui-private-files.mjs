@@ -21,4 +21,23 @@ for(let i=0;i<6;i++)await uploadPrivateFile(db,bucket,A,data,opts);const before=
 const z=await uploadPrivateFile(db,bucket,B,data,opts);eq((await listPrivateFiles(db,B,at)).length,1);
 getHook=async()=>{eq(await revokeAllAccountSessions(db,B,at),true)};await bad(()=>downloadPrivateFile(db,bucket,B,z.id,{now}),404);
 const fresh=await issueAccountSession(db,b.id,{now:at}),C='Bearer '+fresh.token;putHook=async()=>{eq(await revokeAllAccountSessions(db,C,at),true)};await bad(()=>uploadPrivateFile(db,bucket,C,data,opts),401);eq(sqlite.prepare("SELECT count(*) AS n FROM rs_private_files WHERE account_id=? AND state='pending'").get(b.id).n,1);await bad(()=>listPrivateFiles(db,C,at),401);eq(sqlite.prepare('PRAGMA foreign_key_check').all(),[]);
+// Timeout tests: delayed R2 work can complete later but must never publish or release quota.
+const c=await createMemberAccount(db,at),sc=await issueAccountSession(db,c.id,{now:at}),D='Bearer '+sc.token;
+const file=await uploadPrivateFile(db,bucket,D,data,opts);const delay={now,timeout:10};
+let lateGet,lateCancelled=false;
+await bad(()=>downloadPrivateFile(db,{...bucket,get:()=>new Promise(resolve=>{lateGet=resolve})},D,file.id,delay),503);
+lateGet({size:3,body:new ReadableStream({cancel(){lateCancelled=true}})});await new Promise(r=>setTimeout(r,0));eq(lateCancelled,true);
+let stalledCancelled=false;
+const stalled=new ReadableStream({pull(){return new Promise(()=>{})},cancel(){stalledCancelled=true;return new Promise(()=>{})}});
+await bad(()=>downloadPrivateFile(db,{...bucket,get:async()=>({size:3,body:stalled})},D,file.id,delay),503);eq(stalledCancelled,true);
+const empty=new ReadableStream({start(c){c.enqueue(new Uint8Array());c.close()}});
+await bad(()=>downloadPrivateFile(db,{...bucket,get:async()=>({size:3,body:empty})},D,file.id,{now}),503);
+let finishPut;await bad(()=>uploadPrivateFile(db,{...bucket,put:()=>new Promise(resolve=>{finishPut=resolve})},D,data,{confirmed:true,...delay}),503);
+finishPut({size:3});await new Promise(r=>setTimeout(r,0));eq((await listPrivateFiles(db,D,at)).length,1);eq(sqlite.prepare("SELECT count(*) AS n FROM rs_private_files WHERE account_id=? AND state='pending'").get(c.id).n,1);
+let finishDelete;await bad(()=>deletePrivateFile(db,{...bucket,delete:()=>new Promise(resolve=>{finishDelete=resolve})},D,file.id,delay),503);
+finishDelete();await new Promise(r=>setTimeout(r,0));eq(sqlite.prepare('SELECT state FROM rs_private_files WHERE id=?').get(file.id).state,'deleting');eq(await listPrivateFiles(db,D,at),[]);
+await bad(()=>uploadPrivateFile(db,bucket,D,data,{confirmed:true,now,timeout:0}),400);
+await bad(()=>deletePrivateFile(db,bucket,D,file.id,{now,timeout:30001}),400);
+await bad(()=>downloadPrivateFile(db,bucket,D,file.id,{now,timeout:NaN}),400);
+eq(sqlite.prepare('PRAGMA foreign_key_check').all(),[]);
 sqlite.close();console.log('私有文件存储：'+n+' 项真实 Node/SQLite 与模拟 R2 断言通过');
