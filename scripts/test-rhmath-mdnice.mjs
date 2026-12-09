@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {test} from 'node:test';
-import {themeHtml,validateOrigin} from '../cloudflare-rh/public/toolbox/mdnice-core.js';
+import {themeHtml,validateOrigin,safeRasterData,safeArticleLink} from '../cloudflare-rh/public/toolbox/mdnice-core.js';
 test('separate origin must be explicit, HTTPS and credential-free',()=>{
  const main='https://rhmath.pages.dev';
  assert.equal(validateOrigin({enabled:true,origin:'https://editor.example.org'},main),'https://editor.example.org/');
@@ -22,4 +22,12 @@ test('bounded theme properties are inlined, not arbitrary CSS',()=>{
  const s=themeHtml('<h1>测试</h1><p>正文</p>','classic',{accent:'#123456',font:20,line:2,width:750});
  assert.match(s,/color:#123456/);assert.match(s,/font:20px\/2/);assert.match(s,/max-width:750px/);
  assert.throws(()=>themeHtml('x','classic',{accent:'red;url(https://x)',font:16,line:1.8,width:680}));
+});
+
+test('image data allowlist and article URL scheme validation',()=>{
+ assert.equal(safeRasterData('data:image/png;base64,AAAA'),'data:image/png;base64,AAAA');
+ for(const v of ['https://example.org/a.png','data:image/svg+xml;base64,AAAA','data:image/png;base64,AAAA" onerror="x','data:image/png;base64,'+'A'.repeat(36001)])assert.equal(safeRasterData(v),null);
+ assert.equal(safeArticleLink('https://example.org/a'),'https://example.org/a');
+ for(const v of ['javascript:alert(1)','data:text/html,a','https://a:b@example.org','//example.org','file:///x'])assert.equal(safeArticleLink(v),null);
+ assert.match(themeHtml('<p>image</p>','classic'),/img-src data:/);
 });
