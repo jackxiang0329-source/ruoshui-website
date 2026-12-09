@@ -11,7 +11,7 @@ import tempfile
 import unittest
 import zipfile
 
-from native_sync_query import source_aliases, query_snapshot, read_snapshot, blocks
+from native_sync_query import source_aliases, query_snapshot, read_snapshot, blocks, validate_sync_header
 
 MAIN = "book/main.tex"
 FIRST = "book/chapters/one.tex"
@@ -58,6 +58,31 @@ class NativeQueryTests(unittest.TestCase):
                 read_snapshot(archive, MAIN, "xelatex", DIGEST)
         with self.assertRaises(ValueError):
             read_snapshot(result(), MAIN, "latex-dvips", DIGEST)
+
+    def test_standard_xdv_header_only_for_xelatex(self):
+        raw = RAW.replace("Output:pdf", "Output:xdv\nMagnification:1000\nUnit:1\n"
+                          "X Offset:4736287\nY Offset:4736287")
+        pdf, sync, aliases = read_snapshot(result(raw=raw), MAIN, "xelatex", DIGEST)
+        self.assertEqual(pdf, PDF)
+        self.assertEqual(gzip.decompress(sync).decode(), raw)
+        self.assertIn(SECOND, aliases)
+        self.assertEqual(validate_sync_header(raw.replace("\n", "\r\n"), "xelatex"), "xdv")
+        for engine in ("pdflatex", "lualatex"):
+            with self.assertRaisesRegex(ValueError, "Output"):
+                read_snapshot(result(raw=raw, engine=engine), MAIN, engine, DIGEST)
+        for original, replacement in (
+            ("Output:xdv", "Output:dvi"), ("Output:xdv", "Output:xdv\nOutput:xdv"),
+            ("SyncTeX Version:1", "SyncTeX Version:2"), ("Unit:1", "Unit:2"),
+            ("Magnification:1000", "Magnification:1200"),
+            ("X Offset:4736287", "X Offset:0"), ("Y Offset:4736287", "Y Offset:4736288"),
+            ("Y Offset:4736287\n", ""), ("Content:", "NotContent:"),
+        ):
+            with self.subTest(original=original, replacement=replacement), self.assertRaises(ValueError):
+                read_snapshot(result(raw=raw.replace(original, replacement)), MAIN, "xelatex", DIGEST)
+        with self.assertRaisesRegex(ValueError, "Output"):
+            validate_sync_header(RAW.replace("Output:pdf\n", "") + "Output:pdf\n", "xelatex")
+        with self.assertRaisesRegex(ValueError, "Unit"):
+            validate_sync_header(RAW.replace("Content:", "Unit:1\nUnit:1\nContent:"), "pdflatex")
 
     def test_reject_invalid_queries(self):
         with tempfile.TemporaryDirectory() as d:

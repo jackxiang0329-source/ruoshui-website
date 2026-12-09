@@ -104,9 +104,10 @@ jobs:
       - name: Actual native result ZIP SyncTeX query mode
         run: |
           python3 - <<'PY'
-          import io, json, secrets, subprocess, sys, zipfile
+          import gzip, io, json, secrets, subprocess, sys, zipfile
           sys.path.insert(0, "cloudflare-rh/latex-workbench")
           from native_bridge import docker_args, resolve_image, run_job, JobState
+          from native_sync_query import MAX_SYNC, validate_sync_header
           image = resolve_image("rhmath-native-2026")
           main = "book/main.tex"
           body = io.BytesIO()
@@ -117,6 +118,16 @@ jobs:
           result = run_job(image, "xelatex", main, body.getvalue(), JobState())
           with zipfile.ZipFile(io.BytesIO(result)) as z:
               meta = json.loads(z.read("result.json"))
+              with gzip.GzipFile(fileobj=io.BytesIO(z.read("main.synctex.gz"))) as gz:
+                  raw = gz.read(MAX_SYNC + 1)
+              assert len(raw) <= MAX_SYNC
+              text = raw.decode("utf-8", "strict")
+              # Fixed CI fixture only: report known numeric/header fields, no paths.
+              fields = ("SyncTeX Version", "Output", "Magnification", "Unit", "X Offset", "Y Offset")
+              print("Actual native result SyncTeX header:", json.dumps(
+                  [row for row in text.split("Content:", 1)[0].splitlines()
+                   if row.partition(":")[0] in fields]))
+              print("Accepted native SyncTeX output:", validate_sync_header(text, "xelatex"))
           assert meta["status"] == "compiled", meta
           def query(*options):
               name = "rhmath-sync-accept-" + secrets.token_hex(8)

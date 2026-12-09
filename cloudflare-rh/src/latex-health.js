@@ -1,4 +1,4 @@
-import {assessCompileLog,starter} from './latex-starters.js';
+import {assessCompileResult,starter} from './latex-starters.js';
 // Self-test uses a fixed, non-user document. The runtime probe never uploads project data.
 export const smokeSource=String.raw`\documentclass{article}
 \usepackage{amsmath}
@@ -139,20 +139,20 @@ export function runtimeCases(suite='basic'){
  ];
 }
 // Do not include engine logs in the portable report; they are not a stable diagnostic API.
-export function classifyProbe(result,pdfValid){
+export function classifyProbe(result,pdfValid,{unified=false}={}){
  if(!result?.success)return {outcome:'failed',reason:'引擎返回失败'};
  if(!pdfValid(result.pdf))return {outcome:'failed',reason:'未返回完整 PDF'};
- const quality=assessCompileLog(result.log,result.error,result.engineTrace);
+ const quality=assessCompileResult(result,{unified});
  if(!quality.reusable)return {outcome:'failed',reason:'日志质量未通过：'+quality.warnings.join('、')+'（日志可能包含早期编译轮次）'};
  return {outcome:'passed',bytes:result.pdf.byteLength};
 }
-export async function runRuntimeCases({signal,run,pdfValid,extractText=null,onCase=()=>{},suite='basic'}){
+export async function runRuntimeCases({signal,run,pdfValid,extractText=null,onCase=()=>{},suite='basic',unified=false}){
  const results=[];
  for(const item of runtimeCases(suite)){
   signal.throwIfAborted();
   onCase(item,null);
   let outcome;
-  try{const result=await run(item);outcome=classifyProbe(result,pdfValid);if(outcome.outcome==='passed'&&suite==='extended'&&!extractText){outcome={outcome:'failed',reason:'专项自检必须核对 PDF 文本标记'}}else if(outcome.outcome==='passed'&&extractText){try{const missing=missingMarkers(item.id,await extractText(result.pdf,signal));outcome=missing.length?{outcome:'failed',reason:'PDF 文本缺少固定验收标记：'+missing.join('、')}:{...outcome,textVerified:true}}catch{signal.throwIfAborted();outcome={outcome:'failed',reason:'PDF 文本提取不可用，未验证内容'}}}}
+  try{const result=await run(item);outcome=classifyProbe(result,pdfValid,{unified});if(outcome.outcome==='passed'&&suite==='extended'&&!extractText){outcome={outcome:'failed',reason:'专项自检必须核对 PDF 文本标记'}}else if(outcome.outcome==='passed'&&extractText){try{const missing=missingMarkers(item.id,await extractText(result.pdf,signal));outcome=missing.length?{outcome:'failed',reason:'PDF 文本缺少固定验收标记：'+missing.join('、')}:{...outcome,textVerified:true}}catch{signal.throwIfAborted();outcome={outcome:'failed',reason:'PDF 文本提取不可用，未验证内容'}}}}
   catch(e){signal.throwIfAborted();outcome={outcome:'failed',reason:'资源初始化、字体加载或引擎执行失败'};}
   signal.throwIfAborted();
   const row={id:item.id,label:item.label,...outcome};results.push(row);onCase(item,row);

@@ -64,3 +64,9 @@ assert.ok(trace.read().length<=56000);
 assert.ok(trace.read().includes('[独立错误回调节选]'));
 assert.ok(!trace.read().includes('X'.repeat(1000)));
 assert.equal(createEngineTrace().read(),'');
+
+const capacityTrace=createEngineTrace();
+capacityTrace.push('not enough memo\nry for buffer allocation');
+for(let i=0;i<100;i++)capacityTrace.push('ordinary progress '+i);
+assert.match(capacityTrace.read(),/not enough memo\nry for buffer allocation/);
+assert.match(capacityTrace.read(),/独立错误回调节选/);

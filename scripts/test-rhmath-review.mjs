@@ -60,3 +60,18 @@ console.log(JSON.stringify({metaAssertions:metaTests(globalThis.RHMathReview,glo
  const checks=[lines.length===6,lines[0].includes('"titleResolutionReason"'),lines[1].includes('"wrong ""topic"", reason"'),lines[1].includes('"checked"'),lines[1].includes('"\'=reason"'),lines[1].includes('"\'@query"'),lines[3].includes('"1:2","same record","duplicate"'),lines[5].includes('"1:1","相同 DOI","duplicate"'),lines[4].includes('"pending","include"'),csv===api.screeningCSV(JSON.parse(JSON.stringify(p))),api.screeningCSV(api.create('Q','C')).trimEnd().split('\r\n').length===1];
  if(checks.some(x=>!x))throw Error('筛选审计导出失败: '+JSON.stringify(checks));console.log(JSON.stringify({screeningExportAssertions:checks.length}));
 }
+
+// Ordered event export retains superseded extraction data rather than silently overwriting history.
+{
+ const api=globalThis.RHMathReview,row=(title,doi='')=>({title,authors:['A'],year:2024,doi,journal:'J',url:''});
+ let p=api.addSource(api.create('Q','C'),'DB','query','2026-12-05',[row('=risk','10.1234/a'),row('Duplicate','10.1234/a'),row('Manual')]);
+ for(const stage of ['title','fulltext'])for(const reviewer of ['A','B'])p=api.append(p,{type:'vote',id:'1:1',stage,reviewer,choice:'include',reason:''});
+ p=api.append(p,{type:'extract',id:'1:1',design:'RCT',population:'A',outcome:'=risk',effect:-1,standardError:.2,reference:'Table "1"'});
+ p=api.append(p,{type:'extract',id:'1:1',design:'RCT',population:'A',outcome:'=risk',effect:-2,standardError:.3,reference:'Table 2'});
+ p=api.append(p,{type:'duplicate',id:'1:3',canonical:'1:1',reason:'@manual'});
+ const original=JSON.stringify(p),csv=api.eventCSV(p),lines=csv.trimEnd().split('\r\n');
+ let rejected=false;try{api.eventCSV({...p,events:[...p.events,{type:'bad',id:'1:1'}]})}catch{rejected=true}
+ const checks=[lines.length===8,lines[0].startsWith('"sequence","type","id"'),lines[1].startsWith('"1","vote","1:1"'),lines[5].includes('"-1","0.2","Table ""1"""'),lines[6].includes('"-2","0.3","Table 2"'),lines[7].includes('"\'@manual","1:1"'),lines[1].includes('"\'=risk"'),!lines.slice(1).some(x=>x.includes('"1:2"')),JSON.stringify(p)===original,csv===api.eventCSV(JSON.parse(original)),api.eventCSV(api.create('Q','C')).trimEnd().split('\r\n').length===1,rejected];
+ if(checks.some(x=>!x))throw Error('逐次事件审计导出失败：'+JSON.stringify(checks));
+ console.log(JSON.stringify({eventExportAssertions:checks.length}));
+}

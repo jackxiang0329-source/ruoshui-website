@@ -208,6 +208,8 @@ jobs:
         with:
           version: 10
       - run: pnpm install --frozen-lockfile
+      - name: Verify final Office ZIP roundtrip with pinned dependencies
+        run: node --test scripts/test-rh-office-delivery-zip.mjs
       - name: Restore verified LaTeX resource cache
         uses: actions/cache@v4
         with:
