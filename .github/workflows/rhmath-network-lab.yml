@@ -1,0 +1,38 @@
+name: RHMath Network Lab
+on:
+  pull_request:
+    paths:
+      - 'cloudflare-rh/public/network-lab*'
+      - 'cloudflare-rh/public/research-hub.html'
+      - 'cloudflare-rh/public/toolbox/index.html'
+      - 'cloudflare-rh/public/_headers'
+      - 'cloudflare-rh/src/network-lab.mjs'
+      - 'cloudflare-rh/src/worker.js'
+      - 'scripts/test-rhmath-network-lab.mjs'
+      - '.github/workflows/rhmath-network-lab.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'cloudflare-rh/public/network-lab*'
+      - 'cloudflare-rh/src/network-lab.mjs'
+      - 'scripts/test-rhmath-network-lab.mjs'
+      - '.github/workflows/rhmath-network-lab.yml'
+permissions:
+  contents: read
+concurrency:
+  group: rhmath-network-lab-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          node --check cloudflare-rh/public/network-lab.js
+          node --check cloudflare-rh/public/network-lab-core.mjs
+          node --check cloudflare-rh/src/network-lab.mjs
+          node scripts/test-rhmath-network-lab.mjs
