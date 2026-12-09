@@ -198,5 +198,29 @@ export function encodeSpeechPreview(audio){
 export function compareSpeechPreview(wav,mode='enhanced'){
  if(mode==='standard'||!SPEECH_PREPROCESS_MODES.includes(mode))throw Error('未知试听增强模式');
  const original=speechFloat32(wav),enhanced=prepareSpeechForAsr(wav,mode);
- return {original:speechPreviewAnalysis(original),enhanced:speechPreviewAnalysis(enhanced.audio),wav:encodeSpeechPreview(enhanced.audio),warnings:enhanced.warnings};
+ return {original:speechPreviewAnalysis(original),enhanced:speechPreviewAnalysis(enhanced.audio),originalSpectrogram:speechSpectrogram(original),enhancedSpectrogram:speechSpectrogram(enhanced.audio),wav:encodeSpeechPreview(enhanced.audio),warnings:enhanced.warnings};
+}
+
+// 有界时频图：每个时间桶中心的 512 点 Hann 窗；抽样视图，不是实时全覆盖 STFT。
+// 每像素为 -100..0 dBFS 映射到 0..255，频率由低至高、时间由左至右。
+export function speechSpectrogram(audio){
+ if(!(audio instanceof Float32Array)||!audio.length||audio.length>SPEECH_RATE*SPEECH_MAX_SECONDS)throw Error('声谱图样本范围无效');
+ const n=audio.length,size=512,rows=size/2+1,columns=Math.min(192,Math.max(1,Math.ceil(n/256))),pixels=new Uint8Array(columns*rows);
+ for(const x of audio)if(!Number.isFinite(x)||Math.abs(x)>1)throw Error('声谱图包含非法样本');
+ const re=new Float64Array(size),im=new Float64Array(size),hann=Float64Array.from({length:size},(_,i)=>.5-.5*Math.cos(2*Math.PI*i/(size-1))),norm=hann.reduce((a,b)=>a+b,0);
+ for(let j=0;j<columns;j++){
+  const center=Math.floor((j+.5)*n/columns),start=center-size/2;im.fill(0);
+  for(let i=0;i<size;i++)re[i]=(audio[start+i]??0)*hann[i];
+  for(let i=1,k=0;i<size;i++){let bit=size>>1;for(;k&bit;bit>>=1)k^=bit;k^=bit;if(i<k){const t=re[i];re[i]=re[k];re[k]=t}}
+  for(let len=2;len<=size;len*=2)for(let k=0;k<len/2;k++){
+   const a=-2*Math.PI*k/len,c=Math.cos(a),s=Math.sin(a);
+   for(let i=k;i<size;i+=len){const h=i+len/2,r=re[h]*c-im[h]*s,m=re[h]*s+im[h]*c;re[h]=re[i]-r;im[h]=im[i]-m;re[i]+=r;im[i]+=m}
+  }
+  for(let k=0;k<rows;k++){const factor=k===0||k===size/2?1:2,amp=Math.hypot(re[k],im[k])*factor/norm,db=20*Math.log10(Math.max(1e-5,amp));pixels[j*rows+k]=Math.round(Math.max(0,Math.min(1,(db+100)/100))*255)}
+ }
+ return {samples:n,columns,rows,frequencyStep:SPEECH_RATE/size,pixels};
+}
+export function validateSpeechSpectrogram(q,n){
+ if(!Number.isSafeInteger(n)||n<1||n>SPEECH_RATE*SPEECH_MAX_SECONDS||q?.samples!==n||q.columns!==Math.min(192,Math.max(1,Math.ceil(n/256)))||q.rows!==257||q.frequencyStep!==31.25||!(q.pixels instanceof Uint8Array)||q.pixels.length!==q.columns*q.rows)throw Error('声谱图数据无效');
+ return q;
 }
