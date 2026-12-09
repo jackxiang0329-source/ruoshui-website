@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {chromium} from 'playwright';
 import {browserFixtureSource} from './browser-fixture-source.mjs';
-const code=browserFixtureSource(await readFile(process.argv[2],'utf8'),{start:'// Async insertion uses',end:'// Emergency snapshots'});
+const code=browserFixtureSource(await readFile(process.argv[2],'utf8'),{start:'// Async insertion uses',end:'// Validate downloaded and explicitly published'});
 const browser=await chromium.launch();
 try{
  for(const width of [320,390,1280]){
