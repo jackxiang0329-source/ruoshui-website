@@ -11,9 +11,12 @@ for(const p of ['cloudflare-rh/src/worker.js','cloudflare-rh/public/app.js','clo
 }
 runNode(['--check','cloudflare-rh/public/toolbox/media.js']);
 runNode(['scripts/test-rhmath-media.mjs']);
+runNode(['scripts/test-rhmath-cobalt-keys.mjs']);
 runNode(['scripts/test-rhmath-media-queue.mjs']);
 runNode(['--check','cloudflare-rh/public/toolbox/media-local.js']);
 runNode(['scripts/test-rhmath-media-local.mjs']);
+runNode(['scripts/test-rhmath-media-assets.mjs']);
+runNode(['scripts/test-rhmath-media-r2-plan.mjs']);
 runNode(['scripts/test-rhmath-media-subtitles.mjs']);
 runNode(['scripts/test-rhmath-exam-integration.mjs']);
 runNode(['scripts/test-rhmath-exam-service.mjs']);
@@ -59,7 +62,7 @@ await import('esbuild').then(({build})=>build({entryPoints:['cloudflare-rh/src/w
 const revision=process.env.GITHUB_SHA||'development';
 if(!/^(?:[a-f0-9]{40}|development)$/.test(revision))throw Error('Invalid release revision');
 await writeFile('dist-rh/open-math-release.json',JSON.stringify({revision,openMathSchema:'0006',homepage:'open-math',rhCollection:'retired',builtAt:new Date().toISOString()}));
-await writeFile('dist-rh/_routes.json',JSON.stringify({version:1,include:['/api/*','/texlyre/core/busytex/*'],exclude:[]}));
+await writeFile('dist-rh/_routes.json',JSON.stringify({version:1,include:['/api/*','/texlyre/core/busytex/*','/static/media-engine/*'],exclude:[]}));
 const p=JSON.parse(await readFile('dist-rh/problems.json','utf8'));
 if(p.problems.length!==8||p.community.group!=='1098718508'||p.community.title!=='数学爱好者交流群'||p.problems.some(x=>!x.progress?.length))throw Error('Catalog invalid');
 console.log('Pages build ready: dist-rh');
