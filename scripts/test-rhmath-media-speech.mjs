@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {inspectSpeechWav,speechFloat32,prepareSpeechAudio,enhanceSpeechAudio,prepareSpeechForAsr,speechPreviewAnalysis,encodeSpeechPreview,compareSpeechPreview,planSpeechSegments,exportSpeechSegment,SPEECH_BATCH_MAX_SECONDS,SPEECH_RATE,SPEECH_MAX_SECONDS} from '../cloudflare-rh/public/toolbox/media-speech-audio.js';
+import {inspectSpeechWav,speechFloat32,prepareSpeechAudio,enhanceSpeechAudio,prepareSpeechForAsr,speechPreviewAnalysis,encodeSpeechPreview,compareSpeechPreview,speechSpectrogram,validateSpeechSpectrogram,planSpeechSegments,exportSpeechSegment,SPEECH_BATCH_MAX_SECONDS,SPEECH_RATE,SPEECH_MAX_SECONDS} from '../cloudflare-rh/public/toolbox/media-speech-audio.js';
 import {mediaCommand} from '../cloudflare-rh/public/toolbox/media-local-core.js';
 function wav(samples=[-32768,0,32767],extra=false){
  const extraBytes=extra?10:0,b=Buffer.alloc(44+extraBytes+samples.length*2);b.write('RIFF',0);b.writeUInt32LE(b.length-8,4);b.write('WAVEfmt ',8);b.writeUInt32LE(16,16);b.writeUInt16LE(1,20);b.writeUInt16LE(1,22);b.writeUInt32LE(16000,24);b.writeUInt32LE(32000,28);b.writeUInt16LE(2,32);b.writeUInt16LE(16,34);
@@ -87,3 +87,12 @@ for(const hum of [50,60]){
 }
 assert.throws(()=>enhanceSpeechAudio(tone(440),55));assert.throws(()=>compareSpeechPreview(encodeSpeechPreview(tone(440)),'standard'));
 console.log('电源嗡声陷波：50/60Hz及前三次谐波、通带、峰值、时间轴和模式校验通过');
+
+const changingTone=Float32Array.from({length:64000},(_,i)=>.2*Math.sin(2*Math.PI*(i<32000?1000:2000)*i/16000)),spectrogram=speechSpectrogram(changingTone);
+const columnPeak=(q,j)=>{const v=q.pixels.subarray(j*q.rows,(j+1)*q.rows);return v.indexOf(Math.max(...v))*q.frequencyStep};
+assert.equal(spectrogram.columns,192);assert.equal(spectrogram.rows,257);assert.equal(spectrogram.pixels.length,49344);assert.equal(columnPeak(spectrogram,20),1000);assert.equal(columnPeak(spectrogram,170),2000);assert.equal(validateSpeechSpectrogram(spectrogram,64000),spectrogram);
+assert.ok(speechSpectrogram(new Float32Array(16000)).pixels.every(v=>v===0));assert.equal(speechSpectrogram(Float32Array.of(.2)).columns,1);assert.equal(speechSpectrogram(tone(440,.2,1920000)).pixels.length,49344);
+for(const x of [[],new Float32Array(),Float32Array.of(NaN),Float32Array.of(Infinity),Float32Array.of(1.1),new Float32Array(1920001)])assert.throws(()=>speechSpectrogram(x));
+for(const patch of [{rows:258},{columns:193},{samples:1},{frequencyStep:15.625},{pixels:[]},{pixels:new Uint8Array(1)}])assert.throws(()=>validateSpeechSpectrogram({...spectrogram,...patch},64000));
+const humSpec=compareSpeechPreview(encodeSpeechPreview(tone(50,.2,64000)),'enhanced50');assert.equal(humSpec.originalSpectrogram.samples,humSpec.enhancedSpectrogram.samples);assert.ok(humSpec.enhancedSpectrogram.pixels[150*257+2]<humSpec.originalSpectrogram.pixels[150*257+2]);
+console.log('声谱图：时变频率定位、原始与增强时频对照、静音和容量边界通过');
