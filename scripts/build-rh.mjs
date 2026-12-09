@@ -26,6 +26,7 @@ runNode(['scripts/test-rhmath-media-asset-stream.mjs']);
 runNode(['scripts/test-rhmath-media-subtitles.mjs']);
 runNode(['scripts/test-rhmath-subtitle-import.mjs']);
 runNode(['scripts/test-rhmath-media-timeline.mjs']);
+runNode(['scripts/test-rhmath-media-cue-editor.mjs']);
 runNode(['scripts/test-rhmath-exam-integration.mjs']);
 runNode(['scripts/test-rhmath-exam-service.mjs']);
 runNode(['scripts/sync-rh-corpus.mjs','--self-test']);
