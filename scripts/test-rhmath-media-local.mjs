@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {mediaCommand,mediaExtension,MAX_LOCAL_MEDIA_BYTES} from '../cloudflare-rh/public/toolbox/media-local-core.js';
 assert.equal(mediaExtension('TEST.MP4'),'mp4');assert.equal(mediaExtension('test.m3u8'),null);
-for(const op of ['mp4','webm','mp3','wav','speech','mute','compress','trim','frame','subtitle']){
+for(const op of ['mp4','webm','mp3','wav','speech','speech-long','mute','compress','trim','frame','subtitle']){
  const a=mediaCommand({name:'evil;name.mp4',size:100,operation:op});
  assert.equal(a.input,'input.mp4');assert.equal(a.args.at(-1),a.output);assert.ok(a.args.includes('file,pipe'));assert.ok(!a.args.some(x=>x.includes('evil')));
 }
@@ -18,3 +18,8 @@ assert.equal(segment.args[segment.args.indexOf('-ss')+1],'120.125');assert.equal
 for(const opts of [{speechStart:-1},{speechStart:86400.001},{speechStart:0.0001},{speechStart:NaN},{speechDuration:0},{speechDuration:121},{speechDuration:1.0001},{speechDuration:Infinity}])assert.throws(()=>mediaCommand({name:'lecture.mp4',size:100,operation:'speech',...opts}));
 assert.equal(mediaCommand({name:'lecture.mp4',size:100,operation:'speech'}).filename,'rhmath-speech.wav');
 console.log('转写音频指定时间窗、默认兼容与毫秒边界通过');
+
+const longTask=mediaCommand({name:'lecture.mp3',size:100,operation:'speech-long',speechDuration:900,speechStart:120.125});
+assert.equal(longTask.args[longTask.args.indexOf('-t')+1],'900');assert.equal(longTask.args[longTask.args.indexOf('-ss')+1],'120.125');assert.equal(longTask.filename,'rhmath-speech-long-120125ms.wav');
+for(const duration of [0,900.001,1.0001,NaN,Infinity])assert.throws(()=>mediaCommand({name:'lecture.mp3',size:100,operation:'speech-long',speechDuration:duration}));
+assert.throws(()=>mediaCommand({name:'lecture.mp3',size:100,operation:'speech',speechDuration:900}));
