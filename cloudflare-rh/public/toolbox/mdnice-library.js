@@ -34,7 +34,7 @@ export function normalizeStyle(value){
  const css=value.css??'';parseArticleCss(css);
  return {accent,font,line,width,...(css?{css}:{})};
 }
-export const PUBLISH_PROFILES=Object.freeze(['generic','wechat','zhihu','juejin']);
+export const PUBLISH_PROFILES=Object.freeze(['generic','wechat','zhihu','juejin','csdn']);
 export function normalizePublish(value){
  if(value===undefined)return {profile:'generic',toc:false};
  if(!value||!PUBLISH_PROFILES.includes(value.profile)||typeof value.toc!=='boolean')throw Error('发布配置无效');
