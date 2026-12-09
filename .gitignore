@@ -25,3 +25,7 @@ research.sqlite3
 research.sqlite3-*
 *.rhmath.sqlite3
 *.rhmath.sqlite3-*
+
+# Local RHMath media deployment credentials (never commit)
+/scripts/deploy/cobalt/keys.json
+/scripts/deploy/cobalt/rhmath-media-secrets.local
