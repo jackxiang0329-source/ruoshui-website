@@ -972,11 +972,12 @@ export function changeProject(current,expected,command){
  }
  p.revision++;return validateProject(p);
 }
-export async function fileReference(file,{signal}={}){
+export async function fileReference(file,{signal,requirePdf=false}={}){
  checkProjectCancellation(signal);
  need(file&&filename(file.name)&&int(file.size,0,MAX_FILE_BYTES)&&typeof file.arrayBuffer==='function','请选择不超过25 MiB的资料');
  const expectedSize=file.size,name=file.name;
  const bytes=await file.arrayBuffer();checkProjectCancellation(signal);need(bytes.byteLength===expectedSize,'读取长度不一致');
+ if(requirePdf){need(/\.pdf$/i.test(name)&&new TextDecoder().decode(new Uint8Array(bytes).subarray(0,1024)).includes('%PDF-'),'原件不是带 PDF 文件标识的资料')}
  const hash=await sha256(bytes);checkProjectCancellation(signal);
  return {sha256:hash,name,bytes:expectedSize};
 }
@@ -994,12 +995,17 @@ function preflightSourceFiles(files,signal){
 }
 // Read one file at a time; only references are returned. No partial writes.
 export async function prepareProjectSourceRegistration(project,files,{signal}={}){
+ return prepareSourceRegistration(project,files,{signal});
+}
+async function prepareSourceRegistration(project,files,{signal,expected=null}={}){
  checkProjectCancellation(signal);
  const p=validateProject(project),totalBytes=preflightSourceFiles(files,signal);
  const references=[],seen=new Map(p.files.map(f=>[f.sha256,f]));
- let duplicates=0;
+ let duplicates=0;const matched=new Set();
+ if(expected)need(files.length===expected.size,'所选原件数量与交接清单不一致');
  for(const file of files){
-  const f=await fileReference(file,{signal}),old=seen.get(f.sha256);
+  const f=await fileReference(file,{signal,requirePdf:!!expected}),old=seen.get(f.sha256);
+  if(expected){need(expected.get(f.sha256)?.bytes===f.bytes&&!matched.has(f.sha256),'原件摘要、长度或唯一性与交接清单不一致');matched.add(f.sha256)}
   if(old){need(old.bytes===f.bytes,'同摘要的字节数冲突');duplicates++;continue}
   need(seen.size<MAX_FILES,'项目资料容量超限');
   seen.set(f.sha256,f);references.push(f);
@@ -1009,6 +1015,19 @@ export async function prepareProjectSourceRegistration(project,files,{signal}={}
  const command={type:'add-files',files:references};
  if(references.length)changeProject(p,p.revision,command);
  return {projectId:p.id,revision:p.revision,totalBytes,selected:files.length,added:references.length,duplicates,command:references.length?command:null};
+}
+// 桌面采集器的最小交接格式仅为声明；原件必须在浏览器重新核验。
+export const MAX_PDF_HANDOFF_BYTES=128*1024;
+export async function preparePdfCollectorHandoff(project,manifestFile,files,{signal}={}){
+ const {value}=await readRecord(manifestFile,MAX_PDF_HANDOFF_BYTES,signal);
+ need(obj(value,['schema','files'])&&value.schema==='rhmath-pdf-project-handoff/1'&&Array.isArray(value.files)&&value.files.length>=1&&value.files.length<=MAX_FILES,'PDF 交接清单格式或数量无效');
+ const expected=new Map();let total=0;
+ for(const f of value.files){
+  need(obj(f,['sha256','name','bytes'])&&digest(f.sha256)&&filename(f.name)&&/\.pdf$/i.test(f.name)&&int(f.bytes,1,MAX_FILE_BYTES)&&!expected.has(f.sha256),'PDF 交接条目无效或重复');
+  total+=f.bytes;need(total<=MAX_SOURCE_AUDIT_BYTES,'PDF 交接原件累计超过128 MiB');
+  expected.set(f.sha256,f);
+ }
+ return prepareSourceRegistration(project,files,{signal,expected});
 }
 export async function auditProjectSources(project,files,{signal}={}){
  checkProjectCancellation(signal);

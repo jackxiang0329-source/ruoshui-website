@@ -1,4 +1,4 @@
-import {MODULES,MAX_MANIFEST,newProject,readProjectManifestCopy,readProjectBatchProposal,MAX_BATCH_PROPOSAL_BYTES,prepareProjectSourceRegistration,taskRoute,verifyMeasurementRecord,verifyComputeRecord,projectTaskOverview,projectSourceOverview,projectReceiptImpact,executeProjectTask,planProjectBatch,projectBatchResources,expandProjectBatch,executeProjectBatch,verifyProjectBatchInputs,HANDOFF_ADAPTERS,prepareProjectHandoff,executeProjectHandoffPipeline,validateProjectBatchProposal,createProjectBatchProposal,prepareProjectBatchResume,MAX_BATCH_RESUME_BYTES,prepareProjectPipelineResume,MAX_PIPELINE_RESUME_BYTES,extractProjectResult,collectProjectEvidence,verifyProjectResultBundle,prepareProjectPublicationReference,verifyProjectPublicationReference,prepareProjectPublicationReport,prepareProjectPublicationTex,prepareProjectPublicationOffice,auditProjectSources} from './research-project-core.mjs';
+import {MODULES,MAX_MANIFEST,newProject,readProjectManifestCopy,readProjectBatchProposal,MAX_BATCH_PROPOSAL_BYTES,prepareProjectSourceRegistration,preparePdfCollectorHandoff,taskRoute,verifyMeasurementRecord,verifyComputeRecord,projectTaskOverview,projectSourceOverview,projectReceiptImpact,executeProjectTask,planProjectBatch,projectBatchResources,expandProjectBatch,executeProjectBatch,verifyProjectBatchInputs,HANDOFF_ADAPTERS,prepareProjectHandoff,executeProjectHandoffPipeline,validateProjectBatchProposal,createProjectBatchProposal,prepareProjectBatchResume,MAX_BATCH_RESUME_BYTES,prepareProjectPipelineResume,MAX_PIPELINE_RESUME_BYTES,extractProjectResult,collectProjectEvidence,verifyProjectResultBundle,prepareProjectPublicationReference,verifyProjectPublicationReference,prepareProjectPublicationReport,prepareProjectPublicationTex,prepareProjectPublicationOffice,auditProjectSources} from './research-project-core.mjs';
 import {openProjects,listProjects,getProject,createProject,commitProject,deleteProject} from './research-project-store.mjs';
 const $=id=>document.getElementById(id),make=(tag,text)=>{const x=document.createElement(tag);if(text!==undefined)x.textContent=text;return x};
 const uid=()=>crypto.randomUUID().replaceAll('-','');
@@ -57,7 +57,7 @@ function render(){
  if(current)$('projects').value=current.id;
  $('active').hidden=!current;
  // Every render invalidates project-scoped file selections, including the last project being removed.
- for(const id of ['source-file','source-audit-files','batch-files','batch-proposal','batch-resume-file','pipeline-resume-file','result-bundle','evidence-files','publication-reference','publication-bundle-file'])$(id).value='';
+ for(const id of ['source-file','pdf-handoff-manifest','pdf-handoff-files','source-audit-files','batch-files','batch-proposal','batch-resume-file','pipeline-resume-file','result-bundle','evidence-files','publication-reference','publication-bundle-file'])$(id).value='';
  if(!current){lock(busy);return}
  $('project-title').textContent=current.title;
  $('revision').textContent='本机版本 '+current.revision+' · '+current.files.length+' 份资料 · '+current.tasks.length+' 项计划';
@@ -465,6 +465,22 @@ $('add-file').onclick=()=>run(()=>withReadCancellation(async(signal,check)=>{
   await ensureCurrentVersion(snapshot);check();
   $('source-file').value='';
   status('相同资料已登记，未重复添加；跳过 '+prepared.duplicates+' 份资料，项目版本不变。');
+ }
+}));
+$('pdf-handoff-register').onclick=()=>run(()=>withReadCancellation(async(signal,check)=>{
+ const snapshot=current,manifest=$('pdf-handoff-manifest').files[0],files=Array.from($('pdf-handoff-files').files||[]);
+ if(!snapshot||!manifest||!files.length)throw Error('请选择 PDF 交接清单及对应全部原件');
+ await ensureCurrentVersion(snapshot);check();
+ status('正在核对 PDF 交接清单及实际原件摘要…');
+ const prepared=await preparePdfCollectorHandoff(snapshot,manifest,files,{signal});check();
+ if(prepared.command){
+  const next=await commitProject(db,snapshot.id,snapshot.revision,prepared.command);
+  await refresh(next.id);
+  status('PDF 交接已核验并原子登记 '+prepared.added+' 份新资料；跳过 '+prepared.duplicates+' 份已登记资料。未保存原件正文。');
+ }else{
+  await ensureCurrentVersion(snapshot);check();
+  $('pdf-handoff-manifest').value='';$('pdf-handoff-files').value='';
+  status('PDF 交接原件均已登记，项目版本不变。');
  }
 }));
 $('add-task').onclick=()=>run(async()=>{await mutate({type:'add-task',task:{id:uid(),module:$('module').value,title:$('task-title').value.trim(),inputs:selected($('inputs')),dependsOn:selected($('depends'))}});$('task-title').value=''});

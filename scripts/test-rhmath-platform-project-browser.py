@@ -3,6 +3,7 @@ from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 from functools import partial
 from pathlib import Path
 import json
+import hashlib
 import os
 import re
 from threading import Thread
@@ -955,6 +956,23 @@ try:
         expect(other.locator('#files')).not_to_contain_text('cleanup-one.txt')
         expect(other.locator('#files')).not_to_contain_text('cleanup-two.txt')
         expect(other.locator('#files')).to_contain_text('math-task.json')
+        # Real browser handoff: wrong originals fail atomically; exact renamed PDF registers once.
+        other.locator('details').filter(has=other.get_by_text('PDF 采集器交接',exact=True)).locator('summary').click()
+        pdf=b"%PDF-1.4\ncollector fixture\n"
+        handoff={"schema":"rhmath-pdf-project-handoff/1","files":[{"sha256":hashlib.sha256(pdf).hexdigest(),"name":"collector.pdf","bytes":len(pdf)}]}
+        transfer={"name":"handoff.json","mimeType":"application/json","buffer":json.dumps(handoff).encode()}
+        original={"name":"collector-renamed.pdf","mimeType":"application/pdf","buffer":pdf}
+        before=other.locator("#revision").inner_text()
+        other.locator("#pdf-handoff-manifest").set_input_files(transfer)
+        other.locator("#pdf-handoff-files").set_input_files({**original,"buffer":pdf+b"changed"})
+        other.locator("#pdf-handoff-register").click()
+        expect(other.locator("#status")).to_contain_text("原件摘要、长度或唯一性")
+        expect(other.locator("#revision")).to_have_text(before)
+        other.locator("#pdf-handoff-files").set_input_files(original)
+        other.locator("#pdf-handoff-register").click()
+        expect(other.locator("#status")).to_contain_text("PDF 交接已核验并原子登记 1 份新资料")
+        expect(other.locator("#files")).to_contain_text("collector-renamed.pdf")
+        assert int(other.locator("#revision").inner_text().split(" ")[1])==int(before.split(" ")[1])+1
         browser.close()
         print("真实 IndexedDB 保存、文件摘要、任务导航、跨标签页陈旧版本拒绝与导入导出通过")
 finally:

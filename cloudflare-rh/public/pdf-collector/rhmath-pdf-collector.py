@@ -281,6 +281,49 @@ def export_catalog(output):
         temp.unlink(missing_ok=True)
     return target, len(rows)
 
+def export_project_handoff(output, rows, destination):
+    """Explicit selection, bounded readback; no source URL/path/text in the transfer."""
+    base = Path(output).expanduser().resolve()
+    if not 1 <= len(rows) <= 100:
+        raise ValueError("请选择 1–100 条 PDF 记录")
+    files = {}
+    total = 0
+    for row in rows:
+        path = (base / row["path"]).resolve()
+        name = path.name
+        if not path.is_relative_to(base) or not path.is_file() or path.suffix.lower() != ".pdf":
+            raise ValueError("原件不存在或超出保存目录")
+        if (name != name.strip() or len(name.encode("utf-16-le")) // 2 > 180
+                or re.search(r"[\x00-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069/\\]", name)):
+            raise ValueError("文件名不符合项目登记约束")
+        size = path.stat().st_size
+        sha = row.get("sha256")
+        if not 0 < size <= 25 * 1024**2 or type(row.get("size")) is not int or row["size"] != size:
+            raise ValueError("原件长度已变化或超过单份 25 MiB 限制")
+        if not isinstance(sha, str) or not re.fullmatch(r"[a-f0-9]{64}", sha):
+            raise ValueError("台账摘要无效")
+        with path.open("rb") as handle:
+            if b"%PDF-" not in handle.read(1024):
+                raise ValueError("原件缺少 PDF 标识")
+        if digest_file(path) != sha:
+            raise ValueError("原件摘要已变化，请重新采集或核验")
+        if sha in files:
+            if files[sha]["bytes"] != size:
+                raise ValueError("同摘要长度冲突")
+            continue
+        total += size
+        if total > 128 * 1024**2:
+            raise ValueError("交接原件累计超过 128 MiB，请分批选择")
+        files[sha] = dict(sha256=sha, name=name, bytes=size)
+    raw = json.dumps(dict(schema="rhmath-pdf-project-handoff/1", files=list(files.values())), ensure_ascii=False, indent=2).encode("utf-8")
+    if len(raw) > 128 * 1024:
+        raise ValueError("交接清单超过 128 KiB")
+    target = Path(destination).expanduser()
+    # Exclusive creation: never overwrite an existing file or link.
+    with target.open("xb") as handle:
+        handle.write(raw)
+    return target, len(files)
+
 def load_url_records(path, root):
     records = {}
     if path.exists():
@@ -848,6 +891,23 @@ def self_test():
                 self.assertEqual(len(search_catalog(directory, "数学", "数学分析")), 1)
                 self.assertEqual(search_catalog(directory, "数学", "物理"), [])
                 self.assertEqual(search_catalog(directory, "missing"), [])
+        def test_project_handoff(self):
+            with tempfile.TemporaryDirectory() as directory:
+                base = Path(directory).resolve()
+                file = base / "a.pdf"
+                file.write_bytes(b"%PDF-1.4\nfixture\n")
+                row = dict(path="a.pdf", sha256=digest_file(file), size=file.stat().st_size, url="https://example.com/private", text_excerpt="private")
+                target = base / "handoff.json"
+                _, count = export_project_handoff(base, [row, row], target)
+                self.assertEqual(count, 1)
+                self.assertEqual(json.loads(target.read_bytes()), dict(schema="rhmath-pdf-project-handoff/1", files=[dict(sha256=row["sha256"], name="a.pdf", bytes=row["size"])]))
+                with self.assertRaises(FileExistsError):
+                    export_project_handoff(base, [row], target)
+                with self.assertRaises(ValueError):
+                    export_project_handoff(base, [{**row, "sha256": "0"*64}], base / "wrong.json")
+                self.assertFalse((base / "wrong.json").exists())
+                with self.assertRaises(ValueError):
+                    export_project_handoff(base, [{**row, "path": "../outside.pdf"}], base / "outside.json")
         def test_bibliographic_candidates(self):
             self.assertEqual(extract_doi("doi: 10.1000/ABC-12."), "10.1000/ABC-12")
             self.assertEqual(extract_doi("no DOI"), "")
@@ -1109,7 +1169,7 @@ def gui():
         ttk.Label(window, text="标题、作者、DOI、学科、类型或正文摘录（空格分隔关键词）").pack(anchor="w", padx=10, pady=5)
         entry = ttk.Entry(window, textvariable=query)
         entry.pack(fill="x", padx=10)
-        tree = ttk.Treeview(window, columns=("title","author","category","kind","year"), show="headings", selectmode="browse")
+        tree = ttk.Treeview(window, columns=("title","author","category","kind","year"), show="headings", selectmode="extended")
         for key, label, width in (("title","标题",330),("author","作者",140),("category","分类",120),("kind","资料类型",100),("year","年份候选",85)):
             tree.heading(key, text=label)
             tree.column(key, width=width)
@@ -1142,10 +1202,26 @@ def gui():
                     messagebox.showinfo("文件位置", str(path), parent=window)
             except (OSError, ValueError) as error:
                 messagebox.showerror("打开失败", str(error), parent=window)
+        def export_handoff():
+            if worker and worker.is_alive():
+                messagebox.showinfo("项目交接", "请先结束采集任务。", parent=window)
+                return
+            try:
+                chosen = [selected[i] for i in tree.selection()]
+                if not chosen:
+                    raise ValueError("请先多选需要交接的资料")
+                target = filedialog.asksaveasfilename(parent=window, defaultextension=".json", initialfile="RHMath-PDF-项目交接.json", filetypes=[("JSON", "*.json")])
+                if not target:
+                    return
+                _, count = export_project_handoff(base, chosen, target)
+                messagebox.showinfo("项目交接", f"已导出 {count} 份唯一资料。请在统一项目中心选择交接清单及对应原件；未上传。", parent=window)
+            except (OSError, ValueError, KeyError) as error:
+                messagebox.showerror("交接失败", str(error), parent=window)
         actions = ttk.Frame(window)
         actions.pack(pady=8)
         ttk.Button(actions, text="检索", command=refresh).pack(side="left", padx=5)
         ttk.Button(actions, text="打开 PDF", command=open_selected).pack(side="left", padx=5)
+        ttk.Button(actions, text="导出所选项目交接", command=export_handoff).pack(side="left", padx=5)
         entry.bind("<Return>", refresh)
         refresh()
     ttk.Button(controls, text="资料检索", command=search_window).pack(side="left")
