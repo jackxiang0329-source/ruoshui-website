@@ -1,7 +1,24 @@
 import {editableSubtitles,editSubtitle} from './media-cue-editor-core.js';
+import {createCueHistory} from './media-cue-history.js';
 import {formatTime,parseTime} from './media-subtitles-core.js';
 const $=id=>document.getElementById(id),source=$('source'),number=$('cueNumber'),start=$('cueStart'),end=$('cueEnd'),body=$('cueText'),split=$('cueSplitTime'),status=$('cueEditStatus');
-let snapshot=null,index=-1;
+let snapshot=null,index=-1,publishing=false;
+const history=createCueHistory();
+function historyControls(){const h=history.state();$('cueUndo').disabled=!h.undo;$('cueRedo').disabled=!h.redo;$('cueHistoryStatus').textContent='可撤销 '+h.undo+' 步，可重做 '+h.redo+' 步。'}
+function resetHistory(){history.clear();reset();historyControls()}
+function dirty(){if(snapshot===null)return false;const c=editableSubtitles(snapshot).cues[index];return start.value!==formatTime(c.start,'vtt')||end.value!==formatTime(c.end,'vtt')||body.value!==c.text}
+function publish(text,i){
+ publishing=true;try{source.value=text;source.dispatchEvent(new Event('input',{bubbles:true}))}finally{publishing=false}
+ number.value=String(i+1);load();historyControls();
+}
+function restore(reverse){
+ try{
+  if(dirty())throw Error('请先应用本条修改或重新载入，再恢复历史');
+  const r=reverse?history.undo(source.value):history.redo(source.value);
+  if(!r)return;
+  publish(r.text,r.index);status.textContent=(reverse?'已撤销':'已重做')+'；请重新应用播放器时间轴或转换导出。';
+ }catch(e){status.textContent='恢复失败：'+e.message}finally{historyControls()}
+}
 function reset(){snapshot=null;index=-1;for(const el of [start,end,body,split])el.value='';for(const id of ['cueUpdate','cueDelete','cueMerge','cueSplit'])$(id).disabled=true;status.textContent='请从当前原文载入条目。'}
 function load(){
  reset();try{
@@ -20,9 +37,10 @@ function apply(action){
   if(action!=='update'&&changed)throw Error('请先应用本条修改，再执行拆分、合并或删除');
   const params=action==='update'?{start:parseTime(start.value,'vtt'),end:parseTime(end.value,'vtt'),text:body.value}:action==='split'?{at:parseTime(split.value,'vtt'),position:body.selectionStart}:{};
   if(action==='split'&&body.selectionStart!==body.selectionEnd)throw Error('请将光标放在拆分位置，不要选中一段文字');
-  const r=editSubtitle(snapshot,index,action,params);source.value=r.text;source.dispatchEvent(new Event('input',{bubbles:true}));number.value=String(r.index+1);load();status.textContent='已更新原文，共 '+r.count+' 条；请重新应用播放器时间轴或转换导出。'+(r.warnings.length?' '+r.warnings.join('；'):'');
+  const r=editSubtitle(snapshot,index,action,params);if(!history.record(snapshot,r.text,index,r.index)){status.textContent='原文无变化。';return}publish(r.text,r.index);status.textContent='已更新原文，共 '+r.count+' 条；请重新应用播放器时间轴或转换导出。'+(r.warnings.length?' '+r.warnings.join('；'):'');
  }catch(e){status.textContent='编辑失败：'+e.message}
 }
 $('cueLoad').addEventListener('click',load);
 for(const [id,action] of [['cueUpdate','update'],['cueDelete','delete'],['cueMerge','merge'],['cueSplit','split']])$(id).addEventListener('click',()=>apply(action));
-source.addEventListener('input',reset);$('file').addEventListener('change',reset);$('clear').addEventListener('click',reset);number.addEventListener('input',reset);addEventListener('pagehide',reset);reset();
+$('cueUndo').addEventListener('click',()=>restore(true));$('cueRedo').addEventListener('click',()=>restore(false));
+source.addEventListener('input',()=>{if(publishing)reset();else resetHistory()});$('file').addEventListener('change',resetHistory);$('clear').addEventListener('click',resetHistory);number.addEventListener('input',reset);addEventListener('pagehide',resetHistory);resetHistory();
