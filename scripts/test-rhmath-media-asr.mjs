@@ -94,3 +94,10 @@ await runBatchAsr(retryRuntime().runtime,silentPrefix,'auto',10,()=>{},'standard
 assert.equal(silentSnaps[0][0].skipped,true);
 const silentRestored=await runBatchAsr(retryRuntime().runtime,silentPrefix,'auto',10,()=>{},'standard',false,silentSnaps[0]);assert.equal(silentRestored.resumed,1);assert.ok(silentRestored.skipped>=1);
 console.log('断点恢复：真实SHA-256交叉验证、内容变更拒绝、成功段复用、完整恢复无推理、分段和字幕校验通过');
+
+const repeatedFailure=retryRuntime([1]),republished=[];
+await assert.rejects(runBatchAsr(repeatedFailure.runtime,long,'auto',10,()=>{},'enhanced50',false,savedRecords,r=>republished.push(structuredClone(r))));
+assert.deepEqual(republished,[savedRecords]);
+const completedAgain=retryRuntime(),completeRepublished=[];await runBatchAsr(completedAgain.runtime,long,'auto',10,()=>{},'enhanced50',false,snapshots.at(-1),r=>completeRepublished.push(structuredClone(r)));
+assert.equal(completeRepublished.length,1);assert.deepEqual(completeRepublished[0],snapshots.at(-1));assert.equal(completedAgain.stats().calls,0);
+console.log('断点回归：导入前缀校验后重新发布，恢复再次失败仍可保存，完整断点无需推理');
