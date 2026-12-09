@@ -101,7 +101,7 @@ const VIDEO_TOOLS=[
  {id:'video-gif',category:'video',video:true,title:'视频转 GIF（片段采样）',inputs:[{label:'MP4/WebM/MOV（40 MiB以内）',type:'video-file',value:''},txt('开始秒','0'),txt('结束秒','2'),txt('采样帧率 1–10','5'),txt('宽度 px 32–640','320')]}
 ];
 const EDUCATION_TOOLS=[
- {id:'periodic-table',category:'education',education:true,title:'元素周期表（118元素查询与下载）',inputs:[txt('原子序数 / 完整符号 / 中文名，空白显示全部','')]},
+ {id:'periodic-table',category:'education',education:true,title:'元素周期表（118元素查询与下载）',inputs:[txt('元素名/符号/原子序数；如 周期4,族8 / 57-71 / 镧系；空白显示全部','')]},
  {id:'mind-map',category:'education',education:true,title:'便捷思维导图（缩进大纲转 PNG）',inputs:[{label:'每级两个空格，最多40节点',type:'textarea',value:'学习计划\n  数学\n    微积分\n    线性代数\n  物理'}]},
  {id:'handwriting',category:'education',education:true,title:'字帖生成（田字格/米字格 A4 PDF）',inputs:[{label:'1–40个汉字',type:'textarea',value:'天地玄黄宇宙洪荒'},txt('格型 tian/mi','tian'),txt('每字示范格数 1–4','3')]}
 ];
