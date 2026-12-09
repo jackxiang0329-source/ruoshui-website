@@ -106,3 +106,30 @@ export async function articleFormulaSvg(html,{isCurrent=()=>true,onProgress=()=>
  const output='<!doctype html>'+doc.documentElement.outerHTML;
  if(output.length>8000000)throw Error('文章导出超限');return {html:output,count:nodes.length,format};
 }
+
+// Publication diagnostics inspect only locally generated HTML, never fetch external resources.
+export function publicationReport(html){
+ if(typeof html!=='string'||!html.trim()||html.length>8000000)throw Error('发布内容无效或超限');
+ const doc=new DOMParser().parseFromString(html,'text/html'),body=doc.body;
+ const count=selector=>body.querySelectorAll(selector).length;
+ const report={bytes:new TextEncoder().encode(html).byteLength,formulas:count('[data-rh-formula][data-rh-display]'),invalidMath:count('[data-rh-math-error]'),raster:0,svg:0,otherImages:0,blockedImages:count('[data-rh-blocked-image]'),links:count('a[href]'),tables:count('table')};
+ for(const img of body.querySelectorAll('img')){
+  const src=img.getAttribute('src')||'';
+  if(/^data:image\/(?:png|jpeg|webp);base64,/i.test(src))report.raster++;
+  else if(/^data:image\/svg\+xml(?:;[^,]*)?,/i.test(src))report.svg++;
+  else report.otherImages++;
+ }
+ return report;
+}
+export function publicationWarnings(report,profile){
+ const warnings=[];
+ if(report.invalidMath)warnings.push('有 '+report.invalidMath+' 条公式未能正常排版，请先修正 LaTeX。');
+ if(report.formulas)warnings.push('有 '+report.formulas+' 条原始公式，目标平台可能过滤 MathML；可先转换 PNG。');
+ if(report.svg)warnings.push('有 '+report.svg+' 张 SVG 图片，目标平台可能过滤内嵌 SVG。');
+ if(report.raster)warnings.push('有 '+report.raster+' 张内嵌位图，目标平台可能要求单独上传图片。');
+ if(report.blockedImages||report.otherImages)warnings.push('有 '+(report.blockedImages+report.otherImages)+' 张非本机图片未确认可用，请核对。');
+ if(report.tables)warnings.push('含表格，请检查目标平台表格样式与手机宽度。');
+ if(profile==='wechat'&&report.links)warnings.push('含可点击链接，请核对微信编辑器是否保留。');
+ warnings.push('本机检查不能保证目标平台保留样式、图片或公式；粘贴后必须核对。');
+ return warnings;
+}
