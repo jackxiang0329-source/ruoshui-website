@@ -19,6 +19,9 @@ try{
   const probe=JSON.parse(execFileSync('ffprobe',['-v','error','-show_streams','-of','json',task.output],{cwd:dir,encoding:'utf8',timeout:30000}));assert.equal(probe.streams.length,1);const a=probe.streams[0];assert.equal(a.codec_name,'pcm_s16le');assert.equal(a.sample_rate,'16000');assert.equal(a.channels,1);
   console.log(name+' => '+info.seconds+' 秒 / '+info.samples+' 样本 / '+bytes.length+' 字节');
  }
+ ff(['-f','lavfi','-i','sine=frequency=440:sample_rate=16000:duration=4','-af','volume=enable=lt(t\\,2):volume=0','-c:a','pcm_s16le','segment.wav']);
+ const segment=mediaCommand({name:'segment.wav',size:(await stat(join(dir,'segment.wav'))).size,operation:'speech',speechStart:2,speechDuration:1});ff(segment.args);
+ const segmentData=await readFile(join(dir,segment.output));assert.equal(inspectSpeechWav(segmentData).seconds,1);assert.ok(speechFloat32(segmentData).some(x=>Math.abs(x)>0.01));
  ff(['-f','lavfi','-i','testsrc2=size=160x120:rate=10:duration=1','-c:v','ffv1','input.mkv']);
  const silent=mediaCommand({name:'input.mkv',size:(await stat(join(dir,'input.mkv'))).size,operation:'speech'});assert.throws(()=>ff(silent.args));
  console.log('原生 FFmpeg：立体声、视频音轨、130 秒限长以及无音轨拒绝通过（非 WASM/ASR）');
