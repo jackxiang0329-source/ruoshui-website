@@ -138,13 +138,13 @@ const snippets={heading:['## ','','标题'],bold:['**','**','文字'],quote:['> 
 for(const button of document.querySelectorAll('[data-insert]'))button.onclick=()=>{const [prefix,suffix,fallback]=snippets[button.dataset.insert];const a=source.selectionStart,b=source.selectionEnd;const text=source.value.slice(a,b)||fallback;const insertion=prefix+text+suffix;if(source.value.length-b+a+insertion.length>50000){status('正文超过5万字符');return}source.setRangeText(insertion,a,b,'end');source.focus();schedule()};
 
 window.addEventListener('storage',e=>{if(e.key===LIBRARY_KEY&&e.newValue!==raw){conflict=true;notice('另一窗口已更新文章库，本窗口停止自动覆盖；请备份后重新加载。')}});
-function change(fn){clearTimeout(timer);capture();try{const next=fn(library);encodeLibrary(next);library=next;load()}catch(e){update();notice(e.message)}}
+function change(fn){clearTimeout(timer);capture();try{const next=fn(library);encodeLibrary(next);library=next;load();return true}catch(e){update();notice(e.message);return false}}
 $('documents').onchange=()=>{const target=$('documents').value;change(x=>({...x,active:target}))};
 $('newDoc').onclick=()=>change(x=>addDocument(x,id()));
 $('deleteDoc').onclick=()=>{if(confirm('删除当前文章及其历史版本？'))change(x=>removeDocument(x,x.active,id()))};
 $('checkpoint').onclick=()=>change(checkpoint);
 $('restore').onclick=()=>change(x=>restoreCheckpoint(x,Number($('history').value)));
-$('file').addEventListener('change',async e=>{const f=e.target.files[0];if(!f)return;if(f.size>200000){$('file').value='';status('文件超限');return}clearTimeout(timer);invalidateBatch();const n=++seq;rendered=null;$('copy').disabled=$('html').disabled=true;try{const t=await f.text();if(n!==seq)return;if(t.length>50000)throw Error('正文超过5万字符');source.value=t;await update()}catch(e){if(n===seq){await update();status('导入失败，保留原草稿：'+e.message)}}finally{$('file').value=''}});
+$('file').addEventListener('change',async e=>{const f=e.target.files[0];if(!f)return;if(f.size>200000){$('file').value='';status('文件超限');return}clearTimeout(timer);invalidateBatch();aiDraft=null;aiResult=null;$('aiConsent').checked=false;syncAiControls();const n=++seq;rendered=null;$('copy').disabled=$('html').disabled=true;try{const t=await f.text();if(n!==seq)return;if(t.length>50000)throw Error('正文超过5万字符');source.value=t;await update()}catch(e){if(n===seq){await update();status('导入失败，保留原草稿：'+e.message)}}finally{$('file').value=''}});
 function save(text,name,type){const url=URL.createObjectURL(new Blob([text],{type}));const a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
 $('backupFile').onchange=async e=>{
  const file=e.target.files[0];if(!file)return;
@@ -231,7 +231,8 @@ $('aiPrepare').onclick=()=>{
 };
 for(const id of ['aiScope','aiMode','aiOperation'])$(id).addEventListener('change',()=>{
  $('aiConsent').checked=false;
- if(id==='aiScope'){aiDraft=null;aiResult=null;$('aiPayload').textContent='';$('aiAnswer').textContent='';$('aiReceipt').textContent=''}
+ aiResult=null;$('aiAnswer').textContent='';$('aiReceipt').textContent='';
+ if(id==='aiScope'){aiDraft=null;$('aiPayload').textContent=''}
  syncAiControls();
 });
 $('aiToken').oninput=()=>{$('aiConsent').checked=false;syncAiControls()};
@@ -264,8 +265,8 @@ $('aiApply').onclick=()=>{
  try{
   const body=applyAiSnapshot(aiDraft,aiResult,library.active,source.value);
   if(!confirm('将建议替换到原选定范围？应用前保存当前原稿历史版本。'))return;
-  change(x=>editDocument(checkpoint(x),{...fields(),body}));
-  aiDraft=null;aiResult=null;aiStatus('已请求应用建议；请检查预览、保存状态与历史版本。');syncAiControls();
+  if(!change(x=>editDocument(checkpoint(x),{...fields(),body})))throw Error('无法保存应用前版本或文章容量超限，保留原稿与建议');
+  aiDraft=null;aiResult=null;$('aiPayload').textContent='';$('aiConsent').checked=false;aiStatus('建议已应用到当前文章；请检查保存状态与历史版本。');syncAiControls();
  }catch(e){aiStatus(e.message)}
 };
 $('aiDownload').onclick=()=>{if(aiResult)save(aiResult.text,'rhmath-ai-suggestion.md','text/markdown;charset=utf-8')};
