@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import {createServer} from 'node:http';
-import {readFile} from 'node:fs/promises';
+import {readFile,writeFile,mkdtemp,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {execFileSync} from 'node:child_process';
 import {createRequire} from 'node:module';
 import {resolve,join,extname} from 'node:path';
 const deps=process.env.RHMATH_MEDIA_BROWSER_DEPS,assets=process.env.RHMATH_MEDIA_ENGINE_DIR;if(!deps||!assets)throw Error('需要独立测试依赖及引擎资源');
@@ -15,7 +17,7 @@ const server=createServer(async(req,res)=>{try{
  res.writeHead(200,{'Content-Type':mime,'Content-Security-Policy':"default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'unsafe-inline'; worker-src 'self'; connect-src 'self'; form-action 'none'; base-uri 'none'"});res.end(await readFile(f));
  }catch{res.destroy()}});
 await new Promise(r=>server.listen(0,'127.0.0.1',r));
-let browser;
+let browser;const tmp=await mkdtemp(join(tmpdir(),'rhmath-media-fixture-'));
 try{
  browser=await chromium.launch({headless:true});const page=await browser.newPage({viewport:{width:390,height:844},acceptDownloads:true});
  const origin='http://127.0.0.1:'+server.address().port;const external=[],posts=[],errors=[];
@@ -29,8 +31,37 @@ try{
  assert.match(await page.locator('#status').innerText(),/^处理完成/);
  const downloadPromise=page.waitForEvent('download');await page.locator('#save').click();const download=await downloadPromise;const data=await readFile(await download.path());
  assert.equal(data.toString('ascii',0,4),'RIFF');assert.equal(data.toString('ascii',8,12),'WAVE');assert.ok(data.length>170000);assert.equal(data.readUInt32LE(24),44100);assert.equal(data.readUInt16LE(22),2);
+ // FFmpeg 原生工具只生成原创测试夹具、独立核验输出；被测媒体处理仍是浏览器 WASM。
+ const sub=join(tmp,'sample.srt'),video=join(tmp,'sample.mkv');
+ await writeFile(sub,'1\n00:00:00,100 --> 00:00:01,600\nRHMath synthetic subtitle\n');
+ execFileSync('ffmpeg',['-v','error','-y','-f','lavfi','-i','testsrc2=size=160x120:rate=12:duration=2','-f','lavfi','-i','sine=frequency=440:sample_rate=44100:duration=2','-i',sub,'-map','0:v','-map','1:a','-map','2:s','-c:v','libx264','-pix_fmt','yuv420p','-c:a','aac','-c:s','srt','-t','2',video],{timeout:30000});
+ const fixture=await readFile(video);
+ async function convert(op){
+  await page.locator('#file').setInputFiles({name:'sample.mkv',mimeType:'video/x-matroska',buffer:fixture});
+  await page.locator('#operation').selectOption(op);
+  if(op==='trim'||op==='frame')await page.locator('#start').fill('0.25');
+  if(op==='trim')await page.locator('#duration').fill('0.75');
+  if(op==='compress')await page.locator('#quality').selectOption('small');
+  await page.locator('#run').click();
+  await page.waitForFunction(()=>/处理完成|处理失败|处理超时/.test(document.getElementById('status').textContent),{},{timeout:185000});
+  assert.match(await page.locator('#status').innerText(),/^处理完成/,op);
+  const event=page.waitForEvent('download');await page.locator('#save').click();const download=await event;
+  const path=join(tmp,download.suggestedFilename());await download.saveAs(path);
+  return {path,data:await readFile(path)};
+ }
+ for(const op of ['mp4','webm','mp3','mute','compress','trim','frame','subtitle']){
+  const output=await convert(op);assert.ok(output.data.length>0,op);
+  if(op==='subtitle'){assert.match(output.data.toString('utf8'),/RHMath synthetic subtitle/);assert.match(output.data.toString('utf8'),/00:00:00,1\d\d --> 00:00:01,6\d\d/);continue}
+  if(op==='frame'){assert.deepEqual([...output.data.subarray(0,8)],[137,80,78,71,13,10,26,10]);assert.equal(output.data.readUInt32BE(16),160);assert.equal(output.data.readUInt32BE(20),120);continue}
+  const info=JSON.parse(execFileSync('ffprobe',['-v','error','-show_streams','-show_format','-of','json',output.path],{encoding:'utf8',timeout:30000}));
+  const v=info.streams.find(s=>s.codec_type==='video'),a=info.streams.find(s=>s.codec_type==='audio');
+  if(op==='mp3'){assert.equal(a?.codec_name,'mp3');assert.equal(v,undefined)}
+  else {assert.equal(v?.codec_name,op==='webm'?'vp9':'h264');assert.equal(v.width%2,0);assert.equal(v.height%2,0);if(op==='mute')assert.equal(a,undefined);else assert.equal(a?.codec_name,op==='webm'?'opus':'aac')}
+  if(op==='trim'){const d=Number(info.format.duration);assert.ok(d>=0.6&&d<=1.1,'trim duration '+d)}
+ }
+ console.log('真实 WASM 九项操作：WAV/MP3、MP4/WebM、静音、压缩、裁剪、PNG、SRT 输出检查完成');
  assert.deepEqual(external,[]);assert.deepEqual(posts,[]);assert.deepEqual(errors,[]);
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
  await page.locator('#clear').click();assert.ok(await page.locator('#save').isHidden());
  console.log('真实 FFmpeg.wasm Chromium：原创 PCM 音频转码、44.1kHz 双声道、真实下载字节、本地隐私及移动视口验收通过');
-}finally{await browser?.close();server.closeAllConnections();await new Promise(r=>server.close(r))}
+}finally{await browser?.close();server.closeAllConnections();await new Promise(r=>server.close(r));await rm(tmp,{recursive:true,force:true})}
