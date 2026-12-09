@@ -9,6 +9,7 @@ on:
       - 'cloudflare-rh/src/network-lab.mjs'
       - 'cloudflare-rh/src/worker.js'
       - 'scripts/test-rhmath-network-lab.mjs'
+      - 'scripts/test-rhmath-network-browser.mjs'
       - '.github/workflows/rhmath-network-lab.yml'
   push:
     branches: [main]
@@ -16,6 +17,7 @@ on:
       - 'cloudflare-rh/public/network-lab*'
       - 'cloudflare-rh/src/network-lab.mjs'
       - 'scripts/test-rhmath-network-lab.mjs'
+      - 'scripts/test-rhmath-network-browser.mjs'
       - '.github/workflows/rhmath-network-lab.yml'
 permissions:
   contents: read
@@ -36,3 +38,18 @@ jobs:
           node --check cloudflare-rh/public/network-lab-core.mjs
           node --check cloudflare-rh/src/network-lab.mjs
           node scripts/test-rhmath-network-lab.mjs
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install isolated Chromium test dependency
+        run: |
+          npm install --prefix "$RUNNER_TEMP/rhmath-network-browser" --no-audit --no-fund --save-exact playwright@1.56.1
+          mkdir -p node_modules
+          ln -s "$RUNNER_TEMP/rhmath-network-browser/node_modules/playwright" node_modules/playwright
+          "$RUNNER_TEMP/rhmath-network-browser/node_modules/.bin/playwright" install --with-deps chromium
+      - run: node scripts/test-rhmath-network-browser.mjs
