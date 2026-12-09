@@ -1,0 +1,52 @@
+name: 弱水百宝箱全站独立巡检
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'cloudflare-rh/**'
+      - 'scripts/**'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+      - '.github/workflows/ruoshui-full-checks.yml'
+  pull_request:
+    paths:
+      - 'cloudflare-rh/**'
+      - 'scripts/**'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+      - '.github/workflows/ruoshui-full-checks.yml'
+permissions:
+  contents: read
+jobs:
+  checks:
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        group: [syntax, site, research, publication-core, publication-engine, desktop]
+    runs-on: ubuntu-latest
+    timeout-minutes: 100
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - run: pnpm install --frozen-lockfile
+      - name: 逐项巡检，记录失败而不跳过后续测试
+        run: node scripts/run-ruoshui-checks.mjs ${{ matrix.group }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ruoshui-checks-${{ matrix.group }}
+          path: test-results/ruoshui-${{ matrix.group }}.json
+          if-no-files-found: warn
+          retention-days: 30
