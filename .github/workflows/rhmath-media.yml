@@ -22,3 +22,19 @@ jobs:
           node --check cloudflare-rh/src/worker.js
           node scripts/test-rhmath-media.mjs
           node scripts/test-rhmath-media-queue.mjs
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install pinned Chromium test dependency
+        run: |
+          npm install --prefix "$RUNNER_TEMP/rhmath-media-browser" --no-save --no-package-lock playwright@1.57.0
+          "$RUNNER_TEMP/rhmath-media-browser/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Exercise desktop and mobile media page
+        env:
+          RHMATH_MEDIA_BROWSER_DEPS: ${{ runner.temp }}/rhmath-media-browser
+        run: node scripts/test-rhmath-media-browser.mjs
