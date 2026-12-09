@@ -77,6 +77,7 @@ $('assetSelect').onchange=()=>showAsset();$('assetQuery').oninput=refreshAssets;
 $('assetRename').onclick=()=>{const a=selectedAsset();if(a)change(x=>renameAsset(x,a.id,$('assetName').value))};
 $('assetDelete').onclick=()=>{const a=selectedAsset();if(a&&confirm('删除素材库中的图片？已插入文章的独立图片不受影响。'))change(x=>removeAsset(x,a.id))};
 $('assetInsert').onclick=()=>{
+ if(editorTools?.isComposing()){notice('请先完成输入法组合输入，再插入图片');return}
  const a=selectedAsset();if(!a)return;
  const from=source.selectionStart,to=source.selectionEnd,text=assetMarkdown(a);
  if(source.value.length-to+from+text.length>50000){notice('插入后正文超过5万字符');return}
@@ -111,7 +112,7 @@ $('localImage').onchange=async e=>{
  clearTimeout(timer);const docId=library.active,n=seq,a=source.selectionStart,b=source.selectionEnd;
  try{
   const data=await compressRaster(file);
-  if(n!==seq||docId!==library.active)throw Error('编辑内容已变化，请重新选择图片');
+  if(n!==seq||docId!==library.active||editorTools?.isComposing())throw Error('编辑内容已变化，请重新选择图片');
   const insert='\n![本地图片]('+data+')\n';
   if(source.value.length-b+a+insert.length>50000)throw Error('插入后正文超过5万字符');
   source.setRangeText(insert,a,b,'end');schedule();
@@ -150,7 +151,7 @@ for(const [button,mode] of [['viewBoth','both'],['viewEdit','edit'],['viewPrevie
 
 window.addEventListener('storage',e=>{if(e.key===LIBRARY_KEY&&e.newValue!==raw){conflict=true;$('recoveryPanel').open=true;notice('另一窗口已更新文章库，本窗口停止自动覆盖；请备份后重新加载。')}});
 function change(fn){if(editorTools?.isComposing()){notice('请先完成输入法组合输入，再执行文章操作');return false}clearTimeout(timer);try{capture();const next=fn(library);encodeLibrary(next);library=next;load();return true}catch(e){update();notice(e.message);return false}}
-$('documents').onchange=()=>{const target=$('documents').value;change(x=>({...x,active:target}))};
+$('documents').onchange=()=>{const target=$('documents').value;if(!change(x=>({...x,active:target})))$('documents').value=library.active};
 $('newDoc').onclick=()=>change(x=>addDocument(x,id()));
 $('deleteDoc').onclick=()=>{if(confirm('删除当前文章及其历史版本？'))change(x=>removeDocument(x,x.active,id()))};
 $('checkpoint').onclick=()=>change(checkpoint);
