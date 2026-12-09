@@ -1,0 +1,57 @@
+name: RHMath Markdown Nice independent candidate
+on:
+  pull_request:
+    paths:
+      - 'scripts/mdnice/**'
+      - '.github/workflows/rhmath-mdnice.yml'
+      - 'cloudflare-rh/public/toolbox/mdnice*'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  upstream-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: mdnice/markdown-nice
+          ref: 6525a5aba371209c2840593e8f537b4a69137a4b
+          path: upstream-mdnice
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Patch pinned GPL source
+        run: python3 scripts/mdnice/prepare.py upstream-mdnice
+      - name: Install locked upstream dependencies
+        working-directory: upstream-mdnice
+        run: npx --yes yarn@1.22.22 install --frozen-lockfile --ignore-scripts --non-interactive
+      - name: Build isolated candidate, never deploy
+        working-directory: upstream-mdnice
+        env:
+          NODE_OPTIONS: --openssl-legacy-provider
+          PUBLIC_URL: /
+          CI: 'true'
+        run: npx --yes yarn@1.22.22 build
+      - name: Validate distribution and package corresponding source
+        run: |
+          test -s upstream-mdnice/build/index.html
+          test -s upstream-mdnice/LICENSE
+          test -s upstream-mdnice/yarn.lock
+          mkdir -p candidate
+          cp -a upstream-mdnice/build candidate/site
+          cp upstream-mdnice/LICENSE candidate/site/LICENSE
+          git -C upstream-mdnice diff --binary > candidate/upstream-changes.patch
+          cp scripts/mdnice/prepare.py candidate/prepare.py
+          tar --exclude=.git --exclude=node_modules --exclude=build -czf candidate/site/corresponding-source.tar.gz -C upstream-mdnice .
+          cp candidate/upstream-changes.patch candidate/site/upstream-changes.patch
+          printf 'Upstream: mdnice/markdown-nice\nCommit: 6525a5aba371209c2840593e8f537b4a69137a4b\nLicense: GPL-3.0\nCandidate only; not security cleared or production approved.\n' > candidate/site/UPSTREAM.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rhmath-mdnice-candidate
+          path: candidate/
+          if-no-files-found: error
