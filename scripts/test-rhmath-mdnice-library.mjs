@@ -90,3 +90,9 @@ test('repeated merge of same conflicting article does not create additional copi
  const second=mergeBackup(first.next,encodeLibrary(remote),()=> 'clone2');
  assert.equal(second.added,0);assert.equal(second.next.docs.length,2);
 });
+
+test('CSDN publishing profile round trips through backup',()=>{
+ const x=initialLibrary('csdn','正文',1),d=activeDocument(x);
+ const edited=editDocument(x,{...d,publish:{profile:'csdn',toc:true}},2);
+ assert.equal(activeDocument(validateLibrary(encodeLibrary(edited))).publish.profile,'csdn');
+});
