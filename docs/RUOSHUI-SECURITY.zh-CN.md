@@ -98,3 +98,9 @@ private-files.mjs 的 R2 put/delete 调用以及下载 get、正文读取、摘�
 新增 /api/account/session (GET)、/api/account/logout (POST)、/api/account/logout-all (POST)，统一 API 网关先执行，再分发。默认关闭（RUOSHUI_ACCOUNT_SESSION_API 未配置或0），启用必须同时设置 RUOSHUI_API_GATE=1、配置敏感限流和独立 ACCOUNT_DB，缺失配置返回503。仅 HTTPS，拒绝跨源、同站不同源、重复 Cookie、请求正文、查询参数及额外 Authorization；POST 必须精确同源 Origin。Cookie 使用 __Host- 前缀、Secure、HttpOnly、SameSite=Strict、Path=/、无 Domain、受限 Max-Age；只返回当前账号最小身份信息，不返回令牌。无缓存、无跨源响应授权；单设备退出撤销当前令牌、全设备退出更新账号权限世代；数据库错误返回通用503，不误报退出成功。会话签发仍只允许可信服务器核心调用，未建设真实身份提供方、公开注册/登录、前端用户中心、云同步接口。Cookie 序列化函数不是身份验证，不可用于接收用户提供的令牌。旧域名与新域名不共享 Cookie；尚未迁移域名或数据。
 
 实际 Node22.16/SQLite/Request 51项新断言及原账号62项复测通过，新增模块、测试及实际账号核心、0001迁移与本地运行 Git Blob 一致。全站巡检126项，独立安全job十三套。Worker 接入顺序另作静态检查，完整 Worker CI、真实浏览器 Cookie 行为和云端验证未完成。前一轮 CI 所有组均失败；无生产开关、绑定、D1、R2、WAF、密钥或模型修改。
+
+## 第十阶段（第二部分）：用户中心会话管理界面
+
+新增 account-center.html/css/mjs，首页导航入口。默认不自动调用会话接口；用户手动检查后仅显示角色与到期时间，不显示账号 UUID、令牌或授权凭据。仅同源固定路径、credentials same-origin、no-store、拒绝重定向、8秒 AbortController；不发送正文、Authorization 或第三方请求，不读写本地存储。全部设备退出需明确确认；重复请求阻止、错误时清除显示的身份并提示结果未确认；页面离开和 BFCache 恢复重置会话显示。不清除用户本机资料。页面及无扩展名路径声明 no-store/noindex、独立严格 CSP 及 no-referrer；真实 Cloudflare 静态头与 Cookie 仍需验收。
+
+新增41项真实 Node22.16 断言（模拟 DOM/HTTP）通过；原账号62项与会话API51项实际 Node/SQLite 复测通过，本轮共154项。新增五个文件与本地 Git Blob 一致。独立 Python Playwright Chromium 脚本语法检查通过，但本地 Chromium 导航被环境策略 ERR_BLOCKED_BY_ADMINISTRATOR 拒绝，未完成浏览器验收。统一巡检127项、独立安全job十四套。未新增公开登录或注册，不自动签发令牌，不启用账号服务、云同步、生产绑定、WAF、密钥或数据库修改。真实身份提供方与账号绑定仍待建设，前一轮 CI 和生产部署均失败。
