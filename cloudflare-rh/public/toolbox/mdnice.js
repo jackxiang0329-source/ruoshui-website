@@ -447,7 +447,7 @@ $('imageHostPublish').onclick=()=>{
   const data=await r.json();signal.throwIfAborted();
   const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('');
   signal.throwIfAborted();if(data.sha256!==hash)throw Error('返回图片摘要不匹配');
-  showPublishedUrl(validatePublishedImage(data,location.origin,slot));imageHostStatus('图片「'+asset.name+'」已公开发布。复制链接后可在目标平台使用；主站仍不会自动加载外部图片。');
+  showPublishedUrl(validatePublishedImage(data,location.origin,slot));imageHostStatus('图片已公开发布。素材：「'+asset.name+'」。复制链接后可在目标平台使用；主站仍不会自动加载外部图片。');
  });
 };
 $('imageHostCopy').onclick=async()=>{const url=$('imageHostUrl').value;if(!url)return;try{await navigator.clipboard.writeText(url);imageHostStatus('已复制公开链接。')}catch{$('imageHostUrl').select();imageHostStatus('剪贴板不可用，请手动复制。')}};
