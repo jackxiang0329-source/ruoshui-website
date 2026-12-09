@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {mediaCommand,mediaExtension,MAX_LOCAL_MEDIA_BYTES} from '../cloudflare-rh/public/toolbox/media-local-core.js';
 assert.equal(mediaExtension('TEST.MP4'),'mp4');assert.equal(mediaExtension('test.m3u8'),null);
-for(const op of ['mp4','webm','mp3','wav','mute','compress','trim','frame','subtitle']){
+for(const op of ['mp4','webm','mp3','wav','speech','mute','compress','trim','frame','subtitle']){
  const a=mediaCommand({name:'evil;name.mp4',size:100,operation:op});
  assert.equal(a.input,'input.mp4');assert.equal(a.args.at(-1),a.output);assert.ok(a.args.includes('file,pipe'));assert.ok(!a.args.some(x=>x.includes('evil')));
 }
