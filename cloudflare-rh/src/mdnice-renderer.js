@@ -38,8 +38,11 @@ export function renderMarkdown(source,options={}){
    case 'inlineCode':return '<code>'+esc(n.value)+'</code>';
    case 'inlineMath':case 'math':{
     const displayMode=n.type==='math';
-    if(n.value.length>2000)return '<code>'+esc(n.value)+'</code>';
-    try{return (displayMode?'<div style="max-width:100%;overflow:auto">':'<span>')+katex.renderToString(n.value,{displayMode,output:'mathml',trust:false,throwOnError:true,maxExpand:100,maxSize:20})+(displayMode?'</div>':'</span>')}catch{return '<code>'+esc(n.value)+'</code>'}
+    const tag=displayMode?'div':'span';
+    const start='<'+tag+' data-rh-formula="'+esc(n.value)+'" data-rh-display="'+(displayMode?'1':'0')+'"'+(displayMode?' style="max-width:100%;overflow:auto"':'')+'>';
+    const end='</'+tag+'>';
+    if(n.value.length>2000)return start+'<code>'+esc(n.value)+'</code>'+end;
+    try{return start+katex.renderToString(n.value,{displayMode,output:'mathml',trust:false,throwOnError:true,maxExpand:100,maxSize:20})+end}catch{return start+'<code>'+esc(n.value)+'</code>'+end}
    }
    case 'code':{
     const lang=String(n.lang||'').toLowerCase();
