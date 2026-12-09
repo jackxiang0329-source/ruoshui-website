@@ -121,6 +121,12 @@ jobs:
         run: |
           cp scripts/mdnice/math-fit-browser-check.mjs "$RUNNER_TEMP/mdnice-browser/math-fit-browser-check.mjs"
           node "$RUNNER_TEMP/mdnice-browser/math-fit-browser-check.mjs" "$PWD/cloudflare-rh/public/toolbox/mdnice-core.js"
+      - name: Independent Chromium editor composition regression
+        id: editor_composition
+        continue-on-error: true
+        run: |
+          cp scripts/mdnice/editor-composition-browser-check.mjs "$RUNNER_TEMP/mdnice-browser/editor-composition-browser-check.mjs"
+          node "$RUNNER_TEMP/mdnice-browser/editor-composition-browser-check.mjs" "$PWD/cloudflare-rh/public/toolbox/mdnice-core.js"
       - name: Independent real Chromium static workbench shell
         id: shell
         continue-on-error: true
@@ -172,9 +178,10 @@ jobs:
           MEDIA_BROWSER: ${{ steps.media_browser.outcome }}
           MATH_FIT: ${{ steps.math_fit.outcome }}
           SHELL: ${{ steps.shell.outcome }}
+          EDITOR_COMPOSITION: ${{ steps.editor_composition.outcome }}
           CHARTS: ${{ steps.charts.outcome }}
           PUBLICATION: ${{ steps.publication.outcome }}
         run: |
-          for outcome in "$MEDIA_BROWSER" "$MATH_FIT" "$SHELL" "$CHARTS" "$PUBLICATION"; do
+          for outcome in "$MEDIA_BROWSER" "$MATH_FIT" "$EDITOR_COMPOSITION" "$SHELL" "$CHARTS" "$PUBLICATION"; do
             test "$outcome" = success || exit 1
           done
