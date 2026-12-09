@@ -100,3 +100,17 @@ for(const field of ['log','error','engineTrace']){
  assert.equal(classifyProbe(result,valid).outcome,'failed',field);
 }
 assert.equal(classifyProbe({...successfulProbe,engineTrace:'Mounted font bundle'},valid).outcome,'passed');
+
+// Verified complete BusyTeX pass transcript settles only earlier TeX notices.
+// The legacy self-test and incomplete or faulty unified evidence stay strict.
+{
+ const pass=(log,stdout='')=>({cmd:'pdflatex main.tex',exit_code:0,texmflog:'',missfontlog:'',log,stdout,stderr:''});
+ const rows=[pass('','LaTeX Warning: There were undefined references.'),pass('Output written on main.pdf')];
+ const transcript=rows.map(p=>[`$ ${p.cmd}`,'EXITCODE: 0','','TEXMFLOG:',p.texmflog,'==','MISSFONTLOG:',p.missfontlog,'==','LOG:',p.log,'==','STDOUT:',p.stdout,'==','STDERR:',p.stderr,'======'].join('\n')).join('\n\n');
+ const result={success:true,pdf:new Uint8Array(5),log:transcript,qualityPasses:rows};
+ assert.equal(classifyProbe(result,valid).outcome,'failed');
+ assert.equal(classifyProbe(result,valid,{unified:true}).outcome,'passed');
+ for(const bad of [{...result,qualityPasses:null},{...result,qualityPasses:[rows[1]]},{...result,log:transcript+'\nextra'},{...result,engineTrace:'not enough memo\nry for buffer allocation'}])assert.equal(classifyProbe(bad,valid,{unified:true}).outcome,'failed');
+ const tested=await runRuntimeCases({signal,pdfValid:valid,unified:true,run:async()=>result});
+ assert.equal(tested.length,4);assert.ok(tested.every(x=>x.outcome==='passed'));
+}

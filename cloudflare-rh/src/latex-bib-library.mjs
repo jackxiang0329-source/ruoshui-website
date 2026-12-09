@@ -87,19 +87,38 @@ function literalDoi(row){
  if(value.length>512||!/^10\.\d{4,9}\/[!-~]+$/.test(value)||/[{}\\%"<>#?]/.test(value))return '';
  return value.toLowerCase();
 }
-export function bibliographyLibrary(sources,{query='',duplicatesOnly=false,doiDuplicatesOnly=false}={}){
+// Conservative bibliographic candidate matching, not a work identity assertion.
+function literalMetadataKey(row){
+ if(!row.editable)return '';
+ const title=row.spans.title?.value,author=row.spans.author?.value,year=row.spans.year?.value.trim();
+ if(!title||!author||!/^\d{4}$/.test(year||'')||[title,author].some(s=>s.length>2048||/[{}\\%\x00-\x1f\x7f]/.test(s)))return '';
+ const norm=s=>s.normalize('NFC').replace(/\s+/gu,' ').trim().toLowerCase();
+ const t=norm(title),a=norm(author);
+ if(!t||!a)return '';
+ return JSON.stringify([t,a,year]);
+}
+export function bibliographyLibrary(sources,{query='',duplicatesOnly=false,doiDuplicatesOnly=false,metadataDuplicatesOnly=false}={}){
  if(typeof query!=='string'||query.length>240||/[\x00-\x1f\x7f]/.test(query))throw Error('文献检索词最多 240 个单行字符。');
  const needle=query.trim().toLowerCase(),{files,entries,truncated,unparsed,issues}=scanBibliography(sources);
- const counts=new Map(),doiCounts=new Map();
+ const counts=new Map(),doiCounts=new Map(),metadataGroups=new Map();
  for(const row of entries){
   counts.set(row.key,(counts.get(row.key)||0)+1);
   row.normalizedDoi=literalDoi(row);
   if(row.normalizedDoi)doiCounts.set(row.normalizedDoi,(doiCounts.get(row.normalizedDoi)||0)+1);
+  row.metadataKey=literalMetadataKey(row);
+  if(row.metadataKey){
+   let g=metadataGroups.get(row.metadataKey);
+   if(!g){g={count:0,dois:new Set()};metadataGroups.set(row.metadataKey,g)}
+   g.count++;if(row.normalizedDoi)g.dois.add(row.normalizedDoi);
+  }
  }
  const duplicateKeys=[...counts.values()].filter(n=>n>1).length,duplicateDOIs=[...doiCounts.values()].filter(n=>n>1).length;
  const doiCount=row=>doiCounts.get(row.normalizedDoi)||0;
- const matches=entries.filter(row=>(!duplicatesOnly||counts.get(row.key)>1)&&(!doiDuplicatesOnly||doiCount(row)>1)&&(!needle||[row.key,row.type,...Object.values(row.fields)].some(v=>v.toLowerCase().includes(needle))));
- return {files,entries:entries.length,duplicateKeys,duplicateDOIs,matched:matches.length,results:matches.slice(0,MAX_RESULTS).map(({editable,spans,keyStart,...row})=>({...row,duplicateCount:counts.get(row.key),doiDuplicateCount:doiCount(row)})),truncated,resultsTruncated:matches.length>MAX_RESULTS,unparsed,issues};
+ const metadataCount=row=>metadataGroups.get(row.metadataKey)?.count||0;
+ const duplicateMetadata=[...metadataGroups.values()].filter(g=>g.count>1).length;
+ const metadataDoiConflicts=[...metadataGroups.values()].filter(g=>g.count>1&&g.dois.size>1).length;
+ const matches=entries.filter(row=>(!duplicatesOnly||counts.get(row.key)>1)&&(!doiDuplicatesOnly||doiCount(row)>1)&&(!metadataDuplicatesOnly||metadataCount(row)>1)&&(!needle||[row.key,row.type,...Object.values(row.fields)].some(v=>v.toLowerCase().includes(needle))));
+ return {files,entries:entries.length,duplicateKeys,duplicateDOIs,duplicateMetadata,metadataDoiConflicts,matched:matches.length,results:matches.slice(0,MAX_RESULTS).map(({editable,spans,keyStart,metadataKey,...row})=>({...row,duplicateCount:counts.get(row.key),doiDuplicateCount:doiCount(row),metadataDuplicateCount:metadataGroups.get(metadataKey)?.count||0,metadataDoiConflict:(metadataGroups.get(metadataKey)?.dois.size||0)>1})),truncated,resultsTruncated:matches.length>MAX_RESULTS,unparsed,issues};
 }
 
 // Existing simple literal fields only. No key rename, field insertion, macro

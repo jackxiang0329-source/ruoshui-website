@@ -15,15 +15,39 @@ export const ELEMENTS=Object.freeze(symbols.map((symbol,i)=>{
 }));
 if(ELEMENTS.length!==118||names.length!==118)fail('元素表长度错误');
 export function findElements(query){
- const q=String(query??'').trim().toLowerCase();
+ if(typeof query!=='string'||query.length>160)fail('元素查询最多160字符');
+ const q=query.normalize('NFKC').trim().toLowerCase();
  if(!q)return ELEMENTS;
- return ELEMENTS.filter(e=>String(e.z)===q||e.symbol.toLowerCase()===q||e.name===q);
+ // Exact element selectors, bounded atomic-number range, and conjunctive filters.
+ // The existing detached f-series retain null group membership.
+ const parts=q.split(/[,，]/).map(x=>x.trim());
+ if(parts.length>4||parts.some(x=>!x))fail('最多4个非空筛选条件，用逗号分隔');
+ const filters=[],seen=new Set();
+ const add=(key,fn)=>{if(seen.has(key))fail('同一筛选类型不可重复');seen.add(key);filters.push(fn)};
+ for(const part of parts){
+  let m;
+  if((m=/^(?:周期|period)\s*[:=]?\s*(\d{1,2})$/.exec(part))){
+   const n=Number(m[1]);if(n<1||n>7)fail('周期须为1–7');add('period',e=>e.period===n);
+  }else if((m=/^(?:族|group)\s*[:=]?\s*(\d{1,2})$/.exec(part))){
+   const n=Number(m[1]);if(n<1||n>18)fail('族须为1–18');add('group',e=>e.group===n);
+  }else if((m=/^(\d{1,3})\s*[-–]\s*(\d{1,3})$/.exec(part))){
+   const a=Number(m[1]),b=Number(m[2]);if(a<1||b>118||a>b)fail('原子序数区间须为1–118且起点不大于终点');add('number',e=>e.z>=a&&e.z<=b);
+  }else if(['镧系','lanthanides','锕系','actinides'].includes(part)){
+   const row=['镧系','lanthanides'].includes(part)?8:9;add('series',e=>e.tableRow===row);
+  }else if(/^\d{1,3}$/.test(part)){
+   const n=Number(part);if(n<1||n>118)fail('原子序数须为1–118');add('number',e=>e.z===n);
+  }else{
+   if(parts.length>1&&!ELEMENTS.some(e=>e.symbol.toLowerCase()===part||e.name===part))fail('未知元素筛选条件：'+part);
+   add('element',e=>e.symbol.toLowerCase()===part||e.name===part);
+  }
+ }
+ return ELEMENTS.filter(e=>filters.every(fn=>fn(e)));
 }
 function csv(rows){return '原子序数,符号,中文名,周期,族（f区未指定）\n'+rows.map(e=>[e.z,e.symbol,e.name,e.period,e.group??''].join(',')).join('\n')+'\n'}
 const png=c=>new Promise((ok,no)=>c.toBlob(b=>b?ok(b):no(Error('PNG编码失败')),'image/png'));
 const canvas=(w,h)=>{if(w*h>8000000)fail('输出像素超限');const c=document.createElement('canvas');c.width=w;c.height=h;return c};
 export async function periodicTable(query){
- const matches=findElements(query);if(!matches.length)fail('未找到元素，请输入原子序数、完整符号或中文名');
+ const matches=findElements(query);if(!matches.length)fail('没有匹配元素，请检查名称、周期、族或原子序数区间');
  const c=canvas(1440,795),ctx=c.getContext('2d'),w=76,h=70,left=32,top=96;
  ctx.fillStyle='#fff';ctx.fillRect(0,0,c.width,c.height);ctx.fillStyle='#173a52';ctx.font='bold 30px sans-serif';ctx.fillText('元素周期表 · 118 元素',32,44);ctx.font='15px sans-serif';ctx.fillText('原子序数 / 元素符号 / 中文名称；镧系、锕系单独排列，不指定争议族归属',32,72);
  ctx.textAlign='center';ctx.font='14px sans-serif';for(let g=1;g<=18;g++)ctx.fillText(String(g),left+(g-.5)*w,top-8);

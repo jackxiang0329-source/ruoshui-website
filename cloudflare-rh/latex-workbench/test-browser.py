@@ -3,6 +3,10 @@ import argparse, hashlib, io, os, re, subprocess, zipfile
 from urllib.request import Request, urlopen
 import json
 from pathlib import Path
+import sys
+sys.path.insert(0,str(Path(__file__).resolve().parents[2]/'scripts'))
+from rhmath_compile_diagnostics import classify_compile_log, diagnostic_self_test
+diagnostic_self_test()
 parser=argparse.ArgumentParser(description="RHMath staged real browser acceptance")
 parser.add_argument("--mode", choices=("assets","editor","smoke","book","remote-book","remote-elegant","full"), default="full")
 parser.add_argument("--overlay-report",type=Path,help="independently retained local overlay build report")
@@ -136,7 +140,60 @@ def verify_network():
         local_network.verify()
         print("PASS: no external HTTP attempts observed by browser request events",flush=True)
 
-def compile_pdf(page,engine,collection="basic",tokens=(),allow_review=False,expected_fonts=()):
+def sync_fixture_evidence(raw, expected_paths=("main.tex","sections/proof.tex")):
+    """Independent bounded diagnostic of the real downloaded fixture, not a UI oracle."""
+    text=raw.decode("utf-8",errors="strict")
+    names=("SyncTeX Version","Output","Magnification","Unit","X Offset","Y Offset")
+    headers={key:[] for key in names}
+    ids={name:set() for name in expected_paths}
+    counts={name:0 for name in expected_paths}
+    lines={name:set() for name in expected_paths}
+    before_content=True
+    total_points=0
+    for row in text.splitlines():
+        if row=="Content:":
+            before_content=False
+        if before_content:
+            key,sep,value=row.partition(":")
+            if sep and key in headers and len(headers[key])<3:
+                headers[key].append(value[:40])
+        match=re.fullmatch(r"Input:(\d+):(.+)",row)
+        if match:
+            tag,path=match.groups()
+            path=path.replace("\\","/").replace("/./","/").removeprefix("./")
+            for name in expected_paths:
+                if path==name or path.endswith("/"+name):
+                    ids[name].add(tag)
+    for row in text.splitlines():
+        point=re.match(r"^[xgh](\d+),(\d+)(?:,\d+)?:[-+]?\d+,[-+]?\d+(?::|$)",row)
+        if point:
+            total_points+=1
+            for name,tags in ids.items():
+                if point[1] in tags:
+                    counts[name]+=1
+                    if len(lines[name])<128:
+                        lines[name].add(int(point[2]))
+    return {"headers":headers,"pointRecords":total_points,"knownFixtureInputs":{k:len(v) for k,v in ids.items()},
+            "knownFixturePoints":counts,"observedSourceLines":{k:sorted(v) for k,v in lines.items()},
+            "scope":"Actual downloaded fixture only; suffix matches are diagnostic, not proof of unique root or coordinate mapping"}
+
+def capture_bibliography_resource_evidence(page,engine,collection):
+    # Use the real exported log, not the bounded DOM preview. Restrict output
+    # to the named test fixture messages; do not print entire project bodies.
+    if not page.locator("#logDownload").is_visible():
+        print("RHMATH-BIBLATEX-RESOURCE-EVIDENCE unavailable",flush=True)
+        return
+    with page.expect_download() as downloaded:
+        page.click("#logDownload")
+    path=Path(downloaded.value.path())
+    if path.stat().st_size>12*1024*1024:
+        print("RHMATH-BIBLATEX-RESOURCE-EVIDENCE export exceeds capture budget",flush=True)
+        return
+    raw=path.read_text(encoding="utf-8",errors="replace")
+    rows=[line[:400] for line in raw.splitlines() if re.search(r"numeric\.dbx|biblatex-dm\.cfg",line,re.I)]
+    print("RHMATH-BIBLATEX-RESOURCE-EVIDENCE "+json.dumps({"engine":engine,"collection":collection,"rows":rows[:32],"matchingRows":len(rows),"logWasTruncated":"[RHMath：中间日志已省略]" in raw,"scope":"exported fixture log lines only"},ensure_ascii=False),flush=True)
+
+def compile_pdf(page,engine,collection="basic",tokens=(),allow_review=False,expected_fonts=(),capture_biblatex=False):
     if page.locator("#engine").input_value()!=engine:
         page.select_option("#engine",engine)
     if page.locator("#collection").input_value()!=collection:
@@ -147,11 +204,18 @@ def compile_pdf(page,engine,collection="basic",tokens=(),allow_review=False,expe
     # Wait for task completion rather than wait the full budget for a success string on known failure.
     expect(page.locator("#compile")).to_be_enabled(timeout=950000)
     actual=page.locator("#status").inner_text()
+    if capture_biblatex:
+        capture_bibliography_resource_evidence(page,engine,collection)
     if not re.fullmatch(pattern,actual):
         log=page.locator("#log").inner_text()
-        passes=page.locator("#passInfo").inner_text()
+        passes=page.locator("#passInfo").text_content() or ""
         warnings=page.locator("#warningList").inner_text()
+        print("RHMATH-COMPILE-DIAGNOSTICS "+json.dumps({"engine":engine,"collection":collection,"observedMarkers":classify_compile_log(log),"scope":"observed log markers only"}),flush=True)
         raise AssertionError(f"{engine}/{collection}: {actual}\n[warnings]\n{warnings[:6000]}\n[pass list]\n{passes[:8000]}\n[log head]\n{log[:12000]}\n[log tail]\n{log[-8000:]}")
+    # A real PDF may still contain hard runtime faults. allow_review permits
+    # layout/reference review, not a known capacity or native-font fault.
+    hard=page.locator('#warningList [data-code="runtime-capacity"], #warningList [data-code="native-font-runtime"]')
+    assert hard.count()==0, "PDF accompanied by hard runtime warnings: "+str(hard.all_text_contents())
     with page.expect_download() as d:
         page.click("#download")
     pdf=Path(d.value.path()).read_bytes()
@@ -327,15 +391,46 @@ def compile_chinese_article(page,engine):
     print("PASS:",engine,"ctexart, explicit Fandol families, font index lookup and PDF text",flush=True)
 
 
-def compile_combined_book_matrix(browser,engines=("xe","lua"),remote=False):
-    # Isolate cold-start engine resources, project state and failures. A first
-    # failure must not suppress evidence from the other Unicode engine.
+def host_memory_snapshot():
+    # Linux runner telemetry only. Neither host available RAM nor cgroup usage
+    # is the WASM linear heap, and a snapshot cannot establish a root cause.
+    result={}
+    try:
+        for line in Path("/proc/meminfo").read_text(encoding="ascii").splitlines():
+            if line.startswith("MemAvailable:"):
+                result["hostAvailableBytes"]=int(line.split()[1])*1024
+                break
+    except (OSError, ValueError, IndexError):
+        pass
+    for name in ("memory.current","memory.max","memory.peak"):
+        try:
+            value=(Path("/sys/fs/cgroup")/name).read_text(encoding="ascii").strip()
+            if value=="max" or value.isdecimal():
+                result[name]=value if value=="max" else int(value)
+        except OSError:
+            pass
+    return result
+
+def fixture_memory(engine,fixture,stage,isolated):
+    print("RHMATH-FIXTURE-MEMORY "+json.dumps({"engine":engine,"fixture":fixture,"stage":stage,
+          "browserProcessIsolated":isolated,"snapshot":host_memory_snapshot(),
+          "scope":"runner snapshot only; not WASM heap or root cause"}),flush=True)
+
+def compile_combined_book_matrix(browser,engines=("xe","lua"),remote=False,launch_cold=None):
+    # In dedicated cold book modes, close the entire Chromium process after
+    # each fixture, not only its context. Full mode retains its original shared
+    # browser, including the explicit warm/changed-source worker regression.
+    # A first failure must not suppress evidence from the other Unicode engine.
     failures=[]
     for engine in engines:
         for fixture in (("article","book") if args.require_chinese_overlay else ("book",)):
-            context=browser.new_context(accept_downloads=True,service_workers="block")
-            bind_network(context)
+            context=None
+            fixture_browser=None
+            fixture_memory(engine,fixture,"before-launch",launch_cold is not None)
             try:
+                fixture_browser=launch_cold() if launch_cold else browser
+                context=fixture_browser.new_context(accept_downloads=True,service_workers="block")
+                bind_network(context)
                 page=context.new_page()
                 page.on("dialog",lambda d:d.accept())
                 page.on("pageerror",lambda error:print(engine,"page error:",str(error)[:1200],flush=True))
@@ -350,7 +445,14 @@ def compile_combined_book_matrix(browser,engines=("xe","lua"),remote=False):
                 failures.append(engine+"/"+fixture)
                 print("FAIL:",engine,fixture,str(error)[:32000],flush=True)
             finally:
-                context.close()
+                fixture_memory(engine,fixture,"before-close",launch_cold is not None)
+                try:
+                    if context is not None:
+                        context.close()
+                finally:
+                    if launch_cold and fixture_browser is not None:
+                        fixture_browser.close()
+                    fixture_memory(engine,fixture,"after-close",launch_cold is not None)
     assert not failures,"Chinese book acceptance failed: "+", ".join(failures)
 def compile_elegant_matrix(browser):
     # Exact original classes are supplied inside each project, never installed
@@ -393,6 +495,11 @@ def compile_elegant_matrix(browser):
     assert not failures,"Original Elegant browser acceptance failed: "+", ".join(failures)
 
 with sync_playwright() as p:
+    if args.mode in ("book","remote-book"):
+        compile_combined_book_matrix(None,(args.engine,) if args.engine else ("xe","lua"),
+            remote=args.mode=="remote-book",
+            launch_cold=lambda:p.chromium.launch(headless=True,args=["--disable-dev-shm-usage"]))
+        raise SystemExit(0)
     browser=p.chromium.launch(headless=True,args=["--disable-dev-shm-usage"])
     context=browser.new_context(accept_downloads=True,service_workers="block")
     bind_network(context)
@@ -425,10 +532,6 @@ with sync_playwright() as p:
             expect(page.locator("#download")).to_be_hidden()
             assert "Undefined control sequence" in page.locator("#log").inner_text(),page.locator("#status").inner_text()
             print("PASS: actual",engine,"valid PDF and invalid source rejection",flush=True)
-        browser.close()
-        raise SystemExit(0)
-    if args.mode in ("book","remote-book"):
-        compile_combined_book_matrix(browser,(args.engine,) if args.engine else ("xe","lua"),remote=args.mode=="remote-book")
         browser.close()
         raise SystemExit(0)
     if args.mode=="remote-elegant":
@@ -643,31 +746,37 @@ with sync_playwright() as p:
     page.locator("#tree .tree-file").filter(has_text="sections/proof.tex").click()
     expect(page.locator("#edit")).to_have_value("sections/proof.tex")
     expect(page.locator("#tree .tree-file[aria-current=page]")).to_have_text("sections/proof.tex")
-    # Search every imported source file, then navigate to the exact Unicode/TeX token.
-    page.fill("#projectSearchQuery","反向求和")
-    page.click("#projectSearchButton")
-    expect(page.locator("#projectSearchInfo")).to_contain_text("找到 1 处")
-    hit=page.locator("#projectSearchResults button").filter(has_text="sections/proof.tex:2:8")
-    expect(hit).to_be_visible()
-    hit.click()
-    expect(page.locator("#status")).to_contain_text("已定位 sections/proof.tex:2:8")
-    expect(page.locator("#edit")).to_have_value("sections/proof.tex")
-    assert page.locator("#source").evaluate("(el)=>el.value.slice(el.selectionStart,el.selectionEnd)")=="反向求和"
-    # TeX metacharacters are literal, not interpreted as a regular expression.
-    page.fill("#projectSearchQuery",r"\ref{thm:sum}")
-    page.click("#projectSearchButton")
-    hit=page.locator("#projectSearchResults button").filter(has_text="sections/proof.tex:14:15")
-    expect(hit).to_be_visible()
-    hit.click()
-    expect(page.locator("#status")).to_contain_text("已定位 sections/proof.tex:14:15")
-    assert page.locator("#source").evaluate("(el)=>el.value.slice(el.selectionStart,el.selectionEnd)")==r"\ref{thm:sum}"
+    # Independent oracle from the actual fixture bytes, not the UI or JS search.
+    # The old literal line numbers referred to a different unit-test fixture.
+    proof_source=(root/"sections/proof.tex").read_text(encoding="utf-8-sig")
+    for token in ("反向求和",r"\ref{thm:sum}"):
+        matches=[]
+        for line_number,line in enumerate(proof_source.splitlines(),1):
+            start=0
+            while (pos:=line.find(token,start))!=-1:
+                column=len(line[:pos].encode("utf-16-le"))//2+1
+                matches.append(f"sections/proof.tex:{line_number}:{column}")
+                start=pos+len(token)
+        assert len(matches)==1, "Fixture must contain exactly one literal token: "+token
+        expected_location=matches[0]
+        page.fill("#projectSearchQuery",token)
+        page.click("#projectSearchButton")
+        expect(page.locator("#projectSearchInfo")).to_contain_text("找到 1 处")
+        hit=page.locator("#projectSearchResults button").filter(has_text=expected_location+" — ")
+        expect(hit).to_have_count(1)
+        expect(hit).to_be_visible()
+        hit.click()
+        expect(page.locator("#status")).to_contain_text("已定位 "+expected_location)
+        expect(page.locator("#edit")).to_have_value("sections/proof.tex")
+        assert page.locator("#source").evaluate("(el)=>el.value.slice(el.selectionStart,el.selectionEnd)")==token
+        print("PASS: literal fixture search and exact selected text",expected_location,flush=True)
     page.fill("#projectSearchQuery","NoSuchRHMathToken")
     page.click("#projectSearchButton")
     expect(page.locator("#projectSearchInfo")).to_contain_text("找到 0 处")
     page.select_option("#edit","sections/proof.tex")
     assert "section" in page.locator("#source").input_value()
     page.check("#biber")
-    compile_pdf(page,"xe","extra",("数学证明与交叉引用","TikZ","TheTeXbook"))
+    compile_pdf(page,"xe","extra",("数学证明与交叉引用","TikZ","TheTeXbook"),capture_biblatex=True)
     expect(page.locator("#download")).to_have_attribute("download","main.pdf")
     expect(page.locator("#synctex")).to_be_visible(timeout=10000)
     expect(page.locator("#artifactInfo")).to_contain_text("真实 SyncTeX")
@@ -676,10 +785,17 @@ with sync_playwright() as p:
     sync_bytes=Path(syn.value.path()).read_bytes()
     if sync_bytes.startswith(b"\x1f\x8b"):
         import gzip
-        sync_bytes=gzip.decompress(sync_bytes)
+        with gzip.GzipFile(fileobj=io.BytesIO(sync_bytes)) as compressed:
+            sync_bytes=compressed.read(24*1024*1024+1)
+    assert len(sync_bytes)<=24*1024*1024,"SyncTeX fixture exceeds bounded diagnostic size"
+    print("RHMATH-SYNCTEX-EVIDENCE "+json.dumps(sync_fixture_evidence(sync_bytes),ensure_ascii=False),flush=True)
     assert b"SyncTeX Version:1" in sync_bytes
     assert b"sections/proof.tex" in sync_bytes
     expect(page.locator("#syncCanvas canvas")).to_have_count(1,timeout=30000)
+    try:
+        expect(page.locator("#syncForward")).to_be_enabled(timeout=30000)
+    except AssertionError as exc:
+        raise AssertionError("Real SyncTeX navigation unavailable: "+page.locator("#pointInfo").text_content()+" | "+page.locator("#syncInfo").text_content()) from exc
     page.select_option("#edit","sections/proof.tex")
     page.locator("#source").evaluate("(el)=>{const p=el.value.split('\\n').slice(0,2).join('\\n').length+1;el.setSelectionRange(p,p)}")
     page.click("#syncForward")
@@ -950,13 +1066,27 @@ with sync_playwright() as p:
         expect(warm_page.locator("#status")).to_have_text("ZIP 工程已导入：2 个文件",timeout=20000)
         compile_pdf(warm_page,"pdf","basic",("RHMathRepeatMarker",))
         expect(warm_page.locator("#syncCanvas canvas")).to_have_count(1,timeout=30000)
-        warm_page.select_option("#edit","part.tex")
-        warm_page.locator("#source").evaluate("(el)=>{const p=el.value.split('\\n').slice(0,2).join('\\n').length+1;el.setSelectionRange(p,p)}")
+        # Use the real project-search navigation to select the printed token,
+        # rather than changing the selection of a potentially unfocused textarea.
+        warm_page.fill("#projectSearchQuery","RHMathRepeatMarker.")
+        warm_page.click("#projectSearchButton")
+        expect(warm_page.locator("#projectSearchInfo")).to_contain_text("找到 1 处")
+        hit=warm_page.locator("#projectSearchResults button").filter(has_text="part.tex:3:1 — ")
+        expect(hit).to_have_count(1)
+        hit.click()
+        expect(warm_page.locator("#edit")).to_have_value("part.tex")
+        expect(warm_page.locator("#source")).to_be_focused()
+        def selected_source():
+            return warm_page.locator("#source").evaluate(r"(el)=>({line:el.value.slice(0,el.selectionStart).split('\n').length,text:el.value.slice(el.selectionStart,el.selectionEnd)})")
+        expected_selection={"line":3,"text":"RHMathRepeatMarker."}
+        assert selected_source()==expected_selection,selected_source()
         expect(warm_page.locator("#syncForward")).to_be_enabled(timeout=30000)
         seen=[]
         for ordinal in (1,2,3,1):
+            assert selected_source()==expected_selection,selected_source()
             warm_page.click("#syncForward")
-            expect(warm_page.locator("#syncInfo")).to_contain_text("命中 "+str(ordinal)+"/3",timeout=30000)
+            expect(warm_page.locator("#syncInfo")).to_contain_text("已定位 part.tex:3（命中 "+str(ordinal)+"/3",timeout=30000)
+            assert selected_source()==expected_selection,selected_source()
             seen.append(int(re.search(r"第 (\d+) / 3 页",warm_page.locator("#syncInfo").inner_text()).group(1)))
         assert len(set(seen[:3]))==3 and seen[0]==seen[3],seen
         print("Real repeated source line PDF page cycle verified",flush=True)
