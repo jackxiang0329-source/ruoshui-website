@@ -30,4 +30,10 @@ for old, new in [
 replace("src/utils/helper.js", "  html: true,", "  html: false,")
 # Do not crash before MathJax has initialized; a subsequent render will retry.
 replace("src/utils/helper.js", "  window.MathJax.texReset();", '  if (!window.MathJax || typeof window.MathJax.typesetPromise !== "function" || typeof window.MathJax.texReset !== "function" || typeof window.MathJax.typesetClear !== "function") return;\n  window.MathJax.texReset();')
+# Prevent stale refs and divide-by-zero in scroll synchronization.
+replace("src/App.js", '  getInstance = (instance) => {\n    instance.editor.on', '  getInstance = (instance) => {\n    if (!instance || !instance.editor) return;\n    instance.editor.on')
+replace("src/App.js", '      const cmData = markdownEditor.getScrollInfo();', '      if (!markdownEditor || !this.previewWrap || !this.previewContainer) return;\n      const cmData = markdownEditor.getScrollInfo();')
+replace("src/App.js", '      this.scale = (this.previewWrap.offsetHeight - this.previewContainer.offsetHeight + 55) / editorScrollHeight;', '      const previewHeight = this.previewWrap.offsetHeight - this.previewContainer.offsetHeight + 55;\n      if (editorScrollHeight <= 0 || previewHeight <= 0) return;\n      this.scale = previewHeight / editorScrollHeight;')
+# Keep existing saved drafts, but initialize a clean first-run document without remote images.
+replace("src/store/content.js", 'window.localStorage.setItem(CONTENT, TEMPLATE.content);', 'window.localStorage.setItem(CONTENT, "# Markdown 排版\\n\\n在这里开始写作。");')
 print("Applied fixed-source patches; browser and security validation still required.")
