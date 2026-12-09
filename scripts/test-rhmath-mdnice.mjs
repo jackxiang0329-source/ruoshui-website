@@ -129,3 +129,11 @@ test('emergency recovery keeps live draft even when normal library validation fa
  assert.equal(out.reason,'storage-conflict');
  assert.throws(()=>recoverySnapshot(library,{body:1}));
 });
+
+test('formula SVG generation is queued and bounded',()=>{
+ const src=readFileSync('cloudflare-rh/public/toolbox/mdnice-formula.js','utf8');
+ assert.match(src,/state\.count>12000\|\|depth>80/);
+ assert.match(src,/4096\/view\[2\],4096\/view\[3\]/);
+ assert.match(src,/queue\.then\(\(\)=>renderFormulaSvgInternal/);
+ assert.match(src,/queue=task\.catch/);
+});
