@@ -319,7 +319,7 @@ $('syncRead').onclick=()=>withSync(async signal=>{
 $('syncPush').onclick=()=>{
  if(syncVersion===null||!syncReady||syncBusy)return;
  capture();let raw;
- try{raw=encodeLibrary(library);if(!persist())throw Error('本机未保存，请先导出备份')}catch(e){syncStatus(e.message);return}
+ try{if(!persist())throw Error('本机未保存，请先导出备份');raw=encodeLibrary(library)}catch(e){syncStatus(e.message);return}
  if(!confirm('上传整个本机文章库快照（包含正文、历史、主题、内嵌图片及素材）至 RHMath 私有工作区？云端为服务端存储，不是端到端加密。'))return;
  const version=syncVersion,token=syncToken();
  withSync(async signal=>{
