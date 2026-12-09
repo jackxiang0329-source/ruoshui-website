@@ -61,3 +61,11 @@ const enhancedBatch=batchRuntime(),enhancedBatchResult=await runBatchAsr(enhance
 assert.equal(enhancedBatchResult.enhancement.samples,400000);assert.ok(enhancedBatchResult.enhancement.afterRms<enhancedBatchResult.enhancement.beforeRms*.15);assert.equal(enhancedBatch.stats().loads,1);assert.equal(enhancedBatch.stats().releases,1);
 assert.equal(merged.enhancement,undefined);await assert.rejects(runLocalAsr(batchRuntime().runtime,long.subarray(0,44),'auto',()=>{},'unknown'),/未知/);await assert.rejects(runBatchAsr(batchRuntime().runtime,long,'auto',10,()=>{},'unknown'),/未知/);
 console.log('可选增强模式：短音频、连续ASR电平汇总、模型复用与无效模式校验通过（模拟模型）');
+
+function retryRuntime(failures=[],invalid=false){let calls=0,loads=0,disposed=0;return {runtime:{env:{version:ASR_VERSION,backends:{onnx:{wasm:{}}}},pipeline:async()=>{loads++;return Object.assign(async()=>{calls++;if(failures.includes(calls))throw Error('模拟失败');return {chunks:[{timestamp:invalid?[0,999]:[0,.5],text:'测试'}]}},{dispose:async()=>{disposed++}})}},stats:()=>({calls,loads,disposed})}}
+const recovering=retryRuntime([2]),retryStages=[],recovered=await runBatchAsr(recovering.runtime,long,'auto',10,(s,d)=>retryStages.push({s,...d}),'enhanced50',true);
+assert.equal(recovered.retries,1);assert.equal(recovered.count,3);assert.deepEqual(recovering.stats(),{calls:4,loads:2,disposed:2});assert.ok(retryStages.some(s=>s.s==='retry'&&s.index===2));assert.deepEqual(parseSubtitles(recovered.srt).cues.map(c=>c.start),[0,10000,20000]);assert.ok(recovered.warnings.some(w=>w.includes('重试成功')));
+const retryFailure=retryRuntime([2,3]);await assert.rejects(runBatchAsr(retryFailure.runtime,long,'auto',10,()=>{},'standard',true));assert.deepEqual(retryFailure.stats(),{calls:3,loads:2,disposed:2});
+const invalidRetry=retryRuntime([],true);await assert.rejects(runBatchAsr(invalidRetry.runtime,long,'auto',10,()=>{},'standard',true));assert.deepEqual(invalidRetry.stats(),{calls:1,loads:1,disposed:1});
+const cappedRetry=retryRuntime([1,3,5,7]);await assert.rejects(runBatchAsr(cappedRetry.runtime,batchWav(45*16000,i=>i%2?4000:-4000),'auto',10,()=>{},'standard',true));assert.deepEqual(cappedRetry.stats(),{calls:7,loads:4,disposed:4});
+console.log('连续ASR有界重试：失败段重建、全局时间轴、再次失败关闭、非法结果不重试及全局上限通过');
