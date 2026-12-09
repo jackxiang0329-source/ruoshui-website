@@ -157,16 +157,20 @@ export function editorSnippet(body,start,end,kind){
 export function mountEditorTools(root,source,onEdit,onCompositionStart=()=>{}){
  const get=id=>root.getElementById(id),status=t=>get('findStatus').textContent=t;
  const query=get('findQuery'),replacement=get('replaceText');
+ let composing=false;
+ function blocked(){if(!composing)return false;status('请先完成输入法组合输入，再使用编辑工具');return true}
  function refresh(){
   const stats=editorStats(source.value);get('editorStats').textContent=stats.characters+' 字符 · '+stats.nonSpace+' 非空白 · '+stats.lines+' 行';
  }
  function snippet(kind){
+  if(blocked())return;
   try{
    const out=editorSnippet(source.value,source.selectionStart,source.selectionEnd,kind);
    source.setRangeText(out.text,out.start,out.end,'end');source.focus({preventScroll:true});source.setSelectionRange(out.selectStart,out.selectEnd);onEdit();refresh();
   }catch(e){status(e.message)}
  }
  get('findNext').onclick=()=>{
+  if(blocked())return;
   try{
    const at=findEditorText(source.value,query.value,source.selectionEnd);
    if(at<0){status('未找到匹配文字');return}
@@ -174,6 +178,7 @@ export function mountEditorTools(root,source,onEdit,onCompositionStart=()=>{}){
   }catch(e){status(e.message)}
  };
  const replace=all=>{
+  if(blocked())return;
   try{
    const out=replaceEditorText(source.value,query.value,replacement.value,source.selectionStart,source.selectionEnd,all);
    if(!out.count){status('没有匹配文字');return}
@@ -184,12 +189,11 @@ export function mountEditorTools(root,source,onEdit,onCompositionStart=()=>{}){
  get('replaceOne').onclick=()=>replace(false);get('replaceAll').onclick=()=>replace(true);
  for(const button of root.querySelectorAll('[data-insert]'))button.onclick=()=>snippet(button.dataset.insert);
  source.addEventListener('keydown',e=>{
-  if(e.isComposing||e.altKey||!(e.ctrlKey||e.metaKey))return;
+  if(composing||e.isComposing||e.altKey||!(e.ctrlKey||e.metaKey))return;
   const k=e.key.toLowerCase();
   if(k==='f'){e.preventDefault();get('findPanel').open=true;query.focus()}
   else if(k==='b'||k==='i'){e.preventDefault();snippet(k==='b'?'bold':'italic')}
  });
- let composing=false;
  source.addEventListener('compositionstart',()=>{composing=true;onCompositionStart()});
  source.addEventListener('compositionend',()=>{composing=false;onEdit();refresh()});
  source.addEventListener('input',e=>{refresh();if(!composing&&!e.isComposing)onEdit()});
