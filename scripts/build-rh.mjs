@@ -11,6 +11,7 @@ for(const p of ['cloudflare-rh/src/worker.js','cloudflare-rh/public/app.js','clo
 }
 runNode(['--check','cloudflare-rh/public/toolbox/media.js']);
 runNode(['scripts/test-rhmath-media.mjs']);
+runNode(['scripts/test-rhmath-media-upstream-limit.mjs']);
 runNode(['--experimental-sqlite','scripts/test-rhmath-media-budget.mjs']);
 runNode(['--experimental-sqlite','scripts/test-rhmath-media-budget-gateway.mjs']);
 runNode(['scripts/test-rhmath-cobalt-keys.mjs']);
