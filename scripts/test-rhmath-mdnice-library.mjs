@@ -82,3 +82,11 @@ test('local image catalog deduplication, rename, safe insertion and backup',()=>
  const other=addAsset(initialLibrary('b'),a);assert.equal(mergeBackup(x,encodeLibrary(other),()=> 'unused').assetsAdded,1);
  assert.equal(mergeAssets([a],[{...a,id:'new'}],()=> 'unused').added,0);
 });
+
+test('repeated merge of same conflicting article does not create additional copies',()=>{
+ const local=initialLibrary('a','本机',1),remote=initialLibrary('a','远端',2);
+ const first=mergeBackup(local,encodeLibrary(remote),()=> 'clone');
+ assert.equal(first.added,1);assert.equal(first.next.docs.length,2);
+ const second=mergeBackup(first.next,encodeLibrary(remote),()=> 'clone2');
+ assert.equal(second.added,0);assert.equal(second.next.docs.length,2);
+});
