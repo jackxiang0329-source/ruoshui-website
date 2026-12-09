@@ -17,7 +17,8 @@ class Handler(SimpleHTTPRequestHandler):
     extensions_map = {**SimpleHTTPRequestHandler.extensions_map, ".js": "text/javascript", ".mjs": "text/javascript"}
 
     def end_headers(self):
-        self.send_header("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src 'none'; worker-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'")
+        connect = "'self'" if self.path.split("?")[0] == "/toolbox/media.html" else "'none'"
+        self.send_header("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src " + connect + "; worker-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'")
         super().end_headers()
 
 root = Path(__file__).resolve().parents[1] / "dist-rh-latex"
@@ -103,6 +104,55 @@ try:
         expect(toolbox.locator('#workbench')).to_be_hidden()
         expect(toolbox.locator('#count')).to_contain_text('链接无效')
         toolbox.close()
+        # Real browser UI, explicitly simulated same-origin gateway; no external media request.
+        media=context.new_page()
+        calls=[]
+        configured=[False]
+        def media_fixture(route):
+            request=route.request
+            if request.url.endswith("/config"):
+                route.fulfill(json={"enabled":configured[0],"accessRequired":True})
+            elif request.url.endswith("/probe"):
+                calls.append(("probe",request.headers.get("x-rhmath-media-access")))
+                route.fulfill(json={"reachable":True,"version":"10.0.0","services":["youtube"]})
+            elif request.url.endswith("/resolve"):
+                calls.append(("resolve",request.post_data_json))
+                route.fulfill(json={"status":"tunnel","url":"https://media.example.org/sample","filename":"sample.mp3"})
+            else:
+                route.abort()
+        media.route(f"http://127.0.0.1:{server.server_port}/api/media/**",media_fixture)
+        media_url=url.replace("research-projects.html","toolbox/media.html")
+        media.goto(media_url)
+        expect(media.locator("#availability")).to_contain_text("尚未配置")
+        expect(media.locator("#resolve")).to_be_disabled()
+        expect(media.locator("#probe")).to_be_disabled()
+        configured[0]=True
+        media.reload()
+        expect(media.locator("#resolve")).to_be_enabled()
+        media.locator("#access").fill("fixture-access-token")
+        media.locator("#probe").click()
+        expect(media.locator("#probeStatus")).to_contain_text("10.0.0")
+        assert calls==[("probe","fixture-access-token")]
+        media.locator("#url").fill("https://www.youtube.com/watch?v=fixture")
+        media.locator("#mode").select_option("audio")
+        media.locator("details summary").click()
+        media.locator("#bitrate").select_option("320")
+        media.locator("#filenameStyle").select_option("pretty")
+        media.locator("#disableMetadata").check()
+        media.locator("#resolve").click()
+        assert len(calls)==1,"missing consent must block resolve"
+        media.locator("#consent").check()
+        media.locator("#resolve").click()
+        expect(media.locator("#results a")).to_have_attribute("rel","noopener noreferrer")
+        assert calls[-1][1]["audioBitrate"]=="320" and calls[-1][1]["filenameStyle"]=="pretty" and calls[-1][1]["disableMetadata"] is True
+        media.locator("#clear").click()
+        expect(media.locator("#access")).to_have_value("")
+        expect(media.locator("#results a")).to_have_count(0)
+        expect(media.locator("#probeStatus")).to_have_text("")
+        media.set_viewport_size({"width":390,"height":844})
+        assert media.evaluate("document.documentElement.scrollWidth <= innerWidth+2")
+        media.close()
+        print("媒体真实浏览器界面及模拟同源网关验收通过（非真实媒体下载）")
         page = context.new_page()
         page.goto(url)
         expect(page.locator("#status")).to_contain_text("本机存储已就绪")
