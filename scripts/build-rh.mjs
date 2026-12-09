@@ -23,6 +23,7 @@ runNode(['--check','cloudflare-rh/public/network-lab.js']);
 runNode(['--check','cloudflare-rh/public/network-lab-core.mjs']);
 runNode(['--check','cloudflare-rh/src/network-lab.mjs']);
 runNode(['--check','cloudflare-rh/src/network-lab-rdap.mjs']);
+runNode(['scripts/test-rhmath-network-core.mjs']);
 runNode(['scripts/test-rhmath-network-lab.mjs']);
 runNode(['scripts/test-rhmath-exam-integration.mjs']);
 runNode(['scripts/test-rhmath-exam-service.mjs']);

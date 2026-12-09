@@ -39,6 +39,7 @@ export function riskData(d){
  return {available:true,score:d.score,type:str(d.type),flags,blacklist:listed!==null&&checked!==null&&listed<=checked?{listed,checked}:null,data_complete:bool(d.data_complete),missing:Array.isArray(d.missing)?d.missing.filter(x=>typeof x==='string').slice(0,20).map(str):[],sources:count(d.sources),data_as_of:str(d.data_as_of),degraded:bool(d.degraded),factors:Array.isArray(d.factors)?d.factors.slice(0,20).filter(x=>x&&typeof x==='object').map(x=>({label:str(x.label??x.reason)??'来源未说明',points:Number.isFinite(x.points)?x.points:null})):[]};
 }
 export function reportMarkdown(r){
+ r=sanitizeReport(r);
  const v=x=>x===null||x===undefined?'未检测':String(x);
  const q=r.quality||{},e=r.environment||{},p=r.observedAddressCounts||{};
  return ['# RHMath 网络诊断（脱敏）','时间：'+v(r.at),'模式：'+v(r.mode),'','- IP 情报：'+(r.ipIntel?.available?'已返回':'未获得'),'- DNS 解析器数量：'+v(e.dnsResolverCount),'- IPv4 / IPv6 出口数量：'+v(p.ipv4)+' / '+v(p.ipv6),'- HTTP 中位延迟：'+v(q.latency)+' ms','- HTTP P95 延迟：'+v(q.p95)+' ms','- 下载 / 上传估计：'+v(q.down)+' / '+v(q.up)+' Mbps','- HTTP 请求失败：'+v(q.failures),'','说明：HTTP 请求失败不代表 IP 包丢失；结果不含 IP、组织、候选地址。'].join('\n');
@@ -77,7 +78,7 @@ export function sanitizeReport(r){
 export function importReport(text){
  if(typeof text!=='string'||text.length>131072)throw Error('报告大小超过限制');
  let r;try{r=JSON.parse(text)}catch{throw Error('报告不是有效 JSON')}
- if(!r||typeof r!=='object'||Array.isArray(r)||![2,3].includes(r.schema)||!['quick','full'].includes(r.mode)||typeof r.at!=='string'||!Number.isFinite(Date.parse(r.at))||!r.quality||typeof r.quality!=='object')throw Error('不支持的报告格式');
+ if(!r||typeof r!=='object'||Array.isArray(r)||![2,3].includes(r.schema)||!['quick','full'].includes(r.mode)||typeof r.at!=='string'||!Number.isFinite(Date.parse(r.at))||(r.quality!==null&&(typeof r.quality!=='object'||Array.isArray(r.quality))))throw Error('不支持的报告格式');
  const safe=sanitizeReport(r);if(!safe.at)throw Error('报告时间格式无效');
  return safe;
 }
