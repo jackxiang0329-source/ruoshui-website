@@ -92,3 +92,9 @@ Worker 的正式组卷 POST generate/search/export 使用独立 exam-request.mjs
 private-files.mjs 的 R2 put/delete 调用以及下载 get、正文读取、摘要校验、返回前再次鉴权新增默认8秒的等待时限（维护核心内部可测试参数1—30000毫秒，不暴露给用户）。下载拒绝空块、超出声明大小的块及摘要不符，超时后尝试取消流，取消不返回时不继续等待；迟到的 get 对象也尝试取消。R2 写入与删除本身可能在调用方超时后仍完成，不能保证底层取消；上传保留 pending、删除保留 deleting，不发布文件或错误释放配额。超时返回503，保留原所有者检查与文件完整性验证。该时限不覆盖最初的 D1 认证/预留操作或最终元数据提交，不能称为整个 HTTP 请求的全局超时。仍须在实际 Cloudflare 环境验证限流、超时和存储一致性，故障记录不自动清理。
 
 真实 Node22.16 SQLite 与模拟 R2 私有文件测试78项通过（在原61项基础上增加17项），另复测组卷29项及统一网关88项通过；相应核心及测试 Git Blob 已核对。全站巡检仍为125条命令，独立安全job十二套，扩展已有测试不重复计数。PR #102/#103 已合并；#103 完整CI及发布工作流仍失败。本轮无生产R2、D1、WAF、绑定、密钥或模型变更，不宣称生产修复。
+
+## 第十阶段（第一部分）：安全 Cookie 与会话管理接口
+
+新增 /api/account/session (GET)、/api/account/logout (POST)、/api/account/logout-all (POST)，统一 API 网关先执行，再分发。默认关闭（RUOSHUI_ACCOUNT_SESSION_API 未配置或0），启用必须同时设置 RUOSHUI_API_GATE=1、配置敏感限流和独立 ACCOUNT_DB，缺失配置返回503。仅 HTTPS，拒绝跨源、同站不同源、重复 Cookie、请求正文、查询参数及额外 Authorization；POST 必须精确同源 Origin。Cookie 使用 __Host- 前缀、Secure、HttpOnly、SameSite=Strict、Path=/、无 Domain、受限 Max-Age；只返回当前账号最小身份信息，不返回令牌。无缓存、无跨源响应授权；单设备退出撤销当前令牌、全设备退出更新账号权限世代；数据库错误返回通用503，不误报退出成功。会话签发仍只允许可信服务器核心调用，未建设真实身份提供方、公开注册/登录、前端用户中心、云同步接口。Cookie 序列化函数不是身份验证，不可用于接收用户提供的令牌。旧域名与新域名不共享 Cookie；尚未迁移域名或数据。
+
+实际 Node22.16/SQLite/Request 51项新断言及原账号62项复测通过，新增模块、测试及实际账号核心、0001迁移与本地运行 Git Blob 一致。全站巡检126项，独立安全job十三套。Worker 接入顺序另作静态检查，完整 Worker CI、真实浏览器 Cookie 行为和云端验证未完成。前一轮 CI 所有组均失败；无生产开关、绑定、D1、R2、WAF、密钥或模型修改。
