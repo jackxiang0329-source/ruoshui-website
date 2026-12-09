@@ -35,13 +35,13 @@ const modelOptions={device:'wasm',dtype:'q8',local_files_only:true};
 function inferenceOptions(language){return {task:'transcribe',...(language==='auto'?{}:{language}),return_timestamps:true,chunk_length_s:30,stride_length_s:5}}
 export async function runLocalAsr(runtime,wav,language,stage=()=>{},mode='standard'){
  if(!ASR_LANGUAGES.includes(language))throw Error('不支持的语音语言');
- const {audio,warnings}=prepareSpeechForAsr(wav,mode),pipeline=configureRuntime(runtime);
+ const {audio,warnings,enhancement}=prepareSpeechForAsr(wav,mode),pipeline=configureRuntime(runtime);
  stage('loading');let model;
  try{
   model=await pipeline('automatic-speech-recognition',ASR_MODEL,{...modelOptions});
   stage('inference');const result=await model(audio,inferenceOptions(language));
   const transcript=transcriptSrt(result,audio.length);
-  return {...transcript,warnings:[...warnings,...transcript.warnings]};
+  return {...transcript,warnings:[...warnings,...transcript.warnings],...(enhancement?{enhancement}: {})};
  }finally{await model?.dispose?.()}
 }
 
@@ -67,12 +67,14 @@ export async function runBatchAsr(runtime,wav,language,target=120,stage=()=>{},m
  stage('planning');
  const plan=validateSpeechPlan(planSpeechSegments(wav,target),target);
  const cues=[],warnings=new Set(),total=plan.segments.length;let model,skipped=0,encodedBytes=0;
+ const quality={samples:0,beforeSq:0,afterSq:0,beforePeak:0,afterPeak:0,attenuatedFrames:0,gateSegments:0};
  try{
   for(const [i,s] of plan.segments.entries()){
    stage('segment',{index:i+1,total});
    let prepared;
    try{prepared=prepareSpeechForAsr(exportSpeechSegment(wav,s),mode)}
    catch(e){if(e?.code!=='SPEECH_CONSTANT')throw e;skipped++;warnings.add('第 '+(i+1)+' 段为恒定或近恒定信号，未执行识别');continue}
+   if(prepared.enhancement){const q=prepared.enhancement;quality.samples+=q.samples;quality.beforeSq+=q.beforeRms**2*q.samples;quality.afterSq+=q.afterRms**2*q.samples;quality.beforePeak=Math.max(quality.beforePeak,q.beforePeak);quality.afterPeak=Math.max(quality.afterPeak,q.afterPeak);quality.attenuatedFrames+=q.attenuatedFrames;if(q.gateApplied)quality.gateSegments++}
    if(!model){const pipeline=configureRuntime(runtime);stage('loading');model=await pipeline('automatic-speech-recognition',ASR_MODEL,{...modelOptions})}
    stage('inference',{index:i+1,total});
    const result=transcriptSrt(await model(prepared.audio,inferenceOptions(language)),prepared.audio.length);
@@ -89,6 +91,7 @@ export async function runBatchAsr(runtime,wav,language,target=120,stage=()=>{},m
   const srt=exportSubtitles(cues,'srt'),parsed=parseSubtitles(srt);
   if(JSON.stringify(parsed.cues)!==JSON.stringify(cues))throw Error('合并字幕无法无歧义解析');
   for(const w of parsed.warnings)warnings.add(w);
-  return {srt,count:cues.length,warnings:[...warnings],segments:total,skipped,samples:plan.samples};
+  const enhancement=quality.samples?{samples:quality.samples,beforeRms:Math.sqrt(quality.beforeSq/quality.samples),afterRms:Math.sqrt(quality.afterSq/quality.samples),beforePeak:quality.beforePeak,afterPeak:quality.afterPeak,attenuatedFrames:quality.attenuatedFrames,gateApplied:quality.gateSegments>0}:null;
+  return {srt,count:cues.length,warnings:[...warnings],segments:total,skipped,samples:plan.samples,...(enhancement?{enhancement}:{})};
  }finally{await model?.dispose?.()}
 }
