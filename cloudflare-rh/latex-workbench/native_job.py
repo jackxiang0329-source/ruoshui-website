@@ -705,15 +705,29 @@ def package_catalog(raw):
     if not raw or len(raw) > TLPDB_LIMIT:
         raise ValueError("Installed package database unavailable")
     records = {}
+    seen = set()
     name = revision = category = None
+    file_directive = False
 
     def finish():
         if name is None:
             return
-        if revision is None or category is None or name in records:
-            raise ValueError("Incomplete or duplicate installed package record")
-        if len(records) >= PACKAGE_CATALOG_LIMIT:
+        if name in seen:
+            raise ValueError("Duplicate installed package record: " + name)
+        if len(seen) >= PACKAGE_CATALOG_LIMIT:
             raise ValueError("Installed package catalog exceeds limit")
+        seen.add(name)
+        # Upstream install-tl creates 00texlive.config with release/minrelease
+        # dependencies and no revision. TLPDB::_set_value_pkg similarly creates
+        # 00texlive.installation; TLPOBJ::writeout omits undefined revisions.
+        # These two fileless TLCore metadata objects are not installable packages.
+        # Keep the full database digest; never invent revisions or expose settings.
+        if name in ("00texlive.config", "00texlive.installation") and category == "TLCore" and revision is None:
+            if file_directive:
+                raise ValueError("Unexpected files in unversioned installation metadata")
+            return
+        if revision is None or category is None:
+            raise ValueError("Incomplete installed package record: " + name)
         records[name] = {"name": name, "revision": revision, "category": category}
 
     for line in io.StringIO(raw.decode("utf-8", "strict")):
@@ -721,6 +735,7 @@ def package_catalog(raw):
         if not line or line.startswith("name "):
             finish()
             name = revision = category = None
+            file_directive = False
             if line:
                 name = line[5:]
                 if not PACKAGE_NAME.fullmatch(name):
@@ -735,6 +750,9 @@ def package_catalog(raw):
             if category is not None or not re.fullmatch(r"[A-Za-z][A-Za-z0-9_-]{0,31}", value):
                 raise ValueError("Invalid package category")
             category = value
+        elif name is not None and (line.split(" ", 1)[0] in
+                                   ("runfiles", "docfiles", "srcfiles", "binfiles") or line.startswith(" ")):
+            file_directive = True
     finish()
     if records.get("scheme-full", {}).get("category") != "Scheme":
         raise ValueError("Full installation scheme not recorded")

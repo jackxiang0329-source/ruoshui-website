@@ -1,0 +1,61 @@
+name: RHMath Siglum ICU font repair candidate
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'scripts/stage-rh-siglum-icu-candidate.py'
+      - 'scripts/test-rh-latex-sdk-probe*'
+      - '.github/workflows/rhmath-siglum-icu-candidate.yml'
+permissions:
+  contents: read
+jobs:
+  differential:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - run: pnpm install --frozen-lockfile
+      - name: Stage the exact main-site SDK and CI probe only
+        run: |
+          node --input-type=module -e "import {stageLatex} from './scripts/stage-latex.mjs';await stageLatex('dist-rh-latex/static/latex')"
+          node scripts/test-rh-latex-sdk-probe.mjs dist-rh-latex
+      - name: Acquire fixed official archive and ICU 78 data
+        run: |
+          curl --fail --location --retry 2 --max-time 300 --max-filesize 216558392 https://github.com/SiglumProject/siglum/releases/download/v0.2.2/siglum-runtime-v0.2.2.tar.gz -o "$RUNNER_TEMP/siglum-runtime.tar.gz"
+          curl --fail --location --retry 2 --max-time 120 --max-filesize 21953264 https://raw.githubusercontent.com/TeX-Live/texlive-source/f26cc5ed05a1f784d1e694fe5b9cfc3ce992c03d/libs/icu/icu-src/source/data/in/icudt78l.dat -o "$RUNNER_TEMP/icudt78l.dat"
+          python3 -B scripts/stage-rh-siglum-icu-candidate.py "$RUNNER_TEMP/siglum-runtime.tar.gz" "$RUNNER_TEMP/icudt78l.dat" dist-rh-latex/static/latex
+          node --check dist-rh-latex/static/latex/worker-icu-candidate.js
+      - name: Install real browser and native differential controls
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y poppler-utils texlive-xetex texlive-fonts-recommended fonts-dejavu-core
+          python3 -m venv "$RUNNER_TEMP/probe-venv"
+          "$RUNNER_TEMP/probe-venv/bin/pip" install playwright==1.56.0
+          "$RUNNER_TEMP/probe-venv/bin/playwright" install --with-deps chromium
+      - name: Same binary and unmodified worker control
+        id: control
+        continue-on-error: true
+        env:
+          RHMATH_ICU_PROBE: control
+        run: '"$RUNNER_TEMP/probe-venv/bin/python" -u scripts/test-rh-latex-sdk-probe.py'
+      - name: Same binary with verified ICU data mounted
+        if: ${{ !cancelled() && steps.control.outcome != 'skipped' }}
+        env:
+          RHMATH_ICU_PROBE: candidate
+        run: '"$RUNNER_TEMP/probe-venv/bin/python" -u scripts/test-rh-latex-sdk-probe.py'
+      - name: Retain paired differential evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rhmath-siglum-icu-differential
+          path: ${{ runner.temp }}/rhmath-sdk-probe-*.json
+          if-no-files-found: warn
+          retention-days: 14

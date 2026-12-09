@@ -1,3 +1,4 @@
+import {MATH_INPUT_BYTES,mathUtf8Bytes,mathJsonBytes} from './latex-math-budget.js';
 // Unified, bounded numerical/symbolic planning: at most one authorized recovery request.
 import {aiMessages,requestAiProject} from './latex-ai-project.js';
 import {calculateExact,EXACT_PLAN_PROMPT,MATRIX_EXACT_FIELDS,LAPLACE_FIELDS,MULTIVARIATE_FIELDS,SIGNAL_FIELDS,PROBABILITY_FIELDS} from './latex-ai-exact.js';
@@ -30,10 +31,11 @@ export function validateExactTaskShape(task){
  return task;
 }
 export function parseUnifiedPlan(raw,{exact=false,symbolic=false,scientific=false,professional=false}={}){
- if(typeof raw!=='string'||raw.length>12000)throw Error('计算计划过长。');
+ if(mathUtf8Bytes(raw)>MATH_INPUT_BYTES)throw Error('计算计划超出UTF-8字节预算。');
  // Accept a single complete JSON fence, not arbitrary surrounding prose or code.
  const trimmed=raw.trim(),fenced=trimmed.match(/^```(?:json)?[ \t]*\r?\n([\s\S]*?)\r?\n```$/i);
  const value=JSON.parse(fenced?fenced[1]:trimmed);
+ if(mathJsonBytes(value)>MATH_INPUT_BYTES)throw Error('计算计划超出UTF-8字节预算。');
  if(!value||typeof value!=='object'||Array.isArray(value)||Object.keys(value).some(k=>k!=='tasks')||!Array.isArray(value.tasks)||value.tasks.length>8)throw Error('统一计算计划最多8项。');
  const seen=new Set(),out=[];let cas=0;
  for(const row of value.tasks){
