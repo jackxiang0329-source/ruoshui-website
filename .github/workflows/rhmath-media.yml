@@ -42,6 +42,7 @@ jobs:
           node scripts/test-rhmath-media-timeline.mjs
           node scripts/test-rhmath-media-cue-editor.mjs
           node scripts/test-rhmath-media-cue-history.mjs
+          node scripts/test-rhmath-media-cue-batch.mjs
   browser:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
