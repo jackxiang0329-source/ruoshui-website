@@ -29,7 +29,7 @@ try{
  const hostedPage='<a href="/research-hub.html">平台</a><script type="module" src="./app.mjs"></script><link rel="stylesheet" href="./style.css">';
  const mediaPage='<a href="/research-hub.html">平台</a><script type="module" src="/toolbox/media.js"></script>';
  const mdnicePage='<script type="module" src="/toolbox/mdnice.js"></script>';await put('toolbox/mdnice.html',mdnicePage);for(const name of ['mdnice.js','mdnice-core.js','mdnice-library.js','mdnice-config.json','mdnice-formula.js','mdnice-mathjax.js','mdnice-mathjax.LICENSE','markdown-pro.mjs','mdnice-diagram.mjs'])await put('toolbox/'+name,data);
- await put('toolbox/media.html',mediaPage);await put('toolbox/media.js',data);
+ await put('toolbox/media.html',mediaPage);await put('toolbox/media.js',"import './media-queue.js';");await put('toolbox/media-queue.js',data);
  await put('pdf-collector/index.html',collectorPage);await put('hosted-ai/index.html',hostedPage);
  for(const path of ['pdf-collector/rhmath-pdf-collector.py','pdf-collector/START-RHMATH-PDF.cmd','hosted-ai/app.mjs','hosted-ai/style.css'])await put(path,data);
  await put('exam-ai/index.html',aiPage);await put('exam-ai/style.css',data);await put('static/latex/ai-exam.js',data);await put('static/latex/project-office.js',data);await put('research-compute.html','<section id="rhResearchConsole"></section><a href="/research-review.html">综述</a><a href="/research-measurement.html">测量</a><script type="module" src="/static/latex/research-console.js"></script>');await put('rh-unified-search.js',data);await put('rh-directory-query.js',data);const projectPage='<a href="/research-hub.html">平台</a><script type="module" src="/research-project-ui.mjs"></script>';await put('research-projects.html',projectPage);for(const file of ['research-project-core.mjs','research-project-store.mjs','research-project-ui.mjs'])await put(file,data);await put('research-hub.html','<a href="/exam/">体验</a><a href="/exam-live/">正式</a><a href="/exam-ai/">AI</a><a href="/toolbox/">工具箱</a><a href="/research-projects.html">项目中心</a><a href="/pdf-collector/">PDF</a><a href="/hosted-ai/">AI试运行</a><a href="/toolbox/media.html">媒体</a><a href="/toolbox/mdnice.html">排版</a><a href="/research-compute.html#rhResearchConsole">计算</a><a href="/research-review.html">综述</a><a href="/research-measurement.html">测量</a><a href="/latex.html#rhEvidence">文献</a><a href="/latex.html#rhMeasurement">测量</a>');await put('latex.html',fullPage);await put('research-review.html',reviewPage);await put('research-measurement.html','<script src="/research-measurement-core.js"></script><script src="/research-measurement.js"></script>');await put('research-measurement-core.js',data);await put('research-measurement.js',data);
@@ -45,10 +45,10 @@ try{
   manifest.assets[name]={bytes:Buffer.byteLength(body),sha256:createHash('sha256').update(body).digest('hex')};
  }
  await put('static/latex/runtime-status.json',JSON.stringify(manifest));
- assert.equal((await verifyLatexDist(root)).files,111);
+ assert.equal((await verifyLatexDist(root)).files,112);
  // A pinned manifest can omit an upstream WASM digest (explicit null), or supply a lowercase digest.
  await put('static/latex/runtime-status.json',JSON.stringify({...manifest,upstreamWasmSha256:'b'.repeat(64)}));
- assert.equal((await verifyLatexDist(root)).files,111);
+ assert.equal((await verifyLatexDist(root)).files,112);
  for(const bad of [undefined,'','bad','A'.repeat(64),123]){
   await put('static/latex/runtime-status.json',JSON.stringify({...manifest,upstreamWasmSha256:bad}));
   await assert.rejects(verifyLatexDist(root),/Invalid upstream WASM digest evidence/);
@@ -73,7 +73,9 @@ try{
  await put('pdf-collector/index.html','invalid');await assert.rejects(verifyLatexDist(root),/Missing PDF collector route/);await put('pdf-collector/index.html',collectorPage);
  await put('toolbox/media.html','invalid');await assert.rejects(verifyLatexDist(root),/Invalid media tool entry/);await put('toolbox/media.html',mediaPage);
  await put('toolbox/index.html','invalid');await assert.rejects(verifyLatexDist(root),/Invalid media tool entry/);await put('toolbox/index.html',toolboxPage);
- await rm(join(root,'toolbox/media.js'));await assert.rejects(verifyLatexDist(root),/ENOENT/);await put('toolbox/media.js',data);
+ await rm(join(root,'toolbox/media.js'));await assert.rejects(verifyLatexDist(root),/ENOENT/);await put('toolbox/media.js',"import './media-queue.js';");
+ await rm(join(root,'toolbox/media-queue.js'));await assert.rejects(verifyLatexDist(root),/ENOENT/);await put('toolbox/media-queue.js',data);
+ await put('toolbox/media.js',data);await assert.rejects(verifyLatexDist(root),/Invalid media tool entry/);await put('toolbox/media.js',"import './media-queue.js';");
  await put('toolbox/mdnice.html','invalid');await assert.rejects(verifyLatexDist(root),/Invalid Markdown Nice entry/);await put('toolbox/mdnice.html',mdnicePage);
  await rm(join(root,'toolbox/mdnice-mathjax.js'));await assert.rejects(verifyLatexDist(root),/ENOENT/);await put('toolbox/mdnice-mathjax.js',data);
  await rm(join(root,'toolbox/mdnice-diagram.mjs'));await assert.rejects(verifyLatexDist(root),/ENOENT/);await put('toolbox/mdnice-diagram.mjs',data);
@@ -105,7 +107,7 @@ try{
  }
  const alias=root+'-link';await symlink(root,alias,'dir');
  try{await assert.rejects(verifyLatexDist(alias),/Expected asset directory/)}finally{await rm(alias)}
- assert.equal((await verifyLatexDist(root)).files,111);
+ assert.equal((await verifyLatexDist(root)).files,112);
  console.log('20 static release gate regression checks passed (synthetic assets, not WASM).');
 }finally{await rm(root,{recursive:true,force:true})}
 
