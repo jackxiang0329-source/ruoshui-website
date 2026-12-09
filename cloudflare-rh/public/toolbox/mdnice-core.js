@@ -6,6 +6,14 @@ export function validateOrigin(config,mainOrigin){
  if(config?.enabled!==true||typeof config.origin!=='string')return null;
  try{const u=new URL(config.origin);if(u.protocol!=='https:'||u.origin===mainOrigin||u.username||u.password||u.pathname!=='/'||u.search||u.hash||u.port)return null;return u.origin+'/'}catch{return null}
 }
+export function safeRasterData(value){
+ if(typeof value!=='string'||value.length>36000)return null;
+ return /^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(value)?value:null;
+}
+export function safeArticleLink(value){
+ if(typeof value!=='string'||value.length>2048)return null;
+ try{const u=new URL(value);return ['https:','http:'].includes(u.protocol)&&!u.username&&!u.password?u.href:null}catch{return null}
+}
 export function themeHtml(body,theme,custom){
  if(typeof body!=='string'||body.length>2000000)throw Error('输出超限');
  if(!Object.hasOwn(THEMES,theme))throw Error('无效主题');
@@ -15,5 +23,5 @@ export function themeHtml(body,theme,custom){
  const colors={comment:'#55705d',keyword:'#8250df',string:'#146347',number:'#9a4a00',function:'#234e9b',operator:'#73407d',punctuation:'#626262'};
  const highlighted=body.replace(/<span class="token ([a-z]+)">/g,(m,t)=>Object.hasOwn(colors,t)?'<span style="color:'+colors[t]+'">':m);
  const styled=highlighted.replace(/<(h[1-6]|p|blockquote|pre|code|table|th|td|hr|li)>/g,(_,tag)=>'<'+tag+' style="'+styles[tag]+'">');
- return '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'"><title>RHMath 排版文档</title></head><body><section style="max-width:'+style.width+'px;margin:auto;padding:14px;font:'+style.font+'px/'+style.line+' system-ui,sans-serif;color:#222;background:#fff;overflow-wrap:anywhere">'+styled+'</section></body></html>';
+ return '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; img-src data:"><title>RHMath 排版文档</title></head><body><section style="max-width:'+style.width+'px;margin:auto;padding:14px;font:'+style.font+'px/'+style.line+' system-ui,sans-serif;color:#222;background:#fff;overflow-wrap:anywhere">'+styled+'</section></body></html>';
 }
