@@ -7,6 +7,7 @@ import json
 import os
 import queue
 import shutil
+import sys
 import re
 import tempfile
 import threading
@@ -404,7 +405,15 @@ def collect_batch(urls, output, depth=1, stop=None, emit=print, dynamic=False):
         except Exception as error:
             emit("任务失败：" + clean(str(error)))
             reports.append(dict(url=address, status="failed", error=str(error)))
-    emit("批次结束：" + str(len(reports)) + "/" + str(len(addresses)) + " 个任务已处理")
+    for address in addresses[len(reports):]:
+        reports.append(dict(url=address, status="not_started"))
+    base = Path(output).expanduser().resolve()
+    base.mkdir(parents=True, exist_ok=True)
+    # 采用独占创建的唯一报告文件，不覆盖先前任务。
+    with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=base, prefix="RHMath-批次报告-", suffix=".json", delete=False) as handle:
+        json.dump(dict(version=1, created_at=time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), tasks=reports), handle, ensure_ascii=False, indent=2)
+        report_path = handle.name
+    emit("批次结束，报告已保存：" + str(report_path))
     return reports
 
 def collect(start, output, depth=1, stop=None, emit=print, dynamic=False):
@@ -710,6 +719,15 @@ def self_test():
                 server.shutdown()
                 server.server_close()
                 thread.join()
+        def test_batch_report_cancelled(self):
+            with tempfile.TemporaryDirectory() as directory:
+                stop = threading.Event()
+                stop.set()
+                urls = ["https://example.com/a", "https://example.org/b"]
+                rows = collect_batch(urls, directory, stop=stop, emit=lambda _: None)
+                self.assertEqual([row["status"] for row in rows], ["not_started", "not_started"])
+                path = next(Path(directory).glob("RHMath-批次报告-*.json"))
+                self.assertEqual(json.loads(path.read_text(encoding="utf-8"))["tasks"], rows)
         def test_batch_urls(self):
             self.assertEqual(parse_urls("https://example.com/a#one\nhttps://example.com/a#two\n\nhttps://example.org/b"), ["https://example.com/a", "https://example.org/b"])
             with self.assertRaises(ValueError):
@@ -881,7 +899,10 @@ def gui():
     urls.pack(fill="x", pady=5)
     ttk.Label(frame, text="保存目录").pack(anchor="w")
     ttk.Entry(frame, textvariable=folder).pack(fill="x", pady=5)
-    ttk.Checkbutton(frame, text="启用动态网页发现（需另装 Playwright Chromium）", variable=dynamic).pack(anchor="w")
+    render_option = ttk.Checkbutton(frame, text="启用动态网页发现（Python 版需另装 Playwright Chromium）", variable=dynamic)
+    render_option.pack(anchor="w")
+    if getattr(sys, "frozen", False):
+        render_option.configure(state="disabled")
     ttk.Button(frame, text="选择保存目录", command=lambda: folder.set(filedialog.askdirectory() or folder.get())).pack(anchor="w")
     ttk.Label(frame, text="同站扫描深度（0=当前网页，1=下一层，最多3）").pack(anchor="w", pady=(8,0))
     ttk.Spinbox(frame, from_=0, to=3, textvariable=depth, width=5).pack(anchor="w")
@@ -973,6 +994,8 @@ if __name__ == "__main__":
     args = parser.parse_args()
     if args.self_test:
         raise SystemExit(self_test())
+    if args.dynamic and getattr(sys, "frozen", False):
+        parser.error("便携 EXE 不包含 Chromium，请使用 Python 版动态采集")
     if args.export_catalog:
         print(export_catalog(args.output))
     elif args.url:
