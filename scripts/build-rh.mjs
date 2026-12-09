@@ -20,6 +20,7 @@ runNode(['--experimental-sqlite','scripts/test-ruoshui-private-files.mjs']);
 runNode(['--experimental-sqlite','scripts/test-ruoshui-file-recovery.mjs']);
 runNode(['--experimental-sqlite','scripts/test-ruoshui-backup-crypto.mjs']);
 runNode(['--experimental-sqlite','scripts/test-ruoshui-session-retention.mjs']);
+runNode(['scripts/test-ruoshui-api-security-gate.mjs']);
 runNode(['scripts/test-rhmath-network-core.mjs']);
 runNode(['scripts/test-rhmath-network-gateway.mjs']);
 runNode(['scripts/test-rhmath-network-ui.mjs']);
