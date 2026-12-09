@@ -1,0 +1,50 @@
+name: RHMath offline transcription acceptance
+on:
+  pull_request:
+    paths:
+      - 'scripts/rhmath-transcribe.mjs'
+      - 'scripts/test-rhmath-transcribe.mjs'
+      - 'cloudflare-rh/public/toolbox/media-subtitles-core.js'
+      - '.github/workflows/rhmath-transcription.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: rhmath-transcription-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  contract:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node scripts/test-rhmath-transcribe.mjs
+  real-cpu:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Build pinned upstream CPU engine and verify model
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg espeak-ng cmake
+          git clone --depth 1 --branch v1.8.2 https://github.com/ggml-org/whisper.cpp.git "$RUNNER_TEMP/whisper"
+          test "$(git -C "$RUNNER_TEMP/whisper" rev-parse HEAD)" = 4979e04f5dcaccb36057e059bbaed8a2f5288315
+          cmake -S "$RUNNER_TEMP/whisper" -B "$RUNNER_TEMP/whisper/build" -DGGML_NATIVE=OFF -DWHISPER_BUILD_TESTS=OFF -DWHISPER_BUILD_EXAMPLES=ON
+          cmake --build "$RUNNER_TEMP/whisper/build" --target whisper-cli --config Release -j 2
+          curl --fail --location --retry 2 --max-time 180 https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-tiny.bin -o "$RUNNER_TEMP/model.bin"
+          printf 'bd577a113a864445d4c299885e0cb97d4ba92b5f  %s\n' "$RUNNER_TEMP/model.bin" | sha1sum -c -
+      - name: Transcribe synthetic speech using real CPU inference
+        run: |
+          espeak-ng -v en-us -s 135 -w "$RUNNER_TEMP/sample.wav" "Hello world. This is a mathematics lesson. We study numbers and equations."
+          node scripts/rhmath-transcribe.mjs --input "$RUNNER_TEMP/sample.wav" --output "$RUNNER_TEMP/transcript" --model "$RUNNER_TEMP/model.bin" --whisper "$RUNNER_TEMP/whisper/build/bin/whisper-cli" --ffmpeg "$(command -v ffmpeg)" --language en --threads 2 --seconds 30
+          test -s "$RUNNER_TEMP/transcript/transcript.srt"
+          test -s "$RUNNER_TEMP/transcript/transcript.vtt"
+          grep -Eiq 'mathematics|numbers|equations|hello world' "$RUNNER_TEMP/transcript/transcript.txt"
+          echo "真实英文合成语音转写与三格式输出检查通过；非中文准确率证明。"
