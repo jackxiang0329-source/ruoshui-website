@@ -37,6 +37,14 @@ try{
  assert.equal(await page.locator('#preview img').count(),0);
  await page.locator('#theme').selectOption('rose');
  await page.locator('#preview h1[style*="#8e3f63"]').waitFor();
+ await page.locator('details summary').click();
+ await page.locator('#customAccent').check();
+ await page.locator('#accent').fill('#123456');
+ await page.locator('#font').fill('20');await page.locator('#font').press('Tab');
+ await page.locator('#preview h1[style*="#123456"]').waitFor();
+ await page.locator('#viewPreview').click();assert.equal(await page.locator('#editPanel').isVisible(),false);
+ await page.locator('#viewBoth').click();assert.equal(await page.locator('#editPanel').isVisible(),true);
+ await page.locator('details summary').click();
  await page.locator('#title').fill('测试文章');await page.locator('#folder').fill('数学');
  await page.locator('#checkpoint').click();await page.locator('#source').fill('更新版本');
  await page.locator('#preview').getByText('更新版本').waitFor();
@@ -46,6 +54,13 @@ try{
  await page.locator('#preview').getByText('第二篇').waitFor();
  await page.reload();await page.locator('#preview').getByText('第二篇').waitFor();
  assert.equal(await page.locator('#documents option').count(),2);
+ const imported={version:2,revision:0,active:'external-doc',docs:[{id:'external-doc',title:'外部文章',folder:'导入',body:'备份正文',theme:'classic',updated:1,history:[]}]};
+ page.once('dialog',d=>d.accept());
+ await page.locator('#backupFile').setInputFiles({name:'backup.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(imported))});
+ await page.locator('#documents option').filter({hasText:'外部文章'}).waitFor({state:'attached'});
+ assert.equal(await page.locator('#documents option').count(),3);
+ await page.locator('#docQuery').fill('外部文章');assert.equal(await page.locator('#documents option').count(),2);
+ await page.locator('#docQuery').fill('');
  const download=page.waitForEvent('download');await page.locator('#html').click();assert.equal((await download).suggestedFilename(),'rhmath-article.html');
  await page.locator('#file').setInputFiles({name:'import.md',mimeType:'text/markdown',buffer:Buffer.from('# 导入成功')});
  await page.locator('#preview h1').getByText('导入成功').waitFor();
