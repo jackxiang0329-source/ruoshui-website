@@ -34,6 +34,7 @@ jobs:
           node --check cloudflare-rh/public/toolbox/media-local.js
           node scripts/test-rhmath-media-local.mjs
           node scripts/test-rhmath-media-speech.mjs
+          node scripts/test-rhmath-media-speech-worker.mjs
           node scripts/test-rhmath-media-asr.mjs
           node scripts/test-rhmath-media-asr-controller.mjs
           node scripts/test-rhmath-media-assets.mjs
