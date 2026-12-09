@@ -13,6 +13,8 @@ runNode(['--test','scripts/test-rhmath-hosted-ai.mjs','scripts/test-rhmath-hoste
 runNode(['--experimental-sqlite','--test','scripts/test-rhmath-hosted-ai-budget.mjs']);
 runNode(['--check','cloudflare-rh/public/hosted-ai/app.mjs']);
 runNode(['--check','cloudflare-rh/public/toolbox/media.js']);
+runNode(['--check','cloudflare-rh/public/toolbox/media-local.js']);
+runNode(['--check','cloudflare-rh/public/toolbox/media-subtitles.js']);
 runNode(['scripts/test-rhmath-exam-integration.mjs']);
 runNode(['scripts/test-rhmath-exam-service.mjs']);
 runNode(['scripts/sync-rh-corpus.mjs','--self-test']);

@@ -32,12 +32,14 @@ export const PLATFORM_CARDS=Object.freeze([
   },
   {
     "title": "视频与音频下载",
-    "description": "公开授权媒体链接解析，视频、音频与清晰度选择；独立 Cobalt 服务，默认关闭，需管理员启用。",
+    "description": "公开授权媒体链接解析、本地转码与字幕编辑；Cobalt 和 FFmpeg 引擎均需独立验收启用，字幕转换可本地执行。",
     "links": [
       {
         "href": "/toolbox/media.html",
         "label": "视频与音频下载"
-      }
+      },
+      {"href": "/toolbox/media-local.html", "label": "本地媒体处理"},
+      {"href": "/toolbox/media-subtitles.html", "label": "字幕工作台"}
     ]
   },
   {
@@ -99,8 +101,8 @@ export const PLATFORM_CARDS=Object.freeze([
     ]
   }
 ].map(card=>Object.freeze({...card,links:Object.freeze(card.links.map(link=>Object.freeze(link)))})));
-export const PLATFORM_REQUIRED_ROUTES=Object.freeze(["/exam/","/exam-live/","/exam-ai/","/toolbox/","/research-projects.html","/pdf-collector/","/hosted-ai/","/toolbox/media.html","/toolbox/mdnice.html"]);
-export const PLATFORM_AUXILIARY_FILES=Object.freeze(["pdf-collector/index.html","pdf-collector/rhmath-pdf-collector.py","pdf-collector/START-RHMATH-PDF.cmd","hosted-ai/index.html","hosted-ai/app.mjs","hosted-ai/style.css","toolbox/media.html","toolbox/media.js","toolbox/media-queue.js","toolbox/mdnice.html","toolbox/mdnice.js","toolbox/mdnice-core.js","toolbox/mdnice-config.json","toolbox/mdnice-library.js"]);
+export const PLATFORM_REQUIRED_ROUTES=Object.freeze(["/exam/","/exam-live/","/exam-ai/","/toolbox/","/research-projects.html","/pdf-collector/","/hosted-ai/","/toolbox/media.html","/toolbox/media-local.html","/toolbox/media-subtitles.html","/toolbox/mdnice.html"]);
+export const PLATFORM_AUXILIARY_FILES=Object.freeze(["pdf-collector/index.html","pdf-collector/rhmath-pdf-collector.py","pdf-collector/START-RHMATH-PDF.cmd","hosted-ai/index.html","hosted-ai/app.mjs","hosted-ai/style.css","toolbox/media.html","toolbox/media.js","toolbox/media-queue.js","toolbox/media-local.html","toolbox/media-local.js","toolbox/media-local-core.js","toolbox/media-subtitles.html","toolbox/media-subtitles.js","toolbox/media-subtitles-core.js","toolbox/mdnice.html","toolbox/mdnice.js","toolbox/mdnice-core.js","toolbox/mdnice-config.json","toolbox/mdnice-library.js"]);
 export function platformCardsHtml(escape){
  return PLATFORM_CARDS.map(card=>`<article class="tile"><h3>${escape(card.title)}</h3><p>${escape(card.description)}</p>${card.links.map(link=>`<a href="${escape(link.href)}">${escape(link.label)}</a>`).join(" · ")}</article>`).join("");
 }
