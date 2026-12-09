@@ -5,8 +5,8 @@ let url=null,cues=[],rows=[],activeKey='',loaded=false;
 function clearTimeline(){
  cues=[];rows=[];activeKey='';list.replaceChildren();caption.textContent='';$('previewTimelineStatus').textContent='字幕或偏移变更后，请重新应用时间轴。';
 }
-function releaseMedia(){
- loaded=false;player.pause();player.removeAttribute('src');player.load();if(url)URL.revokeObjectURL(url);url=null;file.value='';status.textContent='';caption.textContent='';activeKey='';for(const row of rows)row.removeAttribute('aria-current');
+function releaseMedia(clearFile=true){
+ loaded=false;player.pause();player.removeAttribute('src');player.load();if(url)URL.revokeObjectURL(url);url=null;if(clearFile)file.value='';status.textContent='';caption.textContent='';activeKey='';for(const row of rows)row.removeAttribute('aria-current');
 }
 function sync(){
  if(!loaded)return;
@@ -17,8 +17,8 @@ function sync(){
  caption.textContent=active.map(i=>cues[i].text).join('\n\n');
 }
 file.addEventListener('change',()=>{
- const selected=file.files[0];releaseMedia();if(!selected)return;
- if(!previewMediaFile(selected)){status.textContent='请选择支持的本地媒体文件（最多 256 MiB）。';return}
+ const selected=file.files[0];releaseMedia(false);if(!selected)return;
+ if(!previewMediaFile(selected)){file.value='';status.textContent='请选择支持的本地媒体文件（最多 256 MiB）。';return}
  try{url=URL.createObjectURL(selected);player.src=url;status.textContent='正在读取本地媒体元数据…';player.load()}catch{releaseMedia();status.textContent='无法打开本地媒体。'}
 });
 player.addEventListener('loadedmetadata',()=>{if(!url||player.currentSrc!==url)return;loaded=true;status.textContent='本地媒体已就绪；实际播放能力取决于浏览器编码支持。';activeKey='!';sync()});
@@ -42,5 +42,5 @@ $('applyTimeline').addEventListener('click',()=>{
 for(const name of ['source','offset'])$(name).addEventListener('input',clearTimeline);
 $('file').addEventListener('change',clearTimeline);
 $('clear').addEventListener('click',()=>{clearTimeline();releaseMedia()});
-$('clearPreviewMedia').addEventListener('click',releaseMedia);
+$('clearPreviewMedia').addEventListener('click',()=>releaseMedia());
 addEventListener('pagehide',()=>{clearTimeline();releaseMedia()});
