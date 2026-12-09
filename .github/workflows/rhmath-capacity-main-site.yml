@@ -1,0 +1,101 @@
+name: RHMath 768MiB main-site isolated acceptance
+# Exact historical browser-proven artifact; no production bucket, secrets or publish.
+on:
+  workflow_dispatch:
+  push:
+    branches: ['rhmath/website-integrated-collector-20261209']
+    paths:
+      - '.github/workflows/rhmath-capacity-main-site.yml'
+      - 'scripts/stage-rh-capacity-main-site-candidate.mjs'
+      - 'scripts/test-rh-capacity-main-site-candidate.mjs'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  main-site:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - name: Verify immutable candidate identity contract
+        run: node scripts/test-rh-capacity-main-site-candidate.mjs
+      - name: Download exact previously accepted source-link artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: rhmath-busytex-source-link-candidate-21f788dc1a8d3adc2cd419e00addee7a404900eb
+          run-id: 48241160680
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/capacity-main-site
+      - name: Prepare original verified overlay and cache
+        uses: ./.github/actions/rhmath-chinese-overlay
+      - name: Install actual Chromium and PDF tools
+        run: bash scripts/install-rhmath-browser-ci.sh standalone "$RUNNER_TEMP/overlay-venv"
+      - name: Verify original control runtime HTTP identity
+        working-directory: cloudflare-rh/latex-workbench
+        run: '"$RUNNER_TEMP/overlay-venv/bin/python" -u test-browser.py --mode assets'
+      - name: Verify exact candidate and isolate the revision in this runner
+        env:
+          RHMATH_CAPACITY_ISOLATED_CI: '1'
+        run: |
+          node scripts/stage-rh-capacity-main-site-candidate.mjs "$RUNNER_TEMP/capacity-main-site"
+          test "$(git diff --name-only)" = cloudflare-rh/latex-workbench/quick/unified-runtime-pins.mjs
+      - name: Rebuild bridge with matching candidate identity and verified resources
+        working-directory: cloudflare-rh/latex-workbench
+        run: |
+          docker compose build --build-arg RHMATH_CHINESE_OVERLAY=1 latex
+          docker compose up -d --no-build --pull never --force-recreate latex
+          test -z "$(docker compose ps -q texlive)"
+          cid="$(docker compose ps -q latex)"
+          for name in busytex.js busytex.wasm; do
+            docker cp "$RUNNER_TEMP/capacity-main-site/$name" "$cid:/usr/share/nginx/html/texlyre/core/busytex/$name"
+          done
+          for name in texlive-rhmath-zh.js texlive-rhmath-zh.data rhmath-chinese-overlay.json; do
+            docker cp "$RUNNER_TEMP/overlay-output/$name" "$cid:/usr/share/nginx/html/texlyre/core/busytex/$name"
+          done
+          mkdir "$RUNNER_TEMP/bridge-input" "$RUNNER_TEMP/unified-runtime"
+          docker cp "$cid:/usr/share/nginx/html/texlyre/rhmath-bridge/." "$RUNNER_TEMP/bridge-input/"
+          for name in rhmath-quick-source.tar.gz texlyre-source.tar.gz texlyre-LICENSE.txt texlyre-source.txt; do
+            docker cp "$cid:/usr/share/nginx/html/$name" "$RUNNER_TEMP/bridge-input/$name"
+          done
+          for name in busytex_worker.js busytex_pipeline.js busytex.js busytex.wasm texlive-basic.js texlive-basic.data texlive-recommended.js texlive-recommended.data texlive-extra.js texlive-extra.data biber.js biber.wasm biber.data texlive-rhmath-zh.js texlive-rhmath-zh.data; do
+            docker cp "$cid:/usr/share/nginx/html/texlyre/core/busytex/$name" "$RUNNER_TEMP/unified-runtime/$name"
+          done
+      - name: Actual RHMath main-site static build and fixed candidate resource plan
+        run: |
+          pnpm install --frozen-lockfile
+          node scripts/stage-rh-unified-assets.mjs "$RUNNER_TEMP/unified-runtime" "$RUNNER_TEMP/capacity-upload-plan.json"
+          RHMATH_UNIFIED_DEFAULT=1 RHMATH_UNIFIED_BRIDGE_DIR="$RUNNER_TEMP/bridge-input" node scripts/build-rh-latex.mjs dist-rh-latex
+          cid="$(docker compose -f cloudflare-rh/latex-workbench/compose.yaml ps -q latex)"
+          docker cp dist-rh-latex/. "$cid:/usr/share/nginx/html/"
+          npm install --prefix "$RUNNER_TEMP/r2-emulator" --no-audit --no-fund --save-exact miniflare@4.20260730.0
+      - name: Actual local R2 full HTTP byte readback and range tests
+        run: |
+          set -o pipefail
+          node scripts/test-rh-unified-local-r2.mjs "$RUNNER_TEMP/unified-runtime" "$RUNNER_TEMP/r2-emulator" "$RUNNER_TEMP/overlay-venv/bin/python" --assets-only 2>&1 | tee "$RUNNER_TEMP/capacity-r2-transport.log"
+      - name: Real main-site three engines, citations, SyncTeX and fail-closed browser acceptance through local R2
+        run: |
+          set -o pipefail
+          node scripts/test-rh-unified-local-r2.mjs "$RUNNER_TEMP/unified-runtime" "$RUNNER_TEMP/r2-emulator" "$RUNNER_TEMP/overlay-venv/bin/python" 2>&1 | tee "$RUNNER_TEMP/capacity-main-browser.log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: capacity-main-site-diagnostic-not-release
+          path: |
+            ${{ runner.temp }}/capacity-r2-transport.log
+            ${{ runner.temp }}/capacity-main-browser.log
+            ${{ runner.temp }}/capacity-upload-plan.json
+          if-no-files-found: warn
+          retention-days: 7
+      - name: Stop isolated candidate
+        if: always()
+        run: |
+          docker compose -f cloudflare-rh/latex-workbench/compose.yaml down --remove-orphans
+          git restore -- cloudflare-rh/latex-workbench/quick/unified-runtime-pins.mjs

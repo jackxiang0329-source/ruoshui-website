@@ -35,6 +35,11 @@ export function createDirectoryIndex(entries){
 export function searchEntries(entries,query,limit=60,scope='',offset=0){
  return createDirectoryIndex(entries).search(query,limit,scope,offset);
 }
+export function isSearchableHref(raw,origin){
+ if(raw==='http://127.0.0.1:8765/')return true;
+ if(typeof raw!=='string'||!raw.startsWith('/')||raw.startsWith('//')||/[\\\u0000-\u0020\u007f]/u.test(raw))return false;
+ try{return new URL(raw,origin).origin===origin}catch{return false}
+}
 if(typeof document!=='undefined'){
  const input=document.getElementById('rhUnifiedQuery'),results=document.getElementById('rhUnifiedResults'),status=document.getElementById('rhUnifiedStatus');
  const scope=document.getElementById('rhUnifiedScope'),clear=document.getElementById('rhUnifiedClear');
@@ -42,14 +47,14 @@ if(typeof document!=='undefined'){
  if(input&&results&&status&&scope&&clear&&pager&&previous&&next){
   const entries=[];
   for(const a of document.querySelectorAll('main section[data-search-scope] a[href]')){
-   const raw=a.getAttribute('href'),url=new URL(raw,location.origin);
+   const raw=a.getAttribute('href');
    // 仅索引本站入口及现有显式本机实验室入口，不引入外站任意网址。
-   if(!(raw.startsWith('/')&&!raw.startsWith('//')&&url.origin===location.origin)&&raw!=='http://127.0.0.1:8765/')continue;
+   if(!isSearchableHref(raw,location.origin))continue;
    const context=[a.closest('section')?.querySelector('h2')?.textContent,a.closest('details')?.querySelector('summary')?.textContent,a.closest('article')?.querySelector('h3')?.textContent,a.closest('li')?.querySelector('p')?.textContent].filter(Boolean).join(' · ');
    const description=[a.closest('article')?.querySelector('p')?.textContent,a.closest('li')?.querySelector('p')?.textContent].filter(Boolean).join(' · ');
    entries.push({href:raw,name:a.textContent.trim(),context,description,scope:a.closest('section').dataset.searchScope});
   }
-  entries.push(...toolboxSearchEntries(ALL_TOOLS,TOOL_CATEGORY_LABELS));
+  entries.push(...toolboxSearchEntries(ALL_TOOLS,TOOL_CATEGORY_LABELS).filter(row=>isSearchableHref(row.href,location.origin)));
   const directory=createDirectoryIndex(entries),pageSize=60;
   let offset=0,total=0;
   function render(){

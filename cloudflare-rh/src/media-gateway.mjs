@@ -23,7 +23,7 @@ export async function mediaGateway(request,env,fetcher=fetch){const u=new URL(re
  let data;try{data=mediaInput(await bounded(request,12288))}catch{}if(!data)return json({error:'请输入支持平台的 HTTPS 公开链接及有效选项'},400);
  try{const r=await fetcher(base.href,{method:'POST',headers:{Accept:'application/json','Content-Type':'application/json',Authorization:'Api-Key '+key},body:JSON.stringify(data),redirect:'error',signal:AbortSignal.timeout(25000)});
  if(r.status===429){const wait=r.headers.get('Retry-After');await r.body?.cancel();return json({error:'媒体服务限流，请稍后重试',retryAfter:wait&&/^\d{1,5}$/.test(wait)?Number(wait):undefined},429)}
- if(r.status===401||r.status===403){await r.body?.cancel();return json({error:'媒体实例鉴权失败，请联系管理员'},502)}
+ if(r.status===401||r.status===403){await r.body?.cancel();return json({error:'媒体实例鉴权失败，请联系管理员'},503)}
  const result=await bounded(r,131072);
  if(!r.ok||result?.status==='error'){const code=result?.error?.code;return json({error:'上游未能解析该链接',code:typeof code==='string'&&/^[a-z0-9._-]{1,120}$/i.test(code)?code:undefined},502)}
  if(result?.status==='local-processing')return json({error:'该媒体需要本地处理，当前未启用'},422);
