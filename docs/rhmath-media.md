@@ -1,0 +1,29 @@
+# RHMath 媒体下载（Cobalt）
+独立可选工具：`/toolbox/media.html`。沿用 [Cobalt](https://github.com/imputnet/cobalt) 官方 [API 协议](https://github.com/imputnet/cobalt/blob/main/docs/api.md)，不复制 AGPL-3.0 上游代码至 MIT 网站，不使用官方公共实例绕过验证。若修改或分发上游，按其许可提供对应源码及声明。
+
+管理员按 [官方自部署说明](https://github.com/imputnet/cobalt/blob/main/docs/run-an-instance.md) 在独立 Linux/Docker 主机部署固定版本，配置有效 HTTPS 域名、API key、请求与下载限额、并发、流量预算、出站网络保护、升级和日志隐私策略。实例需允许浏览器访问其签名下载链接；媒体文件不经 RHMath Worker。仅公开且有下载许可的内容，禁止绕过 DRM、登录和付费限制。
+
+在既有 rhmath Pages 生产环境配置：
+- COBALT_API_URL：独立授权实例 HTTPS 根地址，不带查询或路径。
+- COBALT_API_KEY：实例 UUID v4 格式 API key，作为 Secret。
+- RHMATH_MEDIA_ACCESS_TOKEN：另行生成至少 24 字符高熵访问口令，作为 Secret；仅分发给授权用户。不是上游 API key。
+未配置则返回 503。可用性探测仅代表配置齐全，非真实后端健康检查。服务端不主动记录下载链接或保存历史；上游及基础设施日志另行管理。公开开放前需要独立的身份/限流方案，不能把共享口令公开发布。
+
+本轮实现视频、音频、无声视频、画质、音频格式、单链接及多媒体选择、取消和错误提示。支持平台以实例版本为准，RHMath 额外实施域名允许清单，不承诺小红书。local-processing 暂不支持。测试：node scripts/test-rhmath-media.mjs（模拟上游，非真实下载）。真实验收需授权实例和可合法下载样本，检查桌面/手机、网络/超时、限流、签名链接、服务成本和无关功能回归。生产发布继续保留原门禁。
+
+新增高级画质、音频码率、命名、可选元数据移除，以及经同源口令鉴权的实例状态探测。探测仅返回受限版本和平台列表，不转发上游密钥，不证明真实媒体下载可用。拒绝公共 Cobalt 官方域名及显式内网域名/地址；域名形式检查不替代管理员的 DNS、出站网络与上游限流配置。探测、解析共享单一操作锁，清空后旧请求结果不得回填。真实浏览器使用明确标记的同源模拟响应检查 UI，不是实际 Cobalt 下载验收。
+
+## 独立媒体主机模板（候选）
+模板位于 `scripts/deploy/cobalt/`。需要已有 Linux/Docker 主机和 HTTPS 反向代理；不是 Cloudflare Pages 内置运行时。
+
+1. 从 Cobalt 官方包选择已审核的版本与镜像摘要，在模板目录创建本地 `.env`，设置 `COBALT_IMAGE=ghcr.io/imputnet/cobalt@sha256:<已核对摘要>`、`COBALT_API_URL=https://<你的媒体域名>/`。不采用自动更新或不固定的 latest。
+2. 先执行 `node check-config.mjs` 检查 `.env`，再执行 `node init-keys.mjs`（Node 22），产生本地 keys.json 与 rhmath-media-secrets.local。两个文件不能提交；确认容器运行用户对挂载的 keys.json 有最小读取权限（不要直接公开文件），按需配置 UID/GID 或 ACL。失败时检查已有配置，不会覆盖既有密钥；本次创建失败时会清理本次创建的文件。
+3. 使用 `docker compose config --quiet` 检查配置后运行 `docker compose up -d`。模板仅绑定 127.0.0.1:9000；另行配置 TLS 反向代理、拒绝访问内部地址的出站策略及流量预算。反向代理应关闭 URL 查询及令牌日志。初始限额：单实例、1 CPU、1 GiB、30 分钟视频、每分钟 10 次解析、每分钟 20 次 tunnel 请求。按实际压力测试调整；应用层限制不等于全主机流量上限。
+4. 把对应配置安全写入现有 rhmath Pages 的环境变量和 Secrets，不在代码或 Actions 日志中打印。上游 API key 必须符合 Cobalt UUIDv4 格式；RHMath 拒绝官方 cobalt.tools 及其子域、IP 字面量、无效或过长密钥配置。
+5. 在媒体页面输入访问口令，点击“检查实例状态”。此操作使用上游 GET / 核对版本和登记平台，不证明解析鉴权或下载成功；之后以自有或获授权的公开视频测试视频、音频、无声模式以及真实文件保存。核对签名 URL 有效期及文件内容。只有完整链路验收后才能标记生产可用。
+
+高级选项新增 4320p/240p/144p、音频码率、文件命名和可选元数据移除。限流显示上游提供的合法 Retry-After 秒数；不进行自动重试。服务端仅允许固定实例 URL，浏览器从上游直接下载；主机名检查并非 DNS 级安全证明，仍须部署出站网络防护。
+独立 CI 为 `.github/workflows/rhmath-media.yml`，Node 22 下执行语法检查和模拟网关回归。该门禁不替代主站构建、真实 Docker 实例或生产验收。
+
+## 有界批量解析
+每行一个完整 HTTPS 链接，单批最多5个不同链接，去除片段后去重，严格串行；鉴权、配置、限流错误暂停批次，普通单项失败继续。手动继续使用原批次参数和当前访问口令。撤回权限或修改访问口令取消活动请求；清空隔离旧请求回填。结果仅页面内存保留，不自动打开或保存文件，签名链接过期可单项重新解析。客户端取消不保证上游立即停止。新增队列合同及独立桌面/移动 Chromium 模拟网关验收；生产服务仍需真实授权实例。

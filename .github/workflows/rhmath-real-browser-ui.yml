@@ -7,26 +7,31 @@ on:
       - 'scripts/rhmath-*.js'
       - 'scripts/rhmath-*.json'
       - 'scripts/test-rhmath-ui-audit.py'
+      - 'scripts/install-rhmath-browser-ci.sh'
       - '.github/workflows/rhmath-real-browser-ui.yml'
 permissions:
   contents: read
 jobs:
   real-browser-ui:
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Install scoped scientific engines and browser test dependency
-        run: python -m pip install numpy==2.3.5 scipy==1.17.0 sympy==1.14.0 playwright==1.57.0
       - name: Install Chromium
-        run: python -m playwright install --with-deps chromium
+        timeout-minutes: 15
+        run: bash scripts/install-rhmath-browser-ci.sh lab
+      - name: Install scoped scientific engines
+        timeout-minutes: 8
+        run: /tmp/rhmath-latex-e2e/bin/python -m pip install --disable-pip-version-check --timeout 45 --retries 2 numpy==2.3.5 scipy==1.17.0 sympy==1.14.0
       - name: Validate fail-closed evidence checks
-        run: python scripts/test-rhmath-ui-audit.py
+        run: /tmp/rhmath-latex-e2e/bin/python scripts/test-rhmath-ui-audit.py
       - name: Run desktop and mobile browser acceptance
-        run: python scripts/rhmath-ui-audit.py > rhmath-ui-evidence.json
+        run: /tmp/rhmath-latex-e2e/bin/python scripts/rhmath-ui-audit.py > rhmath-ui-evidence.json
       - name: Preserve evidence
         if: always()
         uses: actions/upload-artifact@v4

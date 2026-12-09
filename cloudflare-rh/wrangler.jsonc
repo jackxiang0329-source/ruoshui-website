@@ -9,5 +9,18 @@
       "/api/*",
       "/texlyre/core/busytex/*"
     ]
-  }
+  },
+  "ai": {
+    "binding": "AI"
+  },
+  "ratelimits": [
+    {
+      "name": "AI_PILOT_LIMIT",
+      "namespace_id": "12092609",
+      "simple": {
+        "limit": 4,
+        "period": 60
+      }
+    }
+  ]
 }

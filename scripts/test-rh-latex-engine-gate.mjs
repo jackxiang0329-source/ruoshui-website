@@ -64,3 +64,31 @@ assert.ok(trace.read().length<=56000);
 assert.ok(trace.read().includes('[独立错误回调节选]'));
 assert.ok(!trace.read().includes('X'.repeat(1000)));
 assert.equal(createEngineTrace().read(),'');
+
+const capacityTrace=createEngineTrace();
+capacityTrace.push('not enough memo\nry for buffer allocation');
+for(let i=0;i<100;i++)capacityTrace.push('ordinary progress '+i);
+assert.match(capacityTrace.read(),/not enough memo\nry for buffer allocation/);
+assert.match(capacityTrace.read(),/独立错误回调节选/);
+
+// A failed unload cannot release a module-global worker for another attempt.
+for(const stage of ['success','operation-error','init-error','cancelled']){
+ const notifications=[],broken=createEngineGate(b=>notifications.push(b)),abort=new AbortController();
+ const cleanup=Error('fixture unload failure');let made=0,ran=0;
+ const factory=()=>{made++;return {init:async()=>{if(stage==='init-error')throw Error('fixture init')},unload:async()=>{throw cleanup}}};
+ await assert.rejects(broken.run(factory,abort.signal,async()=>{
+  ran++;
+  if(stage==='operation-error')throw Error('fixture operation');
+  if(stage==='cancelled')abort.abort();
+  return 'unqualified PDF';
+ }),e=>e.cause===cleanup&&/清理失败/.test(e.message));
+ assert.equal(broken.blocked,true);assert.equal(broken.busy,true);
+ assert.match(broken.waitMessage,/保存或导出工程后刷新/);
+ await assert.rejects(broken.run(factory,new AbortController().signal,()=>0),/清理失败/);
+ assert.equal(made,1);assert.equal(ran,stage==='init-error'?0:1);
+ assert.deepEqual(notifications,[true,true]);
+}
+// A new page owns a fresh gate, rather than silently resetting the poisoned one.
+const fresh=createEngineGate();
+assert.equal(fresh.blocked,false);assert.equal(await fresh.run(factory,live.signal,()=>9),9);
+console.log('Unconfirmed cleanup blocks further shared worker operations, discards unqualified result, and requires a fresh page.');
