@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {ASR_PREFIX,ASR_RELEASE,ASR_VERSION,ASR_MODEL,ASR_REVISION,ASR_FILES,validAsrManifest} from '../cloudflare-rh/public/toolbox/media-asr-contract.js';
-import {runLocalAsr,transcriptSrt,sourceOffsetMs,restoreSourceTimeline} from '../cloudflare-rh/public/toolbox/media-asr-core.js';
+import {runLocalAsr,runBatchAsr,transcriptSrt,sourceOffsetMs,restoreSourceTimeline} from '../cloudflare-rh/public/toolbox/media-asr-core.js';
 import {asrPins,asrObjectKey,asrAssetResponse} from '../cloudflare-rh/src/media-asr-assets.mjs';
 import {parseSubtitles} from '../cloudflare-rh/public/toolbox/media-subtitles-core.js';
 const waveform=()=>{const b=Buffer.alloc(44+64000);b.write('RIFF');b.writeUInt32LE(b.length-8,4);b.write('WAVEfmt ',8);b.writeUInt32LE(16,16);b.writeUInt16LE(1,20);b.writeUInt16LE(1,22);b.writeUInt32LE(16000,24);b.writeUInt32LE(32000,28);b.writeUInt16LE(2,32);b.writeUInt16LE(16,34);b.write('data',36);b.writeUInt32LE(64000,40);b.writeInt16LE(-32768,44);return b};
@@ -39,3 +39,18 @@ assert.equal(parseSubtitles(restoreSourceTimeline(normalized.srt,86400000)).cues
 for(const v of [-1,86400001,1.5,NaN])assert.throws(()=>restoreSourceTimeline(normalized.srt,v));
 assert.throws(()=>restoreSourceTimeline('invalid',1000));
 console.log('分段字幕原媒体时间轴恢复、毫秒精度及非法偏移拒绝通过');
+
+function batchWav(n,fn){const b=Buffer.alloc(44+n*2);waveform().copy(b,0,0,44);b.writeUInt32LE(b.length-8,4);b.writeUInt32LE(n*2,40);for(let i=0;i<n;i++)b.writeInt16LE(fn(i),44+2*i);return b}
+function batchRuntime(fail=0){let loads=0,invocations=0,releases=0;const opts=[];return {runtime:{env:{version:ASR_VERSION,backends:{onnx:{wasm:{}}}},pipeline:async()=>{loads++;return Object.assign(async(audio,o)=>{invocations++;opts.push(o);assert.ok(audio.length<=120*16000);if(invocations===fail)throw Error('batch inference failed');return {chunks:[{timestamp:[0,.5],text:'第'+invocations+'段'}]}},{dispose:async()=>{releases++}})}},stats:()=>({loads,invocations,releases,opts})}}
+const long=batchWav(25*16000,i=>i%2?4000:-4000),bm=batchRuntime(),events=[];
+const merged=await runBatchAsr(bm.runtime,long,'chinese',10,(s,d)=>events.push({s,...d}));
+assert.equal(merged.samples,400000);assert.equal(merged.segments,3);assert.equal(merged.skipped,0);assert.equal(merged.count,3);
+assert.deepEqual(parseSubtitles(merged.srt).cues,[{start:0,end:500,text:'第1段'},{start:10000,end:10500,text:'第2段'},{start:20000,end:20500,text:'第3段'}]);
+assert.equal(bm.stats().loads,1);assert.equal(bm.stats().invocations,3);assert.equal(bm.stats().releases,1);assert.ok(bm.stats().opts.every(o=>o.language==='chinese'&&o.return_timestamps));
+assert.equal(events[0].s,'planning');assert.equal(events.filter(e=>e.s==='loading').length,1);assert.deepEqual(events.filter(e=>e.s==='inference').map(e=>[e.index,e.total]),[[1,3],[2,3],[3,3]]);
+const mixed=batchRuntime(),mixedResult=await runBatchAsr(mixed.runtime,batchWav(22*16000,i=>i<11*16000?0:i%2?4000:-4000),'auto',10);
+assert.equal(mixedResult.skipped,1);assert.ok(mixedResult.warnings.some(w=>w.includes('恒定')));assert.equal(mixed.stats().invocations,mixedResult.segments-1);assert.ok(parseSubtitles(mixedResult.srt).cues[0].start>=7000);assert.ok(!('language' in mixed.stats().opts[0]));assert.equal(mixed.stats().releases,1);
+const allSilent=batchRuntime();await assert.rejects(runBatchAsr(allSilent.runtime,batchWav(11*16000,()=>0),'auto',10),/未获得/);assert.equal(allSilent.stats().loads,0);
+const failing=batchRuntime(2);await assert.rejects(runBatchAsr(failing.runtime,long,'chinese',10),/batch inference failed/);assert.equal(failing.stats().invocations,2);assert.equal(failing.stats().releases,1);
+await assert.rejects(runBatchAsr(batchRuntime().runtime,long,'unknown',10));await assert.rejects(runBatchAsr(batchRuntime().runtime,long,'auto',9));await assert.rejects(runBatchAsr(batchRuntime().runtime,long.subarray(0,-1),'auto',10));
+console.log('长音频连续ASR：模型单次加载、串行推理、全局字幕时间轴、恒定段跳过、异常失败关闭及释放通过（模拟模型）');
