@@ -1,5 +1,5 @@
 import {themeHtml,validateOrigin,safeRasterData} from './mdnice-core.js';
-import {LIBRARY_KEY,initialLibrary,activeDocument,editDocument,checkpoint,restoreCheckpoint,addDocument,removeDocument,encodeLibrary,validateLibrary,persistLibrary,mergeBackup,DEFAULT_STYLE,normalizeStyle,savePreset,removePreset,applyPreset,mergePresets,validatePresets} from './mdnice-library.js';
+import {LIBRARY_KEY,initialLibrary,activeDocument,editDocument,checkpoint,restoreCheckpoint,addDocument,removeDocument,encodeLibrary,validateLibrary,persistLibrary,mergeBackup,DEFAULT_STYLE,normalizeStyle,savePreset,removePreset,applyPreset,mergePresets,validatePresets,validateAssets,addAsset,renameAsset,removeAsset,assetMarkdown} from './mdnice-library.js';
 const $=id=>document.getElementById(id), source=$('source'), key='rhmath.markdown.draft.v1';
 const id=()=>crypto.randomUUID();
 let batchRendered=null,batchSeq=0;
@@ -25,6 +25,7 @@ function refresh(){
  options($('documents'),library.docs.filter(a=>a.id===d.id||!q||(a.folder+' '+a.title).toLowerCase().includes(q)).map(a=>[a.id,(a.folder?a.folder+' / ':'')+a.title]),d.id);
  const previous=$('history').value;options($('history'),d.history.map((v,i)=>[String(i),new Date(v.updated).toLocaleString()+' · '+v.title]),previous!==''&&d.history[Number(previous)]?previous:'0');
  $('restore').disabled=!d.history.length;
+ refreshAssets();
  const previousPreset=$('presetSelect').value;const presets=validatePresets(library.presets);options($('presetSelect'),[['','请选择自定义主题'],...presets.map(p=>[p.id,p.name])],presets.some(p=>p.id===previousPreset)?previousPreset:'');
 }
 function load(){const d=activeDocument(library);source.value=d.body;$('title').value=d.title;$('folder').value=d.folder;$('theme').value=d.theme;applyStyle(d.style||DEFAULT_STYLE);$('profile').value=d.publish?.profile??'generic';$('toc').checked=d.publish?.toc??false;refresh();update()}
@@ -45,9 +46,35 @@ function schedule(){invalidateBatch();++seq;rendered=null;$('copy').disabled=$('
 for(const el of [source,$('title'),$('folder')])el.addEventListener('input',schedule);
 $('theme').addEventListener('change',schedule);
 $('profile').addEventListener('change',schedule);$('toc').addEventListener('change',schedule);
-$('localImage').onchange=async e=>{
- const file=e.target.files[0];if(!file)return;
- clearTimeout(timer);const docId=library.active,n=seq,a=source.selectionStart,b=source.selectionEnd;
+function refreshAssets(){
+ const old=$('assetSelect').value,assets=validateAssets(library.assets),query=$('assetQuery').value.trim().toLowerCase();
+ const shown=assets.filter(a=>a.name.toLowerCase().includes(query));
+ options($('assetSelect'),[['','请选择图片'],...shown.map(a=>[a.id,a.name])],shown.some(a=>a.id===old)?old:'');
+ $('assetCount').textContent=assets.length+'/20 张本机素材';
+ showAsset();
+}
+function selectedAsset(){return validateAssets(library.assets).find(a=>a.id===$('assetSelect').value)}
+function showAsset(){
+ const asset=selectedAsset();$('assetPreview').hidden=!asset;
+ if(asset)$('assetPreview').src=asset.data;else $('assetPreview').removeAttribute('src');
+ for(const id of ['assetInsert','assetRename','assetDelete','assetDownload'])$(id).disabled=!asset;
+ $('assetName').value=asset?.name??'';
+}
+$('assetSelect').onchange=showAsset;$('assetQuery').oninput=refreshAssets;
+$('assetRename').onclick=()=>{const a=selectedAsset();if(a)change(x=>renameAsset(x,a.id,$('assetName').value))};
+$('assetDelete').onclick=()=>{const a=selectedAsset();if(a&&confirm('删除素材库中的图片？已插入文章的独立图片不受影响。'))change(x=>removeAsset(x,a.id))};
+$('assetInsert').onclick=()=>{
+ const a=selectedAsset();if(!a)return;
+ const from=source.selectionStart,to=source.selectionEnd,text=assetMarkdown(a);
+ if(source.value.length-to+from+text.length>50000){notice('插入后正文超过5万字符');return}
+ source.setRangeText(text,from,to,'end');schedule();notice('已插入素材副本');
+};
+$('assetDownload').onclick=()=>{
+ const a=selectedAsset();if(!a)return;
+ const m=/^data:image\/(png|jpeg|webp);base64,(.+)$/.exec(a.data);
+ if(!m)return;const bytes=Uint8Array.from(atob(m[2]),c=>c.charCodeAt(0));save(bytes,'rhmath-image.'+(m[1]==='jpeg'?'jpg':m[1]),'image/'+m[1]);
+};
+async function compressRaster(file){
  let url;
  try{
   if(!['image/png','image/jpeg','image/webp'].includes(file.type)||file.size>5000000)throw Error('请选择 5 MB 以内的 PNG、JPEG 或 WebP');
@@ -56,14 +83,26 @@ $('localImage').onchange=async e=>{
   const canvas=document.createElement('canvas'),scale=Math.min(1,720/Math.max(image.naturalWidth,image.naturalHeight));
   canvas.width=Math.max(1,Math.round(image.naturalWidth*scale));canvas.height=Math.max(1,Math.round(image.naturalHeight*scale));
   const ctx=canvas.getContext('2d');if(!ctx)throw Error('图片处理不可用');ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(image,0,0,canvas.width,canvas.height);
-  let data=null;
-  for(const quality of [0.8,0.65,0.5,0.35]){data=safeRasterData(canvas.toDataURL('image/jpeg',quality));if(data)break}
-  if(!data)throw Error('压缩后仍超限，请先缩小图片');
+  for(const quality of [0.8,0.65,0.5,0.35]){const data=safeRasterData(canvas.toDataURL('image/jpeg',quality));if(data)return data}
+  throw Error('压缩后仍超限，请先缩小图片');
+ }finally{if(url)URL.revokeObjectURL(url)}
+}
+$('assetFile').onchange=async e=>{
+ const f=e.target.files[0];if(!f)return;
+ try{const data=await compressRaster(f);const name=(f.name||'本地图片').slice(0,80);
+  change(x=>addAsset(x,{id:id(),name,data}));
+ }catch(err){notice('素材导入失败：'+err.message)}finally{e.target.value=''}
+};
+$('localImage').onchange=async e=>{
+ const file=e.target.files[0];if(!file)return;
+ clearTimeout(timer);const docId=library.active,n=seq,a=source.selectionStart,b=source.selectionEnd;
+ try{
+  const data=await compressRaster(file);
   if(n!==seq||docId!==library.active)throw Error('编辑内容已变化，请重新选择图片');
   const insert='\n![本地图片]('+data+')\n';
   if(source.value.length-b+a+insert.length>50000)throw Error('插入后正文超过5万字符');
   source.setRangeText(insert,a,b,'end');schedule();
- }catch(err){if(n===seq){await update();status('图片插入失败：'+err.message)}}finally{if(url)URL.revokeObjectURL(url);e.target.value=''}
+ }catch(err){if(n===seq){await update();status('图片插入失败：'+err.message)}}finally{e.target.value=''}
 };
 
 for(const k of ['customAccent','accent','font','line','width'])$(k).addEventListener('change',()=>{const draft=$('articleCss').value;applyStyle(readStyle());$('articleCss').value=draft;schedule()});
@@ -113,8 +152,8 @@ $('backupFile').onchange=async e=>{
   if(file.size>6000000)throw Error('备份文件超限');
   const imported=await file.text();capture();
   const result=mergeBackup(library,imported,id);
-  if(!result.added&&!result.presetsAdded){notice('没有新增文章或主题（完全相同的备份已跳过）');return}
-  if(!confirm('合并 '+result.added+' 篇文章及 '+result.presetsAdded+' 个主题？保留现有文章、历史和主题，冲突另存。'))return;
+  if(!result.added&&!result.presetsAdded&&!result.assetsAdded){notice('没有新增文章或主题（完全相同的备份已跳过）');return}
+  if(!confirm('合并 '+result.added+' 篇文章及 '+result.presetsAdded+' 个主题及 '+result.assetsAdded+' 张图片？保留现有资料，冲突另存。'))return;
   change(()=>result.next);
  }catch(e){notice('备份导入失败：'+e.message)}finally{e.target.value=''}
 };
