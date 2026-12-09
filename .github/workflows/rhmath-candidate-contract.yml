@@ -25,6 +25,8 @@ on:
       - 'scripts/test-rhmath-toolbox.mjs'
       - 'scripts/test-rhmath-media.mjs'
       - 'scripts/test-rhmath-media-queue.mjs'
+      - 'scripts/test-rhmath-media-cooldown.mjs'
+      - 'scripts/test-rhmath-media-cooldown-controller.mjs'
       - 'scripts/test-rhmath-media-local.mjs'
       - 'scripts/test-rhmath-media-assets.mjs'
       - 'scripts/test-rhmath-media-r2-plan.mjs'
@@ -87,6 +89,8 @@ jobs:
           node scripts/test-rhmath-toolbox.mjs
           node scripts/test-rhmath-media.mjs
           node scripts/test-rhmath-media-queue.mjs
+          node scripts/test-rhmath-media-cooldown.mjs
+          node scripts/test-rhmath-media-cooldown-controller.mjs
           node scripts/test-rhmath-cobalt-deploy.mjs
           node scripts/test-rhmath-cobalt-keys.mjs
           node scripts/test-rhmath-media-local.mjs

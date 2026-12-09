@@ -51,3 +51,13 @@ export async function runMediaQueue(jobs,resolve,{signal,onChange=()=>{},now=Dat
  }
  return 'finished';
 }
+
+// 页面级冷却；保留至截止时间，不自动重试，不持久化口令或任务。
+export function createMediaCooldown(now=Date.now){
+ let deadline=0;
+ return {
+  record(seconds){const wait=Number.isInteger(seconds)&&seconds>=0&&seconds<=99999?Math.max(1,seconds):30;deadline=Math.max(deadline,now()+wait*1000);return wait},
+  remaining(){return Math.max(0,Math.ceil((deadline-now())/1000))},
+  blocked(){return deadline>now()}
+ };
+}
