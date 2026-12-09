@@ -113,3 +113,9 @@ test('literal editor operations preserve source and bound output',()=>{
  const bold=editorSnippet('甲',0,1,'bold');assert.equal(bold.text,'**甲**');assert.equal(bold.selectStart,2);
  assert.throws(()=>editorSnippet('x',0,1,'unknown'));
 });
+
+test('sequence grammar permits declared participants and bounded messages only',()=>{
+ const source='sequenceDiagram\nparticipant A as 用户\nparticipant B as 服务\nA->>B: 请求\nB-->>A: 响应';
+ assert.equal(safeDiagramSource(source),'sequenceDiagram\nparticipant rhseq_A as 用户\nparticipant rhseq_B as 服务\nrhseq_A->>rhseq_B: 请求\nrhseq_B-->>rhseq_A: 响应');
+ for(const bad of ['sequenceDiagram\nA->>B: 请求','sequenceDiagram\nparticipant A\nparticipant A\nA->>A: 请求','sequenceDiagram\nparticipant A\nA->>A: <script>','sequenceDiagram\nparticipant A\nA->>A: https://x','sequenceDiagram\nparticipant A\nactivate A','sequenceDiagram\nparticipant A\n'+Array.from({length:41},()=> 'A->>A: 请求').join('\n')])assert.throws(()=>safeDiagramSource(bad));
+});
