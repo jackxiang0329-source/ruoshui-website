@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {validateQuiz,standaloneQuiz,sampleQuiz} from '../cloudflare-rh/public/gameanything-quiz.mjs';
+import {validateStory,storyStats,mountStory,standaloneStory,sampleStory} from '../cloudflare-rh/public/gameanything-story.mjs';
 import {buildBrief} from '../cloudflare-rh/public/gameanything.mjs';
 import {searchEntries} from '../cloudflare-rh/public/rh-unified-search.js';
 const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
@@ -25,4 +26,17 @@ const html=standaloneQuiz({...sampleQuiz,title:'</script><img src=x onerror=aler
 assert.ok(!html.includes('<img'));assert.equal(html.split('</script>').length,2);assert.ok(html.includes("connect-src 'none'"));
 for(const id of ['gaQuizInput','gaQuizPlay','gaQuizJson','gaQuizHtml','gaQuizPreview'])assert.ok(page.includes('id="'+id+'"'));
 assert.match(page,/gameanything-quiz-ui\.mjs/);
+assert.deepEqual(validateStory(sampleStory),sampleStory);
+assert.deepEqual(storyStats(sampleStory),{scenes:5,endings:2,min:3,max:3});
+const replaceScene=(id,choices)=>({...sampleStory,scenes:sampleStory.scenes.map(s=>s.id===id?{...s,choices}:s)});
+for(const invalid of [{...sampleStory,start:'missing'},{...sampleStory,scenes:[...sampleStory.scenes,sampleStory.scenes[0]]},{...sampleStory,scenes:sampleStory.scenes.slice(0,-1)},{...sampleStory,scenes:[...sampleStory.scenes,{id:'orphan',text:'x',choices:[]}]},replaceScene('win',[{label:'返回',to:'door'}]),replaceScene('door',[sampleStory.scenes[0].choices[0],sampleStory.scenes[0].choices[0]])])assert.throws(()=>validateStory(invalid));
+const storyHtml=standaloneStory({...sampleStory,title:'</script><img src=x>'});
+assert.ok(!storyHtml.includes('<img'));assert.equal(storyHtml.split('</script>').length,2);assert.ok(storyHtml.includes("connect-src 'none'"));
+class Element{constructor(tag,doc){this.tag=tag;this.ownerDocument=doc;this.children=[];this.style={}}append(x){this.children.push(x)}replaceChildren(){this.children=[]}focus(){}}
+const doc={createElement:t=>new Element(t,doc)},stage=new Element('main',doc);
+mountStory(stage,sampleStory);
+const click=t=>{const b=stage.children.find(e=>e.tag==='button'&&e.textContent===t);assert.ok(b);b.onclick()};
+click('写着 7 的房间');click('打开宝箱');assert.ok(stage.children.some(e=>e.textContent.includes('已到达结局')));click('返回上一幕');assert.ok(stage.children.some(e=>e.textContent.includes('第 2 幕')));click('从头开始');assert.ok(stage.children.some(e=>e.textContent.includes('第 1 幕')));
+for(const id of ['gaStoryInput','gaStoryPlay','gaStoryJson','gaStoryHtml','gaStoryPreview'])assert.ok(page.includes('id="'+id+'"'));
+assert.match(page,/gameanything-story-ui\.mjs/);
 console.log('GameAnything 任务书、入口与隔离策略专项检查通过');
