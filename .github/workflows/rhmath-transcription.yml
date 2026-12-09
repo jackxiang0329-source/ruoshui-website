@@ -4,6 +4,7 @@ on:
     paths:
       - 'scripts/rhmath-transcribe.mjs'
       - 'scripts/test-rhmath-transcribe.mjs'
+      - 'scripts/test-rhmath-transcribe-lifecycle.mjs'
       - 'cloudflare-rh/public/toolbox/media-subtitles-core.js'
       - '.github/workflows/rhmath-transcription.yml'
   workflow_dispatch:
@@ -22,6 +23,7 @@ jobs:
         with:
           node-version: '22'
       - run: node scripts/test-rhmath-transcribe.mjs
+      - run: node scripts/test-rhmath-transcribe-lifecycle.mjs
   real-cpu:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
