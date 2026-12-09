@@ -230,3 +230,47 @@ export function fitPreviewMath(root){
  }
  return {fitted,fallback};
 }
+
+// RHMath native data charts: bounded, deterministic SVG, no network or Mermaid dependency.
+export function parseDataChart(source){
+ if(typeof source!=='string'||source.length>4000)throw Error('图表源码超限');
+ const lines=source.trim().split(/\r?\n/).map(s=>s.trim()).filter(Boolean);
+ const header=lines.shift();if(!['rh-pie','rh-bar'].includes(header))throw Error('无效数据图表类型');
+ let title=header==='rh-pie'?'数据占比':'数据比较';
+ const label=/^[\p{L}\p{M}\p{N} _.,，。！？：、()（）-]{1,24}$/u;
+ if(lines[0]?.startsWith('title ')){title=lines.shift().slice(6).trim();if(!label.test(title))throw Error('图表标题无效')}
+ if(!lines.length||lines.length>12)throw Error('数据图表支持1至12项');
+ const seen=new Set(),items=[];let total=0;
+ for(const line of lines){
+  const match=/^(.+?)\s*:\s*(\d{1,7}(?:\.\d{1,3})?)$/.exec(line);
+  if(!match)throw Error('每行使用 名称: 非负数');
+  const name=match[1].trim(),value=Number(match[2]);
+  if(!label.test(name)||seen.has(name)||!Number.isFinite(value)||value>1000000)throw Error('数据名称重复、无效或数值超限');
+  seen.add(name);items.push({name,value});total+=value;
+ }
+ if(total<=0)throw Error('至少一项必须大于零');
+ return {kind:header==='rh-pie'?'pie':'bar',title,items,total};
+}
+export function renderDataChart(source){
+ const {kind,title,items,total}=parseDataChart(source),colors=['#285548','#3977a5','#a76839','#805d9b','#458b79','#bd8b26','#687780','#a34d68','#4d699d','#66853e','#987453','#596571'];
+ const esc=s=>s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[c]));
+ const fmt=v=>String(Number(v.toFixed(3))),text=(x,y,s,extra='')=>'<text x="'+x+'" y="'+y+'" '+extra+'>'+esc(String(s))+'</text>';
+ const w=640,h=kind==='pie'?Math.max(340,85+items.length*38):88+items.length*42;
+ let out='<svg xmlns="http://www.w3.org/2000/svg" width="'+w+'" height="'+h+'" viewBox="0 0 '+w+' '+h+'" role="img" aria-labelledby="chart-title chart-desc"><title id="chart-title">'+esc(title)+'</title><desc id="chart-desc">'+esc(items.map(i=>i.name+': '+fmt(i.value)).join('；'))+'</desc><rect width="640" height="'+h+'" fill="#fff"/><g fill="#20352d" font-family="system-ui, sans-serif" font-size="14">'+text(20,32,title,'font-size="20" font-weight="600"');
+ if(kind==='pie'){
+  let angle=-Math.PI/2;const cx=150,cy=h/2,r=114,point=a=>[cx+r*Math.cos(a),cy+r*Math.sin(a)].map(v=>v.toFixed(4)).join(' ');
+  for(const [i,item] of items.entries()){
+   const fraction=item.value/total,next=angle+fraction*2*Math.PI;
+   if(fraction===1)out+='<circle cx="'+cx+'" cy="'+cy+'" r="'+r+'" fill="'+colors[i]+'"/>';
+   else if(fraction>0)out+='<path d="M '+cx+' '+cy+' L '+point(angle)+' A '+r+' '+r+' 0 '+(fraction>0.5?1:0)+' 1 '+point(next)+' Z" fill="'+colors[i]+'"/>';
+   angle=next;const y=65+i*38;out+='<rect x="300" y="'+(y-13)+'" width="14" height="14" fill="'+colors[i]+'"/>'+text(322,y,item.name,'font-size="12"')+text(322,y+16,fmt(item.value)+' ('+(fraction*100).toFixed(1)+'%)','font-size="12"');
+  }
+ }else{
+  const max=Math.max(...items.map(i=>i.value));
+  for(const [i,item] of items.entries()){
+   const y=58+i*42,bar=260*item.value/max;
+   out+=text(20,y+14,item.name,'font-size="11"')+'<rect x="300" y="'+y+'" width="260" height="22" rx="3" fill="#edf4ef"/><rect x="300" y="'+y+'" width="'+bar.toFixed(3)+'" height="22" rx="3" fill="'+colors[i]+'"/>'+text(568,y+15,fmt(item.value),'font-size="12"');
+  }
+ }
+ return out+'</g></svg>';
+}
