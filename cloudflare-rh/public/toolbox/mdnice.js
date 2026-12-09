@@ -1,6 +1,6 @@
 import {articleClipboardText} from './mdnice-formula.js';
 import {themeHtml,validateOrigin,safeRasterData,prepareAiSnapshot,aiSnapshotMatches,buildAiRequest,parseAiCompletion,applyAiSnapshot,validatePublishedImage,mountEditorTools,fitPreviewMath,recoverySnapshot} from './mdnice-core.js';
-import {LIBRARY_KEY,initialLibrary,activeDocument,editDocument,checkpoint,restoreCheckpoint,addDocument,removeDocument,encodeLibrary,validateLibrary,persistLibrary,mergeBackup,DEFAULT_STYLE,normalizeStyle,savePreset,removePreset,applyPreset,mergePresets,validatePresets,validateAssets,addAsset,renameAsset,removeAsset,assetMarkdown} from './mdnice-library.js';
+import {LIBRARY_KEY,initialLibrary,activeDocument,editDocument,checkpoint,restoreCheckpoint,addDocument,removeDocument,encodeLibrary,validateLibrary,persistLibrary,mergeBackup,DEFAULT_STYLE,normalizeStyle,savePreset,removePreset,applyPreset,mergePresets,validatePresets,validateAssets,addAsset,renameAsset,removeAsset,assetMarkdown,recoverEmergencyDraft,importMarkdownDraft} from './mdnice-library.js';
 const $=id=>document.getElementById(id), source=$('source'), key='rhmath.markdown.draft.v1';
 const id=()=>crypto.randomUUID();
 let editorTools=null,fitFrame=0,fitWidth=-1;
@@ -28,7 +28,7 @@ function fields(){return {title:$('title').value,folder:$('folder').value,body:s
 function capture(){library=editDocument(library,fields())}
 function persist(){
  if(storageError||conflict){$('recoveryPanel').open=true;return false;}
- try{if(raw!==null&&encodeLibrary(library)===raw)return true;const out=persistLibrary(localStorage,raw,library);library=out.next;raw=out.raw;notice('本机文章库已保存 · '+library.docs.length+' 篇');return true}catch(e){notice('未保存：'+e.message+'；请及时备份');$('recoveryPanel').open=true;return false}
+ try{if(localStorage.getItem(LIBRARY_KEY)!==raw){conflict=true;notice('另一窗口已更新文章库，本窗口停止自动覆盖；请备份后重新加载。');$('recoveryPanel').open=true;return false}if(raw!==null&&encodeLibrary(library)===raw)return true;const out=persistLibrary(localStorage,raw,library);library=out.next;raw=out.raw;notice('本机文章库已保存 · '+library.docs.length+' 篇');return true}catch(e){notice('未保存：'+e.message+'；请及时备份');$('recoveryPanel').open=true;return false}
 }
 function options(el,items,value){el.replaceChildren(...items.map(([v,t])=>new Option(t,v)));if(value!==undefined)el.value=value}
 function refresh(){
@@ -149,13 +149,27 @@ $('presetImport').onchange=async e=>{
 for(const [button,mode] of [['viewBoth','both'],['viewEdit','edit'],['viewPreview','preview']])$(button).onclick=()=>{ $('columns').dataset.mode=mode;for(const key of ['viewBoth','viewEdit','viewPreview'])$(key).setAttribute('aria-pressed',String(key===button));scheduleMathFit(true) };
 
 window.addEventListener('storage',e=>{if(e.key===LIBRARY_KEY&&e.newValue!==raw){conflict=true;$('recoveryPanel').open=true;notice('另一窗口已更新文章库，本窗口停止自动覆盖；请备份后重新加载。')}});
-function change(fn){clearTimeout(timer);capture();try{const next=fn(library);encodeLibrary(next);library=next;load();return true}catch(e){update();notice(e.message);return false}}
+function change(fn){if(editorTools?.isComposing()){notice('请先完成输入法组合输入，再执行文章操作');return false}clearTimeout(timer);try{capture();const next=fn(library);encodeLibrary(next);library=next;load();return true}catch(e){update();notice(e.message);return false}}
 $('documents').onchange=()=>{const target=$('documents').value;change(x=>({...x,active:target}))};
 $('newDoc').onclick=()=>change(x=>addDocument(x,id()));
 $('deleteDoc').onclick=()=>{if(confirm('删除当前文章及其历史版本？'))change(x=>removeDocument(x,x.active,id()))};
 $('checkpoint').onclick=()=>change(checkpoint);
 $('restore').onclick=()=>change(x=>restoreCheckpoint(x,Number($('history').value)));
-$('file').addEventListener('change',async e=>{const f=e.target.files[0];if(!f)return;if(f.size>200000){$('file').value='';status('文件超限');return}clearTimeout(timer);invalidateBatch();aiDraft=null;aiResult=null;$('aiConsent').checked=false;syncAiControls();const n=++seq;rendered=null;$('copy').disabled=$('html').disabled=true;try{const t=await f.text();if(n!==seq)return;if(t.length>50000)throw Error('正文超过5万字符');source.value=t;await update()}catch(e){if(n===seq){await update();status('导入失败，保留原草稿：'+e.message)}}finally{$('file').value=''}});
+$('file').addEventListener('change',async e=>{
+ const f=e.target.files[0];if(!f)return;
+ try{
+  if(f.size>200000)throw Error('文件超限');
+  if(editorTools?.isComposing())throw Error('请先完成输入法输入');
+  const docId=library.active,original=source.value,n=seq;
+  const t=await f.text();
+  if(n!==seq||docId!==library.active||source.value!==original||editorTools?.isComposing())throw Error('编辑内容已变化，请重新导入');
+  if(t.length>50000)throw Error('正文超过5万字符');
+  if(t===original){status('导入内容与当前正文相同');return}
+  if(original.trim()&&!confirm('导入将替换当前正文，原稿会保存为历史版本（最多5个）。继续？'))return;
+  if(!change(x=>importMarkdownDraft(x,t)))throw Error('无法保留原稿或容量不足');
+  status('已导入 Markdown；可通过历史版本找回原稿。请核对保存状态。');
+ }catch(err){status('导入失败，保留当前草稿：'+err.message)}finally{e.target.value=''}
+});
 function save(text,name,type){const url=URL.createObjectURL(new Blob([text],{type}));const a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
 $('backupFile').onchange=async e=>{
  const file=e.target.files[0];if(!file)return;
@@ -183,6 +197,21 @@ $('recoveryRaw').onclick=()=>{
   if(original===null){recoveryStatus('没有原始文章库记录。');return}
   save(original,'rhmath-mdnice-original-storage.txt','text/plain;charset=utf-8');recoveryStatus('已请求下载原始存储，不改变其内容。');
  }catch(e){recoveryStatus('无法读取原始存储：'+e.message)}
+};
+$('recoveryImport').onchange=async e=>{
+ const f=e.target.files[0];if(!f)return;
+ try{
+  if(f.size>24000000)throw Error('应急快照文件超限');
+  if(storageError||conflict)throw Error('当前存储异常，请先下载原始数据及应急快照，使用健康的文章库再恢复');
+  const text=await f.text();
+  if(storageError||conflict||editorTools?.isComposing())throw Error('当前编辑或存储状态不允许恢复');
+  capture();
+  const restored=recoverEmergencyDraft(library,text,id());
+  if(!confirm('将快照中的当前草稿另存为新文章？不会覆盖已有文章或恢复快照内其他记录。'))return;
+  if(!change(()=>restored))throw Error('恢复失败');
+  if(persist())recoveryStatus('草稿已另存为新文章并保存；原有文章不受影响。');
+  else recoveryStatus('草稿已在内存中另存；本机未成功保存，请下载应急快照。');
+ }catch(err){recoveryStatus('恢复失败：'+err.message)}finally{e.target.value=''}
 };
 $('recoveryReload').onclick=()=>{
  if(confirm('确认已下载并核对当前应急快照及原始存储？重新加载可能丢失本窗口未保存编辑。'))location.reload();
