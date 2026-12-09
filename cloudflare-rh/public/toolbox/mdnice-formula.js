@@ -74,6 +74,7 @@ export async function formulaPng(svg){
 // Plain-text clipboard preserves image alternatives instead of silently dropping formulas.
 export function articleClipboardText(html){
  const doc=new DOMParser().parseFromString(html,'text/html');
+ for(const formula of doc.body.querySelectorAll('[data-rh-formula][data-rh-display]'))formula.replaceWith(doc.createTextNode(formula.getAttribute('data-rh-formula')||''));
  for(const img of doc.body.querySelectorAll('img'))img.replaceWith(doc.createTextNode(img.alt||'[图片]'));
  for(const br of doc.body.querySelectorAll('br'))br.replaceWith(doc.createTextNode('\n'));
  for(const block of doc.body.querySelectorAll('h1,h2,h3,h4,h5,h6,p,li,pre,blockquote,tr,div'))block.append(doc.createTextNode('\n'));
