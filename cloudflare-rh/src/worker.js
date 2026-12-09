@@ -5,6 +5,7 @@ import {auditResearchSchema,researchRequestBoundary,readResearchJson} from './si
 import {adminRateGate,readResearchAudit} from './research-admin-security.mjs';
 import {apiSecurityGate} from './api-security-gate.mjs';
 import {readExamRequest} from './exam-request.mjs';
+import {accountSessionApi} from './account-session-api.mjs';
 const SOURCES=Object.freeze({
 "data.json":["https://rh-shrink.github.io/data.json","https://raw.githubusercontent.com/rh-shrink/rh-shrink.github.io/main/site/data.json"],
 "graph.json":["https://rh-shrink.github.io/graph.json"],
@@ -221,6 +222,7 @@ async function examGateway(request,env,url){
 export default {async scheduled(){console.log("RH historical collection retired; no scheduled work")},async fetch(request,env,ctx){
 const u=new URL(request.url),p=u.pathname;
 const blocked=await apiSecurityGate(request,env);if(blocked)return blocked;
+if(p==='/api/account'||p.startsWith('/api/account/'))return accountSessionApi(request,env);
 if(p.startsWith('/texlyre/core/busytex/'))return unifiedAssetResponse(request,env);
 if(p.startsWith(MEDIA_PREFIX))return mediaAssetResponse(request,env);
 if(p.startsWith('/api/network-lab/'))return networkLab(request,env);
