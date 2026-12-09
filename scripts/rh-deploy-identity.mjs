@@ -7,7 +7,7 @@ const shaPattern=/^[a-f0-9]{40}$/;
 export function verifyProductionIdentity({ref,event,sha,checkout,release},requireRelease=false){
  if(ref!=='refs/heads/main'||!['push','workflow_dispatch'].includes(event))throw Error('仅允许 main 推送或 main 手动触发生产部署。');
  if(typeof sha!=='string'||!shaPattern.test(sha)||checkout!==sha)throw Error('检出提交与生产部署触发提交不一致。');
- if(requireRelease&&(!release||release.revision!==sha||release.openMathSchema!=='0006'||release.homepage!=='open-math'||release.rhCollection!=='retired'))throw Error('发布清单与生产构建提交或发布规范不一致。');
+ if(requireRelease&&(!release||release.revision!==sha||release.openMathSchema!=='0006'||release.homepage!=='ruoshui-toolbox'||release.rhCollection!=='retired'))throw Error('发布清单与生产构建提交或发布规范不一致。');
  return true;
 }
 // Require an exact, fresh remote ref rather than a potentially stale tracking ref.
@@ -18,7 +18,7 @@ export function verifyRemoteMain(sha,output){
 if(process.argv[1]&&import.meta.url===pathToFileURL(resolve(process.argv[1])).href){
  if(process.argv[2]==='--self-test'){
   const sha='a'.repeat(40),base={ref:'refs/heads/main',event:'push',sha,checkout:sha};
-  const release={revision:sha,openMathSchema:'0006',homepage:'open-math',rhCollection:'retired'};
+  const release={revision:sha,openMathSchema:'0006',homepage:'ruoshui-toolbox',rhCollection:'retired'};
   const valid=[['main push',base,false],['main dispatch',{...base,event:'workflow_dispatch'},false],['release',{...base,release},true]];
   const invalid=[['feature branch',{...base,ref:'refs/heads/feature'},false],['tag',{...base,ref:'refs/tags/v1'},false],['PR',{...base,event:'pull_request'},false],['empty sha',{...base,sha:''},false],['malformed sha',{...base,sha:'main',checkout:'main'},false],['checkout mismatch',{...base,checkout:'b'.repeat(40)},false],['missing release',base,true],['stale revision',{...base,release:{...release,revision:'b'.repeat(40)}},true],['wrong schema',{...base,release:{...release,openMathSchema:'0005'}},true],['wrong homepage',{...base,release:{...release,homepage:'old'}},true],['wrong collection',{...base,release:{...release,rhCollection:'active'}},true]];
   for(const [name,v,required] of valid){assert.equal(verifyProductionIdentity(v,required),true,name);console.log('PASS',name)}
