@@ -6,6 +6,7 @@ import {ALL_TOOLS,TOOL_CATEGORY_LABELS} from '../cloudflare-rh/public/toolbox/to
 import {toolboxSearchEntries} from '../cloudflare-rh/public/toolbox/toolbox-navigation.js';
 import {INTEGRATED_TOOLS,toolHref} from './rhmath-research-compute.mjs';
 import {generateHub} from './rhmath-research-hub.mjs';
+import {PLATFORM_CARDS,PLATFORM_REQUIRED_ROUTES,PLATFORM_AUXILIARY_FILES} from './rhmath-platform-registry.mjs';
 import {researchEntry,researchSearchOptions,RESEARCH_PRESETS} from '../cloudflare-rh/src/latex-research-console.js';
 const read=n=>JSON.parse(readFileSync(new URL(n,import.meta.url),'utf8'));const catalog=read('./rhmath-lab-catalog.json'),disc=read('./rhmath-research-disciplines.json'),recipes=read('./rhmath-scientific-recipes.json');const html=generateHub(catalog,disc,recipes,RESEARCH_PRESETS);
 assert.equal(html,readFileSync(new URL('../cloudflare-rh/public/research-hub.html',import.meta.url),'utf8'));assert.deepEqual(html.match(/<script\b[^>]*>[^<]*<\/script>/gi),['<script type="module" src="/rh-unified-search.js"></script>']);
@@ -17,6 +18,11 @@ assert.equal(researchEntry('?rhLocal=evil').local,undefined);assert.equal(resear
 
 for(const key of Object.keys(pages))assert.ok(html.includes('href="'+routePath(key)+'"'));
 assert.ok(html.includes('href="/latex.html#rhPublication"'));
+assert.deepEqual(PLATFORM_REQUIRED_ROUTES,["/exam/","/exam-live/","/exam-ai/","/toolbox/","/research-projects.html","/pdf-collector/","/hosted-ai/"]);
+assert.deepEqual(PLATFORM_AUXILIARY_FILES,["pdf-collector/index.html","pdf-collector/rhmath-pdf-collector.py","pdf-collector/START-RHMATH-PDF.cmd","hosted-ai/index.html","hosted-ai/app.mjs","hosted-ai/style.css"]);
+assert.equal(PLATFORM_CARDS.length,7);
+assert.equal(new Set(PLATFORM_CARDS.flatMap(card=>card.links.map(link=>link.href))).size,9);
+for(const path of PLATFORM_AUXILIARY_FILES)assert.ok(readFileSync(new URL('../cloudflare-rh/public/'+path,import.meta.url)).length>0);
 const stablePlatformRoutes=['/pdf-collector/','/hosted-ai/','/research-projects.html','/exam/','/exam-live/','/exam-ai/','/toolbox/','/open-math/problems/','/latex.html#rhMathConsole','/research-compute.html#rhResearchConsole'];
 for(const route of stablePlatformRoutes)assert.ok(html.includes('href="'+route+'"'),'Missing platform route: '+route);
 assert.ok(readFileSync(new URL('../cloudflare-rh/public/latex.html',import.meta.url),'utf8').includes('id="rhPublication"'));

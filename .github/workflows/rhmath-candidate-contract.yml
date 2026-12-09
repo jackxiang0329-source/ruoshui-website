@@ -13,6 +13,7 @@ on:
       - 'scripts/rhmath-publication-ci-evidence.py'
       - 'scripts/test-rh-deploy-workflow.mjs'
       - 'scripts/test-rhmath-research-hub.mjs'
+      - 'scripts/rhmath-platform-registry.mjs'
       - 'scripts/build-rh-latex.mjs'
       - 'scripts/verify-rh-latex-dist.mjs'
       - 'cloudflare-rh/public/pdf-collector/**'

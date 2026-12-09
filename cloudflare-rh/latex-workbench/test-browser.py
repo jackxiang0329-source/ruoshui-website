@@ -15,7 +15,10 @@ parser.add_argument("--local-only", action="store_true", help="require loopback-
 parser.add_argument("--engine", choices=("pdf","xe","lua"), help="limit smoke or Chinese book mode (local/remote) to one engine")
 parser.add_argument("--handoff-input",type=Path,help="actual main-site browser exports; required for cross-workbench gate")
 parser.add_argument("--handoff-output",type=Path,help="new absolute directory for actual independent browser ZIPs")
+parser.add_argument("--capacity-candidate-report",type=Path,help="CI-only isolated local source-link diagnostic; never release acceptance")
 args=parser.parse_args()
+if args.capacity_candidate_report and (not args.require_chinese_overlay or not args.local_only or args.mode!="book" or not args.capacity_candidate_report.is_absolute()):
+    parser.error("capacity candidate requires local-only Chinese book mode and an absolute report")
 if args.require_chinese_overlay and (args.mode!="book" or not args.local_only or not args.overlay_report or not args.overlay_report.is_absolute()):
     parser.error("--require-chinese-overlay requires book, --local-only and an absolute --overlay-report")
 if args.overlay_report and not args.require_chinese_overlay:
@@ -63,6 +66,29 @@ def verify_publication_inventory(inventory):
         assert isinstance(row["missing"],list) and len(row["missing"])==len(required-listed.keys()) and set(row["missing"])==required-listed.keys(), "Missing resource evidence inconsistent: "+collection
         print("PASS: pinned static publication inventory",collection,count,"entries;",len(row["missing"]),"of",len(required),"fixed resources absent",flush=True)
 
+def read_capacity_candidate():
+    if not args.capacity_candidate_report:
+        return None
+    path=args.capacity_candidate_report
+    assert path.is_file() and not path.is_symlink() and 0<path.stat().st_size<=16384
+    report=json.loads(path.read_bytes())
+    assert report["schema"]=="rhmath-busytex-capacity-candidate/1"
+    assert report["sourceCommit"]=="d45c17bf9e9cff60b1092024730561b51777d453"
+    assert report["emscripten"]=="5.0.4"
+    assert re.fullmatch(r"[a-f0-9]{40}",report["checkout"]) and report["checkout"]==os.environ.get("GITHUB_SHA")
+    assert set(report["files"])=={"busytex.js","busytex.wasm","LICENSE","versions.txt","upstream-source.tar.gz"}
+    for name,limit in (("busytex.js",8*1024*1024),("busytex.wasm",MAX_WASM_BYTES)):
+        meta=report["files"][name]
+        assert type(meta["bytes"]) is int and 0<meta["bytes"]<=limit
+        assert re.fullmatch(r"[a-f0-9]{64}",meta["sha256"])
+    assert report["memory"]["status"]=="declared"
+    memories=report["memory"]["memories"]
+    assert len(memories)==1 and memories[0]["maximumBytes"]==805306368 and memories[0]["minimumBytes"]==67108864
+    print("RHMATH ISOLATED CAPACITY CANDIDATE: original formats are controls; not production acceptance",flush=True)
+    return report
+
+capacity_candidate=read_capacity_candidate()
+
 def verify_runtime_assets():
     target=base+"/texlyre/core/busytex/rhmath-runtime-provenance.json"
     with urlopen(target,timeout=30) as response:
@@ -82,7 +108,7 @@ def verify_runtime_assets():
             assert response.status==200 and response.geturl()==target, name
             size=int(response.headers.get("Content-Length","0"))
             mime=response.headers.get_content_type()
-            meta=identity["assets"][name]
+            meta=capacity_candidate["files"][name] if capacity_candidate and name in ("busytex.js","busytex.wasm") else identity["assets"][name]
             assert size>0 and meta["bytes"]==size and re.fullmatch(r"[a-f0-9]{64}",meta["sha256"]), "Invalid runtime asset identity: "+name
             if name.endswith(".wasm"):
                 assert size>=8 and mime=="application/wasm", "Invalid WASM resource: "+name
@@ -114,9 +140,15 @@ def verify_runtime_assets():
             assert count==size and digest.hexdigest()==meta["sha256"], "Runtime HTTP byte digest mismatch: "+name
             if name=="busytex.wasm":
                 declaration=inspect_wasm_memory(wasm) if wasm is not None else {"status":"unavailable","reason":"Binary exceeds bounded diagnostic budget"}
+                if capacity_candidate:
+                    assert declaration==capacity_candidate["memory"], "Candidate memory declaration mismatch"
                 print("RHMATH-WASM-MEMORY-DECLARATION "+json.dumps({"sha256":meta["sha256"],"declaration":declaration}),flush=True)
         print("Runtime asset",name,size,"bytes",flush=True)
-    print("Runtime identity (build hashes; full HTTP digests for JS and WASM):",json.dumps(identity),flush=True)
+    if capacity_candidate:
+        print("Original resource provenance (control):",json.dumps(identity),flush=True)
+        print("Candidate JS/WASM HTTP digests independently verified:",json.dumps({name:capacity_candidate["files"][name] for name in ("busytex.js","busytex.wasm")}),flush=True)
+    else:
+        print("Runtime identity (build hashes; full HTTP digests for JS and WASM):",json.dumps(identity),flush=True)
 verify_runtime_assets()
 if args.require_chinese_overlay:
     from verify_chinese_overlay import verify_overlay_delivery

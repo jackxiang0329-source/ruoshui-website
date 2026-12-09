@@ -1068,3 +1068,10 @@
 - `adada998` 的 [PDF 采集器](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/48232019792)、[独立数学](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/48232011845)、[专业科学引擎](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/48232011841)通过；[原生验收](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/48232011626)和[分阶段验收](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/48232019936)因静态清单增加6项、旧样例计数93而阻断。本轮将三处固定计数改为99，保留全部缺失资源负向测试；候选分支独立触发轻量合同，新增文件路径与组卷浏览器语法检查。
 - PR #24 [源码重建与独立浏览器字体差分](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/47846650053)曾通过，但[只挂载ICU数据](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/47846649824)失败。合入两种隔离试验、源码补丁和探针，保留新版探针的远程读回分类；原始格式仅供对照，尚未生成配套发布格式或通过完整站点验收。
 - PR #48 [768 MiB源码链接实验](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/48097859437)在安装依赖时超时，未生成可用候选。归并独立源码构建和验证脚本、CI入口；不会写入生产资源目录，不替换已固定运行时。LuaLaTeX真实中文编译仍受576 MiB上限阻断。全部改动待本次精确版本CI；不部署、不降级发布门禁。
+
+
+## 2026-12-09 统一入口与源链接后实际编译验证
+
+- `e23f550` 的[主站全量验收](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/48236767047)显示12项前置、全站构建、真实项目浏览器、原生TeX/Office项目及Office渲染通过，旧Siglum实际字体编译仍失败；[候选合同](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/48236767036)、[PDF采集](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/48236767135)、[独立科研](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/48236766926)通过。
+- [BusyTeX源码链接](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/48236757265)成功，实际WASM 32504837字节，静态上限805306368字节（768 MiB）。增加同一次CI产物的隔离浏览器诊断：先验证原始资源，单独复制匹配JS/WASM，核验精确提交、SHA-256与静态声明后，运行既有中文article/book、双引擎及PDF文字、Biber/MakeIndex验证。保持原始格式作为对照，不修改生产资产、固定摘要或发布门禁。实际候选编译尚待CI。
+- 统一工作台卡片、必需入口与辅助静态交付清单至同一只读构建注册表；保持原页面生成结果与99项交付不变，固定路由和缺失资源回归继续保留。补全主站字体差分原生工具依赖（xelatex、kpsewhich），不掩盖编译故障。
