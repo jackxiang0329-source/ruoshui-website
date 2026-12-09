@@ -68,3 +68,6 @@
 这是固定窗口上游请求次数保护，不是滚动窗口、并发上限或总费用保证；相邻分钟边界可短时间出现两批请求。无效或超限请求本身仍可能消耗 Workers/D1 配额，独立 Cobalt 流量、下载 tunnel、WAF 与上游限额仍需配置。D1 可能产生费用，管理员应先在预览环境检查实际配额和跨地域请求。参考：https://developers.cloudflare.com/pages/functions/bindings/ 、https://developers.cloudflare.com/d1/sql-api/sql-statements/ 。
 
 Node 22.16.0 本地实际执行 `node --experimental-sqlite scripts/test-rhmath-media-budget.mjs` 和 `node --experimental-sqlite scripts/test-rhmath-media-budget-gateway.mjs` 均通过：实际 SQLite SQL、25 次并发调用仅准入 10 次、UTC 日累计 300 次上限、错误拒绝及真实网关配合模拟上游。SQLite 本机同步执行不等同于 Cloudflare D1 跨地域并发实测。核心模块、迁移、网关及两项测试已核对 Git Blob SHA；真实 D1 创建绑定、上游、全站 CI 及生产部署尚未完成。
+
+### 上游限流协议一致性
+统一 Cobalt 解析和实例探测的 HTTP 429 处理：返回标准 Retry-After 响应头和一致的 JSON retryAfter 秒数，关闭上游响应流。接受非负整数秒数及标准 IMF-fixdate HTTP 日期（RFC 9110 §10.2.3）；缺失、畸形或不支持的旧式日期回退 30 秒，已到期或零秒至少等待 1 秒，为兼容当前页面冷却上限，超过 99999 秒的等待截断至 99999 秒（不保证遵循更长的上游等待要求）。不改变非限流错误、D1 扣减逻辑或生产门禁。新增 node scripts/test-rhmath-media-upstream-limit.mjs 并纳入构建和 CI。Node 22.16.0 本地实际通过 15 项格式及边界、12 次真实网关模拟上游调用、流关闭及普通错误回归，重新运行两项 SQLite 预算回归亦通过；实现与测试 Blob SHA 已核对。真实 Cobalt、D1、浏览器和生产部署仍待验收。
