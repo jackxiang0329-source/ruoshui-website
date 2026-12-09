@@ -281,6 +281,29 @@ try{
  const sequenceFile=await sequenceDownload;assert.equal(sequenceFile.suggestedFilename(),'rhmath-sequence.svg');
  const sequenceSvg=await readFile(await sequenceFile.path(),'utf8');assert.match(sequenceSvg,/<svg\b/);assert.doesNotMatch(sequenceSvg,/<script|<foreignObject|<iframe/i);
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'horizontal page overflow');
+ // Real cross-tab storage event: preserve the current unsaved editor and the other tab's original bytes.
+ await page.locator('#source').fill('窗口 A 原稿');await page.locator('#preview').getByText('窗口 A 原稿').waitFor();
+ const other=await context.newPage();
+ await other.goto(origin+'/toolbox/mdnice.html');
+ await other.locator('#preview').getByText('窗口 A 原稿').waitFor();
+ const remoteRaw=await other.evaluate(()=>{
+  const key='rhmath.markdown.library.v2',raw=JSON.parse(localStorage.getItem(key));
+  raw.revision++;raw.docs.find(d=>d.id===raw.active).body='窗口 B 新稿';
+  const result=JSON.stringify(raw);localStorage.setItem(key,result);return result;
+ });
+ await page.locator('#libraryStatus').getByText('另一窗口已更新文章库',{exact:false}).waitFor();
+ await page.locator('#source').fill('窗口 A 未保存草稿');
+ assert.equal(await page.locator('#recoveryPanel').evaluate(el=>el.open),true);
+ const emergencyDownload=page.waitForEvent('download');await page.locator('#recoveryDraft').click();
+ const emergencyFile=await emergencyDownload;
+ assert.equal(emergencyFile.suggestedFilename(),'rhmath-mdnice-emergency.json');
+ const emergency=JSON.parse(await readFile(await emergencyFile.path(),'utf8'));
+ assert.equal(emergency.reason,'storage-conflict');assert.equal(emergency.draft.body,'窗口 A 未保存草稿');
+ const originalDownload=page.waitForEvent('download');await page.locator('#recoveryRaw').click();
+ const originalFile=await originalDownload;
+ assert.equal(await readFile(await originalFile.path(),'utf8'),remoteRaw);
+ assert.equal(await page.evaluate(()=>localStorage.getItem('rhmath.markdown.library.v2')),remoteRaw);
+ await other.close();
  assert.deepEqual(errors,[]);assert.deepEqual(external,[]);
  console.log(name,viewport.width,'真实浏览器排版、文章、公式、导入、导出及安全回归通过');
  await context.close();
