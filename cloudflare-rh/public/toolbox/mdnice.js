@@ -31,7 +31,7 @@ function refresh(){
 }
 function load(){const d=activeDocument(library);source.value=d.body;$('title').value=d.title;$('folder').value=d.folder;$('theme').value=d.theme;applyStyle(d.style||DEFAULT_STYLE);$('profile').value=d.publish?.profile??'generic';$('toc').checked=d.publish?.toc??false;syncAiControls();editorTools?.refresh();refresh();update()}
 async function update(){
- clearTimeout(timer);invalidateBatch();const n=++seq;rendered=null;$('copy').disabled=$('html').disabled=true;
+ clearTimeout(timer);if(editorTools?.isComposing())return;invalidateBatch();const n=++seq;rendered=null;$('copy').disabled=$('html').disabled=true;
  capture();refresh();const storageOK=persist();
  try{
   const {renderMarkdown}=await import('./markdown-pro.mjs');
@@ -43,7 +43,7 @@ async function update(){
   status('本机预览就绪 · '+source.value.length+' 字符'+(storageOK?'':' · 请导出备份'));
  }catch(e){if(n===seq){$('preview').replaceChildren();status('排版失败：'+e.message)}}
 }
-function schedule(){editorTools?.refresh();syncAiControls();invalidateBatch();++seq;rendered=null;$('copy').disabled=$('html').disabled=true;capture();persist();clearTimeout(timer);timer=setTimeout(update,150)}
+function schedule(){editorTools?.refresh();if(editorTools?.isComposing())return;syncAiControls();invalidateBatch();++seq;rendered=null;$('copy').disabled=$('html').disabled=true;capture();persist();clearTimeout(timer);timer=setTimeout(update,150)}
 for(const el of [$('title'),$('folder')])el.addEventListener('input',schedule);
 $('theme').addEventListener('change',schedule);
 $('profile').addEventListener('change',schedule);$('toc').addEventListener('change',schedule);
@@ -430,25 +430,26 @@ $('batchCopy').onclick=async()=>{
  if(!batchRendered)return;try{const doc=new DOMParser().parseFromString(batchRendered,'text/html');await navigator.clipboard.write([new ClipboardItem({'text/html':new Blob([doc.body.innerHTML],{type:'text/html'}),'text/plain':new Blob([doc.body.textContent],{type:'text/plain'})})]);$('batchStatus').textContent='已复制 SVG 富文本；目标平台可能拒绝内嵌图片，请实际核对。'}catch{$('batchStatus').textContent='剪贴板不可用，请下载 SVG HTML。'}
 };
 $('formulaDownload').onclick=()=>{if(formulaResult)save(formulaResult,'rhmath-formula.svg','image/svg+xml')};
-let diagramResult=null,diagramUrl=null,diagramSeq=0;
+let diagramResult=null,diagramUrl=null,diagramSeq=0,diagramKind='flowchart';
 function invalidateDiagram(){
  diagramSeq++;diagramResult=null;$('diagramDownload').disabled=true;$('diagramInsert').disabled=true;
  if(diagramUrl)URL.revokeObjectURL(diagramUrl);diagramUrl=null;
  $('diagramPreview').removeAttribute('src');$('diagramPreview').hidden=true;
 }
 $('diagramSource').oninput=invalidateDiagram;
+$('diagramExample').onchange=()=>{const kind=$('diagramExample').value;if(kind==='sequence')$('diagramSource').value='sequenceDiagram\nparticipant A as 用户\nparticipant B as 服务\nA->>B: 提交请求\nB-->>A: 返回结果';else $('diagramSource').value='flowchart TD\nA[开始] --> B{条件}\nB --> C[结束]';invalidateDiagram()};
 $('diagramRun').onclick=async()=>{
- invalidateDiagram();const n=diagramSeq;$('diagramStatus').textContent='正在本机生成流程图…';$('diagramRun').disabled=true;
+ invalidateDiagram();const n=diagramSeq,diagramSource=$('diagramSource').value,kind=diagramSource.trimStart().startsWith('sequenceDiagram')?'sequence':'flowchart';$('diagramStatus').textContent='正在本机生成图表…';$('diagramRun').disabled=true;
  try{
   const {renderDiagram}=await import('./mdnice-diagram.mjs');
-  const svg=await renderDiagram($('diagramSource').value);if(n!==diagramSeq)return;
-  diagramResult=svg;diagramUrl=URL.createObjectURL(new Blob([svg],{type:'image/svg+xml'}));
+  const svg=await renderDiagram(diagramSource);if(n!==diagramSeq)return;
+  diagramKind=kind;diagramResult=svg;diagramUrl=URL.createObjectURL(new Blob([svg],{type:'image/svg+xml'}));
   $('diagramPreview').src=diagramUrl;$('diagramPreview').hidden=false;$('diagramDownload').disabled=false;$('diagramInsert').disabled=false;
-  $('diagramStatus').textContent='流程图已生成；可导出 SVG 或压缩为文章图片。';
+  $('diagramStatus').textContent='图表已生成；可导出 SVG 或压缩为文章图片。';
  }catch(e){if(n===diagramSeq)$('diagramStatus').textContent='图表生成失败：'+e.message}
  finally{$('diagramRun').disabled=false}
 };
-$('diagramDownload').onclick=()=>{if(diagramResult)save(diagramResult,'rhmath-flowchart.svg','image/svg+xml')};
+$('diagramDownload').onclick=()=>{if(diagramResult)save(diagramResult,'rhmath-'+diagramKind+'.svg','image/svg+xml')};
 $('diagramInsert').onclick=async()=>{
  if(!diagramResult||!diagramUrl)return;
  const n=diagramSeq,docId=library.active,original=source.value,a=source.selectionStart,b=source.selectionEnd,url=diagramUrl;
@@ -460,13 +461,13 @@ $('diagramInsert').onclick=async()=>{
   let data;for(const q of [0.8,0.65,0.5,0.35]){data=safeRasterData(canvas.toDataURL('image/jpeg',q));if(data)break}
   if(!data)throw Error('图片超限，请下载 SVG');
   if(n!==diagramSeq||library.active!==docId||source.value!==original)throw Error('图表或正文已变化，请重新插入');
-  const text='\n![流程图]('+data+')\n';if(source.value.length-b+a+text.length>50000)throw Error('正文超过5万字符');
-  source.setRangeText(text,a,b,'end');schedule();$('diagramStatus').textContent='已插入本地图片；原始流程图可另行下载 SVG。';
+  const text='\n!['+(diagramKind==='sequence'?'时序图':'流程图')+']('+data+')\n';if(source.value.length-b+a+text.length>50000)throw Error('正文超过5万字符');
+  source.setRangeText(text,a,b,'end');schedule();$('diagramStatus').textContent='已插入本地图片；原始图表可另行下载 SVG。';
  }catch(e){$('diagramStatus').textContent='图表插入失败：'+e.message}
 };
 window.addEventListener('pagehide',invalidateDiagram);
 window.addEventListener('pagehide',invalidateFormula);
 $('clear').onclick=()=>{if(!confirm('清空当前本机草稿？'))return;change(x=>editDocument(checkpoint(x),{...fields(),body:''}))};
 (async()=>{try{const res=await fetch('./mdnice-config.json',{cache:'no-store'});if(!res.ok)throw Error();const url=validateOrigin(await res.json(),location.origin);if(url){$('upstream').href=url;$('upstream').hidden=false;$('upstreamStatus').textContent='独立编辑器已配置；正文不会自动交接。';return}}catch{}$('upstreamStatus').textContent='独立候选尚未启用；下方本机排版可继续使用。'})();
-editorTools=mountEditorTools(document,source,schedule);
+editorTools=mountEditorTools(document,source,schedule,()=>{clearTimeout(timer);++seq;invalidateBatch();rendered=null;$('copy').disabled=$('html').disabled=true;});
 load();
