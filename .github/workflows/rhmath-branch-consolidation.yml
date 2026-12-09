@@ -35,7 +35,7 @@ jobs:
               for pr in pages(f'repos/{repo}/pulls?state=open&per_page=100'):
                   for side in ('head','base'):
                       endpoint = pr[side]
-                      if endpoint.get('repo',{}).get('full_name') == repo:
+                      if (endpoint.get('repo') or {}).get('full_name') == repo:
                           refs.add(endpoint['ref'])
               return refs
           branches = pages(f'repos/{repo}/branches?per_page=100')
