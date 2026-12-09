@@ -19,7 +19,7 @@ export function parseSubtitles(input){
  if(!text)throw Error('字幕为空');
  const vtt=/^WEBVTT(?:[ \t][^\n]*)?(?:\n|$)/.test(text),format=vtt?'vtt':'srt';
  let warnings=[],cues=[];
- if(vtt){const split=text.indexOf('\n\n');if(split<0)throw Error('WebVTT 头部后须有空行及字幕');if(text.slice(0,split).includes('\n'))warnings.push('WebVTT 头部元数据未保留');text=text.slice(split+2)}
+ if(vtt){const split=/\n[ \t]*\n/.exec(text);if(!split)throw Error('WebVTT 头部后须有空行及字幕');if(text.slice(0,split.index).includes('\n'))warnings.push('WebVTT 头部元数据未保留');text=text.slice(split.index+split[0].length)}
  for(const block of text.split(/\n[ \t]*\n+/)){
   const lines=block.split('\n');if(!block.trim())continue;
   if(vtt&&/^(NOTE(?:[ \t]|$)|STYLE$|REGION$)/.test(lines[0])){warnings.push('已忽略 WebVTT 注释、样式或区域块');continue}
@@ -40,7 +40,7 @@ export function parseSubtitles(input){
  }
  if(!cues.length)throw Error('未找到有效字幕');
  if(cues.some((c,i)=>i>0&&c.start<cues[i-1].start))warnings.push('字幕时间顺序不一致，保留原顺序');
- if(cues.some((c,i)=>i>0&&c.start<cues[i-1].end))warnings.push('相邻字幕存在重叠或逆序');
+ let latestEnd=-1;for(const c of [...cues].sort((a,b)=>a.start-b.start)){if(c.start<latestEnd){warnings.push('字幕存在时间重叠');break}latestEnd=Math.max(latestEnd,c.end)}
  return {format,cues,warnings:[...new Set(warnings)]};
 }
 export function shiftSubtitles(cues,offsetMs){
@@ -57,7 +57,9 @@ export function exportSubtitles(cues,format){
  return (format==='vtt'?'WEBVTT\n\n':'')+cues.map((c,i)=>(format==='srt'?String(i+1)+'\n':'')+formatTime(c.start,format)+' --> '+formatTime(c.end,format)+'\n'+c.text).join('\n\n')+'\n';
 }
 export function convertSubtitles(input,format,offsetMs=0){
- const p=parseSubtitles(input),s=shiftSubtitles(p.cues,offsetMs),text=exportSubtitles(s.cues,format);
+ const p=parseSubtitles(input);
+ if(p.format==='vtt'&&(offsetMs!==0||format!=='vtt')&&p.cues.some(c=>/<(?:\d{2}:)?[0-5]\d:[0-5]\d\.\d{3}>/.test(c.text)))throw Error('字幕包含逐字时间戳；当前仅支持零偏移 WebVTT 导出，请先手动移除逐字时间戳');
+ const s=shiftSubtitles(p.cues,offsetMs),text=exportSubtitles(s.cues,format);
  if(new TextEncoder().encode(text).length>SUBTITLE_LIMIT*2)throw Error('输出字幕超出大小限制');
  return {text,count:s.cues.length,dropped:s.dropped,clipped:s.clipped,warnings:p.warnings,sourceFormat:p.format};
 }
