@@ -29,6 +29,7 @@ runNode(['scripts/test-rhmath-media-timeline.mjs']);
 runNode(['scripts/test-rhmath-media-cue-editor.mjs']);
 runNode(['scripts/test-rhmath-media-cue-history.mjs']);
 runNode(['scripts/test-rhmath-media-cue-batch.mjs']);
+runNode(['scripts/test-rhmath-media-calibration.mjs']);
 runNode(['scripts/test-rhmath-exam-integration.mjs']);
 runNode(['scripts/test-rhmath-exam-service.mjs']);
 runNode(['scripts/sync-rh-corpus.mjs','--self-test']);
