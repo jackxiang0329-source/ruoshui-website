@@ -162,6 +162,41 @@ $('batchCopy').onclick=async()=>{
  if(!batchRendered)return;try{const doc=new DOMParser().parseFromString(batchRendered,'text/html');await navigator.clipboard.write([new ClipboardItem({'text/html':new Blob([doc.body.innerHTML],{type:'text/html'}),'text/plain':new Blob([doc.body.textContent],{type:'text/plain'})})]);$('batchStatus').textContent='已复制 SVG 富文本；目标平台可能拒绝内嵌图片，请实际核对。'}catch{$('batchStatus').textContent='剪贴板不可用，请下载 SVG HTML。'}
 };
 $('formulaDownload').onclick=()=>{if(formulaResult)save(formulaResult,'rhmath-formula.svg','image/svg+xml')};
+let diagramResult=null,diagramUrl=null,diagramSeq=0;
+function invalidateDiagram(){
+ diagramSeq++;diagramResult=null;$('diagramDownload').disabled=true;$('diagramInsert').disabled=true;
+ if(diagramUrl)URL.revokeObjectURL(diagramUrl);diagramUrl=null;
+ $('diagramPreview').removeAttribute('src');$('diagramPreview').hidden=true;
+}
+$('diagramSource').oninput=invalidateDiagram;
+$('diagramRun').onclick=async()=>{
+ invalidateDiagram();const n=diagramSeq;$('diagramStatus').textContent='正在本机生成流程图…';$('diagramRun').disabled=true;
+ try{
+  const {renderDiagram}=await import('./mdnice-diagram.mjs');
+  const svg=await renderDiagram($('diagramSource').value);if(n!==diagramSeq)return;
+  diagramResult=svg;diagramUrl=URL.createObjectURL(new Blob([svg],{type:'image/svg+xml'}));
+  $('diagramPreview').src=diagramUrl;$('diagramPreview').hidden=false;$('diagramDownload').disabled=false;$('diagramInsert').disabled=false;
+  $('diagramStatus').textContent='流程图已生成；可导出 SVG 或压缩为文章图片。';
+ }catch(e){if(n===diagramSeq)$('diagramStatus').textContent='图表生成失败：'+e.message}
+ finally{$('diagramRun').disabled=false}
+};
+$('diagramDownload').onclick=()=>{if(diagramResult)save(diagramResult,'rhmath-flowchart.svg','image/svg+xml')};
+$('diagramInsert').onclick=async()=>{
+ if(!diagramResult||!diagramUrl)return;
+ const n=diagramSeq,docId=library.active,original=source.value,a=source.selectionStart,b=source.selectionEnd,url=diagramUrl;
+ try{
+  const image=new Image();image.src=url;await image.decode();
+  const scale=Math.min(1,720/Math.max(image.naturalWidth,image.naturalHeight)),canvas=document.createElement('canvas');
+  canvas.width=Math.max(1,Math.round(image.naturalWidth*scale));canvas.height=Math.max(1,Math.round(image.naturalHeight*scale));
+  const ctx=canvas.getContext('2d');if(!ctx)throw Error('图片处理不可用');ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(image,0,0,canvas.width,canvas.height);
+  let data;for(const q of [0.8,0.65,0.5,0.35]){data=safeRasterData(canvas.toDataURL('image/jpeg',q));if(data)break}
+  if(!data)throw Error('图片超限，请下载 SVG');
+  if(n!==diagramSeq||library.active!==docId||source.value!==original)throw Error('图表或正文已变化，请重新插入');
+  const text='\n![流程图]('+data+')\n';if(source.value.length-b+a+text.length>50000)throw Error('正文超过5万字符');
+  source.setRangeText(text,a,b,'end');schedule();$('diagramStatus').textContent='已插入本地图片；原始流程图可另行下载 SVG。';
+ }catch(e){$('diagramStatus').textContent='图表插入失败：'+e.message}
+};
+window.addEventListener('pagehide',invalidateDiagram);
 window.addEventListener('pagehide',invalidateFormula);
 $('clear').onclick=()=>{if(!confirm('清空当前本机草稿？'))return;change(x=>editDocument(checkpoint(x),{...fields(),body:''}))};
 (async()=>{try{const res=await fetch('./mdnice-config.json',{cache:'no-store'});if(!res.ok)throw Error();const url=validateOrigin(await res.json(),location.origin);if(url){$('upstream').href=url;$('upstream').hidden=false;$('upstreamStatus').textContent='独立编辑器已配置；正文不会自动交接。';return}}catch{}$('upstreamStatus').textContent='独立候选尚未启用；下方本机排版可继续使用。'})();
