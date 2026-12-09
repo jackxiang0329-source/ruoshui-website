@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {mediaInput,mediaResult,mediaGateway} from '../cloudflare-rh/src/media-gateway.mjs';
-const base=new URL('https://media.example.org/'),env={COBALT_API_URL:base.href,COBALT_API_KEY:'f87e95ae-3d4e-4abc-8d0e-f51d517f7a1a',RHMATH_MEDIA_ACCESS_TOKEN:'example-test-only-access-token'};
+const base=new URL('https://media.example.org/'),env={COBALT_API_URL:base.href,COBALT_API_KEY:'f87e95ae-3d4e-4abc-8d0e-f51d517f7a1a',RHMATH_MEDIA_ACCESS_TOKEN:'example-test-only-access-token',RHMATH_MEDIA_BUDGET_DB:{prepare(){return {bind(){return {first:async()=>({minute_count:1,day_count:1})}}}}}};
 const origin='https://rhmath.pages.dev',data={url:'https://www.youtube.com/watch?v=example',downloadMode:'audio',audioFormat:'opus'};
 assert.equal(mediaInput(data).localProcessing,'disabled');
 assert.equal(mediaInput({...data,videoQuality:'4320',audioBitrate:'320',filenameStyle:'pretty',disableMetadata:true}).videoQuality,'4320');
