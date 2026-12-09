@@ -351,12 +351,29 @@ def render_links(url, scope, robots, delay, stop):
                     return
                 requests += 1
                 last = time.monotonic()
-                route.continue_()
+                # 禁止自动跟随重定向；静态扫描已单独核验重定向。
+                try:
+                    response = route.fetch(max_redirects=0, timeout=5000)
+                    if 300 <= response.status < 400:
+                        route.abort()
+                        return
+                    length = response.headers.get("content-length", "")
+                    if length.isdigit() and int(length) > MAX_PAGE:
+                        route.abort()
+                        return
+                    body = response.body()
+                    if len(body) > MAX_PAGE:
+                        route.abort()
+                        return
+                    route.fulfill(response=response, body=body)
+                except Exception:
+                    route.abort()
             context.route("**/*", guard)
             # 不允许页面通过 WebSocket 开启额外采集连接。
             if not hasattr(context, "route_web_socket"):
                 raise ValueError("动态采集需要支持 WebSocket 路由的 Playwright")
             context.route_web_socket("**/*", lambda ws: ws.close())
+            page.on("popup", lambda popup: popup.close())
             page.goto(url, wait_until="domcontentloaded", timeout=15000)
             if not stop.is_set():
                 page.wait_for_timeout(1200)
@@ -651,6 +668,48 @@ def self_test():
             scope = origin("https://example.com/a")
             self.assertEqual(same_link("https://example.com/a", "x.pdf#page=2", scope), "https://example.com/x.pdf")
             self.assertIsNone(same_link("https://example.com/a", "//other.com/x.pdf", scope))
+        @unittest.skipUnless(os.environ.get("RHMATH_TEST_DYNAMIC") == "1", "可选 Chromium 动态测试")
+        def test_dynamic_http(self):
+            from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+            seen = []
+            pdf = b"%PDF-1.4\nfixture\n%%EOF\n"
+            class Handler(BaseHTTPRequestHandler):
+                def log_message(self, *args):
+                    pass
+                def do_GET(self):
+                    seen.append(self.path)
+                    if self.path == "/robots.txt":
+                        data, kind = b"User-agent: *\nDisallow: /blocked.js\n", "text/plain"
+                    elif self.path == "/":
+                        data = b'<script src="/dynamic.js"></script><script src="/blocked.js"></script>'
+                        kind = "text/html"
+                    elif self.path == "/dynamic.js":
+                        data = b"document.body || document.addEventListener('DOMContentLoaded',()=>{document.body.innerHTML='<a href=\"/dynamic.pdf\">Dynamic PDF</a>'});"
+                        kind = "application/javascript"
+                    elif self.path == "/dynamic.pdf":
+                        data, kind = pdf, "application/pdf"
+                    else:
+                        self.send_error(404)
+                        return
+                    self.send_response(200)
+                    self.send_header("Content-Type", kind)
+                    self.send_header("Content-Length", str(len(data)))
+                    self.end_headers()
+                    self.wfile.write(data)
+            server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            try:
+                with tempfile.TemporaryDirectory() as directory:
+                    address = "http://127.0.0.1:" + str(server.server_port) + "/"
+                    result = collect(address, directory, 0, emit=lambda _: None, dynamic=True)
+                    self.assertEqual(result["downloaded"], 1)
+                    self.assertNotIn("/blocked.js", seen)
+                    self.assertEqual(list(Path(directory).rglob("*.pdf"))[0].read_bytes(), pdf)
+            finally:
+                server.shutdown()
+                server.server_close()
+                thread.join()
         def test_batch_urls(self):
             self.assertEqual(parse_urls("https://example.com/a#one\nhttps://example.com/a#two\n\nhttps://example.org/b"), ["https://example.com/a", "https://example.org/b"])
             with self.assertRaises(ValueError):
