@@ -23,3 +23,10 @@ const m=await (await asrAssetResponse(request('manifest.json'),config)).json();a
 for(const n of ASR_FILES){const res=await asrAssetResponse(request(n,'GET',{Range:'bytes=0-1'}),config);assert.equal(res.status,200);assert.equal(res.headers.get('Content-Length'),'3');assert.equal(res.headers.get('Cross-Origin-Resource-Policy'),'same-origin');assert.deepEqual([...new Uint8Array(await res.arrayBuffer())],[1,2,3]);assert.equal((await asrAssetResponse(request(n,'HEAD'),config)).body,null)}
 const key=asrObjectKey(ASR_FILES[0],pins.assets[ASR_FILES[0]]);items.delete(key);assert.equal((await asrAssetResponse(request('manifest.json'),config)).status,503);assert.equal((await asrAssetResponse(request(ASR_FILES[0]),config)).status,503);
 console.log('ASR 契约：字幕边界、WAV/采样、模拟真实库接口配置与释放、16 项同源资源及失败关闭通过（未运行真实模型）');
+
+const silent=waveform();silent.fill(0,44);const before=calls;
+await assert.rejects(runLocalAsr(runtime,silent,'chinese'),/恒定/);assert.equal(calls,before);
+const weak=waveform();for(let p=44;p<weak.length;p+=2)weak.writeInt16LE(p%4===0?256:-256,p);
+const enhancedRuntime={env,pipeline:async()=>async audio=>{assert.ok(Math.abs(audio[0])>256/32768);assert.equal(audio.length,32000);return raw}};
+const enhanced=await runLocalAsr(enhancedRuntime,weak,'auto');assert.equal(enhanced.srt,normalized.srt);assert.ok(enhanced.warnings.some(w=>w.includes('受限增益')));assert.ok(enhanced.warnings.some(w=>w.includes('裁到')));
+console.log('ASR 信号调理：静音不加载模型、弱信号增益、时间轴不变和提示透传通过');
