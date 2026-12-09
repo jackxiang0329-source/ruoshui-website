@@ -30,3 +30,5 @@ export function mediaCommand({name,size,operation,start=0,duration=10,quality='b
  const choice=choices[operation],output='output.'+choice.ext;
  return {input,output,mime:choice.mime,args:[...common,...time,...choice.args,'-map_metadata','-1','-map_chapters','-1','-fs',String(64*1024*1024),output],filename:'rhmath-'+operation+'.'+choice.ext};
 }
+// 必须由已通过固定资源身份核验的同源路由返回完整清单。
+export function validMediaManifest(m){return !!m&&m.enabled===true&&m.release==='ffmpeg-0.12.15-core-0.12.10'&&m.wrapper==='0.12.15'&&m.core==='0.12.10'&&Number.isSafeInteger(m.wasmBytes)&&m.wasmBytes>0&&m.wasmBytes<=64*1024*1024}
