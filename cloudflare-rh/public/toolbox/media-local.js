@@ -2,7 +2,7 @@ import {mediaCommand,MEDIA_RUNTIME} from './media-local-core.js';
 import {inspectSpeechWav,validateSpeechPlan,SPEECH_BATCH_MAX_BYTES} from './media-speech-audio.js';
 const $=id=>document.getElementById(id),form=$('localForm'),run=$('run'),cancel=$('cancel'),save=$('save'),progress=$('progress'),status=$('status');
 let enabled=false,active=null,outputURL=null,epoch=0;
-function controls(){run.disabled=!enabled||!!active||batchBusy;cancel.disabled=!active;batchPlan.disabled=!!active||batchBusy;batchSelect.disabled=!!active||batchBusy}
+function controls(){run.disabled=!enabled||!!active||batchBusy;cancel.disabled=!active;batchPlan.disabled=!!active||batchBusy;batchSelect.disabled=!!active||batchBusy;$('previewRun').disabled=!!active||batchBusy||!batchURL}
 function release(){if(outputURL)URL.revokeObjectURL(outputURL);outputURL=null;save.hidden=true;save.removeAttribute('href')}
 function fields(){const op=$('operation').value;$('trimFields').hidden=!['trim','frame'].includes(op);$('durationField').hidden=op!=='trim';$('qualityFields').hidden=op!=='compress';$('speechFields').hidden=op!=='speech';$('speechStart').disabled=op!=='speech';$('speechDuration').disabled=op!=='speech'}
 $('operation').addEventListener('change',fields);
@@ -38,11 +38,11 @@ form.addEventListener('submit',async e=>{
 
 
 // Worker 持有源 PCM，页面只接收计划和所选分段；旧任务消息不得覆盖新任务。
-let batchEpoch=0,batchWorker=null,batchSegments=[],batchURL=null,batchBusy=false,batchTimer=null;
+let batchEpoch=0,batchWorker=null,batchSegments=[],batchURL=null,batchBusy=false,batchTimer=null,previewURL=null,previewPending=false;
 const batchForm=$('batchForm'),batchPlan=$('batchPlan'),batchStatus=$('batchStatus'),batchSelect=$('batchSegment'),batchSave=$('batchSave'),batchCancel=$('batchCancel'),batchProgress=$('batchProgress');
 function batchControls(busy){batchBusy=busy;batchPlan.disabled=busy||!!active;batchSelect.disabled=busy||!!active;batchCancel.disabled=!busy;controls()}
-function batchRevoke(){if(batchURL)URL.revokeObjectURL(batchURL);batchURL=null;batchSave.hidden=true;batchSave.removeAttribute('href')}
-function batchReset(message=''){batchEpoch++;clearTimeout(batchTimer);batchTimer=null;batchWorker?.terminate();batchWorker=null;batchRevoke();batchSegments=[];batchSelect.replaceChildren();$('batchResults').hidden=true;batchProgress.hidden=true;batchProgress.value=0;batchControls(false);batchStatus.textContent=message}
+function batchRevoke(){previewRelease();if(batchURL)URL.revokeObjectURL(batchURL);batchURL=null;batchSave.hidden=true;batchSave.removeAttribute('href')}
+function batchReset(message=''){batchEpoch++;previewPending=false;clearTimeout(batchTimer);batchTimer=null;batchWorker?.terminate();batchWorker=null;batchRevoke();batchSegments=[];batchSelect.replaceChildren();$('batchResults').hidden=true;batchProgress.hidden=true;batchProgress.value=0;batchControls(false);batchStatus.textContent=message}
 function batchWatch(ms){clearTimeout(batchTimer);const id=batchEpoch;batchTimer=setTimeout(()=>{if(id===batchEpoch)batchReset('分段任务超时，已释放资源。')},ms)}
 function batchSelected(){const s=batchSegments[Number(batchSelect.value)];if(!s)return null;$('batchDetail').textContent='原 WAV 起点 '+(s.startMs/1000).toFixed(3)+' 秒；样本 '+s.startSample+'–'+s.endSample+'（右端不含）；'+(s.reason==='quiet'?'低能量切点':s.reason==='limit'?'长度上限切点':'文件结束')+'。';return s}
 function batchPrepare(){
@@ -70,6 +70,21 @@ batchForm.addEventListener('submit',e=>{
      const s=batchSelected();if(!s||data.index!==Number(batchSelect.value)||!(data.wav instanceof ArrayBuffer)||inspectSpeechWav(new Uint8Array(data.wav)).samples!==s.endSample-s.startSample)throw Error('导出分段校验失败');
      clearTimeout(batchTimer);batchTimer=null;batchRevoke();batchURL=URL.createObjectURL(new Blob([data.wav],{type:'audio/wav'}));batchSave.href=batchURL;batchSave.download='rhmath-speech-'+s.startMs+'ms.wav';batchSave.hidden=false;batchControls(false);batchStatus.textContent='共 '+batchSegments.length+' 段，所选 WAV 已准备，可下载。';return
     }
+    if(data?.type==='preview-error'){
+     if(!previewPending||data.index!==Number(batchSelect.value))throw Error('试听响应不匹配');
+     previewPending=false;clearTimeout(batchTimer);batchTimer=null;previewRelease();batchControls(false);batchStatus.textContent='增强试听未完成：'+String(data.message||'未知错误').slice(0,200);return
+    }
+    if(data?.type==='preview'){
+     const s=batchSelected();if(!previewPending||!s||data.index!==Number(batchSelect.value)||!(data.wav instanceof ArrayBuffer)||inspectSpeechWav(new Uint8Array(data.wav)).samples!==s.endSample-s.startSample)throw Error('试听音频校验失败');
+     const n=s.endSample-s.startSample;validatePreview(data.original,n);validatePreview(data.enhanced,n);
+     if(!Array.isArray(data.warnings)||data.warnings.length>20||data.warnings.some(w=>typeof w!=='string'||w.length>200))throw Error('试听警告无效');
+     previewPending=false;clearTimeout(batchTimer);batchTimer=null;previewRelease();
+     previewURL=URL.createObjectURL(new Blob([data.wav],{type:'audio/wav'}));$('previewOriginal').src=batchURL;$('previewEnhanced').src=previewURL;$('previewSave').href=previewURL;$('previewSave').download='rhmath-enhanced-'+s.startMs+'ms.wav';
+     drawPreview('previewWave',data.original.waveform,data.enhanced.waveform,true);drawPreview('previewSpectrum',data.original.spectrum,data.enhanced.spectrum,false);
+     const db=x=>x>0?(20*Math.log10(x)).toFixed(1)+' dBFS':'−∞ dBFS';
+     $('previewSummary').textContent='RMS '+db(data.original.rms)+' → '+db(data.enhanced.rms)+'；峰值 '+db(data.original.peak)+' → '+db(data.enhanced.peak)+'。'+data.warnings.join('；');
+     $('previewResults').hidden=false;batchControls(false);batchStatus.textContent='当前分段试听及分析已准备。';return
+    }
     throw Error('未知 Worker 响应');
    }catch(e){batchReset('分段失败：'+String(e?.message||e).slice(0,200))}
   };
@@ -82,4 +97,29 @@ for(const id of ['batchFile','batchTarget'])$(id).addEventListener('change',()=>
 batchCancel.addEventListener('click',()=>batchReset('已取消分段并释放资源。'));
 $('batchClear').addEventListener('click',()=>{batchReset();batchForm.reset()});
 addEventListener('pagehide',()=>batchReset());
+function previewRelease(){
+ for(const id of ['previewOriginal','previewEnhanced']){const a=$(id);a.pause();a.removeAttribute('src');a.load()}
+ if(previewURL)URL.revokeObjectURL(previewURL);previewURL=null;$('previewSave').removeAttribute('href');$('previewResults').hidden=true;$('previewSummary').textContent='';
+}
+function validatePreview(q,n){
+ const finite=(x,lo,hi)=>Number.isFinite(x)&&x>=lo&&x<=hi;
+ if(q?.samples!==n||!finite(q.rms,0,1.000001)||!finite(q.peak,0,1.000001)||q.frequencyStep!==15.625||!Number.isInteger(q.windows)||q.windows<1||q.windows>32||!Array.isArray(q.waveform)||q.waveform.length!==Math.min(256,n)||q.waveform.some(p=>!Array.isArray(p)||p.length!==2||!finite(p[0],-1,1)||!finite(p[1],-1,1)||p[0]>p[1])||!Array.isArray(q.spectrum)||q.spectrum.length!==513||q.spectrum.some(v=>!finite(v,-120,6)))throw Error('试听分析结果无效');
+}
+function drawPreview(id,original,enhanced,wave){
+ const canvas=$(id),ctx=canvas.getContext('2d'),w=canvas.width,h=canvas.height;
+ if(!ctx)return;ctx.clearRect(0,0,w,h);ctx.fillStyle='#111827';ctx.fillRect(0,0,w,h);ctx.strokeStyle='#64748b';ctx.beginPath();ctx.moveTo(0,h/2);ctx.lineTo(w,h/2);ctx.stroke();
+ for(const [values,color] of [[original,'#60a5fa'],[enhanced,'#fb923c']]){
+  ctx.strokeStyle=color;ctx.lineWidth=1.5;ctx.beginPath();
+  for(const [i,v] of values.entries()){
+   const x=i*(w-2)/Math.max(1,values.length-1)+1;
+   if(wave){ctx.moveTo(x,(1-v[1])*(h-2)/2+1);ctx.lineTo(x,(1-v[0])*(h-2)/2+1)}
+   else{const y=(1-Math.max(0,Math.min(1,(v+120)/120)))*(h-2)+1;if(i===0)ctx.moveTo(x,y);else ctx.lineTo(x,y)}
+  }ctx.stroke();
+ }
+}
+$('previewRun').addEventListener('click',()=>{
+ if(active||batchBusy||!batchWorker||!batchURL||!batchSelected())return;previewRelease();previewPending=true;batchControls(true);batchStatus.textContent='正在计算真实波形和频谱…';batchWatch(30000);
+ try{batchWorker.postMessage({type:'preview',index:Number(batchSelect.value)})}catch(e){batchReset('试听失败：'+String(e?.message||e).slice(0,200))}
+});
+for(const [a,b] of [['previewOriginal','previewEnhanced'],['previewEnhanced','previewOriginal']])$(a).addEventListener('play',()=>$(b).pause());
 fields();check();batchControls(false);
