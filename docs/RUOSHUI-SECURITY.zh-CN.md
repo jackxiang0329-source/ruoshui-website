@@ -104,3 +104,11 @@ private-files.mjs 的 R2 put/delete 调用以及下载 get、正文读取、摘�
 新增 account-center.html/css/mjs，首页导航入口。默认不自动调用会话接口；用户手动检查后仅显示角色与到期时间，不显示账号 UUID、令牌或授权凭据。仅同源固定路径、credentials same-origin、no-store、拒绝重定向、8秒 AbortController；不发送正文、Authorization 或第三方请求，不读写本地存储。全部设备退出需明确确认；重复请求阻止、错误时清除显示的身份并提示结果未确认；页面离开和 BFCache 恢复重置会话显示。不清除用户本机资料。页面及无扩展名路径声明 no-store/noindex、独立严格 CSP 及 no-referrer；真实 Cloudflare 静态头与 Cookie 仍需验收。
 
 新增41项真实 Node22.16 断言（模拟 DOM/HTTP）通过；原账号62项与会话API51项实际 Node/SQLite 复测通过，本轮共154项。新增五个文件与本地 Git Blob 一致。独立 Python Playwright Chromium 脚本语法检查通过，但本地 Chromium 导航被环境策略 ERR_BLOCKED_BY_ADMINISTRATOR 拒绝，未完成浏览器验收。统一巡检127项、独立安全job十四套。未新增公开登录或注册，不自动签发令牌，不启用账号服务、云同步、生产绑定、WAF、密钥或数据库修改。真实身份提供方与账号绑定仍待建设，前一轮 CI 和生产部署均失败。
+
+## 第十阶段（第三部分）：Google OIDC 身份验证与一次性事务核心
+
+独立 ACCOUNT_DB 可选迁移 0005_google_identity.sql，新增预绑定 Google subject 与一次性事务表。仅可信维护端预绑定，不根据邮箱自动归并，不自动创建账号、不授予角色、不签发会话。state、浏览器随机秘密、nonce、PKCE verifier 均生成或要求256位随机值，数据库只存 SHA-256 摘要，事务5分钟过期；PKCE challenge 为 S256，成功验证后原子删除事务，重复并发解析最多一次成功。失败和过期事务尚需有界清理；不要在日志中输出事务原值。解析身份后未来签发会话必须再次校验绑定和当前权限，避免绑定变更竞态。
+
+使用 WebCrypto RS256 验证 ID Token，严格匹配 kid、签名算法、issuer、单一 client ID audience、可选 azp、nonce、时间及 subject，拒绝 token 指定密钥、未知或重复 key。角色仅从数据库获取。参考 Google 官方 https://developers.google.com/identity/openid-connect/openid-connect 。JWKS 必须由可信服务端从固定 Google HTTPS 公钥端点获取，不能从请求参数、JWT header 或任意用户来源获取；当前未实现网络获取/缓存、OAuth 授权码交换、回调 Cookie、限流及 HTTP 路由。该组件不是完整登录，不允许直接把浏览器提交的凭据视为已完成授权码交换；后续需完整认证流程、独立配置、密钥管理及真实 Google 验收，生产默认仍关闭。
+
+真实 Node22.16 / SQLite / 2048位RSA签名 39项新断言通过，原账号62项与会话API51项复测通过，共152项；三份新增文件与本地 Git Blob 一致。统一巡检128项，独立安全job十五套。测试签名使用本地生成的测试密钥，不代表实际 Google 登录成功；上一轮全站CI与生产部署失败，未更改生产数据库、账号绑定、Cloudflare配置或模型。
