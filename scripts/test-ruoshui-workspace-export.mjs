@@ -1,0 +1,28 @@
+import assert from 'node:assert/strict';
+import {DatabaseSync} from 'node:sqlite';
+import {readFile} from 'node:fs/promises';
+import {createMemberAccount,issueAccountSession,revokeAllAccountSessions} from '../cloudflare-rh/src/account-core.mjs';
+import {createWorkspace,updateWorkspace} from '../cloudflare-rh/src/workspace-core.mjs';
+import {getSyncConsent,setSyncConsent,exportWorkspace} from '../cloudflare-rh/src/workspace-export.mjs';
+const sqlite=new DatabaseSync(':memory:');
+for(const name of ['0001_accounts.sql','0002_workspace.sql','0003_sync_consent.sql']){const sql=await readFile(new URL('../cloudflare-rh/account-migrations/'+name,import.meta.url),'utf8');sqlite.exec(sql);sqlite.exec(sql)}
+let beforeRun=null,beforeAll=null;
+const db={prepare(sql){let v=[];const s={bind(...args){v=args;return s},async first(){return sqlite.prepare(sql).get(...v)||null},async run(){if(beforeRun){const f=beforeRun;beforeRun=null;await f()}return {meta:{changes:Number(sqlite.prepare(sql).run(...v).changes)}}},async all(){if(beforeAll){const f=beforeAll;beforeAll=null;await f()}return {results:sqlite.prepare(sql).all(...v)}}};return s}};
+let n=0;const eq=(a,b)=>{assert.deepEqual(a,b);n++};const ok=a=>{assert.ok(a);n++};const bad=async(f,status)=>{await assert.rejects(f,e=>e.status===status);n++};
+const now=1800000000000,a=await createMemberAccount(db,now),b=await createMemberAccount(db,now);
+sqlite.prepare("UPDATE rs_accounts SET role='operator' WHERE id=?").run(b.id);
+const sa=await issueAccountSession(db,a.id,{now,ttl:10000}),sb=await issueAccountSession(db,b.id,{now,ttl:10000}),A='Bearer '+sa.token,B='Bearer '+sb.token;
+eq(await getSyncConsent(db,A,now),{enabled:false,updatedAt:null});eq(await getSyncConsent(db,B,now),{enabled:false,updatedAt:null});
+eq((await exportWorkspace(db,A,{now})).items,[]);await bad(()=>exportWorkspace(db,A,{purpose:'sync',now}),403);
+const x=await createWorkspace(db,A,{text:'中文'},now),y=await createWorkspace(db,B,{private:'other-account'},now);
+const snapshot=await exportWorkspace(db,A,{now});eq(snapshot,{schema:1,kind:'ruoshui-workspace-export',exportedAt:now,items:[{id:x.id,revision:x.revision,body:{text:'中文'},updatedAt:now}]});
+ok(!JSON.stringify(snapshot).includes(a.id));ok(!JSON.stringify(snapshot).includes(sa.token));ok(!JSON.stringify(snapshot).includes('other-account'));eq((await exportWorkspace(db,B,{now})).items[0].id,y.id);
+for(const value of [null,'true',1,{},undefined])await bad(()=>setSyncConsent(db,A,value,now),400);
+eq(await setSyncConsent(db,A,true,now+1),{enabled:true,updatedAt:now+1});eq(await getSyncConsent(db,B,now+1),{enabled:false,updatedAt:null});eq((await exportWorkspace(db,A,{purpose:'sync',now:now+1})).items.length,1);
+await bad(()=>exportWorkspace(db,B,{purpose:'sync',now:now+1}),403);await bad(()=>setSyncConsent(db,A,false,now),409);
+const changed=await updateWorkspace(db,A,x.id,x.revision,{text:'edited'},now+2);eq((await exportWorkspace(db,A,{now:now+2})).items[0].revision,changed.revision);
+eq(await setSyncConsent(db,A,false,now+3),{enabled:false,updatedAt:now+3});await bad(()=>exportWorkspace(db,A,{purpose:'sync',now:now+3}),403);eq((await exportWorkspace(db,A,{now:now+3})).items.length,1);
+await bad(()=>exportWorkspace(db,A,{purpose:'upload',now}),400);await bad(()=>exportWorkspace(db,'Bearer invalid',{now}),401);await bad(()=>exportWorkspace(db,A,{now:now+10000}),401);
+eq(await setSyncConsent(db,A,true,now+4),{enabled:true,updatedAt:now+4});beforeAll=async()=>{await setSyncConsent(db,A,false,now+5)};await bad(()=>exportWorkspace(db,A,{purpose:'sync',now:now+5}),403);
+beforeRun=async()=>{eq(await revokeAllAccountSessions(db,A,now+6),true)};await bad(()=>setSyncConsent(db,A,true,now+6),401);await bad(()=>exportWorkspace(db,A,{now:now+6}),401);eq(await getSyncConsent(db,B,now+6),{enabled:false,updatedAt:null});
+eq(sqlite.prepare('PRAGMA foreign_key_check').all(),[]);sqlite.close();console.log('个人工作区导出与同步授权：'+n+' 项真实 Node/SQLite 断言通过');
