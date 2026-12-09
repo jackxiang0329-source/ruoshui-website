@@ -19,7 +19,7 @@ assert.equal(researchEntry('?rhLocal=evil').local,undefined);assert.equal(resear
 for(const key of Object.keys(pages))assert.ok(html.includes('href="'+routePath(key)+'"'));
 assert.ok(html.includes('href="/latex.html#rhPublication"'));
 assert.deepEqual(PLATFORM_REQUIRED_ROUTES,["/exam/","/exam-live/","/exam-ai/","/toolbox/","/research-projects.html","/pdf-collector/","/hosted-ai/","/toolbox/media.html","/toolbox/mdnice.html"]);
-assert.deepEqual(PLATFORM_AUXILIARY_FILES,["pdf-collector/index.html","pdf-collector/rhmath-pdf-collector.py","pdf-collector/START-RHMATH-PDF.cmd","hosted-ai/index.html","hosted-ai/app.mjs","hosted-ai/style.css","toolbox/media.html","toolbox/media.js","toolbox/mdnice.html","toolbox/mdnice.js","toolbox/mdnice-core.js","toolbox/mdnice-config.json","toolbox/mdnice-library.js"]);
+assert.deepEqual(PLATFORM_AUXILIARY_FILES,["pdf-collector/index.html","pdf-collector/rhmath-pdf-collector.py","pdf-collector/START-RHMATH-PDF.cmd","hosted-ai/index.html","hosted-ai/app.mjs","hosted-ai/style.css","toolbox/media.html","toolbox/media.js","toolbox/mdnice.html","toolbox/mdnice.js","toolbox/mdnice-core.js","toolbox/mdnice-config.json","toolbox/mdnice-library.js","toolbox/mdnice-formula.js"]);
 assert.equal(PLATFORM_CARDS.length,9);
 assert.equal(new Set(PLATFORM_CARDS.flatMap(card=>card.links.map(link=>link.href))).size,11);
 for(const path of PLATFORM_AUXILIARY_FILES)assert.ok(readFileSync(new URL('../cloudflare-rh/public/'+path,import.meta.url)).length>0);
