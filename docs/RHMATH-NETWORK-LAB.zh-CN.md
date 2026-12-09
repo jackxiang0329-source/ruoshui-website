@@ -47,3 +47,7 @@ Cloudflare Workers 限流适配：NETWORK_LAB_TRANSFER_LIMITER（建议 20 次/6
 ## 发布保护与外部连通性摘要
 
 `NETWORK_LAB_REQUIRE_LIMITS=1` 启用严格模式：缺少相应限流绑定时拒绝传输与 ping，基础 info 仍可返回配置状态。默认兼容现有 Pages 安装；未检测到绑定不代表存在 WAF。生产管理员必须核对 Pages 支持的限流配置，或使用经授权的 Worker 服务绑定与 WAF；不能将 Workers 配置视为 Pages 已部署。Cloudflare 原生限流按位置近似计数，不提供跨位置严格额度。上传总读取时限 8 秒，超时 HTTP 408；客户端上传使用随机载荷，降低可压缩零数据造成的偏差。原有七个外部探测点新增实际 HTTP 完整请求耗时和成功/尝试计数，无新增外部请求。报告 schema 3 向后兼容，新增字段仅限耗时与地址族，不含原始地址。官方资料：https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/ 、https://developers.cloudflare.com/pages/functions/bindings/ 。
+
+## 失败分类和授权路径验收
+
+固定探测失败分类：超时、429 限流、503 暂不可用、其他 HTTP 错误、网络或 CORS（浏览器无法可靠区分）、格式异常、载荷异常、地址族不匹配及未知。UI 显示固定标签；报告仅保存白名单状态，不保存上游错误文本。下载/上传样本保留失败原因；旧 schema 3 报告缺字段时兼容为空。Chromium 测试扩展到 320px，加入七个外部探测点的确定性固定响应、错误地址族、429、DNS 响应、进阶测速 503、脱敏断言。第三方响应是测试夹具，不代表实际外网验收；WebRTC 真实 STUN 仍需另行验证。
