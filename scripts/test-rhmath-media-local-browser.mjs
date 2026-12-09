@@ -52,6 +52,11 @@ try{
  await page.locator('#batchSegment').selectOption('0');await page.locator('#batchSave').waitFor({state:'visible'});
  await page.locator('#previewRun').click();await page.locator('#previewResults').waitFor({state:'visible'});assert.match(await page.locator('#previewSummary').innerText(),/dBFS/);
  assert.ok(await page.locator('#previewOriginal').getAttribute('src').then(x=>x.startsWith('blob:')));assert.ok(await page.locator('#previewEnhanced').getAttribute('src').then(x=>x.startsWith('blob:')));
+ for(const id of ['previewOriginal','previewEnhanced']){
+  await page.locator('#'+id).evaluate(a=>{a.preload='metadata';a.load()});
+  await page.waitForFunction(id=>document.getElementById(id).readyState>=1,id,{timeout:15000});
+  assert.ok(Math.abs(await page.locator('#'+id).evaluate(a=>a.duration)-firstSamples/16000)<.001);
+ }
  for(const id of ['previewWave','previewSpectrum'])assert.ok(await page.locator('#'+id).evaluate(c=>{const d=c.getContext('2d').getImageData(0,0,c.width,c.height).data;for(let i=0;i<d.length;i+=4)if(d[i]>100&&d[i+1]>100)return true;return false}));
  const previewDownload=page.waitForEvent('download');await page.locator('#previewSave').click();const previewFile=await previewDownload;const previewBytes=await readFile(await previewFile.path());assert.equal(inspectSpeechWav(previewBytes).samples,firstSamples);
  await page.locator('#batchSegment').selectOption('1');assert.ok(await page.locator('#previewResults').isHidden());assert.equal(await page.locator('#previewOriginal').getAttribute('src'),null);assert.equal(await page.locator('#previewEnhanced').getAttribute('src'),null);
