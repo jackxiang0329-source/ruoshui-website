@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {chromium} from 'playwright';
 const source=await readFile(process.argv[2],'utf8'),marker='// Publication diagnostics inspect only locally generated HTML';
-assert.ok(source.includes(marker));
-const code=source.slice(source.indexOf(marker)).replace(/^export function /gm,'function ');
+import {browserFixtureSource} from './browser-fixture-source.mjs';
+const code=browserFixtureSource(source,{start:marker});
 const browser=await chromium.launch();
 try{
  for(const width of [320,390,1280]){
