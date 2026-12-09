@@ -5,7 +5,7 @@ import {parseSubtitles,SUBTITLE_LIMIT} from './media-subtitles-core.js';
 const $=id=>document.getElementById(id),run=$('run'),cancel=$('cancel'),status=$('status'),save=$('save'),preview=$('preview');
 let epoch=0,active=null,link=null;
 function controls(){run.disabled=!!active;cancel.disabled=!active}
-function release(){if(link)URL.revokeObjectURL(link);link=null;save.hidden=true;save.removeAttribute('href');preview.value='';$('batchProgress').hidden=true;$('batchProgress').removeAttribute('value')}
+function release(){if(link)URL.revokeObjectURL(link);link=null;save.hidden=true;save.removeAttribute('href');preview.value='';$('enhancementReport').hidden=true;$('enhancementReport').textContent='';$('batchProgress').hidden=true;$('batchProgress').removeAttribute('value')}
 function stop(message){epoch++;const job=active;active=null;if(job){clearTimeout(job.timer);job.abort.abort();job.worker?.terminate()}controls();$('batchProgress').hidden=true;status.textContent=message}
 async function start(){
  if(active)return;release();const file=$('file').files[0],language=$('language').value,batch=$('batchMode').checked,target=Number($('batchTarget').value),mode=$('preprocessMode').value||'standard';
@@ -35,6 +35,13 @@ async function start(){
     if(batch&&(!Number.isSafeInteger(r.samples)||r.samples<1||r.samples>SPEECH_BATCH_MAX_SECONDS*SPEECH_RATE||r.samples*2+44>file.size||!Number.isInteger(r.segments)||r.segments<1||r.segments>130||!Number.isInteger(r.skipped)||r.skipped<0||r.skipped>=r.segments))throw Error('连续转写统计无效');
     const duration=Math.round((batch?r.samples:info.samples)/16);
     if(p.cues.some((c,i)=>c.end>duration||(i>0&&c.start<p.cues[i-1].start)))throw Error('识别字幕超出输入时间轴');
+    const q=r.enhancement;
+    if(mode==='enhanced'){
+     if(!q||!Number.isSafeInteger(q.samples)||q.samples<1||q.samples>(batch?r.samples:info.samples)||!['beforeRms','afterRms','beforePeak','afterPeak'].every(k=>Number.isFinite(q[k])&&q[k]>=0&&q[k]<=1.000001)||!Number.isInteger(q.attenuatedFrames)||q.attenuatedFrames<0||q.attenuatedFrames>Math.ceil(q.samples/320)+130||typeof q.gateApplied!=='boolean')throw Error('音频增强报告无效');
+     const db=x=>x>0?(20*Math.log10(x)).toFixed(1)+' dBFS':'−∞ dBFS';
+     $('enhancementReport').textContent='传统增强电平（已处理样本）：RMS '+db(q.beforeRms)+' → '+db(q.afterRms)+'；峰值 '+db(q.beforePeak)+' → '+db(q.afterPeak)+'；'+(q.gateApplied?'启用低能量衰减':'未启用低能量衰减')+'。电平变化不等于信噪比或识别准确率提升。';
+     $('enhancementReport').hidden=false;
+    }
     const shifted=restoreSourceTimeline(r.srt,offset);
     link=URL.createObjectURL(new Blob([shifted],{type:'application/x-subrip;charset=utf-8'}));preview.value=shifted;save.href=link;save.download='rhmath-transcript.srt';save.hidden=false;
     stop('转写完成：'+r.count+' 条；'+(batch?'共 '+r.segments+' 段，跳过恒定段 '+r.skipped+' 段；':'')+'原媒体时间偏移 '+(offset/1000).toFixed(3)+' 秒；请人工核对识别结果。'+(r.warnings.length?' '+r.warnings.join('；'):''));
