@@ -159,3 +159,14 @@ test('native charts are bounded deterministic SVG with accessible data',()=>{
  assert.equal(renderDataChart(bar),renderDataChart(bar));
  for(const bad of ['rh-pie\n甲: 0','rh-bar\n甲: -1','rh-bar\n<script>: 2','rh-pie\n甲: 1\n甲: 2','rh-bar\n甲: 1000001','rh-pie\n甲: 1e3'])assert.throws(()=>parseDataChart(bad));
 });
+
+test('publish diagnostics are local and source renderer marks blocked images and invalid formulas',()=>{
+ const renderer=readFileSync('cloudflare-rh/src/mdnice-renderer.js','utf8');
+ const ui=readFileSync('cloudflare-rh/public/toolbox/mdnice.js','utf8');
+ const html=readFileSync('cloudflare-rh/public/toolbox/mdnice.html','utf8');
+ assert.match(renderer,/data-rh-blocked-image/);
+ assert.match(renderer,/data-rh-math-error/);
+ assert.match(ui,/publicationReport\(publicationSnapshot\(\)\)/);
+ assert.match(ui,/function invalidateBatch\(\)\{resetPublication/);
+ for(const id of ['publicationPanel','publishVersion','publishCheck','publishPlain','publishManual','publishWarnings','manualCopyText'])assert.ok(html.includes('id="'+id+'"'));
+});
