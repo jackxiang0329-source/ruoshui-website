@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {test} from 'node:test';
-import {themeHtml,validateOrigin,safeRasterData,safeArticleLink,safeDiagramSource} from '../cloudflare-rh/public/toolbox/mdnice-core.js';
+import {themeHtml,validateOrigin,safeRasterData,safeArticleLink,safeDiagramSource,prepareAiSnapshot,aiSnapshotMatches,buildAiRequest,parseAiCompletion,applyAiSnapshot} from '../cloudflare-rh/public/toolbox/mdnice-core.js';
 test('separate origin must be explicit, HTTPS and credential-free',()=>{
  const main='https://rhmath.pages.dev';
  assert.equal(validateOrigin({enabled:true,origin:'https://editor.example.org'},main),'https://editor.example.org/');
@@ -62,4 +62,22 @@ test('project snapshot integration reuses shared store and registration APIs',()
  assert.match(js,/commitProject\(db,project\.id,prepared\.revision,prepared\.command\)/);
  assert.match(js,/projectSnapshot=\{body,name\}/);
  assert.doesNotMatch(js,/fetch\([^)]*project/);
+});
+
+test('hosted AI only edits explicit immutable text snapshots',()=>{
+ const original='前文 ABC 后文',snapshot=prepareAiSnapshot('a',original,3,6,'selection');
+ assert.equal(snapshot.text,'ABC');assert.ok(aiSnapshotMatches(snapshot,'a',original));
+ const request=buildAiRequest(snapshot,'format','rhmath-auto');
+ assert.equal(request.model,'rhmath-auto');assert.equal(request.stream,false);
+ assert.match(request.messages[1].content,/\{"text":"ABC"\}/);assert.doesNotMatch(request.messages[1].content,/前文|后文/);
+ const result=parseAiCompletion({model:'actual-route',choices:[{message:{content:'DEF'},finish_reason:'stop'}]});
+ assert.equal(applyAiSnapshot(snapshot,result,'a',original),'前文 DEF 后文');
+ assert.throws(()=>applyAiSnapshot(snapshot,result,'b',original));
+ assert.throws(()=>applyAiSnapshot(snapshot,result,'a',original+'!'));
+ const partial=parseAiCompletion({model:'actual-route',choices:[{message:{content:'DEF'},finish_reason:'length'}]});
+ assert.throws(()=>applyAiSnapshot(snapshot,partial,'a',original));
+ assert.throws(()=>prepareAiSnapshot('a','![图](data:image/png;base64,AAAA)',0,1,'document'));
+ assert.throws(()=>prepareAiSnapshot('a','x'.repeat(6001),0,1,'document'));
+ assert.throws(()=>buildAiRequest(snapshot,'format','unregistered'));
+ assert.throws(()=>parseAiCompletion({model:'x',choices:[{message:{content:'x'},finish_reason:'tool_calls'}]}));
 });
