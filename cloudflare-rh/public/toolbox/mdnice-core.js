@@ -32,3 +32,23 @@ export function themeHtml(body,theme,custom){
  });
  return '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; img-src data:"><title>RHMath 排版文档</title></head><body><section style="max-width:'+style.width+'px;margin:auto;padding:14px;font:'+style.font+'px/'+style.line+' system-ui,sans-serif;color:#222;background:#fff;overflow-wrap:anywhere">'+styled+'</section></body></html>';
 }
+
+// A deliberately bounded Mermaid flowchart subset: no directives, HTML, clicks or remote resources.
+export function safeDiagramSource(source){
+ if(typeof source!=='string'||source.length>4000)throw Error('图表源码超限');
+ const lines=source.trim().split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
+ const head=/^(?:flowchart|graph)\s+(TD|TB|LR|RL|BT)$/.exec(lines.shift()||'');
+ if(!head||!lines.length||lines.length>60)throw Error('仅支持最多60行的 Mermaid 流程图');
+ const nodes=new Set();
+ function token(raw){
+  const m=/^([A-Za-z][A-Za-z0-9_]{0,19})(?:\[([\p{L}\p{M}\p{N} _.,，。！？：、()（）-]{1,60})\]|\{([\p{L}\p{M}\p{N} _.,，。！？：、()（）-]{1,60})\})?$/u.exec(raw.trim());
+  if(!m)throw Error('仅支持节点、矩形/判断标签及 --> 连线');
+  nodes.add(m[1]);if(nodes.size>40)throw Error('图表最多40个节点');
+  return 'rhnode_'+m[1]+(m[2]!==undefined?'["'+m[2]+'"]':m[3]!==undefined?'{"'+m[3]+'"}':'');
+ }
+ return 'flowchart '+head[1]+'\n'+lines.map(line=>{
+  const parts=line.split('-->');
+  if(parts.length>2)throw Error('每行最多一条连线');
+  return parts.map(token).join(' --> ');
+ }).join('\n');
+}
