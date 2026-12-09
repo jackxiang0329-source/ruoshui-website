@@ -61,3 +61,10 @@
 
 ### 限流冷却与手动恢复
 解析接口返回 HTTP 429 时，页面执行 Retry-After 冷却（合法整数秒 0–99999，至少 1 秒；缺失或非法回退 30 秒），禁用新批次、继续、单项重新解析及探测；更短的等待值不缩短既有截止时间。清空表单不解除冷却，到期后仅恢复按钮，不自动发送请求。状态只存在本页内存，刷新、其他标签页或直接 API 请求不受此客户端保护；服务端仍须实施独立限流。确定性时钟测试已通过，Chromium 交互验收脚本已更新、实际运行待 CI。
+
+## 服务端共享请求预算（候选）
+新增必要的独立 D1 绑定 `RHMATH_MEDIA_BUDGET_DB`。先在专用媒体数据库执行 `scripts/deploy/cobalt/media-budget.sql`；重复初始化不清空额度。预览、生产分别使用独立绑定，不复用科研数据库，不把 SQL 迁移自动应用到线上。通过单条带条件的 UPDATE RETURNING 原子扣减，解析和探测共用每个 UTC 自然分钟 10 次、UTC 自然日 300 次全站额度；无按 IP 或用户的计数，也不存储链接、密钥或个人标识。鉴权与解析输入校验在扣减前执行；一旦取得额度，上游错误、超时或取消不返还，防止失败请求绕开预算。缺绑定则不启用；数据库异常、缺行或时钟回退拒绝访问上游；超限返回 429 和 Retry-After，客户端探测和解析均触发冷却。配置接口仅表示变量与绑定存在，不证明数据库已初始化。
+
+这是固定窗口上游请求次数保护，不是滚动窗口、并发上限或总费用保证；相邻分钟边界可短时间出现两批请求。无效或超限请求本身仍可能消耗 Workers/D1 配额，独立 Cobalt 流量、下载 tunnel、WAF 与上游限额仍需配置。D1 可能产生费用，管理员应先在预览环境检查实际配额和跨地域请求。参考：https://developers.cloudflare.com/pages/functions/bindings/ 、https://developers.cloudflare.com/d1/sql-api/sql-statements/ 。
+
+Node 22.16.0 本地实际执行 `node --experimental-sqlite scripts/test-rhmath-media-budget.mjs` 和 `node --experimental-sqlite scripts/test-rhmath-media-budget-gateway.mjs` 均通过：实际 SQLite SQL、25 次并发调用仅准入 10 次、UTC 日累计 300 次上限、错误拒绝及真实网关配合模拟上游。SQLite 本机同步执行不等同于 Cloudflare D1 跨地域并发实测。核心模块、迁移、网关及两项测试已核对 Git Blob SHA；真实 D1 创建绑定、上游、全站 CI 及生产部署尚未完成。
