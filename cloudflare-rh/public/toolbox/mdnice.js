@@ -1,3 +1,4 @@
+import {articleClipboardText} from './mdnice-formula.js';
 import {themeHtml,validateOrigin,safeRasterData,prepareAiSnapshot,aiSnapshotMatches,buildAiRequest,parseAiCompletion,applyAiSnapshot,validatePublishedImage,mountEditorTools,fitPreviewMath,recoverySnapshot} from './mdnice-core.js';
 import {LIBRARY_KEY,initialLibrary,activeDocument,editDocument,checkpoint,restoreCheckpoint,addDocument,removeDocument,encodeLibrary,validateLibrary,persistLibrary,mergeBackup,DEFAULT_STYLE,normalizeStyle,savePreset,removePreset,applyPreset,mergePresets,validatePresets,validateAssets,addAsset,renameAsset,removeAsset,assetMarkdown} from './mdnice-library.js';
 const $=id=>document.getElementById(id), source=$('source'), key='rhmath.markdown.draft.v1';
@@ -425,7 +426,7 @@ window.addEventListener('pagehide',()=>{imageHostAbort?.abort();$('imageHostToke
 
 $('md').onclick=()=>save(source.value,'rhmath-article.md','text/markdown;charset=utf-8');
 $('html').onclick=()=>{if(rendered!==null)save(rendered,'rhmath-article.html','text/html;charset=utf-8')};
-$('copy').onclick=async()=>{if(rendered===null)return;try{const doc=new DOMParser().parseFromString(rendered,'text/html');await navigator.clipboard.write([new ClipboardItem({'text/html':new Blob([doc.body.innerHTML],{type:'text/html'}),'text/plain':new Blob([doc.body.textContent],{type:'text/plain'})})]);status('已复制富文本；请在目标平台核对')}catch{status('富文本剪贴板不可用，请导出 HTML')}};
+$('copy').onclick=async()=>{if(rendered===null)return;try{const doc=new DOMParser().parseFromString(rendered,'text/html');await navigator.clipboard.write([new ClipboardItem({'text/html':new Blob([doc.body.innerHTML],{type:'text/html'}),'text/plain':new Blob([articleClipboardText(rendered)],{type:'text/plain'})})]);status('已复制富文本；请在目标平台核对')}catch{status('富文本剪贴板不可用，请导出 HTML')}};
 let formulaResult=null,formulaUrl=null,formulaSeq=0;
 function invalidateFormula(){
  formulaSeq++;formulaResult=null;$('formulaDownload').disabled=true;$('formulaPng').disabled=true;
@@ -469,7 +470,7 @@ $('batchRun').onclick=async()=>{
 };
 $('batchDownload').onclick=()=>{if(batchRendered)save(batchRendered,'rhmath-article-'+batchFormat+'.html','text/html;charset=utf-8')};
 $('batchCopy').onclick=async()=>{
- if(!batchRendered)return;const snapshot=batchRendered;try{const {articleClipboardText}=await import('./mdnice-formula.js');if(snapshot!==batchRendered)return;const doc=new DOMParser().parseFromString(snapshot,'text/html');await navigator.clipboard.write([new ClipboardItem({'text/html':new Blob([doc.body.innerHTML],{type:'text/html'}),'text/plain':new Blob([articleClipboardText(snapshot)],{type:'text/plain'})})]);$('batchStatus').textContent='已复制公式图片富文本；目标平台可能拒绝内嵌图片，请实际核对。'}catch{$('batchStatus').textContent='剪贴板不可用，请下载公式图片 HTML。'}
+ if(!batchRendered)return;const snapshot=batchRendered;try{const doc=new DOMParser().parseFromString(snapshot,'text/html');await navigator.clipboard.write([new ClipboardItem({'text/html':new Blob([doc.body.innerHTML],{type:'text/html'}),'text/plain':new Blob([articleClipboardText(snapshot)],{type:'text/plain'})})]);$('batchStatus').textContent='已复制公式图片富文本；目标平台可能拒绝内嵌图片，请实际核对。'}catch{$('batchStatus').textContent='剪贴板不可用，请下载公式图片 HTML。'}
 };
 $('formulaDownload').onclick=()=>{if(formulaResult)save(formulaResult,'rhmath-formula.svg','image/svg+xml')};
 $('formulaPng').onclick=async()=>{
