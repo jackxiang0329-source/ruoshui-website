@@ -25,6 +25,8 @@ await stage('复制出版工作台静态资源',async()=>{
 await mkdir(destination,{recursive:true});
 await mkdir(destination+'/toolbox',{recursive:true});
 await mkdir(destination+'/exam-ai',{recursive:true});
+await mkdir(destination+'/pdf-collector',{recursive:true});
+await mkdir(destination+'/hosted-ai',{recursive:true});
 for(const {source,output} of RHMATH_STATIC_FILES)await cp(source,destination+'/'+output);
 await mkdir(destination+'/latex',{recursive:true});
 await cp('cloudflare-rh/public/latex/examples',destination+'/latex/examples',{recursive:true});

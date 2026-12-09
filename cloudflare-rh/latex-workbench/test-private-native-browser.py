@@ -381,6 +381,9 @@ http {{
                             assert edited.read(filename) == original.read(filename), filename
                 page.locator("#nativeLargeQuery").fill("")
                 page.locator("#nativeLargeScope").select_option("main")
+                # The main-candidate filter is paginated; root main.tex may be on page two.
+                page.locator("#nativeLargeQuery").fill("main.tex")
+                expect(page.locator('#nativeLargeFiles option[value="main.tex"]')).to_have_count(1)
                 page.locator("#nativeLargeFiles").select_option("main.tex")
                 page.locator("#nativeLargeChooseMain").click()
                 expect(page.locator("#nativeLargeMain")).to_have_value("main.tex")

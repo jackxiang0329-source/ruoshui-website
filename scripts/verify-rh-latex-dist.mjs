@@ -8,6 +8,7 @@ import {latexRuntimeRelease as release,latexRuntimeManifestSha256} from '../src/
 export const RHMATH_STATIC_FILES=Object.freeze([
  ...['latex.html','research-compute.html','research-hub.html','rh-unified-search.js','rh-directory-query.js','research-projects.html','research-project-core.mjs','research-project-store.mjs','research-project-ui.mjs'].map(output=>({source:'cloudflare-rh/public/'+output,output})),
  ...integratedToolFiles(),
+ ...['pdf-collector/index.html','pdf-collector/rhmath-pdf-collector.py','pdf-collector/START-RHMATH-PDF.cmd','hosted-ai/index.html','hosted-ai/app.mjs','hosted-ai/style.css'].map(output=>({source:'cloudflare-rh/public/'+output,output})),
  ...['index.html','style.css'].map(name=>({source:'cloudflare-rh/public/exam-ai/'+name,output:'exam-ai/'+name})),
  ...['index.html','toolbox.js','toolbox-catalog.js','toolbox-navigation.js','toolbox-core.js','toolbox-extra.js','toolbox-regex-worker.js','toolbox-image.js','toolbox-media.js','toolbox-pdf.js','toolbox-pdf-edit.js','toolbox-local-ocr.js','toolbox-language.js','toolbox-video.js','toolbox-education.js','toolbox-life.js','toolbox-file-audit.js','toolbox-yaml-worker.js','toolbox-document-fields.js','toolbox-steg.js','toolbox-region-data.js','region-data.LICENSE','toolbox-food-data.js','food-data.LICENSE','toolbox-postal-data.js','toolbox-geo-ip.js'].map(name=>({source:'cloudflare-rh/public/toolbox/'+name,output:'toolbox/'+name}))
 ].map(file=>Object.freeze(file)));
@@ -73,7 +74,11 @@ export async function verifyLatexDist(root){
  const hub=await readFile(join(root,'research-hub.html'),'utf8');if(!html.includes('/research-hub.html')||!hub.includes('/research-compute.html#rhResearchConsole'))throw Error('Missing research hub entry');
  const aiExam=await readFile(join(root,'exam-ai/index.html'),'utf8');
  if(!aiExam.includes('src="/static/latex/ai-exam.js"')||!aiExam.includes('href="./style.css"')||!aiExam.includes('href="/research-hub.html"'))throw Error('Invalid AI exam entry');
- for(const route of ['/exam/','/exam-live/','/exam-ai/','/toolbox/','/research-projects.html'])if(!hub.includes('href="'+route+'"'))throw Error('Missing integrated platform route: '+route);
+ for(const route of ['/exam/','/exam-live/','/exam-ai/','/toolbox/','/research-projects.html','/pdf-collector/','/hosted-ai/'])if(!hub.includes('href="'+route+'"'))throw Error('Missing integrated platform route: '+route);
+ const collector=await readFile(join(root,'pdf-collector/index.html'),'utf8');
+ for(const path of ['/pdf-collector/rhmath-pdf-collector.py','/pdf-collector/START-RHMATH-PDF.cmd','/research-projects.html'])if(!collector.includes('href="'+path+'"'))throw Error('Missing PDF collector route: '+path);
+ const hosted=await readFile(join(root,'hosted-ai/index.html'),'utf8');
+ if(!hosted.includes('src="./app.mjs"')||!hosted.includes('href="./style.css"')||!hosted.includes('href="/research-hub.html"'))throw Error('Invalid hosted AI entry');
  const projects=await readFile(join(root,'research-projects.html'),'utf8');if(!projects.includes('src="/research-project-ui.mjs"')||!projects.includes('href="/research-hub.html"'))throw Error('Invalid shared project entry');
  const compute=await readFile(join(root,'research-compute.html'),'utf8');if(!compute.includes('id="rhResearchConsole"')||!compute.includes('src="/static/latex/research-console.js"')||compute.includes('src="/static/latex/workbench.js"'))throw Error('Invalid independent research compute entry');
  for(const tool of INTEGRATED_TOOLS){
