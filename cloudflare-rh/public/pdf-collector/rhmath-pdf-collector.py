@@ -281,8 +281,8 @@ def export_catalog(output):
         temp.unlink(missing_ok=True)
     return target, len(rows)
 
-def export_project_handoff(output, rows, destination):
-    """Explicit selection, bounded readback; no source URL/path/text in the transfer."""
+def verified_handoff_rows(output, rows):
+    """Verify the original bytes once for each selected record, within the read budget."""
     base = Path(output).expanduser().resolve()
     if not 1 <= len(rows) <= 100:
         raise ValueError("请选择 1–100 条 PDF 记录")
@@ -302,27 +302,54 @@ def export_project_handoff(output, rows, destination):
             raise ValueError("原件长度已变化或超过单份 25 MiB 限制")
         if not isinstance(sha, str) or not re.fullmatch(r"[a-f0-9]{64}", sha):
             raise ValueError("台账摘要无效")
+        total += size
+        if total > 128 * 1024**2:
+            raise ValueError("交接原件累计超过 128 MiB，请分批选择")
         with path.open("rb") as handle:
             if b"%PDF-" not in handle.read(1024):
                 raise ValueError("原件缺少 PDF 标识")
         if digest_file(path) != sha:
             raise ValueError("原件摘要已变化，请重新采集或核验")
         if sha in files:
-            if files[sha]["bytes"] != size:
+            if files[sha][0]["bytes"] != size:
                 raise ValueError("同摘要长度冲突")
             continue
-        total += size
-        if total > 128 * 1024**2:
-            raise ValueError("交接原件累计超过 128 MiB，请分批选择")
-        files[sha] = dict(sha256=sha, name=name, bytes=size)
-    raw = json.dumps(dict(schema="rhmath-pdf-project-handoff/1", files=list(files.values())), ensure_ascii=False, indent=2).encode("utf-8")
-    if len(raw) > 128 * 1024:
-        raise ValueError("交接清单超过 128 KiB")
+        files[sha] = (dict(sha256=sha, name=name, bytes=size), row)
+    return list(files.values())
+
+def write_handoff(destination, payload, count, limit):
+    raw = json.dumps(payload, ensure_ascii=False, indent=2).encode("utf-8")
+    if len(raw) > limit:
+        raise ValueError("交接清单超过大小限制")
     target = Path(destination).expanduser()
     # Exclusive creation: never overwrite an existing file or link.
     with target.open("xb") as handle:
         handle.write(raw)
-    return target, len(files)
+    return target, count
+
+def export_project_handoff(output, rows, destination):
+    files = [ref for ref, _ in verified_handoff_rows(output, rows)]
+    return write_handoff(destination, dict(schema="rhmath-pdf-project-handoff/1", files=files), len(files), 128 * 1024)
+
+def export_literature_candidates(output, rows, destination):
+    """Transfer explicitly selected metadata candidates, not verified bibliographic facts."""
+    def field(value, limit):
+        text = re.sub(r"[\x00-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]", " ", str(value or ""))
+        text = " ".join(text.split())
+        # Cap UTF-16 code units for the receiving JavaScript validator.
+        return text.encode("utf-16-le")[:limit*2].decode("utf-16-le", errors="ignore").strip()
+    records = []
+    for ref, row in verified_handoff_rows(output, rows):
+        doi = field(row.get("doi_candidate"), 300)
+        if not re.fullmatch(r"10\.\d{4,9}/\S+", doi, re.I):
+            doi = ""
+        year = field(row.get("year_candidate"), 4)
+        if not re.fullmatch(r"(?:19|20)\d{2}", year):
+            year = ""
+        records.append(dict(title=field(row.get("title"), 1000) or ref["name"],
+                            sha256=ref["sha256"], authorCandidate=field(row.get("author"), 300),
+                            doiCandidate=doi, yearCandidate=int(year) if year else None))
+    return write_handoff(destination, dict(schema="rhmath-pdf-literature-candidates/1", records=records), len(records), 1_000_000)
 
 def load_url_records(path, root):
     records = {}
@@ -908,6 +935,22 @@ def self_test():
                 self.assertFalse((base / "wrong.json").exists())
                 with self.assertRaises(ValueError):
                     export_project_handoff(base, [{**row, "path": "../outside.pdf"}], base / "outside.json")
+        def test_literature_handoff(self):
+            with tempfile.TemporaryDirectory() as directory:
+                base = Path(directory).resolve()
+                file = base / "a.pdf"
+                file.write_bytes(b"%PDF-1.4\nfixture\n")
+                row = dict(path="a.pdf", sha256=digest_file(file), size=file.stat().st_size,
+                           title="Article", author="Example\nAuthor", doi_candidate="10.1234/ref",
+                           year_candidate="2025", url="https://example.com/private", text_excerpt="private")
+                target = base / "candidates.json"
+                _, count = export_literature_candidates(base, [row, row], target)
+                self.assertEqual(count, 1)
+                self.assertEqual(json.loads(target.read_bytes()), dict(schema="rhmath-pdf-literature-candidates/1", records=[
+                    dict(title="Article", sha256=row["sha256"], authorCandidate="Example Author", doiCandidate="10.1234/ref", yearCandidate=2025)]))
+                with self.assertRaises(ValueError):
+                    export_literature_candidates(base, [{**row, "sha256": "0"*64}], base / "bad.json")
+                self.assertFalse((base / "bad.json").exists())
         def test_bibliographic_candidates(self):
             self.assertEqual(extract_doi("doi: 10.1000/ABC-12."), "10.1000/ABC-12")
             self.assertEqual(extract_doi("no DOI"), "")
@@ -1202,7 +1245,7 @@ def gui():
                     messagebox.showinfo("文件位置", str(path), parent=window)
             except (OSError, ValueError) as error:
                 messagebox.showerror("打开失败", str(error), parent=window)
-        def export_handoff():
+        def export_handoff(literature=False):
             if worker and worker.is_alive():
                 messagebox.showinfo("项目交接", "请先结束采集任务。", parent=window)
                 return
@@ -1210,11 +1253,13 @@ def gui():
                 chosen = [selected[i] for i in tree.selection()]
                 if not chosen:
                     raise ValueError("请先多选需要交接的资料")
-                target = filedialog.asksaveasfilename(parent=window, defaultextension=".json", initialfile="RHMath-PDF-项目交接.json", filetypes=[("JSON", "*.json")])
+                target = filedialog.asksaveasfilename(parent=window, defaultextension=".json", initialfile="RHMath-PDF-文献候选.json" if literature else "RHMath-PDF-项目交接.json", filetypes=[("JSON", "*.json")])
                 if not target:
                     return
-                _, count = export_project_handoff(base, chosen, target)
-                messagebox.showinfo("项目交接", f"已导出 {count} 份唯一资料。请在统一项目中心选择交接清单及对应原件；未上传。", parent=window)
+                exporter = export_literature_candidates if literature else export_project_handoff
+                _, count = exporter(base, chosen, target)
+                message = ("请在文献综述工作台导入候选题录，核对作者、DOI 和年份；未上传。" if literature else "请在统一项目中心选择交接清单及对应原件；未上传。")
+                messagebox.showinfo("项目交接", f"已导出 {count} 份唯一资料。" + message, parent=window)
             except (OSError, ValueError, KeyError) as error:
                 messagebox.showerror("交接失败", str(error), parent=window)
         actions = ttk.Frame(window)
@@ -1222,6 +1267,7 @@ def gui():
         ttk.Button(actions, text="检索", command=refresh).pack(side="left", padx=5)
         ttk.Button(actions, text="打开 PDF", command=open_selected).pack(side="left", padx=5)
         ttk.Button(actions, text="导出所选项目交接", command=export_handoff).pack(side="left", padx=5)
+        ttk.Button(actions, text="导出文献候选", command=lambda: export_handoff(True)).pack(side="left", padx=5)
         entry.bind("<Return>", refresh)
         refresh()
     ttk.Button(controls, text="资料检索", command=search_window).pack(side="left")

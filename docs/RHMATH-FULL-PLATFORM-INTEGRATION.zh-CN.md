@@ -1075,3 +1075,9 @@
 - `e23f550` 的[主站全量验收](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/48236767047)显示12项前置、全站构建、真实项目浏览器、原生TeX/Office项目及Office渲染通过，旧Siglum实际字体编译仍失败；[候选合同](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/48236767036)、[PDF采集](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/48236767135)、[独立科研](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/48236766926)通过。
 - [BusyTeX源码链接](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/48236757265)成功，实际WASM 32504837字节，静态上限805306368字节（768 MiB）。增加同一次CI产物的隔离浏览器诊断：先验证原始资源，单独复制匹配JS/WASM，核验精确提交、SHA-256与静态声明后，运行既有中文article/book、双引擎及PDF文字、Biber/MakeIndex验证。保持原始格式作为对照，不修改生产资产、固定摘要或发布门禁。实际候选编译尚待CI。
 - 统一工作台卡片、必需入口与辅助静态交付清单至同一只读构建注册表；保持原页面生成结果与99项交付不变，固定路由和缺失资源回归继续保留。补全主站字体差分原生工具依赖（xelatex、kpsewhich），不掩盖编译故障。
+
+
+## 2026-12-09 PDF 原件交接与文献候选贯通
+
+- `99ba24b` 的[采集器跨平台及Windows便携包验收](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/48243688056)、[候选合同](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/48243688210)、[主站项目浏览器及全站构建](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/48243688190)已通过相应检查；主站旧字体运行时仍失败，不代表发布通过。
+- 桌面采集器复用原件核验，显式选择导出最小题录候选；累计实际读取预算在摘要读取前检查（含重复选择）。文献独立/内嵌工作台接收候选格式，作者、DOI、年份与SHA-256单独保留，不自动升格正式题录、不依据候选DOI自动去重。筛选审计CSV及Meta证据追踪保留候选标记；不上传原件、来源网址、路径、正文摘录；新增Python、JS及实际浏览器回归。候选仍需人工核对，最新提交待CI，不部署。

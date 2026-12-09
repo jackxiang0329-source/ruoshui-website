@@ -75,3 +75,18 @@ console.log(JSON.stringify({metaAssertions:metaTests(globalThis.RHMathReview,glo
  if(checks.some(x=>!x))throw Error('逐次事件审计导出失败：'+JSON.stringify(checks));
  console.log(JSON.stringify({eventExportAssertions:checks.length}));
 }
+
+{
+ const api=globalThis.RHMathReview;
+ const candidate={title:'Collected title',sha256:'a'.repeat(64),authorCandidate:'PDF author',doiCandidate:'10.1234/real',yearCandidate:2025};
+ const input={schema:'rhmath-pdf-literature-candidates/1',records:[candidate,{...candidate,title:'Different PDF',sha256:'b'.repeat(64)}]};
+ const records=api.parsePdfCandidates(input);
+ const p=api.addSource(api.create('Q','C'),'PDF','本机候选','2026-12-09',records);
+ const q=api.addSource(p,'DB','q','2026-12-09',[{title:'Verified',authors:['A'],doi:'10.1234/real',year:2025,journal:'J',url:''}]);
+ const rows=api.replay(q).rows;
+ const checks=[rows.length===3,api.replay(q).counts.duplicates===0,rows[0].record.doi==='',rows[0].record.year===null,rows[0].record.authors.length===0,rows[0].record.pdfCandidate.sha256===candidate.sha256,rows[0].record.pdfCandidate.doiCandidate===candidate.doiCandidate,api.screeningCSV(q).includes(candidate.sha256),api.screeningCSV(q).includes('pdfDoiCandidate'),JSON.stringify(api.replay(q))===JSON.stringify(api.replay(JSON.parse(JSON.stringify(q))))];
+ const rejects=[()=>api.parsePdfCandidates({...input,records:[candidate,candidate]}),()=>api.parsePdfCandidates({...input,records:[{...candidate,url:'private'}]}),()=>api.parsePdfCandidates({...input,records:[{...candidate,sha256:'bad'}]}),()=>api.addSource(p,'DB','q','2026-12-09',[{...records[0],doi:'10.1234/real'}])];
+ for(const fn of rejects){let failed=false;try{fn()}catch{failed=true}checks.push(failed)}
+ if(checks.some(x=>!x))throw Error('PDF 文献候选合同失败 '+JSON.stringify(checks));
+ console.log(JSON.stringify({pdfLiteratureCandidateAssertions:checks.length}));
+}

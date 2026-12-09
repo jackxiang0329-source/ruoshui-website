@@ -973,6 +973,25 @@ try:
         expect(other.locator("#status")).to_contain_text("PDF 交接已核验并原子登记 1 份新资料")
         expect(other.locator("#files")).to_contain_text("collector-renamed.pdf")
         assert int(other.locator("#revision").inner_text().split(" ")[1])==int(before.split(" ")[1])+1
+        review=context.new_page()
+        review.goto(url.replace("research-projects.html","research-review.html"))
+        review.locator("#question").fill("PDF 文献候选")
+        review.locator("#criteria").fill("人工核验")
+        review.locator("#create").click()
+        review.locator("#source").fill("PDF 采集器")
+        review.locator("#query").fill("本机所选资料")
+        review.locator("#date").fill("2026-12-09")
+        candidate={"title":"Collected paper","sha256":hashlib.sha256(pdf).hexdigest(),"authorCandidate":"PDF metadata author","doiCandidate":"10.1234/candidate","yearCandidate":2025}
+        review.locator("#records").set_input_files({"name":"candidates.json","mimeType":"application/json","buffer":json.dumps({"schema":"rhmath-pdf-literature-candidates/1","records":[candidate]}).encode()})
+        review.locator("#add").click()
+        expect(review.locator("#notice")).to_contain_text("PDF 候选已导入")
+        review.locator("#list button").first.click()
+        detail=json.loads(review.locator("#detail").inner_text())
+        assert detail["record"]["doi"]=="" and detail["record"]["year"] is None
+        assert detail["record"]["pdfCandidate"]["sha256"]==candidate["sha256"]
+        assert detail["record"]["pdfCandidate"]["doiCandidate"]==candidate["doiCandidate"]
+        expect(review.locator("#counts")).to_contain_text("去重 0")
+        review.close()
         browser.close()
         print("真实 IndexedDB 保存、文件摘要、任务导航、跨标签页陈旧版本拒绝与导入导出通过")
 finally:
