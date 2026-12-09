@@ -10,6 +10,12 @@
   "directory": "/research-hub.html",
   "domain": "rhmath.pages.dev",
   "deploymentProject": "rhmath",
+  "domainMigration": {
+    "target": "rsbox.pages.dev",
+    "projectCandidate": "rsbox",
+    "status": "pending-availability-and-deployment",
+    "preserveLegacyOrigin": true
+  },
   "sourceDirectory": "cloudflare-rh",
   "outputDirectory": "dist-rh",
   "channels": [
