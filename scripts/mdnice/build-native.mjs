@@ -9,4 +9,5 @@ await cp('cloudflare-rh/public/research-hub.html',out+'/research-hub.html');
 await cp('cloudflare-rh/public/toolbox/index.html',out+'/toolbox/index.html');
 await build({entryPoints:['cloudflare-rh/src/mdnice-renderer.js'],outfile:out+'/toolbox/markdown-pro.mjs',bundle:true,format:'esm',platform:'browser',target:'es2022',legalComments:'inline'});
 
+await build({entryPoints:['cloudflare-rh/src/mdnice-diagram.js'],outfile:out+'/toolbox/mdnice-diagram.mjs',bundle:true,format:'esm',platform:'browser',target:'es2022',legalComments:'inline'});
 const {stageMathJax}=await import('./stage-mathjax.mjs');await stageMathJax(out+'/toolbox');

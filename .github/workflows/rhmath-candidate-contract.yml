@@ -34,12 +34,14 @@ on:
       - 'scripts/build-rh.mjs'
       - 'scripts/test-rhmath-media-subtitles.mjs'
       - 'scripts/test-rhmath-transcribe.mjs'
+      - 'scripts/test-rhmath-transcribe-lifecycle.mjs'
       - 'scripts/rhmath-transcribe.mjs'
       - 'scripts/deploy/cobalt/**'
       - 'scripts/test-rhmath-cobalt-*.mjs'
       - 'scripts/test-rhmath-mdnice*.mjs'
       - 'scripts/mdnice/**'
       - 'cloudflare-rh/src/mdnice-renderer.js'
+      - 'cloudflare-rh/src/mdnice-diagram.js'
       - 'cloudflare-rh/src/media-gateway.mjs'
       - 'cloudflare-rh/src/latex-*.js'
       - 'cloudflare-rh/src/unified-asset-route.mjs'
@@ -89,6 +91,7 @@ jobs:
           node scripts/test-rhmath-media-r2-plan.mjs
           node scripts/test-rhmath-media-subtitles.mjs
           node scripts/test-rhmath-transcribe.mjs
+          node scripts/test-rhmath-transcribe-lifecycle.mjs
           node scripts/test-rhmath-mdnice.mjs
           node scripts/test-rhmath-mdnice-library.mjs
           node scripts/test-rh-latex-dist.mjs

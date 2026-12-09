@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {test} from 'node:test';
-import {themeHtml,validateOrigin,safeRasterData,safeArticleLink} from '../cloudflare-rh/public/toolbox/mdnice-core.js';
+import {themeHtml,validateOrigin,safeRasterData,safeArticleLink,safeDiagramSource} from '../cloudflare-rh/public/toolbox/mdnice-core.js';
 test('separate origin must be explicit, HTTPS and credential-free',()=>{
  const main='https://rhmath.pages.dev';
  assert.equal(validateOrigin({enabled:true,origin:'https://editor.example.org'},main),'https://editor.example.org/');
@@ -47,4 +47,9 @@ test('scoped CSS is inlined only into approved article tags',()=>{
  assert.match(html,/<h2 style="[^"]*color:#123456;font-size:24px/);
  assert.match(html,/<a href="https:\/\/example.org" style="text-decoration:underline"/);
  for(const css of ['body {color:#fff}','p {background:url(https://x)}','p {position:fixed}','p {color:#fff!important}','p, h1 {color:#fff}','@import "x";','p {font-size:1000px}'])assert.throws(()=>themeHtml('<p>x</p>','classic',{...base,css}));
+});
+
+test('Mermaid subset canonicalization rejects active or unbounded input',()=>{
+ assert.equal(safeDiagramSource('flowchart TD\nA[开始] --> B{判断}'),'flowchart TD\nrhnode_A["开始"] --> rhnode_B{"判断"}');
+ for(const source of ['flowchart TD\nclick A href "https://x"','flowchart TD\nA[<img>]','flowchart TD\nA --> B --> C','flowchart TD\n%%{init:{}}%%','sequenceDiagram\nA->B','flowchart TD\nA[https://x]','flowchart TD\n'+Array.from({length:41},(_,i)=>'A'+i+'[节点]').join('\n')])assert.throws(()=>safeDiagramSource(source));
 });

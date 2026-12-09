@@ -1,6 +1,6 @@
 // RHMath 本机离线转写候选工具：仅处理本地文件，显式指定已审核引擎与模型。
 import {spawn} from 'node:child_process';
-import {stat,mkdtemp,readFile,writeFile,rm,mkdir,realpath} from 'node:fs/promises';
+import {stat,mkdtemp,readFile,writeFile,rm,mkdir,realpath,lstat} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {resolve,join,extname} from 'node:path';
 import {pathToFileURL} from 'node:url';
@@ -28,29 +28,42 @@ export function commands(opts,input,wav,prefix){
 export async function runTool(executable,args,timeout,signal){
  return new Promise((ok,fail)=>{
   if(signal?.aborted){fail(Error('已取消'));return}
-  const child=spawn(executable,args,{shell:false,stdio:'ignore',windowsHide:true,signal});let expired=false;
-  const timer=setTimeout(()=>{expired=true;child.kill('SIGKILL')},timeout);
-  child.once('error',e=>{clearTimeout(timer);fail(e)});
-  child.once('close',code=>{clearTimeout(timer);if(expired)fail(Error('处理超时'));else if(code!==0)fail(Error(signal?.aborted?'已取消':'引擎执行失败，退出码 '+code));else ok()});
+  const child=spawn(executable,args,{shell:false,stdio:'ignore',windowsHide:true});
+  let reason=null,childError=null;
+  function stop(message){if(reason)return;reason=message;try{child.kill('SIGKILL')}catch(e){childError=e}}
+  const abort=()=>stop('已取消');
+  const timer=setTimeout(()=>stop('处理超时'),timeout);
+  // 等待 close（包括 spawn error 后的 close），避免先清理、后退出的竞争。
+  child.on('error',e=>{childError=e});
+  child.once('close',code=>{
+   clearTimeout(timer);signal?.removeEventListener('abort',abort);
+   if(reason)fail(Error(reason));else if(childError)fail(childError);else if(code!==0)fail(Error('引擎执行失败，退出码 '+code));else ok();
+  });
+  signal?.addEventListener('abort',abort,{once:true});if(signal?.aborted)abort();
  });
+}
+function checkCancelled(signal){if(signal?.aborted)throw Error('已取消')}
+async function checkNewOutput(output){
+ try{await lstat(output)}catch(e){if(e.code==='ENOENT')return;throw e}
+ throw Error('输出目录或文件已存在，拒绝覆盖');
 }
 async function localFile(path,max=Infinity){const actual=await realpath(resolve(path)),s=await stat(actual);if(!s.isFile()||s.size<=0||s.size>max)throw Error('本地文件无效或过大');return actual}
 export async function transcribe(opts,{runner=runTool,signal}={}){
+ checkCancelled(signal);const output=resolve(opts.output);await checkNewOutput(output);
  const input=await localFile(opts.input,MAX_INPUT),model=await localFile(opts.model),whisper=await localFile(opts.whisper),ffmpeg=await localFile(opts.ffmpeg);
- const output=resolve(opts.output);let created=false;const temp=await mkdtemp(join(tmpdir(),'rhmath-transcript-'));
+ checkCancelled(signal);let created=false;const temp=await mkdtemp(join(tmpdir(),'rhmath-transcript-'));
  try{
   const wav=join(temp,'audio.wav'),prefix=join(temp,'speech');
   const args=commands({...opts,model},input,wav,prefix);
-  await runner(ffmpeg,args.ffmpeg,120000,signal);
-  await localFile(wav,MAX_SECONDS*32000+1024*1024);
-  await runner(whisper,args.whisper,900000,signal);
-  if(signal?.aborted)throw Error('已取消');
+  await runner(ffmpeg,args.ffmpeg,120000,signal);checkCancelled(signal);
+  await localFile(wav,opts.seconds*32000+1024*1024);checkCancelled(signal);
+  await runner(whisper,args.whisper,900000,signal);checkCancelled(signal);
   const sourcePath=await localFile(prefix+'.srt',1024*1024),source=new TextDecoder('utf-8',{fatal:true}).decode(await readFile(sourcePath));
   const files={};for(const fmt of ['srt','vtt','txt'])files[fmt]=convertSubtitles(source,fmt).text;
   // 仅新建输出目录，拒绝覆盖现有成果；失败时清理本次生成的目录。
-  await mkdir(output,{mode:0o700});created=true;
-  for(const [fmt,text] of Object.entries(files))await writeFile(join(output,'transcript.'+fmt),text,{flag:'wx',mode:0o600});
-  return {output,seconds:opts.seconds,formats:Object.keys(files)};
+  checkCancelled(signal);await mkdir(output,{mode:0o700});created=true;
+  for(const [fmt,text] of Object.entries(files)){checkCancelled(signal);await writeFile(join(output,'transcript.'+fmt),text,{flag:'wx',mode:0o600})}
+  checkCancelled(signal);return {output,seconds:opts.seconds,formats:Object.keys(files)};
  }catch(e){if(created)await rm(output,{recursive:true,force:true});throw e}
  finally{await rm(temp,{recursive:true,force:true})}
 }
