@@ -2,7 +2,7 @@ import {mediaCommand,MEDIA_RUNTIME} from './media-local-core.js';
 import {inspectSpeechWav,validateSpeechPlan,SPEECH_BATCH_MAX_BYTES} from './media-speech-audio.js';
 const $=id=>document.getElementById(id),form=$('localForm'),run=$('run'),cancel=$('cancel'),save=$('save'),progress=$('progress'),status=$('status');
 let enabled=false,active=null,outputURL=null,epoch=0;
-function controls(){run.disabled=!enabled||!!active||batchBusy;cancel.disabled=!active;if(typeof batchPlan!=='undefined')batchPlan.disabled=!!active||batchBusy}
+function controls(){run.disabled=!enabled||!!active||batchBusy;cancel.disabled=!active;batchPlan.disabled=!!active||batchBusy;batchSelect.disabled=!!active||batchBusy}
 function release(){if(outputURL)URL.revokeObjectURL(outputURL);outputURL=null;save.hidden=true;save.removeAttribute('href')}
 function fields(){const op=$('operation').value;$('trimFields').hidden=!['trim','frame'].includes(op);$('durationField').hidden=op!=='trim';$('qualityFields').hidden=op!=='compress';$('speechFields').hidden=op!=='speech';$('speechStart').disabled=op!=='speech';$('speechDuration').disabled=op!=='speech'}
 $('operation').addEventListener('change',fields);
@@ -40,13 +40,13 @@ form.addEventListener('submit',async e=>{
 // Worker 持有源 PCM，页面只接收计划和所选分段；旧任务消息不得覆盖新任务。
 let batchEpoch=0,batchWorker=null,batchSegments=[],batchURL=null,batchBusy=false,batchTimer=null;
 const batchForm=$('batchForm'),batchPlan=$('batchPlan'),batchStatus=$('batchStatus'),batchSelect=$('batchSegment'),batchSave=$('batchSave'),batchCancel=$('batchCancel'),batchProgress=$('batchProgress');
-function batchControls(busy){batchBusy=busy;batchPlan.disabled=busy||!!active;batchSelect.disabled=busy;batchCancel.disabled=!busy;controls()}
+function batchControls(busy){batchBusy=busy;batchPlan.disabled=busy||!!active;batchSelect.disabled=busy||!!active;batchCancel.disabled=!busy;controls()}
 function batchRevoke(){if(batchURL)URL.revokeObjectURL(batchURL);batchURL=null;batchSave.hidden=true;batchSave.removeAttribute('href')}
 function batchReset(message=''){batchEpoch++;clearTimeout(batchTimer);batchTimer=null;batchWorker?.terminate();batchWorker=null;batchRevoke();batchSegments=[];batchSelect.replaceChildren();$('batchResults').hidden=true;batchProgress.hidden=true;batchProgress.value=0;batchControls(false);batchStatus.textContent=message}
 function batchWatch(ms){clearTimeout(batchTimer);const id=batchEpoch;batchTimer=setTimeout(()=>{if(id===batchEpoch)batchReset('分段任务超时，已释放资源。')},ms)}
 function batchSelected(){const s=batchSegments[Number(batchSelect.value)];if(!s)return null;$('batchDetail').textContent='原 WAV 起点 '+(s.startMs/1000).toFixed(3)+' 秒；样本 '+s.startSample+'–'+s.endSample+'（右端不含）；'+(s.reason==='quiet'?'低能量切点':s.reason==='limit'?'长度上限切点':'文件结束')+'。';return s}
 function batchPrepare(){
- if(!batchWorker||!batchSelected())return;
+ if(active||!batchWorker||!batchSelected())return;
  batchRevoke();batchControls(true);batchStatus.textContent='正在准备所选分段…';batchWatch(15000);
  try{batchWorker.postMessage({type:'export',index:Number(batchSelect.value)})}catch(e){batchReset('导出失败：'+String(e?.message||e).slice(0,200))}
 }
