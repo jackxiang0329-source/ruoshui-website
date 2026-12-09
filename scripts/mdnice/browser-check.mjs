@@ -122,6 +122,37 @@ try{
  page.once('dialog',d=>d.accept());await page.locator('#projectRegister').click();
  await page.locator('#projectStatus').getByText('相同快照已登记',{exact:false}).waitFor();
  await page.locator('#projectPanel summary').click();
+ // Mock only the fixed pilot endpoints; no live token or upstream AI billing.
+ let aiCalls=0,finish='stop',answer='改写正文';
+ await page.route('**/api/ai/v1/status',route=>route.fulfill({json:{configured:true}}));
+ await page.route('**/api/ai/v1/chat/completions',async route=>{
+  aiCalls++;const request=route.request(),data=request.postDataJSON();
+  assert.equal(request.headers().authorization,'Bearer rhmath-pilot-'+ 'a'.repeat(32));
+  assert.equal(data.model,'rhmath-auto');assert.equal(data.stream,false);
+  assert.match(data.messages[1].content,/导入成功/);
+  await route.fulfill({json:{model:'mock-route',choices:[{message:{content:answer},finish_reason:finish}]}});
+ });
+ await page.locator('#aiPanel summary').click();
+ await page.locator('#aiCheck').click();await page.locator('#aiStatus').getByText('托管服务已配置',{exact:false}).waitFor();
+ await page.locator('#aiToken').fill('rhmath-pilot-'+'a'.repeat(32));
+ await page.locator('#aiScope').selectOption('document');await page.locator('#aiPrepare').click();
+ assert.equal(await page.locator('#aiPayload').textContent(),'# 导入成功');
+ assert.equal(await page.locator('#aiSend').isDisabled(),true);assert.equal(aiCalls,0);
+ await page.locator('#aiConsent').check();await page.locator('#aiSend').click();
+ await page.locator('#aiAnswer').getByText('改写正文').waitFor();assert.equal(aiCalls,1);
+ assert.equal(await page.locator('#source').inputValue(),'# 导入成功');
+ assert.equal(await page.locator('#aiReceipt').textContent(),'请求模式：rhmath-auto · 实际路由：mock-route · 完整结束');
+ assert.equal(await page.locator('#aiApply').isDisabled(),false);
+ assert.equal(await page.evaluate(()=>JSON.stringify(localStorage).includes('rhmath-pilot-')),false);
+ finish='length';await page.locator('#aiConsent').check();await page.locator('#aiSend').click();
+ await page.locator('#aiReceipt').getByText('输出已截断',{exact:false}).waitFor();
+ assert.equal(await page.locator('#aiApply').isDisabled(),true);
+ finish='stop';await page.locator('#aiConsent').check();await page.locator('#aiSend').click();
+ await page.locator('#aiReceipt').getByText('完整结束',{exact:false}).waitFor();
+ await page.locator('#source').fill('修改后原稿');assert.equal(await page.locator('#aiApply').isDisabled(),true);
+ assert.equal(await page.locator('#aiSend').isDisabled(),true);
+ await page.locator('#aiClear').click();assert.equal(await page.locator('#aiToken').inputValue(),'');
+ await page.locator('#aiPanel summary').click();
  await page.locator('#formulaPanel summary').click();
  await page.locator('#formulaSource').fill('\\frac{1}{2}+\\sqrt{x}');
  await page.locator('#formulaRun').click();await page.locator('#formulaPreview:not([hidden])').waitFor();
