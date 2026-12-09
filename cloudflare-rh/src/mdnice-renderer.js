@@ -6,11 +6,24 @@ import {math} from 'micromark-extension-llm-math';
 import {mathFromMarkdown} from 'mdast-util-math';
 import katex from 'katex';
 import Prism from 'prismjs';
+import {safeRasterData,safeArticleLink} from '../public/toolbox/mdnice-core.js';
 const esc=s=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'","&#39;");
-export function renderMarkdown(source){
+export function renderMarkdown(source,options={}){
  if(typeof source!=='string'||source.length>50000)throw Error('Markdown最多5万字符');
  const root=fromMarkdown(source,{extensions:[gfm(),math()],mdastExtensions:[gfmFromMarkdown(),mathFromMarkdown()]});
+ const profile=options.profile??'generic';
+ if(!['generic','wechat','zhihu','juejin'].includes(profile))throw Error('无效发布配置');
+ const refs=new Map(),links=new Map(),notes=new Map(),headings=[];
+ for(const n of root.children){if(n.type==='definition'&&!refs.has(n.identifier))refs.set(n.identifier,n.url);if(n.type==='footnoteDefinition'&&!notes.has(n.identifier))notes.set(n.identifier,n)}
  let count=0;
+ function link(label,url){
+  const safe=safeArticleLink(url);if(!safe)return label+'（链接已省略）';
+  if(profile==='wechat'){if(!links.has(safe))links.set(safe,links.size+1);return label+'<sup>['+links.get(safe)+']</sup>'}
+  return '<a href="'+esc(safe)+'" rel="noopener noreferrer" target="_blank">'+label+'</a>';
+ }
+ function image(alt,url){
+  const safe=safeRasterData(url);return safe?'<img src="'+safe+'" alt="'+esc(alt)+'" style="display:block;max-width:100%;height:auto;margin:12px auto">':'<span>[图片：'+esc(alt)+'；外部图片不自动加载]</span>';
+ }
  function walk(n,depth=0){
   if(++count>30000||depth>80)throw Error('Markdown结构复杂度超限');
   const children=()=> (n.children||[]).map(x=>walk(x,depth+1)).join('');
@@ -19,7 +32,7 @@ export function renderMarkdown(source){
    case 'root':return children();
    case 'text':return esc(n.value);
    case 'paragraph':return wrap('p');
-   case 'heading':return wrap('h'+Math.max(1,Math.min(6,Number(n.depth)||1)));
+   case 'heading':{const level=Math.max(1,Math.min(6,Number(n.depth)||1)),key='rh-h-'+(headings.length+1),label=children();headings.push({key,level,label:plain(n)});return '<h'+level+'>'+label+'</h'+level+'>'}
    case 'strong':return wrap('strong');case 'emphasis':return wrap('em');case 'delete':return wrap('del');
    case 'blockquote':return wrap('blockquote');
    case 'inlineCode':return '<code>'+esc(n.value)+'</code>';
@@ -39,11 +52,11 @@ export function renderMarkdown(source){
    case 'list':return n.ordered?'<ol start="'+Math.max(1,Math.min(1000000,Number(n.start)||1))+'">'+children()+'</ol>':wrap('ul');
    case 'listItem':return '<li>'+(typeof n.checked==='boolean'?(n.checked?'☑ ':'☐ '):'')+children()+'</li>';
    case 'table':return '<table><thead>'+row(n.children[0],true,depth)+'</thead><tbody>'+n.children.slice(1).map(x=>row(x,false,depth)).join('')+'</tbody></table>';
-   case 'link':return '<span>'+children()+' ('+esc(n.url)+')</span>';
-   case 'image':return '<span>[图片：'+esc(n.alt)+'；'+esc(n.url)+']</span>';
-   case 'linkReference':return children()+' ['+esc(n.label||n.identifier)+']';
-   case 'imageReference':return '<span>[图片：'+esc(n.alt)+']</span>';
-   case 'definition':return '<p>['+esc(n.label||n.identifier)+']：'+esc(n.url)+'</p>';
+   case 'link':return link(children(),n.url);
+   case 'image':return image(n.alt,n.url);
+   case 'linkReference':return link(children(),refs.get(n.identifier));
+   case 'imageReference':return image(n.alt,refs.get(n.identifier));
+   case 'definition':return '';
    case 'footnoteReference':return '<sup>['+esc(n.label||n.identifier)+']</sup>';
    case 'footnoteDefinition':return '<blockquote>['+esc(n.label||n.identifier)+'] '+children()+'</blockquote>';
    case 'html':return '<code>'+esc(n.value)+'</code>';
@@ -51,6 +64,9 @@ export function renderMarkdown(source){
   }
  }
  function row(n,head,depth){if(!n)return '';const tag=head?'th':'td';return '<tr>'+n.children.map(c=>'<'+tag+'>'+c.children.map(x=>walk(x,depth+1)).join('')+'</'+tag+'>').join('')+'</tr>'}
- const body=walk(root);
+ function plain(n){return n.value??(n.children||[]).map(plain).join('')}
+ let body=walk(root);
+ if(options.toc===true&&headings.length){body='<p><strong>目录</strong></p><ol>'+headings.map(h=>'<li>'+esc(h.label)+'</li>').join('')+'</ol>'+body}
+ if(links.size){body+='<p><strong>外部链接</strong></p><ol>'+Array.from(links.keys()).map(url=>'<li>'+esc(url)+'</li>').join('')+'</ol>'}
  return {body,html:'<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src \u0027none\u0027; style-src \u0027unsafe-inline\u0027"><title>Markdown 文档</title><style>body{max-width:900px;margin:auto;padding:16px;font:16px/1.6 system-ui;overflow-wrap:anywhere}table{border-collapse:collapse}td,th{border:1px solid #888;padding:6px}pre{white-space:pre-wrap}</style></head><body>'+body+'</body></html>'};
 }
