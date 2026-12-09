@@ -11,4 +11,12 @@ assert.equal(mediaCommand({name:'a.mp4',size:100,operation:'frame',start:1}).mim
 assert.ok(mediaCommand({name:'a.mp4',size:100,operation:'frame',start:1}).args.includes('-frames:v'));
 assert.ok(mediaCommand({name:'a.mkv',size:100,operation:'subtitle'}).args.includes('0:s:0'));
 assert.throws(()=>mediaCommand({name:'a.mp4',size:100,operation:'frame',start:-1}));
-console.log('本地媒体固定指令、输入与资源边界通过');
+for(const name of ['mp4',null,undefined,123,'a.m3u8'])assert.equal(mediaExtension(name),null);
+for(const [operation,quality,cap] of [['mp4','balanced',1280],['webm','balanced',1280],['mute','balanced',1280],['trim','balanced',1280],['frame','balanced',1280],['compress','balanced',960],['compress','small',640]]){
+ const {args}=mediaCommand({name:'input.mkv',size:100,operation,quality});
+ const filter=args[args.indexOf('-vf')+1],unit=operation==='frame'?1:2;
+ assert.ok(filter.startsWith("scale=w='")&&filter.includes(":h='"));
+ assert.equal(filter.split('min('+cap+'/iw,'+cap+'/ih)').length-1,2);
+ assert.equal(filter.split('max('+unit+',').length-1,2);
+}
+console.log('本地媒体固定指令、双向分辨率及资源边界通过');

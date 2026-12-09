@@ -79,6 +79,7 @@ jobs:
           if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then sudo apt-get update && sudo apt-get install -y ffmpeg; fi
           ffmpeg -version | head -n 1
           ffprobe -version | head -n 1
+          node scripts/test-rhmath-media-dimensions.mjs
       - name: Real browser media conversion with synthetic input
         env:
           RHMATH_MEDIA_BROWSER_DEPS: ${{ runner.temp }}/rhmath-local-media

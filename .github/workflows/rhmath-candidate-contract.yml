@@ -33,6 +33,8 @@ on:
       - 'scripts/test-rhmath-media-cooldown.mjs'
       - 'scripts/test-rhmath-media-cooldown-controller.mjs'
       - 'scripts/test-rhmath-media-local.mjs'
+      - 'scripts/test-rhmath-media-dimensions.mjs'
+      - 'cloudflare-rh/public/toolbox/media-local-core.js'
       - 'scripts/test-rhmath-media-assets.mjs'
       - 'scripts/test-rhmath-media-r2-plan.mjs'
       - 'scripts/test-rhmath-media-asset-stream.mjs'

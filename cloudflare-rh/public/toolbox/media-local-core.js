@@ -2,20 +2,26 @@
 export const MAX_LOCAL_MEDIA_BYTES=32*1024*1024;
 export const MEDIA_RUNTIME='/static/media-engine/';
 const inputTypes=['mp4','m4v','mov','webm','mkv','avi','mp3','wav','ogg','opus','m4a','aac','flac','mpeg','mpg'];
-export function mediaExtension(name){const ext=String(name).split('.').pop().toLowerCase();return inputTypes.includes(ext)?ext:null}
+export function mediaExtension(name){if(typeof name!=='string'||!name.includes('.'))return null;const ext=name.split('.').pop().toLowerCase();return inputTypes.includes(ext)?ext:null}
+// 同时限制宽高；按同一比例缩小，视频取偶数以适配 YUV420P。
+function boundedScale(cap,even=true){
+ const factor=`min(1,min(${cap}/iw,${cap}/ih))`,unit=even?2:1;
+ const dimension=axis=>`max(${unit},trunc(${axis}*${factor}/${unit})*${unit})`;
+ return `scale=w='${dimension('iw')}':h='${dimension('ih')}'`;
+}
 export function mediaCommand({name,size,operation,start=0,duration=10,quality='balanced'}){
  const ext=mediaExtension(name);if(!ext||!Number.isSafeInteger(size)||size<=0||size>MAX_LOCAL_MEDIA_BYTES)throw Error('请选择受支持且不超过 32 MiB 的媒体文件');
  const input='input.'+ext,common=['-nostdin','-hide_banner','-protocol_whitelist','file,pipe','-i',input],video=['-map','0:v:0','-map','0:a:0?','-c:v','libx264','-preset','ultrafast','-pix_fmt','yuv420p','-c:a','aac','-b:a','128k','-movflags','+faststart'];
  const choices={
-  mp4:{args:[...video,'-crf','23','-vf',"scale='max(2,trunc(min(1280,iw)/2)*2)':-2"],ext:'mp4',mime:'video/mp4'},
-  webm:{args:['-map','0:v:0','-map','0:a:0?','-c:v','libvpx-vp9','-deadline','realtime','-cpu-used','6','-crf','33','-b:v','0','-vf',"scale='max(2,trunc(min(1280,iw)/2)*2)':-2",'-c:a','libopus'],ext:'webm',mime:'video/webm'},
+  mp4:{args:[...video,'-crf','23','-vf',boundedScale(1280)],ext:'mp4',mime:'video/mp4'},
+  webm:{args:['-map','0:v:0','-map','0:a:0?','-c:v','libvpx-vp9','-deadline','realtime','-cpu-used','6','-crf','33','-b:v','0','-vf',boundedScale(1280),'-c:a','libopus'],ext:'webm',mime:'video/webm'},
   mp3:{args:['-map','0:a:0','-vn','-c:a','libmp3lame','-b:a','128k'],ext:'mp3',mime:'audio/mpeg'},
   wav:{args:['-map','0:a:0','-vn','-c:a','pcm_s16le','-ar','44100','-ac','2'],ext:'wav',mime:'audio/wav'},
-  mute:{args:['-map','0:v:0','-an','-c:v','libx264','-preset','ultrafast','-crf','23','-pix_fmt','yuv420p','-vf',"scale='max(2,trunc(min(1280,iw)/2)*2)':-2"],ext:'mp4',mime:'video/mp4'},
-  compress:{args:[...video,'-crf',quality==='small'?'32':'27','-vf',quality==='small'?"scale='max(2,trunc(min(640,iw)/2)*2)':-2":"scale='max(2,trunc(min(960,iw)/2)*2)':-2"],ext:'mp4',mime:'video/mp4'},
-  frame:{args:['-map','0:v:0','-an','-frames:v','1','-c:v','png','-vf',"scale='min(1280,iw)':-1"],ext:'png',mime:'image/png'},
+  mute:{args:['-map','0:v:0','-an','-c:v','libx264','-preset','ultrafast','-crf','23','-pix_fmt','yuv420p','-vf',boundedScale(1280)],ext:'mp4',mime:'video/mp4'},
+  compress:{args:[...video,'-crf',quality==='small'?'32':'27','-vf',quality==='small'?boundedScale(640):boundedScale(960)],ext:'mp4',mime:'video/mp4'},
+  frame:{args:['-map','0:v:0','-an','-frames:v','1','-c:v','png','-vf',boundedScale(1280,false)],ext:'png',mime:'image/png'},
   subtitle:{args:['-map','0:s:0','-vn','-an','-c:s','srt'],ext:'srt',mime:'application/x-subrip'},
-  trim:{args:[...video,'-crf','23','-vf',"scale='max(2,trunc(min(1280,iw)/2)*2)':-2"],ext:'mp4',mime:'video/mp4'}
+  trim:{args:[...video,'-crf','23','-vf',boundedScale(1280)],ext:'mp4',mime:'video/mp4'}
  };
  if(!Object.hasOwn(choices,operation)||!['balanced','small'].includes(quality))throw Error('无效处理选项');
  let time=['-t','120'];
