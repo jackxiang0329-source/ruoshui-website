@@ -306,7 +306,91 @@ def valid_range(response, saved, url):
             tuple(map(int, match.groups())) == (row["size"], row["total"] - 1, row["total"]) and
             response.headers.get("Content-Encoding", "identity").lower() == "identity")
 
-def collect(start, output, depth=1, stop=None, emit=print):
+MAX_BATCH = 20
+MAX_DYNAMIC_PAGES = 10
+
+def parse_urls(text):
+    result = []
+    for line in text.splitlines():
+        url = urldefrag(line.strip())[0]
+        if not url or url in result:
+            continue
+        origin(url)
+        if len(url) > 4096:
+            raise ValueError("网址长度超限")
+        result.append(url)
+        if len(result) > MAX_BATCH:
+            raise ValueError("每批最多 20 个网址")
+    if not result:
+        raise ValueError("请输入至少一个 HTTP(S) 网址")
+    return result
+
+def render_links(url, scope, robots, delay, stop):
+    """可选隔离浏览器：仅 GET 同源且 robots 允许的资源，不复用个人登录。"""
+    from playwright.sync_api import sync_playwright
+    if not 0.5 <= delay <= 5:
+        raise ValueError("网站要求的间隔不适合动态渲染")
+    requests = 0
+    last = time.monotonic()
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch(headless=True)
+        try:
+            context = browser.new_context(user_agent=AGENT, accept_downloads=False, service_workers="block")
+            page = context.new_page()
+            def guard(route):
+                nonlocal requests, last
+                req = route.request
+                # 页面图片、视频、字体不参与资源链接发现。
+                if (stop.is_set() or requests >= 40 or req.method != "GET" or
+                    req.resource_type not in ("document", "script", "xhr", "fetch") or
+                    not same_link(url, req.url, scope) or not robots.can_fetch(AGENT, req.url)):
+                    route.abort()
+                    return
+                if stop.wait(max(0, delay - (time.monotonic() - last))):
+                    route.abort()
+                    return
+                requests += 1
+                last = time.monotonic()
+                route.continue_()
+            context.route("**/*", guard)
+            # 不允许页面通过 WebSocket 开启额外采集连接。
+            if not hasattr(context, "route_web_socket"):
+                raise ValueError("动态采集需要支持 WebSocket 路由的 Playwright")
+            context.route_web_socket("**/*", lambda ws: ws.close())
+            page.goto(url, wait_until="domcontentloaded", timeout=15000)
+            if not stop.is_set():
+                page.wait_for_timeout(1200)
+            if not same_link(url, page.url, scope) or not robots.can_fetch(AGENT, page.url):
+                raise ValueError("动态页面已离开授权范围")
+            # 不提取页面脚本或浏览器凭据，仅返回链接及标题。
+            rows = page.locator("a[href],iframe[src],embed[src],object[data]").evaluate_all(
+                """nodes => nodes.slice(0, 2000).map(n => [
+                    (n.href || n.src || n.data || '').slice(0,4096),
+                    (n.innerText || n.title || '').slice(0,300),
+                    (n.closest('section,article')?.querySelector('h1,h2,h3,h4')?.textContent || document.title || '').slice(0,300)
+                ])""")
+            return [(href, label, heading) for href, label, heading in rows if href]
+        finally:
+            browser.close()
+
+def collect_batch(urls, output, depth=1, stop=None, emit=print, dynamic=False):
+    addresses = parse_urls("\n".join(urls))
+    stop = stop or threading.Event()
+    reports = []
+    for index, address in enumerate(addresses, 1):
+        if stop.is_set():
+            break
+        emit("任务 " + str(index) + "/" + str(len(addresses)) + "：" + address)
+        try:
+            result = collect(address, output, depth, stop, emit, dynamic=dynamic)
+            reports.append(dict(url=address, status="cancelled" if stop.is_set() else "finished", stats=result))
+        except Exception as error:
+            emit("任务失败：" + clean(str(error)))
+            reports.append(dict(url=address, status="failed", error=str(error)))
+    emit("批次结束：" + str(len(reports)) + "/" + str(len(addresses)) + " 个任务已处理")
+    return reports
+
+def collect(start, output, depth=1, stop=None, emit=print, dynamic=False):
     if not 0 <= depth <= 3:
         raise ValueError("扫描深度须为 0–3")
     stop = stop or threading.Event()
@@ -353,6 +437,7 @@ def collect(start, output, depth=1, stop=None, emit=print):
     seen = set()
     stats = dict(pages=0, downloaded=0, duplicates=0, unchanged=0, resumed=0, retries=0, errors=0, bytes=0)
     attempts = {}
+    dynamic_pages = 0
     pdfs = 0
     requests = 0
     while pending and not stop.is_set() and requests < PAGE_LIMIT + PDF_LIMIT:
@@ -482,7 +567,16 @@ def collect(start, output, depth=1, stop=None, emit=print):
                         raise ValueError("网页体积超限")
                     parser = Links()
                     parser.feed(body.decode(response.headers.get_content_charset() or "utf-8", "replace"))
-                    for href, title, heading in parser.links:
+                    links = parser.links
+                    if dynamic and dynamic_pages < MAX_DYNAMIC_PAGES and not stop.is_set():
+                        dynamic_pages += 1
+                        try:
+                            rendered = render_links(final, scope, robots, delay, stop)
+                            links = links + rendered
+                            emit("动态页面发现链接：" + str(len(rendered)))
+                        except Exception as exc:
+                            emit("动态渲染未完成，继续静态扫描：" + clean(str(exc)))
+                    for href, title, heading in links:
                         link = same_link(final, href, scope)
                         if not link or link in seen or len(pending) >= 2000:
                             continue
@@ -557,6 +651,12 @@ def self_test():
             scope = origin("https://example.com/a")
             self.assertEqual(same_link("https://example.com/a", "x.pdf#page=2", scope), "https://example.com/x.pdf")
             self.assertIsNone(same_link("https://example.com/a", "//other.com/x.pdf", scope))
+        def test_batch_urls(self):
+            self.assertEqual(parse_urls("https://example.com/a#one\nhttps://example.com/a#two\n\nhttps://example.org/b"), ["https://example.com/a", "https://example.org/b"])
+            with self.assertRaises(ValueError):
+                parse_urls("file:///tmp/test")
+            with self.assertRaises(ValueError):
+                parse_urls("\n".join("https://example.com/" + str(i) for i in range(21)))
         def test_catalog(self):
             with tempfile.TemporaryDirectory() as directory:
                 root = Path(directory).resolve() / "example.com"
@@ -711,15 +811,18 @@ def gui():
     from tkinter import ttk, filedialog, messagebox
     app = tk.Tk()
     app.title("RHMath · PDF 智能采集")
-    app.geometry("800x540")
+    app.geometry("840x650")
     frame = ttk.Frame(app, padding=14)
     frame.pack(fill="both", expand=True)
-    url = tk.StringVar()
+    dynamic = tk.BooleanVar(value=False)
     folder = tk.StringVar(value=str(Path.home() / "Documents" / "RHMath-PDF"))
     depth = tk.IntVar(value=1)
-    for title, var in (("网页网址", url), ("保存目录", folder)):
-        ttk.Label(frame, text=title).pack(anchor="w")
-        ttk.Entry(frame, textvariable=var).pack(fill="x", pady=5)
+    ttk.Label(frame, text="网页网址（每行一个，最多 20 个）").pack(anchor="w")
+    urls = tk.Text(frame, height=4, wrap="none")
+    urls.pack(fill="x", pady=5)
+    ttk.Label(frame, text="保存目录").pack(anchor="w")
+    ttk.Entry(frame, textvariable=folder).pack(fill="x", pady=5)
+    ttk.Checkbutton(frame, text="启用动态网页发现（需另装 Playwright Chromium）", variable=dynamic).pack(anchor="w")
     ttk.Button(frame, text="选择保存目录", command=lambda: folder.set(filedialog.askdirectory() or folder.get())).pack(anchor="w")
     ttk.Label(frame, text="同站扫描深度（0=当前网页，1=下一层，最多3）").pack(anchor="w", pady=(8,0))
     ttk.Spinbox(frame, from_=0, to=3, textvariable=depth, width=5).pack(anchor="w")
@@ -734,8 +837,8 @@ def gui():
     def start():
         nonlocal worker
         try:
-            address, directory, layers = url.get().strip(), folder.get().strip(), depth.get()
-            origin(address)
+            addresses, directory, layers = parse_urls(urls.get("1.0", "end")), folder.get().strip(), depth.get()
+            render = dynamic.get()
             if not directory or not 0 <= layers <= 3:
                 raise ValueError("请填写保存目录及有效深度")
         except Exception as exc:
@@ -748,7 +851,7 @@ def gui():
         cancel.configure(state="normal")
         def work():
             try:
-                collect(address, directory, layers, stop, events.put)
+                collect_batch(addresses, directory, layers, stop, events.put, dynamic=render)
             except Exception as exc:
                 events.put("任务失败：" + str(exc))
             finally:
@@ -804,7 +907,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--self-test", action="store_true")
     parser.add_argument("--export-catalog", action="store_true", help="导出保存目录中已有来源台账")
-    parser.add_argument("--url")
+    parser.add_argument("--url", action="append", help="可重复指定，每批最多 20 个")
+    parser.add_argument("--dynamic", action="store_true", help="可选隔离 Chromium 动态链接发现")
     parser.add_argument("--output", default="RHMath-PDF")
     parser.add_argument("--depth", type=int, default=1)
     args = parser.parse_args()
@@ -813,6 +917,8 @@ if __name__ == "__main__":
     if args.export_catalog:
         print(export_catalog(args.output))
     elif args.url:
-        collect(args.url, args.output, args.depth)
+        reports = collect_batch(args.url, args.output, args.depth, dynamic=args.dynamic)
+        if any(row["status"] == "failed" or row.get("stats", {}).get("errors") for row in reports):
+            raise SystemExit(1)
     else:
         gui()
