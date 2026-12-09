@@ -29,7 +29,7 @@ try{
  const hostedPage='<a href="/research-hub.html">平台</a><script type="module" src="./app.mjs"></script><link rel="stylesheet" href="./style.css">';
  const mediaPage='<a href="/research-hub.html">平台</a><a href="/toolbox/media-local.html">本机</a><a href="/toolbox/media-subtitles.html">字幕</a><script type="module" src="/toolbox/media.js"></script>';
  const localPages={};for(const name of ['media-local','media-subtitles']){localPages[name]='<script type="module" src="/toolbox/'+name+'.js"></script>';await put('toolbox/'+name+'.html',localPages[name]);await put('toolbox/'+name+'.js',data);await put('toolbox/'+name+'-core.js',data);}
- const mdnicePage='<script type="module" src="/toolbox/mdnice.js"></script>';await put('toolbox/mdnice.html',mdnicePage);for(const name of ['mdnice.js','mdnice-core.js','mdnice-library.js','mdnice-config.json','markdown-pro.mjs'])await put('toolbox/'+name,data);
+ const mdnicePage='<script type="module" src="/toolbox/mdnice.js"></script>';await put('toolbox/mdnice.html',mdnicePage);for(const name of ['mdnice.js','mdnice-core.js','mdnice-library.js','mdnice-config.json','mdnice-formula.js','mdnice-mathjax.js','mdnice-mathjax.LICENSE','markdown-pro.mjs'])await put('toolbox/'+name,data);
  await put('toolbox/media.html',mediaPage);await put('toolbox/media.js',"import './media-queue.js';");await put('toolbox/media-queue.js',data);
  await put('pdf-collector/index.html',collectorPage);await put('hosted-ai/index.html',hostedPage);
  for(const path of ['pdf-collector/rhmath-pdf-collector.py','pdf-collector/START-RHMATH-PDF.cmd','hosted-ai/app.mjs','hosted-ai/style.css'])await put(path,data);
@@ -46,10 +46,10 @@ try{
   manifest.assets[name]={bytes:Buffer.byteLength(body),sha256:createHash('sha256').update(body).digest('hex')};
  }
  await put('static/latex/runtime-status.json',JSON.stringify(manifest));
- assert.equal((await verifyLatexDist(root)).files,114);
+ assert.equal((await verifyLatexDist(root)).files,117);
  // A pinned manifest can omit an upstream WASM digest (explicit null), or supply a lowercase digest.
  await put('static/latex/runtime-status.json',JSON.stringify({...manifest,upstreamWasmSha256:'b'.repeat(64)}));
- assert.equal((await verifyLatexDist(root)).files,114);
+ assert.equal((await verifyLatexDist(root)).files,117);
  for(const bad of [undefined,'','bad','A'.repeat(64),123]){
   await put('static/latex/runtime-status.json',JSON.stringify({...manifest,upstreamWasmSha256:bad}));
   await assert.rejects(verifyLatexDist(root),/Invalid upstream WASM digest evidence/);
@@ -77,6 +77,7 @@ try{
  await rm(join(root,'toolbox/media.js'));await assert.rejects(verifyLatexDist(root),/ENOENT/);await put('toolbox/media.js',"import './media-queue.js';");
  await rm(join(root,'toolbox/media-queue.js'));await assert.rejects(verifyLatexDist(root),/ENOENT/);await put('toolbox/media-queue.js',data);
  for(const name of ['media-local','media-subtitles']){await put('toolbox/'+name+'.html','invalid');await assert.rejects(verifyLatexDist(root),/Invalid local media entry/);await put('toolbox/'+name+'.html',localPages[name]);for(const suffix of ['.js','-core.js']){await rm(join(root,'toolbox/'+name+suffix));await assert.rejects(verifyLatexDist(root),/ENOENT/);await put('toolbox/'+name+suffix,data)}}
+ for(const name of ['mdnice-formula.js','mdnice-mathjax.js','mdnice-mathjax.LICENSE']){await rm(join(root,'toolbox/'+name));await assert.rejects(verifyLatexDist(root),/ENOENT/);await put('toolbox/'+name,data)}
  await put('toolbox/mdnice.html','invalid');await assert.rejects(verifyLatexDist(root),/Invalid Markdown Nice entry/);await put('toolbox/mdnice.html',mdnicePage);
  await rm(join(root,'toolbox/markdown-pro.mjs'));await assert.rejects(verifyLatexDist(root),/ENOENT/);await put('toolbox/markdown-pro.mjs',data);
  await put('hosted-ai/index.html','invalid');await assert.rejects(verifyLatexDist(root),/Invalid hosted AI entry/);await put('hosted-ai/index.html',hostedPage);
@@ -106,7 +107,7 @@ try{
  }
  const alias=root+'-link';await symlink(root,alias,'dir');
  try{await assert.rejects(verifyLatexDist(alias),/Expected asset directory/)}finally{await rm(alias)}
- assert.equal((await verifyLatexDist(root)).files,114);
+ assert.equal((await verifyLatexDist(root)).files,117);
  console.log('20 static release gate regression checks passed (synthetic assets, not WASM).');
 }finally{await rm(root,{recursive:true,force:true})}
 

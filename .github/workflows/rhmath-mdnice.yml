@@ -96,6 +96,8 @@ jobs:
         run: |
           node --check cloudflare-rh/public/toolbox/mdnice.js
           node --check cloudflare-rh/public/toolbox/mdnice-core.js
+          node --check cloudflare-rh/public/toolbox/mdnice-formula.js
+          node --check scripts/mdnice/stage-mathjax.mjs
           node --check cloudflare-rh/public/toolbox/mdnice-library.js
           node --check cloudflare-rh/src/mdnice-renderer.js
           node --check scripts/mdnice/browser-check.mjs

@@ -40,6 +40,7 @@ await stage('打包按需私有 OCR 客户端',()=>build({entryPoints:['cloudfla
 await stage('打包按需 Office 文本转换',()=>build({entryPoints:['cloudflare-rh/src/toolbox-office.js'],outfile:destination+'/toolbox/office.mjs',bundle:true,format:'esm',platform:'browser',target:'es2022',legalComments:'inline'}));
 await stage('打包按需 Markdown 编辑器',()=>build({entryPoints:['cloudflare-rh/src/toolbox-markdown.js'],outfile:destination+'/toolbox/markdown.mjs',bundle:true,format:'esm',platform:'browser',target:'es2022',legalComments:'inline'}));
 await stage('打包专业 Markdown 排版',()=>build({entryPoints:['cloudflare-rh/src/mdnice-renderer.js'],outfile:destination+'/toolbox/markdown-pro.mjs',bundle:true,format:'esm',platform:'browser',target:'es2022',legalComments:'inline'}));
+await stage('准备 Markdown 公式 SVG 引擎',async()=>{const {stageMathJax}=await import('./mdnice/stage-mathjax.mjs');await stageMathJax(destination+'/toolbox')});
 await stage('准备 TeX 运行时资源',()=>stageLatex(destination+'/static/latex'));
 await stage('复制 KaTeX 与 PDF.js 资源',async()=>{
  await mkdir(destination+'/static/latex/katex',{recursive:true});
