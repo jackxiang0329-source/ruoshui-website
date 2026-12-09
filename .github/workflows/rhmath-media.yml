@@ -33,6 +33,7 @@ jobs:
           node scripts/test-rhmath-media-cooldown-controller.mjs
           node --check cloudflare-rh/public/toolbox/media-local.js
           node scripts/test-rhmath-media-local.mjs
+          node scripts/test-rhmath-media-speech.mjs
           node scripts/test-rhmath-media-assets.mjs
           node scripts/test-rhmath-media-r2-plan.mjs
           node scripts/test-rhmath-media-asset-stream.mjs
@@ -78,6 +79,7 @@ jobs:
           ffmpeg -version | head -n 1
           ffprobe -version | head -n 1
           node scripts/test-rhmath-media-dimensions.mjs
+          node scripts/test-rhmath-media-speech-native.mjs
       - name: Real browser media conversion with synthetic input
         env:
           RHMATH_MEDIA_BROWSER_DEPS: ${{ runner.temp }}/rhmath-local-media
