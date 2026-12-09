@@ -150,6 +150,9 @@
         "scripts/test-ruoshui-api-security-gate.mjs"
       ],
       [
+        "scripts/test-ruoshui-exam-request.mjs"
+      ],
+      [
         "scripts/test-rhmath-network-core.mjs"
       ],
       [
