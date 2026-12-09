@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {hostedAi,MODELS,validatePilotBody} from '../cloudflare-rh/src/rhmath-hosted-ai.mjs';
-const token='a'.repeat(40),url='https://example.test/api/ai/v1/chat/completions';
+const token='rhmath-pilot-'+'a'.repeat(40),url='https://example.test/api/ai/v1/chat/completions';
 const body={model:'rhmath-auto',messages:[{role:'user',content:'计算 2+2'}],stream:false};
 const req=(b=body,t=token,method='POST')=>new Request(url,{method,headers:{Authorization:'Bearer '+t,'Content-Type':'application/json'},...(method==='POST'?{body:JSON.stringify(b)}:{})});
 const success={choices:[{message:{content:'4'},finish_reason:'stop'}]};
@@ -62,4 +62,14 @@ test('auto routes bounded inline PNG only to Qwen, never sends image to text fal
 test('deep supports 8192 tokens but auto and fast remain bounded',async()=>{
  const f=fixture();assert.equal((await hostedAi(req({...body,model:'rhmath-deep',max_tokens:8192}),f.env)).status,200);assert.equal(f.calls[0][1].max_tokens,8192);assert.equal(f.reservations[0][1],8192);
  assert.equal((await hostedAi(req({...body,max_tokens:8192}),f.env)).status,400);
+});
+
+test('original workbench image labels are merged into one bounded text part',async()=>{
+ const image={type:'image_url',image_url:{url:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aKZ8AAAAASUVORK5CYII='}};
+ const f=fixture(),b={...body,messages:[{role:'user',content:[{type:'text',text:'题目'},{type:'text',text:'参考图像：第一页'},image]}]};
+ assert.equal((await hostedAi(req(b),f.env)).status,200);assert.deepEqual(f.calls[0][1].messages[0].content,[{type:'text',text:'题目\n参考图像：第一页'},image]);assert.equal(f.calls[0][0],MODELS['rhmath-vision']);
+ const bad=fixture();assert.equal((await hostedAi(req({...b,messages:[{role:'user',content:[{type:'text',text:'题目'},image,image]}]}),bad.env)).status,400);assert.equal(bad.calls.length,0);
+});
+test('legacy/unmarked server secret cannot activate the pilot',async()=>{
+ const f=fixture();f.env.RHMATH_AI_PILOT_TOKEN='a'.repeat(40);assert.equal((await hostedAi(req(body,'a'.repeat(40)),f.env)).status,503);assert.equal(f.calls.length,0);
 });

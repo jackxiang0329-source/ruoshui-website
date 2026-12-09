@@ -11,7 +11,7 @@ $('clear').onclick=()=>{if(active)return;for(const id of ['token','prompt','imag
 $('ask').onsubmit=async event=>{
  event.preventDefault();if(active||!ready||!$('consent').checked)return;
  const token=$('token').value,model=$('mode').value,prompt=$('prompt').value.trim(),image=$('image').files?.[0];
- if(token.length<32||token.length>256||!prompt){status('请输入有效令牌与问题。');return}
+ if(!/^rhmath-pilot-[A-Za-z0-9_-]{32,128}$/.test(token)||!prompt){status('请输入 rhmath-pilot- 开头的独立访问令牌与问题。');return}
  if(image&&(!['rhmath-auto','rhmath-vision'].includes(model)||image.size>1048576||!['image/png','image/jpeg','image/webp'].includes(image.type))||!image&&model==='rhmath-vision'){status('图片模式或文件大小/格式不匹配。');return}
  if(new TextEncoder().encode(prompt).byteLength>22000){status('问题文字过长。');return}
  const controller=new AbortController();active=controller;busy(true);$('consent').checked=false;$('answer').textContent='';$('receipt').textContent='';status('请求已准备，等待模型响应。');
