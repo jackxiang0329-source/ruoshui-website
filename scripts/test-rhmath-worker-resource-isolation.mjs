@@ -37,5 +37,19 @@ reset();const f=await send(MEDIA_PREFIX+'core/ffmpeg-core.wasm',both);assert.equ
 assert.deepEqual(count,{latexHead:0,latexGet:0,mediaHead:0,mediaGet:1,static:0});
 reset();assert.deepEqual(await (await send('/api/media/config',both)).json(),{enabled:false,accessRequired:true});
 assert.equal((await send('/api/ai/unknown',both)).status,404);zero();
+// Private backup must never use either public resource bucket or static fallback.
+assert.equal((await send('/api/mdnice/v1/library',both)).status,503);zero();
+assert.deepEqual(await (await send('/api/mdnice/v1/status',both)).json(),{configured:false,scope:'single-private-workspace'});zero();
+let privateReads=0,privateWrites=0,limitCalls=0;
+const privateEnv={MDNICE_SYNC_ENABLED:'1',MDNICE_SYNC_TOKEN_SHA256:'0'.repeat(64),MDNICE_SYNC_LIMIT:{limit:async()=>{limitCalls++;return {success:true}}},MDNICE_PRIVATE_BUCKET:{get:async()=>{privateReads++;throw Error('unauthorized private read')},put:async()=>{privateWrites++;throw Error('unauthorized private write')}}};
+const all={...both,...privateEnv};
+assert.equal((await send('/api/mdnice/v1/library',all)).status,401);
+assert.equal(limitCalls,1);assert.equal(privateReads+privateWrites,0);zero();
+assert.equal((await send('/api/mdnice/v1/library?x=1',all)).status,403);
+assert.equal((await send('/api/mdnice/v1/library',all,'POST')).status,405);
+assert.equal(limitCalls,1);assert.equal(privateReads+privateWrites,0);zero();
+assert.equal((await send(manifests[0],all)).status,200);
+assert.equal((await send(manifests[1],all)).status,200);
+assert.equal(privateReads+privateWrites,0);assert.equal(limitCalls,1);reset();
 assert.equal(await (await send('/toolbox/mdnice.html',both)).text(),'/toolbox/mdnice.html');assert.equal(count.static,1);
 console.log('PASS: shared Worker resource namespaces, independent enablement, invalid request zero reads, API and static fallback isolation (mock R2)');
