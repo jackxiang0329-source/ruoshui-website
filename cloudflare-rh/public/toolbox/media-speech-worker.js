@@ -20,7 +20,7 @@ self.onmessage=async({data})=>{
   }else if(data?.type==='preview'){
    const index=data.index;
    if(!bytes||!segments||!Number.isInteger(index)||index<0||index>=segments.length)throw Error('无效分段序号');
-   try{const r=compareSpeechPreview(exportSpeechSegment(bytes,segments[index]));self.postMessage({type:'preview',index,original:r.original,enhanced:r.enhanced,warnings:r.warnings,wav:r.wav.buffer},[r.wav.buffer])}
+   try{const r=compareSpeechPreview(exportSpeechSegment(bytes,segments[index]),data.mode??'enhanced');self.postMessage({type:'preview',index,original:r.original,enhanced:r.enhanced,warnings:r.warnings,wav:r.wav.buffer},[r.wav.buffer])}
    catch(e){self.postMessage({type:'preview-error',index,message:String(e?.message||e).slice(0,200)})}
   }else throw Error('未知分段请求');
  }catch(e){bytes=null;segments=null;self.postMessage({type:'error',message:String(e?.message||e).slice(0,200)})}
