@@ -11,3 +11,5 @@ await build({entryPoints:['cloudflare-rh/src/mdnice-renderer.js'],outfile:out+'/
 
 await build({entryPoints:['cloudflare-rh/src/mdnice-diagram.js'],outfile:out+'/toolbox/mdnice-diagram.mjs',bundle:true,format:'esm',platform:'browser',target:'es2022',legalComments:'inline'});
 const {stageMathJax}=await import('./stage-mathjax.mjs');await stageMathJax(out+'/toolbox');
+
+for(const file of ['research-project-core.mjs','research-project-store.mjs'])await cp('cloudflare-rh/public/'+file,out+'/'+file);
