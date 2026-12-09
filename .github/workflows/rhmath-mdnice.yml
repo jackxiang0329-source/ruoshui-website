@@ -111,11 +111,15 @@ jobs:
           node --check cloudflare-rh/src/mdnice-diagram.js
           node --check scripts/mdnice/browser-check.mjs
       - run: node --test scripts/test-rhmath-mdnice.mjs scripts/test-rhmath-mdnice-library.mjs scripts/test-rhmath-mdnice-sync.mjs scripts/test-rhmath-mdnice-renderer.mjs
-      - run: node scripts/mdnice/build-native.mjs
       - name: Install pinned browser runner separately
         run: |
           npm install --prefix "$RUNNER_TEMP/mdnice-browser" --no-package-lock --ignore-scripts playwright@1.58.2
           "$RUNNER_TEMP/mdnice-browser/node_modules/.bin/playwright" install --with-deps chromium firefox webkit
+      - name: Independent real Chromium formula width test
+        run: |
+          cp scripts/mdnice/math-fit-browser-check.mjs "$RUNNER_TEMP/mdnice-browser/math-fit-browser-check.mjs"
+          node "$RUNNER_TEMP/mdnice-browser/math-fit-browser-check.mjs" "$PWD/cloudflare-rh/public/toolbox/mdnice-core.js"
+      - run: node scripts/mdnice/build-native.mjs
       - name: Real browser desktop and mobile viewport
         run: |
           cp scripts/mdnice/browser-check.mjs "$RUNNER_TEMP/mdnice-browser/browser-check.mjs"
