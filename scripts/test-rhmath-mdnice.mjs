@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {test} from 'node:test';
-import {themeHtml,validateOrigin,safeRasterData,safeArticleLink,safeDiagramSource,prepareAiSnapshot,aiSnapshotMatches,buildAiRequest,parseAiCompletion,applyAiSnapshot} from '../cloudflare-rh/public/toolbox/mdnice-core.js';
+import {themeHtml,validateOrigin,safeRasterData,safeArticleLink,safeDiagramSource,prepareAiSnapshot,aiSnapshotMatches,buildAiRequest,parseAiCompletion,applyAiSnapshot,findEditorText,replaceEditorText,editorStats,editorSnippet} from '../cloudflare-rh/public/toolbox/mdnice-core.js';
 test('separate origin must be explicit, HTTPS and credential-free',()=>{
  const main='https://rhmath.pages.dev';
  assert.equal(validateOrigin({enabled:true,origin:'https://editor.example.org'},main),'https://editor.example.org/');
@@ -98,4 +98,18 @@ test('private sync is explicit and conditionally writes fixed same-origin routes
  assert.match(js,/fetch\('\/api\/mdnice\/v1\/'\+path/);
  assert.match(js,/'If-None-Match':'\*'/);assert.match(js,/'If-Match':version/);
  assert.match(js,/if\(r\.status===412\)/);assert.match(js,/mergeBackup\(library,raw,id\)/);
+});
+
+test('literal editor operations preserve source and bound output',()=>{
+ assert.equal(findEditorText('a.a.a','.',4),1);
+ assert.equal(findEditorText('甲乙甲','甲',1),2);
+ assert.equal(findEditorText('甲','乙',0),-1);
+ assert.deepEqual(replaceEditorText('a.a','.', '$&',0,0,true),{body:'a$&a',count:1,start:0,end:0});
+ assert.equal(replaceEditorText('甲乙','甲','',0,1).body,'乙');
+ assert.throws(()=>replaceEditorText('甲乙','甲','丙',1,2));
+ assert.throws(()=>replaceEditorText('x'.repeat(50000),'x','xx',0,0,true));
+ assert.deepEqual(editorStats('甲😀\n乙'),{characters:4,nonSpace:3,lines:2});
+ const table=editorSnippet('原文',0,2,'table');assert.equal(table.start,2);assert.match(table.text,/\| 列1 \|/);
+ const bold=editorSnippet('甲',0,1,'bold');assert.equal(bold.text,'**甲**');assert.equal(bold.selectStart,2);
+ assert.throws(()=>editorSnippet('x',0,1,'unknown'));
 });
