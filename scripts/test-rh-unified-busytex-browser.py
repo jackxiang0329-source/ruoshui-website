@@ -6,10 +6,37 @@ from playwright.sync_api import sync_playwright, expect
 ORIGIN="http://127.0.0.1:4173"
 FIXTURES=[
     ("pdflatex",r"\documentclass{article}\begin{document}RHMathUnifiedPDF\end{document}",["RHMathUnifiedPDF"]),
-    ("xelatex",r"\documentclass[UTF8,fontset=fandol]{ctexart}\begin{document}中文统一编译 RHMathUnifiedXe\input{chapters/child}\end{document}",["中文统一编译","RHMathUnifiedXe","中文附件内容"]),
+    ("xelatex",r"""\documentclass[UTF8,fontset=fandol]{ctexart}
+\begin{document}
+中文统一编译 RHMathUnifiedXe
+\par
+\input{chapters/child}
+\end{document}""",["中文统一编译","RHMathUnifiedXe","中文附件内容"]),
 ]
 
-def compile_fixture(page,engine,source,tokens):
+# Keep the original basic/Chinese cases; add a separate real multipass fixture.
+MULTIPASS_SOURCE=r"""\documentclass{article}
+\begin{document}
+\begin{equation}
+1+1=2\label{eq:unified}
+\end{equation}
+RHMathUnifiedReference \ref{eq:unified}.
+RHMathUnifiedCitation \cite{unified}.
+\bibliographystyle{plain}
+\bibliography{references}
+\end{document}"""
+MULTIPASS_BIB="@article{unified,author={Example, Alice},title={{RHMathUnifiedBibliographyMarker}},journal={Fixture Journal},year={2026}}"
+MULTIPASS_TOKENS=["RHMathUnifiedReference1.","RHMathUnifiedCitation[1].","RHMathUnifiedBibliographyMarker"]
+
+def add_dependency(page,path,text):
+    page.locator("details").filter(has=page.locator("#newPath")).evaluate("(node) => node.open = true")
+    page.locator("#newPath").fill(path)
+    page.locator("#newFile").click()
+    page.locator("#dependencyText").fill(text)
+    page.locator("#saveDependency").click()
+    expect(page.locator("#compile")).to_be_enabled(timeout=10000)
+
+def compile_fixture(page,engine,source,tokens,require_reusable=False):
     page.locator("#source").fill(source)
     page.locator("#engine").select_option(engine)
     page.locator("#compile").click()
@@ -17,6 +44,9 @@ def compile_fixture(page,engine,source,tokens):
     status=page.locator("#status").inner_text()
     if "PDF 已生成" not in status:
         raise AssertionError(status+"\n"+page.locator("#log").inner_text()[-24000:])
+    if require_reusable:
+        assert "不复用本次结果" not in status,status
+        expect(page.locator("#autoCompileInfo")).to_have_text("真实引擎编译完成。")
     with page.expect_download() as download:
         page.locator("#pdfDownload").click()
     path=Path(download.value.path())
@@ -25,10 +55,12 @@ def compile_fixture(page,engine,source,tokens):
     text="".join(subprocess.check_output(["pdftotext",str(path),"-"],text=True).split())
     for token in tokens: assert token in text, "Missing PDF text "+token
     print("PASS: main-site unified",engine,len(raw),"bytes",flush=True)
+    return raw
 
 with sync_playwright() as p:
     browser=p.chromium.launch()
-    for engine,source,tokens in FIXTURES:
+    for engine,source,tokens in FIXTURES+[("pdflatex",MULTIPASS_SOURCE,MULTIPASS_TOKENS)]:
+        multipass=source==MULTIPASS_SOURCE
         context=browser.new_context(service_workers="block",accept_downloads=True)
         requests=[];blocked=[]
         def route(r):
@@ -44,13 +76,41 @@ with sync_playwright() as p:
             expect(page.locator("#unifiedBusytex")).to_be_checked()
             # 编译必须直接使用构建配置的默认内核，而非测试手动勾选。
             if engine=="xelatex":
-                page.locator("details").filter(has=page.locator("#newPath")).evaluate("(node) => node.open = true")
-                page.locator("#newPath").fill("chapters/child.tex")
-                page.locator("#newFile").click()
-                page.locator("#dependencyText").fill("中文附件内容")
-                page.locator("#saveDependency").click()
-                expect(page.locator("#compile")).to_be_enabled(timeout=10000)
-            compile_fixture(page,engine,source,tokens)
+                add_dependency(page,"chapters/child.tex","中文附件内容")
+            if multipass:
+                add_dependency(page,"references.bib",MULTIPASS_BIB)
+            raw=compile_fixture(page,engine,source,tokens,require_reusable=multipass)
+            if engine=="xelatex":
+                # Verify actual returned XDV SyncTeX and real main-editor
+                # forward navigation, not just PDF existence or a status label.
+                expect(page.locator("#syncDownload")).to_be_enabled()
+                with page.expect_download() as sync_download:
+                    page.locator("#syncDownload").click()
+                sync=Path(sync_download.value.path()).read_text(encoding="utf-8")
+                for header in ("Output:xdv","Unit:1","Magnification:1000","X Offset:4736287","Y Offset:4736287"):
+                    assert header in sync.splitlines(),header
+                assert "chapters/child.tex" in sync
+                page.locator("#previewMode").select_option("canvas")
+                expect(page.locator("#pdfCanvas canvas")).to_have_count(1,timeout=30000)
+                page.locator("#source").focus()
+                selection=page.locator("#source").evaluate(r"(el)=>{const start=el.value.indexOf('中文统一编译 RHMathUnifiedXe');el.setSelectionRange(start,start);return el.value.slice(0,el.selectionStart).split('\n').length}")
+                assert selection==3,selection
+                expect(page.locator("#syncMain")).to_be_enabled()
+                page.locator("#syncMain").click()
+                expect(page.locator("#syncInfo")).to_contain_text("已定位 main.tex:3 · 第 1 页",timeout=30000)
+                print("PASS: main-site actual XeLaTeX XDV SyncTeX exact source line navigation",flush=True)
+            if multipass:
+                bridge_url=ORIGIN+"/texlyre/rhmath-bridge/bridge.html"
+                assert requests.count(bridge_url)==1,requests.count(bridge_url)
+                # No editing, no forced compile. A second click must reuse only
+                # the verified same-runtime result and return byte-identical PDF.
+                page.locator("#compile").click()
+                expect(page.locator("#status")).to_contain_text("复用本次会话完全相同的成功输入")
+                with page.expect_download() as cached:
+                    page.locator("#pdfDownload").click()
+                assert Path(cached.value.path()).read_bytes()==raw
+                assert requests.count(bridge_url)==1
+                print("PASS: main-site unified real reference/BibTeX and same-runtime PDF reuse",flush=True)
             assert not blocked,blocked
             for name in ("texlive-rhmath-zh.js","texlive-rhmath-zh.data"):
                 assert ORIGIN+"/texlyre/core/busytex/"+name in requests,name

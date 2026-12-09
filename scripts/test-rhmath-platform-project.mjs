@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {MODULES,newProject,validateProject,parseProject,importAsNew,changeProject,fileReference,taskRoute,MAX_FILE_BYTES,verifyMeasurementRecord,verifyComputeRecord,runProjectWorker,executionReadiness,executeProjectTask,planProjectBatch,executeProjectBatch,prepareProjectHandoff,executeProjectHandoffPipeline,projectPlanningMessages,parseProjectPlanningReply,validateProjectBatchProposal,prepareProjectBatchResume,prepareProjectPipelineResume,extractProjectResult,collectProjectEvidence,verifyProjectResultBundle,prepareProjectPublicationReference,parseProjectPublicationReference,verifyProjectPublicationReference,formatProjectPublicationReport,prepareProjectPublicationReport,formatProjectPublicationTex,prepareProjectPublicationTex,formatProjectPublicationOffice,prepareProjectPublicationOffice,auditProjectSources,MAX_SOURCE_AUDIT_BYTES} from '../cloudflare-rh/public/research-project-core.mjs';
+import {MODULES,newProject,validateProject,parseProject,importAsNew,changeProject,fileReference,taskRoute,MAX_FILE_BYTES,verifyMeasurementRecord,verifyComputeRecord,runProjectWorker,executionReadiness,projectTaskOverview,projectReceiptImpact,executeProjectTask,planProjectBatch,expandProjectBatch,executeProjectBatch,prepareProjectHandoff,executeProjectHandoffPipeline,projectPlanningMessages,parseProjectPlanningReply,validateProjectBatchProposal,prepareProjectBatchResume,prepareProjectPipelineResume,extractProjectResult,collectProjectEvidence,verifyProjectResultBundle,prepareProjectPublicationReference,parseProjectPublicationReference,verifyProjectPublicationReference,formatProjectPublicationReport,prepareProjectPublicationReport,formatProjectPublicationTex,prepareProjectPublicationTex,formatProjectPublicationOffice,prepareProjectPublicationOffice,auditProjectSources,MAX_SOURCE_AUDIT_BYTES} from '../cloudflare-rh/public/research-project-core.mjs';
 const id=n=>n.toString(16).padStart(32,'0'),hash=n=>n.toString(16).padStart(64,'0');
 const p=newProject(id(1),'综合科研');assert.equal(p.revision,0);
 const f={sha256:hash(1),name:'实验.csv',bytes:8};
@@ -55,6 +55,37 @@ const ref=await fileReference(new File(['abc'],'data.txt'));assert.equal(ref.sha
  await assert.rejects(auditProjectSources(a,huge),/128 MiB/);
  await assert.rejects(auditProjectSources(a,[{name:'bad.txt',size:2,async arrayBuffer(){return new Uint8Array([1]).buffer}}]),/长度/);
  console.log('共享资料原件批量摘要核验回归通过');
+}
+// Task edits retain identity, preserve title-only receipts, and invalidate execution evidence transitively.
+{
+ const first=id(20),second=id(21),third=id(22),independent=id(23),later=id(24);
+ let plan=newProject(id(19),'任务编辑');
+ const put=command=>plan=changeProject(plan,plan.revision,command);
+ for(const n of [1,2])put({type:'add-file',file:{sha256:hash(n),name:n+'.json',bytes:3}});
+ for(const [key,deps] of [[first,[]],[second,[first]],[third,[second]],[independent,[]],[later,[]]])put({type:'add-task',task:{id:key,module:'math',title:'计划'+key.slice(-2),inputs:[hash(1)],dependsOn:deps}});
+ const receipt=(n,deps=[])=>({kind:'math-local-executed/1',recordSha256:hash(n+10),inputSha256:hash(n+20),resultSha256:hash(n+30),recordBytes:3,boundInput:hash(1),dependencies:deps});
+ const bind=(key,n)=>({id:key,recordSha256:hash(n+10),resultSha256:hash(n+30)});
+ // Validate a synthetic receipt graph only; this does not create authenticated execution evidence.
+ plan.tasks[0].receipt=receipt(20);plan.tasks[1].receipt=receipt(21,[bind(first,20)]);plan.tasks[2].receipt=receipt(22,[bind(second,21)]);plan.tasks[3].receipt=receipt(23);plan=validateProject(plan);
+ const edit={type:'edit-task',id:first,title:plan.tasks[0].title,inputs:[hash(1)],dependsOn:[]},before=JSON.stringify(plan);
+ assert.deepEqual(changeProject(plan,plan.revision,edit),plan);
+ const renamed=changeProject(plan,plan.revision,{...edit,title:'改名'});
+ assert.equal(renamed.revision,plan.revision+1);
+ assert.equal(renamed.tasks[0].title,'改名');assert.deepEqual(renamed.tasks.map(t=>t.receipt),plan.tasks.map(t=>t.receipt));
+ const changed=changeProject(plan,plan.revision,{...edit,inputs:[hash(2)]});
+ assert.equal(changed.tasks[0].receipt,undefined);assert.equal(changed.tasks[1].receipt,undefined);assert.equal(changed.tasks[2].receipt,undefined);
+ assert.deepEqual(changed.tasks[3].receipt,plan.tasks[3].receipt);
+ assert.equal(changed.tasks[0].id,first);assert.equal(changed.tasks[0].module,'math');
+ assert.deepEqual(changed.tasks[0].inputs,[hash(2)]);assert.deepEqual(changed.tasks[1].dependsOn,[first]);
+ assert.equal(JSON.stringify(plan),before);
+ const detached=changeProject(plan,plan.revision,{type:'edit-task',id:second,title:plan.tasks[1].title,inputs:[hash(1)],dependsOn:[]});
+ assert.equal(detached.tasks[1].receipt,undefined);assert.equal(detached.tasks[2].receipt,undefined);assert.deepEqual(detached.tasks[0].receipt,plan.tasks[0].receipt);
+ for(const bad of [{...edit,dependsOn:[first]},{...edit,dependsOn:[later]},{...edit,inputs:[hash(99)]},{...edit,inputs:[hash(1),hash(1)]},{...edit,title:'\n'},{...edit,receipt:{}},{...edit,module:'research'}])assert.throws(()=>changeProject(plan,plan.revision,bad),/无效/);
+ assert.throws(()=>changeProject(plan,plan.revision-1,edit),/版本/);
+ assert.throws(()=>changeProject(plan,plan.revision,{...edit,id:id(99)}),/不存在/);
+ const handoffPlan=validateProject({...plan,tasks:[...plan.tasks,{id:id(25),module:'research',title:'交接任务',inputs:[hash(2)],dependsOn:[first],handoff:{source:first,adapter:'math-samples-describe',sourceRecordSha256:plan.tasks[0].receipt.recordSha256}}]});
+ assert.throws(()=>changeProject(handoffPlan,handoffPlan.revision,{...edit,id:id(25)}),/重新生成/);
+ console.log('任务原位编辑、版本控制和回执级联失效回归通过');
 }
 const read=p=>readFileSync(new URL('../cloudflare-rh/public/'+p,import.meta.url),'utf8');
 for(const m of Object.values(MODULES)){const [route,anchor]=m.href.split('#');assert.ok(route.startsWith('/')&&!route.startsWith('//'));if(route.endsWith('.html')){const source=read(route.slice(1));if(anchor)assert.ok(source.includes('id="'+anchor+'"'),m.href)}}
@@ -138,6 +169,18 @@ for(const file of [mathRef,researchRef,measureRef])chain=apply(chain,{type:'add-
 for(const task of planned)chain=apply(chain,{type:'add-task',task});
 assert.equal(executionReadiness(chain,id(40)).ready,true);
 assert.equal(executionReadiness(chain,id(41)).ready,false);
+const beforeOverview=JSON.stringify(chain),initialOverview=projectTaskOverview(chain);
+assert.deepEqual(initialOverview.counts,{total:3,executed:0,recomputed:0,planned:3,ready:1,blocked:2,navigationOnly:0});
+assert.equal(JSON.stringify(chain),beforeOverview);
+assert.equal(initialOverview.tasks[1].canSelectBatch,true);
+assert.equal(initialOverview.tasks[1].gate.ready,false);
+assert.equal(initialOverview.tasks[1].canReplay,false);
+for(const row of initialOverview.tasks)assert.deepEqual(row.gate,executionReadiness(chain,row.id));
+const mixedOverview=projectTaskOverview(apply(chain,{type:'add-task',task:{id:id(1000),module:'latex',title:'排版',inputs:[],dependsOn:[]}}));
+assert.equal(mixedOverview.counts.navigationOnly,1);
+assert.equal(mixedOverview.tasks.at(-1).canSelectBatch,false);
+assert.equal(mixedOverview.tasks.at(-1).canReplay,false);
+assert.throws(()=>projectTaskOverview({...chain,revision:-1}));
 await assert.rejects(executeProjectTask(chain,id(41),researchSource,{factory}),/前序/);
 await assert.rejects(executeProjectTask(chain,id(40),researchSource,{factory}),/摘要不一致/);
 const first=await executeProjectTask(chain,id(40),mathSource,{factory});
@@ -156,16 +199,35 @@ const third=await executeProjectTask(chain,id(42),measureSource);
 assert.equal(JSON.parse(third.raw).result.value,9);
 chain=attach(chain,2,third.receipt);
 assert.equal(chain.tasks.filter(t=>t.receipt).length,3);
+assert.deepEqual(projectTaskOverview(chain).counts,{total:3,executed:3,recomputed:0,planned:0,ready:3,blocked:0,navigationOnly:0});
 const tampered=structuredClone(chain);tampered.tasks[1].receipt.dependencies[0].resultSha256=hash(999);assert.throws(()=>validateProject(tampered),/摘要/);
 assert.equal(importAsNew(JSON.stringify(chain),id(45)).tasks.filter(t=>t.receipt).length,0);
 const repeated=await executeProjectTask(chain,id(40),mathSource,{factory});
 const resetChain=attach(chain,0,repeated.receipt);
 assert.equal(resetChain.tasks.filter(t=>t.receipt).length,1);assert.equal(executionReadiness(resetChain,id(42)).ready,false);
+const beforeImpact=JSON.stringify(chain);
+const impact=projectReceiptImpact(chain,[id(40)]);
+assert.deepEqual(impact.tasks.map(t=>t.id),[id(40),id(41),id(42)]);
+assert.deepEqual(impact.receiptIds,[id(40),id(41),id(42)]);
+assert.deepEqual(impact.downstreamReceiptIds,[id(41),id(42)]);
+for(const row of projectTaskOverview(chain).tasks)assert.deepEqual(row.impact,projectReceiptImpact(chain,[row.id]));
+assert.equal(impact.revision,chain.revision);
+assert.deepEqual(projectReceiptImpact(chain,[id(42),id(40)]).downstreamReceiptIds,[id(41)]);
+assert.deepEqual(projectReceiptImpact(chain,[id(42)]).downstreamReceiptIds,[]);
+assert.throws(()=>projectReceiptImpact(chain,[id(999)]),/不存在/);
+assert.throws(()=>projectReceiptImpact(chain,[id(40),id(40)]),/不重复/);
+assert.throws(()=>projectReceiptImpact(chain,[]),/不重复/);
+assert.equal(JSON.stringify(chain),beforeImpact);
+const independent=apply(chain,{type:'add-task',task:{id:id(1001),module:'math',title:'无关任务',inputs:[mathRef.sha256],dependsOn:[]}});
+assert.equal(projectReceiptImpact(independent,[id(40)]).tasks.some(t=>t.id===id(1001)),false);
 const cleared=apply(chain,{type:'clear-receipt',id:id(40)});assert.equal(cleared.tasks.filter(t=>t.receipt).length,0);
+assert.deepEqual(impact.receiptIds,chain.tasks.filter(t=>t.receipt&&!cleared.tasks.find(x=>x.id===t.id).receipt).map(t=>t.id));
 const aborted=new AbortController();aborted.abort();await assert.rejects(executeProjectTask(chain,id(40),mathSource,{factory,signal:aborted.signal}),/取消/);
 const onlyReplay=await verifyComputeRecord(chain,id(40),asFile(math.value),mathSource,{factory});
 const replaced=apply(chain,{type:'attach-computation',id:id(40),receipt:onlyReplay});
 assert.equal(executionReadiness(replaced,id(41)).ready,false);assert.equal(replaced.tasks.filter(t=>t.receipt).length,1);
+assert.deepEqual(projectTaskOverview(replaced).counts,{total:3,executed:0,recomputed:1,planned:2,ready:1,blocked:2,navigationOnly:0});
+assert.equal(projectTaskOverview(importAsNew(JSON.stringify(chain),id(45))).counts.executed,0);
 console.log('跨模块真实本机直接执行、登记输入、前序门禁、三层级联失效、陈旧提交与取消均通过');
 
 const clean=importAsNew(JSON.stringify(chain),id(46)),allIds=planned.map(t=>t.id),allFiles=[mathSource,researchSource,measureSource];
@@ -174,6 +236,31 @@ assert.throws(()=>planProjectBatch(clean,[allIds[1]]),/前序/);
 assert.throws(()=>planProjectBatch(chain,[allIds[0],allIds[2]]),/前序/);
 assert.throws(()=>planProjectBatch(clean,[allIds[0],allIds[0]]),/不重复/);
 assert.throws(()=>planProjectBatch(clean,[id(99)]),/不存在/);
+{
+ const before=JSON.stringify(clean),expand=(p,ids)=>expandProjectBatch(p,ids);
+ const a=expand(clean,[allIds[2]]);
+ assert.deepEqual(a.plan.map(t=>t.id),allIds);
+ assert.deepEqual(a.added,allIds.slice(0,2));
+ assert.deepEqual(a.inputs,clean.tasks.map(t=>t.inputs[0]));
+ assert.equal(a.projectId,clean.id);assert.equal(a.revision,clean.revision);
+ assert.equal(JSON.stringify(clean),before);
+ assert.deepEqual(expand(chain,[allIds[2]]).added,[]);
+ assert.deepEqual(expand(chain,[allIds[0],allIds[2]]).added,[allIds[1]]);
+ assert.deepEqual(expand(chain,[allIds[0],allIds[2]]).plan.map(t=>t.id),allIds);
+ assert.throws(()=>expand(clean,[id(99)]),/不存在/);
+ assert.throws(()=>expand(clean,[]),/不重复/);
+ assert.throws(()=>expand(clean,[allIds[0],allIds[0]]),/不重复/);
+ const manual=apply(clean,{type:'add-task',task:{id:id(70),module:'lean',title:'人工证明',inputs:[],dependsOn:[]}});
+ const blocked=apply(manual,{type:'add-task',task:{id:id(71),module:'math',title:'依赖人工证明',inputs:[clean.tasks[0].inputs[0]],dependsOn:[id(70)]}});
+ assert.throws(()=>expand(blocked,[id(71)]),/执行器/);
+ let long=clean;
+ for(let i=0;i<9;i++)long=apply(long,{type:'add-task',task:{id:id(100+i),module:'math',title:'链'+i,inputs:[clean.tasks[0].inputs[0]],dependsOn:i?[id(99+i)]:[]}});
+ assert.throws(()=>expand(long,[id(108)]),/超过8项/);
+ const shared=apply(clean,{type:'add-task',task:{id:id(72),module:'math',title:'复用原件',inputs:[clean.tasks[0].inputs[0]],dependsOn:[allIds[0]]}});
+ assert.equal(expand(shared,[id(72)]).inputs.length,1);
+ console.log('项目批量依赖补齐15项回归通过');
+}
+
 let batchState=clean,commits=0;
 const saveBatch=async(projectId,revision,cmd)=>{assert.equal(projectId,batchState.id);batchState=changeProject(batchState,revision,cmd);commits++;return batchState};
 await assert.rejects(executeProjectBatch(clean,allIds,allFiles.slice(0,2),{commit:saveBatch,factory}),/缺少/);
@@ -550,3 +637,62 @@ assert.equal((await verifyProjectResultBundle(largeProject,asFile(largeEvidence)
 await assert.rejects(prepareProjectPublicationReference(largeProject,asFile(largeEvidence),[largeTask]),/超过80 KiB/);
 console.log('大表格原始归档仍可核验；出版参考预算超限时拒绝而非截断。');
 
+// Cancellation before and during file reads must not reach a worker or commit.
+{
+ let reads=0,starts=0,writes=0;
+ const stopped=new AbortController();stopped.abort();
+ const trap={name:'cancel.json',size:1,arrayBuffer:async()=>{reads++;throw Error('不应读取')}};
+ const never=()=>{starts++;throw Error('不应启动')};
+ const persist=async()=>{writes++;throw Error('不应提交')};
+ await assert.rejects(executeProjectTask(clean,allIds[0],trap,{signal:stopped.signal,factory:never}),/取消/);
+ await assert.rejects(verifyComputeRecord(mp,mathTask.id,trap,null,{signal:stopped.signal,factory:never}),/取消/);
+ await assert.rejects(verifyMeasurementRecord(p2,mt.id,trap,inputFile,{signal:stopped.signal}),/取消/);
+ await assert.rejects(executeProjectBatch(clean,[allIds[0]],[trap],{signal:stopped.signal,factory:never,commit:persist}),/取消/);
+ assert.equal(reads,0);
+ const during=new AbortController();
+ const interrupt={name:mathSource.name,size:mathSource.size,arrayBuffer:async()=>{reads++;during.abort();return mathSource.arrayBuffer()}};
+ await assert.rejects(executeProjectTask(clean,allIds[0],interrupt,{signal:during.signal,factory:never}),/取消/);
+ const duringBatch=new AbortController();
+ const batchInterrupt={...interrupt,arrayBuffer:async()=>{reads++;duringBatch.abort();return mathSource.arrayBuffer()}};
+ await assert.rejects(executeProjectBatch(clean,[allIds[0]],[batchInterrupt],{signal:duringBatch.signal,factory:never,commit:persist}),/取消/);
+ assert.equal(reads,2);assert.equal(starts,0);assert.equal(writes,0);
+}
+
+// Read-only operations must not produce a partial report or download payload after cancellation.
+{
+ const stop=new AbortController();stop.abort();let reads=0;
+ const trap={name:'cancel.json',size:1,arrayBuffer:async()=>{reads++;throw Error('不应读取')}};
+ await assert.rejects(fileReference(trap,{signal:stop.signal}),/取消/);
+ await assert.rejects(auditProjectSources(batchState,[trap],{signal:stop.signal}),/取消/);
+ await assert.rejects(verifyProjectResultBundle(batchState,trap,{signal:stop.signal}),/取消/);
+ await assert.rejects(extractProjectResult(batchState,allIds[0],trap,{signal:stop.signal}),/取消/);
+ assert.equal(reads,0);
+ const during=new AbortController(),original=evidenceFiles[0];
+ const interrupted={name:original.name,size:original.size,arrayBuffer:async()=>{reads++;during.abort();return original.arrayBuffer()}};
+ await assert.rejects(auditProjectSources(batchState,[interrupted,trap],{signal:during.signal}),/取消/);
+ assert.equal(reads,1);
+ const archiveStop=new AbortController();
+ const archiveInput={...interrupted,arrayBuffer:async()=>{reads++;archiveStop.abort();return original.arrayBuffer()}};
+ await assert.rejects(collectProjectEvidence(batchState,allIds,[archiveInput,...evidenceFiles.slice(1)],{signal:archiveStop.signal}),/取消/);
+ assert.equal(reads,2);
+}
+
+// Publication and recovery share cancellation boundaries without issuing payloads.
+{
+ const stop=new AbortController();stop.abort();let reads=0;
+ const trap={name:'cancel.json',size:1,arrayBuffer:async()=>{reads++;throw Error('不应读取')}};
+ for(const operation of [
+  ()=>prepareProjectBatchResume(batchState,trap,{signal:stop.signal}),
+  ()=>prepareProjectPipelineResume(batchState,trap,{signal:stop.signal}),
+  ()=>prepareProjectPublicationReference(batchState,trap,[allIds[0]],{signal:stop.signal}),
+  ()=>prepareProjectPublicationReport(batchState,trap,[allIds[0]],{signal:stop.signal}),
+  ()=>prepareProjectPublicationTex(batchState,trap,[allIds[0]],{signal:stop.signal}),
+  ()=>prepareProjectPublicationOffice(batchState,trap,[allIds[0]],'docx',{signal:stop.signal}),
+  ()=>verifyProjectPublicationReference(batchState,trap,trap,{signal:stop.signal})
+ ])await assert.rejects(operation(),/取消/);
+ assert.equal(reads,0);
+ const during=new AbortController(),original=asFile(evidence);
+ const interrupted={name:original.name,size:original.size,arrayBuffer:async()=>{reads++;during.abort();return original.arrayBuffer()}};
+ await assert.rejects(prepareProjectPublicationReference(batchState,interrupted,[allIds[0]],{signal:during.signal}),/取消/);
+ assert.equal(reads,1);
+}

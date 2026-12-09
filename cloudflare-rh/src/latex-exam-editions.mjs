@@ -40,7 +40,7 @@ export function examEditionEntries({title,questions,solutions},edition){
 
 // The caller supplies a fresh compile session; never use the current project's
 // files, output cache, or SyncTeX state. A late result cannot be published.
-export async function compileExamEdition(input,edition,{run,signal,isCurrent,validPdf,assessLog}){
+export async function compileExamEdition(input,edition,{run,signal,isCurrent,validPdf,assessLog,assessResult}){
  const current=()=>{signal.throwIfAborted();if(!isCurrent())throw Error('试卷快照已失效。')};
  current();
  const entries=examEditionEntries(input,edition);
@@ -49,7 +49,7 @@ export async function compileExamEdition(input,edition,{run,signal,isCurrent,val
  const result=await run({source,engine:'xelatex',mainFile:'main.tex',additionalFiles,arphic:false});
  current();
  const log=String(result?.log||'');
- const quality=assessLog(log,result?.error);
+ const quality=assessResult?assessResult(result):assessLog(log,result?.error,result?.engineTrace);
  if(!result?.success||!(result.pdf instanceof Uint8Array)||!validPdf(result.pdf)){
   return {edition,outcome:'failed',error:String(result?.error||'引擎未返回有效 PDF').slice(0,2000),log:log.slice(-16000),warnings:quality.warnings};
  }

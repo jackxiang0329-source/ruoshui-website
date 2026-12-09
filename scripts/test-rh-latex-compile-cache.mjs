@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {compileIdentity,sameCompileInput,createIdleCompile,idleCompileEligible,resultIsCurrent,shouldCompileNext,reusableCompile,boundedCompileRecord,MAX_REUSE_BYTES} from '../cloudflare-rh/src/latex-compile-cache.js';
+import {compileRuntimeOptions,compileIdentity,sameCompileInput,createIdleCompile,idleCompileEligible,resultIsCurrent,shouldCompileNext,reusableCompile,boundedCompileRecord,MAX_REUSE_BYTES} from '../cloudflare-rh/src/latex-compile-cache.js';
 const main={doc:'source',name:'main.tex',engine:'xelatex'},file=new Blob(['test']),files=new Map([['a.tex',file]]),id=compileIdentity(main,files);
 assert.ok(sameCompileInput(id,compileIdentity(main,files)));
 assert.ok(!sameCompileInput(id,compileIdentity({...main,doc:'new'},files)));
@@ -58,3 +58,18 @@ childGeneration++;assert.equal(childIdle.schedule(),true);
 staleChildTimer();assert.equal(childRuns,0);
 childCallbacks.get(2)();assert.equal(childRuns,1);
 childIdle.schedule();const discardedChildTimer=childCallbacks.get(3);childIdle.cancel();discardedChildTimer();assert.equal(childRuns,1);
+
+// Identical source cannot reuse a PDF from a different runtime/lifecycle.
+{
+ const input=new Map([['a.tex',file]]);
+ const modes=[compileRuntimeOptions(false,false),compileRuntimeOptions(false,true),compileRuntimeOptions(true,false)];
+ assert.deepEqual(modes.map(m=>m.runtimeMode),['siglum-shared','siglum-isolated','busytex']);
+ assert.equal(compileRuntimeOptions(true,true).runtimeMode,'busytex');
+ assert.ok(modes.every(Object.isFrozen));
+ assert.throws(()=>compileRuntimeOptions('true',false));
+ assert.throws(()=>compileIdentity(main,input,'unknown'));
+ for(const mode of modes){const identity=compileIdentity(main,input,mode.runtimeMode),record=boundedCompileRecord(identity,{size:100},'log',null);
+  for(const next of modes)assert.equal(!!reusableCompile(record,compileIdentity(main,input,next.runtimeMode)),mode.runtimeMode===next.runtimeMode);
+  assert.equal(reusableCompile(record,{...identity,runtimeMode:undefined}),null);
+ }
+}

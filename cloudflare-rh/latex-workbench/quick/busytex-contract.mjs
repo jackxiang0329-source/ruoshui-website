@@ -113,12 +113,15 @@ export function resultReport(result){
 export function nativeFontRuntimeFailure(value){
  return /internal error[;,]\s*cannot read font names|cannot read font names\s*\(ucnv_open failed\)|XeTeX\s*\(FontMgr\)\s*(?:fontconfig|FreeType) initialization failed/i.test(String(value??''));
 }
+export function runtimeCapacityFailure(value){
+ return /TeX capacity exceeded|out of memory|memory access out of bounds|allocation failed|not\s+enough\s+mem\s*o\s*ry\s+for\s+buffer\s+allocation|cannot\s+allocate\s+memory/i.test(String(value??''));
+}
 export function failureSummary(result){
  const entries=Array.isArray(result?.logs)?result.logs.slice(0,64):[];
  const sections=[],seen=new Set();
  const important=/^\s*(?:!\s*\S|(?:Package|Class|LaTeX|fontspec)[^\r\n]{0,150}Error:|[^:\r\n]{1,240}:\d+:\s*(?:LaTeX Error:|Package [^\r\n]+ Error:|Undefined control sequence|Emergency stop|Fatal error|Missing [^\r\n]+ inserted)|(?:x?dvipdfmx|biber|bibtex|makeindex|luahbtex|xetex|pdftex):\s*(?:fatal|error)|ERROR\s+-|Missing character:|Emergency stop|Fatal error|No output PDF file written|I couldn't open (?:database|style) file|I can't find file)/i;
  let total=0;
- for(const [i,entry] of [...entries,{cmd:'汇总日志',log:result?.log,stderr:result?.error}].entries()){
+ for(const [i,entry] of [...entries,{cmd:'汇总日志',log:result?.log,stderr:result?.error},{cmd:'引擎回调',log:result?.engineTrace}].entries()){
   if(total>=48)continue;
   const matches=[];
   // Inspect all returned diagnostic channels; never treat a resource lookup trace as an error.
@@ -126,10 +129,18 @@ export function failureSummary(result){
   for(const raw of channels){
    if(typeof raw!=='string'||!raw.trim()||matches.length>=12||total>=48)continue;
    // Match line-by-line without splitting a potentially huge log into an array.
-   for(const row of boundedLog(raw).text.matchAll(/[^\r\n]+/g)){
+   const text=boundedLog(raw).text;let previous=null;
+   for(const row of text.matchAll(/[^\r\n]+/g)){
    const line=row[0].trim();
-   if(!nativeFontRuntimeFailure(line)&&!important.test(line))continue;
-   const clipped=line.slice(0,600);
+   // TeX wraps "memory" at its log print width. Preserve the two original
+   // adjacent lines, never join separate channels or across omitted lines.
+   const adjacent=previous&&/^(?:\r\n|\r|\n)$/.test(text.slice(previous.end,row.index));
+   const pair=adjacent?previous.line+'\n'+line:'';
+   const candidate=runtimeCapacityFailure(line)||nativeFontRuntimeFailure(line)||important.test(line)?line:
+     pair&&!runtimeCapacityFailure(previous.line)&&runtimeCapacityFailure(pair)?pair:'';
+   previous={line,end:row.index+row[0].length};
+   if(!candidate)continue;
+   const clipped=candidate.slice(0,600);
    if(seen.has(clipped))continue;
    seen.add(clipped);matches.push(clipped);total++;
    if(matches.length>=12||total>=48)break;
@@ -156,6 +167,7 @@ export function resultWarnings(log,error=''){
  ];
  const warnings=rules.filter(([,re])=>re.test(text)).map(([code,,message])=>({code,message}));
  if(nativeFontRuntimeFailure(text)||nativeFontRuntimeFailure(boundedLog(error,12000).text))warnings.unshift({code:'native-font-runtime',message:'引擎报告底层字体初始化失败；不等同于普通字体缺失，不能仅凭日志确定具体库根因。保留原稿和日志，不自动替换字体或引擎。'});
+ if(runtimeCapacityFailure(text)||runtimeCapacityFailure(boundedLog(error,12000).text))warnings.unshift({code:'runtime-capacity',message:'引擎报告内存或容量故障；不得作为已核验成果复用。请保留原稿，按章节拆分或选择可用的原生引擎。'});
  if(!text.trim())warnings.push({code:'no-log',message:'引擎未返回日志，无法核验。'});
  if(bounded.truncated||text.split(/\r\n|\r|\n/).includes(omitted))warnings.push({code:'truncated',message:'日志截断，无法完整核验。'});
  if(String(error||'').trim())warnings.push({code:'engine-error',message:'引擎同时返回错误信息。'});
@@ -187,8 +199,21 @@ export function passReport(logs){
  return {text:rows.join('\n'),warnings};
 }
 // 从实际错误记录提取资源名称；不根据文件名猜测宏包归属，不自动安装。
-function extractNames(log,patterns){
- const text=boundedLog(log).text,found=new Set();
+// biblatex's default numeric model and user override are optional lookups.
+// Match only the exact standalone upstream Info message, never a filename
+// globally. Actual warnings/errors for these same names must remain blocking.
+// https://github.com/plk/biblatex/issues/719
+const optionalBiblatexProbe=/^[ \t]*Package biblatex Info: \.\.\. file '(numeric\.dbx|biblatex-dm\.cfg)' not found\.[ \t]*$/;
+export function optionalBiblatexResourceProbes(log){
+ const names=new Set();
+ for(const line of boundedLog(log).text.split(/\r\n|\r|\n/)){
+  const match=optionalBiblatexProbe.exec(line);if(match)names.add(match[1]);
+ }
+ return [...names];
+}
+function extractNames(log,patterns,{ignoreOptionalBiblatex=false}={}){
+ const bounded=boundedLog(log).text;
+ const text=ignoreOptionalBiblatex?bounded.replace(/[^\r\n]+/g,line=>optionalBiblatexProbe.test(line)?' '.repeat(line.length):line):bounded,found=new Set();
  for(const pattern of patterns){
   for(const m of text.matchAll(pattern)){
    const name=m[1].trim();
@@ -204,7 +229,7 @@ export function missingResources(log){
  /\bI can't find file\s+[\x60'‘“"]([^'’”"\r\n]{1,240})['’”"]/gi,
  /\bI couldn't open (?:database|style) file\s+([^\r\n]{1,240}?)(?=\r|\n|$)/gi,
  /\bCannot find\s+['"]([^'"\r\n]{1,240}\.bib)['"]\s*[.!]?(?=\r|\n|$)/gi
- ]);
+ ],{ignoreOptionalBiblatex:true});
 }
 export function missingFonts(log){
  return extractNames(log,[
@@ -214,7 +239,7 @@ export function missingFonts(log){
 }
 function resourceAdvice(name){
  if(/^(?:ctex(?:art|book|rep|beamer)?\.(?:cls|sty)|xeCJK\.sty|Fandol[^/]*\.otf)$/i.test(name))return '固定上游 WASM 预置资源不保证中文语言集合完整；请使用经实编验证的同源资源服务或原生 TeX Live 2026。仅切换 Extra 不保证修复。';
- if(/\.(?:sty|cls|def|clo|ldf|bbx|cbx|lbx|bst)$/i.test(name))return '请核对工程自带的类或宏包文件、宏包集，或已配置的同源按需资源服务。';
+ if(/\.(?:sty|cls|def|clo|ldf|bbx|cbx|lbx|dbx|cfg|bst)$/i.test(name))return '请核对工程自带的类或宏包文件、宏包集，或已配置的同源按需资源服务。';
  if(/\.(?:otf|ttf|ttc|pfb|tfm|vf|map)$/i.test(name))return '请核对实际字体文件及字体配置；浏览器不自动使用操作系统字体。';
  if(/\.(?:bib|bbl)$/i.test(name))return '请核对文献数据库路径及所选 BibTeX/Biber 后端。';
  if(/\.(?:png|jpe?g|pdf|eps|svg)$/i.test(name))return '请核对图片附件及相对于编译根目录的路径。';
@@ -245,6 +270,15 @@ function completePassTranscript(result,entries,finalTex){
  }
  return length===log.length&&sections.join('\n\n')===log;
 }
+// Forward only exact, bounded pass evidence; the receiver rechecks equality
+// with the unmodified aggregate log before settling transient notices.
+export function verifiedPassEvidence(result){
+ const logs=result?.logs;
+ if(!Array.isArray(logs)||!logs.length||logs.length>64)return null;
+ const finalTex=logs.filter(texPass).at(-1);
+ if(!completePassTranscript(result,logs,finalTex))return null;
+ return logs.map(({cmd,exit_code,texmflog,missfontlog,log,stdout,stderr})=>({cmd,exit_code,texmflog,missfontlog,log,stdout,stderr}));
+}
 export function resultQualityWarnings(result){
  const entries=Array.isArray(result?.logs)?result.logs.slice(0,64):[];
  const finalTex=entries.filter(texPass).at(-1);
@@ -252,6 +286,9 @@ export function resultQualityWarnings(result){
  const summaryWarnings=resultWarnings(result?.log,result?.error);
  const warnings=[...summaryWarnings.filter(w=>!complete||!transientTexWarnings.has(w.code)),...passReport(result?.logs).warnings];
  const seen=new Set(warnings.map(w=>w.code));
+ // The callback is a distinct channel: only preserve explicit runtime faults,
+ // not incidental resource messages or transient reference warnings.
+ for(const warning of resultWarnings(result?.engineTrace))if(['native-font-runtime','runtime-capacity'].includes(warning.code)&&!seen.has(warning.code)){seen.add(warning.code);warnings.unshift(warning)}
  // Even an incomplete pass transcript may contain an explicit runtime fault.
  // Never dismiss that fault because a later pass reports success.
  if(!seen.has('native-font-runtime'))for(const entry of entries){
@@ -270,7 +307,7 @@ export function resultQualityWarnings(result){
  // TeX may emit a PDF and exit 0 despite missing glyphs or other hard errors.
  // Inspect every returned pass for hard faults; early reference/rerun notices are not
  // hard faults on their own. An empty intermediate log is not evidence of failure.
- const hardCodes=new Set(['native-font-runtime','tex-error','font','missing-glyph','truncated','bib-duplicate','bib-error','bib-warning','bib-incomplete']);
+ const hardCodes=new Set(['native-font-runtime','runtime-capacity','tex-error','font','missing-glyph','truncated','bib-duplicate','bib-error','bib-warning','bib-incomplete']);
  for(const entry of entries){
   for(const entryLog of passDiagnosticChannels(entry))for(const warning of resultWarnings(entryLog)){
    const backend=/^(?:biber|bibtex8?|bibtexu)(?:\s|$)/i.test(entry.cmd||'');

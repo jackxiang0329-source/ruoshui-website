@@ -1,3 +1,4 @@
+import {nativeFontRuntimeFailure,runtimeCapacityFailure} from '../latex-workbench/quick/busytex-contract.mjs';
 // Siglum 0.2.2 uses one module-global Worker. Keep the entire public API operation
 // exclusive, including pre-scan/network work, until it settles and the instance is unloaded.
 // Cancellation discards the result immediately in the UI; the upstream promises are not abortable.
@@ -57,7 +58,7 @@ export function createEngineTrace(){
   const line=raw.length>600?raw.slice(0,300)+' … '+raw.slice(-295):raw;
   if(tail.length===64){tail.shift();discarded++}
   tail.push(line);
-  if(/\[TeX ERR\]|fontconfig|failed to load|memory access out of bounds|abort\(/i.test(raw)){
+  if(nativeFontRuntimeFailure(raw)||runtimeCapacityFailure(raw)||/\[TeX ERR\]|fontconfig|failed to load|abort\(/i.test(raw)){
    if(errors.length===24){errors.shift();discardedErrors++}
    errors.push(line);
   }
