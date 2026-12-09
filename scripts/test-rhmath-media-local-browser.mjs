@@ -35,6 +35,21 @@ try{
  const origin='http://127.0.0.1:'+server.address().port;const external=[],posts=[],errors=[];
  page.on('request',r=>{if(!r.url().startsWith(origin)&&!r.url().startsWith('blob:'))external.push(r.url());if(r.method()==='POST')posts.push(r.url())});page.on('pageerror',e=>errors.push(e.message));
  await page.goto(origin+'/toolbox/media-local.html');await page.waitForFunction(()=>!document.getElementById('run').disabled);
+ // 长 WAV 自动分段：真实浏览器中规划并下载，逐字节核对原始样本。
+ const long=Buffer.alloc(44+11*16000*2);long.write('RIFF');long.writeUInt32LE(long.length-8,4);long.write('WAVEfmt ',8);long.writeUInt32LE(16,16);long.writeUInt16LE(1,20);long.writeUInt16LE(1,22);long.writeUInt32LE(16000,24);long.writeUInt32LE(32000,28);long.writeUInt16LE(2,32);long.writeUInt16LE(16,34);long.write('data',36);long.writeUInt32LE(long.length-44,40);
+ for(let i=0;i<11*16000;i++)long.writeInt16LE(i>=8*16000&&i<9*16000?0:i%2?4000:-4000,44+i*2);
+ await page.locator('#batchFile').setInputFiles({name:'long.wav',mimeType:'audio/wav',buffer:long});
+ await page.locator('#batchTarget').fill('10');await page.locator('#batchPlan').click();
+ await page.waitForFunction(()=>!document.getElementById('batchResults').hidden);
+ assert.equal(await page.locator('#batchSegment option').count(),2);
+ assert.match(await page.locator('#batchDetail').innerText(),/低能量切点/);
+ let cursor=0;
+ for(let i=0;i<2;i++){
+  await page.locator('#batchSegment').selectOption(String(i));const event=page.waitForEvent('download');await page.locator('#batchSave').click();const dl=await event;
+  const bytes=await readFile(await dl.path()),info=inspectSpeechWav(bytes);assert.equal(dl.suggestedFilename(),'rhmath-speech-'+cursor/16+'ms.wav');assert.deepEqual(bytes.subarray(44),long.subarray(44+cursor*2,44+(cursor+info.samples)*2));cursor+=info.samples;
+ }
+ assert.equal(cursor,11*16000);await page.locator('#batchTarget').fill('20');await page.locator('#batchTarget').blur();assert.ok(await page.locator('#batchResults').isHidden());await page.locator('#batchClear').click();
+ console.log('真实浏览器长 WAV 自动分段及逐字节下载核验通过');
  // 生成一秒原创 440 Hz PCM 样本，无第三方媒体。
  const rate=8000,samples=rate,wav=Buffer.alloc(44+samples*2);wav.write('RIFF',0);wav.writeUInt32LE(wav.length-8,4);wav.write('WAVEfmt ',8);wav.writeUInt32LE(16,16);wav.writeUInt16LE(1,20);wav.writeUInt16LE(1,22);wav.writeUInt32LE(rate,24);wav.writeUInt32LE(rate*2,28);wav.writeUInt16LE(2,32);wav.writeUInt16LE(16,34);wav.write('data',36);wav.writeUInt32LE(samples*2,40);for(let i=0;i<samples;i++)wav.writeInt16LE(Math.round(8000*Math.sin(2*Math.PI*440*i/rate)),44+2*i);
  await page.locator('#file').setInputFiles({name:'sample.wav',mimeType:'audio/wav',buffer:wav});
