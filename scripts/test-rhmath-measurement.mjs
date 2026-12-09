@@ -17,6 +17,10 @@ function measurementTests(api){
  ok(near(api.convert(1,"kg * m / s^2","N"),1),"explicit operators with spaces");
  const nearSingular={variables:[{name:"a",value:1,unit:"1",u:1},{name:"b",value:1,unit:"1",u:1}],expression:{op:"sub",left:{var:"a"},right:{var:"b"}},outputUnit:"1",coverageFactor:1,correlation:[[1,1-1e-12],[1-1e-12,1]]};const rr=api.evaluate(nearSingular);ok(rr.standardUncertainty>0&&Math.abs(rr.standardUncertainty/Math.sqrt(2e-12)-1)<1e-3,"preserve positive tiny variance");
  const high={...nearSingular,variables:[{name:"a",value:0,unit:"1",u:1e200},{name:"b",value:0,unit:"1",u:1e200}],correlation:null};ok(near(api.evaluate(high).standardUncertainty,Math.SQRT2*1e200),"scaled norm avoids variance overflow");
+ // 完全相关变量的抵消不应因输入排列丢失小量。
+ const cancellation={variables:[{name:"a",value:0,unit:"1",u:1e16},{name:"b",value:0,unit:"1",u:1},{name:"c",value:0,unit:"1",u:1e16}],expression:{op:"sub",left:{op:"add",left:{var:"a"},right:{var:"b"}},right:{var:"c"}},outputUnit:"1",correlation:Array.from({length:3},()=>[1,1,1]),coverageFactor:2};
+ for(const order of [[0,1,2],[0,2,1],[1,0,2],[1,2,0],[2,0,1],[2,1,0]]){const result=api.evaluate({...cancellation,variables:order.map(i=>cancellation.variables[i])});ok(result.standardUncertainty===1&&result.expandedUncertainty===2,"correlated cancellation "+order.join(","))}
+ const exactZero=api.evaluate({...cancellation,variables:cancellation.variables.map(v=>v.name==="b"?{...v,u:0}:v)});ok(exactZero.standardUncertainty===0,"exact cancellation remains zero");
  const start=Date.now();for(let i=0;i<1000;i++)api.evaluate(spec);return {assertions:n,meanMs:(Date.now()-start)/1000};
 }
 console.log(JSON.stringify(measurementTests(globalThis.RHMathMeasurement)));

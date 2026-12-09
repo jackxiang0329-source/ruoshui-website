@@ -1313,6 +1313,21 @@ try:
         page.locator("#projectBibDuplicates").click()
         expect(page.locator("#projectIndexStatus")).to_contain_text("发现 1 个可能重复键")
         expect(page.locator("#projectResults button")).to_have_count(2)
+        # DOI matches are independent of bibliography keys, and auditing is read-only.
+        doi_fixture=b'@article{doiProbeA,doi={10.1234/RHMathAuditExample}}\n@article{doiProbeB,doi={https://doi.org/10.1234/rhmathauditexample}}'
+        page.locator("#extras").set_input_files({"name":"doi-probe.bib","mimeType":"text/plain","buffer":doi_fixture})
+        page.locator("#projectBibDoiDuplicates").click()
+        expect(page.locator("#projectIndexStatus")).to_contain_text("1 组相同字面 DOI")
+        expect(page.locator("#projectResults")).to_contain_text("doiProbeA")
+        expect(page.locator("#projectResults")).to_contain_text("doiProbeB")
+        expect(page.locator("#projectResults")).to_contain_text("相同字面 DOI ×2")
+        with page.expect_download() as doi_audit_zip:
+            page.locator("#exportZip").click()
+        with zipfile.ZipFile(doi_audit_zip.value.path()) as z:
+            assert z.read("doi-probe.bib")==doi_fixture
+        page.locator("#projectBibDuplicates").click()
+        expect(page.locator("#projectIndexStatus")).to_contain_text("发现 1 个可能重复键")
+        expect(page.locator("#projectResults button")).to_have_count(2)
         # Static relationship audit must keep duplicate, missing and uncited
         # observations separate and suppress the latter with nocite wildcard.
         audit_source=chinese.replace(r"\end{document}",r"\cite{auditMissing}"+"\n"+r"\end{document}")

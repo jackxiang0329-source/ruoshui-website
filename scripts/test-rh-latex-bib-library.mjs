@@ -164,3 +164,20 @@ assert.throws(()=>planBibKeyRename(renameSources,{oldKey:'missing',newKey}),/不
 assert.throws(()=>planBibKeyRename([['refs.bib',bibRenameRaw],['main.tex',('\\cite{'+oldKey+'}\n').repeat(500)]],{oldKey,newKey}),/499/);
 assert.throws(()=>planBibKeyRename([['refs.bib',bibRenameRaw],['main.tex',' '.repeat(1024*1024+1)]],{oldKey,newKey}),/容量/);
 console.log('Bibliography key rename assertions passed.');
+
+const longDoi='a'.repeat(250);
+const doiSources=[['one.bib','@article{a,doi={10.1234/Example},title={First}}\n@article{b,doi="https://doi.org/10.1234/example"}\n@article{c,doi={doi: 10.1234/EXAMPLE}}\n@article{d,doi={10.1234/other}}\n@article{d,doi={10.1234/another}}'],['two.bib','@article{e,doi={http://dx.doi.org/10.1234/Example}}\n@article{long1,doi={10.1234/'+longDoi+'x}}\n@article{long2,doi={10.1234/'+longDoi+'y}}\n@article{bad1,doi={10.1234/bad%20}}\n@article{bad2,doi={10.1234/bad%20}}\n@article{macro,doi={10.1234/example} # "suffix"}\n@article{ambiguous,doi={10.1234/example},DOI={10.1234/other}}']];
+const doiAll=bibliographyLibrary(doiSources),doiOnly=bibliographyLibrary(doiSources,{doiDuplicatesOnly:true}),keyOnly=bibliographyLibrary(doiSources,{duplicatesOnly:true});
+assert.equal(doiAll.duplicateDOIs,1);
+assert.equal(doiAll.duplicateKeys,1);
+assert.equal(doiOnly.matched,4);
+assert.deepEqual(doiOnly.results.map(x=>x.key),['a','b','c','e']);
+assert.deepEqual(doiOnly.results.map(x=>x.doiDuplicateCount),[4,4,4,4]);
+assert.deepEqual(keyOnly.results.map(x=>x.key),['d','d']);
+assert.equal(doiAll.results.find(x=>x.key==='long1').normalizedDoi,'10.1234/'+longDoi+'x');
+assert.equal(doiAll.results.find(x=>x.key==='long2').doiDuplicateCount,1);
+for(const key of ['macro','ambiguous','bad1'])assert.equal(doiAll.results.find(x=>x.key===key).normalizedDoi,'');
+assert.equal(bibliographyLibrary(doiSources,{doiDuplicatesOnly:true,query:'First'}).matched,1);
+assert.equal(bibliographyLibrary(doiSources,{doiDuplicatesOnly:true,duplicatesOnly:true}).matched,0);
+assert.equal(bibliographyLibrary([['a.bib','@book{a,doi={10.1234/x}}\n@book{b,doi={10.1234/x}']]).unparsed,1);
+console.log('独立 DOI 重复筛查14项回归通过。');

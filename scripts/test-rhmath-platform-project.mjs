@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {MODULES,newProject,validateProject,parseProject,importAsNew,changeProject,fileReference,taskRoute,MAX_FILE_BYTES,verifyMeasurementRecord,verifyComputeRecord,runProjectWorker,executionReadiness,executeProjectTask,planProjectBatch,executeProjectBatch,prepareProjectHandoff,executeProjectHandoffPipeline,projectPlanningMessages,parseProjectPlanningReply,validateProjectBatchProposal,prepareProjectBatchResume,prepareProjectPipelineResume,extractProjectResult,collectProjectEvidence,verifyProjectResultBundle,prepareProjectPublicationReference,parseProjectPublicationReference,verifyProjectPublicationReference,formatProjectPublicationReport,prepareProjectPublicationReport,formatProjectPublicationTex,prepareProjectPublicationTex,formatProjectPublicationOffice,prepareProjectPublicationOffice} from '../cloudflare-rh/public/research-project-core.mjs';
+import {MODULES,newProject,validateProject,parseProject,importAsNew,changeProject,fileReference,taskRoute,MAX_FILE_BYTES,verifyMeasurementRecord,verifyComputeRecord,runProjectWorker,executionReadiness,executeProjectTask,planProjectBatch,executeProjectBatch,prepareProjectHandoff,executeProjectHandoffPipeline,projectPlanningMessages,parseProjectPlanningReply,validateProjectBatchProposal,prepareProjectBatchResume,prepareProjectPipelineResume,extractProjectResult,collectProjectEvidence,verifyProjectResultBundle,prepareProjectPublicationReference,parseProjectPublicationReference,verifyProjectPublicationReference,formatProjectPublicationReport,prepareProjectPublicationReport,formatProjectPublicationTex,prepareProjectPublicationTex,formatProjectPublicationOffice,prepareProjectPublicationOffice,auditProjectSources,MAX_SOURCE_AUDIT_BYTES} from '../cloudflare-rh/public/research-project-core.mjs';
 const id=n=>n.toString(16).padStart(32,'0'),hash=n=>n.toString(16).padStart(64,'0');
 const p=newProject(id(1),'综合科研');assert.equal(p.revision,0);
 const f={sha256:hash(1),name:'实验.csv',bytes:8};
@@ -33,6 +33,29 @@ assert.deepEqual(parseProject(JSON.stringify(s)),s);
 const copy=importAsNew(JSON.stringify(s),id(10));assert.equal(copy.id,id(10));assert.equal(copy.revision,0);assert.deepEqual(copy.tasks,s.tasks);
 const removed=changeProject(changeProject(changeProject(s,3,{type:'remove-task',id:id(3)}),4,{type:'remove-task',id:id(2)}),5,{type:'remove-file',sha256:f.sha256});assert.equal(removed.files.length,0);
 const ref=await fileReference(new File(['abc'],'data.txt'));assert.equal(ref.sha256,'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad');assert.equal(ref.bytes,3);
+// Actual WebCrypto file hashing, with renamed originals, duplicates and missing backups.
+{
+ const f1=new File(['abc'],'original.txt'),f2=new File(['xyz'],'missing.txt');
+ const ref1=await fileReference(f1),ref2=await fileReference(f2);
+ let a=changeProject(p,0,{type:'add-file',file:ref1});a=changeProject(a,1,{type:'add-file',file:ref2});
+ const before=JSON.stringify(a);
+ const report=await auditProjectSources(a,[new File(['abc'],'renamed.txt'),f1,new File(['other'],'other.txt')]);
+ assert.deepEqual(report.counts,{selected:3,matched:1,missing:1,unregistered:1,sizeConflicts:0,duplicates:1});
+ assert.equal(report.rows[0].registeredName,'original.txt');assert.equal(report.rows[0].status,'matched');
+ assert.equal(report.rows[1].duplicate,true);assert.equal(report.rows[2].status,'unregistered');
+ assert.deepEqual(report.missing,[ref2]);assert.equal(report.revision,a.revision);assert.equal(report.projectId,a.id);
+ assert.equal(JSON.stringify(a),before);assert.ok(!JSON.stringify(report).includes('"content"'));
+ assert.equal((await auditProjectSources(a,[f1,f2])).counts.missing,0);
+ const conflict=structuredClone(a);conflict.files[0].bytes++;
+ assert.equal((await auditProjectSources(conflict,[f1])).counts.sizeConflicts,1);
+ await assert.rejects(auditProjectSources(a,[]),/1–100/);
+ await assert.rejects(auditProjectSources(a,[{name:'../bad',size:1,arrayBuffer(){throw Error('不应读取')}}]),/名称或大小/);
+ const huge=Array.from({length:6},(_,i)=>({name:i+'.bin',size:MAX_FILE_BYTES,arrayBuffer(){throw Error('不应读取')}}));
+ assert.ok(huge.reduce((s,f)=>s+f.size,0)>MAX_SOURCE_AUDIT_BYTES);
+ await assert.rejects(auditProjectSources(a,huge),/128 MiB/);
+ await assert.rejects(auditProjectSources(a,[{name:'bad.txt',size:2,async arrayBuffer(){return new Uint8Array([1]).buffer}}]),/长度/);
+ console.log('共享资料原件批量摘要核验回归通过');
+}
 const read=p=>readFileSync(new URL('../cloudflare-rh/public/'+p,import.meta.url),'utf8');
 for(const m of Object.values(MODULES)){const [route,anchor]=m.href.split('#');assert.ok(route.startsWith('/')&&!route.startsWith('//'));if(route.endsWith('.html')){const source=read(route.slice(1));if(anchor)assert.ok(source.includes('id="'+anchor+'"'),m.href)}}
 assert.ok(read('research-projects.html').includes('src="/research-project-ui.mjs"'));
