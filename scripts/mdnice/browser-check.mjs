@@ -279,6 +279,7 @@ try{
  await page.waitForFunction(()=>document.querySelectorAll('#preview [data-rh-formula]').length===2);
  assert.equal(await page.locator('#preview [data-rh-formula]').count(),2);
  await page.locator('#batchRun').click();await page.locator('#batchStatus').getByText('已转换 2 条公式',{exact:false}).waitFor();
+ assert.equal(await page.locator('#batchCancel').isDisabled(),true);
  const batchDownload=page.waitForEvent('download');await page.locator('#batchDownload').click();const batchFile=await batchDownload;
  assert.equal(batchFile.suggestedFilename(),'rhmath-article-svg.html');
  const batchHtml=await readFile(await batchFile.path(),'utf8');assert.equal((batchHtml.match(/data:image\/svg\+xml;charset=utf-8,/g)||[]).length,2);assert.doesNotMatch(batchHtml,/<math\b/);assert.match(batchHtml,/\$notmath\$/);
