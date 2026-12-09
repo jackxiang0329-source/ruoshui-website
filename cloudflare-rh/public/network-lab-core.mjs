@@ -66,9 +66,32 @@ export function sanitizeReport(r){
  const n=x=>Number.isFinite(x)&&x>=0?x:null;
  const stats=q=>q?{samples:n(q.samples),failures:n(q.failures),latency:n(q.latency),p95:n(q.p95),jitter:n(q.jitter)}:null;
  const q=r.quality;
- const samples=xs=>Array.isArray(xs)?xs.slice(0,16).map(x=>({bytes:n(x.bytes),mbps:n(x.mbps)})):[];
+ const samples=xs=>Array.isArray(xs)?xs.slice(0,16).filter(x=>x&&typeof x==='object').map(x=>({bytes:n(x.bytes),mbps:n(x.mbps)})):[];
  const status=x=>['ok','unavailable','not-authorized','no-data'].includes(x)?x:'unavailable';
  const bool=x=>typeof x==='boolean'?x:null;
  const paths=['IPv4 · ipify','IPv6 · ipify','双栈 · ipify','Cloudflare · trace','IPv4 · IP.SB','IPv6 · IP.SB','IP.SB · GeoIP'];
- return {schema:3,mode:r.mode==='full'?'full':'quick',at:typeof r.at==='string'&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(r.at)?r.at:null,ipIntel:{available:r.ipIntel?.available===true,complete:bool(r.ipIntel?.complete)},environment:{webrtcStatus:status(r.environment?.webrtcStatus),dns:status(r.environment?.dns),dnsResolverCount:n(r.environment?.dnsResolverCount)},quality:q?{...stats(q),down:n(q.down),up:n(q.up),downloadLoaded:stats(q.downloadLoaded),uploadLoaded:stats(q.uploadLoaded),downSamples:samples(q.downSamples),upSamples:samples(q.upSamples)}:null,paths:Array.isArray(r.paths)?r.paths.filter(p=>paths.includes(p.source)).slice(0,paths.length).map(p=>({source:p.source,ok:p.ok===true})):[],observedAddressCounts:{ipv4:n(r.observedAddressCounts?.ipv4),ipv6:n(r.observedAddressCounts?.ipv6)},sameFamilyMultipleExits:bool(r.sameFamilyMultipleExits),geoComparison:{country:bool(r.geoComparison?.country),asn:bool(r.geoComparison?.asn)}};
+ return {schema:3,mode:r.mode==='full'?'full':'quick',at:typeof r.at==='string'&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(r.at)?r.at:null,ipIntel:{available:r.ipIntel?.available===true,complete:bool(r.ipIntel?.complete)},environment:{webrtcStatus:status(r.environment?.webrtcStatus),dns:status(r.environment?.dns),dnsResolverCount:n(r.environment?.dnsResolverCount)},quality:q?{...stats(q),down:n(q.down),up:n(q.up),downloadLoaded:stats(q.downloadLoaded),uploadLoaded:stats(q.uploadLoaded),downSamples:samples(q.downSamples),upSamples:samples(q.upSamples)}:null,paths:Array.isArray(r.paths)?r.paths.filter(p=>p&&paths.includes(p.source)).slice(0,paths.length).map(p=>({source:p.source,ok:p.ok===true})):[],observedAddressCounts:{ipv4:n(r.observedAddressCounts?.ipv4),ipv6:n(r.observedAddressCounts?.ipv6)},sameFamilyMultipleExits:bool(r.sameFamilyMultipleExits),geoComparison:{country:bool(r.geoComparison?.country),asn:bool(r.geoComparison?.asn)}};
 }
+
+// 历史文件必须是版本化报告；不信任导入字段，不保存原始内容。
+export function importReport(text){
+ if(typeof text!=='string'||text.length>131072)throw Error('报告大小超过限制');
+ let r;try{r=JSON.parse(text)}catch{throw Error('报告不是有效 JSON')}
+ if(!r||typeof r!=='object'||Array.isArray(r)||![2,3].includes(r.schema)||!['quick','full'].includes(r.mode)||typeof r.at!=='string'||!Number.isFinite(Date.parse(r.at))||!r.quality||typeof r.quality!=='object')throw Error('不支持的报告格式');
+ const safe=sanitizeReport(r);if(!safe.at)throw Error('报告时间格式无效');
+ return safe;
+}
+export function compareReports(current,baseline){
+ if(!current||!baseline)return null;
+ const sameMode=current.mode===baseline.mode;
+ const delta=(a,b)=>Number.isFinite(a)&&Number.isFinite(b)?a-b:null;
+ const cq=current.quality||{},bq=baseline.quality||{};
+ return {sameMode,latency:sameMode?delta(cq.latency,bq.latency):null,p95:sameMode?delta(cq.p95,bq.p95):null,jitter:sameMode?delta(cq.jitter,bq.jitter):null,down:sameMode?delta(cq.down,bq.down):null,up:sameMode?delta(cq.up,bq.up):null,dnsResolvers:delta(current.environment?.dnsResolverCount,baseline.environment?.dnsResolverCount),ipv4:delta(current.observedAddressCounts?.ipv4,baseline.observedAddressCounts?.ipv4),ipv6:delta(current.observedAddressCounts?.ipv6,baseline.observedAddressCounts?.ipv6)};
+}
+export function reportCSV(report){
+ const r=sanitizeReport(report),q=r.quality||{},n=x=>Number.isFinite(x)?String(x):'';
+ const rows=[['metric','value','unit'],['latency_median',n(q.latency),'ms'],['latency_p95',n(q.p95),'ms'],['jitter',n(q.jitter),'ms'],['download',n(q.down),'Mbps'],['upload',n(q.up),'Mbps'],['http_success',n(q.samples),'count'],['http_failure',n(q.failures),'count'],['dns_resolvers',n(r.environment.dnsResolverCount),'count'],['ipv4_exits',n(r.observedAddressCounts.ipv4),'count'],['ipv6_exits',n(r.observedAddressCounts.ipv6),'count']];
+ return rows.map(x=>x.join(',')).join('\r\n')+'\r\n';
+}
+// 仅按观测样本计算，未获样本不能被视为 0% 请求失败。
+export function requestFailureRate(q){const n=q?.samples,f=q?.failures;return Number.isSafeInteger(n)&&Number.isSafeInteger(f)&&n>=0&&f>=0&&n+f>0?100*f/(n+f):null}
