@@ -3,9 +3,9 @@ const $=id=>document.getElementById(id),form=$('localForm'),run=$('run'),cancel=
 let enabled=false,active=null,outputURL=null,epoch=0;
 function controls(){run.disabled=!enabled||!!active;cancel.disabled=!active}
 function release(){if(outputURL)URL.revokeObjectURL(outputURL);outputURL=null;save.hidden=true;save.removeAttribute('href')}
-function fields(){$('trimFields').hidden=$('operation').value!=='trim';$('qualityFields').hidden=$('operation').value!=='compress'}
+function fields(){const op=$('operation').value;$('trimFields').hidden=!['trim','frame'].includes(op);$('durationField').hidden=op!=='trim';$('qualityFields').hidden=op!=='compress'}
 $('operation').addEventListener('change',fields);
-function stop(message){epoch++;const current=active;active=null;current?.terminate();progress.hidden=true;status.textContent=message;controls()}
+function stop(message){epoch++;const current=active;active=null;try{current?.terminate()}catch{}progress.hidden=true;status.textContent=message;controls()}
 cancel.addEventListener('click',()=>stop('已取消本地处理'));
 $('clear').addEventListener('click',()=>{stop('');release();form.reset();fields()});
 addEventListener('pagehide',()=>{stop('');release()});
@@ -23,7 +23,7 @@ form.addEventListener('submit',async e=>{
   await ffmpeg.load({coreURL:new URL(MEDIA_RUNTIME+'core/ffmpeg-core.js',location.origin).href,wasmURL:new URL(MEDIA_RUNTIME+'core/ffmpeg-core.wasm',location.origin).href});
   if(id!==epoch)return;
   status.textContent='正在本机处理…';
-  await ffmpeg.writeFile(task.input,new Uint8Array(await file.arrayBuffer()));if(id!==epoch)return;
+  const bytes=new Uint8Array(await file.arrayBuffer());if(id!==epoch)return;await ffmpeg.writeFile(task.input,bytes);if(id!==epoch)return;
   const code=await ffmpeg.exec(task.args,150000);if(id!==epoch)return;
   if(code!==0)throw Error('引擎处理失败（退出码 '+code+'），请检查媒体类型、长度或资源限制。');
   const data=await ffmpeg.readFile(task.output);if(id!==epoch)return;
