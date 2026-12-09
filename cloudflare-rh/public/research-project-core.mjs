@@ -736,4 +736,27 @@ export async function fileReference(file){
  const hash=await crypto.subtle.digest('SHA-256',bytes);
  return {sha256:Array.from(new Uint8Array(hash),b=>b.toString(16).padStart(2,'0')).join(''),name:file.name,bytes:file.size};
 }
+// Verify backup originals without altering the project, running tasks or retaining file bodies.
+export const MAX_SOURCE_AUDIT_BYTES=128*1024*1024;
+export async function auditProjectSources(project,files){
+ const p=validateProject(project);
+ need(Array.isArray(files)&&files.length>=1&&files.length<=MAX_FILES,'请选择1–100份原始资料');
+ let totalBytes=0;
+ for(const f of files){
+  need(f&&filename(f.name)&&int(f.size,0,MAX_FILE_BYTES)&&typeof f.arrayBuffer==='function','原始资料名称或大小无效');
+  totalBytes+=f.size;need(totalBytes<=MAX_SOURCE_AUDIT_BYTES,'单次核验原件累计超过128 MiB，请分批核验');
+ }
+ const registered=new Map(p.files.map(f=>[f.sha256,f])),seen=new Set(),matched=new Set(),rows=[];
+ for(const file of files){
+  const f=await fileReference(file),expected=registered.get(f.sha256),duplicate=seen.has(f.sha256);
+  seen.add(f.sha256);
+  const status=!expected?'unregistered':expected.bytes!==f.bytes?'size-conflict':'matched';
+  if(status==='matched')matched.add(f.sha256);
+  rows.push({...f,status,duplicate,registeredName:expected?.name??null});
+ }
+ const missing=p.files.filter(f=>!matched.has(f.sha256));
+ return {schema:'rhmath-project-source-audit/1',projectId:p.id,revision:p.revision,totalBytes,
+  counts:{selected:rows.length,matched:matched.size,missing:missing.length,unregistered:rows.filter(r=>r.status==='unregistered').length,sizeConflicts:rows.filter(r=>r.status==='size-conflict').length,duplicates:rows.filter(r=>r.duplicate).length},
+  rows,missing,scope:'仅核验此次选择的原件字节摘要与当前项目清单是否一致；不认证来源真实性，不执行任务，不保存正文。未选择的登记资料列为缺失，可分批核验。'};
+}
 export function taskRoute(task){need(task&&Object.hasOwn(MODULES,task.module),'未登记模块');return MODULES[task.module].href}

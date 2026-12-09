@@ -20,13 +20,41 @@ async function bounded(res,max,signal){
  try{for(;;){signal?.throwIfAborted();const {done,value}=await reader.read();signal?.throwIfAborted();if(done)break;n+=value.byteLength;if(n>max)throw Error('资料超过大小限制');chunks.push(value)}}finally{await reader.cancel().catch(()=>{});reader.releaseLock()}
  signal?.throwIfAborted();const bytes=new Uint8Array(n);let pos=0;for(const v of chunks){bytes.set(v,pos);pos+=v.length}return bytes;
 }
+// Local and remote subtitles share one bounded decoder and timing validator.
+export function decodeSubtitleBytes(bytes){
+ if(!(bytes instanceof Uint8Array)||!bytes.length||bytes.length>1000000)throw Error('字幕为空或超过1 MB');
+ const encoding=bytes[0]===0xff&&bytes[1]===0xfe?'utf-16le':bytes[0]===0xfe&&bytes[1]===0xff?'utf-16be':'utf-8';
+ const value=new TextDecoder(encoding,{fatal:true}).decode(bytes);
+ if(value.includes('\0'))throw Error('字幕编码无效；请使用UTF-8或带BOM的UTF-16');
+ return value;
+}
 export function subtitleText(raw){
- if(typeof raw!=='string'||raw.length>1000000)throw Error('字幕过大');
- const lines=raw.replace(/^\uFEFF/,'').replace(/\r\n?/g,'\n').split('\n'),out=[];let cue=false,meta=false;
- for(const line of lines){const t=line.trim();if(!t){cue=false;meta=false;continue}if(/^(?:WEBVTT|NOTE(?:\s|$)|STYLE$|REGION$)/.test(t)){meta=true;continue}if(meta)continue;
- if(/^(?:\d{1,3}:)?\d{2}:\d{2}[,.]\d{3}\s+-->\s+(?:\d{1,3}:)?\d{2}:\d{2}[,.]\d{3}/.test(t)){out.push('['+t.split(/\s+-->\s+/)[0]+']');cue=true;continue}
- if(cue)out.push(t.replace(/<[^>]{1,300}>/g,'').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&amp;/g,'&'))}
- if(!out.length||!out.some(x=>!x.startsWith('[')))throw Error('未识别有效SRT/VTT字幕');return out.join('\n');
+ if(typeof raw!=='string'||raw.length>1000000||raw.includes('\0'))throw Error('字幕过大或编码无效');
+ const text=raw.replace(/^\uFEFF/,'').replace(/\r\n?/g,'\n').trim();
+ const blocks=text.split(/\n[ \t]*\n(?:[ \t]*\n)*/),out=[];
+ const isVtt=/^WEBVTT(?:[ \t][^\n]*)?(?:\n|$)/.test(blocks[0]||'');
+ if(isVtt){if(blocks[0].includes('-->'))throw Error('WEBVTT头部与字幕之间缺少空行');blocks.shift()}
+ const stamp='(?:(\\d{1,6}):)?([0-5]\\d):([0-5]\\d)[,.](\\d{3})';
+ const pattern=new RegExp('^('+stamp+')\\s+-->\\s+('+stamp+')(?:[ \\t]+[^\\n]*)?$');
+ const millis=(h,m,s,ms)=>((Number(h||0)*60+Number(m))*60+Number(s))*1000+Number(ms);
+ for(const block of blocks){
+  const lines=block.split('\n').map(s=>s.trim());if(!lines[0])continue;
+  if(isVtt&&/^(?:NOTE(?:\s|$)|STYLE$|REGION$)/.test(lines[0]))continue;
+  const at=lines[0].includes('-->')?0:1,m=pattern.exec(lines[at]||'');
+  if(!m)throw Error('字幕时间轴或条目结构无效');
+  if(millis(m[2],m[3],m[4],m[5])>=millis(m[7],m[8],m[9],m[10]))throw Error('字幕结束时间必须晚于开始时间');
+  const payload=lines.slice(at+1).map(t=>t.replace(/<[^>]{1,300}>/g,'').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&amp;/g,'&').trim()).filter(Boolean);
+  if(!payload.length)continue;
+  out.push('['+m[1]+']',...payload);
+ }
+ if(!out.length)throw Error('未识别有效SRT/VTT字幕');return out.join('\n');
+}
+export async function readLocalSubtitle(file,signal){
+ signal?.throwIfAborted();
+ if(!file||!/\.(?:srt|vtt)$/i.test(file.name)||!Number.isSafeInteger(file.size)||file.size<1||file.size>120000||typeof file.arrayBuffer!=='function')throw Error('字幕为空、格式无效或超过120KB');
+ const bytes=new Uint8Array(await file.arrayBuffer());signal?.throwIfAborted();
+ if(bytes.byteLength!==file.size)throw Error('字幕文件读取长度不一致');
+ const text=subtitleText(decodeSubtitleBytes(bytes));signal?.throwIfAborted();return text;
 }
 function textLimit(s){if(typeof s!=='string'||!s.trim()||new TextEncoder().encode(s).length>90000)throw Error('正文为空或超过90KB，请拆分');return s.trim()}
 export function extractHtml(raw,base,doc=document){
@@ -48,8 +76,9 @@ export async function fetchLearningSource(raw,{signal,fetcher=fetch,extract=extr
  if(!res.ok){await res.body?.cancel();throw Error('资料服务HTTP '+res.status+'，可手动上传字幕或正文')}
  const type=(res.headers.get('content-type')||'').split(';')[0].toLowerCase();
  if(!['text/plain','text/vtt','application/x-subrip','text/html','application/xhtml+xml','application/octet-stream'].includes(type)||type==='application/octet-stream'&&info.kind!=='subtitle'){await res.body?.cancel();throw Error('不支持的链接内容类型')}
- const rawText=new TextDecoder('utf-8',{fatal:true}).decode(await bounded(res,1000000,signal));
- if(info.kind==='subtitle'||type==='text/vtt'||type==='application/x-subrip')return {name:safeSourceName(info.url),text:textLimit(subtitleText(rawText)),kind:'subtitle'};
+ const bytes=await bounded(res,1000000,signal);
+ if(info.kind==='subtitle'||type==='text/vtt'||type==='application/x-subrip')return {name:safeSourceName(info.url),text:textLimit(subtitleText(decodeSubtitleBytes(bytes))),kind:'subtitle'};
+ const rawText=new TextDecoder('utf-8',{fatal:true}).decode(bytes);
  if(type==='text/html'||type==='application/xhtml+xml'){
   const data=extract(rawText,info.url);signal?.throwIfAborted();
   if(data.tracks.length){const track=data.tracks.find(t=>t.language.toLowerCase().startsWith(language))||data.tracks.find(t=>t.preferred)||(data.tracks.length===1?data.tracks[0]:null);
