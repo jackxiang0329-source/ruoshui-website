@@ -3,6 +3,11 @@ on:
   pull_request:
     paths:
       - 'scripts/mdnice/**'
+      - 'cloudflare-rh/src/mdnice-renderer.js'
+      - 'scripts/test-rhmath-mdnice*.mjs'
+      - 'scripts/build-rh-latex.mjs'
+      - 'scripts/verify-rh-latex-dist.mjs'
+      - 'scripts/rhmath-platform-registry.mjs'
       - '.github/workflows/rhmath-mdnice.yml'
       - 'cloudflare-rh/public/toolbox/mdnice*'
   workflow_dispatch:
@@ -55,3 +60,27 @@ jobs:
           name: rhmath-mdnice-candidate
           path: candidate/
           if-no-files-found: error
+  native-browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: pnpm install --frozen-lockfile
+      - run: node --test scripts/test-rhmath-mdnice.mjs scripts/test-rhmath-mdnice-library.mjs
+      - run: node scripts/mdnice/build-native.mjs
+      - name: Install pinned browser runner separately
+        run: |
+          npm install --prefix "$RUNNER_TEMP/mdnice-browser" --no-package-lock --ignore-scripts playwright@1.58.2
+          "$RUNNER_TEMP/mdnice-browser/node_modules/.bin/playwright" install --with-deps chromium firefox webkit
+      - name: Real browser desktop and mobile viewport
+        run: |
+          cp scripts/mdnice/browser-check.mjs "$RUNNER_TEMP/mdnice-browser/browser-check.mjs"
+          node "$RUNNER_TEMP/mdnice-browser/browser-check.mjs" "$PWD/.mdnice-browser-dist"
