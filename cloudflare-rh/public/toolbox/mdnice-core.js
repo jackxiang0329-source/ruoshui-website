@@ -215,6 +215,29 @@ export function commitInsertion(snapshot,docId,source,epoch,text,composing=false
  source.setRangeText(text,current.start,current.end,'end');
 }
 
+// Validate downloaded and explicitly published raster assets without breaking legacy library reads.
+export function rasterAssetBytes(data){
+ if(typeof data!=='string'||data.length>36000)throw Error('图片数据超限');
+ const m=/^data:image\/(png|jpeg|webp);base64,([A-Za-z0-9+/]+={0,2})$/.exec(data);
+ if(!m||m[2].length%4!==0)throw Error('图片编码无效');
+ let raw;try{raw=atob(m[2])}catch{throw Error('图片编码无效')}
+ if(btoa(raw)!==m[2]||!raw.length)throw Error('图片编码无效');
+ return {type:m[1],bytes:Uint8Array.from(raw,c=>c.charCodeAt(0))};
+}
+export async function verifyPublicJpeg(data,signal){
+ signal?.throwIfAborted();
+ const {type,bytes}=rasterAssetBytes(data),n=bytes.length;
+ if(type!=='jpeg'||n<8||n>27000||bytes[0]!==255||bytes[1]!==216||bytes[n-2]!==255||bytes[n-1]!==217)throw Error('不是有效的 JPEG 数据');
+ const url=URL.createObjectURL(new Blob([bytes],{type:'image/jpeg'}));
+ try{
+  const image=new Image();image.src=url;
+  try{await image.decode()}catch{throw Error('JPEG 无法解码')}
+  signal?.throwIfAborted();
+  if(!image.naturalWidth||!image.naturalHeight||image.naturalWidth*image.naturalHeight>20000000)throw Error('图片尺寸无效或超限');
+  return bytes;
+ }finally{URL.revokeObjectURL(url)}
+}
+
 // Emergency snapshots are intentionally NOT normal importable library backups.
 // Preserve current form values and raw storage independently, even if validation fails.
 export function recoverySnapshot(library,draft,reason='manual'){
