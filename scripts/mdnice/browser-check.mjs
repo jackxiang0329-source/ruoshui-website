@@ -159,6 +159,28 @@ try{
  await page.locator('#preview h1').getByText('导入成功').waitFor();
  await page.locator('#aiClear').click();assert.equal(await page.locator('#aiToken').inputValue(),'');
  await page.locator('#aiPanel summary').click();
+ let cloudRaw=null,cloudEtag='"v1"',syncPuts=0;
+ await page.route('**/api/mdnice/v1/status',route=>route.fulfill({json:{configured:true,scope:'single-private-workspace'}}));
+ await page.route('**/api/mdnice/v1/library',async route=>{
+  const req=route.request();assert.equal(req.headers().authorization,'Bearer rhmath-sync-'+'s'.repeat(43));
+  if(req.method()==='GET')return cloudRaw===null?route.fulfill({status:404,json:{error:'no_snapshot'}}):route.fulfill({status:200,headers:{ETag:cloudEtag,'Content-Type':'application/json'},body:cloudRaw});
+  syncPuts++;const h=req.headers();
+  if(cloudRaw===null? h['if-none-match']!=='*':h['if-match']!==cloudEtag)return route.fulfill({status:412,json:{error:'snapshot_conflict'}});
+  cloudRaw=req.postData();cloudEtag='"v2"';return route.fulfill({status:200,headers:{ETag:cloudEtag},json:{ok:true}});
+ });
+ await page.locator('#syncPanel summary').click();await page.locator('#syncCheck').click();
+ await page.locator('#syncStatus').getByText('私有工作区已配置',{exact:false}).waitFor();
+ await page.locator('#syncToken').fill('rhmath-sync-'+'s'.repeat(43));
+ assert.equal(await page.locator('#syncPush').isDisabled(),true);assert.equal(syncPuts,0);
+ await page.locator('#syncRead').click();await page.locator('#syncStatus').getByText('远端尚无快照',{exact:false}).waitFor();
+ page.once('dialog',d=>d.accept());await page.locator('#syncPush').click();await page.locator('#syncStatus').getByText('已上传点击时',{exact:false}).waitFor();
+ assert.equal(syncPuts,1);assert.ok(JSON.parse(cloudRaw).docs.some(d=>d.body==='# 导入成功'));
+ cloudEtag='"external"';
+ page.once('dialog',d=>d.accept());await page.locator('#syncPush').click();await page.locator('#syncStatus').getByText('远端已被其他设备更新',{exact:false}).waitFor();
+ assert.equal(await page.locator('#syncPush').isDisabled(),true);
+ await page.locator('#syncClear').click();assert.equal(await page.locator('#syncToken').inputValue(),'');
+ assert.equal(await page.evaluate(()=>JSON.stringify(localStorage).includes('rhmath-sync-')),false);
+ await page.locator('#syncPanel summary').click();
  if(name==='chromium'){
   await context.grantPermissions(['clipboard-read','clipboard-write'],{origin});
   await page.locator('#copy').click();

@@ -24,6 +24,9 @@ on:
       - 'cloudflare-rh/public/toolbox/**'
       - 'scripts/test-rhmath-toolbox.mjs'
       - 'scripts/test-rhmath-media.mjs'
+      - 'scripts/test-rhmath-media-budget.mjs'
+      - 'cloudflare-rh/src/media-budget.mjs'
+      - 'cloudflare-rh/src/mdnice-sync.mjs'
       - 'scripts/test-rhmath-media-queue.mjs'
       - 'scripts/test-rhmath-media-cooldown.mjs'
       - 'scripts/test-rhmath-media-cooldown-controller.mjs'
@@ -88,6 +91,7 @@ jobs:
           node scripts/test-rhmath-research-hub.mjs
           node scripts/test-rhmath-toolbox.mjs
           node scripts/test-rhmath-media.mjs
+          node scripts/test-rhmath-media-budget.mjs
           node scripts/test-rhmath-media-queue.mjs
           node scripts/test-rhmath-media-cooldown.mjs
           node scripts/test-rhmath-media-cooldown-controller.mjs
@@ -103,6 +107,7 @@ jobs:
           node scripts/test-rhmath-transcribe-lifecycle.mjs
           node scripts/test-rhmath-mdnice.mjs
           node scripts/test-rhmath-mdnice-library.mjs
+          node scripts/test-rhmath-mdnice-sync.mjs
           node scripts/test-rh-latex-dist.mjs
           node scripts/test-rh-deploy-workflow.mjs
           bash -n scripts/install-rhmath-browser-ci.sh

@@ -4,6 +4,8 @@ on:
     paths:
       - 'scripts/mdnice/**'
       - 'cloudflare-rh/src/mdnice-renderer.js'
+      - 'cloudflare-rh/src/mdnice-sync.mjs'
+      - 'cloudflare-rh/src/worker.js'
       - 'cloudflare-rh/src/mdnice-diagram.js'
       - 'scripts/test-rhmath-mdnice*.mjs'
       - 'scripts/build-rh-latex.mjs'
@@ -105,7 +107,7 @@ jobs:
           node --check cloudflare-rh/src/mdnice-renderer.js
           node --check cloudflare-rh/src/mdnice-diagram.js
           node --check scripts/mdnice/browser-check.mjs
-      - run: node --test scripts/test-rhmath-mdnice.mjs scripts/test-rhmath-mdnice-library.mjs
+      - run: node --test scripts/test-rhmath-mdnice.mjs scripts/test-rhmath-mdnice-library.mjs scripts/test-rhmath-mdnice-sync.mjs
       - run: node scripts/mdnice/build-native.mjs
       - name: Install pinned browser runner separately
         run: |

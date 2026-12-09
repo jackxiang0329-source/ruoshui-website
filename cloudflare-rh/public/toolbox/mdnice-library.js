@@ -167,6 +167,8 @@ export function mergeBackup(current,raw,makeId){
  for(const doc of incoming.docs){
   const same=current.docs.find(d=>d.id===doc.id);
   if(same&&JSON.stringify(same)===JSON.stringify(doc))continue;
+  // A prior conflict may already have been imported under a new ID. Avoid creating another identical copy on every sync.
+  if(same&&current.docs.some(other=>JSON.stringify({...other,id:doc.id})===JSON.stringify(doc)))continue;
   let id=doc.id;
   if(ids.has(id)){id=makeId();if(ids.has(id)||typeof id!=='string'||!id||id.length>80)throw Error('导入编号冲突')}
   ids.add(id);additions.push({...doc,id});

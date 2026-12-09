@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {mediaInput,mediaResult,mediaGateway} from '../cloudflare-rh/src/media-gateway.mjs';
-const base=new URL('https://media.example.org/'),env={COBALT_API_URL:base.href,COBALT_API_KEY:'00000000-0000-4000-8000-000000000001',RHMATH_MEDIA_ACCESS_TOKEN:'example-test-only-access-token'};
+const base=new URL('https://media.example.org/'),env={COBALT_API_URL:base.href,COBALT_API_KEY:'00000000-0000-4000-8000-000000000001',RHMATH_MEDIA_ACCESS_TOKEN:'example-test-only-access-token',RHMATH_MEDIA_BUDGET_DB:{prepare(){return {bind(){return {first:async()=>({minute_count:1,day_count:1})}}}}}};
 const origin='https://rhmath.pages.dev',data={url:'https://www.youtube.com/watch?v=example',downloadMode:'audio',audioFormat:'opus'};
 assert.equal(mediaInput(data).localProcessing,'disabled');
 for(const url of ['http://youtube.com','https://youtube.com.evil.org','https://127.0.0.1','https://user@youtube.com','https://youtube.com:8443','javascript:alert(1)'])assert.equal(mediaInput({url}),null);
@@ -53,3 +53,10 @@ assert.equal((await mediaGateway(new Request(origin+'/api/media/resolve',{method
 assert.equal((await mediaGateway(request({url:'https://youtube.com/watch?v='+ 'x'.repeat(13000)}),env,upstream)).status,400);
 
 assert.equal((await mediaGateway(request(),env,async()=>new Response('',{status:403}))).status,503);
+
+// Failed budget reservation must prevent both upstream requests; invalid requests do not consume budget.
+let budgetReads=0;const exhausted={prepare(query){budgetReads++;return {bind(){return {first:async()=>null}},first:async()=>({minute_slot:Math.floor(Date.now()/60000),minute_count:10,day_slot:Math.floor(Date.now()/86400000),day_count:300})}}};
+const budgetEnv={...env,RHMATH_MEDIA_BUDGET_DB:exhausted};const forbidden=async()=>{throw Error('unexpected upstream')};
+assert.equal((await mediaGateway(request({url:'https://evil.org'}),budgetEnv,forbidden)).status,400);assert.equal(budgetReads,0);
+for(const req of [request(),probe()]){const response=await mediaGateway(req,budgetEnv,forbidden);assert.equal(response.status,429);assert.match(response.headers.get('Retry-After'),/^\d+$/);assert.ok((await response.json()).retryAfter>=1)}
+for(const req of [request(),probe()])assert.equal((await mediaGateway(req,{...env,RHMATH_MEDIA_BUDGET_DB:null},forbidden)).status,503);
