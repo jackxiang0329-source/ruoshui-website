@@ -41,3 +41,5 @@
 
 ## 第十轮候选
 新增默认禁用的单工作区私有 R2 备份与跨设备手动无损合并。复用主 Worker 固定路由 `/api/mdnice/v1/status`、`/api/mdnice/v1/library`；独立同步令牌 SHA-256 摘要、专用限流、同源限制、JSON 格式/大小验证、私有固定对象键与 R2 条件写入（If-Match / If-None-Match），冲突拒绝覆盖。仅显式确认后上传整个文章库及图片素材；非端到端加密，不是账户系统、公开图床或自动同步。未配置生产绑定、未部署、未创建存储、未上传真实数据。运维启用须独立配置私有 R2 `MDNICE_PRIVATE_BUCKET`、`MDNICE_SYNC_LIMIT`、`MDNICE_SYNC_TOKEN_SHA256` 与 `MDNICE_SYNC_ENABLED=1`，独立高熵令牌至少32随机字节、存储仅服务端访问。部署前须验证 R2 条件写入、实际权限隔离、备份恢复与数据删除运维流程。Cloudflare Workers R2 文档：https://developers.cloudflare.com/r2/api/workers/workers-api-reference/ 。新增模拟 API 浏览器断言和服务端模拟 R2 单元测试，非真实 Cloudflare 验收。
+
+已回读 GitHub 服务端源文件并在独立 JS 环境注入模拟 Web API、摘要函数、限流与 R2，18项分支断言通过（非实际 WebCrypto、R2 或 Cloudflare Worker 验收）。新增重复导入同一冲突文章的去重保护；上传前先确认本机保存并重新序列化。完整真实浏览器及云端依赖仍待 CI，98个界面 ID 静态核查无缺失。
