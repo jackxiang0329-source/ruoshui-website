@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {test} from 'node:test';
-import {themeHtml,validateOrigin,safeRasterData,safeArticleLink,safeDiagramSource,prepareAiSnapshot,aiSnapshotMatches,buildAiRequest,parseAiCompletion,applyAiSnapshot,findEditorText,replaceEditorText,editorStats,editorSnippet} from '../cloudflare-rh/public/toolbox/mdnice-core.js';
+import {themeHtml,validateOrigin,safeRasterData,safeArticleLink,safeDiagramSource,prepareAiSnapshot,aiSnapshotMatches,buildAiRequest,parseAiCompletion,applyAiSnapshot,recoverySnapshot,findEditorText,replaceEditorText,editorStats,editorSnippet,parseDataChart,renderDataChart} from '../cloudflare-rh/public/toolbox/mdnice-core.js';
 test('separate origin must be explicit, HTTPS and credential-free',()=>{
  const main='https://rhmath.pages.dev';
  assert.equal(validateOrigin({enabled:true,origin:'https://editor.example.org'},main),'https://editor.example.org/');
@@ -118,4 +118,64 @@ test('sequence grammar permits declared participants and bounded messages only',
  const source='sequenceDiagram\nparticipant A as 用户\nparticipant B as 服务\nA->>B: 请求\nB-->>A: 响应';
  assert.equal(safeDiagramSource(source),'sequenceDiagram\nparticipant rhseq_A as 用户\nparticipant rhseq_B as 服务\nrhseq_A->>rhseq_B: 请求\nrhseq_B-->>rhseq_A: 响应');
  for(const bad of ['sequenceDiagram\nA->>B: 请求','sequenceDiagram\nparticipant A\nparticipant A\nA->>A: 请求','sequenceDiagram\nparticipant A\nA->>A: <script>','sequenceDiagram\nparticipant A\nA->>A: https://x','sequenceDiagram\nparticipant A\nactivate A','sequenceDiagram\nparticipant A\n'+Array.from({length:41},()=> 'A->>A: 请求').join('\n')])assert.throws(()=>safeDiagramSource(bad));
+});
+
+test('emergency recovery keeps live draft even when normal library validation fails',()=>{
+ const library={active:'a',docs:[{id:'a',body:'已保存原文'}],unrecognized:'保留'};
+ const draft={title:'标题',folder:'文件夹',body:'未保存原稿',theme:'classic',style:{font:16},publish:{profile:'csdn',toc:true}};
+ const out=JSON.parse(recoverySnapshot(library,draft,'storage-conflict'));
+ assert.equal(out.format,'rhmath-mdnice-recovery-v1');
+ assert.deepEqual(out.library,library);assert.equal(out.draft.body,'未保存原稿');assert.equal(out.draft.id,'a');
+ assert.equal(out.reason,'storage-conflict');
+ assert.throws(()=>recoverySnapshot(library,{body:1}));
+});
+
+test('formula SVG generation is queued and bounded',()=>{
+ const src=readFileSync('cloudflare-rh/public/toolbox/mdnice-formula.js','utf8');
+ assert.match(src,/state\.count>12000\|\|depth>80/);
+ assert.match(src,/4096\/view\[2\],4096\/view\[3\]/);
+ assert.match(src,/queue\.then\(\(\)=>renderFormulaSvgInternal/);
+ assert.match(src,/queue=task\.catch/);
+});
+
+test('formula PNG output is bounded and clipboard preserves alternatives',()=>{
+ const src=readFileSync('cloudflare-rh/public/toolbox/mdnice-formula.js','utf8');
+ const ui=readFileSync('cloudflare-rh/public/toolbox/mdnice.js','utf8');
+ assert.match(src,/2048\/w,2048\/h,Math\.sqrt\(2000000\/\(w\*h\)\)/);
+ assert.match(src,/URL\.revokeObjectURL\(url\)/);
+ assert.match(src,/format==='png'\?await formulaPng/);
+ assert.match(src,/img\.alt\|\|'\[图片\]'/);
+ assert.match(ui,/import \{articleClipboardText(?:,[A-Za-z]+)*\} from '\.\/mdnice-formula\.js'/);
+ assert.match(ui,/\$\('batchFormat'\)\.onchange=invalidateBatch/);
+});
+
+test('native charts are bounded deterministic SVG with accessible data',()=>{
+ const pie='rh-pie\ntitle 实验分组\n甲: 3\n乙: 1\n丙: 0',bar='rh-bar\n甲: 0\n乙: 1.25\n丙: 1000000';
+ assert.equal(parseDataChart(pie).total,4);
+ assert.match(renderDataChart(pie),/75\.0%/);
+ assert.match(renderDataChart('rh-pie\n唯一: 1'),/<circle/);
+ assert.match(renderDataChart(bar),/width="260\.000"/);
+ assert.match(renderDataChart(bar),/<desc id="chart-desc">/);
+ assert.equal(renderDataChart(bar),renderDataChart(bar));
+ for(const bad of ['rh-pie\n甲: 0','rh-bar\n甲: -1','rh-bar\n<script>: 2','rh-pie\n甲: 1\n甲: 2','rh-bar\n甲: 1000001','rh-pie\n甲: 1e3'])assert.throws(()=>parseDataChart(bad));
+});
+
+test('publish diagnostics are local and source renderer marks blocked images and invalid formulas',()=>{
+ const renderer=readFileSync('cloudflare-rh/src/mdnice-renderer.js','utf8');
+ const ui=readFileSync('cloudflare-rh/public/toolbox/mdnice.js','utf8');
+ const html=readFileSync('cloudflare-rh/public/toolbox/mdnice.html','utf8');
+ assert.match(renderer,/data-rh-blocked-image/);
+ assert.match(renderer,/data-rh-math-error/);
+ assert.match(ui,/publicationReport\(publicationSnapshot\(\)\)/);
+ assert.match(ui,/function invalidateBatch\(\)\{resetPublication/);
+ for(const id of ['publicationPanel','publishVersion','publishCheck','publishPlain','publishManual','publishWarnings','manualCopyText'])assert.ok(html.includes('id="'+id+'"'));
+});
+
+test('publication and batch completion ignore outdated UI operations',()=>{
+ const formula=readFileSync('cloudflare-rh/public/toolbox/mdnice-formula.js','utf8'),ui=readFileSync('cloudflare-rh/public/toolbox/mdnice.js','utf8');
+ assert.match(formula,/removeAttribute\('data-rh-math-error'\)/);
+ assert.match(formula,/onProgress\(i\+1,nodes\.length\);\s*\}\s*if\(!isCurrent\(\)\)/);
+ assert.match(ui,/if\(epoch!==publishEpoch\)return/);
+ assert.match(ui,/if\(n!==batchSeq\)return/);
+ assert.match(ui,/\$\('batchCancel'\)\.onclick/);
 });

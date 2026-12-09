@@ -34,7 +34,7 @@ export function normalizeStyle(value){
  const css=value.css??'';parseArticleCss(css);
  return {accent,font,line,width,...(css?{css}:{})};
 }
-export const PUBLISH_PROFILES=Object.freeze(['generic','wechat','zhihu','juejin']);
+export const PUBLISH_PROFILES=Object.freeze(['generic','wechat','zhihu','juejin','csdn']);
 export function normalizePublish(value){
  if(value===undefined)return {profile:'generic',toc:false};
  if(!value||!PUBLISH_PROFILES.includes(value.profile)||typeof value.toc!=='boolean')throw Error('发布配置无效');
@@ -177,4 +177,25 @@ export function mergeBackup(current,raw,makeId){
  const images=mergeAssets(current.assets,incoming.assets,makeId);
  const next={...current,docs:[...current.docs,...additions],presets:merged.presets,assets:images.assets};
  encodeLibrary(next);return {next,added:additions.length,presetsAdded:merged.added,assetsAdded:images.added};
+}
+
+// Recovery imports only the explicitly captured draft, not the possibly damaged inner library.
+// Never overwrite an existing document, its history or the active storage revision.
+export function recoverEmergencyDraft(current,raw,newId,now=Date.now()){
+ if(typeof raw!=='string'||raw.length>12000000)throw Error('应急快照文件超限');
+ const input=JSON.parse(raw);
+ if(!input||input.format!=='rhmath-mdnice-recovery-v1'||!['manual','storage-conflict','storage-error','capacity'].includes(input.reason))throw Error('不是受支持的 RHMath 应急快照');
+ const d=input.draft;
+ if(!d||typeof d.body!=='string'||d.body.length>MAX_TEXT||!string(d.title,100)||!string(d.folder,80)||!THEMES.includes(d.theme))throw Error('应急草稿字段无效');
+ const style=normalizeStyle(d.style),publish=normalizePublish(d.publish);
+ if(typeof newId!=='string'||!newId||newId.length>80||current.docs.some(x=>x.id===newId))throw Error('恢复文章编号冲突');
+ const next=editDocument(addDocument(current,newId,'',now),{title:('恢复 · '+d.title).slice(0,100),folder:d.folder,body:d.body,theme:d.theme,style,publish},now);
+ encodeLibrary(next);return next;
+}
+// A normal file import replaces the body only after retaining the previous document.
+export function importMarkdownDraft(current,body,now=Date.now()){
+ if(typeof body!=='string'||body.length>MAX_TEXT)throw Error('正文超过5万字符');
+ if(activeDocument(current).body===body)return current;
+ const next=editDocument(checkpoint(current),{...activeDocument(current),body},now);
+ encodeLibrary(next);return next;
 }

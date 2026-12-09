@@ -110,12 +110,40 @@ jobs:
           node --check cloudflare-rh/src/mdnice-renderer.js
           node --check cloudflare-rh/src/mdnice-diagram.js
           node --check scripts/mdnice/browser-check.mjs
-      - run: node --test scripts/test-rhmath-mdnice.mjs scripts/test-rhmath-mdnice-library.mjs scripts/test-rhmath-mdnice-sync.mjs
-      - run: node scripts/mdnice/build-native.mjs
+      - run: node --test scripts/test-rhmath-mdnice.mjs scripts/test-rhmath-mdnice-library.mjs scripts/test-rhmath-mdnice-sync.mjs scripts/test-rhmath-mdnice-renderer.mjs
+      - name: Combined platform media contracts
+        run: |
+          node scripts/test-rhmath-media.mjs
+          node scripts/test-rhmath-media-queue.mjs
       - name: Install pinned browser runner separately
         run: |
           npm install --prefix "$RUNNER_TEMP/mdnice-browser" --no-package-lock --ignore-scripts playwright@1.58.2
           "$RUNNER_TEMP/mdnice-browser/node_modules/.bin/playwright" install --with-deps chromium firefox webkit
+      - name: Real media page browser acceptance (mocked service)
+        env:
+          RHMATH_MEDIA_BROWSER_DEPS: ${{ runner.temp }}/mdnice-browser
+        run: node scripts/test-rhmath-media-browser.mjs
+      - name: Independent real Chromium formula width test
+        run: |
+          cp scripts/mdnice/math-fit-browser-check.mjs "$RUNNER_TEMP/mdnice-browser/math-fit-browser-check.mjs"
+          node "$RUNNER_TEMP/mdnice-browser/math-fit-browser-check.mjs" "$PWD/cloudflare-rh/public/toolbox/mdnice-core.js"
+      - name: Independent real Chromium static workbench shell
+        run: |
+          cp scripts/mdnice/shell-browser-check.mjs "$RUNNER_TEMP/mdnice-browser/shell-browser-check.mjs"
+          node "$RUNNER_TEMP/mdnice-browser/shell-browser-check.mjs" "$PWD/cloudflare-rh/public/toolbox/mdnice.html"
+      - name: Independent Chromium native data chart test
+        run: |
+          cp scripts/mdnice/data-chart-browser-check.mjs "$RUNNER_TEMP/mdnice-browser/data-chart-browser-check.mjs"
+          node "$RUNNER_TEMP/mdnice-browser/data-chart-browser-check.mjs" "$PWD/cloudflare-rh/public/toolbox/mdnice-core.js"
+      - name: Independent Chromium publication diagnostics
+        run: |
+          cp scripts/mdnice/publication-browser-check.mjs "$RUNNER_TEMP/mdnice-browser/publication-browser-check.mjs"
+          node "$RUNNER_TEMP/mdnice-browser/publication-browser-check.mjs" "$PWD/cloudflare-rh/public/toolbox/mdnice-formula.js"
+      - run: node scripts/mdnice/build-native.mjs
+      - name: Real Chromium SVG math engine and sanitizer
+        run: |
+          cp scripts/mdnice/formula-browser-check.mjs "$RUNNER_TEMP/mdnice-browser/formula-browser-check.mjs"
+          node "$RUNNER_TEMP/mdnice-browser/formula-browser-check.mjs" "$PWD/.mdnice-browser-dist/toolbox"
       - name: Real browser desktop and mobile viewport
         run: |
           cp scripts/mdnice/browser-check.mjs "$RUNNER_TEMP/mdnice-browser/browser-check.mjs"

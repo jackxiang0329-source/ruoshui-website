@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {initialLibrary,activeDocument,editDocument,checkpoint,restoreCheckpoint,addDocument,removeDocument,encodeLibrary,validateLibrary,persistLibrary,LIBRARY_KEY,mergeBackup,normalizeStyle,DEFAULT_STYLE,savePreset,removePreset,applyPreset,mergePresets,validatePresets,validateAssets,addAsset,renameAsset,removeAsset,assetMarkdown,mergeAssets} from '../cloudflare-rh/public/toolbox/mdnice-library.js';
+import {initialLibrary,activeDocument,editDocument,checkpoint,restoreCheckpoint,addDocument,removeDocument,encodeLibrary,validateLibrary,persistLibrary,LIBRARY_KEY,mergeBackup,normalizeStyle,DEFAULT_STYLE,savePreset,removePreset,applyPreset,mergePresets,validatePresets,validateAssets,addAsset,renameAsset,removeAsset,assetMarkdown,mergeAssets,recoverEmergencyDraft,importMarkdownDraft} from '../cloudflare-rh/public/toolbox/mdnice-library.js';
 test('multi article, folder, theme and version restore preserve current draft',()=>{
  let x=initialLibrary('a','original',1);
  x=editDocument(x,{title:'论文',folder:'数学',body:'第一版',theme:'blue'},2);
@@ -89,4 +89,30 @@ test('repeated merge of same conflicting article does not create additional copi
  assert.equal(first.added,1);assert.equal(first.next.docs.length,2);
  const second=mergeBackup(first.next,encodeLibrary(remote),()=> 'clone2');
  assert.equal(second.added,0);assert.equal(second.next.docs.length,2);
+});
+
+test('CSDN publishing profile round trips through backup',()=>{
+ const x=initialLibrary('csdn','正文',1),d=activeDocument(x);
+ const edited=editDocument(x,{...d,publish:{profile:'csdn',toc:true}},2);
+ assert.equal(activeDocument(validateLibrary(encodeLibrary(edited))).publish.profile,'csdn');
+});
+
+test('emergency recovery creates a new bounded article, preserving existing records',()=>{
+ const current=initialLibrary('a','本机原文',1);
+ const payload={format:'rhmath-mdnice-recovery-v1',reason:'storage-conflict',library:{invalid:true},draft:{id:'a',title:'论文',folder:'数学',body:'未保存正文',theme:'rose',style:DEFAULT_STYLE,publish:{profile:'csdn',toc:true}}};
+ const raw=JSON.stringify(payload),next=recoverEmergencyDraft(current,raw,'b',2);
+ assert.equal(next.docs.length,2);assert.deepEqual(next.docs[0],current.docs[0]);
+ assert.equal(activeDocument(next).body,'未保存正文');assert.equal(activeDocument(next).title,'恢复 · 论文');
+ assert.equal(activeDocument(next).publish.profile,'csdn');assert.equal(current.active,'a');
+ assert.throws(()=>recoverEmergencyDraft(current,raw,'a',2));
+ assert.throws(()=>recoverEmergencyDraft(current,JSON.stringify({...payload,format:'unknown'}),'b'));
+ assert.throws(()=>recoverEmergencyDraft(current,JSON.stringify({...payload,draft:{...payload.draft,body:'x'.repeat(50001)}}),'b'));
+ assert.throws(()=>recoverEmergencyDraft(current,JSON.stringify({...payload,draft:{...payload.draft,theme:'constructor'}}),'b'));
+});
+test('Markdown import checkpoints original, refuses oversize and skips unchanged content',()=>{
+ const x=initialLibrary('a','旧稿',1),y=importMarkdownDraft(x,'新稿',2);
+ assert.equal(activeDocument(y).body,'新稿');assert.equal(activeDocument(y).history[0].body,'旧稿');
+ assert.equal(activeDocument(restoreCheckpoint(y,0,3)).body,'旧稿');
+ assert.equal(importMarkdownDraft(x,'旧稿',2),x);
+ assert.throws(()=>importMarkdownDraft(x,'x'.repeat(50001)));
 });

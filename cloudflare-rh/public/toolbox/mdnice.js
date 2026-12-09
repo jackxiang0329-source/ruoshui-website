@@ -1,13 +1,24 @@
-import {themeHtml,validateOrigin,safeRasterData,prepareAiSnapshot,aiSnapshotMatches,buildAiRequest,parseAiCompletion,applyAiSnapshot,validatePublishedImage,mountEditorTools} from './mdnice-core.js';
-import {LIBRARY_KEY,initialLibrary,activeDocument,editDocument,checkpoint,restoreCheckpoint,addDocument,removeDocument,encodeLibrary,validateLibrary,persistLibrary,mergeBackup,DEFAULT_STYLE,normalizeStyle,savePreset,removePreset,applyPreset,mergePresets,validatePresets,validateAssets,addAsset,renameAsset,removeAsset,assetMarkdown} from './mdnice-library.js';
+import {articleClipboardText,publicationReport,publicationWarnings} from './mdnice-formula.js';
+import {themeHtml,validateOrigin,safeRasterData,prepareAiSnapshot,aiSnapshotMatches,buildAiRequest,parseAiCompletion,applyAiSnapshot,validatePublishedImage,mountEditorTools,fitPreviewMath,recoverySnapshot,renderDataChart} from './mdnice-core.js';
+import {LIBRARY_KEY,initialLibrary,activeDocument,editDocument,checkpoint,restoreCheckpoint,addDocument,removeDocument,encodeLibrary,validateLibrary,persistLibrary,mergeBackup,DEFAULT_STYLE,normalizeStyle,savePreset,removePreset,applyPreset,mergePresets,validatePresets,validateAssets,addAsset,renameAsset,removeAsset,assetMarkdown,recoverEmergencyDraft,importMarkdownDraft} from './mdnice-library.js';
 const $=id=>document.getElementById(id), source=$('source'), key='rhmath.markdown.draft.v1';
 const id=()=>crypto.randomUUID();
-let editorTools=null;
-let batchRendered=null,batchSeq=0;
+let editorTools=null,fitFrame=0,fitWidth=-1;
+let batchFormat='svg',batchRendered=null,batchSeq=0,publishEpoch=0;
 let rendered=null,seq=0,timer,raw=null,library,storageError=false,conflict=false;
 const status=s=>$('status').textContent=s, notice=s=>$('libraryStatus').textContent=s;
 try{raw=localStorage.getItem(LIBRARY_KEY);library=raw===null?initialLibrary(id(),(localStorage.getItem(key)||'').slice(0,50000)):validateLibrary(raw)}catch{storageError=true;library=initialLibrary(id());notice('原有文章库无法读取，未覆盖原数据；请导出当前备份。')}
-function invalidateBatch(){batchSeq++;batchRendered=null;$('batchDownload').disabled=true;$('batchCopy').disabled=true;$('batchStatus').textContent='';}
+function scheduleMathFit(force=false){
+ if(force)fitWidth=-1;
+ if(fitFrame)return;
+ fitFrame=requestAnimationFrame(()=>{
+  fitFrame=0;const preview=$('preview'),width=preview.clientWidth;
+  if(!width||width===fitWidth)return;fitWidth=width;
+  const {fitted,fallback}=fitPreviewMath(preview);
+  $('mathFitStatus').textContent=(fitted?'已适配 '+fitted+' 条长公式。':'')+(fallback?' '+fallback+' 条公式过宽，保留局部滚动以避免不可辨认。':'');
+ });
+}
+function invalidateBatch(){resetPublication();batchSeq++;batchRendered=null;$('batchDownload').disabled=true;$('batchCopy').disabled=true;$('batchStatus').textContent='';}
 function readStyle(){
  const candidate={accent:$('customAccent').checked?$('accent').value:'',font:Number($('font').value),line:Number($('line').value),width:Number($('width').value),css:activeDocument(library).style?.css??''};
  try{return normalizeStyle(candidate)}catch{return activeDocument(library).style||DEFAULT_STYLE}
@@ -16,8 +27,8 @@ function applyStyle(s){$('articleCss').value=s.css??'';$('customAccent').checked
 function fields(){return {title:$('title').value,folder:$('folder').value,body:source.value,theme:$('theme').value,style:readStyle(),publish:{profile:$('profile').value,toc:$('toc').checked}}}
 function capture(){library=editDocument(library,fields())}
 function persist(){
- if(storageError||conflict)return false;
- try{if(raw!==null&&encodeLibrary(library)===raw)return true;const out=persistLibrary(localStorage,raw,library);library=out.next;raw=out.raw;notice('本机文章库已保存 · '+library.docs.length+' 篇');return true}catch(e){notice('未保存：'+e.message+'；请及时备份');return false}
+ if(storageError||conflict){$('recoveryPanel').open=true;return false;}
+ try{if(localStorage.getItem(LIBRARY_KEY)!==raw){conflict=true;notice('另一窗口已更新文章库，本窗口停止自动覆盖；请备份后重新加载。');$('recoveryPanel').open=true;return false}if(raw!==null&&encodeLibrary(library)===raw)return true;const out=persistLibrary(localStorage,raw,library);library=out.next;raw=out.raw;notice('本机文章库已保存 · '+library.docs.length+' 篇');return true}catch(e){notice('未保存：'+e.message+'；请及时备份');$('recoveryPanel').open=true;return false}
 }
 function options(el,items,value){el.replaceChildren(...items.map(([v,t])=>new Option(t,v)));if(value!==undefined)el.value=value}
 function refresh(){
@@ -39,7 +50,7 @@ async function update(){
   if(n!==seq)return;
   const doc=new DOMParser().parseFromString(output,'text/html');
   $('preview').replaceChildren(...Array.from(doc.body.childNodes).map(x=>document.importNode(x,true)));
-  rendered=output;$('copy').disabled=$('html').disabled=false;
+  rendered=output;$('copy').disabled=$('html').disabled=false;scheduleMathFit(true);
   status('本机预览就绪 · '+source.value.length+' 字符'+(storageOK?'':' · 请导出备份'));
  }catch(e){if(n===seq){$('preview').replaceChildren();status('排版失败：'+e.message)}}
 }
@@ -135,16 +146,30 @@ $('presetImport').onchange=async e=>{
   if(confirm('合并 '+result.added+' 个主题？保留现有主题。'))change(x=>({...x,presets:result.presets}));
  }catch(err){notice('主题导入失败：'+err.message)}finally{e.target.value=''}
 };
-for(const [button,mode] of [['viewBoth','both'],['viewEdit','edit'],['viewPreview','preview']])$(button).onclick=()=>{ $('columns').dataset.mode=mode;for(const key of ['viewBoth','viewEdit','viewPreview'])$(key).setAttribute('aria-pressed',String(key===button)) };
+for(const [button,mode] of [['viewBoth','both'],['viewEdit','edit'],['viewPreview','preview']])$(button).onclick=()=>{ $('columns').dataset.mode=mode;for(const key of ['viewBoth','viewEdit','viewPreview'])$(key).setAttribute('aria-pressed',String(key===button));scheduleMathFit(true) };
 
-window.addEventListener('storage',e=>{if(e.key===LIBRARY_KEY&&e.newValue!==raw){conflict=true;notice('另一窗口已更新文章库，本窗口停止自动覆盖；请备份后重新加载。')}});
-function change(fn){clearTimeout(timer);capture();try{const next=fn(library);encodeLibrary(next);library=next;load();return true}catch(e){update();notice(e.message);return false}}
+window.addEventListener('storage',e=>{if(e.key===LIBRARY_KEY&&e.newValue!==raw){conflict=true;$('recoveryPanel').open=true;notice('另一窗口已更新文章库，本窗口停止自动覆盖；请备份后重新加载。')}});
+function change(fn){if(editorTools?.isComposing()){notice('请先完成输入法组合输入，再执行文章操作');return false}clearTimeout(timer);try{capture();const next=fn(library);encodeLibrary(next);library=next;load();return true}catch(e){update();notice(e.message);return false}}
 $('documents').onchange=()=>{const target=$('documents').value;change(x=>({...x,active:target}))};
 $('newDoc').onclick=()=>change(x=>addDocument(x,id()));
 $('deleteDoc').onclick=()=>{if(confirm('删除当前文章及其历史版本？'))change(x=>removeDocument(x,x.active,id()))};
 $('checkpoint').onclick=()=>change(checkpoint);
 $('restore').onclick=()=>change(x=>restoreCheckpoint(x,Number($('history').value)));
-$('file').addEventListener('change',async e=>{const f=e.target.files[0];if(!f)return;if(f.size>200000){$('file').value='';status('文件超限');return}clearTimeout(timer);invalidateBatch();aiDraft=null;aiResult=null;$('aiConsent').checked=false;syncAiControls();const n=++seq;rendered=null;$('copy').disabled=$('html').disabled=true;try{const t=await f.text();if(n!==seq)return;if(t.length>50000)throw Error('正文超过5万字符');source.value=t;await update()}catch(e){if(n===seq){await update();status('导入失败，保留原草稿：'+e.message)}}finally{$('file').value=''}});
+$('file').addEventListener('change',async e=>{
+ const f=e.target.files[0];if(!f)return;
+ try{
+  if(f.size>200000)throw Error('文件超限');
+  if(editorTools?.isComposing())throw Error('请先完成输入法输入');
+  const docId=library.active,original=source.value,n=seq;
+  const t=await f.text();
+  if(n!==seq||docId!==library.active||source.value!==original||editorTools?.isComposing())throw Error('编辑内容已变化，请重新导入');
+  if(t.length>50000)throw Error('正文超过5万字符');
+  if(t===original){status('导入内容与当前正文相同');return}
+  if(original.trim()&&!confirm('导入将替换当前正文，原稿会保存为历史版本（最多5个）。继续？'))return;
+  if(!change(x=>importMarkdownDraft(x,t)))throw Error('无法保留原稿或容量不足');
+  status('已导入 Markdown；可通过历史版本找回原稿。请核对保存状态。');
+ }catch(err){status('导入失败，保留当前草稿：'+err.message)}finally{e.target.value=''}
+});
 function save(text,name,type){const url=URL.createObjectURL(new Blob([text],{type}));const a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
 $('backupFile').onchange=async e=>{
  const file=e.target.files[0];if(!file)return;
@@ -157,7 +182,48 @@ $('backupFile').onchange=async e=>{
   change(()=>result.next);
  }catch(e){notice('备份导入失败：'+e.message)}finally{e.target.value=''}
 };
-$('backup').onclick=()=>{capture();try{save(encodeLibrary(library),'rhmath-markdown-library.json','application/json')}catch(e){notice(e.message)}};
+$('backup').onclick=()=>{try{capture();save(encodeLibrary(library),'rhmath-markdown-library.json','application/json')}catch(e){notice(e.message);$('recoveryPanel').open=true}};
+const recoveryStatus=t=>$('recoveryStatus').textContent=t;
+$('recoveryDraft').onclick=()=>{
+ try{
+  const reason=conflict?'storage-conflict':storageError?'storage-error':'manual';
+  save(recoverySnapshot(library,fields(),reason),'rhmath-mdnice-emergency.json','application/json');
+  recoveryStatus('已请求下载当前应急快照；请确认文件已保存。');
+ }catch(e){recoveryStatus('应急快照失败：'+e.message+'；请直接导出 Markdown。')}
+};
+$('recoveryRaw').onclick=()=>{
+ try{
+  const original=localStorage.getItem(LIBRARY_KEY);
+  if(original===null){recoveryStatus('没有原始文章库记录。');return}
+  save(original,'rhmath-mdnice-original-storage.txt','text/plain;charset=utf-8');recoveryStatus('已请求下载原始存储，不改变其内容。');
+ }catch(e){recoveryStatus('无法读取原始存储：'+e.message)}
+};
+$('recoveryImport').onchange=async e=>{
+ const f=e.target.files[0];if(!f)return;
+ try{
+  if(f.size>24000000)throw Error('应急快照文件超限');
+  if(storageError||conflict)throw Error('当前存储异常，请先下载原始数据及应急快照，使用健康的文章库再恢复');
+  const text=await f.text();
+  if(storageError||conflict||editorTools?.isComposing())throw Error('当前编辑或存储状态不允许恢复');
+  capture();
+  const restored=recoverEmergencyDraft(library,text,id());
+  if(!confirm('将快照中的当前草稿另存为新文章？不会覆盖已有文章或恢复快照内其他记录。'))return;
+  if(!change(()=>restored))throw Error('恢复失败');
+  if(persist())recoveryStatus('草稿已另存为新文章并保存；原有文章不受影响。');
+  else recoveryStatus('草稿已在内存中另存；本机未成功保存，请下载应急快照。');
+ }catch(err){recoveryStatus('恢复失败：'+err.message)}finally{e.target.value=''}
+};
+$('recoveryReload').onclick=()=>{
+ if(confirm('确认已下载并核对当前应急快照及原始存储？重新加载可能丢失本窗口未保存编辑。'))location.reload();
+};
+for(const link of document.querySelectorAll('#workbenchNav a')){
+ link.addEventListener('click',()=>{
+  const target=$(link.getAttribute('href').slice(1));if(!target)return;
+  if(target.tagName==='DETAILS')target.open=true;
+  if(target.id==='editPanel'&&$('columns').dataset.mode==='preview')$('viewBoth').click();
+  if(target.id==='previewPanel'&&$('columns').dataset.mode==='edit')$('viewBoth').click();
+ });
+}
 let projectBusy=false,projectSnapshot=null;
 const projectStatus=t=>$('projectStatus').textContent=t;
 async function withProjects(action){
@@ -387,12 +453,46 @@ $('imageHostPublish').onclick=()=>{
 $('imageHostCopy').onclick=async()=>{const url=$('imageHostUrl').value;if(!url)return;try{await navigator.clipboard.writeText(url);imageHostStatus('已复制公开链接。')}catch{$('imageHostUrl').select();imageHostStatus('剪贴板不可用，请手动复制。')}};
 window.addEventListener('pagehide',()=>{imageHostAbort?.abort();$('imageHostToken').value=''});
 
+function resetPublication(){
+ publishEpoch++;
+ $('publishSummary').textContent='';$('publishWarnings').replaceChildren();$('manualCopyText').value='';$('manualCopyText').hidden=true;
+}
+function publicationSnapshot(){
+ const html=$('publishVersion').value==='batch'?batchRendered:rendered;
+ if(!html)throw Error('该版本尚未生成，请先完成预览或公式转换');
+ return html;
+}
+$('publishVersion').onchange=resetPublication;
+$('publishCheck').onclick=()=>{
+ resetPublication();
+ try{
+  const report=publicationReport(publicationSnapshot());
+  $('publishSummary').textContent='HTML '+Math.ceil(report.bytes/1024)+' KiB · 原始公式 '+report.formulas+' · 位图 '+report.raster+' · SVG '+report.svg+' · 表格 '+report.tables+' · 链接 '+report.links;
+  for(const warning of publicationWarnings(report,$('profile').value)){
+   const li=document.createElement('li');li.textContent=warning;$('publishWarnings').append(li);
+  }
+ }catch(e){$('publishSummary').textContent=e.message}
+};
+$('publishPlain').onclick=async()=>{
+ try{
+  const html=publicationSnapshot(),text=articleClipboardText(html),epoch=++publishEpoch;
+  try{await navigator.clipboard.writeText(text);if(epoch!==publishEpoch)return;$('publishSummary').textContent='已复制纯文本；不包含富文本样式。'}
+  catch{if(epoch!==publishEpoch||html!==($('publishVersion').value==='batch'?batchRendered:rendered))return;
+   const field=$('manualCopyText');field.value=text;field.hidden=false;field.focus();field.select();$('publishSummary').textContent='系统剪贴板不可用，请手动复制已选中的纯文本。';
+  }
+ }catch(e){$('publishSummary').textContent=e.message}
+};
+$('publishManual').onclick=()=>{
+ publishEpoch++;
+ try{const field=$('manualCopyText');field.value=articleClipboardText(publicationSnapshot());field.hidden=false;field.focus();field.select();$('publishSummary').textContent='已选择纯文本，请使用设备复制菜单。'}
+ catch(e){$('publishSummary').textContent=e.message}
+};
 $('md').onclick=()=>save(source.value,'rhmath-article.md','text/markdown;charset=utf-8');
 $('html').onclick=()=>{if(rendered!==null)save(rendered,'rhmath-article.html','text/html;charset=utf-8')};
-$('copy').onclick=async()=>{if(rendered===null)return;try{const doc=new DOMParser().parseFromString(rendered,'text/html');await navigator.clipboard.write([new ClipboardItem({'text/html':new Blob([doc.body.innerHTML],{type:'text/html'}),'text/plain':new Blob([doc.body.textContent],{type:'text/plain'})})]);status('已复制富文本；请在目标平台核对')}catch{status('富文本剪贴板不可用，请导出 HTML')}};
+$('copy').onclick=async()=>{if(rendered===null)return;const snapshot=rendered,n=seq;try{const doc=new DOMParser().parseFromString(snapshot,'text/html');await navigator.clipboard.write([new ClipboardItem({'text/html':new Blob([doc.body.innerHTML],{type:'text/html'}),'text/plain':new Blob([articleClipboardText(snapshot)],{type:'text/plain'})})]);if(n!==seq)return;status('已复制富文本；请在目标平台核对')}catch{if(n!==seq)return;status('富文本剪贴板不可用，请导出 HTML，或打开发布检查手动复制纯文本');$('publicationPanel').open=true}};
 let formulaResult=null,formulaUrl=null,formulaSeq=0;
 function invalidateFormula(){
- formulaSeq++;formulaResult=null;$('formulaDownload').disabled=true;
+ formulaSeq++;formulaResult=null;$('formulaDownload').disabled=true;$('formulaPng').disabled=true;
  if(formulaUrl)URL.revokeObjectURL(formulaUrl);formulaUrl=null;
  $('formulaPreview').removeAttribute('src');$('formulaPreview').hidden=true;
 }
@@ -404,45 +504,59 @@ $('formulaSelection').onclick=()=>{
  invalidateFormula();
 };
 $('formulaRun').onclick=async()=>{
- invalidateFormula();const n=formulaSeq;$('formulaStatus').textContent='正在生成本机 SVG…';
+ if($('formulaRun').disabled)return;
+ $('formulaRun').disabled=true;
+ invalidateFormula();const n=formulaSeq,tex=$('formulaSource').value;$('formulaStatus').textContent='正在生成本机 SVG…';
  try{
   const {renderFormulaSvg}=await import('./mdnice-formula.js');
-  const svg=await renderFormulaSvg($('formulaSource').value);
+  const svg=await renderFormulaSvg(tex);
   if(n!==formulaSeq)return;
   formulaResult=svg;formulaUrl=URL.createObjectURL(new Blob([svg],{type:'image/svg+xml'}));
-  $('formulaPreview').src=formulaUrl;$('formulaPreview').hidden=false;$('formulaDownload').disabled=false;
+  $('formulaPreview').src=formulaUrl;$('formulaPreview').hidden=false;$('formulaDownload').disabled=false;$('formulaPng').disabled=false;
   $('formulaStatus').textContent='矢量公式已生成；可下载 SVG，目标平台支持情况需核对。';
  }catch(e){if(n===formulaSeq)$('formulaStatus').textContent='公式生成失败：'+e.message}
+ finally{$('formulaRun').disabled=false}
 };
+$('batchFormat').onchange=invalidateBatch;
+$('batchCancel').onclick=()=>{if($('batchRun').disabled){invalidateBatch();$('batchCancel').disabled=true;$('batchStatus').textContent='已取消；等待当前公式结束，不保留部分结果。'}};
 $('batchRun').onclick=async()=>{
+ if($('batchRun').disabled)return;
  if(rendered===null){$('batchStatus').textContent='请先等待文章预览完成';return}
- invalidateBatch();const n=batchSeq,html=rendered;
+ invalidateBatch();$('batchRun').disabled=true;$('batchCancel').disabled=false;const n=batchSeq,html=rendered,format=$('batchFormat').value;
  $('batchStatus').textContent='准备转换公式…';
  try{
   const {articleFormulaSvg}=await import('./mdnice-formula.js');
-  const result=await articleFormulaSvg(html,{isCurrent:()=>n===batchSeq,onProgress:(done,total)=>{$('batchStatus').textContent='公式转换 '+done+'/'+total}});
+  const result=await articleFormulaSvg(html,{format,isCurrent:()=>n===batchSeq,onProgress:(done,total)=>{if(n!==batchSeq)return;$('batchStatus').textContent='公式转换 '+done+'/'+total}});
   if(n!==batchSeq)return;
-  batchRendered=result.html;$('batchDownload').disabled=false;$('batchCopy').disabled=false;$('batchStatus').textContent='已转换 '+result.count+' 条公式，可独立导出；不会修改原文。';
+  batchRendered=result.html;batchFormat=result.format;resetPublication();$('batchDownload').disabled=false;$('batchCopy').disabled=false;$('batchStatus').textContent='已转换 '+result.count+' 条公式，可独立导出；不会修改原文。';
  }catch(e){if(n===batchSeq)$('batchStatus').textContent='转换失败：'+e.message}
+ finally{$('batchRun').disabled=false;$('batchCancel').disabled=true}
 };
-$('batchDownload').onclick=()=>{if(batchRendered)save(batchRendered,'rhmath-article-svg.html','text/html;charset=utf-8')};
+$('batchDownload').onclick=()=>{if(batchRendered)save(batchRendered,'rhmath-article-'+batchFormat+'.html','text/html;charset=utf-8')};
 $('batchCopy').onclick=async()=>{
- if(!batchRendered)return;try{const doc=new DOMParser().parseFromString(batchRendered,'text/html');await navigator.clipboard.write([new ClipboardItem({'text/html':new Blob([doc.body.innerHTML],{type:'text/html'}),'text/plain':new Blob([doc.body.textContent],{type:'text/plain'})})]);$('batchStatus').textContent='已复制 SVG 富文本；目标平台可能拒绝内嵌图片，请实际核对。'}catch{$('batchStatus').textContent='剪贴板不可用，请下载 SVG HTML。'}
+ if(!batchRendered)return;const snapshot=batchRendered,n=batchSeq;try{const doc=new DOMParser().parseFromString(snapshot,'text/html');await navigator.clipboard.write([new ClipboardItem({'text/html':new Blob([doc.body.innerHTML],{type:'text/html'}),'text/plain':new Blob([articleClipboardText(snapshot)],{type:'text/plain'})})]);if(n!==batchSeq)return;$('batchStatus').textContent='已复制公式图片富文本；目标平台可能拒绝内嵌图片，请实际核对。'}catch{if(n!==batchSeq)return;$('batchStatus').textContent='剪贴板不可用，请下载公式图片 HTML。'}
 };
 $('formulaDownload').onclick=()=>{if(formulaResult)save(formulaResult,'rhmath-formula.svg','image/svg+xml')};
+$('formulaPng').onclick=async()=>{
+ const svg=formulaResult,n=formulaSeq;if(!svg)return;$('formulaPng').disabled=true;
+ try{const {formulaPng}=await import('./mdnice-formula.js');const data=await formulaPng(svg);if(n!==formulaSeq)return;
+ const bytes=Uint8Array.from(atob(data.split(',')[1]),c=>c.charCodeAt(0));save(bytes,'rhmath-formula.png','image/png');$('formulaStatus').textContent='已请求下载 PNG；请核对实际文件。';
+ }catch(e){if(n===formulaSeq)$('formulaStatus').textContent='PNG 生成失败：'+e.message}
+ finally{if(n===formulaSeq)$('formulaPng').disabled=!formulaResult}
+};
 let diagramResult=null,diagramUrl=null,diagramSeq=0,diagramKind='flowchart';
 function invalidateDiagram(){
  diagramSeq++;diagramResult=null;$('diagramDownload').disabled=true;$('diagramInsert').disabled=true;
  if(diagramUrl)URL.revokeObjectURL(diagramUrl);diagramUrl=null;
- $('diagramPreview').removeAttribute('src');$('diagramPreview').hidden=true;
+ $('diagramPreview').removeAttribute('src');$('diagramPreview').hidden=true;$('diagramStatus').textContent='';
 }
 $('diagramSource').oninput=invalidateDiagram;
-$('diagramExample').onchange=()=>{const kind=$('diagramExample').value;if(kind==='sequence')$('diagramSource').value='sequenceDiagram\nparticipant A as 用户\nparticipant B as 服务\nA->>B: 提交请求\nB-->>A: 返回结果';else $('diagramSource').value='flowchart TD\nA[开始] --> B{条件}\nB --> C[结束]';invalidateDiagram()};
+$('diagramExample').onchange=()=>{const kind=$('diagramExample').value;if(kind==='sequence')$('diagramSource').value='sequenceDiagram\nparticipant A as 用户\nparticipant B as 服务\nA->>B: 提交请求\nB-->>A: 返回结果';else if(kind==='pie')$('diagramSource').value='rh-pie\ntitle 实验分组\n对照组: 40\n实验组: 60';else if(kind==='bar')$('diagramSource').value='rh-bar\ntitle 实验结果\n方案一: 20\n方案二: 35\n方案三: 42';else $('diagramSource').value='flowchart TD\nA[开始] --> B{条件}\nB --> C[结束]';invalidateDiagram()};
 $('diagramRun').onclick=async()=>{
- invalidateDiagram();const n=diagramSeq,diagramSource=$('diagramSource').value,kind=diagramSource.trimStart().startsWith('sequenceDiagram')?'sequence':'flowchart';$('diagramStatus').textContent='正在本机生成图表…';$('diagramRun').disabled=true;
+ if($('diagramRun').disabled)return;
+ invalidateDiagram();const n=diagramSeq,diagramSource=$('diagramSource').value,header=diagramSource.trim().split(/\r?\n/)[0].trim(),kind=header==='rh-pie'?'pie':header==='rh-bar'?'bar':header==='sequenceDiagram'?'sequence':'flowchart';$('diagramStatus').textContent='正在本机生成图表…';$('diagramRun').disabled=true;
  try{
-  const {renderDiagram}=await import('./mdnice-diagram.mjs');
-  const svg=await renderDiagram(diagramSource);if(n!==diagramSeq)return;
+  const svg=['pie','bar'].includes(kind)?renderDataChart(diagramSource):await (await import('./mdnice-diagram.mjs')).renderDiagram(diagramSource);if(n!==diagramSeq)return;
   diagramKind=kind;diagramResult=svg;diagramUrl=URL.createObjectURL(new Blob([svg],{type:'image/svg+xml'}));
   $('diagramPreview').src=diagramUrl;$('diagramPreview').hidden=false;$('diagramDownload').disabled=false;$('diagramInsert').disabled=false;
   $('diagramStatus').textContent='图表已生成；可导出 SVG 或压缩为文章图片。';
@@ -461,7 +575,7 @@ $('diagramInsert').onclick=async()=>{
   let data;for(const q of [0.8,0.65,0.5,0.35]){data=safeRasterData(canvas.toDataURL('image/jpeg',q));if(data)break}
   if(!data)throw Error('图片超限，请下载 SVG');
   if(n!==diagramSeq||library.active!==docId||source.value!==original)throw Error('图表或正文已变化，请重新插入');
-  const text='\n!['+(diagramKind==='sequence'?'时序图':'流程图')+']('+data+')\n';if(source.value.length-b+a+text.length>50000)throw Error('正文超过5万字符');
+  const text='\n!['+({sequence:'时序图',flowchart:'流程图',pie:'饼图',bar:'条形图'}[diagramKind])+']('+data+')\n';if(source.value.length-b+a+text.length>50000)throw Error('正文超过5万字符');
   source.setRangeText(text,a,b,'end');schedule();$('diagramStatus').textContent='已插入本地图片；原始图表可另行下载 SVG。';
  }catch(e){$('diagramStatus').textContent='图表插入失败：'+e.message}
 };
@@ -469,5 +583,7 @@ window.addEventListener('pagehide',invalidateDiagram);
 window.addEventListener('pagehide',invalidateFormula);
 $('clear').onclick=()=>{if(!confirm('清空当前本机草稿？'))return;change(x=>editDocument(checkpoint(x),{...fields(),body:''}))};
 (async()=>{try{const res=await fetch('./mdnice-config.json',{cache:'no-store'});if(!res.ok)throw Error();const url=validateOrigin(await res.json(),location.origin);if(url){$('upstream').href=url;$('upstream').hidden=false;$('upstreamStatus').textContent='独立编辑器已配置；正文不会自动交接。';return}}catch{}$('upstreamStatus').textContent='独立候选尚未启用；下方本机排版可继续使用。'})();
+if(typeof ResizeObserver==='function')new ResizeObserver(()=>scheduleMathFit()).observe($('preview'));
+window.addEventListener('resize',()=>scheduleMathFit(true));
 editorTools=mountEditorTools(document,source,schedule,()=>{clearTimeout(timer);++seq;invalidateBatch();rendered=null;$('copy').disabled=$('html').disabled=true;});
 load();
