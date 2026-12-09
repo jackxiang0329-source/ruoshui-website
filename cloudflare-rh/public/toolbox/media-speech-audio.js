@@ -2,6 +2,7 @@
 export const SPEECH_RATE=16000,SPEECH_MAX_SECONDS=120;
 export const SPEECH_BATCH_MAX_SECONDS=900,SPEECH_BATCH_MAX_BYTES=32*1024*1024;
 export function inspectSpeechWav(bytes){return inspectPcmWav(bytes,SPEECH_MAX_SECONDS)}
+export function inspectLongSpeechWav(bytes){if(!(bytes instanceof Uint8Array)||bytes.byteLength>SPEECH_BATCH_MAX_BYTES)throw Error('长 WAV 不得超过 32 MiB');return inspectPcmWav(bytes,SPEECH_BATCH_MAX_SECONDS)}
 function inspectPcmWav(bytes,maxSeconds){
  const MAX_PCM=SPEECH_RATE*maxSeconds*2,MAX_WAV=MAX_PCM+65536;
  const invalid=()=>{throw Error('转写音频不是完整的 16 kHz 单声道 PCM WAV，或超出 '+maxSeconds+' 秒上限')};
