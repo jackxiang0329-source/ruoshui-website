@@ -21,7 +21,7 @@ function refresh(){
  const d=activeDocument(library);
  const q=$('docQuery').value.trim().toLowerCase();
  options($('documents'),library.docs.filter(a=>a.id===d.id||!q||(a.folder+' '+a.title).toLowerCase().includes(q)).map(a=>[a.id,(a.folder?a.folder+' / ':'')+a.title]),d.id);
- const previous=$('history').value;options($('history'),d.history.map((v,i)=>[String(i),new Date(v.updated).toLocaleString()+' · '+v.title]),d.history[Number(previous)]?previous:'0');
+ const previous=$('history').value;options($('history'),d.history.map((v,i)=>[String(i),new Date(v.updated).toLocaleString()+' · '+v.title]),previous!==''&&d.history[Number(previous)]?previous:'0');
  $('restore').disabled=!d.history.length;
 }
 function load(){const d=activeDocument(library);source.value=d.body;$('title').value=d.title;$('folder').value=d.folder;$('theme').value=d.theme;applyStyle(d.style||DEFAULT_STYLE);refresh();update()}
