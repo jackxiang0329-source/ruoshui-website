@@ -20,7 +20,7 @@ async function update(){
 }
 function schedule(){++seq;rendered=null;$('copy').disabled=$('html').disabled=true;clearTimeout(timer);timer=setTimeout(update,150)}
 source.addEventListener('input',schedule);$('theme').addEventListener('change',schedule);
-$('file').addEventListener('change',async e=>{const f=e.target.files[0];if(!f)return;const n=++seq;if(f.size>200000){status('文件超限');return}try{const t=await f.text();if(n!==seq)return;if(t.length>50000)throw Error('正文超过5万字符');source.value=t;await update()}catch(e){status(e.message)}finally{$('file').value=''}});
+$('file').addEventListener('change',async e=>{const f=e.target.files[0];if(!f)return;if(f.size>200000){$('file').value='';status('文件超限');return}const n=++seq;rendered=null;$('copy').disabled=$('html').disabled=true;try{const t=await f.text();if(n!==seq)return;if(t.length>50000)throw Error('正文超过5万字符');source.value=t;await update()}catch(e){status(e.message)}finally{$('file').value=''}});
 function save(text,name,type){const url=URL.createObjectURL(new Blob([text],{type}));const a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
 $('md').onclick=()=>save(source.value,'rhmath-article.md','text/markdown;charset=utf-8');
 $('html').onclick=()=>{if(rendered!==null)save(rendered,'rhmath-article.html','text/html;charset=utf-8')};
