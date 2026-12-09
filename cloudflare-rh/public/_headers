@@ -162,3 +162,8 @@
   Cache-Control: no-cache
 /gameanything-quiz-ui.mjs
   Cache-Control: no-cache
+
+/gameanything-story.mjs
+  Cache-Control: no-cache
+/gameanything-story-ui.mjs
+  Cache-Control: no-cache
