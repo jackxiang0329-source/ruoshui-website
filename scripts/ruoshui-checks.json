@@ -139,6 +139,10 @@
         "scripts/test-ruoshui-file-recovery.mjs"
       ],
       [
+        "--experimental-sqlite",
+        "scripts/test-ruoshui-backup-crypto.mjs"
+      ],
+      [
         "scripts/test-rhmath-network-core.mjs"
       ],
       [
