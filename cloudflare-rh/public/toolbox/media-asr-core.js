@@ -1,5 +1,5 @@
 import {ASR_PREFIX,ASR_VERSION,ASR_MODEL,ASR_LANGUAGES} from './media-asr-contract.js';
-import {prepareSpeechAudio} from './media-speech-audio.js';
+import {prepareSpeechAudio,planSpeechSegments,validateSpeechPlan,exportSpeechSegment,SPEECH_RATE} from './media-speech-audio.js';
 import {exportSubtitles,parseSubtitles,SUBTITLE_LIMIT,MAX_CUES} from './media-subtitles-core.js';
 export function transcriptSrt(result,samples){
  if(!Number.isInteger(samples)||samples<1||samples>16000*120)throw Error('无效音频样本数');
@@ -24,16 +24,22 @@ export function transcriptSrt(result,samples){
  return {srt,count:cues.length,warnings:[...parsed.warnings,...(estimatedEnd?['最后一条缺少终点，使用音频结束时间估计']:[]),...(clippedEnd?['末端时间已裁到音频长度']:[])]};
 }
 // 真实库由固定同源路径加载；可注入模块仅供单元回归验证配置/契约。
-export async function runLocalAsr(runtime,wav,language,stage=()=>{}){
- if(!ASR_LANGUAGES.includes(language))throw Error('不支持的语音语言');
- const {audio,warnings}=prepareSpeechAudio(wav),{env,pipeline}=runtime;
+function configureRuntime(runtime){
+ const {env,pipeline}=runtime;
  if(env?.version!==ASR_VERSION||typeof pipeline!=='function'||!env.backends?.onnx?.wasm)throw Error('语音引擎版本或接口不符');
  env.allowRemoteModels=false;env.allowLocalModels=true;env.localModelPath=ASR_PREFIX+'models/';env.useBrowserCache=false;env.useFSCache=false;env.useCustomCache=false;
  env.backends.onnx.wasm.wasmPaths=ASR_PREFIX+'runtime/';env.backends.onnx.wasm.numThreads=1;env.backends.onnx.wasm.proxy=false;
+ return pipeline;
+}
+const modelOptions={device:'wasm',dtype:'q8',local_files_only:true};
+function inferenceOptions(language){return {task:'transcribe',...(language==='auto'?{}:{language}),return_timestamps:true,chunk_length_s:30,stride_length_s:5}}
+export async function runLocalAsr(runtime,wav,language,stage=()=>{}){
+ if(!ASR_LANGUAGES.includes(language))throw Error('不支持的语音语言');
+ const {audio,warnings}=prepareSpeechAudio(wav),pipeline=configureRuntime(runtime);
  stage('loading');let model;
  try{
-  model=await pipeline('automatic-speech-recognition',ASR_MODEL,{device:'wasm',dtype:'q8',local_files_only:true});
-  stage('inference');const result=await model(audio,{task:'transcribe',...(language==='auto'?{}:{language}),return_timestamps:true,chunk_length_s:30,stride_length_s:5});
+  model=await pipeline('automatic-speech-recognition',ASR_MODEL,{...modelOptions});
+  stage('inference');const result=await model(audio,inferenceOptions(language));
   const transcript=transcriptSrt(result,audio.length);
   return {...transcript,warnings:[...warnings,...transcript.warnings]};
  }finally{await model?.dispose?.()}
@@ -52,4 +58,36 @@ export function restoreSourceTimeline(srt,offsetMs){
  const shifted=exportSubtitles(cues,'srt');
  if(JSON.stringify(parseSubtitles(shifted).cues)!==JSON.stringify(cues))throw Error('偏移后的字幕无法无歧义解析');
  return shifted;
+}
+
+// 长录音连续推理：使用无重叠分段，单模型串行复用；任一非恒定段失败则整次失败。
+export async function runBatchAsr(runtime,wav,language,target=120,stage=()=>{}){
+ if(!ASR_LANGUAGES.includes(language))throw Error('不支持的语音语言');
+ stage('planning');
+ const plan=validateSpeechPlan(planSpeechSegments(wav,target),target);
+ const cues=[],warnings=new Set(),total=plan.segments.length;let model,skipped=0,encodedBytes=0;
+ try{
+  for(const [i,s] of plan.segments.entries()){
+   stage('segment',{index:i+1,total});
+   let prepared;
+   try{prepared=prepareSpeechAudio(exportSpeechSegment(wav,s))}
+   catch(e){if(e?.code!=='SPEECH_CONSTANT')throw e;skipped++;warnings.add('第 '+(i+1)+' 段为恒定或近恒定信号，未执行识别');continue}
+   if(!model){const pipeline=configureRuntime(runtime);stage('loading');model=await pipeline('automatic-speech-recognition',ASR_MODEL,{...modelOptions})}
+   stage('inference',{index:i+1,total});
+   const result=transcriptSrt(await model(prepared.audio,inferenceOptions(language)),prepared.audio.length);
+   for(const w of [...prepared.warnings,...result.warnings])warnings.add('第 '+(i+1)+' 段：'+w);
+   for(const cue of parseSubtitles(result.srt).cues){
+    const c={...cue,start:cue.start+s.startMs,end:cue.end+s.startMs};
+    encodedBytes+=new TextEncoder().encode(c.text).length+64;
+    if(cues.length>=MAX_CUES||encodedBytes>SUBTITLE_LIMIT)throw Error('合并字幕超出资源上限');
+    if(cues.length&&c.start<cues.at(-1).start)throw Error('合并字幕时间逆序');
+    cues.push(c);
+   }
+  }
+  if(!cues.length)throw Error('长音频未获得可导出的字幕');
+  const srt=exportSubtitles(cues,'srt'),parsed=parseSubtitles(srt);
+  if(JSON.stringify(parsed.cues)!==JSON.stringify(cues))throw Error('合并字幕无法无歧义解析');
+  for(const w of parsed.warnings)warnings.add(w);
+  return {srt,count:cues.length,warnings:[...warnings],segments:total,skipped,samples:plan.samples};
+ }finally{await model?.dispose?.()}
 }
