@@ -110,7 +110,7 @@ jobs:
           node --check cloudflare-rh/src/mdnice-renderer.js
           node --check cloudflare-rh/src/mdnice-diagram.js
           node --check scripts/mdnice/browser-check.mjs
-      - run: node --test scripts/test-rhmath-mdnice.mjs scripts/test-rhmath-mdnice-library.mjs scripts/test-rhmath-mdnice-sync.mjs
+      - run: node --test scripts/test-rhmath-mdnice.mjs scripts/test-rhmath-mdnice-library.mjs scripts/test-rhmath-mdnice-sync.mjs scripts/test-rhmath-mdnice-renderer.mjs
       - run: node scripts/mdnice/build-native.mjs
       - name: Install pinned browser runner separately
         run: |
