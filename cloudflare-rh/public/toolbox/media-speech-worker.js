@@ -1,4 +1,4 @@
-import {planSpeechSegments,validateSpeechPlan,exportSpeechSegment,SPEECH_BATCH_MAX_BYTES} from './media-speech-audio.js';
+import {planSpeechSegments,validateSpeechPlan,exportSpeechSegment,compareSpeechPreview,SPEECH_BATCH_MAX_BYTES} from './media-speech-audio.js';
 // 每个 Worker 只接受一个源文件，持有唯一 PCM 缓冲区；导出结果使用 Transferable。
 let bytes=null,segments=null,started=false,busy=false;
 self.onmessage=async({data})=>{
@@ -17,6 +17,11 @@ self.onmessage=async({data})=>{
    if(!bytes||!segments||!Number.isInteger(index)||index<0||index>=segments.length)throw Error('无效分段序号');
    const result=exportSpeechSegment(bytes,segments[index]);
    self.postMessage({type:'export',index,wav:result.buffer},[result.buffer]);
+  }else if(data?.type==='preview'){
+   const index=data.index;
+   if(!bytes||!segments||!Number.isInteger(index)||index<0||index>=segments.length)throw Error('无效分段序号');
+   try{const r=compareSpeechPreview(exportSpeechSegment(bytes,segments[index]));self.postMessage({type:'preview',index,original:r.original,enhanced:r.enhanced,warnings:r.warnings,wav:r.wav.buffer},[r.wav.buffer])}
+   catch(e){self.postMessage({type:'preview-error',index,message:String(e?.message||e).slice(0,200)})}
   }else throw Error('未知分段请求');
  }catch(e){bytes=null;segments=null;self.postMessage({type:'error',message:String(e?.message||e).slice(0,200)})}
  finally{busy=false}
