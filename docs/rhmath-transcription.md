@@ -24,3 +24,6 @@ Windows 也可直接通过 Node 执行，使用实际的 exe 和文件路径；�
 - 真实中文、混合语言和长录音质量，浏览器/WASM 或受控服务接入，生产发布尚待独立验收。CI 未成功前不宣称转写实际可用。
 
 上游参考：https://github.com/ggml-org/whisper.cpp/blob/v1.8.2/examples/cli/README.md 和 https://github.com/ggml-org/whisper.cpp/blob/master/models/README.md 。
+
+## 生命周期缺陷修复
+实际复现旧版取消 Promise 拒绝后子进程仍存活。新版取消或超时强制终止直接子进程，并等待 close 事件后才完成调用和清理。输出目录或文件（包括符号链接）存在时提前拒绝，不启动引擎；各阶段检查取消。新增 `node scripts/test-rhmath-transcribe-lifecycle.mjs`：真实 Node 子进程取消/超时、启动失败、退出码、已取消信号，以及模拟转写阶段取消、拒绝覆盖、临时文件清理。Node 22.16.0 Linux 已通过；不能证明 Windows 或任意子进程树终止，也不替代 Whisper 模型真实推理和浏览器验收。
