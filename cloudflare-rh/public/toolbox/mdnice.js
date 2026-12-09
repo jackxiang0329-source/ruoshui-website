@@ -519,7 +519,7 @@ $('diagramSource').oninput=invalidateDiagram;
 $('diagramExample').onchange=()=>{const kind=$('diagramExample').value;if(kind==='sequence')$('diagramSource').value='sequenceDiagram\nparticipant A as 用户\nparticipant B as 服务\nA->>B: 提交请求\nB-->>A: 返回结果';else if(kind==='pie')$('diagramSource').value='rh-pie\ntitle 实验分组\n对照组: 40\n实验组: 60';else if(kind==='bar')$('diagramSource').value='rh-bar\ntitle 实验结果\n方案一: 20\n方案二: 35\n方案三: 42';else $('diagramSource').value='flowchart TD\nA[开始] --> B{条件}\nB --> C[结束]';invalidateDiagram()};
 $('diagramRun').onclick=async()=>{
  if($('diagramRun').disabled)return;
- invalidateDiagram();const n=diagramSeq,diagramSource=$('diagramSource').value,header=diagramSource.trim().split(/\r?\n/)[0],kind=header==='rh-pie'?'pie':header==='rh-bar'?'bar':header==='sequenceDiagram'?'sequence':'flowchart';$('diagramStatus').textContent='正在本机生成图表…';$('diagramRun').disabled=true;
+ invalidateDiagram();const n=diagramSeq,diagramSource=$('diagramSource').value,header=diagramSource.trim().split(/\r?\n/)[0].trim(),kind=header==='rh-pie'?'pie':header==='rh-bar'?'bar':header==='sequenceDiagram'?'sequence':'flowchart';$('diagramStatus').textContent='正在本机生成图表…';$('diagramRun').disabled=true;
  try{
   const svg=['pie','bar'].includes(kind)?renderDataChart(diagramSource):await (await import('./mdnice-diagram.mjs')).renderDiagram(diagramSource);if(n!==diagramSeq)return;
   diagramKind=kind;diagramResult=svg;diagramUrl=URL.createObjectURL(new Blob([svg],{type:'image/svg+xml'}));
