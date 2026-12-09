@@ -27,6 +27,8 @@ jobs:
           node scripts/test-rhmath-media-queue.mjs
           node --check cloudflare-rh/public/toolbox/media-local.js
           node scripts/test-rhmath-media-local.mjs
+          node --check cloudflare-rh/public/toolbox/media-subtitles.js
+          node scripts/test-rhmath-media-subtitles.mjs
   browser:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
