@@ -40,6 +40,7 @@ jobs:
         env:
           NODE_OPTIONS: --openssl-legacy-provider
           PUBLIC_URL: /
+          INLINE_RUNTIME_CHUNK: 'false'
           CI: 'true'
         run: npx --yes yarn@1.22.22 build
       - name: Validate distribution and package corresponding source
@@ -55,6 +56,23 @@ jobs:
           tar --exclude=.git --exclude=node_modules --exclude=build -czf candidate/site/corresponding-source.tar.gz -C upstream-mdnice .
           cp candidate/upstream-changes.patch candidate/site/upstream-changes.patch
           printf 'Upstream: mdnice/markdown-nice\nCommit: 6525a5aba371209c2840593e8f537b4a69137a4b\nLicense: GPL-3.0\nCandidate only; not security cleared or production approved.\n' > candidate/site/UPSTREAM.txt
+      - name: Write independent origin security headers
+        run: |
+          cat > candidate/site/_headers <<'EOF'
+          /*
+            X-Content-Type-Options: nosniff
+            Referrer-Policy: no-referrer
+            X-Frame-Options: DENY
+            Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'none'; worker-src 'none'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'
+          EOF
+      - name: Install isolated upstream browser runner
+        run: |
+          npm install --prefix "$RUNNER_TEMP/mdnice-upstream-browser" --no-package-lock --ignore-scripts playwright@1.58.2
+          "$RUNNER_TEMP/mdnice-upstream-browser/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Real upstream editor smoke test under candidate CSP
+        run: |
+          cp scripts/mdnice/upstream-browser-check.mjs "$RUNNER_TEMP/mdnice-upstream-browser/upstream-browser-check.mjs"
+          node "$RUNNER_TEMP/mdnice-upstream-browser/upstream-browser-check.mjs" "$PWD/candidate/site"
       - uses: actions/upload-artifact@v4
         with:
           name: rhmath-mdnice-candidate
