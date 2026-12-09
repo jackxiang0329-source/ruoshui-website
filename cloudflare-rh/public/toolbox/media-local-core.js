@@ -9,7 +9,7 @@ function boundedScale(cap,even=true){
  const dimension=axis=>`max(${unit},trunc(${axis}*${factor}/${unit})*${unit})`;
  return `scale=w='${dimension('iw')}':h='${dimension('ih')}'`;
 }
-export function mediaCommand({name,size,operation,start=0,duration=10,quality='balanced'}){
+export function mediaCommand({name,size,operation,start=0,duration=10,quality='balanced',speechStart=0,speechDuration=120}){
  const ext=mediaExtension(name);if(!ext||!Number.isSafeInteger(size)||size<=0||size>MAX_LOCAL_MEDIA_BYTES)throw Error('请选择受支持且不超过 32 MiB 的媒体文件');
  const input='input.'+ext,common=['-nostdin','-hide_banner','-protocol_whitelist','file,pipe','-i',input],video=['-map','0:v:0','-map','0:a:0?','-c:v','libx264','-preset','ultrafast','-pix_fmt','yuv420p','-c:a','aac','-b:a','128k','-movflags','+faststart'];
  const choices={
@@ -28,6 +28,10 @@ export function mediaCommand({name,size,operation,start=0,duration=10,quality='b
  let time=['-t','120'];
  if(operation==='frame'){if(!Number.isFinite(start)||start<0||start>86400)throw Error('截图时间无效');time=['-ss',String(start),'-t','120']}
  if(operation==='trim'){if(!Number.isFinite(start)||start<0||start>86400||!Number.isFinite(duration)||duration<=0||duration>120)throw Error('裁剪时长必须大于 0 且不超过 120 秒');time=['-ss',String(start),'-t',String(duration)]}
+ if(operation==='speech'){
+  if(!Number.isFinite(speechStart)||speechStart<0||speechStart>86400||Math.abs(speechStart*1000-Math.round(speechStart*1000))>1e-6||!Number.isFinite(speechDuration)||speechDuration<0.001||speechDuration>120||Math.abs(speechDuration*1000-Math.round(speechDuration*1000))>1e-6)throw Error('转写分段起点须在 0–86400 秒，长度须在 0.001–120 秒，精度为毫秒');
+  time=[...(speechStart?['-ss',speechStart.toFixed(3)]:[]),'-t',String(speechDuration)];
+ }
  const choice=choices[operation],output='output.'+choice.ext;
- return {input,output,mime:choice.mime,args:[...common,...time,...choice.args,'-map_metadata','-1','-map_chapters','-1','-fs',String(64*1024*1024),output],filename:'rhmath-'+operation+'.'+choice.ext};
+ return {input,output,mime:choice.mime,args:[...common,...time,...choice.args,'-map_metadata','-1','-map_chapters','-1','-fs',String(64*1024*1024),output],filename:operation==='speech'&&speechStart?'rhmath-speech-'+Math.round(speechStart*1000)+'ms.wav':'rhmath-'+operation+'.'+choice.ext};
 }
