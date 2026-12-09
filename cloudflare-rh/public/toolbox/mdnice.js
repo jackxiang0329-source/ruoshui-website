@@ -1,5 +1,5 @@
 import {articleClipboardText,publicationReport,publicationWarnings} from './mdnice-formula.js';
-import {themeHtml,validateOrigin,safeRasterData,prepareAiSnapshot,aiSnapshotMatches,buildAiRequest,parseAiCompletion,applyAiSnapshot,validatePublishedImage,mountEditorTools,fitPreviewMath,recoverySnapshot,renderDataChart,insertionSnapshot,commitInsertion} from './mdnice-core.js';
+import {themeHtml,validateOrigin,safeRasterData,prepareAiSnapshot,aiSnapshotMatches,buildAiRequest,parseAiCompletion,applyAiSnapshot,validatePublishedImage,mountEditorTools,fitPreviewMath,recoverySnapshot,renderDataChart,insertionSnapshot,commitInsertion,rasterAssetBytes,verifyPublicJpeg} from './mdnice-core.js';
 import {LIBRARY_KEY,initialLibrary,activeDocument,editDocument,checkpoint,restoreCheckpoint,addDocument,removeDocument,encodeLibrary,validateLibrary,persistLibrary,mergeBackup,DEFAULT_STYLE,normalizeStyle,savePreset,removePreset,applyPreset,mergePresets,validatePresets,validateAssets,addAsset,renameAsset,removeAsset,assetMarkdown,recoverEmergencyDraft,importMarkdownDraft} from './mdnice-library.js';
 const $=id=>document.getElementById(id), source=$('source'), key='rhmath.markdown.draft.v1';
 const id=()=>crypto.randomUUID();
@@ -86,8 +86,7 @@ $('assetInsert').onclick=()=>{
 };
 $('assetDownload').onclick=()=>{
  const a=selectedAsset();if(!a)return;
- const m=/^data:image\/(png|jpeg|webp);base64,(.+)$/.exec(a.data);
- if(!m)return;const bytes=Uint8Array.from(atob(m[2]),c=>c.charCodeAt(0));save(bytes,'rhmath-image.'+(m[1]==='jpeg'?'jpg':m[1]),'image/'+m[1]);
+ try{const {type,bytes}=rasterAssetBytes(a.data);save(bytes,'rhmath-image.'+(type==='jpeg'?'jpg':type),'image/'+type)}catch(e){notice('素材下载失败：'+e.message)}
 };
 async function compressRaster(file){
  let url;
@@ -436,9 +435,11 @@ $('imageHostPublish').onclick=()=>{
  const asset=selectedAsset(),slot=Number($('imageHostSlot').value),token=$('imageHostToken').value;
  if(!imageHostReady||imageHostBusy||!asset?.data.startsWith('data:image/jpeg;base64,')||!Number.isInteger(slot)||slot<1||slot>20)return;
  if(!confirm('公开发布图片「'+asset.name+'」到位置 '+slot+'？任何持有链接的人都可以访问，第三方可能保存副本；不会上传文章正文。已占用的位置不可覆盖。'))return;
- const bytes=Uint8Array.from(atob(asset.data.split(',')[1]),c=>c.charCodeAt(0));
  withImageHost(async signal=>{
   showPublishedUrl('');
+  const bytes=await verifyPublicJpeg(asset.data,signal);
+  signal.throwIfAborted();
+  if(token!==$('imageHostToken').value||slot!==Number($('imageHostSlot').value))throw Error('发布配置已变化，请重新确认');
   const r=await hostFetch(String(slot),signal,{method:'PUT',headers:{Authorization:'Bearer '+token,'Content-Type':'image/jpeg','If-None-Match':'*'},body:bytes});
   signal.throwIfAborted();
   if(r.status===412){imageHostStatus('位置已被占用，未覆盖原图。请选择空位置或查询旧链接。');return}
@@ -446,7 +447,7 @@ $('imageHostPublish').onclick=()=>{
   const data=await r.json();signal.throwIfAborted();
   const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('');
   signal.throwIfAborted();if(data.sha256!==hash)throw Error('返回图片摘要不匹配');
-  showPublishedUrl(validatePublishedImage(data,location.origin,slot));imageHostStatus('图片已公开发布。复制链接后可在目标平台使用；主站仍不会自动加载外部图片。');
+  showPublishedUrl(validatePublishedImage(data,location.origin,slot));imageHostStatus('图片「'+asset.name+'」已公开发布。复制链接后可在目标平台使用；主站仍不会自动加载外部图片。');
  });
 };
 $('imageHostCopy').onclick=async()=>{const url=$('imageHostUrl').value;if(!url)return;try{await navigator.clipboard.writeText(url);imageHostStatus('已复制公开链接。')}catch{$('imageHostUrl').select();imageHostStatus('剪贴板不可用，请手动复制。')}};
