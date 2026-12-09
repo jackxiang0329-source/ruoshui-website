@@ -43,3 +43,8 @@
 新增默认禁用的单工作区私有 R2 备份与跨设备手动无损合并。复用主 Worker 固定路由 `/api/mdnice/v1/status`、`/api/mdnice/v1/library`；独立同步令牌 SHA-256 摘要、专用限流、同源限制、JSON 格式/大小验证、私有固定对象键与 R2 条件写入（If-Match / If-None-Match），冲突拒绝覆盖。仅显式确认后上传整个文章库及图片素材；非端到端加密，不是账户系统、公开图床或自动同步。未配置生产绑定、未部署、未创建存储、未上传真实数据。运维启用须独立配置私有 R2 `MDNICE_PRIVATE_BUCKET`、`MDNICE_SYNC_LIMIT`、`MDNICE_SYNC_TOKEN_SHA256` 与 `MDNICE_SYNC_ENABLED=1`，独立高熵令牌至少32随机字节、存储仅服务端访问。部署前须验证 R2 条件写入、实际权限隔离、备份恢复与数据删除运维流程。Cloudflare Workers R2 文档：https://developers.cloudflare.com/r2/api/workers/workers-api-reference/ 。新增模拟 API 浏览器断言和服务端模拟 R2 单元测试，非真实 Cloudflare 验收。
 
 已回读 GitHub 服务端源文件并在独立 JS 环境注入模拟 Web API、摘要函数、限流与 R2，18项分支断言通过（非实际 WebCrypto、R2 或 Cloudflare Worker 验收）。新增重复导入同一冲突文章的去重保护；上传前先确认本机保存并重新序列化。完整真实浏览器及云端依赖仍待 CI，98个界面 ID 静态核查无缺失。
+
+## 第十一轮候选
+新增独立公开 JPEG 图床候选：20个固定位置、单图27000字节、独立 R2 绑定及启用开关、独立限流、同步访问令牌授权、SHA-256 URL、条件创建（禁止覆盖）、GET/HEAD 公开读取及授权位置查询。客户端仅明确选择本机 JPEG 素材并确认公开才发送，不上传正文或私有备份；未启用时拒绝服务。JPEG 只做字节签名与容量检查，不是完整解码。无在线删除或自动公开，运维须配置独立 `MDNICE_PUBLIC_IMAGES`、`MDNICE_IMAGE_LIMIT`、`MDNICE_IMAGES_ENABLED=1` 和独立高熵令牌摘要；关闭或管理员删除无法撤销第三方已经复制的图片。未创建生产 R2、未部署、未公开真实图片。完整浏览器和实际 R2 仍待验收。
+
+本轮实际测试：Chromium 144.0.7559.96 独立页面夹具在1280px和390px视口各10项通过（真实 Canvas JPEG 编码/解码；复制发布地址校验函数，模拟确认与位置占用逻辑，不运行完整生产控制器）。完整页面导航仍为 ERR_BLOCKED_BY_ADMINISTRATOR。回读 GitHub Worker 源码，在模拟 HTTP API、摘要、R2 与限流环境执行18项图床分支断言通过；108个界面 ID 全部匹配。CI 新增并发组以取消同组旧运行，但此前没有并发组的队列不保证取消，不能宣称已解决 runner 排队。实际 R2 权限、限流、公开链接和平台粘贴仍须独立部署验收。

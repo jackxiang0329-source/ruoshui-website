@@ -18,6 +18,9 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: rhmath-mdnice-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 jobs:
   upstream-build:
     runs-on: ubuntu-latest

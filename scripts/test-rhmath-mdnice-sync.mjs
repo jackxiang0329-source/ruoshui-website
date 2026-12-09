@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {createHash,webcrypto} from 'node:crypto';
-import {mdniceSync} from '../cloudflare-rh/src/mdnice-sync.mjs';
+import {mdniceSync,isBoundedJpeg} from '../cloudflare-rh/src/mdnice-sync.mjs';
 import {initialLibrary,encodeLibrary,editDocument,activeDocument} from '../cloudflare-rh/public/toolbox/mdnice-library.js';
 if(!globalThis.crypto)globalThis.crypto=webcrypto;
 const token='rhmath-sync-'+'s'.repeat(43),base='https://rhmath.example/api/mdnice/v1/';
@@ -51,4 +51,34 @@ test('invalid and oversized backups never write',async()=>{
  assert.equal((await mdniceSync(req('library','PUT',raw,{'If-None-Match':'*','Content-Type':'text/html'}),env)).status,415);
  assert.equal((await mdniceSync(req('library','PUT','a'.repeat(5*1024*1024+1),{'If-None-Match':'*'}),env)).status,413);
  assert.equal(writes(),0);
+});
+
+test('public JPEG slots are disabled by default, bounded and never overwritten',async()=>{
+ const {env}=setup(),objects=new Map();
+ env.MDNICE_IMAGES_ENABLED='1';env.MDNICE_IMAGE_LIMIT={limit:async()=>({success:true})};
+ env.MDNICE_PUBLIC_IMAGES={
+  head:async key=>objects.get(key)||null,
+  get:async key=>objects.get(key)||null,
+  put:async(key,bytes,opts)=>{
+   assert.equal(opts.onlyIf.get('If-None-Match'),'*');if(objects.has(key))return null;
+   const object={size:bytes.byteLength,body:bytes,httpMetadata:opts.httpMetadata,customMetadata:opts.customMetadata};objects.set(key,object);return object;
+  }
+ };
+ const jpeg=Uint8Array.from([255,216,255,224,0,2,255,217]);assert.ok(isBoundedJpeg(jpeg));
+ const put=(slot,body=jpeg,extra={})=>req('images/'+slot,'PUT',body,{'Content-Type':'image/jpeg','If-None-Match':'*',...extra});
+ assert.equal((await mdniceSync(req('images/status'),{})).status,200);
+ assert.equal((await mdniceSync(put(1),{})).status,503);
+ assert.equal((await mdniceSync(put(21),env)).status,404);
+ assert.equal((await mdniceSync(put(1,jpeg,{Authorization:'Bearer invalid'}),env)).status,401);
+ assert.equal((await mdniceSync(put(1,jpeg,{'If-None-Match':'wrong'}),env)).status,428);
+ assert.equal((await mdniceSync(put(1,Uint8Array.from([1,2,3])),env)).status,400);
+ assert.equal((await mdniceSync(put(1,new Uint8Array(27001)),env)).status,413);
+ const saved=await mdniceSync(put(1),env);assert.equal(saved.status,201);const v=await saved.json();
+ assert.equal(v.sha256,createHash('sha256').update(jpeg).digest('hex'));
+ assert.equal((await mdniceSync(put(1),env)).status,412);assert.equal(objects.size,1);
+ assert.equal((await mdniceSync(req('images/1'),env)).status,200);
+ const image=await mdniceSync(new Request(v.url),env);assert.equal(image.status,200);assert.equal(image.headers.get('Content-Type'),'image/jpeg');
+ assert.deepEqual(new Uint8Array(await image.arrayBuffer()),jpeg);
+ assert.equal((await mdniceSync(req('images/1/'+'0'.repeat(64)+'.jpg'),env)).status,404);
+ assert.equal((await mdniceSync(req('images/1','DELETE'),env)).status,405);
 });

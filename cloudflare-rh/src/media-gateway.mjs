@@ -10,6 +10,23 @@ function publicHost(host){return host.includes('.')&&!host.endsWith('.')&&!host.
 function safeLink(value,base){const u=https(value);return u&&(u.origin===base.origin||publicHost(u.hostname))?u.href:null}
 export function mediaResult(data,base){if(!data||typeof data!=='object')return null;const filename=x=>typeof x==='string'?x.replace(/[\u0000-\u001f\u007f/\\]/g,'_').slice(0,240):'';if(data.status==='redirect'||data.status==='tunnel'){const url=safeLink(data.url,base);if(!url||data.status==='tunnel'&&new URL(url).origin!==base.origin)return null;return {status:data.status,url,filename:filename(data.filename)}}if(data.status==='picker'&&Array.isArray(data.picker)&&data.picker.length<=100){const picker=data.picker.map(x=>({type:x?.type,url:safeLink(x?.url,base)}));if(!picker.length||picker.some(x=>!['photo','video','gif'].includes(x.type)||!x.url))return null;return {status:'picker',picker,audio:safeLink(data.audio,base),audioFilename:filename(data.audioFilename)}}return null}
 async function equal(a,b){const digest=s=>crypto.subtle.digest('SHA-256',new TextEncoder().encode(s));const [x,y]=await Promise.all([digest(a),digest(b)]);let diff=0;const ax=new Uint8Array(x),ay=new Uint8Array(y);for(let i=0;i<ax.length;i++)diff|=ax[i]^ay[i];return diff===0}
+// 统一上游 429：支持秒数和标准 IMF-fixdate，限制页面冷却的最大值。
+export function retryAfterSeconds(value,now=Date.now()){
+ if(typeof value!=='string'||!value.trim())return 30;
+ const v=value.trim();let seconds;
+ if(/^\d+$/.test(v))seconds=Number(v);
+ else{
+  const parsed=Date.parse(v);
+  if(!Number.isFinite(parsed)||new Date(parsed).toUTCString()!==v)return 30;
+  seconds=Math.ceil((parsed-now)/1000);
+ }
+ return Math.max(1,Math.min(99999,seconds));
+}
+async function upstreamLimited(response){
+ const wait=retryAfterSeconds(response.headers.get('Retry-After'));
+ try{await response.body?.cancel()}catch{}
+ return json({error:'媒体服务限流，请稍后重试',retryAfter:wait},429,{'Retry-After':String(wait)});
+}
 async function budgetFailure(env){
  const budget=await reserveMediaBudget(env.RHMATH_MEDIA_BUDGET_DB);
  if(budget.ok)return null;
@@ -25,13 +42,13 @@ export async function mediaGateway(request,env,fetcher=fetch){const u=new URL(re
  const supplied=request.headers.get('X-RHMath-Media-Access')||'';if(supplied.length>512||!await equal(supplied,access))return json({error:'访问口令错误或缺失'},401);
  if(u.pathname==='/api/media/probe'){
   const denied=await budgetFailure(env);if(denied)return denied;
-  try{const r=await fetcher(base.href,{method:'GET',headers:{Accept:'application/json'},redirect:'error',signal:AbortSignal.timeout(8000)});if(!r.ok){await r.body?.cancel();return json({error:'实例状态查询失败'},502)}const info=(await bounded(r,65536))?.cobalt;if(!info||typeof info.version!=='string'||!/^[-a-z0-9.+]{1,80}$/i.test(info.version)||!Array.isArray(info.services)||info.services.length>100||!info.services.every(x=>typeof x==='string'&&/^[a-z0-9_-]{1,40}$/i.test(x)))return json({error:'实例状态格式异常'},502);return json({reachable:true,version:info.version.slice(0,80),services:[...new Set(info.services)].slice(0,100)})}catch{return json({error:'实例无法连接或状态查询超时'},502)}
+  try{const r=await fetcher(base.href,{method:'GET',headers:{Accept:'application/json'},redirect:'error',signal:AbortSignal.timeout(8000)});if(r.status===429)return upstreamLimited(r);if(!r.ok){await r.body?.cancel();return json({error:'实例状态查询失败'},502)}const info=(await bounded(r,65536))?.cobalt;if(!info||typeof info.version!=='string'||!/^[-a-z0-9.+]{1,80}$/i.test(info.version)||!Array.isArray(info.services)||info.services.length>100||!info.services.every(x=>typeof x==='string'&&/^[a-z0-9_-]{1,40}$/i.test(x)))return json({error:'实例状态格式异常'},502);return json({reachable:true,version:info.version.slice(0,80),services:[...new Set(info.services)].slice(0,100)})}catch{return json({error:'实例无法连接或状态查询超时'},502)}
  }
  if(!/^application\/json(?:\s*;|$)/i.test(request.headers.get('Content-Type')||''))return json({error:'请求格式错误'},415);
  let data;try{data=mediaInput(await bounded(request,12288))}catch{}if(!data)return json({error:'请输入支持平台的 HTTPS 公开链接及有效选项'},400);
  const denied=await budgetFailure(env);if(denied)return denied;
  try{const r=await fetcher(base.href,{method:'POST',headers:{Accept:'application/json','Content-Type':'application/json',Authorization:'Api-Key '+key},body:JSON.stringify(data),redirect:'error',signal:AbortSignal.timeout(25000)});
- if(r.status===429){const wait=r.headers.get('Retry-After');await r.body?.cancel();return json({error:'媒体服务限流，请稍后重试',retryAfter:wait&&/^\d{1,5}$/.test(wait)?Number(wait):undefined},429)}
+ if(r.status===429)return upstreamLimited(r);
  if(r.status===401||r.status===403){await r.body?.cancel();return json({error:'媒体实例鉴权失败，请联系管理员'},503)}
  const result=await bounded(r,131072);
  if(!r.ok||result?.status==='error'){const code=result?.error?.code;return json({error:'上游未能解析该链接',code:typeof code==='string'&&/^[a-z0-9._-]{1,120}$/i.test(code)?code:undefined},502)}

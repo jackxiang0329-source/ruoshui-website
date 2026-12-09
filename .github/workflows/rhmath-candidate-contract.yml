@@ -24,6 +24,7 @@ on:
       - 'cloudflare-rh/public/toolbox/**'
       - 'scripts/test-rhmath-toolbox.mjs'
       - 'scripts/test-rhmath-media.mjs'
+      - 'scripts/test-rhmath-media-upstream-limit.mjs'
       - 'scripts/test-rhmath-media-budget.mjs'
       - 'scripts/test-rhmath-media-budget-gateway.mjs'
       - 'cloudflare-rh/src/media-budget.mjs'
@@ -92,6 +93,7 @@ jobs:
           node scripts/test-rhmath-research-hub.mjs
           node scripts/test-rhmath-toolbox.mjs
           node scripts/test-rhmath-media.mjs
+          node scripts/test-rhmath-media-upstream-limit.mjs
           node --experimental-sqlite scripts/test-rhmath-media-budget.mjs
           node --experimental-sqlite scripts/test-rhmath-media-budget-gateway.mjs
           node scripts/test-rhmath-media-queue.mjs

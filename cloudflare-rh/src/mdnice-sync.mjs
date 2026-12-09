@@ -26,6 +26,7 @@ const validEtag=v=>typeof v==='string'&&/^"[A-Za-z0-9_-]{1,128}"$/.test(v);
 export async function mdniceSync(request,env){
  const u=new URL(request.url),method=request.method,path=u.pathname;
  if(u.search||request.headers.has('Origin')&&request.headers.get('Origin')!==u.origin)return reply(403,{error:'origin_or_query_rejected'});
+ if(path.startsWith('/api/mdnice/v1/images/'))return publishedImages(request,env,u);
  if(path==='/api/mdnice/v1/status')return method==='GET'?reply(200,{configured:configured(env),scope:'single-private-workspace'}):reply(405,{error:'method_not_allowed'});
  if(path!=='/api/mdnice/v1/library')return reply(404,{error:'unknown_route'});
  if(!['GET','PUT'].includes(method))return reply(405,{error:'method_not_allowed'});
@@ -54,4 +55,62 @@ export async function mdniceSync(request,env){
   if(!validEtag(saved.httpEtag))return reply(502,{error:'invalid_storage_response'});
   return reply(200,{ok:true}, {ETag:saved.httpEtag});
  }catch{return reply(503,{error:'sync_unavailable'})}
+}
+
+// Publication is a separate opt-in feature and uses a separate bucket, never private snapshots.
+const IMAGE_LIMIT=27000;
+const imageConfigured=env=>env.MDNICE_IMAGES_ENABLED==='1'&&!!env.MDNICE_PUBLIC_IMAGES&&typeof env.MDNICE_IMAGE_LIMIT?.limit==='function'&&/^[a-f0-9]{64}$/.test(env.MDNICE_SYNC_TOKEN_SHA256||'');
+const imageKey=slot=>'published/mdnice/slot-'+slot+'.jpg';
+const digestHex=async bytes=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('');
+// This is a container signature/size gate, not a complete image decoder.
+export function isBoundedJpeg(bytes){
+ return bytes instanceof Uint8Array&&bytes.length>=4&&bytes.length<=IMAGE_LIMIT&&bytes[0]===255&&bytes[1]===216&&bytes[2]===255&&bytes[bytes.length-2]===255&&bytes[bytes.length-1]===217;
+}
+async function imageBytes(request){
+ const len=request.headers.get('Content-Length');
+ if(len!==null&&(!/^\d+$/.test(len)||Number(len)>IMAGE_LIMIT))throw Error('image_too_large');
+ if(!request.body)throw Error('invalid_image');
+ const reader=request.body.getReader(),parts=[];let size=0;
+ try{while(true){const {value,done}=await reader.read();if(done)break;size+=value.byteLength;if(size>IMAGE_LIMIT)throw Error('image_too_large');parts.push(value)}}finally{await reader.cancel().catch(()=>{})}
+ const bytes=new Uint8Array(size);let offset=0;for(const part of parts){bytes.set(part,offset);offset+=part.byteLength}
+ if(!isBoundedJpeg(bytes))throw Error('invalid_image');return bytes;
+}
+function imageMeta(object){
+ const sha=object?.customMetadata?.sha256;
+ if(!/^[a-f0-9]{64}$/.test(sha||'')||object.size<4||object.size>IMAGE_LIMIT||object.httpMetadata?.contentType!=='image/jpeg')return null;
+ return sha;
+}
+async function publishedImages(request,env,u){
+ const method=request.method,path=u.pathname;
+ if(path==='/api/mdnice/v1/images/status')return method==='GET'?reply(200,{configured:imageConfigured(env),slots:20,maxBytes:IMAGE_LIMIT}):reply(405,{error:'method_not_allowed'});
+ const m=/^\/api\/mdnice\/v1\/images\/([1-9]|1[0-9]|20)(?:\/([a-f0-9]{64})\.jpg)?$/.exec(path);
+ if(!m)return reply(404,{error:'unknown_route'});
+ if(!imageConfigured(env))return reply(503,{error:'image_host_disabled'});
+ const slot=m[1],sha=m[2],key=imageKey(slot),bucket=env.MDNICE_PUBLIC_IMAGES;
+ try{
+  const limitKey='mdnice-images:'+String(request.headers.get('CF-Connecting-IP')||'unknown').slice(0,80);
+  if(!(await env.MDNICE_IMAGE_LIMIT.limit({key:limitKey})).success)return reply(429,{error:'rate_limited'});
+  if(sha){
+   if(!['GET','HEAD'].includes(method))return reply(405,{error:'method_not_allowed'});
+   const object=method==='HEAD'?await bucket.head(key):await bucket.get(key);
+   if(!object||imageMeta(object)!==sha)return reply(404,{error:'image_not_found'});
+   return new Response(method==='HEAD'?null:object.body,{status:200,headers:{'Content-Type':'image/jpeg','Content-Length':String(object.size),'Cache-Control':'public, max-age=300','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'; sandbox",'Cross-Origin-Resource-Policy':'cross-origin','Referrer-Policy':'no-referrer'}});
+  }
+  if(method!=='PUT'&&method!=='GET')return reply(405,{error:'method_not_allowed'});
+  if(!await authorized(request,env))return reply(401,{error:'unauthorized'});
+  const urlFor=hash=>u.origin+'/api/mdnice/v1/images/'+slot+'/'+hash+'.jpg';
+  if(method==='GET'){
+   const object=await bucket.head(key);if(!object)return reply(404,{error:'empty_slot'});
+   const hash=imageMeta(object);if(!hash)return reply(502,{error:'invalid_image_metadata'});
+   return reply(200,{slot:Number(slot),sha256:hash,url:urlFor(hash)});
+  }
+  if(request.headers.get('If-None-Match')!=='*'||request.headers.has('If-Match'))return reply(428,{error:'conditional_write_required'});
+  if(request.headers.get('Content-Type')!=='image/jpeg')return reply(415,{error:'unsupported_type'});
+  let bytes;
+  try{bytes=await imageBytes(request)}catch(e){return reply(e.message==='image_too_large'?413:400,{error:e.message==='image_too_large'?'image_too_large':'invalid_image'})}
+  const hash=await digestHex(bytes);
+  const saved=await bucket.put(key,bytes,{onlyIf:new Headers({'If-None-Match':'*'}),sha256:hash,httpMetadata:{contentType:'image/jpeg',cacheControl:'public, max-age=300'},customMetadata:{sha256:hash}});
+  if(saved===null)return reply(412,{error:'slot_occupied'});
+  return reply(201,{slot:Number(slot),sha256:hash,url:urlFor(hash)});
+ }catch{return reply(503,{error:'image_host_unavailable'})}
 }
