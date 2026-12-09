@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {ASR_PREFIX,ASR_RELEASE,ASR_VERSION,ASR_MODEL,ASR_REVISION,ASR_FILES,validAsrManifest} from '../cloudflare-rh/public/toolbox/media-asr-contract.js';
-import {runLocalAsr,transcriptSrt} from '../cloudflare-rh/public/toolbox/media-asr-core.js';
+import {runLocalAsr,transcriptSrt,sourceOffsetMs,restoreSourceTimeline} from '../cloudflare-rh/public/toolbox/media-asr-core.js';
 import {asrPins,asrObjectKey,asrAssetResponse} from '../cloudflare-rh/src/media-asr-assets.mjs';
 import {parseSubtitles} from '../cloudflare-rh/public/toolbox/media-subtitles-core.js';
 const waveform=()=>{const b=Buffer.alloc(44+64000);b.write('RIFF');b.writeUInt32LE(b.length-8,4);b.write('WAVEfmt ',8);b.writeUInt32LE(16,16);b.writeUInt16LE(1,20);b.writeUInt16LE(1,22);b.writeUInt32LE(16000,24);b.writeUInt32LE(32000,28);b.writeUInt16LE(2,32);b.writeUInt16LE(16,34);b.write('data',36);b.writeUInt32LE(64000,40);b.writeInt16LE(-32768,44);return b};
@@ -30,3 +30,12 @@ const weak=waveform();for(let p=44;p<weak.length;p+=2)weak.writeInt16LE(p%4===0?
 const enhancedRuntime={env,pipeline:async()=>async audio=>{assert.ok(Math.abs(audio[0])>256/32768);assert.equal(audio.length,32000);return raw}};
 const enhanced=await runLocalAsr(enhancedRuntime,weak,'auto');assert.equal(enhanced.srt,normalized.srt);assert.ok(enhanced.warnings.some(w=>w.includes('受限增益')));assert.ok(enhanced.warnings.some(w=>w.includes('裁到')));
 console.log('ASR 信号调理：静音不加载模型、弱信号增益、时间轴不变和提示透传通过');
+
+assert.equal(sourceOffsetMs('120.125'),120125);assert.equal(sourceOffsetMs('86400'),86400000);
+for(const v of ['', '-1','86400.001','1e3','1.0001','Infinity',' 1',1])assert.throws(()=>sourceOffsetMs(v));
+assert.equal(restoreSourceTimeline(normalized.srt,0),normalized.srt);
+assert.deepEqual(parseSubtitles(restoreSourceTimeline(normalized.srt,120125)).cues,[{start:120125,end:120625,text:'中文'},{start:121125,end:122125,text:'识别\n正文'}]);
+assert.equal(parseSubtitles(restoreSourceTimeline(normalized.srt,86400000)).cues[0].start,86400000);
+for(const v of [-1,86400001,1.5,NaN])assert.throws(()=>restoreSourceTimeline(normalized.srt,v));
+assert.throws(()=>restoreSourceTimeline('invalid',1000));
+console.log('分段字幕原媒体时间轴恢复、毫秒精度及非法偏移拒绝通过');
