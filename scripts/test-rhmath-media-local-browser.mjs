@@ -58,8 +58,15 @@ try{
   assert.ok(Math.abs(await page.locator('#'+id).evaluate(a=>a.duration)-firstSamples/16000)<.001);
  }
  for(const id of ['previewWave','previewSpectrum'])assert.ok(await page.locator('#'+id).evaluate(c=>{const d=c.getContext('2d').getImageData(0,0,c.width,c.height).data;for(let i=0;i<d.length;i+=4)if(d[i]>100&&d[i+1]>100)return true;return false}));
+ for(const id of ['originalSpectrogram','enhancedSpectrogram']){
+  assert.ok(await page.locator('#'+id).evaluate(c=>{const d=c.getContext('2d').getImageData(0,0,c.width,c.height).data;let bright=false,dark=false;for(let i=0;i<d.length;i+=4){if(d[i]>150)bright=true;if(d[i]<30)dark=true}return bright&&dark}));
+ }
+ await page.locator('#previewSeek').fill('500');assert.match(await page.locator('#previewPosition').innerText(),/原始 WAV 时间/);
+ await page.locator('#previewSeekApply').click();
+ const seekTime=(firstSamples-1)/32000;
+ for(const id of ['previewOriginal','previewEnhanced'])await page.waitForFunction(({id,t})=>Math.abs(document.getElementById(id).currentTime-t)<.05,{id,t:seekTime},{timeout:15000});
  const previewDownload=page.waitForEvent('download');await page.locator('#previewSave').click();const previewFile=await previewDownload;const previewBytes=await readFile(await previewFile.path());assert.equal(inspectSpeechWav(previewBytes).samples,firstSamples);
- await page.locator('#batchSegment').selectOption('1');assert.ok(await page.locator('#previewResults').isHidden());assert.equal(await page.locator('#previewOriginal').getAttribute('src'),null);assert.equal(await page.locator('#previewEnhanced').getAttribute('src'),null);
+ await page.locator('#batchSegment').selectOption('1');assert.ok(await page.locator('#previewResults').isHidden());assert.equal(await page.locator('#previewOriginal').getAttribute('src'),null);assert.equal(await page.locator('#previewEnhanced').getAttribute('src'),null);assert.ok(await page.locator('#previewSeek').isDisabled());
  await page.locator('#batchSave').waitFor({state:'visible'});await page.locator('#batchTarget').fill('20');await page.locator('#batchTarget').blur();assert.ok(await page.locator('#batchResults').isHidden());await page.locator('#batchClear').click();
  // 拦住 Worker 脚本加载，让取消发生在确定的运行阶段，不依赖 CPU 速度。
  let requested,unblock;const requestSeen=new Promise(r=>requested=r),gate=new Promise(r=>unblock=r);
