@@ -164,6 +164,7 @@ try{
  await page.locator('#docQuery').fill('外部文章');assert.equal(await page.locator('#documents option').count(),2);
  await page.locator('#docQuery').fill('');
  const download=page.waitForEvent('download');await page.locator('#html').click();assert.equal((await download).suggestedFilename(),'rhmath-article.html');
+ page.once('dialog',d=>d.accept());
  await page.locator('#file').setInputFiles({name:'import.md',mimeType:'text/markdown',buffer:Buffer.from('# 导入成功')});
  await page.locator('#preview h1').filter({hasText:'导入成功'}).waitFor();
  // Real browser IndexedDB, shared project API and exact downloaded bytes.
@@ -315,6 +316,14 @@ try{
  assert.equal(await readFile(await originalFile.path(),'utf8'),remoteRaw);
  assert.equal(await page.evaluate(()=>localStorage.getItem('rhmath.markdown.library.v2')),remoteRaw);
  await other.close();
+ // The conflict tab may not overwrite storage. A healthy tab imports only the draft as a new document.
+ await page.reload();await page.locator('#preview').getByText('窗口 B 新稿').waitFor();
+ await page.locator('#recoveryPanel summary').click();
+ page.once('dialog',d=>d.accept());
+ await page.locator('#recoveryImport').setInputFiles({name:'emergency.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(emergency))});
+ await page.locator('#recoveryStatus').getByText('草稿已另存为新文章并保存',{exact:false}).waitFor();
+ assert.equal(await page.locator('#source').inputValue(),'窗口 A 未保存草稿');
+ assert.ok(await page.evaluate(()=>JSON.parse(localStorage.getItem('rhmath.markdown.library.v2')).docs.some(d=>d.body==='窗口 B 新稿')));
  assert.deepEqual(errors,[]);assert.deepEqual(external,[]);
  console.log(name,viewport.width,'真实浏览器排版、文章、公式、导入、导出及安全回归通过');
  await context.close();
