@@ -191,3 +191,13 @@ test('async insertion rejects stale document, selection, epoch, composition and 
  assert.equal(source.value,'甲乙丙');commitInsertion(snapshot,'doc',source,2,'X');assert.equal(source.value,'甲X丙');
  assert.throws(()=>commitInsertion(snapshot,'doc',source,2,'Y'));
 });
+
+test('image publishing decodes and checks abort before any network upload',()=>{
+ const ui=readFileSync('cloudflare-rh/public/toolbox/mdnice.js','utf8');
+ const core=readFileSync('cloudflare-rh/public/toolbox/mdnice-core.js','utf8');
+ assert.match(ui,/const bytes=await verifyPublicJpeg\(asset\.data,signal\)/);
+ assert.match(ui,/signal\.throwIfAborted\(\);\s*if\(token!==/);
+ assert.match(core,/await image\.decode\(\)/);
+ assert.match(core,/btoa\(raw\)!==m\[2\]/);
+ assert.match(core,/finally\{URL\.revokeObjectURL\(url\)\}/);
+});
