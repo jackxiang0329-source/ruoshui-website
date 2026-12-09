@@ -38,6 +38,7 @@ jobs:
           node scripts/test-rhmath-media-asset-stream.mjs
           node --check cloudflare-rh/public/toolbox/media-subtitles.js
           node scripts/test-rhmath-media-subtitles.mjs
+          node scripts/test-rhmath-subtitle-import.mjs
   browser:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
