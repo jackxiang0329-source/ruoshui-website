@@ -43,6 +43,8 @@ jobs:
           node scripts/test-rhmath-worker-resource-isolation.mjs
           node --check cloudflare-rh/public/toolbox/media-subtitles.js
           node scripts/test-rhmath-media-subtitles.mjs
+          node scripts/test-rhmath-subtitle-import.mjs
+          node scripts/test-rhmath-media-timeline.mjs
   browser:
     runs-on: ubuntu-latest
     timeout-minutes: 12

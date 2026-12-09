@@ -45,6 +45,10 @@ on:
       - 'cloudflare-rh/src/worker.js'
       - 'scripts/build-rh.mjs'
       - 'scripts/test-rhmath-media-subtitles.mjs'
+      - 'scripts/test-rhmath-subtitle-import.mjs'
+      - 'scripts/test-rhmath-media-timeline.mjs'
+      - 'cloudflare-rh/public/toolbox/media-timeline*.js'
+      - 'cloudflare-rh/public/_headers'
       - 'scripts/test-rhmath-transcribe.mjs'
       - 'scripts/test-rhmath-transcribe-lifecycle.mjs'
       - 'scripts/rhmath-transcribe.mjs'
@@ -109,6 +113,8 @@ jobs:
           node scripts/test-rhmath-media-asset-stream.mjs
           node scripts/test-rhmath-worker-resource-isolation.mjs
           node scripts/test-rhmath-media-subtitles.mjs
+          node scripts/test-rhmath-subtitle-import.mjs
+          node scripts/test-rhmath-media-timeline.mjs
           node scripts/test-rhmath-transcribe.mjs
           node scripts/test-rhmath-transcribe-lifecycle.mjs
           node scripts/test-rhmath-mdnice.mjs

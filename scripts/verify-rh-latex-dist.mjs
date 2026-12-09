@@ -84,6 +84,8 @@ export async function verifyLatexDist(root){
   const page=await readFile(join(root,'toolbox/'+name+'.html'),'utf8');
   if(!page.includes('src="/toolbox/'+name+'.js"')||!toolbox.includes('href="/toolbox/'+name+'.html"')||!media.includes('href="/toolbox/'+name+'.html"'))throw Error('Invalid local media entry: '+name);
  }
+ const subtitles=await readFile(join(root,'toolbox/media-subtitles.html'),'utf8');
+ if(!subtitles.includes('src="/toolbox/media-timeline.js"'))throw Error('Invalid media timeline entry');
  const mdnice=await readFile(join(root,'toolbox/mdnice.html'),'utf8');
  if(!mdnice.includes('src="/toolbox/mdnice.js"')||!toolbox.includes('href="/toolbox/mdnice.html"'))throw Error('Invalid Markdown Nice entry');
  const hosted=await readFile(join(root,'hosted-ai/index.html'),'utf8');
