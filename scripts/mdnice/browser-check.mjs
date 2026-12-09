@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {createServer} from 'node:http';
 import {readFile} from 'node:fs/promises';
+import {createHash} from 'node:crypto';
 import {resolve,sep} from 'node:path';
 import {chromium,firefox,webkit} from 'playwright';
 const root=resolve(process.argv[2]||'.mdnice-browser-dist');
@@ -81,11 +82,46 @@ try{
  await page.locator('#backupFile').setInputFiles({name:'backup.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(imported))});
  await page.locator('#documents option').filter({hasText:'外部文章'}).waitFor({state:'attached'});
  assert.equal(await page.locator('#documents option').count(),3);
+ await page.locator('#assetsPanel summary').click();
+ await page.locator('#assetFile').setInputFiles({name:'素材.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGOUS5nGwMDAxMDAwMDAAAAM0gEceluHigAAAABJRU5ErkJggg==','base64')});
+ await page.locator('#assetSelect option').filter({hasText:'素材.png'}).waitFor({state:'attached'});
+ await page.locator('#assetSelect').selectOption({label:'素材.png'});
+ await page.locator('#assetName').fill('科研插图');await page.locator('#assetRename').click();
+ await page.locator('#assetSelect option').filter({hasText:'科研插图'}).waitFor({state:'attached'});
+ await page.locator('#assetInsert').click();await page.locator('#preview img[alt="科研插图"]').waitFor();
+ page.once('dialog',d=>d.accept());await page.locator('#assetDelete').click();
+ await page.locator('#assetCount').getByText('0/20',{exact:false}).waitFor();
+ await page.locator('#preview img[alt="科研插图"]').waitFor();
+ await page.locator('#assetsPanel summary').click();
  await page.locator('#docQuery').fill('外部文章');assert.equal(await page.locator('#documents option').count(),2);
  await page.locator('#docQuery').fill('');
  const download=page.waitForEvent('download');await page.locator('#html').click();assert.equal((await download).suggestedFilename(),'rhmath-article.html');
  await page.locator('#file').setInputFiles({name:'import.md',mimeType:'text/markdown',buffer:Buffer.from('# 导入成功')});
  await page.locator('#preview h1').getByText('导入成功').waitFor();
+ // Real browser IndexedDB, shared project API and exact downloaded bytes.
+ const projectId='0123456789abcdef0123456789abcdef';
+ await page.evaluate(async id=>{
+  const core=await import('/research-project-core.mjs'),store=await import('/research-project-store.mjs'),db=await store.openProjects();
+  try{await store.createProject(db,core.newProject(id,'排版测试项目'))}finally{db.close()}
+ },projectId);
+ await page.locator('#projectPanel summary').click();await page.locator('#projectRefresh').click();
+ await page.locator('#projectSelect option').filter({hasText:'排版测试项目'}).waitFor({state:'attached'});
+ await page.locator('#projectSelect').selectOption(projectId);
+ page.once('dialog',d=>d.accept());await page.locator('#projectRegister').click();
+ await page.locator('#projectStatus').getByText('已登记快照摘要',{exact:false}).waitFor();
+ const snapshotDownload=page.waitForEvent('download');await page.locator('#projectSnapshot').click();const snapshot=await snapshotDownload;
+ const bytes=await readFile(await snapshot.path());
+ assert.equal(bytes.toString('utf8'),'# 导入成功');
+ const project=await page.evaluate(async id=>{
+  const store=await import('/research-project-store.mjs'),db=await store.openProjects();
+  try{return await store.getProject(db,id)}finally{db.close()}
+ },projectId);
+ assert.equal(project.files.length,1);assert.equal(project.files[0].sha256,createHash('sha256').update(bytes).digest('hex'));
+ assert.equal(project.files[0].name,snapshot.suggestedFilename());assert.equal(project.files[0].bytes,bytes.length);
+ assert.equal(Object.hasOwn(project.files[0],'body'),false);
+ page.once('dialog',d=>d.accept());await page.locator('#projectRegister').click();
+ await page.locator('#projectStatus').getByText('相同快照已登记',{exact:false}).waitFor();
+ await page.locator('#projectPanel summary').click();
  await page.locator('#formulaPanel summary').click();
  await page.locator('#formulaSource').fill('\\frac{1}{2}+\\sqrt{x}');
  await page.locator('#formulaRun').click();await page.locator('#formulaPreview:not([hidden])').waitFor();
