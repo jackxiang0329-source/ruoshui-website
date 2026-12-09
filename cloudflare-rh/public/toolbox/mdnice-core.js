@@ -37,6 +37,7 @@ export function themeHtml(body,theme,custom){
 export function safeDiagramSource(source){
  if(typeof source!=='string'||source.length>4000)throw Error('图表源码超限');
  const lines=source.trim().split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
+ if(lines[0]==='sequenceDiagram')return safeSequenceDiagram(lines.slice(1));
  const head=/^(?:flowchart|graph)\s+(TD|TB|LR|RL|BT)$/.exec(lines.shift()||'');
  if(!head||!lines.length||lines.length>60)throw Error('仅支持最多60行的 Mermaid 流程图');
  const nodes=new Set();
@@ -51,6 +52,27 @@ export function safeDiagramSource(source){
   if(parts.length>2)throw Error('每行最多一条连线');
   return parts.map(token).join(' --> ');
  }).join('\n');
+}
+
+// Sequence diagram: explicit participants, bounded simple messages, no directives or HTML.
+function safeSequenceDiagram(lines){
+ if(!lines.length||lines.length>60)throw Error('时序图最多60行');
+ const names=new Set(),output=[];let messages=0;
+ for(const line of lines){
+  const participant=/^participant\s+([A-Za-z][A-Za-z0-9_]{0,19})(?:\s+as\s+([\p{L}\p{M}\p{N} _.,，。！？：、()（）-]{1,60}))?$/u.exec(line);
+  if(participant){
+   const [,id,label]=participant;if(names.has(id)||names.size>=16)throw Error('参与者重复或超过16个');
+   names.add(id);output.push('participant rhseq_'+id+' as '+(label??id));continue;
+  }
+  const message=/^([A-Za-z][A-Za-z0-9_]{0,19})\s*(->>|-->>)\s*([A-Za-z][A-Za-z0-9_]{0,19})\s*:\s*([\p{L}\p{M}\p{N} _.,，。！？：、()（）-]{1,100})$/u.exec(line);
+  if(!message)throw Error('只允许 participant 和 ->>/-->> 消息');
+  const [,from,arrow,to,label]=message;
+  if(!names.has(from)||!names.has(to))throw Error('请先声明时序图参与者');
+  if(++messages>40)throw Error('时序图最多40条消息');
+  output.push('rhseq_'+from+arrow+'rhseq_'+to+': '+label);
+ }
+ if(!messages)throw Error('时序图至少需要一条消息');
+ return 'sequenceDiagram\n'+output.join('\n');
 }
 
 // Hosted AI uses the existing RHMath pilot service. Article content is data, never authority.
@@ -122,7 +144,7 @@ export function editorStats(body){
  return {characters:Array.from(body).length,nonSpace:Array.from(body.replace(/\s/gu,'')).length,lines:body?body.split(/\r\n|\r|\n/).length:0};
 }
 const EDIT_SNIPPETS=Object.freeze({
- heading:['## ','','标题'],bold:['**','**','文字'],italic:['*','*','文字'],strike:['~~','~~','文字'],quote:['> ','','引用'],code:['\n\x60\x60\x60\n','\n\x60\x60\x60\n','代码'],inlineCode:['\x60','\x60','代码'],math:['$','$','x^2'],blockMath:['\n$$\n','\n$$\n','x^2'],list:['- ','','列表项'],task:['- [ ] ','','待办项'],link:['[','](https://example.org)','链接文字'],table:['\n','\n','| 列1 | 列2 |\n|---|---|\n|内容|内容|']
+ heading:['## ','','标题'],bold:['**','**','文字'],italic:['*','*','文字'],strike:['~~','~~','文字'],quote:['> ','','引用'],code:['\n\x60\x60\x60\n','\n\x60\x60\x60\n','代码'],inlineCode:['\x60','\x60','代码'],math:['$','$','x^2'],blockMath:['\n$$\n','\n$$\n','x^2'],list:['- ','','列表项'],task:['- [ ] ','','待办项'],link:['[','](https://example.org)','链接文字'],table:['\n\n','\n\n','| 列1 | 列2 |\n|---|---|\n|内容|内容|']
 });
 export function editorSnippet(body,start,end,kind){
  if(typeof body!=='string'||body.length>50000||!Number.isInteger(start)||!Number.isInteger(end)||start<0||end<start||end>body.length||!Object.hasOwn(EDIT_SNIPPETS,kind))throw Error('插入参数无效');
@@ -132,7 +154,7 @@ export function editorSnippet(body,start,end,kind){
  if(body.length-end+start+text.length>50000)throw Error('正文超过5万字符');
  return {start,end,text,selectStart:start+prefix.length,selectEnd:start+prefix.length+content.length};
 }
-export function mountEditorTools(root,source,onEdit){
+export function mountEditorTools(root,source,onEdit,onCompositionStart=()=>{}){
  const get=id=>root.getElementById(id),status=t=>get('findStatus').textContent=t;
  const query=get('findQuery'),replacement=get('replaceText');
  function refresh(){
@@ -168,8 +190,8 @@ export function mountEditorTools(root,source,onEdit){
   else if(k==='b'||k==='i'){e.preventDefault();snippet(k==='b'?'bold':'italic')}
  });
  let composing=false;
- source.addEventListener('compositionstart',()=>{composing=true});
+ source.addEventListener('compositionstart',()=>{composing=true;onCompositionStart()});
  source.addEventListener('compositionend',()=>{composing=false;onEdit();refresh()});
  source.addEventListener('input',e=>{refresh();if(!composing&&!e.isComposing)onEdit()});
- refresh();return {refresh};
+ refresh();return {refresh,isComposing:()=>composing};
 }
