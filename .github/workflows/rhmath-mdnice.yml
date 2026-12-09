@@ -119,6 +119,10 @@ jobs:
         run: |
           cp scripts/mdnice/math-fit-browser-check.mjs "$RUNNER_TEMP/mdnice-browser/math-fit-browser-check.mjs"
           node "$RUNNER_TEMP/mdnice-browser/math-fit-browser-check.mjs" "$PWD/cloudflare-rh/public/toolbox/mdnice-core.js"
+      - name: Independent real Chromium static workbench shell
+        run: |
+          cp scripts/mdnice/shell-browser-check.mjs "$RUNNER_TEMP/mdnice-browser/shell-browser-check.mjs"
+          node "$RUNNER_TEMP/mdnice-browser/shell-browser-check.mjs" "$PWD/cloudflare-rh/public/toolbox/mdnice.html"
       - run: node scripts/mdnice/build-native.mjs
       - name: Real browser desktop and mobile viewport
         run: |
