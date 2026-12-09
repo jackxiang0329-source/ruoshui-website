@@ -30,7 +30,7 @@ let browser;try{
  const base='http://127.0.0.1:'+server.address().port+'/toolbox/media.html';
  for(const viewport of [{width:1280,height:800},{width:390,height:844}]){
   calls.length=0;mode='normal';configured=true;
-  const page=await browser.newPage({viewport});const errors=[];page.on('pageerror',e=>errors.push(e.message));
+  const page=await browser.newPage({viewport});await page.route('**/*',route=>route.request().url().startsWith(base.replace('/toolbox/media.html','')+'/')?route.continue():route.abort());const errors=[];page.on('pageerror',e=>errors.push(e.message));
   await page.goto(base);await page.waitForFunction(()=>!document.getElementById('resolve').disabled);
   await page.locator('#access').fill('test-access');await page.locator('#consent').check();
   await page.locator('#probe').click();await page.waitForFunction(()=>document.getElementById('probeStatus').textContent.includes('test-only'));
@@ -41,7 +41,8 @@ let browser;try{
   await page.getByRole('button',{name:'重新解析此项'}).first().click();await page.waitForFunction(()=>document.getElementById('status').textContent.includes('3/3'));assert.equal(calls.length,5);
   mode='limited';await page.locator('#url').fill('https://youtube.com/watch?v=limited\nhttps://youtube.com/watch?v=next');await page.locator('#resolve').click();await page.waitForFunction(()=>document.getElementById('status').textContent.includes('暂停'));assert.equal(calls.length,6);assert.ok((await page.locator('#results').innerText()).includes('30 秒'));
   mode='slow';await page.locator('#retry').click();await page.waitForFunction(()=>document.getElementById('status').textContent.includes('队列解析中'));await page.locator('#cancel').click();await page.waitForFunction(()=>document.getElementById('status').textContent.includes('队列已停止'));assert.equal(await page.locator('#results a').count(),0);
-  await page.locator('#clear').click();assert.equal(await page.locator('#results article').count(),0);assert.equal(await page.locator('#access').inputValue(),'');
+  await page.locator('#retry').click();await page.waitForFunction(()=>document.getElementById('status').textContent.includes('队列解析中'));await page.locator('#consent').uncheck();await page.waitForFunction(()=>document.getElementById('status').textContent.includes('队列已停止'));assert.equal(await page.locator('#results a').count(),0);
+  await page.locator('#consent').check();await page.locator('#retry').click();await page.waitForFunction(()=>document.getElementById('status').textContent.includes('队列解析中'));await page.locator('#clear').click();await page.waitForFunction(()=>!document.getElementById('resolve').disabled);assert.equal(await page.locator('#results article').count(),0);assert.equal(await page.locator('#access').inputValue(),'');assert.equal(await page.locator('#status').textContent(),'');assert.equal(await page.locator('#probeStatus').textContent(),'');
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);assert.deepEqual(errors,[]);
   await page.close();
  }
