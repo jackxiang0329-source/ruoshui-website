@@ -1,4 +1,4 @@
-import {themeHtml,validateOrigin} from './mdnice-core.js';
+import {themeHtml,validateOrigin,safeRasterData} from './mdnice-core.js';
 import {LIBRARY_KEY,initialLibrary,activeDocument,editDocument,checkpoint,restoreCheckpoint,addDocument,removeDocument,encodeLibrary,validateLibrary,persistLibrary,mergeBackup,DEFAULT_STYLE,normalizeStyle} from './mdnice-library.js';
 const $=id=>document.getElementById(id), source=$('source'), key='rhmath.markdown.draft.v1';
 const id=()=>crypto.randomUUID();
@@ -30,7 +30,7 @@ async function update(){
  capture();refresh();const storageOK=persist();
  try{
   const {renderMarkdown}=await import('./markdown-pro.mjs');
-  const {body}=renderMarkdown(source.value);const output=themeHtml(body,$('theme').value,readStyle());
+  const {body}=renderMarkdown(source.value,{profile:$('profile').value,toc:$('toc').checked});const output=themeHtml(body,$('theme').value,readStyle());
   if(n!==seq)return;
   const doc=new DOMParser().parseFromString(output,'text/html');
   $('preview').replaceChildren(...Array.from(doc.body.childNodes).map(x=>document.importNode(x,true)));
@@ -41,6 +41,28 @@ async function update(){
 function schedule(){++seq;rendered=null;$('copy').disabled=$('html').disabled=true;capture();persist();clearTimeout(timer);timer=setTimeout(update,150)}
 for(const el of [source,$('title'),$('folder')])el.addEventListener('input',schedule);
 $('theme').addEventListener('change',schedule);
+$('profile').addEventListener('change',schedule);$('toc').addEventListener('change',schedule);
+$('localImage').onchange=async e=>{
+ const file=e.target.files[0];if(!file)return;
+ const docId=library.active,n=seq,a=source.selectionStart,b=source.selectionEnd;
+ let url;
+ try{
+  if(!['image/png','image/jpeg','image/webp'].includes(file.type)||file.size>5000000)throw Error('请选择 5 MB 以内的 PNG、JPEG 或 WebP');
+  url=URL.createObjectURL(file);const image=new Image();image.src=url;await image.decode();
+  if(!image.naturalWidth||!image.naturalHeight||image.naturalWidth*image.naturalHeight>20000000)throw Error('图片尺寸超限');
+  const canvas=document.createElement('canvas'),scale=Math.min(1,720/Math.max(image.naturalWidth,image.naturalHeight));
+  canvas.width=Math.max(1,Math.round(image.naturalWidth*scale));canvas.height=Math.max(1,Math.round(image.naturalHeight*scale));
+  const ctx=canvas.getContext('2d');if(!ctx)throw Error('图片处理不可用');ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(image,0,0,canvas.width,canvas.height);
+  let data=null;
+  for(const quality of [0.8,0.65,0.5,0.35]){data=safeRasterData(canvas.toDataURL('image/jpeg',quality));if(data)break}
+  if(!data)throw Error('压缩后仍超限，请先缩小图片');
+  if(n!==seq||docId!==library.active)throw Error('编辑内容已变化，请重新选择图片');
+  const insert='\n![本地图片]('+data+')\n';
+  if(source.value.length-b+a+insert.length>50000)throw Error('插入后正文超过5万字符');
+  source.setRangeText(insert,a,b,'end');schedule();
+ }catch(err){status('图片插入失败：'+err.message)}finally{if(url)URL.revokeObjectURL(url);e.target.value=''}
+};
+
 for(const k of ['customAccent','accent','font','line','width'])$(k).addEventListener('change',()=>{applyStyle(readStyle());schedule()});
 $('resetStyle').onclick=()=>{applyStyle(DEFAULT_STYLE);schedule()};
 $('docQuery').oninput=refresh;
