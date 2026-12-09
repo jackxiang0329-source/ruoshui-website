@@ -1,8 +1,12 @@
 import assert from 'node:assert/strict';
 import {mediaInput,mediaResult,mediaGateway} from '../cloudflare-rh/src/media-gateway.mjs';
-const base=new URL('https://media.example.org/'),env={COBALT_API_URL:base.href,COBALT_API_KEY:'server-secret',RHMATH_MEDIA_ACCESS_TOKEN:'example-test-only-access-token'};
+const base=new URL('https://media.example.org/'),env={COBALT_API_URL:base.href,COBALT_API_KEY:'f87e95ae-3d4e-4abc-8d0e-f51d517f7a1a',RHMATH_MEDIA_ACCESS_TOKEN:'example-test-only-access-token'};
 const origin='https://rhmath.pages.dev',data={url:'https://www.youtube.com/watch?v=example',downloadMode:'audio',audioFormat:'opus'};
 assert.equal(mediaInput(data).localProcessing,'disabled');
+assert.equal(mediaInput({...data,videoQuality:'4320',audioBitrate:'320',filenameStyle:'pretty',disableMetadata:true}).videoQuality,'4320');
+for(const bad of [{audioBitrate:'999'},{filenameStyle:'../../a'},{disableMetadata:'true'},{videoQuality:1080}])assert.equal(mediaInput({...data,...bad}),null);
+assert.equal(mediaInput({url:'https://youtube.com/watch?v=abc#fragment'}).url,'https://youtube.com/watch?v=abc');
+for(const url of ['https://[::1]/','https://localhost.local/','https://device.home/','https://foo.example.org./'])assert.equal(mediaResult({status:'redirect',url},base),null);
 for(const url of ['http://youtube.com','https://youtube.com.evil.org','https://127.0.0.1','https://user@youtube.com','https://youtube.com:8443','javascript:alert(1)'])assert.equal(mediaInput({url}),null);
 assert.equal(mediaInput({...data,downloadMode:'invalid'}),null);
 assert.equal(mediaResult({status:'tunnel',url:'https://evil.org/tunnel'},base),null);
@@ -10,7 +14,7 @@ assert.equal(mediaResult({status:'redirect',url:'javascript:alert(1)'},base),nul
 assert.equal(mediaResult({status:'redirect',url:'https://127.0.0.1/'},base),null);
 assert.equal(mediaResult({status:'picker',picker:[{type:'video',url:'https://cdn.example.org/v'}]},base).picker.length,1);
 const request=(body=data,access=env.RHMATH_MEDIA_ACCESS_TOKEN,site=origin)=>new Request(origin+'/api/media/resolve',{method:'POST',headers:{Origin:site,'Content-Type':'application/json','X-RHMath-Media-Access':access},body:JSON.stringify(body)});
-let calls=0;const upstream=async(url,opts)=>{calls++;assert.equal(url,base.href);assert.equal(opts.headers.Authorization,'Api-Key server-secret');assert.equal(opts.redirect,'error');assert.equal(JSON.parse(opts.body).audioFormat,'opus');return Response.json({status:'tunnel',url:base.href+'tunnel?id=abc',filename:'sample.mp3'})};
+let calls=0;const upstream=async(url,opts)=>{calls++;assert.equal(url,base.href);assert.equal(opts.headers.Authorization,'Api-Key f87e95ae-3d4e-4abc-8d0e-f51d517f7a1a');assert.equal(opts.redirect,'error');assert.equal(JSON.parse(opts.body).audioFormat,'opus');return Response.json({status:'tunnel',url:base.href+'tunnel?id=abc',filename:'sample.mp3'})};
 assert.equal((await mediaGateway(request(),{},upstream)).status,503);
 assert.equal((await mediaGateway(request(data,'wrong'),env,upstream)).status,401);
 assert.equal((await mediaGateway(request(data,env.RHMATH_MEDIA_ACCESS_TOKEN,'https://evil.org'),env,upstream)).status,403);
@@ -23,4 +27,15 @@ assert.equal((await mediaGateway(request(),env,async()=>Response.json({status:'e
 assert.equal((await mediaGateway(request(),env,async()=>Response.json({status:'redirect',url:'https://cdn.example.org/v'}))).status,200);
 assert.equal((await mediaGateway(request(),env,async()=>new Response('x'.repeat(132000)))).status,502);
 assert.deepEqual(await (await mediaGateway(new Request(origin+'/api/media/config'),env)).json(),{enabled:true,accessRequired:true});
+for(const bad of [{COBALT_API_URL:'https://api.cobalt.tools/'},{COBALT_API_URL:'https://127.0.0.1/'},{COBALT_API_KEY:'not-uuid'},{RHMATH_MEDIA_ACCESS_TOKEN:'a'.repeat(513)}])assert.equal((await mediaGateway(request(),{...env,...bad},upstream)).status,503);
+const probe=()=>new Request(origin+'/api/media/probe',{method:'POST',headers:{Origin:origin,'X-RHMath-Media-Access':env.RHMATH_MEDIA_ACCESS_TOKEN}});
+const p=await mediaGateway(probe(),env,async(url,opts)=>{assert.equal(url,base.href);assert.equal(opts.method,'GET');assert.equal(opts.headers.Authorization,undefined);return Response.json({cobalt:{version:'11.0',services:['youtube','bilibili','youtube'],url:base.href},git:{remote:'private'}})});
+assert.deepEqual(await p.json(),{reachable:true,version:'11.0',services:['youtube','bilibili']});
+assert.equal((await mediaGateway(probe(),env,async()=>Response.json({cobalt:{version:'11',services:['<script>']}}))).status,502);
+assert.equal((await mediaGateway(probe(),env,async()=>{throw Error('offline')})).status,502);
+const limited=await mediaGateway(request(),env,async()=>new Response('',{status:429,headers:{'Retry-After':'30'}}));assert.equal((await limited.json()).retryAfter,30);
+assert.equal((await mediaGateway(request(),env,async()=>new Response('',{status:401}))).status,502);
+assert.equal((await mediaGateway(new Request(origin+'/api/media/resolve',{method:'GET'}),env,upstream)).status,405);
+assert.equal((await mediaGateway(new Request(origin+'/api/media/resolve',{method:'POST',headers:{Origin:origin,'X-RHMath-Media-Access':env.RHMATH_MEDIA_ACCESS_TOKEN,'Content-Type':'text/plain'},body:'bad'}),env,upstream)).status,415);
+assert.equal((await mediaGateway(request({url:'https://youtube.com/watch?v='+ 'x'.repeat(13000)}),env,upstream)).status,400);
 console.log('RHMath 媒体网关：输入、鉴权、响应、安全边界及模拟上游回归通过');
