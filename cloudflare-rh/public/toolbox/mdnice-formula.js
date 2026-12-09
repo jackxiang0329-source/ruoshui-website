@@ -1,0 +1,43 @@
+// SPDX-License-Identifier: MIT
+// MathJax is a pinned, same-origin, on-demand asset. No remote formula service.
+let ready;
+async function engine(){
+ if(!ready)ready=(async()=>{
+  if(globalThis.MathJax)throw Error('公式引擎命名空间已被占用');
+  globalThis.MathJax={startup:{typeset:false},tex:{packages:['base','ams'],maxBuffer:4096,maxMacros:500},svg:{fontCache:'none'},options:{enableMenu:false}};
+  await new Promise((resolve,reject)=>{const script=document.createElement('script');script.src=new URL('./mdnice-mathjax.js',import.meta.url).href;script.onload=resolve;script.onerror=()=>reject(Error('本机公式引擎加载失败'));document.head.append(script)});
+  const mj=globalThis.MathJax;await mj.startup.promise;
+  if(typeof mj.tex2svgPromise!=='function')throw Error('公式引擎未就绪');return mj;
+ })();
+ return ready;
+}
+const SVG='http://www.w3.org/2000/svg';
+const tags=new Set(['svg','g','path','rect','line','polygon','polyline','circle','ellipse','text']);
+const attrs=new Set(['viewBox','d','transform','stroke','fill','stroke-width','stroke-linecap','stroke-linejoin','x','y','x1','x2','y1','y2','cx','cy','r','rx','ry','width','height','points','font-size','font-family','text-anchor','dominant-baseline','opacity']);
+function sanitize(node){
+ if(node.namespaceURI!==SVG||!tags.has(node.localName))throw Error('公式包含不支持的 SVG 元素');
+ const out=document.createElementNS(SVG,node.localName);
+ for(const attr of node.attributes){
+  if(!attrs.has(attr.name))continue;
+  if(attr.value.length>100000||/[<>"'\\]/.test(attr.value)||/url\s*\(|javascript:|data:/i.test(attr.value))throw Error('不安全的 SVG 属性');
+  out.setAttribute(attr.name,attr.value);
+ }
+ for(const child of node.childNodes){
+  if(child.nodeType===1)out.append(sanitize(child));
+  else if(child.nodeType===3&&node.localName==='text')out.append(document.createTextNode(child.textContent));
+ }
+ return out;
+}
+export async function renderFormulaSvg(tex,display=true){
+ if(typeof tex!=='string'||!tex.trim()||tex.length>2000)throw Error('请输入 1—2000 字符的 LaTeX 公式');
+ if(/\\(?:require|autoload|def|gdef|edef|xdef|newcommand|renewcommand|let|csname|htmlClass|htmlStyle|htmlId|href|style|class|cssId|unicode|includegraphics)\b/i.test(tex))throw Error('公式含不支持的命令');
+ const mj=await engine();const node=await mj.tex2svgPromise(tex,{display:!!display});
+ if(node.querySelector('[data-mml-node="merror"],mjx-merror'))throw Error('LaTeX 公式解析失败');
+ const svg=node.querySelector('svg');if(!svg)throw Error('公式无 SVG 输出');
+ const out=sanitize(svg),view=out.getAttribute('viewBox')?.trim().split(/\s+/).map(Number);
+ if(!view||view.length!==4||view.some(n=>!Number.isFinite(n))||view[2]<=0||view[3]<=0||view[2]>1e6||view[3]>1e6)throw Error('公式尺寸超限');
+ out.setAttribute('width',String(Math.max(1,Math.ceil(view[2]*0.02))));out.setAttribute('height',String(Math.max(1,Math.ceil(view[3]*0.02))));
+ out.setAttribute('color','#111');out.setAttribute('role','img');out.setAttribute('aria-label',tex);
+ const result=new XMLSerializer().serializeToString(out);
+ if(result.length>1000000)throw Error('SVG 输出超限');return result;
+}
