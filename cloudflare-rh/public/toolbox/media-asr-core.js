@@ -1,5 +1,5 @@
 import {ASR_PREFIX,ASR_VERSION,ASR_MODEL,ASR_LANGUAGES} from './media-asr-contract.js';
-import {prepareSpeechAudio,planSpeechSegments,validateSpeechPlan,exportSpeechSegment,SPEECH_RATE} from './media-speech-audio.js';
+import {prepareSpeechForAsr,planSpeechSegments,validateSpeechPlan,exportSpeechSegment,SPEECH_RATE} from './media-speech-audio.js';
 import {exportSubtitles,parseSubtitles,SUBTITLE_LIMIT,MAX_CUES} from './media-subtitles-core.js';
 export function transcriptSrt(result,samples){
  if(!Number.isInteger(samples)||samples<1||samples>16000*120)throw Error('无效音频样本数');
@@ -33,9 +33,9 @@ function configureRuntime(runtime){
 }
 const modelOptions={device:'wasm',dtype:'q8',local_files_only:true};
 function inferenceOptions(language){return {task:'transcribe',...(language==='auto'?{}:{language}),return_timestamps:true,chunk_length_s:30,stride_length_s:5}}
-export async function runLocalAsr(runtime,wav,language,stage=()=>{}){
+export async function runLocalAsr(runtime,wav,language,stage=()=>{},mode='standard'){
  if(!ASR_LANGUAGES.includes(language))throw Error('不支持的语音语言');
- const {audio,warnings}=prepareSpeechAudio(wav),pipeline=configureRuntime(runtime);
+ const {audio,warnings}=prepareSpeechForAsr(wav,mode),pipeline=configureRuntime(runtime);
  stage('loading');let model;
  try{
   model=await pipeline('automatic-speech-recognition',ASR_MODEL,{...modelOptions});
@@ -61,8 +61,9 @@ export function restoreSourceTimeline(srt,offsetMs){
 }
 
 // 长录音连续推理：使用无重叠分段，单模型串行复用；任一非恒定段失败则整次失败。
-export async function runBatchAsr(runtime,wav,language,target=120,stage=()=>{}){
+export async function runBatchAsr(runtime,wav,language,target=120,stage=()=>{},mode='standard'){
  if(!ASR_LANGUAGES.includes(language))throw Error('不支持的语音语言');
+ if(!['standard','enhanced'].includes(mode))throw Error('未知音频预处理模式');
  stage('planning');
  const plan=validateSpeechPlan(planSpeechSegments(wav,target),target);
  const cues=[],warnings=new Set(),total=plan.segments.length;let model,skipped=0,encodedBytes=0;
@@ -70,7 +71,7 @@ export async function runBatchAsr(runtime,wav,language,target=120,stage=()=>{}){
   for(const [i,s] of plan.segments.entries()){
    stage('segment',{index:i+1,total});
    let prepared;
-   try{prepared=prepareSpeechAudio(exportSpeechSegment(wav,s))}
+   try{prepared=prepareSpeechForAsr(exportSpeechSegment(wav,s),mode)}
    catch(e){if(e?.code!=='SPEECH_CONSTANT')throw e;skipped++;warnings.add('第 '+(i+1)+' 段为恒定或近恒定信号，未执行识别');continue}
    if(!model){const pipeline=configureRuntime(runtime);stage('loading');model=await pipeline('automatic-speech-recognition',ASR_MODEL,{...modelOptions})}
    stage('inference',{index:i+1,total});
