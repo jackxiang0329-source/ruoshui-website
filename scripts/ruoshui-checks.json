@@ -127,6 +127,10 @@
         "scripts/test-ruoshui-workspace-core.mjs"
       ],
       [
+        "--experimental-sqlite",
+        "scripts/test-ruoshui-workspace-export.mjs"
+      ],
+      [
         "scripts/test-rhmath-network-core.mjs"
       ],
       [
