@@ -2,12 +2,37 @@
 export const LIBRARY_KEY='rhmath.markdown.library.v2';
 export const THEMES=['classic','blue','ink','green','warm','purple','slate','rose'];
 export const DEFAULT_STYLE=Object.freeze({accent:'',font:16,line:1.8,width:680});
+// Restricted CSS subset: selectors are single article elements; no URLs, functions, or global styles.
+export function parseArticleCss(css){
+ if(typeof css!=='string'||css.length>6000)throw Error('CSS 超限或格式无效');
+ const allowed=new Set(['h1','h2','h3','h4','h5','h6','p','blockquote','pre','code','table','th','td','hr','li','a','strong','em']);
+ const rules=Object.create(null);let rest=css.trim(),count=0;
+ const color=/^(?:#[0-9a-f]{3}|#[0-9a-f]{6}|transparent)$/i;
+ const len=/^(?:0|(?:[1-9]|[1-5][0-9]|60)px)$/;
+ const enums={'font-weight':['normal','bold','400','500','600','700'],'font-style':['normal','italic'],'text-align':['left','center','right','justify'],'text-decoration':['none','underline','line-through'],'border-style':['none','solid','dashed','dotted']};
+ while(rest){
+  const m=/^([a-z][a-z0-9]*)\s*\{([^{}]*)\}\s*/.exec(rest);
+  if(!m||!allowed.has(m[1])||++count>40)throw Error('只允许单个正文标签 CSS 选择器');
+  rest=rest.slice(m[0].length);const declarations=rules[m[1]]??(rules[m[1]]=Object.create(null));
+  for(const part of m[2].split(';')){
+   if(!part.trim())continue;
+   const pair=/^\s*([a-z-]+)\s*:\s*([^:;{}]+)\s*$/.exec(part);
+   if(!pair)throw Error('CSS 声明无效');
+   const prop=pair[1],v=pair[2].trim();
+   const ok=['color','background-color','border-color'].includes(prop)?color.test(v):['font-size','margin-top','margin-bottom','padding','padding-top','padding-bottom','padding-left','padding-right','border-width','border-radius','letter-spacing'].includes(prop)?len.test(v):Object.hasOwn(enums,prop)?enums[prop].includes(v):false;
+   if(!ok)throw Error('不支持或不安全的 CSS 声明：'+prop);
+   declarations[prop]=v;
+  }
+ }
+ return rules;
+}
 export function normalizeStyle(value){
  if(value===undefined)return {...DEFAULT_STYLE};
  if(!value||typeof value!=='object'||Array.isArray(value))throw Error('样式参数无效');
  const {accent,font,line,width}=value;
  if(typeof accent!=='string'||(accent!==''&&!/^#[0-9a-fA-F]{6}$/.test(accent))||!Number.isInteger(font)||font<12||font>24||typeof line!=='number'||!Number.isFinite(line)||line<1.3||line>2.5||!Number.isInteger(width)||width<320||width>900)throw Error('样式参数无效');
- return {accent,font,line,width};
+ const css=value.css??'';parseArticleCss(css);
+ return {accent,font,line,width,...(css?{css}:{})};
 }
 const MAX_DOCS=30, MAX_TEXT=50000, MAX_HISTORY=5, MAX_JSON=1500000;
 const fail=()=>{throw Error('文章库格式或容量无效')};
