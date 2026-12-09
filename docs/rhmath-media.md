@@ -43,3 +43,16 @@
 
 ### 密钥初始化故障恢复
 如果任一目标密钥文件已存在，初始化拒绝执行，不修改已有文件；普通创建或写入失败时清理本次新建文件。两文件操作不是跨文件原子事务，强制终止或磁盘异常仍可能留下文件，须由管理员检查并安全恢复，不能自动覆盖旧凭据。使用 `node scripts/test-rhmath-cobalt-keys.mjs` 验证格式、配对、权限及残留保护。测试仅在临时目录生成临时凭据，不生成生产密钥。
+
+## 可选同源 R2 大文件资源路由（候选）
+沿用 BusyTeX 只读固定资源模式，独立绑定 `RHMATH_MEDIA_ENGINE_ASSETS`、独立命名空间 `rhmath/media/`、固定 wrapper/core 版本；不复用 LaTeX 桶的凭据或改变其路由。默认禁用，缺失配置或身份不符返回 503，不下载外部 CDN、不读取用户文件。9 项允许资源使用正确 MIME 和流式全对象响应；支持 GET/HEAD，拒绝其他方法、额外路径、查询参数。Range 按全对象 200 返回，不实现分段下载。manifest 必须核对九项对象大小和 metadata 后才启用页面。这是配置与元数据校验，**不是逐请求哈希读回证明**。
+
+### 管理员审核与部署（不自动执行）
+1. 审核并固定上游 wrapper 0.12.15 和单线程 core 0.12.10，留存依赖来源、发布摘要、全部相关许可证及对应源码/构建材料；使用已有 staging 脚本生成私有准备目录。不得将大 WASM 直接打包到 Pages，资源准备目录应在 `cloudflare-rh/public` 之外。
+2. 执行 `node scripts/prepare-rhmath-media-r2.mjs plan <staging-dir> <new-plan.json>`。清单含九项大小、SHA-256、对象 key、MIME 和 customMetadata；`pins` 是供运行时配置使用的 JSON 字符串，不是密钥。生成清单本身不证明依赖可信。
+3. 管理员使用受限 R2 写入权限逐项上传审核后的对象（例如 R2 S3 API 的 PutObject），严格采用计划的 key、contentType、metadata.sha256 与 metadata.release，不覆盖已经使用的固定 key。分别将九项实际 R2 对象读回另一目录，保留计划中的相对 name，然后运行 `node scripts/prepare-rhmath-media-r2.mjs verify <readback-dir> <plan.json>`。该步骤对实际读回字节做 SHA-256 校验，不能以原始 staging 目录冒充读回。
+4. 绑定 RHMath Pages 的独立媒体资源 R2 bucket 为 `RHMATH_MEDIA_ENGINE_ASSETS`，设置 `RHMATH_MEDIA_ENGINE_PINS` 为审核计划的 pins 字符串。先在预览环境明确设置 `RHMATH_MEDIA_ENGINE_ENABLED=1`，检查全部对象、响应头、真实浏览器九项媒体处理及无原件上传。随后按既有生产门禁发布，不自动打开生产绑定。关闭变量可停用媒体资源，不影响 Cobalt、字幕或 LaTeX。R2 请求与流量成本应单独评估。
+5. 新增路由由 Pages Worker 处理，故其 MIME/CSP/缓存响应头在代码中设置；_headers 的静态资源规则不替代 Worker 响应头。测试用本地 HTTP 资源服务器仍可独立运行，无需 R2。
+参考 Cloudflare 官方文档：https://developers.cloudflare.com/pages/platform/limits/ 和 https://developers.cloudflare.com/r2/api/workers/workers-api-reference/ 。
+
+本轮本地 Node 22.16.0 通过两项回归：固定路由（模拟 R2）及资源清单/字节哈希（合成资源）。真实 R2 上传读回、Cloudflare 环境、实际 WASM 执行及生产许可审核尚未完成；不宣称已部署。

@@ -26,6 +26,12 @@ on:
       - 'scripts/test-rhmath-media.mjs'
       - 'scripts/test-rhmath-media-queue.mjs'
       - 'scripts/test-rhmath-media-local.mjs'
+      - 'scripts/test-rhmath-media-assets.mjs'
+      - 'scripts/test-rhmath-media-r2-plan.mjs'
+      - 'scripts/prepare-rhmath-media-r2.mjs'
+      - 'cloudflare-rh/src/media-asset-route.mjs'
+      - 'cloudflare-rh/src/worker.js'
+      - 'scripts/build-rh.mjs'
       - 'scripts/test-rhmath-media-subtitles.mjs'
       - 'scripts/test-rhmath-transcribe.mjs'
       - 'scripts/rhmath-transcribe.mjs'
@@ -79,6 +85,8 @@ jobs:
           node scripts/test-rhmath-cobalt-deploy.mjs
           node scripts/test-rhmath-cobalt-keys.mjs
           node scripts/test-rhmath-media-local.mjs
+          node scripts/test-rhmath-media-assets.mjs
+          node scripts/test-rhmath-media-r2-plan.mjs
           node scripts/test-rhmath-media-subtitles.mjs
           node scripts/test-rhmath-transcribe.mjs
           node scripts/test-rhmath-mdnice.mjs

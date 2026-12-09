@@ -1,5 +1,6 @@
 import {hostedAi} from './rhmath-hosted-ai.mjs';
 import {mediaGateway} from './media-gateway.mjs';
+import {mediaAssetResponse,MEDIA_PREFIX} from './media-asset-route.mjs';
 import {unifiedAssetResponse} from './unified-asset-route.mjs';
 const SOURCES=Object.freeze({
 "data.json":["https://rh-shrink.github.io/data.json","https://raw.githubusercontent.com/rh-shrink/rh-shrink.github.io/main/site/data.json"],
@@ -221,6 +222,7 @@ async function examGateway(request,env,url){
 export default {async scheduled(){console.log("RH historical collection retired; no scheduled work")},async fetch(request,env,ctx){
 const u=new URL(request.url),p=u.pathname;
 if(p.startsWith('/texlyre/core/busytex/'))return unifiedAssetResponse(request,env);
+if(p.startsWith(MEDIA_PREFIX))return mediaAssetResponse(request,env);
 if(p.startsWith("/api/ai/"))return hostedAi(request,env);
 if(p.startsWith("/api/media/"))return mediaGateway(request,env);
 if(p.startsWith("/api/exam/"))return examGateway(request,env,u);
