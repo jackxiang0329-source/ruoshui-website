@@ -9,6 +9,7 @@ const runNode=args=>runCommand(process.execPath,args);
 for(const p of ['cloudflare-rh/src/worker.js','cloudflare-rh/public/app.js','cloudflare-rh/public/workspace.js','cloudflare-rh/public/open-math-workspace.js','cloudflare-rh/public/open-math-guides.js','cloudflare-rh/public/open-math-pages.js','cloudflare-rh/public/open-math-ui.js','cloudflare-rh/public/open-math-archive.js','cloudflare-rh/public/open-math-offline.js','cloudflare-rh/public/open-math-global.js','cloudflare-rh/public/open-math-analytics.js','cloudflare-rh/public/open-math-research.js','cloudflare-rh/public/open-math-admin.js','cloudflare-rh/public/problems.js','cloudflare-rh/public/sw.js','cloudflare-rh/public/atlas.js','cloudflare-rh/public/independent-sample.js','cloudflare-rh/scripts/collect-independent.mjs','cloudflare-rh/scripts/translate-open-math.mjs','cloudflare-rh/scripts/translate-open-math-google.mjs','cloudflare-rh/scripts/translate-open-math-free.mjs','cloudflare-rh/scripts/verify-open-math.mjs','cloudflare-rh/scripts/build-lean-runner.mjs','cloudflare-rh/scripts/import-open-math-formal.mjs','cloudflare-rh/scripts/import-open-math-unsolved.mjs']){
  runNode(['--check',p]);
 }
+runNode(['scripts/test-ruoshui-brand.mjs']);
 runNode(['scripts/test-rhmath-network-core.mjs']);
 runNode(['scripts/test-rhmath-network-gateway.mjs']);
 runNode(['scripts/test-rhmath-network-ui.mjs']);
@@ -62,7 +63,7 @@ for(const [key,page] of Object.entries(pages)){if(key==='home')continue;
 if(!/^[a-z]+(?:\/[a-z]+(?:-[a-z]+)*)?$/.test(key))throw Error('非法开放数学页面路径');
 const dir='dist-rh/open-math/'+key;
 await mkdir(dir,{recursive:true});
-await writeFile(dir+'/index.html',template.replace(/<title>[^<]*<\/title>/,'<title>'+page.title+' · 三千弱水开放数学</title>'));}console.log('Open Math routes generated: '+Object.keys(pages).length);
+await writeFile(dir+'/index.html',template.replace(/<title>[^<]*<\/title>/,'<title>'+page.title+' · RHMath · 弱水百宝箱</title>'));}console.log('Open Math routes generated: '+Object.keys(pages).length);
 // 自包含 Pages Worker；固定资源路由只在显式版本与既有 R2 绑定下启用。
 await import('esbuild').then(({build})=>build({entryPoints:['cloudflare-rh/src/worker.js'],outfile:'dist-rh/_worker.js',bundle:true,format:'esm',platform:'neutral',target:'es2022',legalComments:'inline'}));
 const revision=process.env.GITHUB_SHA||'development';
