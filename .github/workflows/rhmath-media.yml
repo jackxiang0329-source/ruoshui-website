@@ -41,6 +41,7 @@ jobs:
           node scripts/test-rhmath-subtitle-import.mjs
           node scripts/test-rhmath-media-timeline.mjs
           node scripts/test-rhmath-media-cue-editor.mjs
+          node scripts/test-rhmath-media-cue-history.mjs
   browser:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
