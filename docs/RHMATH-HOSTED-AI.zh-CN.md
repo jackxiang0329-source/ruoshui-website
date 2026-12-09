@@ -8,3 +8,9 @@
 - 每个请求最多 32 KiB、24 条消息、24,000 字节文本及 2,048 输出 token；只接受白名单模型和普通文本，不接收图片、URL、任意供应商、工具或用户 API Key。现有视觉辅助模型和本机文件处理保留。取消仅保证客户端/应用不继续处理，不承诺停止已提交的 GPU 推理或计费。
 - 本轮未实现匿名免费额度、全局每日硬预算、自动视觉路由、GPU 自部署适配器与前端模式按钮。先在隔离预览验证真实模型、中文数学、完整/截断响应、SSE、拒绝请求和限流；再实施账户级预算与用户身份后才开放公众。禁止在 CI 中自动消耗真实推理额度；现有测试使用 mock AI binding。
 - 官方： https://developers.cloudflare.com/workers-ai/models/gpt-oss-20b/ 、 https://developers.cloudflare.com/workers-ai/models/gpt-oss-120b/ 、 https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/ 。
+
+## 第二阶段：2026-12-09
+
+独立试用页 /hosted-ai/，从开放数学、综合工作台、AI 组卷进入。固定同源请求，不复用 BYOK 密钥字段；不存储访问令牌、不自动发送或重试。自动模式单张内联图片只走 @cf/qwen/qwen3.8-27b，不向文字模型降级，拒绝外部图片 URL，PNG/JPEG/WebP <=1 MiB，验证文件签名但不承诺完整解码。深度模式允许至 8192 输出 token。此处仅候选，真实 Qwen 图片与 GPT-OSS 完整响应仍须测试。
+
+新增独立 AI_PILOT_BUDGET D1 binding 硬性前置门禁。仅对独立专用数据库执行 cloudflare-rh/ai-pilot-schema/0001_daily.sql；不得将 SQL 放入生产研究 D1 自动迁移目录。UTC 每日跨节点共享最多40次推理尝试、65536个预留最大输出 token、8张图片；失败和回退均计入，不退回预算。单条原子 UPSERT 在实际推理前预留；数据库、表、绑定异常立即停止。该上限不是实际账单美元保证：输入 token、图像 token、网络及其他服务开支仍应另行控制。状态接口只检查配置存在，不消耗推理额度也不证明真实健康。前一阶段的文本限定和2,048全局输出描述被本节替代；试用页只做非流式单轮，原工作台 PDF 解析和授权链路保留，未自动接入组卷、科研和出版，不开放匿名访问。

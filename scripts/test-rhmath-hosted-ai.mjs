@@ -6,12 +6,12 @@ const body={model:'rhmath-auto',messages:[{role:'user',content:'计算 2+2'}],st
 const req=(b=body,t=token,method='POST')=>new Request(url,{method,headers:{Authorization:'Bearer '+t,'Content-Type':'application/json'},...(method==='POST'?{body:JSON.stringify(b)}:{})});
 const success={choices:[{message:{content:'4'},finish_reason:'stop'}]};
 function fixture(run=async()=>success,limit=async()=>({success:true})){
- let calls=[],limits=[];
- return {calls,limits,env:{RHMATH_AI_PILOT_ENABLED:'true',RHMATH_AI_PILOT_TOKEN:token,AI:{run:async(...args)=>{calls.push(args);return run(...args)}},AI_PILOT_LIMIT:{limit:async a=>{limits.push(a);return limit(a)}}}};
+ let calls=[],limits=[],reservations=[];
+ return {calls,limits,reservations,env:{AI_PILOT_BUDGET:{prepare:()=>({bind:(...v)=>({run:async()=>{reservations.push(v);return {success:true,meta:{changes:1}}}})})},RHMATH_AI_PILOT_ENABLED:'true',RHMATH_AI_PILOT_TOKEN:token,AI:{run:async(...args)=>{calls.push(args);return run(...args)}},AI_PILOT_LIMIT:{limit:async a=>{limits.push(a);return limit(a)}}}};
 }
 test('default disabled and missing limiter, unauthorized, wrong method: no inference',async()=>{
  const f=fixture();
- for(const env of [{...f.env,RHMATH_AI_PILOT_ENABLED:'false'},{...f.env,AI_PILOT_LIMIT:undefined},{...f.env,AI:undefined}])assert.equal((await hostedAi(req(),env)).status,503);
+ for(const env of [{...f.env,RHMATH_AI_PILOT_ENABLED:'false'},{...f.env,AI_PILOT_LIMIT:undefined},{...f.env,AI:undefined},{...f.env,AI_PILOT_BUDGET:undefined}])assert.equal((await hostedAi(req(),env)).status,503);
  assert.equal((await hostedAi(req(body,'wrong'),f.env)).status,401);
  assert.equal((await hostedAi(req(body,token,'GET'),f.env)).status,405);
  assert.equal(f.calls.length,0);assert.equal(f.limits.length,0);
@@ -30,7 +30,7 @@ test('fast/deep fixed model, real route metadata and completion status',async()=
 });
 test('auto fallback only on explicit retired model; no fallback for quota, timeout, malformed output',async()=>{
  const f=fixture(async m=>{if(m===MODELS['rhmath-fast'])throw Object.assign(Error('retired'),{status:410});return success});
- const v=await (await hostedAi(req(),f.env)).json();assert.equal(v.model,MODELS['rhmath-deep']);assert.equal(v.rhmath.fallback,true);assert.equal(f.calls.length,2);
+ const v=await (await hostedAi(req(),f.env)).json();assert.equal(v.model,MODELS['rhmath-deep']);assert.equal(v.rhmath.fallback,true);assert.equal(f.calls.length,2);assert.equal(f.reservations.length,2);
  for(const [run,status] of [[async()=>{throw Object.assign(Error('quota'),{status:429})},429],[async()=>{throw Error('timeout')},502],[async()=>({response:'incomplete?'}),502]]){
   const x=fixture(run);assert.equal((await hostedAi(req(),x.env)).status,status);assert.equal(x.calls.length,1);
  }
@@ -43,4 +43,23 @@ test('stream preserves upstream SSE, non-stream rejects unknown completion',asyn
  const r=await hostedAi(req({...body,stream:true}),f.env);
  assert.equal(r.headers.get('content-type'),'text/event-stream');assert.equal(r.headers.get('x-rhmath-routed-model'),MODELS['rhmath-fast']);assert.equal(await r.text(),'data: [DONE]\n\n');
  const x=fixture(async()=>({choices:[{message:{content:'partial'},finish_reason:'length'}]}));assert.equal((await (await hostedAi(req(),x.env)).json()).choices[0].finish_reason,'length');
+});
+
+test('status checks configuration only; no auth, provider or budget calls',async()=>{
+ const f=fixture();const res=await hostedAi(new Request('https://example.test/api/ai/v1/status'),f.env),v=await res.json();
+ assert.equal(v.configured,true);assert.equal(v.verified,false);assert.equal(f.calls.length,0);assert.equal(f.reservations.length,0);
+});
+test('budget exhaustion and missing table fail closed before inference',async()=>{
+ for(const run of [async()=>({success:true,meta:{changes:0}}),async()=>{throw Error('no table')}]){const f=fixture();f.env.AI_PILOT_BUDGET={prepare:()=>({bind:()=>({run})})};assert.ok([429,503].includes((await hostedAi(req(),f.env)).status));assert.equal(f.calls.length,0)}
+});
+test('auto routes bounded inline PNG only to Qwen, never sends image to text fallback',async()=>{
+ const image={type:'image_url',image_url:{url:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aKZ8AAAAASUVORK5CYII='}};
+ const b={...body,messages:[{role:'user',content:[{type:'text',text:'识别图片'},image]}]};
+ const f=fixture();assert.equal((await hostedAi(req(b),f.env)).status,200);assert.equal(f.calls[0][0],MODELS['rhmath-vision']);assert.equal(f.calls[0][1].max_completion_tokens,2048);assert.equal(f.reservations[0][2],1);
+ for(const x of [{...b,model:'rhmath-fast'},{...b,stream:true},{...b,messages:[{role:'user',content:[{type:'text',text:'x'},{type:'image_url',image_url:{url:'https://external.test/a.png'}}]}]},{...b,messages:[{role:'user',content:[{type:'text',text:'x'},{type:'image_url',image_url:{url:'data:image/png;base64,YWJjZGVmZ2hpamts'}}]}]}]){const z=fixture();assert.equal((await hostedAi(req(x),z.env)).status,400);assert.equal(z.calls.length,0)}
+ const retired=fixture(async()=>{throw Object.assign(Error('retired'),{status:410})});assert.equal((await hostedAi(req(b),retired.env)).status,502);assert.equal(retired.calls.length,1);
+});
+test('deep supports 8192 tokens but auto and fast remain bounded',async()=>{
+ const f=fixture();assert.equal((await hostedAi(req({...body,model:'rhmath-deep',max_tokens:8192}),f.env)).status,200);assert.equal(f.calls[0][1].max_tokens,8192);assert.equal(f.reservations[0][1],8192);
+ assert.equal((await hostedAi(req({...body,max_tokens:8192}),f.env)).status,400);
 });
