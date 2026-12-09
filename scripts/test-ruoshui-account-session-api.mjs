@@ -1,0 +1,35 @@
+import assert from 'node:assert/strict';
+import {DatabaseSync} from 'node:sqlite';
+import {readFile} from 'node:fs/promises';
+import {createMemberAccount,issueAccountSession,authenticateAccount} from '../cloudflare-rh/src/account-core.mjs';
+import {accountSessionCookie,accountSessionApi} from '../cloudflare-rh/src/account-session-api.mjs';
+let n=0;const eq=(a,b)=>{assert.deepEqual(a,b);n++};const ok=x=>{assert.ok(x);n++};const bad=f=>{assert.throws(f);n++};
+const sqlite=new DatabaseSync(':memory:');
+try{
+ sqlite.exec(await readFile(new URL('../cloudflare-rh/account-migrations/0001_accounts.sql',import.meta.url),'utf8'));
+ const db={prepare(sql){let v=[];const s={bind(...a){v=a;return s},async first(){return sqlite.prepare(sql).get(...v)||null},async run(){return {meta:{changes:Number(sqlite.prepare(sql).run(...v).changes)}}}};return s}};
+ const now=1800000000000,a=await createMemberAccount(db,now),b=await createMemberAccount(db,now);
+ const first=await issueAccountSession(db,a.id,{now}),second=await issueAccountSession(db,a.id,{now}),other=await issueAccountSession(db,b.id,{now});
+ const cookie=s=>accountSessionCookie(s.token,s.expiresAt,now),header=s=>cookie(s).split(';')[0],base='https://rhmath.example';
+ ok(cookie(first).startsWith('__Host-ruoshui-session=rs1_'));ok(cookie(first).includes('; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=43200'));ok(!cookie(first).includes('Domain='));
+ for(const [t,exp] of [['bad',first.expiresAt],[first.token,now],[first.token,now+604800001]])bad(()=>accountSessionCookie(t,exp,now));
+ const env={RUOSHUI_ACCOUNT_SESSION_API:'1',RUOSHUI_API_GATE:'1',RUOSHUI_SENSITIVE_LIMITER:{limit:async()=>({success:true})},ACCOUNT_DB:db};
+ const req=(path='/api/account/session',method='GET',headers={},body)=>new Request(base+path,{method,headers:{Cookie:header(first),...(method==='POST'?{Origin:base}:{}),...headers},...(body===undefined?{}:{body})});
+ const call=(r,e=env,t=now)=>accountSessionApi(r,e,t);
+ eq((await call(req(),{})).status,404);eq((await call(req(),{...env,RUOSHUI_ACCOUNT_SESSION_API:'0'})).status,404);
+ for(const e of [{...env,RUOSHUI_API_GATE:'0'},{...env,RUOSHUI_SENSITIVE_LIMITER:null},{...env,ACCOUNT_DB:null},{...env,RUOSHUI_ACCOUNT_SESSION_API:'yes'}])eq((await call(req(),e)).status,503);
+ eq((await call(req('/api/account/login','POST'))).status,404);eq((await call(req('/api/account/signup','POST'))).status,404);
+ const response=await call(req());eq(response.status,200);eq(await response.json(),{ok:true,account:{id:a.id,role:'member',expiresAt:first.expiresAt}});eq(response.headers.get('cache-control'),'no-store');eq(response.headers.get('set-cookie'),null);eq(response.headers.get('access-control-allow-origin'),null);ok(response.headers.get('content-security-policy').includes("frame-ancestors 'none'"));
+ for(const value of ['',header(first)+'; '+header(second),'__Host-ruoshui-session=invalid',header(first)+'x','x'.repeat(8193)])eq((await call(req(undefined,'GET',{Cookie:value}))).status,401);
+ eq((await call(req(undefined,'GET',{Authorization:'Bearer '+first.token}))).status,400);eq((await call(req('/api/account/session?x=1'))).status,400);
+ for(const h of [{Origin:'https://other.example'},{Origin:'null'},{'Sec-Fetch-Site':'same-site'},{'Sec-Fetch-Site':'cross-site'}])eq((await call(req(undefined,'GET',h))).status,403);
+ eq((await call(new Request('http://rhmath.example/api/account/session',{headers:{Cookie:header(first)}}))).status,403);
+ eq((await call(req('/api/account/logout'))).status,405);eq((await call(req('/api/account/session','POST'))).status,405);
+ eq((await call(new Request(base+'/api/account/logout',{method:'POST',headers:{Cookie:header(first)}}))).status,403);eq((await call(req('/api/account/logout','POST',{},'{}'))).status,400);
+ const failure=await call(req('/api/account/logout','POST'),{...env,ACCOUNT_DB:{prepare(){throw Error('private credential detail')}}});eq(failure.status,503);eq(failure.headers.get('set-cookie'),null);ok(!(await failure.text()).includes('private credential detail'));
+ const logout=await call(req('/api/account/logout','POST'));eq(logout.status,200);eq(logout.headers.get('set-cookie'),'__Host-ruoshui-session=; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=0');eq(await authenticateAccount(db,'Bearer '+first.token,now),null);ok(await authenticateAccount(db,'Bearer '+second.token,now));
+ const stale=await call(req());eq(stale.status,401);ok(stale.headers.get('set-cookie').includes('Max-Age=0'));
+ const third=await issueAccountSession(db,a.id,{now});eq((await call(req('/api/account/logout-all','POST',{Cookie:header(second)}))).status,200);eq(await authenticateAccount(db,'Bearer '+second.token,now),null);eq(await authenticateAccount(db,'Bearer '+third.token,now),null);ok(await authenticateAccount(db,'Bearer '+other.token,now));
+ eq((await call(req(undefined,'GET',{Cookie:header(other)}),env,other.expiresAt)).status,401);eq(sqlite.prepare('PRAGMA foreign_key_check').all(),[]);
+ console.log('账号安全Cookie与会话接口：'+n+' 项真实 Node/SQLite 断言通过');
+}finally{sqlite.close()}
