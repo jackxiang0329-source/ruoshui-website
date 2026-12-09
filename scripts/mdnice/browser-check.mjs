@@ -151,8 +151,21 @@ try{
  await page.locator('#aiReceipt').getByText('完整结束',{exact:false}).waitFor();
  await page.locator('#source').fill('修改后原稿');assert.equal(await page.locator('#aiApply').isDisabled(),true);
  assert.equal(await page.locator('#aiSend').isDisabled(),true);
+ await page.locator('#source').fill('# 导入成功');await page.locator('#aiPrepare').click();await page.locator('#aiConsent').check();await page.locator('#aiSend').click();
+ await page.locator('#aiReceipt').getByText('完整结束',{exact:false}).waitFor();
+ page.once('dialog',d=>d.accept());await page.locator('#aiApply').click();
+ await page.locator('#preview').getByText('改写正文').waitFor();assert.equal(await page.locator('#source').inputValue(),'改写正文');
+ await page.locator('#history').selectOption('0');await page.locator('#restore').click();
+ await page.locator('#preview h1').getByText('导入成功').waitFor();
  await page.locator('#aiClear').click();assert.equal(await page.locator('#aiToken').inputValue(),'');
  await page.locator('#aiPanel summary').click();
+ if(name==='chromium'){
+  await context.grantPermissions(['clipboard-read','clipboard-write'],{origin});
+  await page.locator('#copy').click();
+  await page.locator('#status').getByText('已复制富文本',{exact:false}).waitFor();
+  const copied=await page.evaluate(async()=>{const items=await navigator.clipboard.read();const html=items.find(x=>x.types.includes('text/html'));if(!html)throw Error('缺少富文本 MIME');return (await html.getType('text/html')).text()});
+  assert.match(copied,/<h1[^>]*>导入成功<\/h1>/);
+ }
  await page.locator('#formulaPanel summary').click();
  await page.locator('#formulaSource').fill('\\frac{1}{2}+\\sqrt{x}');
  await page.locator('#formulaRun').click();await page.locator('#formulaPreview:not([hidden])').waitFor();
