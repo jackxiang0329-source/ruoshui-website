@@ -135,6 +135,10 @@
         "scripts/test-ruoshui-private-files.mjs"
       ],
       [
+        "--experimental-sqlite",
+        "scripts/test-ruoshui-file-recovery.mjs"
+      ],
+      [
         "scripts/test-rhmath-network-core.mjs"
       ],
       [
