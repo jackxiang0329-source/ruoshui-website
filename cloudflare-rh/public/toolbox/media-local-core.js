@@ -17,6 +17,7 @@ export function mediaCommand({name,size,operation,start=0,duration=10,quality='b
   webm:{args:['-map','0:v:0','-map','0:a:0?','-c:v','libvpx-vp9','-deadline','realtime','-cpu-used','6','-crf','33','-b:v','0','-vf',boundedScale(1280),'-c:a','libopus'],ext:'webm',mime:'video/webm'},
   mp3:{args:['-map','0:a:0','-vn','-c:a','libmp3lame','-b:a','128k'],ext:'mp3',mime:'audio/mpeg'},
   wav:{args:['-map','0:a:0','-vn','-c:a','pcm_s16le','-ar','44100','-ac','2'],ext:'wav',mime:'audio/wav'},
+  speech:{args:['-map','0:a:0','-vn','-c:a','pcm_s16le','-ar','16000','-ac','1'],ext:'wav',mime:'audio/wav'},
   mute:{args:['-map','0:v:0','-an','-c:v','libx264','-preset','ultrafast','-crf','23','-pix_fmt','yuv420p','-vf',boundedScale(1280)],ext:'mp4',mime:'video/mp4'},
   compress:{args:[...video,'-crf',quality==='small'?'32':'27','-vf',quality==='small'?boundedScale(640):boundedScale(960)],ext:'mp4',mime:'video/mp4'},
   frame:{args:['-map','0:v:0','-an','-frames:v','1','-c:v','png','-vf',boundedScale(1280,false)],ext:'png',mime:'image/png'},
