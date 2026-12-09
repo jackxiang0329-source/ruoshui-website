@@ -1060,3 +1060,11 @@
 
 - 主线 `2ebbd00` [候选合同](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/48101439593)、独立数学/科研、[专业科学引擎及轻量HTTP浏览器](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/48101439692)通过；[主站](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/48101439569)12项前置及完整构建通过，项目及编译真实验收仍在执行。保持该验收不被新提交取消。
 - 全站检索预先构建同源目录归一索引，保留跨别名及范围匹配；空关键词加明确范围可浏览全部入口，60项分页、总数与区间、上一页下一页键盘焦点和清除重置。189项工具以60/60/60/9全部分页显示，新增唯一链接、快照、偏移边界、实际桌面/移动HTTP及主站回归。新提交待验收，不声称已测得速度提升，不改变生产门禁。
+
+
+## 2026-12-09 网站统一候选 PR #54：构建修复与独立编译实验归并
+
+- 当前开发基线为 `rhmath/website-integrated-collector-20261209`，PR #54 对 main；前期分支与证据继续保留，非生产发布。网站范围包括科研、数学、教育、资料、出版、工具箱与共享项目，不是 RHMath-Micro 模型训练。
+- `adada998` 的 [PDF 采集器](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/48232019792)、[独立数学](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/48232011845)、[专业科学引擎](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/48232011841)通过；[原生验收](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/48232011626)和[分阶段验收](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/48232019936)因静态清单增加6项、旧样例计数93而阻断。本轮将三处固定计数改为99，保留全部缺失资源负向测试；候选分支独立触发轻量合同，新增文件路径与组卷浏览器语法检查。
+- PR #24 [源码重建与独立浏览器字体差分](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/47846650053)曾通过，但[只挂载ICU数据](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/47846649824)失败。合入两种隔离试验、源码补丁和探针，保留新版探针的远程读回分类；原始格式仅供对照，尚未生成配套发布格式或通过完整站点验收。
+- PR #48 [768 MiB源码链接实验](https://github.com/jackxiang0329-source/ruoshui-website/actions/runs/48097859437)在安装依赖时超时，未生成可用候选。归并独立源码构建和验证脚本、CI入口；不会写入生产资源目录，不替换已固定运行时。LuaLaTeX真实中文编译仍受576 MiB上限阻断。全部改动待本次精确版本CI；不部署、不降级发布门禁。

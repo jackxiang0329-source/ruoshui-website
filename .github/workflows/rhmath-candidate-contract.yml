@@ -2,7 +2,7 @@ name: RHMath continuous candidate contracts
 # Lightweight exact-revision checks; never substitutes for full browser/native release gates.
 on:
   push:
-    branches: ['rhmath/unified-runtime-selftest-20261208', 'rhmath/integration-next-20261208-directory-paging']
+    branches: ['rhmath/unified-runtime-selftest-20261208', 'rhmath/integration-next-20261208-directory-paging', 'rhmath/website-integrated-collector-20261209']
   pull_request:
     branches: [main]
     paths:
@@ -13,6 +13,11 @@ on:
       - 'scripts/rhmath-publication-ci-evidence.py'
       - 'scripts/test-rh-deploy-workflow.mjs'
       - 'scripts/test-rhmath-research-hub.mjs'
+      - 'scripts/build-rh-latex.mjs'
+      - 'scripts/verify-rh-latex-dist.mjs'
+      - 'cloudflare-rh/public/pdf-collector/**'
+      - 'cloudflare-rh/public/hosted-ai/**'
+      - 'scripts/test-rhmath-ai-exam-browser.py'
       - 'cloudflare-rh/public/rh-unified-search.js'
       - 'cloudflare-rh/public/rh-directory-query.js'
       - 'cloudflare-rh/public/toolbox/**'
@@ -109,7 +114,7 @@ jobs:
       - name: Real browser acceptance script syntax (not a browser run)
         run: |
           python3 scripts/rhmath_compile_diagnostics.py
-          python3 -m py_compile scripts/test-rh-unified-busytex-browser.py scripts/test-rh-latex-sdk-probe.py cloudflare-rh/latex-workbench/test-browser.py
+          python3 -m py_compile scripts/test-rh-unified-busytex-browser.py scripts/test-rh-latex-sdk-probe.py scripts/test-rhmath-ai-exam-browser.py cloudflare-rh/latex-workbench/test-browser.py
           python3 -m py_compile cloudflare-rh/latex-workbench/test-native-browser.py cloudflare-rh/latex-workbench/test-private-native-browser.py
   summary:
     needs: [browser-contracts, native-contracts]
