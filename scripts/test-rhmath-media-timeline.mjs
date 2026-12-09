@@ -34,7 +34,7 @@ get('source').value=text;get('offset').value='0.5';
 await import('../cloudflare-rh/public/toolbox/media-timeline.js');
 get('applyTimeline').fire('click');assert.equal(get('previewCues').children.length,2);
 get('previewCues').children[0].fire('click');assert.match(get('previewStatus').textContent,/先选择/);
-get('previewMedia').files=[{name:'a.mp4',size:100}];get('previewMedia').fire('change');
+get('previewMedia').value='a.mp4';get('previewMedia').files=[{name:'a.mp4',size:100}];get('previewMedia').fire('change');assert.equal(get('previewMedia').value,'a.mp4');
 const player=get('previewPlayer');player.fire('loadedmetadata');
 player.currentTime=2.5;player.fire('timeupdate');assert.match(get('previewCaption').textContent,/<b>纯文本<\/b>/);assert.match(get('previewCaption').textContent,/第二条/);
 assert.equal(get('previewCues').children[1].attrs['aria-current'],'true');
@@ -43,7 +43,7 @@ get('offset').value='1';get('offset').fire('input');assert.equal(get('previewCap
 get('applyTimeline').fire('click');assert.equal(get('previewCues').children.length,2);
 get('previewMedia').files=[{name:'b.webm',size:200}];get('previewMedia').fire('change');assert.deepEqual(revoked,['blob:rhmath-test/1']);
 player.fire('loadedmetadata');player.duration=1;get('previewCues').children[0].fire('click');assert.match(get('previewStatus').textContent,/超出/);
-get('clear').fire('click');assert.equal(get('previewCaption').textContent,'');assert.equal(get('previewCues').children.length,0);assert.deepEqual(revoked,['blob:rhmath-test/1','blob:rhmath-test/2']);
+get('clear').fire('click');assert.equal(get('previewCaption').textContent,'');assert.equal(get('previewCues').children.length,0);assert.deepEqual(revoked,['blob:rhmath-test/1','blob:rhmath-test/2']);assert.equal(get('previewMedia').value,'');
 const html=readFileSync(new URL('../cloudflare-rh/public/toolbox/media-subtitles.html',import.meta.url),'utf8'),js=readFileSync(new URL('../cloudflare-rh/public/toolbox/media-timeline.js',import.meta.url),'utf8');
 for(const m of js.matchAll(/\$\('([^']+)'\)/g))assert.ok(html.includes('id="'+m[1]+'"'),m[1]);
 assert.ok(!/\b(?:fetch|XMLHttpRequest|innerHTML|localStorage|sessionStorage|indexedDB)\b/.test(js));
