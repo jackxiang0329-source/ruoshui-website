@@ -56,6 +56,14 @@ try{
  await page.locator('#font').fill('20');await page.locator('#font').press('Tab');
  await page.locator('#preview h1[style*="#123456"]').waitFor();
  await page.locator('#articleCss').fill('h1 { color: #336699; font-size: 22px; }');await page.locator('#applyCss').click();await page.locator('#preview h1[style*="#336699"]').waitFor();
+ await page.locator('#presetName').fill('科研主题');await page.locator('#presetSave').click();
+ await page.locator('#presetSelect option').filter({hasText:'科研主题'}).waitFor({state:'attached'});
+ await page.locator('#resetStyle').click();await page.locator('#preview h1[style*="#8e3f63"]').waitFor();
+ await page.locator('#presetSelect').selectOption({label:'科研主题'});await page.locator('#presetApply').click();
+ await page.locator('#preview h1[style*="#336699"]').waitFor();
+ const themeDownload=page.waitForEvent('download');await page.locator('#presetExport').click();
+ const themeFile=await themeDownload;assert.equal(themeFile.suggestedFilename(),'rhmath-themes.json');
+ assert.equal(JSON.parse(await readFile(await themeFile.path(),'utf8')).presets[0].name,'科研主题');
  await page.locator('#viewPreview').click();assert.equal(await page.locator('#editPanel').isVisible(),false);
  await page.locator('#viewBoth').click();assert.equal(await page.locator('#editPanel').isVisible(),true);
  await page.locator('details:not(#formulaPanel) summary').click();
