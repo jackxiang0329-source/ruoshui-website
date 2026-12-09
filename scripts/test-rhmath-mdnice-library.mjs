@@ -1,0 +1,27 @@
+import assert from 'node:assert/strict';
+import {test} from 'node:test';
+import {initialLibrary,activeDocument,editDocument,checkpoint,restoreCheckpoint,addDocument,removeDocument,encodeLibrary,validateLibrary,persistLibrary,LIBRARY_KEY} from '../cloudflare-rh/public/toolbox/mdnice-library.js';
+test('multi article, folder, theme and version restore preserve current draft',()=>{
+ let x=initialLibrary('a','original',1);
+ x=editDocument(x,{title:'论文',folder:'数学',body:'第一版',theme:'blue'},2);
+ x=checkpoint(x);
+ x=editDocument(x,{title:'论文',folder:'数学',body:'第二版',theme:'rose'},3);
+ x=restoreCheckpoint(x,0,4);
+ assert.equal(activeDocument(x).body,'第一版');
+ assert.equal(activeDocument(x).history[0].body,'第二版');
+ x=addDocument(x,'b','other',5);assert.equal(activeDocument(x).body,'other');
+ x=removeDocument(x,'b','unused');assert.equal(activeDocument(x).body,'第一版');
+ assert.deepEqual(validateLibrary(encodeLibrary(x)),x);
+});
+test('reject malformed library, unknown theme, oversize, duplicate and conflict',()=>{
+ const x=initialLibrary('a');
+ assert.throws(()=>validateLibrary('{"version":2}'));
+ assert.throws(()=>encodeLibrary({...x,active:'missing'}));
+ assert.throws(()=>encodeLibrary({...x,docs:[...x.docs,...x.docs]}));
+ assert.throws(()=>encodeLibrary({...x,docs:[{...x.docs[0],body:'a'.repeat(50001)}]}));
+ assert.throws(()=>encodeLibrary({...x,docs:[{...x.docs[0],theme:'constructor'}]}));
+ const map=new Map();const storage={getItem:k=>map.get(k)??null,setItem:(k,v)=>map.set(k,v)};
+ const saved=persistLibrary(storage,null,x);assert.equal(saved.next.revision,1);
+ assert.throws(()=>persistLibrary(storage,null,x),/另一窗口/);
+ assert.equal(map.get(LIBRARY_KEY),saved.raw);
+});
