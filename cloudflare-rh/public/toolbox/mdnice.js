@@ -44,7 +44,7 @@ $('theme').addEventListener('change',schedule);
 $('profile').addEventListener('change',schedule);$('toc').addEventListener('change',schedule);
 $('localImage').onchange=async e=>{
  const file=e.target.files[0];if(!file)return;
- const docId=library.active,n=seq,a=source.selectionStart,b=source.selectionEnd;
+ clearTimeout(timer);const docId=library.active,n=seq,a=source.selectionStart,b=source.selectionEnd;
  let url;
  try{
   if(!['image/png','image/jpeg','image/webp'].includes(file.type)||file.size>5000000)throw Error('请选择 5 MB 以内的 PNG、JPEG 或 WebP');
@@ -60,7 +60,7 @@ $('localImage').onchange=async e=>{
   const insert='\n![本地图片]('+data+')\n';
   if(source.value.length-b+a+insert.length>50000)throw Error('插入后正文超过5万字符');
   source.setRangeText(insert,a,b,'end');schedule();
- }catch(err){status('图片插入失败：'+err.message)}finally{if(url)URL.revokeObjectURL(url);e.target.value=''}
+ }catch(err){if(n===seq){await update();status('图片插入失败：'+err.message)}}finally{if(url)URL.revokeObjectURL(url);e.target.value=''}
 };
 
 for(const k of ['customAccent','accent','font','line','width'])$(k).addEventListener('change',()=>{applyStyle(readStyle());schedule()});
@@ -79,10 +79,47 @@ $('checkpoint').onclick=()=>change(checkpoint);
 $('restore').onclick=()=>change(x=>restoreCheckpoint(x,Number($('history').value)));
 $('file').addEventListener('change',async e=>{const f=e.target.files[0];if(!f)return;if(f.size>200000){$('file').value='';status('文件超限');return}clearTimeout(timer);const n=++seq;rendered=null;$('copy').disabled=$('html').disabled=true;try{const t=await f.text();if(n!==seq)return;if(t.length>50000)throw Error('正文超过5万字符');source.value=t;await update()}catch(e){if(n===seq){await update();status('导入失败，保留原草稿：'+e.message)}}finally{$('file').value=''}});
 function save(text,name,type){const url=URL.createObjectURL(new Blob([text],{type}));const a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
+$('backupFile').onchange=async e=>{
+ const file=e.target.files[0];if(!file)return;
+ try{
+  if(file.size>6000000)throw Error('备份文件超限');
+  const imported=await file.text();capture();
+  const result=mergeBackup(library,imported,id);
+  if(!result.added){notice('没有新增文章（完全相同的备份已跳过）');return}
+  if(!confirm('合并 '+result.added+' 篇文章？保留现有文章与历史，冲突编号另存。'))return;
+  change(()=>result.next);
+ }catch(e){notice('备份导入失败：'+e.message)}finally{e.target.value=''}
+};
 $('backup').onclick=()=>{capture();try{save(encodeLibrary(library),'rhmath-markdown-library.json','application/json')}catch(e){notice(e.message)}};
 $('md').onclick=()=>save(source.value,'rhmath-article.md','text/markdown;charset=utf-8');
 $('html').onclick=()=>{if(rendered!==null)save(rendered,'rhmath-article.html','text/html;charset=utf-8')};
 $('copy').onclick=async()=>{if(rendered===null)return;try{const doc=new DOMParser().parseFromString(rendered,'text/html');await navigator.clipboard.write([new ClipboardItem({'text/html':new Blob([doc.body.innerHTML],{type:'text/html'}),'text/plain':new Blob([doc.body.textContent],{type:'text/plain'})})]);status('已复制富文本；请在目标平台核对')}catch{status('富文本剪贴板不可用，请导出 HTML')}};
+let formulaResult=null,formulaUrl=null,formulaSeq=0;
+function invalidateFormula(){
+ formulaSeq++;formulaResult=null;$('formulaDownload').disabled=true;
+ if(formulaUrl)URL.revokeObjectURL(formulaUrl);formulaUrl=null;
+ $('formulaPreview').removeAttribute('src');$('formulaPreview').hidden=true;
+}
+$('formulaSource').oninput=invalidateFormula;
+$('formulaSelection').onclick=()=>{
+ const selection=source.value.slice(source.selectionStart,source.selectionEnd).trim();
+ if(!selection||selection.length>2000){$('formulaStatus').textContent='请先在正文中选取一条公式';return}
+ $('formulaSource').value=selection.replace(/^\$\$([\s\S]+)\$\$$/,'$1').replace(/^\$([\s\S]+)\$$/,'$1');
+ invalidateFormula();
+};
+$('formulaRun').onclick=async()=>{
+ invalidateFormula();const n=formulaSeq;$('formulaStatus').textContent='正在生成本机 SVG…';
+ try{
+  const {renderFormulaSvg}=await import('./mdnice-formula.js');
+  const svg=await renderFormulaSvg($('formulaSource').value);
+  if(n!==formulaSeq)return;
+  formulaResult=svg;formulaUrl=URL.createObjectURL(new Blob([svg],{type:'image/svg+xml'}));
+  $('formulaPreview').src=formulaUrl;$('formulaPreview').hidden=false;$('formulaDownload').disabled=false;
+  $('formulaStatus').textContent='矢量公式已生成；可下载 SVG，目标平台支持情况需核对。';
+ }catch(e){if(n===formulaSeq)$('formulaStatus').textContent='公式生成失败：'+e.message}
+};
+$('formulaDownload').onclick=()=>{if(formulaResult)save(formulaResult,'rhmath-formula.svg','image/svg+xml')};
+window.addEventListener('pagehide',invalidateFormula);
 $('clear').onclick=()=>{if(!confirm('清空当前本机草稿？'))return;change(x=>editDocument(checkpoint(x),{...fields(),body:''}))};
 (async()=>{try{const res=await fetch('./mdnice-config.json',{cache:'no-store'});if(!res.ok)throw Error();const url=validateOrigin(await res.json(),location.origin);if(url){$('upstream').href=url;$('upstream').hidden=false;$('upstreamStatus').textContent='独立编辑器已配置；正文不会自动交接。';return}}catch{}$('upstreamStatus').textContent='独立候选尚未启用；下方本机排版可继续使用。'})();
 load();
