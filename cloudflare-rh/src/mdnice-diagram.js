@@ -3,7 +3,7 @@ import mermaid from 'mermaid';
 import {safeDiagramSource} from '../public/toolbox/mdnice-core.js';
 const SVG='http://www.w3.org/2000/svg';
 let counter=0;
-mermaid.initialize({startOnLoad:false,securityLevel:'strict',htmlLabels:false,theme:'neutral',fontFamily:'system-ui, sans-serif',maxTextSize:5000,maxEdges:60,suppressErrorRendering:true,flowchart:{htmlLabels:false,useMaxWidth:false}});
+mermaid.initialize({startOnLoad:false,securityLevel:'strict',htmlLabels:false,theme:'neutral',fontFamily:'system-ui, sans-serif',maxTextSize:5000,maxEdges:60,suppressErrorRendering:true,flowchart:{htmlLabels:false,useMaxWidth:false},sequence:{useMaxWidth:false}});
 function safeCss(value){
  if(/@import|javascript:|expression\s*\(|(?:https?|data|blob):|\\/i.test(value))return false;
  return [...value.matchAll(/url\s*\(([^)]*)\)/gi)].every(m=>/^['"]?#[A-Za-z0-9_.:-]+['"]?$/.test(m[1].trim()));
