@@ -15,6 +15,7 @@ runNode(['--experimental-sqlite','scripts/test-ruoshui-research-admin-security.m
 runNode(['scripts/test-ruoshui-cloud-preflight.mjs']);
 runNode(['--experimental-sqlite','scripts/test-ruoshui-account-core.mjs']);
 runNode(['--experimental-sqlite','scripts/test-ruoshui-account-session-api.mjs']);
+runNode(['--experimental-sqlite','scripts/test-ruoshui-google-identity.mjs']);
 runNode(['scripts/test-ruoshui-account-center.mjs']);
 runNode(['--experimental-sqlite','scripts/test-ruoshui-workspace-core.mjs']);
 runNode(['--experimental-sqlite','scripts/test-ruoshui-workspace-export.mjs']);
