@@ -32,7 +32,7 @@ try{
  page.on('pageerror',e=>errors.push(e.message));
  await page.route('**/*',route=>{if(!route.request().url().startsWith(origin+'/')){external.push(route.request().url());return route.abort()}return route.continue()});
  await page.goto(origin+'/toolbox/mdnice.html');
- await page.locator('[data-insert=bold]').click();await page.locator('#preview strong').getByText('文字').waitFor();
+ await page.locator('[data-insert=bold]').click();await page.locator('#preview strong').filter({hasText:'文字'}).waitFor();
  await page.locator('#source').fill('甲乙甲');await page.locator('#source').evaluate(el=>el.setSelectionRange(0,0));await page.locator('#findPanel summary').click();
  await page.locator('#findQuery').fill('甲');await page.locator('#findNext').click();
  assert.equal(await page.locator('#source').evaluate(el=>el.value.slice(el.selectionStart,el.selectionEnd)),'甲');
@@ -63,6 +63,14 @@ try{
  await page.locator('#preview a[href="https://example.org/article"]').waitFor();
  await page.locator('#toc').check();await page.locator('#preview').getByText('目录',{exact:true}).waitFor();
  await page.locator('#toc').uncheck();
+ await page.locator('#source').fill('$$\n'+Array.from({length:22},(_,i)=>'x_{'+(i+1)+'}^{2}').join('+')+'\n$$');
+ await page.locator('#preview math').waitFor();
+ await page.locator('#preview [data-rh-fit="scaled"]').waitFor();
+ assert.ok(await page.locator('#preview [data-rh-fit="scaled"]').evaluate(el=>el.querySelector('math').getBoundingClientRect().width<=el.clientWidth+1));
+ const fitDownload=page.waitForEvent('download');await page.locator('#html').click();const fitFile=await fitDownload;
+ assert.doesNotMatch(await readFile(await fitFile.path(),'utf8'),/data-rh-fit=|zoom:/);
+ await page.locator('#source').fill(original+'\n\n[文献](https://example.org/article)');
+ await page.locator('#preview h1').waitFor();
  await page.locator('#localImage').setInputFiles({name:'tiny.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGOUS5nGwMDAxMDAwMDAAAAM0gEceluHigAAAABJRU5ErkJggg==','base64')});
  await page.locator('#preview img[src^="data:image/jpeg;base64,"]').waitFor();
  await page.reload();await page.locator('#preview img[src^="data:image/jpeg;base64,"]').waitFor();
@@ -137,7 +145,7 @@ try{
  await page.locator('#docQuery').fill('');
  const download=page.waitForEvent('download');await page.locator('#html').click();assert.equal((await download).suggestedFilename(),'rhmath-article.html');
  await page.locator('#file').setInputFiles({name:'import.md',mimeType:'text/markdown',buffer:Buffer.from('# 导入成功')});
- await page.locator('#preview h1').getByText('导入成功').waitFor();
+ await page.locator('#preview h1').filter({hasText:'导入成功'}).waitFor();
  // Real browser IndexedDB, shared project API and exact downloaded bytes.
  const projectId='0123456789abcdef0123456789abcdef';
  await page.evaluate(async id=>{
@@ -196,7 +204,7 @@ try{
  page.once('dialog',d=>d.accept());await page.locator('#aiApply').click();
  await page.locator('#preview').getByText('改写正文').waitFor();assert.equal(await page.locator('#source').inputValue(),'改写正文');
  await page.locator('#history').selectOption('0');await page.locator('#restore').click();
- await page.locator('#preview h1').getByText('导入成功').waitFor();
+ await page.locator('#preview h1').filter({hasText:'导入成功'}).waitFor();
  await page.locator('#aiClear').click();assert.equal(await page.locator('#aiToken').inputValue(),'');
  await page.locator('#aiPanel summary').click();
  let cloudRaw=null,cloudEtag='"v1"',syncPuts=0;
