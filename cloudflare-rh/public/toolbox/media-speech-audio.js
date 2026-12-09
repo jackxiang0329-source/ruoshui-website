@@ -119,3 +119,42 @@ export function validateSpeechPlan(plan,targetSeconds){
  if(cursor!==plan.samples)throw Error('分段计划未覆盖全部样本');
  return plan;
 }
+
+// 可选传统 DSP：80 Hz 二阶 Butterworth 高通与保守低能量衰减。
+// 不分离声源、不做神经降噪；不改变采样数，默认不启用。
+export function enhanceSpeechAudio(input){
+ if(!(input instanceof Float32Array)||!input.length||input.length>SPEECH_RATE*SPEECH_MAX_SECONDS)throw Error('增强音频样本范围无效');
+ const n=input.length,out=new Float32Array(n),w=2*Math.PI*80/SPEECH_RATE,c=Math.cos(w),alpha=Math.sin(w)/Math.SQRT2,a0=1+alpha;
+ const b0=(1+c)/(2*a0),b1=-(1+c)/a0,b2=b0,a1=-2*c/a0,a2=(1-alpha)/a0;
+ let x1=input[0],x2=x1,y1=0,y2=0,preSq=0,postSq=0,prePeak=0,postPeak=0;
+ for(let i=0;i<n;i++){
+  const x=input[i];if(!Number.isFinite(x)||Math.abs(x)>1)throw Error('增强音频包含非法样本');
+  const y=b0*x+b1*x1+b2*x2-a1*y1-a2*y2;
+  x2=x1;x1=x;y2=y1;y1=y;out[i]=y;preSq+=x*x;prePeak=Math.max(prePeak,Math.abs(x));
+ }
+ const frame=320,frames=Math.floor(n/frame),levels=new Float32Array(frames);
+ for(let j=0;j<frames;j++){let q=0;for(let i=j*frame;i<(j+1)*frame;i++)q+=out[i]*out[i];levels[j]=Math.sqrt(q/frame)}
+ const sorted=levels.slice().sort(),floor=frames?sorted[Math.floor((frames-1)*.2)]:0,upper=frames?sorted[Math.floor((frames-1)*.8)]:0;
+ // 只有存在明显电平差异且背景估计非零时才启动衰减，避免全程弱声被压低。
+ const gate=frames>=10&&floor>=.0005&&floor<=.03&&upper>=floor*4;
+ let g=1,attenuated=0;
+ for(let j=0;j<Math.ceil(n/frame);j++){
+  const level=levels[j]??Infinity;
+  const target=gate?Math.max(.35,Math.min(1,(level/floor-1)/2)):1;
+  if(target<.99)attenuated++;
+  for(let i=j*frame;i<Math.min(n,(j+1)*frame);i++){
+   g+=(target-g)*(target>g?.025:.005);out[i]*=g;
+   postPeak=Math.max(postPeak,Math.abs(out[i]));
+  }
+ }
+ const scale=postPeak>.98?.98/postPeak:1;
+ for(let i=0;i<n;i++){out[i]*=scale;postSq+=out[i]*out[i]}
+ return {audio:out,metrics:{samples:n,beforeRms:Math.sqrt(preSq/n),afterRms:Math.sqrt(postSq/n),beforePeak:prePeak,afterPeak:postPeak*scale,noiseFloor:floor,gateApplied:gate,attenuatedFrames:attenuated},warnings:['已启用传统 80 Hz 高通；非神经网络降噪',...(gate?['已对低能量区间应用平滑衰减，可能影响弱声']:['未检测到足够电平差异，未启用低能量衰减']),...(scale<1?['增强音频已限制峰值']:[])]};
+}
+export function prepareSpeechForAsr(bytes,mode='standard'){
+ if(!['standard','enhanced'].includes(mode))throw Error('未知音频预处理模式');
+ const prepared=prepareSpeechAudio(bytes);
+ if(mode==='standard')return prepared;
+ const enhanced=enhanceSpeechAudio(prepared.audio);
+ return {...prepared,audio:enhanced.audio,warnings:[...prepared.warnings,...enhanced.warnings],enhancement:enhanced.metrics};
+}
