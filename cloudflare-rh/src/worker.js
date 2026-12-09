@@ -4,6 +4,7 @@ import {networkLab} from './network-lab.mjs';
 import {auditResearchSchema,researchRequestBoundary,readResearchJson} from './site-security.mjs';
 import {adminRateGate,readResearchAudit} from './research-admin-security.mjs';
 import {apiSecurityGate} from './api-security-gate.mjs';
+import {readExamRequest} from './exam-request.mjs';
 const SOURCES=Object.freeze({
 "data.json":["https://rh-shrink.github.io/data.json","https://raw.githubusercontent.com/rh-shrink/rh-shrink.github.io/main/site/data.json"],
 "graph.json":["https://rh-shrink.github.io/graph.json"],
@@ -203,16 +204,8 @@ async function examGateway(request,env,url){
  if(!env.EXAM_SERVICE?.fetch)return json({ok:false,error:'正式组卷服务尚未配置 EXAM_SERVICE；演示版与正式题库保持隔离'},503);
  let body;
  if(route[0]==='POST'){
-  if(request.headers.get('origin')!==url.origin)return json({ok:false,error:'禁止跨站组卷请求'},403);
-  if(!request.headers.get('content-type')?.startsWith('application/json'))return json({ok:false,error:'仅接受JSON'},415);
-  if(Number(request.headers.get('content-length')||0)>20000)return json({ok:false,error:'请求过大'},413);
-  const reader=request.body?.getReader();if(!reader)return json({ok:false,error:'缺少请求正文'},400);
-  const decoder=new TextDecoder();let size=0,raw='';
-  try{for(;;){const {value,done}=await reader.read();if(done)break;size+=value.byteLength;if(size>20000){await reader.cancel();return json({ok:false,error:'请求过大'},413)}raw+=decoder.decode(value,{stream:true})}raw+=decoder.decode();const parsed=JSON.parse(raw);
-   if(!parsed||typeof parsed!=='object'||Array.isArray(parsed)||!parsed.config||typeof parsed.config!=='object')return json({ok:false,error:'缺少组卷配置'},400);
-   if(route[1]==='export'&&(!['tex','pdf','layout-preflight'].includes(parsed.format)||typeof parsed.solutions!=='boolean'||!/^[a-f0-9]{64}$/.test(parsed.digest||'')))return json({ok:false,error:'导出参数无效'},400);
-   body=JSON.stringify(route[1]!=='export'?{config:parsed.config}:{config:parsed.config,digest:parsed.digest,format:parsed.format,solutions:parsed.solutions});
-  }catch{return json({ok:false,error:'JSON格式无效'},400)}
+  try{body=await readExamRequest(request,route[1])}
+  catch(e){return json({ok:false,error:'组卷请求无效'},[400,403,408,413,415].includes(e?.status)?e.status:400)}
  }
  try{
   const upstream=await env.EXAM_SERVICE.fetch(new Request('https://exam.internal/api/practice/'+route[1],{method:route[0],headers:{Accept:'application/json, application/x-tex, application/pdf',...(body?{'content-type':'application/json'}:{})},...(body?{body}:{}) ,redirect:'manual'}));
