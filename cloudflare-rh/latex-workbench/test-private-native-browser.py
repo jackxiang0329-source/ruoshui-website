@@ -172,7 +172,8 @@ http {{
                 page.locator("#mode").select_option("tex")
                 page.locator("#mainFile").fill("main.tex")
                 page.locator("#nativeEngine").select_option("xelatex")
-                source = (r"\documentclass[UTF8,fontset=fandol]{ctexart}\usepackage{amsmath}"
+                # Match the scalable math fonts of the accepted combined Chinese book.
+                source = (r"\documentclass[UTF8,fontset=fandol]{ctexart}\usepackage{lmodern,amsmath}"
                           r"\begin{document}私有原生数学验收 PrivateTLSMarker"
                           r"\[ \int_0^1 x^2\,dx=\frac13 \]\end{document}")
                 page.locator("#source").fill(source)
@@ -191,9 +192,18 @@ http {{
                     page.locator("#nativeResultDownload").click()
                 with zipfile.ZipFile(download.value.path()) as z:
                     result = json.loads(z.read("result.json"))
+                    deps = json.loads(z.read("dependencies.json"))
+                    if result["status"] != "compiled":
+                        # Only synthetic CI manuscript data. Keep final log distinct
+                        # from recoverable intermediate passes, never log credentials.
+                        print("FINAL PRIVATE FIXTURE FONT DIAGNOSTICS",
+                              deps.get("fontDiagnostics"), flush=True)
+                        if "main.log" in z.namelist():
+                            print("FINAL PRIVATE FIXTURE TEX LOG",
+                                  z.read("main.log")[-12000:].decode("utf-8", "replace"),
+                                  flush=True)
                     assert result["status"] == "compiled" and result["engine"] == "xelatex", result
                     assert len(result["projectSha256"]) == 64
-                    deps = json.loads(z.read("dependencies.json"))
                     assert deps["packageInventory"]["status"] == "available"
                     text = subprocess.check_output(["pdftotext", "-enc", "UTF-8", "-", "-"],
                                                    input=z.read("main.pdf")).decode("utf-8")
@@ -203,10 +213,17 @@ http {{
                 assert containers() == before
                 print("PASS real HTTPS Chinese mathematical PDF and dependencies", flush=True)
                 # Real HTTPS chapter preview: first compile an entire two-part book.
+                # Explicit paragraph termination keeps the text node attached to
+                # the included source line; an implicit EOF paragraph may map to
+                # the parent include/clearpage instead and yield no CLI hit.
+                page.locator("details").filter(has=page.locator("#extras")).evaluate("(node)=>node.open=true")
                 page.locator("#extras").set_input_files([
-                    {"name": "one.tex", "mimeType": "text/plain", "buffer": b"RHMathPrivateChapterOne\n"},
-                    {"name": "two.tex", "mimeType": "text/plain", "buffer": b"RHMathPrivateChapterTwo\n"},
+                    {"name": "one.tex", "mimeType": "text/plain", "buffer": b"RHMathPrivateChapterOne\\par\n\\typeout{RHMATH-EXECUTED-ONE}\n"},
+                    {"name": "two.tex", "mimeType": "text/plain", "buffer": b"RHMathPrivateChapterTwo\\par\n\\typeout{RHMATH-EXECUTED-TWO}\n"},
                 ])
+                expect(page.locator("#fileCount")).to_have_text("显示 2 / 2 个依赖文件")
+                for path in ("one.tex", "two.tex"):
+                    expect(page.locator("#files li").filter(has_text=path).get_by_role("button", name="编辑", exact=True)).to_be_visible()
                 book = "\n".join([r"\documentclass{book}", r"\begin{document}",
                                   r"\include{one}", r"\include{two}", r"\end{document}"])
                 page.locator("#source").fill(book)
@@ -214,6 +231,7 @@ http {{
                 page.locator("#privateNativeKeepSync").check()
                 page.locator("#privateNativeRun").click()
                 expect(page.locator("#nativeExactRelease")).to_be_enabled(timeout=240000)
+                expect(page.locator("#privateNativeRun")).to_be_enabled(timeout=10000)
                 expect(page.locator("#privateNativeKeepSync")).not_to_be_checked()
                 with gateway.lock:
                     assert gateway.current is not None and gateway.current.phase == "ready"
@@ -221,7 +239,7 @@ http {{
                 page.locator("#previewMode").select_option("canvas")
                 expect(page.locator("#pdfCanvas canvas")).to_be_visible(timeout=30000)
                 page.locator("#files li").filter(has_text="two.tex").get_by_role("button", name="编辑", exact=True).click()
-                expect(page.locator("#dependencyText")).to_have_value("RHMathPrivateChapterTwo\n")
+                expect(page.locator("#dependencyText")).to_have_value("RHMathPrivateChapterTwo\\par\n\\typeout{RHMATH-EXECUTED-TWO}\n")
                 page.locator("#dependencyText").evaluate("(node)=>node.setSelectionRange(0,0)")
                 page.locator("#syncChild").click()
                 expect(page.locator("#nativeExactInfo")).to_contain_text("原生查询返回", timeout=120000)
@@ -238,10 +256,10 @@ http {{
                 }""")
                 assert marker is not None
                 page.locator("#files li").filter(has_text="one.tex").get_by_role("button", name="编辑", exact=True).click()
-                expect(page.locator("#dependencyText")).to_have_value("RHMathPrivateChapterOne\n")
+                expect(page.locator("#dependencyText")).to_have_value("RHMathPrivateChapterOne\\par\n\\typeout{RHMATH-EXECUTED-ONE}\n")
                 canvas.dblclick(position=marker)
                 expect(page.locator("#syncInfo")).to_contain_text("原生 SyncTeX 命中：two.tex:1", timeout=120000)
-                expect(page.locator("#dependencyText")).to_have_value("RHMathPrivateChapterTwo\n")
+                expect(page.locator("#dependencyText")).to_have_value("RHMathPrivateChapterTwo\\par\n\\typeout{RHMATH-EXECUTED-TWO}\n")
                 with gateway.lock:
                     assert gateway.current.expires == ordinary_expiry
                 page.locator("#nativeExactRelease").click()
@@ -253,15 +271,26 @@ http {{
                 assert containers() == before
                 page.locator("#closeDependency").click()
                 print("PASS ordinary original-TeX native SyncTeX round trip and explicit release", flush=True)
+                # The previous full archive remains visible during a new job.
+                # A visible link or enabled button before the async journal lock
+                # is acquired does not prove the new full result was published.
+                previous_full_url = page.locator("#nativeResultDownload").get_attribute("href")
+                assert previous_full_url and previous_full_url.startswith("blob:")
                 page.locator("#privateNativeRun").click()
+                expect(page.locator("#nativeResultDownload")).not_to_have_attribute("href", previous_full_url, timeout=240000)
                 expect(page.locator("#nativeResultDownload")).to_be_visible(timeout=240000)
+                expect(page.locator("#privateNativeRecovery")).to_be_hidden(timeout=30000)
                 expect(page.locator("#privateNativeRun")).to_be_enabled(timeout=10000)
                 full_url = page.locator("#nativeResultDownload").get_attribute("href")
+                assert full_url and full_url.startswith("blob:") and full_url != previous_full_url
                 with page.expect_download() as full_download:
                     page.locator("#nativeResultDownload").click()
+                full_archive = full_download.value.path().read_bytes()
                 with zipfile.ZipFile(full_download.value.path()) as z:
                     full_text = subprocess.check_output(["pdftotext", "-", "-"], input=z.read("main.pdf")).decode("utf-8")
                     assert "RHMathPrivateChapterOne" in full_text and "RHMathPrivateChapterTwo" in full_text
+                    full_log = z.read("main.log").decode("utf-8", "replace").splitlines()
+                    assert "RHMATH-EXECUTED-ONE" in full_log and "RHMATH-EXECUTED-TWO" in full_log
                     full_publication = publication_audit(z.read("main.pdf"), markers=["RHMathPrivateChapterOne", "RHMathPrivateChapterTwo"])
                     assert full_publication["missingMarkerPositions"] == []
                 page.locator("#nativePublication").evaluate("(node)=>{for(let p=node;p;p=p.parentElement)if(p.tagName==='DETAILS')p.open=true}")
@@ -281,7 +310,11 @@ http {{
                 expect(page.locator("#privateChapterRun")).to_be_enabled(timeout=10000)
                 expect(page.locator("#nativeChapterInfo")).to_contain_text("私有 HTTPS 章节试编 two")
                 assert page.locator("#source").input_value() == book
-                assert page.locator("#nativeResultDownload").get_attribute("href") == full_url
+                assert page.locator("#nativeResultDownload").get_attribute("href") == full_url, "Chapter draft changed the full result link"
+                expect(page.locator("#nativePublicationInfo")).to_contain_text("文本标记 2/2")
+                with page.expect_download() as preserved_download:
+                    page.locator("#nativeResultDownload").click()
+                assert preserved_download.value.path().read_bytes() == full_archive, "Chapter draft changed the full result bytes"
                 with page.expect_download() as draft:
                     page.locator("#nativeChapterArchive").click()
                 with zipfile.ZipFile(draft.value.path()) as z:
@@ -289,7 +322,16 @@ http {{
                     assert "RHMathPrivateChapterTwo" in draft_text and "RHMathPrivateChapterOne" not in draft_text
                     deps = json.loads(z.read("dependencies.json"))
                     observed = {e["path"] for e in deps["entries"] if e["kind"] == "project"}
-                    assert "two.tex" in observed and "one.tex" not in observed, observed
+                    assert deps["recorder"] == "present" and {"main.tex", "two.tex"} <= observed, observed
+                    # The LaTeX kernel may open excluded include files to check
+                    # existence. FLS INPUT is file access, not macro execution.
+                    # Check independent exact execution markers in the final log.
+                    draft_log = z.read("main.log").decode("utf-8", "replace").splitlines()
+                    assert "RHMATH-EXECUTED-TWO" in draft_log
+                    assert "RHMATH-EXECUTED-ONE" not in draft_log
+                    if "one.tex" in observed:
+                        expect(page.locator("#nativeChapterInfo")).to_contain_text("记录到其他章节文件访问")
+                    print("Chapter recorder observed:", sorted(observed), flush=True)
                 with gateway.lock:
                     assert gateway.current is None, "chapter task not released"
                 assert containers() == before
@@ -312,10 +354,17 @@ http {{
                 page.locator("#nativeLargeRead").click()
                 expect(page.locator("#nativeLargeText")).to_have_value("RHMathLargeChapter149\\par\n")
                 expect(page.locator("#nativeLargeReadInfo")).to_contain_text("已核验 CRC")
-                expect(page.locator("#nativeLargeChooseMain")).to_be_disabled()
+                # The lazy directory only validates a candidate's relative path,
+                # not whether its contents form a standalone LaTeX document.
+                expect(page.locator("#nativeLargeChooseMain")).to_be_enabled()
+                expect(page.locator("#nativeLargeMain")).to_have_value("main.tex")
+                page.locator("#nativeLargeChooseMain").click()
+                expect(page.locator("#nativeLargeMain")).to_have_value("chapters/chapter149.tex")
+                expect(page.locator("#nativeLargeText")).to_have_value("RHMathLargeChapter149\\par\n")
                 page.locator("#nativeLargeText").fill("RHMathEditedChapter149\\par\n")
                 expect(page.locator("#nativeLargeRun")).to_be_disabled()
                 expect(page.locator("#nativeLargeQuery")).to_be_disabled()
+                expect(page.locator("#nativeLargeChooseMain")).to_be_disabled()
                 page.locator("#nativeLargeDiscard").click()
                 expect(page.locator("#nativeLargeText")).to_have_value("RHMathLargeChapter149\\par\n")
                 page.locator("#nativeLargeText").fill("RHMathEditedChapter149\\par\n")

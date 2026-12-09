@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {pages,routePath} from '../cloudflare-rh/public/open-math-pages.js';
 import {searchEntries} from '../cloudflare-rh/public/rh-unified-search.js';
+import {ALL_TOOLS,TOOL_CATEGORY_LABELS} from '../cloudflare-rh/public/toolbox/toolbox-catalog.js';
+import {toolboxSearchEntries} from '../cloudflare-rh/public/toolbox/toolbox-navigation.js';
 import {INTEGRATED_TOOLS,toolHref} from './rhmath-research-compute.mjs';
 import {generateHub} from './rhmath-research-hub.mjs';
 import {researchEntry,researchSearchOptions,RESEARCH_PRESETS} from '../cloudflare-rh/src/latex-research-console.js';
@@ -23,6 +25,38 @@ assert.deepEqual(searchEntries(entries,'ＬａＴｅＸ 数学').rows.map(x=>x.h
 assert.equal(searchEntries(entries,'latex',1).total,2);
 assert.equal(searchEntries(entries,'   ').total,0);
 assert.equal(searchEntries(entries,'无匹配').total,0);
+// Alternate labels for the same route are one result, with all aliases searchable.
+const aliases=[{href:'/publish',name:'智能助手',context:'科研出版'},
+ {href:'/publish',name:'LaTeX Office',context:'文档排版'},
+ {href:'/other',name:'科研',context:'Office'},
+ {href:'/exact',name:'Office',context:'文档排版'},
+ {href:'/bad',name:null,context:'Office'}];
+assert.deepEqual(searchEntries(aliases,'科研 ＬａＴｅＸ').rows.map(x=>x.href),['/publish']);
+assert.equal(searchEntries(aliases,'Office').rows[0].href,'/exact');
+assert.equal(searchEntries(aliases,'LaTeX').rows[0].name,'LaTeX Office');
+assert.equal(searchEntries(aliases,'Office Office').total,3);
+assert.equal(searchEntries(aliases,'Office',NaN).total,3);
+assert.equal(searchEntries(aliases,'Office',1).rows.length,1);
+const scoped=[{href:'/same',name:'科研',context:'工作台',description:'不确定度传播',scope:'platform'},
+ {href:'/same',name:'Office',context:'研究任务',scope:'tasks'},
+ {href:'/other',name:'统计',context:'研究任务',description:'不确定度传播',scope:'tasks'}];
+assert.equal(searchEntries(scoped,'不确定度').total,2);
+assert.deepEqual(searchEntries(scoped,'不确定度',60,'tasks').rows.map(x=>x.href),['/other']);
+assert.deepEqual(searchEntries(scoped,'科研 Office').rows.map(x=>x.href),['/same']);
+assert.equal(searchEntries(scoped,'科研 Office',60,'tasks').total,0);
+for(const key of ['platform','tasks','local','discipline','workflow']){
+ assert.ok(html.includes('id="rh-directory-'+key+'" data-search-scope="'+key+'"'));
+ assert.ok(html.includes('href="#rh-directory-'+key+'"'));
+ assert.ok(html.includes('value="'+key+'"'));
+}
+const toolboxEntries=toolboxSearchEntries(ALL_TOOLS,TOOL_CATEGORY_LABELS);
+assert.equal(toolboxEntries.length,189);
+assert.equal(new Set(toolboxEntries.map(t=>t.href)).size,189);
+assert.ok(toolboxEntries.every(t=>Object.keys(t).sort().join(',')==='context,description,href,name,scope'));
+assert.ok(html.includes('<option value="toolbox">通用工具箱</option>'));
+assert.ok(searchEntries(toolboxEntries,'ＪＳＯＮ 格式化',60,'toolbox').rows.some(t=>t.href==='/toolbox/?tool=json-format'));
+assert.equal(searchEntries(toolboxEntries,'JSON',60,'platform').total,0);
+assert.throws(()=>toolboxSearchEntries([ALL_TOOLS[0],ALL_TOOLS[0]],TOOL_CATEGORY_LABELS));
 console.log('统一平台开放数学路由、单一受限脚本、检索排序与去重通过');
 
 for(const omitted of INTEGRATED_TOOLS){

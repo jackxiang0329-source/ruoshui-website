@@ -110,3 +110,18 @@ for(const template of ['paper','book','notes','exercises','minimal']){
 }
 for(const invalid of [null,'','constructor','__proto__','unknown',{},42])assert.throws(()=>publicationTemplate(invalid),/模板标记/);
 console.log('Inert publication template metadata and legacy default validated.');
+
+// Unified BusyTeX may represent Lua explicitly; old Siglum and advanced workflows remain guarded.
+{
+ const lua={format:'rhmath-latex-project',version:1,main:'main.tex',mode:'tex',engine:'lualatex',template:'book'};
+ const saved=handoffFromProfile(lua);
+ assert.equal(mainProfile(lua,'main.tex').engine,'auto');
+ assert.equal(mainProfile(lua,'main.tex',{allowLua:true}).engine,'lualatex');
+ assert.match(handoffBlock(saved),/LuaLaTeX/);
+ assert.equal(handoffBlock(saved,{allowLua:true}),'');
+ for(const extra of [{biber:true,index:false},{biber:false,index:true}]){
+  const advanced={collection:'extra',bibtex:false,...extra};
+  assert.match(handoffBlock(handoffFromProfile({...lua,advanced}),{allowLua:true}),/文献或索引/);
+ }
+ assert.equal(portableSettings({engine:'auto'},saved).engine,'lualatex');
+}
