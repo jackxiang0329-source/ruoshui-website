@@ -6,9 +6,12 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: rhmath-media-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 jobs:
   media:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
@@ -25,7 +28,7 @@ jobs:
           node --check cloudflare-rh/public/toolbox/media-local.js
           node scripts/test-rhmath-media-local.mjs
   browser:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
@@ -41,7 +44,7 @@ jobs:
           RHMATH_MEDIA_BROWSER_DEPS: ${{ runner.temp }}/rhmath-media-browser
         run: node scripts/test-rhmath-media-browser.mjs
   local-engine:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
