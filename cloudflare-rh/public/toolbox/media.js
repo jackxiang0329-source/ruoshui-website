@@ -1,12 +1,38 @@
-const $=id=>document.getElementById(id),form=$('mediaForm'),run=$('resolve'),cancel=$('cancel'),status=$('status'),results=$('results');let active=null,enabled=false;const probe=$('probe');
-function reset(){results.replaceChildren();status.textContent=''}
-function link(url,label){let u;try{u=new URL(url)}catch{return}if(u.protocol!=='https:'||u.username||u.password)return;const a=document.createElement('a');a.href=u.href;a.textContent=label;a.target='_blank';a.rel='noopener noreferrer';a.referrerPolicy='no-referrer';results.append(a)}
-async function check(){try{const r=await fetch('/api/media/config',{cache:'no-store',signal:AbortSignal.timeout(8000)});enabled=r.ok&&(await r.json()).enabled===true}catch{}$('availability').textContent=enabled?'媒体服务已配置；实际可用性以解析结果为准。':'媒体服务尚未配置或无法访问，请联系管理员。';run.disabled=!enabled;probe.disabled=!enabled}
+import {parseMediaLinks,createMediaJobs,runMediaQueue,MediaRequestError} from './media-queue.js';
+const $=id=>document.getElementById(id),form=$('mediaForm'),run=$('resolve'),cancel=$('cancel'),retry=$('retry'),probe=$('probe'),status=$('status'),results=$('results'),progress=$('progress');
+let active=null,enabled=false,jobs=[],options=null,epoch=0;
+const labels={pending:'等待',running:'解析中',ready:'已解析',failed:'失败',cancelled:'已取消'};
+function controls(){run.disabled=!enabled||!!active;probe.disabled=!enabled||!!active;cancel.disabled=!active;retry.disabled=!enabled||!!active||!jobs.some(j=>['pending','failed','cancelled'].includes(j.state));}
+function reset(){jobs=[];options=null;results.replaceChildren();status.textContent='';progress.hidden=true;progress.value=0}
+function render(){
+ results.replaceChildren();progress.hidden=!jobs.length;progress.max=Math.max(1,jobs.length);progress.value=jobs.filter(j=>['ready','failed','cancelled'].includes(j.state)).length;
+ for(const j of jobs){
+  const card=document.createElement('article'),title=document.createElement('strong'),source=document.createElement('p'),message=document.createElement('p');
+  title.textContent='任务 '+j.id+' · '+labels[j.state];source.textContent=j.url;message.textContent=j.message;card.append(title,source,message);
+  for(const file of j.files){const a=document.createElement('a');a.href=file.url;a.textContent=file.label;a.target='_blank';a.rel='noopener noreferrer';a.referrerPolicy='no-referrer';card.append(a)}
+  if(j.state==='ready'){const refresh=document.createElement('button');refresh.type='button';refresh.textContent='重新解析此项';refresh.disabled=!!active||!enabled;refresh.addEventListener('click',()=>{if(active||!authorized())return;j.state='pending';execute([j])});card.append(refresh)}
+  results.append(card);
+ }
+ controls();
+}
+function authorized(){if(!$('access').value.trim()||!$('consent').checked){status.textContent='请输入访问口令并确认下载权限。';return false}return true}
+function begin(){if(active)return null;active=new AbortController();controls();return active}
+function end(controller){if(active===controller){active=null;render();controls()}}
+async function check(){try{const r=await fetch('/api/media/config',{cache:'no-store',signal:AbortSignal.timeout(8000)});enabled=r.ok&&(await r.json()).enabled===true}catch{}$('availability').textContent=enabled?'媒体服务已配置；实际可用性以解析结果为准。':'媒体服务尚未配置或无法访问，请联系管理员。';controls()}
 cancel.addEventListener('click',()=>active?.abort());
-$('clear').addEventListener('click',()=>{if(active)active.abort();form.reset();reset();$('probeStatus').textContent='';});
-probe.addEventListener('click',async()=>{if(!enabled||!$('access').value||active)return;probe.disabled=true;const output=$('probeStatus');output.textContent='查询实例…';try{const r=await fetch('/api/media/probe',{method:'POST',headers:{'X-RHMath-Media-Access':$('access').value},cache:'no-store',signal:AbortSignal.timeout(10000)});const d=await r.json();if(!r.ok)throw Error(d.error||'状态查询失败');output.textContent='实例可达 · 版本 '+d.version+' · 上游登记平台：'+d.services.join('、')+'（并非每个视频均可下载）'}catch(e){output.textContent=String(e.message||'状态查询失败')}finally{probe.disabled=!enabled}});
-form.addEventListener('submit',async e=>{e.preventDefault();if(!enabled||active||!$('consent').checked)return;reset();const controller=new AbortController();active=controller;run.disabled=true;probe.disabled=true;cancel.disabled=false;status.textContent='正在解析…';const timer=setTimeout(()=>controller.abort(),30000);
-try{const r=await fetch('/api/media/resolve',{method:'POST',headers:{'Content-Type':'application/json','X-RHMath-Media-Access':$('access').value},body:JSON.stringify({url:$('url').value.trim(),downloadMode:$('mode').value,videoQuality:$('quality').value,audioFormat:$('format').value,audioBitrate:$('bitrate').value,filenameStyle:$('filenameStyle').value,disableMetadata:$('disableMetadata').checked}),cache:'no-store',signal:controller.signal});const data=await r.json();if(!r.ok)throw Error((data.error||'解析失败')+(Number.isInteger(data.retryAfter)?'；建议 '+data.retryAfter+' 秒后重试':'')+(data.code?'（'+data.code+'）':''));if(controller.signal.aborted)return;
-if(['tunnel','redirect'].includes(data.status)){link(data.url,data.filename?'保存：'+data.filename:'打开下载链接')}else if(data.status==='picker'){data.picker.forEach((item,i)=>link(item.url,({photo:'图片',video:'视频',gif:'动图'}[item.type]||'媒体')+' '+(i+1)));if(data.audio)link(data.audio,data.audioFilename||'保存背景音频')}else throw Error('无法识别结果');status.textContent=results.childElementCount?'解析完成，点击所需文件保存。':'没有有效下载链接。';
-}catch(e){status.textContent=controller.signal.aborted?'请求已取消或超时。':String(e.message||'解析失败')}finally{clearTimeout(timer);active=null;run.disabled=!enabled;probe.disabled=!enabled;cancel.disabled=true}});
+$('clear').addEventListener('click',()=>{epoch++;active?.abort();form.reset();reset();$('probeStatus').textContent='';controls()});
+probe.addEventListener('click',async()=>{if(!enabled||active||!$('access').value.trim())return;const controller=begin(),current=epoch,output=$('probeStatus');output.textContent='查询实例…';try{const r=await fetch('/api/media/probe',{method:'POST',headers:{'X-RHMath-Media-Access':$('access').value},cache:'no-store',signal:AbortSignal.any([controller.signal,AbortSignal.timeout(10000)])});const d=await r.json();if(!r.ok)throw Error(d.error||'状态查询失败');if(current===epoch&&!controller.signal.aborted)output.textContent='实例可达 · 版本 '+d.version+' · 上游登记平台：'+d.services.join('、')+'（并非每个视频均可下载）'}catch(e){if(current===epoch)output.textContent=controller.signal.aborted?'已取消':String(e.message||'状态查询失败')}finally{end(controller)}});
+async function execute(selected){
+ if(!enabled||active||!authorized()||!options)return;
+ const controller=begin(),current=epoch,access=$('access').value,settings={...options};render();status.textContent='队列解析中…';
+ const resolve=async(url,signal)=>{
+  let r;try{r=await fetch('/api/media/resolve',{method:'POST',headers:{'Content-Type':'application/json','X-RHMath-Media-Access':access},body:JSON.stringify({url,...settings}),cache:'no-store',signal:AbortSignal.any([signal,AbortSignal.timeout(30000)])})}catch(e){throw new MediaRequestError(signal.aborted?'已取消':'网络异常或单项请求超时')}
+  let data;try{data=await r.json()}catch{throw new MediaRequestError('服务响应格式异常',r.status)}
+  if(!r.ok){const wait=Number.isInteger(data.retryAfter)?'；建议 '+data.retryAfter+' 秒后重试':'';throw new MediaRequestError((data.error||'解析失败')+wait+(data.code?'（'+data.code+'）':''),r.status,data.retryAfter)}
+  return data;
+ };
+ try{const result=await runMediaQueue(selected,resolve,{signal:controller.signal,onChange:()=>{if(current===epoch)render()}});if(current===epoch){const ready=jobs.filter(j=>j.state==='ready').length;status.textContent=(result==='paused'?'队列已暂停，请检查鉴权、限流或服务配置后手动继续。':result==='cancelled'?'队列已停止，未完成项可手动继续。':'本次解析结束。')+' 已解析 '+ready+'/'+jobs.length+' 项，文件仍需手动保存。'}}catch{if(current===epoch)status.textContent='队列异常停止，请重新操作。'}finally{end(controller)}
+}
+form.addEventListener('submit',e=>{e.preventDefault();if(!enabled||active||!authorized())return;let urls;try{urls=parseMediaLinks($('url').value)}catch(e){status.textContent=e.message;return}jobs=createMediaJobs(urls);options={downloadMode:$('mode').value,videoQuality:$('quality').value,audioFormat:$('format').value,audioBitrate:$('bitrate').value,filenameStyle:$('filenameStyle').value,disableMetadata:$('disableMetadata').checked};execute(jobs)});
+retry.addEventListener('click',()=>{if(!active)execute(jobs)});
 check();
