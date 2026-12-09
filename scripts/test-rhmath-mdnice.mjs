@@ -145,7 +145,7 @@ test('formula PNG output is bounded and clipboard preserves alternatives',()=>{
  assert.match(src,/URL\.revokeObjectURL\(url\)/);
  assert.match(src,/format==='png'\?await formulaPng/);
  assert.match(src,/img\.alt\|\|'\[图片\]'/);
- assert.match(ui,/import \{articleClipboardText\} from '\.\/mdnice-formula\.js'/);
+ assert.match(ui,/import \{articleClipboardText(?:,[A-Za-z]+)*\} from '\.\/mdnice-formula\.js'/);
  assert.match(ui,/\$\('batchFormat'\)\.onchange=invalidateBatch/);
 });
 
@@ -169,4 +169,13 @@ test('publish diagnostics are local and source renderer marks blocked images and
  assert.match(ui,/publicationReport\(publicationSnapshot\(\)\)/);
  assert.match(ui,/function invalidateBatch\(\)\{resetPublication/);
  for(const id of ['publicationPanel','publishVersion','publishCheck','publishPlain','publishManual','publishWarnings','manualCopyText'])assert.ok(html.includes('id="'+id+'"'));
+});
+
+test('publication and batch completion ignore outdated UI operations',()=>{
+ const formula=readFileSync('cloudflare-rh/public/toolbox/mdnice-formula.js','utf8'),ui=readFileSync('cloudflare-rh/public/toolbox/mdnice.js','utf8');
+ assert.match(formula,/removeAttribute\('data-rh-math-error'\)/);
+ assert.match(formula,/onProgress\(i\+1,nodes\.length\);\s*\}\s*if\(!isCurrent\(\)\)/);
+ assert.match(ui,/if\(epoch!==publishEpoch\)return/);
+ assert.match(ui,/if\(n!==batchSeq\)return/);
+ assert.match(ui,/\$\('batchCancel'\)\.onclick/);
 });
