@@ -41,3 +41,12 @@ test('non-destructive backup merge, same-id conflicts, legacy style migration',(
  assert.deepEqual(activeDocument(changed).style,custom);
  assert.deepEqual(activeDocument(restoreCheckpoint(editDocument(checkpoint(changed),{...activeDocument(changed),style:DEFAULT_STYLE}),0)).style,custom);
 });
+
+test('custom CSS is preserved in backup and history',()=>{
+ let x=initialLibrary('css','正文',1);
+ const style={...DEFAULT_STYLE,css:'h2 {color:#123456;}'};
+ x=editDocument(x,{...activeDocument(x),style},2);
+ x=checkpoint(x);x=editDocument(x,{...activeDocument(x),style:DEFAULT_STYLE},3);
+ x=restoreCheckpoint(x,0,4);
+ assert.equal(activeDocument(validateLibrary(encodeLibrary(x))).style.css,style.css);
+});
