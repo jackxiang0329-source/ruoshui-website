@@ -6,9 +6,9 @@ import {join} from 'node:path';
 import {chromium} from 'playwright';
 const root=process.argv[2],asset=await readFile(join(root,'mdnice-mathjax.js'));
 assert.equal(createHash('sha256').update(asset).digest('hex'),'87d82f5c3b1fe8c1e0c95379a881204a4c7077fee45602414a11850266728e12');
-const source=await readFile(join(root,'mdnice-formula.js'),'utf8'),start=source.indexOf('const SVG=');
-assert.ok(start>=0);
-const code='async function engine(){await MathJax.startup.promise;return MathJax;}\n'+source.slice(start).replace(/^export /gm,'');
+import {browserFixtureSource} from './browser-fixture-source.mjs';
+const source=await readFile(join(root,'mdnice-formula.js'),'utf8');
+const code=browserFixtureSource(source,{start:'const SVG=',prepend:'async function engine(){await MathJax.startup.promise;return MathJax;}\n'});
 const browser=await chromium.launch();
 try{
  const page=await browser.newPage({viewport:{width:390,height:844}});
