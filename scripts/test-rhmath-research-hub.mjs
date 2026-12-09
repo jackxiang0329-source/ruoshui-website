@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {pages,routePath} from '../cloudflare-rh/public/open-math-pages.js';
-import {searchEntries} from '../cloudflare-rh/public/rh-unified-search.js';
+import {searchEntries,isSearchableHref} from '../cloudflare-rh/public/rh-unified-search.js';
 import {INTEGRATED_TOOLS,toolHref} from './rhmath-research-compute.mjs';
 import {generateHub} from './rhmath-research-hub.mjs';
 import {researchEntry,researchSearchOptions,RESEARCH_PRESETS} from '../cloudflare-rh/src/latex-research-console.js';
@@ -37,3 +37,17 @@ for(const omitted of INTEGRATED_TOOLS){
  for(const r of recipes)assert.ok(disabled.includes('?rhRecipe='+encodeURIComponent(r.id)+'#rhResearchConsole'));
 }
 console.log('可选模块停用时目录自动回落独立入口，所有科研深链接保留');
+
+// 同一入口的不同导航别名应选择最佳命中，不被先出现的较弱匹配遮蔽。
+const aliases=[{"href":"/a","name":"综合工作台","context":"LaTeX 数学"},{"href":"/a","name":"LaTeX 数学","context":"专业出版"},{"href":"/b","name":"LaTeX","context":"数学"}];
+assert.equal(searchEntries(aliases,'ＬａＴｅＸ 数学').rows[0].name,'LaTeX 数学');
+assert.equal(searchEntries(aliases,'LaTeX 数学').total,2);
+assert.equal(searchEntries([...aliases].reverse(),'LaTeX 数学').rows[0].name,'LaTeX 数学');
+assert.equal(searchEntries(aliases,'专业出版').rows[0].href,'/a');
+assert.equal(searchEntries(aliases,'latex latex 数学').rows[0].rank,0);
+assert.equal(searchEntries([null,{href:'/bad',name:2},...aliases],'latex',NaN).total,2);
+assert.equal(searchEntries(aliases,'latex',0).rows.length,1);
+const origin='https://rhmath.pages.dev';
+for(const href of ['/latex.html#rhEditor','/research-compute.html?rhMethod=a#rhResearchConsole','http://127.0.0.1:8765/'])assert.equal(isSearchableHref(href,origin),true,href);
+for(const href of [null,'https://example.org/','//example.org/','/\\example.org/','/\t/example.org/','javascript:alert(1)','http://127.0.0.1:8765/extra'])assert.equal(isSearchableHref(href,origin),false,String(href));
+console.log('统一入口别名排名、去重与链接安全回归通过');

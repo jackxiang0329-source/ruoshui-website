@@ -1,27 +1,36 @@
 // 统一入口仅索引现有链接，不创建或运行科研任务。
 export function searchEntries(entries,query,limit=60){
- const terms=String(query).normalize('NFKC').toLocaleLowerCase('zh-CN').trim().split(/\s+/u).filter(Boolean);
+ const normalize=value=>String(value??'').normalize('NFKC').toLocaleLowerCase('zh-CN');
+ const terms=[...new Set(normalize(query).trim().split(/\s+/u).filter(Boolean))];
  if(!terms.length)return {total:0,rows:[]};
- const seen=new Set(),matches=[];
+ const best=new Map();
+ const compare=(a,b)=>a.rank-b.rank||a.name.localeCompare(b.name,'zh-CN')||a.href.localeCompare(b.href);
  for(const row of entries){
-  if(typeof row.href!=='string'||seen.has(row.href))continue;
-  const key=[row.name,row.context,row.href].join(' ').normalize('NFKC').toLocaleLowerCase('zh-CN');
+  if(!row||typeof row.href!=='string'||typeof row.name!=='string'||!row.name.trim())continue;
+  const key=normalize([row.name,row.context,row.href].join(' '));
   if(!terms.every(t=>key.includes(t)))continue;
-  seen.add(row.href);
-  const name=row.name.normalize('NFKC').toLocaleLowerCase('zh-CN');
-  matches.push({...row,rank:terms.filter(t=>!name.includes(t)).length});
+  const name=normalize(row.name);
+  const match={...row,rank:terms.filter(t=>!name.includes(t)).length};
+  const prior=best.get(row.href);
+  if(!prior||compare(match,prior)<0)best.set(row.href,match);
  }
- matches.sort((a,b)=>a.rank-b.rank||a.name.localeCompare(b.name,'zh-CN'));
- return {total:matches.length,rows:matches.slice(0,Math.max(1,Math.min(100,limit)))};
+ const matches=[...best.values()].sort(compare);
+ const size=Number.isFinite(limit)?Math.max(1,Math.min(100,Math.trunc(limit))):60;
+ return {total:matches.length,rows:matches.slice(0,size)};
+}
+export function isSearchableHref(raw,origin){
+ if(raw==='http://127.0.0.1:8765/')return true;
+ if(typeof raw!=='string'||!raw.startsWith('/')||raw.startsWith('//')||/[\\\u0000-\u0020\u007f]/u.test(raw))return false;
+ try{return new URL(raw,origin).origin===origin}catch{return false}
 }
 if(typeof document!=='undefined'){
  const input=document.getElementById('rhUnifiedQuery'),results=document.getElementById('rhUnifiedResults'),status=document.getElementById('rhUnifiedStatus');
  if(input&&results&&status){
   const entries=[];
   for(const a of document.querySelectorAll('main section a[href]')){
-   const raw=a.getAttribute('href'),url=new URL(raw,location.origin);
+   const raw=a.getAttribute('href');
    // 仅索引本站入口及现有显式本机实验室入口，不引入外站任意网址。
-   if(!(raw.startsWith('/')&&!raw.startsWith('//')&&url.origin===location.origin)&&raw!=='http://127.0.0.1:8765/')continue;
+   if(!isSearchableHref(raw,location.origin))continue;
    const context=[a.closest('section')?.querySelector('h2')?.textContent,a.closest('details')?.querySelector('summary')?.textContent,a.closest('article')?.querySelector('h3')?.textContent,a.closest('li')?.querySelector('p')?.textContent].filter(Boolean).join(' · ');
    entries.push({href:raw,name:a.textContent.trim(),context});
   }
