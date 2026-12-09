@@ -52,3 +52,16 @@ workers.at(-1).send({type:'stage',stage:'retry',index:1,total:1,attempt:1});asse
 workers.at(-1).send({type:'result',result:{...result,samples:16000,segments:1,skipped:0,retries:1,enhancement:quality}});assert.equal(get('save').hidden,false);assert.match(get('status').textContent,/重试 1 次/);
 submit();await idle();workers.at(-1).send({type:'result',result:{...result,samples:16000,segments:1,skipped:0,retries:4,enhancement:quality}});assert.equal(get('save').hidden,true);assert.match(get('status').textContent,/重试统计无效/);
 console.log('网页重试与电源频率模式：参数传递、重试进度和统计校验通过');
+
+get('batchRetry').checked=false;get('batchRetry').fire('change');get('preprocessMode').value='standard';get('preprocessMode').fire('change');
+get('checkpointEnabled').checked=true;get('checkpointEnabled').fire('change');assert.equal(get('checkpointFile').disabled,false);
+const imported={name:'checkpoint.json',size:100};get('checkpointFile').files=[imported];get('checkpointFile').fire('change');submit();await idle();
+const checkpointWorker=workers.at(-1);assert.equal(checkpointWorker.request.checkpoint,true);assert.equal(checkpointWorker.request.checkpointFile,imported);
+checkpointWorker.send({type:'stage',stage:'hashing'});assert.match(get('status').textContent,/校验完整音频/);
+checkpointWorker.send({type:'stage',stage:'resumed',index:1,total:1});assert.match(get('status').textContent,/复用断点/);
+checkpointWorker.send({type:'checkpoint',text:'{"records":[]}',completed:1});assert.equal(get('checkpointSave').hidden,false);assert.match(get('checkpointStatus').textContent,/已完成 1 段/);
+const checkpointUrl=get('checkpointSave').href;checkpointWorker.send({type:'error',message:'模拟中断'});assert.equal(get('checkpointSave').hidden,false);assert.equal(get('save').hidden,true);assert.equal(checkpointWorker.terminated,true);
+get('checkpointEnabled').fire('change');assert.equal(get('checkpointSave').hidden,true);assert.ok(revoked.includes(checkpointUrl));
+submit();await idle();workers.at(-1).send({type:'result',result:{...result,samples:16000,segments:1,skipped:0,resumed:1}});assert.equal(get('save').hidden,false);assert.match(get('status').textContent,/复用 1 段/);
+get('checkpointFile').files=[{name:'big.json',size:8*1024*1024+1}];get('checkpointFile').fire('change');const beforeLarge=fetches;submit();await idle();assert.equal(fetches,beforeLarge);assert.match(get('status').textContent,/断点文件大小无效/);
+console.log('断点页面：显式选择、哈希和恢复进度、失败后保留下载、参数变化释放及大小拦截通过（模拟DOM/Worker）');
