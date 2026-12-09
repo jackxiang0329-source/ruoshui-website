@@ -1,0 +1,31 @@
+name: GameAnything 独立回归
+on:
+  pull_request:
+    paths:
+      - 'cloudflare-rh/public/gameanything*'
+      - 'cloudflare-rh/public/index.html'
+      - 'cloudflare-rh/public/research-hub.html'
+      - 'cloudflare-rh/public/rh-unified-search.js'
+      - 'cloudflare-rh/public/_headers'
+      - 'scripts/test-gameanything.mjs'
+      - 'scripts/build-rh.mjs'
+      - '.github/workflows/gameanything-check.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  standalone:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: JavaScript syntax
+        run: |
+          for f in cloudflare-rh/public/gameanything*.mjs; do
+            node --check "$f" || exit 1
+          done
+      - name: GameAnything standalone regression
+        run: node scripts/test-gameanything.mjs
