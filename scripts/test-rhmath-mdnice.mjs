@@ -81,3 +81,13 @@ test('hosted AI only edits explicit immutable text snapshots',()=>{
  assert.throws(()=>buildAiRequest(snapshot,'format','unregistered'));
  assert.throws(()=>parseAiCompletion({model:'x',choices:[{message:{content:'x'},finish_reason:'tool_calls'}]}));
 });
+
+test('AI controls use fixed pilot paths, no automatic send or stored token',()=>{
+ const p='cloudflare-rh/public/toolbox/',html=readFileSync(p+'mdnice.html','utf8'),js=readFileSync(p+'mdnice.js','utf8');
+ for(const id of ['aiCheck','aiToken','aiPrepare','aiConsent','aiSend','aiCancel','aiApply','aiAnswer'])assert.ok(html.includes('id="'+id+'"'));
+ assert.match(js,/\$\('aiSend'\)\.onclick=async/);
+ assert.match(js,/fetch\('\/api\/ai\/v1\/chat\/completions'/);
+ assert.match(js,/applyAiSnapshot\(aiDraft,aiResult,library\.active,source\.value\)/);
+ assert.match(js,/aiActive\?\.abort\(\);\$\('aiToken'\)\.value=''/);
+ assert.doesNotMatch(js,/localStorage\.[^(]*\([^;\n]*aiToken/);
+});
