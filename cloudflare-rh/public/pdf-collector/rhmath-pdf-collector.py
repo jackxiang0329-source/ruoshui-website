@@ -105,7 +105,28 @@ class Links(HTMLParser):
 def pdf_hint(url, text):
     return urlsplit(url).path.lower().endswith(".pdf") or bool(re.search(r"\bpdf\b|下载|download", text, re.I))
 
-def classify(title, section, text=""):
+def load_category_rules(output):
+    path = Path(output).expanduser().resolve() / "RHMath-PDF-分类规则.json"
+    if not path.exists():
+        return []
+    if path.is_symlink() or path.stat().st_size > 64 * 1024:
+        raise ValueError("分类规则文件不安全或超出 64 KiB")
+    rules = json.loads(path.read_text(encoding="utf-8-sig"))
+    if not isinstance(rules, list) or len(rules) > 50:
+        raise ValueError("分类规则须为列表，最多 50 条")
+    result = []
+    for rule in rules:
+        if not isinstance(rule, dict) or set(rule) != {"category", "keywords"}:
+            raise ValueError("分类规则仅允许 category 和 keywords")
+        category, keywords = rule["category"], rule["keywords"]
+        if not isinstance(category, str) or not 1 <= len(category) <= 60 or clean(category) != category:
+            raise ValueError("分类目录名称不合法")
+        if not isinstance(keywords, list) or not 1 <= len(keywords) <= 30 or any(not isinstance(k, str) or not 1 <= len(k.strip()) <= 80 for k in keywords):
+            raise ValueError("每条规则应提供 1–30 个非空关键词")
+        result.append((category, tuple(k.strip().casefold() for k in keywords)))
+    return result
+
+def classify(title, section, text="", rules=()):
     source = " ".join((title, section, text[:4000]))
     categories = (
         ("数学竞赛", r"数学竞赛|math(?:ematics)? competition|olympiad"),
@@ -118,7 +139,8 @@ def classify(title, section, text=""):
         ("物理", r"物理|physics"), ("化学", r"化学|chemistry"),
         ("计算机", r"计算机|computer science"),
     )
-    category = next((name for name, pattern in categories if re.search(pattern, source, re.I)), None)
+    category = next((name for name, keywords in rules if any(keyword in source.casefold() for keyword in keywords)), None)
+    category = category or next((name for name, pattern in categories if re.search(pattern, source, re.I)), None)
     category = category or (clean(section) if section.strip() else "待分类资料")
     year = re.search(r"(?<!\d)(19\d{2}|20\d{2})(?!\d)", title + " " + section)
     return [category] + ([year.group() + "年"] if year else [])
@@ -483,6 +505,7 @@ def collect(start, output, depth=1, stop=None, emit=print, dynamic=False):
     scope = origin(start)
     start = urldefrag(start)[0]
     base = Path(output).expanduser().resolve()
+    rules = load_category_rules(base)
     root = (base / clean(scope[1])).resolve()
     if not root.is_relative_to(base):
         raise ValueError("网站资料目录不在所选目录内")
@@ -615,7 +638,8 @@ def collect(start, output, depth=1, stop=None, emit=print, dynamic=False):
                     saved_partial = None
                     title, text, meta = file_details(tmp, label, final, response.headers.get_filename())
                     meta["document_type"] = document_type(title, section)
-                    meta["category"] = classify(title, section, text)[0]
+                    categories = classify(title, section, text, rules)
+                    meta["category"] = categories[0]
                     if sha in hashes and hashes[sha].is_file() and digest_file(hashes[sha]) == sha:
                         stats["duplicates"] += 1
                         target = hashes[sha]
@@ -625,7 +649,7 @@ def collect(start, output, depth=1, stop=None, emit=print, dynamic=False):
                         url_records[url] = (row, target)
                         emit("重复，跳过：" + target.name)
                         continue
-                    folder = root.joinpath(*map(clean, classify(title, section, text)))
+                    folder = root.joinpath(*map(clean, categories))
                     if not folder.resolve().is_relative_to(root):
                         raise ValueError("不允许写入资料目录之外")
                     folder.mkdir(parents=True, exist_ok=True)
@@ -783,6 +807,35 @@ def self_test():
                 server.shutdown()
                 server.server_close()
                 thread.join()
+        def test_custom_categories(self):
+            with tempfile.TemporaryDirectory() as directory:
+                path = Path(directory) / "RHMath-PDF-分类规则.json"
+                path.write_text(json.dumps([{"category":"机器学习","keywords":["transformer","神经网络"]}], ensure_ascii=False), encoding="utf-8")
+                rules = load_category_rules(directory)
+                self.assertEqual(classify("2025 Transformer 论文", "", rules=rules), ["机器学习","2025年"])
+                self.assertEqual(classify("数学分析讲义", "", rules=rules), ["数学分析"])
+                path.write_text(json.dumps([{"category":"../escape","keywords":["x"]}]), encoding="utf-8")
+                with self.assertRaises(ValueError):
+                    load_category_rules(directory)
+        def test_real_pdf_metadata(self):
+            try:
+                from pypdf import PdfWriter
+            except ImportError:
+                self.skipTest("可选 pypdf 未安装")
+            with tempfile.TemporaryDirectory() as directory:
+                path = Path(directory) / "sample.pdf"
+                writer = PdfWriter()
+                writer.add_blank_page(width=200, height=200)
+                writer.add_metadata({"/Title":"2025 数学分析讲义", "/Author":"Example Author", "/Subject":"DOI: 10.1000/example"})
+                with path.open("wb") as out:
+                    writer.write(out)
+                title, text, meta = file_details(path, "附件", "https://example.com/sample.pdf", "sample.pdf")
+                self.assertEqual(title, "2025 数学分析讲义")
+                self.assertEqual(meta["author"], "Example Author")
+                self.assertEqual(meta["pages"], 1)
+                self.assertEqual(meta["doi_candidate"], "10.1000/example")
+                self.assertEqual(meta["year_candidate"], "2025")
+                self.assertEqual(meta["extraction"], "needs_ocr")
         def test_catalog_search(self):
             with tempfile.TemporaryDirectory() as directory:
                 root = Path(directory).resolve() / "example.com"
