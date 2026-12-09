@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {chromium} from 'playwright';
 const raw=await readFile(process.argv[2],'utf8'),marker='// RHMath native data charts:';
-assert.ok(raw.includes(marker));
-const code=raw.slice(raw.indexOf(marker)).replace(/^export function /gm,'function ');
+import {browserFixtureSource} from './browser-fixture-source.mjs';
+const code=browserFixtureSource(raw,{start:marker});
 const browser=await chromium.launch();
 try{
  for(const width of [320,390,1280]){
