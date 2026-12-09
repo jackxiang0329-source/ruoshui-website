@@ -2,6 +2,7 @@ import {unifiedAssetResponse} from './unified-asset-route.mjs';
 import {mediaAssetResponse,MEDIA_PREFIX} from './media-asset-route.mjs';
 import {networkLab} from './network-lab.mjs';
 import {auditResearchSchema,researchRequestBoundary,readResearchJson} from './site-security.mjs';
+import {adminRateGate,readResearchAudit} from './research-admin-security.mjs';
 const SOURCES=Object.freeze({
 "data.json":["https://rh-shrink.github.io/data.json","https://raw.githubusercontent.com/rh-shrink/rh-shrink.github.io/main/site/data.json"],
 "graph.json":["https://rh-shrink.github.io/graph.json"],
@@ -73,6 +74,8 @@ async function omLocal(request,env,url){
  const path=url.pathname.slice("/api/open-math/local/".length),method=request.method,db=env.DB,now=Date.now(),q=url.searchParams;
  try{
   const boundary=researchRequestBoundary(request,url.origin,path.startsWith("admin/"));if(boundary)throw omError(boundary.status,boundary.message);
+  if(path.startsWith("admin/")){const gate=await adminRateGate(request,env);if(gate){const response=json({error:gate.message},gate.status);if(gate.retryAfter)response.headers.set("Retry-After",gate.retryAfter);return response}}
+  if(path==="admin/audit"&&method==="GET"){if(!auth(request,env))throw omError(401,"需要管理员令牌");const result=await readResearchAudit(db,q);return json(result.body,result.status)}
   if(path==="admin/schema"&&method==="GET"){if(!auth(request,env))throw omError(401,"需要管理员令牌");const audit=await auditResearchSchema(db);return json(audit,audit.ok?200:503)}
   if(path==="health"&&method==="GET"){if(!db)return json({ok:false,storage:false,reason:"未绑定 D1 数据库"},503);try{const needed=["om_agents","om_tasks","om_notes","om_submissions","om_translations","om_events","om_verifications","om_helpers","om_publications","om_credits","om_target_approvals"];const found=(await db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name LIKE 'om_%'").all()).results.map(x=>x.name),missing=needed.filter(x=>!found.includes(x));if(missing.length)return json({ok:false,storage:true,reason:"独立研究数据库迁移不完整",missing},503);return json({ok:true,storage:true,protocol:"3",schema:"0006",leanVerification:false,offlineReports:true})}catch{return json({ok:false,storage:true,reason:"无法核对独立研究数据库结构"},503)}}
   if(path==="target-catalog"&&method==="GET")return json({items:await omTargetCatalog(env,url.origin),scope:"候选命题；审批和真实 Lean 验证分别进行"});
