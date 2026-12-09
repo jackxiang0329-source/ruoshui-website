@@ -12,3 +12,9 @@ assert.ok(mediaCommand({name:'a.mp4',size:100,operation:'frame',start:1}).args.i
 assert.ok(mediaCommand({name:'a.mkv',size:100,operation:'subtitle'}).args.includes('0:s:0'));
 assert.throws(()=>mediaCommand({name:'a.mp4',size:100,operation:'frame',start:-1}));
 console.log('本地媒体固定指令、输入与资源边界通过');
+
+const segment=mediaCommand({name:'lecture.mp4',size:100,operation:'speech',speechStart:120.125,speechDuration:30.5});
+assert.equal(segment.args[segment.args.indexOf('-ss')+1],'120.125');assert.equal(segment.args[segment.args.indexOf('-t')+1],'30.5');assert.equal(segment.filename,'rhmath-speech-120125ms.wav');
+for(const opts of [{speechStart:-1},{speechStart:86400.001},{speechStart:0.0001},{speechStart:NaN},{speechDuration:0},{speechDuration:121},{speechDuration:1.0001},{speechDuration:Infinity}])assert.throws(()=>mediaCommand({name:'lecture.mp4',size:100,operation:'speech',...opts}));
+assert.equal(mediaCommand({name:'lecture.mp4',size:100,operation:'speech'}).filename,'rhmath-speech.wav');
+console.log('转写音频指定时间窗、默认兼容与毫秒边界通过');
