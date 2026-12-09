@@ -17,3 +17,9 @@
 - Cloudflare Speedtest (https://github.com/cloudflare/speedtest)：MIT，参考渐进式测量和负载延迟设计；当前仍使用本站小样本实现，尚未引入官方引擎。
 - macvk/dnsleaktest (https://github.com/macvk/dnsleaktest)：MIT，参考公开 DNS 探测协议，独立实现。
 - DNSLeakTester (https://github.com/ygbull/DNSLeakTester)、IP Leak Check (https://github.com/ObsisMc/ip-leak-check)、NetCheck (https://github.com/acchuang/netcheck)：参考检测覆盖与失败状态设计，未复制代码。
+
+## 进阶测量与报告
+
+快速模式保留低流量检测；进阶模式使用固定白名单的逐级载荷（64 KiB 至 4 MiB 下载、64 KiB 至 1 MiB 上传），提供 HTTP P95 延迟、相邻有效样本抖动、传输期间并发 HTTP 延迟以及分档速率。采用有效大样本 75 分位作为速率估计，不等于链路上限。单轮进阶传输约 11.6 MiB。仍不提供真实 IP 包丢包率。Cloudflare 最新测量接口要求授权令牌，暂不直接调用；真实 UDP 丢包需要管理员配置 TURN。参考 https://developers.cloudflare.com/network-quality/reference/measurement-endpoints/ 与 https://github.com/cloudflare/speedtest 。
+
+同族出口比较要求至少两个有效同族样本；IPv4 与 IPv6 单样本不能宣称一致。DNS 结果去重并识别上游错误；情报字段缺失与 false 分开。导出脱敏 Markdown / JSON；打印完整结果含 IP，界面明确提示。全部仍在单页，不自动保存。
