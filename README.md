@@ -16,7 +16,7 @@
 
 ## 快速入口
 
-- [GameAnything 游戏创作工作台](cloudflare-rh/public/gameanything.html)：本机任务书、知识闯关题库编辑、试玩与离线 HTML 导出，以及 [AetherLabsAI 上游](https://github.com/AetherLabsAI/GameAnything) 运行指引；不含云端游戏执行器。
+- [GameAnything 游戏创作工作台](cloudflare-rh/public/gameanything.html)：本机任务书、知识闯关及多结局互动剧情编辑、路径检查、试玩与离线 HTML 导出，以及 [AetherLabsAI 上游](https://github.com/AetherLabsAI/GameAnything) 运行指引；不含云端游戏执行器。
 
 - [当前源码版本与验收索引](docs/RHMATH-CURRENT.zh-CN.md) · [全功能目录](https://rhmath.pages.dev/research-hub.html) · [一体化工作台](https://rhmath.pages.dev/latex.html)（目标上线地址，最新部署未确认）。
 
