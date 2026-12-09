@@ -158,3 +158,34 @@ export function prepareSpeechForAsr(bytes,mode='standard'){
  const enhanced=enhanceSpeechAudio(prepared.audio);
  return {...prepared,audio:enhanced.audio,warnings:[...prepared.warnings,...enhanced.warnings],enhancement:enhanced.metrics};
 }
+
+// 峰值包络与跨全段均匀抽取的 Hann 窗频谱；固定输出规模，保留真实音频数据特征。
+export function speechPreviewAnalysis(audio){
+ if(!(audio instanceof Float32Array)||!audio.length||audio.length>SPEECH_RATE*SPEECH_MAX_SECONDS)throw Error('预览样本范围无效');
+ const n=audio.length,bins=Math.min(256,n),waveform=[];let sq=0,peak=0;
+ for(let j=0;j<bins;j++){let lo=1,hi=-1;for(let i=Math.floor(j*n/bins);i<Math.floor((j+1)*n/bins);i++){const x=audio[i];if(!Number.isFinite(x)||Math.abs(x)>1)throw Error('预览含非法样本');lo=Math.min(lo,x);hi=Math.max(hi,x);sq+=x*x;peak=Math.max(peak,Math.abs(x))}waveform.push([lo,hi])}
+ const size=1024,windows=Math.min(32,Math.max(1,Math.ceil(n/size))),power=new Float64Array(size/2+1),re=new Float64Array(size),im=new Float64Array(size),hann=Float64Array.from({length:size},(_,i)=>.5-.5*Math.cos(2*Math.PI*i/(size-1))),norm=hann.reduce((a,b)=>a+b,0);
+ for(let j=0;j<windows;j++){
+  const start=windows===1?0:Math.round(j*Math.max(0,n-size)/(windows-1));
+  re.fill(0);im.fill(0);
+  for(let i=0;i<size;i++)re[i]=(audio[start+i]??0)*hann[i];
+  for(let i=1,k=0;i<size;i++){let bit=size>>1;for(;k&bit;bit>>=1)k^=bit;k^=bit;if(i<k){const x=re[i];re[i]=re[k];re[k]=x}}
+  for(let len=2;len<=size;len*=2){for(let k=0;k<len/2;k++){const angle=-2*Math.PI*k/len,c=Math.cos(angle),s=Math.sin(angle);for(let i=k;i<size;i+=len){const h=i+len/2,r=re[h]*c-im[h]*s,m=re[h]*s+im[h]*c;re[h]=re[i]-r;im[h]=im[i]-m;re[i]+=r;im[i]+=m}}}
+  for(let k=0;k<power.length;k++){const factor=k===0||k===size/2?1:2;power[k]+=(re[k]**2+im[k]**2)*(factor/norm)**2}
+ }
+ const spectrum=Array.from(power,p=>Math.max(-120,20*Math.log10(Math.max(1e-6,Math.sqrt(p/windows)))));
+ return {samples:n,rms:Math.sqrt(sq/n),peak,waveform,spectrum,frequencyStep:SPEECH_RATE/size,windows};
+}
+// 生成试听用标准 PCM WAV；量化到 int16，不修改源样本。
+export function encodeSpeechPreview(audio){
+ if(!(audio instanceof Float32Array)||!audio.length||audio.length>SPEECH_RATE*SPEECH_MAX_SECONDS)throw Error('试听样本范围无效');
+ const out=new Uint8Array(44+2*audio.length),v=new DataView(out.buffer);
+ for(const [p,s] of [[0,'RIFF'],[8,'WAVEfmt '],[36,'data']])for(let i=0;i<s.length;i++)out[p+i]=s.charCodeAt(i);
+ v.setUint32(4,out.length-8,true);v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,SPEECH_RATE,true);v.setUint32(28,SPEECH_RATE*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);v.setUint32(40,out.length-44,true);
+ for(let i=0;i<audio.length;i++){const x=audio[i];if(!Number.isFinite(x)||Math.abs(x)>1)throw Error('试听含非法样本');v.setInt16(44+i*2,Math.max(-32768,Math.min(32767,Math.round(x*32768))),true)}
+ return out;
+}
+export function compareSpeechPreview(wav){
+ const original=speechFloat32(wav),enhanced=prepareSpeechForAsr(wav,'enhanced');
+ return {original:speechPreviewAnalysis(original),enhanced:speechPreviewAnalysis(enhanced.audio),wav:encodeSpeechPreview(enhanced.audio),warnings:enhanced.warnings};
+}
