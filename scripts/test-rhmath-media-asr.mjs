@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import {webcrypto,createHash} from 'node:crypto';
+import {checkpointIdentity,encodeCheckpoint,decodeCheckpoint,CHECKPOINT_MAX_BYTES} from '../cloudflare-rh/public/toolbox/media-asr-checkpoint.js';
 import {ASR_PREFIX,ASR_RELEASE,ASR_VERSION,ASR_MODEL,ASR_REVISION,ASR_FILES,validAsrManifest} from '../cloudflare-rh/public/toolbox/media-asr-contract.js';
 import {runLocalAsr,runBatchAsr,transcriptSrt,sourceOffsetMs,restoreSourceTimeline} from '../cloudflare-rh/public/toolbox/media-asr-core.js';
 import {asrPins,asrObjectKey,asrAssetResponse} from '../cloudflare-rh/src/media-asr-assets.mjs';
@@ -69,3 +71,26 @@ const retryFailure=retryRuntime([2,3]);await assert.rejects(runBatchAsr(retryFai
 const invalidRetry=retryRuntime([],true);await assert.rejects(runBatchAsr(invalidRetry.runtime,long,'auto',10,()=>{},'standard',true));assert.deepEqual(invalidRetry.stats(),{calls:1,loads:1,disposed:1});
 const cappedRetry=retryRuntime([1,3,5,7]);await assert.rejects(runBatchAsr(cappedRetry.runtime,batchWav(45*16000,i=>i%2?4000:-4000),'auto',10,()=>{},'standard',true));assert.deepEqual(cappedRetry.stats(),{calls:7,loads:4,disposed:4});
 console.log('连续ASR有界重试：失败段重建、全局时间轴、再次失败关闭、非法结果不重试及全局上限通过');
+
+const snapshots=[],interrupted=retryRuntime([2]);
+await assert.rejects(runBatchAsr(interrupted.runtime,long,'auto',10,()=>{},'enhanced50',false,[],r=>snapshots.push(structuredClone(r))));
+assert.equal(snapshots.length,1);assert.equal(snapshots[0].length,1);assert.equal(interrupted.stats().disposed,1);
+const identity=await checkpointIdentity(long,'auto',10,'enhanced50',webcrypto);
+assert.equal(identity.sha256,createHash('sha256').update(long).digest('hex'));
+const changed=Buffer.from(long);changed[44]^=1;const changedIdentity=await checkpointIdentity(changed,'auto',10,'enhanced50',webcrypto);assert.notEqual(changedIdentity.sha256,identity.sha256);
+const savedText=encodeCheckpoint(identity,snapshots[0]),savedRecords=decodeCheckpoint(savedText,identity);
+assert.deepEqual(savedRecords,snapshots[0]);assert.throws(()=>decodeCheckpoint(savedText,changedIdentity));
+for(const k of ['version','release','sha256','bytes','language','target','mode'])assert.throws(()=>decodeCheckpoint(savedText,{...identity,[k]:'mismatch'}));
+assert.throws(()=>decodeCheckpoint('{',identity));assert.throws(()=>decodeCheckpoint('x'.repeat(CHECKPOINT_MAX_BYTES+1),identity));
+const restoredModel=retryRuntime(),restoredEvents=[],restored=await runBatchAsr(restoredModel.runtime,long,'auto',10,(s,d)=>restoredEvents.push({s,...d}),'enhanced50',false,savedRecords,r=>snapshots.push(structuredClone(r)));
+assert.deepEqual(restoredModel.stats(),{calls:2,loads:1,disposed:1});assert.equal(restored.resumed,1);assert.equal(restored.count,3);assert.equal(restored.enhancement.samples,400000);
+assert.deepEqual(parseSubtitles(restored.srt).cues.map(c=>c.start),[0,10000,20000]);assert.ok(restoredEvents.some(e=>e.s==='resumed'&&e.index===1));
+const completedModel=retryRuntime(),completed=await runBatchAsr(completedModel.runtime,long,'auto',10,()=>{},'enhanced50',false,snapshots.at(-1));assert.equal(completed.srt,restored.srt);assert.deepEqual(completedModel.stats(),{calls:0,loads:0,disposed:0});assert.equal(completed.enhancement.samples,restored.enhancement.samples);
+for(const mutate of [r=>r[0].index=1,r=>r[0].startSample=1,r=>r[0].endSample=1,r=>r[0].skipped=true,r=>r[0].srt='bad',r=>r[0].srt='1\n00:00:00,000 --> 00:00:59,000\n测试\n',r=>r[0].warnings=[1],r=>r[0].warnings=Array(33).fill('a'),r=>r[0]=null]){
+ const bad=structuredClone(savedRecords);mutate(bad);const m=retryRuntime();await assert.rejects(runBatchAsr(m.runtime,long,'auto',10,()=>{},'enhanced50',false,bad));assert.equal(m.stats().loads,0);
+}
+const silentPrefix=batchWav(25*16000,i=>i<176000?0:i%2?4000:-4000),silentSnaps=[];
+await runBatchAsr(retryRuntime().runtime,silentPrefix,'auto',10,()=>{},'standard',false,[],r=>silentSnaps.push(structuredClone(r)));
+assert.equal(silentSnaps[0][0].skipped,true);
+const silentRestored=await runBatchAsr(retryRuntime().runtime,silentPrefix,'auto',10,()=>{},'standard',false,silentSnaps[0]);assert.equal(silentRestored.resumed,1);assert.ok(silentRestored.skipped>=1);
+console.log('断点恢复：真实SHA-256交叉验证、内容变更拒绝、成功段复用、完整恢复无推理、分段和字幕校验通过');
