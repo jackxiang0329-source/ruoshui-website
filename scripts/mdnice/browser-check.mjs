@@ -32,6 +32,12 @@ try{
  page.on('pageerror',e=>errors.push(e.message));
  await page.route('**/*',route=>{if(!route.request().url().startsWith(origin+'/')){external.push(route.request().url());return route.abort()}return route.continue()});
  await page.goto(origin+'/toolbox/mdnice.html');
+ assert.equal(await page.locator('#upstreamPanel').evaluate(el=>el.open),false);
+ await page.locator('#workbenchNav a[href="#formulaPanel"]').click();
+ assert.equal(await page.locator('#formulaPanel').evaluate(el=>el.open),true);
+ await page.locator('#formulaPanel summary').click();
+ await page.locator('#workbenchNav a[href="#editPanel"]').click();
+ assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'workbench overflow at startup');
  await page.locator('[data-insert=bold]').click();await page.locator('#preview strong').filter({hasText:'文字'}).waitFor();
  await page.locator('#source').fill('甲乙甲');await page.locator('#source').evaluate(el=>el.setSelectionRange(0,0));await page.locator('#findPanel summary').click();
  await page.locator('#findQuery').fill('甲');await page.locator('#findNext').click();
