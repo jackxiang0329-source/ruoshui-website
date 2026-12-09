@@ -1,0 +1,24 @@
+import assert from 'node:assert/strict';
+import {DatabaseSync} from 'node:sqlite';
+import {readFile} from 'node:fs/promises';
+import {createMemberAccount,issueAccountSession,revokeAllAccountSessions} from '../cloudflare-rh/src/account-core.mjs';
+import {listPrivateFiles,uploadPrivateFile,downloadPrivateFile,deletePrivateFile} from '../cloudflare-rh/src/private-files.mjs';
+let n=0;const eq=(a,b)=>{assert.deepEqual(a,b);n++};const ok=x=>{assert.ok(x);n++};const bad=async(f,status)=>{await assert.rejects(f,e=>e.status===status);n++};
+const sqlite=new DatabaseSync(':memory:');for(const name of ['0001_accounts.sql','0002_workspace.sql','0003_sync_consent.sql','0004_private_files.sql']){const sql=await readFile(new URL('../cloudflare-rh/account-migrations/'+name,import.meta.url),'utf8');sqlite.exec(sql);sqlite.exec(sql)}
+const db={prepare(sql){let v=[];const s={bind(...args){v=args;return s},async first(){return sqlite.prepare(sql).get(...v)||null},async run(){return {meta:{changes:Number(sqlite.prepare(sql).run(...v).changes)}}},async all(){return {results:sqlite.prepare(sql).all(...v)}}};return s}};
+const objects=new Map();let puts=0,gets=0,deletes=0,putHook=null,getHook=null,deleteFail=false,putFail=false;
+const bucket={async put(key,bytes,options){puts++;eq(options.httpMetadata.contentType,'application/octet-stream');ok(/^rs-private\/v1\/[a-f0-9-]{36}$/.test(key));objects.set(key,new Uint8Array(bytes));if(putHook){const f=putHook;putHook=null;await f()}if(putFail)throw Error('ambiguous failure');return {size:bytes.length}},async get(key){gets++;const data=objects.get(key);if(getHook){const f=getHook;getHook=null;await f()}return data?{size:data.length,body:new Response(data).body}:null},async delete(key){deletes++;if(deleteFail)throw Error('failure');objects.delete(key)}};
+const at=1800000000000,now=()=>at,a=await createMemberAccount(db,at),b=await createMemberAccount(db,at);sqlite.prepare("UPDATE rs_accounts SET role='operator' WHERE id=?").run(b.id);
+const sa=await issueAccountSession(db,a.id,{now:at}),sb=await issueAccountSession(db,b.id,{now:at}),A='Bearer '+sa.token,B='Bearer '+sb.token;const opts={confirmed:true,now},data=new Uint8Array([1,2,3]);
+eq(await listPrivateFiles(db,A,at),[]);await bad(()=>uploadPrivateFile(db,bucket,A,data,{now}),403);eq(puts,0);await bad(()=>uploadPrivateFile(db,bucket,A,new Uint8Array(1048577),opts),413);await bad(()=>uploadPrivateFile(db,bucket,A,new Uint8Array(),opts),413);await bad(()=>uploadPrivateFile(db,null,A,data,opts),503);
+const x=await uploadPrivateFile(db,bucket,A,data,opts);eq(x.bytes,3);ok(/^[a-f0-9]{64}$/.test(x.sha256));eq(await listPrivateFiles(db,A,at),[x]);eq(await listPrivateFiles(db,B,at),[]);ok(!JSON.stringify(x).includes(a.id));ok(!JSON.stringify(x).includes('rs-private/'));
+await bad(()=>downloadPrivateFile(db,bucket,B,x.id,{now}),404);await bad(()=>deletePrivateFile(db,bucket,B,x.id,{now}),404);eq(gets,0);eq(deletes,0);eq((await downloadPrivateFile(db,bucket,A,x.id,{now})).bytes,data);
+objects.set('rs-private/v1/'+x.id,new Uint8Array([3,2,1]));await bad(()=>downloadPrivateFile(db,bucket,A,x.id,{now}),503);objects.set('rs-private/v1/'+x.id,data);
+await bad(()=>downloadPrivateFile(db,bucket,A,'../escape',{now}),400);eq(await deletePrivateFile(db,bucket,A,x.id,{now}),true);eq(objects.size,0);eq(await listPrivateFiles(db,A,at),[]);
+putFail=true;await bad(()=>uploadPrivateFile(db,bucket,A,data,opts),503);putFail=false;eq(await listPrivateFiles(db,A,at),[]);eq(sqlite.prepare("SELECT state FROM rs_private_files").get().state,'pending');
+const y=await uploadPrivateFile(db,bucket,A,data,opts);deleteFail=true;await bad(()=>deletePrivateFile(db,bucket,A,y.id,{now}),503);deleteFail=false;await bad(()=>downloadPrivateFile(db,bucket,A,y.id,{now}),404);eq(sqlite.prepare('SELECT state FROM rs_private_files WHERE id=?').get(y.id).state,'deleting');
+for(let i=0;i<6;i++)await uploadPrivateFile(db,bucket,A,data,opts);const before=puts;await bad(()=>uploadPrivateFile(db,bucket,A,data,opts),409);eq(puts,before);eq((await listPrivateFiles(db,A,at)).length,6);
+const z=await uploadPrivateFile(db,bucket,B,data,opts);eq((await listPrivateFiles(db,B,at)).length,1);
+getHook=async()=>{eq(await revokeAllAccountSessions(db,B,at),true)};await bad(()=>downloadPrivateFile(db,bucket,B,z.id,{now}),404);
+const fresh=await issueAccountSession(db,b.id,{now:at}),C='Bearer '+fresh.token;putHook=async()=>{eq(await revokeAllAccountSessions(db,C,at),true)};await bad(()=>uploadPrivateFile(db,bucket,C,data,opts),401);eq(sqlite.prepare("SELECT count(*) AS n FROM rs_private_files WHERE account_id=? AND state='pending'").get(b.id).n,1);await bad(()=>listPrivateFiles(db,C,at),401);eq(sqlite.prepare('PRAGMA foreign_key_check').all(),[]);
+sqlite.close();console.log('私有文件存储：'+n+' 项真实 Node/SQLite 与模拟 R2 断言通过');
