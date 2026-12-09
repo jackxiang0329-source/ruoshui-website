@@ -3,9 +3,8 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {chromium} from 'playwright';
 const source=await readFile(process.argv[2],'utf8');
-const start=source.indexOf('export function fitPreviewMath(root){');
-assert.ok(start>=0);
-const code=source.slice(start).replace('export function fitPreviewMath','function fitPreviewMath');
+import {browserFixtureSource} from './browser-fixture-source.mjs';
+const code=browserFixtureSource(source,{start:'export function fitPreviewMath(root){',end:'// RHMath native data charts:'});
 const browser=await chromium.launch();
 try{
  for(const width of [320,390,1280]){
