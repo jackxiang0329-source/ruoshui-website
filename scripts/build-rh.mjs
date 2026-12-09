@@ -20,6 +20,7 @@ runNode(['scripts/test-rhmath-media-cooldown.mjs']);
 runNode(['scripts/test-rhmath-media-cooldown-controller.mjs']);
 runNode(['--check','cloudflare-rh/public/toolbox/media-local.js']);
 runNode(['scripts/test-rhmath-media-local.mjs']);
+runNode(['scripts/test-rhmath-media-speech.mjs']);
 runNode(['scripts/test-rhmath-media-assets.mjs']);
 runNode(['scripts/test-rhmath-media-r2-plan.mjs']);
 runNode(['scripts/test-rhmath-media-asset-stream.mjs']);
