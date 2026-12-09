@@ -257,6 +257,17 @@ try{
   const copied=await page.evaluate(async()=>{const items=await navigator.clipboard.read();const html=items.find(x=>x.types.includes('text/html'));if(!html)throw Error('缺少富文本 MIME');return (await html.getType('text/html')).text()});
   assert.match(copied,/<h1[^>]*>导入成功<\/h1>/);
  }
+ await page.locator('#publicationPanel summary').click();
+ await page.locator('#publishCheck').click();
+ assert.match(await page.locator('#publishSummary').textContent(),/HTML \d+ KiB/);
+ await page.locator('#publishManual').click();
+ assert.match(await page.locator('#manualCopyText').inputValue(),/导入成功/);
+ await page.locator('#publishVersion').selectOption('batch');
+ assert.equal(await page.locator('#manualCopyText').isHidden(),true);
+ await page.locator('#publishCheck').click();
+ assert.match(await page.locator('#publishSummary').textContent(),/尚未生成/);
+ await page.locator('#publishVersion').selectOption('native');
+ await page.locator('#publicationPanel summary').click();
  await page.locator('#formulaPanel summary').click();
  await page.locator('#formulaSource').fill('\\frac{1}{2}+\\sqrt{x}');
  await page.locator('#formulaRun').click();await page.locator('#formulaPreview:not([hidden])').waitFor();
