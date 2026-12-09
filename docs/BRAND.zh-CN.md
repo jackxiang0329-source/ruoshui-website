@@ -36,3 +36,9 @@ RHMath 是数学科研专业子品牌，不是整个网站或模型的名称。�
 执行 node scripts/test-ruoshui-brand.mjs、node scripts/rh-deploy-identity.mjs --self-test，再运行原统一构建 node scripts/build-rh.mjs。品牌测试校验名称、分类、静态入口、旧深链接、配置、文档和部署门禁。新首页搜索目前覆盖首页快捷入口，完整目录与工具箱各自保留检索，不宣称所有专业算法已经整合成单一索引。
 
 以主分支及实际 CI 为准，源码合并不代表生产上线或所有运行时功能均通过验收。历史版本、第三方许可证、下载工具文件名与旧项目路径不做机械替换。
+
+## 短域名迁移
+
+首选 `rsbox.pages.dev`（RS + Box），项目候选 `rsbox`。尚未确认可注册或完成部署；生产地址仍是 `rhmath.pages.dev`。Cloudflare Pages 不支持直接重命名现有 pages.dev 子域名，参见 https://developers.cloudflare.com/pages/platform/known-issues/ 。
+
+迁移须先在同一授权账户确认名称及项目可用性，创建独立候选项目，核对同一提交、全部实际绑定与密钥配置、D1/R2、限流、跨站精确来源、认证与回调、CSP、PWA、旧深链接和完整浏览器验收。不同 origin 的 localStorage、IndexedDB、Cookie 和 Service Worker 不会自动迁移；应保留旧站供用户导出备份，采用明确授权的迁移流程。验收成功后才切换主站域名与部署、文档、跨站链接；旧域名继续保留并在数据迁移条件满足后按路径和查询参数安全跳转。不得删除原项目，不得无条件迁移数据库或扩大 CORS 白名单，不影响 sqrs 书房与模型。当前仅登记候选，不执行生产切换。
