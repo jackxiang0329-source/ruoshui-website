@@ -13,6 +13,7 @@ runNode(['--check','cloudflare-rh/public/toolbox/media.js']);
 runNode(['scripts/test-rhmath-media.mjs']);
 runNode(['scripts/test-rhmath-cobalt-keys.mjs']);
 runNode(['scripts/test-rhmath-media-queue.mjs']);
+runNode(['scripts/test-rhmath-media-cooldown.mjs']);
 runNode(['--check','cloudflare-rh/public/toolbox/media-local.js']);
 runNode(['scripts/test-rhmath-media-local.mjs']);
 runNode(['scripts/test-rhmath-media-assets.mjs']);
