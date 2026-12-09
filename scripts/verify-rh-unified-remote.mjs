@@ -1,6 +1,6 @@
 // 对实际部署的同源资源逐个流式核验：不能用R2元数据替代完整字节。
 import {createHash} from 'node:crypto';
-import {ASSETS,PREFIX,RELEASE} from '../cloudflare-rh/latex-workbench/quick/unified-runtime-pins.mjs';
+import {ASSETS,PREFIX,RELEASE,validateOverlayReport} from '../cloudflare-rh/latex-workbench/quick/unified-runtime-pins.mjs';
 export async function verifyRemoteUnified(origin,fetcher=fetch){
  const u=new URL(origin);
  if(u.origin!==origin||u.protocol!=='https:'&&!(u.protocol==='http:'&&['localhost','127.0.0.1'].includes(u.hostname)))throw Error('仅支持明确HTTPS同源或回环验收');
@@ -9,7 +9,7 @@ export async function verifyRemoteUnified(origin,fetcher=fetch){
  if(report.status!==200||!report.body)throw Error('统一资源未就绪');
  const reader=report.body.getReader();let body='',size=0;const decoder=new TextDecoder('utf-8',{fatal:true});
  try{for(;;){const r=await reader.read();if(r.done)break;size+=r.value.length;if(size>16384)throw Error('资源就绪清单过大');body+=decoder.decode(r.value,{stream:true})}body+=decoder.decode()}finally{try{await reader.cancel()}catch{}reader.releaseLock()}
- if(JSON.parse(body).runtime!==RELEASE)throw Error('实际远端资源版本不一致');
+ validateOverlayReport(JSON.parse(body));
  let total=0;
  for(const [name,pin] of Object.entries(ASSETS)){
   const response=await fetcher(origin+PREFIX+name,{...opts,signal:AbortSignal.timeout(300000)});

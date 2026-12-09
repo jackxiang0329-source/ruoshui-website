@@ -50,3 +50,54 @@ export function mistakePractice(p,report){
  const questions=p.questions.filter(q=>seen.has(q.number));
  return {...p,title:p.title,questions,statistics:{...p.statistics,count:questions.length,total:questions.reduce((sum,q)=>sum+q.points,0)}};
 }
+
+// A local correction chain tracks only objective scores and attempt counts, never answers.
+export function practiceProgress(p,report,previous=null){
+ const questions=p.questions.filter(objective),byNumber=new Map(questions.map(q=>[q.number,q]));
+ const validStatus=s=>['correct','incorrect','unanswered'].includes(s);
+ const bad=()=>{throw Error('练习进度与当前原卷或重练范围不一致')};
+ if(!report||report.schema!=='rhmath-local-practice-v1'||report.status!=='unofficial_practice'||!Array.isArray(report.items))bad();
+ if(previous&&(previous.schema!=='rhmath-practice-progress/1'||!Number.isSafeInteger(previous.rounds)||previous.rounds<1||previous.rounds>=Number.MAX_SAFE_INTEGER||!Array.isArray(previous.items)||previous.items.length!==questions.length||previous.items.some((x,i)=>x.number!==questions[i].number||x.max!==questions[i].points||!validStatus(x.initialStatus)||!validStatus(x.status)||!Number.isSafeInteger(x.attempts)||x.attempts<1||x.attempts>previous.rounds||x.initialStatus==='correct'&&(x.status!=='correct'||x.attempts!==1))))bad();
+ const expected=new Set(previous?previous.items.filter(x=>x.status!=='correct').map(x=>x.number):questions.map(q=>q.number));
+ const observed=new Map();
+ for(const x of report.items){
+  if(x.status==='manual'){if(previous||byNumber.has(x.number))bad();continue}
+  const q=byNumber.get(x.number);
+  if(!q||!expected.has(x.number)||observed.has(x.number)||!validStatus(x.status)||x.max!==q.points||x.points!==(x.status==='correct'?q.points:0))bad();
+  observed.set(x.number,x.status);
+ }
+ if(observed.size!==expected.size||previous&&!expected.size)bad();
+ const max=[...observed.keys()].reduce((n,k)=>n+byNumber.get(k).points,0),earned=[...observed].reduce((n,[k,s])=>n+(s==='correct'?byNumber.get(k).points:0),0);
+ if(report.objectiveMax!==max||report.earned!==earned)bad();
+ const items=questions.map((q,i)=>{
+  const prior=previous?.items[i],status=observed.get(q.number);
+  return prior?{number:q.number,max:q.points,initialStatus:prior.initialStatus,status:status??prior.status,attempts:prior.attempts+(status?1:0)}:{number:q.number,max:q.points,initialStatus:status,status,attempts:1};
+ });
+ const objectiveMax=items.reduce((n,x)=>n+x.max,0),initialEarned=items.reduce((n,x)=>n+(x.initialStatus==='correct'?x.max:0),0),latestEarned=items.reduce((n,x)=>n+(x.status==='correct'?x.max:0),0);
+ const byTopic=new Map();
+ for(let i=0;i<questions.length;i++){
+  const topic=questions[i].topic,x=items[i];
+  let t=byTopic.get(topic);if(!t){t={topic,objectiveMax:0,initialEarned:0,latestEarned:0,recoveredPoints:0,remaining:0,questions:0};byTopic.set(topic,t)}
+  t.questions++;t.objectiveMax+=x.max;t.initialEarned+=x.initialStatus==='correct'?x.max:0;t.latestEarned+=x.status==='correct'?x.max:0;t.remaining+=x.status==='correct'?0:1;t.recoveredPoints=t.latestEarned-t.initialEarned;
+ }
+ const topics=[...byTopic.values()].sort((a,b)=>(b.objectiveMax-b.latestEarned)-(a.objectiveMax-a.latestEarned)||b.remaining-a.remaining);
+ return {schema:'rhmath-practice-progress/1',topics,rounds:(previous?.rounds??0)+1,objectiveMax,initialEarned,latestEarned,recoveredPoints:latestEarned-initialEarned,remaining:items.filter(x=>x.status!=='correct').length,items,scope:'仅同一原卷连续本机练习的客观题累计纠错进度；不是单次考试成绩、长期掌握度或正式学习认证。'};
+}
+
+// Explicit allowlist for a separate learning summary: no question text, answers or per-question identifiers.
+// Topic names and scores can still be personal; review before sharing.
+export function practiceLearningSummary(progress){
+ if(!progress||progress.schema!=='rhmath-practice-progress/1'||!Array.isArray(progress.topics))throw Error('尚无累计纠错进度');
+ const fields=['objectiveMax','initialEarned','latestEarned','recoveredPoints','remaining'];
+ const nonnegative=n=>Number.isSafeInteger(n)&&n>=0;
+ const valid=x=>x&&fields.every(k=>nonnegative(x[k]))&&x.initialEarned<=x.latestEarned&&x.latestEarned<=x.objectiveMax&&x.recoveredPoints===x.latestEarned-x.initialEarned;
+ if(!valid(progress)||!Number.isSafeInteger(progress.rounds)||progress.rounds<1||progress.topics.length>200)throw Error('累计纠错进度无效');
+ const seen=new Set(),totals=Object.fromEntries(fields.map(k=>[k,0]));
+ const topics=progress.topics.map(x=>{
+  if(!valid(x)||typeof x.topic!=='string'||!x.topic.trim()||x.topic.length>160||seen.has(x.topic)||!nonnegative(x.questions)||x.questions<1||x.remaining>x.questions)throw Error('考点纠错进度无效');
+  seen.add(x.topic);for(const k of fields)totals[k]+=x[k];
+  return {topic:x.topic,questions:x.questions,...Object.fromEntries(fields.map(k=>[k,x[k]]))};
+ });
+ if(fields.some(k=>totals[k]!==progress[k]))throw Error('考点汇总与原卷进度不一致');
+ return {schema:'rhmath-practice-learning-summary/1',rounds:progress.rounds,...Object.fromEntries(fields.map(k=>[k,progress[k]])),topics,scope:'仅本机同一原卷客观题累计纠错摘要；不含题干、答案、个人作答或正式成绩认证。考点与得分仍可能敏感，分享前请核对。'};
+}

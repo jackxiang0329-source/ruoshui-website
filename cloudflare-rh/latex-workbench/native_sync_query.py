@@ -68,6 +68,39 @@ def source_aliases(raw, main, known):
     return aliases
 
 
+def validate_sync_header(raw, engine):
+    """Accept native PDF and the previously measured standard XeTeX XDV format.
+
+    The original byte stream goes to libsynctex; do not transform coordinates.
+    Only fixed field names are reported, never input paths or source text.
+    """
+    keys = ("SyncTeX Version", "Output", "Magnification", "Unit", "X Offset", "Y Offset")
+    fields = {key: [] for key in keys}
+    content = False
+    for line in io.StringIO(raw, newline=None):
+        line = line.rstrip("\n")
+        if line == "Content:":
+            content = True
+            break
+        key, sep, value = line.partition(":")
+        if sep and key in fields and len(fields[key]) < 2:
+            fields[key].append(value)
+    if not content:
+        raise ValueError("Unsupported native SyncTeX format: Content")
+    expected = {"SyncTeX Version": "1", "Output": "pdf"}
+    if engine == "xelatex" and fields["Output"] == ["xdv"]:
+        expected.update({"Output": "xdv", "Magnification": "1000", "Unit": "1",
+                         "X Offset": "4736287", "Y Offset": "4736287"})
+    for key, value in expected.items():
+        if fields[key] != [value]:
+            raise ValueError("Unsupported native SyncTeX format: " + key)
+    # Reject duplicate optional coordinate fields even in the existing PDF mode.
+    for key in keys:
+        if len(fields[key]) > 1:
+            raise ValueError("Unsupported native SyncTeX format: " + key)
+    return fields["Output"][0]
+
+
 def read_snapshot(data, main, engine, expected_digest):
     if (not isinstance(data, bytes) or not 22 <= len(data) <= MAX_RESULT
             or not safe_source(main) or not main.endswith(".tex")
@@ -108,9 +141,7 @@ def read_snapshot(data, main, engine, expected_digest):
         if len(decoded) > MAX_SYNC:
             raise ValueError("SyncTeX expansion limit exceeded")
         raw = decoded.decode("utf-8", "strict")
-        header = raw.split("Content:", 1)[0].splitlines()
-        if "SyncTeX Version:1" not in header or "Output:pdf" not in header:
-            raise ValueError("Unsupported native SyncTeX format")
+        validate_sync_header(raw, engine)
         return pdf, sync, source_aliases(raw, main, known)
 
 

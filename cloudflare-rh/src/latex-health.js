@@ -1,4 +1,5 @@
-import {assessCompileLog,starter} from './latex-starters.js';
+import {assessCompileResult,starter} from './latex-starters.js';
+import {compileFailureKind} from './latex-diagnose.js';
 // Self-test uses a fixed, non-user document. The runtime probe never uploads project data.
 export const smokeSource=String.raw`\documentclass{article}
 \usepackage{amsmath}
@@ -117,11 +118,11 @@ const tikzSource=String.raw`\documentclass{article}
 \end{tikzpicture}
 \end{document}
 `;
-export function runtimeCases(suite='basic'){
+export function runtimeCases(suite='basic',{unified=false}={}){
  if(suite==='extended'){
  const book=starter('ctexbook');
  const bookSource=book.main.replace('\\end{document}','RHMathBookReference \\ref{eq:basic}.\n\\end{document}');
- return [
+ const cases=[
   {id:'pdf-reference',label:'pdfLaTeX 多轮公式交叉引用',engine:'pdflatex',source:referenceSource,files:{},arphic:false},
   {id:'pdf-bibtex',label:'pdfLaTeX 自动 BibTeX 与文献编号',engine:'pdflatex',source:bibliographySource,files:{'references.bib':bibliographyData},arphic:false},
   {id:'pdf-tikz',label:'pdfLaTeX TikZ 数学图形及节点文本',engine:'pdflatex',source:tikzSource,files:{},arphic:false},
@@ -129,31 +130,44 @@ export function runtimeCases(suite='basic'){
   {id:'xe-bibtex',label:'XeLaTeX 自动 BibTeX 与文献编号',engine:'xelatex',source:bibliographySource,files:{'references.bib':bibliographyData},arphic:false},
   {id:'xe-book',label:'XeLaTeX 中文 ctexbook 多章节、目录与交叉引用',engine:'xelatex',source:bookSource,files:Object.fromEntries(book.files),arphic:false}
  ];
+ if(unified)for(const item of cases.filter(x=>x.engine==='xelatex')){
+  cases.push({...item,id:item.id.replace(/^xe-/,'lua-'),label:item.label.replace('XeLaTeX','LuaLaTeX'),engine:'lualatex'});
+ }
+ return cases;
  }
  if(suite!=='basic')throw Error('未知自检类型');
- return [
+ const cases=[
   {id:'pdf-basic',label:'pdfLaTeX 基础公式',engine:'pdflatex',source:smokeSource,files:{},arphic:false},
   {id:'xe-basic',label:'XeLaTeX 基础公式',engine:'xelatex',source:smokeSource,files:{},arphic:false},
   {id:'pdf-chinese',label:'pdfLaTeX 中文 CJK 字体',engine:'pdflatex',source:chinesePdfSource,files:{},arphic:true},
   {id:'xe-chinese',label:'XeLaTeX 中文 Fandol 与子文件',engine:'xelatex',source:chineseXeSource,files:{'sections/proof.tex':chineseProof},arphic:false}
  ];
+ if(!unified)return cases;
+ // Unified BusyTeX explicitly does not support the legacy Arphic request.
+ // Test Lua as its own real engine; never silently replace a requested engine.
+ const lua=cases.filter(x=>x.engine==='xelatex').map(item=>({...item,id:item.id.replace(/^xe-/,'lua-'),label:item.label.replace('XeLaTeX','LuaLaTeX'),engine:'lualatex'}));
+ return [...cases.filter(x=>!x.arphic),...lua];
 }
 // Do not include engine logs in the portable report; they are not a stable diagnostic API.
-export function classifyProbe(result,pdfValid){
- if(!result?.success)return {outcome:'failed',reason:'引擎返回失败'};
+export function classifyProbe(result,pdfValid,{unified=false}={}){
+ const failureKind=compileFailureKind(result?.error,result?.log,result?.engineTrace);
+ if(failureKind!=='tex-failure'){
+  return {outcome:'failed',failureKind,reason:failureKind==='runtime-capacity'?'浏览器内存或 TeX 容量不足；未通过验收':'底层字体初始化失败；未通过验收'};
+ }
+ if(!result?.success)return {outcome:'failed',failureKind,reason:'引擎返回失败'};
  if(!pdfValid(result.pdf))return {outcome:'failed',reason:'未返回完整 PDF'};
- const quality=assessCompileLog(result.log,result.error,result.engineTrace);
+ const quality=assessCompileResult(result,{unified});
  if(!quality.reusable)return {outcome:'failed',reason:'日志质量未通过：'+quality.warnings.join('、')+'（日志可能包含早期编译轮次）'};
  return {outcome:'passed',bytes:result.pdf.byteLength};
 }
-export async function runRuntimeCases({signal,run,pdfValid,extractText=null,onCase=()=>{},suite='basic'}){
+export async function runRuntimeCases({signal,run,pdfValid,extractText=null,onCase=()=>{},suite='basic',unified=false}){
  const results=[];
- for(const item of runtimeCases(suite)){
+ for(const item of runtimeCases(suite,{unified})){
   signal.throwIfAborted();
   onCase(item,null);
   let outcome;
-  try{const result=await run(item);outcome=classifyProbe(result,pdfValid);if(outcome.outcome==='passed'&&suite==='extended'&&!extractText){outcome={outcome:'failed',reason:'专项自检必须核对 PDF 文本标记'}}else if(outcome.outcome==='passed'&&extractText){try{const missing=missingMarkers(item.id,await extractText(result.pdf,signal));outcome=missing.length?{outcome:'failed',reason:'PDF 文本缺少固定验收标记：'+missing.join('、')}:{...outcome,textVerified:true}}catch{signal.throwIfAborted();outcome={outcome:'failed',reason:'PDF 文本提取不可用，未验证内容'}}}}
-  catch(e){signal.throwIfAborted();outcome={outcome:'failed',reason:'资源初始化、字体加载或引擎执行失败'};}
+  try{const result=await run(item);outcome=classifyProbe(result,pdfValid,{unified});if(outcome.outcome==='passed'&&suite==='extended'&&!extractText){outcome={outcome:'failed',reason:'专项自检必须核对 PDF 文本标记'}}else if(outcome.outcome==='passed'&&extractText){try{const missing=missingMarkers(item.id,await extractText(result.pdf,signal));outcome=missing.length?{outcome:'failed',reason:'PDF 文本缺少固定验收标记：'+missing.join('、')}:{...outcome,textVerified:true}}catch{signal.throwIfAborted();outcome={outcome:'failed',reason:'PDF 文本提取不可用，未验证内容'}}}}
+  catch(e){signal.throwIfAborted();const failureKind=compileFailureKind(e?.message||String(e),'');outcome=failureKind==='tex-failure'?{outcome:'failed',reason:'资源初始化、字体加载或引擎执行失败'}:classifyProbe({success:false,error:e?.message||String(e)},pdfValid,{unified});}
   signal.throwIfAborted();
   const row={id:item.id,label:item.label,...outcome};results.push(row);onCase(item,row);
  }
@@ -196,7 +210,7 @@ export function expectedMarkers(id){
   'xe-bibtex':['RHMathCitation [1].','RHMathBibliographyMarker'],
   'xe-book':['RHMathChineseBookMarker','中文数学证明','RHMathBookReference 1.1.','基本不等式','练习']
  };
- return markers[id]||[];
+ return markers[id.startsWith('lua-')?id.replace(/^lua-/,'xe-'):id]||[];
 }
 export function missingMarkers(id,text){
  const compact=String(text).normalize('NFC').replace(/\s+/gu,'');

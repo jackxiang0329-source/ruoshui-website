@@ -1,7 +1,7 @@
 // 本地开发与文本工具；不执行用户代码，不联网。
-import {areaLookup,plateLookup,schoolLookup} from './toolbox-region-data.js';
-import {foodLookup} from './toolbox-food-data.js';
-import {postalLookup} from './toolbox-postal-data.js';
+// Load same-origin reference datasets only when the selected tool actually runs.
+// Directory and unrelated tools never need these tables. Browser module caching
+// deduplicates concurrent imports; the existing execute() contract awaits results.
 const fail=m=>{throw Error(m)},json=v=>JSON.stringify(v,null,2),text=(s,max=100000)=>{s=String(s);if(s.length>max)fail('输入超限');return s};
 const op=(id,category,title,fields,run)=>Object.freeze({id,category,title,inputs:fields.map(([label,value='',type='text'])=>({label,value,type})),run});
 function calc(input){
@@ -212,11 +212,11 @@ function wasteLookup(raw){
  return json({matches:wasteExamples.filter(r=>q==='all'||r[0].includes(q)).map(([item,category,note])=>({item,category,note})),count:wasteExamples.length,scope:'12条常见分类学习示例，地区规则、污染情况和投放设施可能不同，不是当地法规或实时查询。未匹配请查当地官方分类指引。'});
 }
 export const EXTRA_TOOLS=Object.freeze([
- op('postal-code-lookup','life','中国邮编查询（2352条地区参考）',[['6位邮编 / 地名 / all','100000'],['省份中文简称 / 英文 / all','all']],(a,b)=>json(postalLookup(a,b))),
- op('food-nutrition-lookup','life','食物热量表（461项USDA参考）',[['名称、中文常见别名、FDC编号 / all','香蕉'],['食用重量 克（0.01–5000）','100'],['分类英文代码 / all','all']],(a,b,c)=>json(foodLookup(a,b,c))),
- op('telephone-area','life','固定电话区号查询（320条历史参考）',[['区号 / 中文地名 / all','010']],q=>json(areaLookup(q))),
- op('plate-province','life','车牌省级前缀查询（31省级）',[['简称 / 前两位 / 省名 / all','粤B']],q=>json(plateLookup(q))),
- op('school-list-import','education','高校名单查询（官方TSV导入）',[['六列Tab分隔，普通2952/成人244；可选custom','学校名称\t学校标识码\t主管部门\t所在地\t办学层次\t备注\n示例高校\t0000000001\t示例主管部门\t示例市\t本科\t','textarea'],['校名 / 标识码 / all','示例'],['ordinary/adult/custom','custom'],['所在地关键词 / all','all']],(a,b,c,d)=>json(schoolLookup(a,b,c,d))),
+ op('postal-code-lookup','life','中国邮编查询（2352条地区参考）',[['6位邮编 / 地名 / all','100000'],['省份中文简称 / 英文 / all','all']],async(a,b)=>json((await import('./toolbox-postal-data.js')).postalLookup(a,b))),
+ op('food-nutrition-lookup','life','食物热量表（461项USDA参考）',[['名称、中文常见别名、FDC编号 / all','香蕉'],['食用重量 克（0.01–5000）','100'],['分类英文代码 / all','all']],async(a,b,c)=>json((await import('./toolbox-food-data.js')).foodLookup(a,b,c))),
+ op('telephone-area','life','固定电话区号查询（320条历史参考）',[['区号 / 中文地名 / all','010']],async q=>json((await import('./toolbox-region-data.js')).areaLookup(q))),
+ op('plate-province','life','车牌省级前缀查询（31省级）',[['简称 / 前两位 / 省名 / all','粤B']],async q=>json((await import('./toolbox-region-data.js')).plateLookup(q))),
+ op('school-list-import','education','高校名单查询（官方TSV导入）',[['六列Tab分隔，普通2952/成人244；可选custom','学校名称\t学校标识码\t主管部门\t所在地\t办学层次\t备注\n示例高校\t0000000001\t示例主管部门\t示例市\t本科\t','textarea'],['校名 / 标识码 / all','示例'],['ordinary/adult/custom','custom'],['所在地关键词 / all','all']],async(a,b,c,d)=>json((await import('./toolbox-region-data.js')).schoolLookup(a,b,c,d))),
  op('glossary-lookup','education','词语注解（精选20个学习术语）',[['术语或关键词 / all','充分条件']],glossaryLookup),
  op('chinese-name','life','中文取名灵感（自填姓氏）',[['姓氏（1–2个汉字）','林'],['数量 1–24','10']],chineseNames),
  op('waste-learning','life','垃圾分类学习查询（精选12例）',[['物品关键词 / all','纸箱']],wasteLookup),

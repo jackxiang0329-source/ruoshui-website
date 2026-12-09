@@ -943,6 +943,8 @@ export function openNativeArchive(bytes){
  const archive=inspectNativeLargeZip(bytes);
  const entries=new Map(archive.map(e=>[e.name,e]));
  const files=archive.map(e=>({path:e.name,size:e.size,packed:e.compressed.length,
+  // Path-only eligibility, not proof of a standalone document. Avoid
+  // decompressing every candidate during lazy directory browsing.
   mainCandidate:nativeMainPath(e.name),
   readable:e.size<=NATIVE_LARGE_TEXT_LIMIT&&nativeLargeTextPath.test(e.name)}))
   .sort((a,b)=>a.path<b.path?-1:a.path>b.path?1:0);
