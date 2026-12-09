@@ -56,3 +56,6 @@
 参考 Cloudflare 官方文档：https://developers.cloudflare.com/pages/platform/limits/ 和 https://developers.cloudflare.com/r2/api/workers/workers-api-reference/ 。
 
 本轮本地 Node 22.16.0 通过两项回归：固定路由（模拟 R2）及资源清单/字节哈希（合成资源）。真实 R2 上传读回、Cloudflare 环境、实际 WASM 执行及生产许可审核尚未完成；不宣称已部署。
+
+### 整合版资源链路验收
+新增文件流模拟 R2：根据固定资源清单生成仅供测试的文件读取适配器，经过正式媒体资源路由，逐项检查九项真实字节 SHA-256、HEAD、关闭零读取和长度失配；26 MiB 合成对象分块流式传输已在 Node 22.16.0 本地通过。`node scripts/test-rhmath-media-asset-stream.mjs` 纳入构建和 CI。真实浏览器 WASM 验收改用该适配器读取实际 staging 资源并经同一正式路由响应，不再直接读取静态引擎文件；要求 manifest、worker、core JS 和 WASM 均经路由。浏览器改动待 CI 执行，本地文件流测试不等于实际 R2、真实 WASM 或生产发布通过。

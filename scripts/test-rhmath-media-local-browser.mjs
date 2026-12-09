@@ -4,15 +4,26 @@ import {readFile,writeFile,mkdtemp,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {execFileSync} from 'node:child_process';
 import {createRequire} from 'node:module';
-import {resolve,join,extname} from 'node:path';
+import {join,extname} from 'node:path';
+import {Readable} from 'node:stream';
+import {pipeline} from 'node:stream/promises';
+import {MEDIA_PREFIX,mediaAssetResponse} from '../cloudflare-rh/src/media-asset-route.mjs';
+import {fileMediaFixture} from './rhmath-media-test-assets.mjs';
 const deps=process.env.RHMATH_MEDIA_BROWSER_DEPS,assets=process.env.RHMATH_MEDIA_ENGINE_DIR;if(!deps||!assets)throw Error('需要独立测试依赖及引擎资源');
 const {chromium}=createRequire(join(deps,'package.json'))('playwright');
+const {env,counts}=await fileMediaFixture(assets),served=new Set();
 const allowed=new Set(['/toolbox/media-local.html','/toolbox/media-local.js','/toolbox/media-local-core.js']);
 const server=createServer(async(req,res)=>{try{
  const path=new URL(req.url,'http://localhost').pathname;
- const asset=path.startsWith('/static/media-engine/')?path.slice('/static/media-engine/'.length):null;
- if(!allowed.has(path)&&!(asset&&/^(?:manifest\.json|(?:wrapper|core)\/[a-zA-Z0-9_.-]+)$/.test(asset))){res.writeHead(404);res.end();return}
- const f=asset?resolve(assets,asset):new URL('../cloudflare-rh/public'+path,import.meta.url);
+ if(path.startsWith(MEDIA_PREFIX)){
+  const response=await mediaAssetResponse(new Request(new URL(req.url,'http://localhost'),{method:req.method,headers:req.headers}),env);
+  if(response.status===200&&req.method==='GET')served.add(path);
+  res.writeHead(response.status,Object.fromEntries(response.headers));
+  if(response.body)await pipeline(Readable.fromWeb(response.body),res);else res.end();
+  return;
+ }
+ if(!allowed.has(path)){res.writeHead(404);res.end();return}
+ const f=new URL('../cloudflare-rh/public'+path,import.meta.url);
  const mime={'.html':'text/html','.js':'text/javascript','.json':'application/json','.wasm':'application/wasm'}[extname(path)]||'application/octet-stream';
  res.writeHead(200,{'Content-Type':mime,'Content-Security-Policy':"default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'unsafe-inline'; worker-src 'self'; connect-src 'self'; form-action 'none'; base-uri 'none'"});res.end(await readFile(f));
  }catch{res.destroy()}});
@@ -61,6 +72,7 @@ try{
  }
  console.log('真实 WASM 九项操作：WAV/MP3、MP4/WebM、静音、压缩、裁剪、PNG、SRT 输出检查完成');
  assert.deepEqual(external,[]);assert.deepEqual(posts,[]);assert.deepEqual(errors,[]);
+ assert.ok(counts.head>=9);assert.ok(counts.get>0);for(const name of ['manifest.json','wrapper/index.js','wrapper/worker.js','core/ffmpeg-core.js','core/ffmpeg-core.wasm'])assert.ok(served.has(MEDIA_PREFIX+name),'资源未经过正式路由：'+name);
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
  await page.locator('#clear').click();assert.ok(await page.locator('#save').isHidden());
  console.log('真实 FFmpeg.wasm Chromium：原创 PCM 音频转码、44.1kHz 双声道、真实下载字节、本地隐私及移动视口验收通过');
