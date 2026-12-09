@@ -222,6 +222,7 @@ export default {async scheduled(){console.log("RH historical collection retired;
 const u=new URL(request.url),p=u.pathname;
 if(p.startsWith('/texlyre/core/busytex/'))return unifiedAssetResponse(request,env);
 if(p.startsWith(MEDIA_PREFIX))return mediaAssetResponse(request,env);
+if(p.startsWith('/api/network-lab/'))return networkLab(request,env);
 if(p.startsWith("/api/exam/"))return examGateway(request,env,u);
 if(p.startsWith("/api/open-math/local/"))return omLocal(request,env,u);
 if(p.startsWith("/api/open-math/")){
