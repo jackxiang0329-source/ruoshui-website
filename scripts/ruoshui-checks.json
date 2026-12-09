@@ -143,6 +143,10 @@
         "scripts/test-ruoshui-backup-crypto.mjs"
       ],
       [
+        "--experimental-sqlite",
+        "scripts/test-ruoshui-session-retention.mjs"
+      ],
+      [
         "scripts/test-rhmath-network-core.mjs"
       ],
       [
