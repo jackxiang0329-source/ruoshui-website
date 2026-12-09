@@ -127,24 +127,60 @@ def useful_title(value):
     value = clean(value, "")
     return value if value and not re.fullmatch(r"(?:\d+|pdf|download|下载|附件|file|document|untitled)(?:\.pdf)?", value, re.I) else ""
 
+def extract_doi(text):
+    match = re.search(r"\b10\.\d{4,9}/[-._;()/:A-Z0-9]+", text, re.I)
+    return match.group().rstrip(".,;:")[:300] if match else ""
+
+def document_type(title, section):
+    source = title + " " + section
+    for name, pattern in (
+        ("试题及解析", r"试题及(?:解答|答案|解析)|试卷及(?:答案|解析)|exam.*solutions"),
+        ("试题", r"试题|试卷|真题|exam(?:ination)?|contest problems"),
+        ("答案解析", r"答案|解答|解析|solutions"),
+        ("讲义", r"讲义|lecture notes|课程笔记"),
+        ("教材", r"教材|教科书|textbook"),
+        ("论文", r"论文|preprint|research paper|journal article"),
+        ("习题", r"习题|练习|exercises"),
+    ):
+        if re.search(pattern, source, re.I):
+            return name
+    return "其他资料"
+
 def file_details(path, link, url, filename):
     title, text = "", ""
+    meta = dict(author="", doi_candidate="", pages=None, extraction="unavailable", year_candidate="")
     # 可选本地 PDF 内容识别；无依赖也可以按网页和原名工作。
     try:
         if path.stat().st_size > 25 * 1024**2:
             raise ValueError("超出可选文本提取大小")
         from pypdf import PdfReader
         reader = PdfReader(str(path), strict=False)
-        if not reader.is_encrypted:
-            title = useful_title((reader.metadata or {}).get("/Title", ""))
-            if len(reader.pages):
-                text = (reader.pages[0].extract_text() or "")[:4000]
+        if reader.is_encrypted:
+            meta["extraction"] = "encrypted"
+        else:
+            props = reader.metadata or {}
+            title = useful_title(props.get("/Title", ""))
+            meta["author"] = str(props.get("/Author") or "").strip()[:300]
+            meta["pages"] = len(reader.pages)
+            chunks = []
+            for page in reader.pages[:min(3, len(reader.pages))]:
+                chunks.append((page.extract_text() or "")[:4000])
+            text = "\n".join(chunks)[:12000]
+            meta["extraction"] = "text" if len(text.strip()) >= 30 else "needs_ocr"
+            meta["doi_candidate"] = extract_doi(" ".join((str(props.get("/Subject") or ""), str(props.get("/Keywords") or ""), text)))
+    except ImportError:
+        meta["extraction"] = "dependency_missing"
     except Exception:
-        pass
+        meta["extraction"] = "unavailable"
     name = unquote(filename or urlsplit(url).path.rsplit("/", 1)[-1])
     name = re.sub(r"\.pdf$", "", name, flags=re.I)
     link = re.sub(r"\.pdf$", "", link.strip(), flags=re.I)
-    return title or useful_title(link) or useful_title(name) or clean(name), text
+    title = title or useful_title(link) or useful_title(name) or clean(name)
+    year = re.search(r"(?<!\d)(19\d{2}|20\d{2})(?!\d)", title + " " + link)
+    meta["year_candidate"] = year.group() if year else ""
+    # 摘要只保存在本机台账；不是完整正文，不上传。
+    meta["text_excerpt"] = text[:2000]
+    return title, text, meta
 
 def append_record(path, record):
     with path.open("a", encoding="utf-8") as handle:
@@ -553,15 +589,18 @@ def collect(start, output, depth=1, stop=None, emit=print, dynamic=False):
                         stats["resumed"] += 1
                     clear_checkpoint(root, url, saved_partial)
                     saved_partial = None
+                    title, text, meta = file_details(tmp, label, final, response.headers.get_filename())
+                    meta["document_type"] = document_type(title, section)
+                    meta["category"] = classify(title, section, text)[0]
                     if sha in hashes and hashes[sha].is_file() and digest_file(hashes[sha]) == sha:
                         stats["duplicates"] += 1
                         target = hashes[sha]
                         row = dict(url=final, requested_url=url, source=source, title=target.stem, path=target.relative_to(root).as_posix(), sha256=sha, size=size, etag=response.headers.get("ETag"), last_modified=response.headers.get("Last-Modified"))
+                        row.update(meta)
                         append_record(manifest, row)
                         url_records[url] = (row, target)
                         emit("重复，跳过：" + target.name)
                         continue
-                    title, text = file_details(tmp, label, final, response.headers.get_filename())
                     folder = root.joinpath(*map(clean, classify(title, section, text)))
                     if not folder.resolve().is_relative_to(root):
                         raise ValueError("不允许写入资料目录之外")
@@ -581,6 +620,7 @@ def collect(start, output, depth=1, stop=None, emit=print, dynamic=False):
                         stats["downloaded"] += 1
                     hashes[sha] = target
                     row = dict(url=final, requested_url=url, source=source, title=title, path=target.relative_to(root).as_posix(), sha256=sha, size=size, etag=response.headers.get("ETag"), last_modified=response.headers.get("Last-Modified"))
+                    row.update(meta)
                     append_record(manifest, row)
                     url_records[url] = (row, target)
                     emit("已归档：" + target.relative_to(root).as_posix())
@@ -719,6 +759,11 @@ def self_test():
                 server.shutdown()
                 server.server_close()
                 thread.join()
+        def test_bibliographic_candidates(self):
+            self.assertEqual(extract_doi("doi: 10.1000/ABC-12."), "10.1000/ABC-12")
+            self.assertEqual(extract_doi("no DOI"), "")
+            self.assertEqual(document_type("2025 数学竞赛试题及解析", ""), "试题及解析")
+            self.assertEqual(document_type("lecture notes", ""), "讲义")
         def test_batch_report_cancelled(self):
             with tempfile.TemporaryDirectory() as directory:
                 stop = threading.Event()
