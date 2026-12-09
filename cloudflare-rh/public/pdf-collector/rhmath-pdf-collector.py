@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """RHMath 本机 PDF 采集器。仅扫描用户指定的同源公开网页。Python 3.10+。"""
 import argparse
+import csv
 import hashlib
 import json
 import os
@@ -160,6 +161,42 @@ def load_records(path, root):
             except (ValueError, KeyError, TypeError, OSError):
                 continue
     return hashes
+
+def csv_safe(value):
+    # 避免 Excel 把来源站点提供的标题等内容解释为公式。
+    text = str(value if value is not None else "")
+    return "'" + text if text.lstrip().startswith(("=", "+", "-", "@")) or text.startswith(("\t", "\r", "\n")) else text
+
+def export_catalog(output):
+    base = Path(output).expanduser().resolve()
+    base.mkdir(parents=True, exist_ok=True)
+    rows = {}
+    for manifest in sorted(base.glob("*/RHMath-PDF-采集记录.jsonl")):
+        root = manifest.parent.resolve()
+        if not root.is_relative_to(base) or manifest.is_symlink():
+            continue
+        for url, (row, target) in load_url_records(manifest, root).items():
+            if url != (row.get("requested_url") or row.get("url")):
+                continue
+            rows[(root.name, url)] = dict(
+                website=root.name, title=row.get("title"), source=row.get("source"),
+                url=url, final_url=row.get("url"), path=target.relative_to(base).as_posix(),
+                sha256=row.get("sha256"), size=row.get("size"))
+    fields = ("website", "title", "source", "url", "final_url", "path", "sha256", "size")
+    with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8-sig", newline="", dir=base, prefix=".rhmath-csv-", delete=False) as handle:
+        temp = Path(handle.name)
+        writer = csv.DictWriter(handle, fieldnames=fields)
+        writer.writerow(dict(zip(fields, ("网站", "标题", "来源页面", "请求地址", "最终地址", "相对路径", "SHA-256", "字节数"))))
+        for row in rows.values():
+            writer.writerow({key: csv_safe(row.get(key)) for key in fields})
+    target = base / "RHMath-PDF-资料目录.csv"
+    try:
+        if target.is_symlink():
+            raise ValueError("不允许覆盖符号链接")
+        os.replace(temp, target)
+    finally:
+        temp.unlink(missing_ok=True)
+    return target, len(rows)
 
 def load_url_records(path, root):
     records = {}
@@ -520,6 +557,18 @@ def self_test():
             scope = origin("https://example.com/a")
             self.assertEqual(same_link("https://example.com/a", "x.pdf#page=2", scope), "https://example.com/x.pdf")
             self.assertIsNone(same_link("https://example.com/a", "//other.com/x.pdf", scope))
+        def test_catalog(self):
+            with tempfile.TemporaryDirectory() as directory:
+                root = Path(directory).resolve() / "example.com"
+                root.mkdir()
+                file = root / "a.pdf"
+                file.write_bytes(b"test")
+                record = dict(path="a.pdf", sha256=digest_file(file), url="https://example.com/a.pdf", title="=1+1", size=4)
+                append_record(root / "RHMath-PDF-采集记录.jsonl", record)
+                path, count = export_catalog(directory)
+                self.assertEqual(count, 1)
+                self.assertIn("'=1+1", path.read_text(encoding="utf-8-sig"))
+                self.assertEqual(csv_safe(" @SUM(1)"), "' @SUM(1)")
         def test_retry_policy(self):
             from email.message import Message
             headers = Message()
@@ -721,6 +770,16 @@ def gui():
         except OSError as exc:
             messagebox.showerror("目录错误", str(exc))
     ttk.Button(controls, text="打开保存目录", command=open_folder).pack(side="left")
+    def export():
+        try:
+            if worker and worker.is_alive():
+                messagebox.showinfo("资料目录", "请先结束当前采集任务。")
+                return
+            path, count = export_catalog(folder.get())
+            messagebox.showinfo("资料目录", "已导出 " + str(count) + " 条来源记录：\n" + str(path))
+        except (OSError, ValueError) as exc:
+            messagebox.showerror("导出失败", str(exc))
+    ttk.Button(controls, text="导出 CSV 目录", command=export).pack(side="left", padx=8)
     def poll():
         while not events.empty():
             item = events.get()
@@ -744,13 +803,16 @@ def gui():
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--self-test", action="store_true")
+    parser.add_argument("--export-catalog", action="store_true", help="导出保存目录中已有来源台账")
     parser.add_argument("--url")
     parser.add_argument("--output", default="RHMath-PDF")
     parser.add_argument("--depth", type=int, default=1)
     args = parser.parse_args()
     if args.self_test:
         raise SystemExit(self_test())
-    if args.url:
+    if args.export_catalog:
+        print(export_catalog(args.output))
+    elif args.url:
         collect(args.url, args.output, args.depth)
     else:
         gui()
