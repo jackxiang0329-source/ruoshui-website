@@ -42,7 +42,7 @@ export function prepareSpeechAudio(bytes){
   if(x<=-1||x>=32767/32768)clipped++;
  }
  const dc=sum/n,rms=Math.sqrt(Math.max(0,squares/n-dc*dc));
- if(max-min<=1/32768)throw Error('音频为静音或近乎恒定信号，请检查音轨或重新录制');
+ if(max-min<=1/32768){const e=Error('音频为静音或近乎恒定信号，请检查音轨或重新录制');e.code='SPEECH_CONSTANT';throw e}
  const warnings=[];
  if(clipped/n>=0.01)warnings.push('音频存在明显满幅削波，原始失真无法恢复');
  if(rms<0.003)warnings.push('音频交流有效电平很低，可能影响识别');
