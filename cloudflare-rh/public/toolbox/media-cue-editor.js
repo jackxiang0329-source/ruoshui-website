@@ -46,12 +46,14 @@ function searchBatch(){
  resetBatch();try{const r=findSubtitleText(source.value,$('cueFind').value);$('cueBatchStatus').textContent='匹配 '+r.matches.length+' 条字幕，共 '+r.occurrences+' 处。'+(r.matches.length?' 序号：'+r.matches.slice(0,30).map(x=>x.index+1).join('、')+(r.matches.length>30?'…':''):'')}catch(e){$('cueBatchStatus').textContent='搜索失败：'+e.message}
 }
 function previewBatch(action){
- resetBatch();try{if(dirty())throw Error('请先应用本条修改或重新载入');const before=source.value,r=batchSubtitle(before,action,{term:$('cueFind').value,replacement:$('cueReplacement').value});if(!r.changed){$('cueBatchStatus').textContent='没有需要修改的条目。';return}batchDraft={before,r};$('cueBatchApply').disabled=false;$('cueBatchStatus').textContent='预计修改 '+r.changed+' 条'+(action==='replace'?'，替换 '+r.occurrences+' 处':'')+'；确认后才更新原文。'}catch(e){$('cueBatchStatus').textContent='预览失败：'+e.message}
+ resetBatch();try{if(dirty())throw Error('请先应用本条修改或重新载入');const before=source.value,options=action==='calibrate'?Object.fromEntries(['sourceA','sourceB','targetA','targetB'].map(k=>[k,parseTime($('cueCal'+k).value,'vtt')])):{term:$('cueFind').value,replacement:$('cueReplacement').value},r=batchSubtitle(before,action,options);if(!r.changed){$('cueBatchStatus').textContent='没有需要修改的条目。';return}batchDraft={before,r};$('cueBatchApply').disabled=false;$('cueBatchStatus').textContent='预计修改 '+r.changed+' 条'+(action==='replace'?'，替换 '+r.occurrences+' 处':action==='calibrate'?'，倍率 '+r.calibration.ratio.toFixed(6)+'，最大偏移 '+r.calibration.maxShift+' 毫秒；第 '+(r.calibration.example.index+1)+' 条起点 '+formatTime(r.calibration.example.before,'vtt')+' → '+formatTime(r.calibration.example.after,'vtt'):'')+'；确认后才更新原文。'}catch(e){$('cueBatchStatus').textContent='预览失败：'+e.message}
 }
 function applyBatch(){
  try{if(!batchDraft||batchDraft.before!==source.value)throw Error('预览已失效，请重新预览');if(dirty())throw Error('请先应用本条修改或重新载入');const {before,r}=batchDraft;const i=index>=0?index:0;if(!history.record(before,r.text,i,0))return;publish(r.text,0);$('cueBatchStatus').textContent='已应用批量编辑，修改 '+r.changed+' 条；可撤销，请重新预览或导出。'}catch(e){resetBatch();$('cueBatchStatus').textContent='应用失败：'+e.message}
 }
 $('cueFind').addEventListener('input',resetBatch);$('cueReplacement').addEventListener('input',resetBatch);
+for(const k of ['sourceA','sourceB','targetA','targetB'])$('cueCal'+k).addEventListener('input',resetBatch);
+$('cueCalPreview').addEventListener('click',()=>previewBatch('calibrate'));
 $('cueSearch').addEventListener('click',searchBatch);$('cueReplacePreview').addEventListener('click',()=>previewBatch('replace'));$('cueSortPreview').addEventListener('click',()=>previewBatch('sort'));$('cueBatchApply').addEventListener('click',applyBatch);
 $('cueLoad').addEventListener('click',load);
 for(const [id,action] of [['cueUpdate','update'],['cueDelete','delete'],['cueMerge','merge'],['cueSplit','split']])$(id).addEventListener('click',()=>apply(action));
