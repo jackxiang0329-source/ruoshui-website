@@ -127,6 +127,10 @@
         "scripts/test-ruoshui-account-session-api.mjs"
       ],
       [
+        "--experimental-sqlite",
+        "scripts/test-ruoshui-google-identity.mjs"
+      ],
+      [
         "scripts/test-ruoshui-account-center.mjs"
       ],
       [
