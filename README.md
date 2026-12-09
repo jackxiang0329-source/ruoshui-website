@@ -16,6 +16,8 @@
 
 ## 快速入口
 
+- [GameAnything 游戏创作工作台](cloudflare-rh/public/gameanything.html)：本机任务书及 [AetherLabsAI 上游](https://github.com/AetherLabsAI/GameAnything) 运行指引；不含云端游戏执行器。
+
 - [当前源码版本与验收索引](docs/RHMATH-CURRENT.zh-CN.md) · [全功能目录](https://rhmath.pages.dev/research-hub.html) · [一体化工作台](https://rhmath.pages.dev/latex.html)（目标上线地址，最新部署未确认）。
 
 - [RHMath 综合智能工作平台开发需求](docs/RHMATH-REQUIREMENTS.zh-CN.md)：长期产品目标、P0/P1/P2 优先级、开源复用、实际开发与严格验收规范；每轮 RHMath 迭代以此为准。
