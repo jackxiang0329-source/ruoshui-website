@@ -196,6 +196,15 @@ export function mountEditorTools(root,source,onEdit,onCompositionStart=()=>{}){
  refresh();return {refresh,isComposing:()=>composing};
 }
 
+
+// Emergency snapshots are intentionally NOT normal importable library backups.
+// Preserve current form values and raw storage independently, even if validation fails.
+export function recoverySnapshot(library,draft,reason='manual'){
+ if(!library||typeof library!=='object'||!draft||typeof draft!=='object'||typeof draft.body!=='string')throw Error('无法生成应急快照');
+ if(!['manual','storage-conflict','storage-error','capacity'].includes(reason))throw Error('无效应急原因');
+ return JSON.stringify({format:'rhmath-mdnice-recovery-v1',reason,library,draft:{id:library.active,title:String(draft.title??''),folder:String(draft.folder??''),body:draft.body,theme:String(draft.theme??''),style:draft.style,publish:draft.publish}},null,2);
+}
+
 // Preview-only layout: never rewrite LaTeX or the exported document.
 export function fitPreviewMath(root){
  if(!root||root.clientWidth<=0)return {fitted:0,fallback:0};
