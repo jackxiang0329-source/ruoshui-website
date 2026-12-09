@@ -9,10 +9,11 @@ import {Readable} from 'node:stream';
 import {pipeline} from 'node:stream/promises';
 import {MEDIA_PREFIX,mediaAssetResponse} from '../cloudflare-rh/src/media-asset-route.mjs';
 import {fileMediaFixture} from './rhmath-media-test-assets.mjs';
+import {inspectSpeechWav} from '../cloudflare-rh/public/toolbox/media-speech-audio.js';
 const deps=process.env.RHMATH_MEDIA_BROWSER_DEPS,assets=process.env.RHMATH_MEDIA_ENGINE_DIR;if(!deps||!assets)throw Error('需要独立测试依赖及引擎资源');
 const {chromium}=createRequire(join(deps,'package.json'))('playwright');
 const {env,counts}=await fileMediaFixture(assets),served=new Set();
-const allowed=new Set(['/toolbox/media-local.html','/toolbox/media-local.js','/toolbox/media-local-core.js']);
+const allowed=new Set(['/toolbox/media-local.html','/toolbox/media-local.js','/toolbox/media-local-core.js','/toolbox/media-speech-audio.js']);
 const server=createServer(async(req,res)=>{try{
  const path=new URL(req.url,'http://localhost').pathname;
  if(path.startsWith(MEDIA_PREFIX)){
@@ -60,17 +61,18 @@ try{
   const path=join(tmp,download.suggestedFilename());await download.saveAs(path);
   return {path,data:await readFile(path)};
  }
- for(const op of ['mp4','webm','mp3','mute','compress','trim','frame','subtitle']){
+ for(const op of ['mp4','webm','mp3','speech','mute','compress','trim','frame','subtitle']){
   const output=await convert(op);assert.ok(output.data.length>0,op);
   if(op==='subtitle'){assert.match(output.data.toString('utf8'),/RHMath synthetic subtitle/);assert.match(output.data.toString('utf8'),/00:00:00,1\d\d --> 00:00:01,6\d\d/);continue}
   if(op==='frame'){assert.deepEqual([...output.data.subarray(0,8)],[137,80,78,71,13,10,26,10]);assert.equal(output.data.readUInt32BE(16),160);assert.equal(output.data.readUInt32BE(20),120);continue}
   const info=JSON.parse(execFileSync('ffprobe',['-v','error','-show_streams','-show_format','-of','json',output.path],{encoding:'utf8',timeout:30000}));
   const v=info.streams.find(s=>s.codec_type==='video'),a=info.streams.find(s=>s.codec_type==='audio');
-  if(op==='mp3'){assert.equal(a?.codec_name,'mp3');assert.equal(v,undefined)}
+  if(op==='speech'){assert.equal(a?.codec_name,'pcm_s16le');assert.equal(a?.sample_rate,'16000');assert.equal(a?.channels,1);assert.equal(v,undefined);const speech=inspectSpeechWav(output.data);assert.ok(speech.seconds>=1.8&&speech.seconds<=2.2);assert.match(await page.locator('#status').innerText(),/尚未执行语音识别/)}
+  else if(op==='mp3'){assert.equal(a?.codec_name,'mp3');assert.equal(v,undefined)}
   else {assert.equal(v?.codec_name,op==='webm'?'vp9':'h264');assert.equal(v.width%2,0);assert.equal(v.height%2,0);if(op==='mute')assert.equal(a,undefined);else assert.equal(a?.codec_name,op==='webm'?'opus':'aac')}
   if(op==='trim'){const d=Number(info.format.duration);assert.ok(d>=0.6&&d<=1.1,'trim duration '+d)}
  }
- console.log('真实 WASM 九项操作：WAV/MP3、MP4/WebM、静音、压缩、裁剪、PNG、SRT 输出检查完成');
+ console.log('真实 WASM 十项操作：WAV/转写专用 PCM/MP3、MP4/WebM、静音、压缩、裁剪、PNG、SRT 输出检查完成');
  assert.deepEqual(external,[]);assert.deepEqual(posts,[]);assert.deepEqual(errors,[]);
  assert.ok(counts.head>=9);assert.ok(counts.get>0);for(const name of ['manifest.json','wrapper/index.js','wrapper/worker.js','core/ffmpeg-core.js','core/ffmpeg-core.wasm'])assert.ok(served.has(MEDIA_PREFIX+name),'资源未经过正式路由：'+name);
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
