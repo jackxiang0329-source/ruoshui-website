@@ -1,4 +1,4 @@
-import {themeHtml,validateOrigin,safeRasterData,prepareAiSnapshot,aiSnapshotMatches,buildAiRequest,parseAiCompletion,applyAiSnapshot} from './mdnice-core.js';
+import {themeHtml,validateOrigin,safeRasterData,prepareAiSnapshot,aiSnapshotMatches,buildAiRequest,parseAiCompletion,applyAiSnapshot,validatePublishedImage} from './mdnice-core.js';
 import {LIBRARY_KEY,initialLibrary,activeDocument,editDocument,checkpoint,restoreCheckpoint,addDocument,removeDocument,encodeLibrary,validateLibrary,persistLibrary,mergeBackup,DEFAULT_STYLE,normalizeStyle,savePreset,removePreset,applyPreset,mergePresets,validatePresets,validateAssets,addAsset,renameAsset,removeAsset,assetMarkdown} from './mdnice-library.js';
 const $=id=>document.getElementById(id), source=$('source'), key='rhmath.markdown.draft.v1';
 const id=()=>crypto.randomUUID();
@@ -58,7 +58,7 @@ function showAsset(){
  const asset=selectedAsset();$('assetPreview').hidden=!asset;
  if(asset)$('assetPreview').src=asset.data;else $('assetPreview').removeAttribute('src');
  for(const id of ['assetInsert','assetRename','assetDelete','assetDownload'])$(id).disabled=!asset;
- $('assetName').value=asset?.name??'';
+ $('assetName').value=asset?.name??'';imageHostControls();
 }
 $('assetSelect').onchange=showAsset;$('assetQuery').oninput=refreshAssets;
 $('assetRename').onclick=()=>{const a=selectedAsset();if(a)change(x=>renameAsset(x,a.id,$('assetName').value))};
@@ -332,6 +332,60 @@ $('syncPush').onclick=()=>{
  });
 };
 window.addEventListener('pagehide',()=>{syncController?.abort();$('syncToken').value=''});
+
+
+let imageHostReady=false,imageHostBusy=false,imageHostAbort=null;
+const imageHostStatus=t=>$('imageHostStatus').textContent=t;
+function imageHostControls(){
+ const tokenOK=/^rhmath-sync-[A-Za-z0-9_-]{43,128}$/.test($('imageHostToken').value),valid=imageHostReady&&!imageHostBusy&&tokenOK;
+ for(const k of ['imageHostCheck','imageHostToken','imageHostSlot'])$(k).disabled=imageHostBusy;
+ $('imageHostLookup').disabled=!valid;$('imageHostPublish').disabled=!valid||!selectedAsset()?.data.startsWith('data:image/jpeg;base64,');
+ $('imageHostCancel').disabled=!imageHostBusy;
+}
+function showPublishedUrl(url){$('imageHostUrl').value=url||''}
+$('imageHostToken').oninput=()=>{showPublishedUrl('');imageHostControls()};
+$('imageHostSlot').onchange=()=>showPublishedUrl('');
+$('imageHostClear').onclick=()=>{imageHostAbort?.abort();$('imageHostToken').value='';showPublishedUrl('');imageHostControls();imageHostStatus('已清除访问令牌；不会撤销已公开的图片。')};
+$('imageHostCancel').onclick=()=>imageHostAbort?.abort();
+async function withImageHost(fn){
+ if(imageHostBusy)return;imageHostBusy=true;const controller=new AbortController();imageHostAbort=controller;imageHostControls();
+ const timeout=setTimeout(()=>controller.abort(),30000);
+ try{await fn(controller.signal)}catch(e){imageHostStatus(controller.signal.aborted?'请求已取消或超时；若已发布，请查询对应位置。':'图床操作失败：'+e.message)}
+ finally{clearTimeout(timeout);imageHostBusy=false;imageHostAbort=null;imageHostControls()}
+}
+const hostFetch=(path,signal,options={})=>fetch('/api/mdnice/v1/images/'+path,{...options,signal,cache:'no-store',credentials:'omit',redirect:'error',referrerPolicy:'no-referrer'});
+$('imageHostCheck').onclick=()=>withImageHost(async signal=>{
+ imageHostReady=false;showPublishedUrl('');
+ const r=await hostFetch('status',signal),v=await r.json();signal.throwIfAborted();
+ imageHostReady=r.ok&&v.configured===true&&v.slots===20&&v.maxBytes===27000;
+ imageHostStatus(imageHostReady?'图床已配置；仅明确发布的 JPEG 会成为公开链接。':'公开图床未启用。');
+});
+$('imageHostLookup').onclick=()=>withImageHost(async signal=>{
+ const slot=Number($('imageHostSlot').value);showPublishedUrl('');
+ const r=await hostFetch(String(slot),signal,{headers:{Authorization:'Bearer '+$('imageHostToken').value}});
+ if(r.status===404){imageHostStatus('该位置尚无图片。');return}
+ if(!r.ok)throw Error('HTTP '+r.status);
+ const data=await r.json();signal.throwIfAborted();showPublishedUrl(validatePublishedImage(data,location.origin,slot));imageHostStatus('已读取公开图片链接。');
+});
+$('imageHostPublish').onclick=()=>{
+ const asset=selectedAsset(),slot=Number($('imageHostSlot').value),token=$('imageHostToken').value;
+ if(!imageHostReady||imageHostBusy||!asset?.data.startsWith('data:image/jpeg;base64,')||!Number.isInteger(slot)||slot<1||slot>20)return;
+ if(!confirm('公开发布图片「'+asset.name+'」到位置 '+slot+'？任何持有链接的人都可以访问，第三方可能保存副本；不会上传文章正文。已占用的位置不可覆盖。'))return;
+ const bytes=Uint8Array.from(atob(asset.data.split(',')[1]),c=>c.charCodeAt(0));
+ withImageHost(async signal=>{
+  showPublishedUrl('');
+  const r=await hostFetch(String(slot),signal,{method:'PUT',headers:{Authorization:'Bearer '+token,'Content-Type':'image/jpeg','If-None-Match':'*'},body:bytes});
+  signal.throwIfAborted();
+  if(r.status===412){imageHostStatus('位置已被占用，未覆盖原图。请选择空位置或查询旧链接。');return}
+  if(!r.ok)throw Error('HTTP '+r.status);
+  const data=await r.json();signal.throwIfAborted();
+  const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('');
+  signal.throwIfAborted();if(data.sha256!==hash)throw Error('返回图片摘要不匹配');
+  showPublishedUrl(validatePublishedImage(data,location.origin,slot));imageHostStatus('图片已公开发布。复制链接后可在目标平台使用；主站仍不会自动加载外部图片。');
+ });
+};
+$('imageHostCopy').onclick=async()=>{const url=$('imageHostUrl').value;if(!url)return;try{await navigator.clipboard.writeText(url);imageHostStatus('已复制公开链接。')}catch{$('imageHostUrl').select();imageHostStatus('剪贴板不可用，请手动复制。')}};
+window.addEventListener('pagehide',()=>{imageHostAbort?.abort();$('imageHostToken').value=''});
 
 $('md').onclick=()=>save(source.value,'rhmath-article.md','text/markdown;charset=utf-8');
 $('html').onclick=()=>{if(rendered!==null)save(rendered,'rhmath-article.html','text/html;charset=utf-8')};
