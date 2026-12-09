@@ -54,3 +54,10 @@ const allSilent=batchRuntime();await assert.rejects(runBatchAsr(allSilent.runtim
 const failing=batchRuntime(2);await assert.rejects(runBatchAsr(failing.runtime,long,'chinese',10),/batch inference failed/);assert.equal(failing.stats().invocations,2);assert.equal(failing.stats().releases,1);
 await assert.rejects(runBatchAsr(batchRuntime().runtime,long,'unknown',10));await assert.rejects(runBatchAsr(batchRuntime().runtime,long,'auto',9));await assert.rejects(runBatchAsr(batchRuntime().runtime,long.subarray(0,-1),'auto',10));
 console.log('长音频连续ASR：模型单次加载、串行推理、全局字幕时间轴、恒定段跳过、异常失败关闭及释放通过（模拟模型）');
+
+const enhancedShort=batchRuntime(),enhancedShortResult=await runLocalAsr(enhancedShort.runtime,batchWav(32000,i=>Math.round(6000*Math.sin(2*Math.PI*20*i/16000))),'auto',()=>{},'enhanced');
+assert.equal(enhancedShortResult.enhancement.samples,32000);assert.ok(enhancedShortResult.enhancement.afterRms<enhancedShortResult.enhancement.beforeRms*.15);assert.equal(enhancedShort.stats().loads,1);
+const enhancedBatch=batchRuntime(),enhancedBatchResult=await runBatchAsr(enhancedBatch.runtime,batchWav(25*16000,i=>Math.round(6000*Math.sin(2*Math.PI*20*i/16000))),'auto',10,()=>{},'enhanced');
+assert.equal(enhancedBatchResult.enhancement.samples,400000);assert.ok(enhancedBatchResult.enhancement.afterRms<enhancedBatchResult.enhancement.beforeRms*.15);assert.equal(enhancedBatch.stats().loads,1);assert.equal(enhancedBatch.stats().releases,1);
+assert.equal(merged.enhancement,undefined);await assert.rejects(runLocalAsr(batchRuntime().runtime,long.subarray(0,44),'auto',()=>{},'unknown'),/未知/);await assert.rejects(runBatchAsr(batchRuntime().runtime,long,'auto',10,()=>{},'unknown'),/未知/);
+console.log('可选增强模式：短音频、连续ASR电平汇总、模型复用与无效模式校验通过（模拟模型）');
