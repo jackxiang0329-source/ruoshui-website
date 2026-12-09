@@ -1,0 +1,23 @@
+name: RHMath media gateway acceptance
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  media:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check media gateway and browser controller
+        run: |
+          node --check cloudflare-rh/src/media-gateway.mjs
+          node --check cloudflare-rh/public/toolbox/media.js
+          node --check cloudflare-rh/src/worker.js
+          node scripts/test-rhmath-media.mjs
