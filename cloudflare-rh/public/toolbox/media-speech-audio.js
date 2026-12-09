@@ -122,7 +122,9 @@ export function validateSpeechPlan(plan,targetSeconds){
 
 // 可选传统 DSP：80 Hz 二阶 Butterworth 高通与保守低能量衰减。
 // 不分离声源、不做神经降噪；不改变采样数，默认不启用。
-export function enhanceSpeechAudio(input){
+export const SPEECH_PREPROCESS_MODES=Object.freeze(['standard','enhanced','enhanced50','enhanced60']);
+export function enhanceSpeechAudio(input,hum=0){
+ if(![0,50,60].includes(hum))throw Error('无效电源频率');
  if(!(input instanceof Float32Array)||!input.length||input.length>SPEECH_RATE*SPEECH_MAX_SECONDS)throw Error('增强音频样本范围无效');
  const n=input.length,out=new Float32Array(n),w=2*Math.PI*80/SPEECH_RATE,c=Math.cos(w),alpha=Math.sin(w)/Math.SQRT2,a0=1+alpha;
  const b0=(1+c)/(2*a0),b1=-(1+c)/a0,b2=b0,a1=-2*c/a0,a2=(1-alpha)/a0;
@@ -131,6 +133,14 @@ export function enhanceSpeechAudio(input){
   const x=input[i];if(!Number.isFinite(x)||Math.abs(x)>1)throw Error('增强音频包含非法样本');
   const y=b0*x+b1*x1+b2*x2-a1*y1-a2*y2;
   x2=x1;x1=x;y2=y1;y1=y;out[i]=y;preSq+=x*x;prePeak=Math.max(prePeak,Math.abs(x));
+ }
+ // 窄带陷波仅按用户指定电源频率启用；抑制基频及前三个谐波，不推断噪声来源。
+ if(hum){
+  for(let harmonic=1;harmonic<=4;harmonic++){
+   const theta=2*Math.PI*hum*harmonic/SPEECH_RATE,cos=Math.cos(theta),a=Math.sin(theta)/40,d=1+a;
+   let x1=out[0],x2=x1,y1=x1,y2=x1;
+   for(let i=0;i<n;i++){const x=out[i],y=(x-2*cos*x1+x2+2*cos*y1-(1-a)*y2)/d;x2=x1;x1=x;y2=y1;y1=y;out[i]=y}
+  }
  }
  const frame=320,frames=Math.floor(n/frame),levels=new Float32Array(frames);
  for(let j=0;j<frames;j++){let q=0;for(let i=j*frame;i<(j+1)*frame;i++)q+=out[i]*out[i];levels[j]=Math.sqrt(q/frame)}
@@ -149,13 +159,13 @@ export function enhanceSpeechAudio(input){
  }
  const scale=postPeak>.98?.98/postPeak:1;
  for(let i=0;i<n;i++){out[i]*=scale;postSq+=out[i]*out[i]}
- return {audio:out,metrics:{samples:n,beforeRms:Math.sqrt(preSq/n),afterRms:Math.sqrt(postSq/n),beforePeak:prePeak,afterPeak:postPeak*scale,noiseFloor:floor,gateApplied:gate,attenuatedFrames:attenuated},warnings:['已启用传统 80 Hz 高通；非神经网络降噪',...(gate?['已对低能量区间应用平滑衰减，可能影响弱声']:['未检测到足够电平差异，未启用低能量衰减']),...(scale<1?['增强音频已限制峰值']:[])]};
+ return {audio:out,metrics:{samples:n,beforeRms:Math.sqrt(preSq/n),afterRms:Math.sqrt(postSq/n),beforePeak:prePeak,afterPeak:postPeak*scale,noiseFloor:floor,gateApplied:gate,attenuatedFrames:attenuated},warnings:['已启用传统 80 Hz 高通；非神经网络降噪',...(hum?['已启用 '+hum+' Hz 电源嗡声及前三个谐波陷波；可能影响同频语音']:[]),...(gate?['已对低能量区间应用平滑衰减，可能影响弱声']:['未检测到足够电平差异，未启用低能量衰减']),...(scale<1?['增强音频已限制峰值']:[])]};
 }
 export function prepareSpeechForAsr(bytes,mode='standard'){
- if(!['standard','enhanced'].includes(mode))throw Error('未知音频预处理模式');
+ if(!SPEECH_PREPROCESS_MODES.includes(mode))throw Error('未知音频预处理模式');
  const prepared=prepareSpeechAudio(bytes);
  if(mode==='standard')return prepared;
- const enhanced=enhanceSpeechAudio(prepared.audio);
+ const enhanced=enhanceSpeechAudio(prepared.audio,mode==='enhanced50'?50:mode==='enhanced60'?60:0);
  return {...prepared,audio:enhanced.audio,warnings:[...prepared.warnings,...enhanced.warnings],enhancement:enhanced.metrics};
 }
 
@@ -185,7 +195,8 @@ export function encodeSpeechPreview(audio){
  for(let i=0;i<audio.length;i++){const x=audio[i];if(!Number.isFinite(x)||Math.abs(x)>1)throw Error('试听含非法样本');v.setInt16(44+i*2,Math.max(-32768,Math.min(32767,Math.round(x*32768))),true)}
  return out;
 }
-export function compareSpeechPreview(wav){
- const original=speechFloat32(wav),enhanced=prepareSpeechForAsr(wav,'enhanced');
+export function compareSpeechPreview(wav,mode='enhanced'){
+ if(mode==='standard'||!SPEECH_PREPROCESS_MODES.includes(mode))throw Error('未知试听增强模式');
+ const original=speechFloat32(wav),enhanced=prepareSpeechForAsr(wav,mode);
  return {original:speechPreviewAnalysis(original),enhanced:speechPreviewAnalysis(enhanced.audio),wav:encodeSpeechPreview(enhanced.audio),warnings:enhanced.warnings};
 }
