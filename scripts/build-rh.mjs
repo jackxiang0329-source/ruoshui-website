@@ -12,6 +12,7 @@ for(const p of ['cloudflare-rh/src/worker.js','cloudflare-rh/public/app.js','clo
 runNode(['--test','scripts/test-rhmath-hosted-ai.mjs','scripts/test-rhmath-hosted-profile.mjs']);
 runNode(['--experimental-sqlite','--test','scripts/test-rhmath-hosted-ai-budget.mjs']);
 runNode(['--check','cloudflare-rh/public/hosted-ai/app.mjs']);
+runNode(['--check','cloudflare-rh/public/toolbox/media.js']);
 runNode(['scripts/test-rhmath-exam-integration.mjs']);
 runNode(['scripts/test-rhmath-exam-service.mjs']);
 runNode(['scripts/sync-rh-corpus.mjs','--self-test']);

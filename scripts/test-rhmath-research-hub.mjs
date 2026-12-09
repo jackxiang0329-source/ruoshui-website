@@ -18,12 +18,12 @@ assert.equal(researchEntry('?rhLocal=evil').local,undefined);assert.equal(resear
 
 for(const key of Object.keys(pages))assert.ok(html.includes('href="'+routePath(key)+'"'));
 assert.ok(html.includes('href="/latex.html#rhPublication"'));
-assert.deepEqual(PLATFORM_REQUIRED_ROUTES,["/exam/","/exam-live/","/exam-ai/","/toolbox/","/research-projects.html","/pdf-collector/","/hosted-ai/"]);
-assert.deepEqual(PLATFORM_AUXILIARY_FILES,["pdf-collector/index.html","pdf-collector/rhmath-pdf-collector.py","pdf-collector/START-RHMATH-PDF.cmd","hosted-ai/index.html","hosted-ai/app.mjs","hosted-ai/style.css"]);
-assert.equal(PLATFORM_CARDS.length,7);
-assert.equal(new Set(PLATFORM_CARDS.flatMap(card=>card.links.map(link=>link.href))).size,9);
+assert.deepEqual(PLATFORM_REQUIRED_ROUTES,["/exam/","/exam-live/","/exam-ai/","/toolbox/","/research-projects.html","/pdf-collector/","/hosted-ai/","/toolbox/media.html"]);
+assert.deepEqual(PLATFORM_AUXILIARY_FILES,["pdf-collector/index.html","pdf-collector/rhmath-pdf-collector.py","pdf-collector/START-RHMATH-PDF.cmd","hosted-ai/index.html","hosted-ai/app.mjs","hosted-ai/style.css","toolbox/media.html","toolbox/media.js"]);
+assert.equal(PLATFORM_CARDS.length,8);
+assert.equal(new Set(PLATFORM_CARDS.flatMap(card=>card.links.map(link=>link.href))).size,10);
 for(const path of PLATFORM_AUXILIARY_FILES)assert.ok(readFileSync(new URL('../cloudflare-rh/public/'+path,import.meta.url)).length>0);
-const stablePlatformRoutes=['/pdf-collector/','/hosted-ai/','/research-projects.html','/exam/','/exam-live/','/exam-ai/','/toolbox/','/open-math/problems/','/latex.html#rhMathConsole','/research-compute.html#rhResearchConsole'];
+const stablePlatformRoutes=['/toolbox/media.html','/pdf-collector/','/hosted-ai/','/research-projects.html','/exam/','/exam-live/','/exam-ai/','/toolbox/','/open-math/problems/','/latex.html#rhMathConsole','/research-compute.html#rhResearchConsole'];
 for(const route of stablePlatformRoutes)assert.ok(html.includes('href="'+route+'"'),'Missing platform route: '+route);
 assert.ok(readFileSync(new URL('../cloudflare-rh/public/latex.html',import.meta.url),'utf8').includes('id="rhPublication"'));
 const entries=[{href:'/a',name:'LaTeX 出版',context:'数学'}, {href:'/a',name:'LaTeX 出版',context:'重复'},{href:'/b',name:'实验分析',context:'LaTeX 数学'}];

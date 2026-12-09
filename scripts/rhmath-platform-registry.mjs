@@ -21,6 +21,16 @@ export const PLATFORM_CARDS=Object.freeze([
     ]
   },
   {
+    "title": "视频与音频下载",
+    "description": "公开授权媒体链接解析，视频、音频与清晰度选择；独立 Cobalt 服务，默认关闭，需管理员启用。",
+    "links": [
+      {
+        "href": "/toolbox/media.html",
+        "label": "视频与音频下载"
+      }
+    ]
+  },
+  {
     "title": "云端 AI 试运行",
     "description": "独立可选入口，默认关闭，需管理员配置和授权；不自动发送研究资料。",
     "links": [
@@ -79,8 +89,8 @@ export const PLATFORM_CARDS=Object.freeze([
     ]
   }
 ].map(card=>Object.freeze({...card,links:Object.freeze(card.links.map(link=>Object.freeze(link)))})));
-export const PLATFORM_REQUIRED_ROUTES=Object.freeze(["/exam/","/exam-live/","/exam-ai/","/toolbox/","/research-projects.html","/pdf-collector/","/hosted-ai/"]);
-export const PLATFORM_AUXILIARY_FILES=Object.freeze(["pdf-collector/index.html","pdf-collector/rhmath-pdf-collector.py","pdf-collector/START-RHMATH-PDF.cmd","hosted-ai/index.html","hosted-ai/app.mjs","hosted-ai/style.css"]);
+export const PLATFORM_REQUIRED_ROUTES=Object.freeze(["/exam/","/exam-live/","/exam-ai/","/toolbox/","/research-projects.html","/pdf-collector/","/hosted-ai/","/toolbox/media.html"]);
+export const PLATFORM_AUXILIARY_FILES=Object.freeze(["pdf-collector/index.html","pdf-collector/rhmath-pdf-collector.py","pdf-collector/START-RHMATH-PDF.cmd","hosted-ai/index.html","hosted-ai/app.mjs","hosted-ai/style.css","toolbox/media.html","toolbox/media.js"]);
 export function platformCardsHtml(escape){
  return PLATFORM_CARDS.map(card=>`<article class="tile"><h3>${escape(card.title)}</h3><p>${escape(card.description)}</p>${card.links.map(link=>`<a href="${escape(link.href)}">${escape(link.label)}</a>`).join(" · ")}</article>`).join("");
 }

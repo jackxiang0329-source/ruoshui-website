@@ -66,6 +66,8 @@ try:
         assert hub.evaluate('document.documentElement.scrollWidth <= innerWidth+2')
         hub.locator('nav[aria-label="全平台目录导航"] a[href="#rh-directory-workflow"]').click()
         assert hub.url.endswith('#rh-directory-workflow')
+        search.fill('视频与音频下载')
+        expect(hub.locator('#rhUnifiedResults a[href="/toolbox/media.html"]')).to_be_visible()
         hub.close()
         toolbox=context.new_page()
         reference_requests=[]

@@ -78,6 +78,8 @@ export async function verifyLatexDist(root){
  for(const route of PLATFORM_REQUIRED_ROUTES)if(!hub.includes('href="'+route+'"'))throw Error('Missing integrated platform route: '+route);
  const collector=await readFile(join(root,'pdf-collector/index.html'),'utf8');
  for(const path of ['/pdf-collector/rhmath-pdf-collector.py','/pdf-collector/START-RHMATH-PDF.cmd','/research-projects.html'])if(!collector.includes('href="'+path+'"'))throw Error('Missing PDF collector route: '+path);
+ const media=await readFile(join(root,'toolbox/media.html'),'utf8'),toolbox=await readFile(join(root,'toolbox/index.html'),'utf8');
+ if(!media.includes('src="/toolbox/media.js"')||!media.includes('href="/research-hub.html"')||!toolbox.includes('href="/toolbox/media.html"'))throw Error('Invalid media tool entry');
  const hosted=await readFile(join(root,'hosted-ai/index.html'),'utf8');
  if(!hosted.includes('src="./app.mjs"')||!hosted.includes('href="./style.css"')||!hosted.includes('href="/research-hub.html"'))throw Error('Invalid hosted AI entry');
  const projects=await readFile(join(root,'research-projects.html'),'utf8');if(!projects.includes('src="/research-project-ui.mjs"')||!projects.includes('href="/research-hub.html"'))throw Error('Invalid shared project entry');

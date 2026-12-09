@@ -23,6 +23,8 @@ on:
       - 'cloudflare-rh/public/rh-directory-query.js'
       - 'cloudflare-rh/public/toolbox/**'
       - 'scripts/test-rhmath-toolbox.mjs'
+      - 'scripts/test-rhmath-media.mjs'
+      - 'cloudflare-rh/src/media-gateway.mjs'
       - 'cloudflare-rh/src/latex-*.js'
       - 'cloudflare-rh/src/unified-asset-route.mjs'
       - 'cloudflare-rh/public/research-project-*.mjs'
@@ -62,6 +64,7 @@ jobs:
         run: |
           node scripts/test-rhmath-research-hub.mjs
           node scripts/test-rhmath-toolbox.mjs
+          node scripts/test-rhmath-media.mjs
           node scripts/test-rh-latex-dist.mjs
           node scripts/test-rh-deploy-workflow.mjs
           bash -n scripts/install-rhmath-browser-ci.sh
