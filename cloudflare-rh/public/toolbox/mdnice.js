@@ -3,7 +3,7 @@ import {LIBRARY_KEY,initialLibrary,activeDocument,editDocument,checkpoint,restor
 const $=id=>document.getElementById(id), source=$('source'), key='rhmath.markdown.draft.v1';
 const id=()=>crypto.randomUUID();
 let editorTools=null,fitFrame=0,fitWidth=-1;
-let batchRendered=null,batchSeq=0;
+let batchFormat='svg',batchRendered=null,batchSeq=0;
 let rendered=null,seq=0,timer,raw=null,library,storageError=false,conflict=false;
 const status=s=>$('status').textContent=s, notice=s=>$('libraryStatus').textContent=s;
 try{raw=localStorage.getItem(LIBRARY_KEY);library=raw===null?initialLibrary(id(),(localStorage.getItem(key)||'').slice(0,50000)):validateLibrary(raw)}catch{storageError=true;library=initialLibrary(id());notice('原有文章库无法读取，未覆盖原数据；请导出当前备份。')}
@@ -428,7 +428,7 @@ $('html').onclick=()=>{if(rendered!==null)save(rendered,'rhmath-article.html','t
 $('copy').onclick=async()=>{if(rendered===null)return;try{const doc=new DOMParser().parseFromString(rendered,'text/html');await navigator.clipboard.write([new ClipboardItem({'text/html':new Blob([doc.body.innerHTML],{type:'text/html'}),'text/plain':new Blob([doc.body.textContent],{type:'text/plain'})})]);status('已复制富文本；请在目标平台核对')}catch{status('富文本剪贴板不可用，请导出 HTML')}};
 let formulaResult=null,formulaUrl=null,formulaSeq=0;
 function invalidateFormula(){
- formulaSeq++;formulaResult=null;$('formulaDownload').disabled=true;
+ formulaSeq++;formulaResult=null;$('formulaDownload').disabled=true;$('formulaPng').disabled=true;
  if(formulaUrl)URL.revokeObjectURL(formulaUrl);formulaUrl=null;
  $('formulaPreview').removeAttribute('src');$('formulaPreview').hidden=true;
 }
@@ -442,35 +442,43 @@ $('formulaSelection').onclick=()=>{
 $('formulaRun').onclick=async()=>{
  if($('formulaRun').disabled)return;
  $('formulaRun').disabled=true;
- invalidateFormula();const n=formulaSeq;$('formulaStatus').textContent='正在生成本机 SVG…';
+ invalidateFormula();const n=formulaSeq,tex=$('formulaSource').value;$('formulaStatus').textContent='正在生成本机 SVG…';
  try{
   const {renderFormulaSvg}=await import('./mdnice-formula.js');
-  const svg=await renderFormulaSvg($('formulaSource').value);
+  const svg=await renderFormulaSvg(tex);
   if(n!==formulaSeq)return;
   formulaResult=svg;formulaUrl=URL.createObjectURL(new Blob([svg],{type:'image/svg+xml'}));
-  $('formulaPreview').src=formulaUrl;$('formulaPreview').hidden=false;$('formulaDownload').disabled=false;
+  $('formulaPreview').src=formulaUrl;$('formulaPreview').hidden=false;$('formulaDownload').disabled=false;$('formulaPng').disabled=false;
   $('formulaStatus').textContent='矢量公式已生成；可下载 SVG，目标平台支持情况需核对。';
  }catch(e){if(n===formulaSeq)$('formulaStatus').textContent='公式生成失败：'+e.message}
  finally{$('formulaRun').disabled=false}
 };
+$('batchFormat').onchange=invalidateBatch;
 $('batchRun').onclick=async()=>{
  if($('batchRun').disabled)return;
  if(rendered===null){$('batchStatus').textContent='请先等待文章预览完成';return}
- invalidateBatch();$('batchRun').disabled=true;const n=batchSeq,html=rendered;
+ invalidateBatch();$('batchRun').disabled=true;const n=batchSeq,html=rendered,format=$('batchFormat').value;
  $('batchStatus').textContent='准备转换公式…';
  try{
   const {articleFormulaSvg}=await import('./mdnice-formula.js');
-  const result=await articleFormulaSvg(html,{isCurrent:()=>n===batchSeq,onProgress:(done,total)=>{$('batchStatus').textContent='公式转换 '+done+'/'+total}});
+  const result=await articleFormulaSvg(html,{format,isCurrent:()=>n===batchSeq,onProgress:(done,total)=>{$('batchStatus').textContent='公式转换 '+done+'/'+total}});
   if(n!==batchSeq)return;
-  batchRendered=result.html;$('batchDownload').disabled=false;$('batchCopy').disabled=false;$('batchStatus').textContent='已转换 '+result.count+' 条公式，可独立导出；不会修改原文。';
+  batchRendered=result.html;batchFormat=result.format;$('batchDownload').disabled=false;$('batchCopy').disabled=false;$('batchStatus').textContent='已转换 '+result.count+' 条公式，可独立导出；不会修改原文。';
  }catch(e){if(n===batchSeq)$('batchStatus').textContent='转换失败：'+e.message}
  finally{$('batchRun').disabled=false}
 };
-$('batchDownload').onclick=()=>{if(batchRendered)save(batchRendered,'rhmath-article-svg.html','text/html;charset=utf-8')};
+$('batchDownload').onclick=()=>{if(batchRendered)save(batchRendered,'rhmath-article-'+batchFormat+'.html','text/html;charset=utf-8')};
 $('batchCopy').onclick=async()=>{
- if(!batchRendered)return;try{const doc=new DOMParser().parseFromString(batchRendered,'text/html');await navigator.clipboard.write([new ClipboardItem({'text/html':new Blob([doc.body.innerHTML],{type:'text/html'}),'text/plain':new Blob([doc.body.textContent],{type:'text/plain'})})]);$('batchStatus').textContent='已复制 SVG 富文本；目标平台可能拒绝内嵌图片，请实际核对。'}catch{$('batchStatus').textContent='剪贴板不可用，请下载 SVG HTML。'}
+ if(!batchRendered)return;const snapshot=batchRendered;try{const {articleClipboardText}=await import('./mdnice-formula.js');if(snapshot!==batchRendered)return;const doc=new DOMParser().parseFromString(snapshot,'text/html');await navigator.clipboard.write([new ClipboardItem({'text/html':new Blob([doc.body.innerHTML],{type:'text/html'}),'text/plain':new Blob([articleClipboardText(snapshot)],{type:'text/plain'})})]);$('batchStatus').textContent='已复制公式图片富文本；目标平台可能拒绝内嵌图片，请实际核对。'}catch{$('batchStatus').textContent='剪贴板不可用，请下载公式图片 HTML。'}
 };
 $('formulaDownload').onclick=()=>{if(formulaResult)save(formulaResult,'rhmath-formula.svg','image/svg+xml')};
+$('formulaPng').onclick=async()=>{
+ const svg=formulaResult,n=formulaSeq;if(!svg)return;$('formulaPng').disabled=true;
+ try{const {formulaPng}=await import('./mdnice-formula.js');const data=await formulaPng(svg);if(n!==formulaSeq)return;
+ const bytes=Uint8Array.from(atob(data.split(',')[1]),c=>c.charCodeAt(0));save(bytes,'rhmath-formula.png','image/png');$('formulaStatus').textContent='已请求下载 PNG；请核对实际文件。';
+ }catch(e){if(n===formulaSeq)$('formulaStatus').textContent='PNG 生成失败：'+e.message}
+ finally{if(n===formulaSeq)$('formulaPng').disabled=!formulaResult}
+};
 let diagramResult=null,diagramUrl=null,diagramSeq=0,diagramKind='flowchart';
 function invalidateDiagram(){
  diagramSeq++;diagramResult=null;$('diagramDownload').disabled=true;$('diagramInsert').disabled=true;
