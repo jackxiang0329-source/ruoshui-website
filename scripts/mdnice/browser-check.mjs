@@ -63,6 +63,14 @@ try{
  await page.locator('#preview a[href="https://example.org/article"]').waitFor();
  await page.locator('#toc').check();await page.locator('#preview').getByText('目录',{exact:true}).waitFor();
  await page.locator('#toc').uncheck();
+ await page.locator('#source').fill('# 第一节\n\n引用[^a]。再次引用[^a]。\n\n[^a]: 数学资料\n\n| A | B |\n|:---|---:|\n|1|2|');
+ await page.locator('#profile').selectOption('csdn');await page.locator('#toc').check();
+ await page.locator('#preview a[href="#rh-h-1"]').waitFor();
+ await page.locator('#preview a[href="#rh-mdnice-note-1"]').first().waitFor();
+ assert.equal(await page.locator('#preview a[href="#rh-mdnice-note-1"]').count(),2);
+ assert.equal(await page.locator('#preview #rh-mdnice-note-1').count(),1);
+ assert.equal(await page.locator('#preview td[align="right"]').count(),1);
+ await page.locator('#profile').selectOption('zhihu');await page.locator('#toc').uncheck();
  await page.locator('#source').fill('$$\n'+Array.from({length:22},(_,i)=>'x_{'+(i+1)+'}^{2}').join('+')+'\n$$');
  await page.locator('#preview math').waitFor();
  await page.locator('#preview [data-rh-fit="scaled"]').waitFor();
