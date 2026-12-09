@@ -41,8 +41,15 @@ try{
  page.once('dialog',d=>d.accept());await page.locator('#replaceAll').click();assert.equal(await page.locator('#source').inputValue(),'丙乙丙');
  assert.match(await page.locator('#editorStats').textContent(),/3 字符/);
  await page.locator('#source').evaluate(el=>el.setSelectionRange(0,3));
- await page.locator('[data-insert=table]').click();assert.match(await page.locator('#source').inputValue(),/^丙乙丙\n\| 列1/);
+ await page.locator('[data-insert=table]').click();assert.match(await page.locator('#source').inputValue(),/^丙乙丙\n\n\| 列1/);
  await page.locator('#findPanel summary').click();
+ await page.locator('#source').fill('输入前');
+ await page.locator('#preview').getByText('输入前').waitFor();
+ await page.locator('#source').evaluate(el=>{el.dispatchEvent(new CompositionEvent('compositionstart'));el.value='输入中';el.dispatchEvent(new InputEvent('input',{isComposing:true}))});
+ assert.equal(await page.locator('#html').isDisabled(),true);
+ assert.equal(await page.locator('#preview').textContent(),'输入前');
+ await page.locator('#source').evaluate(el=>{el.value='输入完成';el.dispatchEvent(new CompositionEvent('compositionend'))});
+ await page.locator('#preview').getByText('输入完成').waitFor();
  await page.locator('#source').fill('# 标题\n\n公式 $x^2$\n\n| A | B |\n|---|---|\n|1|2|\n\n<script>alert(1)</script>\n\n![remote](https://example.org/image.png)');
  await page.locator('#preview h1').waitFor();await page.locator('#preview math').waitFor();
  assert.equal(await page.locator('#preview script').count(),0);
@@ -246,6 +253,11 @@ try{
  await page.locator('#diagramSource').fill('flowchart TD\nclick A href "https://example.org"');await page.locator('#diagramRun').click();
  await page.locator('#diagramStatus').getByText('图表生成失败',{exact:false}).waitFor();
  assert.equal(await page.locator('#diagramDownload').isDisabled(),true);
+ await page.locator('#diagramExample').selectOption('sequence');
+ await page.locator('#diagramRun').click();await page.locator('#diagramPreview:not([hidden])').waitFor();
+ const sequenceDownload=page.waitForEvent('download');await page.locator('#diagramDownload').click();
+ const sequenceFile=await sequenceDownload;assert.equal(sequenceFile.suggestedFilename(),'rhmath-sequence.svg');
+ const sequenceSvg=await readFile(await sequenceFile.path(),'utf8');assert.match(sequenceSvg,/<svg\b/);assert.doesNotMatch(sequenceSvg,/<script|<foreignObject|<iframe/i);
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'horizontal page overflow');
  assert.deepEqual(errors,[]);assert.deepEqual(external,[]);
  console.log(name,viewport.width,'真实浏览器排版、文章、公式、导入、导出及安全回归通过');
