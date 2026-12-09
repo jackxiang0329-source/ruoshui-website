@@ -40,7 +40,7 @@ export const RHMATH_VENDOR_ASSETS=Object.freeze([
  ['pdfjs-dist/legacy/build/pdf.worker.min.mjs','static/pdf/pdf.worker.mjs',false],
  ...['cmaps','iccs','standard_fonts','wasm','LICENSE'].map(name=>['pdfjs-dist/'+name,'static/pdf/'+name,name!=='LICENSE'])
 ].map(([source,output,recursive])=>Object.freeze({source:'node_modules/'+source,output,recursive})));
-const required=[...RHMATH_STATIC_FILES.map(f=>f.output),...RHMATH_BROWSER_MODULES.map(m=>m.output),'static/latex/worker.js','static/latex/busytex.js','static/latex/xzwasm.js','static/latex/xzwasm.wasm','static/latex/runtime-status.json',...RHMATH_VENDOR_ASSETS.filter(a=>!a.recursive).map(a=>a.output),'toolbox/pdf-lib.mjs','toolbox/pdf-lib.LICENSE.md','toolbox/markdown.mjs','toolbox/office.mjs','toolbox/ocr.mjs'];
+const required=[...RHMATH_STATIC_FILES.map(f=>f.output),...RHMATH_BROWSER_MODULES.map(m=>m.output),'static/latex/worker.js','static/latex/busytex.js','static/latex/xzwasm.js','static/latex/xzwasm.wasm','static/latex/runtime-status.json',...RHMATH_VENDOR_ASSETS.filter(a=>!a.recursive).map(a=>a.output),'toolbox/pdf-lib.mjs','toolbox/pdf-lib.LICENSE.md','toolbox/markdown.mjs','toolbox/markdown-pro.mjs','toolbox/office.mjs','toolbox/ocr.mjs'];
 export const OCR_ASSETS=['tesseract.esm.min.js','worker.min.js','worker.LICENSE.txt','tesseract.LICENSE.txt','tesseract-package.LICENSE.md','tesseract-core-lstm.wasm.js','core.LICENSE','eng.traineddata.gz','eng.README.md','chi_sim.traineddata.gz','chi_sim.README.md','opencc.mjs','opencc.LICENSE','pinyin.mjs','pinyin.LICENSE','yaml.mjs','yaml.LICENSE','dbip-country-ipv4-num.csv','dbip-country-ipv6-num.csv','DBIP-LICENSE'];
 const dirs=RHMATH_VENDOR_ASSETS.filter(a=>a.recursive).map(a=>a.output);
 export async function verifyLatexDist(root){
@@ -80,6 +80,8 @@ export async function verifyLatexDist(root){
  for(const path of ['/pdf-collector/rhmath-pdf-collector.py','/pdf-collector/START-RHMATH-PDF.cmd','/research-projects.html'])if(!collector.includes('href="'+path+'"'))throw Error('Missing PDF collector route: '+path);
  const media=await readFile(join(root,'toolbox/media.html'),'utf8'),toolbox=await readFile(join(root,'toolbox/index.html'),'utf8');
  if(!media.includes('src="/toolbox/media.js"')||!media.includes('href="/research-hub.html"')||!toolbox.includes('href="/toolbox/media.html"'))throw Error('Invalid media tool entry');
+ const mdnice=await readFile(join(root,'toolbox/mdnice.html'),'utf8');
+ if(!mdnice.includes('src="/toolbox/mdnice.js"')||!toolbox.includes('href="/toolbox/mdnice.html"'))throw Error('Invalid Markdown Nice entry');
  const hosted=await readFile(join(root,'hosted-ai/index.html'),'utf8');
  if(!hosted.includes('src="./app.mjs"')||!hosted.includes('href="./style.css"')||!hosted.includes('href="/research-hub.html"'))throw Error('Invalid hosted AI entry');
  const projects=await readFile(join(root,'research-projects.html'),'utf8');if(!projects.includes('src="/research-project-ui.mjs"')||!projects.includes('href="/research-hub.html"'))throw Error('Invalid shared project entry');
