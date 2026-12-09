@@ -1,15 +1,17 @@
 import {editableSubtitles,editSubtitle} from './media-cue-editor-core.js';
+import {findSubtitleText,batchSubtitle} from './media-cue-batch.js';
 import {createCueHistory} from './media-cue-history.js';
 import {formatTime,parseTime} from './media-subtitles-core.js';
 const $=id=>document.getElementById(id),source=$('source'),number=$('cueNumber'),start=$('cueStart'),end=$('cueEnd'),body=$('cueText'),split=$('cueSplitTime'),status=$('cueEditStatus');
-let snapshot=null,index=-1,publishing=false;
+let snapshot=null,index=-1,publishing=false,batchDraft=null;
 const history=createCueHistory();
 function historyControls(){const h=history.state();$('cueUndo').disabled=!h.undo;$('cueRedo').disabled=!h.redo;$('cueHistoryStatus').textContent='可撤销 '+h.undo+' 步，可重做 '+h.redo+' 步。'}
-function resetHistory(){history.clear();reset();historyControls()}
+function resetBatch(){batchDraft=null;$('cueBatchApply').disabled=true;$('cueBatchStatus').textContent='请先搜索或预览批量操作。'}
+function resetHistory(){history.clear();reset();resetBatch();historyControls()}
 function dirty(){if(snapshot===null)return false;const c=editableSubtitles(snapshot).cues[index];return start.value!==formatTime(c.start,'vtt')||end.value!==formatTime(c.end,'vtt')||body.value!==c.text}
 function publish(text,i){
  publishing=true;try{source.value=text;source.dispatchEvent(new Event('input',{bubbles:true}))}finally{publishing=false}
- number.value=String(i+1);load();historyControls();
+ number.value=String(i+1);load();resetBatch();historyControls();
 }
 function restore(reverse){
  try{
@@ -40,6 +42,17 @@ function apply(action){
   const r=editSubtitle(snapshot,index,action,params);if(!history.record(snapshot,r.text,index,r.index)){status.textContent='原文无变化。';return}publish(r.text,r.index);status.textContent='已更新原文，共 '+r.count+' 条；请重新应用播放器时间轴或转换导出。'+(r.warnings.length?' '+r.warnings.join('；'):'');
  }catch(e){status.textContent='编辑失败：'+e.message}
 }
+function searchBatch(){
+ resetBatch();try{const r=findSubtitleText(source.value,$('cueFind').value);$('cueBatchStatus').textContent='匹配 '+r.matches.length+' 条字幕，共 '+r.occurrences+' 处。'+(r.matches.length?' 序号：'+r.matches.slice(0,30).map(x=>x.index+1).join('、')+(r.matches.length>30?'…':''):'')}catch(e){$('cueBatchStatus').textContent='搜索失败：'+e.message}
+}
+function previewBatch(action){
+ resetBatch();try{if(dirty())throw Error('请先应用本条修改或重新载入');const before=source.value,r=batchSubtitle(before,action,{term:$('cueFind').value,replacement:$('cueReplacement').value});if(!r.changed){$('cueBatchStatus').textContent='没有需要修改的条目。';return}batchDraft={before,r};$('cueBatchApply').disabled=false;$('cueBatchStatus').textContent='预计修改 '+r.changed+' 条'+(action==='replace'?'，替换 '+r.occurrences+' 处':'')+'；确认后才更新原文。'}catch(e){$('cueBatchStatus').textContent='预览失败：'+e.message}
+}
+function applyBatch(){
+ try{if(!batchDraft||batchDraft.before!==source.value)throw Error('预览已失效，请重新预览');if(dirty())throw Error('请先应用本条修改或重新载入');const {before,r}=batchDraft;const i=index>=0?index:0;if(!history.record(before,r.text,i,0))return;publish(r.text,0);$('cueBatchStatus').textContent='已应用批量编辑，修改 '+r.changed+' 条；可撤销，请重新预览或导出。'}catch(e){resetBatch();$('cueBatchStatus').textContent='应用失败：'+e.message}
+}
+$('cueFind').addEventListener('input',resetBatch);$('cueReplacement').addEventListener('input',resetBatch);
+$('cueSearch').addEventListener('click',searchBatch);$('cueReplacePreview').addEventListener('click',()=>previewBatch('replace'));$('cueSortPreview').addEventListener('click',()=>previewBatch('sort'));$('cueBatchApply').addEventListener('click',applyBatch);
 $('cueLoad').addEventListener('click',load);
 for(const [id,action] of [['cueUpdate','update'],['cueDelete','delete'],['cueMerge','merge'],['cueSplit','split']])$(id).addEventListener('click',()=>apply(action));
 $('cueUndo').addEventListener('click',()=>restore(true));$('cueRedo').addEventListener('click',()=>restore(false));
