@@ -1,5 +1,5 @@
 import {ASR_PREFIX,ASR_VERSION,ASR_MODEL,ASR_LANGUAGES} from './media-asr-contract.js';
-import {prepareSpeechForAsr,planSpeechSegments,validateSpeechPlan,exportSpeechSegment,SPEECH_RATE} from './media-speech-audio.js';
+import {prepareSpeechForAsr,planSpeechSegments,validateSpeechPlan,exportSpeechSegment,SPEECH_RATE,SPEECH_PREPROCESS_MODES} from './media-speech-audio.js';
 import {exportSubtitles,parseSubtitles,SUBTITLE_LIMIT,MAX_CUES} from './media-subtitles-core.js';
 export function transcriptSrt(result,samples){
  if(!Number.isInteger(samples)||samples<1||samples>16000*120)throw Error('无效音频样本数');
@@ -61,12 +61,13 @@ export function restoreSourceTimeline(srt,offsetMs){
 }
 
 // 长录音连续推理：使用无重叠分段，单模型串行复用；任一非恒定段失败则整次失败。
-export async function runBatchAsr(runtime,wav,language,target=120,stage=()=>{},mode='standard'){
+export async function runBatchAsr(runtime,wav,language,target=120,stage=()=>{},mode='standard',retry=false){
  if(!ASR_LANGUAGES.includes(language))throw Error('不支持的语音语言');
- if(!['standard','enhanced'].includes(mode))throw Error('未知音频预处理模式');
+ if(typeof retry!=='boolean')throw Error('无效重试选项');
+ if(!SPEECH_PREPROCESS_MODES.includes(mode))throw Error('未知音频预处理模式');
  stage('planning');
  const plan=validateSpeechPlan(planSpeechSegments(wav,target),target);
- const cues=[],warnings=new Set(),total=plan.segments.length;let model,skipped=0,encodedBytes=0;
+ const cues=[],warnings=new Set(),total=plan.segments.length;let model,skipped=0,encodedBytes=0,retries=0;
  const quality={samples:0,beforeSq:0,afterSq:0,beforePeak:0,afterPeak:0,attenuatedFrames:0,gateSegments:0};
  try{
   for(const [i,s] of plan.segments.entries()){
@@ -77,7 +78,19 @@ export async function runBatchAsr(runtime,wav,language,target=120,stage=()=>{},m
    if(prepared.enhancement){const q=prepared.enhancement;quality.samples+=q.samples;quality.beforeSq+=q.beforeRms**2*q.samples;quality.afterSq+=q.afterRms**2*q.samples;quality.beforePeak=Math.max(quality.beforePeak,q.beforePeak);quality.afterPeak=Math.max(quality.afterPeak,q.afterPeak);quality.attenuatedFrames+=q.attenuatedFrames;if(q.gateApplied)quality.gateSegments++}
    if(!model){const pipeline=configureRuntime(runtime);stage('loading');model=await pipeline('automatic-speech-recognition',ASR_MODEL,{...modelOptions})}
    stage('inference',{index:i+1,total});
-   const result=transcriptSrt(await model(prepared.audio,inferenceOptions(language)),prepared.audio.length);
+   let raw;
+   try{raw=await model(prepared.audio,inferenceOptions(language))}
+   catch(e){
+    // 仅重试调用抛错；不重试非法字幕、预处理错误、加载失败或释放失败。
+    if(!retry||retries>=3)throw e;
+    retries++;stage('retry',{index:i+1,total,attempt:1});
+    const failed=model;model=null;await failed?.dispose?.();
+    const pipeline=configureRuntime(runtime);stage('loading');
+    model=await pipeline('automatic-speech-recognition',ASR_MODEL,{...modelOptions});
+    stage('inference',{index:i+1,total});raw=await model(prepared.audio,inferenceOptions(language));
+    warnings.add('第 '+(i+1)+' 段推理失败后重新加载模型，重试成功');
+   }
+   const result=transcriptSrt(raw,prepared.audio.length);
    for(const w of [...prepared.warnings,...result.warnings])warnings.add('第 '+(i+1)+' 段：'+w);
    for(const cue of parseSubtitles(result.srt).cues){
     const c={...cue,start:cue.start+s.startMs,end:cue.end+s.startMs};
@@ -92,6 +105,6 @@ export async function runBatchAsr(runtime,wav,language,target=120,stage=()=>{},m
   if(JSON.stringify(parsed.cues)!==JSON.stringify(cues))throw Error('合并字幕无法无歧义解析');
   for(const w of parsed.warnings)warnings.add(w);
   const enhancement=quality.samples?{samples:quality.samples,beforeRms:Math.sqrt(quality.beforeSq/quality.samples),afterRms:Math.sqrt(quality.afterSq/quality.samples),beforePeak:quality.beforePeak,afterPeak:quality.afterPeak,attenuatedFrames:quality.attenuatedFrames,gateApplied:quality.gateSegments>0}:null;
-  return {srt,count:cues.length,warnings:[...warnings],segments:total,skipped,samples:plan.samples,...(enhancement?{enhancement}:{})};
+  return {srt,count:cues.length,warnings:[...warnings],segments:total,skipped,samples:plan.samples,...(retry?{retries}:{}),...(enhancement?{enhancement}:{})};
  }finally{await model?.dispose?.()}
 }
