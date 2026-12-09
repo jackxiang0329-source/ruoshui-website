@@ -195,3 +195,29 @@ export function mountEditorTools(root,source,onEdit,onCompositionStart=()=>{}){
  source.addEventListener('input',e=>{refresh();if(!composing&&!e.isComposing)onEdit()});
  refresh();return {refresh,isComposing:()=>composing};
 }
+
+// Preview-only layout: never rewrite LaTeX or the exported document.
+export function fitPreviewMath(root){
+ if(!root||root.clientWidth<=0)return {fitted:0,fallback:0};
+ let fitted=0,fallback=0;
+ for(const wrapper of root.querySelectorAll('[data-rh-formula][data-rh-display]')){
+  const math=wrapper.querySelector('math');if(!math)continue;
+  const block=wrapper.getAttribute('data-rh-display')==='1';
+  wrapper.style.display=block?'block':'inline';wrapper.style.maxWidth='100%';wrapper.style.overflow=block?'auto':'';
+  math.style.zoom='1';math.style.display='inline-block';math.style.maxWidth='none';math.style.width='max-content';
+  let parent=wrapper.parentElement;
+  while(parent&&parent!==root&&parent.clientWidth<=0)parent=parent.parentElement;
+  if(!parent)continue;
+  const style=getComputedStyle(parent),available=Math.floor(parent.clientWidth-parseFloat(style.paddingLeft||'0')-parseFloat(style.paddingRight||'0'));
+  const natural=math.getBoundingClientRect().width;
+  wrapper.removeAttribute('data-rh-fit');
+  if(!Number.isFinite(natural)||available<20||natural<=available)continue;
+  wrapper.style.display='block';wrapper.style.overflow='auto';
+  const factor=Math.min(1,(available-2)/natural);
+  if(factor<0.15||!CSS.supports('zoom',String(factor))){wrapper.setAttribute('data-rh-fit','scroll');fallback++;continue;}
+  math.style.zoom=String(factor);
+  if(math.getBoundingClientRect().width>available+1){math.style.zoom='1';wrapper.setAttribute('data-rh-fit','scroll');fallback++;continue;}
+  wrapper.style.overflow='hidden';wrapper.setAttribute('data-rh-fit','scaled');fitted++;
+ }
+ return {fitted,fallback};
+}
