@@ -127,6 +127,9 @@
         "scripts/test-ruoshui-account-session-api.mjs"
       ],
       [
+        "scripts/test-ruoshui-account-center.mjs"
+      ],
+      [
         "--experimental-sqlite",
         "scripts/test-ruoshui-workspace-core.mjs"
       ],
