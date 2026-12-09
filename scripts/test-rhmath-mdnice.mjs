@@ -137,3 +137,14 @@ test('formula SVG generation is queued and bounded',()=>{
  assert.match(src,/queue\.then\(\(\)=>renderFormulaSvgInternal/);
  assert.match(src,/queue=task\.catch/);
 });
+
+test('formula PNG output is bounded and clipboard preserves alternatives',()=>{
+ const src=readFileSync('cloudflare-rh/public/toolbox/mdnice-formula.js','utf8');
+ const ui=readFileSync('cloudflare-rh/public/toolbox/mdnice.js','utf8');
+ assert.match(src,/2048\/w,2048\/h,Math\.sqrt\(2000000\/\(w\*h\)\)/);
+ assert.match(src,/URL\.revokeObjectURL\(url\)/);
+ assert.match(src,/format==='png'\?await formulaPng/);
+ assert.match(src,/img\.alt\|\|'\[图片\]'/);
+ assert.match(ui,/import \{articleClipboardText\} from '\.\/mdnice-formula\.js'/);
+ assert.match(ui,/\$\('batchFormat'\)\.onchange=invalidateBatch/);
+});
