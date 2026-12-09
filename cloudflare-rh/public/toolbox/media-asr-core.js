@@ -1,5 +1,5 @@
 import {ASR_PREFIX,ASR_VERSION,ASR_MODEL,ASR_LANGUAGES} from './media-asr-contract.js';
-import {inspectSpeechWav,speechFloat32} from './media-speech-audio.js';
+import {prepareSpeechAudio} from './media-speech-audio.js';
 import {exportSubtitles,parseSubtitles,SUBTITLE_LIMIT,MAX_CUES} from './media-subtitles-core.js';
 export function transcriptSrt(result,samples){
  if(!Number.isInteger(samples)||samples<1||samples>16000*120)throw Error('无效音频样本数');
@@ -26,7 +26,7 @@ export function transcriptSrt(result,samples){
 // 真实库由固定同源路径加载；可注入模块仅供单元回归验证配置/契约。
 export async function runLocalAsr(runtime,wav,language,stage=()=>{}){
  if(!ASR_LANGUAGES.includes(language))throw Error('不支持的语音语言');
- const info=inspectSpeechWav(wav),audio=speechFloat32(wav),{env,pipeline}=runtime;
+ const {audio,warnings}=prepareSpeechAudio(wav),{env,pipeline}=runtime;
  if(env?.version!==ASR_VERSION||typeof pipeline!=='function'||!env.backends?.onnx?.wasm)throw Error('语音引擎版本或接口不符');
  env.allowRemoteModels=false;env.allowLocalModels=true;env.localModelPath=ASR_PREFIX+'models/';env.useBrowserCache=false;env.useFSCache=false;env.useCustomCache=false;
  env.backends.onnx.wasm.wasmPaths=ASR_PREFIX+'runtime/';env.backends.onnx.wasm.numThreads=1;env.backends.onnx.wasm.proxy=false;
@@ -34,6 +34,7 @@ export async function runLocalAsr(runtime,wav,language,stage=()=>{}){
  try{
   model=await pipeline('automatic-speech-recognition',ASR_MODEL,{device:'wasm',dtype:'q8',local_files_only:true});
   stage('inference');const result=await model(audio,{task:'transcribe',...(language==='auto'?{}:{language}),return_timestamps:true,chunk_length_s:30,stride_length_s:5});
-  return transcriptSrt(result,info.samples);
+  const transcript=transcriptSrt(result,audio.length);
+  return {...transcript,warnings:[...warnings,...transcript.warnings]};
  }finally{await model?.dispose?.()}
 }
