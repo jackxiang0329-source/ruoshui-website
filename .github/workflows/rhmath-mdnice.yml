@@ -1,0 +1,150 @@
+name: RHMath Markdown Nice independent candidate
+on:
+  pull_request:
+    paths:
+      - 'scripts/mdnice/**'
+      - 'cloudflare-rh/src/mdnice-renderer.js'
+      - 'cloudflare-rh/src/mdnice-sync.mjs'
+      - 'cloudflare-rh/src/worker.js'
+      - 'cloudflare-rh/src/mdnice-diagram.js'
+      - 'scripts/test-rhmath-mdnice*.mjs'
+      - 'scripts/build-rh-latex.mjs'
+      - 'scripts/verify-rh-latex-dist.mjs'
+      - 'scripts/rhmath-platform-registry.mjs'
+      - '.github/workflows/rhmath-mdnice.yml'
+      - 'cloudflare-rh/public/toolbox/mdnice*'
+      - 'cloudflare-rh/public/research-project-core.mjs'
+      - 'cloudflare-rh/public/research-project-store.mjs'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: rhmath-mdnice-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  upstream-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: mdnice/markdown-nice
+          ref: 6525a5aba371209c2840593e8f537b4a69137a4b
+          path: upstream-mdnice
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Patch pinned GPL source
+        run: python3 scripts/mdnice/prepare.py upstream-mdnice
+      - name: Install locked upstream dependencies
+        working-directory: upstream-mdnice
+        run: npx --yes yarn@1.22.22 install --frozen-lockfile --ignore-scripts --non-interactive
+      - name: Build isolated candidate, never deploy
+        working-directory: upstream-mdnice
+        env:
+          NODE_OPTIONS: --openssl-legacy-provider
+          PUBLIC_URL: /
+          INLINE_RUNTIME_CHUNK: 'false'
+          CI: 'true'
+        run: npx --yes yarn@1.22.22 build
+      - name: Validate distribution and package corresponding source
+        run: |
+          test -s upstream-mdnice/build/index.html
+          test -s upstream-mdnice/LICENSE
+          test -s upstream-mdnice/yarn.lock
+          mkdir -p candidate
+          cp -a upstream-mdnice/build candidate/site
+          cp upstream-mdnice/LICENSE candidate/site/LICENSE
+          git -C upstream-mdnice diff --binary > candidate/upstream-changes.patch
+          cp scripts/mdnice/prepare.py candidate/prepare.py
+          tar --exclude=.git --exclude=node_modules --exclude=build -czf candidate/site/corresponding-source.tar.gz -C upstream-mdnice .
+          cp candidate/upstream-changes.patch candidate/site/upstream-changes.patch
+          printf 'Upstream: mdnice/markdown-nice\nCommit: 6525a5aba371209c2840593e8f537b4a69137a4b\nLicense: GPL-3.0\nCandidate only; not security cleared or production approved.\n' > candidate/site/UPSTREAM.txt
+      - name: Write independent origin security headers
+        run: |
+          cat > candidate/site/_headers <<'EOF'
+          /*
+            X-Content-Type-Options: nosniff
+            Referrer-Policy: no-referrer
+            X-Frame-Options: DENY
+            Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'none'; worker-src 'none'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'
+          EOF
+      - name: Install isolated upstream browser runner
+        run: |
+          npm install --prefix "$RUNNER_TEMP/mdnice-upstream-browser" --no-package-lock --ignore-scripts playwright@1.58.2
+          "$RUNNER_TEMP/mdnice-upstream-browser/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Real upstream editor smoke test under candidate CSP
+        run: |
+          cp scripts/mdnice/upstream-browser-check.mjs "$RUNNER_TEMP/mdnice-upstream-browser/upstream-browser-check.mjs"
+          node "$RUNNER_TEMP/mdnice-upstream-browser/upstream-browser-check.mjs" "$PWD/candidate/site"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rhmath-mdnice-candidate
+          path: candidate/
+          if-no-files-found: error
+  native-browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: pnpm install --frozen-lockfile
+      - name: Check production source syntax before building
+        run: |
+          node --check cloudflare-rh/public/toolbox/mdnice.js
+          node --check cloudflare-rh/public/toolbox/mdnice-core.js
+          node --check cloudflare-rh/public/toolbox/mdnice-formula.js
+          node --check scripts/mdnice/stage-mathjax.mjs
+          node --check cloudflare-rh/public/toolbox/mdnice-library.js
+          node --check cloudflare-rh/src/mdnice-renderer.js
+          node --check cloudflare-rh/src/mdnice-diagram.js
+          node --check scripts/mdnice/browser-check.mjs
+      - run: node --test scripts/test-rhmath-mdnice.mjs scripts/test-rhmath-mdnice-library.mjs scripts/test-rhmath-mdnice-sync.mjs scripts/test-rhmath-mdnice-renderer.mjs
+      - name: Combined platform media contracts
+        run: |
+          node scripts/test-rhmath-media.mjs
+          node scripts/test-rhmath-media-queue.mjs
+      - name: Install pinned browser runner separately
+        run: |
+          npm install --prefix "$RUNNER_TEMP/mdnice-browser" --no-package-lock --ignore-scripts playwright@1.58.2
+          "$RUNNER_TEMP/mdnice-browser/node_modules/.bin/playwright" install --with-deps chromium firefox webkit
+      - name: Real media page browser acceptance (mocked service)
+        env:
+          RHMATH_MEDIA_BROWSER_DEPS: ${{ runner.temp }}/mdnice-browser
+        run: node scripts/test-rhmath-media-browser.mjs
+      - name: Independent real Chromium formula width test
+        run: |
+          cp scripts/mdnice/math-fit-browser-check.mjs "$RUNNER_TEMP/mdnice-browser/math-fit-browser-check.mjs"
+          node "$RUNNER_TEMP/mdnice-browser/math-fit-browser-check.mjs" "$PWD/cloudflare-rh/public/toolbox/mdnice-core.js"
+      - name: Independent real Chromium static workbench shell
+        run: |
+          cp scripts/mdnice/shell-browser-check.mjs "$RUNNER_TEMP/mdnice-browser/shell-browser-check.mjs"
+          node "$RUNNER_TEMP/mdnice-browser/shell-browser-check.mjs" "$PWD/cloudflare-rh/public/toolbox/mdnice.html"
+      - name: Independent Chromium native data chart test
+        run: |
+          cp scripts/mdnice/data-chart-browser-check.mjs "$RUNNER_TEMP/mdnice-browser/data-chart-browser-check.mjs"
+          node "$RUNNER_TEMP/mdnice-browser/data-chart-browser-check.mjs" "$PWD/cloudflare-rh/public/toolbox/mdnice-core.js"
+      - name: Independent Chromium publication diagnostics
+        run: |
+          cp scripts/mdnice/publication-browser-check.mjs "$RUNNER_TEMP/mdnice-browser/publication-browser-check.mjs"
+          node "$RUNNER_TEMP/mdnice-browser/publication-browser-check.mjs" "$PWD/cloudflare-rh/public/toolbox/mdnice-formula.js"
+      - run: node scripts/mdnice/build-native.mjs
+      - name: Real Chromium SVG math engine and sanitizer
+        run: |
+          cp scripts/mdnice/formula-browser-check.mjs "$RUNNER_TEMP/mdnice-browser/formula-browser-check.mjs"
+          node "$RUNNER_TEMP/mdnice-browser/formula-browser-check.mjs" "$PWD/.mdnice-browser-dist/toolbox"
+      - name: Real browser desktop and mobile viewport
+        run: |
+          cp scripts/mdnice/browser-check.mjs "$RUNNER_TEMP/mdnice-browser/browser-check.mjs"
+          node "$RUNNER_TEMP/mdnice-browser/browser-check.mjs" "$PWD/.mdnice-browser-dist"

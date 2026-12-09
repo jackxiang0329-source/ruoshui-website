@@ -3,13 +3,15 @@ import {readFile,lstat,readdir} from 'node:fs/promises';
 import {join,resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {INTEGRATED_TOOLS,integratedToolFiles,toolHref} from './rhmath-research-compute.mjs';
+import {PLATFORM_REQUIRED_ROUTES,PLATFORM_AUXILIARY_FILES} from './rhmath-platform-registry.mjs';
 export const MAX_ASSET=25*1024*1024;
 import {latexRuntimeRelease as release,latexRuntimeManifestSha256} from '../src/services/latexRuntime.ts';
 export const RHMATH_STATIC_FILES=Object.freeze([
- ...['latex.html','research-compute.html','research-hub.html','rh-unified-search.js','research-projects.html','research-project-core.mjs','research-project-store.mjs','research-project-ui.mjs'].map(output=>({source:'cloudflare-rh/public/'+output,output})),
+ ...['latex.html','research-compute.html','research-hub.html','rh-unified-search.js','rh-directory-query.js','research-projects.html','research-project-core.mjs','research-project-store.mjs','research-project-ui.mjs'].map(output=>({source:'cloudflare-rh/public/'+output,output})),
  ...integratedToolFiles(),
+ ...PLATFORM_AUXILIARY_FILES.map(output=>({source:'cloudflare-rh/public/'+output,output})),
  ...['index.html','style.css'].map(name=>({source:'cloudflare-rh/public/exam-ai/'+name,output:'exam-ai/'+name})),
- ...['index.html','toolbox.js','toolbox-core.js','toolbox-extra.js','toolbox-regex-worker.js','toolbox-image.js','toolbox-media.js','toolbox-pdf.js','toolbox-pdf-edit.js','toolbox-local-ocr.js','toolbox-language.js','toolbox-video.js','toolbox-education.js','toolbox-life.js','toolbox-file-audit.js','toolbox-yaml-worker.js','toolbox-document-fields.js','toolbox-steg.js','toolbox-region-data.js','region-data.LICENSE','toolbox-food-data.js','food-data.LICENSE','toolbox-postal-data.js','toolbox-geo-ip.js'].map(name=>({source:'cloudflare-rh/public/toolbox/'+name,output:'toolbox/'+name}))
+ ...['index.html','toolbox.js','toolbox-catalog.js','toolbox-navigation.js','toolbox-core.js','toolbox-extra.js','toolbox-regex-worker.js','toolbox-image.js','toolbox-media.js','toolbox-pdf.js','toolbox-pdf-edit.js','toolbox-local-ocr.js','toolbox-language.js','toolbox-video.js','toolbox-education.js','toolbox-life.js','toolbox-file-audit.js','toolbox-yaml-worker.js','toolbox-document-fields.js','toolbox-steg.js','toolbox-region-data.js','region-data.LICENSE','toolbox-food-data.js','food-data.LICENSE','toolbox-postal-data.js','toolbox-geo-ip.js'].map(name=>({source:'cloudflare-rh/public/toolbox/'+name,output:'toolbox/'+name}))
 ].map(file=>Object.freeze(file)));
 // 浏览器模块的唯一打包映射；公开路径、worker 和编译隔离保持不变。
 export const RHMATH_BROWSER_MODULES=Object.freeze([
@@ -38,7 +40,7 @@ export const RHMATH_VENDOR_ASSETS=Object.freeze([
  ['pdfjs-dist/legacy/build/pdf.worker.min.mjs','static/pdf/pdf.worker.mjs',false],
  ...['cmaps','iccs','standard_fonts','wasm','LICENSE'].map(name=>['pdfjs-dist/'+name,'static/pdf/'+name,name!=='LICENSE'])
 ].map(([source,output,recursive])=>Object.freeze({source:'node_modules/'+source,output,recursive})));
-const required=[...RHMATH_STATIC_FILES.map(f=>f.output),...RHMATH_BROWSER_MODULES.map(m=>m.output),'static/latex/worker.js','static/latex/busytex.js','static/latex/xzwasm.js','static/latex/xzwasm.wasm','static/latex/runtime-status.json',...RHMATH_VENDOR_ASSETS.filter(a=>!a.recursive).map(a=>a.output),'toolbox/pdf-lib.mjs','toolbox/pdf-lib.LICENSE.md','toolbox/markdown.mjs','toolbox/office.mjs','toolbox/ocr.mjs'];
+const required=[...RHMATH_STATIC_FILES.map(f=>f.output),...RHMATH_BROWSER_MODULES.map(m=>m.output),'static/latex/worker.js','static/latex/busytex.js','static/latex/xzwasm.js','static/latex/xzwasm.wasm','static/latex/runtime-status.json',...RHMATH_VENDOR_ASSETS.filter(a=>!a.recursive).map(a=>a.output),'toolbox/pdf-lib.mjs','toolbox/pdf-lib.LICENSE.md','toolbox/markdown.mjs','toolbox/markdown-pro.mjs','toolbox/mdnice-diagram.mjs','toolbox/mdnice-mathjax.js','toolbox/mdnice-mathjax.LICENSE','toolbox/office.mjs','toolbox/ocr.mjs'];
 export const OCR_ASSETS=['tesseract.esm.min.js','worker.min.js','worker.LICENSE.txt','tesseract.LICENSE.txt','tesseract-package.LICENSE.md','tesseract-core-lstm.wasm.js','core.LICENSE','eng.traineddata.gz','eng.README.md','chi_sim.traineddata.gz','chi_sim.README.md','opencc.mjs','opencc.LICENSE','pinyin.mjs','pinyin.LICENSE','yaml.mjs','yaml.LICENSE','dbip-country-ipv4-num.csv','dbip-country-ipv6-num.csv','DBIP-LICENSE'];
 const dirs=RHMATH_VENDOR_ASSETS.filter(a=>a.recursive).map(a=>a.output);
 export async function verifyLatexDist(root){
@@ -73,7 +75,15 @@ export async function verifyLatexDist(root){
  const hub=await readFile(join(root,'research-hub.html'),'utf8');if(!html.includes('/research-hub.html')||!hub.includes('/research-compute.html#rhResearchConsole'))throw Error('Missing research hub entry');
  const aiExam=await readFile(join(root,'exam-ai/index.html'),'utf8');
  if(!aiExam.includes('src="/static/latex/ai-exam.js"')||!aiExam.includes('href="./style.css"')||!aiExam.includes('href="/research-hub.html"'))throw Error('Invalid AI exam entry');
- for(const route of ['/exam/','/exam-live/','/exam-ai/','/toolbox/','/research-projects.html'])if(!hub.includes('href="'+route+'"'))throw Error('Missing integrated platform route: '+route);
+ for(const route of PLATFORM_REQUIRED_ROUTES)if(!hub.includes('href="'+route+'"'))throw Error('Missing integrated platform route: '+route);
+ const collector=await readFile(join(root,'pdf-collector/index.html'),'utf8');
+ for(const path of ['/pdf-collector/rhmath-pdf-collector.py','/pdf-collector/START-RHMATH-PDF.cmd','/research-projects.html'])if(!collector.includes('href="'+path+'"'))throw Error('Missing PDF collector route: '+path);
+ const media=await readFile(join(root,'toolbox/media.html'),'utf8'),toolbox=await readFile(join(root,'toolbox/index.html'),'utf8'),mediaController=await readFile(join(root,'toolbox/media.js'),'utf8');
+ if(!media.includes('src="/toolbox/media.js"')||!media.includes('href="/research-hub.html"')||!toolbox.includes('href="/toolbox/media.html"')||!mediaController.includes("'./media-queue.js'"))throw Error('Invalid media tool entry');
+ const mdnice=await readFile(join(root,'toolbox/mdnice.html'),'utf8');
+ if(!mdnice.includes('src="/toolbox/mdnice.js"')||!toolbox.includes('href="/toolbox/mdnice.html"'))throw Error('Invalid Markdown Nice entry');
+ const hosted=await readFile(join(root,'hosted-ai/index.html'),'utf8');
+ if(!hosted.includes('src="./app.mjs"')||!hosted.includes('href="./style.css"')||!hosted.includes('href="/research-hub.html"'))throw Error('Invalid hosted AI entry');
  const projects=await readFile(join(root,'research-projects.html'),'utf8');if(!projects.includes('src="/research-project-ui.mjs"')||!projects.includes('href="/research-hub.html"'))throw Error('Invalid shared project entry');
  const compute=await readFile(join(root,'research-compute.html'),'utf8');if(!compute.includes('id="rhResearchConsole"')||!compute.includes('src="/static/latex/research-console.js"')||compute.includes('src="/static/latex/workbench.js"'))throw Error('Invalid independent research compute entry');
  for(const tool of INTEGRATED_TOOLS){
