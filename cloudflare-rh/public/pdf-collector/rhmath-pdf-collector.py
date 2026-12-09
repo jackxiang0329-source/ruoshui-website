@@ -204,9 +204,8 @@ def csv_safe(value):
     text = str(value if value is not None else "")
     return "'" + text if text.lstrip().startswith(("=", "+", "-", "@")) or text.startswith(("\t", "\r", "\n")) else text
 
-def export_catalog(output):
+def catalog_rows(output):
     base = Path(output).expanduser().resolve()
-    base.mkdir(parents=True, exist_ok=True)
     rows = {}
     for manifest in sorted(base.glob("*/RHMath-PDF-采集记录.jsonl")):
         root = manifest.parent.resolve()
@@ -218,13 +217,38 @@ def export_catalog(output):
             rows[(root.name, url)] = dict(
                 website=root.name, title=row.get("title"), source=row.get("source"),
                 url=url, final_url=row.get("url"), path=target.relative_to(base).as_posix(),
-                sha256=row.get("sha256"), size=row.get("size"))
-    fields = ("website", "title", "source", "url", "final_url", "path", "sha256", "size")
+                sha256=row.get("sha256"), size=row.get("size"),
+                author=row.get("author"), doi_candidate=row.get("doi_candidate"),
+                year_candidate=row.get("year_candidate"), pages=row.get("pages"),
+                category=row.get("category") or (target.relative_to(root).parts[0] if len(target.relative_to(root).parts) > 1 else ""),
+                document_type=row.get("document_type"), extraction=row.get("extraction"),
+                text_excerpt=row.get("text_excerpt"))
+    return list(rows.values())
+
+def search_catalog(output, query="", category="", limit=200):
+    terms = query.casefold().split()[:12]
+    fields = ("website", "title", "author", "doi_candidate", "year_candidate", "category", "document_type", "text_excerpt", "path")
+    result = []
+    for row in catalog_rows(output):
+        if category and category.casefold() != str(row.get("category") or "").casefold():
+            continue
+        text = " ".join(str(row.get(field) or "") for field in fields).casefold()
+        if all(term in text for term in terms):
+            result.append(row)
+            if len(result) >= max(1, min(limit, 1000)):
+                break
+    return result
+
+def export_catalog(output):
+    base = Path(output).expanduser().resolve()
+    base.mkdir(parents=True, exist_ok=True)
+    rows = catalog_rows(base)
+    fields = ("website", "title", "author", "doi_candidate", "year_candidate", "pages", "category", "document_type", "extraction", "source", "url", "final_url", "path", "sha256", "size")
     with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8-sig", newline="", dir=base, prefix=".rhmath-csv-", delete=False) as handle:
         temp = Path(handle.name)
         writer = csv.DictWriter(handle, fieldnames=fields)
-        writer.writerow(dict(zip(fields, ("网站", "标题", "来源页面", "请求地址", "最终地址", "相对路径", "SHA-256", "字节数"))))
-        for row in rows.values():
+        writer.writerow(dict(zip(fields, ("网站", "标题", "作者（元数据）", "DOI 候选", "年份候选", "页数", "分类", "资料类型", "提取状态", "来源页面", "请求地址", "最终地址", "相对路径", "SHA-256", "字节数"))))
+        for row in rows:
             writer.writerow({key: csv_safe(row.get(key)) for key in fields})
     target = base / "RHMath-PDF-资料目录.csv"
     try:
@@ -759,6 +783,18 @@ def self_test():
                 server.shutdown()
                 server.server_close()
                 thread.join()
+        def test_catalog_search(self):
+            with tempfile.TemporaryDirectory() as directory:
+                root = Path(directory).resolve() / "example.com"
+                root.mkdir()
+                file = root / "a.pdf"
+                file.write_bytes(b"test")
+                record = dict(path="a.pdf", sha256=digest_file(file), url="https://example.com/a.pdf", title="数学分析讲义", author="Ada", category="数学分析", text_excerpt="uniform convergence", size=4)
+                append_record(root / "RHMath-PDF-采集记录.jsonl", record)
+                self.assertEqual(len(search_catalog(directory, "ada convergence")), 1)
+                self.assertEqual(len(search_catalog(directory, "数学", "数学分析")), 1)
+                self.assertEqual(search_catalog(directory, "数学", "物理"), [])
+                self.assertEqual(search_catalog(directory, "missing"), [])
         def test_bibliographic_candidates(self):
             self.assertEqual(extract_doi("doi: 10.1000/ABC-12."), "10.1000/ABC-12")
             self.assertEqual(extract_doi("no DOI"), "")
@@ -1008,6 +1044,58 @@ def gui():
         except (OSError, ValueError) as exc:
             messagebox.showerror("导出失败", str(exc))
     ttk.Button(controls, text="导出 CSV 目录", command=export).pack(side="left", padx=8)
+    def search_window():
+        if worker and worker.is_alive():
+            messagebox.showinfo("资料检索", "请先结束当前采集任务。")
+            return
+        base = Path(folder.get()).expanduser().resolve()
+        window = tk.Toplevel(app)
+        window.title("RHMath · 本机资料检索")
+        window.geometry("900x460")
+        query = tk.StringVar()
+        ttk.Label(window, text="标题、作者、DOI、学科、类型或正文摘录（空格分隔关键词）").pack(anchor="w", padx=10, pady=5)
+        entry = ttk.Entry(window, textvariable=query)
+        entry.pack(fill="x", padx=10)
+        tree = ttk.Treeview(window, columns=("title","author","category","kind","year"), show="headings", selectmode="browse")
+        for key, label, width in (("title","标题",330),("author","作者",140),("category","分类",120),("kind","资料类型",100),("year","年份候选",85)):
+            tree.heading(key, text=label)
+            tree.column(key, width=width)
+        tree.pack(fill="both", expand=True, padx=10, pady=8)
+        status = tk.StringVar()
+        ttk.Label(window, textvariable=status).pack(anchor="w", padx=10)
+        selected = {}
+        def refresh(event=None):
+            tree.delete(*tree.get_children())
+            selected.clear()
+            try:
+                rows = search_catalog(base, query.get(), limit=200)
+                for row in rows:
+                    ident = tree.insert("", "end", values=tuple(row.get(k) or "" for k in ("title","author","category","document_type","year_candidate")))
+                    selected[ident] = row
+                status.set("显示 " + str(len(rows)) + " 条记录（最多 200 条；仅检索已保存台账）")
+            except Exception as error:
+                status.set("检索失败：" + str(error))
+        def open_selected():
+            try:
+                ident = tree.selection()
+                if not ident:
+                    return
+                path = (base / selected[ident[0]]["path"]).resolve()
+                if not path.is_relative_to(base) or path.suffix.lower() != ".pdf" or not path.is_file():
+                    raise ValueError("原始 PDF 已不存在或超出保存目录")
+                if os.name == "nt":
+                    os.startfile(str(path))
+                else:
+                    messagebox.showinfo("文件位置", str(path), parent=window)
+            except (OSError, ValueError) as error:
+                messagebox.showerror("打开失败", str(error), parent=window)
+        actions = ttk.Frame(window)
+        actions.pack(pady=8)
+        ttk.Button(actions, text="检索", command=refresh).pack(side="left", padx=5)
+        ttk.Button(actions, text="打开 PDF", command=open_selected).pack(side="left", padx=5)
+        entry.bind("<Return>", refresh)
+        refresh()
+    ttk.Button(controls, text="资料检索", command=search_window).pack(side="left")
     def poll():
         while not events.empty():
             item = events.get()
@@ -1032,6 +1120,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--self-test", action="store_true")
     parser.add_argument("--export-catalog", action="store_true", help="导出保存目录中已有来源台账")
+    parser.add_argument("--search", help="检索本机台账的标题、作者、分类及正文摘录")
+    parser.add_argument("--category", default="", help="检索时限定分类")
     parser.add_argument("--url", action="append", help="可重复指定，每批最多 20 个")
     parser.add_argument("--dynamic", action="store_true", help="可选隔离 Chromium 动态链接发现")
     parser.add_argument("--output", default="RHMath-PDF")
@@ -1041,7 +1131,9 @@ if __name__ == "__main__":
         raise SystemExit(self_test())
     if args.dynamic and getattr(sys, "frozen", False):
         parser.error("便携 EXE 不包含 Chromium，请使用 Python 版动态采集")
-    if args.export_catalog:
+    if args.search is not None:
+        print(json.dumps(search_catalog(args.output, args.search, args.category), ensure_ascii=False, indent=2))
+    elif args.export_catalog:
         print(export_catalog(args.output))
     elif args.url:
         reports = collect_batch(args.url, args.output, args.depth, dynamic=args.dynamic)
