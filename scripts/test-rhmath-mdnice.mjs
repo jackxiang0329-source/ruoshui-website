@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {test} from 'node:test';
-import {themeHtml,validateOrigin,safeRasterData,safeArticleLink,safeDiagramSource,prepareAiSnapshot,aiSnapshotMatches,buildAiRequest,parseAiCompletion,applyAiSnapshot,findEditorText,replaceEditorText,editorStats,editorSnippet} from '../cloudflare-rh/public/toolbox/mdnice-core.js';
+import {themeHtml,validateOrigin,safeRasterData,safeArticleLink,safeDiagramSource,prepareAiSnapshot,aiSnapshotMatches,buildAiRequest,parseAiCompletion,applyAiSnapshot,recoverySnapshot,findEditorText,replaceEditorText,editorStats,editorSnippet} from '../cloudflare-rh/public/toolbox/mdnice-core.js';
 test('separate origin must be explicit, HTTPS and credential-free',()=>{
  const main='https://rhmath.pages.dev';
  assert.equal(validateOrigin({enabled:true,origin:'https://editor.example.org'},main),'https://editor.example.org/');
@@ -118,4 +118,14 @@ test('sequence grammar permits declared participants and bounded messages only',
  const source='sequenceDiagram\nparticipant A as 用户\nparticipant B as 服务\nA->>B: 请求\nB-->>A: 响应';
  assert.equal(safeDiagramSource(source),'sequenceDiagram\nparticipant rhseq_A as 用户\nparticipant rhseq_B as 服务\nrhseq_A->>rhseq_B: 请求\nrhseq_B-->>rhseq_A: 响应');
  for(const bad of ['sequenceDiagram\nA->>B: 请求','sequenceDiagram\nparticipant A\nparticipant A\nA->>A: 请求','sequenceDiagram\nparticipant A\nA->>A: <script>','sequenceDiagram\nparticipant A\nA->>A: https://x','sequenceDiagram\nparticipant A\nactivate A','sequenceDiagram\nparticipant A\n'+Array.from({length:41},()=> 'A->>A: 请求').join('\n')])assert.throws(()=>safeDiagramSource(bad));
+});
+
+test('emergency recovery keeps live draft even when normal library validation fails',()=>{
+ const library={active:'a',docs:[{id:'a',body:'已保存原文'}],unrecognized:'保留'};
+ const draft={title:'标题',folder:'文件夹',body:'未保存原稿',theme:'classic',style:{font:16},publish:{profile:'csdn',toc:true}};
+ const out=JSON.parse(recoverySnapshot(library,draft,'storage-conflict'));
+ assert.equal(out.format,'rhmath-mdnice-recovery-v1');
+ assert.deepEqual(out.library,library);assert.equal(out.draft.body,'未保存原稿');assert.equal(out.draft.id,'a');
+ assert.equal(out.reason,'storage-conflict');
+ assert.throws(()=>recoverySnapshot(library,{body:1}));
 });
