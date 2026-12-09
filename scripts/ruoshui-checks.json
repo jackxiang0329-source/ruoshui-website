@@ -108,6 +108,10 @@
         "scripts/test-ruoshui-brand.mjs"
       ],
       [
+        "--experimental-sqlite",
+        "scripts/test-ruoshui-site-security.mjs"
+      ],
+      [
         "scripts/test-rhmath-network-core.mjs"
       ],
       [
