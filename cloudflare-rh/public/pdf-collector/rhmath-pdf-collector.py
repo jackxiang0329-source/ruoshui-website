@@ -5,6 +5,7 @@ import hashlib
 import json
 import os
 import queue
+import shutil
 import re
 import tempfile
 import threading
@@ -202,6 +203,72 @@ def digest_file(path):
             digest.update(chunk)
     return digest.hexdigest()
 
+def strong_etag(value):
+    return isinstance(value, str) and bool(re.fullmatch(r'"[^"\r\n]*"', value))
+
+def checkpoint_path(root, url):
+    return root / (".rhmath-resume-" + hashlib.sha256(url.encode()).hexdigest() + ".json")
+
+def read_checkpoint(root, url):
+    meta = checkpoint_path(root, url)
+    try:
+        if meta.is_symlink() or meta.stat().st_size > 8192:
+            return None
+        row = json.loads(meta.read_text(encoding="utf-8"))
+        name = row["file"]
+        if not re.fullmatch(r"rhmath-part-[a-zA-Z0-9_]+\.part", name):
+            return None
+        part = root / name
+        if part.is_symlink() or not part.is_file() or part.resolve().parent != root:
+            return None
+        size, total = row["size"], row["total"]
+        if not (type(size) is int and type(total) is int and 0 < size < total <= MAX_PDF):
+            return None
+        if row["url"] != url or not strong_etag(row["etag"]) or part.stat().st_size != size or digest_file(part) != row["sha256"]:
+            return None
+        with part.open("rb") as handle:
+            if b"%PDF-" not in handle.read(1024):
+                return None
+        return row, part
+    except (OSError, ValueError, TypeError, KeyError):
+        return None
+
+def clear_checkpoint(root, url, saved):
+    if saved:
+        meta = checkpoint_path(root, url)
+        try:
+            current = json.loads(meta.read_text(encoding="utf-8"))
+            if current.get("file") == saved[1].name:
+                meta.unlink(missing_ok=True)
+                saved[1].unlink(missing_ok=True)
+        except (OSError, ValueError, AttributeError):
+            pass
+
+def save_checkpoint(root, url, part, etag, total, old):
+    size = part.stat().st_size
+    if not strong_etag(etag) or not 0 < size < total <= MAX_PDF:
+        return False
+    row = dict(url=url, file=part.name, size=size, total=total, etag=etag, sha256=digest_file(part))
+    meta = checkpoint_path(root, url)
+    with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=root, delete=False) as handle:
+        temp = Path(handle.name)
+        json.dump(row, handle, ensure_ascii=False)
+    try:
+        os.replace(temp, meta)
+    finally:
+        temp.unlink(missing_ok=True)
+    if old and old[1] != part:
+        old[1].unlink(missing_ok=True)
+    return True
+
+def valid_range(response, saved, url):
+    row, _ = saved
+    match = re.fullmatch(r"bytes (\d+)-(\d+)/(\d+)", response.headers.get("Content-Range", ""))
+    return (response.geturl() == url and response.status == 206 and
+            response.headers.get("ETag") == row["etag"] and match is not None and
+            tuple(map(int, match.groups())) == (row["size"], row["total"] - 1, row["total"]) and
+            response.headers.get("Content-Encoding", "identity").lower() == "identity")
+
 def collect(start, output, depth=1, stop=None, emit=print):
     if not 0 <= depth <= 3:
         raise ValueError("扫描深度须为 0–3")
@@ -247,7 +314,7 @@ def collect(start, output, depth=1, stop=None, emit=print):
         raise ValueError("网站要求的访问间隔过长，停止扫描")
     pending = deque([(start, 0, "", "", False, start)])
     seen = set()
-    stats = dict(pages=0, downloaded=0, duplicates=0, unchanged=0, retries=0, errors=0, bytes=0)
+    stats = dict(pages=0, downloaded=0, duplicates=0, unchanged=0, resumed=0, retries=0, errors=0, bytes=0)
     attempts = {}
     pdfs = 0
     requests = 0
@@ -264,6 +331,9 @@ def collect(start, output, depth=1, stop=None, emit=print):
         if stop.wait(delay):
             break
         tmp = None
+        saved_partial = None
+        resume_etag, resume_total = None, 0
+        keep_partial = False
         try:
             conditional = {}
             prior = url_records.get(url)
@@ -274,19 +344,45 @@ def collect(start, output, depth=1, stop=None, emit=print):
                         conditional["If-None-Match"] = row["etag"]
                     if row.get("last_modified"):
                         conditional["If-Modified-Since"] = row["last_modified"]
-            with request(url, conditional) as response:
+            saved_partial = read_checkpoint(root, url)
+            headers = dict(conditional)
+            if saved_partial and not conditional:
+                headers.update({"Range": "bytes=" + str(saved_partial[0]["size"]) + "-", "If-Range": saved_partial[0]["etag"]})
+            with request(url, headers) as response:
                 final = response.geturl()
                 if not robots.can_fetch(AGENT, final):
                     continue
+                resumed = response.status == 206
+                if resumed and (not saved_partial or "Range" not in headers or not valid_range(response, saved_partial, url)):
+                    clear_checkpoint(root, url, saved_partial)
+                    saved_partial = None
+                    raise IncompleteRead(b"")
+                if not resumed and saved_partial and "Range" in headers:
+                    clear_checkpoint(root, url, saved_partial)
+                    saved_partial = None
                 head = response.read(1024)
-                if b"%PDF-" in head:
-                    pdfs += 1
+                if resumed or b"%PDF-" in head:
                     if not hinted and level > depth + 1:
                         continue
-                    with tempfile.NamedTemporaryFile(dir=root, suffix=".part", delete=False) as out:
+                    length = response.headers.get("Content-Length", "")
+                    expected = int(length) if length.isdigit() else None
+                    if resumed:
+                        expected = saved_partial[0]["total"] - saved_partial[0]["size"]
+                    if expected is not None and expected > MAX_PDF:
+                        raise ValueError("文件大小超限")
+                    if final == url and response.headers.get("Content-Encoding", "identity").lower() == "identity":
+                        tag = response.headers.get("ETag")
+                        if strong_etag(tag) and expected is not None:
+                            resume_etag = tag
+                            resume_total = expected + (saved_partial[0]["size"] if resumed else 0)
+                    with tempfile.NamedTemporaryFile(dir=root, prefix="rhmath-part-", suffix=".part", delete=False) as out:
                         tmp = Path(out.name)
-                        digest = hashlib.sha256()
                         size = 0
+                        if resumed:
+                            with saved_partial[1].open("rb") as old:
+                                shutil.copyfileobj(old, out)
+                            size = saved_partial[0]["size"]
+                        original_size = size
                         chunk = head
                         while chunk:
                             if stop.is_set():
@@ -296,16 +392,19 @@ def collect(start, output, depth=1, stop=None, emit=print):
                             if size > MAX_PDF or stats["bytes"] > MAX_TOTAL:
                                 raise ValueError("文件或任务大小超限")
                             out.write(chunk)
-                            digest.update(chunk)
                             chunk = response.read(128 * 1024)
-                    length = response.headers.get("Content-Length")
-                    if length and length.isdigit() and size != int(length):
-                        raise IncompleteRead(b"", max(0, int(length) - size))
+                    if expected is not None and size - original_size != expected:
+                        raise IncompleteRead(b"", max(0, expected - (size - original_size)))
                     with tmp.open("rb") as check:
                         check.seek(max(0, size - 4096))
                         if b"%%EOF" not in check.read():
                             raise ValueError("PDF 缺少结束标记")
-                    sha = digest.hexdigest()
+                    sha = digest_file(tmp)
+                    pdfs += 1
+                    if resumed:
+                        stats["resumed"] += 1
+                    clear_checkpoint(root, url, saved_partial)
+                    saved_partial = None
                     if sha in hashes and hashes[sha].is_file() and digest_file(hashes[sha]) == sha:
                         stats["duplicates"] += 1
                         target = hashes[sha]
@@ -357,8 +456,15 @@ def collect(start, output, depth=1, stop=None, emit=print):
                 elif hinted:
                     emit("跳过非 PDF 资源")
         except InterruptedError:
+            keep_partial = True
             break
         except Exception as exc:
+            keep_partial = transient(exc)
+            if isinstance(exc, HTTPError) and exc.code == 416 and saved_partial:
+                clear_checkpoint(root, url, saved_partial)
+                saved_partial = None
+                exc.close()
+                exc = IncompleteRead(b"")
             if isinstance(exc, HTTPError) and exc.code == 304 and conditional:
                 stats["unchanged"] += 1
                 emit("源文件未变，省略下载：" + urlsplit(url).path[:160])
@@ -384,7 +490,16 @@ def collect(start, output, depth=1, stop=None, emit=print):
                 exc.close()
         finally:
             if tmp is not None:
-                tmp.unlink(missing_ok=True)
+                preserved = False
+                if keep_partial and resume_etag and resume_total:
+                    try:
+                        preserved = save_checkpoint(root, url, tmp, resume_etag, resume_total, saved_partial)
+                        if preserved:
+                            emit("已保存可验证的下载断点：" + urlsplit(url).path[:160])
+                    except OSError as error:
+                        emit("断点保存失败：" + clean(str(error)))
+                if not preserved:
+                    tmp.unlink(missing_ok=True)
     emit("已取消" if stop.is_set() else "扫描结束（受范围及数量上限约束）")
     emit(json.dumps(stats, ensure_ascii=False))
     return stats
