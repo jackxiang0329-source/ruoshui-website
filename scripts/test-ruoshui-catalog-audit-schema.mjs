@@ -17,11 +17,17 @@ try{
  const event=(...p)=>db.prepare('INSERT INTO rs_catalog_events VALUES(?,?,?,?,?,?)').run(...p);
  db.prepare('INSERT INTO rs_public_catalog VALUES(?,?,?,?,?)').run('physics-a','physics','合成测试',1,t);
  bad(()=>release(0,a,0,a));bad(()=>release(1,b,0,a));bad(()=>release(0,'x'.repeat(64),null,null));
+ bad(()=>release(0,a+'\0hidden',null,null));
  eq(release(0,a,null,null).changes,1);bad(()=>release(2,c,0,a));bad(()=>release(1,b,0,c));bad(()=>release(1,a,0,a));bad(()=>release(1,b,null,null));
  eq(event(0,'physics-a','added','approve-a',null,entry('physics-a','approve-a')).changes,1);
  bad(()=>event(0,'physics-a','added','different',null,entry('physics-a','different')));
  bad(()=>event(9,'physics-a','updated','approve-b',entry('physics-a','approve-a'),entry('physics-a','approve-b')));
  eq(release(1,b,0,a).changes,1);
+ db.prepare('INSERT INTO rs_public_catalog VALUES(?,?,?,?,?)').run('physics-z','physics','合成测试',0,t);
+ bad(()=>event(0,'physics-z','added','late',null,entry('physics-z','late')));
+ db.prepare('DELETE FROM rs_public_catalog WHERE id=?').run('physics-z');
+ bad(()=>event(1,'physics-a','updated','-bad',entry('physics-a','approve-a'),entry('physics-a','-bad')));
+ bad(()=>event(1,'physics-a','updated','approve-b\0hidden',entry('physics-a','approve-a'),entry('physics-a','approve-b\0hidden')));
  for(const args of [[1,'physics-a','updated','approve-a',entry('physics-a','approve-a'),entry('physics-a','approve-a')],[1,'physics-a','updated','approve-b',null,entry('physics-a','approve-b')],[1,'physics-a','withdrawn','approve-b',entry('physics-a','approve-a'),null],[1,'physics-a','updated','approve-b',entry('physics-a','approve-a'),'{}'],[1,'physics-a','updated','approve-b',entry('physics-a','approve-a'),entry('wrong','approve-b')],[1,'physics-a','updated','approve-b',entry('physics-a','approve-a'),entry('physics-a','wrong')],[1,'physics-a','updated','approve-b',entry('physics-a','approve-a'),'{'],[1,'missing','added','approve-b',null,entry('missing','approve-b')]])bad(()=>event(...args));
  eq(event(1,'physics-a','withdrawn',null,entry('physics-a','approve-a'),null).changes,1);
  db.exec('UPDATE rs_public_catalog SET published=0');
