@@ -9,7 +9,7 @@ on:
       - 'cloudflare-rh/public/research-hub.html'
       - 'cloudflare-rh/public/rh-unified-search.js'
       - 'cloudflare-rh/public/_headers'
-      - 'scripts/test-gameanything.mjs'
+      - 'scripts/test-gameanything*.mjs'
       - 'scripts/build-rh.mjs'
       - '.github/workflows/gameanything-check.yml'
   workflow_dispatch:
