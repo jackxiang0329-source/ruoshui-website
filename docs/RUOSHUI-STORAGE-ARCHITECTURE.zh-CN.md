@@ -119,3 +119,17 @@ Node22.16.0 本地严格未处理拒绝模式实际运行42项模拟断言通过
 新增 public-catalog.html、public-catalog.css、public-catalog.mjs，复用主站品牌样式、明暗主题及响应式布局，提供数学、物理、化学切换、10/20/50条分页、上一页/下一页、编号精确查询、空结果和错误状态；默认不自动发起查询。采用 AbortController 与请求序号隔离过期响应，8秒客户端等待时限，响应形状与游标检查，纯文本 DOM 渲染，固定同源 API 路径且不携带凭据。首页教育学习分类增加入口，页面及无扩展名路径配置严格 CSP（同源脚本、样式、图片及连接），接口仍默认关闭；仅展示目录元数据，不宣称题库正文已接入。
 
 本地 Node22.16.0 实际执行47项模拟 DOM/fetch 与静态结构断言通过；四份新增页面、样式、模块及测试 Git Blob SHA 与本地一致。新增测试接入统一巡检、安全任务及构建门禁。已尝试启动真实 Chromium，但访问本地 HTTP 测试地址返回 ERR_BLOCKED_BY_ADMINISTRATOR，未完成真实浏览器布局、移动端交互、CSP 运行或端到端验收；完整构建及上一轮三个 CI 仍未通过。未启用生产接口、修改数据库、创建资源或部署。
+
+## 第十四项实施：学科目录来源核验与离线导入预检
+
+本轮核对以下实际固定版本，不复制题目正文、解答或待审标题：
+
+| 来源 | 固定提交 | 实际核验 | 本次正式准入 |
+| --- | --- | --- | ---: |
+| [物理题库索引](https://github.com/jackxiang0329-source/ruoshui-physics-bank/blob/11f79779da4db7d817bec3c6ca1b1dae422b24e4/data/index.csv) | 11f79779da4db7d817bec3c6ca1b1dae422b24e4 | 452 条记录，末列均为待独立复核；本轮未发现根 LICENSE 文件 | 0 |
+| [化学发布清单](https://github.com/jackxiang0329-source/ruoshui-chemistry-bank/blob/69d92ecef5b501cf29e57261d8ed870887808a6e/release/chemistry-approved-manifest.json) | 69d92ecef5b501cf29e57261d8ed870887808a6e | 1060 条编辑记录，批准数为0，正式发布 items 为空 | 0 |
+| [数学竞赛仓库说明](https://github.com/jackxiang0329-source/ruoshui-national-olympiads-bank/blob/5fb5102383f7ff3abfe6368bb6fe38a0083a8de0/README.md) | 5fb5102383f7ff3abfe6368bb6fe38a0083a8de0 | 声明296个集合路径及保留全部权利，数据再分发需要书面许可 | 0 |
+
+新增 scripts/catalog-import-plan.mjs、scripts/preview-ruoshui-catalog-import.mjs、data/catalog/approved-manifest.json 和独立回归测试。维护者须先逐项核实人工批准及元数据再分发权利，才可登记来源仓库名、固定40位提交 SHA、原始题号 sourceId、标题、真实发布时间 publishedAt、review=human-approved、rights=metadata-redistribution-approved 及可追踪 approvalRef。schema=1；items 为记录数组。来源白名单仅限上述三仓库，不自动读取私有仓库、候选题、题目正文或解析。校验字段、日期、Unicode 字符、大小写归一后的题号冲突及条数上限，生成按 ID 排序的带来源和批准引用的预览 JSON。清单声明本身不构成独立审核或版权授权证明，仍需维护者核对真实源文件、批准记录和权利文件；并非自动从 GitHub 同步或验真。初始清单为空，禁止以合成测试数据替代真实批准记录。
+
+运行：`node scripts/preview-ruoshui-catalog-import.mjs data/catalog/approved-manifest.json`。仅输出离线预览，不连接数据库、不执行 SQL、不写生产数据。真实 Node22.16.0 本地执行36项合成审批清单断言通过，CLI 空清单返回0条、缺失文件返回非零退出码；四份新增文件 Git Blob SHA 与实际测试版本一致。回归与预检已纳入构建，完整 CI 尚未通过。来源记录及批准信息暂仅留在离线预览；现有目录数据表与生产路由配置不变。未部署，未新增付费资源。
