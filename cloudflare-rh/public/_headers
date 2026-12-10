@@ -272,3 +272,6 @@
 
 /gameanything-actor.mjs
   Cache-Control: no-cache
+
+/gameanything-materials.mjs
+  Cache-Control: no-cache
