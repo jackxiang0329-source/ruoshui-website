@@ -11,6 +11,8 @@ from rhmath_browser_wasm_identity import TARGET, verify_browser_wasm, verify_and
 # 先独立运行无网络读回回归，失败即停止本次验收。
 for test_file in ('test-rh-latex-runtime-integrity.py', 'rhmath_browser_wasm_identity.py'):
     subprocess.run([sys.executable, str(pathlib.Path(__file__).with_name(test_file))], check=True, timeout=30)
+# 先使用真实 Chromium 和回环合成资源验证主动交付契约。
+subprocess.run([sys.executable, str(pathlib.Path(__file__).with_name('test-rh-wasm-controlled-browser.py'))], check=True, timeout=120)
 root=pathlib.Path(os.environ.get("RHMATH_LATEX_DIST","dist-rh-latex")).resolve()
 class Handler(SimpleHTTPRequestHandler):
     def end_headers(self):
