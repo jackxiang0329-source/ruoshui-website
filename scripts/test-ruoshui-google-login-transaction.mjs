@@ -1,0 +1,36 @@
+import assert from 'node:assert/strict';
+import {DatabaseSync} from 'node:sqlite';
+import {readFile} from 'node:fs/promises';
+import {generateKeyPairSync,sign,createHash} from 'node:crypto';
+import {startGoogleLogin,finishGoogleLogin,clearGoogleAttemptCookie} from '../cloudflare-rh/src/google-login-transaction.mjs';
+let n=0;const eq=(a,b)=>{assert.deepEqual(a,b);n++};const ok=x=>{assert.ok(x);n++};const bad=async(f,re)=>{await assert.rejects(f,re);n++};
+const dbFile=new DatabaseSync(':memory:');
+try{
+ for(const name of ['0001_accounts.sql','0005_google_identity.sql'])dbFile.exec(await readFile(new URL('../cloudflare-rh/account-migrations/'+name,import.meta.url),'utf8'));
+ const db={prepare(sql){let v=[];const s={bind(...a){v=a;return s},async run(){return {meta:{changes:Number(dbFile.prepare(sql).run(...v).changes)}}}};return s}};
+ const at=1800000000000,now=()=>at,config={clientId:'fixture.apps.googleusercontent.com',clientSecret:'synthetic-secret'},owner='11111111-1111-1111-1111-111111111111';
+ dbFile.prepare('INSERT INTO rs_accounts(id,created_at) VALUES(?,?)').run(owner,at);dbFile.prepare('INSERT INTO rs_google_identities VALUES(?,?)').run('subject-1',owner);
+ const {privateKey,publicKey}=generateKeyPairSync('rsa',{modulusLength:2048}),jwk={...publicKey.export({format:'jwk'}),kid:'fixture',alg:'RS256',use:'sig'};
+ const hash=s=>createHash('sha256').update(s).digest('hex');
+ const make=async()=>{const a=await startGoogleLogin(db,config,{now:at}),u=new URL(a.location);return {a,u,state:u.searchParams.get('state'),nonce:u.searchParams.get('nonce'),cookie:a.cookie.split(';')[0]}};
+ const jwt=(a,claims={})=>{const s=Buffer.from(JSON.stringify({alg:'RS256',kid:'fixture'})).toString('base64url')+'.'+Buffer.from(JSON.stringify({iss:'https://accounts.google.com',aud:config.clientId,sub:'subject-1',nonce:a.nonce,iat:at/1000,exp:at/1000+3600,...claims})).toString('base64url');return s+'.'+sign('RSA-SHA256',Buffer.from(s),privateKey).toString('base64url')};
+ let calls=[];const fetcher=(a,claims={},hook)=>async(url,opts)=>{calls.push({url,opts});if(hook)hook();return new Response(JSON.stringify(url.endsWith('/token')?{id_token:jwt(a,claims),access_token:'ignored'}:{keys:[jwk]}),{headers:{'content-type':'application/json'}})};
+ const input=a=>({state:a.state,code:'synthetic-code',cookie:a.cookie});const finish=(a,options={})=>finishGoogleLogin(db,config,input(a),{now,fetcher:fetcher(a),...options});
+ const a=await make();eq(a.u.origin,'https://accounts.google.com');eq(a.u.searchParams.get('scope'),'openid');eq(a.u.searchParams.get('code_challenge_method'),'S256');ok(a.a.cookie.includes('; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=300'));ok(!a.a.cookie.includes('Domain='));ok(clearGoogleAttemptCookie.endsWith('Max-Age=0'));ok(!a.a.location.includes(config.clientSecret));
+ const parts=a.cookie.split('=')[1].split('.');eq(parts.length,3);ok(parts.every(x=>/^[a-f0-9]{64}$/.test(x)));eq(a.u.searchParams.get('code_challenge'),createHash('sha256').update(parts[2]).digest('base64url'));
+ const stored=JSON.stringify(dbFile.prepare('SELECT * FROM rs_google_attempts').all());for(const v of [...parts,a.state])ok(!stored.includes(v));
+ await bad(()=>startGoogleLogin(db,{...config,clientId:'evil'},{now:at}),/configuration/);
+ for(const changed of [{state:'b'.repeat(64)},{code:''},{cookie:''},{cookie:a.cookie+'; '+a.cookie},{cookie:a.cookie.replace(parts[0],'b'.repeat(64))}])await bad(()=>finishGoogleLogin(db,config,{...input(a),...changed},{now,fetcher:fetcher(a)}),/attempt/);
+ eq(calls.length,0);await bad(()=>finish(a,{now:()=>at+300000}),/expired/);eq(calls.length,0);
+ const result=await finish(a);ok(/^rs1_[a-f0-9]{64}$/.test(result.token));eq(result.expiresAt,at+43200000);eq(calls.map(c=>c.url),['https://oauth2.googleapis.com/token','https://www.googleapis.com/oauth2/v3/certs']);eq(calls[0].opts.body.get('code_verifier'),parts[2]);eq(calls[0].opts.body.get('redirect_uri'),'https://rhmath.pages.dev/api/auth/google/callback');
+ const session=dbFile.prepare('SELECT * FROM rs_sessions').get();eq(session.account_id,owner);eq(session.token_hash,hash(result.token));ok(!JSON.stringify(session).includes(result.token));eq(dbFile.prepare('SELECT count(*) AS n FROM rs_google_attempts').get().n,0);
+ await bad(()=>finish(a),/attempt/);eq(calls.length,2);
+ const concurrent=await make();calls=[];const settled=await Promise.allSettled([finish(concurrent),finish(concurrent)]);eq(settled.filter(x=>x.status==='fulfilled').length,1);eq(calls.length,2);
+ const unknown=await make();eq(await finish(unknown,{fetcher:fetcher(unknown,{sub:'unbound',email:'same@example.test'})}),null);await bad(()=>finish(unknown),/attempt/);
+ const wrong=await make();await bad(()=>finish(wrong,{fetcher:fetcher(wrong,{nonce:'a'.repeat(64)})}),/Invalid identity token/);await bad(()=>finish(wrong),/attempt/);
+ const failed=await make();await bad(()=>finish(failed,{fetcher:async()=>new Response('{}',{status:502})}),/unavailable/);await bad(()=>finish(failed),/attempt/);
+ const disabled=await make();eq(await finish(disabled,{fetcher:fetcher(disabled,{},()=>dbFile.exec("UPDATE rs_accounts SET status='disabled'"))}),null);dbFile.exec("UPDATE rs_accounts SET status='active'");
+ const slow=await make();let ticks=0;await bad(()=>finish(slow,{now:()=>at+(ticks++?31000:0)}),/deadline/);
+ eq(dbFile.prepare('SELECT count(*) AS n FROM rs_sessions').get().n,2);eq(dbFile.prepare('SELECT count(*) AS n FROM rs_accounts').get().n,1);eq(dbFile.prepare('PRAGMA foreign_key_check').all(),[]);
+ console.log('Google登录事务：'+n+' 项真实 Node/SQLite/RSA 断言通过（模拟 Google HTTP）');
+}finally{dbFile.close()}
