@@ -198,7 +198,7 @@ memory.set(PROJECT_KEY,'{broken');assert.throws(()=>readProjects(storage));
 memory.set(PROJECT_KEY,JSON.stringify({schema:1,projects:[project,project]}));assert.throws(()=>readProjects(storage));
 for(const id of ['gaProjectName','gaProjectNew','gaProjectRefresh','gaProjectList','gaProjectVersion','gaProjectSave','gaProjectRestore','gaProjectExport','gaProjectDelete','gaProjectImport','gaProjectStatus'])assert.ok(aiPage.includes('id="'+id+'"'));
 const projectUiSource=read('cloudflare-rh/src/gameanything-ai-projects.js');
-assert.ok(projectUiSource.includes('writeProjects(storage()'));assert.ok(projectUiSource.includes('readProjects(storage()'));assert.ok(projectUiSource.includes('approve('));
+assert.ok(projectUiSource.includes('saveStoredProjects'));assert.ok(projectUiSource.includes('readStoredProjects'));assert.ok(projectUiSource.includes('approve('));
 assert.ok(!/\b(fetch|innerHTML|eval)\b/.test(projectUiSource));assert.ok(aiApp.includes('mountGameProjects('));
 const handoff={schema:'ruoshui-gameanything-handoff/1',title:'原生项目',kind:'memory',game:'stardew',mode:'native',goal:'原创场景'};
 assert.deepEqual(validateNativeHandoff(handoff),handoff);assert.equal(Object.keys(NATIVE_GAMES).length,11);
