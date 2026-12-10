@@ -8,6 +8,11 @@ on:
       - 'scripts/build-rh-busytex-capacity-candidate.sh'
       - 'scripts/verify-rh-busytex-memory.mjs'
       - 'scripts/test-rh-busytex-memory.mjs'
+      - 'cloudflare-rh/latex-workbench/capacity_candidate.py'
+      - 'cloudflare-rh/latex-workbench/run_capacity_comparison.py'
+      - 'cloudflare-rh/latex-workbench/test_capacity_candidate.py'
+      - 'cloudflare-rh/latex-workbench/test_capacity_comparison.py'
+      - 'cloudflare-rh/latex-workbench/test-browser.py'
   pull_request:
     branches: ['ruoshui/sdk-wasm-controlled-evidence-20261210']
     paths:
@@ -15,6 +20,11 @@ on:
       - 'scripts/build-rh-busytex-capacity-candidate.sh'
       - 'scripts/verify-rh-busytex-memory.mjs'
       - 'scripts/test-rh-busytex-memory.mjs'
+      - 'cloudflare-rh/latex-workbench/capacity_candidate.py'
+      - 'cloudflare-rh/latex-workbench/run_capacity_comparison.py'
+      - 'cloudflare-rh/latex-workbench/test_capacity_candidate.py'
+      - 'cloudflare-rh/latex-workbench/test_capacity_comparison.py'
+      - 'cloudflare-rh/latex-workbench/test-browser.py'
 permissions:
   contents: read
 concurrency:
@@ -143,10 +153,10 @@ jobs:
           python3 -B build_chinese_overlay.py "$RUNNER_TEMP/overlay-native" "$RUNNER_TEMP/base-loader/texlive-extra.js" "$RUNNER_TEMP/emsdk/upstream/emscripten/tools/file_packager.py" "$RUNNER_TEMP/overlay-output"
       - name: Compare three cold Lua six-font trials per engine on loopback
         run: |
-          "$RUNNER_TEMP/overlay-venv/bin/python" -B -u run_capacity_comparison.py \\
-            --image "$(cat "$RUNNER_TEMP/capacity-image-id")" \\
-            --overlay "$RUNNER_TEMP/overlay-output" \\
-            --candidate "$RUNNER_TEMP/capacity-candidate-input" \\
+          "$RUNNER_TEMP/overlay-venv/bin/python" -B -u run_capacity_comparison.py \
+            --image "$(cat "$RUNNER_TEMP/capacity-image-id")" \
+            --overlay "$RUNNER_TEMP/overlay-output" \
+            --candidate "$RUNNER_TEMP/capacity-candidate-input" \
             --output "$RUNNER_TEMP/capacity-comparison-evidence" --repetitions 3
       - name: Retain both result logs even when a trial fails
         if: ${{ always() }}
