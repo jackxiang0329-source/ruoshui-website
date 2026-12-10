@@ -1,3 +1,4 @@
+import './test-gameanything-glb-materials.mjs';
 import './test-gameanything-model-collision.mjs';
 import './test-gameanything-player-model.mjs';
 import './test-gameanything-scene-models.mjs';
