@@ -75,22 +75,35 @@ export function advanceRigPose(rig,state,previous){
  const elapsed=tick-start,target=rigRotations(rig,state,kind,elapsed),f=Math.min(1,elapsed/9),smooth=f*f*(3-2*f);
  return {tick,kind,start,from:f<1?from:null,rotations:from?target.map((q,i)=>rigSlerp(from[i],q,smooth)):target};
 }
-export function deformPlayerMesh(mesh,rig,state){
- const rotations=state.rigPose?.rotations??rigRotations(rig,state),joints=rig.joints;
- function transform(point,id,normal){
-  let p=point.slice();
-  while(id>=0){
-   const j=joints[id],q=normal?p:p.map((v,k)=>v-j.pivot[k]);
-   const v=rigRotate(rotations[id],q);
-   p=normal?v:v.map((a,k)=>a+j.pivot[k]);id=j.parent;
+// Per-pose affine palette, row-major 3x4. Compose parent before child once,
+// rather than traversing the hierarchy separately for every position and normal.
+export function rigPalette(rig,state){
+ const rotations=state.rigPose?.rotations??rigRotations(rig,state),palette=[];
+ for(let i=0;i<rig.joints.length;i++){
+  const j=rig.joints[i],q=rotations[i],x=rigRotate(q,[1,0,0]),y=rigRotate(q,[0,1,0]),z=rigRotate(q,[0,0,1]),p=j.pivot,r=rigRotate(q,p);
+  const m=[x[0],y[0],z[0],p[0]-r[0],x[1],y[1],z[1],p[1]-r[1],x[2],y[2],z[2],p[2]-r[2]];
+  if(j.parent<0){palette.push(m);continue}
+  const a=palette[j.parent],out=[];
+  for(let row=0;row<3;row++)for(let col=0;col<4;col++){
+   const k=row*4;out.push(a[k]*m[col]+a[k+1]*m[4+col]+a[k+2]*m[8+col]+(col===3?a[k+3]:0));
   }
-  return p;
+  palette.push(out);
  }
- const positions=[],normals=[];
- for(let i=0;i<mesh.positions.length/3;i++){
-  const [a,b,w]=rig.weights[i],blend=(p,normal)=>{const u=transform(p,a,normal),v=transform(p,b,normal);return u.map((x,k)=>x*w+v[k]*(1-w))};
-  positions.push(...blend(mesh.positions.slice(i*3,i*3+3),false));
-  if(mesh.normals){const original=mesh.normals.slice(i*3,i*3+3),v=blend(original,true),n=Math.hypot(...v);normals.push(...(n>1e-9?v.map(q=>q/n):original))}
+ return palette;
+}
+export function deformPlayerMesh(mesh,rig,state){
+ const palette=rigPalette(rig,state),positions=new Array(mesh.positions.length),normals=mesh.normals?new Array(mesh.normals.length):null;
+ function blend(source,target,i,a,b,w,normal){
+  const x=source[i],y=source[i+1],z=source[i+2],other=1-w;
+  for(let row=0;row<3;row++){
+   const k=row*4,u=a[k]*x+a[k+1]*y+a[k+2]*z+(normal?0:a[k+3]);
+   target[i+row]=w===1||a===b?u:w*u+other*(b[k]*x+b[k+1]*y+b[k+2]*z+(normal?0:b[k+3]));
+  }
+  if(normal){const len=Math.hypot(target[i],target[i+1],target[i+2]);for(let k=0;k<3;k++)target[i+k]=len>1e-9?target[i+k]/len:source[i+k]}
  }
- return {...mesh,positions,...(mesh.normals?{normals}:{})};
+ for(let i=0;i<mesh.positions.length;i+=3){
+  const [a,b,w]=rig.weights[i/3];blend(mesh.positions,positions,i,palette[a],palette[b],w,false);
+  if(normals)blend(mesh.normals,normals,i,palette[a],palette[b],w,true);
+ }
+ return {...mesh,positions,...(normals?{normals}:{})};
 }
