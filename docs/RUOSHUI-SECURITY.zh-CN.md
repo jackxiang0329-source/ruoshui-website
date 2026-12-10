@@ -112,3 +112,9 @@ private-files.mjs 的 R2 put/delete 调用以及下载 get、正文读取、摘�
 使用 WebCrypto RS256 验证 ID Token，严格匹配 kid、签名算法、issuer、单一 client ID audience、可选 azp、nonce、时间及 subject，拒绝 token 指定密钥、未知或重复 key。角色仅从数据库获取。参考 Google 官方 https://developers.google.com/identity/openid-connect/openid-connect 。JWKS 必须由可信服务端从固定 Google HTTPS 公钥端点获取，不能从请求参数、JWT header 或任意用户来源获取；当前未实现网络获取/缓存、OAuth 授权码交换、回调 Cookie、限流及 HTTP 路由。该组件不是完整登录，不允许直接把浏览器提交的凭据视为已完成授权码交换；后续需完整认证流程、独立配置、密钥管理及真实 Google 验收，生产默认仍关闭。
 
 真实 Node22.16 / SQLite / 2048位RSA签名 39项新断言通过，原账号62项与会话API51项复测通过，共152项；三份新增文件与本地 Git Blob 一致。统一巡检128项，独立安全job十五套。测试签名使用本地生成的测试密钥，不代表实际 Google 登录成功；上一轮全站CI与生产部署失败，未更改生产数据库、账号绑定、Cloudflare配置或模型。
+
+## 第十阶段（第四部分）：Google 官方端点与授权码交换
+
+新增 google-transport.mjs，固定 Google 官方授权、令牌交换与 JWKS HTTPS 端点；参考 https://developers.google.com/identity/openid-connect/reference 和 https://developers.google.com/identity/openid-connect/openid-connect 。仅使用 openid scope、authorization code、state、nonce 与 S256 PKCE；回调 URI 固定为 https://rhmath.pages.dev/api/auth/google/callback（预留，尚无路由），不允许调用方替换，不启用新域名。密钥和授权码仅供可信服务端 POST 表单，不输出至日志、页面或 URL；仅返回 ID token，丢弃访问及刷新令牌，ID token 必须继续通过已合并的签名和 claims 验证。每次外部请求默认8秒时限，64 KiB实际 UTF-8 JSON 字节上限，拒绝重定向、错误 HTTP、非JSON、非法字符和异常响应；超时尝试取消正文和迟到响应，错误信息不含原始凭据。不缓存 JWKS，目前尚未实现受限缓存、刷新策略及整体登录流程总时限。
+
+真实 Node22.16 执行41项断言通过（模拟 Google HTTP，真实 Request/Response/ReadableStream）；两份新增文件与本地测试 Git Blob 一致。统一巡检129项。PR #108 已合并，原身份核心39项为前轮测试记录，不重复声称复测。本轮未调用真实 Google token 端点，未加入 HTTP 路由、自动注册、签发会话、生产 OAuth 凭据、绑定、数据库或模型修改；回调流程、浏览器事务、身份绑定管理、生产限流与真实 Google 验收待完成。#108 的 CI/部署全部失败，保留发布门禁。
