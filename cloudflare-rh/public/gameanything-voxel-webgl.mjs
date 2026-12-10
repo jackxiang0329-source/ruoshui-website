@@ -4,7 +4,7 @@ import {lanternUniform,effectVertices} from './gameanything-effects.mjs';
 import {textureBytes} from './gameanything-texture.mjs';
 import {voxelMaterialColors,voxelPatternUniforms} from './gameanything-materials.mjs';
 import {appendActorMesh,actorParts} from './gameanything-actor.mjs';
-import {voxelKey} from './gameanything-voxel.mjs';
+import {voxelKey,voxelCell} from './gameanything-voxel.mjs';
 // Column-major OpenGL matrices. Z of the grid becomes vertical Y in the renderer.
 export function voxelMatrixMultiply(a,b){
  const out=new Float32Array(16);
@@ -40,7 +40,7 @@ export function voxelMesh(world,state,playerVertices){
  const colors=voxelMaterialColors(world.materials);
  for(let z=0;z<=state.pos.z;z++)for(let y=0;y<world.layers[z].length;y++)for(let x=0;x<world.layers[z][y].length;x++){
   const c=world.layers[z][y][x],b=z*1.6;
-  box(x,b,y,.98,.08,.98,colors.floor);
+  box(x,b,y,.98,.08,.98,c==='.'&&voxelCell(world,x,y,z)==='#'?[.72,.27,.16]:colors.floor);
   if(c==='#')box(x+.02,b+.08,y+.02,.94,1.1,.94,colors.wall);
   if(c==='L'){for(const dx of [.28,.64])box(x+dx,b+.08,y+.45,.07,1.52,.07,colors.ladder);for(let k=0;k<6;k++)box(x+.28,b+.15+k*.23,y+.45,.43,.06,.07,colors.ladder)}
   if(c==='G')box(x+.12,b+.09,y+.12,.74,.10,.74,colors.goal);
