@@ -23,10 +23,10 @@ function item(row){
 }
 export function createCatalogStore(config={}){
  if(!config||typeof config!=='object'||Array.isArray(config))throw fail(503,'Catalog backend unavailable');
- const {backend,d1,postgres,timeoutMs,maxInFlight}=config;
+ const {backend,d1,postgres,timeoutMs,maxInFlight,admit}=config;
  if(typeof backend!=='string'||!Object.hasOwn(SQL,backend)||(backend==='d1'?typeof d1?.prepare!=='function':typeof postgres?.query!=='function'))throw fail(503,'Catalog backend unavailable');
  const sql=SQL[backend];
- let run;try{run=createCatalogQueryBudget({timeoutMs,maxInFlight})}catch{throw fail(503,'Catalog backend unavailable')}
+ let run;try{run=createCatalogQueryBudget({timeoutMs,maxInFlight,admit})}catch{throw fail(503,'Catalog backend unavailable')}
  async function rows(query,params,max){
   try{const response=await run(()=>backend==='d1'?d1.prepare(query).bind(...params).all():postgres.query(query,params));
    if(backend==='d1'&&response?.success!==undefined&&response.success!==true)throw Error('Invalid response');
