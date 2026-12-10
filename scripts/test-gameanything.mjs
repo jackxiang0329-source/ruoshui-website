@@ -1,3 +1,4 @@
+import './test-gameanything-project-ui.mjs';
 import './test-gameanything-project-db.mjs';
 import './test-gameanything-asset-db.mjs';
 import './test-gameanything-rig-palette.mjs';
