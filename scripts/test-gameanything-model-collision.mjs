@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import {validateGameReply,createGameHistory,revisionMessages} from '../cloudflare-rh/public/gameanything-ai-core.mjs';
+import {createProject,exportProject,importProject} from '../cloudflare-rh/public/gameanything-projects.mjs';
 import {sampleVoxel,validateVoxel,verifyVoxel,createVoxelState,voxelCell,moveVoxel} from '../cloudflare-rh/public/gameanything-voxel.mjs';
 import {validateSceneModels} from '../cloudflare-rh/public/gameanything-scene-models.mjs';
 import {voxelDraft,paintVoxel} from '../cloudflare-rh/public/gameanything-voxel-editor.mjs';
@@ -36,4 +38,9 @@ for(const html of [standaloneVoxel(solid,'isometric'),standaloneVoxel(solid,'web
  const api=new Function(code.slice(0,end)+'\nreturn {voxelCell,'+(html.includes('function canOccupy')?'canOccupy':'moveVoxel')+'}')();
  eq(api.voxelCell(solid,1,0,0),'#');if(api.canOccupy)ok(!api.canOccupy(solid,1.5,.5,0));else eq(api.moveVoxel(solid,s,'east'),s);
 }
+const checked=validateGameReply('voxel',JSON.stringify(solid)).game;eq(checked,solid);
+const project=createProject('solid-test','碰撞模型','voxel',solid,1);eq(importProject(exportProject(project),'copy').versions[0].game,solid);
+const history=createGameHistory();history.commit('voxel',JSON.stringify(solid));
+bad(()=>history.commit('voxel',JSON.stringify({...sampleVoxel,models:[{...model,solid:true},{...model,x:0,y:1,solid:true}]})));eq(history.current().game,solid);
+const messages=revisionMessages('voxel',solid,'改颜色');ok(messages[0].content.includes('整格不可穿越'));eq(JSON.parse(messages[1].content).game,solid);
 console.log('GameAnything 模型整格碰撞：'+n+'项断言通过');
