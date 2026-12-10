@@ -65,3 +65,5 @@ The repository contains an online study room, a private multi-model chat applica
 GameAnything 本机工作台新增第一人称迷宫（`cloudflare-rh/public/gameanything-explore.html`），复用 2D 地图 JSON，Canvas 射线投射、离散转向、碰撞、金币及出口校验、离线 HTML 导出；非通用 3D 引擎，未完成真实浏览器验收。
 
 迷宫数据与显示模式分离：AI 游戏创作和本机可视化地图编辑器均可切换 2D / 第一人称 2.5D 试玩与 HTML 导出；沿用 grid 工程格式与历史版本，不增加模型请求或迁移存档。
+
+新增多层空间探索 `gameanything-voxel.html`：2—4层、每层3—10格、三轴位置与梯子配对、自动通关、等轴投影与离线导出；独立场景格式，不是通用3D或连续物理引擎。
