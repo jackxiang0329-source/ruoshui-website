@@ -1,0 +1,36 @@
+import assert from 'node:assert/strict';
+import {ASSET_KEY,ASSET_LIMIT,validateAsset,createAsset,appendAsset,parseAssetLibrary,readAssetLibrary,writeAssetLibrary,exportAsset,importAsset,applySceneAsset} from '../cloudflare-rh/public/gameanything-asset-library.mjs';
+import {sampleVoxel,validateVoxel,verifyVoxel} from '../cloudflare-rh/public/gameanything-voxel.mjs';
+let n=0;const ok=v=>{assert.ok(v);n++},eq=(a,b)=>{assert.deepEqual(a,b);n++},bad=f=>{assert.throws(f);n++};
+const mesh={version:1,positions:[0,0,0,1,0,0,0,1,0],indices:[0,1,2]},texture='abcdef'.repeat(1024);
+const fixtures=[['mesh',mesh],['texture',texture],['actor',{shirt:'#FF0000',accessory:'cap'}],['materials',{pattern:'image',texture,actor:{accessory:'pack'},lighting:'lantern',sparks:true}]];
+const entries=fixtures.map(([kind,data],i)=>createAsset('a'+i,'  资产'+i+'  ',kind,data,10));
+for(const [i,a] of entries.entries()){
+ eq(a.name,'资产'+i);eq(a.kind,fixtures[i][0]);eq(a.versions.length,1);
+ const b=appendAsset(a,a.kind,a.versions[0].data,20),c=appendAsset(b,a.kind,a.versions[0].data,30);
+ eq(c.versions.length,3);eq(a.versions.length,1);bad(()=>appendAsset(c,a.kind,a.versions[0].data,40));
+ bad(()=>appendAsset(a,a.kind,a.versions[0].data,9));bad(()=>appendAsset(a,'invalid',{},11));
+ const imported=importAsset(exportAsset(c),'copy'+i);eq(imported,{...c,id:'copy'+i});
+ bad(()=>validateAsset({...a,name:' '}));bad(()=>validateAsset({...a,id:'../x'}));bad(()=>validateAsset({...a,extra:true}));bad(()=>validateAsset({...a,versions:[]}));
+ bad(()=>validateAsset({...a,versions:[{at:-1,data:a.versions[0].data}]}));bad(()=>validateAsset({...a,versions:[{at:10,data:a.versions[0].data,extra:1}]}));
+}
+let raw=null,writes=0,fail=false;
+const storage={getItem(k){eq(k,ASSET_KEY);return raw},setItem(k,v){eq(k,ASSET_KEY);if(fail)throw Error('quota');raw=v;writes++}};
+eq(readAssetLibrary(storage),[]);eq(writeAssetLibrary(storage,entries,null),entries);eq(readAssetLibrary(storage),entries);
+const before=raw;bad(()=>writeAssetLibrary(storage,entries,null));eq(raw,before);eq(writes,1);
+bad(()=>writeAssetLibrary(storage,[entries[0],entries[0]],before));eq(raw,before);
+bad(()=>writeAssetLibrary(storage,Array(13).fill(entries[0]),before));eq(raw,before);
+fail=true;bad(()=>writeAssetLibrary(storage,[],before));eq(raw,before);fail=false;
+bad(()=>parseAssetLibrary('x'.repeat(ASSET_LIMIT+1)));bad(()=>parseAssetLibrary('{'));bad(()=>parseAssetLibrary('{"schema":2,"assets":[]}'));bad(()=>parseAssetLibrary('{"schema":1,"assets":[],"extra":0}'));
+bad(()=>importAsset('{"schema":"other","asset":{}}','new'));bad(()=>importAsset(exportAsset(entries[0]),'bad/id'));
+const big=Array.from({length:10000},(_,i)=>[i/10000,Math.sin(i),Math.cos(i)]).flat(),large={version:1,positions:big,indices:[0,1,2]};
+const huge=createAsset('huge','大模型','mesh',large,1),huge2=appendAsset(huge,'mesh',large,2);
+bad(()=>writeAssetLibrary(storage,[huge2],before));eq(raw,before);
+const original=JSON.stringify(sampleVoxel);
+let world=applySceneAsset(sampleVoxel,'texture',texture);eq(world.materials.texture,texture);eq(world.materials.pattern,'image');
+world=applySceneAsset(world,'actor',{accessory:'cap'});eq(world.materials.actor.accessory,'cap');eq(world.materials.texture,texture);
+eq(verifyVoxel(validateVoxel(world)),verifyVoxel(sampleVoxel));eq(JSON.stringify(sampleVoxel),original);
+world=applySceneAsset(world,'materials',{wall:'#123456'});eq(world.materials.wall,'#123456');ok(!Object.hasOwn(world.materials,'texture'));ok(!Object.hasOwn(world.materials,'actor'));
+bad(()=>applySceneAsset(world,'mesh',mesh));bad(()=>applySceneAsset(world,'texture','bad'));
+eq(writeAssetLibrary(storage,[],before),[]);eq(readAssetLibrary(storage),[]);
+console.log('GameAnything 统一资产库：'+n+'项断言通过');
