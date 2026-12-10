@@ -41,13 +41,13 @@ export function mountVoxel(root,world,mode='isometric'){
  const panel=add('div','');panel.style.cssText='display:flex;flex-wrap:wrap;gap:8px';
  const buttons=[];for(const [action,label] of [['north','北 ↑'],['south','南 ↓'],['west','西 ←'],['east','东 →'],['up','上楼'],['down','下楼']]){const b=add('button',label,panel);b.type='button';b.style.minHeight='44px';b.onclick=()=>step(action);buttons.push([action,b])}
  if(mode==='webgl')for(const [delta,label] of [[-Math.PI/4,'相机左旋'],[Math.PI/4,'相机右旋']]){const b=add('button',label,panel);b.type='button';b.onclick=()=>{if(gpu){azimuth+=delta;render()}}}
- const reset=add('button','重开');reset.type='button';reset.onclick=()=>{state=createVoxelState(world);render();(gpu?canvas:fallback).focus()};
+ const reset=add('button','重开');reset.type='button';reset.onclick=()=>{if(disposed)return;state=createVoxelState(world);render();(gpu?canvas:fallback).focus()};
  function render(){if(disposed)return;if(gpu){try{gpu.draw(world,state,azimuth)}catch{failGPU()}}if(!gpu&&ctx)drawVoxel(ctx,world,state,fallback.width,fallback.height);map.textContent=world.layers[state.pos.z].map((row,y)=>[...row].map((c,x)=>state.pos.x===x&&state.pos.y===y?'@':c==='C'&&state.coins.includes(voxelKey({x,y,z:state.pos.z}))?'.':c).join(' ')).join('\n');
  const total=world.layers.flat().join('').split('C').length-1;status.textContent=(state.won?'通关！':'收集金币后抵达出口')+' · 楼层 '+(state.pos.z+1)+'/'+world.layers.length+' · 金币 '+state.coins.length+'/'+total+' · 步数 '+state.moves;
  const allowed=new Set(voxelNeighbors(world,state.pos).map(n=>n.action));buttons.forEach(([a,b])=>b.disabled=state.won||!allowed.has(a))}
- function step(a){state=moveVoxel(world,state,a);render()}
+ function step(a){if(disposed)return;state=moveVoxel(world,state,a);render()}
  const key=e=>{const a={ArrowUp:'north',ArrowDown:'south',ArrowLeft:'west',ArrowRight:'east',PageUp:'up',PageDown:'down'}[e.key];if(a){e.preventDefault();step(a)}};canvas.onkeydown=key;fallback.onkeydown=key;render();
- return ()=>{if(disposed)return;disposed=true;gpu?.dispose();gpu=null;if(mode==='webgl')canvas.removeEventListener('webglcontextlost',lost);canvas.onkeydown=null;fallback.onkeydown=null};
+ return ()=>{if(disposed)return;disposed=true;gpu?.dispose();gpu=null;if(mode==='webgl')canvas.removeEventListener('webglcontextlost',lost);canvas.onkeydown=null;fallback.onkeydown=null;buttons.forEach(([,b])=>{b.disabled=true;b.onclick=null});reset.disabled=true;reset.onclick=null};
 }
 export function standaloneVoxel(raw,mode='isometric'){
  if(!['isometric','webgl'].includes(mode))throw Error('未知空间渲染模式');
