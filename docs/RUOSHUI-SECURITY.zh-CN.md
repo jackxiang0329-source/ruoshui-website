@@ -138,3 +138,9 @@ Worker 在统一网关之后分发 /api/auth/google/start（同源 POST、空正
 maintainExpiredGoogleAttempts 默认只读预览，暂定事务到期后再保留5分钟，每批1—100条；显式 apply 且 confirmCutoff 完全匹配方可在单条 SQL 中再次核对期限后删除。只返回数量和截止时间，不输出摘要或身份数据，不触及会话或账号。正式维护须核验目标库、可信时钟、授权及保留策略，未启用定时任务。
 
 本轮真实 Node22.16 SQLite 新30项断言、HTTP 回调58项及事务47项复测通过，共135项；新增文件、两套回归及0001/0005迁移 Git Blob 与实际本地测试一致。全站巡检132项、独立安全job十九套。多标签页与 Strict Cookie 跨站回调冲突仍未解决，登录按钮和结果展示暂缓，生产开关保持关闭。前一轮CI和部署失败，未修改生产数据库、绑定、密钥或模型。
+
+## 第十阶段（第八部分）：Google 同源二次确认核心
+
+新增可选 ACCOUNT_DB 0006_google_confirmation.sql 和 google-confirmation.mjs，仅供可信服务端调用。设计目标为跨站回调不直接创建会话，而是对已独立验证的 Google subject 生成60秒待确认凭据，数据库仅保存随机凭据摘要及绑定账号、权限世代、有效期；Cookie 使用 __Host-、Secure、HttpOnly、SameSite=Strict。确认核心只接受固定生产源和 /api/auth/google/confirm 的同源 POST、无正文、无查询参数、无 Authorization；拒绝任何已有正式会话 Cookie 和重复确认 Cookie。DELETE RETURNING 原子消费一次性凭据，签发时重新检查 subject 绑定、账号状态及权限世代，避免停用或重新绑定后复用；消费后失败必须重新登录。SQLite RETURNING 与 D1 first() 参考官方文档，真实 D1 行为仍需验收：https://www.sqlite.org/lang_returning.html ，https://developers.cloudflare.com/d1/worker-api/prepared-statements/ 。
+
+真实 Node22.16 SQLite 新39项断言通过；0001/0005迁移及本轮三个文件的 Git Blob 与实际本地运行一致。统一巡检133项、独立安全job二十套。当前仅完成核心，旧 HTTP 回调未切换，未开放 confirm 路由或用户中心登录按钮；两种不同待确认凭据并行、浏览器 Cookie 可见性、过期确认记录清理、D1 端到端与生产 CI 均待验证。正式启用前必须切换回调、测试并发、限制凭据积累及完成真实浏览器测试。未执行0006生产迁移、未开启登录、未修改生产账号、密钥或模型。
