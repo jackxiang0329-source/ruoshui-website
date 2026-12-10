@@ -6,6 +6,7 @@ import {prepareGameVideo} from './gameanything-ai-video.js';
 import {prepareGameImages} from './gameanything-ai-images.js';
 import {mountQuiz,standaloneQuiz} from '../public/gameanything-quiz.mjs';
 import {mountStory,standaloneStory} from '../public/gameanything-story.mjs';
+import {mountVoxel,standaloneVoxel} from '../public/gameanything-voxel-view.mjs';
 import {previewMaze,exportMaze} from '../public/gameanything-maze-view.mjs';
 const $=id=>document.getElementById(id),status=$('gaAiStatus'),preview=$('gaAiPreview'),output=$('gaAiOutput'),draft=$('gaAiDraft');
 const fields=['gaAiProtocol','gaAiEndpoint','gaAiModel','gaAiKey','gaAiKind','gaAiPrompt','gaAiConsent','gaAiDraft','gaAiImages','gaAiVideo','gaAiVisionConsent'].map($);
@@ -13,7 +14,7 @@ const history=createGameHistory();let active=null,projectUi=null;
 function resetConsent(){ $('gaAiConsent').checked=false;$('gaAiVisionConsent').checked=false }
 function buttons(){const current=history.current(),has=!!current;$('gaAiMazeView').disabled=!!active||current?.kind!=='grid';$('gaAiJson').disabled=$('gaAiHtml').disabled=!!active||!has;$('gaAiUndo').disabled=!!active||!history.canUndo();$('gaAiRevise').disabled=!!active||!has;$('gaAiRepair').disabled=!!active||!draft.value.trim();$('gaAiLocal').disabled=!!active||!draft.value.trim();projectUi?.update()}
 function busy(value){fields.forEach(el=>el.disabled=value);$('gaAiLoad').disabled=$('gaAiRun').disabled=value;$('gaAiCancel').disabled=!value;buttons()}
-function render(artifact){output.value=JSON.stringify(artifact.game,null,2);if(artifact.kind==='grid')previewMaze(preview,artifact.game,$('gaAiMazeView').value);else ({quiz:mountQuiz,story:mountStory}[artifact.kind])(preview,artifact.game);buttons()}
+function render(artifact){output.value=JSON.stringify(artifact.game,null,2);if(artifact.kind==='grid')previewMaze(preview,artifact.game,$('gaAiMazeView').value);else ({quiz:mountQuiz,story:mountStory,voxel:mountVoxel}[artifact.kind])(preview,artifact.game);buttons()}
 function accept(kind,raw){const a=history.commit(kind,raw);render(a);draft.value='';buttons();return a}
 function save(text,name,type){const url=URL.createObjectURL(new Blob([text],{type})),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
 for(const el of fields.filter(el=>el!==$('gaAiConsent')&&el!==$('gaAiVisionConsent')))el.addEventListener('input',()=>{resetConsent();buttons()});
@@ -53,6 +54,6 @@ $('gaAiUndo').onclick=()=>{if(active)return;try{const a=history.undo();$('gaAiKi
 $('gaAiCancel').onclick=()=>active?.abort();
 $('gaAiJson').onclick=()=>{const a=history.current();if(a&&!active)save(JSON.stringify(a.game,null,2),'ruoshui-'+a.kind+'.json','application/json')};
 $('gaAiMazeView').onchange=()=>{const a=history.current();if(!active&&a?.kind==='grid'){render(a);status.textContent='已切换本地试玩视角，未调用模型或修改游戏工程。'}};
-$('gaAiHtml').onclick=()=>{const a=history.current();if(!a||active)return;try{if(a.kind==='grid'){const out=exportMaze(a.game,$('gaAiMazeView').value);save(out.html,out.name,'text/html;charset=utf-8')}else save(({quiz:standaloneQuiz,story:standaloneStory}[a.kind])(a.game),'ruoshui-'+a.kind+'.html','text/html;charset=utf-8')}catch(e){status.textContent='导出失败：'+e.message}};
+$('gaAiHtml').onclick=()=>{const a=history.current();if(!a||active)return;try{if(a.kind==='grid'){const out=exportMaze(a.game,$('gaAiMazeView').value);save(out.html,out.name,'text/html;charset=utf-8')}else save(({quiz:standaloneQuiz,story:standaloneStory,voxel:standaloneVoxel}[a.kind])(a.game),'ruoshui-'+a.kind+'.html','text/html;charset=utf-8')}catch(e){status.textContent='导出失败：'+e.message}};
 projectUi=mountGameProjects({getCurrent:()=>history.current(),canOperate:()=>!active,restore:(kind,game)=>{const a=accept(kind,JSON.stringify(game));$('gaAiKind').value=a.kind;resetConsent()},download:save});
 busy(false);
