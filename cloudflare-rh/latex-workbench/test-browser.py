@@ -959,14 +959,26 @@ with sync_playwright() as p:
         expect(warm_page.locator("#status")).to_have_text("ZIP 工程已导入：2 个文件",timeout=20000)
         compile_pdf(warm_page,"pdf","basic",("RHMathRepeatMarker",))
         expect(warm_page.locator("#syncCanvas canvas")).to_have_count(1,timeout=30000)
+        warm_page.uncheck("#professionalToggle")
         warm_page.select_option("#edit","part.tex")
-        warm_page.locator("#source").evaluate("(el)=>{const p=el.value.split('\\n').slice(0,2).join('\\n').length+1;el.setSelectionRange(p,p)}")
+        expect(warm_page.locator("#edit")).to_have_value("part.tex")
+        source=warm_page.locator("#source")
+        expect(source).to_be_visible()
+        expect(source).to_have_value("Repeated chapter.\n\\par\nRHMathRepeatMarker.\n")
+        source.focus()
+        source.evaluate("(el)=>{const p=el.value.indexOf('RHMathRepeatMarker');if(p<0)throw Error('Missing marker');el.setSelectionRange(p,p)}")
+        assert source.evaluate("(el)=>el.value.slice(0,el.selectionStart).split('\\n').length")==3
         expect(warm_page.locator("#syncForward")).to_be_enabled(timeout=30000)
         seen=[]
         for ordinal in (1,2,3,1):
-            warm_page.click("#syncForward")
-            expect(warm_page.locator("#syncInfo")).to_contain_text("命中 "+str(ordinal)+"/3",timeout=30000)
-            seen.append(int(re.search(r"第 (\d+) / 3 页",warm_page.locator("#syncInfo").inner_text()).group(1)))
+            try:
+                warm_page.click("#syncForward")
+                expect(warm_page.locator("#pointInfo")).to_contain_text("当前查询：part.tex:3 · 命中 "+str(ordinal)+"/3")
+                expect(warm_page.locator("#syncInfo")).to_contain_text("已定位 part.tex:3（命中 "+str(ordinal)+"/3",timeout=30000)
+                seen.append(int(re.search(r"第 (\d+) / 3 页",warm_page.locator("#syncInfo").inner_text()).group(1)))
+            except Exception:
+                print("Repeated SyncTeX diagnostics:",ordinal,source.evaluate("(el)=>({start:el.selectionStart,line:el.value.slice(0,el.selectionStart).split('\\n').length})"),warm_page.locator("#pointInfo").inner_text()[:500],warm_page.locator("#syncInfo").inner_text()[:500],flush=True)
+                raise
         assert len(set(seen[:3]))==3 and seen[0]==seen[3],seen
         print("Real repeated source line PDF page cycle verified",flush=True)
     finally:
