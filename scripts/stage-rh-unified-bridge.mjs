@@ -25,7 +25,7 @@ export async function stageBridge(input,output){
  function checkBridgeHtml(data){
   const html=new TextDecoder('utf-8',{fatal:true}).decode(data);
   const scripts=[...html.matchAll(/<script\b[^>]*>/gi)];
-  const src=scripts.length===1?[...scripts[0][0].matchAll(/\bsrc="([^"]+)"/gi)]:[];
+  const src=scripts.length===1?[...scripts[0][0].matchAll(/^<script\s+type="module"(?:\s+crossorigin)?\s+src="([^"]+)"\s*>$/g)]:[];
   if(src.length!==1||!/^\/texlyre\/rhmath-bridge\/assets\/[A-Za-z0-9_-]+\.(?:js|mjs)$/.test(src[0][1])||!paths.includes(src[0][1].slice('/texlyre/rhmath-bridge/'.length)))throw Error('桥接脚本路径不属于固定目录或脚本数量异常');
  }
  // Validate every byte before any output. Never overwrite an existing bridge.
