@@ -84,23 +84,47 @@ with sync_playwright() as p:
             assert ORIGIN+"/texlyre/core/busytex/"+name in requests,name
         print("PASS: same-page unified PDF -> Xe -> PDF; current PDF text and session cleanup verified",flush=True)
     finally:context.close()
-    # 同源资源故障时禁止悄悄转回旧引擎；使用同一真实主站页面。
-    context=browser.new_context(service_workers="block",accept_downloads=True)
-    attempted=[]
-    context.on("request",lambda req:attempted.append(req.url))
-    context.route("**/texlyre/core/busytex/rhmath-chinese-overlay.json",lambda route:route.fulfill(status=503,content_type="text/plain",body="Unavailable fixture"))
-    try:
-        page=context.new_page()
-        page.goto(ORIGIN+"/latex.html",wait_until="domcontentloaded",timeout=30000)
-        expect(page.locator("#unifiedBusytex")).to_be_checked()
-        page.locator("#source").fill(FIXTURES[0][1])
-        page.locator("#engine").select_option("pdflatex")
-        page.locator("#compile").click()
-        expect(page.locator("#compile")).to_be_enabled(timeout=40000)
-        expect(page.locator("#status")).to_contain_text("编译失败")
-        assert not any(url.endswith("/static/latex/worker.js") or "packages.siglum.org" in url for url in attempted)
-        assert page.locator('iframe[src="/texlyre/rhmath-bridge/bridge.html"]').count()==0
-        assert page.locator("#pdfActions").is_hidden()
-        print("PASS: default unified engine fails closed on unavailable resources; no Siglum fallback",flush=True)
-    finally:context.close()
+    # 真实主站握手拒绝矩阵：仅篡改测试上下文内的清单响应，不改服务器或资源。
+    for scenario in ("unavailable","wrong-schema","wrong-loader","wrong-runtime","partial"):
+        context=browser.new_context(service_workers="block",accept_downloads=True)
+        attempted=[]
+        intercepted=[]
+        context.on("request",lambda req:attempted.append(req.url))
+        def reject_manifest(route):
+            intercepted.append(route.request.url)
+            if scenario=="unavailable":
+                route.fulfill(status=503,content_type="text/plain",body="Unavailable fixture")
+                return
+            original=route.fetch(max_redirects=0,timeout=10000)
+            assert original.status==200, "Expected the actual local build report"
+            report=original.json()
+            if scenario=="wrong-schema":
+                report["schema"]=2
+            elif scenario=="wrong-loader":
+                assert "baseLoader" in report, "Expected a candidate build report"
+                report["baseLoader"]["sha256"]="0"*64
+            elif scenario=="wrong-runtime":
+                report={key:report[key] for key in ("schema","kind","resourceRoot","assets")}
+                report["runtime"]="wrong-runtime"
+            if scenario=="partial":
+                route.fulfill(status=206,headers={"Content-Type":"application/json","Content-Range":"bytes 0-0/2"},body="{}")
+            else:
+                route.fulfill(status=200,json=report)
+        context.route("**/texlyre/core/busytex/rhmath-chinese-overlay.json",reject_manifest)
+        try:
+            page=context.new_page()
+            page.goto(ORIGIN+"/latex.html",wait_until="domcontentloaded",timeout=30000)
+            expect(page.locator("#unifiedBusytex")).to_be_checked()
+            page.locator("#source").fill(FIXTURES[0][1])
+            page.locator("#engine").select_option("pdflatex")
+            page.locator("#compile").click()
+            expect(page.locator("#compile")).to_be_enabled(timeout=40000)
+            expect(page.locator("#status")).to_contain_text("编译失败")
+            assert intercepted, "No manifest interception: "+scenario
+            assert not any(url.endswith("/static/latex/worker.js") or "packages.siglum.org" in url for url in attempted),scenario
+            assert not any("/texlyre/core/busytex/" in url and url.split("/")[-1]!="rhmath-chinese-overlay.json" for url in attempted),scenario
+            assert page.locator('iframe[src="/texlyre/rhmath-bridge/bridge.html"]').count()==0
+            assert page.locator("#pdfActions").is_hidden()
+            print("PASS: unified handshake rejection",scenario,"no compiler resources or fallback",flush=True)
+        finally:context.close()
     browser.close()
