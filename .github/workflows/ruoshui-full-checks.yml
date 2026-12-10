@@ -73,7 +73,7 @@ jobs:
             printf '| %s | %s |\n' "$test" "$code" >> "$GITHUB_STEP_SUMMARY"
             if [ "$code" -ne 0 ]; then failed=1; fi
           done
-          if node scripts/preview-ruoshui-catalog-import.mjs data/catalog/approved-manifest.json > /dev/null; then
+          if node scripts/preview-ruoshui-catalog-import.mjs --check data/catalog/approved-manifest.json > /dev/null; then
             echo '| approved catalog manifest | 0 |' >> "$GITHUB_STEP_SUMMARY"
           else
             echo '| approved catalog manifest | 1 |' >> "$GITHUB_STEP_SUMMARY"
