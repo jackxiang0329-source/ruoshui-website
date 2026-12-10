@@ -251,3 +251,6 @@
   Cache-Control: no-cache
 /gameanything-voxel-ui.mjs
   Cache-Control: no-cache
+
+/gameanything-voxel-editor.mjs
+  Cache-Control: no-cache
