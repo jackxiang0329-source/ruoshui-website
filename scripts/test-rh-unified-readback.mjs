@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {createServer} from 'node:http';
 import {verifyResponse,verifyUnifiedReadback} from './verify-rh-unified-readback.mjs';
+import {verifyRemoteUnified} from './verify-rh-unified-remote.mjs';
 import {ASSETS,PREFIX,bridgeReport} from '../cloudflare-rh/latex-workbench/quick/unified-runtime-pins.mjs';
 const body=Buffer.from('fixture bytes'),sha256=createHash('sha256').update(body).digest('hex'),pin={bytes:body.length,sha256},etag='"'+sha256+'"';
 let count=0,requests=0;const eq=(a,b)=>{assert.deepEqual(a,b);count++};
@@ -37,6 +38,16 @@ try{
   Object.defineProperty(r,'url',{value:url});return r;
  },onVerified:()=>{throw Error('unexpected success')}}),/身份异常/);count++;
  eq(calls,['https://rhmath.pages.dev'+PREFIX+'rhmath-chinese-overlay.json','https://rhmath.pages.dev'+PREFIX+Object.keys(ASSETS)[0]]);
+ for(const bad of ['http://example.org','https://rhmath.pages.dev/','https://user@rhmath.pages.dev']){await assert.rejects(verifyRemoteUnified(bad,()=>{throw Error('unexpected request')}),/仅支持/);count++}
+ for(const host of ['https://rhmath.pages.dev','http://127.0.0.1:12345']){
+  const seen=[];
+  await assert.rejects(verifyRemoteUnified(host,async(url,opts)=>{
+   seen.push(url);eq(opts.credentials,'omit');
+   const response=seen.length===1?new Response(manifest,{headers:{'Content-Type':'application/json','Content-Length':String(Buffer.byteLength(manifest))}}):new Response('missing',{status:503});
+   Object.defineProperty(response,'url',{value:url});return response;
+  }),/身份异常/);count++;
+  eq(seen,[host+PREFIX+'rhmath-chinese-overlay.json',host+PREFIX+Object.keys(ASSETS)[0]]);
+ }
  eq(Object.keys(ASSETS).length,15);
  console.log('Unified runtime readback:',count,'assertions passed (real loopback HTTP; synthetic bytes; no production requests)');
 }finally{server.closeAllConnections();await new Promise(r=>server.close(r))}
