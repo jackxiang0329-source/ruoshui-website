@@ -295,3 +295,6 @@
   Cache-Control: no-cache
 /gameanything-asset-library-ui.mjs
   Cache-Control: no-cache
+
+/gameanything-scene-models.mjs
+  Cache-Control: no-cache
