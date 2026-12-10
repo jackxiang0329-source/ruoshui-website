@@ -1,3 +1,4 @@
+import {sceneModelVertices} from './gameanything-scene-models.mjs';
 import {lanternUniform,effectVertices} from './gameanything-effects.mjs';
 import {textureBytes} from './gameanything-texture.mjs';
 import {voxelMaterialColors,voxelPatternUniforms} from './gameanything-materials.mjs';
@@ -45,6 +46,7 @@ export function voxelMesh(world,state){
   if(c==='C'&&!state.coins.includes(voxelKey({x,y,z})))box(x+.36,b+.20,y+.36,.28,.36,.28,colors.coin);
 
  }
+ for(const v of sceneModelVertices(world,state))verts.push(v);
  appendActorMesh(verts,state,world.materials?.actor);
  return new Float32Array(verts);
 }
