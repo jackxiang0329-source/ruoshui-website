@@ -1,3 +1,4 @@
+import {apiSecurityGate} from './api-security-gate.mjs';
 import {createCatalogStore} from './catalog-store.mjs';
 import {createCatalogAdmission} from './catalog-query-budget.mjs';
 import {createHyperdriveCatalog} from './catalog-hyperdrive.mjs';
@@ -35,4 +36,11 @@ export async function catalogApi(request,env={}, {Client}={}){
   if(isGet){const item=await store.get(q.id);return item?json({item}):deny(404,'Catalog item not found')}
   return json(await store.list({subject:q.subject,after:q.after,limit:q.limit===undefined?20:Number(q.limit)}));
  }catch{return deny(503,'Catalog unavailable')}
+}
+// Shared Worker boundary: gate every request first, reserve catalog routes, then let other routes continue.
+export async function routeCatalogBoundary(request,env={},gateOptions){
+ const blocked=await apiSecurityGate(request,env,gateOptions);
+ if(blocked)return blocked;
+ if(isCatalogRoute(new URL(request.url).pathname))return catalogApi(request,env);
+ return null;
 }
