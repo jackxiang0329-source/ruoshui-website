@@ -1,3 +1,4 @@
+import {ASSET_KEY,readAssetLibrary,applySceneAsset} from './gameanything-asset-library.mjs';
 import {actorAppearance,actorPreset} from './gameanything-actor.mjs';
 import {prepareLocalTexture} from './gameanything-texture.mjs';
 import {defaultVoxelMaterials,validateVoxelMaterials} from './gameanything-materials.mjs';
@@ -39,3 +40,9 @@ addEventListener('pagehide',()=>{epoch++;clearPreview()});
 $('gaVoxelJson').onclick=()=>attempt(world=>save(JSON.stringify(world,null,2),'ruoshui-voxel.json','application/json'));
 $('gaVoxelHtml').onclick=()=>attempt(world=>save(standaloneVoxel(world,$('gaVoxelRender').value),'ruoshui-voxel.html','text/html;charset=utf-8'));
 set(sampleVoxel);
+
+let sceneAssets=[];
+function refreshSceneAssets(){const select=$('gaSceneAsset'),message=$('gaSceneAssetStatus');select.replaceChildren();sceneAssets=[];try{for(const a of readAssetLibrary(localStorage)){if(a.kind==='mesh')continue;a.versions.forEach((v,i)=>{const o=document.createElement('option');o.value=String(sceneAssets.length);o.textContent=a.name+' · '+a.kind+' · 版本 '+(i+1);sceneAssets.push({kind:a.kind,data:v.data});select.append(o)})}message.textContent=sceneAssets.length?'选择一个版本复制到当前场景。':'暂无可复用资产。'}catch(e){message.textContent='无法读取资产库：'+e.message}$('gaSceneAssetApply').disabled=!sceneAssets.length}
+$('gaSceneAssetRefresh').onclick=refreshSceneAssets;
+$('gaSceneAssetApply').onclick=()=>{try{const a=sceneAssets[Number($('gaSceneAsset').value)];if(!a)throw Error('未选择资产');if(!confirm(a.kind==='materials'?'完整材质会替换当前材质及角色配置，继续？':'将所选版本复制到当前场景？'))return;set(applySceneAsset(draft(),a.kind,a.data));$('gaSceneAssetStatus').textContent='已复制到场景 JSON，原资产不受影响。'}catch(e){$('gaSceneAssetStatus').textContent=e.message}};
+addEventListener('storage',e=>{if(e.key===ASSET_KEY||e.key===null)refreshSceneAssets()});refreshSceneAssets();
