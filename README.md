@@ -100,3 +100,5 @@ WebGL 场景支持本地 PNG 贴图：2 MiB、单边4096、800万像素上限，
 GLB 受限导入扩展：支持 float NORMAL、float/normalized u8/u16 COLOR_0（RGB或不透明RGBA）、单一不透明 baseColorFactor。净化资产保存法线和RGB，场景及玩家模型使用旋转后的单位法线和基础色×顶点色×编辑颜色；CPU预览按三角面平均色近似显示。金属度/粗糙度仅校验、丢弃，非PBR或色彩管理渲染；仍禁止外部资源、纹理及透明材质。
 
 GLB 增加受限 TEXCOORD_0（0—1，float或normalized u8/u16）和单个内嵌 PNG baseColorTexture 的异步本地导入，32×32 RGB；原图、采样器效果不保留。资产JSON、场景及离线HTML保留UV和像素，模型按顶点最近像素近似取色，再乘基础色、顶点色和编辑色；不是片元级UV纹理采样。CPU预览按三角面平均色。禁止远程图片、JPEG和透明材质。
+
+WebGL 模型贴图升级：含 UV 的独立模型使用插值 UV 及 fragment shader `texture2D`，线性过滤、边缘钳制；不再先乘顶点近似纹理色，也不继承场景纹理。最多4个可见模型独立纹理，按像素内容去重缓存，移除或隐藏时释放；旧无贴图模型与 CPU 预览保留原路径。保留两类离线HTML；非PBR、原始分辨率或真实GPU验收。
