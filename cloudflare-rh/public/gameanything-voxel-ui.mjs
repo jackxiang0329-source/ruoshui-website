@@ -13,7 +13,7 @@ function draw(){const world=draft(),z=Math.max(0,Math.min(world.layers.length-1,
 function safelyDraw(){try{draw()}catch(e){editor.replaceChildren();status.textContent=e.message}}
 const materialKeys=['floor','wall','ladder','coin','goal','pattern','scale'];
 const actorKeys=['shirt','pants','skin','shoes','accent','accessory'];
-function syncActor(raw){const a=actorAppearance(raw??{});for(const k of actorKeys)$('gaActor-'+k).value=a[k]}
+function syncActor(raw){$('gaActorPreset').value='';const a=actorAppearance(raw??{});for(const k of actorKeys)$('gaActor-'+k).value=a[k]}
 function syncMaterials(world){const m=world.materials??defaultVoxelMaterials();syncActor(m.actor);for(const k of materialKeys)$('gaMat-'+k).value=String(m[k]);$('gaMat-lighting').value=m.lighting??'classic';$('gaMat-sparks').checked=m.sparks===true;$('gaMatTextureStatus').textContent=m.texture?'已有32×32贴图':'未导入贴图'}
 function set(world){syncMaterials(world);epoch++;input.value=JSON.stringify(world,null,2);clearPreview();status.textContent='场景草稿已修改，请验证。';safelyDraw()}
 function read(){if(input.value.length>12000)throw Error('场景文本过长');return validateVoxel(JSON.parse(input.value))}
