@@ -15,6 +15,7 @@ el.lookup.value='BAD';const count=calls.length;el.find.events.click();eq(calls.l
 el.lookup.value='a';el.find.events.click();await answer({item:item('a','math','<img src=x onerror=alert(1)>')});eq(el.results.children[0].children[0].textContent,'<img src=x onerror=alert(1)>');eq(el.page.textContent,'');eq(el.next.disabled,true);
 for(const [code,message] of [[404,'公开目录暂未启用。'],[429,'查询过于频繁，请稍后重试。'],[503,'目录暂时不可用，请稍后重试。']]){el.browse.events.click();await answer({error:'secret'},code);eq(el.status.textContent,message);eq(el.next.disabled,true)}
 el.subject.value='math';el.browse.events.click();await answer({items:[item('a','physics')],nextAfter:null});eq(el.status.textContent,'目录返回的数据无效。');
-el.browse.events.click();await answer({items:[item('a')],nextAfter:'a'});eq(el.status.textContent,'目录返回的数据无效。');el.browse.events.click();await answer({items:[item('a')],nextAfter:null});eq(el.status.textContent,'本页 1 条公开目录。');eq(el.results.attrs['aria-busy'],'false');
+el.browse.events.click();await answer({items:[item('a')],nextAfter:'a'});eq(el.status.textContent,'目录返回的数据无效。');
+el.browse.events.click();await answer({items:[item('a')],nextAfter:null});eq(el.status.textContent,'本页 1 条公开目录。');eq(el.results.attrs['aria-busy'],'false');
 const html=await readFile(new URL('../cloudflare-rh/public/public-catalog.html',import.meta.url),'utf8');const css=await readFile(new URL('../cloudflare-rh/public/public-catalog.css',import.meta.url),'utf8');for(const id of ids)eq(html.includes('id="'+id+'"'),true);eq(css.includes('@media(max-width:480px)'),true);eq(html.includes('aria-live="polite"'),true);eq(html.includes('width=device-width'),true);
 console.log('Catalog UI: '+n+' assertions passed (mock DOM and fetch; no browser)');
