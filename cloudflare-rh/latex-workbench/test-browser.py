@@ -4,29 +4,34 @@ from urllib.request import Request, urlopen
 import json
 from pathlib import Path
 parser=argparse.ArgumentParser(description="RHMath staged real browser acceptance")
-parser.add_argument("--mode", choices=("assets","editor","smoke","book","remote-book","remote-elegant","full"), default="full")
+parser.add_argument("--mode", choices=("assets","editor","smoke","book","chinese-fonts","remote-book","remote-elegant","full"), default="full")
 parser.add_argument("--overlay-report",type=Path,help="independently retained local overlay build report")
 parser.add_argument("--require-chinese-overlay",action="store_true",help="require actual experimental local Chinese supplement HTTP requests")
 parser.add_argument("--local-only", action="store_true", help="require loopback-only HTTP and reject external browser attempts")
 parser.add_argument("--engine", choices=("pdf","xe","lua"), help="limit smoke or Chinese book mode (local/remote) to one engine")
 parser.add_argument("--handoff-input",type=Path,help="actual main-site browser exports; required for cross-workbench gate")
 parser.add_argument("--handoff-output",type=Path,help="new absolute directory for actual independent browser ZIPs")
+parser.add_argument("--font-repetitions",type=int,choices=range(1,6),default=None,help="cold six-font trials, only in chinese-fonts mode (1–5)")
 args=parser.parse_args()
-if args.require_chinese_overlay and (args.mode!="book" or not args.local_only or not args.overlay_report or not args.overlay_report.is_absolute()):
-    parser.error("--require-chinese-overlay requires book, --local-only and an absolute --overlay-report")
+if args.mode=="chinese-fonts" and not args.require_chinese_overlay:
+    parser.error("chinese-fonts requires --require-chinese-overlay")
+if args.font_repetitions is not None and args.mode!="chinese-fonts":
+    parser.error("--font-repetitions requires chinese-fonts")
+if args.require_chinese_overlay and (args.mode not in ("book","chinese-fonts") or not args.local_only or not args.overlay_report or not args.overlay_report.is_absolute()):
+    parser.error("--require-chinese-overlay requires book or chinese-fonts, --local-only and an absolute --overlay-report")
 if args.overlay_report and not args.require_chinese_overlay:
     parser.error("--overlay-report requires --require-chinese-overlay")
-if args.local_only and args.mode not in ("remote-book","remote-elegant","book"):
-    parser.error("--local-only requires book, remote-book or remote-elegant")
+if args.local_only and args.mode not in ("remote-book","remote-elegant","book","chinese-fonts"):
+    parser.error("--local-only requires book, chinese-fonts, remote-book or remote-elegant")
 if args.handoff_output and (not args.handoff_input or not args.handoff_output.is_absolute() or args.engine):
     parser.error("--handoff-output requires both engines, --handoff-input and an absolute directory")
 if args.handoff_output:
     args.handoff_output.mkdir(mode=0o700)
 if args.handoff_input and (args.mode!="remote-book" or not args.handoff_input.is_absolute()):
     parser.error("--handoff-input requires remote-book and an absolute directory")
-if args.engine and args.mode not in ("smoke","book","remote-book"):
-    parser.error("--engine is only valid in smoke, book or remote-book mode")
-if args.mode in ("book","remote-book") and args.engine=="pdf":
+if args.engine and args.mode not in ("smoke","book","remote-book","chinese-fonts"):
+    parser.error("--engine is only valid in smoke, book, chinese-fonts or remote-book mode")
+if args.mode in ("book","remote-book","chinese-fonts") and args.engine=="pdf":
     parser.error("Chinese book requires XeLaTeX or LuaLaTeX")
 if not __debug__:
     parser.error("do not disable acceptance assertions with Python -O")
@@ -327,12 +332,15 @@ def compile_chinese_article(page,engine):
     print("PASS:",engine,"ctexart, explicit Fandol families, font index lookup and PDF text",flush=True)
 
 
-def compile_combined_book_matrix(browser,engines=("xe","lua"),remote=False):
+def compile_combined_book_matrix(browser,engines=("xe","lua"),remote=False,fonts_only=False,repetitions=1):
     # Isolate cold-start engine resources, project state and failures. A first
     # failure must not suppress evidence from the other Unicode engine.
     failures=[]
+    fixtures=("article",)*repetitions if fonts_only else (("article","book") if args.require_chinese_overlay else ("book",))
     for engine in engines:
-        for fixture in (("article","book") if args.require_chinese_overlay else ("book",)):
+        for trial,fixture in enumerate(fixtures,1):
+            label=engine+"/"+fixture+(f"/cold-{trial}" if fonts_only else "")
+            print("START:",label,flush=True)
             context=browser.new_context(accept_downloads=True,service_workers="block")
             bind_network(context)
             try:
@@ -347,8 +355,11 @@ def compile_combined_book_matrix(browser,engines=("xe","lua"),remote=False):
                     compile_combined_book(page,engine,remote=remote)
                 verify_network()
             except Exception as error:
-                failures.append(engine+"/"+fixture)
-                print("FAIL:",engine,fixture,str(error)[:32000],flush=True)
+                failures.append(label)
+                print("FAIL:",label,str(error)[:32000],flush=True)
+                evidence=re.search(r"Cannot enlarge memory, requested (\d+) bytes, but the limit is (\d+) bytes!",str(error),re.I)
+                if evidence:
+                    print("CAPACITY:",label,json.dumps({"requestedBytes":int(evidence.group(1)),"limitBytes":int(evidence.group(2))}),flush=True)
             finally:
                 context.close()
     assert not failures,"Chinese book acceptance failed: "+", ".join(failures)
@@ -425,6 +436,10 @@ with sync_playwright() as p:
             expect(page.locator("#download")).to_be_hidden()
             assert "Undefined control sequence" in page.locator("#log").inner_text(),page.locator("#status").inner_text()
             print("PASS: actual",engine,"valid PDF and invalid source rejection",flush=True)
+        browser.close()
+        raise SystemExit(0)
+    if args.mode=="chinese-fonts":
+        compile_combined_book_matrix(browser,(args.engine,) if args.engine else ("xe","lua"),fonts_only=True,repetitions=args.font_repetitions or 1)
         browser.close()
         raise SystemExit(0)
     if args.mode in ("book","remote-book"):
