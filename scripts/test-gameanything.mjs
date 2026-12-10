@@ -1,3 +1,4 @@
+import './test-gameanything-appearance.mjs';
 import './test-gameanything-effects.mjs';
 import './test-gameanything-texture.mjs';
 import './test-gameanything-materials.mjs';
