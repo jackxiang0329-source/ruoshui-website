@@ -5,7 +5,10 @@ import {chromium} from 'playwright';
 const source=await readFile(process.argv[2],'utf8');
 const start=source.indexOf('export function fitPreviewMath(root){');
 assert.ok(start>=0);
-const code=source.slice(start).replace('export function fitPreviewMath','function fitPreviewMath');
+const end=source.indexOf('\nexport ',start+1);
+assert.ok(end>start,'Missing next export boundary');
+const code=source.slice(start,end).replace('export function fitPreviewMath','function fitPreviewMath');
+assert.doesNotThrow(()=>new Function(code));
 const browser=await chromium.launch();
 try{
  for(const width of [320,390,1280]){
