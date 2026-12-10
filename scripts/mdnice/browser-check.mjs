@@ -318,6 +318,23 @@ try{
  await page.locator('#diagramSource').fill('flowchart TD\nclick A href "https://example.org"');await page.locator('#diagramRun').click();
  await page.locator('#diagramStatus').getByText('图表生成失败',{exact:false}).waitFor();
  assert.equal(await page.locator('#diagramDownload').isDisabled(),true);
+ // A sequence symbol is static geometry, not permission to accept active content.
+ const symbolChecks=await page.evaluate(async()=>{
+  const {sanitizeDiagramSvg}=await import('/toolbox/mdnice-diagram.mjs');
+  const svg=body=>'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20">'+body+'</svg>';
+  const valid='<defs><symbol id="actor" viewBox="0 0 10 10"><path d="M0 0L10 10"/></symbol></defs><use href="#actor"/>';
+  const clean=sanitizeDiagramSvg(svg(valid));
+  const rejected=[
+   '<symbol><script>void(0)</script></symbol>',
+   '<symbol><foreignObject/></symbol>',
+   '<symbol onload="void(0)"/>',
+   '<symbol><use href="https://example.org/icon.svg#actor"/></symbol>',
+   '<symbol><path style="fill:url(https://example.org/p.svg)"/></symbol>',
+   '<symbol><g xmlns="urn:foreign"/></symbol>'
+  ].map(body=>{try{sanitizeDiagramSvg(svg(body));return false}catch{return true}});
+  return {symbol:clean.includes('<symbol'),reference:clean.includes('href="#actor"'),rejected};
+ });
+ assert.deepEqual(symbolChecks,{symbol:true,reference:true,rejected:[true,true,true,true,true,true]});
  await page.locator('#diagramExample').selectOption('sequence');
  await requireDiagramPreview(page);
  const sequenceDownload=page.waitForEvent('download');await page.locator('#diagramDownload').click();
