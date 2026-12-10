@@ -1,3 +1,4 @@
+import {validatePlayerModel} from './gameanything-player-model.mjs';
 import {validateSceneModels} from './gameanything-scene-models.mjs';
 import {ASSET_KEY,readAssetLibrary,applySceneAsset} from './gameanything-asset-library.mjs';
 import {actorAppearance,actorPreset} from './gameanything-actor.mjs';
@@ -18,14 +19,15 @@ const actorKeys=['shirt','pants','skin','shoes','accent','accessory'];
 function syncActor(raw){$('gaActorPreset').value='';const a=actorAppearance(raw??{});for(const k of actorKeys)$('gaActor-'+k).value=a[k]}
 function syncMaterials(world){const m=world.materials??defaultVoxelMaterials();syncActor(m.actor);for(const k of materialKeys)$('gaMat-'+k).value=String(m[k]);$('gaMat-lighting').value=m.lighting??'classic';$('gaMat-sparks').checked=m.sparks===true;$('gaMatTextureStatus').textContent=m.texture?'已有32×32贴图':'未导入贴图'}
 function syncModels(world){const list=$('gaModelList');list.replaceChildren();const placeholder=document.createElement('option');placeholder.value='';placeholder.textContent='请选择要修改的模型';list.append(placeholder);(world.models??[]).forEach((m,i)=>{const o=document.createElement('option');o.value=String(i);o.textContent='模型 '+(i+1)+' · 第'+(m.z+1)+'层 ('+(m.x+1)+','+(m.y+1)+')';list.append(o)});$('gaModelUpdate').disabled=$('gaModelRemove').disabled=true;}
-function set(world){syncMaterials(world);syncModels(world);epoch++;input.value=JSON.stringify(world,null,world.models?.length?0:2);clearPreview();status.textContent='场景草稿已修改，请验证。';safelyDraw()}
+function syncPlayer(world){const p=world.playerModel;for(const [k,v] of [['Angle',p?.angle??0],['Scale',p?.scale??.7],['Color',p?.color??'#94abb8']])$('gaPlayer'+k).value=String(v);$('gaPlayerUpdate').disabled=$('gaPlayerReset').disabled=!p;$('gaPlayerStatus').textContent=p?'使用静态玩家模型；程序化角色配色保留':'使用程序化角色';}
+function set(world){syncMaterials(world);syncModels(world);syncPlayer(world);epoch++;input.value=JSON.stringify(world,null,world.models?.length||world.playerModel?0:2);clearPreview();status.textContent='场景草稿已修改，请验证。';safelyDraw()}
 function read(){if(input.value.length>64000)throw Error('场景文本过长');return validateVoxel(JSON.parse(input.value))}
 function attempt(fn){try{const world=read(),v=verifyVoxel(world);fn(world);status.textContent='跨层路线回放通过：'+v.coins+'枚金币，'+v.moves+'步（非最短路线保证）。'}catch(e){status.textContent='未完成：'+e.message}}
 function save(data,name,type){const u=URL.createObjectURL(new Blob([data],{type})),a=document.createElement('a');a.href=u;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)}
-input.oninput=()=>{epoch++;syncModels({});editor.replaceChildren();clearPreview();status.textContent='场景已修改，请重新验证。'};
+input.oninput=()=>{epoch++;syncModels({});$('gaPlayerUpdate').disabled=$('gaPlayerReset').disabled=true;$('gaPlayerStatus').textContent='请刷新绘制界面以同步玩家配置';editor.replaceChildren();clearPreview();status.textContent='场景已修改，请重新验证。'};
 file.onchange=async()=>{const f=file.files?.[0];file.value='';if(!f)return;const ticket=++epoch;try{if(!f.size||f.size>192000)throw Error('文件容量无效');const raw=await f.text();if(ticket!==epoch)return;if(raw.length>64000)throw Error('场景文本过长');set(validateVoxel(JSON.parse(raw)))}catch(e){if(ticket===epoch)status.textContent=e.message}};
 layer.onchange=safelyDraw;
-$('gaVoxelDraw').onclick=()=>{try{const w=draft();syncMaterials(w);syncModels(w);draw()}catch(e){editor.replaceChildren();status.textContent=e.message}};
+$('gaVoxelDraw').onclick=()=>{try{const w=draft();syncMaterials(w);syncModels(w);syncPlayer(w);draw()}catch(e){editor.replaceChildren();status.textContent=e.message}};
 $('gaMatApply').onclick=()=>{try{const w=draft(),raw=Object.fromEntries(materialKeys.map(k=>[k,k==='scale'?Number($('gaMat-'+k).value):$('gaMat-'+k).value]));raw.lighting=$('gaMat-lighting').value;raw.sparks=$('gaMat-sparks').checked;if(w.materials?.texture)raw.texture=w.materials.texture;if(w.materials?.actor)raw.actor=w.materials.actor;set({...w,materials:validateVoxelMaterials(raw)});status.textContent='材质已写入场景 JSON，请选择 WebGL 试玩。'}catch(e){status.textContent=e.message}};
 $('gaMatFile').onchange=async e=>{const f=e.target.files?.[0];e.target.value='';if(!f)return;const ticket=++epoch;try{draft();const texture=await prepareLocalTexture(f);if(ticket!==epoch)return;const w=draft();set({...w,materials:validateVoxelMaterials({...w.materials,texture,pattern:'image'})});status.textContent='本地贴图已写入场景，请选择 WebGL 试玩。'}catch(e){if(ticket===epoch)status.textContent=e.message}};
 $('gaMatRemove').onclick=()=>{try{const w=draft();if(!w.materials?.texture){epoch++;return}const m={...w.materials};delete m.texture;if(m.pattern==='image')m.pattern='solid';set({...w,materials:validateVoxelMaterials(m)});status.textContent='已移除场景贴图。'}catch(e){status.textContent=e.message}};
@@ -39,7 +41,7 @@ $('gaVoxelVerify').onclick=()=>attempt(()=>{});
 $('gaVoxelRender').onchange=()=>{clearPreview();status.textContent='渲染方式已切换；重新试玩，不修改场景。'};
 $('gaVoxelPlay').onclick=()=>attempt(world=>{clearPreview();disposePreview=mountVoxel(preview,world,$('gaVoxelRender').value)});
 addEventListener('pagehide',()=>{epoch++;clearPreview()});
-$('gaVoxelJson').onclick=()=>attempt(world=>save(JSON.stringify(world,null,world.models?.length?0:2),'ruoshui-voxel.json','application/json'));
+$('gaVoxelJson').onclick=()=>attempt(world=>save(JSON.stringify(world,null,world.models?.length||world.playerModel?0:2),'ruoshui-voxel.json','application/json'));
 $('gaVoxelHtml').onclick=()=>attempt(world=>save(standaloneVoxel(world,$('gaVoxelRender').value),'ruoshui-voxel.html','text/html;charset=utf-8'));
 set(sampleVoxel);
 
@@ -54,3 +56,8 @@ function placeModel(mesh){const w=draft(),models=validateSceneModels([...(w.mode
 $('gaModelList').onchange=()=>{try{const selected=$('gaModelList').value,m=selected===''?null:draft().models?.[Number(selected)];$('gaModelUpdate').disabled=$('gaModelRemove').disabled=!m;if(!m)return;for(const [id,val] of [['X',m.x+1],['Y',m.y+1],['Z',m.z+1],['Angle',m.angle],['Scale',m.scale],['Color',m.color]])$('gaModel'+id).value=String(val)}catch(e){status.textContent=e.message}};
 $('gaModelUpdate').onclick=()=>{try{const w=draft(),selected=$('gaModelList').value,i=Number(selected);if(selected===''||!w.models?.[i])throw Error('未选择模型');const models=w.models.map((m,j)=>j===i?{...m,...modelSettings()}:m);set({...w,models:validateSceneModels(models,w.layers)});status.textContent='模型变换已保存。'}catch(e){status.textContent=e.message}};
 $('gaModelRemove').onclick=()=>{try{const w=draft(),selected=$('gaModelList').value,i=Number(selected);if(selected===''||!w.models?.[i])throw Error('未选择模型');set({...w,models:w.models.filter((_,j)=>i!==j)});status.textContent='已移除场景模型，资产库不受影响。'}catch(e){status.textContent=e.message}};
+
+function playerSettings(){return {angle:Number($('gaPlayerAngle').value),scale:Number($('gaPlayerScale').value),color:$('gaPlayerColor').value}}
+$('gaPlayerApply').onclick=()=>{try{const a=sceneAssets[Number($('gaSceneAsset').value)];if(!a||a.kind!=='mesh')throw Error('请选择资产库中的轻量静态网格');const w=draft(),playerModel=validatePlayerModel({mesh:a.data,...playerSettings()});if(!confirm('替换玩家显示模型？碰撞规则及程序化角色配色不变。'))return;set({...w,playerModel})}catch(e){$('gaPlayerStatus').textContent=e.message}};
+$('gaPlayerUpdate').onclick=()=>{try{const w=draft();if(!w.playerModel)throw Error('没有静态玩家模型');set({...w,playerModel:validatePlayerModel({...w.playerModel,...playerSettings()})})}catch(e){$('gaPlayerStatus').textContent=e.message}};
+$('gaPlayerReset').onclick=()=>{try{const w=draft();delete w.playerModel;set(w)}catch(e){$('gaPlayerStatus').textContent=e.message}};
