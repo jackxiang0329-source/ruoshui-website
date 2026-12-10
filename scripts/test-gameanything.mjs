@@ -1,3 +1,4 @@
+import './test-gameanything-video.mjs';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {validateQuiz,standaloneQuiz,sampleQuiz} from '../cloudflare-rh/public/gameanything-quiz.mjs';
