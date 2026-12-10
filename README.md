@@ -61,3 +61,5 @@ RHMath 专业出版复用现有 chat-demo 衍生聊天端：完整回复可通�
 出版工作台回归门禁可单独运行 `node scripts/build-rh-latex.mjs --check-only`，顺序执行原有测试并在首个失败处停止，不进入运行时资源构建或 Cloudflare 部署。完整构建将固定阶段标签写入 CI 步骤摘要（若可用），方便定位失败；不降低部署门禁。
 
 The repository contains an online study room, a private multi-model chat application, and a mathematical research observatory. See the [unified deployment and technical guide](docs/DEPLOY.zh-CN.md) for setup, configuration, and technical details. Historical files remain available in Git.
+
+GameAnything 本机工作台新增第一人称迷宫（`cloudflare-rh/public/gameanything-explore.html`），复用 2D 地图 JSON，Canvas 射线投射、离散转向、碰撞、金币及出口校验、离线 HTML 导出；非通用 3D 引擎，未完成真实浏览器验收。
