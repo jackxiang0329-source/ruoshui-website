@@ -155,6 +155,10 @@
         "scripts/test-ruoshui-catalog-pg-driver-guard.mjs"
       ],
       [
+        "--unhandled-rejections=strict",
+        "scripts/test-ruoshui-catalog-direct.mjs"
+      ],
+      [
         "--experimental-sqlite",
         "scripts/test-ruoshui-account-core.mjs"
       ],
