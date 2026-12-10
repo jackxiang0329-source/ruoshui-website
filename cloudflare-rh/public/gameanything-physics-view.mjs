@@ -1,3 +1,4 @@
+import {modelVertexTexture} from './gameanything-glb.mjs';
 import {playerModelVertices} from './gameanything-player-model.mjs';
 import {sceneModelVertices} from './gameanything-scene-models.mjs';
 import {lanternUniform,updateCoinEffects,effectVertices} from './gameanything-effects.mjs';
@@ -61,6 +62,6 @@ export function mountPhysics(root,world){
 }
 export function standalonePhysics(raw){
  const world=validateVoxel(raw),data=JSON.stringify(world).replace(/[<>&\u2028\u2029]/g,c=>'\\u'+c.charCodeAt(0).toString(16).padStart(4,'0'));
- const code='const PHYSICS_DT='+PHYSICS_DT+',PHYSICS_RADIUS='+PHYSICS_RADIUS+',PHYSICS_SPEED='+PHYSICS_SPEED+';\n'+[voxelCell,createVoxelState,voxelKey,createPhysicsState,canOccupy,stepPhysics,climbPhysics,advancePhysics,voxelMatrixMultiply,voxelPerspective,voxelLookAt,voxelCamera,lanternUniform,updateCoinEffects,effectVertices,validateTexture,textureBytes,defaultVoxelMaterials,validateVoxelMaterials,voxelMaterialColors,voxelPatternUniforms,actorAppearance,actorPose,actorParts,appendActorMesh,sceneModelVertices,playerModelVertices,voxelMesh,createVoxelGL,mountPhysics].map(f=>f.toString()).join('\n');
+ const code='const PHYSICS_DT='+PHYSICS_DT+',PHYSICS_RADIUS='+PHYSICS_RADIUS+',PHYSICS_SPEED='+PHYSICS_SPEED+';\n'+[voxelCell,createVoxelState,voxelKey,createPhysicsState,canOccupy,stepPhysics,climbPhysics,advancePhysics,voxelMatrixMultiply,voxelPerspective,voxelLookAt,voxelCamera,lanternUniform,updateCoinEffects,effectVertices,validateTexture,textureBytes,defaultVoxelMaterials,validateVoxelMaterials,voxelMaterialColors,voxelPatternUniforms,actorAppearance,actorPose,actorParts,appendActorMesh,modelVertexTexture,sceneModelVertices,playerModelVertices,voxelMesh,createVoxelGL,mountPhysics].map(f=>f.toString()).join('\n');
  return '<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'unsafe-inline\'; style-src \'unsafe-inline\'; connect-src \'none\'; base-uri \'none\'; form-action \'none\'"><title>弱水百宝箱 · 连续运动</title><style>body{font:18px/1.6 system-ui;max-width:700px;margin:auto;padding:16px}button{font:inherit;padding:10px}</style><main id="game"></main><script>'+code+'\nmountPhysics(document.getElementById("game"),'+data+');</script></html>';
 }
