@@ -1,7 +1,8 @@
+import {readStoredAssets,ASSET_DB_CHANNEL} from './gameanything-asset-db.mjs';
 import {importSkinnedGLB} from './gameanything-glb-skin.mjs';
 import {validatePlayerModel} from './gameanything-player-model.mjs';
 import {validateSceneModels} from './gameanything-scene-models.mjs';
-import {ASSET_KEY,readAssetLibrary,applySceneAsset} from './gameanything-asset-library.mjs';
+import {applySceneAsset} from './gameanything-asset-library.mjs';
 import {actorAppearance,actorPreset} from './gameanything-actor.mjs';
 import {prepareLocalTexture} from './gameanything-texture.mjs';
 import {defaultVoxelMaterials,validateVoxelMaterials} from './gameanything-materials.mjs';
@@ -46,11 +47,21 @@ $('gaVoxelJson').onclick=()=>attempt(world=>save(JSON.stringify(world,null,world
 $('gaVoxelHtml').onclick=()=>attempt(world=>save(standaloneVoxel(world,$('gaVoxelRender').value),'ruoshui-voxel.html','text/html;charset=utf-8'));
 set(sampleVoxel);
 
-let sceneAssets=[];
-function refreshSceneAssets(){const select=$('gaSceneAsset'),message=$('gaSceneAssetStatus');select.replaceChildren();sceneAssets=[];try{for(const a of readAssetLibrary(localStorage)){a.versions.forEach((v,i)=>{const o=document.createElement('option');o.value=String(sceneAssets.length);o.textContent=a.name+' · '+a.kind+' · 版本 '+(i+1);sceneAssets.push({kind:a.kind,data:v.data});select.append(o)})}message.textContent=sceneAssets.length?'选择一个版本复制到当前场景。':'暂无可复用资产。'}catch(e){message.textContent='无法读取资产库：'+e.message}$('gaSceneAssetApply').disabled=!sceneAssets.length}
+let sceneAssets=[],assetReadEpoch=0;
+let assetChannel=null;try{assetChannel=new BroadcastChannel(ASSET_DB_CHANNEL)}catch{}
+async function refreshSceneAssets(){
+ const ticket=++assetReadEpoch,select=$('gaSceneAsset'),message=$('gaSceneAssetStatus');select.replaceChildren();sceneAssets=[];$('gaSceneAssetApply').disabled=$('gaPlayerApply').disabled=true;
+ message.textContent='正在读取本机资产库…';
+ try{const {assets}=await readStoredAssets();if(ticket!==assetReadEpoch)return;
+  const placeholder=document.createElement('option');placeholder.value='';placeholder.textContent='请选择资产版本';select.append(placeholder);
+  for(const a of assets)a.versions.forEach((v,i)=>{const o=document.createElement('option');o.value=String(sceneAssets.length);o.textContent=a.name+' · '+a.kind+' · 版本 '+(i+1);sceneAssets.push({kind:a.kind,data:v.data});select.append(o)});
+  message.textContent=sceneAssets.length?'选择一个版本复制到当前场景。':'暂无可复用资产。';
+ }catch(e){if(ticket===assetReadEpoch)message.textContent='无法读取资产库：'+e.message}
+}
+$('gaSceneAsset').onchange=()=>{const value=$('gaSceneAsset').value,a=value===''?null:sceneAssets[Number(value)];$('gaSceneAssetApply').disabled=!a;$('gaPlayerApply').disabled=a?.kind!=='mesh'};
 $('gaSceneAssetRefresh').onclick=refreshSceneAssets;
-$('gaSceneAssetApply').onclick=()=>{try{const a=sceneAssets[Number($('gaSceneAsset').value)];if(!a)throw Error('未选择资产');if(a.kind==='mesh'){placeModel(a.data);return}if(!confirm(a.kind==='materials'?'完整材质会替换当前材质及角色配置，继续？':'将所选版本复制到当前场景？'))return;set(applySceneAsset(draft(),a.kind,a.data));$('gaSceneAssetStatus').textContent='已复制到场景 JSON，原资产不受影响。'}catch(e){$('gaSceneAssetStatus').textContent=e.message}};
-addEventListener('storage',e=>{if(e.key===ASSET_KEY||e.key===null)refreshSceneAssets()});refreshSceneAssets();
+$('gaSceneAssetApply').onclick=()=>{try{const value=$('gaSceneAsset').value,a=value===''?null:sceneAssets[Number(value)];if(!a)throw Error('未选择资产');if(a.kind==='mesh'){placeModel(a.data);return}if(!confirm(a.kind==='materials'?'完整材质会替换当前材质及角色配置，继续？':'将所选版本复制到当前场景？'))return;set(applySceneAsset(draft(),a.kind,a.data));$('gaSceneAssetStatus').textContent='已复制到场景 JSON，原资产不受影响。'}catch(e){$('gaSceneAssetStatus').textContent=e.message}};
+if(assetChannel)assetChannel.onmessage=()=>void refreshSceneAssets();addEventListener('focus',()=>void refreshSceneAssets());void refreshSceneAssets();
 
 function modelSettings(){return {x:Number($('gaModelX').value)-1,y:Number($('gaModelY').value)-1,z:Number($('gaModelZ').value)-1,angle:Number($('gaModelAngle').value),scale:Number($('gaModelScale').value),color:$('gaModelColor').value,solid:$('gaModelSolid').checked}}
 function placeModel(mesh){const w=draft(),models=validateSceneModels([...(w.models??[]),{mesh,...modelSettings()}],w.layers);set({...w,models});$('gaSceneAssetStatus').textContent='已复制轻量模型至场景，请重新验证通关路线。'}
@@ -59,7 +70,7 @@ $('gaModelUpdate').onclick=()=>{try{const w=draft(),selected=$('gaModelList').va
 $('gaModelRemove').onclick=()=>{try{const w=draft(),selected=$('gaModelList').value,i=Number(selected);if(selected===''||!w.models?.[i])throw Error('未选择模型');set({...w,models:w.models.filter((_,j)=>i!==j)});status.textContent='已移除场景模型，资产库不受影响。'}catch(e){status.textContent=e.message}};
 
 function playerSettings(){return {angle:Number($('gaPlayerAngle').value),scale:Number($('gaPlayerScale').value),color:$('gaPlayerColor').value}}
-$('gaPlayerApply').onclick=()=>{try{const a=sceneAssets[Number($('gaSceneAsset').value)];if(!a||a.kind!=='mesh')throw Error('请选择资产库中的轻量静态网格');const w=draft(),playerModel=validatePlayerModel({mesh:a.data,...playerSettings()});if(!confirm('替换玩家显示模型？碰撞规则及程序化角色配色不变。'))return;set({...w,playerModel})}catch(e){$('gaPlayerStatus').textContent=e.message}};
+$('gaPlayerApply').onclick=()=>{try{const value=$('gaSceneAsset').value,a=value===''?null:sceneAssets[Number(value)];if(!a||a.kind!=='mesh')throw Error('请选择资产库中的轻量静态网格');const w=draft(),playerModel=validatePlayerModel({mesh:a.data,...playerSettings()});if(!confirm('替换玩家显示模型？碰撞规则及程序化角色配色不变。'))return;set({...w,playerModel})}catch(e){$('gaPlayerStatus').textContent=e.message}};
 $('gaPlayerUpdate').onclick=()=>{try{const w=draft();if(!w.playerModel)throw Error('没有静态玩家模型');set({...w,playerModel:validatePlayerModel({...w.playerModel,...playerSettings()})})}catch(e){$('gaPlayerStatus').textContent=e.message}};
 $('gaPlayerReset').onclick=()=>{try{const w=draft();delete w.playerModel;set(w)}catch(e){$('gaPlayerStatus').textContent=e.message}};
 
