@@ -3,6 +3,8 @@ on:
   pull_request:
     paths:
       - 'cloudflare-rh/public/gameanything*'
+      - 'cloudflare-rh/src/gameanything-ai-app.js'
+      - 'cloudflare-rh/src/latex-ai-*.js'
       - 'cloudflare-rh/public/index.html'
       - 'cloudflare-rh/public/research-hub.html'
       - 'cloudflare-rh/public/rh-unified-search.js'
@@ -27,5 +29,7 @@ jobs:
           for f in cloudflare-rh/public/gameanything*.mjs; do
             node --check "$f" || exit 1
           done
+      - name: AI entry syntax
+        run: node --check cloudflare-rh/src/gameanything-ai-app.js
       - name: GameAnything standalone regression
         run: node scripts/test-gameanything.mjs
