@@ -15,7 +15,7 @@ let calls=[];const gateEnv={...env,RUOSHUI_SENSITIVE_LIMITER:{async limit({key})
 eq(await apiSecurityGate(req(),gateEnv),null);eq(calls,['sensitive:192.0.2.1']);
 for(const candidate of [{url:base+path+'/'},{url:'https://preview.example'+path},{url:base+'/api/account/session'},{patch:{Origin:base}},{patch:{'Sec-Fetch-Dest':'iframe'}},{patch:{'Sec-Fetch-Mode':'cors'}},{method:'POST'}])eq((await apiSecurityGate(req(candidate),gateEnv)).status,403);
 eq(calls.length,1);eq((await apiSecurityGate(req(),{...gateEnv,RUOSHUI_GOOGLE_LOGIN:'0'})).status,403);eq(calls.length,1);
-const limited=await apiSecurityGate(req(),{...gateEnv,RUOSHUI_SENSITIVE_LIMITER:{async limit(){return {success:false}}}});eq(limited.status,429);eq(limited.headers.get('Retry-After'),'60');eq(limited.headers.get('Cache-Control'),'no-store');
+const limited=await apiSecurityGate(req(),{...gateEnv,RUOSHUI_SENSITIVE_LIMITER:{limit:async()=>({success:false})}});eq(limited.status,429);eq(limited.headers.get('Retry-After'),'60');eq(limited.headers.get('Cache-Control'),'no-store');
 eq((await apiSecurityGate(req(),env)).status,503);
 eq((await apiSecurityGate(req({patch:{'CF-Connecting-IP':''}}),gateEnv)).status,503);eq(calls.length,1);
 console.log('Google callback boundary: '+n+' assertions passed (real gate and Request; simulated limiter)');
