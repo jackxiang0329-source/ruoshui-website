@@ -7,12 +7,14 @@ on:
       - '.github/workflows/rhmath-busytex-capacity-candidate.yml'
       - 'scripts/build-rh-busytex-capacity-candidate.sh'
       - 'scripts/verify-rh-busytex-memory.mjs'
+      - 'scripts/test-rh-busytex-memory.mjs'
   pull_request:
     branches: ['ruoshui/sdk-wasm-controlled-evidence-20261210']
     paths:
       - '.github/workflows/rhmath-busytex-capacity-candidate.yml'
       - 'scripts/build-rh-busytex-capacity-candidate.sh'
       - 'scripts/verify-rh-busytex-memory.mjs'
+      - 'scripts/test-rh-busytex-memory.mjs'
 permissions:
   contents: read
 concurrency:
@@ -34,6 +36,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Verify memory checker regressions
+        run: node scripts/test-rh-busytex-memory.mjs
       - name: Inspect actual pinned baseline before building
         run: |
           curl --fail --location --retry 3 --max-time 180 https://github.com/TeXlyre/texlyre-busytex-build/releases/download/build_wasm_46ebb6216a5c1fe63dd1dc885831d1a8cef2dc86_31802832436_1/busytex.wasm -o "$RUNNER_TEMP/baseline-busytex.wasm"
