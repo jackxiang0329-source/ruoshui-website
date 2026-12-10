@@ -40,4 +40,11 @@ texGPU.draw({...textured,materials:{pattern:'image',texture:'ffffff'.repeat(1024
 eq(texFixture.calls.filter(c=>c[0]==='texImage2D').length,3);
 texGPU.draw(sampleVoxel,state,0);eq(texFixture.calls.filter(c=>c[0]==='texImage2D').length,3);
 texGPU.dispose();texGPU.dispose();eq(texFixture.calls.filter(c=>c[0]==='deleteTexture').length,1);
+const fxFixture=fakeGL(),fxGPU=createVoxelGL(fxFixture.canvas);
+const fxWorld={...sampleVoxel,materials:{lighting:'lantern',sparks:true}};
+const fxState={...state,ticks:18,bursts:[{x:2.5,y:.25,z:.5,tick:0,floor:0}]};
+fxGPU.draw(fxWorld,fxState,0);
+eq(fxFixture.calls.filter(c=>c[0]==='uniform4f').map(c=>c.slice(2)),[[.5,.95,.5,1]]);
+eq(fxFixture.calls.filter(c=>c[0]==='drawArrays').reduce((sum,c)=>sum+c[3],0),voxelMesh(fxWorld,fxState).length/9+240);
+fxGPU.dispose();
 console.log('GameAnything WebGL 数学、网格、模拟GPU与离线导出：'+n+'项断言通过');
