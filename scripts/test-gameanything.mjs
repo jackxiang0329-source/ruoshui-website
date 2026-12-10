@@ -4,6 +4,7 @@ import {validateQuiz,standaloneQuiz,sampleQuiz} from '../cloudflare-rh/public/ga
 import {validateStory,storyStats,mountStory,standaloneStory,sampleStory} from '../cloudflare-rh/public/gameanything-story.mjs';
 import {validateGrid,createGridState,moveGrid,standaloneGrid,sampleGrid} from '../cloudflare-rh/public/gameanything-grid.mjs';
 import {parseMazeRequest,generateMaze,verifyMaze} from '../cloudflare-rh/public/gameanything-maze-generator.mjs';
+import {gameMessages,validateGameReply,capGameRequest} from '../cloudflare-rh/public/gameanything-ai-core.mjs';
 import {buildBrief} from '../cloudflare-rh/public/gameanything.mjs';
 import {searchEntries} from '../cloudflare-rh/public/rh-unified-search.js';
 const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
@@ -64,4 +65,27 @@ for(let width=3;width<=16;width++)for(let height=3;height<=16;height++)for(const
 }
 assert.ok(verifyMaze(sampleGrid).won);assert.ok(verifyMaze(generateMaze({width:3,height:3,coins:0})).won);
 for(const id of ['gaMazeRequest','gaMazeGenerate','gaMazeVerify','gaMazeRoute'])assert.ok(page.includes('id="'+id+'"'));
+for(const [kind,sample] of [['quiz',sampleQuiz],['story',sampleStory],['grid',sampleGrid]]){
+ assert.equal(gameMessages(kind,'原创教育游戏').length,2);
+ assert.deepEqual(validateGameReply(kind,JSON.stringify(sample)).game,sample);
+ assert.throws(()=>validateGameReply(kind,'```json\n'+JSON.stringify(sample)+'\n```'));
+ assert.throws(()=>validateGameReply(kind,'{"code":"alert(1)"}'));
+}
+for(const kind of ['constructor','__proto__','invalid'])assert.throws(()=>gameMessages(kind,'x'));
+assert.throws(()=>gameMessages('quiz',' '));assert.throws(()=>gameMessages('quiz','x'.repeat(4001)));
+assert.throws(()=>validateGameReply('grid','x'.repeat(200001)));
+assert.throws(()=>validateGameReply('quiz',JSON.stringify({...sampleQuiz,questions:Array(21).fill(sampleQuiz.questions[0])})));
+assert.throws(()=>validateGameReply('grid',JSON.stringify({...sampleGrid,rows:['S##','###','C.G']})));
+assert.equal(capGameRequest({},'openai').max_tokens,4096);
+assert.equal(capGameRequest({},'responses').max_output_tokens,4096);
+assert.equal(capGameRequest({},'anthropic').max_tokens,4096);
+assert.equal(capGameRequest({},'gemini').generationConfig.maxOutputTokens,4096);
+assert.throws(()=>capGameRequest({},'invalid'));
+const aiPage=read(root+'gameanything-ai.html'),aiApp=read('cloudflare-rh/src/gameanything-ai-app.js');
+assert.ok(page.includes('href="/gameanything-ai.html"'));assert.ok(aiPage.includes('src="/gameanything-ai-app.js"'));
+for(const id of ['gaAiLoad','gaAiProtocol','gaAiEndpoint','gaAiModel','gaAiKey','gaAiKind','gaAiPrompt','gaAiConsent','gaAiRun','gaAiCancel','gaAiPreview','gaAiOutput','gaAiJson','gaAiHtml','gaAiStatus'])assert.ok(aiPage.includes('id="'+id+'"'));
+assert.ok(aiApp.includes("readModelProfile(localStorage)"));assert.ok(aiApp.includes('requestAiProject('));assert.ok(aiApp.includes('capGameRequest('));
+assert.ok(!/\b(eval|innerHTML|setItem|sessionStorage)\b/.test(aiApp));
+assert.ok(read('scripts/build-rh.mjs').includes("outfile:'dist-rh/gameanything-ai-app.js'"));
+assert.match(headers,/\/gameanything-ai\.html\n[^\n]*\n[^\n]*\n[^\n]*connect-src https:/);
 console.log('GameAnything 任务书、入口与隔离策略专项检查通过');
