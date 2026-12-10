@@ -144,3 +144,7 @@ maintainExpiredGoogleAttempts 默认只读预览，暂定事务到期后再保�
 新增可选 ACCOUNT_DB 0006_google_confirmation.sql 和 google-confirmation.mjs，仅供可信服务端调用。设计目标为跨站回调不直接创建会话，而是对已独立验证的 Google subject 生成60秒待确认凭据，数据库仅保存随机凭据摘要及绑定账号、权限世代、有效期；Cookie 使用 __Host-、Secure、HttpOnly、SameSite=Strict。确认核心只接受固定生产源和 /api/auth/google/confirm 的同源 POST、无正文、无查询参数、无 Authorization；拒绝任何已有正式会话 Cookie 和重复确认 Cookie。DELETE RETURNING 原子消费一次性凭据，签发时重新检查 subject 绑定、账号状态及权限世代，避免停用或重新绑定后复用；消费后失败必须重新登录。SQLite RETURNING 与 D1 first() 参考官方文档，真实 D1 行为仍需验收：https://www.sqlite.org/lang_returning.html ，https://developers.cloudflare.com/d1/worker-api/prepared-statements/ 。
 
 真实 Node22.16 SQLite 新39项断言通过；0001/0005迁移及本轮三个文件的 Git Blob 与实际本地运行一致。统一巡检133项、独立安全job二十套。当前仅完成核心，旧 HTTP 回调未切换，未开放 confirm 路由或用户中心登录按钮；两种不同待确认凭据并行、浏览器 Cookie 可见性、过期确认记录清理、D1 端到端与生产 CI 均待验证。正式启用前必须切换回调、测试并发、限制凭据积累及完成真实浏览器测试。未执行0006生产迁移、未开启登录、未修改生产账号、密钥或模型。
+
+## 多存储扩展与容量边界
+
+见 [多存储架构与容量规划](RUOSHUI-STORAGE-ARCHITECTURE.zh-CN.md)。本轮新增离线容量评估32项真实 Node 断言通过（合成指标），统一巡检134项、独立安全任务21套。D1 仍保留身份及轻量结构化业务，PostgreSQL/Hyperdrive、专用 R2、Durable Objects 等为按需扩展目标，不代表已配置。PR #116 同源确认核心已合并，未切换旧回调；生产 CI 仍失败，不开放登录或迁移生产数据。
