@@ -105,9 +105,23 @@ try{
  await page.locator('#source').fill(original+'\n\n[文献](https://example.org/article)');
  await page.locator('#preview h1').filter({hasText:'标题'}).waitFor();
  await page.locator('#preview a[href="https://example.org/article"]').waitFor();
+ // Select an explicit insertion point rather than relying on fill() focus semantics.
+ await page.locator('#source').evaluate(el=>{el.focus();el.setSelectionRange(el.value.length,el.value.length)});
+ const beforeImage=await page.locator('#source').inputValue();
  await page.locator('#localImage').setInputFiles({name:'tiny.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGOUS5nGwMDAxMDAwMDAAAAM0gEceluHigAAAABJRU5ErkJggg==','base64')});
- await page.locator('#preview img[src^="data:image/jpeg;base64,"]').waitFor();
- await page.reload();await page.locator('#preview img[src^="data:image/jpeg;base64,"]').waitFor();
+ await page.waitForFunction(()=>{
+  const status=document.getElementById('status')?.textContent||'';
+  return status.startsWith('图片插入失败：')||status.startsWith('排版失败：')||!!document.querySelector('#preview img[src^="data:image/jpeg;base64,"]');
+ },null,{timeout:30000});
+ const imageStatus=await page.locator('#status').textContent();
+ assert.ok(!/^(图片插入失败|排版失败)：/.test(imageStatus),name+' '+viewport.width+' local raster: '+imageStatus);
+ const inserted=await page.locator('#source').inputValue();
+ assert.ok(inserted.startsWith(beforeImage+'\n![本地图片](data:image/jpeg;base64,'),'local raster must append without changing original article');
+ const localImage=page.locator('#preview img[src^="data:image/jpeg;base64,"]');
+ await localImage.waitFor();
+ await page.waitForFunction(()=>{const el=document.querySelector('#preview img[src^="data:image/jpeg;base64,"]');return el?.complete&&el.naturalWidth===2&&el.naturalHeight===2});
+ await page.reload();await localImage.waitFor();
+ assert.equal(await page.locator('#source').inputValue(),inserted);
  await page.locator('#theme').selectOption('rose');
  await page.locator('#preview h1[style*="#8e3f63"]').waitFor();
  await page.locator('#stylePanel summary').click();
