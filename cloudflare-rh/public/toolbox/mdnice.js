@@ -91,7 +91,23 @@ async function compressRaster(file){
  let url;
  try{
   if(!['image/png','image/jpeg','image/webp'].includes(file.type)||file.size>5000000)throw Error('请选择 5 MB 以内的 PNG、JPEG 或 WebP');
-  url=URL.createObjectURL(file);const image=new Image();image.src=url;await image.decode();
+  url=URL.createObjectURL(file);let image=new Image();image.src=url;
+  try{await image.decode()}
+  catch{
+   // WebKit can reject a local blob image. Retry once with the same bounded file
+   // via FileReader; do not change the MIME, pixel or output limits.
+   URL.revokeObjectURL(url);url=null;
+   const data=await new Promise((resolve,reject)=>{
+    const reader=new FileReader();
+    reader.onload=()=>resolve(reader.result);
+    reader.onerror=()=>reject(Error('本地图片读取失败'));
+    reader.onabort=()=>reject(Error('本地图片读取已取消'));
+    reader.readAsDataURL(file);
+   });
+   if(typeof data!=='string'||data.length>6700000||!data.startsWith('data:'+file.type+';base64,'))throw Error('本地图片编码无效');
+   image=new Image();image.src=data;
+   try{await image.decode()}catch{throw Error('本地图片解码失败，请检查文件格式')}
+  }
   if(!image.naturalWidth||!image.naturalHeight||image.naturalWidth*image.naturalHeight>20000000)throw Error('图片尺寸超限');
   const canvas=document.createElement('canvas'),scale=Math.min(1,720/Math.max(image.naturalWidth,image.naturalHeight));
   canvas.width=Math.max(1,Math.round(image.naturalWidth*scale));canvas.height=Math.max(1,Math.round(image.naturalHeight*scale));
