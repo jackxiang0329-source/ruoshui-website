@@ -6,7 +6,7 @@ import {join} from 'node:path';
 const root=fileURLToPath(new URL('../',import.meta.url));
 const suites=[
  'admission','api','api-sqlite','audit-archive','audit-budget','audit-crypto','audit-schema','audit-verify',
- 'backup-confirm','backup-r2','budget-integration','budget','direct','gateway','http-loopback','hyperdrive',
+ 'backup-confirm','backup-r2','budget-integration','budget','deployment-metadata','direct','gateway','http-loopback','hyperdrive',
  'import-plan','pg-driver-guard','pool-integration','pool','postgres-health',
  'release-diff','release-history','response','sqlite-rehearsal','sqlite-writer','store','ui','validation'
 ];
@@ -14,6 +14,7 @@ if(process.argv.length!==2)throw Error('No arguments supported');
 const tasks=suites.map(name=>({name,args:['scripts/test-ruoshui-catalog-'+name+'.mjs']}));
 tasks.push({name:'google-callback-boundary',args:['scripts/test-ruoshui-google-callback-boundary.mjs']});
 tasks.push({name:'google-login-api',args:['scripts/test-ruoshui-google-login-api.mjs']});
+tasks.push({name:'cloud-preflight',args:['scripts/test-ruoshui-cloud-preflight.mjs']});
 tasks.push({name:'approved-manifest',args:['scripts/preview-ruoshui-catalog-import.mjs','--check','data/catalog/approved-manifest.json'],privateOutput:true});
 const results=[];
 for(const task of tasks){
