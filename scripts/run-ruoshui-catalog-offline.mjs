@@ -13,6 +13,7 @@ const suites=[
 if(process.argv.length!==2)throw Error('No arguments supported');
 const tasks=suites.map(name=>({name,args:['scripts/test-ruoshui-catalog-'+name+'.mjs']}));
 tasks.push({name:'google-callback-boundary',args:['scripts/test-ruoshui-google-callback-boundary.mjs']});
+tasks.push({name:'google-login-api',args:['scripts/test-ruoshui-google-login-api.mjs']});
 tasks.push({name:'approved-manifest',args:['scripts/preview-ruoshui-catalog-import.mjs','--check','data/catalog/approved-manifest.json'],privateOutput:true});
 const results=[];
 for(const task of tasks){
