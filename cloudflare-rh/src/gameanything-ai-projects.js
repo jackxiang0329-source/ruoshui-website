@@ -1,12 +1,12 @@
 import {createProject,appendProject,exportProject,importProject,PROJECT_PACKAGE_LIMIT} from '../public/gameanything-projects.mjs';
 import {readStoredProjects,saveStoredProjects,PROJECT_DB_CHANNEL} from '../public/gameanything-project-db.mjs';
-export function mountGameProjects({getCurrent,canOperate,restore,download,read=readStoredProjects,write=saveStoredProjects,approve=message=>confirm(message),newId=()=>crypto.randomUUID(),now=()=>Date.now()}){
- const $=id=>document.getElementById(id),list=$('gaProjectList'),versions=$('gaProjectVersion'),status=$('gaProjectStatus'),name=$('gaProjectName'),file=$('gaProjectImport');
+export function mountGameProjects({getCurrent,canOperate,restore,download,read=readStoredProjects,write=saveStoredProjects,doc=document,makeChannel=()=>new BroadcastChannel(PROJECT_DB_CHANNEL),listen=(event,fn)=>addEventListener(event,fn),approve=message=>confirm(message),newId=()=>crypto.randomUUID(),now=()=>Date.now()}){
+ const $=id=>doc.getElementById(id),list=$('gaProjectList'),versions=$('gaProjectVersion'),status=$('gaProjectStatus'),name=$('gaProjectName'),file=$('gaProjectImport');
  const ids=['gaProjectRefresh','gaProjectNew','gaProjectSave','gaProjectRestore','gaProjectExport','gaProjectDelete','gaProjectList','gaProjectVersion','gaProjectName','gaProjectImport'];
  let cache=[],snapshot=null,ready=false,busy=false,stale=false,epoch=0;
- let channel=null;try{channel=new BroadcastChannel(PROJECT_DB_CHANNEL)}catch{}
+ let channel=null;try{channel=makeChannel()}catch{}
  const selected=()=>cache.find(p=>p.id===list.value);
- function options(el,items){el.replaceChildren();for(const [value,label] of items){const opt=document.createElement('option');opt.value=value;opt.textContent=label;el.append(opt)}}
+ function options(el,items){el.replaceChildren();for(const [value,label] of items){const opt=doc.createElement('option');opt.value=value;opt.textContent=label;el.append(opt)}}
  function selectVersions(keep=''){const p=selected();options(versions,p?p.versions.map((v,i)=>[String(i),'版本 '+(i+1)+' · '+new Date(v.at).toLocaleString()]):[]);if(p)versions.value=keep!==''&&p.versions[Number(keep)]?keep:String(p.versions.length-1);update()}
  function render(id=list.value,keep=''){options(list,[['','选择已保存工程'],...cache.map(p=>[p.id,p.name+' · '+p.versions.length+' 个版本'])]);list.value=cache.some(p=>p.id===id)?id:'';selectVersions(keep)}
  function update(){const blocked=!canOperate()||busy;if(!canOperate())epoch++;ids.forEach(id=>$(id).disabled=blocked);const has=!!getCurrent(),p=selected(),unavailable=blocked||!ready||stale;
@@ -25,7 +25,7 @@ export function mountGameProjects({getCurrent,canOperate,restore,download,read=r
  $('gaProjectRestore').onclick=()=>attempt(async ticket=>{const p=freshSelected(),i=Number(versions.value),v=p.versions[i];if(!Number.isInteger(i)||!v)throw Error('请选择有效版本');const latest=await read();guard(ticket);if(latest.raw!==snapshot){stale=true;throw Error('存档已变更，请刷新')}if(!approve('载入 '+p.name+' 的版本 '+(i+1)+'？当前未保存游戏可能被替换。'))return;guard(ticket);restore(p.kind,v.game);status.textContent='已载入并重新验证该版本；未调用模型。'});
  $('gaProjectExport').onclick=()=>attempt(()=>{const p=freshSelected();download(exportProject(p),'ruoshui-game-project.json','application/json');status.textContent='已发起工程文件下载，包含所有存档版本。'});
  $('gaProjectDelete').onclick=()=>attempt(async ticket=>{const p=freshSelected();if(!approve('删除本机工程 '+p.name+' 及其全部版本？建议先导出备份。'))return;await persist(cache.filter(x=>x.id!==p.id),'',ticket);status.textContent='已删除本机存档，当前试玩不变。'});
- file.onchange=()=>{const f=file.files?.[0];file.value='';if(!f)return;void attempt(async ticket=>{requireReady();if(!f.size||f.size>PROJECT_PACKAGE_LIMIT*3)throw Error('工程文件容量无效');const raw=await f.text();guard(ticket);const p=importProject(raw,newId());if(!approve('将 '+p.name+' 及其 '+p.versions.length+' 个版本另存为新的本机工程？不会上传，也不会覆盖原项目。'))return;await persist([...cache,p],p.id,ticket);status.textContent='已导入并验证所有版本。'})};
+ file.onchange=()=>{const f=file.files?.[0];file.value='';if(!f)return;return attempt(async ticket=>{requireReady();if(!f.size||f.size>PROJECT_PACKAGE_LIMIT*3)throw Error('工程文件容量无效');const raw=await f.text();guard(ticket);const p=importProject(raw,newId());if(!approve('将 '+p.name+' 及其 '+p.versions.length+' 个版本另存为新的本机工程？不会上传，也不会覆盖原项目。'))return;await persist([...cache,p],p.id,ticket);status.textContent='已导入并验证所有版本。'})};
  if(channel)channel.onmessage=()=>{stale=true;epoch++;status.textContent='其他标签页已修改工程，请重新读取。';update()};
- addEventListener('pagehide',()=>{epoch++});update();return {update};
+ listen('pagehide',()=>{epoch++});update();return {update};
 }
