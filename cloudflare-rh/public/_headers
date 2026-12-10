@@ -257,3 +257,12 @@
 
 /gameanything-voxel-webgl.mjs
   Cache-Control: no-cache
+
+/gameanything-physics.html
+  Cache-Control: no-store
+  Referrer-Policy: no-referrer
+  Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'none'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'
+/gameanything-physics.mjs
+  Cache-Control: no-cache
+/gameanything-physics-ui.mjs
+  Cache-Control: no-cache
