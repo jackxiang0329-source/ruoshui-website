@@ -33,6 +33,8 @@ on:
       - 'scripts/verify-rh-unified-remote.mjs'
       - 'scripts/verify-rh-unified-readback.mjs'
       - 'scripts/test-rh-unified-readback.mjs'
+      - 'scripts/install-rh-unified-r2.py'
+      - 'scripts/test-rh-unified-r2-install.py'
       - 'scripts/build-rh-latex.mjs'
       - 'cloudflare-rh/public/_headers'
       - 'cloudflare-rh/latex-workbench/quick/busytex-contract.mjs'
@@ -63,7 +65,7 @@ jobs:
       - name: Prepare Python and browser dependencies
         run: |
           python3 -m venv "$RUNNER_TEMP/overlay-venv"
-          "$RUNNER_TEMP/overlay-venv/bin/pip" install fonttools==4.59.2 playwright==1.57.0
+          "$RUNNER_TEMP/overlay-venv/bin/pip" install fonttools==4.59.2 playwright==1.57.0 boto3==1.43.18 botocore==1.43.18
       - name: Restore exact-version Chinese package cache
         id: overlay_cache
         uses: actions/cache@v4
@@ -153,6 +155,8 @@ jobs:
             docker cp "$cid:/usr/share/nginx/html/texlyre/core/busytex/$name" "$RUNNER_TEMP/unified-runtime/$name"
           done
           node ../../scripts/stage-rh-unified-assets.mjs "$RUNNER_TEMP/unified-runtime" "$RUNNER_TEMP/unified-upload-plan.json"
+          "$RUNNER_TEMP/overlay-venv/bin/python" -B ../../scripts/test-rh-unified-r2-install.py
+          "$RUNNER_TEMP/overlay-venv/bin/python" -B ../../scripts/install-rh-unified-r2.py "$RUNNER_TEMP/unified-runtime"
           rm -rf "$RUNNER_TEMP/unified-runtime"
       - uses: actions/upload-artifact@v4
         with:
