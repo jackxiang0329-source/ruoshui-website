@@ -1,3 +1,4 @@
+import './test-gameanything-materials.mjs';
 import './test-gameanything-actor.mjs';
 import './test-gameanything-physics-view.mjs';
 import './test-gameanything-physics.mjs';
