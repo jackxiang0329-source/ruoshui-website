@@ -81,6 +81,7 @@ def summarize_trial_log(path, repetitions, exit_code):
     """Require one explicit terminal result per planned trial; no inferred pass."""
     rows = {f"lua/article/cold-{i}": {"status": "missing"} for i in range(1, repetitions + 1)}
     started = set()
+    cold_processes = set()
     issues = []
     if not path.is_file():
         return {"complete": False, "trials": rows, "issues": ["missing browser log"]}
@@ -94,6 +95,15 @@ def summarize_trial_log(path, repetitions, exit_code):
                     issues.append("unexpected or duplicate start: " + label)
                 else:
                     started.add(label)
+                continue
+            match = re.fullmatch(r"COLD-PROCESS: (lua/article/cold-\d+)", line)
+            if match:
+                label = match[1]
+                if label not in started or label in cold_processes or rows[label]["status"] != "missing":
+                    issues.append("unexpected or duplicate cold process: " + label)
+                else:
+                    cold_processes.add(label)
+                    rows[label]["freshBrowser"] = True
                 continue
             match = re.fullmatch(r"TRIAL-RESULT: (lua/article/cold-\d+) (pass|fail)", line)
             if match:
@@ -117,7 +127,9 @@ def summarize_trial_log(path, repetitions, exit_code):
                     rows[label]["capacity"] = value
                 except (ValueError, TypeError):
                     issues.append("invalid capacity evidence: " + label)
-    complete = not issues and started == set(rows) and all(r["status"] != "missing" for r in rows.values())
+    complete = not issues and started == set(rows) and all(
+        r["status"] != "missing" and (r["status"] != "pass" or label in cold_processes)
+        for label, r in rows.items())
     if complete and (type(exit_code) is not int or (exit_code == 0) != all(r["status"] == "pass" for r in rows.values())):
         issues.append("exit code disagrees with terminal trial results")
         complete = False
