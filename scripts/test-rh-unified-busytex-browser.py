@@ -58,6 +58,16 @@ with sync_playwright() as p:
                 assert ORIGIN+"/texlyre/core/busytex/"+name in requests,name
             assert not any(url.endswith("/static/latex/worker.js") for url in requests)
             assert page.locator('iframe[src="/texlyre/rhmath-bridge/bridge.html"]').count()==0
+            if engine=="pdflatex":
+                expect(page.locator("#pdfActions")).to_be_visible()
+                expect(page.locator("#lastGoodActions")).to_be_visible()
+                page.locator("#unifiedBusytex").uncheck()
+                expect(page.locator("#pdfActions")).to_be_hidden()
+                expect(page.locator("#lastGoodActions")).to_be_visible()
+                page.locator("#unifiedBusytex").check()
+                expect(page.locator("#pdfActions")).to_be_hidden()
+                expect(page.locator("#lastGoodActions")).to_be_visible()
+                print("PASS: runtime switch invalidates current PDF, retains prior download",flush=True)
         finally:context.close()
     # 同页连续切换内核，检查每次真实 PDF 的新标记及旧标记缺失。
     context=browser.new_context(service_workers="block",accept_downloads=True)
