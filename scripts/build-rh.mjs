@@ -43,7 +43,7 @@ runNode(['--experimental-sqlite','--unhandled-rejections=strict','scripts/test-r
 runNode(['--experimental-sqlite','--unhandled-rejections=strict','scripts/test-ruoshui-catalog-audit-crypto.mjs']);
 runNode(['--unhandled-rejections=strict','scripts/test-ruoshui-catalog-backup-r2.mjs']);
 runNode(['--unhandled-rejections=strict','scripts/test-ruoshui-catalog-backup-confirm.mjs']);
-runNode(['scripts/preview-ruoshui-catalog-import.mjs','data/catalog/approved-manifest.json']);
+runNode(['scripts/preview-ruoshui-catalog-import.mjs','--check','data/catalog/approved-manifest.json']);
 runNode(['--experimental-sqlite','scripts/test-ruoshui-account-core.mjs']);
 runNode(['--experimental-sqlite','scripts/test-ruoshui-account-session-api.mjs']);
 runNode(['--experimental-sqlite','scripts/test-ruoshui-google-identity.mjs']);
