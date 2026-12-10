@@ -133,3 +133,9 @@ Node22.16.0 本地严格未处理拒绝模式实际运行42项模拟断言通过
 新增 scripts/catalog-import-plan.mjs、scripts/preview-ruoshui-catalog-import.mjs、data/catalog/approved-manifest.json 和独立回归测试。维护者须先逐项核实人工批准及元数据再分发权利，才可登记来源仓库名、固定40位提交 SHA、原始题号 sourceId、标题、真实发布时间 publishedAt、review=human-approved、rights=metadata-redistribution-approved 及可追踪 approvalRef。schema=1；items 为记录数组。来源白名单仅限上述三仓库，不自动读取私有仓库、候选题、题目正文或解析。校验字段、日期、Unicode 字符、大小写归一后的题号冲突及条数上限，生成按 ID 排序的带来源和批准引用的预览 JSON。清单声明本身不构成独立审核或版权授权证明，仍需维护者核对真实源文件、批准记录和权利文件；并非自动从 GitHub 同步或验真。初始清单为空，禁止以合成测试数据替代真实批准记录。
 
 运行：`node scripts/preview-ruoshui-catalog-import.mjs data/catalog/approved-manifest.json`。仅输出离线预览，不连接数据库、不执行 SQL、不写生产数据。真实 Node22.16.0 本地执行36项合成审批清单断言通过，CLI 空清单返回0条、缺失文件返回非零退出码；四份新增文件 Git Blob SHA 与实际测试版本一致。回归与预检已纳入构建，完整 CI 尚未通过。来源记录及批准信息暂仅留在离线预览；现有目录数据表与生产路由配置不变。未部署，未新增付费资源。
+
+## 第十五项实施：学科目录发布差异与撤回风险预览
+
+新增 catalog-release-diff.mjs，复用原批准清单校验，比较两个固定清单版本，按规范化 ID 输出新增、变更（字段及前后记录）、待撤回候选和未变更 ID；同一 ID 的原批准引用被重复使用时显式标记，非空旧清单被空清单替换时标记 emptyReplacement，任何差异均标记 requiresReview。规范化排序后的记录生成 SHA-256 摘要，输入顺序不影响结果。摘要仅供一致性检查，不是数字签名、版权证明或批准真实性证明。比较基线是以前的批准清单，不是生产数据库快照；撤回候选不是删除指令，任何新增、更新、撤回仍须人工复核，工具无写库或自动发布模式。
+
+原 CLI 保留单清单预览，新增 `node scripts/preview-ruoshui-catalog-import.mjs --compare <旧清单.json> <新清单.json>`，两个文件均需符合原上限及 UTF-8 校验；无效参数、缺失文件、非法清单与 --apply 均拒绝。Node22.16.0 本地实际执行53项新增差异与 CLI 断言、36项既有导入预检，共89项通过，新增/修改三份脚本 Git Blob SHA 与测试版本一致；实际正式空清单自身比较为0条、无差异。差异测试接入构建和全站巡检，清单目录变化触发全站巡检，独立安全任务增加实际批准清单预检且不输出内容。当前批准清单保持为空，上一轮四个 CI 工作流失败；新完整 CI、浏览器与真实数据库仍未验收。不修改生产数据库、不新增资源、不绕过发布门禁。
