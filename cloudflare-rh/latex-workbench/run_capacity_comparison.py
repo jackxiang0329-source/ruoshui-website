@@ -109,7 +109,8 @@ def summarize_trial_log(path, repetitions, exit_code):
                 try:
                     value = json.loads(raw)
                     if (label not in rows or rows[label]["status"] != "fail"
-                            or "capacity" in rows[label] or set(value) != {"requestedBytes", "limitBytes"}
+                            or "capacity" in rows[label] or not isinstance(value, dict)
+                            or set(value) != {"requestedBytes", "limitBytes"}
                             or any(type(v) is not int for v in value.values())
                             or not 0 < value["limitBytes"] < value["requestedBytes"]):
                         raise ValueError("invalid capacity evidence")
@@ -117,7 +118,7 @@ def summarize_trial_log(path, repetitions, exit_code):
                 except (ValueError, TypeError):
                     issues.append("invalid capacity evidence: " + label)
     complete = not issues and started == set(rows) and all(r["status"] != "missing" for r in rows.values())
-    if complete and ((exit_code == 0) != all(r["status"] == "pass" for r in rows.values())):
+    if complete and (type(exit_code) is not int or (exit_code == 0) != all(r["status"] == "pass" for r in rows.values())):
         issues.append("exit code disagrees with terminal trial results")
         complete = False
     return {"complete": complete, "trials": rows, "issues": issues}
