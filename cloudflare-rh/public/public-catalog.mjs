@@ -11,20 +11,41 @@ function validDate(value){
 }
 function valid(item){return item&&typeof item.id==='string'&&idPattern.test(item.id)&&Object.hasOwn(names,item.subject)&&typeof item.title==='string'&&item.title.length<=1024&&item.title.isWellFormed()&&!item.title.includes('\0')&&!!item.title.trim()&&[...item.title].length<=512&&validDate(item.publishedAt)}
 function reset(message){epoch++;controller?.abort();session=null;history=[];cursor=null;busy=false;render([]);status.textContent=message;controls()}
+// Limit decoded response bytes before parsing JSON. Cancellation is best-effort.
+const MAX_RESPONSE_BYTES=256*1024;
+function cancelBody(body){try{Promise.resolve(body?.cancel()).catch(()=>{})}catch{}}
+async function readCatalogJson(response,signal,wait){
+ const length=response.headers?.get('Content-Length');
+ if(length!=null&&(!/^\d+$/.test(length)||Number(length)>MAX_RESPONSE_BYTES)){cancelBody(response.body);throw Error('目录返回的数据无效。')}
+ if(!response.body)throw Error('目录返回的数据无效。');
+ const reader=response.body.getReader();let size=0,text='';const decoder=new TextDecoder('utf-8',{fatal:true});
+ try{
+  for(;;){const {done,value}=await wait(reader.read());if(done)break;
+   if(!(value instanceof Uint8Array)||!value.length||(size+=value.length)>MAX_RESPONSE_BYTES)throw Error('invalid body');
+   text+=decoder.decode(value,{stream:true});
+  }
+  if(signal.aborted)throw Error('deadline');return JSON.parse(text+decoder.decode());
+ }catch{cancelBody(reader);throw Error('目录返回的数据无效。')}
+ finally{try{reader.releaseLock()}catch{}}
+}
 async function load(target,trail=[]){
  const seq=++epoch;controller?.abort();controller=new AbortController();const signal=controller.signal;busy=true;render([]);status.textContent='正在查询…';controls();
  const q=new URLSearchParams(target.id?{id:target.id}:{subject:target.subject,limit:String(target.limit),after:target.after});
  const controllerFor=controller;const timer=setTimeout(()=>controllerFor.abort(),8000);
- try{const response=await fetch('/api/public-catalog?'+q,{signal,credentials:'omit',cache:'no-store',redirect:'error'});if(seq!==epoch)return;if(signal.aborted)throw Error('deadline');
+ let abort;
+ const stopped=new Promise((_,reject)=>{abort=()=>reject(Error('deadline'));signal.addEventListener('abort',abort,{once:true})});
+ const wait=promise=>Promise.race([promise,stopped]);
+ try{const response=await wait(fetch('/api/public-catalog?'+q,{signal,credentials:'omit',cache:'no-store',redirect:'error'}).then(r=>{if(signal.aborted)cancelBody(r.body);return r}));if(seq!==epoch){cancelBody(response.body);return;}if(signal.aborted){cancelBody(response.body);throw Error('deadline');}
+  if(!response.ok)cancelBody(response.body);
   if(response.status===404)throw Error(target.id?'未找到条目，或目录尚未启用。':'公开目录暂未启用。');
   if(response.status===429)throw Error('查询过于频繁，请稍后重试。');
   if(!response.ok)throw Error('目录暂时不可用，请稍后重试。');
-  const data=await response.json();if(seq!==epoch)return;if(signal.aborted)throw Error('deadline');
+  const data=await readCatalogJson(response,signal,wait);if(seq!==epoch)return;if(signal.aborted)throw Error('deadline');
   const items=target.id?[data?.item]:data?.items;const c=target.id?null:data?.nextAfter;
   if(!Array.isArray(items)||items.length>(target.id?1:target.limit)||items.some(x=>!valid(x))||(target.id?items[0].id!==target.id:items.some((x,i)=>x.subject!==target.subject||x.id<=(i?items[i-1].id:target.after)))||(c!==null&&(typeof c!=='string'||!items.length||items.length!==target.limit||c!==items.at(-1).id)))throw Error('目录返回的数据无效。');
   session=target.id?null:target;history=target.id?[]:trail;cursor=c;render(items);status.textContent=items.length?'本页 '+items.length+' 条公开目录。':'暂无已发布条目。';
  }catch(error){if(seq!==epoch)return;session=null;history=[];cursor=null;render([]);status.textContent=signal.aborted?'查询超时，请重试。':error instanceof Error&&['未找到条目，或目录尚未启用。','公开目录暂未启用。','查询过于频繁，请稍后重试。','目录暂时不可用，请稍后重试。','目录返回的数据无效。'].includes(error.message)?error.message:'查询失败，请稍后重试。'}
- finally{clearTimeout(timer);if(seq===epoch){busy=false;controls()}}
+ finally{clearTimeout(timer);signal.removeEventListener('abort',abort);if(seq===epoch){busy=false;controls()}}
 }
 const browse=()=>load({subject:subject.value,limit:Number(limit.value),after:''});
 function find(){const id=lookup.value.trim();if(!idPattern.test(id)){reset('请输入有效的条目编号（小写字母、数字及连字符）。');return}load({id})}
