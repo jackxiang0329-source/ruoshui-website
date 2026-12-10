@@ -27,8 +27,8 @@ export function parseStaticGLB(buffer){
  for(const v of j.bufferViews){allow(v,['buffer','byteOffset','byteLength','byteStride','target','name']);const off=v.byteOffset??0;if(v.buffer!==0||!integer(off,0,n)||!integer(v.byteLength,1,n-off)||off%4)throw Error('缓冲视图越界');if(v.byteStride!==undefined&&!integer(v.byteStride,4,252))throw Error('步长无效')}
  function accessor(index,kind){
   if(!integer(index,0,j.accessors.length-1))throw Error('访问器索引无效');const a=j.accessors[index];allow(a,['bufferView','byteOffset','componentType','count','type','min','max','name','normalized']);
-  if(!integer(a.bufferView,0,j.bufferViews.length-1)||a.normalized===true)throw Error('访问器无效');
-  const position=kind==='position',width=position?12:({5121:1,5123:2,5125:4}[a.componentType]);
+  if(!integer(a.bufferView,0,j.bufferViews.length-1)||(a.normalized!==undefined&&a.normalized!==false))throw Error('访问器无效');
+  const position=kind==='position',width=position?12:[5121,5123,5125].includes(a.componentType)?({5121:1,5123:2,5125:4}[a.componentType]):0;
   if(position?(a.componentType!==5126||a.type!=='VEC3'):(a.type!=='SCALAR'||!width))throw Error('访问器类型不支持');
   if(!integer(a.count,3,position?10000:30000))throw Error('顶点或索引超限');
   const v=j.bufferViews[a.bufferView],off=a.byteOffset??0,stride=v.byteStride??width;
@@ -54,6 +54,7 @@ export function validateStaticAsset(raw){
 }
 // CPU orthographic preview; bounded triangle count, no WebGL requirement.
 export function staticAssetProjection(asset,angle,width,height){
+ if(!Number.isFinite(angle)||!Number.isFinite(width)||!Number.isFinite(height)||width<=0||height<=0)throw Error('预览参数无效');
  const p=asset.positions,i=asset.indices,lo=[Infinity,Infinity,Infinity],hi=[-Infinity,-Infinity,-Infinity];
  for(let k=0;k<p.length;k++){lo[k%3]=Math.min(lo[k%3],p[k]);hi[k%3]=Math.max(hi[k%3],p[k])}
  const span=Math.max(...hi.map((v,k)=>v-lo[k])),center=hi.map((v,k)=>(v+lo[k])/2),scale=Math.min(width,height)*.58/span,ca=Math.cos(angle),sa=Math.sin(angle),points=[];
