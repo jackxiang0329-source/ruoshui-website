@@ -210,3 +210,12 @@
   Content-Type: text/plain; charset=utf-8
   Content-Disposition: attachment; filename="gameanything-native-handoff.py"
   X-Content-Type-Options: nosniff
+
+/gameanything-status.html
+  Cache-Control: no-store
+  Referrer-Policy: no-referrer
+  Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'none'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'
+/gameanything-status.mjs
+  Cache-Control: no-cache
+/gameanything-status-ui.mjs
+  Cache-Control: no-cache
