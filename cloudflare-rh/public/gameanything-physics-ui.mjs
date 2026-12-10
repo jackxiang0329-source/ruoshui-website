@@ -28,13 +28,14 @@ function animate(t){
 }
 function read(){if(input.value.length>12000)throw Error('场景文本过长');return validateVoxel(JSON.parse(input.value))}
 function start(){
+ epoch++;
  try{const next=read();verifyVoxel(next);halt();world=next;state=createPhysicsState(world);try{gpu=createVoxelGL(view);view.style.display='block'}catch{failGPU()}dirty=true;show();view.style.display=gpu?'block':'none';frame=requestAnimationFrame(animate);$('gaPhysicsControls').focus()}
  catch(e){status.textContent='无法开始：'+e.message}
 }
 const keyMap={ArrowUp:'north',ArrowDown:'south',ArrowLeft:'west',ArrowRight:'east',KeyW:'north',KeyS:'south',KeyA:'west',KeyD:'east',Space:'jump'};
 const controls=$('gaPhysicsControls');
-controls.addEventListener('keydown',e=>{if(!world)return;const a=keyMap[e.code]||keyMap[e.key];if(a){e.preventDefault();held.add(a)}else if(e.key==='PageUp'||e.key==='PageDown'){e.preventDefault();if(!e.repeat)climb(e.key==='PageUp'?'up':'down')}});
-controls.addEventListener('keyup',e=>{const a=keyMap[e.code]||keyMap[e.key];if(a){e.preventDefault();held.delete(a)}});
+controls.addEventListener('keydown',e=>{if(!world)return;const a=Object.hasOwn(keyMap,e.code)?keyMap[e.code]:Object.hasOwn(keyMap,e.key)?keyMap[e.key]:null;if(a){e.preventDefault();held.add(a)}else if(e.key==='PageUp'||e.key==='PageDown'){e.preventDefault();if(!e.repeat)climb(e.key==='PageUp'?'up':'down')}});
+controls.addEventListener('keyup',e=>{const a=Object.hasOwn(keyMap,e.code)?keyMap[e.code]:Object.hasOwn(keyMap,e.key)?keyMap[e.key]:null;if(a){e.preventDefault();held.delete(a)}});
 function climb(a){if(!world||!state)return;const next=climbPhysics(world,state,a);if(next===state){status.textContent='请站在配对梯子中心并落地后上下楼。';return}state=next;dirty=true;show()}
 for(const a of ['north','south','west','east','jump']){
  const b=$('gaPhys-'+a);
@@ -46,10 +47,10 @@ $('gaPhys-left').onclick=()=>{azimuth-=Math.PI/4;dirty=true;if(state)show()};
 $('gaPhys-right').onclick=()=>{azimuth+=Math.PI/4;dirty=true;if(state)show()};
 view.addEventListener('webglcontextlost',e=>{e.preventDefault();failGPU();show()});
 controls.addEventListener('focusout',e=>{if(!controls.contains(e.relatedTarget))resetInput()});
-addEventListener('blur',resetInput);addEventListener('pagehide',halt);
+addEventListener('blur',resetInput);addEventListener('pagehide',()=>{epoch++;halt()});
 document.addEventListener('visibilitychange',()=>{resetInput();last=null;acc=0});
 input.oninput=()=>{epoch++;halt();status.textContent='场景已修改，请重新开始。'};
 $('gaPhysicsSample').onclick=()=>{epoch++;halt();input.value=JSON.stringify(sampleVoxel,null,2);status.textContent='已加载示例。'};
 $('gaPhysicsFile').onchange=async e=>{const f=e.target.files?.[0];e.target.value='';if(!f)return;const ticket=++epoch;try{if(!f.size||f.size>36000)throw Error('文件容量无效');const raw=await f.text();if(ticket!==epoch)return;if(raw.length>12000)throw Error('场景文本过长');const next=validateVoxel(JSON.parse(raw));halt();input.value=JSON.stringify(next,null,2);status.textContent='已载入地图，请开始试玩。'}catch(e){if(ticket===epoch)status.textContent=e.message}};
-$('gaPhysicsStart').onclick=start;$('gaPhysicsStop').onclick=()=>{halt();status.textContent='已结束试玩并释放渲染资源。'};
+$('gaPhysicsStart').onclick=start;$('gaPhysicsStop').onclick=()=>{epoch++;halt();status.textContent='已结束试玩并释放渲染资源。'};
 $('gaPhysicsSample').onclick();
