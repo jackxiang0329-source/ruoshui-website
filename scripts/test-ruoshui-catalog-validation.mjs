@@ -9,7 +9,7 @@ const badTitles=['',' \t\n','𠀀'.repeat(513),'a'.repeat(513),'x\0y','\ud800','
 for(const backend of ['d1','postgres']){
  let row=base,queries=[];
  const query=async(sql,params)=>{queries.push([sql,params]);return [row]};
- const store=createCatalogStore({backend,d1:{prepare(sql){return {bind(...p){return {async all(){return {results:await query(sql,p)}}}}}}},postgres:{async query(sql,p){return {rows:await query(sql,p)}}}});
+ const store=createCatalogStore({backend,d1:{prepare(sql){return {bind(...p){return {async all(){return {success:true,results:await query(sql,p)}}}}}}},postgres:{async query(sql,p){return {rows:await query(sql,p)}}}});
  for(const published_at of dates){row={...base,published_at};eq((await store.get('a')).publishedAt,published_at)}
  for(const title of titles){row={...base,title};eq((await store.get('a')).title,title)}
  for(const published_at of badDates){row={...base,published_at};await assert.rejects(()=>store.get('a'),e=>e.status===503&&e.message==='Catalog data unavailable');n++}
