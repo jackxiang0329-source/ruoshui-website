@@ -217,3 +217,7 @@ Node22.16.0 实际执行新增51项模拟 R2 读验断言及原40项 R2 回归�
 新增 scripts/test-ruoshui-catalog-api-sqlite.mjs，使用临时 SQLite 文件、既有两份 D1 候选迁移、可信维护端写入器和独立只读连接。通过 D1 兼容模拟 binding 直接调用 catalogApi(Request, env)，验证空目录、三学科隔离、真实三页游标分页、精确查询及公开字段白名单、禁用状态、非法请求不访问数据库、只读连接禁止写入、维护端软撤回后的不可见性及使用新批准引用恢复、非法日期导致查询失败关闭、完整历史复核和数据库完整性。测试数据均为合成元数据。该测试不启动真实 HTTP 服务器、不执行外层 API 限流网关或完整 Worker、不连接 Cloudflare D1/PostgreSQL，不代表浏览器或生产验收。
 
 Node22.16.0 实际新增36项断言通过；纳入独立验收入口后实际复跑26套专项测试及批准清单预检，共27/27项通过（1027项断言及8项驱动门禁拒绝场景）。新增测试和更新后的统一验收脚本 Git Blob 与本地执行版本一致；目录 API、写入器、审计校验器及两份 D1 迁移也已核对 Git Blob。新增联调已接入构建、统一巡检和独立 CI。上一轮最新四项工作流仍失败，新增 catalog-offline 任务也失败且 steps 为空；全站及 PostgreSQL 工作流未返回诊断附件，不能据此认定根因。未检出完整仓库或完成真实云服务、全站浏览器验收；未改变生产资源、批准清单或部署配置，保留原发布门禁。
+
+## 第二十九项实施：公开目录安全网关与命名空间边界
+
+修复 Worker 仅匹配 `/api/public-catalog` 精确路径导致其子路径进入静态资产兜底的问题。新增 isCatalogRoute，保留全站外层 apiSecurityGate 优先执行；目录命名空间包含精确路径及斜杠子路径，后者在通过外层网关后统一返回 JSON 404，其他相似前缀不受影响。新增 scripts/test-ruoshui-catalog-gateway.mjs，使用真实安全网关源码与内存 SQLite、模拟 D1 和限流绑定，检查限流拒绝、异常/超时、来源 IP 缺失、跨站 POST、方法限制、编码路径、超长 URL、绑定对象重叠及未命中路径均不读取目录数据库。Node22.16.0 本地实际通过96项新增断言，原46项 API、36项 SQLite 联调均通过，更新后独立验收28/28通过。本地是重组目录环境，缺少完整 Google 登录依赖，非目录回调函数使用仅限目录路径的本地替身（未推送）；网关源码 Git Blob 与远端一致，修改 API、新测试及统一入口 Git Blob 与本地测试版本一致。完整 Worker 模式 `node --experimental-sqlite --unhandled-rejections=strict scripts/test-ruoshui-catalog-gateway.mjs --worker` 已接入完整构建、全站 site 巡检及独立 CI，直接导入 Worker 并阻止意外静态资产回退；本地尚未执行完整 Worker 模式。无真实 Cloudflare 限流、D1、Hyperdrive 绑定或浏览器验收。上一轮四项工作流均失败，任务步骤仍为空；原发布门禁保留，未启用生产目录或更改生产资源。
