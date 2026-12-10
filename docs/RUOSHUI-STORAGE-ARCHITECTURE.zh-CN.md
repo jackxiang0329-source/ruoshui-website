@@ -101,3 +101,9 @@ Node22.16.0 本地以严格未处理拒绝模式实际执行21项预算测试及
 新增 catalog-postgres-direct.mjs，接受可信 node-postgres Pool 构造器及显式主机、端口、账号、密码和可选 CA，限制 DNS 名称及资源配置，不传递任意连接字符串或调用方 SSL 覆盖参数。配置证书校验、SNI、最低 TLS 1.2，默认连接池4条连接、连接等待2秒、空闲连接10秒、连接寿命300秒、语句及空闲事务时限；空闲连接错误仅向维护端传递通用信息，关闭调用共享同一 Promise 并禁止关闭后获取新连接。可选 CA 仅检查 PEM 外形，实际证书解析及握手由 TLS/驱动执行。本模块仅面向可信 Node 维护进程，不是 Hyperdrive 配置，不接入 Worker 路由；调用者仍须提供可信驱动、独立最小权限账号及受控进程生命周期。参考 https://node-postgres.com/features/ssl 和 https://node-postgres.com/apis/pool 。
 
 Node22.16.0 本地严格未处理拒绝模式实际运行42项模拟断言通过，两份 Git Blob SHA 与测试文件完全一致；新增测试已纳入巡检、安全任务与构建脚本。尚未执行真实 TLS 握手、实际 pg 驱动连接或完整构建；此前 SQL 与真实驱动 CI 均失败且日志 BlobNotFound，不能确定根因。未修改生产数据、部署配置或付费资源，继续保留发布门禁。
+
+## 第十一项实施：Hyperdrive 请求级目录适配
+
+新增 catalog-hyperdrive.mjs，由可信 Worker 调用方在每次 invocation 内传入独立 Hyperdrive binding 及 pg Client 构造器。每个目录操作建立新的客户端，复用原有只读事务、参数化 SQL、语句及锁时限、查询预算；客户端结束尝试共享同一 Promise，连接失败、查询异常及错误事件均脱敏，不使用跨请求全局 Pool，不接受用户提供的 DSN。每实例默认单并发、可配置1—4，默认连接等待2秒、应用等待4秒。应用等待超时不会主动取消底层查询，底层任务未结束仍占用额度；不保证 Worker invocation 结束后异步清理继续执行。Hyperdrive 自身负责上游连接池及请求结束时边缘连接清理。真实集成需在独立预览环境提供 nodejs_compat、兼容日期至少2024-09-23、pg 8.16.3 或受支持版本、独立 Hyperdrive binding、核验上游 TLS 与最小权限、缓存策略及连接容量；不得将 Worker 全局变量保存为已连接客户端。参考 https://developers.cloudflare.com/hyperdrive/concepts/connection-lifecycle/ 、https://developers.cloudflare.com/hyperdrive/examples/connect-to-postgres/ 、https://developers.cloudflare.com/hyperdrive/concepts/connection-pooling/ 。
+
+本地 Node22.16.0 严格未处理拒绝模式实际执行44项新增模拟 Client 断言、53项既有模拟池测试及14项集成测试，共111项通过；新增两份文件的 Git Blob SHA 与本地测试版本一致。新测试纳入统一巡检、安全任务及构建门禁。未安装真实驱动、配置或创建 Hyperdrive、执行真实 Worker 请求、连接生产数据库或完成全站构建。之前三个 CI 工作流仍失败；保留发布门禁。
