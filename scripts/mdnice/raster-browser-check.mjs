@@ -30,8 +30,15 @@ try{
    await reject('fake JPEG markers but no decode',()=>verifyPublicJpeg(fake));check('failure URL revoked',created===2&&revoked===2);
    const before=new AbortController();before.abort();await reject('pre-abort',()=>verifyPublicJpeg(jpeg,before.signal));check('pre-abort no URL',created===2);
    const mid=new AbortController(),pending=verifyPublicJpeg(jpeg,mid.signal);mid.abort();await reject('abort during decode',()=>pending);check('abort URL revoked',created===3&&revoked===3);
+   const decode=HTMLImageElement.prototype.decode;let fallbackCalls=0;
+   try{
+    HTMLImageElement.prototype.decode=function(){if(this.src.startsWith('blob:'))return Promise.reject(Error('fixture blob failure'));fallbackCalls++;return decode.call(this)};
+    const recovered=await verifyPublicJpeg(jpeg);check('bounded data URL recovery',recovered.length===j.bytes.length&&fallbackCalls===1);
+    await reject('corrupt JPEG still rejected on fallback',()=>verifyPublicJpeg(fake));
+    check('fallback URLs revoked',created===5&&revoked===5);
+   }finally{HTMLImageElement.prototype.decode=decode}
    check('viewport',document.documentElement.scrollWidth<=innerWidth+1);return tests;
   });
-  assert.equal(tests.length,17);assert.deepEqual(errors,[]);console.log(browser.version(),width,tests.length,'raster decode checks passed');await page.close();
+  assert.equal(tests.length,20);assert.deepEqual(errors,[]);console.log(browser.version(),width,tests.length,'raster decode checks passed');await page.close();
  }
 }finally{await browser.close()}
