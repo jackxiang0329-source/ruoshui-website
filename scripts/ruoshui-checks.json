@@ -171,6 +171,9 @@
         "scripts/test-ruoshui-catalog-ui.mjs"
       ],
       [
+        "scripts/test-ruoshui-catalog-import-plan.mjs"
+      ],
+      [
         "--experimental-sqlite",
         "scripts/test-ruoshui-account-core.mjs"
       ],
