@@ -1,13 +1,21 @@
 import {sampleVoxel,validateVoxel,verifyVoxel} from './gameanything-voxel.mjs';
+import {voxelDraft,paintVoxel,pairVoxelLadder,blankVoxel} from './gameanything-voxel-editor.mjs';
 import {mountVoxel,standaloneVoxel} from './gameanything-voxel-view.mjs';
 const $=id=>document.getElementById(id),input=$('gaVoxelInput'),status=$('gaVoxelStatus'),preview=$('gaVoxelPreview'),file=$('gaVoxelFile');
 let epoch=0;
-function set(world){epoch++;input.value=JSON.stringify(world,null,2);preview.replaceChildren();status.textContent='场景已载入，请验证。'}
+const editor=$('gaVoxelEditor'),layer=$('gaVoxelLayer'),symbols={'.':'空地','#':'墙','S':'出生点','C':'金币','G':'出口','L':'梯子'};
+function draft(){if(input.value.length>12000)throw Error('场景文本过长');return voxelDraft(JSON.parse(input.value))}
+function draw(){const world=draft(),z=Math.max(0,Math.min(world.layers.length-1,Number(layer.value)||0));layer.replaceChildren();for(let i=0;i<world.layers.length;i++){const o=document.createElement('option');o.value=String(i);o.textContent='第 '+(i+1)+' 层';layer.append(o)}layer.value=String(z);editor.replaceChildren();editor.style.cssText='display:grid;grid-template-columns:repeat('+world.layers[0][0].length+',minmax(0,1fr));max-width:540px;gap:2px';world.layers[z].forEach((row,y)=>[...row].forEach((c,x)=>{const b=document.createElement('button');b.type='button';b.textContent=c;b.style.cssText='aspect-ratio:1;min-width:0;padding:0;color:#183b31;background:'+({'.':'#edf3ef','#':'#94a9b4','S':'#71b9ff','C':'#f7d768','G':'#55c28d','L':'#c6a778'}[c]);b.setAttribute('aria-label','第 '+(y+1)+' 行第 '+(x+1)+' 列 '+symbols[c]);b.onclick=()=>{try{const tool=$('gaVoxelTile').value;const next=tool==='pair'?pairVoxelLadder(draft(),x,y,z):paintVoxel(draft(),x,y,z,tool);set(next);editor.children[y*row.length+x]?.focus()}catch(e){status.textContent=e.message}};editor.append(b)}))}
+function safelyDraw(){try{draw()}catch(e){editor.replaceChildren();status.textContent=e.message}}
+function set(world){epoch++;input.value=JSON.stringify(world,null,2);preview.replaceChildren();status.textContent='场景草稿已修改，请验证。';safelyDraw()}
 function read(){if(input.value.length>12000)throw Error('场景文本过长');return validateVoxel(JSON.parse(input.value))}
 function attempt(fn){try{const world=read(),v=verifyVoxel(world);fn(world);status.textContent='跨层路线回放通过：'+v.coins+'枚金币，'+v.moves+'步（非最短路线保证）。'}catch(e){status.textContent='未完成：'+e.message}}
 function save(data,name,type){const u=URL.createObjectURL(new Blob([data],{type})),a=document.createElement('a');a.href=u;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)}
-input.oninput=()=>{epoch++;preview.replaceChildren();status.textContent='场景已修改，请重新验证。'};
+input.oninput=()=>{epoch++;editor.replaceChildren();preview.replaceChildren();status.textContent='场景已修改，请重新验证。'};
 file.onchange=async()=>{const f=file.files?.[0];file.value='';if(!f)return;const ticket=++epoch;try{if(!f.size||f.size>36000)throw Error('文件容量无效');const raw=await f.text();if(ticket!==epoch)return;if(raw.length>12000)throw Error('场景文本过长');set(validateVoxel(JSON.parse(raw)))}catch(e){if(ticket===epoch)status.textContent=e.message}};
+layer.onchange=safelyDraw;
+$('gaVoxelDraw').onclick=safelyDraw;
+$('gaVoxelBlank').onclick=()=>{try{if(!confirm('替换当前场景草稿？请先备份需要保留的数据。'))return;set(blankVoxel(Number($('gaVoxelWidth').value),Number($('gaVoxelHeight').value),Number($('gaVoxelLevels').value)))}catch(e){status.textContent=e.message}};
 $('gaVoxelSample').onclick=()=>set(sampleVoxel);
 $('gaVoxelVerify').onclick=()=>attempt(()=>{});
 $('gaVoxelPlay').onclick=()=>attempt(world=>mountVoxel(preview,world));
