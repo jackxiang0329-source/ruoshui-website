@@ -1,5 +1,5 @@
 // Deliberately restricted glTF 2.0 binary subset: one static mesh, identity node,
-// one triangle primitive, embedded BIN, float POSITION and optional unsigned indices.
+// one triangle primitive, embedded BIN, POSITION, optional NORMAL/COLOR_0 and opaque base color.
 export function parseStaticGLB(buffer){
  if(!(buffer instanceof ArrayBuffer)||buffer.byteLength<28||buffer.byteLength>2*1024*1024)throw Error('GLB文件容量无效');
  const d=new DataView(buffer),u=o=>d.getUint32(o,true),size=buffer.byteLength;
@@ -12,14 +12,14 @@ export function parseStaticGLB(buffer){
  const object=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
  const allow=(v,keys)=>{if(!object(v)||Object.keys(v).some(k=>!keys.includes(k)))throw Error('含不支持的GLB字段')};
  const integer=(v,min,max)=>Number.isInteger(v)&&v>=min&&v<=max;
- allow(j,['asset','scene','scenes','nodes','meshes','buffers','bufferViews','accessors']);
+ allow(j,['asset','scene','scenes','nodes','meshes','buffers','bufferViews','accessors','materials']);
  allow(j.asset,['version','generator','copyright','minVersion']);if(j.asset.version!=='2.0'||(j.asset.minVersion!==undefined&&j.asset.minVersion!=='2.0'))throw Error('仅支持glTF 2.0');
  for(const k of ['scenes','nodes','meshes','buffers'])if(!Array.isArray(j[k])||j[k].length!==1)throw Error('仅支持单一场景、节点、网格和缓冲区');
  if(j.scene!==undefined&&j.scene!==0)throw Error('场景索引无效');
  allow(j.scenes[0],['name','nodes']);if(!Array.isArray(j.scenes[0].nodes)||j.scenes[0].nodes.length!==1||j.scenes[0].nodes[0]!==0)throw Error('场景节点无效');
  allow(j.nodes[0],['name','mesh']);if(j.nodes[0].mesh!==0)throw Error('只支持无变换静态网格节点');
  allow(j.meshes[0],['name','primitives']);if(!Array.isArray(j.meshes[0].primitives)||j.meshes[0].primitives.length!==1)throw Error('只支持单一图元');
- const p=j.meshes[0].primitives[0];allow(p,['attributes','indices','mode']);allow(p.attributes,['POSITION']);
+ const p=j.meshes[0].primitives[0];allow(p,['attributes','indices','mode','material']);allow(p.attributes,['POSITION','NORMAL','COLOR_0']);
  if(p.mode!==undefined&&p.mode!==4)throw Error('仅支持三角形');
  allow(j.buffers[0],['byteLength','name']);const n=j.buffers[0].byteLength;
  if(!integer(n,1,bl)||bl-n>3)throw Error('BIN长度不符');
@@ -27,30 +27,58 @@ export function parseStaticGLB(buffer){
  for(const v of j.bufferViews){allow(v,['buffer','byteOffset','byteLength','byteStride','target','name']);const off=v.byteOffset??0;if(v.buffer!==0||!integer(off,0,n)||!integer(v.byteLength,1,n-off)||off%4)throw Error('缓冲视图越界');if(v.byteStride!==undefined&&!integer(v.byteStride,4,252))throw Error('步长无效')}
  function accessor(index,kind){
   if(!integer(index,0,j.accessors.length-1))throw Error('访问器索引无效');const a=j.accessors[index];allow(a,['bufferView','byteOffset','componentType','count','type','min','max','name','normalized']);
-  if(!integer(a.bufferView,0,j.bufferViews.length-1)||(a.normalized!==undefined&&a.normalized!==false))throw Error('访问器无效');
-  const position=kind==='position',width=position?12:[5121,5123,5125].includes(a.componentType)?({5121:1,5123:2,5125:4}[a.componentType]):0;
-  if(position?(a.componentType!==5126||a.type!=='VEC3'):(a.type!=='SCALAR'||!width))throw Error('访问器类型不支持');
-  if(!integer(a.count,3,position?10000:30000))throw Error('顶点或索引超限');
-  const v=j.bufferViews[a.bufferView],off=a.byteOffset??0,stride=v.byteStride??width;
-  if(!integer(off,0,v.byteLength)||off%(position?4:width)||stride<width||stride%(position?4:width)||off+(a.count-1)*stride+width>v.byteLength||(!position&&v.byteStride!==undefined))throw Error('访问器越界或步长无效');
+  const ct=a.componentType,idx=kind==='index',col=kind==='color',components=idx?1:col&&a.type==='VEC4'?4:3;
+  const bytes=ct===5126||ct===5125?4:ct===5123?2:ct===5121?1:0;
+  if(!integer(a.bufferView,0,j.bufferViews.length-1)||!bytes)throw Error('访问器无效');
+  if(idx?(a.type!=='SCALAR'||![5121,5123,5125].includes(ct)):col?(!['VEC3','VEC4'].includes(a.type)||![5126,5121,5123].includes(ct)):(a.type!=='VEC3'||ct!==5126))throw Error('访问器类型不支持');
+  const normalized=col&&ct!==5126;
+  if(normalized?a.normalized!==true:a.normalized!==undefined&&a.normalized!==false)throw Error('访问器归一化无效');
+  if(!integer(a.count,3,idx?30000:10000))throw Error('顶点或索引超限');
+  const v=j.bufferViews[a.bufferView],off=v.byteOffset??0,ao=a.byteOffset??0,width=bytes*components,stride=v.byteStride??width;
+  if(!integer(ao,0,v.byteLength)||ao%bytes||stride<width||stride%bytes||ao+(a.count-1)*stride+width>v.byteLength||(idx&&v.byteStride!==undefined)||(!idx&&(off+ao)%4)||(!idx&&v.byteStride!==undefined&&stride%4))throw Error('访问器越界或步长无效');
   const out=[];
-  for(let i=0;i<a.count;i++){const at=start+(v.byteOffset??0)+off+i*stride;
-   if(position){for(let k=0;k<3;k++){const q=d.getFloat32(at+k*4,true);if(!Number.isFinite(q)||Math.abs(q)>1e6)throw Error('顶点坐标无效');out.push(q)}}
-   else out.push(width===1?d.getUint8(at):width===2?d.getUint16(at,true):d.getUint32(at,true));
-  }return out;
+  for(let i=0;i<a.count;i++)for(let k=0;k<components;k++){
+   const at=start+off+ao+i*stride+k*bytes;
+   let q=ct===5126?d.getFloat32(at,true):bytes===1?d.getUint8(at):bytes===2?d.getUint16(at,true):d.getUint32(at,true);
+   if(normalized)q/=bytes===1?255:65535;
+   if(!Number.isFinite(q)||(!idx&&Math.abs(q)>1e6)||(idx&&q===(bytes===1?255:bytes===2?65535:4294967295)))throw Error('访问器数值无效');
+   if(col&&(q<0||q>1||(k===3&&q!==1)))throw Error('仅支持不透明顶点颜色');
+   if(!col||k<3)out.push(q);
+  }
+  return out;
  }
  const positions=accessor(p.attributes.POSITION,'position'),count=positions.length/3;
  const indices=p.indices===undefined?Array.from({length:count},(_,i)=>i):accessor(p.indices,'index');
  if(indices.length%3||indices.length>30000||indices.some(i=>i>=count))throw Error('三角索引无效');
- return validateStaticAsset({version:1,positions,indices});
+ const extra={};
+ if(Object.hasOwn(p.attributes,'NORMAL'))extra.normals=accessor(p.attributes.NORMAL,'normal');
+ if(Object.hasOwn(p.attributes,'COLOR_0'))extra.colors=accessor(p.attributes.COLOR_0,'color');
+ if(j.materials!==undefined){
+  if(!Array.isArray(j.materials)||j.materials.length!==1||p.material!==0)throw Error('仅支持单一不透明基础材质');
+  const m=j.materials[0];allow(m,['name','pbrMetallicRoughness','alphaMode','doubleSided']);
+  if(m.alphaMode!==undefined&&m.alphaMode!=='OPAQUE'||m.doubleSided!==undefined&&typeof m.doubleSided!=='boolean')throw Error('不支持透明材质');
+  const pbr=m.pbrMetallicRoughness??{};allow(pbr,['baseColorFactor','metallicFactor','roughnessFactor']);
+  const color=pbr.baseColorFactor??[1,1,1,1],unit=x=>typeof x==='number'&&Number.isFinite(x)&&x>=0&&x<=1;
+  if(!Array.isArray(color)||color.length!==4||!color.every(unit)||color[3]!==1||['metallicFactor','roughnessFactor'].some(k=>Object.hasOwn(pbr,k)&&!unit(pbr[k])))throw Error('基础材质数值无效');
+  extra.baseColor=color.slice(0,3);
+ }else if(p.material!==undefined)throw Error('材质索引无效');
+ return validateStaticAsset({version:1,positions,indices,...extra});
 }
 export function validateStaticAsset(raw){
- if(!raw||raw.version!==1||Object.keys(raw).some(k=>!['version','positions','indices'].includes(k))||!Array.isArray(raw.positions)||!Array.isArray(raw.indices))throw Error('静态资产格式无效');
+ if(!raw||raw.version!==1||Object.keys(raw).some(k=>!['version','positions','indices','normals','colors','baseColor'].includes(k))||!Array.isArray(raw.positions)||!Array.isArray(raw.indices))throw Error('静态资产格式无效');
  const p=raw.positions,i=raw.indices;
  if(p.length<9||p.length>30000||p.length%3||i.length<3||i.length>30000||i.length%3||p.some(q=>typeof q!=='number'||!Number.isFinite(q)||Math.abs(q)>1e6)||i.some(q=>!Number.isInteger(q)||q<0||q>=p.length/3))throw Error('静态资产数据超限或无效');
  let area=0;for(let t=0;t<i.length;t+=3){const a=i[t]*3,b=i[t+1]*3,c=i[t+2]*3,u=[0,1,2].map(k=>p[b+k]-p[a+k]),v=[0,1,2].map(k=>p[c+k]-p[a+k]);area+=Math.hypot(u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0])}
  if(!Number.isFinite(area)||area<=1e-18)throw Error('模型没有有效三角面');
- return {version:1,positions:p.slice(),indices:i.slice()};
+ const out={version:1,positions:p.slice(),indices:i.slice()};
+ const unit=v=>typeof v==='number'&&Number.isFinite(v)&&v>=0&&v<=1;
+ for(const key of ['normals','colors','baseColor'])if(Object.hasOwn(raw,key)){
+  const arr=raw[key],len=key==='baseColor'?3:p.length;
+  if(!Array.isArray(arr)||arr.length!==len||!Array.from(arr).every(key==='normals'?v=>typeof v==='number'&&Number.isFinite(v)&&Math.abs(v)<=1.001:unit))throw Error('模型顶点属性或颜色无效');
+  if(key==='normals')for(let k=0;k<arr.length;k+=3)if(Math.abs(Math.hypot(...arr.slice(k,k+3))-1)>.002)throw Error('模型法线须为单位向量');
+  out[key]=arr.map(v=>Math.round(v*100000)/100000);
+ }
+ return out;
 }
 // CPU orthographic preview; bounded triangle count, no WebGL requirement.
 export function staticAssetProjection(asset,angle,width,height){
@@ -59,6 +87,6 @@ export function staticAssetProjection(asset,angle,width,height){
  for(let k=0;k<p.length;k++){lo[k%3]=Math.min(lo[k%3],p[k]);hi[k%3]=Math.max(hi[k%3],p[k])}
  const span=Math.max(...hi.map((v,k)=>v-lo[k])),center=hi.map((v,k)=>(v+lo[k])/2),scale=Math.min(width,height)*.58/span,ca=Math.cos(angle),sa=Math.sin(angle),points=[];
  for(let k=0;k<p.length;k+=3){const x=(p[k]-center[0])*ca+(p[k+2]-center[2])*sa,z=-(p[k]-center[0])*sa+(p[k+2]-center[2])*ca,y=p[k+1]-center[1];points.push([width/2+x*scale,height/2-(y*.866-z*.5)*scale,y*.5+z*.866])}
- const tris=[];for(let k=0;k<i.length;k+=3){const q=i.slice(k,k+3).map(v=>points[v]);tris.push({points:q,depth:q.reduce((s,v)=>s+v[2],0)/3})}
+ const tris=[];for(let k=0;k<i.length;k+=3){const q=i.slice(k,k+3).map(v=>points[v]);const ids=i.slice(k,k+3),color=asset.colors||asset.baseColor?[0,1,2].map(c=>Math.round(255*(asset.baseColor?.[c]??1)*(asset.colors?ids.reduce((s,id)=>s+asset.colors[id*3+c],0)/3:1))):null;tris.push({points:q,depth:q.reduce((s,v)=>s+v[2],0)/3,...(color?{color}:{})})}
  return tris.sort((a,b)=>a.depth-b.depth);
 }
