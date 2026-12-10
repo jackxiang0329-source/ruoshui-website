@@ -10,6 +10,7 @@ on:
       - 'cloudflare-rh/public/rh-unified-search.js'
       - 'cloudflare-rh/public/_headers'
       - 'scripts/test-gameanything*.mjs'
+      - 'scripts/test-gameanything-native.py'
       - 'scripts/build-rh.mjs'
       - '.github/workflows/gameanything-check.yml'
   workflow_dispatch:
@@ -36,3 +37,6 @@ jobs:
           done
       - name: GameAnything standalone regression
         run: node scripts/test-gameanything.mjs
+
+      - name: Native handoff unit tests
+        run: python3 scripts/test-gameanything-native.py
