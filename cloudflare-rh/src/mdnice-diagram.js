@@ -12,10 +12,14 @@ export async function renderDiagram(source){
  const canonical=safeDiagramSource(source);
  const id='rh-diagram-'+(++counter);
  const {svg}=await mermaid.render(id,canonical);
+ return sanitizeDiagramSvg(svg);
+}
+// Validate every descendant, including static SVG symbol definitions used by Mermaid sequence diagrams.
+export function sanitizeDiagramSvg(svg){
  if(typeof svg!=='string'||svg.length>1500000)throw Error('图表 SVG 超限');
  const doc=new DOMParser().parseFromString(svg,'image/svg+xml'),root=doc.documentElement;
  if(root.localName!=='svg'||root.namespaceURI!==SVG||doc.querySelector('parsererror'))throw Error('图表 SVG 无效');
- const tags=new Set(['svg','g','path','rect','line','polygon','polyline','circle','ellipse','text','tspan','defs','marker','style','title','desc','use','clipPath']);
+ const tags=new Set(['svg','g','path','rect','line','polygon','polyline','circle','ellipse','text','tspan','defs','marker','style','title','desc','use','clipPath','symbol']);
  for(const el of [root,...root.querySelectorAll('*')]){
   if(el.namespaceURI!==SVG||!tags.has(el.localName))throw Error('图表包含不支持的 SVG 元素：'+el.localName);
   if(el.localName==='style'&&!safeCss(el.textContent))throw Error('图表样式不安全');
