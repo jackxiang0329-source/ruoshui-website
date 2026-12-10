@@ -35,7 +35,7 @@ def compile_fixture(page,engine,source,tokens,forbidden=(),preserve=False):
     for token in forbidden: assert token not in text, "Stale PDF text "+token
     print("PASS: main-site unified",engine,len(raw),"bytes",flush=True)
 
-def check_capacity_recovery(page,context,requests):
+def check_capacity_recovery(page,context):
     # Keep a genuine previously generated PDF, but inject a controlled compiler result.
     with page.expect_download() as previous:
         page.locator("#lastGoodDownload").click()
@@ -53,6 +53,13 @@ def check_capacity_recovery(page,context,requests):
     page.locator("#engine").select_option("lualatex")
     main=page.locator("#mainFile").input_value()
     intercepted=[]
+    attempted=[]
+    compile_messages=[]
+    def record_request(request):
+        attempted.append(request.url)
+    def record_console(message):
+        if message.text.startswith('RHMathCapacityFixtureCompile:'):
+            compile_messages.append(message.text)
     bridge=ORIGIN+"/texlyre/rhmath-bridge/bridge.html"
     # Only replace the frame document inside this browser context. No real engine
     # request or heap allocation is made by the injected failure.
@@ -60,6 +67,7 @@ def check_capacity_recovery(page,context,requests):
     const protocol='rhmath-busytex-session-v1',runtime='texlyre-busytex-assets-v1.4.1-rhmath-zh-v1';
     addEventListener('message',e=>{
       if(e.source!==parent||e.origin!==location.origin||e.data?.protocol!==protocol||e.data?.type!=='compile')return;
+      console.info('RHMathCapacityFixtureCompile:'+e.data.payload.engine);
       const error=e.data.payload.engine==='lualatex'?'HTTP 503':'Unexpected engine';
       const engineTrace=e.data.payload.engine==='lualatex'?'Cannot enlarge memory, requested 603996160 bytes, but the limit is 603979776 bytes!':'';
       parent.postMessage({protocol,type:'result',result:{runtime,success:false,error,log:'',engineTrace}},location.origin);
@@ -70,7 +78,8 @@ def check_capacity_recovery(page,context,requests):
         intercepted.append(route.request.url)
         route.fulfill(status=200,content_type="text/html",body=body)
     context.route(bridge,injected)
-    start=len(requests)
+    context.on('request',record_request)
+    page.on('console',record_console)
     try:
         page.locator("#compile").click()
         expect(page.locator("#compile")).to_be_enabled(timeout=40000)
@@ -83,7 +92,11 @@ def check_capacity_recovery(page,context,requests):
         expect(page.locator("#pdfActions")).to_be_hidden()
         expect(page.locator("#lastGoodActions")).to_be_visible()
         assert intercepted==[bridge],intercepted
-        assert not any("/static/latex/worker.js" in u or "/texlyre/core/busytex/" in u for u in requests[start:])
+        assert compile_messages==["RHMathCapacityFixtureCompile:lualatex"],compile_messages
+        # Inspect initiated requests, not merely completed ones: aborted fallback
+        # requests must also fail this acceptance test.
+        assert not any("/static/latex/worker.js" in u or "/texlyre/core/busytex/" in u or "packages.siglum.org" in u for u in attempted),attempted
+        assert all(u.startswith(ORIGIN+"/") or u.startswith(("blob:","data:")) for u in attempted),attempted
         assert page.locator('iframe[src="/texlyre/rhmath-bridge/bridge.html"]').count()==0
         with page.expect_download() as saved_previous:
             page.locator("#lastGoodDownload").click()
@@ -101,6 +114,8 @@ def check_capacity_recovery(page,context,requests):
         print("PASS: controlled capacity failure; no retry/fallback, genuine prior PDF and exact project ZIP retained",flush=True)
     finally:
         context.unroute(bridge,injected)
+        context.remove_listener('request',record_request)
+        page.remove_listener('console',record_console)
 
 with sync_playwright() as p:
     browser=p.chromium.launch()
@@ -161,7 +176,7 @@ with sync_playwright() as p:
                 expect(page.locator("#pdfActions")).to_be_hidden()
                 expect(page.locator("#lastGoodActions")).to_be_visible()
                 print("PASS: runtime switch invalidates current PDF, retains prior download",flush=True)
-                check_capacity_recovery(page,context,requests)
+                check_capacity_recovery(page,context)
             if engine=="auto":
                 # No magic comment: the confirmed ZIP profile is the only Lua engine selection.
                 lua_source=r"\documentclass{article}\begin{document}\ifdefined\luatexversion\else\errmessage{Expected LuaTeX}\fi RHMathRestoredLuaProfile\end{document}"
