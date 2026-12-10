@@ -68,6 +68,8 @@ def trial(label, image, overlay, report, candidate, output, repetitions, fixture
         flags = ["--capacity-baseline"] if candidate is None else ["--capacity-engine-dir", str(candidate)]
         if fixture == "book":
             flags.append("--capacity-book-trials")
+        elif fixture == "longbook":
+            flags.append("--capacity-longbook-trials")
         command = [sys.executable, "-u", str(HERE / "test-browser.py"),
                    "--mode", "chinese-fonts", "--engine", "lua", "--font-repetitions", str(repetitions),
                    "--local-only", "--require-chinese-overlay", "--overlay-report", str(report), *flags]
@@ -81,7 +83,7 @@ def trial(label, image, overlay, report, candidate, output, repetitions, fixture
 
 def summarize_trial_log(path, repetitions, exit_code, fixture="article"):
     """Require one explicit terminal result per planned trial; no inferred pass."""
-    if fixture not in ("article", "book"):
+    if fixture not in ("article", "book", "longbook"):
         raise ValueError("Unexpected trial fixture")
     rows = {f"lua/{fixture}/cold-{i}": {"status": "missing"} for i in range(1, repetitions + 1)}
     started = set()
@@ -92,7 +94,7 @@ def summarize_trial_log(path, repetitions, exit_code, fixture="article"):
     with path.open(encoding="utf-8", errors="replace") as handle:
         for line in handle:
             line = line.rstrip("\r\n")
-            match = re.fullmatch(r"START: (lua/(?:article|book)/cold-\d+)", line)
+            match = re.fullmatch(r"START: (lua/(?:article|book|longbook)/cold-\d+)", line)
             if match:
                 label = match[1]
                 if label not in rows or label in started:
@@ -100,7 +102,7 @@ def summarize_trial_log(path, repetitions, exit_code, fixture="article"):
                 else:
                     started.add(label)
                 continue
-            match = re.fullmatch(r"COLD-PROCESS: (lua/(?:article|book)/cold-\d+)", line)
+            match = re.fullmatch(r"COLD-PROCESS: (lua/(?:article|book|longbook)/cold-\d+)", line)
             if match:
                 label = match[1]
                 if label not in started or label in cold_processes or rows[label]["status"] != "missing":
@@ -109,7 +111,7 @@ def summarize_trial_log(path, repetitions, exit_code, fixture="article"):
                     cold_processes.add(label)
                     rows[label]["freshBrowser"] = True
                 continue
-            match = re.fullmatch(r"TRIAL-RESULT: (lua/(?:article|book)/cold-\d+) (pass|fail)", line)
+            match = re.fullmatch(r"TRIAL-RESULT: (lua/(?:article|book|longbook)/cold-\d+) (pass|fail)", line)
             if match:
                 label, status = match.groups()
                 if label not in started or label not in rows or rows[label]["status"] != "missing":
@@ -117,7 +119,7 @@ def summarize_trial_log(path, repetitions, exit_code, fixture="article"):
                 else:
                     rows[label]["status"] = status
                 continue
-            match = re.fullmatch(r"CAPACITY: (lua/(?:article|book)/cold-\d+) (.+)", line)
+            match = re.fullmatch(r"CAPACITY: (lua/(?:article|book|longbook)/cold-\d+) (.+)", line)
             if match:
                 label, raw = match.groups()
                 try:
@@ -147,7 +149,7 @@ def main():
     parser.add_argument("--candidate", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--repetitions", type=int, choices=range(1, 6), default=3)
-    parser.add_argument("--fixture", choices=("article", "book"), default="article")
+    parser.add_argument("--fixture", choices=("article", "book", "longbook"), default="article")
     args = parser.parse_args()
     if not re.fullmatch(r"sha256:[a-f0-9]{64}", args.image):
         parser.error("Image must be an immutable local sha256 ID, never a tag")
