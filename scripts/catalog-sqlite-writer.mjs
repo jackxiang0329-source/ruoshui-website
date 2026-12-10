@@ -2,6 +2,7 @@
 import {isDeepStrictEqual as same} from 'node:util';
 import {planCatalogImport} from './catalog-import-plan.mjs';
 import {compareCatalogReleases} from './catalog-release-diff.mjs';
+import {verifyCatalogAudit} from './catalog-audit-verify.mjs';
 const fail=code=>Object.assign(new Error('Catalog release rejected: '+code),{code});
 const rowFor=(e,published=1)=>({id:e.id,subject:e.subject,title:e.title,published,published_at:e.publishedAt});
 const plain=r=>({...r});
@@ -27,6 +28,7 @@ export function applyCatalogSqliteRelease(db,{previous,next,expectedVersion,expe
    if(active){if(e.kind==='withdrawn'||!same(JSON.parse(e.next_json),active))throw fail('audit-drift')}
    else if(e.kind!=='withdrawn'||!same(row,rowFor(JSON.parse(e.previous_json),0)))throw fail('audit-drift');
   }
+  verifyCatalogAudit(db);
   if(!plan.requiresReview){db.exec('COMMIT');return {status:'unchanged',version:expectedVersion,digest:expectedDigest,counts:plan.counts}}
   const used=db.prepare('SELECT 1 FROM rs_catalog_events WHERE id=? AND approval_ref=?');
   if([...plan.additions,...plan.changes.map(c=>c.next)].some(e=>used.get(e.id,e.approvalRef)))throw fail('approval-reuse');
@@ -46,6 +48,7 @@ export function applyCatalogSqliteRelease(db,{previous,next,expectedVersion,expe
   for(const c of plan.changes){const e=c.next;one(update.run(e.title,e.publishedAt,1,e.id,e.subject,1));one(event.run(v,e.id,'updated',e.approvalRef,JSON.stringify(c.previous),JSON.stringify(e)))}
   for(const e of plan.withdrawalCandidates){one(update.run(e.title,e.publishedAt,0,e.id,e.subject,1));one(event.run(v,e.id,'withdrawn',null,JSON.stringify(e),null))}
   if(!same(rows().filter(r=>r.published===1),target.map(e=>rowFor(e))))throw fail('catalog-drift');
+  verifyCatalogAudit(db);
   db.exec('COMMIT');return {status:'committed',version:v,digest:plan.nextDigest,counts:plan.counts};
  }catch(error){try{db.exec('ROLLBACK')}catch{throw fail('rollback-failed')}if(typeof error?.code==='string'&&error.message==='Catalog release rejected: '+error.code)throw error;throw fail('transaction-failed')}
 }
