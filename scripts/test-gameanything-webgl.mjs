@@ -1,0 +1,33 @@
+import assert from 'node:assert/strict';
+import {sampleVoxel,createVoxelState,moveVoxel} from '../cloudflare-rh/public/gameanything-voxel.mjs';
+import {voxelMatrixMultiply,voxelPerspective,voxelLookAt,voxelCamera,voxelMesh,createVoxelGL} from '../cloudflare-rh/public/gameanything-voxel-webgl.mjs';
+import {standaloneVoxel,mountVoxel} from '../cloudflare-rh/public/gameanything-voxel-view.mjs';
+let n=0;const ok=v=>{assert.ok(v);n++},eq=(a,b)=>{assert.deepEqual(a,b);n++},bad=f=>{assert.throws(f);n++};
+const state=createVoxelState(sampleVoxel),I=new Float32Array([1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]);
+const transform=(m,p)=>Array.from({length:4},(_,r)=>p.reduce((sum,v,i)=>sum+m[i*4+r]*v,0));
+eq(Array.from(voxelMatrixMultiply(I,I)),Array.from(I));
+const view=voxelLookAt([0,0,5],[0,0,0]);eq(transform(view,[0,0,5,1]),[0,0,0,1]);
+const projection=voxelPerspective(Math.PI/4,1.5,.1,100);
+for(const [z,expected] of [[-.1,-1],[-100,1]]){const p=transform(projection,[0,0,z,1]);ok(Math.abs(p[2]/p[3]-expected)<1e-5)}
+for(const params of [[0,1,.1,10],[1,0,.1,10],[1,1,0,10],[1,1,10,1]])bad(()=>voxelPerspective(...params));
+bad(()=>voxelLookAt([0,1,0],[0,0,0]));bad(()=>voxelCamera(sampleVoxel,state,NaN,1));
+for(let angle=0;angle<Math.PI*2;angle+=Math.PI/4){const m=voxelCamera(sampleVoxel,state,angle,640/420);ok([...m].every(Number.isFinite));const p=transform(m,[1.5,.3,1.5,1]);ok(Math.abs(p[0])<1e-5&&Math.abs(p[1])<1e-5&&p[3]>0)}
+const mesh=voxelMesh(sampleVoxel,state);ok(mesh instanceof Float32Array);ok(mesh.length>0&&mesh.length%324===0);ok([...mesh].every(Number.isFinite));
+for(let i=0;i<mesh.length;i+=9){ok(Math.abs(Math.hypot(mesh[i+3],mesh[i+4],mesh[i+5])-1)<1e-7);ok(mesh.slice(i+6,i+9).every(v=>v>=0&&v<=1))}
+const collected=moveVoxel(sampleVoxel,moveVoxel(sampleVoxel,state,'east'),'east');
+eq(voxelMesh(sampleVoxel,collected).length,mesh.length-324);
+const high={...state,pos:{x:2,y:2,z:1}};ok(voxelMesh(sampleVoxel,high).length>mesh.length);
+function fakeGL(mode='ok'){
+ const calls=[],gl={VERTEX_SHADER:1,FRAGMENT_SHADER:2,COMPILE_STATUS:3,LINK_STATUS:4,DEPTH_TEST:5,LEQUAL:6,COLOR_BUFFER_BIT:8,DEPTH_BUFFER_BIT:16,ARRAY_BUFFER:17,DYNAMIC_DRAW:18,FLOAT:19,TRIANGLES:20,NO_ERROR:0,
+ createShader:t=>({t}),createProgram:()=>({}),createBuffer:()=>({}),getShaderParameter:()=>mode!=='compile',getProgramParameter:()=>mode!=='link',getUniformLocation:()=>({}),getAttribLocation:(p,k)=>['aPos','aNormal','aColor'].indexOf(k),isContextLost:()=>mode==='lost',getError:()=>mode==='draw'?1:0};
+ for(const name of ['shaderSource','compileShader','attachShader','linkProgram','enable','depthFunc','viewport','clearColor','clear','useProgram','bindBuffer','bufferData','enableVertexAttribArray','vertexAttribPointer','uniformMatrix4fv','drawArrays','deleteBuffer','deleteProgram','deleteShader'])gl[name]=(...args)=>calls.push([name,...args]);
+ return {gl,calls,canvas:{width:640,height:420,getContext:()=>gl}};
+}
+const f=fakeGL(),gpu=createVoxelGL(f.canvas);gpu.draw(sampleVoxel,state,0);
+ok(f.calls.some(c=>c[0]==='enable'&&c[1]===f.gl.DEPTH_TEST));ok(f.calls.some(c=>c[0]==='drawArrays'&&c[3]===mesh.length/9));gpu.dispose();gpu.dispose();eq(f.calls.filter(c=>c[0]==='deleteBuffer').length,1);eq(f.calls.filter(c=>c[0]==='deleteShader').length,2);bad(()=>gpu.draw(sampleVoxel,state,0));
+for(const mode of ['compile','link']){const f=fakeGL(mode);bad(()=>createVoxelGL(f.canvas));ok(f.calls.some(c=>c[0]==='deleteShader'))}
+for(const mode of ['lost','draw']){const f=fakeGL(mode),g=createVoxelGL(f.canvas);bad(()=>g.draw(sampleVoxel,state,0));g.dispose()}
+bad(()=>createVoxelGL({getContext:()=>null}));
+for(const mode of ['isometric','webgl']){const html=standaloneVoxel({...sampleVoxel,title:'</script><script>alert(1)</script>'},mode);ok(html.includes("connect-src 'none'"));ok(!html.includes('</script><script>alert(1)'));ok(html.includes('function createVoxelGL'));new Function(html.match(/<script>([\s\S]*)<\/script>/)[1]);n++}
+bad(()=>standaloneVoxel(sampleVoxel,'invalid'));
+console.log('GameAnything WebGL 数学、网格、模拟GPU与离线导出：'+n+'项断言通过');
