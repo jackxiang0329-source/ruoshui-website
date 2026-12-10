@@ -2,7 +2,7 @@
 import {isDeepStrictEqual as same} from 'node:util';
 import {planCatalogImport} from './catalog-import-plan.mjs';
 import {compareCatalogReleases} from './catalog-release-diff.mjs';
-import {verifyCatalogAudit} from './catalog-audit-verify.mjs';
+import {assertCatalogAuditBudget,verifyCatalogAudit} from './catalog-audit-verify.mjs';
 const fail=code=>Object.assign(new Error('Catalog release rejected: '+code),{code});
 const rowFor=(e,published=1)=>({id:e.id,subject:e.subject,title:e.title,published,published_at:e.publishedAt});
 const plain=r=>({...r});
@@ -15,6 +15,7 @@ export function applyCatalogSqliteRelease(db,{previous,next,expectedVersion,expe
  // Acquire the writer lock before inspecting any database state. Never roll back a transaction we did not open.
  try{db.exec('BEGIN IMMEDIATE')}catch{throw fail('transaction-unavailable')}
  try{
+  assertCatalogAuditBudget(db);
   const latest=db.prepare('SELECT version,digest FROM rs_catalog_releases ORDER BY version DESC LIMIT 1').get();
   const rows=()=>db.prepare('SELECT id,subject,title,published,published_at FROM rs_public_catalog ORDER BY id').all().map(plain);
   const events=db.prepare('SELECT e.* FROM rs_catalog_events e JOIN (SELECT id,max(version) AS version FROM rs_catalog_events GROUP BY id) l ON e.id=l.id AND e.version=l.version ORDER BY e.id').all();
