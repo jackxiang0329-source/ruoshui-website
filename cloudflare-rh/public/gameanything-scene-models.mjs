@@ -1,12 +1,13 @@
 import {validateStaticAsset} from './gameanything-glb.mjs';
 // Small, portable decorative meshes. Full-size assets remain in the asset library.
-// The game collision grid is intentionally unchanged.
+// Optional solid flag reserves the whole cell; absent means legacy pass-through.
 export function validateSceneModels(raw,layers){
  if(!Array.isArray(raw)||raw.length>3)throw Error('场景最多3个装饰模型');
  let total=0;const cells=new Set();
  return raw.map(v=>{
   const keys=['mesh','x','y','z','angle','scale','color'];
-  if(!v||typeof v!=='object'||Array.isArray(v)||Object.keys(v).length!==keys.length||!keys.every(k=>Object.hasOwn(v,k)))throw Error('装饰模型字段无效');
+  if(!v||typeof v!=='object'||Array.isArray(v)||Object.keys(v).some(k=>!keys.includes(k)&&k!=='solid')||!keys.every(k=>Object.hasOwn(v,k)))throw Error('装饰模型字段无效');
+  if(Object.hasOwn(v,'solid')&&typeof v.solid!=='boolean')throw Error('模型碰撞开关必须为布尔值');
   const {x,y,z,angle,scale,color}=v,key=z+':'+y+':'+x;
   if(![x,y,z].every(Number.isInteger)||layers[z]?.[y]?.[x]!=='.'||cells.has(key))throw Error('装饰模型须置于不同空地格');
   if(!Number.isInteger(angle)||angle<0||angle>=360||!Number.isFinite(scale)||scale<.15||scale>.85||typeof color!=='string'||!/^#[0-9a-fA-F]{6}$/.test(color))throw Error('装饰模型变换或颜色无效');
@@ -15,7 +16,7 @@ export function validateSceneModels(raw,layers){
   // Quantize normalized geometry, to avoid oversized JSON while retaining shape.
   const normalized=normalizeSceneMesh(mesh);
   total+=normalized.indices.length/3;if(total>600)throw Error('场景装饰模型合计最多600三角面');
-  cells.add(key);return {mesh:normalized,x,y,z,angle,scale,color:color.toLowerCase()};
+  cells.add(key);return {mesh:normalized,x,y,z,angle,scale,color:color.toLowerCase(),...(Object.hasOwn(v,'solid')?{solid:v.solid}:{})};
  });
 }
 export function normalizeSceneMesh(mesh){
