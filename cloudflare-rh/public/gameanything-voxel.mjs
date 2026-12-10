@@ -3,13 +3,18 @@ import {validateSceneModels} from './gameanything-scene-models.mjs';
 import {validateVoxelMaterials} from './gameanything-materials.mjs';
 // Three-axis discrete voxel puzzle. Vertical movement requires paired ladder cells.
 export const sampleVoxel={version:1,title:'双层空间探索',layers:[['S.C','.#.','..L'],['G..','.#.','C.L']]};
+// Effective cell: a solid model blocks a complete cell, at any jump height.
+export function voxelCell(world,x,y,z){
+ const c=world.layers[z]?.[y]?.[x];
+ return c==='.'&&(world.models??[]).some(m=>m.solid===true&&m.x===x&&m.y===y&&m.z===z)?'#':c;
+}
 export function voxelNeighbors(world,pos){
  const {x,y,z}=pos,levels=world.layers,w=levels[0][0].length,h=levels[0].length;
  const directions={east:[1,0,0],west:[-1,0,0],south:[0,1,0],north:[0,-1,0],up:[0,0,1],down:[0,0,-1]};
  const out=[];
  for(const [action,[dx,dy,dz]] of Object.entries(directions)){
   const p={x:x+dx,y:y+dy,z:z+dz};
-  if(p.x<0||p.x>=w||p.y<0||p.y>=h||p.z<0||p.z>=levels.length||levels[p.z][p.y][p.x]==='#')continue;
+  if(p.x<0||p.x>=w||p.y<0||p.y>=h||p.z<0||p.z>=levels.length||voxelCell(world,p.x,p.y,p.z)==='#')continue;
   if(dz&&(levels[z][y][x]!=='L'||levels[p.z][p.y][p.x]!=='L'))continue;
   out.push({action,pos:p});
  }
