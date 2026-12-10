@@ -5,10 +5,11 @@ import {bindPdfNavigation} from './pdf-navigation.mjs';
 import {restoreCompilePaths} from './project-import.mjs';
 import workerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url';
 export function bindSyncView({root,canvas,info,prev,next,forward,pageInput,pageGo,zoom,pointInfo,navigationControls,onSource,currentSource,onPreviewFailure=()=>{}}){
- let generation=0,renderSeq=0,loading=null,doc=null,rendering=null,points=[],index=null,match=null,page=1,marker=null,zoomLevel=1;
- const navigation=bindPdfNavigation({...navigationControls,go:n=>{if(doc&&previewPage(n,doc.numPages)!==null){page=n;marker=null;match=null;void draw()}}});
+ let generation=0,renderSeq=0,loading=null,doc=null,rendering=null,points=[],index=null,match=null,page=1,marker=null,zoomLevel=1,forwardSelection=null,forwardCursor=null;
+ function resetForward(){forwardSelection=null;forwardCursor=null;marker=null;match=null;}
+ const navigation=bindPdfNavigation({...navigationControls,go:n=>{if(doc&&previewPage(n,doc.numPages)!==null){page=n;resetForward();void draw()}}});
  function buttons(){prev.disabled=!doc||page<=1;next.disabled=!doc||page>=doc.numPages;forward.disabled=!doc||!points.length;pageInput.disabled=!doc;pageGo.disabled=!doc;zoom.disabled=!doc;pageInput.value=doc?String(page):'';pageInput.max=doc?String(doc.numPages):'1'}
- function clear(){navigation.reset();generation++;renderSeq++;try{rendering?.cancel()}catch{}rendering=null;const old=loading;loading=null;doc=null;points=[];index=null;match=null;page=1;marker=null;zoomLevel=1;zoom.value='1';pointInfo.textContent='';canvas.replaceChildren();root.hidden=true;info.textContent='';buttons();if(old)void old.destroy().catch(()=>{})}
+ function clear(){navigation.reset();generation++;renderSeq++;try{rendering?.cancel()}catch{}rendering=null;const old=loading;loading=null;doc=null;points=[];index=null;resetForward();page=1;zoomLevel=1;zoom.value='1';pointInfo.textContent='';canvas.replaceChildren();root.hidden=true;info.textContent='';buttons();if(old)void old.destroy().catch(()=>{})}
  async function draw(){
   if(!doc)return;const g=generation,r=++renderSeq,current=doc,n=page;try{rendering?.cancel()}catch{}buttons();info.textContent='正在渲染第 '+n+' / '+current.numPages+' 页…';
   let pdfPage,localTask;
@@ -37,11 +38,22 @@ export function bindSyncView({root,canvas,info,prev,next,forward,pageInput,pageG
   }catch(e){if(g===generation){info.textContent='PDF 内置预览不可用：'+e.message+'；已提供浏览器原生预览及下载。';onPreviewFailure();doc=null;const failed=loading;loading=null;if(failed)void failed.destroy().catch(()=>{});buttons()}}
  }
 
- prev.onclick=()=>{if(doc&&page>1){marker=null;match=null;page--;void draw()}};
- next.onclick=()=>{if(doc&&page<doc.numPages){marker=null;match=null;page++;void draw()}};
- function go(){if(!doc)return;const n=previewPage(pageInput.value,doc.numPages);if(n===null){info.textContent='请输入有效页码：1—'+doc.numPages;return}page=n;marker=null;match=null;void draw()}
+ prev.onclick=()=>{if(doc&&page>1){resetForward();page--;void draw()}};
+ next.onclick=()=>{if(doc&&page<doc.numPages){resetForward();page++;void draw()}};
+ function go(){if(!doc)return;const n=previewPage(pageInput.value,doc.numPages);if(n===null){info.textContent='请输入有效页码：1—'+doc.numPages;return}page=n;resetForward();void draw()}
  pageGo.onclick=go;pageInput.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();go()}});
  zoom.onchange=()=>{zoomLevel=Number(zoom.value)||1;void draw()};
- forward.onclick=()=>{if(!doc||!points.length)return;const {path,line}=currentSource(),hit=nextForwardHit(index,path,line,marker,doc.numPages);if(!hit){marker=null;match=null;pointInfo.textContent='当前源码行没有匹配的 SyncTeX 点，请选择实际排版的正文行。';void draw();return}pointInfo.textContent='已解析 SyncTeX 定位记录（近似点定位）。';match=hit;page=hit.point.page;marker=hit.point;void draw()};
+ // Capture the editor selection before a pointer click moves focus to the button.
+ forward.addEventListener('pointerdown',event=>{forwardSelection=event.isPrimary&&event.button===0?currentSource():null});
+ forward.addEventListener('pointercancel',()=>{forwardSelection=null});
+ forward.onclick=event=>{
+  const source=event.detail>0&&forwardSelection?forwardSelection:currentSource();forwardSelection=null;
+  if(!doc||!points.length)return;
+  const {path,line}=source,hit=nextForwardHit(index,path,line,forwardCursor,doc.numPages);
+  if(!hit){resetForward();pointInfo.textContent='当前源码行没有匹配的 SyncTeX 点，请选择实际排版的正文行。';void draw();return}
+  forwardCursor={path,line,page:hit.point.page};
+  pointInfo.textContent='已解析 SyncTeX 定位记录（近似点定位）。当前查询：'+path+':'+line+' · 命中 '+hit.ordinal+'/'+hit.total;
+  match=hit;page=hit.point.page;marker=hit.point;void draw()
+ };
  buttons();return {clear,open};
 }
