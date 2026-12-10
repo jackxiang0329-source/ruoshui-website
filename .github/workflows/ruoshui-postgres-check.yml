@@ -1,0 +1,52 @@
+name: 弱水百宝箱 PostgreSQL 独立验收
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'cloudflare-rh/catalog-migrations/postgres/**'
+      - 'cloudflare-rh/src/catalog-*.mjs'
+      - 'scripts/test-ruoshui-catalog-postgres*'
+      - '.github/workflows/ruoshui-postgres-check.yml'
+  pull_request:
+    paths:
+      - 'cloudflare-rh/catalog-migrations/postgres/**'
+      - 'cloudflare-rh/src/catalog-*.mjs'
+      - 'scripts/test-ruoshui-catalog-postgres*'
+      - '.github/workflows/ruoshui-postgres-check.yml'
+permissions:
+  contents: read
+jobs:
+  fixture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: rs_catalog
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: fixture-only
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -U postgres -d rs_catalog"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: PostgreSQL fixture acceptance
+        env:
+          PGHOST: 127.0.0.1
+          PGPORT: ${{ job.services.postgres.ports[5432] }}
+          PGUSER: postgres
+          PGDATABASE: rs_catalog
+          PGPASSWORD: fixture-only
+          PGCONNECT_TIMEOUT: '5'
+          PGOPTIONS: '-c statement_timeout=5000'
+        run: |
+          command -v psql
+          psql -X -v ON_ERROR_STOP=1 -f scripts/test-ruoshui-catalog-postgres.sql
