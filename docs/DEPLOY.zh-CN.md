@@ -622,3 +622,19 @@ LaTeX 编辑器新增本地常用数学命令/环境前缀补全、显式插入�
 在线环境自检读取部署清单时限制解码后正文 16 KiB，按清单声明大小逐块读取每个 JS 资源（单文件最大 25 MiB），超过或不足立即失败并清理 reader；核对固定上游清单 SHA-256，而非仅验证摘要格式。禁止资源重定向，不将自检误称为完整 WASM 哈希检查。浏览器验收修复异步依赖扫描后的快照编辑时序、重载后折叠附件面板及子文件保存等待，仍需真实浏览器运行。
 
 主站故障报告：将引擎返回错误与实际 TeX 日志分开保留，未返回日志时仍可下载真实错误信息，不伪造 file:line。日志保留首尾约 4 Mi 字符、错误首尾约 1.2 万字符、页面仅显示约 16 万字符，截断明确提示；诊断与建议扫描首尾并丢弃切断的半行，避免将截断后缀误认为真实文件行号。未定位错误保持不猜测行号，Class Warning 纳入警告，错误消息含 warning 字样不再误分类。新增逻辑测试，非真实浏览器验收。
+
+
+## 统一 BusyTeX 固定资源安装（受信发布环境，显式授权）
+
+候选 CI 已验证中文 XeLaTeX/LuaLaTeX、同页 pdfLaTeX→XeLaTeX→pdfLaTeX，以及15项固定资源的本地字节（854860625 字节）。这不等于生产已安装。候选工作流仅保留静态桥接及小型上传计划附件；完整资源必须按该工作流从固定构建的容器中提取（参见其 docker cp 循环），不得把上传计划当作实际资源。应使用审核过的固定源码版本及相应的构建产物，不从任意 PR 附件执行代码。
+
+安装前由授权管理员核对 Cloudflare 账号、生产/预览专用桶及其绑定。此安装器仅支持默认 jurisdiction 的 R2 S3 endpoint；不创建桶、不调整绑定、不改变网站默认引擎。先在受信环境安装 boto3==1.43.18、botocore==1.43.18，并使用 Node 22。执行：
+
+- python scripts/install-rh-unified-r2.py <完整资源目录> （默认预演，重新核验全部本地固定字节，不请求 R2）
+- python scripts/test-rh-unified-r2-install.py （SDK Stubber 契约回归，不请求 R2）
+
+需要实际安装时，从受信环境的秘密管理器注入 RHMATH_R2_ACCOUNT、RHMATH_R2_BUCKET、RHMATH_R2_ACCESS_KEY、RHMATH_R2_SECRET_KEY；凭据只授权目标独立桶，不写入仓库、聊天、命令行或日志。RHMATH_R2_CONFIRM 必须等于固定版本 texlyre-busytex-assets-v1.4.1-rhmath-zh-v1 与冒号及目标桶名的拼接。确认实际配置、操作预算与目标后，管理员显式执行 python scripts/install-rh-unified-r2.py <完整资源目录> --apply。
+
+安装器先验全部资源，然后依次读取并核对固定对象。仅对象确实缺失时，使用 PutObject 的 If-None-Match: * 和 Content-MD5 条件创建；无论写入成功或返回不明确，必须再次按完整流 SHA-256、长度、类型、版本元数据核验。已有对象不覆盖，异常停止，已写对象保留。部分成功后可重新执行；损坏对象须独立人工处置，脚本不删除。依据 Cloudflare R2 S3 条件操作与兼容性文档：https://developers.cloudflare.com/r2/api/s3/conditional-operations/ 。SDK 请求契约测试并非真实 R2 写入验证。
+
+完成安装后仍须独立验证 Pages 生产绑定 RHMATH_BUSYTEXT_ASSETS 与 RHMATH_BUSYTEXT_RELEASE，并在可信预览或生产路由启用后运行 scripts/verify-rh-unified-remote.mjs 对实际同源资源全量读回。完整读取约855 MB；明确授权后执行。桥接的发布、默认引擎启用、实际浏览器验收及生产发布门禁是独立步骤；安装器不会自动执行，也不绕过旧 Siglum 验收。当前未实际运行生产安装。
