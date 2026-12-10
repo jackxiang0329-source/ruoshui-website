@@ -21,11 +21,11 @@ export function validateAsset(raw){
  if(versions.some((v,i)=>i>0&&v.at<versions[i-1].at))throw Error('资产版本时间逆序');
  return {id:raw.id,name:raw.name.trim(),kind:raw.kind,versions};
 }
-export function parseAssetLibrary(raw){
+export function parseAssetLibrary(raw,limit=ASSET_LIMIT,max=ASSET_MAX){
  if(raw===null)return [];
- if(typeof raw!=='string'||raw.length>ASSET_LIMIT)throw Error('资产库存档超限');
+ if(typeof raw!=='string'||raw.length>limit)throw Error('资产库存档超限');
  const v=JSON.parse(raw);
- if(!exact(v,['schema','assets'])||v.schema!==1||!Array.isArray(v.assets)||v.assets.length>ASSET_MAX)throw Error('资产库结构无效');
+ if(!exact(v,['schema','assets'])||v.schema!==1||!Array.isArray(v.assets)||v.assets.length>max)throw Error('资产库结构无效');
  const assets=v.assets.map(validateAsset);
  if(new Set(assets.map(a=>a.id)).size!==assets.length)throw Error('资产编号重复');
  return assets;
@@ -44,9 +44,10 @@ export function appendAsset(asset,kind,data,at){
  if(a.versions.length>=ASSET_VERSIONS)throw Error('版本已满，请导出备份或另存');
  return validateAsset({...a,versions:[...a.versions,{at,data}]});
 }
-export function exportAsset(asset){const raw=JSON.stringify({schema:'ruoshui-game-asset/1',asset:validateAsset(asset)});if(raw.length>ASSET_LIMIT)throw Error('资产导出超限');return raw}
+export const ASSET_PACKAGE_LIMIT=4000000;
+export function exportAsset(asset){const raw=JSON.stringify({schema:'ruoshui-game-asset/1',asset:validateAsset(asset)});if(raw.length>ASSET_PACKAGE_LIMIT)throw Error('资产导出超限');return raw}
 export function importAsset(raw,id){
- if(typeof raw!=='string'||raw.length>ASSET_LIMIT||!idOk(id))throw Error('资产包容量或编号无效');
+ if(typeof raw!=='string'||raw.length>ASSET_PACKAGE_LIMIT||!idOk(id))throw Error('资产包容量或编号无效');
  const v=JSON.parse(raw);
  if(!exact(v,['schema','asset'])||v.schema!=='ruoshui-game-asset/1')throw Error('不是弱水资产包');
  return validateAsset({...validateAsset(v.asset),id});
