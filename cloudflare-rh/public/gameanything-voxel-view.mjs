@@ -1,3 +1,4 @@
+import {actorPose,actorParts,appendActorMesh} from './gameanything-actor.mjs';
 import {voxelMatrixMultiply,voxelPerspective,voxelLookAt,voxelCamera,voxelMesh,createVoxelGL} from './gameanything-voxel-webgl.mjs';
 import {validateVoxel,createVoxelState,moveVoxel,voxelNeighbors,voxelKey} from './gameanything-voxel.mjs';
 // Orthographic 3-axis projection. Floors above the player are hidden for inspection.
@@ -45,12 +46,12 @@ export function mountVoxel(root,world,mode='isometric'){
  function render(){if(disposed)return;if(gpu){try{gpu.draw(world,state,azimuth)}catch{failGPU()}}if(!gpu&&ctx)drawVoxel(ctx,world,state,fallback.width,fallback.height);map.textContent=world.layers[state.pos.z].map((row,y)=>[...row].map((c,x)=>state.pos.x===x&&state.pos.y===y?'@':c==='C'&&state.coins.includes(voxelKey({x,y,z:state.pos.z}))?'.':c).join(' ')).join('\n');
  const total=world.layers.flat().join('').split('C').length-1;status.textContent=(state.won?'通关！':'收集金币后抵达出口')+' · 楼层 '+(state.pos.z+1)+'/'+world.layers.length+' · 金币 '+state.coins.length+'/'+total+' · 步数 '+state.moves;
  const allowed=new Set(voxelNeighbors(world,state.pos).map(n=>n.action));buttons.forEach(([a,b])=>b.disabled=state.won||!allowed.has(a))}
- function step(a){if(disposed)return;state=moveVoxel(world,state,a);render()}
+ function step(a){if(disposed)return;const next=moveVoxel(world,state,a);if(next!==state){const dx=next.pos.x-state.pos.x,dy=next.pos.y-state.pos.y;state={...next,facing:dx||dy?Math.atan2(dx,dy):state.facing}}render()}
  const key=e=>{const a={ArrowUp:'north',ArrowDown:'south',ArrowLeft:'west',ArrowRight:'east',PageUp:'up',PageDown:'down'}[e.key];if(a){e.preventDefault();step(a)}};canvas.onkeydown=key;fallback.onkeydown=key;render();
  return ()=>{if(disposed)return;disposed=true;gpu?.dispose();gpu=null;if(mode==='webgl')canvas.removeEventListener('webglcontextlost',lost);canvas.onkeydown=null;fallback.onkeydown=null;buttons.forEach(([,b])=>{b.disabled=true;b.onclick=null});reset.disabled=true;reset.onclick=null};
 }
 export function standaloneVoxel(raw,mode='isometric'){
  if(!['isometric','webgl'].includes(mode))throw Error('未知空间渲染模式');
  const world=validateVoxel(raw),data=JSON.stringify(world).replace(/[<>&\u2028\u2029]/g,c=>'\\u'+c.charCodeAt(0).toString(16).padStart(4,'0'));
- return '<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'unsafe-inline\'; style-src \'unsafe-inline\'; connect-src \'none\'; base-uri \'none\'; form-action \'none\'"><title>弱水百宝箱 · 多层空间探索</title><style>body{font:18px/1.6 system-ui;max-width:700px;margin:auto;padding:16px}button{font:inherit;padding:10px}</style><main id="game"></main><script>'+[voxelNeighbors,voxelKey,createVoxelState,moveVoxel,projectVoxel,drawVoxel,voxelMatrixMultiply,voxelPerspective,voxelLookAt,voxelCamera,voxelMesh,createVoxelGL,mountVoxel].map(f=>f.toString()).join('\n')+'\nmountVoxel(document.getElementById("game"),'+data+','+JSON.stringify(mode)+');</script></html>';
+ return '<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'unsafe-inline\'; style-src \'unsafe-inline\'; connect-src \'none\'; base-uri \'none\'; form-action \'none\'"><title>弱水百宝箱 · 多层空间探索</title><style>body{font:18px/1.6 system-ui;max-width:700px;margin:auto;padding:16px}button{font:inherit;padding:10px}</style><main id="game"></main><script>'+[voxelNeighbors,voxelKey,createVoxelState,moveVoxel,projectVoxel,drawVoxel,voxelMatrixMultiply,voxelPerspective,voxelLookAt,voxelCamera,actorPose,actorParts,appendActorMesh,voxelMesh,createVoxelGL,mountVoxel].map(f=>f.toString()).join('\n')+'\nmountVoxel(document.getElementById("game"),'+data+','+JSON.stringify(mode)+');</script></html>';
 }
