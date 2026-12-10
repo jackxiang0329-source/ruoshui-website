@@ -6,6 +6,9 @@ from urllib.request import Request, build_opener, HTTPRedirectHandler
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from playwright.sync_api import sync_playwright, expect
+import sys
+# 先独立运行无网络读回回归，失败即停止本次验收。
+subprocess.run([sys.executable, str(pathlib.Path(__file__).with_name('test-rh-latex-runtime-integrity.py'))], check=True, timeout=30)
 root=pathlib.Path(os.environ.get("RHMATH_LATEX_DIST","dist-rh-latex")).resolve()
 class Handler(SimpleHTTPRequestHandler):
     def end_headers(self):
