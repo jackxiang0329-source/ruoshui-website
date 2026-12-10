@@ -1,0 +1,18 @@
+import assert from 'node:assert/strict';
+import {validateStorageTopology} from './ruoshui-storage-topology.mjs';
+let n=0;const eq=(a,b)=>{assert.deepEqual(a,b);n++};const bad=f=>{assert.throws(f,/Invalid or overlapping/);n++};
+const uuid=i=>String(i).repeat(8)+'-1111-1111-1111-111111111111';
+const prod={researchDb:uuid(1),accountDb:uuid(2),privateBucket:'rs-private-prod',catalogBackend:'d1',catalogDb:uuid(3)};
+const prev={researchDb:uuid(4),accountDb:uuid(5),privateBucket:'rs-private-preview',catalogBackend:'postgres',catalogHyperdrive:'a'.repeat(32)};
+const run=(p=prod,v=prev)=>validateStorageTopology({production:p,preview:v});
+const result=run();eq(result.ok,true);eq(result.production,{catalogBackend:'d1',resourceCount:4});eq(result.preview,{catalogBackend:'postgres',resourceCount:4});
+eq(JSON.stringify(result).includes(prod.accountDb),false);eq(JSON.stringify(result).includes(prev.catalogHyperdrive),false);eq(JSON.stringify(result).includes(prod.privateBucket),false);
+eq(run({...prod,catalogBackend:'disabled',catalogDb:null}).production.resourceCount,3);
+for(const patch of [{researchDb:null},{accountDb:'bad'},{privateBucket:'UPPER'},{catalogBackend:'auto'},{catalogDb:null},{catalogDb:prod.accountDb},{accountDb:prod.researchDb},{catalogHyperdrive:'b'.repeat(32)},{catalogBackend:'disabled'},{catalogBackend:'postgres',catalogDb:null},{catalogBackend:'postgres',catalogDb:null,catalogHyperdrive:'bad'}])bad(()=>run({...prod,...patch}));
+for(const patch of [{researchDb:prod.researchDb},{accountDb:prod.catalogDb},{privateBucket:prod.privateBucket},{catalogDb:uuid(6)},{catalogHyperdrive:null}])bad(()=>run(prod,{...prev,...patch}));
+bad(()=>run({...prod,researchDb:'abcdefab-1111-1111-1111-111111111111'},{...prev,researchDb:'ABCDEFAB-1111-1111-1111-111111111111'}));
+bad(()=>run({...prod,catalogBackend:'postgres',catalogDb:null,catalogHyperdrive:prev.catalogHyperdrive.toUpperCase()}));
+bad(()=>validateStorageTopology({production:prod}));bad(()=>validateStorageTopology());
+eq(run({...prod,catalogBackend:'postgres',catalogDb:null,catalogHyperdrive:'b'.repeat(32)}).production.resourceCount,4);
+eq(run({...prod,secret:'must-not-echo'}),result);
+console.log('Storage topology: '+n+' assertions passed (synthetic resource identifiers)');

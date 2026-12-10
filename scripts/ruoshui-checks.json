@@ -122,6 +122,9 @@
         "scripts/test-ruoshui-storage-capacity.mjs"
       ],
       [
+        "scripts/test-ruoshui-storage-topology.mjs"
+      ],
+      [
         "--experimental-sqlite",
         "scripts/test-ruoshui-catalog-store.mjs"
       ],
