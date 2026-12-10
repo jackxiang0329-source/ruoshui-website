@@ -21,8 +21,8 @@ try{
  context=await browser.newContext({serviceWorkers:'block'});
  const external=[];
  await context.route('**/*',route=>{
-  if(route.request().url.startsWith(origin+'/'))return route.continue();
-  external.push(route.request().url);return route.abort();
+  if(route.request().url().startsWith(origin+'/'))return route.continue();
+  external.push(route.request().url());return route.abort();
  });
  const a=await context.newPage(),b=await context.newPage();
  await a.goto(origin);await b.goto(origin);
