@@ -6,7 +6,7 @@ const rules=[
  ['elegant-font',/font[^\n]{0,150}(?:texgyretermes|texgyreheros|TeXGyreTermesX)[^\n]{0,150}(?:cannot be found|not found|not loadable)/i,()=> '原版 Elegant 类需要完整 TeX Gyre Termes/Heros 或 TeXGyreTermesX 字体族（含 Regular/Bold/Italic/BoldItalic）。请检查当前引擎字体集合；原生 Debian/Ubuntu 可检查 fonts-texgyre 与 newtx。不要用其他字体文件冒充原字体，也不要修改原版类来掩盖依赖缺失。'],
  ['font',/fontspec error|font[^\n]{0,150}(?:cannot be found|not found|not loadable)|Missing character:/i,()=> '检查中文字体、字体文件及字体名称；Unicode 文稿通常使用 XeLaTeX，不能仅凭 PDF 已生成判断中文是否完整。'],
  ['engine',/requires (?:either )?xetex|XeTeX is required|cannot-use-pdftex|requires xetex or luatex|fontspec requires either XeTeX or LuaTeX/i,()=> '当前文档需要 Unicode TeX 引擎。尝试明确选择 XeLaTeX，并检查字体依赖。'],
- ['lua',/requires (?:only )?luatex|LuaTeX is required|Undefined control sequence[\s\S]{0,180}\\directlua/i,()=> '此文档需要 LuaLaTeX。导出可编译 TeX 工程 ZIP，在独立高级编译器中选择 LuaLaTeX。'],
+ ['lua',/requires (?:only )?luatex|LuaTeX is required|Undefined control sequence[\s\S]{0,180}\\directlua/i,()=> '此文档需要 LuaLaTeX。若主站统一编译内核可用，请明确选择 LuaLaTeX；也可导出完整 TeX 工程 ZIP 到已可用的独立高级编译器。不要擅自改为其他引擎。'],
  ['undefined',/Undefined control sequence/i,()=> '检查日志首处未定义命令、拼写、宏包及自定义命令声明，不要直接删除数学命令。'],
  ['environment',/\\begin\{[^{}\n]+\} on input line[^\n]*ended by \\end|Environment [^\n]+ undefined|\\end occurred inside a group/i,()=> '检查 begin/end 环境名称、嵌套顺序及宏包是否声明该环境。'],
  ['group',/Runaway argument|File ended while scanning|Extra \}, or forgotten|Missing \} inserted|Too many \}['’]?s/i,()=> '检查花括号配对、命令参数及上一行，错误位置可能晚于实际缺失位置。'],
@@ -26,6 +26,12 @@ export function compileFailureKind(error,log,engineTrace=''){
  // Separate upstream channels: a truncated suffix and unrelated next channel
  // must never combine into a fabricated diagnostic.
  return evidence.some(nativeFontRuntimeFailure)?'native-font-runtime':evidence.some(runtimeCapacityFailure)?'runtime-capacity':'tex-failure';
+}
+// Never hide an explicit engine-level failure behind a generic source-error label.
+export function runtimeFailureStatus(kind){
+ if(kind==='runtime-capacity')return '编译失败：引擎内存或 TeX 容量不足。原稿未自动修改，请查看编译建议并导出工程。';
+ if(kind==='native-font-runtime')return '编译失败：底层字体初始化异常。原稿未自动修改，请查看编译建议并导出工程。';
+ return '';
 }
 export function compileAdvice(error,log,engineTrace=''){
  const input=logExcerpt(error,12000).text+'\n'+logExcerpt(log,400000).text,out=[];
