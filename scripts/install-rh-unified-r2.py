@@ -82,14 +82,42 @@ def install_object(client, bucket, directory, row):
     return write_status
 
 
+def audit_objects(client, bucket, rows):
+    """只读核验全部固定对象；缺失与损坏严格区分，不进行写入。"""
+    verified = []
+    missing = []
+    for row in rows:
+        if read_verified(client, bucket, row):
+            verified.append(row['name'])
+        else:
+            missing.append(row['name'])
+    return {'verified': verified, 'missing': missing}
+
+
+def install_plan(client, bucket, directory, rows):
+    # 在任何 PUT 前检查整个目标集合。已有损坏对象不得导致部分新写入。
+    audit_objects(client, bucket, rows)
+    for row in rows:
+        # 再检查该对象，防止预检与写入间的并发变更。
+        result = install_object(client, bucket, directory, row)
+        print('PASS:', row['name'], row['bytes'], result, flush=True)
+    # 独立完整读回，避免逐对象成功被误称为整批最终成功。
+    final = audit_objects(client, bucket, rows)
+    if final['missing']:
+        raise RuntimeError('整批最终读回存在缺失对象')
+    return final
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('directory', type=Path)
-    parser.add_argument('--apply', action='store_true')
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--apply', action='store_true')
+    mode.add_argument('--audit', action='store_true', help='只读远程完整字节核验，不写入对象')
     args = parser.parse_args()
     directory = args.directory.resolve(strict=True)
     plan = verified_plan(directory)
-    if not args.apply:
+    if not (args.apply or args.audit):
         print(json.dumps(plan, ensure_ascii=False))
         return
     account = os.environ.get('RHMATH_R2_ACCOUNT', '')
@@ -107,9 +135,13 @@ def main():
                                         retries={'total_max_attempts': 1}, s3={'addressing_style': 'path'},
                                         request_checksum_calculation='when_required', response_checksum_validation='when_required'))
     try:
-        for row in plan['objects']:
-            result = install_object(client, bucket, directory, row)
-            print('PASS:', row['name'], row['bytes'], result, flush=True)
+        if args.audit:
+            report = audit_objects(client, bucket, plan['objects'])
+            print(json.dumps({'scope': 'remote-read-only', 'release': plan['release'], **report}, ensure_ascii=False))
+            if report['missing']:
+                raise RuntimeError('只读审计发现缺失对象')
+        else:
+            install_plan(client, bucket, directory, plan['objects'])
     finally:
         client.close()
     print('全部固定对象读回通过；未修改绑定、默认引擎或站点。')
