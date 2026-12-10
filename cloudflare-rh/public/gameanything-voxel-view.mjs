@@ -5,7 +5,7 @@ import {validateTexture,textureBytes} from './gameanything-texture.mjs';
 import {defaultVoxelMaterials,validateVoxelMaterials,voxelMaterialColors,voxelPatternUniforms} from './gameanything-materials.mjs';
 import {actorAppearance,actorPose,actorParts,appendActorMesh} from './gameanything-actor.mjs';
 import {voxelMatrixMultiply,voxelPerspective,voxelLookAt,voxelCamera,voxelMesh,createVoxelGL} from './gameanything-voxel-webgl.mjs';
-import {validateVoxel,createVoxelState,moveVoxel,voxelNeighbors,voxelKey} from './gameanything-voxel.mjs';
+import {validateVoxel,createVoxelState,moveVoxel,voxelNeighbors,voxelKey,voxelCell} from './gameanything-voxel.mjs';
 // Orthographic 3-axis projection. Floors above the player are hidden for inspection.
 export function projectVoxel(x,y,z){return {x:(x-y)*24,y:(x+y)*12-z*56}}
 export function drawVoxel(ctx,world,state,width,height){
@@ -16,7 +16,7 @@ export function drawVoxel(ctx,world,state,width,height){
  ctx.fillStyle='#203240';ctx.fillRect(0,0,width,height);
  const face=(points,color)=>{ctx.beginPath();points.forEach(([x,y,z],i)=>{const p=projectVoxel(x,y,z);ctx[i===0?'moveTo':'lineTo'](ox+p.x*scale,oy+p.y*scale)});ctx.closePath();ctx.fillStyle=color;ctx.fill();ctx.strokeStyle='#263d48';ctx.stroke()};
  for(let z=0;z<=state.pos.z;z++){
-  const cells=[];for(let y=0;y<h;y++)for(let x=0;x<w;x++)cells.push({x,y,z,c:world.layers[z][y][x]});
+  const cells=[];for(let y=0;y<h;y++)for(let x=0;x<w;x++)cells.push({x,y,z,c:voxelCell(world,x,y,z)});
   cells.sort((a,b)=>(a.x+a.y)-(b.x+b.y)||a.x-b.x);
   for(const {x,y,z,c} of cells){
    const raised=c==='#'?.72:.06,b=z,t=z+raised;
@@ -48,7 +48,7 @@ export function mountVoxel(root,world,mode='isometric'){
  const buttons=[];for(const [action,label] of [['north','北 ↑'],['south','南 ↓'],['west','西 ←'],['east','东 →'],['up','上楼'],['down','下楼']]){const b=add('button',label,panel);b.type='button';b.style.minHeight='44px';b.onclick=()=>step(action);buttons.push([action,b])}
  if(mode==='webgl')for(const [delta,label] of [[-Math.PI/4,'相机左旋'],[Math.PI/4,'相机右旋']]){const b=add('button',label,panel);b.type='button';b.onclick=()=>{if(gpu){azimuth+=delta;render()}}}
  const reset=add('button','重开');reset.type='button';reset.onclick=()=>{if(disposed)return;state=createVoxelState(world);render();(gpu?canvas:fallback).focus()};
- function render(){if(disposed)return;if(gpu){try{gpu.draw(world,state,azimuth)}catch{failGPU()}}if(!gpu&&ctx)drawVoxel(ctx,world,state,fallback.width,fallback.height);map.textContent=world.layers[state.pos.z].map((row,y)=>[...row].map((c,x)=>state.pos.x===x&&state.pos.y===y?'@':c==='C'&&state.coins.includes(voxelKey({x,y,z:state.pos.z}))?'.':c).join(' ')).join('\n');
+ function render(){if(disposed)return;if(gpu){try{gpu.draw(world,state,azimuth)}catch{failGPU()}}if(!gpu&&ctx)drawVoxel(ctx,world,state,fallback.width,fallback.height);map.textContent=world.layers[state.pos.z].map((row,y)=>[...row].map((c,x)=>state.pos.x===x&&state.pos.y===y?'@':c==='C'&&state.coins.includes(voxelKey({x,y,z:state.pos.z}))?'.':voxelCell(world,x,y,state.pos.z)).join(' ')).join('\n');
  const total=world.layers.flat().join('').split('C').length-1;status.textContent=(state.won?'通关！':'收集金币后抵达出口')+' · 楼层 '+(state.pos.z+1)+'/'+world.layers.length+' · 金币 '+state.coins.length+'/'+total+' · 步数 '+state.moves;
  const allowed=new Set(voxelNeighbors(world,state.pos).map(n=>n.action));buttons.forEach(([a,b])=>b.disabled=state.won||!allowed.has(a))}
  function step(a){if(disposed)return;const next=moveVoxel(world,state,a);if(next!==state){const dx=next.pos.x-state.pos.x,dy=next.pos.y-state.pos.y;state={...next,facing:dx||dy?Math.atan2(dx,dy):state.facing}}render()}
@@ -58,5 +58,5 @@ export function mountVoxel(root,world,mode='isometric'){
 export function standaloneVoxel(raw,mode='isometric'){
  if(!['isometric','webgl'].includes(mode))throw Error('未知空间渲染模式');
  const world=validateVoxel(raw),data=JSON.stringify(world).replace(/[<>&\u2028\u2029]/g,c=>'\\u'+c.charCodeAt(0).toString(16).padStart(4,'0'));
- return '<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'unsafe-inline\'; style-src \'unsafe-inline\'; connect-src \'none\'; base-uri \'none\'; form-action \'none\'"><title>弱水百宝箱 · 多层空间探索</title><style>body{font:18px/1.6 system-ui;max-width:700px;margin:auto;padding:16px}button{font:inherit;padding:10px}</style><main id="game"></main><script>'+[voxelNeighbors,voxelKey,createVoxelState,moveVoxel,projectVoxel,drawVoxel,voxelMatrixMultiply,voxelPerspective,voxelLookAt,voxelCamera,lanternUniform,effectVertices,validateTexture,textureBytes,defaultVoxelMaterials,validateVoxelMaterials,voxelMaterialColors,voxelPatternUniforms,actorAppearance,actorPose,actorParts,appendActorMesh,sceneModelVertices,playerModelVertices,voxelMesh,createVoxelGL,mountVoxel].map(f=>f.toString()).join('\n')+'\nmountVoxel(document.getElementById("game"),'+data+','+JSON.stringify(mode)+');</script></html>';
+ return '<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'unsafe-inline\'; style-src \'unsafe-inline\'; connect-src \'none\'; base-uri \'none\'; form-action \'none\'"><title>弱水百宝箱 · 多层空间探索</title><style>body{font:18px/1.6 system-ui;max-width:700px;margin:auto;padding:16px}button{font:inherit;padding:10px}</style><main id="game"></main><script>'+[voxelCell,voxelNeighbors,voxelKey,createVoxelState,moveVoxel,projectVoxel,drawVoxel,voxelMatrixMultiply,voxelPerspective,voxelLookAt,voxelCamera,lanternUniform,effectVertices,validateTexture,textureBytes,defaultVoxelMaterials,validateVoxelMaterials,voxelMaterialColors,voxelPatternUniforms,actorAppearance,actorPose,actorParts,appendActorMesh,sceneModelVertices,playerModelVertices,voxelMesh,createVoxelGL,mountVoxel].map(f=>f.toString()).join('\n')+'\nmountVoxel(document.getElementById("game"),'+data+','+JSON.stringify(mode)+');</script></html>';
 }
