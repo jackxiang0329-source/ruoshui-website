@@ -98,3 +98,23 @@ private-files.mjs 的 R2 put/delete 调用以及下载 get、正文读取、摘�
 新增 /api/account/session (GET)、/api/account/logout (POST)、/api/account/logout-all (POST)，统一 API 网关先执行，再分发。默认关闭（RUOSHUI_ACCOUNT_SESSION_API 未配置或0），启用必须同时设置 RUOSHUI_API_GATE=1、配置敏感限流和独立 ACCOUNT_DB，缺失配置返回503。仅 HTTPS，拒绝跨源、同站不同源、重复 Cookie、请求正文、查询参数及额外 Authorization；POST 必须精确同源 Origin。Cookie 使用 __Host- 前缀、Secure、HttpOnly、SameSite=Strict、Path=/、无 Domain、受限 Max-Age；只返回当前账号最小身份信息，不返回令牌。无缓存、无跨源响应授权；单设备退出撤销当前令牌、全设备退出更新账号权限世代；数据库错误返回通用503，不误报退出成功。会话签发仍只允许可信服务器核心调用，未建设真实身份提供方、公开注册/登录、前端用户中心、云同步接口。Cookie 序列化函数不是身份验证，不可用于接收用户提供的令牌。旧域名与新域名不共享 Cookie；尚未迁移域名或数据。
 
 实际 Node22.16/SQLite/Request 51项新断言及原账号62项复测通过，新增模块、测试及实际账号核心、0001迁移与本地运行 Git Blob 一致。全站巡检126项，独立安全job十三套。Worker 接入顺序另作静态检查，完整 Worker CI、真实浏览器 Cookie 行为和云端验证未完成。前一轮 CI 所有组均失败；无生产开关、绑定、D1、R2、WAF、密钥或模型修改。
+
+## 第十阶段（第二部分）：用户中心会话管理界面
+
+新增 account-center.html/css/mjs，首页导航入口。默认不自动调用会话接口；用户手动检查后仅显示角色与到期时间，不显示账号 UUID、令牌或授权凭据。仅同源固定路径、credentials same-origin、no-store、拒绝重定向、8秒 AbortController；不发送正文、Authorization 或第三方请求，不读写本地存储。全部设备退出需明确确认；重复请求阻止、错误时清除显示的身份并提示结果未确认；页面离开和 BFCache 恢复重置会话显示。不清除用户本机资料。页面及无扩展名路径声明 no-store/noindex、独立严格 CSP 及 no-referrer；真实 Cloudflare 静态头与 Cookie 仍需验收。
+
+新增41项真实 Node22.16 断言（模拟 DOM/HTTP）通过；原账号62项与会话API51项实际 Node/SQLite 复测通过，本轮共154项。新增五个文件与本地 Git Blob 一致。独立 Python Playwright Chromium 脚本语法检查通过，但本地 Chromium 导航被环境策略 ERR_BLOCKED_BY_ADMINISTRATOR 拒绝，未完成浏览器验收。统一巡检127项、独立安全job十四套。未新增公开登录或注册，不自动签发令牌，不启用账号服务、云同步、生产绑定、WAF、密钥或数据库修改。真实身份提供方与账号绑定仍待建设，前一轮 CI 和生产部署均失败。
+
+## 第十阶段（第三部分）：Google OIDC 身份验证与一次性事务核心
+
+独立 ACCOUNT_DB 可选迁移 0005_google_identity.sql，新增预绑定 Google subject 与一次性事务表。仅可信维护端预绑定，不根据邮箱自动归并，不自动创建账号、不授予角色、不签发会话。state、浏览器随机秘密、nonce、PKCE verifier 均生成或要求256位随机值，数据库只存 SHA-256 摘要，事务5分钟过期；PKCE challenge 为 S256，成功验证后原子删除事务，重复并发解析最多一次成功。失败和过期事务尚需有界清理；不要在日志中输出事务原值。解析身份后未来签发会话必须再次校验绑定和当前权限，避免绑定变更竞态。
+
+使用 WebCrypto RS256 验证 ID Token，严格匹配 kid、签名算法、issuer、单一 client ID audience、可选 azp、nonce、时间及 subject，拒绝 token 指定密钥、未知或重复 key。角色仅从数据库获取。参考 Google 官方 https://developers.google.com/identity/openid-connect/openid-connect 。JWKS 必须由可信服务端从固定 Google HTTPS 公钥端点获取，不能从请求参数、JWT header 或任意用户来源获取；当前未实现网络获取/缓存、OAuth 授权码交换、回调 Cookie、限流及 HTTP 路由。该组件不是完整登录，不允许直接把浏览器提交的凭据视为已完成授权码交换；后续需完整认证流程、独立配置、密钥管理及真实 Google 验收，生产默认仍关闭。
+
+真实 Node22.16 / SQLite / 2048位RSA签名 39项新断言通过，原账号62项与会话API51项复测通过，共152项；三份新增文件与本地 Git Blob 一致。统一巡检128项，独立安全job十五套。测试签名使用本地生成的测试密钥，不代表实际 Google 登录成功；上一轮全站CI与生产部署失败，未更改生产数据库、账号绑定、Cloudflare配置或模型。
+
+## 第十阶段（第四部分）：Google 官方端点与授权码交换
+
+新增 google-transport.mjs，固定 Google 官方授权、令牌交换与 JWKS HTTPS 端点；参考 https://developers.google.com/identity/openid-connect/reference 和 https://developers.google.com/identity/openid-connect/openid-connect 。仅使用 openid scope、authorization code、state、nonce 与 S256 PKCE；回调 URI 固定为 https://rhmath.pages.dev/api/auth/google/callback（预留，尚无路由），不允许调用方替换，不启用新域名。密钥和授权码仅供可信服务端 POST 表单，不输出至日志、页面或 URL；仅返回 ID token，丢弃访问及刷新令牌，ID token 必须继续通过已合并的签名和 claims 验证。每次外部请求默认8秒时限，64 KiB实际 UTF-8 JSON 字节上限，拒绝重定向、错误 HTTP、非JSON、非法字符和异常响应；超时尝试取消正文和迟到响应，错误信息不含原始凭据。不缓存 JWKS，目前尚未实现受限缓存、刷新策略及整体登录流程总时限。
+
+真实 Node22.16 执行41项断言通过（模拟 Google HTTP，真实 Request/Response/ReadableStream）；两份新增文件与本地测试 Git Blob 一致。统一巡检129项。PR #108 已合并，原身份核心39项为前轮测试记录，不重复声称复测。本轮未调用真实 Google token 端点，未加入 HTTP 路由、自动注册、签发会话、生产 OAuth 凭据、绑定、数据库或模型修改；回调流程、浏览器事务、身份绑定管理、生产限流与真实 Google 验收待完成。#108 的 CI/部署全部失败，保留发布门禁。

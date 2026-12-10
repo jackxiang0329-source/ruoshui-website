@@ -128,6 +128,16 @@
       ],
       [
         "--experimental-sqlite",
+        "scripts/test-ruoshui-google-identity.mjs"
+      ],
+      [
+        "scripts/test-ruoshui-google-transport.mjs"
+      ],
+      [
+        "scripts/test-ruoshui-account-center.mjs"
+      ],
+      [
+        "--experimental-sqlite",
         "scripts/test-ruoshui-workspace-core.mjs"
       ],
       [
