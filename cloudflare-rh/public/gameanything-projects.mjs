@@ -43,7 +43,7 @@ export function appendProject(project,kind,game,at){
  if(p.versions.length>=VERSION_MAX)throw Error('版本已满，请先导出项目或另存为新项目');
  return validateProject({...p,versions:[...p.versions,snapshot(kind,game,at)]});
 }
-export function exportProject(project){return JSON.stringify({schema:'ruoshui-game-project/1',project:validateProject(project)},null,2)}
+export function exportProject(project){return JSON.stringify({schema:'ruoshui-game-project/1',project:validateProject(project)})}
 export function importProject(raw,newId){
  if(typeof raw!=='string'||raw.length>STORE_LIMIT||!idOk(newId))throw Error('导入工程格式或容量无效');
  const obj=JSON.parse(raw);
