@@ -15,6 +15,7 @@ runNode(['--experimental-sqlite','scripts/test-ruoshui-site-security.mjs']);
 runNode(['--experimental-sqlite','scripts/test-ruoshui-research-admin-security.mjs']);
 runNode(['scripts/test-ruoshui-cloud-preflight.mjs']);
 runNode(['scripts/test-ruoshui-storage-capacity.mjs']);
+runNode(['scripts/test-ruoshui-storage-topology.mjs']);
 runNode(['--experimental-sqlite','scripts/test-ruoshui-catalog-store.mjs']);
 runNode(['scripts/test-ruoshui-catalog-postgres-health.mjs']);
 runNode(['--experimental-sqlite','scripts/test-ruoshui-account-core.mjs']);
