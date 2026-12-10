@@ -1,3 +1,4 @@
+import {importSkinnedGLB} from './gameanything-glb-skin.mjs';
 import {validatePlayerModel} from './gameanything-player-model.mjs';
 import {validateSceneModels} from './gameanything-scene-models.mjs';
 import {ASSET_KEY,readAssetLibrary,applySceneAsset} from './gameanything-asset-library.mjs';
@@ -72,3 +73,12 @@ $('gaRigQuaternion').onclick=()=>{try{
  $('gaRigInput').value=JSON.stringify({version:2,joints:[{parent:-1,pivot:[0,0,0]}],weights:Array.from({length:count},()=>[0,0,1]),clips:{idle:clip(12,1),walk:clip(25,2),jump:clip(40,0)}});
  $('gaPlayerStatus').textContent='已填入版本2四元数示例，请点击应用。';
 }catch(e){$('gaPlayerStatus').textContent=e.message}};
+
+$('gaSkinFile').onchange=async()=>{const f=$('gaSkinFile').files?.[0];$('gaSkinFile').value='';if(!f)return;const ticket=++epoch;
+ try{if(!f.name.toLowerCase().endsWith('.glb')||!f.size||f.size>2*1024*1024)throw Error('请选择2 MiB以内的蒙皮GLB');
+  $('gaPlayerStatus').textContent='正在本机验证GLB骨骼与动画…';const playerModel=await importSkinnedGLB(await f.arrayBuffer());if(ticket!==epoch)return;
+  const w=draft(),next={...w,playerModel};if(JSON.stringify(next).length>64000)throw Error('导入后场景超过本机文本限额');
+  if(!confirm('将校验后的GLB骨骼模型替换为当前玩家？原物理碰撞不变。')){$('gaPlayerStatus').textContent='已取消导入，原场景未改变。';return}
+  set(next);$('gaPlayerStatus').textContent='已转换为本地V2骨骼，请验证场景并使用连续WebGL试玩。';
+ }catch(e){if(ticket===epoch)$('gaPlayerStatus').textContent='蒙皮GLB导入失败：'+e.message}
+};
