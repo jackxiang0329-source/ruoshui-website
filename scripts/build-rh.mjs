@@ -26,6 +26,7 @@ runNode(['--unhandled-rejections=strict','scripts/test-ruoshui-catalog-pool-inte
 runNode(['scripts/test-ruoshui-catalog-pg-driver-guard.mjs']);
 runNode(['--unhandled-rejections=strict','scripts/test-ruoshui-catalog-direct.mjs']);
 runNode(['--unhandled-rejections=strict','scripts/test-ruoshui-catalog-hyperdrive.mjs']);
+runNode(['--unhandled-rejections=strict','scripts/test-ruoshui-catalog-api.mjs']);
 runNode(['--experimental-sqlite','scripts/test-ruoshui-account-core.mjs']);
 runNode(['--experimental-sqlite','scripts/test-ruoshui-account-session-api.mjs']);
 runNode(['--experimental-sqlite','scripts/test-ruoshui-google-identity.mjs']);
