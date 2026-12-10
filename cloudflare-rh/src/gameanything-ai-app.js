@@ -1,12 +1,13 @@
 import {readModelProfile} from './latex-ai-shared-profile.js';
 import {aiEndpoint,requestAiProject} from './latex-ai-project.js';
-import {gameMessages,revisionMessages,repairMessages,validateGameReply,capGameRequest,createGameHistory,attachGameImages,GAME_IMAGE_COUNT,GAME_IMAGE_SOURCE_LIMIT} from '../public/gameanything-ai-core.mjs';
+import {gameMessages,revisionMessages,repairMessages,validateGameReply,capGameRequest,createGameHistory,attachGameImages,attachGameVideo,GAME_IMAGE_COUNT,GAME_IMAGE_SOURCE_LIMIT,GAME_VIDEO_LIMIT} from '../public/gameanything-ai-core.mjs';
+import {prepareGameVideo} from './gameanything-ai-video.js';
 import {prepareGameImages} from './gameanything-ai-images.js';
 import {mountQuiz,standaloneQuiz} from '../public/gameanything-quiz.mjs';
 import {mountStory,standaloneStory} from '../public/gameanything-story.mjs';
 import {mountGrid,standaloneGrid} from '../public/gameanything-grid.mjs';
 const $=id=>document.getElementById(id),status=$('gaAiStatus'),preview=$('gaAiPreview'),output=$('gaAiOutput'),draft=$('gaAiDraft');
-const fields=['gaAiProtocol','gaAiEndpoint','gaAiModel','gaAiKey','gaAiKind','gaAiPrompt','gaAiConsent','gaAiDraft','gaAiImages','gaAiVisionConsent'].map($);
+const fields=['gaAiProtocol','gaAiEndpoint','gaAiModel','gaAiKey','gaAiKind','gaAiPrompt','gaAiConsent','gaAiDraft','gaAiImages','gaAiVideo','gaAiVisionConsent'].map($);
 const history=createGameHistory();let active=null;
 function resetConsent(){ $('gaAiConsent').checked=false;$('gaAiVisionConsent').checked=false }
 function buttons(){const has=!!history.current();$('gaAiJson').disabled=$('gaAiHtml').disabled=!!active||!has;$('gaAiUndo').disabled=!!active||!history.canUndo();$('gaAiRevise').disabled=!!active||!has;$('gaAiRepair').disabled=!!active||!draft.value.trim();$('gaAiLocal').disabled=!!active||!draft.value.trim()}
@@ -24,12 +25,16 @@ async function run(mode){if(active)return;let timer,controller;try{
  if(!key||!model||model.length>190||key.length>4096||endpoint.length>500)throw Error('模型配置无效');
  const files=Array.from($('gaAiImages').files||[]);
  if(files.length>GAME_IMAGE_COUNT||files.some(f=>!f.size||f.size>GAME_IMAGE_SOURCE_LIMIT||!['image/png','image/jpeg','image/webp'].includes(f.type)))throw Error('最多3张，每张2 MiB以内 PNG、JPEG 或静态 WebP');
- if(files.length&&!$('gaAiVisionConsent').checked)throw Error('请确认所选模型支持视觉，并明确授权发送图片');
+ const videos=Array.from($('gaAiVideo').files||[]);
+ if(videos.length>1||videos.some(f=>!f.size||f.size>GAME_VIDEO_LIMIT||!['video/mp4','video/webm'].includes(f.type)))throw Error('请选择20 MiB以内的MP4或WebM视频');
+ if(videos.length&&files.length)throw Error('单次创作请选择图片或视频其中一种');
+ if((files.length||videos.length)&&!$('gaAiVisionConsent').checked)throw Error('请确认所选模型支持视觉，并明确授权发送视觉素材');
  const dest=aiEndpoint(endpoint,protocol,model),scope=mode==='revise'?'当前完整游戏和修改要求':mode==='repair'?'待修复草稿和修复要求':'创作需求';
- if(!confirm('将'+scope+'发送给 '+new URL(dest).origin+' 的 '+model+' 模型。'+(files.length?'还将发送 '+files.length+' 张本地缩放并重编码的参考图。':'不发送图片。')+'请确认不含私人数据。仅调用一次，不自动重试。确认？'))return;
+ if(!confirm('将'+scope+'发送给 '+new URL(dest).origin+' 的 '+model+' 模型。'+(files.length?'还将发送 '+files.length+' 张本地缩放并重编码的参考图。':videos.length?'还将发送三个本地提取的视频采样画面，不发送视频原件或音轨。':'不发送视觉素材。')+'请确认不含私人数据。仅调用一次，不自动重试。确认？'))return;
  controller=new AbortController();active=controller;busy(true);timer=setTimeout(()=>controller.abort(),120000);status.textContent='正在请求模型（最多一次）；原游戏保留……';
  const images=files.length?await prepareGameImages(files,controller.signal):[];controller.signal.throwIfAborted();
- const messages=attachGameImages(baseMessages,images);
+ const frames=videos.length?await prepareGameVideo(videos[0],controller.signal):[];controller.signal.throwIfAborted();
+ const messages=frames.length?attachGameVideo(baseMessages,frames):attachGameImages(baseMessages,images);
  let reported='';
  const raw=await requestAiProject({endpoint,model,key,protocol,messages,signal:controller.signal,onMetadata:m=>{reported=m.model},fetcher:(url,options)=>fetch(url,{...options,body:JSON.stringify(capGameRequest(JSON.parse(options.body),protocol))})});
  controller.signal.throwIfAborted();
