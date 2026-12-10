@@ -172,3 +172,6 @@
   Cache-Control: no-cache
 /gameanything-grid-ui.mjs
   Cache-Control: no-cache
+
+/gameanything-maze-generator.mjs
+  Cache-Control: no-cache
