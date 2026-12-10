@@ -4,6 +4,20 @@ import {readFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import {resolve,sep} from 'node:path';
 import {chromium,firefox,webkit} from 'playwright';
+// Report the actual product rejection rather than a generic 30s preview timeout.
+async function requireDiagramPreview(page){
+ const input=await page.locator('#diagramSource').inputValue();
+ await page.locator('#diagramRun').click();
+ await page.waitForFunction(()=>{
+  const status=document.getElementById('diagramStatus')?.textContent||'';
+  return status.startsWith('图表生成失败：')||status.startsWith('图表已生成；');
+ },null,{timeout:30000});
+ const status=await page.locator('#diagramStatus').textContent();
+ assert.ok(status.startsWith('图表已生成；'),'Diagram '+input.split(/\r?\n/)[0]+' rejected: '+status);
+ await page.locator('#diagramPreview:not([hidden])').waitFor();
+ await page.waitForFunction(()=>{const image=document.getElementById('diagramPreview');return image.complete&&image.naturalWidth>0});
+ assert.equal(await page.locator('#diagramDownload').isEnabled(),true);
+}
 const root=resolve(process.argv[2]||'.mdnice-browser-dist');
 const headers=await readFile(root+'/_headers','utf8');
 const csp=headers.match(/\/toolbox\/\*\n(?:[^\n]+\n)*?  Content-Security-Policy: ([^\n]+)/)?.[1];
@@ -296,7 +310,7 @@ try{
  await page.locator('#source').fill('修改正文');assert.equal(await page.locator('#batchDownload').isDisabled(),true);
  await page.locator('#diagramPanel summary').click();
  await page.locator('#diagramSource').fill('flowchart LR\nA[开始] --> B{判断}\nB --> C[结束]');
- await page.locator('#diagramRun').click();await page.locator('#diagramPreview:not([hidden])').waitFor();
+ await requireDiagramPreview(page);
  const graphDownload=page.waitForEvent('download');await page.locator('#diagramDownload').click();const graphFile=await graphDownload;
  assert.equal(graphFile.suggestedFilename(),'rhmath-flowchart.svg');const graphSvg=await readFile(await graphFile.path(),'utf8');
  assert.match(graphSvg,/<svg\b/);assert.doesNotMatch(graphSvg,/<script|<foreignObject|<iframe|href="https?:/i);
@@ -305,12 +319,11 @@ try{
  await page.locator('#diagramStatus').getByText('图表生成失败',{exact:false}).waitFor();
  assert.equal(await page.locator('#diagramDownload').isDisabled(),true);
  await page.locator('#diagramExample').selectOption('sequence');
- await page.locator('#diagramRun').click();await page.locator('#diagramPreview:not([hidden])').waitFor();
+ await requireDiagramPreview(page);
  const sequenceDownload=page.waitForEvent('download');await page.locator('#diagramDownload').click();
  const sequenceFile=await sequenceDownload;assert.equal(sequenceFile.suggestedFilename(),'rhmath-sequence.svg');
  const sequenceSvg=await readFile(await sequenceFile.path(),'utf8');assert.match(sequenceSvg,/<svg\b/);assert.doesNotMatch(sequenceSvg,/<script|<foreignObject|<iframe/i);
- await page.locator('#diagramExample').selectOption('pie');await page.locator('#diagramRun').click();
- await page.locator('#diagramPreview:not([hidden])').waitFor();
+ await page.locator('#diagramExample').selectOption('pie');await requireDiagramPreview(page);
  const pieDownload=page.waitForEvent('download');await page.locator('#diagramDownload').click();const pieFile=await pieDownload;
  assert.equal(pieFile.suggestedFilename(),'rhmath-pie.svg');assert.match(await readFile(await pieFile.path(),'utf8'),/60\.0%/);
  await page.locator('#diagramExample').selectOption('bar');await page.locator('#diagramRun').click();
