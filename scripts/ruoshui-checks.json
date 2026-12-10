@@ -209,6 +209,11 @@
       ],
       [
         "--experimental-sqlite",
+        "--unhandled-rejections=strict",
+        "scripts/test-ruoshui-catalog-audit-archive.mjs"
+      ],
+      [
+        "--experimental-sqlite",
         "scripts/test-ruoshui-account-core.mjs"
       ],
       [
