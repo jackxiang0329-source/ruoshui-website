@@ -9,7 +9,7 @@ from playwright.sync_api import sync_playwright, expect
 ORIGIN="http://127.0.0.1:4173"
 FIXTURES=[
     ("pdflatex",r"\documentclass{article}\begin{document}RHMathUnifiedPDF\end{document}",["RHMathUnifiedPDF"]),
-    ("xelatex",r"\documentclass[UTF8,fontset=fandol]{ctexart}\begin{document}中文统一编译 RHMathUnifiedXe\input{chapters/child}\end{document}",["中文统一编译","RHMathUnifiedXe","中文附件内容"]),
+    ("xelatex","\n".join([r"\documentclass[UTF8,fontset=fandol]{ctexart}",r"\begin{document}","中文统一编译 RHMathUnifiedXe",r"\par",r"\input{chapters/child}",r"\end{document}"]),["中文统一编译","RHMathUnifiedXe","中文附件内容"]),
     ("auto", "% !TeX program = lualatex\n"+r"\documentclass[UTF8,fontset=fandol]{ctexart}\begin{document}\ifdefined\directlua\else\errmessage{Expected LuaTeX}\fi 中文自动编译 RHMathUnifiedLua\end{document}",["中文自动编译","RHMathUnifiedLua"]),
 ]
 
@@ -65,6 +65,25 @@ with sync_playwright() as p:
                 assert ORIGIN+"/texlyre/core/busytex/"+name in requests,name
             assert not any(url.endswith("/static/latex/worker.js") for url in requests)
             assert page.locator('iframe[src="/texlyre/rhmath-bridge/bridge.html"]').count()==0
+            if engine=="xelatex":
+                # Actual SyncTeX must locate both the exact main source and the imported child.
+                expect(page.locator("#syncDownload")).to_be_enabled()
+                expect(page.locator("#syncMain")).to_be_enabled()
+                main=page.locator("#mainFile").input_value()
+                source_field=page.locator("#source")
+                source_field.focus()
+                source_field.evaluate("(el)=>{const p=el.value.indexOf('RHMathUnifiedXe');el.setSelectionRange(p,p)}")
+                assert source_field.evaluate("(el)=>el.value.slice(0,el.selectionStart).split('\\n').length")==3
+                page.locator("#syncMain").click()
+                expect(page.locator("#syncInfo")).to_contain_text("已定位 "+main+":3",timeout=30000)
+                page.locator("#files li").filter(has_text="chapters/child.tex").get_by_role("button",name="编辑").click()
+                child=page.locator("#dependencyText")
+                expect(child).to_have_value("中文附件内容")
+                child.focus()
+                child.evaluate("(el)=>el.setSelectionRange(0,0)")
+                page.locator("#syncChild").click()
+                expect(page.locator("#syncInfo")).to_contain_text("已定位 chapters/child.tex:1",timeout=30000)
+                print("PASS: main-site unified XeLaTeX real main/child SyncTeX forward navigation",flush=True)
             if engine=="pdflatex":
                 expect(page.locator("#pdfActions")).to_be_visible()
                 expect(page.locator("#lastGoodActions")).to_be_visible()
