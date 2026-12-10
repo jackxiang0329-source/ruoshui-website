@@ -682,8 +682,17 @@ with sync_playwright() as p:
     expect(page.locator("#syncCanvas canvas")).to_have_count(1,timeout=30000)
     page.select_option("#edit","sections/proof.tex")
     page.locator("#source").evaluate("(el)=>{const p=el.value.split('\\n').slice(0,2).join('\\n').length+1;el.setSelectionRange(p,p)}")
-    page.click("#syncForward")
-    expect(page.locator("#syncInfo")).to_contain_text("已定位 sections/proof.tex:3",timeout=30000)
+    # Only bounded known header fields; never dump source paths or project text.
+    allowed_headers=(b"SyncTeX Version:",b"Output:",b"Magnification:",b"Unit:",b"X Offset:",b"Y Offset:")
+    headers=[row[:100].decode("ascii",errors="replace") for row in sync_bytes.split(b"Content:",1)[0].splitlines() if row.startswith(allowed_headers)][:12]
+    print("Actual SyncTeX header:",headers,flush=True)
+    try:
+        expect(page.locator("#syncForward")).to_be_enabled(timeout=30000)
+        page.click("#syncForward")
+        expect(page.locator("#syncInfo")).to_contain_text("已定位 sections/proof.tex:3",timeout=30000)
+    except Exception:
+        print("SyncTeX UI diagnostic:",page.locator("#pointInfo").inner_text()[:1000],page.locator("#syncInfo").inner_text()[:1000],flush=True)
+        raise
     page.select_option("#engine","lua")
     expect(page.locator("#download")).to_be_hidden()
     page.select_option("#engine","xe")
