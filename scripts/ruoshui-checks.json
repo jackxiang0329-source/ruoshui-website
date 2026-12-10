@@ -119,6 +119,9 @@
         "scripts/test-ruoshui-cloud-preflight.mjs"
       ],
       [
+        "scripts/test-ruoshui-storage-capacity.mjs"
+      ],
+      [
         "--experimental-sqlite",
         "scripts/test-ruoshui-account-core.mjs"
       ],
