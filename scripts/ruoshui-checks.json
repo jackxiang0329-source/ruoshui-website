@@ -167,6 +167,10 @@
         "scripts/test-ruoshui-catalog-api.mjs"
       ],
       [
+        "--unhandled-rejections=strict",
+        "scripts/test-ruoshui-catalog-admission.mjs"
+      ],
+      [
         "--experimental-sqlite",
         "--unhandled-rejections=strict",
         "scripts/test-ruoshui-catalog-api-sqlite.mjs"
