@@ -6,6 +6,7 @@ import {prepareGameVideo} from './gameanything-ai-video.js';
 import {prepareGameImages} from './gameanything-ai-images.js';
 import {mountQuiz,standaloneQuiz} from '../public/gameanything-quiz.mjs';
 import {mountStory,standaloneStory} from '../public/gameanything-story.mjs';
+import {mountPhysics,standalonePhysics} from '../public/gameanything-physics-view.mjs';
 import {mountVoxel,standaloneVoxel} from '../public/gameanything-voxel-view.mjs';
 import {previewMaze,exportMaze} from '../public/gameanything-maze-view.mjs';
 const $=id=>document.getElementById(id),status=$('gaAiStatus'),preview=$('gaAiPreview'),output=$('gaAiOutput'),draft=$('gaAiDraft');
@@ -19,7 +20,7 @@ function render(artifact){
  releasePreview();preview.replaceChildren();output.value=JSON.stringify(artifact.game,null,2);
  try{
   if(artifact.kind==='grid')previewMaze(preview,artifact.game,$('gaAiMazeView').value);
-  else if(artifact.kind==='voxel')disposePreview=mountVoxel(preview,artifact.game,$('gaAiVoxelView').value);
+  else if(artifact.kind==='voxel')disposePreview=$('gaAiVoxelView').value==='physics'?mountPhysics(preview,artifact.game):mountVoxel(preview,artifact.game,$('gaAiVoxelView').value);
   else ({quiz:mountQuiz,story:mountStory}[artifact.kind])(preview,artifact.game);
  }catch(e){
   releasePreview();preview.replaceChildren();const note=document.createElement('p');note.setAttribute('role','alert');note.textContent='游戏数据已通过校验，但本机预览失败。仍可下载 JSON 或离线 HTML，或切换渲染方式后重试。';preview.append(note);
@@ -68,6 +69,6 @@ $('gaAiMazeView').onchange=()=>{const a=history.current();if(!active&&a?.kind===
 $('gaAiVoxelView').onchange=()=>{const a=history.current();if(!active&&a?.kind==='voxel'){render(a);status.textContent='已切换空间渲染方式并重置试玩；没有调用模型或修改游戏工程。'}};
 addEventListener('pagehide',()=>{releasePreview();active?.abort()});
 addEventListener('pageshow',e=>{if(e.persisted){const a=history.current();if(a)render(a)}});
-$('gaAiHtml').onclick=()=>{const a=history.current();if(!a||active)return;try{if(a.kind==='grid'){const out=exportMaze(a.game,$('gaAiMazeView').value);save(out.html,out.name,'text/html;charset=utf-8')}else if(a.kind==='voxel')save(standaloneVoxel(a.game,$('gaAiVoxelView').value),'ruoshui-voxel.html','text/html;charset=utf-8');else save(({quiz:standaloneQuiz,story:standaloneStory}[a.kind])(a.game),'ruoshui-'+a.kind+'.html','text/html;charset=utf-8')}catch(e){status.textContent='导出失败：'+e.message}};
+$('gaAiHtml').onclick=()=>{const a=history.current();if(!a||active)return;try{if(a.kind==='grid'){const out=exportMaze(a.game,$('gaAiMazeView').value);save(out.html,out.name,'text/html;charset=utf-8')}else if(a.kind==='voxel'){const mode=$('gaAiVoxelView').value;save(mode==='physics'?standalonePhysics(a.game):standaloneVoxel(a.game,mode),mode==='physics'?'ruoshui-physics.html':'ruoshui-voxel.html','text/html;charset=utf-8')}else save(({quiz:standaloneQuiz,story:standaloneStory}[a.kind])(a.game),'ruoshui-'+a.kind+'.html','text/html;charset=utf-8')}catch(e){status.textContent='导出失败：'+e.message}};
 projectUi=mountGameProjects({getCurrent:()=>history.current(),canOperate:()=>!active,restore:(kind,game)=>{const a=accept(kind,JSON.stringify(game));$('gaAiKind').value=a.kind;resetConsent()},download:save});
 busy(false);
