@@ -21,7 +21,9 @@ export function playerModelVertices(model,state,uvOut){
  // sceneModelVertices accepts numeric positions; only scene validation requires integer cells.
  const posed=model.rig?deformPlayerMesh(model.mesh,model.rig,state):model.mesh;
  const placed={...model,mesh:posed,x:x-.5,y:y-.5,z:state.pos.z,angle:model.angle+facing*180/Math.PI};
- const vertices=sceneModelVertices({models:[placed]},state,uvOut);
+ let vertices=sceneModelVertices({models:[placed]},state,uvOut);
+ // Blended opposite rotations may collapse every triangle. Keep a visible rest-pose fallback.
+ if(model.rig&&!vertices.length)vertices=sceneModelVertices({models:[{...placed,mesh:model.mesh}]},state,uvOut);
  for(let i=1;i<vertices.length;i+=9)vertices[i]+=height;
  return vertices;
 }
