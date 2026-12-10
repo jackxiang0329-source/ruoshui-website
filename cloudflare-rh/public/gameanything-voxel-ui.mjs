@@ -65,3 +65,10 @@ $('gaPlayerReset').onclick=()=>{try{const w=draft();delete w.playerModel;set(w)}
 $('gaRigApply').onclick=()=>{try{const w=draft();if(!w.playerModel)throw Error('请先设置玩家模型');const raw=$('gaRigInput').value;if(raw.length>24000)throw Error('骨骼配置超限');set({...w,playerModel:validatePlayerModel({...w.playerModel,rig:JSON.parse(raw)})})}catch(e){$('gaPlayerStatus').textContent=e.message}};
 $('gaRigRemove').onclick=()=>{try{const w=draft();if(!w.playerModel?.rig)throw Error('无骨骼配置');delete w.playerModel.rig;set(w)}catch(e){$('gaPlayerStatus').textContent=e.message}};
 $('gaRigExample').onclick=()=>{try{const w=draft();if(!w.playerModel)throw Error('请先设置玩家模型');const count=w.playerModel.mesh.positions.length/3;const clip=a=>({duration:60,frames:[{tick:0,angles:[0]},{tick:30,angles:[a]},{tick:60,angles:[0]}]});$('gaRigInput').value=JSON.stringify({version:1,joints:[{parent:-1,pivot:[0,0,0],axis:'y'}],weights:Array.from({length:count},()=>[0,0,1]),clips:{idle:clip(12),walk:clip(25),jump:clip(40)}});$('gaPlayerStatus').textContent='已填入单骨骼旋转示例，请点击应用。'}catch(e){$('gaPlayerStatus').textContent=e.message}};
+
+$('gaRigQuaternion').onclick=()=>{try{
+ const w=draft();if(!w.playerModel)throw Error('请先设置玩家模型');
+ const count=w.playerModel.mesh.positions.length/3,I=[0,0,0,1],q=(a,k)=>{const r=a*Math.PI/360,v=[0,0,0,Math.cos(r)];v[k]=Math.sin(r);return v},clip=(a,k)=>({duration:60,frames:[{tick:0,rotations:[I]},{tick:30,rotations:[q(a,k)]},{tick:60,rotations:[I]}]});
+ $('gaRigInput').value=JSON.stringify({version:2,joints:[{parent:-1,pivot:[0,0,0]}],weights:Array.from({length:count},()=>[0,0,1]),clips:{idle:clip(12,1),walk:clip(25,2),jump:clip(40,0)}});
+ $('gaPlayerStatus').textContent='已填入版本2四元数示例，请点击应用。';
+}catch(e){$('gaPlayerStatus').textContent=e.message}};
