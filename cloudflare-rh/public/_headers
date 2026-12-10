@@ -164,3 +164,14 @@
 
 /network-lab-core.mjs
   Cache-Control: no-cache
+
+/public-catalog.html
+  Cache-Control: no-cache
+  Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'
+/public-catalog
+  Cache-Control: no-cache
+  Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'
+/public-catalog.mjs
+  Cache-Control: no-cache
+/public-catalog.css
+  Cache-Control: no-cache
