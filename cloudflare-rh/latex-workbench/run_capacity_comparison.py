@@ -33,7 +33,7 @@ def verified_overlay(directory, pins):
     return report
 
 
-def trial(label, image, overlay, report, candidate, output, repetitions):
+def trial(label, image, overlay, report, candidate, output, repetitions, fixture="article"):
     cid = docker("run", "--detach", "--rm", "--pull", "never",
                  "--security-opt", "no-new-privileges:true",
                  "--publish", "127.0.0.1::80", image)
@@ -66,6 +66,8 @@ def trial(label, image, overlay, report, candidate, output, repetitions):
         else:
             raise RuntimeError("Local test editor did not start")
         flags = ["--capacity-baseline"] if candidate is None else ["--capacity-engine-dir", str(candidate)]
+        if fixture == "book":
+            flags.append("--capacity-book-trials")
         command = [sys.executable, "-u", str(HERE / "test-browser.py"),
                    "--mode", "chinese-fonts", "--engine", "lua", "--font-repetitions", str(repetitions),
                    "--local-only", "--require-chinese-overlay", "--overlay-report", str(report), *flags]
@@ -77,9 +79,11 @@ def trial(label, image, overlay, report, candidate, output, repetitions):
         docker("stop", "--time", "5", cid)
 
 
-def summarize_trial_log(path, repetitions, exit_code):
+def summarize_trial_log(path, repetitions, exit_code, fixture="article"):
     """Require one explicit terminal result per planned trial; no inferred pass."""
-    rows = {f"lua/article/cold-{i}": {"status": "missing"} for i in range(1, repetitions + 1)}
+    if fixture not in ("article", "book"):
+        raise ValueError("Unexpected trial fixture")
+    rows = {f"lua/{fixture}/cold-{i}": {"status": "missing"} for i in range(1, repetitions + 1)}
     started = set()
     cold_processes = set()
     issues = []
@@ -88,7 +92,7 @@ def summarize_trial_log(path, repetitions, exit_code):
     with path.open(encoding="utf-8", errors="replace") as handle:
         for line in handle:
             line = line.rstrip("\r\n")
-            match = re.fullmatch(r"START: (lua/article/cold-\d+)", line)
+            match = re.fullmatch(r"START: (lua/(?:article|book)/cold-\d+)", line)
             if match:
                 label = match[1]
                 if label not in rows or label in started:
@@ -96,7 +100,7 @@ def summarize_trial_log(path, repetitions, exit_code):
                 else:
                     started.add(label)
                 continue
-            match = re.fullmatch(r"COLD-PROCESS: (lua/article/cold-\d+)", line)
+            match = re.fullmatch(r"COLD-PROCESS: (lua/(?:article|book)/cold-\d+)", line)
             if match:
                 label = match[1]
                 if label not in started or label in cold_processes or rows[label]["status"] != "missing":
@@ -105,7 +109,7 @@ def summarize_trial_log(path, repetitions, exit_code):
                     cold_processes.add(label)
                     rows[label]["freshBrowser"] = True
                 continue
-            match = re.fullmatch(r"TRIAL-RESULT: (lua/article/cold-\d+) (pass|fail)", line)
+            match = re.fullmatch(r"TRIAL-RESULT: (lua/(?:article|book)/cold-\d+) (pass|fail)", line)
             if match:
                 label, status = match.groups()
                 if label not in started or label not in rows or rows[label]["status"] != "missing":
@@ -113,7 +117,7 @@ def summarize_trial_log(path, repetitions, exit_code):
                 else:
                     rows[label]["status"] = status
                 continue
-            match = re.fullmatch(r"CAPACITY: (lua/article/cold-\d+) (.+)", line)
+            match = re.fullmatch(r"CAPACITY: (lua/(?:article|book)/cold-\d+) (.+)", line)
             if match:
                 label, raw = match.groups()
                 try:
@@ -143,6 +147,7 @@ def main():
     parser.add_argument("--candidate", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--repetitions", type=int, choices=range(1, 6), default=3)
+    parser.add_argument("--fixture", choices=("article", "book"), default="article")
     args = parser.parse_args()
     if not re.fullmatch(r"sha256:[a-f0-9]{64}", args.image):
         parser.error("Image must be an immutable local sha256 ID, never a tag")
@@ -156,14 +161,14 @@ def main():
     for label, pair in (("baseline", None), ("candidate", args.candidate)):
         try:
             results[label] = {"exitCode": trial(label, args.image, args.overlay, report, pair,
-                                                args.output, args.repetitions)}
+                                                args.output, args.repetitions, args.fixture)}
         except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
             results[label] = {"exitCode": None, "infrastructureError": str(error)[:2000]}
         results[label]["browserEvidence"] = summarize_trial_log(
-            args.output / (label + ".log"), args.repetitions, results[label]["exitCode"])
+            args.output / (label + ".log"), args.repetitions, results[label]["exitCode"], args.fixture)
         # Persist after each run, even if the next trial fails.
         evidence = {"schema": 1, "scope": SCOPE, "image": args.image,
-                    "candidate": candidate, "repetitions": args.repetitions,
+                    "candidate": candidate, "repetitions": args.repetitions, "fixture": args.fixture,
                     "trials": results, "releaseReady": False}
         (args.output / "comparison.json").write_text(json.dumps(evidence, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(evidence, indent=2))
