@@ -1,5 +1,6 @@
 import {validateVoxel,createVoxelState,voxelKey} from './gameanything-voxel.mjs';
 import {createPhysicsState,canOccupy,stepPhysics,climbPhysics,advancePhysics,PHYSICS_DT,PHYSICS_RADIUS,PHYSICS_SPEED} from './gameanything-physics.mjs';
+import {actorPose,actorParts,appendActorMesh} from './gameanything-actor.mjs';
 import {voxelMatrixMultiply,voxelPerspective,voxelLookAt,voxelCamera,voxelMesh,createVoxelGL} from './gameanything-voxel-webgl.mjs';
 // Mount owns all frame scheduling, input handlers and GPU resources.
 export function mountPhysics(root,world){
@@ -20,14 +21,14 @@ export function mountPhysics(root,world){
   const p=state.pos;map.textContent=world.layers[p.z].map((r,y)=>[...r].map((c,x)=>p.x===x&&p.y===y?'@':c==='C'&&state.coins.includes(p.z+':'+y+':'+x)?'.':c).join(' ')).join('\n');
   status.textContent=(state.won?'通关！':running?'试玩中':'已暂停')+' · 楼层 '+(p.z+1)+' · 金币 '+state.coins.length+'/'+world.layers.flat().join('').split('C').slice(1).length+' · 坐标 '+state.x.toFixed(2)+', '+state.y.toFixed(2)+' · 跳跃高度 '+state.height.toFixed(2)+' · '+(gpu?'WebGL':'文字地图');
  }
- function stop(){running=false;if(frame!==null)win.cancelAnimationFrame(frame);frame=null;last=null;acc=0;resetInput()}
+ function stop(){running=false;state={...state,moving:false};if(frame!==null)win.cancelAnimationFrame(frame);frame=null;last=null;acc=0;resetInput()}
  function tick(t){
   frame=null;if(disposed||!running)return;
   const elapsed=last===null?0:Math.max(0,(t-last)/1000);last=t;
   const actions=Object.fromEntries([...held,...pointers.values()].map(a=>[a,true]));
   const before=state,r=advancePhysics(world,state,actions,acc,elapsed);state=r.state;acc=r.accumulator;
   if(state.won){stop();show();return}
-  if(before.x!==state.x||before.y!==state.y||before.height!==state.height||before.coins.length!==state.coins.length)show();
+  if(before.x!==state.x||before.y!==state.y||before.height!==state.height||before.coins.length!==state.coins.length||before.moving!==state.moving||before.grounded!==state.grounded)show();
   frame=win.requestAnimationFrame(tick);
  }
  function resume(){if(disposed||running||state.won||doc.hidden)return;running=true;last=null;acc=0;show();frame=win.requestAnimationFrame(tick)}
@@ -55,6 +56,6 @@ export function mountPhysics(root,world){
 }
 export function standalonePhysics(raw){
  const world=validateVoxel(raw),data=JSON.stringify(world).replace(/[<>&\u2028\u2029]/g,c=>'\\u'+c.charCodeAt(0).toString(16).padStart(4,'0'));
- const code='const PHYSICS_DT='+PHYSICS_DT+',PHYSICS_RADIUS='+PHYSICS_RADIUS+',PHYSICS_SPEED='+PHYSICS_SPEED+';\n'+[createVoxelState,voxelKey,createPhysicsState,canOccupy,stepPhysics,climbPhysics,advancePhysics,voxelMatrixMultiply,voxelPerspective,voxelLookAt,voxelCamera,voxelMesh,createVoxelGL,mountPhysics].map(f=>f.toString()).join('\n');
+ const code='const PHYSICS_DT='+PHYSICS_DT+',PHYSICS_RADIUS='+PHYSICS_RADIUS+',PHYSICS_SPEED='+PHYSICS_SPEED+';\n'+[createVoxelState,voxelKey,createPhysicsState,canOccupy,stepPhysics,climbPhysics,advancePhysics,voxelMatrixMultiply,voxelPerspective,voxelLookAt,voxelCamera,actorPose,actorParts,appendActorMesh,voxelMesh,createVoxelGL,mountPhysics].map(f=>f.toString()).join('\n');
  return '<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'unsafe-inline\'; style-src \'unsafe-inline\'; connect-src \'none\'; base-uri \'none\'; form-action \'none\'"><title>弱水百宝箱 · 连续运动</title><style>body{font:18px/1.6 system-ui;max-width:700px;margin:auto;padding:16px}button{font:inherit;padding:10px}</style><main id="game"></main><script>'+code+'\nmountPhysics(document.getElementById("game"),'+data+');</script></html>';
 }
