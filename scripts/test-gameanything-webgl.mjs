@@ -57,4 +57,11 @@ for(const [accessory,parts] of [['none',12],['cap',14],['pack',13],['helmet',13]
  eq(calls.filter(c=>c[0]==='uniform1f').map(c=>c[2]),[1,4,0]);
 }
 outfitGPU.dispose();
+const customFixture=fakeGL(),customGPU=createVoxelGL(customFixture.canvas);
+const customWorld={...sampleVoxel,materials:{pattern:'checker'},playerModel:{mesh:{version:1,positions:[-.25,0,0,.25,0,0,0,.5,0],indices:[0,1,2,0,0,0]},angle:0,scale:.7,color:'#aabbcc'}};
+customGPU.draw(customWorld,state,0);
+const customDraws=customFixture.calls.filter(c=>c[0]==='drawArrays');
+eq(customDraws.length,2);eq(customDraws[1][3],3);eq(customDraws[1][2],customDraws[0][3]);
+eq(customDraws[0][3]+customDraws[1][3],voxelMesh(customWorld,state).length/9);
+eq(customFixture.calls.filter(c=>c[0]==='uniform1f').map(c=>c[2]),[1,4,0]);customGPU.dispose();
 console.log('GameAnything WebGL 数学、网格、模拟GPU与离线导出：'+n+'项断言通过');
