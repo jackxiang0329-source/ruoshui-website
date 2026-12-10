@@ -28,6 +28,7 @@ runNode(['--unhandled-rejections=strict','scripts/test-ruoshui-catalog-direct.mj
 runNode(['--unhandled-rejections=strict','scripts/test-ruoshui-catalog-hyperdrive.mjs']);
 runNode(['--unhandled-rejections=strict','scripts/test-ruoshui-catalog-api.mjs']);
 runNode(['--experimental-sqlite','--unhandled-rejections=strict','scripts/test-ruoshui-catalog-api-sqlite.mjs']);
+runNode(['--experimental-sqlite','--unhandled-rejections=strict','scripts/test-ruoshui-catalog-gateway.mjs','--worker']);
 runNode(['--unhandled-rejections=strict','scripts/test-ruoshui-catalog-ui.mjs']);
 runNode(['scripts/test-ruoshui-catalog-import-plan.mjs']);
 runNode(['--unhandled-rejections=strict','scripts/test-ruoshui-catalog-release-diff.mjs']);
