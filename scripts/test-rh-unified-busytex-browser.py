@@ -7,6 +7,7 @@ ORIGIN="http://127.0.0.1:4173"
 FIXTURES=[
     ("pdflatex",r"\documentclass{article}\begin{document}RHMathUnifiedPDF\end{document}",["RHMathUnifiedPDF"]),
     ("xelatex",r"\documentclass[UTF8,fontset=fandol]{ctexart}\begin{document}中文统一编译 RHMathUnifiedXe\input{chapters/child}\end{document}",["中文统一编译","RHMathUnifiedXe","中文附件内容"]),
+    ("auto", "% !TeX program = lualatex\n"+r"\documentclass[UTF8,fontset=fandol]{ctexart}\begin{document}\ifdefined\directlua\else\errmessage{Expected LuaTeX}\fi 中文自动编译 RHMathUnifiedLua\end{document}",["中文自动编译","RHMathUnifiedLua"]),
 ]
 
 def compile_fixture(page,engine,source,tokens,forbidden=()):
@@ -73,6 +74,7 @@ with sync_playwright() as p:
         page.goto(ORIGIN+"/latex.html",wait_until="domcontentloaded",timeout=30000)
         cases=[("pdflatex",r"\documentclass{article}\begin{document}RHMathSwitchPDFOne\end{document}","RHMathSwitchPDFOne"),
                ("xelatex",r"\documentclass{article}\begin{document}RHMathSwitchXeNative\end{document}","RHMathSwitchXeNative"),
+               ("auto","% !TeX program = lualatex\n"+r"\documentclass{article}\begin{document}\ifdefined\directlua\else\errmessage{Expected LuaTeX}\fi RHMathSwitchLuaNative\end{document}","RHMathSwitchLuaNative"),
                ("pdflatex",r"\documentclass{article}\begin{document}RHMathSwitchPDFTwo\end{document}","RHMathSwitchPDFTwo")]
         for engine,source,marker in cases:
             expect(page.locator("#unifiedBusytex")).to_be_checked()
@@ -82,7 +84,24 @@ with sync_playwright() as p:
             assert not any(url.endswith("/static/latex/worker.js") or "packages.siglum.org" in url for url in requests)
         for name in ("texlive-rhmath-zh.js","texlive-rhmath-zh.data"):
             assert ORIGIN+"/texlyre/core/busytex/"+name in requests,name
-        print("PASS: same-page unified PDF -> Xe -> PDF; current PDF text and session cleanup verified",flush=True)
+        print("PASS: same-page unified PDF -> Xe -> Lua -> PDF; current PDF text and session cleanup verified",flush=True)
+    finally:context.close()
+    # 关闭统一模式后，Lua 源码仍须明确拒绝，不得请求旧内核或自动改为 Xe。
+    context=browser.new_context(service_workers="block")
+    attempted=[]
+    context.on("request",lambda req:attempted.append(req.url))
+    try:
+        page=context.new_page()
+        page.goto(ORIGIN+"/latex.html",wait_until="domcontentloaded",timeout=30000)
+        page.locator("#unifiedBusytex").uncheck()
+        page.locator("#engine").select_option("auto")
+        page.locator("#source").fill(FIXTURES[2][1])
+        page.locator("#compile").click()
+        expect(page.locator("#status")).to_contain_text("LuaLaTeX")
+        expect(page.locator("#pdfActions")).to_be_hidden()
+        assert not any(url.endswith("/static/latex/worker.js") or "packages.siglum.org" in url or "/texlyre/core/busytex/" in url for url in attempted)
+        assert page.locator('iframe[src="/texlyre/rhmath-bridge/bridge.html"]').count()==0
+        print("PASS: legacy mode rejects Lua source before engine requests",flush=True)
     finally:context.close()
     # 真实主站握手拒绝矩阵：仅篡改测试上下文内的清单响应，不改服务器或资源。
     for scenario in ("unavailable","wrong-schema","wrong-loader","wrong-runtime","partial"):
