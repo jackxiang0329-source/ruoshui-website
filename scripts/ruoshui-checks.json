@@ -142,9 +142,11 @@
         "scripts/test-ruoshui-catalog-response.mjs"
       ],
       [
+        "--unhandled-rejections=strict",
         "scripts/test-ruoshui-catalog-budget.mjs"
       ],
       [
+        "--unhandled-rejections=strict",
         "scripts/test-ruoshui-catalog-budget-integration.mjs"
       ],
       [
@@ -243,6 +245,11 @@
       [
         "--unhandled-rejections=strict",
         "scripts/test-ruoshui-catalog-backup-confirm.mjs"
+      ],
+      [
+        "scripts/preview-ruoshui-catalog-import.mjs",
+        "--check",
+        "data/catalog/approved-manifest.json"
       ],
       [
         "--experimental-sqlite",
