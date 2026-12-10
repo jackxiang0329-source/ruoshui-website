@@ -135,6 +135,9 @@
         "scripts/test-ruoshui-catalog-validation.mjs"
       ],
       [
+        "scripts/test-ruoshui-catalog-response.mjs"
+      ],
+      [
         "--experimental-sqlite",
         "scripts/test-ruoshui-account-core.mjs"
       ],
