@@ -20,11 +20,11 @@ const high={...state,pos:{x:2,y:2,z:1}};ok(voxelMesh(sampleVoxel,high).length>me
 function fakeGL(mode='ok'){
  const calls=[],gl={VERTEX_SHADER:1,FRAGMENT_SHADER:2,COMPILE_STATUS:3,LINK_STATUS:4,DEPTH_TEST:5,LEQUAL:6,COLOR_BUFFER_BIT:8,DEPTH_BUFFER_BIT:16,ARRAY_BUFFER:17,DYNAMIC_DRAW:18,FLOAT:19,TRIANGLES:20,NO_ERROR:0,
  createShader:t=>({t}),createProgram:()=>({}),createBuffer:()=>({}),getShaderParameter:()=>mode!=='compile',getProgramParameter:()=>mode!=='link',getUniformLocation:()=>({}),getAttribLocation:(p,k)=>['aPos','aNormal','aColor'].indexOf(k),isContextLost:()=>mode==='lost',getError:()=>mode==='draw'?1:0};
- for(const name of ['shaderSource','compileShader','attachShader','linkProgram','enable','depthFunc','viewport','clearColor','clear','useProgram','bindBuffer','bufferData','enableVertexAttribArray','vertexAttribPointer','uniformMatrix4fv','drawArrays','deleteBuffer','deleteProgram','deleteShader'])gl[name]=(...args)=>calls.push([name,...args]);
+ for(const name of ['shaderSource','compileShader','attachShader','linkProgram','enable','depthFunc','viewport','clearColor','clear','useProgram','bindBuffer','bufferData','enableVertexAttribArray','vertexAttribPointer','uniformMatrix4fv','uniform1f','drawArrays','deleteBuffer','deleteProgram','deleteShader'])gl[name]=(...args)=>calls.push([name,...args]);
  return {gl,calls,canvas:{width:640,height:420,getContext:()=>gl}};
 }
 const f=fakeGL(),gpu=createVoxelGL(f.canvas);gpu.draw(sampleVoxel,state,0);
-ok(f.calls.some(c=>c[0]==='enable'&&c[1]===f.gl.DEPTH_TEST));ok(f.calls.some(c=>c[0]==='drawArrays'&&c[3]===mesh.length/9));gpu.dispose();gpu.dispose();eq(f.calls.filter(c=>c[0]==='deleteBuffer').length,1);eq(f.calls.filter(c=>c[0]==='deleteShader').length,2);bad(()=>gpu.draw(sampleVoxel,state,0));
+ok(f.calls.some(c=>c[0]==='enable'&&c[1]===f.gl.DEPTH_TEST));eq(f.calls.filter(c=>c[0]==='drawArrays').reduce((sum,c)=>sum+c[3],0),mesh.length/9);ok(f.calls.filter(c=>c[0]==='drawArrays').length===2);gpu.dispose();gpu.dispose();eq(f.calls.filter(c=>c[0]==='deleteBuffer').length,1);eq(f.calls.filter(c=>c[0]==='deleteShader').length,2);bad(()=>gpu.draw(sampleVoxel,state,0));
 for(const mode of ['compile','link']){const f=fakeGL(mode);bad(()=>createVoxelGL(f.canvas));ok(f.calls.some(c=>c[0]==='deleteShader'))}
 for(const mode of ['lost','draw']){const f=fakeGL(mode),g=createVoxelGL(f.canvas);bad(()=>g.draw(sampleVoxel,state,0));g.dispose()}
 bad(()=>createVoxelGL({getContext:()=>null}));
