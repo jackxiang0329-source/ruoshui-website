@@ -108,3 +108,5 @@ WebGL 模型贴图升级：含 UV 的独立模型使用插值 UV 及 fragment sh
 本地骨骼版本2支持单位四元数[x,y,z,w]及最短弧SLERP，版本1保留原角度插值。连续试玩用独立9tick动作过渡（smoothstep，允许中途换动作），暂停冻结姿态，重开归零；离散试玩仍按步数采样。不是GLB原生蒙皮导入。
 
 实验性受限原生GLB蒙皮直接导入玩家：单独无变换网格、单根父先子后纯平移绑定树（最多8关节、逆绑定矩阵须匹配）、JOINTS_0/WEIGHTS_0（每顶点最多2非零权重）、idle/walk/jump LINEAR旋转循环、共用60Hz对齐关键帧，转换为归一化本地V2骨骼，保留已有材质/UV/PNG限制。拒绝任意绑定矩阵、平移缩放动画、CUBICSPLINE、非循环动作及扩展。原始GLB不保存；场景工程保存转换结果。
+
+骨骼CPU蒙皮优化：每个姿态按父先子后预计算3×4仿射矩阵，顶点及法线直接做双权重混合，复杂度由O(V×D)降为O(J+V)（D为骨骼深度、J为关节数、V为顶点数）。`node scripts/test-gameanything-rig-palette.mjs` 对照旧逐层算法；`node scripts/benchmark-gameanything-rig.mjs` 为可选微基准，非帧率或GPU性能测试，不以耗时作为CI门禁。原格式、碰撞及离线运行兼容；尚未增加GPU专用蒙皮。
