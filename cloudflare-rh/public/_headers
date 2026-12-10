@@ -275,3 +275,6 @@
 
 /gameanything-materials.mjs
   Cache-Control: no-cache
+
+/gameanything-texture.mjs
+  Cache-Control: no-cache
