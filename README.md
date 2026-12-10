@@ -110,3 +110,5 @@ WebGL 模型贴图升级：含 UV 的独立模型使用插值 UV 及 fragment sh
 实验性受限原生GLB蒙皮直接导入玩家：单独无变换网格、单根父先子后纯平移绑定树（最多8关节、逆绑定矩阵须匹配）、JOINTS_0/WEIGHTS_0（每顶点最多2非零权重）、idle/walk/jump LINEAR旋转循环、共用60Hz对齐关键帧，转换为归一化本地V2骨骼，保留已有材质/UV/PNG限制。拒绝任意绑定矩阵、平移缩放动画、CUBICSPLINE、非循环动作及扩展。原始GLB不保存；场景工程保存转换结果。
 
 骨骼CPU蒙皮优化：每个姿态按父先子后预计算3×4仿射矩阵，顶点及法线直接做双权重混合，复杂度由O(V×D)降为O(J+V)（D为骨骼深度、J为关节数、V为顶点数）。`node scripts/test-gameanything-rig-palette.mjs` 对照旧逐层算法；`node scripts/benchmark-gameanything-rig.mjs` 为可选微基准，非帧率或GPU性能测试，不以耗时作为CI门禁。原格式、碰撞及离线运行兼容；尚未增加GPU专用蒙皮。
+
+资产中心升级为IndexedDB事务库（48项/每项3版本/800万字符；独立资产包400万字符），首次初始化复制旧localStorage库，旧键保留且不再同步。读写事务比较完整快照，避免跨标签页覆盖；BroadcastChannel及焦点刷新。禁止静默回退到旧库，数据库不可用或旧存档损坏时提示错误，未删除旧数据。浏览器实际存储配额仍可能更小；无账号隔离或云同步。
