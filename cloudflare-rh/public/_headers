@@ -167,3 +167,8 @@
   Cache-Control: no-cache
 /gameanything-story-ui.mjs
   Cache-Control: no-cache
+
+/gameanything-grid.mjs
+  Cache-Control: no-cache
+/gameanything-grid-ui.mjs
+  Cache-Control: no-cache
