@@ -1,5 +1,19 @@
 \set ON_ERROR_STOP on
 -- Disposable fixture database only. Never execute against production.
+-- Fail before any DDL or DML unless the operator explicitly confirms a disposable fixture.
+\if :{?ruoshui_fixture}
+\else
+\set ruoshui_fixture ''
+\endif
+SELECT (:'ruoshui_fixture' = 'disposable-ci-only'
+ AND current_database() = 'rs_catalog'
+ AND session_user = 'postgres' AND current_user = 'postgres'
+ AND to_regclass('public.rs_public_catalog') IS NULL
+ AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname = 'rs_catalog_reader')) AS fixture_confirmed \gset
+\if :fixture_confirmed
+\else
+DO $ BEGIN RAISE EXCEPTION 'Refusing fixture: require explicit opt-in and a fresh disposable rs_catalog database'; END $;
+\endif
 BEGIN;
 \ir ../cloudflare-rh/catalog-migrations/postgres/0001_public_catalog.sql
 \ir ../cloudflare-rh/catalog-migrations/postgres/0001_public_catalog.sql
