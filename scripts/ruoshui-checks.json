@@ -152,6 +152,9 @@
         "scripts/test-ruoshui-catalog-pool-integration.mjs"
       ],
       [
+        "scripts/test-ruoshui-catalog-pg-driver-guard.mjs"
+      ],
+      [
         "--experimental-sqlite",
         "scripts/test-ruoshui-account-core.mjs"
       ],
