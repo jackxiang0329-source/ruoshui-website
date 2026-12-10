@@ -63,3 +63,5 @@ RHMath 专业出版复用现有 chat-demo 衍生聊天端：完整回复可通�
 The repository contains an online study room, a private multi-model chat application, and a mathematical research observatory. See the [unified deployment and technical guide](docs/DEPLOY.zh-CN.md) for setup, configuration, and technical details. Historical files remain available in Git.
 
 GameAnything 本机工作台新增第一人称迷宫（`cloudflare-rh/public/gameanything-explore.html`），复用 2D 地图 JSON，Canvas 射线投射、离散转向、碰撞、金币及出口校验、离线 HTML 导出；非通用 3D 引擎，未完成真实浏览器验收。
+
+迷宫数据与显示模式分离：AI 游戏创作和本机可视化地图编辑器均可切换 2D / 第一人称 2.5D 试玩与 HTML 导出；沿用 grid 工程格式与历史版本，不增加模型请求或迁移存档。
