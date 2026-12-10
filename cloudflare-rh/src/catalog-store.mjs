@@ -29,7 +29,7 @@ export function createCatalogStore(config={}){
  let run;try{run=createCatalogQueryBudget({timeoutMs,maxInFlight,admit})}catch{throw fail(503,'Catalog backend unavailable')}
  async function rows(query,params,max){
   try{const response=await run(()=>backend==='d1'?d1.prepare(query).bind(...params).all():postgres.query(query,params));
-   if(backend==='d1'&&response?.success!==undefined&&response.success!==true)throw Error('Invalid response');
+   if(backend==='d1'&&response?.success!==true)throw Error('Invalid response');
    const result=backend==='d1'?response?.results:response?.rows;
    if(!Array.isArray(result)||result.length>max)throw Error('Invalid response');
    const output=[];for(let i=0;i<result.length;i++){if(!Object.hasOwn(result,i))throw Error('Sparse response');output.push(item(result[i]))}return output;
