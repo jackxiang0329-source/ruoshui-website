@@ -1,4 +1,5 @@
-import {validateGrid,standaloneGrid,mountGrid,sampleGrid} from './gameanything-grid.mjs';
+import {validateGrid,sampleGrid} from './gameanything-grid.mjs';
+import {previewMaze,exportMaze} from './gameanything-maze-view.mjs';
 import {parseMazeRequest,generateMaze,verifyMaze} from './gameanything-maze-generator.mjs';
 const $=id=>document.getElementById(id),input=$('gaGridInput'),status=$('gaGridStatus'),editor=$('gaGridEditor'),preview=$('gaGridPreview');
 let revision=0;const route=$('gaMazeRoute');
@@ -16,7 +17,8 @@ $('gaMazeVerify').onclick=()=>{try{report(verifyMaze(raw()))}catch(e){route.valu
 $('gaGridSample').onclick=()=>set(sampleGrid);
 $('gaGridDraw').onclick=()=>{try{draw(raw());status.textContent='已刷新编辑器，尚未验证可达性。'}catch(e){status.textContent=e.message}};
 $('gaGridFile').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;const current=++revision;try{if(f.size>24000)throw Error('文件超长');const t=await f.text();if(current!==revision)return;if(t.length>8000)throw Error('文本超长');set(validateGrid(JSON.parse(t)))}catch(err){if(current===revision)status.textContent='导入失败：'+err.message}};
-$('gaGridPlay').onclick=()=>attempt(m=>mountGrid(preview,m));
+$('gaGridView').onchange=()=>{preview.replaceChildren();status.textContent='展示方式已切换；地图数据不变，请重新试玩。'};
+$('gaGridPlay').onclick=()=>attempt(m=>previewMaze(preview,m,$('gaGridView').value));
 $('gaGridJson').onclick=()=>attempt(m=>save(JSON.stringify(m,null,2),'ruoshui-maze.json','application/json'));
-$('gaGridHtml').onclick=()=>attempt(m=>save(standaloneGrid(m),'ruoshui-maze.html','text/html;charset=utf-8'));
+$('gaGridHtml').onclick=()=>attempt(m=>{const out=exportMaze(m,$('gaGridView').value);save(out.html,out.name,'text/html;charset=utf-8')});
 set(sampleGrid);
