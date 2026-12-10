@@ -1,29 +1,35 @@
 import {readModelProfile} from './latex-ai-shared-profile.js';
 import {aiEndpoint,requestAiProject} from './latex-ai-project.js';
-import {gameMessages,revisionMessages,repairMessages,validateGameReply,capGameRequest,createGameHistory} from '../public/gameanything-ai-core.mjs';
+import {gameMessages,revisionMessages,repairMessages,validateGameReply,capGameRequest,createGameHistory,attachGameImages,GAME_IMAGE_COUNT,GAME_IMAGE_SOURCE_LIMIT} from '../public/gameanything-ai-core.mjs';
+import {prepareGameImages} from './gameanything-ai-images.js';
 import {mountQuiz,standaloneQuiz} from '../public/gameanything-quiz.mjs';
 import {mountStory,standaloneStory} from '../public/gameanything-story.mjs';
 import {mountGrid,standaloneGrid} from '../public/gameanything-grid.mjs';
 const $=id=>document.getElementById(id),status=$('gaAiStatus'),preview=$('gaAiPreview'),output=$('gaAiOutput'),draft=$('gaAiDraft');
-const fields=['gaAiProtocol','gaAiEndpoint','gaAiModel','gaAiKey','gaAiKind','gaAiPrompt','gaAiConsent','gaAiDraft'].map($);
+const fields=['gaAiProtocol','gaAiEndpoint','gaAiModel','gaAiKey','gaAiKind','gaAiPrompt','gaAiConsent','gaAiDraft','gaAiImages','gaAiVisionConsent'].map($);
 const history=createGameHistory();let active=null;
-function resetConsent(){ $('gaAiConsent').checked=false }
+function resetConsent(){ $('gaAiConsent').checked=false;$('gaAiVisionConsent').checked=false }
 function buttons(){const has=!!history.current();$('gaAiJson').disabled=$('gaAiHtml').disabled=!!active||!has;$('gaAiUndo').disabled=!!active||!history.canUndo();$('gaAiRevise').disabled=!!active||!has;$('gaAiRepair').disabled=!!active||!draft.value.trim();$('gaAiLocal').disabled=!!active||!draft.value.trim()}
 function busy(value){fields.forEach(el=>el.disabled=value);$('gaAiLoad').disabled=$('gaAiRun').disabled=value;$('gaAiCancel').disabled=!value;buttons()}
 function render(artifact){output.value=JSON.stringify(artifact.game,null,2);({quiz:mountQuiz,story:mountStory,grid:mountGrid}[artifact.kind])(preview,artifact.game);buttons()}
 function accept(kind,raw){const a=history.commit(kind,raw);render(a);draft.value='';buttons();return a}
 function save(text,name,type){const url=URL.createObjectURL(new Blob([text],{type})),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
-for(const el of fields.filter(el=>el!==$('gaAiConsent')))el.addEventListener('input',()=>{resetConsent();buttons()});
+for(const el of fields.filter(el=>el!==$('gaAiConsent')&&el!==$('gaAiVisionConsent')))el.addEventListener('input',()=>{resetConsent();buttons()});
 $('gaAiLoad').onclick=()=>{if(active)return;try{const p=readModelProfile(localStorage);if(!p)throw Error('尚无共享模型配置');if(!confirm('载入 '+p.endpoint+' / '+p.model+'？将清空本页密钥，不发送请求。'))return;$('gaAiProtocol').value=p.protocol;$('gaAiEndpoint').value=p.endpoint;$('gaAiModel').value=p.model;$('gaAiKey').value='';resetConsent();status.textContent='已载入非密钥配置，请重新输入密钥。'}catch{status.textContent='无法载入共享配置，请手动填写。'}};
 async function run(mode){if(active)return;let timer,controller;try{
  if(!$('gaAiConsent').checked)throw Error('请先确认本次模型调用费用及数据发送');
  const prior=history.current(),kind=$('gaAiKind').value,protocol=$('gaAiProtocol').value,endpoint=$('gaAiEndpoint').value.trim(),model=$('gaAiModel').value.trim(),key=$('gaAiKey').value.trim(),prompt=$('gaAiPrompt').value;
  if(mode==='revise'&&(!prior||prior.kind!==kind))throw Error('请选择当前游戏的原类型后修改');
- const messages=mode==='revise'?revisionMessages(kind,prior.game,prompt):mode==='repair'?repairMessages(kind,draft.value,prompt):gameMessages(kind,prompt);
+ const baseMessages=mode==='revise'?revisionMessages(kind,prior.game,prompt):mode==='repair'?repairMessages(kind,draft.value,prompt):gameMessages(kind,prompt);
  if(!key||!model||model.length>190||key.length>4096||endpoint.length>500)throw Error('模型配置无效');
+ const files=Array.from($('gaAiImages').files||[]);
+ if(files.length>GAME_IMAGE_COUNT||files.some(f=>!f.size||f.size>GAME_IMAGE_SOURCE_LIMIT||!['image/png','image/jpeg','image/webp'].includes(f.type)))throw Error('最多3张，每张2 MiB以内 PNG、JPEG 或静态 WebP');
+ if(files.length&&!$('gaAiVisionConsent').checked)throw Error('请确认所选模型支持视觉，并明确授权发送图片');
  const dest=aiEndpoint(endpoint,protocol,model),scope=mode==='revise'?'当前完整游戏和修改要求':mode==='repair'?'待修复草稿和修复要求':'创作需求';
- if(!confirm('将'+scope+'发送给 '+new URL(dest).origin+' 的 '+model+' 模型。请确认不含私人数据。仅调用一次，不自动重试。确认？'))return;
+ if(!confirm('将'+scope+'发送给 '+new URL(dest).origin+' 的 '+model+' 模型。'+(files.length?'还将发送 '+files.length+' 张本地缩放并重编码的参考图。':'不发送图片。')+'请确认不含私人数据。仅调用一次，不自动重试。确认？'))return;
  controller=new AbortController();active=controller;busy(true);timer=setTimeout(()=>controller.abort(),120000);status.textContent='正在请求模型（最多一次）；原游戏保留……';
+ const images=files.length?await prepareGameImages(files,controller.signal):[];controller.signal.throwIfAborted();
+ const messages=attachGameImages(baseMessages,images);
  let reported='';
  const raw=await requestAiProject({endpoint,model,key,protocol,messages,signal:controller.signal,onMetadata:m=>{reported=m.model},fetcher:(url,options)=>fetch(url,{...options,body:JSON.stringify(capGameRequest(JSON.parse(options.body),protocol))})});
  controller.signal.throwIfAborted();
