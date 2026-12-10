@@ -1,0 +1,36 @@
+import assert from 'node:assert/strict';
+import {DatabaseSync} from 'node:sqlite';
+import {readFileSync,mkdtempSync,rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+let n=0;const eq=(a,b)=>{assert.deepEqual(a,b);n++};const bad=f=>{assert.throws(f);n++};
+const dir=mkdtempSync(join(tmpdir(),'ruoshui-audit-')),path=join(dir,'fixture.sqlite');
+const sql=name=>readFileSync(new URL('../cloudflare-rh/catalog-migrations/d1/'+name,import.meta.url),'utf8');
+const migrations=[sql('0001_public_catalog.sql'),sql('0002_catalog_audit.sql')];
+const a='a'.repeat(64),b='b'.repeat(64),c='c'.repeat(64),t='2026-12-10T00:00:00Z';
+const entry=(id,approvalRef)=>JSON.stringify({id,approvalRef,title:'合成测试'});
+let db;
+try{
+ db=new DatabaseSync(path);db.exec('PRAGMA foreign_keys=ON');for(let i=0;i<2;i++)for(const migration of migrations)db.exec(migration);
+ eq(db.prepare('PRAGMA foreign_keys').get().foreign_keys,1);
+ const release=(...p)=>db.prepare('INSERT INTO rs_catalog_releases VALUES(?,?,?,?)').run(...p);
+ const event=(...p)=>db.prepare('INSERT INTO rs_catalog_events VALUES(?,?,?,?,?,?)').run(...p);
+ db.prepare('INSERT INTO rs_public_catalog VALUES(?,?,?,?,?)').run('physics-a','physics','合成测试',1,t);
+ bad(()=>release(0,a,0,a));bad(()=>release(1,b,0,a));bad(()=>release(0,'x'.repeat(64),null,null));
+ eq(release(0,a,null,null).changes,1);bad(()=>release(2,c,0,a));bad(()=>release(1,b,0,c));bad(()=>release(1,a,0,a));bad(()=>release(1,b,null,null));
+ eq(event(0,'physics-a','added','approve-a',null,entry('physics-a','approve-a')).changes,1);
+ bad(()=>event(0,'physics-a','added','different',null,entry('physics-a','different')));
+ bad(()=>event(9,'physics-a','updated','approve-b',entry('physics-a','approve-a'),entry('physics-a','approve-b')));
+ eq(release(1,b,0,a).changes,1);
+ for(const args of [[1,'physics-a','updated','approve-a',entry('physics-a','approve-a'),entry('physics-a','approve-a')],[1,'physics-a','updated','approve-b',null,entry('physics-a','approve-b')],[1,'physics-a','withdrawn','approve-b',entry('physics-a','approve-a'),null],[1,'physics-a','updated','approve-b',entry('physics-a','approve-a'),'{}'],[1,'physics-a','updated','approve-b',entry('physics-a','approve-a'),entry('wrong','approve-b')],[1,'physics-a','updated','approve-b',entry('physics-a','approve-a'),entry('physics-a','wrong')],[1,'physics-a','updated','approve-b',entry('physics-a','approve-a'),'{'],[1,'missing','added','approve-b',null,entry('missing','approve-b')]])bad(()=>event(...args));
+ eq(event(1,'physics-a','withdrawn',null,entry('physics-a','approve-a'),null).changes,1);
+ db.exec('UPDATE rs_public_catalog SET published=0');
+ for(const statement of ['UPDATE rs_catalog_releases SET digest=digest','DELETE FROM rs_catalog_releases WHERE version=1',"INSERT OR REPLACE INTO rs_catalog_releases VALUES(0,'"+a+"',NULL,NULL)",'UPDATE rs_catalog_events SET kind=kind','DELETE FROM rs_catalog_events WHERE version=1','DELETE FROM rs_public_catalog'])bad(()=>db.exec(statement));
+ bad(()=>db.prepare('INSERT OR REPLACE INTO rs_catalog_events VALUES(?,?,?,?,?,?)').run(1,'physics-a','added','approve-c',null,entry('physics-a','approve-c')));
+ db.exec('BEGIN');eq(release(2,c,1,b).changes,1);eq(event(2,'physics-a','restored','approve-c',entry('physics-a','approve-a'),entry('physics-a','approve-c')).changes,1);db.exec('UPDATE rs_public_catalog SET published=1');db.exec('ROLLBACK');
+ eq(db.prepare('SELECT count(*) AS n FROM rs_catalog_releases').get().n,2);eq(db.prepare('SELECT count(*) AS n FROM rs_catalog_events').get().n,2);eq(db.prepare('SELECT published FROM rs_public_catalog').get().published,0);
+ db.close();db=new DatabaseSync(path);db.exec('PRAGMA foreign_keys=ON');for(const migration of migrations)db.exec(migration);
+ eq(db.prepare('SELECT digest FROM rs_catalog_releases WHERE version=1').get().digest,b);eq(db.prepare('SELECT kind FROM rs_catalog_events WHERE version=1').get().kind,'withdrawn');eq(db.prepare('PRAGMA foreign_key_check').all(),[]);eq(db.prepare('PRAGMA integrity_check').get().integrity_check,'ok');
+ db.exec('BEGIN');eq(release(2,c,1,b).changes,1);eq(event(2,'physics-a','restored','approve-c',entry('physics-a','approve-a'),entry('physics-a','approve-c')).changes,1);db.exec('UPDATE rs_public_catalog SET published=1');db.exec('COMMIT');eq(db.prepare('SELECT published FROM rs_public_catalog').get().published,1);eq(db.prepare('SELECT count(*) AS n FROM rs_catalog_events').get().n,3);
+}finally{db?.close();rmSync(dir,{recursive:true,force:true})}
+console.log('Catalog audit schema: '+n+' assertions passed (real temporary SQLite file)');
