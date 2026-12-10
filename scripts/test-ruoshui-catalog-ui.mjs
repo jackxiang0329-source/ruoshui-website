@@ -17,5 +17,21 @@ for(const [code,message] of [[404,'公开目录暂未启用。'],[429,'查询过
 el.subject.value='math';el.browse.events.click();await answer({items:[item('a','physics')],nextAfter:null});eq(el.status.textContent,'目录返回的数据无效。');
 el.browse.events.click();await answer({items:[item('a')],nextAfter:'a'});eq(el.status.textContent,'目录返回的数据无效。');
 el.browse.events.click();await answer({items:[item('a')],nextAfter:null});eq(el.status.textContent,'本页 1 条公开目录。');eq(el.results.attrs['aria-busy'],'false');
+// Align browser response validation with the server's calendar and Unicode contract.
+for(const publishedAt of ['2026-02-30T00:00:00Z','2025-02-29T00:00:00Z','0000-01-01T00:00:00Z','2026-12-10T24:00:00Z','2026-12-10t00:00:00z']){
+ el.browse.events.click();await answer({items:[{...item('a'),publishedAt}],nextAfter:null});eq(el.status.textContent,'目录返回的数据无效。');eq(el.results.children.length,0);
+}
+for(const title of [' ','a\0b','\ud800','中'.repeat(513),'😀'.repeat(513)]){
+ el.browse.events.click();await answer({items:[item('a','math',title)],nextAfter:null});eq(el.status.textContent,'目录返回的数据无效。');eq(el.results.children.length,0);
+}
+for(const [title,publishedAt] of [['😀'.repeat(512),'2024-02-29T00:00:00Z'],['中'.repeat(512),'0001-01-01T00:00:00Z']]){
+ el.browse.events.click();await answer({items:[{...item('a','math',title),publishedAt}],nextAfter:null});eq(el.status.textContent,'本页 1 条公开目录。');eq(el.results.children[0].children[0].textContent,title);
+}
+// A late response must not render after the request's own timeout, even if a fetch shim ignores abort.
+const originalTimer=globalThis.setTimeout;let fire;
+try{globalThis.setTimeout=(fn,ms,...args)=>{if(ms===8000){fire=fn;return 0}return originalTimer(fn,ms,...args)};
+ el.browse.events.click();fire();eq(calls.at(-1).options.signal.aborted,true);await answer({items:[item('a')],nextAfter:null});eq(el.status.textContent,'查询超时，请重试。');eq(el.results.children.length,0);eq(el.results.attrs['aria-busy'],'false');
+ el.browse.events.click();let finishJson;pending.shift()({status:200,ok:true,json:()=>new Promise(r=>{finishJson=r})});await settle();fire();finishJson({items:[item('a')],nextAfter:null});await settle();eq(el.status.textContent,'查询超时，请重试。');eq(el.results.children.length,0);eq(el.results.attrs['aria-busy'],'false');
+}finally{globalThis.setTimeout=originalTimer}
 const html=await readFile(new URL('../cloudflare-rh/public/public-catalog.html',import.meta.url),'utf8');const css=await readFile(new URL('../cloudflare-rh/public/public-catalog.css',import.meta.url),'utf8');for(const id of ids)eq(html.includes('id="'+id+'"'),true);eq(css.includes('@media(max-width:480px)'),true);eq(html.includes('aria-live="polite"'),true);eq(html.includes('width=device-width'),true);
 console.log('Catalog UI: '+n+' assertions passed (mock DOM and fetch; no browser)');
