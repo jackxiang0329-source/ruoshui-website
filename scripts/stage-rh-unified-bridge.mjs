@@ -21,7 +21,8 @@ async function inventory(root,dir='',result=[]){
  }
  return result;
 }
-export async function stageBridge(input,output){
+async function inspectBridge(input,requireManifest=false){
+ const rootStat=await lstat(input);if(!rootStat.isDirectory())throw Error('桥接根目录必须为真实目录');
  const root=await realpath(input),paths=(await inventory(root)).sort();
  for(const p of ['bridge.html',...sourceNames])if(!paths.includes(p))throw Error('缺少桥接页面或对应源码：'+p);
  const files={};let total=0;
@@ -38,9 +39,16 @@ export async function stageBridge(input,output){
  const manifestBytes=Buffer.from(JSON.stringify(manifest,null,2)+'\n');
  // CI 产物已含安装清单；只接受与本轮完整字节重算结果精确一致的清单。
  const prior=await lstat(join(root,'installation.json')).catch(error=>{if(error.code==='ENOENT')return null;throw error});
+ if(requireManifest&&!prior)throw Error('缺少桥接安装清单');
  if(prior){
   if(!prior.isFile()||prior.size!==manifestBytes.length||prior.size>MAX_MANIFEST||!(await readFile(join(root,'installation.json'))).equals(manifestBytes))throw Error('已有安装清单与实际桥接字节不一致');
  }
+ return {root,paths,files,manifest,manifestBytes};
+}
+// 发布前复核已经落盘的全部桥接文件；不写文件，不把清单当作可信签名。
+export async function verifyStagedBridge(input){return (await inspectBridge(input,true)).manifest;}
+export async function stageBridge(input,output){
+ const {root,paths,files,manifest,manifestBytes}=await inspectBridge(input);
  await mkdir(output,{recursive:false});
  for(const p of paths){
   const data=await readFile(join(root,p));if(JSON.stringify(digest(data))!==JSON.stringify(files[p]))throw Error('复制期间桥接文件发生变化');
