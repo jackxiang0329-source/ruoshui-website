@@ -301,3 +301,6 @@
 
 /gameanything-player-model.mjs
   Cache-Control: no-cache
+
+/gameanything-rig.mjs
+  Cache-Control: no-cache
