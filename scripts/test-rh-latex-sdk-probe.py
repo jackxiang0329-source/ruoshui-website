@@ -49,16 +49,24 @@ def remote_runtime_identity(local):
     # Reuse its extracted digest rather than fetch a second copy of the manifest.
     expected=local["upstreamWasmSha256"]
     if expected is None:
-        return {"status":"unavailable","reason":"Verified upstream manifest does not expose WASM digest","manifestSha256":local["upstreamManifestSha256"]}
+        raise ValueError("Verified upstream manifest does not expose WASM digest")
     if not isinstance(expected,str) or len(expected)!=64 or any(c not in "0123456789abcdef" for c in expected):
         raise ValueError("Invalid staged upstream WASM digest")
     target=base+"/wasm/busytex.wasm"
     digest=hashlib.sha256()
     total=0
     prefix=b""
-    with opener.open(Request(target,headers={"Accept-Encoding":"identity"}),timeout=45) as response:
+    with opener.open(Request(target,headers={"Accept-Encoding":"identity","User-Agent":"RHMath-CI-Runtime-Integrity/1.0"}),timeout=45) as response:
         if response.status!=200 or response.geturl()!=target:
             raise ValueError("Unexpected runtime response")
+        encoding=response.headers.get("Content-Encoding")
+        if encoding is not None and encoding.strip().lower()!="identity":
+            raise ValueError("Unexpected runtime content encoding")
+        if response.headers.get("Content-Range") is not None:
+            raise ValueError("Unexpected partial runtime response")
+        length=response.headers.get("Content-Length")
+        if length is not None and (not length.isascii() or not length.isdecimal() or len(length)>9 or not 8<=int(length)<=128*1024*1024):
+            raise ValueError("Invalid runtime content length")
         while chunk:=response.read(1024*1024):
             total+=len(chunk)
             if total>128*1024*1024:
@@ -66,6 +74,8 @@ def remote_runtime_identity(local):
             if len(prefix)<8:
                 prefix=(prefix+chunk)[:8]
             digest.update(chunk)
+        if length is not None and total!=int(length):
+            raise ValueError("Runtime content length mismatch")
     actual={"bytes":total,"sha256":digest.hexdigest()}
     if prefix!=b"\x00asm\x01\x00\x00\x00" or actual["sha256"]!=expected:
         raise ValueError("Remote WASM identity mismatch")
@@ -167,6 +177,6 @@ finally:
 report={"schema":"rhmath-sdk-differential-v1","fixtures":out,"runtimeIdentity":runtime_identity,"scope":"Direct SDK only; compare with existing site smoke matrix. No inference of upstream root cause from failure alone."}
 path=pathlib.Path(os.environ.get("RUNNER_TEMP",tempfile.gettempdir()))/"rhmath-sdk-probe.json"
 path.write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding="utf8")
-assert runtime_identity["remoteReadback"]["status"]!="failed", "Independent runtime identity readback failed; see report"
+assert runtime_identity["remoteReadback"]["status"]=="verified", "Independent runtime identity readback not verified; see report"
 assert len(out)==len(required+diagnostic) and {r["id"] for r in out}==set(required+diagnostic), "Missing diagnostic fixtures"
 assert all(r.get("success") and r.get("textVerified") and r.get("finalState",{}).get("phase")=="done" for r in out if r["id"] in required),"Direct SDK fixtures failed; inspect diagnostic artifact and site smoke logs"
