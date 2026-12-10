@@ -25,7 +25,7 @@ bad(()=>parseAssetLibrary('x'.repeat(ASSET_LIMIT+1)));bad(()=>parseAssetLibrary(
 bad(()=>importAsset('{"schema":"other","asset":{}}','new'));bad(()=>importAsset(exportAsset(entries[0]),'bad/id'));
 const big=Array.from({length:10000},(_,i)=>[i/10000,Math.sin(i),Math.cos(i)]).flat(),large={version:1,positions:big,indices:[0,1,2]};
 const huge=createAsset('huge','大模型','mesh',large,1),huge2=appendAsset(huge,'mesh',large,2);
-bad(()=>writeAssetLibrary(storage,[huge2],before));eq(raw,before);
+const huge3=appendAsset(huge2,'mesh',large,3);ok(JSON.stringify({schema:1,assets:[huge3]}).length>ASSET_LIMIT);bad(()=>writeAssetLibrary(storage,[huge3],before));eq(raw,before);
 const original=JSON.stringify(sampleVoxel);
 let world=applySceneAsset(sampleVoxel,'texture',texture);eq(world.materials.texture,texture);eq(world.materials.pattern,'image');
 world=applySceneAsset(world,'actor',{accessory:'cap'});eq(world.materials.actor.accessory,'cap');eq(world.materials.texture,texture);
