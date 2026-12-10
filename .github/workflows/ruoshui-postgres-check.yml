@@ -49,13 +49,19 @@ jobs:
           PGOPTIONS: '-c statement_timeout=5000'
         run: |
           command -v psql
+          expect_refusal() {
+            local output status
+            if output=$(psql -X -v ON_ERROR_STOP=1 "$@" -f scripts/test-ruoshui-catalog-postgres.sql 2>&1); then
+              echo 'ERROR: fixture ran without valid opt-in' >&2
+              return 1
+            else
+              status=$?
+              printf '%s\n' "$output"
+              [[ "$status" == 3 && "$output" == *'Refusing fixture:'* ]]
+            fi
+          }
+          expect_refusal
+          expect_refusal -v ruoshui_fixture=incorrect
           psql -X -v ON_ERROR_STOP=1 -v ruoshui_fixture=disposable-ci-only -f scripts/test-ruoshui-catalog-postgres.sql
-          # Reject unconfirmed execution; a successful return would be a regression.
-          if output=$(psql -X -v ON_ERROR_STOP=1 -f scripts/test-ruoshui-catalog-postgres.sql 2>&1); then
-            echo 'ERROR: fixture ran without explicit opt-in' >&2
-            exit 1
-          else
-            status=$?
-            printf '%s\n' "$output"
-            [[ "$status" == 3 && "$output" == *'Refusing fixture:'* ]]
-          fi
+          # A second run must succeed too: the first must leave no fixture table or role.
+          psql -X -v ON_ERROR_STOP=1 -v ruoshui_fixture=disposable-ci-only -f scripts/test-ruoshui-catalog-postgres.sql
