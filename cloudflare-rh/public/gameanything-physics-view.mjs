@@ -30,7 +30,7 @@ export function mountPhysics(root,world){
   const elapsed=last===null?0:Math.max(0,(t-last)/1000);last=t;
   const actions=Object.fromEntries([...held,...pointers.values()].map(a=>[a,true]));
   const before=state,r=advancePhysics(world,state,actions,acc,elapsed);state=r.state;acc=r.accumulator;const hadBursts=bursts.length>0;bursts=updateCoinEffects(world,before,state,bursts);
-  if(state.won){stop();show();return}
+  if(state.won){bursts=[];stop();show();return}
   if(before.x!==state.x||before.y!==state.y||before.height!==state.height||before.coins.length!==state.coins.length||before.moving!==state.moving||before.grounded!==state.grounded||(gpu&&r.steps>0&&(hadBursts||bursts.length>0)))show();
   frame=win.requestAnimationFrame(tick);
  }
