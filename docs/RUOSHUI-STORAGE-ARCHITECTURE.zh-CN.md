@@ -83,3 +83,9 @@ catalog-postgres-health.mjs 仅供可信维护端调用，注入受控 connect �
 新增 catalog-query-budget.mjs，目录适配器按实例共享查询预算，默认等待4秒、并发8，配置范围分别为1—10000毫秒及1—64。额度耗尽立即拒绝；超时只结束调用方等待，仍占用额度直至底层 Promise 实际完成或拒绝，避免反复超时造成无界积压。两种后端统一返回通用503，不回显内部错误。长期不结束的底层操作会持续占用额度；本模块不能保证服务端取消、连接回收或跨 Worker 实例的全局并发限制，实际驱动仍需服务端语句超时、连接池生命周期、受控重建与全局资源治理。
 
 Node22.16.0 本地以严格未处理拒绝模式实际执行21项预算测试及26项双后端模拟集成断言，共47项通过；四份源码及测试 Git Blob SHA 与实际测试版本一致。两套新增测试纳入统一巡检、独立安全任务及构建门禁，并将前两阶段目录验证与异常响应测试纳入构建。完整构建、生产真实 PostgreSQL 和 GitHub Actions 尚未验收，不修改数据库或部署资源。
+
+## 第八项实施：PostgreSQL 只读连接池契约
+
+新增 catalog-postgres-pool.mjs，接受可信且专用的 node-postgres 兼容 pool，不导入真实驱动、不接收 DSN。与目录访问层共享固定 SELECT SQL 白名单；连接获取后开启 BEGIN READ ONLY，在同一事务内设置 statement_timeout（默认2500ms）和 lock_timeout（默认1000ms），执行参数化查询并检查命令结果；只有确认 COMMIT 成功才 release(false)，其他情况请求 release(true) 销毁连接。所有错误统一处理，释放只尝试一次。参考 node-postgres 官方连接池接口 https://node-postgres.com/apis/pool 及 PostgreSQL 官方事务、会话参数文档 https://www.postgresql.org/docs/16/sql-set.html 。
+
+真实 Node22.16.0 以严格未处理拒绝模式执行53项模拟连接池断言、14项目录集成断言，共67项通过，四份修改及新增源文件 Git Blob SHA 与本地测试一致。两套测试加入统一巡检、独立安全任务及构建门禁。适配器尚未实例化真实池或接入公网路由。事务内参数不限制池等待、BEGIN、网络故障或所有事务总时长；真实池需有限连接等待、TLS、最小权限、专用且处于空闲事务状态的连接、正确的销毁实现、错误监听和部署生命周期管理。应用等待超时仍保留并发预算至底层操作完成。未安装 PostgreSQL/psql、未真实执行 SQL、未完成全站构建或 CI、未部署、未变更生产资源。
