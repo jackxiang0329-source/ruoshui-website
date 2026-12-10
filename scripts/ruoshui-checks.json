@@ -144,6 +144,14 @@
         "scripts/test-ruoshui-catalog-budget-integration.mjs"
       ],
       [
+        "--unhandled-rejections=strict",
+        "scripts/test-ruoshui-catalog-pool.mjs"
+      ],
+      [
+        "--unhandled-rejections=strict",
+        "scripts/test-ruoshui-catalog-pool-integration.mjs"
+      ],
+      [
         "--experimental-sqlite",
         "scripts/test-ruoshui-account-core.mjs"
       ],
