@@ -20,12 +20,16 @@ async function inventory(root,dir='',result=[]){
 export async function stageBridge(input,output){
  const root=await realpath(input),paths=(await inventory(root)).sort();
  for(const p of ['bridge.html',...sourceNames])if(!paths.includes(p))throw Error('缺少桥接页面或对应源码：'+p);
- const html=await readFile(join(root,'bridge.html'),'utf8');
- const src=[...html.matchAll(/<script\b[^>]*\bsrc="([^"]+)"[^>]*>/g)].map(m=>m[1]);
- if(src.length!==1||!src[0].startsWith('/texlyre/rhmath-bridge/')||!paths.includes(src[0].slice('/texlyre/rhmath-bridge/'.length)))throw Error('桥接脚本路径不属于固定目录');
  const files={};let total=0;
+ // Validate the same HTML snapshot that is hashed and later copied.
+ function checkBridgeHtml(data){
+  const html=new TextDecoder('utf-8',{fatal:true}).decode(data);
+  const scripts=[...html.matchAll(/<script\b[^>]*>/gi)];
+  const src=scripts.length===1?[...scripts[0][0].matchAll(/^<script\s+type="module"(?:\s+crossorigin)?\s+src="([^"]+)"\s*>$/g)]:[];
+  if(src.length!==1||!/^\/texlyre\/rhmath-bridge\/assets\/[A-Za-z0-9_-]+\.(?:js|mjs)$/.test(src[0][1])||!paths.includes(src[0][1].slice('/texlyre/rhmath-bridge/'.length)))throw Error('桥接脚本路径不属于固定目录或脚本数量异常');
+ }
  // Validate every byte before any output. Never overwrite an existing bridge.
- for(const p of paths){const data=await readFile(join(root,p));if(data.length>MAX||!data.length)throw Error('桥接文件长度异常');files[p]=digest(data);total+=data.length;if(total>MAX_TOTAL)throw Error('桥接安装大小超限')}
+ for(const p of paths){const data=await readFile(join(root,p));if(data.length>MAX||!data.length)throw Error('桥接文件长度异常');if(p==='bridge.html')checkBridgeHtml(data);files[p]=digest(data);total+=data.length;if(total>MAX_TOTAL)throw Error('桥接安装大小超限')}
  await mkdir(output,{recursive:false});
  for(const p of paths){
   const data=await readFile(join(root,p));if(JSON.stringify(digest(data))!==JSON.stringify(files[p]))throw Error('复制期间桥接文件发生变化');

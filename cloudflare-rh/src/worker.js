@@ -1,9 +1,9 @@
+import {routeCatalogBoundary} from './catalog-api.mjs';
 import {unifiedAssetResponse} from './unified-asset-route.mjs';
 import {mediaAssetResponse,MEDIA_PREFIX} from './media-asset-route.mjs';
 import {networkLab} from './network-lab.mjs';
 import {auditResearchSchema,researchRequestBoundary,readResearchJson} from './site-security.mjs';
 import {adminRateGate,readResearchAudit} from './research-admin-security.mjs';
-import {apiSecurityGate} from './api-security-gate.mjs';
 import {readExamRequest} from './exam-request.mjs';
 import {accountSessionApi} from './account-session-api.mjs';
 import {googleLoginApi} from './google-login-api.mjs';
@@ -222,7 +222,7 @@ async function examGateway(request,env,url){
 
 export default {async scheduled(){console.log("RH historical collection retired; no scheduled work")},async fetch(request,env,ctx){
 const u=new URL(request.url),p=u.pathname;
-const blocked=await apiSecurityGate(request,env);if(blocked)return blocked;
+const boundary=await routeCatalogBoundary(request,env);if(boundary)return boundary;
 if(p==='/api/auth'||p.startsWith('/api/auth/'))return googleLoginApi(request,env);
 if(p==='/api/account'||p.startsWith('/api/account/'))return accountSessionApi(request,env);
 if(p.startsWith('/texlyre/core/busytex/'))return unifiedAssetResponse(request,env);
