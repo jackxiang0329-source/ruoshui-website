@@ -254,3 +254,6 @@
 
 /gameanything-voxel-editor.mjs
   Cache-Control: no-cache
+
+/gameanything-voxel-webgl.mjs
+  Cache-Control: no-cache
