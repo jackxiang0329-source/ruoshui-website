@@ -1,3 +1,4 @@
+import './test-gameanything-player-model.mjs';
 import './test-gameanything-scene-models.mjs';
 import './test-gameanything-asset-library.mjs';
 import './test-gameanything-glb.mjs';
