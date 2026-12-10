@@ -304,3 +304,6 @@
 
 /gameanything-rig.mjs
   Cache-Control: no-cache
+
+/gameanything-glb-skin.mjs
+  Cache-Control: no-cache
