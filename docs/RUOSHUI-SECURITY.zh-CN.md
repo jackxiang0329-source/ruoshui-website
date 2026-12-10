@@ -130,3 +130,11 @@ private-files.mjs 的 R2 put/delete 调用以及下载 get、正文读取、摘�
 Worker 在统一网关之后分发 /api/auth/google/start（同源 POST、空正文）和 /api/auth/google/callback（GET）。仅 RUOSHUI_GOOGLE_LOGIN=1 且账号 API、统一网关、敏感限流、独立 ACCOUNT_DB 与 Google 客户端配置全部满足时可使用；默认关闭。回调跨站例外仅限现有 https://rhmath.pages.dev 固定路径、无 Origin、Fetch Metadata 顶层 document 导航，仍须经过原限流、地址长度和方法限制，不放宽其他接口。启动拒绝已有会话 Cookie、查询参数和非空正文；空表单读取最多两次、1秒等待。回调拒绝重复参数、未知参数、错误 issuer、缺失或非法 state/code，不接受自定义跳转；有效回调路径的处理结果固定跳转用户中心 login=ok/failed，清除临时 Cookie，成功时另签发 Strict 会话 Cookie。响应 no-store/no-referrer/严格 CSP，错误不回显授权码或提供方细节。回调可见的已有会话 Cookie 时拒绝替换，但 Strict Cookie 在真实跨站回调可能不发送，尚不能保证并发标签页账号切换隔离；正式上线前需解决该边界、验收多 Cookie 头和浏览器 Fetch Metadata 兼容性，并配置事务清理、绑定管理、限流/WAF 及安全日志策略（尤其回调 URL 查询参数的脱敏）。未实现用户中心登录按钮及真实 Google 凭据配置。
 
 实际 Node22.16 SQLite/RSA/Request 新58项断言通过（模拟 Google HTTP/限流），原47项事务断言复测通过；新路由、网关、测试及使用的既有源码和迁移 Git Blob 与本地一致。Worker 分发顺序静态核验，未运行完整 Worker/真实浏览器。统一巡检131项，独立安全 job 十八套。前一轮完整CI及生产部署失败，保留原发布门禁。无生产账号服务启用、配置、数据库、密钥或模型修改。
+
+## 第十阶段（第七部分）：受控账号绑定与登录事务保留
+
+新增 google-login-maintenance.mjs，仅供可信维护端调用，不设公网接口、不自动执行。bindVerifiedGoogleMember 只绑定独立验证过的 Google subject 与已存在、活跃的普通账号，需要明确重复确认账号 UUID 和 subject；SQL 内检查角色与状态，主键与唯一约束防止 subject 或账号被重新绑定，冲突返回 bound=false。此组件本身不验证 Google token，不证明人工确认者有权限，必须由有权维护者先在可信环境验证 Google OIDC 身份和绑定授权；不接受邮箱或未经验证的外部 subject，不创建账号、签发会话、替换或解除旧绑定，不支持直接绑定运营账号。现有绑定账号的角色变化仍由既有会话世代机制保护。
+
+maintainExpiredGoogleAttempts 默认只读预览，暂定事务到期后再保留5分钟，每批1—100条；显式 apply 且 confirmCutoff 完全匹配方可在单条 SQL 中再次核对期限后删除。只返回数量和截止时间，不输出摘要或身份数据，不触及会话或账号。正式维护须核验目标库、可信时钟、授权及保留策略，未启用定时任务。
+
+本轮真实 Node22.16 SQLite 新30项断言、HTTP 回调58项及事务47项复测通过，共135项；新增文件、两套回归及0001/0005迁移 Git Blob 与实际本地测试一致。全站巡检132项、独立安全job十九套。多标签页与 Strict Cookie 跨站回调冲突仍未解决，登录按钮和结果展示暂缓，生产开关保持关闭。前一轮CI和部署失败，未修改生产数据库、绑定、密钥或模型。
