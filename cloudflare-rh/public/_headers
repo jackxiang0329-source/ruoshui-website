@@ -237,3 +237,6 @@
   Cache-Control: no-cache
 /gameanything-explore-ui.mjs
   Cache-Control: no-cache
+
+/gameanything-maze-view.mjs
+  Cache-Control: no-cache
