@@ -298,3 +298,6 @@
 
 /gameanything-scene-models.mjs
   Cache-Control: no-cache
+
+/gameanything-player-model.mjs
+  Cache-Control: no-cache
