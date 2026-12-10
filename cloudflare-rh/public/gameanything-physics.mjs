@@ -1,4 +1,4 @@
-import {createVoxelState,voxelKey} from './gameanything-voxel.mjs';
+import {createVoxelState,voxelKey,voxelCell} from './gameanything-voxel.mjs';
 export const PHYSICS_DT=1/60,PHYSICS_RADIUS=.22,PHYSICS_SPEED=2.4;
 export function createPhysicsState(world){
  const s=createVoxelState(world);
@@ -9,7 +9,7 @@ export function canOccupy(world,x,y,z){
  if(!Number.isFinite(x)||!Number.isFinite(y)||!Number.isInteger(z)||!world.layers[z])return false;
  const rows=world.layers[z],r=PHYSICS_RADIUS;
  for(let j=Math.floor(y-r);j<=Math.floor(y+r);j++)for(let i=Math.floor(x-r);i<=Math.floor(x+r);i++)
-  if(!rows[j]?.[i]||rows[j][i]==='#')return false;
+  if(!rows[j]?.[i]||voxelCell(world,i,j,z)==='#')return false;
  return true;
 }
 export function stepPhysics(world,state,input={}){
