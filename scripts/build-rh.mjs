@@ -21,6 +21,7 @@ runNode(['scripts/test-ruoshui-google-transport.mjs']);
 runNode(['--experimental-sqlite','scripts/test-ruoshui-google-login-transaction.mjs']);
 runNode(['--experimental-sqlite','scripts/test-ruoshui-google-login-api.mjs']);
 runNode(['--experimental-sqlite','scripts/test-ruoshui-google-login-maintenance.mjs']);
+runNode(['--experimental-sqlite','scripts/test-ruoshui-google-confirmation.mjs']);
 runNode(['scripts/test-ruoshui-account-center.mjs']);
 runNode(['--experimental-sqlite','scripts/test-ruoshui-workspace-core.mjs']);
 runNode(['--experimental-sqlite','scripts/test-ruoshui-workspace-export.mjs']);

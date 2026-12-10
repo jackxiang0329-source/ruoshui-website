@@ -146,6 +146,10 @@
         "scripts/test-ruoshui-google-login-maintenance.mjs"
       ],
       [
+        "--experimental-sqlite",
+        "scripts/test-ruoshui-google-confirmation.mjs"
+      ],
+      [
         "scripts/test-ruoshui-account-center.mjs"
       ],
       [
