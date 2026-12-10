@@ -21,7 +21,8 @@ for(const backend of ['d1','postgres']){
  for(const rows of [[row('a'),row('a')],[row('b'),row('a')],[row('a')],[{...row('b'),subject:'physics'}],Array(2),[row('b'),row('c'),row('d')]]){
   response=wrap(rows);await bad(()=>store.list({subject:'math',after:'a',limit:1}),503,'Catalog data unavailable');
  }
- if(backend==='d1')for(const success of [false,0,null,'true']){response={success,results:[row('a')]};await bad(()=>store.get('a'),503,'Catalog data unavailable')}
+ if(backend==='d1')for(const success of [false,0,null,'true',undefined,1,[],{}]){response={success,results:[row('a')]};await bad(()=>store.get('a'),503,'Catalog data unavailable')}
+ if(backend==='d1'){response={results:[row('a')]};await bad(()=>store.get('a'),503,'Catalog data unavailable');response={results:[]};await bad(()=>store.list({subject:'math'}),503,'Catalog data unavailable')}
  response=wrap([row('b'),row('c')]);eq(await store.list({subject:'math',after:'a',limit:1}),{items:[{id:'b',subject:'math',title:'数学',publishedAt:date}],nextAfter:'b'});eq(params,['math','a',2]);
  response=wrap([]);eq(await store.get('a'),null);eq(await store.list({subject:'math'}),{items:[],nextAfter:null});
  throws=true;await bad(()=>store.get('a'),503,'Catalog data unavailable');
