@@ -51,7 +51,11 @@ jobs:
           command -v psql
           psql -X -v ON_ERROR_STOP=1 -v ruoshui_fixture=disposable-ci-only -f scripts/test-ruoshui-catalog-postgres.sql
           # Reject unconfirmed execution; a successful return would be a regression.
-          if psql -X -v ON_ERROR_STOP=1 -f scripts/test-ruoshui-catalog-postgres.sql; then
+          if output=$(psql -X -v ON_ERROR_STOP=1 -f scripts/test-ruoshui-catalog-postgres.sql 2>&1); then
             echo 'ERROR: fixture ran without explicit opt-in' >&2
             exit 1
+          else
+            status=$?
+            printf '%s\n' "$output"
+            [[ "$status" == 3 && "$output" == *'Refusing fixture:'* ]]
           fi
