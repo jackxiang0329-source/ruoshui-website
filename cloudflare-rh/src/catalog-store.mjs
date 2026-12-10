@@ -4,11 +4,19 @@ const SUBJECTS=new Set(['math','physics','chemistry']);
 const COLUMNS='id,subject,title,published_at';
 const SQL=Object.freeze({
  d1:{get:`SELECT ${COLUMNS} FROM rs_public_catalog WHERE id=? AND published=1`,list:`SELECT ${COLUMNS} FROM rs_public_catalog WHERE subject=? AND published=1 AND id>? ORDER BY id LIMIT ?`},
- postgres:{get:`SELECT ${COLUMNS} FROM rs_public_catalog WHERE id=$1 AND published=1`,list:`SELECT ${COLUMNS} FROM rs_public_catalog WHERE subject=$1 AND published=1 AND id>$2 ORDER BY id LIMIT $3`}
+ postgres:{get:`SELECT ${COLUMNS} FROM public.rs_public_catalog WHERE id=$1 AND published=1`,list:`SELECT ${COLUMNS} FROM public.rs_public_catalog WHERE subject=$1 AND published=1 AND id>$2 ORDER BY id LIMIT $3`}
 });
 const fail=(status,message)=>Object.assign(new Error(message),{status});
+function validTitle(value){
+ // Count Unicode code points as SQL char_length does; reject NUL and ill-formed UTF-16.
+ return typeof value==='string'&&value.length<=1024&&value.isWellFormed()&&!value.includes('\0')&&!!value.trim()&&[...value].length<=512;
+}
+function validDate(value){
+ if(typeof value!=='string'||value.length!==20||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(value)||value.startsWith('0000'))return false;
+ const time=new Date(value);return Number.isFinite(time.getTime())&&time.toISOString()===value.slice(0,-1)+'.000Z';
+}
 function item(row){
- if(!row||typeof row.id!=='string'||!ID.test(row.id)||!SUBJECTS.has(row.subject)||typeof row.title!=='string'||!row.title.trim()||row.title.length>512||typeof row.published_at!=='string'||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(row.published_at))throw fail(503,'Catalog data unavailable');
+ if(!row||typeof row.id!=='string'||!ID.test(row.id)||!SUBJECTS.has(row.subject)||!validTitle(row.title)||!validDate(row.published_at))throw fail(503,'Catalog data unavailable');
  return {id:row.id,subject:row.subject,title:row.title,publishedAt:row.published_at};
 }
 export function createCatalogStore({backend,d1,postgres}={}){
