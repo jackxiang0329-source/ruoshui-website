@@ -1,6 +1,12 @@
 name: RHMath LaTeX browser acceptance
 on:
   workflow_dispatch:
+    inputs:
+      mode:
+        description: 'Full acceptance or focused cold Lua six-font capacity investigation'
+        type: choice
+        options: [full, lua-font-stress]
+        default: full
   push:
     branches:
       - main
@@ -118,17 +124,23 @@ jobs:
           /tmp/latex-e2e/bin/pip install playwright==1.56.0
           /tmp/latex-e2e/bin/playwright install --with-deps chromium
       - name: Independent three-engine WASM smoke acceptance
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.mode != 'lua-font-stress' }}
         run: |
           curl --fail --retry 15 --retry-connrefused --retry-delay 2 http://127.0.0.1:4173/texlyre/rhmath-quick/
           /tmp/latex-e2e/bin/python -u cloudflare-rh/latex-workbench/test-browser.py --mode smoke
+      - name: Focused Lua six-font cold trials (not full acceptance)
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.mode == 'lua-font-stress' && steps.install_browser.outcome == 'success' }}
+        run: |
+          curl --fail --retry 15 --retry-connrefused --retry-delay 2 http://127.0.0.1:4173/texlyre/rhmath-quick/
+          /tmp/latex-e2e/bin/python -u cloudflare-rh/latex-workbench/test-browser.py --mode chinese-fonts --engine lua --font-repetitions 3 --local-only --require-chinese-overlay --overlay-report "$RUNNER_TEMP/overlay-output/rhmath-chinese-overlay.json"
       - name: Independent Chinese book, Biber and MakeIndex acceptance
-        if: ${{ !cancelled() && steps.install_browser.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.install_browser.outcome == 'success' && (github.event_name != 'workflow_dispatch' || inputs.mode != 'lua-font-stress') }}
         run: /tmp/latex-e2e/bin/python -u cloudflare-rh/latex-workbench/test-browser.py --mode book --local-only --require-chinese-overlay --overlay-report "$RUNNER_TEMP/overlay-output/rhmath-chinese-overlay.json"
       - name: Independent editor acceptance
-        if: ${{ !cancelled() && steps.install_browser.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.install_browser.outcome == 'success' && (github.event_name != 'workflow_dispatch' || inputs.mode != 'lua-font-stress') }}
         run: /tmp/latex-e2e/bin/python -u cloudflare-rh/latex-workbench/test-browser.py --mode editor
       - name: Full WASM PDF acceptance
-        if: ${{ !cancelled() && steps.install_browser.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.install_browser.outcome == 'success' && (github.event_name != 'workflow_dispatch' || inputs.mode != 'lua-font-stress') }}
         run: /tmp/latex-e2e/bin/python -u cloudflare-rh/latex-workbench/test-browser.py --mode full
       - name: Stop isolated compiler
         if: always()
